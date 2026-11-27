@@ -13,7 +13,7 @@
 **Regelen i natt:** lyset står over før det tar.
 
 **Forarbeid:**
-- Natt 4 selger han spilleren én ting for ukepengene: blits, zoom eller film. Klokka hans står på 23:40: «Quit on me last fall.» Han ber spilleren ikke stå under lysene [F].
+- Natt 4 selger han spilleren én ting for ukepengene (to for den som har låvebildet; våt sjekk gir ett kjøp på kreditt): blits, zoom eller film. Klokka hans står på 23:40: «Quit on me last fall.» Han ber spilleren ikke stå under lysene [F].
 - Natt 11 skriver Marlene klokkeslett for lys på en serviett på dineren ved siden av [F].
 - Natt 16 ringer han inn til Earl om klokka som har stoppet igjen, og sier «I close at ten» [F]. Det er kroken.
 - Spilleren som ikke vet noe, får Dales linje kl. 21 om lysene som blinker på bensinstasjonen, og kan komme over scenen ved å være i byen etter 22.
@@ -61,7 +61,7 @@ Spilleren har 8–10 s mellom beat 3 og 6.
 
 | For hvem | Hva som endres |
 |---|---|
-| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka, som har gått siden lyset sto over ham. Han sier ingenting [F] |
+| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka. Den begynte å gå under lyset, gikk til litt over midnatt (datovinduet viser 18), sto mens han var borte og går igjen nå. Han sier ingenting [F] |
 | **Stedet** | Telleverket på pumpe 2 har gått ett hakk (SCENEFORSLAG «Pumpetallet») [F]. En rund, tørr flekk i duggen på betongen. Pærene under taket er svidd |
 | **Byen** | De andre snakker om ham, og innringere på 1420 spør [K: `H/S47Townsfolk.h:16–17`]. Marlenes utsagn lagres som vitneutsagn [K: `H/S47Witness.h`]. Morgenen etter ringer Darlene SARO med det, én gang (dagvakt [K: `P/S47NpcTalk.cpp:183`]) |
 | **Etterforskningen** | Ukesak 3 natt 18 [K: `H/S47WeekCasePost.h`]. Spillerens bilde og Marlenes utsagn fra samme natt gir bekreftelse og en liten bonus [K: `H/S47Witness.h`]. Biten «It stood over him first» |
@@ -185,7 +185,7 @@ Dybdeskarphet trenger et dybdetrinn i `ViewLayer` [NY-M, S–M]. De andre finnes
 | Bildetype | Lyd |
 |---|---|
 | Snapp-zoom | Ett SIDEBAND FLARES-stikk, høyst ett per hendelse [K: `H/S47Sideband.h`] |
-| Skyv | Ingen stikk. Romlyden dempes, og kildens egen lyd står fram. Full stillhet (Oz) bare når tegnet er store natt eller lyset som står over (natt 2, 17). Ikke tonen: den betyr bare at lederen er her. Ikke trykket: det betyr at den høye har merket spilleren |
+| Skyv | Ingen stikk. Romlyden dempes, og kildens egen lyd står fram. Full stillhet (Oz) bare når tegnet er store natt eller lyset som står over (natt 2, 17). Ikke tonen: den betyr at lederen er her og kan ta. Ikke trykket: det betyr at den høye har merket spilleren |
 | Dybdeskarphet | Ingenting. Stillheten er grepet |
 | FOV-støt | Lyden som utløste det |
 | Hodevend | Radioen faller ut i 1 s. Walkien brukes ikke, den har bare én betydning (jevnt sus når radioen drukner) [NY-M, S: radioutfall] |

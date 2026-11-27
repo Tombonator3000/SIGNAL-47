@@ -42,7 +42,7 @@ Spilleren risikerer fire ting som vokser uke for uke:
 1. **Bevisene:** bildene, båndene og originalene i permen. Den bleke kan ta filmen (natt 12). Krabben kan ta det spilleren har beholdt (natt 23), og det må hentes der laget leter (natt 24).
 2. **Tryggheten på SARO:** lyset som følger bilen hjem, snur ved porten til og med natt 14. Natt 15 gjør det ikke.
 3. **Tiden og kroppen:** tapt tid, utstyr som blir liggende, og tellingen. Den tredje bortføringen gir utfallet Gone morgenen etter [K: `H/S47Predecessor.h:56`, `P/S47Predecessor.cpp:186`]. Merkene på dørkarmen inn til kontrollrommet på SARO viser hvor nær spilleren er, ved siden av Reyes' tre på linjehytta.
-4. **Menneskene i Caliche:** bensinstasjonsmannen, som solgte spilleren kamerautstyr natt 4 (én ting for ukepengene), og Marlene, som skriver ned lysene og ser det samme som spilleren.
+4. **Menneskene i Caliche:** bensinstasjonsmannen, som solgte spilleren kamerautstyr natt 4 (én ting for ukepengene, to for den som har låvebildet; våt sjekk gir ett kjøp på kreditt), og Marlene, som skriver ned lysene og ser det samme som spilleren.
 
 ## Fire akter og vendepunktene
 
@@ -79,7 +79,7 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 - Strømmen går. Arrayet snur seg selv, uten GLANCE, som natt 1.
 - Lysene samles over skålene. Det laget kom for, lyser i arkivvinduet.
 - Bæreren står over skålene i **47 sekunder**. Tonen holder. Alle klokker stopper, også klokka fra bensinstasjonsmannen, som begynte å gå under lyset natt 17. Det er den eneste gangen tallet 47 står i spillet [D: Tom 27. nov]. «1947» teller ikke.
-- **Valget:** taket for månedens skarpe bilde, eller arkivet for å holde døra. Ikke begge. Valget finnes i alle utfall unntatt Gone ([07](07_NETTER_21-30.md#natt-30-de-drar)). På arkivdøra prøver krabben håndtaket to ganger, hardere andre gang, og slipper når bæreren stiger etter 47 sekunder. Arkivvinduet vender mot skålene. Den som holder døra med én hånd, kan holde kameraet mot glasset med den andre: uten zoom, uten blits, uskarpt og med sitt eget speilbilde i ruta. Blitsen lader ikke (regelen fra natt 4 og 9). Hviler porten natt 30 (tatt natt 29), tar laget det de kom for i arkivet uansett valg, og bare bildet fra taket blir igjen.
+- **Valget:** taket for månedens skarpe bilde, eller arkivet for å holde døra. Ikke begge. Valget finnes i alle utfall unntatt Gone ([07](07_NETTER_21-30.md#natt-30-de-drar)). På arkivdøra prøver krabben håndtaket to ganger, hardere andre gang, og slipper når bæreren stiger etter 47 sekunder. Arkivvinduet vender mot skålene. Begge hender på håndtaket holder døra. Den som holder med én hånd, kan holde kameraet mot glasset med den andre, men døra gir etter ved andre forsøk, og bildet blir uten zoom, uten blits, uskarpt og med eget speilbilde i ruta. Samme regel som natt 23. Blitsen lader ikke nær fartøyet (Dale: «Never near it», natt 5; sett natt 9). Hviler porten natt 30 (tatt natt 29), tar laget det de kom for i arkivet uansett valg, og bare bildet fra taket blir igjen.
 - Så er det stille til daggry. I mørkerommet fremkaller spilleren. **Sluttbildet er spillerens eget fotografi i badet:** det skarpe fra taket, eller det uskarpe gjennom arkivglasset med speilbildet. Dale og Earl kommer som lyd mens bildet framkalles: telefonen i gangen, radioen svakt fra kontrollrommet. Det er slutten.
 - Rulleteksten ruller når spilleren går ut i morgenlyset [D: FORSLAG skive 1b]. Printeren er stikket.
 
@@ -89,10 +89,12 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 
 Det spilleren lærer som vitne, skal redde dem senere. Åtte tegn bærer måneden. Ingen av dem brukes mot spilleren før det er lært ([09](09_JAKT_OG_BORTFORING.md#2-hva-det-spilleren-lærte-gjør-nå)).
 
+> Tegnporten: hver bortføring, ute og inne, krever at et lært tegn kom i samme møte. Hvilen (to netter) og lærenatta stenger den uansett.
+
 | Tegn | Lært (reserve) | Brukt | Hvordan det hjelper |
 |---|---|---|---|
-| Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8–16 (varsler den bleke), 16, 17, 20 | Et forsprang |
-| **Tonen:** lederen er her, de små stanser. Bare det. «De små» er alle lagets lavere figurer (små, bleke, droner). Den høyes «merket deg» er trykket i ørene: romlyden dempes, og spilleren hører sin egen pust | Hørt natt 5, forstått natt 9 (natt 12) | Natt 12, 15, 26, 29, 30 | Et kort vindu |
+| Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8, 16, 17, 18, 19, 23, 24, 25, 30 | Et forsprang. Noe kommer alltid innen 40 s |
+| **Tonen: lederen er her. De små stanser, men lederen kan ta. Ser den høye deg etter tonen (trykket), er du dens.** «De små» er alle lagets lavere figurer (små, bleke, droner). Den høyes «merket deg» er trykket i ørene: romlyden dempes, og spilleren hører sin egen pust | Hørt natt 5 (åpner ingen port), forstått natt 9 eller 12 (reserve natt 15) | Natt 12, 15, 26, 29, 30 | Et kort vindu mot de små, og et varsel om lederen |
 | Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2) | Natt 11–16, 19 | Bryt sikten med en gang |
 | Stirreregelen: den bleke står stille så lenge du ser på den, og kommer nærmere når du ser bort | Natt 19 (telefonen kl. 03:10 er bortvendingen) | Natt 28, 29 | Hold blikket, gå baklengs |
 | Krabben kommer for ting | Natt 23 | Natt 24, 30 | Vite hva den vil ha, og hvor det ligger |
@@ -102,7 +104,7 @@ Det spilleren lærer som vitne, skal redde dem senere. Åtte tegn bærer månede
 
 **Tre klokkeslett er bevisste motiver:** 23:40 er bensinstasjonsmannens klokke (4, 16, 17, 21, 30), 02:14 er lagets minutt (viltkameraet og arrayloggen natt 4, stempelet «02:14, 14. april» på båndet natt 27) og 03:10 er Dales time, da Reyes ringte ham siste gang (19, 27). Ingen andre scener bruker dem.
 
-**Stillheten har én betydning.** Full stillhet (Oz) er bare sekund 0 i store natt og lyset som står over. Hver store natt-runde har sin egen lyd: natt 2 stillheten, natt 13 vinden som stopper, natt 16 bærebølgen på 1420 (sirissene fortsetter) og natt 25 lyset som leter, med et lavt surr. Den høyes merket er trykket i ørene, ikke stillhet.
+**Stillheten har én betydning.** Full stillhet (Oz) er bare sekund 0 i store natt og lyset som står over. Hver store natt-runde har sin egen lyd: natt 2 stillheten, natt 13 vinden som stopper, natt 16 klangen fra skålene (alle skålene snur mot Caliche, og stålet ringer lavt; drukningen 23:40 går foran som tegnet) og natt 25 lyset som leter, med et lavt surr. Den høyes merket er trykket i ørene, ikke stillhet.
 
 Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08_NOKKELSCENER.md#glance-når-spillet-tar-blikket)) eller skrive en LEARNED-rad i notatboka. Neste gang må spilleren se det selv.
 
@@ -122,7 +124,7 @@ Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08
 
 - **Fast** (nattryggraden, [10 #21](10_KONTROLL.md#nye-mekanikker-og-nytt-innhold)): hver natt har én ledehendelse, ett TONIGHT-kort («STED · klokkeslett · ett verb», to spor på de rolige nettene 14, 21, 25 og 27), én regel og én glipp. En glippet hendelse kommer igjen én gang, verre. NOW-raden sier hva og når, for eksempel «NOT SEEN · again tomorrow», og den kvelden har TONIGHT-kortet første linje «AGAIN». Det som ikke kommer igjen (kirka natt 12, avtrykket natt 14), får ingen slik rad. Nøkkelnettene er:
   - natt 1
-  - store natt (2 eller 3, stillheten), og runde 1–3 natt 13 (sett fra marken, vinden stopper), 16 (hørt på 1420, bærebølgen) og 25 (lyset som leter rundt vogna, lavt surr)
+  - store natt (2 eller 3, stillheten), og runde 1–3 natt 13 (sett fra marken, vinden stopper), 16 (hørt i antennefeltet, klangen fra skålene etter drukningen) og 25 (lyset som leter rundt vogna, lavt surr)
   - ukesakene natt 5, 12, 18 og 26
   - midtpunktet 15
   - vitnet 17
