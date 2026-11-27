@@ -540,7 +540,7 @@ FS47RoswellGroup::FDoorProbe FS47RoswellGroup::TestProbe(int32 Id) const
   const FS47RoswellBrain& B=A->Brain;
   Out.bFound=true;Out.Pos=B.Pos;Out.bFreeing=B.Freeing();Out.bFlinching=B.Flinching();Out.bAtGoal=B.bAtGoal;
   Out.bStandable=P->World.IsStandable(B.Pos);
-  Out.Unsticks=B.Unsticks;Out.TurnBacks=B.TurnBacks;Out.ErrandPlans=B.ErrandPlans;Out.DoorReplans=B.DoorReplans;Out.RouteLeft=B.RouteLeft();
+  Out.Unsticks=B.Unsticks;Out.TurnBacks=B.TurnBacks;Out.ErrandPlans=B.ErrandPlans;Out.DoorReplans=B.DoorReplans;Out.RouteLeft=B.RouteLeft();Out.StepWhy=A->StepWhy;
   break;
  }
  return Out;
@@ -596,3 +596,4 @@ FString FS47RoswellGroup::TestWalkWhy(const FVector& From,const FVector& To) con
  return FString::Printf(TEXT("refused (%s; from: %s; to: %s; last hit: %s)"),*Move,A?A:TEXT("may stand"),B?B:TEXT("may stand"),*P->World.StandHit());
 }
 void FS47RoswellGroup::TestIgnoreNow() { P->IgnoreBodies(); }
+FString FS47RoswellGroup::TestFloorScan(const FVector2D& Centre,const FVector2D& Axis,double HalfAlong,double HalfAcross,double Y) const { return P->World.FloorScan(Centre,Axis,HalfAlong,HalfAcross,Y); }

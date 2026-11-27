@@ -61,6 +61,8 @@ public:
  // Bounded as a route is (the planning budget); empty when nothing is near enough.
  TOptional<FVector> FreeFrom(const FVector& At, double BackYaw, double Reach, TFunctionRef<bool(const FVector&)> Extra) const;
  TArray<FPoint> Candidates(const FVector& Near, const FString& Scene, bool bRoof = false) const;
+ // DOOR-FLOOR-20261127: Support's trace over a doorway's way through (1 cm along Axis, 4 cm across), the spans without floor (test log)
+ FString FloorScan(const FVector2D& Centre, const FVector2D& Axis, double HalfAlong, double HalfAcross, double Y) const;
 
 private:
  US47Main* M = nullptr;
@@ -102,6 +104,17 @@ private:
  bool GroundAllowed(const FVector& P) const;
  bool BodyClear(const FVector& From, const FVector& To) const;
  TOptional<double> Support(const FVector& P) const;
+ // DOOR-FLOOR-20261127 (s47.alien.DoorFloor): whether A..B comes within 0.6 m of a doorway's walk zone of this area (read once for it), and
+ // why MoveAllowed's 0.2 m steps from From to To would find no floor or sole support (nullptr: supported; its sweep aside)
+ bool ByDoor(const FVector& A, const FVector& B) const;
+ void ReadDoorRects() const;
+ const FVector4* DoorZoneAt(const FVector& P) const; // (the doorway walk zone P stands in, unpadded; null: none)
+ const TCHAR* StepsWhy(const FVector& From, const FVector& To) const;
+ const TCHAR* StartWhy(const FVector& From, const FVector& To) const; // (the first 0.2 m every cm: walk ground and rects, no query)
+ mutable FString DoorRectArea;
+ mutable FString LastMoveFloorHit, LastStepFloorHit; // (FloorHit, on a live refusal for no floor)
+ FString FloorHit(const FVector& P) const;
+ mutable TArray<FVector4> DoorRects; // (MinX, MaxX, MinZ, MaxZ)
  double ExpectedGround(double X, double Z, double Fallback) const;
  TArray<FS47Rect> Blocks(bool bRoof) const;
 };

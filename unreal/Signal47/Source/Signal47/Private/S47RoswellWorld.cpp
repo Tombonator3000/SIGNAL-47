@@ -67,6 +67,18 @@ namespace
   TEXT("planning margin only: the body's own rule is unchanged), and its 0.2 m steps on ground the walk allows, so the way comes round the rail's ")
   TEXT("end onto the ramp's apron and middle, or is not offered (1); or the sample points only, half a metre apart, so a way the body then ")
   TEXT("refused was offered and taken for proved (0, as before)."));
+ TAutoConsoleVariable<int32> CVarDoorFloor(TEXT("s47.alien.DoorFloor"),1,
+  TEXT("DOOR-FLOOR-20261127 (the door test, 0.9.225: the shared way proved through SARO's exit and south doors, then the body's own walk ")
+  TEXT("refused a leg of it, \"the sole unsupported (no floor 0.16 m off)\" at -6.26 6.02, \"no floor at a step\" at -2.40 5.57): by a doorway ")
+  TEXT("the shared way's proof also walks each leg in the body's own 0.2 m steps, the floor and the sole's four supports at each (as ")
+  TEXT("MoveAllowed does, the capsule's sweep aside), and the route's straight runs are joined into one leg only where that leg's own ")
+  TEXT("steps are so supported; and a floor ray that falls on a seam of the floor's triangles (a steep sliver or nothing, the rays 1 cm ")
+  TEXT("to either side on the same floor) finds the floor, and in a doorway's walk zone a gap of the threshold's floor no wider than 0.35 m ")
+  TEXT("along the way through, the floor on both sides at one height, is floor (the exit's threshold has none by its jamb, a body's sole ")
+  TEXT("edge over it) (1); or the half-metre points only and every straight run joined, so a way the body then refused was ")
+  TEXT("offered (0, as before)."));
+ constexpr double DoorGapM = .35; // (the widest threshold gap Support bridges, along a doorway's way through)
+ constexpr double DoorFloorPadM = .6; // (how near a doorway's walk zone a leg must come to be walked in the body's steps)
  TAutoConsoleVariable<int32> CVarGrassThrough(TEXT("s47.alien.RoswellGrassThrough"),1,
   TEXT("ROSWELL-HITS-20261125: at SARO a Roswell body's capsule goes through the weeds at a wall's foot (the grass cards and pebbles of the ")
   TEXT("merged site dressing, 'dress/site/props', in the 26 tufts measured from its export) as the player does: a hit on that mesh in a tuft, ")
@@ -272,8 +284,108 @@ TOptional<double> FS47RoswellWorld::Support(const FVector& P) const
  if (M->Web->GetWorld()->LineTraceSingleByChannel(H, S47Three::ToUE(P + FVector(0, .28, 0)),
   S47Three::ToUE(P - FVector(0, .34, 0)), ECC_Visibility, Q) && H.ImpactNormal.Z >= .68)
   Result = S47Three::ToThree(H.ImpactPoint).Y;
+ // DOOR-FLOOR-20261127 (s47.alien.DoorFloor; the door test, south door: "no floor there at -2.40 0.00 5.78 (the floor ray met
+ // office:authoredRoom at y 0.005, normal up 0.26)", where a scan of the same floor every centimetre found it flat): a ray that falls on
+ // a seam of the floor's triangles (a sliver, an edge between two of them) reads a steep face or nothing. A point is on the floor when
+ // the rays 1 cm to either side of it, on one axis, both meet a floor face (0.68) within 1 cm of the same height: a seam, not an edge
+ // (a lip, a step, a hole has floor on one side at most)
+ else if (CVarDoorFloor.GetValueOnGameThread() != 0)
+ {
+  auto Ray = [&](const FVector& At) -> TOptional<double>
+  {
+   FHitResult S;
+   if (!NativeQueryAllowed()) return {};
+   if (M->Web->GetWorld()->LineTraceSingleByChannel(S, S47Three::ToUE(At + FVector(0, .28, 0)), S47Three::ToUE(At - FVector(0, .34, 0)), ECC_Visibility, Q) && S.ImpactNormal.Z >= .68)
+    return S47Three::ToThree(S.ImpactPoint).Y;
+   return {};
+  };
+  for (const FVector& Side : {FVector(.01, 0, 0), FVector(0, 0, .01)})
+  {
+   const auto A = Ray(P + Side);
+   if (!A.IsSet()) continue;
+   const auto B = Ray(P - Side);
+   if (B.IsSet() && FMath::Abs(A.GetValue() - B.GetValue()) <= .01) { Result = .5 * (A.GetValue() + B.GetValue()); break; }
+  }
+  // (the door test, exit door: no floor at all in a strip of its threshold by the jamb, x -6.30..-6.01, z 5.93..6.13, the wall's
+  // thickness, where the long ray falls to the yard 0.6 m under: the threshold's collision is narrower than its doorway, and a body
+  // walking its middle had its sole's edge there and stood for good). In a doorway's walk zone, a gap of the floor no wider than
+  // DoorGapM along the way through, with the floor on both sides of it at one height (within 2 cm), is the threshold's floor at that
+  // height; a drop or a step in a doorway has floor on one side only, or at two heights
+  if (!Result.IsSet())
+   if (const FVector4* Z = DoorZoneAt(P))
+   {
+    const bool bAlongX = Z->Y - Z->X >= Z->W - Z->Z;
+    const FVector Axis = bAlongX ? FVector(1, 0, 0) : FVector(0, 0, 1);
+    TOptional<double> Side[2];
+    for (int32 K = 0; K < 2; ++K)
+     for (double D = .05; D <= DoorGapM + 1e-6 && !Side[K].IsSet() && !bPlanningExhausted; D += .05) Side[K] = Ray(P + Axis * (K ? -D : D));
+    if (Side[0].IsSet() && Side[1].IsSet() && FMath::Abs(Side[0].GetValue() - Side[1].GetValue()) <= .02)
+     Result = .5 * (Side[0].GetValue() + Side[1].GetValue());
+   }
+ }
  if (bPlanning) PlanningSupport.Add(Key, Result);
  return Result;
+}
+
+FString FS47RoswellWorld::FloorScan(const FVector2D& Centre, const FVector2D& Axis, double HalfAlong, double HalfAcross, double Y) const
+{
+ // DOOR-FLOOR-20261127 (the door test's diagnostic): Support's own trace, uncached, every 1 cm along the way through and every 4 cm
+ // across it, and where it finds no floor (nothing hit, a face steeper than its 0.68, or a hit more than MaxStep off Y) what it hit
+ if (!M || !M->Web || !M->Web->GetWorld()) return TEXT("no world");
+ const FVector2D Across(-Axis.Y, Axis.X);
+ auto Q = Query(IgnoredComponents);
+ for (const TCHAR* Handle : {TEXT("annex.frost.hit.unit"), TEXT("annex.frost.hit.sw"), TEXT("annex.frost.hit.se")})
+  if (const auto* N = M->Web->Node(M->Web->Handle(Handle)))
+   if (const auto* C = Cast<UPrimitiveComponent>(N->Comp.Get())) Q.AddIgnoredComponent(C);
+ FString Out; int32 Bad = 0, All = 0, Rows = 0;
+ for (double K = -HalfAcross; K <= HalfAcross + 1e-6; K += .04)
+ {
+  FString Row; double RunFrom = 0; const TCHAR* RunWhy = nullptr; FString RunHit; double Last = 0; const UPrimitiveComponent* RunComp = nullptr;
+  auto Close = [&](double To) { if (RunWhy) Row += FString::Printf(TEXT(" [%+.2f..%+.2f %s%s]"), RunFrom, To, RunWhy, *RunHit); RunWhy = nullptr; };
+  for (double A = -HalfAlong; A <= HalfAlong + 1e-6; A += .01)
+  {
+   const FVector2D F = Centre + Axis * A + Across * K;
+   const FVector P(F.X, Y, F.Y);
+   FHitResult H; ++All;
+   const bool bHit = M->Web->GetWorld()->LineTraceSingleByChannel(H, S47Three::ToUE(P + FVector(0, .28, 0)), S47Three::ToUE(P - FVector(0, .34, 0)), ECC_Visibility, Q);
+   const double HY = bHit ? S47Three::ToThree(H.ImpactPoint).Y : 0;
+   const TCHAR* Why = !bHit ? TEXT("nothing") : H.ImpactNormal.Z < .68 ? TEXT("steep") : FMath::Abs(HY - Y) > MaxStep ? TEXT("off") : nullptr;
+   if (Why) ++Bad;
+   if (Why != RunWhy || (Why && RunComp != H.GetComponent()))
+   {
+    Close(Last);
+    if (Why) { RunWhy = Why; RunFrom = A; RunComp = bHit ? H.GetComponent() : nullptr; RunHit = bHit ? FString::Printf(TEXT(" %s"), *GetNameSafe(H.GetComponent())) : FString();
+     if (bHit) RunHit += FString::Printf(TEXT(" y %.3f n %.2f%s"), HY, H.ImpactNormal.Z, H.bStartPenetrating ? TEXT(" inside") : TEXT(""));
+     // (what a longer ray, from 1.5 m over to 1 m under, meets first there, and its owner)
+     FHitResult L;
+     if (M->Web->GetWorld()->LineTraceSingleByChannel(L, S47Three::ToUE(P + FVector(0, 1.5, 0)), S47Three::ToUE(P - FVector(0, 1., 0)), ECC_Visibility, Q))
+      RunHit += FString::Printf(TEXT(" {long: %s of %s y %.3f n %.2f%s}"), *GetNameSafe(L.GetComponent()), L.GetComponent() ? *GetNameSafe(L.GetComponent()->GetOwner()) : TEXT("none"),
+       S47Three::ToThree(L.ImpactPoint).Y, L.ImpactNormal.Z, L.bStartPenetrating ? TEXT(" inside") : TEXT(""));
+     else RunHit += TEXT(" {long: nothing}"); }
+   }
+   Last = A;
+  }
+  Close(Last);
+  if (!Row.IsEmpty() && Rows++ < 40) Out += FString::Printf(TEXT("\n  across %+.2f:%s"), K, *Row);
+ }
+ return FString::Printf(TEXT("%d of %d points without floor%s"), Bad, All, *Out);
+}
+
+FString FS47RoswellWorld::FloorHit(const FVector& P) const
+{
+ // DOOR-FLOOR-20261127 (diagnostic, on a live refusal only): what Support's ray met there, and a longer one from 1.5 m over to 1 m under
+ if (!M || !M->Web || !M->Web->GetWorld() || !Finite(P)) return FString();
+ auto Q = Query(IgnoredComponents);
+ FString Out = TEXT("the floor ray");
+ for (const double Up : {.28, 1.5})
+ {
+  FHitResult H;
+  if (M->Web->GetWorld()->LineTraceSingleByChannel(H, S47Three::ToUE(P + FVector(0, Up, 0)), S47Three::ToUE(P - FVector(0, Up > 1 ? 1. : .34, 0)), ECC_Visibility, Q))
+   Out += FString::Printf(TEXT("%s met %s of %s at y %.3f, normal up %.2f%s"), Up > 1 ? TEXT(", the long one") : TEXT(""), *GetNameSafe(H.GetComponent()),
+    H.GetComponent() ? *GetNameSafe(H.GetComponent()->GetOwner()) : TEXT("none"), S47Three::ToThree(H.ImpactPoint).Y, H.ImpactNormal.Z, H.bStartPenetrating ? TEXT(", began inside") : TEXT(""));
+  else Out += Up > 1 ? TEXT(", the long one met nothing") : TEXT(" met nothing");
+ }
+ return Out;
 }
 
 TOptional<double> FS47RoswellWorld::Floor(const FVector& NearFoot) const
@@ -310,11 +422,11 @@ TOptional<double> FS47RoswellWorld::FloorOrGround(const FVector& NearFoot) const
 
 TOptional<FVector> FS47RoswellWorld::GroundedStep(const FVector& From, const FVector& Desired) const
 {
- LastStepWhy = nullptr; LastStepAt = Desired; // (SARO-RAMP-20261126: each refusal named, StepWhy)
+ LastStepWhy = nullptr; LastStepFloorHit.Reset(); LastStepAt = Desired; // (SARO-RAMP-20261126: each refusal named, StepWhy)
  if (!Finite(From) || !Finite(Desired) || RoofLayer(From) != RoofLayer(Desired)) { LastStepWhy = TEXT("not a place, or another layer"); return {}; }
  FVector Planted = Desired;
  const auto Y = Floor(Planted);
- if (!Y.IsSet()) { LastStepWhy = TEXT("no floor there"); return {}; }
+ if (!Y.IsSet()) { LastStepWhy = TEXT("no floor there"); if (!bPlanning) LastStepFloorHit = FloorHit(Planted); return {}; }
  if (FMath::Abs(Y.GetValue() - From.Y) > MaxStep) { LastStepWhy = TEXT("a step over MaxStep"); return {}; }
  Planted.Y = Y.GetValue(); LastStepAt = Planted;
  if (const TCHAR* Why = StandWhy(Planted)) { LastStepWhy = Why; return {}; }
@@ -328,7 +440,7 @@ FString FS47RoswellWorld::StepWhy() const
  const bool bMove = FCString::Strcmp(LastStepWhy, TEXT("the walk refused")) == 0;
  const bool bCapsule = FCString::Strcmp(LastStepWhy, TEXT("something solid in the body's capsule")) == 0;
  return FString::Printf(TEXT("%s at %.2f %.2f %.2f%s%s"), LastStepWhy, LastStepAt.X, LastStepAt.Y, LastStepAt.Z,
-  bMove ? *(TEXT(": ") + MoveWhy()) : TEXT(""), bCapsule ? *(TEXT(": ") + DescribeBlock()) : TEXT(""));
+  bMove ? *(TEXT(": ") + MoveWhy()) : TEXT(""), bCapsule ? *(TEXT(": ") + DescribeBlock()) : LastStepFloorHit.IsEmpty() ? TEXT("") : *(TEXT(" (") + LastStepFloorHit + TEXT(")")));
 }
 
 TArray<FS47Rect> FS47RoswellWorld::Blocks(bool bRoof) const
@@ -475,17 +587,91 @@ const TCHAR* FS47RoswellWorld::StandWhy(const FVector& Foot) const
  if (!Finite(Foot)) return TEXT("not a place");
  if (!GroundAllowed(Foot)) return RoofLayer(Foot) ? TEXT("off the roof's slab") : TEXT("ground the walk refuses");
  const auto Y = Floor(Foot);
- if (!Y.IsSet()) return TEXT("no floor under the foot");
+ if (!Y.IsSet()) { if (!bPlanning) LastStepFloorHit = FloorHit(Foot); return TEXT("no floor under the foot"); }
  if (FMath::Abs(Y.GetValue() - Foot.Y) > .10) return TEXT("the floor more than 0.1 m from the foot");
  for (const FS47Rect& R : Blocks(RoofLayer(Foot))) if (Inside(R, Foot, Radius)) return TEXT("within a body's radius of a collider rect");
  // Centre plus four sole samples rejects cracks and unsupported roof/terrain edges.
  for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
  {
   const auto Edge = Support(Foot + Offset);
-  if (!Edge.IsSet()) return TEXT("the sole unsupported (no floor 0.16 m off)");
+  if (!Edge.IsSet()) { if (!bPlanning) LastStepFloorHit = FString::Printf(TEXT("at %.2f %.2f: "), (Foot + Offset).X, (Foot + Offset).Z) + FloorHit(Foot + Offset); return TEXT("the sole unsupported (no floor 0.16 m off)"); }
   if (FMath::Abs(Edge.GetValue() - Foot.Y) > MaxStep) return TEXT("the sole unsupported (a step 0.16 m off)");
  }
  if (!BodyClear(Foot, Foot)) return bPlanningExhausted ? TEXT("native query budget") : TEXT("something solid in the body's capsule");
+ return nullptr;
+}
+
+void FS47RoswellWorld::ReadDoorRects() const
+{
+ // DOOR-FLOOR-20261127: the doorways' walk zones of this area, read once for it (whether on or off: where the floor changes)
+ if (!M || !M->Web || DoorRectArea == M->Web->Area()) return;
+ DoorRectArea = M->Web->Area(); DoorRects.Reset();
+ for (const TPair<FString, bool>& D : M->Web->DoorStates())
+  if (M->Web->DoorAreaOf(D.Key) == DoorRectArea)
+   for (const FS47Rect& R : M->Web->DoorZoneRects(D.Key)) DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ));
+}
+
+const FVector4* FS47RoswellWorld::DoorZoneAt(const FVector& P) const
+{
+ ReadDoorRects();
+ for (const FVector4& Z : DoorRects) if (P.X >= Z.X && P.X <= Z.Y && P.Z >= Z.Z && P.Z <= Z.W) return &Z;
+ return nullptr;
+}
+
+bool FS47RoswellWorld::ByDoor(const FVector& A, const FVector& B) const
+{
+ if (!M || !M->Web) return false;
+ ReadDoorRects();
+ for (const FVector4& Z : DoorRects)
+ {
+  const FS47Rect R = RoswellRect(Z.X, Z.Y, Z.Z, Z.W);
+  if (Inside(R, A, DoorFloorPadM) || SegmentInside(R, A, B, DoorFloorPadM)) return true;
+ }
+ return false;
+}
+
+const TCHAR* FS47RoswellWorld::StepsWhy(const FVector& From, const FVector& To) const
+{
+ // DOOR-FLOOR-20261127: MoveAllowed's tests at each of its 0.2 m steps from From to To, its capsule's sweep aside (the proof sweeps the
+ // whole leg), in its order; nullptr when every step is supported
+ const double Distance = FVector2D::Distance(Flat(From), Flat(To));
+ const int32 Steps = FMath::Max(1, FMath::CeilToInt(Distance / .20));
+ FVector Previous = From;
+ const auto Obstacles = Blocks(RoofLayer(From));
+ for (int32 I = 1; I <= Steps; ++I)
+ {
+  FVector Next = FMath::Lerp(From, To, double(I) / Steps);
+  const auto Y = Floor(Next);
+  if (!Y.IsSet()) return TEXT("no floor at a 0.2 m step");
+  Next.Y = Y.GetValue();
+  if (FMath::Abs(Next.Y - Previous.Y) > MaxStep) return TEXT("a 0.2 m step over MaxStep");
+  if (!GroundAllowed(Next)) return TEXT("ground the walk refuses at a 0.2 m step");
+  for (const FS47Rect& R : Obstacles) if (Inside(R, Next, Radius)) return TEXT("a collider rect at a 0.2 m step");
+  for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
+  {
+   const auto Edge = Support(Next + Offset);
+   if (!Edge.IsSet() || FMath::Abs(Edge.GetValue() - Next.Y) > MaxStep) return TEXT("the sole unsupported at a 0.2 m step");
+  }
+  Previous = Next;
+ }
+ return nullptr;
+}
+
+const TCHAR* FS47RoswellWorld::StartWhy(const FVector& From, const FVector& To) const
+{
+ // DOOR-FLOOR-20261127 (the door test, exit door: a body freed onto the stoop at -6.27 5.88, a hair beyond the doorway's walk zone, had
+ // its way proved 65 times, MoveAllowed's first 0.2 m step inside the zone, and every one of its own steps of 1.5 cm refused, "ground the
+ // walk refuses"): the first 0.2 m of a leg from where it stands, every centimetre, on ground the walk allows and a body's radius off every
+ // collider rect (no native query)
+ const double Distance = FVector2D::Distance(Flat(From), Flat(To));
+ if (Distance < .001) return nullptr;
+ const auto Obstacles = Blocks(RoofLayer(From));
+ for (double D = .01; D < FMath::Min(.2, Distance) - 1e-6; D += .01)
+ {
+  const FVector P = FMath::Lerp(From, To, D / Distance);
+  if (!GroundAllowed(P)) return TEXT("ground the walk refuses in its first small steps");
+  for (const FS47Rect& R : Obstacles) if (Inside(R, P, Radius)) return TEXT("a collider rect in its first small steps");
+ }
  return nullptr;
 }
 
@@ -493,7 +679,7 @@ bool FS47RoswellWorld::MoveAllowed(const FVector& From, const FVector& To) const
 {
  // SARO-RAMP-20261126: each refusal named (MoveWhy), the same tests in the same order
  const int32 Serial = BlockSerial;
- LastMoveWhy = nullptr; LastMoveAt = From; LastMoveFloor = From.Y; LastMoveStep = 0; LastMoveSteps = 0; LastMoveSerial = -1;
+ LastMoveWhy = nullptr; LastMoveFloorHit.Reset(); LastMoveAt = From; LastMoveFloor = From.Y; LastMoveStep = 0; LastMoveSteps = 0; LastMoveSerial = -1;
  auto Refuse = [this, Serial](const TCHAR* Why, const FVector& At, int32 Step, double FloorY)
  {
   LastMoveWhy = Why; LastMoveAt = At; LastMoveStep = Step; LastMoveFloor = FloorY; LastMoveSerial = BlockSerial != Serial ? BlockSerial : -1;
@@ -512,7 +698,7 @@ bool FS47RoswellWorld::MoveAllowed(const FVector& From, const FVector& To) const
  {
   FVector Next = FMath::Lerp(From, To, double(I) / Steps);
   const auto Y = Floor(Next);
-  if (!Y.IsSet()) return Refuse(TEXT("no floor at a step"), Next, I, Next.Y);
+  if (!Y.IsSet()) { if (!bPlanning) LastMoveFloorHit = FloorHit(Next); return Refuse(TEXT("no floor at a step"), Next, I, Next.Y); }
   Next.Y = Y.GetValue();
   if (FMath::Abs(Next.Y - Previous.Y) > MaxStep) return Refuse(TEXT("a step over MaxStep"), Next, I, Previous.Y);
   if (!GroundAllowed(Next)) return Refuse(TEXT("ground the walk refuses"), Next, I, Next.Y);
@@ -522,7 +708,7 @@ bool FS47RoswellWorld::MoveAllowed(const FVector& From, const FVector& To) const
   for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
   {
    const auto Edge = Support(Next + Offset);
-   if (!Edge.IsSet()) return Refuse(TEXT("the sole unsupported (no floor 0.16 m off)"), Next + Offset, I, Next.Y);
+   if (!Edge.IsSet()) { if (!bPlanning) LastMoveFloorHit = FloorHit(Next + Offset); return Refuse(TEXT("the sole unsupported (no floor 0.16 m off)"), Next + Offset, I, Next.Y); }
    if (FMath::Abs(Edge.GetValue() - Next.Y) > MaxStep) return Refuse(TEXT("the sole unsupported (a step 0.16 m off)"), Next + Offset, I, Edge.GetValue());
   }
   Previous = Next;
@@ -534,7 +720,8 @@ FString FS47RoswellWorld::MoveWhy() const
 {
  if (!LastMoveWhy) return TEXT("allowed");
  return FString::Printf(TEXT("%s, step %d of %d at %.2f %.2f %.2f (floor %.2f); %s"), LastMoveWhy, LastMoveStep, LastMoveSteps,
-  LastMoveAt.X, LastMoveAt.Y, LastMoveAt.Z, LastMoveFloor, LastMoveSerial == BlockSerial && LastMoveSerial >= 0 ? *DescribeBlock() : TEXT("no capsule hit in this call"));
+  LastMoveAt.X, LastMoveAt.Y, LastMoveAt.Z, LastMoveFloor, LastMoveSerial == BlockSerial && LastMoveSerial >= 0 ? *DescribeBlock() : TEXT("no capsule hit in this call"))
+  + (LastMoveFloorHit.IsEmpty() ? FString() : TEXT("; ") + LastMoveFloorHit);
 }
 
 TOptional<FVector> FS47RoswellWorld::FreeFrom(const FVector& At, double BackYaw, double Reach, TFunctionRef<bool(const FVector&)> Extra) const
@@ -655,7 +842,9 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  TArray<FVector> SharedFeet; // (the shared way's proved points, when sampled: the route itself)
  // The common open-ground/roof case needs no graph or candidate collision pass.
  Method = TEXT("direct");
- if (!bSkipDirect && MoveAllowed(From, To)) Route.Add(Flat(To));
+ // DOOR-FLOOR-20261127 (s47.alien.DoorFloor): by a doorway, the body's own first small steps too (StartWhy)
+ const bool bDoorStart = CVarDoorFloor.GetValueOnGameThread() != 0;
+ if (!bSkipDirect && MoveAllowed(From, To) && !(bDoorStart && ByDoor(From, To) && StartWhy(From, To))) Route.Add(Flat(To));
  else
  {
  Outcome = TEXT("native query budget");
@@ -685,6 +874,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
      // each point planted where the route will stand; so ~14 queries a metre, not ~30, and the points are the route
      const TArray<FS47Rect> Obstacles = Blocks(false);
      const bool bApron = CVarRampApron.GetValueOnGameThread() != 0;
+     const bool bDoorFloor = CVarDoorFloor.GetValueOnGameThread() != 0;
      FVector Prev = From;
      // the physical test of one point from Prev: null when it may stand there and step there, else why not
      const auto Check = [&](const FVector2D& Q, FVector& Out) -> const TCHAR*
@@ -717,6 +907,10 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
        if (!GroundAllowed(Half)) return TEXT("a leg refused: ground the walk refuses half-way");
        const auto Mid = Support(Half);
        if (!Mid.IsSet() || FMath::Abs(Mid.GetValue() - Half.Y) > MaxStep) return TEXT("a leg refused: no ground half-way");
+       // DOOR-FLOOR-20261127 (s47.alien.DoorFloor): by a doorway, the body's own 0.2 m steps from the one to the other, floor and sole
+       // (the door test: proved here at half a metre, refused by the body's walk at the threshold, 0.16 m off its middle)
+       if (bDoorFloor && ByDoor(Prev, N)) if (StepsWhy(Prev, N)) return TEXT("a leg refused: no floor under the body's 0.2 m steps by a doorway");
+       if (bDoorFloor && Prev.Equals(From, .001) && ByDoor(Prev, N)) if (StartWhy(Prev, N)) return TEXT("a leg refused: its first small steps by a doorway");
       }
       for (const FVector& Offset : {FVector(.16, 0, 0), FVector(-.16, 0, 0), FVector(0, 0, .16), FVector(0, 0, -.16)})
       {
@@ -816,10 +1010,11 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  for (const FPoint& P : Candidates((From + To) * .5, M->Web->Area(), bRoof)) Seeds.Add(Flat(P.Pos));
  if (bPlanningExhausted) return {};
  Route = FS47ThreatNavigation::FindPath(Flat(From), Flat(To), Seeds, Blocks(bRoof), Radius,
-  [this, &Lift](const FVector2D& A, const FVector2D& B)
+  [this, &Lift, &From, bDoorStart](const FVector2D& A, const FVector2D& B)
   {
    const auto X = Lift(A), Y = Lift(B);
-   return X.IsSet() && Y.IsSet() && MoveAllowed(X.GetValue(), Y.GetValue());
+   return X.IsSet() && Y.IsSet() && MoveAllowed(X.GetValue(), Y.GetValue()) &&
+    !(bDoorStart && A.Equals(Flat(From), .001) && ByDoor(X.GetValue(), Y.GetValue()) && StartWhy(X.GetValue(), Y.GetValue()));
   });
  }
  }
@@ -847,6 +1042,7 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  // Keep measured ramps/height transitions but collapse truly linear runs. The brain
  // accepts <=96 points; a 35m flat path must not fail merely because it was sampled.
  TArray<FVector> Compact;
+ const bool bDoorFloorJoin = CVarDoorFloor.GetValueOnGameThread() != 0;
  FVector Anchor = From;
  int32 Begin = 0;
  while (Begin < Result.Num())
@@ -865,6 +1061,10 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
    if (!bLinear) break;
    End = Candidate;
   }
+  // DOOR-FLOOR-20261127 (s47.alien.DoorFloor): by a doorway a straight run is one leg only as far as the body's own 0.2 m steps along that
+  // leg are supported (they fall elsewhere than those of the points' own legs, proved one by one); else it stops a point sooner
+  if (bDoorFloorJoin) while (End > Begin && !bPlanningExhausted && ByDoor(Anchor, Result[End]) &&
+   (StepsWhy(Anchor, Result[End]) || (Begin == 0 && StartWhy(Anchor, Result[End])))) --End;
   Compact.Add(Result[End]); Anchor = Result[End]; Begin = End + 1;
  }
  if (bPlanningExhausted) { Outcome = TEXT("native query budget"); return {}; }

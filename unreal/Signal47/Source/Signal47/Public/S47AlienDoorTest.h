@@ -52,6 +52,7 @@ private:
  FS47RoswellGroup* Group() const;
  void Line(bool bGood,const FString& Case,const FString& Text);
  void Shot(const TCHAR* Name);
+ void FloorScan(const TCHAR* When); // DOOR-FLOOR-20261127: where Support finds no floor over the doorway's way through, in the log
  void Finish(const FString& Why);
  void LookAt(const FVector& T);
  double AlongOf(const FVector& P) const;
