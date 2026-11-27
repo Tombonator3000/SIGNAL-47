@@ -2448,3 +2448,5 @@ Disk ved plassbehov: fjernet bare payload og symboler for den gamle d160-kandida
 
 21. november 13:00 Codex: d163 installert fra `8705a79ee` på `claude/freeform-20261112`. Natt 1 og saksbrettet med telex, Arroyo-flukt og spor (19), Ward dag 30 (17), 7107 selvtester og røyktest besto. 269 Saved-filer bekreftet uendret.
 Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene for d161. d162 beholdt som tilbakeføringsbygg. 108.2 GB ledig etter levering.
+
+27. november 06:30 Claude: EVENTS-WAIT-20261127 (PLAY-1126-01/02) på `claude/events-wait-20261127`, bak `s47.events.WaitForPlayer` (1). Meldte steder (kino, lyst vindu, kveg, camper, ku, steiner, fugler) venter forbi sin tid til spilleren har funnet dem, til daggry; så «missed» på kartet til neste kveld. Dales lave lys holdes til spilleren kommer nær. Én Dale-oppgave om gangen i `FS47FieldRadio::Report` (kø, 30 spillminutter mellom, tre per natt). Selvtest OK; kun rene regler prøvd, ikke en naturlig natt.

@@ -1,4 +1,5 @@
 #include "S47Predecessor.h"
+#include "S47EventsWait.h"
 #include "S47WalkieNoise.h"
 #include "S47DalePlaces.h"
 #include "S47ScenLive.h"
@@ -826,6 +827,7 @@ void FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
  FS47Predecessor* D=InMain->Freeform->Predecessor.Get();
  if(!D||!D->Live()||D->bLeft)return;
  D->Asked=A;D->Asked.bSaid=false;D->Asked.Until=NoonAfter(InMain->Freeform->Clock());
+ D->Asked.bReached=D->Asked.bLapsed=false;D->Asked.DueBy=S47EventsWait::On()?S47EventsWait::DawnOf(InMain->Freeform->Clock()):0; // EVENTS-WAIT-20261127
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale sent the player to check %s at %s (%.0f %.0f, %.0f m), until clock %.0f"),*A.Kind,*A.Place,A.X,A.Z,A.Radius,D->Asked.Until);
 }
 TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then)
@@ -833,6 +835,29 @@ TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TF
  if(!A.IsSet())return Then;
  const TWeakObjectPtr<US47Main> Weak(InMain);
  return [Weak,A,Then]{if(Weak.IsValid())NoteAsk(Weak.Get(),A);if(Then)Then();};
+}
+// EVENTS-WAIT-20261127 (S47EventsWait.h): Dale's last task, out or not.
+bool FS47Predecessor::TaskOpenAt(const FDaleAsk& A,double Clock)
+{
+ return A.IsSet()&&!A.bSaid&&!A.bReached&&!A.bLapsed&&FMath::IsFinite(Clock)&&Clock<(A.DueBy>0?A.DueBy:A.Until);
+}
+bool FS47Predecessor::TaskOpen(double Clock)
+{
+ if(!Asked.IsSet()||Asked.bSaid||Asked.bReached||Asked.bLapsed)return false;
+ if(!TaskOpenAt(Asked,Clock))
+ {
+  Asked.bLapsed=true;
+  UE_LOG(LogTemp,Display,TEXT("S47: events wait: Dale's task %s at %s went past dawn unreached (clock %.0f)"),*Asked.Kind,*Asked.Place,Clock);
+  return false;
+ }
+ double RoadX=0,RoadZ=0;
+ if(M&&M->Player&&M->Web&&S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RoadX,RoadZ)&&FVector2D::Distance(FVector2D(RoadX,RoadZ),FVector2D(Asked.X,Asked.Z))<=Asked.Radius)
+ {
+  Asked.bReached=true;
+  UE_LOG(LogTemp,Display,TEXT("S47: events wait: the player reached Dale's task %s at %s (clock %.0f): the next call-through may come"),*Asked.Kind,*Asked.Place,Clock);
+  return false;
+ }
+ return true;
 }
 FString FS47Predecessor::RelayLine(const FString& Tip) const
 {

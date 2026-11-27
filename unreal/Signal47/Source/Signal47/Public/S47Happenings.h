@@ -783,10 +783,16 @@ private:
   bool bFound=false,bDone=false,bHeard=false,bKnown=false;
   // MAP-DONE-CIRCLES-20261124: a burst's mark found at (clock; -1 not yet). Saved "markAt"; an older save's found mark takes the load's clock.
   double MarkAt=-1;
+  // EVENTS-WAIT-20261127 (S47EventsWait.h): a reported one held past its time for the player, not come by dawn: the clock it was
+  // missed at (-1 not). Saved "missedAt"; an older save has none.
+  double MissedAt=-1;
  };
+ // EVENTS-WAIT-20261127: told of (on the radio, by Dale, the rumour) the way FillMap and M1-REACH read it, for the kinds that are told.
+ static bool SiteTold(const FSite& S);
  // For what the interaction list holds on to: lives as long as this does, across every Begin.
  TSharedPtr<uint8> Alive=MakeShared<uint8>(0);
  TArray<FSite> Sites;
+ TSet<int32> HeldSiteSaid; // EVENTS-WAIT-20261127: the serials whose wait past their time was logged (not saved)
  // LOOP-4-20261109: where something stood out there that has since gone, and its night (saved, "past"; an older save has none).
  TArray<FStir> Past;
  TMap<FString,int32> LastDays;

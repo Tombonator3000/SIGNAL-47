@@ -263,7 +263,9 @@ public:
  // first call): its kind (a key of S47PredecessorText::AskLines), the event place's id and region, where (road-local metres, the
  // place or the thing found at it) and how near counts. One at a time, the latest; it lapses at noon after it was said (Until), and
  // is had once: called from there, he says his word for it, and a second call gets his grumble. Not saved (as his answers today).
- struct FDaleAsk{FString Kind,Place,Region;double X=0,Z=0,Radius=45,Until=0;bool bSaid=false;bool IsSet() const{return !Kind.IsEmpty();}};
+ // EVENTS-WAIT-20261127 (s47.events.WaitForPlayer, S47EventsWait.h): as a task it is out until DueBy (dawn of the night it was said;
+ // 0 with the switch off: Until), the player reaching the place (bReached) or his word there (bSaid); bLapsed: past DueBy, told once.
+ struct FDaleAsk{FString Kind,Place,Region;double X=0,Z=0,Radius=45,Until=0,DueBy=0;bool bSaid=false,bReached=false,bLapsed=false;bool IsSet() const{return !Kind.IsEmpty();}};
  // An ask at an event place (FS47EventPlaces), or at a thing near one when bAt (SiteX, SiteZ). Empty Kind: no such place, or a place no
  // word is given for (the flat-top rock is the late mission's: nothing is said about it).
  static FDaleAsk AskAt(const US47Main* InMain,const TCHAR* Kind,const FString& PlaceId,bool bAt=false,double SiteX=0,double SiteZ=0,double Radius=0);
@@ -277,6 +279,10 @@ public:
  // For FS47FieldRadio::Report's OnHeard: remembers the ask once Dale has really passed the report on, then calls Then.
  static TFunction<void()> WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then=nullptr);
  const FDaleAsk& Ask() const{return Asked;}
+ // EVENTS-WAIT-20261127: pure, the task is still out at this clock (set, not had, not reached, before DueBy or else Until).
+ static bool TaskOpenAt(const FDaleAsk& A,double Clock);
+ // The same for his last task now, the player's place read first (inside its radius: reached, and logged once; past due: lapsed).
+ bool TaskOpen(double Clock);
  void TestAsk(const FDaleAsk& A,double Clock){Asked=A;if(Asked.Until<=0)Asked.Until=NoonAfter(Clock);Asked.bSaid=false;}
  void TestOutcome(EOutcome O);
  void TestLeave();
