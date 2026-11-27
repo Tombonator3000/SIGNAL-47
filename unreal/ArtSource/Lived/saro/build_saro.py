@@ -1,5 +1,6 @@
 """SIGNAL / 47: SARO from outside: painted concrete block with real joints, metal coping on every parapet, galvanised downspouts with straps, a trunk tray to the array, rusted cooling on the roof, dust up the foot of every wall.
-blender -b -t 2 --python build_saro.py
+blender -b -t 2 --python build_saro.py            (the skin: SM_Lived_SaroExterior, set saro)
+blender -b -t 2 --python build_saro.py -- shell   (SARO-SHELL-20261127: SM_Lived_SaroShell, set shell; the skin is built for context only)
 A skin 6 mm in front of the walls the game already has; all NoCollision, room-origin in the ext group's terms (road-area metres). Nothing of the doors, signs or lamps is touched.
 """
 import json,math,random,sys
@@ -13,6 +14,7 @@ R=random.Random(47)
 g=G.Geo()
 BLOCK,WING,DIRT,COP,GALV,RUST,CAB,CABG='M_Lived_BlockSaro','M_Lived_BlockWing','M_Lived_OutGrime','M_Lived_Coping','M_Lived_Downspout','M_Lived_RustSteel','M_Lived_CableBlack','M_Lived_CableGrey'
 OFF=.006
+SHELL='shell' in (sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 def wall(axis,at,face,a0,a1,y0,y1,openings=(),mat=BLOCK):
     """axis 'z': wall on constant z, along x, facing +z (face 1) or -z. axis 'x': wall on constant x, along z, facing +x or -x."""
     plane=at+face*OFF
@@ -135,20 +137,193 @@ for dx in(-.55,.55):
 g.tube(GALV,[(CX+1.0,CY+.5,CZ-.3),(CX+1.45,CY+.32,CZ-.3),(CX+1.8,CY+.12,CZ-.6)],.022,6)
 g.tube(GALV,[(CX+1.0,CY+.5,CZ+.1),(CX+1.45,CY+.3,CZ+.1),(CX+1.9,CY+.1,CZ-.3)],.016,6)
 band('z',CZ-.665,-1,CX-1.05,CX+1.05,CY+.4,CY+1.25,2,.002,1.)
+# ==== SARO-SHELL-20261127: what the web model still drew of the shell, as a 1980s desert station is built ====
+# Built-up flat roofs (asphalt and aggregate) on CMU block, the control room's with a 25 cm parapet and its return, the annex's and the
+# lab's to a gravel stop (the skin's coping); galvanised counterflashing, scuppers into wide conductor heads, a gravity ventilator and
+# two plumbing vents with lead boots, the condenser's curb, disconnect and line set, an EMT run over the parapet to the service
+# disconnect; hollow-metal frames and precast sills at the windows, frames and drip caps at the doors. UV0 in metres everywhere (the
+# FAB surfaces on M_TR_Surface take UVScale = 1/2 m: the same 1024 px/m as the skin's cinder block in S47SaroHero). NoCollision.
+# The old web pieces this replaces (S47Lived, s47.look.SaroShell): node 23 (house:roof: the control room's slab, both plinths) hidden;
+# the annex's and the lab's slabs are merged with their walls (g313, g259), so their decks lie 5 mm over them.
+SHELL_MATS={'M_Lived_ShellBlock':'/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_CinderBlocks',
+ 'M_Lived_ShellSlab':'/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_ConcreteSlab',
+ 'M_Lived_ShellConcrete':'/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_ConcreteWall',
+ 'M_Lived_ShellRoof':'/Game/Licensed/Fab20261116/Asphalt/M_Fab1116_Asphalt',
+ 'M_Lived_ShellFlashing':'/Game/Lived/Saro/Materials/M_Lived_Downspout',
+ 'M_Lived_ShellCoping':'/Game/Lived/Saro/Materials/M_Lived_Coping',
+ 'M_Lived_ShellTrim':'/Game/EastWing/Shell/Materials/EW_Shell_GreenTrim',
+ 'M_Lived_ShellPipe':'/Game/Lived/Control/Materials/M_Lived_BlackPlastic'}
+# (for the Blender pictures only: the FAB pictures the game's materials are made from, and a flat colour for the rest)
+SHELL_PICS={'M_Lived_ShellBlock':'CinderBlocks','M_Lived_ShellSlab':'ConcreteSlab','M_Lived_ShellConcrete':'ConcreteWall'}
+SHELL_FLAT={'M_Lived_ShellRoof':(.09,.085,.08,.9,0),'M_Lived_ShellFlashing':(.40,.40,.38,.5,.75),'M_Lived_ShellCoping':(.30,.30,.28,.55,.7),
+ 'M_Lived_ShellTrim':(.10,.147,.105,.55,0),'M_Lived_ShellPipe':(.02,.02,.02,.6,0)}
+def shell(skin,bays,dale):
+    SB,SS,SC_,SR,SF,SC,ST,SK=list(SHELL_MATS)
+    h=G.Geo(48)
+    def quadn(mat,pts,n):
+        a=[pts[1][k]-pts[0][k] for k in range(3)];b=[pts[2][k]-pts[0][k] for k in range(3)]
+        c=(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])
+        h.quad(pts if sum(c[k]*n[k] for k in range(3))>0 else pts[::-1],mat)
+    def fx(mat,x,s,z0,z1,y0,y1):quadn(mat,[(x,y0,z0),(x,y0,z1),(x,y1,z1),(x,y1,z0)],(s,0,0))
+    def fz(mat,z,s,x0,x1,y0,y1):quadn(mat,[(x0,y0,z),(x1,y0,z),(x1,y1,z),(x0,y1,z)],(0,0,s))
+    def fy(mat,y,x0,x1,z0,z1):quadn(mat,[(x0,y,z0),(x1,y,z0),(x1,y,z1),(x0,y,z1)],(0,1,0))
+    def bx(mat,x0,x1,y0,y1,z0,z1,bevel=0.):h.box(mat,((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),(x1-x0,y1-y0,z1-z0),bevel=bevel)
+    # ---- the plinths node 23 drew (the control room's and the wing's), as they were
+    bx(SS,-6.7,6.7,-.61,-.01,-5.9,5.9);bx(SS,20.2,39.0,-.61,-.01,-5.9,5.9)
+    # ---- the control room: deck 25 cm under the parapet's top, walls 30 cm (the web room's inside faces at x 6, z 4.5)
+    DECK,TOP,XI,ZI=3.35,3.6,6.0,4.5
+    fy(SR,DECK,-XI,XI,-ZI,ZI)
+    for s in(-1,1):
+        fx(SB,s*XI,-s,-ZI,ZI,DECK,TOP);fz(SB,s*ZI,-s,-XI,XI,DECK,TOP)
+        # cant strip at the foot (the felts turn up over it), galvanised counterflashing over that
+        quadn(SR,[(s*(XI-.1),DECK,-ZI+.1),(s*(XI-.1),DECK,ZI-.1),(s*XI,DECK+.1,ZI),(s*XI,DECK+.1,-ZI)],(-s,1,0))
+        quadn(SR,[(-XI+.1,DECK,s*(ZI-.1)),(XI-.1,DECK,s*(ZI-.1)),(XI,DECK+.1,s*ZI),(-XI,DECK+.1,s*ZI)],(0,1,-s))
+        bx(SF,s*XI-s*.012 if s>0 else s*XI,s*XI if s>0 else s*XI+.012,DECK+.08,DECK+.18,-ZI,ZI)
+        bx(SF,-XI,XI,DECK+.08,DECK+.18,s*ZI-.012 if s>0 else s*ZI,s*ZI if s>0 else s*ZI+.012)
+        # the cap over the parapet's inner half, to the skin's coping (its inner lip at 6.238 / 4.738), and a drip on the roof side
+        bx(SC,*(sorted((s*(XI-.045),s*6.238))),TOP,TOP+.052,-4.738,4.738);bx(SC,-6.238,6.238,TOP,TOP+.052,*(sorted((s*(ZI-.045),s*4.738))))
+        bx(SC,*(sorted((s*(XI-.045),s*(XI-.057)))),TOP-.035,TOP+.02,-ZI,ZI);bx(SC,-XI,XI,TOP-.035,TOP+.02,*(sorted((s*(ZI-.045),s*(ZI-.057)))))
+    # over the annex the parapet's outside is bare above the annex's deck (the skin runs from x 2.3): block, felts and counterflashing
+    fz(SB,4.806,1,-6.3,2.3,3.2,TOP)
+    fz(SR,4.812,1,-6.3,2.3,3.205,3.31);bx(SF,-6.3,2.3,3.29,3.38,4.806,4.818)
+    # the condenser's curb (its legs at 3.6, the web's box under it from 3.55), the web's roof vent's curb
+    bx(SC_,1.35,3.65,DECK,TOP,-2.25,-.75,.01);bx(SF,-3.35,-2.65,DECK,TOP,1.65,2.35,.006)
+    # the condenser's line set (the skin's two lines end in the air 35 cm over this deck) down into a pitch pan
+    for x,z,r in((2.5+1.8,-1.5-.6,.022),(2.5+1.9,-1.5-.3,.016)):
+        y=3.6+(.12 if r>.02 else .1);h.tube(SF,[(x,y,z),(x,y-.04,z),(x,DECK+.04,z)],r,6)
+    bx(SF,4.2,4.5,DECK,DECK+.09,-2.2,-1.7,.006)
+    # its disconnect on a strut stand, a flex whip into the unit, EMT along the deck on blocks, over the south parapet and down
+    DX,DZ=4.0,-1.2
+    for z in(DZ-.13,DZ+.13):bx(SF,DX+.04,DX+.08,DECK,DECK+.86,z-.02,z+.02)
+    bx(SF,DX+.03,DX+.09,DECK+.4,DECK+.44,DZ-.16,DZ+.16);bx(SF,DX-.07,DX+.07,DECK+.51,DECK+.85,DZ-.13,DZ+.13,.008)
+    h.tube(SK,[(DX-.07,DECK+.62,DZ),(DX-.2,DECK+.58,DZ),(3.72,DECK+.7,DZ-.02),(3.6,4.15,DZ-.04),(3.54,4.2,DZ-.04)],.012,6)
+    EY=DECK+.075;CX_=5.6
+    run=[(DX,DECK+.51,DZ),(DX,EY+.05,DZ),(DX+.05,EY,DZ),(CX_-.05,EY,DZ),(CX_,EY,DZ+.05),(CX_,EY,ZI-.15),(CX_,EY+.05,ZI-.05),(CX_,TOP-.05,ZI-.03),
+         (CX_,TOP+.09,ZI+.03),(CX_,TOP+.10,4.9),(CX_,TOP+.09,5.13),(CX_,TOP-.02,5.16),(CX_,3.42,5.14),(CX_,3.3,4.86),(CX_,3.22,4.84),(CX_,1.87,4.84)]
+    h.tube(SF,run,.0105,6)
+    for i in range(int((ZI-.3-DZ)/1.4)+1):bx(SS,CX_-.05,CX_+.05,DECK,EY-.011,DZ+.4+i*1.4-.08,DZ+.4+i*1.4+.08)
+    for x in(DX+.6,DX+1.2):bx(SS,x-.08,x+.08,DECK,EY-.011,DZ-.05,DZ+.05)
+    bx(SF,CX_-.15,CX_+.15,1.40,1.87,4.806,4.93,.01)          # the service disconnect on the south wall (the toilet stands from x 2.32 to 4.30)
+    bx(SF,CX_-.05,CX_+.05,1.80,1.84,4.93,4.945)
+    h.tube(SF,[(CX_,1.40,4.84),(CX_,.4,4.84),(CX_,-.02,4.84)],.0105,6)
+    for y in(.35,1.1,2.1,2.75,3.1):bx(SF,CX_-.025,CX_+.025,y,y+.035,4.806,4.858)
+    # ---- the annex and the lab: built up to the gravel stop (the skin's coping), 5 mm over the web's slabs
+    fy(SR,3.205,-6.3,2.3,4.8,10.8);fy(SR,3.005,12.5,19.3,-6.1,1.1)
+    # ---- scuppers: the control room's through the parapet into a wide conductor head over the skin's downspout (at the gravel stops the
+    # skin's swan necks already come from under the coping)
+    for x,z,s in((-6.3,-4.5,-1),(6.3,-4.5,1),(-6.3,4.5,-1)):
+        zc=z+.11 if z<0 else z-.11
+        bx(SF,*(sorted((s*(XI-.01),s*6.43))),DECK+.05,DECK+.15,zc-.1,zc+.1)
+        bx(SK,*(sorted((s*(XI-.012),s*(XI+.02)))),DECK+.065,DECK+.135,zc-.085,zc+.085)
+        bx(SF,*(sorted((s*6.302,s*6.45))),3.28,3.58,min(z,zc)-.09,max(z,zc)+.09,.006)
+    # ---- vents: plumbing vents with lead boots (the toilet's by the annex's east edge, the darkroom's on the lab), the control room's ventilator
+    for x,y,z,tall in((1.95,3.205,5.45,.42),(17.6,3.005,-4.8,.38)):
+        h.lathe(SF,(x,y,z),[(.13,0),(.12,.012),(.06,.09),(.05,.12)],14)
+        h.lathe(SK,(x,y,z),[(.045,.06),(.045,tall),(.038,tall),(.038,tall-.06)],12)
+    VX,VZ=-4.2,-2.6
+    bx(SF,VX-.25,VX+.25,DECK,DECK+.25,VZ-.25,VZ+.25,.008)
+    b=DECK+.25
+    h.lathe(SF,(VX,b,VZ),[(.17,0),(.17,.24)],16)
+    h.lathe(SF,(VX,b,VZ),[(.33,.16),(.34,.21),(.29,.28),(.09,.33),(.0,.335)],16)
+    h.lathe(SF,(VX,b,VZ),[(.17,.16),(.33,.16)],16);h.lathe(SF,(VX,b,VZ),[(.33,.161),(.17,.161)],16)
+    for k in range(4):
+        a=k*math.pi/2+.4;h.box(SF,(VX+math.cos(a)*.25,b+.2,VZ+math.sin(a)*.25),(.012,.09,.03),-a)
+    # ---- windows: hollow-metal frames set in the reveal (glass behind at -4.56), a transom; precast sills 5 cm proud
+    for x0,x1,y0,y1 in bays:
+        Z0,Z1=-4.70,-4.62
+        bx(ST,x0,x0+.05,y0,y1,Z0,Z1);bx(ST,x1-.05,x1,y0,y1,Z0,Z1);bx(ST,x0,x1,y1-.05,y1,Z0,Z1);bx(ST,x0,x1,y0,y0+.05,Z0,Z1);bx(ST,x0+.05,x1-.05,1.95,1.99,Z0,Z1)
+        bx(SC_,x0-.06,x1+.06,y0-.065,y0+.004,-4.862,Z0,.006)
+    x0,x1,y0,y1=dale
+    Z0,Z1=10.70,10.78
+    bx(ST,x0,x0+.05,y0,y1,Z0,Z1);bx(ST,x1-.05,x1,y0,y1,Z0,Z1);bx(ST,x0,x1,y1-.05,y1,Z0,Z1);bx(ST,x0,x1,y0,y0+.05,Z0,Z1)
+    bx(SC_,x0-.06,x1+.06,y0-.065,y0+.004,Z1,10.862,.006)
+    # ---- doors: hollow-metal frames 5 cm on the wall face, a galvanised drip cap over each (the leaves are the game's own, untouched)
+    for x,s,z0,z1,top in((6.3,1,1.1,2.1,2.12),(-6.3,-1,5.22,6.18,2.12),(12.6,-1,-1.7,-.7,2.1)):
+        a,b_=sorted((x,x+s*.03))
+        bx(ST,a,b_,0,top+.05,z0-.05,z0);bx(ST,a,b_,0,top+.05,z1,z1+.05);bx(ST,a,b_,top,top+.05,z0-.05,z1+.05)
+        a,b_=sorted((x,x+s*.10));bx(SF,a,b_,top+.08,top+.102,z0-.1,z1+.1)
+    ob2,tr=G.build(h,'SM_Lived_SaroShell')
+    Export=ROOT/'Export';Export.mkdir(exist_ok=True)
+    vs=[v.co for v in ob2.data.vertices];bd=[[min(v[k] for v in vs) for k in range(3)],[max(v[k] for v in vs) for k in range(3)]]
+    if 'render' in sys.argv:shell_pictures(skin,ob2)
+    tr=G.export_fbx(ob2,Export/'SM_Lived_SaroShell.fbx')
+    bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'Lived_SaroShell.blend'))
+    used={m.name for m in ob2.data.materials}
+    (ROOT.parent/'lived-shell-materials.json').write_text(json.dumps([{'name':n,'reuse':SHELL_MATS[n]} for n in sorted(used)],indent=1))
+    (ROOT.parent/'lived-shell-contract.json').write_text(json.dumps({'export_dir':'saro/Export','meshes':{'SM_Lived_SaroShell':{'triangles':tr,'materials':sorted(used),'bounds_local_m':bd}}},indent=1))
+    print('DONE',tr,sorted(used),bd)
+def shell_pictures(skin,shell_ob):
+    """Clay, material and texel-checker pictures of the shell over the skin (Cycles on the CPU), to S47_SHELL_PICS."""
+    import os
+    out=Path(os.environ.get('S47_SHELL_PICS',str(Path.home()/'scratch-bm/saro-shell-20261127')));out.mkdir(parents=True,exist_ok=True)
+    fab=Path(os.environ.get('S47_FAB_SURFACES',str(Path.home()/'Assets/fab-20261126/prepared/surfaces')))
+    sc=bpy.context.scene
+    sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=24;sc.cycles.use_denoising=True
+    sc.render.threads_mode='FIXED';sc.render.threads=max(2,(os.cpu_count() or 4)-4)
+    sc.render.resolution_x,sc.render.resolution_y=1280,720
+    try:sc.view_settings.view_transform='AgX'
+    except TypeError:pass
+    w=bpy.data.worlds.new('W');sc.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.42,.5,.62,1);w.node_tree.nodes['Background'].inputs[1].default_value=.6
+    sun=bpy.data.objects.new('Sun',bpy.data.lights.new('Sun','SUN'));sc.collection.objects.link(sun);sun.data.energy=3.2;sun.rotation_euler=(math.radians(50),0,math.radians(150))
+    # ground and the web's walls behind the skin, so the views read (three (x,y,z) -> Blender (x,-z,y))
+    me=bpy.data.meshes.new('ground');me.from_pydata([(-60,-60,-.02),(80,-60,-.02),(80,60,-.02),(-60,60,-.02)],[],[(0,1,2,3)]);gob=bpy.data.objects.new('ground',me);sc.collection.objects.link(gob)
+    def flat(name,rgb,rough=.8,metal=0.):
+        m=bpy.data.materials.new(name);m.use_nodes=True;p=m.node_tree.nodes['Principled BSDF'];p.inputs['Base Color'].default_value=(*rgb,1);p.inputs['Roughness'].default_value=rough;p.inputs['Metallic'].default_value=metal;return m
+    gob.data.materials.append(flat('ground',(.33,.27,.2),1.))
+    def texmat(name,role):
+        m=bpy.data.materials.new(name+'_pic');m.use_nodes=True;N=m.node_tree.nodes;L=m.node_tree.links;p=N['Principled BSDF']
+        tc=N.new('ShaderNodeTexCoord');mp=N.new('ShaderNodeMapping');mp.inputs['Scale'].default_value=(.5,.5,.5);L.new(tc.outputs['UV'],mp.inputs['Vector'])
+        def img(suffix,non_color=False):
+            t=N.new('ShaderNodeTexImage');t.image=bpy.data.images.load(str(fab/f'T_Fab1126_{role}_{suffix}.png'));L.new(mp.outputs['Vector'],t.inputs['Vector'])
+            if non_color:t.image.colorspace_settings.name='Non-Color'
+            return t
+        L.new(img('BaseColor').outputs['Color'],p.inputs['Base Color'])
+        orh=img('ORH',True);sp=N.new('ShaderNodeSeparateColor');L.new(orh.outputs['Color'],sp.inputs['Color']);L.new(sp.outputs['Green'],p.inputs['Roughness'])
+        nm=N.new('ShaderNodeNormalMap');nt=img('Normal',True);L.new(nt.outputs['Color'],nm.inputs['Color']);L.new(nm.outputs['Normal'],p.inputs['Normal'])
+        return m
+    def checker(name):
+        m=bpy.data.materials.new(name);m.use_nodes=True;N=m.node_tree.nodes;L=m.node_tree.links;p=N['Principled BSDF']
+        tc=N.new('ShaderNodeTexCoord');ck=N.new('ShaderNodeTexChecker');ck.inputs['Scale'].default_value=2.;ck.inputs['Color1'].default_value=(.8,.8,.8,1);ck.inputs['Color2'].default_value=(.15,.3,.6,1)
+        L.new(tc.outputs['UV'],ck.inputs['Vector']);L.new(ck.outputs['Color'],p.inputs['Base Color']);return m
+    keep_skin=[s.material for s in skin.material_slots];keep_shell=[s.material for s in shell_ob.material_slots]
+    clay=flat('clay',(.6,.6,.6),.7);skin_flat=flat('skin',(.62,.56,.46),.9);ck=checker('checker')
+    views={'yard':((15.,1.7,24.),(1.,2.6,6.)),'aerial':((-18.,13.,26.),(5.,2.,1.)),'annexroof':((-4.5,4.9,10.4),(2.5,3.4,-2.)),
+           'north':((-3.,1.7,-13.),(-1.,1.9,-4.8)),'labdoor':((8.,1.7,-1.2),(12.6,1.6,-1.2)),'deck':((-9.,7.5,-8.),(1.,3.4,0.))}
+    cam=bpy.data.objects.new('Cam',bpy.data.cameras.new('Cam'));sc.collection.objects.link(cam);sc.camera=cam;cam.data.lens=24
+    from mathutils import Vector
+    def B(p):return Vector((p[0],-p[2],p[1]))
+    for mode in('clay','mat','checker'):
+        for i,sl in enumerate(skin.material_slots):sl.material=clay if mode!='mat' else skin_flat
+        for i,sl in enumerate(shell_ob.material_slots):
+            n=keep_shell[i].name
+            if mode=='clay':sl.material=clay
+            elif mode=='checker':sl.material=ck
+            elif n in SHELL_PICS:sl.material=texmat(n,SHELL_PICS[n])
+            else:sl.material=flat(n+'_pic',SHELL_FLAT[n][:3],SHELL_FLAT[n][3],SHELL_FLAT[n][4])
+        for v,(eye,at) in views.items():
+            if mode=='checker' and v not in('aerial','north'):continue
+            cam.location=B(eye);cam.rotation_euler=(B(at)-B(eye)).to_track_quat('-Z','Y').to_euler()
+            sc.render.filepath=str(out/f'{mode}-{v}.png');bpy.ops.render.render(write_still=True)
+    for i,sl in enumerate(skin.material_slots):sl.material=keep_skin[i]
+    for i,sl in enumerate(shell_ob.material_slots):sl.material=keep_shell[i]
+    for o in(sun,gob,cam):bpy.data.objects.remove(o)
 ob,tr=G.build(g,'SM_Lived_SaroExterior',uvscale={BLOCK:1.6,WING:1.6,COP:2.,GALV:1.5,RUST:1.5})
-Export=ROOT/'Export'
-tr=G.export_fbx(ob,Export/'SM_Lived_SaroExterior.fbx')
-vs=[v.co for v in ob.data.vertices];bd=[[min(v[k] for v in vs) for k in range(3)],[max(v[k] for v in vs) for k in range(3)]]
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'Lived_Saro.blend'))
-BL={'base_color':'textures/T_Lived_Block_BC.png','roughness':'textures/T_Lived_Block_R.png','normal':'textures/T_Lived_Block_N.png'}
-EN={'base_color':'textures/T_Lived_Enamel_BC.png','roughness':'textures/T_Lived_Enamel_R.png'}
-rows=[{'name':WING,'textures':BL,'texture_tint_linear':[.74,.71,.65],'roughness':.85,'metallic':0,'specular':.3,'normal_strength':.9,'normal_convention':'DirectX','base_color_linear':[1,1,1,1]},{'name':BLOCK,'textures':BL,'texture_tint_linear':[.80,.74,.62],'roughness':.85,'metallic':0,'specular':.3,'normal_strength':.9,'normal_convention':'DirectX','base_color_linear':[1,1,1,1]},
- {'name':DIRT,'textures':{'base_color':'textures/T_Lived_OutGrime_BC.png'},'texture_tint_linear':[1,1,1],'roughness':.9,'metallic':0,'specular':.2,'opacity_from_base_color':True,'alpha_mode':'dithered_masked','base_color_linear':[1,1,1,1]},
- {'name':COP,'textures':EN,'texture_tint_linear':[.30,.30,.28],'metallic':.7,'specular':.5,'roughness':.55,'base_color_linear':[1,1,1,1]},
- {'name':GALV,'textures':EN,'texture_tint_linear':[.40,.40,.38],'metallic':.75,'specular':.5,'roughness':.55,'base_color_linear':[1,1,1,1]},
- {'name':RUST,'textures':EN,'texture_tint_linear':[.26,.115,.05],'metallic':.1,'specular':.35,'roughness':.85,'base_color_linear':[1,1,1,1]},
- {'name':CAB,'reuse':'/Game/Lived/Control/Materials/M_Lived_CableBlack'},{'name':CABG,'reuse':'/Game/Lived/Control/Materials/M_Lived_CableGrey'},{'name':'M_Lived_BlackPlastic','reuse':'/Game/Lived/Control/Materials/M_Lived_BlackPlastic'}]
-used={m.name for m in ob.data.materials}
-(ROOT.parent/'lived-saro-materials.json').write_text(json.dumps([r for r in rows if r['name'] in used],indent=1))
-(ROOT.parent/'lived-saro-contract.json').write_text(json.dumps({'export_dir':'saro/Export','meshes':{'SM_Lived_SaroExterior':{'triangles':tr,'materials':sorted(used),'bounds_local_m':bd}}},indent=1))
-print('DONE',tr,sorted(used))
+if SHELL:
+ shell(ob,bays,DALE_WIN)
+else:
+ Export=ROOT/'Export'
+ tr=G.export_fbx(ob,Export/'SM_Lived_SaroExterior.fbx')
+ vs=[v.co for v in ob.data.vertices];bd=[[min(v[k] for v in vs) for k in range(3)],[max(v[k] for v in vs) for k in range(3)]]
+ bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'Lived_Saro.blend'))
+ BL={'base_color':'textures/T_Lived_Block_BC.png','roughness':'textures/T_Lived_Block_R.png','normal':'textures/T_Lived_Block_N.png'}
+ EN={'base_color':'textures/T_Lived_Enamel_BC.png','roughness':'textures/T_Lived_Enamel_R.png'}
+ rows=[{'name':WING,'textures':BL,'texture_tint_linear':[.74,.71,.65],'roughness':.85,'metallic':0,'specular':.3,'normal_strength':.9,'normal_convention':'DirectX','base_color_linear':[1,1,1,1]},{'name':BLOCK,'textures':BL,'texture_tint_linear':[.80,.74,.62],'roughness':.85,'metallic':0,'specular':.3,'normal_strength':.9,'normal_convention':'DirectX','base_color_linear':[1,1,1,1]},
+  {'name':DIRT,'textures':{'base_color':'textures/T_Lived_OutGrime_BC.png'},'texture_tint_linear':[1,1,1],'roughness':.9,'metallic':0,'specular':.2,'opacity_from_base_color':True,'alpha_mode':'dithered_masked','base_color_linear':[1,1,1,1]},
+  {'name':COP,'textures':EN,'texture_tint_linear':[.30,.30,.28],'metallic':.7,'specular':.5,'roughness':.55,'base_color_linear':[1,1,1,1]},
+  {'name':GALV,'textures':EN,'texture_tint_linear':[.40,.40,.38],'metallic':.75,'specular':.5,'roughness':.55,'base_color_linear':[1,1,1,1]},
+  {'name':RUST,'textures':EN,'texture_tint_linear':[.26,.115,.05],'metallic':.1,'specular':.35,'roughness':.85,'base_color_linear':[1,1,1,1]},
+  {'name':CAB,'reuse':'/Game/Lived/Control/Materials/M_Lived_CableBlack'},{'name':CABG,'reuse':'/Game/Lived/Control/Materials/M_Lived_CableGrey'},{'name':'M_Lived_BlackPlastic','reuse':'/Game/Lived/Control/Materials/M_Lived_BlackPlastic'}]
+ used={m.name for m in ob.data.materials}
+ (ROOT.parent/'lived-saro-materials.json').write_text(json.dumps([r for r in rows if r['name'] in used],indent=1))
+ (ROOT.parent/'lived-saro-contract.json').write_text(json.dumps({'export_dir':'saro/Export','meshes':{'SM_Lived_SaroExterior':{'triangles':tr,'materials':sorted(used),'bounds_local_m':bd}}},indent=1))
+ print('DONE',tr,sorted(used))

@@ -1,0 +1,34 @@
+[
+ {
+  "name": "M_Lived_ShellBlock",
+  "reuse": "/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_CinderBlocks"
+ },
+ {
+  "name": "M_Lived_ShellConcrete",
+  "reuse": "/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_ConcreteWall"
+ },
+ {
+  "name": "M_Lived_ShellCoping",
+  "reuse": "/Game/Lived/Saro/Materials/M_Lived_Coping"
+ },
+ {
+  "name": "M_Lived_ShellFlashing",
+  "reuse": "/Game/Lived/Saro/Materials/M_Lived_Downspout"
+ },
+ {
+  "name": "M_Lived_ShellPipe",
+  "reuse": "/Game/Lived/Control/Materials/M_Lived_BlackPlastic"
+ },
+ {
+  "name": "M_Lived_ShellRoof",
+  "reuse": "/Game/Licensed/Fab20261116/Asphalt/M_Fab1116_Asphalt"
+ },
+ {
+  "name": "M_Lived_ShellSlab",
+  "reuse": "/Game/Licensed/Fab20261126/Surfaces/MI_Fab1126_ConcreteSlab"
+ },
+ {
+  "name": "M_Lived_ShellTrim",
+  "reuse": "/Game/EastWing/Shell/Materials/EW_Shell_GreenTrim"
+ }
+]

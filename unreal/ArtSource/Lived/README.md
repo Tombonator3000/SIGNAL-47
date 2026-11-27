@@ -6,6 +6,7 @@ Kopiert inn fra arbeidsmappa 9. november 2026 (M6, DALE-WINDOW-20261108), der de
 
 - `saro/build_saro.py`: blokkhuden 6 mm utenpå veggene. 9. november fikk anneksets sørvegg åpning for Dales vindu (x -0,55..1,30, y 1,08..2,40, samme mål som `S47OfficeWindow.cpp` skjærer), og smussbåndene går rundt det.
 - Import: `run_import.py saro <src>` skriver bare under `/Game/Lived/Saro` og en rapport i `Saved/lived-saro-import.json`.
+- `saro/build_saro.py -- shell [render]` (SARO-SHELL-20261127): skallet som webmodellen fortsatt tegnet, som `SM_Lived_SaroShell` i settet `shell` (`/Game/Lived/Shell`, `lived-shell-contract.json`, `lived-shell-materials.json`): takdekk (asfalt og grus), kontrollrommets 25 cm brystning med innside, kantlist og beslag, nedløpshoder og overløp, ventilasjon og lufterør, kondensatorens fundament med bryter og ledningsrør over brystningen, vinduskarmer og -brett, dørkarmer og dryppbeslag. UV i meter; flatene er FAB-instansene på `M_TR_Surface` (1/2 m per rute, samme 1024 px/m som blokkhuden). Ingen kollisjon. `render` lager leire-, materiale- og rutebilder (Cycles CPU) til `S47_SHELL_PICS`. Spillet: `s47.look.SaroShell` (1 standard; 0 = webtaket som før) i `S47Lived.cpp`.
 
 ## Bilen (D46-7, JEEP-FORM-20261108, 10. november 2026)
 
