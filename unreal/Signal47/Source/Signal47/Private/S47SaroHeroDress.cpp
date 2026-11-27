@@ -83,9 +83,15 @@ namespace S47SaroHeroDressLocal
 		// round 10: the station's wall parts in the bounce sources' own lighting channel (what they had, to give back)
 		struct FChannel { TWeakObjectPtr<UPrimitiveComponent> Comp; FLightingChannels Was; };
 		TArray<FChannel> Channels;
-		double ChannelSeekAt = -100;
+		double ChannelSeekAt = -100, ChannelFoundAt = -1;
 		int32 ChannelSeeks = 0;
+		bool bChannelAgain = false;
 		bool bFillOwn = false;
+		// round 11: pale runs on the walls, the dark strip on the plinths' ledge, the ramp's bounce on the annex's foot, the sky's light
+		TWeakObjectPtr<UMaterialInstanceDynamic> PaleMid, LedgeMid;
+		TWeakObjectPtr<USpotLightComponent> LowFill, Sky;
+		float SkyKey = -1;
+		int32 WallPales = 0, Fores = 0;
 	} St;
 	bool bSaidNoDecal = false;
 
@@ -270,22 +276,25 @@ namespace S47SaroHeroDressLocal
 		AS47Web* W = St.Web.Get();
 		if (!W) return;
 		const bool bWant = T.FillWalls > 0;
-		if (bWant && St.Channels.IsEmpty() && St.ChannelSeeks < 6)
+		// (looked for until found, and once more 10 s after: a part built late, or one built again, is taken in; those already taken are skipped)
+		const double Now = W->GetWorld()->GetTimeSeconds();
+		const bool bFirst = St.Channels.IsEmpty() && St.ChannelSeeks < 6 && (Now - St.ChannelSeekAt >= 3 || Now < St.ChannelSeekAt);
+		const bool bAgain = !St.Channels.IsEmpty() && !St.bChannelAgain && Now - St.ChannelFoundAt >= 10;
+		if (bWant && (bFirst || bAgain))
 		{
-			const double Now = W->GetWorld()->GetTimeSeconds();
-			if (Now - St.ChannelSeekAt >= 3 || Now < St.ChannelSeekAt)
+			St.ChannelSeekAt = Now; ++St.ChannelSeeks;
+			if (bAgain) { St.bChannelAgain = true; St.Channels.RemoveAll([](const FState::FChannel& Ch) { return !Ch.Comp.IsValid(); }); }
+			const int32 Had = St.Channels.Num();
+			FString Names;
+			for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 			{
-				St.ChannelSeekAt = Now; ++St.ChannelSeeks;
-				for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
-				{
-					UStaticMeshComponent* C = *It;
-					if (C->GetWorld() != W->GetWorld() || C->IsTemplate() || !C->IsRegistered() || !C->GetName().StartsWith(TEXT("LivedSaro"))) continue;
-					FState::FChannel Ch; Ch.Comp = C; Ch.Was = C->LightingChannels;
-					C->SetLightingChannels(Ch.Was.bChannel0, Ch.Was.bChannel1, true);
-					St.Channels.Add(Ch);
-				}
-				if (St.Channels.Num()) { UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero annex: %d wall parts in the bounce sources' own lighting channel"), St.Channels.Num()); }
-				else if (St.ChannelSeeks == 6) { UE_LOG(LogS47SaroHeroDress, Warning, TEXT("S47: SARO hero annex: no LivedSaro wall part found, the bounce sources light all as in round 9")); }
+				UStaticMeshComponent* C = *It;
+				if (C->GetWorld() != W->GetWorld() || C->IsTemplate() || !C->IsRegistered() || !C->GetName().StartsWith(TEXT("LivedSaro"))) continue;
+				if (St.Channels.ContainsByPredicate([C](const FState::FChannel& Ch) { return Ch.Comp.Get() == C; })) continue;
+				FState::FChannel Ch; Ch.Comp = C; Ch.Was = C->LightingChannels;
+				C->SetLightingChannels(Ch.Was.bChannel0, Ch.Was.bChannel1, true);
+				St.Channels.Add(Ch);
+				if (Names.Len() < 400) Names += TEXT(" ") + C->GetName();
 			}
 		}
 		const bool bOwn = bWant && St.Channels.Num() > 0;
@@ -295,10 +304,12 @@ namespace S47SaroHeroDressLocal
 		if (!bOwn)
 		{
 			for (const FState::FChannel& Ch : St.Channels) if (UPrimitiveComponent* P = Ch.Comp.Get()) P->SetLightingChannels(Ch.Was.bChannel0, Ch.Was.bChannel1, Ch.Was.bChannel2);
-			St.Channels.Reset(); St.ChannelSeeks = 0;
+			St.Channels.Reset(); St.ChannelSeeks = 0; St.bChannelAgain = false; St.ChannelFoundAt = -1;
 		}
 	}
 	void StepAnnex(float LampK, float LampCd, const FVector& Eye, const FS47SaroHero::FTable& T)
+			if (St.Channels.Num() > Had) { if (Had == 0) St.ChannelFoundAt = Now; UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero annex: %d wall parts in the bounce sources' own lighting channel (%d in all):%s"), St.Channels.Num() - Had, St.Channels.Num(), *Names); }
+			else if (bFirst && St.ChannelSeeks == 6) { UE_LOG(LogS47SaroHeroDress, Warning, TEXT("S47: SARO hero annex: no LivedSaro wall part found, the bounce sources light all as in round 9")); }
 	{
 		SeekLaneHead();
 		StepFillChannel(T);

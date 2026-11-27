@@ -98,7 +98,7 @@ namespace S47SaroHeroLocal
 	// ---- the walls: the painted block skin (SM_Lived_SaroExterior and what copies it, 1.6 m a tile) in the art bible's one family ----
 	struct FWallSlot { TWeakObjectPtr<UMeshComponent> Comp; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was; TWeakObjectPtr<UMaterialInstanceDynamic> Now; };
 	// (Scans: the look's searches of the world's mesh components since it came on; bMissing: the family's material is not there)
-	struct FWalls { TWeakObjectPtr<AS47Web> Web; TArray<FWallSlot> Slots; int32 Kind = 0; double FoundAt = -100; int32 Scans = 0; bool bMissing = false; float ReliefKey = -1, Normal = .7f, Macro = .06f; } Walls;
+	struct FWalls { TWeakObjectPtr<AS47Web> Web; TArray<FWallSlot> Slots; int32 Kind = 0; double FoundAt = -100; int32 Scans = 0; bool bMissing = false; float ReliefKey = -1, Normal = .7f, Macro = .06f; bool bReliefRead = false, bReliefSet = false; } Walls;
 	// round 10: the block scan's joints deeper and its macro stain stronger (the family's own values times 1 + WallRelief)
 	void StepWallRelief(const FS47SaroHero::FTable& T)
 	{
@@ -109,6 +109,9 @@ namespace S47SaroHeroLocal
 		for (const FWallSlot& S : Walls.Slots) if (UMaterialInstanceDynamic* D = S.Now.Get())
 		{
 			D->SetScalarParameterValue(TEXT("NormalStrength"), Walls.Normal * (1.f + Relief));
+		// (nothing written at 0 unless a relief was written before, and never when the family's own values could not be read)
+		if (!Walls.bReliefRead || (Relief <= 0 && !Walls.bReliefSet)) return;
+		Walls.bReliefSet = Relief > 0;
 			D->SetScalarParameterValue(TEXT("MacroColor"), FMath::Min(.6f, Walls.Macro + .22f * Relief));
 		}
 	}
@@ -143,8 +146,11 @@ namespace S47SaroHeroLocal
 			return;
 		}
 		int32 Added = 0;
-		New->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("NormalStrength")), Walls.Normal);
-		New->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MacroColor")), Walls.Macro);
+		{
+			const bool bN = New->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("NormalStrength")), Walls.Normal);
+			const bool bM = New->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MacroColor")), Walls.Macro);
+			Walls.bReliefRead = bN && bM;
+		}
 		Walls.ReliefKey = -1;
 		for (TObjectIterator<UMeshComponent> It; It; ++It)
 		{
@@ -437,6 +443,9 @@ namespace SSH = S47SaroHeroLocal;
 
 namespace S47SaroHeroLocal
 {
+	// the local fog volumes made under the yard's heads, capped in all (the engine sorts and draws each one a pixel covers)
+	constexpr int32 MaxFog = 24;
+	int32 FogCount() { int32 N = 0; for (const auto& P : Bowls) for (const TWeakObjectPtr<ULocalFogVolumeComponent>& F : P.Value.Wisps) if (F.IsValid()) ++N; return N; }
 	// round 9: Gloss is written into the wet's own values (each as it was at Gloss 0)
 	FS47SaroHero::FTable Finish(FS47SaroHero::FTable T)
 	{
@@ -476,7 +485,9 @@ namespace S47SaroHeroLocal
 				B.Wisps.Add(F);
 			}
 			FRandomStream R(Seed + 1027);
+				if (FogCount() >= MaxFog) break; // (the yard's local fog volumes capped in all)
 			const float Dense = FMath::Clamp(T.AirWispDense, 0.f, 20.f) * NightK * NearK * FS47SaroHero::Amount();
+				F->SetMobility(EComponentMobility::Movable);
 			for (int32 I = 0; I < FMath::Min(Want, B.Wisps.Num()); ++I)
 			{
 				// (the draws are made for every wisp, lit or not, so each keeps its own place)
@@ -565,7 +576,7 @@ namespace S47SaroHeroLocal
 					UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(W);
 					M->SetMobility(EComponentMobility::Movable); M->SetStaticMesh(Sphere); M->SetMaterial(0, D);
 					M->SetupAttachment(W->GetRootComponent());
-					M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCollisionResponseToAllChannels(ECR_Ignore);
+					M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCollisionResponseToAllChannels(ECR_Ignore); M->SetCanEverAffectNavigation(false);
 					M->SetCastShadow(false); M->bAffectDistanceFieldLighting = false; M->bAffectDynamicIndirectLighting = false;
 					M->RegisterComponent();
 					B.Motes.Add(M);
@@ -870,7 +881,8 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	{
 		if (!(On > 0)) return;
 		if (SSH::bBowlMissing) return;
-		for (auto It = SSH::Bowls.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		// (a head gone without an area change: what hung under it on the web's root goes with it)
+		for (auto It = SSH::Bowls.CreateIterator(); It; ++It) if (!It->Key.IsValid()) { It->Value.Drop(); It.RemoveCurrent(); }
 		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 		UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
 		// (a failed load is not tried again every tick for every lamp)
