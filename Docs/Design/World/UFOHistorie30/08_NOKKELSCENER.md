@@ -65,7 +65,7 @@ Spilleren har 8–10 s mellom beat 3 og 6.
 
 | For hvem | Hva som endres |
 |---|---|
-| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka. Den begynte å gå under lyset, gikk til litt over midnatt (datovinduet viser 18), sto mens han var borte og går igjen nå. Han sier ingenting [F] |
+| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka. Den begynte å gå under lyset, gikk til litt over midnatt (datovinduet viser 15), sto mens han var borte og går igjen nå. Han sier ingenting [F] |
 | **Stedet** | Telleverket på pumpe 2 har gått ett hakk (SCENEFORSLAG «Pumpetallet») [F]. En rund, tørr flekk i duggen på betongen. Pærene under taket er svidd |
 | **Byen** | De andre snakker om ham, og innringere på 1420 spør [K: `H/S47Townsfolk.h:16–17`]. Marlenes utsagn lagres som vitneutsagn [K: `H/S47Witness.h`]. Morgenen etter ringer Darlene SARO med det, én gang (dagvakt [K: `P/S47NpcTalk.cpp:183`]) |
 | **Etterforskningen** | Ukesak 3 natt 18 [K: `H/S47WeekCasePost.h`]. Spillerens bilde og Marlenes utsagn fra samme natt gir bekreftelse og en liten bonus [K: `H/S47Witness.h`]. Biten «It stood over him first» |
