@@ -515,7 +515,7 @@ void FS47PhotoLab::BenchDone(const FString& Id, const FString& TankLine)
 		Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Extra->Url), 300.f)]);
 	// PHOTO-WALL-20261124 (s47.photo.Wall): stick it up on the darkroom's walls, anywhere
 	if (FS47DarkroomWall* Wall = Room ? Room->Wall() : nullptr; Wall && Wall->CanPin(Id))
-		Done.Add(S47Kit::Button(TEXT("PIN TO THE DARKROOM WALL"), [this, Id]
+		Done.Add(S47Kit::Button(FS47DarkroomWall::Anywhere() ? TEXT("PIN TO A WALL AT SARO") : TEXT("PIN TO THE DARKROOM WALL"), [this, Id] // SARO-WALLS-20261127
 		{
 			FS47Darkroom* R = M && M->Freeform ? M->Freeform->Darkroom.Get() : nullptr;
 			if (FS47DarkroomWall* W = R ? R->Wall() : nullptr) { if (Ui()) Ui()->Close(); W->Hold(Id); }
