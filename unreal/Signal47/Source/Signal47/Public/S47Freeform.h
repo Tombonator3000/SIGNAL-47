@@ -776,6 +776,11 @@ public:
  int32 StandbyPaid() const{return StandbyTotal;}
  int32 Arrears() const{return Carried;}
  int32 NextReviewDay() const{return (ReviewWeek+1)*7+1;}
+ // PLAY-1127-C: the next review still ahead of today (after a time skip ReviewWeek can lag the calendar while the review loop runs)
+ int32 NextFutureReviewDay() const{return FMath::Max(NextReviewDay(),((DayNumber-1)/7+1)*7+1);}
+ static bool SlipTruth();
+ static FString SlipNetLine(int32 Pay,int32 Standby,int32 Held);
+ FString StandbyNetLine(int32 Pay) const{return SlipTruth()&&LastStandby>0&&WorldClock-LastStandbyClock<7200.?SlipNetLine(Pay,LastStandby,0):FString();}
  FString NextReviewText() const;
  void StepWeeklyReview();
  // LOOP-R8B-20261117 (the week-two critic: what went over ArrearsCap was dropped without a word): the sheet names what it wrote off,
@@ -1764,7 +1769,7 @@ private:
  bool bTestEvening=false,bTestFirstPulse=false,bTestRules=false,bTestDayMore=false;
  // FIELD-SOURCES-20261114 trinn 2: TestFieldPlace's (-1: the world's), and the next walkie tick and the next click under the printer
  int32 TestPlace=-1;double PulseRadioIn=0,PulsePatchIn=0;int32 PulseRadioBand=-1;double PulseRadioSaid=1e9; // TEXT-CALM-20261115: the band the walkie last said the ticks in (-1 none), seconds since
- int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20;
+ int32 ReviewWeek=0,Carried=0,StandbyTotal=0,LastPay=20,LastStandby=0;double LastStandbyClock=-1e9;
  // M7 (Tom, 9 November): the week the side money was counted for (1-based), what it has paid that week, and repairs for the next sheet.
  int32 SideWeek=0,SidePaid=0,Repairs=0;
  // T16-POWER-20261124: of Repairs, what a taking left (TakenRepair) and the sheet's word for it; saved as "takenRepairs", "takenRepairWhat".

@@ -62,7 +62,7 @@ bool FS47OrbBuzz::Build(US47Audio* A)
 	const TSharedPtr<FS47AudioBuffer> OrbHum = FS47OrbAscent::HumOn() ? FS47Ambience::NightClipAt(TEXT("orbhum"), 0) : TSharedPtr<FS47AudioBuffer>();
 	bOrbHum = OrbHum.IsValid();
 	TArray<FString> Errors;
-	bMix = !bOrbHum && A->PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, HumGain);
+	bMix = !bOrbHum && !FS47Ambience::NoYtHum() && A->PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, HumGain);
 	if (bOrbHum)
 	{
 		FS47AudioContext::FBatch B(*Ctx);
