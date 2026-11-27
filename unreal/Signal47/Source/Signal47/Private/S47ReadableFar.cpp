@@ -12,6 +12,19 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47World.h"
+#include "S47UI.h"
+#include "S47Startup.h"
+#include "Containers/Ticker.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 // READABLE-FAR-20261127: see the header.
 static TAutoConsoleVariable<int32> CVarReadableFar(TEXT("s47.events.ReadableFar"),1,TEXT("READABLE-FAR-20261127 (Tom 26 Nov, PLAY-1126-03/04/05): 1 the low lights over a place, the drive-out's lamps by the gate and the Plaza's flickering doors show as far glowing points from every area out to 5 km; the drive-out's lamps count as seen within 40 m, or 400 m in view; a circle never covers SARO, carries its time, and the map tells found, nothing found and missed apart; a call's circle is done when its lights are seen; a careful take rings a place only when something is there, and one pencilled circle is open at a time. 0 = as before."),ECVF_Default);
@@ -208,4 +221,57 @@ bool S47ReadableFar::SelfTest(TArray<FString>& Lines)
   TEXT("a careful take rings a place only when something is there: a place not found yet, or tonight's thing inside the ring (Tom 19:38: the empty ring at the transformer)"));
  Check(MayPencil(true,0,false)&&!MayPencil(true,1,false)&&!MayPencil(true,0,true)&&MayPencil(false,3,true),TEXT("one pencilled circle open at a time, and none while Dale has a task out; off as before"));
  return OK;
+}
+
+void S47ReadableFar::StartShot(US47Main* Main)
+{
+ FString Dir;
+ if(!FParse::Value(FCommandLine::Get(),TEXT("S47ReadableFarShot="),Dir,false)||Dir.IsEmpty()||!Main)return;
+ IFileManager::Get().MakeDirectory(*Dir,true);
+ struct FRun{TWeakObjectPtr<US47Main> M;FString Dir;int32 Stage=0;double At=0,Start=0;FVector Aim=FVector::ZeroVector;int32 OnCount=0,OffCount=0;};
+ TSharedRef<FRun> R=MakeShared<FRun>();R->M=Main;R->Dir=Dir;R->Start=R->At=FPlatformTime::Seconds();
+ const auto Done=[](const TSharedRef<FRun>& Run,bool bGood,const FString& Why)
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: readable far shot %s: %s (far points on %d, off %d)"),bGood?TEXT("PASS"):TEXT("FAIL"),*Why,Run->OnCount,Run->OffCount);
+  if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.ReadableFar")))V->Set(1,ECVF_SetByConsole);
+  FPlatformMisc::RequestExitWithStatus(false,bGood?0:1);
+ };
+ FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([R,Done](float)
+ {
+  US47Main* M=R->M.Get();if(!M)return false;
+  const double Now=FPlatformTime::Seconds();
+  if(Now-R->Start>240){Done(R,false,TEXT("timeout"));return false;}
+  if(!M->Flow||M->Flow->bStarting||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->World||!M->UI||S47Startup::Blocking())return true;
+  const auto Go=[&](int32 N){R->Stage=N;R->At=Now;};
+  if(R->Stage==0){US47Flow::FStart S;S.bDev=true;S.bFreeform=true;S.CaseId=0;M->Flow->StartGame(S);Go(1);return true;}
+  if(!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Freeform->Director)return true;
+  FS47FreeformSession& F=*M->Freeform;FS47FreeformDirector& D=*F.Director;
+  if(R->Stage==1)
+  {
+   if(Now-R->At<3||M->World->bBusy)return true;
+   const double Hour=FMath::Fmod(F.Clock(),86400.);
+   F.TestAdvance(FMath::Fmod(22.5*3600.-Hour+86400.,86400.));
+   M->UI->Close(true);
+   if(!D.ForceAt(TEXT("farm_lights"),TEXT("farm"))&&!D.Force(TEXT("farm_lights"))){Done(R,false,TEXT("the farm lights would not start"));return false;}
+   // the lights in road-local terms, from SARO's
+   const FVector A=D.EventAnchor();double Rx=0,Rz=0;S47OpenLand::RoadOf(M->Web->Area(),A.X,A.Z,Rx,Rz);R->Aim=FVector(Rx,A.Y,Rz);
+   UE_LOG(LogTemp,Display,TEXT("S47: readable far shot: farm lights at %.0f %.0f (road), area %s"),Rx,Rz,*M->Web->Area());
+   M->World->Enter(TEXT("road"));Go(2);return true;
+  }
+  if(R->Stage==2)
+  {
+   if(Now-R->At<4||M->World->bBusy)return true;
+   if(M->Web->Area()!=TEXT("road")){Done(R,false,TEXT("not in the road's area"));return false;}
+   FVector Ground;if(!GroundHere(M,R->Aim.X,R->Aim.Z,Ground)){Done(R,false,TEXT("no ground"));return false;}
+   const FVector Target=Ground+FVector(0,28,0),Eye=S47Three::ToThree(M->Player->EyeUE()),To=Target-Eye;
+   M->Player->Yaw=FMath::Atan2(-To.X,-To.Z);M->Player->Pitch=FMath::Atan2(To.Y,FVector2D(To.X,To.Z).Size());
+   UE_LOG(LogTemp,Display,TEXT("S47: readable far shot: player in road at %.0f %.0f, %.0f m from the lights"),Eye.X,Eye.Z,FVector2D(To.X,To.Z).Size());
+   Go(3);return true;
+  }
+  if(R->Stage==3){if(Now-R->At<6)return true;R->OnCount=Shown(TEXT("lights"));FScreenshotRequest::RequestScreenshot(R->Dir/TEXT("far-on.png"),true,false);Go(4);return true;}
+  if(R->Stage==4){if(Now-R->At<1.5)return true;if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.ReadableFar")))V->Set(0,ECVF_SetByConsole);Go(5);return true;}
+  if(R->Stage==5){if(Now-R->At<3)return true;R->OffCount=Shown(TEXT("lights"));FScreenshotRequest::RequestScreenshot(R->Dir/TEXT("far-off.png"),true,false);Go(6);return true;}
+  if(R->Stage==6){if(Now-R->At<2)return true;Done(R,R->OnCount>0&&R->OffCount==0,TEXT("pictures written"));return false;}
+  return true;
+ }),0.f);
 }

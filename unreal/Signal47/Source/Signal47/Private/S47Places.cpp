@@ -2407,7 +2407,8 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    }
    // The circle on the sheet with the wedge's label; the old sheet's label is "Day 4 slip, 19:52", never "D4" (read as a grid square).
    const TArray<S47FieldMap::FSlipCircle> Circles=S47FieldMap::SlipCircles(Fresh);
-   Check(B.bRing&&Circles.Num()==1&&Circles[0].Label==Fresh.Sectors[0].Label&&Fresh.Sectors[0].Label==TEXT("Day 4 slip, 19:52")&&FMath::IsNearlyEqual(Circles[0].R,B.RingR)&&!Circles[0].bChecked&&Circles[0].Where.EndsWith(TEXT("of SARO"))
+   // READABLE-FAR-20261127: with s47.events.ReadableFar on the circle's label carries its time after the wedge's («, good till 12:00»)
+   Check(B.bRing&&Circles.Num()==1&&(S47ReadableFar::On()?Circles[0].Label.StartsWith(Fresh.Sectors[0].Label+TEXT(", good till ")):Circles[0].Label==Fresh.Sectors[0].Label)&&Fresh.Sectors[0].Label==TEXT("Day 4 slip, 19:52")&&FMath::IsNearlyEqual(Circles[0].R,B.RingR)&&!Circles[0].bChecked&&Circles[0].Where.EndsWith(TEXT("of SARO"))
     &&S47FieldMap::SlipCircles(Bare).IsEmpty(),TEXT("the map carries the live slip's circle with its day and hour; an older bearing has none"));
    // MAP-D62-20261112 (Tom, d62: the circle gone when the map was opened again after noon): the circle not yet stood in stays on the
    // sheet without its wedge, paler, for a day past the line's noon, and every opening builds it again; stood in, it goes with the line.
@@ -2418,7 +2419,7 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
     // place not found stays (NOW still has its row open)
     FS47Places Looked(nullptr);Looked.Begin(nullptr);FBearing Seen=B;Seen.bVisited=true;Seen.Target=TEXT("event:test");Looked.Fixes.Add(Seen);Looked.FillMapAt(Done,ColdAt(Clock)+1);
     FS47MapView StoodIn;FS47Places Unfound(nullptr);Unfound.Begin(nullptr);FBearing InNoFind=B;InNoFind.bVisited=true;Unfound.Fixes.Add(InNoFind);Unfound.FillMapAt(StoodIn,ColdAt(Clock)+1);
-    Check(Cold.Sectors.IsEmpty()&&Stays.Num()==1&&Stays[0].Label==Circles[0].Label&&!Stays[0].bChecked&&Stays[0].Fade<Circles[0].Fade&&FMath::IsNearlyEqual(Stays[0].R,B.RingR)
+    Check(Cold.Sectors.IsEmpty()&&Stays.Num()==1&&(S47ReadableFar::On()?Stays[0].Label==TEXT("Day 4 slip, 19:52, missed")&&Stays[0].bMissed:Stays[0].Label==Circles[0].Label)&&!Stays[0].bChecked&&Stays[0].Fade<Circles[0].Fade&&FMath::IsNearlyEqual(Stays[0].R,B.RingR)
      &&S47FieldMap::SlipCircles(Again).Num()==1&&S47FieldMap::SlipCircles(Gone).IsEmpty()&&S47FieldMap::SlipCircles(Done).IsEmpty()&&Done.Sectors.IsEmpty()&&S47FieldMap::SlipCircles(StoodIn).Num()==1
      &&!Unfound.SlipRows(Clock+60).IsEmpty()&&!Unfound.SlipRows(Clock+60)[0].Value,
      TEXT("a slip's circle not yet looked at stays on the map after its line goes cold at noon, on every opening, for a day; checked, it goes with the line; a place's circle stood in with nothing found stays, its NOW row open"));

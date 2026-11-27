@@ -1266,6 +1266,7 @@ void AS47HUD::Start()
 		M->RedHillTest = MakeShared<FS47RedHillTest>(M); // SCEN-REDHILL-20261122
 		S47Startup::Mark(TEXT("HUD:1176 M->RedHillTest = MakeSharedFS47RedHillTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
+		S47ReadableFar::StartShot(M); // READABLE-FAR-20261127: only with -S47ReadableFarShot=<dir>
 		S47Startup::Mark(TEXT("HUD:1177 M->UfoVisualTest = MakeSharedFS47UfoVisualTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		S47Startup::Mark(TEXT("HUD:1178 M->ArrayOrbsTest = MakeSharedFS47ArrayOrbsTest>(M)")); // LAG-STARTUP-20261126 (log only)

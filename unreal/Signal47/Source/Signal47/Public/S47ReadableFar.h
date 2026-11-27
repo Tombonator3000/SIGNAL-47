@@ -60,4 +60,8 @@ namespace S47ReadableFar
  // The ground in the current area's terms under a road-local point (FS47Happenings::WorldOf's rule, without the player's floor).
  SIGNAL47_API bool GroundHere(const US47Main* M,double RoadX,double RoadZ,FVector& Out);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+ // A picture run of its own, only with -S47ReadableFarShot=<dir> (and a /tmp UserDir): a developer Freeform at 22:00, the low lights
+ // forced over the farm, the player put into the road's area and turned toward them; far-on.png with the switch on, far-off.png with
+ // it off, then the game ends. "S47: readable far shot PASS/FAIL" in the log.
+ SIGNAL47_API void StartShot(US47Main* M);
 }
