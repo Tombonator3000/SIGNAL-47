@@ -2,6 +2,7 @@
 #include "S47TonightNote.h"
 #include "S47HudGauges.h"
 #include "S47Script.h"
+#include "S47TextFix.h"
 
 namespace S47TonightNoteLocal
 {
@@ -139,8 +140,26 @@ FString S47TonightNote::HourMinute(double Clock)
  return FString::Printf(TEXT("%02d:%02d"), (Minutes / 60) % 24, Minutes % 60);
 }
 
+namespace S47TonightNoteLocal
+{
+ // TOM-1127-14 (playtest 27 Nov, s47.text.Fix1127): the note says where and when first. A SARO screen is "AT SARO, RIGHT PC (TRACKING)"
+ // and tonight's work; an antenna is "AT ANTENNA S-13" and by daylight. Any other place (and a line with a giver) is as it was.
+ void PlaceFirst(const FString& Where, FString& OutWhere, FString& OutWhen)
+ {
+  static const TCHAR* Screens[][2] = { { TEXT("TRACKING"), TEXT("RIGHT PC") }, { TEXT("RECEIVER"), TEXT("CENTRE PC") }, { TEXT("OPS"), TEXT("CORNER PC") }, { TEXT("ARRAY"), TEXT("LEFT PC") }, { TEXT("REEL DECK"), TEXT("WALL TABLE") } };
+  for (const auto& Sc : Screens)
+   if (Where == Sc[0]) { OutWhere = FString::Printf(TEXT("AT SARO, %s (%s)"), Sc[1], Sc[0]); OutWhen = TEXT("TONIGHT"); return; }
+  if (Where.StartsWith(TEXT("ANTENNA S-")) && !Where.Contains(TEXT(" "))) { OutWhere = TEXT("AT ") + Where; OutWhen = TEXT("BY DAYLIGHT"); }
+ }
+}
+
 FString S47TonightNote::LineText(const FLine& Line)
 {
+ if (S47TextFixOn() && Line.Giver.IsEmpty() && Line.When.IsEmpty() && !Line.Where.IsEmpty())
+ {
+  FString W, T; S47TonightNoteLocal::PlaceFirst(Line.Where, W, T);
+  if (!W.IsEmpty()) return W + TEXT(" - ") + T + TEXT(": ") + Line.What;
+ }
  // (TASKS-TEN-20261113: a line with a giver says its window in its tag, TagText)
  FString Out = Line.When.IsEmpty() || !Line.Giver.IsEmpty() ? FString() : Line.When + TEXT("  ");
  if (!Line.Where.IsEmpty()) Out += Line.Where + TEXT(": ");
@@ -167,6 +186,7 @@ FString S47TonightNote::PlaceText(const FLine& Line)
 FS47NbNowLine S47TonightNote::NowLine(const FString& Group, const FLine& L, const FString& Item)
 {
  FS47NbNowLine N; N.Group = Group; N.Rank = L.Rank; N.Text = LineText(L); N.When = L.When; N.Where = PlaceText(L); N.What = L.What; N.Key = L.Key;
+ if (S47TextFixOn() && L.Giver.IsEmpty() && L.When.IsEmpty() && L.Source != TEXT("cards")) { FString W, T; S47TonightNoteLocal::PlaceFirst(L.Where, W, T); if (!W.IsEmpty()) { N.Where = W; N.When = T; } }
  if (L.Key == TEXT("cards")) N.Fold = TEXT("cards"); // TASKS-TEN-20261113 (change 4): the cards up open under their row
  N.Tag = TagText(L); N.bPinned = L.bPinned; // TASKS-TEN-20261113 (changes 9 and 10)
  // the list's whole words, within the spoiler limits as the line is (a row known only by its key, "cards", says no key as WHY)

@@ -1,4 +1,5 @@
 #include "S47HudGauges.h"
+#include "S47TextFix.h"
 #include "S47FieldRadio.h"
 #include "S47Json.h"
 #include "Serialization/JsonReader.h"
@@ -349,6 +350,19 @@ FString S47HudGauges::CardLine(const FString& Task, int32 Most)
 		int32 Space = INDEX_NONE;
 		if (C.Len() < S.Len() && C.FindLastChar(TEXT(' '), Space) && Space > 0) C.LeftInline(Space);
 		while (!C.IsEmpty() && (C.EndsWith(TEXT(",")) || C.EndsWith(TEXT(":")) || C.EndsWith(TEXT(";")) || C.EndsWith(TEXT(" ")))) C.LeftChopInline(1);
+		if (C.Len() < S.Len() && S47TextFixOn())
+		{
+			// TOM-1127-14: never cut mid-sentence ("..., THEN..."): back to the last clause boundary, closed with a full stop
+			int32 Comma = INDEX_NONE;
+			if (C.FindLastChar(TEXT(','), Comma) && Comma >= 12) return C.Left(Comma) + TEXT(".");
+			// or without a dangling connector
+			for (bool bAgain = true; bAgain;)
+			{
+				bAgain = false;
+				for (const TCHAR* Tail : { TEXT(" THEN"), TEXT(" AND"), TEXT(" OR"), TEXT(" then"), TEXT(" and"), TEXT(" or") })
+					if (C.EndsWith(Tail) && C.Len() > 12) { C.LeftChopInline(FCString::Strlen(Tail)); while (C.EndsWith(TEXT(","))) C.LeftChopInline(1); bAgain = true; }
+			}
+		}
 		return C + TEXT("...");
 	};
 	FString Out;
@@ -636,6 +650,11 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 		bool bFits = CardLine(Long).Len() <= CardMost;
 		for (const TCHAR* Task : Tasks) bFits &= CardLine(Task).Len() <= CardMost && !CardLine(Task).IsEmpty();
 		Check(bFits && CardLine(FString()).IsEmpty(), TEXT("every task fits the card in seventy characters, however long it is"));
+		{
+			// TOM-1127-14: the card never ends mid-sentence on "THEN..."
+			const FString Track = CardLine(TEXT("TRACKING (right PC): Find the selected source by ear on the plot, then point the array."));
+			Check(!S47TextFixOn() || (Track.Len() <= CardMost && !Track.Contains(TEXT("THEN..."), ESearchCase::IgnoreCase) && !Track.EndsWith(TEXT(" THEN"), ESearchCase::IgnoreCase)), *(FString(TEXT("the card cuts at a clause, not at 'then': ")) + Track));
+		}
 		Check(CardLine(Tasks[0]) == TEXT("TRACKING // POINT THE ARRAY AT 3C 286") && CardLine(Tasks[1]) == TEXT("RECEIVER // KEEP TUNING. THEN THE ORIGINAL IS AT THE PRINTER")
 			&& CardLine(Tasks[3]).StartsWith(TEXT("SERVICE TRUCK // TANK EMPTY. GET OUT AND USE THE TRUCK")) && CardLine(Tasks[3]).EndsWith(TEXT("..."))
 			&& CardLine(Tasks[6]) == TEXT("MAILBOX // A letter from Dr. Ward's office is in the box at the road.")

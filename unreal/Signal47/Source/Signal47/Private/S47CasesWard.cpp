@@ -16,6 +16,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "S47TextFix.h"
 
 // CASES-WARD-20261124 (Docs: the analysis of 24 November, sections 6 and 7, "Det jeg anbefaler" 2 and 3). Everything here sits behind
 // one of four switches; 0 is the game exactly as before. Nothing is taken from an older save: a case it carried half way under the
@@ -167,7 +168,9 @@ bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString&
  if(CasesHeld())
  {
   // (the first piece of a question just opened: its news line has said this already, CaseNewsLine)
-  if(Cases.Get(Line)->Pieces.Num()>1)Changed(TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine());
+  // PLAY-1127-B (5): once per case and day, not at every piece
+  const int64 NoteKey=int64(Line)*100000+DayNumber;
+  if(Cases.Get(Line)->Pieces.Num()>1&&(!S47TextFixOn()||!CaseNotedDay.Contains(NoteKey))){CaseNotedDay.Add(NoteKey);Changed(TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine());}
   UE_LOG(LogTemp,Display,TEXT("S47: case %d piece noted in week one: %s"),Line+1,*Id);
   return true;
  }

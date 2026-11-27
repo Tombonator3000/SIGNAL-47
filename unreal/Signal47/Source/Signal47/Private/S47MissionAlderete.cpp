@@ -43,6 +43,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
+#include "S47TextFix.h"
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 
@@ -439,7 +440,7 @@ void FS47Missions::Step(double Dt)
   if(Sc==TEXT("barn")&&!F.bNight)Toast(S47MAld::Say::Dawn);else if(Sc==TEXT("barn")&&!bPhotoThisScene&&(F.bDriving||GoneFromBarn()))Toast(S47MAld::Say::Left,5);
   Ended(Sc,false);break;
  case ES47MissionStep::Waiting:
-  {const int32 Key=GetTypeHash(Sc);if(LastWait!=Key){LastWait=Key;UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: %s waits: another dramatic event has the place (%s)"),*Sc,M->Freeform->Director?*M->Freeform->Director->ActiveEvent():TEXT("?"));}}
+  {const int32 Key=GetTypeHash(Sc);if(LastWait!=Key){LastWait=Key;UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: %s waits: another dramatic event has the place (%s)"),*Sc,M->Freeform->Director?(S47TextFixOn()&&M->Freeform->Director->ActiveEvent().IsEmpty()?TEXT("another event"):*M->Freeform->Director->ActiveEvent()):TEXT("?"));}}
   break;
  default:break;
  }
