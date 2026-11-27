@@ -1,4 +1,5 @@
 #include "S47Darkroom.h"
+#include "S47PhotoOwn.h"
 #include "S47Album.h"
 #include "S47Audio.h"
 #include "S47DarkroomWall.h"
@@ -397,7 +398,7 @@ bool FS47Darkroom::PayReprint(const FString& Id)
 {
  if(!ReprintOwed(Id)||!M||!M->Freeform)return true;
  if(M->Freeform->Spend(ReprintChemicals)){UE_LOG(LogTemp,Display,TEXT("S47: darkroom: a new print of %s, $%d chemicals"),*Id,ReprintChemicals);return true;}
- if(M->UI)M->UI->Toast(TEXT("PHOTO LAB: No money left for chemicals. The negative keeps until there is."),4.f);
+ if(M->UI)M->UI->Toast(S47PhotoOwn::PayText()?TEXT("PHOTO LAB: No money left for chemicals. Field work pays; the negative keeps until there is money."):TEXT("PHOTO LAB: No money left for chemicals. The negative keeps until there is."),S47PhotoOwn::PayText()?5.f:4.f);
  return false;
 }
 FString FS47Darkroom::Surprise(const FString& Id,FString& OutExtra)

@@ -1,5 +1,6 @@
 #include "S47PhotoOwn.h"
 #include "HAL/IConsoleManager.h"
+#include "S47PhotoLoop.h"
 
 // PHOTO-OWN-20261120 (S47PhotoOwn.h): the three settings and the pure rules behind them.
 
@@ -7,6 +8,7 @@ namespace
 {
  TAutoConsoleVariable<int32> CvOwnFind(TEXT("s47.photo.OwnFind"),1,TEXT("Photo moments (beam_figure, eyes_window, dish_lights, figure_near_close): 1 the view is the player's, the sting stays and the sight stands longer; 0 the view snaps to it as before."));
  TAutoConsoleVariable<int32> CvQuietBurst(TEXT("s47.photo.QuietBurst"),1,TEXT("The array's burst: 1 beeps, printer, finding and map only; 0 with the line on the screen, the thought naming the place and the row in NOW, as before."));
+ TAutoConsoleVariable<int32> CvPayText(TEXT("s47.econ.PhotoPayText"),1,TEXT("PLAY-1126-11 (Tom-reported fix): 1 every text says a photograph is paid at the wet bench (not OPS), the pay slip says the week's cap and when it resets, and \"No money left for paper\" says how to earn some; 0 the old texts."));
  TAutoConsoleVariable<int32> CvLateTitle(TEXT("s47.photo.LateTitle"),1,TEXT("Photographs: 1 only \"Photograph taken.\" at the shutter, what it shows said at the wet bench, no flash pay in the guidance; 0 as before."));
 }
 
@@ -15,6 +17,8 @@ namespace S47PhotoOwn
 bool OwnFind(){return CvOwnFind.GetValueOnAnyThread()!=0;}
 bool QuietBurst(){return CvQuietBurst.GetValueOnAnyThread()!=0;}
 bool LateTitle(){return CvLateTitle.GetValueOnAnyThread()!=0;}
+bool PayText(){return CvPayText.GetValueOnAnyThread()!=0;}
+bool PayAtBench(){return PayText()&&S47PhotoLoop::BenchPays();}
 
 bool Moment(const FString& EventId)
 {
@@ -46,11 +50,14 @@ bool InView(const FVector& Eye,const FVector& Forward,const FVector& At)
 
 FString ShutterLine(int32 Reward,bool bLate)
 {
+ if(!bLate&&PayAtBench())return FString::Printf(TEXT("Photo exposed. Develop it at the wet bench. It pays there, up to $%d."),Reward);
+ if(bLate&&PayText())return FString(TEXT("Photo exposed.")); // PLAY-1126-11: no "taken" in game text
  return bLate?FString(TEXT("Photograph taken.")):FString::Printf(TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $%d."),Reward);
 }
 FString CollectLine(const FString& Title,int32 Reward)
 {
  if(Title.IsEmpty())return FString();
+ if(PayAtBench())return FString::Printf(TEXT("On the print: %s. The bench pays it, up to $%d."),*Title,Reward);
  return FString::Printf(TEXT("On the print: %s. Register it at OPS for $%d."),*Title,Reward);
 }
 FString DarkShutterLine(bool bLate)
@@ -68,11 +75,13 @@ const TCHAR* EmptyCaption(bool bLate){return bLate?TEXT("Nothing came out."):TEX
 const TCHAR* FirstArmLine(bool bLate)
 {
  return bLate?TEXT("Flash armed. Out here that light is seen for miles, and anything with a line to you knows exactly where you are.")
+  :PayAtBench()?TEXT("Flash armed. Out here that light is seen for miles, and anything with a line to you knows exactly where you are. A figure lit by it pays $5 more at the wet bench.")
   :TEXT("Flash armed. Out here that light is seen for miles, and anything with a line to you knows exactly where you are. A figure lit by it pays $5 more at OPS.");
 }
 const TCHAR* FlashBlurb(bool bLate)
 {
  return bLate?TEXT("F with the camera raised arms it. It lights the dark near you for the picture. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.")
+  :PayAtBench()?TEXT("F with the camera raised arms it. It lights the dark near you for the picture, and a figure lit by it pays $5 more at the wet bench. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.")
   :TEXT("F with the camera raised arms it. It lights the dark near you for the picture, and a figure lit by it pays $5 more at OPS. The light carries a long way: anything out there with a line to you sees it go off, and knows exactly where you are.");
 }
 FString BurstRow(const FString& ClockText,double Az,const FString& Title,bool bQuiet)

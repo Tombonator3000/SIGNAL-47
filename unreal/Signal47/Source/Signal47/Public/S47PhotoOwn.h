@@ -15,6 +15,10 @@ namespace S47PhotoOwn
  SIGNAL47_API bool OwnFind();
  SIGNAL47_API bool QuietBurst();
  SIGNAL47_API bool LateTitle();
+ // PLAY-1126-11 (s47.econ.PhotoPayText, 1): a photograph pays where it is collected, the wet bench (or the film counter), and every
+ // text says so; PayAtBench is that and the bench really paying. 0: the old words, OPS.
+ SIGNAL47_API bool PayText();
+ SIGNAL47_API bool PayAtBench();
 
  // The four events whose camera_snap is a photo moment. Pure.
  SIGNAL47_API bool Moment(const FString& EventId);
