@@ -135,16 +135,16 @@ struct SIGNAL47_API FS47SaroHero
 		// LaneTrim so the four cones are alike), AirConeAngle degrees to its edge,
 		// AirConeReach metres long (a little over the lamp's height: the cone fades toward the ground and the truck under the
 		// lane's head is not washed out). It lies in the yard's own pockets only: the wall packs' air and the highway's heads are as round 8.
-		float AirCone = 5.f, AirConeAngle = 46.f, AirConeReach = 6.f;
+		float AirCone = 6.f, AirConeAngle = 46.f, AirConeReach = 6.f;
 		// (AirBack: the three heads between the buildings, behind the truck in the night picture, have their cones at this share
 		// of the lane head's, so the lane is a row of lit pools and not one lamp; 0: the lane's head alone)
-		float AirBack = 1.f;
+		float AirBack = .5f;
 		// (AirEven 0..1: the yard pockets' air thins less toward the lamp, so the cone is drawn from the bowl down and not only at
 		// the ground; the pocket's top stays where it was, half a metre over the lamp, and the sky over it is not in it)
 		float AirEven = 1.f;
 		// the glow in the air round each yard head's lens: a point of air light at the bowl (LensHalo times the lamp's own light in
 		// the air, LensHaloReach metres round it; nothing of it on the ground)
-		float LensHalo = .6f, LensHaloReach = 1.5f;
+		float LensHalo = 1.f, LensHaloReach = 1.5f;
 		// the wet lane, pad and ramp shinier (0..1): the wet roughness of the asphalt, the slab and the ramp down by up to half, the
 		// dust sheet thinner, more standing water, and the lamps' streak stronger
 		float Gloss = .7f;
