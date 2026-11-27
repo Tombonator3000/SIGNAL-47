@@ -863,6 +863,13 @@ private:
  FString SummaryText() const;
  TSet<int32> NoticedSerials;
  TMap<FString,FString> RefusedSaid;
+ // SUBSTITUTE-20261127 (s47.tension.Substitute): each draw's last refusal tonight, the stale draws whose swap found no stand-in (said
+ // once), and at the night's end the draws that never started, with why (LogLapsed, from PlanTonight before the plan is redrawn).
+ TMap<FString,FString> LastNo;
+ TSet<FString> SwapSaid;
+ void LogLapsed();
+ // The first stand-in in Order that fits Sit and the rhythm's answer (Why: the verdict's reason for each); empty: none. Pure.
+ static FString PickStandIn(const TArray<FString>& Order,uint32 Sit,const TFunctionRef<bool(const FString&)> Skip,const TFunctionRef<FString(const FString&)> Why);
  mutable TSet<FString> LateDrawSaid;
  void CloseTally(int32 NewNight);
  void Refused(const FString& Id,const FString& Why);

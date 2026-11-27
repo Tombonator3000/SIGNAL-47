@@ -2875,8 +2875,30 @@ bool FS47Happenings::CattleHoofAt(const FSite& S,const FVector& At,FVector& Out,
 double FS47Happenings::NightHour(double Clock){const double H=S47Hap::HourOf(Clock);return H<8?H+24:H;}
 double FS47Happenings::HourOfNight(double Clock) const{return NightHour(Clock);}
 double FS47Happenings::NightPace() const{return M&&M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;}
+void FS47Happenings::LogLapsed()
+{
+ if(!S47Tension::SubstituteOn()||PlanNight<=0)return;
+ for(const auto& KV:Plan)
+ {
+  if(LastDays.FindRef(KV.Key)==PlanNight||(Now.Id==KV.Key))continue;
+  const FString* No=LastNo.Find(KV.Key);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s lapsed night %d: drawn for %s, never started (%s)"),*KV.Key,PlanNight,*S47Hap::ClockText(KV.Value*3600.),
+   No?**No:TEXT("never due while the player was there and awake: slept through, away, or the clock passed it"));
+ }
+}
+FString FS47Happenings::PickStandIn(const TArray<FString>& Order,uint32 Sit,const TFunctionRef<bool(const FString&)> Skip,const TFunctionRef<FString(const FString&)> Why)
+{
+ for(const FString& Alt:Order)
+ {
+  if(!(NeedMask(Alt)&Sit)||Skip(Alt))continue;
+  if(S47Tension::SubstituteFits(Why(Alt)))return Alt;
+ }
+ return FString();
+}
 void FS47Happenings::PlanTonight(int32 Night)
 {
+ LogLapsed(); // SUBSTITUTE-20261127: what last night drew and never started, and why
+ LastNo.Reset();SwapSaid.Reset();
  CloseTally(Night);
  Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;DangerOutAt=-1;LeadOutAt=-1;bLeadsMove=false;RefusedSaid.Reset();LateDrawSaid.Reset();
  FloorWarned.Empty();FloorTryClock=0; // M1-FLOOR-20261112
@@ -3358,8 +3380,19 @@ void FS47Happenings::TellOther(US47Main* Main,const TCHAR* Kind,const FString& K
 {
  if(Main&&Main->IsFreeform()&&Main->Freeform&&Main->Freeform->Happenings)Main->Freeform->Happenings->OtherNoticed(Kind,Key);
 }
-void FS47Happenings::Refused(const FString& Id,const FString& Why)
+void FS47Happenings::Refused(const FString& Id,const FString& InWhy)
 {
+ // SUBSTITUTE-20261127: "the rhythm says not now" names the rhythm's own reason, and the last refusal is kept for the night's end
+ FString Why=InWhy;
+ if(S47Tension::SubstituteOn())
+ {
+  if(Why==TEXT("the rhythm says not now")&&M&&M->Rhythm)
+  {
+   const FS47Verdict V=M->Rhythm->May(FName(*Id),M->Rhythm->ReadNow());
+   if(!V.bMay)Why+=FString::Printf(TEXT(" (%s)"),*V.Why.ToString());else if(ScenarioHolds())Why+=TEXT(" (a scenario holds the night)");else if(M->Freeform&&M->Freeform->CrosstalkHolds(Id,PromiseOwnEnd(Id)))Why+=TEXT(" (held for a CROSSTALK promise)");
+  }
+  LastNo.Add(Id,Why);
+ }
  // Each reason a draw is turned away for, once a night, so that a draw never dies without the log saying why.
  const FString Key=Id+TEXT("|")+Why;
  if(RefusedSaid.Contains(Key))return;
@@ -4225,6 +4258,36 @@ void FS47Happenings::StepSwap()
  }
  if(Stale.IsEmpty())return;
  const bool bQuiet=F->QuietNight(Night);
+ if(S47Tension::SubstituteOn()&&M->Rhythm)
+ {
+  // SUBSTITUTE-20261127 (PLAY-1127-A): only a stand-in the rhythm would let start now, or after a moment's wait; with none the draw
+  // keeps its place and waits for the player (its own window), and that is said once.
+  const FS47RhythmNow RNow=M->Rhythm->ReadNow();
+  TMap<FString,FString> Said;
+  const auto Skip=[&](const FString& Alt){return Plan.Contains(Alt)||LastDays.FindRef(Alt)==F->Day()||(bQuiet&&!(NeedMask(Alt)&S47Hap::NeedSmall))||ScenarioHolds();};
+  const auto Why=[&](const FString& Alt)
+  {
+   const FS47Verdict V=M->Rhythm->May(FName(*Alt),RNow);
+   const FString W=V.bMay?FString():V.Why.ToString();
+   Said.Add(Alt,W);
+   return W;
+  };
+  const FString Alt=PickStandIn(SwapOrder(Night),Sit,Skip,Why);
+  if(Alt.IsEmpty())
+  {
+   if(!SwapSaid.Contains(Stale))
+   {
+    SwapSaid.Add(Stale);
+    TArray<FString> Parts;for(const TPair<FString,FString>& P:Said)if(Parts.Num()<4)Parts.Add(FString::Printf(TEXT("%s %s"),*P.Key,*P.Value));
+    UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: %s cannot happen where the player is, and nothing that may come now stands in (%s): it waits for its own place"),Night,*Stale,Parts.IsEmpty()?TEXT("nothing fits here"):*FString::Join(Parts,TEXT(", ")));
+   }
+   return;
+  }
+  Plan.Remove(Stale);Plan.Add(Alt,FMath::Max(H,StaleFrom));TryAt.Remove(Alt);
+  LastNo.Remove(Alt);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: %s cannot happen where the player is, so %s instead, from %s (the rhythm: %s)"),Night,*Stale,*Alt,*S47Hap::ClockText(F->Clock()),Said.FindRef(Alt).IsEmpty()?TEXT("may start"):*Said.FindRef(Alt));
+  return;
+ }
  for(const FString& Alt:SwapOrder(Night))
  {
   if(Plan.Contains(Alt)||LastDays.FindRef(Alt)==F->Day()||!(NeedMask(Alt)&Sit))continue;
@@ -8198,6 +8261,22 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s happenings: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  OK&=FS47GeigerSurvey::SelfTest(Lines); // GEIGER-USE-20261114: the counter as a tool (pure)
+ {
+  // SUBSTITUTE-20261127 (PLAY-1127-A, Tom's night 2): carcass (too_early_day), dust_devil (outside_hours) and cairn_stones (rest) in the
+  // seed's order: the old swap took carcass, which could never start; now the first the rhythm lets start after a moment, or none.
+  const TArray<FString> Order={TEXT("carcass"),TEXT("dust_devil"),TEXT("cairn_stones")};
+  TMap<FString,FString> Rule={{TEXT("carcass"),TEXT("too_early_day")},{TEXT("dust_devil"),TEXT("outside_hours")},{TEXT("cairn_stones"),TEXT("rest")}};
+  const auto Ans=[&Rule](const FString& A){return Rule.FindRef(A);};
+  const auto NoSkip=[](const FString&){return false;};
+  const FString Pick=PickStandIn(Order,0xFFFFFFFFu,NoSkip,Ans);
+  const FString Skipped=PickStandIn(Order,0xFFFFFFFFu,[](const FString& A){return A==TEXT("cairn_stones");},Ans);
+  Rule.Add(TEXT("cairn_stones"),TEXT("cooldown"));
+  const FString NoneLeft=PickStandIn(Order,0xFFFFFFFFu,NoSkip,Ans);
+  Rule.Add(TEXT("dust_devil"),FString());
+  const FString Free=PickStandIn(Order,0xFFFFFFFFu,NoSkip,Ans);
+  Check(Pick==TEXT("cairn_stones")&&Skipped.IsEmpty()&&NoneLeft.IsEmpty()&&Free==TEXT("dust_devil")&&PickStandIn(Order,0u,NoSkip,Ans).IsEmpty(),
+   FString::Printf(TEXT("SUBSTITUTE: a stand-in only the rhythm lets start now or after a moment (%s, %s, %s, %s); none: the draw keeps its place"),*Pick,*Skipped,*NoneLeft,*Free));
+ }
  // PLAYTEST-D74-20261115: the rabbits are three hares on the ground, bounding, and the thought comes after they have gone by.
  {
   const TArray<S47Hap::FPiece> Hare=S47Hap::RabbitParts();

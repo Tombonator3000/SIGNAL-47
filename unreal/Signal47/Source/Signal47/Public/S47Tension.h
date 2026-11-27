@@ -138,5 +138,17 @@ namespace S47Tension
  SIGNAL47_API double BeatWakeAt(double Beat,double Now,double Target,int32 WokenTonight);
  SIGNAL47_API const TCHAR* BeatWakeToast();
 
+ // ---- SUBSTITUTE-20261127 (s47.tension.Substitute 1; TODO PLAY-1127-A, Tom's playtest 27 Nov: 30 "X cannot happen where the player
+ // is, so Y instead" with Y nearly always "the rhythm says not now", nights empty). FS47Happenings::StepSwap took the seed's first
+ // stand-in that fits where the player is without asking the rhythm, so Y was too early in the game (too_early_day), outside its hours,
+ // cooling down or never drawn, and could never start; X was gone with it. Now a stand-in is taken only when the rhythm would let it
+ // start now, or says only "wait a moment" (SubstituteFits: the rest after something, the spacing after a start, the ground's slot);
+ // with none, the draw is kept and waits for the player as before. Every non-start is said: the rhythm's own reason with "the rhythm
+ // says not now", the swap that found no stand-in, and at the night's end each draw that never started and why (FS47Happenings::
+ // LogLapsed). 0: as before.
+ SIGNAL47_API bool SubstituteOn();
+ // The rhythm's reason (FS47Verdict::Why; empty or None: it may) is only a moment's wait, which a stand-in may take.
+ SIGNAL47_API bool SubstituteFits(const FString& Why);
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

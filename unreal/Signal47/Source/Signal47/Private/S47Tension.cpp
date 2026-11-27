@@ -19,6 +19,12 @@ double S47Tension::BeatWakeAt(double Beat,double Now,double Target,int32 WokenTo
  return At<Target&&At<=Beat?At:-1.;
 }
 const TCHAR* S47Tension::BeatWakeToast(){return TEXT("You wake. Outside, the drives are running.");}
+static TAutoConsoleVariable<int32> CVarSubstitute(TEXT("s47.tension.Substitute"),1,TEXT("SUBSTITUTE-20261127 (PLAY-1127-A): 1 a draw that cannot happen where the player is gives its place only to a stand-in the rhythm would let start now (or after a moment's rest or spacing); with none it keeps its place and waits; every draw that never started is logged with why at the night's end, and 'the rhythm says not now' names the rhythm's reason. 0 = as before."),ECVF_Default);
+bool S47Tension::SubstituteOn(){return CVarSubstitute.GetValueOnAnyThread()!=0;}
+bool S47Tension::SubstituteFits(const FString& Why)
+{
+ return Why.IsEmpty()||Why==TEXT("None")||Why==TEXT("rest")||Why==TEXT("spacing")||Why.StartsWith(TEXT("slot_taken"));
+}
 bool S47Tension::MeterOn(){return CVarTensionMeter.GetValueOnAnyThread()!=0;}
 bool S47Tension::CreditsOn(){return CVarTensionCredits.GetValueOnAnyThread()!=0;}
 bool S47Tension::PromisesOn(){return CVarTensionPromises.GetValueOnAnyThread()!=0;}
@@ -397,5 +403,10 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
   T.Hour=FS47Happenings::FirstFoundUntil+.1;FS47Happenings::FirstPick(Beats,TSet<FString>(),T,Try,Over);
   Check(bLost&&bKept&&Over.Contains(Log),TEXT("WAKE-FOR-BEAT: night 1's array log past its window is let go as before, but kept late after a wake for the turn, until the evening after"));
  }
+ // SUBSTITUTE-20261127: what a stand-in may take (a moment's wait) and what it may not (Tom's night 2: too_early_day, outside_hours)
+ Check(SubstituteFits(FString())&&SubstituteFits(TEXT("None"))&&SubstituteFits(TEXT("rest"))&&SubstituteFits(TEXT("spacing"))&&SubstituteFits(TEXT("slot_taken:dusk_orb"))
+  &&!SubstituteFits(TEXT("too_early_day"))&&!SubstituteFits(TEXT("outside_hours"))&&!SubstituteFits(TEXT("cooldown"))&&!SubstituteFits(TEXT("not_drawn_tonight"))&&!SubstituteFits(TEXT("tier"))
+  &&!SubstituteFits(TEXT("budget"))&&!SubstituteFits(TEXT("danger_night"))&&!SubstituteFits(TEXT("first_days"))&&!SubstituteFits(TEXT("not_here")),
+  TEXT("SUBSTITUTE: a stand-in only when the rhythm says go or only wait a moment (rest, spacing, the ground's slot); never too early in the game, outside its hours, cooling, undrawn"));
  return OK;
 }
