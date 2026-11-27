@@ -300,6 +300,13 @@ namespace S47BigFixed
  TAutoConsoleVariable<int32> CvFixed(TEXT("s47.story.BigNightFixed"),1,TEXT("TOM-1127-23 (Tom 27 Nov): 1 the big night's rounds 1 to 3 on nights 13, 16 and 25 (the 30-night story), the shape, hour and place from the seed as before; an older save that is already past a round's night keeps that round's old window. 0 = the old windows (nights 11 to 14, 16 to 19, 23 to 26)."));
 }
 bool FS47Happenings::BigFixedOn(){return S47BigFixed::CvFixed.GetValueOnAnyThread()!=0;}
+// TOM-1127-23 (review): the fixed round's night overrides calm, so the round is never held to 04:30 or lost for a calm night.
+bool FS47NightRhythm::BigFixedNotCalm(int32 Night)
+{
+ if(!FS47Happenings::BigFixedOn())return false;
+ for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;
+ return false;
+}
 namespace S47BigLook
 {
  TAutoConsoleVariable<float> CvGlow(TEXT("s47.bignight.Glow"),1.f,TEXT("The big night's glow: brightness of every soft part, times this. 0 hides them (the lights stay)."));
@@ -1617,6 +1624,19 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
     const int32 Fixed=G.BigPlan().Night;
     G.BigFixedLate=1;const int32 Old=G.BigPlan().Night;
     G.ResetBig();
+    // review: a fixed round's night is never calm (FS47NightRhythm::Quiet, so FS47FreeformSession::QuietNight and the rhythm's calm
+    // refusals agree), though the seed's raw roll would have made some of them calm; the nights around keep their own roll.
+    int32 CalmFixed=0,RawCalm=0;
+    // (the seed's raw roll as FS47NightRhythm::RawQuiet draws it, which is private there)
+    const auto Raw=[](int32 Sd,int32 N){return N>=3&&FS47NightRhythm::Roll(Sd,N,0x51554945u)<float(FMath::Lerp(.3,.15,FS47NightRhythm::Growth(N)));};
+    for(int32 Seed=1;Seed<=2000;++Seed)for(int32 R=1;R<BigRounds;++R)
+    {
+     const int32 N=BigFixedNight(R);
+     CalmFixed+=FS47NightRhythm::Quiet(Seed,N)?1:0;
+     RawCalm+=Raw(Seed,N)&&!Raw(Seed,N-1)?1:0;
+    }
+    Check(CalmFixed==0&&RawCalm>0&&FS47NightRhythm::BigFixedNotCalm(13)&&FS47NightRhythm::BigFixedNotCalm(16)&&FS47NightRhythm::BigFixedNotCalm(25)&&!FS47NightRhythm::BigFixedNotCalm(14)&&!FS47NightRhythm::BigFixedNotCalm(2),
+     FString::Printf(TEXT("TOM-1127-23 (review): no fixed big night is calm or refused for calm (2000 seeds: %d calm; %d would have been by the roll alone)"),CalmFixed,RawCalm));
     Check(Fixed==13&&Old>=11&&Old<=14&&G.BigFixedLate==-1&&G.BigFixedAsked==-1,FString::Printf(TEXT("TOM-1127-23: in a game round 1 is planned on night 13; an older game already past it keeps its old window (night %d)"),Old));
    }
   }

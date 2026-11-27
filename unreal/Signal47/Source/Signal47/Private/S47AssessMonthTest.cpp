@@ -299,6 +299,13 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
   if(F.TelexReady()){F.TearOffTelex();M->UI->Close(true);S.Hold=.5;return;}
   if(bPart4Later)
   {
+   // review: the early telex of day 16 still on the machine (printing) is torn off first (TelexReady above), never left behind
+   if(F.OnTelex(FS47Predecessor::EarlyRoutingDoc()))
+   {
+    if(S.Age-S.Since>400){Finish(false,TEXT("ROUTING 7's early telex was never torn off before the credits"));return;}
+    if(M->ModalOpen())M->UI->Close(true);
+    S.Hold=1;return;
+   }
    if(!Check(P.Found(TEXT("routing7"))&&!P.Found(TEXT("routing7-part4"))&&!F.OnTelex(FS47Predecessor::Part4Doc()),TEXT("TOM-1127-23: ROUTING 7's point 4 is not sent before the credits (s47.story.Part4After)")))return;
    S.Stage=9;S.Since=S.Age;return;
   }
