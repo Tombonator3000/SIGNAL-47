@@ -18,6 +18,7 @@ Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notat
 - **Noen har vært der:** når spilleren drar fra SARO med lys på eller dører åpne, kan han komme tilbake til slukket lys og lukkede dører, og omvendt (TOM-1127-10).
 - **Fotobetaling:** utbetales på OPS-PC-en, ikke i mørkerommet (TOM-1127-16).
 - **Personlig SARO:** bilder kan henges på alle innvegger i SARO, og spilleren kan finne og kjøpe bilder og plakater (TOM-1127-17).
+- **Spillerfantasi (Tom 27. nov):** å være den som oppdager noe umulig, skaffer bevis og kommer seg hjem med det. Tre former for moro: oppdagelse (teori → sjekke stedet), mestring under press (terreng, alienbevegelser, hvor nær, veien ut) og innlevelse i UFO-skrekk (radio svikter, skikkelse ved landet fartøy, løfte kameraet eller ikke). Tegn spilleren lærer som vitne, varsler senere faren mot spilleren selv; faren finnes hver natt med varierende styrke; mislykkede forsøk gir ny situasjon. Grunnlag for `Docs/Design/World/UFOHistorie30/`.
 - **Meny:** Toms mockup (`~/scratch-bm/menu-v2-20261127/tom-mockup.png`) er målet for hovedmeny V2.
 
 ## Tom 25. november natt: the Hive og CROSSTALK
