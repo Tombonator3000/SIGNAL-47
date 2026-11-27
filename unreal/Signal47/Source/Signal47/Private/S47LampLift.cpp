@@ -1,4 +1,5 @@
 #include "S47LampLift.h"
+#include "S47SaroHero.h"
 
 #include "Components/LocalFogVolumeComponent.h"
 #include "Components/LocalLightComponent.h"
@@ -673,7 +674,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		const EKind K = KindOf(L->GetName(), L->ComponentTags, bGasLight, L->MaxDrawDistance > 0.f);
 		if (K == EKind::None || (K == EKind::Gas && !bGas)) continue;
 		if (K == EKind::Head) WatchMove(L, Now);
-		if (!S47Atmos::OwnsLight(L)) WantAir(L, K);
+		if (!S47Atmos::OwnsLight(L) && FS47SaroHero::LiftAir(L)) WantAir(L, K); // (SARO-HERO round 8: no air pocket round the highway's heads at SARO)
 		// a wall lamp's halo is made the first time it is seen lit at night (and kept for the world)
 		if (WantsHalo(L, K) && !Halos.Contains(L) && L->IsVisible() && L->Intensity > 0.f) { FHalo H; if (MakeHalo(L, H)) Halos.Add(L, H); }
 		if (!bAir || S47Atmos::OwnsLight(L)) continue; // (a fog pocket's or the haze's beam pass's lamp is theirs)
@@ -709,7 +710,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		const float K = Night * float(FMath::Clamp((C.Reach - C.Dist) / Fade, 0.f, 1.f)) * (C.Kind == EKind::Head ? StillOf(L) : 1.f);
 		F->K = K; F->bPoint = L->IsA<UPointLightComponent>() && !L->IsA<USpotLightComponent>();
 		F->bFarm = FlatOn() && IsFarmLamp(L->GetName());
-		const float Set = FMath::Lerp(F->Orig, LiftTarget(*F, F->Orig), K);
+		const float Set = FMath::Lerp(F->Orig, LiftTarget(*F, F->Orig), K) * FS47SaroHero::LampAir(L); // (SARO-HERO round 8: a wall pack's veil)
 		// (a step under .03 is not worth the light's render state; the last of the fade goes all the way)
 		if (FMath::Abs(Set - L->VolumetricScatteringIntensity) > .03f || (K >= 1.f && !FMath::IsNearlyEqual(Set, L->VolumetricScatteringIntensity, .002f)))
 			L->SetVolumetricScatteringIntensity(Set);
@@ -736,9 +737,9 @@ float S47LampLift::Scatter(const ULightComponent* L, float Otherwise)
 	// which undid round 1's lift on all of SARO's heads and wall packs within the frame; a lifted lamp keeps its lift through that
 	const ULocalLightComponent* Local = Cast<ULocalLightComponent>(L);
 	FLift* F = Local && On() ? Lifts.Find(TWeakObjectPtr<ULocalLightComponent>(const_cast<ULocalLightComponent*>(Local))) : nullptr;
-	if (!F) return Otherwise;
+	if (!F) return Otherwise * FS47SaroHero::LampAir(L);
 	F->Orig = Otherwise;
-	F->Set = FMath::Lerp(Otherwise, LiftTarget(*F, Otherwise), FMath::Clamp(F->K, 0.f, 1.f));
+	F->Set = FMath::Lerp(Otherwise, LiftTarget(*F, Otherwise), FMath::Clamp(F->K, 0.f, 1.f)) * FS47SaroHero::LampAir(L);
 	return F->Set;
 }
 

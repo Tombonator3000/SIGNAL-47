@@ -2762,7 +2762,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Targets.ContainsByPredicate([&](const TPair<FString,FVector2D>& P){return P.Key==TEXT("freeform:")+C->Id;}))return false;
  if (!Shot->IsDeveloped())
  {
-  if (M->UI) M->UI->Toast(TEXT("PHOTO LAB: Develop the photograph before submitting it"), 5);
+  if (M->UI) M->UI->Toast(S47PhotoOwn::PayAtBench() ? TEXT("PHOTO LAB: Develop the photograph at the wet bench. It is paid there.") : TEXT("PHOTO LAB: Develop the photograph before submitting it"), 5);
   return false;
  }
  // FIELD-SOURCES-20261114 trinn 3 (Tom's rule): a frame fogged in the light when the player was taken is no original; it counts 0
@@ -2800,7 +2800,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
   bBefore?TEXT(""):TEXT(" (applied to outstanding supply credit first)"),bBefore?*FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):TEXT("Paid once per incident."))+(Standing.IsEmpty()?FString():TEXT("\n")+Standing));Changed(); // STANDING-20261124
  if(CoPay>0)M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay)); // PHOTO-LOOP-20261122
  const FString Plain=Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
-  :FString(TEXT("OPS registered the field photograph. This week's field allowance is used up: no payment."));
+  :FString(TEXT("OPS registered the field photograph. "))+(S47PhotoOwn::PayText()?FS47FreeformSession::CapUsedLine()+TEXT(" No payment."):FString(TEXT("This week's field allowance is used up: no payment.")));
  if(bSlip&&!Standing.IsEmpty())M->Freeform->SlipNote(Standing); // STANDING-20261124: on the slip with the smaller pay
  if(bSlip)
  {
@@ -2816,7 +2816,7 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  if(!M||!M->Freeform||!M->Freeform->CanRegisterPhotoEvidence()||!M->Night||!M->Night->Album)return false;
  const auto* Shot=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Id;});
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Enlarged.IsEmpty())return false;
- if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
+ if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB: Develop the photograph at the wet bench. It is paid there."):TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
  if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(FS47FreeformSession::FogRefusal(),5);return false;} // trinn 3
  const bool bSlip=M->Freeform->OpenSlip(); // LOOP-LEDGER-20261120: one stamped pay slip
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text,Shot->Targets);

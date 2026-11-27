@@ -1333,6 +1333,8 @@ public:
  int32 EarnOutside(int32 Amount,const TCHAR* Kind);
  // The pay toast's tail for field money: "Allowance $27 of $35 left this week."
  FString AllowanceLine() const;
+ // PLAY-1126-11 (s47.econ.PhotoPayText): the week's cap said when it cut a pay: "Allowance $60 of $60 used this week. Resets Monday."
+ static FString CapUsedLine();
  // What the night paid, by kind (not saved: a Continue starts the night's count again), and the morning sheet at 08:00 that sums it
  // up in the notebook ("morning-sheet-<night>") and a toast. Pay counts what Earn took in; Held what of it went to credit first.
  enum class EPayAs:uint8{Desk,Field,Ward,Outside};

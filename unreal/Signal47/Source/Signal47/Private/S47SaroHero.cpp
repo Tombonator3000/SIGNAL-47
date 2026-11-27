@@ -39,12 +39,14 @@ namespace S47SaroHeroLocal
 	bool bSaid = false, bDumped = false;
 	double DumpAt = -1;
 	float HeldStart = -1.f;
+	// round 8: the dusk's soft shadows (degrees, 0 none), and the shadow rays' length held for them
+	float DuskSoftNow = 0.f, HeldRay = -1.f, RayWas = 1.5f;
 	// the wall packs' candela this frame and the last, and the most they ever had (the lit window follows them: S47SaroHeroDress.cpp)
 	float WallCdNow = 0.f, WallCdLast = 0.f, WallCdPeak = 0.f;
 	uint64 WallCdFrame = 0;
 	float WallCdGain = -1.f; // the wall packs' gain the peak was taken at (another gain: the peak is taken again)
 	// a lamp's own reach and cone as built, to give back
-	struct FBuilt { float Reach = 0, Outer = 0, Inner = 0, Source = 0, Soft = 0, Length = 0, K = -1; };
+	struct FBuilt { float Reach = 0, Outer = 0, Inner = 0, Source = 0, Soft = 0, Length = 0, K = -1; FQuat Rot = FQuat::Identity; };
 	TMap<TWeakObjectPtr<USpotLightComponent>, FBuilt> Built;
 
 	double Smooth(double A, double B, double X) { X = FMath::Clamp((X - A) / (B - A), 0.0, 1.0); return X * X * (3 - 2 * X); }
@@ -424,6 +426,7 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 		S47_HERO_KEY(WetDark) S47_HERO_KEY(WalkRough) S47_HERO_KEY(PuddleRough) S47_HERO_KEY(PuddleTone) S47_HERO_KEY(Puddles) S47_HERO_KEY(WetRough) S47_HERO_KEY(PuddleMix) S47_HERO_KEY(PuddleSize) S47_HERO_KEY(Walls) S47_HERO_KEY(WallTile) S47_HERO_KEY(Lanes) S47_HERO_KEY(LaneTint) S47_HERO_KEY(HeadLens) S47_HERO_KEY(HeadHalo) S47_HERO_KEY(HeadHaloSize) S47_HERO_KEY(HeadSource) S47_HERO_KEY(HeadLength) S47_HERO_KEY(HeadBowl) S47_HERO_KEY(HeadBowlSize) S47_HERO_KEY(HeadBowlDrop) S47_HERO_KEY(WearWet) S47_HERO_KEY(SlabRough) S47_HERO_KEY(StreakShare) S47_HERO_KEY(StreakSpec) S47_HERO_KEY(StreakReach)
 		S47_HERO_KEY(Window) S47_HERO_KEY(WindowPane) S47_HERO_KEY(WindowCard) S47_HERO_KEY(WindowSpill) S47_HERO_KEY(SandShade) S47_HERO_KEY(SandWet) S47_HERO_KEY(SandRough) S47_HERO_KEY(EdgeDust) S47_HERO_KEY(EdgeSize) S47_HERO_KEY(EdgeStep) S47_HERO_KEY(DustTone) S47_HERO_KEY(EdgeStones) S47_HERO_KEY(Props)
 		S47_HERO_KEY(Ramp) S47_HERO_KEY(RampLift) S47_HERO_KEY(RampDark) S47_HERO_KEY(RampRough) S47_HERO_KEY(RampPatch) S47_HERO_KEY(RampDust) S47_HERO_KEY(Ochre) S47_HERO_KEY(OchreTone) S47_HERO_KEY(OchreShade) S47_HERO_KEY(OchreNight) S47_HERO_KEY(OchreVary) S47_HERO_KEY(RampStains) S47_HERO_KEY(RampBank) S47_HERO_KEY(Shrubs) S47_HERO_KEY(ShrubShade) S47_HERO_KEY(Grit) S47_HERO_KEY(Roof) S47_HERO_KEY(RampPool) S47_HERO_KEY(RampPoolCone) S47_HERO_KEY(RampPoolReach)
+		S47_HERO_KEY(WallTight) S47_HERO_KEY(WallWarm) S47_HERO_KEY(WallAir) S47_HERO_KEY(WallTrim) S47_HERO_KEY(AnnexWash) S47_HERO_KEY(AnnexFill) S47_HERO_KEY(FarCalm) S47_HERO_KEY(PaintDim) S47_HERO_KEY(PaintGrey) S47_HERO_KEY(DuskSoft) S47_HERO_KEY(DuskRay) S47_HERO_KEY(DuskDay) S47_HERO_KEY(RampSoil) S47_HERO_KEY(RampSoilTone) S47_HERO_KEY(LaneTrim) S47_HERO_KEY(AnnexEast) S47_HERO_KEY(WallDown)
 #undef S47_HERO_KEY
 	}
 	return T;
@@ -482,6 +485,33 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 			SSH::HeldStart = -1;
 		}
 	}
+	// round 8: the dusk's long shadows soft (the utility pole's hard L across the hero frame). The sun's and the glow's source angle
+	// is raised in S47Lighting by DuskSoft(); the virtual shadow maps' rays are held longer here while it is, or the penumbra is cut.
+	{
+		const FTable TD = Table();
+		const float Day = float(FMath::Clamp(Daylight, 0.0, 1.0));
+		const float DuskK = On * SSH::NearK * float(SSH::Smooth(.004, .05, Day)) * (1.f - float(SSH::Smooth(FMath::Max(.05f, TD.DuskDay - .3f), FMath::Max(.06f, TD.DuskDay), Day)));
+		// (in quarter degrees: the lights' source angle, and with it their shadow cache, changes in steps and not every frame of the fade)
+		SSH::DuskSoftNow = FMath::RoundToFloat(FMath::Clamp(TD.DuskSoft, 0.f, 20.f) * DuskK * 4.f) / 4.f;
+		if (IConsoleVariable* Ray = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.SMRT.RayLengthScaleDirectional")))
+		{
+			const bool bHold = SSH::DuskSoftNow > .6f && TD.DuskRay > 0;
+			if (bHold)
+			{
+				if (SSH::HeldRay < 0) SSH::RayWas = Ray->GetFloat();
+				const float Want = SSH::RayWas * FMath::Clamp(TD.DuskRay, 1.f, 8.f);
+				if (!FMath::IsNearlyEqual(Ray->GetFloat(), Want, .01f)) Ray->Set(Want, ECVF_SetByGameOverride);
+				SSH::HeldRay = Want;
+			}
+			else if (SSH::HeldRay > 0)
+			{
+				if (FMath::IsNearlyEqual(Ray->GetFloat(), SSH::HeldRay, .01f)) Ray->Set(SSH::RayWas, ECVF_SetByGameOverride);
+				SSH::HeldRay = -1;
+			}
+		}
+		static float SaidDay = -1.f;
+		if (On > 0 && SSH::NearK > 0 && FMath::Abs(Day - SaidDay) > .05f) { SaidDay = Day; UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero daylight %.3f, night %.2f, dusk soft %.1f degrees"), Day, SSH::NightK, SSH::DuskSoftNow); }
+	}
 	SSH::StepLanes(W, On > .5f && SSH::NearK > 0 && Table().Lanes > 0, Table());
 	SSH::StepWalls(W, On > .5f && SSH::NearK > 0 ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
 	SSH::StepWetGround(W, On * SSH::WetK * (SSH::NearK > 0 ? 1.f : 0.f), Table(), On > 0 && bSaro);
@@ -515,6 +545,7 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 		if (!(On > 0)) return;
 		B = &SSH::Built.Add(L);
 		B->Reach = L->AttenuationRadius; B->Outer = L->OuterConeAngle; B->Inner = L->InnerConeAngle; B->Source = L->SourceRadius; B->Soft = L->SoftSourceRadius; B->Length = L->SourceLength;
+		B->Rot = L->GetComponentQuat();
 	}
 	const FTable T = Table();
 	float Gain = 1, Reach = 1, Cone = 1;
@@ -524,10 +555,12 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 	{
 	// (the lane's own head, Yard04 at the pad's south edge, throws as a cobra head does, so its light lies down the wet lane; the three
 	// between the buildings keep their built cone: four wide shadowed cones cost 1.2 ms at 1440p, one costs a quarter of that)
-	case SSH::EKind::Yard: Gain = T.YardGain; if (L->GetName().EndsWith(TEXT("Yard04"))) { Reach = T.YardReach; Cone = T.YardCone; } else Reach = 1.25f; break;
+	case SSH::EKind::Yard: Gain = T.YardGain; if (L->GetName().EndsWith(TEXT("Yard04"))) { Reach = T.YardReach; Cone = T.YardCone; Gain *= 1.f - FMath::Clamp(T.LaneTrim, 0.f, .9f); } else Reach = 1.25f; break;
 	case SSH::EKind::Highway: Gain = T.HighwayGain; break;
 	// a wall pack: a warm incandescent-white work light ("varmt arbeidslys", FARGEDESIGN #E1AF69), strong enough to draw its wall
-	case SSH::EKind::Wall: Gain = T.WallGain; Reach = T.WallReach; Tint = FLinearColor(1.f, .62f, .27f) * Peak; break;
+	// (round 8: tighter, deeper in colour, less of it in the air: the cone read wide and pale, a veil over the wall it should draw)
+	case SSH::EKind::Wall: Gain = T.WallGain * (1.f - FMath::Clamp(T.WallTrim, 0.f, .9f)); Reach = T.WallReach; Cone = 1.f - FMath::Clamp(T.WallTight, 0.f, .5f);
+		Tint = FMath::Lerp(FLinearColor(1.f, .62f, .27f), FLinearColor(1.f, .40f, .10f), FMath::Clamp(T.WallWarm, 0.f, 1.f)) * Peak; break;
 	// a door lamp: a fluorescent tube's green-white (the station's own tubes; not the cold white of the sky's search light)
 	case SSH::EKind::Door: Gain = T.DoorGain; Reach = T.DoorReach; Tint = FLinearColor(.80f, 1.f, .62f) * Peak; break;
 	default: break;
@@ -542,7 +575,8 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 		SSH::WallCdPeak = FMath::Max(SSH::WallCdPeak, Candela);
 	}
 	Colour = FMath::Lerp(Colour, Tint, On);
-	const float K = On * 1000.f + Reach + Cone * 10.f + T.Bounce * 100.f + T.HeadSource * .37f + T.HeadLength * .011f;
+	const float Down = Kind == SSH::EKind::Wall ? FMath::Clamp(T.WallDown, 0.f, 1.f) * On : 0.f;
+	const float K = On * 1000.f + Reach + Cone * 10.f + T.Bounce * 100.f + T.HeadSource * .37f + T.HeadLength * .011f + Down * 5.3f;
 	if (B->K != K)
 	{
 		B->K = K;
@@ -556,6 +590,17 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 			L->SetSourceLength(FMath::Lerp(B->Length, FMath::Max(B->Length, T.HeadLength), On));
 		}
 		L->SetOuterConeAngle(FMath::Min(80.f, B->Outer * C)); L->SetInnerConeAngle(FMath::Min(70.f, B->Inner * C));
+		if (Kind == SSH::EKind::Wall)
+		{
+			// round 8: a wall pack throws down its wall. As built the cone leaves the lens 31 degrees under the horizontal, out into
+			// the yard, and the wall under the pack had the lamp only through the air; turned toward straight down, the cone's edge
+			// lies on the blocks as a scallop under the housing and its pool at the wall's foot.
+			const FVector Was = B->Rot.GetForwardVector();
+			const FVector Aim = FMath::Lerp(Was, FVector(0, 0, -1), Down).GetSafeNormal(UE_SMALL_NUMBER, Was);
+			const FQuat Want = Down > 0 ? Aim.Rotation().Quaternion() : B->Rot;
+			if (!L->GetComponentQuat().Equals(Want, 1e-4f)) L->SetWorldRotation(Want);
+		}
+
 	}
 }
 
@@ -581,6 +626,21 @@ float FS47SaroHero::HeadLens(const USpotLightComponent* L)
 	return FMath::Lerp(1.f, FMath::Clamp(Table().HeadLens, 0.f, 400.f), On);
 }
 
+float FS47SaroHero::DuskSoft() { return SSH::DuskSoftNow; }
+float FS47SaroHero::LampAir(const ULightComponent* L)
+{
+	// (a wall pack's scattering is written every frame by S47Lighting through S47LampLift::Scatter: the factor is applied there)
+	const USpotLightComponent* S = Cast<USpotLightComponent>(L);
+	const float On = Amount();
+	if (!S || !(On > 0) || SSH::KindOf(S) != SSH::EKind::Wall) return 1.f;
+	return FMath::Lerp(1.f, 1.f - FMath::Clamp(Table().WallAir, 0.f, 1.f), On);
+}
+bool FS47SaroHero::LiftAir(const ULocalLightComponent* L)
+{
+	const USpotLightComponent* S = Cast<USpotLightComponent>(L);
+	if (!S || !(Amount() > 0) || !(SSH::NearK > 0) || SSH::KindOf(S) != SSH::EKind::Highway) return true;
+	return !(Table().FarCalm > 0);
+}
 float FS47SaroHero::HeadHalo() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHalo, 0.f, 30.f), Amount() * SSH::NearK); }
 float FS47SaroHero::HeadHaloSize() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHaloSize, .2f, 3.f), Amount() * SSH::NearK); }
 float FS47SaroHero::HeadGlint() { return Table().HeadLens > 1.f ? 1.f - Amount() : 1.f; }
@@ -653,7 +713,9 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	{
 		const FTable TS = Table();
 		const float Wet = SSH::WetK * SSH::NightK * On;
-		const float Cd = L && Head->IsVisible() && K > 0 ? L->Intensity * FMath::Max(0.f, TS.StreakShare) * Wet : 0.f;
+		// (round 8: the highway's heads have no streak; theirs stood as an orange blob at the horizon)
+		const bool bFar = L && TS.FarCalm > 0 && On > 0 && SSH::KindOf(L) != SSH::EKind::Yard;
+		const float Cd = L && Head->IsVisible() && K > 0 && !bFar ? L->Intensity * FMath::Max(0.f, TS.StreakShare) * Wet : 0.f;
 		const bool bLit = Cd > .01f && TS.StreakSpec > 0;
 		if (P->IsVisible() != bLit) P->SetVisibility(bLit);
 		const float Key = Cd + TS.StreakSpec * 1000 + TS.StreakReach * 31;

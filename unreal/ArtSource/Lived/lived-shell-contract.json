@@ -1,0 +1,30 @@
+{
+ "export_dir": "saro/Export",
+ "meshes": {
+  "SM_Lived_SaroShell": {
+   "triangles": 2598,
+   "materials": [
+    "M_Lived_ShellBlock",
+    "M_Lived_ShellConcrete",
+    "M_Lived_ShellCoping",
+    "M_Lived_ShellFlashing",
+    "M_Lived_ShellPipe",
+    "M_Lived_ShellRoof",
+    "M_Lived_ShellSlab",
+    "M_Lived_ShellTrim"
+   ],
+   "bounds_local_m": [
+    [
+     -6.699999809265137,
+     -10.862000465393066,
+     -0.6100000143051147
+    ],
+    [
+     39.0,
+     6.099999904632568,
+     4.210000038146973
+    ]
+   ]
+  }
+ }
+}
