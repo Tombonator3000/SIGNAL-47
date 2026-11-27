@@ -901,7 +901,11 @@ void AS47Web::UpdateNativeLighting()
 			Moon->SetWorldRotation(Want);
 		Bounce(Moon);
 		// (SARO-HERO round 8: at SARO at dusk at least the hero look's soft angle)
-		Moon->SetLightSourceAngle(FMath::Max(FMath::Lerp(0.52f, FMath::Max(.52f, CvDuskSoft.GetValueOnGameThread()), Twilight), FS47SaroHero::DuskSoft()));
+		// (rounded as the sun's, and set only when it changes: the shadow cache is kept through the fade)
+		{
+			const float MoonAngle = FMath::RoundToFloat(FMath::Max(FMath::Lerp(0.52f, FMath::Max(.52f, CvDuskSoft.GetValueOnGameThread()), Twilight), FS47SaroHero::DuskSoft()) * 20.f) / 20.f;
+			if (!FMath::IsNearlyEqual(Moon->LightSourceAngle, MoonAngle, .01f)) Moon->SetLightSourceAngle(MoonAngle);
+		}
 		Moon->SetLightSourceSoftAngle(0.08f);
 		// A sky, not a lamp: no bright sheen down the ground toward the glow.
 		Moon->SetSpecularScale(FMath::Lerp(1.f, .3f, Share));

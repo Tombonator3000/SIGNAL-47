@@ -57,6 +57,8 @@ namespace S47SaroHeroDressLocal
 		// round 8: the annex's front (the lane head's spill before it, the lit ground's bounce on the wall)
 		TWeakObjectPtr<USpotLightComponent> Wash, Fill, FillEast, LaneHead;
 		float AnnexKey = -1;
+		double LaneSeekAt = -100;
+		int32 LaneSeeks = 0;
 		// round 8: paint dimmed under the lamps (the truck's body, the bollards, the site's props). bOwn: a copy laid on the slot
 		// here (Was given back); else the web node's own copy, its Color given back
 		struct FPaint { TWeakObjectPtr<UMeshComponent> Comp; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; FLinearColor Colour = FLinearColor::White; bool bOwn = false; FName Param = TEXT("Color"); };
@@ -193,8 +195,6 @@ namespace S47SaroHeroDressLocal
 	void BuildAnnex(AS47Web* W)
 	{
 		if (!W->GetRootComponent()) return;
-		TInlineComponentArray<USpotLightComponent*> Spots(W);
-		for (USpotLightComponent* L : Spots) if (L && L->GetName() == TEXT("S47Exterior_Yard04")) St.LaneHead = L;
 		auto Make = [&](const TCHAR* Name) -> USpotLightComponent*
 		{
 			USpotLightComponent* L = NewObject<USpotLightComponent>(W, FName(Name));
@@ -205,13 +205,13 @@ namespace S47SaroHeroDressLocal
 			St.All.Add(L);
 			return L;
 		};
-		if (const USpotLightComponent* Head = St.LaneHead.Get())
 		{
+			// (placed at the lane's head once that lamp is found: SeekLaneHead, from StepAnnex)
 			USpotLightComponent* L = Make(TEXT("S47SaroHeroAnnexWash"));
 			L->SetOuterConeAngle(40.f); L->SetInnerConeAngle(12.f); L->SetAttenuationRadius(1500.f);
 			L->SetSourceRadius(13.f); L->SetSoftSourceRadius(20.f); L->SetSpecularScale(.5f);
 			L->SetIndirectLightingIntensity(2.f);
-			L->SetWorldLocationAndRotation(Head->GetComponentLocation(), S47Three::DirToUE(FVector(-7.2, -4.9, 1.7)).Rotation());
+			L->SetWorldRotation(S47Three::DirToUE(FVector(-7.2, -4.9, 1.7)).Rotation());
 			St.Wash = L;
 		}
 		// (the bounce comes from the ground: each source lies well under it, so the ground and the walk, turned from it, take none of it and
@@ -236,11 +236,26 @@ namespace S47SaroHeroDressLocal
 			St.FillEast = L;
 		}
 	}
+	// The lane's head (S47Exterior_Yard04) may be built after the dress: looked for a few times, 2 s apart, and said once if it is not there.
+	void SeekLaneHead()
+	{
+		AS47Web* W = St.Web.Get();
+		if (St.LaneHead.IsValid() || !W || St.LaneSeeks >= 8) return;
+		const double Now = W->GetWorld()->GetTimeSeconds();
+		if (Now - St.LaneSeekAt < 2 && Now >= St.LaneSeekAt) return;
+		St.LaneSeekAt = Now; ++St.LaneSeeks;
+		TInlineComponentArray<USpotLightComponent*> Spots(W);
+		for (USpotLightComponent* L : Spots) if (L && L->GetName() == TEXT("S47Exterior_Yard04")) St.LaneHead = L;
+		if (const USpotLightComponent* Head = St.LaneHead.Get()) { if (USpotLightComponent* Wash = St.Wash.Get()) Wash->SetWorldLocation(Head->GetComponentLocation()); St.AnnexKey = -1; }
+		else if (St.LaneSeeks == 8) UE_LOG(LogS47SaroHeroDress, Warning, TEXT("S47: SARO hero annex: the lane's head S47Exterior_Yard04 was not found, no spill before the annex (AnnexWash)"));
+	}
 	void StepAnnex(float LampK, float LampCd, const FVector& Eye, const FS47SaroHero::FTable& T)
 	{
+		SeekLaneHead();
 		const USpotLightComponent* Head = St.LaneHead.Get();
-		const float WashCd = Head && Head->IsVisible() ? Head->Intensity * FMath::Max(0.f, T.AnnexWash) : 0.f;
+		// (none of the three while the eye is in the building: they cast no shadow, and would light the rooms through the wall)
 		const bool bOutside = Eye.Z > WinOut + .05 || Eye.Z < -8. || Eye.X < -8. || Eye.X > 41.;
+		const float WashCd = bOutside && Head && Head->IsVisible() ? Head->Intensity * FMath::Max(0.f, T.AnnexWash) : 0.f;
 		const float FillCd = bOutside ? FMath::Clamp(LampK, 0.f, 1.f) * LampCd * FMath::Max(0.f, T.AnnexFill) : 0.f;
 		USpotLightComponent* Wash = St.Wash.Get(); USpotLightComponent* Fill = St.Fill.Get(); USpotLightComponent* East = St.FillEast.Get();
 		if (Wash && Wash->IsVisible() != (WashCd > .01f)) Wash->SetVisibility(WashCd > .01f);

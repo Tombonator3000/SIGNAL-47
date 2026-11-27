@@ -490,8 +490,9 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 	{
 		const FTable TD = Table();
 		const float Day = float(FMath::Clamp(Daylight, 0.0, 1.0));
-		const float DuskK = On * SSH::NearK * (Day > .004f ? 1.f : 0.f) * (1.f - float(SSH::Smooth(FMath::Max(.05f, TD.DuskDay - .3f), FMath::Max(.06f, TD.DuskDay), Day)));
-		SSH::DuskSoftNow = FMath::Clamp(TD.DuskSoft, 0.f, 20.f) * DuskK;
+		const float DuskK = On * SSH::NearK * float(SSH::Smooth(.004, .05, Day)) * (1.f - float(SSH::Smooth(FMath::Max(.05f, TD.DuskDay - .3f), FMath::Max(.06f, TD.DuskDay), Day)));
+		// (in quarter degrees: the lights' source angle, and with it their shadow cache, changes in steps and not every frame of the fade)
+		SSH::DuskSoftNow = FMath::RoundToFloat(FMath::Clamp(TD.DuskSoft, 0.f, 20.f) * DuskK * 4.f) / 4.f;
 		if (IConsoleVariable* Ray = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.SMRT.RayLengthScaleDirectional")))
 		{
 			const bool bHold = SSH::DuskSoftNow > .6f && TD.DuskRay > 0;
