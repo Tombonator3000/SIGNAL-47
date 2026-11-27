@@ -132,7 +132,7 @@ bool FS47Taken::CaseTakeHere(const FS47FreeformSession* F) const
 {
  if(!WeekCaseEarlyOn())return false;
  if(GateCaseOverride.IsSet())return GateCaseOverride.GetValue();
- return F&&F->WeekCase.IsValid()&&F->WeekCase->HoldsGround();
+ return F&&F->WeekCase.IsValid()&&F->WeekCase->HoldsGround()&&F->WeekCase->PlayerAtSite(M); // only at the case's own place (the shed's yard)
 }
 bool FS47Taken::Gate(bool bForced)
 {

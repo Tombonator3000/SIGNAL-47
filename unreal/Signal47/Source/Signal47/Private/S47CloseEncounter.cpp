@@ -14,6 +14,7 @@
 #include "S47Rhythm.h"
 #include "S47WeekCurve.h"
 #include "S47Taken.h"
+#include "S47WeekCase.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Truck.h"
 
@@ -132,7 +133,7 @@ bool TakingMay(int32 Seed,int32 Night,double H,bool bWeekCase)
  if(H>=LateHour)return true;
  return TakingNight(Seed,Night)&&EarlyTaking(Seed,Night);
 }
-bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked){return TakingMay(Seed,Night,H)&&(bProvoked||TakingNight(Seed,Night));}
+bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked,bool bWeekCase){return TakingMay(Seed,Night,H,bWeekCase)&&(bProvoked||TakingNight(Seed,Night));}
 
 bool ReplyMay(int32 Night,double H,bool bTried,FString* Why)
 {
@@ -669,6 +670,11 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
    const bool bBefore=!Ask(true);
    if(CV)CV->Set(*FString::FromInt(WasCv),ECVF_SetByCode);
    Tk.GateCaseOverride.Reset();
+   // At the shed (the door's own spot) passes, elsewhere (three reaches away, the SARO fence, the road) does not: CaseTakeHere's place test.
+   const FVector Door=FS47WeekCase::ShedDoor();
+   const bool bSite=FS47WeekCase::WithinSite(Door)&&FS47WeekCase::WithinSite(Door+FVector(FS47WeekCase::FarmReach*.5,0,0))
+    &&!FS47WeekCase::WithinSite(Door+FVector(FS47WeekCase::FarmReach*3.,0,0))&&!FS47WeekCase::WithinSite(Door+FVector(0,0,FS47WeekCase::FarmReach*3.));
+   Check(bSite,TEXT("the week case's place: at the shed's door is the case's site, three reaches away is elsewhere (the case's taking passes the gate only there)"));
    Check(bGeneric&&bCaseYes&&bGenericOff&&bCaseOff&&bBefore,FString::Printf(TEXT("the week case's own taking passes the night-8 gate on night 5 with s47.loop.WeekCaseEarlyTake 1; a generic one, and both with 0, do not (gates %d: generic %d, case %d, off %d/%d, night 4 shut %d)"),bGatesOn,bGeneric,bCaseYes,bGenericOff,bCaseOff,bBefore));
   }
   Tk.GateSession=nullptr;S.Stop();

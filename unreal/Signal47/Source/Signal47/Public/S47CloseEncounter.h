@@ -52,7 +52,7 @@ namespace S47CloseEncounter
  SIGNAL47_API bool EarlyTaking(int32 Seed,int32 Night);
  SIGNAL47_API bool TakingMay(int32 Seed,int32 Night,double NightHour,bool bWeekCase=false); // bWeekCase: the week case's own taking passes the week curve's night-8 gate only (WEEKCASE-E-20261127)
  // The light over the player on foot (FS47Happenings::StepWatch), beyond the gate: only on a taking night or provoked.
- SIGNAL47_API bool LightTakes(int32 Seed,int32 Night,double NightHour,bool bProvoked);
+ SIGNAL47_API bool LightTakes(int32 Seed,int32 Night,double NightHour,bool bProvoked,bool bWeekCase=false);
  // CE-5. Once a night (bTriedTonight: an answer or a silence is on the record tonight), from LateNight and LateHour. Why: the refusal.
  SIGNAL47_API bool ReplyMay(int32 Night,double NightHour,bool bTriedTonight,FString* Why=nullptr);
  SIGNAL47_API float ReplyChance(int32 Night);

@@ -384,8 +384,8 @@ FS47WeekCase::FIn FS47WeekCase::ReadIn(double Dt)
  if(M->Player&&M->Web&&M->Web->Area()==TEXT("saro"))
  {
   const FS47DriveController* D=In.bDriving&&M->World?M->World->CabDrive():nullptr;
-  const FVector At=D?D->Pos:M->Player->Pos;const FVector Door=ShedDoor();
-  In.bAtFarm=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Door.X,Door.Z))<FarmReach;
+  const FVector At=D?D->Pos:M->Player->Pos;
+  In.bAtFarm=WithinSite(At);
  }
  // CRIT9-20261109: the ground as everyone else has it (its own Busy is only on the ground, so not yet ours here).
  {
@@ -1102,4 +1102,13 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
  return OK;
+}
+
+// WEEKCASE-E-20261127: the one definition of «at the case's place» (the step's bAtFarm and FS47Taken::CaseTakeHere).
+bool FS47WeekCase::WithinSite(const FVector& At){const FVector Door=ShedDoor();return FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Door.X,Door.Z))<FarmReach;}
+bool FS47WeekCase::PlayerAtSite(const US47Main* M) const
+{
+ if(!M||!M->Player||!M->Web||M->Web->Area()!=TEXT("saro"))return false; // the shed is SARO's ground (as the step's bAtFarm)
+ const FS47DriveController* D=M->World&&M->World->bDriving?M->World->CabDrive():nullptr;
+ return WithinSite(D?D->Pos:M->Player->Pos);
 }

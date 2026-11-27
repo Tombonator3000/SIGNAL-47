@@ -61,7 +61,8 @@ public:
  // WEEKCASE-E-20261127 (s47.loop.WeekCaseEarlyTake, 1 by default; Tom 27 Nov): while the week's case holds the ground (FS47WeekCase::HoldsGround,
  // phases one to three) a taking is let by the night-8 and roof gates above, so that outcome E (the case's «taken», night 5 at the shed) can
  // happen; the nights before LateNight, the hours, rest, last stretch and every other taking keep their gates. 0 = as before.
- // GateCaseOverride: a test's answer in place of the case.
+ // Only with the player (or the truck) within the case's site (FS47WeekCase::WithinSite); elsewhere the gate holds.
+ // GateCaseOverride: a test's answer («on the ground and at the shed») in place of the case.
  static bool WeekCaseEarlyOn();
  bool CaseTakeHere(const class FS47FreeformSession* F) const;
  TOptional<bool> GateCaseOverride;
