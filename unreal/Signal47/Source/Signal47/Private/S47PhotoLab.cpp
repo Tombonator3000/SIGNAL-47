@@ -399,7 +399,7 @@ void FS47PhotoLab::UseWetBench()
 	if (!Shot)
 	{
 		S47Panels::WetBench(Ui(), FString(), 0, FS47Enlarger::MachineOn() ? TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album. The enlarger beside the bench makes a larger print of any of them.")
-			: TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; submit field evidence at OPS."), [] {});
+			: FString(S47PhotoOwn::PayAtBench() ? TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; other field evidence is filed at OPS.") : TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; submit field evidence at OPS.")), [] {});
 		return;
 	}
 	const FString Id = Shot->Id;

@@ -295,7 +295,7 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
     TEXT("PHOTO-OWN cut 2: the first day's turning dishes say the bearing is the burst's, not where it points nor what to do"));
   }
   // cut 3: no name at the shutter, no pay in the flash's guidance
-  Check(ShutterLine(26,true)==TEXT("Photograph taken.")&&ShutterLine(26,false)==(PayAtBench()?TEXT("Photo exposed. Develop it at the wet bench. It pays there, up to $26."):TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $26.")),
+  Check(ShutterLine(26,true)==(PayText()?TEXT("Photo exposed."):TEXT("Photograph taken."))&&ShutterLine(26,false)==(PayAtBench()?TEXT("Photo exposed. Develop it at the wet bench. It pays there, up to $26."):TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $26.")),
    TEXT("PHOTO-OWN cut 3: at the shutter only that a photograph was taken (with s47.photo.LateTitle 0 the old line)"));
   Check(CollectLine(TEXT("tall figure"),26)==(PayAtBench()?TEXT("On the print: tall figure. The bench pays it, up to $26."):TEXT("On the print: tall figure. Register it at OPS for $26."))&&CollectLine(FString(),26).IsEmpty(),TEXT("PHOTO-OWN cut 3: what the print shows is said when it is collected"));
   // the shutter does not coach: a frame too dark to make out is a photograph taken; the print says so, with no advice

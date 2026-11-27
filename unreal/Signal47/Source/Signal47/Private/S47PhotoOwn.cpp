@@ -51,6 +51,7 @@ bool InView(const FVector& Eye,const FVector& Forward,const FVector& At)
 FString ShutterLine(int32 Reward,bool bLate)
 {
  if(!bLate&&PayAtBench())return FString::Printf(TEXT("Photo exposed. Develop it at the wet bench. It pays there, up to $%d."),Reward);
+ if(bLate&&PayText())return FString(TEXT("Photo exposed.")); // PLAY-1126-11: no "taken" in game text
  return bLate?FString(TEXT("Photograph taken.")):FString::Printf(TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $%d."),Reward);
 }
 FString CollectLine(const FString& Title,int32 Reward)
