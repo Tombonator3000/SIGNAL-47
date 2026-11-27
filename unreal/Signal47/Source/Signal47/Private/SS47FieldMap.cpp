@@ -742,7 +742,7 @@ void S47FieldMap::AddSlipCircle(FS47MapView& V, const FSlipCircle& C)
 {
 	if (!FMath::IsFinite(C.X) || !FMath::IsFinite(C.Z) || !(C.R > 0)) return;
 	FS47MapMark Mk; Mk.Kind = TEXT("slip_circle"); Mk.Line = C.Label; Mk.Clock = C.Fade;
-	FS47MapAt At; At.Spot = C.Where; At.T = C.X; At.M = C.Z; At.Mi = C.R; At.bT = C.bChecked; Mk.At = At;
+	FS47MapAt At; At.Spot = C.Where; At.T = C.X; At.M = C.Z; At.Mi = C.R; At.bT = C.bChecked; At.bM = C.bEmpty; At.bMi = C.bMissed; Mk.At = At;
 	V.Marks.Add(Mk);
 }
 
@@ -767,7 +767,7 @@ bool S47FieldMap::IsBurstCircle(const FSlipCircle& C) { return C.Label.StartsWit
 int32 S47FieldMap::FramedCircle(const TArray<FSlipCircle>& Circles)
 {
 	int32 Slip = INDEX_NONE, Burst = INDEX_NONE;
-	for (int32 I = 0; I < Circles.Num(); ++I) if (!Circles[I].bChecked) (IsBurstCircle(Circles[I]) ? Burst : Slip) = I;
+	for (int32 I = 0; I < Circles.Num(); ++I) if (!Circles[I].bChecked && !Circles[I].bEmpty && !Circles[I].bMissed) (IsBurstCircle(Circles[I]) ? Burst : Slip) = I;
 	return Slip != INDEX_NONE ? Slip : Burst;
 }
 
@@ -777,7 +777,7 @@ TArray<S47FieldMap::FSlipCircle> S47FieldMap::SlipCircles(const FS47MapView& V)
 	for (const FS47MapMark& Mk : V.Marks)
 	{
 		if (Mk.Kind != TEXT("slip_circle") || !Mk.At.IsSet()) continue;
-		FSlipCircle C; C.X = Mk.At->T; C.Z = Mk.At->M; C.R = Mk.At->Mi; C.bChecked = Mk.At->bT; C.Where = Mk.At->Spot; C.Label = Mk.Line; C.Fade = float(Mk.Clock);
+		FSlipCircle C; C.X = Mk.At->T; C.Z = Mk.At->M; C.R = Mk.At->Mi; C.bChecked = Mk.At->bT; C.bEmpty = Mk.At->bM; C.bMissed = Mk.At->bMi; C.Where = Mk.At->Spot; C.Label = Mk.Line; C.Fade = float(Mk.Clock);
 		Found.Add(C);
 	}
 	return Found;
@@ -866,7 +866,7 @@ TArray<FString> S47FieldMap::Description(const FS47MapView& V)
 	for (const FS47MapSector& Sec : V.Sectors) (Sec.bFrom ? FromTruck : Fixes).Add(FString::Printf(TEXT("%s about %03.0f degrees%s"), *Sec.Label, Sec.Az, Sec.Fade < .5f ? TEXT(", runs out at noon") : TEXT("")));
 	if (Fixes.Num()) Said.Add(TEXT("Bearings from SARO: ") + FString::Join(Fixes, TEXT("; ")) + TEXT("."));
 	// D45-20261110: each slip's circle said where it is, and whether it has been looked at
-	for (const FSlipCircle& Cc : SlipCircles(V)) Said.Add(FString::Printf(TEXT("A pencilled circle %s (%s), %s."), *Cc.Where, *Cc.Label, Cc.bChecked ? TEXT("looked at") : TEXT("not looked at yet")));
+	for (const FSlipCircle& Cc : SlipCircles(V)) Said.Add(FString::Printf(TEXT("A pencilled circle %s (%s), %s."), *Cc.Where, *Cc.Label, Cc.bChecked ? TEXT("looked at") : Cc.bEmpty ? TEXT("nothing found") : Cc.bMissed ? TEXT("missed") : TEXT("not looked at yet")));
 	// LOOP-DOSSIER-GIVES-20261113: where each file of the unknown was first logged
 	{
 		TArray<FString> Files;
@@ -1493,7 +1493,8 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 	// red arrow at the edge toward it.
 	for (const S47FieldMap::FSlipCircle& Ring : Circles)
 	{
-		if (!Ring.bChecked && !Visible(Ring.X, Ring.Z, Ring.R * .5))
+		const bool bOver = Ring.bEmpty || Ring.bMissed; // READABLE-FAR-20261127: nothing more to do there
+		if (!Ring.bChecked && !bOver && !Visible(Ring.X, Ring.Z, Ring.R * .5))
 		{
 			const FVector2D At = ToPage(Ring.X, Ring.Z);
 			const FVector2D Rim = EdgeToward(At, 26);
@@ -1511,13 +1512,25 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 		// once stood in it stays red but paler, with a tick.
 		// MAP-DONE-CIRCLES-20261124 (s47.map.DoneCircles): a done circle is a thin grey pencil ring, ticked, its label struck through
 		const bool bGrey = Ring.bChecked && S47FieldMap::DoneCirclesOn();
-		const FLinearColor Red = bGrey ? FLinearColor(.40f, .40f, .40f, .7f) : Ring.bChecked ? FLinearColor(.62f, .16f, .12f, .75f) : FLinearColor(.86f, .07f, .05f, 1.f);
+		// READABLE-FAR-20261127 (PLAY-1126-05): found is the grey tick; nothing found a broken brown ring with a dash; missed a
+		// broken thin ring with a cross, both their words in the label
+		const FLinearColor Red = bOver ? (Ring.bEmpty ? FLinearColor(.42f, .30f, .20f, .75f) : FLinearColor(.48f, .40f, .34f, .6f)) : bGrey ? FLinearColor(.40f, .40f, .40f, .7f) : Ring.bChecked ? FLinearColor(.62f, .16f, .12f, .75f) : FLinearColor(.86f, .07f, .05f, 1.f);
+		if (bOver)
+		{
+			const TArray<FVector2f> Round = Pen.Circle(Ctr, Rp, 48);
+			for (int32 Seg = 0; Seg + 1 < Round.Num(); Seg += 2) Pen.Lines({ Round[Seg], Round[Seg + 1] }, Red, Ring.bEmpty ? 2.f : 1.3f, LPencil);
+			if (Ring.bEmpty) Pen.Lines({ Ctr + FVector2f(-8, 0), Ctr + FVector2f(8, 0) }, Red, 2.2f, LPencil);
+			else { Pen.Lines({ Ctr + FVector2f(-6, -6), Ctr + FVector2f(6, 6) }, Red, 1.8f, LPencil); Pen.Lines({ Ctr + FVector2f(-6, 6), Ctr + FVector2f(6, -6) }, Red, 1.8f, LPencil); }
+		}
+		else
+		{
 		Pen.Lines(Pen.Circle(Ctr, Rp, 64), Red, bGrey ? 1.3f : 3.2f, LPencil);
 		if (!bGrey) Pen.Lines(Pen.Circle(Ctr, Rp + 2.5f, 64), Red, 1.4f, LPencil);
 		if (Ring.bChecked) Pen.Lines({ Ctr + FVector2f(-7, 0), Ctr + FVector2f(-2, 6), Ctr + FVector2f(9, -9) }, Red, bGrey ? 1.8f : 2.6f, LPencil);
 		// FEEL-TIERS-20261117 (the critic: a done circle looked like one still to do): struck through, one pencil stroke corner to corner
 		if (Ring.bChecked && !bGrey) Pen.Lines({ Ctr + FVector2f(-Rp * .8f, Rp * .55f), Ctr + FVector2f(Rp * .8f, -Rp * .55f) }, Red, 2.2f, LPencil);
 		else if (!Ring.bChecked) Pen.Text(TEXT("?"), Ctr + FVector2f(0, 1), Pencil(Rp >= 14.f ? 28.f : 22.f), Red, LPencilWords, .5f, .5f);
+		}
 		const FVector2f Size = FPen::Measure(Ring.Label, Pencil(24));
 		const float Out45 = Rp * .72f + 6.f;
 		static const FVector2f Sides[] = { FVector2f(1, -1), FVector2f(-1, -1), FVector2f(1, 1), FVector2f(-1, 1) };

@@ -1,5 +1,6 @@
 #include "S47Happenings.h"
 #include "S47EventsWait.h"
+#include "S47ReadableFar.h"
 #include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
@@ -4373,12 +4374,20 @@ void FS47Happenings::StepSites(double Dt)
  }
  PlaceSites();
  // Noticed from where the player is: seen in fact (SeenLit), or heard (SiteSounds). Nothing is told; what is kept is what was seen.
+ TArray<S47ReadableFar::FPoint> FarDoors; // READABLE-FAR-20261127 (PLAY-1126-03): the Plaza's flicker from far off
  for(FSite& S:Sites)
  {
   if(S.MissedAt>=0)continue; // EVENTS-WAIT-20261127: missed, it is over
   FVector At;if(!WorldOf(S.X,S.Z,At))continue;
   const double Away=AwayFrom(At);
   const double H=HourOfNight(Clock);
+  if(S.Kind==TEXT("cinema")&&!S.bFound&&!S.bDone&&H>=19.5&&H<30&&S47ReadableFar::OnLeg(M)&&S47ReadableFar::FarWanted(S47ReadableFar::On(),false,Away,S47ReadableFar::FarFromM))
+  {
+   // a projector's light through glass doors: blue-white, never steady (two slow waves and a stutter)
+   const double FarT=FPlatformTime::Seconds();
+   const double Flick=.55+.25*FMath::Sin(FarT*7.3)+.2*FMath::Sin(FarT*2.1+1.3)*(FMath::Frac(FarT*.9)<.85?1.:.2);
+   S47ReadableFar::FPoint FarP;FarP.At=At+FVector(0,2.5,0);FarP.Colour=FLinearColor(.72f,.82f,1.f);FarP.Glow=FMath::Clamp(Flick,.15,1.)*S47ReadableFar::HandIn(Away,S47ReadableFar::FarFromM);FarDoors.Add(FarP);
+  }
   // The ring of cattle: made out only in light, the lamp's or the truck's or the day's. Heard before that (SiteSounds).
   if(S.Kind==TEXT("cattle")&&!S.bFound&&Away<170&&SeenLit(At+FVector(0,1,0),170,34,LitGround,TEXT("cattle")))
   {
@@ -4473,6 +4482,7 @@ void FS47Happenings::StepSites(double Dt)
    M->RequestAutosave();
   }
  }
+ S47ReadableFar::Show(M,TEXT("plaza"),FarDoors);
  StepPlaceMarks(); // NIGHT31-PLACES-20261114: the cairn's ring and the birds at the trough, found, or talked of
  StepPlaceWords(); // and the heard ones, told of on the CB or the walkie to one too far off to hear them
 }

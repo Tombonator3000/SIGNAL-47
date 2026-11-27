@@ -1,5 +1,6 @@
 #include "S47FreeformDirector.h"
 #include "S47EventsWait.h"
+#include "S47ReadableFar.h"
 #include "S47TextCritic.h"
 #include "S47WeekCurve.h"
 #include "S47PhotoLoop.h"
@@ -1335,6 +1336,31 @@ void FS47FreeformDirector::Draw()
   const FVector LowEar=M->Player?S47Three::ToThree(M->Player->EyeUE()):FVector::ZeroVector;
   const FS47EventPlaces* LowPlaces=PlacesOf(M);const FS47EventPlace* LowPlace=Farm&&LowPlaces?LowPlaces->Find(LightPlace):nullptr;
   Effects->LowSound.Frame(M,bShownHere,Ats,Shows,LowEar,FApp::GetDeltaTime(),TOptional<FVector>(),LowPlace?LowPlace->Up:20.);
+  // READABLE-FAR-20261127 (PLAY-1126-03, Tom 26 Nov: the lights over the farm came up only as he drove into SARO's area at the motel):
+  // the low lights are drawn above only in their own scene (Sky's SameScene, and bShownHere); from every other area of the land
+  // they stand as far points where they are, in the area's own terms, until he comes into theirs.
+  TArray<S47ReadableFar::FPoint> Far;
+  if(Farm&&!bShownHere&&S47ReadableFar::On()&&M->Player&&M->Web)
+  {
+   // the anchor's own ground, as EventDistance reads it: the place's area when it has one
+   FString FarLeg=Scene;
+   if(!PlaceId.IsEmpty()&&M->Freeform&&M->Freeform->EventPlaces)if(const FS47EventPlace* FarPlace=M->Freeform->EventPlaces->Find(PlaceId))FarLeg=FS47EventPlaces::AreaOf(*FarPlace);
+   double Rx=0,Rz=0;FVector Ground;
+   if(S47OpenLand::RoadOf(FarLeg,Anchor.X,Anchor.Z,Rx,Rz)&&S47ReadableFar::GroundHere(M,Rx,Rz,Ground))
+   {
+    const double Up=LowPlace?LowPlace->Up:28.;
+    const FVector Shift=FVector(Ground.X,Ground.Y+Up,Ground.Z)-Anchor; // the scene's terms to this area's
+    const double Away=FVector2D::Distance(FVector2D(Ground.X,Ground.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z));
+    if(S47ReadableFar::FarWanted(true,false,Away))
+     for(int32 K=0;K<8;++K)
+     {
+      const double Flee=OrbFleeAge>=0?FMath::Clamp(1.-FMath::Max(0.,OrbFleeAge-K*.1)/4.,0.,1.):1.;
+      S47ReadableFar::FPoint P;P.At=FarmAt(K)+Shift;P.Glow=double(FarmFade)*Flee;P.Colour=S47Three::Hex(K%3==1?0xffe2c4:0xffe9df);
+      Far.Add(P);
+     }
+   }
+  }
+  S47ReadableFar::Show(M,TEXT("lights"),Far);
  }
 }
 void FS47FreeformDirector::RoomLightInput(const FString& Room,int32 Serial,bool Off)
