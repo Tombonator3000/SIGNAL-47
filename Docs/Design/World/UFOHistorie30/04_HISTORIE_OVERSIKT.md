@@ -95,7 +95,7 @@ Det spilleren lærer som vitne, skal redde dem senere. Åtte tegn bærer månede
 |---|---|---|---|
 | Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8, 16, 17, 18, 19, 23, 24, 25, 30 | Et forsprang. Noe kommer alltid innen 40 s |
 | **Tonen: lederen er her. De små stanser, men lederen kan ta. Ser den høye deg etter tonen (trykket), er du dens.** «De små» er alle lagets lavere figurer (små, bleke, droner). Den høyes «merket deg» er trykket i ørene: romlyden dempes, og spilleren hører sin egen pust | Hørt natt 5 (åpner ingen port), forstått natt 9 eller 12 (reserve natt 15) | Natt 12, 15, 26, 29, 30 | Et kort vindu mot de små, og et varsel om lederen |
-| Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2), eller natt 11 i AGAIN-versjonen | Natt 11 (AGAIN-versjonen), 12, 13, 16, 27, 28 | Bryt sikten med en gang |
+| Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2), eller natt 11 i AGAIN-versjonen | Natt 12, 13, 16, 27, 28 | Bryt sikten med en gang |
 | Stirreregelen: den bleke står stille så lenge du ser på den, og kommer nærmere når du ser bort | Natt 19 (telefonen kl. 03:10 er bortvendingen) | Natt 28, 29 | Hold blikket, gå baklengs |
 | Krabben kommer for ting | Natt 23 | Natt 24, 30 | Vite hva den vil ha, og hvor det ligger |
 | Lyset står over stedet før det går | Natt 17 (Darlene 18, Dale 19), virker fra 18 | Natt 20 (første gjenkjennelse), 24, 30 | Vegg, avstand eller vente det ut [K: `H/S47Taken.h:52–55`] |

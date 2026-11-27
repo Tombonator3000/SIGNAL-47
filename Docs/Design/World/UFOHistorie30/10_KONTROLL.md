@@ -1,6 +1,6 @@
 # 10 Kontroll: henger det sammen?
 
-**Status:** Under arbeid. **Gjelder:** historien i 04–09 etter filmomskrivingen og revisjonene etter runde 2, 3, 4, 5, 6, 7 og 8 (6, 7 og 8 målrettet), 27. november. **Sist kontrollert:** 27. november 2026.
+**Status:** Under arbeid. **Gjelder:** historien i 04–09 etter filmomskrivingen og revisjonene etter runde 2, 3, 4, 5, 6, 7, 8 og 9 (6–9 målrettet), 27. november. **Sist kontrollert:** 27. november 2026.
 
 Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte scener), en skrekkspilldesigner (ekte valg med innsats), en kontinuitetsredaktør (33 funn mot koden) og en førstegangsspiller (klarhet og lyst). Rapportene ligger i `~/scratch-bm/story30-critics-20261127/` (`film.md`, `gameplay.md`, `continuity.md`, `player.md`). Planen for nattryggraden ligger i `~/scratch-bm/night-spine-20261127/PLAN.md` (heretter **PLAN**). Tre av dem (film, spill, førstegangsspiller) leste den omskrevne teksten i runde 2 (`film-r2.md`, `gameplay-r2.md`, `player-r2.md`), og alle fire leste den igjen i runde 3 (`film-r3.md`, `gameplay-r3.md`, `player-r3.md`, `continuity-r3.md`) og runde 4 (`film-r4.md`, `gameplay-r4.md`, `player-r4.md`, `continuity-r4.md`). Denne fila viser poengene som skal slås, hva som er rettet, og hva som gjenstår.
 
@@ -27,7 +27,7 @@ Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte 
 | 11 | Klokka i kirka | 10→10 | 9→10 | 8→9 | 9→10 | 9→10 | 10 | Det du åpner, merker de | Den lille går ned tårntrappa mens spilleren står i døra: stille gir sakristidøra, lys gir den på bakerste benk natt 12 (`church_lit`). Off watch til 22:45 |
 | 12 | Kirka | 10→10 | 9→10 | 9→10 | 9→9 | 10→10 | 9 | Ingen ny (tonen betaler) | AGAIN-kort «CALICHE ROAD · after 21:40 · break its sight» før kirkekortet. Den høye alltid (100 %). Off watch til 01:45. «Bærebølgen i skipet» strøket. Hvilelinje (tatt 11) |
 | 13 | Ett sett går ut alene | 10→10 | 8→8 | 8→8 | 9→10 | 9→10 | 8 | Tid teller: vinden tar sporene | Uke 2-regelen: den bleke møter den som er ute (vasket fra 22 som skremsel, dronen melder igjen etter 23). Kveldskort «SARO YARD · 23:30 · log the column», Off watch til 23:15. Gipsens pris (1×) og gevinst («it came to the window»). Hvilelinje (tatt 12) |
-| 14 | Hånden på vinduet | 10→10 | 9→9 | 8→9 | 9→10 | 8→9 | 9 | Det du stenger, holder | Kveldskort «SARO OPS · 02:30 · keep the quiet», Off watch til 02:15. NOT SEEN 19:00 «the other lead · again night 19». Prisene synes før valget. Reyes' kjetting og hengelås fra linjehytta. AGAIN natt 19 «from 17:00» begge steder (runde 8). Hvilelinje (tatt 13) |
+| 14 | Hånden på vinduet | 10→10 | 9→9 | 8→9 | 9→10 | 8→9 | 9 | Det du stenger, holder | Vinduet fra 18:30 til solnedgang (ca. 20:01) for låsen (75 min) og linjehytta (ca. 25 min kjøring): bare ett spor rekkes (runde 9). Vekking 17:50 eller 18:15, porten «SARO GATE · 20:30 · shut the gate» (vekking 20:15) gir vendingen, så kveldskort «SARO OPS · 02:30 · keep the quiet», Off watch til 02:15. NOT SEEN ved solnedgang «the other lead · again night 19» bytter ut raden for sporet som ikke ble tatt. Prisene synes før valget. Reyes' kjetting og hengelås fra linjehytta. AGAIN natt 19 «from 18:30» begge steder. Hvilelinje (tatt 13) |
 | 15 | Lyset utenfor huset | 9→9 | 8→9 | 9→9 | 9→10 | 9→10 | 9 | Lys av og stille, så går han | (Runde 6: kort 01:30, gjerdestolpen «since April», siste ramme 8 min før ankomst.) Stasjonens viltkamera på gjerdestolpen siden 13. april, siste ramme 01:22, første 13. april. Walkien åpen fra porten før «Lamp. Off.». Printer «02:01 · WINDOW 2 · LAMP». Bilutgangen har gevinst (lyset over taket fra veien, 4×) og pris (permen åpen, én original borte). Hvilelinje (tatt 14) |
 | 16 | Solgt | 10→10 | 7→9 | 7→8 | 9→10 | 9→10 | 9 | Klokkene stopper der det har vært | Dronen over antenne 4 ved suset 23:40: lampa på gir melding, den bleke innen 40 s, håndavtrykket; lampa av slipper. Runde 2 er klangen fra skålene etter suset. Beholdte originaler: telex og drone over bilen natt 17. Hvile 15 → 16 beholdt/sendt |
 | 17 | Vitnet | 10→10 | 10→10 | 10→10 | 10→10 | 10→10 | 10 | Lyset står over før det tar | Drukningen først, så stillhet. Klokka begynner å gå under lyset, går til litt over midnatt (dato 15), står mens han er borte. Hvilelinje (tatt 16) |
@@ -121,6 +121,53 @@ Og et fjerde for kroken: «Hvor skulle du i natt, og hvordan visste du det?»
 ## Kritikk: løst og gjenstående
 
 **Løst** = rettet i historien eller gitt en kodeneed i lista under. **Delvis** = rettet i tekst, men avhenger av noe som ikke er bestemt. **Gjenstår** = ikke rettet, med grunn.
+
+### Runde 9 (`film-r9.md`, `gameplay-r9.md`, `player-r9.md`, `continuity-r9.md`)
+
+Målrettet polering 27. november. Bare punktene i bestillingen er rettet. Arbeidsregelen er fulgt: etter hver retting er nettene etter lest, og 04–10 er søkt for hvert klokkeslett, hver ting og hvert sted som ble endret (vinduet og linjehytta 14 → 19, 20, 24, 25, 27, 29; porten 14 → 15; postkassa 3; NOW-regelen 05/06/09; klokka 4 → 17 → 21; #80).
+
+**Poeng i runde 9, før denne revisjonen:** film 9,97 (29 netter på 10), valg 9,97 (29), spill 9,93 (28), K 9,83 (25), L 10,0 (30), kontinuitet 9,87 (26). Kolonnen «Rettet etter runde 9» er det som er gjort. En natt telles som 10 først når neste runde sier det.
+
+| Natt | Film | Valg | Spill | K | L | Kont | Rettet etter runde 9 |
+|---|---|---|---|---|---|---|---|
+| 1 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 2 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 3 | 10 | 10 | 10 | 9 | 10 | 9 | Kortet «POST BOX · by 20:30 · bring in the mail» (frist, duggen 20:40 sies ikke), vekking 19:55. Dagkortet «photograph the marks», og oppsettet «fire merker (tre etter 14:00)» |
+| 4 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 5 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 6 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 7 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 8 | 10 | 10 | 10 | 10 | 10 | 10 | «en drøy time før solnedgang» (18:30 mot ca. 19:50) |
+| 9 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 10 | 10 | 10 | 10 | 9 | 10 | 10 | Prologen i mørkerommet følger utfallet natt 9: nærbilde (hodet), høydebilde eller tåket rull (noe høyt i kanten av motlyset), glipp (ingen rull, ingen NOW-rad). Skrittene over taket spilles i alle fire |
+| 11 | 10 | 10 | 10 | 10 | 10 | 9 | 04 og 09 (tegntabellen) har ikke lenger natt 11 i bruk-kolonnen. 09 og 10 #46: «11 (lært i AGAIN-versjonen)» |
+| 12 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 13 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 14 | 9 | 9 | 9 | 9 | 10 | 9 | Vinduet fra 18:30 til solnedgang (ca. 20:01), sveipet starter ved solnedgang. Linjehytta ca. 25 min (kartets tid), låsen 75 min: lås først gir hytta 20:10, hytta først gir låsen ferdig 20:15. Dale: «It parks at half six. Starts again when the sun's down.» Vekking 17:50 og 18:15 med egne linjer. «Sola er under kanten» kl. 19 er strøket. Kortet «SARO GATE · 20:30 · shut the gate» (vekking 20:15) gir vendingen ved porten natt 15 bruker. NOT SEEN bytter ut raden for sporet som ikke ble tatt. TOMORROW-raden viser låvekortet |
+| 15 | 10 | 10 | 10 | 9 | 10 | 10 | Låvekortet 01:30 står fra kl. 08 med Dales «Wait in the truck at the barn, not in the bunk.». Kl. 21 «Don't sleep here tonight.» Fra natt 15 er toasten etter mørket «Dale: "You're on your own tonight."» |
+| 16 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 17 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 18 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 19 | 10 | 10 | 9 | 10 | 10 | 9 | AGAIN «from 18:30», vekking 18:15 eller 17:50. AGAIN-låsen tar hele vinduet (90 min). Den bleke står 300 m ute ved solnedgang og er borte ved neste blikk, aldri i dagslys. Søvn: alarmen 02:30 vekker, telefonen 03:10 kommer når spilleren er oppe |
+| 20 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 21 | 10 | 10 | 10 | 9 | 10 | 10 | NOW «WATCH · date 15 · it's the 18th» og LEARNED «his watch is three days behind.» når klokka er i hånda. Kortet byttes straks etter pumpa. Klokkesetningen delt, siste side til alle bak den låste døra, Marlenes «At five past. Not before.», tidshopp ved disken til 01:04:30 (#80) |
+| 22 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 23 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 24 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 25 | 10 | 10 | 10 | 10 | 10 | 10 | Dale kl. 21 «telefon på SARO, ellers walkien». Uten lykt: ingen forskjell før skumringen, frontlysene viser bilen etter 20:10. Tidshopp i bilen ved vogna til 22:59:30 (#80) |
+| 26 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 27 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 28 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 29 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 30 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+
+**Vekkeregelen (#60) etter runde 9:** setningen er uendret og lik i alle fem kopiene (05, 06, 09 to steder, 10). Ved siden av den i #60 står nå: en Dale-linje som er skrevet for natta, går foran den faste linja, og fra natt 15 er toasten etter mørket «Dale: "You're on your own tonight."». Arbeidstiden for låsen er 75 min (AGAIN 90 min), og postkassa natt 3 har 20 min tur-retur (09).
+
+**NOW-regelen:** én regel, lik i 05 og 06: høyst to NOW-rader synlige samtidig, aldri en tredje, og en ny rad om samme sak (som «NOT SEEN») bytter ut den gamle. 09 natt 19 sier nå én rad med tre avkryssinger, som 06.
+
+**Dokumentrester rettet:** 06 l.301 «dag 18–20» som i 08. 05 l.48 hadde allerede «natt 2, 4, 7, 10 og 14». README- og 10-statusen nevner runde 9.
+
+**Ikke rettet, med grunn:** natt 7 AGAIN-veiglimtet som «bare et glimt» og morgenlinja natt 3 i storenatt-varianten (gameplay- og spillerrester, ikke i bestillingen); Dales kl. 21-linjer natt 18, 19 og 25 om dødtid (valgfritt); spørsmål 5 til Tom om mølla og varden står.
 
 ### Runde 8 (`film-r8.md`, `gameplay-r8.md`, `player-r8.md`, `continuity-r8.md`)
 
@@ -660,7 +707,7 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 43 | Avreisen senest 04:00 | NY-M | S | 30 | `LeaveToH` |
 | 44 | Tekstkø: én kanal om gangen. Morgenen i fast rekkefølge: historielinjen alene i 6 s, så all økonomi i ett MORNING SLIP-panel, så saksbrett-toasten én gang per nytt innhold. Ingen økonomi- eller notatbok-toast i minuttet rundt Dale-tale eller GLANCE. TONIGHT er aldri en toast | NY-M | S–M | Alle | Toasts, Dale-undertekst, venstre logg (TOM-1127-19), spillprøven 27. nov (6 toasts på 8 s kl. 08, 10 på 9 s kl. 21) |
 | 45 | Antennefeltet som ukesak 4 | NY-M + NY-I | L | 26 | Ukesakens maskin, driftsbygget |
-| 46 | Dronen melder synlig: hvitt, rett linje, den bleke fra den retningen | NY-M | S | 10 (lært), 11 (AGAIN-versjonen), 12, 13, 16, 27, 28 | `S47DuskOrb`, `S47ArrayOrbs`, `Refind` |
+| 46 | Dronen melder synlig: hvitt, rett linje, den bleke fra den retningen | NY-M | S | 10 (lært), 11 (lært i AGAIN-versjonen), 12, 13, 16, 27, 28 | `S47DuskOrb`, `S47ArrayOrbs`, `Refind` |
 | 47 | To spor på rolige netter (TWO LEADS), sporet som ikke tas går til reserven | NY-M | S | 14, 21, 25, 27 | Nattryggraden, `S47EventsWait` |
 | 48 | Tidspris: ringen kjøles (6), vinden visker ut sporene (13), dekksporene før mørket (25) | NY-M | S | 6, 13, 25 | Sporsett, geigertelleren, Hive «skjule sporene» |
 | 49 | `s47.loop.TakenRest` fra 4 til 2 (Tom 27. nov). Gjort på branchen `claude/story-code1-20261127`, ikke flettet | NY-M | S | Alle | `P/S47Taken.cpp:68`, selvtest `RestRefuses(2,14,14/15/16)` |
@@ -674,7 +721,7 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 57 | NOT SEEN navngir når det kommer igjen, og neste kvelds kort har første linje «AGAIN» | NY-M | S | Alle med glipp | #21, #31, #40 |
 | 58 | NOW-rader som krysses av med blyant (forberedelsene natt 19) | NY-M | S | 19 | #40 |
 | 59 | **`S47Stare::BoldFrom` fra 5 til 19 bak en cvar**, så stirreregelen ikke virker før den læres | NY-M | S | 19–30 | `H/S47Stare.h` |
-| 60 | **Hvile før nattas hendelse (Tom 27. nov ~14:20):** natt 1 avvises Off watch og feltsenga før ledehendelsen (toast «Dale: "Not yet. Twenty to one."»). Natt 2–14 kortes hvilen til vekkingen for tidligste åpne kort, AGAIN-kort medregnet, toast «Dale: "I'll wake you."». **Vekkeregelen (10 #60):** Dale vekker spilleren ved kortets klokkeslett minus kjøretiden fra SARO på kartet og 15 min (kjøretiden er 0 for kort på SARO), for kort med frist («by»-kort og NOW-rader med frist) trekkes også tiden jobben tar ([09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)), og en pris som faller før fristen (ringen kjøles 14:00 natt 3), teller som fristen. Dale-linjer som falt mens spilleren sov, sier han når han vekker, og falt ingen, sier han kortet: «Up. [verbet] at [tiden].» Vekkeregelen for dagkort og frister gjelder alle dager, også fra natt 15 (natt 19 AGAIN, 21, 22 og 25), og sjansespillet fra natt 15 gjelder bare søvn etter mørket. (Natt 3: 12:45 minus kjøretiden til ringen om dagen, 19:45 med Dales linje fra 19:30; natt 4: 12:00 minus kjøretiden til Caliche, 15 min for kjøpet og 15 min, 16:55, 01:55; natt 7 AGAIN-skjulet: 01:55; natt 9 AGAIN-sporet: 16:25; natt 10: 19:10 for fremkallingen, 20:15, 22:15 for «by 23:00», AGAIN-vanntanken 22:45 minus kjøretiden; natt 11 med AGAIN: 20:15; natt 12 med AGAIN: 21:25; natt 14: 06:45, 14:45 og 16:45, kvelden 02:15.) Alarmen 02:30 natt 19 vekker også en sovende spiller. Hvilen kan tas flere ganger. Avslagslinje i nattloggen ved glipp | NY-M | S | 1–14 | Hvilekoden, `WakeForBeat`, nattloggen. Spillprøven 27. nov |
+| 60 | **Hvile før nattas hendelse (Tom 27. nov ~14:20):** natt 1 avvises Off watch og feltsenga før ledehendelsen (toast «Dale: "Not yet. Twenty to one."»). Natt 2–14 kortes hvilen til vekkingen for tidligste åpne kort, AGAIN-kort medregnet, toast «Dale: "I'll wake you."». **Vekkeregelen (10 #60):** Dale vekker spilleren ved kortets klokkeslett minus kjøretiden fra SARO på kartet og 15 min (kjøretiden er 0 for kort på SARO), for kort med frist («by»-kort og NOW-rader med frist) trekkes også tiden jobben tar ([09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)), og en pris som faller før fristen (ringen kjøles 14:00 natt 3), teller som fristen. Dale-linjer som falt mens spilleren sov, sier han når han vekker, og falt ingen, sier han kortet: «Up. [verbet] at [tiden].» Vekkeregelen for dagkort og frister gjelder alle dager, også fra natt 15 (natt 19 AGAIN, 21, 22 og 25), og sjansespillet fra natt 15 gjelder bare søvn etter mørket. (Natt 3: 12:45 minus kjøretiden til ringen om dagen, 19:55 for «POST BOX · by 20:30» med Dales linje fra 19:30; natt 4: 12:00 minus kjøretiden til Caliche, 15 min for kjøpet og 15 min, 16:55, 01:55; natt 7 AGAIN-skjulet: 01:55; natt 9 AGAIN-sporet: 16:25; natt 10: 19:10 for fremkallingen, 20:15, 22:15 for «by 23:00», AGAIN-vanntanken 22:45 minus kjøretiden; natt 11 med AGAIN: 20:15; natt 12 med AGAIN: 21:25; natt 14: 06:45, 17:50 (linjehytta) og 18:15 (låsen), porten 20:15, kvelden 02:15; natt 19 AGAIN: 17:50 eller 18:15.) Alarmen 02:30 natt 19 vekker også en sovende spiller. En Dale-linje som er skrevet for natta (natt 14: «The window. Now.», «Ten to six. The shack's close. The door takes longer.»), går foran den faste linja «Up. [verbet] at [tiden].». Fra natt 15 er toasten når spilleren legger seg etter mørket «Dale: "You're on your own tonight."» i stedet for «I'll wake you.», så søvnen er et synlig valg. Hvilen kan tas flere ganger. Avslagslinje i nattloggen ved glipp | NY-M | S | 1–14 | Hvilekoden, `WakeForBeat`, nattloggen. Spillprøven 27. nov |
 | 61 | Ingen nærkontakt før 22: `NearEarlyShare` gir bare fjernsyn før 22. Bortføring ute bare etter 23 | NY-M | S | 5–30 | `NearEarlyShare`, `FS47Taken::Gate` |
 | 62 | Kast nær den høye får den til å snu seg, og tonen kommer: spillerens eget vindu, én gang per natt | NY-M | S | 26 | `S47Noise`, 03 regel 6–7 |
 | 63 | Merket telles per møte. Utfall E krever andre merke | NY-M | S | 5 | Varseltrinnet (#27), `s47.loop.WeekCaseEarlyTake` |
@@ -694,7 +741,7 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 77 | Dales utfall natt 29 utløses av ankomsten ved vogna (40 m) etter 23:00 | NY-M | S | 29 | Nattryggraden, walkien |
 | 78 | **Kjerne og unntak** på én side i 09: sju regler, fire målere, lydlista og unntakene med selvtest | NY-M | S | Alle | [09](09_JAKT_OG_BORTFORING.md#kjerne-og-unntak) |
 | 79 | Redninger som krever ferdighet: tonen tidlig natt 12 bare for den som er stille med lykta av, pumpa natt 18 bare ute av synet | NY-M | S | 12, 18 | #32, `S47Noise`, `S47Observe` |
-| 80 | Tidshopp i bilen: å sitte stille i bilen spoler til neste beat | NY-M | S | 8 | Feltsengas hvilehopp, #60 |
+| 80 | Tidshopp i bilen: å sitte stille i bilen spoler til neste beat, stanser 30 s før (også ved disken i Mesa Diner natt 21, til 01:04:30, og i bilen ved vogna natt 25, til 22:59:30) | NY-M | S | 8, 21, 25 | Feltsengas hvilehopp, #60 |
 | 81 | Viltkameraet brukes igjen: spillerens mot kontrollromsvinduet natt 14, Dales eget hentes på Alderete-låven natt 15 | NY-M | S | 4, 14, 15 | `S47TrailCamera` |
 | 82 | Bilde gjennom vinduet: den høye på tunet (15), hele hierarkiet (26) | NY-M | S | 15, 26 | `S47PhotoLoop` |
 | 83 | Den bleke synes i måne- og stjernelys på 30 m, så stirreregelen virker uten lykt | NY-M | S | 19–30 | `S47Stare`, `S47Observe` |
@@ -713,6 +760,12 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 10. Kirka spillbar inne (#8, M–L).
 
 Nytt fra runde 3 som bør med tidlig, fordi spillprøven 27. nov viste problemet: Off watch-regelen (#60: natt 1 avvist, natt 2–14 kortet hvile), morgenkøen (#44) og indekskortet (#56). Stirreregelen i kode (#59) og ingen nærkontakt før 22 (#61) er små og hindrer at koden bryter teksten.
+
+## Gjenstår etter runde 9
+
+- **Nytt å bygge fra runde 9** (alle S): vinduet fra 18:30 til solnedgang for låsen (75 min, AGAIN 90 min) og linjehytta (ca. 25 min) natt 14 og 19, sveipet som starter ved solnedgang, kortet «SARO GATE · 20:30 · shut the gate» med lyset som snur ved porten; den bleke 300 m ute ved solnedgang natt 19 AGAIN; prologvariantene i mørkerommet natt 10; låvekortet fra kl. 08 natt 15 og toasten «You're on your own tonight.» fra natt 15; NOW «WATCH · date 15 · it's the 18th» natt 21; regelen for to synlige NOW-rader; egne Dale-linjer foran den faste vekkelinja; tidshoppet (#80) ved disken natt 21 og vogna natt 25.
+- **Til Tom:** spørsmål 5 (varden og mølla) står.
+- **Ikke rørt:** natt 7 AGAIN-glimtet, morgenlinja natt 3 i storenatt-varianten, kl. 21-linjene om dødtid natt 18, 19 og 25.
 
 ## Gjenstår etter runde 8
 
