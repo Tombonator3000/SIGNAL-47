@@ -3276,6 +3276,7 @@ void FS47Happenings::Noticed(const FString& Id,double Dist,const TCHAR* How,int3
  }
  const bool bForced=Ser<=0&&Now.bForced;
  if(!bForced){++Tally.NNoticed;NoticedNight=FS47FreeformSession::NightOf(M->Freeform->Clock());if(bNear)++Tally.NNear;if(Dist<1e5)Tally.Nearest=FMath::Min(Tally.Nearest,FMath::Max(0.,Dist));LullNoticed();} // M1-LULL-20261122
+ if(!bForced&&M->Rhythm)M->Rhythm->TensionFelt(Id.IsEmpty()?Now.Id:Id,Dist,How?FString(How):FString(TEXT("here"))); // TENSION-20261127 slice 1: felt, not fired
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s noticed day %d %s %s by %s%s"),Id.IsEmpty()?*Now.Id:*Id,M->Freeform->Day(),*S47Hap::ClockText(M->Freeform->Clock()),Dist<0?TEXT("at the player"):Dist>=1e5?TEXT("far off"):*FString::Printf(TEXT("at %.0f m"),Dist),How?How:TEXT("here"),bForced?TEXT(", F10"):TEXT(""));
 }
 void FS47Happenings::CloseTally(int32 NewNight)
@@ -3307,6 +3308,7 @@ void FS47Happenings::OtherNoticed(const TCHAR* Kind,const FString& Key)
  if(Tally.OtherKeys.Contains(Once))return;
  Tally.OtherKeys.Add(Once);++Tally.NOther;LullNoticed(); // M1-LULL-20261122
  const FString KindText(Kind);
+ if(M&&M->Rhythm)M->Rhythm->TensionOther(KindText); // TENSION-20261127 slice 1
  Tally.LastOther=KindText; // SAVE-VHS-20261122: the last kind noticed (a repeated kind moves no row), for the save sleeve
  TPair<FString,int32>* Row=Tally.Other.FindByPredicate([&KindText](const TPair<FString,int32>& O){return O.Key==KindText;});
  if(Row)++Row->Value;

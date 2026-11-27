@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47NightTiers.h"
+#include "S47Tension.h"
 
 class US47Main;
 
@@ -218,6 +219,11 @@ public:
  bool Watching() const{return bWatching;}
  FString PanelText(bool bFull) const;
  void LogPanel() const;
+ // TENSION-20261127 slice 1 (s47.tension.Meter, S47Tension.h): what the player noticed, into tonight's meter (FS47Happenings::Noticed,
+ // OtherNoticed), stepped each frame from Observe whether or not the panel watches, its line in the log at the night's end. Measures only.
+ void TensionFelt(const FString& Id,double Dist,const FString& How);
+ void TensionOther(const FString& Kind);
+ const S47Tension::FMeter& TensionNow() const{return Tension;}
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -241,6 +247,11 @@ private:
  // slot was taken and the peek's are kept by the Director, and saved (critic round 5: FS47FreeformDirector::SlotNight, PeekNight).
  TMap<FName,int32> BeganNight;
  int32 BeganSeed=0;
+ // TENSION-20261127: tonight's meter, for the game whose seed it was begun in (not saved).
+ S47Tension::FMeter Tension;
+ int32 TensionSeed=0;
+ // True with a live night for the meter: the game's clock, and the meter on tonight (a new night's line said, a new game begun clean).
+ bool TensionTonight(double& OutClock);
  bool SameGame() const;
  // The game's own moon, wind and assessment on the rules (critic round 5: after a reload by hand too, not only Load()).
  void BindRules();

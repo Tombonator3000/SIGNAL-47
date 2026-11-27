@@ -1,5 +1,6 @@
 #include "S47HUD.h"
 #include "S47EventsWait.h"
+#include "S47Tension.h"
 #include "S47TexCap.h"
 #include "S47ShopClear.h"
 #include "S47CasesWard.h"
@@ -721,6 +722,8 @@ void AS47HUD::Start()
 		bOk &= FS47Happenings::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47EventsWait::SelfTest"));
 		bOk &= S47EventsWait::SelfTest(Lines); // (EVENTS-WAIT-20261127: reported happenings wait for the player until dawn; one Dale task at a time)
+		S47SelfTestStep(TEXT("S47Tension::SelfTest"));
+		bOk &= S47Tension::SelfTest(Lines); // (TENSION-20261127: the meter counts what was noticed against the night's row; promises; the credits after night 30)
 		S47SelfTestStep(TEXT("FS47WeekCase::SelfTest"));
 		bOk &= FS47WeekCase::SelfTest(Lines); // (WEEKLY-CASE-20261109: the week's case, its ways out, the gate on Story's minute)
 		S47SelfTestStep(TEXT("FS47WeekCasePost::SelfTest"));
