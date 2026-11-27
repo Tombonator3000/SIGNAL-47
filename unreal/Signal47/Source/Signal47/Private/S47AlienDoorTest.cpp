@@ -58,9 +58,18 @@ void FS47AlienDoorTest::Shot(const TCHAR* Name)
  UE_LOG(LogTemp,Display,TEXT("S47: alien door test picture %s"),*File);
 }
 
+void FS47AlienDoorTest::FloorScan(const TCHAR* When)
+{
+ FS47RoswellGroup* G=Group();
+ if(!G||HalfDepth<=0)return;
+ UE_LOG(LogTemp,Display,TEXT("S47: alien door test: floor scan %s (door %s, centre %.2f %.2f, along %.0f %.0f, y %.2f): %s"),When,*DoorId,Centre.X,Centre.Y,Axis.X,Axis.Y,
+  .5*(SideA.Y+SideB.Y),*G->TestFloorScan(Centre,Axis,HalfDepth+.6,HalfWidth,.5*(SideA.Y+SideB.Y)));
+}
+
 void FS47AlienDoorTest::Finish(const FString& Why)
 {
  if(bDone)return;bDone=true;
+ if(!bOk)FloorScan(TEXT("at the failure"));
  if(FS47RoswellGroup* G=Group();G&&Id>0)G->TestErrand(Id,TOptional<FVector>());
  if(M&&M->Night&&M->Night->Glimpses)M->Night->Glimpses->DevClear();
  // the doors as they were before the test
@@ -101,6 +110,7 @@ int32 FS47AlienDoorTest::SideOf(const FVector& P,int32 Was) const
 
 void FS47AlienDoorTest::BeginCase(const FVector& To)
 {
+ FloorScan(*FString::Printf(TEXT("at a case's start (stage %d)"),int32(Stage)));
  FS47RoswellGroup* G=Group();
  const FS47RoswellGroup::FDoorProbe Pr=G?G->TestProbe(Id):FS47RoswellGroup::FDoorProbe();
  Target=To;bHaveLast=false;bInDoorway=false;bShot1=bShot2=false;bActed=false;
@@ -228,6 +238,7 @@ void FS47AlienDoorTest::Step(double Dt)
   }
   if(!A||!B){Line(false,TEXT("setup"),TEXT("no place a body may stand on one side of the doorway"));Finish(TEXT("no sides"));return;}
   SideA=*A;SideB=*B;FarA=FA?*FA:SideA;FarB=FB?*FB:SideB;
+  FloorScan(TEXT("at setup"));
   // the player a few metres off the doorway, to one side of the way through, looking at it: side A first, then side B
   PlayerSpots.Reset();SpotTry=0;
   for(const int32 Side:{-1,1})for(const double D:{4.5,3.5,5.5})for(const double Off:{1.8,-1.8,2.6,-2.6,0.})
@@ -292,7 +303,7 @@ void FS47AlienDoorTest::Step(double Dt)
    else{BeginCase(SideB);Stage=EStage::ShutOnIt;}
    return;
   }
-  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,Case,FString::Printf(TEXT("not through in 30 s: at %s (along %.2f), %d route points left, %d routes asked, freed %d"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,Pr.Unsticks-UnsticksAt));Finish(Case);}
+  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,Case,FString::Printf(TEXT("not through in 30 s: at %s (along %.2f), %d route points left, %d routes asked, freed %d, last refused step: %s"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),Pr.RouteLeft,Pr.ErrandPlans-PlansAt,Pr.Unsticks-UnsticksAt,Pr.StepWhy.IsEmpty()?TEXT("none"):*Pr.StepWhy));Finish(Case);}
   return;
  }
  case EStage::ShutOnIt:
@@ -361,7 +372,7 @@ void FS47AlienDoorTest::Step(double Dt)
    if(!bFarA&&!bFarB){Line(false,TEXT("shut-ahead"),TEXT("no place a few metres off the doorway on a straight walk on either side"));Finish(TEXT("shut-ahead"));return;}
    BeginCase((SideOf(Pr.Pos,0)>=0&&bFarB)||!bFarA?FarB:FarA);Stage=EStage::ShutAheadGo;return;
   }
-  if(Clock-ActedAt>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft));Finish(TEXT("open-replan"));}
+  if(Clock-ActedAt>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left, %d routes asked, freeing %d, last refused step: %s"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft,Pr.ErrandPlans-PlansAt,int32(Pr.bFreeing),Pr.StepWhy.IsEmpty()?TEXT("none"):*Pr.StepWhy));Finish(TEXT("open-replan"));}
   return;
  }
  case EStage::ShutAheadGo:
@@ -370,7 +381,7 @@ void FS47AlienDoorTest::Step(double Dt)
   const FS47RoswellGroup::FDoorProbe Pr=G->TestProbe(Id);
   LookAt(Pr.Pos+FVector(0,.6,0));
   if(S47AlienDoorTestLocal::DoorFlat(Pr.Pos,Target)<S47AlienDoorTestLocal::ReachM){BeginCase(SideOf(Pr.Pos,0)>=0?SideA:SideB);Stage=EStage::ShutAhead;return;}
-  if(Clock-At>30){Line(false,TEXT("shut-ahead"),FString::Printf(TEXT("did not reach a few metres off the door in 30 s: at %s"),*Pr.Pos.ToCompactString()));Finish(TEXT("shut-ahead"));}
+  if(Clock-At>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("shut-ahead"),FString::Printf(TEXT("did not reach a few metres off the door in 30 s: at %s"),*Pr.Pos.ToCompactString()));Finish(TEXT("shut-ahead"));}
   return;
  }
  case EStage::ShutAhead:
