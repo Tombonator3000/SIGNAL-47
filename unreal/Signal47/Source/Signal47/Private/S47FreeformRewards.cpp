@@ -129,8 +129,10 @@ bool FS47FreeformSession::StepMorningSheet()
  // FEEL-TIERS-20261117: a phase (S47Feedback): the printer runs the sheet for a second, the pay stamp, the rack and the chip
  if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);if(!bCallOnly){PaySoundAt=-1e9;PaySound();}} // LOOP-R7A-20261117: heard at the printer
  if(M)TierSound(S47Feedback::TierOf(S47Feedback::EEvent::MorningSheet));
+ // PLAY-1127-C: standby came off the cash at the wait's end; the toast says so, so the cash rise matches
+ const FString StbyNote=(SlipTruth()&&!bCallOnly&&LastStandby>0&&WorldClock-LastStandbyClock<7200.)?FString::Printf(TEXT(" Standby $%d for mains and heating came off the cash."),LastStandby):FString();
  if(M&&M->UI)M->UI->Toast((bCallOnly?S47ArcadeWakes::SheetToast(Was.Night):FString::Printf(TEXT("08:00. Night %d paid $%d: cards $%d, field $%d, Ward $%d%s. The sheet is in your notebook."),Was.Night,Was.Total(),Was.Desk,Was.Field+Was.Outside,Was.Ward,
-  Was.Held>0?*FString::Printf(TEXT(", $%d held against credit"),Was.Held):TEXT("")))+(Big.IsEmpty()?FString():TEXT(" ")+Big.Left(Big.Find(TEXT("\n"))))+(Wear.IsEmpty()?FString():TEXT(" ")+Wear),Big.IsEmpty()?7:10);
+  Was.Held>0?*FString::Printf(TEXT(", $%d held against supply credit"),Was.Held):TEXT("")))+(Big.IsEmpty()?FString():TEXT(" ")+Big.Left(Big.Find(TEXT("\n"))))+(Wear.IsEmpty()?FString():TEXT(" ")+Wear)+StbyNote,Big.IsEmpty()?7:10);
  UE_LOG(LogTemp,Display,TEXT("S47: morning sheet night %d: desk %d field %d ward %d outside %d held %d"),Was.Night,Was.Desk,Was.Field,Was.Ward,Was.Outside,Was.Held);
  return true;
 }

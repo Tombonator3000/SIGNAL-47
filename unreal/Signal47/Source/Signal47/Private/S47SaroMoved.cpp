@@ -13,6 +13,12 @@
 #include "S47Office.h"
 #include "S47RoomLights.h"
 #include "S47SaroDisturbed.h"
+#include "S47Darkroom.h"
+#include "S47SaroLocks.h"
+#include "S47Story.h"
+#include "S47SaroSave.h"
+#include "S47Rhythm.h"
+#include "S47Tension.h"
 #include "S47Seen.h"
 #include "S47Taken.h"
 #include "S47Thoughts.h"
@@ -36,6 +42,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SaroMoved,Log,All);
 
 // HORROR-IDEAS-20261106-11 (S47SaroMoved.h): a chair turned, a drawer open or bare prints in the dust, in a SARO room the player left.
 static TAutoConsoleVariable<int32> CVarHorrorMoved(TEXT("s47.horror.Moved"),1,TEXT("HORROR-IDEAS-11: at SARO, now and then, a console chair turned round, the hall's service drawer open or faint bare prints along the way you walked, in a room you left (never while you look; rising week by week, never dangerous). 1 on, 0 off (what stands is put back), 2 every night after five seconds out of the room, any hour of the dark (for a look)."),ECVF_Default);
+
+// TOM-1127-10 (S47SaroVisited, S47SaroMoved.h): the lights and doors as the player left them, now and then the other way round.
+static TAutoConsoleVariable<int32> CVarSomeoneWasHere(TEXT("s47.saro.SomeoneWasHere"),1,TEXT("TOM-1127-10: back at SARO after a while away (18:00 to 07:00, from night 2, rarer early, more often week by week), now and then one or two of the room lights or doors are not as you left them: a light off or on, an inner door open or shut, an outer door shut (never opened, never locked); never while you look, never in your room; a quiet beat of the tension director's (never at its peak). 1 on, 0 off."),ECVF_Default);
+bool S47SaroVisited::On(){return CVarSomeoneWasHere.GetValueOnAnyThread()!=0;}
 
 bool FS47SaroMoved::On(){return CVarHorrorMoved.GetValueOnAnyThread()!=0;}
 bool FS47SaroMoved::EveryNight(){return CVarHorrorMoved.GetValueOnAnyThread()==2;}
@@ -117,6 +127,7 @@ void FS47SaroMoved::Begin(const S47J::FObj& Saved)
  DrawNight=0;bDrawTonight=false;InRoom=-1;CrumbHead=CrumbCount=0;TryT=LookT=SeenFor=EnsureT=0;
  for(int32 I=0;I<3;++I){Away[I]=Inside[I]=0;bBeen[I]=false;}
  Owed=0;SeenVisits=-1;bAfter=bOwedDev=false;Until=OutFor=OwedT=0;
+ HereBegin(S47J::Obj(Saved,TEXT("here"))); // TOM-1127-10 (an older save: none)
  if(!Saved.IsValid())return;
  for(const double V:S47J::Nums(Saved,TEXT("nights")))if(FMath::IsFinite(V)&&V>=1&&V<100000&&Done.Num()<64)Done.Add(int32(V));
  // S47SaroDisturbed (all optional: an older save owes nothing, and the visits are counted from where they stand)
@@ -166,6 +177,7 @@ S47J::FObj FS47SaroMoved::Save() const
  if(!Done.IsEmpty()){TArray<double> D;for(const int32 X:Done)D.Add(X);S47J::Set(O,TEXT("nights"),D);}
  if(Owed>0)S47J::Set(O,TEXT("owed"),Owed);
  if(SeenVisits>0)S47J::Set(O,TEXT("visits"),SeenVisits);
+ if(const S47J::FObj H=HereSave();H->Values.Num()>0)S47J::Set(O,TEXT("here"),H); // TOM-1127-10
  if(Kind==EKind::None)return O;
  S47J::Set(O,TEXT("kind"),int32(Kind));S47J::Set(O,TEXT("room"),int32(Room));S47J::Set(O,TEXT("night"),Night);
  if(bSeen)S47J::Set(O,TEXT("seen"),true);
@@ -525,6 +537,7 @@ void FS47SaroMoved::Step(double Dt,TFunctionRef<bool()> QuietNow,bool bBusy)
  using namespace S47SaroMovedLocal;
  if(!FMath::IsFinite(Dt)||Dt<=0||!Live())return;
  CacheScene();
+ if(S47SaroVisited::On())StepHere(Dt,bBusy); // TOM-1127-10: someone was here (its own switch, whatever s47.horror.Moved says)
  if(!On()){if(Kind!=EKind::None)Undo();return;}
  FS47FreeformSession* F=M->Freeform.Get();
  const double Clock=F->Clock();
@@ -647,6 +660,456 @@ FString FS47SaroMoved::DevDisturb()
  return TEXT("Owed tonight: it is laid as soon as you are out of a SARO room and not looking at what it would move.");
 }
 
+// ---------------------------------------------------------------- TOM-1127-10: someone was here (S47SaroVisited)
+namespace S47SaroVisitedLocal
+{
+ const TCHAR* const Lights[4]={TEXT("control"),TEXT("corridor"),TEXT("records"),TEXT("office")};
+ const TCHAR* const Doors[5]={TEXT("south"),TEXT("records"),TEXT("east"),TEXT("exit"),TEXT("lab")};
+ const TCHAR* const FirstKey=TEXT("saro_here_first");
+}
+int32 S47SaroVisited::LightCount(){return 4;}
+const TCHAR* S47SaroVisited::LightId(int32 I){return S47SaroVisitedLocal::Lights[FMath::Clamp(I,0,3)];}
+int32 S47SaroVisited::DoorCount(){return 5;}
+const TCHAR* S47SaroVisited::DoorId(int32 I){return S47SaroVisitedLocal::Doors[FMath::Clamp(I,0,4)];}
+bool S47SaroVisited::OuterDoor(const FString& Id){return Id==TEXT("east")||Id==TEXT("exit")||Id==TEXT("lab");}
+int32 S47SaroVisited::WeekBudget(int32 Week){return Week<=1?1:Week==2?2:Week==3?3:4;}
+double S47SaroVisited::ChanceFor(int32 Week){return Week<=1?.25:Week==2?.35:Week==3?.5:.6;}
+bool S47SaroVisited::HourFits(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
+bool S47SaroVisited::Draw(int32 Seed,int32 N,int32 Return,const TArray<int32>& Nights,bool bCalm)
+{
+ if(N<FirstNight||bCalm||Nights.Contains(N))return false;
+ const int32 W=FS47SaroMoved::WeekOf(N);
+ if(W<=2&&Nights.Contains(N-1))return false;
+ if(FS47SaroMoved::DoneInWeek(Nights,N)>=WeekBudget(W))return false;
+ return FS47SaroMoved::Roll(Seed,N,uint32(100+FMath::Max(0,Return)%997))<ChanceFor(W);
+}
+int32 S47SaroVisited::HowMany(int32 Seed,int32 N,int32 Return)
+{
+ const int32 W=FS47SaroMoved::WeekOf(N);
+ if(W<=1)return 1;
+ return FS47SaroMoved::Roll(Seed,N,uint32(1200+FMath::Max(0,Return)%997))<(W==2?.3:.5)?2:1;
+}
+bool S47SaroVisited::TensionHolds(bool bMeterTonight,bool bPeak){return bMeterTonight&&bPeak;}
+bool S47SaroVisited::MayFlipDoor(const FString& Id,bool bWas,bool bNow,bool bLocked,bool bSwinging,bool bNear,bool bSeen)
+{
+ bool bKnown=false;
+ for(int32 I=0;I<DoorCount();++I)bKnown|=Id==DoorId(I);
+ if(!bKnown||bWas!=bNow||bLocked||bSwinging||bNear||bSeen)return false;
+ // an outer door only shut (someone went out and pulled it to), never opened: what comes at night keeps to the doors as they are
+ return !OuterDoor(Id)||bNow;
+}
+bool S47SaroVisited::MayFlipLight(bool bWas,bool bNow,bool bEventLit,bool bPower,bool bPlayerIn,bool bNear,bool bSeen)
+{
+ return bWas==bNow&&!bEventLit&&bPower&&!bPlayerIn&&!bNear&&!bSeen;
+}
+bool S47SaroVisited::Needed(bool bDoor,const FString& Id,const TArray<FString>& Open,bool bDeveloping)
+{
+ // the words that name what each thing serves (the room, its desks, the way through it)
+ static const TArray<const TCHAR*> Control={TEXT("control room"),TEXT("console"),TEXT(" PC"),TEXT("TRACKING"),TEXT("RECEIVER"),TEXT("OPS"),TEXT("telex"),TEXT("printer")};
+ static const TArray<const TCHAR*> Hall={TEXT("corridor"),TEXT("hall"),TEXT("operations"),TEXT("office"),TEXT("drawer"),TEXT("dresser"),TEXT("cot")};
+ static const TArray<const TCHAR*> Records={TEXT("records"),TEXT("archive"),TEXT("binder"),TEXT("file")};
+ static const TArray<const TCHAR*> Office={TEXT("operations"),TEXT("office"),TEXT("drawer"),TEXT("dresser"),TEXT("bench"),TEXT("calibration")};
+ static const TArray<const TCHAR*> Lab={TEXT("lab"),TEXT("darkroom"),TEXT("photo"),TEXT("film"),TEXT("develop"),TEXT("negative")};
+ static const TArray<const TCHAR*> ArrayWords={TEXT("service door"),TEXT("array"),TEXT("antenna"),TEXT("dish"),TEXT("drive"),TEXT("relay"),TEXT("S-")};
+ static const TArray<const TCHAR*> Entrance={TEXT("entrance"),TEXT("mailbox"),TEXT("visitor"),TEXT("ramp")};
+ // a short word or a desk's (" PC", "OPS", "S-") as written; the rest whatever the case
+ const auto Any=[&Open](const TArray<const TCHAR*>& Set)
+ {
+  for(const FString& Line:Open)for(const TCHAR* W:Set)
+   if(Line.Contains(W,FCString::Strlen(W)<=3||W[0]==TEXT(' ')?ESearchCase::CaseSensitive:ESearchCase::IgnoreCase))return true;
+  return false;
+ };
+ if(bDeveloping&&(!bDoor||Id==TEXT("lab")))return true;
+ if(bDoor)
+ {
+  if(Id==TEXT("records"))return Any(Records);
+  if(Id==TEXT("south"))return Any(Hall)||Any(Records)||Any(Office);
+  if(Id==TEXT("east"))return Any(ArrayWords);
+  if(Id==TEXT("exit"))return Any(Entrance);
+  return Any(Lab);
+ }
+ if(Id==TEXT("control"))return Any(Control);
+ if(Id==TEXT("corridor"))return Any(Hall)||Any(Records)||Any(Office);
+ if(Id==TEXT("records"))return Any(Records);
+ return Any(Office);
+}
+FString S47SaroVisited::ThingWords(bool bDoor,const FString& Id)
+{
+ if(bDoor)return Id==TEXT("south")?TEXT("corridor door"):Id==TEXT("records")?TEXT("records room door"):Id==TEXT("east")?TEXT("service door"):Id==TEXT("exit")?TEXT("entrance door"):TEXT("lab door");
+ return Id==TEXT("corridor")?TEXT("corridor light"):Id==TEXT("records")?TEXT("records room light"):Id==TEXT("office")?TEXT("operations room light"):TEXT("control room light");
+}
+FString S47SaroVisited::SeenText(bool bDoor,const FString& Id,bool bTo)
+{
+ const FString What=ThingWords(bDoor,Id);
+ if(bDoor)return bTo?FString::Printf(TEXT("The %s is standing open. It was shut when you went out."),*What):FString::Printf(TEXT("The %s is shut. You left it open."),*What);
+ return bTo?FString::Printf(TEXT("The %s is on. You left it off."),*What):FString::Printf(TEXT("The %s is off. You left it on."),*What);
+}
+FString S47SaroVisited::NoteText(bool bDoor,const FString& Id,bool bTo,const FString& Clock)
+{
+ // the finding first: the notebook names an entry by its first sentence (FS47FreeformSession::RecordEvidence, up to 60 letters)
+ const FString What=ThingWords(bDoor,Id);
+ const FString First=bDoor?FString::Printf(TEXT("The %s %s when I came back."),*What,bTo?TEXT("stood open"):TEXT("was shut"))
+  :FString::Printf(TEXT("The %s was %s when I came back."),*What,bTo?TEXT("on"):TEXT("off"));
+ return FString::Printf(TEXT("%s SARO, %s. I had left it the other way. There is nobody else at the station."),*First,*Clock);
+}
+const TCHAR* S47SaroVisited::ThoughtOf(bool bDoor,bool bTo)
+{
+ if(bDoor)return bTo?TEXT("That was shut."):TEXT("I left that open.");
+ return bTo?TEXT("I left that off."):TEXT("I left that on.");
+}
+
+bool FS47SaroMoved::HereNow(bool bDoor,const FString& Id,bool& bOut) const
+{
+ if(bDoor)
+ {
+  if(!M||!M->Web)return false;
+  const TMap<FString,bool> All=M->Web->DoorStates();
+  const bool* B=All.Find(Id);
+  if(!B||M->Web->DoorAreaOf(Id)!=TEXT("saro"))return false;
+  bOut=*B;return true;
+ }
+ if(!M||!M->RoomLights)return false;
+ bOut=M->RoomLights->ManualEnabled(Id);return true;
+}
+
+FVector FS47SaroMoved::HereAt(bool bDoor,const FString& Id) const
+{
+ if(bDoor)
+ {
+  const FString Item=M->Web->DoorItemOf(Id);
+  return Item.IsEmpty()?FVector::ZeroVector:S47Three::ToThree(M->Web->PropLocation(Item));
+ }
+ // a room's middle at eye height (the operations room: its switch, on its wall)
+ const double Eye=M->Player?M->Player->FloorY+1.6:1.6;
+ for(int32 I=0;I<3;++I)
+ {
+  static const TCHAR* const Names[3]={TEXT("control"),TEXT("corridor"),TEXT("records")};
+  if(Id==Names[I]&&bRooms&&Rooms[I].bValid)return FVector((Rooms[I].MinX+Rooms[I].MaxX)*.5,Eye,(Rooms[I].MinZ+Rooms[I].MaxZ)*.5);
+ }
+ return M->RoomLights?M->RoomLights->InteractionPoint(Id):FVector::ZeroVector;
+}
+
+void FS47SaroMoved::HereSnap()
+{
+ using namespace S47SaroVisitedLocal;
+ for(const TCHAR* L:Lights){bool B=false;if(HereNow(false,L,B))HereLights.Add(L,B);}
+ for(const TCHAR* D:Doors){bool B=false;if(HereNow(true,D,B))HereDoors.Add(D,B);}
+}
+
+void FS47SaroMoved::StepHere(double Dt,bool bBusy)
+{
+ using namespace S47SaroMovedLocal;
+ FS47FreeformSession* F=M->Freeform.Get();
+ const double Clock=F->Clock();
+ const int32 N=FS47FreeformSession::NightOf(Clock),Seed=F->Seed();
+ const bool bIn=S47SaroSave::InStation(M);
+ if(bIn)
+ {
+  // inside: the look as they leave it, a few times a second (not while one is owed: that is still measured against how they left)
+  HereSnapT-=Dt;
+  if(HereSnapT<=0&&!bHerePend){HereSnapT=.25;HereSnap();}
+  if(!bHereIn&&bHerePend)HereBackIn=0;
+  if(bHerePend)HereBackIn+=Dt;
+  bHereLeft=false;
+ }
+ else if(bHereIn)
+ {
+  // out of the building: what they left is the last look; a new departure lets go of what was turned before
+  bHereLeft=true;HereAway=0;HereFlips.Reset();bHerePend=false;HereSeenFor=0;
+  ++HereReturns;
+  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro here: left the building (lights %d, doors %d looked at), departure %d"),HereLights.Num(),HereDoors.Num(),HereReturns);
+  M->RequestAutosave();
+ }
+ bHereIn=bIn;
+ if(!bIn&&bHereLeft)
+ {
+  HereAway+=Dt;
+  // gone from SARO's ground altogether (a drive to town, the land): long enough away, however short the trip's play
+  if(!AtSaro(M)&&!bHereDev)HereAway=FMath::Max(HereAway,S47SaroVisited::AwayMin);
+ }
+ // back at SARO after long enough away: the night's dice, once per departure
+ if(bHereLeft&&!bHerePend&&AtSaro(M)&&HereAway>=(bHereDev?5.:S47SaroVisited::AwayMin)&&(!HereLights.IsEmpty()||!HereDoors.IsEmpty()))
+ {
+  bHereLeft=false;
+  const bool bHour=S47SaroVisited::HourFits(FS47Happenings::NightHour(Clock));
+  const bool bDraw=bHereDev||(bHour&&S47SaroVisited::Draw(Seed,N,HereReturns,HereNights,F->QuietNight(N)));
+  if(bDraw){bHerePend=true;HereCount=bHereDev?2:S47SaroVisited::HowMany(Seed,N,HereReturns);HereBackIn=0;HereTryT=0;}
+  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro here: back after %.0f s away, night %d %s: %s"),HereAway,N,*ClockOf(Clock),
+   bDraw?*FString::Printf(TEXT("%d owed%s"),HereCount,bHereDev?TEXT(" (F10)"):TEXT("")):bHour?TEXT("nothing tonight (the dice, the week or the night before)"):TEXT("nothing (not between 18:00 and 07:00)"));
+  bHereDev=false;
+  if(bDraw)M->RequestAutosave();
+ }
+ if(bHerePend)
+ {
+  if(bIn&&HereBackIn>S47SaroVisited::BackInFor)
+  {
+   UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro here: let go, back inside %.0f s with no moment out of sight"),HereBackIn);
+   bHerePend=false;M->RequestAutosave();
+  }
+  else if(AtSaro(M)&&!bBusy&&!(F->Taken&&F->Taken->Busy())&&!(F->Attention&&F->Attention->Visiting())&&!(Kind!=EKind::None&&!bSeen))
+  {
+   // a quiet beat: never on top of the meter's peak tonight (TENSION-20261127)
+   const bool bMeter=S47Tension::MeterOn()&&M->Rhythm&&M->Rhythm->TensionNow().Night==N;
+   const bool bPeak=bMeter&&M->Rhythm->TensionNow().Phase==S47Tension::EPhase::Peak;
+   HereTryT-=Dt;
+   if(!S47SaroVisited::TensionHolds(bMeter,bPeak)&&HereTryT<=0){HereTryT=.5;HereLay(N,Seed);}
+  }
+ }
+ if(!HereFlips.IsEmpty())HereSee(Dt);
+}
+
+bool FS47SaroMoved::HereLay(int32 N,int32 Seed)
+{
+ using namespace S47SaroVisitedLocal;
+ // every thing that may be turned now, in the seed's order; the first HereCount of them
+ struct FCand{bool bDoor;FString Id;bool bTo;double Key;};
+ TArray<FCand> Cands;
+ const bool bPower=M->Freeform->HasPowerForReactiveLight();
+ // tonight's open work (review 27 Nov): the open tasks, the objective and its NOW row; a print in the developer
+ TArray<FString> Open;
+ for(const FS47Task& Tk:M->Freeform->Tasks())if(!Tk.bDone)Open.Add(Tk.Text);
+ Open.Add(M->Freeform->Objective());Open.Add(M->Freeform->ObjectiveRow());
+ const bool bDeveloping=M->Freeform->Darkroom&&M->Freeform->Darkroom->PrintAtRisk();
+ const FVector2D Feet(M->Player->Pos.X,M->Player->Pos.Z);
+ int32 Salt=0;
+ for(const TPair<FString,bool>& L:HereLights)
+ {
+  ++Salt;
+  bool bNow=false;
+  if(!HereNow(false,L.Key,bNow)||!M->RoomLights)continue;
+  const FVector At=HereAt(false,L.Key);
+  const bool bEvent=M->RoomLights->RoomEnabled(L.Key)!=bNow;
+  const bool bNear=FVector2D::Distance(Feet,FVector2D(At.X,At.Z))<S47SaroVisited::NearM;
+  if(!S47SaroVisited::MayFlipLight(L.Value,bNow,bEvent,bPower,M->RoomLights->PlayerInRoom(L.Key),bNear,Looking(At)))continue;
+  if(S47SaroVisited::Needed(false,L.Key,Open,bDeveloping))continue;
+  Cands.Add({false,L.Key,!bNow,Roll(Seed,N,uint32(300+Salt+HereReturns*13))});
+ }
+ // a door only while the player is out of the building: never one of the room they stand in
+ const bool bInside=S47SaroSave::InStation(M);
+ for(const TPair<FString,bool>& D:HereDoors)
+ {
+  ++Salt;
+  if(bInside)continue;
+  bool bNow=false;
+  if(!HereNow(true,D.Key,bNow))continue;
+  const FString Item=M->Web->DoorItemOf(D.Key);
+  const bool bLocked=S47SaroLocks::IsLocked(Item)||S47SaroLocks::IsLocked(D.Key);
+  const FVector At=HereAt(true,D.Key);
+  if(At.IsNearlyZero())continue;
+  const bool bNear=FVector2D::Distance(Feet,FVector2D(At.X,At.Z))<S47SaroVisited::DoorNearM;
+  if(!S47SaroVisited::MayFlipDoor(D.Key,D.Value,bNow,bLocked,M->Web->IsDoorSwinging(Item),bNear,Looking(At)))continue;
+  if(S47SaroVisited::Needed(true,D.Key,Open,bDeveloping))continue;
+  Cands.Add({true,D.Key,!bNow,Roll(Seed,N,uint32(300+Salt+HereReturns*13))});
+ }
+ if(Cands.IsEmpty())return false;
+ Cands.Sort([](const FCand& A,const FCand& B){return A.Key<B.Key;});
+ HereFlips.Reset();
+ for(int32 I=0;I<Cands.Num()&&HereFlips.Num()<HereCount;++I)
+ {
+  const FCand& C=Cands[I];
+  if(C.bDoor)M->Web->SetDoorOpen(C.Id,C.bTo,true);
+  else if(!M->RoomLights->SetQuietly(C.Id,C.bTo))continue;
+  FHereFlip X;X.bDoor=C.bDoor;X.Id=C.Id;X.bTo=C.bTo;HereFlips.Add(X);
+  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro here: the %s %s while the player was away (night %d, week %d, %d this week)"),*S47SaroVisited::ThingWords(C.bDoor,C.Id),
+   C.bDoor?(C.bTo?TEXT("opened"):TEXT("shut")):(C.bTo?TEXT("switched on"):TEXT("switched off")),N,WeekOf(N),DoneInWeek(HereNights,N)+1);
+ }
+ if(HereFlips.IsEmpty())return false;
+ bHerePend=false;HereSeenFor=0;
+ HereNights.AddUnique(N);
+ while(HereNights.Num()>64)HereNights.RemoveAt(0);
+ M->RequestAutosave();
+ return true;
+}
+
+void FS47SaroMoved::HereSee(double Dt)
+{
+ HereLookT-=Dt;if(HereLookT>0)return;
+ HereLookT=.1;
+ if(!S47SaroMovedLocal::AtSaro(M)||!S47SaroSave::InStation(M))return;
+ const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ int32 Seen=-1;
+ for(int32 I=HereFlips.Num()-1;I>=0;--I)
+ {
+  FHereFlip& X=HereFlips[I];
+  bool bNow=false;
+  // changed back by the player (or by something else) before it was seen: nothing more to notice
+  if(!HereNow(X.bDoor,X.Id,bNow)||bNow!=X.bTo){HereFlips.RemoveAt(I);continue;}
+  if(X.bSeen)continue;
+  const FVector At=HereAt(X.bDoor,X.Id);
+  const bool bSees=(!X.bDoor&&M->RoomLights&&M->RoomLights->PlayerInRoom(X.Id))||(S47Facing(Cam,At,S47SaroVisited::SeeM,X.bDoor?28.:38.)&&Clear(Cam.Pos,At));
+  if(bSees)Seen=I;
+ }
+ HereSeenFor=Seen>=0?HereSeenFor+.1:FMath::Max(0.,HereSeenFor-.1);
+ if(Seen>=0&&HereSeenFor>=.35){HereSeenFor=0;HereNoticed(Seen);}
+}
+
+void FS47SaroMoved::HereNoticed(int32 I)
+{
+ using namespace S47SaroMovedLocal;
+ FHereFlip& X=HereFlips[I];
+ X.bSeen=true;
+ FS47FreeformSession* F=M->Freeform.Get();
+ const int32 N=FS47FreeformSession::NightOf(F->Clock());
+ const FString Clock=ClockOf(F->Clock());
+ // the first of a laying that is seen says it; the other (when two were turned) is only logged
+ bool bFirstOfThese=true;
+ for(int32 J=0;J<HereFlips.Num();++J)bFirstOfThese&=J==I||!HereFlips[J].bSeen;
+ if(bFirstOfThese)
+ {
+  FS47Happenings::TellOther(M,TEXT("moved"),FString::Printf(TEXT("here %s %s d%d"),X.bDoor?TEXT("door"):TEXT("light"),*X.Id,N));
+  if(F->Happenings)F->Happenings->FloorNoticed(N);
+  if(M->UI)M->UI->Toast(S47SaroVisited::SeenText(X.bDoor,X.Id,X.bTo),6.f);
+  S47Thoughts::ThinkLine(M,S47SaroVisited::ThoughtOf(X.bDoor,X.bTo),TEXT("moved"));
+  if(!F->HasFinding(S47SaroVisitedLocal::FirstKey))F->RecordEvidence(S47SaroVisitedLocal::FirstKey,S47SaroVisited::NoteText(X.bDoor,X.Id,X.bTo,Clock));
+  HereTold=N;
+ }
+ UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro here: the %s seen at %s, night %d, counted as noticed"),*S47SaroVisited::ThingWords(X.bDoor,X.Id),*Clock,N);
+ M->RequestAutosave();
+}
+
+FString FS47SaroMoved::DevHere()
+{
+ if(!Live())return TEXT("Freeform in play only");
+ bHereDev=true;
+ return S47SaroSave::InStation(M)?TEXT("Owed: leave the building, stay out a few seconds and come back; one or two lights or doors will not be as you left them.")
+  :TEXT("Owed: go into the building and out again, then come back; one or two lights or doors will not be as you left them.");
+}
+
+S47J::FObj FS47SaroMoved::HereSave() const
+{
+ const auto O=S47J::New();
+ if(!HereLights.IsEmpty()){const auto L=S47J::New();for(const TPair<FString,bool>& X:HereLights)S47J::Set(L,*X.Key,X.Value);S47J::Set(O,TEXT("lights"),L);}
+ if(!HereDoors.IsEmpty()){const auto D=S47J::New();for(const TPair<FString,bool>& X:HereDoors)S47J::Set(D,*X.Key,X.Value);S47J::Set(O,TEXT("doors"),D);}
+ if(bHereIn)S47J::Set(O,TEXT("in"),true);
+ if(bHereLeft){S47J::Set(O,TEXT("left"),true);S47J::Set(O,TEXT("away"),HereAway);}
+ if(HereReturns>0)S47J::Set(O,TEXT("returns"),HereReturns);
+ if(bHerePend){S47J::Set(O,TEXT("owed"),HereCount);S47J::Set(O,TEXT("backIn"),HereBackIn);}
+ if(HereTold>0)S47J::Set(O,TEXT("told"),HereTold);
+ if(!HereNights.IsEmpty()){TArray<double> V;for(const int32 X:HereNights)V.Add(X);S47J::Set(O,TEXT("nights"),V);}
+ if(!HereFlips.IsEmpty())
+ {
+  TArray<FString> V;
+  for(const FHereFlip& X:HereFlips)V.Add(FString::Printf(TEXT("%s:%s:%d:%d"),X.bDoor?TEXT("d"):TEXT("l"),*X.Id,X.bTo?1:0,X.bSeen?1:0));
+  S47J::Set(O,TEXT("turned"),V);
+ }
+ return O;
+}
+
+void FS47SaroMoved::HereBegin(const S47J::FObj& Saved)
+{
+ using namespace S47SaroVisitedLocal;
+ HereLights.Reset();HereDoors.Reset();HereNights.Reset();HereFlips.Reset();
+ bHereIn=bHereLeft=bHerePend=bHereDev=false;HereAway=HereBackIn=HereSnapT=HereTryT=HereLookT=HereSeenFor=0;HereReturns=HereCount=HereTold=0;
+ if(!Saved.IsValid())return;
+ const S47J::FObj L=S47J::Obj(Saved,TEXT("lights")),D=S47J::Obj(Saved,TEXT("doors"));
+ for(const TCHAR* K:Lights)if(S47J::Has(L,K))HereLights.Add(K,S47J::Bool(L,K));
+ for(const TCHAR* K:Doors)if(S47J::Has(D,K))HereDoors.Add(K,S47J::Bool(D,K));
+ bHereIn=S47J::Bool(Saved,TEXT("in"));
+ bHereLeft=S47J::Bool(Saved,TEXT("left"));
+ HereAway=bHereLeft?FMath::Clamp(S47J::Num(Saved,TEXT("away")),0.,1e7):0.;
+ if(!FMath::IsFinite(HereAway))HereAway=0;
+ HereReturns=FMath::Clamp(S47J::Int(Saved,TEXT("returns")),0,1000000);
+ HereCount=FMath::Clamp(S47J::Int(Saved,TEXT("owed")),0,2);
+ bHerePend=HereCount>0;
+ HereBackIn=bHerePend?FMath::Clamp(S47J::Num(Saved,TEXT("backIn")),0.,1e6):0.;
+ if(!FMath::IsFinite(HereBackIn))HereBackIn=0;
+ HereTold=FMath::Clamp(S47J::Int(Saved,TEXT("told")),0,100000);
+ for(const double V:S47J::Nums(Saved,TEXT("nights")))if(FMath::IsFinite(V)&&V>=1&&V<100000&&HereNights.Num()<64)HereNights.AddUnique(int32(V));
+ for(const FString& Entry:S47J::Strs(Saved,TEXT("turned")))
+ {
+  TArray<FString> P;Entry.ParseIntoArray(P,TEXT(":"),false);
+  if(P.Num()!=4||(P[0]!=TEXT("d")&&P[0]!=TEXT("l"))||HereFlips.Num()>=2)continue;
+  FHereFlip X;X.bDoor=P[0]==TEXT("d");X.Id=P[1];X.bTo=P[2]==TEXT("1");X.bSeen=P[3]==TEXT("1");
+  bool bKnown=false;
+  if(X.bDoor){for(const TCHAR* K:Doors)bKnown|=X.Id==K;}
+  else{for(const TCHAR* K:Lights)bKnown|=X.Id==K;}
+  if(bKnown)HereFlips.Add(X);
+ }
+}
+
+bool S47SaroVisited::SelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s saro someone was here: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
+ // the weeks, for a player who comes back three times a night
+ constexpr int32 Games=400;
+ int32 Most[6]={0,0,0,0,0,0};double Sum[6]={0,0,0,0,0,0};bool bEarly=false,bCalm=true,bTwice=false,bRunning=false;
+ for(int32 G=0;G<Games;++G)
+ {
+  const int32 Seed=G*7919+29;TArray<int32> Nights;int32 Per[6]={0,0,0,0,0,0};int32 Ret=0;
+  for(int32 N=1;N<=35;++N)for(int32 R=0;R<3;++R)
+  {
+   ++Ret;
+   bCalm&=!Draw(Seed,N,Ret,Nights,true);
+   if(!Draw(Seed,N,Ret,Nights,false))continue;
+   bEarly|=N<FirstNight;bTwice|=Nights.Contains(N);
+   bRunning|=FS47SaroMoved::WeekOf(N)<=2&&Nights.Contains(N-1);
+   Nights.Add(N);++Per[FMath::Min(FS47SaroMoved::WeekOf(N),5)];
+  }
+  for(int32 W=1;W<=5;++W){Most[W]=FMath::Max(Most[W],Per[W]);Sum[W]+=Per[W];}
+ }
+ Check(!bEarly&&bCalm&&!bTwice&&!bRunning,TEXT("never before night 2, never on a calm night, one return a night at most, never two nights running in weeks 1 and 2"));
+ Check(Most[1]<=1&&Most[2]<=2&&Most[3]<=3&&Most[4]<=4&&Most[5]<=4,FString::Printf(TEXT("at most once in week 1, two in week 2, three in week 3, four a week after (most %d %d %d %d %d)"),Most[1],Most[2],Most[3],Most[4],Most[5]));
+ const double A1=Sum[1]/Games,A2=Sum[2]/Games,A3=Sum[3]/Games,A4=Sum[4]/Games;
+ Check(A1>0&&A1<A2&&A2<A3&&A3<A4,FString::Printf(TEXT("rare early, more often week by week (on average %.2f %.2f %.2f %.2f)"),A1,A2,A3,A4));
+ bool bOne=true,bTwoLater=false;
+ for(int32 S=0;S<200;++S){bOne&=HowMany(S*13+1,3,S)==1;for(const int32 N:{10,17,24})bTwoLater|=HowMany(S*13+1,N,S)==2;const int32 H=HowMany(S,20,S);bOne&=H==1||H==2;}
+ Check(bOne&&bTwoLater,TEXT("one thing in week 1, sometimes two from week 2, never more"));
+ Check(!HourFits(17.9)&&HourFits(18.)&&HourFits(26.)&&HourFits(30.9)&&!HourFits(31.),TEXT("only back between 18:00 and 07:00"));
+ Check(TensionHolds(true,true)&&!TensionHolds(true,false)&&!TensionHolds(false,true),TEXT("a quiet beat: held while tonight's tension meter is at its peak, laid in the build, the rest or the backstage"));
+ // the things
+ Check(MayFlipDoor(TEXT("south"),true,true,false,false,false,false)&&MayFlipDoor(TEXT("records"),false,false,false,false,false,false),TEXT("an inner door as it was left: opened or shut"));
+ Check(MayFlipDoor(TEXT("exit"),true,true,false,false,false,false)&&!MayFlipDoor(TEXT("exit"),false,false,false,false,false,false)&&!MayFlipDoor(TEXT("east"),false,false,false,false,false,false)&&!MayFlipDoor(TEXT("lab"),false,false,false,false,false,false),
+  TEXT("an outer door only shut, never opened"));
+ Check(!MayFlipDoor(TEXT("east"),true,true,true,false,false,false)&&!MayFlipDoor(TEXT("gate"),true,true,false,false,false,false)&&!MayFlipDoor(TEXT("south"),true,false,false,false,false,false)
+  &&!MayFlipDoor(TEXT("south"),true,true,false,true,false,false)&&!MayFlipDoor(TEXT("south"),true,true,false,false,true,false)&&!MayFlipDoor(TEXT("south"),true,true,false,false,false,true),
+  TEXT("never a locked door, the array gate, one changed since, one swinging, one near the player or one in view"));
+ Check(MayFlipLight(true,true,false,true,false,false,false)&&MayFlipLight(false,false,false,true,false,false,false)&&!MayFlipLight(true,false,false,true,false,false,false)&&!MayFlipLight(true,true,true,true,false,false,false)
+  &&!MayFlipLight(true,true,false,false,false,false,false)&&!MayFlipLight(true,true,false,true,true,false,false)&&!MayFlipLight(true,true,false,true,false,true,false)&&!MayFlipLight(true,true,false,true,false,false,true),
+  TEXT("a light as it was left, off or on; never one lit by an event, without power, in the player's room, near or in view"));
+ // needed (review 27 Nov): what tonight's open work uses is never turned
+ {
+  const TArray<FString> RecordsTask={TEXT("Pull the April binder from the records room.")},ArrayTask={TEXT("Reset the drive cabinet at antenna S-13.")},None={TEXT("Sleep on the cot.")},Blank={FString()};
+  Check(Needed(true,TEXT("records"),RecordsTask,false)&&Needed(false,TEXT("records"),RecordsTask,false)&&Needed(true,TEXT("south"),RecordsTask,false)&&Needed(false,TEXT("corridor"),RecordsTask,false)
+   &&!Needed(true,TEXT("east"),RecordsTask,false)&&!Needed(false,TEXT("control"),RecordsTask,false),TEXT("needed: a records task keeps the records door, its light and the way to it; not the service door or the control room"));
+  Check(Needed(true,TEXT("east"),ArrayTask,false)&&!Needed(true,TEXT("records"),ArrayTask,false)&&Needed(true,TEXT("lab"),Blank,true)&&Needed(false,TEXT("control"),Blank,true)&&!Needed(true,TEXT("exit"),Blank,true)
+   &&!Needed(true,TEXT("records"),Blank,false)&&!Needed(false,TEXT("control"),Blank,false),
+   TEXT("needed: the array's task keeps the service door; a print developing keeps the lab door and every light; nothing open keeps nothing"));
+  Check(Needed(false,TEXT("control"),TArray<FString>{TEXT("OPS (corner PC): log the burst.")},false)&&!Needed(false,TEXT("control"),None,false)&&Needed(false,TEXT("corridor"),None,false),
+   TEXT("needed: a desk's task keeps the control room light; the cot keeps the hall's"));
+ }
+ // the words: short, plain, never naming anything, the notebook's title the finding
+ bool bWords=true,bTitle=true;
+ for(int32 I=0;I<DoorCount()+LightCount();++I)for(const bool bTo:{false,true})
+ {
+  const bool bDoor=I<DoorCount();
+  const FString Id=bDoor?DoorId(I):LightId(I-DoorCount());
+  const FString Seen=SeenText(bDoor,Id,bTo),Note=NoteText(bDoor,Id,bTo,TEXT("23:40"));
+  bWords&=FCString::Strlen(ThoughtOf(bDoor,bTo))<=S47Thoughts::MaxLen&&Seen.Len()<=90&&Note.Contains(TEXT("23:40"));
+  for(const TCHAR* No:{TEXT("alien"),TEXT("Roswell"),TEXT("grey"),TEXT("UFO"),TEXT("taken")})bWords&=!Seen.Contains(No)&&!Note.Contains(No);
+  int32 Dot=INDEX_NONE;Note.FindChar(TEXT('.'),Dot);
+  bTitle&=Dot>=20&&Dot<=60;
+ }
+ Check(bWords,TEXT("what is said and thought is short and plain, and never names a thing"));
+ Check(bTitle,TEXT("the notebook entry is named by what was found (its first sentence, at most 60 letters)"));
+ // Continue
+ {
+  FS47SaroMoved Old(nullptr);Old.Begin(nullptr);
+  const S47J::FObj Was=Old.Save();
+  Check(!S47J::Has(Was,TEXT("here"))&&Old.HerePending()==0&&Old.HereLaid()==0,TEXT("an older save: nothing owed, nothing turned, nothing to save"));
+  const auto S=S47J::New(),H=S47J::New(),L=S47J::New(),D=S47J::New();
+  S47J::Set(L,TEXT("control"),true);S47J::Set(L,TEXT("records"),false);S47J::Set(D,TEXT("south"),true);S47J::Set(D,TEXT("exit"),false);
+  S47J::Set(H,TEXT("lights"),L);S47J::Set(H,TEXT("doors"),D);S47J::Set(H,TEXT("left"),true);S47J::Set(H,TEXT("away"),95.);S47J::Set(H,TEXT("returns"),7);
+  S47J::Set(H,TEXT("owed"),2);S47J::Set(H,TEXT("nights"),TArray<double>{5.,9.});S47J::Set(H,TEXT("turned"),TArray<FString>{TEXT("d:south:0:0"),TEXT("l:control:0:1"),TEXT("x:junk:1:1")});
+  S47J::Set(S,TEXT("here"),H);
+  FS47SaroMoved A(nullptr);A.Begin(S47J::Read(S47J::Write(S)));
+  FS47SaroMoved B(nullptr);B.Begin(A.Save());
+  Check(A.HerePending()==2&&A.HereLeft()&&A.HereLaid()==2&&A.HereDone().Num()==2&&S47J::Write(A.Save())==S47J::Write(B.Save()),
+   TEXT("the lights and doors as left, the time away, what is owed and what was turned survive a Continue, and saving again changes nothing"));
+ }
+ return OK;
+}
+
 // ---------------------------------------------------------------- self-test
 bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
 {
@@ -740,5 +1203,6 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
   Check(bPlain,TEXT("disturbed: the notebook line after a visit is named by what was found and never names a thing"));
  }
  OK&=S47SaroDisturbed::SelfTest(Lines);
+ OK&=S47SaroVisited::SelfTest(Lines); // TOM-1127-10
  return OK;
 }

@@ -145,6 +145,8 @@ public:
 	 *  <Prefix>0.wav, <Prefix>1.wav ... at random ("coyote", "train", "mill", "wires", "flush"). Null when this build has none:
 	 *  the sound is then made here, as before. Read once and kept. */
 	static TSharedPtr<FS47AudioBuffer> NightClip(const FString& Prefix);
+	/** NOYT-HUM-20261127 (s47.audio.NoYtHum, default 1): the bank's "electrical_hum" was made from a YouTube reference, so it is not played; the CC0 hum is used (orbhum0, Freesound 534846; Hum(): the transformer hum0, Freesound 453445). 0 = the old bank hum. */
+	static bool NoYtHum();
 	/** The same, that one of them (Index modulo how many there are): FREE-SFX-20261117, the Geiger counter's four counts. */
 	static TSharedPtr<FS47AudioBuffer> NightClipAt(const FString& Prefix, int32 Index);
 	/** How many of the far-off ones have been heard, by kind, since the night began (tests, F10). */

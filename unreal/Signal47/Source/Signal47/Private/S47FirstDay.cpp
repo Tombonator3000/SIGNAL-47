@@ -1202,7 +1202,7 @@ int32 FS47Happenings::FirstHourPayHeld(bool& bOutSlip)
  bOutSlip=F->OpenSlip();int32 Paid=0;
  for(const FFn1Lesson& L:Fn1Lessons())if(L.Chore&&L.Pay>0&&FhHeld.Contains(L.Beat))Paid+=F->EarnSide(L.Pay,L.Teaches);
  FhHeld.Reset();
- if(bOutSlip)F->CloseSlip(TEXT("FIRST NIGHT"));
+ if(bOutSlip)F->CloseSlip(TEXT("FIRST NIGHT"),F->StandbyNetLine(Paid)); // PLAY-1127-C: $7 on the slip, $4 standby off the cash, $3 to cash, said
  return Paid;
 }
 void FS47Happenings::StepFirstMorning()

@@ -8,6 +8,8 @@
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Main.h"
+#include "S47Flow.h"
+#include "S47TextFix.h"
 #include "S47NightTiers.h"
 #include "S47Rhythm.h"
 #include "S47SaroSave.h"
@@ -135,7 +137,8 @@ namespace S47HiveGameLocal
     FMind* Mind=S47Hive::LiveMind();
     const FString Said=Mind?Fn(*Mind):FString(TEXT("the hive is off (s47.alien.Hive 1, s47.alien.Agenda 1)"));
     UE_LOG(LogTemp,Display,TEXT("S47: hive: F10: %s"),*Said);
-    if(Live->UI)Live->UI->Toast(TEXT("Hive: ")+Said,14);
+    // PLAY-1127-B (6): developer text is for the log unless this is a developer run
+    if(Live->UI&&(!S47TextFixOn()||(Live->Flow&&Live->Flow->bDevRun)))Live->UI->Toast(TEXT("Hive: ")+Said,14);
    });
   };
   Add(TEXT("Hive: tonight's plan"),TEXT("the night's acts in order, why, and which have come"),[](FMind& Mind)

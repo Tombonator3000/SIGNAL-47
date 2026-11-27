@@ -3503,7 +3503,7 @@ void FS47Happenings::StepWatch()
  MeetDanger();
  // CLOSE-ENCOUNTERS-20261118 (CE-4, the rarest): the light takes only on a taking night, or when they have been provoked (their attention
  // at its visit level, an answer tonight); otherwise it goes up and away, as when the rules would not have it.
- const bool bTakes=Now.bForced||S47CloseEncounter::LightTakes(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),NightHour(F->Clock()),F->Provoked());
+ const bool bTakes=Now.bForced||S47CloseEncounter::LightTakes(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),NightHour(F->Clock()),F->Provoked(),F->Taken->CaseTakeHere(F)); // WEEKCASE-E-20261127: the case's own place
  if(bTakes&&F->Taken->BeginOver(ES47Taker::Roswell,Now.Title.IsEmpty()?FString(TEXT("the road")):Now.Title,Above,Now.bForced))
  {
   Now.Stage=8;

@@ -225,6 +225,9 @@ public:
  const FS47ShedGlow* GlowNow() const{return GlowObj.Get();}
  // Where the shed's door is, in the area's terms (SARO's).
  static FVector ShedDoor();
+ // WEEKCASE-E-20261127: the case's own place, for FS47Taken::CaseTakeHere: At (X,Z of the player, or the truck if driving) within FarmReach of the shed's door.
+ static bool WithinSite(const FVector& At);
+ bool PlayerAtSite(const US47Main* Main) const;
  static FVector2D ShedRoad();
  // Within this of the shed is at the farm.
  static constexpr double FarmReach=60.;

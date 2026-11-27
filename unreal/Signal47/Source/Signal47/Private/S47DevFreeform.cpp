@@ -31,6 +31,7 @@
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
 #include "S47SaroDisturbed.h"
+#include "S47SaroMoved.h"
 #include "S47Inter.h"
 #include "S47Props.h"
 #include "S47Main.h"
@@ -69,6 +70,7 @@
 #include "S47Town.h"
 #include "S47TownLayer.h"
 #include "S47FxLift.h"
+#include "S47TextFix.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47DevFreeform,Log,All);
 
@@ -150,6 +152,8 @@ bool FS47DevFreeform::DevRun() const{return M&&M->Flow&&M->Flow->bDevRun;}
 void FS47DevFreeform::Tell(bool bStarted,const FString& Text,float Seconds)
 {
  bLastOk=bStarted;LastText=Text;
+ // TOM-1127-20: the same refusal twice within a second (a line run twice) shows once
+ if(S47TextFixOn()&&!bStarted){static double LastRefusal=-10;static FString LastWords;const double Now=FPlatformTime::Seconds();const bool bSame=LastWords==Text&&Now-LastRefusal<1.5;LastRefusal=Now;LastWords=Text;if(bSame){UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 refused (again): %s"),*Text);return;}}
  if(M&&M->UI)M->UI->Toast((bStarted?FString():FString(TEXT("Not started: ")))+Text,Seconds);
  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 %s: %s"),bStarted?TEXT("started"):TEXT("refused"),*Text);
 }
@@ -586,6 +590,14 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
  {
   const FString Said=S47SaroDisturbed::DevNow(M);
   Tell(Said.StartsWith(TEXT("Laid"))||Said.StartsWith(TEXT("Owed")),Said,8);
+ });
+ // TOM-1127-10 (S47SaroVisited): the next return to SARO lays two, whatever the night and the dice, after five seconds out of the building
+ E.AddFreeform(G,TEXT("Someone was here: next return"),TEXT("leave the building a few seconds and come back: a light or a door not as you left it (s47.saro.SomeoneWasHere)"),[this]
+ {
+  auto* F=Session();
+  FS47SaroMoved* Mv=F&&F->IndoorDread?F->IndoorDread->Moved():nullptr;
+  const FString Said=Mv?Mv->DevHere():FString(TEXT("Freeform in play only"));
+  Tell(Said.StartsWith(TEXT("Owed")),Said,8);
  });
  for(int32 Who=0;Who<3;++Who)
   E.AddFreeform(G,FString::Printf(TEXT("Lit room comes back: %s, the old house"),TakerNames[Who]),TEXT("03:12; a room once escaped from lights up again"),[this,Who]
@@ -1062,7 +1074,9 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
    auto* S=Session();if(!S||!S->FarmSite)return;
    S->TestAllowWake();S->FarmSite->ArmFarm(S->Clock());S->FarmSite->TestReadyVisit();
    if(!S->Rest()){Tell(false,TEXT("rest was refused: a recording is running, or something is close by"));return;}
-   Tell(true,FString::Printf(TEXT("You lay down at 22:00. Something woke you at %s."),*ClockText(S->Clock())),8);
+   // PLAY-1127-B (4): Rest() has said "Something woke you" itself; the entry only logs it
+   if(S47TextFixOn()){bLastOk=true;LastText=FString::Printf(TEXT("You lay down at 22:00. Something woke you at %s."),*ClockText(S->Clock()));UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 started: %s"),*LastText);}
+   else Tell(true,FString::Printf(TEXT("You lay down at 22:00. Something woke you at %s."),*ClockText(S->Clock())),8);
   });
  });
  E.AddFreeform(G,TEXT("Field test: roof listening"),TEXT("20:00, at the ladder; replaces this test run's case board if the case is not open"),[this]{StartFieldTest(0);});

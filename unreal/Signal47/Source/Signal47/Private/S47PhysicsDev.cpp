@@ -19,6 +19,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47TextFix.h"
 
 // F10, M5 (PHYSICS-20261108, SARO-COT): a stone off the ground, a hard throw at the station's outside wall and one at the control
 // room's wall (it has to stay on this side), the crate in both arms and heaved, the carton set down on the garage bench, a small one
@@ -194,6 +195,8 @@ void FS47DevFreeform::AddPhysics(FS47DevEvents& E)
 	});
 	E.AddFreeform(Group, TEXT("Draw a small one off with a stone"), TEXT("23:30 in the yard, low and still, lamp off: one of the small ones comes; a stone thrown off to the side, and it goes to where it landed"), [this, At, StoneInHand, Landed, Hands]
 	{
+		// TOM-1127-20: checked first; the move to the yard came before the refusal
+		if (S47TextFixOn() && !DevRun()) { Tell(false, TEXT("this needs a developer run, where nothing is saved")); return; }
 		At(23.5, -12.5, 14, [this, StoneInHand, Landed, Hands](FS47Handling* H)
 		{
 			if (!DevRun()) { Tell(false, TEXT("this needs a developer run, where nothing is saved")); return; }
@@ -276,6 +279,7 @@ void FS47DevFreeform::AddPhysics(FS47DevEvents& E)
 			});
 		});
 	});
+	E.NeedsDevRun(TEXT("Draw a small one off with a stone"));
 	// ---- the cot ----
 	const auto ByCot = [this, CotOf](double Hour, TFunction<void(FS47SaroCot&)> Then)
 	{
@@ -289,7 +293,13 @@ void FS47DevFreeform::AddPhysics(FS47DevEvents& E)
 	};
 	E.AddFreeform(Group, TEXT("The cot at SARO"), TEXT("where the cot stands, and what was measured at each place it could have gone"), [this, ByCot]
 	{
-		ByCot(10, [this](FS47SaroCot& C) { Tell(true, FString::Printf(TEXT("The cot: %s. %s"), *C.Place(), *FString::Join(C.Checks(), TEXT(" / "))), 12); });
+		ByCot(10, [this](FS47SaroCot& C)
+		{
+			// PLAY-1127-B (3): the checks already open with the place; say it once
+			TArray<FString> Rows = C.Checks();
+			if (S47TextFixOn()) { const FString Where = C.Place(); for (FString& R : Rows) if (R.StartsWith(Where)) { R = R.Mid(Where.Len()); R.RemoveFromStart(TEXT(":")); R.TrimStartInline(); } Rows.RemoveAll([](const FString& R) { return R.IsEmpty(); }); }
+			Tell(true, FString::Printf(TEXT("The cot: %s. %s"), *C.Place(), *FString::Join(Rows, TEXT(" / "))), 12);
+		});
 	});
 	E.AddFreeform(Group, TEXT("Sleep on the cot until morning"), TEXT("23:00 by the cot: lie down until 08:00, the same rest as OPS; the screen goes dark and comes back"), [this, ByCot]
 	{
