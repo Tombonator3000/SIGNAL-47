@@ -174,6 +174,35 @@ struct SIGNAL47_API FS47SaroHero
 		// channel), not the walk's and the plinth's edges under them (thin orange lines) nor the generator (washed pale);
 		// GenDim: the generator's pale concrete pad under the lamps, its colour times 1 - this
 		float FillWalls = 1.f, GenDim = .5f;
+		// ---- round 11 (27 Nov, the critics: the cone still a "CG shaft", a bright disc on the dish, streaks and tracks not seen from the
+		// hero frames, the annex's foot black, a thin orange line along it, the dusk frame untouched, an empty foreground; every one 0: as round 10) ----
+		// the cone as a gradient in mist. The yard's air is drawn on what stands behind it and not on the sky (the star sky takes no
+		// fog), so a strong cone stood on the dish behind the lamps as a bright disc and thin on the sky beside it.
+		// AirSoft: the cone in the yard's air (the even cone, its skirt, the wisps) thinner by this share;
+		// GlowCone: the cone drawn instead as soft glows under each yard head, turned to the eye (eight of them from the bowl down, wider
+		// and fainter as they go: no edge, the same on the sky as on the dish; their brightness), GlowConeLong metres long;
+		// LensGlare: the glare round the lens itself (one soft glow at the bowl, its brightness), LensGlareSize metres across
+		float AirSoft = .85f, GlowCone = .2f, GlowConeLong = 4.2f, LensGlare = .24f, LensGlareSize = 1.3f;
+		// (PocketTrim: the yard's own air pockets thinner by this share: what is left of the disc on the dish is the lamps' own light in them)
+		float PocketTrim = .6f;
+		// Mist: a low, thin ground mist over the ramp's foot, the lot and the ground before the annex (five flat local fog volumes that
+		// drift, times their number); MistDense its density at the ground, MistHigh metres to its top; MistLit: the lane head's pool
+		// on the ramp (RampPool) lights the air too, this much, so the mist under it glows and thins away from the lamp
+		float Mist = 1.f, MistDense = .45f, MistHigh = 1.2f, MistLit = 5.f;
+		// WallStreak: the rain streaks broader and longer (their noise up to 2.3 times as wide, most of them down to the lamp's field)
+		// and pale lime runs beside the dark ones, so they are seen from the hero frames; TrackMud: the tyre tracks as the yard's
+		// mud carried up the concrete (wider, unbroken, an earth colour a shade over the wet slab's)
+		float WallStreak = 1.f, TrackMud = .3f;
+		// LowFill: the lit ramp's bounce on the annex's lower wall, its plinth and the generator (a low, wide, shadowless source at
+		// the ramp's west side, times a wall pack's candela); LedgeDim: the plinths' top ledge under the wall packs, a few centimetres
+		// wide and lit from straight above (a thin orange line along the wall's foot), under a dark matte strip (its opacity)
+		float LowFill = .5f, LedgeDim = .9f;
+		// the sky's own light on the yard (a wide, shadowless, highlight-free source high over it; the sky itself is not touched):
+		// DuskSky candela at dusk in the dusk sky's lilac, NightSky by night in a deep blue; DuskGround: the ground's ochre is dimmed
+		// for the sodium lamps by night (OchreNight), this share less of that at dusk, while the sky still lights it
+		float DuskSky = 2000.f, NightSky = 1300.f, DuskGround = .7f;
+		// Fore: the night frame's foreground: more plants on the bare ground either side of the lane, dry scrub blown onto the tar, tufts in its edge (times their size; 0: none)
+		float Fore = 1.f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -206,6 +235,8 @@ struct SIGNAL47_API FS47SaroHero
 	static float PocketFalloff(const TCHAR* Spec);
 	/** Round 8, S47Lighting: the least source angle in degrees the sun and the dusk glow have while the eye is at SARO at dusk (0: none). */
 	static float DuskSoft();
+	/** Round 11: the dusk's share 0..1 (whole between a daylight of .08 and .25; 0 by day and by night), as Step found it. */
+	static float Dusk();
 	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
 	 *  bOn: the look on and the eye at SARO; Night, Wet 0..1; LampK: the station's wall packs' feed 0..1 and their candela at full. */
 	static void Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T);
