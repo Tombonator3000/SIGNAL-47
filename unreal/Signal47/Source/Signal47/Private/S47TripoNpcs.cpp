@@ -23,6 +23,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "CollisionQueryParams.h"
 #include "Misc/CommandLine.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TripoNpcs, Log, All);
@@ -79,6 +80,15 @@ namespace
  }
 }
 
+
+// BENCH-FLOAT-20261127 (Tom, 26 Nov: "gammel dame svever på benk i luften ... ved laundromat"): the exported bench (town:bench, its
+// box centred .40 m over the foot of the boards) and the old seated figure (world.town.woman, her origin at the seat) were placed for the
+// export's pavement, y 7.516; the town's ground is now its own (S47RoadTerrain with the sites' edits), so both stood about .4 m
+// over it, and the woman's feet were put .12 m over the figure's origin, a seat's height over the ground. 1: bench, old figure, hit box
+// stand on the ground there (a trace, the day's own ground as the fallback) and her feet are on it. 0: as before.
+static TAutoConsoleVariable<int32> CVarBenchGround(TEXT("s47.npc.BenchGround"), 1,
+ TEXT("BENCH-FLOAT-20261127: the laundromat bench and the woman on it stand on the town's ground (1), not where the export had them (0)."), ECVF_Default);
+
 struct FS47TripoNpcs::FState
 {
  struct FSlot
@@ -98,6 +108,9 @@ struct FS47TripoNpcs::FState
  struct FCow { int32 Herd=0, Index=0; TWeakObjectPtr<UStaticMeshComponent> Mesh; };
  TArray<FCow> Cows;
  bool bCowsBuilt=false;
+ // BENCH-FLOAT-20261127: the three nodes' own places as the export had them (local to the town group), the ground found and when.
+ struct FBenchNode { int32 Node = -1; FVector Home = FVector::ZeroVector; };
+ FBenchNode BenchNodes[3]; bool bBenchSeen = false; double BenchGroundY = 0, DayGroundY = 0; int32 BenchFrame = -1000; bool bBenchTraced = false, bBenchLogged = false;
 };
 
 FS47TripoNpcs::FS47TripoNpcs(US47Main* InM) : State(MakeUnique<FState>()), M(InM)
@@ -225,6 +238,55 @@ void FS47TripoNpcs::Update()
   Place(Slot, O.LocalToWorld(Offset), O.WorldQuaternion() * S47Three::Euler(0, bFlip ? PI : 0, 0), O.Shown());
   Mask(NodeComponent(O));
  };
+ // BENCH-FLOAT-20261127: bench, old figure and hit box onto the ground; her feet at the ground (BenchFeetY, three-space y; NaN: as before).
+ double BenchFeetY = std::numeric_limits<double>::quiet_NaN();
+ if (CVarBenchGround.GetValueOnGameThread() != 0 || State->bBenchSeen)
+ {
+  FState& St = *State;
+  if (!St.bBenchSeen)
+  {
+   const TCHAR* Paths[3] = { TEXT("world.town.proxies.bench"), TEXT("world.town.woman"), TEXT("world.town.proxies.woman") };
+   for (int32 K = 0; K < 3; ++K) { const FS47Obj O = W->Obj(Paths[K]); if (O) { St.BenchNodes[K].Node = O.I; St.BenchNodes[K].Home = W->Node(O.I) ? W->Node(O.I)->P : FVector::ZeroVector; } }
+   St.bBenchSeen = St.BenchNodes[0].Node >= 0 && St.BenchNodes[1].Node >= 0;
+  }
+  if (St.bBenchSeen && TownGroup)
+  {
+   const FVector Bench = St.BenchNodes[0].Home, Parent = TownGroup.WorldPosition();
+   const double BenchX = Parent.X + Bench.X, BenchZ = Parent.Z + Bench.Z, BoxHalf = .40, ExportedGround = Parent.Y + Bench.Y - BoxHalf;
+   const bool bOn = CVarBenchGround.GetValueOnGameThread() != 0;
+   double G = ExportedGround;
+   if (bOn)
+   {
+    // The day's own ground first; a trace down at the bench's spot (lowest hit within half a metre of it: the pavement, not the bench top)
+    // refines it once the ground's collision is in, and is looked for again every few seconds while it is not.
+    G = S47TownDay::GroundHeight(M, BenchX, BenchZ); St.DayGroundY = G;
+    const int32 Frame = int32(GFrameCounter);
+    if (!St.bBenchTraced && Frame - St.BenchFrame > 120)
+    {
+     St.BenchFrame = Frame;
+     TArray<FHitResult> Hits; FCollisionQueryParams Query(SCENE_QUERY_STAT(S47BenchGround), false);
+     if (UWorld* World = W->GetWorld())
+      if (World->LineTraceMultiByChannel(Hits, S47Three::ToUE(FVector(BenchX, G + .6, BenchZ)), S47Three::ToUE(FVector(BenchX, G - .5, BenchZ)), ECC_Visibility, Query))
+      {
+       double Low = TNumericLimits<double>::Max();
+       for (const FHitResult& H : Hits) if (H.bBlockingHit) Low = FMath::Min(Low, S47Three::ToThree(H.ImpactPoint).Y);
+       if (Low < TNumericLimits<double>::Max()) { St.BenchGroundY = Low; St.bBenchTraced = true; }
+      }
+    }
+    if (St.bBenchTraced && FMath::Abs(St.BenchGroundY - G) < .12) G = St.BenchGroundY; // (a hit further off is the bench's or her own)
+   }
+   const double Drop = G - ExportedGround; // negative: the ground is lower than the export had it
+   for (int32 K = 0; K < 3; ++K)
+    if (St.BenchNodes[K].Node >= 0) W->SetPosition(St.BenchNodes[K].Node, St.BenchNodes[K].Home + FVector(0, bOn ? Drop : 0., 0));
+   if (bOn) BenchFeetY = G;
+   if (bOn != St.bBenchLogged)
+   {
+    St.bBenchLogged = bOn;
+    UE_LOG(LogS47TripoNpcs, Display, TEXT("S47: bench ground: %s; the export's ground y %.3f, the town's %.3f (%s; day %.3f, trace %.3f), the bench and the woman moved %+.3f m"), bOn ? TEXT("on") : TEXT("off"), ExportedGround, G,
+     St.bBenchTraced ? TEXT("traced") : TEXT("the day's ground"), St.DayGroundY, St.BenchGroundY, bOn ? Drop : 0.);
+   }
+  }
+ }
  const bool bPlay = M->Mode == US47Main::EMode::Play;
  for (auto& Slot : State->Slots)
  {
@@ -232,7 +294,16 @@ void FS47TripoNpcs::Update()
   const FString& R = Slot.Role; Slot.bBound = false; C->SetVisibility(false);
   if (R == TEXT("patron")) OnObject(Slot, TEXT("world.diner.objs.driver"), FVector(0,.28,0), true);
   else if (R == TEXT("nora")) OnObject(Slot, TEXT("world.room6.objs.nora"), FVector::ZeroVector, true);
-  else if (R == TEXT("radio_woman")) OnObject(Slot, TEXT("world.town.woman"), FVector(0,.12,.02), true);
+  else if (R == TEXT("radio_woman"))
+  {
+   // BENCH-FLOAT-20261127: with the ground found her feet are on it (the seat's .12 m was the old figure's, not the bake's)
+   if (const FS47Obj O = W->Obj(TEXT("world.town.woman")); O && !FMath::IsNaN(BenchFeetY))
+   {
+    FVector At = O.LocalToWorld(FVector(0, .12, .02)); At.Y = BenchFeetY;
+    Place(Slot, At, O.WorldQuaternion() * S47Three::Euler(0, PI, 0), O.Shown()); Mask(NodeComponent(O));
+   }
+   else OnObject(Slot, TEXT("world.town.woman"), FVector(0,.12,.02), true);
+  }
   else if (R == TEXT("souvenir_man"))
   {
    const FS47Obj O = W->Obj(TEXT("world.town.smoker"));
