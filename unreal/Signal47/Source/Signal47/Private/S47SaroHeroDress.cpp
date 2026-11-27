@@ -678,6 +678,31 @@ namespace S47SaroHeroDressLocal
 					St.All.Add(C); ++St.Shrubs;
 				}
 			}
+			// round 7: earth banked against the ramp. Its west side meets the concrete walk; the east side and the foot's corners
+			// stood on the ground as a ruled slab. Long, Wide, High in metres; the bank's top a little under the ramp's own edge there.
+			if (UStaticMesh* Mound = T.Ramp > 0 && T.RampBank > 0 ? S47Fab1116::Mesh(S47Fab1116::EMesh::Mound) : nullptr)
+			{
+				const struct { double X, Z, Yaw, Long, Wide, High; } Banks[] = {
+					{ 13.55, 13.3, 86, 2.4, 1.5, .50 }, { 13.6, 15.0, 97, 2.2, 1.4, .32 }, { 13.45, 16.5, 80, 1.8, 1.2, .16 },
+					{ 13.0, 17.3, 20, 1.6, 1.1, .12 }, { 6.5, 17.5, 165, 1.5, 1.0, .10 } };
+				const FBoxSphereBounds MB = Mound->GetBounds();
+				int32 BankCount = 0;
+				for (const auto& B : Banks)
+				{
+					if (!OnGround(B.X, B.Z, 0)) continue;
+					UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+					C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Mound); C->SetupAttachment(Root); Quiet(C);
+					C->bAffectDistanceFieldLighting = false;
+					C->RegisterComponent();
+					const double K = FMath::Clamp(double(T.RampBank), .3, 2.);
+					// (the model pressed to the bank's size; a third of its height under the ground)
+					const FVector Scale(B.Long * K * 50. / FMath::Max(1., double(MB.BoxExtent.X)), B.Wide * K * 50. / FMath::Max(1., double(MB.BoxExtent.Y)), B.High * 1.5 * 50. / FMath::Max(1., double(MB.BoxExtent.Z)));
+					const double Low = (MB.Origin.Z - MB.BoxExtent.Z) * Scale.Z / 100.;
+					C->SetWorldTransform(FTransform(FRotator(0., B.Yaw, 0.), S47Three::ToUE(FVector(B.X, GroundY - Low - B.High * .5, B.Z)), Scale));
+					St.All.Add(C); ++St.Pieces; ++BankCount;
+				}
+				UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero dress: %d banks of earth against the ramp (the mound is %.1f by %.1f by %.1f m)"), BankCount, MB.BoxExtent.X / 50., MB.BoxExtent.Y / 50., MB.BoxExtent.Z / 50.);
+			}
 			// round 7: grit. The ochre patches lay the ground's colour flat, and the frames' lower third was empty: pebbles, small
 			// stones and dry grass strewn over the bare ground the two frames see (the dusk frame's left half, either side of the ramp).
 			if (T.Grit > 0)
@@ -782,7 +807,7 @@ void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float Lam
 	if (!W) return;
 	if (SSD::St.Web.Get() != W) { SSD::St = SSD::FState(); SSD::St.Web = W; }
 	const float Shape = T.EdgeSize * 3 + T.EdgeStep * 7 + T.EdgeStones * 11 + T.Props * 13 + (T.Window > 0 ? 17 : 0) + (T.SandShade > 0 || T.EdgeDust > 0 ? 19 : 0)
-		+ (T.Ramp > 0 ? 23 : 0) + T.RampLift * 1000 + T.RampDust * 29 + (T.Ochre > 0 ? 31 : 0) + T.Shrubs * 37 + T.ShrubShade * 41 + T.Grit * 43 + T.Roof * 47 + T.RampStains * 53 + (T.OchreVary > 0 ? 59 : 0);
+		+ (T.Ramp > 0 ? 23 : 0) + T.RampLift * 1000 + T.RampDust * 29 + (T.Ochre > 0 ? 31 : 0) + T.Shrubs * 37 + T.ShrubShade * 41 + T.Grit * 43 + T.Roof * 47 + T.RampStains * 53 + T.RampBank * 61 + (T.OchreVary > 0 ? 59 : 0);
 	if (SSD::St.bBuilt && (!bOn || Shape != SSD::St.ShapeKey)) SSD::Destroy();
 	if (!bOn) return;
 	if (!SSD::St.bBuilt)

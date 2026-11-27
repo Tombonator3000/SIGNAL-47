@@ -78,6 +78,11 @@ struct SIGNAL47_API FS47SaroHero
 		// RampStains: debris decals on the ramp and on the tar at its foot (the lot's own FAB decals). 0, the default: none. The
 		// critic read them as pale stickers on the wet concrete under the lamp; 1 lays them for another try.
 		float RampStains = 0.f;
+		// RampBank: low banks of earth and rock against the ramp's east side and its foot's corners (the FAB mound, pressed flat),
+		// so the slab stands in the ground and not on it (times their size). 0, the default: none. Tried at 1 (round-7 picture
+		// tried-rampbank-*): the mound is a red rock 20 cm high and, pressed to a bank's height, stands as jagged red ridges
+		// against the ochre ground. It needs a soil model of its own.
+		float RampBank = 0.f;
 		float RampPool = .45f, RampPoolCone = 64.f, RampPoolReach = 26.f;
 		// the bare ground round the lots in ochre (it read grey-lilac under the dusk sky): the shade decals' colour from damp earth
 		// (0) to ochre (1), OchreTone times its lightness, and their cover OchreShade in place of SandShade. Local decals only: the
