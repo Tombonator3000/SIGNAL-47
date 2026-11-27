@@ -25,6 +25,7 @@
 #include "S47Rhythm.h"
 #include "S47Story.h"
 #include "S47UI.h"
+#include "S47TextFix.h"
 #include "S47Json.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/FileHelper.h"
@@ -169,7 +170,9 @@ FS47FreeformSession::FErrand FS47FreeformSession::ErrandNow() const
   E.Full=Full;
   E.Short=FString::Printf(TEXT("%s."),*Title.ToUpper());
   if(E.Short.Len()>32)E.Short=TEXT("TONIGHT'S BUSINESS ON THE MAP.");
-  E.Dale=FString::Printf(TEXT("You've got business at %s tonight. See to it before the watch."),*Title);
+  // PLAY-1127-B (1): the title is a place only when the mission has a map mark; a row's own words ("Listen for a fix") are a job, not a place
+  if(S47TextFixOn()&&!bMark)E.Dale=FString::Printf(TEXT("Job for tonight: %s. See to it before the watch."),*Title.TrimStartAndEnd().Left(40).ToLower());
+  else E.Dale=FString::Printf(TEXT("You've got business at %s tonight. See to it before the watch."),*Title);
   return E;
   }
  }

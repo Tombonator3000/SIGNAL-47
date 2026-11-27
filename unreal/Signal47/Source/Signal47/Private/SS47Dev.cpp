@@ -291,7 +291,7 @@ void SS47Dev::RebuildLines()
 			Group = D.Group;
 			LineBox->AddSlot().AutoHeight().Padding(Pad(0, i ? 12 : 0, 0, 2))[SNew(STextBlock).Text(FText::FromString(Group.ToUpper())).Font(Term(20, 2)).ColorAndOpacity(AmberDim())];
 		}
-		TSharedRef<SWidget> Row = SNew(SS47MenuItem).Label(D.Label).Px(26).Spacing(1).Pad(FMargin(12, 0, 14, 0)).bArrow(true)
+		TSharedRef<SWidget> Row = SNew(SS47MenuItem).Label(D.bLocked ? D.Label + TEXT(" (needs a test run)") : D.Label).Usable(!D.bLocked).Px(26).Spacing(1).Pad(FMargin(12, 0, 14, 0)).bArrow(true)
 			.Selected_Lambda([this, i] { return Pane == 1 && LineSel == i; })
 			.OnHover([this, i] { LineSel = i; Pane = 1; })
 			.OnClick([this, i] { LineSel = i; Pane = 1; Choose(); });

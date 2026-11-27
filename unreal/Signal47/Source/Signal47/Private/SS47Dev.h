@@ -10,7 +10,7 @@
 // groups under eight headings, with what was used last on top. Right: the lines of the group the cursor is on, and under them
 // the whole note of the selected line. Typing searches every line at once (any words, any case) and shows the search where it
 // is typed; the left pane then lists the groups that have a match. The screen opens where it was left.
-struct FS47DevEntry { FString Group, Label, Note; TFunction<void()> Fn; };
+struct FS47DevEntry { FString Group, Label, Note; TFunction<void()> Fn; bool bLocked = false; }; // bLocked (TOM-1127-20): needs a developer run, shown greyed
 
 class SS47Dev : public SCompoundWidget
 {

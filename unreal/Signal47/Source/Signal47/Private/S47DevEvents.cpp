@@ -9,6 +9,7 @@
 #include "S47HighwayUfo.h"
 #include "S47FreeformDirector.h"
 #include "S47Main.h"
+#include "S47TextFix.h"
 #include "S47Story.h"
 #include "S47UI.h"
 #include "S47Audio.h"
@@ -52,6 +53,11 @@ void FS47DevEvents::Add(const FString& Group, const FString& Label, const FStrin
  List.Add({ Group, Label, Note, MoveTemp(Fn) });
 }
 
+void FS47DevEvents::NeedsDevRun(const FString& Label)
+{
+ for (FEvent& Ev : List) if (Ev.Label == Label) Ev.bNeedsDev = true;
+}
+
 void FS47DevEvents::AddFreeform(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn)
 {
  List.Add({ Group, Label, Note, MoveTemp(Fn), true });
@@ -67,7 +73,7 @@ void FS47DevEvents::AddBuiltIn()
  // Freeform's first: in a Freeform night those are the lines asked for, in the order the night has them.
  FreeformLines = MakeShared<FS47DevFreeform>(M);
  FreeformLines->AddEntries(*this);
- const auto Say = [this](const FString& What) { if (M && M->UI) M->UI->Toast(TEXT("Developer event: ") + What, 3); UE_LOG(LogS47DevEvents, Display, TEXT("S47: developer event %s"), *What); };
+ const auto Say = [this](const FString& What) { if (M && M->UI && (!S47TextFixOn() || (M->Flow && M->Flow->bDevRun))) M->UI->Toast(TEXT("Developer event: ") + What, 3); UE_LOG(LogS47DevEvents, Display, TEXT("S47: developer event %s"), *What); };
  Add(TEXT("Station"), TEXT("SARO wall check"), TEXT("WORLD-04 (N1110): are the office walls drawing? Logs the room pieces; the same is logged around every Rest"), [this, Say] { Say(S47SaroWallWatch::Check(M)); });
  // ---- aliens ----
  // Pale: the label reads as it did so far (and Label.StartsWith "Pale" keeps its picture in the contract below).
@@ -192,6 +198,13 @@ void FS47DevEvents::Open()
   const TFunction<void()> Fn = Ev.Fn;
   const FString Group = Ev.Group;
   // A line that opens this menu again (a setting being cycled) comes back to its own group, not the front page.
+  // TOM-1127-20: a line that needs a developer run is locked in a normal game; choosing it says why and moves nothing
+  const bool bLocked = Ev.bNeedsDev && S47TextFixOn() && !(M->Flow && M->Flow->bDevRun);
+  if (bLocked)
+  {
+   E.Add({ Ev.Group, Ev.Label, Ev.Note, [this] { if (M && M->UI) M->UI->Toast(TEXT("Locked: this needs a developer run, where nothing is saved. F10, Run the night, Go to a test run."), 4); }, true });
+   continue;
+  }
   E.Add({ Ev.Group, Ev.Label, Ev.Note, [this, Fn, Group] { if (M && M->UI) M->UI->Close(true); ReopenGroup = Group; if (Fn) Fn(); ReopenGroup.Empty(); } });
  }
  const FString Line = FreeformLines && bFree ? FreeformLines->MenuNote() : FString(TEXT("Developer previews and live encounter controls. Check each entry before starting."));

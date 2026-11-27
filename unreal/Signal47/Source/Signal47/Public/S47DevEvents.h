@@ -16,10 +16,12 @@ class SIGNAL47_API FS47DevEvents
 {
 public:
  // bFreeform: only offered in a Freeform night, and left out of the Story contract below.
- struct FEvent { FString Group, Label, Note; TFunction<void()> Fn; bool bFreeform=false; };
+ struct FEvent { FString Group, Label, Note; TFunction<void()> Fn; bool bFreeform=false; bool bNeedsDev=false; };
  explicit FS47DevEvents(US47Main* InM);
  void Add(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn);
  void AddFreeform(const FString& Group, const FString& Label, const FString& Note, TFunction<void()> Fn);
+ // TOM-1127-20: marks a line that only works in a developer run; a normal game shows it locked, and choosing it refuses before anything moves
+ void NeedsDevRun(const FString& Label);
  // Renames a line in place, for a line that says what it is set to now.
  void Relabel(const FString& OldLabel, const FString& NewLabel);
  void Open();

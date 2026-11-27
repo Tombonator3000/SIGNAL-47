@@ -16,6 +16,8 @@
 #include "S47FreeformDirector.h"
 #include "S47FreeformWorld.h"
 #include "S47Main.h"
+#include "S47Flow.h"
+#include "S47TextFix.h"
 #include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
@@ -931,7 +933,8 @@ void FS47Attention::AddDevLines()
   {
    FS47Attention* A=Main->Freeform&&Main->Freeform->Attention?Main->Freeform->Attention.Get():nullptr;
    const FString Said=A?Fn(*A):FString(TEXT("Freeform only"));
-   if(Main->UI)Main->UI->Toast(TEXT("Developer event: ")+Said,5);
+   UE_LOG(LogTemp,Display,TEXT("S47: developer event %s"),*Said);
+   if(Main->UI&&(!S47TextFixOn()||(Main->Flow&&Main->Flow->bDevRun)))Main->UI->Toast(TEXT("Developer event: ")+Said,5);
   });
  };
  Line(TEXT("Where the attention stands"),TEXT("the hidden number, its tier, the sabotage and the visit"),[](FS47Attention& A){return A.Status();});
