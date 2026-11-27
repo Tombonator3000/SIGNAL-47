@@ -545,7 +545,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		// by Size/H so the density at a height above the ground is what it was with the Z scale (the falloff is per unit-sphere radius).
 		const float Size = FMath::Max(P.R, P.H);
 		F->SetWorldScale3D(FVector(Size / 5.f));
-		F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / FMath::Max(P.H, 1.f));
+		F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / FMath::Max(P.H, 1.f) * (HeroK > 0 ? FS47SaroHero::PocketFalloff(*P.Spec) : 1.f)); // (SARO-HERO round 9: the yard's pockets thin less toward the lamp)
 		F->SetFogPhaseG(FMath::Clamp(CvPocketPhase.GetValueOnGameThread(), 0.f, .95f));
 		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f), Rd = P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);

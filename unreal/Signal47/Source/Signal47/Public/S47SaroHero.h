@@ -129,6 +129,25 @@ struct SIGNAL47_API FS47SaroHero
 		// the truck ramp's ruler-straight sides: banks of the yard's earth against them (a mesh made in code, the ground's own
 		// shade decals over it; RampSoilTone times its earth colour). The FAB mound (RampBank) stays off.
 		float RampSoil = 1.f, RampSoilTone = 1.f;
+		// ---- round 9 (27 Nov, Tom: «det mangler lyskjegler med dis i over bilen ved gatelysene»; every one 0: as round 8) ----
+		// the yard heads' cone in the air: a shadowless cone straight down from each bowl that is nearly all air light (two hundredths
+		// of the lamp's candela on the ground, its light in the air AirCone times the lamp's own, the lane's head counted before its
+		// LaneTrim so the four cones are alike), AirConeAngle degrees to its edge,
+		// AirConeReach metres long (a little over the lamp's height: the cone fades toward the ground and the truck under the
+		// lane's head is not washed out). It lies in the yard's own pockets only: the wall packs' air and the highway's heads are as round 8.
+		float AirCone = 6.f, AirConeAngle = 46.f, AirConeReach = 6.f;
+		// (AirBack: the three heads between the buildings, behind the truck in the night picture, have their cones at this share
+		// of the lane head's, so the lane is a row of lit pools and not one lamp; 0: the lane's head alone)
+		float AirBack = .5f;
+		// (AirEven 0..1: the yard pockets' air thins less toward the lamp, so the cone is drawn from the bowl down and not only at
+		// the ground; the pocket's top stays where it was, half a metre over the lamp, and the sky over it is not in it)
+		float AirEven = 1.f;
+		// the glow in the air round each yard head's lens: a point of air light at the bowl (LensHalo times the lamp's own light in
+		// the air, LensHaloReach metres round it; nothing of it on the ground)
+		float LensHalo = 1.f, LensHaloReach = 1.5f;
+		// the wet lane, pad and ramp shinier (0..1): the wet roughness of the asphalt, the slab and the ramp down by up to half, the
+		// dust sheet thinner, more standing water, and the lamps' streak stronger
+		float Gloss = .7f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -157,6 +176,8 @@ struct SIGNAL47_API FS47SaroHero
 	static bool LiftAir(const class ULocalLightComponent* L);
 	/** Round 8, S47LampLift: what a lamp's light in the air (its volumetric scattering) is times (a SARO wall pack's with the look on; else 1). */
 	static float LampAir(const class ULightComponent* L);
+	/** Round 9, S47Atmos::StepPockets: a pocket's height falloff times this (the yard's pockets with the look on; else 1). */
+	static float PocketFalloff(const TCHAR* Spec);
 	/** Round 8, S47Lighting: the least source angle in degrees the sun and the dusk glow have while the eye is at SARO at dusk (0: none). */
 	static float DuskSoft();
 	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
