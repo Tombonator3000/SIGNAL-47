@@ -31,6 +31,11 @@ namespace
   TEXT("CASES-WARD-20261124: 1 Dr. Ward's Monday note ends with her five conditions as plain lines (questions carried through, one from out on the land, owed on the sheet, cards filed, and the rest as thin, fair or sound). 0 as before."));
  TAutoConsoleVariable<int32> CVarOriginalsEarly(TEXT("s47.ward.OriginalsEarly"),1,
   TEXT("CASES-WARD-20261124: 1 MERIDIAN / ROUTING 7's telex comes at the turn into week three, not after the assessment, and from then on each original filed at the binder is sent up with the weekly report (paid, counts for Dr. Ward) or kept at the station (not paid, counted as kept). 0 as before."));
+ // TOM-1127-23 (Tom 27 Nov, DECISIONS «30-nattershistorien, runde 2» (4)): ROUTING 7 on day 16, and its point 4 after the credits.
+ TAutoConsoleVariable<int32> CVarRouting16(TEXT("s47.story.Routing16"),1,
+  TEXT("TOM-1127-23: 1 ROUTING 7's early telex (s47.ward.OriginalsEarly) on day 16 at 08:00, the morning after night 15's light outside the house. 0 = day 15, as before."));
+ TAutoConsoleVariable<int32> CVarPart4After(TEXT("s47.story.Part4After"),1,
+  TEXT("TOM-1127-23: 1 ROUTING 7's point 4 (April 1 to 13, kept back by s47.tension.Credits) comes after the end credits: the credits roll after the assessment night without waiting for it, and point 4 is on the telex the morning after the roll, once Continue has taken the player back in. 0 = as before: the morning after the letter, the credits waiting until it is read."));
  IConsoleVariable* const* Vars()
  {
   static IConsoleVariable* const All[4]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable(),CVarWardLedger.AsVariable(),CVarOriginalsEarly.AsVariable()};
@@ -294,6 +299,8 @@ void FS47FreeformSession::AskOriginalRoute()
 // ---------------------------------------------------------------- Dr. Ward: the ledger, ROUTING 7 at week three
 bool FS47Predecessor::LedgerOn(){return S47CasesWard::On(S47CasesWard::ESwitch::Ledger);}
 bool FS47Predecessor::OriginalsEarlyOn(){return S47CasesWard::On(S47CasesWard::ESwitch::OriginalsEarly);}
+bool FS47Predecessor::Routing16On(){return CVarRouting16.GetValueOnAnyThread()!=0;}
+bool FS47Predecessor::Part4AfterOn(){return CVarPart4After.GetValueOnAnyThread()!=0;}
 // STANDING-20261124 (s47.econ.EvidenceStanding): the evidence can carry the record well past what she needs: "strong" at twice it
 const TCHAR* FS47Predecessor::PointsWord(int32 P){return P*2<PointsToStay?TEXT("thin"):P<PointsToStay?TEXT("fair"):FS47FreeformSession::EvidenceStanding()&&P>=2*PointsToStay?TEXT("strong"):TEXT("sound");}
 FString FS47Predecessor::LedgerText(const FTally& C)
@@ -341,14 +348,14 @@ void FS47Predecessor::StepEarlyRouting()
  if(!M||!M->Freeform)return;
  auto& F=*M->Freeform;
  const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
- if(!EarlyRoutingDue(OriginalsEarlyOn(),Outcome,EarlyRouted()||Seen.Contains(TEXT("routing7")),F.Day(),OpensDay,Hour))return;
+ if(!EarlyRoutingDue(OriginalsEarlyOn(),Outcome,EarlyRouted()||Seen.Contains(TEXT("routing7")),F.Day(),OpensDay,Hour,Routing16On()))return; // TOM-1127-23: day 16
  const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
  const bool bSplit=S47Tension::CreditsOn(); // TENSION-20261127 slice 1b: April 1 to 13 after the assessment
  if(!F.QueueTelex(EarlyRoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),EarlyRoutingText(Check,DateText(AssessDay),bSplit)))return;
  // Once: the telex after the assessment is then not sent a second time (RoutingDue, and the credits' RoutingRead, go by "routing7").
  Seen.Add(TEXT("routing7-early"));Seen.Add(TEXT("routing7"));
  if(bSplit)Seen.Add(TEXT("routing7-split")); // owed its point 4 after the assessment (StepAfterAssess), whatever the switch says then
- UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex at the turn into week three (check %d), day %d"),Check,F.Day());
+ UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex at the turn into week three (check %d), day %d (s47.story.Routing16 %d)"),Check,F.Day(),Routing16On()?1:0);
  M->RequestAutosave();
 }
 
@@ -526,6 +533,17 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
  Check(Decide(Kept)==EOutcome::ClosedOriginals&&Decide(FTally())==EOutcome::ClosedNothing,TEXT("CASES-WARD: originals kept at the station are the station's originals for the closing; none is as before"));
  Check(EarlyRoutingDue(true,EOutcome::None,false,15,1,8)&&!EarlyRoutingDue(true,EOutcome::None,false,14,1,9)&&!EarlyRoutingDue(false,EOutcome::None,false,15,1,9)&&!EarlyRoutingDue(true,EOutcome::Stays,false,31,1,9)&&!EarlyRoutingDue(true,EOutcome::None,true,16,1,9)&&!EarlyRoutingDue(true,EOutcome::None,false,15,1,7.5),
   TEXT("CASES-WARD: s47.ward.OriginalsEarly: ROUTING 7's telex from day 15 at 08:00, once, never after the verdict"));
+ Check(EarlyRoutingDue(true,EOutcome::None,false,16,1,8,true)&&!EarlyRoutingDue(true,EOutcome::None,false,15,1,9,true)&&!EarlyRoutingDue(true,EOutcome::None,false,16,1,7.5,true)&&!EarlyRoutingDue(true,EOutcome::None,true,17,1,9,true)
+  &&!EarlyRoutingDue(true,EOutcome::Stays,false,31,1,9,true)&&EarlyRoutingDue(true,EOutcome::None,false,15,1,8,false)&&EarlyRoutingLead(true)==15&&EarlyRoutingLead(false)==14,
+  TEXT("TOM-1127-23: s47.story.Routing16 1 (the default): ROUTING 7's early telex from day 16 at 08:00, not day 15; 0 = day 15 as before"));
+ {
+  // TOM-1127-23 (s47.story.Part4After): split, letter read day 30, credits seen day 31: point 4 not before the roll, not on its day,
+  // the morning after (day 32, 08:00), once; the credits do not wait for it. Off: they wait, as before. Not split: never owed.
+  bool bFlow=!Part4AfterCreditsDue(true,false,true,false,0,31,9)&&!Part4AfterCreditsDue(true,false,true,true,31,31,12)&&Part4AfterCreditsDue(true,false,true,true,31,32,8)
+   &&!Part4AfterCreditsDue(true,false,true,true,31,32,7.5)&&!Part4AfterCreditsDue(true,true,true,true,31,32,9)&&!Part4AfterCreditsDue(false,false,true,true,31,32,9)&&!Part4AfterCreditsDue(true,false,false,true,31,32,9);
+  bFlow&=!CreditsWaitForPart4(true,true)&&CreditsWaitForPart4(true,false)&&!CreditsWaitForPart4(false,false)&&!CreditsWaitForPart4(false,true);
+  Check(bFlow,TEXT("TOM-1127-23: s47.story.Part4After 1: the credits roll without waiting for ROUTING 7's point 4, which comes the morning after the roll, once; 0 = as before"));
+ }
  {
   // TENSION-20261127 slice 1b: split, the early telex keeps April 1 to 13 back and numbers on; point 4 comes after the verdict.
   const FString Split=EarlyRoutingText(3,TEXT("Friday, May 30"),true),Whole=EarlyRoutingText(3,TEXT("Friday, May 30"),false);

@@ -252,7 +252,7 @@ int32 FS47Predecessor::Known() const
 void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
 {
  Stop();Life=MakeShared<uint8>(0);
- Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
+ Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;CreditsDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
  if(Saved.IsValid())
@@ -285,6 +285,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
   bLegacyRead=Outcome!=EOutcome::None&&!Saved->HasField(TEXT("outcomeRead"));
   // LOOP-R12A-20261117: the day the letter was read; a save from before, read already, counts its assessment day
   ReadDay=FMath::Clamp(S47J::Int(Saved,TEXT("readDay")),0,36500);if(ReadDay<=0&&bOutcomeRead)ReadDay=AssessDay;if(!bOutcomeRead)ReadDay=0;
+  CreditsDay=FMath::Clamp(S47J::Int(Saved,TEXT("creditsDay")),0,36500); // TOM-1127-23 (optional; an older save's seen credits: StepAfterAssess)
   // A "Not yet" from before M7 moved only the day (critic round 5): the times taken it gave the nights back at are taken on the first
   // Step, so that it is not undone the next morning.
   bLegacyReprieve=!Saved->HasField(TEXT("reprieve"))&&Outcome==EOutcome::None&&AssessDay>FirstAssessDay();
@@ -349,6 +350,7 @@ S47J::FObj FS47Predecessor::Save() const
  if(KeptDay>0)S47J::Set(O,TEXT("keptDay"),KeptDay);
  if(Outcome!=EOutcome::None)S47J::Set(O,TEXT("outcomeRead"),bOutcomeRead);
  if(ReadDay>0)S47J::Set(O,TEXT("readDay"),ReadDay); // LOOP-R12A-20261117 (optional)
+ if(CreditsDay>0)S47J::Set(O,TEXT("creditsDay"),CreditsDay); // TOM-1127-23 (optional)
  if(LateBulletinDay>0)S47J::Set(O,TEXT("bulletin"),LateBulletinDay);
  if(LateThermosDay>0)S47J::Set(O,TEXT("thermosDay"),LateThermosDay);
  if(LatePostDay>0)S47J::Set(O,TEXT("postDay"),LatePostDay);
@@ -1738,12 +1740,18 @@ void FS47Predecessor::StepAfterAssess()
  }
  // TENSION-20261127 slice 1b (STORY_ANALYSE T5): the early telex of day 15 went without April 1 to 13; its point 4 comes now, the morning
  // after the letter was read, as its own telex. Owed once it was split, whatever the switch says now; the credits wait for it (below).
+ // TOM-1127-23 (s47.story.Part4After 1): instead the morning after the end credits were seen, as a sting after Continue; the credits
+ // do not wait for it. An older save that saw its credits before the day was kept counts from the day it loads.
  const bool bSplit=Seen.Contains(TEXT("routing7-split"));
- if(S47Tension::Part4Due(bSplit,Seen.Contains(TEXT("routing7-part4")),Outcome!=EOutcome::None&&Outcome!=EOutcome::Gone,bOutcomeRead,ReadDay,F.Day(),Hour)
+ const bool bAfterRoll=Part4AfterOn();
+ if(Seen.Contains(TEXT("end-credits"))&&CreditsDay<=0)CreditsDay=F.Day();
+ const bool bPart4Sent=Seen.Contains(TEXT("routing7-part4")),bOutcomeLive=Outcome!=EOutcome::None&&Outcome!=EOutcome::Gone;
+ if((bAfterRoll?Part4AfterCreditsDue(bSplit,bPart4Sent,bOutcomeLive,Seen.Contains(TEXT("end-credits")),CreditsDay,F.Day(),Hour)
+   :S47Tension::Part4Due(bSplit,bPart4Sent,bOutcomeLive,bOutcomeRead,ReadDay,F.Day(),Hour))
   &&F.QueueTelex(Part4Doc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),Part4Text(Outcome,DateText(AssessDay))))
  {
   Seen.Add(TEXT("routing7-part4"));
-  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's point 4 after the assessment (%s), day %d"),NameOf(Outcome),F.Day());
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's point 4 %s (%s), day %d"),bAfterRoll?TEXT("after the end credits (s47.story.Part4After)"):TEXT("after the assessment"),NameOf(Outcome),F.Day());
   M->RequestAutosave();
  }
  // The credits: at a calm moment at the station, by day; kept open, after Dale's run of the array (StepKept), not over it.
@@ -1751,15 +1759,21 @@ void FS47Predecessor::StepAfterAssess()
  // The roll has ended: its Continue page, here and not from inside its own Tick (review, round 12a).
  // LOOP-R13B-20261117: seen only now, at the roll's end (a pause over it rolls it again); never over the pause menu.
  if(CreditsScoreDue(bScorePausedByCredits,Ending.IsValid(),M->bPausedByMenu)){bScorePausedByCredits=false;if(M->Score)M->Score->Pause(false);}
- if(bCreditsEnded&&!M->bPausedByMenu){bCreditsEnded=false;Seen.Add(TEXT("end-credits"));M->RequestAutosave(true);AfterCredits();return;}
+ if(bCreditsEnded&&!M->bPausedByMenu){bCreditsEnded=false;CreditsSeen();M->RequestAutosave(true);AfterCredits();return;}
  if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
  // TENSION-20261127 slice 1b (STORY_ANALYSE T1): the credits only after the assessment night (the crew's leaving on night 30 is the
  // climax, not something after the roll), and once ROUTING 7's point 4 is read when it was kept back.
- const bool bRouted=RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day())&&(!bSplit||RoutingRead(Seen.Contains(TEXT("routing7-part4")),F.OnTelex(Part4Doc()),ReadDay,F.Day()));
+ // TOM-1127-23 (s47.story.Part4After): not when point 4 comes after the roll.
+ const bool bRouted=RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day())&&(!CreditsWaitForPart4(bSplit,bAfterRoll)||RoutingRead(Seen.Contains(TEXT("routing7-part4")),F.OnTelex(Part4Doc()),ReadDay,F.Day()));
  const bool bAfterNight=S47Tension::CreditsAfterNight(S47Tension::CreditsOn(),F.Day(),AssessDay,S47AlienAgenda::LastNight);
  if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,bRouted,bAtSaro,Hour,bCalm&&bAfterNight))RollCredits();
+}
+void FS47Predecessor::CreditsSeen()
+{
+ Seen.Add(TEXT("end-credits"));
+ if(CreditsDay<=0&&M&&M->Freeform)CreditsDay=M->Freeform->Day(); // TOM-1127-23: ROUTING 7's point 4 the morning after (s47.story.Part4After)
 }
 void FS47Predecessor::RollCredits()
 {
@@ -1779,7 +1793,7 @@ void FS47Predecessor::RollCredits()
   if(Ending.IsValid())Ending->Dispose();Ending.Reset();
   if(M&&M->Audio)M->Audio->Stop(TEXT("ff-credits"),2.f);
   const bool bPaused=M&&M->bPausedByMenu;
-  if(!bCreditsEnded&&CreditsClosedSeen(false,bPaused)&&!Seen.Contains(TEXT("end-credits"))){Seen.Add(TEXT("end-credits"));if(M)M->RequestAutosave(true);}
+  if(!bCreditsEnded&&CreditsClosedSeen(false,bPaused)&&!Seen.Contains(TEXT("end-credits"))){CreditsSeen();if(M)M->RequestAutosave(true);}
   // The pause menu over the roll keeps the score paused; its Resume lets it go.
   if(M&&M->Score&&CreditsScoreResumes(bPaused)){M->Score->Pause(false);bScorePausedByCredits=false;}
  });
@@ -2768,7 +2782,12 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   const bool bSave=Unread.ReadDay==0&&!Unread.Save()->HasField(TEXT("readDay"))&&ReadNow.ReadDay==31&&S47J::Int(ReadNow.Save(),TEXT("readDay"))==31&&ReadOld.ReadDay==30;
   const bool bUnlock=!S47Unlocks::AssessUnlockDue(Unread.OutcomeRead(),false,false)&&S47Unlocks::AssessUnlockDue(ReadNow.OutcomeRead(),false,false)&&S47Unlocks::AssessUnlockDue(ReadOld.OutcomeRead(),false,false);
   Check(bSave&&bUnlock,TEXT("LOOP-R12A: the day the letter was read survives a Continue (an older save: its assessment day); INVASION unlocks only once it is read"));
-  Unread.Stop();ReadNow.Stop();ReadOld.Stop();
+  // TOM-1127-23: the day the credits were seen survives a Continue; an older save has none (StepAfterAssess counts its load day)
+  auto WithCredits=Make(true,true);S47J::Set(WithCredits,TEXT("creditsDay"),31);
+  FS47Predecessor Rolled(nullptr);Rolled.Begin(S47J::Read(S47J::Write(WithCredits)),false,32);
+  Check(Rolled.CreditsDay==31&&S47J::Int(Rolled.Save(),TEXT("creditsDay"))==31&&ReadNow.CreditsDay==0&&!ReadNow.Save()->HasField(TEXT("creditsDay")),
+   TEXT("TOM-1127-23: the day the end credits were seen survives a Continue (ROUTING 7's point 4 the morning after); an older save loads without it"));
+  Rolled.Stop();Unread.Stop();ReadNow.Stop();ReadOld.Stop();
  }
  // LOOP-R10A (9): a desk-stayer on the big night (its seeded hour, FS47Happenings::BigPlanFor) hears his empty channel once, at the
  // hour his bench goes empty (0.75 h before), stepped a minute at a time as StepDale asks; away from the desk, not at all.

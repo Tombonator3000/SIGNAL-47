@@ -149,16 +149,27 @@ public:
  // it in the week ("Mostly on the strength of what came in from the land."); empty with the switch off.
  static int32 EvidencePoints(const FTally& T);
  static FString MovedLine(int32 WeekMarks);
- // s47.ward.OriginalsEarly: ROUTING 7's telex at the turn into week three (day 15), worded without the verdict; after it, the
+ // s47.ward.OriginalsEarly: ROUTING 7's telex at the turn into week three (day 15; day 16 with s47.story.Routing16), worded without the verdict; after it, the
  // originals are a choice (FS47FreeformSession::OriginalChoiceLive), and the telex after the assessment is not sent again.
  static bool OriginalsEarlyOn();
  static const TCHAR* EarlyRoutingDoc(){return TEXT("telex-routing7-early");}
- static bool EarlyRoutingDue(bool bOn,EOutcome O,bool bSent,int32 Today,int32 OpensOn,double Hour){return bOn&&O==EOutcome::None&&!bSent&&Today>=OpensOn+14&&Hour>=8;}
+ // TOM-1127-23 (Tom 27 Nov, 30-nattershistorien runde 2): s47.story.Routing16 (1) the early telex on day 16 (OpensOn+15), so the
+ // middle of the month is one picture (night 15 the light outside the house, day 16 ROUTING 7); 0 = day 15 (OpensOn+14), as before.
+ static bool Routing16On();
+ static int32 EarlyRoutingLead(bool bDay16){return bDay16?15:14;}
+ static bool EarlyRoutingDue(bool bOn,EOutcome O,bool bSent,int32 Today,int32 OpensOn,double Hour,bool bDay16=false){return bOn&&O==EOutcome::None&&!bSent&&Today>=OpensOn+EarlyRoutingLead(bDay16)&&Hour>=8;}
  // TENSION-20261127 slice 1b (s47.tension.Credits, STORY_ANALYSE T5): bSplit leaves point 4 (April 1 to 13) out; it comes after the
  // assessment as its own telex (Part4Doc, Part4Text), the morning after the letter was read. Sent so, "routing7-split" is in Seen.
  static FString EarlyRoutingText(int32 Check,const FString& AssessOn,bool bSplit=false);
  static const TCHAR* Part4Doc(){return TEXT("telex-routing7-part4");}
  static FString Part4Text(EOutcome O,const FString& AssessOn);
+ // TOM-1127-23: s47.story.Part4After (1) point 4 comes AFTER the end credits: the credits no longer wait for it (they roll after the
+ // assessment night as s47.tension.Credits has them), and point 4 is queued the morning after the roll was seen (CreditsDay), as a
+ // sting once Continue has taken the player back into the game. 0 = as before: the morning after the letter, the credits waiting for it.
+ static bool Part4AfterOn();
+ static bool Part4AfterCreditsDue(bool bSplit,bool bSent,bool bOutcomeLive,bool bCreditsSeen,int32 CreditsOn,int32 Today,double Hour){return bSplit&&!bSent&&bOutcomeLive&&bCreditsSeen&&CreditsOn>0&&Today>CreditsOn&&Hour>=8;}
+ // The credits wait for point 4 only when it was kept back and does not come after them.
+ static bool CreditsWaitForPart4(bool bSplit,bool bAfterRoll){return bSplit&&!bAfterRoll;}
  // One or two sentences for the letter and the page after the credits: sent up, kept, or both. Empty before the early telex.
  static FString OriginalsSaid(int32 Sent,int32 Kept,bool bAfter);
  bool EarlyRouted() const{return Seen.Contains(TEXT("routing7-early"));}
@@ -388,6 +399,8 @@ private:
  int32 TakenAtReprieve=0,GoneNoticed=0,KeptDay=0;
  bool bOutcomeRead=false;
  int32 ReadDay=0; // LOOP-R12A-20261117
+ int32 CreditsDay=0; // TOM-1127-23: the day the end credits were seen (saved "creditsDay"; an older save with them seen: the day it loads)
+ void CreditsSeen(); // "end-credits" in Seen, and CreditsDay
  TSharedPtr<class SS47Ending> Ending; // LOOP-R12A-20261117: the end credits while they roll (not saved)
  void StepAfterAssess();
  void RollCredits();

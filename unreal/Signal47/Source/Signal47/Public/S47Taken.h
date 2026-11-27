@@ -55,8 +55,9 @@ public:
  bool BeginOver(ES47Taker Who,const FString& Title,const FVector& Over,bool bForced=false);
  // CLOSE-ENCOUNTERS-20261118: the one gate every taking asks first (Begin, BeginOver, TakeNow from nothing): S47CloseEncounter::TakingMay
  // on the game's night and hour, where the night's own rules run. Refused, the caller's meeting ends as a scare, nobody taken.
- // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 0 by default): out in the county from night 8, under a roof or at
+ // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 1 by default): out in the county from night 8, under a roof or at
  // SARO from night 15; such a refusal owes the night its relief (FS47Calm::OweRelief).
+ // PROOF-1 / TOM-1127-23 (s47.loop.TakenRest, 2 by default; 4 = the old rest): after a taking on night T the gate refuses T and T+1.
  // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
  bool Gate(bool bForced=false);
  bool CrewAwayRefuses(ES47Taker Who,bool bForced); // ALIEN-AGENDA-20261124: the crew (not a cryptid) after night 30's leaving (S47AlienAgenda::CrewAway)
