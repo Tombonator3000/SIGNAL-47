@@ -98,6 +98,19 @@ public:
 	/** Drops ticked so far, panes rattled, grains on the glass (tests, F10). */
 	int32 Drops = 0, Rattles = 0, Grains = 0;
 	double StormLevel() const { return StormWant; }
+	// ---------- WIND-REAL-20261127 (Tom 27 Nov: the wind's hiss too loud and too constant; s47.audio.WindReal, 0 the old) ----------
+	// A desert night's wind is mostly still: long lulls where the wind all but stops and the small sounds carry, a breeze well under
+	// the old steady bed, and the wind arriving in gusts that swell and die over 5 to 20 s and carry the hiss. The recorded and the made
+	// wind go through one bus (Breeze) that keeps these spells; the storm's roar and the sand's hiss are not on it, and a windy day holds
+	// the breeze up and has no lulls. Indoors and in the cab all of it goes through the walls as before.
+	enum class EWindSpell : uint8 { Lull, Breeze, Gust };
+	/** The Breeze bus's level for a spell (Gust: its crest) at a storm of 0 to 1; 1 is the old steady wind (pure). */
+	static double WindSpellLevel(EWindSpell Spell, double Storm);
+	/** How likely a breeze dies away to a lull when it ends: often on a still night, hardly at all in a strong wind (pure). */
+	static double LullChance(double Storm);
+	/** The Breeze bus's level now (1 with s47.audio.WindReal 0): what else out there that follows the wind goes by (the farm's wind). */
+	double WindBreeze() const;
+	EWindSpell WindSpell() const { return Spell; }
 	/** The shelter bus's steady level for a storm (0 to 1) indoors (bCab: the cab or the photo lab, a rush against the body as well). */
 	static double ShelterStorm(double Storm, bool bCab);
 	/** Where the far-off ones come from, asked as each falls due ("coyote", "dog", "owl", "train"). Unset: from anywhere, as in the
@@ -233,4 +246,11 @@ private:
 	FVector LastAt = FVector::ZeroVector; // where the listener was last (Update)
 	void StepWeather(double Dt, double Now);
 	void Drop(double Now);
+	// WIND-REAL-20261127: the wind's spells (WindSpellLevel), how long the one now has left, and the storm it was set for
+	TSharedPtr<FS47GainNode> Breeze;
+	EWindSpell Spell = EWindSpell::Breeze;
+	double SpellLeft = 0, SpellStorm = 0;
+	bool bWindReal = false;
+	void StepSpell(double Dt, double Now);
+	void SetSpell(EWindSpell InSpell, double Now, double Tau);
 };
