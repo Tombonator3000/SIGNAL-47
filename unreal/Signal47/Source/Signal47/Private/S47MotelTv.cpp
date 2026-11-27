@@ -21,6 +21,8 @@
 #include "Misc/Paths.h"
 #include "S47Audio.h"
 #include "S47UiSound.h"
+#include "S47TvSnow.h"
+#include "Misc/App.h"
 #include "S47Geo.h"
 #include "S47Image.h"
 #include "S47Inter.h"
@@ -48,6 +50,8 @@ namespace
 	// the broadcast's sound from the set's speaker (the plate beside the screen), and its light on the
 	// office following the picture (the film is darker than the card: its mean is about 0.25)
 	const double PROGRAMME = 0.32;
+	// TV-SNOW-20261127: the made snow's level for a full screen of it (as loud as the old high-passed noise: about .05 RMS)
+	const double SNOW_BASE = 0.14;
 	const FVector GRILLE(0.155, 0.17, 0.183);
 	double FilmLight(double Brightness) { return FMath::Clamp(FMath::Sqrt(FMath::Max(0.0, Brightness) / 0.25), 0.35, 1.35); }
 	// motelTv.ts: new PointLight(0xe4ebf2, 700, 70, 1.6), held 22 m above the floor.
@@ -493,18 +497,32 @@ void FS47MotelTv::Sound(double InDist)
 		const auto Hp = Ctx->CreateBiquadFilter(); Hp->SetType(TEXT("highpass")); Hp->Frequency.SetValue(900); N->Connect(Hp); Hp->Connect(Hiss);
 		const auto Whine = Gain(); const auto WOsc = Ctx->CreateOscillator(); WOsc->Frequency.SetValue(15734); WOsc->Connect(Whine);
 		TOsc->Start(); HOsc->Start(); N->Start(0, Bed ? FMath::FRand() * Bed->Duration() : 0.0); WOsc->Start();
-		Snd = FSnd{ Tone, HumGain, Hb ? 1.8 : 1, Hiss, Whine, [TOsc, HOsc, N, WOsc, Spk] { TOsc->Stop(); HOsc->Stop(); N->Stop(); WOsc->Stop(); Spk->Disconnect(); },
-			Bed ? S47UiSound::TvBedLift(S47UiSound::EChain::Motel) : 1.0 };
+		// TV-SNOW-20261127: the snow made in the graph, from the same speaker
+		TSharedPtr<FS47TvSnow> Snow;
+		if (FS47TvSnow::On()) { Snow = MakeShared<FS47TvSnow>(); if (!Snow->Build(A, Spk)) Snow.Reset(); }
+		Snd = FSnd{ Tone, HumGain, Hb ? 1.8 : 1, Hiss, Whine, [TOsc, HOsc, N, WOsc, Spk, Snow] { TOsc->Stop(); HOsc->Stop(); N->Stop(); WOsc->Stop(); if (Snow) Snow->Stop(0); Spk->Disconnect(); },
+			Bed ? S47UiSound::TvBedLift(S47UiSound::EChain::Motel) : 1.0, Snow };
 	}
 	const double Now = Ctx->CurrentTime();
 	auto Set = [Now](const TSharedPtr<FS47GainNode>& G, double V) { G->Gain.SetTargetAtTime(V, Now, 0.04); };
 	const bool bSteady = CVarS47MotelTvSteady.GetValueOnGameThread() != 0;
 	const double U = Mode == TEXT("card") ? Unrest : 0, Waver = bSteady ? WaverNow(U, Now) : U > 0 ? 1 - U * (0.35 + 0.65 * FMath::FRand() * FMath::FRand()) : 1;
-	Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : Waver) : 0);
-	Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : bSteady && Snowing() ? 0.0 : 0.05 * U * U * Snd->HumK);
-	// (TV-CHANNEL-20261110: the snow's hiss off the air; in Freeform the hiss comes up under what is on the air, bChannel)
-	Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Snowing() ? 0.09 : Mode == TEXT("card") ? 0.006 + (bChannel ? 0.07 * U * U : 0.0) : 0) * Snd->HissK);
+	if (!Snd->Snow)
+	{
+		Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : Waver) : 0);
+		Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : bSteady && Snowing() ? 0.0 : 0.05 * U * U * Snd->HumK);
+		// (TV-CHANNEL-20261110: the snow's hiss off the air; in Freeform the hiss comes up under what is on the air, bChannel)
+		Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Snowing() ? 0.09 : Mode == TEXT("card") ? 0.006 + (bChannel ? 0.07 * U * U : 0.0) : 0) * Snd->HissK);
+	}
 	Set(Snd->Whine, Mode == TEXT("frame") ? 0 : 0.0016);
+	if (Snd->Snow)
+	{ // TV-SNOW-20261127: the snow as much as the picture's (off the air: all of it; the card's unrest: that much), no waver or blips
+		const double SnowK = Snowing() ? 1.0 : Mode == TEXT("card") && !ShowsFilm() ? U : Mode == TEXT("card") && bChannel ? U * U : 0.0;
+		Set(Snd->Tone, Mode == TEXT("card") && !ShowsFilm() && !Snowing() ? 0.03 * (Roll ? 0.3 : 1.0) * (1 - U) : 0);
+		Set(Snd->Hum, Mode == TEXT("carrier") ? 0.11 * Snd->HumK : 0.0);
+		Set(Snd->Hiss, (Mode == TEXT("carrier") ? 0.014 : Mode == TEXT("card") && !Snowing() ? 0.006 : 0) * Snd->HissK);
+		Snd->Snow->Frame(SnowK, SNOW_BASE, FApp::GetDeltaTime());
+	}
 }
 
 /** The broadcast's own sound, in step with its picture: only while the set shows it (the carrier and
@@ -543,6 +561,7 @@ void FS47MotelTv::Silence()
 	Programme.Silence();
 	if (!Snd) return;
 	const FSnd S = *Snd; Snd.Reset();
+	if (S.Snow) S.Snow->Stop(.03);
 	const auto Ctx = M && M->Audio ? M->Audio->Ctx : nullptr;
 	if (Ctx)
 	{

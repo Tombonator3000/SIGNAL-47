@@ -61,6 +61,22 @@ public:
 	/** MOTHS-SAME-20261115: the lamp swarms: how many of the pool, how far round the camera (metres). */
 	static constexpr int32 SwarmMax = 8, SwarmMaxLow = 4;
 	static constexpr double SwarmM = 45;
+	/** BAT-SOUNDS-20261127 (Tom 27 Nov: «liker at det er flaggermus noen steder, kanskje litt flaggermus lyder innimellom hvis man er
+	 *  nærme? finn gratis lyd»; s47.audio.BatSounds 1, default): now and then, out on foot within BatFarM of a lit lamp of the area shown
+	 *  whose cloud has its bats drawn (DrawnBats, the bat hours), a bat is heard at it: a soft wing flutter passing round the lamp
+	 *  (Raw/night/batwing<n>, Freesound 437935, craigsmith, CC0) and often a squeak or a short chitter (batsqueak<n>, Freesound 455593,
+	 *  coelhoigor, CC0), each at its own place on a panner, through the outdoor bus. One every BatGapMin..BatGapMax seconds at random,
+	 *  as loud as BatSoundLevel and the bats' hour (Activity().Bat) have it; never indoors, in the cab, or while the night is hushed.
+	 *  Its own random numbers (the life's own stay as they were). Without the recordings, or 0: silent as before. Read each time.
+	 *  One log line a bat: "S47: bat heard: ...". */
+	static constexpr double BatNearM = 12, BatFarM = 20, BatGapMin = 6, BatGapMax = 25, BatWing = .4, BatSqueak = .2, BatSqueakChance = .6;
+	static bool BatSoundsOn();
+	/** 1 within BatNearM of the lamp, smoothly to 0 at BatFarM. */
+	static double BatSoundLevel(double Dist);
+	/** The wait to the next bat for U (0..1 at random): BatGapMin..BatGapMax seconds. */
+	static double BatGap(double U);
+	/** How many bats heard so far (tests, the developer's line). */
+	int32 BatsHeard() const { return BatHeard; }
 	/** The lamps' row, the hour's activity (-S47SelfTest). */
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -158,6 +174,11 @@ private:
 	FS47Cam Last;
 	bool bHaveLast = false;
 	double Lines = 720;
+	// BAT-SOUNDS-20261127: the wait to the next bat heard, its own random numbers
+	double BatIn = 8;
+	int32 BatHeard = 0;
+	FRandomStream BatRng = FRandomStream(0x0ba75);
+	void BatSounds(double Dt, const FVector& Cam, bool bCan);
 
 	// the life's own random numbers (core/textures.ts rng, seeded from the clock)
 	uint32 Seed = 0;

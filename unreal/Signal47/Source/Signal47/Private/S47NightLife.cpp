@@ -33,8 +33,17 @@
 #include "S47Weather.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47Ambience.h"
+#include "S47Audio.h"
+#include "S47WebAudio.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Life2, Log, All);
+
+namespace S47NightLifeBats
+{
+	TAutoConsoleVariable<int32> CvBats(TEXT("s47.audio.BatSounds"), 1, TEXT("BAT-SOUNDS-20261127 (Tom 27 Nov: «kanskje litt flaggermus lyder innimellom hvis man er nærme? finn gratis lyd»): 1 now and then, on foot within 20 m of a lit lamp whose bats are drawn (the bat hours), a bat is heard at it: a soft wing flutter round the lamp and often a squeak or a short chitter (Raw/night/batwing<n>, batsqueak<n>: Freesound 437935 and 455593, CC0), one every 6-25 s at random, louder within 12 m; never indoors, in the cab, or while the night is hushed. 0 silent as before. Read each time."));
+}
 
 namespace
 {
@@ -325,6 +334,11 @@ bool FS47NightLife::SelfTest(TArray<FString>& Lines)
 	Check(FMath::IsNearlyEqual(S47LifeActivity(2.25 * 3600, 0).Moth, 1.0) && S47LifeActivity(5 * 3600, 0).Moth < 0.5 && S47LifeActivity(2 * 3600, 1).Moth == 0,
 		TEXT("the moths by the hour and the dawn"));
 	Check(S47LifeActivity(2 * 3600, 0).Bat == 1 && S47LifeActivity(4 * 3600, 0).Bat == 0 && S47LifeActivity(4.85 * 3600, 0).Bat > 0.5, TEXT("the bats by the hour"));
+	// BAT-SOUNDS-20261127: heard only near, now and then
+	Check(BatSoundLevel(0) == 1 && BatSoundLevel(BatNearM) == 1 && BatSoundLevel(16) > 0 && BatSoundLevel(16) < 1 && BatSoundLevel(BatFarM) == 0 && BatSoundLevel(40) == 0
+		&& BatGap(0) == BatGapMin && BatGap(1) == BatGapMax && BatGapMin >= 6 && BatGapMax <= 25 && BatWing <= .4 && BatSqueak <= BatWing,
+		FString::Printf(TEXT("the bats are heard at a lamp only near it (whole within %.0f m, none from %.0f m), one every %.0f-%.0f s, quiet (wings %.2f, squeak %.2f); recordings %s"),
+			BatNearM, BatFarM, BatGapMin, BatGapMax, BatWing, BatSqueak, FS47Ambience::NightClip(TEXT("batwing")) && FS47Ambience::NightClip(TEXT("batsqueak")) ? TEXT("there") : TEXT("missing (Scripts/make-orb-bat-sounds.py --stage): silent")));
 	// MOTHS-SAME-20261115: the pool's lamps: the nearest lit ones within the reach, no more than the pool
 	{
 		const TArray<FVector> At = { FVector(50, 0, 0), FVector(5, 0, 0), FVector(20, 0, 0), FVector(2, 0, 0), FVector(30, 0, 0), FVector(10, 0, 0) };
@@ -423,6 +437,65 @@ void FS47NightLife::Update(double Dt, double InT, const FS47Cam& Cam, double Daw
 	WeedStep(Dt, Cam, bQuiet, bOn && Night > 0.3, !(M->World && M->World->bDriving), bOut);
 	Beams(Dt, Cam, bOn, bLow, bOut);
 	Weather(Dt, Cam, bOn, bLow, bOut, Dawn);
+	// BAT-SOUNDS-20261127: on foot out in the yard, the night not hushed
+	BatSounds(Dt, Cam.Pos, bOn && !bQuiet && M->Mode == US47Main::EMode::Play && M->Space == TEXT("yard") && !(M->World && M->World->bDriving)
+		&& !(M->Soundscape && M->Soundscape->Hushed()));
+}
+
+bool FS47NightLife::BatSoundsOn() { return S47NightLifeBats::CvBats.GetValueOnGameThread() != 0; }
+double FS47NightLife::BatSoundLevel(double Dist) { return FMath::IsFinite(Dist) ? 1 - Smoothstep(Dist, BatNearM, BatFarM) : 0; }
+double FS47NightLife::BatGap(double U) { return BatGapMin + (BatGapMax - BatGapMin) * FMath::Clamp(FMath::IsFinite(U) ? U : 0., 0., 1.); }
+
+void FS47NightLife::BatSounds(double Dt, const FVector& Cam, bool bCan)
+{
+	if (!bCan || !BatSoundsOn() || !M || !M->Audio || !M->Audio->Ctx.IsValid()) return;
+	const FArea* A = Areas.FindByPredicate([this](const FArea& X) { return X.Id == Here; });
+	if (!A || !A->Moths || A->Moths->DrawnBats <= 0 || Act.Bat <= .01) return;
+	FVector Lamp; bool bBig = false;
+	if (!NearestLit(Cam, BatFarM, Lamp, bBig)) return;
+	const double Dist = FVector::Distance(Lamp, Cam);
+	// the wait runs only out here near a lamp; then most often a bat, as many as the hour has
+	if ((BatIn -= FMath::Clamp(Dt, 0., .25)) > 0) return;
+	BatIn = BatGap(BatRng.FRand());
+	if (BatRng.FRand() > Act.Bat) return;
+	const TSharedPtr<FS47AudioBuffer> Wing = FS47Ambience::NightClip(TEXT("batwing")), Squeak = FS47Ambience::NightClip(TEXT("batsqueak"));
+	if (!Wing && !Squeak) return;
+	US47Audio* Au = M->Audio;
+	const TSharedRef<FS47AudioContext> Ctx = Au->Ctx.ToSharedRef();
+	const TSharedPtr<FS47GainNode> Bus = Au->OutdoorBus.IsValid() ? Au->OutdoorBus : Au->SfxBus;
+	if (!Bus) return;
+	const double Level = BatSoundLevel(Dist) * FMath::Clamp(Act.Bat, 0., 1.);
+	// round the lamp: under a street lamp's bowl, close over a porch light (as S47WildLife flies its own)
+	const double R = bBig ? BatRng.FRandRange(1.5f, 3.2f) : BatRng.FRandRange(.8f, 1.8f), Y = Lamp.Y - (bBig ? 1.3 : .2);
+	const double A0 = BatRng.FRandRange(0.f, 6.2832f), Way = BatRng.FRand() < .5 ? -1. : 1.;
+	auto Round = [&](double Ang) { return FVector(Lamp.X + FMath::Cos(Ang) * R, Y, Lamp.Z + FMath::Sin(Ang) * R); };
+	auto Place = [&](const TSharedPtr<FS47AudioBuffer>& Rec, double Gain, double Rate, double Delay, double Turn) -> bool
+	{
+		if (!Rec) return false;
+		const double T0 = Ctx->CurrentTime() + Delay, Len = Rec->Duration() / Rate;
+		const TSharedRef<FS47PannerNode> P = Ctx->CreatePanner();
+		P->PanningModel = TEXT("equalpower"); P->DistanceModel = ES47DistanceModel::Inverse; P->RefDistance = 3; P->RolloffFactor = 1; P->MaxDistance = 60;
+		const FVector From = Round(A0), To = Round(A0 + Way * Turn);
+		P->PositionX.SetValueAtTime(From.X, T0); P->PositionY.SetValueAtTime(From.Y, T0); P->PositionZ.SetValueAtTime(From.Z, T0);
+		P->PositionX.LinearRampToValueAtTime(To.X, T0 + Len); P->PositionY.LinearRampToValueAtTime(To.Y, T0 + Len); P->PositionZ.LinearRampToValueAtTime(To.Z, T0 + Len);
+		const TSharedRef<FS47BufferSourceNode> S = Ctx->CreateBufferSource(); S->Buffer = Rec; S->PlaybackRate.SetValue(Rate);
+		const TSharedRef<FS47GainNode> G = Ctx->CreateGain(); G->Gain.SetValue(Gain);
+		S->Connect(G); G->Connect(P); P->Connect(Bus); S->Start(T0); S->Stop(T0 + Len + .05);
+		const TSharedPtr<FS47PannerNode> Keep = P;
+		Ctx->SetTimeout(Delay + Len + .5, [Keep] { if (Keep) Keep->Disconnect(); });
+		return true;
+	};
+	bool bWing = false, bSqueak = false;
+	{
+		FS47AudioContext::FBatch B(*Ctx);
+		// a flutter passing a quarter of the way round, then often a squeak where it went
+		bWing = Place(Wing, BatWing * Level, BatRng.FRandRange(.85f, 1.2f), 0, 1.6);
+		if (BatRng.FRand() < BatSqueakChance || !bWing) bSqueak = Place(Squeak, BatSqueak * Level, BatRng.FRandRange(.92f, 1.08f), bWing ? BatRng.FRandRange(.2f, .9f) : 0., .4);
+	}
+	if (!bWing && !bSqueak) return;
+	++BatHeard;
+	UE_LOG(LogS47Life2, Display, TEXT("S47: bat heard: at the %s %.0f m off (level %.2f, bats %.2f): %s%s%s; next in %.0f s"), bBig ? TEXT("street lamp") : TEXT("porch light"), Dist, Level, Act.Bat,
+		bWing ? TEXT("wings") : TEXT(""), bWing && bSqueak ? TEXT(" and ") : TEXT(""), bSqueak ? TEXT("a squeak") : TEXT(""), BatIn);
 }
 
 void FS47NightLife::MothsUpdate(FMoths& Mo, double InT, bool bOn, bool bLow, const FVector& Cam)

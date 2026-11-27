@@ -15,6 +15,7 @@ namespace S47OrbAscentLocal
 {
 	TAutoConsoleVariable<int32> CvAscent(TEXT("s47.orb.AscentSound"), 1, TEXT("ORB-ASCENT-20261124 (Tom 24 Nov): 1 the low lights leave by going straight up, at the end of a visit too (a short accelerating climb, shrinking to a point, where before they only faded), and each climb is heard: a rising whoosh at the light that goes up with it, and a moment after the last is gone a low boom from the sky that rolls off (a dull thump indoors); lights going together share one boom. Sound and the climb only: no danger, attention or taking. 0 exactly as before. Read each time."));
 	TAutoConsoleVariable<int32> CvFlash(TEXT("s47.orb.AscentFlash"), 1, TEXT("ORB-FLASH-20261124 (Tom 24 Nov): 1 with the boom of the low lights going up (s47.orb.AscentSound), at the same moment, a short flash high where they vanished, like far sheet lightning: the sky's own lightning flash on the dome and the land (never the stars), about 150 ms and one weaker flicker, at most 0.6 of a storm's strike; indoors only through the windows. Once a boom. 0 no flash. Read each time."));
+	TAutoConsoleVariable<int32> CvHum(TEXT("s47.audio.OrbHum"), 1, TEXT("ORB-HUM-20261127 (Tom 27 Nov: «susing fra drone lyd må bedres ... mystisk summing ... gratis ..., nå er det bare støy, og drønnet når den forsvinner må bli litt høyere»): 1 the low lights' own sound is a slow beating hum (Raw/night/orbhum0, Freesound 534846, CC0), near a hanging one in place of the electrical hum (its crackle turned down) and going up with it, rising in pitch, the noise and wind of the whoosh kept as a little air; the boom as it leaves 5 dB louder (its felt sine 3 dB). Without the recording the old whoosh and hum, the louder boom still. 0 exactly as 0.9.228. Read each time."));
 	struct FFlashNow { double Start = -1e9, Peak = 0; FVector Dir = FVector(0, 1, 0); } FlashState;
 	constexpr double WhiteRms = .577, BrownRms = .19, WindRms = .059, ThunderPeakRms = .143, Nyquist = 24000.;
 	double Sat(double I) { return FMath::IsFinite(I) ? FMath::Clamp(I, 0., 1.) : 0.; }
@@ -35,24 +36,25 @@ namespace S47OrbAscentLocal
 		const double Cut = FMath::Lerp(FS47OrbAscent::OutdoorCut, FS47OrbAscent::IndoorCut, In);
 		const TSharedPtr<FS47AudioNode> Out = A->Amb.IsValid() ? TSharedPtr<FS47AudioNode>(A->Amb) : TSharedPtr<FS47AudioNode>(A->SfxBus);
 		if (!Out) return;
+		const double LoudK = FS47OrbAscent::RollK(), SubNow = FS47OrbAscent::SubK(); // ORB-HUM-20261127: heard louder
 		{ // felt: a sine from 58 Hz down to 27, a soft onset (no crack: it is far up)
 			auto O = A->Ctx->CreateOscillator(); O->SetType(TEXT("sine"));
 			O->Frequency.SetValueAtTime(58, T); O->Frequency.ExponentialRampToValueAtTime(27, T + 1.6);
-			auto G = A->Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(FS47OrbAscent::BoomSub * Sub, T + .06); G->Gain.ExponentialRampToValueAtTime(.001, T + 2.4);
+			auto G = A->Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(FS47OrbAscent::BoomSub * Sub * SubNow, T + .06); G->Gain.ExponentialRampToValueAtTime(.001, T + 2.4);
 			O->Connect(G); G->Connect(Out); O->Start(T); O->Stop(T + 2.5);
 		}
 		if (A->NoiseBuffer().IsValid())
 		{ // the roll: brown noise, its low-pass closing from Cut to 70 Hz as it goes
 			auto N = A->NoiseSrc(true, false); auto Lp = A->Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass"));
 			Lp->Frequency.SetValueAtTime(Cut, T); Lp->Frequency.ExponentialRampToValueAtTime(70, T + 2.6);
-			auto G = A->Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(FS47OrbAscent::BoomRumble * Roll, T + .05); G->Gain.ExponentialRampToValueAtTime(.001, T + 3.);
+			auto G = A->Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(FS47OrbAscent::BoomRumble * Roll * LoudK, T + .05); G->Gain.ExponentialRampToValueAtTime(.001, T + 3.);
 			N->Connect(Lp); Lp->Connect(G); G->Connect(Out); N->Start(T); N->Stop(T + 3.1);
 		}
 		if (const TSharedPtr<FS47AudioBuffer> Rec = FS47Ambience::NightClipAt(TEXT("thunder"), 0))
 		{ // rolling off: the first thunder recording from its loudest, slowed, low-passed with the rest
 			auto S = A->Ctx->CreateBufferSource(); S->Buffer = Rec; S->PlaybackRate.SetValue(.72);
 			auto Lp = A->Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(Cut * 2.);
-			auto G = A->Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T + .1); G->Gain.LinearRampToValueAtTime(FS47OrbAscent::BoomRoll * Roll, T + .35); G->Gain.ExponentialRampToValueAtTime(.001, T + 4.2);
+			auto G = A->Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T + .1); G->Gain.LinearRampToValueAtTime(FS47OrbAscent::BoomRoll * Roll * LoudK, T + .35); G->Gain.ExponentialRampToValueAtTime(.001, T + 4.2);
 			S->Connect(Lp); Lp->Connect(G); G->Connect(Out); S->Start(T + .1, FMath::Min(2.6, FMath::Max(0., Rec->Duration() - 4.))); S->Stop(T + 4.4);
 		}
 	}
@@ -68,14 +70,18 @@ namespace S47OrbAscentLocal
 		PlayBoom(A, Level, In);
 		// ORB-FLASH-20261124: the flash with the bang, once a boom
 		if (FS47OrbAscent::FlashOn() && G->Interior < 0) FS47OrbAscent::StartFlash(G->Top, G->Ear, G->Dist, In, FPlatformTime::Seconds());
-		UE_LOG(LogS47OrbAscent, Display, TEXT("S47: orb ascent: %d light%s, %.0f m, %s, whoosh %.2f/%.2f (heard %.3f), boom %.2f s after (sub %.2f, roll %.2f, thunder %.2f, x%.2f; heard %.3f, sub %.3f)%s"),
-			G->Lights, G->Lights == 1 ? TEXT("") : TEXT("s"), G->Dist, In > .5 ? TEXT("indoors") : TEXT("outdoors"), FS47OrbAscent::WhooshNoise, FS47OrbAscent::WhooshWind, G->Whoosh,
-			FS47OrbAscent::BoomDelay(G->Dist, G->Seed), FS47OrbAscent::BoomSub, FS47OrbAscent::BoomRumble, FS47OrbAscent::BoomRoll, Level, FS47OrbAscent::HeardRumble(G->Dist, In), FS47OrbAscent::HeardSub(G->Dist, In),
+		UE_LOG(LogS47OrbAscent, Display, TEXT("S47: orb ascent: %d light%s, %.0f m, %s, whoosh %.2f/%.2f%s (heard %.3f), boom %.2f s after (sub %.2f, roll %.2f, thunder %.2f, x%.2f; heard %.3f, sub %.3f)%s"),
+			G->Lights, G->Lights == 1 ? TEXT("") : TEXT("s"), G->Dist, In > .5 ? TEXT("indoors") : TEXT("outdoors"), FS47OrbAscent::WhooshNoise * G->AirK, FS47OrbAscent::WhooshWind * G->AirK, G->bHum ? TEXT(" + hum orbhum0") : TEXT(""), G->Whoosh,
+			FS47OrbAscent::BoomDelay(G->Dist, G->Seed), FS47OrbAscent::BoomSub * FS47OrbAscent::SubK(), FS47OrbAscent::BoomRumble * FS47OrbAscent::RollK(), FS47OrbAscent::BoomRoll * FS47OrbAscent::RollK(), Level, FS47OrbAscent::HeardRumble(G->Dist, In), FS47OrbAscent::HeardSub(G->Dist, In),
 			FS47Ambience::NightClipAt(TEXT("thunder"), 0).IsValid() ? TEXT("") : TEXT(", no thunder0 recording: the made roll alone"));
 	}
 }
 
 bool FS47OrbAscent::On() { return S47OrbAscentLocal::CvAscent.GetValueOnGameThread() != 0; }
+bool FS47OrbAscent::HumOn() { return S47OrbAscentLocal::CvHum.GetValueOnGameThread() != 0; }
+double FS47OrbAscent::HumRate(double U) { return FMath::Pow(HumRate1, FMath::Clamp(FMath::IsFinite(U) ? U : 0., 0., 1.)); }
+double FS47OrbAscent::RollK() { return HumOn() ? FMath::Pow(10., BoomLouderDb / 20.) : 1.; }
+double FS47OrbAscent::SubK() { return HumOn() ? FMath::Pow(10., SubLouderDb / 20.) : 1.; }
 double FS47OrbAscent::Rise(double T, double Pace) { return FS47DuskOrb::FleeRise(FMath::Max(0., FMath::IsFinite(T) ? T : 0.) * (FMath::IsFinite(Pace) ? FMath::Max(0., Pace) : 1.)); }
 double FS47OrbAscent::Shown(double T, double Secs) { return Secs > 0 && FMath::IsFinite(T) ? FMath::Clamp(1. - T / Secs, 0., 1.) : 0.; }
 double FS47OrbAscent::Envelope(double U)
@@ -89,9 +95,11 @@ double FS47OrbAscent::SourceRms(double U)
 {
 	using namespace S47OrbAscentLocal;
 	// white noise through a band-pass: its equivalent bandwidth (pi/2 f/Q) of the half band
-	const double Noise = WhooshNoise * WhiteRms * FMath::Sqrt(FMath::Min(1., UE_DOUBLE_HALF_PI * BandHz(U) / WhooshQ / Nyquist));
-	const double Wind = WhooshWind * WindRms;
-	return FMath::Sqrt(Noise * Noise + Wind * Wind);
+	// ORB-HUM-20261127: with the hum the two kept at AirK, the hum's own on top
+	const double K = HumOn() ? AirK : 1., Hum = HumOn() ? WhooshHum * HumRms : 0.;
+	const double Noise = K * WhooshNoise * WhiteRms * FMath::Sqrt(FMath::Min(1., UE_DOUBLE_HALF_PI * BandHz(U) / WhooshQ / Nyquist));
+	const double Wind = K * WhooshWind * WindRms;
+	return FMath::Sqrt(Noise * Noise + Wind * Wind + Hum * Hum);
 }
 double FS47OrbAscent::Falloff(double Dist) { return FS47PannerNode::DistanceGain(ES47DistanceModel::Inverse, FMath::Max(0., FMath::IsFinite(Dist) ? Dist : WhooshMax), WhooshRef, WhooshMax, WhooshRoll); }
 double FS47OrbAscent::HeardWhoosh(double Ground, double Up, double Secs, double Pace, double Interior)
@@ -116,9 +124,9 @@ double FS47OrbAscent::HeardRumble(double Dist, double Interior)
 {
 	using namespace S47OrbAscentLocal;
 	// the brown roll at once, the slowed thunder a little after: whichever is the louder at its peak
-	return FMath::Max(BrownRms * BoomRumble, ThunderPeakRms * BoomRoll) * BoomLevel(Dist) * FMath::Lerp(1., IndoorRoll, Sat(Interior));
+	return FMath::Max(BrownRms * BoomRumble, ThunderPeakRms * BoomRoll) * RollK() * BoomLevel(Dist) * FMath::Lerp(1., IndoorRoll, Sat(Interior));
 }
-double FS47OrbAscent::HeardSub(double Dist, double Interior) { return UE_INV_SQRT_2 * BoomSub * BoomLevel(Dist) * FMath::Lerp(1., IndoorSub, S47OrbAscentLocal::Sat(Interior)); }
+double FS47OrbAscent::HeardSub(double Dist, double Interior) { return UE_INV_SQRT_2 * BoomSub * SubK() * BoomLevel(Dist) * FMath::Lerp(1., IndoorSub, S47OrbAscentLocal::Sat(Interior)); }
 bool FS47OrbAscent::FlashOn() { return S47OrbAscentLocal::CvFlash.GetValueOnGameThread() != 0; }
 double FS47OrbAscent::FlashEnvelope(double T)
 {
@@ -161,6 +169,9 @@ bool FS47OrbAscent::Begin(US47Audio* A, const FVector& From, const FVector& Ear,
 	const double Dist = FVector::Distance(Top, Ear);
 	const double Ground = FVector2D::Distance(FVector2D(From.X, From.Z), FVector2D(Ear.X, Ear.Z));
 	const double Heard = HeardWhoosh(Ground, From.Y - Ear.Y, Secs, Pace, InteriorOverride >= 0 ? InteriorOverride : 0.);
+	// ORB-HUM-20261127: the light's hum going up with it, the air kept as a little of it
+	const TSharedPtr<FS47AudioBuffer> HumRec = HumOn() ? FS47Ambience::NightClipAt(TEXT("orbhum"), 0) : TSharedPtr<FS47AudioBuffer>();
+	const double AirNow = HumRec.IsValid() ? AirK : 1.;
 	{
 		FS47AudioContext::FBatch B(*Ctx);
 		// at the light, and up with it: the panner's place along the climb, on the audio clock
@@ -191,15 +202,24 @@ bool FS47OrbAscent::Begin(US47Audio* A, const FVector& From, const FVector& Ear,
 			auto N = A->NoiseSrc(false, true);
 			auto Bp = Ctx->CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Q.SetValue(WhooshQ);
 			Bp->Frequency.SetValueAtTime(BandHz(U0), T); Bp->Frequency.ExponentialRampToValueAtTime(BandHz(1.), T + Left);
-			auto G = Ctx->CreateGain(); G->Gain.SetValue(WhooshNoise);
+			auto G = Ctx->CreateGain(); G->Gain.SetValue(WhooshNoise * AirNow);
 			N->Connect(Bp); Bp->Connect(G); G->Connect(Level); N->Start(T, 3. * S47OrbAscentLocal::Frac(Seed + 11)); N->Stop(End);
 		}
 		if (const TSharedPtr<FS47AudioBuffer> Wind = A->Buf.FindRef(TEXT("wind")))
 		{ // and the wind recording pitched up as it goes
 			auto S = Ctx->CreateBufferSource(); S->Buffer = Wind; S->bLoop = true;
 			S->PlaybackRate.SetValueAtTime(WindRate(U0), T); S->PlaybackRate.LinearRampToValueAtTime(WindRate(1.), T + Left);
-			auto G = Ctx->CreateGain(); G->Gain.SetValue(WhooshWind);
+			auto G = Ctx->CreateGain(); G->Gain.SetValue(WhooshWind * AirNow);
 			S->Connect(G); G->Connect(Level); S->Start(T, FMath::Max(0., Wind->Duration() - 4.) * S47OrbAscentLocal::Frac(Seed + 23)); S->Stop(End);
+		}
+		if (HumRec)
+		{ // the hum, its pitch rising as the light climbs (keyed with the panner's place)
+			auto S = Ctx->CreateBufferSource(); S->Buffer = HumRec; S->bLoop = true;
+			S->PlaybackRate.SetValueAtTime(HumRate(U0), T);
+			constexpr int32 RateKeys = 6;
+			for (int32 K = 1; K <= RateKeys; ++K) S->PlaybackRate.LinearRampToValueAtTime(HumRate(U0 + (1. - U0) * K / RateKeys), T + Left * K / RateKeys);
+			auto G = Ctx->CreateGain(); G->Gain.SetValue(WhooshHum);
+			S->Connect(G); G->Connect(Level); S->Start(T, FMath::Max(0., HumRec->Duration() - 4.) * S47OrbAscentLocal::Frac(Seed + 37)); S->Stop(End);
 		}
 		const TSharedPtr<FS47PannerNode> Keep = P;
 		Ctx->SetTimeout(Left + WhooshTail + .6, [Keep] { if (Keep) Keep->Disconnect(); });
@@ -210,11 +230,11 @@ bool FS47OrbAscent::Begin(US47Audio* A, const FVector& From, const FVector& Ear,
 	if (Group && Joins(Group->LastVanish, Group->bFired, Vanish))
 	{
 		++Group->Lights; Group->LastVanish = FMath::Max(Group->LastVanish, Vanish); Group->Due = FMath::Max(Group->Due, Vanish + BoomDelay(FMath::Min(Group->Dist, Dist), Group->Seed));
-		Group->Dist = FMath::Min(Group->Dist, Dist); Group->Whoosh = FMath::Max(Group->Whoosh, Heard);
+		Group->Dist = FMath::Min(Group->Dist, Dist); Group->Whoosh = FMath::Max(Group->Whoosh, Heard); Group->bHum |= HumRec.IsValid(); Group->AirK = FMath::Min(Group->AirK, AirNow);
 		return true;
 	}
 	Group = MakeShared<FGroup>();
-	Group->Lights = 1; Group->LastVanish = Vanish; Group->Due = Due; Group->Dist = Dist; Group->Whoosh = Heard; Group->Interior = InteriorOverride; Group->Seed = Seed; Group->Top = Top; Group->Ear = Ear;
+	Group->Lights = 1; Group->LastVanish = Vanish; Group->Due = Due; Group->Dist = Dist; Group->Whoosh = Heard; Group->Interior = InteriorOverride; Group->Seed = Seed; Group->Top = Top; Group->Ear = Ear; Group->bHum = HumRec.IsValid(); Group->AirK = AirNow;
 	const TWeakObjectPtr<US47Audio> Weak(A); const TSharedPtr<FGroup> G = Group;
 	Ctx->SetTimeout(Due - T, [Weak, G] { S47OrbAscentLocal::Fire(Weak, G); });
 	return true;
@@ -237,8 +257,14 @@ bool FS47OrbAscent::SelfTest(TArray<FString>& Lines)
 		&& BoomDelay(150, 3) >= .8 && BoomDelay(150, 3) <= 1.6 + .45 && BoomDelay(1e6, 3) <= DesignMax + TravelCap,
 		FString::Printf(TEXT("the boom comes %.2f-%.2f s after the yard's light is gone (designed %.1f-%.1f, the sound's way down 3 s a kilometre, at most %.1f)"), DesignMin + Travel(150), DesignMax + Travel(150), DesignMin, DesignMax, TravelCap));
 	const double R = HeardRumble(150, 0), RIn = HeardRumble(150, 1), S = HeardSub(150, 0), SIn = HeardSub(150, 1);
-	Check(R >= .5 * GeneratorRms && R <= 2 * GeneratorRms && R <= 2 * ThunderRms && RIn >= .3 * GeneratorRms && RIn < R && SIn >= .75 * S && SIn < S && BoomLevel(1400) < BoomLevel(150) && BoomLevel(1e7) >= .35,
-		FString::Printf(TEXT("the boom is felt rather than loud: roll %.3f (%.1fx the generator, %.1fx the night's thunder), sub %.3f; indoors a dull thump, roll %.3f, sub %.3f"), R, R / GeneratorRms, R / ThunderRms, S, RIn, SIn));
+	// ORB-HUM-20261127: louder by RollK (Tom: «drønnet ... litt høyere»), never past a storm's peak (two of its recorded rolls at full strength at once)
+	const double K = RollK(), Storm = FMath::Sqrt(2.) * StormRollRms;
+	Check(R >= .5 * GeneratorRms && R <= 2 * GeneratorRms * K && R <= 2 * ThunderRms * K && R <= Storm && RIn >= .3 * GeneratorRms && RIn < R && SIn >= .75 * S && SIn < S && BoomLevel(1400) < BoomLevel(150) && BoomLevel(1e7) >= .35,
+		FString::Printf(TEXT("the boom is felt rather than loud: roll %.3f (%.1fx the generator, %.1fx the night's thunder, %.2f of a storm's peak; x%.2f, s47.audio.OrbHum %d), sub %.3f; indoors a dull thump, roll %.3f, sub %.3f"), R, R / GeneratorRms, R / ThunderRms, R / Storm, K, HumOn() ? 1 : 0, S, RIn, SIn));
+	Check(HumRate(0) == 1 && FMath::IsNearlyEqual(HumRate(1), HumRate1) && HumRate(.5) > 1 && HumRate(.5) < HumRate1 && AirK > 0 && AirK < 1 && BuzzCrackleK > 0 && BuzzCrackleK < 1
+		&& (!HumOn() || (FMath::IsNearlyEqual(RollK(), FMath::Pow(10., BoomLouderDb / 20.)) && BoomLouderDb >= 4 && BoomLouderDb <= 6)),
+		FString::Printf(TEXT("ORB-HUM: the hum rises %.2fx as the light climbs, the air kept at %.2f, the boom %+.0f dB (sub %+.0f dB) with s47.audio.OrbHum 1; the recording orbhum0 %s"),
+			HumRate1, AirK, BoomLouderDb, SubLouderDb, FS47Ambience::NightClipAt(TEXT("orbhum"), 0).IsValid() ? TEXT("there") : TEXT("missing (Scripts/make-orb-bat-sounds.py --stage): the old whoosh and hum")));
 	Check(Joins(10, false, 10.6) && !Joins(10, true, 10.2) && !Joins(10, false, 12.) && JoinSeconds >= .5, TEXT("lights that go up together share one boom; a boom already heard is not joined"));
 	{ // ORB-FLASH-20261124: the flash with the bang, short, capped
 		const double Pk = FlashPeak(150), Far = FlashPeak(1e6);

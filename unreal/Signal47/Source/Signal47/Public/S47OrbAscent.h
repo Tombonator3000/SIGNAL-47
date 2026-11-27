@@ -35,7 +35,23 @@ public:
 	static double Envelope(double U);                            // 0..1 over the climb (U 0..1)
 	static double BandHz(double U);                              // the band-pass, 300 Hz up to 2400 Hz
 	static double WindRate(double U);                            // the wind's playback rate, 0.7 up to 1.8
-	static double SourceRms(double U);                           // estimated RMS of both layers at U, at the panner's reference
+	static double SourceRms(double U);                           // estimated RMS of both layers at U, at the panner's reference (the hum's too, HumOn)
+	// ---- ORB-HUM-20261127 (Tom 27 Nov, after 0.9.228: «susing fra drone lyd må bedres ... mystisk summing ... gratis ..., nå er det bare
+	// støy, og drønnet når den forsvinner må bli litt høyere»). s47.audio.OrbHum 1 (default): the light's own sound is a hum, not air. The
+	// recording Raw/night/orbhum0 (Freesound 534846 «PulsingGlow», deerlord, CC0; Scripts/orbbatsounds): a slow pulsing drone of close
+	// partials about 100-125 Hz over a body at 53-60 Hz, so it beats by itself. Near a hanging light (FS47OrbBuzz) it is the hum in place of
+	// the electrical one, the crackle down to BuzzCrackleK; going up (the whoosh) it rises with the light at HumRate (1 to HumRate1: a
+	// power-up, the panner's distance doing the rest), the noise band and the wind kept at AirK as a little air. The boom BoomLouderDb
+	// louder in its roll and thunder (the part that is heard), the felt sine SubLouderDb. Without the recording: the old whoosh and hum.
+	// 0: exactly as 0.9.228. Read each time.
+	static bool HumOn();
+	static constexpr double HumRms = .10;                        // orbhum0's RMS as staged (-20 dBFS over the whole loop)
+	static constexpr double WhooshHum = 1.3, AirK = .3, HumRate1 = 1.6;
+	static constexpr double BuzzHum = 3., BuzzCrackleK = .35;    // FS47OrbBuzz: the hum's gain into its level (the old bank recipe was 0.25 x 0.05 RMS)
+	static constexpr double BoomLouderDb = 5., SubLouderDb = 3.;
+	static double HumRate(double U);                             // the hum's playback rate going up, 1 to HumRate1
+	static double RollK();                                       // the roll and thunder's extra gain now (1 with OrbHum 0)
+	static double SubK();
 	static double Falloff(double Dist);                          // the panner's distance gain
 	// The loudest the whoosh reaches the ear (estimated RMS, before the pan law) for a light Ground metres off along the ground and
 	// Up over the ear when it starts: the envelope against the falloff as it climbs. Interior: 0 out .. 1 shut in (the outdoor bus).
@@ -53,6 +69,7 @@ public:
 	static bool Joins(double LastVanish, bool bFired, double Vanish); // one more light into the boom that is coming
 	// What the game's own references reach the ear at (estimated RMS): the generator close to, the night's distant thunder.
 	static constexpr double GeneratorRms = .033, ThunderRms = .037;
+	static constexpr double StormRollRms = .143 * .44;           // ORB-HUM-20261127: one of a storm's recorded rolls at its loudest, full strength (US47Audio::Thunder)
 
 	// A light starts its climb: From where it hung (three-space, before any rise), Ear the listener, the climb's length and pace,
 	// Elapsed of it already gone (a player who came into the area mid-climb). False: switched off, no audio, or nothing left of it.
@@ -74,7 +91,7 @@ public:
 	static double FlashPeak(double Dist);                        // FlashMax within 300 m, down to a third of it far off
 	static double FlashNow(double PlatformNow, FVector& OutDir); // what the sky shows now (FS47WorldLife, each frame)
 	static void StartFlash(const FVector& Top, const FVector& Ear, double Dist, double Interior, double PlatformNow);
-	struct FGroup { int32 Lights = 0; double LastVanish = 0, Due = 0, Dist = 1e9, Whoosh = 0, Interior = -1; bool bFired = false; uint32 Seed = 0; FVector Top = FVector::ZeroVector, Ear = FVector::ZeroVector; };
+	struct FGroup { int32 Lights = 0; double LastVanish = 0, Due = 0, Dist = 1e9, Whoosh = 0, Interior = -1, AirK = 1; bool bFired = false, bHum = false; uint32 Seed = 0; FVector Top = FVector::ZeroVector, Ear = FVector::ZeroVector; };
 private:
 	TSharedPtr<FGroup> Group;
 	int32 Count = 0;

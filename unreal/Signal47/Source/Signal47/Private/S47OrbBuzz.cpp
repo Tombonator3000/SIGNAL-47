@@ -2,6 +2,8 @@
 #include "S47Audio.h"
 #include "S47WebAudio.h"
 #include "S47SoundMixer.h"
+#include "S47Ambience.h"
+#include "S47OrbAscent.h"
 
 namespace S47OrbBuzzLocal
 {
@@ -56,9 +58,19 @@ bool FS47OrbBuzz::Build(US47Audio* A)
 		CrackleGain->Connect(Hp); Hp->Connect(P);
 	}
 	MixKey = FString::Printf(TEXT("equipment:orbbuzz:%d"), ++S47OrbBuzzLocal::Serial);
+	// ORB-HUM-20261127: the orb's own hum, a little off in pitch for each, from anywhere in the loop
+	const TSharedPtr<FS47AudioBuffer> OrbHum = FS47OrbAscent::HumOn() ? FS47Ambience::NightClipAt(TEXT("orbhum"), 0) : TSharedPtr<FS47AudioBuffer>();
+	bOrbHum = OrbHum.IsValid();
 	TArray<FString> Errors;
-	bMix = A->PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, HumGain);
-	if (bMix) A->SoundMixFrame(MixKey, 0, 0, 1, Ctx->CurrentTime());
+	bMix = !bOrbHum && A->PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, HumGain);
+	if (bOrbHum)
+	{
+		FS47AudioContext::FBatch B(*Ctx);
+		HumSrc = Ctx->CreateBufferSource(); HumSrc->Buffer = OrbHum; HumSrc->bLoop = true; HumSrc->PlaybackRate.SetValue(Rng.FRandRange(.96f, 1.04f));
+		const TSharedRef<FS47GainNode> G = Ctx->CreateGain(); G->Gain.SetValue(FS47OrbAscent::BuzzHum);
+		HumSrc->Connect(G); G->Connect(HumGain); HumSrc->Start(Ctx->CurrentTime(), Rng.FRandRange(0.f, float(FMath::Max(0., OrbHum->Duration() - 1.))));
+	}
+	else if (bMix) A->SoundMixFrame(MixKey, 0, 0, 1, Ctx->CurrentTime());
 	else
 	{
 		// as US47Audio::Hum without the bank: mains and its harmonics, a little off so it is not the cabinets'
@@ -117,7 +129,7 @@ void FS47OrbBuzz::Frame(US47Audio* A, bool bOn, const FVector& At, const FVector
 	Pan->PositionX.SetTargetAtTime(At.X, T, .03); Pan->PositionY.SetTargetAtTime(At.Y, T, .03); Pan->PositionZ.SetTargetAtTime(At.Z, T, .03);
 	// the hum wavers a little, as a bad transformer does
 	HumGain->Gain.SetTargetAtTime(Hum * (.85 + .15 * FMath::Sin(T * 2.3)), T, .12);
-	CrackleGain->Gain.SetTargetAtTime(Crack, T, .08);
+	CrackleGain->Gain.SetTargetAtTime(Crack * (bOrbHum ? FS47OrbAscent::BuzzCrackleK : 1.), T, .08);
 	if (bMix) Au->SoundMixFrame(MixKey, 0, 0, 1, T);
 	if (Gate)
 	{
@@ -135,7 +147,7 @@ void FS47OrbBuzz::Stop(double Fade)
 	if (!bBuilt) return;
 	bBuilt = false; Hum = Crack = 0; OffFor = 0;
 	US47Audio* A = Owner.Get();
-	if (!A || !A->Ctx.IsValid()) { HumGain.Reset(); CrackleGain.Reset(); Gate.Reset(); Pan.Reset(); Tones.Empty(); Crackle.Reset(); return; }
+	if (!A || !A->Ctx.IsValid()) { HumGain.Reset(); CrackleGain.Reset(); Gate.Reset(); Pan.Reset(); Tones.Empty(); Crackle.Reset(); HumSrc.Reset(); bOrbHum = false; return; }
 	if (bMix) A->StopSoundMix(MixKey, float(Fade));
 	bMix = false;
 	FS47AudioContext::FBatch B(*A->Ctx);
@@ -143,9 +155,10 @@ void FS47OrbBuzz::Stop(double Fade)
 	HumGain->Gain.SetTargetAtTime(0, T, Fade * .4); CrackleGain->Gain.SetTargetAtTime(0, T, Fade * .4);
 	for (const TSharedPtr<FS47OscillatorNode>& O : Tones) O->Stop(T + Fade + .5);
 	if (Crackle) Crackle->Stop(T + Fade + .5);
+	if (HumSrc) HumSrc->Stop(T + Fade + .5);
 	const TSharedPtr<FS47PannerNode> P = Pan;
 	A->Ctx->SetTimeout(Fade + .8, [P] { if (P) P->Disconnect(); });
-	HumGain.Reset(); CrackleGain.Reset(); Gate.Reset(); Pan.Reset(); Tones.Empty(); Crackle.Reset();
+	HumGain.Reset(); CrackleGain.Reset(); Gate.Reset(); Pan.Reset(); Tones.Empty(); Crackle.Reset(); HumSrc.Reset(); bOrbHum = false;
 }
 
 bool FS47OrbBuzz::SelfTest(TArray<FString>& Lines)
