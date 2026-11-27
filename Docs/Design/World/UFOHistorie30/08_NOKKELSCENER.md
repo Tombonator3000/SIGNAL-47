@@ -2,6 +2,10 @@
 
 **Status:** Under arbeid. Designforslag. **Gjelder:** natt 17 (vitne til en bortføring), natt 9 (fotografere et landet fartøy) og blikkbeaten GLANCE. **Sist kontrollert:** 27. november 2026.
 
+**To faste setninger som gjelder begge scenene** ([09](09_JAKT_OG_BORTFORING.md#kjerne-og-unntak)):
+- Tegnporten: hver bortføring, ute og inne, krever at et lært tegn kom i samme møte. Hvilen (to netter) og lærenatta stenger den uansett.
+- Tonen: lederen er her. De små stanser, men lederen kan ta. Ser den høye deg etter tonen (trykket), er du dens.
+
 ---
 
 ## Scene 1: Vitne til en bortføring
@@ -68,11 +72,11 @@ Spilleren har 8–10 s mellom beat 3 og 6.
 | **Spilleren** | Trinn 2, valgt. `taught:over` settes ved beat 3, men porten er stengt for spilleren hele natt 17 og bruker tegnet først fra natt 18 [NY-M, S: 10 #22]. Natt 19 kommer tegnene på SARO. Natt 20 kommer lyset over spilleren |
 
 **Glipp:** spilleren er ikke i byen. Da skjer det utenfor synet. Morgenen etter:
-- Darlenes ene samtale (morgen 18, [06](06_NETTER_11-20.md#natt-18-den-tomme-posten-ukesak-3)) setter `taught:over`.
+- Darlenes ene samtale (morgen 18, [06](06_NETTER_11-20.md#natt-18-den-tomme-posten-ukesak-3)) setter `taught:over` hvis spilleren tar telefonen. Samtalen er valgfri.
 - Bensinstasjonen er stengt.
 - Ukesak 3 går som planlagt.
 
-Tegnet «lyset står over før det tar» er dermed fortsatt lært. Bare beviset og skylda er tapt. Natt 19 gjentar Dale det for den som heller ikke hørte Darlene.
+Tegnet «lyset står over før det tar» er dermed fortsatt lært. Bare beviset og skylda er tapt. Natt 19 kl. 21:00 gjentar Dale det for den som heller ikke hørte Darlene ([06](06_NETTER_11-20.md#natt-19-du-er-neste), eneste reserve).
 
 ### Ordregel
 

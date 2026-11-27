@@ -6,7 +6,7 @@ Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte 
 
 ## Per natt: funksjon og poeng å slå
 
-**Poeng etter runde 5 (27. nov), før revisjonen samme dag.** Film = filmkritikeren (`film-r5.md`). Valg og Spill = skrekkspilldesigneren (`gameplay-r5.md`): ekte valg med innsats, og natta som spill. K og L = førstegangsspillerens klarhet og lyst (`player-r5.md`). Kont = kontinuitetsredaktøren (`continuity-r5.md`), som fra runde 5 gir poeng per natt. Tallet før pila er runde 4, tallet etter er runde 5. Alle 1–10.
+**Poeng etter runde 5 (27. nov), før revisjonen samme dag.** Poengene fra runde 6 og rettingene etter dem står i [runde 6-tabellen](#runde-6-film-r6md-gameplay-r6md-player-r6md-continuity-r6md). Film = filmkritikeren (`film-r5.md`). Valg og Spill = skrekkspilldesigneren (`gameplay-r5.md`): ekte valg med innsats, og natta som spill. K og L = førstegangsspillerens klarhet og lyst (`player-r5.md`). Kont = kontinuitetsredaktøren (`continuity-r5.md`), som fra runde 5 gir poeng per natt. Tallet før pila er runde 4, tallet etter er runde 5. Alle 1–10.
 
 **Målet er fortsatt 10 hos alle kritikere, hver natt.** Kolonnen «Rettet etter runde 5» er det som er gjort for å nå det. **Regel** er nattas ene regel (tallene står i [09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)).
 
@@ -28,7 +28,7 @@ Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte 
 | 12 | Kirka | 10→10 | 9→10 | 9→10 | 9→9 | 10→10 | 9 | Ingen ny (tonen betaler) | AGAIN-kort «CALICHE ROAD · 21:40 · break its sight» før kirkekortet. Den høye alltid (100 %). Off watch til 01:45. «Bærebølgen i skipet» strøket. Hvilelinje (tatt 11) |
 | 13 | Ett sett går ut alene | 10→10 | 8→8 | 8→8 | 9→10 | 9→10 | 8 | Tid teller: vinden tar sporene | Uke 2-regelen: den bleke møter den som er ute (vasket fra 22 som skremsel, dronen melder igjen etter 23). Kveldskort «SARO YARD · 23:30 · log the column», Off watch til 23:15. Gipsens pris (1×) og gevinst («it came to the window»). Hvilelinje (tatt 12) |
 | 14 | Hånden på vinduet | 10→10 | 9→9 | 8→9 | 9→10 | 8→9 | 9 | Det du stenger, holder | Kveldskort «SARO OPS · 02:30 · keep the quiet», Off watch til 02:15. NOT SEEN 19:00 «the other lead · again night 19». Prisene synes før valget. Reyes' kjetting og hengelås fra linjehytta. AGAIN natt 19 «by 19:00» begge steder. Hvilelinje (tatt 13) |
-| 15 | Lyset utenfor huset | 9→9 | 8→9 | 9→9 | 9→10 | 9→10 | 9 | Lys av og stille, så går han | Stasjonens viltkamera på låven siden mars (Dale), siste ramme 00:52, første 13. april. Walkien åpen fra porten før «Lamp. Off.». Printer «02:01 · WINDOW 2 · LAMP». Bilutgangen har gevinst (lyset over taket fra veien, 4×) og pris (permen åpen, én original borte). Hvilelinje (tatt 14) |
+| 15 | Lyset utenfor huset | 9→9 | 8→9 | 9→9 | 9→10 | 9→10 | 9 | Lys av og stille, så går han | (Runde 6: kort 01:30, gjerdestolpen «since April», siste ramme 8 min før ankomst.) Stasjonens viltkamera på låven siden mars (Dale), siste ramme 00:52, første 13. april. Walkien åpen fra porten før «Lamp. Off.». Printer «02:01 · WINDOW 2 · LAMP». Bilutgangen har gevinst (lyset over taket fra veien, 4×) og pris (permen åpen, én original borte). Hvilelinje (tatt 14) |
 | 16 | Solgt | 10→10 | 7→9 | 7→8 | 9→10 | 9→10 | 9 | Klokkene stopper der det har vært | Dronen over antenne 4 ved suset 23:40: lampa på gir melding, den bleke innen 40 s, håndavtrykket; lampa av slipper. Runde 2 er klangen fra skålene etter suset. Beholdte originaler: telex og drone over bilen natt 17. Hvile 15 → 16 beholdt/sendt |
 | 17 | Vitnet | 10→10 | 10→10 | 10→10 | 10→10 | 10→10 | 10 | Lyset står over før det tar | Drukningen først, så stillhet. Klokka begynner å gå under lyset, går til litt over midnatt (dato 18), står mens han er borte. Hvilelinje (tatt 16) |
 | 18 | Den tomme posten | 9→10 | 9→9 | 8→9 | 10→10 | 10→10 | 10 | Den som raker, hører | Bildet C: lukkeren høres innen 20 m, merket-stikket og raspen, 4–6 s stillstand, få sekunder igjen av de 20. Prisen synes før valget |
@@ -39,7 +39,7 @@ Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte 
 | 23 | Det de vil ha | 9→9 | 8→10 | 8→9 | 9→9 | 9→10 | 9 | Krabben kommer for ting | Kort «SARO ARCHIVE · after 01:00 · keep your lamp on», Dale «Keep your lamp on. Whatever else goes.», lysrørene ut 01:00:30. Krabben kan ikke klatre med bildet. Ufikset lås: inn fra gangen, ut gjennom det sprukne vinduet. Skrangel i scenen. Én hånd og kamera = svakt hold og uskarpt bilde. Den andre faren er lyset over tunet. Hvilelinje (tatt 22) |
 | 24 | Omringet | 9→9 | 9→10 | 9→9 | 10→10 | 9→10 | 8 | Terrenget er veien ut | Dronene over ringen 22–23, rekka fra 23:00. Kroken «Unit twenty-three at the station by three.», klikk, «Twenty-three, copy.», klikk, ingen sus. Lykta i MORNING SLIP dag 27. Hvilelinje (tatt 23) |
 | 25 | Inspektøren har vært her | 9→9 | 7→9 | 7→8 | 9→10 | 9→10 | 9 | Ingen ny | MERIDIAN-bilen ved porten 15:00 for den som venter. Drukningen ved solnedgang, ingen bleke i dagslys. Bilen ved vogna til 23:30, andre drukning etter 23 og den bleke der sjåføren gikk. Uten lykt-variant. «MERIDIAN er her». Hvilelinje (tatt 24) |
-| 26 | Antennefeltet | 10→9 | 9→10 | 9→10 | 9→9 | 9→10 | 8 | Ingen ny (tonen) | Kastlinja er et minne og bare reserve: «It turns for noise. I heard it on the tape.» 01:00:20 for den som aldri kastet natt 18, ellers «At the pump, it turned for the noise. Remember that.» etter 2 min. Uten lykt dobbelt tid i driftsbygget. Hvilelinje (tatt 25) |
+| 26 | Antennefeltet | 10→9 | 9→10 | 9→10 | 9→9 | 9→10 | 8 | Ingen ny (tonen) | (Runde 6: erstattet av reserven for alle etter 2 min, se runde 6-tabellen.) Kastlinja er et minne og bare reserve: «It turns for noise. I heard it on the tape.» 01:00:20 for den som aldri kastet natt 18, ellers «At the pump, it turned for the noise. Remember that.» etter 2 min. Uten lykt dobbelt tid i driftsbygget. Hvilelinje (tatt 25) |
 | 27 | Båndet | 10→10 | 8→9 | 8→9 | 9→10 | 9→10 | 9 | Ingen ny | «Stemmen hans», ikke pusten. Dronen ved varden melder lykta, den bleke 5–10 min etter; lampa av lærer ruta. Lykta i MORNING SLIP «MAIN ST. STORE: LAMPS IN · $18». Hvilelinje (tatt 26) |
 | 28 | Varden | 10→10 | 9→10 | 9→9 | 10→9 | 9→10 | 9 | Der observatøren ser, leter de | Dale 23:30 «The ridge over Baca mill.» og nåla på kartet. Dronen i ledd 5. Mølla stanser fordi den bleke går forbi. Hvilelinje (tatt 27) |
 | 29 | Alt er tapt | 9→10 | 10→10 | 9→10 | 10→10 | 10→10 | 10 | Død luft: ingen varsler deg | Bare samsvar: hvilelinje (tatt 28) |
@@ -122,6 +122,49 @@ Og et fjerde for kroken: «Hvor skulle du i natt, og hvordan visste du det?»
 
 **Løst** = rettet i historien eller gitt en kodeneed i lista under. **Delvis** = rettet i tekst, men avhenger av noe som ikke er bestemt. **Gjenstår** = ikke rettet, med grunn.
 
+### Runde 6 (`film-r6.md`, `gameplay-r6.md`, `player-r6.md`, `continuity-r6.md`)
+
+Målrettet runde 27. november. Regelen fra filmkritikeren: bare nettene under 10 på en akse og restene i dokumentene er rettet, og ingenting nytt er lagt til andre steder. Hver natt som er rørt, er skrevet ut som tidslinje sekund for sekund før rettingen og sjekket mot naboene: tidsfristene, tegnene (én betydning hver), hviletabellen, uke 2-regelen 22/23, AGAIN-kortene, vekkeregelen og kortenes klokkeslett.
+
+**Poeng i runde 6, før denne revisjonen:** film 9,8 (23 netter på 10), valg 9,83 (25), spill 9,77 (23), K 9,90 (27), L 10,0 (30), kontinuitet 9,47 (17). Kolonnen «Rettet etter runde 6» er det som er gjort. En natt tellet som 10 først når neste runde sier det.
+
+| Natt | Film | Valg | Spill | K | L | Kont | Rettet etter runde 6 |
+|---|---|---|---|---|---|---|---|
+| 1 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 2 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 3 | 10 | 10 | 10 | 10 | 10 | 9 | Storenatt-varianten: «Postkassa blir ikke hentet natt 3», betaling MORNING SLIP natt 5, kreditt natt 4 |
+| 4 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 5 | 10 | 10 | 10 | 10 | 10 | 9 | Dale 19:00 «Never near it.» står i nattas egen krok |
+| 6 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 7 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 8 | 10 | 9 | 9 | 10 | 10 | 10 | 22:00:40: den bleke går ned i vasket, kuene blir stående med hodene mot vasket (det er ikke over). Én setning: bilen 120 m unna, den bleke synes bare på 30 m, slepet betyr å gå ut av bilen igjen. Suset 23:00 høres også i bilen. Tidshoppet stanser 30 s før suset (21:59:00 og 22:59:30), likt i 05 og 09 |
+| 9 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 10 | 10 | 10 | 10 | 9 | 10 | 9 | Logline «to og en halv time». Glipp natt 9: natt 10 har bare AGAIN-vanntanken (vekking 22:45), antennekortet og meldingen flyttes til natt 11. Vekking 20:15 for kortet 20:30 |
+| 11 | 10 | 10 | 10 | 9 | 10 | 10 | AGAIN-antennen 20:30 er en kort form: meldingen, så Dale 20:35 «Leave three. The bell in Caliche.» og kirkekortet 23:00. Ingen 23:05, lærenatt for meldingen. Vekking 20:15 med AGAIN, ellers 22:45 |
+| 12 | 10 | 10 | 10 | 9 | 10 | 8 | AGAIN 21:40 til den som **brøt** sikten natt 10, likt i 05 og 06. Den som ble stående, har ikke AGAIN-kort og får den bleke én benk nærmere. Vekking 21:25 med AGAIN, så 01:45 |
+| 13 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 14 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 15 | 9 | 10 | 10 | 10 | 10 | 9 | Kort «ALDERETE BARN · 01:30». Kameraet på gjerdestolpen vendt mot låven (ser taket), satt opp 13. april, Dale «since April». Siste ramme 8 min før spilleren kom (01:22 på kortets tid). Tidlig ved porten: lyset står over veien bak bilen til 02:01:00 |
+| 16 | 9 | 10 | 9 | 10 | 10 | 10 | 23:40:04 dronen melder lampa. 23:40:36 den bleke, etter stemmen (én ting om gangen). Lampa melder stedet: står spilleren ved bilen, går den bleke til arbeidslampa, og lampa ligger knust i feltet om morgenen |
+| 17 | 10 | 10 | 10 | 10 | 10 | 9 | Darlene setter `taught:over` bare hvis telefonen tas, ellers Dale natt 19 kl. 21 |
+| 18 | 9 | 9 | 9 | 10 | 10 | 9 | Darlene valgfri (som 17). Utfall C: etter lukkeren raker den bleke vendt mot butikken, pumpe 2 klikker ikke, spilleren må kaste (som F) |
+| 19 | 10 | 9 | 9 | 10 | 10 | 8 | Kort «SARO CONTROL ROOM · 02:30 · prepare the room». Alarmen 02:30 tenner lysene og åpner servicedøra, så forberedelse og reparasjon utelukker hverandre. Reserven for `taught:over` bare i 06 (Dale 21:00), 09 lenker. «Ved skålen (walkien)». Den bleke står der når suset slipper, likt i 06 og 09 |
+| 20 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 21 | 10 | 9 | 10 | 10 | 10 | 10 | Kort «MESA DINER · 01:05 · read Marlene's list»: Marlene viser lista når lyset i rom 6 tennes. Dineren og parkeringen ligger i samme minutt, så verden utelukker sporene |
+| 22 | 9 | 10 | 9 | 10 | 10 | 8 | Skyggen merker med et tørt skrap, ikke trykket. Rommet: full stillhet, så lys ovenfra (takplater, støv rett ned), gardinet mørkt, ikke natt 15-vinduet. Veggen er gangveien eller bakveggen. Før 01: lyset står over bilen; 22–23 koster det siste kortet, 23–01 kan den som går over det åpne til bilen, tas |
+| 23 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 24 | 9 | 10 | 9 | 10 | 10 | 9 | 22:30: én dronelinje langs kanten (stille = den går, lykt = sett). Den som ble sett før 23, møter kveget i ferista uansett tid, og lyset går mot bilen fra 23:00. «For sent» er lyset over veien (`BeginOver`), ikke `Pale`. Full stillhet når lyset står over |
+| 25 | 9 | 9 | 9 | 10 | 10 | 9 | Kort «WAGON 23 · from 19:00», sporene i lav sol og ett brudd på kalken, vogna 19:40, drukningen ved solnedgang ca. 19:50. Etter 23 tar den bleke loggboka fra MERIDIAN-bilen (4×). Den som var ved vogna, flytter buen: runde 3 leter rundt SARO. Runde 3 låst til 02:00 |
+| 26 | 9 | 10 | 10 | 10 | 10 | 10 | Ingen linje ved strømbruddet. Reserve for alle etter 2 min, som minne: pumpa (kastet), bilen på veien (så den), skjulet natt 5 (var ikke der). Ingen henvisning til båndet |
+| 27 | 10 | 10 | 10 | 10 | 10 | 9 | Dronemeldingen står i bruksrekka i 04 og 09 |
+| 28 | 10 | 10 | 10 | 10 | 10 | 9 | Dronemeldingen i bruksrekka. Baca-mølla rett under sørsiden (10 s) |
+| 29 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+| 30 | 10 | 10 | 10 | 10 | 10 | 10 | Uendret |
+
+**Dokumentrester rettet:** 08 har tegnportsetningen og tonesetningen ordrett. 09 kjernesiden: tonesetningen hel i tabellraden, tidshoppet stanser 30 s før suset (21:59:00 og 22:59:30), full stillhet natt 20 uten drukning og med 22 og 24 i lista, trykket uten natt 22 (skyggen bruker et skrap), «dronene er øyne» 3, 10, 12, 13, 19, og dronemeldingen brukes 10 (lært), 12, 13, 16, 27, 28 (også i 04). 07 har ikke lenger «Tegnporten:» doblet. Rad 3c i runde 4 sier «16 klangen fra skålene». Vekkeregelen (#60) står likt i 05, 06, 09 og 10: vekking 15 min før tidligste åpne kort, AGAIN-kort medregnet.
+
+**Ikke rettet i runde 6, med grunn:** natt 13 (stirreregelen ved gjerdet), natt 23 (hvilken side av døra) og #31-lista (21 → 22, 25 → 29) er rester fra natter som allerede står på 10. De rettes i neste runde, så denne runden ikke legger til noe utenfor nettene under 10.
+
 ### Runde 5 (`film-r5.md`, `gameplay-r5.md`, `player-r5.md`, `continuity-r5.md`)
 
 Revidert 27. november etter fire kritikere og Toms nye vedtak «Hvile før nattas hendelse» (DECISIONS 27. nov ~14:20). Alle konkrete rettinger for netter under 10 på en akse er tatt inn, med mindre de bryter en fast regel. Per natt står i [tabellen øverst](#per-natt-funksjon-og-poeng-å-slå).
@@ -187,7 +230,7 @@ Revidert 27. november etter fire kritikere. Alle konkrete rettinger for netter u
 | 5 | M | Natt 21: «tre dager og 20 minutter» | **Delvis i runde 4** («20 min etter» gikk ikke opp), **løst i runde 5:** klokka begynte å gå under lyset natt 17, gikk til litt over midnatt (dato 18), sto mens han var borte og går igjen | 07, #52 |
 | 6 | M | Natt 4: film og blits | **Løst:** én ting for ukepengene | 01, 04, 08 |
 | 7 | M | Stigen: den bleke «på andre siden av bilen (13)» | **Løst:** natt 13 har nå den bleke ved SARO-gjerdet for den som ble meldt, natt 12 en benk nærmere | 06, 09 |
-| 8 | M | Natt 25: «by 18:00» mot skumringen | **Løst:** «from 17:00», dag til skumring | 07 |
+| 8 | M | Natt 25: «by 18:00» mot skumringen | **Løst:** «from 17:00», dag til skumring (runde 6: «from 19:00», sporene i lav sol) | 07 |
 | 9 | M | Natt 22: kartet navngir ikke stedene | **Løst:** linjer fra Baca-mølla, linjehytta og skål 5 | 07 |
 | 10 | M | 01 §7: «dag 31» | **Løst:** morgenen etter rulleteksten, dagen etter kl. 08 | 01 |
 | 11 | L | Hviletabellen har hull | **Delvis i runde 4** (to tabeller, uenige på seks rader), **løst i runde 5:** én tabell i 09 med pris på hver rad; 07 lenker dit | 09 |
@@ -211,7 +254,7 @@ Revidert 27. november etter fire kritikere. Alle konkrete rettinger for netter u
 
 | Funn (kritiker) | Status | Hvor |
 |---|---|---|
-| Stillheten betyr fire ting (spill H) | **Løst:** full stillhet bare ved store natt og lyset som står over. Den høyes merket er trykket i ørene. Hver store natt-runde har sin lyd: 2 stillheten, 13 vinden stopper, 16 bærebølgen, 25 lavt surr | README, 03, 04, 05–09, #26, #32 |
+| Stillheten betyr fire ting (spill H) | **Løst:** full stillhet bare ved store natt og lyset som står over. Den høyes merket er trykket i ørene. Hver store natt-runde har sin lyd: 2 stillheten, 13 vinden stopper, 16 klangen fra skålene, 25 lavt surr | README, 03, 04, 05–09, #26, #32 |
 | Hvilen tømmer natt 29 og 30 (spill H) | **Løst:** hvilen stenger bare selve bortføringen. Tatt 28: den høye tar kamera eller film, frontlysene på vogna slukker. Tatt 29: laget tar arkivtingen, bare takbildet blir igjen | README, 04, 07, 09, #76 |
 | Arkivspilleren har ikke noe bilde i badet (spill, film) | **Løst:** uskarpt bilde gjennom arkivglasset med speilbildet. Krabben prøver arkivdøra | 04, 07 natt 30 |
 | Valget ser ikke prisen (spill, tibarren) | **Løst** for alle netter under 10: begge sider synes, gir og koster, følgen innen to netter | 05–07 |
@@ -545,7 +588,7 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 57 | NOT SEEN navngir når det kommer igjen, og neste kvelds kort har første linje «AGAIN» | NY-M | S | Alle med glipp | #21, #31, #40 |
 | 58 | NOW-rader som krysses av med blyant (forberedelsene natt 19) | NY-M | S | 19 | #40 |
 | 59 | **`S47Stare::BoldFrom` fra 5 til 19 bak en cvar**, så stirreregelen ikke virker før den læres | NY-M | S | 19–30 | `H/S47Stare.h` |
-| 60 | **Hvile før nattas hendelse (Tom 27. nov ~14:20):** natt 1 avvises Off watch og feltsenga før ledehendelsen (toast «Dale: "Not yet. Twenty to one."»). Natt 2–14 kortes hvilen: spilleren sover til 15 min før nattas hendelse, toast «Dale: "I'll wake you."», og Dale vekker. Avslagslinje i nattloggen ved glipp | NY-M | S | 1–14 | Hvilekoden, `WakeForBeat`, nattloggen. Spillprøven 27. nov |
+| 60 | **Hvile før nattas hendelse (Tom 27. nov ~14:20):** natt 1 avvises Off watch og feltsenga før ledehendelsen (toast «Dale: "Not yet. Twenty to one."»). Natt 2–14 kortes hvilen: spilleren sover til 15 min før nattas hendelse, toast «Dale: "I'll wake you."», og Dale vekker. Vekking er 15 min før tidligste åpne kort, AGAIN-kort medregnet (natt 10: 20:15; natt 11 med AGAIN: 20:15; natt 12 med AGAIN: 21:25). Hvilen kan tas flere ganger. Avslagslinje i nattloggen ved glipp | NY-M | S | 1–14 | Hvilekoden, `WakeForBeat`, nattloggen. Spillprøven 27. nov |
 | 61 | Ingen nærkontakt før 22: `NearEarlyShare` gir bare fjernsyn før 22. Bortføring ute bare etter 23 | NY-M | S | 5–30 | `NearEarlyShare`, `FS47Taken::Gate` |
 | 62 | Kast nær den høye får den til å snu seg, og tonen kommer: spillerens eget vindu, én gang per natt | NY-M | S | 26 | `S47Noise`, 03 regel 6–7 |
 | 63 | Merket telles per møte. Utfall E krever andre merke | NY-M | S | 5 | Varseltrinnet (#27), `s47.loop.WeekCaseEarlyTake` |
@@ -584,6 +627,12 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 10. Kirka spillbar inne (#8, M–L).
 
 Nytt fra runde 3 som bør med tidlig, fordi spillprøven 27. nov viste problemet: Off watch-regelen (#60: natt 1 avvist, natt 2–14 kortet hvile), morgenkøen (#44) og indekskortet (#56). Stirreregelen i kode (#59) og ingen nærkontakt før 22 (#61) er små og hindrer at koden bryter teksten.
+
+## Gjenstår etter runde 6
+
+- **Nytt å bygge fra runde 6** (alle S): kuene som blir stående natt 8 og tidshoppet som stanser 30 s før suset; vekking 15 min før tidligste åpne kort, AGAIN medregnet (#60); AGAIN-antennen i kort form natt 11; viltkameraet på gjerdestolpen og lyset som venter over veien bak bilen til 02:01:00 natt 15; den bleke 23:40:36 og arbeidslampa som mål natt 16; den bleke som raker vendt mot butikken etter lukkeren natt 18; kortet 02:30 og alarmrutinen som tenner lys og åpner servicedøra natt 19; lista 01:05 natt 21; stillheten og lyset ovenfra i rom 6 og lyset over bilen før 01 natt 22; dronelinja langs kanten 22:30 og kveget som holder ferista natt 24; sporene i lav sol, loggboka og buen som flytter seg natt 25; tre minner som reserve natt 26.
+- **Til Tom:** varden og mølla (spørsmål 5). Teksten legger nå Baca-mølla rett under sørsiden av varden, så knirket høres og den bleke er oppe 10 s etter stansen.
+- **Rester til neste runde:** natt 13 (den bleke ved gjerdet skal gå ut av lyset før natt 19), natt 23 (spilleren holder døra fra arkivsiden), #31-lista (21 → 22, 25 → 29, 27 → morgen) og at 04 bare nevner at klokka natt 21 går igjen.
 
 ## Gjenstår etter runde 5
 
