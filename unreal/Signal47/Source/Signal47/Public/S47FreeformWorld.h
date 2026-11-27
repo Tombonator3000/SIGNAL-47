@@ -23,6 +23,8 @@ class FS47AudioNode;
 class UNiagaraComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
+class FS47CabinetZoom;
+struct FS47CabinetFace;
 
 // Freeform-only physical supply, service and transport layer. No Story facts.
 class FS47FreeformWorld
@@ -390,6 +392,10 @@ private:
  void StepMini();
  void MiniTick(double Dt);bool bMiniEnding=false;
  FVector MiniAt() const;
+ // CABINET-ZOOM-20261127 (S47CabinetZoom.h): the camera in to the cabinet's face for the photo look's job, and back
+ TSharedPtr<FS47CabinetZoom> CabinetZoom;bool bMiniZoom=false;
+ bool CabinetFace(const FString& Dish,FS47CabinetFace& Out);
+ bool CabinetZoomBack(); // Esc or a press beside the photograph: true when the camera goes back first (the panel closes once it is)
  // QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (S47ArrayQuick.cpp). The short hand job at a dish's cabinet (QuickDone of QuickTotal,
  // QuickPressed of QuickSteps presses) and at a branch's box (HandDone of HandTotal over the parts the pouch had as it began) are saved
  // (SaveArrayWork "handJob"): after Continue the hatch stands open and the next E carries on.

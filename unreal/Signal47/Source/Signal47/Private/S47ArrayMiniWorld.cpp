@@ -13,6 +13,13 @@
 #include "S47Noise.h"
 #include "S47Web.h"
 #include "S47Story.h"
+#include "S47CabinetZoom.h"
+#include "S47Three.h"
+#include "Components/PrimitiveComponent.h"
+#include "S47Walker.h"
+#include "S47World.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Text/STextBlock.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Layout/SBox.h"
 #include "Rendering/DrawElements.h"
@@ -629,10 +636,14 @@ public:
  virtual FVector2D ComputeDesiredSize(float) const override{return bPhoto?FVector2D(1920,1080):FVector2D(S47ArrayMini::CanvasW,S47ArrayMini::CanvasH)*S47ArrayMiniWorldLocal::ArmScale;}
  virtual bool SupportsKeyboardFocus() const override{return true;}
  bool PhotoLook() const{return bPhoto;}
+ // CABINET-ZOOM-20261127 (S47CabinetZoom.h): the photograph laid on the cabinet's face where the camera sees it (the widget covers the
+ // view: no dark over the field); false while the camera is on its way in or back, when nothing is drawn and a press does nothing
+ void SetFace(TFunction<bool(const FGeometry&,FBox2D&)> InFace){Face=MoveTemp(InFace);}
  // where the canvas lies in the widget (its own units)
  FBox2D Panel(const FGeometry& G) const
  {
   const FVector2D Sz(G.GetLocalSize());
+  if(bPhoto&&Face){FBox2D OnFace(ForceInit);if(Face(G,OnFace))return OnFace;}
   if(!bPhoto)return FBox2D(FVector2D::ZeroVector,FVector2D(Sz.X,Sz.X*S47ArrayMini::CanvasH/S47ArrayMini::CanvasW));
   double H=Sz.Y*.80,W=H*S47ArrayMini::CanvasW/S47ArrayMini::CanvasH;if(W>Sz.X*.95){W=Sz.X*.95;H=W*S47ArrayMini::CanvasH/S47ArrayMini::CanvasW;}
   const FVector2D Min((Sz.X-W)*.5,Sz.Y*.04);return FBox2D(Min,Min+FVector2D(W,H));
@@ -681,6 +692,8 @@ public:
  virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E) override
  {
   const TSharedPtr<S47ArrayMini::FGame> Gm=Game.Pin();if(!Gm.IsValid()||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Handled();
+  // CABINET-ZOOM-20261127: nothing is pressed while the camera is on its way
+  if(bPhoto&&Face){FBox2D OnFace(ForceInit);if(!Face(G,OnFace))return FReply::Handled();}
   // (photo look) a press on the dark beside the picture leaves the job, as a press beside a panel closes it
   if(bPhoto&&!Panel(G).ExpandBy(6).IsInside(FVector2D(G.AbsoluteToLocal(E.GetScreenSpacePosition())))){if(Leave)Leave();return FReply::Handled();}
   ++Presses;Gm->Move(Canvas(G,E));Gm->Down(Canvas(G,E));Flush(Gm);
@@ -770,8 +783,11 @@ private:
  {
   using namespace S47ArrayMiniWorldLocal;
   using namespace S47ArrayMini;
-  const FVector2f Sz(G.GetLocalSize());const FBox2D R=Panel(G);const float S=float(R.GetSize().X/CanvasW);
-  S47Theme::Fill(Out,++Layer,G,FVector2f::ZeroVector,Sz,FLinearColor(.003f,.004f,.006f,.9f));
+  const FVector2f Sz(G.GetLocalSize());
+  // CABINET-ZOOM-20261127: on the cabinet's face, the field round it as the camera sees it (no dark over it); nothing on the way in or back
+  if(Face){FBox2D OnFace(ForceInit);if(!Face(G,OnFace))return Layer;}
+  const FBox2D R=Panel(G);const float S=float(R.GetSize().X/CanvasW);
+  if(!Face)S47Theme::Fill(Out,++Layer,G,FVector2f::ZeroVector,Sz,FLinearColor(.003f,.004f,.006f,.9f));
   FArmPaint D{Out,G,Layer,S,FVector2f(R.Min)};
   FSlateRenderer* Rn=FSlateApplication::Get().GetRenderer();
   FArmLook Lk=Look;Lk.Box=Rn->GetResourceHandle(Brush[0]);Lk.Parts=Rn->GetResourceHandle(Brush[1]);Lk.Meter=Rn->GetResourceHandle(Brush[2]);Lk.Roll=Rn->GetResourceHandle(Brush[3]);
@@ -813,6 +829,7 @@ private:
  TFunction<void(const S47ArrayMini::FEvent&)> Sink;
  TFunction<void()> Leave;
  TFunction<void(double)> Stepped;
+ TFunction<bool(const FGeometry&,FBox2D&)> Face;
  bool bFocused=false,bPhoto=false,bMouse=false,bHadHand=false;
  FString Title;
  TStrongObjectPtr<UTexture2D> Held[4];FSlateBrush Brush[4];
@@ -850,13 +867,46 @@ bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,
  G->Begin(Game,Units,Seed,bPart,bLoose,bLook);
  const TWeakPtr<S47ArrayMini::FGame> Weak=G;const TWeakObjectPtr<US47UI> UI=M->UI;
  SS47ArrayMini::FArt Pictures;Pictures.Title=Title.ToUpper();for(int32 I=0;I<4;++I)Pictures.Tex[I]=Art[I];
- const TSharedRef<SS47ArrayMini> Drawn=SNew(SS47ArrayMini,G.ToSharedPtr(),[this,Weak](const S47ArrayMini::FEvent& E){if(Weak.IsValid())MiniEvent(E);},[UI]{if(UI.IsValid())UI->Close();},[this,Weak](double Dt){if(Weak.IsValid())MiniTick(Dt);},Pictures);
+ const TSharedRef<SS47ArrayMini> Drawn=SNew(SS47ArrayMini,G.ToSharedPtr(),[this,Weak](const S47ArrayMini::FEvent& E){if(Weak.IsValid())MiniEvent(E);},[this,Weak,UI]{if(Weak.IsValid()&&CabinetZoomBack())return;if(UI.IsValid())UI->Close();},[this,Weak](double Dt){if(Weak.IsValid())MiniTick(Dt);},Pictures);
  // the line of what the hand just learned keeps its height, so the box does not move under the pointer
  const S47Kit::FW Said=SNew(SBox).MinDesiredHeight((Drawn->PhotoLook()?52.f:84.f)*S47ArrayMiniWorldLocal::ArmScale).VAlign(VAlign_Center)
   [S47Kit::Text(TAttribute<FString>::CreateLambda([Weak]{const TSharedPtr<S47ArrayMini::FGame> P=Weak.Pin();return P.IsValid()?P->Line:FString();}),TAttribute<int32>::CreateLambda([Weak]{const TSharedPtr<S47ArrayMini::FGame> P=Weak.Pin();return P.IsValid()?P->Tone:0;}))];
+ // CABINET-ZOOM-20261127 (TOM-1127-11): the photo look's job at a cabinet out there (not the F10 practice, never from the truck): the
+ // camera in to the cabinet's open face as at a SARO PC, the photograph on that face, the step and the keys in a strip under it
+ bMiniZoom=false;
+ if(Drawn->PhotoLook()&&For!=0&&FS47CabinetZoom::On()&&M->Player&&!(M->World&&M->World->bDriving))
+ {
+  const FS47ArrayWear::FBranch* Br=For==1||For==2?FS47ArrayWear::Branch(BranchId):nullptr;
+  FS47CabinetFace Face;FString Why=TEXT("no cabinet face for it");
+  if(CabinetFace(Br?FString(Br->Junction):ServiceTarget,Face))
+  {
+   if(!CabinetZoom.IsValid())CabinetZoom=MakeShared<FS47CabinetZoom>();
+   bMiniZoom=CabinetZoom->Start(M->Player.Get(),Face,
+    [this]{return M&&M->Hud&&MiniPanel.IsValid()&&M->Hud->ModalWidget()==MiniPanel.Pin();},
+    [this]{if(bMiniZoom&&M&&M->UI&&M->Hud&&MiniPanel.IsValid()&&M->Hud->ModalWidget()==MiniPanel.Pin())M->UI->Close();},Why);
+  }
+  if(!bMiniZoom)UE_LOG(LogTemp,Display,TEXT("S47: array mini: no cabinet zoom (%s); the framed box"),*Why);
+ }
+ if(bMiniZoom)
+ {
+  const TWeakPtr<FS47CabinetZoom> Zoom=CabinetZoom;
+  Drawn->SetFace([Zoom](const FGeometry& At,FBox2D& Out){const TSharedPtr<FS47CabinetZoom> Z=Zoom.Pin();return Z.IsValid()&&Z->Rect(At,Out);});
+ }
  // the drawn box in a panel; the photograph over the whole screen, what the hand learned and the keys in the dark under it
  TSharedPtr<SWidget> Root;
- if(Drawn->PhotoLook())
+ if(bMiniZoom)
+ {
+  // the strip as the SARO screens give their keys (SS47ScreenView: the night's dark, phosphor mono), shown once the photograph is on
+  const TWeakPtr<FS47CabinetZoom> Zoom=CabinetZoom;
+  const FString KeyLine=bShort?FString(TEXT("CLICK / THE STEP ON THE PART     LEFT RIGHT SPACE / THE SAME BY KEYS     ESC / STEP BACK, THE JOB STAYS")):FString(S47ArrayMini::Keys(Game)).ToUpper();
+  Root=SNew(SOverlay)
+   +SOverlay::Slot()[Drawn]
+   +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(12.f,0.f,12.f,14.f)
+   [SNew(SBox).WidthOverride(1180.f).Visibility(TAttribute<EVisibility>::CreateLambda([Zoom]{const TSharedPtr<FS47CabinetZoom> Z=Zoom.Pin();return Z.IsValid()&&Z->Shown()?EVisibility::HitTestInvisible:EVisibility::Hidden;}))
+    [SNew(SBorder).BorderImage(S47Theme::White()).BorderBackgroundColor(S47Kit::Css(0x020306,.72f)).Padding(FMargin(16.f,6.f,16.f,8.f))
+     [S47Kit::Col({Said,SNew(STextBlock).Text(FText::FromString(KeyLine)).Font(S47Style::Mono(20)).ColorAndOpacity(S47Kit::Css(0x8cffa4,1.f)).AutoWrapText(true)})]]];
+ }
+ else if(Drawn->PhotoLook())
  {
   const TSharedRef<SOverlay> Over=SNew(SOverlay)
    +SOverlay::Slot()[Drawn]
@@ -874,6 +924,42 @@ bool FS47FreeformWorld::OpenMini(int32 For,S47ArrayMini::EGame Game,int32 Units,
  Mini=G;MiniFor=For;MiniBranch=BranchId;MiniPart=Part;MiniPanel=Shown;MiniCanvas=Drawn;bMiniEnding=false;
  const TCHAR* const LookName=Drawn->PhotoLook()?TEXT("photo look"):TEXT("drawn box");
  UE_LOG(LogTemp,Display,TEXT("S47: array mini: %s opened (%d), %d to fit, at %s, %s"),S47ArrayMini::Title(Game),For,G->Units,BranchId.IsEmpty()?*ServiceTarget:*BranchId,LookName);
+ return true;
+}
+bool FS47FreeformWorld::CabinetZoomBack()
+{
+ if(!bMiniZoom||!CabinetZoom.IsValid()||!CabinetZoom->Live())return false;
+ CabinetZoom->Leave();return true;
+}
+bool FS47FreeformWorld::CabinetFace(const FString& Dish,FS47CabinetFace& Out)
+{
+ // CABINET-ZOOM-20261127: the face the job's photograph goes on. At the work order's dish the service panel stands in the open hatch
+ // (PlaceServiceDoor: on S-03 back in its own cabinet, elsewhere on the drive box's face turned from the antenna): on it. At another
+ // junction, the face of its drive box turned from its antenna, as PlaceServiceDoor finds it.
+ if(!M||!M->Web||Dish.IsEmpty())return false;
+ Out=FS47CabinetFace();Out.Dish=Dish;
+ const bool bS03=Dish==TEXT("S-03");
+ if(Dish==ServiceTarget)PlaceServiceDoor();
+ if(Dish==PlacedTarget&&Panel)if(const auto* N=Panel.W->Node(Panel.I))if(const auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))
+ {
+  const FBoxSphereBounds& Bd=C->Bounds;
+  Out.Out=FVector(-FMath::Cos(DoorYaw),0,FMath::Sin(DoorYaw));
+  Out.Centre=S47Three::ToThree(Bd.Origin);
+  Out.Width=2*FMath::Max(Bd.BoxExtent.X,Bd.BoxExtent.Y)/100;Out.Height=2*Bd.BoxExtent.Z/100;
+  Out.MinDist=bS03?.40:.15; // (S-03's panel stands .32 back from its door: the eye stays out of the box)
+  if(Out.Width>.1&&Out.Height>.1&&!Out.Centre.ContainsNaN())return true;
+ }
+ if(bS03){Out.Out=FVector(-1,0,0);Out.Centre=FVector(4.647+.32,-.01,-39.4);Out.Width=.54;Out.Height=.80;Out.MinDist=.40;return true;} // (the panel as made: InstallServiceCabinet)
+ const FS47WebItem* I=M->Web->Item(TEXT("field:")+Dish);int32 D=INDEX_NONE;
+ for(int32 K=0;K<M->Web->DishCount();++K)if(M->Web->DishId(K)==Dish){D=K;break;}
+ if(!I||D==INDEX_NONE)return false;
+ const FVector Mid=(I->Min+I->Max)*.5,Size=I->Max-I->Min;
+ if(Size.Y<.2||FMath::Max(Size.X,Size.Z)<.2)return false;
+ const bool bThinX=Size.X<Size.Z;
+ const FVector2D Way=bThinX?FVector2D(FMath::Sign(Mid.X-M->Web->DishX(D)),0):FVector2D(0,FMath::Sign(Mid.Z-M->Web->DishZ(D)));
+ if(Way.IsNearlyZero())return false;
+ Out.Out=FVector(Way.X,0,Way.Y);Out.Centre=Mid+Out.Out*((bThinX?Size.X:Size.Z)*.5+.01);
+ Out.Width=bThinX?Size.Z:Size.X;Out.Height=Size.Y;Out.MinDist=.15;
  return true;
 }
 bool FS47FreeformWorld::ServiceMini()

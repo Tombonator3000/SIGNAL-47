@@ -261,6 +261,7 @@
 #include "S47Fab1123B.h"
 #include "S47Megaplants.h"
 #include "SS47ScreenView.h"
+#include "S47CabinetZoom.h"
 #include "SS47Widgets.h"
 #include "S47UiSound.h"
 #include "S47FreeformAudioDesk.h"
@@ -806,6 +807,8 @@ void AS47HUD::Start()
 		bOk &= S47Pointer::SelfTest(Lines); // (FULLSCREEN-MOUSE-20261123: the display choice to the mode applied, per platform and cvar; old files; the input re-sync's rules)
 		S47SelfTestStep(TEXT("SS47ScreenView::SelfTest"));
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
+		S47SelfTestStep(TEXT("FS47CabinetZoom::SelfTest"));
+		bOk &= FS47CabinetZoom::SelfTest(Lines); // (CABINET-ZOOM-20261127: the array cabinet's zoom: the photograph's size on the face, the eye's distance and aim)
 		S47SelfTestStep(TEXT("S47IndoorAudio::SelfTest"));
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		S47SelfTestStep(TEXT("US47Flow::ThumbReadbackSelfTest"));
