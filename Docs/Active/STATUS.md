@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 27. november kl. 05:51 (d227), versjon 0.9.227
+
+Skift 26.–27. nov, levering 3. Full gate (selvtest, mottaker, bevis, regresjon) og levering ALL PASS. Tre grener, hver lest av en uavhengig leser og rettet etter funnene. Ikke spilt av menneske.
+
+- **SARO-heltebilde runde 8** (`s47.look.SaroHero`): annekset lyses av lampen i innkjøringen og myk refleks, vegglampene har smalere og varmere kjegler, bilen og fatene er ikke utbrent, mykere stolpeskygge i skumring, den oransje klatten i horisonten er borte, jordvoller langs rampa. Kritiker 5,5 → 6,0–6,8. Tom 05:43: lyskjeglene med dis under gatelysene mangler nå; tas i runde 9.
+- **SARO-skall** (`s47.look.SaroShell` 1): ny Blender-modell med takdekk, brystning, takrenner, ventiler, kabelrør og dør- og vinduskarmer i FAB-materialer; den gamle taknoden skjules bare der skallet vises.
+- **Foto betales ved fremkallerbenken** (PLAY-1126-11, `s47.econ.PhotoPayText` 1): all tekst sier samme sted; lappen viser ukas tak og at det nullstilles mandag; «No money left» sier hvordan man tjener; lukkeren sier «Photo exposed.».
+- **Knowledge-arket** (del av PLAY-1126-12, `s47.ui.KnowledgeTidy` 1): stempel og overskrift vises én gang, og en avkuttet tittel som gjentar teksten skjules. Skisse/bilde på arket gjenstår.
+
 ## Installert 27. november kl. 03:17 (d226), versjon 0.9.226
 
 Nattskift 26.–27. nov, levering 2. Full gate (selvtest, mottaker, bevis, regresjon) og levering ALL PASS. Fire grener, hver lest av en uavhengig leser (dørfiks to ganger). Ikke spilt av menneske.
