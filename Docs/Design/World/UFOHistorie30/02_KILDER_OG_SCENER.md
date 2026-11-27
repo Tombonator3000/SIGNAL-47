@@ -232,7 +232,7 @@ Det er de samme fire tingene spillet har som mekanikk.
 | Dyrene blir stille | Kuene står i ring med hodet samme vei | Natt 8, Alderete | Peker mot siste landing [K: `cattle_ring`] |
 | Skikkelse i kanten av lyskjeglen | Den bleke ved kanten av lykta, går når den treffes | Natt 10, spilleren | Den bleke har funnet spilleren igjen |
 | Fartøyet letter idet det kommer i søkeren | Fartøyet letter natt 9 når den høye har gått inn igjen | Natt 9 | Det beste bildet krever at man har ventet |
-| Lys over et menneske | Lyset står over pumpene før det tar betjenten | Natt 17 | Samme mønster over spilleren natt 20 |
+| Lys over et menneske | Lyset står over pumpene før det tar bensinstasjonsmannen | Natt 17 | Samme mønster over spilleren natt 20 |
 | Bilen dør | Motoren dør på tunet, ved ferista | Natt 5, natt 24 | Den åpenbare veien er sperret |
 | Ansikter som bytter vindu | Beleiringen | Uke 4 | Cryptid, ikke laget |
 | Tapt tid | Klokkene uenige, en ekstra ramme på filmen | Hver bortføring | «Hull i hukommelsen», se 09 |

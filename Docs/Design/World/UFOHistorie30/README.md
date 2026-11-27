@@ -1,8 +1,10 @@
 # UFO-historien over 30 netter
 
-**Status:** Under arbeid. Designforslag, ikke vedtatt og ikke bygget. **Gjelder:** Freeform, nettene 1–30 (april–mai 1986), historie, hendelser, alien-hierarki, jakt og bortføring. **Sist kontrollert:** 27. november 2026, mot koden på `claude/freeform-20261112` (e6003d51d) og dokumentene som er nevnt i 01.
+**Status:** Under arbeid. Designforslag, ikke vedtatt og ikke bygget. **Gjelder:** Freeform, nettene 1–30 (april–mai 1986), historie, hendelser, alien-hierarki, jakt og bortføring. **Sist kontrollert:** 27. november 2026, mot koden på `claude/freeform-20261112` (e6003d51d, kodehenvisningene i 04, 09 og 10 mot e7e791950) og dokumentene som er nevnt i 01. Omskrevet som film samme dag etter fire kritikerrapporter.
 
 Tom bestilte 27. november en sammenhengende UFO-skrekkhistorie for alle 30 nettene. Spilleren skal begynne med tvetydige hendelser, finne mønstre og til slutt forstå nok til å ta vanskelige valg. Historien skal fortelles gjennom det spilleren gjør, ser, hører og dokumenterer.
+
+Samme dag ba Tom om å «tenke som en film med scener som skal utspilles, hva kan bedres». Fire kritikere (film, skrekkspilldesign, kontinuitet og førstegangsspiller) leste første utkast, og historien er skrevet om etter dem. Hver natt har nå en logline, ett bilde spilleren husker, scenen beat for beat og dagens krok: hvordan og når spilleren får vite hvor de skal. Hva som er rettet, og hva som gjenstår, står i [10](10_KONTROLL.md#kritikk-løst-og-gjenstående).
 
 Denne mappa er historien og hendelsesgrunnlaget. Den bygger på spenningsregissøren i `~/scratch-bm/horror-flow-20261127/FORSLAG.md` (heretter **FORSLAG**) og Toms svar på den i [DECISIONS](../../../Active/DECISIONS.md) (27. nov). Natt-tabellen i FORSLAG 3.2 er ryggraden. Historien fyller radene med innhold. Der den avviker, står det i [10_KONTROLL](10_KONTROLL.md#avvik-fra-forslag).
 
@@ -14,12 +16,12 @@ Denne mappa er historien og hendelsesgrunnlaget. Den bygger på spenningsregiss�
 | [02_KILDER_OG_SCENER](02_KILDER_OG_SCENER.md) | Virkelige saker, mediedekning og filmscener, skilt i dokumentert, vitnepåstand, folklore og fiksjon. Hvorfor scenene virker | Når en scene skal regisseres |
 | [03_HIERARKI_I_SPILL](03_HIERARKI_I_SPILL.md) | Hvem som ser, utfører og bestemmer, og hvordan spilleren kan lese det | Før en scene med flere figurer |
 | [04_HISTORIE_OVERSIKT](04_HISTORIE_OVERSIKT.md) | Hovedmysteriet, vendepunktene og slutten på én side | Først |
-| [05_NETTER_01-10](05_NETTER_01-10.md) | Uke 1 og starten av uke 2, natt for natt | Ved arbeid på en bestemt natt |
-| [06_NETTER_11-20](06_NETTER_11-20.md) | Kirka, midtpunktet, vitnet og lyset over spilleren | Samme |
-| [07_NETTER_21-30](07_NETTER_21-30.md) | Rom 6, henting, antennefeltet, varden og finalen | Samme |
+| [05_NETTER_01-10](05_NETTER_01-10.md) | Uke 1 og starten av uke 2, natt for natt. Forklarer oppsettet per natt (logline, bildet, krok, scene, seks punkter) | Ved arbeid på en bestemt natt |
+| [06_NETTER_11-20](06_NETTER_11-20.md) | Kirka, hånden på vinduet, midtpunktet, vitnet og lyset over spilleren | Samme |
+| [07_NETTER_21-30](07_NETTER_21-30.md) | Klokka, rom 6, henting, antennefeltet, båndet, varden, alt er tapt og finalen | Samme |
 | [08_NOKKELSCENER](08_NOKKELSCENER.md) | Vitne til en bortføring, og å fotografere et landet fartøy, beat for beat | Når de to scenene bygges |
-| [09_JAKT_OG_BORTFORING](09_JAKT_OG_BORTFORING.md) | Spilleren som mål gjennom hele måneden, de fem jaktscenene | Når fare og flukt bygges |
-| [10_KONTROLL](10_KONTROLL.md) | Sammenheng uten valgfrie spor, hierarkiet, hver natts funksjon, liste over nye mekanikker og innhold | Før vedtak |
+| [09_JAKT_OG_BORTFORING](09_JAKT_OG_BORTFORING.md) | Spilleren som mål: bortføringskalenderen, varseltrinnet, valgt-trinnet, søvn og F10, og jaktscenene | Når fare og flukt bygges |
+| [10_KONTROLL](10_KONTROLL.md) | Poeng per natt og mål å slå, kritikken løst og gjenstående, sammenheng uten valgfrie spor, hierarkiet, nye mekanikker og innhold, Toms svar | Før vedtak |
 
 **Rask vei:** les 04, så natten du skal jobbe med, så 10.
 
@@ -35,7 +37,7 @@ Tom 27. november, ordrett i hovedpunktene: «For SIGNAL / 47 er spillerfantasien
 
 Toms tre regler for hele måneden, slik denne mappa bruker dem:
 
-1. **Tegn som kan brukes senere.** Det spilleren lærer som vitne, skal hjelpe dem når det samme skjer med dem. Lysmønsteret ved betjentens bortføring natt 17 er det samme som treffer bakken foran spilleren natt 20 ([09](09_JAKT_OG_BORTFORING.md#lyset-over-spilleren)).
+1. **Tegn som kan brukes senere.** Det spilleren lærer som vitne, skal hjelpe dem når det samme skjer med dem. Lysmønsteret ved bensinstasjonsmannens bortføring natt 17 er det samme som treffer bakken foran spilleren natt 20 ([09](09_JAKT_OG_BORTFORING.md#lyset-over-spilleren)).
 2. **Faren finnes hver natt, intensiteten varierer.** En rolig natt gir tid til å undersøke mens noe beveger seg i utkanten. Senere blir det samme området farlig fordi de har begynt å lete der. Da har kunnskap om ruter og sikt verdi.
 3. **Mislykkede forsøk gir en ny situasjon.** Et uklart bilde lærer spilleren hvor fartøyet sto, hvilken vei en skikkelse gikk eller når den reagerte. Det gir en grunn til å prøve noe annet neste natt.
 
@@ -62,11 +64,14 @@ Disse er hentet fra DECISIONS og koden. Ingen natt i denne mappa bryter dem.
 - Freeform er det eneste spillet. Reyes er forgjengeren som forsvant, og finnes bare som spor.
 - Skummelt ute fra mørket, uke for uke. Nærkontakt er sjelden før kl. 22 og kommer først fra natt 5. Ingen fare natt 1–4.
 - Bortføring ute fra natt 8, under tak og på SARO fra natt 15. **Alle bortføringer av spilleren går gjennom `FS47Taken::Gate`.** Høyst ett farlig møte per natt, to fra natt 22.
+- Ingen bortføring på et tegn spilleren ikke har lært: lyset som står over læres natt 17, og før det sier porten nei til det mønsteret ([09](09_JAKT_OG_BORTFORING.md#bortføringskalenderen)). Unntak: utfall E ved skjulet fra natt 5 (Tom 27. nov).
 - Hendelser venter på spilleren når de er meldt (d228). Dale gir ett oppdrag om gangen, på walkie eller telefon.
 - Spillet sier aldri hva de er, hvor de kommer fra eller hva de vil. Agendaen er for oss.
 - Ingen virkelige personers navn eller sitater i spillet. Virkelige saker er bare research med kilder.
 - Foreslåtte linjer på skjermen bruker ikke ordet «taken». Designteksten her kan beskrive bortføring rett ut.
-- Tallet 47 sies én gang i spillet: de 47 sekundene natt 30 (Tom 27. nov).
+- Tallet 47 sies én gang i spillet: de 47 sekundene natt 30 (Tom 27. nov). «1947» teller ikke.
+- Dale er bare walkie og telefon. Temperamentet er en sint tysker, uten sitater fra virkelige personer.
+- Bensinstasjonsmannen tas natt 17 og kan ikke reddes. Det landede fartøyet står ved Saucer Rock i uke 2. Plaza med Skyggemannen er ly natt 29. Ukesakene er skjulet (5), kirka (12), posten (18) og antennefeltet (26).
 - Bygg følger regelen om undersøkelse, sniking, jakt og flukt ([AGENTS.md](../../../../AGENTS.md#fast-regel-undersøkelse-sniking-jakt-og-flukt-i-bygg)).
 - Stjernehimmelen endres ikke.
 

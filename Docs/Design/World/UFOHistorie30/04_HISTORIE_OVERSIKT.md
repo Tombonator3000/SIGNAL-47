@@ -4,31 +4,33 @@
 
 ## Spillerfantasi og moro
 
-Tom 27. nov: «spillerfantasien er å være den som oppdager noe umulig, skaffer bevis og kommer seg hjem med det.» Historien er bygget for at hver natt skal gi minst én av tre former for moro:
+Tom 27. nov: «spillerfantasien er å være den som oppdager noe umulig, skaffer bevis og kommer seg hjem med det.» Og: «tenk som en film med scener som skal utspilles.» Hver natt er derfor én scene med ett bilde, ett valg og en følge. Hver natt gir minst én av tre former for moro:
 
 - **Oppdagelse:** se noe rart, danne en teori, dra dit for å sjekke den.
 - **Mestring under press:** lese terreng og figurenes bevegelser, velge hvor nær man tør å gå, finne veien ut når situasjonen endrer seg.
 - **Innlevelse i UFO-skrekk:** radioen som svikter, en skikkelse ved et landet fartøy, valget om å løfte kameraet.
 
-Tre regler binder månedene sammen:
+Tre regler binder måneden sammen:
 
-1. Tegn lært tidlig kan brukes senere.
+1. Tegn lært tidlig kan brukes senere. Ingen tegn brukes mot spilleren før det er lært.
 2. Faren finnes hver natt, og intensiteten varierer.
-3. Et mislykket forsøk gir en ny situasjon, ikke et tap.
+3. Et mislykket forsøk gir en ny situasjon, ikke et tap. En glippet nøkkelscene kommer én gang igjen, under verre forhold.
+
+Og én regel for fortellingen: **telex, brev og Dale kan bekrefte, aldri avsløre.** Avsløringen skjer i mørket foran spilleren.
 
 Hele sitatet står i [README](README.md#spillerfantasi-og-moro-designkjernen). Prøven per natt står i [10](10_KONTROLL.md#prøven-med-toms-tre-spørsmål).
 
 ## Hovedmysteriet
 
-**Det spilleren skal finne ut:** hva som skjedde med Reyes og Mara Ortiz natta 13.–14. april, og hvorfor arrayet peker på noe uten at noen har sendt det dit.
+**Det spilleren skal finne ut:** hva som skjedde med Reyes og Mara Ortiz natta 13. april, og hvorfor arrayet peker på noe uten at noen har sendt det dit.
 
 **Svaret, slik spillet viser det uten å si det:**
 
 - Et lag gjør samme jobb som spilleren: observerer, tar prøver, registrerer.
 - De leter etter noe som ble igjen i 1947.
 - Arrayet hører dem lete. Derfor er opptakene verdt noe for begge sider, og for MERIDIAN, som henter originalene over Wards hode.
-- Reyes skjønte mønsteret, gikk linjene til varden og ble tatt.
-- Ortiz kom aldri fram.
+- Reyes skjønte mønsteret, gikk linjene til varden og ringte Dale derfra kl. 02:14. Så stoppet tellingen hans på tre.
+- Ortiz kom aldri fram. Vogn 23 står fortsatt der hun ble borte.
 - Spilleren følger Reyes' spor og blir neste i rekka.
 
 Spillet sier aldri hva de er eller hva de vil [D: ALIEN_AGENDA]. Spilleren kan forstå **hvordan de arbeider**: hvem som ser, hvem som tar og hvem som bestemmer. Det er nok til å ta valg.
@@ -37,23 +39,29 @@ Spillet sier aldri hva de er eller hva de vil [D: ALIEN_AGENDA]. Spilleren kan f
 
 Spilleren risikerer fire ting som vokser uke for uke:
 
-1. **Bevisene:** bildene, båndene og originalene i permen, som laget og MERIDIAN vil ha.
-2. **Tryggheten på SARO:** den varer til natt 15.
-3. **Tiden og kroppen:** tapt tid, utstyr som blir liggende og tre ganger «borte» som gir utfallet Gone [K: `H/S47Predecessor.h:56`, via SA].
-4. **Menneskene i Caliche:** betjenten på bensinstasjonen og Marlene, som så det samme som spilleren.
+1. **Bevisene:** bildene, båndene og originalene i permen. Den bleke kan ta filmen (natt 12). Krabben kan ta det spilleren har beholdt (natt 23), og det må hentes der laget leter (natt 24).
+2. **Tryggheten på SARO:** lyset som følger bilen hjem, snur ved porten til og med natt 14. Natt 15 gjør det ikke.
+3. **Tiden og kroppen:** tapt tid, utstyr som blir liggende, og tellingen. Den tredje bortføringen gir utfallet Gone morgenen etter [K: `H/S47Predecessor.h:56`, `P/S47Predecessor.cpp:186`]. Merkene på linjehyttas dørkarm viser hvor nær spilleren er.
+4. **Menneskene i Caliche:** bensinstasjonsmannen, som solgte spilleren blitsen natt 4, og Marlene, som skriver ned lysene og ser det samme som spilleren.
 
 ## Fire akter og vendepunktene
 
 | Uke | Tittel (FORSLAG 3.1) | Spørsmålet | Vendepunkt |
 |---|---|---|---|
-| 1 (n. 1–7) | Noe er galt med jobben | Er det noe der ute? | **Natt 5, skjulet:** noe stort er låst inne på en gård, og det er ikke et dyr. Natt 6: et bilde med en figur langt unna, som står og ser på |
-| 2 (n. 8–14) | Noe er der ute | Hvem er de, og hva gjør de? | **Natt 9, Saucer Rock:** spilleren fotograferer et landet fartøy og ser at to stanser når en tredje kommer ut. **Natt 12, kirka:** jakten brytes når lederen kommer |
-| 3 (n. 15–21) | Det vet om deg | Hva vil de med meg? | **Natt 15:** lyset står utenfor SARO. **Natt 17:** spilleren ser betjenten bli tatt. **Natt 20:** det samme lyset står over spilleren |
-| 4 (n. 22–30) | Det kommer for å hente | Hva gjør jeg med det jeg vet? | **Natt 22, rom 6:** Reyes' kort. **Natt 26, antennefeltet.** **Natt 28, varden:** der observatøren står, ser man hvor de leter. **Natt 30:** de drar, og tar det utfallet bestemmer |
+| 1 (n. 1–7) | Noe er galt med jobben | Er det noe der ute? | **Natt 1:** skålene snur seg mens spilleren ser på. **Natt 5, skjulet:** noe stort er låst inne, og det er ikke et dyr. En tone ingen forklarer |
+| 2 (n. 8–14) | Noe er der ute | Hvem er de, og hva gjør de? | **Natt 9, Saucer Rock:** tonen, og to stanser når en tredje kommer ut. **Natt 12, kirka:** jakten brytes når lederen kommer. **Natt 14:** et håndavtrykk høyt på kontrollromsvinduet |
+| 3 (n. 15–21) | Det vet om deg | Hva vil de med meg? | **Natt 15 (midtpunktet):** lyset snur ikke ved porten. **Dag 16:** ROUTING 7, «og mens du satt der, solgte de deg». **Natt 17:** spilleren ser bensinstasjonsmannen bli tatt. **Natt 20:** det samme lyset står over spilleren |
+| 4 (n. 22–30) | Det kommer for å hente | Hva gjør jeg med det jeg vet? | **Natt 22, rom 6:** Reyes' kort. **Natt 26, antennefeltet.** **Natt 28, varden:** observatøren nær. **Natt 29: alt er tapt.** **Natt 30:** de drar, og spilleren velger mellom beviset og det laget kom for |
 
-### Midtpunktet (dag 15)
+### Midtpunktet (natt 15 og dag 16)
 
-ROUTING 7 sier rett ut at det finnes en menneskelig kontrakt over Wards kontor, og at den henter originaler [K, via SA: `P/S47CasesWard.cpp:305–335`]. Samme natt snur regelen: hjemmet er ikke lenger trygt (bortføring under tak fra natt 15 [D]). Spilleren må nå velge hva som skal bli på stasjonen.
+Et filmmidtpunkt er ett bilde. Natt 9–14 følger et svakt lys bilen hjem og snur ved SARO-porten. Natt 15 snur det ikke. Det glir over gjerdet og stopper utenfor kontrollromsvinduet. Samme natt snur regelen: bortføring under tak er mulig fra natt 15 [D].
+
+Telexen kommer **etter** at hjemmet er brutt: ROUTING 7 morgenen dag 16 sier rett ut at det finnes en menneskelig kontrakt over Wards kontor, og at den henter originaler [K: `P/S47CasesWard.cpp:308–347`]. I koden kommer telexen dag 15 (`EarlyRoutingDue`, `OpensOn+14`, `H/S47Predecessor.h:156`). Flyttingen til dag 16 er én konstant og én selvtest [NY-M, S: 10 #18].
+
+### Alt er tapt (natt 29)
+
+Spilleren mister ingenting som avgjør slutten (Tom 25. nov), men står alene. Earl går til død luft. Dale forsvinner midt i en setning. Byen er mørk, bare Plaza lyser. Ved vogn 23 går frontlysene på av seg selv, og den høye går ut av mørket. Se [07](07_NETTER_21-30.md#natt-29-alt-er-tapt).
 
 ### Slutten
 
@@ -61,41 +69,52 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 
 | Utfall | Hva laget kommer for natt 30 | Hva spilleren kan gjøre |
 |---|---|---|
-| **Stays** | Originalene i permen | Holde arkivdøra, flytte permen, eller la dem ta |
+| **Stays** | Originalene i permen | Holde arkivdøra, flytte permen, eller la dem ta og gå på taket for bildet |
 | **KnowsEnough** | Reyes' kortvegg i rom 6, eller notatboka | Være der først, eller ta notatboka med ut |
-| **ClosedOriginals / ClosedNothing** | Det som er igjen før stasjonen stenger | Bare se på. Ta bildet |
-| **Gone** | Operatøren (spilleren har vært borte tre ganger) | Som før: brevet til neste operatør [K] |
+| **ClosedOriginals / ClosedNothing** | Det som er igjen før stasjonen stenger | Ta bildet. Det er det eneste som blir igjen |
+| **Gone** | Ingen natt 30 for denne operatøren | Gone kommer morgenen etter den tredje bortføringen, ikke på dag 30 [K: `P/S47Predecessor.cpp:914`]. Reprieve «Not yet» gir nettene tilbake [D: GAME_BIBLE]. Brevet går til neste operatør [K] |
 
-**Toppen natt 30** (FORSLAG 3.4, alle punkt [F] med eksisterende deler):
+**Toppen natt 30** (FORSLAG 3.4):
 
-- Strømmen går.
-- Arrayet snur seg selv, som natt 1.
-- Lysene samles over skålene.
-- Det laget kom for, lyser i vinduet.
-- Bæreren stopper over skålene i **47 sekunder** før de stiger. Det er den eneste gangen tallet sies i spillet [D: Tom 27. nov].
-- Så er det stille til daggry.
-- Dale ringer kl. 06.
-- Rulleteksten ruller når spilleren går ut i morgenlyset dag 31 [D: FORSLAG skive 1b].
+- Strømmen går. Arrayet snur seg selv, uten GLANCE, som natt 1.
+- Lysene samles over skålene. Det laget kom for, lyser i arkivvinduet.
+- Bæreren står over skålene i **47 sekunder**. Tonen holder. Alle klokker stopper, også klokka fra bensinstasjonsmannen. Det er den eneste gangen tallet 47 står i spillet [D: Tom 27. nov]. «1947» teller ikke.
+- **Valget:** taket for månedens bilde, eller arkivet for å holde døra. Ikke begge. Blitsen lader ikke (regelen fra natt 9).
+- Så er det stille til daggry. I mørkerommet fremkaller spilleren. **Sluttbildet er spillerens eget fotografi.**
+- Dale ringer kl. 06. Earl er tilbake på 1420. Rulleteksten ruller når spilleren går ut i morgenlyset [D: FORSLAG skive 1b].
 
-**Den siste avsløringen** kommer morgenen dag 31: ROUTING 7 punkt 4 sier at nettene 1.–13. april ble «hentet i sin helhet fra operatøren før» [F: T5]. Spilleren skjønner at MERIDIAN visste om Reyes, og at kontrakten var et kjøp. Hva laget er, sies fortsatt ikke.
+**Stikket etter rulleteksten:** printeren på SARO starter av seg selv og skriver ROUTING 7 punkt 4: nettene 1.–13. april ble «hentet i sin helhet fra operatøren før» [F: T5]. Spilleren skjønner at MERIDIAN visste om Reyes, og at kontrakten var et kjøp. Hva laget er, sies fortsatt ikke. I koden venter rulleteksten i dag på at punkt 4 er lest [K: `P/S47Predecessor.cpp:1739–1763`]. Rekkefølgen må snus [NY-M, S: 10 #18].
 
 ## Den røde tråden: tegn som brukes igjen
 
-Det spilleren lærer som vitne, skal redde dem senere. Fem tegn bærer måneden:
+Det spilleren lærer som vitne, skal redde dem senere. Seks tegn bærer måneden. Ingen av dem brukes mot spilleren før det er lært ([09](09_JAKT_OG_BORTFORING.md#2-hva-det-spilleren-lærte-gjør-nå)).
 
-| Tegn | Lært | Brukt | Hvordan det hjelper |
+| Tegn | Lært (reserve) | Brukt | Hvordan det hjelper |
 |---|---|---|---|
-| Radioen drukner i en bærebølge før noe kommer | Natt 6 (Earl på 1420) | Natt 17, 20, 29 | Spilleren vet at de har sekunder, ikke minutter |
-| Lyset står over stedet, svakt, før det går | Natt 17 (over pumpene) | Natt 20, 24, 30 | Vegg, avstand eller vente det ut [K: `H/S47Taken.h:52–55`] |
-| De små stanser når lederen kommer | Natt 9 | Natt 12, 26 | Et vindu på 4–6 s til å komme seg unna |
-| Dronene ser, så kommer den bleke | Natt 10 | Natt 19, 23 | Unngå å bli sett av øynene, så kommer ikke hendene |
-| Lysene trekker seg fra cryptidene | Natt 11 | Natt 22–29 | Et sted laget ikke går, men som har sin egen fare |
+| Radioen drukner før noe kommer (1420 og walkien) | Natt 6 (Earl natt 7) | Natt 16, 17, 20 | Sekunder, ikke minutter |
+| **Tonen:** lederen kommer, de små stanser | Hørt natt 5, forstått natt 9 (natt 12, 15) | Natt 12, 26, 29, 30 | Et vindu på 4–6 s |
+| Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2) | Natt 19, 23 | Bryt sikt innen 3 s |
+| Lyset står over stedet før det går | Natt 17 (Darlene 18, Dale 19) | Natt 20, 24, 30 | Vegg, avstand eller vente det ut [K: `H/S47Taken.h:52–55`] |
+| Terrenget ved Saucer Rock | Natt 7, 9, 13 | Natt 24 | Den kjente omveien |
+| Lagets lys går rundt cryptidene | Natt 22 | Natt 29 | Kinoen som ly |
 
-Første gang et tegn vises, kan spillet ta kameraet et øyeblikk (GLANCE, [08](08_NOKKELSCENER.md#glance-når-spillet-tar-blikket)). Neste gang må spilleren se det selv.
+Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08_NOKKELSCENER.md#glance-når-spillet-tar-blikket)) eller skrive en LEARNED-rad i notatboka. Neste gang må spilleren se det selv.
+
+## Personene og buene
+
+| Person | Buen | Scenene |
+|---|---|---|
+| **Dale** (walkie og telefon) | Stiv → sårbar → borte → i live | Natt 1 «tell me they are still». Natt 6 båndet han spilte én gang. Natt 19 kl. 03:10 «Read me the sky». Natt 27 båndet. Natt 29 forsvinner han midt i en setning. Natt 30 kl. 06 «That is the night» |
+| **Bensinstasjonsmannen** | Spøker → redd → tatt → tom | Natt 4 klokka på 23:40 og «Don't stand under 'em». Natt 16 på 1420, «I close at ten». Natt 17 tatt. Natt 21 gir han spilleren klokka. Natt 30 stopper den i 47 s |
+| **Marlene** (natt) og **Darlene** (dag) | Den som skriver ned → det andre vitnet | Natt 11 servietten. Natt 17 blikket gjennom glasset. Dag 18 samme minutt. Natt 21 lista som peker på rom 6 |
+| **Reyes** | Fravær → en venn av Dale | Kortene natt 22, båndet natt 27 (han sier «Dale» én gang), tellingen på tre |
+| **Ward og inspektøren** | Telex → har stått der du sov | Natt 16 kan han spørres. Natt 25 har han vært på SARO |
+| **Earl** (1420) | Stemmen i bilen → borte → tilbake | Natt 6 drukner han. Natt 29 død luft. Natt 30 «Still here, folks» |
+| **Ortiz** | Et ark → en bil som venter | Natt 18 «UNIT 23 — not returned». Natt 25 lyser det over vogna. Natt 29 frontlysene |
 
 ## Hva som er fast, og hva som varierer
 
-- **Fast** (planlagt i scenebanen, FORSLAG 2.1 D):
+- **Fast** (nattryggraden, [10 #21](10_KONTROLL.md#nye-mekanikker-og-nytt-innhold)): hver natt har én ledehendelse, én krok og én glipp. Nøkkelnettene er:
   - natt 1
   - store natt (2 eller 3)
   - ukesakene natt 5, 12, 18 og 26
@@ -104,6 +123,7 @@ Første gang et tegn vises, kan spillet ta kameraet et øyeblikk (GLANCE, [08](0
   - lyset over spilleren 20
   - rom 6 (22)
   - varden 28
+  - alt er tapt 29
   - finalen 30
 - **Lovet:** det som er meldt, venter på spilleren (d228).
-- **Varierer:** resten. The Hive og frøet velger [K]. Hver natt har likevel én funksjon i historien, se [10](10_KONTROLL.md#hver-natts-funksjon).
+- **Varierer:** resten. The Hive og frøet velger [K]. Hive kan også sende lederen når en jakt varer (03 regel 6). Hver natt har likevel én funksjon i historien, se [10](10_KONTROLL.md#per-natt-funksjon-og-poeng-å-slå).
