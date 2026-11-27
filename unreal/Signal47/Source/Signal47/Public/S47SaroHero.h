@@ -75,6 +75,8 @@ struct SIGNAL47_API FS47SaroHero
 		float Ramp = 1.f, RampLift = .006f, RampDark = .9f, RampRough = .34f, RampPatch = .8f, RampDust = 1.f;
 		// the lane's own lamp on the ramp: Yard04's cone is aimed up the lane and ended at the pad's edge; a shadowless cone from the
 		// same bowl, down and south, this share of the lamp's candela, its half angle and its reach in metres (with Ramp 0: none)
+		// RampStains: debris decals on the ramp and on the tar at its foot (the lot's own FAB decals; 0: none)
+		float RampStains = 1.f;
 		float RampPool = .45f, RampPoolCone = 64.f, RampPoolReach = 26.f;
 		// the bare ground round the lots in ochre (it read grey-lilac under the dusk sky): the shade decals' colour from damp earth
 		// (0) to ochre (1), OchreTone times its lightness, and their cover OchreShade in place of SandShade. Local decals only: the
@@ -82,9 +84,15 @@ struct SIGNAL47_API FS47SaroHero
 		float Ochre = 1.f, OchreTone = 2.6f, OchreShade = .9f;
 		// (under the sodium lamps a light ochre burns to orange: its lightness times OchreNight by full night)
 		float OchreNight = .5f;
+		// (OchreVary: every third patch a darker, redder earth, this far toward it: the ground in patches of two tones 5 to 13 m across)
+		float OchreVary = .6f;
 		// large shrubs in the two hero frames' foreground and middle ground (DesertPlants creosote, mesquite and yucca; 0: none)
 		// (ShrubShade: their leaves' own shade, 1 as the models are; lower is duller and darker, as dry brush at dusk is)
 		float Shrubs = 1.f, ShrubShade = .6f;
+		// grit on the bare ground of the two hero frames: pebbles, small stones and dry grass strewn over it (times this many; 0: none)
+		float Grit = 1.f;
+		// the roof line: a swamp cooler on the annex's roof and a condenser on the photo lab's (0: none)
+		float Roof = 1.f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
