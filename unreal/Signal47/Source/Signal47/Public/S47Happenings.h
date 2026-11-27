@@ -390,6 +390,9 @@ public:
  // the circle: on already is true; never twice in a day, a danger only when tonight drew it, and the rhythm asked as for any start
  // (MayStart; StartEvent unforced). False: why not, in Why.
  bool PlayPromised(const FString& Id,FString& Why);
+ // Review 27 Nov: the act's own end tonight in night hours, for the hold's release: a danger's DangerUntil, a drawn one's window (From,
+ // DrawWindow and what a pointed landing held it, as Due); -1 when tonight did not draw it.
+ double PromiseOwnEnd(const FString& Id) const;
  // SAVE-VHS-20261122: for a save's synopsis: the last kind of other thing noticed tonight (empty: none) and whether anything was noticed at all.
  void SaveGlance(FString& OutKind,bool& bOutNoticed) const{OutKind=Tally.LastOther;bOutNoticed=Tally.NNoticed>0||Tally.NOther>0;}
  // The same from anywhere with a game: Freeform with happenings only, nothing otherwise.

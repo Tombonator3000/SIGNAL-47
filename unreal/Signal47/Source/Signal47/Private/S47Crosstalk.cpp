@@ -327,17 +327,18 @@ bool FS47FreeformSession::CrosstalkTarget(const FS47HiveEmission& E, FVector2D& 
 	return true;
 }
 
-bool FS47FreeformSession::CrosstalkHolds(const FString& Id) const
+bool FS47FreeformSession::CrosstalkHolds(const FString& Id, double OwnEndH) const
 {
 	using namespace S47CrosstalkLocal;
 	if (!S47Tension::PromisesOn() || Ear.Session != this || Ear.Promised == 0 || Id.IsEmpty() || !S47Crosstalk::On()) return false;
 	const double At = Clock();
 	if (NightOf(At) != Ear.Night) return false;
+	const bool bReleased = S47Tension::HoldReleased(FS47Happenings::NightHour(At), OwnEndH);
 	for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
 	{
 		const uint32 B = Bit(E.Slot);
-		if (!(Ear.Promised & B) || E.Heard != ES47HiveHeard::Caught || E.ActId.IsNone() || E.ActId.ToString() != Id) continue;
-		if (S47Tension::PromiseStep(true, true, (Ear.PromisePlayed & B) != 0, (Ear.Arrived & B) != 0, At, PromiseEnd(E)) == S47Tension::EPromise::Hold) return true;
+		if (E.ActId.IsNone() || E.ActId.ToString() != Id) continue;
+		if (S47Tension::Held(true, (Ear.Promised & B) != 0, E.Heard == ES47HiveHeard::Caught, (Ear.PromisePlayed & B) != 0, (Ear.Arrived & B) != 0, At, PromiseEnd(E), bReleased)) return true;
 	}
 	return false;
 }

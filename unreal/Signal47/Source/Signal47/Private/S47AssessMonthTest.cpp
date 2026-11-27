@@ -285,14 +285,17 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
   if(S.Age-S.Since>400){Finish(false,TEXT("the array was never run up after KEPT OPEN"));return;}
   M->UI->Close(true);S.Hold=1;return;
  }
- const TCHAR* Routing=FS47Predecessor::RoutingDoc();
+ // TENSION-20261127 slice 1b: after a split early telex (day 15, s47.tension.Credits 1 with s47.ward.OriginalsEarly 1) the morning's
+ // telex is ROUTING 7's point 4 (Part4Doc), and it is the one the credits wait for; otherwise the whole telex after the assessment.
+ const bool bSplitRoute=P.Found(TEXT("routing7-split"))&&!P.Found(TEXT("routing7-late"));
+ const TCHAR* Routing=bSplitRoute?FS47Predecessor::Part4Doc():FS47Predecessor::RoutingDoc();
  const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
  if(S.Stage==8)
  {
   // LOOP-R12A-20261117: ROUTING 7's telex the morning after the letter was read, torn off at the machine as a player does (everything
   // printed comes off together, so a full roll never holds it back), and only then the credits (FS47Predecessor::RoutingRead).
   if(F.TelexReady()){F.TearOffTelex();M->UI->Close(true);S.Hold=.5;return;}
-  const bool bRouted=P.Found(TEXT("routing7"));
+  const bool bRouted=P.Found(bSplitRoute?TEXT("routing7-part4"):TEXT("routing7"));
   if(bRouted&&!F.OnTelex(Routing))
   {
    if(!Check(F.Day()>P.ReadDay&&F.InTelexTray(Routing)&&!P.CreditsRolling()&&!P.Found(TEXT("end-credits")),TEXT("LOOP-R12A: ROUTING 7's telex came after the day the letter was read and is torn off; no credits before it")))return;

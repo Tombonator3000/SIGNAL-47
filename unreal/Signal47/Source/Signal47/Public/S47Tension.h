@@ -101,6 +101,18 @@ namespace S47Tension
  SIGNAL47_API EPromise PromiseStep(bool bOn,bool bCircled,bool bCame,bool bArrived,double Clock,double Until);
  // The window's end: ActClock + FollowAfter, never past the dawn of the night it was caught in.
  SIGNAL47_API double PromiseUntil(double ActClock,double FollowAfter,double Dawn);
+ // Review 27 Nov: the hold lets go ReleaseBeforeH (half an hour) before the act's own window closes (a drawn happening's From plus its
+ // window, FS47Happenings::Due; a danger's DangerUntil), so that a promise the player ignores never swallows the act or the night's danger
+ // slot. H: the night hour now (over 24 past midnight); OwnEndH: the act's own end in night hours, under 0 none known (then the circle's
+ // window alone decides).
+ inline constexpr double ReleaseBeforeH=.5;
+ SIGNAL47_API bool HoldReleased(double H,double OwnEndH);
+ // Whether a circled act is held from starting anywhere now: the switch, circled, caught and not followed, not started for it, the player
+ // not come, inside its window, and not released (HoldReleased). FS47FreeformSession::CrosstalkHolds and FS47Happenings::MayStart.
+ SIGNAL47_API bool Held(bool bOn,bool bCircled,bool bCaught,bool bPlayed,bool bArrived,double Clock,double Until,bool bReleased);
+ // Why a promised happening is not started where the player came (nullptr: start it; bOnAlready: it is on, nothing to start, kept):
+ // a day's second, a danger tonight did not draw, another danger on the ground, or the rhythm (bMay: FS47Happenings::MayStart).
+ SIGNAL47_API const TCHAR* PlayRefusal(bool bOnAlready,bool bCameToday,bool bDanger,bool bDrawn,bool bOtherDanger,bool bMay);
 
  // ---- slice 1b: the credits after the assessment night ----
  // The credits may come on Today with the assessment on AssessDay: after its night (Today past the later of it and the crew's last

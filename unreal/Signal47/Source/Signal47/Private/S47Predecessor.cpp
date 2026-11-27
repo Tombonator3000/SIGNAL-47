@@ -1729,6 +1729,9 @@ void FS47Predecessor::StepAfterAssess()
   if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
   {
    Seen.Add(TEXT("routing7"));Seen.Add(TEXT("routing7-late"));
+   // TENSION-20261127 review: a split early telex played on with s47.ward.OriginalsEarly 0 gets this whole one late; point 4 is in it,
+   // so its own telex is not sent as well (and the credits do not wait for it).
+   if(Seen.Contains(TEXT("routing7-split")))Seen.Add(TEXT("routing7-part4"));
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex after the assessment (%s, check %d), day %d"),NameOf(Outcome),Check,F.Day());
    M->RequestAutosave();
   }

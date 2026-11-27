@@ -53,6 +53,7 @@
 #include "S47LandPlaceFixes.h"
 #include "S47Radio.h"
 #include "S47Rhythm.h"
+#include "S47Tension.h"
 #include "S47SmallHints.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
@@ -3186,17 +3187,25 @@ bool FS47Happenings::PlayPromised(const FString& Id,FString& Why)
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Active()){Why=TEXT("no game");return false;}
- if(Now.Id==Id)return true; // (on already, where the player is)
- if(const int32* Last=LastDays.Find(Id);Last&&*Last==F->Day()){Why=TEXT("it came already today");return false;}
- if(IsDanger(Id)&&!Plan.Contains(Id)){Why=TEXT("a danger tonight did not draw");return false;}
- if(!MayStart(Id)){Why=TEXT("the rhythm says not now");return false;}
- return StartEvent(Id,FString(),false,Why);
+ const bool bOn=Now.Id==Id;
+ const int32* Last=LastDays.Find(Id);
+ // (on already, where the player is: kept, nothing new started; MayStart last, so that it is asked only for a start)
+ const TCHAR* No=S47Tension::PlayRefusal(bOn,!bOn&&Last&&*Last==F->Day(),IsDanger(Id),Plan.Contains(Id),!bOn&&Now.bDanger&&!Now.Id.IsEmpty(),true);
+ if(!No&&!bOn&&!MayStart(Id))No=S47Tension::PlayRefusal(false,false,false,false,false,false);
+ if(No){Why=No;return false;}
+ return bOn||StartEvent(Id,FString(),false,Why);
+}
+double FS47Happenings::PromiseOwnEnd(const FString& Id) const
+{
+ if(IsDanger(Id))return DangerUntil;
+ const double* From=Plan.Find(Id);
+ return From?*From+DrawWindow+SitHeld.FindRef(Id):-1.;
 }
 bool FS47Happenings::MayStart(const FString& Id)
 {
  if(ScenarioHolds())return false; // SCEN-N-FIX3-20261122: the same list FS47Calm asks
  // TENSION-20261127 slice 2: an act a CROSSTALK circle promised waits for the player there (not started elsewhere while it is open).
- if(M&&M->Freeform&&M->Freeform->CrosstalkHolds(Id))return false;
+ if(M&&M->Freeform&&M->Freeform->CrosstalkHolds(Id,PromiseOwnEnd(Id)))return false;
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));

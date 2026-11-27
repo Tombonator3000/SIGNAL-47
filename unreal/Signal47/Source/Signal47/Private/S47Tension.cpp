@@ -192,8 +192,9 @@ S47Tension::EHold S47Tension::FMeter::Began(EFelt F,double Clock)
   else if(F>R.MaxLevel)Why=EHold::Level;
   else if(Spent+Cost(F)>R.Budget)Why=EHold::Over;
  }
- Spent+=Cost(F);
+ // (review 27 Nov: what slice 3 would hold back spends nothing of the budget)
  if(Why!=EHold::None)++WouldHold;
+ else Spent+=Cost(F);
  // A planned scene is a peak of its own as it begins.
  if(F==EFelt::Planned&&Phase!=EPhase::Peak&&Phase!=EPhase::Backstage)
  {
@@ -230,6 +231,23 @@ S47Tension::EPromise S47Tension::PromiseStep(bool bOn,bool bCircled,bool bCame,b
 double S47Tension::PromiseUntil(double ActClock,double FollowAfter,double Dawn)
 {
  return FMath::Min(ActClock+FollowAfter,Dawn);
+}
+bool S47Tension::HoldReleased(double H,double OwnEndH)
+{
+ return OwnEndH>=0&&H>=OwnEndH-ReleaseBeforeH;
+}
+bool S47Tension::Held(bool bOn,bool bCircled,bool bCaught,bool bPlayed,bool bArrived,double Clock,double Until,bool bReleased)
+{
+ return bCaught&&!bReleased&&PromiseStep(bOn,bCircled,bPlayed,bArrived,Clock,Until)==EPromise::Hold;
+}
+const TCHAR* S47Tension::PlayRefusal(bool bOnAlready,bool bCameToday,bool bDanger,bool bDrawn,bool bOtherDanger,bool bMay)
+{
+ if(bOnAlready)return nullptr;
+ if(bCameToday)return TEXT("it came already today");
+ if(bDanger&&!bDrawn)return TEXT("a danger tonight did not draw");
+ if(bOtherDanger)return TEXT("another danger holds the ground");
+ if(!bMay)return TEXT("the rhythm says not now");
+ return nullptr;
 }
 bool S47Tension::CreditsAfterNight(bool bOn,int32 Today,int32 AssessDay,int32 LastNight)
 {
@@ -301,8 +319,10 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
   FMeter Hi;Hi.Begin(5,C);Hi.Add(80,C);Hi.Step(C+60.);Hi.Add(20,C+60.);Hi.Step(C+BackstageS+120.);
   Check(Hi.Phase==EPhase::Backstage,TEXT("over 150 % of the target for twenty minutes: backstage"));
   FMeter Lv;Lv.Begin(1,C);
-  Check(Lv.Began(EFelt::Presence,C)==EHold::Level&&Lv.Began(EFelt::Observation,C)==EHold::None&&Lv.Began(EFelt::Observation,C)==EHold::None&&Lv.Began(EFelt::Observation,C)==EHold::Over,
-   TEXT("night 1: a presence is over its level; observations go until the budget of 8 is spent"));
+  bool bFour=Lv.Began(EFelt::Presence,C)==EHold::Level&&Lv.Spent==0;
+  for(int32 K=0;K<4;++K)bFour&=Lv.Began(EFelt::Observation,C)==EHold::None;
+  Check(bFour&&Lv.Spent==8&&Lv.Began(EFelt::Observation,C)==EHold::Over&&Lv.Spent==8&&Lv.WouldHold==2,
+   TEXT("night 1: a presence is over its level and spends nothing; four observations spend the budget of 8, the fifth would be over and spends nothing"));
   FMeter Back;Back.Begin(3,C+100.);Back.Step(C);Back.Add(5,C);
   Check(FMath::IsNearlyEqual(Back.Value,5.),TEXT("a clock that goes back (a load) starts the fall from there"));
  }
@@ -315,6 +335,25 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
   Check(PromiseStep(false,true,false,true,0,U)==EPromise::None&&PromiseStep(true,false,false,true,0,U)==EPromise::None&&PromiseStep(true,true,false,false,0,U)==EPromise::Hold
    &&PromiseStep(true,true,false,true,0,U)==EPromise::Play&&PromiseStep(true,true,true,true,0,U)==EPromise::Kept&&PromiseStep(true,true,false,false,U+1,U)==EPromise::Gone,
    TEXT("a circled act holds until the player comes, is played there, kept once it came, gone past its window"));
+  // the hold (CrosstalkHolds, MayStart): lifted on arrival, once started for it, past its window, half an hour before the act's own end
+  Check(Held(true,true,true,false,false,0,U,false)&&!Held(true,true,true,false,true,0,U,false)&&!Held(true,true,true,true,false,0,U,false)&&!Held(true,true,false,false,false,0,U,false)
+   &&!Held(true,true,true,false,false,U+1,U,false)&&!Held(false,true,true,false,false,0,U,false)&&!Held(true,false,true,false,false,0,U,false)&&!Held(true,true,true,false,false,0,U,true),
+   TEXT("held while circled, caught and not come; lifted on arrival, once started for it, followed, past its window, off, or released"));
+  Check(!HoldReleased(26,27.5)&&!HoldReleased(26.9,27.5)&&HoldReleased(27,27.5)&&HoldReleased(28.5,29.)&&!HoldReleased(28.4,29.)&&!HoldReleased(29.9,-1),
+   TEXT("the hold lets go half an hour before the act's own window ends (a draw's 1.5 h, a danger's 05:00); none known: the circle's window alone"));
+  // the start at arrival (PlayPromised): never twice, a danger only drawn and with no other on the ground, the rhythm asked
+  Check(PlayRefusal(false,false,false,false,false,true)==nullptr&&PlayRefusal(true,true,true,false,true,false)==nullptr&&PlayRefusal(false,true,false,false,false,true)!=nullptr
+   &&PlayRefusal(false,false,true,false,false,true)!=nullptr&&PlayRefusal(false,false,true,true,false,true)==nullptr&&PlayRefusal(false,false,false,false,true,true)!=nullptr
+   &&PlayRefusal(false,false,false,false,false,false)!=nullptr,TEXT("started at arrival once (on already: kept, nothing new; came today: no second); a danger only when drawn; never over another danger; the rhythm's no stands"));
+ }
+ // slice 1b as StepAfterAssess runs it, split: letter read day 30; day 30 nothing; day 31 08:00 point 4 queued; on the machine no credits;
+ // torn off the credits (after the night); a late full telex after a split (OriginalsEarly 0) marks point 4 said, so it is not sent twice
+ {
+  const auto Credits=[](int32 Day,bool bQueued,bool bOnMachine){return bQueued&&(!bOnMachine||Day>=32)&&CreditsAfterNight(true,Day,30,30);};
+  bool bFlow=!Part4Due(true,false,true,true,30,30,12)&&!Credits(30,false,false);
+  bFlow&=Part4Due(true,false,true,true,30,31,8)&&!Credits(31,true,true)&&Credits(31,true,false)&&Credits(32,true,true);
+  bFlow&=!Part4Due(true,true,true,true,30,31,9);
+  Check(bFlow,TEXT("split: point 4 the morning after the letter, the credits only once it is off the machine (or two days on), after night 30; once"));
  }
  // the credits
  {
