@@ -3062,8 +3062,10 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			FS47NbWorkItem W; W.Id = TEXT("photo/") + Claim.Id; W.Title = TEXT("Photo documentation / ") + Claim.Title;
 			const FS47AlbumShot* Photo = M->Night && M->Night->Album ? M->Night->Album->Shots().FindByPredicate([&Claim](const FS47AlbumShot& P) { return P.Id == Claim.PhotoId; }) : nullptr;
 			const bool Developed = Photo && Photo->IsDeveloped();
-			W.Status = Developed ? TEXT("Developed original / awaiting registration") : TEXT("Exposed original / needs developing");
-			W.NextAction = Developed ? FString::Printf(TEXT("OPS: Register the developed original for $%d field allowance. The image remains in the Album."), Claim.Reward) : TEXT("PHOTO LAB: Develop, fix and collect the original at the wet bench before registering it at OPS.");
+			W.Status = Developed ? (S47PhotoOwn::PayAtOps() ? TEXT("Developed original / filed for pay") : TEXT("Developed original / awaiting registration")) : TEXT("Exposed original / needs developing");
+			if (S47PhotoOwn::PayAtOps()) W.NextAction = Developed ? FString::Printf(TEXT("OPS PC: File the developed original for pay, $%d field allowance, under PHOTOGRAPHS. The image remains in the Album."), Claim.Reward) // PAY-AT-OPS-20261127
+				: TEXT("PHOTO LAB: Develop the original at the wet bench, then file it for pay at the OPS PC.");
+			else W.NextAction = Developed ? FString::Printf(TEXT("OPS: Register the developed original for $%d field allowance. The image remains in the Album."), Claim.Reward) : TEXT("PHOTO LAB: Develop, fix and collect the original at the wet bench before registering it at OPS.");
 			W.Location = Developed ? TEXT("OPS / corner PC") : TEXT("PHOTO LAB / wet bench"); X.WorkItems.Add(W);
 		}
 		// LOOP-R7B-20261116: OPS's "Wait until <source> is up" from the notebook (its own line on NOW; Enter asks, as OPS does)

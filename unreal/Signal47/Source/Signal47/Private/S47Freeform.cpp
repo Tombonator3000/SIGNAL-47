@@ -3282,6 +3282,7 @@ void FS47FreeformSession::FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<F
   if(C.bPaid)continue;
   const FS47AlbumShot* Shot=Shots.FindByPredicate([&C](const FS47AlbumShot& S){return S.Id==C.PhotoId;});
   if(!Ready(Shot))continue; // not developed yet: not filed (the darkroom first)
+  if(!Shot->Targets.ContainsByPredicate([&C](const TPair<FString,FVector2D>& Tg){return Tg.Key==TEXT("freeform:")+C.Id;}))continue; // as RegisterPhotoClaim: its subject on the frame
   const int32 Base=FS47FreeformDirector::ClaimReward(C),Owed=S47PhotoLoop::Grade()?S47PhotoLoop::GradedPay(Base,Shot->Grade):Base;
   Out.Add(S47PhotoLoop::FFiled{C.Id,Owed,false});
   if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(C.PhotoId),C.Title,Owed));
@@ -3313,6 +3314,7 @@ int32 FS47FreeformSession::PayFiledPrints()
   Paid+=Director->RegisterPhotoClaim(Key)?1:0;
  }
  if(bSlip){if(Paid>0)CloseSlip(TEXT("PHOTO PAY"));else{SlipDepth=0;SlipLines.Reset();}}
+ if(Paid<=0&&M&&M->UI)M->UI->Toast(S47PhotoLoop::NothingPaidLine(),5); // never a silent key
  UE_LOG(LogTemp,Display,TEXT("S47: OPS photo pay: %d of %d filed prints registered (up to $%d owed, $%d of the allowance left)"),Paid,Plan.Keys.Num(),Plan.Owed,SideLeftThisWeek());
  return Paid;
 }
@@ -3437,19 +3439,24 @@ void FS47FreeformSession::OpenPhotos()
  // one line: the count, and the one thing that matters most about it
  const FString Standing=Owed>0?FString::Printf(TEXT("%d ALLOWANCE%s DUE"),Owed,Owed==1?TEXT(""):TEXT("S")):Latent>0?FString::Printf(TEXT("%d NOT DEVELOPED"),Latent):FString::Printf(TEXT("%d REGISTERED"),Registered);
  Rows.Add(T::Banner(FString::Printf(TEXT("FILM RECORD / %d FRAME%s / %s"),Shots.Num(),Shots.Num()==1?TEXT(""):TEXT("S"),*Standing),Owed>0));
- // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): PHOTO PAY, what the darkroom and the film counter filed, and the one key that pays it here
+ // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): PHOTO PAY, what the darkroom and the film counter filed, and the one key that pays it here;
+ // it stands under the picture row (the picture stays at the top of the 1200 x 900 glass)
+ TSharedPtr<SWidget> PhotoPay;
  if(S47PhotoOwn::PayAtOps()&&Director&&RulesLive())
  {
   TArray<S47PhotoLoop::FFiled> Filed;TArray<FString> FiledRows;FiledPrints(Filed,&FiledRows);
-  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,SideLeftThisWeek());
-  if(!Plan.Keys.IsEmpty())
+  const int32 Left=SideLeftThisWeek();
+  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,Left);
+  if(Plan.Filed>0)
   {
    TArray<S47Kit::FW> Pay;
    for(int32 I=0;I<FiledRows.Num()&&I<3;++I)Pay.Add(T::Small(FiledRows[I]));
    if(FiledRows.Num()>3)Pay.Add(T::Small(FString::Printf(TEXT("and %d more"),FiledRows.Num()-3)));
-   Pay.Add(T::Small(S47PhotoLoop::FiledSum(Plan,SideLeftThisWeek(),SideCapNow())));
-   Pay.Add(T::Button(Plan.Keys.Num()==1?FString(TEXT("PAY THE FILED PRINT")):FString::Printf(TEXT("PAY %d FILED PRINTS"),Plan.Keys.Num()),[this]{PayFiledPrints();OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));
-   Rows.Add(T::Panel(TEXT("PHOTO PAY"),S47Kit::Col(Pay)));
+   Pay.Add(T::Small(S47PhotoLoop::FiledSum(Plan,Left,SideCapNow())));
+   const bool bRoom=!Plan.Keys.IsEmpty();
+   Pay.Add(T::Button(!bRoom?FString(TEXT("PAY FILED PRINTS")):Plan.Keys.Num()>1?FString::Printf(TEXT("PAY %d FILED PRINTS"),Plan.Keys.Num()):FString(TEXT("PAY THE FILED PRINT")),[this]{PayFiledPrints();OpenPhotos();},true,
+    bRoom&&CanRegisterPhotoEvidence(),bRoom?PhotoWhy():S47PhotoLoop::AllowanceUsedWhy()));
+   PhotoPay=T::Panel(TEXT("PHOTO PAY"),S47Kit::Col(Pay));
   }
  }
  if(Shots.IsEmpty())
@@ -3502,6 +3509,7 @@ void FS47FreeformSession::OpenPhotos()
   Facts.Add(Act);
   const FString Title=FString::Printf(TEXT("FRAME %02d / %s %02d:%02d"),Pick+1,*TerminalDate(P.Clock),Seconds/3600,(Seconds/60)%60);
   Rows.Add(T::Columns({{.58f,T::Panel(Title,SNew(SBox).HAlign(HAlign_Center)[T::Picture(bRead?S47Image::FromDataUrl(P.Url):nullptr,440.f)],true)},{.42f,T::Panel(FString(),S47Kit::Col(Facts))}},12));
+  if(PhotoPay.IsValid())Rows.Add(PhotoPay.ToSharedRef()); // PAY-AT-OPS-20261127
   // the strip: newest first, six to a strip, the keys at its ends turning it
   TArray<TPair<float,S47Kit::FW>> Cells;
   Cells.Add({.07f,T::Button(TEXT("<"),[this]{--PhotoPage;PhotoPick.Reset();PhotoPickSheet();},false,PhotoPage>0)});

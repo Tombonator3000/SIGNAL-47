@@ -98,13 +98,16 @@ bool BenchPays(){return BenchPaysFor(S47LoopDesk::On(),PayAtPickup(),S47PhotoOwn
 // PAY-AT-OPS-20261127 (S47PhotoLoop.h): the OPS PC's PHOTO PAY
 FFiledPlan PlanFiled(const TArray<FFiled>& Filed,int32 Left)
 {
- FFiledPlan P;
+ FFiledPlan P;TArray<FString> Seen;
  for(const FFiled& F:Filed)
  {
-  if(F.bPaid||F.Key.IsEmpty()||P.Keys.Contains(F.Key))continue; // paid once: never again, and one key once
-  P.Keys.Add(F.Key);P.Owed+=FMath::Max(0,F.Owed);
+  if(F.bPaid||F.Key.IsEmpty()||Seen.Contains(F.Key))continue; // paid once: never again, and one key once
+  Seen.Add(F.Key);++P.Filed;
+  const int32 Owed=FMath::Max(0,F.Owed);
+  if(P.Owed<Left){P.Keys.Add(F.Key);P.Owed+=Owed;} // paid now: the allowance still has room when it comes up
+  else{++P.Kept;P.KeptOwed+=Owed;}                 // kept filed for next week
  }
- P.FromAllowance=FMath::Min(P.Owed,FMath::Max(0,Left));P.OverCap=P.Owed-P.FromAllowance;
+ P.FromAllowance=FMath::Min(P.Owed,FMath::Max(0,Left));
  return P;
 }
 FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed)
@@ -113,12 +116,15 @@ FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed)
 }
 FString FiledSum(const FFiledPlan& Plan,int32 Left,int32 Cap)
 {
- if(Plan.Keys.IsEmpty())return FString::Printf(TEXT("Nothing filed. Develop prints at the wet bench; they are paid here. Allowance $%d of $%d left this week."),FMath::Max(0,Left),Cap);
- const FString N=Plan.Keys.Num()==1?FString(TEXT("1 print filed")):FString::Printf(TEXT("%d prints filed"),Plan.Keys.Num());
- if(Plan.OverCap<=0)return FString::Printf(TEXT("%s, up to $%d. Allowance $%d of $%d left this week."),*N,Plan.Owed,FMath::Max(0,Left),Cap);
- return FString::Printf(TEXT("%s, up to $%d. Allowance $%d of $%d left this week: up to $%d is over the cap and not paid. Resets Monday."),*N,Plan.Owed,FMath::Max(0,Left),Cap,Plan.OverCap);
+ if(Plan.Filed<=0)return FString::Printf(TEXT("Nothing filed. Develop prints at the wet bench; they are paid here. Allowance $%d of $%d left this week."),FMath::Max(0,Left),Cap);
+ const FString N=Plan.Filed==1?FString(TEXT("1 print filed")):FString::Printf(TEXT("%d prints filed"),Plan.Filed);
+ if(Plan.Keys.IsEmpty())return FString::Printf(TEXT("%s, up to $%d. "),*N,Plan.KeptOwed)+AllowanceUsedWhy()+TEXT(" They stay filed.");
+ if(Plan.Kept<=0)return FString::Printf(TEXT("%s, up to $%d. Allowance $%d of $%d left this week."),*N,Plan.Owed,FMath::Max(0,Left),Cap);
+ return FString::Printf(TEXT("%s. Allowance $%d of $%d left this week: %d paid now, %d kept filed for next week. Resets Monday."),*N,FMath::Max(0,Left),Cap,Plan.Keys.Num(),Plan.Kept);
 }
 FString CounterOpsTail(){return TEXT(" File them for pay at the OPS PC.");}
+FString AllowanceUsedWhy(){return TEXT("Allowance used. Resets Monday.");}
+FString NothingPaidLine(){return TEXT("OPS: Nothing on the filed prints could be paid. Check each frame below.");}
 FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup)
 {
  const TCHAR* S=Prints==1?TEXT(""):TEXT("s");
@@ -323,14 +329,19 @@ bool SelfTest(TArray<FString>& Lines)
   const FFiledPlan Once=PlanFiled(Filed,60);
   TArray<FFiled> After=Filed;for(FFiled& F:After)F.bPaid|=Once.Keys.Contains(F.Key);
   const FFiledPlan Again=PlanFiled(After,60);
-  Check(Once.Keys.Num()==2&&Once.Keys[0]==TEXT("strange.tall.n3")&&Once.Keys[1]==TEXT("album7")&&Once.Owed==34&&Once.FromAllowance==34&&Once.OverCap==0&&Again.Keys.IsEmpty()&&Again.Owed==0,
+  Check(Once.Keys.Num()==2&&Once.Keys[0]==TEXT("strange.tall.n3")&&Once.Keys[1]==TEXT("album7")&&Once.Filed==2&&Once.Owed==34&&Once.FromAllowance==34&&Once.Kept==0&&Again.Keys.IsEmpty()&&Again.Filed==0&&Again.Owed==0,
    TEXT("PAY-AT-OPS: one PAY FILED PRINTS pays each unpaid filed print once (a print paid before, under the old rule too, never again), and a second press pays nothing"));
   const FFiledPlan Capped=PlanFiled(Filed,10),Spent=PlanFiled(Filed,0);
-  Check(Capped.FromAllowance==10&&Capped.OverCap==24&&Spent.FromAllowance==0&&Spent.OverCap==34&&FiledSum(Capped,10,60).Contains(TEXT("over the cap"))&&FiledSum(Capped,10,60).EndsWith(TEXT("Resets Monday."))
-   &&!FiledSum(Once,60,60).Contains(TEXT("over the cap"))&&FiledSum(PlanFiled({},60),60,60).StartsWith(TEXT("Nothing filed.")),
-   TEXT("PAY-AT-OPS: the week's cap is kept: only what is left of the allowance is paid, and the panel says what is over it"));
+  // the cap: in order, paid while the allowance has room; the rest stay filed (paid after Monday's reset, nothing burnt)
+  TArray<FFiled> NextWeek=Filed;for(FFiled& F:NextWeek)F.bPaid|=Capped.Keys.Contains(F.Key);
+  const FFiledPlan Monday=PlanFiled(NextWeek,60);
+  Check(Capped.Keys.Num()==1&&Capped.Keys[0]==TEXT("strange.tall.n3")&&Capped.Filed==2&&Capped.Owed==26&&Capped.FromAllowance==10&&Capped.Kept==1&&Capped.KeptOwed==8
+   &&Spent.Keys.IsEmpty()&&Spent.Filed==2&&Spent.FromAllowance==0&&Spent.Kept==2&&Spent.KeptOwed==34&&Monday.Keys.Num()==1&&Monday.Keys[0]==TEXT("album7")&&Monday.Owed==8
+   &&FiledSum(Capped,10,60).Contains(TEXT("1 kept filed for next week"))&&FiledSum(Capped,10,60).EndsWith(TEXT("Resets Monday."))&&FiledSum(Spent,0,60).Contains(AllowanceUsedWhy())
+   &&!FiledSum(Once,60,60).Contains(TEXT("kept filed"))&&FiledSum(PlanFiled({},60),60,60).StartsWith(TEXT("Nothing filed."))&&AllowanceUsedWhy()==TEXT("Allowance used. Resets Monday."),
+   TEXT("PAY-AT-OPS: the week's cap is kept: PAY pays in order only while the allowance has room, the rest stay filed for next week (none burnt), and with none left nothing is paid and the key says so"));
   bool bWords=true;
-  for(const FString& L:{FiledRow(TEXT("F03"),TEXT("tall figure"),26),FiledSum(Once,60,60),FiledSum(Capped,10,60),FiledSum(PlanFiled({},60),60,60),CounterOpsTail(),S47PhotoOwn::ShutterLine(26,false),S47PhotoOwn::ShutterLine(26,true),S47PhotoOwn::CollectLine(TEXT("tall figure"),26),FString(S47PhotoOwn::FirstArmLine(false)),FString(S47PhotoOwn::FlashBlurb(false))})
+  for(const FString& L:{FiledRow(TEXT("F03"),TEXT("tall figure"),26),FiledSum(Once,60,60),FiledSum(Capped,10,60),FiledSum(Spent,0,60),NothingPaidLine(),FiledSum(PlanFiled({},60),60,60),CounterOpsTail(),S47PhotoOwn::ShutterLine(26,false),S47PhotoOwn::ShutterLine(26,true),S47PhotoOwn::CollectLine(TEXT("tall figure"),26),FString(S47PhotoOwn::FirstArmLine(false)),FString(S47PhotoOwn::FlashBlurb(false))})
    bWords&=!L.Contains(TEXT("taken"),ESearchCase::IgnoreCase)&&!L.Contains(TEXT("bench pays"))&&!L.Contains(TEXT("pays there"));
   if(S47PhotoOwn::PayAtOps())Check(bWords&&S47PhotoOwn::CollectLine(TEXT("tall figure"),26).Contains(TEXT("OPS PC"))&&S47PhotoOwn::ShutterLine(26,false).Contains(TEXT("OPS PC"))&&FiledRow(TEXT("F03"),TEXT("tall figure"),26)==TEXT("F03 / tall figure / up to $26"),
    TEXT("PAY-AT-OPS: the lines say the OPS PC pays, never the bench, and none says \"taken\""));
