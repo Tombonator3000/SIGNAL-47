@@ -406,6 +406,7 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(Lint(S,&Warn).IsEmpty()&&Warn.ContainsByPredicate([](const FString& W){return W.Contains(TEXT("F10 only"));}),TEXT("a clean script for no event is clean, and said to run from F10 only"));
   for(const TCHAR* Bad:{TEXT("They were taken."),TEXT("The radio said 1947."),TEXT("Forty seven seconds on the tape.")})
   {
+   if(S47Script::No47Guard()&&!FString(Bad).Contains(TEXT("taken")))continue; // NO47-GUARD-20261127: 1947 and forty-seven pass with s47.story.No47Guard 1
    FS47EventScript T=S;T.Beats[0].Text=Bad;
    Check(Lint(T).Num()>0,FString::Printf(TEXT("refused: \"%s\""),Bad));
   }

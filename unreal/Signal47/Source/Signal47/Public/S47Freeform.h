@@ -967,6 +967,10 @@ public:
  void CrosstalkEar(double AudioFrom,double AudioTo,float Gain);
  bool CrosstalkTune(double& OutCloseness,bool& bOutLocked) const;
  bool CrosstalkTarget(const FS47HiveEmission& E,FVector2D& Out,FString& OutTarget) const;
+ // TENSION-20261127 slice 2 (s47.tension.Promises): whether a circled CROSSTALK act (a night happening) is held for the player: its
+ // circle's window open and the player not yet come into it, and not yet half an hour from the act's own end (OwnEndH, night hours,
+ // under 0 none known: S47Tension::HoldReleased). FS47Happenings::MayStart asks it.
+ bool CrosstalkHolds(const FString& Id,double OwnEndH) const;
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night
@@ -1802,6 +1806,12 @@ private:
  double WakeClock=0;
  bool bTestWake=false;
  bool WakeBefore(double Target,double& Out);
+ // WAKE-FOR-BEAT-20261127 (s47.tension.WakeForBeat): a rest at the station broken for a beat the player must feel (S47Tension::BeatWakeAt,
+ // FS47Happenings::MustFeelBetween): where it stops (false: it does not), this night's count of such wakes, the drives heard meanwhile.
+ bool BeatWakeBefore(double Target,double& Out,FString& OutId) const;
+ void StepBeatWake(double Dt);
+ int32 BeatWakeNight=0,BeatWakes=0;
+ double BeatMotorsLeft=-1;
  int32 CrossPoint=0; double CrossSample=0;
  bool bCrossRunning=false,bShowEarlierJobs=false;
  TArray<FJob> Work;

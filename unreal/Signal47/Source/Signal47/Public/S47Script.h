@@ -245,7 +245,12 @@ namespace S47Script
  SIGNAL47_API FString CleanId(const FString& Text);
 
  // Empty when the words keep to Freeform's limits; otherwise what they touch, for the editor ("the 47 seconds are Story's").
+ // NO47-GUARD-20261127 (Tom 27 Nov, «Fjern 47 vern», TOM-1127-01): with s47.story.No47Guard 1 (the default) the guard against 47 and
+ // 1947 (the 47 seconds, forty-seven, 1947, '47, a clock ending :47) is gone, so that the title and the crew's 1947 agenda can be paid
+ // off; every other limit stands. 0: the guard stands, exactly as before. LintTextWith asks it with the guard as given (the self-test).
+ SIGNAL47_API bool No47Guard();
  SIGNAL47_API FString LintText(const FString& Text);
+ SIGNAL47_API FString LintTextWith(const FString& Text,bool bGuard47);
  // REVIEW-20261113: tape seconds as player text ("4.6", "14.8"), Decimals 0 to 2, never digits that read 47 (4.7, 14.7, 0.47 with
  // the point taken out: FS47Places::TieLine's rule). bRunning: a counter going up shows the value before (4.6, then 4.8); otherwise
  // (a mark) the shown value moves a step down, or up when that is clean. Only what is shown changes: the stored value never does.

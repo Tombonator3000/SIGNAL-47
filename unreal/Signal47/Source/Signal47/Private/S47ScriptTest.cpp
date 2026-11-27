@@ -221,9 +221,14 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
 
  // ---- the lint ----
  {
-  const TCHAR* const Refused[]={
+  // NO47-GUARD-20261127: the 47 and 1947 lines are refused with the guard (s47.story.No47Guard 0) and pass without it (1, the default).
+  const TCHAR* const Refused47[]={
    TEXT("It lasted 47 seconds."),TEXT("forty-seven seconds of nothing"),TEXT("The clock said 05:29:47."),
-   TEXT("the photograph from 1947"),TEXT("back in '47"),
+   TEXT("the photograph from 1947"),TEXT("back in '47")};
+  bool bGuard=true,bFreed=true;FString Guarded;
+  for(const TCHAR* T:Refused47){if(LintTextWith(T,true).IsEmpty()){bGuard=false;Guarded+=FString(T)+TEXT(" | ");}if(!LintTextWith(T,false).IsEmpty()){bFreed=false;Guarded+=FString(T)+TEXT(" (still refused) | ");}}
+  Check(bGuard&&bFreed&&LintText(TEXT("back in '47")).IsEmpty()==No47Guard(),TEXT("NO47-GUARD: 47 and 1947 refused only with the guard on, freed by s47.story.No47Guard")+(Guarded.IsEmpty()?FString():TEXT(": ")+Guarded));
+  const TCHAR* const Refused[]={
    TEXT("Meet me at C."),TEXT("Point C, east of the station"),
    TEXT("Somebody cut the cable."),TEXT("the cable was severed"),
    TEXT("Tomás is still out there"),TEXT("Tomas Vega"),
@@ -231,7 +236,7 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    TEXT("the bolt at 8.15"),TEXT("eight fifteen miles out"),
    TEXT("This is how they took him."),TEXT("Reyes was taken by the light"),TEXT("they beamed him up")};
   bool bAllRefused=true;FString Missed;
-  for(const TCHAR* T:Refused)if(LintText(T).IsEmpty()){bAllRefused=false;Missed+=FString(T)+TEXT(" | ");}
+  for(const TCHAR* T:Refused)if(LintTextWith(T,true).IsEmpty()||LintTextWith(T,false).IsEmpty()){bAllRefused=false;Missed+=FString(T)+TEXT(" | ");}
   Check(bAllRefused,TEXT("every spoiler is refused")+(Missed.IsEmpty()?FString():TEXT(": missed ")+Missed));
   const TCHAR* const Kept[]={
    TEXT("1420.405 MHz, 27 antennas, az 026."),TEXT("SIGNAL / 47"),TEXT("CB 19, anybody out there?"),

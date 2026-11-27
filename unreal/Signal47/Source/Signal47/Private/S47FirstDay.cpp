@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47Tension.h"
 #include "S47PhotoOwn.h"
 #include "S47Audio.h"
 #include "S47CB.h"
@@ -365,7 +366,9 @@ void FS47Happenings::FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FStrin
  {
   const FFirstBeat& B=Beats[I];
   if(FCString::Strcmp(B.Id,TEXT("array_turn"))==0||Done.Contains(B.Id)||T.Hour<B.From)continue;
-  if(T.Hour>=B.Until){Over.Add(I);continue;}
+  // WAKE-FOR-BEAT-20261127: woken for the turn, the array's log is not let go to a second sleep: it prints late, until the evening after
+  const bool bLate=T.bWokeForBeat&&FCString::Strcmp(B.Id,TEXT("n1_array_log"))==0&&T.Hour<FirstFoundUntil;
+  if(T.Hour>=B.Until&&!bLate){Over.Add(I);continue;}
   const bool bLesson=T.bNight1&&FString(B.Id).StartsWith(TEXT("n1_"));
   // something else on: the script waits; a sure lesson only so long, and never through anything dangerous
   if(T.bBusy&&!(bLesson&&B.bSure&&!T.bHardBusy&&T.BusyFor>=BusyWaitFor))continue;
@@ -439,7 +442,7 @@ void FS47Happenings::StepFirstDay()
  }
  const TArray<FFirstBeat>& Beats=bNight1?FirstBeats():FirstBeatsFor(false); // (FIRSTHOUR-20261122: with the first hour, its schedule)
  FFirstTick T;T.Hour=Hour;T.Paced=Paced;T.LastBeatAt=FirstDay.LastBeatAt;T.BusyFor=FirstDay.BusySince<0?0.:Paced-FirstDay.BusySince;
- T.bNight1=bNight1;T.bTutorial=F->InTutorial();T.bBusy=bBusy;T.bHardBusy=bHardBusy;T.bJumped=bJumped;
+ T.bNight1=bNight1;T.bTutorial=F->InTutorial();T.bBusy=bBusy;T.bHardBusy=bHardBusy;T.bJumped=bJumped;T.bWokeForBeat=FirstDay.bWokeForBeat&&S47Tension::WakeForBeatOn();
  TArray<int32> Try,Over;FirstPick(Beats,FirstDay.Done,T,Try,Over);
  for(const int32 I:Over){FirstDay.Done.Add(Beats[I].Id);UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s not met (window over)"),Beats[I].Id);}
  for(const int32 I:Try)

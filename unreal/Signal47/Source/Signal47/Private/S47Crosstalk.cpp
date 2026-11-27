@@ -3,6 +3,7 @@
 #include "S47AlienAgenda.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
+#include "S47EventsWait.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -15,6 +16,7 @@
 #include "S47SignalInstrument.h"
 #include "S47Story.h"
 #include "S47StrikeField.h"
+#include "S47Tension.h"
 #include "S47UI.h"
 #include "S47WebAudio.h"
 #include "S47World.h"
@@ -54,6 +56,10 @@ namespace S47CrosstalkLocal
 		int32 Seed = 0, Night = 0;
 		double Hold[Slots] = {}, Listened[Slots] = {};
 		uint32 Told = 0, Seen = 0, Reacted = 0, Ended = 0, Arrived = 0, ListenSaid = 0;
+		// TENSION-20261127 slice 2: circled as a promise; started at the player's arrival; its end said (kept or gone); the next try
+		uint32 Promised = 0, PromisePlayed = 0, PromiseSaid = 0;
+		double PromiseTry[Slots] = {};
+		FString PromiseWhy[Slots];
 		bool bFollowSaid = false;
 		double NextPlaces = 0, RoomAudioWas = -1;
 		// the one at the receiver this frame (Slot -1: none)
@@ -70,6 +76,19 @@ namespace S47CrosstalkLocal
 	FEar Ear;
 	uint32 Bit(int32 Slot) { return Slot >= 0 && Slot < Slots ? 1u << uint32(Slot) : 0u; }
 
+	// TENSION-20261127 slice 2: a night happening the hive's catalog has out on the land or the road (S47HiveCore::FAct::Where), one
+	// FS47Happenings can start where the player has come (PlayPromised): what a circle may promise besides a scenario's real place.
+	bool LandHappening(FName Act)
+	{
+		if (Act.IsNone()) return false;
+		const int32 I = S47Hive::Find(Act);
+		const TArray<S47HiveCore::FAct>& A = S47Hive::Catalog();
+		if (!A.IsValidIndex(I)) return false;
+		return A[I].Source == S47HiveCore::SNight && (A[I].Where & (S47HiveCore::WLand | S47HiveCore::WRoad)) != 0 && FS47Happenings::Ids().Contains(Act.ToString());
+	}
+	// The promise's window: the act's time and FollowAfterS, never past the dawn of its night.
+	double PromiseEnd(const FS47HiveEmission& E) { return S47Tension::PromiseUntil(E.ActClock, S47Crosstalk::FollowAfterS, S47EventsWait::DawnOf(E.StartClock)); }
+
 	// REVIEW5-20261125: the ear's state follows the emission, not the slot. When tonight's emissions are not the ones the slots were
 	// for (a replan), each one's hold, listening and said bits move with it to its new slot, and a slot with another emission in it starts
 	// afresh (no instant catch on an old hold, no Ended bit hiding a new one).
@@ -84,9 +103,9 @@ namespace S47CrosstalkLocal
 		}
 		if (bSame) return;
 		const FEar Was = E;
-		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid };
+		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid };
 		for (const auto Mk : Masks) E.*Mk = 0;
-		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = 0; E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
+		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
 		for (const FS47HiveEmission& X : Tonight)
 		{
 			const int32 S = X.Slot;
@@ -94,7 +113,7 @@ namespace S47CrosstalkLocal
 			E.bKey[S] = true; E.KeyAct[S] = X.ActId; E.KeyStart[S] = X.StartClock;
 			for (int32 J = 0; J < Slots; ++J) if (Was.bKey[J] && Was.KeyAct[J] == X.ActId && Was.KeyStart[J] == X.StartClock)
 			{
-				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J];
+				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J]; E.PromiseTry[S] = Was.PromiseTry[J]; E.PromiseWhy[S] = Was.PromiseWhy[J];
 				for (const auto Mk : Masks) if (Was.*Mk & Bit(J)) E.*Mk |= Bit(S);
 				break;
 			}
@@ -308,6 +327,22 @@ bool FS47FreeformSession::CrosstalkTarget(const FS47HiveEmission& E, FVector2D& 
 	return true;
 }
 
+bool FS47FreeformSession::CrosstalkHolds(const FString& Id, double OwnEndH) const
+{
+	using namespace S47CrosstalkLocal;
+	if (!S47Tension::PromisesOn() || Ear.Session != this || Ear.Promised == 0 || Id.IsEmpty() || !S47Crosstalk::On()) return false;
+	const double At = Clock();
+	if (NightOf(At) != Ear.Night) return false;
+	const bool bReleased = S47Tension::HoldReleased(FS47Happenings::NightHour(At), OwnEndH);
+	for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
+	{
+		const uint32 B = Bit(E.Slot);
+		if (E.ActId.IsNone() || E.ActId.ToString() != Id) continue;
+		if (S47Tension::Held(true, (Ear.Promised & B) != 0, E.Heard == ES47HiveHeard::Caught, (Ear.PromisePlayed & B) != 0, (Ear.Arrived & B) != 0, At, PromiseEnd(E), bReleased)) return true;
+	}
+	return false;
+}
+
 void FS47FreeformSession::CrosstalkEar(double AudioFrom, double AudioTo, float Gain)
 {
 	using namespace S47CrosstalkLocal;
@@ -404,6 +439,13 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d went by uncaught (ignored)"), Night, E.Slot);
 			}
 		}
+		// TENSION-20261127 slice 2: a circled promise past its window with its act never come: let go (said once; the act may come again)
+		if ((Ear.Promised & B) && !(Ear.PromiseSaid & B) && Now > PromiseEnd(E))
+		{
+			Ear.PromiseSaid |= B;
+			if (!(Ear.PromisePlayed & B) && E.Heard != ES47HiveHeard::Followed)
+				UE_LOG(LogTemp, Display, TEXT("S47: tension promise gone: night %d slot %d, %s, the player %s"), Night, E.Slot, *E.ActId.ToString(), (Ear.Arrived & B) ? TEXT("came but it could not start") : TEXT("never came"));
+		}
 		if (bAir && E.Heard == ES47HiveHeard::None && bReceiver && (Best < 0 || E.Strength > Tonight[Best].Strength)) Best = I;
 		// followed: caught with a bearing, the player out where it pointed while its window is open, and its act there (a lure: arriving)
 		if (E.Heard == ES47HiveHeard::Caught && Week >= 2 && E.bBearing && !E.bAtSaro && bPlayer && Now <= E.ActClock + S47Crosstalk::FollowAfterS)
@@ -415,6 +457,28 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			bool bCame = E.bLure;
 			const int32 Act = E.ActId.IsNone() ? -1 : S47Hive::Find(E.ActId);
 			for (int32 K = 0; K < Mind->Plan.Count && !bCame; ++K) bCame = Act >= 0 && Mind->Plan.Act[K] == Act && Mind->Plan.bShown[K];
+			// TENSION-20261127 slice 2: the promise kept. A circled night happening that has not come is started here, now the player is in
+			// its circle (the rhythm's rules as ever, PlayPromised); tried again every few seconds while it says not yet, until its window ends.
+			const S47Tension::EPromise PromiseNow = S47Tension::PromiseStep(S47Tension::PromisesOn(), (Ear.Promised & B) != 0, bCame || (Ear.PromisePlayed & B) != 0, (Ear.Arrived & B) != 0, Now, PromiseEnd(E));
+			if (PromiseNow == S47Tension::EPromise::Play && Happenings && LandHappening(E.ActId))
+			{
+				Ear.PromiseTry[E.Slot] -= Dt;
+				if (Ear.PromiseTry[E.Slot] <= 0)
+				{
+					Ear.PromiseTry[E.Slot] = 8.;
+					FString WhyNot;
+					if (Happenings->PlayPromised(E.ActId.ToString(), WhyNot))
+					{
+						Ear.PromisePlayed |= B;
+						UE_LOG(LogTemp, Display, TEXT("S47: tension promise kept: night %d slot %d, %s started at the player's arrival at %s"), Night, E.Slot, *E.ActId.ToString(), *Target);
+					}
+					else if (WhyNot != Ear.PromiseWhy[E.Slot])
+					{
+						Ear.PromiseWhy[E.Slot] = WhyNot;
+						UE_LOG(LogTemp, Display, TEXT("S47: tension promise waits: night %d slot %d, %s at %s: %s"), Night, E.Slot, *E.ActId.ToString(), *Target, *WhyNot);
+					}
+				}
+			}
 			if ((Ear.Arrived & B) && bCame)
 			{
 				S47Hive::NoteEmission(E.Slot, ES47HiveHeard::Followed);
@@ -486,8 +550,18 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	}
 	bool bCircled = false;
 	FVector2D To; FString Target;
-	if (S.bBearing && Places && CrosstalkTarget(E, To, Target))
+	// TENSION-20261127 slice 2: circled only when it can be kept (a lure, a scenario at its real place, a night happening out there);
+	// otherwise the bearing stays in the notebook (CaughtToast says so). Off: every bearing circled, as before.
+	const bool bTarget = S.bBearing && Places && CrosstalkTarget(E, To, Target);
+	const bool bKeep = S47Tension::Keepable(S47Tension::PromisesOn(), E.bLure, bTarget && Target != TEXT("crosstalk"), LandHappening(E.ActId));
+	if (bTarget && bKeep)
 		bCircled = Places->NoteCircle(FS47Places::NoteCrosstalk, Target, To.X, To.Y, Now, DayNumber, S.SpreadDeg, FMath::Max(3600., E.ActClock + S47Crosstalk::FollowAfterS - Now));
+	if (bCircled && S47Tension::PromisesOn())
+	{
+		Ear.Promised |= B;
+		UE_LOG(LogTemp, Display, TEXT("S47: tension promise: night %d slot %d, %s circled at %s, held for the player until %s"), Night, K, E.ActId.IsNone() ? TEXT("lure") : *E.ActId.ToString(), *Target, *S47Crosstalk::ClockWords(PromiseEnd(E)));
+	}
+	else if (bTarget && !bKeep) UE_LOG(LogTemp, Display, TEXT("S47: tension promise: night %d slot %d, %s not circled (nothing that can be kept there), the bearing in the notebook"), Night, K, *E.ActId.ToString());
 	const FString Id = S47Crosstalk::RecordId(Night, K);
 	if (!HasFinding(Id)) RecordEvidence(Id, S47Crosstalk::RecordText(E, S, Now, At));
 	const int32 Marks = S47Crosstalk::MarksFor(ThisWeek), Counted = Marks > 0 ? NoteStanding(Marks) : 0;
