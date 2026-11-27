@@ -1,4 +1,5 @@
 #include "S47Office.h"
+#include "S47TextCritic.h"
 #include "S47SaroFixes.h"
 #include "S47Evening.h"
 #include "S47Flow.h"
@@ -905,7 +906,7 @@ bool FS47Office::Use(const FString& Id)
  if (!Here() || !AccessAvailable() || !InReach(Id)) return false;
  if (Id == TEXT("office:drawer"))
  {
-  if (!bDrawerTarget) { bDrawerTarget = true; Changed(); M->UI->Toast(TEXT("Fuses, pencils and a tagged brass spare. The drawer has to open before the key can be taken."), 3.5); return true; }
+  if (!bDrawerTarget) { bDrawerTarget = true; Changed(); M->UI->Toast(S47TextCritic::T(TEXT("Fuses, pencils and a tagged brass spare. The drawer has to open before the key can be reached."),TEXT("Fuses, pencils and a tagged brass spare. The drawer has to open before the key can be taken.")), 3.5); return true; }
   if (DrawerK < .995) return true;
   if (!bKey) { bKey = true; Changed(); M->UI->Toast(TEXT("Operations spare key retained. This key belongs to the office latch."), 3.5); return true; }
   bDrawerTarget = false; Changed(); return true;

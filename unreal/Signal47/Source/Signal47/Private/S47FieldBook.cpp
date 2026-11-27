@@ -1,5 +1,6 @@
 // story/fieldBook.ts
 #include "S47FieldBook.h"
+#include "S47TextCritic.h"
 
 #include "Internationalization/Regex.h"
 #include "S47Audio.h"
@@ -89,7 +90,7 @@ namespace
 
 	const TCHAR* ENV_TITLE = TEXT("PLATE 4 / An envelope for T. Vega, 1947");
 	const TCHAR* ENV_TEXT = TEXT("An envelope addressed to T. Vega, care of Sierra Motor Court. Postmarked July 1947, never opened.\n\nA photo shop's envelope from Roswell, sealed with wax. In pencil along the bottom, in the shop's hand: Plate 4. 1 print. 35c.");
-	const TCHAR* ENV_LIT = TEXT("Held up in front of the lamp on the counter, the paper goes the colour of weak tea. The flaps show through, and a print inside, a little smaller than the envelope.\n\nOn the print, small and dark against something lighter: a tripod with the transit on it, and three people standing by it. Two close together. The third a step off, and not as sharp.");
+	const TCHAR* ENV_LIT = S47TextCritic::T(TEXT("Held up in front of the lamp on the counter, the paper goes the color of weak tea. The flaps show through, and a print inside, a little smaller than the envelope.\n\nOn the print, small and dark against something lighter: a tripod with the transit on it, and three people standing by it. Two close together. The third a step off, and not as sharp."),TEXT("Held up in front of the lamp on the counter, the paper goes the colour of weak tea. The flaps show through, and a print inside, a little smaller than the envelope.\n\nOn the print, small and dark against something lighter: a tripod with the transit on it, and three people standing by it. Two close together. The third a step off, and not as sharp."));
 
 	FString TimeIn(const TArray<TPair<FString, FString>>& Times, const FString& E) { const TPair<FString, FString>* P = Times.FindByPredicate([&E](const TPair<FString, FString>& X) { return X.Key == E; }); return P ? P->Value : FString(); }
 }

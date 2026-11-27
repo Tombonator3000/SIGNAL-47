@@ -1,4 +1,5 @@
 #include "S47Holdings.h"
+#include "S47TextCritic.h"
 #include "S47Script.h"
 
 // INVENTORY-VIEW-20261114: see S47Holdings.h and KRITIKK_20261114.md («Inventaret – slik det er kodet»).
@@ -33,14 +34,14 @@ namespace S47HoldingsLocal
   {TEXT("nickel"),EWhere::OnMe,TEXT("A nickel"),nullptr},
   {TEXT("reel"),EWhere::OnMe,TEXT("Reel 047"),nullptr},
   {TEXT("parcel"),EWhere::OnMe,TEXT("Paid parcel"),nullptr},
-  {TEXT("left"),EWhere::OnMe,TEXT("Not on me"),TEXT("What was on me when I was taken lies where it happened, until I fetch it. After a few days somebody hands it in at SARO.")},
+  {TEXT("left"),EWhere::OnMe,TEXT("Not on me"),S47TextCritic::T(TEXT("What was on me when I was carried off lies where it happened, until I fetch it. After a few days somebody hands it in at SARO."),TEXT("What was on me when I was taken lies where it happened, until I fetch it. After a few days somebody hands it in at SARO."))},
   // FIELD CASE: the sample case and what goes with it
   {TEXT("jars"),EWhere::FieldCase,TEXT("Sample jars"),nullptr},
   {TEXT("bags"),EWhere::FieldCase,TEXT("Sample bags"),TEXT("For plants, hair and fluid, so a jar stays empty for soil.")},
   {TEXT("casts_setting"),EWhere::FieldCase,TEXT("Setting casts"),TEXT("White plaster in the print. Twenty minutes to set; rain on it before then spoils it. Lift it into the case once it has set.")},
   {TEXT("casts"),EWhere::FieldCase,TEXT("Plaster casts"),TEXT("Lifted and wrapped in the case. They go on the shelving in parts storage, in the east wing.")},
   {TEXT("plaster"),EWhere::FieldCase,TEXT("Casting plaster"),TEXT("Plaster of Paris and a can of water. The use key on a fresh print pours a cast. Caliche Feed & Seed sells a bag for two casts.")},
-  {TEXT("flagging"),EWhere::FieldCase,TEXT("Flagging tape"),TEXT("A strip is tied where a sample is taken at a place, once a place, and the place goes on the survey sheet as flagged.")},
+  {TEXT("flagging"),EWhere::FieldCase,TEXT("Flagging tape"),S47TextCritic::T(TEXT("A strip is tied where a sample is collected at a place, once a place, and the place goes on the survey sheet as flagged."),TEXT("A strip is tied where a sample is taken at a place, once a place, and the place goes on the survey sheet as flagged."))},
   {TEXT("gloves"),EWhere::FieldCase,TEXT("Work gloves"),TEXT("Leather. For the wet samples; without them it is bare hands.")},
   {TEXT("jar"),EWhere::FieldCase,TEXT("Empty jars"),nullptr}, // (the stock of empty jars: said in the jars' line and AT SARO)
   // IN THE TRUCK: its keys, its tank, what rides in it and what is fitted to it

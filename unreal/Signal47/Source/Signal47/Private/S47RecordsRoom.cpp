@@ -16,6 +16,7 @@
 // Three metres (x, height y, z). The room: x -6.0..-1.0, z 6.8..10.5, the doorway x -4.4..-3.4 in the north partition. The plan
 // with its measures: Docs/Design/World/RecordsRoom.
 #include "S47SaroFixes.h"
+#include "S47TextCritic.h"
 
 #include "S47Glow.h"
 #include "S47Main.h"
@@ -58,7 +59,7 @@ namespace
   const FRect TableOld = { -4.53, -2.77, 8.15, 9.05, TEXT("the work table as exported") };
   const FRect ChairOld = { -3.9, -3.4, 9.05, 9.7, TEXT("the folding chair at the table (moved to the clerk's desk)") };
   const FRect DrawerOld = { -4.7, -4.22, 9.48, 9.86, TEXT("the middle cabinet's open drawer (now 7 cm ajar on the west cabinet, inside its box)") };
-  const FRect FlatOld = { -5.48, -4.92, 6.80, 7.06, TEXT("the flattened cartons by the door (taken away)") };
+  const FRect FlatOld = { -5.48, -4.92, 6.80, 7.06, S47TextCritic::T(TEXT("the flattened cartons by the door (carried away)"),TEXT("the flattened cartons by the door (taken away)")) };
   const FRect Chair = { -1.76, -1.24, 7.26, 7.50, TEXT("the folding chair pushed in at the clerk's desk") };
   const FRect Bay2 = { -1.82, -1.0, 8.48, 8.97, TEXT("the second shelving, south of the card index") };
   const FRect Kept[] = {

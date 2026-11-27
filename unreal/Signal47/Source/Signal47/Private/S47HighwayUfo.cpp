@@ -1,4 +1,5 @@
 #include "S47HighwayUfo.h"
+#include "S47TextCritic.h"
 #include "S47LampLift.h"
 #include "S47EconFollow.h"
 #include "S47CarPaint.h"
@@ -554,7 +555,7 @@ namespace
  };
  constexpr double SitLeast=25,SitMost=45,AskAfter=4.5,SouthLane=-1.8,ParkLane=7.7,UTurn=8,Pull=2;
  const TCHAR* const ShoulderRow=TEXT("WORTH A LOOK / The shoulder of the highway where the sheriff's car sat. Before noon.");
- const TCHAR* const ShoulderSeen=TEXT("Tyre marks pressed deep into the shoulder where the patrol car sat. Boot prints go out into the brush, stop, and come back faster.");
+ const TCHAR* const ShoulderSeen=S47TextCritic::T(TEXT("Tire marks pressed deep into the shoulder where the patrol car sat. Boot prints go out into the brush, stop, and come back faster."),TEXT("Tyre marks pressed deep into the shoulder where the patrol car sat. Boot prints go out into the brush, stop, and come back faster."));
  double Roll(int32 Serial,int32 Night){return double((uint32(Serial)*2654435761u^uint32(Night+1000)*40503u)%1000u)/1000.;}
  FString SheriffNote(double Sign,int32 Talk,bool bGone)
  {

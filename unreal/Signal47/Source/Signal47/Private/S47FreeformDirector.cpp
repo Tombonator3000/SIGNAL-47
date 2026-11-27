@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47TextCritic.h"
 #include "S47WeekCurve.h"
 #include "S47PhotoLoop.h"
 #include "S47TownSites.h"
@@ -129,7 +130,7 @@ namespace
   {
    TArray<FEvent> Out;auto Root=S47J::Read(FreeformEventsJson);
    for(const auto& Value:S47J::Arr(Root,TEXT("events")))
-   {const auto O=Value->AsObject();Out.Add({S47J::Str(O,TEXT("id")),S47J::Str(O,TEXT("family")),S47J::Str(O,TEXT("action")),S47J::Str(O,TEXT("finding")),S47J::Int(O,TEXT("day"),1),S47J::Bool(O,TEXT("night")),S47J::Num(O,TEXT("duration"),60)});}
+   {const auto O=Value->AsObject();Out.Add({S47J::Str(O,TEXT("id")),S47J::Str(O,TEXT("family")),S47J::Str(O,TEXT("action")),S47TextCritic::Us(S47J::Str(O,TEXT("finding"))),S47J::Int(O,TEXT("day"),1),S47J::Bool(O,TEXT("night")),S47J::Num(O,TEXT("duration"),60)});}
    Out.Add({TEXT("roomlight_return"),TEXT("minor"),TEXT("roomlight"),TEXT("A previously switched-off room light was on at return. The original switch operation and a physical readback are retained; no operator identified."),1,false,180});
    Out.Add({TEXT("feeder_presence"),TEXT("investigation"),TEXT("photo"),TEXT("A figure on film out by the remote feeder on the county road."),2,true,85});
    Out.Add({TEXT("array_presence"),TEXT("investigation"),TEXT("photo"),TEXT("A figure on film by the array service cabinet. The cabinet and the service log are worth a look."),3,true,85});

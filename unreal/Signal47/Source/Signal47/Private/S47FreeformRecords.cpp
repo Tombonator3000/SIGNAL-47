@@ -1,4 +1,5 @@
 #include "S47FreeformRecords.h"
+#include "S47TextCritic.h"
 
 // OPS-RECORDS-20261115: see the header.
 namespace S47Records
@@ -121,7 +122,7 @@ namespace S47Records
   static const FKind Instrument={TEXT("INSTRUMENT RECORD"),TEXT("Timed by the station's own equipment: set it beside an original, a control or a sighting of the same minute.")};
   static const FKind Sighting={TEXT("SIGHTING"),TEXT("Seen, not measured: worth most beside an instrument record or a second account of the same night.")};
   static const FKind Trace={TEXT("TRACE"),TEXT("Left on the ground or on a thing: a photograph, a cast or a sample keeps it; the place and the night go with it.")};
-  static const FKind Sample={TEXT("SAMPLE"),TEXT("Material taken away: the bench reads it, and the place and the night it came from go with it.")};
+  static const FKind Sample={TEXT("SAMPLE"),S47TextCritic::T(TEXT("Material removed: the bench reads it, and the place and the night it came from go with it."),TEXT("Material taken away: the bench reads it, and the place and the night it came from go with it."))};
   static const FKind Statement={TEXT("STATEMENT"),TEXT("Somebody else's word: set it against what the station logged that night.")};
   static const FKind Gap={TEXT("MISSING TIME"),TEXT("A stretch of the night not accounted for: the clock and the log either side of it say how long.")};
   static const FKind Own={TEXT("OWN EXPERIENCE"),TEXT("What was done out there, and what came of it.")};

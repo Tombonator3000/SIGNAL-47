@@ -1,5 +1,6 @@
 // story/saroDark.ts
 #include "S47SaroDark.h"
+#include "S47TextCritic.h"
 
 #include "S47Audio.h"
 #include "S47Docs.h"
@@ -234,7 +235,7 @@ void FS47SaroDark::DarkStep(const FS47DarkIn& S)
 	if (S.Where == TEXT("yard") || S.Where == TEXT("room")) bSawOut = true;
 	// in the black of the lab, the one thing left to see is the way out (and from its doorway the
 	// control room's roof against the stars)
-	if (!bDoorway && T >= 6 && S.Where == TEXT("lab") && S.Open && S.Open(TEXT("lab"))) { bDoorway = true; Toast(TEXT("Only the doorway, grey with starlight."), 3.4); }
+	if (!bDoorway && T >= 6 && S.Where == TEXT("lab") && S.Open && S.Open(TEXT("lab"))) { bDoorway = true; Toast(S47TextCritic::T(TEXT("Only the doorway, gray with starlight."),TEXT("Only the doorway, grey with starlight.")), 3.4); }
 	Eye = S.Cam.Pos;
 	if (bFigVisible) Watch(S);
 	else if (!Figure && T >= FIG_FROM) Place(S);

@@ -1,4 +1,5 @@
 #include "S47FreeformWorld.h"
+#include "S47TextCritic.h"
 #include "S47EconFollow.h"
 #include "S47TonightNote.h"
 #include "S47HudGauges.h"
@@ -1295,7 +1296,7 @@ bool FS47FreeformWorld::UnloadFromRack()
  if(Payload!=3)return false;
  Payload=2;
  const bool bSaro=M&&M->Web&&M->Web->Area()==TEXT("saro");
- Change(bSaro?TEXT("GARAGE RECEIVING: Parcel unloaded. Carry supplies to the receiving table to add them to stock. Return loan equipment at CALIBRATION / REPAIR."):TEXT("Parcel taken out of the rack and carried. Load it again at the truck, or unpack it at SARO's GARAGE RECEIVING."));
+ Change(bSaro?TEXT("GARAGE RECEIVING: Parcel unloaded. Carry supplies to the receiving table to add them to stock. Return loan equipment at CALIBRATION / REPAIR."):S47TextCritic::T(TEXT("Parcel lifted out of the rack and carried. Load it again at the truck, or unpack it at SARO's GARAGE RECEIVING."),TEXT("Parcel taken out of the rack and carried. Load it again at the truck, or unpack it at SARO's GARAGE RECEIVING.")));
  return true;
 }
 bool FS47FreeformWorld::Deposit(const FString& Station)
@@ -1479,7 +1480,7 @@ void FS47FreeformWorld::FinishWorkshopJob(const FString& Job)
   if(Arg==TEXT("own_logger")){Logger.bOwned=false;Logger.bLoanIssued=false;Logger.Assembly=0;Logger.bCalibrated=false;Logger.Calibration=0;Logger.Battery=0;}
   if(Arg==TEXT("battery_pack")){Logger.bBatteryPack=false;Logger.Battery=FMath::Min(Logger.Battery,Logger.MaxBattery());}
   if(Arg==TEXT("shielded_lead"))Logger.bShieldedLead=false;
-  Change(TEXT("CALIBRATION / REPAIR: ")+FString(R->Title)+TEXT(" taken apart. Its parts are back on the tray; spent cells and foil do not come back."));
+  Change(TEXT("CALIBRATION / REPAIR: ")+FString(R->Title)+S47TextCritic::T(TEXT(" stripped down. Its parts are back on the tray; spent cells and foil do not come back."),TEXT(" taken apart. Its parts are back on the tray; spent cells and foil do not come back.")));
  }
  if(bWorkshopResume&&M&&M->UI&&!M->UI->Modal()&&Near(BenchAt))OpenWorkshop();
  bWorkshopResume=false;
