@@ -1,4 +1,5 @@
 #include "S47ArrayMini.h"
+#include "S47TextCritic.h"
 #include "S47ArrayWear.h"
 #include "S47Audio.h"
 #include "S47SoundExport.h"
@@ -104,7 +105,7 @@ void S47ArrayMini::FGame::Begin(EGame InGame,int32 InUnits,uint32 InSeed,bool bP
   for(int32 Try=0;Try<16&&Same>1;++Try){for(int32 I=3;I>0;--I)Right.Swap(I,RandInt(I+1));Same=0;for(int32 I=0;I<4;++I)Same+=Right[I]==Pick[I]?1:0;}
   if(Same>1)for(int32 I=0;I<4;++I)Right[I]=Pick[(I+1)%4]; // never the same order straight across
   for(int32 I=0;I<4;++I){WireL[I]=uint8(Pick[I]);WireR[I]=uint8(Right[I]);}
-  Say(TEXT("Twist each wire end to the one of its own colour on the other side, and mind the stripes. Crimp every joint, then power on."));
+  Say(S47TextCritic::T(TEXT("Twist each wire end to the one of its own color on the other side, and mind the stripes. Crimp every joint, then power on."),TEXT("Twist each wire end to the one of its own colour on the other side, and mind the stripes. Crimp every joint, then power on.")));
   break;
  }
  case EGame::Motor:
@@ -403,7 +404,7 @@ void S47ArrayMini::FGame::ActSplice(int32 Id)
  {
   if(Crimp[Id]){Say(TEXT("That joint is crimped. Only the power will tell if it is right."));return;}
   if(Join[Id]>=0){Join[Id]=-1;PickL=Id;Sound(TEXT("twist"),.5f,.85f);Say(TEXT("Untwisted. Choose the end it belongs to."));return;}
-  PickL=Id;Sound(TEXT("clip"),.3f);Say(TEXT("That end is in your hand. Now the end of the same colour on the other side."));return;
+  PickL=Id;Sound(TEXT("clip"),.3f);Say(S47TextCritic::T(TEXT("That end is in your hand. Now the end of the same color on the other side."),TEXT("That end is in your hand. Now the end of the same colour on the other side.")));return;
  }
  if(Id>=4&&Id<8)
  {

@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47TextCritic.h"
 #include "S47LoopLedger.h"
 #include "HAL/PlatformTime.h"
 #include "S47EventPlaces.h"
@@ -144,7 +145,7 @@ namespace S47PulseLocal
  // The click under the printer, heard within this many metres of it (three-space), every PatchEvery seconds.
  constexpr double PatchHeard=6,PatchEvery=3.2;
  FString HeldWords(){return TEXT("You're out on something. Leave the night watch, it keeps till half past six. Same pay. Go on.");}
- FString HeldNote(){return TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT CAN BE TAKEN UNTIL 06:30 AT THE FULL RATE.");}
+ FString HeldNote(){return S47TextCritic::T(TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT STAYS OPEN UNTIL 06:30 AT THE FULL RATE."),TEXT("NIGHT WATCH / HELD WHILE YOU ARE OUT ON FIELD WORK. IT CAN BE TAKEN UNTIL 06:30 AT THE FULL RATE."));}
 }
 
 FS47FieldSources::ECause FS47FreeformSession::PulseCauseRule(FS47FieldSources::ECause Drawn,int32 Night,bool bFirst)

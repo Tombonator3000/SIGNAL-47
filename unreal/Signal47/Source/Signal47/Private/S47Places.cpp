@@ -1,4 +1,5 @@
 #include "S47Places.h"
+#include "S47TextCritic.h"
 #include "S47Crosstalk.h"
 #include "S47GearEdge.h"
 #include "S47Openings.h"
@@ -2022,7 +2023,7 @@ FString FS47Places::PulsePlace(const FS47Places* In,FS47FieldSources::ECause Cau
 }
 FString FS47Places::RigFound()
 {
- return TEXT("Off to one side, in the brush: a length of pipe stood up as a mast with a wire across its top, a coil of coax, a grey box with no markings on it, and a car battery feeding the box through a pair of clips. The box clicks, steady, about once a second. Nobody is about. You lift a clip off the battery post. The clicking stops.");
+ return S47TextCritic::T(TEXT("Off to one side, in the brush: a length of pipe stood up as a mast with a wire across its top, a coil of coax, a gray box with no markings on it, and a car battery feeding the box through a pair of clips. The box clicks, steady, about once a second. Nobody is about. You lift a clip off the battery post. The clicking stops."),TEXT("Off to one side, in the brush: a length of pipe stood up as a mast with a wire across its top, a coil of coax, a grey box with no markings on it, and a car battery feeding the box through a pair of clips. The box clicks, steady, about once a second. Nobody is about. You lift a clip off the battery post. The clicking stops."));
 }
 FString FS47Places::RigRecord(const FString& Title)
 {

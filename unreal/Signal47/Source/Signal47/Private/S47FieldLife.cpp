@@ -1,4 +1,5 @@
 #include "S47FieldLife.h"
+#include "S47TextCritic.h"
 #include "S47GearEdge.h"
 #include "S47Attention.h"
 #include "S47EconFollow.h"
@@ -963,7 +964,7 @@ bool FS47TripCamera::Collect()
  // Set and fetched the same night: nothing has had a night to cross it.
  const bool bANight=F.Clock()-SetClock>=3600&&(FS47FreeformSession::NightOf(F.Clock())>Night||(Hour>=FS47NightRhythm::EndHour&&Hour<12));
  FString Page;
- if(!bANight)Page=TEXT("Too soon. The counter reads nothing yet. Taken up again.");
+ if(!bANight)Page=S47TextCritic::T(TEXT("Too soon. The counter reads nothing yet. Picked up again."),TEXT("Too soon. The counter reads nothing yet. Taken up again."));
  else
  {
   const int32 Read=Reading(Caught,SawAnimal());

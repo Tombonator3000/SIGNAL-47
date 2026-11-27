@@ -1,5 +1,6 @@
 #include "S47FieldRadio.h"
 #include "S47EventsWait.h"
+#include "S47TextCritic.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
 #include "S47Happenings.h"
@@ -942,7 +943,7 @@ void FS47FieldRadio::Take()
  if(FVector::Distance(M->Player->Pos,Root.WorldPosition())>2.4) return;
  bOwned=true; Root.SetVisible(false);
  if(Hit.IsValid()) Hit->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- if(M->UI) M->UI->Toast(FString::Printf(TEXT("FIELD RADIO TAKEN // I'll keep it with me. %s talks on it, %s turns the channel."),*S47Keys::Label(TEXT("walkie")),*S47Keys::Label(TEXT("channel"))),5);
+ if(M->UI) M->UI->Toast(FString::Printf(TEXT("FIELD RADIO %s // I'll keep it with me. %s talks on it, %s turns the channel."),S47TextCritic::T(TEXT("IN HAND"),TEXT("TAKEN")),*S47Keys::Label(TEXT("walkie")),*S47Keys::Label(TEXT("channel"))),5);
  M->RequestAutosave();
 }
 double FS47FieldRadio::Proximity(const FVector& Eye,const FPresence& In,double Reach)

@@ -1,5 +1,6 @@
 // story/abduction.ts: the time away
 #include "S47Abduction.h"
+#include "S47TextCritic.h"
 
 #include "Components/PointLightComponent.h"
 #include "Engine/Texture2D.h"
@@ -533,8 +534,8 @@ void FS47Abduction::Wake(const FS47AbductIn& S)
 			Doc.Image = S47Image::ToDataUrl(Pic->Colors(), Pic->W, Pic->H, true, 80);
 			Doc.Page = FString(); Doc.Title = FString::Printf(TEXT("PHOTO / Not exposed by me (%s)"), *A);
 			Doc.Transcript = bInCab
-				? FString::Printf(TEXT("One more exposure on the roll than there should be, with the counter at %s. Taken from above, from higher than anyone could stand: the truck standing in the road with every light out, white in a light from straight over it. Someone at the wheel. Me."), *B)
-				: FString::Printf(TEXT("One more exposure on the roll than there should be, with the counter at %s. Taken from above, from higher than anyone could stand: someone lying on their back in the grass in a SARO jacket, the reflective band across the chest. Me."), *B);
+				? FString::Printf(TEXT("One more exposure on the roll than there should be, with the counter at %s. %s from above, from higher than anyone could stand: the truck standing in the road with every light out, white in a light from straight over it. Someone at the wheel. Me."), *B, S47TextCritic::T(TEXT("Shot"),TEXT("Taken")))
+				: FString::Printf(TEXT("One more exposure on the roll than there should be, with the counter at %s. %s from above, from higher than anyone could stand: someone lying on their back in the grass in a SARO jacket, the reflective band across the chest. Me."), *B, S47TextCritic::T(TEXT("Shot"),TEXT("Taken")));
 			Data.Spots[SpotI].Doc = Doc;
 			if (D.File) D.File(Doc);
 		}
