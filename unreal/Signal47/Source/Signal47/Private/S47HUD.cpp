@@ -1,6 +1,7 @@
 #include "S47HUD.h"
 #include "S47EventsWait.h"
 #include "S47Tension.h"
+#include "S47ReadableFar.h"
 #include "S47TexCap.h"
 #include "S47ShopClear.h"
 #include "S47CasesWard.h"
@@ -724,6 +725,10 @@ void AS47HUD::Start()
 		bOk &= S47EventsWait::SelfTest(Lines); // (EVENTS-WAIT-20261127: reported happenings wait for the player until dawn; one Dale task at a time)
 		S47SelfTestStep(TEXT("S47Tension::SelfTest"));
 		bOk &= S47Tension::SelfTest(Lines); // (TENSION-20261127: the meter counts what was noticed against the night's row; promises; the credits after night 30)
+		S47SelfTestStep(TEXT("S47ReadableFar::SelfTest"));
+		bOk &= S47ReadableFar::SelfTest(Lines); // (READABLE-FAR-20261127: far points for lights, seen means seen, circles that read)
+		S47SelfTestStep(TEXT("S47CircleFeedback::SelfTest"));
+		bOk &= S47CircleFeedback::SelfTest(Lines); // (CIRCLE-FEEDBACK-20261127: needle, words and Dale on entering a circle; the trip's end)
 		S47SelfTestStep(TEXT("FS47WeekCase::SelfTest"));
 		bOk &= FS47WeekCase::SelfTest(Lines); // (WEEKLY-CASE-20261109: the week's case, its ways out, the gate on Story's minute)
 		S47SelfTestStep(TEXT("FS47WeekCasePost::SelfTest"));
@@ -1266,6 +1271,7 @@ void AS47HUD::Start()
 		M->RedHillTest = MakeShared<FS47RedHillTest>(M); // SCEN-REDHILL-20261122
 		S47Startup::Mark(TEXT("HUD:1176 M->RedHillTest = MakeSharedFS47RedHillTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
+		S47ReadableFar::StartShot(M); // READABLE-FAR-20261127: only with -S47ReadableFarShot=<dir>
 		S47Startup::Mark(TEXT("HUD:1177 M->UfoVisualTest = MakeSharedFS47UfoVisualTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		S47Startup::Mark(TEXT("HUD:1178 M->ArrayOrbsTest = MakeSharedFS47ArrayOrbsTest>(M)")); // LAG-STARTUP-20261126 (log only)

@@ -40,7 +40,7 @@ namespace S47FieldMap
 	// D45-20261110 (Tom's d45 map: the slip's mark far off the land): a bearing slip's pencilled search circle, road-local metres, with the
 	// wedge's label ("Day 3 slip, 21:40"), where it is in words ("1.1 miles south-southwest of SARO") and whether it has been stood in.
 	// S47UI.h stays as it is, so it rides in FS47MapView::Marks as Kind "slip_circle" (Freeform's sheet has no Story marks of its own).
-	struct FSlipCircle { double X = 0, Z = 0, R = 0; FString Label, Where; bool bChecked = false; float Fade = 1.f; };
+	struct FSlipCircle { double X = 0, Z = 0, R = 0; FString Label, Where; bool bChecked = false; float Fade = 1.f; bool bEmpty = false, bMissed = false; }; // READABLE-FAR-20261127: bEmpty stood in and nothing came of it, bMissed gone cold unlooked (the mark's bM and bMi)
 	void AddSlipCircle(FS47MapView& V, const FSlipCircle& C);
 	TArray<FSlipCircle> SlipCircles(const FS47MapView& V);
 	// MAP-DONE-CIRCLES-20261124 (Tom, day 2: «there are still two red circles even though I have taken them?»; s47.map.DoneCircles,
