@@ -876,11 +876,11 @@ void FS47FieldRadio::StepQueue(double Dt)
  // Read every second, so that a place passed on the way is reached even with nothing waiting.
  const bool bOpen=TaskOpenNow();
  if(bOpen!=bTaskWasOpen){bTaskWasOpen=bOpen;if(!bOpen&&!Queued.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47: events wait: Dale's task is over, %d call-through(s) waiting"),Queued.Num());}
- // What came in on another night, or is past its dawn, is let go.
+ // What waited too long (45 game minutes), came in on another night or is past its dawn is let go, silently.
  Queued.RemoveAll([Clock](const FQueuedCall& Q)
  {
-  const bool bOld=FS47FreeformSession::NightOf(Q.Clock)!=FS47FreeformSession::NightOf(Clock)||Clock>=S47EventsWait::DawnOf(Q.Clock);
-  if(bOld)UE_LOG(LogTemp,Display,TEXT("S47: events wait: a waiting call-through let go at dawn: %s"),*Q.Tip);
+  const bool bOld=S47EventsWait::QueuedStale(Q.Clock,Clock);
+  if(bOld)UE_LOG(LogTemp,Display,TEXT("S47: events wait: a waiting call-through let go, too old to pass on: %s"),*Q.Tip);
   return bOld;
  });
  if(Queued.IsEmpty()||!HeldTips.IsEmpty()||ThenIn>=0||TxLeft>0)return;

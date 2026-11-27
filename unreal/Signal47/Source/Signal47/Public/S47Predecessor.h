@@ -263,7 +263,7 @@ public:
  // first call): its kind (a key of S47PredecessorText::AskLines), the event place's id and region, where (road-local metres, the
  // place or the thing found at it) and how near counts. One at a time, the latest; it lapses at noon after it was said (Until), and
  // is had once: called from there, he says his word for it, and a second call gets his grumble. Not saved (as his answers today).
- // EVENTS-WAIT-20261127 (s47.events.WaitForPlayer, S47EventsWait.h): as a task it is out until DueBy (dawn of the night it was said;
+ // EVENTS-WAIT-20261127 (s47.events.WaitForPlayer, S47EventsWait.h): as a task it is out until DueBy (90 game minutes after it was said, or dawn if sooner, S47EventsWait::TaskDueBy;
  // 0 with the switch off: Until), the player reaching the place (bReached) or his word there (bSaid); bLapsed: past DueBy, told once.
  struct FDaleAsk{FString Kind,Place,Region;double X=0,Z=0,Radius=45,Until=0,DueBy=0;bool bSaid=false,bReached=false,bLapsed=false;bool IsSet() const{return !Kind.IsEmpty();}};
  // An ask at an event place (FS47EventPlaces), or at a thing near one when bAt (SiteX, SiteZ). Empty Kind: no such place, or a place no

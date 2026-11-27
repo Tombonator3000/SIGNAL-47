@@ -2021,7 +2021,7 @@ void FS47FreeformDirector::Step(double Dt)
   bSeen=true;Stage=1;
  }
  // EVENTS-WAIT-20261127 (S47EventsWait.h): reported over a place and passed on by Dale, the low lights hang there until the player
- // comes near enough that they go up, at most until dawn: near the end of their visit they go round once more (their drift's period).
+ // comes near enough that they go up, at most S47EventsWait::LightsCapS (or dawn): near the end of their visit they go round once more (their drift's period).
  if((Event==TEXT("farm_lights")||Event==TEXT("town_lights"))&&M->Freeform)
  {
   const double HoldFrom=FMath::Min(Def->Duration,240.)-10.;
@@ -2033,7 +2033,7 @@ void FS47FreeformDirector::Step(double Dt)
    if(S47EventsWait::LightsWait(S47EventsWait::On(),bForcedEvent,OrbFleeAge>=0,bTold,LightsBegan,Clock))
    {
     Age-=FMath::Min(2*UE_DOUBLE_PI/.05,HoldFrom-20.);
-    if(!LightsHeldSaid){LightsHeldSaid=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: events wait: %s over %s wait for the player (Dale's task is out) until dawn"),*Event,*LightPlace);}
+    if(!LightsHeldSaid){LightsHeldSaid=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: events wait: %s over %s wait for the player (Dale's task is out), 2.5 game hours at most"),*Event,*LightPlace);}
    }
   }
  }

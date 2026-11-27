@@ -9,11 +9,12 @@
 //     it is over: on the survey sheet as missed («..., missed») until the next evening, and in the needle's history (FS47Happenings
 //     Past). The finding itself is the place's own rule (the Plaza: 40 m, or the doors seen lit from 300 m in an 18 degree cone).
 //     The Director's low lights reported over a place (farm_lights, town_lights) are held the same way until the player comes near
-//     enough that they go up, at most until dawn.
+//     enough that they go up, at most LightsCapS (or dawn).
 //  2. Dale has one task out at a time (PLAY-1126-02): a call-through from the county (FS47FieldRadio::Report) waits while the place
-//     he last sent the player to (FS47Predecessor::FDaleAsk) has neither been reached nor gone past dawn, while another report
-//     still waits for his channel, and for CallGapS of game time after the last; at most CallsPerNight a night, the rest are let go
-//     (their OnHeard never runs, so nothing is marked as heard). The queue is not saved: a Continue starts it empty.
+//     he last sent the player to (FS47Predecessor::FDaleAsk) has not been reached and has not lapsed (TaskCapS, or dawn if sooner),
+//     while another report still waits for his channel, and for CallGapS of game time after the last; a waiting one is let go
+//     silently QueuedKeepS after it came in; at most CallsPerNight a night, the rest are let go (their OnHeard never runs, so nothing
+//     is marked as heard). M1-REACH and the AM caller's word are not sent while a call would wait. The queue is not saved.
 // Everything is pure here, for the self-test; the hooks are FS47Happenings::StepSites, FS47FieldRadio::Report/StepQueue,
 // FS47Predecessor::TaskOpen and FS47FreeformDirector::Step.
 namespace S47EventsWait
@@ -23,6 +24,17 @@ namespace S47EventsWait
  constexpr double CallGapS=30*60.;       // game seconds between two of them at least
  constexpr double MissedKeepS=14*3600.;  // a missed one stays on the sheet this long after dawn (to the next evening)
  constexpr int32 MostQueued=4;           // waiting call-throughs kept (the oldest goes first)
+ // Review 27 Nov (PASS WITH NOTES): caps, so that nothing waits for hours. A task of Dale's that is not reached blocks the next
+ // call-through for TaskCapS of game time at most (then it lapses, or at dawn if sooner); a waiting call-through is let go silently
+ // QueuedKeepS after it came in (Dale never rings in lights or a film that ended long ago); the Director's held low lights hold it
+ // for LightsCapS at most after they were rung in.
+ constexpr double TaskCapS=90*60.;
+ constexpr double QueuedKeepS=45*60.;
+ constexpr double LightsCapS=150*60.;
+ // When a task said at Clock lapses: TaskCapS on, or dawn if that is sooner.
+ SIGNAL47_API double TaskDueBy(double Clock);
+ // A call-through that came in at QueuedAt is too old to pass on at Clock: past QueuedKeepS, another night, or past its dawn.
+ SIGNAL47_API bool QueuedStale(double QueuedAt,double Clock);
  // Dawn of the night Clock belongs to (a night runs 08:00 to 08:00, FS47FreeformSession::NightOf): 06:00 of its morning.
  SIGNAL47_API double DawnOf(double Clock);
  enum class ESite : uint8 { Stay, Go, Hold, Missed };
@@ -35,7 +47,7 @@ namespace S47EventsWait
  SIGNAL47_API ECall CallFate(bool bOn,bool bTaskOpen,bool bWaiting,double SinceLast,int32 Tonight);
  // Whether the Director's reported lights still wait for the player at Clock: switched on, not forced (F10 and the tests keep their
  // length), nobody has come near (they have not gone up), Dale's task out is these lights (bTold: he passed the report on and the
- // place is not reached), and before dawn of the night they began (BeganClock).
+ // place is not reached), and before dawn of the night they began (BeganClock) and LightsCapS after it.
  SIGNAL47_API bool LightsWait(bool bOn,bool bForced,bool bCameNear,bool bTold,double BeganClock,double Clock);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

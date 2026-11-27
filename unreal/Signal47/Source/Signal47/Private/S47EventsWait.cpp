@@ -4,12 +4,20 @@
 #include "HAL/IConsoleManager.h"
 
 // EVENTS-WAIT-20261127: see the header.
-static TAutoConsoleVariable<int32> CVarEventsWait(TEXT("s47.events.WaitForPlayer"),1,TEXT("EVENTS-WAIT-20261127 (Tom 26 Nov, PLAY-1126-01/02): 1 a reported happening at a place (the Plaza's film, a lit window, the herd, the camper, the cow, the stones, the birds; the Director's low lights) keeps its look and sound there until the player has found it, at most until dawn, and is marked missed on the survey sheet after; Dale passes on one county call-through at a time (the next only when the place he sent the player to is reached or past dawn, 30 game minutes apart at least, three a night). 0 = as before."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarEventsWait(TEXT("s47.events.WaitForPlayer"),1,TEXT("EVENTS-WAIT-20261127 (Tom 26 Nov, PLAY-1126-01/02): 1 a reported happening at a place (the Plaza's film, a lit window, the herd, the camper, the cow, the stones, the birds; the Director's low lights) keeps its look and sound there until the player has found it, at most until dawn, and is marked missed on the survey sheet after; Dale passes on one county call-through at a time (the next only when the place he sent the player to is reached or 90 game minutes have gone, 30 game minutes apart at least, a waiting one let go after 45, three a night). 0 = as before."),ECVF_Default);
 bool S47EventsWait::On(){return CVarEventsWait.GetValueOnAnyThread()!=0;}
 
 double S47EventsWait::DawnOf(double Clock)
 {
  return (FS47FreeformSession::NightOf(Clock)-1)*86400.+30*3600.;
+}
+double S47EventsWait::TaskDueBy(double Clock)
+{
+ return FMath::Min(DawnOf(Clock),Clock+TaskCapS);
+}
+bool S47EventsWait::QueuedStale(double QueuedAt,double Clock)
+{
+ return Clock>=QueuedAt+QueuedKeepS||FS47FreeformSession::NightOf(QueuedAt)!=FS47FreeformSession::NightOf(Clock)||Clock>=DawnOf(QueuedAt);
 }
 S47EventsWait::ESite S47EventsWait::SiteFate(double Until,double Clock,bool bTold,bool bFound,bool bDone,bool bMissed,bool bOn)
 {
@@ -26,7 +34,7 @@ S47EventsWait::ECall S47EventsWait::CallFate(bool bOn,bool bTaskOpen,bool bWaiti
 }
 bool S47EventsWait::LightsWait(bool bOn,bool bForced,bool bCameNear,bool bTold,double BeganClock,double Clock)
 {
- return bOn&&!bForced&&!bCameNear&&bTold&&BeganClock>0&&Clock<DawnOf(BeganClock);
+ return bOn&&!bForced&&!bCameNear&&bTold&&BeganClock>0&&Clock<FMath::Min(DawnOf(BeganClock),BeganClock+LightsCapS);
 }
 
 bool S47EventsWait::SelfTest(TArray<FString>& Lines)
@@ -60,7 +68,13 @@ bool S47EventsWait::SelfTest(TArray<FString>& Lines)
    &&!FS47Predecessor::TaskOpenAt(FS47Predecessor::FDaleAsk(),N5+21*3600.)&&FS47Predecessor::AskHolds(Reached,N5+21*3600.),
    TEXT("Dale's task is out until the place is reached, his word there is had, or dawn; none is none; reaching it leaves his word there"));
  }
- Check(LightsWait(true,false,false,true,N5+21*3600.,N5+27*3600.)&&!LightsWait(true,false,false,true,N5+21*3600.,Dawn)&&!LightsWait(true,true,false,true,N5+21*3600.,N5+22*3600.)
+ // Review caps: a task blocks 90 game minutes at most (dawn if sooner); a waiting call is let go after 45; lights hold 2.5 h at most.
+ Check(TaskDueBy(N5+21*3600.)==N5+22.5*3600.&&TaskDueBy(N5+29.5*3600.)==Dawn,TEXT("an unreached task of Dale's lapses after 90 game minutes, or at dawn if sooner"));
+ Check(!QueuedStale(N5+21*3600.,N5+21.7*3600.)&&QueuedStale(N5+21*3600.,N5+21.75*3600.)&&QueuedStale(N5+29.8*3600.,Dawn)&&QueuedStale(N5+20*3600.,N5+33*3600.),
+  TEXT("a waiting call-through is let go 45 game minutes after it came in, at dawn, or on another night: never told after it is over"));
+ Check(LightsWait(true,false,false,true,N5+21*3600.,N5+23.4*3600.)&&!LightsWait(true,false,false,true,N5+21*3600.,N5+23.5*3600.),
+  TEXT("the held low lights hold the Director 2.5 game hours at most"));
+ Check(LightsWait(true,false,false,true,N5+21*3600.,N5+22*3600.)&&!LightsWait(true,false,false,true,N5+28*3600.,Dawn)&&!LightsWait(true,true,false,true,N5+21*3600.,N5+22*3600.)
   &&!LightsWait(true,false,true,true,N5+21*3600.,N5+22*3600.)&&!LightsWait(false,false,false,true,N5+21*3600.,N5+22*3600.)&&!LightsWait(true,false,false,false,N5+21*3600.,N5+22*3600.),
   TEXT("the reported low lights wait for the player until dawn, only once Dale has passed them on, not when forced, not once they went up, not with the switch off"));
  return OK;

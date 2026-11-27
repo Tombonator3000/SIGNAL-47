@@ -245,6 +245,8 @@ void FS47Happenings::StepAmWord()
  if(!From||H<*From||H>=*From+DrawWindow)return;
  const uint32 Sit=SituationNow();
  if(!(Sit&Hap::NeedSaro)||!(Sit&Hap::NeedWalkie)||Driving()||FS47FieldRadio::DaleOnAir(M))return;
+ // EVENTS-WAIT-20261127 (review): not while a call-through would wait or be let go; its night is not spent on one never said.
+ if(M->FieldRadio.IsValid()&&M->FieldRadio->CallWouldWait())return;
  AmWordNight=Night;RumorTry=Paced+40;
  const FString Wrong=AmCallerWrong();
  const FString Said=FString::Printf(TEXT("Earl had a caller on 1420 tonight. A woman says last night %s. She says she saw it herself. Earl didn't like it."),*Wrong);

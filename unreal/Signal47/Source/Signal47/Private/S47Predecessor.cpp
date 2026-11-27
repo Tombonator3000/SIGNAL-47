@@ -827,7 +827,7 @@ void FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
  FS47Predecessor* D=InMain->Freeform->Predecessor.Get();
  if(!D||!D->Live()||D->bLeft)return;
  D->Asked=A;D->Asked.bSaid=false;D->Asked.Until=NoonAfter(InMain->Freeform->Clock());
- D->Asked.bReached=D->Asked.bLapsed=false;D->Asked.DueBy=S47EventsWait::On()?S47EventsWait::DawnOf(InMain->Freeform->Clock()):0; // EVENTS-WAIT-20261127
+ D->Asked.bReached=D->Asked.bLapsed=false;D->Asked.DueBy=S47EventsWait::On()?S47EventsWait::TaskDueBy(InMain->Freeform->Clock()):0; // EVENTS-WAIT-20261127
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale sent the player to check %s at %s (%.0f %.0f, %.0f m), until clock %.0f"),*A.Kind,*A.Place,A.X,A.Z,A.Radius,D->Asked.Until);
 }
 TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then)
@@ -847,7 +847,7 @@ bool FS47Predecessor::TaskOpen(double Clock)
  if(!TaskOpenAt(Asked,Clock))
  {
   Asked.bLapsed=true;
-  UE_LOG(LogTemp,Display,TEXT("S47: events wait: Dale's task %s at %s went past dawn unreached (clock %.0f)"),*Asked.Kind,*Asked.Place,Clock);
+  UE_LOG(LogTemp,Display,TEXT("S47: events wait: Dale's task %s at %s lapsed unreached (90 game minutes or dawn) (clock %.0f)"),*Asked.Kind,*Asked.Place,Clock);
   return false;
  }
  double RoadX=0,RoadZ=0;
