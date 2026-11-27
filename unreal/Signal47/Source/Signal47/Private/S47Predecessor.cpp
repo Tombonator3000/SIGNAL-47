@@ -1,4 +1,6 @@
 #include "S47Predecessor.h"
+#include "S47AlienAgenda.h"
+#include "S47Tension.h"
 #include "S47EventsWait.h"
 #include "S47WalkieNoise.h"
 #include "S47DalePlaces.h"
@@ -1731,6 +1733,16 @@ void FS47Predecessor::StepAfterAssess()
    M->RequestAutosave();
   }
  }
+ // TENSION-20261127 slice 1b (STORY_ANALYSE T5): the early telex of day 15 went without April 1 to 13; its point 4 comes now, the morning
+ // after the letter was read, as its own telex. Owed once it was split, whatever the switch says now; the credits wait for it (below).
+ const bool bSplit=Seen.Contains(TEXT("routing7-split"));
+ if(S47Tension::Part4Due(bSplit,Seen.Contains(TEXT("routing7-part4")),Outcome!=EOutcome::None&&Outcome!=EOutcome::Gone,bOutcomeRead,ReadDay,F.Day(),Hour)
+  &&F.QueueTelex(Part4Doc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),Part4Text(Outcome,DateText(AssessDay))))
+ {
+  Seen.Add(TEXT("routing7-part4"));
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's point 4 after the assessment (%s), day %d"),NameOf(Outcome),F.Day());
+  M->RequestAutosave();
+ }
  // The credits: at a calm moment at the station, by day; kept open, after Dale's run of the array (StepKept), not over it.
  const bool bAtSaro=IsValid(M->Web.Get())&&M->Web->Area()==TEXT("saro");
  // The roll has ended: its Continue page, here and not from inside its own Tick (review, round 12a).
@@ -1740,7 +1752,11 @@ void FS47Predecessor::StepAfterAssess()
  if(bCreditsEnded)return;
  const bool bThreat=(F.FarmSite&&F.FarmSite->VisitWantsGround())||(F.Attention&&F.Attention->Visiting())||(M->FieldRadio.IsValid()&&M->FieldRadio->PresenceHunting())||(F.Taken&&F.Taken->Busy())||(F.Happenings&&F.Happenings->BigLive());
  const bool bCalm=CreditsCalm(M->ModalOpen(),M->OneAtATime(),M->bPausedByMenu,F.Held()||(M->World&&M->World->bBusy)||(M->Flow&&M->Flow->bStarting),M->World&&M->World->bDriving,bRinging,bThreat,Ending.IsValid(),SaluteStage!=0||(Outcome==EOutcome::Stays&&!Seen.Contains(TEXT("kept-salute"))));
- if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day()),bAtSaro,Hour,bCalm))RollCredits();
+ // TENSION-20261127 slice 1b (STORY_ANALYSE T1): the credits only after the assessment night (the crew's leaving on night 30 is the
+ // climax, not something after the roll), and once ROUTING 7's point 4 is read when it was kept back.
+ const bool bRouted=RoutingRead(RoutingSent(),F.OnTelex(RoutingDoc()),ReadDay,F.Day())&&(!bSplit||RoutingRead(Seen.Contains(TEXT("routing7-part4")),F.OnTelex(Part4Doc()),ReadDay,F.Day()));
+ const bool bAfterNight=S47Tension::CreditsAfterNight(S47Tension::CreditsOn(),F.Day(),AssessDay,S47AlienAgenda::LastNight);
+ if(CreditsDue(Outcome,bOutcomeRead,Seen.Contains(TEXT("end-credits")),bLeft,bRouted,bAtSaro,Hour,bCalm&&bAfterNight))RollCredits();
 }
 void FS47Predecessor::RollCredits()
 {
@@ -2242,7 +2258,7 @@ TArray<FString> FS47Predecessor::AllText()
  for(const X::FBookStep& S:X::Book()){if(S.Find)Out.Add(S.Find);if(S.Take)Out.Add(S.Take);}
  for(int32 W=0;W<6;++W)Out.Add(X::Inspector(D,D,W));
  Out.Add(TEXT("Return to the title. Continue goes back to the log filed when you left SARO"));
- for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){for(const int32 Ch:{0,1,2,3}){Out.Add(RoutingText(O,Ch,D,D));Out.Add(RoutingText(O,Ch,D,D,true));}Out.Add(AfterCreditsText(O,D));Out.Add(AfterCreditsText(O,D,true));} // LOOP-R12A-20261117
+ for(const EOutcome O:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing}){Out.Add(Part4Text(O,D));for(const int32 Ch:{0,1,2,3}){Out.Add(RoutingText(O,Ch,D,D));Out.Add(RoutingText(O,Ch,D,D,true));}Out.Add(AfterCreditsText(O,D));Out.Add(AfterCreditsText(O,D,true));} // LOOP-R12A-20261117
  return Out;
 }
 bool FS47Predecessor::SelfTest(TArray<FString>& Lines)

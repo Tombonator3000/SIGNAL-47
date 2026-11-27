@@ -154,7 +154,11 @@ public:
  static bool OriginalsEarlyOn();
  static const TCHAR* EarlyRoutingDoc(){return TEXT("telex-routing7-early");}
  static bool EarlyRoutingDue(bool bOn,EOutcome O,bool bSent,int32 Today,int32 OpensOn,double Hour){return bOn&&O==EOutcome::None&&!bSent&&Today>=OpensOn+14&&Hour>=8;}
- static FString EarlyRoutingText(int32 Check,const FString& AssessOn);
+ // TENSION-20261127 slice 1b (s47.tension.Credits, STORY_ANALYSE T5): bSplit leaves point 4 (April 1 to 13) out; it comes after the
+ // assessment as its own telex (Part4Doc, Part4Text), the morning after the letter was read. Sent so, "routing7-split" is in Seen.
+ static FString EarlyRoutingText(int32 Check,const FString& AssessOn,bool bSplit=false);
+ static const TCHAR* Part4Doc(){return TEXT("telex-routing7-part4");}
+ static FString Part4Text(EOutcome O,const FString& AssessOn);
  // One or two sentences for the letter and the page after the credits: sent up, kept, or both. Empty before the early telex.
  static FString OriginalsSaid(int32 Sent,int32 Kept,bool bAfter);
  bool EarlyRouted() const{return Seen.Contains(TEXT("routing7-early"));}

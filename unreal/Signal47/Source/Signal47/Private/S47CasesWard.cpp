@@ -8,6 +8,8 @@
 #include "S47Main.h"
 #include "S47Predecessor.h"
 #include "S47SaroKnows.h"
+#include "S47Script.h"
+#include "S47Tension.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -303,16 +305,27 @@ FString FS47Predecessor::LedgerText(const FTally& C)
   C.Concluded,CasesToStay,Met(C.Concluded>=CasesToStay),C.Field,FieldToStay,Met(C.Field>=FieldToStay),C.Arrears,Cap,Met(C.Arrears<Cap),C.Filed,FiledFloor,Met(C.Filed>=FiledFloor),PointsWord(Points(C)),
   *(FS47FreeformSession::EvidenceStanding()?TEXT("\n")+MovedLine(C.WeekMarks):FString())); // STANDING-20261124: what moved it in the week
 }
-FString FS47Predecessor::EarlyRoutingText(int32 Check,const FString& AssessOn)
+FString FS47Predecessor::EarlyRoutingText(int32 Check,const FString& AssessOn,bool bSplit)
 {
  FString Out=FString::Printf(TEXT("ZCZC MRD 0690\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSES THE STATION ON %s. THAT IS DR. WARD'S BUSINESS. THE CONTRACT DOES NOT WAIT FOR IT.\n"),*AssessOn.ToUpper());
  Out+=TEXT("2. ROUTING 7 HOLDS THE CONTRACT. IT SITS ABOVE THE DISTRICT OFFICE. DR. WARD ASSESSES THE STATION. THIS OFFICE COLLECTS FROM IT.\n");
  Out+=TEXT("3. WHAT IS COLLECTED: THE ORIGINAL OF EVERY RECORDING THE ARRAY MAKES THAT MATCHES NO KNOWN SOURCE. RECEIVER LOGS, STRIP CHARTS, TAPES, PRINTS. COPY 2 OF EACH NIGHT FILE COMES HERE.\n");
- Out+=TEXT("4. THE NIGHTS OF APRIL 1 TO 13 WERE COLLECTED IN FULL FROM THE NIGHT OPERATOR BEFORE YOU, ORIGINALS INCLUDED.\n");
- Out+=TEXT("5. FROM THIS DATE AN ORIGINAL SENT UP WITH YOUR WEEKLY REPORT IS PAID AS BEFORE. AN ORIGINAL KEPT AT THE STATION IS NOT PAID. SAY WHICH WHEN YOU FILE IT IN THE BINDER.\n");
- if(Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
- else if(Check==1)Out+=TEXT("6. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
- else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED.\n");
+ // TENSION-20261127 slice 1b: split, April 1 to 13 is kept for after the assessment (Part4Text), and the points after it move up one.
+ int32 N=4;
+ if(!bSplit)Out+=FString::Printf(TEXT("%d. THE NIGHTS OF APRIL 1 TO 13 WERE COLLECTED IN FULL FROM THE NIGHT OPERATOR BEFORE YOU, ORIGINALS INCLUDED.\n"),N++);
+ Out+=FString::Printf(TEXT("%d. FROM THIS DATE AN ORIGINAL SENT UP WITH YOUR WEEKLY REPORT IS PAID AS BEFORE. AN ORIGINAL KEPT AT THE STATION IS NOT PAID. SAY WHICH WHEN YOU FILE IT IN THE BINDER.\n"),N++);
+ if(Check==3)Out+=FString::Printf(TEXT("%d. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n"),N);
+ else if(Check==1)Out+=FString::Printf(TEXT("%d. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n"),N);
+ else if(Check==2)Out+=FString::Printf(TEXT("%d. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED.\n"),N);
+ return Out+TEXT("\nNNNN");
+}
+FString FS47Predecessor::Part4Text(EOutcome O,const FString& AssessOn)
+{
+ // TENSION-20261127 slice 1b (STORY_ANALYSE T5, the decision of 17 November): the one thing the early telex kept back, after the verdict.
+ FString Out=FString::Printf(TEXT("ZCZC MRD 0703\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSMENT OF %s IS NOTED HERE. %s\n"),*AssessOn.ToUpper(),
+  O==EOutcome::Stays?TEXT("COLLECTION CONTINUES UNDER THE CONTRACT ON FILE."):TEXT("COLLECTION IS COMPLETED BEFORE THE STATION CLOSES."));
+ Out+=TEXT("2. FOR YOUR FILE. THE NIGHTS OF APRIL 1 TO 13 WERE COLLECTED IN FULL FROM THE NIGHT OPERATOR BEFORE YOU, ORIGINALS INCLUDED. THEY ARE NOT AVAILABLE TO THE COUNTY, TO THE DISTRICT OR TO YOU.\n");
+ Out+=TEXT("3. NO REPLY IS REQUIRED.\n");
  return Out+TEXT("\nNNNN");
 }
 FString FS47Predecessor::OriginalsSaid(int32 Sent,int32 Kept,bool bAfter)
@@ -330,9 +343,11 @@ void FS47Predecessor::StepEarlyRouting()
  const double Hour=FMath::Fmod(FMath::Max(0.,F.Clock()),86400.)/3600.;
  if(!EarlyRoutingDue(OriginalsEarlyOn(),Outcome,EarlyRouted()||Seen.Contains(TEXT("routing7")),F.Day(),OpensDay,Hour))return;
  const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
- if(!F.QueueTelex(EarlyRoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),EarlyRoutingText(Check,DateText(AssessDay))))return;
+ const bool bSplit=S47Tension::CreditsOn(); // TENSION-20261127 slice 1b: April 1 to 13 after the assessment
+ if(!F.QueueTelex(EarlyRoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),EarlyRoutingText(Check,DateText(AssessDay),bSplit)))return;
  // Once: the telex after the assessment is then not sent a second time (RoutingDue, and the credits' RoutingRead, go by "routing7").
  Seen.Add(TEXT("routing7-early"));Seen.Add(TEXT("routing7"));
+ if(bSplit)Seen.Add(TEXT("routing7-split")); // owed its point 4 after the assessment (StepAfterAssess), whatever the switch says then
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: ROUTING 7's telex at the turn into week three (check %d), day %d"),Check,F.Day());
  M->RequestAutosave();
 }
@@ -511,6 +526,15 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
  Check(Decide(Kept)==EOutcome::ClosedOriginals&&Decide(FTally())==EOutcome::ClosedNothing,TEXT("CASES-WARD: originals kept at the station are the station's originals for the closing; none is as before"));
  Check(EarlyRoutingDue(true,EOutcome::None,false,15,1,8)&&!EarlyRoutingDue(true,EOutcome::None,false,14,1,9)&&!EarlyRoutingDue(false,EOutcome::None,false,15,1,9)&&!EarlyRoutingDue(true,EOutcome::Stays,false,31,1,9)&&!EarlyRoutingDue(true,EOutcome::None,true,16,1,9)&&!EarlyRoutingDue(true,EOutcome::None,false,15,1,7.5),
   TEXT("CASES-WARD: s47.ward.OriginalsEarly: ROUTING 7's telex from day 15 at 08:00, once, never after the verdict"));
+ {
+  // TENSION-20261127 slice 1b: split, the early telex keeps April 1 to 13 back and numbers on; point 4 comes after the verdict.
+  const FString Split=EarlyRoutingText(3,TEXT("Friday, May 30"),true),Whole=EarlyRoutingText(3,TEXT("Friday, May 30"),false);
+  const FString P4=Part4Text(EOutcome::Stays,TEXT("Friday, May 30")),P4c=Part4Text(EOutcome::ClosedNothing,TEXT("Friday, May 30"));
+  Check(!Split.Contains(TEXT("APRIL 1 TO 13"))&&Split.Contains(TEXT("4. FROM THIS DATE"))&&Split.Contains(TEXT("5. PAYMENT NO. 0002 WAS PRESENTED"))
+   &&Whole.Contains(TEXT("4. THE NIGHTS OF APRIL 1 TO 13"))&&Whole.Contains(TEXT("5. FROM THIS DATE"))&&Whole.Contains(TEXT("6. PAYMENT"))
+   &&P4.Contains(TEXT("APRIL 1 TO 13"))&&P4.Contains(TEXT("FRIDAY, MAY 30"))&&P4.Contains(TEXT("CONTINUES"))&&P4c.Contains(TEXT("BEFORE THE STATION CLOSES"))&&S47Script::LintText(P4+P4c+Split).IsEmpty(),
+   TEXT("TENSION 1b: split, the early ROUTING 7 telex keeps April 1 to 13 back for its own telex after the verdict; whole, as before"));
+ }
  const FString Telex=EarlyRoutingText(0,TEXT("Friday, May 30"));
  Check(Telex.Contains(TEXT("FM   MERIDIAN / ROUTING 7"))&&Telex.Contains(TEXT("MATCHES NO KNOWN SOURCE"))&&Telex.Contains(TEXT("KEPT AT THE STATION IS NOT PAID"))&&!Telex.Contains(TEXT("STAYS OPEN"))&&!Telex.Contains(TEXT("CLOSES")),
   TEXT("CASES-WARD: the early telex says who collects what, and that a kept original is not paid, without the verdict"));
