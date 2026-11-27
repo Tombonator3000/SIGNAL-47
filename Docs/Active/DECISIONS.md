@@ -17,6 +17,7 @@ Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notat
 - **Skrekkflyt, svar på forslaget** (`~/scratch-bm/horror-flow-20261127/FORSLAG.md`): (1) regissøren: «hva er best?» → anbefalt og valgt: først måle og innfri løfter (skive 1–2), så holde igjen (skive 3) etter én naturlig natt med logg; (2) ukesak 2 i kirka og ukesak 4 i antennefeltet: ja; (3) utfallet natt 30 styrer hva laget tar med seg (originalene, rom 6, notatboka): ja; (4) spørsmålet på saksbrettet er på fra start: ja; (5) de 47 sekundene natt 30 er den ene gangen tallet sies: ja.
 - **Noen har vært der:** når spilleren drar fra SARO med lys på eller dører åpne, kan han komme tilbake til slukket lys og lukkede dører, og omvendt (TOM-1127-10).
 - **Fotobetaling:** utbetales på OPS-PC-en, ikke i mørkerommet (TOM-1127-16).
+- **Personlig SARO:** bilder kan henges på alle innvegger i SARO, og spilleren kan finne og kjøpe bilder og plakater (TOM-1127-17).
 - **Meny:** Toms mockup (`~/scratch-bm/menu-v2-20261127/tom-mockup.png`) er målet for hovedmeny V2.
 
 ## Tom 25. november natt: the Hive og CROSSTALK
