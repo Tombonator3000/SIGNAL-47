@@ -757,7 +757,7 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 				B->AirKey = Key;
 				A->SetIntensity(Lamp * Share); A->SetLightColor(L->GetLightColor()); A->SetVolumetricScatteringIntensity(Air / Share);
 				const float Edge = FMath::Clamp(TA.AirConeAngle, 8.f, 70.f);
-				A->SetOuterConeAngle(Edge); A->SetInnerConeAngle(Edge * .55f);
+				A->SetOuterConeAngle(Edge); A->SetInnerConeAngle(Edge * .3f); // (a soft edge: the critic read the .55 cone as a card)
 				A->SetAttenuationRadius(FMath::Clamp(TA.AirConeReach, 3.f, 30.f) * 100.f);
 			}
 		}
