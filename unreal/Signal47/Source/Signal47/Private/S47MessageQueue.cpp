@@ -1005,7 +1005,7 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		}
 		{
 			FS47MessageQueue Q = Fresh();
-			const TCHAR* Burst[] = { TEXT("Backup generator running."), TEXT("Parcel carried."), TEXT("Field pay $6."), TEXT("The kettle is warm."), TEXT("Fuel at half.") };
+			const TCHAR* Burst[] = { TEXT("Backup generator running."), TEXT("Parcel carried."), TEXT("Water drawn."), TEXT("The kettle is warm."), TEXT("Fuel at half.") }; // plain lines only: pay is not spaced (the test below)
 			TArray<double> Starts;
 			int32 LastId = -1;
 			for (int32 K = 0; K <= 600; ++K)
@@ -1029,7 +1029,8 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 			FS47MessageQueue Q = Fresh();
 			Q.Push(TEXT("Backup generator running."), 3.f, E::Hint);
 			Q.Step(.1, .1);
-			Q.Step(3.5, 3.4);
+			Q.Step(3.2, 3.1); // the line ends, its slot free after Gap
+			Q.Step(3.5, .3);
 			Q.Push(TEXT("Field pay $6."), 3.f, E::Hint);
 			Q.Step(3.6, .1);
 			const bool bNotSpaced = Shows(Q, ELane::Hint) == TEXT("Field pay $6.");
