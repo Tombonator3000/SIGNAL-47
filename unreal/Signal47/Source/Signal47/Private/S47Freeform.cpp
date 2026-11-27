@@ -4990,7 +4990,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  double WokenAt=0;const bool bWoken=WakeBefore(Target,WokenAt);
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
- if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;}
+ if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;LastStandby=Standby;LastStandbyClock=WorldClock;}
  const double SleptFrom=WorldClock;
  S47SaroWallWatch::Mark(M,TEXT("before rest")); // WORLD-04 (N1110)
  WorldClock=bWoken?WokenAt:Target;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
@@ -5174,6 +5174,18 @@ static TAutoConsoleVariable<int32> CVarOneLineBill(TEXT("s47.econ.OneLineBill"),
 bool FS47FreeformSession::EvidenceLeads(){return CVarEvidenceLeads.GetValueOnAnyThread()!=0;}
 bool FS47FreeformSession::DeckDecides(){return CVarDeckDecides.GetValueOnAnyThread()!=0;}
 bool FS47FreeformSession::AutoFile(){return CVarAutoFile.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarSlipTruth(TEXT("s47.econ.SlipTruth"),1,TEXT("PLAY-1127-C: 1 (default): the pay slip and the morning toast say what came off the cash (standby, supply credit) and what went to cash; the weekly review names the next FUTURE review day and says carried and written off plainly. 0 = old wording. The sums are the same either way."));
+bool FS47FreeformSession::SlipTruth(){return CVarSlipTruth.GetValueOnAnyThread()!=0;}
+FString FS47FreeformSession::SlipNetLine(int32 Pay,int32 Standby,int32 Held)
+{
+ // PLAY-1127-C: night 1 showed $43 and $7 but the cash rose $3: $4 standby (mains and heating, FS47FreeformSession::Wait) came off it. Said plainly.
+ const int32 ToCash=FMath::Max(0,Pay-Held-Standby);
+ FString T;
+ if(Held>0)T+=FString::Printf(TEXT("$%d held against supply credit. "),Held);
+ if(Standby>0)T+=FString::Printf(TEXT("$%d standby for mains and heating while you waited came off the cash. "),Standby);
+ T+=FString::Printf(TEXT("$%d to cash."),ToCash);
+ return T;
+}
 bool FS47FreeformSession::OneLineBill(){return CVarOneLineBill.GetValueOnAnyThread()!=0;}
 FS47FreeformSession::FSwitchScope::FSwitchScope(const TCHAR* Name,int32 Value)
 {
@@ -5320,11 +5332,12 @@ void FS47FreeformSession::BreakGear(const FString& What,int32 Fee)
 }
 FString FS47FreeformSession::NextReviewText()const
 {
- return FString::Printf(TEXT("DAY %d / $%d SO FAR"),NextReviewDay(),ProjectedBill());
+ return FString::Printf(TEXT("DAY %d / $%d SO FAR"),NextFutureReviewDay(),ProjectedBill());
 }
 int32 FS47FreeformSession::ProjectedBill()const{return ReviewPowerNow()+ReviewFuel+WeekCosts(ReviewWeek+1).Total()+Carried;}
 FString FS47FreeformSession::BillWarnText(int32 Bill,int32 InHand)
 {
+ if(SlipTruth())return FString::Printf(TEXT("Weekly sheet in two days: $%d due so far, $%d cash on hand. What cash does not cover is carried, up to $%d; anything over that is written off."),Bill,InHand,int32(ArrearsCap));
  return FString::Printf(TEXT("Weekly sheet in two days: $%d so far, $%d in the budget. What is short is carried, up to $%d."),Bill,InHand,int32(ArrearsCap));
 }
 FString FS47FreeformSession::UpkeepLine(int32 Week)
@@ -5429,9 +5442,12 @@ void FS47FreeformSession::StepWeeklyReview()
   if(Mail)Mail->PostWeekStatement(ReviewWeek);
   // FEEL-TIERS-20261117: the first is a milestone; the rest a phase, the printer's sheet for a second and the pay stamp.
   // R8B-20261117: what the $80 carry limit wrote off is said, not dropped silently.
-  {const FString Owed=FString::Printf(TEXT("%s%s"),Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT(""),Forgiven>0?*FString::Printf(TEXT(", $%d written off"),Forgiven):TEXT(""));
-   const FString Said=FString::Printf(TEXT("Weekly review: $%d paid%s. Next one day %d."),Paid,*Owed,NextReviewDay());
-   if(ReviewWeek==1)Milestone(TEXT("FIRST WEEKLY REVIEW"),FString::Printf(TEXT("$%d paid%s"),Paid,*Owed),FString::Printf(TEXT("Next one day %d"),NextReviewDay()));
+  {const bool bTruth=SlipTruth();
+   // PLAY-1127-C: after a time skip the loop bills each missed week in turn; the next review is the next one still ahead, never one already past
+   const int32 NextDay=bTruth?(Week+1)*7+1:NextReviewDay();
+   const FString Owed=bTruth?FString::Printf(TEXT("%s%s"),Carried>0?*FString::Printf(TEXT(", $%d still owed, carried to the next sheet (most $%d)"),Carried,int32(ArrearsCap)):TEXT(""),Forgiven>0?*FString::Printf(TEXT(", $%d over the carry limit written off this sheet"),Forgiven):TEXT("")):FString::Printf(TEXT("%s%s"),Carried>0?*FString::Printf(TEXT(", $%d carried"),Carried):TEXT(""),Forgiven>0?*FString::Printf(TEXT(", $%d written off"),Forgiven):TEXT(""));
+   const FString Said=FString::Printf(TEXT("Weekly review: $%d paid%s. Next one day %d."),Paid,*Owed,NextDay);
+   if(ReviewWeek==1)Milestone(TEXT("FIRST WEEKLY REVIEW"),FString::Printf(TEXT("$%d paid%s"),Paid,*Owed),FString::Printf(TEXT("Next one day %d"),NextDay));
    else{if(M&&M->Audio){FS47Sound O{.Gain=.4f,.Dur=1.f};if(M->Web){const FVector P=M->Web->PropLocation(TEXT("printer"));if(!P.IsNearlyZero())O.At=S47Three::ToThree(P);}M->Audio->Sfx(TEXT("printer"),O);} /* LOOP-R7A-20261117: at the printer */ PaySoundAt=-1e9;PaySound();Changed(Said,S47Feedback::TierOf(S47Feedback::EEvent::WeekReview));}
    if(ReviewWeek==1)Changed();}
   UE_LOG(LogTemp,Display,TEXT("S47: weekly review %d: bill %d, paid %d, carried %d, written off %d, cash %d"),ReviewWeek,Bill,Paid,Carried,Forgiven,Cash);
@@ -8752,6 +8768,8 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(LcNow[0]+FS47FreeformJobs::SurveyWeekCap<=150&&130+FS47FreeformJobs::SurveyWeekCap<=150,
     *FString::Printf(TEXT("DAY-PAY: week one with every day survey done: $%d at most ($%d + the surveys' cap $%d; uncapped it could be $%d)"),LcNow[0]+FS47FreeformJobs::SurveyWeekCap,LcNow[0],FS47FreeformJobs::SurveyWeekCap,LcNow[0]+6*(FS47FreeformJobs::MaxDaily-FS47FreeformJobs::DailyCount)*FS47FreeformJobs::SurveyPay));
   }
+  Check(SlipNetLine(7,4,0)==TEXT("$4 standby for mains and heating while you waited came off the cash. $3 to cash.")&&SlipNetLine(47,0,47).Contains(TEXT("$47 held against supply credit"))&&SlipNetLine(47,0,47).EndsWith(TEXT("$0 to cash."))&&SlipNetLine(5,9,0).EndsWith(TEXT("$0 to cash.")),TEXT("PLAY-1127-C: the slip's net line: $7 with $4 standby is $3 to cash; credit-held pay is $0 to cash"));
+  {FS47FreeformSession Sk(nullptr);Sk.Begin(nullptr);Sk.TestLiveRules();Sk.TestAdvance(15*86400);Sk.StepWeeklyReview();Check(Sk.ReviewWeek==2&&Sk.NextFutureReviewDay()==22&&Sk.NextReviewDay()==22,TEXT("PLAY-1127-C: after a time skip to day 16 the next review is day 22, in the future"));}
   Check(StandbyFor(0)==0&&StandbyFor(3600)==1&&StandbyFor(9*3600.)==3&&StandbyFor(11*3600.)==4&&StandbyFor(40*3600.)==4,TEXT("Time: waiting costs a dollar per three hours, at most four"));
   FS47FreeformSession Econ(nullptr);Econ.Begin(nullptr);
   Check(Econ.JobPay(Econ.Work[0])==20,TEXT("Time: developer runs keep the flat rate"));
@@ -8934,7 +8952,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    // R8D-20261117 (review): fired or not, as StepBillWarning says it; and not with the money to cover the sheet
    FS47FreeformSession Covered(nullptr);Covered.Begin(nullptr);Covered.TestLiveRules();Covered.TestAdvance(5*86400+3600);Covered.Cash=Covered.ProjectedBill()+100;
    const bool bCovered=Covered.StepBillWarning();
-   Check(Warn.Day()==6&&Was!=6&&bFired&&!bAgain&&Warn.BillWarnedDay==6&&Covered.Day()==6&&!bCovered&&Warn.ProjectedBill()>0&&BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget")),
+   Check(Warn.Day()==6&&Was!=6&&bFired&&!bAgain&&Warn.BillWarnedDay==6&&Covered.Day()==6&&!bCovered&&Warn.ProjectedBill()>0&&(BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 in the budget"))||BillWarnText(Warn.ProjectedBill(),0).Contains(TEXT("$0 cash on hand"))),
     TEXT("LOOP-R8B: the warning fires once on day 6 when short, not again the same day, not when the budget covers the sheet; it names the sheet so far and the budget"));
    Warn.Stop();Covered.Stop();
   }

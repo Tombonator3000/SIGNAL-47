@@ -728,7 +728,7 @@ void US47Audio::Hum(const FString& Key, const FVector& At, float Gain, float Bas
 	Out->Connect(Lp); Lp->Connect(Panner(At, 1.0));
 	const FString MixKey = TEXT("equipment:hum:") + Key;
 	TArray<FString> Errors;
-	if (PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, Out))
+	if (!FS47Ambience::NoYtHum() && PlaySoundMix(MixKey, TEXT("electrical_hum"), ES47SoundUse::Equipment, Errors, Out)) // NOYT-HUM-20261127: not the YouTube-made bank hum
 	{
 		SoundMixFrame(MixKey, 0, 0, 1, Ctx->CurrentTime());
 	}

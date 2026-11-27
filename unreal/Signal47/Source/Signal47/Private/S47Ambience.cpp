@@ -1,4 +1,5 @@
 // web/src/core/ambience.ts
+#include "HAL/IConsoleManager.h"
 #include "S47Ambience.h"
 #include "S47DogReal.h"
 #include "S47Weather.h"
@@ -814,6 +815,8 @@ TSharedPtr<FS47BufferSourceNode> FS47Ambience::PlayBufferAt(const TSharedPtr<FS4
 	return Src;
 }
 
+static TAutoConsoleVariable<int32> CVarNoYtHum(TEXT("s47.audio.NoYtHum"),1,TEXT("NOYT-HUM-20261127: 1 (default): the bank sound electrical_hum (made from a YouTube reference) is never played; the equipment hum and the strange light's drone use CC0 clips (hum0, orbhum0) or a made tone. 0 = the old bank hum."));
+bool FS47Ambience::NoYtHum(){return CVarNoYtHum.GetValueOnAnyThread()!=0;}
 TSharedPtr<FS47AudioBuffer> FS47Ambience::NightClip(const FString& Prefix)
 {
 	return NightClipAt(Prefix, INDEX_NONE);

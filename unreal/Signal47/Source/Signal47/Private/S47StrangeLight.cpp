@@ -407,7 +407,8 @@ bool FS47StrangeSound::BuildDrone(US47Audio* A)
  const TSharedRef<FS47BiquadFilterNode> Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(150);
  DroneGain->Connect(Lp); Lp->Connect(P);
  // the workshop's electrical hum an octave down, when the bank is there
- if (const TSharedPtr<FS47AudioBuffer> Buf = A->SoundSource(TEXT("electrical_hum")))
+ // NOYT-HUM-20261127 (s47.audio.NoYtHum 1): the CC0 orbhum0 (Freesound 534846) in place of the bank's YouTube-made electrical_hum; none of it: the made tones below
+ if (const TSharedPtr<FS47AudioBuffer> Buf = FS47Ambience::NoYtHum() ? FS47Ambience::NightClipAt(TEXT("orbhum"), 0) : A->SoundSource(TEXT("electrical_hum")))
  {
   const TSharedRef<FS47BufferSourceNode> S = Ctx->CreateBufferSource();
   S->Buffer = Buf; S->bLoop = true; S->PlaybackRate.SetValue(.5);
