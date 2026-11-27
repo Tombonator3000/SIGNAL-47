@@ -760,6 +760,8 @@ void FS47TownUse::OpenRadio(bool bPhone)
 	{
 		Rows.Add(S47Kit::Section(TEXT("USED RADIO PARTS AND BATTERIES")));
 		BasketRows(Radio, RadioWares(), Rows, [this] { OpenRadio(false); });
+		// SARO-WALLS-20261127 (s47.saro.WallFinds): the night line's card from the lobby's stack, for a wall at SARO
+		if (M->Freeform->Decor) M->Freeform->Decor->ShopRows(Radio, Rows, [this] { OpenRadio(false); });
 	}
 	Rows.Add(S47Kit::Button(bPhone ? TEXT("Hang up") : TEXT("Leave"), [this] { if (M && M->UI) M->UI->Close(); }));
 	M->UI->Open(S47Kit::Shell(M->UI, bPhone ? TEXT("1420 AM / REQUEST LINE") : TEXT("1420 AM / LOBBY"), S47Kit::Col(Rows), 860));

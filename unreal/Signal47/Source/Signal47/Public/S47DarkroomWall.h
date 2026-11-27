@@ -23,12 +23,31 @@ struct FS47AlbumShot;
 //
 // Saved under the darkroom's "wall" (FS47Darkroom::Save): each print's frame id, where it is (three-space), the wall's normal and its
 // tilt. Optional: an older save has none.
+//
+// SARO-WALLS-20261127 (Tom 27 Nov: «funksjonen med å lime bilder på veggen hvor som helst vil jeg ha på alle vegger inne i saro ikke
+// bare mørkelab, man skal også kunne finne, kjøpe bilder, foto, plakater som man kan henge rundt»):
+//
+//   s47.saro.PinAnywhere  1: the same pin works on any wall inside the SARO building (the control room, the annex and Dale's office,
+//                         the records room, the photo lab, the east wing; S47SaroSave::InStationAt), not just the darkroom. Outside the
+//                         lab the wall is checked by SaroWallOk: upright, its room side inside the building (glass is looked past,
+//                         so a window is refused), never a door, a frame or anything Use finds (screens, terminals, switches), within
+//                         reach and at a height a hand reaches. A
+//                         click that is not on a good wall goes to the world as usual (a door still opens with a print in hand). The
+//                         darkroom keeps its own rules (WallOk). All of SARO shares the one Cap. Each pin hangs under its room's group
+//                         (ParentFor), so it shows and hides with the room. 0: the darkroom only, as before; pins elsewhere stay in the
+//                         save, hidden.
+//   s47.saro.WallFinds    (FS47RoomDecor::Finds) a poster had (bought or found, FS47RoomDecor's list) can be pinned the same way, from
+//                         a frame's list, at its own size ("poster:" and its id in the save, as a frame holds it); one poster, one
+//                         place: pinned, it leaves its frame, hung in a frame, it comes off the wall. 0: poster pins hidden, kept.
+//   A pinned print or poster looked at (Use) can be taken down or moved: MOVE IT takes it off the wall into the hand again.
 class FS47DarkroomWall
 {
 public:
  explicit FS47DarkroomWall(US47Main* InM):M(InM){}
  ~FS47DarkroomWall();
  static bool On();
+ // SARO-WALLS-20261127: s47.saro.PinAnywhere (and the wall itself on)
+ static bool Anywhere();
  struct FPin { FString Id; FVector At=FVector::ZeroVector,N=FVector(1,0,0); double Tilt=0; };
  static constexpr int32 Cap=80;
  static constexpr double PrintW=.24,PrintH=.15,MaxTilt=9.,Reach=2.6;
@@ -46,6 +65,8 @@ public:
  bool Holding() const { return !Held.IsEmpty(); }
  void Cancel(bool bSay);
  const TArray<FPin>& Pins() const { return Wall; }
+ // SARO-WALLS-20261127: off the wall without a word (a poster hung in a frame instead). True when one came down.
+ bool Unpin(const FString& Id);
 
  // ---------- the pure rules (tested) ----------
  // Whether a hit at P (three-space) with face normal N may take a print, the floor's height there FloorY; bDoor: the door was hit;
@@ -69,6 +90,18 @@ public:
  // clear of each control point (three-space, on the wall). Why: the plain line when not.
  static constexpr double ControlMargin=.3;
  static bool ClearOfControls(const FVector& P,const TArray<FVector>& Controls,FString& Why);
+ // ---------- SARO-WALLS-20261127 (pure, tested) ----------
+ // A poster's pin id ("poster:" and its id, as FS47RoomDecor's frames hold it).
+ static bool IsPoster(const FString& Id);
+ // Its size on the wall (metres, width and height): a print as always; a poster by its picture's shape, PosterH high and never wider
+ // than PosterMaxW.
+ static constexpr double PosterH=.62,PosterMaxW=.75;
+ static FVector2D SizeFor(bool bPoster,double Aspect);
+ // Any wall inside SARO outside the darkroom: P and N as WallOk's; bDoor a door was hit; bBlocked a frame or anything Use finds was hit
+ // (glass and hidden boxes are looked past by the trace); bInside the room side of the hit lies in the building; HalfH half the
+ // picture's height. Why: the plain line when not.
+ static constexpr double ReachLowY=.15,ReachHighY=2.9;
+ static bool SaroWallOk(const FVector& P,const FVector& N,double FloorY,bool bDoor,bool bBlocked,bool bInside,double HalfH,FString& Why);
  // The line under a print looked at closely on the wall: its place and time, and its grade word as the album writes it.
  static FString LookLine(const FS47AlbumShot& S);
  // The master's parameters set here (/Game/Web/Base/M_Web_Lit_Opaque, as its master_parameters were read on 22 November).
@@ -82,7 +115,8 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 
 private:
- struct FSlot { TWeakObjectPtr<UStaticMeshComponent> Pic, Proxy; TWeakObjectPtr<UMaterialInstanceDynamic> Mat; TWeakObjectPtr<UTextRenderComponent> Word; FString Shown, Url; bool bPhoto=false, bWord=false, bSafeLook=false; };
+ // (SARO-WALLS-20261127: Parent the room group it hangs under, Pin the pin it shows (-1 none), W and H its size)
+ struct FSlot { TWeakObjectPtr<UStaticMeshComponent> Pic, Proxy; TWeakObjectPtr<UMaterialInstanceDynamic> Mat; TWeakObjectPtr<UTextRenderComponent> Word; FString Shown, Url, Parent; int32 Pin=-1; double W=PrintW,H=PrintH; bool bInLab=true, bPhoto=false, bWord=false, bSafeLook=false; };
  US47Main* M=nullptr;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
  TArray<FPin> Wall;
@@ -92,8 +126,24 @@ private:
  FString Held;
  int32 Serial=0;
  bool bActive=false,bKeys=false,bItem=false,bDirty=true,bWasShown=false,bToldWhere=false,bRestoreTold=true,bSafeNow=false;
+ // SARO-WALLS-20261127: the aim on a good wall this frame (the Use key is the pin's only then, outside the darkroom); the rooms' groups
+ // shown, as bits (a change refreshes the wall)
+ bool bAimOk=false;
+ uint32 ShowBits=0;
+ double HeldAspect=PrintW/PrintH;
+ // A picture's width over its height: a poster's from its picture (2:3 when none), a print's as printed.
+ double AspectOf(const FString& Id) const;
  bool Click();
  bool InLab() const;
+ bool AreaUp() const;
+ bool InRoom() const;
+ bool HereOk() const;
+ FString ParentFor(const FVector& P) const;
+ FString Resolve(const FString& Path) const;
+ bool ParentUp(const FString& Path) const;
+ uint32 ShowNow() const;
+ bool PinShown(const FPin& P) const;
+ void MoveIt(const FString& Id);
  bool Aim(FVector& OutAt,FVector& OutN,FString& Why) const;
  bool Place();
  void TakeDown(const FString& Id);
@@ -103,8 +153,9 @@ private:
  bool bLooking=false;
  uint64 LookFrame=0;
  int32 PinAimed() const;
- bool MakeSlot(FSlot& S,bool bProxy,const FString& Name);
+ bool MakeSlot(FSlot& S,bool bProxy,const FString& Name,const FString& ParentPath);
  UTexture2D* TextureOf(const FString& ShotId,FString& Why) const;
+ bool HavePoster(const FString& Id) const;
  void Face(FSlot& S,const FString& Id);
  void Light(FSlot& S) const;
  bool SafeNow() const;

@@ -1,6 +1,8 @@
 #include "S47RoomDecor.h"
 #include "S47Album.h"
 #include "S47Audio.h"
+#include "S47Darkroom.h"
+#include "S47DarkroomWall.h"
 #include "S47Dossier.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
@@ -92,6 +94,10 @@ namespace
  const TCHAR* const NoPostersWords=TEXT("No posters yet. The souvenir shop and the Feed & Seed in Caliche sell them, and one is out there to be found.");
  const TCHAR* const PosterBoughtWords=TEXT("Rolled up under your arm. At SARO, E on any frame hangs it.");
  const TCHAR* const PosterFoundWords=TEXT("You work the tacks out and roll it up. At SARO, E on any frame hangs it.");
+ // SARO-WALLS-20261127 (s47.saro.WallFinds)
+ const TCHAR* const PosterBoughtPinWords=TEXT("Rolled up under your arm. At SARO, hang it in a frame, or pin it to any wall from a frame's list.");
+ const TCHAR* const PosterFoundPinWords=TEXT("You work the tacks out and roll it up. At SARO, hang it in a frame, or pin it to any wall from a frame's list.");
+ const TCHAR* const PinWallWords=TEXT("Pin it to a wall");
  const TCHAR* const BobbleBoughtWords=TEXT("Wrapped in a sheet of newspaper. At SARO he goes on the shelf.");
  const TCHAR* const BobbleSaleWords=TEXT("A spaceman with his head on a spring, for a shelf, not a dash. He nods at anybody who comes near.");
  const TCHAR* const StoneWords=TEXT("The stone goes on the shelf, with a little of the land's dust under it.");
@@ -99,7 +105,13 @@ namespace
  const TCHAR* const ShelfFullWords=TEXT("The shelf is full. Take something off it first.");
 }
 
+static TAutoConsoleVariable<int32> CVarWallFinds(TEXT("s47.saro.WallFinds"),1,
+ TEXT("SARO-WALLS-20261127 (Tom 27 Nov: «finne, kjøpe bilder, foto, plakater som man kan henge rundt»): 1 (default) three more pictures (a motel card at the gas station, the 1420 card in its lobby, a road map found at the mine), and every poster had can be pinned straight on any wall at SARO as well as hung in a frame; 0 the six posters, in frames only, as before (what was had or pinned stays in the save)."),
+ ECVF_Default);
+
 bool FS47RoomDecor::On(){return CVarRoomDecor.GetValueOnGameThread()!=0;}
+bool FS47RoomDecor::Finds(){return On()&&CVarWallFinds.GetValueOnAnyThread()!=0;}
+bool FS47RoomDecor::Offered(const FPoster& P){return !P.bWallFind||Finds();}
 
 const TArray<FS47RoomDecor::FPoster>& FS47RoomDecor::Posters()
 {
@@ -108,26 +120,38 @@ const TArray<FS47RoomDecor::FPoster>& FS47RoomDecor::Posters()
  static const TArray<FPoster> P={
   {TEXT("desert_sky"),TEXT("THE DESERT SKY"),TEXT("/Game/Signal47/Art/CinemaPosters/T_Cinema_DesertSky.T_Cinema_DesertSky"),nullptr,TEXT("souvenir"),nullptr,2,
    TEXT("A one-sheet off the Plaza's last run, THE DESERT SKY: a man walking a night road under a big moon. He got a stack of them when the picture closed."),
-   TEXT("A man walking a night road under a moon too big for it. A Plaza presentation.")},
+   TEXT("A man walking a night road under a moon too big for it. A Plaza presentation."),false},
   {TEXT("matinee"),TEXT("FRIDAY MATINEE"),TEXT("/Game/Signal47/Art/CinemaPosters/T_Cinema_FridayMatinee.T_Cinema_FridayMatinee"),nullptr,TEXT("souvenir"),nullptr,1,
    TEXT("The Plaza's matinee bill: a rocket, an elephant in a hat and two children in the front row. A dollar, he says, and it cheers up any wall."),
-   TEXT("A rocket, an elephant in a hat, two children in the front row of the Plaza Theatre. Very cheerful, and very loud for this wall.")},
+   TEXT("A rocket, an elephant in a hat, two children in the front row of the Plaza Theatre. Very cheerful, and very loud for this wall."),false},
   {TEXT("halley"),TEXT("THE COMET"),nullptr,TEXT("halleyPoster"),TEXT("feed"),nullptr,1,
    TEXT("A stack of comet posters by the register: the comet over a mesa, and a blank box at the foot for your own dates. The feed man has one on his door."),
-   TEXT("The comet over a mesa, its tail down the sky, and a blank box at the foot where somebody meant to write the nights.")},
+   TEXT("The comet over a mesa, its tail down the sky, and a blank box at the foot where somebody meant to write the nights."),false},
   {TEXT("saro"),TEXT("THE OBSERVATORY"),nullptr,TEXT("saro"),nullptr,TEXT("backroom"),0,
    TEXT("Tacked to the wall beside the north window, curling at the corners: the observatory's own poster, the dish drawn in white on black. The paper over the dish is worn shiny, as if a thumb was pressed to it, over and over."),
-   TEXT("SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY, the dish drawn in white on black. It hung for years by the window in the old house's back room, the one that looks this way.")},
+   TEXT("SOUTHWEST ASTRONOMICAL RESEARCH OBSERVATORY, the dish drawn in white on black. It hung for years by the window in the old house's back room, the one that looks this way."),false},
   // ART-01 / ROOM-DECOR-03 (23 Nov): two more to find, both made without image generation. "listen" is SARO's own staff print (the same art as the
   // one on the control room's west wall, ScreenArt runtime/poster_listen); "skywatch" is a 1984 stencil-copied flyer typeset with the project's own
   // fonts (ScreenArt/tools/typeset_skywatch.py; its text is PROP_CONTACT_FLYER_1984). Neither is sold: they are on the walls of the old house's
   // kitchen and the line shack, the same take-down button as the observatory's. A missing image only leaves the frame empty, as for any poster.
   {TEXT("listen"),TEXT("LISTEN. RECORD. ANALYZE. UNDERSTAND."),nullptr,TEXT("listen"),nullptr,TEXT("kitchen"),0,
    TEXT("Rolled up behind the icebox with a rubber band round it, a spare of the staff print that hangs in the control room: LISTEN, RECORD, ANALYZE, UNDERSTAND, and the dish under a low moon."),
-   TEXT("The observatory's staff print: four words, a dish and a low moon. Somebody printed more than the building has walls for.")},
+   TEXT("The observatory's staff print: four words, a dish and a low moon. Somebody printed more than the building has walls for."),false},
   {TEXT("skywatch"),TEXT("KEEP WATCH. KEEP NOTES."),nullptr,TEXT("skywatch1984"),nullptr,TEXT("shack"),0,
    TEXT("Tacked beside the calendar, a purple stencil copy gone soft: SKY WATCH, AN OPEN EVENING, MAY 18, 1984. Below, in typewriter type, a note on how to look at the sky without climbing anything."),
-   TEXT("A stencil-copied flyer for a public talk on distant lights, May 1984. It says in plain words that nothing confirmed will be presented.")},
+   TEXT("A stencil-copied flyer for a public talk on distant lights, May 1984. It says in plain words that nothing confirmed will be presented."),false},
+  // SARO-WALLS-20261127 (s47.saro.WallFinds): three more, all the project's own screen art (ArtSource/ScreenArt, art-ids.json): the Sierra
+  // Motor Court's sign (runtime/sign_sierra_on) as the motel's give-away counter card, the radio station's card (runtime/sign_1420) and
+  // the state road map (runtime/map_new_mexico). Made up, no brands.
+  {TEXT("sierra"),TEXT("SIERRA MOTOR COURT"),nullptr,TEXT("sierra"),TEXT("gas"),nullptr,1,
+   TEXT("A stiff counter card from the rack by the door: the Sierra Motor Court's sign in red and blue, CLEAN ROOMS and VACANCY. The motel leaves a box of them; the attendant says nobody ever takes the hint."),
+   TEXT("The Sierra Motor Court's sign on a counter card, the neon drawn on. VACANCY, it says, as it always does."),true},
+  {TEXT("nightline"),TEXT("1420 AM NIGHT LINE"),nullptr,TEXT("sign1420"),TEXT("radio"),nullptr,1,
+   TEXT("A card from the lobby's stack, 1420 AM NIGHT LINE in cream on green. A dollar for the station's coffee can. Earl signs the back if you ask."),
+   TEXT("The night line's card from the radio station in town. Somebody is always up on 1420."),true},
+  {TEXT("roadmap"),TEXT("NEW MEXICO ROAD MAP"),nullptr,TEXT("map"),nullptr,TEXT("mine"),0,
+   TEXT("Folded into a crack in the timbers by the adit, dry and soft as cloth: a state road map. Somebody marked it in red pencil, an X and a circle with a question mark, years ago by the look of it."),
+   TEXT("A state road map gone soft at the folds, an X and a circled question mark in red pencil. Whoever marked it never wrote down why."),true},
  };
  return P;
 }
@@ -149,7 +173,7 @@ FString FS47RoomDecor::KeepName(const FString& Keep)
  return FString();
 }
 
-UTexture2D* FS47RoomDecor::PosterTexture(const FString& PosterId) const
+UTexture2D* FS47RoomDecor::PosterTexture(const FString& PosterId)
 {
  const FPoster* P=PosterOf(PosterId);if(!P)return nullptr;
  if(P->Asset)return LoadObject<UTexture2D>(nullptr,P->Asset,nullptr,LOAD_NoWarn|LOAD_Quiet);
@@ -445,6 +469,8 @@ bool FS47RoomDecor::Hang(int32 Slot,const FString& PhotoId)
   const FS47AlbumShot* S=Shot(PhotoId);if(!S||!S->IsDeveloped()||S->bUnavailable)return false;
  }
  for(FFrame& F:Frames)if(F.PhotoId==PhotoId){F.PhotoId.Empty();if(F.bPlaced)Apply(F);} // One print, one frame.
+ // SARO-WALLS-20261127: one poster, one place: off the wall if it was pinned there
+ if(PhotoId.StartsWith(PosterTag)&&M&&M->Freeform&&M->Freeform->Darkroom)if(FS47DarkroomWall* W=M->Freeform->Darkroom->Wall())W->Unpin(PhotoId);
  for(auto It=RoomsSaved.CreateIterator();It;++It)if(It->Value==PhotoId)It.RemoveCurrent();
  Frames[Slot].PhotoId=PhotoId;Apply(Frames[Slot]);
  Knock(Frames[Slot].At,.22f,1.7f);
@@ -458,6 +484,16 @@ void FS47RoomDecor::TakeDown(int32 Slot)
  if(!Frames.IsValidIndex(Slot))return;
  Frames[Slot].PhotoId.Empty();if(Frames[Slot].bPlaced)Apply(Frames[Slot]);
  M->RequestAutosave();
+}
+
+void FS47RoomDecor::LeaveFrames(const FString& PhotoId)
+{
+ if(PhotoId.IsEmpty())return;
+ bool bAny=false;
+ for(FFrame& F:Frames)if(F.PhotoId==PhotoId){F.PhotoId.Empty();if(F.bPlaced)Apply(F);bAny=true;}
+ for(auto It=RoomsSaved.CreateIterator();It;++It)if(It->Value==PhotoId){It.RemoveCurrent();bAny=true;}
+ for(FString& W:WallSaved)if(W==PhotoId){W.Empty();bAny=true;}
+ if(bAny)UE_LOG(LogTemp,Display,TEXT("S47: room decor: %s out of its frame (pinned on a wall)"),*PhotoId);
 }
 
 bool FS47RoomDecor::HoldsPhoto(const FString& PhotoId) const
@@ -551,9 +587,13 @@ void FS47RoomDecor::OpenPanel(int32 Slot)
    const FString PosterId=FString(PosterTag)+P.Id;
    if(PosterId==Here)continue;
    UTexture2D* T=PosterTexture(P.Id);
-   Rows.Add(S47Kit::Two(T?S47Kit::Image(T,90.f):S47Kit::Small(P.Name),S47Kit::Col({
-    S47Kit::Small(FString(P.Name)+TEXT(". ")+P.Look),
-    S47Kit::Button(HoldsPhoto(PosterId)?TEXT("Move here"):TEXT("Hang here"),[this,Slot,PosterId,Close]{Hang(Slot,PosterId);Close();})}),.18f,.82f));
+   TArray<S47Kit::FW> Parts{S47Kit::Small(FString(P.Name)+TEXT(". ")+P.Look),
+    S47Kit::Button(HoldsPhoto(PosterId)?TEXT("Move here"):TEXT("Hang here"),[this,Slot,PosterId,Close]{Hang(Slot,PosterId);Close();})};
+   // SARO-WALLS-20261127 (s47.saro.WallFinds): or straight on a wall, anywhere in SARO (the print's own pin, FS47DarkroomWall)
+   FS47DarkroomWall* Wl=M->Freeform&&M->Freeform->Darkroom?M->Freeform->Darkroom->Wall():nullptr;
+   if(Wl&&Wl->CanPin(PosterId))
+    Parts.Add(S47Kit::Button(PinWallWords,[this,PosterId]{FS47DarkroomWall* W=M&&M->Freeform&&M->Freeform->Darkroom?M->Freeform->Darkroom->Wall():nullptr;if(M&&M->UI)M->UI->Close();if(W)W->Hold(PosterId);}));
+   Rows.Add(S47Kit::Two(T?S47Kit::Image(T,90.f):S47Kit::Small(P.Name),S47Kit::Col(Parts),.18f,.82f));
   }
   if(!Have)Rows.Add(S47Kit::Small(NoPostersWords));
  }
@@ -985,10 +1025,10 @@ void FS47RoomDecor::ShopRows(const FString& Counter,TArray<TSharedRef<SWidget>>&
  const auto Head=[&Rows,&bHead]{if(!bHead){bHead=true;Rows.Add(S47Kit::Section(TEXT("FOR THE WALLS AT SARO")));}};
  for(const FPoster& P:Posters())
  {
-  if(!P.Counter||Counter!=P.Counter)continue;
+  if(!P.Counter||Counter!=P.Counter||!Offered(P))continue;
   Head();
   const FString Id=P.Id;const bool bHave=HasPoster(Id);
-  Rows.Add(S47Kit::Two(S47Kit::Small(bHave?FString(P.Name)+TEXT(": yours, rolled up at SARO. E on any frame there hangs it."):FString(P.Sale)),
+  Rows.Add(S47Kit::Two(S47Kit::Small(bHave?FString(P.Name)+(Finds()?TEXT(": yours, rolled up at SARO. Hang it in a frame there or pin it to any wall."):TEXT(": yours, rolled up at SARO. E on any frame there hangs it.")):FString(P.Sale)),
    S47Kit::Button(FString::Printf(TEXT("%s / $%d"),P.Name,P.Price),[this,Id,Reopen]{BuyPoster(Id);if(Reopen)Reopen();},false,!bHave&&Cash>=P.Price),.7f,.3f));
  }
  if(Counter==TEXT("souvenir"))
@@ -1005,7 +1045,7 @@ void FS47RoomDecor::PlaceRows(const FString& Place,TArray<TSharedRef<SWidget>>& 
  if(!On()||!M)return;
  for(const FPoster& P:Posters())
  {
-  if(!P.Found||Place!=P.Found||HasPoster(P.Id))continue;
+  if(!P.Found||Place!=P.Found||HasPoster(P.Id)||!Offered(P))continue;
   const FString Id=P.Id;
   Rows.Add(S47Kit::Text(P.Sale));
   Rows.Add(S47Kit::Button(TEXT("Take the poster down and roll it up"),[this,Id]{TakePoster(Id);if(M&&M->UI)M->UI->Close(true);}));
@@ -1015,10 +1055,10 @@ void FS47RoomDecor::PlaceRows(const FString& Place,TArray<TSharedRef<SWidget>>& 
 bool FS47RoomDecor::BuyPoster(const FString& Id)
 {
  const FPoster* P=PosterOf(Id);
- if(!P||!P->Counter||HasPoster(Id)||!M||!M->Freeform)return false;
+ if(!P||!P->Counter||HasPoster(Id)||!Offered(*P)||!M||!M->Freeform)return false;
  if(!M->Freeform->Spend(P->Price)){if(M->UI)M->UI->Toast(M->Freeform->FeedbackText(),4);return false;}
  Owned.Add(Id);
- if(M->UI)M->UI->Toast(PosterBoughtWords,4);
+ if(M->UI)M->UI->Toast(Finds()?PosterBoughtPinWords:PosterBoughtWords,4);
  UE_LOG(LogTemp,Display,TEXT("S47: room decor: poster %s bought for $%d"),*Id,P->Price);
  M->RequestAutosave();
  return true;
@@ -1027,9 +1067,9 @@ bool FS47RoomDecor::BuyPoster(const FString& Id)
 bool FS47RoomDecor::TakePoster(const FString& Id)
 {
  const FPoster* P=PosterOf(Id);
- if(!P||!P->Found||HasPoster(Id)||!M)return false;
+ if(!P||!P->Found||HasPoster(Id)||!Offered(*P)||!M)return false;
  Owned.Add(Id);
- if(M->UI)M->UI->Toast(PosterFoundWords,4);
+ if(M->UI)M->UI->Toast(Finds()?PosterFoundPinWords:PosterFoundWords,4);
  UE_LOG(LogTemp,Display,TEXT("S47: room decor: poster %s found and taken"),*Id);
  M->RequestAutosave();
  return true;
@@ -1057,16 +1097,24 @@ bool FS47RoomDecor::SelfTest(TArray<FString>& Lines)
   TSet<FString> Ids;bool bAll=true;
   for(const FPoster& P:Posters())
   {
-   bAll&=!Ids.Contains(P.Id)&&(P.Asset||P.Art)&&(P.Counter?(P.Price>0&&!P.Found&&(FString(P.Counter)==TEXT("souvenir")||FString(P.Counter)==TEXT("feed"))):(P.Found&&P.Price==0));
+   const FString C=P.Counter?FString(P.Counter):FString();
+   // (SARO-WALLS-20261127: the gas station's counter and the radio station's lobby sell the new ones only)
+   bAll&=!Ids.Contains(P.Id)&&(P.Asset||P.Art)&&(P.Counter?(P.Price>0&&P.Price<=3&&!P.Found&&(C==TEXT("souvenir")||C==TEXT("feed")||(P.bWallFind&&(C==TEXT("gas")||C==TEXT("radio"))))):(P.Found&&P.Price==0));
    Ids.Add(P.Id);
   }
-  Check(bAll&&Posters().Num()==6&&PosterOf(TEXT("halley"))&&PosterOf(TEXT("listen"))&&PosterOf(TEXT("skywatch"))&&!PosterOf(TEXT("nothing")),TEXT("six posters (halley, listen, skywatch among them), each sold at the souvenir shop or the Feed & Seed or found at a place, each with its picture"));
+  int32 Old=0,New=0,Sold=0,Found=0;
+  for(const FPoster& P:Posters()){(P.bWallFind?New:Old)++;if(P.Counter)++Sold;else ++Found;}
+  Check(bAll&&Old==6&&PosterOf(TEXT("halley"))&&PosterOf(TEXT("listen"))&&PosterOf(TEXT("skywatch"))&&!PosterOf(TEXT("nothing")),TEXT("six posters (halley, listen, skywatch among them), each sold at the souvenir shop or the Feed & Seed or found at a place, each with its picture"));
+  Check(New==3&&Sold>=3&&Sold<=5&&Found>=4&&PosterOf(TEXT("sierra"))&&PosterOf(TEXT("nightline"))&&PosterOf(TEXT("roadmap"))&&PosterOf(TEXT("roadmap"))->Found==FString(TEXT("mine")),
+   TEXT("SARO-WALLS-20261127: three more pictures (the gas station's motel card, the 1420 card, the road map found at the mine): five for sale at a few dollars, four to find, one place each"));
+  TSet<FString> Places;bool bOnePerPlace=true;for(const FPoster& P:Posters())if(P.Found){bOnePerPlace&=!Places.Contains(P.Found);Places.Add(P.Found);}
+  Check(bOnePerPlace,TEXT("at most one picture to find at each place"));
  }
  // the words: Freeform's check, as the casts' and the counters' are
  {
   TArray<FString> Said;
   for(const FPoster& P:Posters()){Said.Add(P.Name);Said.Add(P.Sale);Said.Add(P.Look);}
-  for(const TCHAR* W:{ShelfDeskWords,ShelfCotWords,NoPostersWords,PosterBoughtWords,PosterFoundWords,BobbleBoughtWords,BobbleSaleWords,StoneWords,NoStoneWords,ShelfFullWords})Said.Add(W);
+  for(const TCHAR* W:{ShelfDeskWords,ShelfCotWords,NoPostersWords,PosterBoughtWords,PosterFoundWords,PosterBoughtPinWords,PosterFoundPinWords,PinWallWords,BobbleBoughtWords,BobbleSaleWords,StoneWords,NoStoneWords,ShelfFullWords})Said.Add(W);
   Said.Add(KeepName(TEXT("stone")));Said.Add(KeepName(TEXT("bobble")));Said.Add(KeepName(TEXT("cast:hoof")));
   const FString Why=S47Dossier::LintWords(Said);
   Check(Why.IsEmpty(),FString::Printf(TEXT("every new line passes the word check%s%s"),Why.IsEmpty()?TEXT(""):TEXT(": "),*Why.Left(300)));

@@ -4,6 +4,7 @@
 #include "S47UiSound.h"
 #include "S47Truck.h"
 #include "S47Gamepad.h"
+#include "S47DarkroomWall.h"
 
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
@@ -3286,7 +3287,8 @@ void SS47Notebook::ShowBig(int32 I)
 				.OnClicked_Lambda([this] { PinBig(); return FReply::Handled(); })
 				[
 					SNew(STextBlock).Font(Term(22)).ColorAndOpacity(C(0xcfc8b5))
-					.Text_Lambda([] { return FText::FromString(S47Gamepad::UsingGamepad() ? TEXT("PIN TO THE DARKROOM WALL") : TEXT("T  PIN TO THE DARKROOM WALL")); })
+					// SARO-WALLS-20261127 (s47.saro.PinAnywhere): any wall inside SARO
+					.Text_Lambda([] { const bool bAny = FS47DarkroomWall::Anywhere(); return FText::FromString(S47Gamepad::UsingGamepad() ? (bAny ? TEXT("PIN TO A WALL AT SARO") : TEXT("PIN TO THE DARKROOM WALL")) : (bAny ? TEXT("T  PIN TO A WALL AT SARO") : TEXT("T  PIN TO THE DARKROOM WALL"))); })
 				]
 			]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, P(8), P(12), 0)

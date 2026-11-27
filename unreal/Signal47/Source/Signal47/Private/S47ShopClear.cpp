@@ -13,6 +13,7 @@
 #include "S47GearEdge.h"
 #include "S47LoopLedger.h"
 #include "S47Townsfolk.h"
+#include "S47RoomDecor.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Widgets/Input/SButton.h"
@@ -181,6 +182,19 @@ void FS47FreeformWorld::OpenShopClear()
   if(FS47Flashlight::FlashlightOn())for(const TCHAR* LampId:{TEXT("lamp_6v"),TEXT("lamp_parts")})if(const FS47KitOffer* Lo=FS47Openings::Def(LampId))
    KitRow(C,LampId,*Lo,NamePart(Lo->Title).ToLower(),S47GearEdge::ShopWords(*Lo));
   for(const TCHAR* Id:{TEXT("fuel"),TEXT("cell"),TEXT("water"),TEXT("spare"),TEXT("cigarettes")})C.Rows.Add(Supply(Id));
+  // SARO-WALLS-20261127 (s47.saro.WallFinds): the motel's counter card from the rack by the door, for a wall at SARO (FS47RoomDecor)
+  if(const TSharedPtr<FS47RoomDecor> Decor=F.Decor)for(const FS47RoomDecor::FPoster& P:FS47RoomDecor::Posters())
+  {
+   if(!P.Counter||FString(P.Counter)!=TEXT("gas")||!FS47RoomDecor::Offered(P))continue;
+   const FString Id=P.Id;
+   if(Decor->HasPoster(Id)){C.Have.Add(FString(P.Name).ToLower()+TEXT(" card (rolled up at SARO)"));continue;}
+   FRow R;R.Key=TEXT("poster:")+Id;R.Name=FString(P.Name).ToLower()+TEXT(" card");R.Name=S47ShopClearLocal::Upper1(R.Name);
+   R.Price=FString::Printf(TEXT("$%d"),P.Price);R.Ready=TEXT("FOR SARO");
+   if(!bOpen)R.Block=EBlock::Closed;else if(Cash<P.Price){R.Block=EBlock::Short;R.Short=Need(P.Price);}
+   R.Words=FString(P.Sale)+TEXT(" At SARO, hang it in a frame or pin it to any wall.");
+   R.Do=[this,Id]{if(M&&M->Freeform&&M->Freeform->Decor)M->Freeform->Decor->BuyPoster(Id);OpenShop();};
+   C.Rows.Add(R);
+  }
   Corners.Add(MoveTemp(C));
  }
  {
