@@ -48,7 +48,8 @@ public:
  static bool On();
  // SARO-WALLS-20261127: s47.saro.PinAnywhere (and the wall itself on)
  static bool Anywhere();
- struct FPin { FString Id; FVector At=FVector::ZeroVector,N=FVector(1,0,0); double Tilt=0; };
+ // (SARO-WALLS-20261127: Group the room group it was pinned under, saved as the optional "g"; empty in an older save: ParentFor)
+ struct FPin { FString Id; FVector At=FVector::ZeroVector,N=FVector(1,0,0); double Tilt=0; FString Group; };
  static constexpr int32 Cap=80;
  static constexpr double PrintW=.24,PrintH=.15,MaxTilt=9.,Reach=2.6;
  // The lab inside (three-space; S47RoomDecor's measure): walls x 12.8 .. 19.0, z -5.8 .. 0.8, 3.0 m; its door in the west wall z -1.7 .. -0.7.
@@ -102,6 +103,12 @@ public:
  // picture's height. Why: the plain line when not.
  static constexpr double ReachLowY=.15,ReachHighY=2.9;
  static bool SaroWallOk(const FVector& P,const FVector& N,double FloorY,bool bDoor,bool bBlocked,bool bInside,double HalfH,FString& Why);
+ // SARO-WALLS-FIX-20261127: the room side of a hit at P (wall face Face) is inside when a point RoomSides out from the face is, so a
+ // room whose zone box stops short of its wall face still takes pins.
+ static constexpr double RoomSides[3]={.2,.6,1.2};
+ static bool RoomSideIn(const FVector& P,const FVector& Face,TFunctionRef<bool(const FVector&)> In);
+ // A wall two room groups share: the group of a room the player stands in, else the first that holds the wall ("" when none).
+ static FString PickGroup(const TArray<FString>& AtWall,const TArray<FString>& Standing);
  // The line under a print looked at closely on the wall: its place and time, and its grade word as the album writes it.
  static FString LookLine(const FS47AlbumShot& S);
  // The master's parameters set here (/Game/Web/Base/M_Web_Lit_Opaque, as its master_parameters were read on 22 November).
@@ -139,6 +146,9 @@ private:
  bool InRoom() const;
  bool HereOk() const;
  FString ParentFor(const FVector& P) const;
+ TArray<FString> GroupsAt(const FVector& P,double Margin) const;
+ FString GroupOf(const FPin& P) const;
+ FString GroupForNew(const FVector& At) const;
  FString Resolve(const FString& Path) const;
  bool ParentUp(const FString& Path) const;
  uint32 ShowNow() const;
