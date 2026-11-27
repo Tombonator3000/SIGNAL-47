@@ -1106,9 +1106,9 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
 
 // WEEKCASE-E-20261127: the one definition of «at the case's place» (the step's bAtFarm and FS47Taken::CaseTakeHere).
 bool FS47WeekCase::WithinSite(const FVector& At){const FVector Door=ShedDoor();return FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Door.X,Door.Z))<FarmReach;}
-bool FS47WeekCase::PlayerAtSite(const US47Main* M) const
+bool FS47WeekCase::PlayerAtSite(const US47Main* Main) const
 {
- if(!M||!M->Player||!M->Web||M->Web->Area()!=TEXT("saro"))return false; // the shed is SARO's ground (as the step's bAtFarm)
- const FS47DriveController* D=M->World&&M->World->bDriving?M->World->CabDrive():nullptr;
- return WithinSite(D?D->Pos:M->Player->Pos);
+ if(!Main||!Main->Player||!Main->Web||Main->Web->Area()!=TEXT("saro"))return false; // the shed is SARO's ground (as the step's bAtFarm)
+ const FS47DriveController* D=Main->World&&Main->World->bDriving?Main->World->CabDrive():nullptr;
+ return WithinSite(D?D->Pos:Main->Player->Pos);
 }
