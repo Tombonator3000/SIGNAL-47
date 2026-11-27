@@ -7,6 +7,7 @@ class UPrimitiveComponent;
 class UBoxComponent;
 class UStaticMesh;
 struct FS47Rect;
+struct FCollisionQueryParams;
 
 // Feet and paths use Three metres, Y up. The roof is a separate supported layer,
 // never a destination which a ground agent may reach by climbing an invisible edge.
@@ -21,6 +22,8 @@ public:
  };
 
  ~FS47RoswellWorld();
+ // DOOR-FLOOR-20261127: whether -S47AlienDoorTest runs (its diagnostics only then)
+ static bool DoorTestOn();
  void Init(US47Main* Main);
  // Only the group's own bodies belong here. Doors and structural proxies still block.
  TArray<TWeakObjectPtr<UPrimitiveComponent>> IgnoredComponents;
@@ -108,7 +111,10 @@ private:
  // why MoveAllowed's 0.2 m steps from From to To would find no floor or sole support (nullptr: supported; its sweep aside)
  bool ByDoor(const FVector& A, const FVector& B) const;
  void ReadDoorRects() const;
- const FVector4* DoorZoneAt(const FVector& P) const; // (the doorway walk zone P stands in, unpadded; null: none)
+ bool DoorZoneAt(const FVector& P, double Pad = 0., bool* bAlongX = nullptr) const; // (P within Pad of a doorway's walk zone; its way through)
+ FCollisionQueryParams FloorQuery() const; // (Support's query: the group's ignores and the annex's three look boxes)
+ mutable uint64 DoorRectFrame = 0;
+ mutable TArray<uint8> DoorRectAlongX;
  const TCHAR* StepsWhy(const FVector& From, const FVector& To) const;
  const TCHAR* StartWhy(const FVector& From, const FVector& To) const; // (the first 0.2 m every cm: walk ground and rects, no query)
  mutable FString DoorRectArea;

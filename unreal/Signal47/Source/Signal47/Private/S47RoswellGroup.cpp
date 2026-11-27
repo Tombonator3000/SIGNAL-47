@@ -343,6 +343,8 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
    if (A.bPlannedThisFrame || P->PlansThisFrame>=2) return TArray<FVector>();
    A.bPlannedThisFrame=true; ++P->PlansThisFrame;
    auto Route=P->World.Path(From,To);
+   // DOOR-FLOOR-20261127 (review): each plan's native queries, while the door test runs
+   if (FS47RoswellWorld::DoorTestOn()) UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d plan: %s by %s, %d points, %d queries (shared: %s)"),A.Id,P->World.LastPathOutcome(),P->World.LastPathMethod(),Route.Num(),P->World.LastPathQueries(),*P->World.LastPathShared());
    if (A.bRoof) UE_LOG(LogTemp,Display,TEXT("S47: Roswell roof route from=%s to=%s points=%d"),*From.ToCompactString(),*To.ToCompactString(),Route.Num());
    return Route;
   };
