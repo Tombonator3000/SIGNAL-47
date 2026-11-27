@@ -32,8 +32,8 @@ bool S47ReadableFar::On(){return CVarReadableFar.GetValueOnAnyThread()!=0;}
 
 double S47ReadableFar::FarDiameterM(double D)
 {
- // about four pixels across at 1600 wide and a 75 degree view: 0.19 degrees
- return FMath::IsFinite(D)?FMath::Clamp(D*.0033,1.2,14.):1.2;
+ // about six pixels across at 1600 wide and a 75 degree view: 0.29 degrees (the first picture's 0.19 read as a far porch light)
+ return FMath::IsFinite(D)?FMath::Clamp(D*.005,1.5,20.):1.5;
 }
 double S47ReadableFar::FarGlow(double D)
 {
@@ -170,7 +170,7 @@ void S47ReadableFar::Show(US47Main* M,const TCHAR* Channel,const TArray<FPoint>&
   const double Glow=FMath::Clamp(P.Glow,0.,1.)*FarGlow(D);
   if(Glow<=.001){S->SetVisibility(false);continue;}
   S->SetWorldLocation(S47Three::ToUE(P.At));S->SetWorldScale3D(FVector(FarDiameterM(D)));
-  if(UMaterialInstanceDynamic* Mat=C.Mats.IsValidIndex(I)?C.Mats[I].Get():nullptr)Mat->SetVectorParameterValue(TEXT("Emissive"),P.Colour*float(80.*Glow));
+  if(UMaterialInstanceDynamic* Mat=C.Mats.IsValidIndex(I)?C.Mats[I].Get():nullptr)Mat->SetVectorParameterValue(TEXT("Emissive"),P.Colour*float(120.*Glow));
   S->SetVisibility(true);++Lit;
  }
  C.Lit=Lit;
@@ -186,8 +186,8 @@ bool S47ReadableFar::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* What){OK&=B;Lines.Add(FString::Printf(TEXT("%s readable far: %s"),B?TEXT("PASS"):TEXT("FAIL"),What));};
  // 03: far points
- Check(FarDiameterM(300)>=1.2&&FarDiameterM(3000)>FarDiameterM(1000)&&FarDiameterM(1e6)<=14.&&FarDiameterM(3000)/3000.>.002,
-  TEXT("a far point stays a few pixels across (0.19 degrees) from 400 m to 4 km, between 1.2 and 14 m"));
+ Check(FarDiameterM(300)>=1.5&&FarDiameterM(3000)>FarDiameterM(1000)&&FarDiameterM(1e6)<=20.&&FarDiameterM(3000)/3000.>.004,
+  TEXT("a far point stays a few pixels across (0.29 degrees) from 400 m to 4 km, between 1.5 and 20 m"));
  Check(FarGlow(800)==1.&&FarGlow(3000)==1.&&FarGlow(4500)>0&&FarGlow(4500)<1&&FarGlow(FarM)==0&&FarGlow(-1)==0,TEXT("full glow out to 3.75 km, gone at 5 km"));
  Check(FarWanted(true,false,686,0)&&FarWanted(true,false,2900,FarFromM)&&!FarWanted(true,true,686,0)&&!FarWanted(false,false,686,0)&&!FarWanted(true,false,200,FarFromM)&&!FarWanted(true,false,FarM,0),
   TEXT("the lights over the farm show from the motel 686 m off while their area is not loaded (Tom 26 Nov, 04:51); not while the real ones draw; not with the switch off"));
@@ -262,10 +262,17 @@ void S47ReadableFar::StartShot(US47Main* Main)
   {
    if(Now-R->At<4||M->World->bBusy)return true;
    if(M->Web->Area()!=TEXT("road")){Done(R,false,TEXT("not in the road's area"));return false;}
+   // out on the land 1.4 km south of the lights, as Tom was at the motel but in another area
+   const FVector Stand=S47OpenLand::FromRoad(TEXT("road"),R->Aim.X-250,R->Aim.Z+1400);
+   M->Player->Place(Stand.X,Stand.Z,0);Go(21);return true;
+  }
+  if(R->Stage==21)
+  {
+   if(Now-R->At<1)return true;
    FVector Ground;if(!GroundHere(M,R->Aim.X,R->Aim.Z,Ground)){Done(R,false,TEXT("no ground"));return false;}
    const FVector Target=Ground+FVector(0,28,0),Eye=S47Three::ToThree(M->Player->EyeUE()),To=Target-Eye;
    M->Player->Yaw=FMath::Atan2(-To.X,-To.Z);M->Player->Pitch=FMath::Atan2(To.Y,FVector2D(To.X,To.Z).Size());
-   UE_LOG(LogTemp,Display,TEXT("S47: readable far shot: player in road at %.0f %.0f, %.0f m from the lights"),Eye.X,Eye.Z,FVector2D(To.X,To.Z).Size());
+   UE_LOG(LogTemp,Display,TEXT("S47: readable far shot: player in road at %.0f %.0f, %.0f m from the lights, event %s age %.0f"),Eye.X,Eye.Z,FVector2D(To.X,To.Z).Size(),*D.EventId(),D.EventAge());
    Go(3);return true;
   }
   if(R->Stage==3){if(Now-R->At<6)return true;R->OnCount=Shown(TEXT("lights"));FScreenshotRequest::RequestScreenshot(R->Dir/TEXT("far-on.png"),true,false);Go(4);return true;}

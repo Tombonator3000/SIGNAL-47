@@ -26,7 +26,7 @@ namespace S47ReadableFar
  constexpr double SeenNearDeg=60.;  // the cone close by
  constexpr double SaroClearM=40.;   // a circle's rim keeps this far off SARO
  constexpr double MinRingM=60.;     // a capped circle is never smaller
- // A far point's diameter in metres at D metres: a few pixels at 1600 wide, never under 1.2 m or over 14 m.
+ // A far point's diameter in metres at D metres: a few pixels at 1600 wide, never under 1.5 m or over 20 m.
  SIGNAL47_API double FarDiameterM(double D);
  // Its glow (0 to 1) at D: full to three quarters of FarM, gone at FarM.
  SIGNAL47_API double FarGlow(double D);
