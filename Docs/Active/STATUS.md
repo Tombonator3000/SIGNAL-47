@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 27. november kl. 08:32 (d228), versjon 0.9.228
+
+Skift 26.–27. nov, levering 4. Full gate og levering ALL PASS (to stopp på flettekonflikt mellom to grener først; rettet). Tre grener, hver lest av en uavhengig leser og rettet etter funnene. Ikke spilt av menneske.
+
+- **SARO-heltebilde runde 9** (`s47.look.SaroHero`): synlige lyskjegler med dis under gårdslampene igjen (Tom 05:43: «mangler lyskjegler med dis»), svakere kjegler bak bilen, tett glorie rundt lampeglasset, våtere innkjøring. Kritikerne uenige (6,5 mot 5).
+- **Hendelser venter på spilleren** (PLAY-1126-01/02, `s47.events.WaitForPlayer` 1): meldte steder (kinoen, vinduet, kveg m.m.) står til spilleren kommer eller til daggry, deretter «missed» på arket; lys Dale har meldt henger til spilleren er nær (høyst 2,5 t); ett Dale-oppdrag om gangen (høyst 90 min), minst 30 min mellom og høyst 3 per natt; ventende meldinger går ut etter 45 min. Selvtest og Freeform-regresjon består; ingen naturlig natt spilt.
+- **Tekst etter kritikerrunde** (`s47.text.Critic1127` 1): «taken» fjernet fra 23 spillertekster, notatbokguiden sier at benken betaler for foto, lange toasts kortet, «TAKE KEPT.», CE-5 heter CONTACT, amerikansk stavemåte. Innleste Dale-linjer ikke endret.
+
 ## Installert 27. november kl. 05:51 (d227), versjon 0.9.227
 
 Skift 26.–27. nov, levering 3. Full gate (selvtest, mottaker, bevis, regresjon) og levering ALL PASS. Tre grener, hver lest av en uavhengig leser og rettet etter funnene. Ikke spilt av menneske.
