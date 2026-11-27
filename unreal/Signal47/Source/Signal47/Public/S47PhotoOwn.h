@@ -19,6 +19,13 @@ namespace S47PhotoOwn
  // text says so; PayAtBench is that and the bench really paying. 0: the old words, OPS.
  SIGNAL47_API bool PayText();
  SIGNAL47_API bool PayAtBench();
+ // PAY-AT-OPS-20261127 (Tom, playtest 0.9.228: «la ops pc gi ut betaling for bilder og ikke dark rom»; s47.econ.PayAtOps, 1): the wet
+ // bench and the film counter make the print (and the album entry) and pay nothing; the print is filed for pay, and the OPS PC's
+ // PHOTOGRAPHS tab lists what is filed (PHOTO PAY) and pays it out with one key (FS47FreeformSession::PayFiledPrints), under the same
+ // weekly cap and the same numbers. "Filed" is no new saved state: a developed print with an unpaid claim or a field record due
+ // (FieldRecordDue), as an older save has it. With this on PayAtBench is false (S47PhotoLoop::BenchPays) and every text says the OPS PC.
+ // 0: the bench and the counter pay as before, exactly.
+ SIGNAL47_API bool PayAtOps();
 
  // The four events whose camera_snap is a photo moment. Pure.
  SIGNAL47_API bool Moment(const FString& EventId);

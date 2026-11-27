@@ -24,6 +24,7 @@ struct FS47AlbumShot;
 struct FS47Doc;
 struct FS47MapView;
 struct FS47HiveEmission; // CROSSTALK-20261125 (S47Hive.h)
+namespace S47PhotoLoop{struct FFiled;} // PAY-AT-OPS-20261127 (S47PhotoLoop.h)
 
 // Separate, persistent SARO working life. Story progression never grants its jobs or facts.
 struct FS47RxLive;
@@ -210,6 +211,14 @@ public:
  // bBinderOffGlass: off the OPS glass, the records-room binder (OpenBinder); false: the paper records page itself.
  void OpenArchive(bool bBinderOffGlass=true);
  void OpenPhotos(); // FIX-20261110: OPS / PHOTOGRAPHS, the film record and the allowance desk
+ // PAY-AT-OPS-20261127 (s47.econ.PayAtOps, S47PhotoOwn.h): the prints filed for pay (developed originals with an unpaid claim, the
+ // night's field records due; never a lost, fogged or paid one), each with what it is owed of the allowance at most, and the panel's row
+ // for each (Rows, optional). PayFiledPrints: at the physical OPS PC, every filed print registered and paid once, on one PHOTO PAY slip,
+ // through the same registrations as one at a time (RegisterPhotoClaim, RegisterFieldRecord: the same numbers, the week's cap); the
+ // number registered (0: nothing filed, or not at the OPS PC).
+ void FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<FString>* Rows=nullptr) const;
+ int32 PayFiledPrints();
+ static constexpr const TCHAR* FiledRecordKey=TEXT("record:"); // a filed field record's key: this + the frame's id
  int32 ArchiveTab=0,ArchivePage=0;FString ArchivePick; // presentation only, never saved
  // RECORDS-BINDER (-> M3): the records-room binder on paper (S47RecordsBinder.h the model, SS47Binder.h the pages; the session's
  // part is S47FreeformBinder.cpp). OpenArchive opens it whenever the records are not on the OPS glass. BinderShow opens it at one

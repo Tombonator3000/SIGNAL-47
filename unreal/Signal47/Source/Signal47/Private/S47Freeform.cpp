@@ -1,6 +1,7 @@
 #include "S47Freeform.h"
 #include "S47TextCritic.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoLoop.h"
 #include "S47CasesWard.h"
 #include "S47GearEdge.h"
 #include "S47AlienAgenda.h"
@@ -3086,7 +3087,7 @@ void FS47FreeformSession::OpenOperations()
    else Continue.Add(T::Small(Rejected>0?TEXT("QUEUE / LEGACY ORIGINALS ONLY / REFERENCE CHECK BELOW, NO PAYMENT / NEW JOBS 08:00"):TEXT("QUEUE / DAILY OBSERVATIONS COMPLETE / REFERENCE CHECK BELOW, NO PAYMENT")));
    FString Photo;
    const FS47Album* Album=M&&M->Night?M->Night->Album.Get():nullptr;
-   if(Album&&Album->PendingLabPhoto())Photo=S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. It is paid at the bench."):TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. Keep its original before submitting it at OPS."); // PLAY-1126-11; D45-20261110
+   if(Album&&Album->PendingLabPhoto())Photo=S47PhotoOwn::PayAtOps()?TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop your exposed photograph. File the print for pay here, under PHOTOGRAPHS."):S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. It is paid at the bench."):TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. Keep its original before submitting it at OPS."); // PLAY-1126-11; D45-20261110
    else if(CameraLeftOut())Photo=TEXT("YOUR CAMERA is still out where you stood before the gap. Your film and prints are safe here; go and get it.");
    else if(M&&M->FieldCamera&&!M->FieldCamera->bHave)Photo=TEXT("PHOTO LAB / ARCHIVE BENCH: collect the camera before going out. The reserve-film carton is beside it; prepare for an observation whenever you choose.");
    else if(Album&&Album->Left()<=0)Photo=InventoryCount(TEXT("film"))>0?TEXT("PHOTO LAB / RESERVE-FILM CARTON: load one stock roll into your camera; retained photographs remain unchanged."):S47PartsAtHand::On()?TEXT("CALICHE STORE: buy a film roll (it goes in your pouch as you pay); then load it at PHOTO LAB. Your existing photographs remain retained."):TEXT("CALICHE STORE: buy a film roll and deliver it to GARAGE RECEIVING; then load it at PHOTO LAB. Your existing photographs remain retained.");
@@ -3268,6 +3269,53 @@ bool FS47FreeformSession::PhotoDeskDue() const
  if(M&&M->Night&&M->Night->Album){const auto& Shots=M->Night->Album->Shots();for(int32 I=Shots.Num()-1;I>=0&&I>=Shots.Num()-12;--I)if(Shots[I].IsDeveloped()&&FieldRecordDue(Shots[I]))return true;}
  return false;
 }
+// PAY-AT-OPS-20261127 (s47.econ.PayAtOps, S47PhotoOwn.h): what is filed for pay, and the one key that pays it at the OPS PC
+void FS47FreeformSession::FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<FString>* Rows) const
+{
+ Out.Reset();if(Rows)Rows->Reset();
+ if(!M||!M->Night||!M->Night->Album)return;
+ const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
+ auto Frame=[&Shots](const FString& Id){const int32 I=Shots.IndexOfByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});return I>=0?FString::Printf(TEXT("F%02d"),I+1):Id;};
+ auto Ready=[this](const FS47AlbumShot* S){return S&&!S->bUnavailable&&!S->Url.IsEmpty()&&S->IsDeveloped()&&!PhotoFogged(S->Id);};
+ if(Director)for(const FS47FreeformDirector::FPhotoClaim& C:Director->PhotoClaims())
+ {
+  if(C.bPaid)continue;
+  const FS47AlbumShot* Shot=Shots.FindByPredicate([&C](const FS47AlbumShot& S){return S.Id==C.PhotoId;});
+  if(!Ready(Shot))continue; // not developed yet: not filed (the darkroom first)
+  const int32 Base=FS47FreeformDirector::ClaimReward(C),Owed=S47PhotoLoop::Grade()?S47PhotoLoop::GradedPay(Base,Shot->Grade):Base;
+  Out.Add(S47PhotoLoop::FFiled{C.Id,Owed,false});
+  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(C.PhotoId),C.Title,Owed));
+ }
+ for(int32 I=Shots.Num()-1;I>=0;--I)
+ {
+  const FS47AlbumShot& P=Shots[I];
+  if(!Ready(&P)||!FieldRecordDue(P))continue;
+  const int32 Owed=EvidencePay(FieldRecordPay);
+  Out.Add(S47PhotoLoop::FFiled{FString(FiledRecordKey)+P.Id,Owed,false});
+  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(P.Id),TEXT("field record, ")+P.Text,Owed));
+ }
+}
+int32 FS47FreeformSession::PayFiledPrints()
+{
+ if(!Director||!CanRegisterPhotoEvidence())return 0;
+ TArray<S47PhotoLoop::FFiled> Filed;FiledPrints(Filed);
+ const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,SideLeftThisWeek());
+ if(Plan.Keys.IsEmpty())return 0;
+ // one slip for the lot (each registration's own slip folds into it, and its own toast with it: RegisterPhotoClaim, RegisterFieldRecord)
+ const bool bSlip=OpenSlip();
+ const int32 RecordLen=FCString::Strlen(FiledRecordKey);
+ int32 Paid=0;
+ for(const FString& Key:Plan.Keys)
+ {
+  if(Key.StartsWith(FiledRecordKey)){Paid+=Director->RegisterFieldRecord(Key.Mid(RecordLen))?1:0;continue;}
+  const FS47FreeformDirector::FPhotoClaim* C=Director->PhotoClaims().FindByPredicate([&Key](const FS47FreeformDirector::FPhotoClaim& P){return P.Id==Key;});
+  if(C)SlipNote(C->Title);
+  Paid+=Director->RegisterPhotoClaim(Key)?1:0;
+ }
+ if(bSlip){if(Paid>0)CloseSlip(TEXT("PHOTO PAY"));else{SlipDepth=0;SlipLines.Reset();}}
+ UE_LOG(LogTemp,Display,TEXT("S47: OPS photo pay: %d of %d filed prints registered (up to $%d owed, $%d of the allowance left)"),Paid,Plan.Keys.Num(),Plan.Owed,SideLeftThisWeek());
+ return Paid;
+}
 void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
 {
  if(Director)
@@ -3284,7 +3332,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
    Claims.Add(T::Small(Claim.Title+TEXT(" / ORIGINAL ")+Claim.PhotoId));
    const auto* Shot=M->Night&&M->Night->Album?M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Claim.PhotoId;}):nullptr;
    if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty())Claims.Add(T::Small(TEXT("ORIGINAL UNAVAILABLE / This photograph cannot be submitted. Existing incident records are retained.")));
-   else if(!Shot->IsDeveloped())Claims.Add(T::Small(S47PhotoOwn::PayAtBench()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench. It is paid there."):TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
+   else if(!Shot->IsDeveloped())Claims.Add(T::Small(S47PhotoOwn::PayAtOps()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop it at the wet bench. Then it is paid here."):S47PhotoOwn::PayAtBench()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench. It is paid there."):TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
    else
    {
     if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),EvidenceStanding()?FS47FreeformDirector::ClaimReward(Claim):Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));}
@@ -3389,6 +3437,21 @@ void FS47FreeformSession::OpenPhotos()
  // one line: the count, and the one thing that matters most about it
  const FString Standing=Owed>0?FString::Printf(TEXT("%d ALLOWANCE%s DUE"),Owed,Owed==1?TEXT(""):TEXT("S")):Latent>0?FString::Printf(TEXT("%d NOT DEVELOPED"),Latent):FString::Printf(TEXT("%d REGISTERED"),Registered);
  Rows.Add(T::Banner(FString::Printf(TEXT("FILM RECORD / %d FRAME%s / %s"),Shots.Num(),Shots.Num()==1?TEXT(""):TEXT("S"),*Standing),Owed>0));
+ // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): PHOTO PAY, what the darkroom and the film counter filed, and the one key that pays it here
+ if(S47PhotoOwn::PayAtOps()&&Director&&RulesLive())
+ {
+  TArray<S47PhotoLoop::FFiled> Filed;TArray<FString> FiledRows;FiledPrints(Filed,&FiledRows);
+  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,SideLeftThisWeek());
+  if(!Plan.Keys.IsEmpty())
+  {
+   TArray<S47Kit::FW> Pay;
+   for(int32 I=0;I<FiledRows.Num()&&I<3;++I)Pay.Add(T::Small(FiledRows[I]));
+   if(FiledRows.Num()>3)Pay.Add(T::Small(FString::Printf(TEXT("and %d more"),FiledRows.Num()-3)));
+   Pay.Add(T::Small(S47PhotoLoop::FiledSum(Plan,SideLeftThisWeek(),SideCapNow())));
+   Pay.Add(T::Button(Plan.Keys.Num()==1?FString(TEXT("PAY THE FILED PRINT")):FString::Printf(TEXT("PAY %d FILED PRINTS"),Plan.Keys.Num()),[this]{PayFiledPrints();OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));
+   Rows.Add(T::Panel(TEXT("PHOTO PAY"),S47Kit::Col(Pay)));
+  }
+ }
  if(Shots.IsEmpty())
   Rows.Add(T::Paper(TEXT("NO FRAMES ON RECORD.\n\nCarry the field camera when you go out. Develop, fix and collect the film at the PHOTO LAB wet bench.\n\nThis terminal reads developed originals off the video digitizer. A photograph the station can put a time and a place to is worth a field allowance, registered here.")));
  else

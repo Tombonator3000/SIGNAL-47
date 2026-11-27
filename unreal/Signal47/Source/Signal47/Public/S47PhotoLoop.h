@@ -60,6 +60,22 @@ namespace S47PhotoLoop
  // ---- (b) paid as it is picked up
  // The wet bench registers what its print is owed: with s47.loop.Desk (its claims, as before) or with PayAtPickup.
  SIGNAL47_API bool BenchPays();
+ // Pure: the rule behind it. PAY-AT-OPS-20261127 (s47.econ.PayAtOps, S47PhotoOwn::PayAtOps): with bAtOps neither the bench nor the counter
+ // pays; without it the old rule (the bench with s47.loop.Desk or PayAtPickup), exactly.
+ inline bool BenchPaysFor(bool bDesk,bool bPickup,bool bAtOps){return !bAtOps&&(bDesk||bPickup);}
+ inline bool CounterPaysFor(bool bPickup,bool bAtOps){return !bAtOps&&bPickup;}
+ // PAY-AT-OPS-20261127: the OPS PC's PHOTO PAY. One filed print (a developed original with an unpaid claim, or a field record due):
+ // its key (the claim's id, or the frame's for a record), what it is owed of the allowance at most, and whether it is already paid.
+ struct FFiled{FString Key;int32 Owed=0;bool bPaid=false;};
+ struct FFiledPlan{TArray<FString> Keys;int32 Owed=0,FromAllowance=0,OverCap=0;};
+ // Pure: what one PAY FILED PRINTS does: every unpaid filed print once (a paid one never again), in order; of what they are owed, the
+ // week's allowance (Left of it) covers FromAllowance and OverCap is past the cap (the registration is made, the cap's part unpaid, as
+ // the bench and OPS always did). The pay itself is the registrations' own (EarnSide caps it); this is what the screen says.
+ SIGNAL47_API FFiledPlan PlanFiled(const TArray<FFiled>& Filed,int32 Left);
+ // The words: the panel's lines (no "taken": a 1986 desk's few words).
+ SIGNAL47_API FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed);
+ SIGNAL47_API FString FiledSum(const FFiledPlan& Plan,int32 Left,int32 Cap);
+ SIGNAL47_API FString CounterOpsTail();
  // The film counter's line as the prints are collected: Registered of them paid over the counter (PayAtPickup), or the old line.
  SIGNAL47_API FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup);
 

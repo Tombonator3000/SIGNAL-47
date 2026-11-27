@@ -4,6 +4,8 @@
 #include "S47FreeformAudioDesk.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47PhotoLoop.h"
+#include "S47PhotoOwn.h"
 #include "S47FreeformWorld.h"
 #include "S47Main.h"
 #include "SS47ScreenView.h"
@@ -1610,7 +1612,16 @@ void FS47FreeformTest::Step(double Dt)
   }
   if(Stage==80045)
   {
-   if(!Check(F.CanRegisterPhotoEvidence()&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("physical powered OPS registers developed original and credits exactly $20")))return;
+   // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): the print the bench hung unpaid is filed, and OPS's PHOTO PAY pays it once
+   if(S47PhotoOwn::PayAtOps())
+   {
+    TArray<S47PhotoLoop::FFiled> FiledNow;F.FiledPrints(FiledNow);
+    if(!Check(FiledNow.Num()==1&&FiledNow[0].Key==PhotoClaimId&&F.Budget()==PhotoBudget,TEXT("PAY-AT-OPS: the developed print is filed for pay at OPS, nothing paid at the bench")))return;
+    if(!Check(F.CanRegisterPhotoEvidence()&&F.PayFiledPrints()==1&&F.Budget()==PhotoBudget+20,TEXT("PAY-AT-OPS: physical powered OPS pays the filed print once: exactly $20")))return;
+    F.FiledPrints(FiledNow);
+    if(!Check(FiledNow.IsEmpty()&&F.PayFiledPrints()==0&&F.Budget()==PhotoBudget+20,TEXT("PAY-AT-OPS: a second PAY FILED PRINTS pays nothing")))return;
+   }
+   else if(!Check(F.CanRegisterPhotoEvidence()&&F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("physical powered OPS registers developed original and credits exactly $20")))return;
    if(!Check(!F.Director->RegisterPhotoClaim(PhotoClaimId)&&F.Budget()==PhotoBudget+20,TEXT("repeat registration cannot pay the same incident twice")))return;
    if(!Restore(TEXT("photo-paid")))return;Go(8005,1);return;
   }

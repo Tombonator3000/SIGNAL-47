@@ -13,6 +13,7 @@
 #include "S47Main.h"
 #include "S47SkyVisitors.h"
 #include "S47OrbPhoto.h"
+#include "S47PhotoOwn.h"
 #include "HAL/IConsoleManager.h"
 
 // PHOTO-LOOP-20261122 (S47PhotoLoop.h): the four settings and the pure rules behind them. The world's side is where each was woven in:
@@ -93,7 +94,31 @@ FString SlipBeforeLine(const FString& Mark){return FString::Printf(TEXT("%s in t
 FString ReceiptBeforeLine(const FString& Mark){return FString::Printf(TEXT("\nIn the frame with it: %s. Paid once a night record, with the first print of it."),*LandmarkWords(Mark));}
 
 // ---------------------------------------------------------------- (b)
-bool BenchPays(){return S47LoopDesk::On()||PayAtPickup();}
+bool BenchPays(){return BenchPaysFor(S47LoopDesk::On(),PayAtPickup(),S47PhotoOwn::PayAtOps());}
+// PAY-AT-OPS-20261127 (S47PhotoLoop.h): the OPS PC's PHOTO PAY
+FFiledPlan PlanFiled(const TArray<FFiled>& Filed,int32 Left)
+{
+ FFiledPlan P;
+ for(const FFiled& F:Filed)
+ {
+  if(F.bPaid||F.Key.IsEmpty()||P.Keys.Contains(F.Key))continue; // paid once: never again, and one key once
+  P.Keys.Add(F.Key);P.Owed+=FMath::Max(0,F.Owed);
+ }
+ P.FromAllowance=FMath::Min(P.Owed,FMath::Max(0,Left));P.OverCap=P.Owed-P.FromAllowance;
+ return P;
+}
+FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed)
+{
+ return FString::Printf(TEXT("%s / %s / up to $%d"),*Frame,*Shows.Left(48),FMath::Max(0,Owed));
+}
+FString FiledSum(const FFiledPlan& Plan,int32 Left,int32 Cap)
+{
+ if(Plan.Keys.IsEmpty())return FString::Printf(TEXT("Nothing filed. Develop prints at the wet bench; they are paid here. Allowance $%d of $%d left this week."),FMath::Max(0,Left),Cap);
+ const FString N=Plan.Keys.Num()==1?FString(TEXT("1 print filed")):FString::Printf(TEXT("%d prints filed"),Plan.Keys.Num());
+ if(Plan.OverCap<=0)return FString::Printf(TEXT("%s, up to $%d. Allowance $%d of $%d left this week."),*N,Plan.Owed,FMath::Max(0,Left),Cap);
+ return FString::Printf(TEXT("%s, up to $%d. Allowance $%d of $%d left this week: up to $%d is over the cap and not paid. Resets Monday."),*N,Plan.Owed,FMath::Max(0,Left),Cap,Plan.OverCap);
+}
+FString CounterOpsTail(){return TEXT(" File them for pay at the OPS PC.");}
 FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup)
 {
  const TCHAR* S=Prints==1?TEXT(""):TEXT("s");
@@ -285,9 +310,30 @@ bool SelfTest(TArray<FString>& Lines)
   Check(!Mark.HasSeenTarget()&&!FrameFinds(Mark),TEXT("(a) a landmark alone raises nothing of a print's worth and is no find"));
  }
  { // (b)
-  Check(BenchPays()==(S47LoopDesk::On()||PayAtPickup())&&CounterLine(3,0,false).Contains(TEXT("OPS takes them"))&&!CounterLine(3,0,true).Contains(TEXT("OPS"))
+  Check(BenchPays()==BenchPaysFor(S47LoopDesk::On(),PayAtPickup(),S47PhotoOwn::PayAtOps())&&CounterLine(3,0,false).Contains(TEXT("OPS takes them"))&&!CounterLine(3,0,true).Contains(TEXT("OPS"))
    &&CounterLine(1,1,true).Contains(TEXT("paid over the counter"))&&CounterLine(4,2,true).Contains(TEXT("2 field photographs")),
    TEXT("(b) the bench pays with either setting; the counter says what it paid, and the old line with PayAtPickup 0"));
+ }
+ { // PAY-AT-OPS-20261127 (s47.econ.PayAtOps)
+  Check(!S47PhotoOwn::PayAtOps()||(!BenchPays()&&!S47PhotoOwn::PayAtBench()),TEXT("PAY-AT-OPS: with s47.econ.PayAtOps 1 the wet bench pays nothing (and every line that said so says the OPS PC)"));
+  bool bOld=true,bNone=true;
+  for(int32 D=0;D<2;++D)for(int32 P=0;P<2;++P){bOld&=BenchPaysFor(D!=0,P!=0,false)==(D!=0||P!=0)&&CounterPaysFor(P!=0,false)==(P!=0);bNone&=!BenchPaysFor(D!=0,P!=0,true)&&!CounterPaysFor(P!=0,true);}
+  Check(bOld&&bNone,TEXT("PAY-AT-OPS: with it at 1 neither the bench nor the film counter pays, whatever s47.loop.Desk and PayAtPickup say; at 0 the old rule exactly"));
+  const TArray<FFiled> Filed={{TEXT("strange.tall.n3"),26,false},{TEXT("strange.sky.n3"),20,true},{TEXT("album7"),8,false},{TEXT("strange.tall.n3"),26,false}};
+  const FFiledPlan Once=PlanFiled(Filed,60);
+  TArray<FFiled> After=Filed;for(FFiled& F:After)F.bPaid|=Once.Keys.Contains(F.Key);
+  const FFiledPlan Again=PlanFiled(After,60);
+  Check(Once.Keys.Num()==2&&Once.Keys[0]==TEXT("strange.tall.n3")&&Once.Keys[1]==TEXT("album7")&&Once.Owed==34&&Once.FromAllowance==34&&Once.OverCap==0&&Again.Keys.IsEmpty()&&Again.Owed==0,
+   TEXT("PAY-AT-OPS: one PAY FILED PRINTS pays each unpaid filed print once (a print paid before, under the old rule too, never again), and a second press pays nothing"));
+  const FFiledPlan Capped=PlanFiled(Filed,10),Spent=PlanFiled(Filed,0);
+  Check(Capped.FromAllowance==10&&Capped.OverCap==24&&Spent.FromAllowance==0&&Spent.OverCap==34&&FiledSum(Capped,10,60).Contains(TEXT("over the cap"))&&FiledSum(Capped,10,60).EndsWith(TEXT("Resets Monday."))
+   &&!FiledSum(Once,60,60).Contains(TEXT("over the cap"))&&FiledSum(PlanFiled({},60),60,60).StartsWith(TEXT("Nothing filed.")),
+   TEXT("PAY-AT-OPS: the week's cap is kept: only what is left of the allowance is paid, and the panel says what is over it"));
+  bool bWords=true;
+  for(const FString& L:{FiledRow(TEXT("F03"),TEXT("tall figure"),26),FiledSum(Once,60,60),FiledSum(Capped,10,60),FiledSum(PlanFiled({},60),60,60),CounterOpsTail(),S47PhotoOwn::ShutterLine(26,false),S47PhotoOwn::ShutterLine(26,true),S47PhotoOwn::CollectLine(TEXT("tall figure"),26),FString(S47PhotoOwn::FirstArmLine(false)),FString(S47PhotoOwn::FlashBlurb(false))})
+   bWords&=!L.Contains(TEXT("taken"),ESearchCase::IgnoreCase)&&!L.Contains(TEXT("bench pays"))&&!L.Contains(TEXT("pays there"));
+  if(S47PhotoOwn::PayAtOps())Check(bWords&&S47PhotoOwn::CollectLine(TEXT("tall figure"),26).Contains(TEXT("OPS PC"))&&S47PhotoOwn::ShutterLine(26,false).Contains(TEXT("OPS PC"))&&FiledRow(TEXT("F03"),TEXT("tall figure"),26)==TEXT("F03 / tall figure / up to $26"),
+   TEXT("PAY-AT-OPS: the lines say the OPS PC pays, never the bench, and none says \"taken\""));
  }
  { // (c)
   const bool bLadder=Narrower(40,4)==20&&Narrower(20,4)==12&&Narrower(12,4)==7&&Narrower(7,4)==4&&Narrower(4,4)==4&&Narrower(18,4)==12;
