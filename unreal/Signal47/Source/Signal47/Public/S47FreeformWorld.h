@@ -23,6 +23,8 @@ class FS47AudioNode;
 class UNiagaraComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
+class FS47CabinetZoom;
+struct FS47CabinetFace;
 
 // Freeform-only physical supply, service and transport layer. No Story facts.
 class FS47FreeformWorld
@@ -162,6 +164,8 @@ public:
  int32 MiniKind() const { return Mini.IsValid()?MiniFor:0; }
  // (the tests) a press and release at a canvas point through the drawn box's own pointer handlers; false when no box is drawn
  bool MiniClick(const FVector2D& CanvasPoint);
+ // (the tests) the job's photograph is where a press reaches it: at once without the cabinet zoom, once it is laid on the face with it
+ bool MiniSettled() const;
  // (F10) a job opened anywhere to try it: nothing is spent, nothing is mended
  bool DevMini(S47ArrayMini::EGame Game);
  bool TestPower() const; // mains, or the generator running
@@ -390,6 +394,10 @@ private:
  void StepMini();
  void MiniTick(double Dt);bool bMiniEnding=false;
  FVector MiniAt() const;
+ // CABINET-ZOOM-20261127 (S47CabinetZoom.h): the camera in to the cabinet's face for the photo look's job, and back
+ TSharedPtr<FS47CabinetZoom> CabinetZoom;bool bMiniZoom=false;
+ bool CabinetFace(const FString& Dish,FS47CabinetFace& Out);
+ bool CabinetZoomBack(); // Esc or a press beside the photograph: true when the camera goes back first (the panel closes once it is)
  // QUICK-REPAIR-20261124 / ARRAY-SOUND-20261124 (S47ArrayQuick.cpp). The short hand job at a dish's cabinet (QuickDone of QuickTotal,
  // QuickPressed of QuickSteps presses) and at a branch's box (HandDone of HandTotal over the parts the pouch had as it began) are saved
  // (SaveArrayWork "handJob"): after Continue the hatch stands open and the next E carries on.

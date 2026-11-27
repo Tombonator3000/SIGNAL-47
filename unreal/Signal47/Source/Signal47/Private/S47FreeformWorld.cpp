@@ -46,6 +46,7 @@
 #include "S47SaroYardReadable.h"
 #include "S47FieldRadio.h"
 #include "S47WebAudio.h"
+#include "S47CabinetZoom.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
@@ -628,7 +629,10 @@ void FS47FreeformWorld::ApplyServiceDoor()
 }
 void FS47FreeformWorld::StepServiceDoor(double Dt)
 {
- const bool bOpen=bActive&&((Service>=4&&Service<=5)||(ServiceSabotaged()&&SabTrace>0&&S47ArrayWork::Sabotage())); // ARRAY-WORK-20261120: forced
+ // ARRAY-WORK-20261120: forced. CABINET-ZOOM-20261127: and while the camera is in at this cabinet for a job by hand (it swings open as
+ // the camera goes in; once the camera is back it is as the work order has it)
+ const bool bZoomed=CabinetZoom.IsValid()&&CabinetZoom->Holding(ServiceTarget);
+ const bool bOpen=bActive&&((Service>=4&&Service<=5)||bZoomed||(ServiceSabotaged()&&SabTrace>0&&S47ArrayWork::Sabotage()));
  if(bOpen!=bDoorOpen)
  {
   bDoorOpen=bOpen;
