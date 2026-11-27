@@ -380,11 +380,13 @@ namespace
   {
    const bool bShell=CVarSaroShell.GetValueOnGameThread()!=0;
    const FS47Obj ExtObj=W->ObjAt(W->Handle(TEXT("ext.group")));
-   W->ObjAt(S.ShellNode).SetVisible(bShell&&M->Mode==US47Main::EMode::Play&&M->World&&M->World->Area==TEXT("saro")&&ExtObj&&ExtObj.Shown());
+   // (review 27 Nov: the web's roof goes only while the shell is really drawn in its place; ext shown in any other case keeps its roof)
+   const bool bShellShown=bShell&&M->Mode==US47Main::EMode::Play&&M->World&&M->World->Area==TEXT("saro")&&ExtObj&&ExtObj.Shown();
+   W->ObjAt(S.ShellNode).SetVisible(bShellShown);
    if(S.ShellOldNode>=0)
    {
-    if(bShell&&W->IsVisible(S.ShellOldNode)){W->SetVisible(S.ShellOldNode,false);S.bShellHidOld=true;}
-    else if(!bShell&&S.bShellHidOld){W->SetVisible(S.ShellOldNode,true);S.bShellHidOld=false;}
+    if(bShellShown&&W->IsVisible(S.ShellOldNode)){W->SetVisible(S.ShellOldNode,false);S.bShellHidOld=true;}
+    else if(!bShellShown&&S.bShellHidOld){W->SetVisible(S.ShellOldNode,true);S.bShellHidOld=false;}
    }
    if(!S.bShellSaid&&bShell){S.bShellSaid=true;UE_LOG(LogS47Lived,Display,TEXT("S47: SARO shell on (s47.look.SaroShell 1): web node %d hidden %s"),S.ShellOldNode,S.bShellHidOld?TEXT("yes"):TEXT("no"));}
   }
