@@ -4,6 +4,17 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 27. november morgen: historie, saker, lagringer og SARO
+
+- **47-vernet fjernes:** «Fjern 47 vern». Vernet fra Story-tiden (`S47Script.cpp:548–575`) som forbyr 47 og 1947 i Freeform-tekst, tas bort, så tittelen og lagets 1947-agenda kan innfris (STORY_ANALYSE T10).
+- **Sakene får tydelig slutning:** «Saker må få tydelig slutning». Hver sak skal ende i en tydelig konklusjon spilleren kjenner, ikke bare telling (STORY_ANALYSE T13).
+- **Tittelen er usikker:** «er også blitt usikker på tittelen vår signal 47 om passer lengre». Ikke avgjort; alternativer legges fram for Tom.
+- **Rene lagringer:** alle lagringer i det installerte spillet er slettet for en ny gjennomgang (sikkerhetskopi `~/scratch-bm/savegames-backup-20261127.tgz`).
+- **Referansebilder:** bilder av gården og alle bygg sendes til Codex for 1980-talls fotoreferanser (som SARO-heltebildet), også ovenfra og ned for layout, stier og veier.
+- **SARO:** veiene inn skal gli bedre inn i omgivelsene (for rette kanter nå), og innsiden av SARO skal også opp på demonivå. Gløden rundt gatelysene mot stjernene er godkjent.
+- **Hendelser og skrekk:** mer sammenhengende hendelser med triggere ved spilleren, så skrekkelementene er lettere å styre sammen med de andre systemene; forslag til en flyt gjennom 30 dager der uroen øker og spillet blir mer og mer skrekk.
+- **Disk:** rydd det vi ikke bruker.
+
 ## Tom 25. november natt: the Hive og CROSSTALK
 
 - **The Hive** (romvesenenes planlegger): går gjennom hendelsene og scenariene for alle ukene, lager en plan per natt og handler etter den, som en liten hjerne. Hvert spill blir ulikt, men uke 1–4 avslører fortsatt gradvis. Den fører journal i spillet (F10 og `Saved/S47Hive/`) for prøving, lærer innenfor et spill og kan justeres mellom versjoner. Bryter `s47.alien.Hive`, av til 30-nattersprøven er ren. Design: [HIVE](../Design/World/HIVE.md).
