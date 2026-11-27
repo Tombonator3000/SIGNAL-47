@@ -1,0 +1,103 @@
+{
+ "note": "ORB-HUM-20261127 and BAT-SOUNDS-20261127 (Tom 27 Nov: «mystisk summing ... gratis» for the dusk orb, «flaggermus lyder innimellom hvis man er nærme»). Every source is CC0 1.0 on its own Freesound page (checked 27 November 2026); the public HQ preview (cdn.freesound.org/previews/...-hq.mp3) is what was cut, no login. Originals with sha256: ~/Assets/signal47-free/orbbats-20261127/SOURCE.txt. from/to: seconds in the source. loop: its tail crossfaded into its head. highpass/lowpass in Hz.",
+ "clips": [
+  {
+   "clip": "orbhum0",
+   "id": 534846,
+   "author": "deerlord",
+   "title": "PulsingGlow.wav",
+   "from": 45.0,
+   "to": 87.0,
+   "highpass": 30,
+   "loop": true
+  },
+  {
+   "clip": "batsqueak0",
+   "id": 455593,
+   "author": "coelhoigor",
+   "title": "Bat chirp (close-up)",
+   "from": 3.15,
+   "to": 4.4,
+   "highpass": 2000,
+   "fade_in": 0.005,
+   "fade_out": 0.06
+  },
+  {
+   "clip": "batsqueak1",
+   "id": 455593,
+   "author": "coelhoigor",
+   "title": "Bat chirp (close-up)",
+   "from": 4.75,
+   "to": 5.5,
+   "highpass": 2000,
+   "fade_in": 0.005,
+   "fade_out": 0.06
+  },
+  {
+   "clip": "batsqueak2",
+   "id": 455593,
+   "author": "coelhoigor",
+   "title": "Bat chirp (close-up)",
+   "from": 7.7,
+   "to": 8.25,
+   "highpass": 2000,
+   "fade_in": 0.005,
+   "fade_out": 0.06
+  },
+  {
+   "clip": "batsqueak3",
+   "id": 455593,
+   "author": "coelhoigor",
+   "title": "Bat chirp (close-up)",
+   "from": 0.98,
+   "to": 1.36,
+   "highpass": 2000,
+   "fade_in": 0.005,
+   "fade_out": 0.06
+  },
+  {
+   "clip": "batwing0",
+   "id": 437935,
+   "author": "craigsmith",
+   "title": "G12-03-Bats flying.wav",
+   "from": 4.6,
+   "to": 6.2,
+   "highpass": 120,
+   "fade_in": 0.12,
+   "fade_out": 0.35
+  },
+  {
+   "clip": "batwing1",
+   "id": 437935,
+   "author": "craigsmith",
+   "title": "G12-03-Bats flying.wav",
+   "from": 15.6,
+   "to": 17.2,
+   "highpass": 120,
+   "fade_in": 0.12,
+   "fade_out": 0.35
+  },
+  {
+   "clip": "batwing2",
+   "id": 437935,
+   "author": "craigsmith",
+   "title": "G12-03-Bats flying.wav",
+   "from": 21.1,
+   "to": 22.7,
+   "highpass": 120,
+   "fade_in": 0.12,
+   "fade_out": 0.35
+  },
+  {
+   "clip": "batwing3",
+   "id": 437935,
+   "author": "craigsmith",
+   "title": "G12-03-Bats flying.wav",
+   "from": 40.5,
+   "to": 42.1,
+   "highpass": 120,
+   "fade_in": 0.12,
+   "fade_out": 0.35
+  }
+ ]
+}

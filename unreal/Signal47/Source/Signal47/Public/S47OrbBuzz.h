@@ -15,6 +15,9 @@ class FS47BufferSourceNode;
 // the sound workshop's "electrical_hum" recipe where the bank has it (the cabinets' hum, US47Audio::Hum), else the cabinets' own mains
 // harmonics; the crackle is the licensed "radio_crackle_long" where it is, else the shared noise, gated into pops. Nothing new on disk.
 // Close in the crackle grows faster than the hum: far off a hum you might be imagining, near it a spitting.
+// ORB-HUM-20261127 (s47.audio.OrbHum 1, FS47OrbAscent::HumOn): the hum is the orb's own slow beating one (Raw/night/orbhum0, each orb a
+// little off in pitch) in place of the electrical recipe, and the crackle is down to FS47OrbAscent::BuzzCrackleK: a little air.
+// Without the recording, or 0: as before. Read when an orb's sound is built.
 class SIGNAL47_API FS47OrbBuzz
 {
 public:
@@ -43,11 +46,11 @@ private:
 	bool Build(US47Audio* Audio);
 	TWeakObjectPtr<US47Audio> Owner;
 	FString MixKey;
-	bool bBuilt = false, bMix = false;
+	bool bBuilt = false, bMix = false, bOrbHum = false;
 	double Hum = 0, Crack = 0, OffFor = 0;
 	TSharedPtr<FS47GainNode> HumGain, CrackleGain, Gate;
 	TSharedPtr<FS47PannerNode> Pan;
 	TArray<TSharedPtr<FS47OscillatorNode>> Tones;
-	TSharedPtr<FS47BufferSourceNode> Crackle;
+	TSharedPtr<FS47BufferSourceNode> Crackle, HumSrc;
 	FRandomStream Rng;
 };
