@@ -456,6 +456,12 @@ namespace S47SaroHeroLocal
 	// round 9: Gloss is written into the wet's own values (each as it was at Gloss 0)
 	FS47SaroHero::FTable Finish(FS47SaroHero::FTable T)
 	{
+		// round 11: the truck under the lane's head still the frame's brightest thing: that head trimmed and the paint dimmed by this share more
+		if (T.TruckTrim > 0)
+		{
+			const float K = 1.f - FMath::Clamp(T.TruckTrim, 0.f, .9f);
+			T.LaneTrim = 1.f - (1.f - FMath::Clamp(T.LaneTrim, 0.f, .9f)) * K; T.PaintDim = 1.f - (1.f - FMath::Clamp(T.PaintDim, 0.f, .9f)) * K;
+		}
 		const float G = FMath::Clamp(T.Gloss, 0.f, 1.f);
 		if (G > 0)
 		{
@@ -679,7 +685,7 @@ namespace S47SaroHeroLocal
 			if (!C) continue;
 			// I 0: the glare, a hand toward the eye of the bowl; the rest down the lamp's axis, the first close under the bowl
 			const float U = I == 0 ? 0.f : float(I - 1) / float(GlowParts - 2), Hm = I == 0 ? 0.f : .25f + Long * U * (.55f + .45f * U);
-			const float Across = I == 0 ? FMath::Clamp(T.LensGlareSize, .3f, 8.f) : 2.6f * (.28f + Hm * Half);
+			const float Across = I == 0 ? FMath::Max(FMath::Clamp(T.LensGlareSize, .3f, 8.f), FMath::Min(6.f, float(FVector::Dist(EyeAt, At)) * .01f * FMath::Clamp(T.GlareFar, 0.f, .2f))) : 2.6f * (.28f + Hm * Half);
 			// (the same light through a wider and wider cone: fainter as its width squared, a little slower so the foot still reads)
 			const float Bright = I == 0 ? Glare : Cone * FMath::Pow(.9f / (.28f + Hm * Half), 1.35f) * (1.f - .55f * U * U);
 			const bool bOn = Bright > .0004f;
@@ -760,7 +766,7 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 		S47_HERO_KEY(WallTight) S47_HERO_KEY(WallWarm) S47_HERO_KEY(WallAir) S47_HERO_KEY(WallTrim) S47_HERO_KEY(AnnexWash) S47_HERO_KEY(AnnexFill) S47_HERO_KEY(FarCalm) S47_HERO_KEY(PaintDim) S47_HERO_KEY(PaintGrey) S47_HERO_KEY(DuskSoft) S47_HERO_KEY(DuskRay) S47_HERO_KEY(DuskDay) S47_HERO_KEY(RampSoil) S47_HERO_KEY(RampSoilTone) S47_HERO_KEY(LaneTrim) S47_HERO_KEY(AnnexEast) S47_HERO_KEY(WallDown)
 		S47_HERO_KEY(AirCone) S47_HERO_KEY(AirBack) S47_HERO_KEY(AirConeAngle) S47_HERO_KEY(AirConeReach) S47_HERO_KEY(AirEven) S47_HERO_KEY(LensHalo) S47_HERO_KEY(LensHaloReach) S47_HERO_KEY(Gloss)
 		S47_HERO_KEY(AirConeTrim) S47_HERO_KEY(AirWisps) S47_HERO_KEY(AirWispDense) S47_HERO_KEY(AirSkirt) S47_HERO_KEY(AirMotes) S47_HERO_KEY(GroundPool) S47_HERO_KEY(GroundPoolCone) S47_HERO_KEY(WallRelief) S47_HERO_KEY(WallStain) S47_HERO_KEY(WallFoot) S47_HERO_KEY(RampTracks) S47_HERO_KEY(RampWetPatch) S47_HERO_KEY(RampDry) S47_HERO_KEY(SoilTex) S47_HERO_KEY(SoilLump) S47_HERO_KEY(SoilStones) S47_HERO_KEY(FillWalls) S47_HERO_KEY(GenDim)
-		S47_HERO_KEY(AirSoft) S47_HERO_KEY(PocketTrim) S47_HERO_KEY(GlowCone) S47_HERO_KEY(GlowConeLong) S47_HERO_KEY(LensGlare) S47_HERO_KEY(LensGlareSize) S47_HERO_KEY(Mist) S47_HERO_KEY(MistDense) S47_HERO_KEY(MistHigh) S47_HERO_KEY(MistLit) S47_HERO_KEY(WallStreak) S47_HERO_KEY(TrackMud) S47_HERO_KEY(LowFill) S47_HERO_KEY(LedgeDim) S47_HERO_KEY(DuskSky) S47_HERO_KEY(NightSky) S47_HERO_KEY(DuskGround) S47_HERO_KEY(Fore)
+		S47_HERO_KEY(AirSoft) S47_HERO_KEY(PocketTrim) S47_HERO_KEY(GlowCone) S47_HERO_KEY(GlowConeLong) S47_HERO_KEY(LensGlare) S47_HERO_KEY(LensGlareSize) S47_HERO_KEY(Mist) S47_HERO_KEY(MistDense) S47_HERO_KEY(MistHigh) S47_HERO_KEY(MistLit) S47_HERO_KEY(WallStreak) S47_HERO_KEY(TrackMud) S47_HERO_KEY(LowFill) S47_HERO_KEY(LedgeDim) S47_HERO_KEY(DuskSky) S47_HERO_KEY(NightSky) S47_HERO_KEY(DuskGround) S47_HERO_KEY(Fore) S47_HERO_KEY(EdgeBreak) S47_HERO_KEY(TruckTrim) S47_HERO_KEY(SkyWall) S47_HERO_KEY(GlareFar)
 #undef S47_HERO_KEY
 	}
 	return SSH::Finish(T);
@@ -1094,7 +1100,8 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		}
 		if (UPointLightComponent* H = B->Halo.Get())
 		{
-			const float Air = FMath::Clamp(TA.LensHalo, 0.f, 40.f);
+			// (round 11: thinner with AirSoft too: the three heads behind the lane's stand before the dish, and their halos in the yard's air lay on it as one bright disc; the glare is drawn by StepAir11)
+			const float Air = FMath::Clamp(TA.LensHalo, 0.f, 40.f) * (1.f - FMath::Clamp(TA.AirSoft, 0.f, 1.f));
 			const bool bLit = Lamp > .01f && Air > 0;
 			if (H->IsVisible() != bLit) H->SetVisibility(bLit);
 			const float Key = Lamp + Air * 977 + TA.LensHaloReach * 17;

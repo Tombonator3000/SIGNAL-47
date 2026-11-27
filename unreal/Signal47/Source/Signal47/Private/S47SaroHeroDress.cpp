@@ -88,8 +88,9 @@ namespace S47SaroHeroDressLocal
 		bool bChannelAgain = false;
 		bool bFillOwn = false;
 		// round 11: pale runs on the walls, the dark strip on the plinths' ledge, the ramp's bounce on the annex's foot, the sky's light
-		TWeakObjectPtr<UMaterialInstanceDynamic> PaleMid, LedgeMid;
-		TWeakObjectPtr<USpotLightComponent> LowFill, Sky;
+		TWeakObjectPtr<UMaterialInstanceDynamic> PaleMid, LedgeMid, CrumbMid, SpillMid, RutMid;
+		int32 Crumbs = 0, Spills = 0, Ruts = 0;
+		TWeakObjectPtr<USpotLightComponent> LowFill, Sky, SkyWall;
 		float SkyKey = -1;
 		int32 WallPales = 0, Fores = 0;
 	} St;
@@ -362,6 +363,18 @@ namespace S47SaroHeroDressLocal
 		L->SetVisibility(false); L->RegisterComponent();
 		L->SetWorldLocationAndRotation(S47Three::ToUE(FVector(16., 46., 19.)), FVector(0, 0, -1).Rotation());
 		St.Sky = L; St.All.Add(L);
+		// the same sky on what stands up: the walls that look south (both hero frames see those) take about half of what the ground does
+		// from a sky dome; a second source of the same kind, 30 degrees up in the south
+		USpotLightComponent* S = NewObject<USpotLightComponent>(W, TEXT("S47SaroHeroSkyWall"));
+		S->SetMobility(EComponentMobility::Movable); S->SetupAttachment(W->GetRootComponent());
+		S->SetIntensityUnits(ELightUnits::Candelas); S->bUseInverseSquaredFalloff = true;
+		S->SetCastShadows(false); S->SetVolumetricScatteringIntensity(0.f); S->SetIndirectLightingIntensity(0.f); S->SetSpecularScale(0.f);
+		S->SetOuterConeAngle(34.f); S->SetInnerConeAngle(14.f); S->SetAttenuationRadius(14000.f);
+		S->SetSourceRadius(300.f); S->SetSoftSourceRadius(600.f);
+		S->SetVisibility(false); S->RegisterComponent();
+		const FVector From(16., 40., 78.), To(14., 1., 5.);
+		S->SetWorldLocationAndRotation(S47Three::ToUE(From), S47Three::DirToUE(To - From).Rotation());
+		St.SkyWall = S; St.All.Add(S);
 	}
 	void StepSky(float Night, const FVector& Eye, const FS47SaroHero::FTable& T)
 	{
@@ -372,11 +385,20 @@ namespace S47SaroHeroDressLocal
 		const float DuskCd = FMath::Max(0.f, T.DuskSky) * Dusk, NightCd = FMath::Max(0.f, T.NightSky) * Night * (1.f - Dusk);
 		const float Cd = bOutside ? DuskCd + NightCd : 0.f;
 		if (L->IsVisible() != (Cd > .01f)) L->SetVisibility(Cd > .01f);
-		const float Key = Cd + DuskCd * .37f;
+		if (!(Cd > .01f)) if (USpotLightComponent* S = St.SkyWall.Get()) if (S->IsVisible()) S->SetVisibility(false);
+		const float Key = Cd + DuskCd * .37f + T.SkyWall * 53;
 		if (!(Cd > .01f) || FMath::Abs(Key - St.SkyKey) < .01f * FMath::Max(1.f, Cd)) return;
 		St.SkyKey = Key;
 		L->SetIntensity(Cd);
-		L->SetLightColor(FMath::Lerp(FLinearColor(.16f, .30f, 1.f), FLinearColor(.62f, .50f, .95f), DuskCd / FMath::Max(.001f, DuskCd + NightCd)));
+		const FLinearColor Tone = FMath::Lerp(FLinearColor(.16f, .30f, 1.f), FLinearColor(.62f, .50f, .95f), DuskCd / FMath::Max(.001f, DuskCd + NightCd));
+		L->SetLightColor(Tone);
+		if (USpotLightComponent* S = St.SkyWall.Get())
+		{
+			// (83 m off against the first one's 46: 3.2 times the candela for the same light on a face turned to it)
+			const float WallCd = Cd * FMath::Clamp(T.SkyWall, 0.f, 2.f) * 3.2f;
+			if (S->IsVisible() != (WallCd > .01f)) S->SetVisibility(WallCd > .01f);
+			if (WallCd > .01f) { S->SetIntensity(WallCd); S->SetLightColor(Tone); }
+		}
 	}
 
 	// ---- round 8: paint under the sodium lamps ----
@@ -567,6 +589,48 @@ namespace S47SaroHeroDressLocal
 				const FVector2D At = P.At - P.Out * R.FRandRange(.1f, .9f) + FVector2D(R.FRandRange(-.2f, .2f), R.FRandRange(-.2f, .2f));
 				Lay(W, Dust, At.X, (GroundY + AsphaltY) / 2, At.Y, Size * R.FRandRange(.35f, .6f), 9., R.FRandRange(0.f, 360.f)); ++St.Dusts;
 			}
+			// round 11 (Tom, 27 Nov: «veiene inn må gli bedre inn i omgivelsene, det ser for rette kanter nå»): the edge broken from
+			// both sides. Crumbs: the tar's own dark broken out over the ground beside it (ragged patches whose middle lies on the
+			// ground side); Spill: the ground's grit carried farther in over the tar, thin and coarse, a metre or two from the edge.
+			// With the dust tongues above the line itself is nowhere left to see. Their own random draws.
+			if (T.EdgeBreak > 0)
+			{
+				UMaterialInstanceDynamic* Crumb = UMaterialInstanceDynamic::Create(Base, W);
+				UMaterialInstanceDynamic* Spill = UMaterialInstanceDynamic::Create(Base, W);
+				St.CrumbMid = Crumb; St.SpillMid = Spill;
+				FRandomStream E(271128);
+				const double K = FMath::Clamp(double(T.EdgeBreak), .3, 2.);
+				for (const FEdgePoint& P : EdgePoints(1.1))
+				{
+					const float Pick = E.FRand(), In = E.FRandRange(.15f, .75f), Half = E.FRandRange(.45f, 1.05f), Yaw = E.FRandRange(0.f, 360.f), Far = E.FRandRange(.7f, 2.1f), Half2 = E.FRandRange(.9f, 1.9f), Yaw2 = E.FRandRange(0.f, 360.f);
+					const FVector2D Jit(E.FRandRange(-.25f, .25f), E.FRandRange(-.25f, .25f));
+					if (Pick < .7f) { const FVector2D At = P.At + P.Out * In * K + Jit; Lay(W, Crumb, At.X, (GroundY + AsphaltY) / 2, At.Y, Half * K, 12., Yaw); ++St.Crumbs; }
+					if (Pick > .25f) { const FVector2D At = P.At - P.Out * Far * K - Jit; if (S47SaroSurfaces::OnAsphalt(At.X, At.Y)) { Lay(W, Spill, At.X, AsphaltY, At.Y, Half2 * K, 6., Yaw2); ++St.Spills; } }
+				}
+				// (the night frame's lowest part: where the lane's tar meets the lot's in one ruled diagonal, two patches of the same grit over it)
+				if (T.Fore > 0) for (const FVector& Pt : { FVector(10.3, 19.7, 1.7), FVector(8.8, 20.5, 1.3), FVector(11.9, 20.9, 1.5) }) if (S47SaroSurfaces::OnAsphalt(Pt.X, Pt.Y)) { Lay(W, Spill, Pt.X, AsphaltY, Pt.Y, Pt.Z, 6., E.FRandRange(0.f, 360.f)); ++St.Spills; }
+			}
+			// round 11: the dusk frame's foreground (the eye at 41, 28 looking west): wheel ruts in the bare ground, from the frame's
+			// near edge toward the lot's south-east corner (two lines 1.6 m apart in overlapping lengths, the land's rise taken)
+			if (T.Fore > 0)
+			{
+				UMaterialInstanceDynamic* Rut = UMaterialInstanceDynamic::Create(Base, W);
+				St.RutMid = Rut;
+				FRandomStream U(271129);
+				const FVector2D From(40.5, 30.6), To(27.5, 24.4);
+				const FVector2D Dir = (To - From).GetSafeNormal(), Side(-Dir.Y, Dir.X);
+				const double Len = (To - From).Size(), YawRut = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+				for (const double Off : { -.8, .8 }) for (double D = .8; D < Len; D += 1.9)
+				{
+					const FVector2D At = From + Dir * (D + U.FRandRange(-.2f, .2f)) + Side * (Off + .25 * FMath::Sin(D * .35) + U.FRandRange(-.04f, .04f));
+					if (!OnGround(At.X, At.Y, .1)) continue;
+					UDecalComponent* Dc = Lay(W, Rut, At.X, GroundY, At.Y, 1.4, 30., 0.);
+					// (Lay's box at yaw 0: its second half size along Three z, its third along x; turned so its length lies along the ruts)
+					Dc->DecalSize = FVector(30., 17., U.FRandRange(125.f, 165.f));
+					Dc->SetWorldRotation(FRotator(-90., YawRut, 0.));
+					++St.Ruts;
+				}
+			}
 		}
 	}
 	void StepWallGrime(float Wet, float Night, const FS47SaroHero::FTable& T);
@@ -574,7 +638,7 @@ namespace S47SaroHeroDressLocal
 	{
 		const float Key = Wet * 100 + T.SandShade * 3 + T.SandWet * 7 + T.SandRough * 11 + T.EdgeDust * 17 + T.DustTone * 23 + T.Ochre * 29 + T.OchreTone * 31 + T.OchreShade * 37 + Night * T.Ochre * (1 - T.OchreNight) * 41 + T.OchreVary * 43
 			+ T.WallStain * 47 + T.WallFoot * 53 + T.RampTracks * 59 + T.RampWetPatch * 61 + T.RampDry * 67 + T.SoilTex * 71 + Night * 3.7f
-			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97;
+			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97 + T.EdgeBreak * 101 + T.Fore * 103;
 		if (FMath::Abs(Key - St.ToneKey) < .002f) return;
 		St.ToneKey = Key;
 		StepWallGrime(Wet, Night, T);
@@ -616,6 +680,31 @@ namespace S47SaroHeroDressLocal
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.EdgeDust, 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), .93f);
 			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 55.f); D->SetScalarParameterValue(TEXT("Soft"), .05f);
+		}
+		if (UMaterialInstanceDynamic* D = St.CrumbMid.Get())
+		{
+			// broken tar and its fines on the ground: the wet asphalt's own dark, matte
+			const float Tone = FMath::Lerp(1.f, .7f, Wet);
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.050f * Tone, .047f * Tone, .045f * Tone));
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.8f * FMath::Min(T.EdgeBreak, 1.f), 0.f, 1.f));
+			D->SetScalarParameterValue(TEXT("Roughness"), FMath::Lerp(.9f, .6f, Wet));
+			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 26.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
+		}
+		if (UMaterialInstanceDynamic* D = St.SpillMid.Get())
+		{
+			const float Tone = FMath::Clamp(T.DustTone, .1f, 3.f) * FMath::Lerp(1.f, .6f, Wet);
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.200f * Tone, .135f * Tone, .070f * Tone));
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.42f * FMath::Min(T.EdgeBreak, 1.f), 0.f, 1.f));
+			D->SetScalarParameterValue(TEXT("Roughness"), .92f);
+			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 70.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
+		}
+		if (UMaterialInstanceDynamic* D = St.RutMid.Get())
+		{
+			// pressed, damp earth: a shade under the ground's, matte
+			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.060f, .040f, .024f));
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.5f * FMath::Min(T.Fore, 1.f), 0.f, 1.f));
+			D->SetScalarParameterValue(TEXT("Roughness"), .95f);
+			D->SetScalarParameterValue(TEXT("Break"), .55f); D->SetScalarParameterValue(TEXT("Size"), 30.f); D->SetScalarParameterValue(TEXT("Soft"), .1f);
 		}
 		if (UMaterialInstanceDynamic* D = St.RampDustMid.Get())
 		{
@@ -1618,7 +1707,26 @@ namespace S47SaroHeroDressLocal
 				}
 				St.All.Add(C); ++St.Fores;
 			}
-			UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero dress round 11: %d plants, scrub and tufts in the night frame's foreground"), St.Fores);
+			// the dusk frame's foreground (the eye at 41, 28 looking west: the bare ground south of the lot, x 28 to 40, z 24 to 32): dry
+			// grass in tufts and stones a hand to a foot across, thicker than the grit, so the frame's lower third is not one bare plane
+			{
+				const TCHAR* GrassPath = TEXT("/Game/Licensed/RouteNature/Meshes/SM_RN_DryGrass_A.SM_RN_DryGrass_A");
+				UStaticMesh* Grass = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(GrassPath))) ? LoadObject<UStaticMesh>(nullptr, GrassPath, nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+				UInstancedStaticMeshComponent* Tufts = Instances(TEXT("S47SaroHeroForeTufts"), Grass);
+				if (Tufts) Tufts->SetCastShadow(false);
+				const double GrassWide = Grass ? FMath::Max(.1, double(FMath::Max(Grass->GetBounds().BoxExtent.X, Grass->GetBounds().BoxExtent.Y)) * 2 / 100.) : 1.;
+				const double PileWide = Pile ? FMath::Max(1., double(Pile->GetBounds().BoxExtent.GetMax()) * 2 / 100.) : 1.;
+				FRandomStream DR(1128);
+				for (int32 N = 0; N < FMath::RoundToInt32(70 * Size); ++N)
+				{
+					const double X = DR.FRandRange(27.f, 40.5f), Z = DR.FRandRange(24.f, 32.5f);
+					const float Pick = DR.FRand(), Big = DR.FRand(), Yaw = DR.FRandRange(0.f, 360.f);
+					if (!OnGround(X, Z, .3)) continue;
+					if (Pick < .6f) { if (Tufts) { Tufts->AddInstance(FTransform(FRotator(0., Yaw, 0.), S47Three::ToUE(FVector(X, GroundY - .01, Z)), FVector(FMath::Lerp(.45, 1.1, double(Big)) / GrassWide)), true); ++St.Fores; } }
+					else if (Piles) { Stone(Piles, X, Z, FMath::Lerp(.12, .38, double(Big * Big)) / PileWide, .35); ++St.Fores; }
+				}
+			}
+			UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero dress round 11: %d plants, scrub, tufts and stones in the two frames' foreground; edge %d crumbs and %d spills, %d lengths of rut"), St.Fores, St.Crumbs, St.Spills, St.Ruts);
 		}
 	}
 }
@@ -1632,7 +1740,7 @@ void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float Lam
 		+ (T.Ramp > 0 ? 23 : 0) + T.RampLift * 1000 + T.RampDust * 29 + (T.Ochre > 0 ? 31 : 0) + T.Shrubs * 37 + T.ShrubShade * 41 + T.Grit * 43 + T.Roof * 47 + T.RampStains * 53 + T.RampBank * 61 + (T.OchreVary > 0 ? 59 : 0)
 		+ (T.AnnexWash > 0 || T.AnnexFill > 0 ? 67 : 0) + T.RampSoil * 71 + T.RampSoilTone * 73
 		+ (T.WallStain > 0 ? 79 : 0) + (T.WallFoot > 0 ? 83 : 0) + (T.RampTracks > 0 ? 89 : 0) + (T.RampWetPatch > 0 ? 97 : 0) + (T.RampDry > 0 ? 101 : 0) + (T.SoilTex > 0 ? 103 : 0) + T.SoilLump * 107 + T.SoilStones * 109
-		+ T.WallStreak * 113 + T.TrackMud * 127 + (T.LedgeDim > 0 ? 131 : 0) + (T.LowFill > 0 ? 137 : 0) + (T.DuskSky > 0 || T.NightSky > 0 ? 139 : 0) + T.Fore * 149;
+		+ T.WallStreak * 113 + T.TrackMud * 127 + (T.LedgeDim > 0 ? 131 : 0) + (T.LowFill > 0 ? 137 : 0) + (T.DuskSky > 0 || T.NightSky > 0 ? 139 : 0) + T.Fore * 149 + T.EdgeBreak * 151;
 	if (SSD::St.bBuilt && (!bOn || Shape != SSD::St.ShapeKey)) SSD::Destroy();
 	if (!bOn) return;
 	if (!SSD::St.bBuilt)

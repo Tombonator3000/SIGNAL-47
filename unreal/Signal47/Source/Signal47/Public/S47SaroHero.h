@@ -203,6 +203,16 @@ struct SIGNAL47_API FS47SaroHero
 		float DuskSky = 2000.f, NightSky = 1300.f, DuskGround = .7f;
 		// Fore: the night frame's foreground: more plants on the bare ground either side of the lane, dry scrub blown onto the tar, tufts in its edge (times their size; 0: none)
 		float Fore = 1.f;
+		// EdgeBreak (Tom, 27 Nov: the roads in have too straight edges): the asphalt's edge broken from both sides, the tar's dark crumbled
+		// out over the ground and the ground's grit spilled a metre or two in over the tar (times their reach and size; 0: none)
+		float EdgeBreak = 1.f;
+		// TruckTrim: the parked truck under the lane's head was still the frame's brightest thing: the lane head's trim (LaneTrim) and
+		// the paint's dimming (PaintDim) each this share deeper
+		float TruckTrim = .27f;
+		// SkyWall: the sky's light (DuskSky, NightSky) on the walls that look south too, this share of what the ground has of it (a second
+		// source of the same kind low in the south); GlareFar: the lens's glare keeps this width in the picture from afar (its width
+		// at least this share of the distance to the eye: a lamp 35 m off in the dusk frame was a dot)
+		float SkyWall = .5f, GlareFar = .06f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
