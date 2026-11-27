@@ -3195,6 +3195,24 @@ bool FS47Happenings::PlayPromised(const FString& Id,FString& Why)
  if(No){Why=No;return false;}
  return bOn||StartEvent(Id,FString(),false,Why);
 }
+double FS47Happenings::MustFeelBetween(double From,double To,FString& OutId) const
+{
+ OutId.Empty();
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F)return -1.;
+ double Best=-1.;
+ const auto Take=[&](double At,const TCHAR* Id){if(At>From&&At<To&&S47Tension::MustFeel(Id)&&(Best<0||At<Best)){Best=At;OutId=Id;}};
+ // night 1's turn (S47FirstDay.cpp: hours from the first day's midnight), still to come
+ if(Night1On()&&!FirstDay.Done.Contains(TEXT("array_turn"))&&!F->HasFinding(FirstTurnKey)&&!BigOwns(1))Take(FirstTurnHour*3600.,TEXT("array_turn"));
+ // tonight's drawn burst, not come today (its hour is the night's: past midnight over 24, from its day's midnight)
+ if(const double* At=Plan.Find(TEXT("array_burst"));At&&PlanNight>0&&*At<30)
+ {
+  const double Clock=double(PlanNight-1)*86400.+*At*3600.;
+  const int32* Last=LastDays.Find(TEXT("array_burst"));
+  if(!(Last&&*Last==FS47FreeformSession::NightOf(Clock)))Take(Clock,TEXT("array_burst"));
+ }
+ return Best;
+}
 double FS47Happenings::PromiseOwnEnd(const FString& Id) const
 {
  if(IsDanger(Id))return DangerUntil;

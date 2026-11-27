@@ -113,6 +113,7 @@
 #include "S47World.h"
 #include "S47Flow.h"
 #include "S47Happenings.h"
+#include "S47Tension.h"
 #include "S47Hive.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
@@ -987,6 +988,7 @@ void FS47FreeformSession::Step(double Dt)
  StepAgendaOriginals(D); // AGENDA-W3W4-20261125: the originals kept here, sought in weeks three and four (S47AgendaOriginals.cpp)
  S47Hive::StepGame(M,*this,D); // HIVE-20261125: the night's plan, the memory and the journal (S47HiveGame.cpp; nothing with s47.alien.Hive 0)
  StepCrosstalk(D); // CROSSTALK-20261125: the hive's emissions at the receiver (S47Crosstalk.cpp; nothing with s47.alien.Hive 0 or s47.signal.Crosstalk 0)
+ StepBeatWake(D); // WAKE-FOR-BEAT-20261127: the drives heard after a rest broken for the array's turn
  // FLERNATT-LENGRE-20261120: the cut's seconds are the night's seconds, as the Director's events are (TestEventPace; 1 outside F10's
  // natural run). At x60 its 45 + 140 real seconds held the station dark for two days and every card of three nights gave up.
  if(!Held())StepSky(D*(Director?FMath::Max(1.,Director->TestPaceNow()):1.));
@@ -4977,6 +4979,22 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
  }
  return false;
 }
+bool FS47FreeformSession::BeatWakeBefore(double Target,double& Out,FString& OutId) const
+{
+ OutId.Empty();Out=-1;
+ if(!S47Tension::WakeForBeatOn()||RestPlace!=ERest::Station||!Happenings||!M||!M->Flow||(M->Flow->bDevRun&&!bTestWake&&!bTestRules))return false;
+ const double Beat=Happenings->MustFeelBetween(WorldClock,Target,OutId);
+ if(Beat<0)return false;
+ const int32 Night=NightOf(Beat);
+ Out=S47Tension::BeatWakeAt(Beat,WorldClock,Target,BeatWakeNight==Night?BeatWakes:0);
+ return Out>=0;
+}
+void FS47FreeformSession::StepBeatWake(double Dt)
+{
+ if(BeatMotorsLeft<0)return;
+ BeatMotorsLeft-=Dt;
+ if(BeatMotorsLeft<0&&M&&IsValid(M->Audio))M->Audio->StopMotors(TEXT("beatWake"));
+}
 bool FS47FreeformSession::WaitUntil(double Target)
 {
  if(!bActive||bDead||bRecovering||!FMath::IsFinite(Target)||Target-WorldClock>2*SecondsPerDay)return false;
@@ -4987,7 +5005,12 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating;})){Feedback=TEXT("A recording is running at the receiver. Let it finish before you wait.");Changed(Feedback);return false;}
  if(Work.ContainsByPredicate([](const FJob& J){return J.bControl&&J.ControlAt<8;})){Feedback=TEXT("A control is running at the receiver rack. Let it finish before you wait.");Changed(Feedback);return false;}
  if(Director)Director->EndForRest();
- double WokenAt=0;const bool bWoken=WakeBefore(Target,WokenAt);
+ // WAKE-FOR-BEAT-20261127: a beat the player must feel ends the rest a little before it, unless the night's own wakes come first (they
+ // are asked up to it only, so nothing of a later night is spent)
+ double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Target,BeatAt,BeatId);
+ double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Target,WokenAt);
+ const bool bForBeat=!bWoken&&bBeat;
+ if(bForBeat){bWoken=true;WokenAt=BeatAt;}
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
  if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;}
@@ -5015,6 +5038,19 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(bWoken)
  {
   WakeClock=WorldClock;
+  if(bForBeat)
+  {
+   // WAKE-FOR-BEAT-20261127: the drives grinding outside, through the wall; the beat itself plays live (its own motors take over)
+   const int32 BeatNight=NightOf(WorldClock);
+   if(BeatWakeNight!=BeatNight){BeatWakeNight=BeatNight;BeatWakes=0;}
+   ++BeatWakes;
+   if(Happenings)Happenings->NoteBeatWake(BeatNight);
+   if(M&&IsValid(M->Audio)){M->Audio->StartMotors(TEXT("beatWake"),US47Audio::MotorScene*.7);BeatMotorsLeft=S47Tension::BeatMotorsS;}
+   Feedback=S47Tension::BeatWakeToast();
+   if(M&&M->UI)M->UI->Toast(Feedback,6);
+   UE_LOG(LogTemp,Display,TEXT("S47: tension wake for beat %s, night %d, at clock %.0f (%d of %d tonight)"),*BeatId,BeatNight,WorldClock,BeatWakes,S47Tension::BeatWakesPerNight);
+   Changed(Feedback);return true;
+  }
   // A call on the set about the marks if there are marks, otherwise only a sound outside that ends the sleep. (At the motel only the
   // big night wakes anyone: no call about the farm's marks there.)
   const bool bCalled=RestPlace!=ERest::Motel&&FarmSite&&FarmSite->WakeCall();

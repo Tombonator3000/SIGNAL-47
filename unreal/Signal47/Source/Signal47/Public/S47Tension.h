@@ -121,5 +121,22 @@ namespace S47Tension
  // ROUTING 7's point 4, its own telex the morning after the letter was read, when the early telex went without it (bSplit).
  SIGNAL47_API bool Part4Due(bool bSplit,bool bSent,bool bOutcomeLive,bool bRead,int32 ReadOn,int32 Today,double Hour);
 
+ // ---- WAKE-FOR-BEAT-20261127 (s47.tension.WakeForBeat 1; Tom's playtest 27 Nov: «la meg ni og sov til 08 ... fikk mld fra dale om arrays
+ // hadde snudd seg, spiller burde vel fått med seg det og kanskje fått vekt»). A rest at the station (the cot, OPS's REST) stops a little
+ // before a night beat the player must feel: the night-1 turn of the array at 00:41 and a night's array burst (FS47Happenings::
+ // MustFeelBetween). The drives are heard running outside (FS47Audio::StartMotors), a toast says so, and the beat plays live; the
+ // player may lie down again. Never for a background thing, at most BeatWakesPerNight a night. 0: rests as before.
+ SIGNAL47_API bool WakeForBeatOn();
+ inline constexpr int32 BeatWakesPerNight=2;
+ inline constexpr double BeatWakeLeadS=45.;  // game seconds before the beat (a few real seconds at the night's pace)
+ inline constexpr double BeatWakeMinS=30.;   // never sooner than this after the rest began
+ inline constexpr double BeatMotorsS=9.;     // real seconds the drives are heard before the beat's own sound takes over
+ // Whether an id is a beat the rest stops for (the array's own turn and burst); never anything else.
+ SIGNAL47_API bool MustFeel(const FString& Id);
+ // Where a rest from Now to Target stops for a beat at Beat (under 0: none), with WokenTonight such wakes already this night: Lead before
+ // it, not sooner than MinS after Now, not past Target or the beat itself; -1 when it does not.
+ SIGNAL47_API double BeatWakeAt(double Beat,double Now,double Target,int32 WokenTonight);
+ SIGNAL47_API const TCHAR* BeatWakeToast();
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

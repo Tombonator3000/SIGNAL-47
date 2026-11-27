@@ -1,5 +1,6 @@
 #include "S47Tension.h"
 #include "HAL/IConsoleManager.h"
+#include "S47Happenings.h"
 
 // TENSION-20261127: see the header. Pure; the hooks are FS47Rhythm (Observe, Began, PanelText: the meter), FS47Happenings (Noticed,
 // OtherNoticed: what was felt; MayStart: a reserved act), FS47FreeformSession::StepCrosstalk (the promises) and FS47Predecessor
@@ -8,6 +9,16 @@ static TAutoConsoleVariable<int32> CVarTensionMeter(TEXT("s47.tension.Meter"),1,
 static TAutoConsoleVariable<int32> CVarTensionCredits(TEXT("s47.tension.Credits"),1,TEXT("TENSION-20261127 slice 1b (STORY_ANALYSE T1, T5): 1 the end credits only after the assessment night (from day 31, after the crew has left), and ROUTING 7's point 4 (April 1 to 13) out of the early telex of day 15, as its own telex the morning after the letter was read. 0 = as before."),ECVF_Default);
 static TAutoConsoleVariable<int32> CVarTensionPromises(TEXT("s47.tension.Promises"),1,TEXT("TENSION-20261127 slice 2: 1 a caught CROSSTALK is circled only when its act can be kept (a scenario at its real place, a night happening out on the land or road, a lure); a circled act waits for the player (not started elsewhere while its window is open and the player has not come) and is started where the player arrives inside the circle, under every rule as ever. 0 = as before."),ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarWakeForBeat(TEXT("s47.tension.WakeForBeat"),1,TEXT("WAKE-FOR-BEAT-20261127 (Tom's playtest 27 Nov: slept through night 1's array turn): 1 a rest at the station stops a little before a beat the player must feel (night 1's array turn at 00:41, a night's array burst), the drives heard running outside and a toast, the beat played live; at most two such wakes a night, never for a background thing; night 1's array log is not lost to a second sleep after such a wake. 0 = rests as before."),ECVF_Default);
+bool S47Tension::WakeForBeatOn(){return CVarWakeForBeat.GetValueOnAnyThread()!=0;}
+bool S47Tension::MustFeel(const FString& Id){return Id==TEXT("array_turn")||Id==TEXT("array_burst");}
+double S47Tension::BeatWakeAt(double Beat,double Now,double Target,int32 WokenTonight)
+{
+ if(!(Beat>=0)||!FMath::IsFinite(Beat)||WokenTonight>=BeatWakesPerNight||Beat<=Now||Beat>=Target)return -1.;
+ const double At=FMath::Max(Beat-BeatWakeLeadS,Now+BeatWakeMinS);
+ return At<Target&&At<=Beat?At:-1.;
+}
+const TCHAR* S47Tension::BeatWakeToast(){return TEXT("You wake. Outside, the drives are running.");}
 bool S47Tension::MeterOn(){return CVarTensionMeter.GetValueOnAnyThread()!=0;}
 bool S47Tension::CreditsOn(){return CVarTensionCredits.GetValueOnAnyThread()!=0;}
 bool S47Tension::PromisesOn(){return CVarTensionPromises.GetValueOnAnyThread()!=0;}
@@ -362,6 +373,29 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
   Check(Part4Due(true,false,true,true,30,31,8)&&!Part4Due(true,false,true,true,30,30,12)&&!Part4Due(true,false,true,true,30,31,7.5)&&!Part4Due(false,false,true,true,30,31,9)
    &&!Part4Due(true,true,true,true,30,31,9)&&!Part4Due(true,false,false,true,30,31,9)&&!Part4Due(true,false,true,false,30,31,9),
    TEXT("ROUTING 7's point 4: the morning after the letter was read, once, only when the early telex went without it"));
+ }
+ // WAKE-FOR-BEAT-20261127
+ {
+  const double Turn=24.6833*3600.,Lay=21.2167*3600.,Morning=32*3600.;
+  Check(FMath::IsNearlyEqual(BeatWakeAt(Turn,Lay,Morning,0),Turn-BeatWakeLeadS)&&BeatWakeAt(Turn,Lay,Morning,1)>0&&BeatWakeAt(Turn,Lay,Morning,2)<0,
+   TEXT("WAKE-FOR-BEAT: Tom's night 1 (lay down 21:13 to 08:00): woken 45 game seconds before the 00:41 turn; at most two such wakes a night"));
+  Check(BeatWakeAt(-1,Lay,Morning,0)<0&&BeatWakeAt(Turn,Turn+10,Morning,0)<0&&BeatWakeAt(Turn,Lay,Turn-1,0)<0&&FMath::IsNearlyEqual(BeatWakeAt(Turn,Turn-40,Morning,0),Turn-10.)&&BeatWakeAt(Turn,Turn-20,Morning,0)<0,
+   TEXT("WAKE-FOR-BEAT: no beat, one already past, one after the rest's end: no wake; a beat close after lying down: half a minute in, or none"));
+  Check(MustFeel(TEXT("array_turn"))&&MustFeel(TEXT("array_burst"))&&!MustFeel(TEXT("night_hush"))&&!MustFeel(TEXT("dish_lights"))&&!MustFeel(FString())&&FString(BeatWakeToast()).Contains(TEXT("drives")),
+   TEXT("WAKE-FOR-BEAT: only the array's own turn and burst wake a rest; never a background thing"));
+ }
+ {
+  // night 1's array log after a wake for the turn: a second sleep past its window does not lose it (until the evening after)
+  const TArray<FS47Happenings::FFirstBeat>& Beats=FS47Happenings::FirstBeatsFor(true);
+  const int32 Log=Beats.IndexOfByPredicate([](const FS47Happenings::FFirstBeat& B){return FCString::Strcmp(B.Id,TEXT("n1_array_log"))==0;});
+  FS47Happenings::FFirstTick T;T.Hour=27.;T.bNight1=true;
+  TArray<int32> Try,Over;
+  FS47Happenings::FirstPick(Beats,TSet<FString>(),T,Try,Over);
+  const bool bLost=Log>=0&&Over.Contains(Log)&&!Try.Contains(Log);
+  T.bWokeForBeat=true;FS47Happenings::FirstPick(Beats,TSet<FString>(),T,Try,Over);
+  const bool bKept=Log>=0&&Try.Contains(Log)&&!Over.Contains(Log);
+  T.Hour=FS47Happenings::FirstFoundUntil+.1;FS47Happenings::FirstPick(Beats,TSet<FString>(),T,Try,Over);
+  Check(bLost&&bKept&&Over.Contains(Log),TEXT("WAKE-FOR-BEAT: night 1's array log past its window is let go as before, but kept late after a wake for the turn, until the evening after"));
  }
  return OK;
 }

@@ -1806,6 +1806,12 @@ private:
  double WakeClock=0;
  bool bTestWake=false;
  bool WakeBefore(double Target,double& Out);
+ // WAKE-FOR-BEAT-20261127 (s47.tension.WakeForBeat): a rest at the station broken for a beat the player must feel (S47Tension::BeatWakeAt,
+ // FS47Happenings::MustFeelBetween): where it stops (false: it does not), this night's count of such wakes, the drives heard meanwhile.
+ bool BeatWakeBefore(double Target,double& Out,FString& OutId) const;
+ void StepBeatWake(double Dt);
+ int32 BeatWakeNight=0,BeatWakes=0;
+ double BeatMotorsLeft=-1;
  int32 CrossPoint=0; double CrossSample=0;
  bool bCrossRunning=false,bShowEarlierJobs=false;
  TArray<FJob> Work;
