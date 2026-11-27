@@ -1,6 +1,6 @@
 # UFO-historien over 30 netter
 
-**Status:** Under arbeid. Designforslag, ikke vedtatt og ikke bygget. **Gjelder:** Freeform, nettene 1–30 (april–mai 1986), historie, hendelser, alien-hierarki, jakt og bortføring. **Sist kontrollert:** 27. november 2026, mot koden på `claude/freeform-20261112` (e6003d51d, kodehenvisningene i 04, 09 og 10 mot e7e791950) og dokumentene som er nevnt i 01. Omskrevet som film samme dag etter fire kritikerrapporter.
+**Status:** Under arbeid. Designforslag, ikke vedtatt og ikke bygget. **Gjelder:** Freeform, nettene 1–30 (april–mai 1986), historie, hendelser, alien-hierarki, jakt og bortføring. **Sist kontrollert:** 27. november 2026, mot koden på `claude/freeform-20261112` (e6003d51d, kodehenvisningene i 04, 09 og 10 mot e7e791950) og dokumentene som er nevnt i 01. Omskrevet som film samme dag etter fire kritikerrapporter, og revidert igjen etter runde 2 (tre kritikere) og Toms svar runde 2.
 
 Tom bestilte 27. november en sammenhengende UFO-skrekkhistorie for alle 30 nettene. Spilleren skal begynne med tvetydige hendelser, finne mønstre og til slutt forstå nok til å ta vanskelige valg. Historien skal fortelles gjennom det spilleren gjør, ser, hører og dokumenterer.
 
@@ -64,13 +64,17 @@ Disse er hentet fra DECISIONS og koden. Ingen natt i denne mappa bryter dem.
 - Freeform er det eneste spillet. Reyes er forgjengeren som forsvant, og finnes bare som spor.
 - Skummelt ute fra mørket, uke for uke. Nærkontakt er sjelden før kl. 22 og kommer først fra natt 5. Ingen fare natt 1–4.
 - Bortføring ute fra natt 8, under tak og på SARO fra natt 15. **Alle bortføringer av spilleren går gjennom `FS47Taken::Gate`.** Høyst ett farlig møte per natt, to fra natt 22.
-- Ingen bortføring på et tegn spilleren ikke har lært: lyset som står over læres natt 17, og før det sier porten nei til det mønsteret ([09](09_JAKT_OG_BORTFORING.md#bortføringskalenderen)). Unntak: utfall E ved skjulet fra natt 5 (Tom 27. nov).
+- Ingen bortføring på et tegn spilleren ikke har lært (tegnporten, [09](09_JAKT_OG_BORTFORING.md#bortføringskalenderen)). I uke 2 kan spilleren tas ute, men bare når et lært tegn gikk foran: radioen drukner (natt 6), dronen melder (natt 10) eller tonen (natt 9). Lyset som står over læres natt 17 og brukes mot spilleren fra natt 18. Natt 17 er porten stengt for spilleren. Unntak: utfall E ved skjulet fra natt 5 (Tom 27. nov).
+- Etter en bortføring hviler porten i to netter (natta og natta etter, Tom 27. nov runde 2). Tellingen står på dørkarmen inn til kontrollrommet på SARO.
 - Hendelser venter på spilleren når de er meldt (d228). Dale gir ett oppdrag om gangen, på walkie eller telefon.
 - Spillet sier aldri hva de er, hvor de kommer fra eller hva de vil. Agendaen er for oss.
 - Ingen virkelige personers navn eller sitater i spillet. Virkelige saker er bare research med kilder.
 - Foreslåtte linjer på skjermen bruker ikke ordet «taken». Designteksten her kan beskrive bortføring rett ut.
 - Tallet 47 sies én gang i spillet: de 47 sekundene natt 30 (Tom 27. nov). «1947» teller ikke.
 - Dale er bare walkie og telefon. Temperamentet er en sint tysker, uten sitater fra virkelige personer.
+- Store natt runde 1–3 blir i måneden, på natt 13, 16 og 25, hver med egen form og jobb (Tom 27. nov runde 2). ROUTING 7 kommer dag 16, og del 4 etter rulleteksten. Reyes sier «Dale» én gang på båndet natt 27.
+- Ett TONIGHT-kort per natt, «STED · klokkeslett · ett verb». De rolige nettene 14, 21, 25 og 27 gir to spor, og spilleren velger. En glipp kommer igjen én gang, verre. Ukesak 1 er alltid natt 5. Dale er hovedkroken, men noen netter er det radio, CB, telex eller post (nattryggraden, ledens anbefaling, Tom kan overstyre).
+- Tonen betyr bare «lederen er her, de små stanser». Walkien har bare én betydning (jevnt sus: radioen drukner). Høyst én regel per natt, og tallene står bare i [09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne).
 - Bensinstasjonsmannen tas natt 17 og kan ikke reddes. Det landede fartøyet står ved Saucer Rock i uke 2. Plaza med Skyggemannen er ly natt 29. Ukesakene er skjulet (5), kirka (12), posten (18) og antennefeltet (26).
 - Bygg følger regelen om undersøkelse, sniking, jakt og flukt ([AGENTS.md](../../../../AGENTS.md#fast-regel-undersøkelse-sniking-jakt-og-flukt-i-bygg)).
 - Stjernehimmelen endres ikke.

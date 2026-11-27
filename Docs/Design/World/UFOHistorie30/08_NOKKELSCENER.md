@@ -9,7 +9,8 @@
 **Natt 17. Bensinstasjonen i Caliche.** Den som tas, er bensinstasjonsmannen (`attendant` [K: `H/S47Townsfolk.h:8`]). Han mistet tid 19. oktober 1985 [D: `H/S47LostNights.h`, webkode, ikke kontrollert for Freeform]. Laget kommer tilbake til den som er tatt før [F]. Det er grunnen til at det er ham. (`Refind` i koden er noe annet: et søk etter en spiller en kropp mistet av syne [K: `H/S47AlienProfile.h:84`].)
 
 **Logline:** spilleren ser en mann de har snakket med, gå ut under et lys som står stille, og så er plassen tom.
-**Bildet:** lyset som står stille over pumpetaket, og Marlene i dinervinduet som ser det samme.
+**Bildet:** han på den åpne plassen med klokka løftet mot lyset som står stille, og Marlene i dinervinduet som ser det samme.
+**Regelen i natt:** lyset står over før det tar.
 
 **Forarbeid:**
 - Natt 4 selger han spilleren film og blits. Klokka hans står på 23:40: «Quit on me last fall.» Han ber spilleren ikke stå under lysene [F].
@@ -24,8 +25,8 @@
 |---|---|---|---|
 | 1 | **Oppdage** | 1420 drukner i bærebølgen i 6–8 s (tegnet fra natt 6). Lysrørene under pumpetaket blafrer. Hundene i byen tier | `S47Omen`, `dogs_hush` [K]; radioutfall [NY-M, S] |
 | 2 | **Finne sikt** | Han snur skiltet til CLOSED og låser. Tre steder å se fra, se under | Stedet [K], plassering [F] |
-| 3 | **Lyset står over** | Et svakt lys står stille 15 m over pumpene i 20 s. Det lyser ikke ned. Det står bare. **GLANCE 8** tar blikket dit (1,5 s), bare før kameraet er løftet. Stillheten (Oz) faller over plassen | `FS47Taken` sitt «lyset står over» [K: `H/S47Taken.h:52–55`], brukt på en annen person [NY-M, M] |
-| 4 | **Han gjør feil** | Han ser opp, prøver døra han nettopp låste, og går ut på den åpne plassen bort fra taket. Lyset begynner å gå mot ham | Ny NPC-rutine [NY-I, M] |
+| 3 | **Lyset står over** | Et svakt lys står stille over pumpene. Det lyser ikke ned. Det står bare. **GLANCE 8** tar blikket dit, bare før kameraet er løftet. Stillheten (Oz) faller over plassen. Tallene står i [09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne) | `FS47Taken` sitt «lyset står over» [K: `H/S47Taken.h:52–55`], brukt på en annen person [NY-M, M] |
+| 4 | **Klokka går** | Klokka på håndleddet hans, som har stått på 23:40 siden i fjor, begynner å tikke. Han hører den, ser ned på den og går ut på den åpne plassen bort fra taket for å se opp, med klokka løftet mot lyset. Det er grunnen. Lyset begynner å gå mot ham. Natt 30 speiler det: hos ham gikk klokka, hos spilleren stopper den | Ny NPC-rutine og tikkelyd på håndleddet [NY-I, M] |
 | 5 | **Den bleke venter** | I mørket bak ismaskinen står en blek skikkelse lavt og ser på ham, ikke på lyset | Den bleke [K], plassering [F] |
 | 6 | **Bortført** | Lyset senker seg rundt ham. Lyden faller bort. Han løftes. Så er plassen tom | Presentasjonen fra `S47UfoPresentation` [K], på NPC [NY-I, M] |
 | 7 | **Lyset svarer** | Høyt oppe blinker et kort lys én gang (Cosmic, sambandet) | `S47Exposed` sin kropp [K], som et kort svar [F] |
@@ -49,25 +50,25 @@ Spilleren har 8–10 s mellom beat 3 og 6.
 | **Fotografere med blits** | Bedre bilde av den bleke | Den bleke jakter straks fra blitsens sted [K: `H/S47CameraKit.h:19–22`] |
 | **Blinke med lys og tute** | Lyset stanser i 5 s. Han snur seg mot spilleren | Oppmerksomheten opp [K: `H/S47Attention.h`]. Hive blir dristigere |
 | **Kjøre inn under taket** og åpne passasjerdøra | Han vil ikke inn. Lyset går ikke opp, og han tas uansett. Bilen og spilleren er nær nok til å bli sett | Den bleke har sett bilen. Spilleren er valgt (trinn 2) og får tegnene natt 19 sterkere [F] |
-| **Se på og gjøre ingenting** | Han tas | Skyld. Darlene sier om morgenen: «My sister saw your truck. She says you just sat there.» [F] |
+| **Se på og gjøre ingenting** | Han tas | Skyld. Darlenes ene samtale morgen 18 sier «She says your truck was there.» ([06](06_NETTER_11-20.md#natt-18-den-tomme-posten-ukesak-3)) |
 
 **Han tas alltid natt 17 (Tom 27. nov).** Ingen handling redder ham, og det finnes ingen utsatt bortføring. Det spilleren velger, er hva de har med seg etterpå.
 - Han er borte dag 18–20 og tilbake dag 21 kl. 08 [NY-M, S: 10 #25, `DaysAway` 3; i dag 2–4 dager, `P/S47Townsfolk.cpp:203`].
 - Ukesak 3 får sin person.
-- Han legger igjen en lapp til spilleren på disken om de var der: «You came. Thank you. It is still up there.» [F, ny tekst]. Lappen virker fordi spilleren har snakket med ham natt 4 og hørt ham natt 16.
+- Han legger ingen lapp igjen. Natt 21 gir han spilleren klokka uten et ord, og det må stå alene.
 
 ### Følger
 
 | For hvem | Hva som endres |
 |---|---|
-| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka, som fortsatt står på 23:40. Han sier ingenting [F] |
+| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka, som har gått siden lyset sto over ham. Han sier ingenting [F] |
 | **Stedet** | Telleverket på pumpe 2 har gått ett hakk (SCENEFORSLAG «Pumpetallet») [F]. En rund, tørr flekk i duggen på betongen. Pærene under taket er svidd |
-| **Byen** | De andre snakker om ham, og innringere på 1420 spør [K: `H/S47Townsfolk.h:16–17`]. Marlenes utsagn lagres som vitneutsagn [K: `H/S47Witness.h`]. Morgenen etter er det Darlene som sier det (dagvakt [K: `P/S47NpcTalk.cpp:183`]) |
+| **Byen** | De andre snakker om ham, og innringere på 1420 spør [K: `H/S47Townsfolk.h:16–17`]. Marlenes utsagn lagres som vitneutsagn [K: `H/S47Witness.h`]. Morgenen etter ringer Darlene SARO med det, én gang (dagvakt [K: `P/S47NpcTalk.cpp:183`]) |
 | **Etterforskningen** | Ukesak 3 natt 18 [K: `H/S47WeekCasePost.h`]. Spillerens bilde og Marlenes utsagn fra samme natt gir bekreftelse og en liten bonus [K: `H/S47Witness.h`]. Biten «It stood over him first» |
-| **Spilleren** | Trinn 2, valgt. `taught:over` er satt [NY-M, S: 10 #22]. Natt 19 kommer tegnene på SARO. Natt 20 kommer lyset over spilleren |
+| **Spilleren** | Trinn 2, valgt. `taught:over` settes ved beat 3, men porten er stengt for spilleren hele natt 17 og bruker tegnet først fra natt 18 [NY-M, S: 10 #22]. Natt 19 kommer tegnene på SARO. Natt 20 kommer lyset over spilleren |
 
 **Glipp:** spilleren er ikke i byen. Da skjer det utenfor synet. Morgenen etter:
-- Darlene: «My sister saw it. A light stood over the pumps for a while. Then it went down on him.» Det setter `taught:over`.
+- Darlenes ene samtale (morgen 18, [06](06_NETTER_11-20.md#natt-18-den-tomme-posten-ukesak-3)) setter `taught:over`.
 - Bensinstasjonen er stengt.
 - Ukesak 3 går som planlagt.
 
@@ -136,7 +137,7 @@ Ingen tekst på skjermen bruker «taken». Bruk «went», «gone», «it came do
 | **Før** | Den lille går mot siste sted. Den høye går inn, og fartøyet letter tidlig. Hive blir forsiktig («sett») [K: HIVE] | Ingen nærbilde. Ringen og fire merker står neste dag. Spilleren prøver en annen vei neste gang (Toms regel 3) |
 | **Etter, uten blits** | Spilleren har bildet, men har lengst vei hjem | Jakt gjennom søkket eller vasket. Valgt (trinn 2) |
 | **Etter, med blits** | Alle ser blitsen. Den lille jakter og den høye ser selv | Valgt. Natt 10 kommer den bleke (`Refind`) |
-| **Nådd på veien ut** | Ingen bortføring før natt 17 (over-porten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der. Spilleren må hente den om dagen. Eksponerte bilder beholdes [D: GAME_BIBLE regel 2] |
+| **Nådd på veien ut** | Ingen bortføring natt 9: tonen læres i natt, og de små tar aldri (tegnporten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der. Spilleren må hente den om dagen. Eksponerte bilder beholdes [D: GAME_BIBLE regel 2] |
 
 ### Veien ut
 
@@ -183,10 +184,10 @@ Dybdeskarphet trenger et dybdetrinn i `ViewLayer` [NY-M, S–M]. De andre finnes
 | Bildetype | Lyd |
 |---|---|
 | Snapp-zoom | Ett SIDEBAND FLARES-stikk, høyst ett per hendelse [K: `H/S47Sideband.h`] |
-| Skyv | Ingen stikk. Romlyden faller bort, og bare tonen fra kilden står igjen (Oz-stillhet) |
+| Skyv | Ingen stikk. Romlyden faller bort, og bare kildens egen lyd står igjen (Oz-stillhet). Ikke tonen: den betyr bare at lederen er her |
 | Dybdeskarphet | Ingenting. Stillheten er grepet |
 | FOV-støt | Lyden som utløste det |
-| Hodevend | Radioen eller walkien faller ut i 1 s [NY-M, S: radioutfall] |
+| Hodevend | Radioen faller ut i 1 s. Walkien brukes ikke, den har bare én betydning (jevnt sus når radioen drukner) [NY-M, S: radioutfall] |
 
 ### Reglene
 

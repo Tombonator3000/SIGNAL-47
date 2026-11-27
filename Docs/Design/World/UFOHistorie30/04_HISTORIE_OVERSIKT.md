@@ -41,7 +41,7 @@ Spilleren risikerer fire ting som vokser uke for uke:
 
 1. **Bevisene:** bildene, båndene og originalene i permen. Den bleke kan ta filmen (natt 12). Krabben kan ta det spilleren har beholdt (natt 23), og det må hentes der laget leter (natt 24).
 2. **Tryggheten på SARO:** lyset som følger bilen hjem, snur ved porten til og med natt 14. Natt 15 gjør det ikke.
-3. **Tiden og kroppen:** tapt tid, utstyr som blir liggende, og tellingen. Den tredje bortføringen gir utfallet Gone morgenen etter [K: `H/S47Predecessor.h:56`, `P/S47Predecessor.cpp:186`]. Merkene på linjehyttas dørkarm viser hvor nær spilleren er.
+3. **Tiden og kroppen:** tapt tid, utstyr som blir liggende, og tellingen. Den tredje bortføringen gir utfallet Gone morgenen etter [K: `H/S47Predecessor.h:56`, `P/S47Predecessor.cpp:186`]. Merkene på dørkarmen inn til kontrollrommet på SARO viser hvor nær spilleren er, ved siden av Reyes' tre på linjehytta.
 4. **Menneskene i Caliche:** bensinstasjonsmannen, som solgte spilleren blitsen natt 4, og Marlene, som skriver ned lysene og ser det samme som spilleren.
 
 ## Fire akter og vendepunktene
@@ -78,10 +78,10 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 
 - Strømmen går. Arrayet snur seg selv, uten GLANCE, som natt 1.
 - Lysene samles over skålene. Det laget kom for, lyser i arkivvinduet.
-- Bæreren står over skålene i **47 sekunder**. Tonen holder. Alle klokker stopper, også klokka fra bensinstasjonsmannen. Det er den eneste gangen tallet 47 står i spillet [D: Tom 27. nov]. «1947» teller ikke.
-- **Valget:** taket for månedens bilde, eller arkivet for å holde døra. Ikke begge. Blitsen lader ikke (regelen fra natt 9).
-- Så er det stille til daggry. I mørkerommet fremkaller spilleren. **Sluttbildet er spillerens eget fotografi.**
-- Dale ringer kl. 06. Earl er tilbake på 1420. Rulleteksten ruller når spilleren går ut i morgenlyset [D: FORSLAG skive 1b].
+- Bæreren står over skålene i **47 sekunder**. Tonen holder. Alle klokker stopper, også klokka fra bensinstasjonsmannen, som begynte å gå under lyset natt 17. Det er den eneste gangen tallet 47 står i spillet [D: Tom 27. nov]. «1947» teller ikke.
+- **Valget:** taket for månedens bilde, eller arkivet for å holde døra. Ikke begge. Valget finnes i alle utfall unntatt Gone ([07](07_NETTER_21-30.md#natt-30-de-drar)). Arkivvinduet vender mot skålene, så den som holder døra, ser bæreren gjennom glasset. Blitsen lader ikke (regelen fra natt 4 og 9).
+- Så er det stille til daggry. I mørkerommet fremkaller spilleren. **Sluttbildet er spillerens eget fotografi i badet.** Dale og Earl kommer som lyd mens bildet framkalles: telefonen i gangen, radioen svakt fra kontrollrommet. Det er slutten.
+- Rulleteksten ruller når spilleren går ut i morgenlyset [D: FORSLAG skive 1b]. Printeren er stikket.
 
 **Stikket etter rulleteksten:** printeren på SARO starter av seg selv og skriver ROUTING 7 punkt 4: nettene 1.–13. april ble «hentet i sin helhet fra operatøren før» [F: T5]. Spilleren skjønner at MERIDIAN visste om Reyes, og at kontrakten var et kjøp. Hva laget er, sies fortsatt ikke. I koden venter rulleteksten i dag på at punkt 4 er lest [K: `P/S47Predecessor.cpp:1739–1763`]. Rekkefølgen må snus [NY-M, S: 10 #18].
 
@@ -91,11 +91,13 @@ Det spilleren lærer som vitne, skal redde dem senere. Seks tegn bærer måneden
 
 | Tegn | Lært (reserve) | Brukt | Hvordan det hjelper |
 |---|---|---|---|
-| Radioen drukner før noe kommer (1420 og walkien) | Natt 6 (Earl natt 7) | Natt 16, 17, 20 | Sekunder, ikke minutter |
-| **Tonen:** lederen kommer, de små stanser | Hørt natt 5, forstått natt 9 (natt 12, 15) | Natt 12, 26, 29, 30 | Et vindu på 4–6 s |
-| Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2) | Natt 19, 23 | Bryt sikt innen 3 s |
-| Lyset står over stedet før det går | Natt 17 (Darlene 18, Dale 19) | Natt 20, 24, 30 | Vegg, avstand eller vente det ut [K: `H/S47Taken.h:52–55`] |
+| Radioen drukner før noe kommer (1420 og jevnt sus på walkien) | Natt 6 (Earl natt 7) | Natt 8–16 (varsler den bleke), 16, 17, 20 | Et forsprang |
+| **Tonen:** lederen er her, de små stanser. Bare det. Den høyes «merket deg» er stillhetsfallet | Hørt natt 5, forstått natt 9 (natt 12, 15) | Natt 12, 26, 29, 30 | Et kort vindu |
+| Dronen lyser hvitt og går: den bleke kommer | Natt 10 (uke 2) | Natt 11–16, 19 | Bryt sikten med en gang |
+| Lyset står over stedet før det går | Natt 17 (Darlene 18, Dale 19), virker fra 18 | Natt 20 (første gjenkjennelse), 24, 30 | Vegg, avstand eller vente det ut [K: `H/S47Taken.h:52–55`] |
 | Terrenget ved Saucer Rock | Natt 7, 9, 13 | Natt 24 | Den kjente omveien |
+
+**Tre klokkeslett er bevisste motiver:** 23:40 er bensinstasjonsmannens klokke (4, 16, 21, 30), 02:14 er lagets minutt (viltkameraet natt 4, båndet natt 27) og 03:10 er Dales time, da Reyes ringte ham siste gang (19, 27). Ingen andre scener bruker dem.
 | Lagets lys går rundt cryptidene | Natt 22 | Natt 29 | Kinoen som ly |
 
 Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08_NOKKELSCENER.md#glance-når-spillet-tar-blikket)) eller skrive en LEARNED-rad i notatboka. Neste gang må spilleren se det selv.
@@ -104,19 +106,19 @@ Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08
 
 | Person | Buen | Scenene |
 |---|---|---|
-| **Dale** (walkie og telefon) | Stiv → sårbar → borte → i live | Natt 1 «tell me they are still». Natt 6 båndet han spilte én gang. Natt 19 kl. 03:10 «Read me the sky». Natt 27 båndet. Natt 29 forsvinner han midt i en setning. Natt 30 kl. 06 «That is the night» |
-| **Bensinstasjonsmannen** | Spøker → redd → tatt → tom | Natt 4 klokka på 23:40 og «Don't stand under 'em». Natt 16 på 1420, «I close at ten». Natt 17 tatt. Natt 21 gir han spilleren klokka. Natt 30 stopper den i 47 s |
-| **Marlene** (natt) og **Darlene** (dag) | Den som skriver ned → det andre vitnet | Natt 11 servietten. Natt 17 blikket gjennom glasset. Dag 18 samme minutt. Natt 21 lista som peker på rom 6 |
+| **Dale** (walkie og telefon) | Stiv → sårbar → borte → i live | Natt 1 «tell me they are still». Natt 6 kjenner han igjen lyden og nevner båndet han spilte én gang. Natt 19 kl. 03:10 «Read me the sky». Natt 27 båndet. Natt 29 forsvinner han midt i en setning. Natt 30 ringer han mens bildet framkalles |
+| **Bensinstasjonsmannen** | Spøker → redd → tatt → tom | Natt 4 klokka på 23:40 og «Don't stand under 'em». Natt 16 på 1420, «I close at ten». Natt 17 tatt. Natt 21 gir han spilleren klokka, som går igjen. Natt 30 stopper den i 47 s |
+| **Marlene** (natt) og **Darlene** (dag) | Den som skriver ned → det andre vitnet | Natt 11 servietten. Natt 17 blikket gjennom glasset. Dag 18 Darlene ringer med søsterens minutt (én gang). Natt 21 ringer Marlene selv med lista som peker på rom 6 |
 | **Reyes** | Fravær → en venn av Dale | Kortene natt 22, båndet natt 27 (han sier «Dale» én gang), tellingen på tre |
-| **Ward og inspektøren** | Telex → har stått der du sov | Natt 16 kan han spørres. Natt 25 har han vært på SARO |
+| **Ward og inspektøren** | Telex → har stått der du sov | Dag 16 ROUTING 7. Natt 25 har inspektøren vært på SARO, og Dale vet ikke hvem |
 | **Earl** (1420) | Stemmen i bilen → borte → tilbake | Natt 6 drukner han. Natt 29 død luft. Natt 30 «Still here, folks» |
 | **Ortiz** | Et ark → en bil som venter | Natt 18 «UNIT 23 — not returned». Natt 25 lyser det over vogna. Natt 29 frontlysene |
 
 ## Hva som er fast, og hva som varierer
 
-- **Fast** (nattryggraden, [10 #21](10_KONTROLL.md#nye-mekanikker-og-nytt-innhold)): hver natt har én ledehendelse, én krok og én glipp. Nøkkelnettene er:
+- **Fast** (nattryggraden, [10 #21](10_KONTROLL.md#nye-mekanikker-og-nytt-innhold)): hver natt har én ledehendelse, ett TONIGHT-kort («STED · klokkeslett · ett verb», to spor på de rolige nettene 14, 21, 25 og 27), én regel og én glipp. En glippet hendelse kommer igjen én gang, verre, med NOW-raden «NOT SEEN · comes again». Nøkkelnettene er:
   - natt 1
-  - store natt (2 eller 3)
+  - store natt (2 eller 3), og runde 1–3 natt 13 (sett fra marken), 16 (hørt på 1420) og 25 (lyset som leter rundt vogna)
   - ukesakene natt 5, 12, 18 og 26
   - midtpunktet 15
   - vitnet 17

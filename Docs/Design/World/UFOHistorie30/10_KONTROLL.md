@@ -1,49 +1,51 @@
 # 10 Kontroll: henger det sammen?
 
-**Status:** Under arbeid. **Gjelder:** historien i 04–09 etter filmomskrivingen 27. november. **Sist kontrollert:** 27. november 2026.
+**Status:** Under arbeid. **Gjelder:** historien i 04–09 etter filmomskrivingen og revisjonen etter runde 2, 27. november. **Sist kontrollert:** 27. november 2026.
 
-Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte scener), en skrekkspilldesigner (ekte valg med innsats), en kontinuitetsredaktør (33 funn mot koden) og en førstegangsspiller (klarhet og lyst). Rapportene ligger i `~/scratch-bm/story30-critics-20261127/` (`film.md`, `gameplay.md`, `continuity.md`, `player.md`). Planen for nattryggraden ligger i `~/scratch-bm/night-spine-20261127/PLAN.md` (heretter **PLAN**). Denne fila viser poengene som skal slås, hva som er rettet, og hva som gjenstår.
+Fire kritikere leste første utkast 27. november: en filmregissør (iscenesatte scener), en skrekkspilldesigner (ekte valg med innsats), en kontinuitetsredaktør (33 funn mot koden) og en førstegangsspiller (klarhet og lyst). Rapportene ligger i `~/scratch-bm/story30-critics-20261127/` (`film.md`, `gameplay.md`, `continuity.md`, `player.md`). Planen for nattryggraden ligger i `~/scratch-bm/night-spine-20261127/PLAN.md` (heretter **PLAN**). Tre av dem (film, spill, førstegangsspiller) leste den omskrevne teksten i runde 2 (`film-r2.md`, `gameplay-r2.md`, `player-r2.md`). Denne fila viser poengene som skal slås, hva som er rettet, og hva som gjenstår.
 
 ## Per natt: funksjon og poeng å slå
 
-**Poeng i første utkast:** Film = filmkritikerens karakter (snitt 5,9). Spill = skrekkspilldesignerens karakter for ekte valg med innsats (snitt 5,0). K og L = førstegangsspillerens klarhet og lyst til å spille neste natt (snitt 4,8 og 6,9). Alle 1–10.
+**Poeng etter runde 2 (27. nov):** Film = filmkritikeren (snitt 7,3, runde 1 5,9). Spill = skrekkspilldesigneren, ekte valg med innsats (snitt 5,7, runde 1 5,0). K og L = førstegangsspillerens klarhet og lyst (snitt 6,8 og 7,3, runde 1 4,8 og 6,9). Alle 1–10. Rapportene: `film-r2.md`, `gameplay-r2.md`, `player-r2.md`.
 
-**Mål** er poengene neste kritikerrunde skal gi, minst, som Film/Spill/K. Ingen natt under 6 i film og K. Rolige netter kan ligge på 4 i spill, men aldri lavere.
+**Mål for runde 3: 10 hos alle kritikere, hver natt** (film, spill, K og L). Poengene under er det runde 2 ga teksten *før* revisjonen samme dag. Kolonnen «Rettet etter runde 2» er det som er gjort for å nå målet. **Regel** er nattas ene regel (høyst én, tallene står i [09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)).
 
-| Natt | Tittel nå | Type | Film | Spill | K | L | Mål | Hva skal løfte den |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Én linje | Observasjon | 7 | 3 | 4 | 7 | 8/5/7 | Dales avtale 00:40, kuttet figur, glipp kommer igjen natt 2 |
-| 2 | Store natt | Observasjon | 7 | 3 | 3 | 5 | 7/4/7 | Kortet med tid, mikroløftet når store natt er natt 3 |
-| 3 | Etterdønning | Etterforskning | 4 | 3 | 5 | 4 | 6/4/7 | Stolen som er snudd mot vinduet |
-| 4 | Låsen og kalven | Etterforskning | 4 | 5 | 5 | 5 | 7/6/7 | Bensinstasjonsmannen og klokka, slaget fra innsiden, TOMORROW-raden |
-| 5 | Skjulet | Nærkontakt | 8 | 7 | 6 | 9 | 9/7/7 | Tonen, GLANCE flyttet før faren, kalven borte |
-| 6 | Hva var det jeg så? | Tolkning | 5 | 3 | 4 | 6 | 7/5/7 | Walkien drukner også, LEARNED-raden, Dales bånd plantet |
-| 7 | Noe bærer kalven | Observasjon | 5 | 4 | 3 | 4 | 7/5/7 | Dales oppdrag, kalvekjeden, reserve ved SARO-gjerdet |
-| 8 | Kalven | Etterforskning | 5 | 5 | 5 | 6 | 7/5/7 | Kalven betaler, ett nytt ord i stedet for fire |
-| 9 | Saucer Rock | Nærkontakt | 9 | 9 | 5 | 9 | 9/9/7 | Sirkelen sier «LOOK FOR», tonen forklart, porten hjem |
-| 10 | Øynene melder | Nærkontakt | 6 | 6 | 5 | 7 | 8/7/7 | Meldingen synlig (hvitt, rett linje, 5–10 min), 3 s til å bryte sikt |
-| 11 | Klokka i kirka | Observasjon | 5 | 3 | 4 | 5 | 7/4/7 | Marlene og servietten, klokka ringer igjen 02:00 |
-| 12 | Kirka | Nærkontakt | 7 | 6 | 6 | 8 | 8/8/7 | Tonen er betaling, filmen kan tas, jakten kan feile |
-| 13 | Ett sett går ut alene | Tolkning | 3 | 3 | 5 | 5 | 6/5/7 | Sporet lærer vasket, store natt runde 1 |
-| 14 | Hånden på vinduet | Rolig | 3 | 4 | 4 | 6 | 8/4/7 | Avtrykket i duggen, den slitte låsen, siste gang lyset snur |
-| 15 | Lyset utenfor huset | Nærkontakt | 8 | 7 | 5 | 9 | 9/8/7 | Porten hjem brytes, ROUTING 7 flyttet ut |
-| 16 | Solgt | Etterforskning | 5 | 3 | 4 | 6 | 7/5/7 | ROUTING 7, han drukner midt i setningen, «I close at ten» |
-| 17 | Vitnet | Nærkontakt | 9 | 6 | 6 | 10 | 10/7/8 | Vi kjenner ham, Marlene i vinduet, kroken fra ham selv |
-| 18 | Den tomme posten | Etterforskning og nærkontakt | 6 | 7 | 5 | 8 | 8/7/7 | Utescene på forplassen, én linje på blokka, tegnet brukes |
-| 19 | Du er neste | Tolkning | 6 | 5 | 4 | 5 | 8/6/7 | Dale 03:10, synlige trinn, forberedelse med tilbakemelding |
-| 20 | Lyset over spilleren | Nærkontakt | 8 | 8 | 6 | 9 | 9/8/7 | Inne-varianten er ikke en ny beleiring, reserve for 17 |
-| 21 | Klokka | Rolig | 3 | 3 | 5 | 5 | 7/4/7 | Klokka i hånda, Marlenes liste som krok |
-| 22 | Rom 6 | Etterforskning | 6 | 4 | 5 | 8 | 8/5/7 | Skyggen mens man leser, ett kort, Plaza plantet |
-| 23 | Det de vil ha | Nærkontakt | 5 | 4 | 4 | 6 | 7/7/7 | Det tapte må hentes der de leter, SARO-veggen som bytte |
-| 24 | Omringet | Nærkontakt | 7 | 8 | 5 | 8 | 8/8/7 | Personlig krok, bilen omringet i stedet for død |
-| 25 | Inspektøren har vært her | Etterforskning | 2 | 2 | 4 | 4 | 7/4/7 | Paranoia i stedet for papir, store natt over vogna |
-| 26 | Antennefeltet | Nærkontakt | 8 | 7 | 6 | 9 | 9/7/7 | Nordic borte, grønt lys over driftsbygget, tonen gir vinduet |
-| 27 | Båndet | Rolig | 6 | 2 | 6 | 7 | 8/4/8 | Alltid natt 27, nytt: 02:14 fra varden og «Dale» |
-| 28 | Varden | Etterforskning og nærkontakt | 8 | 6 | 4 | 8 | 9/7/7 | Ett vilkår, mer for den som gjorde mer, bildene side om side |
-| 29 | Alt er tapt | Nærkontakt | 5 | 7 | 5 | 8 | 9/8/7 | Død luft, Dale borte, frontlysene på vogn 23 |
-| 30 | De drar | Alt | 7 | 4 | 7 | 10 | 9/8/8 | Valget tak eller arkiv, klokkene stopper, eget bilde ved daggry |
+| Natt | Tittel | Type | Film R2 | Spill R2 | K R2 | L R2 | Mål | Regel | Rettet etter runde 2 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Én linje | Observasjon | 8 | 4 | 6 | 8 | 10 | Hendelser venter | Ett kort (vinduet 00:40). Valg: bli ved låven for bedre bilde eller rekke vinduet. Dales regellinje «It waits for you» |
+| 2 | Store natt | Observasjon | 7 | 4 | 5 | 6 | 10 | Når alt blir stille, se opp | Ett sted på kortet. Mikroløftet får et lys over vindmølla. Natt 1-glippen kommer 00:38 |
+| 3 | Etterdønning | Etterforskning | 6 | 4 | 7 | 6 | 10 | Lysene holder avstand | Posten ved veien gir grunnen til å gå ut. Stolen og dronene i samme bilde. Ingen valgt-følge før natt 8 |
+| 4 | Låsen og kalven | Etterforskning | 7 | 5 | 6 | 7 | 10 | Ingen blits nær det | Ett kort med tid. Han sender spilleren til låsen. Viltkameraet har en pris. Dale «Never near it» |
+| 5 | Skjulet | Nærkontakt | 9 | 7 | 8 | 9 | 10 | Snur det hodet, vær stille | Reserve natt 7, verre. Tonen bare ved bristen, stillhetsfallet for den høye. Dale «be still» |
+| 6 | Hva var det jeg så? | Tolkning | 6 | 4 | 5 | 6 | 10 | Radioen drukner før noe kommer | Én tråd. Morgen to linjer. Vindmølla som bilde. Dales bånd med grunn. Valg: nå eller kald ring |
+| 7 | Noe bærer kalven | Observasjon | 7 | 4 | 7 | 5 | 10 | Ingen ny | Valg: gå ut av bilen i mørket etter sporet (øremerket). Rommer skjulets reserve |
+| 8 | Kalven | Etterforskning | 7 | 5 | 7 | 6 | 10 | Løping høres | Morgen én kanal. Kortet før 19:00, skumring. Tegnporten med drukning. Lykta som pris |
+| 9 | Saucer Rock | Nærkontakt | 9 | 9 | 7 | 9 | 10 | Tonen: lederen er her | Kortet med ett verb. Ingen bortføring på lærenatta |
+| 10 | Øynene melder | Nærkontakt | 7 | 7 | 5 | 7 | 10 | Dronen som lyser hvitt, melder | Ett kort, ett sted. Mørkerommet som prolog. Hakket i mesaen. Stirreregelen flyttet til 19 |
+| 11 | Klokka i kirka | Observasjon | 7 | 3 | 7 | 6 | 10 | Det du åpner, merker de | Sidedøra: se eller åpne, `church_peeked` gjør natt 12 vanskeligere. Darlene ut |
+| 12 | Kirka | Nærkontakt | 8 | 8 | 8 | 8 | 10 | Ingen ny (tonen betaler) | Lederen alltid sendt. Inngangen avhenger av natt 11 |
+| 13 | Ett sett går ut alene | Tolkning | 5 | 4 | 8 | 6 | 10 | Tid teller: vinden tar sporene | Skumring. Gips eller følge. Sporet peker hjem. Store natt runde 1 på linja. Dale avslører ikke |
+| 14 | Hånden på vinduet | Rolig | 7 | 5 | 7 | 6 | 10 | Det du stenger, holder | To spor. Låsen gir ulik følge natt 15 og 23 |
+| 15 | Lyset utenfor huset | Nærkontakt | 9 | 8 | 7 | 9 | 10 | Lys av og stille, så går han | Kort med tid. Tall flyttet til 09. Hvile 15–16 |
+| 16 | Solgt | Etterforskning | 6 | 5 | 6 | 7 | 10 | Klokkene stopper der det har vært | Én tråd: han på 1420, 23:40, runde 2 over Caliche. Morgen én linje. Sabotasjen til 19 |
+| 17 | Vitnet | Nærkontakt | 9 | 7 | 8 | 10 | 10 | Lyset står over før det tar | Klokka hans tikker under lyset, så han går ut. Porten stengt for spilleren. Lappen kuttet |
+| 18 | Den tomme posten | Etterforskning og nærkontakt | 7 | 8 | 7 | 8 | 10 | Den som raker, hører | Ikke lyset over. Den bleke raker og snur seg for lyd. Darlene én gang, én kanal |
+| 19 | Du er neste | Tolkning | 7 | 5 | 7 | 6 | 10 | Stirreregelen | Tegnene i rekkefølge mot Dale 03:10. Sabotasjen som valg. Synlig nedgang i valgt |
+| 20 | Lyset over spilleren | Nærkontakt | 9 | 8 | 5 | 9 | 10 | Ingen ny | Kort uten fasit. Første gjenkjennelse. Forberedelsen natt 19 synes inne |
+| 21 | Klokka | Rolig | 7 | 3 | 7 | 6 | 10 | Ingen ny | To spor: lista eller rom 6 kl. 01:05. Marlene ringer selv |
+| 22 | Rom 6 | Etterforskning | 7 | 5 | 7 | 8 | 10 | Lagets lys går rundt Plaza | Mørkleggingen som kjøreopptakt. Tall til 09 |
+| 23 | Det de vil ha | Nærkontakt | 6 | 7 | 6 | 7 | 10 | Krabben kommer for ting | Krabben tar bildet fra veggen. Holde døra eller fotografere. Melding og den bleke kuttet |
+| 24 | Omringet | Nærkontakt | 7 | 8 | 7 | 8 | 10 | Terrenget er veien ut | Kveg foran, lys bak. Personlig krok alltid. Krabben og den bleke kuttet |
+| 25 | Inspektøren har vært her | Etterforskning | 6 | 3 | 6 | 5 | 10 | Ingen ny | To spor: dekksporene til vogna før 19:00 eller taket 02:00 (runde 3). Dale redd |
+| 26 | Antennefeltet | Nærkontakt | 8 | 7 | 7 | 9 | 10 | Ingen ny (tonen) | Grunn til å krysse: loggen og 026-skålen |
+| 27 | Båndet | Rolig | 7 | 3 | 8 | 7 | 10 | Ingen ny | To spor. Telefonen ved vinduet har en pris. «Dale» én gang. Kjente lyder peker til varden. 02:14 og 03:10 som motiv |
+| 28 | Varden | Etterforskning og nærkontakt | 8 | 7 | 8 | 8 | 10 | Der observatøren ser, leter de | Tall ut av scenen. Sett natt 27 gir tidligere blek |
+| 29 | Alt er tapt | Nærkontakt | 8 | 7 | 6 | 8 | 10 | Død luft: ingen varsler deg | Geografien: Plaza på vei ut, linjehytta eller bilen ved vogna. Valget bildet eller bilen. Tellingen på SARO |
+| 30 | De drar | Alt | 8 | 7 | 8 | 10 | 10 | Klokkene stopper under det | Én slutt i badet. Arkivvinduet mot skålene. Valget også ved Closed. Taket gir aldri Gone |
 
-Vekslingen holder: aldri tre nærkontaktnetter på rad før uke 4. Tolknings- og rolige netter følger etter topper (6, 13, 14, 19, 21, 27). De to hvilenettene rundt natt 20 og natt 26 er nå ulike: 19 er Dales samtale og 21 er klokka, 25 er paranoia og 27 er båndet. Uke 4 er tettest, som FORSLAG vil.
+**Snitt runde 2:** film 7,3, spill 5,7, K 6,8, L 7,3. **Lavest i runde 2:** film 13 (5); spill 11, 21, 25, 27 (3); K 2, 6, 10, 20 (5); L 7, 25 (5). Alle disse er skrevet om over.
+
+Vekslingen holder: aldri tre nærkontaktnetter på rad før uke 4. Tolknings- og rolige netter følger etter topper (6, 13, 14, 19, 21, 27). De rolige nettene 14, 21, 25 og 27 gir to spor, så spilleren eier teorien. Store natt kommer fire ganger (2/3, 13, 16, 25), men hver gang med egen form: søylen (2/3), søylen på sporets linje sett fra marken (13), stigningen over Caliche hørt på 1420 (16) og lyset som leter rundt vogna (25). Uke 4 er tettest, som FORSLAG vil.
 
 ## Prøven med Toms tre spørsmål
 
@@ -116,7 +118,52 @@ Og et fjerde for kroken: «Hvor skulle du i natt, og hvordan visste du det?»
 
 **Løst** = rettet i historien eller gitt en kodeneed i lista under. **Delvis** = rettet i tekst, men avhenger av noe som ikke er bestemt. **Gjenstår** = ikke rettet, med grunn.
 
-### Kontinuitet (`continuity.md`)
+### Runde 2 (`film-r2.md`, `gameplay-r2.md`, `player-r2.md`)
+
+Revidert 27. november etter tre kritikere og Toms svar runde 2. **Løst** = skrevet inn i 05–09. **Kode** = krever punktet i lista under.
+
+| Funn (kritiker) | Status | Hvor |
+|---|---|---|
+| Natt 18 bruker «lyset står over» og stjeler natt 20 (film) | **Løst:** faren er den bleke som raker og snur seg for lyd. Natt 20 er første gjenkjennelse | 06, 09 |
+| Natt 17: hvorfor går han ut (film) | **Løst:** klokka hans begynner å tikke under lyset. Notatet «han gjør feil» og lappen er kuttet | 06, 08 |
+| Natt 13 er en dagscene uten nerve, Dale avslører (film, spill) | **Løst:** skumring, vinden tar sporene (gips eller følge), sporet peker hjem, store natt runde 1 på linja, Dale sier bare «before the wind does» | 06 |
+| Store natt fire ganger (film: kutt 1 og 2) | **Tom bestemte: blir.** Gjort ulike med egen jobb hver (13, 16, 25) | 06, 07, 04 |
+| Natt 6, 16, 22, 24 har for mange tråder (film) | **Løst:** én tråd hver | 05, 06, 07 |
+| For mange tallregler (film) | **Løst:** én regel per natt, tallene i [09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne) | 05–09 |
+| 23:40, 02:14 og 03:10 gjentas (film) | **Løst:** 23:40 bare hans klokke, rom 6 er 01:05. 02:14 og 03:10 er bevisste motiver, sagt i teksten | 04–07 |
+| Darlene «my sister» fire ganger (film) | **Løst:** én gang, morgen 18 | 06, 08 |
+| Natt 30 har seks haler, arkivspilleren ser ikke de 47 s (film) | **Løst:** slutten er badet, Dale og Earl som lyd mens bildet framkalles. Arkivvinduet vender mot skålene | 07, 04 |
+| Natt 29 geografi (film) | **Løst:** Plaza på vei ut, linjehytta eller bilen ved vogna, «bildet eller bilen» | 07, 09 |
+| Natt 27 vinden kan ikke høres (film) | **Løst:** ferista, kveget og vindmølla fra natt 6 i suset | 07 |
+| Tonen har to betydninger (spill H) | **Løst:** tonen = lederen er her. Den høyes merket = stillhetsfallet | 03, 05, 08, 09, #32 |
+| Natt 17 port motsagt mellom 06 og 09 (spill H) | **Løst:** stengt hele natt 17, `taught:over` virker fra 18 | 06, 08, 09 |
+| Kortet sier svaret natt 20 og 10 (spill) | **Løst:** «watch the sky», Dales linje bare uten `taught:over`. Natt 10 «check dish 3» | 05, 06 |
+| Walkien bærer tre ting (spill) | **Løst:** bare jevnt sus når radioen drukner | 03, 08, 09 |
+| Tellingen står på feil sted (spill) | **Løst:** dørkarmen inn til kontrollrommet på SARO | 04, 05, 07, 09, #13 |
+| Gone på taket natt 30 (spill) | **Løst:** taket gir alltid `TakenGlimpse` uten merke | 07, 09, #55 |
+| Natt 19 → 20 tilbakemelding motsagt (spill) | **Løst:** inne: låst dør rører seg ikke, ulåst prøves én gang | 06, 09 |
+| Fire netters hvile gjør toppnetter falske (spill) | **Løst (Tom):** to netter | 05–09, #49 |
+| Valgt-nedgang uten tegn (spill) | **Løst:** tegnene går tilbake med NOW-rad, og sendte originaler gir ett trinn ned | 09, 06, #28 |
+| Natt 24 uten personlig krok når døra ble holdt (spill) | **Løst:** krabben mister alltid noe i ringen | 07 |
+| Natt 12 avhenger av sjanse (spill) | **Løst:** Hive sender alltid lederen i ukesakene | 03, 06 |
+| Natt 26 mangler grunn til å gå ut (spill) | **Løst:** arrayloggen og 026-skålen | 07 |
+| Natt 3 gir trinn 1 før regelen (spill) | **Løst:** ingen valgt-følge før natt 8 | 05 |
+| Ekte valg på 1, 6, 7, 11, 13, 21, 25, 27 (spill) | **Løst** med gameplay-r2 sine rettinger | 05–07 |
+| Rolige netter: to spor (spill) | **Løst:** 14, 21, 25, 27. Sporet som ikke tas, kommer én gang igjen, verre | 06, 07, #47 |
+| Uke 2: ute bortføring med lært tegn (Tom) | **Løst:** tegnporten | 05, 09, #22 |
+| Kortformatet holdes ikke (spiller) | **Løst:** ett kort, ett sted, ett klokkeslett, ett verb hver natt (rettet 1, 2, 3, 4, 6, 10, 20, 29) | 05–07 |
+| Morgenene 6, 8, 16, 18 er tunge (spiller) | **Løst:** høyst to linjer, én kanal | 05, 06 |
+| Natt 5 uten reserve (spiller) | **Løst:** natt 7, verre, uten å miste tonen | 05 |
+| NOW «NOT SEEN · comes again» (spiller) | **Løst** | 05–07, #40 |
+| Regler ikke forklart i spillet (spiller) | **Løst:** Dales tre linjer natt 1, 4 og 5 | 05 |
+| Dagscener (film: 3, 4, 8, 13, 14, 25) | **Delvis:** 3, 8 og 13 er flyttet til skumring. 4, 14 og 25 er dag med vilje (forberedelse, morgenspor, inspektøren) | 05–07 |
+| Bilen i fart gir fulle bilder (spill) | **Gjenstår:** bør gi uskarpt bilde i fart. Ikke skrevet inn | #29 |
+| Spilleren kan ikke lokke lederen fram (spill #3) | **Gjenstår:** regel 6 er Hives verktøy, ikke spillerens | 03 |
+| Lesbarheten av NOW, TOMORROW og LEARNED første gang (spiller) | **Gjenstår:** trenger en kort introduksjon i FirstHour | #21 |
+
+### Runde 1
+
+#### Kontinuitet (`continuity.md`)
 
 | # | Alvor | Funn | Status | Hvor |
 |---|---|---|---|---|
@@ -155,7 +202,7 @@ Og et fjerde for kroken: «Hvor skulle du i natt, og hvordan visste du det?»
 | 32 | L | ROUTING 7 del 4 og rulleteksten | **Løst med kode:** del 4 etter rulleteksten | 04, 07, #18 |
 | 33 | L | Plaza-tilflukt ikke fast | **Løst med kode:** sidedøra åpen, Skyggemannen tidligst 03 | 07, 09, #37 |
 
-### Film (`film.md`)
+#### Film (`film.md`)
 
 | Funn | Status | Hvor |
 |---|---|---|
@@ -177,7 +224,7 @@ Og et fjerde for kroken: «Hvor skulle du i natt, og hvordan visste du det?»
 | Kalven (2), bensinstasjonsmannen (3), Marlene (4), Dale (5), porten hjem (6), hånden på vinduet (7), inspektøren (8), alt er tapt (9), finalen (10) | **Løst** alle ti | 05–07 |
 | Marlene natt 10 | **Endret:** flyttet til natt 11, der spilleren uansett er i Caliche | 06 |
 
-### Skrekkspilldesign (`gameplay.md`)
+#### Skrekkspilldesign (`gameplay.md`)
 
 | # | Forbedring | Status | Hvor |
 |---|---|---|---|
@@ -198,7 +245,7 @@ Og et fjerde for kroken: «Hvor skulle du i natt, og hvordan visste du det?»
 | Funn 2 | Valg som ikke koster: 12, 23, 30 | **Løst:** filmen (12), det tapte i ringen (23), tak eller arkiv (30). Natt 17 står som Tom vedtok | 06, 07 |
 | Funn 4 | Natt 1–4 trenger oppfattet fare | **Løst:** stolen (3), slaget i låsen (4), hundene (2) | 05 |
 
-### Førstegangsspiller (`player.md`)
+#### Førstegangsspiller (`player.md`)
 
 | # | Forbedring | Status | Hvor |
 |---|---|---|---|
@@ -310,7 +357,7 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 10 | Saucer Rock-terreng: einerkant, søkk, vasket | NY-I | M | 9, 13, 24 | Høydedata, `S47Flora` |
 | 11 | Dales bånd og Reyes' stemme (designet, ingen klon) | NY-I | M | 6, 27 | `UsePhone`, `dale_de_design` |
 | 12 | Varden natt 28: ett vilkår, Nordic på 40 m | NY-M | S | 28 | `S47Cairn` (i dag nettene 8–21), `r6_photo` |
-| 13 | Lappen i egen hånd og merkene på dørkarmen | NY-M | S | Hver bortføring | `SafeAt`, notatboka, linjehytta |
+| 13 | Lappen i egen hånd og merkene på dørkarmen inn til kontrollrommet på SARO (Reyes' tre på linjehytta) | NY-M | S | Hver bortføring | `SafeAt`, notatboka, SARO, linjehytta |
 | 14 | Søke-logglinje | NY-M | S | 9, 17, 20 | `S47FieldChase` |
 | 15 | Blitsen lader ikke nær fartøyet | NY-M | S | 9, 30 | `S47CameraKit`, `S47GearFlicker` |
 | 16 | Ward kan spørres (T4) | NY-M | S | 16, 25 | Ward-emner, SARO-KNOWS |
@@ -319,7 +366,7 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 19 | Nye replikker: Dale, Earl, bensinstasjonsmannen, Marlene/Darlene, Alderete (ca. 35 linjer) | NY-I | S–M | 1–30 | Tekstkøen, stemmebankene |
 | 20 | Skyggekort i rom 6, kalv for viltkameraet, krabbe med bør | NY-I | S hver | 4, 7, 22 | `S47TrailCamera`, `S47RoadGlimpse` |
 | 21 | **Nattryggraden med TONIGHT-kortet** (PLAN skive 1–2): én ledehendelse, krok, glipp og `carry` per natt, ukesak 1 låst til natt 5 | NY-M | S–M | Alle | `director.json` `nights`, `S47NightSpine`, `FDaleAsk`, `PointAt`, `S47EventsWait` |
-| 22 | **Over-porten** (`taught:over`): ingen `BeginOver` mot spilleren og ingen lys over ved `figure_near` før tegnet er lært | NY-M | S | 8–17 | `FS47Taken::Gate`, `figure_near` (`H/S47Happenings.h:62–63`) |
+| 22 | **Tegnporten** (`taught:drown`, `taught:report`, `taught:tone`, `taught:over`): lagets bortføring ute bare etter et lært tegn i samme møte; ingen `BeginOver` mot spilleren og ingen lys over ved `figure_near` før natt 18 | NY-M | S | 8–30 | `FS47Taken::Gate`, `figure_near` (`H/S47Happenings.h:62–63`) |
 | 23 | `ES47Taker::Pale` i stedet for Roswell i lagets terninger | NY-M | S | 17–30 | `H/S47Taken.h:12`, `RoswellTerms` |
 | 24 | «Noen har vært der» ved retur, med stolen | NY-M | S | 3, 15 | `S47SaroDisturbed` (TOM-1127-10) |
 | 25 | Tvungen `Vanish("attendant")` natt 17, `DaysAway` 3, ingen annen `Vanish` 10–16, posten låst til 18 | NY-M | S | 16–21 | `FS47Townsfolk` (`:203`, `:403`), `FS47WeekCasePost` |
@@ -328,27 +375,36 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 | 28 | Valgt-trinnet med synlige tegn og nedgang | NY-M | S–M | 3–30 | `S47Attention`, Hive-minnet, `S47Trouble` (dashklokka), `S47SaroDisturbed` |
 | 29 | Bildeverdi etter avstand, nytt tegn, avtagende verdi, NEW/SEEN BEFORE | NY-M | S–M | Alle med motiv | `S47PhotoLoop`, `PayAtOps`, `EvidenceStanding` |
 | 30 | Søvn, SARO-sitting og F10-regler | NY-M | S–M | 15–30 | `WakeForBeat`, `Gate`, standing, F10 `carry` |
-| 31 | Glipp kommer én gang igjen, verre (1 → 2, 9 → 10, 20 → ≤ 24, 28 → 29) | NY-M | M | 1, 9, 20, 28 | Nattryggraden, stedskatalogen |
-| 32 | **Tonen:** lederens lydmotiv, tre avstander, utløst av lederen innen 40 m | NY-I + NY-M | S | 5, 9, 12, 15, 26, 29, 30 | `S47Sideband`, `FS47TallOne` |
+| 31 | Glipp kommer én gang igjen, verre (1 → 2, 5 → 7, 9 → 10, 20 → ≤ 24, 28 → 29, og sporene som ikke tas på rolige netter) | NY-M | M | 1, 5, 9, 14, 20, 21, 25, 27, 28 | Nattryggraden, stedskatalogen |
+| 32 | **Tonen** (bare «lederen er her») og **stillhetsfallet** (den høye har merket deg). Walkien bare jevnt sus | NY-I + NY-M | S | 5, 9, 12, 15, 26, 29, 30 | `S47Sideband`, `FS47TallOne` |
 | 33 | Porten hjem: lyset følger bilen og snur ved SARO-porten natt 9–14, ikke natt 15 | NY-M | S | 9–15 | `dusk_orb`, lysdronene |
 | 34 | Den bleke tar filmen (rullen med alt som ikke er fremkalt) | NY-M | S | 12 | `S47Album`, `S47Darkroom` |
 | 35 | Krabbens bytte legges i landingsringen, og SARO-veggen som bytte | NY-M | S | 23, 24 | `P/S47AgendaOriginals.cpp`, TOM-1127-17 |
 | 36 | Klokkestopp i 47 s (veggklokka, dashklokka, klokka i inventaret) | NY-M | S | 30 | `S47Trouble`, inventaret |
 | 37 | Plaza natt 29: sidedøra åpen, Skyggemannen tidligst 03 | NY-M | S | 29 | `H/S47ShadowMan.h` |
-| 38 | Død luft på 1420 og walkien | NY-M | S | 29 | `S47RadioShows` |
+| 38 | Død luft på 1420 | NY-M | S | 29 | `S47RadioShows` |
 | 39 | Håndavtrykk på glass (decal) og sporene under vinduet | NY-I | S | 14 | Sporsett (d225) |
-| 40 | Notatbokas LEARNED-rad og QUIET NIGHT-rad | NY-M | S | 6, 10, 14, 17, 21, 27 | Notatboka NOW, `S47Ambience` |
+| 40 | Notatbokas LEARNED-rad, QUIET NIGHT-rad og NOW-radene «NOT SEEN · comes again» og valgt-nedgangen | NY-M | S | 6, 10, 14, 17, 21, 27 | Notatboka NOW, `S47Ambience` |
 | 41 | `S47ArrayShot` løst fra Story-klokka | NY-M | S | 1 | `H/S47ArrayShot.h` |
 | 42 | Sirkelen svarer: «LOOK FOR», nålen mot målet | NY-M | S | 8, 9 | `S47Places.cpp` (`StepNeedle`, `JudgeTrip`, TOM-1127-12) |
 | 43 | Avreisen senest 04:00 | NY-M | S | 30 | `LeaveToH` |
 | 44 | Tekstkø: én kanal om gangen | NY-M | S–M | Alle | Toasts, Dale-undertekst, venstre logg (TOM-1127-19) |
 | 45 | Antennefeltet som ukesak 4 | NY-M + NY-I | L | 26 | Ukesakens maskin, driftsbygget |
-| 46 | Dronen melder synlig: hvitt i 3 s, rett linje, den bleke fra den retningen innen 5–10 min | NY-M | S | 10, 19, 23 | `S47DuskOrb`, `S47ArrayOrbs`, `Refind` |
+| 46 | Dronen melder synlig: hvitt, rett linje, den bleke fra den retningen | NY-M | S | 10–16, 19 | `S47DuskOrb`, `S47ArrayOrbs`, `Refind` |
+| 47 | To spor på rolige netter (TWO LEADS), sporet som ikke tas går til reserven | NY-M | S | 14, 21, 25, 27 | Nattryggraden, `S47EventsWait` |
+| 48 | Tidspris: ringen kjøles (6), vinden visker ut sporene (13), dekksporene før mørket (25) | NY-M | S | 6, 13, 25 | Sporsett, geigertelleren, Hive «skjule sporene» |
+| 49 | `s47.loop.TakenRest` fra 4 til 2 (Tom 27. nov) | NY-M | S | Alle | `P/S47Taken.cpp:67`, selvtest `:745` |
+| 50 | `church_peeked` velger inngangen natt 12 | NY-M | S | 11, 12 | Ukesakens maskin |
+| 51 | Ting: øremerket (7), bildet fra veggen (23) | NY-I | S | 7, 8, 23, 24 | Inventaret, SARO-veggen |
+| 52 | Hans klokke tikker under lyset (NPC-rutine og lyd) | NY-I + NY-M | S | 17, 21, 30 | `BeginOver` på NPC, inventaret |
+| 53 | MERIDIAN-bilen ved vogna med varm motor | NY-I | S | 25 | Vogna, `S47PhotoLoop` |
+| 54 | Gjerdesporet natt 27 og at «sett natt 27» skyver den bleke natt 28 | NY-M | S | 27, 28 | `S47Cairn`, stigen |
+| 55 | Taket natt 30 gir bare `TakenGlimpse`, uten tellemerke | NY-M | S | 30 | `FS47Taken::Gate`, `H/S47TakenGlimpse.h` |
 
 ### De ti viktigste
 
 1. Nattryggraden med TONIGHT-kortet (#21, S–M). Uten den vet ingen hvor de skal.
-2. Over-porten (#22, S). Uten den kan spilleren tas på et ulært tegn.
+2. Tegnporten (#22, S). Uten den kan spilleren tas på et ulært tegn.
 3. Spenningsmåleren og nattradene (#1, S).
 4. Tonen (#32, S). Gjør hierarkiet hørbart hele måneden.
 5. Varseltrinnet «merket» (#27, M). Ett språk for alle jaktene.
@@ -360,11 +416,9 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 
 ## Spørsmål til Tom
 
-1. **Hvile etter bortføring:** historien følger `s47.loop.TakenRest 4` (PROOF-1). Skal den være 4 i 30-nattersforløpet, eller 2–3 så natt 20, 24 og 26 oftere har ekte innsats ([09](09_JAKT_OG_BORTFORING.md#bortføringskalenderen))?
-2. **Over-porten:** ingen bortføring av laget mot spilleren til fots ute før natt 17. Er det greit at uke 2 da bare gir skremsel og tapt utstyr ute, selv om porten i dag er åpen fra natt 8?
-3. **Reyes på båndet natt 27** sier «Dale» én gang. Er det innenfor «Reyes bare spor»?
-4. **ROUTING 7 til dag 16** og **del 4 etter rulleteksten**: begge krever en liten kodeendring. Ja?
-5. **Store natt runde 1–3** legges på 13, 16 og 25 (PLAN spørsmål 2): ja, eller ta dem ut av måneden?
+1. **Rolige netter med to spor (14, 21, 25, 27):** greit at sporet som ikke tas, kommer igjen én gang, verre, i stedet for å forsvinne?
+2. **Nattryggradens standarder** (ledens anbefaling): ukesak 1 alltid natt 5, en glipp kommer igjen én gang verre, Dale er hovedkroken med radio, CB, telex og post noen netter. Står de?
+3. **Dagscenene 4, 14 og 25** er dag med vilje. Greit, eller skal også de flyttes mot skumring?
 
 ## Avklart med Tom 27. november
 
@@ -376,3 +430,5 @@ Sortert etter nummer. Nettene og filene henviser til numrene («10 #22»). **S**
 6. **«Ignorer nekt før natt 8»:** utfall E ved skjulet skal være mulig fra natt 5 (gren `weekcase-e`, ikke levert ennå).
 7. **Utfallet natt 30 avgjør hva laget tar** (svar 3). Spørsmålet på saksbrettet er på fra start.
 8. **Nærkontakt** er sjelden før kl. 22 og kommer først fra natt 5. **Tallet 47** sies bare natt 30. **Stjernehimmelen** endres ikke.
+9. **Runde 2 (Tom 27. nov ca. 13:15):** hvile etter bortføring to netter. I uke 2 kan spilleren bortføres ute, varslet av et tegn de har lært. Reyes kan si «Dale» én gang på båndet natt 27. ROUTING 7 dag 16 og del 4 etter rulleteksten (kodeendring godkjent). Store natt runde 1–3 blir, på natt 13, 16 og 25 ([DECISIONS](../../../Active/DECISIONS.md)).
+
