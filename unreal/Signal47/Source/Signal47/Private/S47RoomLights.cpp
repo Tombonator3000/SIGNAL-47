@@ -83,6 +83,15 @@ void FS47RoomLights::ManualInput(int32 I)
  EffectRoom.Empty();EffectSerial=0;Enabled[I]=Next;
  ManualSerial=ManualSerial>=1000000000?1:ManualSerial+1;
 }
+bool FS47RoomLights::SetQuietly(const FString& Room,bool bOn)
+{
+ const int32 I=IndexOf(Room);
+ if(!bActive||I<0)return false;
+ if(IndexOf(EffectRoom)==I){EffectRoom.Empty();EffectSerial=0;}
+ Enabled[I]=bOn;Apply();
+ if(M)M->RequestAutosave();
+ return true;
+}
 bool FS47RoomLights::PlayerInRoom(const FString& Room) const
 {
  const int32 I=IndexOf(Room);if(I<0||!M||!M->Player||!M->Web||!M->World||M->World->Area!=TEXT("saro"))return false;

@@ -39,6 +39,19 @@
 //    is never let go for its age; only its own Valid test or a clear (load, NEW GAME) removes it unseen.
 // The words are never changed, only joined (a line break; "; " between readings). The play log keeps every line as it came; the
 // queue says what it did with one through OnNote ("TOAST(merged)", "TOAST(suppressed dup)", "TOAST(dropped stale)", "TOAST(replaced)").
+//
+// TOM-1127-19 (Tom 27 Nov, 21:02 day 2: «for mye tekst samtidig»: the case board line, OPS on the Geiger tube and the printer in the
+// left log, and Dale's walkie caption over it, saying the same as OPS). With bOneVoice (the HUD sets it from s47.ui.OneVoice, default
+// 1; off, everything above holds exactly as it was) one channel speaks at a time:
+//  - the short lane (the left log) never stands beside a caption: it waits while a caption is up or a line of Dale's or of danger
+//    waits, and while Speaking() says his voice is on the set; a caption coming in sends every short line up back to wait with the
+//    time it had left. One short line at a time (its first slot only), and a block of at most OneVoiceJoin lines.
+//  - Dale's word goes before the log's: a plain line that says what Dale said within SameMeaningWithin seconds (SameMeaning: the
+//    words that carry it, at least SameMeaningMin of them and SameMeaningShare of the shorter line's) is let go, waiting or pushed
+//    after; a line already up stays up. "TOAST(dropped, Dale said it)".
+//  - bursts are spread: a short line starts at most every OneVoiceSpacing seconds after the last line of any kind came up, so no
+//    three come within ten seconds. An Important line (one-time, tier 0, money, a warning) is not spaced, and is let go as Dale's
+//    only when it is Identical to what he said.
 class SIGNAL47_API FS47MessageQueue
 {
 public:
@@ -58,6 +71,9 @@ public:
 	static double DupWindow(const FString& Text) { return Text.Len() < DupShortLen ? DupShort : DupWithin; }
 	static constexpr double ReadoutWithin = 15., ReadoutHold = 9., BlockMost = 14.;
 	static constexpr int32 JoinParts = 3;
+	// TOM-1127-19 (bOneVoice)
+	static constexpr double OneVoiceSpacing = 5., SameMeaningWithin = 60., SameMeaningShare = .4;
+	static constexpr int32 SameMeaningMin = 5, OneVoiceJoin = 2;
 
 	struct FItem
 	{
@@ -122,6 +138,18 @@ public:
 	static FString ReadoutKey(const FString& Text);
 	static FString Compose(const TArray<FString>& Parts, const FString& ReadKey = FString());
 	int32 OnScreen() const;
+	// TOM-1127-19: one voice at a time (see the header's note); Speaking: Dale's voice on the set now (unset: never)
+	bool bOneVoice = false;
+	TFunction<bool()> Speaking;
+	int32 SameAsDale = 0;
+	// TOM-1127-19, pure: the words that carry a line's meaning (its speaker head left out, small, plain words dropped, a plural's s
+	// off), and whether two lines say the same thing.
+	static TSet<FString> MeaningWords(const FString& Text);
+	static bool SameMeaning(const FString& A, const FString& B);
+	// Review 27 Nov: a line that must be seen (a one-time line, tier 0, money, a warning) is never let go as Dale's unless its words are
+	// his to the letter (Identical: the same words under any head), and is never held by the burst's spacing.
+	static bool Important(const FString& Text, EPri Pri, bool bOnce);
+	static bool Identical(const FString& A, const FString& B);
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
@@ -146,6 +174,12 @@ private:
 	void Note(EPri Pri, const TCHAR* What, const FString& Text) const;
 	void Recompose(FItem& I, float Secs);
 	void StampShown(const FItem& I);
+	// TOM-1127-19 (bOneVoice): what Dale said lately and when; the last time any line came up
+	struct FSaid { FString Text; double At = 0; };
+	TArray<FSaid> DaleSaid;
+	double LastStartAt = -1e9;
+	bool DaleSaidIt(const FString& Text, bool bImportant = false) const;
+	void DropSaidByDale();
 };
 
 // TEXT-CALM-20261115 (Tom, d74: «"Ticks come through" for ofte; bare når geigeren er oppe og brukes?»): an instrument's words come

@@ -74,6 +74,10 @@
 static TAutoConsoleVariable<int32> CVarToastPacing(TEXT("s47.ui.ToastPacing"), 1,
 	TEXT("On-screen lines: 1 paced (two on screen in all, danger and Dale first, then the NEXT step, results, flavour; results within 1.5 s one block, the same words not again within a minute unless the state changed, readouts one line, a thought only in a quiet moment), 0 the queue exactly as before."),
 	ECVF_Default);
+// TOM-1127-19 (FS47MessageQueue::bOneVoice): read each frame by the HUD
+static TAutoConsoleVariable<int32> CVarOneVoice(TEXT("s47.ui.OneVoice"), 1,
+	TEXT("TOM-1127-19: one channel at a time. 1: the left log never stands beside a caption or under Dale's voice (a caption sends it back to wait), one log line at a time, a log line that says what Dale said within a minute is let go, a burst spread (a log line at most every 5 s). 0: as before."),
+	ECVF_Default);
 
 namespace S47Style
 {
@@ -380,6 +384,8 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	Queue.Hold = [](const FS47MessageQueue::FItem& I) { const US47Main* Mn = Main(); return I.Pri > FS47MessageQueue::EPri::Dale && Mn && Mn->FieldRadio.IsValid() && Mn->FieldRadio->DaleSpeaking(); };
 	// TOAST-PACING-20261124: what the paced queue did with a line goes in the play log beside the line itself ("TOAST(merged)", ...)
 	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0;
+	Queue.bOneVoice = CVarOneVoice.GetValueOnGameThread() != 0; // TOM-1127-19
+	Queue.Speaking = [] { const US47Main* Mn = Main(); return Mn && Mn->FieldRadio.IsValid() && Mn->FieldRadio->DaleSpeaking(); };
 	Queue.OnNote = [](const FString& Kind, const FString& Text) { S47PlayLog::Note(Main(), *Kind, Text); };
 	PromptAttr = InArgs._Prompt; AltAttr = InArgs._PromptAlt; ClockAttr = InArgs._Clock;
 	ShowPromptAttr = InArgs._ShowPrompt; ShowAimAttr = InArgs._ShowAim;
@@ -547,6 +553,7 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 	// sits at the CB (Freeform), a walkie line only while the set is on them; out of date, it is let go unseen.
 	using FQ = FS47MessageQueue;
 	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0; // TOAST-PACING-20261124
+	Queue.bOneVoice = CVarOneVoice.GetValueOnGameThread() != 0; // TOM-1127-19
 	const FQ::EPri P = Pri >= 0 && Pri <= int32(FQ::EPri::Hint) ? FQ::EPri(Pri) : FQ::Classify(Text, bool(Clock));
 	const FString Head = FQ::Speaker(Text).ToUpper();
 	TFunction<bool()> Valid;
@@ -563,12 +570,13 @@ void SS47Hud::StepToastPacing(float Dt)
 	// TOAST-PACING-20261124: the cvar, read each frame; every ten minutes of play one line of what the queue did (in both settings,
 	// so that a log of either can be set beside the other)
 	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0;
+	Queue.bOneVoice = CVarOneVoice.GetValueOnGameThread() != 0; // TOM-1127-19
 	if (!Playing()) return;
 	ToastSummaryPlay += FMath::Max(0.f, Dt);
 	if (ToastSummaryPlay < 600.) return;
 	ToastSummaryPlay = 0;
-	const FString Sum = FString::Printf(TEXT("shown %d, merged %d, suppressed %d, dropped %d, max on screen %d (pacing %d)"),
-		Queue.Shown, Queue.Merged, Queue.Suppressed, Queue.Dropped, Queue.MostOnScreen, Queue.bPacing ? 1 : 0);
+	const FString Sum = FString::Printf(TEXT("shown %d, merged %d, suppressed %d, dropped %d, max on screen %d (pacing %d), same as Dale %d (one voice %d)"),
+		Queue.Shown, Queue.Merged, Queue.Suppressed, Queue.Dropped, Queue.MostOnScreen, Queue.bPacing ? 1 : 0, Queue.SameAsDale, Queue.bOneVoice ? 1 : 0);
 	UE_LOG(LogTemp, Display, TEXT("S47: toasts: %s"), *Sum);
 	S47PlayLog::Note(Main(), TEXT("TOASTS"), Sum);
 }

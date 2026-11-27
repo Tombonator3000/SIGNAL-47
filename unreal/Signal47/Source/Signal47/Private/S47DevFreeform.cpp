@@ -31,6 +31,7 @@
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
 #include "S47SaroDisturbed.h"
+#include "S47SaroMoved.h"
 #include "S47Inter.h"
 #include "S47Props.h"
 #include "S47Main.h"
@@ -589,6 +590,14 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
  {
   const FString Said=S47SaroDisturbed::DevNow(M);
   Tell(Said.StartsWith(TEXT("Laid"))||Said.StartsWith(TEXT("Owed")),Said,8);
+ });
+ // TOM-1127-10 (S47SaroVisited): the next return to SARO lays two, whatever the night and the dice, after five seconds out of the building
+ E.AddFreeform(G,TEXT("Someone was here: next return"),TEXT("leave the building a few seconds and come back: a light or a door not as you left it (s47.saro.SomeoneWasHere)"),[this]
+ {
+  auto* F=Session();
+  FS47SaroMoved* Mv=F&&F->IndoorDread?F->IndoorDread->Moved():nullptr;
+  const FString Said=Mv?Mv->DevHere():FString(TEXT("Freeform in play only"));
+  Tell(Said.StartsWith(TEXT("Owed")),Said,8);
  });
  for(int32 Who=0;Who<3;++Who)
   E.AddFreeform(G,FString::Printf(TEXT("Lit room comes back: %s, the old house"),TakerNames[Who]),TEXT("03:12; a room once escaped from lights up again"),[this,Who]
