@@ -274,6 +274,7 @@ void FS47TripoNpcs::Update()
       }
     }
     if (St.bBenchTraced && FMath::Abs(St.BenchGroundY - G) < .12) G = St.BenchGroundY; // (a hit further off is the bench's or her own)
+    if (!FMath::IsFinite(G) || FMath::Abs(G - ExportedGround) > 1.0) G = ExportedGround; // (NaN, or a remodelled floor nearby: as the export had it)
    }
    const double Drop = G - ExportedGround; // negative: the ground is lower than the export had it
    for (int32 K = 0; K < 3; ++K)
