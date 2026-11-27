@@ -9,6 +9,7 @@ class UPointLightComponent;
 class USceneComponent;
 class USpotLightComponent;
 class UStaticMeshComponent;
+class FS47InvasionChip;
 
 // INVASION-20261116 (Tom 16 Nov: «Modusene må skje om natten, men ikke helt bekmørkt: litt blå tone ... Niagara-UFO-effekter for å
 // gjøre det guffent. Forskjellige væreffekter som skifter mellom bølgene. Skummel musikk, skygge og lys.»). What is round a round of
@@ -43,6 +44,8 @@ public:
  bool RainFxActive() const;
  // RAIN-STORM-SHOTS-20261125: test only (-S47RainShots): a floor for the light the rain catches, so the streaks show at night (0 = as the game)
  void SetTestRainLit(double K) { TestRainLit = FMath::Clamp(K, 0., 1.); }
+ // INVASION-CHIP-20261126: the chip dress plays its own wave-clear jingle (FS47DevWaves leaves its wave_clear sting out then)
+ bool ChipClearJingle() const;
 
  // ---- the pure rules (tested) ----
  // Which weather the live system shows for a wave's weather.
@@ -76,6 +79,7 @@ private:
  TArray<TWeakObjectPtr<UNiagaraComponent>> BoltFx, MistFx;
  struct FBolt { TWeakObjectPtr<UNiagaraComponent> Fx; FVector Base = FVector::ZeroVector, Top = FVector::ZeroVector; double Age = 0, Life = .8, Power = 1; };
  TArray<FBolt> Bolts;
+ TSharedPtr<FS47InvasionChip> Chip; // INVASION-CHIP-20261126: the SID music and the bought 8-bit layers (s47.invasion.Chip)
  void Build();
  void SetWeather(S47DevWaves::EWeather W);
  void StepCraft(double Dt, S47DevWaves::EPhase Phase, double BannerLeft);

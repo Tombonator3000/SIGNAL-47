@@ -3,6 +3,7 @@
 #include "S47Flashlight.h"
 #include "S47FxPass.h"
 #include "S47InvasionStage.h"
+#include "S47InvasionChip.h"
 #include "S47InvasionHud.h"
 #include "SS47Widgets.h"
 #include "S47InvasionTaken.h"
@@ -1961,6 +1962,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   if(Fx)
   {
    Fx->Snd(TEXT("player_hurt"),FS47Sound{.Gain=.85f,.Rate=float(Rnd(.92,1.06))},TEXT("thudSoft"));
+   if(Stage)S47InvasionChip::Layer(M->Audio.Get(),TEXT("damage"),.5f); // INVASION-CHIP-20261126
    Fx->ViewPitch.Kick(-1.6,7.);
    Fx->ViewYaw.Kick(Rnd(-1.4,1.4),7.);
   }
@@ -2914,6 +2916,7 @@ void FS47DevWaves::Fire(bool bPulled)
  F.Snd(TEXT("shot_transient"),FS47Sound{.Gain=.45f*Loud,.Rate=float(Rnd(.97,1.03))*Low},TEXT("metalTap"));
  F.Snd(TEXT("shot_body"),FS47Sound{.Gain=.66f*Loud,.Rate=float(Rnd(.96,1.04))*Low},TEXT("thudSoft"));
  F.Snd(TEXT("shot_mech"),FS47Sound{.Gain=.3f,.Rate=float(Rnd(.97,1.03))*Low});
+ if(Stage)S47InvasionChip::Layer(M->Audio.Get(),TEXT("shot"),.22f*Loud); // INVASION-CHIP-20261126: the 8-bit shot on the carbine's own
  if(bShotgun&&Wp.Gap>=.5) // the pump worked: back and home, the carbine's own bolt sounds lower
  {
   F.Snd(TEXT("bolt_pull"),FS47Sound{.Gain=.6f,.Rate=.8f,.When=float(Wp.Gap*.35)},TEXT("rack_switch"));
@@ -3058,6 +3061,7 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
   if(!Voices||!Voices->Say(Struck->Kind,S47InvasionVoice::EEvent::Death,Struck->At+FVector(0,HeightOf(Struck->Kind)*.7,0),Ear,Age,int32(GetTypeHash(Struck))))
    F.Snd(TEXT("alien_death"),FS47Sound{.Gain=.7f,.Rate=Voice,.At=Struck->At+FVector(0,HeightOf(Struck->Kind)*.7,0)},TEXT("alienRadio"));
   F.Snd(TEXT("kill_marker"),FS47Sound{.Gain=.5f},TEXT("switch"));
+  if(Stage)S47InvasionChip::Layer(M->Audio.Get(),TEXT("explosion"),.42f); // INVASION-CHIP-20261126
   if(W->bHeadMotion&&StruckAt<7.)W->Shake=FMath::Max(W->Shake,.35);
   if(HudText)
   {
@@ -3069,7 +3073,8 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
   if(Round.Phase==EPhase::Banner)
   {
    SpawnSerial=0;SpawnWait=0;
-   F.Snd(TEXT("wave_clear"),FS47Sound{.Gain=.65f,.When=.35f},TEXT("switch"));
+   // INVASION-CHIP-20261126: the SID jingle instead when the chip dress has it (FS47InvasionChip, with the 8-bit goal)
+   if(!Stage||!Stage->ChipClearJingle())F.Snd(TEXT("wave_clear"),FS47Sound{.Gain=.65f,.When=.35f},TEXT("switch"));
    UE_LOG(LogS47DevWaves,Display,TEXT("S47: INVASION: wave %d cleared, score %d, health %d"),Round.Wave-1,Round.Score,Round.Health);
   }
  }
@@ -3733,6 +3738,7 @@ void FS47DevWaves::StepCrate(double Dt)
   Gun.Supply();
   for(FGun& Other:Guns)Other.Supply();
   F.Snd(TEXT("pickup"),FS47Sound{.Gain=.7f},TEXT("switch"));
+  if(Stage)S47InvasionChip::Layer(M->Audio.Get(),TEXT("coin"),.4f); // INVASION-CHIP-20261126
   if(HudText){HudText->GotK=1.6f;HudText->Got=FString::Printf(TEXT("+%d ROUNDS   +%d VITALS"),CrateAmmo,CrateHeal);}
   // INVASION-SHOTGUNS: a shotgun in the crate: held from now, and put in the hand (its name then stands at the bottom right)
   if(IsShotgun(F.CrateGun)&&!bHave[F.CrateGun])
