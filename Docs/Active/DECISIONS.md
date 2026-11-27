@@ -19,6 +19,9 @@ Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notat
 - **Fotobetaling:** utbetales på OPS-PC-en, ikke i mørkerommet (TOM-1127-16).
 - **Personlig SARO:** bilder kan henges på alle innvegger i SARO, og spilleren kan finne og kjøpe bilder og plakater (TOM-1127-17).
 - **Spillerfantasi (Tom 27. nov):** å være den som oppdager noe umulig, skaffer bevis og kommer seg hjem med det. Tre former for moro: oppdagelse (teori → sjekke stedet), mestring under press (terreng, alienbevegelser, hvor nær, veien ut) og innlevelse i UFO-skrekk (radio svikter, skikkelse ved landet fartøy, løfte kameraet eller ikke). Tegn spilleren lærer som vitne, varsler senere faren mot spilleren selv; faren finnes hver natt med varierende styrke; mislykkede forsøk gir ny situasjon. Grunnlag for `Docs/Design/World/UFOHistorie30/`.
+- **30-nattershistorien** (`Docs/Design/World/UFOHistorie30/`): betjenten bortføres natt 17 og kan ikke reddes; det landede fartøyet ved Saucer Rock i uke 2; Plaza med Skyggemannen er tilfluktssted natt 29; kameraovertakelser «så mange som trengs».
+- **Kamera-overtakelse** (glance) godkjent som virkemiddel for å vise tegn spilleren må lære (TOM-1127-21).
+- **Ukesak utfall E:** «Ignorer nekt før natt 8» — bortføring ved skjulet natt 5 skal kunne skje (gren `claude/weekcase-e-20261127`).
 - **Meny:** Toms mockup (`~/scratch-bm/menu-v2-20261127/tom-mockup.png`) er målet for hovedmeny V2.
 
 ## Tom 25. november natt: the Hive og CROSSTALK

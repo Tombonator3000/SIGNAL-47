@@ -6,6 +6,21 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 27. november kl. 12:33 (d229), versjon 0.9.229
+
+Skift 26.–27. nov, levering 5, etter Toms spilleprøve av 0.9.228. Full gate og levering ALL PASS. Ni grener, hver lest av en uavhengig leser og rettet etter funnene; settet ble bygget og selvtestet samlet først (8607 sjekker, 0 FAIL, Freeform-regresjon 273 PASS). Ikke spilt av menneske.
+
+- **SARO-heltebilde runde 10–11** (`s47.look.SaroHero`): kjeglen som myk glød og linseglød (Tom godkjente gløden over stjernene), bakkedis, blått himmellys skumring og natt, annekset belyst nederst, oransje sokkellinje borte, bredere vegg-striper, forgrunn med kaktus og yucca, brutte asfaltkanter på gårdsplassen.
+- **Lys på avstand og sirkler** (PLAY-1126-03/04/05, `s47.events.ReadableFar` 1): fjerne lyspunkter fra andre områder; «sett» innen 40 m eller 400 m i sikt; sirkler aldri over SARO, med klokkeslett og «good till», tre sluttilstander på kartet; ett forsiktig-opptak om gangen.
+- **Tilbakemelding i sirkelen** (TOM-1127-12, `s47.events.CircleFeedback` 1): nåla peker mot sirkelens mål, «Look for: …», én innspilt Dale-linje, «Logged. Circle closed.» / «Nothing out there.».
+- **Hovedmeny V2** (TOM-1127-09, `s47.ui.MenuV2` 1): kortere meny etter Toms mockup, INVASION egen skjerm, smal markør, løftet himmel og dempede stjerner **bare i menyen**.
+- **Spenningsregissør, skive 1, 1b og 2** (`s47.tension.*` 1): måler det spilleren merket (logg, F10); rulletekst etter vurderingsnatta og ROUTING 7 punkt 4 dagen etter; CROSSTALK-løfter holdes; vekking før arraybeats (`WakeForBeat`); erstatningshendelser spør rytmen (`Substitute`, PLAY-1127-A); 47-vernet fjernet (`s47.story.No47Guard`).
+- **Vind** (TOM-1127-13, `s47.audio.WindReal` 1): ca. 8 dB lavere på rolige netter, stille perioder og kast.
+- **Notatboka** (`s47.ui.NbNoGhost` 1): tegningene uten dobbel skyggekopi.
+- **Lyd** (TOM-1127-15, `s47.audio.OrbHum`, `BatSounds`, `TvSnow` 1): CC0-summing fra kula og høyere drønn, flaggermus ved lyktene, TV-sne i stedet for blip.
+- **Fotobetaling på OPS-PC-en** (TOM-1127-16, `s47.econ.PayAtOps` 1): mørkerommet lager kopien; OPS betaler opp til ukas tak, resten venter.
+- **Bilder på alle SARO-vegger** (TOM-1127-17, `s47.saro.PinAnywhere`, `WallFinds` 1): oppheng på alle innvegger, plakater og nye bilder å kjøpe og finne.
+
 ## Installert 27. november kl. 08:32 (d228), versjon 0.9.228
 
 Skift 26.–27. nov, levering 4. Full gate og levering ALL PASS (to stopp på flettekonflikt mellom to grener først; rettet). Tre grener, hver lest av en uavhengig leser og rettet etter funnene. Ikke spilt av menneske.
