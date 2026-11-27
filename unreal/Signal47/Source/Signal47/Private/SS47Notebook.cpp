@@ -76,7 +76,7 @@ static TAutoConsoleVariable<int32> CVarNbOneFact(TEXT("s47.notebook.OneFact"), 1
 	TEXT("NOTEBOOK-2-20261123: an EVENTS line that KNOWLEDGE holds as well is shown as one short typed line plus ALSO IN KNOWLEDGE, not in full in the big hand. 0: in full as before."));
 // KNOWLEDGE-TIDY-20261127 (Tom, PLAY-1126-12): a Knowledge sheet said its stamp twice ("IN THE FIELD / DAY 6" in the red line and again as the
 // first typed line of the paper) and, when the title was only the record's first sentence cut short, said that again above the full text.
-// 1: the stamp and OBSERVATION lead-in are taken off the paper whatever its kind/mode, and a title that is the paper's own first words is not set
+// 1: the stamp and OBSERVATION lead-in are removed from the paper whatever its kind/mode, and a title that is the paper's own first words is not set
 // twice (also on the plain sheet). 0: as before.
 static TAutoConsoleVariable<int32> CVarKnowledgeTidy(TEXT("s47.ui.KnowledgeTidy"), 1,
 	TEXT("KNOWLEDGE-TIDY-20261127: a Knowledge sheet shows its stamp and its opening sentence once. 0: as before."), ECVF_Default);
@@ -721,6 +721,17 @@ namespace
 			{ TEXT("fieldnote"), TEXT("Field note") }, { TEXT("telex"), TEXT("Telex") }, { TEXT("comparison"), TEXT("Comparison") }, { TEXT("photo"), TEXT("Photograph") } };
 		const FString* W = Words.Find(D.Kind);
 		return W ? *W : FString(TEXT("Print"));
+	}
+	// KNOWLEDGE-TIDY-20261127: is a title only the paper's own opening, said again? A title cut with "..." repeats it when its stem is a prefix of the
+	// text; an uncut one only when the stem ends at a word boundary in the text ("Tank" over "Tanker truck" is a real title and stays).
+	bool TitleRepeatsText(const FString& Title, const FString& FirstLine)
+	{
+		FString Stem = Title.TrimStartAndEnd();
+		const bool bCut = Stem.EndsWith(TEXT("...")) || Stem.EndsWith(TEXT("\u2026"));
+		Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
+		const FString Text = FirstLine.TrimStart();
+		if (Stem.Len() < 4 || !Text.StartsWith(Stem, ESearchCase::IgnoreCase)) return false;
+		return bCut || Text.Len() == Stem.Len() || !FChar::IsAlnum(Text[Stem.Len()]);
 	}
 	// a field record's own words: no stamp and OBSERVATION before them, and no standing sentences after (FS47FreeformSession::RecordEvidence)
 	const TCHAR* const FieldTail = TEXT("Interpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");
@@ -2673,10 +2684,11 @@ void SS47Notebook::BuildRight()
 		{
 			// NOTEBOOK-FIX2-20261118: a title that is only the first line cut short ("...") is not said twice
 			const FString Shown = ShownTitle(D, X.bFreeform);
+			const bool bTidyT = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
 			FString Stem = Shown.TrimStartAndEnd();
 			Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
-			const bool bTidyT = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
-			const bool bRepeat = (Stem.Len() >= (bTidyT ? 4 : 12) && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem, bTidyT ? ESearchCase::IgnoreCase : ESearchCase::CaseSensitive));
+			const bool bRepeat = bTidyT ? (PageLines.Num() && TitleRepeatsText(Shown, PageLines[0]))
+				: (Stem.Len() >= 12 && PageLines.Num() && PageLines[0].TrimStart().StartsWith(Stem));
 			const TSharedRef<SWidget> Inside = SAssignNew(RightScroll, SScrollBox).Style(QuietScroll()).ScrollBarStyle(QuietBar(C(0x273653, 0.8f))).ScrollBarThickness(P2(6, 6))
 				+ SScrollBox::Slot().Padding(0, 0, P(10), P(8))
 				[
@@ -2703,13 +2715,7 @@ void SS47Notebook::BuildRight()
 		}
 		else
 		{
-			bool PlainRepeat = false;
-			if (CVarKnowledgeTidy.GetValueOnGameThread() != 0 && PageLines.Num())
-			{
-				FString Stem = ShownTitle(D, X.bFreeform).TrimStartAndEnd();
-				Stem.RemoveFromEnd(TEXT("...")); Stem.RemoveFromEnd(TEXT("\u2026")); Stem.TrimEndInline();
-				PlainRepeat = Stem.Len() >= 4 && PageLines[0].TrimStart().StartsWith(Stem, ESearchCase::IgnoreCase);
-			}
+			const bool PlainRepeat = CVarKnowledgeTidy.GetValueOnGameThread() != 0 && PageLines.Num() && TitleRepeatsText(ShownTitle(D, X.bFreeform), PageLines[0]);
 			const TSharedRef<SWidget> Sheet = Shadowed(SNew(SOverlay)
 				+ SOverlay::Slot()[SNew(SS47GameSheet).Color(bPrint ? C(0xeef0e4) : C(0xf3ecdb)).bTorn(bHand)]
 				+ SOverlay::Slot().Padding(FMargin(P(24), P(20), P(20), P(20)))[Lines],
@@ -2721,7 +2727,7 @@ void SS47Notebook::BuildRight()
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Line)).Font(Term(18, 1)).ColorAndOpacity(StampRed()).AutoWrapText(true)]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(8), 0, P(22))[SNew(STextBlock).Visibility(PlainRepeat ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(ShownTitle(D, X.bFreeform)))
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, P(PlainRepeat ? 0 : 8), 0, P(PlainRepeat ? 8 : 22))[SNew(STextBlock).Visibility(PlainRepeat ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(ShownTitle(D, X.bFreeform)))
 						.Font(bHand ? Hand(38) : Type(bLarge ? 28 : 24)).ColorAndOpacity(bHand ? InkBlue() : Ink()).AutoWrapText(true)]
 					+ SVerticalBox::Slot().AutoHeight()[Sheet]
 				]
@@ -3437,6 +3443,8 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 			// KNOWLEDGE-TIDY-20261127: a record whose paper carries its stamp (odd spacing/case, or read outside Freeform) shows it once
 			FS47Doc Dup = Tank; Dup.Page = TEXT("\n in the field / day 1 \n\n\nObservation\nA corrugated stock tank, a third full. Tracks round it.\n\n") + FString(FieldTail);
 			const bool bTidyOn = CVarKnowledgeTidy.GetValueOnGameThread() != 0;
+			Check(TEXT("Knowledge: a real title \"Tank\" over \"Tanker truck\" stays, a cut title over its own text is hidden"),
+				!TitleRepeatsText(TEXT("Tank"), TEXT("Tanker truck parked by the fence.")) && TitleRepeatsText(TEXT("Lights over the m..."), TEXT("Lights over the mesa")) && TitleRepeatsText(TEXT("Lights over the mesa"), TEXT("Lights over the mesa")));
 			Check(TEXT("Knowledge: the stamp and OBSERVATION are not repeated at the top of the paper (s47.ui.KnowledgeTidy)"),
 				!bTidyOn || (ShownPage(Dup, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && ShownPage(Dup, false).StartsWith(TEXT("A corrugated stock tank"))), ShownPage(Dup, false));
 		}
