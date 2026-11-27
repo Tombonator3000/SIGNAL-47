@@ -14,6 +14,8 @@
 #include "S47Rhythm.h"
 #include "S47WeekCurve.h"
 #include "S47Taken.h"
+#include "S47WeekCase.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Truck.h"
 
 namespace S47CloseEncounter
@@ -123,13 +125,15 @@ float TakingShare(int32 Night)
 }
 bool TakingNight(int32 Seed,int32 Night){return Night>=LateNight&&FS47NightRhythm::Roll(Seed,Night,0x43453454u)<TakingShare(Night);}
 bool EarlyTaking(int32 Seed,int32 Night){return FS47NightRhythm::Roll(Seed,Night,0x43453445u)<EarlyShare;}
-bool TakingMay(int32 Seed,int32 Night,double H)
+bool TakingMay(int32 Seed,int32 Night,double H,bool bWeekCase)
 {
- if(Night<S47WeekCurve::TakeFrom(LateNight)||H>=LateUntil)return false; // WEEK-CURVE-20261122: with s47.loop.WeekCurveGates from night 8 (CountyTakeFrom)
+ // WEEK-CURVE-20261122: with s47.loop.WeekCurveGates from night 8 (CountyTakeFrom). WEEKCASE-E-20261127 (s47.loop.WeekCaseEarlyTake):
+ // the week case's own taking (FS47Taken::Gate, case on the ground) is let by that night gate and keeps only LateNight and the hours.
+ if(Night<(bWeekCase?LateNight:S47WeekCurve::TakeFrom(LateNight))||H>=LateUntil)return false;
  if(H>=LateHour)return true;
  return TakingNight(Seed,Night)&&EarlyTaking(Seed,Night);
 }
-bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked){return TakingMay(Seed,Night,H)&&(bProvoked||TakingNight(Seed,Night));}
+bool LightTakes(int32 Seed,int32 Night,double H,bool bProvoked,bool bWeekCase){return TakingMay(Seed,Night,H,bWeekCase)&&(bProvoked||TakingNight(Seed,Night));}
 
 bool ReplyMay(int32 Night,double H,bool bTried,FString* Why)
 {
@@ -648,6 +652,31 @@ bool FS47FreeformSession::CloseEncounterSelfTest(TArray<FString>& Lines)
   Tk.Begin(ES47Taker::Roswell,TEXT("a test"));
   const bool bEvening=(Tk.GateRefused==3)==TakingMay(S.Seed(),OpenN,20.);
   Check(bEarly&&bForced&&bLate&&bEvening,FString::Printf(TEXT("every taking path (Begin, BeginOver, TakeNow) asks the one gate: refused on night 4, open on night 6 at 23:30, at 20:00 only on an early taking night; F10's forced start passes (asked %d, refused %d)"),Tk.GateAsked,Tk.GateRefused));
+  // WEEKCASE-E-20261127: night 5 at 23:30. A generic taking is refused by the night-8 gate (gates on); the week case's own passes with
+  // s47.loop.WeekCaseEarlyTake 1 and is refused with 0; night 4 stays shut for it.
+  {
+   IConsoleVariable* CV=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.WeekCaseEarlyTake"));const int32 WasCv=CV?CV->GetInt():1;
+   S.WorldClock=At(LateNight,23.5);S.DayNumber=LateNight;
+   const auto Ask=[&](bool bCaseOn){Tk.GateCaseOverride=bCaseOn;const int32 R=Tk.GateRefused;Tk.Begin(ES47Taker::Roswell,TEXT("a test"));return Tk.GateRefused==R;}; // true: let through
+   const bool bGatesOn=S47WeekCurve::Gates();
+   if(CV)CV->Set(TEXT("1"),ECVF_SetByCode);
+   const bool bGeneric=Ask(false)==!bGatesOn;
+   const bool bCaseYes=Ask(true);
+   if(CV)CV->Set(TEXT("0"),ECVF_SetByCode);
+   const bool bGenericOff=Ask(false)==!bGatesOn;
+   const bool bCaseOff=Ask(true)==!bGatesOn;
+   if(CV)CV->Set(TEXT("1"),ECVF_SetByCode);
+   S.WorldClock=At(LateNight-1,23.5);S.DayNumber=LateNight-1;
+   const bool bBefore=!Ask(true);
+   if(CV)CV->Set(*FString::FromInt(WasCv),ECVF_SetByCode);
+   Tk.GateCaseOverride.Reset();
+   // At the shed (the door's own spot) passes, elsewhere (three reaches away, the SARO fence, the road) does not: CaseTakeHere's place test.
+   const FVector Door=FS47WeekCase::ShedDoor();
+   const bool bSite=FS47WeekCase::WithinSite(Door)&&FS47WeekCase::WithinSite(Door+FVector(FS47WeekCase::FarmReach*.5,0,0))
+    &&!FS47WeekCase::WithinSite(Door+FVector(FS47WeekCase::FarmReach*3.,0,0))&&!FS47WeekCase::WithinSite(Door+FVector(0,0,FS47WeekCase::FarmReach*3.));
+   Check(bSite,TEXT("the week case's place: at the shed's door is the case's site, three reaches away is elsewhere (the case's taking passes the gate only there)"));
+   Check(bGeneric&&bCaseYes&&bGenericOff&&bCaseOff&&bBefore,FString::Printf(TEXT("the week case's own taking passes the night-8 gate on night 5 with s47.loop.WeekCaseEarlyTake 1; a generic one, and both with 0, do not (gates %d: generic %d, case %d, off %d/%d, night 4 shut %d)"),bGatesOn,bGeneric,bCaseYes,bGenericOff,bCaseOff,bBefore));
+  }
   Tk.GateSession=nullptr;S.Stop();
  }
  {
