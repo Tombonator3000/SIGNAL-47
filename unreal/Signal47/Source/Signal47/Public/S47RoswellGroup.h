@@ -58,6 +58,7 @@ public:
   bool bFound=false,bFreeing=false,bFlinching=false,bStandable=false,bAtGoal=false;
   FVector Pos=FVector::ZeroVector;
   int32 Unsticks=0,TurnBacks=0,ErrandPlans=0,DoorReplans=0,RouteLeft=0;
+  FString StepWhy; // DOOR-FLOOR-20261127: its last refused step since the doorway line said one (FS47RoswellWorld::StepWhy)
  };
  FDoorProbe TestProbe(int32 Id) const;
  bool TestErrand(int32 Id,const TOptional<FVector>& To,double Speed=1.2);
@@ -66,6 +67,7 @@ public:
  FString TestWhy(int32 Id,const FVector& To) const;
  bool TestWalk(const FVector& From,const FVector& To) const;
  void TestIgnoreNow(); // (what its queries look past, as its next update will have it)
+ FString TestFloorScan(const FVector2D& Centre,const FVector2D& Axis,double HalfAlong,double HalfAcross,double Y) const; // DOOR-FLOOR-20261127 (FS47RoswellWorld::FloorScan)
  FString TestWalkWhy(const FVector& From,const FVector& To) const; // (its refusal said: the ends, and what the capsule met)
  // (TestWalk: a straight walk a body may take, FS47RoswellWorld::MoveAllowed)
  int32 NightCount=0;

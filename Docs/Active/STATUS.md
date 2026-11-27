@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 27. november kl. 03:17 (d226), versjon 0.9.226
+
+Nattskift 26.–27. nov, levering 2. Full gate (selvtest, mottaker, bevis, regresjon) og levering ALL PASS. Fire grener, hver lest av en uavhengig leser (dørfiks to ganger). Ikke spilt av menneske.
+
+- **SARO-heltebilde runde 7** (`s47.look.SaroHero`): rampa om natta har FAB-betong, våt respons og eget lys; okersand helt inn mot belegget (77 små flekker); busker og småstein i forgrunnen; sumpkjøler og kondensator på takene. Store asfaltlapper fra BatchB fjernet (`s47.saro.BatchB.NoPatch` 1, 0 = som før). Kritiker 4,5 → 5,5 (ny vinkel 6,5). GPU +1,1–1,6 ms i 1440p.
+- **INVASION-lyd** (`s47.invasion.Chip` 1): SID-musikk v2 (Tom: «Godkjenner de sid der») og 8-bit-lyder. Ikke lyttet til i spillet.
+- **Dørterskler ved SARO** (`s47.alien.DoorFloor` 1): planlegging og kropp er enige om gulv i dørene (hull i terskelkollisjonen ved utgangsdøra, sømmer i gulvet ved sørdøra). Editorprøve: utgang 4/4, sør 4/4. Terskelkollisjonen bør også rettes i modellen.
+- **Damen på benken svever ikke lenger** (PLAY-1126-09, `s47.npc.BenchGround` 1): føttene og benken settes på bakken ved vaskeriet. Ikke sett på skjerm ennå.
+
 ## Installert 26. november kl. 23:26 (d225), versjon 0.9.225
 
 Nattskift 26.–27. nov (Tom: «fortsett med SARO oppgradering ... iterer til SARO får demo standard»). Full gate (selvtest, mottaker, bevis, regresjon) og levering ALL PASS. Fire grener, hver lest av en uavhengig leser. Ikke spilt av menneske.

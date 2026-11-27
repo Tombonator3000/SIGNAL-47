@@ -99,6 +99,8 @@ namespace S47TownDay
  // From FS47TripoNpcs::Update: where Role's body is drawn this frame (three-space metres, feet; yaw radians as its Euler(0,yaw,0)),
  // and whether at all. Default: where it would have stood (an Anchor spot is that). False: no day for it now; keep your own.
  // Role is FS47TripoNpcs' ("waitress" is the cook's body); SpotNow takes either.
+ // The ground under a place in the town as the town day walks it (three-space metres: world X, Z in; height out). BENCH-FLOAT-20261127.
+ SIGNAL47_API double GroundHeight(US47Main* M, double X, double Z);
  SIGNAL47_API bool Pose(const FString& Role, const FVector& DefaultFeet, double DefaultYaw, FVector& OutFeet, double& OutYaw, bool& bOutShow);
  // NPC-ANIM (Tom, 9 November: "så de ikke sklir over bakken"): a body that walks and stands on its own clips (FS47TripoNpcs'
  // rigged figures). Pose then gives it the plain path: no steps' rise and fall, sway or breath (the clips have them), and with

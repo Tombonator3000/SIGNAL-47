@@ -2,6 +2,7 @@
 #include "S47Audio.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47InvasionChip.h"
 #include "S47FxPass.h"
 #include "S47Main.h"
 #include "S47Score.h"
@@ -31,6 +32,8 @@ namespace S47InvasionLocal
 }
 
 FS47InvasionStage::~FS47InvasionStage() { Stop(); }
+
+bool FS47InvasionStage::ChipClearJingle() const { return Chip && Chip->ClearJingleOn(); }
 
 uint8 FS47InvasionStage::DevWeatherOf(S47DevWaves::EWeather W)
 {
@@ -91,6 +94,9 @@ void FS47InvasionStage::Begin(const FVector& ArenaThree)
  RainCover = S47RainCover::FState();
  bBegun = true; Age = 0; NextBolt = 4; CraftK = 0; Spin = 0; WaveNow = 0; CueNow.Empty(); WeatherNow = S47DevWaves::EWeather::Num;
  Build();
+ // INVASION-CHIP-20261126: the SID music and the 8-bit layers, read now (nothing with s47.invasion.Chip 0)
+ Chip = MakeShared<FS47InvasionChip>();
+ if (M && M->Audio) Chip->Load(M->Audio.Get());
  UE_LOG(LogS47Invasion, Display, TEXT("S47: invasion stage: begun at %.1f %.1f (craft %s, the craft's system %s, rain %s)"), Arena.X, Arena.Z,
   Hull.IsValid() ? TEXT("on") : TEXT("off"), UfoFx.IsValid() ? TEXT("NS_S47_Ufo") : TEXT("lights only"), RainFx.IsValid() ? TEXT("NS_S47_Rain") : TEXT("the weather's own"));
 }
@@ -192,6 +198,7 @@ void FS47InvasionStage::Step(double Dt, int32 Wave, S47DevWaves::EPhase Phase, d
  StepCraft(Dt, Phase, BannerLeft);
  StepStorm(Dt, FeetThree);
  StepMist(FeetThree);
+ if (Chip) Chip->Step(Dt, Phase, Wave, BannerLeft, Progress);
  StepScore(Phase, BannerLeft, Progress, Wave);
 }
 
@@ -346,7 +353,9 @@ void FS47InvasionStage::StepMist(const FVector& FeetThree)
 
 void FS47InvasionStage::StepScore(S47DevWaves::EPhase Phase, double BannerLeft, double Progress, int32 Wave)
 {
- FS47Score::InvasionDuck = ScoreLevel(Phase, BannerLeft, Progress);
+ // INVASION-CHIP-20261126: while the SID music plays, the old score stands back to nothing (still owned, so the night's own
+ // score does not come in under it)
+ FS47Score::InvasionDuck = Chip && Chip->MusicOn() ? 0. : ScoreLevel(Phase, BannerLeft, Progress);
  if (!M || !M->Score) return;
  // INVASION-MUSIC-20261116: the cue of the moment, from INVASION's own pool (its piece when staged, else one of the night's)
  const FString Want = CueFor(Phase, Wave);
@@ -368,6 +377,7 @@ void FS47InvasionStage::Stop()
  FS47Score::InvasionDuck = 1;
  if (bOwned && M && M->Score) M->Score->Own(FString());
  bOwned = false;
+ Chip.Reset();
  if (M && M->Freeform && M->Freeform->Weather) M->Freeform->Weather->Dev(FS47WeatherLive::EDev::None, 0);
  for (int32 I = Parts.Num() - 1; I >= 0; --I) if (USceneComponent* C = Parts[I].Get()) C->DestroyComponent();
  Parts.Reset(); RimLights.Reset(); BoltFx.Reset(); MistFx.Reset(); Bolts.Reset();
@@ -412,5 +422,6 @@ bool FS47InvasionStage::SelfTest(TArray<FString>& Lines)
  // the craft comes down between the waves only
  Check(CraftDown(EPhase::Fight, 0) == 0 && CraftDown(EPhase::Banner, BannerSeconds * .5) > .9 && CraftDown(EPhase::Banner, .05) < .1 && CraftDown(EPhase::Banner, BannerSeconds) < .05,
   TEXT("the craft comes down over the arena between the waves, and is up and away before the next one comes"));
+ bOk &= FS47InvasionChip::SelfTest(Lines); // INVASION-CHIP-20261126
  return bOk;
 }

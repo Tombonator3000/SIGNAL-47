@@ -1158,6 +1158,7 @@ void S47TownDay::Step(US47Main* M, double Dt)
  if (bSeat != bLunchOn) { bLunchOn = bSeat; if (auto* C = LunchBox.Get()) C->SetCollisionEnabled(bSeat ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision); }
 }
 
+double S47TownDay::GroundHeight(US47Main* M, double X, double Z) { return S47TownDayLocal::GroundAt(M, X, Z); }
 bool S47TownDay::Pose(const FString& InRole, const FVector& DefaultFeet, double DefaultYaw, FVector& OutFeet, double& OutYaw, bool& bOutShow)
 {
  using namespace S47TownDayLocal;
