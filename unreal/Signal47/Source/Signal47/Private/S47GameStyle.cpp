@@ -20,6 +20,13 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+#include "HAL/IConsoleManager.h"
+
+// NB-GHOST-20261127 (Tom, playtest): the notebook's drawings looked double-exposed. Drawing() faked a drop-shadow by drawing the picture a second
+// time, brown and offset, without blur; for pencil line art that is a second copy of the lines. 1: no second copy (the layout box is unchanged).
+// 0: the old offset copy.
+static TAutoConsoleVariable<int32> CVarNbNoGhost(TEXT("s47.ui.NbNoGhost"), 1,
+	TEXT("NB-GHOST-20261127: the notebook's drawings are drawn once, without the offset brown copy that read as a double exposure. 0: as before."), ECVF_Default);
 
 namespace S47Game
 {
@@ -192,7 +199,7 @@ namespace S47Game
 			[
 				SNew(SOverlay)
 				// drop-shadow(0 5px 6px rgba(60,40,20,.35)): the silhouette, brown and faint, a little lower
-				+ SOverlay::Slot().Padding(FMargin(P(1), P(Down), P(-1), 0))[SNew(SBox).WidthOverride(P(W)).HeightOverride(P(H))[SNew(SImage).Image(Br).ColorAndOpacity(FLinearColor(0.045f, 0.022f, 0.008f, Alpha))]]
+				+ SOverlay::Slot().Padding(FMargin(P(1), P(Down), P(-1), 0))[SNew(SBox).WidthOverride(P(W)).HeightOverride(P(H))[SNew(SImage).Image(Br).ColorAndOpacity(FLinearColor(0.045f, 0.022f, 0.008f, CVarNbNoGhost.GetValueOnGameThread() != 0 ? 0.f : Alpha))]]
 				+ SOverlay::Slot().Padding(FMargin(0, 0, 0, P(Down)))[SNew(SBox).WidthOverride(P(W)).HeightOverride(P(H))[SNew(SImage).Image(Br)]]
 			];
 	}
