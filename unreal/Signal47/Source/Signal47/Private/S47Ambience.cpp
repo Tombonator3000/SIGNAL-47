@@ -5,6 +5,14 @@
 #include "S47IndoorAudio.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47AmbienceLocal
+{
+	TAutoConsoleVariable<int32> CvWindReal(TEXT("s47.audio.WindReal"), 1,
+		TEXT("WIND-REAL-20261127 (Tom 27 Nov: the wind's hiss too loud and too constant): 1 the wind as a desert night has it, long lulls, a low "
+			 "breeze and the hiss in gusts that swell and die; 0 the old steady wind bed."), ECVF_Default);
+}
 
 namespace
 {
@@ -114,20 +122,22 @@ FS47Ambience::FS47Ambience(const TSharedRef<FS47AudioContext>& InCtx, const TSha
 	Win = C.CreateGain(); Win->Gain.SetValue(0);
 	BirdBus->Connect(Win); Win->Connect(Glass); Glass->Connect(Gate);
 	WindIn = C.CreateGain(); WindIn->Connect(Out);
+	// WIND-REAL-20261127: the recorded and the made wind through the spells' bus (1: as before; StepSpell moves it)
+	Breeze = C.CreateGain(); Breeze->Gain.SetValue(1); Breeze->Connect(WindIn);
 	BedIn = C.CreateGain(); BedIn->Connect(Out);
 	const double Now = C.CurrentTime();
 	// the wind as recorded
 	if (const TSharedPtr<FS47AudioBuffer>* W = Buf->Find(TEXT("wind")))
 	{
 		auto Src = C.CreateBufferSource(); Src->Buffer = *W; Src->bLoop = true;
-		auto Gain = C.CreateGain(); Src->Connect(Gain); Gain->Connect(WindIn); Src->Start(Now, Rnd(0, (*W)->Duration()));
+		auto Gain = C.CreateGain(); Src->Connect(Gain); Gain->Connect(Breeze); Src->Start(Now, Rnd(0, (*W)->Duration()));
 		FWindRec R; R.Src = Src; R.Gain = Gain; R.Level = MakeUnique<FDrift>(Gain->Gain, 0.14, 0.4, 8, 26, 3, 7); R.Rate = 1; R.RateNext = 0;
 		WindRec = MoveTemp(R);
 	}
 	// a wind made of noise under it, its colour wandering
 	auto N = C.CreateBufferSource(); N->Buffer = Brown; N->bLoop = true;
 	auto Bp = C.CreateBiquadFilter(); Bp->SetType(TEXT("bandpass")); Bp->Q.SetValue(0.7); Bp->Frequency.SetValue(420);
-	auto Wg = C.CreateGain(); N->Connect(Bp); Bp->Connect(Wg); Wg->Connect(WindIn); N->Start(Now, Rnd(0, 2));
+	auto Wg = C.CreateGain(); N->Connect(Bp); Bp->Connect(Wg); Wg->Connect(Breeze); N->Start(Now, Rnd(0, 2));
 	Wind.Gain = Wg; Wind.Bp = Bp; Wind.Level = MakeUnique<FDrift>(Wg->Gain, 0.02, 0.16, 6, 20, 2.5, 6); Wind.Colour = MakeUnique<FDrift>(Bp->Frequency, 260, 720, 5, 16, 2, 5);
 	// WEATHER-20261108: a strong wind's low roar and the sand's hiss in it, silent until the day has them (StepWeather)
 	{
@@ -281,6 +291,23 @@ bool FS47Ambience::SelfTest(TArray<FString>& Lines)
 		MergeHush(0, 0.02, 10, 0.5, S, L);
 		Check(bLong && bExtend && S == 10 && L == 0.5, TEXT("a new hush only extends the held one: the later end, the lower level; none held, it is its own"));
 	}
+	{
+		// WIND-REAL-20261127 (Tom 27 Nov): the still night's wind well under the old steady bed, lulls all but silent, the gusts back up
+		// at the old level; a windy day keeps its wind and has no lulls
+		auto Db = [](double G) { return 20 * FMath::LogX(10.0, FMath::Max(G, 1e-9)); };
+		const double Lull = WindSpellLevel(EWindSpell::Lull, 0), Calm = WindSpellLevel(EWindSpell::Breeze, 0), Crest = WindSpellLevel(EWindSpell::Gust, 0);
+		Check(Db(Calm) <= -6 && Db(Calm) >= -9.5 && Db(Lull) <= -24 && Crest >= 1 && Crest <= 1.2,
+			TEXT("a still night's breeze is 6 to 9.5 dB under the old steady wind, a lull 24 dB or more, a gust's crest back at the old level"));
+		bool bRising = true;
+		for (int32 I = 0; I < 10; ++I)
+		{
+			const double S = I * 0.1, S1 = (I + 1) * 0.1;
+			bRising &= WindSpellLevel(EWindSpell::Lull, S1) > WindSpellLevel(EWindSpell::Lull, S) && WindSpellLevel(EWindSpell::Breeze, S1) > WindSpellLevel(EWindSpell::Breeze, S)
+				&& LullChance(S1) < LullChance(S) && WindSpellLevel(EWindSpell::Gust, S) > WindSpellLevel(EWindSpell::Breeze, S);
+		}
+		Check(bRising && LullChance(0) > 0.4 && LullChance(0.6) < 0.05 && LullChance(1) == 0 && WindSpellLevel(EWindSpell::Breeze, 1) >= 1,
+			TEXT("the wind rises with the day's storm: the lulls and the breeze come up, lulls grow rare and are gone in a strong wind, its breeze at the old level or more"));
+	}
 	return bAll;
 }
 
@@ -362,14 +389,17 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 		if ((WindRec->RateNext -= Dt) <= 0)
 		{
 			WindRec->RateNext = Rnd(10, 30);
-			WindRec->Src->PlaybackRate.SetTargetAtTime(Rnd(0.88, 1.06), Now, 6);
+			WindRec->Rate = Rnd(0.88, 1.06);
+			WindRec->Src->PlaybackRate.SetTargetAtTime(WindRec->Rate, Now, 6);
 		}
 	}
 	Wind.Level->Step(Dt, Now, 0.3 + 0.7 * M);
 	Wind.Colour->Step(Dt, Now);
 	// (a windy day gusts far more often: S47Weather::Live)
 	StepWeather(Dt, Now);
-	if ((T.Gust -= Dt) <= 0) { T.Gust = Rnd(14, 55) / (0.4 + M) / (1 + 4 * StormWant); Gust(); }
+	StepSpell(Dt, Now); // WIND-REAL-20261127: lulls, breeze and gusts (holds T.Gust off in a lull)
+	// (WIND-REAL-20261127: a still night's gusts come less often, so it is mostly calm between them)
+	if ((T.Gust -= Dt) <= 0) { T.Gust = (bWindReal ? Rnd(25, 80) : Rnd(14, 55)) / (0.4 + M) / (1 + 4 * StormWant); Gust(); }
 	// ---------- crickets: fewer and slower as it cools, gone by dawn; and under a strong wind ----------
 	const double Active = FMath::Clamp((Temp - 6.3) / 5, 0.0, 1.0) * Day.Night * (1 - FMath::Clamp(Thin, 0.0, 1.0)) * (1 - 0.85 * StormWant);
 	const double Rate = FMath::Max(0.2, (Temp - 4) / 7.5);
@@ -609,10 +639,109 @@ void FS47Ambience::Drop(double Now)
 	++Drops;
 }
 
+double FS47Ambience::WindSpellLevel(EWindSpell InSpell, double Storm)
+{
+	const double S = FMath::Clamp(FMath::IsFinite(Storm) ? Storm : 0.0, 0.0, 1.0);
+	// a still night: a lull about -29 dB under the old steady wind (all but gone; the crickets and the far-off carry), the breeze
+	// about -8 dB, a gust's crest back at the old level; a strong wind lifts the lull and the breeze to it (windy days stay windy)
+	switch (InSpell)
+	{
+	case EWindSpell::Lull: return 0.035 + (0.75 - 0.035) * S;
+	case EWindSpell::Gust: return 1.0 + 0.15 * S;
+	default: return 0.4 + 0.6 * S;
+	}
+}
+
+double FS47Ambience::LullChance(double Storm)
+{
+	const double S = FMath::Clamp(FMath::IsFinite(Storm) ? Storm : 0.0, 0.0, 1.0);
+	return 0.55 * (1 - S) * (1 - S) * (1 - S);
+}
+
+double FS47Ambience::WindBreeze() const
+{
+	return Breeze.IsValid() ? Breeze->Gain.Value() : 1.0;
+}
+
+void FS47Ambience::SetSpell(EWindSpell InSpell, double Now, double Tau)
+{
+	Spell = InSpell; SpellStorm = StormWant;
+	FS47AudioParam& G = Breeze->Gain;
+	G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now); G.SetTargetAtTime(WindSpellLevel(InSpell, StormWant), Now, Tau);
+}
+
+void FS47Ambience::StepSpell(double Dt, double Now)
+{
+	if (!Breeze.IsValid()) return;
+	const bool bOn = S47AmbienceLocal::CvWindReal.GetValueOnGameThread() != 0;
+	if (bOn != bWindReal)
+	{
+		bWindReal = bOn;
+		if (!bOn)
+		{
+			// back to the old steady wind: the bus at 1, the spells left alone
+			Spell = EWindSpell::Breeze;
+			FS47AudioParam& G = Breeze->Gain;
+			G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now); G.SetTargetAtTime(1, Now, 2);
+			return;
+		}
+		SetSpell(EWindSpell::Breeze, Now, 2); SpellLeft = Rnd(20, 60);
+	}
+	if (!bOn) return;
+	// the day's wind rising or falling under a lull or a breeze (a gust's own fall goes to the breeze for the storm it began in)
+	if (Spell != EWindSpell::Gust && FMath::Abs(StormWant - SpellStorm) > 0.05) SetSpell(Spell, Now, 3);
+	SpellLeft -= Dt;
+	if (Spell == EWindSpell::Lull)
+	{
+		// nothing gusts in a lull; it ends as the wind comes back, in a gust (a rising wind ends it at once)
+		if (StormWant > 0.5) SpellLeft = FMath::Min(SpellLeft, 0.0);
+		if (SpellLeft > 0) { T.Gust = FMath::Max(T.Gust, SpellLeft); return; }
+		Gust();
+		T.Gust = FMath::Max(T.Gust, SpellLeft + Rnd(10, 30));
+		return;
+	}
+	if (SpellLeft > 0) return;
+	// a gust has died (its own fall took the bus back to the breeze): the breeze holds a little while, then may die away to a lull
+	if (Spell == EWindSpell::Gust) { Spell = EWindSpell::Breeze; SpellLeft = Rnd(8, 35); return; }
+	// a breeze ends: it dies away to a lull of 20 to 90 s, or it goes on
+	if (FMath::FRand() < LullChance(StormWant)) { SetSpell(EWindSpell::Lull, Now, Rnd(1.8, 3.5)); SpellLeft = Rnd(20, 90); }
+	else SpellLeft = Rnd(25, 80);
+}
+
 void FS47Ambience::Gust()
 {
 	const double Now = Ctx->CurrentTime();
 	FWind& W = Wind;
+	if (bWindReal && Breeze.IsValid())
+	{
+		// WIND-REAL-20261127: a gust that swells and dies over 5 to 20 s, the whole wind with it (the Breeze bus up to its crest and
+		// back to the breeze), the made wind's hiss brighter in it, the recording a little higher as it blows
+		const double Up = Rnd(2, 6), Hold = Rnd(1, 4), Down = Rnd(4, 10), Peak = Rnd(0.12, 0.3) * (1 + 1.6 * StormWant);
+		const double Crest = WindSpellLevel(EWindSpell::Gust, StormWant) * Rnd(0.75, 1.0);
+		FS47AudioParam& B = Breeze->Gain;
+		B.CancelScheduledValues(Now); B.SetValueAtTime(B.Value(), Now);
+		B.LinearRampToValueAtTime(Crest, Now + Up); B.SetValueAtTime(Crest, Now + Up + Hold);
+		B.SetTargetAtTime(WindSpellLevel(EWindSpell::Breeze, StormWant), Now + Up + Hold, Down / 3);
+		FS47AudioParam& G = W.Gain->Gain;
+		G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now);
+		G.LinearRampToValueAtTime(Peak, Now + Up); G.SetValueAtTime(Peak, Now + Up + Hold);
+		G.SetTargetAtTime(W.Level->Value, Now + Up + Hold, Down / 3);
+		FS47AudioParam& F = W.Bp->Frequency;
+		F.CancelScheduledValues(Now); F.SetValueAtTime(F.Value(), Now);
+		F.LinearRampToValueAtTime(Rnd(800, 1300), Now + Up);
+		F.SetTargetAtTime(W.Colour->Value, Now + Up + Hold, Down / 3);
+		W.Level->Next = Up + Hold + Down; W.Colour->Next = Up + Hold + Down;
+		if (WindRec)
+		{
+			FS47AudioParam& R = WindRec->Src->PlaybackRate;
+			R.CancelScheduledValues(Now); R.SetValueAtTime(R.Value(), Now);
+			R.SetTargetAtTime(WindRec->Rate * Rnd(1.04, 1.08), Now, Up / 2);
+			R.SetTargetAtTime(WindRec->Rate, Now + Up + Hold, Down / 3);
+			WindRec->RateNext = FMath::Max(WindRec->RateNext, Up + Hold + Down);
+		}
+		Spell = EWindSpell::Gust; SpellStorm = StormWant; SpellLeft = Up + Hold + Down;
+		return;
+	}
 	const double Up = Rnd(1.2, 3), Hold = Rnd(0.5, 2.5), Down = Rnd(3, 7), Peak = Rnd(0.12, 0.3) * (1 + 1.6 * StormWant);
 	FS47AudioParam& G = W.Gain->Gain;
 	G.CancelScheduledValues(Now); G.SetValueAtTime(G.Value(), Now);
@@ -995,7 +1124,8 @@ void FS47Ambience::Wires(const FVector& Where, double Level)
 	FWireLoop& Live = WireLoop.GetValue();
 	if (FMath::IsFinite(Where.X + Where.Y + Where.Z)) Live.Pan->SetPosition(Where.X, Where.Y, Where.Z);
 	// it breathes with the wind: louder in a gust, and the tones slide a little as the wind changes
-	const double Breathe = 0.55 + 0.45 * (Wind.Level ? FMath::Clamp(Wind.Level->Value / 0.16, 0.0, 1.0) : 0.5);
+	// (WIND-REAL-20261127: and with the wind's spells, still in a lull; WindBreeze is 1 with s47.audio.WindReal 0)
+	const double Breathe = 0.55 + 0.45 * (Wind.Level ? FMath::Clamp(Wind.Level->Value / 0.16 * WindBreeze(), 0.0, 1.0) : 0.5);
 	Live.Gain->Gain.SetTargetAtTime(0.02 * WireWant * Breathe, Clock0, 1.2);
 	if (Clock0 >= Live.Retune)
 	{

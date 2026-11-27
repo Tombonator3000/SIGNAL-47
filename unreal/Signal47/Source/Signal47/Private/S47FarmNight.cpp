@@ -18,6 +18,7 @@
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47Audio.h"
+#include "S47Ambience.h"
 #include "S47FarmHouse.h"
 #include "S47FarmWorld.h"
 #include "S47Drive.h"
@@ -271,7 +272,7 @@ void FS47FarmNight::SetOn(bool bNow,const FString& Area)
 void FS47FarmNight::Stop()
 {
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
- if(bWind&&bLive&&IsValid(M->Audio))M->Audio->Stop(LoopKey,.5f);bWind=false;
+ if(bWind&&bLive&&IsValid(M->Audio))M->Audio->Stop(LoopKey,.5f);bWind=false;WindGain.Reset();
  for(FLamp& L:Lamps)
  {
   for(const auto& C:L.Parts)if(C.IsValid()){C->SetVisibility(false);C->SetHiddenInGame(true);}
@@ -510,8 +511,14 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
  if(bAt!=bWind)
  {
   bWind=bAt;
-  if(bAt){FS47Sound S;S.Gain=.34f;S.bLoop=true;S.Dest=TEXT("outdoor");M->Audio->LoopSfx(LoopKey,TEXT("wind"),S);UE_LOG(LogTemp,Display,TEXT("S47: farm sounds on, %.0f m out"),Dist);}
-  else M->Audio->Stop(LoopKey,1.5f);
+  if(bAt){FS47Sound S;S.Gain=.34f;S.bLoop=true;S.Dest=TEXT("outdoor");const FS47Play H=M->Audio->LoopSfx(LoopKey,TEXT("wind"),S);WindGain=H.Gain;WindBase=H.Gain?H.Gain->Gain.Value():0;WindK=-1;UE_LOG(LogTemp,Display,TEXT("S47: farm sounds on, %.0f m out"),Dist);}
+  else{M->Audio->Stop(LoopKey,1.5f);WindGain.Reset();}
+ }
+ // WIND-REAL-20261127: the same lulls and gusts as the night's own wind (1, unchanged, with s47.audio.WindReal 0)
+ if(bAt&&WindGain&&M->Audio->Night&&M->Audio->Ctx)
+ {
+  const double K=M->Audio->Night->WindBreeze();
+  if(FMath::Abs(K-WindK)>.01){WindK=K;WindGain->Gain.SetTargetAtTime(WindBase*K,M->Audio->Ctx->CurrentTime(),.3);}
  }
  if(!bAt)return;
  SoundIn-=Dt;if(SoundIn>0)return;
