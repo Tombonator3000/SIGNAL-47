@@ -26,7 +26,7 @@
 | 1 | **Oppdage** | 1420 drukner i bærebølgen i 6–8 s (tegnet fra natt 6). Lysrørene under pumpetaket blafrer. Hundene i byen tier | `S47Omen`, `dogs_hush` [K]; radioutfall [NY-M, S] |
 | 2 | **Finne sikt** | Han snur skiltet til CLOSED og låser. Tre steder å se fra, se under | Stedet [K], plassering [F] |
 | 3 | **Lyset står over** | Et svakt lys står stille over pumpene. Det lyser ikke ned. Det står bare. **GLANCE 8** tar blikket dit, bare før kameraet er løftet. Stillheten (Oz) faller over plassen. Tallene står i [09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne) | `FS47Taken` sitt «lyset står over» [K: `H/S47Taken.h:52–55`], brukt på en annen person [NY-M, M] |
-| 4 | **Klokka går** | Klokka på håndleddet hans, som har stått på 23:40 siden i fjor, begynner å tikke. Han hører den, ser ned på den og går ut på den åpne plassen bort fra taket for å se opp, med klokka løftet mot lyset. Det er grunnen. Lyset begynner å gå mot ham. Natt 30 speiler det: hos ham gikk klokka, hos spilleren stopper den | Ny NPC-rutine og tikkelyd på håndleddet [NY-I, M] |
+| 4 | **Klokka går** | Klokka på håndleddet hans, som har stått på 23:40 siden i fjor, begynner å tikke. 3 s: han stivner og ser på håndleddet. 5 s: han løfter klokka til øret og holder den der. 7 s: i stillheten hører spilleren tikkingen som den eneste lyden (miksen gjør den til en nærlyd, en filmfrihet som stillheten bærer). Gesten leses på 60 m. 9 s: han går ut på den åpne plassen bort fra taket, med klokka løftet mot lyset. Det er grunnen. Lyset begynner å gå mot ham. Natt 30 speiler det: hos ham gikk klokka, hos spilleren stopper den | Ny NPC-rutine og tikkelyd på håndleddet [NY-I, M] |
 | 5 | **Den bleke venter** | I mørket bak ismaskinen står en blek skikkelse lavt og ser på ham, ikke på lyset | Den bleke [K], plassering [F] |
 | 6 | **Bortført** | Lyset senker seg rundt ham. Lyden faller bort. Han løftes. Så er plassen tom | Presentasjonen fra `S47UfoPresentation` [K], på NPC [NY-I, M] |
 | 7 | **Lyset svarer** | Høyt oppe blinker et kort lys én gang (Cosmic, sambandet) | `S47Exposed` sin kropp [K], som et kort svar [F] |
@@ -36,9 +36,9 @@
 
 | Sted | Avstand | Bildet | Risiko |
 |---|---|---|---|
-| **Dinerparkeringen**, ved Marlenes vindu | 60 m | Med zoom: pumpetaket, skiltet og lyset. Godt landemerke (betaler mer [K: `H/S47PhotoLoop.h`]). Når lyset senker seg, møtes blikkene til spilleren og Marlene gjennom glasset i 1 s, uten GLANCE | Lav. Marlene ser det også. Servietten hennes og bildet får samme minutt (bekreftelse [K: `H/S47Witness.h`]) |
-| **Hjørnet ved verkstedporten** | 15 m | Han, lyset og den bleke i samme ramme. Nærbilde under 60 m av et nytt tegn: 4× [NY-M: 10 #29] | Høy. Den bleke ser spilleren ved beat 8 |
-| **I bilen på veiskulderen** | 40 m | Uskarpt gjennom frontruta | Lav. Bilen kan kjøre, og `S47Taken` avviser bortføring mens man kjører [K: `P/S47Taken.cpp:181`, `:204`, `bDriving`] |
+| **Dinerparkeringen**, ved Marlenes vindu | 60 m | Med zoom: pumpetaket, skiltet og lyset. Godt landemerke (betaler mer [K: `H/S47PhotoLoop.h`]). I bakgrunnen, på mesaen bak byen, står en høy, stille skikkelse (Nordic), bare synlig på bildet. Når lyset senker seg, møtes blikkene til spilleren og Marlene gjennom glasset i 1 s, uten GLANCE | Lav. Marlene ser det også. Servietten hennes og bildet får samme minutt (bekreftelse [K: `H/S47Witness.h`]) |
+| **Hjørnet ved verkstedporten** | 15 m | Han, lyset og den bleke i samme ramme. Nærbilde under 60 m av et nytt tegn: 4× [NY-M: 10 #29] | Høy. Den bleke ser spilleren ved beat 8. Når den spilleren, tar den filmen (#34), som i kirka natt 12. Porten er stengt, så ingen bortføring. Det beste beviset i måneden står på spill |
+| **I bilen på veiskulderen** | 40 m | Uskarpt gjennom frontruta. Bilde fra bil i fart er ett trinn ned | Lav. Bilen kan kjøre, og `S47Taken` avviser bortføring mens man kjører [K: `P/S47Taken.cpp:195`, `:218`, `bDriving`] |
 
 ### Dokumentere eller gripe inn
 
@@ -103,12 +103,13 @@ Ingen tekst på skjermen bruker «taken». Bruk «went», «gone», «it came do
 |---|---|---|---|
 | 1 | **Følge tegn** | CROSSTALK-sirkelen fra natt 8, kuenes hoder, eller 1420 som drukner. Spilleren kjører ut | CROSSTALK [K], `cattle_ring` [K], løftet holdes (FORSLAG skive 2) |
 | 2 | **Lyset synker bak skogkanten** | Til fots ser spilleren et lys synke sakte bak einerkanten. **GLANCE 4** (1 s, bare første gang). Fra bilen bare lyden | `landing` [K: `director.json`], flyttet til Saucer Rock [F] |
-| 3 | **Fra høyden: silhuetten** | Opp på knausen. Med zoomlinsen (50–135 mm) fotograferer spilleren fartøyets omriss mot gløden og dokumenterer landingen | Zoom [K: `H/S47CameraKit.h:12–17`], landemerke [K: `H/S47PhotoLoop.h`] |
+| 3 | **Fra høyden: silhuetten** | Opp på knausen. Med zoomlinsen (50–135 mm) fotograferer spilleren fartøyets omriss mot gløden og dokumenterer landingen. På knausen bak flaten står en høy, stille skikkelse (Nordic), bare synlig med zoom | Zoom [K: `H/S47CameraKit.h:12–17`], landemerke [K: `H/S47PhotoLoop.h`] |
 | 4 | **Langs søkket** | Ned igjen og inn i arroyoen, lavt og med lykta av. Søkket skjuler til 40–50 m fra flaten | Sniking [K: `H/S47Sneak.h`], sikt [K: `H/S47FieldChase.h`] |
 | 5 | **To stanser når en tredje kommer** | To små måler bakken med noe som lyser svakt. **Tonen** (hørt ved skjulet natt 5). En høyere skikkelse kommer ut av fartøyet. De to stanser, senker hodet og går et skritt bakover i 4–6 s | Positur og tilstand [NY-M, S: [03](03_HIERARKI_I_SPILL.md#5-regler-som-holder-hierarkiet-sammen) regel 7]. Tonen [NY-I, S: 10 #32] |
 | 6 | **Det nærmeste bildet** | Fra enden av søkket fanger rammen alle tre. Det er sporet om hvem som bestemmer. Veien tilbake er nå lengst | Fotokarakter etter størrelse i rammen [K: `H/S47CameraKit.h:15–17`] |
 | 7 | **En reagerer på bevegelse** | Når spilleren reiser seg eller lyser, merker en av de små det: hodet snur, et tørt klikk, 1 s stillstand. Så går den til stedet spilleren sist var synlig | Varseltrinnet [NY-M, M: 10 #27]. Feltjakt: siste sted, letering, gir opp [K: `H/S47FieldChase.h`] |
 | 8 | **Tre valg** | Trekke seg tidlig. Bryte sikten langs einerkanten og gå rundt. Eller ligge stille og vente til den har passert, og ta bildet | Huk, stillhet og lykt av gir mindre rekkevidde [K] |
+| 8b | **Den høye ser langs kanten** | I tonen snur den høye hodet langsomt langs einerkanten, forbi søkket der spilleren ligger. Den stopper ikke. Natt 10 i mørkerommet viser nærbildet: hodet er vendt mot kameraet | Positur [NY-M, S: 10 #5] |
 | 9 | **Det letter** | Når den høye har gått inn igjen, letter fartøyet. Den som har ventet med kameraet oppe, får det i søkeren akkurat idet det stiger | Avgangen [F], gjenbruk av lys og lyd fra `landing` [K]. På vei hjem følger et lys bilen og snur ved SARO-porten [NY-M, S: 10 #33] |
 
 ### Kameraet
@@ -137,7 +138,7 @@ Ingen tekst på skjermen bruker «taken». Bruk «went», «gone», «it came do
 | **Før** | Den lille går mot siste sted. Den høye går inn, og fartøyet letter tidlig. Hive blir forsiktig («sett») [K: HIVE] | Ingen nærbilde. Ringen og fire merker står neste dag. Spilleren prøver en annen vei neste gang (Toms regel 3) |
 | **Etter, uten blits** | Spilleren har bildet, men har lengst vei hjem | Jakt gjennom søkket eller vasket. Valgt (trinn 2) |
 | **Etter, med blits** | Alle ser blitsen. Den lille jakter og den høye ser selv | Valgt. Natt 10 kommer den bleke (`Refind`) |
-| **Nådd på veien ut** | Ingen bortføring natt 9: tonen læres i natt, og de små tar aldri (tegnporten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der. Spilleren må hente den om dagen. Eksponerte bilder beholdes [D: GAME_BIBLE regel 2] |
+| **Nådd på veien ut** | Ingen bortføring natt 9: tonen læres i natt, og de små tar aldri (tegnporten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der, men når fartøyet letter, får kameraet lyset, og de tre siste rammene er tåket [NY-M, S]. Det var nærbildet spilleren risikerte. Bildet fra høyden lenger fram på rullen er helt. Kameraet hentes om dagen |
 
 ### Veien ut
 
@@ -184,7 +185,7 @@ Dybdeskarphet trenger et dybdetrinn i `ViewLayer` [NY-M, S–M]. De andre finnes
 | Bildetype | Lyd |
 |---|---|
 | Snapp-zoom | Ett SIDEBAND FLARES-stikk, høyst ett per hendelse [K: `H/S47Sideband.h`] |
-| Skyv | Ingen stikk. Romlyden faller bort, og bare kildens egen lyd står igjen (Oz-stillhet). Ikke tonen: den betyr bare at lederen er her |
+| Skyv | Ingen stikk. Romlyden dempes, og kildens egen lyd står fram. Full stillhet (Oz) bare når tegnet er store natt eller lyset som står over (natt 2, 17). Ikke tonen: den betyr bare at lederen er her. Ikke trykket: det betyr at den høye har merket spilleren |
 | Dybdeskarphet | Ingenting. Stillheten er grepet |
 | FOV-støt | Lyden som utløste det |
 | Hodevend | Radioen faller ut i 1 s. Walkien brukes ikke, den har bare én betydning (jevnt sus når radioen drukner) [NY-M, S: radioutfall] |
@@ -209,9 +210,9 @@ Tabellen er et startsett. Flere kan komme der et tegn må læres før det trengs
 |---|---|---|---|---|
 | 1 | 1 | Skålene snur 00:41 | Skyv | Natt 30 |
 | 2 | 2 | Søylen på store natt | Skyv | Natt 30 (lysene over skålene) |
-| 3 | 5 | Skjuldøra buler (fase 2, før faren) | Skyv, lås mot døra | Natt 18 (hånda mot verkstedsdøra) |
+| 3 | 5 | Skjuldøra buler (fase 2, før faren) | Skyv, lås mot døra | Natt 23 og 30 (håndtaket på arkivdøra prøves) |
 | 4 | 9 | Lyset synker bak einerkanten (til fots) | Snapp-zoom | Natt 10 (vanntanken, ved glipp) og 25 (store natt over vogna) |
-| 5 | 10 | Den bleke i kanten av lyskjeglen | Hodevend | Natt 13, 19, 23 |
+| 5 | 10 | Den bleke i kanten av lyskjeglen (etter 23:00) | Hodevend | Natt 19 (kanten av antennefeltet) og 28 (sørsiden av varden) |
 | 6 | 12 | Lederen i sidedøra, etter at jakten er brutt | Hodevend | Natt 26 (de små stanser for tonen) |
 | 7 | 15 | Servicedøra står åpen på SARO | Snapp-zoom | Natt 23 og hver gang «noen har vært der» |
 | 8 | 17 | Lyset står over pumpene | Skyv | **Natt 20, over spilleren** |

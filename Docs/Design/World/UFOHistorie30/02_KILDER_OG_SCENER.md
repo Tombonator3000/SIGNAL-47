@@ -22,7 +22,7 @@ Kilder: [Wikipedia](https://en.wikipedia.org/wiki/Lonnie_Zamora_incident), [NICA
   - Radiokontakt med sentralen ca. 17:45.
   - Ulmende kratt og grunne fordypninger i bakken.
   - Blue Book-sak 8766 står som «unknown».
-  - Stedet: en kløft sørvest for byen, nær et dynamittskur.
+  - Stedet: en kløft sør for byen, nær et dynamittskur. Flammen og fartøyet ble sett mot sørvest, ½–1 mil unna.
 - **Vitnepåstand:**
   - Et brøl og en flamme mens han jaget en fartssynder. Han trodde dynamittskuret hadde gått i lufta.
   - En hvit, eggformet ting som han først tok for en bil som hadde veltet.
