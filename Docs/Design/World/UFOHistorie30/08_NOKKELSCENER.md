@@ -17,7 +17,7 @@
 **Regelen i natt:** lyset står over før det tar.
 
 **Forarbeid:**
-- Natt 4 selger han spilleren én ting for ukepengene (to for den som har låvebildet; våt sjekk gir ett kjøp på kreditt): blits, zoom eller film. Klokka hans står på 23:40: «Quit on me last fall.» Han ber spilleren ikke stå under lysene [F].
+- Natt 4 selger han spilleren én ting for ukepengene (to for den som har låvebildet; våt sjekk gir ett kjøp på kreditt): blits, zoom eller film. Klokka hans står på 23:40: «Quit on me last fall.» Datoen stiller han for hånd hver morgen: «Date still works. Hands won't.» Han ber spilleren ikke stå under lysene [F].
 - Natt 11 skriver Marlene klokkeslett for lys på en serviett på dineren ved siden av [F].
 - Natt 16 ringer han inn til Earl om klokka som har stoppet igjen, og sier «I close at ten» [F]. Det er kroken.
 - Spilleren som ikke vet noe, får Dales linje kl. 21 om lysene som blinker på bensinstasjonen, og kan komme over scenen ved å være i byen etter 22.
@@ -65,7 +65,7 @@ Spilleren har 8–10 s mellom beat 3 og 6.
 
 | For hvem | Hva som endres |
 |---|---|
-| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I skumringen gir han spilleren klokka. Den begynte å gå under lyset, gikk til litt over midnatt (datovinduet viser 15), sto mens han var borte og går igjen nå. Han sier ingenting [F] |
+| **Bensinstasjonsmannen** | Borte dag 18–20. Kommer tilbake dag 21 og vil ikke si hvor. I kveldslyset ved pumpe 2 gir han spilleren klokka. Den begynte å gå under lyset, gikk til litt over midnatt (datoen sto på 14 fra morgenen, så vinduet viser 15), sto mens han var borte og går igjen nå. Han sier ingenting [F] |
 | **Stedet** | Telleverket på pumpe 2 har gått ett hakk (SCENEFORSLAG «Pumpetallet») [F]. En rund, tørr flekk i duggen på betongen. Pærene under taket er svidd |
 | **Byen** | De andre snakker om ham, og innringere på 1420 spør [K: `H/S47Townsfolk.h:16–17`]. Marlenes utsagn lagres som vitneutsagn [K: `H/S47Witness.h`]. Morgenen etter ringer Darlene SARO med det, én gang (dagvakt [K: `P/S47NpcTalk.cpp:183`]) |
 | **Etterforskningen** | Ukesak 3 natt 18 [K: `H/S47WeekCasePost.h`]. Spillerens bilde og Marlenes utsagn fra samme natt gir bekreftelse og en liten bonus [K: `H/S47Witness.h`]. Biten «It stood over him first» |
@@ -141,7 +141,7 @@ Ingen tekst på skjermen bruker «taken». Bruk «went», «gone», «it came do
 |---|---|---|
 | **Før** | Den lille går mot siste sted. Den høye går inn, og fartøyet letter tidlig. Hive blir forsiktig («sett») [K: HIVE] | Ingen nærbilde. Ringen og fire merker står neste dag. Spilleren prøver en annen vei neste gang (Toms regel 3) |
 | **Etter, uten blits** | Spilleren har bildet, men har lengst vei hjem | Jakt gjennom søkket eller vasket. Valgt (trinn 2) |
-| **Etter, med blits** | Alle ser blitsen. Den lille jakter og den høye ser selv | Valgt. Natt 10 kommer den bleke (`Refind`) |
+| **Etter, med blits** | Alle ser blitsen. Den lille jakter og den høye ser selv | Valgt. Natt 10: dronen melder, og den bleke kommer hvis spilleren blir stående (`Refind`) |
 | **Nådd på veien ut** | Ingen bortføring natt 9: tonen læres i natt, og de små tar aldri en person (tegnporten [NY-M, S: 10 #22]). Den lille river kameraet ut av hånda, og det blir liggende i søkket [F] | Filmen er der, men når fartøyet letter, får kameraet lyset, og de tre siste rammene er tåket [NY-M, S]. Det var nærbildet spilleren risikerte. Bildet fra høyden lenger fram på rullen er helt. Kameraet hentes om dagen |
 
 ### Veien ut
