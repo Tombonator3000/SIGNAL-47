@@ -275,6 +275,10 @@ namespace S47AtmosViewsLocal
 		// d220), on = 1. Nothing else is flipped (bHeroMode); OnCmd "base || on" as the f4- views. Candidates (hero-cand-) for choosing a frame.
 		{ TEXT("hero-saro-dusk"), TEXT("saro"), 18.75, 41, 28, 0, 0, true, 0, 2.0, 4, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-cand-dusk-a"), TEXT("saro"), 18.75, 34, 19, 0, 0, true, 4, 1.5, 6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		// SARO-SHELL-20261127 (-S47AtmosViewsOnly=hero-shell): the control room's south face (conduit, disconnect, parapet) and Dale's window;
+		// the annex's fire exit and the scupper heads. s47.look.SaroShell is a run's own (-ExecCmds), both halves as the hero frames.
+		{ TEXT("hero-shell-dusk-south"), TEXT("saro"), 18.75, 7.5, 15, 0, 0, true, 3.0, 2.6, 5.5, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
+		{ TEXT("hero-shell-dusk-west"), TEXT("saro"), 18.75, -13, 9, 0, 0, true, -6.3, 2.4, 3.0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-saro-night"), TEXT("saro"), 23.0, 9.5, 22, 0, 0, true, 5, 1.2, 0, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-cand-night-c"), TEXT("saro"), 23.0, 22, 16, 0, 0, true, 2, 1.0, 3, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
 		{ TEXT("hero-lamp-head-side"), TEXT("saro"), 23.0, 11.6, 15.2, 0, 0, true, 8.3, 3.05, 11.6, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet 1 ||") },
