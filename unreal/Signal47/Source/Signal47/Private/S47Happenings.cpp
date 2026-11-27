@@ -3182,9 +3182,21 @@ bool FS47Happenings::ScenarioHolds() const
   ||RHill.Up()       // SCEN-REDHILL-20261122: nor on top of the red light's meeting
   ||HaulHolds();     // SCEN-HAULROAD-20261122: nothing starts on top of them, nor in its test's night
 }
+bool FS47Happenings::PlayPromised(const FString& Id,FString& Why)
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()){Why=TEXT("no game");return false;}
+ if(Now.Id==Id)return true; // (on already, where the player is)
+ if(const int32* Last=LastDays.Find(Id);Last&&*Last==F->Day()){Why=TEXT("it came already today");return false;}
+ if(IsDanger(Id)&&!Plan.Contains(Id)){Why=TEXT("a danger tonight did not draw");return false;}
+ if(!MayStart(Id)){Why=TEXT("the rhythm says not now");return false;}
+ return StartEvent(Id,FString(),false,Why);
+}
 bool FS47Happenings::MayStart(const FString& Id)
 {
  if(ScenarioHolds())return false; // SCEN-N-FIX3-20261122: the same list FS47Calm asks
+ // TENSION-20261127 slice 2: an act a CROSSTALK circle promised waits for the player there (not started elsewhere while it is open).
+ if(M&&M->Freeform&&M->Freeform->CrosstalkHolds(Id))return false;
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
