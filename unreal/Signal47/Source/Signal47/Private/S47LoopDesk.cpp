@@ -3,6 +3,7 @@
 // asks for the GAIN dial while it is written, the cross is clicked a point at a time, and a print is paid as it comes out of the fixer.
 #include "S47LoopDesk.h"
 #include "S47PhotoLoop.h"
+#include "S47PhotoOwn.h"
 #include "S47Album.h"
 #include "S47Night.h"
 #include "HAL/IConsoleManager.h"
@@ -227,7 +228,8 @@ int32 FS47FreeformSession::RegisterAtBench(const FString& PhotoId)
 // registered and paid there, the counter standing in for the OPS desk (bCounterRegister) as the bench does
 int32 FS47FreeformSession::RegisterAtCounter(const FString& PhotoId)
 {
- if(!S47PhotoLoop::PayAtPickup()||!RulesLive()||InTutorial()||!Director||PhotoId.IsEmpty())return 0;
+ // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): the counter hands the prints over and pays nothing; they are filed for the OPS PC
+ if(!S47PhotoLoop::CounterPaysFor(S47PhotoLoop::PayAtPickup(),S47PhotoOwn::PayAtOps())||!RulesLive()||InTutorial()||!Director||PhotoId.IsEmpty())return 0;
  TGuardValue<bool> AtCounter(bCounterRegister,true);
  return RegisterOnPrint(PhotoId,TEXT("film counter"));
 }

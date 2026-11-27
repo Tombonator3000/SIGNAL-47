@@ -47,6 +47,7 @@
 #include "S47RoomLights.h"
 #include "S47SkyVisitors.h"
 #include "S47WorldLife.h"
+#include "S47Sky.h"
 
 #include "AudioDevice.h"
 #include "Camera/CameraActor.h"
@@ -139,6 +140,11 @@
 #include "SS47SaveMenu.h"
 
 // SAVE-VHS2-20261122: s47.ui.TitleTape: the tape line under Continue on the title (1, default) or none (0)
+// MENU-V2-20261127 (Tom 27 Nov: «Gjør SARO til motivet»): the title camera's own grade, only while it is the view (main menu): the deep
+// blue of the night sky behind the dishes lifted (a gain on the shadows, so the black silhouettes stay black and read against it), the
+// lamps a little warmer, and the stars a touch dimmer (FS47Sky::MenuStarDim). Off with s47.ui.MenuV2 0; play never sees any of it.
+static TAutoConsoleVariable<float> CVarMenuSkyLift(TEXT("s47.ui.MenuSkyLift"), 1.f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much the title camera lifts the blue night sky behind the dishes and warms the lamps, 0..2 (1 as made, 0 none)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuStarDim(TEXT("s47.ui.MenuStarDim"), .25f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much dimmer the stars are behind the title, 0..0.6 (the faint ones go first; 0 as in play)."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
 // STORY-OUT-20261123: the pause menu's LOAD listed every save, so an old Story save (hidden on the title since 16 Nov) could still be opened
 // there into the old Story night at 23:41. Now it lists what the title's LOAD CASE lists; 1 lists every save again, as before.
@@ -817,6 +823,8 @@ void US47Flow::Step(double Dt)
 	if (M && M->World) { VramWhere.Area = &M->World->Area; VramWhere.bDriving = M->World->bDriving; }
 	if (M && M->Player) { VramWhere.X = M->Player->Pos.X; VramWhere.Z = M->Player->Pos.Z; }
 	S47VramGuard::Watch(FPlatformTime::Seconds(), M && M->Mode == EMode::Play, VramWhere);
+	// MENU-V2-20261127: the menu's dimmer stars never outlive the title
+	if (M->Mode != EMode::Title && M->Life && M->Life->Sky.IsValid() && M->Life->Sky->MenuStarDim != 0) M->Life->Sky->MenuStarDim = 0;
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);
@@ -862,10 +870,22 @@ void US47Flow::TitleCam(double T)
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	TitleCamera->GetCameraComponent()->SetFieldOfView(S47Three::HorizontalFov(BaseFov, float(Size.X / FMath::Max(1.0, Size.Y))));
+	// MENU-V2-20261127: the menu's own grade on its own camera (see CVarMenuSkyLift), and its stars a touch dimmer
+	const bool bV2 = SS47Title::V2();
+	const float Lift = bV2 ? FMath::Clamp(CVarMenuSkyLift.GetValueOnGameThread(), 0.f, 2.f) : 0.f;
+	UCameraComponent* Cam = TitleCamera->GetCameraComponent();
+	FPostProcessSettings& PP = Cam->PostProcessSettings;
+	PP.bOverride_ColorGainShadows = Lift > 0.f;
+	PP.ColorGainShadows = FVector4(1.0 + .10 * Lift, 1.0 + .22 * Lift, 1.0 + .62 * Lift, 1.0 + .32 * Lift);
+	PP.bOverride_ColorGainHighlights = Lift > 0.f;
+	PP.ColorGainHighlights = FVector4(1.0 + .06 * Lift, 1.0 + .01 * Lift, 1.0 - .08 * Lift, 1.0);
+	Cam->PostProcessBlendWeight = Lift > 0.f ? 1.f : 0.f;
+	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = bV2 ? FMath::Clamp(double(CVarMenuStarDim.GetValueOnGameThread()), 0.0, 0.6) : 0.0;
 }
 
 void US47Flow::TitleView(bool bOn)
 {
+	if (!bOn && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = 0; // MENU-V2-20261127
 	APlayerController* PC = M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
 	UWorld* World = GameWorld();
 	if (!PC || !World) return;
@@ -3062,8 +3082,10 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			FS47NbWorkItem W; W.Id = TEXT("photo/") + Claim.Id; W.Title = TEXT("Photo documentation / ") + Claim.Title;
 			const FS47AlbumShot* Photo = M->Night && M->Night->Album ? M->Night->Album->Shots().FindByPredicate([&Claim](const FS47AlbumShot& P) { return P.Id == Claim.PhotoId; }) : nullptr;
 			const bool Developed = Photo && Photo->IsDeveloped();
-			W.Status = Developed ? TEXT("Developed original / awaiting registration") : TEXT("Exposed original / needs developing");
-			W.NextAction = Developed ? FString::Printf(TEXT("OPS: Register the developed original for $%d field allowance. The image remains in the Album."), Claim.Reward) : TEXT("PHOTO LAB: Develop, fix and collect the original at the wet bench before registering it at OPS.");
+			W.Status = Developed ? (S47PhotoOwn::PayAtOps() ? TEXT("Developed original / filed for pay") : TEXT("Developed original / awaiting registration")) : TEXT("Exposed original / needs developing");
+			if (S47PhotoOwn::PayAtOps()) W.NextAction = Developed ? FString::Printf(TEXT("OPS PC: File the developed original for pay, $%d field allowance, under PHOTOGRAPHS. The image remains in the Album."), Claim.Reward) // PAY-AT-OPS-20261127
+				: TEXT("PHOTO LAB: Develop the original at the wet bench, then file it for pay at the OPS PC.");
+			else W.NextAction = Developed ? FString::Printf(TEXT("OPS: Register the developed original for $%d field allowance. The image remains in the Album."), Claim.Reward) : TEXT("PHOTO LAB: Develop, fix and collect the original at the wet bench before registering it at OPS.");
 			W.Location = Developed ? TEXT("OPS / corner PC") : TEXT("PHOTO LAB / wet bench"); X.WorkItems.Add(W);
 		}
 		// LOOP-R7B-20261116: OPS's "Wait until <source> is up" from the notebook (its own line on NOW; Enter asks, as OPS does)
@@ -3203,8 +3225,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		if (HaveCamera && HaveCamera()) X.GuideEntries.Add({ TEXT("guide:photography"), TEXT("Field photography"), FString::Printf(TEXT("%s raises the physical field camera; %s takes a photograph while it is raised. Frame a visible subject clearly and keep the original image in Documents / Photos. The camera remains listed in Kit.\n\nDevelop exposed photographs physically at the PHOTO LAB wet bench. First close the lab door and switch on the safelight (the switch is by the door, inside); white light ruins a print until it is fixed. Then load the tank, transfer to fixer, and collect the print. A qualifying developed incident photograph earns $20 field allowance when registered at the physical OPS terminal. Now lists pending claims. Each incident pays once; duplicate photographs earn no extra credit. Unclear photographs do not qualify."), *S47Keys::Label(TEXT("camera")), *S47Keys::Label(TEXT("shutter")))
 			.Replace(TEXT("Then load the tank, transfer to fixer, and collect the print."), FS47Darkroom::OnePressOn() // DARKROOM-BENCH-20261122
 				? TEXT("Then one press at the bench develops, fixes and collects the print. The enlarger beside the bench makes a larger print of a developed one.") : TEXT("Then load the tank, transfer to fixer, and collect the print."))
-			.Replace(TEXT("A qualifying developed incident photograph earns $20 field allowance when registered at the physical OPS terminal. Now lists pending claims. Each incident pays once; duplicate photographs earn no extra credit."), S47TextCritic::On() && S47PhotoOwn::PayAtBench() ? TEXT("The wet bench pays for a qualifying developed incident photograph when you collect the print, up to the weekly cap. Each incident pays once; duplicate photographs earn no extra credit.") : TEXT("A qualifying developed incident photograph earns $20 field allowance when registered at the physical OPS terminal. Now lists pending claims. Each incident pays once; duplicate photographs earn no extra credit.")) });
-		else X.GuideEntries.Add({ TEXT("guide:photography"), TEXT("Collect the field camera"), (S47TextCritic::On() && S47PhotoOwn::PayAtBench() ? TEXT("The SARO field camera is on the dry archive bench in the PHOTO LAB, in the service yard east of the control room. Follow the PHOTOGRAPHIC LAB sign, enter the lab and look at the south end of the bench along its east wall. Approach the camera and use Collect field camera. It then appears in Kit.\n\nExpose a photograph with the camera and process it at the wet bench in this same lab. The bench pays for a qualifying developed incident photograph when you collect the print.") : TEXT("The SARO field camera is on the dry archive bench in the PHOTO LAB, in the service yard east of the control room. Follow the PHOTOGRAPHIC LAB sign, enter the lab and look at the south end of the bench along its east wall. Approach the camera and use Collect field camera. It then appears in Kit.\n\nExpose a photograph with the camera, process it at the wet bench in this same lab, then take a qualifying developed incident photograph to the physical OPS terminal for registration.")) });
+			.Replace(TEXT("A qualifying developed incident photograph earns $20 field allowance when registered at the physical OPS terminal. Now lists pending claims. Each incident pays once; duplicate photographs earn no extra credit."), S47PhotoOwn::PayAtOps() ? TEXT("A developed print of an incident is filed for pay. The OPS PC pays it under PHOTOGRAPHS, PHOTO PAY, up to the weekly cap. Each incident pays once; duplicate photographs earn no extra credit.") : S47TextCritic::On() && S47PhotoOwn::PayAtBench() ? TEXT("The wet bench pays for a qualifying developed incident photograph when you collect the print, up to the weekly cap. Each incident pays once; duplicate photographs earn no extra credit.") : TEXT("A qualifying developed incident photograph earns $20 field allowance when registered at the physical OPS terminal. Now lists pending claims. Each incident pays once; duplicate photographs earn no extra credit.")) });
+		else X.GuideEntries.Add({ TEXT("guide:photography"), TEXT("Collect the field camera"), (S47PhotoOwn::PayAtOps() ? TEXT("The SARO field camera is on the dry archive bench in the PHOTO LAB, in the service yard east of the control room. Follow the PHOTOGRAPHIC LAB sign, enter the lab and look at the south end of the bench along its east wall. Approach the camera and use Collect field camera. It then appears in Kit.\n\nExpose a photograph with the camera and develop it at the wet bench in this same lab. The print is filed for pay; the OPS PC pays it under PHOTOGRAPHS.") : S47TextCritic::On() && S47PhotoOwn::PayAtBench() ? TEXT("The SARO field camera is on the dry archive bench in the PHOTO LAB, in the service yard east of the control room. Follow the PHOTOGRAPHIC LAB sign, enter the lab and look at the south end of the bench along its east wall. Approach the camera and use Collect field camera. It then appears in Kit.\n\nExpose a photograph with the camera and process it at the wet bench in this same lab. The bench pays for a qualifying developed incident photograph when you collect the print.") : TEXT("The SARO field camera is on the dry archive bench in the PHOTO LAB, in the service yard east of the control room. Follow the PHOTOGRAPHIC LAB sign, enter the lab and look at the south end of the bench along its east wall. Approach the camera and use Collect field camera. It then appears in Kit.\n\nExpose a photograph with the camera, process it at the wet bench in this same lab, then take a qualifying developed incident photograph to the physical OPS terminal for registration.")) });
 		X.GuideEntries.Add({ TEXT("guide:transport"), TEXT("Supplies and physical cargo"), TEXT("The service truck starts on its pad outside the SERVICE YARD exit. Check Kit for its current area before setting out. Caliche and its supply counter inside the gas station are south of SARO; the map shows the route and opening hours. Take the truck for the supply trip.\n\nBuy several items at the counter without leaving the shop menu. Paid items are packed together in one parcel beside the counter; collect it when your order is ready. A parcel at the shop, in your hands, in the truck or set down outside is not delivered stock. Carry it to the truck and secure it in the cargo rack. Back at SARO, unload and deliver it at GARAGE RECEIVING. Kit shows the current parcel separately from usable stock. Fuel in the vehicle and generator is separate from spare cans.") });
 		X.GuideEntries.Add({ TEXT("guide:service"), TEXT("Power and array service"), TEXT("Read the status and physical service labels before replacing anything. Backup power can keep the station operating while the feeder is repaired. Repairs require the relevant physical panel, parts and tests. The service bay lists retained supplies and workbench progress. If a feeder fault leaves you without a fuse or purchasing power, check the emergency fuse requisition at Caliche's indoor supply counter.") });
 	}

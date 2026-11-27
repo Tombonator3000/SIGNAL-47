@@ -33,6 +33,7 @@ namespace S47Feedback
 	FString PhotoLine(bool bFirstToday, int32 Left)
 	{
 		Left = FMath::Max(0, Left);
+		if (bFirstToday && S47PhotoOwn::PayAtOps()) return FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench, then file it for pay at the OPS PC. %d frames left."), Left); // PAY-AT-OPS-20261127
 		if (bFirstToday) return S47PhotoOwn::PayAtBench() ? FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench. It is paid there. %d frames left."), Left) // PLAY-1126-11
 			: FString::Printf(TEXT("PHOTO LAB: Develop this exposure at the wet bench before submitting it at OPS. %d frames left."), Left);
 		if (Left == 0) return TEXT("That was the last frame on the roll.");

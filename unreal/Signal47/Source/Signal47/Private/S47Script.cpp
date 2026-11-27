@@ -1,4 +1,5 @@
 #include "S47Script.h"
+#include "HAL/IConsoleManager.h"
 
 // DIRECTOR-TOOL-20261109: the scripted events' data, rules and lint (S47Script.h). The player is S47ScriptPlayer.cpp, the editor
 // SS47ScriptEditor.cpp, the tests S47ScriptTest.cpp.
@@ -545,22 +546,28 @@ FString CleanId(const FString& Text)
  return Out;
 }
 
-FString LintText(const FString& Text)
+static TAutoConsoleVariable<int32> CVarNo47Guard(TEXT("s47.story.No47Guard"),1,TEXT("NO47-GUARD-20261127 (Tom 27 Nov, «Fjern 47 vern», TOM-1127-01): 1 the lint no longer refuses 47 and 1947 in Freeform text (the 47 seconds, forty-seven, 1947, '47, a clock ending :47); every other limit stands. 0 = the guard stands, as before."),ECVF_Default);
+bool No47Guard(){return CVarNo47Guard.GetValueOnAnyThread()!=0;}
+FString LintText(const FString& Text){return LintTextWith(Text,!No47Guard());}
+FString LintTextWith(const FString& Text,bool bGuard47)
 {
  using namespace S47ScriptLocal;
  if(Text.IsEmpty())return FString();
  const TArray<FWord> W=Words(Text);
  // A clock with seconds that end on :47 (05:29:47).
- for(int32 I=0;I+2<Text.Len();++I)
+ if(bGuard47)for(int32 I=0;I+2<Text.Len();++I)
   if(Text[I]==':'&&Text[I+1]=='4'&&Text[I+2]=='7'&&(I+3>=Text.Len()||!FChar::IsDigit(Text[I+3]))&&I>=5&&Text[I-3]==':'&&FChar::IsDigit(Text[I-1]))
    return TEXT("a clock ending on :47 points at the 47 seconds (Story's)");
  for(int32 I=0;I<W.Num();++I)
  {
   const FString& L=W[I].Low;
-  if(L==TEXT("47")&&Near(W,I,1,{TEXT("s"),TEXT("sec"),TEXT("secs"),TEXT("second"),TEXT("seconds"),TEXT("sekund"),TEXT("sekunder")}))return TEXT("the 47 seconds are Story's");
-  if(L==TEXT("forty")&&Near(W,I,1,{TEXT("seven")}))return TEXT("forty-seven points at the 47 seconds or 1947 (Story's)");
-  if(L==TEXT("fortyseven")||L==TEXT("1947")||L==TEXT("47s"))return TEXT("1947 and its photograph are Story's");
-  if(L==TEXT("47")&&W[I].Start>0&&(Text[W[I].Start-1]=='\''||Text[W[I].Start-1]==0x2019))return TEXT("'47 points at 1947 (Story's)");
+  if(bGuard47)
+  {
+   if(L==TEXT("47")&&Near(W,I,1,{TEXT("s"),TEXT("sec"),TEXT("secs"),TEXT("second"),TEXT("seconds"),TEXT("sekund"),TEXT("sekunder")}))return TEXT("the 47 seconds are Story's");
+   if(L==TEXT("forty")&&Near(W,I,1,{TEXT("seven")}))return TEXT("forty-seven points at the 47 seconds or 1947 (Story's)");
+   if(L==TEXT("fortyseven")||L==TEXT("1947")||L==TEXT("47s"))return TEXT("1947 and its photograph are Story's");
+   if(L==TEXT("47")&&W[I].Start>0&&(Text[W[I].Start-1]=='\''||Text[W[I].Start-1]==0x2019))return TEXT("'47 points at 1947 (Story's)");
+  }
   if(W[I].Raw.Equals(TEXT("C"),ESearchCase::CaseSensitive)&&(W[I].Start+1>=Text.Len()||(Text[W[I].Start+1]!='-'&&Text[W[I].Start+1]!='\''&&Text[W[I].Start+1]!=0x2019))&&(W[I].Start==0||(Text[W[I].Start-1]!=0xB0&&!FChar::IsDigit(Text[W[I].Start-1]))))return TEXT("C is Story's");
   if(L==TEXT("c")&&Near(W,I,-1,{TEXT("point"),TEXT("crossing"),TEXT("marker"),TEXT("mark")}))return TEXT("point C is Story's");
   if(StartsAny(L,{TEXT("cable"),TEXT("kabel")})&&(Near(W,I,5,{TEXT("cut"),TEXT("cuts"),TEXT("cutting"),TEXT("severed"),TEXT("snipped"),TEXT("sliced"),TEXT("deliberate"),TEXT("deliberately"),TEXT("kuttet"),TEXT("kutt")})||Near(W,I,-5,{TEXT("cut"),TEXT("cuts"),TEXT("cutting"),TEXT("severed"),TEXT("snipped"),TEXT("sliced"),TEXT("deliberate"),TEXT("deliberately"),TEXT("kuttet"),TEXT("kutt")})))

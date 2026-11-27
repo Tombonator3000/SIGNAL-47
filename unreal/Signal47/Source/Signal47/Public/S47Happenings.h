@@ -386,6 +386,18 @@ public:
  // M1-MEASURE-20261113: another system's encounter, perceived by the player (its own seen/heard/told), into tonight's summary line
  // ("other noticed"). Kind is the summary's word for it; Key makes it once a night (a place, a serial). Measurement only.
  void OtherNoticed(const TCHAR* Kind,const FString& Key);
+ // TENSION-20261127 slice 2 (s47.tension.Promises): a happening a CROSSTALK circle promised, started now where the player has come into
+ // the circle: on already is true; never twice in a day, a danger only when tonight drew it, and the rhythm asked as for any start
+ // (MayStart; StartEvent unforced). False: why not, in Why.
+ bool PlayPromised(const FString& Id,FString& Why);
+ // Review 27 Nov: the act's own end tonight in night hours, for the hold's release: a danger's DangerUntil, a drawn one's window (From,
+ // DrawWindow and what a pointed landing held it, as Due); -1 when tonight did not draw it.
+ double PromiseOwnEnd(const FString& Id) const;
+ // WAKE-FOR-BEAT-20261127 (s47.tension.WakeForBeat): the first beat the player must feel (S47Tension::MustFeel) between the clocks From and
+ // To: night 1's array turn while it is still to come, tonight's drawn array burst while it has not come today; -1 none (OutId: which).
+ double MustFeelBetween(double From,double To,FString& OutId) const;
+ // A rest was broken for it (FS47FreeformSession::WaitUntil): night 1's array log then waits through a second sleep (FFirstTick::bWokeForBeat).
+ void NoteBeatWake(int32 Night){if(Night==1)FirstDay.bWokeForBeat=true;}
  // SAVE-VHS-20261122: for a save's synopsis: the last kind of other thing noticed tonight (empty: none) and whether anything was noticed at all.
  void SaveGlance(FString& OutKind,bool& bOutNoticed) const{OutKind=Tally.LastOther;bOutNoticed=Tally.NNoticed>0||Tally.NOther>0;}
  // The same from anywhere with a game: Freeform with happenings only, nothing otherwise.
@@ -620,7 +632,9 @@ public:
  // everything until 19:00 when the training card ran long); a sure lesson waits for something else only so long (BusyWaitFor
  // paced seconds), never through a danger, a big night or an encounter (bHardBusy); a clock jump passes the tick. Try: the beats to
  // try now, in order (the first that goes is the tick's beat); Over: those whose window has closed.
- struct FFirstTick{double Hour=8,Paced=0,LastBeatAt=-1e9,BusyFor=0;bool bNight1=true,bTutorial=false,bBusy=false,bHardBusy=false,bJumped=false;};
+ // WAKE-FOR-BEAT-20261127: bWokeForBeat, a rest this night was broken for the array's turn (FS47Tension::BeatWakeAt): night 1's array log
+ // is not let go to a second sleep then, but comes late, until the evening after (FirstFoundUntil).
+ struct FFirstTick{double Hour=8,Paced=0,LastBeatAt=-1e9,BusyFor=0;bool bNight1=true,bTutorial=false,bBusy=false,bHardBusy=false,bJumped=false,bWokeForBeat=false;};
  static constexpr double BusyWaitFor=90;
  static void FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FString>& Done,const FFirstTick& T,TArray<int32>& Try,TArray<int32>& Over);
  // The first tick after a start or a Continue (bLoaded): the script's beats whose window has opened are passed; a lesson is done when
@@ -849,6 +863,13 @@ private:
  FString SummaryText() const;
  TSet<int32> NoticedSerials;
  TMap<FString,FString> RefusedSaid;
+ // SUBSTITUTE-20261127 (s47.tension.Substitute): each draw's last refusal tonight, the stale draws whose swap found no stand-in (said
+ // once), and at the night's end the draws that never started, with why (LogLapsed, from PlanTonight before the plan is redrawn).
+ TMap<FString,FString> LastNo;
+ TSet<FString> SwapSaid;
+ void LogLapsed();
+ // The first stand-in in Order that fits Sit and the rhythm's answer (Why: the verdict's reason for each); empty: none. Pure.
+ static FString PickStandIn(const TArray<FString>& Order,uint32 Sit,const TFunctionRef<bool(const FString&)> Skip,const TFunctionRef<FString(const FString&)> Why);
  mutable TSet<FString> LateDrawSaid;
  void CloseTally(int32 NewNight);
  void Refused(const FString& Id,const FString& Why);
@@ -1365,6 +1386,7 @@ private:
   double LastHour=-1,MotorsAt=0;
   bool bPrimed=false,bLoaded=false,bMissed=false,bMotors=false;
   bool bSignDone=false;    // SELF-TURN-SIGN-20261124: the light answering the array's own turn has been shown (or could not be), once
+  bool bWokeForBeat=false; // WAKE-FOR-BEAT-20261127: a rest on night 1 was broken for the array's turn (not saved)
   double LastBeatAt=-1e9; // NIGHT1-PACE-20261120: Paced at the last beat, so that lessons queued behind a long first shift come apart
   int32 ShotsAt=-1;        // NIGHT1-PACE-20261120: the album's frames when the camera lesson was said (-1: not counted yet)
   double BusySince=-1;     // PT159-NIGHT1-FIX-20261121: Paced when something else began holding the ground (-1: nothing)

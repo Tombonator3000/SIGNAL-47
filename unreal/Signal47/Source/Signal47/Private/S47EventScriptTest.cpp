@@ -295,9 +295,9 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
     TEXT("PHOTO-OWN cut 2: the first day's turning dishes say the bearing is the burst's, not where it points nor what to do"));
   }
   // cut 3: no name at the shutter, no pay in the flash's guidance
-  Check(ShutterLine(26,true)==(PayText()?TEXT("Photo exposed."):TEXT("Photograph taken."))&&ShutterLine(26,false)==(PayAtBench()?TEXT("Photo exposed. Develop it at the wet bench. It pays there, up to $26."):TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $26.")),
+  Check(ShutterLine(26,true)==(PayText()||PayAtOps()?TEXT("Photo exposed."):TEXT("Photograph taken."))&&ShutterLine(26,false)==(PayAtOps()?TEXT("Photo exposed. Develop it at the wet bench, then file it for pay at the OPS PC, up to $26."):PayAtBench()?TEXT("Photo exposed. Develop it at the wet bench. It pays there, up to $26."):TEXT("Photograph taken. Develop it in the PHOTO LAB, then register it at OPS for $26.")),
    TEXT("PHOTO-OWN cut 3: at the shutter only that a photograph was taken (with s47.photo.LateTitle 0 the old line)"));
-  Check(CollectLine(TEXT("tall figure"),26)==(PayAtBench()?TEXT("On the print: tall figure. The bench pays it, up to $26."):TEXT("On the print: tall figure. Register it at OPS for $26."))&&CollectLine(FString(),26).IsEmpty(),TEXT("PHOTO-OWN cut 3: what the print shows is said when it is collected"));
+  Check(CollectLine(TEXT("tall figure"),26)==(PayAtOps()?TEXT("On the print: tall figure. File it for pay at the OPS PC, up to $26."):PayAtBench()?TEXT("On the print: tall figure. The bench pays it, up to $26."):TEXT("On the print: tall figure. Register it at OPS for $26."))&&CollectLine(FString(),26).IsEmpty(),TEXT("PHOTO-OWN cut 3: what the print shows is said when it is collected"));
   // the shutter does not coach: a frame too dark to make out is a photograph taken; the print says so, with no advice
   {
    bool bPlain=DarkShutterLine(true)==ShutterLine(26,true)&&DarkShutterLine(false)==TEXT("Too dark or too small to make out. Try a closer, better-lit frame.");
@@ -311,8 +311,10 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(!FString(FirstArmLine(true)).Contains(TEXT("$"))&&!FString(FlashBlurb(true)).Contains(TEXT("$"))&&FString(FirstArmLine(true)).Contains(TEXT("knows exactly where you are"))&&FString(FlashBlurb(true)).Contains(TEXT("knows exactly where you are"))
    &&Flash&&!FString(Flash->What).Contains(TEXT("$"))&&FString(FS47Openings::WhatOf(*Flash))==FlashBlurb(true),
    TEXT("PHOTO-OWN cut 3: the first arming's line and the catalog say what the flash costs you in being seen, not what it pays"));
-  Check(FString(FirstArmLine(false)).EndsWith(PayAtBench()?TEXT("A figure lit by it pays $5 more at the wet bench."):TEXT("A figure lit by it pays $5 more at OPS."))&&FString(FlashBlurb(false)).Contains(PayAtBench()?TEXT("pays $5 more at the wet bench"):TEXT("pays $5 more at OPS")),TEXT("PHOTO-OWN cut 3: with s47.photo.LateTitle 0 the pay is in both again"));
+  Check(FString(FirstArmLine(false)).EndsWith(PayAtOps()?TEXT("A figure lit by it pays $5 more at the OPS PC."):PayAtBench()?TEXT("A figure lit by it pays $5 more at the wet bench."):TEXT("A figure lit by it pays $5 more at OPS."))&&FString(FlashBlurb(false)).Contains(PayAtOps()?TEXT("pays $5 more at the OPS PC"):PayAtBench()?TEXT("pays $5 more at the wet bench"):TEXT("pays $5 more at OPS")),TEXT("PHOTO-OWN cut 3: with s47.photo.LateTitle 0 the pay is in both again"));
   Check(!PayAtBench()||(!ShutterLine(26,false).Contains(TEXT("OPS"))&&!CollectLine(TEXT("x"),5).Contains(TEXT("OPS"))&&!FString(FirstArmLine(false)).Contains(TEXT("OPS"))&&FS47FreeformSession::CapUsedLine().Contains(TEXT("of $"))&&FS47FreeformSession::CapUsedLine().EndsWith(TEXT("Resets Monday."))),TEXT("PLAY-1126-11: with s47.econ.PhotoPayText 1 a photograph pays at the wet bench in every line and the cap says when it resets"));
+  Check(!PayAtOps()||(ShutterLine(26,false).Contains(TEXT("OPS PC"))&&CollectLine(TEXT("x"),5).Contains(TEXT("OPS PC"))&&FString(FirstArmLine(false)).Contains(TEXT("OPS PC"))&&!ShutterLine(26,false).Contains(TEXT("taken"))&&!ShutterLine(26,true).Contains(TEXT("taken"))),
+   TEXT("PAY-AT-OPS-20261127: with s47.econ.PayAtOps 1 a photograph is paid at the OPS PC in every line, and no line says \"taken\""));
  }
 
  // ---- N1110: roof_steps and s03_failure, the Director's two, in stages ----
@@ -406,6 +408,7 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   Check(Lint(S,&Warn).IsEmpty()&&Warn.ContainsByPredicate([](const FString& W){return W.Contains(TEXT("F10 only"));}),TEXT("a clean script for no event is clean, and said to run from F10 only"));
   for(const TCHAR* Bad:{TEXT("They were taken."),TEXT("The radio said 1947."),TEXT("Forty seven seconds on the tape.")})
   {
+   if(S47Script::No47Guard()&&!FString(Bad).Contains(TEXT("taken")))continue; // NO47-GUARD-20261127: 1947 and forty-seven pass with s47.story.No47Guard 1
    FS47EventScript T=S;T.Beats[0].Text=Bad;
    Check(Lint(T).Num()>0,FString::Printf(TEXT("refused: \"%s\""),Bad));
   }

@@ -6,7 +6,12 @@
 #include "S47Kit.h"
 #include "S47Keys.h"
 #include "S47Freeform.h"
+#include "S47EastWing.h"
+#include "S47Handling.h"
+#include "S47Office.h"
 #include "S47PhotoLoop.h"
+#include "S47RoomDecor.h"
+#include "S47SaroSave.h"
 #include "S47FieldCamera.h"
 #include "S47Image.h"
 #include "S47Inter.h"
@@ -34,8 +39,15 @@
 namespace S47DarkroomWallLocal
 {
  TAutoConsoleVariable<int32> CvPhotoWall(TEXT("s47.photo.Wall"),1,TEXT("PHOTO-WALL-20261124: 1 any developed print can be stuck up on the darkroom's walls where the player aims (from the wet bench's result or the album, T), tilted a little, overlapping freely; Use on one takes it down; up to 80, the oldest coming down past that; 0 no pinning and nothing shown (what was pinned stays in the save)."));
+ TAutoConsoleVariable<int32> CvPinAnywhere(TEXT("s47.saro.PinAnywhere"),1,TEXT("SARO-WALLS-20261127 (Tom 27 Nov): 1 a print (or, with s47.saro.WallFinds, a poster had) pins on any wall inside the SARO building, not just the darkroom: upright, never a door, glass, a frame or anything Use finds; a click elsewhere goes to the world as usual; one cap (80) for all of SARO; Use on one: look, take it down or move it. 0 the darkroom only, as before (pins elsewhere stay in the save, hidden)."));
  const TCHAR* const WlId=TEXT("darkroom:wall");
  const TCHAR* const WlParent=TEXT("yard.occluders[2]"); // the lab group, as the darkroom switch
+ // SARO-WALLS-20261127: the other rooms' groups (S47RoomDecor's frames hang under the same), so a pin shows and hides with its room
+ const TCHAR* const WlRoomGroup=TEXT("room.group");
+ const TCHAR* const WlAnnexGroup=TEXT("annex.group");
+ const TCHAR* const WlWingGroup=TEXT("ext.group");
+ // how far a wall's own face may lie outside its room's box and still be that room's (walls stand on the boxes' edges)
+ constexpr double WlRoomMargin=.3;
  const TCHAR* const WlCube=TEXT("/Engine/BasicShapes/Cube.Cube");
  const TCHAR* const WlBase=TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
  // The cinema posters' own plane (S47RoomDecor): 100 x 100 cm, face +Z, u along its x, v along its y.
@@ -50,6 +62,7 @@ using namespace S47DarkroomWallLocal;
 
 FS47DarkroomWall::~FS47DarkroomWall(){Life.Reset();}
 bool FS47DarkroomWall::On(){return CvPhotoWall.GetValueOnAnyThread()!=0;}
+bool FS47DarkroomWall::Anywhere(){return On()&&CvPinAnywhere.GetValueOnAnyThread()!=0;}
 
 // ---------- the pure rules ----------
 
@@ -67,6 +80,29 @@ bool FS47DarkroomWall::WallOk(const FVector& P,const FVector& N,double FloorY,bo
  if(!bInside||ToWall>NearWall){Why=TEXT("Only on the darkroom's walls.");return false;}
  if(Up<LowY||Up>HighY){Why=Up<LowY?TEXT("Too low. Higher on the wall."):TEXT("Too high to reach.");return false;}
  if(P.X<=WallMinX+NearWall&&P.Z>=DoorMinZ&&P.Z<=DoorMaxZ){Why=TEXT("Not on the door. It has to open.");return false;}
+ return true;
+}
+bool FS47DarkroomWall::IsPoster(const FString& Id){return Id.StartsWith(FS47RoomDecor::PosterTag);}
+FVector2D FS47DarkroomWall::SizeFor(bool bPoster,double Aspect)
+{
+ if(!bPoster)return FVector2D(PrintW,PrintH);
+ const double A=FMath::IsFinite(Aspect)&&Aspect>.2&&Aspect<5.?Aspect:2./3.; // (no picture yet: a one-sheet's 2:3)
+ double W=PosterH*A,H=PosterH;
+ if(W>PosterMaxW){W=PosterMaxW;H=W/A;}
+ return FVector2D(W,H);
+}
+bool FS47DarkroomWall::SaroWallOk(const FVector& P,const FVector& N,double FloorY,bool bDoor,bool bBlocked,bool bInside,double HalfH,FString& Why)
+{
+ Why.Empty();
+ if(P.ContainsNaN()||N.ContainsNaN()||N.IsNearlyZero()){Why=TEXT("Nothing to pin it to there.");return false;}
+ if(FMath::Abs(N.GetSafeNormal().Y)>.35){Why=TEXT("Not the floor or the ceiling. A wall.");return false;}
+ if(bDoor){Why=TEXT("Not on the door. It has to open.");return false;}
+ if(bBlocked){Why=TEXT("Not there. That has to stay clear.");return false;}
+ if(!bInside){Why=TEXT("Only on the walls inside SARO.");return false;}
+ const double Up=P.Y-FloorY,H=FMath::Max(0.,HalfH);
+ const double Lo=FMath::Max(LowY,ReachLowY+H),Hi=FMath::Min(HighY,ReachHighY-H);
+ if(Up<Lo){Why=TEXT("Too low. Higher on the wall.");return false;}
+ if(Up>Hi){Why=TEXT("Too high to reach.");return false;}
  return true;
 }
 FString FS47DarkroomWall::PixelsWhy(const TArray<FS47AlbumShot>& Shots,const FString& Id)
@@ -132,6 +168,7 @@ S47J::FObj FS47DarkroomWall::SavePins(const TArray<FPin>& Pins)
   S47J::Set(J,TEXT("at"),TArray<double>{P.At.X,P.At.Y,P.At.Z});
   S47J::Set(J,TEXT("n"),TArray<double>{P.N.X,P.N.Y,P.N.Z});
   S47J::Set(J,TEXT("tilt"),P.Tilt);
+  if(!P.Group.IsEmpty())S47J::Set(J,TEXT("g"),P.Group); // SARO-WALLS-FIX-20261127 (optional)
   Arr.Add(MakeShared<FJsonValueObject>(J));
  }
  O->SetArrayField(TEXT("pins"),Arr);
@@ -149,6 +186,10 @@ TArray<FS47DarkroomWall::FPin> FS47DarkroomWall::ReadPins(const S47J::FObj& Save
   if(P.Id.IsEmpty()||A.Num()!=3||Nv.Num()!=3)continue;
   P.At=FVector(A[0],A[1],A[2]);P.N=FVector(Nv[0],Nv[1],Nv[2]).GetSafeNormal();
   P.Tilt=FMath::Clamp(S47J::Num(*O,TEXT("tilt")),-MaxTilt,MaxTilt);
+  {
+   const FString G=S47J::Str(*O,TEXT("g"));
+   if(G==WlParent||G==WlRoomGroup||G==WlAnnexGroup||G==WlWingGroup)P.Group=G; // a known room group only
+  }
   if(P.At.ContainsNaN()||P.N.IsNearlyZero()||P.At.Size()>1e5||!FMath::IsFinite(P.Tilt))continue;
   AddPin(Out,P);
  }
@@ -160,8 +201,8 @@ TArray<FS47DarkroomWall::FPin> FS47DarkroomWall::ReadPins(const S47J::FObj& Save
 void FS47DarkroomWall::Begin(const S47J::FObj& Saved)
 {
  bActive=true;Wall=ReadPins(Saved);Held.Empty();Serial=Wall.Num();bDirty=true;bToldWhere=false;
- Seen.Reset();ToldNoPixels.Reset();bRestoreTold=Wall.Num()==0;
- for(FSlot& S:Slots)S.Shown.Empty();Ghost.Shown.Empty();
+ Seen.Reset();ToldNoPixels.Reset();bRestoreTold=Wall.Num()==0;bAimOk=false;ShowBits=0;
+ for(FSlot& S:Slots){S.Shown.Empty();S.Pin=-1;}Ghost.Shown.Empty();
  if(!bKeys&&M)
  {
   bKeys=true;
@@ -184,8 +225,21 @@ void FS47DarkroomWall::Stop()
  for(FSlot& S:Slots)Put(S,FPin(),0,false,false);
  Put(Ghost,FPin(),0,false,false);
 }
+bool FS47DarkroomWall::HavePoster(const FString& Id) const
+{
+ const FS47RoomDecor* D=M&&M->Freeform?M->Freeform->Decor.Get():nullptr;
+ return IsPoster(Id)&&D&&D->HasPoster(Id.Mid(FCString::Strlen(FS47RoomDecor::PosterTag)));
+}
+double FS47DarkroomWall::AspectOf(const FString& Id) const
+{
+ if(!IsPoster(Id))return PrintW/PrintH;
+ const UTexture2D* T=FS47RoomDecor::PosterTexture(Id.Mid(FCString::Strlen(FS47RoomDecor::PosterTag)));
+ return T&&T->GetSizeX()>0&&T->GetSizeY()>0?double(T->GetSizeX())/double(T->GetSizeY()):2./3.;
+}
 bool FS47DarkroomWall::CanPin(const FString& ShotId) const
 {
+ // SARO-WALLS-20261127 (s47.saro.WallFinds): a poster had pins as a print does
+ if(IsPoster(ShotId))return On()&&FS47RoomDecor::Finds()&&M&&M->IsFreeform()&&HavePoster(ShotId)&&FS47RoomDecor::PosterTexture(ShotId.Mid(FCString::Strlen(FS47RoomDecor::PosterTag)))!=nullptr;
  if(!On()||!M||!M->IsFreeform()||!M->Night||!M->Night->Album||ShotId.IsEmpty())return false;
  const FS47AlbumShot* S=M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X){return X.Id==ShotId;});
  return S&&S->IsDeveloped()&&!S->bUnavailable&&!S->Url.IsEmpty();
@@ -193,22 +247,121 @@ bool FS47DarkroomWall::CanPin(const FString& ShotId) const
 bool FS47DarkroomWall::Hold(const FString& ShotId)
 {
  if(!CanPin(ShotId))return false;
- Held=ShotId;bToldWhere=false;
- if(M->UI)M->UI->Toast(InLab()?TEXT("Aim at a wall of the darkroom and click to stick the print there. Esc keeps it in the album.")
-  :TEXT("The print goes up on the darkroom's walls. Take it in there, aim at a wall and click. Esc keeps it in the album."),4.5f);
+ Held=ShotId;bToldWhere=false;bAimOk=false;HeldAspect=AspectOf(ShotId);
+ if(!M->UI)return true;
+ // SARO-WALLS-20261127: anywhere inside SARO
+ if(Anywhere())
+ {
+  const bool bPoster=IsPoster(ShotId);
+  M->UI->Toast(InRoom()?(bPoster?TEXT("Aim at any wall inside SARO and click to pin the poster there. Esc rolls it up again.")
+   :TEXT("Aim at any wall inside SARO and click to pin the print there. Esc keeps it in the album."))
+   :(bPoster?TEXT("The poster goes up on a wall inside SARO. Take it in, aim at a wall and click. Esc rolls it up again.")
+   :TEXT("The print goes up on a wall inside SARO. Take it in, aim at a wall and click. Esc keeps it in the album.")),4.5f);
+  return true;
+ }
+ // (SARO-WALLS-FIX-20261127: a poster is called a poster here too)
+ const bool bPoster=IsPoster(ShotId);
+ M->UI->Toast(InLab()?(bPoster?TEXT("Aim at a wall of the darkroom and click to pin the poster there. Esc rolls it up again.")
+   :TEXT("Aim at a wall of the darkroom and click to stick the print there. Esc keeps it in the album."))
+  :(bPoster?TEXT("The poster goes up on the darkroom's walls. Take it in there, aim at a wall and click. Esc rolls it up again.")
+   :TEXT("The print goes up on the darkroom's walls. Take it in there, aim at a wall and click. Esc keeps it in the album.")),4.5f);
  return true;
 }
 void FS47DarkroomWall::Cancel(bool bSay)
 {
  if(!Holding())return;
- Held.Empty();Put(Ghost,FPin(),0,false,false);
- if(bSay&&M&&M->UI)M->UI->Toast(TEXT("The print stays in the album."),2.5f);
+ const bool bPoster=IsPoster(Held);
+ Held.Empty();bAimOk=false;Put(Ghost,FPin(),0,false,false);
+ if(bSay&&M&&M->UI)M->UI->Toast(bPoster?TEXT("The poster stays rolled up."):TEXT("The print stays in the album."),2.5f);
+}
+bool FS47DarkroomWall::AreaUp() const
+{
+ return bActive&&On()&&M&&M->IsFreeform()&&M->Web&&M->Web->IsLoaded()&&M->World&&M->World->Area==TEXT("saro");
 }
 bool FS47DarkroomWall::Shown() const
 {
- if(!bActive||!On()||!M||!M->IsFreeform()||!M->Web||!M->Web->IsLoaded()||!M->World||M->World->Area!=TEXT("saro"))return false;
- const FS47Obj Parent=M->Web->Obj(WlParent);
+ return AreaUp()&&ParentUp(WlParent);
+}
+bool FS47DarkroomWall::ParentUp(const FString& Path) const
+{
+ if(!M||!M->Web||Path.IsEmpty())return false;
+ const FS47Obj Parent=M->Web->Obj(Path);
  return Parent&&Parent.Shown();
+}
+// SARO-WALLS-20261127: the room group a pin at P hangs under: the lab's (its old pins always), the control room's, the annex's (the
+// corridor, the records room and Dale's office), the east wing's; the control room's when none says
+TArray<FString> FS47DarkroomWall::GroupsAt(const FVector& P,double G) const
+{
+ // every room group whose room holds P (within G), in the order ParentFor has always asked them
+ TArray<FString> Out;
+ if(P.X>=WallMinX-G&&P.X<=WallMaxX+G&&P.Z>=WallMinZ-G&&P.Z<=WallMaxZ+G)Out.AddUnique(WlParent);
+ if(!M||!M->Web)return Out;
+ if(M->Web->Rect(TEXT("yard.zone.lab")).Contains(P,G))Out.AddUnique(WlParent);
+ if(M->Web->Rect(TEXT("room.bounds")).Contains(P,G))Out.AddUnique(WlRoomGroup);
+ for(const TCHAR* Zone:{TEXT("annex.zone.southDoor"),TEXT("annex.zone.corridor"),TEXT("annex.zone.recordsDoor"),TEXT("annex.zone.records")})if(M->Web->Rect(Zone).Contains(P,G))Out.AddUnique(WlAnnexGroup);
+ if(M->Office&&(M->Office->Contains(P)||M->Office->Contains(P+FVector(G,0,0))||M->Office->Contains(P-FVector(G,0,0))||M->Office->Contains(P+FVector(0,0,G))||M->Office->Contains(P-FVector(0,0,G))))Out.AddUnique(WlAnnexGroup);
+ if(M->EastWing&&M->EastWing->Built())for(int32 I=0;I<4;++I)if(FS47EastWing::Room(I).ExpandBy(G).IsInside(FVector2D(P.X,P.Z)))Out.AddUnique(WlWingGroup);
+ return Out;
+}
+FString FS47DarkroomWall::ParentFor(const FVector& P) const
+{
+ const TArray<FString> G=GroupsAt(P,WlRoomMargin);
+ return G.Num()?G[0]:FString(WlRoomGroup);
+}
+FString FS47DarkroomWall::PickGroup(const TArray<FString>& AtWall,const TArray<FString>& Standing)
+{
+ for(const FString& G:AtWall)if(Standing.Contains(G))return G;
+ return AtWall.Num()?AtWall[0]:FString();
+}
+FString FS47DarkroomWall::GroupOf(const FPin& P) const
+{
+ return P.Group.IsEmpty()?ParentFor(P.At):P.Group;
+}
+FString FS47DarkroomWall::GroupForNew(const FVector& At) const
+{
+ // SARO-WALLS-FIX-20261127: a wall two rooms share goes with the room the player stands in
+ const FString G=PickGroup(GroupsAt(At,WlRoomMargin),M&&M->Player?GroupsAt(M->Player->Pos,0):TArray<FString>());
+ return G.IsEmpty()?FString(WlRoomGroup):G;
+}
+bool FS47DarkroomWall::RoomSideIn(const FVector& P,const FVector& Face,TFunctionRef<bool(const FVector&)> In)
+{
+ const FVector F=FVector(Face.X,0,Face.Z).GetSafeNormal();
+ if(F.IsNearlyZero())return false;
+ for(const double D:RoomSides)if(In(P+F*D))return true;
+ return false;
+}
+FString FS47DarkroomWall::Resolve(const FString& Path) const
+{
+ if(!M||!M->Web)return FString();
+ for(const FString& Try:{Path,FString(WlRoomGroup),FString(WlParent)})
+ {
+  const FS47Obj O=Try.IsEmpty()?FS47Obj():M->Web->Obj(Try);
+  const FS47WebNode* Node=O?M->Web->Node(O.I):nullptr;
+  if(Node&&Node->Comp.IsValid())return Try;
+ }
+ return FString();
+}
+uint32 FS47DarkroomWall::ShowNow() const
+{
+ if(!AreaUp())return 0;
+ uint32 B=1;int32 Bit=1;
+ for(const TCHAR* P:{WlParent,WlRoomGroup,WlAnnexGroup,WlWingGroup}){B|=ParentUp(P)?1u<<Bit:0u;++Bit;}
+ return B|(Anywhere()?1u<<8:0u)|(FS47RoomDecor::Finds()?1u<<9:0u);
+}
+bool FS47DarkroomWall::PinShown(const FPin& P) const
+{
+ // a poster only while posters may be pinned; outside the lab only while pins go anywhere (else kept in the save, hidden)
+ if(IsPoster(P.Id)&&!FS47RoomDecor::Finds())return false;
+ return Anywhere()||GroupOf(P)==WlParent;
+}
+bool FS47DarkroomWall::InRoom() const
+{
+ if(!AreaUp()||!M->Player||M->World->bDriving)return false;
+ return S47SaroSave::InStation(M)||InLab();
+}
+bool FS47DarkroomWall::HereOk() const
+{
+ return InLab()||(Anywhere()&&InRoom());
 }
 bool FS47DarkroomWall::InLab() const
 {
@@ -222,16 +375,29 @@ bool FS47DarkroomWall::Click()
  if(!Holding()||!On())return false;
  if(M->FieldCamera&&M->FieldCamera->bRaised)return false; // the shutter's
  if(M->bPausedByMenu||M->ModalOpen())return false;
- if(!InLab())
+ if(InLab()){Place();return true;} // in the darkroom the click is the wall's while a print is held, wherever it lands
+ if(!Anywhere())
  {
-  if(!bToldWhere&&M->UI){bToldWhere=true;M->UI->Toast(TEXT("The print goes up on the darkroom's walls. Esc keeps it in the album."),3.f);}
+  if(!bToldWhere&&M->UI){bToldWhere=true;M->UI->Toast(IsPoster(Held)?TEXT("The poster goes up on the darkroom's walls. Esc rolls it up again."):TEXT("The print goes up on the darkroom's walls. Esc keeps it in the album."),3.f);}
   return false; // the click is the world's as usual; the print stays in hand
  }
- Place();return true; // in the darkroom the click is the wall's while a print is held, wherever it lands
+ // SARO-WALLS-20261127: anywhere inside SARO: a good wall takes it; a door or anything to use takes the click as usual; elsewhere the why
+ if(!InRoom())
+ {
+  if(!bToldWhere&&M->UI){bToldWhere=true;M->UI->Toast(TEXT("It goes up on a wall inside SARO. Esc keeps it."),3.f);}
+  return false;
+ }
+ FVector At,N;FString Why;
+ if(Aim(At,N,Why)){Place();return true;}
+ if(M->Inter&&M->Player&&!M->Inter->Pick(M->Player->EyeUE(),M->Player->ForwardUE().GetSafeNormal(),Reach).IsEmpty())return false;
+ if(M->UI)M->UI->Toast(Why,2.6f);
+ return true;
 }
 bool FS47DarkroomWall::Aim(FVector& OutAt,FVector& OutN,FString& Why) const
 {
- Why=TEXT("Only on the darkroom's walls.");
+ // SARO-WALLS-20261127: the darkroom's own rules while the player is in it (or the pin goes nowhere else); any wall inside SARO else
+ const bool bLab=!Anywhere()||InLab();
+ Why=bLab?TEXT("Only on the darkroom's walls."):TEXT("Only on the walls inside SARO.");
  if(!M||!M->Player||!M->Web||!M->Web->GetWorld())return false;
  const FVector Eye=M->Player->EyeUE(),Dir=M->Player->ForwardUE().GetSafeNormal();
  FCollisionQueryParams Q(SCENE_QUERY_STAT(S47DarkroomWall),true);
@@ -239,25 +405,51 @@ bool FS47DarkroomWall::Aim(FVector& OutAt,FVector& OutN,FString& Why) const
  for(const FSlot& S:Slots){if(S.Proxy.IsValid())Q.AddIgnoredComponent(S.Proxy.Get());if(S.Pic.IsValid())Q.AddIgnoredComponent(S.Pic.Get());}
  if(Ghost.Pic.IsValid())Q.AddIgnoredComponent(Ghost.Pic.Get());
  FHitResult Hit;
- if(!M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+Dir*Reach*100.,ECC_Visibility,Q)){Why=TEXT("Closer to the wall.");return false;}
+ // SARO-WALLS-20261127: outside the darkroom the first drawn, solid thing (FS47Handling::Solid, as S47RoomDecor measures its frames):
+ // a hidden wall box or a light's shaft is looked past, and glass too, so a trace through a window lands outside (and is refused)
+ bool bHit=false;
+ for(int32 Pass=0;Pass<6;++Pass)
+ {
+  bHit=M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+Dir*Reach*100.,ECC_Visibility,Q);
+  if(!bHit||bLab||FS47Handling::Solid(Hit.GetComponent()))break;
+  Q.AddIgnoredComponent(Hit.GetComponent());bHit=false;
+ }
+ if(!bHit){Why=TEXT("Closer to the wall.");return false;}
  const FVector P=S47Three::ToThree(Hit.ImpactPoint),N=S47Three::ToThree(Hit.ImpactNormal).GetSafeNormal();
  const FString Usable=M->Web->UsableAt(Hit.GetComponent());
- const bool bDoor=Usable==TEXT("labDoor");
- bool bBench=Usable==TEXT("wetBench");
- if(!bBench&&M->Yard)if(const FS47Obj B=M->Yard->Obj(TEXT("wetBench")))
- {
-  const FVector At=B.WorldPosition();
-  bBench=FVector::Dist2D(FVector(P.X,P.Z,0),FVector(At.X,At.Z,0))<1.15&&P.Y-M->Player->FloorY<1.45;
- }
  // the print faces the room: the normal as the wall's, turned toward the eye if the trace met a back face
  FVector Face=FVector(N.X,0,N.Z);
  const FVector EyeT=S47Three::ToThree(Eye);
  if(FVector::DotProduct(Face,EyeT-P)<0)Face=-Face;
- if(!WallOk(P,FVector(Face.X,N.Y,Face.Z),M->Player->FloorY,bDoor,bBench,Why))return false;
- // PHOTO-WALL-FIX2-20261124: not over what the room is used by: the safelight switch with a margin, and whatever else Use would find there
- TArray<FVector> Controls;
- if(M->Freeform&&M->Freeform->Darkroom)Controls.Add(M->Freeform->Darkroom->InteractionPoint());
- if(!ClearOfControls(P,Controls,Why))return false;
+ const double HalfH=SizeFor(IsPoster(Held),HeldAspect).Y*.5;
+ if(bLab)
+ {
+  const bool bDoor=Usable==TEXT("labDoor");
+  bool bBench=Usable==TEXT("wetBench");
+  if(!bBench&&M->Yard)if(const FS47Obj B=M->Yard->Obj(TEXT("wetBench")))
+  {
+   const FVector At=B.WorldPosition();
+   bBench=FVector::Dist2D(FVector(P.X,P.Z,0),FVector(At.X,At.Z,0))<1.15&&P.Y-M->Player->FloorY<1.45;
+  }
+  if(!WallOk(P,FVector(Face.X,N.Y,Face.Z),M->Player->FloorY,bDoor,bBench,Why))return false;
+  // SARO-WALLS-20261127: a poster is taller than a print; all of it within reach of the floor and under the ceiling
+  if(IsPoster(Held)&&!SaroWallOk(P,FVector(Face.X,N.Y,Face.Z),M->Player->FloorY,false,false,true,HalfH,Why))return false;
+  // PHOTO-WALL-FIX2-20261124: not over what the room is used by: the safelight switch with a margin, and whatever else Use would find there
+  TArray<FVector> Controls;
+  if(M->Freeform&&M->Freeform->Darkroom)Controls.Add(M->Freeform->Darkroom->InteractionPoint());
+  if(!ClearOfControls(P,Controls,Why))return false;
+ }
+ else
+ {
+  // SARO-WALLS-20261127: a door by what it is called; a frame or anything Use finds by its mark; the room side of the hit inside the
+  // building (a trace out through an open door or a window lands outside)
+  const UPrimitiveComponent* C=Hit.GetComponent();
+  const bool bDoor=Usable.Contains(TEXT("door"),ESearchCase::IgnoreCase)||(C&&C->GetName().Contains(TEXT("door"),ESearchCase::IgnoreCase));
+  const bool bBlocked=!Usable.IsEmpty()&&Usable!=WlId;
+  const US47Main* Main=M;
+  const bool bInside=RoomSideIn(P,Face,[Main](const FVector& X){return S47SaroSave::InStationAt(Main,X);});
+  if(!SaroWallOk(P,FVector(Face.X,N.Y,Face.Z),M->Player->FloorY,bDoor,bBlocked,bInside,HalfH,Why))return false;
+ }
  if(M->Inter)if(const FString Other=M->Inter->Pick(Eye,Dir,Reach);!Other.IsEmpty()&&Other!=WlId){Why=TEXT("Not there. That has to stay in reach.");return false;}
  OutAt=P;OutN=Face.GetSafeNormal();
  return !OutN.IsNearlyZero();
@@ -267,8 +459,16 @@ bool FS47DarkroomWall::Place()
  FVector At,N;FString Why;
  if(!Aim(At,N,Why)){if(M->UI)M->UI->Toast(Why,2.6f);return false;}
  FPin P;P.Id=Held;P.At=At;P.N=N;P.Tilt=TiltFor(Serial++ +int32(WlHash(GetTypeHash(Held))&1023));
+ P.Group=Anywhere()?GroupForNew(At):FString(); // (the darkroom only: as before, by where it is)
+ // SARO-WALLS-20261127: one poster, one place: from where it was pinned before, and out of its frame
+ if(IsPoster(Held))
+ {
+  Wall.RemoveAll([this](const FPin& X){return X.Id==Held;});
+  if(M->Freeform&&M->Freeform->Decor)M->Freeform->Decor->LeaveFrames(Held);
+ }
  const bool bFull=Wall.Num()>=Cap;
- AddPin(Wall,P);Held.Empty();bDirty=true;
+ const bool bOldPoster=bFull&&Wall.Num()>0&&IsPoster(Wall[0].Id);
+ AddPin(Wall,P);Held.Empty();bDirty=true;bAimOk=false;
  {
   FString NoPix;const bool bPix=TextureOf(P.Id,NoPix)!=nullptr;
   UE_LOG(LogTemp,Display,TEXT("S47: wall: %s pinned at (%.2f %.2f %.2f) facing (%.2f %.2f), tilt %.1f, %d on the wall, %s"),*P.Id,At.X,At.Y,At.Z,N.X,N.Z,P.Tilt,Wall.Num(),
@@ -276,7 +476,8 @@ bool FS47DarkroomWall::Place()
  }
  Put(Ghost,FPin(),0,false,false);
  if(M->Audio){FS47Sound S;S.At=At;S.Gain=.35f;S.Rate=1.25f;M->Audio->Sfx(TEXT("paper1"),S);FS47Sound T;T.At=At;T.Gain=.25f;T.Rate=1.6f;T.When=.12f;M->Audio->Sfx(TEXT("metalTap"),T);}
- if(M->UI)M->UI->Toast(bFull?TEXT("Up on the wall. The oldest one there came down to make room; it is still in the album."):TEXT("Up on the wall."),2.4f);
+ if(M->UI)M->UI->Toast(!bFull?TEXT("Up on the wall."):bOldPoster?TEXT("Up on the wall. The oldest one up came down to make room; it is rolled up at SARO.")
+  :TEXT("Up on the wall. The oldest one there came down to make room; it is still in the album."),2.4f);
  M->RequestAutosave();
  return true;
 }
@@ -289,8 +490,12 @@ int32 FS47DarkroomWall::PinAimed() const
  M->Web->GetWorld()->LineTraceMultiByChannel(Hits,Eye,Eye+Dir*Reach*100.,ECC_GameTraceChannel1,Q);
  // the nearest pinned print on the line; of overlapping ones the one on top (the later)
  int32 Best=INDEX_NONE;double BestD=1e30;
- for(const FHitResult& H:Hits)for(int32 I=0;I<Slots.Num()&&I<Wall.Num();++I)
-  if(Slots[I].Proxy.Get()==H.GetComponent()&&(H.Distance<BestD-.5||(FMath::Abs(H.Distance-BestD)<=.5&&I>Best))){Best=I;BestD=H.Distance;}
+ // (SARO-WALLS-20261127: each slot says which pin it shows)
+ for(const FHitResult& H:Hits)for(const FSlot& S:Slots)
+ {
+  const int32 I=S.Pin;
+  if(Wall.IsValidIndex(I)&&S.Proxy.Get()==H.GetComponent()&&(H.Distance<BestD-.5||(FMath::Abs(H.Distance-BestD)<=.5&&I>Best))){Best=I;BestD=H.Distance;}
+ }
  return Best;
 }
 void FS47DarkroomWall::TakeDown(const FString& Id)
@@ -300,34 +505,74 @@ void FS47DarkroomWall::TakeDown(const FString& Id)
  const FVector At=Wall[I].At;
  Wall.RemoveAt(I);bDirty=true;
  if(M->Audio){FS47Sound S;S.At=At;S.Gain=.35f;S.Rate=.9f;M->Audio->Sfx(TEXT("paper0"),S);}
- if(M->UI)M->UI->Toast(TEXT("Taken down. It is still in the album."),2.4f);
+ // (SARO-WALLS-20261127: the player's words never say "taken")
+ if(M->UI)M->UI->Toast(IsPoster(Id)?TEXT("Down off the wall and rolled up. Hang it again from any frame's list."):TEXT("Down off the wall. It is still in the album."),2.4f);
  UE_LOG(LogTemp,Display,TEXT("S47: wall: %s taken down, %d on the wall"),*Id,Wall.Num());
  M->RequestAutosave();
 }
+bool FS47DarkroomWall::Unpin(const FString& Id)
+{
+ const int32 Was=Wall.Num();
+ Wall.RemoveAll([&Id](const FPin& P){return P.Id==Id;});
+ if(Wall.Num()==Was)return false;
+ bDirty=true;
+ UE_LOG(LogTemp,Display,TEXT("S47: wall: %s off the wall (it went in a frame), %d on the wall"),*Id,Wall.Num());
+ if(M)M->RequestAutosave();
+ return true;
+}
+void FS47DarkroomWall::MoveIt(const FString& Id)
+{
+ // SARO-WALLS-20261127: off the wall and into the hand again, to go up somewhere else
+ if(!M||!Wall.ContainsByPredicate([&Id](const FPin& P){return P.Id==Id;}))return;
+ const FVector At=Wall[Wall.IndexOfByPredicate([&Id](const FPin& P){return P.Id==Id;})].At;
+ Wall.RemoveAll([&Id](const FPin& P){return P.Id==Id;});bDirty=true;
+ if(M->Audio){FS47Sound S;S.At=At;S.Gain=.35f;S.Rate=.9f;M->Audio->Sfx(TEXT("paper0"),S);}
+ UE_LOG(LogTemp,Display,TEXT("S47: wall: %s off the wall to move it, %d on the wall"),*Id,Wall.Num());
+ M->RequestAutosave();
+ Hold(Id);
+}
 void FS47DarkroomWall::Look(int32 I)
 {
- if(!Wall.IsValidIndex(I)||!M||!M->UI||!M->Night||!M->Night->Album)return;
+ if(!Wall.IsValidIndex(I)||!M||!M->UI)return;
  const FString Id=Wall[I].Id;
- const FS47AlbumShot* S=M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;});
- if(!S)return;
- // as the wet bench shows a print just collected (S47PhotoLab): the picture, its line, the grade on its back
  TArray<S47Kit::FW> Rows;
  FString Why;
- if(UTexture2D* T=TextureOf(Id,Why))Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(T,560.f)]);
- else Rows.Add(S47Kit::Text(TEXT("Only the back of the print shows. The picture will not come.")));
- Rows.Add(S47Kit::Small(LookLine(*S)));
- if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
- if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
+ if(IsPoster(Id))
+ {
+  // SARO-WALLS-20261127: a poster: its picture, its name and what it shows (FS47RoomDecor's words)
+  const FS47RoomDecor::FPoster* P=FS47RoomDecor::PosterOf(Id.Mid(FCString::Strlen(FS47RoomDecor::PosterTag)));
+  if(!P)return;
+  if(UTexture2D* T=TextureOf(Id,Why))Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(T,420.f)]);
+  Rows.Add(S47Kit::Small(P->Name));
+  Rows.Add(S47Kit::Text(P->Look));
+ }
+ else
+ {
+  if(!M->Night||!M->Night->Album)return;
+  const FS47AlbumShot* S=M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;});
+  if(!S)return;
+  // as the wet bench shows a print just collected (S47PhotoLab): the picture, its line, the grade on its back
+  if(UTexture2D* T=TextureOf(Id,Why))Rows.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(T,560.f)]);
+  else Rows.Add(S47Kit::Text(TEXT("Only the back of the print shows. The picture will not come.")));
+  Rows.Add(S47Kit::Small(LookLine(*S)));
+  if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
+  if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
+ }
  const TWeakPtr<uint8> Guard=Life;
- Rows.Add(S47Kit::Row({
-  S47Kit::Button(TEXT("X  TAKE IT DOWN"),[this,Guard,Id]{if(!Guard.IsValid()||!M||!M->UI)return;M->UI->Close();TakeDown(Id);}),
-  S47Kit::Button(S47Keys::Said(TEXT("use"))+TEXT(" / ESC  LEAVE IT UP"),[this,Guard]{if(Guard.IsValid()&&M&&M->UI)M->UI->Close();},true)}));
+ TArray<S47Kit::FW> Keys{S47Kit::Button(TEXT("X  TAKE IT DOWN"),[this,Guard,Id]{if(!Guard.IsValid()||!M||!M->UI)return;M->UI->Close();TakeDown(Id);})};
+ // SARO-WALLS-20261127 (s47.saro.PinAnywhere): off the wall and into the hand, to go up somewhere else
+ if(Anywhere()&&CanPin(Id))Keys.Add(S47Kit::Button(TEXT("MOVE IT"),[this,Guard,Id]{if(!Guard.IsValid()||!M||!M->UI)return;M->UI->Close();MoveIt(Id);}));
+ Keys.Add(S47Kit::Button(S47Keys::Said(TEXT("use"))+TEXT(" / ESC  LEAVE IT UP"),[this,Guard]{if(Guard.IsValid()&&M&&M->UI)M->UI->Close();},true));
+ Rows.Add(S47Kit::Row(Keys));
  LookId=Id;bLooking=true;LookFrame=GFrameCounter;
- M->UI->Open(S47Kit::Shell(M->UI,TEXT("DARKROOM WALL"),S47Kit::Col(Rows),760),[this,Guard]{if(Guard.IsValid()){bLooking=false;LookId.Empty();}});
+ M->UI->Open(S47Kit::Shell(M->UI,Anywhere()?TEXT("SARO / ON THE WALL"):TEXT("DARKROOM WALL"),S47Kit::Col(Rows),760),[this,Guard]{if(Guard.IsValid()){bLooking=false;LookId.Empty();}});
 }
-bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name)
+bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name,const FString& ParentPath)
 {
- const FS47Obj Parent=M->Web->Obj(WlParent);
+ // SARO-WALLS-20261127: under the room's group (the lab's, as before, for the darkroom's pins)
+ const FString Path=Resolve(ParentPath);
+ if(Path.IsEmpty())return false;
+ const FS47Obj Parent=M->Web->Obj(Path);
  const FS47WebNode* Node=Parent?M->Web->Node(Parent.I):nullptr;
  if(!Node||!Node->Comp.IsValid())return false;
  UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,WlCube);
@@ -348,7 +593,7 @@ bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name)
  Mat->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));
  Mat->SetVectorParameterValue(TEXT("EmU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("EmV"),FLinearColor(0,1,0,0));
  Pic->SetMaterial(0,Mat);
- S.Pic=Pic;S.Mat=Mat;S.Shown.Empty();S.Url.Empty();
+ S.Pic=Pic;S.Mat=Mat;S.Shown.Empty();S.Url.Empty();S.Parent=Path;S.Pin=-1;
  // the grade word in grease pencil on the back of a print that has no picture to show (hidden otherwise)
  {
   auto* W=NewObject<UTextRenderComponent>(M->Web,MakeUniqueObjectName(M->Web,UTextRenderComponent::StaticClass(),FName(*(Name+TEXT("Word")))));
@@ -375,6 +620,13 @@ bool FS47DarkroomWall::MakeSlot(FSlot& S,bool bProxy,const FString& Name)
 UTexture2D* FS47DarkroomWall::TextureOf(const FString& ShotId,FString& Why) const
 {
  Why.Empty();
+ // SARO-WALLS-20261127: a poster's own picture (FS47RoomDecor's)
+ if(IsPoster(ShotId))
+ {
+  UTexture2D* P=FS47RoomDecor::PosterTexture(ShotId.Mid(FCString::Strlen(FS47RoomDecor::PosterTag)));
+  if(!P)Why=TEXT("the poster's picture is missing");
+  return P;
+ }
  if(!M||!M->Night||!M->Night->Album){Why=TEXT("no album");return nullptr;}
  const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
  Why=PixelsWhy(Shots,ShotId);
@@ -391,7 +643,7 @@ bool FS47DarkroomWall::SafeNow() const
 }
 void FS47DarkroomWall::Light(FSlot& S) const
 {
- S.bSafeLook=SafeNow();
+ S.bSafeLook=SafeNow()&&S.bInLab; // (SARO-WALLS-20261127: the safelight reddens the lab's pins only)
  if(UMaterialInstanceDynamic* Mat=S.Mat.Get())Mat->SetVectorParameterValue(ParamEmissive,GlowFor(S.bPhoto,S.bSafeLook));
  if(UTextRenderComponent* W=S.Word.Get())W->SetTextRenderColor(S.bSafeLook?FColor(30,6,5):FColor(40,32,30));
 }
@@ -400,6 +652,10 @@ void FS47DarkroomWall::Face(FSlot& S,const FString& Id)
  FString Why;
  UTexture2D* T=TextureOf(Id,Why);
  S.Shown=Id;S.bPhoto=T!=nullptr;
+ {
+  const FVector2D Size=SizeFor(IsPoster(Id),T&&T->GetSizeY()>0?double(T->GetSizeX())/double(T->GetSizeY()):AspectOf(Id));
+  S.W=Size.X;S.H=Size.Y;
+ }
  if(const FS47AlbumShot* Sh=M&&M->Night&&M->Night->Album?M->Night->Album->Shots().FindByPredicate([&Id](const FS47AlbumShot& X){return X.Id==Id;}):nullptr)S.Url=Sh->Url;else S.Url.Empty();
  if(UMaterialInstanceDynamic* Mat=S.Mat.Get())
  {
@@ -408,7 +664,7 @@ void FS47DarkroomWall::Face(FSlot& S,const FString& Id)
   Mat->SetScalarParameterValue(ParamUseMap,T?1.f:0.f);Mat->SetScalarParameterValue(ParamUseEmissiveMap,T?1.f:0.f);
   if(T){Mat->SetTextureParameterValue(ParamMap,T);Mat->SetTextureParameterValue(ParamEmissiveMap,T);}
  }
- const FString Word=T||!M||!M->Night||!M->Night->Album?FString():BackWord(M->Night->Album->Shots(),Id);
+ const FString Word=T||IsPoster(Id)||!M||!M->Night||!M->Night->Album?FString():BackWord(M->Night->Album->Shots(),Id);
  S.bWord=!Word.IsEmpty();
  if(UTextRenderComponent* W=S.Word.Get())W->SetText(FText::FromString(Word));
  Light(S);
@@ -430,15 +686,16 @@ void FS47DarkroomWall::Put(FSlot& S,const FPin& P,int32 Layer,bool bShow,bool bC
   return;
  }
  if(!Pic)return;
- if(S.Shown!=P.Id)Face(S,P.Id);
- else if(S.bSafeLook!=SafeNow())Light(S);
+ const bool bLabNow=GroupOf(P)==WlParent;
+ if(S.Shown!=P.Id){S.bInLab=bLabNow;Face(S,P.Id);}
+ else if(S.bInLab!=bLabNow||S.bSafeLook!=(SafeNow()&&bLabNow)){S.bInLab=bLabNow;Light(S);}
  const FVector NU=S47Three::DirToUE(P.N).GetSafeNormal();
  const FQuat Tilt(NU,FMath::DegreesToRadians(P.Tilt));
  const FVector Down=Tilt.RotateVector(FVector(0,0,-1)),Right=FVector::CrossProduct(Down,NU);
  const FVector At=S47Three::ToUE(P.At+P.N*(WlOff+WlLayer*Layer));
  const bool bPlane=Pic->GetStaticMesh()&&Pic->GetStaticMesh()->GetName()==TEXT("SM_CinemaPosterPlane");
- if(bPlane){Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXY(Right,Down).ToQuat());Pic->SetWorldScale3D(FVector(PrintW,PrintH,1));}
- else{Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Pic->SetWorldScale3D(FVector(.004,PrintW,PrintH));}
+ if(bPlane){Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXY(Right,Down).ToQuat());Pic->SetWorldScale3D(FVector(S.W,S.H,1));}
+ else{Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Pic->SetWorldScale3D(FVector(.004,S.W,S.H));}
  Pic->SetVisibility(true);
  if(Word)
  {
@@ -447,37 +704,47 @@ void FS47DarkroomWall::Put(FSlot& S,const FPin& P,int32 Layer,bool bShow,bool bC
  }
  if(Box)
  {
-  Box->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Box->SetWorldScale3D(FVector(.02,PrintW,PrintH));
+  Box->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Box->SetWorldScale3D(FVector(.02,S.W,S.H));
   Box->SetCollisionEnabled(bCollide?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
  }
 }
 void FS47DarkroomWall::Refresh()
 {
  bDirty=false;
- const bool bShow=Shown();
- // a print thrown away from the album comes down with it (one that is there but cannot be shown stays up, its back to the room)
+ const bool bArea=AreaUp();
+ // a print thrown away from the album comes down with it (one that is there but cannot be shown stays up, its back to the room); a
+ // poster is had for good (SARO-WALLS-20261127)
  if(M&&M->Night&&M->Night->Album)
  {
   const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
   for(const FPin& P:Wall)if(Shots.ContainsByPredicate([&P](const FS47AlbumShot& S){return S.Id==P.Id;}))Seen.Add(P.Id);
   const int32 Was=Wall.Num();
-  Wall.RemoveAll([this,&Shots](const FPin& P){return Gone(Shots,P.Id,Seen.Contains(P.Id));});
+  Wall.RemoveAll([this,&Shots](const FPin& P){return !IsPoster(P.Id)&&Gone(Shots,P.Id,Seen.Contains(P.Id));});
   if(Wall.Num()!=Was){UE_LOG(LogTemp,Display,TEXT("S47: wall: %d print(s) came down, thrown away from the album"),Was-Wall.Num());M->RequestAutosave();}
-  if(!bRestoreTold&&bShow)
+  if(!bRestoreTold&&bArea)
   {
    bRestoreTold=true;
-   int32 Found=0;for(const FPin& P:Wall)Found+=PixelsWhy(Shots,P.Id).IsEmpty()?1:0;
-   UE_LOG(LogTemp,Display,TEXT("S47: wall: %d pin(s) restored, %d found their photo, %d came off (album %d prints)"),Was,Found,Was-Wall.Num(),Shots.Num());
+   int32 Found=0,Posters=0;for(const FPin& P:Wall){Found+=PixelsWhy(Shots,P.Id).IsEmpty()?1:0;Posters+=IsPoster(P.Id)?1:0;}
+   UE_LOG(LogTemp,Display,TEXT("S47: wall: %d pin(s) restored, %d found their photo, %d poster(s), %d came off (album %d prints)"),Was,Found,Posters,Was-Wall.Num(),Shots.Num());
   }
  }
  // a print shown as its back is looked for again (Face) each time the wall is refreshed
- for(FSlot& S:Slots)if(!S.bPhoto)S.Shown.Empty();
- if(bShow)while(Slots.Num()<Wall.Num())
+ for(FSlot& S:Slots){if(!S.bPhoto)S.Shown.Empty();S.Pin=-1;}
+ // SARO-WALLS-20261127: each pin in a free slot under its room's group, made when none is free there; shown while that room is
+ if(bArea)for(int32 I=0;I<Wall.Num();++I)
  {
-  FSlot S;if(!MakeSlot(S,true,FString::Printf(TEXT("DarkroomWallPrint%d"),Slots.Num())))break;
-  Slots.Add(S);
+  if(!PinShown(Wall[I]))continue;
+  const FString Path=Resolve(GroupOf(Wall[I]));
+  if(Path.IsEmpty()||!ParentUp(Path))continue;
+  int32 Free=Slots.IndexOfByPredicate([&Path](const FSlot& S){return S.Pin<0&&S.Parent==Path;});
+  if(Free==INDEX_NONE)
+  {
+   FSlot S;if(!MakeSlot(S,true,FString::Printf(TEXT("DarkroomWallPrint%d"),Slots.Num()),Path))continue;
+   Free=Slots.Add(S);
+  }
+  Slots[Free].Pin=I;
  }
- for(int32 I=0;I<Slots.Num();++I)Put(Slots[I],Wall.IsValidIndex(I)?Wall[I]:FPin(),I,bShow&&Wall.IsValidIndex(I),true);
+ for(FSlot& S:Slots)Put(S,Wall.IsValidIndex(S.Pin)?Wall[S.Pin]:FPin(),FMath::Max(S.Pin,0),Wall.IsValidIndex(S.Pin),true);
 }
 void FS47DarkroomWall::Step(double /*Dt*/)
 {
@@ -487,29 +754,59 @@ void FS47DarkroomWall::Step(double /*Dt*/)
   bItem=true;
   const TWeakPtr<uint8> Guard=Life;
   FS47Interactable It;It.Id=WlId;It.Range=Reach;
-  It.Label=[this,Guard]{return Guard.IsValid()&&On()&&!Holding()&&InLab()?FString(TEXT("Print: look closer")):FString();};
-  It.Use=[this,Guard]{if(Guard.IsValid()&&On()&&!Holding()&&InLab())Look(PinAimed());};
-  It.Examine=[this,Guard]{return Guard.IsValid()&&On()?FString(TEXT("One of your prints, stuck up on the darkroom wall.")):FString();};
+  It.Label=[this,Guard]
+  {
+   if(!Guard.IsValid()||!On()||Holding()||!HereOk())return FString();
+   const int32 I=PinAimed();
+   return FString(Wall.IsValidIndex(I)&&IsPoster(Wall[I].Id)?TEXT("Poster: look closer"):TEXT("Print: look closer"));
+  };
+  It.Use=[this,Guard]{if(Guard.IsValid()&&On()&&!Holding()&&HereOk())Look(PinAimed());};
+  It.Examine=[this,Guard]
+  {
+   if(!Guard.IsValid()||!On())return FString();
+   const int32 I=PinAimed();
+   if(Wall.IsValidIndex(I)&&IsPoster(Wall[I].Id))if(const FS47RoomDecor::FPoster* P=FS47RoomDecor::PosterOf(Wall[I].Id.Mid(FCString::Strlen(FS47RoomDecor::PosterTag))))return FString(P->Name)+TEXT(". ")+P->Look;
+   return FString(Anywhere()?TEXT("One of your prints, pinned on the wall."):TEXT("One of your prints, stuck up on the darkroom wall."));
+  };
   M->Inter->Add(It);
   // PHOTO-WALL-FIX2-20261124 (0.9.201, 15:18:30: one press switched the safelight and pinned the print): with a print in hand in the
   // darkroom the Use key is the pin's, as it is the shutter's while the field camera is raised (S47PhotoLab's hold): nothing in the
   // room is picked or offered until the print is up or Esc puts it back.
-  M->Inter->Holds.Add([this,Guard]{return Guard.IsValid()&&On()&&Holding()&&InLab();});
+  // SARO-WALLS-20261127: elsewhere in SARO only while the aim is on a wall it may go on, so a door or a switch works as ever otherwise.
+  M->Inter->Holds.Add([this,Guard]{return Guard.IsValid()&&On()&&Holding()&&(InLab()||(Anywhere()&&bAimOk&&InRoom()));});
  }
- const bool bShow=Shown();
- if(bShow!=bWasShown){bWasShown=bShow;bDirty=true;}
- if(bShow&&SafeNow()!=bSafeNow){bSafeNow=SafeNow();for(FSlot& S:Slots)if(S.Mat.IsValid())Light(S);if(Ghost.Mat.IsValid())Light(Ghost);}
+ const uint32 Bits=ShowNow();
+ if(Bits!=ShowBits){ShowBits=Bits;bDirty=true;}
+ if(Bits&&SafeNow()!=bSafeNow){bSafeNow=SafeNow();for(FSlot& S:Slots)if(S.Mat.IsValid())Light(S);if(Ghost.Mat.IsValid())Light(Ghost);}
  if(bDirty)Refresh();
  if(!On()&&Holding())Held.Empty();
- // the held print: a faint copy where it would go
- if(Holding()&&bShow&&InLab()&&!(M->FieldCamera&&M->FieldCamera->bRaised)&&!M->ModalOpen())
+ // the held print (or poster): a faint copy where it would go
+ if(Holding()&&Bits&&HereOk()&&!(M->FieldCamera&&M->FieldCamera->bRaised)&&!M->ModalOpen())
  {
-  if(!Ghost.Pic.IsValid())MakeSlot(Ghost,false,TEXT("DarkroomWallHeld"));
   FVector At,N;FString Why;
-  if(Ghost.Pic.IsValid()&&Aim(At,N,Why)){FPin P;P.Id=Held;P.At=At;P.N=N;P.Tilt=0;Put(Ghost,P,Wall.Num()+2,true,false);}
+  bAimOk=Aim(At,N,Why);
+  // SARO-WALLS-FIX-20261127: the preview hangs under the room group the pin would go to, as the pin will
+  const FString Group=bAimOk?(Anywhere()?GroupForNew(At):ParentFor(At)):FString(WlParent);
+  if(!Ghost.Pic.IsValid())MakeSlot(Ghost,false,TEXT("DarkroomWallHeld"),Group);
+  else if(const FString Path=Resolve(Group);!Path.IsEmpty()&&Path!=Ghost.Parent)
+  {
+   const FS47Obj O=M->Web?M->Web->Obj(Path):FS47Obj();
+   const FS47WebNode* Node=O?M->Web->Node(O.I):nullptr;
+   if(Node&&Node->Comp.IsValid())
+   {
+    Ghost.Pic->AttachToComponent(Node->Comp.Get(),FAttachmentTransformRules::KeepWorldTransform);
+    if(UTextRenderComponent* W=Ghost.Word.Get())W->AttachToComponent(Node->Comp.Get(),FAttachmentTransformRules::KeepWorldTransform);
+    Ghost.Parent=Path;
+   }
+  }
+  if(Ghost.Pic.IsValid()&&bAimOk){FPin P;P.Id=Held;P.At=At;P.N=N;P.Tilt=0;P.Group=Group;Put(Ghost,P,Wall.Num()+2,true,false);}
   else Put(Ghost,FPin(),0,false,false);
  }
- else if(Ghost.Pic.IsValid()&&Ghost.Pic->IsVisible())Put(Ghost,FPin(),0,false,false);
+ else
+ {
+  bAimOk=false;
+  if(Ghost.Pic.IsValid()&&Ghost.Pic->IsVisible())Put(Ghost,FPin(),0,false,false);
+ }
 }
 
 // ---------- tests ----------
@@ -566,6 +863,58 @@ bool FS47DarkroomWall::SelfTest(TArray<FString>& Lines)
   const FString Plain=LookLine(S);S.Grade=2;const FString Graded=LookLine(S);S.Place.Empty();
   Check(Plain.StartsWith(TEXT("Baca lease, "))&&Plain.Contains(TEXT("01:12"))&&(!S47PhotoLoop::Grade()||Graded.EndsWith(TEXT(" / CLEAR")))&&LookLine(S).StartsWith(TEXT("SARO, ")),
    TEXT("a print looked at on the wall says where, when and its grade, as the album does"));
+ }
+ // ---------- SARO-WALLS-20261127 ----------
+ Check(Anywhere()&&FS47RoomDecor::Finds(),TEXT("s47.saro.PinAnywhere and s47.saro.WallFinds are 1 as shipped (Tom 27 Nov)"));
+ {
+  // the control room's west wall (x -6.0), the records room's east wall, a corridor wall: upright, inside, at a hand's height
+  const FVector Ctl(-5.99,1.5,-1.),CtlN(1,0,0),Rec(-1.02,1.6,9.),RecN(-1,0,0);
+  Check(SaroWallOk(Ctl,CtlN,0,false,false,true,PrintH*.5,Why)&&SaroWallOk(Rec,RecN,0,false,false,true,PrintH*.5,Why)&&SaroWallOk(Ctl,CtlN,0,false,false,true,PosterH*.5,Why),
+   TEXT("a print or a poster pins on any upright wall inside SARO"));
+  Check(!SaroWallOk(FVector(-3,0,0),FVector(0,1,0),0,false,false,true,PrintH*.5,Why)&&Why.Contains(TEXT("floor"))&&!SaroWallOk(FVector(-3,2.7,0),FVector(0,-1,0),0,false,false,true,PrintH*.5,Why)
+   &&!SaroWallOk(Ctl,FVector(.5,.8,0),0,false,false,true,PrintH*.5,Why),TEXT("never the floor, the ceiling or a slope"));
+  Check(!SaroWallOk(Ctl,CtlN,0,true,false,true,PrintH*.5,Why)&&Why.Contains(TEXT("door")),TEXT("never on a door"));
+  Check(!SaroWallOk(Ctl,CtlN,0,false,true,true,PrintH*.5,Why)&&Why.StartsWith(TEXT("Not there")),TEXT("never on glass, a frame, a screen, a terminal or anything else Use finds"));
+  Check(!SaroWallOk(Ctl,CtlN,0,false,false,false,PrintH*.5,Why)&&Why.Contains(TEXT("inside SARO")),TEXT("never outside the building (a wall's outer face, a trace out through a window)"));
+  Check(!SaroWallOk(FVector(-5.99,.2,-1),CtlN,0,false,false,true,PrintH*.5,Why)&&Why.StartsWith(TEXT("Too low"))&&!SaroWallOk(FVector(-5.99,2.85,-1),CtlN,0,false,false,true,PrintH*.5,Why)&&Why.StartsWith(TEXT("Too high"))
+   &&SaroWallOk(FVector(-5.99,1.2,-1),CtlN,.3,false,false,true,PrintH*.5,Why)&&!SaroWallOk(FVector(-5.99,.5,-1),CtlN,.3,false,false,true,PrintH*.5,Why),
+   TEXT("a print between knee and reach over the floor where the player stands, as in the darkroom"));
+  Check(!SaroWallOk(FVector(-5.99,.4,-1),CtlN,0,false,false,true,PosterH*.5,Why)&&!SaroWallOk(FVector(-5.99,2.7,-1),CtlN,0,false,false,true,PosterH*.5,Why)&&SaroWallOk(FVector(-5.99,.4,-1),CtlN,0,false,false,true,PrintH*.5,Why),
+   TEXT("a poster's whole height clear of the floor and under reach"));
+  const FVector2D Pr=SizeFor(false,3.),Tall=SizeFor(true,2./3.),Wide=SizeFor(true,1.5),Odd=SizeFor(true,0.);
+  Check(Pr.Equals(FVector2D(PrintW,PrintH))&&FMath::IsNearlyEqual(Tall.Y,PosterH)&&FMath::IsNearlyEqual(Tall.X,PosterH*2./3.)&&FMath::IsNearlyEqual(Wide.X,PosterMaxW)&&FMath::IsNearlyEqual(Wide.Y,PosterMaxW/1.5)&&Odd.Equals(Tall),
+   TEXT("a print its own size; a poster by its picture's shape, 62 cm high, never wider than 75 cm"));
+  Check(IsPoster(TEXT("poster:roadmap"))&&!IsPoster(TEXT("free1@1"))&&!IsPoster(FString()),TEXT("a poster's pin is named as a frame names it"));
+  // the save: prints and posters together, all over SARO, under the one cap
+  TArray<FPin> Mixed;
+  for(int32 I=0;I<Cap+3;++I){FPin P;P.Id=I%3==0?FString::Printf(TEXT("poster:p%d"),I):FString::Printf(TEXT("free%d@%d"),I,I);P.At=I%2?Ctl:South;P.N=I%2?CtlN:SouthN;P.Tilt=TiltFor(I);AddPin(Mixed,P);}
+  const TArray<FPin> Again=ReadPins(S47J::Read(S47J::Write(SavePins(Mixed))));
+  bool bSame=Again.Num()==Cap;for(int32 I=0;bSame&&I<Cap;++I)bSame&=Again[I].Id==Mixed[I].Id&&Again[I].At.Equals(Mixed[I].At,1e-6)&&Again[I].N.Equals(Mixed[I].N,1e-6);
+  Check(bSame&&Mixed[0].Id==TEXT("poster:p3"),TEXT("one cap of 80 for all of SARO, the oldest down first; prints and posters, in any room, survive JSON Continue"));
+  // SARO-WALLS-FIX-20261127: a room whose zone box stops 0.5 m short of its wall face still takes pins; 1.5 m short, or the face
+  // turned out of the room, does not
+  {
+   FS47Area Zone;Zone.bValid=true;Zone.MinX=-5.5;Zone.MaxX=-1.;Zone.MinZ=-3.;Zone.MaxZ=3.;
+   FS47Area Far=Zone;Far.MinX=-4.5;
+   const auto InZone=[&Zone](const FVector& X){return Zone.Contains(X);};
+   const auto InFar=[&Far](const FVector& X){return Far.Contains(X);};
+   Check(RoomSideIn(Ctl,CtlN,InZone)&&!Zone.Contains(Ctl+CtlN*RoomSides[0])&&!RoomSideIn(Ctl,CtlN,InFar)&&!RoomSideIn(Ctl,-CtlN,InZone),
+    TEXT("the room side is looked for 0.2, 0.6 and 1.2 m out from the wall: a zone 0.5 m short of the face takes the pin, 1.5 m short or behind it does not"));
+  }
+  {
+   const FString Lab(WlParent),Room(WlRoomGroup),Annex(WlAnnexGroup);
+   Check(PickGroup({Room,Annex},{Annex})==Annex&&PickGroup({Room,Annex},{Room})==Room&&PickGroup({Room,Annex},{Lab})==Room&&PickGroup({Room},{})==Room&&PickGroup({},{Annex}).IsEmpty(),
+    TEXT("a wall two rooms share goes with the room the player stands in, else the first room that holds it"));
+   TArray<FPin> G1;FPin P;P.Id=TEXT("free1@1");P.At=Ctl;P.N=CtlN;P.Group=Annex;AddPin(G1,P);P.Id=TEXT("free2@2");P.Group.Empty();AddPin(G1,P);
+   const S47J::FObj Saved=SavePins(G1);
+   const TArray<FPin> G2=ReadPins(S47J::Read(S47J::Write(Saved)));
+   Check(G2.Num()==2&&G2[0].Group==Annex&&G2[1].Group.IsEmpty()&&ReadPins(S47J::Read(TEXT("{\"pins\":[{\"id\":\"x\",\"at\":[1,2,3],\"n\":[1,0,0],\"g\":\"nowhere\"}]}")))[0].Group.IsEmpty(),
+    TEXT("each pin keeps its room group through Continue; an older pin has none (found by where it is); an unknown group is dropped"));
+  }
+  FS47DarkroomWall U(nullptr);U.Begin(SavePins(Mixed));
+  const int32 Had=U.Pins().Num();
+  Check(Had==Cap&&U.Unpin(TEXT("poster:p3"))&&U.Pins().Num()==Had-1&&!U.Unpin(TEXT("poster:p3"))&&!U.CanPin(TEXT("poster:halley")),TEXT("a poster hung in a frame comes off the wall, once; without a game no poster can be pinned"));
+  U.Stop();
  }
  FS47DarkroomWall W(nullptr);W.Begin(S47J::FObj());
  Check(!W.CanPin(TEXT("free1@1"))&&!W.Hold(TEXT("free1@1"))&&!W.Holding()&&!W.Save().IsValid(),TEXT("without a game nothing can be pinned"));

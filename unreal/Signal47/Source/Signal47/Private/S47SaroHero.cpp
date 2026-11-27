@@ -4,6 +4,7 @@
 #include "Components/MeshComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -36,6 +37,9 @@ namespace S47SaroHeroLocal
 
 	// what Step found this frame
 	float NightK = 0.f, NearK = 0.f, WetK = 0.f;
+	// round 11: the dusk's share, and where the eye is (the glows under the lamps are turned to it)
+	float DuskK = 0.f;
+	FVector EyeAt = FVector::ZeroVector;
 	bool bSaid = false, bDumped = false;
 	double DumpAt = -1;
 	float HeldStart = -1.f;
@@ -97,7 +101,23 @@ namespace S47SaroHeroLocal
 	// ---- the walls: the painted block skin (SM_Lived_SaroExterior and what copies it, 1.6 m a tile) in the art bible's one family ----
 	struct FWallSlot { TWeakObjectPtr<UMeshComponent> Comp; int32 Slot = 0; TWeakObjectPtr<UMaterialInterface> Was; TWeakObjectPtr<UMaterialInstanceDynamic> Now; };
 	// (Scans: the look's searches of the world's mesh components since it came on; bMissing: the family's material is not there)
-	struct FWalls { TWeakObjectPtr<AS47Web> Web; TArray<FWallSlot> Slots; int32 Kind = 0; double FoundAt = -100; int32 Scans = 0; bool bMissing = false; } Walls;
+	struct FWalls { TWeakObjectPtr<AS47Web> Web; TArray<FWallSlot> Slots; int32 Kind = 0; double FoundAt = -100; int32 Scans = 0; bool bMissing = false; float ReliefKey = -1, Normal = .7f, Macro = .06f; bool bReliefRead = false, bReliefSet = false; } Walls;
+	// round 10: the block scan's joints deeper and its macro stain stronger (the family's own values times 1 + WallRelief)
+	void StepWallRelief(const FS47SaroHero::FTable& T)
+	{
+		const float Relief = FMath::Clamp(T.WallRelief, 0.f, 3.f);
+		const float Key = Relief * 100 + Walls.Slots.Num();
+		if (Key == Walls.ReliefKey || Walls.Kind != 2) return;
+		Walls.ReliefKey = Key;
+		// (nothing written at 0 unless a relief was written before, and never when the family's own values could not be read)
+		if (!Walls.bReliefRead || (Relief <= 0 && !Walls.bReliefSet)) return;
+		Walls.bReliefSet = Relief > 0;
+		for (const FWallSlot& S : Walls.Slots) if (UMaterialInstanceDynamic* D = S.Now.Get())
+		{
+			D->SetScalarParameterValue(TEXT("NormalStrength"), Walls.Normal * (1.f + Relief));
+			D->SetScalarParameterValue(TEXT("MacroColor"), FMath::Min(.6f, Walls.Macro + .22f * Relief));
+		}
+	}
 	bool bSaidNoWalls = false, bSaidNoWetCopy = false, bBowlMissing = false;
 	void StepWalls(AS47Web* W, int32 Kind, const FS47SaroHero::FTable& T)
 	{
@@ -129,6 +149,12 @@ namespace S47SaroHeroLocal
 			return;
 		}
 		int32 Added = 0;
+		{
+			const bool bN = New->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("NormalStrength")), Walls.Normal);
+			const bool bM = New->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MacroColor")), Walls.Macro);
+			Walls.bReliefRead = bN && bM;
+		}
+		Walls.ReliefKey = -1;
 		for (TObjectIterator<UMeshComponent> It; It; ++It)
 		{
 			UMeshComponent* C = *It;
@@ -399,8 +425,27 @@ namespace S47SaroHeroLocal
 
 
 	// ---- the cobra heads' shining bowls ----
-	struct FBowl { TWeakObjectPtr<USpotLightComponent> Air; float AirKey = -1; TWeakObjectPtr<UPointLightComponent> Halo; float HaloKey = -1; TWeakObjectPtr<USpotLightComponent> Pool; float PoolKey = -1; TWeakObjectPtr<UPointLightComponent> Streak; float StreakKey = -1; TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black; };
+	struct FBowl { TWeakObjectPtr<USpotLightComponent> Air; float AirKey = -1; TWeakObjectPtr<UPointLightComponent> Halo; float HaloKey = -1; TWeakObjectPtr<USpotLightComponent> Pool; float PoolKey = -1; TWeakObjectPtr<UPointLightComponent> Streak; float StreakKey = -1; TWeakObjectPtr<UStaticMeshComponent> Comp; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; float Level = -1, Shape = -1; FLinearColor Colour = FLinearColor::Black;
+		// round 10: the wisps in the cone, the cone's skirt, the pool under it, the motes in the light
+		TArray<TWeakObjectPtr<ULocalFogVolumeComponent>> Wisps; TArray<TWeakObjectPtr<UStaticMeshComponent>> Motes; TWeakObjectPtr<UMaterialInstanceDynamic> MoteMid;
+		TWeakObjectPtr<USpotLightComponent> Skirt, Ground; float SkirtKey = -1, GroundKey = -1, MoteKey = -1; bool bSaidAir10 = false;
+		// round 11: the glare at the lens (the first) and the cone's soft glows under it
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Glows; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> GlowMids; float GlowKey = -1; bool bSaidGlow = false;
+		void Drop()
+		{
+			for (const TWeakObjectPtr<UStaticMeshComponent>& M : Glows) if (UStaticMeshComponent* P = M.Get()) P->DestroyComponent();
+			Glows.Reset(); GlowMids.Reset(); GlowKey = -1;
+			for (const TWeakObjectPtr<ULocalFogVolumeComponent>& F : Wisps) if (ULocalFogVolumeComponent* P = F.Get()) P->DestroyComponent();
+			for (const TWeakObjectPtr<UStaticMeshComponent>& M : Motes) if (UStaticMeshComponent* P = M.Get()) P->DestroyComponent();
+			if (USpotLightComponent* P = Skirt.Get()) P->DestroyComponent();
+			if (USpotLightComponent* P = Ground.Get()) P->DestroyComponent();
+			Wisps.Reset(); Motes.Reset();
+		}
+	};
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Bowls;
+	// the local fog volumes made under the yard's heads, capped in all (the engine sorts and draws each one a pixel covers)
+	constexpr int32 MaxFog = 24;
+	int32 FogCount() { int32 N = 0; for (const auto& P : Bowls) for (const TWeakObjectPtr<ULocalFogVolumeComponent>& F : P.Value.Wisps) if (F.IsValid()) ++N; return N; }
 	TWeakObjectPtr<AS47Web> SeenWeb;
 	FString SeenArea;
 }
@@ -411,6 +456,12 @@ namespace S47SaroHeroLocal
 	// round 9: Gloss is written into the wet's own values (each as it was at Gloss 0)
 	FS47SaroHero::FTable Finish(FS47SaroHero::FTable T)
 	{
+		// round 11: the truck under the lane's head still the frame's brightest thing: that head trimmed and the paint dimmed by this share more
+		if (T.TruckTrim > 0)
+		{
+			const float K = 1.f - FMath::Clamp(T.TruckTrim, 0.f, .9f);
+			T.LaneTrim = 1.f - (1.f - FMath::Clamp(T.LaneTrim, 0.f, .9f)) * K; T.PaintDim = 1.f - (1.f - FMath::Clamp(T.PaintDim, 0.f, .9f)) * K;
+		}
 		const float G = FMath::Clamp(T.Gloss, 0.f, 1.f);
 		if (G > 0)
 		{
@@ -418,6 +469,277 @@ namespace S47SaroHeroLocal
 			T.WearWet *= 1.f - .5f * G; T.Puddles *= 1.f + .5f * G; T.StreakShare *= 1.f + G;
 		}
 		return T;
+	}
+}
+
+namespace S47SaroHeroLocal
+{
+	// ---- round 10: the cone as air ----
+	// A cone drawn in even air is a clean shaft. Under each yard head: a few small local fog volumes that drift slowly through the
+	// cone (the air thicker in them, so the cone is uneven and never still); under the lane's head also a wider, softer second cone
+	// (no one edge), the lamp's pool on the ground where the cone lands, and dust and moths turning in the light under the bowl.
+	// At: the bowl's place; Lamp: the lamp's candela as the air cone has it (0: out).
+	void StepAir10(AS47Web* W, FBowl& B, const USpotLightComponent* L, const FVector& At, float Lamp, float PoolCd, bool bLane, const FS47SaroHero::FTable& T)
+	{
+		UWorld* World = W->GetWorld();
+		const double Now = World->GetTimeSeconds();
+		const bool bAir = Lamp > .01f && NightK > .02f && NearK > 0 && T.Pocket > 0;
+		const int32 Seed = int32(GetTypeHash(L->GetName()) & 0xffff);
+		// the wisps
+		{
+			const int32 Want = bAir && T.AirWisps > 0 && T.AirWispDense > 0 ? FMath::Clamp(FMath::RoundToInt32((bLane ? 6 : 2) * T.AirWisps), 0, 12) : 0;
+			for (int32 I = 0; I < B.Wisps.Num(); ++I) if (ULocalFogVolumeComponent* F = B.Wisps[I].Get()) { const bool bShow = I < Want; if (F->IsVisible() != bShow) F->SetVisibility(bShow); }
+			while (B.Wisps.Num() < Want && W->GetRootComponent())
+			{
+				if (FogCount() >= MaxFog) break; // (the yard's local fog volumes capped in all)
+				ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W);
+				F->SetMobility(EComponentMobility::Movable);
+				F->SetupAttachment(W->GetRootComponent()); F->RegisterComponent();
+				F->SetFogEmissive(FLinearColor::Black); F->SetFogAlbedo(FLinearColor(.70f, .70f, .74f));
+				F->SetHeightFogExtinction(0.f); F->SetFogPhaseG(.6f);
+				B.Wisps.Add(F);
+			}
+			FRandomStream R(Seed + 1027);
+			const float Dense = FMath::Clamp(T.AirWispDense, 0.f, 20.f) * NightK * NearK * FS47SaroHero::Amount() * (1.f - FMath::Clamp(T.AirSoft, 0.f, 1.f));
+			for (int32 I = 0; I < FMath::Min(Want, B.Wisps.Num()); ++I)
+			{
+				// (the draws are made for every wisp, lit or not, so each keeps its own place)
+				const float Hm = R.FRandRange(.6f, 2.9f), /* (none down at the truck: there they lay over it as a veil) */ Ang = R.FRandRange(0.f, 6.283f), Rm = Hm * .58f * FMath::Sqrt(R.FRand()), Size = R.FRandRange(.7f, 1.5f);
+				const float P1 = R.FRandRange(0.f, 6.283f), P2 = R.FRandRange(0.f, 6.283f), P3 = R.FRandRange(0.f, 6.283f), Sp = R.FRandRange(.7f, 1.4f), Own = R.FRandRange(.55f, 1.3f);
+				ULocalFogVolumeComponent* F = B.Wisps[I].Get();
+				if (!F) continue;
+				const FVector Off((Rm * FMath::Cos(Ang) + .55f * FMath::Sin(float(Now) * .11f * Sp + P1)) * 100.f, (Rm * FMath::Sin(Ang) + .55f * FMath::Cos(float(Now) * .083f * Sp + P2)) * 100.f, (-Hm + .3f * FMath::Sin(float(Now) * .06f * Sp + P3)) * 100.f);
+				F->SetWorldLocation(At + Off);
+				// (the engine's fog sphere is 5 m round at scale 1)
+				const FVector Scale(Size / 5.f);
+				if (!F->GetComponentScale().Equals(Scale, 1e-3)) F->SetWorldScale3D(Scale);
+				const float Ext = Dense * Own;
+				if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .002f)) F->SetRadialFogExtinction(Ext);
+			}
+		}
+		// the skirt: the lane's head alone
+		if (bLane)
+		{
+			const float Air = FMath::Clamp(T.AirCone, 0.f, 40.f) * FMath::Clamp(T.AirSkirt, 0.f, 4.f) * (1.f - FMath::Clamp(T.AirSoft, 0.f, 1.f));
+			const bool bLit = Lamp > .01f && Air > 0;
+			USpotLightComponent* A = B.Skirt.Get();
+			if (!A && bLit && W->GetRootComponent())
+			{
+				A = NewObject<USpotLightComponent>(W);
+				A->SetMobility(EComponentMobility::Movable); A->SetupAttachment(W->GetRootComponent());
+				A->SetIntensityUnits(ELightUnits::Candelas); A->bUseInverseSquaredFalloff = true;
+				A->SetCastShadows(false); A->SetVolumetricScatteringIntensity(0.f); A->SetIndirectLightingIntensity(0.f); A->SetSpecularScale(0.f);
+				A->SetSourceRadius(13.f); A->SetVisibility(false); A->RegisterComponent();
+				A->SetWorldLocationAndRotation(At, FVector(0, 0, -1).Rotation());
+				B.Skirt = A; B.SkirtKey = -1;
+			}
+			if (A)
+			{
+				if (A->IsVisible() != bLit) A->SetVisibility(bLit);
+				const float Key = Lamp + Air * 977 + T.AirConeAngle * 131 + T.AirConeReach * 17;
+				if (bLit && FMath::Abs(Key - B.SkirtKey) > .01f)
+				{
+					B.SkirtKey = Key;
+					constexpr float Share = .02f;
+					A->SetWorldLocation(At);
+					A->SetIntensity(Lamp * Share); A->SetLightColor(L->GetLightColor()); A->SetVolumetricScatteringIntensity(Air / Share);
+					const float Edge = FMath::Clamp(T.AirConeAngle * 1.55f, 12.f, 78.f);
+					A->SetOuterConeAngle(Edge); A->SetInnerConeAngle(Edge * .12f);
+					A->SetAttenuationRadius(FMath::Clamp(T.AirConeReach * .85f, 3.f, 30.f) * 100.f);
+				}
+			}
+			// the pool the cone lands in
+			const float Cd = PoolCd * FMath::Max(0.f, T.GroundPool);
+			const bool bPool = Cd > .01f;
+			USpotLightComponent* G = B.Ground.Get();
+			if (!G && bPool && W->GetRootComponent())
+			{
+				G = NewObject<USpotLightComponent>(W);
+				G->SetMobility(EComponentMobility::Movable); G->SetupAttachment(W->GetRootComponent());
+				G->SetIntensityUnits(ELightUnits::Candelas); G->bUseInverseSquaredFalloff = true;
+				G->SetCastShadows(false); G->SetVolumetricScatteringIntensity(0.f); G->SetIndirectLightingIntensity(0.f); G->SetSpecularScale(.35f);
+				G->SetSourceRadius(13.f); G->SetSoftSourceRadius(25.f); G->SetVisibility(false); G->RegisterComponent();
+				G->SetWorldLocationAndRotation(At, FVector(0, 0, -1).Rotation());
+				B.Ground = G; B.GroundKey = -1;
+			}
+			if (G)
+			{
+				if (G->IsVisible() != bPool) G->SetVisibility(bPool);
+				const float Key = Cd + T.GroundPoolCone * 131;
+				if (bPool && FMath::Abs(Key - B.GroundKey) > .01f)
+				{
+					B.GroundKey = Key;
+					G->SetWorldLocation(At);
+					G->SetIntensity(Cd); G->SetLightColor(L->GetLightColor());
+					const float Edge = FMath::Clamp(T.GroundPoolCone, 10.f, 75.f);
+					G->SetOuterConeAngle(Edge); G->SetInnerConeAngle(Edge * .25f); G->SetAttenuationRadius(900.f);
+				}
+			}
+			// the motes
+			const int32 Want = bAir && T.AirMotes > 0 ? FMath::Clamp(FMath::RoundToInt32(24 * T.AirMotes), 0, 60) : 0;
+			for (int32 I = 0; I < B.Motes.Num(); ++I) if (UStaticMeshComponent* M = B.Motes[I].Get()) { const bool bShow = I < Want; if (M->IsVisible() != bShow) M->SetVisibility(bShow); }
+			if (Want > B.Motes.Num() && W->GetRootComponent())
+			{
+				UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+				UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
+				UMaterialInstanceDynamic* D = B.MoteMid.Get();
+				if (!D && Unlit) { D = UMaterialInstanceDynamic::Create(Unlit, W); B.MoteMid = D; B.MoteKey = -1; }
+				while (Sphere && D && B.Motes.Num() < Want)
+				{
+					UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(W);
+					M->SetMobility(EComponentMobility::Movable); M->SetStaticMesh(Sphere); M->SetMaterial(0, D);
+					M->SetupAttachment(W->GetRootComponent());
+					M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCollisionResponseToAllChannels(ECR_Ignore); M->SetCanEverAffectNavigation(false);
+					M->SetCastShadow(false); M->bAffectDistanceFieldLighting = false; M->bAffectDynamicIndirectLighting = false;
+					M->RegisterComponent();
+					B.Motes.Add(M);
+				}
+			}
+			if (Want > 0)
+			{
+				if (UMaterialInstanceDynamic* D = B.MoteMid.Get())
+				{
+					const FLinearColor C = L->GetLightColor();
+					const float Peak = FMath::Max3(C.R, C.G, C.B);
+					const float Key = Peak + C.G * 7 + C.B * 13;
+					if (FMath::Abs(Key - B.MoteKey) > .002f)
+					{
+						B.MoteKey = Key;
+						const FLinearColor Tone = Peak > 1e-4f ? FLinearColor(C.R / Peak, C.G / Peak, C.B / Peak) : FLinearColor(1.f, .5f, .2f);
+						D->SetVectorParameterValue(TEXT("Color"), FLinearColor(FMath::Lerp(Tone.R, 1.f, .3f), FMath::Lerp(Tone.G, 1.f, .3f), FMath::Lerp(Tone.B, 1.f, .3f)));
+						D->SetScalarParameterValue(TEXT("Brightness"), 3.f);
+					}
+				}
+				FRandomStream R(Seed + 86);
+				for (int32 I = 0; I < FMath::Min(Want, B.Motes.Num()); ++I)
+				{
+					// most of them close under the bowl; each turns about the lamp's own axis and bobs
+					const float U = R.FRand(), Hm = .18f + 2.3f * U * U, Rad = (.08f + Hm * .5f) * R.FRandRange(.25f, 1.f), Ph = R.FRandRange(0.f, 6.283f);
+					const float Turn = R.FRandRange(.5f, 1.7f) * (R.FRand() < .5f ? -1.f : 1.f) / (.5f + Rad), Bob = R.FRandRange(.6f, 2.2f), P2 = R.FRandRange(0.f, 6.283f), Size = R.FRandRange(.011f, .022f);
+					UStaticMeshComponent* M = B.Motes[I].Get();
+					if (!M) continue;
+					const float Arc = Ph + float(Now) * Turn, Rr = Rad * (1.f + .3f * FMath::Sin(float(Now) * Bob * .7f + P2));
+					M->SetWorldLocation(At + FVector(Rr * FMath::Cos(Arc), Rr * FMath::Sin(Arc), -Hm + .1f * FMath::Sin(float(Now) * Bob + P2)) * 100.f);
+					// (the engine's sphere is 1 m across)
+					const FVector Scale(Size);
+					if (!M->GetComponentScale().Equals(Scale, 1e-4)) M->SetWorldScale3D(Scale);
+				}
+			}
+		}
+		if (!B.bSaidAir10 && bAir)
+		{
+			B.bSaidAir10 = true;
+			UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero round 10 air under %s: %d wisps (density %.2f), skirt %d, ground pool %d (%.0f cd), %d motes"), *L->GetName(), B.Wisps.Num(), T.AirWispDense, B.Skirt.IsValid() ? 1 : 0, B.Ground.IsValid() ? 1 : 0, PoolCd * T.GroundPool, B.Motes.Num());
+		}
+	}
+}
+
+namespace S47SaroHeroLocal
+{
+	// ---- round 11: the cone as soft glows, the glare at the lens ----
+	// The yard's fog is drawn on what stands behind it and not on the star sky, so a cone in the air alone is strong on the dish and
+	// the walls behind the lamp and thin on the sky beside them. The cone the eye reads is drawn here instead as the big night's
+	// lights are: soft additive glows (M_WebGlow) turned to the eye, one at the bowl (the lens's glare) and seven under it, each wider
+	// and fainter than the last, so the lamp's light in the air is a gradient with no edge. Feed: the lamp's feed 0..1 (0: out).
+	constexpr int32 GlowParts = 8;
+	void StepAir11(AS47Web* W, FBowl& B, const USpotLightComponent* L, const FVector& At, float Feed, bool bLane, const FS47SaroHero::FTable& T)
+	{
+		const float Level = Feed * FS47SaroHero::Amount() * NearK * FMath::Max(NightK, DuskK);
+		const float Glare = Level * FMath::Max(0.f, T.LensGlare), Cone = Level * FMath::Max(0.f, T.GlowCone) * (bLane ? 1.f : FMath::Clamp(T.AirBack, 0.f, 2.f));
+		const bool bShow = Glare > .0005f || Cone > .0005f;
+		if (!bShow)
+		{
+			for (const TWeakObjectPtr<UStaticMeshComponent>& M : B.Glows) if (UStaticMeshComponent* C = M.Get()) if (C->IsVisible()) C->SetVisibility(false);
+			return;
+		}
+		if (B.Glows.Num() < GlowParts && W->GetRootComponent())
+		{
+			UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+			UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow"));
+			while (Plane && Glow && B.Glows.Num() < GlowParts)
+			{
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+				C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Plane);
+				UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Glow, C);
+				D->SetScalarParameterValue(TEXT("Brightness"), 0.f); C->SetMaterial(0, D);
+				C->SetupAttachment(W->GetRootComponent());
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
+				C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->bAffectDynamicIndirectLighting = false; C->bVisibleInReflectionCaptures = false; C->bVisibleInRealTimeSkyCaptures = false;
+				C->SetVisibility(false); C->RegisterComponent();
+				B.Glows.Add(C); B.GlowMids.Add(D); B.GlowKey = -1;
+			}
+		}
+		const FLinearColor Lc = L->GetLightColor();
+		const float Peak = FMath::Max3(Lc.R, Lc.G, Lc.B);
+		const FLinearColor Tone = Peak > 1e-4f ? FLinearColor(Lc.R / Peak, Lc.G / Peak, Lc.B / Peak) : FLinearColor(1.f, .5f, .2f);
+		const float Long = FMath::Clamp(T.GlowConeLong, 1.f, 8.f), Half = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(T.AirConeAngle, 8.f, 70.f) * .62f));
+		const float Key = Glare * 1000 + Cone * 7000 + T.LensGlareSize * 13 + Long * 17 + Half * 31 + Tone.G * 3 + Tone.B * 5;
+		const bool bWrite = FMath::Abs(Key - B.GlowKey) > .0005f;
+		B.GlowKey = Key;
+		// (turned to the eye: the plane's own +Z toward it)
+		const FVector ToEye = (EyeAt - At).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+		const FQuat Face = FRotationMatrix::MakeFromZX(ToEye, FVector::UpVector).ToQuat();
+		for (int32 I = 0; I < B.Glows.Num(); ++I)
+		{
+			UStaticMeshComponent* C = B.Glows[I].Get();
+			if (!C) continue;
+			// I 0: the glare, a hand toward the eye of the bowl; the rest down the lamp's axis, the first close under the bowl
+			const float U = I == 0 ? 0.f : float(I - 1) / float(GlowParts - 2), Hm = I == 0 ? 0.f : .25f + Long * U * (.55f + .45f * U);
+			const float Across = I == 0 ? FMath::Max(FMath::Clamp(T.LensGlareSize, .3f, 8.f), FMath::Min(6.f, float(FVector::Dist(EyeAt, At)) * .01f * FMath::Clamp(T.GlareFar, 0.f, .2f))) : 2.6f * (.28f + Hm * Half);
+			// (the same light through a wider and wider cone: fainter as its width squared, a little slower so the foot still reads)
+			const float Bright = I == 0 ? Glare : Cone * FMath::Pow(.9f / (.28f + Hm * Half), 1.35f) * (1.f - .55f * U * U);
+			const bool bOn = Bright > .0004f;
+			if (C->IsVisible() != bOn) C->SetVisibility(bOn);
+			if (!bOn) continue;
+			C->SetWorldTransform(FTransform(Face, At + FVector(0, 0, -Hm * 100.f) + ToEye * (I == 0 ? 22.f : 4.f), FVector(Across, Across * (I == 0 ? 1.f : 1.25f), 1.f)));
+			if (bWrite) if (UMaterialInstanceDynamic* D = B.GlowMids[I].Get())
+			{
+				const float White = I == 0 ? .3f : .08f;
+				D->SetVectorParameterValue(TEXT("Color"), FLinearColor(FMath::Lerp(Tone.R, 1.f, White), FMath::Lerp(Tone.G, 1.f, White), FMath::Lerp(Tone.B, 1.f, White)));
+				D->SetScalarParameterValue(TEXT("Brightness"), Bright);
+			}
+		}
+		if (!B.bSaidGlow) { B.bSaidGlow = true; UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero round 11 glows under %s: %d soft parts, glare %.3f over %.1f m, cone %.3f over %.1f m"), *L->GetName(), B.Glows.Num(), Glare, T.LensGlareSize, Cone, Long); }
+	}
+
+	// ---- round 11: the ground mist ----
+	// A low, thin mist after the shower, in five flat local fog volumes (soft all round: densest at the ground in their middle) that
+	// drift a little: over the ramp's foot and the lane south of it, the ground before the annex, the lot, and thinly up the lane
+	// between the buildings. The lamps that have light in the air draw it; where no lamp reaches it is not seen.
+	struct FMist { TWeakObjectPtr<AS47Web> Web; TArray<TWeakObjectPtr<ULocalFogVolumeComponent>> Vols; bool bSaid = false; } MistSt;
+	void StepMist(AS47Web* W, bool bSaro, const FS47SaroHero::FTable& T)
+	{
+		if (MistSt.Web.Get() != W) { for (const TWeakObjectPtr<ULocalFogVolumeComponent>& F : MistSt.Vols) if (ULocalFogVolumeComponent* P = F.Get()) P->DestroyComponent(); MistSt = FMist(); MistSt.Web = W; }
+		// X, Z: its middle (Three metres); Rx, Rz: its half size; Share: of the density
+		static const struct { double X, Z, Rx, Rz; float Share; } Places[] = { { 9.8, 17.2, 7.5, 5.5, 1.f }, { 0.5, 14.2, 7.5, 4.2, .9f }, { 25., 15., 11., 6.5, .8f }, { 9.7, 6.5, 3.6, 7., .45f }, { 14., 24., 10., 5., .7f } };
+		const float Dense = bSaro ? FMath::Clamp(T.MistDense, 0.f, 1.f) * FS47SaroHero::Amount() * NearK * FMath::Max(NightK, DuskK) : 0.f;
+		const int32 Want = Dense > .0005f && T.Mist > 0 ? FMath::Clamp(FMath::RoundToInt32(UE_ARRAY_COUNT(Places) * FMath::Min(T.Mist, 1.f)), 0, int32(UE_ARRAY_COUNT(Places))) : 0;
+		for (int32 I = 0; I < MistSt.Vols.Num(); ++I) if (ULocalFogVolumeComponent* F = MistSt.Vols[I].Get()) { const bool bShow = I < Want; if (F->IsVisible() != bShow) F->SetVisibility(bShow); }
+		while (MistSt.Vols.Num() < Want && W->GetRootComponent())
+		{
+			ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W);
+			F->SetMobility(EComponentMobility::Movable);
+			F->SetupAttachment(W->GetRootComponent()); F->RegisterComponent();
+			F->SetFogEmissive(FLinearColor::Black); F->SetFogAlbedo(FLinearColor(.74f, .74f, .78f));
+			F->SetHeightFogExtinction(0.f); F->SetFogPhaseG(.35f);
+			MistSt.Vols.Add(F);
+		}
+		const double Now = W->GetWorld()->GetTimeSeconds();
+		const float High = FMath::Clamp(T.MistHigh, .4f, 5.f);
+		for (int32 I = 0; I < FMath::Min(Want, MistSt.Vols.Num()); ++I)
+		{
+			ULocalFogVolumeComponent* F = MistSt.Vols[I].Get();
+			if (!F) continue;
+			const auto& P = Places[I];
+			const FVector At = S47Three::ToUE(FVector(P.X + .9 * FMath::Sin(Now * .041 + I * 1.7), -.62, P.Z + .7 * FMath::Cos(Now * .033 + I * 2.3)));
+			F->SetWorldLocation(At);
+			// (the engine's fog sphere is 5 m round at scale 1; Three x is the engine's X, Three z its Y)
+			const FVector Scale(P.Rx / 5., P.Rz / 5., High / 5.);
+			if (!F->GetComponentScale().Equals(Scale, 1e-3)) F->SetWorldScale3D(Scale);
+			const float Ext = Dense * P.Share * (1.f + .15f * float(FMath::Sin(Now * .07 + I)));
+			if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .001f)) F->SetRadialFogExtinction(Ext);
+		}
+		if (!MistSt.bSaid && Want > 0) { MistSt.bSaid = true; UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero round 11 ground mist: %d flat fog volumes, density %.3f, %.1f m high"), MistSt.Vols.Num(), Dense, High); }
 	}
 }
 
@@ -443,6 +765,8 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 		S47_HERO_KEY(Ramp) S47_HERO_KEY(RampLift) S47_HERO_KEY(RampDark) S47_HERO_KEY(RampRough) S47_HERO_KEY(RampPatch) S47_HERO_KEY(RampDust) S47_HERO_KEY(Ochre) S47_HERO_KEY(OchreTone) S47_HERO_KEY(OchreShade) S47_HERO_KEY(OchreNight) S47_HERO_KEY(OchreVary) S47_HERO_KEY(RampStains) S47_HERO_KEY(RampBank) S47_HERO_KEY(Shrubs) S47_HERO_KEY(ShrubShade) S47_HERO_KEY(Grit) S47_HERO_KEY(Roof) S47_HERO_KEY(RampPool) S47_HERO_KEY(RampPoolCone) S47_HERO_KEY(RampPoolReach)
 		S47_HERO_KEY(WallTight) S47_HERO_KEY(WallWarm) S47_HERO_KEY(WallAir) S47_HERO_KEY(WallTrim) S47_HERO_KEY(AnnexWash) S47_HERO_KEY(AnnexFill) S47_HERO_KEY(FarCalm) S47_HERO_KEY(PaintDim) S47_HERO_KEY(PaintGrey) S47_HERO_KEY(DuskSoft) S47_HERO_KEY(DuskRay) S47_HERO_KEY(DuskDay) S47_HERO_KEY(RampSoil) S47_HERO_KEY(RampSoilTone) S47_HERO_KEY(LaneTrim) S47_HERO_KEY(AnnexEast) S47_HERO_KEY(WallDown)
 		S47_HERO_KEY(AirCone) S47_HERO_KEY(AirBack) S47_HERO_KEY(AirConeAngle) S47_HERO_KEY(AirConeReach) S47_HERO_KEY(AirEven) S47_HERO_KEY(LensHalo) S47_HERO_KEY(LensHaloReach) S47_HERO_KEY(Gloss)
+		S47_HERO_KEY(AirConeTrim) S47_HERO_KEY(AirWisps) S47_HERO_KEY(AirWispDense) S47_HERO_KEY(AirSkirt) S47_HERO_KEY(AirMotes) S47_HERO_KEY(GroundPool) S47_HERO_KEY(GroundPoolCone) S47_HERO_KEY(WallRelief) S47_HERO_KEY(WallStain) S47_HERO_KEY(WallFoot) S47_HERO_KEY(RampTracks) S47_HERO_KEY(RampWetPatch) S47_HERO_KEY(RampDry) S47_HERO_KEY(SoilTex) S47_HERO_KEY(SoilLump) S47_HERO_KEY(SoilStones) S47_HERO_KEY(FillWalls) S47_HERO_KEY(GenDim)
+		S47_HERO_KEY(AirSoft) S47_HERO_KEY(PocketTrim) S47_HERO_KEY(GlowCone) S47_HERO_KEY(GlowConeLong) S47_HERO_KEY(LensGlare) S47_HERO_KEY(LensGlareSize) S47_HERO_KEY(Mist) S47_HERO_KEY(MistDense) S47_HERO_KEY(MistHigh) S47_HERO_KEY(MistLit) S47_HERO_KEY(WallStreak) S47_HERO_KEY(TrackMud) S47_HERO_KEY(LowFill) S47_HERO_KEY(LedgeDim) S47_HERO_KEY(DuskSky) S47_HERO_KEY(NightSky) S47_HERO_KEY(DuskGround) S47_HERO_KEY(Fore) S47_HERO_KEY(EdgeBreak) S47_HERO_KEY(TruckTrim) S47_HERO_KEY(SkyWall) S47_HERO_KEY(GlareFar)
 #undef S47_HERO_KEY
 	}
 	return SSH::Finish(T);
@@ -468,6 +792,11 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 	// the same night as the fog pockets (in as the dusk deepens, whole by full dark)
 	SSH::NightK = 1.f - float(SSH::Smooth(.05, .45, FMath::Clamp(Daylight, 0.0, 1.0)));
 	const FVector Eye = S47Three::ToThree(EyeUE);
+	SSH::EyeAt = EyeUE;
+	{
+		const double Day = FMath::Clamp(Daylight, 0.0, 1.0);
+		SSH::DuskK = float(SSH::Smooth(.02, .08, Day) * (1.0 - SSH::Smooth(.25, .5, Day)));
+	}
 	// (only in SARO's own area: the other areas' ground may lie at the same coordinates)
 	const bool bSaro = W->Area() == TEXT("saro");
 	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
@@ -482,6 +811,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 			if (USpotLightComponent* P = It->Value.Pool.Get()) P->DestroyComponent();
 			if (USpotLightComponent* P = It->Value.Air.Get()) P->DestroyComponent();
 			if (UPointLightComponent* P = It->Value.Halo.Get()) P->DestroyComponent();
+			It->Value.Drop();
 			It.RemoveCurrent();
 		}
 		for (auto It = SSH::Built.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
@@ -530,8 +860,10 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 		static float SaidDay = -1.f;
 		if (On > 0 && SSH::NearK > 0 && FMath::Abs(Day - SaidDay) > .05f) { SaidDay = Day; UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero daylight %.3f, night %.2f, dusk soft %.1f degrees"), Day, SSH::NightK, SSH::DuskSoftNow); }
 	}
+	SSH::StepMist(W, bSaro && On > 0, Table());
 	SSH::StepLanes(W, On > .5f && SSH::NearK > 0 && Table().Lanes > 0, Table());
 	SSH::StepWalls(W, On > .5f && SSH::NearK > 0 ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
+	SSH::StepWallRelief(Table());
 	SSH::StepWetGround(W, On * SSH::WetK * (SSH::NearK > 0 ? 1.f : 0.f), Table(), On > 0 && bSaro);
 	{
 		// (two frames without a wall pack written: they are gone or out)
@@ -625,7 +957,7 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 float FS47SaroHero::PocketBase(const TCHAR* Spec)
 {
 	if (!Spec || FCString::Strcmp(Spec, TEXT("yard")) != 0) return 0.f;
-	return Amount() * FMath::Clamp(Table().Pocket, 0.f, 2.f) * SSH::NearK;
+	return Amount() * FMath::Clamp(Table().Pocket, 0.f, 2.f) * (1.f - FMath::Clamp(Table().PocketTrim, 0.f, 1.f)) * SSH::NearK;
 }
 
 float FS47SaroHero::PocketFalloff(const TCHAR* Spec)
@@ -651,6 +983,7 @@ float FS47SaroHero::HeadLens(const USpotLightComponent* L)
 }
 
 float FS47SaroHero::DuskSoft() { return SSH::DuskSoftNow; }
+float FS47SaroHero::Dusk() { return SSH::DuskK; }
 float FS47SaroHero::LampAir(const ULightComponent* L)
 {
 	// (a wall pack's scattering is written every frame by S47Lighting through S47LampLift::Scatter: the factor is applied there)
@@ -678,7 +1011,8 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	{
 		if (!(On > 0)) return;
 		if (SSH::bBowlMissing) return;
-		for (auto It = SSH::Bowls.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		// (a head gone without an area change: what hung under it on the web's root goes with it)
+		for (auto It = SSH::Bowls.CreateIterator(); It; ++It) if (!It->Key.IsValid()) { It->Value.Drop(); It.RemoveCurrent(); }
 		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 		UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
 		// (a failed load is not tried again every tick for every lamp)
@@ -745,9 +1079,12 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		const bool bLane = L && L->GetName().EndsWith(TEXT("Yard04"));
 		const float Untrim = bLane ? 1.f / FMath::Lerp(1.f, 1.f - FMath::Clamp(TA.LaneTrim, 0.f, .9f), On) : 1.f;
 		const float Lamp = L && Head->IsVisible() && K > 0 ? L->Intensity * Untrim * On : 0.f;
+		// round 10: the cone's wisps, skirt and motes, and the pool it lands in (the bowl's own place: the lamp's light leaves from there)
+		if (L && B->Comp.IsValid()) SSH::StepAir10(W, *B, L, B->Comp->GetComponentLocation(), Lamp, L && Head->IsVisible() && K > 0 ? L->Intensity * On : 0.f, bLane, TA);
+		if (L && B->Comp.IsValid()) SSH::StepAir11(W, *B, L, B->Comp->GetComponentLocation(), Head->IsVisible() && Lamp > .01f ? FMath::Clamp(K, 0.f, 1.f) : 0.f, bLane, TA);
 		if (USpotLightComponent* A = B->Air.Get())
 		{
-			const float Air = FMath::Clamp(TA.AirCone, 0.f, 40.f) * (bLane ? 1.f : FMath::Clamp(TA.AirBack, 0.f, 8.f));
+			const float Air = FMath::Clamp(TA.AirCone, 0.f, 40.f) * (bLane ? 1.f : FMath::Clamp(TA.AirBack, 0.f, 8.f)) * (1.f - FMath::Clamp(TA.AirConeTrim, 0.f, 1.f)) * (1.f - FMath::Clamp(TA.AirSoft, 0.f, 1.f));
 			const bool bLit = Lamp > .01f && Air > 0;
 			if (A->IsVisible() != bLit) A->SetVisibility(bLit);
 			const float Key = Lamp + Air * 977 + TA.AirConeAngle * 131 + TA.AirConeReach * 17;
@@ -757,13 +1094,14 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 				B->AirKey = Key;
 				A->SetIntensity(Lamp * Share); A->SetLightColor(L->GetLightColor()); A->SetVolumetricScatteringIntensity(Air / Share);
 				const float Edge = FMath::Clamp(TA.AirConeAngle, 8.f, 70.f);
-				A->SetOuterConeAngle(Edge); A->SetInnerConeAngle(Edge * .3f); // (a soft edge: the critic read the .55 cone as a card)
+				A->SetOuterConeAngle(Edge); A->SetInnerConeAngle(Edge * (TA.AirConeTrim > 0 ? .08f : .3f)); // (a soft edge: the critic read the .55 cone as a card; round 10: softer still, its edge was a line beside the dish)
 				A->SetAttenuationRadius(FMath::Clamp(TA.AirConeReach, 3.f, 30.f) * 100.f);
 			}
 		}
 		if (UPointLightComponent* H = B->Halo.Get())
 		{
-			const float Air = FMath::Clamp(TA.LensHalo, 0.f, 40.f);
+			// (round 11: thinner with AirSoft too: the three heads behind the lane's stand before the dish, and their halos in the yard's air lay on it as one bright disc; the glare is drawn by StepAir11)
+			const float Air = FMath::Clamp(TA.LensHalo, 0.f, 40.f) * (1.f - FMath::Clamp(TA.AirSoft, 0.f, 1.f));
 			const bool bLit = Lamp > .01f && Air > 0;
 			if (H->IsVisible() != bLit) H->SetVisibility(bLit);
 			const float Key = Lamp + Air * 977 + TA.LensHaloReach * 17;
@@ -781,10 +1119,11 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		const float Cd = L && Head->IsVisible() && K > 0 && TP.Ramp > 0 ? L->Intensity * FMath::Max(0.f, TP.RampPool) * On : 0.f;
 		const bool bLit = Cd > .01f;
 		if (S->IsVisible() != bLit) S->SetVisibility(bLit);
-		const float Key = Cd + TP.RampPoolCone * 131 + TP.RampPoolReach * 17;
+		const float Key = Cd + TP.RampPoolCone * 131 + TP.RampPoolReach * 17 + TP.MistLit * 57;
 		if (bLit && FMath::Abs(Key - B->PoolKey) > .01f)
 		{
 			B->PoolKey = Key;
+			S->SetVolumetricScatteringIntensity(FMath::Clamp(TP.MistLit, 0.f, 40.f)); // (round 11: the pool lights the mist over the ramp)
 			S->SetIntensity(Cd); S->SetLightColor(L->GetLightColor());
 			S->SetOuterConeAngle(FMath::Clamp(TP.RampPoolCone, 10.f, 80.f)); S->SetInnerConeAngle(FMath::Clamp(TP.RampPoolCone * .45f, 5.f, 70.f));
 			S->SetAttenuationRadius(FMath::Clamp(TP.RampPoolReach, 4.f, 40.f) * 100.f);

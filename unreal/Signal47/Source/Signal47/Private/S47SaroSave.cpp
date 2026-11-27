@@ -23,7 +23,12 @@ bool S47SaroSave::InStation(const US47Main* M)
 {
 	if (!M || !M->Web || !M->Player || M->Web->Area() != TEXT("saro") || (M->World && M->World->bDriving)) return false;
 	if (M->Player->OnLadderOrDeck()) return false; // LADDERS-20261126: up on the roof over the control room is not inside it
-	const FVector P = M->Player->Pos;
+	return InStationAt(M, M->Player->Pos);
+}
+
+bool S47SaroSave::InStationAt(const US47Main* M, const FVector& P)
+{
+	if (!M || !M->Web || M->Web->Area() != TEXT("saro")) return false;
 	// the control room and the annex (as FS47FieldRadio::CbAtHand and FS47IndoorDread::InSaroBuilding have them), and the photo lab
 	for (const TCHAR* Zone : { TEXT("room.bounds"), TEXT("annex.zone.southDoor"), TEXT("annex.zone.corridor"), TEXT("annex.zone.recordsDoor"), TEXT("annex.zone.records"), TEXT("yard.zone.lab") })
 	{

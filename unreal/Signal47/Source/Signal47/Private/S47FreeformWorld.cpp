@@ -36,6 +36,7 @@
 #include "S47Flashlight.h"
 #include "S47GearEdge.h"
 #include "S47ShopClear.h"
+#include "S47RoomDecor.h"
 #include "S47Props.h"
 #include "S47Glow.h"
 #include "S47Album.h"
@@ -1091,14 +1092,14 @@ void FS47FreeformWorld::CounterCollectPrints()
  // PHOTO-LOOP-20261122 (s47.photo.PayAtPickup): what the prints are owed is registered and paid here, over the counter, as they are
  // picked up (the finds the developing brought out included); OPS files what is left
  int32 Paid=0;
- if(S47PhotoLoop::PayAtPickup())for(const FString& Id:Got)Paid+=M->Freeform->RegisterAtCounter(Id);
+ if(S47PhotoLoop::CounterPaysFor(S47PhotoLoop::PayAtPickup(),S47PhotoOwn::PayAtOps()))for(const FString& Id:Got)Paid+=M->Freeform->RegisterAtCounter(Id); // PAY-AT-OPS-20261127: not with s47.econ.PayAtOps
  // PHOTO-OWN-20261120: the first print that shows something says what, here at the counter (not at the shutter)
  if(Find.IsEmpty()&&M->Freeform->Director)for(const FString& Id:Got){Find=M->Freeform->Director->PrintLine(Id);if(!Find.IsEmpty())break;}
  // SHUTTER-QUIET-20261120: and how many came back with nothing on them, plainly
  int32 Empty=0;if(M->Freeform->Director)for(const FString& Id:Got)Empty+=M->Freeform->Director->PrintEmpty(Id)?1:0;
  if(Empty>0)Find=S47PhotoOwn::EmptyLine(Empty,Got.Num())+(Find.IsEmpty()?FString():TEXT(" ")+Find);
  UE_LOG(LogTemp,Display,TEXT("S47: town lab: %d prints collected at the Caliche film counter"),Got.Num());
- Change(S47PhotoLoop::CounterLine(Got.Num(),Paid,S47PhotoLoop::PayAtPickup())+(Find.IsEmpty()?FString():TEXT(" ")+Find)); // (PHOTO-LOOP-20261122: the old line with PayAtPickup 0)
+ Change(S47PhotoLoop::CounterLine(Got.Num(),Paid,S47PhotoLoop::PayAtPickup()||S47PhotoOwn::PayAtOps())+(S47PhotoOwn::PayAtOps()&&!Got.IsEmpty()&&!Find.Contains(TEXT("OPS PC"))?S47PhotoLoop::CounterOpsTail():FString())+(Find.IsEmpty()?FString():TEXT(" ")+Find)); // PAY-AT-OPS-20261127: filed for the OPS PC // (PHOTO-LOOP-20261122: the old line with PayAtPickup 0)
  OpenShop();
 }
 void FS47FreeformWorld::CounterLeaveFrames()
@@ -1203,6 +1204,8 @@ void FS47FreeformWorld::OpenShop()
   Rows.Add(S47Kit::Small(TEXT("ACTIVE FEEDER FAULT: one repair fuse may be charged to the requisition even with an older balance or today's essential parcel already used. Use existing stock or a paid parcel first.")));
   Rows.Add(S47Kit::Button(TEXT("Request feeder-repair fuse / $5 / credit available"),[this]{if(RequestEmergencyFuse())M->UI->Close();},true,EmergencyFuseAvailable()));
  }
+ // SARO-WALLS-20261127 (s47.saro.WallFinds): the motel's counter card from the rack by the door, for a wall at SARO
+ if(M->Freeform->Decor)M->Freeform->Decor->ShopRows(TEXT("gas"),Rows,[this]{OpenShop();});
  // The attendant's one thing today, or who is minding the counter while he is gone (TOWNSFOLK-20261108, S47Townsfolk).
  if(M->Freeform->Townsfolk){const FString Said=M->Freeform->Townsfolk->CounterLine(TEXT("attendant"));if(!Said.IsEmpty())Rows.Add(S47Kit::Small(Said));}
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("CALICHE / SHOP COUNTER"),S47Kit::Col(Rows),880));

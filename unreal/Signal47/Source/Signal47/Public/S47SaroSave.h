@@ -18,6 +18,8 @@ namespace S47SaroSave
 {
 	/** In the SARO building, on foot: the rooms a manual save is offered in. */
 	SIGNAL47_API bool InStation(const US47Main* M);
+	/** SARO-WALLS-20261127: whether a point (three-space) lies in one of those rooms (InStation's test without the player). */
+	SIGNAL47_API bool InStationAt(const US47Main* M, const FVector& P);
 	/** On SARO's own ground, in the saro scene's x and z: the yard, the pad, the east wing, the visitors' parking and the first rows
 	 *  of the array (not the farm or the motel, which share the scene). A truck left here has arrived at the station. */
 	SIGNAL47_API bool OnStationGround(double X, double Z);

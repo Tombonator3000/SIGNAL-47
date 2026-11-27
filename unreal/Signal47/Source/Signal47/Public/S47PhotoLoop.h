@@ -60,6 +60,25 @@ namespace S47PhotoLoop
  // ---- (b) paid as it is picked up
  // The wet bench registers what its print is owed: with s47.loop.Desk (its claims, as before) or with PayAtPickup.
  SIGNAL47_API bool BenchPays();
+ // Pure: the rule behind it. PAY-AT-OPS-20261127 (s47.econ.PayAtOps, S47PhotoOwn::PayAtOps): with bAtOps neither the bench nor the counter
+ // pays; without it the old rule (the bench with s47.loop.Desk or PayAtPickup), exactly.
+ inline bool BenchPaysFor(bool bDesk,bool bPickup,bool bAtOps){return !bAtOps&&(bDesk||bPickup);}
+ inline bool CounterPaysFor(bool bPickup,bool bAtOps){return !bAtOps&&bPickup;}
+ // PAY-AT-OPS-20261127: the OPS PC's PHOTO PAY. One filed print (a developed original with an unpaid claim, or a field record due):
+ // its key (the claim's id, or the frame's for a record), what it is owed of the allowance at most, and whether it is already paid.
+ struct FFiled{FString Key;int32 Owed=0;bool bPaid=false;};
+ struct FFiledPlan{TArray<FString> Keys;int32 Filed=0,Owed=0,FromAllowance=0,Kept=0,KeptOwed=0;};
+ // Pure: what one PAY FILED PRINTS does. Of the Filed unpaid filed prints (a paid one never again, one key once), in order, each one is
+ // paid now (Keys, owed Owed, FromAllowance of it inside the cap) while what the ones before it are owed is under Left, the week's
+ // allowance left (the last may be paid in part, as a registration always was); the rest (Kept, owed KeptOwed) stay filed and are paid
+ // after Monday's reset. Left 0: nothing now (the key is off: AllowanceUsedWhy). The pay itself is the registrations' own (EarnSide).
+ SIGNAL47_API FFiledPlan PlanFiled(const TArray<FFiled>& Filed,int32 Left);
+ // The words: the panel's lines (no "taken": a 1986 desk's few words).
+ SIGNAL47_API FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed);
+ SIGNAL47_API FString FiledSum(const FFiledPlan& Plan,int32 Left,int32 Cap);
+ SIGNAL47_API FString CounterOpsTail();
+ SIGNAL47_API FString AllowanceUsedWhy();   // "Allowance used. Resets Monday."
+ SIGNAL47_API FString NothingPaidLine();    // PAY pressed and no registration took (said, never silent)
  // The film counter's line as the prints are collected: Registered of them paid over the counter (PayAtPickup), or the old line.
  SIGNAL47_API FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup);
 

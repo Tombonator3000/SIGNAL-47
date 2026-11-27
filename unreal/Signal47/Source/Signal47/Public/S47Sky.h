@@ -87,6 +87,9 @@ public:
 	double FinaleStarScale = 1;
 	/** Local display-only dimming floor on StarsMid; never changes Dawn or StarDimming(). */
 	double FinaleStarDim = 0;
+	/** MENU-V2-20261127 (Tom 27 Nov: «Demp stjernene litt» in the main menu only): the same display-only floor, set by the title camera
+	 *  (US47Flow::TitleCam) while the title is up and 0 the moment it is not; never in play, never the star field or its look. */
+	double MenuStarDim = 0;
 	/** Rendering only: 1 keeps ordinary weather; ready finale can fade it without changing its clock curves. */
 	double FinaleWeatherWeight = 1;
 	FVector SunDir = FVector(0.98, -0.02, -0.19).GetSafeNormal();

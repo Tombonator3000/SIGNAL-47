@@ -478,6 +478,16 @@ void FS47Rhythm::Began(FName Id)
   UE_LOG(LogS47Rhythm,Display,TEXT("S47: rhythm danger slot of night %d taken by %s at %s"),Night,*Id.ToString(),*ClockText(F->Clock()));
  }
  BeganNight.Add(Id,Night);
+ // TENSION-20261127 slice 1: its cost spent of tonight's budget, and what slice 3 would have said of it (only counted and logged).
+ {
+  double TClock=0;
+  if(TensionTonight(TClock))
+  {
+   const S47Tension::EFelt Felt=S47Tension::FeltOf(int32(E->Level),E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Id.ToString()));
+   const S47Tension::EHold Hold=Tension.Began(Felt,TClock);
+   if(Hold!=S47Tension::EHold::None)UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension would hold %s (%s) night %d %s: %s, meter %.1f of %.0f, phase %s, spent %.0f of %.0f"),*Id.ToString(),S47Tension::FeltName(Felt),Tension.Night,*ClockText(TClock),S47Tension::HoldName(Hold),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase),Tension.Spent,Tension.R.Budget);
+  }
+ }
  S47Hive::NoteShown(Id); // HIVE-20261125: what has been shown, for the hive's memory and journal (nothing with s47.alien.Hive 0)
  if(Id==TEXT("peek"))F->Director->PeekNight=Night;
  // The common log of starts: the next, of anything, waits two to six minutes of the clock (May, "spacing").
@@ -773,8 +783,47 @@ void FS47Rhythm::CloseNight(int32 NewNight)
  Tally=FTally();Tally.Night=NewNight;
 }
 
+bool FS47Rhythm::TensionTonight(double& OutClock)
+{
+ FS47FreeformSession* F=S47Tension::MeterOn()&&M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()||!F->RulesLive())return false;
+ OutClock=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(OutClock);
+ if(TensionSeed!=F->Seed()){TensionSeed=F->Seed();Tension.Begin(Night,OutClock);}
+ else if(Tension.Night!=Night)
+ {
+  if(Tension.Night>0&&Night>Tension.Night)UE_LOG(LogS47Rhythm,Display,TEXT("S47: %s"),*Tension.Line());
+  Tension.Begin(Night,OutClock);
+ }
+ else Tension.Step(OutClock);
+ return true;
+}
+void FS47Rhythm::TensionFelt(const FString& Id,double Dist,const FString& How)
+{
+ double TClock=0;
+ if(!TensionTonight(TClock))return;
+ const FS47RhythmEvent* E=Id.IsEmpty()?nullptr:Rules.Find(FName(*Id));
+ const S47Tension::EFelt Felt=S47Tension::FeltOf(E?int32(E->Level):1,E&&E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Id));
+ const double Pts=S47Tension::Points(Felt)*S47Tension::Scale(Dist,How);
+ Tension.Add(Pts,TClock);
+ UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension felt %s (%s, %s, %s) +%.1f night %d %s: %.1f of %.0f, phase %s"),Id.IsEmpty()?TEXT("-"):*Id,S47Tension::FeltName(Felt),*How,Dist<0?TEXT("at the player"):Dist>=1e5?TEXT("far off"):*FString::Printf(TEXT("%.0f m"),Dist),Pts,Tension.Night,*ClockText(TClock),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase));
+}
+void FS47Rhythm::TensionOther(const FString& Kind)
+{
+ double TClock=0;
+ if(Kind.IsEmpty()||!TensionTonight(TClock))return;
+ // The Director tells its events by their own id (FS47FreeformDirector: TellOther with the event): the rhythm's level then.
+ const FS47RhythmEvent* E=Rules.Find(FName(*Kind));
+ bool bKnown=false;
+ const S47Tension::EFelt Felt=E?S47Tension::FeltOf(int32(E->Level),E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Kind)):S47Tension::OtherFelt(Kind,bKnown);
+ const double Pts=S47Tension::Points(Felt);
+ Tension.Add(Pts,TClock);
+ UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension felt %s (%s, other%s) +%.1f night %d %s: %.1f of %.0f, phase %s"),*Kind,S47Tension::FeltName(Felt),E||bKnown?TEXT(""):TEXT(", kind unknown"),Pts,Tension.Night,*ClockText(TClock),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase));
+}
+
 void FS47Rhythm::Observe(double Dt)
 {
+ {double TClock=0;TensionTonight(TClock);} // TENSION-20261127: the meter falls and turns its nights whether or not the panel watches
  if(!bWatching||!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active())return;
  auto& F=*M->Freeform;
  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
@@ -822,6 +871,7 @@ FString FS47Rhythm::PanelText(bool bFull) const
   T+=FString::Printf(TEXT("\nKURVE     %s: små x%.2f  sett x%.2f  nær x%.2f  farens plass %.0f %%  avstand x%.2f  måne x%.2f%s"),*From,W.Hint,W.Observation,W.Presence,W.Danger*100.f,W.Near,Rules.MoonIn(Now.Day,Now.AssessDay),
    Slot>0?*FString::Printf(TEXT("  farens time %s%s"),*ClockText(FMath::Fmod(Slot,24.)*3600.),DangerSlotOpen()?TEXT(" (åpen)"):TEXT("")):TEXT(""));
  }
+ if(S47Tension::MeterOn()&&Tension.Night==FS47FreeformSession::NightOf(Now.Clock))T+=TEXT("\n")+Tension.Panel(); // TENSION-20261127
  T+=FString::Printf(TEXT("\nNÅ        %s"),Now.Busy.IsNone()?TEXT("ingen"):*Now.Busy.ToString());
  if(Now.RestLeft>0)T+=FString::Printf(TEXT("\nRO        %.0f s igjen"),Now.RestLeft);
  // What comes next on its own clock.

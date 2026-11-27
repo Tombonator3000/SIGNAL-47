@@ -24,6 +24,7 @@ struct FS47AlbumShot;
 struct FS47Doc;
 struct FS47MapView;
 struct FS47HiveEmission; // CROSSTALK-20261125 (S47Hive.h)
+namespace S47PhotoLoop{struct FFiled;} // PAY-AT-OPS-20261127 (S47PhotoLoop.h)
 
 // Separate, persistent SARO working life. Story progression never grants its jobs or facts.
 struct FS47RxLive;
@@ -210,6 +211,14 @@ public:
  // bBinderOffGlass: off the OPS glass, the records-room binder (OpenBinder); false: the paper records page itself.
  void OpenArchive(bool bBinderOffGlass=true);
  void OpenPhotos(); // FIX-20261110: OPS / PHOTOGRAPHS, the film record and the allowance desk
+ // PAY-AT-OPS-20261127 (s47.econ.PayAtOps, S47PhotoOwn.h): the prints filed for pay (developed originals with an unpaid claim, the
+ // night's field records due; never a lost, fogged or paid one), each with what it is owed of the allowance at most, and the panel's row
+ // for each (Rows, optional). PayFiledPrints: at the physical OPS PC, every filed print registered and paid once, on one PHOTO PAY slip,
+ // through the same registrations as one at a time (RegisterPhotoClaim, RegisterFieldRecord: the same numbers, the week's cap); the
+ // number registered (0: nothing filed, or not at the OPS PC).
+ void FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<FString>* Rows=nullptr) const;
+ int32 PayFiledPrints();
+ static constexpr const TCHAR* FiledRecordKey=TEXT("record:"); // a filed field record's key: this + the frame's id
  int32 ArchiveTab=0,ArchivePage=0;FString ArchivePick; // presentation only, never saved
  // RECORDS-BINDER (-> M3): the records-room binder on paper (S47RecordsBinder.h the model, SS47Binder.h the pages; the session's
  // part is S47FreeformBinder.cpp). OpenArchive opens it whenever the records are not on the OPS glass. BinderShow opens it at one
@@ -967,6 +976,10 @@ public:
  void CrosstalkEar(double AudioFrom,double AudioTo,float Gain);
  bool CrosstalkTune(double& OutCloseness,bool& bOutLocked) const;
  bool CrosstalkTarget(const FS47HiveEmission& E,FVector2D& Out,FString& OutTarget) const;
+ // TENSION-20261127 slice 2 (s47.tension.Promises): whether a circled CROSSTALK act (a night happening) is held for the player: its
+ // circle's window open and the player not yet come into it, and not yet half an hour from the act's own end (OwnEndH, night hours,
+ // under 0 none known: S47Tension::HoldReleased). FS47Happenings::MayStart asks it.
+ bool CrosstalkHolds(const FString& Id,double OwnEndH) const;
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night
@@ -1802,6 +1815,12 @@ private:
  double WakeClock=0;
  bool bTestWake=false;
  bool WakeBefore(double Target,double& Out);
+ // WAKE-FOR-BEAT-20261127 (s47.tension.WakeForBeat): a rest at the station broken for a beat the player must feel (S47Tension::BeatWakeAt,
+ // FS47Happenings::MustFeelBetween): where it stops (false: it does not), this night's count of such wakes, the drives heard meanwhile.
+ bool BeatWakeBefore(double Target,double& Out,FString& OutId) const;
+ void StepBeatWake(double Dt);
+ int32 BeatWakeNight=0,BeatWakes=0;
+ double BeatMotorsLeft=-1;
  int32 CrossPoint=0; double CrossSample=0;
  bool bCrossRunning=false,bShowEarlierJobs=false;
  TArray<FJob> Work;

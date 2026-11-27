@@ -148,6 +148,71 @@ struct SIGNAL47_API FS47SaroHero
 		// the wet lane, pad and ramp shinier (0..1): the wet roughness of the asphalt, the slab and the ramp down by up to half, the
 		// dust sheet thinner, more standing water, and the lamps' streak stronger
 		float Gloss = .7f;
+		// ---- round 10 (27 Nov, the critics: the cone a "CG shaft", bare walls, a smooth ramp, soil as smooth lumps; every one 0: as round 9) ----
+		// the cone as air and not a shaft. AirWisps: thicker air in a few slow drifts through each yard cone (times their number, six
+		// under the lane's head and two under each behind it), AirWispDense their own density, so the cone is uneven and moves;
+		// AirSkirt: a second, wider and softer cone at this share of AirCone under the lane's head, so the cone has no one edge;
+		// AirMotes: dust and moths in the light under the lane's head (times their number, two dozen)
+		// (AirConeTrim: the even cone itself thinner by this share, so the wisps carry part of it: at AirCone 6 alone the cone stood
+		// as one flat orange sheet)
+		float AirWisps = 1.f, AirWispDense = .35f, AirSkirt = .5f, AirMotes = 1.f, AirConeTrim = .5f;
+		// the lane head's pool on the ground under its cone: a shadowless cone straight down from the bowl, this share of the lamp's
+		// candela, GroundPoolCone degrees to its edge (the air cone's own angle: the cone lands in its pool)
+		float GroundPool = .2f, GroundPoolCone = 48.f;
+		// the walls. WallRelief: the block scan's joints deeper (its normal map times 1 + this) and its macro stain stronger;
+		// WallStain: rain's dark streaks under the copings and damp at the downspouts' feet (decals, their opacity);
+		// WallFoot: the yard's dust up the walls' foot (decals, their opacity)
+		float WallRelief = 1.f, WallStain = .9f, WallFoot = .4f;
+		// the ramp. RampTracks: two tyre tracks up the ramp and down the lane before it (decals, their opacity); RampWetPatch: standing
+		// water in patches at the ramp's foot when wet (their opacity); RampDry: drier, paler patches up the ramp (their opacity)
+		float RampTracks = .6f, RampWetPatch = .4f, RampDry = .15f;
+		// the soil banks against the ramp. SoilTex: in the ground's own soil (the terrain's material, its scan's relief) under a
+		// thinner shade of the yard's earth; SoilLump: the bank's surface uneven (six points a section, lumps a few centimetres
+		// high, times this); SoilStones: pebbles and small stones lying in it (times their number)
+		float SoilTex = 1.f, SoilLump = 1.f, SoilStones = 1.f;
+		// round 8's regressions. FillWalls: the annex's two bounce sources light the station's walls only (their own lighting
+		// channel), not the walk's and the plinth's edges under them (thin orange lines) nor the generator (washed pale);
+		// GenDim: the generator's pale concrete pad under the lamps, its colour times 1 - this
+		float FillWalls = 1.f, GenDim = .5f;
+		// ---- round 11 (27 Nov, the critics: the cone still a "CG shaft", a bright disc on the dish, streaks and tracks not seen from the
+		// hero frames, the annex's foot black, a thin orange line along it, the dusk frame untouched, an empty foreground; every one 0: as round 10) ----
+		// the cone as a gradient in mist. The yard's air is drawn on what stands behind it and not on the sky (the star sky takes no
+		// fog), so a strong cone stood on the dish behind the lamps as a bright disc and thin on the sky beside it.
+		// AirSoft: the cone in the yard's air (the even cone, its skirt, the wisps) thinner by this share;
+		// GlowCone: the cone drawn instead as soft glows under each yard head, turned to the eye (eight of them from the bowl down, wider
+		// and fainter as they go: no edge, the same on the sky as on the dish; their brightness), GlowConeLong metres long;
+		// LensGlare: the glare round the lens itself (one soft glow at the bowl, its brightness), LensGlareSize metres across
+		float AirSoft = .85f, GlowCone = .2f, GlowConeLong = 4.2f, LensGlare = .24f, LensGlareSize = 1.3f;
+		// (PocketTrim: the yard's own air pockets thinner by this share: what is left of the disc on the dish is the lamps' own light in them)
+		float PocketTrim = .6f;
+		// Mist: a low, thin ground mist over the ramp's foot, the lot and the ground before the annex (five flat local fog volumes that
+		// drift, times their number); MistDense its density at the ground, MistHigh metres to its top; MistLit: the lane head's pool
+		// on the ramp (RampPool) lights the air too, this much, so the mist under it glows and thins away from the lamp
+		float Mist = 1.f, MistDense = .45f, MistHigh = 1.2f, MistLit = 5.f;
+		// WallStreak: the rain streaks broader and longer (their noise up to 2.3 times as wide, most of them down to the lamp's field)
+		// and pale lime runs beside the dark ones, so they are seen from the hero frames; TrackMud: the tyre tracks as the yard's
+		// mud carried up the concrete (wider, unbroken, an earth colour a shade over the wet slab's)
+		float WallStreak = 1.f, TrackMud = .3f;
+		// LowFill: the lit ramp's bounce on the annex's lower wall, its plinth and the generator (a low, wide, shadowless source at
+		// the ramp's west side, times a wall pack's candela); LedgeDim: the plinths' top ledge under the wall packs, a few centimetres
+		// wide and lit from straight above (a thin orange line along the wall's foot), under a dark matte strip (its opacity)
+		float LowFill = .5f, LedgeDim = .9f;
+		// the sky's own light on the yard (a wide, shadowless, highlight-free source high over it; the sky itself is not touched):
+		// DuskSky candela at dusk in the dusk sky's lilac, NightSky by night in a deep blue; DuskGround: the ground's ochre is dimmed
+		// for the sodium lamps by night (OchreNight), this share less of that at dusk, while the sky still lights it
+		float DuskSky = 2000.f, NightSky = 1300.f, DuskGround = .7f;
+		// Fore: the night frame's foreground: more plants on the bare ground either side of the lane, dry scrub blown onto the tar, tufts in its edge (times their size; 0: none)
+		float Fore = 1.f;
+		// EdgeBreak (Tom, 27 Nov: the roads in have too straight edges): the asphalt's edge broken from both sides, the tar's dark crumbled
+		// out over the ground and the ground's grit spilled a metre or two in over the tar (times their reach and size; 0: none)
+		float EdgeBreak = 1.f;
+		// TruckTrim: the parked truck under the lane's head was still the frame's brightest thing: the lane head's trim (LaneTrim) and
+		// the paint's dimming (PaintDim) each this share deeper
+		float TruckTrim = .27f;
+		// SkyWall: the sky's light (DuskSky, NightSky) on the walls that look south too, this share of what the ground has of it (a second
+		// source of the same kind low in the south); GlareFar: the lens's glare keeps this width in the picture from afar (its width
+		// at least this share of the distance to the eye: a lamp 35 m off in the dusk frame was a dot)
+		float SkyWall = .5f, GlareFar = .06f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -180,6 +245,8 @@ struct SIGNAL47_API FS47SaroHero
 	static float PocketFalloff(const TCHAR* Spec);
 	/** Round 8, S47Lighting: the least source angle in degrees the sun and the dusk glow have while the eye is at SARO at dusk (0: none). */
 	static float DuskSoft();
+	/** Round 11: the dusk's share 0..1 (whole between a daylight of .08 and .25; 0 by day and by night), as Step found it. */
+	static float Dusk();
 	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
 	 *  bOn: the look on and the eye at SARO; Night, Wet 0..1; LampK: the station's wall packs' feed 0..1 and their candela at full. */
 	static void Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T);

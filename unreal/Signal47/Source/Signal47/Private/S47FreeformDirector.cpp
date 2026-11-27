@@ -1,5 +1,6 @@
 #include "S47FreeformDirector.h"
 #include "S47EventsWait.h"
+#include "S47ReadableFar.h"
 #include "S47TextCritic.h"
 #include "S47WeekCurve.h"
 #include "S47PhotoLoop.h"
@@ -1335,6 +1336,31 @@ void FS47FreeformDirector::Draw()
   const FVector LowEar=M->Player?S47Three::ToThree(M->Player->EyeUE()):FVector::ZeroVector;
   const FS47EventPlaces* LowPlaces=PlacesOf(M);const FS47EventPlace* LowPlace=Farm&&LowPlaces?LowPlaces->Find(LightPlace):nullptr;
   Effects->LowSound.Frame(M,bShownHere,Ats,Shows,LowEar,FApp::GetDeltaTime(),TOptional<FVector>(),LowPlace?LowPlace->Up:20.);
+  // READABLE-FAR-20261127 (PLAY-1126-03, Tom 26 Nov: the lights over the farm came up only as he drove into SARO's area at the motel):
+  // the low lights are drawn above only in their own scene (Sky's SameScene, and bShownHere); from every other area of the land
+  // they stand as far points where they are, in the area's own terms, until he comes into theirs.
+  TArray<S47ReadableFar::FPoint> Far;
+  if(Farm&&!bShownHere&&S47ReadableFar::On()&&M->Player&&M->Web)
+  {
+   // the anchor's own ground, as EventDistance reads it: the place's area when it has one
+   FString FarLeg=Scene;
+   if(!PlaceId.IsEmpty()&&M->Freeform&&M->Freeform->EventPlaces)if(const FS47EventPlace* FarPlace=M->Freeform->EventPlaces->Find(PlaceId))FarLeg=FS47EventPlaces::AreaOf(*FarPlace);
+   double Rx=0,Rz=0;FVector Ground;
+   if(S47OpenLand::RoadOf(FarLeg,Anchor.X,Anchor.Z,Rx,Rz)&&S47ReadableFar::GroundHere(M,Rx,Rz,Ground))
+   {
+    const double Up=LowPlace?LowPlace->Up:28.;
+    const FVector Shift=FVector(Ground.X,Ground.Y+Up,Ground.Z)-Anchor; // the scene's terms to this area's
+    const double Away=FVector2D::Distance(FVector2D(Ground.X,Ground.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z));
+    if(S47ReadableFar::FarWanted(true,false,Away))
+     for(int32 K=0;K<8;++K)
+     {
+      const double Flee=OrbFleeAge>=0?FMath::Clamp(1.-FMath::Max(0.,OrbFleeAge-K*.1)/4.,0.,1.):1.;
+      S47ReadableFar::FPoint P;P.At=FarmAt(K)+Shift;P.Glow=double(FarmFade)*Flee;P.Colour=S47Three::Hex(K%3==1?0xffe2c4:0xffe9df);
+      Far.Add(P);
+     }
+   }
+  }
+  S47ReadableFar::Show(M,TEXT("lights"),Far);
  }
 }
 void FS47FreeformDirector::RoomLightInput(const FString& Room,int32 Serial,bool Off)
@@ -2782,7 +2808,7 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Targets.ContainsByPredicate([&](const TPair<FString,FVector2D>& P){return P.Key==TEXT("freeform:")+C->Id;}))return false;
  if (!Shot->IsDeveloped())
  {
-  if (M->UI) M->UI->Toast(S47PhotoOwn::PayAtBench() ? TEXT("PHOTO LAB: Develop the photograph at the wet bench. It is paid there.") : TEXT("PHOTO LAB: Develop the photograph before submitting it"), 5);
+  if (M->UI) M->UI->Toast(S47PhotoOwn::PayAtOps() ? TEXT("PHOTO LAB: Develop it at the wet bench first. Then the OPS PC pays it.") : S47PhotoOwn::PayAtBench() ? TEXT("PHOTO LAB: Develop the photograph at the wet bench. It is paid there.") : TEXT("PHOTO LAB: Develop the photograph before submitting it"), 5);
   return false;
  }
  // FIELD-SOURCES-20261114 trinn 3 (Tom's rule): a frame fogged in the light when the player was taken is no original; it counts 0
@@ -2821,12 +2847,13 @@ bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
  if(CoPay>0)M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,S47PhotoLoop::ReceiptLine(Mark,CoPay)); // PHOTO-LOOP-20261122
  const FString Plain=Credit>0?FString::Printf(TEXT("OPS registered the field photograph: $%d field allowance."),Credit):bBefore?FString(TEXT("OPS registered the field photograph. "))+FS47FreeformSession::PaidBeforeLine(TEXT("photograph"))
   :FString(TEXT("OPS registered the field photograph. "))+(S47PhotoOwn::PayText()?FS47FreeformSession::CapUsedLine()+TEXT(" No payment."):FString(TEXT("This week's field allowance is used up: no payment.")));
- if(bSlip&&!Standing.IsEmpty())M->Freeform->SlipNote(Standing); // STANDING-20261124: on the slip with the smaller pay
+ if((bSlip||M->Freeform->SlipOpen())&&!Standing.IsEmpty())M->Freeform->SlipNote(Standing); // STANDING-20261124: on the slip with the smaller pay (PAY-AT-OPS-20261127: or OPS's PHOTO PAY slip)
  if(bSlip)
  {
   const FString Slip=M->Freeform->CloseSlip(TEXT("FIELD PHOTOGRAPH"),Credit>0?FString():bBefore?FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):FString(TEXT("This week's field allowance is used up: no allowance for it.")));
   M->Freeform->AppendFinding(TEXT("photo-registration.")+C->Id,TEXT("\n")+Slip);
  }
+ else if(M->Freeform->SlipOpen())M->Freeform->SlipNote(Credit>0?FString():bBefore?FS47FreeformSession::PaidBeforeLine(TEXT("photograph")):FString(TEXT("no allowance for it, the week's cap is used"))); // PAY-AT-OPS-20261127: on OPS's PHOTO PAY slip (PayFiledPrints), no toast of its own
  else if(M->UI)M->UI->Toast(Standing.IsEmpty()?Plain:Plain+TEXT(" ")+Standing,5);
  return true;
 }
@@ -2836,7 +2863,7 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  if(!M||!M->Freeform||!M->Freeform->CanRegisterPhotoEvidence()||!M->Night||!M->Night->Album)return false;
  const auto* Shot=M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Id;});
  if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty()||!Shot->Enlarged.IsEmpty())return false;
- if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB: Develop the photograph at the wet bench. It is paid there."):TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
+ if(!Shot->IsDeveloped()){if(M->UI)M->UI->Toast(S47PhotoOwn::PayAtOps()?TEXT("PHOTO LAB: Develop it at the wet bench first. Then the OPS PC pays it."):S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB: Develop the photograph at the wet bench. It is paid there."):TEXT("PHOTO LAB: Develop the photograph before submitting it"),5);return false;}
  if(M->Freeform->PhotoFogged(Shot->Id)){if(M->UI)M->UI->Toast(FS47FreeformSession::FogRefusal(),5);return false;} // trinn 3
  const bool bSlip=M->Freeform->OpenSlip(); // LOOP-LEDGER-20261120: one stamped pay slip
  const int32 Paid=M->Freeform->RegisterNightPhoto(Shot->Id,Shot->Clock,true,Shot->Text,Shot->Targets);
@@ -2860,6 +2887,7 @@ bool FS47FreeformDirector::RegisterFieldRecord(const FString& Id)
  const FString Standing=M->Freeform->StandingNow(); // STANDING-20261124: RegisterNightPhoto noted it; said with the pay
  if(bSlip&&!Standing.IsEmpty())M->Freeform->SlipNote(Standing);
  if(bSlip)M->Freeform->CloseSlip(TEXT("FIELD RECORD"),Paid>0?FString():FString(TEXT("This week's field allowance is used up: no allowance for it.")));
+ else if(M->Freeform->SlipOpen())M->Freeform->SlipNote(Paid>0?FString::Printf(TEXT("field record %s"),*Shot->Id):FString::Printf(TEXT("field record %s: no allowance for it, the week's cap is used"),*Shot->Id)); // PAY-AT-OPS-20261127: on OPS's PHOTO PAY slip
  else if(M->UI)M->UI->Toast((Paid>0?FString::Printf(TEXT("OPS registered the field record: $%d field allowance."),Paid):FString(TEXT("OPS registered the field record. This week's field allowance is used up: no payment.")))+(Standing.IsEmpty()?FString():TEXT(" ")+Standing),5);
  return true;
 }

@@ -1379,7 +1379,7 @@ void FS47Sky::Draw(const FVector& Eye, double Yaw)
 	Common(StarsMid.Get());
 	if (UMaterialInstanceDynamic* D = StarsMid.Get())
 	{
-		D->SetScalarParameterValue(TEXT("Dawn"), float(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim)));
+		D->SetScalarParameterValue(TEXT("Dawn"), float(FMath::Max(FMath::Max3(StarDimming(), FMath::Clamp(FinaleStarDim, 0., 1.), MoonStarDim), FMath::Clamp(MenuStarDim, 0., .6))));
 		D->SetScalarParameterValue(TEXT("PR"), float(FMath::Clamp(FinaleStarScale, .2, 1.)));
 	}
 	// Keep native capability separate from this private material's fallback-weather blend.

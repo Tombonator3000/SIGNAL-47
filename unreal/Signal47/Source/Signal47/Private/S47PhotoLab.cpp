@@ -347,7 +347,7 @@ TArray<TPair<FString, FString>> FS47PhotoLab::BenchSteps() const
 		{ TEXT("2 / TRANSFER PRINT TO FIXER"), TEXT("Until it is fixed, white light ruins the print.") },
 		// PT160-LOOPS-20261121 (playtest d160: the bench sent the print to OPS, and OPS said nothing to claim): with s47.loop.Desk the
 		// bench registers the print's claim itself (RegisterAtBench), so it no longer says OPS
-		{ TEXT("3 / COLLECT THE ORIGINAL"), S47PhotoLoop::BenchPays() ? TEXT("The print is safe in any light now. Any claim on it is stamped here as it is collected.") : TEXT("The print is safe in any light now. Take it to OPS.") }
+		{ TEXT("3 / COLLECT THE ORIGINAL"), S47PhotoOwn::PayAtOps() ? TEXT("The print is safe in any light now. File it for pay at the OPS PC.") : S47PhotoLoop::BenchPays() ? TEXT("The print is safe in any light now. Any claim on it is stamped here as it is collected.") : TEXT("The print is safe in any light now. Take it to OPS.") } // PAY-AT-OPS-20261127
 	};
 }
 
@@ -400,7 +400,7 @@ void FS47PhotoLab::UseWetBench()
 	if (!Shot)
 	{
 		S47Panels::WetBench(Ui(), FString(), 0, FS47Enlarger::MachineOn() ? TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album. The enlarger beside the bench makes a larger print of any of them.")
-			: FString(S47PhotoOwn::PayAtBench() ? TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; other field evidence is filed at OPS.") : TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; submit field evidence at OPS.")), [] {});
+			: FString(S47PhotoOwn::PayAtOps() ? TEXT("No exposed film is waiting. Developed prints are in the notebook album; the OPS PC pays for them.") : S47PhotoOwn::PayAtBench() ? TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; other field evidence is filed at OPS.") : TEXT("No exposed photographs are waiting. Completed originals remain in the notebook album; submit field evidence at OPS.")), [] {});
 		return;
 	}
 	const FString Id = Shot->Id;
@@ -450,7 +450,7 @@ void FS47PhotoLab::UseWetBench()
 			if (Ui()) Ui()->Open(S47Kit::Shell(Ui(), TEXT("WET BENCH"), S47Kit::Col(Wait)));
 			return;
 		}
-		Toast(FString(S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Developed, fixed and collected. The original is retained in your album.") : TEXT("PHOTO LAB: Developed, fixed and collected. Submit it at OPS; the original is retained in your album."))
+		Toast(FString(S47PhotoOwn::PayAtOps() ? TEXT("PHOTO LAB: Print hung. File it for pay at the OPS PC.") : S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Developed, fixed and collected. The original is retained in your album.") : TEXT("PHOTO LAB: Developed, fixed and collected. Submit it at OPS; the original is retained in your album."))
 			+ FS47Darkroom::OnePressLine(Minutes), 4.5f);
 		BenchDone(Id, More);
 		return;
@@ -471,7 +471,7 @@ void FS47PhotoLab::UseWetBench()
 		FString Took, More;
 		if (!BenchStepOnce(Id, Stage, false, Took, More)) return;
 		Toast(FString(Stage == 0 ? TEXT("PHOTO LAB: Contact print ready. Transfer it to the fixer.") : Stage == 1 ? TEXT("PHOTO LAB: Print fixed. Collect the original.")
-			: S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album.")) + Took, 4.5f); // PT160-LOOPS-20261121
+			: S47PhotoOwn::PayAtOps() ? TEXT("PHOTO LAB: Print hung. File it for pay at the OPS PC.") : S47PhotoLoop::BenchPays() ? TEXT("PHOTO LAB: Print collected. The original is retained in your album.") : TEXT("OPS: Submit the developed field photograph. The original is retained in your album.")) + Took, 4.5f); // PT160-LOOPS-20261121
 		if (!More.IsEmpty()) Toast(More, 5.f); // HORROR-IDEAS-20261106-10
 		if (Stage < 2) { UseWetBench(); return; }
 		BenchDone(Id, FString());
@@ -515,7 +515,7 @@ void FS47PhotoLab::BenchDone(const FString& Id, const FString& TankLine)
 		Done.Add(SNew(SBox).HAlign(HAlign_Center)[S47Kit::Image(S47Image::FromDataUrl(Extra->Url), 300.f)]);
 	// PHOTO-WALL-20261124 (s47.photo.Wall): stick it up on the darkroom's walls, anywhere
 	if (FS47DarkroomWall* Wall = Room ? Room->Wall() : nullptr; Wall && Wall->CanPin(Id))
-		Done.Add(S47Kit::Button(TEXT("PIN TO THE DARKROOM WALL"), [this, Id]
+		Done.Add(S47Kit::Button(FS47DarkroomWall::Anywhere() ? TEXT("PIN TO A WALL AT SARO") : TEXT("PIN TO THE DARKROOM WALL"), [this, Id] // SARO-WALLS-20261127
 		{
 			FS47Darkroom* R = M && M->Freeform ? M->Freeform->Darkroom.Get() : nullptr;
 			if (FS47DarkroomWall* W = R ? R->Wall() : nullptr) { if (Ui()) Ui()->Close(); W->Hold(Id); }
@@ -527,7 +527,8 @@ void FS47PhotoLab::BenchDone(const FString& Id, const FString& TankLine)
 			if (M && M->Freeform && M->Freeform->Enlarger) M->Freeform->Enlarger->Open(Id);
 		}));
 	// LOOP-DESK-20261120: with the bench registering, OPS is not where this print's claim goes
-	Done.Add(S47Kit::Text(!S47PhotoLoop::BenchPays() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
+	Done.Add(S47Kit::Text(S47PhotoOwn::PayAtOps() ? TEXT("Print hung, in your album. Photo pay is at the OPS PC, under PHOTOGRAPHS.") // PAY-AT-OPS-20261127
+		: !S47PhotoLoop::BenchPays() ? TEXT("Original collected. Register eligible evidence at OPS; the original stays in your album.")
 		: AtBench > 0 ? TEXT("Original collected; the original stays in your album.") : TEXT("Original collected; the original stays in your album. A print's claim is registered here at the bench, not at OPS.")));
 	// LOOP-LEDGER-20261120: the chemicals were used: what the weekly sheet charges for it (WeekCosts counts it by the frame's day)
 	// PT160-LOOPS-20261121: the line from FS47FreeformSession::BenchChemicals (the self-test's), and in the log for playtests

@@ -675,7 +675,8 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
  Bad.Tasks.Add({ TEXT("SERVICE YARD / Tomas left the cable cut at the junction."), false });
  Bad.WaitingCases.Add(TEXT("POINT C"));
  N = Build(Bad);
- Check(S47Script::LintText(Plain(N)).IsEmpty() && !Plain(N).Contains(TEXT("1947")) && !Plain(N).Contains(TEXT("Tomas")), TEXT("a line past the spoiler limits is left off the Freeform note"));
+ // (NO47-GUARD-20261127: with s47.story.No47Guard 1 the 1947 line is within the limits and may be shown)
+ Check(S47Script::LintText(Plain(N)).IsEmpty() && (S47Script::No47Guard() || !Plain(N).Contains(TEXT("1947"))) && !Plain(N).Contains(TEXT("Tomas")), TEXT("a line past the spoiler limits is left off the Freeform note"));
  // Dr. Ward's letter as the next step is the plan's line, not an open matter.
  FIn Letter; Letter.bFreeform = true; Letter.Clock = Day2 + 9 * 3600.;
  Letter.Tasks = { { TEXT("MAILBOX / A letter from Dr. Ward's office is in the box at the road."), false }, { TEXT("MAIL ORDER / A parcel from Western Surplus, due about Friday."), false } };

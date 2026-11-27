@@ -48,9 +48,19 @@ public:
  static constexpr const TCHAR* PosterTag=TEXT("poster:");
  // Counter: the town counter that sells it (FS47TownUse's ids), Found: the place it is found at (FS47Places' ids); Asset: a cooked
  // texture, else Art: a picture shipped in Content/WebData/art.
- struct FPoster{const TCHAR* Id;const TCHAR* Name;const TCHAR* Asset;const TCHAR* Art;const TCHAR* Counter;const TCHAR* Found;int32 Price;const TCHAR* Sale;const TCHAR* Look;};
+ // bWallFind: SARO-WALLS-20261127, one of the pictures s47.saro.WallFinds adds (not sold or found at 0).
+ struct FPoster{const TCHAR* Id;const TCHAR* Name;const TCHAR* Asset;const TCHAR* Art;const TCHAR* Counter;const TCHAR* Found;int32 Price;const TCHAR* Sale;const TCHAR* Look;bool bWallFind=false;};
  static const TArray<FPoster>& Posters();
  static const FPoster* PosterOf(const FString& Id);
+ // SARO-WALLS-20261127 (s47.saro.WallFinds, default 1): more pictures to find and buy, and every poster had can also be pinned
+ // straight on a wall at SARO (FS47DarkroomWall) as well as hung in a frame; 0: the six posters, in frames only, as before.
+ static bool Finds();
+ // Whether a poster is on offer now (its bWallFind ones only with Finds()).
+ static bool Offered(const FPoster& P);
+ // The poster's picture (a cooked texture or the web version's art), or null.
+ static UTexture2D* PosterTexture(const FString& PosterId);
+ // One poster, one place: out of any frame that holds it (the wall pin took it). PhotoId as a frame holds it ("poster:" and its id).
+ void LeaveFrames(const FString& PhotoId);
  bool HasPoster(const FString& Id) const{return Owned.Contains(Id);}
  // The counters' rows (FS47TownUse: "souvenir", "feed") and a place's (FS47Places' panel: the back room's poster).
  void ShopRows(const FString& Counter,TArray<TSharedRef<SWidget>>& Rows,TFunction<void()> Reopen);
@@ -135,7 +145,6 @@ private:
  bool Measure(const FVector& From,const FVector& Toward,double Reach,double HalfW,double HalfH,FVector& OutAt,FVector& OutN,FString& Why) const;
  bool CotWall(FVector& OutFrom,FVector& OutToward,double& OutReach,FVector& OutAlong) const;
  void Shape(FFrame& F,bool bPoster);
- UTexture2D* PosterTexture(const FString& PosterId) const;
  int32 ParentNode(const TCHAR* Path) const;
  UStaticMeshComponent* Piece(const FString& Name,int32 Parent,UStaticMesh* Mesh,const FLinearColor& Color,float Rough,UMaterialInstanceDynamic*& OutMat);
  bool PlaceShelf();

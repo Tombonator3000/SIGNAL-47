@@ -1,6 +1,7 @@
 #include "S47Freeform.h"
 #include "S47TextCritic.h"
 #include "S47PhotoOwn.h"
+#include "S47PhotoLoop.h"
 #include "S47CasesWard.h"
 #include "S47GearEdge.h"
 #include "S47AlienAgenda.h"
@@ -113,6 +114,7 @@
 #include "S47World.h"
 #include "S47Flow.h"
 #include "S47Happenings.h"
+#include "S47Tension.h"
 #include "S47Hive.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
@@ -987,6 +989,7 @@ void FS47FreeformSession::Step(double Dt)
  StepAgendaOriginals(D); // AGENDA-W3W4-20261125: the originals kept here, sought in weeks three and four (S47AgendaOriginals.cpp)
  S47Hive::StepGame(M,*this,D); // HIVE-20261125: the night's plan, the memory and the journal (S47HiveGame.cpp; nothing with s47.alien.Hive 0)
  StepCrosstalk(D); // CROSSTALK-20261125: the hive's emissions at the receiver (S47Crosstalk.cpp; nothing with s47.alien.Hive 0 or s47.signal.Crosstalk 0)
+ StepBeatWake(D); // WAKE-FOR-BEAT-20261127: the drives heard after a rest broken for the array's turn
  // FLERNATT-LENGRE-20261120: the cut's seconds are the night's seconds, as the Director's events are (TestEventPace; 1 outside F10's
  // natural run). At x60 its 45 + 140 real seconds held the station dark for two days and every card of three nights gave up.
  if(!Held())StepSky(D*(Director?FMath::Max(1.,Director->TestPaceNow()):1.));
@@ -3086,7 +3089,7 @@ void FS47FreeformSession::OpenOperations()
    else Continue.Add(T::Small(Rejected>0?TEXT("QUEUE / LEGACY ORIGINALS ONLY / REFERENCE CHECK BELOW, NO PAYMENT / NEW JOBS 08:00"):TEXT("QUEUE / DAILY OBSERVATIONS COMPLETE / REFERENCE CHECK BELOW, NO PAYMENT")));
    FString Photo;
    const FS47Album* Album=M&&M->Night?M->Night->Album.Get():nullptr;
-   if(Album&&Album->PendingLabPhoto())Photo=S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. It is paid at the bench."):TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. Keep its original before submitting it at OPS."); // PLAY-1126-11; D45-20261110
+   if(Album&&Album->PendingLabPhoto())Photo=S47PhotoOwn::PayAtOps()?TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop your exposed photograph. File the print for pay here, under PHOTOGRAPHS."):S47PhotoOwn::PayAtBench()?TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. It is paid at the bench."):TEXT("PHOTO LAB / WET BENCH: close the door and switch on the safelight, then develop, fix and collect your exposed photograph. Keep its original before submitting it at OPS."); // PLAY-1126-11; D45-20261110
    else if(CameraLeftOut())Photo=TEXT("YOUR CAMERA is still out where you stood before the gap. Your film and prints are safe here; go and get it.");
    else if(M&&M->FieldCamera&&!M->FieldCamera->bHave)Photo=TEXT("PHOTO LAB / ARCHIVE BENCH: collect the camera before going out. The reserve-film carton is beside it; prepare for an observation whenever you choose.");
    else if(Album&&Album->Left()<=0)Photo=InventoryCount(TEXT("film"))>0?TEXT("PHOTO LAB / RESERVE-FILM CARTON: load one stock roll into your camera; retained photographs remain unchanged."):S47PartsAtHand::On()?TEXT("CALICHE STORE: buy a film roll (it goes in your pouch as you pay); then load it at PHOTO LAB. Your existing photographs remain retained."):TEXT("CALICHE STORE: buy a film roll and deliver it to GARAGE RECEIVING; then load it at PHOTO LAB. Your existing photographs remain retained.");
@@ -3268,6 +3271,55 @@ bool FS47FreeformSession::PhotoDeskDue() const
  if(M&&M->Night&&M->Night->Album){const auto& Shots=M->Night->Album->Shots();for(int32 I=Shots.Num()-1;I>=0&&I>=Shots.Num()-12;--I)if(Shots[I].IsDeveloped()&&FieldRecordDue(Shots[I]))return true;}
  return false;
 }
+// PAY-AT-OPS-20261127 (s47.econ.PayAtOps, S47PhotoOwn.h): what is filed for pay, and the one key that pays it at the OPS PC
+void FS47FreeformSession::FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<FString>* Rows) const
+{
+ Out.Reset();if(Rows)Rows->Reset();
+ if(!M||!M->Night||!M->Night->Album)return;
+ const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
+ auto Frame=[&Shots](const FString& Id){const int32 I=Shots.IndexOfByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});return I>=0?FString::Printf(TEXT("F%02d"),I+1):Id;};
+ auto Ready=[this](const FS47AlbumShot* S){return S&&!S->bUnavailable&&!S->Url.IsEmpty()&&S->IsDeveloped()&&!PhotoFogged(S->Id);};
+ if(Director)for(const FS47FreeformDirector::FPhotoClaim& C:Director->PhotoClaims())
+ {
+  if(C.bPaid)continue;
+  const FS47AlbumShot* Shot=Shots.FindByPredicate([&C](const FS47AlbumShot& S){return S.Id==C.PhotoId;});
+  if(!Ready(Shot))continue; // not developed yet: not filed (the darkroom first)
+  if(!Shot->Targets.ContainsByPredicate([&C](const TPair<FString,FVector2D>& Tg){return Tg.Key==TEXT("freeform:")+C.Id;}))continue; // as RegisterPhotoClaim: its subject on the frame
+  const int32 Base=FS47FreeformDirector::ClaimReward(C),Owed=S47PhotoLoop::Grade()?S47PhotoLoop::GradedPay(Base,Shot->Grade):Base;
+  Out.Add(S47PhotoLoop::FFiled{C.Id,Owed,false});
+  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(C.PhotoId),C.Title,Owed));
+ }
+ for(int32 I=Shots.Num()-1;I>=0;--I)
+ {
+  const FS47AlbumShot& P=Shots[I];
+  if(!Ready(&P)||!FieldRecordDue(P))continue;
+  const int32 Owed=EvidencePay(FieldRecordPay);
+  Out.Add(S47PhotoLoop::FFiled{FString(FiledRecordKey)+P.Id,Owed,false});
+  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(P.Id),TEXT("field record, ")+P.Text,Owed));
+ }
+}
+int32 FS47FreeformSession::PayFiledPrints()
+{
+ if(!Director||!CanRegisterPhotoEvidence())return 0;
+ TArray<S47PhotoLoop::FFiled> Filed;FiledPrints(Filed);
+ const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,SideLeftThisWeek());
+ if(Plan.Keys.IsEmpty())return 0;
+ // one slip for the lot (each registration's own slip folds into it, and its own toast with it: RegisterPhotoClaim, RegisterFieldRecord)
+ const bool bSlip=OpenSlip();
+ const int32 RecordLen=FCString::Strlen(FiledRecordKey);
+ int32 Paid=0;
+ for(const FString& Key:Plan.Keys)
+ {
+  if(Key.StartsWith(FiledRecordKey)){Paid+=Director->RegisterFieldRecord(Key.Mid(RecordLen))?1:0;continue;}
+  const FS47FreeformDirector::FPhotoClaim* C=Director->PhotoClaims().FindByPredicate([&Key](const FS47FreeformDirector::FPhotoClaim& P){return P.Id==Key;});
+  if(C)SlipNote(C->Title);
+  Paid+=Director->RegisterPhotoClaim(Key)?1:0;
+ }
+ if(bSlip){if(Paid>0)CloseSlip(TEXT("PHOTO PAY"));else{SlipDepth=0;SlipLines.Reset();}}
+ if(Paid<=0&&M&&M->UI)M->UI->Toast(S47PhotoLoop::NothingPaidLine(),5); // never a silent key
+ UE_LOG(LogTemp,Display,TEXT("S47: OPS photo pay: %d of %d filed prints registered (up to $%d owed, $%d of the allowance left)"),Paid,Plan.Keys.Num(),Plan.Owed,SideLeftThisWeek());
+ return Paid;
+}
 void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
 {
  if(Director)
@@ -3284,7 +3336,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
    Claims.Add(T::Small(Claim.Title+TEXT(" / ORIGINAL ")+Claim.PhotoId));
    const auto* Shot=M->Night&&M->Night->Album?M->Night->Album->Shots().FindByPredicate([&](const FS47AlbumShot& P){return P.Id==Claim.PhotoId;}):nullptr;
    if(!Shot||Shot->bUnavailable||Shot->Url.IsEmpty())Claims.Add(T::Small(TEXT("ORIGINAL UNAVAILABLE / This photograph cannot be submitted. Existing incident records are retained.")));
-   else if(!Shot->IsDeveloped())Claims.Add(T::Small(S47PhotoOwn::PayAtBench()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench. It is paid there."):TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
+   else if(!Shot->IsDeveloped())Claims.Add(T::Small(S47PhotoOwn::PayAtOps()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop it at the wet bench. Then it is paid here."):S47PhotoOwn::PayAtBench()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench. It is paid there."):TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
    else
    {
     if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),EvidenceStanding()?FS47FreeformDirector::ClaimReward(Claim):Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));}
@@ -3389,6 +3441,26 @@ void FS47FreeformSession::OpenPhotos()
  // one line: the count, and the one thing that matters most about it
  const FString Standing=Owed>0?FString::Printf(TEXT("%d ALLOWANCE%s DUE"),Owed,Owed==1?TEXT(""):TEXT("S")):Latent>0?FString::Printf(TEXT("%d NOT DEVELOPED"),Latent):FString::Printf(TEXT("%d REGISTERED"),Registered);
  Rows.Add(T::Banner(FString::Printf(TEXT("FILM RECORD / %d FRAME%s / %s"),Shots.Num(),Shots.Num()==1?TEXT(""):TEXT("S"),*Standing),Owed>0));
+ // PAY-AT-OPS-20261127 (s47.econ.PayAtOps): PHOTO PAY, what the darkroom and the film counter filed, and the one key that pays it here;
+ // it stands under the picture row (the picture stays at the top of the 1200 x 900 glass)
+ TSharedPtr<SWidget> PhotoPay;
+ if(S47PhotoOwn::PayAtOps()&&Director&&RulesLive())
+ {
+  TArray<S47PhotoLoop::FFiled> Filed;TArray<FString> FiledRows;FiledPrints(Filed,&FiledRows);
+  const int32 Left=SideLeftThisWeek();
+  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,Left);
+  if(Plan.Filed>0)
+  {
+   TArray<S47Kit::FW> Pay;
+   for(int32 I=0;I<FiledRows.Num()&&I<3;++I)Pay.Add(T::Small(FiledRows[I]));
+   if(FiledRows.Num()>3)Pay.Add(T::Small(FString::Printf(TEXT("and %d more"),FiledRows.Num()-3)));
+   Pay.Add(T::Small(S47PhotoLoop::FiledSum(Plan,Left,SideCapNow())));
+   const bool bRoom=!Plan.Keys.IsEmpty();
+   Pay.Add(T::Button(!bRoom?FString(TEXT("PAY FILED PRINTS")):Plan.Keys.Num()>1?FString::Printf(TEXT("PAY %d FILED PRINTS"),Plan.Keys.Num()):FString(TEXT("PAY THE FILED PRINT")),[this]{PayFiledPrints();OpenPhotos();},true,
+    bRoom&&CanRegisterPhotoEvidence(),bRoom?PhotoWhy():S47PhotoLoop::AllowanceUsedWhy()));
+   PhotoPay=T::Panel(TEXT("PHOTO PAY"),S47Kit::Col(Pay));
+  }
+ }
  if(Shots.IsEmpty())
   Rows.Add(T::Paper(TEXT("NO FRAMES ON RECORD.\n\nCarry the field camera when you go out. Develop, fix and collect the film at the PHOTO LAB wet bench.\n\nThis terminal reads developed originals off the video digitizer. A photograph the station can put a time and a place to is worth a field allowance, registered here.")));
  else
@@ -3439,6 +3511,7 @@ void FS47FreeformSession::OpenPhotos()
   Facts.Add(Act);
   const FString Title=FString::Printf(TEXT("FRAME %02d / %s %02d:%02d"),Pick+1,*TerminalDate(P.Clock),Seconds/3600,(Seconds/60)%60);
   Rows.Add(T::Columns({{.58f,T::Panel(Title,SNew(SBox).HAlign(HAlign_Center)[T::Picture(bRead?S47Image::FromDataUrl(P.Url):nullptr,440.f)],true)},{.42f,T::Panel(FString(),S47Kit::Col(Facts))}},12));
+  if(PhotoPay.IsValid())Rows.Add(PhotoPay.ToSharedRef()); // PAY-AT-OPS-20261127
   // the strip: newest first, six to a strip, the keys at its ends turning it
   TArray<TPair<float,S47Kit::FW>> Cells;
   Cells.Add({.07f,T::Button(TEXT("<"),[this]{--PhotoPage;PhotoPick.Reset();PhotoPickSheet();},false,PhotoPage>0)});
@@ -4977,6 +5050,22 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
  }
  return false;
 }
+bool FS47FreeformSession::BeatWakeBefore(double Target,double& Out,FString& OutId) const
+{
+ OutId.Empty();Out=-1;
+ if(!S47Tension::WakeForBeatOn()||RestPlace!=ERest::Station||!Happenings||!M||!M->Flow||(M->Flow->bDevRun&&!bTestWake&&!bTestRules))return false;
+ const double Beat=Happenings->MustFeelBetween(WorldClock,Target,OutId);
+ if(Beat<0)return false;
+ const int32 Night=NightOf(Beat);
+ Out=S47Tension::BeatWakeAt(Beat,WorldClock,Target,BeatWakeNight==Night?BeatWakes:0);
+ return Out>=0;
+}
+void FS47FreeformSession::StepBeatWake(double Dt)
+{
+ if(BeatMotorsLeft<0)return;
+ BeatMotorsLeft-=Dt;
+ if(BeatMotorsLeft<0&&M&&IsValid(M->Audio))M->Audio->StopMotors(TEXT("beatWake"));
+}
 bool FS47FreeformSession::WaitUntil(double Target)
 {
  if(!bActive||bDead||bRecovering||!FMath::IsFinite(Target)||Target-WorldClock>2*SecondsPerDay)return false;
@@ -4987,7 +5076,12 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating;})){Feedback=TEXT("A recording is running at the receiver. Let it finish before you wait.");Changed(Feedback);return false;}
  if(Work.ContainsByPredicate([](const FJob& J){return J.bControl&&J.ControlAt<8;})){Feedback=TEXT("A control is running at the receiver rack. Let it finish before you wait.");Changed(Feedback);return false;}
  if(Director)Director->EndForRest();
- double WokenAt=0;const bool bWoken=WakeBefore(Target,WokenAt);
+ // WAKE-FOR-BEAT-20261127: a beat the player must feel ends the rest a little before it, unless the night's own wakes come first (they
+ // are asked up to it only, so nothing of a later night is spent)
+ double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Target,BeatAt,BeatId);
+ double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Target,WokenAt);
+ const bool bForBeat=!bWoken&&bBeat;
+ if(bForBeat){bWoken=true;WokenAt=BeatAt;}
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
  if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;}
@@ -5015,6 +5109,19 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(bWoken)
  {
   WakeClock=WorldClock;
+  if(bForBeat)
+  {
+   // WAKE-FOR-BEAT-20261127: the drives grinding outside, through the wall; the beat itself plays live (its own motors take over)
+   const int32 BeatNight=NightOf(WorldClock);
+   if(BeatWakeNight!=BeatNight){BeatWakeNight=BeatNight;BeatWakes=0;}
+   ++BeatWakes;
+   if(Happenings)Happenings->NoteBeatWake(BeatNight);
+   if(M&&IsValid(M->Audio)){M->Audio->StartMotors(TEXT("beatWake"),US47Audio::MotorScene*.7);BeatMotorsLeft=S47Tension::BeatMotorsS;}
+   Feedback=S47Tension::BeatWakeToast();
+   if(M&&M->UI)M->UI->Toast(Feedback,6);
+   UE_LOG(LogTemp,Display,TEXT("S47: tension wake for beat %s, night %d, at clock %.0f (%d of %d tonight)"),*BeatId,BeatNight,WorldClock,BeatWakes,S47Tension::BeatWakesPerNight);
+   Changed(Feedback);return true;
+  }
   // A call on the set about the marks if there are marks, otherwise only a sound outside that ends the sleep. (At the motel only the
   // big night wakes anyone: no call about the farm's marks there.)
   const bool bCalled=RestPlace!=ERest::Motel&&FarmSite&&FarmSite->WakeCall();

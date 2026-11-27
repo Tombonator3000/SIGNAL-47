@@ -153,6 +153,7 @@ namespace S47MAld
    return T;
   }
   const TCHAR* FiledFull=TEXT("Field report filed: Alderete place, complete, with the original photograph. Register the barn photograph at OPS to be paid.");
+  const TCHAR* FiledFullOps=TEXT("Field report filed: Alderete place, complete, with the original photograph. File the barn photograph for pay at the OPS PC."); // PAY-AT-OPS-20261127
   const TCHAR* FiledFullBench=TEXT("Field report filed: Alderete place, complete, with the original photograph. The barn photograph is paid at the wet bench."); // PLAY-1126-11
   // LOOP-R1-20261116 (Tom: «gameplay loop er viktigst»): the mission opens with words, the log's follow-up says what the field pays.
   const TCHAR* Opens=TEXT("SARO LOG / Three short pulses off the main beam, toward the Baca windmill. A fix there would say where they point. Marked on your map.");
@@ -607,7 +608,7 @@ void FS47Missions::Report()
  {
   const bool bCredit=St.Credit(ClaimId());
   {const bool bNew=!M->Freeform->HasFinding(TEXT("alderete-report"));Record(TEXT("alderete-report"),Text);if(bNew)M->Freeform->MissionFiled(TEXT("The Alderete report"));} // FEEL-TIERS-20261117
-  St.Phase=TEXT("done");Toast(S47PhotoOwn::PayAtBench()?S47MAld::Say::FiledFullBench:S47MAld::Say::FiledFull,7);
+  St.Phase=TEXT("done");Toast(S47PhotoOwn::PayAtOps()?S47MAld::Say::FiledFullOps:S47PhotoOwn::PayAtBench()?S47MAld::Say::FiledFullBench:S47MAld::Say::FiledFull,7);
   // LOOP-R2A-20261116: the full report pays once, outside the field allowance (saved as the mission's var "reportPaid")
   if(St.Var(TEXT("reportPaid"))<=0){St.Vars.Add(TEXT("reportPaid"),1);const int32 Paid=M->Freeform->EarnOutside(FS47FreeformSession::AldereteReportPay,TEXT("Alderete report"));Toast(S47MAld::Say::ReportPaid(Paid),6);}
   UE_LOG(LogS47Mission,Display,TEXT("S47 mission alderete: full report filed (photo %s, credited %s)"),*P->PhotoId,bCredit?TEXT("now"):TEXT("before"));
@@ -1157,7 +1158,7 @@ bool FS47Missions::SelfTest(TArray<FString>& Lines)
  }
  // The words: none of Freeform's banned ones, no 47 in a clock.
  TArray<FString> Words={S47MAld::Say::RowSignal,S47MAld::Say::RowFarm,S47MAld::Say::RowBarn,S47MAld::Say::RowBarnUp,S47MAld::Say::RowReport,S47MAld::Say::RowRetry,S47MAld::Say::Mill,S47MAld::Say::Log(TEXT("23:05")),S47MAld::Say::Again(TEXT("21:30")),S47MAld::Say::Yard,S47MAld::Say::Window,S47MAld::Say::Steps,S47MAld::Say::OneStep,S47MAld::Say::VoiceLine,
-  S47MAld::Say::BarnUp,S47MAld::Say::BarnAgain,S47MAld::Say::BarnDone,S47MAld::Say::Still,S47MAld::Say::Left,S47MAld::Say::Dawn,S47MAld::Say::GoodFrame,S47MAld::Say::NoteLabel,S47MAld::Say::Note,S47MAld::Say::PrintLabel,S47MAld::Say::Print,S47MAld::Say::MissWall,S47MAld::Say::MissFar,S47MAld::Say::MissFrame,S47MAld::Say::MissDark,S47MAld::Say::MissSmall,S47MAld::Say::FiledFull,S47MAld::Say::FiledFullBench,S47MAld::Say::FiledPart,S47MAld::Say::Opens,S47MAld::Say::DaleOpens,S47MAld::Say::NoCredit(),
+  S47MAld::Say::BarnUp,S47MAld::Say::BarnAgain,S47MAld::Say::BarnDone,S47MAld::Say::Still,S47MAld::Say::Left,S47MAld::Say::Dawn,S47MAld::Say::GoodFrame,S47MAld::Say::NoteLabel,S47MAld::Say::Note,S47MAld::Say::PrintLabel,S47MAld::Say::Print,S47MAld::Say::MissWall,S47MAld::Say::MissFar,S47MAld::Say::MissFrame,S47MAld::Say::MissDark,S47MAld::Say::MissSmall,S47MAld::Say::FiledFull,S47MAld::Say::FiledFullOps,S47MAld::Say::FiledFullBench,S47MAld::Say::FiledPart,S47MAld::Say::Opens,S47MAld::Say::DaleOpens,S47MAld::Say::NoCredit(),
   S47MAld::Say::Report(true,1,TEXT("Fix measured in the field at the windmill, 22:10."),TEXT("the time note on the kitchen bench."),TEXT("a fresh print."),TEXT("light in threes at the barn."),TEXT("shot-3, 22:31, from the pasture fence."),FString()),
   S47MAld::Say::Report(false,2,TEXT("No fix on file."),FString(),FString(),FString(),FString(),TEXT("a frame from the pasture fence: a wall stands between the lens and the light")),D.Title,
   S47MAld::Say::Report(true,3,TEXT("Fix."),FString(),FString(),FString(),FString(),FString(),true)};

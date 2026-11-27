@@ -50,6 +50,9 @@ public:
  static TSharedPtr<class FS47AudioBuffer> MooClip(const FString& File);
 private:
  bool bBuilt=false,bOn=false,bWind=false;
+ // WIND-REAL-20261127: the farm's wind loop follows the night's wind spells (FS47Ambience::WindBreeze): its gain, as started, and the last
+ TSharedPtr<class FS47GainNode> WindGain;
+ double WindBase=0,WindK=-1;
  bool Build();
  void Place(const FString& Area);
  void SetOn(bool bNow,const FString& Area);
