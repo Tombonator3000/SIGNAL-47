@@ -20,7 +20,10 @@ namespace S47ReadableFar
 {
  SIGNAL47_API bool On();
  constexpr double FarM=5000.;      // far points drawn out to this
- constexpr double FarFromM=380.;    // the drive-out's and the Plaza's far points from this (the real lamps read nearer)
+ // the drive-out's and the Plaza's far points from where their real lamps stop being drawn (S47PhotoLoop::DrawnM, the Plaza's 1500 m),
+ // fading in over HandOverM so the two are never drawn together (review 27 Nov, note 3)
+ constexpr double FarFromM=1500.;
+ constexpr double HandOverM=150.;
  constexpr double SeenNearM=40.;    // seen close by
  constexpr double SeenFarM=400.;    // seen in view at most this far
  constexpr double SeenNearDeg=60.;  // the cone close by
@@ -32,6 +35,11 @@ namespace S47ReadableFar
  SIGNAL47_API double FarGlow(double D);
  // Whether a far point is drawn: switched on, the real one not drawn here, From <= D < FarM.
  SIGNAL47_API bool FarWanted(bool bOn,bool bRealShown,double D,double From=0);
+ // The fade-in past From (0 at From, 1 at From+HandOverM); 1 when From is 0.
+ SIGNAL47_API double HandIn(double D,double From);
+ // Whether the area the player is in is a leg of the land (S47OpenLand::RoadOf knows it): no far point is drawn from any other
+ // (Room 6, Roswell, an inside built far off; review 27 Nov, note 2).
+ SIGNAL47_API bool OnLeg(const US47Main* M);
  // The drive-out's sight check: the range and cone to ask SeenLit with. Off: Range and Deg as given (900 m, the place's cone).
  SIGNAL47_API void SeenAsk(bool bOn,double Away,double& InOutRange,double& InOutDeg);
  // A circle (X, Z, R; road-local) kept off SARO (Sx, Sz): shrunk to the target's distance from SARO less SaroClearM (never under

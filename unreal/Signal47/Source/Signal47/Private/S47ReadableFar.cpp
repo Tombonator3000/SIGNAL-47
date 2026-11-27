@@ -45,6 +45,17 @@ bool S47ReadableFar::FarWanted(bool bOn,bool bRealShown,double D,double From)
 {
  return bOn&&!bRealShown&&FMath::IsFinite(D)&&D>=From&&D<FarM;
 }
+double S47ReadableFar::HandIn(double D,double From)
+{
+ if(From<=0)return 1.;
+ return FMath::IsFinite(D)?FMath::Clamp((D-From)/HandOverM,0.,1.):0.;
+}
+bool S47ReadableFar::OnLeg(const US47Main* M)
+{
+ if(!M||!M->Web)return false;
+ const FString Leg=M->Web->Area();double Rx=0,Rz=0;
+ return !Leg.IsEmpty()&&S47OpenLand::RoadOf(Leg,0,0,Rx,Rz);
+}
 void S47ReadableFar::SeenAsk(bool bOn,double Away,double& InOutRange,double& InOutDeg)
 {
  if(!bOn)return;
@@ -92,9 +103,8 @@ bool S47ReadableFar::MayPencil(bool bOn,int32 OpenCircles,bool bDaleTaskOut){ret
 bool S47ReadableFar::GroundHere(const US47Main* M,double RoadX,double RoadZ,FVector& Out)
 {
  if(!M||!M->Web)return false;
- const FString Leg=M->Web->Area();
- double Rx=0,Rz=0;
- if(Leg.IsEmpty()||!S47OpenLand::RoadOf(Leg,0,0,Rx,Rz))return false; // not a leg of the land (Room 6, Roswell): nothing far is drawn
+ if(!OnLeg(M))return false;
+ const FString Leg=M->Web->Area(); // not a leg of the land (Room 6, Roswell): nothing far is drawn
  Out=S47OpenLand::FromRoad(Leg,RoadX,RoadZ);
  double Y=S47Legs::ORIGINS(TEXT("road")).Y+S47RoadTerrain::SurfaceY(RoadX,RoadZ);
  if((Leg==TEXT("saro")||Leg==TEXT("motel"))&&S47OpenLand::InSaroCore(RoadX,RoadZ))Y=S47Legs::SaroFloorAt(Out.X,Out.Z);
@@ -140,13 +150,36 @@ namespace
  }
 }
 
+namespace
+{
+ // Review 27 Nov (note 4): the stale sweep on a ticker of its own, so that points never stay lit when every owner has stopped stepping
+ // (a session ended, the Director's event over); once a second, from the first Show on.
+ void SweepStale()
+ {
+  for(auto& Pair:Channels())
+  {
+   FChannel& C=Pair.Value;
+   if(C.Lit<=0||GFrameCounter<=C.Frame+60)continue;
+   if(CanTouch(C.For.Get()))HideAll(C);else C.Lit=0;
+  }
+ }
+ void EnsureSweeper()
+ {
+  static bool bOn=false;
+  if(bOn)return;
+  bOn=true;
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){if(!IsEngineExitRequested())SweepStale();return !IsEngineExitRequested();}),1.f);
+ }
+}
+
 void S47ReadableFar::Show(US47Main* M,const TCHAR* Channel,const TArray<FPoint>& Points)
 {
+ EnsureSweeper();
  TMap<FString,FChannel>& All=Channels();
  FChannel& C=All.FindOrAdd(Channel);
  C.Frame=GFrameCounter;
  // a channel nobody has shown for a second (its owner stopped stepping) goes dark
- for(auto& Pair:All)if(Pair.Value.Lit>0&&GFrameCounter>Pair.Value.Frame+60)HideAll(Pair.Value);
+ SweepStale();
  AS47Web* W=M?M->Web.Get():nullptr;
  if(!CanTouch(W)||!M->Player||Points.IsEmpty()){if(C.For.Get()==W||!C.For.IsValid())HideAll(C);else C.Lit=0;return;}
  if(C.For.Get()!=W){C.Pool.Reset();C.Mats.Reset();C.For=W;C.Lit=0;}
@@ -191,6 +224,8 @@ bool S47ReadableFar::SelfTest(TArray<FString>& Lines)
  Check(FarGlow(800)==1.&&FarGlow(3000)==1.&&FarGlow(4500)>0&&FarGlow(4500)<1&&FarGlow(FarM)==0&&FarGlow(-1)==0,TEXT("full glow out to 3.75 km, gone at 5 km"));
  Check(FarWanted(true,false,686,0)&&FarWanted(true,false,2900,FarFromM)&&!FarWanted(true,true,686,0)&&!FarWanted(false,false,686,0)&&!FarWanted(true,false,200,FarFromM)&&!FarWanted(true,false,FarM,0),
   TEXT("the lights over the farm show from the motel 686 m off while their area is not loaded (Tom 26 Nov, 04:51); not while the real ones draw; not with the switch off"));
+ Check(!FarWanted(true,false,1200,FarFromM)&&FarWanted(true,false,FarFromM+1,FarFromM)&&HandIn(FarFromM,FarFromM)==0&&HandIn(FarFromM+HandOverM,FarFromM)==1&&HandIn(FarFromM+75,FarFromM)>0&&HandIn(FarFromM+75,FarFromM)<1&&HandIn(10,0)==1,
+  TEXT("the gate's and the Plaza's far points start where their real lamps stop being drawn (1.5 km) and fade in over 150 m: never both at once"));
  // 04: seen
  {
   double R=900,Deg=22;SeenAsk(true,892,R,Deg);
