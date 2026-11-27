@@ -23,6 +23,9 @@ public:
  bool SetEventLight(const FString& Room,int32 Serial);
  bool EventLightMatches(const FString& Room,int32 Serial) const;
  bool PlayerInRoom(const FString& Room) const;
+ // TOM-1127-10 (S47SaroVisited, someone was here): a room's switch put the other way while nobody saw: no click, no toast, not the
+ // player's input (the serial stays; an event's light in that room is let go). False when there is no such room or nothing runs.
+ bool SetQuietly(const FString& Room,bool bOn);
  FString Label(const FString& Id) const;
  FVector InteractionPoint(const FString& Room) const;
  FVector ApproachPoint(const FString& Room, double Distance = .85) const;

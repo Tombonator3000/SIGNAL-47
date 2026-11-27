@@ -40,6 +40,9 @@ class FS47CameraMoment;
 // HORROR-IDEAS-20261106-11, second half (S47SaroDisturbed.h, s47.horror.Disturbed): the same things, owed by a visit at SARO and laid
 // when the player comes back or wakes; a creak when seen, a notebook line every time, a little attention; never before night 4 and
 // never two nights running.
+//
+// TOM-1127-10, the third kind (S47SaroVisited below, s47.saro.SomeoneWasHere): «noen har vært på SARO». The room lights and the doors as
+// the player left the building; back after a while away, sometimes one or two of them are the other way round.
 class FS47SaroMoved
 {
 public:
@@ -86,6 +89,14 @@ public:
  // S47SaroDisturbed: the notebook's line for one owed by a visit.
  static FString AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock);
  static bool SelfTest(TArray<FString>& Lines);
+
+ // TOM-1127-10 (S47SaroVisited): read (tests, the log)
+ int32 HerePending() const{return bHerePend?HereCount:0;}
+ int32 HereLaid() const{return HereFlips.Num();}
+ const TArray<int32>& HereDone() const{return HereNights;}
+ bool HereLeft() const{return bHereLeft;}
+ // F10: the next return lays two, whatever the hour, the night and the dice, after five seconds out of the building
+ FString DevHere();
 
  // Read (tests, the log).
  EKind PlacedKind() const{return Kind;}
@@ -160,4 +171,79 @@ private:
  UStaticMeshComponent* Card(int32 I);
  UTexture2D* PrintMap();
  bool LookingAtPlaced() const;
+
+ // TOM-1127-10 (S47SaroVisited): the lights and doors as the player left the building (the last look inside), whether they are inside
+ // now, out since they left (seconds of play), the returns counted (the dice's salt), one or two owed now (HereCount, bHerePend), what
+ // was turned and whether it was seen, the nights it was done, the night it was last told.
+ struct FHereFlip{bool bDoor=false;FString Id;bool bTo=false;bool bSeen=false;};
+ TMap<FString,bool> HereLights,HereDoors;
+ bool bHereIn=false,bHereLeft=false,bHerePend=false,bHereDev=false;
+ double HereAway=0,HereBackIn=0,HereSnapT=0,HereTryT=0,HereLookT=0,HereSeenFor=0;
+ int32 HereReturns=0,HereCount=0,HereTold=0;
+ TArray<int32> HereNights;
+ TArray<FHereFlip> HereFlips;
+ void StepHere(double Dt,bool bBusy);
+ void HereSnap();
+ bool HereLay(int32 N,int32 Seed);
+ void HereSee(double Dt);
+ void HereNoticed(int32 I);
+ FVector HereAt(bool bDoor,const FString& Id) const;
+ bool HereNow(bool bDoor,const FString& Id,bool& bOut) const;
+ S47J::FObj HereSave() const;
+ void HereBegin(const S47J::FObj& Saved);
 };
+
+// TOM-1127-10 (Tom 27 Nov: «hvis spiller går fra saro med lyset på/åpne dører etc så kan det hende at spiller kommer tilbake til saro hvor
+// lyset er slått av og dører lukket og vice versa (akkurat som om noen har vært der..)»; UFOHistorie30 09, tier 1 «Mistanke»: things
+// moved at SARO). Freeform only, the third kind of FS47SaroMoved's changes.
+//
+//   left       while the player is inside the building (S47SaroSave::InStation), the four room lights' switches (FS47RoomLights: control,
+//              corridor, records, operations) and SARO's five doors (AS47Web: east, south, lab, exit, records; never the array gate) are
+//              looked at; leaving the building, that look is what they left.
+//   back       after AwayMin seconds of play out of the building (or a drive to anywhere), at SARO again between 18:00 and 07:00: the
+//              night's dice (Draw) may owe one, or two from week 2 (HowMany). It is laid as a quiet beat of the tension director's: never
+//              while tonight's meter is at its peak (TensionHolds: it waits for the build, the rest or the backstage after it).
+//   laid       one or two of them the other way round from how the player left them (and still are): a light off or on, an inner door
+//              (south, records) open or shut, an outer door (east, exit, lab) only shut, never opened. Never a locked door, never one
+//              swinging, never while the player looks at it (the camera and a line of sight), never in the room the player is in or
+//              within NearM (a door within DoorNearM, and only while the player is out of the building), never a light without power (it would show nothing). A door shut is never locked
+//              by this (S47SaroLocks: closing never locks; the handle and the thumb-turn open it), so nothing the player needs is shut
+//              in. Back inside BackInFor seconds without a chance to lay it, it is let go.
+//   noticed    a light when the player is in its room or looks at it lit or dark; a door when the player looks at it from SeeM: a toast
+//              saying what is not as it was left, the player's thought, the small thing noticed tonight (FS47Happenings::TellOther
+//              "moved": the M1 tally and the tension meter's observation), the floor's NoticedNight; the first time ever one notebook
+//              line (saro_here_first). Nothing is put back: it stays as it is, like any switch or door, until the player changes it.
+//   rarity     from night 2; at most one return a night; never two nights running in weeks 1 and 2; at most once in week 1, two in week 2,
+//              three in week 3, four a week after; the chance on a return a quarter in week 1, rising to .6 from week 4.
+//   saved      under the indoor dread's "moved", "here": the look as left, inside or out, the time away, the returns, what is owed, what
+//              was turned (seen or not), the nights done. Lights and doors are saved as ever (roomLights, doors). An older save: none.
+//
+// s47.saro.SomeoneWasHere: 1 (default) as above; 0 off (nothing laid; what stands stays, as a switch or a door does).
+namespace S47SaroVisited
+{
+ SIGNAL47_API bool On();
+ constexpr int32 FirstNight=2;
+ constexpr double AwayMin=150.,FromHour=18.,UntilHour=31.,BackInFor=90.,NearM=3.,DoorNearM=5.,SeeM=7.5;
+ SIGNAL47_API int32 WeekBudget(int32 Week);   // 1, 2, 3, then 4
+ SIGNAL47_API double ChanceFor(int32 Week);   // .25, .35, .5, then .6
+ SIGNAL47_API bool HourFits(double NightHour);
+ // Whether a return on night N (the game's Return-th) lays one: the rarity above, with Nights the nights done so far.
+ SIGNAL47_API bool Draw(int32 Seed,int32 N,int32 Return,const TArray<int32>& Nights,bool bCalm);
+ // How many: one, or two from week 2 now and then.
+ SIGNAL47_API int32 HowMany(int32 Seed,int32 N,int32 Return);
+ // The tension director's quiet beat: held while tonight's meter is at its peak (bMeterTonight: the meter on and on tonight's night).
+ SIGNAL47_API bool TensionHolds(bool bMeterTonight,bool bPeak);
+ SIGNAL47_API int32 LightCount();
+ SIGNAL47_API const TCHAR* LightId(int32 I);
+ SIGNAL47_API int32 DoorCount();
+ SIGNAL47_API const TCHAR* DoorId(int32 I);
+ SIGNAL47_API bool OuterDoor(const FString& Id);
+ // The rules for one thing: bWas as the player left it, bNow as it is.
+ SIGNAL47_API bool MayFlipDoor(const FString& Id,bool bWas,bool bNow,bool bLocked,bool bSwinging,bool bNear,bool bSeen);
+ SIGNAL47_API bool MayFlipLight(bool bWas,bool bNow,bool bEventLit,bool bPower,bool bPlayerIn,bool bNear,bool bSeen);
+ SIGNAL47_API FString ThingWords(bool bDoor,const FString& Id);
+ SIGNAL47_API FString SeenText(bool bDoor,const FString& Id,bool bTo);
+ SIGNAL47_API FString NoteText(bool bDoor,const FString& Id,bool bTo,const FString& Clock);
+ SIGNAL47_API const TCHAR* ThoughtOf(bool bDoor,bool bTo);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
