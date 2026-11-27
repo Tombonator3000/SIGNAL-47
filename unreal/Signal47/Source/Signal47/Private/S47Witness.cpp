@@ -1,4 +1,5 @@
 #include "S47Witness.h"
+#include "S47PhotoOwn.h"
 #include "S47Album.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
@@ -108,7 +109,7 @@ int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
 	const bool bOnSlip = Main->Freeform->SlipNote(Paid > 0 ? FString() : FString::Printf(TEXT("%s's statement backed up, no further pay"), *R.Who));
 	if (Main->UI && !bOnSlip) Main->UI->Toast(Paid > 0 ? FString::Printf(TEXT("Your photograph backs up what %s told you: $%d field allowance."), *R.Who, Paid)
 		: bBefore ? FString(TEXT("Your photograph backs up a statement. ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement"))
-		: FString(TEXT("Your photograph backs up a statement. This week's field allowance is used up: no payment.")), 5);
+		: FString(TEXT("Your photograph backs up a statement. "))+(S47PhotoOwn::PayText()?FS47FreeformSession::CapUsedLine()+TEXT(" No payment."):FString(TEXT("This week's field allowance is used up: no payment."))), 5);
 	UE_LOG(LogTemp, Display, TEXT("S47: witness %s corroborated by %s, $%d (N1110)"), *R.Id, *Shot.Id, Paid);
 	return Paid;
 }

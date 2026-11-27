@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47PhotoOwn.h"
 #include "S47ArcadeWakes.h"
 #include "S47M1Follow.h"
 #include "S47Album.h"
@@ -82,8 +83,13 @@ int32 FS47FreeformSession::EarnOutside(int32 Amount,const TCHAR* Kind)
  UE_LOG(LogTemp,Display,TEXT("S47: outside the allowance: %s $%d"),Kind?Kind:TEXT("?"),Amount);
  return Amount;
 }
+FString FS47FreeformSession::CapUsedLine()
+{
+ return FString::Printf(TEXT("Allowance $%d of $%d used this week. Resets Monday."),SideCapNow(),SideCapNow());
+}
 FString FS47FreeformSession::AllowanceLine() const
 {
+ if(S47PhotoOwn::PayText()&&SideLeftThisWeek()<=0)return CapUsedLine(); // PLAY-1126-11
  return FString::Printf(TEXT("Allowance $%d of $%d left this week."),SideLeftThisWeek(),SideCapNow());
 }
 

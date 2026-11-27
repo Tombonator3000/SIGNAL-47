@@ -1,4 +1,5 @@
 #include "S47Enlarger.h"
+#include "S47PhotoOwn.h"
 #include "S47Happenings.h"
 #include "S47Album.h"
 #include "S47Darkroom.h"
@@ -147,7 +148,7 @@ FString FS47Enlarger::Print(const FS47AlbumShot& Sh, int32 Part, int32 Power)
 	if (!M || !M->Night || !M->Night->Album || !M->Freeform || !DarkroomReady(true)) return FString();
 	TArray<FColor> Px; int32 Wd = 0, Hgt = 0; bool bNeg = false;
 	if (!Make(Sh, Part, Power, Px, Wd, Hgt, bNeg)) return FString();
-	if (!M->Freeform->Spend(S47EnlargerLocal::PaperCost)) { if (M->UI) M->UI->Toast(TEXT("PHOTO LAB: No money left for paper."), 3.5f); return FString(); }
+	if (!M->Freeform->Spend(S47EnlargerLocal::PaperCost)) { if (M->UI) M->UI->Toast(S47PhotoOwn::PayText() ? TEXT("PHOTO LAB: No money left for paper. Photographs, records and samples pay; collect a print at the wet bench.") : TEXT("PHOTO LAB: No money left for paper."), S47PhotoOwn::PayText() ? 5.f : 3.5f); return FString(); }
 	const FS47AlbumShot From = Sh; // the album grows: keep a copy
 	// ENLARGE-20261108 (-> M3, 13 Nov): a strange thing the print was too small for, legible now, makes this its photograph for OPS.
 	// Only off the negative: the print has nothing more in it than it shows.
