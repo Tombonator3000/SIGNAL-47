@@ -99,6 +99,36 @@ struct SIGNAL47_API FS47SaroHero
 		float Grit = 1.f;
 		// the roof line: a swamp cooler on the annex's roof and a condenser on the photo lab's (0: none)
 		float Roof = 1.f;
+		// ---- round 8 (27 Nov; every one 0: as round 7) ----
+		// the wall packs as real ones: their cone tighter (the built 58 degrees times 1 - WallTight), their colour from the pale cream
+		// they had toward an incandescent-sodium amber (WallWarm 0..1), their light in the air (the pale veil that hid the wall) times
+		// 1 - WallAir, and their candela times 1 - WallTrim
+		float WallTight = .38f, WallWarm = .85f, WallAir = .6f, WallTrim = .2f;
+		// (WallDown: the pack's cone turned from its built aim, out into the yard, this far toward straight down: its scallop on the
+		// wall under the housing and its pool at the wall's foot)
+		float WallDown = .8f;
+		// the annex's front (the left building of the night picture, flat black beside its one pack): the lane's own cobra head
+		// (Yard04, two metres from the wall's east end) spills on the walk and the ground before it (AnnexWash: a share of that
+		// lamp's candela, a shadowless cone from its bowl, its bounce by Lumen), and that lit ground's bounce drawn on the wall
+		// (AnnexFill: times a wall pack's candela, a wide soft source under the ground south of the wall, so the ground itself takes
+		// none of it; AnnexEast: the same on the annex's east face from the pad's side, times AnnexFill's)
+		float AnnexWash = .5f, AnnexFill = 11.f, AnnexEast = .4f;
+		// the highway's heads west of the station (1): no air pocket of S47LampLift's round them and no wet-ground streak light. With
+		// the yard's own heads in the hero look's pockets, LampLift's few air pockets went to the next lamps out, and a highway
+		// head's stood as an orange blob at the horizon west of the annex in the night picture.
+		float FarCalm = 1.f;
+		// the yard's parked truck, its bollards and its barrels under the sodium lamps: their paint's lightness times 1 - PaintDim
+		// and its colour this far toward its own grey (PaintGrey), while the look is on
+		float PaintDim = .6f, PaintGrey = .35f;
+		// (the lane's head, Yard04, stands 3.5 m from the truck's white nose, which burnt out: its candela times 1 - LaneTrim; its
+		// pool on the ramp and its wash before the annex are shares of what is left)
+		float LaneTrim = .45f;
+		// dusk: the low sun's and the glow's shadows soft (the source's angle at least DuskSoft degrees while the eye is at SARO and
+		// the day is under DuskDay; the shadow rays DuskRay times as long, so the penumbra is not cut short)
+		float DuskSoft = 7.f, DuskRay = 4.f, DuskDay = .8f;
+		// the truck ramp's ruler-straight sides: banks of the yard's earth against them (a mesh made in code, the ground's own
+		// shade decals over it; RampSoilTone times its earth colour). The FAB mound (RampBank) stays off.
+		float RampSoil = 1.f, RampSoilTone = 1.f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -123,6 +153,12 @@ struct SIGNAL47_API FS47SaroHero
 	static float HeadHaloSize();
 	/** S47Atmos::StepPockets: the strength a pocket of this kind has from the hero look alone (0..1; 0 for all but SARO's). */
 	static float PocketBase(const TCHAR* Spec);
+	/** Round 8, S47LampLift: false for a lamp that gets no air pocket while the look is on (the highway's heads at SARO). */
+	static bool LiftAir(const class ULocalLightComponent* L);
+	/** Round 8, S47LampLift: what a lamp's light in the air (its volumetric scattering) is times (a SARO wall pack's with the look on; else 1). */
+	static float LampAir(const class ULightComponent* L);
+	/** Round 8, S47Lighting: the least source angle in degrees the sun and the dusk glow have while the eye is at SARO at dusk (0: none). */
+	static float DuskSoft();
 	/** Round 6, from Step: the lit window, the ground's shade and the asphalt's edge, the foreground's pieces (S47SaroHeroDress.cpp).
 	 *  bOn: the look on and the eye at SARO; Night, Wet 0..1; LampK: the station's wall packs' feed 0..1 and their candela at full. */
 	static void Dress(AS47Web* W, bool bOn, float Night, float Wet, float LampK, float LampCd, const FVector& EyeThree, const FTable& T);

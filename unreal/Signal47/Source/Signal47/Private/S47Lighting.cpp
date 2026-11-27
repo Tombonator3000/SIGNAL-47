@@ -637,7 +637,7 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 		DawnSun->SetIntensity(GroundSun * FMath::Lerp(8.f, 14.f, FMath::Clamp(Evening, 0.f, 1.f)) * FinaleLight * Look.SunGain * WeatherSun);
 		// softer shadows in the sand (a wider source, and lighter); set only when it changes enough to matter
 		const float Soft = FMath::Max(SandK, .9f * ShowerK);
-		const float Angle = FMath::RoundToFloat(FMath::Lerp(.545f, 6.f, Soft) * 20.f) / 20.f, Shade = FMath::RoundToFloat(FMath::Lerp(1.f, .5f, Soft) * 50.f) / 50.f;
+		const float Angle = FMath::RoundToFloat(FMath::Max(FMath::Lerp(.545f, 6.f, Soft), FS47SaroHero::DuskSoft()) * 20.f) / 20.f, Shade = FMath::RoundToFloat(FMath::Lerp(1.f, .5f, Soft) * 50.f) / 50.f;
 		if (!FMath::IsNearlyEqual(DawnSun->LightSourceAngle, Angle, .01f)) DawnSun->SetLightSourceAngle(Angle);
 		if (!FMath::IsNearlyEqual(DawnSun->ShadowAmount, Shade, .005f)) DawnSun->SetShadowAmount(Shade);
 		DawnSun->SetLightColor(Evening > 0.f
@@ -900,7 +900,8 @@ void AS47Web::UpdateNativeLighting()
 		if (Moon->GetComponentQuat().AngularDistance(Want) > FMath::DegreesToRadians(.05f) || (Share <= 0.f && !Moon->GetComponentQuat().Equals(R.Rest, 1e-6f)))
 			Moon->SetWorldRotation(Want);
 		Bounce(Moon);
-		Moon->SetLightSourceAngle(FMath::Lerp(0.52f, FMath::Max(.52f, CvDuskSoft.GetValueOnGameThread()), Twilight));
+		// (SARO-HERO round 8: at SARO at dusk at least the hero look's soft angle)
+		Moon->SetLightSourceAngle(FMath::Max(FMath::Lerp(0.52f, FMath::Max(.52f, CvDuskSoft.GetValueOnGameThread()), Twilight), FS47SaroHero::DuskSoft()));
 		Moon->SetLightSourceSoftAngle(0.08f);
 		// A sky, not a lamp: no bright sheen down the ground toward the glow.
 		Moon->SetSpecularScale(FMath::Lerp(1.f, .3f, Share));
