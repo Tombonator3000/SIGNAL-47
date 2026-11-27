@@ -724,6 +724,8 @@ void AS47HUD::Start()
 		bOk &= S47EventsWait::SelfTest(Lines); // (EVENTS-WAIT-20261127: reported happenings wait for the player until dawn; one Dale task at a time)
 		S47SelfTestStep(TEXT("S47ReadableFar::SelfTest"));
 		bOk &= S47ReadableFar::SelfTest(Lines); // (READABLE-FAR-20261127: far points for lights, seen means seen, circles that read)
+		S47SelfTestStep(TEXT("S47CircleFeedback::SelfTest"));
+		bOk &= S47CircleFeedback::SelfTest(Lines); // (CIRCLE-FEEDBACK-20261127: needle, words and Dale on entering a circle; the trip's end)
 		S47SelfTestStep(TEXT("FS47WeekCase::SelfTest"));
 		bOk &= FS47WeekCase::SelfTest(Lines); // (WEEKLY-CASE-20261109: the week's case, its ways out, the gate on Story's minute)
 		S47SelfTestStep(TEXT("FS47WeekCasePost::SelfTest"));

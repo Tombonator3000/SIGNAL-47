@@ -1,5 +1,6 @@
 #include "S47Places.h"
 #include "S47ReadableFar.h"
+#include "S47FieldRadio.h"
 #include "S47TextCritic.h"
 #include "S47Crosstalk.h"
 #include "S47GearEdge.h"
@@ -1015,7 +1016,13 @@ void FS47Places::StepSlips(double Dt)
   {
    B.bVisited=true;
    if(B.VisitAt<0)B.VisitAt=Now; // PHOTO-LOOP-20261122: the trip into it starts; judged when it is over (below)
-   if(M->UI)M->UI->Toast(Off<Cr?TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."):TEXT("BEARING SLIP / The spotlight reaches into the circle on your map. Look around here."),5);
+   // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): what to look for, and Dale's one line on the walkie when he can be heard
+   if(S47CircleFeedback::On())
+   {
+    if(M->UI)M->UI->Toast(S47CircleFeedback::EntryToast(B.Why,Def(B.Target)!=nullptr,Def(B.Target)&&bHasFound(B.Target),Off>=Cr),6);
+    if(M->FieldRadio&&M->FieldRadio->HearsDaleNow())M->FieldRadio->Message(S47CircleFeedback::DaleLine());
+   }
+   else if(M->UI)M->UI->Toast(Off<Cr?TEXT("BEARING SLIP / You are inside the circle on your map. Look around here."):TEXT("BEARING SLIP / The spotlight reaches into the circle on your map. Look around here."),5);
    UE_LOG(LogTemp,Display,TEXT("S47: bearing slip day %d: the player is inside its circle at %.0f %.0f"),B.Day,Px,Pz);
    M->RequestAutosave();
    // PLAYTEST-20261115: a wide circle (no branch mended, or one) starts the one search that may end in WideThought
@@ -1069,6 +1076,20 @@ void FS47Places::StepNeedle(double Dt)
  }
  if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
  if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
+ // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): inside a live circle not yet done the needle pulls toward what it points at, on its own ramp
+ if(S47CircleFeedback::On())
+ {
+  double Px=0,Pz=0,Facing=0;FString Area;bool bWheel=false;
+  const double Now=F.Clock();
+  if(S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))for(const FBearing& B:Fixes)
+  {
+   if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B)||Checked(B))continue;
+   double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
+   if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
+   Best=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.ToX,B.ToZ));Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");
+   break;
+  }
+ }
  // STRIKE-FIELD-20261116: out on Tafoya Flat the needle wanders and won't settle, more in a storm, whatever is near
  if(const double Wander=FS47StrikeField::NeedleWander();Wander>4&&(What.IsEmpty()||Best>20))
  {
@@ -1940,7 +1961,9 @@ void FS47Places::JudgeTrip(FBearing& B,double Now)
  const int32 Was=MissCount;
  MissCount=S47PhotoLoop::MissesAfter(MissCount,bFound);
  UE_LOG(LogTemp,Display,TEXT("S47: bearings: the trip into the circle of day %d toward %s is over: %s (misses %d -> %d)"),B.Day,*B.Target,bFound?(bFrames?TEXT("a frame came back"):bFind?TEXT("its find was taken"):TEXT("the lights were seen")):TEXT("nothing came back"),Was,MissCount);
- if(!bFound&&MissCount==S47PhotoLoop::MissesToNarrow&&Was<MissCount&&S47PhotoLoop::NarrowAfterMiss()&&M->UI)M->UI->Toast(S47PhotoLoop::MissToast(),6);
+ const bool bNarrowSaid=!bFound&&MissCount==S47PhotoLoop::MissesToNarrow&&Was<MissCount&&S47PhotoLoop::NarrowAfterMiss()&&M->UI;
+ if(bNarrowSaid)M->UI->Toast(S47PhotoLoop::MissToast(),6);
+ else if(S47CircleFeedback::On()&&M->UI)M->UI->Toast(S47CircleFeedback::TripToast(bFound),5); // CIRCLE-FEEDBACK-20261127 (TOM-1127-12)
  M->RequestAutosave();
 }
 FString FS47Places::NoteRow(const FBearing& B)

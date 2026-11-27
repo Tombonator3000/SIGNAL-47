@@ -317,3 +317,48 @@ void S47ReadableFar::StartShot(US47Main* Main)
   return true;
  }),0.f);
 }
+
+// ---- CIRCLE-FEEDBACK-20261127: see the header ----
+static TAutoConsoleVariable<int32> CVarCircleFeedback(TEXT("s47.events.CircleFeedback"),1,TEXT("CIRCLE-FEEDBACK-20261127 (Tom 27 Nov, TOM-1127-12): 1 inside a live red circle the needle aims at what it points at, the entry toast says what to look for, Dale says one recorded line on the walkie, and the trip's end says whether anything came of it. 0 = as before."),ECVF_Default);
+bool S47CircleFeedback::On(){return CVarCircleFeedback.GetValueOnAnyThread()!=0;}
+FString S47CircleFeedback::LookFor(const FString& Why,bool bPlace,bool bFound)
+{
+ if(Why==TEXT("call"))return TEXT("two lights by a gate");
+ if(Why==TEXT("care"))return TEXT("what changed at a place you know");
+ if(Why==TEXT("file"))return TEXT("what April's last line points at");
+ if(Why==TEXT("side"))return TEXT("whatever is putting out that faint return");
+ if(Why==TEXT("crosstalk"))return TEXT("what the carrier pointed at");
+ if(bPlace)return bFound?TEXT("what changed since you were here"):TEXT("a place nobody has logged");
+ return TEXT("anything that does not belong");
+}
+FString S47CircleFeedback::EntryToast(const FString& Why,bool bPlace,bool bFound,bool bSpotlight)
+{
+ return FString::Printf(TEXT("CIRCLE / %s Look for: %s."),bSpotlight?TEXT("The spotlight reaches into it."):TEXT("You are inside it."),*LookFor(Why,bPlace,bFound));
+}
+const TCHAR* S47CircleFeedback::DaleLine()
+{
+ // a take the dale bank has (unreal/Narrative/DaleVoice/manifest.json, FF_WALKIE_place_place_1, status voice): no new voice
+ return TEXT("DALE: That place? It is only a place. Look, photograph, write, drive back. Out.");
+}
+FString S47CircleFeedback::TripToast(bool bFound)
+{
+ return bFound?TEXT("CIRCLE / Logged. Circle closed."):TEXT("CIRCLE / Nothing out there.");
+}
+bool S47CircleFeedback::SelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const TCHAR* What){OK&=B;Lines.Add(FString::Printf(TEXT("%s circle feedback: %s"),B?TEXT("PASS"):TEXT("FAIL"),What));};
+ const FString Call=EntryToast(TEXT("call"),false,false,false);
+ Check(Call==TEXT("CIRCLE / You are inside it. Look for: two lights by a gate."),TEXT("entering the drive-out's circle says what to look for: two lights by a gate"));
+ bool bShort=true,bClean=true;
+ for(const TCHAR* Why:{TEXT(""),TEXT("call"),TEXT("care"),TEXT("file"),TEXT("side"),TEXT("crosstalk")})for(int32 K=0;K<8;++K)
+ {
+  const FString T=EntryToast(Why,(K&1)!=0,(K&2)!=0,(K&4)!=0);
+  bShort&=T.Len()<=100;bClean&=!T.ToLower().Contains(TEXT("taken"))&&T.StartsWith(TEXT("CIRCLE / "));
+ }
+ Check(bShort&&bClean,TEXT("every entry toast is short, under the circle's head, and never says taken"));
+ Check(LookFor(FString(),true,false)!=LookFor(FString(),true,true)&&LookFor(FString(),false,false)==TEXT("anything that does not belong"),TEXT("a slip's circle says whether its place is new or known"));
+ Check(TripToast(true)==TEXT("CIRCLE / Logged. Circle closed.")&&TripToast(false)==TEXT("CIRCLE / Nothing out there."),TEXT("the trip's end says whether anything came of it"));
+ Check(FString(DaleLine()).StartsWith(TEXT("DALE: "))&&FString(DaleLine()).EndsWith(TEXT(" Out.")),TEXT("Dale's line on entering is one of his recorded walkie lines"));
+ return OK;
+}

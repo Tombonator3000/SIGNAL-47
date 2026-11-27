@@ -73,3 +73,22 @@ namespace S47ReadableFar
  // it off, then the game ends. "S47: readable far shot PASS/FAIL" in the log.
  SIGNAL47_API void StartShot(US47Main* M);
 }
+
+// CIRCLE-FEEDBACK-20261127 (Tom 27 Nov, TODO TOM-1127-12: «burde spilleren få mer tilbakemelding når de kommer til en rød sirkel?»).
+// Behind s47.events.CircleFeedback (1; 0 = as before). Inside a live circle that is not done the magnetometer's needle and beep aim at
+// what the circle points at (its To), on the needle's own ramp; the toast on entering says what to look for (LookFor); Dale says one
+// recorded line on the walkie then, when he can be heard (DaleLine: a take of the dale bank, FF_WALKIE_place_place_1); the trip's end
+// says what came of it (TripToast).
+namespace S47CircleFeedback
+{
+ SIGNAL47_API bool On();
+ // What the circle's paper said to look for. Why: FS47Places' Note kinds (empty: a slip); bPlace: it points at a place of the land,
+ // bFound: that place is found already.
+ SIGNAL47_API FString LookFor(const FString& Why,bool bPlace,bool bFound);
+ // The entry toast: inside it, or reached by the spotlight.
+ SIGNAL47_API FString EntryToast(const FString& Why,bool bPlace,bool bFound,bool bSpotlight);
+ SIGNAL47_API const TCHAR* DaleLine();
+ // The trip's end: found or not.
+ SIGNAL47_API FString TripToast(bool bFound);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
