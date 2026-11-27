@@ -155,14 +155,14 @@ struct SIGNAL47_API FS47SaroHero
 		// AirMotes: dust and moths in the light under the lane's head (times their number, two dozen)
 		// (AirConeTrim: the even cone itself thinner by this share, so the wisps carry part of it: at AirCone 6 alone the cone stood
 		// as one flat orange sheet)
-		float AirWisps = 1.f, AirWispDense = .35f, AirSkirt = .35f, AirMotes = 1.f, AirConeTrim = .35f;
+		float AirWisps = 1.f, AirWispDense = .35f, AirSkirt = .5f, AirMotes = 1.f, AirConeTrim = .5f;
 		// the lane head's pool on the ground under its cone: a shadowless cone straight down from the bowl, this share of the lamp's
 		// candela, GroundPoolCone degrees to its edge (the air cone's own angle: the cone lands in its pool)
 		float GroundPool = .2f, GroundPoolCone = 48.f;
 		// the walls. WallRelief: the block scan's joints deeper (its normal map times 1 + this) and its macro stain stronger;
 		// WallStain: rain's dark streaks under the copings and damp at the downspouts' feet (decals, their opacity);
 		// WallFoot: the yard's dust up the walls' foot (decals, their opacity)
-		float WallRelief = .8f, WallStain = .7f, WallFoot = .4f;
+		float WallRelief = 1.f, WallStain = .9f, WallFoot = .4f;
 		// the ramp. RampTracks: two tyre tracks up the ramp and down the lane before it (decals, their opacity); RampWetPatch: standing
 		// water in patches at the ramp's foot when wet (their opacity); RampDry: drier, paler patches up the ramp (their opacity)
 		float RampTracks = .6f, RampWetPatch = .4f, RampDry = .15f;

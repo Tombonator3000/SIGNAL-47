@@ -614,7 +614,7 @@ namespace S47SaroHeroDressLocal
 				for (double A = F.A0 + .5; A < F.A1 - .3; A += R.FRandRange(.7f, 1.5f))
 				{
 					// (most of them short, one in four a long run down the wall)
-					const float Wide = R.FRandRange(.3f, 1.0f), Long = R.FRand(), Run = Long < .25f ? R.FRandRange(.7f, 1.f) : R.FRandRange(.2f, .5f), Skip = R.FRand();
+					const float Wide = R.FRandRange(.3f, 1.0f), Long = R.FRand(), Run = Long < .4f ? R.FRandRange(.7f, 1.f) : R.FRandRange(.2f, .5f), Skip = R.FRand();
 					// (the annex's lit window, x -.55 to 1.30, its head at 2.40: none over it; one place in five bare)
 					if (Skip < .2f || (&F == &WallFaces[0] && A > -1.4 && A < 2.1)) continue;
 					LayWall(W, Stain, F, A, F.Top - .03, Wide, F.Reach * Run); ++St.WallStains;
@@ -674,7 +674,8 @@ namespace S47SaroHeroDressLocal
 			// rubber and the yard's dirt carried up the concrete: darker, matte lines in the wet sheen
 			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.040f, .033f, .026f));
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.RampTracks, 0.f, 1.f));
-			D->SetScalarParameterValue(TEXT("Roughness"), .95f);
+			// (wet, near the ramp's own gloss: matte lines in the lamp's streak took its light broad and stood as two bright pills)
+			D->SetScalarParameterValue(TEXT("Roughness"), FMath::Lerp(.9f, .26f, Wet));
 			D->SetScalarParameterValue(TEXT("Break"), .7f); D->SetScalarParameterValue(TEXT("Size"), 17.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
 		}
 		if (UMaterialInstanceDynamic* D = St.PuddleMid.Get())
@@ -682,9 +683,10 @@ namespace S47SaroHeroDressLocal
 			// standing water where the ramp meets the lane: only while the ground is wet
 			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.020f, .018f, .015f));
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.RampWetPatch * Wet, 0.f, 1.f));
-			D->SetScalarParameterValue(TEXT("Roughness"), .04f);
+			D->SetScalarParameterValue(TEXT("Roughness"), .1f);
 			// (ragged: with a soft outline and a coarse noise they lay on the ramp as round dark pads)
-			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 24.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
+			// (a coarse noise, so the outline itself is uneven: with a fine one the lamp lay in two of them as neat pills)
+			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 58.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
 		}
 		if (UMaterialInstanceDynamic* D = St.DryMid.Get())
 		{
@@ -1071,7 +1073,7 @@ namespace S47SaroHeroDressLocal
 			{
 				UMaterialInstanceDynamic* Puddle = UMaterialInstanceDynamic::Create(Base, W);
 				St.PuddleMid = Puddle;
-				const struct { double X, Z, Half; } Pools[] = { { 8.1, 16.3, 1.0 }, { 11.3, 16.0, .8 }, { 9.6, 15.2, .6 }, { 12.2, 14.4, .55 }, { 7.3, 14.3, .5 }, { 10.4, 13.3, .45 } };
+				const struct { double X, Z, Half; } Pools[] = { { 8.0, 16.2, 1.1 }, { 11.4, 16.0, .9 }, { 10.7, 14.9, .7 }, { 12.2, 14.2, .55 }, { 7.5, 14.4, .6 }, { 11.2, 13.2, .45 } }; // (none on the line from the lamp to the night picture's eye, x 9 to 9.7)
 				for (const auto& Pl : Pools) { Long(Puddle, Pl.X, RampY(Pl.Z), Pl.Z, Pl.Half * R.FRandRange(.9f, 1.3f), Pl.Half * 1.9, 30., R.FRandRange(-12.f, 12.f)); ++St.Patches; }
 			}
 			if (T.RampDry > 0)
