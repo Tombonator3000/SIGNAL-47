@@ -1,6 +1,6 @@
 # 09 Jakt og bortføring: spilleren som mål
 
-**Status:** Under arbeid. Designforslag. **Gjelder:** spilleren som mål gjennom nettene 1–30. **Sist kontrollert:** 27. november 2026.
+**Status:** Under arbeid. Designforslag. **Gjelder:** spilleren som mål gjennom nettene 1–30. **Sist kontrollert:** 28. november 2026.
 
 Alle bortføringer av spilleren går gjennom `FS47Taken::Gate` [K: `H/S47Taken.h:56–69` på HEAD aeeb9a03d]. Sier porten nei, blir møtet en skremsel, og natta får sin lettelse [K: samme blokk]. Regissøren og Hive kan aldri åpne porten. De kan bare holde igjen eller flytte til spilleren (FORSLAG 2.3). F10 og prøvestarter slipper forbi porten (`bForced` [K]). Det står under [Søvn, SARO og F10](#søvn-saro-og-f10).
 
@@ -75,7 +75,8 @@ Tegnet «drukner» brukes ikke natt 29. Da er det død luft i stedet, fordi Earl
 | Klangen fra skålene, vinden som stopper, surret | Store natt runde 2, 1 og 3 | 16, 13, 25 |
 | Død luft | Earl er borte | 29 |
 | Drivene og printeren som starter | Arrayet gjør noe (en lyd som kommer) | 1, 4, 15 |
-| Knirket fra Baca-mølla som stanser | Noe står ved mølla (natt 28: den bleke går forbi mølla på vei opp) | 6, 27, 28 |
+| Knirket fra Baca-mølla | Høres ved mølla og i Earls opptak natt 6, så på delen av Reyes’ bånd som ble tatt opp ved mølla | 6, 27 |
+| To knepp og så stilner klirringen fra gjerdet | Noe griper tak i gjerdet på sørsida. Vinden fortsetter | 28 |
 | Klokketikk | Lyset og det det tok: dashklokka hopper med ett tikk under lyset, hans armbåndsur går igjen | 17, 20, 21, 30 |
 
 Pust er bare spillerens. Tale på walkien er ikke et tegn (stemmene natt 24 er radiotrafikk, med squelch-klikk og uten sus). Ingen lyd betyr det motsatte av en annen: lyder som kommer (drivene, printeren) varsler arrayet, lyder som forsvinner (stillheten, drukningen) varsler laget.
@@ -90,9 +91,9 @@ Pust er bare spillerens. Tale på walkien er ikke et tegn (stemmene natt 24 er r
 | Hvile to netter | T, T+1 | Toms regel. Skremselen koster alltid (hviletabellen) | `RestRefuses(2,14,14)`, `(2,14,15)`, `!(2,14,16)` |
 | Bortføring ute bare etter 23 | 8–30 | Toms tidsnivå. Uke 2 ute: nærkontakt fra 22:00 bare som skremsel, bortføring fra 23:00, og den som fortsatt er ute etter 23:00, får tegnet på nytt i samme møte | `Gate` ute før 23:00 sier nei. Natt 8: andre drukning 23:00; natt 13: dronen melder igjen etter 23:00 |
 | Tredje bortføring bare ute | Alle | `LastStretchOut`: den tredje kan aldri skje under tak eller på SARO | `Gate` under tak sier nei når spilleren har to merker |
-| Off watch før nattas hendelse | 1–14 | Tom 27. nov: natt 1 avvises før ledehendelsen. Natt 2–14 kortes hvilen til vekkingen for tidligste åpne kort, AGAIN-kort medregnet, Dale: «I'll wake you.» **Vekkeregelen (10 #60):** Dale vekker spilleren ved kortets klokkeslett minus kjøretiden fra SARO på kartet og 15 min (kjøretiden er 0 for kort på SARO), for kort med frist («by»-kort og NOW-rader med frist) trekkes også tiden jobben tar ([09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)), og en pris som faller før fristen (ringen kjøles 14:00 natt 3), teller som fristen. Dale-linjer som falt mens spilleren sov, sier han når han vekker, og falt ingen, sier han kortet: «Up. [verbet] at [tiden].» Vekkeregelen for dagkort og frister gjelder alle dager, også fra natt 15 (natt 19 AGAIN, 21, 22 og 25), og sjansespillet fra natt 15 gjelder bare søvn etter mørket. En Dale-linje som er skrevet for natta, går foran den faste linja (10 #60). | Natt 1: Off watch før ledehendelsen gir avslag. Natt 2–14: hvilen slutter ved vekkingen (natt 3 om dagen: 12:45 minus kjøretiden, ringen kjøles 14:00, og 19:55 for «POST BOX · by 20:30»; natt 4: 01:55; natt 7 AGAIN-skjulet: 01:55; natt 10: 19:10 for fremkallingen, 20:15, 22:15 for «by 23:00», og AGAIN-vanntanken 22:45 minus kjøretiden; natt 11 med AGAIN: 20:15; natt 12 med AGAIN: 21:25; natt 14 om dagen: 17:50 og 18:15, porten 20:15). Fra natt 15 gjelder samme regel for dagkort og frister |
+| Off watch før nattas hendelse | 1–14 | Tom 27. nov: natt 1 avvises før ledehendelsen. Natt 2–14 kortes hvilen til vekkingen for tidligste åpne kort, AGAIN-kort medregnet, Dale: «I'll wake you.» **Vekkeregelen (10 #60):** Dale vekker spilleren ved kortets klokkeslett minus kjøretiden fra SARO på kartet og 15 min (kjøretiden er 0 for kort på SARO), for kort med frist («by»-kort og NOW-rader med frist) trekkes også tiden jobben tar ([09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)), og en pris som faller før fristen (ringen kjøles 14:00 natt 3), teller som fristen. Dale-linjer som falt mens spilleren sov, sier han når han vekker, og falt ingen, sier han kortet: «Up. [verbet] at [tiden].» Vekkeregelen for dagkort og frister gjelder alle dager, også fra natt 15 (natt 19 AGAIN, 21, 22 og 25), og sjansespillet fra natt 15 gjelder bare søvn etter mørket. En Dale-linje som er skrevet for natta, går foran den faste linja (10 #60). | Natt 1: Off watch før ledehendelsen gir avslag. Natt 2–14: hvilen slutter ved vekkingen (natt 3 om dagen: 12:45 minus kjøretiden, ringen kjøles 14:00, og 19:55 for «POST BOX · by 20:30»; natt 4: 01:55; natt 7 AGAIN-skjulet: 01:55; natt 10: 19:10 for fremkallingen, 20:15, 22:15 for «by 23:00», og AGAIN-vanntanken 22:45 minus kjøretiden; natt 11 med AGAIN: 20:15; natt 12 med AGAIN: 21:25; natt 14 om dagen: 17:50 og 18:15, porten vekkes 20:00). Kom store natt på natt 3, vekkes spilleren til WINDMILL BASE kl. 17:15 minus kjøringen fra SARO (30 min arbeid og 15 min margin før 18:00). Postkortet utgår i den varianten, og ringens dagslysscene flyttes til natt 4. Fra natt 15 gjelder samme regel for dagkort og frister. På natt 15 vekker Dale en spiller som fremdeles sover på SARO etter hvile startet før mørket kl. 00:55 for låvekortet (20 min kjøring og 15 min margin). Hvile startet etter mørket utløser nattens varsel kl. 02:01 for den som fortsatt sover. |
 | Den høye natt 12 | 12 | Hive sender alltid lederen til kirka (100 %), som natt 26 | Natt 12 har alltid en høy i nivået |
-| Tidshopp i bilen | 8, 21, 25 | Natt 8: sitte stille i bilen ved porten spoler til 21:57:30 og 22:59:30, så suset 21:59:30 og 23:00:00 alltid høres, og den som går 120 m fra bilen (ca. 90 s), rekker kalven 22:00:10. Natt 21: i bilen utenfor Mesa Diner til 21:59:30 og ved disken til 01:04:30. Natt 25: i bilen ved vogna til 20:59:30 (Dale kl. 21) og 22:59:30. Gjenbruker feltsenghoppet. Ingen andre netter | Hoppet finnes natt 8, 21 og 25 og stanser rett før neste beat: natt 8 21:57:30 (2 min før suset, for gangen til kalven) og 22:59:30 (30 s før), natt 21 21:59:30 og 01:04:30, natt 25 20:59:30 og 22:59:30 |
+| Tidshopp i bilen og ved disken | 8, 15, 21, 25 | Tidshopp (#80) finnes bare natt 8, 15, 21 og 25. Når spilleren sitter stille, spoler tiden til neste stopp som ligger foran klokka: natt 8 i bilen ved beiteporten til 21:57:30 og 22:59:30, natt 15 i bilen ved Alderete-låven til 01:29:30, natt 21 i bilen ved Mesa Diner eller Sierra Motor Court til 21:59:30 og, etter at dineren åpner kl. 22:00, 00:55. Ved disken i Mesa Diner er stoppet 01:04:30, natt 25 i bilen ved vogn 23 til 20:59:30 og 22:59:30, med første hopp etter at drukningen ved solnedgang er ferdig og andre hopp etter Dales samtale kl. 21. Gjenbruker feltsenghoppet | Sjekk alle stopp, riktige sittesteder, ingen hopp til tidligere klokkeslett og ingen hopp på andre netter |
 | Tonen tidlig natt 12 | 12 | Redningen krever ferdighet: stille, lykta av | Tone på tre benker bare etter 5 s stille uten lykt |
 | Pumpa natt 18 | 18 | Redningen krever ferdighet: ute av synet | Klikk bare når den bleke ikke ser spilleren |
 | Natt 24 uten tone | 24 | Den høye er ikke der. Vinduet er rekka som snur | Ingen tone når ingen høy er i nivået |
@@ -145,7 +146,7 @@ Hvert tegn har et flagg:
 - Lyset i vinduet natt 15 er et annet bilde enn «lyset står over». Det flytter seg fra vindu til vindu, 20 s per vindu, og senker seg aldri. Det er varselet, ikke et tegn porten bruker.
 - Til `taught:over` virker (natt 18): `Gate` sier nei til `BeginOver` på spilleren, `figure_near` ender uten lys over (den bleke går inn i mørket, lykta blafrer), og ingen scene viser lyset stå over spilleren.
 - Uten et lært tegn blir møtet en skremsel med en pris: lykta blir liggende, eller siste ramme på filmen er svart (gameplay-r2).
-- Hver fare nattekstene skriver, må kunne slå til under porten. Står det en fare i en scene, står tegnet i samme møte også (natt 8 suset 21:59:30 og den andre drukningen 23:00, natt 13 dronen som melder igjen ved vasket eller over tunet etter 23:00, natt 16 suset 23:40, natt 19 suset 02:50, natt 22 lyset over rom 6 (stillheten og lyset ovenfra), natt 23 suset ved arkivdøra, natt 25 drukningen i bilen, natt 26 og 29 tonen, natt 28 dronen som melder, natt 30 suset ved arkivdøra og lyset over taket).
+- Hver fare nattekstene skriver, må kunne slå til under porten. Står det en fare i en scene, står tegnet i samme møte også (natt 8 den andre drukningen fra kl. 23:00, natt 13 dronen som melder igjen ved vasket eller over tunet etter 23:00, natt 16 suset 23:40, natt 19 suset 02:50, natt 22 lyset over rom 6 (stillheten og lyset ovenfra), natt 23 suset ved arkivdøra, natt 25 drukningen i bilen, natt 26 og 29 tonen, natt 28 dronen som melder, natt 30 suset ved arkivdøra og lyset over taket).
 
 ### Hvile
 
@@ -231,7 +232,7 @@ Trinnene i [03](03_HIERARKI_I_SPILL.md#4-hvordan-atferden-endrer-seg-med-det-spi
 
 Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]. Hver gjentakelse endrer én ting:
 
-- **Den bleke:** (1) i kanten av lykta, går når den ses (natt 8, 10); (2) står ved SARO-gjerdet når spilleren kommer hjem, for den som ble meldt ved steinen (13), og en benk nærmere i kirka for den som ble meldt på veien (12); (3) raker grusen og snur seg for lyd (18); (4) går ikke når den ses, står stille, stirreregelen, første gang med en ny lyd: raspen stopper (19); (5) kommer opp sørsiden av varden mens spilleren ser bort, og Baca-mølla stanser 10 s før (28).
+- **Den bleke:** (1) i kanten av lykta, går når den ses (natt 8, 10); (2) står ved SARO-gjerdet når spilleren kommer hjem, for den som ble meldt ved steinen (13), og en benk nærmere i kirka for den som ble meldt på veien (12); (3) raker grusen og snur seg for lyd (18); (4) går ikke når den ses, står stille, stirreregelen, første gang med en ny lyd: raspen stopper (19); (5) kommer opp sørsiden av varden mens spilleren ser bort, og gjerdet på sørsida gir to knepp og stilner 10 aktive sekunder før (28).
 - **Dronene:** over skålene (uke 1), ved vinduene på hovedbygget (15), over bilen (19), over stedet de leter (24), utenfor kontrollromsvinduet (27).
 
 ## Søvn, SARO og F10
@@ -240,7 +241,7 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 - **Søvn natt 1–14** er trygg. Nattas ledehendelse vekker spilleren (`s47.tension.WakeForBeat`, høyst to ganger, TOM-1127-18). Toasten: «You wake. Outside, the drives are running.»
 - **Off watch før nattas hendelse** (Tom 27. nov): natt 1 avvises Off watch før nattas ledehendelse har spilt. Toast: «Dale: "Not yet. Twenty to one."». Natt 2–14 kortes hvilen i stedet: spilleren sover til vekkingen for tidligste åpne kort, AGAIN-kort medregnet, toasten er «Dale: "I'll wake you."», og Dale vekker på walkien [NY-M, S: 10 #60]. **Vekkeregelen (10 #60):** Dale vekker spilleren ved kortets klokkeslett minus kjøretiden fra SARO på kartet og 15 min (kjøretiden er 0 for kort på SARO), for kort med frist («by»-kort og NOW-rader med frist) trekkes også tiden jobben tar ([09](09_JAKT_OG_BORTFORING.md#tall-for-byggerne)), og en pris som faller før fristen (ringen kjøles 14:00 natt 3), teller som fristen. Dale-linjer som falt mens spilleren sov, sier han når han vekker, og falt ingen, sier han kortet: «Up. [verbet] at [tiden].» Vekkeregelen for dagkort og frister gjelder alle dager, også fra natt 15 (natt 19 AGAIN, 21, 22 og 25), og sjansespillet fra natt 15 gjelder bare søvn etter mørket. En Dale-linje som er skrevet for natta, går foran den faste linja (10 #60). Hvilen kan tas flere ganger. Det fjerner dødtiden natt 2, 4, 7, 10 og 14. Spillprøven 27. nov viste hvorfor: «Off watch 21:13 to 06:00» tok hele natt 1, og ti beats falt bort. En glippet ledehendelse gir en avslagslinje i nattloggen og NOW-raden «NOT SEEN · again tomorrow».
-- **Søvn fra natt 15** på SARO er et sjansespill: lyset i vinduet kan komme til den som sover. Spilleren vekkes med 20–40 s, som natt 15. Legger spilleren seg etter mørket fra natt 15, er toasten «Dale: "You're on your own tonight."» i stedet for «I'll wake you.», og Dale vekker ikke for kveldskort. Dagkort og frister vekkes som før (10 #60).
+- **Søvn fra natt 15** på SARO er et sjansespill: lyset i vinduet kan komme til den som sover. Spilleren vekkes med 20–40 s, som natt 15. Legger spilleren seg etter mørket fra natt 15, er toasten «Dale: "You're on your own tonight."» i stedet for «I'll wake you.», og Dale vekker ikke for kveldskort. Dagkort og frister vekkes som før (10 #60). På natt 15 vekker Dale en spiller som fremdeles sover på SARO etter hvile startet før mørket kl. 00:55 for låvekortet (20 min kjøring og 15 min margin). Hvile startet etter mørket utløser nattens varsel kl. 02:01 for den som fortsatt sover.
 - **En natt uten logg på OPS** koster standing.
 - **Tre netter inne på rad i uke 3–4:** neste farlige møte kommer på SARO.
 - **Bli på SARO hele måneden:** historien går fram, men uten bevis. Ward vurderer det som finnes, og det blir utfallet [K: brevets telling].
@@ -253,11 +254,11 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 **Natt 15, SARO.** Midtpunktet. Første natt der hjemmet ikke er trygt.
 
-- **Utløser:** planlagt. Kortene kommer ett om gangen: «ALDERETE BARN · 01:30 · collect the trail camera», så «SARO OPS · from 02:00 · log the array». Jobben sender spilleren hjem, og på vei hjem følger lyset bilen som før, men ved porten snur det ikke ([06](06_NETTER_11-20.md)). Den som kommer tidlig til porten, har lyset stående over veien bak bilen til 02:01:00. Kommer spilleren ikke hjem, kommer scenen første gang spilleren er inne etter 02. Om morgenen viser siste ramme på stasjonens viltkamera (åtte minutter før spilleren kom til låven, 01:22 på kortets tid; rammen før er tom) lyset over låvetaket. Kameraet står på gjerdestolpen vendt mot låven, satt opp 13. april. Dale: «The station's camera. On Alderete's fence since April. Nobody brought it back.» Porten kan si ja under tak fra natt 15, på `taught:tone` [D].
-- **Pauser:** hvert varsel får stå alene. 0 s lyset snur ikke. 20 s det står utenfor kontrollromsvinduet. 40 s lysrørene summer lavere. 60 s printeren slår én linje i sekundet. 90 s lyset flytter seg til neste vindu. 2 min 30 s tonen, og printeren stopper.
+- **Utløser:** planlagt. Kortene kommer ett om gangen: «ALDERETE BARN · 01:30 · collect the trail camera», så «SARO OPS · from 02:00 · log the array». Jobben sender spilleren hjem, og på vei hjem følger lyset bilen som før, men ved porten snur det ikke ([06](06_NETTER_11-20.md)). Låvekortet lukkes kl. 02:00. Den som kommer tidlig til porten, har lyset stående over veien bak bilen til 02:01:00. Kommer spilleren ikke tilbake via grinda, kan scenen starte inne fra kl. 02:01 før daggry. Dersom kameraet ble hentet, viser siste ramme lyset over låvetaket. Den er tatt kl. 01:22 uansett når spilleren kom til låven. Rammen før er tom. Kameraet står på gjerdestolpen vendt mot låven, satt opp 13. april. Dale: «The station's camera. On Alderete's fence since April. Nobody brought it back.» Porten kan si ja under tak fra natt 15, på `taught:tone` [D].
+- **Pauser, i aktive sekunder:** hvert varsel får stå alene. 0 s fra 02:01 ved grinda eller første inngang etter 02:01. Ved grinda snur lyset ikke. 20 s det står utenfor kontrollromsvinduet. 40 s lysrørene summer lavere. 60 s printeren slår én linje i sekundet. 90 s lyset flytter seg til neste vindu. 2 min 30 s tonen, og printeren stopper.
 - **Varsel:**
   - Strømmen synker (lysrørene summer lavere).
-  - Printeren skriver av seg selv (`printer_line` [K], i løkke [S]). Første linje: «02:01 · WINDOW 2 · LAMP».
+  - Printeren skriver av seg selv (`printer_line` [K], i løkke [S]). Første linje viser klokkeslettet lyset kom til vindu 2: «HH:MM · WINDOW 2 · LAMP».
   - Et lys står utenfor kontrollromsvinduet i 20 s og flytter seg til neste vindu. Det senker seg aldri. Det er ikke «lyset står over».
   - GLANCE 7: servicedøra står åpen i enden av gangen. Spilleren så natt 14 at låsen var slitt.
 - **Hvordan de søker:**
@@ -318,7 +319,7 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 - **Hvordan de søker:** lykta treffer den bleke, og den går ikke. Raspen stopper, og den står stille (stigen, trinn 4). Kl. 03:10 ringer telefonen på OPS-pulten, med ryggen mot vinduet. Spilleren må snu seg for å svare. Når spilleren snur seg tilbake, står den bleke ved gjerdet, halvveis nærmere. Det er stirreregelen, lært i det sekundet spilleren ser bort [K: `H/S47Stare.h`; kodebehov 10 #59].
 - **Dale ringer 03:10** uten oppdrag (03:10 er et bevisst motiv: Dales time, da Reyes ringte ham siste gang, [07](07_NETTER_21-30.md#natt-27-båndet)): «Read me the sky. What do you see.» Spilleren snur seg mot vinduet. «Good. Nothing is good.» Han hører ikke at spilleren ikke svarer. Han blir på linja ett minutt til [F, 10 #19]. Reserven for `taught:over` er Dale kl. 21:00 samme kveld, og den står bare i [06](06_NETTER_11-20.md#natt-19-du-er-neste).
 - **Inne er stedet å lære stirreregelen trygt:** den som blir inne, får Dales samtale 03:10 i telefonen, ser bort fra vinduet og ser den bleke nærmere når de ser tilbake. LEARNED-raden «LEARNED: it comes when you look away» kommer for begge. Den som er ute, lærer den med en pris.
-- **Risikoen, én gang:** porten er åpen natt 19 hvis spilleren ikke ble tatt natt 18, og bare etter suset 02:50. Inne er forberedelsen nattas arbeid: lyset av, dørene låst, permen flyttet (én NOW-rad med tre avkryssinger, krysset av med blyant). Forberedelsen og reparasjonen trenger samme vindu, 02:30–02:50, så spilleren får bare én. Kortet er «SARO CONTROL ROOM · 02:30 · prepare the room», og alarmen 02:30 tenner lysene og åpner servicedøra, så forberedelser gjort før teller ikke. Reparasjonen av antenne 4 (ferdig eller halvferdig fra natt 16) er valgfri og er nattas fare (feilen kan spores fra 02:30, når nattsveipet går): spilleren må vende seg mot skålen for å jobbe, og hver gang de ser bort fra den bleke, er den nærmere. Tre arbeidsrunder gir ferdig skål. Ved 5 m tar den bleke verktøykassa, og skålen er tapt for natta. Avbrutt reparasjon gir standing ned og en drone over bilen natt 20 (trinnet opp). Verktøykassa trengs igjen natt 26 for å starte strømmen i driftsbygget. Uten den må spilleren bruke reservebryteren i hovedbygget, som ligger lengre unna.
+- **Risikoen, én gang:** porten er åpen natt 19 hvis spilleren ikke ble tatt natt 18, og bare etter suset 02:50. Inne er forberedelsen nattas arbeid: lyset av, dørene låst, permen flyttet (én NOW-rad tennes med alarmen kl. 02:30, med tre avkryssinger i blyant). Forberedelsen og reparasjonen trenger samme vindu, 02:30–02:50, så spilleren får bare én. Kortet er «SARO CONTROL ROOM · 02:30 · prepare the room», og alarmen 02:30 tenner lysene og åpner servicedøra, så forberedelser gjort før teller ikke. Reparasjonen av antenne 4 (ferdig eller halvferdig fra natt 16) er valgfri og er nattas fare (feilen kan spores fra 02:30, når nattsveipet går): spilleren må vende seg mot skålen for å jobbe, og hver gang de ser bort fra den bleke, er den nærmere. Tre arbeidsrunder gir ferdig skål. Ved 5 m tar den bleke verktøykassa, og skålen er tapt for natta. Avbrutt reparasjon gir standing ned og en drone over bilen natt 20 (trinnet opp). Verktøykassa trengs igjen natt 26 for å starte strømmen i driftsbygget. Uten den må spilleren bruke reservebryteren i hovedbygget, som ligger lengre unna.
 - **Følger:** forberedelsen virker natt 20, og spilleren ser at den virker, også den som blir inne: låst dør gjør at håndtaket ikke rører seg, ulåst dør prøves én gang. Lys av gjør at lyset går forbi vinduet.
 - **Hvorfor det virker:** spilleren kjenner tegnene fordi de så dem i går hos en annen. Det er Toms regel 1.
 
@@ -447,6 +448,47 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 
 ## Tall for byggerne
 
+### Solnedgang i Socorro
+
+Socorro, New Mexico, 34,06° N og 106,89° V. Tidene følger NOAA-beregningen i lokal sommertid (MDT) og er avrundet til nærmeste minutt. Lav sol er vinduet som er angitt på kortet for den enkelte natta. Forskjellen mellom vinduene følger hva lyset må treffe. Grunne dekkspor i grus trenger lavere sol enn sporene på natt 13.
+
+| Natt | Dato (1986) | Solnedgang (MDT) |
+|---|---|---|
+| 1 | 28.04. | 19:48 |
+| 2 | 29.04. | 19:49 |
+| 3 | 30.04. | 19:49 |
+| 4 | 01.05. | 19:50 |
+| 5 | 02.05. | 19:51 |
+| 6 | 03.05. | 19:52 |
+| 7 | 04.05. | 19:53 |
+| 8 | 05.05. | 19:53 |
+| 9 | 06.05. | 19:54 |
+| 10 | 07.05. | 19:55 |
+| 11 | 08.05. | 19:56 |
+| 12 | 09.05. | 19:56 |
+| 13 | 10.05. | 19:57 |
+| 14 | 11.05. | 19:58 |
+| 15 | 12.05. | 19:59 |
+| 16 | 13.05. | 20:00 |
+| 17 | 14.05. | 20:00 |
+| 18 | 15.05. | 20:01 |
+| 19 | 16.05. | 20:02 |
+| 20 | 17.05. | 20:03 |
+| 21 | 18.05. | 20:03 |
+| 22 | 19.05. | 20:04 |
+| 23 | 20.05. | 20:05 |
+| 24 | 21.05. | 20:05 |
+| 25 | 22.05. | 20:06 |
+| 26 | 23.05. | 20:07 |
+| 27 | 24.05. | 20:08 |
+| 28 | 25.05. | 20:08 |
+| 29 | 26.05. | 20:09 |
+| 30 | 27.05. | 20:10 |
+
+### Tider og terskler
+
+Natt 19 gir ett nytt forsøk fra natt 14. Er ett spor fullført, kommer det andre igjen. Er ingen fullført, kommer det sist forsøkte igjen, ellers låsen. Start eller sperret forsøk på låsearbeidet teller. På linjehytta teller et lest merke. Ett eller to leste merker blir i notatboka. Vis hvilket spor som kommer igjen og, ved to glipp, hvilket som er borte.
+
 Tallene under er for dem som bygger og prøver. De står aldri på skjermen, og nattekstene i 05–07 lærer bare regelen, ikke tallet. Ett tall per regel; endres et tall, endres det her.
 
 | Regel | Tall | Brukes |
@@ -460,26 +502,26 @@ Tallene under er for dem som bygger og prøver. De står aldri på skjermen, og 
 | Skjulet: utfall E | Andre gang merket i samme møte | 5 |
 | Tonen: de små stanser | 4–6 s | 9, 12, 15, 26, 29, 30 |
 | Lederen avbryter en liten som jakter | Innen 40 m | 03 regel 6 |
-| Dronen melder | Hvit i 3 s, så rett linje. Den bleke kommer fra den retningen samme natt, når spilleren er der: tidligst 22:00 som skremsel, bortføring etter 23:00 (natt 10: 23:05; natt 12: kirka etter 02:00; natt 13: vasket eller gjerdet fra 22:00; natt 16: kanten av feltet 23:40:36; natt 27: sørsiden 5–10 min etter, fordi spilleren står ved varden; natt 28: sørsiden 10 s etter at mølla stanser) | 10 (lært), 11 (lært i AGAIN-versjonen), 12, 13, 16, 27, 28 |
+| Dronen melder | Hvit i 3 s, så rett linje. Den bleke kommer fra den retningen samme natt, når spilleren er der: tidligst 22:00 som skremsel, bortføring etter 23:00 (natt 10: 23:05; natt 12: kirka etter 02:00; natt 13: vasket eller gjerdet fra 22:00; natt 16: kanten av feltet 23:40:36; natt 27: sørsiden 5–10 min etter, fordi spilleren står ved varden; natt 28: sørsiden 10 aktive sekunder etter at klirringen fra gjerdet stanser) | 10 (lært), 11 (lært i AGAIN-versjonen), 12, 13, 16, 27, 28 |
 | Dronene ved antennene viker | Ca. 7 m | 3 |
-| Radioen drukner | Bærebølge 6–8 s. Noe kommer alltid innen 40 s (natt 8: den bleke 40 s etter suset, og igjen 23:00 med slepet i 150 s; natt 16: den bleke 36 s etter; natt 18: kassaklokka 30 s etter; natt 23: krabben med en gang; natt 25: to ganger, ved solnedgang og etter 23) | 6, 8, 16, 17, 18, 19, 23, 24, 25, 30 |
+| Radioen drukner | Bærebølge 6–8 s. Noe kommer alltid innen 40 s (natt 8: den bleke 40 aktive sekunder etter suset, og igjen 40 aktive sekunder etter det andre suset fra kl. 23:00 med slepet synlig i ytterligere 150 aktive sekunder; natt 16: den bleke 36 s etter; natt 18: kassaklokka 30 s etter; natt 23: krabben med en gang; natt 25: to ganger, ved solnedgang og etter 23) | 6, 8, 16, 17, 18, 19, 23, 24, 25, 30 |
 | Blitsen lader ikke nær fartøyet | Innen 30 m | 9, 30 |
 | Skjulet: bilen er vei ut | Leteren over 40 m unna og 20 s stille, uansett etter 5 min | 5, 7 (reserven) |
 | Den høye leter ved skjulet | 90 s eller fire sjekker (reserven natt 7: 150 s) | 5, 7 |
 | Den bleke leter etter oppdaget | 60 s | 8 |
-| Tidshopp i bilen | Natt 8: sitte stille i bilen ved porten spoler til 21:57:30 og 22:59:30. Slepet 23:00 varer 150 s (23:00:40–23:03:10). Natt 21: bilen utenfor dineren til 21:59:30, disken til 01:04:30. Natt 25: bilen ved vogna til 20:59:30 og 22:59:30 | 8, 21, 25 |
-| Kortet hvile natt 2–14 | Spilleren våkner ved vekkingen for tidligste åpne kort, AGAIN medregnet: kortets tid minus kjøretiden fra SARO og 15 min, for frister også arbeidstiden. Kjøretid: Alderete 20 min, ellers kartets tid (NOW «HOME · 20 min»). Arbeidstid: kjøp 15 min, postkassa 20 min tur-retur (natt 3), viltkamera 30 min, skål 3 30 min, fremkalling 30 min, låsen 75 min (AGAIN-låsen natt 19: 80 min), ring, søk og slepespor 60 min. Natt 14 er låsen og linjehytta vinduskort «from 18:30» (vinduet fra 18:30 til solnedgang, 19:58, natt 19 20:02): vekkingen regnes fra 18:30, og linjehytta har ca. 25 min kjøring hver vei (17:50 for hytta, 18:15 for låsen). Låsen startes senest 18:43 (natt 19 AGAIN: 18:42), og merkene kommer fram 18:30, ca. 19:15 og ca. 19:50: lås først gir hytta 20:10, etter at sola gikk, og hytta først gir hjemkomst 20:15, etter sperren for låsen, så bare ett spor rekkes. Porten 20:30 natt 14 vekkes 20:15. En pris som faller før fristen, teller som fristen (natt 3: ringen kjøles 14:00). «After»-kort der hendelsen kommer på veien fra porten (natt 7 veiglimtet, natt 12 dronen), har kjøretid 0, og «after»-kort på et sted (natt 9 Saucer Rock, natt 10 AGAIN-vanntanken) trekker kjøretiden dit. Dale-linjer som falt i søvne, sies ved vekkingen. Alarmen 02:30 natt 19 vekker også en sovende spiller. Fra natt 15 vekkes dagkort og frister etter samme regel (natt 19 AGAIN, 21, 22 og 25); sjansespillet gjelder søvn etter mørket | 2–14, 15–25 |
+| Tidshopp i bilen og ved disken | Tidshopp (#80) finnes bare natt 8, 15, 21 og 25. Når spilleren sitter stille, spoler tiden til neste stopp som ligger foran klokka: natt 8 i bilen ved beiteporten til 21:57:30 og 22:59:30, natt 15 i bilen ved Alderete-låven til 01:29:30, natt 21 i bilen ved Mesa Diner eller Sierra Motor Court til 21:59:30 og, etter at dineren åpner kl. 22:00, 00:55. Ved disken i Mesa Diner er stoppet 01:04:30, natt 25 i bilen ved vogn 23 til 20:59:30 og 22:59:30, med første hopp etter at drukningen ved solnedgang er ferdig og andre hopp etter Dales samtale kl. 21. Slepet natt 8 starter 40 aktive sekunder etter suset fra kl. 23 og varer deretter 150 aktive sekunder. Første møte venter på spilleren ved kalven fra kl. 22, så lenge det andre møtet ennå ikke har begynt | 8, 15, 21, 25 |
+| Kortet hvile natt 2–14 | Spilleren våkner ved vekkingen for tidligste åpne kort, AGAIN medregnet: kortets tid minus kjøretiden fra SARO og 15 min, for frister også arbeidstiden. Kjøretid: Alderete 20 min, ellers kartets tid (NOW «HOME · 20 min»). Arbeidstid: kjøp 15 min, postkassa 20 min tur-retur (natt 3), viltkamera 30 min, skål 3 30 min, fremkalling 30 min, låsen 75 min (AGAIN-låsen natt 19: 80 min), ring, søk og slepespor 60 min. Natt 14 er låsen og linjehytta vinduskort «from 18:30» (vinduet fra 18:30 til solnedgang, 19:58, natt 19 20:02): vekkingen regnes fra 18:30, og linjehytta har ca. 25 min kjøring hver vei (17:50 for hytta, 18:15 for låsen). Låsen startes senest 18:43 (natt 19 AGAIN: 18:42), og merkene kommer fram 18:30, ca. 19:15 og ca. 19:50: lås først gir hytta 20:10, etter at sola gikk, og hytta først gir hjemkomst 20:15, etter sperren for låsen, så bare ett spor rekkes. Portkortet åpner etter fullført spor eller ved solnedgang hvis begge glipper. Klokka 20:15 åpner portscenen, som starter når spilleren tar i grinda før 02:30. Vekking 20:00. Hvis vekkingen er passert mens portkortet fortsatt er åpent, minner Dale om grinda med én gang, uten at spilleren sovner. Kom store natt på natt 3, vekkes spilleren til WINDMILL BASE kl. 17:15 minus kjøringen fra SARO (30 min arbeid og 15 min margin før 18:00). Postkortet utgår i den varianten, og ringens dagslysscene flyttes til natt 4. På natt 15 vekker Dale en spiller som fremdeles sover på SARO etter hvile startet før mørket kl. 00:55 for låvekortet (20 min kjøring og 15 min margin). Hvile startet etter mørket utløser nattens varsel kl. 02:01 for den som fortsatt sover. En pris som faller før fristen, teller som fristen (natt 3: ringen kjøles 14:00). «After»-kort der hendelsen kommer på veien fra porten (natt 7 veiglimtet, natt 12 dronen), har kjøretid 0, og «after»-kort på et sted (natt 9 Saucer Rock, natt 10 AGAIN-vanntanken) trekker kjøretiden dit. Dale-linjer som falt i søvne, sies ved vekkingen. Alarmen 02:30 natt 19 vekker også en sovende spiller. Fra natt 15 vekkes dagkort og frister etter samme regel (natt 19 AGAIN, 21, 22 og 25); sjansespillet gjelder søvn etter mørket | 2–14, 15–25 |
 | Lyset står over før det går | 20 s, går etter 60–90 s | 17, 20, 24 |
 | Bilen starter ikke under lyset | 10 s | 20 |
 | Vegg innen rekkevidde | Innen 40 m på hvert sted natt 20 | 20 |
 | Lyset i vinduet natt 15 | 20 s per vindu; den høye går etter 3–5 min i mørke og stillhet | 15 |
 | Vekking fra søvn fra natt 15 | 20–40 s varsel | 15– |
-| «Noen har vært her» | Retur etter minst 20 min borte | 3 |
+| «Noen har vært her» | Første inngang fra 20:10 med posten, eller etter minst 20 min borte. Etter 40 min vises også loggboka. Store natt-varianten flytter det til natt 4 | 3–4 |
 | Stirreregelen | Aldri nærmere enn 5 m. Natt 19: tre arbeidsrunder på skålen, verktøykassa tas ved 5 m | 19– |
 | Bilde fra bil i fart | Ett avstandstrinn ned | Alle |
 | Ingen nærkontakt | Før 22:00. Bortføring ute bare etter 23:00 | 5– |
 | Hvile etter bortføring | Natt T og T+1 | Alle |
 | Valgt ned | To netter uten å bli merket | Alle |
-| Ringen kjøles | Natt 6: varm til 05:00. Natt 2: kjølt kl. 14:00 neste dag | 2, 6 |
+| Ringen kjøles | Natt 6: de små ved ringen i 45 spillminutter fra landing. Ringen er varm til 05:00. Natt 2: kjølt kl. 14:00 neste dag | 2, 6 |
 | Store natt-vinduet | Koden: 02:06–03:36. Historien låser hver runde (runde 1 natt 13 i skumringen, runde 2 natt 16 kl. 23:40 etter suset, med klangen, runde 3 natt 25 fra 02:00). Form, time og sted må låses per runde (10 #26) | 2/3, 13, 16, 25 |
 

@@ -1,6 +1,6 @@
 # 04 Historien på én side
 
-**Status:** Under arbeid. Designforslag. **Gjelder:** Freeform, nettene 1–30 og morgenen dag 31. **Sist kontrollert:** 27. november 2026.
+**Status:** Under arbeid. Designforslag. **Gjelder:** Freeform, nettene 1–30 og morgenen dag 31. **Sist kontrollert:** 28. november 2026.
 
 ## Spillerfantasi og moro
 
@@ -29,7 +29,7 @@ Hele sitatet står i [README](README.md#spillerfantasi-og-moro-designkjernen). P
 - Et lag gjør samme jobb som spilleren: observerer, tar prøver, registrerer.
 - De leter etter noe som ble igjen i 1947.
 - Arrayet hører dem lete. Derfor er opptakene verdt noe for begge sider, og for MERIDIAN, som henter originalene over Wards hode.
-- Reyes skjønte mønsteret, gikk linjene til varden og tok opp lyden der kl. 02:14 natta 13.–14. april. Kl. 03:10 ringte han Dale og spilte båndet. Så stoppet tellingen hans på tre.
+- Reyes skjønte mønsteret. På båndet tok han opp Baca-vindmølla ved mølla og leste inn sted og tid ved varden kl. 02:14 natta 13.–14. april. Kl. 03:10 ringte han Dale og spilte båndet. Så stoppet tellingen hans på tre.
 - Ortiz kom aldri fram. Vogn 23 står fortsatt der hun ble borte.
 - Spilleren følger Reyes' spor og blir neste i rekka.
 
@@ -114,7 +114,7 @@ Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08
 |---|---|---|
 | **Dale** (walkie og telefon) | Stiv → sårbar → borte → i live | Natt 1 «tell me they are still». Natt 6 kjenner han igjen lyden og nevner båndet han spilte én gang. Natt 19 kl. 03:10 «Read me the sky». Natt 27 båndet. Natt 29 forsvinner han midt i en setning, når spilleren kommer fram til vogna. Han bekrefter, men avslører aldri hva som kommer. Natt 30 ringer han mens bildet framkalles |
 | **Bensinstasjonsmannen** | Spøker → redd → tatt → tom | Natt 4 klokka på 23:40 og «Don't stand under 'em». Natt 16 på 1420, «I close at ten». Natt 17 tatt. Natt 21 gir han spilleren klokka, som går igjen. Natt 30 stopper den i 47 s |
-| **Marlene** (natt) og **Darlene** (dag) | Den som skriver ned → det andre vitnet | Natt 11 servietten. Natt 17 blikket gjennom glasset. Dag 18 Darlene ringer med søsterens minutt (én gang). Natt 21 ringer Marlene fra huset før vakta, kl. 18, med lista som peker på rom 6 |
+| **Marlene** (natt) og **Darlene** (dag) | Den som skriver ned → det andre vitnet | Natt 11 servietten. Natt 17 blikket gjennom glasset. Dag 18 Darlene ringer med søsterens minutt (én gang). Natt 21 ringer Marlene fra huset før vakta, kl. 18, med lista som peker på rom 6. Ved disken får hun samme observasjon fra motellets nattevakt på telefon |
 | **Reyes** | Fravær → en venn av Dale | Kortene natt 22, båndet natt 27 (han sier «Dale» én gang), tellingen på tre |
 | **Ward og inspektøren** | Telex → har stått der du sov | Dag 16 ROUTING 7. Natt 25 har inspektøren vært på SARO, og Dale vet ikke hvem. Natt 29 kommer Wards brev dagen etter. Ward er bare telex og brev |
 | **Earl** (1420) | Stemmen i bilen → borte → tilbake | Natt 6 drukner han. Natt 29 død luft. Natt 30 «Still here, folks» |
@@ -122,7 +122,7 @@ Første gang et tegn vises, kan spillet ta blikket et øyeblikk (GLANCE, [08](08
 
 ## Hva som er fast, og hva som varierer
 
-- **Fast** (nattryggraden, [10 #21](10_KONTROLL.md#nye-mekanikker-og-nytt-innhold)): hver natt har én ledehendelse, ett TONIGHT-kort («STED · klokkeslett · ett verb», to spor på de rolige nettene 14, 21, 25 og 27), én regel og én glipp. En glippet hendelse kommer igjen én gang, verre. NOW-raden sier hva og når, for eksempel «NOT SEEN · again tomorrow», og den kvelden har TONIGHT-kortet første linje «AGAIN». Det som ikke kommer igjen (kirka natt 12, avtrykket natt 14), får ingen slik rad. Nøkkelnettene er:
+- **Fast** (nattryggraden, [10 #21](10_KONTROLL.md#nye-mekanikker-og-nytt-innhold)): hver natt har én ledehendelse, ett TONIGHT-kort («STED · klokkeslett · ett verb», to spor på de rolige nettene 14, 21, 25 og 27), én regel og én glipp. En glippet hendelse kommer igjen én gang, verre. NOW-raden sier hva og når, for eksempel «NOT SEEN · again tomorrow», og den kvelden har TONIGHT-kortet første linje «AGAIN». Et utløpt spor kan stå som «NOT SEEN · … · gone» uten AGAIN-kort. Kirka natt 12 og avtrykket natt 14 har heller ingen ny scene. Natt 19 gir ett nytt forsøk fra natt 14. Er ett spor fullført, kommer det andre igjen. Er ingen fullført, kommer det sist forsøkte igjen, ellers låsen. Start eller sperret forsøk på låsearbeidet teller. På linjehytta teller et lest merke. Ett eller to leste merker blir i notatboka. Vis hvilket spor som kommer igjen og, ved to glipp, hvilket som er borte. Nøkkelnettene er:
   - natt 1
   - store natt (2 eller 3, stillheten), og runde 1–3 natt 13 (sett fra marken, vinden stopper), 16 (hørt i antennefeltet, klangen fra skålene etter drukningen) og 25 (lyset som leter rundt vogna, lavt surr)
   - ukesakene natt 5, 12, 18 og 26
