@@ -1,4 +1,6 @@
 #include "S47Predecessor.h"
+#include "S47AlienAgenda.h"
+#include "S47Tension.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
@@ -329,7 +331,12 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
    if(!Check(!P.Found(TEXT("end-credits"))&&!P.bContinuePage,TEXT("LOOP-R12A: the credits are not had before they roll")))return;
    if(S.Age-S.Since>400){Finish(false,FString::Printf(TEXT("the end credits never rolled (day %d, %.1f h, area %s, modal %d, one at a time %d, held %d)"),F.Day(),Hour,M->World?*M->World->Area:TEXT("?"),M->ModalOpen()?1:0,M->OneAtATime()?1:0,F.Held()?1:0));return;}
    if(M->World&&M->World->Area!=TEXT("saro")){M->World->Enter(TEXT("saro"));S.Hold=2;return;}
-   if(Hour<8.5||Hour>=18){if(F.TestAdvance(3*3600.))M->UI->Close(true);S.Hold=2.6;return;}
+   const bool bAfterAssessmentNight=S47Tension::CreditsAfterNight(S47Tension::CreditsOn(),F.Day(),P.AssessmentDay(),S47AlienAgenda::LastNight);
+   if(!bAfterAssessmentNight||Hour<8.5||Hour>=18)
+   {
+    if(F.TestAdvance(3*3600.))M->UI->Close(true);
+    S.Hold=2.6;return;
+   }
    if(M->ModalOpen())M->UI->Close(true);
    S.Hold=1;return;
   }
