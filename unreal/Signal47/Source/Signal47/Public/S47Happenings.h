@@ -532,12 +532,21 @@ public:
  // to 12) and week three (Round 2, 16 to 19), each in a shape the player has not had (Had: the shapes that came) and somewhere it has
  // not stood. Round 0 is BigPlanFor.
  // M7-SPREAD-20261113: and week four (Round 3, nights 23 to 26), in any shape but the last one's once all three have come.
+ // TOM-1127-23 (Tom 27 Nov, 30-nattershistorien runde 2 (5); s47.story.BigNightFixed 1 by default): rounds 1 to 3 on nights 13, 16
+ // and 25 (BigFixedNight), never on a week's case (5, 12, 18, 26), night 17, Ward's Monday or the finale's nights; the shape, the
+ // hour and the place from the seed as before. 0 = the old windows (11 to 14, 16 to 19, 23 to 26). bFixed: the switch by default.
  static constexpr int32 BigRounds=4;
- static FBigPlan BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had);
+ static bool BigFixedOn();
+ static int32 BigFixedNight(int32 Round){return Round==1?13:Round==2?16:Round>=3?25:0;}
+ static FBigPlan BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had,bool bFixed=BigFixedOn());
  // The days after a round that are its own (1420 talks of it to the third); the next round waits them out.
  static constexpr int32 BigDaysAfter=3;
+ // TOM-1127-23: a round's own days after (StepBigDue puts it by after them): BigDaysAfter, or with the fixed nights only as many as
+ // leave the next round's night free (round 1 on 13: two, put by on day 16 for round 2 that night).
+ static int32 BigDaysAfterFor(int32 Round,int32 Night,bool bFixed=BigFixedOn());
  // LOOP-R8B-20261117: a round's planned night moved out of the last one's days after (PrevNight, 0 or less: none), within its window.
- static int32 BigRoundNight(int32 Planned,int32 Round,int32 PrevNight);
+ // TOM-1127-23: with the fixed nights, the round's fixed night (never moved).
+ static int32 BigRoundNight(int32 Planned,int32 Round,int32 PrevNight,bool bFixed=BigFixedOn());
  static const TCHAR* BigVariantName(int32 Variant);
  static int32 BigVariantOf(const FString& Name);
  // This game's: from the seed, moved to the other of the two nights when the drawn one is calm and the other is not. CHAIN-4: the
@@ -1341,6 +1350,9 @@ private:
  bool bBigDevNatural=false;
  // The last clock StepBigDue saw (a long jump is a rest), whether the player slept on its night, and the hour a waking brings it on.
  double BigLastClock=-1,BigSoon=-1;bool bBigSlept=false;
+ // TOM-1127-23 (not saved): the round this session first asked about (BigFixedAsked) and, when that session came in after the round's
+ // fixed night with the round still to come (an older save from the old windows), that round: it keeps its old window (BigPlan).
+ int32 BigFixedAsked=-1,BigFixedLate=-1;
  bool BeginBig(const FString& Variant,bool bForced,FString& Why);
  void StepBig(double Dt);
  void StepBigDue();

@@ -1,4 +1,6 @@
 #include "S47Predecessor.h"
+#include "S47AlienAgenda.h"
+#include "S47Tension.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformCases.h"
@@ -287,14 +289,28 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
  }
  // TENSION-20261127 slice 1b: after a split early telex (day 15, s47.tension.Credits 1 with s47.ward.OriginalsEarly 1) the morning's
  // telex is ROUTING 7's point 4 (Part4Doc), and it is the one the credits wait for; otherwise the whole telex after the assessment.
+ // TOM-1127-23 (s47.story.Part4After 1): then point 4 comes the morning after the credits instead (stage 12), and they do not wait for it.
  const bool bSplitRoute=P.Found(TEXT("routing7-split"))&&!P.Found(TEXT("routing7-late"));
- const TCHAR* Routing=bSplitRoute?FS47Predecessor::Part4Doc():FS47Predecessor::RoutingDoc();
+ const bool bPart4Later=bSplitRoute&&FS47Predecessor::Part4AfterOn();
+ const TCHAR* Routing=bSplitRoute&&!bPart4Later?FS47Predecessor::Part4Doc():FS47Predecessor::RoutingDoc();
  const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
  if(S.Stage==8)
  {
   // LOOP-R12A-20261117: ROUTING 7's telex the morning after the letter was read, torn off at the machine as a player does (everything
   // printed comes off together, so a full roll never holds it back), and only then the credits (FS47Predecessor::RoutingRead).
   if(F.TelexReady()){F.TearOffTelex();M->UI->Close(true);S.Hold=.5;return;}
+  if(bPart4Later)
+  {
+   // review: the early telex of day 16 still on the machine (printing) is torn off first (TelexReady above), never left behind
+   if(F.OnTelex(FS47Predecessor::EarlyRoutingDoc()))
+   {
+    if(S.Age-S.Since>400){Finish(false,TEXT("ROUTING 7's early telex was never torn off before the credits"));return;}
+    if(M->ModalOpen())M->UI->Close(true);
+    S.Hold=1;return;
+   }
+   if(!Check(P.Found(TEXT("routing7"))&&!P.Found(TEXT("routing7-part4"))&&!F.OnTelex(FS47Predecessor::Part4Doc()),TEXT("TOM-1127-23: ROUTING 7's point 4 is not sent before the credits (s47.story.Part4After)")))return;
+   S.Stage=9;S.Since=S.Age;return;
+  }
   const bool bRouted=P.Found(bSplitRoute?TEXT("routing7-part4"):TEXT("routing7"));
   if(bRouted&&!F.OnTelex(Routing))
   {
@@ -315,7 +331,12 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
    if(!Check(!P.Found(TEXT("end-credits"))&&!P.bContinuePage,TEXT("LOOP-R12A: the credits are not had before they roll")))return;
    if(S.Age-S.Since>400){Finish(false,FString::Printf(TEXT("the end credits never rolled (day %d, %.1f h, area %s, modal %d, one at a time %d, held %d)"),F.Day(),Hour,M->World?*M->World->Area:TEXT("?"),M->ModalOpen()?1:0,M->OneAtATime()?1:0,F.Held()?1:0));return;}
    if(M->World&&M->World->Area!=TEXT("saro")){M->World->Enter(TEXT("saro"));S.Hold=2;return;}
-   if(Hour<8.5||Hour>=18){if(F.TestAdvance(3*3600.))M->UI->Close(true);S.Hold=2.6;return;}
+   const bool bAfterAssessmentNight=S47Tension::CreditsAfterNight(S47Tension::CreditsOn(),F.Day(),P.AssessmentDay(),S47AlienAgenda::LastNight);
+   if(!bAfterAssessmentNight||Hour<8.5||Hour>=18)
+   {
+    if(F.TestAdvance(3*3600.))M->UI->Close(true);
+    S.Hold=2.6;return;
+   }
    if(M->ModalOpen())M->UI->Close(true);
    S.Hold=1;return;
   }
@@ -341,7 +362,27 @@ void FS47AssessMonthTest::Step(FS47Predecessor& P,double Dt)
  if(S.Stage==11)
  {
   if(!Check(!P.CreditsRolling()&&!P.bContinuePage&&!M->ModalOpen(),TEXT("LOOP-R12A: the credits roll once")))return;
+  if(bPart4Later&&!(P.Found(TEXT("routing7-part4"))&&F.InTelexTray(FS47Predecessor::Part4Doc()))){S.Stage=12;S.Since=S.Age;return;}
   if(S.Next==6){S.Stage=6;return;}
   Finish(true,TEXT("stays: assessed, told by post, read, the station's finale, ROUTING 7, the credits and Continue"));return;
+ }
+ if(S.Stage==12)
+ {
+  // TOM-1127-23 (s47.story.Part4After): back in the game after Continue, ROUTING 7's point 4 on the telex the morning after the roll,
+  // torn off as a player does; then on as before (the notice runs out, or done).
+  if(F.TelexReady()){F.TearOffTelex();M->UI->Close(true);S.Hold=.5;return;}
+  const bool bSent=P.Found(TEXT("routing7-part4"));
+  if(bSent&&!F.OnTelex(FS47Predecessor::Part4Doc()))
+  {
+   if(!Check(P.CreditsDay>0&&F.Day()>P.CreditsDay&&F.InTelexTray(FS47Predecessor::Part4Doc())&&P.Found(TEXT("end-credits"))&&!P.CreditsRolling(),
+    TEXT("TOM-1127-23: ROUTING 7's point 4 came the morning after the credits, after Continue, and is torn off")))return;
+   if(M->ModalOpen())M->UI->Close(true);
+   S.Stage=11;S.Hold=1;return;
+  }
+  if(S.Age-S.Since>400){Finish(false,FString::Printf(TEXT("ROUTING 7's point 4 was never torn off after the credits (day %d, credits day %d, %d on the machine)"),F.Day(),P.CreditsDay,F.TelexWaiting()));return;}
+  if(bSent||F.TelexWaiting()>0){if(M->ModalOpen())M->UI->Close(true);S.Hold=1;return;}
+  if(F.Day()>P.CreditsDay+2){Finish(false,FString::Printf(TEXT("ROUTING 7's point 4 did not come after the credits seen on day %d"),P.CreditsDay));return;}
+  if(!F.TestAdvance(3*3600.)){S.Hold=1;return;}
+  M->UI->Close(true);S.Hold=2.6;return;
  }
 }

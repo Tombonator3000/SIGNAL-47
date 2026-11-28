@@ -57,6 +57,7 @@ public:
  // on the game's night and hour, where the night's own rules run. Refused, the caller's meeting ends as a scare, nobody taken.
  // WEEK-CURVE-20261122 (S47WeekCurve.h, s47.loop.WeekCurveGates, 1 by default since 22 Nov 20:50): out in the county from night 8, under a roof or at
  // SARO from night 15; such a refusal owes the night its relief (FS47Calm::OweRelief).
+ // PROOF-1 / TOM-1127-23 (s47.loop.TakenRest, 2 by default; 4 = the old rest): after a taking on night T the gate refuses T and T+1.
  // GateSession: a test's session in place of the game's; GateAsked and GateRefused count the questions (the self-test's proof).
  // WEEKCASE-E-20261127 (s47.loop.WeekCaseEarlyTake, 1 by default; Tom 27 Nov): while the week's case holds the ground (FS47WeekCase::HoldsGround,
  // phases one to three) a taking is let by the night-8 and roof gates above, so that outcome E (the case's «taken», night 5 at the shed) can

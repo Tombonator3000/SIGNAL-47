@@ -14,7 +14,9 @@ struct SIGNAL47_API FS47NightRhythm
  // 0 on the first night, about .33 on the third, .75 on the eighth. It only ever grows.
  static double Growth(int32 Night){return 1.-FMath::Exp(-FMath::Max(0,Night-1)/5.);}
  // Fully calm: no bodies, no lights, no second calls that lead anywhere. Never two running, none before the third night.
- static bool Quiet(int32 Seed,int32 Night){return RawQuiet(Seed,Night)&&!RawQuiet(Seed,Night-1);}
+ // TOM-1127-23 (review): a fixed big night (s47.story.BigNightFixed: 13, 16, 25) is never calm (BigFixedNotCalm, S47BigNight.cpp).
+ static bool Quiet(int32 Seed,int32 Night){return RawQuiet(Seed,Night)&&!RawQuiet(Seed,Night-1)&&!BigFixedNotCalm(Night);}
+ static bool BigFixedNotCalm(int32 Night);
  // Hours past midnight when bodies can start: late at first, earlier as the nights go on, and earlier for someone already taken.
  // Never before the night's full tier (S47NightTiers, Tom 9 November): two in the morning, one in the fourth week.
  static double StartHour(int32 Seed,int32 Night,int32 TimesTaken=0)
