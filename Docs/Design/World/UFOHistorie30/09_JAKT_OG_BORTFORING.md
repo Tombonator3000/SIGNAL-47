@@ -143,7 +143,7 @@ Hvert tegn har et flagg:
 | `taught:over` | Natt 17 (Darlene morgen 18 hvis spilleren tar telefonen, ellers Dale natt 19). Virker fra natt 18 | Lyset står over |
 
 - Lærenatta for et tegn tar ingen: natt 6, 9 og 10 (og 11 i AGAIN-versjonen) blir skremsel eller tapt utstyr.
-- Lyset i vinduet natt 15 er et annet bilde enn «lyset står over». Det flytter seg fra vindu til vindu, 20 s per vindu, og senker seg aldri. Det er varselet, ikke et tegn porten bruker.
+- Lyset i vinduet natt 15 er et annet bilde enn «lyset står over». Det står 70 aktive sekunder ved kontrollromsvinduet og ca. 20 aktive sekunder ved hvert av de neste. Det senker seg aldri. Det er varselet, ikke et tegn porten bruker.
 - Til `taught:over` virker (natt 18): `Gate` sier nei til `BeginOver` på spilleren, `figure_near` ender uten lys over (den bleke går inn i mørket, lykta blafrer), og ingen scene viser lyset stå over spilleren.
 - Uten et lært tegn blir møtet en skremsel med en pris: lykta blir liggende, eller siste ramme på filmen er svart (gameplay-r2).
 - Hver fare nattekstene skriver, må kunne slå til under porten. Står det en fare i en scene, står tegnet i samme møte også (natt 8 den andre drukningen fra kl. 23:00, natt 13 dronen som melder igjen ved vasket eller over tunet etter 23:00, natt 16 suset 23:40, natt 19 suset 02:50, natt 22 lyset over rom 6 (stillheten og lyset ovenfra), natt 23 suset ved arkivdøra, natt 25 drukningen i bilen, natt 26 og 29 tonen, natt 28 dronen som melder, natt 30 suset ved arkivdøra og lyset over taket).
@@ -160,7 +160,7 @@ Tatt natt T gir nei natt T og T+1 [K på HEAD: `s47.loop.TakenRest 4`, `P/S47Tak
 | 8 | 9 | 10 | Natt 9 er lærenatt og tar ingen uansett. Prisen: når den lille spilleren, river den kameraet ut av hånda, og de tre siste rammene er tåket |
 | 11 | 12 | 13 | Kirka tar ingen under tak før natt 15 uansett. Prisen: den sene tonen koster filmen (siste ramme svart) |
 | 12 | 13 | 14 | Den bleke ved vasket og gjerdet tar ingen. Prisen: lyskasterne på tunet slukker når den står ved gjerdet, og bildet av den er svart |
-| 13 | 14 | 15 | Prisen per spor: låsen: servicedøra glir opp 02:41 uansett, og låsen er ufikset til natt 23. Linjehytta: lykta blir liggende ved hytta (hentes dagen etter) |
+| 13 | 14 | 15 | Prisen per spor: låsen: servicedøra glir opp 02:41 og den nye låsen blir ødelagt. Det endrer dørtilstanden, mens utført arbeid fortsatt styrer AGAIN-sporet. Linjehytta: lykta blir liggende ved hytta (hentes dagen etter) |
 | 14 | 15 | 16 | Lyset i vinduet og den høye på tunet som vanlig, men lyset slipper. Prisen: ble spilleren sett, tar den høye fra permen: om morgenen ligger én original ute på tunet, våt av duggen og ødelagt. Teller ikke mot Stays eller KnowsEnough |
 | 15 | 16 | 17 | Ingen bortføring. Prisen: én original mangler. Beholdt: permen er lukket som før, men lampa over pulten er slukket, og den øverste lomma er tom. Sendt: MORNING SLIP «ONE ORIGINAL NOT RECEIVED · $40 withheld». Teller ikke mot Stays eller KnowsEnough. (17 er stengt uansett) |
 | 16 | 17 | 18 | Natt 17 er stengt for spilleren uansett. Griper spilleren inn, er prisen filmen, som for alle |
@@ -259,7 +259,7 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 - **Varsel:**
   - Strømmen synker (lysrørene summer lavere).
   - Printeren skriver av seg selv (`printer_line` [K], i løkke [S]). Første linje viser klokkeslettet lyset kom til vindu 2: «HH:MM · WINDOW 2 · LAMP».
-  - Et lys står utenfor kontrollromsvinduet i 20 s og flytter seg til neste vindu. Det senker seg aldri. Det er ikke «lyset står over».
+  - Lyset står utenfor kontrollromsvinduet fra +20 til +90 aktive sekunder, og flytter seg så til neste vindu. Det senker seg aldri. Det er ikke «lyset står over».
   - GLANCE 7: servicedøra står åpen i enden av gangen. Spilleren så natt 14 at låsen var slitt.
 - **Hvordan de søker:**
   - Den høye står på tunet og holder posisjon. Den venter på en åpning [K: ALIENPROFILER]. Tonen kommer når den kommer.
@@ -318,8 +318,8 @@ Samme figur skal aldri skremme likt to ganger [NY-M, S: 10 #27, stigen som data]
 - **Sikten:** den bleke synes i måne- og stjernelys på 30 m. Stirringen virker uten lykt innenfor det. Lykta gjør bare at den ser spilleren tilbake.
 - **Hvordan de søker:** lykta treffer den bleke, og den går ikke. Raspen stopper, og den står stille (stigen, trinn 4). Kl. 03:10 ringer telefonen på OPS-pulten, med ryggen mot vinduet. Spilleren må snu seg for å svare. Når spilleren snur seg tilbake, står den bleke ved gjerdet, halvveis nærmere. Det er stirreregelen, lært i det sekundet spilleren ser bort [K: `H/S47Stare.h`; kodebehov 10 #59].
 - **Dale ringer 03:10** uten oppdrag (03:10 er et bevisst motiv: Dales time, da Reyes ringte ham siste gang, [07](07_NETTER_21-30.md#natt-27-båndet)): «Read me the sky. What do you see.» Spilleren snur seg mot vinduet. «Good. Nothing is good.» Han hører ikke at spilleren ikke svarer. Han blir på linja ett minutt til [F, 10 #19]. Reserven for `taught:over` er Dale kl. 21:00 samme kveld, og den står bare i [06](06_NETTER_11-20.md#natt-19-du-er-neste).
-- **Inne er stedet å lære stirreregelen trygt:** den som blir inne, får Dales samtale 03:10 i telefonen, ser bort fra vinduet og ser den bleke nærmere når de ser tilbake. LEARNED-raden «LEARNED: it comes when you look away» kommer for begge. Den som er ute, lærer den med en pris.
-- **Risikoen, én gang:** porten er åpen natt 19 hvis spilleren ikke ble tatt natt 18, og bare etter suset 02:50. Inne er forberedelsen nattas arbeid: lyset av, dørene låst, permen flyttet (én NOW-rad tennes med alarmen kl. 02:30, med tre avkryssinger i blyant). Forberedelsen og reparasjonen trenger samme vindu, 02:30–02:50, så spilleren får bare én. Kortet er «SARO CONTROL ROOM · 02:30 · prepare the room», og alarmen 02:30 tenner lysene og åpner servicedøra, så forberedelser gjort før teller ikke. Reparasjonen av antenne 4 (ferdig eller halvferdig fra natt 16) er valgfri og er nattas fare (feilen kan spores fra 02:30, når nattsveipet går): spilleren må vende seg mot skålen for å jobbe, og hver gang de ser bort fra den bleke, er den nærmere. Tre arbeidsrunder gir ferdig skål. Ved 5 m tar den bleke verktøykassa, og skålen er tapt for natta. Avbrutt reparasjon gir standing ned og en drone over bilen natt 20 (trinnet opp). Verktøykassa trengs igjen natt 26 for å starte strømmen i driftsbygget. Uten den må spilleren bruke reservebryteren i hovedbygget, som ligger lengre unna.
+- **Inne er stedet å lære stirreregelen trygt:** den som blir inne, får Dales samtale 03:10 i telefonen, ser bort fra vinduet og ser den bleke nærmere når de ser tilbake. LEARNED-raden «LEARNED: it comes when you look away» kommer når spilleren ser at den bleke har flyttet seg etter at de så bort. Den som er ute, lærer den med en pris.
+- **Risikoen, én gang:** porten er åpen natt 19 hvis spilleren ikke ble tatt natt 18, og bare etter suset 02:50. Inne er forberedelsen nattas arbeid: lyset av, dørene låst, permen flyttet (én NOW-rad tennes med alarmen kl. 02:30, med tre avkryssinger i blyant). Forberedelse og full feilsøking bruker samme vindu, 02:30–02:50. Selve reparasjonen gjøres etter suset fra kl. 02:50 dersom feilsøkingen er ferdig. Kortet er «SARO CONTROL ROOM · 02:30 · prepare the room», og alarmen 02:30 tenner lysene og åpner servicedøra, så forberedelser gjort før teller ikke. Reparasjonen av antenne 4 (ferdig eller halvferdig fra natt 16) er valgfri og er nattas fare (feilen spores fra 02:30, og reparasjonen krever at feilsøkingen er ferdig): spilleren må vende seg mot skålen for å jobbe, og hver gang de ser bort fra den bleke, er den nærmere. Tre arbeidsrunder gir ferdig skål. Ved 5 m tar den bleke verktøykassa, og skålen er tapt for natta. Avbrutt reparasjon gir standing ned og en drone over bilen natt 20 (trinnet opp). Verktøykassa trengs igjen natt 26 for å starte strømmen i driftsbygget. Uten den må spilleren bruke reservebryteren i hovedbygget, som ligger lengre unna.
 - **Følger:** forberedelsen virker natt 20, og spilleren ser at den virker, også den som blir inne: låst dør gjør at håndtaket ikke rører seg, ulåst dør prøves én gang. Lys av gjør at lyset går forbi vinduet.
 - **Hvorfor det virker:** spilleren kjenner tegnene fordi de så dem i går hos en annen. Det er Toms regel 1.
 
@@ -514,7 +514,7 @@ Tallene under er for dem som bygger og prøver. De står aldri på skjermen, og 
 | Lyset står over før det går | 20 s, går etter 60–90 s | 17, 20, 24 |
 | Bilen starter ikke under lyset | 10 s | 20 |
 | Vegg innen rekkevidde | Innen 40 m på hvert sted natt 20 | 20 |
-| Lyset i vinduet natt 15 | 20 s per vindu; den høye går etter 3–5 min i mørke og stillhet | 15 |
+| Lyset i vinduet natt 15 | 70 aktive sekunder ved det første vinduet, ca. 20 ved hvert av de neste. Den høye går etter 3–5 min i mørke og stillhet | 15 |
 | Vekking fra søvn fra natt 15 | 20–40 s varsel | 15– |
 | «Noen har vært her» | Første inngang fra 20:10 med posten, eller etter minst 20 min borte. Etter 40 min vises også loggboka. Store natt-varianten flytter det til natt 4 | 3–4 |
 | Stirreregelen | Aldri nærmere enn 5 m. Natt 19: tre arbeidsrunder på skålen, verktøykassa tas ved 5 m | 19– |
