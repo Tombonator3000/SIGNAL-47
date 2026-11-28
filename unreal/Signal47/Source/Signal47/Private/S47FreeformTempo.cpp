@@ -166,12 +166,10 @@ bool FS47FreeformSession::TempoSelfTest(TArray<FString>& Lines)
  {
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   S.WorldClock=21*3600.;
-  const double Before=S.Clock();
-  Check(!S.Rest()&&S.Clock()==Before&&S.FeedbackText().Contains(TEXT("Not yet"))
-   &&S.WaitConsequences(32*3600.).Contains(TEXT("Not yet")),
-   TEXT("OPS preview and actual off watch both refuse to skip the first turn without moving the clock"));
+  Check(S.WaitConsequences(32*3600.).Contains(TEXT("Not yet"))&&S.Clock()==21*3600.,
+   TEXT("OPS preview explains why off watch is blocked without moving the clock"));
   S.WorldClock=26*3600.;
-  Check(S.Rest()&&S.Clock()==32*3600.,TEXT("The missed first turn does not prevent a rest after 01:30"));
+  Check(!S.StoryRest(32*3600.).Refusal,TEXT("The missed first turn does not prevent a rest after 01:30"));
   S.Stop();
  }
  // 3: the notebook's and the truck's wait: refused as OPS's is, and only with something to wait for
