@@ -150,7 +150,7 @@ Hvert tegn har et flagg:
 
 ### Hvile
 
-Tatt natt T gir nei natt T og T+1 [K på HEAD: `s47.loop.TakenRest 4`, `P/S47Taken.cpp:68`; branchen `claude/story-code1-20261127`: standard 2 og selvtesten `RestRefuses(2,14,14)`, `RestRefuses(2,14,15)`, `!RestRefuses(2,14,16)`, Tom 27. nov]. Porten er åpen igjen natt T+2. Når porten hviler, spilles nattas scene likevel, med samme varsel og ruter, men lyset slipper til slutt. Det er lettelsen. **Hvilen stenger bare selve bortføringen. Skremselen koster alltid noe**, og prisen står på hver rad. Spilleren får aldri vite at porten hviler.
+Tatt natt T gir nei natt T og T+1 [K i 0.9.231: `s47.loop.TakenRest` har standard 2 i `P/S47Taken.cpp`. Selvtesten dekker T, T+1 og T+2.]. Porten er åpen igjen natt T+2. Når porten hviler, spilles nattas scene likevel, med samme varsel og ruter, men lyset slipper til slutt. Det er lettelsen. **Hvilen stenger bare selve bortføringen. Skremselen koster alltid noe**, og prisen står på hver rad. Spilleren får aldri vite at porten hviler.
 
 **Dette er den eneste hviletabellen.** 05–07 lenker hit, og hver natt som kan bli hvilenatt, har én linje «Hviler porten (tatt natt T)» som sier det samme som raden.
 

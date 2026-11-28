@@ -1,10 +1,18 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 21. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 29. november 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Installert 29. november kl. 00:27 (d231), versjon 0.9.231
+
+Pakkegrunnlag `3f3b8340e`. Editor- og Linux-bygg besto, med 8 651 selvtestsjekker og Vulkan-røyktest av både kandidaten og installasjonen. Kvitteringen bekrefter at 201 lagringsfiler var identiske før og etter installasjonen. Tilbakeføringspakken er d230.
+
+- Hvilen etter bortføring gjelder bortføringsnatta og natta etter. Runde 1–3 av store natt er lagt til natt 13, 16 og 25 i nye spill. For eldre lagringer som er forbi en runde, bevares det opprinnelige vinduet.
+- Månedsprøven passerte 30 sjekker i den samme spillkoden etter at testdriveren ble rettet (`247ba8eb4`). ROUTING 7 kom på dag 16, rulleteksten på dag 31, og punkt 4 på telex dag 32 etter Continue.
+- [30-nattershistorien](../Design/World/UFOHistorie30/README.md) er revidert etter Claudes kritikerrunde 11. De nye manusvalgene har egne byggebehov og prøver i kontrollarket.
 
 ## Installert 27. november kl. 13:50 (d230), versjon 0.9.230
 
