@@ -8,13 +8,10 @@ struct FS47View;
 class FS47ShedGlow;
 
 // WEEKLY-CASE-20261109, week one, "the shed" (Docs/Research/Gameplay/UKESAKER_2026-11-09.md, patch 1 of 6: the owner, the gate and way
-// out A). Freeform only. One authored case a week; the first comes two nights after the first big night (FS47Happenings::BigPlan: the
-// second or third night, so this is the fourth or fifth), after two in the morning, at the Alderete place's feed shed. Tom has not yet
-// answered the document's three questions; until he does, its defaults hold: nights four to five, a shadow and fingers before a whole
-// arm, and the truck's cab is safe in week one.
+// out A). Freeform only. With the story spine the first case is at Alderete's feed shed on night 5, after 02:00. The day 4 hook
+// sends the player to the locked shed in daylight. A case already heard or entered on the old schedule keeps its saved night.
 //
-//   Hook    the morning after the big night, from half past eight, Dale on the walkie: something on the farm's bearing has been
-//           chewing his signal, tomorrow night he thinks (his slip by the phone without a set to hear him).
+//   Hook    day 4 with the story spine, otherwise the morning after the big night. From 08:30, Dale on the walkie or a slip by the phone.
 //   Day     the case's own day, until ten to two that night (the shed by daylight is patch 2); the case's own evening, the night's
 //           one bearing slip points at the farm (FS47Places::PointAt, the Director's one pointing-out a night).
 //   Night   from 01:50: Dale, "It's there again. Same bearing." The case waits for the player to come to the farm after two.
@@ -48,6 +45,7 @@ public:
  // The night of the hour (FS47Happenings::NightHour: 8 to 32, past midnight 24 and over).
  static constexpr double DaleHookAt=8.5,DaleHookUntil=18.,SlipFrom=19.,SlipUntil=25.5,NightCallAt=25.+50./60.,NightCallUntil=26.5;
  static constexpr double ArriveFrom=26.,ArriveBy=28.,LastHour=29.;
+ static constexpr int32 StoryCaseNight=5;
  // Story's dark minute, and the first minute after it the escalation may start in.
  static constexpr double StoryFrom=26.+20./60.,StoryTo=26.+40./60.,AfterStory=26.+41./60.;
  // Seconds of play (at the night's pace), from the arrival.
@@ -63,6 +61,7 @@ public:
   // WEEK3-CASE-20261117 (S47WeekCasePost.h): the same machine run again in week three at another place, with its own hours: Dale's
   // call, its window and the first hour it may begin on arrival. The shed keeps these.
   double CallAt=NightCallAt,CallUntil=NightCallUntil,ArriveAt=ArriveFrom;
+  bool bStorySchedule=false;
  };
  // From the seed and the big night's night: two nights after it; none when the big night has not come or never will.
  static FPlan PlanFor(int32 Seed,int32 BigNight);
@@ -77,6 +76,7 @@ public:
   int32 CaseNight=0;
   double Age=0,CaseAge=0;  // seconds of play in this phase, and since the arrival
   bool bDaleHook=false,bSlip=false,bNightCall=false,bMorning=false; // what has been said or given (the world's part done)
+  bool bDayPrepared=false;  // tried the padlock during the story's day 4 visit
   bool bSettled=true;      // Out: the outcome is final (false while the player is still at the farm after the search)
   bool bForced=false;      // F10's: the hours do not hold it back
   bool bHeldForStory=false;
@@ -88,7 +88,7 @@ public:
  static constexpr int32 BrokenNights=6;
  // Patch 2: the door as the case has it now (open before its day, locked from its day to the breach, broken the rest of the week),
  // and what is going on behind it (rattling in phase one, kicks in phase two).
- static FS47FarmShedDoor::EState DoorFor(const FState& S,int32 Night);
+ static FS47FarmShedDoor::EState DoorFor(const FState& S,int32 Night,bool bStorySchedule=false);
  static FS47FarmShedDoor::EMood MoodFor(EPhase P);
  struct FIn
  {
@@ -209,6 +209,11 @@ public:
  EPhase Phase() const{return S.Phase;}
  EOutcome Outcome() const{return S.Outcome;}
  int32 CaseNight() const{return S.CaseNight;}
+ // Upcoming scheduled shed arrival, with travel time and a margin from SARO. Negative when its card does not apply.
+ double RestWakeClock() const;
+ bool DayPreparationOpen() const;
+ bool DayPrepared() const{return S.bDayPrepared;}
+ bool NightArrivalOpen() const;
  FString StateText() const;
  double PhaseAge() const{return S.Age;}
  // Patch 3: the cab as the case has it (F10, the log).
@@ -263,6 +268,8 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
+ FPlan CurrentPlan() const;
+ static FPlan PlanForState(int32 Seed,int32 BigNight,const FState& State,bool bStorySchedule);
  FState S;
  FState DevBefore;bool bDevBefore=false;
  TSharedPtr<uint8> Alive=MakeShared<uint8>(0);

@@ -126,6 +126,7 @@ namespace S47Tension
  // before a night beat the player must feel: the night-1 turn of the array at 00:41 and a night's array burst (FS47Happenings::
  // MustFeelBetween). The drives are heard running outside (FS47Audio::StartMotors), a toast says so, and the beat plays live; the
  // player may lie down again. Never for a background thing, at most BeatWakesPerNight a night. 0: rests as before.
+ SIGNAL47_API bool NightSpineOn();
  SIGNAL47_API bool WakeForBeatOn();
  inline constexpr int32 BeatWakesPerNight=2;
  inline constexpr double BeatWakeLeadS=45.;  // game seconds before the beat (a few real seconds at the night's pace)

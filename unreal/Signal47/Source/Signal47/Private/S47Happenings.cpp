@@ -152,6 +152,11 @@ namespace S47Hap
  double HourOf(double Clock){return FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;}
  // Due: from its hour until it is gone, and never after six. Stale: in the night's own hours, an hour past its time.
  bool DueAt(double H,double From,double Until){return H>=From&&H<FMath::Min(30.,Until);}
+ const TCHAR* SpineLeadId(int32 Night)
+ {
+  if(!S47Tension::NightSpineOn())return nullptr;
+  return Night==6?TEXT("landing"):Night==7?TEXT("road_glimpse"):nullptr;
+ }
  bool StaleAt(double H,double From){return H>=19&&H<29.5&&H>=From+1.;}
  FString ClockText(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),86400.));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
  FString Compass(double Az)
@@ -1943,6 +1948,11 @@ void FS47Happenings::DrawLead(int32 Night)
  // Loaded with tonight's: kept as it was drawn (a slip may have pointed there already).
  if(LeadNow.IsSet()&&LeadNow.Night==Night&&F&&F->EventPlaces&&F->EventPlaces->Find(LeadNow.Place)&&(LeadNow.bPointed||Plan.Contains(LeadNow.Kind)))return;
  LeadNow=FLead();
+ if(Night==6&&S47Hap::SpineLeadId(Night))
+ {
+  const FSpot Spot=SpineLandingSpot();
+  if(Spot.bSet){LeadNow.Night=Night;LeadNow.Kind=TEXT("landing");LeadNow.Place=Spot.Place;return;}
+ }
  // NIGHT-20261110: a kind still in its cooldown (or too early in the month) cannot start tonight, so it is no lead: 8 of 11 leads
  // in the 17-night run pointed at something the rhythm then never let begin.
  TMap<FString,double> Can=Plan;
@@ -2898,6 +2908,7 @@ FString FS47Happenings::PickStandIn(const TArray<FString>& Order,uint32 Sit,cons
 }
 void FS47Happenings::PlanTonight(int32 Night)
 {
+ if(PlanNight==Night-1)LeaveMissedSpineTrace(PlanNight);
  LogLapsed(); // SUBSTITUTE-20261127: what last night drew and never started, and why
  LastNo.Reset();SwapSaid.Reset();
  CloseTally(Night);
@@ -2920,6 +2931,8 @@ void FS47Happenings::PlanTonight(int32 Night)
  // A calm night has no lights, no bodies and no calls that lead anywhere (FS47NightRhythm::Quiet).
  const bool bCalm=F->QuietNight(Night);
  DrawPlain(M->Rhythm.Get(),Seed,Night,bCalm,bNoLanding,Plan); // CLOSE-ENCOUNTERS-20261118: the draws by themselves (DrawPlain), as before
+ if(const TCHAR* Lead=S47Hap::SpineLeadId(Night))
+  Plan.Add(Lead,SpineLeadFrom(Night));
  // The night's one danger of these (Tom's critics, 8 November: none of M1's was ever met, and none on foot): a slot at an hour in
  // their hours, kept until five, and taken by the first of them that fits where the player is then. How likely the slot is grows
  // week by week (curve "danger"); which shapes it may take tonight is each one's own per_night. M7: the same slot is the indoor
@@ -3175,6 +3188,8 @@ bool FS47Happenings::Due(const FString& Id) const
  // An hour the night never reaches is a fault, said once, not a draw that quietly never comes.
  if(*From>=30){if(!LateDrawSaid.Contains(Id)){LateDrawSaid.Add(Id);UE_LOG(LogS47Happen,Warning,TEXT("S47: happening %s drawn for an hour the night never reaches (%.2f): it cannot start"),*Id,*From);}return false;}
  const double H=HourOfNight(M->Freeform->Clock());
+ if(const TCHAR* Lead=S47Hap::SpineLeadId(PlanNight);Lead&&Id==Lead)
+  return S47Hap::DueAt(H,SpineLeadFrom(PlanNight),SpineLeadUntil(PlanNight))&&!SpineLeadStarted(PlanNight);
  const int32* Last=LastDays.Find(Id);
  // The night's danger waits in its slot until five for something that fits; the rest have an hour and a half.
  // CHAIN-1-20261109: the lead a slip has pointed at waits as long, so that what the slip said is out there comes to be there.
@@ -3197,6 +3212,17 @@ bool FS47Happenings::Due(const FString& Id) const
  const double Window=IsDanger(Id)||bPromised?DangerUntil:*From+DrawWindow;
  const double Gone=Id==TEXT("array_burst")&&PlanNight==1?FMath::Max(Window,FirstBurstUntil):Window;
  return S47Hap::DueAt(H,Start,Gone+SitHeld.FindRef(Id))&&!(Last&&*Last==M->Freeform->Day());
+}
+bool FS47Happenings::SpineLeadStarted(int32 Night) const
+{
+ const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ if(!Lead)return false;
+ if(Now.Id==Lead&&!Now.bForced&&FS47FreeformSession::NightOf(Now.Clock)==Night)return true;
+ if(LastDays.FindRef(Lead)==Night)return true;
+ return Sites.ContainsByPredicate([Night](const FSite& Site)
+ {
+  return Site.Night==Night&&Site.Kind==(Night==6?TEXT("landing"):TEXT("roadtracks"));
+ });
 }
 bool FS47Happenings::ScenarioHolds() const
 {
@@ -3249,7 +3275,9 @@ bool FS47Happenings::MayStart(const FString& Id)
  if(M&&M->Freeform&&M->Freeform->CrosstalkHolds(Id,PromiseOwnEnd(Id)))return false;
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
- return bFloorTry?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
+ // A scheduled lead may outlive a random draw's cooldown. The rhythm still owns the ground, rest and tiers.
+ const TCHAR* Lead=S47Hap::SpineLeadId(PlanNight);
+ return bFloorTry||(Lead&&Id==Lead)?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
 }
 void FS47Happenings::Say(const FString& Text,double In,float Secs){FSay S;S.Text=Text;S.In=In;S.Secs=Secs;Says.Add(S);}
 void FS47Happenings::StepSays(double Dt)
@@ -3536,10 +3564,15 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
  if(!bForced&&F->InTutorial()){Why=TEXT("the first shift");return false;}
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ const TCHAR* SpineLead=S47Hap::SpineLeadId(Night);
+ const bool bSpine=!bForced&&SpineLead&&Id==SpineLead;
+ if(bSpine&&!Due(Id)){Why=TEXT("outside the lead's window or already played");return false;}
  const bool bGround=!S47Hap::Background(Id);
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.
- if(!bForced&&bGround&&Id!=TEXT("humor")&&(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
+ const bool bRoadToCase=bSpine&&Night==7&&F->WeekCase&&!F->WeekCase->HoldsGround();
+ if(!bForced&&bGround&&Id!=TEXT("humor")&&((!bRoadToCase&&FS47WeekCase::HoldsFarm(M))||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
  // D46-20261110 (D46-11): the event's script may hold it back by its gates (Content/Director/Events/<id>.json); never an F10 start.
  if(!bForced&&!S47EventScript::Allows(M,Id,Why))return false;
  // N1110 (ANIMALS-20261108): out on foot, the animals go first (a covey up all at once, a coyote stopped and staring) and the event follows
@@ -3692,6 +3725,7 @@ void FS47Happenings::Step(double Dt)
  // (SCEN-REDHILL-20261122: and the red light's.)
  if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bYardTest&&!bCe5Test&&!bShadowTest&&!bRedHillTest)
  {
+  LeaveMissedSpineTrace(Night);
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
   // below is held for that long more (SitHeld, Due), one at a time and right after, never two on the ground at once.
@@ -4254,6 +4288,7 @@ void FS47Happenings::StepSwap()
   const uint32 Need=NeedMask(KV.Key);
   if(Need==0||IsDanger(KV.Key)||LastDays.FindRef(KV.Key)==F->Day()||!S47Hap::StaleAt(H,KV.Value)||(Need&Sit))continue;
   if(Night==1&&KV.Key==TEXT("array_burst"))continue; // D45-20261110: the first night's burst waits at SARO (Due), never given away
+  if(const TCHAR* Lead=S47Hap::SpineLeadId(Night);Lead&&KV.Key==Lead)continue;
   if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*KV.Key)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(KV.Value,24.),Night,Ev->bEarly))continue;
   Stale=KV.Key;StaleFrom=KV.Value;break;
  }
@@ -4329,6 +4364,7 @@ bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
  auto* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  if(Night==1&&Id==TEXT("array_burst"))return false; // D45-20261110: the first night's burst waits at SARO, never given away
+ if(const TCHAR* Lead=S47Hap::SpineLeadId(Night);Lead&&Id==Lead)return false;
  // The danger's forewarning lead (dogs_hush, animals_flee, or a slip-promised event) keeps its own indoor path (StepLeadIndoors, LOOP-R10A): not stolen here.
  if(Leads.Contains(Id)||(LeadNow.IsSet()&&LeadNow.Night==Night&&LeadNow.Kind==Id))return false; // M1-WHEREIAM-20261122 review
  const double H=HourOfNight(F->Clock());
@@ -5030,43 +5066,98 @@ bool FS47Happenings::BeginEcho(bool bForced,FString& Why)
 
 // ---------------------------------------------------------------- landing
 namespace S47HapTiers{bool WindowLine(const US47Main* M,const FVector& Feet,const FVector& Fwd,FVector& Out);} // LEAD-FELT-20261110: below
+FS47Happenings::FSpot FS47Happenings::SpineLandingSpot() const
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->EventPlaces)return {};
+ // An existing save may already have sent the player to a different place. Honour that promise.
+ const FString Place=LeadNow.Night==6&&LeadNow.bPointed&&LeadNow.Kind==TEXT("landing")?LeadNow.Place:FString(TEXT("windmill"));
+ const FS47EventPlace* E=F->EventPlaces->Find(Place);
+ return E?FSpot{E->Id,E->Title,E->X,E->Z,true}:FSpot();
+}
+void FS47Happenings::LeaveLandingRing(const FSpot& Spot,int32 Night,int32 SiteSerial,double Clock)
+{
+ auto* F=M->Freeform.Get();
+ const double A=FS47NightRhythm::Roll(F->Seed(),Night,0x4c4e4441u)*2*UE_DOUBLE_PI;
+ const double X=Spot.X+FMath::Cos(A)*45,Z=Spot.Z+FMath::Sin(A)*45;
+ double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ const int32 B=Branches();
+ const double Spread=B>0?FS47Places::SpreadFor(B):40.;
+ const double Err=(FS47NightRhythm::Roll(F->Seed(),Night,0x4c42455au)-.5)*Spread;
+ FSite Ring;Ring.Kind=TEXT("landing");Ring.Place=Spot.Place;Ring.Title=Spot.Title;Ring.Night=Night;Ring.Serial=SiteSerial;
+ Ring.X=X;Ring.Z=Z;Ring.Yaw=A;Ring.Spread=Spread;Ring.Until=Clock+S47Hap::RingLastS;
+ Ring.Az=S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,X,Z)+Err);
+ Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("landing");});
+ Sites.Add(Ring);UsedPlace(Spot.Place,TEXT("landing"));
+}
+void FS47Happenings::LeaveRoadTracks(int32 Night,int32 SiteSerial,double Z,double Off,bool bLow)
+{
+ FSite Track;Track.Kind=TEXT("roadtracks");Track.Variant=bLow?TEXT("low"):TEXT("tall");Track.Title=TEXT("the highway");
+ Track.Night=Night;Track.Serial=SiteSerial;Track.X=Off*6.5;Track.Z=Z;
+ FVector A0,A1;
+ Track.Yaw=WorldOf(Track.X,Z,A0)&&WorldOf(Track.X+Off,Z,A1)?FMath::Atan2(A1.X-A0.X,A1.Z-A0.Z):0.;
+ Track.Until=Night*86400.+20*3600.;
+ Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("roadtracks");});
+ Sites.Add(Track);
+}
+void FS47Happenings::LeaveMissedSpineTrace(int32 Night)
+{
+ const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!Lead||!F||!F->RulesLive()||F->InTutorial()||SpineLeadStarted(Night)||F->Clock()<Night*86400.+6.*3600.)return;
+ if(Night==6)
+ {
+  const FSpot Spot=SpineLandingSpot();
+  if(!Spot.bSet)return;
+  LeaveLandingRing(Spot,Night,++Serial,(Night-1)*86400.+SpineLeadFrom(Night)*3600.);
+ }
+ else
+ {
+  const FS47EventPlace* Turnoff=F->EventPlaces?F->EventPlaces->Find(TEXT("road:turnoff")):nullptr;
+  if(!Turnoff)return;
+  LeaveRoadTracks(Night,++Serial,Turnoff->Z,-1.,true);
+ }
+ // Only the site is left. StepSites records an observation when the player actually finds it.
+ LastDays.Add(Lead,Night);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: %s missed; a trace remains"),Night,Lead);
+ M->RequestAutosave();
+}
 bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
 {
  auto* F=M->Freeform.Get();
  const bool bAtSaro=M->Web->Area()==TEXT("saro");
+ const bool bSpine=!bForced&&S47Hap::SpineLeadId(FS47FreeformSession::NightOf(F->Clock()))&&F->Day()==6;
  // ANYWHERE-20261108: indoors away from the array it can still come, when somebody out there can call it in (CallInLanding).
  const bool bCalled=S47Hap::ECallBy(CallNow())!=S47Hap::ECallBy::None;
  if(!bForced&&!Outdoors()&&!bAtSaro&&!bCalled){Why=TEXT("indoors, away from the array, and nothing to hear it called in on");return false;}
  // Nearer as the weeks go: past the low ground at first, then in plain sight from where the player stands.
  const FS47PlaceNeed Need=S47Hap::LandingNeed(NearK,bForced);
- FSpot S=Where(TEXT("landing"),uint32(Need.All),uint32(Need.Any),uint32(Need.Not),Need.MinM,Need.MaxM,Need.FarShare,Serial);
+ FSpot S=bSpine?SpineLandingSpot():Where(TEXT("landing"),uint32(Need.All),uint32(Need.Any),uint32(Need.Not),Need.MinM,Need.MaxM,Need.FarShare,Serial);
  if(!S.bSet){Why=TEXT("no open ground for it");return false;}
+ if(bSpine)
+ {
+  double SaroX=0,SaroZ=0,Px=0,Pz=0;
+  S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+  const bool bAtYard=PlayerRoad(Px,Pz)&&FVector2D(Px-SaroX,Pz-SaroZ).SizeSquared()<=FMath::Square(150.);
+  const bool bNearLanding=Outdoors()&&FVector2D(Px-S.X,Pz-S.Z).SizeSquared()<=FMath::Square(650.);
+  if(!bAtYard&&!bNearLanding){Why=TEXT("waiting at SARO or near the landing");return false;}
+ }
  if(!bForced&&!MayStart(TEXT("landing"))){Why=TEXT("the rhythm says not now");return false;}
- if(!bForced&&F->BigThingToday()){Why=TEXT("one big thing a night: another has played");return false;} // N1110 (pace, critic 3)
+ if(!bForced&&!bSpine&&F->BigThingToday()){Why=TEXT("one big thing a night: another has played");return false;} // N1110 (pace, critic 3)
  if(!Prop(TEXT("lander"))){Why=TEXT("nothing to draw it with");return false;}
  // On open ground a little off the place's own point, never on top of a building.
- const double A=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x4c4e4441u)*2*UE_DOUBLE_PI;
- const double X=S.X+FMath::Cos(A)*45,Z=S.Z+FMath::Sin(A)*45;
+ LeaveLandingRing(S,F->Day(),Serial+1,F->Clock());
+ const FSite& Ring=Sites.Last();
  // Ten seconds of warning (StepLanding), then twenty coming down, a pulse, and out.
- Now=FActive();Now.Id=TEXT("landing");Now.Place=S.Place;Now.Title=S.Title;Now.X=X;Now.Z=Z;Now.Len=S47Hap::LandingLen;Now.bForced=bForced;Now.Serial=Serial+1;Now.Clock=F->Clock();
+ Now=FActive();Now.Id=TEXT("landing");Now.Place=S.Place;Now.Title=S.Title;Now.X=Ring.X;Now.Z=Ring.Z;Now.Yaw=Ring.Az;Now.Len=S47Hap::LandingLen;Now.bForced=bForced;Now.Serial=Serial+1;Now.Clock=F->Clock();
+ if(bSpine)Now.Variant=TEXT("spine_n06");
  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
  // LEAD-FELT-20261110: where a slip has pointed tonight it sits lit on the ground a while after (StepLanding), long enough to get there.
- if(!bForced&&LeadNow.bPointed&&LeadNow.Kind==TEXT("landing")&&LeadNow.Night==FS47FreeformSession::NightOf(F->Clock())&&!S.Place.IsEmpty()&&S.Place==LeadNow.Place)
+ if(bSpine||(!bForced&&LeadNow.bPointed&&LeadNow.Kind==TEXT("landing")&&LeadNow.Night==FS47FreeformSession::NightOf(F->Clock())&&!S.Place.IsEmpty()&&S.Place==LeadNow.Place))
  {
-  Now.Len+=S47Hap::LeadSit(FVector2D::Distance(FVector2D(SaroX,SaroZ),FVector2D(X,Z)));
+  Now.Len+=S47Hap::LeadSit(FVector2D::Distance(FVector2D(SaroX,SaroZ),FVector2D(Ring.X,Ring.Z)));
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at the place a slip pointed to: it sits on the ground %.0f s after it comes down"),Now.Len-S47Hap::LandingLen);
  }
- // Without mended branches the array still logs it, only wide.
- const int32 B=Branches();
- const double Spread=B>0?FS47Places::SpreadFor(B):40.;
- const double Err=(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x4c42455au)-.5)*Spread;
- FSite R;R.Kind=TEXT("landing");R.Place=S.Place;R.Title=S.Title;R.Night=F->Day();R.Serial=Serial+1;R.X=X;R.Z=Z;R.Yaw=A;R.Spread=Spread;
- // Its bearing now, kept (and saved) at once; on the map only once it is known: seen, logged, talked of or found.
- R.Az=S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,X,Z)+Err);R.bKnown=false;R.Until=F->Clock()+S47Hap::RingLastS; // (D45-20261110: so Until-RingLastS is when it came down)
- Now.Yaw=R.Az;
- // One ring at a time: the older one is weathered away when new lights come down.
- Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("landing");});
- Sites.Add(R);UsedPlace(S.Place,TEXT("landing"));
  return true;
 }
 void FS47Happenings::StepLanding(double Dt)
@@ -5079,6 +5170,8 @@ void FS47Happenings::StepLanding(double Dt)
  if(Now.Stage==0&&Now.Age>1.5)
  {
   Now.Stage=1;
+  if(Now.Variant==TEXT("spine_n06")&&M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche"))
+   M->CarRadio->Carrier(7.);
   S47HapOmen::Forewarn(M,TEXT("happen:landing_warning"),Eye(),bHere?&Ground:nullptr,160,.5,60);
   if(A&&bHere)A->Far(TEXT("dog1"),Ground+FVector(40,2,-30),.25f,.95f);
   {FS47EventCtx Quiet;S47EventScript::Play(M,TEXT("landing_warning"),Quiet);} // N1110-5: the hum, the thought, the gear and Dale are its script's
@@ -6091,7 +6184,9 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Ask(TEXT("road_glimpse")))return No(TEXT("the rhythm says not now"));
   // SCEN-CATTLEGUARD-20261121: the cattle guard's own (bGuardStart, StepCattleGuard): the low one, at the place, slower, stopping on
   // the crown, always leaving its prints, from its side of the road.
-  S47RoadGlimpse::FPlan Way=S47RoadGlimpse::PlanFor(F->Seed(),FS47FreeformSession::NightOf(Clock),Speed,[](const TCHAR* Path){return S47Hap::Exists(Path);},bGuardStart?FString(TEXT("crawler")):Variant);
+  const int32 Night=FS47FreeformSession::NightOf(Clock);
+  const bool bSpine=!bForced&&Night==7&&S47Hap::SpineLeadId(Night);
+  S47RoadGlimpse::FPlan Way=S47RoadGlimpse::PlanFor(F->Seed(),Night,Speed,[](const TCHAR* Path){return S47Hap::Exists(Path);},bGuardStart||bSpine?FString(TEXT("crawler")):Variant);
   if(Way.Id.IsEmpty()||!Prop(TEXT("glimpse_")+Way.Id))return No(TEXT("no figure for it in this build"));
   // Which way the road runs ahead of the truck, road-local (z along the highway): its own heading, measured ten metres on.
   const FS47DriveController* D=M->World->CabDrive();
@@ -6104,6 +6199,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
    // SCEN-READABLE-20261121: out in the near throw keeping pace, the stop on the crown turned to the truck, then off at a bolt.
    Way.PaceM=FS47CattleGuard::PaceM;Way.Look=FS47CattleGuard::LookFor(Speed);Way.Bolt=FS47CattleGuard::Bolt;
   }
+  if(bSpine){Way.bLooks=true;Way.bTracks=true;}
   Arm(TEXT("road_glimpse"),S47RoadGlimpse::CrossSeconds(Way)+.5);
   Glimpse=Way;Now.Variant=Way.Id;Now.X=0;Now.Z=Hz+Dir*(Way.PaceM>0?Way.PaceM:Way.AheadM);Now.Yaw=Dir;Now.Title=TEXT("the highway");
   if(bGuardStart){Now.Place=CattleGuardPlace();UsedPlace(Now.Place,TEXT("road_glimpse"));} // (its place in the log, and weighted down for the draws)
@@ -6598,13 +6694,7 @@ bool FS47Happenings::StepMore(double Dt)
    // Some nights it leaves prints going off the far shoulder, there the next day (StepSites finds them, PlaceSites draws them).
    if(Glimpse.bTracks)
    {
-    const double Off=-Glimpse.Side*Right;
-    FSite S;S.Kind=TEXT("roadtracks");S.Variant=Glimpse.Body==S47RoadGlimpse::EBody::Low?TEXT("low"):TEXT("tall");S.Title=TEXT("the highway");
-    S.Night=F->Day();S.Serial=Now.Serial;S.X=Off*6.5;S.Z=Now.Z;
-    FVector A0,A1;S.Yaw=WorldOf(S.X,S.Z,A0)&&WorldOf(S.X+Off,S.Z,A1)?FMath::Atan2(A1.X-A0.X,A1.Z-A0.Z):0.;
-    // Until eight in the evening of the day after.
-    S.Until=FS47FreeformSession::NightOf(F->Clock())*86400.+20*3600.;
-    Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("roadtracks");});Sites.Add(S);
+    LeaveRoadTracks(FS47FreeformSession::NightOf(Now.Clock),Now.Serial,Now.Z,-Glimpse.Side*Right,Glimpse.Body==S47RoadGlimpse::EBody::Low);
    }
    UE_LOG(LogS47Happen,Display,TEXT("S47: happening road_glimpse (%s) %s, the truck %.0f m off at the end%s"),*Now.Variant,Now.bSeen?TEXT("seen"):TEXT("not seen"),Away,Glimpse.bTracks?TEXT(", prints left on the shoulder"):TEXT(""));
   }

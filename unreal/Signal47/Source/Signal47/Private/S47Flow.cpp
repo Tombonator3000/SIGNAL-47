@@ -18,6 +18,7 @@
 #include "UnrealClient.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
+#include "S47WeekCase.h"
 #include "S47Handling.h"
 #include "S47Breather.h"
 #include "S47TownUse.h"
@@ -132,6 +133,7 @@
 #include "S47LeftGear.h"
 #include "S47Openings.h"
 #include "S47Happenings.h"
+#include "S47Tension.h"
 #include "S47Predecessor.h"
 #include "S47WardReport.h"
 #include "SS47Ending.h"
@@ -1696,6 +1698,20 @@ namespace S47FlowNotebook
 			In.Clock = F.Clock();
 			In.Next = F.HudObjective();
 			In.NextRow = F.ObjectiveRow(); // TASKS-TEN-20261113 (change 2): the row the ladder chose is the note's Next
+			if (F.WeekCase && F.WeekCase->DayPreparationOpen())
+				In.Tasks.Insert({ TEXT("ALDERETE SHED / Try the padlock by 18:00."), F.WeekCase->DayPrepared() }, 0);
+			else if (F.WeekCase && F.WeekCase->NightArrivalOpen())
+				In.Tasks.Insert({ TEXT("ALDERETE SHED / Look around after 02:00."), false }, 0);
+			else if (S47Tension::NightSpineOn() && F.RulesLive() && !F.InTutorial() && F.Happenings)
+			{
+				const int32 Night = FS47FreeformSession::NightOf(In.Clock);
+				const double Hour = FS47Happenings::NightHour(In.Clock);
+				if ((Night == 6 || Night == 7) && Hour < FS47Happenings::SpineLeadUntil(Night) && !F.Happenings->SpineLeadStarted(Night))
+				{
+					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field at 23:00.") : TEXT("COUNTY ROAD / Drive slow after 00:15.");
+					In.Tasks.Insert({ Row, false }, 0);
+				}
+			}
 			// what there is to do besides the objective's step: the film waiting in the lab (AvailableActivities says it only when
 			// nothing comes before it), and with a case's field test in focus the day's work as the HUD would have it unfocused (not
 			// "follow the plan": the plan's own step is on the note with its window)

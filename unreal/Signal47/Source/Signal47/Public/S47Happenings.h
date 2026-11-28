@@ -664,6 +664,10 @@ public:
  // enlarger shows; at 00:41 the dishes turn with the rack's relays and their red lamps blinking as one; at 08:00 the pay slip of the
  // chores, Ward's receipt on the telex and THE REPEATED INTERVAL with its tests on NOW. 0: night 1 exactly as before.
  static bool FirstHourOn();
+ // Authored leads that reuse Happenings in the first week. Hours after midnight stay above 24.
+ static constexpr double SpineLeadFrom(int32 Night){return Night==6?23.:Night==7?24.25:-1.;}
+ static constexpr double SpineLeadUntil(int32 Night){return Night==6?27.5:Night==7?26.:-1.;}
+ bool SpineLeadStarted(int32 Night) const;
  // Each beat of it, for the log and the game test (-S47FirstHourTest): "S47: first hour: <id> at HH:MM <heard|seen|text>". Not saved.
  enum class EFirstHow:uint8{Heard,Seen,Text};
  struct FFirstHourRec{FString Id;double Clock=0;EFirstHow How=EFirstHow::Text;};
@@ -1028,6 +1032,10 @@ private:
  bool BeginStranded(const FString& Variant,bool bForced,FString& Why);
  bool BeginEcho(bool bForced,FString& Why);
  bool BeginLanding(bool bForced,FString& Why);
+ FSpot SpineLandingSpot() const;
+ void LeaveLandingRing(const FSpot& Spot,int32 Night,int32 SiteSerial,double Clock);
+ void LeaveRoadTracks(int32 Night,int32 SiteSerial,double Z,double Off,bool bLow);
+ void LeaveMissedSpineTrace(int32 Night);
  // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
  // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
  bool CallInLanding(FSite& R);

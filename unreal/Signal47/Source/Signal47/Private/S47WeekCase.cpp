@@ -23,6 +23,7 @@
 #include "S47ShedSound.h"
 #include "S47ScriptPlayer.h"
 #include "S47Taken.h"
+#include "S47Tension.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -56,11 +57,24 @@ namespace S47Week
   TEXT("One more thing. Since the dishes went over by themselves, something on the bearing past the Alderete place is chewing my signal."),
   TEXT("The last nights, a little after two, for a few minutes. Tomorrow night, I think. Where and when I can tell you. What, I cannot. Out.")};
  // D45-20261110: the slip is paper (no clip says it), so it reads as a note now, not a riddle; Dale stays stiff, no contractions.
+ const TCHAR* const HookPrep=TEXT("Have a look at the feed shed in daylight. The one with the chain.");
  const TCHAR* const HookSlipWords=TEXT("\"Something out past the Alderete place is chewing up my signal, a little after two in the morning. It will be back tomorrow night, I think. I can tell you where and when. I cannot tell you what it is. D.\"");
  // Under the big night's slip when there is one, else a slip of its own.
- FString HookSlip(bool bSecond)
+ FString HookSlip(bool bSecond,bool bPreparation=false)
  {
-  return FString(bSecond?TEXT("A second slip under the first, the same hard hand: "):TEXT("A slip by the phone, in a hard square hand: "))+HookSlipWords;
+  FString Words=HookSlipWords;
+  if(bPreparation)Words.ReplaceInline(TEXT(" D.\""),TEXT(" Check the feed shed in daylight. D.\""));
+  return FString(bSecond?TEXT("A second slip under the first, the same hard hand: "):TEXT("A slip by the phone, in a hard square hand: "))+Words;
+ }
+ FS47WeekCase::FPlan PlanForNight(int32 Seed,int32 Night,bool bStorySchedule)
+ {
+  FS47WeekCase::FPlan P;
+  P.Night=Night;P.bStorySchedule=bStorySchedule;
+  const int32 N=FMath::Max(1,Night);
+  P.Phase1Auto=270.+60.*double(FS47NightRhythm::Roll(Seed,N,SaltAuto));
+  P.Phase2Len=80.+20.*double(FS47NightRhythm::Roll(Seed,N,SaltLen));
+  P.Rhythm=FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,N,SaltRhythm)*4.f),0,3);
+  return P;
  }
  const TCHAR* const NightCall=TEXT("It's there again. Same bearing.");
  const TCHAR* const NightDesk=TEXT("WALKIE / From the set on the desk, Dale's voice, flat: \"It's there again. Same bearing.\"");
@@ -130,14 +144,15 @@ const TCHAR* FS47WeekCase::OutcomeName(EOutcome O)
 // ---------------------------------------------------------------- the plan and the gate
 FS47WeekCase::FPlan FS47WeekCase::PlanFor(int32 Seed,int32 BigNight)
 {
- FPlan P;
- P.Night=CaseNightFor(BigNight);
- const int32 N=FMath::Max(1,P.Night);
- // About five minutes, never the same twice in a week of games, and never a round number of Story's.
- P.Phase1Auto=270.+60.*double(FS47NightRhythm::Roll(Seed,N,S47Week::SaltAuto));
- P.Phase2Len=80.+20.*double(FS47NightRhythm::Roll(Seed,N,S47Week::SaltLen));
- P.Rhythm=FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,N,S47Week::SaltRhythm)*4.f),0,3);
- return P;
+ return S47Week::PlanForNight(Seed,CaseNightFor(BigNight),false);
+}
+FS47WeekCase::FPlan FS47WeekCase::PlanForState(int32 Seed,int32 BigNight,const FState& State,bool bStorySchedule)
+{
+ if(State.bForced)return PlanFor(Seed,State.CaseNight-2);
+ // An unheard prediction can move. Once Dale has promised a night or that case has started, keep that date and its seed rolls.
+ const bool bCommitted=State.CaseNight>0&&(State.bDaleHook||State.bDayPrepared||State.Phase!=EPhase::Hook);
+ const int32 Night=bCommitted?State.CaseNight:bStorySchedule?StoryCaseNight:CaseNightFor(BigNight);
+ return S47Week::PlanForNight(Seed,Night,bStorySchedule&&Night==StoryCaseNight);
 }
 bool FS47WeekCase::MayEscalate(double Hour,double InRate)
 {
@@ -158,12 +173,13 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
  case EPhase::Hook:
  {
   if(S.bForced){To(EPhase::Night,TEXT("F10"));break;}
-  if(In.BigNight<0){To(EPhase::Done,TEXT("no big night in this game"));O.bDone=true;break;}
-  if(In.BigNight==0||!In.bLive)break;
+  const bool bHasSchedule=P.bStorySchedule||(S.CaseNight>0&&(S.bDaleHook||S.bDayPrepared));
+  if(!bHasSchedule&&In.BigNight<0){To(EPhase::Done,TEXT("no big night in this game"));O.bDone=true;break;}
+  if((!bHasSchedule&&In.BigNight==0)||!In.bLive)break;
   S.CaseNight=P.Night>0?P.Night:CaseNightFor(In.BigNight);
   // A game that comes in after its night (a save from before this case existed) does not make it up, as the big night does not.
   if(In.Night>S.CaseNight){To(EPhase::Done,TEXT("this game came in after its night"));O.bDone=true;break;}
-  const int32 After=In.BigNight+1;
+  const int32 After=P.bStorySchedule?S.CaseNight-1:In.BigNight+1;
   if(In.Night==After&&In.Hour>=DaleHookAt&&In.Hour<DaleHookUntil&&!S.bDaleHook)O.bDaleHook=true;
   if(In.Night>=S.CaseNight)To(EPhase::Day,TEXT("the case's day"));
   break;
@@ -254,6 +270,7 @@ S47J::FObj FS47WeekCase::SaveState(const FState& S)
  S47J::Set(O,TEXT("night"),S.CaseNight);
  if(P==EPhase::Out||P==EPhase::Done)S47J::Set(O,TEXT("outcome"),OutcomeName(S.Outcome));
  if(S.bDaleHook)S47J::Set(O,TEXT("hook"),true);
+ if(S.bDayPrepared)S47J::Set(O,TEXT("prep"),true);
  if(S.bSlip)S47J::Set(O,TEXT("slip"),true);
  if(S.bNightCall)S47J::Set(O,TEXT("call"),true);
  if(S.bMorning)S47J::Set(O,TEXT("morning"),true);
@@ -274,6 +291,7 @@ FS47WeekCase::FState FS47WeekCase::LoadState(const S47J::FObj& O)
  // An Out with no outcome is not a way out: the night is still waiting.
  if(S.Phase==EPhase::Out&&S.Outcome==EOutcome::None)S.Phase=EPhase::Night;
  S.bDaleHook=S47J::Bool(O,TEXT("hook"));S.bSlip=S47J::Bool(O,TEXT("slip"));S.bNightCall=S47J::Bool(O,TEXT("call"));
+ S.bDayPrepared=S47J::Bool(O,TEXT("prep"));
  S.bMorning=S47J::Bool(O,TEXT("morning"));S.bForced=S47J::Bool(O,TEXT("forced"));
  S.bDoorBroken=(S.Phase==EPhase::Out||S.Phase==EPhase::Done)&&S47J::Str(O,TEXT("door"))==TEXT("broken");
  S.DoorNight=S.bDoorBroken?FMath::Clamp(S47J::Int(O,TEXT("doorNight")),0,100000):0;
@@ -281,10 +299,11 @@ FS47WeekCase::FState FS47WeekCase::LoadState(const S47J::FObj& O)
  return S;
 }
 
-FS47FarmShedDoor::EState FS47WeekCase::DoorFor(const FState& S,int32 Night)
+FS47FarmShedDoor::EState FS47WeekCase::DoorFor(const FState& S,int32 Night,bool bStorySchedule)
 {
  using ED=FS47FarmShedDoor::EState;
  if(S.bDoorBroken&&(S.Phase==EPhase::Phase3||S.Phase==EPhase::Out||S.Phase==EPhase::Done)&&Night<=S.DoorNight+BrokenNights)return ED::Broken;
+ if(bStorySchedule&&S.Phase==EPhase::Hook&&Night==StoryCaseNight-1)return ED::Locked;
  if(S.Phase==EPhase::Day||S.Phase==EPhase::Night||S.Phase==EPhase::Phase1||S.Phase==EPhase::Phase2)return ED::Locked;
  return ED::Open;
 }
@@ -406,11 +425,42 @@ FS47WeekCase::FIn FS47WeekCase::ReadIn(double Dt)
  return In;
 }
 
+FS47WeekCase::FPlan FS47WeekCase::CurrentPlan() const
+{
+ const auto& F=*M->Freeform;
+ return PlanForState(F.Seed(),F.Happenings?F.Happenings->BigHappened():0,S,S47Tension::NightSpineOn());
+}
+double FS47WeekCase::RestWakeClock() const
+{
+ double Due;
+ if(DayPreparationOpen()&&!DayPrepared())Due=DaleHookUntil;
+ else if(NightArrivalOpen())Due=CurrentPlan().ArriveAt;
+ else return -1.;
+ // Light work at the padlock is immediate. Both cards allow twenty minutes to drive and fifteen minutes of margin.
+ const double Clock=M->Freeform->Clock();
+ return Clock+(Due-FS47Happenings::NightHour(Clock))*3600.-35.*60.;
+}
+bool FS47WeekCase::DayPreparationOpen() const
+{
+ if(!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial()||S.Phase!=EPhase::Hook||S.bForced)return false;
+ const double Clock=M->Freeform->Clock(),Hour=FS47Happenings::NightHour(Clock);
+ return CurrentPlan().bStorySchedule&&FS47FreeformSession::NightOf(Clock)==StoryCaseNight-1&&Hour>=DaleHookAt&&Hour<DaleHookUntil;
+}
+bool FS47WeekCase::NightArrivalOpen() const
+{
+ if(!S47Tension::NightSpineOn()||!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial()||S.bForced)return false;
+ if(S.Phase!=EPhase::Hook&&S.Phase!=EPhase::Day&&S.Phase!=EPhase::Night)return false;
+ const double Clock=M->Freeform->Clock(),Hour=FS47Happenings::NightHour(Clock);
+ const FPlan P=CurrentPlan();
+ return P.Night==FS47FreeformSession::NightOf(Clock)&&Hour<ArriveBy
+  &&(P.bStorySchedule||S.bDaleHook||S.bSlip||Hour>=SlipFrom);
+}
+
 void FS47WeekCase::Step(double Dt)
 {
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active())return;
  Paced+=Dt;
- const FPlan P=PlanFor(M->Freeform->Seed(),S.CaseNight>0&&S.bForced?S.CaseNight-2:(M->Freeform->Happenings?M->Freeform->Happenings->BigHappened():0));
+ const FPlan P=CurrentPlan();
  if(S.Phase!=EPhase::Done)
  {
   const EPhase Was=S.Phase;
@@ -449,7 +499,7 @@ void FS47WeekCase::StepShed(double Dt,const FPlan& P)
  if(!DoorObj)DoorObj=MakeShared<FS47FarmShedDoor>(M);
  if(!GlowObj)GlowObj=MakeShared<FS47ShedGlow>(M);
  DoorObj->Plan(F->Seed(),S.CaseNight,P.Rhythm);
- FS47FarmShedDoor::EState Want=DoorFor(S,Night);
+ FS47FarmShedDoor::EState Want=DoorFor(S,Night,P.bStorySchedule);
  // CRIT9-20261109: never locked with the player inside, or in the doorway: it stays open, and is tried again every frame.
  if(Want==FS47FarmShedDoor::EState::Locked&&DoorObj->State()==FS47FarmShedDoor::EState::Open&&PlayerInShed())
  {
@@ -463,6 +513,11 @@ void FS47WeekCase::StepShed(double Dt,const FPlan& P)
  bShedFresh=false;
  DoorObj->Step(D);
  GlowObj->Step(D,FS47ShedGlow::LevelFor(S.Phase,S.Age),Want==FS47FarmShedDoor::EState::Broken);
+ if(P.bStorySchedule&&!S.bDayPrepared&&DoorObj->Tried()&&DayPreparationOpen())
+ {
+  S.bDayPrepared=true;
+  M->RequestAutosave();
+ }
 }
 
 void FS47WeekCase::Apply(const FOut& O)
@@ -584,12 +639,15 @@ void FS47WeekCase::SayDaleHook()
  if(HookSince<0){HookSince=Paced;return;}
  // His own three lines take about twenty-five seconds on the set.
  if(Paced-HookSince<26||M->ModalOpen()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
- TArray<FString> Lines;for(const TCHAR* L:S47Week::HookLines)Lines.Add(L);
+ const bool bPreparation=DayPreparationOpen();
+ TArray<FString> Lines={S47Week::HookLines[0]};
+ if(bPreparation)Lines.Add(S47Week::HookPrep);
+ Lines.Add(S47Week::HookLines[1]);
  if(Dale(Lines,EDale::Hook)){UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the hook, Dale on the walkie"));return;}
  // No set, or it is off his channel: the slip by the phone, read at the station indoors.
  if(FS47FieldRadio::InSaroBuilding(M)&&M->UI)
  {
-  M->UI->Toast(S47Week::HookSlip(H&&H->BigHas(TEXT("slip"))),10);
+  M->UI->Toast(S47Week::HookSlip(H&&H->BigHas(TEXT("slip")),bPreparation),10);
   S.bDaleHook=true;UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the hook, Dale's slip by the phone"));M->RequestAutosave();
  }
 }
@@ -751,6 +809,32 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   Check(bSame&&bRange,TEXT("the same seed plans the same case, its waits inside their caps"));
   Check(bNo47&&Phase3Cap!=47&&Phase1Min!=47&&EscalateMax!=47&&OutCap!=47&&CaseCap!=47,TEXT("no wait or cap lasts Story's number of seconds"));
  }
+ {
+  bool bFixed=true;
+  for(int32 Seed=1;Seed<=2000;++Seed)
+  {
+   const FPlan A=PlanForState(Seed,-1,FState(),true),B=PlanForState(Seed,FS47Happenings::BigPlanFor(Seed).Night,FState(),true);
+   bFixed&=A.bStorySchedule&&A.Night==5&&B.Night==5&&A.Rhythm==B.Rhythm&&A.Phase1Auto==B.Phase1Auto&&A.Phase2Len==B.Phase2Len;
+  }
+  Check(bFixed,TEXT("the story schedule keeps the shed on night five across seeds and a missed big night"));
+
+  FState Old;Old.CaseNight=4;
+  const auto ReloadPlan=[&Old]{return PlanForState(11,2,LoadState(SaveState(Old)),true);};
+  const bool bCanMove=ReloadPlan().Night==5;
+  Old.bDaleHook=true;
+  const FPlan Promised=ReloadPlan(),Legacy=PlanFor(11,2);
+  bool bPreserved=Promised.Night==4&&!Promised.bStorySchedule&&Promised.Rhythm==Legacy.Rhythm&&Promised.Phase1Auto==Legacy.Phase1Auto;
+  Old.bDaleHook=false;
+  for(const EPhase Phase:{EPhase::Day,EPhase::Phase1,EPhase::Out,EPhase::Done})
+  {
+   Old.Phase=Phase;Old.Outcome=Phase==EPhase::Out||Phase==EPhase::Done?EOutcome::A:EOutcome::None;
+   bPreserved&=ReloadPlan().Night==4;
+  }
+  Check(bCanMove&&bPreserved,TEXT("an unheard old night four can move, while Continue keeps a promise, a start and an outcome on their saved night"));
+  FState Prepared;Prepared.CaseNight=StoryCaseNight;Prepared.bDayPrepared=true;
+  Check(LoadState(SaveState(Prepared)).bDayPrepared&&!LoadState(SaveState(Old)).bDayPrepared,
+   TEXT("the day-four padlock check survives Continue; an old save has no check"));
+ }
  // The gate on Story's dark minute: phases two and three never run into 02:20 to 02:40.
  {
   bool bNever=true;
@@ -763,6 +847,22 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
  // Each way out, from the pure machine.
  const FPlan P=PlanFor(11,2);
  const auto At=[](int32 Night,double Hour){FIn In;In.Night=Night;In.Hour=Hour;In.BigNight=2;In.Rate=14.67;In.Dt=0;return In;};
+ {
+  using ED=FS47FarmShedDoor::EState;
+  FState Story;
+  const FPlan StoryPlan=PlanForState(11,0,Story,true);
+  FIn In=At(3,9.);In.BigNight=0;
+  const bool bNoEarlyHook=!StepState(Story,StoryPlan,In).bDaleHook&&DoorFor(Story,3,true)==ED::Open;
+  In.Night=4;
+  const bool bHook=StepState(Story,StoryPlan,In).bDaleHook&&Story.CaseNight==5&&DoorFor(Story,4,true)==ED::Locked;
+  In.Hour=26.;In.bAtFarm=true;
+  const bool bDayFourSafe=!StepState(Story,StoryPlan,In).bBegan&&Story.Phase==EPhase::Hook;
+  In.Night=5;In.Hour=20.;StepState(Story,StoryPlan,In);
+  const bool bSlip=StepState(Story,StoryPlan,In).bSlip;
+  In.Hour=ArriveFrom;StepState(Story,StoryPlan,In);
+  const bool bBegan=StepState(Story,StoryPlan,In).bBegan&&Story.Phase==EPhase::Phase1;
+  Check(bNoEarlyHook&&bHook&&bDayFourSafe&&bSlip&&bBegan,TEXT("day four prepares the locked shed and night five plays through the existing arrival"));
+ }
  // Runs the state on with In for Secs seconds of play in steps of Step; returns the last step's out, and any flags seen on the way.
  // It stops where the case leaves the ground (or, begun in Out, where its way out is settled).
  const auto Run=[&P](FState& S,FIn In,double Secs,double Step,FOut* Any)

@@ -63,6 +63,7 @@ public:
  void Stop();
  EState State() const{return Now;}
  EMood Mood() const{return MoodNow;}
+ bool Tried() const{return bTried;}
  bool Knocked() const{return bKnocked;}
  int32 Answers() const{return AnswerCount;}
  bool Waiting() const{return AnswerAt>=0;}

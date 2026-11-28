@@ -477,7 +477,7 @@ public:
  bool CaseTestWindow(int32 Line,double& Start,double& End) const;
  FString CaseWindowText(int32 Line) const;
  bool CaseWaitTarget(int32 Line,double& Target) const;
- FString WaitConsequences(double Target) const;
+ FString WaitConsequences(double Target, bool bStation=true) const;
  bool WaitUntil(double Target);
  // A long wait that crosses two in the morning, on a night when something is due, stops between 02:05 and 03:00 and
  // something wakes the player. Once a night: the next rest goes straight through. Developer runs sleep through it
@@ -1821,6 +1821,12 @@ private:
  double WakeClock=0;
  bool bTestWake=false;
  bool WakeBefore(double Target,double& Out);
+ struct FStoryRest
+ {
+  double WakeAt=-1;
+  const TCHAR* Refusal=nullptr;
+ };
+ FStoryRest StoryRest(double Target) const;
  // WAKE-FOR-BEAT-20261127 (s47.tension.WakeForBeat): a rest at the station broken for a beat the player must feel (S47Tension::BeatWakeAt,
  // FS47Happenings::MustFeelBetween): where it stops (false: it does not), this night's count of such wakes, the drives heard meanwhile.
  bool BeatWakeBefore(double Target,double& Out,FString& OutId) const;

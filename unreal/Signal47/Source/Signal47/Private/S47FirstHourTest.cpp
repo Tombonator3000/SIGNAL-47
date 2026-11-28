@@ -1,5 +1,6 @@
 // FIRSTHOUR-20261122: the first night on one line, played through from a new Freeform's first day (S47FirstHourTest.h).
 #include "S47FirstHourTest.h"
+#include "S47Tension.h"
 #include "S47Happenings.h"
 #include "S47Mission.h"
 #include "S47MissionAlderete.h"
@@ -293,11 +294,16 @@ namespace S47FirstHourLocal
   else Do(17.+42./60.,TEXT("the drive left undone"),[](US47Main* M){Check(M,!M->Freeform->HasFinding(TEXT("night1-drive-done")),TEXT("the drive not made: its chore is not done"));});
   if(S.Route==ERoute::Rest)
   {
-   // ---- a rest from 20:00 at the station: what the night had is slept through; the morning's slip, receipt and case as for anyone
+   // ---- try to rest before the turn, then see the turn and take the morning rest
    Do(20.,TEXT("rest from 20:00"),[](US47Main* M)
    {
-    InRoom(M);const bool bRested=M->Freeform->Rest();
-    Check(M,bRested,TEXT("a rest from 20:00 at the station is taken (the clock to the morning, or to what woke the player)"));
+    InRoom(M);
+    const double Before=M->Freeform->Clock();
+    const bool bRested=M->Freeform->Rest();
+    if(S47Tension::NightSpineOn())
+     Check(M,!bRested&&M->Freeform->Clock()==Before&&M->Freeform->FeedbackText().Contains(TEXT("Not yet")),
+      TEXT("off watch before the first turn is refused and the clock does not advance"));
+    else Check(M,bRested,TEXT("the legacy rest route can sleep through night 1"));
    });
   }
   else
@@ -442,7 +448,7 @@ namespace S47FirstHourLocal
    },10);
    At(22.,TEXT("back in the room"),[](US47Main* M,double){ShutUi(M);InRoom(M);return true;},5);
   }
-  if(S.Route!=ERoute::Rest)
+  if(S.Route!=ERoute::Rest||S47Tension::NightSpineOn())
   {
    // ---- 00:41, from the control room, its window toward the dishes
    Do(24.+36./60.,TEXT("the control room at night"),[](US47Main* M){InRoom(M);if(M->Web->DishCount()>0)AimArea(M,FVector(M->Web->DishX(0),9.,M->Web->DishZ(0)));});
@@ -462,6 +468,13 @@ namespace S47FirstHourLocal
     return true;
    },15);
   }
+  if(S.Route==ERoute::Rest&&S47Tension::NightSpineOn())
+   Do(26.,TEXT("rest after the turn"),[](US47Main* M)
+   {
+    const bool bKept=M->Freeform->HasFinding(FS47Happenings::FirstTurnKey);
+    const bool bRested=M->Freeform->Rest();
+    Check(M,bKept&&bRested,TEXT("off watch succeeds after the first turn and keeps the array's record"));
+   });
   // ---- the morning
   Do(31.95,TEXT("at SARO for the morning"),[](US47Main* M){InRoom(M);});
   At(32.,TEXT("the slip"),[](US47Main* M,double)

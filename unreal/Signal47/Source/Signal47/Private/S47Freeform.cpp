@@ -4935,11 +4935,15 @@ bool FS47FreeformSession::CaseWaitTarget(int32 Line,double& Target) const
  if(Line==2&&CaseField&&!CaseField->Prepared())return false;
  Target=Start-5*60.;return Target>WorldClock+1.;
 }
-FString FS47FreeformSession::WaitConsequences(double Target) const
+FString FS47FreeformSession::WaitConsequences(double Target,bool bStation) const
 {
+ const FStoryRest Planned=bStation?StoryRest(Target):FStoryRest();
+ if(Planned.Refusal)return FString(Planned.Refusal);
+ if(Planned.WakeAt>=0)Target=Planned.WakeAt;
  const double Hours=FMath::Max(0.,Target-WorldClock)/3600.;
  const int32 Day=FMath::Max(1,int32(FMath::FloorToDouble((Target-8*3600.)/SecondsPerDay))+1);
  FString Text=FString::Printf(TEXT("WAIT %.2f HOURS / UNTIL SHIFT DAY %02d, %s\nNo observing, listening, printing or physical test work is performed during this interval. Unfinished work and original records stay intact."),Hours,Day,*FS47FreeformCases::Clock(Target));
+ if(Planned.WakeAt>=0)Text+=TEXT("\nDale: I'll wake you.");
  if(Fatigue&&RulesLive())Text+=TEXT("\n")+Fatigue->BedLine(Target-WorldClock,FS47Fatigue::EBed::Station); // what kind of sleep it will be (M5 critic 3)
  const bool Recording=Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating||(J.bControl&&J.ControlAt<8);});
  if(Recording)Text+=TEXT("\nBLOCKED / Finish the active observation or internal control before waiting.");
@@ -5075,13 +5079,18 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(const FString Block=Director?Director->RestBlock():FString();!Block.IsEmpty()){Feedback=Block;Changed(Feedback);return false;}
  if(Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating;})){Feedback=TEXT("A recording is running at the receiver. Let it finish before you wait.");Changed(Feedback);return false;}
  if(Work.ContainsByPredicate([](const FJob& J){return J.bControl&&J.ControlAt<8;})){Feedback=TEXT("A control is running at the receiver rack. Let it finish before you wait.");Changed(Feedback);return false;}
+ const FStoryRest Planned=StoryRest(Target);
+ if(Planned.Refusal){Feedback=Planned.Refusal;Changed(Feedback);return false;}
  if(Director)Director->EndForRest();
  // WAKE-FOR-BEAT-20261127: a beat the player must feel ends the rest a little before it, unless the night's own wakes come first (they
  // are asked up to it only, so nothing of a later night is spent)
- double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Target,BeatAt,BeatId);
- double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Target,WokenAt);
+ const bool bStory=Planned.WakeAt>=0;
+ const double Until=bStory?Planned.WakeAt:Target;
+ double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Until,BeatAt,BeatId);
+ double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Until,WokenAt);
  const bool bForBeat=!bWoken&&bBeat;
- if(bForBeat){bWoken=true;WokenAt=BeatAt;}
+ const bool bForStory=!bWoken&&!bBeat&&bStory;
+ if(bForBeat||bForStory){bWoken=true;WokenAt=bForBeat?BeatAt:Planned.WakeAt;}
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
  if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;LastStandby=Standby;LastStandbyClock=-1e9;} // the clock is set at the wake, below
@@ -5122,6 +5131,13 @@ bool FS47FreeformSession::WaitUntil(double Target)
    UE_LOG(LogTemp,Display,TEXT("S47: tension wake for beat %s, night %d, at clock %.0f (%d of %d tonight)"),*BeatId,BeatNight,WorldClock,BeatWakes,S47Tension::BeatWakesPerNight);
    Changed(Feedback);return true;
   }
+  if(bForStory)
+  {
+   Feedback=TEXT("Dale: Up. Check your next lead.");
+   if(M&&M->UI)M->UI->Toast(Feedback,6);
+   UE_LOG(LogTemp,Display,TEXT("S47: spine wake, night %d, at clock %.0f"),NightOf(WorldClock),WorldClock);
+   Changed(Feedback);return true;
+  }
   // A call on the set about the marks if there are marks, otherwise only a sound outside that ends the sleep. (At the motel only the
   // big night wakes anyone: no call about the farm's marks there.)
   const bool bCalled=RestPlace!=ERest::Motel&&FarmSite&&FarmSite->WakeCall();
@@ -5140,7 +5156,7 @@ void FS47FreeformSession::OpenWaitConfirmation(double Target)
  if(!M||!M->UI)return;
  TArray<S47Kit::FW> Rows;
  Rows.Add(SNew(SBox).HeightOverride(300)[SNew(SScrollBox)+SScrollBox::Slot()[T::Paper(WaitConsequences(Target))]]);
- Rows.Add(T::Button(TEXT("Wait until the stated time"),[this,Target]{if(!WaitUntil(Target))OpenOperations();},true));
+ if(!StoryRest(Target).Refusal)Rows.Add(T::Button(TEXT("Wait until the stated time"),[this,Target]{if(!WaitUntil(Target))OpenOperations();},true));
  Rows.Add(T::Button(TEXT("Keep working / do not advance time"),[this]{OpenOperations();}));
  OpenTerminal(3,TEXT("OPS / CONFIRM WAIT"),OpsShell(0,S47Kit::Col(Rows)));
 }
