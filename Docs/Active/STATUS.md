@@ -6,6 +6,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 27. november kl. 13:50 (d230), versjon 0.9.230
+
+Bygg og selvtest besto hurtigkontrollen. Pakket kandidat og installert spill besto røyktesten. Pakkegrunnlag `55c3d686c`, med kvittering for at 201 lagringsfiler ble bevart. Ingen menneskelig spilleprøve er registrert for denne leveringen.
+
+- Tekstrettinger fra spilleprøven, skapzoom med panel og en lønnsslipp som forklarer beløpene.
+- Ukesakens utfall E kan skje ved skjulet fra natt 5. SARO viser tegn på at noen har vært der.
+
 ## Installert 27. november kl. 12:33 (d229), versjon 0.9.229
 
 Skift 26.–27. nov, levering 5, etter Toms spilleprøve av 0.9.228. Full gate og levering ALL PASS. Ni grener, hver lest av en uavhengig leser og rettet etter funnene; settet ble bygget og selvtestet samlet først (8607 sjekker, 0 FAIL, Freeform-regresjon 273 PASS). Ikke spilt av menneske.
