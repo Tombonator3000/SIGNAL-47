@@ -295,6 +295,18 @@ namespace S47Big
 // a row of long soft ellipses along its axis turned to the eye about that axis, a glow over the horizon and one up in the sky are
 // big faint ones turned to the eye, and real lights light the ground under it. Laid out here, pure (three's metres from its foot,
 // y up), so that the self test can count the parts and measure their shapes.
+namespace S47BigFixed
+{
+ TAutoConsoleVariable<int32> CvFixed(TEXT("s47.story.BigNightFixed"),1,TEXT("TOM-1127-23 (Tom 27 Nov): 1 the big night's rounds 1 to 3 on nights 13, 16 and 25 (the 30-night story), the shape, hour and place from the seed as before; an older save that is already past a round's night keeps that round's old window. 0 = the old windows (nights 11 to 14, 16 to 19, 23 to 26)."));
+}
+bool FS47Happenings::BigFixedOn(){return S47BigFixed::CvFixed.GetValueOnAnyThread()!=0;}
+// TOM-1127-23 (review): the fixed round's night overrides calm, so the round is never held to 04:30 or lost for a calm night.
+bool FS47NightRhythm::BigFixedNotCalm(int32 Night)
+{
+ if(!FS47Happenings::BigFixedOn())return false;
+ for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;
+ return false;
+}
 namespace S47BigLook
 {
  TAutoConsoleVariable<float> CvGlow(TEXT("s47.bignight.Glow"),1.f,TEXT("The big night's glow: brightness of every soft part, times this. 0 hides them (the lights stay)."));
@@ -451,13 +463,14 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlanFor(int32 Seed)
  P.Variant=FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,0,S47Big::SaltVar)*3.f),0,2);
  return P;
 }
-FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had)
+FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const TArray<int32>& Had,bool bFixed)
 {
  if(Round<=0)return BigPlanFor(Seed);
  // CHAIN-4-20261109: weeks two and three, after two as the first (fully met, an authored night), on a night of its window.
  const int32 R=FMath::Min(Round,BigRounds-1);
  FBigPlan P;
  P.Night=S47Big::RoundFrom[R]+FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,R,S47Big::SaltNight)*S47Big::RoundSpan),0,S47Big::RoundSpan-1);
+ if(bFixed)P.Night=BigFixedNight(R); // TOM-1127-23: Tom's nights (the roll above is still drawn, so the hour and shape are the same)
  P.Hour=26.1+1.5*double(FS47NightRhythm::Roll(Seed,R,S47Big::SaltHour));
  if(P.Hour>=26.33&&P.Hour<26.67)P.Hour+=.5;
  // A shape not had yet; all had (F10 ran one twice), any but the last.
@@ -466,8 +479,14 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlanAt(int32 Seed,int32 Round,const 
  P.Variant=Left[FMath::Clamp(int32(FS47NightRhythm::Roll(Seed,R,S47Big::SaltVar)*Left.Num()),0,Left.Num()-1)];
  return P;
 }
-int32 FS47Happenings::BigRoundNight(int32 Planned,int32 Round,int32 PrevNight)
+int32 FS47Happenings::BigDaysAfterFor(int32 Round,int32 Night,bool bFixed)
 {
+ if(!bFixed||Round+1>=BigRounds||Night<=0)return BigDaysAfter;
+ return FMath::Clamp(BigFixedNight(Round+1)-Night-1,0,BigDaysAfter);
+}
+int32 FS47Happenings::BigRoundNight(int32 Planned,int32 Round,int32 PrevNight,bool bFixed)
+{
+ if(bFixed&&Round>0)return BigFixedNight(FMath::Min(Round,BigRounds-1)); // TOM-1127-23
  if(Round<=0||PrevNight<=0)return Planned;
  const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
  // StepBigDue puts the last round by on the fourth day after it: the next comes on that day's night at the earliest.
@@ -484,12 +503,15 @@ FS47Happenings::FBigPlan FS47Happenings::BigPlan() const
  {
   TArray<int32> Had;for(const FBigPast& Was:BigPast)if(Was.Night>0)Had.Add(Was.Var);
   if(BigNight>0&&Round>BigRound)Had.Add(BigVar);
-  FBigPlan Q=BigPlanAt(F?F->Seed():47,Round,Had);
+  // TOM-1127-23 (s47.story.BigNightFixed): Tom's night, as it is (not moved off a calm night or the last one's days after, which
+  // BigDaysAfterFor keeps short of it); a session that came in after it with the round still to come keeps the old window.
+  if(BigFixedOn()&&BigFixedLate!=Round)return BigPlanAt(F?F->Seed():47,Round,Had,true);
+  FBigPlan Q=BigPlanAt(F?F->Seed():47,Round,Had,false);
   // LOOP-R8B-20261117: never inside the last round's days after (the one that came, or the one put by).
   const int32 Prev=BigNight>0&&Round>BigRound?BigNight:!BigPast.IsEmpty()?BigPast.Last().Night:0;
   const int32 From=S47Big::RoundFrom[FMath::Min(Round,BigRounds-1)],Hi=From+S47Big::RoundSpan-1;
-  const int32 Lo=BigRoundNight(From,Round,Prev),Span=Lo>Hi?1:Hi-Lo+1;
-  Q.Night=BigRoundNight(Q.Night,Round,Prev);
+  const int32 Lo=BigRoundNight(From,Round,Prev,false),Span=Lo>Hi?1:Hi-Lo+1;
+  Q.Night=BigRoundNight(Q.Night,Round,Prev,false);
   for(int32 K=0;K<Span-1&&F&&F->QuietNight(Q.Night);++K)Q.Night=Lo+(Q.Night-Lo+1)%Span;
   return Q;
  }
@@ -538,7 +560,7 @@ FString FS47Happenings::BigSpoken() const{return Spoken(BigTitle.IsEmpty()?FStri
 void FS47Happenings::ResetBig()
 {
  BigNight=0;BigVar=-1;BigSerial=0;BigDaleAt=0;BigClock=0;BigAz=0;BigEl=3;BigX=BigZ=0;BigTry=BigFollowTry=BigFlick=BigDaleIn=0;
- BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();
+ BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();BigFixedAsked=BigFixedLate=-1;
  if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;}
  bBigSawNight=false;bBigPower=false;bBigMotors=false;bBigDimmed=false;bBigToneOn=false;bBigDevNatural=false;bBigSlept=false;BigSoon=-1;BigLastClock=-1;
 }
@@ -1155,9 +1177,17 @@ void FS47Happenings::StepBigDue()
  // nights stay as they were. A real game, and -S47NormalJourney, have it.
  if(M->Flow&&M->Flow->bDevRun&&!bBigDevNatural)return;
  // CHAIN-4: the round that came waits out its three days after (1420 talks of it to the third); one that never could, at once.
- if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+BigDaysAfter)return;BigNextRound();}
- const FBigPlan P=BigPlan();
+ if(BigNight!=0){if(BigNight>0&&F->Day()<=BigNight+BigDaysAfterFor(BigRound,BigNight))return;BigNextRound();} // TOM-1127-23: short of the next fixed night
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ // TOM-1127-23: the first time this session asks about a round, whether it came in after that round's fixed night (an older save
+ // from the old windows): then that round keeps its old window, so nothing is had as slept through that this game never planned.
+ if(BigRound>0&&BigFixedAsked!=BigRound)
+ {
+  BigFixedAsked=BigRound;
+  BigFixedLate=BigFixedOn()&&Night>BigFixedNight(BigRound)?BigRound:-1;
+  if(BigFixedLate>=0)UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: round %d's night %d (s47.story.BigNightFixed) is past at night %d with the round still to come: an older game, its old window kept"),BigRound,BigFixedNight(BigRound),Night);
+ }
+ const FBigPlan P=BigPlan();
  const double H=HourOfNight(F->Clock());
  // Seen in this game before its night is over: from now on it cannot be lost, only slept through.
  if(Night<P.Night){bBigSawNight=true;return;}
@@ -1537,9 +1567,10 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   int32 Bad=0,Close=0,Same=0,Var1[3]={0,0,0},Var2[3]={0,0,0},Var4[3]={0,0,0},B13=0,Hit=0,Spaced=0;bool bSameSeed=true;
   for(int32 Seed=1;Seed<=2000;++Seed)
   {
-   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant});
-   FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant});C.Night=BigRoundNight(C.Night,2,B.Night);
-   FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant});Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night);
+   // (TOM-1127-23: the old windows, s47.story.BigNightFixed 0; the fixed nights below)
+   const FBigPlan A=BigPlanFor(Seed),B=BigPlanAt(Seed,1,{A.Variant},false);
+   FBigPlan C=BigPlanAt(Seed,2,{A.Variant,B.Variant},false);C.Night=BigRoundNight(C.Night,2,B.Night,false);
+   FBigPlan Fourth=BigPlanAt(Seed,3,{A.Variant,B.Variant,C.Variant},false);Fourth.Night=BigRoundNight(Fourth.Night,3,C.Night,false);
    // LOOP-R8B-20261117: week two's round on 13 or 14, or its days after reaching them.
    // R8D-20261117 (review): counted, not assumed: the round's night or one of its days after on 13 or 14, and the third round only
    // after those days are over
@@ -1558,12 +1589,57 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
    if(B.Night<=A.Night+3||C.Night<=B.Night+3||Fourth.Night<=C.Night+3)++Close;
    if(A.Variant==B.Variant||A.Variant==C.Variant||B.Variant==C.Variant||Fourth.Variant==C.Variant)++Same;
    ++Var1[FMath::Clamp(B.Variant,0,2)];++Var2[FMath::Clamp(C.Variant,0,2)];++Var4[FMath::Clamp(Fourth.Variant,0,2)];
-   const FBigPlan D=BigPlanAt(Seed,1,{A.Variant});bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
+   const FBigPlan D=BigPlanAt(Seed,1,{A.Variant},false);bSameSeed&=D.Night==B.Night&&D.Hour==B.Hour&&D.Variant==B.Variant;
   }
   Check(Bad==0&&Close==0&&bSameSeed,TEXT("CHAIN-4: four big nights a month: nights 2 to 3, 11 to 14 (LOOP-R8B), 16 to 19 and 23 to 26 (M7), after two, apart by more than their days after, never on Ward's Monday, the week's case or the finale"));
   Check(Hit==2000&&Spaced==2000&&B13>700&&B13<1300,FString::Printf(TEXT("LOOP-R8B: week two's round comes on night 13 or 14 in %d of 2000 games; it or its days after are on 13 or 14 in %d, and the next round waits them out in %d"),B13,Hit,Spaced));
   // Moved out of the last one's days after, and never out of its window while there is room in it.
-  Check(BigRoundNight(16,2,14)==18&&BigRoundNight(19,2,14)==19&&BigRoundNight(16,2,12)==16&&BigRoundNight(12,1,3)==12&&BigRoundNight(17,2,0)==17&&BigRoundNight(2,0,0)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
+  Check(BigRoundNight(16,2,14,false)==18&&BigRoundNight(19,2,14,false)==19&&BigRoundNight(16,2,12,false)==16&&BigRoundNight(12,1,3,false)==12&&BigRoundNight(17,2,0,false)==17&&BigRoundNight(2,0,0,false)==2,TEXT("LOOP-R8B: a round planned inside the last one's days after waits them out, inside its own window"));
+  // TOM-1127-23 (s47.story.BigNightFixed 1): rounds 1 to 3 on nights 13, 16 and 25 for every seed, the hour and shape as the old
+  // windows draw them; never on a week's case (5, 12, 18, 26; the seed's own CaseNightFor), night 17, Ward's Monday or the finale's
+  // nights; each round put by before the next one's night (round 1's days after two, so round 2 can come on 16); never moved.
+  {
+   int32 BadFixed=0;
+   for(int32 Seed=1;Seed<=2000;++Seed)
+   {
+    const FBigPlan A=BigPlanFor(Seed);
+    const FBigPlan Bo=BigPlanAt(Seed,1,{A.Variant},false),Bf=BigPlanAt(Seed,1,{A.Variant},true);
+    const FBigPlan Co=BigPlanAt(Seed,2,{A.Variant,Bo.Variant},false),Cf=BigPlanAt(Seed,2,{A.Variant,Bf.Variant},true);
+    const FBigPlan Do=BigPlanAt(Seed,3,{A.Variant,Bo.Variant,Co.Variant},false),Df=BigPlanAt(Seed,3,{A.Variant,Bf.Variant,Cf.Variant},true);
+    if(Bf.Night!=13||Cf.Night!=16||Df.Night!=25)++BadFixed;
+    if(Bf.Hour!=Bo.Hour||Bf.Variant!=Bo.Variant||Cf.Hour!=Co.Hour||Cf.Variant!=Co.Variant||Df.Hour!=Do.Hour||Df.Variant!=Do.Variant)++BadFixed;
+    if(BigRoundNight(Bo.Night,1,A.Night,true)!=13||BigRoundNight(Co.Night,2,13,true)!=16||BigRoundNight(Do.Night,3,16,true)!=25||BigRoundNight(A.Night,0,0,true)!=A.Night)++BadFixed;
+    for(const FBigPlan& P:{Bf,Cf,Df})
+     if(P.Night==5||P.Night==12||P.Night==18||P.Night==26||P.Night==17||P.Night==FS47WeekCase::CaseNightFor(A.Night)||P.Night%7==1||P.Night>=27||P.Hour<26.||P.Hour>=28.)++BadFixed;
+    if(A.Night+BigDaysAfterFor(0,A.Night,true)>=13||13+BigDaysAfterFor(1,13,true)>=16||16+BigDaysAfterFor(2,16,true)>=25)++BadFixed;
+   }
+   const bool bAfter=BigDaysAfterFor(1,13,true)==2&&BigDaysAfterFor(2,16,true)==3&&BigDaysAfterFor(0,3,true)==3&&BigDaysAfterFor(3,25,true)==3&&BigDaysAfterFor(1,13,false)==3&&BigDaysAfterFor(1,14,true)==1;
+   Check(BadFixed==0&&bAfter&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&BigFixedNight(3)==25&&BigFixedNight(0)==0,
+    FString::Printf(TEXT("TOM-1127-23: s47.story.BigNightFixed: rounds 1 to 3 on nights 13, 16 and 25 (2000 seeds, %d wrong), off the week's cases, night 17, Mondays and the finale; round 1's days after two, so round 2 comes on 16; 0 = the old windows"),BadFixed));
+   // In a game: the plan follows the switch; a session that came in after the round's fixed night (an older save) keeps the old window.
+   if(BigFixedOn())
+   {
+    S47J::FObj Had=S47J::New();S47J::Set(Had,TEXT("night"),2);S47J::Set(Had,TEXT("variant"),1);S47J::Set(Had,TEXT("saw"),true);
+    FS47Happenings G(nullptr);G.ResetBig();G.LoadBig(Had);G.BigNextRound();
+    const int32 Fixed=G.BigPlan().Night;
+    G.BigFixedLate=1;const int32 Old=G.BigPlan().Night;
+    G.ResetBig();
+    // review: a fixed round's night is never calm (FS47NightRhythm::Quiet, so FS47FreeformSession::QuietNight and the rhythm's calm
+    // refusals agree), though the seed's raw roll would have made some of them calm; the nights around keep their own roll.
+    int32 CalmFixed=0,RawCalm=0;
+    // (the seed's raw roll as FS47NightRhythm::RawQuiet draws it, which is private there)
+    const auto Raw=[](int32 Sd,int32 N){return N>=3&&FS47NightRhythm::Roll(Sd,N,0x51554945u)<float(FMath::Lerp(.3,.15,FS47NightRhythm::Growth(N)));};
+    for(int32 Seed=1;Seed<=2000;++Seed)for(int32 R=1;R<BigRounds;++R)
+    {
+     const int32 N=BigFixedNight(R);
+     CalmFixed+=FS47NightRhythm::Quiet(Seed,N)?1:0;
+     RawCalm+=Raw(Seed,N)&&!Raw(Seed,N-1)?1:0;
+    }
+    Check(CalmFixed==0&&RawCalm>0&&FS47NightRhythm::BigFixedNotCalm(13)&&FS47NightRhythm::BigFixedNotCalm(16)&&FS47NightRhythm::BigFixedNotCalm(25)&&!FS47NightRhythm::BigFixedNotCalm(14)&&!FS47NightRhythm::BigFixedNotCalm(2),
+     FString::Printf(TEXT("TOM-1127-23 (review): no fixed big night is calm or refused for calm (2000 seeds: %d calm; %d would have been by the roll alone)"),CalmFixed,RawCalm));
+    Check(Fixed==13&&Old>=11&&Old<=14&&G.BigFixedLate==-1&&G.BigFixedAsked==-1,FString::Printf(TEXT("TOM-1127-23: in a game round 1 is planned on night 13; an older game already past it keeps its old window (night %d)"),Old));
+   }
+  }
   Check(Same==0&&Var1[0]>300&&Var1[1]>300&&Var1[2]>300&&Var2[0]>300&&Var2[1]>300&&Var2[2]>300&&Var4[0]>300&&Var4[1]>300&&Var4[2]>300,FString::Printf(TEXT("CHAIN-4: three shapes, never one twice in the first three, the fourth never the third's (week two column %d fall %d rise %d, week three %d %d %d, week four %d %d %d of 2000)"),Var1[0],Var1[1],Var1[2],Var2[0],Var2[1],Var2[2],Var4[0],Var4[1],Var4[2]));
   // The places: from SARO by the seed, the event places' own draw, never one already used.
   FS47EventPlaces E(nullptr);double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
