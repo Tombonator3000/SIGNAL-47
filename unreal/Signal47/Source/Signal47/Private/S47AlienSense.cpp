@@ -319,7 +319,7 @@ FS47Observed S47AlienSense::WatcherClues(const S47AlienAI::FSense& S, const FWat
 {
 	const S47AlienAI::FProfile& P = S47AlienAI::Profile(In.Kind);
 	FS47Observed O;
-	const double Sight = S.bCanSee ? P.SightM * FMath::Lerp(S47AlienAI::DarkSight, 1., FMath::Clamp(S.PlayerLit, 0., 1.)) : 0.;
+	const double Sight = S47AlienAI::SightRange(In.Kind, S);
 	if (In.Dist < Sight)
 	{
 		O.Seen = S47Observe::Clue(ES47From::Sight, In.PlayerFeet, 0., &In.PlayerEye);

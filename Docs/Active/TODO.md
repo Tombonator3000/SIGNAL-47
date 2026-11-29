@@ -88,6 +88,8 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 
 ## Spillsystemer, saker og hendelser
 
+- [ ] **Sniking for alle skapningsmøter:** Prøv og fullfør sniking også i de fem nyere Tripo3D-scenene J–N, i Plaza, i Story og INVASION, og ved øvrige glimt og dyr. Kravet om navn, beskrivelse og en reell snikefordel følges mot [vesenregisteret](../Design/World/AlienContact/VESENREGISTER.md).
+
 - [ ] **Kontakt og gamepad:** Gjør hele spillet spillbart med gamepad, inkludert radio, instrumenter, saksarbeid, lagring og øvrige spillmodi. Prøv sniking og romlig virkelighetsforvrengning i ett sammenhengende Alderete-forløp. [Implementeringsforslag og akseptanse](../Design/World/AlienContact/IMPLEMENTERINGSFORSLAG.md).
 
 ### Toms spilling 26. nov kveld (0.9.224, natt 5–7 og INVASION)

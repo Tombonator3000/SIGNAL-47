@@ -63,6 +63,7 @@ namespace S47AlienAI
   double PlayerLook=0;      // how squarely the player looks at it: 0 away .. 1 straight at it
   double Light=0;           // how lit it stands: 0 dark .. 1 in the lamp's cone
   double PlayerLit=1;       // how plain the player is to see: 1 with the lamp on, less in the dark
+  double PlayerLowness=0;  // S47Sneak scale: standing, crouching, then under cover
   double Noise=0;           // the player's noise now (a shot 1), 0..1
   bool bReloading=false;    // the player's gun is down (a reload, or empty)
   bool bCanSee=true;        // nothing stands between it and the player
@@ -99,6 +100,7 @@ namespace S47AlienAI
  // x and z), BodyYaw the way it faces. In Freeform, a player neither seen nor heard is where it last perceived him, and it cannot
  // tell whether he looks at it; in INVASION it gets the true reading (they came for him). Held by S47AlienAIRisk's test.
  struct FKnown { FVector2D At=FVector2D::ZeroVector; bool bHas=false; };
+ SIGNAL47_API double SightRange(EKind K, const FSense& S);
  SIGNAL47_API bool Perceives(EKind K, const FSense& S);
  SIGNAL47_API FSense Observed(FKnown& Mem, EKind K, const FSense& Real, const FVector2D& Body, const FVector2D& Player, double BodyYaw, EUse Use);
  // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the one named exception to the observation contract. INVASION's figures came for the

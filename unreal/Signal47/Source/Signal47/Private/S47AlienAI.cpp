@@ -1,4 +1,5 @@
 #include "S47AlienAI.h"
+#include "S47Sneak.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -53,11 +54,21 @@ void S47AlienAI::Begin(FBrain& B, EKind K, int32 Serial, EUse Use)
  (void)K;
 }
 
+double S47AlienAI::SightRange(EKind K, const FSense& S)
+{
+ if (!S.bCanSee) return 0.;
+ const double Lit = FMath::Clamp(S.PlayerLit, 0., 1.);
+ const double Upright = Profile(K).SightM * FMath::Lerp(DarkSight, 1., Lit);
+ const double Low = S47Sneak::SightReach(S.PlayerLowness) / S47Sneak::SightReach(0.);
+ // A lamp makes low movement easier to see. Even with the INVASION gun lamp, the lower silhouette still matters.
+ return Upright * FMath::Lerp(Low, 1., Lit * .75);
+}
+
 bool S47AlienAI::Perceives(EKind K, const FSense& S)
 {
  // As Think has it: the player seen (the lamp makes him plain, the dark hides him), a shot heard, a round taken.
  const FProfile& P = Profile(K);
- const double Sight = S.bCanSee ? P.SightM * FMath::Lerp(DarkSight, 1., FMath::Clamp(S.PlayerLit, 0., 1.)) : 0.;
+ const double Sight = SightRange(K, S);
  return S.Dist < Sight || (S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.)) || S.bStruck;
 }
 
@@ -92,7 +103,7 @@ S47AlienAI::FIntent S47AlienAI::Think(FBrain& B, EKind K, const FSense& S, EUse 
  I.Heading = S.Face; I.Stand = P.Watch; I.Low = P.Low;
  if (B.State == EState::Dead) { I.Act = P.Death; return I; }
  // ---- what it perceives: the player seen (the lamp makes him plain, the dark hides him), a shot heard, a round taken ----
- const double Sight = S.bCanSee ? P.SightM * FMath::Lerp(DarkSight, 1., FMath::Clamp(S.PlayerLit, 0., 1.)) : 0.;
+ const double Sight = SightRange(K, S);
  const bool bSees = S.Dist < Sight, bHears = S.Noise > 0 && S.Dist < P.HearM * FMath::Clamp(S.Noise, 0., 1.);
  if (bSees || bHears || S.bStruck) B.Aware = FMath::Min(1., B.Aware + Dt * (bSees ? 1.2 : 0.) + (bHears ? .25 : 0.) + (S.bStruck ? 1. : 0.));
  else B.Aware = FMath::Max(0., B.Aware - Dt * .08);
@@ -477,6 +488,32 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
  using namespace S47AlienAILocal;
  bool bOk = true;
  const auto Check = [&](bool bGood, const FString& What) { Lines.Add(FString::Printf(TEXT("%s alienAI: %s"), bGood ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bGood; };
+ {
+  bool bAll = true;
+  for(int32 Index = 0; Index < int32(EKind::Num); ++Index)
+  {
+   const EKind Kind = EKind(Index);
+   FSense S;
+   S.PlayerLit = .35;
+   S.Dist = SightRange(Kind, S) * .85;
+   bAll &= Perceives(Kind, S);
+   S.PlayerLowness = 1.;
+   bAll &= !Perceives(Kind, S);
+   S.PlayerLit = 1.;
+   bAll &= Perceives(Kind, S);
+   const double DarkDistance = S.Dist;
+   S.Dist = Profile(Kind).SightM * .95;
+   bAll &= !Perceives(Kind, S);
+   S.PlayerLowness = 0.;
+   bAll &= Perceives(Kind, S);
+   S.Dist = DarkDistance;
+   S.bCanSee = false;
+   bAll &= !Perceives(Kind, S);
+   S.Noise = 1.;
+   bAll &= Perceives(Kind, S);
+  }
+  Check(bAll, TEXT("all six profiles lose sight range for a low player in the dark, keep lamp and shot cues, and respect blocked sight"));
+ }
  // every kind goes down and lies before it goes; none is simply gone
  {
   bool bAll = true;

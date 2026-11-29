@@ -1667,7 +1667,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  for(const TSharedPtr<FS47DevWaveBody>& O:Bodies)for(const auto& Part:O->Body.All)if(const auto* P=Part.Get())Own.AddIgnoredComponent(P);
  // ---- what it perceives: the player, the lamp on it, a shot, the gun down, its own kind round it, something to stand behind ----
  S47AlienAI::FSense S;
- S.Dist=Dist;S.Face=Face;
+ S.Dist=Dist;S.Face=Face;S.PlayerLowness=W->Sneak();
  S.Night=bWatching&&M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0; // LOOP-R4C: bold from night five (S47AlienAI::BoldFrom)
  if(bInPlay)S.Night=S47AlienInPlay::BrainNight(PlayOut.Mode,S.Night); // ALIEN-INPLAY-20261120: one that only watches keeps the first nights' rule
  if(S47AlienSense::On())

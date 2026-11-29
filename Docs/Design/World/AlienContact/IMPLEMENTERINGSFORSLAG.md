@@ -4,7 +4,7 @@
 
 ## Sniking i dagens spill
 
-**Krav for alle romvesener:** Huking, fottrinn, lykt og faktisk dekning skal påvirke oppdagelse og leting hos alle romvesener som kan oppdage eller jage spilleren. Hver type beholder sin rekkevidde, reaksjonstid og særregel. Direkte kontakt, egen lyskilde og sist kjente posisjon har fortsatt betydning. For scener med et fast startslag gjelder snikingen fra det øyeblikket figuren kan oppdage, søke eller forfølge. Et glimt uten søk eller jakt trenger ingen egen oppdagelseslogikk.
+**Krav for alle skapningsmøter:** Huking, fottrinn, lykt og faktisk dekning skal gi spilleren en reell fordel. Det gjelder også de fem nyere Tripo3D-figurene, digitale reservekropper, dyr og korte glimt. Hver type beholder sin rekkevidde, reaksjonstid og særregel. Direkte kontakt, egen lyskilde og sist kjente posisjon har fortsatt betydning. I korte glimt kan gevinsten være mer tid til å observere eller å kunne trekke seg unna uoppdaget. [Gjennomgang per vesen og scene](VESENREGISTER.md)
 
 **Ja, huking påvirker både bevegelse og hva romvesenene oppfatter.** Standardbinding er Ctrl eller klikk på høyrestikken. Full huking senker øyehøyden med 62 cm og halverer gangfarten. Grunntallene for de små er 40 % kortere synsrekkevidde og 60 % kortere rekkevidde for lyden av skritt når spilleren huker seg. Andre trusler bruker egne regler, og en tent lykt kan røpe spilleren. Under enkelte bord på SARO finnes et eget skjul. Jakta kan søke ved sist kjente posisjon og ta opp igjen forfølgelsen ved ny observasjon.
 
