@@ -113,7 +113,7 @@ namespace S47FreeformTerminal
   TArray<FNav> Tabs;
   TSharedPtr<SWidget> Header,Banner,Body;
   TAttribute<FString> Prompt;TAttribute<bool> Urgent=false;
-  TArray<FString> Keys;
+  TArray<FString> Keys,PadKeys;
   TSharedPtr<float> BodyHeight;
   TFunction<bool(const FKey&)> OnKey;
  };

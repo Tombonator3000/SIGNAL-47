@@ -124,6 +124,7 @@
 #include "S47Observing.h"
 #include "S47Inter.h"
 #include "S47Keys.h"
+#include "S47Gamepad.h"
 #include "S47RxLook.h"
 #include "S47SkyAcquire.h"
 #include "SS47RxLook.h"
@@ -3600,7 +3601,7 @@ void FS47FreeformSession::OpenTracking()
  }
  const FString Page=TEXT("TRACKING / ARRAY CONTROL");
  T::HideTitleTab(Page); // TOM-TRACK-20261117: no «TRACKING / ARRAY CONTROL» box under SARO TRACKING
- OpenTerminal(2,Page,S47Kit::Col(Rows),true);
+ OpenTerminal(2,Page,S47Kit::Col(Rows),true,S47Gamepad::UsingGamepad()?S47Kit::DefaultFocus(Plot):nullptr);
 }
 // LOOP-R5A-20261117 (paper test: «oppdagelsen gjøres for spilleren»): April's figure is the player's to plot. The dial is its own,
 // 0 to 359 (the array's plot stops at 180), in the same 5-degree steps; within 5 of the file's figure the circle is pencilled, once.
@@ -4186,8 +4187,23 @@ void FS47FreeformSession::OpenReceiver()
  for(int32 I=0;I<5;++I)if(KeyFree(TabKeys[I]))Fr.Keys.Add(FString::Printf(TEXT("F%d %s"),I+1,TabNames[I]));
  if(ReceiverTab==RxAcquire&&SkyKeys.IsValid())Fr.Keys.Add(TEXT("ARROWS STEER"));
  Fr.Keys.Add(TEXT("CLICK SELECT"));Fr.Keys.Add(TEXT("ESC RETURN TO ROOM"));
+ Fr.PadKeys.Add(TEXT("LB / RB TABS"));
+ if(ReceiverTab==RxAcquire&&SkyKeys.IsValid())Fr.PadKeys.Add(TEXT("D-PAD STEER"));
+ if(ReceiverTab==RxTune)Fr.PadKeys.Add(TEXT("A EDIT / D-PAD ADJUST / HOLD X COARSE"));
+ Fr.PadKeys.Add(TEXT("B RETURN TO ROOM"));
  Fr.OnKey=[this,KeyFree](const FKey& K)
  {
+  if(K==EKeys::Gamepad_LeftShoulder||K==EKeys::Gamepad_RightShoulder)
+  {
+   constexpr int32 Count=UE_ARRAY_COUNT(TabKeys);
+   const int32 Step=K==EKeys::Gamepad_LeftShoulder?-1:1;
+   for(int32 Offset=1;Offset<Count;++Offset)
+   {
+    const int32 Tab=(ReceiverTab+Step*Offset+Count)%Count;
+    if(ReceiverTabFor(Tab)==Tab){PickReceiverTab(Tab);break;}
+   }
+   return true;
+  }
   for(int32 I=0;I<5;++I)if(K==TabKeys[I]&&KeyFree(K)){if(ReceiverTab!=I)PickReceiverTab(I);return true;}
   return false;
  };

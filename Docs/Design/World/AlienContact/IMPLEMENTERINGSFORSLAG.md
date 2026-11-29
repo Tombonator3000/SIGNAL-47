@@ -26,6 +26,8 @@ Sjekk samme utsnitt med og uten effekt på lokal Vulkan og over Moonlight. Bruk 
 
 ## Hele spillet med gamepad
 
+**Første PC-tilpasning i kildekoden:** TRACKING får `A` for å aktivere eller avslutte styringen av siktemerket, D-pad for retning og `X` for å veksle mellom 5° og 1°. Deretter velges den vanlige `POINT ARRAY`-knappen. ARRAYs antenner kan velges med D-pad og `A`. RECEIVER får `LB/RB` for tilgjengelige faner, og `X` holdt inne gir grovjustering mens en skive redigeres med D-pad. Bygg, selvtest og en kontrollerprøve fra TRACKING til en lagret opptakslinje gjenstår.
+
 0.9.232 har allerede bevegelse, blikk, huking, bil, kamera, menyer, notatbok og virtuell peker. Den gamle kontrollerløypa beviser utvalgte handlinger gjennom Linux, SDL og Slate. En full runde på dagens pakke via Moonlight gjenstår. Walkie-snakk har en knapp. Handlingen for kanalbytte mangler en direkte gamepad-binding.
 
 | Arbeid | Oppførsel som skal gå an å bruke fra sofaen |

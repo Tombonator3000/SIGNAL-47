@@ -209,7 +209,11 @@ namespace S47FreeformTerminal
      +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(44).HeightOverride(40)[SNew(SButton).ButtonStyle(&OutlineStyle()).ContentPadding(0).HAlign(HAlign_Center).VAlign(VAlign_Center).OnClicked_Lambda([Nudge,Step]{return Nudge(-Step);})[Glyph(TEXT("-"))]]]
      +SHorizontalBox::Slot().FillWidth(1).Padding(10,0)
       [SNew(SBox).HeightOverride(40).VAlign(VAlign_Fill)
-       [SNew(SSlider).Style(&KnobStyle()).MinValue(Min).MaxValue(Max).StepSize(Step).MouseUsesStep(true).Value(Value)
+       [SNew(SSlider).Style(&KnobStyle()).MinValue(Min).MaxValue(Max).StepSize_Lambda([Step]
+        {
+         const bool bCoarse=S47Gamepad::UsingGamepad()&&S47Gamepad::Down(EKeys::Gamepad_FaceButton_Left);
+         return bCoarse?Step*10.f:Step;
+        }).MouseUsesStep(true).Value(Value)
         .SliderBarColor(Line).SliderHandleColor(Amber).OnValueChanged_Lambda([OnChange](float V){Key(3);if(OnChange)OnChange(V);})]]
      +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(44).HeightOverride(40)[SNew(SButton).ButtonStyle(&OutlineStyle()).ContentPadding(0).HAlign(HAlign_Center).VAlign(VAlign_Center).OnClicked_Lambda([Nudge,Step]{return Nudge(Step);})[Glyph(TEXT("+"))]]]]];
  }
@@ -317,6 +321,7 @@ namespace S47FreeformTerminal
    +SVerticalBox::Slot().AutoHeight().Padding(0,2,0,0)[SNew(SBox).Padding(FMargin(6,2))[SNew(STextBlock).Text(FText::FromString(Lines)).Font(S47Style::Mono(20))]];
   return SNew(SOverlay)+SOverlay::Slot()[Room]+SOverlay::Slot().VAlign(VAlign_Top)[Key];
  }
+ static bool PadControlsSelfTest(TArray<FString>& Report);
  bool SelfTest(TArray<FString>& Report)
  {
   bool bDueOk=true;
@@ -366,7 +371,8 @@ namespace S47FreeformTerminal
    bHold=Grey>0&&FMath::Abs(Grey-Locked)<.5f&&Locked>Key;
    Report.Add(FString::Printf(TEXT("%s freeform terminal: a held key is %.0f high with its grey reason and %.0f lit (the key alone %.0f): the page does not move at the lock"),bHold?TEXT("ok"):TEXT("FAIL"),Grey,Locked,Key));
   }
-  return bOk&&bSafe&&bDueOk&&bFit&&bHold;
+  const bool bPad=!FSlateApplication::IsInitialized()||PadControlsSelfTest(Report);
+  return bOk&&bSafe&&bDueOk&&bFit&&bHold&&bPad;
  }
  // What a tube does that a drawing of one does not: the picture opens from a line when the set comes on, a faint hum bar drifts
  // through it now and then, and what is on the air tonight tears lines out of it. A page change is just the new page, as on a real
@@ -603,11 +609,21 @@ namespace S47FreeformTerminal
       return FText::FromString(RefusalShown()?RefusalLine():Prompt.Get()); // FEEL-TIERS-20261117: a refused key says why here
      }).Font(S47Style::Mono(RxSmall)).ColorAndOpacity(AmberNow).Justification(ETextJustify::Center).WrapTextAt(1040.f)];
    // The key row: the keys that work on this terminal, and nothing else.
-   const TSharedRef<SHorizontalBox> KeyRow=SNew(SHorizontalBox);
-   for(int32 I=0;I<In.Keys.Num();++I)
+   const auto BuildKeys=[&](const TArray<FString>& Names)
    {
-    if(I)KeyRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[Label(FString(TEXT("|")),RxSmall,LineNow)];
-    KeyRow->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(In.Keys[I],RxSmall,GreenNow*.85f)];
+    const auto Keys=SNew(SHorizontalBox);
+    for(int32 I=0;I<Names.Num();++I)
+    {
+     if(I)Keys->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(8,0)[Label(FString(TEXT("|")),RxSmall,LineNow)];
+     Keys->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(Names[I],RxSmall,GreenNow*.85f)];
+    }
+    return Keys;
+   };
+   const auto KeyboardKeys=BuildKeys(In.Keys),PadKeys=BuildKeys(In.PadKeys);
+   if(!In.PadKeys.IsEmpty())
+   {
+    KeyboardKeys->SetVisibility(TAttribute<EVisibility>::CreateLambda([]{return S47Gamepad::UsingGamepad()?EVisibility::Collapsed:EVisibility::Visible;}));
+    PadKeys->SetVisibility(TAttribute<EVisibility>::CreateLambda([]{return S47Gamepad::UsingGamepad()?EVisibility::Visible:EVisibility::Collapsed;}));
    }
    const auto Fx=SNew(SGlassFx);Fx->Seed=HumScreen>=0?HumScreen:7;Fx->Jam=JamSource;
    const TFunction<float()> Jam=JamSource;
@@ -629,12 +645,14 @@ namespace S47FreeformTerminal
      +SVerticalBox::Slot().FillHeight(1).Padding(0,6,0,0)[Scroll.ToSharedRef()]
      +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(PromptTall)[Say]]
      +SVerticalBox::Slot().AutoHeight().Padding(0,4,0,0)[SNew(SBox).HeightOverride(KeysTall).Clipping(EWidgetClipping::ClipToBounds)
-      [SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(LineNow).Padding(FMargin(10,0)).VAlign(VAlign_Center)[KeyRow]]]]]
+      [SNew(SBorder).BorderImage(Outline()).BorderBackgroundColor(LineNow).Padding(FMargin(10,0)).VAlign(VAlign_Center)
+       [SNew(SOverlay)+SOverlay::Slot()[KeyboardKeys]+SOverlay::Slot()[PadKeys]]]]]]
     +SOverlay::Slot()[Fx]];
   }
   virtual bool SupportsKeyboardFocus()const override{return true;}
   virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
   {
+   if(E.IsRepeat()&&(E.GetKey()==EKeys::Gamepad_LeftShoulder||E.GetKey()==EKeys::Gamepad_RightShoulder))return FReply::Handled();
    // (the handler may build the screen again; nothing of this widget is touched after it)
    const TFunction<bool(const FKey&)> Fn=KeyFn;
    if(Fn&&Fn(E.GetKey())){Key(2);return FReply::Handled();}
@@ -1003,7 +1021,46 @@ namespace S47FreeformTerminal
   FVector2f HoverLocal=FVector2f::ZeroVector;FVector2D HoverAzEl=FVector2D::ZeroVector;double MovedAt=-10;mutable double NextProbe=0;
   // TRACK-PEAK-20261124: the lock on the source, heard as an even tick for ProbeHold seconds from the moment the marker reaches it
   mutable bool bLockSeen=false,bWasOn=false;mutable double LockAt=-100,NextHold=0;
+  bool bPadAim=false,bFineAim=false;
   void Construct(const FArguments&){ForceVolatile(true);}
+  virtual bool SupportsKeyboardFocus()const override{return bool(OnAim);}
+  virtual void OnFocusLost(const FFocusEvent& E)override
+  {
+   bPadAim=false;
+   SLeafWidget::OnFocusLost(E);
+  }
+  virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
+  {
+   if(!OnAim||!Target)return FReply::Unhandled();
+   const FKey K=E.GetKey();
+   if(K==EKeys::Gamepad_FaceButton_Bottom)
+   {
+    if(!E.IsRepeat()){bPadAim=!bPadAim;Key(3);}
+    return FReply::Handled();
+   }
+   if(!bPadAim)return FReply::Unhandled();
+   if(K==EKeys::Gamepad_FaceButton_Left)
+   {
+    if(!E.IsRepeat()){bFineAim=!bFineAim;Key(3);}
+    return FReply::Handled();
+   }
+   FVector2D Direction=FVector2D::ZeroVector;
+   if(K==EKeys::Gamepad_DPad_Left)Direction.X=-1;
+   if(K==EKeys::Gamepad_DPad_Right)Direction.X=1;
+   if(K==EKeys::Gamepad_DPad_Up)Direction.Y=1;
+   if(K==EKeys::Gamepad_DPad_Down)Direction.Y=-1;
+   if(Direction.IsZero())return FReply::Unhandled();
+   // Use the larger step to move away from a marker already snapped to the source.
+   const double Step=bFineAim&&!(OnTarget&&OnTarget())?1.:5.;
+   const FVector2D Before=Target();
+   OnAim(Before+Direction*Step);
+   if(NearSource&&Target()!=Before&&!(OnTarget&&OnTarget())&&Now()>=NextProbe)
+   {
+    Probe(float(NearSource(Target())));
+    NextProbe=Now()+.13;
+   }
+   return FReply::Handled();
+  }
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(560,360);}
   FVector2D AzElAt(const FGeometry& G,const FVector2D& Screen)const
   {
@@ -1016,7 +1073,7 @@ namespace S47FreeformTerminal
   void Track(const FGeometry& G,const FVector2D& Screen){HoverLocal=FVector2f(G.AbsoluteToLocal(Screen));HoverAzEl=AzElAt(G,Screen);MovedAt=Now();}
   float Near()const{return NearSource?FMath::Clamp(float(NearSource(HoverAzEl)),0.f,1.f):0.f;}
   virtual FReply OnMouseButtonDown(const FGeometry& G,const FPointerEvent& E)override
-  {if(!OnAim||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();Key(3);Track(G,E.GetScreenSpacePosition());AimFrom(G,E.GetScreenSpacePosition());return FReply::Handled();}
+  {if(!OnAim||E.GetEffectingButton()!=EKeys::LeftMouseButton)return FReply::Unhandled();bPadAim=false;Key(3);Track(G,E.GetScreenSpacePosition());AimFrom(G,E.GetScreenSpacePosition());return FReply::Handled();}
   // A drag is heard through the search tick, never flashed and never keyed on every move.
   virtual FReply OnMouseMove(const FGeometry& G,const FPointerEvent& E)override
   {
@@ -1031,6 +1088,13 @@ namespace S47FreeformTerminal
    // Half-sky plot: zenith at the centre of the base line, horizon on the rim,
    // azimuth 0 to 180 degrees around the arc, elevation rings at 0, 30 and 60 degrees.
    const FVector2f S(G.GetLocalSize());const float R=FMath::Min(S.X*.5f-26,S.Y-96);const FVector2f C(S.X*.5f,S.Y-44);
+   if(OnAim&&S47Gamepad::UsingGamepad())
+   {
+    const bool bFocus=HasAnyUserFocus().IsSet();
+    if(bFocus)Rect(Out,L,G,FVector2f(2,2),S-FVector2f(4,4),Amber,false);
+    const FString Hint=bPadAim?FString::Printf(TEXT("D-PAD AIM %d°   X STEP   A DONE"),bFineAim&&!(OnTarget&&OnTarget())?1:5):FString(TEXT("A AIM ARRAY"));
+    Text2(Out,L+1,G,Hint,12,S.Y-22,16,bFocus?Amber:Green);
+   }
    auto At=[&](FVector2D AzEl){const double Az=FMath::Clamp(AzEl.X,0.,180.),El=FMath::Clamp(AzEl.Y,0.,90.);const double Th=PI*(1-Az/180.),Rr=R*(90-El)/90;return C+FVector2f(float(FMath::Cos(Th)*Rr),float(-FMath::Sin(Th)*Rr));};
    for(const double El:{0.,30.,60.})
    {
@@ -1143,6 +1207,14 @@ namespace S47FreeformTerminal
   SLATE_BEGIN_ARGS(SAntennaCell){} SLATE_END_ARGS()
   TFunction<FString()> Label;TFunction<int32()> State;TFunction<void()> Click;
   void Construct(const FArguments&){ForceVolatile(true);}
+  virtual bool SupportsKeyboardFocus()const override{return bool(Click);}
+  virtual FReply OnKeyDown(const FGeometry&,const FKeyEvent& E)override
+  {
+   const FKey K=E.GetKey();
+   if(!Click||(K!=EKeys::Gamepad_FaceButton_Bottom&&K!=EKeys::Enter&&K!=EKeys::SpaceBar))return FReply::Unhandled();
+   if(!E.IsRepeat()){Key(0);Click();}
+   return FReply::Handled();
+  }
   virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(64,64);}
   virtual FReply OnMouseButtonDown(const FGeometry&,const FPointerEvent& E)override{if(E.GetEffectingButton()==EKeys::LeftMouseButton&&Click){Key(0);Click();return FReply::Handled();}return FReply::Unhandled();}
   virtual int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle&,bool)const override
@@ -1152,7 +1224,8 @@ namespace S47FreeformTerminal
    Rect(Out,L,G,FVector2f(2,2),S-FVector2f(4,4),C,Filled);if(Filled)Rect(Out,L+1,G,FVector2f(2,2),S-FVector2f(4,4),C,false);
    const FString T=Label?Label():FString();const float Tw=float(T.Len())*12.f;
    Text2(Out,L+2,G,T,(S.X-Tw)*.5f,(S.Y-30)*.5f,26,Filled?Ink:C);
-   return L+3;
+   if(Click&&HasAnyUserFocus().IsSet())Rect(Out,L+3,G,FVector2f(0,0),S,Amber,false);
+   return L+4;
   }
  };
  FW AntennaGrid(int32 Count,TFunction<FString(int32)> LabelOf,TFunction<int32(int32)> State,TFunction<void(int32)> Pick)
@@ -1161,10 +1234,39 @@ namespace S47FreeformTerminal
   for(int32 I=0;I<Count;++I)
   {
    const auto Cell=SNew(SAntennaCell);Cell->Label=[LabelOf,I]{return LabelOf?LabelOf(I):FString::Printf(TEXT("S%02d"),I+1);};Cell->State=[State,I]{return State?State(I):0;};
-   Cell->Click=[Pick,I]{if(Pick)Pick(I);};
+   if(Pick)Cell->Click=[Pick,I]{Pick(I);};
    Grid->AddSlot(I%9,I/9).HAlign(HAlign_Fill).VAlign(VAlign_Fill)[SNew(SBox).MinDesiredWidth(64).HeightOverride(66)[Cell]];
   }
   return Grid;
+ }
+ static bool PadControlsSelfTest(TArray<FString>& Report)
+ {
+  const auto Event=[](FKey K,bool bRepeat=false){return FKeyEvent(K,FModifierKeysState(),0,bRepeat,0,0);};
+  const FGeometry Geometry;
+  FVector2D Aim(40,40);
+  const auto Plot=SNew(SSkyPlot);
+  Plot->Target=[&Aim]{return Aim;};
+  Plot->OnAim=[&Aim](FVector2D At){Aim=At;};
+  const auto PlotKey=[&](FKey K){return Plot->OnKeyDown(Geometry,Event(K)).IsEventHandled();};
+  const bool bStartsInNavigation=!PlotKey(EKeys::Gamepad_DPad_Right);
+  PlotKey(EKeys::Gamepad_FaceButton_Bottom);
+  const bool bCoarse=PlotKey(EKeys::Gamepad_DPad_Right)&&Aim==FVector2D(45,40);
+  PlotKey(EKeys::Gamepad_FaceButton_Left);
+  const bool bFine=PlotKey(EKeys::Gamepad_DPad_Up)&&Aim==FVector2D(45,41);
+  PlotKey(EKeys::Gamepad_FaceButton_Bottom);
+  const bool bAim=bStartsInNavigation&&bCoarse&&bFine&&!PlotKey(EKeys::Gamepad_DPad_Up);
+
+  int32 Picks=0;
+  const auto Cell=SNew(SAntennaCell);
+  const bool bReadOnly=!Cell->SupportsKeyboardFocus();
+  Cell->Click=[&Picks]{++Picks;};
+  const bool bSelectable=Cell->SupportsKeyboardFocus();
+  Cell->OnKeyDown(Geometry,Event(EKeys::Gamepad_FaceButton_Bottom));
+  Cell->OnKeyDown(Geometry,Event(EKeys::Gamepad_FaceButton_Bottom,true));
+  const bool bGrid=bReadOnly&&bSelectable&&Picks==1;
+  Report.Add(bAim?TEXT("ok freeform terminal: A enters and exits array aim; D-pad moves both axes and X changes the step"):TEXT("FAIL freeform terminal: array aim mode, direction or step"));
+  Report.Add(bGrid?TEXT("ok freeform terminal: only selectable antennas take focus; A selects once"):TEXT("FAIL freeform terminal: antenna input or focus"));
+  return bAim&&bGrid;
  }
  // D45-20261110: the reel deck's faceplate (see the header). The header row is Frame's own, kept apart so that the glass's frame
  // can change without the deck; the body sits in a clipping box of the faceplate's height and never scrolls.
