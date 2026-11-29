@@ -11,7 +11,7 @@ static TAutoConsoleVariable<int32> CVarTensionPromises(TEXT("s47.tension.Promise
 
 static TAutoConsoleVariable<int32> CVarWakeForBeat(TEXT("s47.tension.WakeForBeat"),1,TEXT("WAKE-FOR-BEAT-20261127 (Tom's playtest 27 Nov: slept through night 1's array turn): 1 a rest at the station stops a little before a beat the player must feel (night 1's array turn at 00:41, a night's array burst), the drives heard running outside and a toast, the beat played live; at most two such wakes a night, never for a background thing; night 1's array log is not lost to a second sleep after such a wake. 0 = rests as before."),ECVF_Default);
 static TAutoConsoleVariable<int32> CVarNightSpine(TEXT("s47.story.NightSpine"),1,
- TEXT("TOM-1127-22: 1 use the story timing for the first array turn, the big night and the Alderete case. 0 keeps the original schedule and waiting rules."),ECVF_Default);
+ TEXT("TOM-1127-22: 1 use the first week's story schedule and protect station rest before scheduled leads. 0 keeps the original schedule and waiting rules."),ECVF_Default);
 bool S47Tension::NightSpineOn(){return CVarNightSpine.GetValueOnAnyThread()!=0;}
 bool S47Tension::WakeForBeatOn(){return CVarWakeForBeat.GetValueOnAnyThread()!=0;}
 bool S47Tension::MustFeel(const FString& Id){return Id==TEXT("array_turn")||Id==TEXT("array_burst");}

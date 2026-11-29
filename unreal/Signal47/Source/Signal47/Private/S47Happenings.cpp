@@ -1990,7 +1990,10 @@ void FS47Happenings::LeadSource(int32 Night)
  if(!F||!F->SourcesLive()||!LeadNow.IsSet()||LeadNow.Night!=Night||!F->EventPlaces)return;
  const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return;
  const double* At=Plan.Find(LeadNow.Kind);
- const double From=At?(Night-1)*86400.+*At*3600.:-1.,Until=At?From+DrawWindow*3600.:-1.;
+ const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ const bool bScheduled=Lead&&LeadNow.Kind==Lead;
+ const double From=At?(Night-1)*86400.+*At*3600.:-1.;
+ const double Until=At?(Night-1)*86400.+(bScheduled?SpineLeadUntil(Night):*At+DrawWindow)*3600.:-1.;
  bool bNew=false;
  const FString Id=F->FieldSources.Ensure(Night,LeadNow.Kind,LeadNow.Place,E->X,E->Z,From,Until,&bNew);
  if(bNew)UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead %s at %s is field source %s"),Night,*LeadNow.Kind,*LeadNow.Place,*Id);
@@ -2037,7 +2040,9 @@ bool FS47Happenings::OutTonight(int32 Night,FString& Event,FString& Title,double
  if(const int32* Last=LastDays.Find(LeadNow.Kind);Last&&*Last==F->Day())return false;
  // It has come (and was found, or it would have been pointed at above): nothing more to say about it.
  for(const auto& K:Left)if(LeadNow.Kind==K[1]){const FSite* S=SiteOf(FString(K[0]));if(S&&S->Night==Night)return false;}
- if(HourOfNight(F->Clock())>=FMath::Min(30.,LeadNow.bPointed?DangerUntil:*From+DrawWindow))return false;
+ const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ const double Until=Lead&&LeadNow.Kind==Lead?SpineLeadUntil(Night):FMath::Min(30.,LeadNow.bPointed?DangerUntil:*From+DrawWindow);
+ if(HourOfNight(F->Clock())>=Until)return false;
  const FS47EventPlace* E=F->EventPlaces?F->EventPlaces->Find(LeadNow.Place):nullptr;if(!E)return false;
  Event=LeadNow.Kind;Title=E->Title;X=E->X;Z=E->Z;bAhead=true;
  return true;
@@ -5138,8 +5143,9 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
  {
   double SaroX=0,SaroZ=0,Px=0,Pz=0;
   S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
-  const bool bAtYard=PlayerRoad(Px,Pz)&&FVector2D(Px-SaroX,Pz-SaroZ).SizeSquared()<=FMath::Square(150.);
-  const bool bNearLanding=Outdoors()&&FVector2D(Px-S.X,Pz-S.Z).SizeSquared()<=FMath::Square(650.);
+  const bool bPositionKnown=PlayerRoad(Px,Pz);
+  const bool bAtYard=bPositionKnown&&FVector2D(Px-SaroX,Pz-SaroZ).SizeSquared()<=FMath::Square(150.);
+  const bool bNearLanding=bPositionKnown&&Outdoors()&&FVector2D(Px-S.X,Pz-S.Z).SizeSquared()<=FMath::Square(650.);
   if(!bAtYard&&!bNearLanding){Why=TEXT("waiting at SARO or near the landing");return false;}
  }
  if(!bForced&&!MayStart(TEXT("landing"))){Why=TEXT("the rhythm says not now");return false;}
