@@ -10,6 +10,7 @@
 #include "S47Audio.h"
 #include "S47Bumper.h"
 #include "S47GameStyle.h"
+#include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -1275,6 +1276,27 @@ void SS47SaveMenu::Render()
 	else Keys = { { TEXT("LEFT RIGHT"), TEXT("CASE"), nullptr }, { TEXT("UP DOWN"), TEXT("SAVE"), nullptr }, { TEXT("ENTER"), TEXT("LOAD"), [this] { Activate(); } },
 		{ TEXT("DEL"), TEXT("ERASE"), [this] { Erase(); } }, { TEXT("TAB"), TEXT("ARCHIVE"), [this] { ToggleArchive(); } }, { TEXT("ESC"), TEXT("BACK"), [this] { Close(); } } };
 
+	if (Ask)
+	{
+		Keys = { { TEXT("LEFT RIGHT"), TEXT("CHOOSE"), nullptr },
+			{ TEXT("ENTER / A"), TEXT("OK"), [this] { AnswerAsk(); } },
+			{ TEXT("ESC / B"), TEXT("CANCEL"), [this] { Ask.Reset(); Render(); } } };
+	}
+	TArray<S47Theme::FHint> PadKeys = Keys;
+	for (S47Theme::FHint& Hint : PadKeys)
+	{
+		if (Hint.Keys == TEXT("LEFT RIGHT")) Hint.Keys = TEXT("D-PAD LEFT/RIGHT");
+		else if (Hint.Keys == TEXT("UP DOWN")) Hint.Keys = TEXT("D-PAD UP/DOWN");
+		else if (Hint.Keys == TEXT("ENTER")) Hint.Keys = TEXT("A");
+		else if (Hint.Keys == TEXT("DEL")) Hint.Keys = TEXT("X");
+		else if (Hint.Keys == TEXT("TAB")) Hint.Keys = TEXT("Y");
+		else if (Hint.Keys == TEXT("ESC")) Hint.Keys = TEXT("B");
+	}
+	const TSharedRef<SWidget> KeyboardHints = KeyHints(Keys);
+	const TSharedRef<SWidget> GamepadHints = KeyHints(PadKeys);
+	KeyboardHints->SetVisibility(TAttribute<EVisibility>::CreateLambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::Collapsed : EVisibility::Visible; }));
+	GamepadHints->SetVisibility(TAttribute<EVisibility>::CreateLambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::Visible : EVisibility::Collapsed; }));
+
 	TSharedRef<SHorizontalBox> Cards = SNew(SHorizontalBox);
 	for (int32 C = 0; C < 3; ++C) Cards->AddSlot().FillWidth(1.f).VAlign(VAlign_Top).Padding(C ? 28 * U : 0.f, 0, 0, 0)[CardWidget(C)];
 
@@ -1295,7 +1317,7 @@ void SS47SaveMenu::Render()
 			SNew(STextBlock).Text_Lambda([this] { return FText::FromString(Status); }).Font(Term(22, 1)).AutoWrapText(true)
 			.ColorAndOpacity_Lambda([this] { return FSlateColor(bStatusWarn ? Css(0xffd27a) : Phos(0.9f)); })
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Pad(110, 0, 0, 26))[KeyHints(Keys)]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(Pad(110, 0, 0, 26))[SNew(SOverlay) + SOverlay::Slot()[KeyboardHints] + SOverlay::Slot()[GamepadHints]]
 		+ SOverlay::Slot()[Scanlines()];
 	if (Ask)
 	{
@@ -1332,7 +1354,7 @@ void SS47SaveMenu::Render()
 							+ SHorizontalBox::Slot().AutoWidth()[Button(Ask->Yes, true, [Act] { if (Act) Act(); }, true, TAttribute<bool>::CreateLambda([this] { return bAskYes; }))]
 							+ SHorizontalBox::Slot().AutoWidth().Padding(12 * U, 0, 0, 0)[Button(TEXT("CANCEL"), false, [this] { Ask.Reset(); Render(); }, true, TAttribute<bool>::CreateLambda([this] { return !bAskYes; }))]
 							+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(SSpacer)]
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[KeyHints({ { TEXT("\u2190 \u2192"), TEXT("CHOOSE"), nullptr }, { TEXT("ENTER"), TEXT("OK"), [this] { AnswerAsk(); } }, { TEXT("ESC"), TEXT("CANCEL"), [this] { Ask.Reset(); Render(); } } }, 20)]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[KeyHints({ { TEXT("\u2190 \u2192 / D-PAD"), TEXT("CHOOSE"), nullptr }, { TEXT("ENTER / A"), TEXT("OK"), [this] { AnswerAsk(); } }, { TEXT("ESC / B"), TEXT("CANCEL"), [this] { Ask.Reset(); Render(); } } }, 20)]
 						]
 					])
 			]
@@ -1538,15 +1560,15 @@ FReply SS47SaveMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 		else if (K == EKeys::Escape || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Right) { Ask.Reset(); Render(); }
 		return FReply::Handled();
 	}
-	if (K == EKeys::Tab || K == EKeys::Gamepad_FaceButton_Top) { ToggleArchive(); return FReply::Handled(); }
+	if (K == EKeys::Tab || K == EKeys::Gamepad_FaceButton_Top) { if (!E.IsRepeat()) ToggleArchive(); return FReply::Handled(); }
 	if (bArchive && (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up)) { ArcRow = FMath::Max(0, ArcRow - 1); return FReply::Handled(); }
 	if (bArchive && (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down)) { ArcRow = FMath::Clamp(ArcRow + 1, 0, FMath::Max(0, Archive.Num() - 1)); return FReply::Handled(); }
 	if (K == EKeys::Left || K == EKeys::A || K == EKeys::Gamepad_DPad_Left) { Pick(Card - 1, 0); return FReply::Handled(); }
 	if (K == EKeys::Right || K == EKeys::D || K == EKeys::Gamepad_DPad_Right) { Pick(Card + 1, 0); return FReply::Handled(); }
 	if (K == EKeys::Up || K == EKeys::W || K == EKeys::Gamepad_DPad_Up) { if (StackNav()) Pick(Card - 1, 0); else Pick(Card, Row - 1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::S || K == EKeys::Gamepad_DPad_Down) { if (StackNav()) Pick(Card + 1, 0); else Pick(Card, Row + 1); return FReply::Handled(); }
-	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { Activate(); return FReply::Handled(); }
-	if (K == EKeys::Delete || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Left) { Erase(); return FReply::Handled(); }
+	if (K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom) { if (!E.IsRepeat()) Activate(); return FReply::Handled(); }
+	if (K == EKeys::Delete || K == EKeys::BackSpace || K == EKeys::Gamepad_FaceButton_Left) { if (!E.IsRepeat()) Erase(); return FReply::Handled(); }
 	// main.ts: Escape or P with a menu open closes it (back to where it was opened from)
 	if (K == EKeys::Escape || K == EKeys::P || K == EKeys::Gamepad_FaceButton_Right) { Close(); return FReply::Handled(); }
 	return FReply::Unhandled();
