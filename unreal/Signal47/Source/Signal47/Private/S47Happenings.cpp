@@ -5075,9 +5075,9 @@ FS47Happenings::FSpot FS47Happenings::SpineLandingSpot() const
 {
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->EventPlaces)return {};
- // An existing save may already have sent the player to a different place. Honour that promise.
- const FString Place=LeadNow.Night==6&&LeadNow.bPointed&&LeadNow.Kind==TEXT("landing")?LeadNow.Place:FString(TEXT("windmill"));
- const FS47EventPlace* E=F->EventPlaces->Find(Place);
+ // A saved landing may already have a field record or a bearing at its original site.
+ const FS47EventPlace* E=LeadNow.Night==6&&LeadNow.Kind==TEXT("landing")?F->EventPlaces->Find(LeadNow.Place):nullptr;
+ if(!E)E=F->EventPlaces->Find(TEXT("windmill"));
  return E?FSpot{E->Id,E->Title,E->X,E->Z,true}:FSpot();
 }
 void FS47Happenings::LeaveLandingRing(const FSpot& Spot,int32 Night,int32 SiteSerial,double Clock)

@@ -1708,7 +1708,7 @@ namespace S47FlowNotebook
 				const double Hour = FS47Happenings::NightHour(In.Clock);
 				if ((Night == 6 || Night == 7) && Hour < FS47Happenings::SpineLeadUntil(Night) && !F.Happenings->SpineLeadStarted(Night))
 				{
-					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field at 23:00.") : TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on.");
+					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field from 23:00.") : TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on.");
 					In.StoryLead = { Row, false };
 				}
 			}
