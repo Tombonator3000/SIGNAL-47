@@ -16,7 +16,9 @@ namespace S47TonightNoteLocal
   double Order = 0;            // where it stands in the task list
   double Start = -1, End = -1; // its window, if it has one
   FString Key;                 // its card, to match the objective and the windows by
+  bool bStoryLead = false;
   bool Windowed() const { return Start >= 0; }
+  bool KeepOnCompactNote() const { return L.Mark == EMark::Next || L.bPinned || bStoryLead; }
  };
  constexpr double Day = 86400.;
  // Whose night a world clock falls in, as FS47FreeformSession::NightOf counts it (from 08:00 to 08:00).
@@ -337,10 +339,12 @@ namespace S47TonightNoteLocal
   if (!L.What.IsEmpty() && !Matters.ContainsByPredicate([&L](const FLine& X) { return X.Key == L.Key; }) && Clean(In, LineText(L))) Matters.Add(L);
  };
  int32 Filed = 0;
- for (int32 I = 0; I < In.Tasks.Num(); ++I)
+ for (int32 I = 0; I <= In.Tasks.Num(); ++I)
  {
-  const FString Text = In.Tasks[I].Text.TrimStartAndEnd();
-  const bool bDone = In.Tasks[I].bDone;
+  const bool bStoryLead = I == In.Tasks.Num();
+  const FItem& Item = bStoryLead ? In.StoryLead : In.Tasks[I];
+  const FString Text = Item.Text.TrimStartAndEnd();
+  const bool bDone = Item.bDone;
   if (Text.IsEmpty()) continue;
   FClass C;
   if (In.bFreeform)
@@ -357,12 +361,13 @@ namespace S47TonightNoteLocal
    // an open matter stays in OPEN MATTERS (no ticks, until it is closed), unless the HUD's ladder made it the step tonight
    if (!C.Matter.IsEmpty() && !bStation)
    {
-    if (!bNextRow) { if (!bDone) AddMatter(Text, C); continue; }
+    if (!bNextRow && !bStoryLead) { if (!bDone) AddMatter(Text, C); continue; }
     C.Matter.Reset();
    }
    if (In.WaitingCases.ContainsByPredicate([&Text](const FString& Title) { return !Title.IsEmpty() && Text.StartsWith(TEXT("CASE / ") + Title); })) continue;
   }
   FWork W;
+  W.bStoryLead = bStoryLead;
   W.L.Mark = bDone ? EMark::Done : EMark::Open;
   W.Order = I;
   W.Key = Key(S47HudGauges::CardLine(Text));
@@ -372,8 +377,10 @@ namespace S47TonightNoteLocal
   if (In.bFreeform) W.L.What = OneStep(W.L.What);
   for (const FWindow& Wd : In.Windows) if (Wd.Text.TrimStartAndEnd() == Text) { W.Start = Wd.Start; W.End = Wd.End; }
   // the same thing twice (a case's step in the list and its window, the objective's card) is one line
-  if (W.L.What.IsEmpty() || All.ContainsByPredicate([&W](const FWork& X) { return X.Key == W.Key; })) continue;
-  All.Add(W);
+  if (W.L.What.IsEmpty()) continue;
+  if (FWork* Existing = All.FindByPredicate([&W](const FWork& X) { return X.Key == W.Key; }))
+   Existing->bStoryLead |= bStoryLead;
+  else All.Add(W);
  }
  // a window with no line of its own in the list
  for (const FWindow& Wd : In.Windows)
@@ -544,10 +551,10 @@ namespace S47TonightNoteLocal
  TArray<FWork> Shown = Open;
  if (!bAll && Shown.Num() > MostLines)
  {
-  // the next step and the pinned row keep their place; the rest in order while there is room
+  // The next step, pinned row and timed story lead keep their place.
   TArray<FWork> Keep;
-  for (const FWork& W : Shown) if (W.L.Mark == EMark::Next || W.L.bPinned) Keep.Add(W);
-  for (const FWork& W : Shown) if (Keep.Num() < MostLines && W.L.Mark != EMark::Next && !W.L.bPinned) Keep.Add(W);
+  for (const FWork& W : Shown) if (W.KeepOnCompactNote()) Keep.Add(W);
+  for (const FWork& W : Shown) if (Keep.Num() < MostLines && !W.KeepOnCompactNote()) Keep.Add(W);
   Keep.Sort([&Open](const FWork& A, const FWork& B) { return Open.IndexOfByPredicate([&A](const FWork& X) { return X.Key == A.Key; }) < Open.IndexOfByPredicate([&B](const FWork& X) { return X.Key == B.Key; }); });
   Shown = Keep;
  }
@@ -668,6 +675,14 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
   TEXT("too early for the roof: the film in the lab is the next step (YOUR OWN TIME), the roof's window waits under WORK with its time in its tag"));
  Check(N.Lines.Num() <= MostLines && N.Lines.ContainsByPredicate([](const FLine& L) { return L.Key == TEXT("cards"); }) && Find(N, TEXT("Night watch card")) != INDEX_NONE,
   TEXT("the card has four lines at most: the card up and the night watch to come among them (TASKS-TEN change 6)"));
+ {
+  FIn WithLead = In;
+  WithLead.StoryLead = { TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on."), false };
+  const FNote Compact = Gather(WithLead, false);
+  const int32 Next = Find(Compact, TEXT("PHOTO LAB"));
+  Check(Compact.Lines.Num() == MostLines && Find(Compact, TEXT("headlights")) != INDEX_NONE && Next != INDEX_NONE && Compact.Lines[Next].Mark == EMark::Next,
+   TEXT("a timed story lead stays on the full compact note alongside the existing next step"));
+ }
  Check(N.Clock.StartsWith(TEXT("Too early: the window opens at 01:30.")), TEXT("the clock says it is too early, and when the window opens"));
  Check(N.Also.IsEmpty() && FindMatter(N, TEXT("The Lost Hours")) != INDEX_NONE && FindMatter(N, TEXT("One paper")) != INDEX_NONE && N.Matters.Num() == 2 && !Plain(N).Contains(TEXT("Job cards")),
   TEXT("the case waiting on evidence and the paper not read are open matters (once each), no \"Job cards: N open\" line (TASKS-TEN changes 3 and 6)"));

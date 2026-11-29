@@ -25,12 +25,12 @@ namespace
  {
   return bPending&&Now<FS47Happenings::FirstTurnLive*3600.&&Target>=FS47Happenings::FirstTurnHour*3600.;
  }
- // Once the wake landmark has passed, stay awake until the card opens. A short wait ending before it is still allowed.
- double StoryWakeFor(double WakeAt,double OpensAt,double Now,double Target)
+ // Before the lead opens, keep the travel margin. Inside the window, only refuse a wait that skips its end.
+ double StoryWakeFor(double WakeAt,double OpensAt,double ClosesAt,double Now,double Target)
  {
-  if(WakeAt<0||Now>=OpensAt||Target<=WakeAt)return -1.;
+  if(Now>=ClosesAt||Target<=WakeAt)return -1.;
   if(WakeAt>Now)return WakeAt;
-  return Target>=OpensAt?Now:-1.;
+  return Target>=(Now<OpensAt?OpensAt:ClosesAt)?Now:-1.;
  }
 }
 FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target) const
@@ -48,25 +48,25 @@ FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target) co
  }
  if(Night>14||InTutorial())return Out;
  const double NightBase=(Night-1)*86400.;
- const auto Take=[&](double WakeAt,double OpensAt)
+ const auto Take=[&](double WakeAt,double OpensAt,double ClosesAt)
  {
-  const double At=StoryWakeFor(WakeAt,OpensAt,WorldClock,Target);
+  const double At=StoryWakeFor(WakeAt,OpensAt,ClosesAt,WorldClock,Target);
   if(At>=0&&(Out.WakeAt<0||At<Out.WakeAt))Out.WakeAt=At;
  };
- if(!Happenings->BigLive()&&Happenings->BigWakes(Night))
+ if(Happenings->BigLatest()==0&&!Happenings->BigLive()&&Happenings->BigWakes(Night))
  {
   const double BigAt=NightBase+Happenings->BigPlan().Hour*3600.;
-  Take(BigAt-15*60.,BigAt);
+  Take(BigAt-15*60.,BigAt,NightBase+FS47Happenings::BigCloseHour*3600.);
  }
  if(const double From=FS47Happenings::SpineLeadFrom(Night);From>=0&&!Happenings->SpineLeadStarted(Night))
  {
   const double OpensAt=NightBase+From*3600.;
-  Take(OpensAt-15*60.,OpensAt);
+  Take(OpensAt-15*60.,OpensAt,NightBase+FS47Happenings::SpineLeadUntil(Night)*3600.);
  }
  if(WeekCase)
  {
-  const double WakeAt=WeekCase->RestWakeClock();
-  if(WakeAt>=0)Take(WakeAt,WakeAt+35*60.);
+  double OpensAt,ClosesAt;
+  if(WeekCase->RestWindow(OpensAt,ClosesAt))Take(OpensAt-35*60.,OpensAt,ClosesAt);
  }
  if(Out.WakeAt==WorldClock)Out.Refusal=TEXT("Dale: Stay up. Check your next lead.");
  return Out;
@@ -158,10 +158,12 @@ bool FS47FreeformSession::TempoSelfTest(TArray<FString>& Lines)
   &&!WouldMissFirstTurn(21*3600.,Turn-1,true)&&!WouldMissFirstTurn(Turn,32*3600.,false)
   &&!WouldMissFirstTurn(FS47Happenings::FirstTurnLive*3600.,32*3600.,true),
   TEXT("Night 1 refuses a rest across the unfinished turn and allows short waits, completed turns, and the missed window"));
- const double Lead=26*3600.,Wake=Lead-35*60.;
- Check(StoryWakeFor(Wake,Lead,21*3600.,32*3600.)==Wake&&StoryWakeFor(Wake,Lead,Wake,32*3600.)==Wake
-  &&StoryWakeFor(Wake,Lead,Wake,Lead-1)<0&&StoryWakeFor(Wake,Lead,Lead,32*3600.)<0,
-  TEXT("A story rest stops at the travel margin, refuses to skip the imminent lead, and leaves shorter waits and past openings alone"));
+ const double Lead=26*3600.,Wake=Lead-35*60.,Close=28*3600.;
+ Check(StoryWakeFor(Wake,Lead,Close,21*3600.,32*3600.)==Wake&&StoryWakeFor(Wake,Lead,Close,Wake,Lead)==Wake
+  &&StoryWakeFor(Wake,Lead,Close,Wake,Lead-1)<0&&StoryWakeFor(Wake,Lead,Close,Lead,Close-1)<0
+  &&StoryWakeFor(Wake,Lead,Close,Lead,Close)==Lead&&StoryWakeFor(Wake,Lead,Close,Close,32*3600.)<0
+  &&StoryWakeFor(Wake,Lead,Lead,Wake,Lead)==Wake&&StoryWakeFor(Wake,Lead,Lead,Lead,32*3600.)<0,
+  TEXT("Station rest stops at the travel margin, protects a pending lead through closing, and allows short waits within its window or after it"));
  if(S47Tension::NightSpineOn()&&FS47Happenings::Night1On())
  {
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();

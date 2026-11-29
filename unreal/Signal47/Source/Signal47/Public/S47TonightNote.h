@@ -54,6 +54,7 @@ namespace S47TonightNote
  struct FIn
  {
   TArray<FItem> Tasks;          // the task list, in its order
+  FItem StoryLead;              // a timed story lead also visible on the compact note
   FString Next;                 // the objective as the HUD's card has it ("PLACE // WHAT"), or the chapter's objective
   // TASKS-TEN-20261113 (change 2, one arbiter): Freeform: which row the HUD's ladder chose (FS47FreeformSession::ObjectiveRow): the
   // note marks that one Next, whatever its own order would say. Empty: the row the HUD's card names, or a line of its own.

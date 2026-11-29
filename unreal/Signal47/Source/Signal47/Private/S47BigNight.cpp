@@ -1203,7 +1203,7 @@ void FS47Happenings::StepBigDue()
  // Woken on its night (FS47FreeformDirector::DrawForNight) after one: it comes soon after the waking, not at an hour slept through again.
  if(bJump&&H>=25.&&H<28.5){BigSoon=FMath::Max(26.05,H+.04);UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: awake at %s on its night, so it comes soon"),*S47Hap::ClockText(F->Clock()));}
  if(bJump)bBigSlept=true;else if(H>=25.)bBigSlept=false;
- if(H>=29.){BigUnseen(P.Night,bBigSlept);return;}
+ if(H>=BigCloseHour){BigUnseen(P.Night,bBigSlept);return;}
  double From=P.Hour;if(BigSoon>0)From=FMath::Min(From,BigSoon);
  if(S47Big::StoryWindow(From))From=26.67;
  // (CRIT6-20261109: nor on top of a director script; it waits for the script's end)

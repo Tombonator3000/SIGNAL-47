@@ -430,15 +430,17 @@ FS47WeekCase::FPlan FS47WeekCase::CurrentPlan() const
  const auto& F=*M->Freeform;
  return PlanForState(F.Seed(),F.Happenings?F.Happenings->BigHappened():0,S,S47Tension::NightSpineOn());
 }
-double FS47WeekCase::RestWakeClock() const
+bool FS47WeekCase::RestWindow(double& OpensAt,double& ClosesAt) const
 {
- double Due;
- if(DayPreparationOpen()&&!DayPrepared())Due=DaleHookUntil;
- else if(NightArrivalOpen())Due=CurrentPlan().ArriveAt;
- else return -1.;
- // Light work at the padlock is immediate. Both cards allow twenty minutes to drive and fifteen minutes of margin.
+ double Opens,Closes;
+ if(DayPreparationOpen()&&!DayPrepared())Opens=Closes=DaleHookUntil;
+ else if(NightArrivalOpen()){Opens=CurrentPlan().ArriveAt;Closes=ArriveBy;}
+ else return false;
  const double Clock=M->Freeform->Clock();
- return Clock+(Due-FS47Happenings::NightHour(Clock))*3600.-35.*60.;
+ const double Base=Clock-FS47Happenings::NightHour(Clock)*3600.;
+ OpensAt=Base+Opens*3600.;
+ ClosesAt=Base+Closes*3600.;
+ return true;
 }
 bool FS47WeekCase::DayPreparationOpen() const
 {

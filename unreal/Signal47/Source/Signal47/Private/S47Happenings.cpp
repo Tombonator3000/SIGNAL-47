@@ -6186,12 +6186,13 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   double Hx=0,Hz=0,Speed=0;
   if(!OnHighway(Hx,Hz,Speed))return No(TEXT("not on the highway"));
   if(!bForced&&FMath::Abs(Speed)<8)return No(TEXT("the truck is hardly moving"));
-  if(!bForced&&M->World->Trouble.Dim<=.5)return No(TEXT("the truck's lights are out"));
+  const int32 Night=FS47FreeformSession::NightOf(Clock);
+  const bool bSpine=!bForced&&Night==7&&S47Hap::SpineLeadId(Night);
+  const FS47Truck* Truck=M->World->CabTruck();
+  if(!bForced&&(M->World->Trouble.Dim<=.5||(bSpine&&(!Truck||Truck->Beam()<=.01))))return No(TEXT("the truck's lights are out"));
   if(!Ask(TEXT("road_glimpse")))return No(TEXT("the rhythm says not now"));
   // SCEN-CATTLEGUARD-20261121: the cattle guard's own (bGuardStart, StepCattleGuard): the low one, at the place, slower, stopping on
   // the crown, always leaving its prints, from its side of the road.
-  const int32 Night=FS47FreeformSession::NightOf(Clock);
-  const bool bSpine=!bForced&&Night==7&&S47Hap::SpineLeadId(Night);
   S47RoadGlimpse::FPlan Way=S47RoadGlimpse::PlanFor(F->Seed(),Night,Speed,[](const TCHAR* Path){return S47Hap::Exists(Path);},bGuardStart||bSpine?FString(TEXT("crawler")):Variant);
   if(Way.Id.IsEmpty()||!Prop(TEXT("glimpse_")+Way.Id))return No(TEXT("no figure for it in this build"));
   // Which way the road runs ahead of the truck, road-local (z along the highway): its own heading, measured ten metres on.

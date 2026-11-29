@@ -210,7 +210,7 @@ public:
  EOutcome Outcome() const{return S.Outcome;}
  int32 CaseNight() const{return S.CaseNight;}
  // Upcoming scheduled shed arrival, with travel time and a margin from SARO. Negative when its card does not apply.
- double RestWakeClock() const;
+ bool RestWindow(double& OpensAt,double& ClosesAt) const;
  bool DayPreparationOpen() const;
  bool DayPrepared() const{return S.bDayPrepared;}
  bool NightArrivalOpen() const;

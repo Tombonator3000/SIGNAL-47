@@ -569,10 +569,10 @@ public:
  bool BigWakes(int32 Night) const;
  // LOOP-R4C (the horror critic, 16 November: the big night came cold): its night leads up to it. The dogs go quiet 1.1 h before,
  // Dale stops answering the walkie 0.75 h before, the animals run past 0.55 h before (PlanTonight, FS47Predecessor::AnswerWalkie).
- static constexpr double BigDogsLead=1.1,BigDaleLead=.75,BigAnimalsLead=.55;
+ static constexpr double BigDogsLead=1.1,BigDaleLead=.75,BigAnimalsLead=.55,BigCloseHour=29.;
  // Tonight is its night, it has not come yet, and its hour is less than BigDaleLead away (or past and it waits to start).
  bool DaleHushedForBig() const;
- static bool DaleHushAt(double HourOfNight,double BigHour){return HourOfNight>=BigHour-BigDaleLead&&HourOfNight<29.;}
+ static bool DaleHushAt(double HourOfNight,double BigHour){return HourOfNight>=BigHour-BigDaleLead&&HourOfNight<BigCloseHour;}
  static void BigLead(TMap<FString,double>& Plan,double BigHour){Plan.Add(TEXT("dogs_hush"),BigHour-BigDogsLead);Plan.Add(TEXT("animals_flee"),BigHour-BigAnimalsLead);}
  // Game minutes to what comes tonight: the danger's slot (DangerAt) or the big night, the nearer; -1 when neither is still ahead.
  // LOOP-R13A: the slot where the player is (LeadWhere): out in the county with an outdoor shape planned, the county's sooner hour.

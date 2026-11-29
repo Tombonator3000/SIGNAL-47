@@ -1699,17 +1699,17 @@ namespace S47FlowNotebook
 			In.Next = F.HudObjective();
 			In.NextRow = F.ObjectiveRow(); // TASKS-TEN-20261113 (change 2): the row the ladder chose is the note's Next
 			if (F.WeekCase && F.WeekCase->DayPreparationOpen())
-				In.Tasks.Insert({ TEXT("ALDERETE SHED / Try the padlock by 18:00."), F.WeekCase->DayPrepared() }, 0);
+				In.StoryLead = { TEXT("ALDERETE SHED / Try the padlock by 18:00."), F.WeekCase->DayPrepared() };
 			else if (F.WeekCase && F.WeekCase->NightArrivalOpen())
-				In.Tasks.Insert({ TEXT("ALDERETE SHED / Look around after 02:00."), false }, 0);
+				In.StoryLead = { TEXT("ALDERETE SHED / Look around after 02:00."), false };
 			else if (S47Tension::NightSpineOn() && F.RulesLive() && !F.InTutorial() && F.Happenings)
 			{
 				const int32 Night = FS47FreeformSession::NightOf(In.Clock);
 				const double Hour = FS47Happenings::NightHour(In.Clock);
 				if ((Night == 6 || Night == 7) && Hour < FS47Happenings::SpineLeadUntil(Night) && !F.Happenings->SpineLeadStarted(Night))
 				{
-					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field at 23:00.") : TEXT("COUNTY ROAD / Drive slow after 00:15.");
-					In.Tasks.Insert({ Row, false }, 0);
+					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field at 23:00.") : TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on.");
+					In.StoryLead = { Row, false };
 				}
 			}
 			// what there is to do besides the objective's step: the film waiting in the lab (AvailableActivities says it only when
