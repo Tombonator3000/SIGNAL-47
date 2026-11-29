@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Nattryggraden under bygging 29. november
+
+Den første automatiske runden for hvile på natt 1 besto 19 av 19 sjekker i Unreal-editoren (`06caa6ccd`). Off watch ble avvist kl. 20:00 med klokka på samme tidspunkt. Skålene snudde kl. 00:41. Hvile kl. 02:00 førte til dag 2 med arrayloggen, lønnsslippen og den nye saken i behold.
+
+Den påfølgende koden holder nattsporet synlig i det korte oppdragskortet, bevarer kveldens opprinnelige landingssted i eldre lagringer og venter med veiglimtet til frontlysene lyser. Alderete og de nye utløserne på natt 6–7 trenger egne spilleprøver. Fremdriften for de øvrige nettene står i [TODO](TODO.md).
+
 ## Installert 29. november kl. 00:27 (d231), versjon 0.9.231
 
 Pakkegrunnlag `3f3b8340e`. Editor- og Linux-bygg besto, med 8 651 selvtestsjekker og Vulkan-røyktest av både kandidaten og installasjonen. Kvitteringen bekrefter at 201 lagringsfiler var identiske før og etter installasjonen. Tilbakeføringspakken er d230.
