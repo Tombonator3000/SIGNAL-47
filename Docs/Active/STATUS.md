@@ -6,11 +6,13 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
-## Nattryggraden under bygging 29. november
+## Installert 29. november kl. 10:04 (d232), versjon 0.9.232
+
+Pakkegrunnlag `edfa5eb7b`. Linux-kandidaten og installasjonen besto røyktest på Vulkan og 8 660 selvtestsjekker. Alle 201 lagringsfiler var identiske før og etter installasjonen. Tilbakeføringspakken er d231.
 
 Den første automatiske runden for hvile på natt 1 besto 19 av 19 sjekker i Unreal-editoren (`06caa6ccd`). Off watch ble avvist kl. 20:00 med klokka på samme tidspunkt. Skålene snudde kl. 00:41. Hvile kl. 02:00 førte til dag 2 med arrayloggen, lønnsslippen og den nye saken i behold.
 
-Den påfølgende koden holder nattsporet synlig i det korte oppdragskortet, bevarer kveldens opprinnelige landingssted i eldre lagringer og venter med veiglimtet til frontlysene lyser. Alderete og de nye utløserne på natt 6–7 trenger egne spilleprøver. Fremdriften for de øvrige nettene står i [TODO](TODO.md).
+Hvilen beskytter den åpne ledehendelsen, Alderete-saken har forberedelse på dag 4 og åpner natt 5, og nattsporet holdes synlig i det korte oppdragskortet. I den automatiske månedsprøven (30/30 på `b8b95fa86`) startet landingen ved Baca-vindmølla natt 6. Prøven gikk glipp av veiglimtet natt 7 og fikk avtrykkene ved veien. En egen spilleprøve av Alderete og en kjøreprøve av selve veiglimtet gjenstår. Fremdriften for de øvrige nettene står i [TODO](TODO.md).
 
 ## Installert 29. november kl. 00:27 (d231), versjon 0.9.231
 
