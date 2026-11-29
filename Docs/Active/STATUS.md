@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 29. november kl. 18:48 (d233), versjon 0.9.233
+
+Pakkegrunnlag `1b1bc646b`. Inneholder direkte håndkontrollstyring på SARO-terminalene, knappetips i lagre-/lastemenyen og felles snikepersepsjon for romvesenene. Linux-kandidaten og installasjonen besto Vulkan-prøvestart og 8 663 selvtestsjekker. Alle 213 filer under Saved var identiske før og etter. Fysisk håndkontrollprøve av Alderete gjenstår.
+
+Fjernet den verifiserte, genererte d230-pakken for å sikre plass til pakkingen. d231 og d232 er beholdt, med d232 som tilbakeføringspakke. Etter installasjonen var 113,7 GB ledig.
+
 ## Installert 29. november kl. 10:04 (d232), versjon 0.9.232
 
 Pakkegrunnlag `edfa5eb7b`. Linux-kandidaten og installasjonen besto røyktest på Vulkan og 8 660 selvtestsjekker. Alle 201 lagringsfiler var identiske før og etter installasjonen. Tilbakeføringspakken er d231.
