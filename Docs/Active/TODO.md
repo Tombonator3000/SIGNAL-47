@@ -88,6 +88,8 @@ Hver milepæl er ferdig når Tom har spilt den, en ny kritiker ikke finner alvor
 
 ## Spillsystemer, saker og hendelser
 
+- [ ] **Kontakt og gamepad:** Gjør hele spillet spillbart med gamepad, inkludert radio, instrumenter, saksarbeid, lagring og øvrige spillmodi. Prøv sniking og romlig virkelighetsforvrengning i ett sammenhengende Alderete-forløp. [Implementeringsforslag og akseptanse](../Design/World/AlienContact/IMPLEMENTERINGSFORSLAG.md).
+
 ### Toms spilling 26. nov kveld (0.9.224, natt 5–7 og INVASION)
 
 Notater med logglinjer: `~/scratch-bm/decisions-20261126-pending.md`. Ikke prøvd av menneske etter retting.
