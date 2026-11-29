@@ -4937,7 +4937,7 @@ bool FS47FreeformSession::CaseWaitTarget(int32 Line,double& Target) const
 }
 FString FS47FreeformSession::WaitConsequences(double Target,bool bStation) const
 {
- const FStoryRest Planned=bStation?StoryRest(Target):FStoryRest();
+ const FStoryRest Planned=StoryRest(Target,bStation?ERest::Station:ERest::Field);
  if(Planned.Refusal)return FString(Planned.Refusal);
  if(Planned.WakeAt>=0)Target=Planned.WakeAt;
  const double Hours=FMath::Max(0.,Target-WorldClock)/3600.;
@@ -5079,7 +5079,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(const FString Block=Director?Director->RestBlock():FString();!Block.IsEmpty()){Feedback=Block;Changed(Feedback);return false;}
  if(Work.ContainsByPredicate([](const FJob& J){return J.Stage==EJobStage::Integrating;})){Feedback=TEXT("A recording is running at the receiver. Let it finish before you wait.");Changed(Feedback);return false;}
  if(Work.ContainsByPredicate([](const FJob& J){return J.bControl&&J.ControlAt<8;})){Feedback=TEXT("A control is running at the receiver rack. Let it finish before you wait.");Changed(Feedback);return false;}
- const FStoryRest Planned=StoryRest(Target);
+ const FStoryRest Planned=StoryRest(Target,RestPlace);
  if(Planned.Refusal){Feedback=Planned.Refusal;Changed(Feedback);return false;}
  if(Director)Director->EndForRest();
  // WAKE-FOR-BEAT-20261127: a beat the player must feel ends the rest a little before it, unless the night's own wakes come first (they
@@ -5156,7 +5156,7 @@ void FS47FreeformSession::OpenWaitConfirmation(double Target)
  if(!M||!M->UI)return;
  TArray<S47Kit::FW> Rows;
  Rows.Add(SNew(SBox).HeightOverride(300)[SNew(SScrollBox)+SScrollBox::Slot()[T::Paper(WaitConsequences(Target))]]);
- if(!StoryRest(Target).Refusal)Rows.Add(T::Button(TEXT("Wait until the stated time"),[this,Target]{if(!WaitUntil(Target))OpenOperations();},true));
+ if(!StoryRest(Target,ERest::Station).Refusal)Rows.Add(T::Button(TEXT("Wait until the stated time"),[this,Target]{if(!WaitUntil(Target))OpenOperations();},true));
  Rows.Add(T::Button(TEXT("Keep working / do not advance time"),[this]{OpenOperations();}));
  OpenTerminal(3,TEXT("OPS / CONFIRM WAIT"),OpsShell(0,S47Kit::Col(Rows)));
 }

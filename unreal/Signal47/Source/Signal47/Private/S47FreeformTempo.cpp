@@ -33,12 +33,12 @@ namespace
   return Target>=(Now<OpensAt?OpensAt:ClosesAt)?Now:-1.;
  }
 }
-FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target) const
+FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target,ERest Where) const
 {
  FStoryRest Out;
- if(!S47Tension::NightSpineOn()||!RulesLive()||RestPlace!=ERest::Station||!Happenings)return Out;
+ if(!S47Tension::NightSpineOn()||!RulesLive()||!Happenings)return Out;
  const int32 Night=NightOf(WorldClock);
- if(Night==1)
+ if(Night==1&&Where!=ERest::Motel)
  {
   const bool bPending=FS47Happenings::Night1On()&&!HasFinding(FS47Happenings::FirstTurnKey)&&!Happenings->BigOwns(1);
   if(WouldMissFirstTurn(WorldClock,Target,bPending))
@@ -46,7 +46,7 @@ FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target) co
      ?TEXT("Dale: Not yet. Twenty to one."):TEXT("Dale: Check the dishes first.");
   return Out;
  }
- if(Night>14||InTutorial())return Out;
+ if(Where!=ERest::Station||Night>14||InTutorial())return Out;
  const double NightBase=(Night-1)*86400.;
  const auto Take=[&](double WakeAt,double OpensAt,double ClosesAt)
  {
@@ -139,7 +139,8 @@ void FS47FreeformSession::OpenFieldWait(bool bTruck)
  TArray<S47Kit::FW> Rows;
  const bool bAtStation=!bTruck&&M->Web&&M->Web->Area()==TEXT("saro");
  Rows.Add(S47Kit::Paper(WaitConsequences(At,bAtStation)));
- Rows.Add(S47Kit::Button(TEXT("Wait until the stated time"),[this,At,bTruck]{if(M&&M->UI)M->UI->Close(true);WaitFromField(At,bTruck);},true));
+ if(!StoryRest(At,bAtStation?ERest::Station:ERest::Field).Refusal)
+  Rows.Add(S47Kit::Button(TEXT("Wait until the stated time"),[this,At,bTruck]{if(M&&M->UI)M->UI->Close(true);WaitFromField(At,bTruck);},true));
  Rows.Add(S47Kit::Button(TEXT("Keep going / do not advance time"),[this]{if(M&&M->UI)M->UI->Close();}));
  M->UI->Open(S47Kit::Shell(M->UI,FieldWaitLabel(bTruck).ToUpper(),S47Kit::Col(Rows),760));
 }
@@ -168,10 +169,12 @@ bool FS47FreeformSession::TempoSelfTest(TArray<FString>& Lines)
  {
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
   S.WorldClock=21*3600.;
-  Check(S.WaitConsequences(32*3600.).Contains(TEXT("Not yet"))&&S.Clock()==21*3600.,
-   TEXT("OPS preview explains why off watch is blocked without moving the clock"));
+  Check(S.WaitConsequences(32*3600.).Contains(TEXT("Not yet"))&&S.WaitConsequences(32*3600.,false).Contains(TEXT("Not yet"))
+   &&!S.StoryRest(32*3600.,ERest::Motel).Refusal&&S.Clock()==21*3600.,
+   TEXT("OPS and field previews explain why rest is blocked without moving the clock; motel rest follows its own schedule"));
   S.WorldClock=26*3600.;
-  Check(!S.StoryRest(32*3600.).Refusal,TEXT("The missed first turn does not prevent a rest after 01:30"));
+  Check(!S.StoryRest(32*3600.,ERest::Station).Refusal&&!S.StoryRest(32*3600.,ERest::Field).Refusal,
+   TEXT("The missed first turn does not prevent station or field rest after 01:30"));
   S.Stop();
  }
  // 3: the notebook's and the truck's wait: refused as OPS's is, and only with something to wait for
