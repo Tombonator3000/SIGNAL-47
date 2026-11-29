@@ -4,7 +4,11 @@
 
 ## Sniking i dagens spill
 
+**Krav for alle romvesener:** Huking, fottrinn, lykt og faktisk dekning skal påvirke oppdagelse og leting hos alle romvesener som kan oppdage eller jage spilleren. Hver type beholder sin rekkevidde, reaksjonstid og særregel. Direkte kontakt, egen lyskilde og sist kjente posisjon har fortsatt betydning. For scener med et fast startslag gjelder snikingen fra det øyeblikket figuren kan oppdage, søke eller forfølge. Et glimt uten søk eller jakt trenger ingen egen oppdagelseslogikk.
+
 **Ja, huking påvirker både bevegelse og hva romvesenene oppfatter.** Standardbinding er Ctrl eller klikk på høyrestikken. Full huking senker øyehøyden med 62 cm og halverer gangfarten. Grunntallene for de små er 40 % kortere synsrekkevidde og 60 % kortere rekkevidde for lyden av skritt når spilleren huker seg. Andre trusler bruker egne regler, og en tent lykt kan røpe spilleren. Under enkelte bord på SARO finnes et eget skjul. Jakta kan søke ved sist kjente posisjon og ta opp igjen forfølgelsen ved ny observasjon.
+
+Alderete sender allerede spillerens huking inn i den delte syns- og lydtesten for den lille, den bleke og den høye. Den felles lyssekvensen måler også et lavere treffpunkt ved huking. Scener med egne regler, som Skyggemannens forløp ved Plaza, må kontrolleres hver for seg. For hver type og egen scene sammenlignes stående, hukende, hukende med lykt, spilleren bak et siktbrudd og spilleren som går i skjul mens figuren ser det.
 
 Gjenbruk spillerens huking, syns- og lydtestene og den eksisterende jakta. Forbedre lesbarheten i Alderete med lave, hørbare skritt, tydelig lyktestatus og en reaksjon på at noe hørte lyd. Figuren kan stoppe og se mot lydkilden før den går dit. Spilleren kan endre rute etter å ha brutt sikt. Et gjemmested må tåle at figuren undersøker der den faktisk så spilleren forsvinne. En effekt eller animasjon i seg selv skal aldri endre hva figuren vet.
 
