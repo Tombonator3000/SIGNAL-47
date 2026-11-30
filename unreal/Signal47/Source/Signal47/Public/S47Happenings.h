@@ -1076,8 +1076,8 @@ private:
  // PHOTO-SNEAK-20261130 (Gruppe 2, 4; s47.photo.SecondLook): seen, and gone without taking anyone, the figure stands once more, a
  // second look, FigureBack seconds of the night's pace later (30 to 90), off to another side of the player than where it went, if
  // the night's rules still have the ground for it (stage 10 of StepFigure: seen for its while, lit, come at or left long enough, it
- // is gone for good; no light, no taking, never counted as a second danger). Once a night. Not saved: a Continue forgets one due.
- double FigureBackAt=-1,FigureBackClock=-1;int32 FigureBackNight=0,FigureBackUsedNight=0;
+ // is gone for good; no light, no taking, not the night's danger: Now.bDanger false). Once a night, shared (FS47Glimpses::SecondLookFree). Not saved: a Continue forgets one due.
+ double FigureBackAt=-1,FigureBackClock=-1;int32 FigureBackNight=0;
  FVector FigureBackFrom=FVector::ZeroVector;FString FigureBackBody,FigureBackTitle,FigureBackPlace;
  void StepFigureBack(); // its due time and the night's rules (FS47Glimpses::BackDue), from Step
  bool BeginFigureBack();

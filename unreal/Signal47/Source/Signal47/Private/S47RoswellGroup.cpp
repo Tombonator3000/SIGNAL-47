@@ -169,10 +169,11 @@ bool FS47RoswellGroup::Developer() const { return P->bDev; }
 void FS47RoswellGroup::Clear()
 {
  for (auto& A:P->Actors) P->Hide(*A);
- P->bDev=false; P->bControlled=false; P->bShaped=false; P->bLastPlayer=false; P->PendingRestore.Reset(); P->Wait=120+FMath::FRand()*180;
+ P->bDev=false; P->bControlled=false; P->bShaped=false; P->bLastPlayer=false; P->PendingRestore.Reset();
+ if (P->BackAvoid.IsEmpty()) P->Wait=120+FMath::FRand()*180; // PHOTO-SNEAK-20261130 (review): a second look still waiting keeps its 30 to 90 s
  P->HoldLook.Reset(); P->HoldBack=0; P->bHoldHeard=false; P->HoldId=INDEX_NONE;
- P->BackAvoid.Reset();
 }
+void FS47RoswellGroup::ForgetSecondLook() { if (!P->BackAvoid.IsEmpty()) { P->BackAvoid.Reset(); P->Wait=120+FMath::FRand()*180; } }
 void FS47RoswellGroup::SetAttention(const TOptional<FVector>& Look,double Back,bool bHeard,int32 OnlyId){P->HoldLook=Look;P->HoldBack=Back;P->bHoldHeard=bHeard;P->HoldId=OnlyId;}
 void FS47RoswellGroup::SetMode(FS47RoswellBrain::EMode Mode,double SearchFor,double SearchRadius)
 {
@@ -488,9 +489,10 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
      UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d gone (%s, %.0f s leaving)"),A.Id,!bOnScreen?(bClear?TEXT("off the screen"):TEXT("behind cover")):TEXT("leaving too long"),A.Leave.Age);
      // PHOTO-SNEAK-20261130 (4, s47.photo.SecondLook): a shy one that was seen comes back once a night, soon, at another place (its
      // group's own rules for a natural one still ask: one out at a time, at most eight, the night's curve)
-     if (A.bNatural && A.bWasSeen && !bBackUsed && FS47Glimpses::SecondLook() && !P->bDev && !P->bControlled)
+     const int32 BackNight=FS47FreeformSession::NightOf(Input.Clock);
+     if (A.bNatural && A.bWasSeen && FS47Glimpses::SecondLookFree(BackNight) && FS47Glimpses::SecondLook() && !P->bDev && !P->bControlled)
      {
-      bBackUsed=true; P->Wait=FS47Glimpses::WaitAfter(true,false,true,FMath::FRand(),P->Wait);
+      FS47Glimpses::SpendSecondLook(BackNight); P->Wait=FS47Glimpses::WaitAfter(true,false,true,FMath::FRand(),P->Wait);
       P->BackAvoid.Reset(); P->BackAvoid.Add(A.StartAt); P->BackAvoid.Add(A.Brain.Pos);
       UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d was seen: a second look in %.0f s, away from where it was"),A.Id,P->Wait);
      }

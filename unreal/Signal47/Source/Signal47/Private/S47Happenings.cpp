@@ -5857,9 +5857,10 @@ void FS47Happenings::StepFigure(double Dt)
   if(FS47Glimpses::SecondLook()&&Now.Stage!=8&&Now.Stage!=10&&!FigureSeen.IsEmpty()&&bOut)
   {
    const int32 BackNight=FS47FreeformSession::NightOf(F->Clock());
-   if(FigureBackUsedNight!=BackNight)
+   if(FS47Glimpses::SecondLookFree(BackNight))
    {
-    FigureBackUsedNight=FigureBackNight=BackNight;FigureBackClock=F->Clock();
+    FS47Glimpses::SpendSecondLook(BackNight); // (one second look a night, shared with the glimpse and the small ones)
+    FigureBackNight=BackNight;FigureBackClock=F->Clock();
     FigureBackAt=Paced+FS47Glimpses::SecondLookFrom+double(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x46494734u))*(FS47Glimpses::SecondLookTo-FS47Glimpses::SecondLookFrom);
     FigureBackFrom=FVector(Now.At.X-Feet.X,0,Now.At.Z-Feet.Z).GetSafeNormal();
     FigureBackBody=Now.Variant;FigureBackTitle=Now.Title;FigureBackPlace=Now.Place;
@@ -6023,9 +6024,15 @@ void FS47Happenings::StepFigureBack()
  bool bLapsed=false;
  const bool bDue=FS47Glimpses::BackDue(Paced,FigureBackAt,F->Clock(),FigureBackClock,FS47FreeformSession::NightOf(F->Clock()),FigureBackNight,bLapsed);
  if(bLapsed){UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: the second look let go (its time went by)"));FigureBackAt=-1;return;}
- if(!bDue||!Now.Id.IsEmpty()||!F->RulesLive()||F->InTutorial()||Driving()||!Outdoors())return;
- if(ScenarioHolds()||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M))return;
- if(!S47NightTiers::AllowsAt(ES47Allowed::Glimpse,S47Hap::HourOf(F->Clock()),FigureBackNight,F->AwayOutdoorsNow()))return;
+ if(!bDue||!F->RulesLive()||F->InTutorial())return;
+ // PHOTO-SNEAK-20261130 (review): the rhythm's say (its rest, tiers, CROSSTALK's promise and ScenarioHolds, MayStart), the ground,
+ // the player on foot, the week's case and the big night (tonight's, on or due) as well as the hour's tier
+ const bool bBig=BigLive()||BigNight==FigureBackNight||BigWakes(FigureBackNight);
+ const bool bHeld=ScenarioHolds()||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M);
+ const bool bTier=S47NightTiers::AllowsAt(ES47Allowed::Glimpse,S47Hap::HourOf(F->Clock()),FigureBackNight,F->AwayOutdoorsNow());
+ const bool bGroundFree=Now.Id.IsEmpty(),bOnFoot=!Driving()&&Outdoors();
+ // (the rhythm asked last, only when all else would have it: it is asked every frame while the look waits)
+ if(!FS47Glimpses::BackMay(true,bGroundFree,bOnFoot,bHeld,bBig,bTier)||!FS47Glimpses::BackMay(MayStart(TEXT("figure_near")),bGroundFree,bOnFoot,bHeld,bBig,bTier))return;
  BeginFigureBack();
 }
 bool FS47Happenings::BeginFigureBack()
@@ -6044,7 +6051,8 @@ bool FS47Happenings::BeginFigureBack()
   FVector Stand=Feet+From.RotateAngleAxis(TurnDeg*Way,FVector(0,1,0))*Dist;double X=0,Z=0;
   if(!RoadOfWorld(Stand,X,Z)||!WorldOf(X,Z,Stand))continue;
   ++Serial;
-  Now=FActive();Now.Id=TEXT("figure_near");Now.Variant=FigureBackBody;Now.bDanger=true;Now.Serial=Serial;Now.Clock=F->Clock();
+  // (not the night's danger: no light and no taking come of it, MeetDanger and HoldsTaking pass it by, EndEvent counts no unmet one)
+  Now=FActive();Now.Id=TEXT("figure_near");Now.Variant=FigureBackBody;Now.bDanger=false;Now.Serial=Serial;Now.Clock=F->Clock();
   Now.At=Stand;Now.X=X;Now.Z=Z;Now.Dir=Feet;Now.Len=120;Now.Yaw=0;Now.Stage=10;
   Now.Title=FigureBackTitle.IsEmpty()?FString(TEXT("the open ground")):FigureBackTitle;Now.Place=FigureBackPlace;
   FigureSeen.Reset();FigureSeenFor=0;FigureStageSeen=-1;FigureBackAt=-1;

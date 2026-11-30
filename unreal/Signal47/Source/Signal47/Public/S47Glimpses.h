@@ -106,6 +106,13 @@ public:
 	/** Pure, for FS47Happenings' figure_near: whether its second look set for DueAt (the night's pace seconds) is due at PacedNow,
 	 *  still waits (false, bLapsed false) or has lapsed (a minute past it, another night, a clock gone back: a Continue). */
 	static constexpr double BackLapse = 60;
+	/** PHOTO-SNEAK-20261130 (review): the one second look of a night, shared by the glimpse, the live small ones (FS47RoswellGroup)
+	 *  and the figure on the open ground (FS47Happenings): the night it was spent (FS47FreeformSession::NightOf; Reset forgets it). */
+	static bool SecondLookFree(int32 Night) { return BackNightUsed != Night; }
+	static void SpendSecondLook(int32 Night) { BackNightUsed = Night; }
+	/** Pure: whether the figure's second look may stand now (the night's rhythm and tiers: FS47Happenings::MayStart; nothing else on
+	 *  the ground; on foot outdoors; no scenario, week's case or big night holding the night; the hour's tier a glimpse at least). */
+	static bool BackMay(bool bMayStart, bool bGroundFree, bool bOnFoot, bool bHeld, bool bBigNight, bool bTier) { return bMayStart && bGroundFree && bOnFoot && !bHeld && !bBigNight && bTier; }
 	static bool BackDue(double PacedNow, double DueAt, double ClockNow, double SetClock, int32 NightNow, int32 SetNight, bool& bLapsed);
 
 	static bool SelfTest(TArray<FString>& Lines);
@@ -131,7 +138,8 @@ private:
 	// PHOTO-SNEAK-20261130 (4): whether the one up now has been looked at; where the last seen one stood; the second look spent tonight
 	bool bLookedAt = false, bBackUsed = false, bBackPending = false;
 	FString LeftId;
-	void Went();
+	void Went(int32 Night);
+	static int32 BackNightUsed;
 
 	struct FSight { double Off = 0, Dist = 0; bool bInView = false; };
 	static FSight Sight(const FS47Cam& Cam, const FVector& At, double HeadY = .6);
