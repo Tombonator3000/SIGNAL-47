@@ -23,6 +23,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -38,6 +39,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PropsReuse, Log, All);
 // PROPS-REUSE-20261113: see S47PropsReuse.h. Unreal only: the web version has none of it.
 namespace S47PropsReuseLocal
 {
+	TAutoConsoleVariable<int32> CVarPreload(TEXT("s47.fix.PropsReusePreload"), 1, TEXT("PLAY-1127-D: 1 = the props-reuse models are loaded asynchronously when the session begins; 0 = old (loaded where first placed)."), ECVF_Default);
 	TAutoConsoleVariable<int32> CVarPropsReuse(TEXT("s47.look.PropsReuse"), 1,
 		TEXT("PROPS-REUSE-20261113: 1 (default) the game's good small models set down where somebody lives or works (the Gear lantern, cup and ")
 		TEXT("cigarette pack, the free office mug, pack and ashtray, the Mesa Diner's mug): the trailer court's coolers, steps and chairs, Caliche's ")
@@ -157,6 +159,7 @@ namespace S47PropsReuseLocal
 		int32 Pending = RowCount, Ticks = 0, RecordsLook = 0;
 		double RecordsTop = 0;
 		bool bActive = false, bShown = true, bRecords = false, bSaid = false;
+		TSharedPtr<FStreamableHandle> Preload; // PLAY-1127-D: the async load of the models, released in Stop
 	};
 	FState State;
 
@@ -651,16 +654,13 @@ void S47PropsReuse::Begin(US47Main* M)
 	using namespace S47PropsReuseLocal;
 	// PLAY-1127-D (3.3 s hitch the first time the mailbox letter is opened, the records room's props loaded on the game thread):
 	// ask for every model of the chains at session start, off the game thread; the later SoftMesh finds them already in memory.
-	static TSharedPtr<FStreamableHandle> PreloadHandle;
-	static TAutoConsoleVariable<int32> CVarPreload(TEXT("s47.fix.PropsReusePreload"), 1, TEXT("PLAY-1127-D: 1 = the props-reuse models are loaded asynchronously when the session begins; 0 = old (loaded where first placed)."), ECVF_Default);
-	if (CVarPreload.GetValueOnGameThread() != 0 && On() && !PreloadHandle.IsValid())
+	if (CVarPreload.GetValueOnGameThread() != 0 && On() && !State.Preload.IsValid())
 	{
-		static FStreamableManager Streamable;
 		TArray<FSoftObjectPath> Paths;
 		const auto AddChain = [&Paths](const TCHAR* const* Chain, int32 N) { for (int32 K = 0; K < N; ++K) if (FPackageName::DoesPackageExist(Chain[K])) Paths.AddUnique(FSoftObjectPath(FString(Chain[K]) + TEXT(".") + FPackageName::GetShortName(Chain[K]))); };
 		AddChain(LanternChain, UE_ARRAY_COUNT(LanternChain)); AddChain(CupChain, UE_ARRAY_COUNT(CupChain)); AddChain(PackChain, UE_ARRAY_COUNT(PackChain));
 		AddChain(TrayChain, UE_ARRAY_COUNT(TrayChain)); AddChain(AshChain, UE_ARRAY_COUNT(AshChain)); AddChain(BentChain, UE_ARRAY_COUNT(BentChain)); AddChain(StraightChain, UE_ARRAY_COUNT(StraightChain));
-		PreloadHandle = Streamable.RequestAsyncLoad(Paths);
+		State.Preload = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 	}
 	State.Main = M;
 	State.bActive = true;
@@ -678,6 +678,7 @@ void S47PropsReuse::Stop(US47Main*)
 {
 	using namespace S47PropsReuseLocal;
 	State.bActive = false;
+	State.Preload.Reset();
 	Show(false);
 	if (UWorld* World = State.TimerWorld.Get()) World->GetTimerManager().ClearTimer(State.Timer);
 	State.TimerWorld.Reset();

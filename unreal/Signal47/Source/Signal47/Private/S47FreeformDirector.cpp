@@ -903,7 +903,7 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
   if(bFull&&!M->Freeform->TheirHoursNow(Clock,FS47Rhythm::OutThere(M->Rhythm?M->Rhythm->Data().Find(FName(*Id)):nullptr,At>=0||M->Freeform->AwayOutdoorsNow())))return false;
   if(Id!=TEXT("dusk_orb"))if(const int32* Last=LastDays.Find(Id))if(Today-*Last<CoolFor(Id,*Last))return false;
   // PLAY-1127-D: a zero-day cooldown (or a clock set back by a time jump) let the lights start again the same day.
-  if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&(Id==TEXT("town_lights")||Id==TEXT("farm_lights")))for(const TCHAR* LightId:{TEXT("town_lights"),TEXT("farm_lights")})if(const int32* LastLit=LastDays.Find(LightId))if(*LastLit>=Today)return false;
+  if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))&&!(M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(FS47FreeformSession::NightOf(Clock))))if(const int32* LastLit=LastDays.Find(Id))if(*LastLit>=Today)return false; // (per id; the big night's own night is exempt)
   // PT-FEEDER-20261109: the big night's night is its own, and a report is the night's one pointing-out.
   if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))
   {
