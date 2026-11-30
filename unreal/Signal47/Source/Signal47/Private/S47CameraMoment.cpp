@@ -94,10 +94,13 @@ bool FS47CameraMoment::Frame(double Dt,double& Yaw,double& Pitch,float& FovK)
  const double K=Curve(T,Snap.In,Snap.Hold,Snap.Out);
  // From the eye where it is (without the bob: it is the look that moves, not the head), to the point.
  const FVector Eye(W->Pos.X,W->FloorY+W->Lift+W->Eye-S47Sneak::EyeDrop*W->CrouchK,W->Pos.Z);
- double ToYaw=Yaw,ToPitch=Pitch;
- LookAt(Eye,Snap.At,ToYaw,ToPitch);
- Yaw=Yaw+Wrap(ToYaw-Yaw)*K;
- Pitch=FMath::Lerp(Pitch,ToPitch,K);
+ if(!Snap.bNoTurn) // GLANCE-20261130: the glance's cue leaves the look alone
+ {
+  double ToYaw=Yaw,ToPitch=Pitch;
+  LookAt(Eye,Snap.At,ToYaw,ToPitch);
+  Yaw=Yaw+Wrap(ToYaw-Yaw)*K;
+  Pitch=FMath::Lerp(Pitch,ToPitch,K);
+ }
  FovK=float(FovAt(Fov0,Snap.Fov,K)/FMath::Max(1.,Fov0));
  // The shake as the snap lands, once (the walker leaves it out with head motion off).
  if(!bShaken&&T>=Snap.In){bShaken=true;if(Snap.Shake>0)W->Shake=FMath::Max(W->Shake,Snap.Shake);}

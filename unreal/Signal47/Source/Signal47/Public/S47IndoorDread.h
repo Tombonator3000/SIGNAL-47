@@ -153,6 +153,7 @@ private:
  FString PeekArea;
  FVector BasePos=FVector::ZeroVector,Cover=FVector::ZeroVector;
  bool bWindow=false,bSeen=false,bDuckSound=false;
+ bool bGlanced=false; // GLANCE-20261130: the glance asked for once this peek (S47Glance.h)
  double Facing=0,T=0,Noticed=0,Withdraw=-1,ExposureNow=0,LeftAt=0;
 
  // The night's draw for it.

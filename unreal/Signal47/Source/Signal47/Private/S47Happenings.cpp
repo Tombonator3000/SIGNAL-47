@@ -10,6 +10,7 @@
 #include "S47AnimalWarn.h"
 #include "S47Ambience.h"
 #include "S47ArrayShot.h"
+#include "S47Glance.h"
 #include "S47Audio.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayWear.h"
@@ -5893,6 +5894,9 @@ void FS47Happenings::StepFigure(double Dt)
   {
    // What was there, where and how far: raw, in the order it came.
    FigureStageSeen=Now.Stage;
+   // GLANCE-20261130 (TOM-1127-21, s47.cam.Glance): first caught at the edge of the view: the view is taken to it (taught the first
+   // times; later a small pulse only). Held there, it is gone the sooner, as being looked at always made it.
+   if(FigureSeen.IsEmpty())FS47Glance::Of(M).Request(Now.At+FVector(0,1.4,0),ES47GlanceKind::Figure,TEXT("figure_near first seen"));
    const FString Way=DirectionFrom(Feet,Now.At);
    FigureSeen.Add(FigureSeen.IsEmpty()?FString::Printf(TEXT("a figure stood to the %s, about %.0f metres off, dead still."),*Way,Away):FString::Printf(TEXT("Then it stood to the %s, about %.0f metres off."),*Way,Away));
    Noticed(TEXT("figure_near"),Away,TEXT("sight"));

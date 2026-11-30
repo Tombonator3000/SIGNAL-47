@@ -5,6 +5,8 @@
 #include "S47FarmSite.h"
 #include "S47EventPlaces.h"
 #include "S47FieldRadio.h"
+#include "S47ArrayShot.h"
+#include "S47Glance.h"
 #include "S47Flow.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
@@ -705,6 +707,10 @@ void FS47Happenings::BigTurnArray(bool bSnap)
   if(W->PointDish(I,BigAz,BigEl,bSnap?9.:3.5))++Turned;
  }
  if(!bSnap&&Turned>0&&M->Audio&&!bBigMotors){M->Audio->StartMotors(TEXT("bigNight"));bBigMotors=true;}
+ // GLANCE-20261130 (TOM-1127-21, s47.cam.Glance): the big night's turn seen happen: the view to the array (by now mostly the cue: taught
+ // on the first night's turn); from inside away from the control room's windows the cue only.
+ if(!bSnap&&Turned>0&&M->Player)
+  FS47Glance::Of(M).Request(FS47ArrayShot::TARGET,ES47GlanceKind::ArrayTurn,TEXT("the big night's array turn"),!FS47FieldRadio::InSaroBuilding(M)||FS47ArrayShot::InControlRoom(M->Player->Pos));
  if(Turned>0)BigFollow.Add(TEXT("turned"));
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: %d dishes on remote %s %.0f, %.0f up"),Turned,bSnap?TEXT("found at"):TEXT("turn to"),BigAz,BigEl);
 }
