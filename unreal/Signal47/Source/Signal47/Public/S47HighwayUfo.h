@@ -44,6 +44,7 @@ public:
  bool PhotoLineClear(const FVector& FromUE,const FVector& AtUE,const UPrimitiveComponent* Subject) const;
  static bool SelfTest(TArray<FString>& Lines);
 
+ bool ClearSight(const FVector& Eye,const FVector& At,const UPrimitiveComponent* Target=nullptr,FString* BlockedBy=nullptr) const; // public for S47WindowWarn (glass-aware sight)
 private:
  struct FVisual;
  TUniquePtr<FVisual> Visual;
@@ -63,7 +64,6 @@ private:
  int32 NightId() const;
  double Clock() const;
  FVector PlayerAt() const;
- bool ClearSight(const FVector& Eye,const FVector& At,const UPrimitiveComponent* Target=nullptr,FString* BlockedBy=nullptr) const;
  bool Visible(const FVector& At,const UPrimitiveComponent* Target=nullptr) const;
  bool ClearToPlayer() const;
  void Draw();
