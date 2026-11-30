@@ -1,3 +1,4 @@
+#include "S47TextFix.h"
 #include "S47RoswellGroup.h"
 #include "S47SmallOne.h"
 #include "S47Noise.h"
@@ -9,6 +10,7 @@
 #include "S47TripoCreature.h"
 #include "S47Glimpses.h"
 #include "S47Main.h"
+#include "S47Flow.h"
 #include "S47Night.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -450,7 +452,12 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   FS47RoswellFoley Surface; Surface.bHeld=Held; Surface.bRoof=A.bRoof; Surface.bMetal=false;
   Surface.Crouch=A.Brain.Crouch; Surface.bOccluded=!P->World.ClearSight(Input.Cam.Pos,A.Brain.Pos+FVector(0,.1,0));
   A.Foley.Step(M->Audio,Contact,Surface);
-  if (P->bDev && A.Brain.bContact && M->UI) M->UI->Toast(TEXT("Roswell test: caught you. Move away, change behaviour or clear the group in F10."),3);
+  if (P->bDev && A.Brain.bContact)
+  {
+   // PLAY-1127-B (6): developer text is for the log unless this is a developer run
+   if (M->UI && (!S47TextFixOn() || (M->Flow && M->Flow->bDevRun))) M->UI->Toast(TEXT("Roswell test: caught you. Move away, change behaviour or clear the group in F10."),3);
+   else UE_LOG(LogTemp,Display,TEXT("S47: Roswell test: caught you"));
+  }
   // VISIT-SHAPE-20261117 (Tom's d98 night 3: a released watcher ran round the yard in plain sight and never went): a shy one whose
   // time is spent, and a shaped visit's body that has run from the player or outstayed VisitMax, leaves (FS47RoswellBrain::Leave),
   // and is taken away once off the player's screen, not only once out of every line of sight (an open yard has no such place).

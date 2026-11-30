@@ -154,7 +154,9 @@ void FS47DevFreeform::Tell(bool bStarted,const FString& Text,float Seconds)
  bLastOk=bStarted;LastText=Text;
  // TOM-1127-20: the same refusal twice within a second (a line run twice) shows once
  if(S47TextFixOn()&&!bStarted){static double LastRefusal=-10;static FString LastWords;const double Now=FPlatformTime::Seconds();const bool bSame=LastWords==Text&&Now-LastRefusal<1.5;LastRefusal=Now;LastWords=Text;if(bSame){UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 refused (again): %s"),*Text);return;}}
- if(M&&M->UI)M->UI->Toast((bStarted?FString():FString(TEXT("Not started: ")))+Text,Seconds);
+ // PLAY-1127-B (6): measurement lines (daylight, counts drawn) are for the log unless this is a developer run
+ const bool bMeasure=S47TextFixOn()&&!DevRun()&&Text.Contains(TEXT("daylight "));
+ if(M&&M->UI&&!bMeasure)M->UI->Toast((bStarted?FString():FString(TEXT("Not started: ")))+Text,Seconds);
  UE_LOG(LogS47DevFreeform,Display,TEXT("S47: F10 %s: %s"),bStarted?TEXT("started"):TEXT("refused"),*Text);
 }
 
