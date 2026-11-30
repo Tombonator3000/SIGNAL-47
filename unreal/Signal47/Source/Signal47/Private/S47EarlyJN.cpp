@@ -7,6 +7,7 @@
 #include "S47EventPlaces.h"
 #include "S47Exposed.h"
 #include "S47Grade.h"
+#include "S47Happenings.h"
 #include "S47Haulroad.h"
 #include "S47MissionFeed.h"
 #include "S47MissionMine.h"
@@ -24,18 +25,20 @@ namespace S47EarlyJNLocal
 {
  TAutoConsoleVariable<int32> CvEarly(TEXT("s47.scen.EarlyJN"),1,TEXT("SCEN-JN-EARLY-20261122 (Tom 22 Nov): 1 the five Tripo figures' scenarios also come in the month, each on the seed's two or three nights of one week: M (the red light on the ridge) and J (the grade) in week two, K (the pump at the water) in week three and never on the water tank's nights, L (the siege at Baca) and N (the haul road) in week four; never two of them on one night, never at a place one of A to I has that night, no taking by any of them before night 22; after night 30 each as before. 0 exactly as before: nights 31 and on only."));
  TAutoConsoleVariable<int32> CvChain(TEXT("s47.scen.EarlyJNChain"),1,TEXT("D1 22 Nov: 1 J to N never fall on a night when Esperanza or Saucer Rock (the Alderete chain) holds a place within 350 m of theirs, by the missions' own first nights (Esperanza OpenNight, Saucer Rock night 9) and four nights from them; 0 as before."),ECVF_Default);
+ // HORROR-MORE-20261130 (S47EarlyJN.h AvoidBig)
+ TAutoConsoleVariable<int32> CvAvoidBig(TEXT("s47.horror.JnAvoidBig"),1,TEXT("HORROR-MORE-20261130: 1 J to N are never planned on the fixed big nights (13, 16, 25, with s47.story.BigNightFixed 1), whose danger is the big night's own; their nights are drawn from the rest of their week. 0 = as before."),ECVF_Default);
  constexpr uint32 SaltOrder=0x454a4e4fu,SaltWant=0x454a4e57u,SaltPick=0x454a4e50u;
  constexpr int32 JnNum=int32(ES47Jn::Num);
- struct FPlan{int32 Seed=0;bool bValid=false;uint32 Mask[JnNum]={0,0,0,0,0};};
+ struct FPlan{int32 Seed=0;bool bValid=false,bAvoidBig=false;uint32 Mask[JnNum]={0,0,0,0,0};};
  FPlan Held; // the last seed's plan (the game asks one seed; a self-test walking seeds builds each in turn)
  // The places as planned (no world: as the event places' own self-test builds them), for the rule's distances.
  const FS47EventPlaces& Planned(){static const FS47EventPlaces P(nullptr);return P;}
  // Where else it is that night besides its place: the haul road's prints lead to the east wash.
  const TCHAR* AlsoAt(ES47Jn S){return S==ES47Jn::Haulroad?FS47Haulroad::Places[2]:nullptr;}
- void Build(int32 Seed,FPlan& Out)
+ void Build(int32 Seed,bool bAvoidBig,FPlan& Out)
  {
-  Out=FPlan();Out.Seed=Seed;Out.bValid=true;
-  const auto Pick=[Seed,&Out](ES47Jn S,uint32& Taken)
+  Out=FPlan();Out.Seed=Seed;Out.bValid=true;Out.bAvoidBig=bAvoidBig;
+  const auto Pick=[Seed,bAvoidBig,&Out](ES47Jn S,uint32& Taken)
   {
    const int32 From=S47EarlyJN::WeekFrom(S),To=S47EarlyJN::WeekTo(S);
    const FString Place=S47EarlyJN::PlaceOf(S,Seed);
@@ -44,6 +47,7 @@ namespace S47EarlyJNLocal
    for(int32 Night=From;Night<=To;++Night)
    {
     if(Taken&(1u<<(Night-From)))continue;
+    if(bAvoidBig&&S47EarlyJN::BigNight(Night))continue; // HORROR-MORE-20261130 (s47.horror.JnAvoidBig)
     if(S47EarlyJN::Clash(Seed,Night,Place)||(Also&&S47EarlyJN::Clash(Seed,Night,FString(Also))))continue;
     Can.Add(TPair<float,int32>(FS47NightRhythm::Roll(Seed,Night,SaltPick+uint32(S)),Night));
    }
@@ -58,12 +62,21 @@ namespace S47EarlyJNLocal
   {uint32 Taken=0;Pick(ES47Jn::Pump,Taken);}
   {uint32 Taken=0;const bool bL=FS47NightRhythm::Roll(Seed,22,SaltOrder)<.5f;Pick(bL?ES47Jn::Siege:ES47Jn::Haulroad,Taken);Pick(bL?ES47Jn::Haulroad:ES47Jn::Siege,Taken);}
  }
- const FPlan& PlanOf(int32 Seed){if(!Held.bValid||Held.Seed!=Seed)Build(Seed,Held);return Held;}
+ const FPlan& PlanOf(int32 Seed){const bool bAvoid=S47EarlyJN::AvoidBig();if(!Held.bValid||Held.Seed!=Seed||Held.bAvoidBig!=bAvoid)Build(Seed,bAvoid,Held);return Held;}
  int32 Bits(uint32 V){int32 C=0;for(;V;V&=V-1)++C;return C;}
 }
 
 bool S47EarlyJN::Early(){return S47EarlyJNLocal::CvEarly.GetValueOnGameThread()!=0;}
 bool S47EarlyJN::Chain(){return S47EarlyJNLocal::CvChain.GetValueOnGameThread()!=0;}
+bool S47EarlyJN::AvoidBig(){return S47EarlyJNLocal::CvAvoidBig.GetValueOnAnyThread()!=0&&FS47Happenings::BigFixedOn();}
+bool S47EarlyJN::BigNight(int32 Night){for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;return false;}
+uint32 S47EarlyJN::EarlyMaskWith(ES47Jn S,int32 Seed,bool bAvoidBig)
+{
+ const int32 I=int32(S);
+ if(I<0||I>=S47EarlyJNLocal::JnNum)return 0u;
+ S47EarlyJNLocal::FPlan P;S47EarlyJNLocal::Build(Seed,bAvoidBig,P);
+ return P.Mask[I];
+}
 
 uint32 S47EarlyJN::EarlyMask(ES47Jn S,int32 Seed)
 {
@@ -243,6 +256,35 @@ bool S47EarlyJN::SelfTest(TArray<FString>& Lines)
    FString::Printf(TEXT("each only in its week, two or three nights (fewer where A to I hold its place), never two of J to N on one night, never where one of A to I is, K never on the water tank's nights; of 400 games J %d (%d nights), M %d (%d), K %d (%d), L %d (%d), N %d (%d); game 11: %s"),
     Of(ES47Jn::Grade),Total[int32(ES47Jn::Grade)],Of(ES47Jn::RedHill),Total[int32(ES47Jn::RedHill)],Of(ES47Jn::Pump),Total[int32(ES47Jn::Pump)],Of(ES47Jn::Siege),Total[int32(ES47Jn::Siege)],
     Of(ES47Jn::Haulroad),Total[int32(ES47Jn::Haulroad)],*Plan(11)));
+ }
+ // HORROR-MORE-20261130 (s47.horror.JnAvoidBig): with it, no J to N night is 13, 16 or 25, and each still has its nights in about as many
+ // games (at least nine in ten of the games and eight in ten of the nights it had without); without, the plan as before.
+ {
+  int32 WithA[JnNum]={0,0,0,0,0},WithO[JnNum]={0,0,0,0,0},NightsA[JnNum]={0,0,0,0,0},NightsO[JnNum]={0,0,0,0,0};bool bOff=true,bApartA=true;int32 OnBig=0;
+  for(int32 Seed=1;Seed<=400;++Seed)
+  {
+   uint32 Week[JnNum]={0,0,0,0,0};
+   FPlan PlanA,PlanO;Build(Seed,true,PlanA);Build(Seed,false,PlanO);
+   for(int32 I=0;I<JnNum;++I)
+   {
+    const ES47Jn S=ES47Jn(I);
+    const uint32 A=PlanA.Mask[I],O=PlanO.Mask[I];
+    Week[I]=A;
+    WithA[I]+=A?1:0;WithO[I]+=O?1:0;NightsA[I]+=Bits(A);NightsO[I]+=Bits(O);
+    for(int32 Night=WeekFrom(S);Night<=WeekTo(S);++Night)OnBig+=(A&(1u<<(Night-WeekFrom(S))))&&BigNight(Night)?1:0;
+    bOff&=Bits(A)<=EarlyMax;
+   }
+   for(int32 Night=8;Night<=30;++Night)
+   {
+    int32 On=0;for(int32 I=0;I<JnNum;++I)On+=InWeek(ES47Jn(I),Night)&&(Week[I]&(1u<<(Night-WeekFrom(ES47Jn(I)))))?1:0;
+    bApartA&=On<=1;
+   }
+   bOff&=EarlyMask(ES47Jn::Grade,Seed)==EarlyMaskWith(ES47Jn::Grade,Seed,AvoidBig())&&EarlyMaskWith(ES47Jn::Grade,Seed,false)==PlanO.Mask[int32(ES47Jn::Grade)];
+  }
+  bool bKept=true;for(int32 I=0;I<JnNum;++I)bKept&=WithA[I]*10>=WithO[I]*9&&NightsA[I]*10>=NightsO[I]*8&&WithA[I]>0;
+  Check(OnBig==0&&bKept&&bOff&&bApartA&&BigNight(13)&&BigNight(16)&&BigNight(25)&&!BigNight(14),
+   FString::Printf(TEXT("HORROR-MORE JnAvoidBig: no J to N on the fixed big nights 13, 16, 25 over 400 games; each keeps its nights (games J %d/%d, M %d/%d, K %d/%d, L %d/%d, N %d/%d; s47.horror.JnAvoidBig with BigNightFixed: %d)"),
+    WithA[0],WithO[0],WithA[3],WithO[3],WithA[1],WithO[1],WithA[2],WithO[2],WithA[4],WithO[4],AvoidBig()?1:0));
  }
  return bOk;
 }

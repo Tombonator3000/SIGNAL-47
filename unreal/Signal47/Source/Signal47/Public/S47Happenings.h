@@ -883,6 +883,13 @@ private:
  void LogLapsed();
  // The first stand-in in Order that fits Sit and the rhythm's answer (Why: the verdict's reason for each); empty: none. Pure.
  static FString PickStandIn(const TArray<FString>& Order,uint32 Sit,const TFunctionRef<bool(const FString&)> Skip,const TFunctionRef<FString(const FString&)> Why);
+ // HORROR-MORE-20261130 (s47.horror.StandInPlace 1): StartEvent's own place checks, dry: what each draw's Begin refuses first for WHERE
+ // the player is (driving, at speed, on foot, in the SARO building, the lamp, the CB or walkie), with the same words; empty: the place
+ // fits (the finer ones, a house in sight or open ground, are still the Begin's). FPlaceNow is SituationNow's finer half. Pure.
+ struct FPlaceNow{bool bDrive=false,bSpeed=false,bOutdoors=true,bSaroArea=false,bSaroBuilding=false,bLand=false,bLamp=false,bCb=false,bCall=false,bCounty=false,bRadio1420=false,bBurstVia=false;};
+ static FString PlaceGate(const FString& Id,const FPlaceNow& P);
+ FPlaceNow PlaceNow() const;
+ static bool StandInPlace();
  mutable TSet<FString> LateDrawSaid;
  void CloseTally(int32 NewNight);
  void Refused(const FString& Id,const FString& Why);
@@ -1012,7 +1019,10 @@ private:
  // What nobody saw comes back as talk the next evening (StepSites): when that may next be tried (main's seconds).
  double RumorTry=0;
  // A draw has its window: an hour and a half from its time, then it is gone (or given to one that fits, StepSwap).
- static constexpr double DrawWindow=1.5;
+ // HORROR-MORE-20261130 (s47.horror.DrawWindow 1): three hours, so a draw the player is away from waits for them longer; 0 = 1.5.
+ static constexpr double DrawWindowOld=1.5,DrawWindowLong=3.;
+ static double DrawWindowWith(bool bLong){return bLong?DrawWindowLong:DrawWindowOld;}
+ static double DrawWindow();
  // LEAD-FIX-20261110: hours of the night each draw was held back by a pointed landing sitting on the ground (S47Hap::SitHold), added
  // to its window (Due) so it comes right after instead of losing its night; and the clock when that was last counted (-1: not sitting).
  TMap<FString,double> SitHeld;double SitHeldClock=-1;
@@ -1073,6 +1083,14 @@ private:
  // What the figure did, for the one record at the end: each time it stood and was seen, how far and which way.
  TArray<FString> FigureSeen;
  double FigureSeenFor=0;int32 FigureStageSeen=-1;
+ // PHOTO-SNEAK-20261130 (Gruppe 2, 4; s47.photo.SecondLook): seen, and gone without taking anyone, the figure stands once more, a
+ // second look, FigureBack seconds of the night's pace later (30 to 90), off to another side of the player than where it went, if
+ // the night's rules still have the ground for it (stage 10 of StepFigure: seen for its while, lit, come at or left long enough, it
+ // is gone for good; no light, no taking, not the night's danger: Now.bDanger false). Once a night, shared (FS47Glimpses::SecondLookFree). Not saved: a Continue forgets one due.
+ double FigureBackAt=-1,FigureBackClock=-1;int32 FigureBackNight=0;
+ FVector FigureBackFrom=FVector::ZeroVector;FString FigureBackBody,FigureBackTitle,FigureBackPlace;
+ void StepFigureBack(); // its due time and the night's rules (FS47Glimpses::BackDue), from Step
+ bool BeginFigureBack();
  void StepCar(double Dt);
  // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
  // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).

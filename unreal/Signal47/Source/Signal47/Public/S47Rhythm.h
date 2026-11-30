@@ -85,6 +85,13 @@ struct FS47RhythmData
  const FS47RhythmEvent* Find(FName Id) const{return Events.FindByPredicate([Id](const FS47RhythmEvent& E){return E.Id==Id;});}
  // This week's row with the night's moon in it (a copy); the finale's from AssessNow()-FinaleBefore.
  FS47RhythmWeek Week(int32 Day) const;
+ // HORROR-MORE-20261130 (s47.horror.Presence 1; Tom 30 Nov: too boring, more aliens): the presence worth of the rows before day 8 at
+ // least PresenceW1 (the file's first row, 0.35) and PresenceW1b (the row from day 5, 0.5), before the moon and the wind; danger and
+ // near as the file has them. HorrorPresence: -1 the switch, 0 off, 1 on (a self-test's reference). Pure with bOn.
+ static constexpr float PresenceW1=.7f,PresenceW1b=.8f;static constexpr int32 PresenceUntil=8,PresenceSecondRow=5;
+ int8 HorrorPresence=-1;
+ static float HorrorPresenceWith(bool bOn,const FS47RhythmWeek& Row,float Was);
+ static bool HorrorPresenceOn();
  // The row as the file has it, without moon or weather, for an assessment day (0: none), and the days it covers.
  const FS47RhythmWeek& Row(int32 Day,int32 Assess,int32* SpanFrom=nullptr,int32* SpanTo=nullptr) const;
  // How many dangers a night may have: the row's own limit, or the file's; -1 none.

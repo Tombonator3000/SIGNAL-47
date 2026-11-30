@@ -8,6 +8,7 @@ namespace S47CairnLocal
 {
  TAutoConsoleVariable<int32> CvCairn(TEXT("s47.scen.Cairn"),1,TEXT("Scenario E, the man at the cairn (ALIEN_SCENARIOS_20261121): 1 on some nights from 8 to 21, from seven in the evening, a still figure at the cairn on the rise (or the motel's lot, or the pull-off north of SARO) who is gone when looked at and nearer each time, never within 40 m, with his chord on the receiver's take and the car radio, and the cairn's top stone set back by morning; never dangerous. 0 as before."));
  TAutoConsoleVariable<float> CvPale(TEXT("s47.scen.CairnPale"),1.f,TEXT("SCEN-READABLE-20261121: the cairn man's own pale (a moonlight on him alone, lighting channel 1: the ground and the sky stay as they are), times this. 0 as before (unlit in the dark)."));
+ TAutoConsoleVariable<int32> CvSneakClose(TEXT("s47.sneak.CairnClose"),1,TEXT("Sneaking (PHOTO-SNEAK-20261130): 1 crouched with the lamp off the player may come to 30 m of the cairn man (40) and he holds 6 s looked at (4); 0 as before."));
  constexpr uint32 SaltPlace=0x43415031u,SaltNight=0x43414e32u,SaltFirst=0x43414633u;
  // The words a record may not have (the brief's list, as S47CattleGuard's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -21,6 +22,7 @@ namespace S47CairnLocal
 const TCHAR* const FS47Cairn::Places[3]={TEXT("cairn"),TEXT("motel"),TEXT("road:pullout_north")};
 
 bool FS47Cairn::Enabled(){return S47CairnLocal::CvCairn.GetValueOnGameThread()!=0;}
+bool FS47Cairn::SneakClose(){return S47CairnLocal::CvSneakClose.GetValueOnGameThread()!=0;}
 double FS47Cairn::Pale(){return FMath::Clamp(double(S47CairnLocal::CvPale.GetValueOnGameThread()),0.,4.);}
 
 FString FS47Cairn::PlaceFor(int32 Seed)
@@ -97,13 +99,14 @@ FS47Cairn::FOut FS47Cairn::Step(double Dt,const FIn& In)
  if(bUp)
  {
   UpFor+=Dtc;
+  const bool bClose=SneakClose(); // PHOTO-SNEAK-20261130: low and dark, nearer and a longer hold
   if(!In.bGroundFree)Down(O,EGone::Ground);
-  else if(In.FigureM<MinM)Down(O,EGone::Approached);
+  else if(In.FigureM<MinFor(In.bLowDark,bClose))Down(O,EGone::Approached);
   else if(In.bSeen)
   {
    if(!bWatched){bWatched=true;++SeenCount;O.bSeenNow=true;bSeenTonight=true;if(FirstSeenNight==0)FirstSeenNight=In.Night;}
    AwayFor=0;WatchFor+=Dtc;
-   if(WatchFor>=HoldSeconds)Down(O,EGone::Held);
+   if(WatchFor>=HoldFor(In.bLowDark,bClose))Down(O,EGone::Held);
   }
   else if(bWatched){AwayFor+=Dtc;if(AwayFor>=LookAwaySeconds)Down(O,EGone::LookedAway);}
   else if(UpFor>=UnseenSeconds)Down(O,EGone::Unseen);
@@ -260,6 +263,25 @@ bool FS47Cairn::SelfTest(TArray<FString>& Lines)
   // At most four times a night; then done.
   In.FigureM=200;for(int32 K=0;K<10;++K){for(int32 I=0;I<int32(ComeBackSeconds/.05)+5;++I)C.Step(.05,In);In.bSeen=true;for(int32 I=0;I<100;++I)C.Step(.05,In);In.bSeen=false;}
   Check(C.Tonight()==MostPerNight&&C.Phase()==EPhase::Done,TEXT("four times a night at the most"));
+ }
+ // PHOTO-SNEAK-20261130 (5, s47.sneak.CairnClose): crouched with the lamp off, nearer and a longer hold; otherwise as before.
+ {
+  Check(SneakClose(),TEXT("PHOTO-SNEAK: s47.sneak.CairnClose is 1 as shipped (Tom 30 Nov)"));
+  Check(MinFor(true,true)==30.&&HoldFor(true,true)==6.&&MinFor(false,true)==MinM&&HoldFor(false,true)==HoldSeconds&&MinFor(true,false)==MinM&&HoldFor(true,false)==HoldSeconds,
+   TEXT("PHOTO-SNEAK (5): low and dark he goes only within 30 m and holds 6 s looked at (CairnClose 1); standing, lit, or CairnClose 0: 40 m and 4 s"));
+  const bool bRule=SneakClose();
+  FS47Cairn C;FIn In=Base(9,20.5);In.bLowDark=true;
+  const bool bCame=C.Step(.05,In).bAppear;
+  In.FigureM=35;In.bSeen=true;EGone Gone=EGone::None;
+  for(int32 I=0;I<100;++I){const FOut O=C.Step(.05,In);if(O.Gone!=EGone::None)Gone=O.Gone;}
+  const bool bHeldOn=Gone==EGone::None&&C.Up(); // 35 m off and five seconds looked at
+  for(int32 I=0;I<25;++I){const FOut O=C.Step(.05,In);if(O.Gone!=EGone::None)Gone=O.Gone;}
+  const bool bWent=Gone==EGone::Held;
+  FS47Cairn Near;FIn NIn=Base(9,20.5);NIn.bLowDark=true;Near.Step(.05,NIn);
+  NIn.FigureM=31;Near.Step(.05,NIn);const bool bAt31=Near.Up();
+  NIn.FigureM=29;EGone NearGone=EGone::None;{const FOut O=Near.Step(.05,NIn);NearGone=O.Gone;}
+  Check(!bRule||(bCame&&bHeldOn&&bWent&&bAt31&&NearGone==EGone::Approached),
+   TEXT("PHOTO-SNEAK (5): low and dark he stays at 35 m through five seconds of being looked at and goes at six; at 31 m he stays, under 30 he goes"));
  }
  // Never outside his nights or hours, never indoors, never while something else holds the ground, nothing with the switch off.
  {

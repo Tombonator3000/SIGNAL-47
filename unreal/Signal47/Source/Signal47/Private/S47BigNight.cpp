@@ -1633,8 +1633,8 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
     // review: a fixed round's night is never calm (FS47NightRhythm::Quiet, so FS47FreeformSession::QuietNight and the rhythm's calm
     // refusals agree), though the seed's raw roll would have made some of them calm; the nights around keep their own roll.
     int32 CalmFixed=0,RawCalm=0;
-    // (the seed's raw roll as FS47NightRhythm::RawQuiet draws it, which is private there)
-    const auto Raw=[](int32 Sd,int32 N){return N>=3&&FS47NightRhythm::Roll(Sd,N,0x51554945u)<float(FMath::Lerp(.3,.15,FS47NightRhythm::Growth(N)));};
+    // (the seed's raw roll as FS47NightRhythm::RawQuiet draws it: HORROR-MORE-20261130, RawQuietWith with s47.horror.Calm's share)
+    const auto Raw=[](int32 Sd,int32 N){return FS47NightRhythm::RawQuietWith(FS47NightRhythm::FewerCalm(),Sd,N);};
     for(int32 Seed=1;Seed<=2000;++Seed)for(int32 R=1;R<BigRounds;++R)
     {
      const int32 N=BigFixedNight(R);

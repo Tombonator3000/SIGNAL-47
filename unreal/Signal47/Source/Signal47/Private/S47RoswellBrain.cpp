@@ -314,8 +314,13 @@ TOptional<FVector> FS47RoswellBrain::Heard(const FInput& In,const FWorld& World,
 FS47RoswellBrain::FRules FS47RoswellBrain::RulesOf(const FInput& In)
 {
  FRules R; R.bHeld=In.bHeld; R.bCanContact=In.bCanContact; R.bStareFreeze=In.bStareFreeze; R.HoldBack=In.HoldBack;
+ // PHOTO-SNEAK-20261130 (2): not from the player's hidden state (alien-ai-risk: it acts on what it senses); see QuietLook in Step
+ R.bLowDark=false;
  return R;
 }
+double FS47RoswellBrain::NoticeLimit(bool bLowDark) { return bLowDark?S47Sneak::StareSeconds:NoticeRun; }
+double FS47RoswellBrain::StayEnd(double EnteredAt,double DecisionAt,bool bLowDark) { return bLowDark && DecisionAt>EnteredAt?DecisionAt+(DecisionAt-EnteredAt):DecisionAt; }
+double FS47RoswellBrain::HideLookFor(bool bLowDark) { return bLowDark?S47Sneak::StareSeconds:HideLook; }
 
 FS47Observed FS47RoswellBrain::Sense(const FInput& In,const FWorld& World) const
 {
@@ -771,9 +776,13 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
   // (a lit lamp counts only with the look: Obs.bLampOnMe is the look and the lamp together, as the lamp alone never raised the alarm)
   const bool Alarm=(bPlayerSeesMe && (bSeesPlayer || HeardAge<2.)) || Obs.bLampOnMe;
   Noticed=Alarm?Noticed+Dt*(Obs.bLampOnMe?1.5:1.):FMath::Max(0.,Noticed-Dt*.5);
+  // PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): a look it feels with no lamp on it and no player it can make out (a crouched, dark
+  // player is seen nearer, S47Sneak) it stands two seconds of; what it senses, never the player's own state
+  const bool bQuietLook=S47Sneak::StareOn() && !Obs.bLampOnMe && !Obs.Seen.IsSet();
   const bool TooNear=bSeesPlayer && Distance(Pos,LastKnownPlayer)<(Rules.bStareFreeze?S47Stare::NearM:3.);
   // LOOP-R10B: under the stare rule a look does not send it off (it freezes, above); only coming near does.
-  if (Age>1.4 && ((Noticed>.65 && !Rules.bStareFreeze) || TooNear) && State!=EState::Flee && State!=EState::Hide)
+  // PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): crouched with the lamp off it stands two seconds of a look (NoticeLimit)
+  if (Age>1.4 && ((Noticed>NoticeLimit(bQuietLook) && !Rules.bStareFreeze) || TooNear) && State!=EState::Flee && State!=EState::Hide)
   {
    Enter(EState::Flee); Path.Reset(); NextPoint=0; bAtGoal=false;
    Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25);
@@ -821,16 +830,20 @@ void FS47RoswellBrain::Step(double Dt,const FS47Observed& Obs,const FRules& Rule
    case EState::Hide:
     DesiredCrouch=1.;
     if (Age>=DecisionAt && !bPlayerSeesMe) { Enter(EState::Idle); Noticed=0; }
-    else if (bPlayerSeesMe && StateAge>1.2 && Age>=RepathAt)
+    else if (bPlayerSeesMe && StateAge>HideLookFor(S47Sneak::StareOn() && !Obs.bLampOnMe && !Obs.Seen.IsSet()) && Age>=RepathAt)
     { Enter(EState::Flee); Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
     break;
    case EState::Peek:
     DesiredCrouch=bTargetWindow?FMath::Clamp(1.-StateAge/1.1,0.,1.):.18;
     // ALIEN-GOALS-20261124 (Show): upright, plain to see, then away to other cover (its flight), not back down into this one.
     if (bShowing) DesiredCrouch=0.;
-    if (Age>=DecisionAt && bShowing)
-    { bShowing=false; Enter(EState::Flee); Path.Reset(); NextPoint=0; bAtGoal=false; Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
-    else if (Age>=DecisionAt) { Enter(EState::Hide); DecisionAt=Age+2.5; }
+    {
+     // PHOTO-SNEAK-20261130 (2): low and dark the peek or the show at cover lasts twice as long
+     const double PeekEnd=StayEnd(Age-StateAge,DecisionAt,S47Sneak::StareOn() && !Obs.bLampOnMe && !Obs.Seen.IsSet());
+     if (Age>=PeekEnd && bShowing)
+     { bShowing=false; Enter(EState::Flee); Path.Reset(); NextPoint=0; bAtGoal=false; Choose(World,true,true); RepathAt=Age+(bPlanningDeferred?.05:.25); }
+     else if (Age>=PeekEnd) { Enter(EState::Hide); DecisionAt=Age+2.5; }
+    }
     break;
    case EState::Stalk:
     DesiredSpeed=bHasPlayerMemory?.65:.9; DesiredCrouch=bTargetRoof?.58:.35;
@@ -921,6 +934,15 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
  for (int32 I=0; I<24; ++I) Shy.Tick(.1,In,World);
  Check((Shy.State==EState::Flee || Shy.State==EState::Hide) && Shy.Mode==EMode::Curious && !Shy.bContact,
   TEXT("a watched ordinary Roswell flees or hides instead of becoming a hunter"));
+ {
+  // PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): crouched with the lamp off it stands two seconds of a look; standing, lit or Stare 0 as before
+  Check(NoticeLimit(false)==NoticeRun && NoticeLimit(true)==S47Sneak::StareSeconds && HideLookFor(false)==HideLook && HideLookFor(true)==S47Sneak::StareSeconds
+   && StayEnd(10,13,false)==13 && StayEnd(10,13,true)==16 && StayEnd(10,9,true)==9,
+   TEXT("PHOTO-SNEAK (2): a small one looked at runs after 0.65 s standing and 2 s low and dark; a hiding one 1.2 s and 2 s; its peek twice as long low and dark"));
+  FInput Low=In; Low.PlayerQuiet=1; Low.bFlashlight=false;
+  Check(!RulesOf(Low).bLowDark && !RulesOf(In).bLowDark,
+   TEXT("PHOTO-SNEAK (2): the rule is never read from the player's hidden state (alien-ai-risk); the brain uses what it senses (no lamp on it, no player made out)"));
+ }
  {
   // LOOP-R10B (S47Stare): a meeting's body on night five stared at three seconds freezes instead of running, stands while looked at,
   // creeps in to KeepM once looked away and never runs from the look; the same body before night five (no rule) runs, as before. A

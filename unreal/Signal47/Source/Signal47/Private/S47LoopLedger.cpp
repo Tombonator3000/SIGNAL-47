@@ -187,7 +187,8 @@ int32 S47LoopLedger::LookedBackOldNight(const FString& Id)
  const FString Tail=Id.Mid(Pre.Len());
  return !Tail.IsEmpty()&&Tail.IsNumeric()&&!Tail.Contains(TEXT("."))&&!Tail.Contains(TEXT("-"))?FMath::Max(0,FCString::Atoi(*Tail)):0;
 }
-bool S47LoopLedger::HotFrame(double Attention){return On()&&FMath::IsFinite(Attention)&&Attention>=HotAt;}
+// HORROR-MORE-20261130: from HotAt above s47.horror.AttentionFloor's own part of tonight's floor (FS47Attention::LiveLift; 0 with it off)
+bool S47LoopLedger::HotFrame(double Attention){return On()&&FMath::IsFinite(Attention)&&Attention>=HotAt+FS47Attention::LiveLift();}
 FString S47LoopLedger::HotShutterTail(){return FString::Printf(TEXT(" HOT FRAME: they are watching. +$%d at OPS."),HotFramePay);}
 
 bool S47LoopLedger::SelfTest(TArray<FString>& Lines)
