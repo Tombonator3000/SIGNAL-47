@@ -359,6 +359,7 @@ bool US47Audio::SelfTest(TArray<FString>& Out)
 	bAll &= TitleTextureSelfTest(Out);
 	bAll &= ReceiverMonitorSelfTest(Out);
 	bAll &= TransferSelfTest(Out); // (T16-09)
+	bAll &= NoYtSelfTest(Out); // NOYT-ALL-20261130
 	bAll &= FS47ReceiverSound::SelfTest(Out);
 	bAll &= FS47Ambience::SelfTest(Out);
 	auto Check = [&](bool bOk, const FString& What)

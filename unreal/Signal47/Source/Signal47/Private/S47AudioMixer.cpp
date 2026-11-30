@@ -1,6 +1,7 @@
 // Unreal-only recording workshop, sharing the game's runtime graph and mixer.
 #include "S47Audio.h"
 #include "S47Score.h"
+#include "S47Ambience.h"
 #include "S47FieldRadio.h"
 #include "S47SignalVoice.h"
 #include "S47ReceiverSound.h"
@@ -48,6 +49,36 @@ bool SaveWave(const FString& Path, const TArray<float>& Samples)
 }
 }
 
+// ---- NOYT-ALL-20261130 ----
+static TAutoConsoleVariable<int32> CVarNoYtAll(TEXT("s47.audio.NoYtAll"), 1, TEXT("NOYT-ALL-20261130: 1 (default): the bank sources made from YouTube references (fluorescent hum/flicker, contact, old_vhs, vhs_noise, broken_radio, radio_noise, modem, electrical_hum) are never loaded or played. CC0/public-domain clips stand in (hum0, contactor0, NASA saturn_bizarre), the title tape is the synthetic one and the PC modem is made in code. 0 = the old bank."));
+bool US47Audio::NoYtAll() { return CVarNoYtAll.GetValueOnAnyThread() != 0; }
+const TArray<FString>& US47Audio::YtBankNames()
+{
+	static const TArray<FString> Names = { TEXT("fluorescent_hum"), TEXT("fluorescent_flicker"), TEXT("contact"), TEXT("old_vhs"),
+		TEXT("vhs_noise"), TEXT("broken_radio"), TEXT("radio_noise"), TEXT("modem"), TEXT("electrical_hum") };
+	return Names;
+}
+bool US47Audio::IsYtBankName(const FString& Name) { return YtBankNames().Contains(Name); }
+void US47Audio::NoYtSubstitute(TMap<FString, FS47MixAsset>& Bank)
+{
+	// CC0 stand-ins under the old keys, so the recipes and call sites (fluorescent_hum, fluorescent_start, SoundSource("contact")) stay as they are.
+	for (const FString& N : YtBankNames()) Bank.Remove(N); // whatever the file held under these names is gone first
+	const auto Put = [&Bank](const TCHAR* Key, const TSharedPtr<FS47AudioBuffer>& Clip) { if (Clip.IsValid() && Clip->Length() > 0) Bank.Add(Key, { Clip, false }); };
+	Put(TEXT("fluorescent_hum"), FS47Ambience::NightClipAt(TEXT("hum"), 0));          // Freesound 453445, CC0
+	Put(TEXT("fluorescent_flicker"), FS47Ambience::NightClipAt(TEXT("contactor"), 0)); // Freesound 807384, CC0
+	if (const FS47MixAsset* Nasa = Bank.Find(TEXT("nasa_saturn_bizarre"))) { const FS47MixAsset Copy = *Nasa; Bank.Add(TEXT("contact"), Copy); } // NASA/JPL, public domain
+}
+bool US47Audio::NoYtDropsRecipe(const FS47MixRecipe& Recipe, const TMap<FString, FS47MixAsset>& Bank)
+{
+	for (const FS47MixLayer& L : Recipe.Layers) if (IsYtBankName(L.Source) && !Bank.Contains(L.Source)) return true;
+	return false;
+}
+void US47Audio::NoYtFixRecipe(FS47MixRecipe& Recipe)
+{
+	// the offsets were cut for the YouTube files; the stand-in clips play whole
+	for (FS47MixLayer& L : Recipe.Layers) if (L.Source == TEXT("fluorescent_hum") || L.Source == TEXT("fluorescent_flicker") || L.Source == TEXT("contact")) { L.Start = 0; L.Length = 0; }
+}
+
 bool US47Audio::LoadSoundBank(const FString& Path, TArray<FString>& Errors)
 {
 	if (!Ctx.IsValid()) { Errors.Add(TEXT("Audio context is not ready")); return false; }
@@ -68,6 +99,7 @@ bool US47Audio::LoadSoundBank(const FString& Path, TArray<FString>& Errors)
 	for (const auto& Entry : (*Sources)->Values)
 	{
 		const FString Key(Entry.Key.ToView());
+		if (NoYtAll() && IsYtBankName(Key)) continue; // NOYT-ALL-20261130: never read
 		const TSharedPtr<FJsonObject>* Source = nullptr;
 		FString File;
 		bool bModem = false;
@@ -83,6 +115,7 @@ bool US47Audio::LoadSoundBank(const FString& Path, TArray<FString>& Errors)
 		{ Errors.Add(TEXT("Invalid PCM WAVE source: ") + Key); return false; }
 		NextBank.Add(Key, { Buffer, bModem || Key.Contains(TEXT("modem")) });
 	}
+	if (NoYtAll()) NoYtSubstitute(NextBank);
 	TMap<FString, FS47MixRecipe> NextRecipes;
 	for (const auto& R : *Recipes)
 	{
@@ -91,6 +124,7 @@ bool US47Audio::LoadSoundBank(const FString& Path, TArray<FString>& Errors)
 		if (!R->TryGetObject(Obj) || !FS47SoundMixer::ParseRecipe(*Obj, Recipe, Errors)) return false;
 		if (!SafeName(Recipe.Name) || NextRecipes.Contains(Recipe.Name))
 		{ Errors.Add(TEXT("Invalid or duplicate recipe name: ") + Recipe.Name); return false; }
+		if (NoYtAll()) { if (NoYtDropsRecipe(Recipe, NextBank)) continue; NoYtFixRecipe(Recipe); } // pc_transfer, title_vhs, array_*: no YouTube layers
 		// Validate the entire bank before replacing any live settings. Destination is detached.
 		auto Detached = Ctx->CreateGain();
 		auto Test = FS47SoundMixer::Make(Ctx.ToSharedRef(), Detached, Recipe, NextBank, Errors);
@@ -147,14 +181,88 @@ void US47Audio::PcTransfer(double Seconds, TOptional<FVector> At)
 		Dest = TransferLp;
 		bTransferHere = true;
 	}
-	if (!PlaySoundMix(TEXT("pc_transfer"),TEXT("pc_transfer"),ES47SoundUse::PcTransfer,Errors,Dest)) { TransferWalls.Reset(); TransferLp.Reset(); bTransferHere = false; return; }
-	SoundMixFrame(TEXT("pc_transfer"),1,0,1,Ctx->CurrentTime());
+	StopTransferSynth(0.f);
+	if (PlaySoundMix(TEXT("pc_transfer"),TEXT("pc_transfer"),ES47SoundUse::PcTransfer,Errors,Dest)) SoundMixFrame(TEXT("pc_transfer"),1,0,1,Ctx->CurrentTime());
+	else if (NoYtAll()) StartTransferSynth(Dest, Seconds); // NOYT-ALL-20261130: no recording of a modem; the handshake is made here
+	else { TransferWalls.Reset(); TransferLp.Reset(); bTransferHere = false; return; }
 	const uint64 Token = ++TransferSerial;
 	TWeakObjectPtr<US47Audio> Self(this);
 	Ctx->SetTimeout(FMath::Clamp(Seconds,0.2,27.0),[Self,Token]
 	{
-		if (Self.IsValid() && Self->TransferSerial == Token) { Self->StopSoundMix(TEXT("pc_transfer"),0.08f); Self->bTransferHere = false; }
+		if (Self.IsValid() && Self->TransferSerial == Token) { Self->StopSoundMix(TEXT("pc_transfer"),0.08f); Self->StopTransferSynth(0.08f); Self->bTransferHere = false; }
 	});
+}
+
+void US47Audio::StopTransferSynth(float Fade)
+{
+	if (!TransferSynthOut.IsValid() || !Ctx.IsValid()) { TransferSynthOut.Reset(); TransferSynth.Reset(); return; }
+	FS47AudioContext::FBatch Batch(*Ctx);
+	const double T = Ctx->CurrentTime();
+	TransferSynthOut->Gain.SetTargetAtTime(0, T, FMath::Max(0.005, double(Fade) / 3));
+	for (const auto& S : TransferSynth) S->Stop(T + FMath::Max(0.02, double(Fade)) + 0.1);
+	TransferSynthOut.Reset(); TransferSynth.Reset();
+}
+
+// A dial-up handshake made from tones (no recording): DTMF digits, the 2100 Hz answer tone with its phase reversals, FSK, training
+// sweeps, then the data warble. Seeded, so it is the same every time. At the modem recording's old level (-18 dB).
+void US47Audio::StartTransferSynth(const TSharedPtr<FS47AudioNode>& Dest, double Seconds)
+{
+	if (!Ctx.IsValid() || !Dest.IsValid()) return;
+	FS47AudioContext::FBatch Batch(*Ctx);
+	const double T0 = Ctx->CurrentTime(), Len = FMath::Clamp(Seconds, 0.2, 27.0);
+	FRandomStream Rnd(47);
+	TransferSynthOut = Ctx->CreateGain(); TransferSynthOut->Gain.SetValue(0); TransferSynthOut->Connect(Dest);
+	TransferSynthOut->Gain.SetTargetAtTime(0.14, T0, 0.02);
+	auto Band = Ctx->CreateBiquadFilter(); Band->SetType(TEXT("bandpass")); Band->Frequency.SetValue(1800); Band->Q.SetValue(0.35); Band->Connect(TransferSynthOut);
+	auto MakeTone = [&](TSharedPtr<FS47OscillatorNode>& Osc, TSharedPtr<FS47GainNode>& G)
+	{
+		Osc = Ctx->CreateOscillator(); Osc->SetType(TEXT("sine")); Osc->Frequency.SetValue(1000);
+		G = Ctx->CreateGain(); G->Gain.SetValue(0); Osc->Connect(G); G->Connect(Band);
+		Osc->Start(T0); Osc->Stop(T0 + Len + 0.3); TransferSynth.Add(Osc);
+	};
+	TSharedPtr<FS47OscillatorNode> Lo, Hi; TSharedPtr<FS47GainNode> LoG, HiG;
+	MakeTone(Lo, LoG); MakeTone(Hi, HiG);
+	const auto Set = [&](TSharedPtr<FS47OscillatorNode>& O, TSharedPtr<FS47GainNode>& G, double F, double Level, double T)
+	{ if (T < Len) { O->Frequency.SetValueAtTime(F, T0 + T); G->Gain.SetValueAtTime(Level, T0 + T); } };
+	// 1. DTMF digits
+	static const double Rows[4] = { 697, 770, 852, 941 }, Cols[3] = { 1209, 1336, 1477 };
+	double T = 0.25;
+	for (int32 D = 0; D < 8; ++D, T += 0.17)
+	{
+		Set(Lo, LoG, Rows[Rnd.RandRange(0, 3)], 0.8, T); Set(Hi, HiG, Cols[Rnd.RandRange(0, 2)], 0.8, T);
+		Set(Lo, LoG, 697, 0, T + 0.085); Set(Hi, HiG, 1209, 0, T + 0.085);
+	}
+	// 2. the answer tone, 2100 Hz, its phase reversals every 450 ms heard as short dips
+	for (double A = 2.6; A < 5.0; A += 0.45) { Set(Lo, LoG, 2100, 0.9, A); Set(Lo, LoG, 2100, 0, A + 0.40); Set(Lo, LoG, 2100, 0.9, A + 0.415); }
+	Set(Lo, LoG, 2100, 0, 5.0);
+	// 3. FSK: originate 980/1180 Hz against the answer 1650/1850 Hz, a bit every 30 ms
+	for (double F = 5.2; F < 8.0; F += 0.03)
+	{
+		Set(Lo, LoG, Rnd.RandRange(0, 1) ? 1180 : 980, 0.7, F); Set(Hi, HiG, Rnd.RandRange(0, 1) ? 1850 : 1650, 0.5, F);
+	}
+	// 4. training: carriers held a while, with a second tone beside them
+	static const double Carriers[7] = { 1200, 1800, 2400, 2743, 3000, 1600, 3429 };
+	for (double R = 8.0; R < 14.0; R += Rnd.FRandRange(0.12f, 0.35f))
+	{
+		const double F = Carriers[Rnd.RandRange(0, 6)];
+		Set(Lo, LoG, F, 0.7, R); Set(Hi, HiG, F * Rnd.FRandRange(0.55f, 0.8f), 0.45, R);
+	}
+	// 5. data: the warble, a new symbol every 20 ms
+	for (double W = 14.0; W < 26.6; W += 0.02)
+	{
+		Set(Lo, LoG, 1500 + 150 * Rnd.RandRange(0, 8), 0.6, W); Set(Hi, HiG, 1900 + 110 * Rnd.RandRange(0, 8), 0.4, W);
+	}
+	// the line under it: a hiss (generated noise, no recording)
+	if (const TSharedPtr<FS47AudioBuffer> NoiseBuf = NoiseBuffer())
+	{
+		auto Src = Ctx->CreateBufferSource(); Src->Buffer = NoiseBuf; Src->bLoop = true;
+		auto Hp = Ctx->CreateBiquadFilter(); Hp->SetType(TEXT("highpass")); Hp->Frequency.SetValue(800);
+		auto Lp = Ctx->CreateBiquadFilter(); Lp->SetType(TEXT("lowpass")); Lp->Frequency.SetValue(3400);
+		auto Hiss = Ctx->CreateGain(); Hiss->Gain.SetValue(0.012);
+		Src->Connect(Hp); Hp->Connect(Lp); Lp->Connect(Hiss); Hiss->Connect(TransferSynthOut);
+		Src->Start(T0); Src->Stop(T0 + Len + 0.3); TransferSynth.Add(Src);
+	}
+	TransferSynthOut->Gain.SetTargetAtTime(0, T0 + FMath::Max(0.1, Len - 0.2), 0.05);
 }
 
 void US47Audio::PcTransferAtOps(AS47Web* Web, double Seconds)
@@ -192,12 +300,39 @@ void US47Audio::StepTransferWalls(const FVector& Eye)
 	if (TransferOutSince < 0) TransferOutSince = T;
 	if (T - TransferOutSince < TransferLeaveSeconds) return;
 	TransferWalls->Gain.SetTargetAtTime(0.0, T, 0.15);
-	StopSoundMix(TEXT("pc_transfer"), 0.6f);
+	StopSoundMix(TEXT("pc_transfer"), 0.6f); StopTransferSynth(0.6f);
 	++TransferSerial; // (its timeout has nothing left to stop)
 	bTransferHere = false;
 }
 
 // T16-09: the modem's walls, offline. A tone stands in for the recording (the bank is not loaded in a self test).
+bool US47Audio::NoYtSelfTest(TArray<FString>& Lines)
+{
+	bool Ok = true;
+	const auto Check = [&](bool B, const TCHAR* Why) { Ok &= B; Lines.Add(FString::Printf(TEXT("%s no-youtube audio: %s"), B ? TEXT("PASS") : TEXT("FAIL"), Why)); };
+	// A bank with every YouTube name and a NASA one; substituted, none of the YouTube buffers is left and no recipe asks for a gone name.
+	auto Ctx0 = FS47AudioContext::Make(48000);
+	TMap<FString, FS47MixAsset> Bank; TMap<FString, TSharedPtr<FS47AudioBuffer>> Original;
+	for (const FString& N : YtBankNames()) { auto B = Ctx0->CreateBuffer(1, 4800, 48000); Original.Add(N, B); Bank.Add(N, { B, N == TEXT("modem") }); }
+	auto Nasa = Ctx0->CreateBuffer(1, 4800, 48000); Bank.Add(TEXT("nasa_saturn_bizarre"), { Nasa, false });
+	NoYtSubstitute(Bank);
+	bool bNoOriginal = true;
+	for (const FString& N : YtBankNames()) if (const FS47MixAsset* A = Bank.Find(N)) bNoOriginal &= A->Buffer != Original.FindRef(N);
+	Check(bNoOriginal && Bank.Contains(TEXT("contact")) && Bank[TEXT("contact")].Buffer == Nasa && !Bank.Contains(TEXT("modem")) && !Bank.Contains(TEXT("radio_noise")),
+		TEXT("with NoYtAll no YouTube buffer survives, contact is the NASA saturn clip, modem and radio_noise are gone"));
+	for (const TCHAR* Name : { TEXT("old_vhs"), TEXT("vhs_noise"), TEXT("broken_radio"), TEXT("radio_noise"), TEXT("modem"), TEXT("electrical_hum") })
+	{
+		// removed names are skipped at load; here (the fake bank holds them) a recipe over them is kept only if it is not dropped for them
+		FS47MixRecipe R; R.Layers.Add(FS47MixLayer()); R.Layers[0].Source = Name; Bank.Remove(Name);
+		Check(NoYtDropsRecipe(R, Bank), *FString::Printf(TEXT("a recipe over %s is dropped (title_vhs and pc_transfer fall back to their made sound)"), Name));
+	}
+	FS47MixRecipe HumR; HumR.Layers.Add(FS47MixLayer()); HumR.Layers[0].Source = TEXT("fluorescent_hum"); HumR.Layers[0].Start = 3; HumR.Layers[0].Length = 16;
+	NoYtFixRecipe(HumR);
+	Check(HumR.Layers[0].Start == 0 && HumR.Layers[0].Length == 0, TEXT("a stand-in clip plays whole, not at the YouTube file's offsets"));
+	Check(YtBankNames().Num() == 9 && IsYtBankName(TEXT("modem")) && !IsYtBankName(TEXT("nasa_saturn_bizarre")), TEXT("the list of YouTube bank names (the one table)"));
+	return Ok;
+}
+
 bool US47Audio::TransferSelfTest(TArray<FString>& Lines)
 {
 	bool Ok = true;
