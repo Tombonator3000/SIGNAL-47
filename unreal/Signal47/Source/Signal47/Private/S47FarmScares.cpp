@@ -204,7 +204,7 @@ FS47FarmScares::~FS47FarmScares(){}
 void FS47FarmScares::Begin(const S47J::FObj& Saved)
 {
  St.Load(Saved,Def());bOn=true;bOnFarm=bWasInHouse=false;InsideFor=OutsideFor=AwayFor=InBarnFor=0;SinceTall=1e9;
- Sweep=Pulse=SeenFor=LeaveFor=DoorK=0;bFled=bTallGoing=bDoorShut=bSlammed=bRadio=bToldA=bToldB=bToldDoor=bCredited=false;StepsDone=0;FlipIndex=-1;Flipped.Empty();
+ Sweep=Pulse=SeenFor=LeaveFor=DoorK=TallLit=0;bFled=bTallGoing=bDoorShut=bSlammed=bRadio=bToldA=bToldB=bToldDoor=bCredited=false;StepsDone=0;FlipIndex=-1;Flipped.Empty();
 }
 void FS47FarmScares::Stop()
 {
@@ -301,7 +301,7 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
     for(const double Back:{3.4,4.6})for(const double Side:{0.,1.4,-1.4})
     {
      const FVector2D R=Tr+Away*Back+FVector2D(-Away.Y,Away.X)*Side;
-     if(Fits(R,16,TallFar,false)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("truck");return true;}
+     if(Fits(R,16,TallFarNow(),false)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("truck");return true;}
     }
    }
   }
@@ -309,15 +309,17 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   for(const double Rad:{8.,12.,16.,5.})for(int32 K=0;K<10;++K)
   {
    const double A=K*UE_DOUBLE_PI*2/10;const FVector2D R(V.X+FMath::Cos(A)*Rad,V.Z+FMath::Sin(A)*Rad);
-   if(Fits(R,22,TallFar,true)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("fence");return true;}
+   if(Fits(R,22,TallFarNow(),true)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("fence");return true;}
   }
  }
  const double Yaw=M->Player->Yaw;
- for(const double D:{46.,43.,40.,47.5})for(const double Turn:{double(UE_DOUBLE_PI),2.4,-2.4,1.9,-1.9,2.8,-2.8})
+ const bool bSeen=TallSeenOn();
+ const TArray<double> Dists=bSeen?TArray<double>{28.,30.,26.,31.}:TArray<double>{46.,43.,40.,47.5};
+ for(const double D:Dists)for(const double Turn:{double(UE_DOUBLE_PI),2.4,-2.4,1.9,-1.9,2.8,-2.8})
  {
   const double Y=Yaw+Turn;const FVector A=E+FVector(-FMath::Sin(Y)*D,0,-FMath::Cos(Y)*D);
   double X=0,Z=0;if(!S47OpenLand::RoadOf(Saro,A.X,A.Z,X,Z))continue;
-  if(Fits(FVector2D(X,Z),bAgain?30:TallNear-1,TallFar,true)){OutRoad=Ground(X,Z);OutWhere=TEXT("dark");return true;}
+  if(Fits(FVector2D(X,Z),bAgain?FMath::Min(30.,TallNearNow()-1):TallNearNow()-1,TallFarNow(),true)){OutRoad=Ground(X,Z);OutWhere=TEXT("dark");return true;}
  }
  return false;
 }
@@ -445,7 +447,7 @@ void FS47FarmScares::Warn(const FString& Sc,const FVector& Road)
 void FS47FarmScares::Begun(const FString& Sc)
 {
  UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: %s starts (visit %d)"),*Sc,Visit());
- Sweep=Pulse=SeenFor=LeaveFor=0;bFled=bTallGoing=bToldA=bToldB=bCredited=false;StepsDone=0;NextSound=.6;
+ Sweep=Pulse=SeenFor=LeaveFor=TallLit=0;bFled=bTallGoing=bToldA=bToldB=bCredited=false;StepsDone=0;NextSound=.6;
  for(bool& G:bPaleGone)G=false;
  FVector2D P;RoadPos(P);const FVector Here=Ground(P.X,P.Y);
  if(Sc==TEXT("barn_door"))
@@ -571,9 +573,11 @@ void FS47FarmScares::Scene(double Dt)
    B->Apply(true,A,Y,Y,0,0,T,FS47PaleBody::EPose::Walk);
    const bool bCloser=Dist<TallStart-TallStep;
    const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&Dist<70&&LookingAt(TallFeet+FVector(0,2.2,0),.955,true);
-   if(bCloser||bLamp)
+   // PLAY-1126-07 (s47.farm.TallSeen): caught in the lamp it stands there TallLampHold seconds, looking back, before it goes
+   TallLit=bLamp?TallLit+Dt:0;
+   if(bCloser||(bLamp&&(!TallSeenOn()||TallLit>=TallLampHold)))
    {
-    bTallGoing=true;LeaveFor=0;
+    bTallGoing=true;LeaveFor=0;TallLit=0;
     UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: the tall one goes (%s, %.0f m)"),bLamp?TEXT("the lamp on it"):TEXT("walked toward"),Dist);
    }
   }
@@ -754,6 +758,8 @@ void FS47FarmScares::Build()
  for(int32 I=0;I<3;++I)if(UStaticMeshComponent* C=Make(*FString::Printf(TEXT("S47FarmScareGlow%d"),I),Sphere,0xdfe9ff,12))Look->Spheres[I]=C;
 }
 // TOMTEST-20261125: the barn's two lights (barn_in) where they can be seen from its floor and its door; 0 = old (outside the back boards, on the loft)
+static TAutoConsoleVariable<int32> CvFarmTallSeen(TEXT("s47.farm.TallSeen"),1,TEXT("PLAY-1126-07: 1 the tall one at the farm stands 25 to 32 m off and holds 1.3 s in the lamp before it goes. 0: 40 to 48 m, gone as the lamp touches it."));
+bool FS47FarmScares::TallSeenOn(){return CvFarmTallSeen.GetValueOnAnyThread()!=0;}
 static TAutoConsoleVariable<int32> CvFarmBarnLightLow(TEXT("s47.farm.BarnLightLow"),1,TEXT("TOMTEST-20261125: 1 the barn scare's two lights low against the back wall inside and hanging under the hay loft, seen from the floor and the door (the loft cannot be climbed); 0 = old: outside the back boards and up on the loft."),ECVF_Default);
 void FS47FarmScares::Draw(double Dt)
 {
@@ -823,6 +829,7 @@ bool FS47FarmScares::SelfTest(TArray<FString>& Lines)
  Check(bLinks,TEXT("every scene once a visit, on the mission's own phase"));
  Check(FS47GearFlicker::CoughEvery(WarnSeverity)==0&&FS47GearFlicker::LampFlicker(WarnSeverity)>0&&FS47GearFlicker::RadioBreak(WarnSeverity)>.3,TEXT("the warning: the lamp flickers and the walkie breaks up, the engine never coughs (the truck always starts)"));
  Check(TallFar<=S47EyeGlint::GoneAt&&TallNear>=S47EyeGlint::FadeFrom&&TallStep>=4&&TallStep<=6,TEXT("the tall one stands where only its eyes' glint is seen (40 to 48 m, the glint gone at 50 m) and goes at 5 m nearer"));
+ Check(TallNearSeen>=20&&TallFarSeen<=35&&TallNearSeen<TallFarSeen&&TallLampHold>=1&&TallLampHold<=1.5,TEXT("PLAY-1126-07 (s47.farm.TallSeen): the tall one stands 25 to 32 m off, inside the lamp's reach, and holds 1 to 1.5 s in its light before it goes"));
  // A visit on the data: each scene once a visit, waiting for another dramatic event, again on the next visit.
  {
   FS47MissionState S;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=1;FString Want=TEXT("barn_door");
