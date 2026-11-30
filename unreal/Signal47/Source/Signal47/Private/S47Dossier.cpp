@@ -262,6 +262,8 @@ FString Gave(EKind Kind,EStage Stage,bool bMapped,int32 Extra,bool bHours)
 FString ExtraSlipWords(){return Tables::ExtraSlip;}
 FString ExtraToast(){return Tables::ExtraSaid;}
 FString ExtraTaskLine(){return Tables::ExtraTask;}
+// FELT-WEEK1-REST-20261114 (6), critics 14 Nov: NOW had no row while one find ties two files (Beside); the binder's choice, in its words
+FString BesideTaskLine(const FString& A,const FString& B){return FString::Printf(TEXT("BINDER / %s AND %s: ONE FIND TIES THEM. FILE THEM AS ONE AT THE BINDER IF YOUR NOTES SAY THEY ARE ONE THING."),*A.ToUpper(),*B.ToUpper());}
 FString HoursLine(int32 Number,const TArray<int32>& Hours){return Number<1?FString():HoursLineOf(Titled(Number,FString()),Hours);}
 int32 ExtraNightFor(double Clock)
 {
@@ -441,6 +443,7 @@ TArray<FString> Words()
  for(const Slice3::FWord& W:Slice3::LampThoughts)Out.Add(W.Said);
  for(const TCHAR* W:{Slice3::NameRowWords,Slice3::Away,Slice3::Hint,Slice3::WhyShort,Slice3::WhyLetters,Slice3::WhyWords,Slice3::SheetName,Slice3::SheetFiled,Slice3::SheetUnnamed,Slice3::SheetUnnamedAway,Slice3::FiledSlip,Slice3::SheetFiledNoWard,Slice3::FiledSlipNoWard})Out.Add(W);
  for(int32 N=1;N<=MaxFiles;++N){Out.Add(MergeRow(N,true));Out.Add(MergeRow(N,false));Out.Add(TakeOutRow(N));Out.Add(MergeSlip(1,N));Out.Add(TakeOutSlip(1,N));}
+ Out.Add(BesideTaskLine(Titled(1,FString()),Titled(2,TEXT("Bare feet")))); // FELT-WEEK1-REST (6)
  Out.Add(NameSlip(Titled(3,TEXT("Bare feet"))));Out.Add(MergedLine(TArray<int32>{2,MaxFiles}));
  // DOSSIER-23-20261122: the loud stamp, every way it can read (beside a numbered file and a named one, and filed)
  for(int32 N=1;N<=MaxFiles;++N)for(const bool bWard:{true,false})Out.Add(LoudStampOf(Stamp(N,EType::Tape,false,false,EStage::Marks),TArray<FString>{Titled(N,FString()),Titled(1,TEXT("Bare feet"))},true,true,bWard));

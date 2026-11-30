@@ -115,12 +115,20 @@ int32 FS47FreeformSession::DossierVisitFrom(const FS47RhythmData& Rules)
  for(const FS47RhythmWeek& Week:Rules.Weeks)if(Week.Danger>0.f){Danger=FMath::Max(1,Week.FromDay);break;}
  return FMath::Max(FMath::Min(From(TEXT("site_visit")),From(TEXT("field_visit"))),Danger);
 }
+static TAutoConsoleVariable<int32> CVarPulsarTape(TEXT("s47.dossier.PulsarTape"),1,TEXT("FELT-WEEK1-REST-20261114 (Tom 30 Nov): 1 the pulsar card's unusual take, heard through, gives a TAPE sheet for the near three too, from week one. 0: the far two only, as before."));
+bool FS47FreeformSession::PulsarTapeOn(){return CVarPulsarTape.GetValueOnAnyThread()!=0;}
 void FS47FreeformSession::DossierHeardTake(int32 SigNight,const FString& JobId,int32 AlienKind,int32 TierCode,double Cursor)
 {
  // EVIDENCE-DOSSIER slice 2: the receiver's unusual take carries the night's visitor (S47AlienKinds). The table gives its tape to
  // the far two only (the near three are on the field tape): heard through at the receiver or the reel deck, past midnight's tier.
  if(!S47Dossier::TakeHeard(Cursor)||TierCode==int32(ES47Allowed::Hint)||JobId.IsEmpty())return;
- const S47Dossier::EKind Kind=AlienKind==int32(ES47AlienKind::Nordic)?S47Dossier::EKind::Silver:AlienKind==int32(ES47AlienKind::Cosmic)?S47Dossier::EKind::Shining:S47Dossier::EKind::None;
+ S47Dossier::EKind Kind=AlienKind==int32(ES47AlienKind::Nordic)?S47Dossier::EKind::Silver:AlienKind==int32(ES47AlienKind::Cosmic)?S47Dossier::EKind::Shining:S47Dossier::EKind::None;
+ // FELT-WEEK1-REST-20261114, Tom 30 Nov (DECISIONS): the pulsar card's unusual take feeds the files from week one, the near three too
+ // (s47.dossier.PulsarTape 1). The case board still opens in week two (s47.loop.CasesFromWeek2): this files tape, it ticks no case.
+ if(Kind==S47Dossier::EKind::None&&PulsarTapeOn())
+  if(const FJob* Card=Work.FindByPredicate([&JobId](const FJob& One){return One.Id==JobId;});Card&&Card->Slot==1)
+   Kind=AlienKind==int32(ES47AlienKind::Roswell)?S47Dossier::EKind::Small:AlienKind==int32(ES47AlienKind::Pale)?S47Dossier::EKind::Low
+    :AlienKind==int32(ES47AlienKind::Tall)?S47Dossier::EKind::Tall:S47Dossier::EKind::None;
  if(Kind==S47Dossier::EKind::None)return;
  const FString Key=TEXT("take_")+JobId;
  if(!Unknowns.HasTag(Key))TagEvidence(Key,Kind,S47Dossier::EType::Tape,SigNight,false);
@@ -171,6 +179,9 @@ void FS47FreeformSession::DossierTasks(TArray<FS47Task>& Out) const
   const FString Line=S47Dossier::HoursLineOf(Unknowns.TitleOf(Number),Unknowns.HoursOfFile(Number)); // slice 3: by its name too
   if(!Line.IsEmpty())Out.Add({Line,false});
  }
+ // FELT-WEEK1-REST-20261114 (6): the first pair a find ties together and not yet filed as one, by their names as the binder shows them
+ for(const FIntPoint& Pair:Unknowns.Beside())if(!Unknowns.Filed(Pair.X)&&!Unknowns.Filed(Pair.Y))
+ {Out.Add({S47Dossier::BesideTaskLine(Unknowns.TitleOf(Pair.X),Unknowns.TitleOf(Pair.Y)),false});break;}
 }
 void FS47FreeformSession::LoadDossier(const S47J::FObj& Saved)
 {

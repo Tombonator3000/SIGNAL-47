@@ -2606,6 +2606,7 @@ bool FS47FreeformSession::FilePacket()
  {const int32 Route=RouteNext;RouteNext=0;if(Route>0&&OriginalAsks(*J))J->Routed=FMath::Clamp(Route,1,2);}
  const bool bKeptHere=J->Routed==2&&!J->bPaid;
  J->Stage=EJobStage::Filed;if(bKeptHere){J->bPaid=true;J->PaidAmount=0;LastPay=0;}else if(!J->bPaid){J->bPaid=true;LastPay=JobPay(*J);J->PaidAmount=LastPay;Earn(LastPay);DeskWork(*J);}
+ const bool bSheetNow=J->bAnomaly&&!Findings.Contains(TEXT("pulse-archive")); // FELT-WEEK1-REST (3): its record is new tonight
  if(J->bAnomaly)
  {
   RecordEvidence(TEXT("pulse-archive"),TEXT("Original, tape check and registered conclusion physically filed under one reference."));
@@ -2613,7 +2614,17 @@ bool FS47FreeformSession::FilePacket()
  }
  const bool WasTutorial=InTutorial();StepTutorial();ClearCompletedSelection();
  if(bKeptHere){Changed(TEXT("Original kept at the station. It does not go up with the weekly report, and it is not paid."),S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;} // CASES-WARD-20261124
- if(!(WasTutorial&&!InTutorial()))Changed(FString(TEXT("OPS (corner PC): Select DAILY WORK or RECORDS for follow-up. Originals filed; work credited."))+PaperLine,S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;
+ if(!(WasTutorial&&!InTutorial()))Changed(FString(TEXT("OPS (corner PC): Select DAILY WORK or RECORDS for follow-up. "))+FiledLine(*J,bSheetNow)+PaperLine,S47Feedback::TierOf(S47Feedback::EEvent::Filed));return true;
+}
+
+// FELT-WEEK1-REST-20261114 (3), critics 14 Nov: filing said only «Originals filed; work credited.» Now it says what it paid, whether
+// its tape check went on file, and Dr. Ward's count of filed cards toward her floor, the same count as her Monday note (FS47Predecessor::Count).
+FString FS47FreeformSession::FiledLine(const FJob& J,bool bSheetNow)const
+{
+ FString Out=J.PaidAmount>0?FString::Printf(TEXT("Original filed; $%d credited."),J.PaidAmount):FString(TEXT("Original filed."));
+ if(bSheetNow)Out+=TEXT(" Its tape check is on file under RECORDS.");
+ if(Predecessor)Out+=FString::Printf(TEXT(" Dr. Ward's count: %d of %d cards filed."),Predecessor->Count().Filed,FS47Predecessor::FiledFloor);
+ return Out;
 }
 
 bool FS47FreeformSession::Spend(int32 Amount,bool bEmergency)
@@ -5874,7 +5885,11 @@ FString FS47FreeformSession::EveningLine(const FJob& J)const
    *FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)),bTwoIn?TEXT("TONIGHT'S TWO CARDS ARE IN. "):TEXT(""),
    *Own,*FS47FreeformCases::Clock(EveningUp(J)));
  }
- return FString::Printf(TEXT("%s / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA. AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."),EveningUp(J)<18*3600.?TEXT("DAY OBSERVATION"):TEXT("EVENING OBSERVATION"),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)));
+ // FELT-WEEK1-REST-20261114 (4), critics 14 Nov: on a night the big night owns, the night calls the player out after two; the card's advice to
+ // stay in would contradict Dale and the night, so then it is left off (the card says nothing of what is coming).
+ const bool bBigTonight=Happenings&&Happenings->BigOwns(NightOf(WorldClock));
+ return FString::Printf(TEXT("%s / %s IN VIEW FROM %s. TILL THEN: DAY WORK, REPAIRS, SUPPLIES, OR OUT WITH THE CAMERA.%s"),EveningUp(J)<18*3600.?TEXT("DAY OBSERVATION"):TEXT("EVENING OBSERVATION"),*FString(FS47Observing::Runs()[J.Source].Source).ToUpper(),*FS47FreeformCases::Clock(EveningUp(J)),
+  bBigTonight?TEXT(""):TEXT(" AFTER 02:00 IT IS BETTER INSIDE: ADVICE, NOT A RULE."));
 }
 bool FS47FreeformSession::RestSuggestedAt(double AtClock,int32 ShiftDay,bool bLive,bool bWorn)
 {

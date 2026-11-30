@@ -107,6 +107,9 @@ public:
  bool LeftOut() const { return bLeftOut; }
  // In hand, not left out, on his channel: a DALE line said now is heard (Message would take it). CRIT9-20261109.
  bool HearsDale() const { return bOwned && !bLeftOut && Chan==1; }
+ // FELT-WEEK1-REST-20261114 (5), critics 14 Nov: the set in hand, or lying on the desk while the player is on foot inside SARO (the
+ // big night's own test, S47BigNight): a tip Dale passes on (the windmill, the mine, the swings) is heard from either.
+ bool CarriedOrDesk(const US47Main* InM) const { return (bOwned && !bLeftOut) || (OnDesk() && InSaroBuilding(InM)); }
  // LOOP-R13B-20261117: Dale's bench is empty before the big night (FS47Happenings::DaleHushedForBig). His chatter asks
  // HearsDaleNow (the night watch's held note, S47FreeformSources; the tube remark, S47Calm); the missions' and discoveries' lines,
  // which are needed, still go through Message as before (FS47Predecessor::StepDale's own hush keeps his hail).
