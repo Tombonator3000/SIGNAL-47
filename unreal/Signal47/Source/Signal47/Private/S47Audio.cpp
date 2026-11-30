@@ -224,6 +224,16 @@ void US47Audio::Play(const FString& Name, float Gain, const FVector& At, float R
 		return;
 	}
 	USoundBase* S = Find(Name);
+	// PLAY-1127-D (Tom's log 27 Nov: «handset_up» has no recording): the receiver lifted off the cradle is two low clicks, the
+	// hook switch and the handset, made from the CC0 click as the other made sounds are
+	if (!S && Name == TEXT("handset_up") && ByFile.Contains(TEXT("click")))
+	{
+		const FString& Click = ByFile[TEXT("click")];
+		FS47Sound A; A.Gain = Gain; A.Rate = .72f; FS47Sound B; B.Gain = Gain * .7f; B.Rate = .55f; B.When = .07f;
+		if (!At.IsNearlyZero()) { A.At = B.At = S47Three::ToThree(At); }
+		Sfx(Click, A); Sfx(Click, B);
+		return;
+	}
 	if (!S || !World.IsValid()) return;
 	if (At.IsNearlyZero()) UGameplayStatics::PlaySound2D(World.Get(), S, Gain, Rate);
 	else UGameplayStatics::PlaySoundAtLocation(World.Get(), S, At, Gain, Rate);
