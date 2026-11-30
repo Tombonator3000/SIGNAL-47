@@ -34,6 +34,9 @@
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #include "Engine/Engine.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "UObject/UObjectIterator.h"
 #include "Misc/CoreDelegates.h"
@@ -59,7 +62,17 @@ namespace S47AtmosViewsLocal
 
 	// The views. Yaw/pitch in radians as the walker has them (yaw 0 looks along -z); with bAim they are worked out from the target
 	// (TX, TZ, and TY metres over the eye). Where a view comes from another tour, its name there is in the comment.
-	enum class EKind : uint8 { Walk, Cab };
+	enum class EKind : uint8 { Walk, Cab, Air };
+	// OVERVIEW-20261130 (Tom 30 Nov: «oversiktsbilder av farm og trailer park, med top down»): EKind::Air puts a free camera TY metres
+	// over the walker's floor at (X, Z); Pitch 0 looks straight down with north up, otherwise Yaw/Pitch as the walker's (an oblique bird's
+	// eye). TX is its field of view in degrees (0: 70). The walker stands below it, so the area and its lights stream as for a walk.
+	TWeakObjectPtr<ACameraActor> AirCam;
+	void AirOff(US47Main* M)
+	{
+		if (!AirCam.IsValid() || !M || !M->Web || !M->Web->GetWorld()) return;
+		if (APlayerController* PC = M->Web->GetWorld()->GetFirstPlayerController()) if (PC->GetViewTarget() == AirCam.Get()) PC->SetViewTarget(PC->GetPawn() ? static_cast<AActor*>(PC->GetPawn()) : static_cast<AActor*>(M->Player.Get()));
+		AirCam->Destroy(); AirCam.Reset();
+	}
 	struct FView { const TCHAR* Place; const TCHAR* Area; double Hour; double X, Z, Yaw, Pitch; bool bAim; double TX, TY, TZ; EKind Kind; bool bLamp, bHeat; const TCHAR* OnCmd; };
 	const FView Views[] = {
 		// ATMOS2: ordered by the hour, for Freeform's clock only goes forward (AdvanceTo). Off = the game as d139; on = as the game has it
@@ -288,6 +301,18 @@ namespace S47AtmosViewsLocal
 		// PLAY-1126-13 (-S47AtmosViewsOnly=hero-body -S47Picture=bodycam): Tom's ghost outlines in Bodycam by day, from the yard up at the lamp
 		// post, the roofs and the mountains. "old": the day grade's split as in 0.9.224; "nop86": no day grade; "fix": the split through the lens.
 		// Each as the others in SaroHero 0 and 1 (the look is not the cause: the ghosts stand in both halves of "old").
+		// OVERVIEW-20261130 (-S47AtmosViewsOnly=ov-): the farm and the trailer court, top down (Air, pitch 0) and from above at an angle,
+		// and at eye level; by day and at dusk. The farm yard is near (84, 510) on the station's land; the court at road (-72, 1905).
+		{ TEXT("ov-farm-top-day"), TEXT("saro"), 16.5, 80, 505, 0, 0, false, 70, 170, 0, EKind::Air, false, false, nullptr },
+		{ TEXT("ov-farm-oblique-day"), TEXT("saro"), 16.5, 80, 640, 0, -0.62, false, 70, 110, 0, EKind::Air, false, false, nullptr },
+		{ TEXT("ov-farm-eye-day"), TEXT("saro"), 16.5, 110, 560, 0, 0, true, 80, 1.0, 505, EKind::Walk, false, false, nullptr },
+		{ TEXT("ov-trailers-top-day"), TEXT("diner"), 16.6, 7928, 1905, 0, 0, false, 70, 120, 0, EKind::Air, false, false, nullptr },
+		{ TEXT("ov-trailers-oblique-day"), TEXT("diner"), 16.6, 7990, 1960, 0.85, -0.55, false, 70, 70, 0, EKind::Air, false, false, nullptr },
+		{ TEXT("ov-trailers-eye-day"), TEXT("diner"), 16.6, 7965, 1935, 0, 0, true, 7928, 0.5, 1905, EKind::Walk, false, false, nullptr },
+		{ TEXT("ov-farm-top-dusk"), TEXT("saro"), 19.2, 80, 505, 0, 0, false, 70, 170, 0, EKind::Air, false, false, nullptr },
+		{ TEXT("ov-farm-eye-dusk"), TEXT("saro"), 19.2, 110, 560, 0, 0, true, 80, 1.0, 505, EKind::Walk, false, false, nullptr },
+		{ TEXT("ov-trailers-top-dusk"), TEXT("diner"), 19.3, 7928, 1905, 0, 0, false, 70, 120, 0, EKind::Air, false, false, nullptr },
+		{ TEXT("ov-trailers-eye-dusk"), TEXT("diner"), 19.3, 7965, 1935, 0, 0, true, 7928, 0.5, 1905, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-body-day-old"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 1; s47.look.Photo86.BodyBend 0 ||") },
 		{ TEXT("hero-body-day-nop86"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 0 ||") },
 		{ TEXT("hero-body-day-fix"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 1; s47.look.Photo86.BodyBend 1 ||") },
@@ -426,6 +451,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 		auto Finish = [State, Web, M](bool bPass, const FString& Why)
 		{
 			State->bDone = true;
+			SAV::AirOff(M); // OVERVIEW-20261130
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
 			SAV::bPocketMode = false; SAV::bF4Mode = false; SAV::bHeroMode = false;
@@ -489,6 +515,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			SAV::bHeroMode = FString(V.Place).StartsWith(TEXT("hero-"));
 			SAV::Switch(false, State->Was, false, V.OnCmd, SAV::Tubes(V));
 			M->Story->SetCinematic(!V.bLamp); // (a cinematic puts the flashlight out: S47Night::FlashlightStep)
+			if (V.Kind != SAV::EKind::Air) SAV::AirOff(M);
 			if (M->World->bDriving && !bCab) M->World->StopDriving();
 			if (bAreaChanged && !M->World->bDriving) M->World->Enter(V.Area);
 			if (!bCab)
@@ -507,6 +534,21 @@ void S47Atmos::BeginViews(AS47Web* W)
 					Pitch = FMath::Atan2(V.TY, FMath::Sqrt(Dx * Dx + Dz * Dz));
 				}
 				M->Player->Yaw = Yaw; M->Player->Pitch = Pitch;
+				if (V.Kind == SAV::EKind::Air && M->Web->GetWorld())
+				{
+					// (UE: x east, y south; a camera's yaw -90 looks north, so straight down has north at the top of the picture)
+					const FVector At = S47Three::ToUE(X, M->Player->FloorY + V.TY, Z);
+					const FRotator Rot = V.Pitch == 0 ? FRotator(-89.9, -90, 0) : FRotator(FMath::RadiansToDegrees(V.Pitch), -90 - FMath::RadiansToDegrees(V.Yaw), 0);
+					if (!SAV::AirCam.IsValid()) SAV::AirCam = M->Web->GetWorld()->SpawnActor<ACameraActor>(At, Rot);
+					if (SAV::AirCam.IsValid())
+					{
+						SAV::AirCam->SetActorLocationAndRotation(At, Rot);
+						SAV::AirCam->GetCameraComponent()->SetFieldOfView(V.TX > 0 ? float(V.TX) : 70.f);
+						SAV::AirCam->GetCameraComponent()->bConstrainAspectRatio = false;
+						if (APlayerController* PC = M->Web->GetWorld()->GetFirstPlayerController()) PC->SetViewTarget(SAV::AirCam.Get());
+					}
+					UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos air camera %s at %.0f, %.0f, %.0f m over floor %.1f"), V.Place, X, Z, V.TY, M->Player->FloorY);
+				}
 				if (M->Night && M->Night->Flashlight)
 				{
 					M->Night->Flashlight->bHave = true;
