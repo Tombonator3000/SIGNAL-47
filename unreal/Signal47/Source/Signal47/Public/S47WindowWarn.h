@@ -7,6 +7,7 @@ class US47Main;
 class AS47Web;
 class FS47Group;
 struct FS47Node;
+struct FS47Area;
 class UMaterialInstanceDynamic;
 class UTexture2D;
 
@@ -60,6 +61,9 @@ public:
  // The whole of it for one body (pure): behind him, both inside, his eyes near the glass and facing it, its reflection in a pane
  // in his view. Out: the image (the mirror point of Body). Why: what held it (static text).
  static bool Reflects(const FVector& Eye,const FVector& Fwd,const FVector& Body,FVector& OutImage,const TCHAR** Why=nullptr);
+ // Reflects, and only for a body inside the control room (room.bounds; an invalid room holds nothing): one in the yard, the annex or
+ // the corridor, seen through a door or a pane, never shows in the glass.
+ static bool ReflectsIn(const FS47Area& Room,const FVector& Eye,const FVector& Fwd,const FVector& Body,FVector& OutImage,const TCHAR** Why=nullptr);
  // The budget (pure): at most TwicePerNight on a night, GapSeconds apart; a new night starts afresh.
  static bool BudgetAllows(int32 Night,int32 LastNight,int32 CountThatNight,double Clock,double LastClock);
  // The shape's opacity At seconds into the moment (0 to PeakOpacity, 0 outside it).

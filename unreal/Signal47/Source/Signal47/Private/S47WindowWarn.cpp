@@ -60,7 +60,7 @@ TOptional<FVector> FS47WindowWarn::OnGlass(const FVector& Eye,const FVector& Ima
 int32 FS47WindowWarn::PaneAt(const FVector& P)
 {
  if(!FMath::IsFinite(P.X)||!FMath::IsFinite(P.Y)||P.Y<PaneLowY||P.Y>PaneHighY)return INDEX_NONE;
- for(int32 I=0;I<UE_ARRAY_COUNT(WwPaneX);++I)if(FMath::Abs(P.X-WwPaneX[I])<=PaneHalfW)return I;
+ for(int32 I=0;I<int32(UE_ARRAY_COUNT(WwPaneX));++I)if(FMath::Abs(P.X-WwPaneX[I])<=PaneHalfW)return I;
  return INDEX_NONE;
 }
 
@@ -79,6 +79,12 @@ bool FS47WindowWarn::Reflects(const FVector& Eye,const FVector& Fwd,const FVecto
  OutImage=Image;
  if(Why)*Why=TEXT("");
  return true;
+}
+
+bool FS47WindowWarn::ReflectsIn(const FS47Area& Room,const FVector& Eye,const FVector& Fwd,const FVector& Body,FVector& OutImage,const TCHAR** Why)
+{
+ if(!Room.bValid||!Room.Contains(Body)){if(Why)*Why=TEXT("not in the control room");return false;}
+ return Reflects(Eye,Fwd,Body,OutImage,Why);
 }
 
 bool FS47WindowWarn::BudgetAllows(int32 Night,int32 InLastNight,int32 CountThatNight,double Clock,double InLastClock)
@@ -195,6 +201,8 @@ void FS47WindowWarn::Step(double Dt,const FVector* ScreenTallChest,const FVector
  if(!Gate()){if(ShowFor>=0)Hide();return;}
  const FS47Cam Cam=FS47Cam::Of(M->Player);
  const FVector Eye=Cam.Pos,Fwd=Cam.Forward;
+ const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
+ if(!Room.bValid){if(ShowFor>=0)Hide();return;}
  if(ShowFor>=0)
  {
   // It follows the one it shows (the nearest body to it, within a stride); turned to, gone or moved out of the glass, it fades.
@@ -202,7 +210,7 @@ void FS47WindowWarn::Step(double Dt,const FVector* ScreenTallChest,const FVector
   const FVector* Near=nullptr;double Best=1.2;
   for(const FVector& H:Heads){const double D=FVector::Dist(H,Follow);if(D<Best){Best=D;Near=&H;}}
   FVector Image;
-  if(Near&&Reflects(Eye,Fwd,*Near,Image)){Follow=*Near;if(!bLost)Place(Eye,Follow);}
+  if(Near&&ReflectsIn(Room,Eye,Fwd,*Near,Image)){Follow=*Near;if(!bLost)Place(Eye,Follow);}
   else if(!bLost)
   {
    bLost=true;
@@ -225,7 +233,7 @@ void FS47WindowWarn::Step(double Dt,const FVector* ScreenTallChest,const FVector
  for(const FVector& Head:Heads)
  {
   FVector Image;
-  if(!Reflects(Eye,Fwd,Head,Image))continue;
+  if(!ReflectsIn(Room,Eye,Fwd,Head,Image))continue;
   // Fair: it really stands in the room in clear sight of his eyes (turning round shows it), and the pane is glass he sees through.
   const FVector Short=Head+(Eye-Head).GetSafeNormal()*.45;
   if(!M->HighwayUfo->ClearSight(Eye,Short))continue;
@@ -268,6 +276,14 @@ bool FS47WindowWarn::SelfTest(TArray<FString>& Lines)
  Check(!Reflects(Eye,North,FVector(.9,1.3,GlassZ-1.),Image,&Why),TEXT("one outside the glass is not a reflection"));
  Check(!Reflects(FVector(1.8,1.62,GlassZ+2.),North,FVector(1.8,1.3,GlassZ+5.),Image,&Why),TEXT("its image on the mullion between two panes: nothing"));
  Check(!Reflects(Eye,North,FVector(.9,1.3,GlassZ+13.),Image,&Why),TEXT("beyond 10 m: nothing"));
+ {
+  FS47Area Room;Room.MinX=-6.;Room.MaxX=6.;Room.MinZ=GlassZ;Room.MaxZ=GlassZ+8.;Room.bValid=true;
+  const FVector Yard(.9,1.3,GlassZ+9.5); // past the room's south wall, straight behind him, in reach
+  bool bOut=Reflects(Eye,North,Yard,Image)&&!ReflectsIn(Room,Eye,North,Yard,Image,&Why)&&!ReflectsIn(Room,Eye,North,FVector(7.,1.3,GlassZ+5.),Image,&Why);
+  bOut&=ReflectsIn(Room,Eye,North,B,Image,&Why);
+  FS47Area None;bOut&=!ReflectsIn(None,Eye,North,B,Image,&Why);
+  Check(bOut,TEXT("a body outside the control room (the yard, the annex, a corridor) never shows in the glass; one inside does"));
+ }
  Check(BudgetAllows(5,4,2,100,99)&&BudgetAllows(5,5,0,1000,-1e9)&&BudgetAllows(5,5,1,GapSeconds+10,10)&&!BudgetAllows(5,5,1,GapSeconds+9,10)&&!BudgetAllows(5,5,TwicePerNight,1e9,0),
   TEXT("at most twice a night, 40 game minutes apart; a new night starts afresh"));
  Check(OpacityAt(-.1)==0&&OpacityAt(ShowSeconds)==0&&FMath::IsNearlyEqual(OpacityAt(ShowSeconds/2),PeakOpacity)&&OpacityAt(FadeIn/2)<PeakOpacity&&OpacityAt(ShowSeconds-FadeOut/2)<PeakOpacity&&PeakOpacity<=.25,
