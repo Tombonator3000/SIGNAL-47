@@ -23,11 +23,13 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RandomStream.h"
+#include "Misc/PackageName.h"
 #include "TimerManager.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -647,6 +649,19 @@ bool S47PropsReuse::On() { return S47PropsReuseLocal::CVarPropsReuse.GetValueOnA
 void S47PropsReuse::Begin(US47Main* M)
 {
 	using namespace S47PropsReuseLocal;
+	// PLAY-1127-D (3.3 s hitch the first time the mailbox letter is opened, the records room's props loaded on the game thread):
+	// ask for every model of the chains at session start, off the game thread; the later SoftMesh finds them already in memory.
+	static TSharedPtr<FStreamableHandle> PreloadHandle;
+	static TAutoConsoleVariable<int32> CVarPreload(TEXT("s47.fix.PropsReusePreload"), 1, TEXT("PLAY-1127-D: 1 = the props-reuse models are loaded asynchronously when the session begins; 0 = old (loaded where first placed)."), ECVF_Default);
+	if (CVarPreload.GetValueOnGameThread() != 0 && On() && !PreloadHandle.IsValid())
+	{
+		static FStreamableManager Streamable;
+		TArray<FSoftObjectPath> Paths;
+		const auto AddChain = [&Paths](const TCHAR* const* Chain, int32 N) { for (int32 K = 0; K < N; ++K) if (FPackageName::DoesPackageExist(Chain[K])) Paths.AddUnique(FSoftObjectPath(FString(Chain[K]) + TEXT(".") + FPackageName::GetShortName(Chain[K]))); };
+		AddChain(LanternChain, UE_ARRAY_COUNT(LanternChain)); AddChain(CupChain, UE_ARRAY_COUNT(CupChain)); AddChain(PackChain, UE_ARRAY_COUNT(PackChain));
+		AddChain(TrayChain, UE_ARRAY_COUNT(TrayChain)); AddChain(AshChain, UE_ARRAY_COUNT(AshChain)); AddChain(BentChain, UE_ARRAY_COUNT(BentChain)); AddChain(StraightChain, UE_ARRAY_COUNT(StraightChain));
+		PreloadHandle = Streamable.RequestAsyncLoad(Paths);
+	}
 	State.Main = M;
 	State.bActive = true;
 	if (!M || !IsValid(M->Web.Get())) return;

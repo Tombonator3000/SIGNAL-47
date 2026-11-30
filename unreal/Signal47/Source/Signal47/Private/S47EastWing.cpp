@@ -813,7 +813,8 @@ bool FS47EastWing::Step(float Dt)
     }
    }
    // FOG4: the local fog's start distance while inside the wing (s47.eastwing.LabStart)
-   if(IConsoleVariable* Sd=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))
+   static IConsoleVariable* const LabStartCv=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // PLAY-1127-D: looked up once, not every frame
+   if(IConsoleVariable* Sd=LabStartCv)
    {
     const float Asked=CvLabStart.GetValueOnGameThread();const float Want=Asked>0.f?Asked:Mood>0.f?150.f:0.f; // (FOG6: the mood has 150)
     const FS47Taken* Tk=M->Freeform?M->Freeform->Taken.Get():nullptr;

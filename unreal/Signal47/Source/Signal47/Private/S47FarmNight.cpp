@@ -437,7 +437,8 @@ void FS47FarmNight::HazeNear(bool bNear)
 {
  if(bNear==bHazeNear)return;
  bHazeNear=bNear;
- if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))V->Set(bNear?CvHazeStart.GetValueOnGameThread():1000.f,ECVF_SetByGameOverride);
+ static IConsoleVariable* const HazeStartCv=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // PLAY-1127-D
+ if(IConsoleVariable* V=HazeStartCv)V->Set(bNear?CvHazeStart.GetValueOnGameThread():1000.f,ECVF_SetByGameOverride);
 }
 
 void FS47FarmNight::StepHaze(double Dt,bool bNight)

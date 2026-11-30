@@ -96,6 +96,7 @@
 // TOMTEST-20261125 (Tom, 0.9.208, day 4 10:52: at the remote feeder before noon with WORTH A LOOK on the note, "nothing happens there"):
 // the feeder's substation stands where the land is the diner's area, not the road's (the play log: "diner (7885 526)"), and the trail's
 // find and the feeder's presence asked for the road's alone. 1: the road's or the diner's, as everything else on the land has it; 0 = old.
+static TAutoConsoleVariable<int32> CVarS47FixTownLightsOnce(TEXT("s47.fix.TownLightsOnce"),1,TEXT("PLAY-1127-D: 1 = the director's own draw never starts farm/town lights twice the same day, whatever the rhythm cooldown says (also after time jumps); 0 = old. F10 forces are untouched."),ECVF_Default);
 static TAutoConsoleVariable<int32> CVarS47PlaceFeederArrival(TEXT("s47.place.FeederArrival"),1,TEXT("TOMTEST-20261125: 1 the remote feeder's find (WORTH A LOOK) and its presence work in the diner's area too, where the substation stands; 0 = old: the road's area only."),ECVF_Default);
 static bool S47FeederLand(const FString& Area){return Area==TEXT("road")||(CVarS47PlaceFeederArrival.GetValueOnGameThread()!=0&&Area==TEXT("diner"));}
 
@@ -901,6 +902,8 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
   // Asked for a later hour (At), the player's place then is not known: what is out on the land is asked as out there.
   if(bFull&&!M->Freeform->TheirHoursNow(Clock,FS47Rhythm::OutThere(M->Rhythm?M->Rhythm->Data().Find(FName(*Id)):nullptr,At>=0||M->Freeform->AwayOutdoorsNow())))return false;
   if(Id!=TEXT("dusk_orb"))if(const int32* Last=LastDays.Find(Id))if(Today-*Last<CoolFor(Id,*Last))return false;
+  // PLAY-1127-D: a zero-day cooldown (or a clock set back by a time jump) let the lights start again the same day.
+  if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&(Id==TEXT("town_lights")||Id==TEXT("farm_lights")))for(const TCHAR* LightId:{TEXT("town_lights"),TEXT("farm_lights")})if(const int32* LastLit=LastDays.Find(LightId))if(*LastLit>=Today)return false;
   // PT-FEEDER-20261109: the big night's night is its own, and a report is the night's one pointing-out.
   if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))
   {
