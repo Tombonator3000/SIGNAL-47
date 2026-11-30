@@ -1,5 +1,6 @@
 #include "S47WeekCurve.h"
 #include "S47Calm.h"
+#include "S47AlienInPlay.h"
 #include "S47CloseEncounter.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -34,6 +35,13 @@ namespace S47WeekCurveLocal
  // LOOP-ATTN-20261124 (S47WeekCurve.h)
  TAutoConsoleVariable<int32> CVarS47WeekAttention(TEXT("s47.loop.WeekAttention"),1,
   TEXT("LOOP-ATTN-20261124 (proof30 of 0.9.193: attention calm from night 7 to 30, no sabotage, no visit): the attention number falls slower each week (20, 12, 6, 2 a day) and each night starts from the week's floor (0, 10, 22, 40); week 1 as before. 0 = 20 a day and no floor."),ECVF_Default);
+ // HORROR-MORE-20261130 (S47WeekCurve.h, Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md ports 2 and 6)
+ TAutoConsoleVariable<int32> CVarS47HorrorAttentionFloor(TEXT("s47.horror.AttentionFloor"),1,
+  TEXT("HORROR-MORE-20261130 (port 2, Tom 30 Nov: too boring, more aliens): the attention number's night floor 18 from night 5 in week 1 and 22 from week 2 (never falling), with the warnings, the hot frame, sabotage and provocation measured above this switch's own part of it, so their brain in a Freeform night (S47AlienInPlay, from 18) can come; its own rules stand (night 5, 22:00, near contact rare). Later weeks as s47.loop.WeekAttention has them. 0 = as before."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47HorrorLull(TEXT("s47.horror.Lull"),1,
+  TEXT("HORROR-MORE-20261130 (port 6): the lull fill (s47.m1.Lull) after 50 minutes with nothing noticed in week 1 (was 75), and week 2's 65 minutes and three a night (s47.loop.Week2Lull) on whatever that switch says. 0 = as before."),ECVF_Default);
+ constexpr double LullW1Horror=50.;
+ double Lull1MinutesWith(bool bOn,int32 Night,double Was){return bOn&&S47NightTiers::WeekOf(Night)==1?FMath::Min(Was,LullW1Horror):Was;}
  constexpr double LullW3=60.,LullW4=45.;constexpr int32 LullMostW3=3,LullMostW4=4,MinorFloor=2;
  // PROOF-W4-20261125 (s47.loop.Week4Lull, S47WeekCurve.h)
  TAutoConsoleVariable<int32> CVarS47Week4Lull(TEXT("s47.loop.Week4Lull"),1,
@@ -159,7 +167,18 @@ double S47WeekCurve::AttentionFloorWith(bool bOn,int32 Night)
 }
 bool S47WeekCurve::WeekAttention(){return S47WeekCurveLocal::CVarS47WeekAttention.GetValueOnAnyThread()!=0;}
 double S47WeekCurve::AttentionFallPerDay(int32 Night,double Usual){return AttentionFallWith(WeekAttention(),Night,Usual);}
-double S47WeekCurve::AttentionFloor(int32 Night){return AttentionFloorWith(WeekAttention(),Night);}
+double S47WeekCurve::AttentionFloor(int32 Night){return HorrorFloorWith(HorrorFloor(),Night,AttentionFloorWith(WeekAttention(),Night));}
+double S47WeekCurve::HorrorFloorWith(bool bOn,int32 Night,double Was)
+{
+ if(!bOn)return Was;
+ const int32 W=S47NightTiers::WeekOf(Night);
+ // weeks 2 on at least week 2's, so it never falls whatever s47.loop.WeekAttention is (review 30 Nov)
+ return W==1?(Night>=HorrorFloorFrom?FMath::Max(Was,HorrorFloorW1):Was):FMath::Max(Was,HorrorFloorW2);
+}
+double S47WeekCurve::HorrorLiftWith(bool bOn,bool bWeek,int32 Night){const double Was=AttentionFloorWith(bWeek,Night);return FMath::Max(0.,HorrorFloorWith(bOn,Night,Was)-Was);}
+double S47WeekCurve::HorrorLift(int32 Night){return HorrorLiftWith(HorrorFloor(),WeekAttention(),Night);}
+bool S47WeekCurve::HorrorFloor(){return S47WeekCurveLocal::CVarS47HorrorAttentionFloor.GetValueOnAnyThread()!=0;}
+bool S47WeekCurve::HorrorLull(){return S47WeekCurveLocal::CVarS47HorrorLull.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::On(){return S47WeekCurveLocal::CVarS47WeekCurve.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Gates(){return S47WeekCurveLocal::CVarS47WeekCurveGates.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::Screen(){return S47WeekCurveLocal::CVarS47WeekCurveScreen.GetValueOnAnyThread()!=0;}
@@ -168,8 +187,8 @@ bool S47WeekCurve::Rise(){return S47WeekCurveLocal::CVarS47WeekRise.GetValueOnAn
 bool S47WeekCurve::RiseQuiet(){return S47WeekCurveLocal::CVarS47WeekRiseQuiet.GetValueOnAnyThread()!=0;}
 double S47WeekCurve::FieldVisitHours(){return double(S47WeekCurveLocal::CVarS47FieldVisitHours.GetValueOnAnyThread());}
 bool S47WeekCurve::Week4Lull(){return S47WeekCurveLocal::CVarS47Week4Lull.GetValueOnAnyThread()!=0;}
-double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::Lull2MinutesWith(S47WeekCurveLocal::CVarS47Week2Lull.GetValueOnAnyThread()!=0,Night,S47WeekCurveLocal::Lull4MinutesWith(Week4Lull(),Night,S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual)));} // (PROOF-W4-20261125)
-int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::Lull2MaxWith(S47WeekCurveLocal::CVarS47Week2Lull.GetValueOnAnyThread()!=0,Night,S47WeekCurveLocal::Lull4MaxWith(Week4Lull(),Night,S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual)));}
+double S47WeekCurve::LullMinutesFor(int32 Night,double Usual){return S47WeekCurveLocal::Lull1MinutesWith(HorrorLull(),Night,S47WeekCurveLocal::Lull2MinutesWith(HorrorLull()||S47WeekCurveLocal::CVarS47Week2Lull.GetValueOnAnyThread()!=0,Night,S47WeekCurveLocal::Lull4MinutesWith(Week4Lull(),Night,S47WeekCurveLocal::LullMinutesWith(Rise(),Night,Usual))));} // (PROOF-W4-20261125)
+int32 S47WeekCurve::LullMaxFor(int32 Night,int32 Usual){return S47WeekCurveLocal::Lull2MaxWith(HorrorLull()||S47WeekCurveLocal::CVarS47Week2Lull.GetValueOnAnyThread()!=0,Night,S47WeekCurveLocal::Lull4MaxWith(Week4Lull(),Night,S47WeekCurveLocal::LullMaxWith(Rise(),Night,Usual)));}
 bool S47WeekCurve::LullStrongFirst(int32 Night,bool bCalm){return S47WeekCurveLocal::LullStrongWith(Rise(),Night,bCalm);}
 double S47WeekCurve::FieldVisitUntil(double Start,double Usual,double Hours){return Hours>0.&&FMath::IsFinite(Hours)?FMath::Min(Usual,FMath::Max(0.,Start)+Hours*3600.):Usual;}
 int32 S47WeekCurve::MinorBudgetFor(int32 Day,int32 Usual){return S47WeekCurveLocal::MinorBudgetWith(RiseQuiet(),Day,Usual);}
@@ -291,6 +310,10 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
   Check(Lull2MinutesWith(true,8,75.)==65.&&Lull2MaxWith(true,14,2)==3&&Lull2MinutesWith(true,7,75.)==75.&&Lull2MaxWith(true,15,3)==3&&Lull2MinutesWith(true,15,60.)==60.
    &&Lull2MinutesWith(false,10,75.)==75.&&Lull2MaxWith(false,10,2)==2&&LullMinutesWith(true,15,75.)<=Lull2MinutesWith(true,14,75.),
    TEXT("Week2Lull: week 2's lull after 65 minutes and up to three a night, weeks 1 and 3 untouched and week 3 never later; off, 75 and two"));
+  // HORROR-MORE-20261130 (s47.horror.Lull): week 1 after 50 minutes, the others untouched by it; off, as it was
+  Check(Lull1MinutesWith(true,1,75.)==50.&&Lull1MinutesWith(true,7,75.)==50.&&Lull1MinutesWith(true,8,65.)==65.&&Lull1MinutesWith(true,22,30.)==30.&&Lull1MinutesWith(false,3,75.)==75.
+   &&LullMinutesFor(3,75.)==(HorrorLull()?50.:75.)&&(!HorrorLull()||(LullMinutesFor(10,75.)<=65.&&LullMaxFor(10,2)>=3)),
+   FString::Printf(TEXT("HORROR-MORE Lull: week 1's lull fill after 50 minutes and week 2's on (s47.horror.Lull %d: night 3 %.0f min, night 10 %.0f min and %d); off, 75 and as Week2Lull says"),HorrorLull()?1:0,LullMinutesFor(3,75.),LullMinutesFor(10,75.),LullMaxFor(10,2)));
   const double Start=22*3600.,Usual=25*3600.;
   Check(FieldVisitUntil(Start,Usual,1.5)==Start+1.5*3600.&&FieldVisitUntil(Start,Usual,0.)==Usual&&FieldVisitUntil(Start,Usual,-1.)==Usual&&FieldVisitUntil(Start,Usual,5.)==Usual&&FieldVisitUntil(Start,Start+600.,1.5)==Start+600.,
    TEXT("FieldVisitHours: a field visit over 1.5 hours after it began, or by its own deadline if sooner (dawn); 0 the three hours as before"));
@@ -379,6 +402,36 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
   Check(bW1&&bOff&&bRise&&AttentionFallWith(true,8,20.)<20.&&AttentionFloorWith(true,8)>0.&&AttentionFloorWith(true,15)>AttentionFloorWith(true,14)&&AttentionFloorWith(true,22)>AttentionFloorWith(true,21)
    &&AttentionFallWith(true,30,20.)>0.&&AttentionFloorWith(true,30)<50.,
    TEXT("WEEK-ATTENTION: week 1's attention falls 20 a day from nothing, as before; then slower each week (12, 6, 2) from a rising floor (10, 22, 40, never the sabotage level by itself); off, 20 and nothing every night"));
+ }
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor): 18 from night 5 (S47AlienInPlay's ObserveAt) in week 1, at least 22 from week 2, weeks 3-4 as the
+ // week floor; nights 1-4 nothing; never under the week floor; off, the week floor itself.
+ {
+  bool bW1=true,bW2=true,bLate=true,bOff=true;
+  for(int32 Night=1;Night<=30;++Night)
+  {
+   const int32 W=S47NightTiers::WeekOf(Night);
+   for(const bool bWeek:{false,true})
+   {
+    const double Was=AttentionFloorWith(bWeek,Night),Now=HorrorFloorWith(true,Night,Was);
+    bOff&=HorrorFloorWith(false,Night,Was)==Was;
+    if(W==1)bW1&=Now==(Night>=HorrorFloorFrom?FMath::Max(Was,HorrorFloorW1):Was);
+    else if(W==2)bW2&=Now==FMath::Max(Was,HorrorFloorW2);
+    else bLate&=Now==FMath::Max(Was,HorrorFloorW2)&&(!bWeek||Now==Was);
+   }
+  }
+  // the floor never falls from one night to the next (week 2 at week 3's 22), with the week floor on or off; the lift is the switch's part
+  bool bNever=true,bLift=true;
+  for(const bool bWeek:{false,true})for(int32 Night=2;Night<=30;++Night)
+  {
+   bNever&=HorrorFloorWith(true,Night,AttentionFloorWith(bWeek,Night))>=HorrorFloorWith(true,Night-1,AttentionFloorWith(bWeek,Night-1));
+   bLift&=HorrorLiftWith(false,bWeek,Night)==0.&&HorrorLiftWith(true,bWeek,Night)==HorrorFloorWith(true,Night,AttentionFloorWith(bWeek,Night))-AttentionFloorWith(bWeek,Night);
+  }
+  Check(bNever&&bLift&&HorrorLiftWith(true,true,4)==0.&&HorrorLiftWith(true,true,5)==18.&&HorrorLiftWith(true,true,10)==12.&&HorrorLiftWith(true,true,16)==0.&&HorrorLiftWith(true,false,16)==22.&&HorrorLiftWith(true,false,29)==22.,
+   TEXT("HORROR-MORE AttentionFloor: the floor never falls week to week (18 from night 5, then at least 22), with s47.loop.WeekAttention on or off; the switch's own part of it (lift 18, 12, then 0, or 22 with the week floor off) is what the warnings are measured above"));
+  Check(bW1&&bW2&&bLate&&bOff&&HorrorFloorW1==S47AlienInPlay::ObserveAt&&HorrorFloorFrom==S47AlienInPlay::FromNight&&HorrorFloorW2<S47AlienInPlay::ApproachAt
+   &&AttentionFloor(5)==(HorrorFloor()?18.:AttentionFloorWith(WeekAttention(),5))&&AttentionFloor(4)==AttentionFloorWith(WeekAttention(),4),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the night floor 18 from night 5 (their brain's watching level) and 22 in week 2, never the approach level; weeks 3-4 at least 22 (as the week floor has them when it is on), nights 1-4 as before; off, the week floor (switch %d: night 5 %.0f, night 10 %.0f, night 16 %.0f)"),
+    HorrorFloor()?1:0,AttentionFloor(5),AttentionFloor(10),AttentionFloor(16)));
  }
  // The gates' nights: as Tom has them unless switched on.
  Check(CountyTakeFrom>S47CloseEncounter::LateNight&&RoofTakeFrom>CountyTakeFrom&&TakeFrom(S47CloseEncounter::LateNight)==(Gates()?CountyTakeFrom:S47CloseEncounter::LateNight)&&StrongUneaseFrom(false)==StrongFrom&&NameFrom<StrongFrom,

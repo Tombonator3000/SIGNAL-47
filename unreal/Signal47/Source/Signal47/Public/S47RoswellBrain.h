@@ -71,8 +71,18 @@ public:
   bool bCanContact = true;   // FInput::bCanContact
   bool bStareFreeze = false; // FInput::bStareFreeze
   double HoldBack = 0.;      // FInput::HoldBack: how fast to ease back from what holds it (FS47Observed::Held)
+  // PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): the player crouched with the lamp off (S47Sneak::LowAndDark of PlayerQuiet and
+  // bFlashlight): it stands S47Sneak::StareSeconds of being looked at before it runs (NoticeLimit), a hiding one stands that long
+  // before it runs again, and its peek or show at cover lasts twice as long (StayEnd). False with the switch at 0: as before.
+  bool bLowDark = false;
  };
  static FRules RulesOf(const FInput& In);
+ // PHOTO-SNEAK-20261130 (2): pure. How long it may be looked at (Noticed) before it runs; when a peek entered at EnteredAt with its
+ // end at DecisionAt now ends; how long a hiding one stands a look before it runs again.
+ static constexpr double NoticeRun = .65, HideLook = 1.2;
+ static double NoticeLimit(bool bLowDark);
+ static double StayEnd(double EnteredAt, double DecisionAt, bool bLowDark);
+ static double HideLookFor(bool bLowDark);
  struct FWorld
  {
   TArray<FPoint> Points;

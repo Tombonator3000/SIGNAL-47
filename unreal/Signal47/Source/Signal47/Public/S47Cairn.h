@@ -49,6 +49,13 @@ public:
  static constexpr double StoneAwayM=30,RightedAfter=29.5;   // the top stone left off from this far; set back from half past five
  static const TCHAR* const Places[3];
  static bool Enabled(); // s47.scen.Cairn
+ // PHOTO-SNEAK-20261130 (Gruppe 2, 5; s47.sneak.CairnClose, 1): a player crouched with the lamp off (S47Sneak::LowAndDark, FIn's
+ // bLowDark) may come to LowMinM before he goes (MinM otherwise) and he holds LowHoldSeconds looked at (HoldSeconds). His standoff
+ // when he comes is as before. 0: as before.
+ static constexpr double LowMinM=30,LowHoldSeconds=6;
+ static bool SneakClose();
+ static double MinFor(bool bLowDark,bool bRule){return bRule&&bLowDark?LowMinM:MinM;}
+ static double HoldFor(bool bLowDark,bool bRule){return bRule&&bLowDark?LowHoldSeconds:HoldSeconds;}
  // SCEN-READABLE-20261121: his pale. A moonlight on him alone (the body's lighting channel, as the road glimpse's far beam): PaleCd at
  // PaleM from him, high on the player's side, times s47.scen.CairnPale (0: unlit as before). The ground and the sky are untouched.
  // PaleGlow: and his own pale, an unlit sheen added over his body (FS47Happenings::PropSheen), what reads at 75 m in the dark.
@@ -84,6 +91,7 @@ public:
   bool bSeen=false;          // he is seen now (in view, lit or against the sky, nothing in between)
   bool bRadioNear=false;     // in the truck with its radio on, within ChordM of the place
   bool bRecording=false;     // the field recorder running
+  bool bLowDark=false;       // PHOTO-SNEAK-20261130: on foot, crouched with the lamp off
  };
  struct FOut
  {
