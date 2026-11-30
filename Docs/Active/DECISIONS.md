@@ -1,8 +1,16 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 18. november 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 30. november 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## Tom 30. november: svar fra kritikerrunden 14. november (FELT-WEEK1)
+
+Kritikeren som fulgte én spiller gjennom natt 1–14 (14. nov, 5/10 for uke 1–2) la tre spørsmål til Tom. Svarene ble gitt 30. nov i en skyøkt uten motor; ingenting er kodet ennå. Se [TODO](TODO.md) under FELT-WEEK1-REST-20261114.
+
+- **Lystipset flyttes bare ved kollisjon.** Tipset om lys over et sted holdes tilbake til etter nattevakta bare når de to kolliderer, slik det er kodet i `4a20e3beb`. Tips på netter uten kollisjon beholder sin tid.
+- **Pulsarkortet mater bevismappene fra uke 1.** Et uvanlig opptak på pulsarkortet skal gi et TAPE-ark i bevismappene allerede i uke 1–2, ikke først fra dag 15. Regelen fra LOOP-ANOMALY-ANY-CARD (avviket på pulsaren eller tredjekortet fra dag 15) står ellers som før. Kontroller ved kodingen hvordan dette møter `s47.loop.CasesFromWeek2` (sakene åpner i uke 2, 24. nov) før det bygges.
+- **Økonomispørsmålet er avgjort tidligere.** Spørsmålet om grunnlønn eller høyere ukeregning er besvart av økonomirunde 3 (17. nov) og pengene i uke 1 (24. nov: uke 1 innenfor $0–150).
 
 ## Tom 27. november morgen: historie, saker, lagringer og SARO
 
