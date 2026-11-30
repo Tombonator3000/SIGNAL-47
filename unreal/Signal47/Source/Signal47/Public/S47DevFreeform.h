@@ -161,6 +161,7 @@ private:
  FString HoldFor() const;
  void ShowPanel(bool bShow);
  bool bNatural=false,bUnattended=false,bHold=true,bPanelWanted=false,bPanelFull=false,bFlagRead=false;
+ bool bPanelTonight=false; // TONIGHT-20261201 (slice 8): the panel shows «I kveld» (FS47Rhythm::TonightText): off, short, full, tonight
  double Speed=1,SpeedUsed=1;
  // FLERNATT-LENGRE-20261120: one line per night of a natural run (what came, money, attention, takings, death), and
  // -S47NaturalUntil=N: an unattended run ends by itself, cleanly, once night N is summed up (a long run was cut by the wall clock).

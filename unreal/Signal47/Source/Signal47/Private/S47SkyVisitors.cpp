@@ -40,6 +40,8 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47FieldRadio.h"
+#include "S47Tension.h"
 #include "S47World.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -487,7 +489,7 @@ void FS47SkyFormationState::StartDev(ES47SkyForm InForm,int32 Pace,double X,doub
 void FS47SkyFormationState::StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg)
 {
  Show=FMath::Clamp(InShow,1,2);Form=Show==1?ES47SkyForm::Line:ES47SkyForm::V;Lights=ShowLights;
- bActive=bDev=true;bFast=Show==1;bVanish=false;LeaveAt=-1;Looking=0;Age=From=0;
+ bActive=bDev=true;bFast=Show==1;bVanish=false;LeaveAt=-1;Looking=0;Age=From=0;ShowHold=0;
  AnchorX=X;AnchorZ=Z;Height=Y;Heading=HeadingOf(BearingDeg);Lateral=0;
 }
 // AGENDA-LEAVE-20261125: the leaving: in over the array from nothing, scattered loose, drawn together into the line, a hang and a flare,
@@ -572,7 +574,7 @@ FVector2D FS47SkyFormationState::Slot(ES47SkyForm InForm,int32 Light,int32 Count
 }
 FVector FS47SkyFormationState::MapPosition(int32 Light)const
 {
- if(Show)return ShowAt(Show,Light,Lights,Age,AnchorX,Height,AnchorZ,Heading);
+ if(Show)return ShowAt(Show,Light,Lights,ShowAge(),AnchorX,Height,AnchorZ,Heading); // (FINALE-20261201: ShowAge, Age with no hang)
  const double P=FMath::Clamp(Age/Seconds(),0.,1.),Along=bFast?22000.:7000.;
  const FVector Ahead(FMath::Sin(Heading),0,FMath::Cos(Heading)),Side(FMath::Cos(Heading),0,-FMath::Sin(Heading));
  const FVector2D O=Slot(Form,Light,Lights,Age);
@@ -584,7 +586,7 @@ double FS47SkyFormationState::Level(int32 Light)const
 {
  if(Show)
  {
-  double L=ShowLevel(Show,Light,Lights,Age);
+  double L=ShowLevel(Show,Light,Lights,ShowAge());
   if(LeaveAt>=0)L*=FMath::Clamp(1.-(Age-LeaveAt)/1.5,0.,1.);
   return L*(.86+.14*FMath::Sin(Age*(2.1+Light*.37)+Light*1.9));
  }
@@ -1298,18 +1300,39 @@ void FS47SkyVisitors::StepFormation(double Dt)
   else if (S47NightTiers::Dark(FMath::Fmod(Clock, 86400.) / 3600.))
   {
    const S47AlienAgenda::EShow Show = S47AlienAgenda::ShowDue(Night, H, LeftNight, ReturnedNight);
-   if (Show != S47AlienAgenda::EShow::None && StartAgendaShow(int32(Show), false))
+   // FINALE-20261201 (s47.tension.Finale, FORSLAG 3.4): the leaving waits for the player out at SARO (the yard, the roof) until 04:00
+   const bool bFinale = Show == S47AlienAgenda::EShow::Leave && S47Tension::FinaleOn();
+   const bool bAtSaroOut = M->World->Area == TEXT("saro") && !FS47FieldRadio::InSaroBuilding(M);
+   const bool bFinaleMay = !bFinale || S47Tension::FinaleMayStart(true, H, bAtSaroOut);
+   if (!bFinaleMay && FinaleWaitSaid != Night)
+   {
+    FinaleWaitSaid = Night;
+    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale waits for the player out at SARO (from %.2f h, until %.2f h at the latest)"), Night, H, S47Tension::FinaleLatestH);
+   }
+   if (Show != S47AlienAgenda::EShow::None && bFinaleMay && StartAgendaShow(int32(Show), false))
    {
     (Show == S47AlienAgenda::EShow::Leave ? LeftNight : ReturnedNight) = Night;
     M->RequestAutosave();
     UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights %s (night %d, %.2f h)"), Show == S47AlienAgenda::EShow::Leave ? TEXT("leave") : TEXT("come back"), Night, H);
+    if (bFinale)
+    {
+     // FINALE-20261201: the climax: the power goes and the array turns by itself toward the bearing they leave on (night 1's turn again);
+     // with s47.tension.Finale47 the gathered line hangs 47 s before it goes. Nothing saved of the beat itself; the feeder is the
+     // ordinary fault, mended as ever.
+     Formation.ShowHold = S47Tension::FinaleHold(true, S47Tension::Finale47On());
+     const bool bCut = !Session->PowerFault();
+     Session->SetPowerFault(true);
+     M->Web->PointDishes(S47AlienAgenda::LeaveBearing, 30., 6.);
+     UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale at %.2f h, player %s; the power %s, the array turns by itself to %03.0f, hang +%.0f s"), Night, H,
+      bAtSaroOut ? TEXT("out at SARO") : *FString::Printf(TEXT("in %s"), *M->World->Area), bCut ? TEXT("goes") : TEXT("was out already"), S47AlienAgenda::LeaveBearing, Formation.ShowHold);
+    }
    }
   }
  }
  if (!Formation.bActive) return;
  Formation.Age += FMath::Max(0., Dt);
  // AGENDA-LEAVE-20261125: a faint burst on the receiver as the line goes, or as the V comes to hang over the array; once a show
- if (Formation.Show && !bShowBurst && Formation.Age >= (Formation.Show == 1 ? FS47SkyFormationState::LeaveGo : FS47SkyFormationState::BackHere - 4.))
+ if (Formation.Show && !bShowBurst && Formation.ShowAge() >= (Formation.Show == 1 ? FS47SkyFormationState::LeaveGo : FS47SkyFormationState::BackHere - 4.))
  {
   bShowBurst = true;
   if (M->Audio)
@@ -1886,8 +1909,14 @@ bool FS47SkyVisitors::SelfTest(TArray<FString>& Lines)
   AgS.Age = AgF::ShowLeaveSeconds; const bool bDone = AgS.Finished();
   AgS.StartShow(2, AgX, AgY, AgZ, S47AlienAgenda::LeaveBearing); const bool bBack = AgS.Show == 2 && AgS.Form == ES47SkyForm::V && AgS.Seconds() == AgF::ShowBackSeconds && AgF::ShowBackSeconds > 2. * AgF::ShowLeaveSeconds;
   AgS.StartDev(ES47SkyForm::V, 0, AgX, AgZ, 0., 2600., 950.); const bool bPlain = AgS.Show == 0 && AgS.Seconds() == 95.;
+  // FINALE-20261201 (s47.tension.Finale47): a hang held at the gathered line, the rest of the show after it as before; a new show none
+  AgS.StartShow(1, AgX, AgY, AgZ, S47AlienAgenda::LeaveBearing); AgS.ShowHold = 47.;
+  bool bHold = AgS.Seconds() == AgF::ShowLeaveSeconds + 47. && AgF::ShowTime(10., 47.) == 10. && AgF::ShowTime(AgF::LeaveGathered + 30., 47.) == AgF::LeaveGathered
+   && AgF::ShowTime(AgF::LeaveGathered + 50., 47.) == AgF::LeaveGathered + 3. && AgF::ShowTime(20., 0.) == 20.;
+  AgS.Age = AgF::ShowLeaveSeconds; bHold &= !AgS.Finished();
+  AgS.StartShow(1, AgX, AgY, AgZ, S47AlienAgenda::LeaveBearing); bHold &= AgS.ShowHold == 0. && AgS.Seconds() == AgF::ShowLeaveSeconds;
   const double UpYard = FMath::RadiansToDegrees(FMath::Atan2(AgF::ShowUp, AgF::ShowOut)), UpFar = FMath::RadiansToDegrees(FMath::Atan2(AgF::ShowUp + AgF::ShowRise, AgF::ShowOut + AgF::ShowFar));
-  Check(bOut && bIn && bGathered && bLevels && bLeave && bDone && bBack && bPlain && UpYard > 20. && UpYard < 35. && UpFar < 6.,
+  Check(bOut && bIn && bGathered && bLevels && bLeave && bDone && bBack && bPlain && bHold && UpYard > 20. && UpYard < 35. && UpFar < 6.,
    *FString::Printf(TEXT("the crew's leaving: gathered over the array %.0f degrees up, a fast line out on %03.0f in %.0f s winking out from the front %.1f degrees up; the coming back the other way, a slow V in %.0f s; nothing of either kept in the save"),
     UpYard, S47AlienAgenda::LeaveBearing, AgF::ShowLeaveSeconds, UpFar, AgF::ShowBackSeconds));
  }

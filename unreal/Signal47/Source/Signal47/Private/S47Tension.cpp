@@ -152,6 +152,7 @@ void S47Tension::FMeter::Begin(int32 InNight,double Clock)
 {
  *this=FMeter();
  Night=InNight;R=Row(InNight);LastClock=Clock;
+ if(FMath::IsFinite(Clock)&&Clock>=0)CurveFrom=FMath::CeilToDouble(Clock/900.)*900.; // TONIGHT-20261201
 }
 void S47Tension::FMeter::Phases(double Clock)
 {
@@ -190,6 +191,8 @@ void S47Tension::FMeter::Step(double Clock)
  if(LastClock<0||Clock<LastClock){LastClock=Clock;return;} // (a load back in time: start the fall from here)
  Value=FMath::Max(0.,Value-(Clock-LastClock)*DecayPerS);
  LastClock=Clock;
+ // TONIGHT-20261201: a sample at each quarter hour passed (the fall as it stands now; a long jump fills its quarters with the same value)
+ while(CurveFrom>=0&&Curve.Num()<CurveMost&&Clock>=CurveFrom+Curve.Num()*900.)Curve.Add(float(Value));
  Phases(Clock);
 }
 void S47Tension::FMeter::Add(double Pts,double Clock)
@@ -276,6 +279,122 @@ bool S47Tension::CreditsAfterNight(bool bOn,int32 Today,int32 AssessDay,int32 La
 bool S47Tension::Part4Due(bool bSplit,bool bSent,bool bOutcomeLive,bool bRead,int32 ReadOn,int32 Today,double Hour)
 {
  return bSplit&&!bSent&&bOutcomeLive&&bRead&&ReadOn>0&&Today>ReadOn&&Hour>=8;
+}
+
+// ---- TRIGGERS-20261201 (slice 5) ----
+static TAutoConsoleVariable<int32> CVarTensionTriggers(TEXT("s47.tension.Triggers"),1,TEXT("TRIGGERS-20261201 slice 5 (TOM-1127-03, FORSLAG 2.2): 1 scripted events and event beats can wait for the player: lamp_on, lamp_off, looked_away, engine_off, still_for, door_shut_behind (only WHEN inside what their own rules allow); and a night happening turned away for where the player is waits at its place as an offer until 05:00 instead of lapsing. 0 = as before (the six never hold, draws keep their own windows)."),ECVF_Default);
+bool S47Tension::TriggersOn(){return CVarTensionTriggers.GetValueOnAnyThread()!=0;}
+const TArray<FString>& S47Tension::TriggerConds()
+{
+ static const TArray<FString> L={TEXT("lamp_on"),TEXT("lamp_off"),TEXT("looked_away"),TEXT("engine_off"),TEXT("still_for"),TEXT("door_shut_behind")};
+ return L;
+}
+bool S47Tension::TriggerCond(const FString& If){return TriggerConds().Contains(If);}
+void S47Tension::FLookAway::Step(bool bLooking,double Dt)
+{
+ const double D=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
+ if(bLooking)
+ {
+  // in view again: what was seen is seen once more, the time away starts again from the next look away
+  Seen+=D;Away=0;
+  bSeen|=Seen>=LookSeenS;
+ }
+ else
+ {
+  Seen=0;
+  if(bSeen)Away+=D;
+ }
+}
+bool S47Tension::FLookAway::Holds(double AwayS) const
+{
+ return bSeen&&Away>=FMath::Max(LookAwayS,FMath::IsFinite(AwayS)?AwayS:0.);
+}
+void S47Tension::FStill::Step(const FVector2D& At,double Dt)
+{
+ if(!bSet||FVector2D::Distance(At,Anchor)>StillSlackM){Anchor=At;For=0;bSet=true;return;}
+ For+=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
+}
+double S47Tension::OfferUntil(bool bOn,bool bPlaceRefused,double OwnEnd,double DangerUntil)
+{
+ return bOn&&bPlaceRefused?FMath::Max(OwnEnd,DangerUntil):OwnEnd;
+}
+
+// ---- FINALE-20261201 (slice 7) ----
+static TAutoConsoleVariable<int32> CVarTensionFinale(TEXT("s47.tension.Finale"),1,TEXT("FINALE-20261201 slice 7 (FORSLAG 3.4): 1 on night 30 the crew's leaving over the array waits for the player out at SARO (yard or roof) until 04:00 at the latest; as it starts the power goes and the array turns by itself toward their bearing; Dale is off the walkie from 23:00 to dawn. 0 = as before (the leaving show from 01:30 wherever it can be seen)."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarTensionFinale47(TEXT("s47.tension.Finale47"),0,TEXT("FINALE-20261201 (FORSLAG 3.4 and 6, question 5; TOM-1127-01): 1 with s47.tension.Finale the gathered line hangs 47 seconds over the array before it goes. 0 (Tom decides) = the show's own short hang."),ECVF_Default);
+bool S47Tension::FinaleOn(){return CVarTensionFinale.GetValueOnAnyThread()!=0;}
+bool S47Tension::Finale47On(){return CVarTensionFinale47.GetValueOnAnyThread()!=0;}
+bool S47Tension::FinaleMayStart(bool bOn,double H,bool bAtSaroOut)
+{
+ return !bOn||bAtSaroOut||H>=FinaleLatestH;
+}
+bool S47Tension::FinaleSilent(bool bOn,bool bLeavingNight,double H)
+{
+ return bOn&&bLeavingNight&&H>=FinaleSilentFromH&&H<30.;
+}
+double S47Tension::FinaleHold(bool bOn,bool b47)
+{
+ return bOn&&b47?FinaleHoldS:0.;
+}
+
+// ---- TONIGHT-20261201 (slice 8) ----
+namespace S47TensionLocal
+{
+ const TCHAR* PhaseNo(S47Tension::EPhase P)
+ {
+  switch(P)
+  {
+  case S47Tension::EPhase::Build:return TEXT("oppbygging");
+  case S47Tension::EPhase::Peak:return TEXT("topp");
+  case S47Tension::EPhase::Rest:return TEXT("hvile");
+  default:return TEXT("bakscene");
+  }
+ }
+ const TCHAR* FeltNo(S47Tension::EFelt F)
+ {
+  switch(F)
+  {
+  case S47Tension::EFelt::Hint:return TEXT("hint");
+  case S47Tension::EFelt::Observation:return TEXT("observasjon");
+  case S47Tension::EFelt::Glimpse:return TEXT("glimt");
+  case S47Tension::EFelt::Presence:return TEXT("nærvær");
+  case S47Tension::EFelt::Danger:return TEXT("fare");
+  default:return TEXT("planlagt");
+  }
+ }
+ FString HourHm(double NightH){return Hm(FMath::Fmod(FMath::Max(0.,NightH),24.)*3600.);}
+}
+FString S47Tension::CurveDigits(const TArray<float>& Values,double Target)
+{
+ FString Out;
+ for(const float V:Values)
+ {
+  const int32 D=Target>0&&FMath::IsFinite(V)?FMath::Clamp(FMath::FloorToInt(double(V)/Target*9.),0,9):0;
+  Out.AppendChar(TCHAR('0'+D));
+ }
+ return Out;
+}
+double S47Tension::JumpClock(int32 Night,double Clock)
+{
+ if(Night<1)return -1.;
+ const double At=(Night-1)*86400.+20*3600.;
+ return At>Clock?At:-1.;
+}
+FString S47Tension::TonightText(const FMeter& Mt,const TArray<FString>& Holds)
+{
+ using namespace S47TensionLocal;
+ FString T=FString::Printf(TEXT("I KVELD   natt %d: %.0f av %.0f, fase %s, budsjett %.0f av %.0f igjen"),Mt.Night,Mt.Value,Mt.R.Target,PhaseNo(Mt.Phase),FMath::Max(0.,Mt.R.Budget-Mt.Spent),Mt.R.Budget);
+ T+=FString::Printf(TEXT("\nRAD       toppvindu %s-%s, høyest %s, hvile %.0f min etter en topp"),*HourHm(Mt.R.PeakFrom),*HourHm(Mt.R.PeakTo),FeltNo(Mt.R.MaxLevel),Mt.R.RestMin);
+ T+=FString::Printf(TEXT("\nTOPPER    %d%s, første %s, høyest %.0f kl. %s, hviler %d, merket %d, startet %d, ville holdt %d"),Mt.Peaks,Mt.Peaks>0?(Mt.bPeakInWindow?TEXT(" (i vinduet)"):TEXT(" (utenfor vinduet)")):TEXT(""),
+  *Hm(Mt.FirstPeakClock),Mt.Top,*Hm(Mt.TopClock),Mt.Rests,Mt.Notices,Mt.Starts,Mt.WouldHold);
+ if(Mt.Curve.Num())T+=FString::Printf(TEXT("\nKURVE     fra %s, hvert kvarter (9 = målet): %s"),*Hm(Mt.CurveFrom),*CurveDigits(Mt.Curve,Mt.R.Target));
+ if(Holds.IsEmpty())T+=TEXT("\nHOLDT     ingenting (skygge: skive 3 venter på Tom)");
+ else
+ {
+  T+=TEXT("\nHOLDT     (skygge, ingenting holdes)");
+  for(const FString& H:Holds)T+=TEXT("\n  ")+H;
+ }
+ return T;
 }
 
 bool S47Tension::SelfTest(TArray<FString>& Lines)
@@ -411,5 +530,44 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
   &&!SubstituteFits(TEXT("too_early_day"))&&!SubstituteFits(TEXT("outside_hours"))&&!SubstituteFits(TEXT("cooldown"))&&!SubstituteFits(TEXT("not_drawn_tonight"))&&!SubstituteFits(TEXT("tier"))
   &&!SubstituteFits(TEXT("budget"))&&!SubstituteFits(TEXT("danger_night"))&&!SubstituteFits(TEXT("first_days"))&&!SubstituteFits(TEXT("not_here")),
   TEXT("SUBSTITUTE: a stand-in only when the rhythm says go or only wait a moment (rest, spacing, the ground's slot); never too early in the game, outside its hours, cooling, undrawn"));
+
+ // TRIGGERS-20261201 (slice 5): looked_away needs a real look (1 s on end) and then the time away (at least 2 s); a glance is not a look
+ {
+  FLookAway L;
+  L.Step(true,.5);L.Step(false,5.);
+  const bool bGlance=!L.Holds(2.);
+  L.Step(true,.6);L.Step(true,.6);const bool bLookingNow=!L.Holds(0.);
+  L.Step(false,1.5);const bool bShort=!L.Holds(2.);
+  L.Step(false,.6);const bool bAway=L.Holds(2.)&&L.Holds(0.)&&!L.Holds(5.);
+  L.Step(true,.1);const bool bBack=!L.Holds(2.)&&L.bSeen;
+  Check(bGlance&&bLookingNow&&bShort&&bAway&&bBack,TEXT("TRIGGERS looked_away: seen a second on end, then out of view two seconds (or its Num); a glance never counts, a look back starts the time away again"));
+ }
+ {
+  FStill St;
+  St.Step(FVector2D(10,10),.25);const bool bFirst=St.For==0;
+  for(int32 I=0;I<20;++I)St.Step(FVector2D(10.+.01*I,10),.5);
+  const bool bStill=FMath::IsNearlyEqual(St.For,10.);
+  St.Step(FVector2D(11,10),.5);const bool bMoved=St.For==0;
+  Check(bFirst&&bStill&&bMoved,TEXT("TRIGGERS still_for: the seconds within 0.4 m of where the player stopped; a step away starts it again"));
+ }
+ Check(TriggerConds().Num()==6&&TriggerCond(TEXT("lamp_off"))&&TriggerCond(TEXT("door_shut_behind"))&&!TriggerCond(TEXT("on_foot"))
+  &&OfferUntil(true,true,25.5,29.)==29.&&OfferUntil(true,true,29.5,29.)==29.5&&OfferUntil(false,true,25.5,29.)==25.5&&OfferUntil(true,false,25.5,29.)==25.5,
+  TEXT("TRIGGERS: six new conditions; a draw turned away for its place waits as an offer to 05:00 (never shorter than its own window); off or not turned away: its own window"));
+ // FINALE-20261201 (slice 7): the leaving waits for the player at SARO until 04:00; Dale silent 23:00 to dawn on the leaving night only
+ Check(!FinaleMayStart(true,25.5,false)&&FinaleMayStart(true,25.5,true)&&FinaleMayStart(true,28.,false)&&FinaleMayStart(false,25.5,false)
+  &&FinaleSilent(true,true,23.)&&FinaleSilent(true,true,27.)&&!FinaleSilent(true,true,22.9)&&!FinaleSilent(true,true,30.)&&!FinaleSilent(true,false,25.)&&!FinaleSilent(false,true,25.)
+  &&FinaleHold(true,true)==47.&&FinaleHold(true,false)==0.&&FinaleHold(false,true)==0.,
+  TEXT("FINALE: night 30's leaving waits for the player out at SARO, from 04:00 regardless; Dale off the walkie 23:00 to dawn on the leaving night; the 47 s hang only with both switches"));
+ // TONIGHT-20261201 (slice 8): the panel's numbers and the jump
+ {
+  FMeter Mt;Mt.Begin(12,(12-1)*86400.+19*3600.+600.);
+  Mt.Add(20.,(12-1)*86400.+22*3600.);
+  Mt.Step((12-1)*86400.+23*3600.);
+  const FString Txt=TonightText(Mt,{TEXT("church_bench 01:12: rest")});
+  const bool bText=Txt.StartsWith(TEXT("I KVELD   natt 12: "))&&Txt.Contains(TEXT("av 45, fase "))&&Txt.Contains(TEXT("budsjett 16 av 16 igjen"))&&Txt.Contains(TEXT("KURVE     fra 19:15"))&&Txt.Contains(TEXT("church_bench 01:12: rest"));
+  const bool bCurve=CurveDigits({0.f,22.5f,45.f,90.f},45.)==TEXT("0499")&&CurveDigits({1.f},0.)==TEXT("0")&&Mt.Curve.Num()==16;
+  const bool bJump=JumpClock(12,0.)==11*86400.+20*3600.&&JumpClock(12,11*86400.+21*3600.)<0&&JumpClock(0,0.)<0;
+  Check(bText&&bCurve&&bJump,TEXT("TONIGHT: F10's «I kveld» says the meter of the night's target, the budget left, the curve in quarter hours and what would be held; the jump lands at 20:00 of night N, only forward"));
+ }
  return OK;
 }

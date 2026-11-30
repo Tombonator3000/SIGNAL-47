@@ -900,7 +900,7 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildCond(int32 I)
  using namespace S47ScriptEditorLocal;
  FS47ScriptCond& C=Draft().Trigger.Conds[I];
  TSharedRef<SHorizontalBox> H=SNew(SHorizontalBox);
- H->AddSlot().AutoWidth()[Cycle(TEXT("IF "),S47Script::CondKinds(),C.If,[I](const FString& S){FS47ScriptCond& Cc=Draft().Trigger.Conds[I];Cc.If=S;if(S==TEXT("weather")&&!S47Script::WeatherWords().Contains(Cc.Arg))Cc.Arg=TEXT("clear");if(S.StartsWith(TEXT("moon_")))Cc.Num=.5;if(S==TEXT("near")||S==TEXT("far"))Cc.Num=100;})];
+ H->AddSlot().AutoWidth()[Cycle(TEXT("IF "),S47Script::CondKinds(),C.If,[I](const FString& S){FS47ScriptCond& Cc=Draft().Trigger.Conds[I];Cc.If=S;if(S==TEXT("weather")&&!S47Script::WeatherWords().Contains(Cc.Arg))Cc.Arg=TEXT("clear");if(S.StartsWith(TEXT("moon_")))Cc.Num=.5;if(S==TEXT("near")||S==TEXT("far"))Cc.Num=100;if(S==TEXT("still_for"))Cc.Num=10;if(S==TEXT("looked_away"))Cc.Num=0;if(S==TEXT("door_shut_behind")||S==TEXT("looked_away"))Cc.Arg.Reset();})];
  if(C.If==TEXT("finding")||C.If==TEXT("no_finding"))H->AddSlot().AutoWidth()[Field(TEXT("finding id, * at the end for any"),C.Arg,[I](const FString& S){Draft().Trigger.Conds[I].Arg=S.TrimStartAndEnd();},300)];
  else if(C.If.StartsWith(TEXT("case_")))
  {
@@ -916,6 +916,15 @@ TSharedRef<SWidget> SS47ScriptEditor::BuildCond(int32 I)
  }
  else if(C.If==TEXT("story_flag")||C.If==TEXT("no_story_flag")) // DIRECTOR-MODE-01: a story flag's id, as the lint asks
   H->AddSlot().AutoWidth()[Field(TEXT("story flag id"),C.Arg,[I](const FString& S){Draft().Trigger.Conds[I].Arg=S.TrimStartAndEnd();},200)];
+ // TRIGGERS-20261201 (slice 5): still_for's seconds; looked_away's seconds away and a place to have looked at (empty: the trigger's own
+ // middle); door_shut_behind's door (AS47Web's id, as 'doorSouth')
+ else if(C.If==TEXT("still_for"))H->AddSlot().AutoWidth()[Num(TEXT("s still"),C.Num,[I](double X){Draft().Trigger.Conds[I].Num=FMath::Clamp(X,1.,600.);})];
+ else if(C.If==TEXT("looked_away"))
+ {
+  H->AddSlot().AutoWidth()[Num(TEXT("s away"),C.Num,[I](double X){Draft().Trigger.Conds[I].Num=FMath::Clamp(X,0.,600.);})];
+  H->AddSlot().AutoWidth()[Field(TEXT("place id (empty: the trigger)"),C.Arg,[I](const FString& S){Draft().Trigger.Conds[I].Arg=S.TrimStartAndEnd();},200)];
+ }
+ else if(C.If==TEXT("door_shut_behind"))H->AddSlot().AutoWidth()[Field(TEXT("door id"),C.Arg,[I](const FString& S){Draft().Trigger.Conds[I].Arg=S.TrimStartAndEnd();},180)];
  H->AddSlot().AutoWidth().Padding(8,0,0,0)[Btn(TEXT("DEL"),[this,I]{Draft().Trigger.Conds.RemoveAt(I);Changed();})];
  return H;
 }

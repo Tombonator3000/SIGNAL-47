@@ -167,7 +167,12 @@ private:
  // DIRECTOR-MODE-01 (slice 3): each enabled volume trigger's watch, by script id: how long its mode's test has held and whether the
  // player has been inside. Not saved: a Continue starts every watch fresh, and so does any gap in the asking (a script playing, the
  // tutorial). SincePoll: the seconds since the last ask.
- struct FVolumeWatch{double Held=0;bool bHolding=false,bWasInside=false;};
+ // TRIGGERS-20261201: and a looked_away condition's look (S47Tension::FLookAway).
+ struct FVolumeWatch{double Held=0;bool bHolding=false,bWasInside=false;S47Tension::FLookAway Gaze;};
+ // TRIGGERS-20261201 (still_for): how long the player has stood still, every frame the game is not held. Not saved.
+ S47Tension::FStill Still;
+ // TRIGGERS-20261201 (looked_away): whether the thing a script's looked_away watches is in view now (its Arg place, or its trigger's middle).
+ bool LooksAtFor(const FS47Script& S,const FS47ScriptNow& Base) const;
  TMap<FString,FVolumeWatch> Watch;
  double SincePoll=0;
  FS47ScriptNow Watched(const FS47Script& S,const FS47ScriptNow& Base,double Gap);

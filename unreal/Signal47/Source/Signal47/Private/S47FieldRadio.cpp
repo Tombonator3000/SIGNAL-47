@@ -2,6 +2,9 @@
 #include "S47EventsWait.h"
 #include "S47TextCritic.h"
 #include "S47Freeform.h"
+#include "S47AlienAgenda.h"
+#include "S47NightTiers.h"
+#include "S47Tension.h"
 #include "S47GearFlicker.h"
 #include "S47Happenings.h"
 #include "S47FarmSite.h"
@@ -303,7 +306,11 @@ void FS47FieldRadio::Rest(double Dt)
 }
 bool FS47FieldRadio::DaleSilent() const
 {
- return M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->DaleHushedForBig();
+ if(!M||!M->IsFreeform()||!M->Freeform)return false;
+ if(M->Freeform->Happenings&&M->Freeform->Happenings->DaleHushedForBig())return true;
+ // FINALE-20261201 (s47.tension.Finale): his bench is empty on the crew's leaving night from 23:00 to dawn, as before the big night
+ const double Clock=M->Freeform->Clock();
+ return S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeavingNight(FS47FreeformSession::NightOf(Clock)),S47NightTiers::NightHour(FMath::Fmod(Clock,86400.)/3600.));
 }
 bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
 {

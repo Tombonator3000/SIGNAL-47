@@ -2967,7 +2967,7 @@ void FS47Happenings::PlanTonight(int32 Night)
 {
  if(PlanNight==Night-1)LeaveMissedSpineTrace(PlanNight);
  LogLapsed(); // SUBSTITUTE-20261127: what last night drew and never started, and why
- LastNo.Reset();SwapSaid.Reset();
+ LastNo.Reset();SwapSaid.Reset();PlaceWaits.Reset(); // (TRIGGERS-20261201)
  CloseTally(Night);
  Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;DangerOutAt=-1;LeadOutAt=-1;bLeadsMove=false;RefusedSaid.Reset();LateDrawSaid.Reset();
  FloorWarned.Empty();FloorTryClock=0; // M1-FLOOR-20261112
@@ -3266,7 +3266,9 @@ bool FS47Happenings::Due(const FString& Id) const
  if(bPromised&&LeadNow.Kind==TEXT("landing"))Start=FMath::Max(Start,bOutAtIt?S47NightTiers::AwayGlimpseHour(PlanNight):24.);
  // LEAD-FIX-20261110: and as long again as a pointed landing sitting on the ground held it back (SitHeld): it comes after, not never.
  // D45-20261110 (D45-26): the first night's burst waits for the player in the building until half past one (FirstBurstUntil).
- const double Window=IsDanger(Id)||bPromised?DangerUntil:*From+DrawWindow();
+ // TRIGGERS-20261201 (s47.tension.Triggers): a draw turned away tonight for where the player was waits at its place as an offer, on to
+ // DangerUntil; it still starts only when MayStart and its own place checks let it (OfferUntil).
+ const double Window=S47Tension::OfferUntil(S47Tension::TriggersOn(),PlaceWaits.Contains(Id),IsDanger(Id)||bPromised?DangerUntil:*From+DrawWindow(),DangerUntil);
  const double Gone=Id==TEXT("array_burst")&&PlanNight==1?FMath::Max(Window,FirstBurstUntil):Window;
  return S47Hap::DueAt(H,Start,Gone+SitHeld.FindRef(Id))&&!(Last&&*Last==M->Freeform->Day());
 }
@@ -3323,7 +3325,7 @@ double FS47Happenings::PromiseOwnEnd(const FString& Id) const
 {
  if(IsDanger(Id))return DangerUntil;
  const double* From=Plan.Find(Id);
- return From?*From+DrawWindow()+SitHeld.FindRef(Id):-1.;
+ return From?S47Tension::OfferUntil(S47Tension::TriggersOn(),PlaceWaits.Contains(Id),*From+DrawWindow(),DangerUntil)+SitHeld.FindRef(Id):-1.; // (TRIGGERS-20261201, as Due)
 }
 bool FS47Happenings::MayStart(const FString& Id)
 {
@@ -3476,6 +3478,12 @@ void FS47Happenings::TellOther(US47Main* Main,const TCHAR* Kind,const FString& K
 }
 void FS47Happenings::Refused(const FString& Id,const FString& InWhy)
 {
+ // TRIGGERS-20261201 (s47.tension.Triggers): turned away for where the player is, a draw becomes an offer that waits at its place (Due)
+ if(S47Tension::TriggersOn()&&PlaceRefusal(InWhy)&&Plan.Contains(Id)&&!PlaceWaits.Contains(Id))
+ {
+  PlaceWaits.Add(Id);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: tension night %d: offer %s waits at its place until %s (%s)"),PlanNight,*Id,*S47Hap::ClockText(FMath::Fmod(DangerUntil,24.)*3600.),*InWhy);
+ }
  // SUBSTITUTE-20261127: "the rhythm says not now" names the rhythm's own reason, and the last refusal is kept for the night's end
  FString Why=InWhy;
  if(S47Tension::SubstituteOn())
