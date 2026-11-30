@@ -10,6 +10,7 @@
 #include "S47AnimalWarn.h"
 #include "S47Ambience.h"
 #include "S47ArrayShot.h"
+#include "S47Glance.h"
 #include "S47Audio.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayWear.h"
@@ -5992,7 +5993,7 @@ void FS47Happenings::StepFigure(double Dt)
   // The lamp turned on it, or seen in fact: a moment, and it is not there. Nearer each time, so it comes the sooner.
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&Seen(Now.At+FVector(0,1,0),400,7);
   const bool bSeen=SeenLit(Now.At+FVector(0,1.6,0),340,30,LitGround|LitSky,*Shade);
-  FigureSeenFor=bSeen||bLamp?FigureSeenFor+Dt:FMath::Max(0.,FigureSeenFor-Dt*.5);
+  FigureSeenFor=S47Glance::HoldLook(FigureSeenFor,bSeen||bLamp?FigureSeenFor+Dt:FMath::Max(0.,FigureSeenFor-Dt*.5),FS47Glance::Taking()); // GLANCE-20261130: the game's look is not the player's
   // PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): crouched with the lamp off it stands 2 s of being seen (0.6 s otherwise)
   const double LookFor=S47Sneak::FigureLookFor(M->Player?M->Player->Sneak():0.,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,S47Sneak::StareOn());
   // EVIDENCE-DOSSIER slice 2: the shining one seen with no lamp on it: by its own light, its file's LAMP
@@ -6002,6 +6003,9 @@ void FS47Happenings::StepFigure(double Dt)
   {
    // What was there, where and how far: raw, in the order it came.
    FigureStageSeen=Now.Stage;
+   // GLANCE-20261130 (TOM-1127-21, s47.cam.Glance): first caught at the edge of the view: the view is taken to it (taught the first
+   // times; later a small pulse only). Held there, it is gone the sooner, as being looked at always made it.
+   if(FigureSeen.IsEmpty())FS47Glance::Of(M).Request(Now.At+FVector(0,1.4,0),ES47GlanceKind::Figure,TEXT("figure_near first seen"));
    const FString Way=DirectionFrom(Feet,Now.At);
    FigureSeen.Add(FigureSeen.IsEmpty()?FString::Printf(TEXT("a figure stood to the %s, about %.0f metres off, dead still."),*Way,Away):FString::Printf(TEXT("Then it stood to the %s, about %.0f metres off."),*Way,Away));
    Noticed(TEXT("figure_near"),Away,TEXT("sight"));

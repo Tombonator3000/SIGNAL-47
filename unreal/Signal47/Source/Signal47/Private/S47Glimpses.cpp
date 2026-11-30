@@ -1,5 +1,6 @@
 // core/glimpses.ts
 #include "S47Glimpses.h"
+#include "S47Glance.h"
 
 #include "S47Freeform.h"
 #include "S47Sneak.h"
@@ -309,9 +310,11 @@ void FS47Glimpses::UpdateRoswell(double Dt, const FS47GlimpsesIn& S)
 		if (!S.bOk) { Body.Peek(false,1,0,T); return; }
 		T+=Dt;
 		const FSight Seen=Sight(S.Cam,BasePos,S47Roswell::HeadM);
-		const bool bLooked=Seen.bInView && Seen.Off<18. && ClearLine(S.Cam.Pos,BasePos+FVector(0,S47Roswell::ProbeM,0));
+		// GLANCE-20261130: while the game's glance holds the view, its look is not the player's (the timer holds)
+		const bool bGameLook=FS47Glance::Taking();
+		const bool bLooked=Seen.bInView && Seen.Off<18. && !bGameLook && ClearLine(S.Cam.Pos,BasePos+FVector(0,S47Roswell::ProbeM,0));
 		if (T>1.25 && bLooked) { Noticed+=Dt; bLookedAt=true; }
-		else Noticed=FMath::Max(0.,Noticed-Dt*.4);
+		else Noticed=S47Glance::HoldLook(Noticed,FMath::Max(0.,Noticed-Dt*.4),bGameLook);
 		// PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): low with the lamp off it stands a longer look, the long lens does not send it
 		// off, and it stays longer (S47Sneak::GlimpseLookFor, ZoomScares, GlimpseCapFor); otherwise 1.15 s, the lens, 12 s.
 		const bool bStare=S47Sneak::StareOn();
