@@ -4,6 +4,7 @@
 #include "S47Rhythm.h"
 #include "S47SaroMoved.h"
 #include "S47TakenGlimpse.h"
+#include "S47WindowWarn.h"
 #include "S47PaleBody.h"
 #include "Engine/SkeletalMesh.h"
 #include "S47Audio.h"
@@ -50,7 +51,7 @@ namespace
  const FVector HouseFrame(-24,0,300); // The old house stands in the farm's part of the SARO area.
 }
 
-FS47IndoorDread::FS47IndoorDread(US47Main* Main):M(Main),DoorVisit(MakeShared<FS47DoorVisit>(Main,this)),MovedThings(MakeShared<FS47SaroMoved>(Main)),TakenGlimpse(MakeShared<FS47TakenGlimpse>(Main)){}
+FS47IndoorDread::FS47IndoorDread(US47Main* Main):M(Main),DoorVisit(MakeShared<FS47DoorVisit>(Main,this)),MovedThings(MakeShared<FS47SaroMoved>(Main)),TakenGlimpse(MakeShared<FS47TakenGlimpse>(Main)),WindowWarn(MakeShared<FS47WindowWarn>(Main)){}
 
 void FS47IndoorDread::ShowDoorBody(const FVector& Feet,double Yaw,bool bWalk,double Clock,ES47Clip Act)
 {
@@ -102,6 +103,7 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  if(M)Sight.Init(M);
  DoorVisit->Begin(S47J::Obj(Saved,TEXT("door")));
  MovedThings->Begin(S47J::Obj(Saved,TEXT("moved")));TakenGlimpse->Begin(S47J::Obj(Saved,TEXT("glimpse"))); // HORROR-IDEAS-20261106-11, -10
+ WindowWarn->Begin(S47J::Obj(Saved,TEXT("windowWarn"))); // FELT-WEEK1-REST-20261114 (7)
  ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
  // ROSWELL-TOWNPEEK-20261124: the night the last town peek came (a save from before it has none: 0, never yet)
  TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownDevWhy.Empty();TownFails.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
@@ -113,6 +115,7 @@ void FS47IndoorDread::Stop()
  DoorVisit->Stop();
  MovedThings->Stop();TakenGlimpse->Stop(); // HORROR-IDEAS-20261106-11, -10
  if(bLive&&Scene.Get()==M->Web.Get()&&Body.Ready())Body.Peek(false,1,0,0);
+ if(bLive)WindowWarn->Stop(); // FELT-WEEK1-REST-20261114 (7)
  if(bLive)HideScreenTall(TEXT("the night stopped"));else bScreenTall=false;
  Stage=EStage::None;T=Noticed=0;Withdraw=-1;ExposureNow=0;
  bTownPeek=false;bTownInside=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownWant.Empty();TownOrder.Reset();TownNext=0;TownFails.Empty();TownDevWhy.Empty();
@@ -124,6 +127,7 @@ S47J::FObj FS47IndoorDread::Save() const
  if(const auto Visit=DoorVisit->Save();Visit->Values.Num()>0)S47J::Set(O,TEXT("door"),Visit);
  if(const auto Mv=MovedThings->Save();Mv->Values.Num()>0)S47J::Set(O,TEXT("moved"),Mv); // HORROR-IDEAS-20261106-11
  if(const auto Owed=TakenGlimpse->Save();Owed->Values.Num()>0)S47J::Set(O,TEXT("glimpse"),Owed); // HORROR-IDEAS-20261106-10
+ if(const auto Warned=WindowWarn->Save();Warned->Values.Num()>0)S47J::Set(O,TEXT("windowWarn"),Warned); // FELT-WEEK1-REST-20261114 (7)
  if(PeekRollDay>0)S47J::Set(O,TEXT("peekRollDay"),PeekRollDay);
  if(PeekCount>0)S47J::Set(O,TEXT("peeks"),PeekCount);
  if(bPeekTonight)S47J::Set(O,TEXT("peekTonight"),true);
@@ -568,6 +572,11 @@ void FS47IndoorDread::Step(double Dt)
  if(bScreenTall&&ScreenTallMustGo())HideScreenTall(TEXT("the screen was left, or the night is taken"));
  // Nothing moves and nothing is counted behind a menu; the body stays as it was. A screen in the world is not a menu.
  if(M->Freeform->Held())return;
+ // FELT-WEEK1-REST-20261114 (7): whatever else is under way, a body really behind the player may show in the control room's glass.
+ {
+  const TOptional<FVector> TallChest=bScreenTall?ScreenTallChest():TOptional<FVector>(),DoorEye=DoorVisit->BodyEye();
+  WindowWarn->Step(Dt,TallChest.GetPtrOrNull(),DoorEye.GetPtrOrNull());
+ }
  // HORROR-IDEAS-20261106-11: a room of SARO the player left, not as they left it (nothing is moved while anything here is under way)
  MovedThings->Step(Dt,[this]{return Quiet();},Stage!=EStage::None||DoorVisit->Active()||bScreenTall);
  // SCREEN-TALL-20261117: while the tall one stands at the screen's edge nothing else of this starts.
@@ -920,6 +929,7 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
  OK&=S47TownPeek::SelfTest(Lines); // ROSWELL-TOWNPEEK-20261124
  OK&=FS47SaroMoved::SelfTest(Lines);    // HORROR-IDEAS-20261106-11
  OK&=FS47TakenGlimpse::SelfTest(Lines); // HORROR-IDEAS-20261106-10
+ OK&=FS47WindowWarn::SelfTest(Lines);   // FELT-WEEK1-REST-20261114 (7)
  OK&=FS47VisitAttention::SelfTest(Lines);
  return OK;
 }
