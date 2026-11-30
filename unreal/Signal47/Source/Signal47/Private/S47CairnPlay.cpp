@@ -6,12 +6,16 @@
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
 #include "S47FieldRadio.h"
+#include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47LandCairn.h"
 #include "S47Main.h"
+#include "S47Night.h"
 #include "S47Places.h"
 #include "S47Radio.h"
+#include "S47Sneak.h"
 #include "S47Tape.h"
+#include "S47Walker.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47Web.h"
@@ -85,6 +89,8 @@ void FS47Happenings::StepCairn(double Dt)
  In.bSeen=bFigAt&&FindProp(Body)&&SeenLit(FigAt+FVector(0,1.6,0),FS47Cairn::SeenM,24,LitOwn,Body);
  In.bRadioNear=Driving()&&M->CarRadio&&M->CarRadio->Live();
  In.bRecording=F->Tape&&F->Tape->Recording();
+ // PHOTO-SNEAK-20261130 (5): on foot, crouched with the lamp off (FS47Cairn::MinFor, HoldFor; s47.sneak.CairnClose)
+ In.bLowDark=bWhere&&!Driving()&&M->Player&&S47Sneak::LowAndDark(M->Player->Sneak(),M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
  const FS47Cairn::EPhase Was=CMan.Phase();
  const FS47Cairn::FOut O=CMan.Step(Dt,In);
  if(CMan.Phase()!=Was)

@@ -2,6 +2,7 @@
 #include "S47Album.h"
 #include "S47Animals.h"
 #include "S47FieldLife.h"
+#include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Inter.h"
@@ -19,6 +20,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47TrailCamera, Log, All);
 
@@ -27,6 +29,7 @@ namespace S47TrailCameraLocal
  const TCHAR* const CameraItem=TEXT("trail_camera");
  const TCHAR* const FilmItem=TEXT("trail_film");
  const TCHAR* const UseId=TEXT("ff:trailcam");
+ TAutoConsoleVariable<int32> CvTrailWord(TEXT("s47.photo.TrailWord"),1,TEXT("Trail camera (PHOTO-SNEAK-20261130): 1 when one of them sets it off (not a coyote, not a light), Dale says so on the walkie the next morning, naming the camera's place and the hour; once a night. 0 as before."));
  // The way the lens looks (three's terms): the player's yaw, three's -Z at yaw 0.
  FVector Facing(double Yaw){return FVector(-FMath::Sin(Yaw),0,-FMath::Cos(Yaw));}
  // In front of it, within its cone (an infrared trip sees a wedge, not a ring).
@@ -57,6 +60,14 @@ void FS47TrailCamera::Begin(const S47J::FObj& Saved)
  using namespace S47TrailCameraLocal;
  Stop();Life=MakeShared<uint8>(0);
  bOut=false;bKnocked=false;Area.Empty();Title.Empty();At=FVector::ZeroVector;Yaw=0;SetClock=0;LastFrame=-1e9;KnockClock=-1;LookIn=0;Taken.Reset();Fired.Reset();
+ WordClock=-1;WordTry=0;WordNight=0;WordPlace.Empty();
+ // PHOTO-SNEAK-20261130 (6): Dale's word still due (kept whether the camera is out or not; an older save has none)
+ if(Saved.IsValid())
+ {
+  const double Wc=S47J::Num(Saved,TEXT("wordClock"),-1);
+  if(FMath::IsFinite(Wc)&&Wc>=0){WordClock=Wc;WordPlace=S47J::Str(Saved,TEXT("wordPlace")).Left(80);}
+  const double Wn=S47J::Num(Saved,TEXT("wordNight"),0);WordNight=FMath::IsFinite(Wn)?FMath::Clamp(int32(Wn),0,100000):0;
+ }
  // An older save has no trail camera at all: none out.
  if(Saved.IsValid()&&S47J::Bool(Saved,TEXT("out")))
  {
@@ -77,7 +88,10 @@ void FS47TrailCamera::Begin(const S47J::FObj& Saved)
 void FS47TrailCamera::Stop(){Life.Reset();}
 S47J::FObj FS47TrailCamera::Save() const
 {
- auto O=S47J::New();if(!bOut)return O;
+ auto O=S47J::New();
+ if(WordClock>=0){S47J::Set(O,TEXT("wordClock"),WordClock);S47J::Set(O,TEXT("wordPlace"),WordPlace);} // PHOTO-SNEAK-20261130 (6)
+ if(WordNight>0)S47J::Set(O,TEXT("wordNight"),double(WordNight));
+ if(!bOut)return O;
  S47J::Set(O,TEXT("out"),true);S47J::Set(O,TEXT("area"),Area);S47J::Set(O,TEXT("title"),Title);S47J::Set(O,TEXT("clock"),SetClock);
  S47J::Set(O,TEXT("at"),TArray<double>{At.X,At.Y,At.Z});if(Yaw!=0)S47J::Set(O,TEXT("yaw"),Yaw);
  const auto Arr=[](const TArray<FString>& In){TArray<TSharedPtr<FJsonValue>> Out;for(const FString& S:In)Out.Add(MakeShared<FJsonValueString>(S));return Out;};
@@ -283,6 +297,8 @@ void FS47TrailCamera::Watch()
   {
    Taken.Add(Id);Fired.Add(FiredKey(What,Night));LastFrame=Now;
    UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s took %s of %s (%d of %d)"),*Title,*Id,*What,Taken.Num(),Roll);
+   // PHOTO-SNEAK-20261130 (6): one of them in front of it: Dale's word in the morning, once a night
+   if(NoteWord(bBody,WordNight,Night,TrailWord())){WordNight=Night;WordClock=Now;WordPlace=Title;UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: Dale's word due in the morning"),*Title);}
   }
   else LastFrame=Now; // nothing rendered: wait as after a frame, not a try every tick
  }
@@ -292,9 +308,37 @@ void FS47TrailCamera::Watch()
   M->RequestAutosave();
  }
 }
+bool FS47TrailCamera::TrailWord(){return S47TrailCameraLocal::CvTrailWord.GetValueOnGameThread()!=0;}
+bool FS47TrailCamera::WordDue(double Now,double FrameClock)
+{
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(FrameClock)||FrameClock<0||Now<=FrameClock||Now-FrameClock>WordLapse)return false;
+ const double Hour=FMath::Fmod(Now,86400.)/3600.;
+ return Hour>=WordFromHour&&Hour<WordToHour;
+}
+FString FS47TrailCamera::DaleWord(const FString& Place,double FrameClock)
+{
+ const int32 Hour=FMath::IsFinite(FrameClock)&&FrameClock>=0?int32(FMath::Fmod(FrameClock,86400.)/3600.)%24:0;
+ const FString Where=Place.IsEmpty()?FString(TEXT("out there")):TEXT("out at ")+Place;
+ return FString::Printf(TEXT("Your trail camera %s went off last night, a little after %02d:00. I saw the flash. That was no coyote. Go pull the roll. Over."),*Where,Hour);
+}
+void FS47TrailCamera::StepWord(double Dt)
+{
+ if(WordClock<0||!M||!M->Freeform)return;
+ if(!TrailWord()){WordClock=-1;return;}
+ const double Now=M->Freeform->Clock();
+ if(Now<WordClock||Now-WordClock>WordLapse){UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera: Dale's word about %s let go"),*WordPlace);WordClock=-1;return;}
+ WordTry-=Dt;if(WordTry>0)return;WordTry=5;
+ if(!WordDue(Now,WordClock)||!M->FieldRadio.IsValid()||FS47FieldRadio::DaleOnAir(M)||M->ModalOpen())return;
+ if(M->FieldRadio->Message(TEXT("DALE: ")+DaleWord(WordPlace,WordClock),true))
+ {
+  UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera: Dale's word on the walkie about %s"),*WordPlace);
+  WordClock=-1;M->RequestAutosave();
+ }
+}
 void FS47TrailCamera::Step(double Dt)
 {
  if(bBuilt&&!Saro.Body.IsValid()){bBuilt=false;Build();Layout();}
+ StepWord(Dt); // PHOTO-SNEAK-20261130 (6)
  // A camera that is not out holds no film: anything still marked as in it (a save edited, a lost record) comes out, never lost.
  if(!bOut)if(FS47Album* A=Album();A&&A->InTrail()>0)A->TakeFromTrail({});
  LookIn-=Dt;if(LookIn>0)return;LookIn=.25;
@@ -337,6 +381,22 @@ bool FS47TrailCamera::SelfTest(TArray<FString>& Lines)
  bool bWords=true;
  for(int32 K=0;K<4;++K){const FString T=CollectText(TEXT("the mine"),K==0?0:5,K==2,93600.+7*60,K==3);bWords&=T.Contains(TEXT("the mine"))&&!T.ToLower().Contains(TEXT("alien"));if(K!=0)bWords&=T.Contains(TEXT("develop"))&&T.Contains(TEXT("5 of 12"));if(K==2)bWords&=T.Contains(TEXT("02:07"))&&T.Contains(TEXT("on its side"));if(K==3)bWords&=T.Contains(TEXT("flat"));}
  Check(bWords,TEXT("the roll's page says where, how many frames, how to develop them, knocked over or flat, and not what it was"));
+ // PHOTO-SNEAK-20261130 (6): Dale's word the morning after one of them set it off
+ {
+  const double Frame=2*86400.+2*3600.+20*60.; // 02:20 on the second night
+  const FString W=DaleWord(TEXT("the windmill"),Frame),Low=W.ToLower();int32 Dash=INDEX_NONE;
+  Check(TrailWord(),TEXT("PHOTO-SNEAK: s47.photo.TrailWord is 1 as shipped (Tom 30 Nov)"));
+  Check(W.Contains(TEXT("out at the windmill"))&&W.Contains(TEXT("02:00"))&&W.Contains(TEXT("roll"))&&!Low.Contains(TEXT("alien"))&&!Low.Contains(TEXT("ufo"))&&!W.FindChar(TCHAR(0x2014),Dash)&&!W.Contains(TEXT("--"))
+   &&DaleWord(FString(),Frame).Contains(TEXT("out there")),TEXT("PHOTO-SNEAK (6): Dale's word names the camera's place and the hour, plainly, and not what it was"));
+  Check(!WordDue(Frame+600,Frame)&&WordDue(2*86400.+6*3600.+60,Frame)&&WordDue(2*86400.+10*3600.,Frame)&&!WordDue(2*86400.+19*3600.+60,Frame)
+   &&WordDue(3*86400.+7*3600.,Frame)&&!WordDue(Frame+WordLapse+1,Frame)&&!WordDue(Frame-10,Frame)&&!WordDue(2*86400.+8*3600.,-1),
+   TEXT("PHOTO-SNEAK (6): it is said the next morning, from six to dusk, and let go after a day and a half"));
+  Check(NoteWord(true,0,2,true)&&!NoteWord(true,2,2,true)&&NoteWord(true,2,3,true)&&!NoteWord(false,0,2,true)&&!NoteWord(true,0,2,false),
+   TEXT("PHOTO-SNEAK (6): once a night, only for a body (not a coyote or a light); TrailWord 0 never"));
+  FS47TrailCamera Worded(nullptr);Worded.Begin(nullptr);Worded.WordClock=Frame;Worded.WordNight=2;Worded.WordPlace=TEXT("the windmill");
+  FS47TrailCamera Back(nullptr);Back.Begin(S47J::Read(S47J::Write(Worded.Save())));
+  Check(!Back.Out()&&FMath::IsNearlyEqual(Back.WordClock,Frame)&&Back.WordNight==2&&Back.WordPlace==TEXT("the windmill"),TEXT("PHOTO-SNEAK (6): a word still due survives a Continue, with the camera taken down or not"));
+ }
  // Its frames in the album: in the camera until collected, then exposed film like any; never developed by being collected
  {
   FS47Album A{FS47AlbumDeps()};

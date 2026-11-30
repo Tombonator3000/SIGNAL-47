@@ -3719,6 +3719,7 @@ void FS47Happenings::Step(double Dt)
  StepSiege(Dt); // SCEN-SIEGE-20261122 (S47SiegePlay.cpp): scenario L, nights 34 to 45; the siege is the night's danger and asks for it, a taking the gate
  StepFarSigns(Dt); // M1-FARSIGNS-20261121 (S47FarSignsPlay.cpp): the far signs of C, E, F and G for the player at SARO or on the road
  StepDriveOut(Dt); // PHOTO-LOOP-20261122 (S47DriveOut.cpp): once in four nights, two lights by a far gate, called in; harmless
+ StepFigureBack(); // PHOTO-SNEAK-20261130 (4): figure_near's second look, once a night
  StepPump(Dt); // SCEN-PUMP-20261122 (S47PumpPlay.cpp): its own nights (33 to 42), hours and tiers; its coming at the player is the night's danger and asks for it
  StepCairn(Dt); // SCEN-CAIRN-20261121 (S47CairnPlay.cpp): it keeps to its own nights, hours and rules, and is never a danger
  StepSchoolYard(Dt); // SCEN-SCHOOLYARD-20261121 (S47SchoolYardPlay.cpp): its forewarnings are never a danger; its visit asks the rhythm for the night's one
@@ -5851,6 +5852,20 @@ void FS47Happenings::StepFigure(double Dt)
  };
  const auto Over=[&](bool bGot,const FString& End)
  {
+  // PHOTO-SNEAK-20261130 (4, s47.photo.SecondLook): seen, and gone without taking anyone, it stands once more a little later, off to
+  // another side (StepFigureBack), once a night, while the player is still out on foot.
+  if(FS47Glimpses::SecondLook()&&Now.Stage!=8&&Now.Stage!=10&&!FigureSeen.IsEmpty()&&bOut)
+  {
+   const int32 BackNight=FS47FreeformSession::NightOf(F->Clock());
+   if(FigureBackUsedNight!=BackNight)
+   {
+    FigureBackUsedNight=FigureBackNight=BackNight;FigureBackClock=F->Clock();
+    FigureBackAt=Paced+FS47Glimpses::SecondLookFrom+double(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x46494734u))*(FS47Glimpses::SecondLookTo-FS47Glimpses::SecondLookFrom);
+    FigureBackFrom=FVector(Now.At.X-Feet.X,0,Now.At.Z-Feet.Z).GetSafeNormal();
+    FigureBackBody=Now.Variant;FigureBackTitle=Now.Title;FigureBackPlace=Now.Place;
+    UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: a second look due in %.0f s of the night's pace"),FigureBackAt-Paced);
+   }
+  }
   if(P)ShowProp(*P,false);if(Light)ShowProp(*Light,false);
   if(M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(0,TEXT("figure"));
   Record(End);
@@ -5858,6 +5873,33 @@ void FS47Happenings::StepFigure(double Dt)
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: %s, %.0f m from where it stood"),bGot?TEXT("got away"):TEXT("over"),Away);
   EndEvent(true);
  };
+ // PHOTO-SNEAK-20261130 (4): the second look (BeginFigureBack). It stands once, off to another side; seen for its while, lit, come
+ // at, or left there long enough, it is gone for good: no steps, no light, no taking, and no record of its own.
+ if(Now.Stage==10)
+ {
+  constexpr double BackStandS=40;
+  const bool bBackLampOn=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
+  if(P){const FVector To=Feet-Now.At;PoseProp(*P,Now.At,FMath::Atan2(To.X,To.Z));ShowProp(*P,bOut);}
+  const bool bBackLamp=bOut&&bBackLampOn&&Seen(Now.At+FVector(0,1,0),400,7);
+  const bool bBackSeen=bOut&&SeenLit(Now.At+FVector(0,1.6,0),340,30,LitGround|LitSky,*Shade);
+  FigureSeenFor=bBackSeen||bBackLamp?FigureSeenFor+Dt:FMath::Max(0.,FigureSeenFor-Dt*.5);
+  if(bBackSeen&&FigureStageSeen!=10)
+  {
+   FigureStageSeen=10;
+   Noticed(TEXT("figure_near"),Away,TEXT("sight"));
+   UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: the second look seen, %.0f m off to the %s"),Away,*DirectionFrom(Feet,Now.At));
+  }
+  const double BackLook=S47Sneak::FigureLookFor(M->Player?M->Player->Sneak():0.,bBackLampOn,S47Sneak::StareOn());
+  if(!bOut||FigureSeenFor>BackLook||(bBackLamp&&FigureSeenFor>.2)||Now.Age-Now.Yaw>BackStandS||Away<14)
+  {
+   if(P)ShowProp(*P,false);
+   if(M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(0,TEXT("figure"));
+   UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: the second look over (%s), %.0f m from the player"),
+    !bOut?TEXT("the player off foot"):FigureSeenFor>BackLook||bBackLamp?TEXT("looked at"):Away<14?TEXT("come at"):TEXT("its while up"),Away);
+   EndEvent(FigureStageSeen==10);
+  }
+  return;
+ }
  // Out of it: into the truck, under a roof, or a long way from where it began. What the player did is the end of it.
  if(Now.Stage<6&&(!bOut||FVector2D::Distance(FVector2D(Feet.X,Feet.Z),FVector2D(Now.Dir.X,Now.Dir.Z))>320))
  {
@@ -5886,6 +5928,8 @@ void FS47Happenings::StepFigure(double Dt)
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&Seen(Now.At+FVector(0,1,0),400,7);
   const bool bSeen=SeenLit(Now.At+FVector(0,1.6,0),340,30,LitGround|LitSky,*Shade);
   FigureSeenFor=bSeen||bLamp?FigureSeenFor+Dt:FMath::Max(0.,FigureSeenFor-Dt*.5);
+  // PHOTO-SNEAK-20261130 (2, s47.sneak.Stare): crouched with the lamp off it stands 2 s of being seen (0.6 s otherwise)
+  const double LookFor=S47Sneak::FigureLookFor(M->Player?M->Player->Sneak():0.,M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,S47Sneak::StareOn());
   // EVIDENCE-DOSSIER slice 2: the shining one seen with no lamp on it: by its own light, its file's LAMP
   // (REVIEW 14 Nov: seen for a moment, as the silver one's is, not on a single frame at up to 340 m)
   if(bSeen&&!bLamp&&FigureSeenFor>.6&&Now.Variant==TEXT("cosmic"))F->TagEvidence(FString::Printf(TEXT("figure_ownlight_d%d"),F->Day()),S47Dossier::EKind::Shining,S47Dossier::EType::Lamp);
@@ -5900,10 +5944,10 @@ void FS47Happenings::StepFigure(double Dt)
   }
   if(Now.Stage==4&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(.75,TEXT("figure"));
   const double Wait=Now.Stage==0?45:Now.Stage==2?35:7;
-  if(FigureSeenFor>.6||(bLamp&&FigureSeenFor>.2)||Now.Age-Now.Yaw>Wait||Away<(Now.Stage==4?6:14))
+  if(FigureSeenFor>LookFor||(bLamp&&FigureSeenFor>.2)||Now.Age-Now.Yaw>Wait||Away<(Now.Stage==4?6:14))
   {
    // EVIDENCE-DOSSIER slice 2: the silver one gone because it was looked at, or the lamp put on it: its file's LAMP
-   if(Now.Variant==TEXT("nordic")&&(FigureSeenFor>.6||(bLamp&&FigureSeenFor>.2)))F->TagEvidence(FString::Printf(TEXT("figure_gone_d%d"),F->Day()),S47Dossier::EKind::Silver,S47Dossier::EType::Lamp);
+   if(Now.Variant==TEXT("nordic")&&(FigureSeenFor>LookFor||(bLamp&&FigureSeenFor>.2)))F->TagEvidence(FString::Printf(TEXT("figure_gone_d%d"),F->Day()),S47Dossier::EKind::Silver,S47Dossier::EType::Lamp);
    FigureSeenFor=0;
    if(Now.Stage==4)
    {
@@ -5966,6 +6010,49 @@ void FS47Happenings::StepFigure(double Dt)
  }
  // Taken (8) or the rules would not have it and it went up (7): over.
  if(Now.Stage==7||Now.Stage==8)Over(false,Now.Stage==8?TEXT("A light came down over me."):TEXT("A light came down where it stood, and went up again."));
+}
+
+// PHOTO-SNEAK-20261130 (4, s47.photo.SecondLook): the figure's second look, when it is due and the night's rules still have the ground
+// for it as they had for the first (on foot out of doors, nothing else on the ground, no scenario or week's case holding the night, the
+// hour's tier at least a glimpse). It waits for its minute; past that it is let go.
+void FS47Happenings::StepFigureBack()
+{
+ if(FigureBackAt<0)return;
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!M->Player||!FS47Glimpses::SecondLook()){FigureBackAt=-1;return;}
+ bool bLapsed=false;
+ const bool bDue=FS47Glimpses::BackDue(Paced,FigureBackAt,F->Clock(),FigureBackClock,FS47FreeformSession::NightOf(F->Clock()),FigureBackNight,bLapsed);
+ if(bLapsed){UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: the second look let go (its time went by)"));FigureBackAt=-1;return;}
+ if(!bDue||!Now.Id.IsEmpty()||!F->RulesLive()||F->InTutorial()||Driving()||!Outdoors())return;
+ if(ScenarioHolds()||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M))return;
+ if(!S47NightTiers::AllowsAt(ES47Allowed::Glimpse,S47Hap::HourOf(F->Clock()),FigureBackNight,F->AwayOutdoorsNow()))return;
+ BeginFigureBack();
+}
+bool FS47Happenings::BeginFigureBack()
+{
+ auto* F=M->Freeform.Get();
+ if(!Prop(S47Hap::ShadeKind(FigureBackBody)))return false;
+ const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+ FVector From=FigureBackFrom;
+ if(From.IsNearlyZero()){const FS47Cam Cam=FS47Cam::Of(M->Player);From=FVector(Cam.Forward.X,0,Cam.Forward.Z).GetSafeNormal();}
+ // Another side: 110 to 150 degrees round from where it went, 45 to 60 m off (nearer than it first stood, never at arm's length).
+ const double TurnDeg=110.+40.*double(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x46494735u));
+ const double Hand=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x46494736u)<.5f?-1.:1.;
+ const double Dist=45.+15.*double(FS47NightRhythm::Roll(F->Seed(),F->Day(),0x46494737u));
+ for(const double Way:{Hand,-Hand})
+ {
+  FVector Stand=Feet+From.RotateAngleAxis(TurnDeg*Way,FVector(0,1,0))*Dist;double X=0,Z=0;
+  if(!RoadOfWorld(Stand,X,Z)||!WorldOf(X,Z,Stand))continue;
+  ++Serial;
+  Now=FActive();Now.Id=TEXT("figure_near");Now.Variant=FigureBackBody;Now.bDanger=true;Now.Serial=Serial;Now.Clock=F->Clock();
+  Now.At=Stand;Now.X=X;Now.Z=Z;Now.Dir=Feet;Now.Len=120;Now.Yaw=0;Now.Stage=10;
+  Now.Title=FigureBackTitle.IsEmpty()?FString(TEXT("the open ground")):FigureBackTitle;Now.Place=FigureBackPlace;
+  FigureSeen.Reset();FigureSeenFor=0;FigureStageSeen=-1;FigureBackAt=-1;
+  S47HapOmen::Forewarn(M,TEXT("happen:figure_near"),Eye(),&Now.At,0,.6,45);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happening figure_near: the second look, %.0f m off to the %s, %.0f degrees round from where it went"),Dist,*DirectionFrom(Feet,Stand),TurnDeg);
+  return true;
+ }
+ return false;
 }
 
 // ---------------------------------------------------------------- the rest of NATTHENDELSER-31

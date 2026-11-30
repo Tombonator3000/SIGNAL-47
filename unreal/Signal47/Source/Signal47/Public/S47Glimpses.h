@@ -46,6 +46,8 @@ struct FS47GlimpsesIn
 	TOptional<FTruck> Truck;
 	bool bFlashlight = false;
 	double Zoom = 0;
+	/** PHOTO-SNEAK-20261130: how low the player keeps (AS47Walker::Sneak(): 0 standing, 1 crouched, 2 hidden; S47Sneak.h). */
+	double Lowness = 0;
 	/** The night's curve lets one stand now (its peak); unset, it may. */
 	TOptional<bool> May;
 	/** How much sooner one comes than its own pace (the curve's peak). */
@@ -94,6 +96,17 @@ public:
 	bool Now(const FS47GlimpsesIn& S, const FString& Id);
 	/** A new night, the title, a save opened. */
 	void Reset();
+	/** PHOTO-SNEAK-20261130 (Gruppe 2, 4): s47.photo.SecondLook (1). A figure that was seen and went comes back once for a second
+	 *  look, from another side, within SecondLookFrom to SecondLookTo seconds (the next one here: another place than the one it left;
+	 *  FS47Happenings figure_near: once a night, off to another side of the player). 0: as before. */
+	static bool SecondLook();
+	static constexpr double SecondLookFrom = 30, SecondLookTo = 90;
+	/** Pure: the wait before the next one after one went (Roll 0 to 1): the second look's once a night, else Normal. */
+	static double WaitAfter(bool bSeenAndGone, bool bUsed, bool bRule, double Roll, double Normal);
+	/** Pure, for FS47Happenings' figure_near: whether its second look set for DueAt (the night's pace seconds) is due at PacedNow,
+	 *  still waits (false, bLapsed false) or has lapsed (a minute past it, another night, a clock gone back: a Continue). */
+	static constexpr double BackLapse = 60;
+	static bool BackDue(double PacedNow, double DueAt, double ClockNow, double SetClock, int32 NightNow, int32 SetNight, bool& bLapsed);
 
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -115,6 +128,10 @@ private:
 	bool bWindow = false;
 	double Wait = 0;
 	double T = 0;
+	// PHOTO-SNEAK-20261130 (4): whether the one up now has been looked at; where the last seen one stood; the second look spent tonight
+	bool bLookedAt = false, bBackUsed = false, bBackPending = false;
+	FString LeftId;
+	void Went();
 
 	struct FSight { double Off = 0, Dist = 0; bool bInView = false; };
 	static FSight Sight(const FS47Cam& Cam, const FVector& At, double HeadY = .6);

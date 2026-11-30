@@ -61,5 +61,21 @@ namespace S47Sneak
 	/** Low, dark and still enough this frame to count towards it. */
 	inline bool StillInRoom(double Lowness, bool bLampLitNow, double FeetSpeed) { return QuietOf(Lowness) > 0.6 && !bLampLitNow && FMath::IsFinite(FeetSpeed) && FeetSpeed < 0.4; }
 
+	/** PHOTO-SNEAK-20261130 (Tom 30 November; SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, Gruppe 2, 2): s47.sneak.Stare (1). Crouched
+	 *  with the lamp off (LowAndDark), what shows itself to be looked at lets the player look longer: the figure on the open ground
+	 *  (FS47Happenings figure_near) is gone only after StareSeconds of being seen (0.6 standing or lit), a small one at a window or
+	 *  corner (FS47Glimpses) is gone only after StareSeconds of being looked at (1.15), is not sent off by the long lens, and stays up
+	 *  to LowGlimpseCap (24 s; GlimpseCap 12 s otherwise). 0: as before. The figures' own rules (a lamp on it, coming too near) are unchanged. */
+	constexpr double LowDarkQuiet = 0.6;  // as StillInRoom: most of the way down
+	constexpr double StareSeconds = 2.0, FigureLook = 0.6, GlimpseLook = 1.15, GlimpseCap = 12.0, LowGlimpseCap = 24.0;
+	SIGNAL47_API bool StareOn();
+	inline bool LowAndDark(double Lowness, bool bLampLitNow) { return QuietOf(Lowness) > LowDarkQuiet && !bLampLitNow; }
+	/** How long the figure on the open ground may be seen before it goes; bRule: s47.sneak.Stare. */
+	inline double FigureLookFor(double Lowness, bool bLampLitNow, bool bRule) { return bRule && LowAndDark(Lowness, bLampLitNow) ? StareSeconds : FigureLook; }
+	/** The small one's: how long it may be looked at, whether the long lens sends it off, how long it stays at the most. */
+	inline double GlimpseLookFor(double Lowness, bool bLampLitNow, bool bRule) { return bRule && LowAndDark(Lowness, bLampLitNow) ? StareSeconds : GlimpseLook; }
+	inline bool ZoomScares(double Lowness, bool bLampLitNow, bool bRule) { return !(bRule && LowAndDark(Lowness, bLampLitNow)); }
+	inline double GlimpseCapFor(double Lowness, bool bLampLitNow, bool bRule) { return bRule && LowAndDark(Lowness, bLampLitNow) ? LowGlimpseCap : GlimpseCap; }
+
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

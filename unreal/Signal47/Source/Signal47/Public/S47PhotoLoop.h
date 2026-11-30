@@ -158,6 +158,20 @@ namespace S47PhotoLoop
  SIGNAL47_API int32 GradePoints(const FGradeIn& In);
  SIGNAL47_API int32 GradeFromPoints(int32 Points);
  inline int32 GradeOf(const FGradeIn& In){return GradeFromPoints(GradePoints(In));}
+ // PHOTO-SNEAK-20261130 (Tom 30 November, «flere foto- og snikemuligheter»; SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, Gruppe 2):
+ //   s47.photo.UnseenGrade 1: a frame of a subject within NearM (its distance known) that was neither watching nor coming gains
+ //                            UnseenPoints, and watching counts 0 and coming 1 (not 1 and 2): the close frame nobody noticed grades
+ //                            best, not the one that got the player seen. 0: the points as before.
+ //   s47.photo.FlashClose  1: a flash frame of a subject within S47CameraKit::FlashLightM grades at least CLOSE; the flash still gives
+ //                            the player away and starts the hunt as before (FS47FarmSite::FlashSeen): the risk chosen. 0: as before.
+ // GradePointsFor and FlashGradeFor are the pure rules with the switch given (the self-test runs both ways).
+ inline constexpr int32 UnseenPoints=2;
+ SIGNAL47_API bool UnseenGrade();
+ SIGNAL47_API bool FlashClose();
+ SIGNAL47_API bool Unseen(const FGradeIn& In);
+ SIGNAL47_API int32 GradePointsFor(const FGradeIn& In,bool bUnseenRule);
+ inline int32 GradeOfFor(const FGradeIn& In,bool bUnseenRule){return GradeFromPoints(GradePointsFor(In,bUnseenRule));}
+ SIGNAL47_API int32 FlashGradeFor(int32 Grade,bool bFlash,double DistM,bool bRule);
  // "FAINT" .. "CLOSE"; empty for none. The pay's factor (1 for none: an older save's frame, or a frame with the setting at 0).
  SIGNAL47_API FString GradeWord(int32 Grade);
  SIGNAL47_API double GradeFactor(int32 Grade);

@@ -51,6 +51,15 @@ public:
  // Whether a body that came this close knocks it over this setting (about one setting in three, by the seed and the night).
  static bool KnockRoll(int32 Seed,int32 Night,double SetAt);
  static FString CollectText(const FString& Place,int32 Count,bool bDown,double DownAt,bool bFlat);
+ // PHOTO-SNEAK-20261130 (Gruppe 2, 6; s47.photo.TrailWord, 1): when one of them (a body, never a coyote or a light) sets it off,
+ // Dale says so on the walkie the next morning (from EndHour to dusk, within WordLapse), naming the camera's place and the hour, so
+ // the player goes out for the roll. Once a night (the first such frame). Saved ("wordClock", "wordNight", "wordPlace"); an older
+ // save has none. 0: as before.
+ static constexpr double WordLapse=36*3600.,WordFromHour=6,WordToHour=19;
+ static bool TrailWord();
+ static bool NoteWord(bool bBody,int32 WordNightNow,int32 Night,bool bRule){return bRule&&bBody&&WordNightNow!=Night;}
+ static bool WordDue(double Now,double FrameClock);
+ static FString DaleWord(const FString& Place,double FrameClock);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -60,6 +69,8 @@ private:
  double Yaw=0,SetClock=0,LastFrame=-1e9,KnockClock=-1,LookIn=0;
  TArray<FString> Taken; // its frames' album ids, on the roll in it
  TArray<FString> Fired; // what it has photographed (FiredKey), so one thing is not the whole roll
+ double WordClock=-1,WordTry=0; int32 WordNight=0; FString WordPlace; // PHOTO-SNEAK-20261130 (6): Dale's word due, its frame's clock
+ void StepWord(double Dt);
  struct FProp { TWeakObjectPtr<UStaticMeshComponent> Post,Body,Lens; FS47Obj Obj; };
  FProp Saro,Road;
  TWeakObjectPtr<AS47Web> Scene;

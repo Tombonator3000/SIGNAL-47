@@ -1073,6 +1073,14 @@ private:
  // What the figure did, for the one record at the end: each time it stood and was seen, how far and which way.
  TArray<FString> FigureSeen;
  double FigureSeenFor=0;int32 FigureStageSeen=-1;
+ // PHOTO-SNEAK-20261130 (Gruppe 2, 4; s47.photo.SecondLook): seen, and gone without taking anyone, the figure stands once more, a
+ // second look, FigureBack seconds of the night's pace later (30 to 90), off to another side of the player than where it went, if
+ // the night's rules still have the ground for it (stage 10 of StepFigure: seen for its while, lit, come at or left long enough, it
+ // is gone for good; no light, no taking, never counted as a second danger). Once a night. Not saved: a Continue forgets one due.
+ double FigureBackAt=-1,FigureBackClock=-1;int32 FigureBackNight=0,FigureBackUsedNight=0;
+ FVector FigureBackFrom=FVector::ZeroVector;FString FigureBackBody,FigureBackTitle,FigureBackPlace;
+ void StepFigureBack(); // its due time and the night's rules (FS47Glimpses::BackDue), from Step
+ bool BeginFigureBack();
  void StepCar(double Dt);
  // CLOSE-ENCOUNTERS-20261118 (CE-5): the flashlight's flashes at lights over a place (not saved: a pattern is seconds long), and the
  // lights' answer, blinked back (SignalBack: dark and bright steps still to come, at SignalNext, main's seconds).
