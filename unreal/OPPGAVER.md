@@ -2,6 +2,7 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+- 30. november 2026 23:05 til 1. desember 10:00 · Claude · Nattskift: skrekkanalyse (flere aliens, foto og sniking), deretter TODO og rydding av gjorte punkter. Hovedkopien på `codex/ufo-historie-runde11-20261128` brukes til flettegaten; skriving i `~/scratch-bm/wt-loopc` og andre flettede worktrees (grensen på sju). Ingen pakking før Tom sier ja.
 - 29. november 2026 · Codex · TOM-1127-22 i hovedkopien på `codex/ufo-historie-runde11-20261128`. Første del av nattryggraden levert lokalt som 0.9.232. Første natt og månedsprøven besto. D231 er tilbakeføringspakken. Bygge- og testvinduet er frigitt.
 - Ved levering av d232 ble de sju verifiserte, genererte pakkefilene i d229 avviklet (8,24 GB summert filstørrelse). Kvitteringene, d230, d231 og d232 ble beholdt. Målt ledig plass etterpå var 116 GB. Hovedkopien ble brukt gjennom hele runden.
 
