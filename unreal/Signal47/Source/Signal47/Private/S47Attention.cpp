@@ -965,8 +965,8 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  // LOOP-ATTN-20261124 (s47.loop.WeekAttention): week 1 falls and starts as before; then the desk player's card a night climbs the ladder.
  {
   Check(FMath::IsNearlyEqual(Fall(80,86400.,5.),75.)&&Fall(80,86400.,-3.)==80.&&Fall(80,86400.,FallPerDay)==Fall(80,86400.)&&FallPerDayOn(0)==FallPerDay&&FloorOn(0)==0.
-   &&[]{bool B=true;for(int32 N=1;N<=7;++N)B&=FallPerDayOn(N)==FallPerDay&&FloorOn(N)==0.;return B;}(),
-   TEXT("WEEK-ATTENTION: week 1 falls FallPerDay a day from nothing, whatever the switch"));
+   &&[]{bool B=true;for(int32 N=1;N<=7;++N)B&=FallPerDayOn(N)==FallPerDay&&FloorOn(N)==S47WeekCurve::HorrorFloorWith(S47WeekCurve::HorrorFloor(),N,0.)&&(N>=5||FloorOn(N)==0.);return B;}(),
+   TEXT("WEEK-ATTENTION: week 1 falls FallPerDay a day from nothing, whatever the switch (HORROR-MORE-20261130: from night 5 from s47.horror.AttentionFloor's 18 when it is on)"));
   // A game at the desk: Gain a night (ten: one strange card recorded again), a day's fall at the week's rate, the night from the floor,
   // a visit's level spent as a held visit (AfterVisit) and at most one in two nights (VisitMay).
   struct FRun{int32 Warn2=0,Sab=0,Visit=0,TopW1=0;double W1[8]={};};

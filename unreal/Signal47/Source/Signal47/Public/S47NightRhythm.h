@@ -36,8 +36,14 @@ struct SIGNAL47_API FS47NightRhythm
  // relay reserve; never two running, never the first day. The hour is its own draw, from ten until four.
  static bool FaultDay(int32 Seed,int32 Day,bool bReserve){return RawFault(Seed,Day,bReserve)&&!RawFault(Seed,Day-1,bReserve);}
  static double FaultHour(int32 Seed,int32 Day){return 10.+6.*Roll(Seed,Day,0x48524c59u);}
+ // The share of nights the seed's roll makes calm (before the never-two-running rule): .3 falling to .15; HORROR-MORE-20261130
+ // (s47.horror.Calm 1, Tom 30 Nov: too boring) .15 falling to .10. Pure with bFewer; QuietShare reads the switch.
+ static double QuietShareWith(bool bFewer,int32 Night){return bFewer?FMath::Lerp(.15,.10,Growth(Night)):FMath::Lerp(.3,.15,Growth(Night));}
+ static bool FewerCalm();
+ static double QuietShare(int32 Night){return QuietShareWith(FewerCalm(),Night);}
+ static bool RawQuietWith(bool bFewer,int32 Seed,int32 Night){return Night>=3&&Roll(Seed,Night,0x51554945u)<float(QuietShareWith(bFewer,Night));}
  static bool SelfTest(TArray<FString>& Lines);
 private:
- static bool RawQuiet(int32 Seed,int32 Night){return Night>=3&&Roll(Seed,Night,0x51554945u)<float(FMath::Lerp(.3,.15,Growth(Night)));}
+ static bool RawQuiet(int32 Seed,int32 Night){return RawQuietWith(FewerCalm(),Seed,Night);}
  static bool RawFault(int32 Seed,int32 Day,bool bReserve){return Day>=2&&Roll(Seed,Day,0x4641554cu)<(bReserve?.18f:.42f);}
 };

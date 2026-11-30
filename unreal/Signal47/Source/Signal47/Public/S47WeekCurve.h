@@ -72,6 +72,15 @@ namespace S47WeekCurve
  // with bOn; the others read the switch.
  SIGNAL47_API double AttentionFallWith(bool bOn,int32 Night,double Usual);
  SIGNAL47_API double AttentionFloorWith(bool bOn,int32 Night);
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor 1; Tom 30 Nov: too boring, more aliens): the floor at least HorrorFloorW1 from
+ // night HorrorFloorFrom in week 1 and HorrorFloorW2 in week 2 (Was: the week floor above), so FS47Attention reaches S47AlienInPlay's
+ // ObserveAt (18) and their brain can come; its own gates stand (night 5, 22:00 to 05:30, NearContactMay). Weeks 3 and 4 as Was (note:
+ // week 3's floor 22 is under week 2's 25). AttentionFloor folds it in. Pure with bOn.
+ inline constexpr int32 HorrorFloorFrom=5;inline constexpr double HorrorFloorW1=18.,HorrorFloorW2=25.;
+ SIGNAL47_API double HorrorFloorWith(bool bOn,int32 Night,double Was);
+ SIGNAL47_API bool HorrorFloor();
+ // HORROR-MORE-20261130 (s47.horror.Lull 1): week 1's lull fill after 50 minutes (was 75) and week 2's (Week2Lull) on; in LullMinutesFor/LullMaxFor.
+ SIGNAL47_API bool HorrorLull();
  SIGNAL47_API double AttentionFallPerDay(int32 Night,double Usual);
  SIGNAL47_API double AttentionFloor(int32 Night);
  SIGNAL47_API bool Gates();
