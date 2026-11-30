@@ -27,6 +27,7 @@
 #include "S47Flashlight.h"
 #include "SS47ScreenView.h"
 #include "S47Ladders.h"
+#include "HAL/IConsoleManager.h"
 
 using namespace S47Three;
 
@@ -596,6 +597,12 @@ void AS47Walker::Tick(float DeltaSeconds)
 	}
 }
 
+namespace S47SneakLocal
+{
+	TAutoConsoleVariable<int32> CvStare(TEXT("s47.sneak.Stare"), 1, TEXT("Sneaking (PHOTO-SNEAK-20261130): 1 crouched with the lamp off, the figure on the open ground stands 2 s of being seen (0.6), a small one at a window stands 2 s of being looked at (1.15), is not sent off by the long lens and stays up to 24 s (12); 0 as before."));
+}
+bool S47Sneak::StareOn() { return S47SneakLocal::CvStare.GetValueOnAnyThread() != 0; }
+
 bool S47Sneak::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
@@ -624,6 +631,16 @@ bool S47Sneak::SelfTest(TArray<FString>& Lines)
 			TEXT("the figure on the open ground waits about twice as long for a player low with the lamp off; standing or lit, as before"));
 		Check(FigureWait(Waits, 1, false) < 300.0 - 20.0, TEXT("low and dark it still comes in the end: all its waits stay inside its 300 s"));
 	}
+	// PHOTO-SNEAK-20261130 (2): s47.sneak.Stare
+	Check(StareOn(), TEXT("PHOTO-SNEAK: s47.sneak.Stare is 1 as shipped (Tom 30 Nov)"));
+	Check(LowAndDark(1, false) && !LowAndDark(1, true) && !LowAndDark(0.3, false) && LowAndDark(2, false) && !LowAndDark(std::numeric_limits<double>::quiet_NaN(), false),
+		TEXT("PHOTO-SNEAK (2): low and dark is crouched (or hidden) with the lamp off"));
+	Check(FigureLookFor(1, false, true) == StareSeconds && StareSeconds == 2.0 && FigureLookFor(1, true, true) == 0.6 && FigureLookFor(0, false, true) == 0.6 && FigureLookFor(1, false, false) == 0.6,
+		TEXT("PHOTO-SNEAK (2): the figure on the open ground stands 2 s of being seen low and dark (Stare 1); standing, lit, or Stare 0, 0.6 s as before"));
+	Check(GlimpseLookFor(1, false, true) == 2.0 && GlimpseLookFor(1, false, false) == 1.15 && GlimpseLookFor(0, false, true) == 1.15
+		&& !ZoomScares(1, false, true) && ZoomScares(1, false, false) && ZoomScares(1, true, true) && ZoomScares(0, false, true)
+		&& GlimpseCapFor(1, false, true) == 24.0 && GlimpseCapFor(1, false, false) == 12.0 && GlimpseCapFor(0, false, true) == 12.0,
+		TEXT("PHOTO-SNEAK (2): a small one at a window, low and dark: 2 s of being looked at, the long lens does not send it off, up to 24 s; otherwise 1.15 s, the lens, 12 s as before"));
 	Check(EyeDrop > 0.4 && EyeDrop < 0.8 && Pace > 0.3 && Pace < 0.8 && StepGain > 0.1 && StepGain < 0.6 && StepEvery < 0.8,
 		TEXT("low: the eye about sixty centimetres down, half pace, softer and shorter steps"));
 	return bOk;

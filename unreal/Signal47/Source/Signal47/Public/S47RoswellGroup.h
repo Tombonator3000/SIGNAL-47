@@ -73,6 +73,13 @@ public:
  int32 NightCount=0;
  // ALIEN-GOALS-20261124 (review): the night one of them last showed itself away from the town's four places (saved, "showNight").
  int32 ShowNight=0;
+ // PHOTO-SNEAK-20261130 (4, s47.photo.SecondLook): a new night (FS47Glimpses::Reset) forgets a second look still waiting; Clear keeps it.
+ void ForgetSecondLook();
+ // Pure (PHOTO-SNEAK-20261130): a natural one's time out here runs at this pace (half low and dark: its stay twice as long); a place
+ // within BackApartM of where the seen one was is not the second look's.
+ static constexpr double BackApartM=6;
+ static double LifePace(bool bLowDark){return bLowDark?.5:1.;}
+ static bool BackTooNear(const FVector& Place,const FVector& Was){return FVector2D::Distance(FVector2D(Place.X,Place.Z),FVector2D(Was.X,Was.Z))<BackApartM;}
 private:
  struct FImpl;
  TUniquePtr<FImpl> P;

@@ -14,6 +14,7 @@
 #include "S47SkyVisitors.h"
 #include "S47OrbPhoto.h"
 #include "S47PhotoOwn.h"
+#include "S47CameraKit.h"
 #include "HAL/IConsoleManager.h"
 
 // PHOTO-LOOP-20261122 (S47PhotoLoop.h): the four settings and the pure rules behind them. The world's side is where each was woven in:
@@ -28,6 +29,8 @@ namespace
  TAutoConsoleVariable<int32> CvNarrowAfterMiss(TEXT("s47.photo.NarrowAfterMiss"),1,TEXT("Bearings: 1 after two trips into a circle that brought nothing back, the next bearing given is a step narrower (a called-in one never under 15 degrees), and the slip says so; 0 as before."));
  TAutoConsoleVariable<int32> CvPhotoGrade(TEXT("s47.photo.Grade"),1,TEXT("Photographs (PHOTO-GRADE-20261124): 1 each frame with a recorded subject is graded at the shutter (near, centred, watching, coming at the last moment, a landmark with it, a still hand) and the grade, FAINT, FAIR, CLEAR or CLOSE, is on the back of the developed print; it multiplies the claim's pay (x0.75 to x1.6) and Dr. Ward reads it. 0 no grade, as before."));
  double GPhotoHand=0; // the hand at the shutter, smoothed (NoteHand)
+ TAutoConsoleVariable<int32> CvUnseenGrade(TEXT("s47.photo.UnseenGrade"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a frame of a subject within 30 m that was not watching or coming grades 2 points higher, and watching counts 0 and coming 1: the close frame nobody noticed grades best; 0 the grade's points as before."));
+ TAutoConsoleVariable<int32> CvFlashClose(TEXT("s47.photo.FlashClose"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a flash frame of a subject within the flash's 16 m grades at least CLOSE (the flash still gives the player away and starts the hunt); 0 as before."));
  TAutoConsoleVariable<int32> CvDriveOut(TEXT("s47.photo.DriveOut"),1,TEXT("Night: 1 once in four nights from night 3, two lights backing a stock trailer to a far gate, called in on the CB or by Dale: a circle on the map, harmless, a photo chance; 0 none."));
 
  // The mended branches' ladder (FS47Places::SpreadFor 0 to 4), widest first.
@@ -220,14 +223,25 @@ FString MapSaid(const FString& MapKey){return FString::Printf(TEXT("On your map:
 // ---------------------------------------------------------------- self-test
 // ---------------------------------------------------------------- (e) PHOTO-GRADE-20261124
 bool Grade(){return CvPhotoGrade.GetValueOnAnyThread()!=0;}
-int32 GradePoints(const FGradeIn& In)
+bool UnseenGrade(){return CvUnseenGrade.GetValueOnAnyThread()!=0;}
+bool FlashClose(){return CvFlashClose.GetValueOnAnyThread()!=0;}
+bool Unseen(const FGradeIn& In){return !In.bWatching&&!In.bComing&&In.DistM>=0&&FMath::IsFinite(In.DistM)&&In.DistM<=NearM&&In.Size>=SmallSize;}
+int32 GradePoints(const FGradeIn& In){return GradePointsFor(In,UnseenGrade());}
+int32 FlashGradeFor(int32 G,bool bFlash,double DistM,bool bRule)
+{
+ if(!bRule||!bFlash||G<GradeFaint||!(DistM>=0)||!FMath::IsFinite(DistM)||DistM>S47CameraKit::FlashLightM)return G;
+ return FMath::Max(G,GradeClose);
+}
+int32 GradePointsFor(const FGradeIn& In,bool bUnseenRule)
 {
  int32 Near=0;
  if(In.DistM>=0&&FMath::IsFinite(In.DistM))Near=In.DistM<=CloseM?3:In.DistM<=NearM?2:In.DistM<=FarM?1:0;
  else{const double Q=FMath::IsFinite(In.Size)?In.Size:0.;Near=Q>=.30?3:Q>=.15?2:Q>=.06?1:0;}
  if(!(In.Size>=SmallSize))Near=FMath::Min(Near,1); // a speck is a speck however near
  const double Off=FMath::Sqrt(FMath::Square((In.Centre.X-.5)*1.6)+FMath::Square(In.Centre.Y-.5));
- int32 P=Near+(FMath::IsFinite(Off)&&Off<=CentredOff?1:0)+(In.bWatching?1:0)+(In.bComing?2:0)+(In.bLandmark?1:0);
+ int32 P=Near+(FMath::IsFinite(Off)&&Off<=CentredOff?1:0)+(In.bLandmark?1:0);
+ if(bUnseenRule)P+=(In.bComing?1:0)+(Unseen(In)?UnseenPoints:0); // PHOTO-SNEAK-20261130: near and unnoticed is the best frame
+ else P+=(In.bWatching?1:0)+(In.bComing?2:0);
  const double Hand=FMath::IsFinite(In.HandSpeed)?In.HandSpeed:0.;
  P-=Hand>RunHand?2:Hand>WalkHand?1:0;
  return P;
@@ -246,7 +260,7 @@ FString GradeBackLine(int32 G)
  case GradeFaint:return TEXT("On the back, in grease pencil: FAINT. Far off, soft, or off to one side.");
  case GradeFair:return TEXT("On the back, in grease pencil: FAIR. It is there and it can be read.");
  case GradeClear:return TEXT("On the back, in grease pencil: CLEAR. Near enough, held still, square in the frame.");
- case GradeClose:return TEXT("On the back, in grease pencil: CLOSE. Shot near, and at the last moment.");
+ case GradeClose:return UnseenGrade()?TEXT("On the back, in grease pencil: CLOSE. Shot near, every line of it plain."):TEXT("On the back, in grease pencil: CLOSE. Shot near, and at the last moment.");
  default:return FString();
  }
 }
@@ -285,8 +299,10 @@ int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D
   FVector Orb;bool bOrbComing=false;double OrbStart=0;
   if(M->SkyVisitors->AwayPhoto(Orb,bOrbComing,OrbStart)&&FVector::Dist(Orb,*At)<=3.)In.bComing|=bOrbComing;
  }
- const int32 G=GradeOf(In);
- UE_LOG(LogTemp,Display,TEXT("S47: photo grade %s for %s: size %.3f, %.1f m, centre %.2f %.2f, watching %d, coming %d, landmark %d, hand %.1f m/s"),*GradeWord(G),*Shot.Id,In.Size,In.DistM,In.Centre.X,In.Centre.Y,In.bWatching?1:0,In.bComing?1:0,In.bLandmark?1:0,In.HandSpeed);
+ const int32 Graded=GradeOf(In);
+ // PHOTO-SNEAK-20261130 (s47.photo.FlashClose): the flash on a subject within its reach is a CLOSE frame (the hunt it starts is the price)
+ const int32 G=FlashGradeFor(Graded,Shot.bFlash,In.DistM,FlashClose());
+ UE_LOG(LogTemp,Display,TEXT("S47: photo grade %s for %s: size %.3f, %.1f m, centre %.2f %.2f, watching %d, coming %d, unseen %d, landmark %d, hand %.1f m/s, flash %d%s"),*GradeWord(G),*Shot.Id,In.Size,In.DistM,In.Centre.X,In.Centre.Y,In.bWatching?1:0,In.bComing?1:0,UnseenGrade()&&Unseen(In)?1:0,In.bLandmark?1:0,In.HandSpeed,Shot.bFlash?1:0,G!=Graded?TEXT(" (raised by the flash)"):TEXT(""));
  return G;
 }
 
@@ -408,14 +424,29 @@ bool SelfTest(TArray<FString>& Lines)
   FGradeIn Late;Late.Size=.1;Late.DistM=25;Late.bComing=true;Late.bWatching=true;
   FGradeIn LateFar=Late;LateFar.DistM=90;LateFar.Size=.05;
   Check(Grade(),TEXT("(e) s47.photo.Grade is 1 as shipped (Tom 24 Nov)"));
-  Check(GradeOf(Far)==GradeFaint&&GradeOf(Plain)==GradeFair&&GradeOf(Near)==GradeClear&&GradeOf(NearWatched)==GradeClose&&GradeOf(Late)==GradeClose,
-   TEXT("(e) far and off to the side FAINT; a plain frame FAIR; near and centred CLEAR; near with it watching and a landmark, or late, CLOSE"));
+  // (the rules as they were: s47.photo.UnseenGrade 0)
+  Check(GradeOfFor(Far,false)==GradeFaint&&GradeOfFor(Plain,false)==GradeFair&&GradeOfFor(Near,false)==GradeClear&&GradeOfFor(NearWatched,false)==GradeClose&&GradeOfFor(Late,false)==GradeClose,
+   TEXT("(e) far and off to the side FAINT; a plain frame FAIR; near and centred CLEAR; near with it watching and a landmark, or late, CLOSE (UnseenGrade 0)"));
   FGradeIn Safe=Near;Safe.bLandmark=true;
-  Check(GradeOf(Safe)==GradeClear&&GradeOf(LateFar)<=GradeClear,TEXT("(e) CLOSE is never had without the danger: near, centred and a landmark with nothing watching is CLEAR, and a late frame from far is no more"));
+  Check(GradeOfFor(Safe,false)==GradeClear&&GradeOfFor(LateFar,false)<=GradeClear,TEXT("(e) UnseenGrade 0: CLOSE is never had without the danger: near, centred and a landmark with nothing watching is CLEAR, and a late frame from far is no more"));
   FGradeIn Ran=NearWatched;Ran.HandSpeed=4;FGradeIn Walked=Near;Walked.HandSpeed=1.6;FGradeIn Speck=Near;Speck.Size=.02;Speck.DistM=5;
-  Check(GradeOf(Ran)<GradeClose&&GradeOf(Walked)<GradeClear&&GradeOf(Speck)<=GradeFair,TEXT("(e) a frame taken at a run or walking grades lower; a speck in the frame grades low however near"));
+  for(const bool bRule:{false,true})
+   Check(GradeOfFor(Ran,bRule)<GradeClose&&GradeOfFor(Walked,bRule)<GradeOfFor(Near,bRule)&&GradeOfFor(Speck,bRule)<=GradeFair,
+    FString::Printf(TEXT("(e) a frame taken at a run or walking grades lower; a speck in the frame grades low however near (UnseenGrade %d)"),bRule?1:0));
   FGradeIn Zoom;Zoom.Size=.32;Zoom.Centre=FVector2D(.5,.5); // no distance known: the size in the frame stands for it
-  Check(GradePoints(Zoom)==4&&GradeOf(Zoom)==GradeClear,TEXT("(e) without a distance the size in the frame grades nearness"));
+  Check(GradePointsFor(Zoom,false)==4&&GradePointsFor(Zoom,true)==4&&GradeOfFor(Zoom,true)==GradeClear,TEXT("(e) without a distance the size in the frame grades nearness, and is never counted unseen (the long lens is no way round it)"));
+  // PHOTO-SNEAK-20261130 (1): near and unnoticed grades best
+  Check(UnseenGrade()&&FlashClose(),TEXT("PHOTO-SNEAK: s47.photo.UnseenGrade and FlashClose are 1 as shipped (Tom 30 Nov)"));
+  Check(Unseen(Near)&&!Unseen(NearWatched)&&!Unseen(Late)&&!Unseen(Plain)&&!Unseen(Zoom)&&!Unseen(Speck),TEXT("PHOTO-SNEAK (1): unseen is a placed subject within 30 m, not watching, not coming, not a speck"));
+  Check(GradeOfFor(Near,true)==GradeClose&&GradeOfFor(Safe,true)==GradeClose&&GradeOfFor(NearWatched,true)==GradeClear&&GradeOfFor(Late,true)==GradeClear&&GradeOfFor(LateFar,true)==GradeFair
+   &&GradeOfFor(Far,true)==GradeFaint&&GradeOfFor(Plain,true)==GradeFair&&GradeOfFor(Near,true)>GradeOfFor(NearWatched,true),
+   TEXT("PHOTO-SNEAK (1): with UnseenGrade 1 a near, centred frame nobody noticed is CLOSE; the same frame with it watching is CLEAR, a late one CLEAR, a late one from far FAIR"));
+  Check(GradeOf(Near)==GradeOfFor(Near,UnseenGrade())&&GradePoints(NearWatched)==GradePointsFor(NearWatched,UnseenGrade()),TEXT("PHOTO-SNEAK (1): the game's grade is the rule its switch names"));
+  // PHOTO-SNEAK-20261130 (3): the flash on a near subject
+  Check(FlashGradeFor(GradeFair,true,10,true)==GradeClose&&FlashGradeFor(GradeFaint,true,S47CameraKit::FlashLightM,true)==GradeClose&&FlashGradeFor(GradeClose,true,5,true)==GradeClose
+   &&FlashGradeFor(GradeFair,true,S47CameraKit::FlashLightM+.5,true)==GradeFair&&FlashGradeFor(GradeFair,false,10,true)==GradeFair&&FlashGradeFor(GradeFair,true,-1,true)==GradeFair
+   &&FlashGradeFor(GradeNone,true,10,true)==GradeNone&&FlashGradeFor(GradeFair,true,10,false)==GradeFair,
+   TEXT("PHOTO-SNEAK (3): with FlashClose 1 a flash frame of a subject within 16 m grades at least CLOSE; beyond the flash, without it, unplaced or ungraded, as before; FlashClose 0 as before"));
   Check(GradedPay(20,GradeFaint)==15&&GradedPay(20,GradeFair)==20&&GradedPay(20,GradeClear)==25&&GradedPay(20,GradeClose)==32&&GradedPay(20,GradeNone)==20&&GradedPay(1,GradeFaint)==1&&GradedPay(0,GradeClose)==0,
    TEXT("(e) the grade multiplies the claim's pay x0.75, x1, x1.25, x1.6; an ungraded (older) frame pays as before; never under $1"));
   bool bWords=true;TArray<FString> Said;

@@ -583,6 +583,7 @@ FS47GlimpsesIn US47Night::GlimpseIn(bool bOk) const
 	if (Tr && bRoad) G.Truck = FS47GlimpsesIn::FTruck{ Tr->Position, G.Cam.Forward };
 	G.bFlashlight = Flashlight->bOn;
 	G.Zoom = M->ZoomK; // (the closer look, main.ts zoomK: S47Phones.cpp)
+	G.Lowness = M->Player ? M->Player->Sneak() : 0.; // PHOTO-SNEAK-20261130 (S47Sneak::LowAndDark)
 	return G;
 }
 
