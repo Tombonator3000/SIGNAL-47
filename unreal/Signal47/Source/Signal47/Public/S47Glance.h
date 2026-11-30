@@ -83,6 +83,8 @@ public:
  // from where the player is (cue only). The result is what was given (None when refused or when the camera would not start).
  ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true);
  const S47Glance::FBook& Book() const{return Bk;}
+ // A new game or a Continue (FS47FreeformSession::Begin): nothing taught, no takes tonight.
+ void Reset(){Bk=S47Glance::FBook();}
  // The game's glance holds the view now (S47Glance::Taking on the one glance, the real clock): the looked-at timers of figure_near, the
  // peek at a window or a door edge and the small ones' glimpse do not advance (GLANCE-20261130, the coordinator's fix: the forced look
  // must not count as the player looking). False with s47.cam.Glance 0 or before any take.

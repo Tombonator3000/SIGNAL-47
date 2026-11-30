@@ -61,13 +61,17 @@ bool FS47CameraMoment::Start(const FS47CameraSnap& S,FString& Why)
  if(M->Flow&&!M->Flow->bCameraMoments){Why=TEXT("Camera moments is off");return false;}
  // (one left live while the cab or a screen held the camera, or with its layer taken off the walker, is over)
  if(bLive&&(W->bCameraHeld||!W->ViewLayer))Stop();
+ if(bLive&&W->ViewLayerOwner!=this){bLive=false;Hooked.Reset();} // (GLANCE-20261130: another took the layer over: ours is over)
  if(W->bCameraHeld){Why=TEXT("the camera is held by something else");return false;}
  if(bLive){Why=TEXT("one is on");return false;}
+ // GLANCE-20261130: a layer of someone else's (an abduction's, a dev toy's) is never replaced by a snap
+ if(W->ViewLayer&&W->ViewLayerOwner!=this){Why=TEXT("the view is layered by something else");return false;}
  if(!Sane(S)){Why=TEXT("outside the limits");return false;}
  Fov0=W->Fov;
  Snap=M->Flow&&!M->Flow->bHeadMotion?Reduced(S,Fov0):S;
  T=0;bShaken=false;bLive=true;Hooked=W;
  const TWeakPtr<FS47CameraMoment> Wk=AsShared();
+ W->ViewLayerOwner=this;
  W->ViewLayer=[Wk](double Dt,double& Yaw,double& Pitch,float& FovK)
  {
   const TSharedPtr<FS47CameraMoment> Self=Wk.Pin();
@@ -79,7 +83,8 @@ bool FS47CameraMoment::Start(const FS47CameraSnap& S,FString& Why)
 
 void FS47CameraMoment::Stop()
 {
- if(AS47Walker* W=Hooked.Get())W->ViewLayer=nullptr;
+ // GLANCE-20261130: only a layer that is still ours (an abduction or another may have put its own over it)
+ if(AS47Walker* W=Hooked.Get();W&&W->ViewLayerOwner==this){W->ViewLayer=nullptr;W->ViewLayerOwner=nullptr;}
  Hooked.Reset();
  bLive=false;
 }

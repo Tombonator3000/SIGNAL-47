@@ -72,6 +72,9 @@ public:
 	// it (yaw, pitch, radians), it may turn what is rendered and scale the field of view (FovK times Fov) and return true. The
 	// player keeps walking, looking and picking underneath; false, or unset, is the view as it is. Not asked while CameraOverride holds.
 	TFunction<bool(double Dt, double& Yaw, double& Pitch, float& FovK)> ViewLayer;
+	// GLANCE-20261130: who set ViewLayer (an identity only, never dereferenced; null: nobody said). Whoever sets the layer sets this and
+	// gives back both; a layer is cleared only by its owner (FS47CameraMoment::Stop), so an abduction's layer is never taken off by a snap.
+	const void* ViewLayerOwner = nullptr;
 
 	FVector EyeUE() const;
 	FVector ForwardUE() const;

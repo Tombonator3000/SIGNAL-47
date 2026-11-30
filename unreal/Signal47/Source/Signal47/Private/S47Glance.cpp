@@ -112,7 +112,8 @@ ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const
  In.bDriving=Main->World&&Main->World->bDriving;
  In.bMenu=Main->bPausedByMenu||Main->ModalOpen()||(Main->Freeform&&Main->Freeform->Held());
  In.bDialogue=Main->FieldRadio&&Main->FieldRadio->DaleSpeaking();
- In.bHeld=Main->Player->bCameraHeld||bool(Main->Player->ViewLayer);
+ // (a layer someone else owns, or a moment on, and FS47CameraMoment::Start refuses: nothing is counted)
+ In.bHeld=Main->Player->bCameraHeld||(bool(Main->Player->ViewLayer)&&Main->Player->ViewLayerOwner==nullptr);
  In.bInSight=bInSight;
  static const FString TurnId(TEXT("array_turn"));
  In.bMustFeel=Kind==ES47GlanceKind::ArrayTurn&&S47Tension::MustFeel(TurnId);
