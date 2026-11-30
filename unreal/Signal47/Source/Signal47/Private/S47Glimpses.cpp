@@ -348,7 +348,7 @@ void FS47Glimpses::SetVisible(bool bOn)
 
 void FS47Glimpses::Hide() { SetVisible(false); Up.Reset(); }
 
-void FS47Glimpses::Reset() { if (Group) { Group->Clear(); Group->NightCount=0; Group->ShowNight=0; } Hide(); Count = 0; Wait = Rnd(120, 300); bLookedAt = bBackUsed = bBackPending = false; LeftId.Reset(); }
+void FS47Glimpses::Reset() { if (Group) { Group->Clear(); Group->NightCount=0; Group->ShowNight=0; Group->bBackUsed=false; } Hide(); Count = 0; Wait = Rnd(120, 300); bLookedAt = bBackUsed = bBackPending = false; LeftId.Reset(); }
 
 bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 {
@@ -415,6 +415,10 @@ bool FS47Glimpses::SelfTest(TArray<FString>& Lines)
 		bOk2 &= !BackDue(160, 150, 70000, 79000, 5, 5, bLapsed) && bLapsed;    // the clock went back (a Continue)
 		bOk2 &= !BackDue(160, -1, 80030, 79000, 5, 5, bLapsed) && bLapsed;     // none set
 		Check(bOk2, TEXT("PHOTO-SNEAK (4): the figure on the open ground's second look is due at its time, waits before it, and lapses a minute after, on another night or a clock gone back"));
+		// (the live small ones, FS47RoswellGroup: the same wait, at another place, half-pace time low and dark)
+		Check(FS47RoswellGroup::BackTooNear(FVector(1,0,1),FVector(4,3,4)) && !FS47RoswellGroup::BackTooNear(FVector(1,0,1),FVector(9,0,1))
+			&& FS47RoswellGroup::LifePace(false)==1. && FS47RoswellGroup::LifePace(true)==.5,
+			TEXT("PHOTO-SNEAK (2, 4): a live small one's second look comes out 6 m or more from where the seen one was; low and dark its time out runs at half pace"));
 	}
 	{
 		// PHOTO-SNEAK-20261130 (2): crouched with the lamp off it stands a longer look and the long lens, and stays longer

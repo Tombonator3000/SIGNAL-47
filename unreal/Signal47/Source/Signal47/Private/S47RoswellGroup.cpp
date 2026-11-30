@@ -23,6 +23,7 @@
 #include "S47Weather.h"
 #include "S47WorldLife.h"
 #include "S47Sky.h"
+#include "S47Sneak.h"
 #include "S47Stare.h"
 #include "S47VisitShape.h"
 #include "S47Observe.h"
@@ -50,6 +51,7 @@ struct FS47RoswellGroup::FImpl
   int32 Id=0,Contacts=0,LoggedFreezes=0,LoggedUnsticks=0,LoggedTurnBacks=0,LoggedDoorReplans=0;
   FString StepWhy; // SARO-RAMP-20261126: why its last refused step was refused (FS47RoswellWorld::StepWhy), for the doorway line
   bool bActive=false,bRoof=false,bNatural=false;
+  bool bWasSeen=false; FVector StartAt=FVector::ZeroVector; // PHOTO-SNEAK-20261130 (4): looked at while drawn; where it came out
   TWeakObjectPtr<USceneComponent> Root;
   FS47TripoCreature OwnedBody; FS47TripoCreature* Body=nullptr;
   FS47RoswellBrain Brain; FS47RoswellMotion Motion; FS47RoswellAudio Foley;
@@ -73,6 +75,8 @@ struct FS47RoswellGroup::FImpl
  bool bShaped=false;
  S47J::FObj PendingRestore;
  double Wait=120+FMath::FRand()*180;
+ // PHOTO-SNEAK-20261130 (4): the second look's next natural one comes out away from these (where the seen one came out and went)
+ TArray<FVector,TInlineAllocator<2>> BackAvoid;
  int32 Serial=0,PlansThisFrame=0,DecisionTurn=0;
  // PLAY-31-19 (s47.alien.DoorPass2): the doors as they stood last frame, in this scene (empty while it is off)
  TMap<FString,bool> LastDoors; FString LastDoorsArea;
@@ -167,6 +171,7 @@ void FS47RoswellGroup::Clear()
  for (auto& A:P->Actors) P->Hide(*A);
  P->bDev=false; P->bControlled=false; P->bShaped=false; P->bLastPlayer=false; P->PendingRestore.Reset(); P->Wait=120+FMath::FRand()*180;
  P->HoldLook.Reset(); P->HoldBack=0; P->bHoldHeard=false; P->HoldId=INDEX_NONE;
+ P->BackAvoid.Reset();
 }
 void FS47RoswellGroup::SetAttention(const TOptional<FVector>& Look,double Back,bool bHeard,int32 OnlyId){P->HoldLook=Look;P->HoldBack=Back;P->bHoldHeard=bHeard;P->HoldId=OnlyId;}
 void FS47RoswellGroup::SetMode(FS47RoswellBrain::EMode Mode,double SearchFor,double SearchRadius)
@@ -203,6 +208,9 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
     Places.Add({TEXT("developer"),At,false,false,false});
   }
  }
+ // PHOTO-SNEAK-20261130 (4): a second look comes out at another place than the seen one's
+ if (bNatural && !P->BackAvoid.IsEmpty())
+  Places.RemoveAll([&](const FS47RoswellWorld::FPoint& Pt){for (const FVector& Av:P->BackAvoid) if (FS47RoswellGroup::BackTooNear(Pt.Pos,Av)) return true; return false;});
  if (bRoof) UE_LOG(LogTemp,Display,TEXT("S47: Roswell supported roof candidates=%d"),Places.Num());
  int32 Spawned=0;
  if (bControlled) UE_LOG(LogTemp,Display,TEXT("S47: Roswell controlled spawn in %s: %d places round %s"),*P->Scene,Places.Num(),*Feet.ToCompactString());
@@ -219,11 +227,12 @@ int32 FS47RoswellGroup::Spawn(int32 Count,FS47RoswellBrain::EMode Mode,bool bRoo
   auto* A=P->Slot(); if (!A || !A->Body || !A->Body->Ready()) break;
   A->Id=++P->Serial; A->bActive=true; A->bRoof=bRoof; A->bNatural=bNatural;
   A->Contacts=0; A->Refresh=0; A->Life=bControlled?120:90+FMath::FRand()*90; A->Leave=S47VisitShape::FLeave(); A->LoggedUnsticks=A->LoggedTurnBacks=A->LoggedDoorReplans=0;
-  A->Motion.Reset(); A->Foley.Reset();
+  A->Motion.Reset(); A->Foley.Reset(); A->bWasSeen=false; A->StartAt=Place.Pos;
   A->Brain.Start(bNatural?FS47RoswellBrain::EMode::Curious:Mode,Place.Pos,
    FMath::Atan2(Feet.X-Place.Pos.X,Feet.Z-Place.Pos.Z),A->Id*491+317);
   ++Spawned; if (bNatural) ++NightCount;
  }
+ if (bNatural && Spawned>0) P->BackAvoid.Reset();
  return Spawned;
 }
 void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
@@ -456,7 +465,9 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
   // and is taken away once off the player's screen, not only once out of every line of sight (an open yard has no such place).
   if (!Held)
   {
-   if (A.bNatural && !A.Leave.bLeaving) A.Life-=FMath::Min(Dt,.25);
+   // PHOTO-SNEAK-20261130: seen while drawn (its second look's due), and low and dark its time out here runs at half pace (s47.sneak.Stare)
+   A.bWasSeen|=A.Brain.bPlayerSeesMe && A.Body && A.Body->Rendered();
+   if (A.bNatural && !A.Leave.bLeaving) A.Life-=FMath::Min(Dt,.25)*LifePace(S47Sneak::StareOn() && S47Sneak::LowAndDark(M->Player->Sneak(),Input.bFlashlight));
    const bool bShapedBody=!A.bNatural && P->bControlled && P->bShaped && A.Brain.Mode==FS47RoswellBrain::EMode::Curious;
    const bool bBegin=(A.bNatural && A.Life<=0) || S47VisitShape::ShouldLeave(bShapedBody,A.Brain.State==FS47RoswellBrain::EState::Flee,A.Brain.Age);
    bool bClear=false,bOnScreen=false;
@@ -475,6 +486,14 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
     }
     case S47VisitShape::EStep::Gone:
      UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d gone (%s, %.0f s leaving)"),A.Id,!bOnScreen?(bClear?TEXT("off the screen"):TEXT("behind cover")):TEXT("leaving too long"),A.Leave.Age);
+     // PHOTO-SNEAK-20261130 (4, s47.photo.SecondLook): a shy one that was seen comes back once a night, soon, at another place (its
+     // group's own rules for a natural one still ask: one out at a time, at most eight, the night's curve)
+     if (A.bNatural && A.bWasSeen && !bBackUsed && FS47Glimpses::SecondLook() && !P->bDev && !P->bControlled)
+     {
+      bBackUsed=true; P->Wait=FS47Glimpses::WaitAfter(true,false,true,FMath::FRand(),P->Wait);
+      P->BackAvoid.Reset(); P->BackAvoid.Add(A.StartAt); P->BackAvoid.Add(A.Brain.Pos);
+      UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d was seen: a second look in %.0f s, away from where it was"),A.Id,P->Wait);
+     }
      P->Hide(A);
      break;
     default:

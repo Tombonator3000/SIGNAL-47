@@ -319,7 +319,7 @@ FString FS47TrailCamera::DaleWord(const FString& Place,double FrameClock)
 {
  const int32 Hour=FMath::IsFinite(FrameClock)&&FrameClock>=0?int32(FMath::Fmod(FrameClock,86400.)/3600.)%24:0;
  const FString Where=Place.IsEmpty()?FString(TEXT("out there")):TEXT("out at ")+Place;
- return FString::Printf(TEXT("Your trail camera %s went off last night, a little after %02d:00. I saw the flash. That was no coyote. Go pull the roll. Over."),*Where,Hour);
+ return FString::Printf(TEXT("Your trail camera %s went off last night, a little after %02d:00. I saw the flash. That was no coyote. Go pull the roll. Dale out."),*Where,Hour);
 }
 void FS47TrailCamera::StepWord(double Dt)
 {
@@ -386,7 +386,7 @@ bool FS47TrailCamera::SelfTest(TArray<FString>& Lines)
   const double Frame=2*86400.+2*3600.+20*60.; // 02:20 on the second night
   const FString W=DaleWord(TEXT("the windmill"),Frame),Low=W.ToLower();int32 Dash=INDEX_NONE;
   Check(TrailWord(),TEXT("PHOTO-SNEAK: s47.photo.TrailWord is 1 as shipped (Tom 30 Nov)"));
-  Check(W.Contains(TEXT("out at the windmill"))&&W.Contains(TEXT("02:00"))&&W.Contains(TEXT("roll"))&&!Low.Contains(TEXT("alien"))&&!Low.Contains(TEXT("ufo"))&&!W.FindChar(TCHAR(0x2014),Dash)&&!W.Contains(TEXT("--"))
+  Check(W.Contains(TEXT("out at the windmill"))&&W.Contains(TEXT("02:00"))&&W.Contains(TEXT("roll"))&&W.EndsWith(TEXT("Dale out."))&&!Low.Contains(TEXT("alien"))&&!Low.Contains(TEXT("ufo"))&&!W.FindChar(TCHAR(0x2014),Dash)&&!W.Contains(TEXT("--"))
    &&DaleWord(FString(),Frame).Contains(TEXT("out there")),TEXT("PHOTO-SNEAK (6): Dale's word names the camera's place and the hour, plainly, and not what it was"));
   Check(!WordDue(Frame+600,Frame)&&WordDue(2*86400.+6*3600.+60,Frame)&&WordDue(2*86400.+10*3600.,Frame)&&!WordDue(2*86400.+19*3600.+60,Frame)
    &&WordDue(3*86400.+7*3600.,Frame)&&!WordDue(Frame+WordLapse+1,Frame)&&!WordDue(Frame-10,Frame)&&!WordDue(2*86400.+8*3600.,-1),
