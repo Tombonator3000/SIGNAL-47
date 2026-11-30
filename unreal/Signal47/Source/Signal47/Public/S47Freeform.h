@@ -1564,6 +1564,8 @@ public:
  // restore time with it, so a lockout left by a passage is put back as it was.
  void SetPowerFaultQuietly(bool bFault,double SkyUntil=0){bPowerFault=bFault;SkyFaultUntil=SkyUntil;}
  bool PowerFault() const { return bPowerFault; }
+ // FINALE-20261201: a fault that is on gets the county's restore time (as the sky cut's, SkyFaultUntil, saved); nothing when it is off.
+ void SetPowerFaultUntil(double Until){if(bPowerFault&&Until>0)SkyFaultUntil=Until;}
  bool PowerSagging() const { return PowerSagT>=0; } // M1-POWERFELT-20261122: the lights still sagging before the cut
  // FIX-20261110 (Tom, point 2): what passes over SARO takes the mains with it. Sag seconds of dips and torn screens first (time to
  // get to the standby generator), then the mains are out for Out seconds. A running generator carries the station through it, and

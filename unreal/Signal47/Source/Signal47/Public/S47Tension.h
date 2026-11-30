@@ -202,8 +202,14 @@ namespace S47Tension
  inline constexpr double FinaleLatestH=28.,FinaleSilentFromH=23.,FinaleHoldS=47.;
  // Whether the leaving show may start now (H night hours): the switch off, at SARO out of doors, or from FinaleLatestH.
  SIGNAL47_API bool FinaleMayStart(bool bOn,double H,bool bAtSaroOut);
- // Whether Dale keeps off the walkie on a leaving night (bLeavingNight) at H night hours: from FinaleSilentFromH to dawn (30, 06:00).
- SIGNAL47_API bool FinaleSilent(bool bOn,bool bLeavingNight,double H);
+ // Whether Dale keeps off the walkie at H night hours on Night: the switch and the leaving show (bShowOn) on, night 30 only (never a
+ // later cycle's leaving night), from FinaleSilentFromH to dawn (30, 06:00), and only while the leaving is to come or under way (bOver:
+ // the lights have left and the show is over).
+ SIGNAL47_API bool FinaleSilent(bool bOn,bool bShowOn,int32 Night,bool bOver,double H);
+ // When the county gives the finale's cut back: FinalePowerMin minutes on, never past dawn (06:00) of the night of Clock, and never
+ // sooner than a minute on. The assessment's day (day 30) is before night 30, so it starts with power; day 31 does too.
+ inline constexpr double FinalePowerMin=90.;
+ SIGNAL47_API double FinalePowerBack(double Clock);
  // The seconds the gathered line hangs: FinaleHoldS with both switches, else 0 (the show's own hang).
  SIGNAL47_API double FinaleHold(bool bOn,bool b47);
 

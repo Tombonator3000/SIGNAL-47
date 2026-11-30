@@ -2267,8 +2267,8 @@ void FS47DevFreeform::Stop()
   Menu->Relabel(TEXT("Natural rhythm: ON"),TEXT("Natural rhythm: off"));
   for(const TCHAR* L:SpeedLabels)Menu->Relabel(FString::Printf(TEXT("Speed: %s"),L),TEXT("Speed: x1"));
  }
- bPanelFull=false;
- if(Menu){Menu->Relabel(TEXT("Panel: short"),TEXT("Panel: off"));Menu->Relabel(TEXT("Panel: full"),TEXT("Panel: off"));}
+ bPanelFull=false;bPanelTonight=false; // (TONIGHT-20261201)
+ if(Menu){Menu->Relabel(TEXT("Panel: short"),TEXT("Panel: off"));Menu->Relabel(TEXT("Panel: full"),TEXT("Panel: off"));Menu->Relabel(TEXT("Panel: tonight"),TEXT("Panel: off"));}
  if(M&&M->Rhythm)M->Rhythm->SetWatching(false);
  ShowPanel(false);
 }

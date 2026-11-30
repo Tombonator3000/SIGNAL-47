@@ -1303,7 +1303,9 @@ void FS47SkyVisitors::StepFormation(double Dt)
    // FINALE-20261201 (s47.tension.Finale, FORSLAG 3.4): the leaving waits for the player out at SARO (the yard, the roof) until 04:00
    const bool bFinale = Show == S47AlienAgenda::EShow::Leave && S47Tension::FinaleOn();
    const bool bAtSaroOut = M->World->Area == TEXT("saro") && !FS47FieldRadio::InSaroBuilding(M);
-   const bool bFinaleMay = !bFinale || S47Tension::FinaleMayStart(true, H, bAtSaroOut);
+   // (review 1 Dec: never on top of a scenario or a taking; it waits for them as for the player)
+   const bool bFinaleBusy = bFinale && ((Session->Happenings && Session->Happenings->ScenarioHolds()) || (Session->Taken && Session->Taken->Busy()));
+   const bool bFinaleMay = !bFinale || (!bFinaleBusy && S47Tension::FinaleMayStart(true, H, bAtSaroOut));
    if (!bFinaleMay && FinaleWaitSaid != Night)
    {
     FinaleWaitSaid = Night;
@@ -1322,6 +1324,8 @@ void FS47SkyVisitors::StepFormation(double Dt)
      Formation.ShowHold = S47Tension::FinaleHold(true, S47Tension::Finale47On());
      const bool bCut = !Session->PowerFault();
      Session->SetPowerFault(true);
+     // (review 1 Dec: the county gives it back as after the sky cut, at dawn at the latest; a fault that was out already keeps its own)
+     if (bCut) Session->SetPowerFaultUntil(S47Tension::FinalePowerBack(Session->Clock()));
      M->Web->PointDishes(S47AlienAgenda::LeaveBearing, 30., 6.);
      UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale at %.2f h, player %s; the power %s, the array turns by itself to %03.0f, hang +%.0f s"), Night, H,
       bAtSaroOut ? TEXT("out at SARO") : *FString::Printf(TEXT("in %s"), *M->World->Area), bCut ? TEXT("goes") : TEXT("was out already"), S47AlienAgenda::LeaveBearing, Formation.ShowHold);

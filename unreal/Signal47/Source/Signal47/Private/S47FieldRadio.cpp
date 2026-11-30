@@ -5,6 +5,7 @@
 #include "S47AlienAgenda.h"
 #include "S47NightTiers.h"
 #include "S47Tension.h"
+#include "S47SkyVisitors.h"
 #include "S47GearFlicker.h"
 #include "S47Happenings.h"
 #include "S47FarmSite.h"
@@ -308,9 +309,12 @@ bool FS47FieldRadio::DaleSilent() const
 {
  if(!M||!M->IsFreeform()||!M->Freeform)return false;
  if(M->Freeform->Happenings&&M->Freeform->Happenings->DaleHushedForBig())return true;
- // FINALE-20261201 (s47.tension.Finale): his bench is empty on the crew's leaving night from 23:00 to dawn, as before the big night
+ // FINALE-20261201 (s47.tension.Finale): his bench is empty on night 30 from 23:00 to dawn while the crew's leaving is to come or under
+ // way, as before the big night (only his chatter: HearsDaleNow; the missions' lines go through Message as before)
  const double Clock=M->Freeform->Clock();
- return S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeavingNight(FS47FreeformSession::NightOf(Clock)),S47NightTiers::NightHour(FMath::Fmod(Clock,86400.)/3600.));
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const bool bOver=M->SkyVisitors&&M->SkyVisitors->AgendaLeftNight()==Night&&!M->SkyVisitors->FormationData().bActive;
+ return S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeaveShowOn(),Night,bOver,S47NightTiers::NightHour(FMath::Fmod(Clock,86400.)/3600.));
 }
 bool FS47FieldRadio::Message(const FString& Text,bool bDeskToo)
 {

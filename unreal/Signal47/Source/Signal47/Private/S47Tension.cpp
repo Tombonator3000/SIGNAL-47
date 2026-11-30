@@ -328,9 +328,15 @@ bool S47Tension::FinaleMayStart(bool bOn,double H,bool bAtSaroOut)
 {
  return !bOn||bAtSaroOut||H>=FinaleLatestH;
 }
-bool S47Tension::FinaleSilent(bool bOn,bool bLeavingNight,double H)
+bool S47Tension::FinaleSilent(bool bOn,bool bShowOn,int32 Night,bool bOver,double H)
 {
- return bOn&&bLeavingNight&&H>=FinaleSilentFromH&&H<30.;
+ return bOn&&bShowOn&&Night==30&&!bOver&&H>=FinaleSilentFromH&&H<30.;
+}
+double S47Tension::FinalePowerBack(double Clock)
+{
+ const int32 Night=FMath::Max(1,int32(FMath::FloorToDouble((Clock-8*3600.)/86400.))+1); // (FS47FreeformSession::NightOf)
+ const double Dawn=Night*86400.+6*3600.;
+ return FMath::Max(Clock+60.,FMath::Min(Clock+FinalePowerMin*60.,Dawn));
 }
 double S47Tension::FinaleHold(bool bOn,bool b47)
 {
@@ -555,9 +561,11 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
   TEXT("TRIGGERS: six new conditions; a draw turned away for its place waits as an offer to 05:00 (never shorter than its own window); off or not turned away: its own window"));
  // FINALE-20261201 (slice 7): the leaving waits for the player at SARO until 04:00; Dale silent 23:00 to dawn on the leaving night only
  Check(!FinaleMayStart(true,25.5,false)&&FinaleMayStart(true,25.5,true)&&FinaleMayStart(true,28.,false)&&FinaleMayStart(false,25.5,false)
-  &&FinaleSilent(true,true,23.)&&FinaleSilent(true,true,27.)&&!FinaleSilent(true,true,22.9)&&!FinaleSilent(true,true,30.)&&!FinaleSilent(true,false,25.)&&!FinaleSilent(false,true,25.)
+  &&FinaleSilent(true,true,30,false,23.)&&FinaleSilent(true,true,30,false,27.)&&!FinaleSilent(true,true,30,false,22.9)&&!FinaleSilent(true,true,30,false,30.)&&!FinaleSilent(true,false,30,false,25.)
+  &&!FinaleSilent(false,true,30,false,25.)&&!FinaleSilent(true,true,63,false,25.)&&!FinaleSilent(true,true,91,false,25.)&&!FinaleSilent(true,true,29,false,25.)&&!FinaleSilent(true,true,30,true,25.)
+  &&FinalePowerBack(29*86400.+26*3600.)==29*86400.+26*3600.+FinalePowerMin*60.&&FinalePowerBack(29*86400.+29.5*3600.)==30*86400.+6*3600.&&FinalePowerBack(30*86400.+5.99*3600.)==30*86400.+5.99*3600.+60.
   &&FinaleHold(true,true)==47.&&FinaleHold(true,false)==0.&&FinaleHold(false,true)==0.,
-  TEXT("FINALE: night 30's leaving waits for the player out at SARO, from 04:00 regardless; Dale off the walkie 23:00 to dawn on the leaving night; the 47 s hang only with both switches"));
+  TEXT("FINALE: night 30's leaving waits for the player out at SARO, from 04:00 regardless; Dale off the walkie 23:00 to dawn on night 30 only (not 63, 91) while the leaving is to come or under way; the cut given back 90 min on, at dawn at the latest; the 47 s hang only with both switches"));
  // TONIGHT-20261201 (slice 8): the panel's numbers and the jump
  {
   FMeter Mt;Mt.Begin(12,(12-1)*86400.+19*3600.+600.);

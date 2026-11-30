@@ -220,6 +220,7 @@ public:
  bool StartSelfTurnSign(double Az,double El,bool bIndoors);
  bool SelfTurnSignOn() const { return Sign.bOn; }
  const FS47SkyFormationState& FormationData() const { return Formation; }
+ int32 AgendaLeftNight() const { return LeftNight; } // FINALE-20261201: the night the crew's leaving was shown (saved)
  // What is actually drawn: the registered, visible points' places, in three's metres.
  TArray<FVector> ShownPoints() const;
  // The same points' sprite colours as drawn this frame, for F10's measurements.

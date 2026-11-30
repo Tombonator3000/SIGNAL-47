@@ -4479,6 +4479,7 @@ bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
  const FString Alt=PickRedraw(SwapOrder(Night),Sit,Skip);
  if(Alt.IsEmpty())return false;
  Plan.Remove(Id);Plan.Add(Alt,H);++RedrawCount;TryAt.Remove(Alt);
+ PlaceWaits.Remove(Id);PlaceWaits.Remove(Alt); // TRIGGERS-20261201: the offer went with its draw; the stand-in keeps its own window
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening redraw %s -> %s: %s"),*Id,*Alt,*Why);
  return true;
 }
