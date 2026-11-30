@@ -15,6 +15,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
+#include "S47Glance.h"
 #include "S47HighwayUfo.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -347,7 +348,7 @@ bool FS47IndoorDread::StillHidden(const FS47Cam& Cam,const FCandidate& C) const
 void FS47IndoorDread::StartPeek(const FS47Cam& Cam,const FCandidate& C)
 {
  if(!BuildBody())return;
- Stage=EStage::Up;PeekArea=M->Web->Area();BasePos=C.Feet;Cover=C.Cover;bWindow=C.bIsWindow;bSeen=bDuckSound=false;
+ Stage=EStage::Up;PeekArea=M->Web->Area();BasePos=C.Feet;Cover=C.Cover;bWindow=C.bIsWindow;bSeen=bDuckSound=bGlanced=false;
  Facing=FMath::Atan2(Cam.Pos.X-BasePos.X,Cam.Pos.Z-BasePos.Z);T=Noticed=LeftAt=0;Withdraw=-1;ExposureNow=0;++PeekCount;
  Draw();
  S47Thoughts::Think(M,TEXT("peek")); // D46-5-20261110
@@ -432,9 +433,17 @@ void FS47IndoorDread::StepPeek(double Dt)
   if(!bInView||!bClear||Dist>16||T-LeftAt>9)EndPeek();
   return;
  }
- const bool bLooked=bInView&&Off<18&&bClear;
+ // GLANCE-20261130 (TOM-1127-21, s47.cam.Glance): risen at a window or round a door's edge, in the picture but at its edge and not looked
+ // at yet: the view is taken to the face once (taught the first times; later a small pulse only), and being looked at, it ducks.
+ if(!bGlanced&&Withdraw<0&&T>RiseSeconds&&bInView&&bClear&&Off>=18&&Body.Rendered())
+ {
+  bGlanced=true;
+  FS47Glance::Of(M).Request(Eye,ES47GlanceKind::Peek,bWindow?TEXT("peek at a window"):TEXT("peek round a door edge"));
+ }
+ const bool bGameLook=FS47Glance::Taking(); // GLANCE-20261130: while the game holds the view, its look is not the player's
+ const bool bLooked=bInView&&Off<18&&bClear&&!bGameLook;
  if(T>RiseSeconds&&bLooked){Noticed+=Dt;bSeen|=Body.Rendered();}
- else Noticed=FMath::Max(0.,Noticed-Dt*.4);
+ else Noticed=S47Glance::HoldLook(Noticed,FMath::Max(0.,Noticed-Dt*.4),bGameLook);
  if(Withdraw<0&&(Noticed>1.15||Dist<2||T>PeekMax||(In.bFlashlight&&bLooked&&T>2.5)||!Quiet()))Withdraw=T;
  ExposureNow=Withdraw>=0?1.-PeekEase((T-Withdraw)/DuckSeconds):PeekEase(T/RiseSeconds);
  Draw();

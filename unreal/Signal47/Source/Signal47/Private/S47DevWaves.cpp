@@ -550,6 +550,7 @@ struct FS47DevWaveFx
  bool bPrevAir=false,bLockedBack=false,bPrevValid=false,bTrigger=false,bMagGone=false;
  // ---- what is given back ----
  TFunction<bool(double,double&,double&,float&)> PrevLayer;
+ const void* PrevLayerOwner=nullptr; // GLANCE-20261130: AS47Walker::ViewLayerOwner, given back with the layer
  double PrevMoveScale=1;
  bool bSatSet=false;
  // ---- the crate ----
@@ -2560,7 +2561,7 @@ void FS47DevWaves::BuildGun()
   F.CrateLamp=L;F.Parts.Add(L);
  }
  // What the view does with the kick (and the sights' closer view): a layer on the walker's own, over whatever layer was there.
- F.PrevLayer=W->ViewLayer;
+ F.PrevLayer=W->ViewLayer;F.PrevLayerOwner=W->ViewLayerOwner;W->ViewLayerOwner=&F;
  F.PrevMoveScale=W->MoveScale;
  {
   const TWeakPtr<FS47DevWaveFx> Weak=Fx;
@@ -2599,7 +2600,7 @@ void FS47DevWaves::DropGun()
  FS47DevWaveFx& F=*Fx;
  if(AS47Walker* W=F.Walker.Get())
  {
-  W->ViewLayer=F.PrevLayer;
+  W->ViewLayer=F.PrevLayer;W->ViewLayerOwner=F.PrevLayerOwner;
   W->MoveScale=F.PrevMoveScale;
   if(F.bBot){W->TestMove.Reset();W->bTestRun=false;}
  }

@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47Glance.h"
 #include "S47TextCritic.h"
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
@@ -312,6 +313,7 @@ FS47FreeformSession::~FS47FreeformSession() { Stop(); }
 void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNight)
 {
  Stop();
+ if(M)FS47Glance::Of(M).Reset(); // GLANCE-20261130: each game (new or Continue) is taught the glances again
  S47CameraKit::ForgetFirstVoice(); // LOOP-R10A: a first voice held in another game is not this one's
  AgSeenVisits=AgSeenSabs=-1;AgPullNight=0;bAgCue=false;AgTryT=0;AgLastClock=-1;S47AlienAgenda::SetKeptHere(0); // AGENDA-W3W4-20261125: read again from this game
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));

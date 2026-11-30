@@ -19,6 +19,7 @@ struct FS47CameraSnap
  double Fov=45;                  // the vertical field of view it closes to, degrees (the player's is 70 as made)
  double In=.25,Hold=1.2,Out=.9;  // seconds: the snap toward it, the hold on it, the ease back
  double Shake=0;                 // 0 to 1, the walker's own shake as the snap lands; 0 none
+ bool bNoTurn=false;             // GLANCE-20261130 (S47Glance.h): the field of view only, the look left the player's (the glance's cue)
 };
 
 namespace S47CameraMoment

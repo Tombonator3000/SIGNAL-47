@@ -61,13 +61,17 @@ bool FS47CameraMoment::Start(const FS47CameraSnap& S,FString& Why)
  if(M->Flow&&!M->Flow->bCameraMoments){Why=TEXT("Camera moments is off");return false;}
  // (one left live while the cab or a screen held the camera, or with its layer taken off the walker, is over)
  if(bLive&&(W->bCameraHeld||!W->ViewLayer))Stop();
+ if(bLive&&W->ViewLayerOwner!=this){bLive=false;Hooked.Reset();} // (GLANCE-20261130: another took the layer over: ours is over)
  if(W->bCameraHeld){Why=TEXT("the camera is held by something else");return false;}
  if(bLive){Why=TEXT("one is on");return false;}
+ // GLANCE-20261130: a layer of someone else's (an abduction's, a dev toy's) is never replaced by a snap
+ if(W->ViewLayer&&W->ViewLayerOwner!=this){Why=TEXT("the view is layered by something else");return false;}
  if(!Sane(S)){Why=TEXT("outside the limits");return false;}
  Fov0=W->Fov;
  Snap=M->Flow&&!M->Flow->bHeadMotion?Reduced(S,Fov0):S;
  T=0;bShaken=false;bLive=true;Hooked=W;
  const TWeakPtr<FS47CameraMoment> Wk=AsShared();
+ W->ViewLayerOwner=this;
  W->ViewLayer=[Wk](double Dt,double& Yaw,double& Pitch,float& FovK)
  {
   const TSharedPtr<FS47CameraMoment> Self=Wk.Pin();
@@ -79,7 +83,8 @@ bool FS47CameraMoment::Start(const FS47CameraSnap& S,FString& Why)
 
 void FS47CameraMoment::Stop()
 {
- if(AS47Walker* W=Hooked.Get())W->ViewLayer=nullptr;
+ // GLANCE-20261130: only a layer that is still ours (an abduction or another may have put its own over it)
+ if(AS47Walker* W=Hooked.Get();W&&W->ViewLayerOwner==this){W->ViewLayer=nullptr;W->ViewLayerOwner=nullptr;}
  Hooked.Reset();
  bLive=false;
 }
@@ -94,10 +99,13 @@ bool FS47CameraMoment::Frame(double Dt,double& Yaw,double& Pitch,float& FovK)
  const double K=Curve(T,Snap.In,Snap.Hold,Snap.Out);
  // From the eye where it is (without the bob: it is the look that moves, not the head), to the point.
  const FVector Eye(W->Pos.X,W->FloorY+W->Lift+W->Eye-S47Sneak::EyeDrop*W->CrouchK,W->Pos.Z);
- double ToYaw=Yaw,ToPitch=Pitch;
- LookAt(Eye,Snap.At,ToYaw,ToPitch);
- Yaw=Yaw+Wrap(ToYaw-Yaw)*K;
- Pitch=FMath::Lerp(Pitch,ToPitch,K);
+ if(!Snap.bNoTurn) // GLANCE-20261130: the glance's cue leaves the look alone
+ {
+  double ToYaw=Yaw,ToPitch=Pitch;
+  LookAt(Eye,Snap.At,ToYaw,ToPitch);
+  Yaw=Yaw+Wrap(ToYaw-Yaw)*K;
+  Pitch=FMath::Lerp(Pitch,ToPitch,K);
+ }
  FovK=float(FovAt(Fov0,Snap.Fov,K)/FMath::Max(1.,Fov0));
  // The shake as the snap lands, once (the walker leaves it out with head motion off).
  if(!bShaken&&T>=Snap.In){bShaken=true;if(Snap.Shake>0)W->Shake=FMath::Max(W->Shake,Snap.Shake);}

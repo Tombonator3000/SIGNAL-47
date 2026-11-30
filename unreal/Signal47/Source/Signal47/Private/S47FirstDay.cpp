@@ -4,6 +4,9 @@
 #include "S47Audio.h"
 #include "S47CB.h"
 #include "S47FieldRadio.h"
+#include "S47ArrayShot.h"
+#include "S47Glance.h"
+#include "S47Walker.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47Keys.h"
@@ -590,6 +593,18 @@ void FS47Happenings::TurnFirstArray(bool bFound)
    }
   }
   if(M->Audio&&!FirstDay.bMotors&&!(bFh&&bIn)){M->Audio->StartMotors(TEXT("firstDay"));FirstDay.bMotors=true;FirstDay.MotorsAt=Paced;}
+  // GLANCE-20261130 (TOM-1127-21, s47.cam.Glance): at SARO, a second into the swing, the view is taken to the array (the night's beat);
+  // from inside the building away from the control room's windows only a small pulse (no turn into a wall).
+  if(W->Area()==TEXT("saro"))
+  {
+   const TWeakPtr<uint8> GlanceGuard=Alive;
+   FirstDay.Later.Emplace(Paced+1.,[this,GlanceGuard]
+   {
+    if(!GlanceGuard.IsValid()||!M||!M->Player)return;
+    const bool bSight=!FS47FieldRadio::InSaroBuilding(M)||FS47ArrayShot::InControlRoom(M->Player->Pos);
+    FS47Glance::Of(M).Request(FS47ArrayShot::TARGET,ES47GlanceKind::ArrayTurn,TEXT("the array turns by itself"),bSight);
+   });
+  }
   // SELF-TURN-SIGN-20261124 (s47.array.SelfTurnSign): the dishes turn in sight (PointDish above, all together at 3.5 degrees a second: the
   // array sound's slew and thunk follow them, FS47FreeformWorld::StepArraySound, which hears any dish moving), and a light answers low in
   // the sky on the same bearing; indoors the windows show it and the wall carries its boom. Once.

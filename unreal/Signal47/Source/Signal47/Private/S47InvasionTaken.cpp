@@ -165,7 +165,8 @@ void FS47InvasionTaken::Begin(AS47Walker* W)
  Feet = FVector(W->Pos.X, W->FloorY, W->Pos.Z);
  Plan = PlanAt(0);
  // the view: the eyes are the sequence's now (the look the player had is given back at the end)
- PrevLayer = W->ViewLayer; bLayer = true;
+ PrevLayer = W->ViewLayer; PrevLayerOwner = W->ViewLayerOwner; bLayer = true;
+ W->ViewLayerOwner = this;
  W->ViewLayer = [this](double LayerDt, double& Yaw, double& Pitch, float& FovK)
  {
   if (!bBegun) return PrevLayer ? PrevLayer(LayerDt, Yaw, Pitch, FovK) : false;
@@ -282,10 +283,10 @@ void FS47InvasionTaken::End()
  if (AS47Walker* W = Walker.Get())
  {
   if (bBegun) { W->Eye = Eye0; W->MoveScale = Move0; W->Yaw = Yaw0; W->Pitch = Pitch0; }
-  if (bLayer) W->ViewLayer = PrevLayer;
+  if (bLayer) { W->ViewLayer = PrevLayer; W->ViewLayerOwner = PrevLayerOwner; }
  }
  if (bBegun) UE_LOG(LogS47InvasionTaken, Display, TEXT("S47: INVASION: taken, over (%.1f s, %.1f s behind the card)"), T, After);
- PrevLayer = nullptr; bLayer = false;
+ PrevLayer = nullptr; PrevLayerOwner = nullptr; bLayer = false;
  Walker.Reset(); bBegun = false; bCardSaid = false; T = 0; After = 0;
 }
 
