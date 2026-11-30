@@ -460,7 +460,7 @@ void FS47Happenings::StepHaulroad(double Dt)
    In.bDangerOk=Hw.bRoom;
   }
   else{Hw.RoomIn=0;Hw.RoomSaid=-1;}
-  In.bProvoked=F->Attention&&F->Attention->Score()>=FS47Attention::ProvokedAt;
+  In.bProvoked=F->Attention&&F->Attention->Score()>=FS47Attention::ProvokedAt+FS47Attention::LiveLift(); // HORROR-MORE-20261130: above the raised floor's own part
   // The taking asked only now (each logs a refusal): FS47Taken's gate, and the rhythm's "taken" as FS47Taken::Begin asks it (review 22 Nov:
   // TakeNow from nothing does not): its ground, its rest after a taking or a danger, the night's limit.
   if(Haul.TakeWanted()&&F->Taken)In.bTakeOk=F->Taken->Gate(false)&&(!M->Rhythm||M->Rhythm->Allow(TEXT("taken")));

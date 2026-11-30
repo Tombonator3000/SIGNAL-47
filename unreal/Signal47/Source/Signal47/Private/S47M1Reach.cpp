@@ -242,7 +242,7 @@ void FS47Happenings::StepAmWord()
  if(AmWordNight==Night||LastDays.FindRef(TEXT("am_caller"))==F->Day())return;
  const double* From=Plan.Find(TEXT("am_caller"));
  const double H=HourOfNight(Clock);
- if(!From||H<*From||H>=*From+DrawWindow)return;
+ if(!From||H<*From||H>=*From+DrawWindow())return;
  const uint32 Sit=SituationNow();
  if(!(Sit&Hap::NeedSaro)||!(Sit&Hap::NeedWalkie)||Driving()||FS47FieldRadio::DaleOnAir(M))return;
  // EVENTS-WAIT-20261127 (review): not while a call-through would wait or be let go; its night is not spent on one never said.

@@ -883,6 +883,13 @@ private:
  void LogLapsed();
  // The first stand-in in Order that fits Sit and the rhythm's answer (Why: the verdict's reason for each); empty: none. Pure.
  static FString PickStandIn(const TArray<FString>& Order,uint32 Sit,const TFunctionRef<bool(const FString&)> Skip,const TFunctionRef<FString(const FString&)> Why);
+ // HORROR-MORE-20261130 (s47.horror.StandInPlace 1): StartEvent's own place checks, dry: what each draw's Begin refuses first for WHERE
+ // the player is (driving, at speed, on foot, in the SARO building, the lamp, the CB or walkie), with the same words; empty: the place
+ // fits (the finer ones, a house in sight or open ground, are still the Begin's). FPlaceNow is SituationNow's finer half. Pure.
+ struct FPlaceNow{bool bDrive=false,bSpeed=false,bOutdoors=true,bSaroArea=false,bSaroBuilding=false,bLand=false,bLamp=false,bCb=false,bCall=false,bCounty=false,bRadio1420=false,bBurstVia=false;};
+ static FString PlaceGate(const FString& Id,const FPlaceNow& P);
+ FPlaceNow PlaceNow() const;
+ static bool StandInPlace();
  mutable TSet<FString> LateDrawSaid;
  void CloseTally(int32 NewNight);
  void Refused(const FString& Id,const FString& Why);
@@ -1012,7 +1019,10 @@ private:
  // What nobody saw comes back as talk the next evening (StepSites): when that may next be tried (main's seconds).
  double RumorTry=0;
  // A draw has its window: an hour and a half from its time, then it is gone (or given to one that fits, StepSwap).
- static constexpr double DrawWindow=1.5;
+ // HORROR-MORE-20261130 (s47.horror.DrawWindow 1): three hours, so a draw the player is away from waits for them longer; 0 = 1.5.
+ static constexpr double DrawWindowOld=1.5,DrawWindowLong=3.;
+ static double DrawWindowWith(bool bLong){return bLong?DrawWindowLong:DrawWindowOld;}
+ static double DrawWindow();
  // LEAD-FIX-20261110: hours of the night each draw was held back by a pointed landing sitting on the ground (S47Hap::SitHold), added
  // to its window (Due) so it comes right after instead of losing its night; and the clock when that was last counted (-1: not sitting).
  TMap<FString,double> SitHeld;double SitHeldClock=-1;

@@ -495,7 +495,7 @@ void FS47Happenings::StepPlaceWords()
   if(D.Shape!=EPlaceShape::Heard||FString(D.Id)==TEXT("bay_door"))continue;
   const FString Id=D.Id;
   const double* From=Plan.Find(Id);
-  if(!From||Hn<*From||Hn>=*From+DrawWindow||LastDays.FindRef(Id)==F->Day()||PlaceWordNight.FindRef(Id)==Night)continue;
+  if(!From||Hn<*From||Hn>=*From+DrawWindow()||LastDays.FindRef(Id)==F->Day()||PlaceWordNight.FindRef(Id)==Night)continue;
   const FHear* H=HearOf(Id);const FS47EventPlace* P=F->EventPlaces?F->EventPlaces->Find(D.Place):nullptr;
   if(!H||!P)continue;
   const double Away=bWhere?FVector2D::Distance(FVector2D(P->X,P->Z),FVector2D(Px,Pz)):1e9;

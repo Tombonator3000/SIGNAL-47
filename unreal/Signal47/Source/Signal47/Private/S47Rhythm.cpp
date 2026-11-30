@@ -32,6 +32,7 @@
 #include "S47Web.h"
 #include "S47Weather.h"
 #include "S47World.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -565,10 +566,19 @@ float FS47RhythmData::MoonIn(int32 Day,int32 Assess) const
  const double Mean=Sum/double(B-A+1);
  return Mean>0?float(double(MoonOn(Day))/Mean):1.f;
 }
+// HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 3)
+static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),1,TEXT("HORROR-MORE-20261130 (port 3, Tom 30 Nov: too boring, more aliens): the curve's presence worth in week 1 at least 0.7 (nights 1-4, was 0.35) and 0.8 (nights 5-7, was 0.5), so the figures and lights drawn at the presence level come about twice as often; danger and near as director.json has them. 0 = the file's numbers."),ECVF_Default);
+bool FS47RhythmData::HorrorPresenceOn(){return CVarHorrorPresence.GetValueOnAnyThread()!=0;}
+float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float Was)
+{
+ if(!bOn||R.bFinale||R.FromDay>=PresenceUntil)return Was;
+ return FMath::Max(Was,R.FromDay>=PresenceSecondRow?PresenceW1b:PresenceW1);
+}
 FS47RhythmWeek FS47RhythmData::Week(int32 Day) const
 {
  const int32 Assess=AssessNow();
  FS47RhythmWeek Got=Row(Day,Assess);
+ Got.Presence=HorrorPresenceWith(HorrorPresence<0?HorrorPresenceOn():HorrorPresence>0,Got,Got.Presence); // HORROR-MORE-20261130
  // The moon: a full one brighter and quieter, a new one darker and busier (MOON-20261108), against the other nights of the row (M7),
  // so that the build-up from week to week stands whatever the moon does. How near things come is the week's.
  const float K=MoonIn(Day,Assess);
@@ -1035,6 +1045,25 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
   // have more and worse. In numbers: the night's danger grows, things come nearer, what comes near is worth more each week.
   const FS47RhythmWeek &W1=D.Week(1),&W2=D.Week(9),&W3=D.Week(16),&W4=D.Week(28);
   Check(D.Weeks.Num()>=4&&W1.Danger<=.1f&&W1.Danger<W2.Danger&&W2.Danger<W3.Danger&&W3.Danger<=W4.Danger&&W1.Near>W2.Near&&W2.Near>W3.Near&&W3.Near>=W4.Near&&W1.Presence<W4.Presence,TEXT("the curve: more and nearer week by week, the first week small"));
+  {
+   // HORROR-MORE-20261130 (s47.horror.Presence): week 1's presence 0.7 and 0.8 (the file's 0.35 and 0.5), the danger and near the file's;
+   // from day 8 the file's; off, the file's; never lower than the file has it.
+   FS47RhythmData On=D,Off=D;On.HorrorPresence=1;Off.HorrorPresence=0;
+   bool bSame=true,bLater=true,bMore=true;
+   for(int32 Dd=1;Dd<=30;++Dd)
+   {
+    const FS47RhythmWeek A=On.Week(Dd),B=Off.Week(Dd);
+    bSame&=A.Danger==B.Danger&&A.Near==B.Near&&A.Hint==B.Hint&&A.Observation==B.Observation&&A.Presence>=B.Presence;
+    if(Dd>=FS47RhythmData::PresenceUntil)bLater&=A.Presence==B.Presence;
+    else bMore&=A.Presence>B.Presence||B.Presence>=FS47RhythmData::PresenceW1b;
+   }
+   FS47RhythmWeek R1,R5,R8,Rf;R1.FromDay=1;R5.FromDay=5;R8.FromDay=8;Rf.FromDay=1;Rf.bFinale=true;
+   const bool bPure=FS47RhythmData::HorrorPresenceWith(true,R1,.35f)==.7f&&FS47RhythmData::HorrorPresenceWith(true,R5,.5f)==.8f&&FS47RhythmData::HorrorPresenceWith(true,R8,.8f)==.8f
+    &&FS47RhythmData::HorrorPresenceWith(true,R1,.9f)==.9f&&FS47RhythmData::HorrorPresenceWith(true,Rf,1.9f)==1.9f&&FS47RhythmData::HorrorPresenceWith(false,R1,.35f)==.35f&&FS47RhythmData::HorrorPresenceWith(false,R5,.5f)==.5f;
+   Check(bSame&&bLater&&bMore&&bPure,
+    FString::Printf(TEXT("HORROR-MORE Presence: week 1's presence worth at least 0.7 and 0.8 (night 4 %.2f, night 5 %.2f; the file's %.2f, %.2f), danger and near the file's, from day 8 untouched; s47.horror.Presence 0: the file's (switch %d)"),
+     On.Week(4).Presence,On.Week(5).Presence,Off.Week(4).Presence,Off.Week(5).Presence,FS47RhythmData::HorrorPresenceOn()?1:0));
+  }
   FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
   {
    // The moon (MOON-20261108): a new moon makes a night's levels and its danger worth more, a full one less; a half one about as the week.
@@ -1093,6 +1122,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    // second and 0.4 from the fourth, so that what is drawn after midnight, which SARO's window can have, stays within about a tenth of
    // R10A's (0.45 in week one, 0.2 after, all after midnight) in each of weeks one to five (LateFig against R10A, nights 3 to 35).
    int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig[5]={},R10A[5]={};
+   FS47RhythmData AsFile=C.Rules;AsFile.HorrorPresence=0; // HORROR-MORE-20261130: R10A's and the old figure's reference worth is the file's own
    for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=35;++Night)
    {
     if(FS47NightRhythm::Quiet(Seed,Night))continue;
@@ -1100,8 +1130,8 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
     double At=0,AtFig=0;
     const bool bFig=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("horizon_figure"),FS47Happenings::SaltHorizon,2,.2f,24.5,4.,0.f,AtFig);
     const bool bDish=FS47Happenings::DrawOne(&C,Seed,Night,TEXT("dish_lights"),FS47Happenings::SaltDishes,2,.2f,25.,3.5,0.f,At);
-    const float WasFig=FMath::Clamp(.2f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
-    LateFig[Wk]+=bFig&&AtFig>=24.?1:0;R10A[Wk]+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<(Night<8?FMath::Clamp(.45f*C.Rules.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f):WasFig)?1:0;
+    const float WasFig=FMath::Clamp(.2f*AsFile.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f);
+    LateFig[Wk]+=bFig&&AtFig>=24.?1:0;R10A[Wk]+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<(Night<8?FMath::Clamp(.45f*AsFile.Worth(ES47RhythmLevel::Presence,Night),0.f,1.f):WasFig)?1:0;
     if(Night>7)continue;
     // (before: the figure at 0.2 and no lights in week one)
     ++Nights;Any+=bFig||bDish?1:0;Dishes+=bDish?1:0;Before+=FS47NightRhythm::Roll(Seed,Night,FS47Happenings::SaltHorizon)<WasFig?1:0;

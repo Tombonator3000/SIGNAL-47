@@ -87,6 +87,11 @@ public:
  static constexpr double GenPerSec=.03,GenWordAfter=20,FeederNear=14;
  // 0 calm, 1 warnings, 2 sabotage, 3 a visit.
  static int32 TierOf(double Score);
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor): the tier with Score measured above that switch's own part of Night's floor
+ // (S47WeekCurve::HorrorLift); LiveLift: that part on the night the game's attention last stepped (0 with no game), for callers with
+ // only a score (S47LoopLedger::HotFrame, the haul road's provocation).
+ static int32 TierAt(double Score,int32 Night);
+ static double LiveLift();
  static double Fall(double Score,double GameSeconds);
  // LOOP-ATTN-20261124 (s47.loop.WeekAttention, S47WeekCurve.h): the fall at PerDay a game day; and what Night's fall and floor are.
  static double Fall(double Score,double GameSeconds,double PerDay);
@@ -159,7 +164,7 @@ public:
 
  // ---- read, and the developer's ----
  double Score() const{return Value;}
- int32 Tier() const{return TierOf(Value);}
+ int32 Tier() const; // HORROR-MORE-20261130: TierAt(Value, the night)
  ESab Sabotage() const{return Sab;}
  // POWER-CHOICE-20261112: the feeder's lockout standing now is this sabotage's (FeederSabotaged).
  bool FeederFault() const;
@@ -229,6 +234,9 @@ private:
  void TakeBaseline();
  void Gains(double Dt);
  void StepWarn(double Dt,double Hour,int32 Night);
+ // HORROR-MORE-20261130: WarnAt and TellAt measured above s47.horror.AttentionFloor's own part of Night's floor (S47WeekCurve::HorrorLift).
+ static double WarnLevel(int32 Night);
+ static double TellLevel(int32 Night);
  void StepTell(double Hour,int32 Night);
  void StepHint(double Hour,int32 Day);
  void StepSabotage(double Dt,double Hour,int32 Night,int32 Day);

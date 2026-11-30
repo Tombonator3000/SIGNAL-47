@@ -1,4 +1,9 @@
 #include "S47NightRhythm.h"
+#include "HAL/IConsoleManager.h"
+
+// HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 5)
+static TAutoConsoleVariable<int32> CVarHorrorCalm(TEXT("s47.horror.Calm"),1,TEXT("HORROR-MORE-20261130 (port 5, Tom 30 Nov: too boring, more aliens): fewer calm nights: the seed's roll makes a night calm at .15 falling to .10 with the nights (was .3 to .15); still never two running, none before night 3, never a fixed big night. 0 = as before."),ECVF_Default);
+bool FS47NightRhythm::FewerCalm(){return CVarHorrorCalm.GetValueOnAnyThread()!=0;}
 
 bool FS47NightRhythm::SelfTest(TArray<FString>& Lines)
 {
@@ -26,6 +31,21 @@ bool FS47NightRhythm::SelfTest(TArray<FString>& Lines)
  Check(Taken==Nights,TEXT("those who have been taken are never come for later"));
  Check(bHoursRight,TEXT("body hours follow the night's own start, and end at six"));
  Check(Runs==0&&Quiets>Nights/20&&Quiets<Nights/3,TEXT("some nights are calm, never two running"));
+ // HORROR-MORE-20261130 (s47.horror.Calm): with fewer calm nights still some, never two running, none on the first two; the old share
+ // higher at every night; the live rule the switch's.
+ {
+  int32 Few=0,Many=0,FewRuns=0,All=0;bool bLower=true,bFirst=true;
+  for(int32 Seed=1;Seed<=500;++Seed)for(int32 Night=1;Night<=30;++Night)
+  {
+   ++All;
+   const bool Q=RawQuietWith(true,Seed,Night)&&!RawQuietWith(true,Seed,Night-1),Qo=RawQuietWith(false,Seed,Night)&&!RawQuietWith(false,Seed,Night-1);
+   Few+=Q?1:0;Many+=Qo?1:0;FewRuns+=Q&&RawQuietWith(true,Seed,Night-1)?1:0;
+   bLower&=QuietShareWith(true,Night)<QuietShareWith(false,Night)&&QuietShareWith(true,Night)>=.1-1e-9;
+   bFirst&=Night>=3||(!RawQuietWith(true,Seed,Night)&&!RawQuietWith(false,Seed,Night));
+  }
+  Check(bLower&&bFirst&&FewRuns==0&&Few>All/20&&Few<Many&&QuietShare(9)==QuietShareWith(FewerCalm(),9)&&FMath::IsNearlyEqual(QuietShareWith(false,1),.3)&&FMath::IsNearlyEqual(QuietShareWith(true,1),.15),
+   *FString::Printf(TEXT("HORROR-MORE Calm: fewer calm nights (%d of %d over 500 games, was %d), never two running, none before night 3 (s47.horror.Calm %d)"),Few,All,Many,FewerCalm()?1:0));
+ }
  Check(FaultRuns==0&&Faults>Days/6&&Faults<Days/2&&Reserve<Faults,TEXT("array faults fall on uneven days, and the relay reserve makes them rarer"));
  Check(VisitChance(1)<VisitChance(9)&&FieldChance(1)<FieldChance(9)&&Threat(1)<Threat(9),TEXT("every chance grows with the nights"));
  return OK;
