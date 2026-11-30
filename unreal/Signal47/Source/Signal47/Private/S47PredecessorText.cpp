@@ -615,9 +615,12 @@ FString Levers(bool bLogsCount,bool bTapesCount,int32 TrustPoints,bool bPhotosCo
  if(Arrears>=CarriedWarn)L.Add(FString::Printf(TEXT("$%d is carried on the sheet. Past $%d on that line I can't put my name to keeping the station open, whatever else is in order."),Arrears,Cap));
  return FString::Join(L,TEXT(" "));
 }
-FString Apart(int32 Files)
+FString Apart(int32 Files,bool bTied)
 {
  if(Files<1)return FString();
+ // FELT-WEEK1-REST-20261114 (6), critics 14 Nov: «Keep them apart» read as a rule against the binder's filing as one, while one find
+ // already tied two files (FS47Dossier::Beside). Then she says when two may be one, and keeps the rest apart.
+ if(bTied&&Files>=2)return TEXT(" Keep them apart unless your own notes tie two of them together. Where they do, it may be one thing, and the binder will take them as one.");
  if(Files==1)return TEXT(" One thing in your field notes stands apart from the rest now, by your own notes. Keep it apart, and keep to what you saw.");
  static const TCHAR* const Many[]={TEXT("Two"),TEXT("Three"),TEXT("Four"),TEXT("Five")};
  return FString::Printf(TEXT(" Keep them apart. %s separate things, by your own notes."),Many[FMath::Clamp(Files,2,5)-2]);

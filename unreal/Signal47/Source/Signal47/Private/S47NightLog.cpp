@@ -291,6 +291,13 @@ void FS47NightLog::Note(const FString& Text)
 	Add(M->Freeform->Clock(), EPart::Work, Text);
 }
 
+void FS47NightLog::NoteFelt(const FString& Text)
+{
+	if (!M || !M->Freeform || S47Script::LintText(Text).Len() > 0) return;
+	for (const FLine& L : Lines) if (L.Part == EPart::Seen) return;
+	Add(M->Freeform->Clock(), EPart::Seen, Text);
+}
+
 void FS47NightLog::Add(double Clock, EPart Part, const FString& Text, const FString& At)
 {
 	if (Night <= 0 || Text.IsEmpty() || Lines.Num() >= 60) return;

@@ -67,7 +67,7 @@ namespace S47PredecessorText
  FString Levers(bool bLogsCount,bool bTapesCount,int32 TrustPoints,bool bPhotosCount,int32 Guessed,int32 Arrears,int32 Cap);
  // EVIDENCE-DOSSIER-20261113: her one line on the operator's files of the unknown, from the first that reaches MARKS (Files: how many
  // have; 0: nothing said). What she reads is that they are kept apart, never what any of them is. It follows Levers (a leading space).
- FString Apart(int32 Files);
+ FString Apart(int32 Files,bool bTied=false); // FELT-WEEK1-REST (6): bTied, one find ties two of them
  // EVIDENCE-DOSSIER slice 3: her line on the files filed, each to itself (Kinds: FS47Dossier::KindsFiled), when they count for a point
  // (two and more); empty below. That the archive work counts, never what any of it is. A leading space.
  FString Archived(int32 Kinds);

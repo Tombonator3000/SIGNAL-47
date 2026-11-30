@@ -78,6 +78,9 @@ public:
  bool LogOwn(int32 Kind,int32 Phrase);
  // TASKS-TEN-20261113 (change 7): a line under WORK on tonight's sheet, at the clock now ("Dale asked on the walkie: ..."); nothing outside a night
  void Note(const FString& Text);
+ // FELT-WEEK1-REST-20261114 (8), critics 14 Nov: unrest the player really noticed (FS47Happenings::Noticed) leaves one SEEN AND HEARD
+ // line, only while tonight's sheet has none, so the sheet never says «Nothing out of the ordinary» after a night that felt otherwise.
+ void NoteFelt(const FString& Text);
  int32 OwnCount() const{return Own.Num();}
  // FIX10-9 (→ M3): when each entry logged by hand was made (game clock), oldest first: OPS sets one a night against the array's own log
  // (FS47FreeformSession::AskWhatCameBack, OwnNoteFor).

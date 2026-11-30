@@ -929,7 +929,7 @@ bool FS47FieldRadio::Deliver(const FString& Tip)
  FS47Predecessor* Dale=M->IsFreeform()&&M->Freeform?M->Freeform->Predecessor.Get():nullptr;
  const FString Relay=Dale?Dale->RelayLine(Tip):FString();
  // (Nor over his own voice still on the set: DALE-WIRE-20261109.)
- if(Relay.IsEmpty()||HailLeft>0||DaleSpeaking()||!Message(Relay))return false;
+ if(Relay.IsEmpty()||HailLeft>0||DaleSpeaking()||!Message(Relay,true))return false; // FELT-WEEK1-REST (5): the desk set in SARO too
  UE_LOG(LogTemp,Display,TEXT("S47: report passed on by Dale over the walkie: %s"),*Tip);
  if(S47EventsWait::On()&&M->IsFreeform()&&M->Freeform){const double Clock=M->Freeform->Clock();CountCallNight(Clock);++CallsCount;LastCallClock=Clock;} // EVENTS-WAIT-20261127
  return true;

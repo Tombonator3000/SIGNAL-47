@@ -444,7 +444,7 @@ void FS47Happenings::StepPlaceMarks()
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return;
  const double Clock=F->Clock(),Hn=HourOfNight(Clock);
  // A word goes out only where it is heard at once (the CB in the seat, or Dale's walkie): otherwise it waits for another evening.
- const bool bEars=CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->Owned());
+ const bool bEars=CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->CarriedOrDesk(M)); // FELT-WEEK1-REST (5)
  for(FSite& S:Sites)
  {
   const bool bCairn=S.Kind==TEXT("cairnring"),bBirds=S.Kind==TEXT("deadbirds");
@@ -486,7 +486,7 @@ void FS47Happenings::StepPlaceWords()
  using namespace S47NightPlacesLocal;
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->RulesLive()||F->InTutorial()||!Now.Id.IsEmpty()||Paced<RumorTry)return;
- if(!(CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->Owned())))return;
+ if(!(CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->CarriedOrDesk(M))))return; // FELT-WEEK1-REST (5)
  const double Clock=F->Clock(),Hn=HourOfNight(Clock);
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  double Px=0,Pz=0;const bool bWhere=PlayerRoad(Px,Pz);

@@ -1296,6 +1296,8 @@ public:
  bool CompareInstrument();
  bool RegisterComparison(const FString& Conclusion);
  bool FilePacket();
+ FString FiledLine(const FJob& J,bool bSheetNow)const; // FELT-WEEK1-REST (3)
+ static bool PulsarTapeOn(); // FELT-WEEK1-REST: s47.dossier.PulsarTape
  // The player stands at the records-room binder (where a packet can be filed); also read by the F10 card player.
  bool NearBinder() const;
  bool Rest();

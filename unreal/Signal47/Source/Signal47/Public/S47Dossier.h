@@ -119,6 +119,7 @@ namespace S47Dossier
  SIGNAL47_API FString ExtraSlipWords();
  SIGNAL47_API FString ExtraToast();
  SIGNAL47_API FString ExtraTaskLine();
+ SIGNAL47_API FString BesideTaskLine(const FString& A,const FString& B); // FELT-WEEK1-REST (6): NOW, two files a find ties together
  // "UNKNOWN 2 / Logged so far at 23:00, 01:00, 03:00." Hours 0 to 23 in the night's order (from 08:00), each once; empty for none.
  SIGNAL47_API FString HoursLine(int32 Number,const TArray<int32>& Hours);
  // The night a stage reached at Clock gives its extra to (FS47FreeformSession::NightOf's nights): that night, or from five in the

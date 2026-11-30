@@ -113,6 +113,7 @@
 #include "S47CloseEncounter.h"
 #include "S47Openings.h"
 #include "S47FigureRig.h"
+#include "S47NightLog.h" // FELT-WEEK1-REST (8)
 #include "Components/MaterialBillboardComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
@@ -3330,7 +3331,7 @@ void FS47Happenings::Tip(const TArray<FString>& Lines,const FString& Voice,const
  // CB-WALKIE: on the CB a stranger says it himself, in his own words; away from any CB Dale passes the gist on over the walkie.
  // With neither, it waits a while here for one of them: the gist is never read out over the CB in a driver's voice (the text critic).
  if(CanHearCb()){Cb(Lines,Voice,false,MoveTemp(OnHeard));return;}
- if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed,S47HapByDale(MoveTemp(OnHeard),MoveTemp(OnDale)));return;}
+ if(M&&M->FieldRadio.IsValid()&&M->FieldRadio->CarriedOrDesk(M)&&!Passed.IsEmpty()){FS47FieldRadio::Report(M,Passed,S47HapByDale(MoveTemp(OnHeard),MoveTemp(OnDale)));return;}
  FHeldTip H;H.Lines=Lines;H.Voice=Voice;H.Passed=Passed;H.Until=Paced+240;H.OnHeard=MoveTemp(OnHeard);H.OnDale=MoveTemp(OnDale);
  if(HeldTips.Num()>=3)HeldTips.RemoveAt(0);
  HeldTips.Add(MoveTemp(H));
@@ -3340,7 +3341,7 @@ void FS47Happenings::StepTips()
  if(HeldTips.IsEmpty()||!M||M->ModalOpen())return;
  if(HeldTips[0].Until<Paced){HeldTips.RemoveAt(0);return;}
  if(CanHearCb()&&!(M->CB.IsValid()&&M->CB->bBusy)&&!FS47FieldRadio::DaleOnAir(M)){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);Cb(H.Lines,H.Voice,false,MoveTemp(H.OnHeard));}
- else if(M->FieldRadio.IsValid()&&M->FieldRadio->Owned()&&!HeldTips[0].Passed.IsEmpty()){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed,S47HapByDale(MoveTemp(H.OnHeard),MoveTemp(H.OnDale)));}
+ else if(M->FieldRadio.IsValid()&&M->FieldRadio->CarriedOrDesk(M)&&!HeldTips[0].Passed.IsEmpty()){FHeldTip H=MoveTemp(HeldTips[0]);HeldTips.RemoveAt(0);FS47FieldRadio::Report(M,H.Passed,S47HapByDale(MoveTemp(H.OnHeard),MoveTemp(H.OnDale)));}
 }
 FString FS47Happenings::Spoken(const FString& Title)
 {
@@ -3371,6 +3372,14 @@ void FS47Happenings::Noticed(const FString& Id,double Dist,const TCHAR* How,int3
  }
  const bool bForced=Ser<=0&&Now.bForced;
  if(!bForced){++Tally.NNoticed;NoticedNight=FS47FreeformSession::NightOf(M->Freeform->Clock());if(bNear)++Tally.NNear;if(Dist<1e5)Tally.Nearest=FMath::Min(Tally.Nearest,FMath::Max(0.,Dist));LullNoticed();} // M1-LULL-20261122
+ // FELT-WEEK1-REST-20261114 (8): what he took in leaves one plain line on tonight's sheet (FS47NightLog::NoteFelt keeps it to one)
+ if(!bForced&&M->Freeform->NightLog)
+ {
+  const FString Kind=How?FString(How):FString();
+  M->Freeform->NightLog->NoteFelt(Kind.Contains(TEXT("sight"))?TEXT("Something out there caught my eye. I could not say what it was.")
+   :Kind.Contains(TEXT("radio"))?TEXT("Something on the radio I could not place.")
+   :TEXT("Heard something out there I could not place."));
+ }
  if(!bForced&&M->Rhythm)M->Rhythm->TensionFelt(Id.IsEmpty()?Now.Id:Id,Dist,How?FString(How):FString(TEXT("here"))); // TENSION-20261127 slice 1: felt, not fired
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s noticed day %d %s %s by %s%s"),Id.IsEmpty()?*Now.Id:*Id,M->Freeform->Day(),*S47Hap::ClockText(M->Freeform->Clock()),Dist<0?TEXT("at the player"):Dist>=1e5?TEXT("far off"):*FString::Printf(TEXT("at %.0f m"),Dist),How?How:TEXT("here"),bForced?TEXT(", F10"):TEXT(""));
 }
