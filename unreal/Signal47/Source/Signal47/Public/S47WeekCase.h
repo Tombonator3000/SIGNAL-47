@@ -169,6 +169,10 @@ public:
  static constexpr double ReserveCome=9.,ReserveStay=25.;
  // The thoughts (FS47Thoughts, US47UI::Thought): the two at the door, the help if stuck, the key held.
  static const TCHAR* ThoughtLocked();
+ // PLAY-1126-06 (Tom 26 Nov: left the farm before two on the case's night and missed the shed; s47.week.LeaveEarlyThought 1): leaving
+ // the farm on the case's night before it can begin, one thought says when it comes.
+ static const TCHAR* ThoughtLeftEarly();
+ static bool LeaveEarlyOn();
  static const TCHAR* ThoughtLockedIn();
  static const TCHAR* ThoughtStuck();
  static const TCHAR* ThoughtHeld();
@@ -299,6 +303,7 @@ private:
  TWeakObjectPtr<class USpotLightComponent> Sweep;
  bool bThoughtLocked=false,bThoughtHeld=false;double NearDoorFor=0;
  bool bHailed=false,bHelpSaid=false;
+ bool bWasAtFarm=false;int32 LeftEarlyNight=0; // PLAY-1126-06
  void StepCab(double Dt);
  void ReadSearcher(const FVector& Truck,bool& bNear,double& Dist) const;
  void StepSweep(double Dt,bool bOn);

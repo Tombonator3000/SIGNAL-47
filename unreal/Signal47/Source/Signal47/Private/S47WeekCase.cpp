@@ -32,6 +32,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UObject/GarbageCollection.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeekCase,Log,All);
 
@@ -467,6 +468,10 @@ void FS47WeekCase::Step(double Dt)
  {
   const EPhase Was=S.Phase;
   const FIn In=ReadIn(Dt);
+  // PLAY-1126-06: off the farm on the case's night, before it can begin and while it still can: one thought, once a night
+  if(LeaveEarlyOn()&&In.bLive&&bWasAtFarm&&!In.bAtFarm&&In.Night==S.CaseNight&&In.Hour<P.ArriveAt&&In.Hour>=18.&&S.Phase!=EPhase::Phase1&&LeftEarlyNight!=In.Night)
+  {LeftEarlyNight=In.Night;Think(ThoughtLeftEarly(),5.f);UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: left the farm before two on its night, reminded"));}
+  bWasAtFarm=In.bAtFarm;
   const FOut O=StepState(S,P,In);
   if(S.Phase!=Was)UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: %s -> %s (%s) at %s, night %d"),PhaseName(Was),PhaseName(S.Phase),*O.Why,*S47Hap::ClockText(M->Freeform->Clock()),In.Night);
   // CRIT9-20261109: from ten to two the farm is the case's: its lights' visit tonight yields, as it does to the big night.
@@ -1190,7 +1195,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   TArray<FString> All=HelpLines();
   for(const EOutcome O:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E}){All.Append(MorningLines(O));All.Add(S47Week::SlipOf(MorningLines(O)));}
   All.Add(S47Week::HailFirst);All.Add(S47Week::HailAgain);All.Add(S47Week::HailGiveUp);
-  for(const TCHAR* T:{ThoughtLocked(),ThoughtLockedIn(),ThoughtStuck(),ThoughtHeld()})All.Add(T);
+  for(const TCHAR* T:{ThoughtLocked(),ThoughtLockedIn(),ThoughtStuck(),ThoughtHeld(),ThoughtLeftEarly()})All.Add(T);
   FString Bad;
   for(const FString& T:All)
    if(!S47Hap::Clean(T)||!S47Script::LintText(T).IsEmpty()||T.Contains(TEXT("47"))||T.Contains(TEXT("8:15"))||T.Contains(TEXT("20:15"))||T.Contains(TEXT("Reyes"))||S47Hap::Concluding(T))Bad+=T.Left(48)+TEXT(" / ");
@@ -1214,3 +1219,6 @@ bool FS47WeekCase::PlayerAtSite(const US47Main* Main) const
  const FS47DriveController* D=Main->World&&Main->World->bDriving?Main->World->CabDrive():nullptr;
  return WithinSite(D?D->Pos:Main->Player->Pos);
 }
+
+static TAutoConsoleVariable<int32> CvWeekLeaveEarly(TEXT("s47.week.LeaveEarlyThought"),1,TEXT("PLAY-1126-06: 1 leaving the farm on the week case's night before it can begin (two o'clock) gives one thought that says when it comes. 0: nothing."));
+bool FS47WeekCase::LeaveEarlyOn(){return CvWeekLeaveEarly.GetValueOnAnyThread()!=0;}
