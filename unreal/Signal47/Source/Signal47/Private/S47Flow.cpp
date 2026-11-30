@@ -87,6 +87,7 @@
 #include "S47Mirrors.h"
 #include "S47Kit.h"
 #include "S47Album.h"
+#include "S47KnowledgePic.h"
 #include "S47Darkroom.h"
 #include "S47DarkroomWall.h"
 #include "S47Flashlight.h"
@@ -3259,6 +3260,42 @@ FS47NbExtras US47Flow::NotebookExtras() const
 		}
 	}
 	if (M->Night && M->Night->Album && M->Story) X.Album = M->Night->Album->View(Free ? M->Freeform->Clock() : M->Story->Clock());
+	// KNOWLEDGE-PIC-20261201 (S47KnowledgePic.h): the best developed print of a record's subject, else the sketch its unknown's file holds.
+	// A print belongs to a record by a frame target "freeform:<claim>" (the record's own key, or a claim in the file the record is tagged to)
+	// or by the field observation the record is named for.
+	if (Free && S47KnowledgePic::On())
+	{
+		TWeakObjectPtr<US47Flow> WeakPic = const_cast<US47Flow*>(this);
+		X.KnowledgePic = [WeakPic](const FString& DocId, int32& Sketch) -> FString
+		{
+			Sketch = 0;
+			if (!WeakPic.IsValid() || !WeakPic->M || !WeakPic->M->Freeform || !WeakPic->M->Night || !WeakPic->M->Night->Album) return FString();
+			const FS47FreeformSession& Fs = *WeakPic->M->Freeform;
+			const FString Key = DocId.StartsWith(TEXT("freeform-")) ? DocId.Mid(9) : DocId;
+			TArray<FString> Claims; Claims.Add(Key);
+			int32 Shape = 0;
+			for (const auto& Tag : Fs.Unknowns.Tags())
+			{
+				if (Tag.Key != Key || Tag.File <= 0) continue;
+				for (const S47Dossier::FFile& File : Fs.Unknowns.Files())
+					if (File.Number == Tag.File) { Claims.Append(File.Photos); Shape = int32(S47Dossier::SketchOf(File)); }
+				break;
+			}
+			FString ObservedShot;
+			if (Fs.Director) for (const auto& O : Fs.Director->Observations()) if (O.Id == Key) ObservedShot = O.PhotoId;
+			TArray<S47KnowledgePic::FCand> Prints;
+			for (const FS47AlbumShot& Sh : WeakPic->M->Night->Album->Shots())
+			{
+				if (Sh.bUnavailable || Sh.bInTrail || Sh.Url.IsEmpty() || !Sh.IsDeveloped()) continue;
+				const bool bHis = (!ObservedShot.IsEmpty() && Sh.Id == ObservedShot) || Sh.Targets.ContainsByPredicate([&Claims](const TPair<FString, FVector2D>& T)
+					{ for (const FString& C : Claims) if (T.Key == TEXT("freeform:") + C) return true; return false; });
+				if (bHis) Prints.Add({ Sh.Url, Sh.Grade });
+			}
+			const S47KnowledgePic::FPick Got = S47KnowledgePic::Pick(Prints, Shape);
+			Sketch = Got.Sketch;
+			return Got.Url;
+		};
+	}
 	if (X.Album && Free)
 	{
 		TWeakObjectPtr<US47Flow> Weak = const_cast<US47Flow*>(this);
