@@ -37,7 +37,7 @@ namespace S47WeekCurveLocal
   TEXT("LOOP-ATTN-20261124 (proof30 of 0.9.193: attention calm from night 7 to 30, no sabotage, no visit): the attention number falls slower each week (20, 12, 6, 2 a day) and each night starts from the week's floor (0, 10, 22, 40); week 1 as before. 0 = 20 a day and no floor."),ECVF_Default);
  // HORROR-MORE-20261130 (S47WeekCurve.h, Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md ports 2 and 6)
  TAutoConsoleVariable<int32> CVarS47HorrorAttentionFloor(TEXT("s47.horror.AttentionFloor"),1,
-  TEXT("HORROR-MORE-20261130 (port 2, Tom 30 Nov: too boring, more aliens): the attention number's night floor 18 from night 5 in week 1 and 25 in week 2, so their brain in a Freeform night (S47AlienInPlay, from 18) can come; its own rules stand (night 5, 22:00, near contact rare). Later weeks as s47.loop.WeekAttention has them. 0 = as before."),ECVF_Default);
+  TEXT("HORROR-MORE-20261130 (port 2, Tom 30 Nov: too boring, more aliens): the attention number's night floor 18 from night 5 in week 1 and 22 from week 2 (never falling), with the warnings, the hot frame, sabotage and provocation measured above this switch's own part of it, so their brain in a Freeform night (S47AlienInPlay, from 18) can come; its own rules stand (night 5, 22:00, near contact rare). Later weeks as s47.loop.WeekAttention has them. 0 = as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47HorrorLull(TEXT("s47.horror.Lull"),1,
   TEXT("HORROR-MORE-20261130 (port 6): the lull fill (s47.m1.Lull) after 50 minutes with nothing noticed in week 1 (was 75), and week 2's 65 minutes and three a night (s47.loop.Week2Lull) on whatever that switch says. 0 = as before."),ECVF_Default);
  constexpr double LullW1Horror=50.;
@@ -172,7 +172,8 @@ double S47WeekCurve::HorrorFloorWith(bool bOn,int32 Night,double Was)
 {
  if(!bOn)return Was;
  const int32 W=S47NightTiers::WeekOf(Night);
- return W==1&&Night>=HorrorFloorFrom?FMath::Max(Was,HorrorFloorW1):W==2?FMath::Max(Was,HorrorFloorW2):Was;
+ // weeks 2 on at least week 2's, so it never falls whatever s47.loop.WeekAttention is (review 30 Nov)
+ return W==1?(Night>=HorrorFloorFrom?FMath::Max(Was,HorrorFloorW1):Was):FMath::Max(Was,HorrorFloorW2);
 }
 double S47WeekCurve::HorrorLiftWith(bool bOn,bool bWeek,int32 Night){const double Was=AttentionFloorWith(bWeek,Night);return FMath::Max(0.,HorrorFloorWith(bOn,Night,Was)-Was);}
 double S47WeekCurve::HorrorLift(int32 Night){return HorrorLiftWith(HorrorFloor(),WeekAttention(),Night);}
@@ -402,7 +403,7 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
    &&AttentionFallWith(true,30,20.)>0.&&AttentionFloorWith(true,30)<50.,
    TEXT("WEEK-ATTENTION: week 1's attention falls 20 a day from nothing, as before; then slower each week (12, 6, 2) from a rising floor (10, 22, 40, never the sabotage level by itself); off, 20 and nothing every night"));
  }
- // HORROR-MORE-20261130 (s47.horror.AttentionFloor): 18 from night 5 (S47AlienInPlay's ObserveAt) in week 1, 25 in week 2, weeks 3-4 as the
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor): 18 from night 5 (S47AlienInPlay's ObserveAt) in week 1, at least 22 from week 2, weeks 3-4 as the
  // week floor; nights 1-4 nothing; never under the week floor; off, the week floor itself.
  {
   bool bW1=true,bW2=true,bLate=true,bOff=true;
@@ -415,7 +416,7 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
     bOff&=HorrorFloorWith(false,Night,Was)==Was;
     if(W==1)bW1&=Now==(Night>=HorrorFloorFrom?FMath::Max(Was,HorrorFloorW1):Was);
     else if(W==2)bW2&=Now==FMath::Max(Was,HorrorFloorW2);
-    else bLate&=Now==Was;
+    else bLate&=Now==FMath::Max(Was,HorrorFloorW2)&&(!bWeek||Now==Was);
    }
   }
   // the floor never falls from one night to the next (week 2 at week 3's 22), with the week floor on or off; the lift is the switch's part
@@ -425,11 +426,11 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
    bNever&=HorrorFloorWith(true,Night,AttentionFloorWith(bWeek,Night))>=HorrorFloorWith(true,Night-1,AttentionFloorWith(bWeek,Night-1));
    bLift&=HorrorLiftWith(false,bWeek,Night)==0.&&HorrorLiftWith(true,bWeek,Night)==HorrorFloorWith(true,Night,AttentionFloorWith(bWeek,Night))-AttentionFloorWith(bWeek,Night);
   }
-  Check(bNever&&bLift&&HorrorLiftWith(true,true,4)==0.&&HorrorLiftWith(true,true,5)==18.&&HorrorLiftWith(true,true,10)==12.&&HorrorLiftWith(true,true,16)==0.,
-   TEXT("HORROR-MORE AttentionFloor: the floor never falls week to week (18 from night 5, 22 in weeks 2 and 3); the switch's own part of it (lift 18, 12, then 0) is what the warnings are measured above"));
+  Check(bNever&&bLift&&HorrorLiftWith(true,true,4)==0.&&HorrorLiftWith(true,true,5)==18.&&HorrorLiftWith(true,true,10)==12.&&HorrorLiftWith(true,true,16)==0.&&HorrorLiftWith(true,false,16)==22.&&HorrorLiftWith(true,false,29)==22.,
+   TEXT("HORROR-MORE AttentionFloor: the floor never falls week to week (18 from night 5, then at least 22), with s47.loop.WeekAttention on or off; the switch's own part of it (lift 18, 12, then 0, or 22 with the week floor off) is what the warnings are measured above"));
   Check(bW1&&bW2&&bLate&&bOff&&HorrorFloorW1==S47AlienInPlay::ObserveAt&&HorrorFloorFrom==S47AlienInPlay::FromNight&&HorrorFloorW2<S47AlienInPlay::ApproachAt
    &&AttentionFloor(5)==(HorrorFloor()?18.:AttentionFloorWith(WeekAttention(),5))&&AttentionFloor(4)==AttentionFloorWith(WeekAttention(),4),
-   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the night floor 18 from night 5 (their brain's watching level) and 22 in week 2, never the approach level; weeks 3-4 and nights 1-4 as before; off, the week floor (switch %d: night 5 %.0f, night 10 %.0f, night 16 %.0f)"),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the night floor 18 from night 5 (their brain's watching level) and 22 in week 2, never the approach level; weeks 3-4 at least 22 (as the week floor has them when it is on), nights 1-4 as before; off, the week floor (switch %d: night 5 %.0f, night 10 %.0f, night 16 %.0f)"),
     HorrorFloor()?1:0,AttentionFloor(5),AttentionFloor(10),AttentionFloor(16)));
  }
  // The gates' nights: as Tom has them unless switched on.

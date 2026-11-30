@@ -42,6 +42,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
 namespace S47AttentionLocal
 {
+ int32 LiveNight=0; // HORROR-MORE-20261130: the night FS47Attention::Step last ran on (LiveLift)
  const TCHAR* const SabNames[]={TEXT("none"),TEXT("relay"),TEXT("mains"),TEXT("lamp"),TEXT("truck")};
  const TCHAR* const HintRule=TEXT("attention_hint_dale");
  const TCHAR* const HintNeutral=TEXT("attention_hint_dale_neutral"); // N1110 (pace, critic 2): the day-3 hint, with no lights named
@@ -70,6 +71,9 @@ namespace S47AttentionLocal
 // ---------- the rule ----------
 
 int32 FS47Attention::TierOf(double Score){return Score>=VisitAt?3:Score>=SabotageAt?2:Score>=WarnAt?1:0;}
+int32 FS47Attention::TierAt(double Score,int32 Night){return TierOf(Score-S47WeekCurve::HorrorLift(Night));}
+double FS47Attention::LiveLift(){return S47WeekCurve::HorrorLift(S47AttentionLocal::LiveNight);}
+int32 FS47Attention::Tier() const{return TierAt(Value,FallNight);}
 double FS47Attention::Fall(double Score,double GameSeconds){return Fall(Score,GameSeconds,FallPerDay);}
 double FS47Attention::Fall(double Score,double GameSeconds,double PerDay){return FMath::Clamp(Score-FMath::Max(0.,PerDay)*FMath::Max(0.,GameSeconds)/86400.,0.,Top);}
 double FS47Attention::FallPerDayOn(int32 Night){return S47WeekCurve::AttentionFallPerDay(Night,FallPerDay);}
@@ -300,17 +304,17 @@ void FS47Attention::Add(double Points,const TCHAR* Why,EKind Kind)
 {
  if(!(Points>0))return;
  S47Hive::NoteDeed(Why,Points); // HIVE-20261125: what the player does, for the hive's memory (nothing with s47.alien.Hive 0)
- const int32 Was=TierOf(Value);
+ const int32 Was=TierAt(Value,FallNight);
  Value=FMath::Clamp(Value+Points,0.,Top);
  if(Kind<EKind::Num)Kinds[int32(Kind)]=FMath::Clamp(Kinds[int32(Kind)]+Points,0.,Value); // ATTENTION-KINDS-20261114
- if(Points>=1||TierOf(Value)!=Was)UE_LOG(LogS47Attention,Display,TEXT("S47: attention +%.1f (%s%s%s), now %.1f"),Points,Why,Kind<EKind::Num?TEXT("; "):TEXT(""),KindName(Kind),Value);
+ if(Points>=1||TierAt(Value,FallNight)!=Was)UE_LOG(LogS47Attention,Display,TEXT("S47: attention +%.1f (%s%s%s), now %.1f"),Points,Why,Kind<EKind::Num?TEXT("; "):TEXT(""),KindName(Kind),Value);
 }
 
 FString FS47Attention::Status() const
 {
  static const TCHAR* const Tiers[]={TEXT("calm"),TEXT("warnings"),TEXT("sabotage"),TEXT("a visit")};
  const EKind L=Lead();
- return FString::Printf(TEXT("attention %.0f (%s); small %.0f, low %.0f, tall %.0f, lights %.0f (%s leads); sabotage now: %s; %s%s; warned %d, sabotaged %d, visits %d"),Value,Tiers[TierOf(Value)],
+ return FString::Printf(TEXT("attention %.0f (%s); small %.0f, low %.0f, tall %.0f, lights %.0f (%s leads); sabotage now: %s; %s%s; warned %d, sabotaged %d, visits %d"),Value,Tiers[TierAt(Value,FallNight)],
   Kinds[0],Kinds[1],Kinds[2],Kinds[3],L<EKind::Num?KindName(L):TEXT("nobody"),SabName(Sab),
   Visit==EVisit::None?TEXT("no visit under way"):Visit==EVisit::Coming?TEXT("a visit coming"):TEXT("the light is looking"),Visit!=EVisit::None&&bScary?TEXT(" (meaning harm)"):TEXT(""),WarnCount,SabCount,VisitCount);
 }
@@ -351,6 +355,7 @@ void FS47Attention::Step(double Dt)
  if(!bBaseline){bBaseline=true;TakeBaseline();}
  const double Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;
  const int32 Night=FS47FreeformSession::NightOf(Clock),Day=F->Day();
+ S47AttentionLocal::LiveNight=Night; // HORROR-MORE-20261130 (LiveLift)
  StepFloor(Night); // LOOP-ATTN-20261124
  if(Visit!=EVisit::None){StepVisit(Dt);return;}
  Gains(Dt);
@@ -656,7 +661,7 @@ void FS47Attention::StepSabotage(double Dt,double Hour,int32 Night,int32 Day)
  }
  if(Sab!=ESab::None&&SabOver()){UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the %s is put right"),SabName(Sab));Sab=ESab::None;}
  StepFeeder(Night);
- if(Value<SabotageAt||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night)){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
+ if(Value<SabotageAt+S47WeekCurve::HorrorLift(Night)||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night)){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
  FString Why;
  if(FS47ScriptPlayer::BigEvent(M,Why))return;
  if((SabWait+=Dt)<SabotageDelay)return;
@@ -1018,6 +1023,25 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
   }
   Check(bQuiet&&bOffSame&&Warn2>=8&&Warn2<=14&&WarnLevel(3)==WarnAt&&TellLevel(3)==TellAt&&WarnLevel(5)==WarnAt+S47WeekCurve::HorrorLift(5),
    FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone never warns or tells (measured above its own lift); a card a night still warns in week 2 (night %d); off, WarnAt and TellAt"),Warn2));
+ }
+ // HORROR-MORE-20261130 (review): the raised floor alone is never a tier up, a hot frame, provocation or sabotage: each is measured above
+ // the switch's own part (TierAt, LiveLift); with the switch off nothing moves.
+ {
+  bool bSame=true;
+  for(int32 N=1;N<=30;++N)for(const bool bWk:{false,true})
+  {
+   const double Base=S47WeekCurve::AttentionFloorWith(bWk,N),Lift=S47WeekCurve::HorrorLiftWith(true,bWk,N),Floor=Base+Lift;
+   bSame&=TierOf(Floor-Lift)==TierOf(Base)&&(Floor-Lift>=ProvokedAt)==(Base>=ProvokedAt)&&(Floor-Lift>=SabotageAt)==(Base>=SabotageAt)&&(Floor-Lift>=S47LoopLedger::HotAt)==(Base>=S47LoopLedger::HotAt)
+    &&FMath::IsNearlyEqual(Floor,S47WeekCurve::HorrorFloorWith(true,N,Base));
+  }
+  const int32 WasNight=S47AttentionLocal::LiveNight;
+  S47AttentionLocal::LiveNight=5;
+  const double Lift5=LiveLift();const bool bHot5=S47LoopLedger::HotFrame(WarnAt),bHotEarned=S47LoopLedger::HotFrame(WarnAt+Lift5);
+  const int32 Tier5=TierAt(WarnAt,5);
+  S47AttentionLocal::LiveNight=WasNight;
+  const bool bOn=S47WeekCurve::HorrorFloor();
+  Check(bSame&&Lift5==(bOn?WarnAt:0.)&&Tier5==(bOn?0:1)&&TierAt(WarnAt+Lift5,5)==1&&(!S47LoopLedger::On()||(bHot5==!bOn&&bHotEarned))&&TierAt(SabotageAt,16)==TierOf(SabotageAt)-(S47WeekCurve::HorrorLift(16)>0.?1:0),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone is no warning tier, hot frame, provocation or sabotage (night 5: lift %.0f, a score of 18 is tier %d); above it they come as before (s47.horror.AttentionFloor %d)"),Lift5,Tier5,bOn?1:0));
  }
  // A look costs nothing; a long one does, more through the camera.
  const auto Look=[](double Seconds,bool bCamera){double Sum=0,Held=0;for(double T=0;T<Seconds-1e-9;T+=.05){Held+=.05;Sum+=StareGain(Held,.05,bCamera);}return Sum;};
