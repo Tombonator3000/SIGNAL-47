@@ -252,6 +252,15 @@ public:
 	bool SoundMixPlaying(const FString& Key) const { return SoundMixes.Contains(Key); }
 	TSharedPtr<FS47AudioBuffer> SoundSource(const FString& Name) const
 	{ const FS47MixAsset* A = SoundBank.Find(Name); return A ? A->Buffer : nullptr; }
+	// NOYT-ALL-20261130 (s47.audio.NoYtAll, default 1): the bank's YouTube-made sources are never loaded or played; CC0/public-domain
+	// clips stand in (hum0, contactor0, nasa_saturn_bizarre), the title tape uses its synthetic fallback and the modem is made in code.
+	static bool NoYtAll();
+	static bool IsYtBankName(const FString& Name);                          // the one table of YouTube-made bank sources
+	static const TArray<FString>& YtBankNames();
+	static void NoYtSubstitute(TMap<FString, FS47MixAsset>& Bank);          // replaces contact/fluorescent_* with CC0 clips (or removes them)
+	static bool NoYtDropsRecipe(const FS47MixRecipe& Recipe, const TMap<FString, FS47MixAsset>& Bank);
+	static void NoYtFixRecipe(FS47MixRecipe& Recipe);
+	static bool NoYtSelfTest(TArray<FString>& Lines);
 	bool PlaySoundMix(const FString& Key, const FString& Recipe, ES47SoundUse Use,
 		TArray<FString>& Errors, TSharedPtr<FS47AudioNode> Destination = nullptr);
 	void SoundMixFrame(const FString& Key, double Clarity, double Interference, double Activity, double T);
@@ -315,6 +324,10 @@ private:
 	TSharedPtr<FS47GainNode> TransferWalls;        // quieter when the listener is not in the control room
 	TSharedPtr<FS47BiquadFilterNode> TransferLp;   // and duller
 	bool bTransferHere = false;
+	TSharedPtr<FS47GainNode> TransferSynthOut;                       // NOYT-ALL-20261130: the made modem handshake (no bank recording)
+	TArray<TSharedPtr<FS47ScheduledSourceNode>> TransferSynth;
+	void StartTransferSynth(const TSharedPtr<FS47AudioNode>& Dest, double Seconds);
+	void StopTransferSynth(float Fade);
 	double TransferOutSince = -1;                  // T16-09: when the listener left the control room with the modem on
 	void StepTransferWalls(const FVector& Eye);
 public:
