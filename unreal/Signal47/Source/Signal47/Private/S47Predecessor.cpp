@@ -663,7 +663,7 @@ void FS47Predecessor::SayBark(const FString& Id)
  if(!M||!M->FieldRadio||!M->Freeform)return;
  const X::FBark* B=nullptr;for(const X::FBark& Each:X::Barks())if(Id==Each.Id)B=&Each;
  // Already on the slip by the phone, or no longer his to say: a word of his own instead.
- FString Line=B&&!Seen.Contains(FString(TEXT("bark_"))+B->Id)?FString(B->Line):X::WalkieLine(*NoAmber(TEXT("evening"),FString()));
+ FString Line=B&&!Seen.Contains(FString(TEXT("bark_"))+B->Id)?FString(B->Line):X::WalkieLine(*NoAmber(TEXT("evening"),DaleLastOrdinary));
  if(bDaleMissed)Line=X::WalkieLine(TEXT("finally"))+TEXT(" ")+Line;
  const bool bHello=B&&FCString::Strcmp(B->Id,TEXT("hello"))==0&&!Seen.Contains(TEXT("bark_hello")); // D45-20261110
  if(!M->FieldRadio->Message(FString(TEXT("DALE: "))+Line))return;
