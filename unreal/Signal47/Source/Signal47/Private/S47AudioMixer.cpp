@@ -124,7 +124,7 @@ bool US47Audio::LoadSoundBank(const FString& Path, TArray<FString>& Errors)
 		if (!R->TryGetObject(Obj) || !FS47SoundMixer::ParseRecipe(*Obj, Recipe, Errors)) return false;
 		if (!SafeName(Recipe.Name) || NextRecipes.Contains(Recipe.Name))
 		{ Errors.Add(TEXT("Invalid or duplicate recipe name: ") + Recipe.Name); return false; }
-		if (NoYtAll()) { if (NoYtDropsRecipe(Recipe, NextBank)) continue; NoYtFixRecipe(Recipe); } // pc_transfer, title_vhs, array_*: no YouTube layers
+		if (NoYtAll()) { if (NoYtDropsRecipe(Recipe, NextBank)) { UE_LOG(LogTemp, Display, TEXT("S47: sound bank: recipe %s left out (YouTube-made layer, s47.audio.NoYtAll)"), *Recipe.Name); continue; } NoYtFixRecipe(Recipe); } // pc_transfer, title_vhs, array_*: no YouTube layers
 		// Validate the entire bank before replacing any live settings. Destination is detached.
 		auto Detached = Ctx->CreateGain();
 		auto Test = FS47SoundMixer::Make(Ctx.ToSharedRef(), Detached, Recipe, NextBank, Errors);
@@ -318,7 +318,7 @@ bool US47Audio::NoYtSelfTest(TArray<FString>& Lines)
 	NoYtSubstitute(Bank);
 	bool bNoOriginal = true;
 	for (const FString& N : YtBankNames()) if (const FS47MixAsset* A = Bank.Find(N)) bNoOriginal &= A->Buffer != Original.FindRef(N);
-	Check(bNoOriginal && Bank.Contains(TEXT("contact")) && Bank[TEXT("contact")].Buffer == Nasa && !Bank.Contains(TEXT("modem")) && !Bank.Contains(TEXT("radio_noise")),
+	Check(bNoOriginal && Bank.Contains(TEXT("contact")) && Bank[TEXT("contact")].Buffer.Get() == &Nasa.Get() && !Bank.Contains(TEXT("modem")) && !Bank.Contains(TEXT("radio_noise")),
 		TEXT("with NoYtAll no YouTube buffer survives, contact is the NASA saturn clip, modem and radio_noise are gone"));
 	for (const TCHAR* Name : { TEXT("old_vhs"), TEXT("vhs_noise"), TEXT("broken_radio"), TEXT("radio_noise"), TEXT("modem"), TEXT("electrical_hum") })
 	{
