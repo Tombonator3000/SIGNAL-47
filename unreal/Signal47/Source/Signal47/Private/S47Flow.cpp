@@ -3272,25 +3272,31 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			if (!WeakPic.IsValid() || !WeakPic->M || !WeakPic->M->Freeform || !WeakPic->M->Night || !WeakPic->M->Night->Album) return FString();
 			const FS47FreeformSession& Fs = *WeakPic->M->Freeform;
 			const FString Key = DocId.StartsWith(TEXT("freeform-")) ? DocId.Mid(9) : DocId;
-			TArray<FString> Claims; Claims.Add(Key);
+			TArray<FString> FileClaims; // the photograph claims of the file this record is tagged to: a fallback, and only when the file has one subject
 			int32 Shape = 0;
 			for (const auto& Tag : Fs.Unknowns.Tags())
 			{
 				if (Tag.Key != Key || Tag.File <= 0) continue;
 				for (const S47Dossier::FFile& File : Fs.Unknowns.Files())
-					if (File.Number == Tag.File) { Claims.Append(File.Photos); Shape = int32(S47Dossier::SketchOf(File)); }
+					if (File.Number == Tag.File) { FileClaims = File.Photos; Shape = int32(S47Dossier::SketchOf(File)); }
 				break;
 			}
 			FString ObservedShot;
 			if (Fs.Director) for (const auto& O : Fs.Director->Observations()) if (O.Id == Key) ObservedShot = O.PhotoId;
-			TArray<S47KnowledgePic::FCand> Prints;
-			for (const FS47AlbumShot& Sh : WeakPic->M->Night->Album->Shots())
+			const auto Collect = [&](const FString* Claim, bool bObserved)
 			{
-				if (Sh.bUnavailable || Sh.bInTrail || Sh.Url.IsEmpty() || !Sh.IsDeveloped()) continue;
-				const bool bHis = (!ObservedShot.IsEmpty() && Sh.Id == ObservedShot) || Sh.Targets.ContainsByPredicate([&Claims](const TPair<FString, FVector2D>& T)
-					{ for (const FString& C : Claims) if (T.Key == TEXT("freeform:") + C) return true; return false; });
-				if (bHis) Prints.Add({ Sh.Url, Sh.Grade });
-			}
+				TArray<S47KnowledgePic::FCand> Out;
+				for (const FS47AlbumShot& Sh : WeakPic->M->Night->Album->Shots())
+				{
+					if (Sh.bUnavailable || Sh.bInTrail || Sh.Url.IsEmpty() || !Sh.IsDeveloped()) continue;
+					const bool bHis = (bObserved && !ObservedShot.IsEmpty() && Sh.Id == ObservedShot)
+						|| (Claim && Sh.Targets.ContainsByPredicate([Claim](const TPair<FString, FVector2D>& T) { return T.Key == TEXT("freeform:") + *Claim; }));
+					if (bHis) Out.Add({ Sh.Url, Sh.Grade });
+				}
+				return Out;
+			};
+			TArray<S47KnowledgePic::FCand> Prints = Collect(&Key, true); // its own key or its own observation's print first
+			if (Prints.IsEmpty() && FileClaims.Num() == 1) Prints = Collect(&FileClaims[0], false);
 			const S47KnowledgePic::FPick Got = S47KnowledgePic::Pick(Prints, Shape);
 			Sketch = Got.Sketch;
 			return Got.Url;
