@@ -1,4 +1,5 @@
 #include "SS47Notebook.h"
+#include "S47KnowledgePic.h"
 #include "S47Keys.h"
 #include "S47NotebookUnease.h"
 #include "S47UiSound.h"
@@ -2676,6 +2677,17 @@ void SS47Notebook::BuildRight()
 			];
 		}
 		if (bFinding && !X.bFreeform) { Lines->AddSlot().AutoHeight().Padding(0, P(12), 0, 0)[Typed((D.Id.StartsWith(TEXT("freeform-")) ? FString() : TEXT("SOURCE / ") + D.Id + TEXT("\n")) + (D.Kind == TEXT("fieldnote") ? TEXT("OPEN QUESTION / What does an independent record support or contradict?") : TEXT("INTERPRETATION / This is the retained comparison, not a new notebook conclusion.")), 13)]; }
+		// KNOWLEDGE-PIC-20261201 (Tom, PLAY-1126-12; s47.ui.KnowledgePic): under a field record's text the best print taken of its subject, else the pencil
+		// sketch its unknown's file holds, else nothing. The record's text and the print are on the sheet together (the sheet scrolls).
+		if (bFinding && X.bFreeform && X.KnowledgePic && !Image && D.Kind == TEXT("fieldnote"))
+		{
+			int32 SketchShape = 0;
+			const FString PrintUrl = X.KnowledgePic(D.Id, SketchShape);
+			if (UTexture2D* Print = Picture(PrintUrl))
+				Lines->AddSlot().AutoHeight().Padding(0, P(12), 0, 0)[SNew(SBox).HeightOverride(P(230))[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(Picture(Print))]]];
+			else if (SketchShape > 0)
+				Lines->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0, P(12), 0, 0)[SNew(SBox).WidthOverride(P(150)).HeightOverride(P(150))[SNew(SS47NbSketch).Kind(0).Shape(SketchShape)]];
+		}
 		if (Image && D.Kind == TEXT("map")) { Lines->ClearChildren(); Lines->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(P(300))[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SImage).Image(Picture(Image))]]]; }
 		// FIELDNOTEBOOK-ART-20261118 (DESIGN.md, TIL_CLAUDE.md 3): the original on a taped evidence sheet (bevisark.png), a handwritten one on a
 		// torn notepad leaf (notatark.png); the papers of DOCUMENTS held by a clip (binders.png). The sheet is as long as the document up to
@@ -3449,6 +3461,19 @@ bool SS47Notebook::SelfTest(TArray<FString>& Lines)
 				!TitleRepeatsText(TEXT("Tank"), TEXT("Tanker truck parked by the fence.")) && TitleRepeatsText(TEXT("Lights over the m..."), TEXT("Lights over the mesa")) && TitleRepeatsText(TEXT("Lights over the mesa"), TEXT("Lights over the mesa")));
 			Check(TEXT("Knowledge: the stamp and OBSERVATION are not repeated at the top of the paper (s47.ui.KnowledgeTidy)"),
 				!bTidyOn || (ShownPage(Dup, true) == TEXT("A corrugated stock tank, a third full. Tracks round it.") && ShownPage(Dup, false).StartsWith(TEXT("A corrugated stock tank"))), ShownPage(Dup, false));
+		}
+		{
+			// KNOWLEDGE-PIC-20261201: the picture on a Knowledge sheet: the best print, else the sketch, else none
+			using namespace S47KnowledgePic;
+			const FPick Best = Pick({ { TEXT("a"), 1 }, { TEXT("b"), 3 }, { TEXT("c"), 2 } }, 2);
+			const FPick Tie = Pick({ { TEXT("a"), 2 }, { TEXT("b"), 2 } }, 0);
+			const FPick Ungraded = Pick({ { TEXT("a"), -1 } }, 3);
+			const FPick Sketch = Pick({ { FString(), 3 } }, 2);
+			const FPick Nothing = Pick({}, 0);
+			Check(TEXT("Knowledge picture: the highest grade wins, the newest of equals, an ungraded print still beats a sketch"),
+				Best.Url == TEXT("b") && Best.Sketch == 0 && Tie.Url == TEXT("b") && Ungraded.Url == TEXT("a") && Ungraded.Sketch == 0, Best.Url);
+			Check(TEXT("Knowledge picture: no print gives the sketch, neither gives nothing"),
+				Sketch.Url.IsEmpty() && Sketch.Sketch == 2 && Nothing.Url.IsEmpty() && Nothing.Sketch == 0);
 		}
 		FS47Doc Doctor = Tank;
 		Doctor.Title = TEXT("Field record: Dr");
