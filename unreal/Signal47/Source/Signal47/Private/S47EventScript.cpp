@@ -51,7 +51,8 @@ namespace S47EventScriptLocal
   return C.If==TEXT("in_saro")?FS47FieldRadio::InSaroBuilding(M):C.If==TEXT("cow_in_view")?S47EventScript::CowInViewNow(M)
    :S47EventScript::StoryOnlyCond(C.If)?C.If==TEXT("no_story_flag"):C.If==TEXT("area")&&Area==C.Arg;
  }
- bool CondKnown(const FString& If){return OwnCond(If)||S47Script::CondKinds().Contains(If);}
+ // TRIGGERS-20261201: never looked_away (a scripted event's only: an event script has no look of its own to watch)
+ bool CondKnown(const FString& If){return If!=TEXT("looked_away")&&(OwnCond(If)||S47Script::CondKinds().Contains(If));}
  // The printer at the rack, where the night's events have always run it (scene metres at SARO).
  const FVector PrinterAt(-4,1,2);
  const TCHAR* const LampFrom=TEXT("eventscript");
@@ -74,7 +75,13 @@ namespace S47EventScriptLocal
    else if(C.If==TEXT("moon_min")||C.If==TEXT("moon_max"))C.Num=S47J::Num(*J,TEXT("lit"));
    else if(C.If==TEXT("near")||C.If==TEXT("far")){C.Arg=S47J::Str(*J,TEXT("place"));C.Num=S47J::Num(*J,TEXT("m"),100);}
    else if(S47EventScript::StoryOnlyCond(C.If))C.Arg=S47J::Str(*J,TEXT("flag")); // STORY-ON-FREEFORM-01 (step 4)
+   else if(C.If==TEXT("still_for"))C.Num=S47J::Num(*J,TEXT("s"),10); // TRIGGERS-20261201 (S47Script's keys)
+   else if(C.If==TEXT("looked_away")){C.Num=S47J::Num(*J,TEXT("s"),0);C.Arg=S47J::Str(*J,TEXT("place"));}
+   else if(C.If==TEXT("door_shut_behind"))C.Arg=S47J::Str(*J,TEXT("door"));
   }
+  // TRIGGERS-20261201: an event script's gates and beats have no look of their own to watch (FS47ScriptPlayer::NowFor is a scripted
+  // event's), so looked_away would never hold there: refused by name, for scripted events only
+  if(C.If==TEXT("looked_away")){Why=TEXT("condition looked_away is for scripted events only (an event script has no look to watch)");return false;}
   if(!CondKnown(C.If)){Why=FString::Printf(TEXT("condition \"%s\" is not known"),*C.If);return false;}
   return true;
  }

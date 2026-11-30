@@ -231,6 +231,9 @@ public:
  void TensionFelt(const FString& Id,double Dist,const FString& How);
  void TensionOther(const FString& Kind);
  const S47Tension::FMeter& TensionNow() const{return Tension;}
+ // TONIGHT-20261201 (slice 8): F10's «I kveld» (S47Tension::TonightText): the meter in full, the night's row and curve, the last few
+ // starts slice 3 would have held back and why. Empty with the meter off or not on tonight.
+ FString TonightText() const;
  static bool SelfTest(TArray<FString>& Lines);
 private:
  US47Main* M=nullptr;
@@ -257,6 +260,10 @@ private:
  // TENSION-20261127: tonight's meter, for the game whose seed it was begun in (not saved).
  S47Tension::FMeter Tension;
  int32 TensionSeed=0;
+ // TONIGHT-20261201: the last TensionHoldsMost starts the meter would have held back tonight (TensionHoldsNight), for «I kveld».
+ TArray<FString> TensionHolds;
+ int32 TensionHoldsNight=0;
+ static constexpr int32 TensionHoldsMost=6;
  // True with a live night for the meter: the game's clock, and the meter on tonight (a new night's line said, a new game begun clean).
  bool TensionTonight(double& OutClock);
  bool SameGame() const;

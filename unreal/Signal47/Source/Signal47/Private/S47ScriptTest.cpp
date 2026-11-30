@@ -463,6 +463,54 @@ bool S47Script::SelfTest(TArray<FString>& Lines)
    Check(Text.Contains(TEXT("\"flag\": \"met_dale\""))||Text.Contains(TEXT("\"flag\":\"met_dale\"")),TEXT("DIRECTOR-3: a story flag is written as flag"));
    Check(Read(Text,R,Why)&&R.Trigger.Conds.Num()==1&&R.Trigger.Conds[0].Arg==TEXT("met_dale")&&Ready(R,Set,Mem,Why)&&!Ready(R,NoDirector,Mem,Why),TEXT("DIRECTOR-3: a story flag reads back and holds a script back until it is set"));
   }
+  // TRIGGERS-20261201 (slice 5, s47.tension.Triggers): the six conditions at the player, as the player fills them (bTriggers on), and
+  // never with the switch off (bTriggers false: a script that asks for one waits, as for an unknown condition before)
+  {
+   const auto Cond=[](const TCHAR* If,const TCHAR* Arg,double Num){FS47ScriptCond Cn;Cn.If=If;Cn.Arg=Arg;Cn.Num=Num;return Cn;};
+   FS47ScriptNow On=NightAt(23.75);On.bTriggers=true;
+   FS47ScriptNow Off=NightAt(23.75);
+   bool bKnown=true;for(const FString& K:S47Tension::TriggerConds())bKnown&=CondKinds().Contains(K);
+   On.bLampOn=true;
+   const bool bLampOn=CondHolds(Cond(TEXT("lamp_on"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("lamp_off"),TEXT(""),0),On);
+   On.bLampOn=false;
+   const bool bLampOff=CondHolds(Cond(TEXT("lamp_off"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("lamp_on"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("lamp_off"),TEXT(""),0),Off);
+   On.bEngineOn=true;
+   const bool bEngine=!CondHolds(Cond(TEXT("engine_off"),TEXT(""),0),On);
+   On.bEngineOn=false;
+   const bool bEngineOff=CondHolds(Cond(TEXT("engine_off"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("engine_off"),TEXT(""),0),Off);
+   On.StillFor=9;
+   const bool bStillShort=!CondHolds(Cond(TEXT("still_for"),TEXT(""),10),On);
+   On.StillFor=10;
+   const bool bStill=CondHolds(Cond(TEXT("still_for"),TEXT(""),10),On);
+   On.DoorShut=[](const FString& D){return D==TEXT("doorSouth");};On.bIndoors=true;
+   const bool bDoor=CondHolds(Cond(TEXT("door_shut_behind"),TEXT("doorSouth"),0),On)&&!CondHolds(Cond(TEXT("door_shut_behind"),TEXT("doorNorth"),0),On);
+   On.bIndoors=false;
+   const bool bDoorOut=!CondHolds(Cond(TEXT("door_shut_behind"),TEXT("doorSouth"),0),On);
+   On.LookAway.Step(true,1.2);On.LookAway.Step(false,2.5);
+   const bool bAway=CondHolds(Cond(TEXT("looked_away"),TEXT(""),0),On)&&!CondHolds(Cond(TEXT("looked_away"),TEXT(""),5),On);
+   Off.LookAway=On.LookAway;
+   const bool bAwayOff=!CondHolds(Cond(TEXT("looked_away"),TEXT(""),0),Off);
+   Check(bKnown&&bLampOn&&bLampOff&&bEngine&&bEngineOff&&bStillShort&&bStill&&bDoor&&bDoorOut&&bAway&&bAwayOff,
+    TEXT("TRIGGERS: lamp_on, lamp_off, engine_off, still_for, door_shut_behind and looked_away hold as the player is, and never with s47.tension.Triggers 0"));
+   FS47Script S=Vol();S.Id=TEXT("test_triggers");S.Trigger.Conds={Cond(TEXT("lamp_off"),TEXT(""),0),Cond(TEXT("still_for"),TEXT(""),5)};
+   FS47ScriptNow N=NightAt(23.75);N.bTriggers=true;N.bLampOn=true;N.StillFor=6;
+   const bool bWaits=!Ready(S,N,Mem,Why)&&Why==TEXT("condition lamp_off");
+   N.bLampOn=false;
+   const bool bGoes=Ready(S,N,Mem,Why);
+   N.bTriggers=false;
+   const bool bOffWaits=!Ready(S,N,Mem,Why);
+   FS47Script R;
+   const bool bBack=Read(Write(S),R,Why)&&R.Trigger.Conds.Num()==2&&R.Trigger.Conds[1].If==TEXT("still_for")&&R.Trigger.Conds[1].Num==5&&!R.Trigger.Watches();
+   S.Trigger.Conds={Cond(TEXT("door_shut_behind"),TEXT(""),0)};
+   const bool bNoDoor=Lint(S).Num()==1;
+   S.Trigger.Conds={Cond(TEXT("still_for"),TEXT(""),0)};
+   const bool bNoSecs=Lint(S).Num()==1;
+   S.Trigger.Conds={Cond(TEXT("looked_away"),TEXT("church"),3)};
+   FS47Script R2;
+   const bool bWatched=S.Trigger.Watches()&&!S.Trigger.HasVolume()&&Lint(S).Num()==0&&Read(Write(S),R2,Why)&&R2.Trigger.Conds.Num()==1&&R2.Trigger.Conds[0].Arg==TEXT("church")&&R2.Trigger.Conds[0].Num==3;
+   Check(bWaits&&bGoes&&bOffWaits&&bBack&&bNoDoor&&bNoSecs&&bWatched,
+    TEXT("TRIGGERS: a script waits for the player's lamp and stillness (and never with the switch off), reads back, a door needs its id and still_for its seconds, a looked_away is watched as a volume is"));
+  }
   // The outline: closed, the points asked for, every one on the boundary.
   {
    FS47ScriptTrigger C;C.Point.X=5;C.Point.Z=-3;C.Point.Up=2;C.Point.bSet=true;C.Radius=40;

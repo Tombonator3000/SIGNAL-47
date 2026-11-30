@@ -81,12 +81,17 @@ struct FS47SkyFormationState
  // The leave's beats (seconds): in, gathered, the streak begins, the first light goes out; the coming back has them the other way round.
  static constexpr double LeaveIn=3.,LeaveGathered=14.,LeaveGo=18.,LeaveWink=30.;
  static constexpr double BackWinked=22.,BackHere=92.,BackHold=106.;
+ // FINALE-20261201 (s47.tension.Finale47, S47Tension::FinaleHold): the leave's gathered line hangs ShowHold seconds more before it goes
+ // (0: as before). ShowTime: the show's own clock at Age with that hang (unchanged up to LeaveGathered, then held, then on as before).
+ double ShowHold=0;
+ static double ShowTime(double InAge,double Hold){return InAge<=LeaveGathered?InAge:FMath::Max(LeaveGathered,InAge-FMath::Max(0.,Hold));}
+ double ShowAge() const{return Show==1?ShowTime(Age,ShowHold):Age;}
  void StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg);
  // A light's map point and level in a show at T seconds (pure: the self-test asks them). Heading as MapPosition's (Ahead is sin, cos).
  static FVector ShowAt(int32 InShow,int32 Light,int32 Count,double T,double X,double Y,double Z,double InHeading);
  static double ShowLevel(int32 InShow,int32 Light,int32 Count,double T);
  static double HeadingOf(double BearingDeg){return UE_DOUBLE_PI-FMath::DegreesToRadians(BearingDeg);}
- double Seconds() const { return Show==1?ShowLeaveSeconds:Show==2?ShowBackSeconds:bFast?24.:95.; }
+ double Seconds() const { return Show==1?ShowLeaveSeconds+FMath::Max(0.,ShowHold):Show==2?ShowBackSeconds:bFast?24.:95.; }
  bool Finished() const;
  // Map metres (S47SkyVisitors::WorldPosition): a pure function of the saved pass and its age, never of the view.
  FVector MapPosition(int32 Light) const;
@@ -215,6 +220,7 @@ public:
  bool StartSelfTurnSign(double Az,double El,bool bIndoors);
  bool SelfTurnSignOn() const { return Sign.bOn; }
  const FS47SkyFormationState& FormationData() const { return Formation; }
+ int32 AgendaLeftNight() const { return LeftNight; } // FINALE-20261201: the night the crew's leaving was shown (saved)
  // What is actually drawn: the registered, visible points' places, in three's metres.
  TArray<FVector> ShownPoints() const;
  // The same points' sprite colours as drawn this frame, for F10's measurements.
@@ -232,6 +238,7 @@ private:
  FString PreviewArea;
  FVector PreviewShift=FVector::ZeroVector; // Freeform: the preview's track, moved to where this player can see it
  FS47SkyFormationState Formation;
+ int32 FinaleWaitSaid=0; // FINALE-20261201: the night the leaving was last said to wait for the player at SARO (the log, once)
  int32 LeftNight=0; // ALIEN-AGENDA-20261124: the night the lights left on (StepFormation), once a night
  int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
  // AGENDA-LEAVE-20261125: both saved ("agendaLeft", "agendaBack") so each show is once a save; the receiver's burst once a show

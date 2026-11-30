@@ -395,6 +395,13 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   FS47EventScript S;FString Why;
   Check(!Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":0,\"do\":\"explode\"}]}"),S,Why)&&Why.Contains(TEXT("explode")),TEXT("an unknown beat is refused by name"));
   Check(!Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":0,\"do\":\"toast\",\"text\":\"a\",\"if\":[\"upside_down\"]}]}"),S,Why)&&Why.Contains(TEXT("upside_down")),TEXT("an unknown condition is refused by name"));
+  // TRIGGERS-20261201: looked_away is a scripted event's only (no look to watch here), refused in a gate and in a beat's if and wait;
+  // the other player conditions read as any other
+  Check(!Read(TEXT("{\"version\":1,\"id\":\"x\",\"gates\":{\"if\":[\"looked_away\"]}}"),S,Why)&&Why.Contains(TEXT("looked_away"))
+   &&!Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":0,\"do\":\"toast\",\"text\":\"a\",\"if\":[\"looked_away\"]}]}"),S,Why)&&Why.Contains(TEXT("looked_away"))
+   &&!Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":0,\"do\":\"toast\",\"text\":\"a\",\"wait\":[{\"if\":\"looked_away\",\"s\":2}],\"max\":9}]}"),S,Why)&&Why.Contains(TEXT("looked_away"))
+   &&Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":0,\"do\":\"toast\",\"text\":\"a\",\"if\":[\"lamp_off\",{\"if\":\"still_for\",\"s\":5}]}]}"),S,Why)&&S.Beats.Num()==1&&S.Beats[0].If.Num()==2&&S.Beats[0].If[1].Num==5,
+   TEXT("TRIGGERS: looked_away is refused by name in an event script's gates, ifs and waits (it could never hold there); lamp_off and still_for read"));
   Check(!Read(TEXT("{\"version\":2,\"id\":\"x\"}"),S,Why)&&!Read(TEXT("not json"),S,Why)&&!Read(TEXT("{\"version\":1,\"id\":\"x\",\"gates\":{\"tier\":\"soon\"}}"),S,Why),TEXT("another version, broken text or an unknown tier is refused"));
   const bool bRead=Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":5,\"do\":\"toast\",\"text\":\"b\"},{\"at\":1,\"do\":\"toast\",\"text\":\"a\"},{\"at\":5,\"do\":\"thought\",\"text\":\"c\",\"wait\":[{\"if\":\"area\",\"is\":\"saro\"}],\"max\":9}]}"),S,Why);
   Check(bRead&&S.Beats.Num()==3&&S.Beats[0].Text==TEXT("a")&&S.Beats[1].Text==TEXT("b")&&S.Beats[2].Do==ES47Beat::Thought&&S.Beats[2].Wait.Num()==1&&S.Beats[2].Wait[0].Arg==TEXT("saro"),TEXT("beats in the order of the clock, the same second as written; a wait keeps its condition"));
