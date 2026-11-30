@@ -440,9 +440,10 @@ void FS47IndoorDread::StepPeek(double Dt)
   bGlanced=true;
   FS47Glance::Of(M).Request(Eye,ES47GlanceKind::Peek,bWindow?TEXT("peek at a window"):TEXT("peek round a door edge"));
  }
- const bool bLooked=bInView&&Off<18&&bClear;
+ const bool bGameLook=FS47Glance::Taking(); // GLANCE-20261130: while the game holds the view, its look is not the player's
+ const bool bLooked=bInView&&Off<18&&bClear&&!bGameLook;
  if(T>RiseSeconds&&bLooked){Noticed+=Dt;bSeen|=Body.Rendered();}
- else Noticed=FMath::Max(0.,Noticed-Dt*.4);
+ else Noticed=S47Glance::HoldLook(Noticed,FMath::Max(0.,Noticed-Dt*.4),bGameLook);
  if(Withdraw<0&&(Noticed>1.15||Dist<2||T>PeekMax||(In.bFlashlight&&bLooked&&T>2.5)||!Quiet()))Withdraw=T;
  ExposureNow=Withdraw>=0?1.-PeekEase((T-Withdraw)/DuckSeconds):PeekEase(T/RiseSeconds);
  Draw();

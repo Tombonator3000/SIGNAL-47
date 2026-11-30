@@ -5886,7 +5886,7 @@ void FS47Happenings::StepFigure(double Dt)
   // The lamp turned on it, or seen in fact: a moment, and it is not there. Nearer each time, so it comes the sooner.
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&Seen(Now.At+FVector(0,1,0),400,7);
   const bool bSeen=SeenLit(Now.At+FVector(0,1.6,0),340,30,LitGround|LitSky,*Shade);
-  FigureSeenFor=bSeen||bLamp?FigureSeenFor+Dt:FMath::Max(0.,FigureSeenFor-Dt*.5);
+  FigureSeenFor=S47Glance::HoldLook(FigureSeenFor,bSeen||bLamp?FigureSeenFor+Dt:FMath::Max(0.,FigureSeenFor-Dt*.5),FS47Glance::Taking()); // GLANCE-20261130: the game's look is not the player's
   // EVIDENCE-DOSSIER slice 2: the shining one seen with no lamp on it: by its own light, its file's LAMP
   // (REVIEW 14 Nov: seen for a moment, as the silver one's is, not on a single frame at up to 340 m)
   if(bSeen&&!bLamp&&FigureSeenFor>.6&&Now.Variant==TEXT("cosmic"))F->TagEvidence(FString::Printf(TEXT("figure_ownlight_d%d"),F->Day()),S47Dossier::EKind::Shining,S47Dossier::EType::Lamp);

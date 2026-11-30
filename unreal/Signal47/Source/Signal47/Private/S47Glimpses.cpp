@@ -1,5 +1,6 @@
 // core/glimpses.ts
 #include "S47Glimpses.h"
+#include "S47Glance.h"
 
 #include "S47Three.h"
 #include "S47Web.h"
@@ -273,9 +274,11 @@ void FS47Glimpses::UpdateRoswell(double Dt, const FS47GlimpsesIn& S)
 		if (!S.bOk) { Body.Peek(false,1,0,T); return; }
 		T+=Dt;
 		const FSight Seen=Sight(S.Cam,BasePos,S47Roswell::HeadM);
-		const bool bLooked=Seen.bInView && Seen.Off<18. && ClearLine(S.Cam.Pos,BasePos+FVector(0,S47Roswell::ProbeM,0));
+		// GLANCE-20261130: while the game's glance holds the view, its look is not the player's (the timer holds)
+		const bool bGameLook=FS47Glance::Taking();
+		const bool bLooked=Seen.bInView && Seen.Off<18. && !bGameLook && ClearLine(S.Cam.Pos,BasePos+FVector(0,S47Roswell::ProbeM,0));
 		if (T>1.25 && bLooked) Noticed+=Dt;
-		else Noticed=FMath::Max(0.,Noticed-Dt*.4);
+		else Noticed=S47Glance::HoldLook(Noticed,FMath::Max(0.,Noticed-Dt*.4),bGameLook);
 		// Readable recognition first; no vanish on the same frame as a look,
 		// flashlight or zoom. It then physically withdraws along its cover path.
 		if (Withdraw<0 && (Noticed>1.15 || Seen.Dist<2.5 || T>12. ||

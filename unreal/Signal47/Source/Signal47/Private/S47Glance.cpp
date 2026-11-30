@@ -69,8 +69,15 @@ void S47Glance::Note(ES47GlanceKind K,ES47GlanceDo D,const FIn& In,FBook& B)
  if(D==ES47GlanceDo::None||Idx<0||Idx>=int32(ES47GlanceKind::Count))return;
  if(B.Night!=In.Night){B.Night=In.Night;B.TakesTonight=0;}
  B.LastAny=In.Now;
- if(D==ES47GlanceDo::Take){++B.TakesTonight;++B.Taught[Idx];B.LastTake=In.Now;}
+ if(D==ES47GlanceDo::Take)
+ {
+  ++B.TakesTonight;++B.Taught[Idx];B.LastTake=In.Now;
+  double TIn=0,THold=0,TOut=0,TFov=1;TakeShape(K,TIn,THold,TOut,TFov);
+  B.TakeUntil=In.Now+TIn+THold+TOut+LookGrace;
+ }
 }
+
+bool S47Glance::Taking(const FBook& B,double Now){return Now>=B.LastTake&&Now<B.TakeUntil;}
 
 void S47Glance::TakeShape(ES47GlanceKind K,double& In,double& Hold,double& Out,double& FovK)
 {
@@ -82,12 +89,16 @@ void S47Glance::TakeShape(ES47GlanceKind K,double& In,double& Hold,double& Out,d
 
 void S47Glance::CueShape(double& In,double& Hold,double& Out,double& FovK){In=.12;Hold=.12;Out=.4;FovK=.92;}
 
+namespace S47GlanceLocal{FS47Glance& TheOne(){static FS47Glance One;return One;}}
+
 FS47Glance& FS47Glance::Of(US47Main* Main)
 {
- static FS47Glance One;
+ FS47Glance& One=S47GlanceLocal::TheOne();
  if(One.M.Get()!=Main){One=FS47Glance();One.M=Main;}
  return One;
 }
+
+bool FS47Glance::Taking(){return S47Glance::On()&&S47Glance::Taking(S47GlanceLocal::TheOne().Bk,FPlatformTime::Seconds());}
 
 ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight)
 {
@@ -213,5 +224,21 @@ bool S47Glance::SelfTest(TArray<FString>& Lines)
   Check(bOk&&I+H+O>=S47CameraMoment::LeastSeconds&&I+H+O<1&&F>.85&&F<1,TEXT("takes are 1 to 3 s with a push in; the cue is under a second and a small pulse"));
  }
  Check(Decide(ES47GlanceKind::Count,In,B,Why)==ES47GlanceDo::None,TEXT("no kind: nothing"));
+ // ---- the game's look is not the player's ----
+ {
+  FBook T;FIn X=In;
+  Check(!Taking(T,X.Now),TEXT("before any take the view is the player's"));
+  Note(ES47GlanceKind::Figure,ES47GlanceDo::Take,X,T);
+  double TIn=0,THold=0,TOut=0,TFov=1;TakeShape(ES47GlanceKind::Figure,TIn,THold,TOut,TFov);
+  const double Whole=TIn+THold+TOut;
+  Check(Taking(T,X.Now)&&Taking(T,X.Now+Whole*.5)&&Taking(T,X.Now+Whole+LookGrace*.5)&&!Taking(T,X.Now+Whole+LookGrace+.01),TEXT("a take holds the look through its turn, hold and way back and half a second after"));
+  // figure_near's seen-timer, as S47Happenings steps it: looked at, it rises by Dt; during the take it does not
+  double Seen=.1;
+  for(double Tm=X.Now;Tm<X.Now+Whole;Tm+=.05)Seen=HoldLook(Seen,Seen+.05,Taking(T,Tm));
+  const double After=HoldLook(Seen,Seen+.05,Taking(T,X.Now+Whole+LookGrace+.1));
+  Check(FMath::IsNearlyEqual(Seen,.1)&&FMath::IsNearlyEqual(After,.15),TEXT("during a take the seen-timer does not advance; after it the player's own looking counts"));
+  FBook C;Note(ES47GlanceKind::Peek,ES47GlanceDo::Cue,X,C);
+  Check(!Taking(C,X.Now+.1),TEXT("a cue does not hold the look (no turn: what is seen is the player's)"));
+ }
  return bAll;
 }

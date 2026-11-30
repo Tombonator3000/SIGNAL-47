@@ -34,6 +34,7 @@ namespace S47Glance
  inline constexpr int32 TakesPerNight=3;     // takes a night at most, every kind together
  inline constexpr double TakeCooldown=120;   // real seconds between two takes
  inline constexpr double CueCooldown=20;     // real seconds from anything to a cue
+ inline constexpr double LookGrace=.5;       // seconds after a take ends that a look is still the game's, not the player's
 
  // What the world is like now: filled by FS47Glance::Request from the game, by the self test by hand.
  struct FIn
@@ -56,6 +57,7 @@ namespace S47Glance
  {
   int32 Night=-1,TakesTonight=0;
   double LastTake=-1e9,LastAny=-1e9;
+ double TakeUntil=-1e9;  // real seconds: the last take's end plus LookGrace (Taking)
   int32 Taught[int32(ES47GlanceKind::Count)]={};
  };
  // Pure: what to do for a glance of kind K now. Why: the reason when it is less than a take (static text).
@@ -65,6 +67,10 @@ namespace S47Glance
  // The shot's numbers for a kind (seconds in, hold, out; field of view as a share of the player's). Pure.
  SIGNAL47_API void TakeShape(ES47GlanceKind K,double& In,double& Hold,double& Out,double& FovK);
  SIGNAL47_API void CueShape(double& In,double& Hold,double& Out,double& FovK);
+ // Pure: a take is on (or ended under LookGrace ago): the view is the game's, so a look now is not the player's looking.
+ SIGNAL47_API bool Taking(const FBook& B,double Now);
+ // Pure: a look timer's next value; while the game holds the view it stays where it was (neither rises nor falls).
+ inline double HoldLook(double Was,double Next,bool bTaking){return bTaking?Was:Next;}
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
@@ -77,6 +83,10 @@ public:
  // from where the player is (cue only). The result is what was given (None when refused or when the camera would not start).
  ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true);
  const S47Glance::FBook& Book() const{return Bk;}
+ // The game's glance holds the view now (S47Glance::Taking on the one glance, the real clock): the looked-at timers of figure_near, the
+ // peek at a window or a door edge and the small ones' glimpse do not advance (GLANCE-20261130, the coordinator's fix: the forced look
+ // must not count as the player looking). False with s47.cam.Glance 0 or before any take.
+ static bool Taking();
 private:
  TWeakObjectPtr<US47Main> M;
  S47Glance::FBook Bk;
