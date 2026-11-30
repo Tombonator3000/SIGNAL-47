@@ -67,6 +67,12 @@ public:
  // The warning's strength and reach (FS47Omen): under the engine's cough.
  static constexpr double WarnSeverity=.5,WarnReach=30,WarnSeconds=3;
  static constexpr double SlamAfter=20,TallNear=40,TallFar=48,TallStep=5;
+ // PLAY-1126-07 (Tom 26 Nov: «den høye på gården må synes»; s47.farm.TallSeen 1): it stands 25 to 32 m off, not 40 to 48 (where only
+ // its eyes' glint read), and holds TallLampHold seconds in the lamp before it turns and goes.
+ static constexpr double TallNearSeen=25,TallFarSeen=32,TallLampHold=1.3;
+ static bool TallSeenOn();
+ static double TallNearNow(){return TallSeenOn()?TallNearSeen:TallNear;}
+ static double TallFarNow(){return TallSeenOn()?TallFarSeen:TallFar;}
  // Tests.
  void ResetForTest();
  void TestHold(bool bWant){bHold=bWant;}
@@ -99,7 +105,7 @@ private:
  bool bOnFarm=false,bWasInHouse=false;
  double InsideFor=0,OutsideFor=0,AwayFor=0,InBarnFor=0,SinceTall=1e9;
  // the scene under way
- double Sweep=0,Pulse=0,SeenFor=0,LeaveFor=0,TallStart=0,DoorK=0;
+ double Sweep=0,Pulse=0,SeenFor=0,LeaveFor=0,TallStart=0,DoorK=0,TallLit=0;
  bool bFled=false,bTallGoing=false,bDoorShut=false,bSlammed=false,bRadio=false,bToldA=false,bToldB=false,bToldDoor=false,bCredited=false;
  double ShutFor=0;
  int32 StepsDone=0,WarnCount=0,FlipIndex=-1;
