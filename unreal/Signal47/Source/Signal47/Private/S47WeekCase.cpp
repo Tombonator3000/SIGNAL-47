@@ -114,6 +114,13 @@ namespace S47Week
   return FString::Printf(TEXT("A slip by the phone, in a hard square hand: \"%s D.\""),*All);
  }
  FString FindingKey(int32 Night){return FString::Printf(TEXT("weekcase_shed_a_d%d"),Night);}
+ // TOM-1127-02 / T13b (Tom 27 Nov: «Saker må få tydelig slutning»; s47.week.OutcomeTraces 1): B to E each leave a record to hold, as A
+ // does (FindingA): what the player saw or has left of the night, in plain words; like A's, not a night record Ward counts.
+ const TCHAR* const TraceB=TEXT("The Alderete feed shed in the mirror as I drove off: light under the door, and the door shaking on its hinges. Dale logged a burst on the array a few minutes after.");
+ const TCHAR* const TraceC=TEXT("The array log for the night of the Alderete shed: a burst at the same minute the door broke. Same minute on the array, and I was there to hear it.");
+ const TCHAR* const TraceD=TEXT("The Alderete yard by daylight: small bare prints round the shed and out to the fence, long toes, one behind the other. The door lies in the yard.");
+ const TCHAR* const TraceE=TEXT("The Alderete yard by daylight: my things in the dirt by the shed, the door lying beside them, and hours of the night I cannot account for.");
+ FString TraceKey(TCHAR Way,int32 Night){return FString::Printf(TEXT("weekcase_shed_%c_d%d"),Way,Night);}
  FString Dale(const FString& Text){return FString(TEXT("DALE"))+TEXT(": ")+Text;}
  // The night's pace (F10's natural night runs its minutes at speed), as the big night counts its own seconds.
  double Pace(const US47Main* M){return M&&M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;}
@@ -702,7 +709,14 @@ void FS47WeekCase::MorningDone()
   const FString Key=S47Week::FindingKey(S.CaseNight);
   if(!F->HasFinding(Key))F->RecordEvidence(Key,S47Week::FindingA);
  }
- // B to E: their records are patch 5's; here only the morning is marked.
+ // TOM-1127-02 / T13b: B to E leave their own record (s47.week.OutcomeTraces 1)
+ if(F&&OutcomeTracesOn()&&S.Outcome>=EOutcome::B&&S.Outcome<=EOutcome::E)
+ {
+  const TCHAR Way=TEXT("bcde")[int32(S.Outcome)-int32(EOutcome::B)];
+  const TCHAR* const Text[]={S47Week::TraceB,S47Week::TraceC,S47Week::TraceD,S47Week::TraceE};
+  const FString Key=S47Week::TraceKey(Way,S.CaseNight);
+  if(!F->HasFinding(Key))F->RecordEvidence(Key,Text[int32(S.Outcome)-int32(EOutcome::B)]);
+ }
  S.bMorning=true;
  UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the morning after, way out %s"),OutcomeName(S.Outcome));
  M->RequestAutosave();
@@ -1195,7 +1209,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   TArray<FString> All=HelpLines();
   for(const EOutcome O:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E}){All.Append(MorningLines(O));All.Add(S47Week::SlipOf(MorningLines(O)));}
   All.Add(S47Week::HailFirst);All.Add(S47Week::HailAgain);All.Add(S47Week::HailGiveUp);
-  for(const TCHAR* T:{ThoughtLocked(),ThoughtLockedIn(),ThoughtStuck(),ThoughtHeld(),ThoughtLeftEarly()})All.Add(T);
+  for(const TCHAR* T:{ThoughtLocked(),ThoughtLockedIn(),ThoughtStuck(),ThoughtHeld(),ThoughtLeftEarly(),S47Week::TraceB,S47Week::TraceC,S47Week::TraceD,S47Week::TraceE})All.Add(T);
   FString Bad;
   for(const FString& T:All)
    if(!S47Hap::Clean(T)||!S47Script::LintText(T).IsEmpty()||T.Contains(TEXT("47"))||T.Contains(TEXT("8:15"))||T.Contains(TEXT("20:15"))||T.Contains(TEXT("Reyes"))||S47Hap::Concluding(T))Bad+=T.Left(48)+TEXT(" / ");
@@ -1222,3 +1236,5 @@ bool FS47WeekCase::PlayerAtSite(const US47Main* Main) const
 
 static TAutoConsoleVariable<int32> CvWeekLeaveEarly(TEXT("s47.week.LeaveEarlyThought"),1,TEXT("PLAY-1126-06: 1 leaving the farm on the week case's night before it can begin (two o'clock) gives one thought that says when it comes. 0: nothing."));
 bool FS47WeekCase::LeaveEarlyOn(){return CvWeekLeaveEarly.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CvWeekTraces(TEXT("s47.week.OutcomeTraces"),1,TEXT("TOM-1127-02 / T13b: 1 the week case's ways out B to E each leave a record the morning after (the shed in the mirror, the same minute on the array, the prints by daylight, the things in the yard), as A does. 0: only A."));
+bool FS47WeekCase::OutcomeTracesOn(){return CvWeekTraces.GetValueOnAnyThread()!=0;}

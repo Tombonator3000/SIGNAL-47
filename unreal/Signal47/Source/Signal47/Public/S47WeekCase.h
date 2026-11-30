@@ -173,6 +173,7 @@ public:
  // the farm on the case's night before it can begin, one thought says when it comes.
  static const TCHAR* ThoughtLeftEarly();
  static bool LeaveEarlyOn();
+ static bool OutcomeTracesOn(); // TOM-1127-02 / T13b
  static const TCHAR* ThoughtLockedIn();
  static const TCHAR* ThoughtStuck();
  static const TCHAR* ThoughtHeld();
