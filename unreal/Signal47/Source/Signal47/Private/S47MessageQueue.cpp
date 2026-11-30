@@ -66,6 +66,12 @@ bool FS47MessageQueue::Important(const FString& Text, EPri Pri, bool bOnce)
 		|| Text.Contains(TEXT("NO POWER"), ESearchCase::CaseSensitive) || Text.Contains(TEXT("DANGER"), ESearchCase::CaseSensitive);
 }
 
+bool FS47MessageQueue::Spaced(const FItem& I) const
+{
+	// PLAY-1127-B (7): true when I must wait for the burst's spacing (an Important line less than ImportantSpacing after the last start)
+	return bBurst && Important(I.Text, I.Pri, I.bOnce) && T - LastStartAt < ImportantSpacing;
+}
+
 bool FS47MessageQueue::Identical(const FString& A, const FString& B)
 {
 	return S47MessageQueueLocal::BodyOf(A).TrimStartAndEnd().Equals(S47MessageQueueLocal::BodyOf(B).TrimStartAndEnd(), ESearchCase::IgnoreCase);
@@ -167,7 +173,8 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	}
 	// TEXT-CALM-20261115: up a moment ago (within MergeWithin): the same line, not shown again. A line timed by its own sound (a
 	// recording said again) is not held back: its words go with its voice.
-	if (!Clock) if (const double* Was = Recent.Find(Text); Was && T - *Was <= MergeWithin) { ++Merged; Note(Pri, TEXT("suppressed dup"), Text); return 0; }
+	// PLAY-1127-B (7, bBurst): an important line again within MergeWithin is dropped too when it has a clock (Dale's walkie lines never)
+	if (!Clock || (bBurst && Pri != EPri::Dale && Important(Text, Pri, bOnce))) if (const double* Was = Recent.Find(Text); Was && T - *Was <= MergeWithin) { ++Merged; Note(Pri, TEXT("suppressed dup"), Text); return 0; }
 	for (FItem& W : Queue)
 	{
 		if (W.Text != Text && !(bPacing && W.Parts.Contains(Text))) continue;
@@ -546,6 +553,7 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 			const FItem& I = Queue[K];
 			if (I.Lane() != L) continue;
 			if (L == ELane::Speech && Hold && Hold(I)) continue;
+			if (Spaced(I)) continue; // PLAY-1127-B (7): a burst of important lines is spread 1.5 s apart (danger still first among them)
 			// TOM-1127-19 (bOneVoice): a burst spread, but what must be seen is not spaced (review 27 Nov)
 			if (bOneVoice && L == ELane::Hint && T - LastStartAt < OneVoiceSpacing && !Important(I.Text, I.Pri, I.bOnce)) continue;
 			if (I.Pri == EPri::Thought && (bThoughtUp || bVoice || (Hold && Hold(I)))) continue;
@@ -1043,6 +1051,39 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 			Check(bNotSpaced && Kept != 0 && Once != 0 && R.SameAsDale == 0 && R.Waiting(ELane::Hint) >= 1,
 				TEXT("one voice: a pay line comes without the burst's spacing; a pay line or a one-time line saying what Dale said is kept to be seen after him"));
 		}
+	}
+	// PLAY-1127-B (7): Tom's worst case, ten texts in nine seconds mixing important and plain lines
+	{
+		FS47MessageQueue Q; Q.bPacing = true; Q.bOneVoice = true; Q.bBurst = true; Q.Step(0, 0);
+		struct FIn { double At; const TCHAR* Text; E Pri; };
+		const FIn In[] = {
+			{ 0., TEXT("COUNTER / Pegged."), E::Danger }, { 0., TEXT("Backup generator running."), E::Hint },
+			{ 1., TEXT("WALKIE 1, DALE: Where are you?"), E::Dale }, { 1., TEXT("Parcel carried."), E::Hint },
+			{ 2., TEXT("Field pay $6."), E::Hint }, { 2., TEXT("Water drawn."), E::Hint },
+			{ 3., TEXT("Field pay $6."), E::Hint }, { 3., TEXT("WALKIE 1, DALE: Come in."), E::Dale },
+			{ 5., TEXT("The kettle is warm."), E::Hint }, { 9., TEXT("WARNING: tank low."), E::Hint } };
+		TArray<double> Starts;
+		TSet<FString> Up;
+		int32 LastShown = 0, NextIn = 0;
+		for (int32 K = 0; K <= 400; ++K)
+		{
+			const double Tk = K / 10.;
+			while (NextIn < int32(UE_ARRAY_COUNT(In)) && In[NextIn].At <= Tk + 1e-9) { Q.Push(In[NextIn].Text, 3.f, In[NextIn].Pri); ++NextIn; }
+			Q.Step(Tk, K ? .1 : 0.);
+			for (int32 S = 0; S < FS47MessageQueue::Slots; ++S) if (const FItem* I = Q.ShowingSlot(S)) Up.Add(I->Text);
+			while (LastShown < Q.Shown) { Starts.Add(Tk); ++LastShown; }
+		}
+		int32 Most = 0;
+		for (int32 K = 0; K < Starts.Num(); ++K) { int32 N = 0; for (double St : Starts) N += St >= Starts[K] && St < Starts[K] + 10. ? 1 : 0; Most = FMath::Max(Most, N); }
+		const bool bAllImportant = Up.Contains(TEXT("COUNTER / Pegged.")) && Up.Contains(TEXT("WALKIE 1, DALE: Where are you?")) && Up.Contains(TEXT("WALKIE 1, DALE: Come in."))
+			&& Up.Contains(TEXT("Field pay $6.")) && Up.Contains(TEXT("WARNING: tank low."));
+		Check(Most <= 4 && bAllImportant && Q.Merged >= 1, *FString::Printf(TEXT("burst: ten texts in nine seconds show at most %d in any ten seconds (%d shown), nothing important is lost, the repeated pay line is one"), Most, Starts.Num()));
+		FS47MessageQueue R; R.bBurst = true; R.Step(0, 0);
+		R.Push(TEXT("Field pay $6."), 3.f, E::Hint); R.Push(TEXT("WARNING: tank low."), 3.f, E::Hint);
+		R.Step(.1, .1);
+		const bool bFirst = R.OnScreen() == 1;
+		R.Step(1.7, 1.6);
+		Check(bFirst && R.OnScreen() == 2, TEXT("burst: an important line waits 1.5 s after the last one came up, then comes"));
 	}
 	bOk &= S47TickText::SelfTest(Lines);
 	bOk &= S47TruckHint::SelfTest(Lines);

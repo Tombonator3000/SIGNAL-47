@@ -932,7 +932,10 @@ public:
  bool CasesHeld() const;
  bool ControlStepsHeld(int32 JobDay) const;
  FString CaseBoardOpensLine() const;
- TSet<int64> CaseNotedDay; // PLAY-1127-B (5): (case line, day) pairs whose "Noted for the case board" line has been shown (not saved)
+ mutable TSet<int64> CaseNotedDay;
+ mutable TMap<FString,double> CaseNotedAt; // PLAY-1127-B (5): the same "Noted" words and the WorldClock they were said at (not saved)
+ // Whether a "Noted for the case board" line for this case may be said now: once per case and night, and the same words not twice within 10 minutes.
+ bool NoteCaseOnce(int32 Line,const FString& Text) const; // PLAY-1127-B (5): (case line, day) pairs whose "Noted for the case board" line has been shown (not saved)
  // The question's line of news when a case opens (Old: what it said before); in week one the board is shut, so it says that.
  FString CaseNewsLine(int32 Line,const FString& Old) const;
  int32 CasePieces(int32 Line) const{return Cases.PieceCount(Line);}

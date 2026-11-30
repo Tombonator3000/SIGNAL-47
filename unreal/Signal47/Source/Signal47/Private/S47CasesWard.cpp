@@ -101,11 +101,22 @@ FString FS47FreeformSession::CaseBoardOpensLine() const
  const int32 Day=int32(DateOfDay(8).GetDayOfWeek());
  return FString::Printf(TEXT("The case board opens on %s. Until then, the cards and the land."),DayNames[FMath::Clamp(Day,0,6)]);
 }
+bool FS47FreeformSession::NoteCaseOnce(int32 Line,const FString& Text) const
+{
+ // PLAY-1127-B (5): every path that says "Noted for the case board" shares this guard (CaseNewsLine and BringPiece)
+ if(!S47TextFixOn())return true;
+ const int64 Key=int64(Line)*100000+DayNumber;
+ if(CaseNotedDay.Contains(Key))return false;
+ const double* Was=CaseNotedAt.Find(Text);
+ if(Was&&WorldClock-*Was<600.)return false;
+ CaseNotedDay.Add(Key);CaseNotedAt.Add(Text,WorldClock);
+ return true;
+}
 FString FS47FreeformSession::CaseNewsLine(int32 Line,const FString& Old) const
 {
  if(Line<0||Line>=FS47FreeformCases::CaseCount)return Old;
  const FString Title=FS47FreeformCases::Def(Line).Title;
- if(CasesHeld())return TEXT("Noted for the case board: ")+Title+TEXT(". ")+CaseBoardOpensLine();
+ if(CasesHeld()){const FString Said=TEXT("Noted for the case board: ")+Title+TEXT(". ")+CaseBoardOpensLine();return NoteCaseOnce(Line,Said)?Said:FString();} // (empty: already said, Changed says nothing)
  if(SimpleCasesOn())return FString::Printf(TEXT("A new question on the OPS case board: %s. Bring in what you find for it."),*Title);
  return Old;
 }
@@ -174,8 +185,7 @@ bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString&
  {
   // (the first piece of a question just opened: its news line has said this already, CaseNewsLine)
   // PLAY-1127-B (5): once per case and day, not at every piece
-  const int64 NoteKey=int64(Line)*100000+DayNumber;
-  if(Cases.Get(Line)->Pieces.Num()>1&&(!S47TextFixOn()||!CaseNotedDay.Contains(NoteKey))){CaseNotedDay.Add(NoteKey);Changed(TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine());}
+  if(Cases.Get(Line)->Pieces.Num()>1){const FString Said=TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine();if(NoteCaseOnce(Line,Said))Changed(Said);}
   UE_LOG(LogTemp,Display,TEXT("S47: case %d piece noted in week one: %s"),Line+1,*Id);
   return true;
  }
