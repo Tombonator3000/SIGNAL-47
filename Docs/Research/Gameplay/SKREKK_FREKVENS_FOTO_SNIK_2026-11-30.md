@@ -11,7 +11,7 @@ Det er ikke for lite innhold. Det meste som planlegges, faller bort før spiller
 - Planleggeren trekker 2–11 hendelser per natt, men bare 0–2 starter i nettene 1–6 [L]. Nettene 3–4 er ofte helt tomme [L].
 - Nesten alt krever at spilleren er et bestemt sted (`needs` i `director.json`). En erstatning som velges når den første ikke kan starte, avvises av den samme stedsjekken, og så er plassen brukt [K][L].
 - Hjernen som gir skikkelser du kan snike deg rundt og fotografere (AlienInPlay) krever oppmerksomhet 18. Den faller 20 per dag og nås nesten aldri i uke 1–2. Loggen viser «attention 0» natt 5 begge kveldene [K][L].
-- RedHill, Siege, Haulroad, Grade (Quarouble) og Pump begynner natt 31–36. De kommer aldri i en 30-netters runde [K].
+- RedHill, Siege, Haulroad, Grade (Quarouble) og Pump har FirstNight 31–36, men `s47.scen.EarlyJN` (på) legger dem inn på frøets netter i måneden [K]. At de likevel er sjeldne, skyldes trolig stedskravene (port 1) [A].
 - Sniking virker bare i den delte AI-en (gården, de små, dørbesøk). Scenarioene A–N reagerer på blikk, lykt og bil, aldri på huking [K].
 - Fotokarakteren belønner at du er sett eller jaget, ikke at du kom nær usett [K]. Lang linse får de små til å trekke seg etter 2,5 s [K].
 
@@ -25,7 +25,7 @@ Det er ikke for lite innhold. Det meste som planlegges, faller bort før spiller
 | 4 | Gulvet på SARO | `FloorFrom` 02:00, åpner bare om ingenting er merket | 01:00, åpner når færre enn to ting er merket |
 | 5 | Rolige netter | `S47NightRhythm.h` RawQuiet Lerp(.3,.15) | Lerp(.15,.10), fortsatt aldri to på rad |
 | 6 | Fyll ved stillhet | `s47.m1.Lull` 75 min, `s47.loop.Week2Lull` 0 | 50 min i uke 1, Week2Lull på |
-| 7 | Scenarioer etter natt 30 | FirstNight i S47RedHill/Siege/Haulroad/Grade/Pump | Inn i nettene 9–28, ett per natt, frøets egne netter |
+| 7 | J–N sjeldne | Rettelse: de er allerede vevd inn i måneden (`S47EarlyJN.cpp`, `s47.scen.EarlyJN` 1, 22. nov); FirstNight 31–36 gjelder bare uten den | Finn hvilke stedskrav som stopper dem |
 
 Toms regler som står: nærkontakt sjelden før 22 og først natt 5; SARO tryggere enn ute; rolige netter finnes; glimt på SARO 24–02 (å flytte til 23 er Toms valg).
 
@@ -55,7 +55,7 @@ Forslag til mål (ikke fra en kilde, må prøves): noe å se eller høre ute omt
 
 Alle bak brytere med ny standard 1, så gammel oppførsel kan velges.
 
-**Gruppe 1, flere møter:** port 1, 2, 3, 5 og 6; port 7 (scenarioene inn i måneden). Port 4 avventer, fordi den rører SARO-tidene.
+**Gruppe 1, flere møter:** port 1, 2, 3, 5 og 6; port 7 (finn hva som stopper J–N). Port 4 avventer, fordi den rører SARO-tidene.
 
 **Gruppe 2, foto og sniking:**
 1. «Usett» gir poeng i fotokarakteren (nær og figuren ikke varslet), i stedet for at å bli sett gir mest.
