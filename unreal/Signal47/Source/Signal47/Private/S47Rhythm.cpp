@@ -567,7 +567,7 @@ float FS47RhythmData::MoonIn(int32 Day,int32 Assess) const
  return Mean>0?float(double(MoonOn(Day))/Mean):1.f;
 }
 // HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 3)
-static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),1,TEXT("HORROR-MORE-20261130 (port 3, Tom 30 Nov: too boring, more aliens): the curve's presence worth doubled on every row up to 1 (week 1 0.35 to 0.7, week 2 0.5 to 1), the curve's shape kept, so the figures and lights drawn at the presence level come about twice as often; danger and near as director.json has them. 0 = the file's numbers."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),0,TEXT("HORROR-MORE-20261130 (port 3; OFF by default after the gate 30 Nov: doubling presence put a glimpse at SARO on every night 3 to 7 (LOOP-R10A) and bent the week curve, against SARO being the safer place): the curve's presence worth doubled on every row up to 1 (week 1 0.35 to 0.7, week 2 0.5 to 1), the curve's shape kept, so the figures and lights drawn at the presence level come about twice as often; danger and near as director.json has them. 0 = the file's numbers."),ECVF_Default);
 bool FS47RhythmData::HorrorPresenceOn(){return CVarHorrorPresence.GetValueOnAnyThread()!=0;}
 float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float Was)
 {
