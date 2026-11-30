@@ -37,7 +37,7 @@ namespace S47WeekCabLocal
 }
 
 // ---------------------------------------------------------------- the words
-const TCHAR* FS47WeekCase::ThoughtLeftEarly(){return TEXT("Dale said a little after two. If I go now, I miss it.");}
+const TCHAR* FS47WeekCase::ThoughtLeftEarly(){return TEXT("A little after two, he said. If I go now, I miss it.");}
 const TCHAR* FS47WeekCase::ThoughtLocked(){return TEXT("Somebody's locked in there.");}
 const TCHAR* FS47WeekCase::ThoughtLockedIn(){return TEXT("…or somebody locked it in.");}
 const TCHAR* FS47WeekCase::ThoughtStuck(){return TEXT("Don't flood it. Get out of sight.");}

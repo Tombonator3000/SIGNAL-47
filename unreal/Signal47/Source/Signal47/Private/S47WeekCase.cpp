@@ -116,7 +116,7 @@ namespace S47Week
  FString FindingKey(int32 Night){return FString::Printf(TEXT("weekcase_shed_a_d%d"),Night);}
  // TOM-1127-02 / T13b (Tom 27 Nov: «Saker må få tydelig slutning»; s47.week.OutcomeTraces 1): B to E each leave a record to hold, as A
  // does (FindingA): what the player saw or has left of the night, in plain words; like A's, not a night record Ward counts.
- const TCHAR* const TraceB=TEXT("The Alderete feed shed in the mirror as I drove off: light under the door, and the door shaking on its hinges. Dale logged a burst on the array a few minutes after.");
+ const TCHAR* const TraceB=TEXT("The Alderete feed shed in the mirror as I drove off: light under the door, and the door shaking on its hinges. The array logged a burst a few minutes after.");
  const TCHAR* const TraceC=TEXT("The array log for the night of the Alderete shed: a burst at the same minute the door broke. Same minute on the array, and I was there to hear it.");
  const TCHAR* const TraceD=TEXT("The Alderete yard by daylight: small bare prints round the shed and out to the fence, long toes, one behind the other. The door lies in the yard.");
  const TCHAR* const TraceE=TEXT("The Alderete yard by daylight: my things in the dirt by the shed, the door lying beside them, and hours of the night I cannot account for.");
