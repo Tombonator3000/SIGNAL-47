@@ -567,12 +567,13 @@ float FS47RhythmData::MoonIn(int32 Day,int32 Assess) const
  return Mean>0?float(double(MoonOn(Day))/Mean):1.f;
 }
 // HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 3)
-static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),1,TEXT("HORROR-MORE-20261130 (port 3, Tom 30 Nov: too boring, more aliens): the curve's presence worth in week 1 at least 0.7 (nights 1-4, was 0.35) and 0.8 (nights 5-7, was 0.5), so the figures and lights drawn at the presence level come about twice as often; danger and near as director.json has them. 0 = the file's numbers."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),1,TEXT("HORROR-MORE-20261130 (port 3, Tom 30 Nov: too boring, more aliens): the curve's presence worth doubled on every row up to 1 (week 1 0.35 to 0.7, week 2 0.5 to 1), the curve's shape kept, so the figures and lights drawn at the presence level come about twice as often; danger and near as director.json has them. 0 = the file's numbers."),ECVF_Default);
 bool FS47RhythmData::HorrorPresenceOn(){return CVarHorrorPresence.GetValueOnAnyThread()!=0;}
 float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float Was)
 {
- if(!bOn||R.bFinale||R.FromDay>=PresenceUntil)return Was;
- return FMath::Max(Was,R.FromDay>=PresenceSecondRow?PresenceW1b:PresenceW1);
+ // (gate fix 30 Nov: a lift for week 1 alone made night 8 rarer than night 7; doubled up to 1 on every row keeps the curve's shape)
+ if(!bOn||R.bFinale)return Was;
+ return FMath::Max(Was,FMath::Min(1.f,2.f*Was));
 }
 FS47RhythmWeek FS47RhythmData::Week(int32 Day) const
 {
@@ -1054,14 +1055,15 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    {
     const FS47RhythmWeek A=On.Week(Dd),B=Off.Week(Dd);
     bSame&=A.Danger==B.Danger&&A.Near==B.Near&&A.Hint==B.Hint&&A.Observation==B.Observation&&A.Presence>=B.Presence;
-    if(Dd>=FS47RhythmData::PresenceUntil)bLater&=A.Presence==B.Presence;
-    else bMore&=A.Presence>B.Presence||B.Presence>=FS47RhythmData::PresenceW1b;
+    // (gate fix: doubled up to 1 on every row; a row already at 1 or over stays as the file has it)
+    if(B.Presence>=1.f)bLater&=A.Presence==B.Presence;
+    else bMore&=A.Presence>B.Presence;
    }
    FS47RhythmWeek R1,R5,R8,Rf;R1.FromDay=1;R5.FromDay=5;R8.FromDay=8;Rf.FromDay=1;Rf.bFinale=true;
-   const bool bPure=FS47RhythmData::HorrorPresenceWith(true,R1,.35f)==.7f&&FS47RhythmData::HorrorPresenceWith(true,R5,.5f)==.8f&&FS47RhythmData::HorrorPresenceWith(true,R8,.8f)==.8f
-    &&FS47RhythmData::HorrorPresenceWith(true,R1,.9f)==.9f&&FS47RhythmData::HorrorPresenceWith(true,Rf,1.9f)==1.9f&&FS47RhythmData::HorrorPresenceWith(false,R1,.35f)==.35f&&FS47RhythmData::HorrorPresenceWith(false,R5,.5f)==.5f;
+   const bool bPure=FS47RhythmData::HorrorPresenceWith(true,R1,.35f)==.7f&&FS47RhythmData::HorrorPresenceWith(true,R5,.5f)==1.f&&FS47RhythmData::HorrorPresenceWith(true,R8,.8f)==1.f
+    &&FS47RhythmData::HorrorPresenceWith(true,R1,.9f)==1.f&&FS47RhythmData::HorrorPresenceWith(true,Rf,1.9f)==1.9f&&FS47RhythmData::HorrorPresenceWith(false,R1,.35f)==.35f&&FS47RhythmData::HorrorPresenceWith(false,R5,.5f)==.5f;
    Check(bSame&&bLater&&bMore&&bPure,
-    FString::Printf(TEXT("HORROR-MORE Presence: week 1's presence worth at least 0.7 and 0.8 (night 4 %.2f, night 5 %.2f; the file's %.2f, %.2f), danger and near the file's, from day 8 untouched; s47.horror.Presence 0: the file's (switch %d)"),
+    FString::Printf(TEXT("HORROR-MORE Presence: presence worth doubled up to 1 (night 4 %.2f, night 5 %.2f; the file's %.2f, %.2f), danger and near the file's; s47.horror.Presence 0: the file's (switch %d)"),
      On.Week(4).Presence,On.Week(5).Presence,Off.Week(4).Presence,Off.Week(5).Presence,FS47RhythmData::HorrorPresenceOn()?1:0));
   }
   FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
