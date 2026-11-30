@@ -486,6 +486,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
      break;
     }
     case S47VisitShape::EStep::Gone:
+    {
      UE_LOG(LogTemp,Display,TEXT("S47: Roswell %d gone (%s, %.0f s leaving)"),A.Id,!bOnScreen?(bClear?TEXT("off the screen"):TEXT("behind cover")):TEXT("leaving too long"),A.Leave.Age);
      // PHOTO-SNEAK-20261130 (4, s47.photo.SecondLook): a shy one that was seen comes back once a night, soon, at another place (its
      // group's own rules for a natural one still ask: one out at a time, at most eight, the night's curve)
@@ -498,6 +499,7 @@ void FS47RoswellGroup::Update(double Dt,const FS47GlimpsesIn& Input)
      }
      P->Hide(A);
      break;
+    }
     default:
      if (!A.Leave.bLeaving && !A.bNatural && A.Brain.bStandDone) P->Hide(A);
      break;
