@@ -27,6 +27,11 @@ namespace S47EarlyJN
  inline bool InWeek(ES47Jn S,int32 Night){return Night>=WeekFrom(S)&&Night<=WeekTo(S);}
  SIGNAL47_API bool Early(); // s47.scen.EarlyJN
  SIGNAL47_API bool Chain(); // s47.scen.EarlyJNChain
+ // HORROR-MORE-20261130 (s47.horror.JnAvoidBig 1): never on a fixed big night (BigNight: 13, 16, 25), while s47.story.BigNightFixed is 1;
+ // their nights from the rest of the week. EarlyMaskWith: the plan for that answer, built fresh (self-test).
+ SIGNAL47_API bool AvoidBig();
+ SIGNAL47_API bool BigNight(int32 Night);
+ SIGNAL47_API uint32 EarlyMaskWith(ES47Jn S,int32 Seed,bool bAvoidBig);
  inline bool EarlyOpen(ES47Jn S,int32 Night){return InWeek(S,Night)&&Early();}
  inline bool MayTake(int32 Night){return Night>=TakeFromNight;}
  // Its own nights in its early week (the seed's, whatever the cvar: the callers ask Early() or pass it), as a mask (bit 0 = WeekFrom),

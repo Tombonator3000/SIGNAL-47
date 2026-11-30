@@ -74,10 +74,14 @@ namespace S47WeekCurve
  SIGNAL47_API double AttentionFloorWith(bool bOn,int32 Night);
  // HORROR-MORE-20261130 (s47.horror.AttentionFloor 1; Tom 30 Nov: too boring, more aliens): the floor at least HorrorFloorW1 from
  // night HorrorFloorFrom in week 1 and HorrorFloorW2 in week 2 (Was: the week floor above), so FS47Attention reaches S47AlienInPlay's
- // ObserveAt (18) and their brain can come; its own gates stand (night 5, 22:00 to 05:30, NearContactMay). Weeks 3 and 4 as Was (note:
- // week 3's floor 22 is under week 2's 25). AttentionFloor folds it in. Pure with bOn.
- inline constexpr int32 HorrorFloorFrom=5;inline constexpr double HorrorFloorW1=18.,HorrorFloorW2=25.;
+ // ObserveAt (18) and their brain can come; its own gates stand (night 5, 22:00 to 05:30, NearContactMay). Weeks 3 and 4 as Was; week 2
+ // the same 22 as week 3, so the floor never falls week to week. AttentionFloor folds it in. Pure with bOn.
+ // HorrorLift: how much of Night's floor is this switch's own (the floor with it less the week floor without it): FS47Attention's
+ // warnings and tell are measured that much higher, so the raised floor alone never warns; the player's own acts above it still do.
+ inline constexpr int32 HorrorFloorFrom=5;inline constexpr double HorrorFloorW1=18.,HorrorFloorW2=22.;
  SIGNAL47_API double HorrorFloorWith(bool bOn,int32 Night,double Was);
+ SIGNAL47_API double HorrorLiftWith(bool bOn,bool bWeek,int32 Night);
+ SIGNAL47_API double HorrorLift(int32 Night);
  SIGNAL47_API bool HorrorFloor();
  // HORROR-MORE-20261130 (s47.horror.Lull 1): week 1's lull fill after 50 minutes (was 75) and week 2's (Week2Lull) on; in LullMinutesFor/LullMaxFor.
  SIGNAL47_API bool HorrorLull();

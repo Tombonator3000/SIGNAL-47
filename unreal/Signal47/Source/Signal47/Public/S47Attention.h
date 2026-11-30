@@ -229,6 +229,9 @@ private:
  void TakeBaseline();
  void Gains(double Dt);
  void StepWarn(double Dt,double Hour,int32 Night);
+ // HORROR-MORE-20261130: WarnAt and TellAt measured above s47.horror.AttentionFloor's own part of Night's floor (S47WeekCurve::HorrorLift).
+ static double WarnLevel(int32 Night);
+ static double TellLevel(int32 Night);
  void StepTell(double Hour,int32 Night);
  void StepHint(double Hour,int32 Day);
  void StepSabotage(double Dt,double Hour,int32 Night,int32 Day);

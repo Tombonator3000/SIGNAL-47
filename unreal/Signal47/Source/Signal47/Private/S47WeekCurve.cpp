@@ -174,6 +174,8 @@ double S47WeekCurve::HorrorFloorWith(bool bOn,int32 Night,double Was)
  const int32 W=S47NightTiers::WeekOf(Night);
  return W==1&&Night>=HorrorFloorFrom?FMath::Max(Was,HorrorFloorW1):W==2?FMath::Max(Was,HorrorFloorW2):Was;
 }
+double S47WeekCurve::HorrorLiftWith(bool bOn,bool bWeek,int32 Night){const double Was=AttentionFloorWith(bWeek,Night);return FMath::Max(0.,HorrorFloorWith(bOn,Night,Was)-Was);}
+double S47WeekCurve::HorrorLift(int32 Night){return HorrorLiftWith(HorrorFloor(),WeekAttention(),Night);}
 bool S47WeekCurve::HorrorFloor(){return S47WeekCurveLocal::CVarS47HorrorAttentionFloor.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::HorrorLull(){return S47WeekCurveLocal::CVarS47HorrorLull.GetValueOnAnyThread()!=0;}
 bool S47WeekCurve::On(){return S47WeekCurveLocal::CVarS47WeekCurve.GetValueOnAnyThread()!=0;}
@@ -416,9 +418,18 @@ bool S47WeekCurve::SelfTest(TArray<FString>& Lines)
     else bLate&=Now==Was;
    }
   }
+  // the floor never falls from one night to the next (week 2 at week 3's 22), with the week floor on or off; the lift is the switch's part
+  bool bNever=true,bLift=true;
+  for(const bool bWeek:{false,true})for(int32 Night=2;Night<=30;++Night)
+  {
+   bNever&=HorrorFloorWith(true,Night,AttentionFloorWith(bWeek,Night))>=HorrorFloorWith(true,Night-1,AttentionFloorWith(bWeek,Night-1));
+   bLift&=HorrorLiftWith(false,bWeek,Night)==0.&&HorrorLiftWith(true,bWeek,Night)==HorrorFloorWith(true,Night,AttentionFloorWith(bWeek,Night))-AttentionFloorWith(bWeek,Night);
+  }
+  Check(bNever&&bLift&&HorrorLiftWith(true,true,4)==0.&&HorrorLiftWith(true,true,5)==18.&&HorrorLiftWith(true,true,10)==12.&&HorrorLiftWith(true,true,16)==0.,
+   TEXT("HORROR-MORE AttentionFloor: the floor never falls week to week (18 from night 5, 22 in weeks 2 and 3); the switch's own part of it (lift 18, 12, then 0) is what the warnings are measured above"));
   Check(bW1&&bW2&&bLate&&bOff&&HorrorFloorW1==S47AlienInPlay::ObserveAt&&HorrorFloorFrom==S47AlienInPlay::FromNight&&HorrorFloorW2<S47AlienInPlay::ApproachAt
    &&AttentionFloor(5)==(HorrorFloor()?18.:AttentionFloorWith(WeekAttention(),5))&&AttentionFloor(4)==AttentionFloorWith(WeekAttention(),4),
-   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the night floor 18 from night 5 (their brain's watching level) and 25 in week 2, never the approach level; weeks 3-4 and nights 1-4 as before; off, the week floor (switch %d: night 5 %.0f, night 10 %.0f, night 16 %.0f)"),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the night floor 18 from night 5 (their brain's watching level) and 22 in week 2, never the approach level; weeks 3-4 and nights 1-4 as before; off, the week floor (switch %d: night 5 %.0f, night 10 %.0f, night 16 %.0f)"),
     HorrorFloor()?1:0,AttentionFloor(5),AttentionFloor(10),AttentionFloor(16)));
  }
  // The gates' nights: as Tom has them unless switched on.

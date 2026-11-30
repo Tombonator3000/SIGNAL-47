@@ -530,9 +530,13 @@ void FS47Attention::LoudWarn(int32 Night)
  }
 }
 
+// HORROR-MORE-20261130 (s47.horror.AttentionFloor): the warnings and the tell are measured above the part of the night's floor that switch
+// added (S47WeekCurve::HorrorLift), so the raised floor alone never warns; 0 lift with it off, as before.
+double FS47Attention::WarnLevel(int32 Night){return WarnAt+S47WeekCurve::HorrorLift(Night);}
+double FS47Attention::TellLevel(int32 Night){return TellAt+S47WeekCurve::HorrorLift(Night);}
 void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
 {
- if(Value<WarnAt||WarnNight==Night||!WarnHours(Hour)){WarnWait=0;return;}
+ if(Value<WarnLevel(Night)||WarnNight==Night||!WarnHours(Hour)){WarnWait=0;return;}
  if((WarnWait+=Dt)<WarnDelay)return;
  WarnWait=0;
  const TArray<FString>& All=WarnScripts();
@@ -553,7 +557,7 @@ void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
 // N1110 (pace): below the first warning, the night's sound dips for a second and nothing else follows. Once a night, in the warning hours.
 void FS47Attention::StepTell(double Hour,int32 Night)
 {
- if(Value<TellAt||Value>=WarnAt||TellNight==Night||!WarnHours(Hour))return;
+ if(Value<TellLevel(Night)||Value>=WarnLevel(Night)||TellNight==Night||!WarnHours(Hour))return;
  TellNight=Night;
  if(Gated(S47AttentionLocal::TellId))Play(S47AttentionLocal::TellId);
 }
@@ -994,6 +998,26 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
   A.Value=0;A.StepFloor(3);const double W1Floor=A.Value;A.StepFloor(16);const double W3Floor=A.Value;A.Kinds[1]=0;A.Value=1;A.StepFloor(16);
   Check(W1Floor==0.&&W3Floor==FloorOn(16)&&A.Value==FMath::Max(1.,FloorOn(16))&&A.KindScore(EKind::Low)==0.&&Rate<=FallPerDay,
    TEXT("WEEK-ATTENTION: the night starts from its week's floor (none in week 1), the one number only; the kinds keep their own"));
+ }
+ // HORROR-MORE-20261130 (s47.horror.AttentionFloor): the floor alone never reaches the warnings or the tell on any night (week floor on
+ // or off); a card a night above it (Gain 10, as DeskRun) still warns in week 2 as before; the levels are WarnAt and TellAt with it off.
+ {
+  bool bQuiet=true,bOffSame=true;int32 Warn2=0;double V=0;
+  for(int32 N=1;N<=30;++N)
+  {
+   for(const bool bWk:{false,true})
+   {
+    const double Floor=S47WeekCurve::HorrorFloorWith(true,N,S47WeekCurve::AttentionFloorWith(bWk,N)),Lift=S47WeekCurve::HorrorLiftWith(true,bWk,N);
+    const double Base=S47WeekCurve::AttentionFloorWith(bWk,N);
+    // as before, the week floor alone warns where it did (week 3 on, with it on); the switch's part adds nothing to that
+    bQuiet&=(Floor<WarnAt+Lift)==(Base<WarnAt)&&(Floor<TellAt+Lift)==(Base<TellAt);
+    bOffSame&=S47WeekCurve::HorrorLiftWith(false,bWk,N)==0.;
+   }
+   V=Fall(V,86400.,S47WeekCurve::AttentionFallWith(true,N,FallPerDay));V=FMath::Max(V,S47WeekCurve::HorrorFloorWith(true,N,S47WeekCurve::AttentionFloorWith(true,N)));V=FMath::Min(Top,V+10.);
+   if(N>=8&&!Warn2&&V>=WarnAt+S47WeekCurve::HorrorLiftWith(true,true,N))Warn2=N;
+  }
+  Check(bQuiet&&bOffSame&&Warn2>=8&&Warn2<=14&&WarnLevel(3)==WarnAt&&TellLevel(3)==TellAt&&WarnLevel(5)==WarnAt+S47WeekCurve::HorrorLift(5),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone never warns or tells (measured above its own lift); a card a night still warns in week 2 (night %d); off, WarnAt and TellAt"),Warn2));
  }
  // A look costs nothing; a long one does, more through the camera.
  const auto Look=[](double Seconds,bool bCamera){double Sum=0,Held=0;for(double T=0;T<Seconds-1e-9;T+=.05){Held+=.05;Sum+=StareGain(Held,.05,bCamera);}return Sum;};
