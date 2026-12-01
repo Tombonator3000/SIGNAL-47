@@ -137,6 +137,7 @@
 #include "S47Happenings.h"
 #include "S47Attention.h"
 #include "S47Tension.h"
+#include "S47SpineWeek1.h"
 #include "S47Predecessor.h"
 #include "S47WardReport.h"
 #include "SS47Ending.h"
@@ -1737,15 +1738,16 @@ namespace S47FlowNotebook
 			// TOM-1127-22 (s47.spine.Week1b): night 4's desk at 02:10 and its 02:14 line, when the shed's day row is done
 			const FString LogRow = F.WeekCase ? F.WeekCase->ArrayLogRow() : FString();
 			if (In.StoryLead.Text.IsEmpty() && !LogRow.IsEmpty()) In.StoryLead = { LogRow, false };
-			// TOM-1127-22: the night after the big night, its marks; under the shed's row when that night is the shed's day (big night on 3),
-			// and not beside the 02:14 desk row (one SARO row at a time): it shows again once the line is read
-			if (F.Happenings && LogRow.IsEmpty())
+			// TOM-1127-22: the night after the big night, its marks; under the shed's row when that night is the shed's day (big night on 3).
+			// INTEG-FIX-20261201: beside the 02:14 desk row as a task line too (its miss slip comes at dawn, so it is never hidden)
+			if (F.Happenings)
 			{
 				const FString AfterRow = F.Happenings->AftermathRow(In.Clock);
-				if (!AfterRow.IsEmpty())
+				switch (S47SpineWeek1::RowSlot(In.StoryLead.Text, AfterRow))
 				{
-					if (In.StoryLead.Text.IsEmpty()) In.StoryLead = { AfterRow, false };
-					else In.Tasks.Add({ AfterRow, false });
+				case S47SpineWeek1::ERowSlot::Lead: In.StoryLead = { AfterRow, false }; break;
+				case S47SpineWeek1::ERowSlot::Task: In.Tasks.Add({ AfterRow, false }); break;
+				default: break;
 				}
 			}
 			// what there is to do besides the objective's step: the film waiting in the lab (AvailableActivities says it only when

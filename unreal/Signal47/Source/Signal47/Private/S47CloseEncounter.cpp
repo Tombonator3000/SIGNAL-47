@@ -459,7 +459,7 @@ bool FS47FreeformSession::TriedReplyTonight() const
 }
 bool FS47FreeformSession::Provoked() const
 {
- return TriedReplyTonight()||(Attention.IsValid()&&Attention->Score()>=FS47Attention::VisitAt);
+ return TriedReplyTonight()||(Attention.IsValid()&&Attention->Score()>=FS47Attention::VisitLevel(NightOf(WorldClock))); // INTEG-FIX-20261201: above the raised floor, as the attention's own visit
 }
 FString FS47FreeformSession::ReplyWhy() const
 {

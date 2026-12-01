@@ -3,6 +3,7 @@
 #include "S47FarmSite.h"
 #include "S47Figures.h"
 #include "S47Freeform.h"
+#include "S47Glance.h"
 #include "S47Glimpses.h"
 #include "S47HighwayUfo.h"
 #include "S47Image.h"
@@ -173,6 +174,7 @@ bool FS47WindowWarn::Gate() const
  if(!M->Life||!M->Life->Sky.IsValid()||M->Life->Sky->DaylightGame>=.1)return false;
  if(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out()&&M->SaroNight->Power->Inner<.5)return false;
  if(M->Freeform->Taken&&M->Freeform->Taken->Busy())return false;
+ if(FS47Glance::Taking())return false; // INTEG-FIX-20261201: not over a glance's taking
  return M->HighwayUfo.IsValid();
 }
 

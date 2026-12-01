@@ -189,6 +189,16 @@ bool S47SpineWeek1::SabHeldForBig(int32 Night,int32 BigNight,double BigHour,doub
  if(H>=24.+SabAnyway)return false; // the 04:00 cap
  return H>=BigHour-SabBigBefore&&H<BigHour+SabBigAfter;
 }
+S47SpineWeek1::ERowSlot S47SpineWeek1::RowSlot(const FString& Lead,const FString& Row)
+{
+ return Row.IsEmpty()?ERowSlot::None:Lead.IsEmpty()?ERowSlot::Lead:ERowSlot::Task;
+}
+double S47SpineWeek1::SabOpensAt(){return (SabNight-1)*86400.+SabFrom*3600.;}
+double S47SpineWeek1::SabClosesAt(){return (SabNight-1)*86400.+(24.+5.)*3600.;}
+bool S47SpineWeek1::SabSkipped(bool bOn,double From,double To)
+{
+ return bOn&&FMath::IsFinite(From)&&FMath::IsFinite(To)&&From<SabClosesAt()&&To>=SabClosesAt();
+}
 FString S47SpineWeek1::SabotageRow(bool bOn,int32 Night,double NightHour,bool bCame)
 {
  if(!bOn||Night!=SabNight||bCame||NightHour<18.||NightHour>=29.)return FString();
@@ -381,6 +391,18 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
    TEXT("night 16 is also the big night's round 2: the sabotage keeps from 15 minutes before its hour to 100 after, the 04:00 cap holding"));
   Check(SabotageRow(true,16,18.,false).StartsWith(TEXT("SARO OPS"))&&SabotageRow(true,16,17.9,false).IsEmpty()&&SabotageRow(true,16,22.,true).IsEmpty()&&SabotageRow(false,16,22.,false).IsEmpty()
    &&SabotageRow(true,15,22.,false).IsEmpty()&&SabotageRow(true,16,29.,false).IsEmpty(),TEXT("its row from 18:00 until it has come; switched off none"));
+  // INTEG-FIX-20261201: night 4 with the big night on 3: the 02:14 desk row is the lead, the marks' row a task line beside it (not hidden)
+  {
+   const FString Desk=LogRow(true,true,5,4,20.,false,false),Marks=AftermathRow(TEXT("the dry lake"));
+   Check(!Desk.IsEmpty()&&RowSlot(FString(),Desk)==ERowSlot::Lead&&RowSlot(Desk,Marks)==ERowSlot::Task&&RowSlot(FString(),Marks)==ERowSlot::Lead&&RowSlot(Desk,FString())==ERowSlot::None,
+    TEXT("a spine row is the lead when none stands, else a task line beside it: the aftermath's marks stay listed beside night 4's desk row"));
+  }
+  // INTEG-FIX-20261201: the window on the world clock matches SabotageNow's hours, and a rest past its close skips it.
+  const double Base16=15*86400.;
+  Check(SabOpensAt()==Base16+23.5*3600.&&SabClosesAt()==Base16+29*3600.&&SabotageNow(true,16,23.5,true)&&!SabotageNow(true,16,5.,false)&&SabotageNow(true,16,4.99,false)
+   &&SabSkipped(true,Base16+22*3600.,Base16+32*3600.)&&SabSkipped(true,Base16+28.5*3600.,SabClosesAt())&&SabSkipped(true,14*86400.+20*3600.,Base16+33*3600.)
+   &&!SabSkipped(true,Base16+22*3600.,Base16+28.9*3600.)&&!SabSkipped(true,SabClosesAt(),Base16+32*3600.)&&!SabSkipped(false,Base16+22*3600.,Base16+32*3600.),
+   TEXT("night 16's window is 23:30 to 05:00 on the world clock; a rest across its close skips it, one ending inside it or begun after it does not, none switched off"));
  }
  // The words: plain, no far side, no em dash, never 47.
  {

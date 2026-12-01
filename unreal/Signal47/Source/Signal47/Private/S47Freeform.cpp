@@ -5145,6 +5145,8 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(M&&M->Story)M->Story->SetClock(FMath::Fmod(WorldClock,SecondsPerDay));
  if(M&&M->UI)M->UI->Close();
  S47SaroWallWatch::Mark(M,TEXT("after rest")); // WORLD-04 (N1110)
+ // INTEG-FIX-20261201 (s47.spine.Weeks24): a rest away from SARO through night 16's window: the relay is taken now, the slip comes
+ if(Attention.IsValid())Attention->SpineSabSkipped(SleptFrom,WorldClock);
  if(bWoken)
  {
   WakeClock=WorldClock;

@@ -543,6 +543,7 @@ void FS47Attention::LoudWarn(int32 Night)
 // added (S47WeekCurve::HorrorLift), so the raised floor alone never warns; 0 lift with it off, as before.
 double FS47Attention::WarnLevel(int32 Night){return WarnAt+S47WeekCurve::HorrorLift(Night);}
 double FS47Attention::TellLevel(int32 Night){return TellAt+S47WeekCurve::HorrorLift(Night);}
+double FS47Attention::VisitLevel(int32 Night){return VisitAt+S47WeekCurve::HorrorLift(Night);} // INTEG-FIX-20261201
 void FS47Attention::StepWarn(double Dt,double Hour,int32 Night)
 {
  if(Value<WarnLevel(Night)||WarnNight==Night||!WarnHours(Hour)){WarnWait=0;return;}
@@ -694,6 +695,19 @@ FString FS47Attention::SpineRow(double Clock) const
 {
  return S47SpineWeek1::SabotageRow(S47SpineWeek1::WeeksOn(),FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock),SabNight==S47SpineWeek1::SabNight);
 }
+bool FS47Attention::SpineSabPending(int32 Night) const
+{
+ return S47SpineWeek1::WeeksOn()&&Night==S47SpineWeek1::SabNight&&SabNight!=Night&&!S47AlienAgenda::CrewAway(Night);
+}
+bool FS47Attention::SpineSabSkipped(double From,double To)
+{
+ const int32 Night=S47SpineWeek1::SabNight;
+ if(!S47SpineWeek1::SabSkipped(S47SpineWeek1::WeeksOn(),From,To)||!SpineSabPending(Night))return false;
+ if(!DoSabotage(false,ESab::Relay))return false;
+ SabNight=Night;Spine16=1;
+ UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, its window slept through away from SARO; taken on waking"),Night);
+ return true;
+}
 void FS47Attention::StepSpineSlip(double Hour,int32 Night)
 {
  if(Spine16!=1||Night!=S47SpineWeek1::SabNight+1||Hour<S47SpineWeek1::SlipHour||Hour>=20.||!S47SpineWeek1::WeeksOn())return;
@@ -748,7 +762,7 @@ void FS47Attention::StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day)
 {
  using namespace S47AttentionLocal;
  const FS47FreeformSession* F=Session(M);
- if(!F||Value<VisitAt||!VisitMay(Day,Night,VisitNight)||!AtSaro()||S47AlienAgenda::CrewAway(Night)){VisitWait=0;return;} // (ALIEN-AGENDA-20261124: nobody comes once the crew has gone)
+ if(!F||Value<VisitLevel(Night)||!VisitMay(Day,Night,VisitNight)||!AtSaro()||S47AlienAgenda::CrewAway(Night)){VisitWait=0;return;} // (ALIEN-AGENDA-20261124: nobody comes once the crew has gone)
  const FS47EventScript* S=S47EventScript::Find(VisitId);
  if(!VisitHours(Hour,Night,S&&S->Gates.bEarly)){VisitWait=0;return;}
  FString Why;
@@ -1060,8 +1074,9 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
    V=Fall(V,86400.,S47WeekCurve::AttentionFallWith(true,N,FallPerDay));V=FMath::Max(V,S47WeekCurve::HorrorFloorWith(true,N,S47WeekCurve::AttentionFloorWith(true,N)));V=FMath::Min(Top,V+10.);
    if(N>=8&&!Warn2&&V>=WarnAt+S47WeekCurve::HorrorLiftWith(true,true,N))Warn2=N;
   }
-  Check(bQuiet&&bOffSame&&Warn2>=8&&Warn2<=14&&WarnLevel(3)==WarnAt&&TellLevel(3)==TellAt&&WarnLevel(5)==WarnAt+S47WeekCurve::HorrorLift(5),
-   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone never warns or tells (measured above its own lift); a card a night still warns in week 2 (night %d); off, WarnAt and TellAt"),Warn2));
+  Check(bQuiet&&bOffSame&&Warn2>=8&&Warn2<=14&&WarnLevel(3)==WarnAt&&TellLevel(3)==TellAt&&WarnLevel(5)==WarnAt+S47WeekCurve::HorrorLift(5)
+   &&VisitLevel(3)==VisitAt&&VisitLevel(5)==VisitAt+S47WeekCurve::HorrorLift(5)&&VisitLevel(16)>=VisitAt&&(S47WeekCurve::HorrorFloor()||VisitLevel(5)==VisitAt),
+   FString::Printf(TEXT("HORROR-MORE AttentionFloor: the raised floor alone never warns or tells (measured above its own lift); a card a night still warns in week 2 (night %d); off, WarnAt and TellAt; the visit above it too (INTEG-FIX-20261201)"),Warn2));
  }
  // HORROR-MORE-20261130 (review): the raised floor alone is never a tier up, a hot frame, provocation or sabotage: each is measured above
  // the switch's own part (TierAt, LiveLift); with the switch off nothing moves.

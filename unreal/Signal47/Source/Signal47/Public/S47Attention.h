@@ -92,6 +92,8 @@ public:
  // only a score (S47LoopLedger::HotFrame, the haul road's provocation).
  static int32 TierAt(double Score,int32 Night);
  static double LiveLift();
+ // INTEG-FIX-20261201: the visit measured above that part too (VisitAt with the switch off), as the warnings and sabotage are.
+ static double VisitLevel(int32 Night);
  static double Fall(double Score,double GameSeconds);
  // LOOP-ATTN-20261124 (s47.loop.WeekAttention, S47WeekCurve.h): the fall at PerDay a game day; and what Night's fall and floor are.
  static double Fall(double Score,double GameSeconds,double PerDay);
@@ -177,6 +179,11 @@ public:
  FString Status() const;
  // TOM-1127-22 (s47.spine.Weeks24, S47SpineWeek1.h): night 16's row on TONIGHT/NOW (be at the station from 23:30; empty: none, or it came).
  FString SpineRow(double Clock) const;
+ // INTEG-FIX-20261201: night 16's certain sabotage is still to come on Night (a rest at SARO wakes for it, FS47FreeformSession::StoryRest).
+ bool SpineSabPending(int32 Night) const;
+ // INTEG-FIX-20261201: a rest from From to To (world clock) that skipped night 16's window with the sabotage not come: the relay is
+ // taken now, as at 04:00 with nobody at SARO, and the morning slip follows (Spine16). True when it was applied.
+ bool SpineSabSkipped(double From,double To);
  // Points to the one number, and to Kind's (Num: none known).
  void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
  // SCEN-CAIRN-20261121: a quiet that counts, as GameSeconds of the clock would (the one number and each kind's fall as by themselves).
