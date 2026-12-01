@@ -1,6 +1,6 @@
 # Mer skrekk: flere aliens, foto og sniking
 
-**Status:** Under arbeid. **Gjelder:** Freeform, uke 1–4, alle romvesener og scenarioer. **Sist kontrollert:** 30. november 2026 mot `codex/ufo-historie-runde11-20261128` (0.9.233 + FELT-WEEK1-REST).
+**Status:** Tiltak flettet 1. des, venter på Toms spilling. **Gjelder:** Freeform, uke 1–4, alle romvesener og scenarioer. **Sist kontrollert:** 1. desember 2026 mot `codex/ufo-historie-runde11-20261128` (`f04935f71`).
 
 Tom 30. november kl. 23: «Analyser hvordan få inn mer skrekk: mer aliens og mere foto- og snikemuligheter. Er for kjedelige nå.» Analysen bygger på tre uavhengige lesninger: (A) koden og Toms logger 25.–27. nov, (B) foto- og snikesystemene per vesen, (C) praksis fra andre spill. Merking: [K] bekreftet i kode, [L] bekreftet i logg, [A] antatt.
 
@@ -53,16 +53,24 @@ Forslag til mål (ikke fra en kilde, må prøves): noe å se eller høre ute omt
 
 ## Tiltak i nattskiftet 30. nov–1. des
 
-Alle bak brytere med ny standard 1, så gammel oppførsel kan velges.
+Flettet i `codex/ufo-historie-runde11-20261128` natt til 1. des med full gate PASS. Ikke pakket, ikke spilt av Tom.
 
-**Gruppe 1, flere møter:** port 1, 2, 3, 5 og 6; port 7 (finn hva som stopper J–N). Port 4 avventer, fordi den rører SARO-tidene.
+**Gruppe 1, flere møter** (`f65f4220b`):
+- Port 1: `s47.horror.DrawWindow` (vindu 1,5 til 3 t) og `s47.horror.StandInPlace` (erstatningen velges blant dem som kan starte der spilleren er). Standard 1.
+- Port 2: `s47.horror.AttentionFloor`, gulv 18 fra natt 5 og 22 fra uke 2. Varseltrinn, «hot frame», provokasjon og sabotasje måles over løftet, så gulvet alene gir ingen ekstra betaling eller straff. Standard 1.
+- Port 3: `s47.horror.Presence` er **av som standard**. Doblet nærvær ga glimt ved SARO alle nettene 3 til 7 (LOOP-R10A) og bøyde ukekurven, mot regelen om at SARO er tryggere. Kan slås på for prøving.
+- Port 5 og 6: `s47.horror.Calm` og `s47.horror.Lull`. Standard 1.
+- Port 7: `s47.horror.JnAvoidBig`, J–N unngår nettene 13, 16 og 25. Standard 1.
+- Port 4 (gulvet på SARO fra 01:00) er ikke gjort; den rører SARO-tidene og venter på Tom.
 
-**Gruppe 2, foto og sniking:**
-1. «Usett» gir poeng i fotokarakteren (nær og figuren ikke varslet), i stedet for at å bli sett gir mest.
-2. Hukende med lykta av tåler figure_near og vindusglimtene lengre blikk (2 s), og zoom skremmer dem ikke bort.
-3. Blits på nærmeste figur under 16 m gir minst «CLOSE», mot at jakten starter (valgt risiko).
-4. Andre blikk: figure_near og glimtet kommer igjen fra en annen kant innen 30–90 s.
-5. Cairn-mannen: kortere minsteavstand og lengre hold når spilleren er hukende med lykta av.
-6. Viltkameraet: et romvesen i rammen gir Dale en linje neste morgen om sted og time.
+**Gruppe 2, foto og sniking** (`f65f4220b`), alle standard 1:
+1. `s47.photo.UnseenGrade`: nær og usett gir +2.
+2. `s47.sneak.Stare`: lav og mørk tåler 2 s blikk, zoom skremmer ikke. Hos de små bygger regelen på det de selv sanser (ingen lykt på dem, spilleren ikke sett), ikke på spillerens skjulte tilstand.
+3. `s47.photo.FlashClose`: blits under 16 m gir minst CLOSE.
+4. `s47.photo.SecondLook`: én gang per natt, delt mellom figure_near, glimtene og de små; går gjennom rytmen og stopper på store netter og ukesaker.
+5. `s47.sneak.CairnClose`: 30 m og 6 s hold.
+6. `s47.photo.TrailWord`: Dales walkie-linje om viltkameraet neste dag.
 
-Ikke prøvd i spillet ennå. Resultat og byggnummer føres i [STATUS](../../Active/STATUS.md) og [logg](../../../unreal/log.md).
+**Samme natt:** `s47.cam.Glance` (kameraet tar kort over ved arrayvending, første figur og titting; et blikk spillet tvinger, teller ikke som spillerens), `s47.horror.WindowWarn` (svakt speilbilde i nordvinduet når en ekte kropp står bak spilleren i kontrollrommet) og `s47.tension.Triggers`/`Finale` (se TODO TOM-1127-03).
+
+Byggnummer føres i [STATUS](../../Active/STATUS.md) ved neste pakking.
