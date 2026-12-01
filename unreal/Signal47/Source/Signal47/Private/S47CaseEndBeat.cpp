@@ -15,6 +15,8 @@
 #include "S47World.h"
 #include "S47Drive.h"
 #include "Components/StaticMeshComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -114,9 +116,11 @@ TArray<FS47CaseEndBeat::FMark> FS47CaseEndBeat::Layout(EOutcome O,bool bInPost,i
  TArray<FMark> Out;
  if(O==EOutcome::None)return Out;
  FRandomStream R(int32(uint32(Seed)*31u+uint32(O)*7u+(bInPost?101u:0u)));
- const FVector2D H=Home.IsNearlyZero()?FVector2D(0,1):Home.GetSafeNormal();
- // Where the truck stood: kept between five and sixteen metres off the door (a point far up the road is no place to walk to).
+ // review: the way home kept in front of the door, so no trail runs back through the building
+ const FVector2D H=FrontOf(Home);
+ // Where the truck stood: in front of the door, between five and sixteen metres off it (a point far up the road is no place to walk to).
  FVector2D T=Truck.IsNearlyZero()?FVector2D(3,6):Truck;
+ T.Y=FMath::Max(T.Y,2.);
  T=T.GetSafeNormal()*FMath::Clamp(T.Size(),5.,16.);
  const FVector2D Sill(0,.6);
  if(bInPost)Glass(Out,R);
@@ -135,11 +139,19 @@ TArray<FS47CaseEndBeat::FMark> FS47CaseEndBeat::Layout(EOutcome O,bool bInPost,i
   const FVector2D Near=T-Dir*2.6;
   Trail(Out,Sill,Near,R,36);
   Ring(Out,T,2.6,Near,R,10);
-  Trail(Out,Near,Near-H*4.,R,10);
+  // and off the other way from home, still out in front
+  Trail(Out,Near,Near+FrontOf(FVector2D(-H.X,H.Y))*4.,R,10);
   break;
  }
  case EOutcome::D:
-  Trail(Out,Sill,Sill+H*14.,R,36);
+  if(bInPost)Trail(Out,Sill,Sill+H*14.,R,36);
+  else
+  {
+   // at the shed: along its front first (round the shed, as the morning's record has it), then out the way home
+   const FVector2D Corner(H.X>=0?3.:-3.,.8);
+   Trail(Out,Sill,Corner,R,8);
+   Trail(Out,Corner,Corner+H*12.,R,30);
+  }
   break;
  case EOutcome::E:
  {
@@ -155,6 +167,11 @@ TArray<FS47CaseEndBeat::FMark> FS47CaseEndBeat::Layout(EOutcome O,bool bInPost,i
  if(Out.Num()>MaxMarks)Out.SetNum(MaxMarks);
  return Out;
 }
+FVector2D FS47CaseEndBeat::FrontOf(const FVector2D& Home)
+{
+ const FVector2D H=Home.IsNearlyZero()?FVector2D(0,1):Home.GetSafeNormal();
+ return FVector2D(H.X,FMath::Max(FMath::Abs(H.Y),FrontMin)).GetSafeNormal();
+}
 FString FS47CaseEndBeat::Key(bool bInPost,int32 Night){return FString::Printf(TEXT("weekcase_%s_seen_d%d"),bInPost?TEXT("post"):TEXT("shed"),Night);}
 FString FS47CaseEndBeat::Record(EOutcome O,bool bInPost)
 {
@@ -165,7 +182,8 @@ FString FS47CaseEndBeat::Record(EOutcome O,bool bInPost)
  case EOutcome::A:return Head+TEXT(". A few small bare prints out of the doorway, and then none.");
  case EOutcome::B:return Head+TEXT(", and my own tire marks where I turned the truck and drove off. A few small bare prints out of the doorway, and then none.");
  case EOutcome::C:return Head+TEXT(". Small bare prints from the doorway straight to where my truck stood that night, once round it, and away.");
- case EOutcome::D:return Head+TEXT(". Small bare prints from the doorway out the way I walked home that night.");
+ case EOutcome::D:return Head+(bInPost?TEXT(". Small bare prints through the glass and away down the walk, the way I walked home that night.")
+  :TEXT(". Small bare prints from the doorway along the front of the shed, then out toward the fence the way I walked home that night."));
  case EOutcome::E:return Head+TEXT(". My things on the ground by the doorway, small bare prints all round them, none leading away.");
  default:return FString();
  }
@@ -189,7 +207,7 @@ void FS47CaseEndBeat::Stop()
 {
  const bool bWorld=!IsEngineExitRequested()&&!GExitPurge&&!IsGarbageCollecting();
  if(bWorld)for(FPart& P:Parts)if(UStaticMeshComponent* C=P.C.Get())C->DestroyComponent();
- Parts.Reset();Marks.Reset();Mats.Reset();PrintTex.Reset();
+ Parts.Reset();Marks.Reset();Placed.Reset();Mats.Reset();PrintTex.Reset();bRetryGround=bRegrounded=false;Relays=0;
  LaidFor.Empty();bShown=false;bWant=false;AskIn=0;LookFor=0;DoorAt=FVector::ZeroVector;
 }
 FString FS47CaseEndBeat::StateText() const
@@ -207,24 +225,70 @@ void FS47CaseEndBeat::Step(double Dt,const FS47WeekCase::FState& S,TFunctionRef<
  {
   AskIn=.5;
   const double Clock=M->Freeform->Clock();
-  bWant=Shows(S,FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock));
-  const FSite Site=bWant?SiteOf():FSite();
-  bWant&=Site.bHere;
-  if(bWant)
+  bool bNow=Shows(S,FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock));
+  const FSite Site=bNow?SiteOf():FSite();
+  bNow&=Site.bHere;
+  if(bNow)
   {
    const FString For=FString::Printf(TEXT("%s night %d in %s"),FS47WeekCase::OutcomeName(S.Outcome),S.CaseNight,*Site.Area);
-   if(For!=LaidFor){Show(false);Lay(S,Site);LaidFor=For;}
+   // where the door is: as laid, or roughly before it is
+   FVector Door=DoorAt;
+   if(For!=LaidFor){Door=S47OpenLand::FromRoad(Site.Area,Site.Door.X,Site.Door.Y);Door.Y=S47FarmWorld::FloorRoad(Site.Door.X,Site.Door.Y);}
    const FVector P=M->Player->Pos;
-   bWant=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(DoorAt.X,DoorAt.Z))<DrawFar;
+   const double Dist=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(Door.X,Door.Z));
+   bNow=Dist<DrawFar;
+   // laid on the first coming within reach; again if the scene took its parts, or once nearer when the ground was a guess
+   const bool bLost=!Marks.IsEmpty()&&(Parts.IsEmpty()||!Parts[0].C.IsValid());
+   if(bNow&&(For!=LaidFor||(bLost&&Relays<3)||(bRetryGround&&!bRegrounded&&Dist<RegroundNear)))
+   {
+    if(For!=LaidFor){Relays=0;bRegrounded=false;}
+    else if(bLost)++Relays;
+    else bRegrounded=true;
+    Show(false);Lay(S,Site);LaidFor=For;
+   }
   }
+  bWant=bNow;
   if(bWant!=bShown)Show(bWant);
  }
  if(bShown)StepSeen(Dt,S);
 }
 
+FVector2D FS47CaseEndBeat::CheckOut(const FSite& Site,const FVector2D& Want,double DoorY) const
+{
+ const FVector2D W=Want.IsNearlyZero()?FVector2D::ZeroVector:Want.GetSafeNormal();
+ TArray<FVector2D> Try;
+ if(!W.IsNearlyZero())Try={W,FVector2D(-W.Y,W.X),FVector2D(W.Y,-W.X),-W};
+ else Try={FVector2D(0,1),FVector2D(1,0),FVector2D(0,-1),FVector2D(-1,0)};
+ for(const FVector2D& Dir:Try)
+ {
+  bool bFits=true;
+  for(const double Far:{1.5,3.})
+  {
+   const FVector2D R=Site.Door+Dir*Far;
+   FVector A=S47OpenLand::FromRoad(Site.Area,R.X,R.Y);A.Y=DoorY;
+   bool bFound=false;const double Y=Ground(A,bFound);
+   bFits&=bFound&&GroundFits(Y-DoorY,Far);
+  }
+  if(bFits)return Dir;
+ }
+ return W;
+}
+
 void FS47CaseEndBeat::Lay(const FS47WeekCase::FState& S,const FSite& Site)
 {
- const FVector2D Out=Site.Out.IsNearlyZero()?FVector2D(0,1):Site.Out.GetSafeNormal();
+ bRetryGround=false;
+ FVector DoorGuess=S47OpenLand::FromRoad(Site.Area,Site.Door.X,Site.Door.Y);DoorGuess.Y=S47FarmWorld::FloorRoad(Site.Door.X,Site.Door.Y);
+ bool bDoorFound=false;DoorGuess.Y=Ground(DoorGuess,bDoorFound);
+ DoorAt=DoorGuess;
+ // review: the way out checked on the ground; with no way given and none that holds, nothing is laid
+ const FVector2D Out=CheckOut(Site,Site.Out,DoorAt.Y);
+ if(Out.IsNearlyZero())
+ {
+  Marks.Reset();Placed.Reset();
+  for(const FPart& P:Parts)if(UStaticMeshComponent* C=P.C.Get())C->SetVisibility(false);
+  UE_LOG(LogS47CaseEndBeat,Display,TEXT("S47: case end beat: %s: no way out from the door holds on the ground, nothing laid"),bPost?TEXT("the post"):TEXT("the shed"));
+  return;
+ }
  const FVector2D Side(-Out.Y,Out.X);
  const auto ToFrame=[&](const FVector2D& Road){const FVector2D D=Road-Site.Door;return FVector2D(FVector2D::DotProduct(D,Side),FVector2D::DotProduct(D,Out));};
  // The way home: toward SARO, road-local.
@@ -232,20 +296,25 @@ void FS47CaseEndBeat::Lay(const FS47WeekCase::FState& S,const FSite& Site)
  FVector2D Home=ToFrame(FVector2D(SaroX,SaroZ));Home=Home.IsNearlyZero()?FVector2D(0,1):Home.GetSafeNormal();
  const FVector2D Truck=Site.Truck.IsNearlyZero()?FVector2D::ZeroVector:ToFrame(Site.Truck);
  Marks=Layout(S.Outcome,bPost,M->Freeform->Seed()+S.CaseNight,Home,Truck);
- const auto ToArea=[&](const FVector2D& Frame)
+ Placed.Init(false,Marks.Num());
+ int32 Guessed=0,Left=0;
+ const auto ToArea=[&](const FVector2D& Frame,bool& bFound)
  {
   const FVector2D R=Site.Door+Side*Frame.X+Out*Frame.Y;
   FVector A=S47OpenLand::FromRoad(Site.Area,R.X,R.Y);A.Y=S47FarmWorld::FloorRoad(R.X,R.Y);
-  A.Y=Ground(A);
+  A.Y=Ground(A,bFound);
   return A;
  };
- DoorAt=ToArea(FVector2D::ZeroVector);
  for(int32 I=0;I<Marks.Num();++I)
  {
   const FMark& K=Marks[I];
+  bool bFound=false;
+  const FVector At=ToArea(K.At,bFound);
+  Guessed+=bFound?0:1;
+  if(!GroundFits(At.Y-DoorAt.Y,K.At.Size())){++Left;continue;}
   UStaticMeshComponent* C=Part(I,K.Kind);
   if(!C)continue;
-  const FVector At=ToArea(K.At);
+  Placed[I]=true;
   // The way it points, in the area (the road's frame only moves, never turns, between the farm's and the road's land).
   const FVector2D Dir=Side*FMath::Sin(K.Heading)+Out*FMath::Cos(K.Heading);
   const FVector Fw=S47Three::DirToUE(FVector(Dir.X,0,Dir.Y)).GetSafeNormal2D();
@@ -258,8 +327,16 @@ void FS47CaseEndBeat::Lay(const FS47WeekCase::FState& S,const FSite& Site)
    C->SetWorldLocationAndRotation(S47Three::ToUE(At+FVector(0,.01,0)),FRotationMatrix::MakeFromYZ(-Fw,FVector::UpVector).Rotator());
    C->SetWorldScale3D(FVector(.06*K.Size,.09*K.Size,1.));break;
   case EMark::Rut:
-   C->SetWorldLocationAndRotation(S47Three::ToUE(At+FVector(0,.014,0)),FRotationMatrix::MakeFromYZ(-Fw,FVector::UpVector).Rotator());
+  {
+   // tilted to the slope: the ground at its two ends
+   bool bA=false,bB=false;
+   const FVector Ahead=ToArea(K.At+FVector2D(FMath::Sin(K.Heading),FMath::Cos(K.Heading))*.42,bA);
+   const FVector Behind=ToArea(K.At-FVector2D(FMath::Sin(K.Heading),FMath::Cos(K.Heading))*.42,bB);
+   const double Rise=bA&&bB&&FMath::Abs(Ahead.Y-Behind.Y)<.4?Ahead.Y-Behind.Y:0.;
+   const FVector Along=S47Three::DirToUE(FVector(Dir.X*.84,Rise,Dir.Y*.84)).GetSafeNormal();
+   C->SetWorldLocationAndRotation(S47Three::ToUE(At+FVector(0,.014,0)),FRotationMatrix::MakeFromYZ(-Along,FVector::UpVector).Rotator());
    C->SetWorldScale3D(FVector(.24,.84,1.));break;
+  }
   case EMark::Lamp:
    // the engine's cylinder is a metre tall along its Z: laid on its side, pointing the way it lies
    C->SetWorldLocationAndRotation(S47Three::ToUE(At+FVector(0,.045,0)),FRotationMatrix::MakeFromZX(Fw,FVector::UpVector).Rotator());
@@ -269,19 +346,20 @@ void FS47CaseEndBeat::Lay(const FS47WeekCase::FState& S,const FSite& Site)
    C->SetWorldScale3D(FVector(.15,.21,1.));break;
   }
  }
- for(int32 I=Marks.Num();I<Parts.Num();++I)if(UStaticMeshComponent* C=Parts[I].C.Get())C->SetVisibility(false);
+ for(int32 I=0;I<Parts.Num();++I)if(!Placed.IsValidIndex(I)||!Placed[I])if(UStaticMeshComponent* C=Parts[I].C.Get())C->SetVisibility(false);
+ bRetryGround=Guessed>0||!bDoorFound;
  LookFor=0;
- UE_LOG(LogS47CaseEndBeat,Display,TEXT("S47: case end beat: %s laid, way out %s, night %d, %d marks"),bPost?TEXT("the post"):TEXT("the shed"),FS47WeekCase::OutcomeName(S.Outcome),S.CaseNight,Marks.Num());
+ UE_LOG(LogS47CaseEndBeat,Display,TEXT("S47: case end beat: %s laid, way out %s, night %d, %d marks (%d left out off the door's ground, %d on a guessed ground)"),bPost?TEXT("the post"):TEXT("the shed"),FS47WeekCase::OutcomeName(S.Outcome),S.CaseNight,Marks.Num(),Left,Guessed);
 }
 
 void FS47CaseEndBeat::Show(bool bOn)
 {
- for(int32 I=0;I<Parts.Num();++I)if(UStaticMeshComponent* C=Parts[I].C.Get())C->SetVisibility(bOn&&I<Marks.Num());
+ for(int32 I=0;I<Parts.Num();++I)if(UStaticMeshComponent* C=Parts[I].C.Get())C->SetVisibility(bOn&&Placed.IsValidIndex(I)&&Placed[I]);
  if(bOn!=bShown)UE_LOG(LogS47CaseEndBeat,Display,TEXT("S47: case end beat: %s %s"),bPost?TEXT("the post"):TEXT("the shed"),bOn?TEXT("shown"):TEXT("put away"));
  bShown=bOn;LookFor=0;
 }
 
-// Seen: near the door and looking at it a moment (or driving up to it): the thought, a faint clink, and the record.
+// Seen: near the door and looking at it a moment (on foot, or slowly at the wheel): the thought, a faint clink, and the record.
 void FS47CaseEndBeat::StepSeen(double Dt,const FS47WeekCase::FState& S)
 {
  FS47FreeformSession* F=M->Freeform.Get();
@@ -291,11 +369,14 @@ void FS47CaseEndBeat::StepSeen(double Dt,const FS47WeekCase::FState& S)
  const FVector P=D?D->Pos:M->Player->Pos;
  const FVector2D To=FVector2D(DoorAt.X-P.X,DoorAt.Z-P.Z);
  const double Dist=To.Size();
- bool bLook=Dist<SeenNear;
- if(bLook&&!D&&Dist>1.5)
+ // review: a real look, on foot or at the wheel (the view itself), and never driving past at speed
+ bool bLook=Dist<SeenNear&&(!D||FMath::Abs(D->Speed)<SeenDriveSpeed);
+ if(bLook&&Dist>1.5)
  {
-  const double Y=M->Player->Yaw;
-  bLook=FVector2D::DotProduct(FVector2D(-FMath::Sin(Y),-FMath::Cos(Y)),To/Dist)>SeenLook;
+  FVector2D View(-FMath::Sin(M->Player->Yaw),-FMath::Cos(M->Player->Yaw));
+  const APlayerController* PC=M->Web->GetWorld()?M->Web->GetWorld()->GetFirstPlayerController():nullptr;
+  if(PC&&PC->PlayerCameraManager){const FVector V=PC->PlayerCameraManager->GetCameraRotation().Vector();if(!FVector2D(V.X,V.Y).IsNearlyZero())View=FVector2D(V.X,V.Y).GetSafeNormal();}
+  bLook=FVector2D::DotProduct(View,To/Dist)>SeenLook;
  }
  LookFor=bLook?LookFor+Dt:0;
  if(LookFor<SeenSecs)return;
@@ -306,14 +387,16 @@ void FS47CaseEndBeat::StepSeen(double Dt,const FS47WeekCase::FState& S)
  M->RequestAutosave();
 }
 
-double FS47CaseEndBeat::Ground(const FVector& At) const
+double FS47CaseEndBeat::Ground(const FVector& At,bool& bFound) const
 {
- // Where the player is, the area's own floor is the truth (as FS47EventPlaces::AtNow); otherwise a short look down.
- if(M->Player->Floor){const double F=M->Player->Floor(At.X,At.Z);if(FMath::IsFinite(F)&&FMath::Abs(F-At.Y)<4.)return F;}
+ bFound=false;
+ // Where the player is, the area's own floor is the truth (as FS47EventPlaces::AtNow); otherwise a short look down from a metre over
+ // the expected ground, under any porch roof or awning.
+ if(M->Player->Floor){const double F=M->Player->Floor(At.X,At.Z);if(FMath::IsFinite(F)&&FMath::Abs(F-At.Y)<1.){bFound=true;return F;}}
  UWorld* W=M->Web->GetWorld();
  if(!W)return At.Y;
  FHitResult Hit;FCollisionQueryParams Query(TEXT("S47CaseEndBeatGround"),true);Query.AddIgnoredActor(M->Player.Get());
- if(W->LineTraceSingleByChannel(Hit,S47Three::ToUE(FVector(At.X,At.Y+3,At.Z)),S47Three::ToUE(FVector(At.X,At.Y-4,At.Z)),ECC_Visibility,Query))return S47Three::ToThree(Hit.ImpactPoint).Y;
+ if(W->LineTraceSingleByChannel(Hit,S47Three::ToUE(FVector(At.X,At.Y+1.,At.Z)),S47Three::ToUE(FVector(At.X,At.Y-3.,At.Z)),ECC_Visibility,Query)){bFound=true;return S47Three::ToThree(Hit.ImpactPoint).Y;}
  return At.Y;
 }
 
@@ -439,6 +522,12 @@ bool FS47CaseEndBeat::SelfTest(TArray<FString>& Lines)
   const TArray<FMark> C=Layout(EOutcome::C,false,3,FVector2D(0,1),FVector2D(-6,6));
   bool bRound=false;for(const FMark& K:C)bRound|=FVector2D::Distance(K.At,FVector2D(-6,6))<3.;
   Check(bRound,TEXT("C: the prints go round where the truck stood"));
+  // review: with home (and the truck) behind the door, nothing is laid back through the building: every mark stays out in front
+  bool bFront=FrontOf(FVector2D(0,-1)).Y>=FrontMin-1e-6&&FrontOf(FVector2D(.3,-.95)).X>0&&FMath::IsNearlyEqual(FrontOf(FVector2D(0,-1)).Size(),1.,1e-6);
+  for(const bool bInPost:{false,true})for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
+   for(const FMark& K:Layout(O,bInPost,5,FVector2D(0,-1),FVector2D(2,-5)))bFront&=K.At.Y>=.2;
+  Check(bFront,TEXT("home or the truck behind the door: every way out's marks stay in front of it, none through the building"));
+  Check(GroundFits(.3,0)&&!GroundFits(.7,0)&&GroundFits(.7,10)&&!GroundFits(-1.5,10),TEXT("a mark on ground well off the door's (a step, a porch, a roof) is left out; a gentle slope out from it is not"));
  }
  // The record: a lead on the land (a piece on the case board), not a night record Ward counts, one key a case and night.
  {

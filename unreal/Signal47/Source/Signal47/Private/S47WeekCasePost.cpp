@@ -1,5 +1,6 @@
 #include "S47WeekCasePost.h"
 #include "S47CaseEndBeat.h"
+#include "S47CalicheAccess.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47Feedback.h"
@@ -356,6 +357,15 @@ void FS47WeekCasePost::StepEndBeat(double Dt)
    // the door, and out from it to the ground in front where lights hang and marks are left
    Site.Door=FVector2D(Pl->EntryX,Pl->EntryZ);
    Site.Out=FVector2D(Pl->X-Pl->EntryX,Pl->Z-Pl->EntryZ);
+   // review: no front apart from its door: out is away from the room's middle through its door (both in the area, which only moves
+   // against the road's frame); with neither, FS47CaseEndBeat::CheckOut finds a way out whose ground holds, or lays nothing
+   FVector Mid,DoorMid,Normal;
+   if(Site.Out.Size()<.5&&!Pl->DoorKey.IsEmpty()&&S47CalicheAccess::RoomMiddle(Pl->DoorKey,Mid)&&S47CalicheAccess::DoorAt(Pl->DoorKey,DoorMid,Normal))
+   {
+    const FVector2D Away(DoorMid.X-Mid.X,DoorMid.Z-Mid.Z);
+    Site.Out=Away.Size()>.3?Away:FVector2D::ZeroVector;
+   }
+   else if(Site.Out.Size()<.5)Site.Out=FVector2D::ZeroVector;
   }
   return Site;
  });

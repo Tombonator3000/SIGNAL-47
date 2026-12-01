@@ -626,8 +626,9 @@ void FS47WeekCase::StepEndBeat(double Dt)
  EndBeat->Step(M->Freeform->Held()||M->ModalOpen()?0.:Dt,S,[this]
  {
   FS47CaseEndBeat::FSite Site;
-  Site.Area=TEXT("saro");
-  Site.bHere=M->Web&&M->Web->Area()==TEXT("saro");
+  // review: on every land the shed's door is drawn on (FS47FarmShedDoor: saro, road, diner), and only with the farm's buildings shown
+  Site.Area=M->Web?M->Web->Area():FString(TEXT("saro"));
+  Site.bHere=(Site.Area==TEXT("saro")||Site.Area==TEXT("road")||Site.Area==TEXT("diner"))&&S47FarmWorld::BuildingsShown(M);
   const TArray<S47FarmBuildings::FSite>& Sites=S47FarmBuildings::Sites();
   if(Sites.IsValidIndex(S47Week::ShedSite))
   {
