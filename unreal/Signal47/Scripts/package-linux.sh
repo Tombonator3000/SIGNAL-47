@@ -21,6 +21,10 @@ fi
 # people's voices: serling, serling-intro, ensemble, ...) leave a Content tree imported before that day, and its voices.json and
 # index.json, before the cook; nothing else is touched (Scripts/audio-raw.py --prune-retired).
 python3 "$(dirname "$P")/Scripts/audio-raw.py" --prune-retired || { echo "package-linux: retired voice banks could not be pruned; package rejected" >&2; exit 1; }
+# NOYT-STAGE-20261201: the YouTube-made sound-bank WAVEs (Scripts/noyt-stage.py) leave Audio/Raw for the cook and come back on exit.
+NOYT="$(dirname "$P")/Scripts/noyt-stage.py"
+trap 'python3 "$NOYT" restore' EXIT
+python3 "$NOYT" stash || { echo "package-linux: YouTube-made sound files could not be kept out of the package; rejected" >&2; exit 1; }
 BUILD_LOG=$(mktemp "$(dirname "$P")/Saved/Logs/package-linux.XXXXXXXX.log")
 # UE 5.8's Zen oplog staging can stall after a recook. Cook loose packages for the
 # normal IoStore container writer instead; this does not change the shipped renderer.
@@ -33,6 +37,8 @@ if grep -nE 'Failed to compile Material|Default Material will be used in game' "
   echo "Cooked material compilation failed; package rejected. Log: $BUILD_LOG" >&2
   exit 1
 fi
+# NOYT-STAGE-20261201: nothing YouTube-made in the staged tree or the paks.
+python3 "$NOYT" verify "$(dirname "$P")/Saved/StagedBuilds/Linux" "$OUT/Linux" || { echo "Package rejected: YouTube-made sound files in the package" >&2; exit 1; }
 # The 3D models' credits with their links (CC BY 4.0 asks for them), beside the game (Tools/freemodels/credits.py).
 cp "$(dirname "$P")/CREDITS.txt" "$OUT/Linux/CREDITS.txt"
 

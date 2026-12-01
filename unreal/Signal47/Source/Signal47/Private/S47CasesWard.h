@@ -29,4 +29,6 @@ namespace S47CasesWard
  void HoldSet(class IConsoleVariable* V,int32 Value,int32& Was,uint32& WasFlags);
  void HoldRestore(class IConsoleVariable* V,int32 Was,uint32 WasFlags);
  bool SelfTest(TArray<FString>& Lines);
+ // TOM-1127-02 (s47.case.Endings, FS47WeekCase::EndingsOn): a closed question's one line on the OPS case board, what it concluded.
+ FString ConcludedLine(const FString& Cause);
 }

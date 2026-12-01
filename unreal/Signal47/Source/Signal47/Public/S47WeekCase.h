@@ -174,6 +174,27 @@ public:
  static const TCHAR* ThoughtLeftEarly();
  static bool LeaveEarlyOn();
  static bool OutcomeTracesOn(); // TOM-1127-02 / T13b
+ // TOM-1127-02 (Tom 27 Nov: «Saker må få tydelig slutning»; s47.case.Endings 1, 0 as before): when a week case's morning is done (his
+ // voiced morning on the walkie, or his slip by the phone: the closing line), the case closes in words the player keeps: a toast, a
+ // notebook page with what was concluded and what it means, and one consequence through what is there already: field pay (B, C),
+ // their attention (C, D), a telex from Dr. Ward's office (E). A keeps its own: no pay, nothing for Ward, the faint record in case 8.
+ static bool EndingsOn();
+ struct FEnding
+ {
+  FString Concluded,Means,Short; // Short: the toast's few words (CASE CLOSED: under about 60 characters)
+  int32 Pay=0;           // field pay, through FS47FreeformSession::EarnSide (under the week's allowance)
+  double Attention=0;    // points to FS47Attention's one number (D: less in week three, so it cannot cross a tier by itself)
+  bool bWardTelex=false; // Dr. Ward's office asks for the missing hours (FS47FreeformSession::QueueTelex)
+  bool bNoPay=false;     // A: the consequence is that nothing is paid or counted
+ };
+ // Pure: Place is the place's name in a sentence ("the Alderete feed shed"). None: empty.
+ static FEnding EndingFor(EOutcome O,const FString& Place,bool bPost=false);
+ static FString EndingPage(const FString& Title,int32 Night,const FEnding& E,bool bTelexFull=false);
+ static FString EndingToast(const FEnding& E);
+ static FString WardTelexPage(int32 Night);
+ static FString WardTelexBody(int32 Night);
+ // The world's part (both week cases' MorningDone): the page, the consequence and the toast. Key: "shed" or "post" (the page's id).
+ static void CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString& Title,const FString& Place,const TCHAR* Key);
  static const TCHAR* ThoughtLockedIn();
  static const TCHAR* ThoughtStuck();
  static const TCHAR* ThoughtHeld();

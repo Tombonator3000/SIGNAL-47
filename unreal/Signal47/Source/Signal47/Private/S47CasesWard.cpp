@@ -14,6 +14,7 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47WeekCase.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -243,7 +244,9 @@ void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
   for(const int32 I:Order)
   {
    const auto* X=Cases.Get(I);const int32 Need=FS47FreeformCases::PiecesNeeded(I);
-   const FString State=X->bConcluded?FString(CaseStep(I).Step==ECaseStep::AwaitReply?TEXT("REPLY DUE"):TEXT("CLOSED")):FString::Printf(TEXT("%d OF %d IN"),FMath::Min(Cases.PieceCount(I),Need),Need);
+   FString State=X->bConcluded?FString(CaseStep(I).Step==ECaseStep::AwaitReply?TEXT("REPLY DUE"):TEXT("CLOSED")):FString::Printf(TEXT("%d OF %d IN"),FMath::Min(Cases.PieceCount(I),Need),Need);
+   // TOM-1127-02 (s47.case.Endings): a closed question says what it concluded, not only that it is closed
+   if(FS47WeekCase::EndingsOn()&&State==TEXT("CLOSED"))State=S47CasesWard::ConcludedLine(X->Conclusion>=0&&X->Conclusion<FS47FreeformCases::CauseCount?FString(FS47FreeformCases::Def(I).Causes[X->Conclusion]):FString());
    T::FRow R;R.Cells={FString::Printf(TEXT("%s\n%s"),FS47FreeformCases::Def(I).Title,*State)};R.bSelected=I==Line;
    R.Action=[this,I]{Feedback.Empty();OpenCaseBoard(I);};
    CaseRows.Add(R);
@@ -258,6 +261,9 @@ void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
   for(int32 I=0;I<Question.Len();++I)if(Question[I]==TEXT('?')||Question[I]==TEXT('.')){Stop=I;break;}
   if(Stop>0)Question=Question.Left(Stop+1);
   FString Page=FString(D.Title)+TEXT("\n")+Question+TEXT("\n\n");
+  // TOM-1127-02 (s47.case.Endings): the closed question's conclusion first, in one line (a tested one's NEXT line says it already)
+  if(C->bConcluded&&FS47WeekCase::EndingsOn()&&!CaseNextLine(Line).Contains(TEXT("CONCLUDED:")))
+   Page+=S47CasesWard::ConcludedLine(C->Conclusion>=0&&C->Conclusion<FS47FreeformCases::CauseCount?FString(D.Causes[C->Conclusion]):FString())+TEXT("\n");
   Page+=C->bConcluded?CaseNextLine(Line):FString::Printf(TEXT("%d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),FMath::Min(Have,Need),Need);
   Right.Add(T::Paper(Page));
  }
@@ -409,6 +415,11 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   Check(bHeldCounts,TEXT("CASES-WARD: a piece brought in week one is kept and counts when the board opens on day 8 (review 24 Nov)"));
   Check(bOne&&bTwo&&V->bConcluded&&V->bByPieces&&S.CaseSupported(2)&&S.CaseFile().ConclusionText(2).Contains(TEXT("WHAT WAS BROUGHT IN"))&&S.CasesConcluded()>=1,
    TEXT("CASES-WARD: s47.loop.SimpleCases: a piece ticks the question on once (a repeat does not), and the third closes it, supported, with no test"));
+  // TOM-1127-02 (s47.case.Endings): the closed question shows CONCLUDED with what it concluded, on the board's list and page
+  // (ConcludeByPieces always sets Conclusion, the hidden cause or the next still possible; an older save's -1 reads WHAT WAS BROUGHT IN)
+  Check(V->bConcluded&&V->Conclusion>=0&&V->Conclusion<FC::CauseCount&&S47CasesWard::ConcludedLine(FC::Def(2).Causes[V->Conclusion])==TEXT("CONCLUDED: ")+FString(FC::Def(2).Causes[V->Conclusion]).ToUpper()+TEXT(".")
+   &&S47CasesWard::ConcludedLine(FString())==TEXT("CONCLUDED: WHAT WAS BROUGHT IN.")&&S.CaseStep(2).Step!=ECaseStep::Gather,
+   TEXT("CASES-WARD: a question closed on its pieces has a conclusion the board can say in one line (CONCLUDED: ...), with a fallback"));
   Check(FC::PiecesNeeded(0)==3&&FC::PiecesNeeded(FC::LandLine)==3&&FC::PiecesNeeded(FC::MysteryLine)==FC::ClueCount,TEXT("CASES-WARD: three pieces close a question; a two-place question closes on its two places"));
   // Out on the land: a field case for Ward; it survives Save and Continue.
   S.RecordEvidence(TEXT("tripcam_d9"),TEXT("The trip camera's frame shows a light low over the wash."));
@@ -638,6 +649,7 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
  }
  return OK;
 }
+FString S47CasesWard::ConcludedLine(const FString& Cause){return TEXT("CONCLUDED: ")+(Cause.IsEmpty()?FString(TEXT("WHAT WAS BROUGHT IN")):Cause.ToUpper())+TEXT(".");}
 bool S47CasesWard::SelfTest(TArray<FString>& Lines)
 {
  bool bOk=FS47FreeformSession::CasesWardSelfTest(Lines);
