@@ -10,6 +10,7 @@
 #include "S47InvasionExtras.h"
 #include "S47AlienPath.h"
 #include "S47AlienPathWorld.h"
+#include "S47ThreatNavigation.h"
 #include "S47InvasionVoices.h"
 #include "S47Night.h"
 #include "S47TripoNew.h"
@@ -4193,6 +4194,7 @@ bool FS47DevWaves::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool bGood,const FString& What){Lines.Add(FString::Printf(TEXT("%s devWaves: %s"),bGood?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bGood;};
  bOk&=S47AlienAI::SelfTest(Lines);
  bOk&=S47AlienPath::SelfTest(Lines); // INVASION-PATH-20261124: the grid, the way, the step, held, the audit ("invasionPath:")
+ bOk&=FS47ThreatNavigation::SelfTest(Lines); // PLAY-31-19 (s47.alien.RampFoot): the Roswell graph and SegmentClear ("threat navigation:"; held by the Horror test until STORY-OUT 13)
  bOk&=S47AlienInPlay::SelfTest(Lines); // ALIEN-INPLAY-20261120: the gate, one a night, never seen at spawn, nights 1 to 4 unchanged
  bOk&=FS47InvasionStage::SelfTest(Lines);
  bOk&=S47InvasionHud::SelfTest(Lines); // INVASION-HUD-20261116: the screen's zones, its font, the field camera's words hidden

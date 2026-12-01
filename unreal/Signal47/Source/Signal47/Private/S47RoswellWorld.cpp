@@ -78,6 +78,11 @@ namespace
   TEXT("along the way through, the floor on both sides at one height, is floor (the exit's threshold has none by its jamb, a body's sole ")
   TEXT("edge over it) (1); or the half-metre points only and every straight run joined, so a way the body then refused was ")
   TEXT("offered (0, as before)."));
+ TAutoConsoleVariable<int32> CVarRampFoot(TEXT("s47.alien.RampFoot"),1,
+  TEXT("PLAY-31-19 (the visitor entrance's ramp foot: the route clipped the ramp's edge): a straight route on the yard's level (either ")
+  TEXT("end under the floor's -0.3 m: the ramp's foot, its rails) is taken only when the whole line keeps a body's radius off every ")
+  TEXT("collider rect, as the body's own small steps and the graph's edges do (1); or when its points 0.2 m apart do (0, as before: the ")
+  TEXT("line between two of them could cut a rail end's corner, where the body's steps were then refused and it stood)."));
  constexpr double DoorGapM = .40; // (the widest threshold gap Support bridges, along a doorway's way through: the floor found at
                                  // most this far apart in all, both sides together, at 5 cm steps)
  constexpr int32 DoorJoinTries = 3; // (StepsWhy calls a straight run's join may spend before it keeps the next point as it stands)
@@ -873,7 +878,10 @@ TArray<FVector> FS47RoswellWorld::Path(const FVector& From, const FVector& To) c
  Method = TEXT("direct");
  // DOOR-FLOOR-20261127 (s47.alien.DoorFloor): by a doorway, the body's own first small steps too (StartWhy)
  const bool bDoorStart = CVarDoorFloor.GetValueOnGameThread() != 0;
- if (!bSkipDirect && MoveAllowed(From, To) && !(bDoorStart && ByDoor(From, To) && StartWhy(From, To))) Route.Add(Flat(To));
+ // PLAY-31-19 (s47.alien.RampFoot): on the yard's level the whole line too, a body's radius off every collider rect (no native query)
+ const bool bFootLine = !bRoof && CVarRampFoot.GetValueOnGameThread() != 0 && (From.Y < -.3 || To.Y < -.3);
+ const bool bFootClear = !bFootLine || FS47ThreatNavigation::SegmentClear(Flat(From), Flat(To), Blocks(false), Radius);
+ if (!bSkipDirect && bFootClear && MoveAllowed(From, To) && !(bDoorStart && ByDoor(From, To) && StartWhy(From, To))) Route.Add(Flat(To));
  else
  {
  Outcome = TEXT("native query budget");

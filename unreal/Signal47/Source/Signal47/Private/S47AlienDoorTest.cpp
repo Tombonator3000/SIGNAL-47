@@ -35,6 +35,9 @@ FS47AlienDoorTest::FS47AlienDoorTest(US47Main* Main):M(Main)
  else if(FParse::Param(FCommandLine::Get(),TEXT("S47AlienDoorTest"))){bEnabled=true;Root=FPaths::ProjectSavedDir()/TEXT("AlienDoorTest");}
  FString Door;
  if(FParse::Value(FCommandLine::Get(),TEXT("S47AlienDoorTestDoor="),Door)&&!Door.IsEmpty())DoorId=Door;
+ // PLAY-31-19 (s47.alien.RampFoot): shut-ahead from this far side (A or B as logged at setup); the exit's far A is the ramp's foot
+ FString Far;
+ if(FParse::Value(FCommandLine::Get(),TEXT("S47AlienDoorTestFar="),Far))FarSide=Far.Equals(TEXT("A"),ESearchCase::IgnoreCase)?-1:Far.Equals(TEXT("B"),ESearchCase::IgnoreCase)?1:0;
 }
 
 FS47RoswellGroup* FS47AlienDoorTest::Group() const
@@ -74,12 +77,13 @@ void FS47AlienDoorTest::Finish(const FString& Why)
  if(M&&M->Night&&M->Night->Glimpses)M->Night->Glimpses->DevClear();
  // the doors as they were before the test
  if(M&&M->Web)for(const TPair<FString,bool>& D:DoorsBefore)M->Web->SetDoorById(D.Key,D.Value,true);
- UE_LOG(LogTemp,Display,TEXT("S47: alien door test %s: %s (door %s, s47.alien.DoorPass2 %d, s47.alien.DoorUnstick %d)"),bOk?TEXT("PASS"):TEXT("FAIL"),*Why,*DoorId,
-  S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.DoorPass2")),S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.DoorUnstick")));
+ UE_LOG(LogTemp,Display,TEXT("S47: alien door test %s: %s (door %s, s47.alien.DoorPass2 %d, s47.alien.DoorUnstick %d, s47.alien.RampFoot %d, far side %d)"),bOk?TEXT("PASS"):TEXT("FAIL"),*Why,*DoorId,
+  S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.DoorPass2")),S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.DoorUnstick")),S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.RampFoot")),FarSide);
  auto O=S47J::New();
  S47J::Set(O,TEXT("status"),bOk?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("door"),DoorId);
  S47J::Set(O,TEXT("doorPass2"),S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.DoorPass2")));
  S47J::Set(O,TEXT("doorUnstick"),S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.DoorUnstick")));
+ S47J::Set(O,TEXT("rampFoot"),S47AlienDoorTestLocal::CvarInt(TEXT("s47.alien.RampFoot")));S47J::Set(O,TEXT("farSide"),FarSide);
  O->SetArrayField(TEXT("evidence"),Evidence);
  S47J::Set(O,TEXT("method"),TEXT("Freeform with a /tmp profile at SARO; every other web door shut, this one opened; one small body (the developer's spawn, its Tripo skin) walked by a test errand that uses only its own routes, steps and doorway rules; the doors opened and shut by the web's own calls (the player's toggle once, then a swinging scripted close)."));
  S47J::Set(O,TEXT("limits"),TEXT("A fixture, not human play: the body's errand replaces its own choices; the player stands still and only looks; the pictures are not judged by the test."));
@@ -370,6 +374,10 @@ void FS47AlienDoorTest::Step(double Dt)
     FirstRouteAfter,Clock-ActedAt,int32(bInDoorway),Pr.DoorReplans-ReplansAt));
    // a few metres off the door on a side that has room for it (the body's own first), then at the door from there
    if(!bFarA&&!bFarB){Line(false,TEXT("shut-ahead"),TEXT("no place a few metres off the doorway on a straight walk on either side"));Finish(TEXT("shut-ahead"));return;}
+   // (-S47AlienDoorTestFar=A|B: that side's far point when it has one, A and B as logged at setup, before any swap of the sides)
+   const int32 WantFar=bSwapped?-FarSide:FarSide;
+   if(WantFar<0&&bFarA){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: shut-ahead from far A %s"),*FarA.ToCompactString());BeginCase(FarA);Stage=EStage::ShutAheadGo;return;}
+   if(WantFar>0&&bFarB){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: shut-ahead from far B %s"),*FarB.ToCompactString());BeginCase(FarB);Stage=EStage::ShutAheadGo;return;}
    BeginCase((SideOf(Pr.Pos,0)>=0&&bFarB)||!bFarA?FarB:FarA);Stage=EStage::ShutAheadGo;return;
   }
   if(Clock-ActedAt>30){UE_LOG(LogTemp,Display,TEXT("S47: alien door test: the way: %s"),*G->TestWhy(Id,Target));Line(false,TEXT("open-replan"),FString::Printf(TEXT("not through 30 s after the door opened: at %s (along %.2f), first way asked after %.2f s, %d route points left, %d routes asked, freeing %d, last refused step: %s"),*Pr.Pos.ToCompactString(),AlongOf(Pr.Pos),FirstRouteAfter,Pr.RouteLeft,Pr.ErrandPlans-PlansAt,int32(Pr.bFreeing),Pr.StepWhy.IsEmpty()?TEXT("none"):*Pr.StepWhy));Finish(TEXT("open-replan"));}
