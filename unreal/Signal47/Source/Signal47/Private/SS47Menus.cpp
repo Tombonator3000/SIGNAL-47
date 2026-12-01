@@ -172,6 +172,11 @@ void SS47Title::Construct(const FArguments& InArgs)
 	auto FadeIn = [this] { return FLinearColor(1, 1, 1, 1.f - FMath::Square(1.f - FMath::Clamp(InT / 0.5f, 0.f, 1.f))); };
 	// (line-height .86: Oswald's own line is about 1.48 em, so the words sit higher than the box CSS gives them)
 	const float LogoTop = 128 - (150 * 1.482f - 150 * 0.86f) / 2.f;
+	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo, its letters 10 below the logo's, the tag line moved down for it
+	const FString SaroLine = S47Theme::TitleSub();
+	const float SubPx = 39.f, SubLetters = 128.f + 129.f + 10.f;
+	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
+	const float TagTopV1 = SaroLine.IsEmpty() ? 128.f + 129.f + 18.f : SubLetters + SubPx * 0.86f + 14.f;
 	auto NumberAlpha=[this] { return Number47Opacity(); };
 	auto NumberSample=[this]
 	{
@@ -198,7 +203,11 @@ void SS47Title::Construct(const FArguments& InArgs)
 			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(-3 * U, 0)))[S47MenusLocal::Logo(FLinearColor(0.06f, 0.52f, 1.f, 0.3f),NumberAlpha,NumberSample)]]
 			+ SOverlay::Slot()[S47MenusLocal::Logo(TOptional<FLinearColor>(),NumberAlpha,NumberSample)]
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(118, 128 + 129 + 18, 0, 0))
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(120, SubTop, 0, 0))
+		[
+			SNew(STextBlock).Visibility(SaroLine.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible).Text(FText::FromString(SaroLine)).Font(Heading(SubPx, 16)).ColorAndOpacity(Head())
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(118, TagTopV1, 0, 0))
 		[
 			SNew(STextBlock).Text(FText::FromString(TEXT("NIGHT SHIFT AT SARO."))).Font(Term(30, 3)).ColorAndOpacity(Amber())
 		]
@@ -359,7 +368,12 @@ void SS47Title::BuildV2()
 	// SIGNAL / 47 about 15 % smaller (s47.ui.MenuLogoScale), on the menu's left edge; its red slash kept, the tape's edges only a trace
 	const float LogoPx = 150.f * FMath::Clamp(CVarMenuLogoScale.GetValueOnGameThread(), 0.6f, 1.3f);
 	const float LogoTop = 116.f - (LogoPx * 1.482f - LogoPx * 0.86f) / 2.f;
-	const float TagTop = 116.f + LogoPx * 0.86f + 16.f;
+	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo (its letters 10 below the logo's, the box set higher
+	// as the logo's is), and the tag line moved down for it; with the switch 0 the old places
+	const FString SaroLine = S47Theme::TitleSub();
+	const float SubPx = LogoPx * .26f, SubLetters = 116.f + LogoPx * 0.86f + 10.f;
+	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
+	const float TagTop = SaroLine.IsEmpty() ? 116.f + LogoPx * 0.86f + 16.f : SubLetters + SubPx * 0.86f + 14.f;
 	auto NumberAlpha = [this] { return Number47Opacity(); };
 	auto NumberSample = [this] { auto Sample = SampleErase47(EraseT, O.bCalm); Sample.Offset *= S47Theme::U; return Sample; };
 	auto LogoV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
@@ -400,6 +414,10 @@ void SS47Title::BuildV2()
 			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(1.5f * U, 0)))[LogoV2(FLinearColor(1.f, 0.06f, 0.045f, 0.14f))]]
 			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(-1.5f * U, 0)))[LogoV2(FLinearColor(0.06f, 0.52f, 1.f, 0.12f))]]
 			+ SOverlay::Slot()[LogoV2(TOptional<FLinearColor>())]
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left + 2.f, SubTop, 0, 0))
+		[
+			SNew(STextBlock).Visibility(SaroLine.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible).Text(FText::FromString(SaroLine)).Font(Heading(SubPx, 14)).ColorAndOpacity(Head())
 		]
 		// NIGHT SHIFT AT SARO in a muted cream, spaced out (orange is for the chosen line alone)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left + 2.f, TagTop, 0, 0))

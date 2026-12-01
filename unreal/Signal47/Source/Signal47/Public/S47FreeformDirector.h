@@ -389,6 +389,8 @@ private:
  // A figure at the base, and one at the remote feeder or array cabinet: each its own night's draw. The second waits for
  // the player to come to that place, however long the night lasts.
  int32 ObserverRollDay=0,PendingObserverNight=0,SiteRollDay=0,PendingSiteNight=0;
+ // TOM-0112-20261201: the site's night came only by the presence lift away from SARO: the feeder may take it, the array cabinet not.
+ bool bSiteFeederOnly=false;
  double SiteCheckAt=0;
  // A night's mystery: one draw a night until its case has opened. Started by the player being at either place once the
  // drawn hour has passed. A short notice, then what was found is kept, and the other place stays worth a look until noon.

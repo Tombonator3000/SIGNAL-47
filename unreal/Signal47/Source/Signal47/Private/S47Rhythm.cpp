@@ -575,7 +575,7 @@ float FS47RhythmData::MoonIn(int32 Day,int32 Assess) const
  return Mean>0?float(double(MoonOn(Day))/Mean):1.f;
 }
 // HORROR-MORE-20261130 (Docs/Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md, port 3)
-static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),0,TEXT("HORROR-MORE-20261130 (port 3; OFF by default after the gate 30 Nov: doubling presence put a glimpse at SARO on every night 3 to 7 (LOOP-R10A) and bent the week curve, against SARO being the safer place): the curve's presence worth doubled on every row up to 1 (week 1 0.35 to 0.7, week 2 0.5 to 1), the curve's shape kept, so the figures and lights drawn at the presence level come about twice as often; danger and near as director.json has them. 0 = the file's numbers."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarHorrorPresence(TEXT("s47.horror.Presence"),1,TEXT("HORROR-MORE-20261130 (port 3; Tom 1 Dec: on again, out in the county only): the curve's presence worth doubled on every row up to 1 (week 1 0.35 to 0.7, week 2 0.5 to 1), the curve's shape kept, for a full-tier presence away from SARO (FS47RhythmData::PresenceAway: a row held to another place than SARO, or one that needs the player driving or out on foot); what is drawn at SARO, indoors or anywhere SARO's window can have it keeps the file's worth, so SARO stays the safer place (LOOP-R10A, the figure by the antennas). Danger and near as director.json has them. 0 = the file's numbers everywhere."),ECVF_Default);
 bool FS47RhythmData::HorrorPresenceOn(){return CVarHorrorPresence.GetValueOnAnyThread()!=0;}
 float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float Was)
 {
@@ -583,11 +583,22 @@ float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float 
  if(!bOn||R.bFinale)return Was;
  return FMath::Max(Was,FMath::Min(1.f,2.f*Was));
 }
-FS47RhythmWeek FS47RhythmData::Week(int32 Day) const
+bool FS47RhythmData::PresenceLift() const{return HorrorPresence<0?HorrorPresenceOn():HorrorPresence>0;}
+bool FS47RhythmData::PresenceAway(const FS47RhythmEvent& E)
+{
+ // TOM-0112-20261201: SARO, a roof or what needs one is never away; a row held to other places than SARO, or one that needs the player
+ // at the wheel or past the fence, is. Anything else (no place, or only outdoors / on foot, which SARO's yard can be) is SARO's.
+ if(E.Areas.Contains(FString(TEXT("saro")))||E.System==TEXT("indoor")||E.Needs.Contains(FName(TEXT("indoors"))))return false;
+ if(E.Areas.Num()>0)return true;
+ for(const TCHAR* Need:{TEXT("driving"),TEXT("past_fence")})if(E.Needs.Contains(FName(Need)))return true;
+ return false;
+}
+FS47RhythmWeek FS47RhythmData::Week(int32 Day) const{return WeekWith(Day,PresenceLift());}
+FS47RhythmWeek FS47RhythmData::WeekWith(int32 Day,bool bLift) const
 {
  const int32 Assess=AssessNow();
  FS47RhythmWeek Got=Row(Day,Assess);
- Got.Presence=HorrorPresenceWith(HorrorPresence<0?HorrorPresenceOn():HorrorPresence>0,Got,Got.Presence); // HORROR-MORE-20261130
+ Got.Presence=HorrorPresenceWith(bLift,Got,Got.Presence); // HORROR-MORE-20261130
  // The moon: a full one brighter and quieter, a new one darker and busier (MOON-20261108), against the other nights of the row (M7),
  // so that the build-up from week to week stands whatever the moon does. How near things come is the week's.
  const float K=MoonIn(Day,Assess);
@@ -644,9 +655,14 @@ float FS47RhythmData::Worth(ES47RhythmLevel Level,int32 Day) const
  default:return FMath::Clamp(W.Danger/DangerPivot,0.f,2.f);
  }
 }
-float FS47RhythmData::WorthOf(const FS47RhythmEvent& E,int32 Day) const
+float FS47RhythmData::WorthOf(const FS47RhythmEvent& E,int32 Day,bool bSaroOnly) const
 {
- if(E.Level==ES47RhythmLevel::Presence&&E.Tier==ES47Allowed::Glimpse){const FS47RhythmWeek W=Week(Day);return W.Glimpse>=0?W.Glimpse:W.Presence;}
+ // TOM-0112-20261201: the presence lift (s47.horror.Presence) only for a presence away from SARO; SARO's own the file's worth.
+ if(E.Level==ES47RhythmLevel::Presence)
+ {
+  const FS47RhythmWeek W=WeekWith(Day,PresenceLift()&&!bSaroOnly&&PresenceAway(E));
+  return E.Tier==ES47Allowed::Glimpse&&W.Glimpse>=0?W.Glimpse:W.Presence;
+ }
  return Worth(E.Level,Day);
 }
 int32 FS47Rhythm::DayNow() const
@@ -655,7 +671,7 @@ int32 FS47Rhythm::DayNow() const
  const auto* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
  return F&&F->RulesLive()?F->Day():0;
 }
-float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day) const
+float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day,bool bSaroOnly) const
 {
  const auto* E=Rules.Find(Id);
  float Base=E&&E->PerNight>=0?float(E->PerNight):Otherwise;
@@ -664,7 +680,7 @@ float FS47Rhythm::PerNight(FName Id,float Otherwise,int32 Day) const
  if(Day<=0)return Base;
  if(Day<E->FromDay)return 0.f;
  for(const TPair<int32,double>& L:E->Later)if(Day>=L.Key)Base=float(L.Value);
- return FMath::Clamp(Base*Rules.WorthOf(*E,Day)*S47AlienAgenda::EventWeight(Id,Day),0.f,1.f); // ALIEN-AGENDA-20261124: the phase's weight (1 when off)
+ return FMath::Clamp(Base*Rules.WorthOf(*E,Day,bSaroOnly)*S47AlienAgenda::EventWeight(Id,Day),0.f,1.f); // ALIEN-AGENDA-20261124: the phase's weight (1 when off)
 }
 bool FS47Rhythm::SameGame() const{return M&&M->Freeform&&BeganSeed==M->Freeform->Seed();}
 int32 FS47Rhythm::BeganOn(FName Id) const
@@ -1083,6 +1099,27 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    Check(bSame&&bLater&&bMore&&bPure,
     FString::Printf(TEXT("HORROR-MORE Presence: presence worth doubled up to 1 (night 4 %.2f, night 5 %.2f; the file's %.2f, %.2f), danger and near the file's; s47.horror.Presence 0: the file's (switch %d)"),
      On.Week(4).Presence,On.Week(5).Presence,Off.Week(4).Presence,Off.Week(5).Presence,FS47RhythmData::HorrorPresenceOn()?1:0));
+   // TOM-0112-20261201 (Tom 1 Dec: on, SARO still the safer place): an event's worth has the lift only away from SARO. Every presence
+   // SARO's window, its roof or its yard can have (the figure by the antennas, the close pass, the array cabinet, the peek, the eyes at
+   // the window, the big night) is worth what the file has on every night; one held to the road (the feeder) or the wheel has the lift.
+   bool bTmKept=true,bTmLifted=false;FString TmAway;
+   for(const FS47RhythmEvent& TmE:D.Events)if(TmE.Level==ES47RhythmLevel::Presence)
+   {
+    const bool bTmAway=FS47RhythmData::PresenceAway(TmE);
+    if(bTmAway)TmAway+=TmE.Id.ToString()+TEXT(" ");
+    for(int32 Dd=1;Dd<=30;++Dd)
+    {
+     if(bTmAway)bTmLifted|=On.WorthOf(TmE,Dd)>Off.WorthOf(TmE,Dd);
+     else bTmKept&=On.WorthOf(TmE,Dd)==Off.WorthOf(TmE,Dd);
+     bTmKept&=On.WorthOf(TmE,Dd,true)==Off.WorthOf(TmE,Dd)&&Off.WorthOf(TmE,Dd)==Off.WorthOf(TmE,Dd,true);
+    }
+   }
+   bool bTmSaro=true;
+   for(const TCHAR* TmId:{TEXT("observer"),TEXT("close_pass"),TEXT("array_presence"),TEXT("peek"),TEXT("eyes_window"),TEXT("big_night"),TEXT("horizon_figure"),TEXT("dish_lights"),TEXT("beam_figure")})
+   {const FS47RhythmEvent* TmE=D.Find(FName(TmId));bTmSaro&=TmE&&!FS47RhythmData::PresenceAway(*TmE);}
+   const FS47RhythmEvent* TmFeeder=D.Find(TEXT("feeder_presence"));const FS47RhythmEvent* TmHighway=D.Find(TEXT("highway_ufo"));
+   Check(bTmKept&&bTmLifted&&bTmSaro&&TmFeeder&&TmHighway&&FS47RhythmData::PresenceAway(*TmFeeder)&&FS47RhythmData::PresenceAway(*TmHighway),
+    FString::Printf(TEXT("TOM-0112 Presence: the lift only away from SARO (%s); SARO's figure, close pass, array cabinet, peek, window, big night and the beam's figure (outdoors, no place) at the file's worth every night (switch %d)"),*TmAway,FS47RhythmData::HorrorPresenceOn()?1:0));
   }
   FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
   {
@@ -1143,6 +1180,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    // R10A's (0.45 in week one, 0.2 after, all after midnight) in each of weeks one to five (LateFig against R10A, nights 3 to 35).
    int32 Nights=0,Any=0,Dishes=0,Before=0,LateFig[5]={},R10A[5]={};
    FS47RhythmData AsFile=C.Rules;AsFile.HorrorPresence=0; // HORROR-MORE-20261130: R10A's and the old figure's reference worth is the file's own
+   // (TOM-0112-20261201: and the figure's glimpse worth is set against SARO's presence, which the lift never touches: FS47RhythmData::WorthOf)
    for(int32 Seed=1;Seed<=50;++Seed)for(int32 Night=3;Night<=35;++Night)
    {
     if(FS47NightRhythm::Quiet(Seed,Night))continue;
@@ -1163,7 +1201,7 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
    const FS47RhythmEvent* FigRow=C.Rules.Find(TEXT("horizon_figure"));const FS47RhythmEvent* RoadRow=C.Rules.Find(TEXT("road_glimpse"));
    const float Fig1=C.PerNight(TEXT("horizon_figure"),.2f,5),Fig8=C.PerNight(TEXT("horizon_figure"),.2f,9);
    Check(Any>Before&&Dishes>0&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?1:3)==0.f&&C.PerNight(TEXT("dish_lights"),.2f,RhythmWidened()?2:4)>0.f&&FigRow&&RoadRow&&FMath::IsNearlyEqual(Fig1,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,5)))&&FMath::IsNearlyEqual(Fig8,FMath::Min(1.f,C.Rules.WorthOf(*FigRow,9)))&&C.TierOf(TEXT("dish_lights"))==ES47Allowed::Glimpse
-    &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>C.Rules.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
+    &&bLateKept&&C.Rules.WorthOf(*FigRow,5)>AsFile.Worth(ES47RhythmLevel::Presence,5)&&FigRow->CoolMin>=1&&RoadRow->MinNights>=1,
     FString::Printf(TEXT("LOOP-R10A: a glimpse drawn at SARO (the figure on the rise or the lights over the dishes) on %d of %d non-calm nights three to seven (%.0f%%; the lights alone %d, the figure alone before %d, %.0f%%); the figure %.2f a night on night five, %.2f in week two; drawn after midnight by week %d, %d, %d, %d, %d (R10A %d, %d, %d, %d, %d)"),
      Any,Nights,100.*Any/FMath::Max(1,Nights),Dishes,Before,100.*Before/FMath::Max(1,Nights),Fig1,Fig8,LateFig[0],LateFig[1],LateFig[2],LateFig[3],LateFig[4],R10A[0],R10A[1],R10A[2],R10A[3],R10A[4]));
   }

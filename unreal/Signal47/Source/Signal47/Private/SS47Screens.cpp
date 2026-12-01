@@ -7,6 +7,7 @@
 #include "Rendering/DrawElements.h"
 #include "S47Kit.h"
 #include "S47Opening.h"
+#include "S47Theme.h"
 #include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Styling/CoreStyle.h"
@@ -194,7 +195,9 @@ void SS47Opening::Construct(const FArguments& InArgs)
 				SNew(SBox).WidthOverride(64 * 18 * 0.62f * PX)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24 * PX)[SNew(STextBlock).Text(FText::FromString(TEXT("SIGNAL / 47"))).Font(H1).ColorAndOpacity(C(0x8cffa4))]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, S47Theme::TitleSub().IsEmpty() ? 24 * PX : 4 * PX)[SNew(STextBlock).Text(FText::FromString(TEXT("SIGNAL / 47"))).Font(H1).ColorAndOpacity(C(0x8cffa4))]
+					// (TOM-0112-20261201, s47.ui.TitleSaro: SARO a smaller line of its own under it, never one long line in the fixed width)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24 * PX)[SNew(STextBlock).Visibility(S47Theme::TitleSub().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(FText::FromString(S47Theme::TitleSub())).Font(Term(24)).ColorAndOpacity(C(0x8cffa4))]
 					+ SVerticalBox::Slot().AutoHeight()[Copy]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 24 * PX - 16 * PX, 0, 0)
 					[

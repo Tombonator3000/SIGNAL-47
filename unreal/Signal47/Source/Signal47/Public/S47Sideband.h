@@ -305,6 +305,9 @@ public:
 	static double OpenFor(const FString& Area, double FromStation);
 	static S47Sideband::ETier MomentTier(int32 Scare, S47Sideband::ETier Clock);
 	static bool SpeechNow(const US47Main* M);
+	// TOM-0112-20261201: SIDEBAND stands aside while INVASION runs (FS47DevWaves::On), unless s47.music.SidebandInvasion is 1.
+	static bool InvasionOff(const US47Main* InM);
+	static bool InvasionOffWith(bool bSwitchKeeps, bool bInvasion) { return bInvasion && !bSwitchKeeps; }
 
 private:
 	US47Main* M = nullptr;
@@ -315,6 +318,7 @@ private:
 	double AfterEncounter = 0, AfterHold = 0, AfterTaken = 0, HintNudge = 0, FarRise = -1;
 	double BedOutAt = -1; // after a full moment the bed dies away and stays out for the rest of that event
 	bool bOwnsGround = false, bWasTaken = false, bGroundFrame = false, bGroundHeld = false, bPrebuilt = false;
+	bool bInvasionWas = false; // TOM-0112-20261201: INVASION held SIDEBAND off last frame
 	double AuditionV[4] = { -1, -1, -1, -1 }, AuditionLeft[4] = { 0, 0, 0, 0 };
 	double SceneT = -1, SceneDelay = -1, StandWant = 1; bool bSceneHit = false, bSceneBed = false;
 	bool bScoreOwned = false; double OwnUntil = -1; // SIDEBAND-20261113: the command line's scene owns the score (FS47Score::Own) until then

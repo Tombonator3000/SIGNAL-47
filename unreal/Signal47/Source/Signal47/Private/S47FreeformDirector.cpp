@@ -515,7 +515,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
- PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
+ PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;bSiteFeederOnly=false;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
  Age=ActiveTime=0;NextAt=90;RestUntil=SoundAt=0;ReportWitnessed.Empty();bWasFirstShift=false;LastPhotoAt=-10;LastDays.Reset();bSeen=bPhoto=bControlled=bCompared=false;Anchor=FVector::ZeroVector;Random.Initialize(M && M->Flow && !M->Flow->bDevRun ? int32(FDateTime::UtcNow().GetTicks() ^ FPlatformTime::Cycles64()) : 4701986);
  if(O)
  {
@@ -562,6 +562,7 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bO
   // Older saves: a night not yet drawn, nothing waiting.
   ObserverRollDay=FMath::Max(0,S47J::Int(O,TEXT("observerRollDay")));PendingObserverNight=FMath::Max(0,S47J::Int(O,TEXT("pendingObserverNight")));
   SiteRollDay=FMath::Max(0,S47J::Int(O,TEXT("siteRollDay")));PendingSiteNight=FMath::Max(0,S47J::Int(O,TEXT("pendingSiteNight")));
+  bSiteFeederOnly=S47J::Bool(O,TEXT("siteFeederOnly")); // TOM-0112-20261201: older saves, either place as before
   PendingMajorNight=FMath::Max(0,S47J::Int(O,TEXT("pendingMajorNight")));
   // LOOP-R10B: older saves have neither: no barn waited on, no service door left open by the night.
   if(const auto W=S47J::Obj(O,TEXT("barnWatch")))
@@ -631,7 +632,7 @@ S47J::FObj FS47FreeformDirector::Save()const
  if(const S47J::FObj A=AOrbs.Save();A.IsValid()&&A->Values.Num()>0)S47J::Set(O,TEXT("arrayOrbs"),A); // SCEN-ARRAYORBS-20261121
 if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)S47J::Set(O,TEXT("highSky"),M->SkyVisitors->SaveFreeform());S47J::Set(O,TEXT("v"),1);if(!LightPlace.IsEmpty())S47J::Set(O,TEXT("lightPlace"),LightPlace);if(!ReportWitnessed.IsEmpty())S47J::Set(O,TEXT("reportSeen"),ReportWitnessed);if(!PlaceId.IsEmpty())S47J::Set(O,TEXT("place"),PlaceId);S47J::Set(O,TEXT("event"),Event);S47J::Set(O,TEXT("photo"),PhotoId);S47J::Set(O,TEXT("scene"),Scene);S47J::Set(O,TEXT("stage"),Stage);S47J::Set(O,TEXT("variant"),Variant);
  S47J::Set(O,TEXT("seenDay"),SeenDay);if(DangerNight>0){S47J::Set(O,TEXT("dangerNight"),DangerNight);S47J::Set(O,TEXT("danger"),DangerCount);}if(SlotNight>0)S47J::Set(O,TEXT("slotNight"),SlotNight);if(PeekNight>0)S47J::Set(O,TEXT("peekNight"),PeekNight);if(PointNight>0){S47J::Set(O,TEXT("pointNight"),PointNight);S47J::Set(O,TEXT("pointOut"),PointCount);}S47J::Set(O,TEXT("minorLeft"),MinorLeft);S47J::Set(O,TEXT("minorBudget"),MinorBudget);S47J::Set(O,TEXT("investLeft"),InvestLeft);S47J::Set(O,TEXT("threatRollDay"),ThreatRollDay);S47J::Set(O,TEXT("majorRollDay"),MajorRollDay);S47J::Set(O,TEXT("lastThreatDay"),LastThreatDay);S47J::Set(O,TEXT("lastMajorDay"),LastMajorDay);
- S47J::Set(O,TEXT("lightRollDay"),LightRollDay);S47J::Set(O,TEXT("pendingLightNight"),PendingLightNight);if(LightAfter>0)S47J::Set(O,TEXT("lightAfter"),LightAfter);if(bLightOwed)S47J::Set(O,TEXT("lightOwed"),true);if(ObserverRollDay>0)S47J::Set(O,TEXT("observerRollDay"),ObserverRollDay);if(PendingObserverNight>0)S47J::Set(O,TEXT("pendingObserverNight"),PendingObserverNight);if(SiteRollDay>0)S47J::Set(O,TEXT("siteRollDay"),SiteRollDay);if(PendingSiteNight>0)S47J::Set(O,TEXT("pendingSiteNight"),PendingSiteNight);S47J::Set(O,TEXT("pendingThreatNight"),PendingThreatNight);S47J::Set(O,TEXT("pendingMajorNight"),PendingMajorNight);
+ S47J::Set(O,TEXT("lightRollDay"),LightRollDay);S47J::Set(O,TEXT("pendingLightNight"),PendingLightNight);if(LightAfter>0)S47J::Set(O,TEXT("lightAfter"),LightAfter);if(bLightOwed)S47J::Set(O,TEXT("lightOwed"),true);if(ObserverRollDay>0)S47J::Set(O,TEXT("observerRollDay"),ObserverRollDay);if(PendingObserverNight>0)S47J::Set(O,TEXT("pendingObserverNight"),PendingObserverNight);if(SiteRollDay>0)S47J::Set(O,TEXT("siteRollDay"),SiteRollDay);if(PendingSiteNight>0)S47J::Set(O,TEXT("pendingSiteNight"),PendingSiteNight);if(PendingSiteNight>0&&bSiteFeederOnly)S47J::Set(O,TEXT("siteFeederOnly"),true);S47J::Set(O,TEXT("pendingThreatNight"),PendingThreatNight);S47J::Set(O,TEXT("pendingMajorNight"),PendingMajorNight);
  if(bCarLight){S47J::Set(O,TEXT("carLight"),true);if(CarLightClock>=0)S47J::Set(O,TEXT("carLightClock"),CarLightClock);}
  if(BarnHeardAt>=0){auto W=S47J::New();S47J::Set(W,TEXT("clock"),BarnHeardAt);S47J::Set(W,TEXT("at"),TArray<double>{BarnDoorAt.X,BarnDoorAt.Y,BarnDoorAt.Z});if(bBarnMet)S47J::Set(W,TEXT("met"),true);S47J::Set(O,TEXT("barnWatch"),W);} // LOOP-R10B
  if(ServiceDoorDay>0){S47J::Set(O,TEXT("serviceDoorDay"),ServiceDoorDay);S47J::Set(O,TEXT("serviceDoorPrev"),ServiceDoorPrev);}
@@ -1546,7 +1547,17 @@ void FS47FreeformDirector::RollTonight(int32 Day)
  // nights running would be a different game, so it keeps the usual three days.
  const int32* Figure=LastDays.Find(TEXT("observer"));
  if(!Figure||Day-*Figure>=3)bAny|=RollNightChoice(Day,1,Chance(Per(TEXT("observer"),.5f)*float(Growing)),ObserverRollDay,PendingObserverNight);
- bAny|=RollNightChoice(Day,2,Chance(Per(TEXT("feeder_presence"),.4f)*float(Growing)),SiteRollDay,PendingSiteNight);
+ // TOM-0112-20261201 (s47.horror.Presence): the site's night is one draw for the feeder out on the road and the array cabinet at SARO.
+ // One die as before; the feeder takes the lifted chance, the cabinet only what SARO's own (unlifted) chance would have given.
+ if(Day>=2&&SiteRollDay<Day)
+ {
+  const float SiteAway=Chance(Per(TEXT("feeder_presence"),.4f)*float(Growing));
+  const float SiteSaro=Chance((M&&M->Rhythm?M->Rhythm->PerNight(TEXT("feeder_presence"),.4f,0,true):.4f)*float(Growing));
+  const float SiteDie=Random.FRand();
+  SiteRollDay=Day;PendingSiteNight=SiteDie<FMath::Max(SiteAway,SiteSaro)?Day:0;
+  bSiteFeederOnly=PendingSiteNight==Day&&!(SiteDie<SiteSaro);
+  bAny=true;
+ }
  // Its own dice, so that the night's other draws are not moved by it. Over once its case has opened.
  const auto* MysteryCase=M&&M->Freeform?M->Freeform->CaseFile().Get(FS47FreeformCases::MysteryLine):nullptr;
  if(MysteryCase&&!MysteryCase->bOpen&&(MysteryDice>=0||(M->Flow&&!M->Flow->bDevRun))&&RollNightChoice(Day,2,MysteryDice>=0?MysteryDice:bCalm?0.f:Per(TEXT("mystery"),.3f),MysteryRollDay,PendingMysteryNight))
@@ -1850,7 +1861,7 @@ void FS47FreeformDirector::Step(double Dt)
   if(PendingSiteNight==Day&&bNight&&ActiveTime>=SiteCheckAt)
   {
    SiteCheckAt=ActiveTime+TestScale;
-   if(StartPendingNightChoice(TEXT("feeder_presence"),Day,PendingSiteNight)||StartPendingNightChoice(TEXT("array_presence"),Day,PendingSiteNight))return;
+   if(StartPendingNightChoice(TEXT("feeder_presence"),Day,PendingSiteNight)||(!bSiteFeederOnly&&StartPendingNightChoice(TEXT("array_presence"),Day,PendingSiteNight)))return; // (TOM-0112-20261201)
   }
   // Not only at dusk: the low lights keep their own hour in the dark. The same event, the same path, the same photograph.
   if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&(bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(Day)&&bEyes))&&DuskOrb.ReadyNight(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false)) // M1-ORBS-NIGHT-20261122: held on night 1 like the dusk schedule
