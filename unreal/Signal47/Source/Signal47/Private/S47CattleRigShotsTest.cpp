@@ -85,6 +85,8 @@ void FS47FreeformTest::StepCattleRigShots(double Dt)
  if(Stage==3)
  {
   if(!Check(bRig&&bNew,TEXT("the new rig (the pickup and the stock trailer) is drawn")))return;
+  // (the wait proves something only if the sight was asked meanwhile: four times a second, so some six times in these two seconds)
+  if(!Check(H.DevDriveOutSightAsks()>=4,FString::Printf(TEXT("the rig asked for the player's sight while it waited (%d times)"),H.DevDriveOutSightAsks())))return;
   if(!Check(RigAge<0,FString::Printf(TEXT("140 m off with the back to it, the rig waits (age %.1f)"),RigAge)))return;
   Take(TEXT("cattlerig-new-140m-turned"));Go(4,.6);return;
  }

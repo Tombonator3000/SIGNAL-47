@@ -203,11 +203,11 @@ bool BackingFor(double Age,double Secs)
 }
 double BackOffset(double Age){return BackOffsetFor(Age,BackS,BackM);}
 bool Backing(double Age){return BackingFor(Age,BackS);}
-bool BackStarts(bool bRig2,double Away,bool bSight)
+bool BackStarts(bool bRig2,double Away,bool bSight,double NearFor)
 {
  if(!FMath::IsFinite(Away)||Away<0)return false;
  if(!bRig2)return Away<ApproachM;
- return Away<Rig2CloseM||(bSight&&Away<Rig2StartM);
+ return Away<Rig2CloseM||(Away<Rig2StartM&&(bSight||(FMath::IsFinite(NearFor)&&NearFor>=Rig2WaitS)));
 }
 bool ReverseLit(double Age){return FMath::IsFinite(Age)&&Age>=0&&Age<Rig2BackS+Rig2HoldS;}
 bool Jolt(double WasAge,double Age,double Secs)
@@ -432,9 +432,14 @@ bool SelfTest(TArray<FString>& Lines)
    Check(!BackStarts(true,ApproachM-1,false)&&!BackStarts(true,Rig2StartM-1,false)&&BackStarts(true,Rig2StartM-1,true)&&!BackStarts(true,Rig2StartM+1,true)
     &&BackStarts(true,Rig2CloseM-1,false)&&!BackStarts(true,-1,true)&&!BackStarts(true,NotANumber,true)&&BackStarts(false,ApproachM-1,false)&&!BackStarts(false,ApproachM+1,true),
     TEXT("(d2) the new rig starts backing only near with it in sight, or close whatever way the player looks; never from an unknown distance; the old one from 700 m as before"));
+   Check(BackStarts(true,59.,false)&&!BackStarts(true,61.,false)&&BackStarts(true,59.,false,0)&&!BackStarts(true,200.,false,Rig2WaitS-1)&&BackStarts(true,200.,false,Rig2WaitS)
+    &&!BackStarts(true,Rig2StartM+1,false,Rig2WaitS*10)&&!BackStarts(true,200.,false,NotANumber)&&BackStarts(false,200.,false,0)&&Rig2WaitS>=240&&Rig2WaitS<=420,
+    TEXT("(d2) within 60 m it starts unseen; a player near it for five minutes without ever seeing it sets it going too, never from further than 260 m"));
    bool bMono2=BackOffsetFor(0,Rig2BackS,Rig2BackM)==Rig2BackM&&BackOffsetFor(Rig2BackS,Rig2BackS,Rig2BackM)==0;double Was2=Rig2BackM;
    for(double A=0;A<=Rig2BackS;A+=.25){const double O=BackOffsetFor(A,Rig2BackS,Rig2BackM);bMono2&=O<=Was2+1e-9&&O>=0;Was2=O;}
-   bool bOldSame=true;for(double A=-1;A<=BackS+2;A+=.5)bOldSame&=BackOffset(A)==BackOffsetFor(A,BackS,BackM)&&Backing(A)==BackingFor(A,BackS);
+   // the old rig against its own numbers as they stood before (75 s, 7 m, 8.4 m from the gate, from 700 m; the stop from .45 to .6)
+   const bool bOldSame=BackS==75.&&BackM==7.&&RestM==8.4&&ApproachM==700.&&BackOffset(-1)==7.&&BackOffset(0)==7.&&FMath::IsNearlyEqual(BackOffset(33.75),2.8,1e-9)
+    &&FMath::IsNearlyEqual(BackOffset(45.),2.8,1e-9)&&BackOffset(75.)==0.&&Backing(33.7)&&!Backing(33.8)&&!Backing(44.9)&&Backing(45.)&&!Backing(75.);
    Check(bMono2&&bOldSame&&BackOffsetFor(Rig2BackS*.5,Rig2BackS,Rig2BackM)>0&&BackOffsetFor(Rig2BackS*.5,Rig2BackS,Rig2BackM)<Rig2BackM*.5&&Rig2BackS>=40&&Rig2BackM>=BackM,
     TEXT("(d2) the new rig backs its 14 m in two pulls over at least 40 s, never forward; the old rig's measures unchanged"));
    int32 Jolts=0;double WasJ=-1;for(double A=0;A<=Rig2BackS+5;A+=.1){Jolts+=Jolt(WasJ,A,Rig2BackS)?1:0;WasJ=A;}

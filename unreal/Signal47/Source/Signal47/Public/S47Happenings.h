@@ -217,6 +217,7 @@ public:
  // call itself not asked again tonight); and what its rig is doing (false: not drawn).
  bool DevDriveOut(double RoadX,double RoadZ,FString& Why);
  bool DevDriveOutRig(FVector& RigAt,double& Yaw,double& Age,bool& bNew) const;
+ int32 DevDriveOutSightAsks() const{return DriveOutSightAsks;}
  void DevStopFar(){FarRun.Stop();}
  FString DevNowId() const{return FString::Printf(TEXT("%s/%s age %.1f"),*Now.Id,*Now.Variant,Now.Age);}
  bool ShadowRoot(FVector& OutRoot) const;
@@ -1323,8 +1324,15 @@ private:
  double DriveOutTry=0,DriveOutAge=-1,DriveOutSeeIn=0;int32 DriveOutCalled=0,DriveOutNear=0,DriveOutKeyDay=0;bool bDriveOutShown=false;FString DriveOutKey;
  // PLAY-1126-08 (s47.events.CattleRig2): the new rig's sight asked four times a second until it starts backing, the cattle's next call and
  // kick, the engine's idle playing, and its models or its driver missing in this build (then the old rig, or no driver; not asked again).
- double DriveOutSightIn=0,DriveOutMooIn=0,DriveOutKickIn=0;bool bDriveOutIdle=false,bDriveOutNoRig2=false,bDriveOutNoDriver=false,bDriveOutNew=false;
+ // The engine's idle is its own loop here (its place follows the cab as it backs, IdleMoveIn; tried once per showing, not every frame).
+ // DriveOutNearFor: seconds the player has been within Rig2StartM while it waits (the fallback); DriveOutSightAsks: the sight asked.
+ double DriveOutSightIn=0,DriveOutMooIn=0,DriveOutKickIn=0,DriveOutNearFor=0,DriveOutIdleMoveIn=0;int32 DriveOutSightAsks=0;
+ bool bDriveOutIdle=false,bDriveOutIdleTried=false,bDriveOutNoRig2=false,bDriveOutNoDriver=false,bDriveOutNew=false;
+ TSharedPtr<class FS47BufferSourceNode> DriveOutIdleSrc;TSharedPtr<class FS47GainNode> DriveOutIdleGain;TSharedPtr<class FS47PannerNode> DriveOutIdlePan;
  void HideDriveOutSet(bool bNew);
+ void StopDriveOutIdle(double Fade);
+ // Whether this build has the new rig's models (the pickup and the trailer) or its driver: the packages, not whether a prop could be made now.
+ static bool DriveOutModelsHere(bool bDriver);
  void StepDriveOutSounds(double Dt,const FVector& RigAt,const FQuat& Turn,double WasAge,double Away);
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, what each does while it holds the ground, and the marks.
  bool BeginPlace(const FString& Id,bool bForced,FString& Why);
@@ -1386,8 +1394,8 @@ private:
  // Seen in fact: in view and range (Seen), nothing solid between (FS47RoswellWorld::ClearSight, past the prop itself) and lit (LitBy).
  // How: what light it can be seen by, LitOwn / LitSky / LitGround. Own: the prop kind that is the thing, not in the way of itself.
  static constexpr uint32 LitOwn=1,LitSky=2,LitGround=4;
- bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr) const;
- bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const FS47Obj* OwnObj=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several; OwnObj: a web object the thing is on (the truck under the hood's prints), not in its way either
+ bool SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const TCHAR* Own2=nullptr) const;
+ bool SeenLit(const struct FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own=nullptr,const FS47Obj* OwnObj=nullptr,const TCHAR* Own2=nullptr) const; // SCEN-HAULROAD-20261122: the camera read once for several; OwnObj: a web object the thing is on (the truck under the hood's prints), not in its way either
  // SCHOOLYARD-APRON-20261122: what stops SeenLit's line from the eye to At (the same line, the same rules), named with its owner and its web
  // node; empty when nothing does. For a why-not-found note only (a few traces and an FString), never every frame.
  FString SightStop(const FVector& At,const TCHAR* Own=nullptr) const;

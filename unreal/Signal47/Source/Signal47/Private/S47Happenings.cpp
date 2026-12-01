@@ -1581,7 +1581,7 @@ void FS47Happenings::Stop()
  EndBigEffects();
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs
  // after the test passed). Only plain state is reset then.
- if(IsEngineExitRequested()||GExitPurge){Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
+ if(IsEngineExitRequested()||GExitPurge){DriveOutIdleSrc.Reset();DriveOutIdleGain.Reset();DriveOutIdlePan.Reset();bDriveOutIdle=bDriveOutIdleTried=false;Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
  if(IsValid(M))GradeRelease(); // SCEN-GRADE-20261122: the held legs, the hum and the lamp's flicker given back
  if(bDimmed&&IsValid(M)&&IsValid(M->World)&&!IsEngineExitRequested()){M->World->Trouble.Dim=1;}
  if(!Now.Id.IsEmpty()&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(TEXT("hapEngine"),.2f);
@@ -1593,6 +1593,8 @@ void FS47Happenings::Stop()
  // D45-20261110: the counter's hiss where it pegs is its own loop (StepGeiger), not one of a site's.
  if(bGmRoar&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(S47Hap::GmRoarKey,.1f);
  bGmRoar=false;
+ // PLAY-1126-08: the drive-out's idling pickup does not outlive the session (Continue, the menu); it starts over when next drawn
+ StopDriveOutIdle(.2);DriveOutAge=-1;DriveOutNearFor=0;DriveOutSightAsks=0;
  if(!Now.Id.IsEmpty()&&IsValid(M)&&!IsEngineExitRequested()&&!IsGarbageCollecting())PutAway(Now.Id);
  EndFirstDay(); // D46-20261110: the first day's motors and what its beats had still to do
  Now=FActive();Says.Reset();
@@ -1827,12 +1829,12 @@ void FS47Happenings::Room6Card(FProp& P,bool bWindow)
  const float Swell=float(1.3+.45*FMath::Sin(Now.Age*2.3)+.25*FMath::Sin(Now.Age*5.1+1.)+.15*FMath::Sin(Now.Age*11.3));
  if(UMaterialInstanceDynamic* D=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))D->SetVectorParameterValue(TEXT("Color"),S47Three::Hex(0x8fa8ff)*FMath::Clamp(Swell,.4f,2.f));
 }
-bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own) const
+bool FS47Happenings::SeenLit(const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own,const TCHAR* Own2) const
 {
- return M&&M->Night&&SeenLit(M->Night->GlimpseIn(true).Cam,At,Range,Deg,How,Own);
+ return M&&M->Night&&SeenLit(M->Night->GlimpseIn(true).Cam,At,Range,Deg,How,Own,nullptr,Own2);
 }
 // SCEN-HAULROAD-20261122 (review): the same with the camera the caller has read once (GlimpseIn copies the area and makes its ground each time).
-bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own,const FS47Obj* OwnObj) const
+bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,double Deg,uint32 How,const TCHAR* Own,const FS47Obj* OwnObj,const TCHAR* Own2) const
 {
  if(!M||!M->Night||!M->Freeform||!M->World||!S47Facing(Cam,At,Range,Deg))return false;
  FLightOn L;L.Hour=S47Hap::HourOf(M->Freeform->Clock());L.bOwn=(How&LitOwn)!=0;
@@ -1854,6 +1856,7 @@ bool FS47Happenings::SeenLit(const FS47Cam& Cam,const FVector& At,double Range,d
  // Nothing solid between: the thing itself is not in its own way. From the cab the line starts past the glass and the pillars.
  Sight.IgnoredComponents.Reset();
  if(Own)if(const FProp* P=FindProp(Own))for(const FProp::FPart& Pt:P->Parts)if(Pt.C.IsValid())Sight.IgnoredComponents.Emplace(Pt.C.Get());
+ if(Own2)if(const FProp* P=FindProp(Own2))for(const FProp::FPart& Pt:P->Parts)if(Pt.C.IsValid())Sight.IgnoredComponents.Emplace(Pt.C.Get()); // (PLAY-1126-08: the drive-out's driver in its cab)
  // (SCEN-HAULROAD-20261122, the d173 test: the web object the thing is on, every node under it, hidden ones too: the hood's prints are
  // on the truck, whose old exported body, hidden under the Jeep, still stops a line.)
  if(OwnObj&&M->Web)OwnObj->Traverse([this](FS47Obj O){if(const FS47WebNode* N=M->Web->Node(O.I))if(UPrimitiveComponent* C=Cast<UPrimitiveComponent>(N->Comp.Get()))Sight.IgnoredComponents.Emplace(C);});
@@ -2706,6 +2709,9 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  Props.Add(MoveTemp(Made));
  return Props.Last().Get();
 }
+// PLAY-1126-08 (S47DriveOut.cpp): the new rig's models are in this build (asked of the packages: a prop that could not be made while the
+// area loads says nothing about the build).
+bool FS47Happenings::DriveOutModelsHere(bool bDriver){return bDriver?S47Hap::Exists(S47Hap::DriverModel):S47Hap::Exists(S47Hap::PickupModel)&&S47Hap::Exists(S47Hap::StockTrailerModel);}
 // PLAY-1126-08 (-S47CattleRigShots, S47DriveOut.cpp): what the drive-out's rig is doing (FProp is whole only here).
 bool FS47Happenings::DevDriveOutRig(FVector& RigAt,double& Yaw,double& Age,bool& bNew) const
 {
@@ -4067,7 +4073,7 @@ void FS47Happenings::Step(double Dt)
  }
  // Tom 12 Nov (d60): a running tap does not run on while the night is held (the reel deck, a console): its 22 s are night seconds,
  // so it was heard for as long as the hold lasted. It stops with the hold.
- if(F->Held()){if(Uneasy.I==5)EndUneasy();StepGeiger(0);return;}
+ if(F->Held()){if(Uneasy.I==5)EndUneasy();StepGeiger(0);StopDriveOutIdle(.3);return;} // (PLAY-1126-08: the drive-out's idle is not held on; it comes back with the step)
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  if(Night!=PlanNight)PlanTonight(Night);
  // What lasts is measured at the night's pace (NightPace): at x1 in play nothing changes.

@@ -131,16 +131,18 @@ namespace S47PhotoLoop
  // pickup (Free/Vehicles, CC BY 4.0, credited) and the farm's own stock trailer (Lived/Farmyard), the diner's seated driver at the wheel
  // turned to look back in his cab lamp, cattle in the trailer (the farm's CC0 lowing, kicks on its sides). It waits idling with its tail
  // lamps lit until the player is within Rig2StartM with the rig in sight, or within Rig2CloseM whichever way they look, then backs
- // Rig2BackM over Rig2BackS in two pulls; the white reverse lamps are lit from the first pull until Rig2HoldS after it stops. 0: as before.
+ // Rig2BackM over Rig2BackS in two pulls; the white reverse lamps are lit from the first pull until Rig2HoldS after it stops. A player who
+ // stays within Rig2StartM for Rig2WaitS without ever having it in sight (behind a rise, looking the other way) sets it going anyway.
+ // 0: as before.
  SIGNAL47_API bool CattleRig2();
- inline constexpr double Rig2StartM=260.,Rig2CloseM=60.,Rig2BackS=48.,Rig2BackM=14.,Rig2HoldS=20.;
+ inline constexpr double Rig2StartM=260.,Rig2CloseM=60.,Rig2BackS=48.,Rig2BackM=14.,Rig2HoldS=20.,Rig2WaitS=300.;
  // Where on the rig (its foot, before its yaw; +z the nose): the pickup's middle, and the driver: the diner's seated driver (TripoNPC
  // patron, a seated bake with its hips .59 m over its origin) on the left of the bench seat, hips about a metre up, turned to look back
  // over his right shoulder as a man backing a trailer does.
  inline constexpr double Rig2PickupZ=1.52,Rig2SeatX=.38,Rig2SeatY=.41,Rig2SeatZ=1.64,Rig2DriverTurn=-.45;
- // Pure: whether it starts backing now (Away: metres from the player, < 0 unknown; bSight: the rig is in the player's sight).
- // bRig2 false: the old rule (within ApproachM, nothing asked of the sight).
- SIGNAL47_API bool BackStarts(bool bRig2,double Away,bool bSight);
+ // Pure: whether it starts backing now (Away: metres from the player, < 0 unknown; bSight: the rig is in the player's sight; NearFor:
+ // seconds the player has been within Rig2StartM while it waited). bRig2 false: the old rule (within ApproachM, nothing else asked).
+ SIGNAL47_API bool BackStarts(bool bRig2,double Away,bool bSight,double NearFor=0);
  // Pure: BackOffset and Backing for any rig's own measures (Secs to back Metres); the old rig is BackS and BackM.
  SIGNAL47_API double BackOffsetFor(double Age,double Secs,double Metres);
  SIGNAL47_API bool BackingFor(double Age,double Secs);

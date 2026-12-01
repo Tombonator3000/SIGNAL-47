@@ -4,6 +4,7 @@
 #include "S47Audio.h"
 #include "S47Ambience.h"
 #include "S47FarmNight.h"
+#include "S47WebAudio.h"
 #include "S47EventPlaces.h"
 #include "S47Freeform.h"
 #include "S47Keys.h"
@@ -33,9 +34,9 @@ namespace
  const FString& Rig2KindStr(){static const FString K(S47PhotoLoop::Rig2Kind);return K;}
  const FString& Reverse2KindStr(){static const FString K(S47PhotoLoop::Reverse2Kind);return K;}
  const FString& DriverKindStr(){static const FString K(S47PhotoLoop::DriverKind);return K;}
- const FString& IdleKey(){static const FString K(TEXT("driveoutIdle"));return K;}
- // The cattle and the engine are heard within these (the cows fade out by FS47FarmNight::MooReach on their own).
- constexpr double IdleOnM=140.,IdleOffM=170.,KickM=260.;
+ // The engine is heard within these (its own panner: RefDistance IdleRef, the inverse fall); the cattle, their kicks and the gate's
+ // chain within the farm cows' own reach (FS47FarmNight::MooReach), beyond which the moos are cut too.
+ constexpr double IdleOnM=140.,IdleOffM=170.,IdleRef=6.,IdleGain=.9,KickM=FS47FarmNight::MooReach;
  // The way the gate is turned (the rig's nose from it), by the seed and the day: the same after a Continue.
  double GateYaw(int32 Seed,int32 Day){return double(FS47NightRhythm::Roll(Seed,Day,0x44524f59u))*2.*UE_DOUBLE_PI;}
  // The gate stands this far to the side of the place's own spot, off whatever is drawn there (a windmill's tower, a tank).
@@ -60,11 +61,23 @@ void FS47Happenings::HideDriveOut()
 {
  DriveOutAge=-1;
  S47ReadableFar::Show(M,TEXT("driveout"),{}); // READABLE-FAR-20261127
- if(bDriveOutIdle){bDriveOutIdle=false;if(M&&M->Audio)M->Audio->Stop(IdleKey(),.8f);}
+ StopDriveOutIdle(.8);bDriveOutIdleTried=false;DriveOutNearFor=0;DriveOutSightAsks=0;
  if(!bDriveOutShown)return;
  bDriveOutShown=false;
  HideDriveOutSet(false);HideDriveOutSet(true);
  if(FProp* P=FindProp(GateKindStr()))ShowProp(*P,false);
+}
+
+// PLAY-1126-08: the pickup's idle let go (a fade, then its source stops); nothing when it is not playing. Also from Stop and a held night.
+void FS47Happenings::StopDriveOutIdle(double Fade)
+{
+ if(DriveOutIdleSrc.IsValid()&&DriveOutIdleGain.IsValid()&&!IsEngineExitRequested()&&M&&IsValid(M->Audio)&&M->Audio->Ctx.IsValid())
+ {
+  FS47AudioContext::FBatch Batch(*M->Audio->Ctx);
+  const double T=M->Audio->Ctx->CurrentTime();
+  DriveOutIdleGain->Gain.SetTargetAtTime(0,T,FMath::Max(.01,Fade));DriveOutIdleSrc->Stop(T+FMath::Max(.01,Fade)*6);
+ }
+ DriveOutIdleSrc.Reset();DriveOutIdleGain.Reset();DriveOutIdlePan.Reset();bDriveOutIdle=false;
 }
 
 // PLAY-1126-08: one of the two rigs put away (bNew: the rig of real models with its driver; else the drawn one).
@@ -145,7 +158,9 @@ void FS47Happenings::StepDriveOutRig(double Dt)
   TArray<S47ReadableFar::FPoint> Far;
   if(bLive&&Away>=0&&S47ReadableFar::OnLeg(M)&&S47ReadableFar::FarWanted(S47ReadableFar::On(),false,Away,S47ReadableFar::FarFromM))
   {
-   const double Yaw=GateYaw(F->Seed(),B->Day),Off=S47PhotoLoop::RestM;
+   // (PLAY-1126-08: where the rig drawn now stands: the new one waits Rig2BackM further out until it backs)
+   const bool bFarNew=S47PhotoLoop::CattleRig2()&&!bDriveOutNoRig2;
+   const double Yaw=GateYaw(F->Seed(),B->Day),Off=S47PhotoLoop::RestM+(bFarNew?S47PhotoLoop::BackOffsetFor(DriveOutAge<0?0.:DriveOutAge,S47PhotoLoop::Rig2BackS,S47PhotoLoop::Rig2BackM):S47PhotoLoop::BackOffset(DriveOutAge<0?0.:DriveOutAge));
    const FVector Rig=Gate+FVector(FMath::Sin(Yaw)*Off,1.2,FMath::Cos(Yaw)*Off),Side(FMath::Cos(Yaw)*.8,0,-FMath::Sin(Yaw)*.8);
    for(const FVector& At:{Rig+Side,Rig-Side}){S47ReadableFar::FPoint P;P.At=At;P.Colour=FLinearColor(1.f,.12f,.06f);P.Glow=.9*S47ReadableFar::HandIn(Away,S47ReadableFar::FarFromM);Far.Add(P);}
   }
@@ -158,13 +173,13 @@ void FS47Happenings::StepDriveOutRig(double Dt)
  if(S47PhotoLoop::CattleRig2()&&!bDriveOutNoRig2)
  {
   Rig=Prop(Rig2KindStr());
-  // (nothing built while the area is loading; built nothing with it loaded: the models are not in this build, not asked again)
-  if(!Rig&&M->Web&&M->Web->IsLoaded()){bDriveOutNoRig2=true;UE_LOG(LogS47DriveOut,Warning,TEXT("S47: drive-out: the pickup or the stock trailer is not in this build: the drawn rig"));}
-  if(Rig){Rev=Prop(Reverse2KindStr());if(!bDriveOutNoDriver){Drv=Prop(DriverKindStr());bDriveOutNoDriver=!Drv&&M->Web&&M->Web->IsLoaded();}}
+  // (a prop not made now may be the area still loading: only the packages missing from the build put the new rig away for good)
+  if(!Rig&&!DriveOutModelsHere(false)){bDriveOutNoRig2=true;UE_LOG(LogS47DriveOut,Warning,TEXT("S47: drive-out: the pickup or the stock trailer is not in this build: the drawn rig"));}
+  if(Rig){Rev=Prop(Reverse2KindStr());if(!bDriveOutNoDriver){Drv=Prop(DriverKindStr());bDriveOutNoDriver=!Drv&&!DriveOutModelsHere(true);}}
  }
  const bool bNew=Rig!=nullptr;
  if(!bNew){Rig=Prop(RigKindStr());Rev=Prop(ReverseKindStr());}
- if(bNew!=bDriveOutNew){HideDriveOutSet(!bNew);bDriveOutNew=bNew;if(bDriveOutIdle&&!bNew){bDriveOutIdle=false;if(M->Audio)M->Audio->Stop(IdleKey(),.3f);}}
+ if(bNew!=bDriveOutNew){HideDriveOutSet(!bNew);bDriveOutNew=bNew;if(!bNew)StopDriveOutIdle(.3);}
  FProp* Gt=Prop(GateKindStr());
  if(!Rig||!Gt){HideDriveOut();return;}
  const double Yaw=GateYaw(F->Seed(),B->Day);
@@ -179,15 +194,17 @@ void FS47Happenings::StepDriveOutRig(double Dt)
  if(DriveOutAge<0)
  {
   bool bSight=false;
+  if(bNew&&Away>=0&&Away<S47PhotoLoop::Rig2StartM)DriveOutNearFor+=Dt;
   if(bNew&&Away<S47PhotoLoop::Rig2StartM&&Away>=S47PhotoLoop::Rig2CloseM&&(DriveOutSightIn-=Dt)<=0)
   {
-   DriveOutSightIn=.25;
-   bSight=bLive&&SeenLit(RigAt+FVector(0,1.6,0),S47PhotoLoop::Rig2StartM,60.,LitOwn,S47PhotoLoop::Rig2Kind);
+   DriveOutSightIn=.25;++DriveOutSightAsks;
+   // (over the pickup's bed, at a cab roof's height: neither the rig nor its driver in the way of the line)
+   bSight=bLive&&SeenLit(RigAt+FVector(0,1.8,0),S47PhotoLoop::Rig2StartM,60.,LitOwn,S47PhotoLoop::Rig2Kind,S47PhotoLoop::DriverKind);
   }
-  if(S47PhotoLoop::BackStarts(bNew,Away,bSight))
+  if(S47PhotoLoop::BackStarts(bNew,Away,bSight,DriveOutNearFor))
   {
    DriveOutAge=0;DriveOutKickIn=1.5;DriveOutMooIn=.4;
-   UE_LOG(LogS47DriveOut,Display,TEXT("S47: drive-out: the %s starts backing to the gate, the player %.0f m off%s"),bNew?TEXT("pickup and stock trailer"):TEXT("drawn rig"),Away,!bNew?TEXT(""):bSight?TEXT(" with it in sight"):TEXT(" and close"));
+   UE_LOG(LogS47DriveOut,Display,TEXT("S47: drive-out: the %s starts backing to the gate, the player %.0f m off%s"),bNew?TEXT("pickup and stock trailer"):TEXT("drawn rig"),Away,!bNew?TEXT(""):bSight?TEXT(" with it in sight"):Away<S47PhotoLoop::Rig2CloseM?TEXT(" and close"):TEXT(", near it five minutes without seeing it"));
   }
  }
  if(DriveOutAge>=0&&DriveOutAge<Secs+S47PhotoLoop::Rig2HoldS+1)DriveOutAge+=Dt;
@@ -221,7 +238,7 @@ void FS47Happenings::StepDriveOutRig(double Dt)
   // (looked at over the gate's rails: the lamps' height, the rig's own parts not in the way)
   // READABLE-FAR-20261127 (PLAY-1126-04, Tom 26 Nov: «seen from 892 m», the circle grey with nothing seen): within 40 m, or 400 m in view
   double SeeRange=S47PhotoLoop::SeenM,SeeDeg=PlaceSeenDeg;S47ReadableFar::SeenAsk(S47ReadableFar::On(),Away,SeeRange,SeeDeg);
-  if(bLive&&(!S47ReadableFar::On()||Away<=SeeRange)&&SeenLit(RigAt+FVector(0,1.8,0),SeeRange,SeeDeg,LitOwn,bNew?S47PhotoLoop::Rig2Kind:S47PhotoLoop::RigKind))
+  if(bLive&&(!S47ReadableFar::On()||Away<=SeeRange)&&SeenLit(RigAt+FVector(0,1.8,0),SeeRange,SeeDeg,LitOwn,bNew?S47PhotoLoop::Rig2Kind:S47PhotoLoop::RigKind,bNew?S47PhotoLoop::DriverKind:nullptr))
   {
    F->RecordEvidence(DriveOutKey,S47PhotoLoop::Record(PlaceClock(Clock),TitleOf(*F,B->Target),bNear));
    if(bNear)DriveOutNear=B->Day;
@@ -245,13 +262,26 @@ void FS47Happenings::StepDriveOutSounds(double Dt,const FVector& RigAt,const FQu
 {
  US47Audio* A=M?M->Audio.Get():nullptr;if(!A)return;
  const FVector Cab=RigAt+Turn.RotateVector(FVector(0,1.,S47PhotoLoop::Rig2PickupZ)),Box=RigAt+Turn.RotateVector(FVector(0,1.3,-4.85)),Tail=RigAt+Turn.RotateVector(FVector(0,1.1,-7.3));
- // the engine: on within IdleOnM, off past IdleOffM (not flickering at one distance)
- if(!bDriveOutIdle&&Away>=0&&Away<IdleOnM)
+ // the engine: on within IdleOnM, off past IdleOffM (not flickering at one distance); tried once per showing (no recording: silence, not
+ // asked every frame), its own loop on the outdoor bus with a panner that follows the cab twice a second as it backs
+ if(!bDriveOutIdle&&!bDriveOutIdleTried&&Away>=0&&Away<IdleOnM&&A->Ctx.IsValid()&&A->SfxBus.IsValid())
  {
-  FS47Sound O;O.At=Cab;O.Gain=1.4f;O.Rate=.82f;O.Lp=2200;O.bLoop=true;O.Dest=TEXT("outdoor");
-  bDriveOutIdle=A->LoopSfx(IdleKey(),TEXT("engineIdle"),O).IsValid();
+  bDriveOutIdleTried=true;
+  if(const TSharedPtr<FS47AudioBuffer> Rec=A->Buf.FindRef(TEXT("engineIdle")))
+  {
+   FS47AudioContext::FBatch Batch(*A->Ctx);
+   auto Src=A->Ctx->CreateBufferSource();Src->Buffer=Rec;Src->bLoop=true;Src->PlaybackRate.SetValue(.82);
+   auto Lp=A->Ctx->CreateBiquadFilter();Lp->SetType(TEXT("lowpass"));Lp->Frequency.SetValue(2200);
+   auto G=A->Ctx->CreateGain();G->Gain.SetValue(0);G->Gain.SetTargetAtTime(IdleGain,A->Ctx->CurrentTime(),.6);
+   auto Pan=A->Ctx->CreatePanner();Pan->PanningModel=TEXT("equalpower");Pan->DistanceModel=ES47DistanceModel::Inverse;Pan->RefDistance=IdleRef;Pan->RolloffFactor=1.;Pan->MaxDistance=1e4;
+   Pan->SetPosition(Cab.X,Cab.Y,Cab.Z);
+   Src->Connect(Lp);Lp->Connect(G);G->Connect(Pan);Pan->Connect(A->OutdoorBus.IsValid()?A->OutdoorBus:A->SfxBus);Src->Start(A->Ctx->CurrentTime());
+   DriveOutIdleSrc=Src;DriveOutIdleGain=G;DriveOutIdlePan=Pan;bDriveOutIdle=true;DriveOutIdleMoveIn=.5;
+  }
+  else UE_LOG(LogS47DriveOut,Display,TEXT("S47: drive-out: no engineIdle recording in this build: the pickup is not heard idling"));
  }
- else if(bDriveOutIdle&&(Away<0||Away>IdleOffM)){bDriveOutIdle=false;A->Stop(IdleKey(),.8f);}
+ else if(bDriveOutIdle&&(Away<0||Away>IdleOffM)){StopDriveOutIdle(.8);bDriveOutIdleTried=false;}
+ if(bDriveOutIdle&&DriveOutIdlePan.IsValid()&&(DriveOutIdleMoveIn-=Dt)<=0){DriveOutIdleMoveIn=.5;DriveOutIdlePan->SetPosition(Cab.X,Cab.Y,Cab.Z);}
  if(Away<0||Away>KickM)return;
  // the ear only when something is heard (Eye reads the camera and its ground)
  FVector EarAt;bool bEar=false;
