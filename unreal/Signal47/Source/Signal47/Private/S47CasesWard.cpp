@@ -7,6 +7,7 @@
 #include "S47Kit.h"
 #include "S47Main.h"
 #include "S47Predecessor.h"
+#include "S47PredecessorText.h"
 #include "S47SaroKnows.h"
 #include "S47Script.h"
 #include "S47Tension.h"
@@ -37,6 +38,9 @@ namespace
   TEXT("TOM-1127-23: 1 ROUTING 7's early telex (s47.ward.OriginalsEarly) on day 16 at 08:00, the morning after night 15's light outside the house. 0 = day 15, as before."));
  TAutoConsoleVariable<int32> CVarPart4After(TEXT("s47.story.Part4After"),1,
   TEXT("TOM-1127-23: 1 ROUTING 7's point 4 (April 1 to 13, kept back by s47.tension.Credits) comes after the end credits: the credits roll after the assessment night without waiting for it, and point 4 is on the telex the morning after the roll, once Continue has taken the player back in. 0 = as before: the morning after the letter, the credits waiting until it is read."));
+ // STORY-REST-20261201 (STORY_ANALYSE T3, T4; TEKST_KRITIKK 8): the rest of the story analyst's small structural fixes.
+ TAutoConsoleVariable<int32> CVarRest1201(TEXT("s47.story.Rest1201"),1,
+  TEXT("STORY-REST-20261201: 1 what was found of Reyes counts toward the month (wagon 23 found, the notebook with the deputy: a point each) and Dr. Ward says so in her Monday note and a closing letter; her line has three MERIDIAN topics once their traces are in hand (the contract, her office's telex ahead, all eight); Dale's plain evening reply on the walkie is never his \"The amber is normal\". 0 = as before."));
  IConsoleVariable* const* Vars()
  {
   static IConsoleVariable* const All[4]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable(),CVarWardLedger.AsVariable(),CVarOriginalsEarly.AsVariable()};
@@ -304,6 +308,14 @@ bool FS47Predecessor::LedgerOn(){return S47CasesWard::On(S47CasesWard::ESwitch::
 bool FS47Predecessor::OriginalsEarlyOn(){return S47CasesWard::On(S47CasesWard::ESwitch::OriginalsEarly);}
 bool FS47Predecessor::Routing16On(){return CVarRouting16.GetValueOnAnyThread()!=0;}
 bool FS47Predecessor::Part4AfterOn(){return CVarPart4After.GetValueOnAnyThread()!=0;}
+bool FS47Predecessor::Rest1201On(){return CVarRest1201.GetValueOnAnyThread()!=0;}
+FString FS47Predecessor::NoAmber(const FString& Said,const FString& Last)
+{
+ // STORY-REST-20261201 (TEKST_KRITIKK 8): "evening" is recorded with "The amber is normal", which ARRAY contradicts; his other two
+ // recorded evening replies say only "do the card". Never the same one twice running (as S47DalePlaces::Variant).
+ if(!Rest1201On()||Said!=TEXT("evening"))return Said;
+ return Last==TEXT("evening_2")?FString(TEXT("evening_3")):FString(TEXT("evening_2"));
+}
 // STANDING-20261124 (s47.econ.EvidenceStanding): the evidence can carry the record well past what she needs: "strong" at twice it
 const TCHAR* FS47Predecessor::PointsWord(int32 P){return P*2<PointsToStay?TEXT("thin"):P<PointsToStay?TEXT("fair"):FS47FreeformSession::EvidenceStanding()&&P>=2*PointsToStay?TEXT("strong"):TEXT("sound");}
 FString FS47Predecessor::LedgerText(const FTally& C)
@@ -575,6 +587,43 @@ bool FS47Predecessor::CasesWardSelfTest(TArray<FString>& Lines)
    S47J::Set(J,TEXT("seen"),TArray<FString>{TEXT("routing7")});FS47Predecessor Plain(nullptr);Plain.Begin(S47J::Read(S47J::Write(J)),false,31);bPlain=Plain.RoutingSent();
   }
   Check(bOn&&bOff&&bLate&&bPlain,TEXT("CASES-WARD: with s47.ward.OriginalsEarly at 0 a save that had the early ROUTING 7 telex still gets the one after the assessment, once"));
+ }
+ {
+  // STORY-REST-20261201 (T3): what was found of Reyes counts, a point each, and only with the switch on
+  namespace X=S47PredecessorText;
+  FTally Base;Base.Filed=12;Base.Clean=10;Base.Concluded=1;
+  FTally Wagon=Base;Wagon.bWagon=true;FTally Both=Wagon;Both.bBook=true;
+  bool bOn=false,bOff=false;
+  {const FS47FreeformSession::FSwitchScope On(TEXT("s47.story.Rest1201"),1);bOn=Points(Wagon)==Points(Base)+1&&Points(Both)==Points(Base)+2&&ReyesPoints(Both)==2&&ReyesPoints(Base)==0;}
+  {const FS47FreeformSession::FSwitchScope Off(TEXT("s47.story.Rest1201"),0);bOff=Points(Both)==Points(Base)&&ReyesPoints(Both)==0;}
+  Check(bOn&&bOff,TEXT("STORY-REST: s47.story.Rest1201 1: wagon 23 found and Reyes's notebook with the deputy are a point each toward the month; 0 none, as before"));
+  // her words: plain, no dash, nothing the lint refuses; in a closing letter before her name
+  const FString Wg=X::ReyesCounted(true,false,false),Bk=X::ReyesCounted(false,true,false),Wb=X::ReyesCounted(true,true,false),Cl=X::ReyesCounted(true,true,true);
+  const FString Letter=X::BeforeSign(TEXT("SARO\n\nThe station closes.\n\nWard"),Cl);
+  bool bWords=X::ReyesCounted(false,false,false).IsEmpty()&&X::ReyesCounted(false,false,true).IsEmpty()&&Wg.Contains(TEXT("Wagon 23 counts"))&&Bk.Contains(TEXT("notebook"))&&Wb.Contains(TEXT("both count"))&&Cl.Contains(TEXT("not enough by itself"))
+   &&Letter.EndsWith(TEXT("by itself.\n\nWard"))&&X::BeforeSign(TEXT("A\n\nWard"),FString())==TEXT("A\n\nWard");
+  for(const FString& Txt:{Wg,Bk,Wb,Cl})bWords&=Txt.StartsWith(TEXT(" "))&&!Txt.Contains(TEXT("\u2014"))&&!Txt.Contains(TEXT("47"))&&S47Script::LintText(Txt).IsEmpty();
+  Check(bWords,TEXT("STORY-REST: Dr. Ward says what was found of Reyes counts (Monday note), and in a closing letter that it counted, before her name"));
+  // T4: three MERIDIAN topics on her line, each behind a trace; nothing without a game or with the switch at 0
+  const X::FPerson* WardLine=X::Person(TEXT("ward"));
+  int32 Topics=0;bool bTopicWords=WardLine!=nullptr;
+  if(WardLine)for(const X::FTopic& Q:WardLine->Topics)if(Q.Needs&&FString(Q.Needs).StartsWith(TEXT("meridian:")))
+  {
+   ++Topics;bTopicWords&=Q.Note&&Q.Says.Num()>=3&&S47Script::LintText(Q.Note).IsEmpty()&&!FString(Q.Note).Contains(TEXT("\u2014"));
+   for(const X::FSay& L:Q.Says)bTopicWords&=S47Script::LintText(L.Line).IsEmpty()&&!FString(L.Line).Contains(TEXT("\u2014"))&&!FString(L.Line).Contains(TEXT("47"));
+  }
+  FS47Predecessor NoGame(nullptr);
+  bool bGated=!NoGame.Meets(TEXT("meridian:contract"))&&!NoGame.Meets(TEXT("meridian:ahead"))&&!NoGame.Meets(TEXT("meridian:all"));
+  Check(Topics==3&&bTopicWords&&bGated,TEXT("STORY-REST: Dr. Ward has three MERIDIAN topics (the contract, the telex ahead, all eight), each behind its trace, in plain words"));
+  // TEKST_KRITIKK 8: Dale's plain evening reply is a recorded one without the amber line, never twice running
+  bool bAmber=false,bAmberOff=false;
+  {
+   const FS47FreeformSession::FSwitchScope On(TEXT("s47.story.Rest1201"),1);
+   bAmber=NoAmber(TEXT("evening"),FString())==TEXT("evening_2")&&NoAmber(TEXT("evening"),TEXT("evening_2"))==TEXT("evening_3")&&NoAmber(TEXT("array"),FString())==TEXT("array")
+    &&!X::WalkieLine(TEXT("evening_2")).IsEmpty()&&!X::WalkieLine(TEXT("evening_3")).IsEmpty()&&!X::WalkieLine(TEXT("evening_2")).Contains(TEXT("amber"))&&!X::WalkieLine(TEXT("evening_3")).Contains(TEXT("amber"));
+  }
+  {const FS47FreeformSession::FSwitchScope Off(TEXT("s47.story.Rest1201"),0);bAmberOff=NoAmber(TEXT("evening"),FString())==TEXT("evening");}
+  Check(bAmber&&bAmberOff,TEXT("STORY-REST: s47.story.Rest1201 1: Dale's plain evening reply on the walkie is never \"The amber is normal\" (ARRAY says otherwise); 0 as before"));
  }
  return OK;
 }

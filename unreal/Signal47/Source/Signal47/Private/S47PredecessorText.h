@@ -77,6 +77,11 @@ namespace S47PredecessorText
  // outside; empty if none.
  // bBook: Reyes's notebook given to the deputy (T16-17).
  FString Followed(bool bWagon,bool bDeputy,bool bPayReturned,bool bThermos=false,bool bBook=false);
+ // STORY-REST-20261201 (STORY_ANALYSE T3, s47.story.Rest1201): Dr. Ward on what was found of Reyes (wagon 23, the notebook with the
+ // deputy) and that it counts toward the month; bClosed, in a closing letter: it counted, and was not enough by itself. A leading
+ // space (it follows Levers); empty if neither. BeforeSign puts a sentence in a letter before its "\n\nWard" (as it is, if none).
+ FString ReyesCounted(bool bWagon,bool bBook,bool bClosed);
+ FString BeforeSign(const FString& Letter,const FString& Sentence);
  FString Stays(const FString& Dated,int32 Filed,int32 Concluded,int32 Dishes,int32 Arrears,bool bKnowsMuch,const FString& FoundOut=FString());
  // Day 25 (LOOP-R11A-20261117; was 22): the county's inspector writes ahead of the assessment, about the one thing he will look at first.
  // Weakest: 0 cases, 1 the array, 2 the work, 3 the carried line, 4 readable records, 5 nothing he can find.

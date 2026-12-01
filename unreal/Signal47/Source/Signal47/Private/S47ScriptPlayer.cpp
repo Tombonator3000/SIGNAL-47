@@ -8,12 +8,14 @@
 #include "S47EventScript.h"
 #include "S47FarmWorld.h"
 #include "S47FieldRadio.h"
+#include "S47Flashlight.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
 #include "S47Main.h"
+#include "S47Night.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
 #include "S47PaleBody.h"
@@ -273,6 +275,12 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
   At=FVector2D(P->X,P->Z);R=P->Radius;return true;
  };
  N.bBigEvent=BigEvent(M,N.BigWhy);
+ // TRIGGERS-20261201 (slice 5, s47.tension.Triggers): the lamp, the truck's engine, how long the player has stood still, the doors
+ N.bTriggers=S47Tension::TriggersOn();
+ N.bLampOn=M->Night&&M->Night->Flashlight.IsValid()&&M->Night->Flashlight->bHave&&M->Night->Flashlight->bOn;
+ N.bEngineOn=M->World&&M->World->EngineOn();
+ N.StillFor=Still.For;
+ N.DoorShut=[Main=M](const FString& Door){const AS47Web* W=Main?Main->Web.Get():nullptr;return W&&W->IsDoor(Door)&&!W->IsDoorOpen(Door);};
  // DIRECTOR-MODE-01: story_flag and no_story_flag read the Story night's director; with Story gone (G2-20261119) no story flag is set.
  return N;
 }
@@ -280,9 +288,9 @@ FS47ScriptNow FS47ScriptPlayer::Now() const
 FS47ScriptNow FS47ScriptPlayer::NowFor(const FS47Script& S,const FS47ScriptNow& Base) const
 {
  const FS47ScriptTrigger& T=S.Trigger;
- if(!T.HasVolume())return Base;
+ if(!T.Watches())return Base; // TRIGGERS-20261201: a looked_away is watched too
  FS47ScriptNow N=Base;
- if(const FVolumeWatch* W=Watch.Find(S.Id)){N.Held=W->Held;N.bWasInside=W->bWasInside;}
+ if(const FVolumeWatch* W=Watch.Find(S.Id)){N.Held=W->Held;N.bWasInside=W->bWasInside;N.LookAway=W->Gaze;}
  // The look test: the volume's middle (half way up its height band) within its Degrees of the middle of the view. Not through walls:
  // what stands in between is not asked.
  if(T.Mode==ES47ScriptMode::Look&&T.Point.bSet&&N.bHasRoad)
@@ -305,7 +313,35 @@ FS47ScriptNow FS47ScriptPlayer::Watched(const FS47Script& S,const FS47ScriptNow&
  W.bHolding=bHolds;
  N.Held=W.Held;
  W.bWasInside|=S47Script::InVolume(S.Trigger,N);
+ // TRIGGERS-20261201: looked_away's look, stepped by the time since the last ask
+ if(S.Trigger.LooksAway()){W.Gaze.Step(LooksAtFor(S,N),FMath::Max(0.,Gap));N.LookAway=W.Gaze;}
  return N;
+}
+
+bool FS47ScriptPlayer::LooksAtFor(const FS47Script& S,const FS47ScriptNow& Base) const
+{
+ // TRIGGERS-20261201: the thing looked_away watches: its Arg place's middle, or the trigger's own middle (its point, or its place's);
+ // in view within LookDegrees of the middle of the view and within the trigger's LookRange (or its Radius, if that is larger). Not
+ // through walls: what stands in between is not asked, as the look mode.
+ if(!Base.bHasRoad)return false;
+ const FS47ScriptTrigger& T=S.Trigger;
+ FString PlaceId;
+ for(const FS47ScriptCond& C:T.Conds)if(C.If==TEXT("looked_away")&&!C.Arg.IsEmpty()){PlaceId=C.Arg;break;}
+ if(PlaceId.IsEmpty()&&!T.Point.bSet)PlaceId=T.Place;
+ FS47ScriptPoint Mid;
+ if(!PlaceId.IsEmpty())
+ {
+  FVector2D At;double R=0;
+  if(!Base.PlaceAt||!Base.PlaceAt(PlaceId,At,R))return false;
+  Mid.X=At.X;Mid.Z=At.Y;Mid.Up=1;Mid.bSet=true;
+ }
+ else
+ {
+  Mid=T.Point;
+  if(T.Height>0)Mid.Up+=T.Height*.5;
+ }
+ if(FVector2D::Distance(Mid.Road(),Base.Road)>FMath::Max(T.LookRange,T.Radius))return false;
+ return LookingAt(WorldOf(Mid),S47ScriptPlayerLocal::LookDegrees);
 }
 
 void FS47ScriptPlayer::SkyNow(int32 Seed,double Clock,int32 ShiftDay,const FDateTime& CalendarDate,FS47ScriptNow& N)
@@ -609,6 +645,7 @@ void FS47ScriptPlayer::Step(double Dt)
  StepTransport(); // DIRECTOR-MODE-01, step 5: before the hold, which a paused preview is itself
  if(F->Held()||Dt<=0)return; // a menu, a paper, a held scene: the timeline waits where it is
  SincePoll+=Dt; // DIRECTOR-MODE-01: a menu stops the volume watches' time too
+ if(M->Player)Still.Step(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),Dt); // TRIGGERS-20261201 (still_for)
  if(Beats)Beats->Step(Dt); // D46-20261110: the beats of the night's events (S47EventScript.h)
  if(bRun)
  {
@@ -637,7 +674,7 @@ void FS47ScriptPlayer::Step(double Dt)
  // a height band, a look or a leave is not missed between two asks (a plain circle crossed in under 2 s still can be: as before).
  // A longer gap than the slow ask (a script played, the tutorial) was not watched: every watch starts again.
  bool bVolumes=false;
- for(const FS47Script& S:Scripts)bVolumes|=S.bEnabled&&S.Trigger.HasVolume()&&!Bad.Contains(S.Id);
+ for(const FS47Script& S:Scripts)bVolumes|=S.bEnabled&&S.Trigger.Watches()&&!Bad.Contains(S.Id); // TRIGGERS-20261201: and a looked_away
  if(bVolumes)CheckIn=S47ScriptPlayerLocal::VolumeEvery;
  const double Gap=SincePoll;SincePoll=0;
  if(Gap>S47ScriptPlayerLocal::CheckEvery+.5||!bVolumes)Watch.Reset();
@@ -646,13 +683,20 @@ void FS47ScriptPlayer::Step(double Dt)
  {
   FString Why;
   if(!S.bEnabled||Bad.Contains(S.Id))continue;
-  if(S.Trigger.HasVolume())
+  if(S.Trigger.Watches())
   {
    if(!S47Script::Ready(S,Watched(S,N,Gap),Memory,Why))continue;
    Watch.Remove(S.Id);
   }
   else if(!S47Script::Ready(S,N,Memory,Why))continue;
-  if(Start(S,false,Why))break;
+  if(Start(S,false,Why))
+  {
+   // TRIGGERS-20261201: a script that waited for the player says so, for the night's tension log
+   TArray<FString> At;
+   for(const FS47ScriptCond& C:S.Trigger.Conds)if(S47Tension::TriggerCond(C.If))At.Add(C.If);
+   if(At.Num())UE_LOG(LogS47Script,Display,TEXT("S47: tension night %d: script %s started at the player (%s)"),N.Night,*S.Id,*FString::Join(At,TEXT(", ")));
+   break;
+  }
  }
 }
 

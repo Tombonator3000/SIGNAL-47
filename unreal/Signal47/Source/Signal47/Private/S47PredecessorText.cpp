@@ -258,6 +258,15 @@ const TArray<FPerson>& People()
      {{You,TEXT("The originals for that night are gone.")},{Ward,TEXT("They're not on file. They're not with the county. They're not in my office, if that was next.")},{You,TEXT("Do you know where they are?")},{Ward,TEXT("No. I would very much like to.")}}},
     {TEXT("ortiz"),TEXT("Ask about Mara Ortiz"),TEXT("wagon"),nullptr,TEXT("Ward confirms that she sent Mara Ortiz out that night. It is in the record, over her signature."),
      {{You,TEXT("I've seen wagon 23.")},{Ward,TEXT("I sent her. That's in the record, over my signature.")},{TEXT(""),TEXT("The line is quiet for long enough that you check it.")},{Ward,TEXT("Is there something you need from me regarding the station?")}}},
+    // STORY-REST-20261201 (STORY_ANALYSE T4, s47.story.Rest1201): MERIDIAN, once its traces are in hand (FS47Predecessor::Meets
+    // "meridian:"). Each keeps her ambiguous and gives one new thing: her copy of the contract has no page three; the telex about the
+    // night not sent was on her machine already typed; Reyes rang her about CANDLEWOOD in April.
+    {TEXT("candlewood"),TEXT("Ask about MERIDIAN and CANDLEWOOD"),TEXT("meridian:contract"),nullptr,TEXT("Ward says the district signed with MERIDIAN before she had the desk. Her copy of the contract has two pages. Mine has three, and Schedule B is on the third."),
+     {{You,TEXT("Who is Meridian Systems Group?")},{Ward,TEXT("A contractor. The district signed with them before I had this desk.")},{You,TEXT("Schedule B. CANDLEWOOD. The originals.")},{Ward,TEXT("My copy of that contract has two pages. I would like to know where you got a third.")}}},
+    {TEXT("ahead"),TEXT("Ask how her office knew about that night"),TEXT("meridian:ahead"),nullptr,TEXT("Ward says the telex about the night I never sent was on her machine when she came in, typed before eight. She signed it because it had her name on it."),
+     {{You,TEXT("Your office telexed me about a night I never sent you.")},{Ward,TEXT("It was on my machine when I came in. Typed, before eight. It had my name on it, so I signed it.")},{You,TEXT("Who typed it?")},{Ward,TEXT("Send me your nights first. Then nobody gets there before you.")}}},
+    {TEXT("eight"),TEXT("Ask her about CANDLEWOOD"),TEXT("meridian:all"),nullptr,TEXT("Ward says Reyes rang her about CANDLEWOOD in April, from the station, after midnight. She said she would find out, and says she is still finding out."),
+     {{You,TEXT("CANDLEWOOD. It is on Reyes's page too.")},{TEXT(""),TEXT("The line is quiet long enough that you check it.")},{Ward,TEXT("Reyes rang me about that word in April. From the station, after midnight.")},{Ward,TEXT("I said I would find out. I am still finding out.")}}},
     {TEXT("leave"),TEXT("Ask what happens if you quit"),nullptr,nullptr,TEXT("Ward says that if you want out, you hang your keys on the board by the lockers."),
      {{You,TEXT("And if I quit?")},{Ward,TEXT("The board's by the lockers. Hang your keys on it. You don't have to call me first.")}}},
     {TEXT("dale"),TEXT("Ask about Dale"),nullptr,nullptr,TEXT("Ward says Dale has been in field maintenance with the district for eleven years and files a grievance about the trucks every April. If he shouts, let him finish."),
@@ -645,6 +654,19 @@ FString Followed(bool bWagon,bool bDeputy,bool bPayReturned,bool bThermos,bool b
  if(bDeputy)L.Add(TEXT("The deputy asked for a copy of your log for the Ortiz file. I sent it. He said it was the first one that gave him times and not ideas."));
  if(bPayReturned)L.Add(TEXT("Reyes's final pay has gone from my office to the family, with a note from me saying who routed it back. If they write, it will come to the station."));
  return FString::Join(L,TEXT(" "));
+}
+FString ReyesCounted(bool bWagon,bool bBook,bool bClosed)
+{
+ if(!bWagon&&!bBook)return FString();
+ if(bClosed)return TEXT(" What you found of Reyes counted with me. It was not enough by itself.");
+ const TCHAR* What=bWagon&&bBook?TEXT("Wagon 23 and Reyes's notebook, with the deputy now, both count"):bWagon?TEXT("Wagon 23 counts"):TEXT("Reyes's notebook, with the deputy now, counts");
+ return FString::Printf(TEXT(" %s with me. The county reads that as a station that looks after its own."),What);
+}
+FString BeforeSign(const FString& Letter,const FString& Sentence)
+{
+ if(Sentence.TrimStart().IsEmpty())return Letter;
+ const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+ return Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+Sentence.TrimStart()+Letter.Mid(Sign):Letter+TEXT("\n\n")+Sentence.TrimStart();
 }
 FString HoursSaid(int32 Taken)
 {

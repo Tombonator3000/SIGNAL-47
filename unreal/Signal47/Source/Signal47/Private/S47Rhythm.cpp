@@ -487,6 +487,12 @@ void FS47Rhythm::Began(FName Id)
    const S47Tension::EFelt Felt=S47Tension::FeltOf(int32(E->Level),E->Tier==ES47Allowed::Glimpse,S47Tension::PlannedId(Id.ToString()));
    const S47Tension::EHold Hold=Tension.Began(Felt,TClock);
    if(Hold!=S47Tension::EHold::None)UE_LOG(LogS47Rhythm,Display,TEXT("S47: tension would hold %s (%s) night %d %s: %s, meter %.1f of %.0f, phase %s, spent %.0f of %.0f"),*Id.ToString(),S47Tension::FeltName(Felt),Tension.Night,*ClockText(TClock),S47Tension::HoldName(Hold),Tension.Value,Tension.R.Target,S47Tension::PhaseName(Tension.Phase),Tension.Spent,Tension.R.Budget);
+   if(TensionHoldsNight!=Tension.Night){TensionHoldsNight=Tension.Night;TensionHolds.Reset();} // TONIGHT-20261201
+   if(Hold!=S47Tension::EHold::None)
+   {
+    TensionHolds.Add(FString::Printf(TEXT("%s %s: %s"),*Id.ToString(),*ClockText(TClock),S47Tension::HoldName(Hold)));
+    if(TensionHolds.Num()>TensionHoldsMost)TensionHolds.RemoveAt(0);
+   }
   }
  }
  S47Hive::NoteShown(Id); // HIVE-20261125: what has been shown, for the hive's memory and journal (nothing with s47.alien.Hive 0)
@@ -918,6 +924,16 @@ FString FS47Rhythm::PanelText(bool bFull) const
   for(const FString& L:Recent)T+=TEXT("\n  ")+L;
  }
  return T;
+}
+
+FString FS47Rhythm::TonightText() const
+{
+ // TONIGHT-20261201 (slice 8): only tonight's meter (as the panel's line)
+ const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;
+ if(!F||!S47Tension::MeterOn())return TEXT("I KVELD   spenningsmåleren er av (s47.tension.Meter 0) eller ikke i Freeform");
+ if(Tension.Night!=FS47FreeformSession::NightOf(F->Clock()))return TEXT("I KVELD   måleren har ikke begynt natta ennå");
+ static const TArray<FString> NoHolds;
+ return S47Tension::TonightText(Tension,TensionHoldsNight==Tension.Night?TensionHolds:NoHolds);
 }
 
 void FS47Rhythm::LogPanel() const

@@ -74,6 +74,11 @@ namespace S47Tension
   double LastClock=-1,FirstPeakClock=-1,TopClock=-1,RestUntil=-1,HighSince=-1;
   int32 Peaks=0,Rests=0,WouldHold=0,Notices=0,Starts=0;
   bool bPeakInWindow=false;
+ // TONIGHT-20261201 (slice 8): the meter at each quarter hour of the clock from the night's start (CurveFrom, the first one), at most
+ // CurveMost; F10's «I kveld» draws it (CurveDigits).
+ TArray<float> Curve;
+ double CurveFrom=-1;
+ static constexpr int32 CurveMost=96;
   // A new night (its row), nothing felt yet.
   void Begin(int32 InNight,double Clock);
   // The clock has moved: the fall, and the phase.
@@ -150,6 +155,73 @@ namespace S47Tension
  SIGNAL47_API bool SubstituteOn();
  // The rhythm's reason (FS47Verdict::Why; empty or None: it may) is only a moment's wait, which a stand-in may take.
  SIGNAL47_API bool SubstituteFits(const FString& Why);
+
+ // ---- TRIGGERS-20261201 (slice 5, s47.tension.Triggers 1; FORSLAG 2.2): triggers at the player ----
+ // Six conditions a scripted event (S47Script::CondHolds, its trigger's "if" and an event beat's "if"/"wait") can wait for, each reading
+ // state the game already has (FS47ScriptPlayer::Now fills it): lamp_on, lamp_off (the lamp, M->Night->Flashlight); engine_off (the
+ // truck's engine not running, US47World::EngineOn); still_for (Num seconds, at least StillLeastS, without moving more than StillSlackM);
+ // looked_away (the trigger's middle, or the place Arg, seen LookSeenS on end and then out of view Num seconds, at least LookAwayS);
+ // door_shut_behind (Arg a door's id: the player is indoors and that door is shut, AS47Web::IsDoor and IsDoorOpen). They only ever choose
+ // WHEN inside what a script's own rules allow (tiers, hours, big events, Ready): never more. And a night happening turned away for
+ // where the player is (FS47Happenings::PlaceRefusal) becomes an offer that waits at its place: its window runs to the night's danger
+ // window's end (DangerUntil, 05:00) instead of lapsing, so it comes when the player gets there (OfferUntil). 0: the six never hold (a
+ // script that asks for one never starts, as an unknown condition before) and draws keep their own windows, exactly as before.
+ SIGNAL47_API bool TriggersOn();
+ SIGNAL47_API bool TriggerCond(const FString& If);
+ SIGNAL47_API const TArray<FString>& TriggerConds();
+ inline constexpr double LookSeenS=1.,LookAwayS=2.,StillLeastS=1.,StillSlackM=.4;
+ // looked_away's watch: Seen the seconds the thing has been in view on end; Away the seconds out of view since it was (bSeen).
+ struct SIGNAL47_API FLookAway
+ {
+  double Seen=0,Away=0;
+  bool bSeen=false;
+  void Step(bool bLooking,double Dt);
+  bool Holds(double AwayS) const;
+ };
+ // still_for's watch: For the seconds the player has stood within StillSlackM of Anchor.
+ struct SIGNAL47_API FStill
+ {
+  FVector2D Anchor=FVector2D::ZeroVector;
+  double For=0;
+  bool bSet=false;
+  void Step(const FVector2D& At,double Dt);
+  void Reset(){*this=FStill();}
+ };
+ // A drawn happening's window end (night hours) as an offer: OwnEnd, or with the switch on and turned away for its place tonight, on to
+ // DangerUntil (never shorter than its own).
+ SIGNAL47_API double OfferUntil(bool bOn,bool bPlaceRefused,double OwnEnd,double DangerUntil);
+
+ // ---- FINALE-20261201 (slice 7, s47.tension.Finale 1; FORSLAG 3.4): night 30, a climax the player feels ----
+ // The crew's leaving (S47AlienAgenda's leaving show over the array, from 01:30) waits for the player at SARO: it starts only with the
+ // player out in SARO's yard or on its roof, or from FinaleLatestH (04:00) wherever it can be seen as before (the yard or the road).
+ // As it starts the power goes (the feeder, FS47FreeformSession::SetPowerFault) and the array turns by itself toward the bearing they
+ // leave on (the first night's turn again); Dale is not on the walkie from FinaleSilentFromH (23:00) to dawn. With s47.tension.Finale47
+ // (0, Tom decides: FORSLAG 6, question 5) the gathered line hangs FinaleHoldS (47) seconds before it goes. 0: as before.
+ SIGNAL47_API bool FinaleOn();
+ SIGNAL47_API bool Finale47On();
+ inline constexpr double FinaleLatestH=28.,FinaleSilentFromH=23.,FinaleHoldS=47.;
+ // Whether the leaving show may start now (H night hours): the switch off, at SARO out of doors, or from FinaleLatestH.
+ SIGNAL47_API bool FinaleMayStart(bool bOn,double H,bool bAtSaroOut);
+ // Whether Dale keeps off the walkie at H night hours on Night: the switch and the leaving show (bShowOn) on, night 30 only (never a
+ // later cycle's leaving night), from FinaleSilentFromH to dawn (30, 06:00), and only while the leaving is to come or under way (bOver:
+ // the lights have left and the show is over).
+ SIGNAL47_API bool FinaleSilent(bool bOn,bool bShowOn,int32 Night,bool bOver,double H);
+ // When the county gives the finale's cut back: FinalePowerMin minutes on, never past dawn (06:00) of the night of Clock, and never
+ // sooner than a minute on. The assessment's day (day 30) is before night 30, so it starts with power; day 31 does too.
+ inline constexpr double FinalePowerMin=90.;
+ SIGNAL47_API double FinalePowerBack(double Clock);
+ // The seconds the gathered line hangs: FinaleHoldS with both switches, else 0 (the show's own hang).
+ SIGNAL47_API double FinaleHold(bool bOn,bool b47);
+
+ // ---- TONIGHT-20261201 (slice 8: F10's «I kveld»; FORSLAG 4.3) ----
+ // The panel's text for tonight from the meter (Panel's numbers in full, the night's row, the meter over the clock in quarter hours,
+ // the last reasons it would have held something back) and the night to jump to (F10's «Hopp til natt N»).
+ SIGNAL47_API FString TonightText(const FMeter& Mt,const TArray<FString>& Holds);
+ // The clock F10's jump to night N lands on: 20:00 that evening ((N-1) days on from the first day's midnight); under 0 when it is not
+ // ahead of Clock (the clock only goes forward).
+ SIGNAL47_API double JumpClock(int32 Night,double Clock);
+ // A curve of Values (the meter at each quarter hour) against Target as one line of digits 0 to 9 (9: at or over the target).
+ SIGNAL47_API FString CurveDigits(const TArray<float>& Values,double Target);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
