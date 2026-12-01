@@ -300,8 +300,6 @@ void FS47Abduction::PresentUfo(const FS47AbductIn& S)
 	Ufo->Show(AbductionFrame(Ground, Stage == TEXT("light") ? WARN : St, St, Stage == TEXT("light"), S.bCalm));
 }
 
-S47J::FObj FS47Abduction::PresentationReadback() const { return Ufo ? Ufo->Readback() : S47J::New(); }
-
 // ---------- the pressure ----------
 
 void FS47Abduction::Calm(double Dt, const FS47AbductIn& S)

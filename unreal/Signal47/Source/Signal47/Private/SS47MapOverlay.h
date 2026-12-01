@@ -26,9 +26,6 @@ namespace S47MapOverlay
 		TFunction<void()> OnClose;
 	};
 
-	// mapOverlay(ui, o): the panel, opened with UI->Open, and given back as the page's element is
-	SIGNAL47_API TSharedRef<SWidget> MapOverlay(US47UI* UI, const FOpts& O);
-
 	// the drag's rules without a screen: where a press takes the sheet, the clamp, the snap
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

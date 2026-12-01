@@ -162,28 +162,6 @@ bool FS47Substation::ArcSafe() const
   SafeLight(FaultLampLights[0].Get()) && SafeLight(FaultLampLights[1].Get());
 }
 
-FS47Substation::FArcSnapshot FS47Substation::ArcSnapshot() const
-{
- FArcSnapshot S; S.bReady = ArcReady(); S.bSafe = ArcSafe(); S.Age = ArcT; S.Bursts = ArcFired; S.SparkCount = ArcSparkCount;
- if (const UNiagaraComponent* C = Sparks.Get())
- {
-  S.bNiagaraActive = C->IsActive(); S.bNiagaraPaused = C->IsPaused(); S.Origin = C->GetComponentLocation();
-  if (const auto Controller = C->GetSystemInstanceController(); Controller && Controller->IsValid()) S.NiagaraAge = Controller->GetAge();
- }
- if (const UInstancedStaticMeshComponent* C = ArcMesh.Get())
- {
-  S.Instances = C->GetInstanceCount(); S.bMeshVisible = C->IsVisible(); S.bMaterialAssigned = C->GetMaterial(0) == ArcMid.Get();
- }
- if (UMaterialInstanceDynamic* D = ArcMid.Get())
- {
-  S.MaterialIntensity = D->K2_GetScalarParameterValue(TEXT("ArcIntensity")); S.MaterialColor = D->K2_GetVectorParameterValue(TEXT("ArcColor"));
- }
- if (const UPointLightComponent* L = ArcLight.Get()) { S.FlashLumens = L->Intensity; S.bFlashVisible = L->IsVisible(); }
- if (const UPointLightComponent* L = Light.Get()) S.LampLumens = L->Intensity;
- if (!LampMids.IsEmpty()) if (UMaterialInstanceDynamic* D = LampMids[0].Get()) S.LampEmissive = D->K2_GetVectorParameterValue(TEXT("EmissiveFactor"));
- return S;
-}
-
 float FS47Substation::FaultLampLevel(double T, bool bCalm)
 {
  // A slow fixed warning, not random electrical flicker. Calm flash holds one dim level.
@@ -540,26 +518,6 @@ void FS47Substation::ShapeArc(int32 Shape)
   const FVector A = Points[I], B = A + FVector(I == 4 ? 9 : -10, -6, -7), End = B + FVector(I == 4 ? 3 : -4, 2, -9);
   Segment(A, B, .22); Segment(B, End, .15);
  }
-}
-
-void FS47Substation::FireArc(int32 At, const TCHAR* Why)
-{
- if (!ArcReady()) return;
- bArcSpent = true; ArcT = 0; ArcSite = At; ++ArcFired;
- bArcCalm = M && M->Flow && M->Flow->bCalmFlash;
- const bool bLow = M && M->Flow && M->Flow->Graphics.Effects == 0;
- const FVector P = S47Three::ToUE(Insulator(At));
- ArcSparkCount = ArcSparks(bLow, bArcCalm);
- ArcLight->SetWorldLocation(P + FVector(-32, -40, -35));
- ArcMesh->SetWorldTransform(FTransform(FQuat::Identity, P)); ArcShape = -1; ShapeArc(0);
- UNiagaraComponent* C = Sparks.Get();
- C->SetWorldLocation(P); C->SetWorldRotation(FRotator::ZeroRotator); C->SetWorldScale3D(FVector::OneVector);
- C->SetVariableInt(TEXT("User.SparkCount"), ArcSparkCount);
- C->SetVariableLinearColor(TEXT("User.SparkColor"), bArcCalm ? FLinearColor(SparkColor.R, SparkColor.G, SparkColor.B, .6f) : SparkColor);
- C->SetVariableVec3(TEXT("User.Direction"), FVector(0, -.45, -1));
- C->SetVariableFloat(TEXT("User.GroundZ"), float(GroundZ()));
- C->SetRandomSeedOffset(ArcFired * 7919 + At); C->SetPaused(false); C->SetDesiredAge(0); C->Activate(true);
- UE_LOG(LogS47SubstationArc, Display, TEXT("S47: substation arc %d at support %d (%s): sparks %d, %s"), ArcFired, At, Why, ArcSparkCount, bArcCalm ? TEXT("calm single pulse") : TEXT("three strikes"));
 }
 
 void FS47Substation::StepArc(double Dt)

@@ -204,47 +204,6 @@ private:
 	}
 };
 
-TSharedRef<SWidget> S47MapOverlay::MapOverlay(US47UI* UI, const FOpts& O)
-{
-	TSharedRef<FS47MapDrag> D = MakeShared<FS47MapDrag>();
-	D->X = O.At.X; D->Y = O.At.Y;
-	D->bAskHidden = !O.Solved.IsEmpty();
-	if (!O.Solved.IsEmpty()) { D->Say = O.Solved; D->Tone = 1; }
-	// <p class="lp-sub" data-status>
-	const S47Kit::FW Status = SNew(STextBlock).Text_Lambda([D] { return FText::FromString(D->Status); })
-		.Font(S47Style::Mono(19.f * PX)).ColorAndOpacity(S47Kit::Css(0xffb052)).AutoWrapText(true).Margin(FMargin(0, 0, 0, 10));
-	// <div class="mapov"><canvas data-map width="1200" height="800">
-	const S47Kit::FW Map = SNew(SBox).HAlign(HAlign_Center).Padding(FMargin(0, 4 * PX, 0, 10 * PX))
-		[
-			SNew(SS47MapCanvas).Drag(D).OnMove(O.OnMove)
-		];
-	// <div data-ask>: the question and a button for each answer
-	TArray<S47Kit::FW> Buttons;
-	const TFunction<FS47Result(const FString&)> OnChoose = O.OnChoose;
-	for (const FChoice& C : O.Choices)
-	{
-		const FString Id = C.Id;
-		Buttons.Add(S47Kit::Button(C.Label, [D, OnChoose, Id]
-		{
-			if (!OnChoose || !D->Aligned()) return;
-			const FS47Result R = OnChoose(Id);
-			// panelSay(el, '[data-say]', r)
-			D->Say = R.Text; D->Tone = R.bOk ? 1 : -1;
-			if (R.bOk) D->bAskHidden = true;
-		}, false, TAttribute<bool>::CreateLambda([D] { return D->Aligned(); })));
-	}
-	const S47Kit::FW Ask = SNew(SBox).Visibility_Lambda([D] { return D->bAskHidden ? EVisibility::Collapsed : EVisibility::Visible; })
-		[
-			S47Kit::Col({ S47Kit::Question(O.Question), S47Kit::Col(Buttons) }, 0.f)
-		];
-	// <p class="lp-text" data-say>
-	const S47Kit::FW Say = S47Kit::Text(TAttribute<FString>::CreateLambda([D] { return D->Say; }), TAttribute<int32>::CreateLambda([D] { return D->Tone; }));
-	D->Draw();
-	const S47Kit::FW El = S47Kit::Shell(UI, TEXT("THE BOOTH / SERVICE MAP AND E09A"), S47Kit::Col({ Status, Map, Ask, Say }, 0.f));
-	if (UI) UI->Open(El, O.OnClose);
-	return El;
-}
-
 bool S47MapOverlay::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;

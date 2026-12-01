@@ -93,13 +93,10 @@ public:
 	void StopReel() { if (D.Tape.Stop) D.Tape.Stop(); }
 
 	// ---------- the driver at the counter in the Mesa Diner (Chapter5.ts driverMore) ----------
-	/** A closer look at him, any time the diner is there. */
-	FString DriverExamine();
 	/** When he is spoken to (chapter five): the watch, the first time. */
 	TArray<FS47LostLine> DriverOpen();
 	struct FChoice { FString Id, Label; };
 	TArray<FChoice> DriverChoices(bool bOctober) const;
-	TOptional<TArray<FS47LostLine>> DriverChoose(const FString& Id);
 
 	/** After a case is opened: what the reel left, back in Papers. */
 	void Restore();

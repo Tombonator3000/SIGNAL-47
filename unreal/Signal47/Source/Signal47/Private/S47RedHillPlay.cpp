@@ -125,12 +125,6 @@ bool FS47Happenings::RedHillFarAt(FVector& Out) const
  if(!RHillW||!RHillW->bFarW)return false;
  Out=RHillW->FarW;return true;
 }
-bool FS47Happenings::RedHillStripeAt(int32 Seg,double& OutX,double& OutZ) const
-{
- double Tx=0,Tz=0;if(!M||!M->Freeform||!RedHillTopAt(Tx,Tz))return false;
- const FVector2D At=FS47RedHill::StripeSegAt(M->Freeform->Seed(),FVector2D(Tx,Tz),Seg);
- OutX=At.X;OutZ=At.Y;return true;
-}
 void FS47Happenings::DevRedHill(const FString& Place,bool bTest,int32 StripeOn)
 {
  RedHillStop();

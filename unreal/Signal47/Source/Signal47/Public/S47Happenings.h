@@ -232,7 +232,6 @@ public:
  bool RedHillTopAt(double& OutX,double& OutZ) const;
  bool RedHillFigure(double& OutX,double& OutZ) const;
  bool RedHillFarAt(FVector& Out) const;
- bool RedHillStripeAt(int32 Seg,double& OutX,double& OutZ) const;
  // SCEN-CE5-20261121 (S47Exposed.h, S47ExposedPlay.cpp): scenario H, the lights that count, and the exposed night it starts with its
  // dread ladder. For the game test (-S47ExposedTest): the place forced (DevCe5, empty: the seed's), the night's rules live outside a
  // real game; what step of the ladder is drawn now (0 none) and where (UE-free three's world point of this area: what to look at).

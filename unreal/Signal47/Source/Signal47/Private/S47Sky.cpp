@@ -441,21 +441,6 @@ int32 FS47Sky::ShowerSlotsVisible() const
 	return N;
 }
 
-int32 FS47Sky::PassageSlotsVisible() const
-{
-	int32 N = 0;
-	for (const TWeakObjectPtr<UStaticMeshComponent>& C : PassComps) N += C.IsValid() && C->IsVisible();
-	return N;
-}
-
-FString FS47Sky::PassageDebug() const
-{
-	for (const TWeakObjectPtr<UStaticMeshComponent>& C : PassComps)
-		if (C.IsValid() && C->IsVisible())
-			return FString::Printf(TEXT("%s bounds origin %s radius %.1f boundsScale %.1f rendered %d"), *C->GetName(), *C->Bounds.Origin.ToString(), C->Bounds.SphereRadius, C->BoundsScale, C->WasRecentlyRendered(.2f));
-	return TEXT("no strip drawn");
-}
-
 bool FS47Sky::PassageSelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;

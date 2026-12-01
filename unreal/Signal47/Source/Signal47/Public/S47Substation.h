@@ -78,7 +78,6 @@ public:
   FLinearColor MaterialColor = FLinearColor::Black, LampEmissive = FLinearColor::Black;
   FVector Origin = FVector::ZeroVector;
  };
- FArcSnapshot ArcSnapshot() const; // measured live component state, not expected envelope values
  // The sustained feeder fault is separate from the short SC02 strike and the inspection lamp.
  // State derives from the current mode's saved fault/isolation; visual age is never saved.
  static float FaultLampLevel(double T, bool bCalm);
@@ -199,7 +198,6 @@ private:
  void ShapeArc(int32 Shape);
  void InstallArc();
  void ResetArc();
- void FireArc(int32 At, const TCHAR* Why);
  void StepArc(double Dt);
  bool FaultReady() const;
  void InstallFault(USceneComponent* Parent, UStaticMesh* Cylinder, UMaterialInterface* Material);

@@ -469,11 +469,6 @@ bool FS47Takeaway::Eaten() const { return Pack.Flag(TEXT("food_taken")) && Pack.
 bool FS47Takeaway::Stowed() const { return bEnabled && Mode==EMode::Stowed && Pack.Flag(TEXT("food_taken")) && !Pack.Flag(TEXT("food_eaten")); }
 bool FS47Takeaway::Discarded() const { return bEnabled && Mode==EMode::Discarded && Pack.Flag(TEXT("food_taken")) && !Pack.Flag(TEXT("food_eaten")); }
 bool FS47Takeaway::HeldVisible() const { return Held && Held->Visible(); }
-bool FS47Takeaway::PlacedVisible() const { return Placed && Placed->Visible(); }
-bool FS47Takeaway::TraceVisible() const { return Trace && Trace->Visible(); }
-TArray<FString> FS47Takeaway::SpotIds() const { TArray<FString> Out; for (const FSpot& S : Spots) Out.Add(S.Id); return Out; }
-FVector FS47Takeaway::SpotPosition(const FString& Id) const { const auto* S = Find(Id); return S ? S->Position : FVector::ZeroVector; }
-FString FS47Takeaway::SpotArea(const FString& Id) const { const auto* S = Find(Id); return S ? S->Area : FString(); }
 FString FS47Takeaway::Location() const { return Eaten() ? TEXT("eaten") : Carried() ? TEXT("held") : Stowed()?TEXT("stowed"):Discarded()?TEXT("discarded"):Mode == EMode::Placed ? Spot : TEXT("none"); }
 S47J::FObj FS47Takeaway::Save() const
 {

@@ -564,12 +564,6 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 		Readback->GetBoolField(TEXT("cloudVisible")), Readback->GetNumberField(TEXT("cloudSamples")));
 }
 
-void AS47Web::SetFinaleGroundShade(float Shade)
-{
-	FinaleGroundShade = FMath::Clamp(Shade, 0.f, .82f);
-	if (FinaleGroundShade <= 0) UpdateFinaleSkyCapture(); // Hide/Drop restores the exact original anchor now.
-}
-
 void AS47Web::UpdateFinaleSkyCapture()
 {
 	if (!NightSky) return;

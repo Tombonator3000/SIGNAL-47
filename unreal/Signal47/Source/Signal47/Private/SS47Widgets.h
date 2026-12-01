@@ -191,8 +191,6 @@ public:
 
 	static bool SelfTest(TArray<FString>& Lines);
 	float DocumentTextScale() const { return TextScale; }
-	float DocumentScrollOffset() const;
-	float DocumentScrollEnd() const;
 
 private:
 	TFunction<void()> OnClose;

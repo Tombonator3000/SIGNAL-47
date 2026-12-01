@@ -72,11 +72,6 @@ public:
 	// ---------- what the chapters and the other night systems ask of these (main.ts) ----------
 	/** game.ch4.taken: the time away has come tonight (N. Vega sees the mark it leaves). */
 	bool Taken() const { return Abduction && Abduction->Data.Count > 0; }
-	/** motel.cb: not in the middle of the time away, in the truck or out of it, nor as the truck comes
-	 *  onto B at the turn-off when it could come there (Nora's call waits). */
-	bool CbBlocked() const;
-	/** ch3.third(cam): the third one on FRAME 03 (unset: none this time). */
-	TOptional<FS47FilmShot> ThirdShot(const FS47Cam& Cam);
 	/** abductIn(ok) (main.ts). */
 	FS47AbductIn AbductIn(bool bOk) const;
 	/** The warning's seconds (abduction.warn?.t). */

@@ -1785,12 +1785,6 @@ void SS47Board::Tick(const FGeometry& G, const double CurrentTime, const float D
 	SCompoundWidget::Tick(G, CurrentTime, DeltaTime);
 	P->ParentScale = G.GetAccumulatedLayoutTransform().GetScale();
 }
-TMap<FString, FVector4> SS47Board::LayoutBounds() const
-{
-	TMap<FString, FVector4> Bounds;
-	for (const auto& B : P->Boxes) Bounds.Add(B->Id, FVector4(B->At.X, B->At.Y, B->Size.X, B->Size.Y));
-	return Bounds;
-}
 void SS47Board::Render() { P->Render(); }
 FS47Result SS47Board::Link(const FString& A, const FString& B) { return P->Link(A, B); }
 void SS47Board::Say(const FString& Text) { P->Say(Text); }
@@ -1848,14 +1842,6 @@ TOptional<FVector2D> SS47Board::PinScreenPoint(const FString& Id) const
  const FVector2D Local=*C*P->S+FVector2D(P->Tx,P->Ty);
  if(!Inside(Local,FVector2D::ZeroVector,P->ViewSize)||P->Hit(*C).Pull!=Id)return {};
  return FVector2D(P->Surface->GetCachedGeometry().LocalToAbsolute(Local));
-}
-SS47Board::FThreadInputState SS47Board::ThreadInputState() const
-{
- FThreadInputState R;if(!P)return R;
- R.bDragging=P->Drag.Kind==FS47BoardImpl::FDrag::EKind::Thread;R.bMoved=P->Drag.bMoved;
- R.bCaptured=P->Surface&&P->Surface->HasMouseCapture();R.SlackCount=P->Slack.Num();
- if(!P->Slack.IsEmpty())R.SlackAge=FPlatformTime::Seconds()-P->Slack[0].Born;
- return R;
 }
 
 bool SS47Board::SelfTest(TArray<FString>& Lines)

@@ -265,10 +265,6 @@ void FS47EveningVisual::RestorePersonal(const FVector& P,double H,int32 Version)
  const bool OldFallback=FVector2D(P.X-4.5,P.Z-14).Size()<.15;
  if(Version<2&&OldFallback)ParkPersonal(ArrivalPark(),0);else ParkPersonal(P,H);
 }
-bool FS47EveningVisual::ServiceWaitingVisible() const
-{
- return !ServiceParts.IsEmpty()&&ServiceParts[0].IsValid()&&ServiceParts[0]->IsVisible();
-}
 
 void FS47EveningVisual::SetParked(bool bOn)
 {
@@ -399,5 +395,3 @@ void FS47EveningVisual::Hide()
  if (M && M->World) M->World->SetPersonalPark(PersonalPark, PersonalHeading, false);
 }
 
-bool FS47EveningVisual::PersonalVisible() const { return Personal.IsValid() && Personal->IsVisible(); }
-bool FS47EveningVisual::PersonalDoorVisible() const { return PersonalDoor.IsValid() && PersonalDoor->IsVisible(); }

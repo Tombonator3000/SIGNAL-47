@@ -322,8 +322,6 @@ void US47TownLayer::ShareLights()
 	}
 }
 
-bool US47TownLayer::FreeShot() const { if (Area() != TEXT("station01") || !NinthModel->bNinthDown || !M->FieldCamera) return false; const FVector P = NinthModel->NinthAt(TEXT("middle")); return FVector::Distance(P, Camera().Pos) < 14 && M->FieldCamera->InFrame(P, .2, .8, .12, .88); }
-
 void US47TownLayer::CurveStep(double Dt)
 {
 	PostFlick = FMath::Max(0., PostFlick - Dt); M->Night->Flashlight->Flicker(PostFlick > 0 ? .95 : 0, TEXT("post"));

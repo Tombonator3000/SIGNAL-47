@@ -297,6 +297,7 @@
 #include "S47Hive.h"
 #include "S47Crosstalk.h"
 #include "S47Ladders.h"
+#include "S47TownStairs.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -826,6 +827,8 @@ void AS47HUD::Start()
 		bOk &= SS47ScreenView::SelfTest(Lines); // (the station's screens in use: the camera's aim, the glass's pixels; the board's cursor)
 		S47SelfTestStep(TEXT("FS47CabinetZoom::SelfTest"));
 		bOk &= FS47CabinetZoom::SelfTest(Lines); // (CABINET-ZOOM-20261127: the array cabinet's zoom: the photograph's size on the face, the eye's distance and aim)
+		S47SelfTestStep(TEXT("S47TownStairs::SelfTest"));
+		bOk &= S47TownStairs::SelfTest(Lines); // (REFACTOR-20261201: the town map's stair maths, pure; until now only an automation test)
 		S47SelfTestStep(TEXT("S47IndoorAudio::SelfTest"));
 		bOk &= S47IndoorAudio::SelfTest(Lines); // (INDOOR-QUIET-20261120: no outdoor sound inside a building; an open door lets a little in)
 		S47SelfTestStep(TEXT("US47Flow::ThumbReadbackSelfTest"));
