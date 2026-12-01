@@ -1070,7 +1070,7 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 			const double Tk = K / 10.;
 			while (NextIn < int32(UE_ARRAY_COUNT(In)) && In[NextIn].At <= Tk + 1e-9) { Q.Push(In[NextIn].Text, 3.f, In[NextIn].Pri); ++NextIn; }
 			Q.Step(Tk, K ? .1 : 0.);
-			for (int32 S = 0; S < FS47MessageQueue::Slots; ++S) if (const FItem* I = Q.ShowingSlot(S)) Up.Add(I->Text);
+			for (int32 S = 0; S < FS47MessageQueue::Slots; ++S) if (const FItem* I = Q.ShowingSlot(S)) { Up.Add(I->Text); for (const FString& Part : I->Parts) Up.Add(Part); } // (a block shows its parts as one line)
 			while (LastShown < Q.Shown) { Starts.Add(Tk); ++LastShown; }
 		}
 		int32 Most = 0;
