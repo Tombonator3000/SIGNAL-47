@@ -58,7 +58,7 @@ ES47GlanceDo S47Glance::Decide(ES47GlanceKind K,const FIn& In,const FBook& B,con
  if(!In.bInSight){Why=TEXT("not in sight from here");return ES47GlanceDo::Cue;}
  const int32 Tonight=B.Night==In.Night?B.TakesTonight:0;
  if(Tonight>=TakesPerNight){Why=TEXT("tonight's takes are spent");return ES47GlanceDo::Cue;}
- if(In.Now-B.LastTake<TakeCooldown){Why=TEXT("a take not long ago");return ES47GlanceDo::Cue;}
+ if(!In.bFollowUp&&In.Now-B.LastTake<TakeCooldown){Why=TEXT("a take not long ago");return ES47GlanceDo::Cue;}
  if(!In.bMustFeel&&(In.Phase==S47Tension::EPhase::Rest||In.Phase==S47Tension::EPhase::Backstage)){Why=TEXT("the night is resting");return ES47GlanceDo::Cue;}
  return ES47GlanceDo::Take;
 }
@@ -71,7 +71,8 @@ void S47Glance::Note(ES47GlanceKind K,ES47GlanceDo D,const FIn& In,FBook& B)
  B.LastAny=In.Now;
  if(D==ES47GlanceDo::Take)
  {
-  ++B.TakesTonight;++B.Taught[Idx];B.LastTake=In.Now;
+  if(!In.bFollowUp){++B.TakesTonight;++B.Taught[Idx];} // TURN-LIGHT-20261201: the second half of a beat costs nothing more
+  B.LastTake=In.Now;
   double TIn=0,THold=0,TOut=0,TFov=1;TakeShape(K,TIn,THold,TOut,TFov);
   B.TakeUntil=In.Now+TIn+THold+TOut+LookGrace;
  }
@@ -100,7 +101,7 @@ FS47Glance& FS47Glance::Of(US47Main* Main)
 
 bool FS47Glance::Taking(){return S47Glance::On()&&S47Glance::Taking(S47GlanceLocal::TheOne().Bk,FPlatformTime::Seconds());}
 
-ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight)
+ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight,bool bFollowUp)
 {
  using namespace S47Glance;
  US47Main* Main=M.Get();
@@ -115,6 +116,7 @@ ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const
  // (a layer someone else owns, or a moment on, and FS47CameraMoment::Start refuses: nothing is counted)
  In.bHeld=Main->Player->bCameraHeld||(bool(Main->Player->ViewLayer)&&Main->Player->ViewLayerOwner==nullptr);
  In.bInSight=bInSight;
+ In.bFollowUp=bFollowUp;
  static const FString TurnId(TEXT("array_turn"));
  In.bMustFeel=Kind==ES47GlanceKind::ArrayTurn&&S47Tension::MustFeel(TurnId);
  In.Night=Main->Freeform?FS47FreeformSession::NightOf(Main->Freeform->Clock()):1;
@@ -185,6 +187,19 @@ bool S47Glance::SelfTest(TArray<FString>& Lines)
   Check(Decide(ES47GlanceKind::ArrayTurn,X,T,Why)==ES47GlanceDo::Cue,TEXT("inside the take's cooldown: a cue"));
   X.Now=In.Now+TakeCooldown+1;
   Check(Decide(ES47GlanceKind::ArrayTurn,X,T,Why)==ES47GlanceDo::Take,TEXT("after the cooldown: a take again"));
+  // TURN-LIGHT-20261201: the second half of the array's turn half a minute after its take: taken, and it costs no take nor teaching
+  {
+   FBook U;FIn Z=In;
+   Note(ES47GlanceKind::ArrayTurn,ES47GlanceDo::Take,Z,U);
+   Z.Now+=CueCooldown+10;Z.bFollowUp=true;
+   const ES47GlanceDo Fd=Decide(ES47GlanceKind::ArrayTurn,Z,U,Why);
+   Note(ES47GlanceKind::ArrayTurn,Fd,Z,U);
+   FIn Nf=Z;Nf.bFollowUp=false;
+   Check(Fd==ES47GlanceDo::Take&&U.TakesTonight==1&&U.Taught[int32(ES47GlanceKind::ArrayTurn)]==1&&Decide(ES47GlanceKind::ArrayTurn,Nf,U,Why)==ES47GlanceDo::None,
+    TEXT("a beat's second half inside the take's cooldown is taken, costs no take or teaching, and holds the cue's cooldown after it"));
+   Z.Now=U.LastAny+1;
+   Check(Decide(ES47GlanceKind::ArrayTurn,Z,U,Why)==ES47GlanceDo::None,TEXT("a second half right after anything: nothing"));
+  }
   FBook C;FIn Y=In;Note(ES47GlanceKind::Peek,ES47GlanceDo::Cue,Y,C);
   Check(C.TakesTonight==0&&C.Taught[int32(ES47GlanceKind::Peek)]==0&&C.LastTake<0,TEXT("a cue costs no take and teaches nothing"));
  }

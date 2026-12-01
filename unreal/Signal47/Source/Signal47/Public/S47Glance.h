@@ -48,6 +48,10 @@ namespace S47Glance
   bool bHeld=false;       // the walker's camera held by something else, or a camera moment on
   bool bInSight=true;     // the point can be seen from where the player is (a turn to it shows it)
   bool bMustFeel=false;   // the night's beat the player must not miss (S47Tension::MustFeel)
+  // TURN-LIGHT-20261201 (s47.array.TurnLightShow): the second half of a beat already taken (the light that answers the array's turn,
+  // going up half a minute after the dishes swung): the take's cooldown does not hold it, and it is not counted (no teaching, no take
+  // of tonight's budget); every refusal and the cue's cooldown stand.
+  bool bFollowUp=false;
   int32 Night=1;
   double Now=0;           // real seconds
   S47Tension::EPhase Phase=S47Tension::EPhase::Build;
@@ -81,7 +85,8 @@ public:
  static FS47Glance& Of(US47Main* M);
  // A beat with a known point (three-space metres, as the walker's) asks for the view. bInSight: false when the point is behind walls
  // from where the player is (cue only). The result is what was given (None when refused or when the camera would not start).
- ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true);
+ // bFollowUp: the second half of a beat already taken (S47Glance::FIn::bFollowUp).
+ ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true,bool bFollowUp=false);
  const S47Glance::FBook& Book() const{return Bk;}
  // A new game or a Continue (FS47FreeformSession::Begin): nothing taught, no takes tonight.
  void Reset(){Bk=S47Glance::FBook();}

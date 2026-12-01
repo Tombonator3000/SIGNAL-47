@@ -168,6 +168,17 @@ namespace S47SelfTurnSign
  // Whether the sign is due now: on, from the turn's hour (night hours: 24.68 is 00:41) for LateHours, not shown yet, not slept through, and
  // nothing else holding the night (a danger, an unease, the big night: Busy).
  inline bool Due(bool bOn,double Hour,double TurnHour,bool bDone,bool bJumped,bool bBusy){return bOn&&FMath::IsFinite(Hour)&&Hour>=TurnHour&&Hour<TurnHour+LateHours&&!bDone&&!bJumped&&!bBusy;}
+ // TURN-LIGHT-20261201 (Tom 1 Dec, night 1 of 0.9.234: «Det var bare flaks at jeg så lyset stige opp mot himmelen da alle arrayene snudde
+ // første natt»; s47.array.TurnLightShow, 1 on, 0 exactly as before). The light's climb was a 2.2 s rise of some 130 m, three kilometres
+ // out, at second 30, on a bearing the player is seldom facing: the glance had shown the dishes at second 1 and was long over. Now the
+ // climb waits for the player (the light keeps hanging and pulsing past HangSeconds until it can be seen from where he stands: out in the
+ // yard, or through a window of the building that faces it; at most WaitMax more), then the glance takes the view to it as the second half
+ // of the array's turn (FS47Glance::Request, bFollowUp: no take cooldown, nothing counted), aimed AimAt seconds up its climb, and the climb
+ // starts as the view arrives, ClimbK times as long (higher, the same pace), its whoosh and boom as before. Already in the picture: no take.
+ SIGNAL47_API bool ShowOn();
+ inline constexpr double WaitMax=120.,ClimbK=2.,AimAt=1.5;
+ // Pure: whether the climb starts now (the hang is over and the light can be seen from here, or the wait is spent). bShow false: at the hang's end.
+ inline bool ClimbNow(bool bShow,double Age,bool bSight){return FMath::IsFinite(Age)&&Age>=HangSeconds&&(!bShow||bSight||Age>=HangSeconds+WaitMax);}
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
@@ -262,7 +273,8 @@ private:
  bool bAwayAscending=false;
  bool StepEyesAway(double Dt,const FString& Area,bool bOutdoor);
  // SELF-TURN-SIGN-20261124: the sign's light while it is up (the first point, the eyes away wait), and its own climb
- struct FSign{bool bOn=false,bSeen=false,bAscending=false,bIndoors=false;double Age=0,Looking=0,X=0,Z=0,Y=0,Az=0,El=0,FromSaro=0;};
+ // (ClimbAt: the age its climb starts at, -1 while it still waits for the player, TURN-LIGHT-20261201)
+ struct FSign{bool bOn=false,bSeen=false,bAscending=false,bIndoors=false;double Age=0,Looking=0,X=0,Z=0,Y=0,Az=0,El=0,FromSaro=0,ClimbAt=-1;};
  FSign Sign;
  FS47OrbAscent SignAscent;
  bool StepSign(double Dt,const FString& Area,bool bOutdoor);
