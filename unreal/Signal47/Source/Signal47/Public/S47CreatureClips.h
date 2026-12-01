@@ -15,8 +15,8 @@ enum class ES47Clip : uint8 { Idle, Walk, Climb, JumpDown, Angry, Frustrated, Sn
 
 // PLAY-1126-14 (INVASION-ANIM2, 1 Dec 2026): s47.invasion.Anim2 (default 1). 1: a clip a body does not have is asked for by its
 // package first (no load of an asset that is not there), and a missing clip falls back to the nearest one the body has (FS47ClipBank::
-// Nearest, one line in the log per body and clip); a body with a run of its own wears it in a fast chase (shorter steps below its
-// clip's speed); INVASION's figures die by their own fall clip where they have one, else crumple (S47AlienAI::CrumpleAt). 0: as before.
+// Nearest, one line in the log per body and clip); a body with a run of its own wears it in a fast chase (FS47TripoCreature::ApplyPale,
+// shorter steps below its clip's speed); INVASION's figures die by their own fall clip where they have one, else crumple (S47AlienAI::CrumpleAt). 0: as before.
 namespace S47InvasionAnim2 { SIGNAL47_API bool On(); }
 
 // ROSWELL-SNEAK-20261106-09 (S47SneakFear, from FS47RoswellMotion): how a body afraid wears its sneak and its standing clip. All
@@ -46,9 +46,9 @@ struct FS47ClipPose
  // Plays over either.
  ES47Clip Act=ES47Clip::Num;
  FS47ClipFear Fear;
- // PLAY-1126-14 (s47.invasion.Anim2, FS47TripoCreature::ApplyPale): a Move of Run is worn only while the root goes fast enough for it,
- // with shorter steps below its clip's speed, else the walk. Other owners (the small one, the figures) choose their gait themselves.
- bool bRunWhenFast=false;
+ // PLAY-1126-14 (s47.invasion.Anim2, FS47TripoCreature::ApplyPale): its run's steps, times their length in the clip (1: as made);
+ // a run below its clip's speed takes shorter steps at the clip's own beat instead of a slow-motion bound.
+ double RunStride=1;
 };
 
 // A body's clips, shared by every creature wearing that mesh, read out frame by frame as they are first needed so that
@@ -151,9 +151,6 @@ private:
  ES47Clip Now=ES47Clip::Num;
  bool bInit=false,bActDone=false;
  double ClipTime=0,GaitU=0,FadeLeft=0,LastClock=0,LookYaw=0,LookPitch=0,LookWeight=1,LookTilt=0,StillFor=1;
- // PLAY-1126-14 (s47.invasion.Anim2): the root's speed, eased (cm/s), and whether a run asked for is worn (else its walk)
- double SpeedShown=0;
- bool bRunWorn=false;
  // ROSWELL-SNEAK-20261106-09: how afraid it is shown now (eased towards FS47ClipFear::Weight).
  double FearShown=0;
  FVector LastRoot=FVector::ZeroVector;

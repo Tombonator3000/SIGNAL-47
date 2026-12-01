@@ -56,6 +56,7 @@ bool FS47TripoCreature::Build(AS47Web* W, USceneComponent* Parent, const FString
   const bool bPale=Worn==TEXT("SK_Tripo_PaleOne"),bTall=Worn==TEXT("SK_Tripo_TallOne");
   // The climb and the jump take the bones far from the root.
   C->BoundsScale=2.f;
+  bRunAdded=bPale; // PLAY-1126-14: its run (if any) is the one retargeted for it from the Tall One (s47.invasion.Anim2)
   Clips=FS47ClipBank::For(Asset,*this,bPale?S47KindBody::PaleOneClips:bTall?S47KindBody::TallOneClips:Worn==TEXT("SK_Tripo_Nordic")?S47KindBody::NordicClips:Worn==TEXT("SK_Tripo_Cosmic")?S47KindBody::CosmicClips:S47KindBody::RoswellClips);
  }
  UE_LOG(LogTemp,Display,TEXT("S47: animated Tripo body %s ready, %d original skin bones, %s"), *Name, Rest.Num(), AssetPath);
@@ -201,17 +202,29 @@ void FS47TripoCreature::PlayClips(const FS47ClipPose& Pose)
 void FS47TripoCreature::ApplyPale(const FS47PalePose& Pose)
 {
  auto* C=Mesh.Get();
- const bool bRunClip=Clips.IsValid()&&Pose.Mode==ES47PaleMotion::Run&&Clips->Has(ES47Clip::Run);
+ // PLAY-1126-14 (s47.invasion.Anim2): how fast the root goes; a body with a run of its own wears it in a fast chase (shorter steps
+ // below the clip's speed). A run retargeted for it (bRunAdded, the Pale One's) counts only then: slower, or with Anim2 0, it runs
+ // procedurally as it did before it had one; the Tall One's own run is worn the old way (its walk) when slow or with Anim2 0.
+ const bool bAnim2=S47InvasionAnim2::On();
+ if(C)
+ {
+  const FVector At=C->GetComponentLocation();
+  const double Step=Pose.Clock-RunLastClock;
+  if(RunLastClock>=0&&Step>0&&Step<.5)RunSpeedCmps=FMath::Lerp(RunSpeedCmps,FVector::Dist2D(At,RunLastAt)/Step,1.-FMath::Exp(-6.*Step));
+  else if(RunLastClock<0||Step>=.5)RunSpeedCmps=0;
+  RunLastAt=At;RunLastClock=Pose.Clock;
+ }
+ const double RunCmps=Clips.IsValid()?100.*Clips->GaitSpeedMps(ES47Clip::Run):0.;
+ bRunWorn=bAnim2&&Pose.Mode==ES47PaleMotion::Run&&RunCmps>1.&&RunSpeedCmps>=(bRunWorn?.38:.45)*RunCmps;
+ const bool bRunClip=Clips.IsValid()&&Pose.Mode==ES47PaleMotion::Run&&Clips->Has(ES47Clip::Run)&&(!bRunAdded||bRunWorn);
  const bool bClip=Clips.IsValid()&&Pose.bVisible&&(Pose.Mode!=ES47PaleMotion::Run||bRunClip)&&Pose.Mode!=ES47PaleMotion::Grab;
  if(bClip)
  {
   if(!ClipMotion)ClipMotion=MakeShared<FS47ClipMotion>();
   if(bOnProcedural){bOnProcedural=false;PaleMotion.Reset();ClipMotion->FadeFromShown(C);}
   // A body with a run of its own goes at this mode's pace (under 2 m/s) on its walk: its run was made for 6 m/s.
-  // PLAY-1126-14 (s47.invasion.Anim2): it asks for its run, and FS47ClipMotion wears it only when the root goes fast enough for it
-  // (INVASION's chase); slower it stays on its walk as before.
   FS47ClipPose Clip;Clip.Clock=Pose.Clock;Clip.HeadYaw=Pose.HeadYaw;Clip.Act=Pose.Act;Clip.Stand=Pose.Stand;
-  if(bRunClip&&S47InvasionAnim2::On()){Clip.Move=ES47Clip::Run;Clip.bRunWhenFast=true;}
+  if(bRunClip&&bRunWorn){Clip.Move=ES47Clip::Run;Clip.RunStride=RunSpeedCmps/RunCmps;}
   PlayClips(Clip);
   if(Contacts.bValid)return;
  }

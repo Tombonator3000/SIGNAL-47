@@ -67,6 +67,11 @@ struct FS47TripoCreature
  TSharedPtr<FS47ClipBank> Clips;
  TSharedPtr<FS47ClipMotion> ClipMotion;
  bool bOnProcedural=false;
+ // PLAY-1126-14 (s47.invasion.Anim2): its run is one retargeted for it (the Pale One's), worn only in a fast chase; the root's speed
+ // eased (cm/s) as ApplyPale measures it, and whether its run is worn now (from .45 of the clip's speed, off under .38).
+ bool bRunAdded=false,bRunWorn=false;
+ double RunSpeedCmps=0,RunLastClock=-1;
+ FVector RunLastAt=FVector::ZeroVector;
  double ProcFadeLeft=0,ProcFadeClock=0;
  TArray<FTransform> ProcFadeFrom;
  void PlayClips(const FS47ClipPose& Pose);

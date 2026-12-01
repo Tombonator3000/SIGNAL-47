@@ -21,7 +21,7 @@ bool FS47ClipBank::LoopFixOn(){return S47CreatureClipsLocal::CvLoopFix.GetValueO
 
 namespace S47InvasionAnim2Local
 {
- TAutoConsoleVariable<int32> CvAnim2(TEXT("s47.invasion.Anim2"),1,TEXT("PLAY-1126-14 (INVASION-ANIM2, 1 Dec 2026): 1 a Tripo body's clips are asked for by package first (no load of a clip asset that is not there), a missing clip falls back to the nearest one the body has (one log line per body and clip), a body with a run clip wears it in a fast chase (shorter steps below the clip's speed), and INVASION's skinned figures die by their own fall clip where they have one (the Pale One's and the Nordic's retargeted from the Tall One's), else they crumple (knees, then torso, over 0.6 s) instead of tipping over whole; 0 as before (the walk in a chase, the 90 degree tip)."));
+ TAutoConsoleVariable<int32> CvAnim2(TEXT("s47.invasion.Anim2"),1,TEXT("PLAY-1126-14 (INVASION-ANIM2, 1 Dec 2026): 1 a Tripo body's clips are asked for by package first (no load of a clip asset that is not there), a missing clip falls back to the nearest one the body has (one log line per body and clip), a body with a run clip wears it in a fast chase from .45 of the clip's speed (shorter steps below it; slower: the Pale One its procedural run, the Tall One its walk, as before), and INVASION's skinned figures die by their own fall clip where they have one (the Pale One's and the Nordic's retargeted from the Tall One's), else they crumple (knees, then torso, over 0.6 s) instead of tipping over whole; 0 as before (the Pale One's procedural run and the Tall One's walk in a chase, the 90 degree tip, the retargeted clips unused)."));
 }
 bool S47InvasionAnim2::On(){return S47InvasionAnim2Local::CvAnim2.GetValueOnAnyThread()!=0;}
 
@@ -333,15 +333,10 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
  LastClock=In.Clock;LastRoot=Root;
 
  // What to play, faded from what the last frame showed.
- // PLAY-1126-14 (s47.invasion.Anim2): a clip it does not have is worn as its nearest kin (FS47ClipBank::Nearest); a run asked for
- // is worn only while the root goes fast enough for it (from .45 of the clip's own speed, back to the walk under .38), and below
- // its clip's speed with shorter steps (Stride, below); slower, its walk as before.
+ // PLAY-1126-14 (s47.invasion.Anim2): a clip it does not have is worn as its nearest kin (FS47ClipBank::Nearest)
  const bool bAnim2=S47InvasionAnim2::On();
- if(bInit&&Dt>0)SpeedShown=ClipFollow(SpeedShown,Moved/Dt,Dt,6.);
- const double RunCmps=100.*Bank.GaitSpeedMps(ES47Clip::Run);
- bRunWorn=bAnim2&&In.bRunWhenFast&&In.Move==ES47Clip::Run&&RunCmps>1.&&SpeedShown>=(bRunWorn?.38:.45)*RunCmps;
  const ES47Clip AskStand=bAnim2?Bank.Nearest(In.Stand):In.Stand;
- const ES47Clip AskMove=bAnim2?(In.bRunWhenFast&&In.Move==ES47Clip::Run?(bRunWorn?ES47Clip::Run:ES47Clip::Walk):Bank.Nearest(In.Move)):In.Move;
+ const ES47Clip AskMove=bAnim2?Bank.Nearest(In.Move):In.Move;
  const ES47Clip AskAct=bAnim2?Bank.Nearest(In.Act):In.Act;
  const ES47Clip Stand=AskStand<ES47Clip::Num&&Bank.Has(AskStand)?AskStand:Bank.Standing();
  const ES47Clip Gait=AskMove<ES47Clip::Num&&Bank.Has(AskMove)?AskMove:ES47Clip::Walk;
@@ -361,7 +356,7 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
  FearShown=bInit?ClipFollow(FearShown,FearWant,Dt,4.):FearWant;
  double Stride=bSneak?FMath::Lerp(1.,FMath::Clamp(In.Fear.Stride,.35,1.),FearShown):1.;
  // PLAY-1126-14: a run below its clip's speed takes shorter steps at the clip's own beat (not a slow-motion bound)
- if(Now==ES47Clip::Run&&bRunWorn&&RunCmps>1.)Stride=FMath::Clamp(SpeedShown/RunCmps,.45,1.);
+ if(bAnim2&&Now==ES47Clip::Run)Stride=FMath::Clamp(In.RunStride,.45,1.);
  const double Since=In.Fear.StartleAge;
  const double Flinch=FearShown>.001&&FMath::IsFinite(Since)&&Since>=0&&Since<3.?
   (Since<.07?Since/.07:FMath::Exp(-(Since-.07)/.45))*(In.Fear.bStartleLamp?1.:.55)*FMath::Min(1.,FearShown*2.):0.;
