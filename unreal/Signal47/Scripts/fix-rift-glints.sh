@@ -46,7 +46,10 @@ restore() {
   echo "S47 rift fix: FAIL after the delete; NS_S47_Rift put back from Git"
   git -C "$D" checkout -- "$FXDIR/NS_S47_Rift.uasset" || cp -a "$BACKUP/NS_S47_Rift.uasset" "$ASSET"
 }
-S47_FX_DELETE=NS_S47_Rift bash "$FX/import.sh" delete_fx.py || { restore; exit 1; }
+# 1 Dec: in the commandlet EditorAssetLibrary.delete_asset returned True but left the package file on disk (and the
+# registry still listed it), so the editor delete run cannot be trusted here. The asset is backed up above and tracked
+# in Git, and nothing else references it by object, so the file is removed directly; import_glow.py then makes it anew.
+rm -f "$ASSET"; [ ! -f "$ASSET" ] || { restore; exit 1; }
 RC=0
 bash "$FX/import.sh" import_glow.py || RC=$?   # NS_S47_Glow and NS_S47_BeamDust exist and are kept; NS_S47_Rift is made and checked
 if [ "${S47_RIFT_KEEP_OTHERS:-0}" != "1" ]; then
