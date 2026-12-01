@@ -2,12 +2,13 @@
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
+#include <limits>
 
 // SCEN-SHADOWMAN-20261121: the pure part of scenario I (S47ShadowMan.h). The world's part is S47ShadowManPlay.cpp.
 namespace S47ShadowManLocal
 {
  TAutoConsoleVariable<int32> CvShadowMan(TEXT("s47.scen.ShadowMan"),1,TEXT("Scenario I, the Shadow Man in the Plaza (ALIEN_SCENARIOS_20261121): 1 on some nights from 22 to 30 (and after the month with s47.alien.Agenda 1, oftener on 31 to 35), from 01:00, the projector running by itself in the empty cinema and a black figure in the front row that moves only when it is not looked at; 0 off (nothing starts, an open one stops)."),ECVF_Default);
- TAutoConsoleVariable<int32> CvSneakPlaza(TEXT("s47.scen.SneakPlaza"),1,TEXT("Sneaking in the Plaza (SNEAK-PLAZA-20261201): 1 with s47.scen.Sneak 1, a player crouched with the lamp off at a creep is noticed later by the Shadow Man: a look away brings him a row nearer only after about 1.2 s (0.7), he holds his breath once when that holds him and keeps facing where he last placed the player; in the chase he closes slower and catches only nearer. 0 as before."),ECVF_Default);
+ TAutoConsoleVariable<int32> CvSneakPlaza(TEXT("s47.scen.SneakPlaza"),1,TEXT("Sneaking in the Plaza (SNEAK-PLAZA-20261201): 1 with s47.scen.Sneak 1, a player crouched with the lamp off at a creep is noticed later by the Shadow Man: the first step of a look away comes only after about 1.2 s (0.7), he holds his breath once when that holds him and his head does not turn after the player; in the chase a player stood still low and dark is closed on slower (1.6 m/s at least) and caught only nearer, a creeping one as before. 0 as before."),ECVF_Default);
  constexpr uint32 SaltSide=0x53484431u,SaltNight=0x5348444eu,SaltFirst=0x53484446u;
  // The words a record may not have (the brief's list, as S47Cairn's): no kind of being, nothing explained.
  bool Plain(const FString& Text)
@@ -74,7 +75,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   // A new night: what was once a night may come again (the file of what was seen carries on).
   StepNight=In.Night;bUp=false;P=EPhase::Waiting;StepIdx=0;CreakNext=0;MovesTonight=0;OmenFor=UpFor=UnseenFor=WatchFor=RunFor=LitFor=ChaseFor=BackLeft=AwayFor=BackFor=0;
   NextMarquee=MarqueeFrom;bEntered=bSeenVisit=false;StepAfter=LookAwaySeconds;
-  SeenK=1;LagFor=0;bHushed=false;FaceAt=FVector2D(1e9,1e9);
+  SeenK=1;LagFor=0;SinceStep=1e9;bHushed=false;bCreep=bPacedStep=true;bFaceSet=false;
  }
  const double Dtc=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.;
  const bool bHis=Enabled()&&In.bLive&&(In.bForced?NightOpen(In.Night):HisNight(In.Seed,In.Night));
@@ -106,7 +107,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   {
    bUp=true;P=EPhase::Standing;At=StepAt(In.Seed,StepIdx);UpFor=UnseenFor=WatchFor=RunFor=LitFor=ChaseFor=AwayFor=0;StepAfter=LookAwaySeconds;
    bObservedWas=false;bRagged=bBreathed=bSeenVisit=bEntered=false;PlayerWas=In.Player;Speed=AwayMps=0;
-   SeenK=1;LagFor=0;bHushed=false;FaceAt=In.Player;
+   SeenK=1;LagFor=0;SinceStep=1e9;bHushed=false;bCreep=bPacedStep=true;bFaceSet=false;
    O.bAppear=O.bCut=true;
   }
   return O;
@@ -125,11 +126,19 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
  PlayerWas=In.Player;
  // SNEAK-PLAZA-20261201 (s47.scen.SneakPlaza, the shared S47Sneak::ScenSeen): how plainly he makes the player out, by his own measure of
  // their walk. Plainly (1): his face is on the player, as before; low and dark, it comes round slowly from where he last placed them.
- SeenK=S47Sneak::ScenSeen(In.Lowness,In.bLampOn,Speed,In.bSneakRule);
- if(In.Player.X<1e8)
+ // The creep with hysteresis, so that a walk at the edge does not flip it every frame.
+ if(bCreep&&Speed>CreepOutMps)bCreep=false;else if(!bCreep&&Speed<CreepInMps)bCreep=true;
+ SeenK=S47Sneak::ScenSeen(In.Lowness,In.bLampOn,bCreep?0.:S47Sneak::ScenCreepMps*2.,In.bSneakRule);
+ SinceStep+=Dtc;
+ if(In.Player.X<1e8&&(In.Player-At).SizeSquared()>1e-6)
  {
-  if(SeenK>=1.||P==EPhase::Chase||FaceAt.X>1e8)FaceAt=In.Player;
-  else FaceAt+=(In.Player-FaceAt)*FMath::Min(1.,Dtc*FaceFollow);
+  const FVector2D ToP=In.Player-At;const double Want=FMath::Atan2(ToP.Y,ToP.X);
+  if(!bFaceSet){FaceRad=Want;bFaceSet=true;}
+  else if(SeenK>=1.||P==EPhase::Chase)
+  {
+   const double Turn=FMath::FindDeltaAngleRadians(FaceRad,Want),Most=FaceTurnRad*Dtc;
+   FaceRad=FMath::UnwindRadians(FaceRad+FMath::Clamp(Turn,-Most,Most));
+  }
  }
  const bool bOut=bEntered&&!In.bInHall&&In.Player.X>HallBackX+OutM;
  const bool bObs=In.bObserved;
@@ -147,12 +156,14 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   if(!bObs)
   {
    const FVector2D Dir=(In.Player-At).GetSafeNormal();
-   At+=Dir*ChaseMps*S47Sneak::ScenNoticeDt(Dtc,SeenK); // SNEAK-PLAZA-20261201: slower on a body low and dark (1: as before)
+   // SNEAK-PLAZA-20261201: slower only on a body stood still, low and dark (never under ChaseLowMps); moving: as before
+   const bool bStillLow=Speed<StillMps&&SeenK<1.;
+   At+=Dir*(bStillLow?FMath::Max(ChaseLowMps,ChaseMps*S47Sneak::ScenNoticeDt(1.,SeenK)):ChaseMps)*Dtc;
    // He does not go through a door: the hall's back wall is his end of it.
    At.X=FMath::Min(At.X,HallBackX-.45);At.Y=FMath::Clamp(At.Y,-HallY+.3,HallY-.3);
   }
   bObservedWas=bObs;
-  if((At-In.Player).Size()<CaughtFor(SeenK)){O.bCaught=true;Down(O,EGone::Caught);return O;}
+  if((At-In.Player).Size()<CaughtFor(Speed<StillMps?SeenK:1.)){O.bCaught=true;Down(O,EGone::Caught);return O;}
   if(ChaseFor>ChaseMax){Down(O,EGone::Held);return O;}
   return O;
  }
@@ -172,7 +183,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
  if(bOut){Down(O,EGone::BackedOut);return O;}
  if(bObs)
  {
-  if(!bObservedWas){StepAfter=LookAwaySeconds;bHushed=false;} // a new look: the next look away may bring him a row nearer
+  if(!bObservedWas){StepAfter=LookAwaySeconds;bHushed=false;bPacedStep=true;} // a new look: the next look away may bring him a row nearer
   LagFor=0;
   if(P==EPhase::Standing)P=EPhase::Watched;
   UnseenFor=0;RunFor=0;
@@ -193,7 +204,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
  {
   if(P==EPhase::Watched)P=EPhase::Standing;
   // SNEAK-PLAZA-20261201: unseen time counts at the share he makes the player out (low and dark: later); LagFor is what it held back
-  const double Counted=S47Sneak::ScenNoticeDt(Dtc,SeenK);
+  const double Counted=bPacedStep?S47Sneak::ScenNoticeDt(Dtc,SeenK):Dtc; // (only the first step of a look away: the later 6 s are real)
   UnseenFor+=Counted;LagFor+=Dtc-Counted;WatchFor=FMath::Max(0.,WatchFor-Dtc*2.);LitFor=0;
   // Away from him faster than a walk, with the back to him: the chase.
   if(AwayMps>RunMps&&Dist<18.&&Speed>RunMps)RunFor+=Dtc;else RunFor=FMath::Max(0.,RunFor-Dtc);
@@ -203,16 +214,19 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
    return O;
   }
   // SNEAK-PLAZA-20261201: a standing player's clock would have brought him by now, and the low, dark one's has not: he holds, once.
-  if(!bHushed&&LagFor>0.&&UnseenFor<StepAfter&&UnseenFor+LagFor>=StepAfter&&StepIdx<MostSteps&&(StepAt(In.Seed,StepIdx+1)-In.Player).Size()>=MinM)
+  // (never within HushGap of a step: the last one, or the paced one still to come at this pace)
+  const double Pace=Dtc>0.?Counted/Dtc:1.,StepIn=Pace>0.?(StepAfter-UnseenFor)/Pace:1e9;
+  if(!bHushed&&bPacedStep&&LagFor>0.&&UnseenFor<StepAfter&&UnseenFor+LagFor>=StepAfter&&SinceStep>=HushGap&&StepIn>=HushGap
+   &&StepIdx<MostSteps&&(StepAt(In.Seed,StepIdx+1)-In.Player).Size()>=MinM)
   {bHushed=true;O.bHush=true;}
   // A look away is a step: one row nearer (never nearer than MinM), then again after a longer while unseen.
   if(UnseenFor>=StepAfter)
   {
-   StepAfter=UnseenFor+6.;
+   StepAfter=UnseenFor+6.;bPacedStep=false;LagFor=0; // (SNEAK-PLAZA: the later steps in real time; a step blocked by MinM leaves no lag either)
    if(StepIdx<MostSteps)
    {
     const FVector2D Next=StepAt(In.Seed,StepIdx+1);
-    if((Next-In.Player).Size()>=MinM){++StepIdx;At=Next;++MovesTonight;O.bStep=true;NearN=In.Night;FaceAt=In.Player;LagFor=0;bHushed=false;} // (a step: he has placed them again)
+    if((Next-In.Player).Size()>=MinM){++StepIdx;At=Next;++MovesTonight;O.bStep=true;NearN=In.Night;SinceStep=0;if(In.Player.X<1e8){const FVector2D ToP=In.Player-At;FaceRad=FMath::Atan2(ToP.Y,ToP.X);bFaceSet=true;}} // (a step, unseen: he has placed them again)
    }
   }
  }
@@ -381,19 +395,50 @@ bool FS47ShadowMan::SelfTest(TArray<FString>& Lines)
    FString::Printf(TEXT("SNEAK-PLAZA: looked away from, he is a row nearer after %.1f s standing and %.1f s crouched with the lamp off (one held breath at %.1f s first); lit or s47.scen.SneakPlaza 0: %.1f s, as before"),
     (Tall.First+1)*.1,(Low.First+1)*.1,(Low.HushAt+1)*.1,(Off.First+1)*.1));
  }
- // ... and his face: low and dark at a creep, he keeps facing where he last placed the player (a still head that misses them); standing
- // or the rule off it is on the player.
+ // ... and his head: low and dark at a creep, it does not turn after the player (a still head that misses them; he is still up, unmoved);
+ // standing or the rule off it stays on them. Stood up again, it comes round at FaceTurnRad, not at once.
  {
+  struct FMiss{double Off=0,Back=0;bool bUpStill=false;};
   const auto Miss=[&Base](double Low,bool bRule)
   {
-   FS47ShadowMan S;FIn I=Base(23);I.Lowness=Low;I.bSneakRule=bRule;double T=0;
+   FMiss R;FS47ShadowMan S;FIn I=Base(23);I.Lowness=Low;I.bSneakRule=bRule;double T=0;
    while(T<10&&!S.Up()){S.Step(.1,I);T+=.1;}
    I.bObserved=true;const FVector2D P0=S.Pos();
-   for(int32 K=0;K<20;++K){I.Player.Y+=.08;S.Step(.1,I);} // a creep across, 0.8 m/s, his eyes on them
-   return FVector2D((S.Facing()-I.Player).Size(),S.Pos()==P0?1.:0.);
+   const auto OffBy=[&S,&I]{const FVector2D ToP=(I.Player-S.Pos()).GetSafeNormal();return FMath::Acos(FMath::Clamp(FVector2D::DotProduct(ToP,S.Facing()),-1.,1.));};
+   for(int32 K=0;K<40;++K){I.Player.Y+=.08;S.Step(.1,I);} // a creep across, 0.8 m/s, 3.2 m, his eyes on them
+   R.Off=OffBy();R.bUpStill=S.Up()&&S.Pos()==P0&&S.Phase()==EPhase::Watched;
+   I.Lowness=0;S.Step(.05,I);R.Back=OffBy();                // stood up: one short frame later, part of the way round
+   return R;
   };
-  const FVector2D Tall=Miss(0,true),Low=Miss(1,true),Off=Miss(1,false);
-  Check(Tall.X==0.&&Off.X==0.&&Low.X>.8&&Low.Y==1.&&Tall.Y==1.,FString::Printf(TEXT("SNEAK-PLAZA: a creep across the hall low and dark, his face stays %.1f m off the player and he does not move; standing or s47.scen.SneakPlaza 0, his face follows them"),Low.X));
+  const FMiss Tall=Miss(0,true),Low=Miss(1,true),Off=Miss(1,false);
+  Check(Tall.Off<.02&&Off.Off<.02&&Low.Off>.25&&Low.bUpStill&&Tall.bUpStill&&Off.bUpStill&&Low.Back<Low.Off&&Low.Back>Low.Off-FaceTurnRad*.05-.01&&Low.Back>.01,
+   FString::Printf(TEXT("SNEAK-PLAZA: a creep across the hall low and dark, his head stays %.2f rad off the player and he stays up and still; stood up it comes round at %.0f rad/s (%.2f after 0.05 s); standing or s47.scen.SneakPlaza 0 it follows them"),Low.Off,FaceTurnRad,Low.Back));
+ }
+ // ... the creep's edge has hysteresis: a walk wavering about 1.2 m/s does not flip how plainly he makes the player out.
+ {
+  FS47ShadowMan S;FIn I=Base(23);I.Lowness=1;I.bSneakRule=true;double T=0;
+  while(T<10&&!S.Up()){S.Step(.1,I);T+=.1;}
+  I.bObserved=true;
+  for(int32 K=0;K<30;++K){I.Player.Y+=.15;S.Step(.1,I);}  // 1.5 m/s: not a creep
+  const bool bFast=S.SeenShare()==1.;
+  int32 Flips=0;double Was=S.SeenShare();
+  for(int32 K=0;K<40;++K){I.Player.Y+=(K%2?.13:.11)*(K<20?1.:-1.);S.Step(.1,I);Flips+=S.SeenShare()!=Was;Was=S.SeenShare();} // 1.1 to 1.3 m/s
+  Check(bFast&&Flips==0,TEXT("SNEAK-PLAZA: a walk wavering between 1.1 and 1.3 m/s keeps the share it had (hysteresis 1.05 to 1.35 m/s)"));
+ }
+ // ... only the first step of a look away is paced: the next comes 6 s after it in real time, low and dark or not.
+ {
+  const auto Second=[&Base](double Low)
+  {
+   FS47ShadowMan S;FIn I=Base(23);I.Lowness=Low;I.bSneakRule=true;double T=0;
+   while(T<10&&!S.Up()){S.Step(.1,I);T+=.1;}
+   I.bObserved=true;for(int32 K=0;K<5;++K)S.Step(.1,I);
+   I.bObserved=false;int32 First=-1,Next=-1,Hushes=0;
+   for(int32 K=0;K<120&&Next<0;++K){const FOut O=S.Step(.1,I);Hushes+=O.bHush;if(O.bStep){if(First<0)First=K;else Next=K;}}
+   return FIntVector(First,Next-First,Hushes);
+  };
+  const FIntVector Tall=Second(0),Low=Second(1);
+  Check(Low.X>Tall.X&&Low.Y>=59&&Low.Y<=61&&Tall.Y>=59&&Tall.Y<=61&&Low.Z==1&&Tall.Z==0,
+   FString::Printf(TEXT("SNEAK-PLAZA: crouched in the dark the first step comes later (%.1f s against %.1f), the next 6 s after it as standing (%.1f s), one held breath for the look away"),(Low.X+1)*.1,(Tall.X+1)*.1,Low.Y*.1));
  }
  // ... and the chase: crouched still after the run, he closes slower and catches only nearer, but he does catch (never invisible).
  {
@@ -411,7 +456,26 @@ bool FS47ShadowMan::SelfTest(TArray<FString>& Lines)
    return bChased?HitAt:-1;
   };
   const int32 Tall=Caught(0,true),Low=Caught(1,true),Off=Caught(1,false);
-  Check(Tall>0&&Low>Tall+5&&Off==Tall,FString::Printf(TEXT("SNEAK-PLAZA: in the chase he catches a player standing still after %.1f s, crouched in the dark after %.1f s; s47.scen.SneakPlaza 0 as before"),Tall*.1,Low*.1));
+  Check(Tall>0&&Low>Tall+3&&Off==Tall,FString::Printf(TEXT("SNEAK-PLAZA: in the chase he catches a player standing still after %.1f s, crouched in the dark after %.1f s; s47.scen.SneakPlaza 0 as before"),Tall*.1,Low*.1));
+ }
+ // ... and a creep does not slip a chase: sprinted from, he chases; crouched and creeping toward the back door after it, he is as fast as
+ // ever and catches before the door.
+ {
+  const auto CreepOut=[&Base](bool bRule)
+  {
+   FS47ShadowMan S;FIn I=Base(23);I.Player=FVector2D(-15.4,0);I.bSneakRule=bRule;double T=0;
+   while(T<10&&!S.Up()){S.Step(.1,I);T+=.1;}
+   I.bObserved=false;bool bChased=false;EGone G=EGone::None;int32 HitAt=-1;
+   for(int32 K=0;K<300&&G==EGone::None;++K)
+   {
+    if(!bChased)I.Player.X+=.3;else{I.Lowness=1;I.Player.X+=.095;} // 3 m/s until the chase, then a crouched creep (0.95 m/s) for the door
+    I.bInHall=FS47ShadowMan::InHall(I.Player);I.bNearHall=I.Player.X<-6.;
+    const FOut O=S.Step(.1,I);bChased|=O.bChase;G=O.Gone;if(O.bCaught)HitAt=K;
+   }
+   return bChased&&G==EGone::Caught?HitAt:-1;
+  };
+  const int32 On=CreepOut(true),Off=CreepOut(false);
+  Check(On>0&&On==Off,FString::Printf(TEXT("SNEAK-PLAZA: chased, a crouched creep for the back door is caught before it (%.1f s; s47.scen.SneakPlaza 0: %.1f s)"),On*.1,Off*.1));
  }
  // Watch: kept in view and stood still for WatchSeconds, with the room and the gate: the time goes; without them, not.
  {

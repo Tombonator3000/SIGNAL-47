@@ -168,10 +168,11 @@ void FS47Happenings::StepShadowMan(double Dt)
  {
   if(SMan.Up()&&bFig)
   {
-   // SNEAK-PLAZA-20261201: his face on where he has placed the player (the player, unless they are low and dark: then where he last
-   // had them, coming round slowly); the rule off: on the player, as before.
-   const FVector Toward=In.bSneakRule&&bStands&&SMan.Facing().X<1e8?ShadowWorld(Root,SMan.Facing()):PlayerAt();
-   const FVector To=Toward-FigAt;PoseProp(*P,FigAt,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);
+   // SNEAK-PLAZA-20261201: his head the way FS47ShadowMan has it (on the player, low and dark not turning after them, coming round at a
+   // finite pace); local (x, y) is world (x, -z). The rule off: on the player, as before.
+   const FVector To=PlayerAt()-FigAt;const FVector2D Face=SMan.Facing();
+   const double Yaw=In.bSneakRule&&SMan.FacingSet()?FMath::Atan2(Face.X,-Face.Y):FMath::Atan2(To.X,To.Z);
+   PoseProp(*P,FigAt,Yaw);ShowProp(*P,true);
    bShadowShown=true;
   }
   else if(bShadowShown)
@@ -199,7 +200,7 @@ void FS47Happenings::StepShadowMan(double Dt)
  if(O.bHush&&bFig)
  {
   // SNEAK-PLAZA-20261201: low and dark, he has not found the player where a standing one would have been found: he holds, a breath
-  // drawn at his own place in the front rows, his face still on where they were.
+  // drawn at his own place in the front rows, his head not turned after them.
   if(A){FS47Sound S;S.At=FigAt+FVector(0,1.5,0);S.Gain=.35f;S.Rate=.6f;S.Lp=1400;A->Sfx(Synth(TEXT("whisper")),S);}
   UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man: held, the player low and dark (seen share %.2f, lowness %.2f), %.1f m"),SMan.SeenShare(),In.Lowness,(SMan.Pos()-In.Player).Size());
  }
