@@ -303,6 +303,11 @@ public:
  bool ArrayOrbsVisit() const{return bAOrbsVisit;}
  void DevArrayOrbs(const FString& Place,int32 Evenings){bAOrbsTest=true;AOrbsPlace=Place;AOrbs.Reset();AOrbs.TestEvenings(Evenings);}
  bool DevArrayOrbsVisit();
+ // TOM-1127-22 (s47.spine.Weeks24b, S47SpineBeats.h): a beat of the night spine asks for a visit as the schedule asks (not forced: the
+ // save block, held places, the big night's lights and the rest apply): dusk_orb over the array, or farm_lights over OverPlace. False:
+ // refused for now. And night 19's light over the truck in the yard during a dusk_orb visit (set every frame by the spine's step).
+ bool SpineVisit(const FString& Id,const FString& OverPlace);
+ void SpineTruck(bool bOn){bSpineTruck=bOn;}
  FString StageName() const { return FString::Printf(TEXT("phase%d"),Stage); }
  bool CancelForTest();
  void TestKeepGroup(){bTestKeepGroup=true;}
@@ -457,6 +462,7 @@ private:
  FS47ArrayOrbs AOrbs;
  FString AOrbsPlace;
  bool bAOrbsTest=false,bAOrbsVisit=false,bAOrbsWasOut=false,bAOrbsTruck=false,bAOrbsTold=false,bAOrbsPass=false;
+ bool bSpineTruck=false; // TOM-1127-22 (s47.spine.Weeks24b): night 19's light over the truck (SpineTruck; not saved, set every frame)
  int32 AOrbsDrop=0,AOrbsLights=0;
  double AOrbsCallTry=0,AOrbsPassTry=0,AOrbsVisitClock=-1;
  // M1-ORBS-NIGHT-20261122: the owed visit's next try, the night its tries are counted for and how many there were (not saved).

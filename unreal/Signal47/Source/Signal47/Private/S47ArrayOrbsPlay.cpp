@@ -80,7 +80,8 @@ void FS47FreeformDirector::ArrayOrbsSite(FVector2D& InOutShift,bool& bInOutHome,
 bool FS47FreeformDirector::ArrayOrbsTruck(FVector& OutAt,double& OutShow) const
 {
  OutShow=0;
- if(!bAOrbsVisit||!bAOrbsTruck||Event!=TEXT("dusk_orb")||!M||!M->World||!M->Web||M->Web->Area()!=TEXT("saro"))return false;
+ // TOM-1127-22 (s47.spine.Weeks24b): or night 19's spine visit, whose light over the truck the spine's step asks for (bSpineTruck)
+ if(!((bAOrbsVisit&&bAOrbsTruck)||bSpineTruck)||Event!=TEXT("dusk_orb")||!M||!M->World||!M->Web||M->Web->Area()!=TEXT("saro"))return false;
  const FS47Truck* T=M->World->TruckHere();if(!T)return false;
  const double Flee=OrbFleeAge>=0?FMath::Max(0.,OrbFleeAge-.2):-1;
  OutAt=T->Position+FS47ArrayOrbs::TruckOffset(Age)+FVector(0,Flee>=0?FS47DuskOrb::FleeRise(Flee):0.,0);
@@ -96,6 +97,17 @@ bool FS47FreeformDirector::DevArrayOrbsVisit()
  if(!M||!M->Freeform||!Event.IsEmpty())return false;
  if(ArrayOrbsPlace()==TEXT("land:flat_north")&&StartArrayOrbsFlat())return true;
  return Start(TEXT("dusk_orb"),true);
+}
+
+bool FS47FreeformDirector::SpineVisit(const FString& Id,const FString& OverPlace)
+{
+ // TOM-1127-22 (s47.spine.Weeks24b): as the scenario's owed visit asks for one (not forced: every rule of Eligible holds).
+ if(!M||!M->Freeform||!Event.IsEmpty()||(Id!=TEXT("dusk_orb")&&Id!=TEXT("farm_lights")))return false;
+ if(Id==TEXT("farm_lights"))NextLightPlace=OverPlace;
+ const bool bOk=Start(Id,false);
+ if(!bOk&&Id==TEXT("farm_lights"))NextLightPlace.Empty();
+ if(bOk)Changed();
+ return bOk;
 }
 
 bool FS47FreeformDirector::ArrayOrbsHoldsDusk() const

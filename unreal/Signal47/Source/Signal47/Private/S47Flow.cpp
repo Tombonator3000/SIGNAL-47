@@ -1749,6 +1749,15 @@ namespace S47FlowNotebook
 				case S47SpineWeek1::ERowSlot::Task: In.Tasks.Add({ AfterRow, false }); break;
 				default: break;
 				}
+				// TOM-1127-22 (s47.spine.Weeks24b): a beat of tonight's chain (night 10's dishes at dusk, 19's yard after 00:30, 21's flat-top
+				// rock from town, 25's desk in the afternoon), the lead when none stands, else a task line beside it
+				const FString BeatRow = F.Happenings->SpineBeatRow(In.Clock);
+				switch (S47SpineWeek1::RowSlot(In.StoryLead.Text, BeatRow))
+				{
+				case S47SpineWeek1::ERowSlot::Lead: In.StoryLead = { BeatRow, false }; break;
+				case S47SpineWeek1::ERowSlot::Task: In.Tasks.Add({ BeatRow, false }); break;
+				default: break;
+				}
 			}
 			// what there is to do besides the objective's step: the film waiting in the lab (AvailableActivities says it only when
 			// nothing comes before it), and with a case's field test in focus the day's work as the HUD would have it unfocused (not

@@ -1356,6 +1356,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
  SpineDone.Reset();SpineSlipsRead.Reset();SpineMissed.Reset();SpineOpen.Reset();SpineBigKeyNight=-1; // TOM-1127-22
+ SpineBeats=S47SpineBeats::FState();SpineSeesFor=SpineDrownTry=SpineVisitTry=0; // TOM-1127-22 (s47.spine.Weeks24b): a new game has none
  PlaceWaits.Reset();WaitsLoaded.Reset();WaitsLoadedNight=0; // INTEG-FIX-20261201
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122
@@ -1381,6 +1382,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
    const TArray<double> MissN=S47J::Nums(Saved,TEXT("spineMissN"));const TArray<FString> MissT=S47J::Strs(Saved,TEXT("spineMissT"));
    for(int32 I=0;I<MissN.Num();++I)if(MissN[I]>=1&&MissN[I]<=30)SpineMissed.Add(int32(MissN[I]),MissT.IsValidIndex(I)?MissT[I].Left(120):FString());
   }
+  SpineBeats=S47SpineBeats::Load(S47J::Obj(Saved,TEXT("spineBeats"))); // TOM-1127-22 (s47.spine.Weeks24b; optional: an older save has none)
   // INTEG-FIX-20261201 (s47.tension.Triggers): tonight's offers waiting at their place (optional)
   WaitsLoadedNight=FMath::Clamp(S47J::Int(Saved,TEXT("placeWaitsNight")),0,100000);
   for(const FString& W:S47J::Strs(Saved,TEXT("placeWaits")))if(Ids().Contains(W)&&WaitsLoaded.Num()<32)WaitsLoaded.AddUnique(W);
@@ -1496,6 +1498,7 @@ S47J::FObj FS47Happenings::Save() const
  if(!SpineSlipsRead.IsEmpty()){TArray<double> D;for(const int32 N:SpineSlipsRead)D.Add(N);S47J::Set(O,TEXT("spineSlips"),D);}
  if(!SpineOpen.IsEmpty()){TArray<double> D;for(const int32 N:SpineOpen)D.Add(N);S47J::Set(O,TEXT("spineOpen"),D);}
  if(!SpineMissed.IsEmpty()){TArray<double> MissN;TArray<FString> MissT;for(const TPair<int32,FString>& Miss:SpineMissed){MissN.Add(Miss.Key);MissT.Add(Miss.Value);}S47J::Set(O,TEXT("spineMissN"),MissN);S47J::Set(O,TEXT("spineMissT"),MissT);}
+ if(const S47J::FObj Beats=S47SpineBeats::Save(SpineBeats))S47J::Set(O,TEXT("spineBeats"),Beats); // TOM-1127-22 (s47.spine.Weeks24b)
  // INTEG-FIX-20261201 (s47.tension.Triggers): tonight's offers waiting at their place, with their night
  if(!PlaceWaits.IsEmpty()&&PlanNight>0){S47J::Set(O,TEXT("placeWaitsNight"),PlanNight);S47J::Set(O,TEXT("placeWaits"),PlaceWaits.Array());}
  else if(!WaitsLoaded.IsEmpty()&&WaitsLoadedNight>0){S47J::Set(O,TEXT("placeWaitsNight"),WaitsLoadedNight);S47J::Set(O,TEXT("placeWaits"),WaitsLoaded);} // (saved again before tonight's plan)
@@ -4067,6 +4070,7 @@ void FS47Happenings::Step(double Dt)
  {
   LeaveMissedSpineTrace(Night);
   StepSpineRows(); // TOM-1127-22: the cow not looked at by dawn, the slip the morning after a miss
+  StepSpineBeats(Dt); // TOM-1127-22 (s47.spine.Weeks24b): the chain's beats on nights 10, 19, 21 and 25, their misses and slips
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
   // below is held for that long more (SitHeld, Due), one at a time and right after, never two on the ground at once.
