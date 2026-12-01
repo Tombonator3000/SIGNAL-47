@@ -10,8 +10,10 @@
 #include "S47Rhythm.h"
 #include "S47Seen.h"
 #include "S47ShadowMan.h"
+#include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47TownRemodel.h"
+#include "S47Walker.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47Web.h"
@@ -91,6 +93,15 @@ void FS47Happenings::StepShadowMan(double Dt)
   const int32 Tonight=F->Director?F->Director->DangerTonight():0;
   In.bDangerOk=Limit<0||Tonight<Limit;
  }
+ // SNEAK-PLAZA-20261201 (s47.scen.Sneak and s47.scen.SneakPlaza): how low the player is and whether the lamp shows them; FS47ShadowMan
+ // measures the creep itself. In the cab nothing is low (the place is not his then anyway).
+ In.bSneakRule=S47Sneak::ScenOn()&&FS47ShadowMan::SneakOn();
+ if(In.bPlace)
+ {
+  In.Lowness=M->Player->Sneak();
+  const FS47Flashlight* Held=M->Night?M->Night->Flashlight.Get():nullptr;
+  In.bLampOn=Held&&Held->bOn&&!Held->Dead();
+ }
  FVector FigAt=FVector::ZeroVector;
  bool bFig=SMan.Up()&&ShadowFigure(FigAt);
  FS47Cam Cam;bool bCam=false;
@@ -157,7 +168,11 @@ void FS47Happenings::StepShadowMan(double Dt)
  {
   if(SMan.Up()&&bFig)
   {
-   const FVector To=PlayerAt()-FigAt;PoseProp(*P,FigAt,FMath::Atan2(To.X,To.Z));ShowProp(*P,true);
+   // SNEAK-PLAZA-20261201: his head the way FS47ShadowMan has it (on the player, low and dark not turning after them, coming round at a
+   // finite pace); local (x, y) is world (x, -z). The rule off: on the player, as before.
+   const FVector To=PlayerAt()-FigAt;const FVector2D Face=SMan.Facing();
+   const double Yaw=In.bSneakRule&&SMan.FacingSet()?FMath::Atan2(Face.X,-Face.Y):FMath::Atan2(To.X,To.Z);
+   PoseProp(*P,FigAt,Yaw);ShowProp(*P,true);
    bShadowShown=true;
   }
   else if(bShadowShown)
@@ -181,6 +196,13 @@ void FS47Happenings::StepShadowMan(double Dt)
   // Heard, never seen: a seat gives where he is now.
   if(A&&bStands){FS47Sound S;S.At=FigAt+FVector(0,.6,0);S.Gain=.4f;S.Rate=1.1f;S.Lp=2400;A->Sfx(TEXT("doorCreak0"),S);}
   UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man: one row nearer (step %d), %.1f m from the player"),SMan.StepNow(),(SMan.Pos()-In.Player).Size());
+ }
+ if(O.bHush&&bFig)
+ {
+  // SNEAK-PLAZA-20261201: low and dark, he has not found the player where a standing one would have been found: he holds, a breath
+  // drawn at his own place in the front rows, his head not turned after them.
+  if(A){FS47Sound S;S.At=FigAt+FVector(0,1.5,0);S.Gain=.35f;S.Rate=.6f;S.Lp=1400;A->Sfx(Synth(TEXT("whisper")),S);}
+  UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man: held, the player low and dark (seen share %.2f, lowness %.2f), %.1f m"),SMan.SeenShare(),In.Lowness,(SMan.Pos()-In.Player).Size());
  }
  // ---- 3 the choices ----
  if(O.bRagged&&bStands)

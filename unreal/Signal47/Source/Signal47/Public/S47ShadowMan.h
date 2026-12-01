@@ -58,6 +58,21 @@ public:
  static constexpr int32 MostSteps=7;
  static constexpr double ScreenX=-20.546;
  static bool Enabled(); // s47.scen.ShadowMan
+ // SNEAK-PLAZA-20261201 (TODO «Sniking for alle skapningsmøter»; s47.scen.Sneak's shared rule, S47Sneak::ScenSeen): a player low, with
+ // the lamp off and at no more than a creep is made out less plainly (FIn::Lowness, bLampOn, bSneakRule; the creep is his own measure of
+ // the player's walk, with hysteresis: CreepInMps, CreepOutMps). Noticed later: the first step of a look away counts at that share (about
+ // 1.2 s, not 0.7; the later ones keep their 6 s in real time), and where a standing player's step would have come he holds his breath
+ // (FOut::bHush, once a look away, never within HushGap of a step: a breath at his own place). Low and dark his head does not turn after
+ // the player (Facing()); made out plainly it comes round at FaceTurnRad. In the chase only a player stood still, low and dark is helped:
+ // he closes slower (never under ChaseLowMps) and catches only nearer (CaughtFor); a creeping player is chased as before. Never invisible:
+ // lit, standing, faster than a creep or s47.scen.SneakPlaza 0 (or s47.scen.Sneak 0): exactly as before. The watch, the lamp on him and
+ // the door are unchanged.
+ static bool SneakOn(); // s47.scen.SneakPlaza
+ static constexpr double FaceTurnRad=4.;                    // made out plainly, his head comes round to the player this fast (rad/s); low and dark: not at all
+ static constexpr double CreepInMps=1.05,CreepOutMps=1.35;  // his measure of a creep: under the first it is one, over the second it is not (S47Sneak::ScenCreepMps 1.2)
+ static constexpr double ChaseLowMps=1.6;                   // the chase on a player stood still, low and dark, never slower than this
+ static constexpr double HushGap=.2;                        // the held breath never this near a step (s)
+ static double CaughtFor(double SeenK);                     // CaughtM by the share (S47Sneak::ScenNearM); 1: CaughtM to the bit
  // AGENDA2-20261124: and every night after the month (S47AlienAgenda::CryptidsAfter; s47.alien.Agenda 0: not), oftener in the gap
  static bool NightOpen(int32 Night){return (Night>=FirstNight&&Night<=LastNight)||S47AlienAgenda::CryptidsAfter(Night);}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
@@ -92,6 +107,9 @@ public:
   bool bGroundFree=true;     // nothing else holds the ground (no happening under way, no taking, no week's case)
   bool bDangerOk=false;      // the night's danger count has room and the week allows it
   bool bTakeOk=false;        // FS47Taken::Gate lets a taking begin now (asked only when it is wanted)
+  double Lowness=0;          // SNEAK-PLAZA-20261201: AS47Walker::Sneak() (0 standing, 1 crouched, 2 under cover)
+  bool bLampOn=false;        // ... the lamp is on at all (it shows where the player is, on him or not)
+  bool bSneakRule=false;     // ... s47.scen.Sneak and s47.scen.SneakPlaza both 1 (false: as before, to the bit)
  };
  struct FOut
  {
@@ -108,6 +126,8 @@ public:
   bool bBack=false;          // once: the lamp is on him, he steps back
   bool bTake=false;          // once: the time goes (the caller takes with FS47Taken::TakeNow, the gate asked)
   bool bCaught=false;        // once: the chase has caught up (the lights go, a breath at the shoulder)
+  bool bHush=false;          // SNEAK-PLAZA-20261201: once a look away: a standing player would have had him a row nearer by now; low
+                             // and dark, he holds (a breath at his own place, his face still on where the player was)
   EGone Gone=EGone::None;    // once: he is gone, and why
  };
  FOut Step(double Dt,const FIn& In);
@@ -122,6 +142,9 @@ public:
  int32 LightNight() const{return LightN;}
  int32 NearNight() const{return NearN;}
  double WatchedFor() const{return WatchFor;}
+ FVector2D Facing() const{return FVector2D(FMath::Cos(FaceRad),FMath::Sin(FaceRad));} // SNEAK-PLAZA-20261201: the local way his head faces (unit)
+ bool FacingSet() const{return bFaceSet;}
+ double SeenShare() const{return SeenK;}              // ... how plainly he makes the player out now (S47Sneak::ScenSeen; 1 as before)
  // The night's visit is over for good (nothing more tonight).
  void EndTonight(int32 Night){DoneN=Night;}
  S47J::FObj Save() const;
@@ -143,5 +166,7 @@ private:
  bool bUp=false,bObservedWas=false,bRagged=false,bBreathed=false,bSeenVisit=false,bEntered=false;
  FVector2D At=FVector2D::ZeroVector,PlayerWas=FVector2D(1e9,1e9);
  double Speed=0,AwayMps=0;
+ double FaceRad=0;bool bFaceSet=false; // SNEAK-PLAZA-20261201
+ double SeenK=1,LagFor=0,SinceStep=1e9;bool bHushed=false,bCreep=true,bPacedStep=true;
  void Down(FOut& O,EGone Why);
 };
