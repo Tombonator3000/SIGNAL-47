@@ -55,6 +55,9 @@ struct FS47HiveEmission
  int32 Tier=1;                  // the act's reveal tier, 1 to 4
  bool bLure=false;              // sent on purpose, to draw the operator out
  ES47HiveHeard Heard=ES47HiveHeard::None;
+ // HIVE-PLACES-20261201 (s47.hive.RealPlaces): its act has no one place (it comes to wherever the player is, or is not out on the land):
+ // no bearing is given for it (bBearing false), and the record says so plainly. Never with the switch off.
+ bool bNoPlace=false;
 };
 
 namespace S47Hive
@@ -75,6 +78,9 @@ namespace S47Hive
  // and its place id). An emission of that act then points there (PlaceId "place:<id>"), before the trail's pull and the seed's way. Kept
  // for Night only; a new night and Begin clear it. Not saved: the game's side says it again each step.
  SIGNAL47_API void SetActPlace(int32 Night,FName ActId,double RoadX,double RoadZ,const FString& PlaceId);
+ // HIVE-PLACES-20261201 (s47.hive.RealPlaces): the game's side says an act of Night's plan has no one place to point at: its emission then
+ // has no bearing (bNoPlace). Kept as SetActPlace's places are (Night only; a SetActPlace for the act replaces it).
+ SIGNAL47_API void SetActNoPlace(int32 Night,FName ActId);
  SIGNAL47_API FString JournalEmission(const FS47HiveEmission& E,ES47HiveHeard Heard);
  SIGNAL47_API const TCHAR* PatternName(ES47HivePattern P);
  SIGNAL47_API bool On();        // s47.alien.Hive and s47.alien.Agenda

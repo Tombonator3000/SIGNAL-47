@@ -990,6 +990,14 @@ public:
  // circle's window open and the player not yet come into it, and not yet half an hour from the act's own end (OwnEndH, night hours,
  // under 0 none known: S47Tension::HoldReleased). FS47Happenings::MayStart asks it.
  bool CrosstalkHolds(const FString& Id,double OwnEndH) const;
+ // HIVE-PLACES-20261201 (S47Crosstalk.h; s47.hive.RealPlaces, s47.hive.JobLeak). CrosstalkActPlace: where an act of Night's plan really
+ // happens (a scenario's place; with RealPlaces a happening's own place, or a land act's one place of the land), road-local; false with
+ // bOutNoPlace when it has no one place (no bearing), false alone when it goes as before. CrosstalkLeakFor: the act the night's extra pulse
+ // leaks, its slot and place (false: no leak tonight). CrosstalkLeakTracked: the leak's bearing given, the act's place marked as a caught
+ // CROSSTALK's (its record, the weekly cap, the promise); nothing for a source that is not a leak.
+ bool CrosstalkActPlace(FName Act,int32 Night,FString& OutPlace,double& OutX,double& OutZ,bool& bOutNoPlace) const;
+ bool CrosstalkLeakFor(int32 Night,FName& OutAct,int32& OutSlot,FString& OutPlace,double& OutX,double& OutZ) const;
+ void CrosstalkLeakTracked(const FString& SourceId);
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night

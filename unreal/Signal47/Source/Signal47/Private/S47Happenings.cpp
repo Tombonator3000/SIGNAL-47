@@ -37,6 +37,8 @@
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47Crosstalk.h"
+#include "S47Hive.h"
 #include "S47Flow.h"
 #include "S47FreeformWorld.h"
 #include "S47Glimpses.h"
@@ -1925,6 +1927,8 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return S;
  // CHAIN-1-20261109: tonight's lead starts where it was drawn at dusk, when that still fits where the player is.
  if(const FSpot L=LeadSpot(Kind,MinM,MaxM);L.bSet)return L;
+ // HIVE-PLACES-20261201: one the hive's circle promised starts where it was circled.
+ if(const FSpot Hs=HiveSpot(Kind,MinM);Hs.bSet)return Hs;
  if(F->EventPlaces)
  {
   FS47PlaceNeed N;N.Kind=Kind;N.All=ES47PlaceTrait(All);N.Any=ES47PlaceTrait(Any);N.Not=ES47PlaceTrait(Not);N.MinM=MinM;N.MaxM=MaxM;N.FarShare=FarShare;N.bSameArea=bSameArea;
@@ -2047,6 +2051,53 @@ FS47Happenings::FSpot FS47Happenings::LeadSpot(const FString& Kind,double MinM,d
  // Asked on every try while the rhythm holds it back: said once for each night's place.
  static FString SaidLead;const FString Key=FString::Printf(TEXT("%d/%s/%d"),LeadNow.Night,*E->Id,LeadNow.bPointed?1:0);
  if(SaidLead!=Key){SaidLead=Key;UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: at tonight's lead place %s (%s), %.0f m%s"),*Kind,*E->Id,*E->Title,Away,LeadNow.bPointed?TEXT(", a slip pointed there"):TEXT(""));}
+ return S;
+}
+const TCHAR* FS47Happenings::FixedPlaceOf(const FString& Id)
+{
+ if(const FPlaceDef* D=PlaceDef(Id);D&&D->Place&&*D->Place)return D->Place; // (road_flare has none: it is set ahead of the truck)
+ if(Id==TEXT("cinema_film"))return TEXT("cinema");
+ if(Id==TEXT("room6_tv"))return TEXT("motel");
+ return nullptr;
+}
+bool FS47Happenings::HivePlace(const FString& Id,int32 Night,FString& OutPlace,double& OutX,double& OutZ) const
+{
+ OutPlace.Empty();OutX=OutZ=0;
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->EventPlaces||Id.IsEmpty())return false;
+ const TCHAR* Fixed=FixedPlaceOf(Id);
+ FString Want=Fixed?FString(Fixed):FString();
+ if(Want.IsEmpty()&&LeadNow.IsSet()&&LeadNow.Night==Night&&LeadNow.Kind==Id)Want=LeadNow.Place;
+ if(Want.IsEmpty())return false;
+ const FS47EventPlace* P=F->EventPlaces->Find(Want);if(!P)return false;
+ OutPlace=P->Id;OutX=P->X;OutZ=P->Z;
+ return true;
+}
+FS47Happenings::FSpot FS47Happenings::HiveSpot(const FString& Kind,double MinM) const
+{
+ FSpot S;
+ auto* F=M?M->Freeform.Get():nullptr;
+ // F10 asks with no least distance (a forced one, wanted where the player is): left as it was.
+ if(!F||!F->EventPlaces||MinM<=0||Kind.IsEmpty()||!S47Crosstalk::RealPlacesOn())return S;
+ const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ FString PlaceId;
+ for(const FS47HiveEmission& Em:S47Hive::TonightEmissions())
+  if(Em.Night==Night&&!Em.ActId.IsNone()&&Em.bBearing&&(Em.Heard==ES47HiveHeard::Caught||Em.Heard==ES47HiveHeard::Followed)&&Em.PlaceId.StartsWith(TEXT("place:"))&&Em.ActId.ToString()==Kind){PlaceId=Em.PlaceId.Mid(6);break;}
+ const FS47EventPlace* E=PlaceId.IsEmpty()?nullptr:F->EventPlaces->Find(PlaceId);
+ if(!E||(F->Director&&F->Director->MissionHolds(E->Id,Night)))return S;
+ S.Place=E->Id;S.Title=E->Title;S.X=E->X;S.Z=E->Z;S.bSet=true;
+ double Px=0,Pz=0;
+ const double Away=PlayerRoad(Px,Pz)?FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)):-1.;
+ // the player too near it: out past them by that place, as a pointed lead (LeadSpot), never past SARO
+ if(Away>=0&&Away<MinM)
+ {
+  double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+  FVector2D Out=S47Hap::LeadOut(FVector2D(Px,Pz),FVector2D(E->X,E->Z),FVector2D(SaroX,SaroZ),MinM);
+  if(!S47OpenLand::InRim(Out.X,Out.Y,50)){const FVector2D Back=S47Hap::LeadOut(FVector2D(Px,Pz),FVector2D(E->X,E->Z),FVector2D(SaroX,SaroZ),MinM,-1.);Out=S47OpenLand::InRim(Back.X,Back.Y,50)&&FVector2D::DotProduct(Back-FVector2D(SaroX,SaroZ),FVector2D(E->X-SaroX,E->Z-SaroZ))>0?Back:FVector2D(E->X,E->Z);}
+  S.X=Out.X;S.Z=Out.Y;
+ }
+ static FString SaidHive;const FString Key=FString::Printf(TEXT("%d/%s/%s"),Night,*Kind,*E->Id);
+ if(SaidHive!=Key){SaidHive=Key;UE_LOG(LogS47Happen,Display,TEXT("S47: happening %s: at the place its CROSSTALK circle gave, %s (%s), %.0f m"),*Kind,*E->Id,*E->Title,Away);}
  return S;
 }
 bool FS47Happenings::OutTonight(int32 Night,FString& Event,FString& Title,double& X,double& Z,bool& bAhead) const

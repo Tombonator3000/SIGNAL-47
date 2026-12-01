@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47Crosstalk.h"
 #include "S47TextCritic.h"
 #include "S47LoopLedger.h"
 #include "HAL/PlatformTime.h"
@@ -191,6 +192,20 @@ FString FS47FreeformSession::PulseSourceFor(const FJob& J,bool& bInOut)
  if(const FS47FieldSources::FSource* Had=FieldSources.FindFor(Night,FS47FieldSources::PulseKind)){bInOut=false;return Had->Id;}
  const ECause Cause=PulseCauseFor(Night,bFirst);
  if(bFirst&&Cause!=FS47FieldSources::CauseFromCase(Cases.Get(0)?Cases.Get(0)->Truth:2))Cases.FollowCause(0,FS47FieldSources::CaseTruthOf(Cause));
+ // HIVE-PLACES-20261201 (s47.hive.JobLeak): from week two, some nights, the extra pulse is one of tonight's acts leaking (never the first
+ // pulse, never the station's own cable): its source stands at the act's place, cause unknown (no rig, no patch), marked as the leak
+ if(!bFirst&&Cause!=ECause::Equipment)
+ {
+  FName LeakAct;int32 LeakSlot=-1;FString LeakPlace;double Lx=0,Lz=0;
+  if(CrosstalkLeakFor(Night,LeakAct,LeakSlot,LeakPlace,Lx,Lz))
+  {
+   bInOut=false;bool bLeakNew=false;
+   const FString LeakId=FieldSources.Ensure(Night,FS47FieldSources::PulseKind,LeakPlace,Lx,Lz,WorldClock,-1,&bLeakNew);
+   FieldSources.SetCause(LeakId,ECause::Unknown);FieldSources.SetSignature(LeakId,S47Crosstalk::LeakSignature(LeakAct,LeakSlot));
+   if(bLeakNew)UE_LOG(LogTemp,Display,TEXT("S47: extra pulse on %s: source %s is the hive's leak of %s (slot %d) at %s (%.0f %.0f), night %d"),*J.Id,*LeakId,*LeakAct.ToString(),LeakSlot,*LeakPlace,Lx,Lz,Night);
+   return LeakId;
+  }
+ }
  if(Cause==ECause::Unknown&&bInOut)
  {
   // the ute-avvik as it is: the night's lead, its traces, marks and lights
@@ -267,6 +282,16 @@ FString FS47FreeformSession::PulsePacketLine(const FJob& J) const
  if(!SourcesLive()||J.SourceId.IsEmpty())return FString();
  const FS47FieldSources::FSource* S=FieldSources.Find(J.SourceId);
  if(!S||S->Kind!=FS47FieldSources::PulseKind)return FString();
+ // HIVE-PLACES-20261201: the hive's leak, how it was keyed (its act's pattern), never what it is
+ {
+  FName Act;int32 Slot=-1;
+  if(S47Crosstalk::LeakOf(S->Signature,Act,Slot))
+  {
+   ES47HivePattern P=ES47HivePattern::Survey;
+   for(const FS47HiveEmission& E:S47Hive::TonightEmissions())if(E.Night==S->Night&&!E.bLure&&E.ActId==Act){P=E.Pattern;break;}
+   return S47Crosstalk::LeakPacketLine(P);
+  }
+ }
  switch(FS47FieldSources::CauseOf(S->Cause))
  {
   case FS47FieldSources::ECause::Equipment:return TEXT("OFF-BEAM BEARING: NONE GIVEN\nTHE EXTRA TICKS REACH ALL THREE ARMS IN THE SAME INSTANT, WHEREVER THE DISHES POINT.");
