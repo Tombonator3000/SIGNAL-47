@@ -24,9 +24,10 @@ namespace S47NatureLocal
 	TAutoConsoleVariable<int32> CvNature(TEXT("s47.look.Nature"), 1,
 		TEXT("NATURE-20261201: 1 one palette for the range, the mesas and the plain, their shadow on themselves and the air's own light on the far ranges (/Game/Nature, S47Nature.h); 0 exactly as before. At once, either way."),
 		ECVF_Default);
+	bool bSetDirty = true;   // s47.nature.Set was set (its callback): parsed again on the next read, not on every one
 	TAutoConsoleVariable<FString> CvSet(TEXT("s47.nature.Set"), TEXT(""),
 		TEXT("NATURE-20261201 tuning over the built-in values: \"Name=v;Name=r,g,b;R:Name=v;M:Name=v\" (R: the range only, M: the mesas only). Also PlainGain=r,g,b, PlainDusk=v, HazeGain=v, HazeTint=r,g,b, FillK=v."),
-		ECVF_Default);
+		FConsoleVariableDelegate::CreateLambda([](IConsoleVariable*) { bSetDirty = true; }), ECVF_Default);
 
 	const TCHAR* const RangePath = TEXT("/Game/Nature/M_S47_NatureRange.M_S47_NatureRange");
 	const TCHAR* const MesaPath = TEXT("/Game/Nature/M_S47_NatureMesa.M_S47_NatureMesa");
@@ -40,6 +41,17 @@ namespace S47NatureLocal
 		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;FillK=0;FillFogK=22");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
+	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
+	struct FParsed
+	{
+		FString Raw = TEXT("\x1");   // the cvar's text last parsed
+		uint32 Stamp = 0;            // bumped whenever the values change (GroundStamp)
+		TMap<FName, FValue> Values;
+		TArray<TPair<FName, FValue>> Toned[2];   // what Tone writes on the range's (0) and the mesas' (1) MID, the target's own over the shared
+		TSet<FName> Owned[2];                    // all Tone writes there, so Copy leaves those alone
+		FLinearColor PlainGain = FLinearColor::White, PlainCrust = FLinearColor::White, YardGain = FLinearColor::White, BushTint = FLinearColor::White;
+		float PlainDusk = 0, SaroOchre = 1;
+	};
 	struct FState
 	{
 		TWeakObjectPtr<AS47Web> World;
@@ -48,8 +60,11 @@ namespace S47NatureLocal
 		TStrongObjectPtr<UStaticMesh> Mesh, OldMesh;   // the sharpened range (Tools/nature/sharpen_range.py) and the one it stands in for
 		bool bTried = false, bOnRange = false, bOnMesa = false;
 		double Next = 0;
-		FString Parsed = TEXT("\x1");
-		TMap<FName, FValue> Values;
+		// the world's directional lights and height fogs, found once and kept (Light): found again on a new world, a lost one, or every 5 s
+		TWeakObjectPtr<UWorld> LightWorld;
+		TArray<TWeakObjectPtr<UDirectionalLightComponent>> Suns;
+		TArray<TWeakObjectPtr<UExponentialHeightFogComponent>> Fogs;
+		double NextScan = 0;
 		FVector SunW = FVector::UpVector;
 		FLinearColor Air = FLinearColor::Black, FogLight = FLinearColor::Black;
 		float SunE = 0;
@@ -59,41 +74,130 @@ namespace S47NatureLocal
 	FState& State() { static FState S; return S; }
 	bool CommandLineOff() { static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("S47NatureOff")); return bOff; }
 
-	void Parse(FState& S)
+	FParsed& Parsed() { static FParsed P; return P; }
+
+	// (a number as a whole: "1e-3" and "-.65" are, "abc" and "1.2x" are not)
+	bool Number(const FString& Text, float& Out)
 	{
-		const FString Want = FString(Defaults) + TEXT(";") + CvSet.GetValueOnGameThread();
-		if (Want == S.Parsed) return;
-		S.Parsed = Want;
-		S.Values.Reset();
+		const TCHAR* C = *Text;
+		if (*C == '+' || *C == '-') ++C;
+		int32 Digits = 0;
+		while (FChar::IsDigit(*C)) { ++C; ++Digits; }
+		if (*C == '.') { ++C; while (FChar::IsDigit(*C)) { ++C; ++Digits; } }
+		if (!Digits) return false;
+		if (*C == 'e' || *C == 'E')
+		{
+			++C;
+			if (*C == '+' || *C == '-') ++C;
+			if (!FChar::IsDigit(*C)) return false;
+			while (FChar::IsDigit(*C)) ++C;
+		}
+		if (*C != 0) return false;
+		Out = FCString::Atof(*Text);
+		return FMath::IsFinite(Out);
+	}
+
+	// Only when s47.nature.Set was set and its text is new: everything else reads what was parsed.
+	const FParsed& Parse()
+	{
+		FParsed& P = Parsed();
+		if (!bSetDirty) return P;
+		bSetDirty = false;
+		const FString Raw = CvSet.GetValueOnGameThread();
+		if (Raw == P.Raw) return P;
+		P.Raw = Raw;
+		++P.Stamp;
+		P.Values.Reset();
 		TArray<FString> Items;
-		Want.ParseIntoArray(Items, TEXT(";"), true);
+		(FString(Defaults) + TEXT(";") + Raw).ParseIntoArray(Items, TEXT(";"), true);
 		for (FString Item : Items)
 		{
 			Item.TrimStartAndEndInline();
+			if (Item.IsEmpty()) continue;
+			const FString Whole = Item;
 			FValue V;
 			if (Item.StartsWith(TEXT("R:"))) { V.Target = 1; Item.RightChopInline(2); }
 			else if (Item.StartsWith(TEXT("M:"))) { V.Target = 2; Item.RightChopInline(2); }
 			FString Name, Rest;
-			if (!Item.Split(TEXT("="), &Name, &Rest)) continue;
+			if (!Item.Split(TEXT("="), &Name, &Rest) || Name.TrimStartAndEnd().IsEmpty())
+			{
+				UE_LOG(LogS47Nature, Warning, TEXT("S47: nature: s47.nature.Set item '%s' left out: not Name=value"), *Whole);
+				continue;
+			}
 			TArray<FString> Parts;
 			Rest.ReplaceInline(TEXT("/"), TEXT(","));   // (r/g/b as well: -ExecCmds splits its commands at commas)
 			Rest.ParseIntoArray(Parts, TEXT(","), true);
-			if (Parts.Num() == 3) { V.bVector = true; V.V = FLinearColor(FCString::Atof(*Parts[0]), FCString::Atof(*Parts[1]), FCString::Atof(*Parts[2]), 1.f); }
-			else if (Parts.Num() == 1) V.V = FLinearColor(FCString::Atof(*Parts[0]), 0.f, 0.f, 0.f);
-			else continue;
+			if (Parts.Num() != 1 && Parts.Num() != 3)
+			{
+				UE_LOG(LogS47Nature, Warning, TEXT("S47: nature: s47.nature.Set item '%s' left out: %d values (1 or 3)"), *Whole, Parts.Num());
+				continue;
+			}
+			float F[3] = { 0, 0, 0 };
+			bool bNumbers = true;
+			for (int32 I = 0; I < Parts.Num(); ++I) bNumbers &= Number(Parts[I].TrimStartAndEnd(), F[I]);
+			if (!bNumbers)
+			{
+				UE_LOG(LogS47Nature, Warning, TEXT("S47: nature: s47.nature.Set item '%s' left out: not a number"), *Whole);
+				continue;
+			}
+			if (Parts.Num() == 3) { V.bVector = true; V.V = FLinearColor(F[0], F[1], F[2], 1.f); }
+			else V.V = FLinearColor(F[0], 0.f, 0.f, 0.f);
 			const FName Key(*(Name.TrimStartAndEnd() + (V.Target == 1 ? TEXT("@R") : V.Target == 2 ? TEXT("@M") : TEXT(""))));
-			S.Values.Add(Key, V);
+			P.Values.Add(Key, V);
 		}
+		// what Tone writes on each MID: the shared entries, the target's own over them, less what is not a material parameter
+		for (int32 T = 0; T < 2; ++T)
+		{
+			const TCHAR* Suffix = T == 0 ? TEXT("@R") : TEXT("@M");
+			TMap<FName, FValue> Mine;
+			for (const auto& Pair : P.Values) if (!Pair.Key.ToString().Contains(TEXT("@"))) Mine.Add(Pair.Key, Pair.Value);
+			for (const auto& Pair : P.Values)
+			{
+				const FString Key = Pair.Key.ToString();
+				if (Key.EndsWith(Suffix)) Mine.Add(FName(*Key.LeftChop(2)), Pair.Value);
+			}
+			P.Toned[T].Reset();
+			P.Owned[T].Reset();
+			for (const auto& Pair : Mine)
+			{
+				const FString Key = Pair.Key.ToString();
+				if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
+				P.Toned[T].Emplace(Pair.Key, Pair.Value);
+				P.Owned[T].Add(Pair.Key);
+			}
+			for (const TCHAR* Own : { TEXT("NSunL"), TEXT("NSunW"), TEXT("NHazeLight"), TEXT("NFill") }) P.Owned[T].Add(FName(Own));
+		}
+		const auto Vec = [&P](const TCHAR* Name, const FLinearColor& Or) { const FValue* V = P.Values.Find(FName(Name)); return V && V->bVector ? V->V : Or; };
+		const auto Sca = [&P](const TCHAR* Name, float Or) { const FValue* V = P.Values.Find(FName(Name)); return V ? V->V.R : Or; };
+		P.PlainGain = Vec(TEXT("PlainGain"), FLinearColor::White);
+		P.PlainCrust = Vec(TEXT("PlainCrust"), FLinearColor::White);
+		P.YardGain = Vec(TEXT("YardGain"), FLinearColor::White);
+		P.BushTint = Vec(TEXT("BushTint"), FLinearColor::White);
+		P.PlainDusk = Sca(TEXT("PlainDusk"), 0.f);
+		P.SaroOchre = Sca(TEXT("SaroOchre"), 1.f);
+		UE_LOG(LogS47Nature, Display, TEXT("S47: nature: %d values (s47.nature.Set '%s')"), P.Values.Num(), *Raw);
+		return P;
 	}
-	float Scalar(const FState& S, const TCHAR* Name, float Or)
+	float Scalar(const FParsed& P, const TCHAR* Name, float Or)
 	{
-		const FValue* V = S.Values.Find(FName(Name));
+		const FValue* V = P.Values.Find(FName(Name));
 		return V ? V->V.R : Or;
 	}
-	FLinearColor Vector(const FState& S, const TCHAR* Name, const FLinearColor& Or)
+	FLinearColor Vector(const FParsed& P, const TCHAR* Name, const FLinearColor& Or)
 	{
-		const FValue* V = S.Values.Find(FName(Name));
+		const FValue* V = P.Values.Find(FName(Name));
 		return V && V->bVector ? V->V : Or;
+	}
+	// (written only when it differs: an unchanged MID sends nothing to the render thread)
+	void SetS(UMaterialInstanceDynamic* To, FName Name, float V)
+	{
+		float Was = 0;
+		if (!To->GetScalarParameterValue(Name, Was) || FMath::Abs(Was - V) > 1e-5f) To->SetScalarParameterValue(Name, V);
+	}
+	void SetV(UMaterialInstanceDynamic* To, FName Name, const FLinearColor& V)
+	{
+		FLinearColor Was;
+		if (!To->GetVectorParameterValue(Name, Was) || !Was.Equals(V, 1e-5f)) To->SetVectorParameterValue(Name, V);
 	}
 
 	void Make(AS47Web* W, FState& S)
@@ -116,17 +220,20 @@ namespace S47NatureLocal
 		UE_LOG(LogS47Nature, Display, TEXT("S47: nature %s"), *S.Note);
 	}
 
-	// Whatever the source has set (tint, haze, gravel: everyone who tones the range's or the mesas' own MID), on ours as well.
-	void Copy(UMaterialInstanceDynamic* From, UMaterialInstanceDynamic* To)
+	// Whatever the source has set (tint, haze, gravel: everyone who tones the range's or the mesas' own MID), on ours as well; not what
+	// Tone writes there (HazeMost and the palette), which would otherwise flip between the two every time.
+	void Copy(UMaterialInstanceDynamic* From, UMaterialInstanceDynamic* To, const TSet<FName>& Owned)
 	{
 		if (!From || !To) return;
 		for (const FScalarParameterValue& P : From->ScalarParameterValues)
 		{
+			if (Owned.Contains(P.ParameterInfo.Name)) continue;
 			float Was = 0;
 			if (!To->GetScalarParameterValue(P.ParameterInfo, Was) || FMath::Abs(Was - P.ParameterValue) > 1e-5f) To->SetScalarParameterValueByInfo(P.ParameterInfo, P.ParameterValue);
 		}
 		for (const FVectorParameterValue& P : From->VectorParameterValues)
 		{
+			if (Owned.Contains(P.ParameterInfo.Name)) continue;
 			FLinearColor Was;
 			if (!To->GetVectorParameterValue(P.ParameterInfo, Was) || !Was.Equals(P.ParameterValue, 1e-5f)) To->SetVectorParameterValueByInfo(P.ParameterInfo, P.ParameterValue);
 		}
@@ -136,12 +243,26 @@ namespace S47NatureLocal
 	// air's own light, from all of them, for the haze.
 	void Light(UWorld* World, FState& S)
 	{
+		// the lights and fogs are looked for over every object only now and then; between, the ones found are read
+		const double Now = FPlatformTime::Seconds();
+		bool bScan = S.LightWorld.Get() != World || Now >= S.NextScan;
+		for (const auto& Weak : S.Suns) bScan |= !Weak.IsValid();
+		for (const auto& Weak : S.Fogs) bScan |= !Weak.IsValid();
+		if (bScan)
+		{
+			S.LightWorld = World;
+			S.NextScan = Now + 5;
+			S.Suns.Reset();
+			S.Fogs.Reset();
+			for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == World) S.Suns.Add(*It);
+			for (TObjectIterator<UExponentialHeightFogComponent> It; It; ++It) if (It->GetWorld() == World) S.Fogs.Add(*It);
+		}
 		const UDirectionalLightComponent* Best = nullptr;
 		float BestE = 0;
 		FLinearColor Air = FLinearColor::Black;
-		for (TObjectIterator<UDirectionalLightComponent> It; It; ++It)
+		for (const auto& Weak : S.Suns)
 		{
-			const UDirectionalLightComponent* D = *It;
+			const UDirectionalLightComponent* D = Weak.Get();
 			if (!D || D->GetWorld() != World || !D->IsRegistered() || !D->IsVisible() || !D->bAffectsWorld) continue;
 			const FLinearColor C = D->GetLightColor() * D->Intensity;
 			const float E = C.GetLuminance();
@@ -155,14 +276,13 @@ namespace S47NatureLocal
 		// the air's own light is the fog's: what the engine adds over the plain's distance, so the ranges and the plain go into one air
 		S.FogLight = FLinearColor::Black;
 		float Most = -1;
-		for (TObjectIterator<UExponentialHeightFogComponent> It; It; ++It)
+		for (const auto& Weak : S.Fogs)
 		{
-			const UExponentialHeightFogComponent* F = *It;
+			const UExponentialHeightFogComponent* F = Weak.Get();
 			if (!F || F->GetWorld() != World || !F->IsRegistered() || !F->IsVisible() || F->FogDensity <= Most) continue;
 			Most = F->FogDensity;
 			S.FogLight = F->FogInscatteringLuminance;
 		}
-		const double Now = FPlatformTime::Seconds();
 		if (Now >= S.NextLog)
 		{
 			S.NextLog = Now + 20;
@@ -171,49 +291,33 @@ namespace S47NatureLocal
 		}
 	}
 
-	void Tone(FState& S, UMaterialInstanceDynamic* To, int32 Target, const UStaticMeshComponent* Frame)
+	void Tone(const FState& S, const FParsed& P, UMaterialInstanceDynamic* To, int32 Target, const UStaticMeshComponent* Frame)
 	{
 		if (!To) return;
-		const TCHAR* Suffix = Target == 1 ? TEXT("@R") : TEXT("@M");
-		TMap<FName, FValue> Mine;
-		for (const auto& Pair : S.Values)
+		for (const TPair<FName, FValue>& Pair : P.Toned[Target == 1 ? 0 : 1])
 		{
-			const FString Key = Pair.Key.ToString();
-			if (Key.Contains(TEXT("@"))) { if (Key.EndsWith(Suffix)) Mine.Add(FName(*Key.LeftChop(2)), Pair.Value); }
-			else if (!Mine.Contains(Pair.Key)) Mine.Add(Pair.Key, Pair.Value);
-		}
-		// the target's own entries go over the shared ones
-		for (const auto& Pair : S.Values)
-		{
-			const FString Key = Pair.Key.ToString();
-			if (Key.EndsWith(Suffix)) Mine.Add(FName(*Key.LeftChop(2)), Pair.Value);
-		}
-		for (const auto& Pair : Mine)
-		{
-			const FString Key = Pair.Key.ToString();
-			if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
-			if (Pair.Value.bVector) To->SetVectorParameterValue(Pair.Key, Pair.Value.V);
-			else To->SetScalarParameterValue(Pair.Key, Pair.Value.V.R);
+			if (Pair.Value.bVector) SetV(To, Pair.Key, Pair.Value.V);
+			else SetS(To, Pair.Key, Pair.Value.V.R);
 		}
 		// the sun in the mesh's own axes (X is the map's u, Y its v, Z up) and in the world's
 		const FVector SunL = Frame ? Frame->GetComponentTransform().InverseTransformVectorNoScale(S.SunW).GetSafeNormal() : FVector::UpVector;
-		To->SetVectorParameterValue(TEXT("NSunL"), FLinearColor(float(SunL.X), float(SunL.Y), float(SunL.Z), 0.f));
-		To->SetVectorParameterValue(TEXT("NSunW"), FLinearColor(float(S.SunW.X), float(S.SunW.Y), float(S.SunW.Z), 0.f));
+		SetV(To, TEXT("NSunL"), FLinearColor(float(SunL.X), float(SunL.Y), float(SunL.Z), 0.f));
+		SetV(To, TEXT("NSunW"), FLinearColor(float(S.SunW.X), float(S.SunW.Y), float(S.SunW.Z), 0.f));
 		// the air's light: the fog's own inscattering (as the engine adds it over the plain), toned toward the far ranges' blue-violet
-		const FLinearColor Tint = Vector(S, TEXT("HazeTint"), FLinearColor(1.f, 1.f, 1.f));
-		const float Gain = Scalar(S, TEXT("HazeGain"), 1.f);
+		const FLinearColor Tint = Vector(P, TEXT("HazeTint"), FLinearColor(1.f, 1.f, 1.f));
+		const float Gain = Scalar(P, TEXT("HazeGain"), 1.f);
 		// the dusk's share: the sun's light under DuskE (lux of the strongest light), and not yet the night's moon under NightE
-		const float DayE = Scalar(S, TEXT("FillDayE"), 4.f), NightE = Scalar(S, TEXT("FillNightE"), .1f);
+		const float DayE = Scalar(P, TEXT("FillDayE"), 4.f), NightE = Scalar(P, TEXT("FillNightE"), .1f);
 		const float Dusk = FMath::Clamp((DayE - S.SunE) / FMath::Max(DayE * .75f, .01f), 0.f, 1.f) * FMath::Clamp((S.SunE - NightE) / FMath::Max(NightE * 4.f, .01f), 0.f, 1.f);
 		// (round 5: at dusk the far ranges stand in the afterglow's air, lighter than the land: HazeDusk more of it then)
-		const FLinearColor Air = S.FogLight * Tint * Gain * (1.f + Scalar(S, TEXT("HazeDusk"), 0.f) * Dusk);
-		To->SetVectorParameterValue(TEXT("NHazeLight"), FLinearColor(Air.R, Air.G, Air.B, 0.f));
+		const FLinearColor Air = S.FogLight * Tint * Gain * (1.f + Scalar(P, TEXT("HazeDusk"), 0.f) * Dusk);
+		SetV(To, TEXT("NHazeLight"), FLinearColor(Air.R, Air.G, Air.B, 0.f));
 		// and the sky's fill on the land itself: a share of the same light, white, on the land's own colour
-		const float FillK = Scalar(S, Target == 1 ? TEXT("FillK@R") : TEXT("FillK@M"), Scalar(S, TEXT("FillK"), .1f));
+		const float FillK = Scalar(P, Target == 1 ? TEXT("FillK@R") : TEXT("FillK@M"), Scalar(P, TEXT("FillK"), .1f));
 		// (and a share of the air's own light: at dusk the sun is gone and the sky is what lights the land)
-		const float FillFogK = Scalar(S, Target == 1 ? TEXT("FillFogK@R") : TEXT("FillFogK@M"), Scalar(S, TEXT("FillFogK"), 0.f));
+		const float FillFogK = Scalar(P, Target == 1 ? TEXT("FillFogK@R") : TEXT("FillFogK@M"), Scalar(P, TEXT("FillFogK"), 0.f));
 		const FLinearColor Fill = S.Air * (FillK / UE_PI) + S.FogLight * (FillFogK * Dusk);
-		To->SetVectorParameterValue(TEXT("NFill"), FLinearColor(Fill.R, Fill.G, Fill.B, 0.f));
+		SetV(To, TEXT("NFill"), FLinearColor(Fill.R, Fill.G, Fill.B, 0.f));
 	}
 }
 
@@ -239,6 +343,10 @@ void S47Nature::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInst
 	}
 	else if (MesaC && bMesa && MesaC->GetMaterial(0) != S.Mesa.Get()) MesaC->SetMaterial(0, S.Mesa.Get());
 	S.bOnRange = bWant && S.Range;
+	// (the light is read while on, with or without the range: SaroOchre goes by the sun's E at SARO either way)
+	const double Now = FPlatformTime::Seconds();
+	const bool bLight = On() && Now >= S.Next;
+	if (bLight) { S.Next = Now + .25; L::Light(W->GetWorld(), S); }
 	// the sharpened range's mesh in place of the old one while on (same frame, UVs and foot), the old one back when off
 	if (Range)
 	{
@@ -246,16 +354,12 @@ void S47Nature::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInst
 		if (S.bOnRange && S.Mesh && Have != S.Mesh.Get()) { S.OldMesh.Reset(Have); Range->SetStaticMesh(S.Mesh.Get()); }
 		else if (!S.bOnRange && S.OldMesh && Have == S.Mesh.Get()) Range->SetStaticMesh(S.OldMesh.Get());
 	}
-	if (!bWant) return;
-	const double Now = FPlatformTime::Seconds();
-	if (Now < S.Next) return;
-	S.Next = Now + .25;
-	L::Parse(S);
-	L::Light(W->GetWorld(), S);
-	L::Copy(RangeMid, S.Range.Get());
-	L::Copy(MesaOwn, S.Mesa.Get());
-	L::Tone(S, S.Range.Get(), 1, Range);
-	L::Tone(S, S.Mesa.Get(), 2, Range);   // (the mesas stand in the range's frame, with its transform)
+	if (!bWant || !bLight) return;
+	const L::FParsed& P = L::Parse();
+	L::Copy(RangeMid, S.Range.Get(), P.Owned[0]);
+	L::Copy(MesaOwn, S.Mesa.Get(), P.Owned[1]);
+	L::Tone(S, P, S.Range.Get(), 1, Range);
+	L::Tone(S, P, S.Mesa.Get(), 2, Range);   // (the mesas stand in the range's frame, with its transform)
 }
 
 bool S47Nature::IsNatureMesh(const UStaticMesh* Mesh)
@@ -278,53 +382,40 @@ UMaterialInstanceDynamic* S47Nature::AirSource()
 
 FLinearColor S47Nature::GroundGain(float Day)
 {
-	namespace L = S47NatureLocal;
 	if (!On()) return FLinearColor::White;
-	L::FState& S = L::State();
-	L::Parse(S);
-	const FLinearColor Gain = L::Vector(S, TEXT("PlainGain"), FLinearColor::White);
+	const S47NatureLocal::FParsed& P = S47NatureLocal::Parse();
 	// dusk: the plain dimmed most half way between day and night (Day .5), as the sky goes, not the night's own level
-	const float Dusk = L::Scalar(S, TEXT("PlainDusk"), 0.f) * 4.f * Day * (1.f - Day);
+	const float Dusk = P.PlainDusk * 4.f * Day * (1.f - Day);
 	// (negative: the dusk's ground lifted, as the sky still lights it)
-	return FMath::Lerp(FLinearColor::White, Gain, Day) * (1.f - FMath::Clamp(Dusk, -2.f, .9f));
+	return FMath::Lerp(FLinearColor::White, P.PlainGain, Day) * (1.f - FMath::Clamp(Dusk, -2.f, .9f));
 }
 
 FLinearColor S47Nature::YardGain(float Day)
 {
-	namespace L = S47NatureLocal;
 	if (!On()) return FLinearColor::White;
-	L::FState& S = L::State();
-	L::Parse(S);
-	return FMath::Lerp(FLinearColor::White, L::Vector(S, TEXT("YardGain"), FLinearColor::White), Day);
+	return FMath::Lerp(FLinearColor::White, S47NatureLocal::Parse().YardGain, Day);
 }
 
 FLinearColor S47Nature::CrustGain(float Day)
 {
-	namespace L = S47NatureLocal;
 	if (!On()) return FLinearColor::White;
-	L::FState& S = L::State();
-	L::Parse(S);
-	return FMath::Lerp(FLinearColor::White, L::Vector(S, TEXT("PlainCrust"), FLinearColor::White), Day);
+	return FMath::Lerp(FLinearColor::White, S47NatureLocal::Parse().PlainCrust, Day);
 }
 
 float S47Nature::SaroOchre()
 {
 	namespace L = S47NatureLocal;
 	if (!On()) return 1.f;
-	L::FState& S = L::State();
-	L::Parse(S);
+	const L::FParsed& P = L::Parse();
 	// by day only (round 6): at dusk the decals' own warm ochre is what keeps the yard sand and not grey (sun E: day about 11, 18:50 under 1)
-	const float Sun = FMath::Clamp((S.SunE - 1.f) / 3.f, 0.f, 1.f);
-	return FMath::Lerp(1.f, FMath::Clamp(L::Scalar(S, TEXT("SaroOchre"), 1.f), .1f, 3.f), FMath::RoundToFloat(Sun * 20.f) / 20.f);
+	const float Sun = FMath::Clamp((L::State().SunE - 1.f) / 3.f, 0.f, 1.f);
+	return FMath::Lerp(1.f, FMath::Clamp(P.SaroOchre, .1f, 3.f), FMath::RoundToFloat(Sun * 20.f) / 20.f);
 }
 
 FVector S47Nature::BushTint()
 {
-	namespace L = S47NatureLocal;
 	if (!On()) return FVector::OneVector;
-	L::FState& S = L::State();
-	L::Parse(S);
-	const FLinearColor C = L::Vector(S, TEXT("BushTint"), FLinearColor::White);
+	const FLinearColor C = S47NatureLocal::Parse().BushTint;
 	return FVector(C.R, C.G, C.B);
 }
 
@@ -336,10 +427,8 @@ uint32 S47Nature::BushStamp()
 
 uint32 S47Nature::GroundStamp()
 {
-	namespace L = S47NatureLocal;
-	L::FState& S = L::State();
-	L::Parse(S);
-	return HashCombine(GetTypeHash(On()), GetTypeHash(S.Parsed));
+	// (never 0: the callers start from 0)
+	return S47NatureLocal::Parse().Stamp * 2u + (On() ? 1u : 0u);
 }
 
 void S47Nature::Report(const AS47Web*, TArray<FString>& Lines)

@@ -370,6 +370,7 @@ namespace
 
 FS47Flora::FS47Flora(const FS47FloraSpec& InSpec) : Spec(InSpec)
 {
+	BushStamp = S47Nature::BushStamp();   // NATURE-20261201: the tint the first cells are made with, so the first Follow does not empty them again
 	Add(Spec.Blocks, Spec.Walks);
 }
 
