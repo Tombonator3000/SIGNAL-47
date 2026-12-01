@@ -448,6 +448,40 @@ namespace S47SaroHeroLocal
 	int32 FogCount() { int32 N = 0; for (const auto& P : Bowls) for (const TWeakObjectPtr<ULocalFogVolumeComponent>& F : P.Value.Wisps) if (F.IsValid()) ++N; return N; }
 	TWeakObjectPtr<AS47Web> SeenWeb;
 	FString SeenArea;
+
+	// ---- LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO») ----
+	// SARO's look under its yard heads (the shining bowl, the soft cone of glows in the air under it and the glare at the lens: rounds 6
+	// and 11) was made only for the station's own set (AS47Web::UpdateExteriorLighting calls Bowl for the site's heads alone, and Bowl
+	// draws the cone for the yard's alone, while the eye is within 260 m of SARO). Every other cobra head gets the same bowl and glows
+	// here, within LampsAllReach; no light and no fog volume, so the cost is a small bowl a head in the reach and the glows' small additive
+	// cards (eight a head, the nearest LampsAllMax heads). SARO's own set stays Bowl's alone, as before.
+	TAutoConsoleVariable<int32> CvAll(TEXT("s47.look.LampsAll"), 1,
+		TEXT("LAMPS-ALL-20261201 (Tom 1 Dec: every street lamp the look of SARO's yard heads): 1 every cobra head outside SARO's own set (Caliche's, the motel lot's, the farm road's by the highway; SARO's, the highway's by the turn-off among them, as before) has the yard heads' shining bowl and, near the eye, their soft cone of glows in the air with the glare at the lens, its near halo and glint as at SARO; 0 as before."));
+	TAutoConsoleVariable<float> CvAllReach(TEXT("s47.look.LampsAllReach"), 120.f,
+		TEXT("LAMPS-ALL-20261201: metres from the eye within which a head outside SARO has its bowl (kept 15 % beyond once shown) and its cone of glows (fading out over its last fifth); beyond it the head is as before."));
+	TAutoConsoleVariable<int32> CvAllMax(TEXT("s47.look.LampsAllMax"), 16,
+		TEXT("LAMPS-ALL-20261201: at most this many heads outside SARO, the nearest, have their cone of glows at once (eight small additive cards each)."));
+	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Others;
+	// the heads' distances this frame and the cut the last frame's gave (the nearest LampsAllMax within the reach)
+	TArray<float> AllDists;
+	float AllCut = TNumericLimits<float>::Max();
+	uint64 AllFrame = 0;
+	// each head's share of the near look now (0..1: its fade at the reach's edge), for its halo (HeadHaloAt)
+	TMap<TWeakObjectPtr<const UStaticMeshComponent>, float> AllNear;
+	double PrunedAt = -100;
+	// the bowls and cards of heads gone (destroyed, or built again): hidden and destroyed, their keys let go
+	void PruneOthers()
+	{
+		for (auto It = Others.CreateIterator(); It; ++It) if (!It->Key.IsValid())
+		{
+			for (const TWeakObjectPtr<UStaticMeshComponent>& M : It->Value.Glows) if (UStaticMeshComponent* P = M.Get()) P->SetVisibility(false);
+			if (UStaticMeshComponent* C = It->Value.Comp.Get()) { C->SetVisibility(false); C->DestroyComponent(); }
+			It->Value.Drop();
+			It.RemoveCurrent();
+		}
+		for (auto It = AllNear.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+	}
+	bool AllWanted() { return CvAll.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
 }
 namespace SSH = S47SaroHeroLocal;
 
@@ -642,9 +676,10 @@ namespace S47SaroHeroLocal
 	// lights are: soft additive glows (M_WebGlow) turned to the eye, one at the bowl (the lens's glare) and seven under it, each wider
 	// and fainter than the last, so the lamp's light in the air is a gradient with no edge. Feed: the lamp's feed 0..1 (0: out).
 	constexpr int32 GlowParts = 8;
-	void StepAir11(AS47Web* W, FBowl& B, const USpotLightComponent* L, const FVector& At, float Feed, bool bLane, const FS47SaroHero::FTable& T)
+	// (LAMPS-ALL-20261201: NearShare is the eye's nearness share, SARO's NearK for its own heads, a head's own fade for the others)
+	void StepAir11(AS47Web* W, FBowl& B, const USpotLightComponent* L, const FVector& At, float Feed, bool bLane, const FS47SaroHero::FTable& T, float NearShare)
 	{
-		const float Level = Feed * FS47SaroHero::Amount() * NearK * FMath::Max(NightK, DuskK);
+		const float Level = Feed * FS47SaroHero::Amount() * NearShare * FMath::Max(NightK, DuskK);
 		const float Glare = Level * FMath::Max(0.f, T.LensGlare), Cone = Level * FMath::Max(0.f, T.GlowCone) * (bLane ? 1.f : FMath::Clamp(T.AirBack, 0.f, 2.f));
 		const bool bShow = Glare > .0005f || Cone > .0005f;
 		if (!bShow)
@@ -815,7 +850,10 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 			It.RemoveCurrent();
 		}
 		for (auto It = SSH::Built.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		SSH::PruneOthers(); // (LAMPS-ALL-20261201: the other heads' bowls and glows the same way)
 	}
+	// LAMPS-ALL-20261201: a head built again within the area (its old one destroyed) leaves no bowl or cards behind: looked over every 2 s
+	if (const double NowS = FPlatformTime::Seconds(); NowS - SSH::PrunedAt >= 2.0 || NowS < SSH::PrunedAt) { SSH::PrunedAt = NowS; SSH::PruneOthers(); }
 	const S47Weather::FLive& L = S47Weather::Live();
 	SSH::WetK = FMath::Max(L.bOn ? float(FMath::Clamp(L.Wet, 0.0, 1.0)) : 0.f, ForcedWet());
 	// the yard's air from close by while the pockets are drawn (the engine's 10 m would keep the pocket one stands in away)
@@ -1003,6 +1041,108 @@ float FS47SaroHero::HeadHalo() { return FMath::Lerp(1.f, FMath::Clamp(Table().He
 float FS47SaroHero::HeadHaloSize() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHaloSize, .2f, 3.f), Amount() * SSH::NearK); }
 float FS47SaroHero::HeadGlint() { return Table().HeadLens > 1.f ? 1.f - Amount() : 1.f; }
 
+// LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): the other cobra heads as SARO's yard heads
+bool FS47SaroHero::AllOn() { return SSH::AllWanted(); }
+float FS47SaroHero::HeadHaloAt(const UStaticMeshComponent* Head)
+{
+	const float* Share = Head ? SSH::AllNear.Find(TWeakObjectPtr<const UStaticMeshComponent>(Head)) : nullptr;
+	if (!Share || !SSH::AllWanted()) return HeadHalo();
+	return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHalo, 0.f, 30.f), Amount() * FMath::Max(SSH::NearK, FMath::Clamp(*Share, 0.f, 1.f)));
+}
+float FS47SaroHero::HeadHaloSizeAt(const UStaticMeshComponent* Head)
+{
+	const float* Share = Head ? SSH::AllNear.Find(TWeakObjectPtr<const UStaticMeshComponent>(Head)) : nullptr;
+	if (!Share || !SSH::AllWanted()) return HeadHaloSize();
+	return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHaloSize, .2f, 3.f), Amount() * FMath::Max(SSH::NearK, FMath::Clamp(*Share, 0.f, 1.f)));
+}
+bool FS47SaroHero::BowlShown(const UStaticMeshComponent* Head)
+{
+	const SSH::FBowl* B = Head ? SSH::Others.Find(TWeakObjectPtr<UStaticMeshComponent>(const_cast<UStaticMeshComponent*>(Head))) : nullptr;
+	const UStaticMeshComponent* C = B ? B->Comp.Get() : nullptr;
+	return C && C->IsVisible() && SSH::AllWanted();
+}
+void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K)
+{
+	if (!W || !Head) return;
+	// (SARO's own heads are Bowl's alone, as before: the caller leaves SARO's set out, and a head Bowl has is never given a second bowl)
+	if (SSH::Bowls.Contains(Head)) return;
+	const bool bWant = SSH::AllWanted();
+	const float Reach = FMath::Max(10.f, SSH::CvAllReach.GetValueOnGameThread());
+	const float Dist = float(FVector::Dist(SSH::EyeAt, Head->GetComponentLocation()) / 100.0);
+	SSH::FBowl* B = SSH::Others.Find(Head);
+	if (!B)
+	{
+		// (made only for a lit head within the reach: the bowls' draws are capped with the cones')
+		if (!bWant || !(K > 0) || Dist > Reach || SSH::bBowlMissing) return;
+		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+		UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
+		if (!Sphere || !Unlit) { SSH::bBowlMissing = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: lamps all: the sphere or the unlit material did not load")); return; }
+		B = &SSH::Others.Add(Head);
+		// the bowl as Bowl makes it for SARO's heads (no streak, no pool, no air lights: those are the yard's own)
+		UStaticMeshComponent* Shell = NewObject<UStaticMeshComponent>(W);
+		Shell->SetMobility(EComponentMobility::Movable); Shell->SetStaticMesh(Sphere);
+		UMaterialInstanceDynamic* Glass = UMaterialInstanceDynamic::Create(Unlit, Shell);
+		Shell->SetMaterial(0, Glass);
+		Shell->SetupAttachment(Head);
+		Shell->SetCollisionEnabled(ECollisionEnabled::NoCollision); Shell->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Shell->SetCastShadow(false); Shell->bAffectDistanceFieldLighting = false;
+		Shell->SetVisibility(false); Shell->RegisterComponent();
+		B->Comp = Shell; B->Mid = Glass;
+		if (SSH::Others.Num() == 1) UE_LOG(LogS47SaroHero, Display, TEXT("S47: lamps all: the yard heads' look on the other cobra heads (first %s; bowl and cone within %.0f m, cone on at most %d)"), *Head->GetName(), SSH::CvAllReach.GetValueOnGameThread(), SSH::CvAllMax.GetValueOnGameThread());
+	}
+	const FTable T = Table();
+	// the bowl: shining with the lamp's feed within the reach (a shown one kept to 15 % beyond it, so it does not flicker at the edge;
+	// beyond, the head is as before, its glint back)
+	UStaticMeshComponent* C = B->Comp.Get();
+	UMaterialInstanceDynamic* D = B->Mid.Get();
+	if (C && D)
+	{
+		const bool bNear = Dist <= Reach * (C->IsVisible() ? 1.15f : 1.f);
+		const float Level = bWant && bNear && Head->IsVisible() ? FMath::Max(0.f, K) * Amount() * FMath::Max(0.f, T.HeadBowl) : 0.f;
+		const bool bShow = Level > .001f;
+		if (C->IsVisible() != bShow) C->SetVisibility(bShow);
+		if (bShow)
+		{
+			const float Shape = T.HeadBowlSize * 10 + T.HeadBowlDrop;
+			if (Shape != B->Shape)
+			{
+				B->Shape = Shape;
+				const float S = FMath::Clamp(T.HeadBowlSize, .5f, 2.f);
+				C->SetRelativeLocation(S47Three::ToUE(FVector(.42, -.075 - .09 * (FMath::Clamp(T.HeadBowlDrop, 0.f, 2.f) - 1.f) * .5, 0)));
+				C->SetRelativeScale3D(FVector(.50f * S, .28f * S, .18f * S * FMath::Clamp(T.HeadBowlDrop, .2f, 2.f)));
+			}
+			const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
+			const FLinearColor Tone = Peak > 1e-4f ? FLinearColor(Colour.R / Peak, Colour.G / Peak, Colour.B / Peak) : FLinearColor(1.f, .376f, .084f);
+			const FLinearColor Frost(FMath::Lerp(Tone.R, 1.f, .18f), FMath::Lerp(Tone.G, 1.f, .18f), FMath::Lerp(Tone.B, 1.f, .18f));
+			if (FMath::Abs(Level - B->Level) > .01f * FMath::Max(1.f, Level) || !Frost.Equals(B->Colour, .002f))
+			{
+				B->Level = Level; B->Colour = Frost;
+				D->SetVectorParameterValue(TEXT("Color"), Frost);
+				D->SetScalarParameterValue(TEXT("Brightness"), Level);
+			}
+		}
+		else B->Level = 0;
+	}
+	// the cone of glows: the nearest LampsAllMax heads within LampsAllReach (the cut from the frame before; a head that has its
+	// cone keeps it 5 % further, so two heads near the cut do not trade it every frame)
+	if (SSH::AllFrame != GFrameCounter)
+	{
+		SSH::AllFrame = GFrameCounter;
+		const int32 MaxHeads = FMath::Clamp(SSH::CvAllMax.GetValueOnGameThread(), 0, 64);
+		SSH::AllDists.Sort();
+		SSH::AllCut = MaxHeads <= 0 ? -1.f : SSH::AllDists.Num() > MaxHeads ? SSH::AllDists[MaxHeads - 1] : TNumericLimits<float>::Max();
+		SSH::AllDists.Reset();
+	}
+	const bool bLit = bWant && L && K > 0 && Head->IsVisible() && C && C->IsVisible();
+	if (bLit && Dist < Reach) SSH::AllDists.Add(Dist);
+	const TWeakObjectPtr<const UStaticMeshComponent> Key(Head);
+	const bool bHad = SSH::AllNear.Contains(Key);
+	const bool bIn = SSH::AllCut >= TNumericLimits<float>::Max() || Dist <= SSH::AllCut * (bHad ? 1.05f : 1.f);
+	const float NearShare = bLit && bIn ? 1.f - float(SSH::Smooth(Reach * .8, Reach, Dist)) : 0.f;
+	if (NearShare > 0) SSH::AllNear.FindOrAdd(Key) = NearShare; else if (bHad) SSH::AllNear.Remove(Key);
+	if (L && C) SSH::StepAir11(W, *B, L, C->GetComponentLocation(), NearShare > 0 ? FMath::Clamp(K, 0.f, 1.f) : 0.f, true, T, NearShare);
+}
+
 void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K)
 {
 	if (!W || !Head) return;
@@ -1082,7 +1222,7 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		const float Lamp = L && Head->IsVisible() && K > 0 ? L->Intensity * Untrim * On : 0.f;
 		// round 10: the cone's wisps, skirt and motes, and the pool it lands in (the bowl's own place: the lamp's light leaves from there)
 		if (L && B->Comp.IsValid()) SSH::StepAir10(W, *B, L, B->Comp->GetComponentLocation(), Lamp, L && Head->IsVisible() && K > 0 ? L->Intensity * On : 0.f, bLane, TA);
-		if (L && B->Comp.IsValid()) SSH::StepAir11(W, *B, L, B->Comp->GetComponentLocation(), Head->IsVisible() && Lamp > .01f ? FMath::Clamp(K, 0.f, 1.f) : 0.f, bLane, TA);
+		if (L && B->Comp.IsValid()) SSH::StepAir11(W, *B, L, B->Comp->GetComponentLocation(), Head->IsVisible() && Lamp > .01f ? FMath::Clamp(K, 0.f, 1.f) : 0.f, bLane, TA, SSH::NearK);
 		if (USpotLightComponent* A = B->Air.Get())
 		{
 			const float Air = FMath::Clamp(TA.AirCone, 0.f, 40.f) * (bLane ? 1.f : FMath::Clamp(TA.AirBack, 0.f, 8.f)) * (1.f - FMath::Clamp(TA.AirConeTrim, 0.f, 1.f)) * (1.f - FMath::Clamp(TA.AirSoft, 0.f, 1.f));
