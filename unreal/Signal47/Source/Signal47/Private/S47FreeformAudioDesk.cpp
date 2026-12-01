@@ -65,7 +65,7 @@ bool FS47FreeformAudioDesk::Ready()const
 bool FS47FreeformAudioDesk::Powered()const
 {
  if(!Ready())return false;
- return M->IsFreeform()?(!M->Freeform->PowerFault()||(M->Freeform->Field&&M->Freeform->Field->HasBackupPower())):M->Story&&M->Story->BankIn()&&!M->Story->FeederOutage();
+ return M->IsFreeform()?(!M->Freeform->PowerFault()||(M->Freeform->Field&&M->Freeform->Field->HasBackupPower())):M->Story&&M->Story->BankIn(); // (STORY-OUT 28: the Story feeder outage went)
 }
 bool FS47FreeformAudioDesk::ListeningPosition()const
 {

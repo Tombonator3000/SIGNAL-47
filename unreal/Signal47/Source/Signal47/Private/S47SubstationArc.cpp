@@ -419,7 +419,7 @@ void FS47Substation::StepFault(double Dt)
 {
  const bool Free=M&&M->IsFreeform();
  const bool Isolated=Free&&M->Freeform&&M->Freeform->Field&&M->Freeform->Field->FeederIsolated();
- const bool Fault=Free?(M->Freeform&&M->Freeform->PowerFault()):(M&&M->Story&&M->Story->FeederFaultVisible());
+ const bool Fault=Free&&M->Freeform&&M->Freeform->PowerFault(); // (STORY-OUT 28: the Story feeder outage's FeederFaultVisible went)
  const bool Energized=!Isolated;
  const UWorld* World=M&&M->Web?M->Web->GetWorld():nullptr;
  const bool Held=!M||M->bPausedByMenu||M->ModalOpen()||(!Free&&M->Story&&M->Story->IsCinematic())||(World&&World->IsPaused());
