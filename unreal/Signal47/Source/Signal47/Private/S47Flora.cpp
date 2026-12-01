@@ -4,6 +4,7 @@
 #include "Algo/StableSort.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -865,6 +866,15 @@ void FS47Flora::Follow(const FVector& CamPos, bool bLow)
 	{
 		const uint32 Bush = S47Nature::BushStamp();
 		if (Bush != BushStamp) { BushStamp = Bush; Cells.Empty(); Next = FNext(); bPending = false; bDirty = true; }
+		// (round 8: and its atlas, dusty olive-grey while on; the material's own back when off)
+		if (UMaterialInstanceDynamic* D = Layers.IsValidIndex(CREOSOTE_KI) ? Layers[CREOSOTE_KI].PartMid.Get() : nullptr)
+		{
+			UTexture* Want = S47Nature::CreosoteMap();
+			if (!Want && D->Parent) D->Parent->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Map")), Want);
+			UTexture* Have = nullptr;
+			D->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Map")), Have);
+			if (Want && Want != Have) D->SetTextureParameterValue(TEXT("Map"), Want);
+		}
 	}
 	// MEGAPLANTS-20261123 (s47.look.Megaplants): Tom's greasewood among Freeform's creosote, in the patches in the road's terms only (the
 	// road's and SARO's: the playa and the arroyo are road-local), not in Low. Switched either way, the meshes are filled again at once.
