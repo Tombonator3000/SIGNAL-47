@@ -9,6 +9,7 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47StreetLamps.h"
+#include "S47SaroHero.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Weather.h"
@@ -253,6 +254,7 @@ namespace
   for(const FPart& P:S.YardParts)Show(P.C.Get(),false);
   Dark(S.BarnLight.Get());Dark(S.YardLight.Get());Dark(S.HouseLight.Get());
   if(S.YardGlow)S47StreetLamps::Shine(S.YardGlow,FLinearColor::Black);
+  if(UStaticMeshComponent* YardHead=S.YardGlow.Head.Get())FS47SaroHero::StreetHead(nullptr,YardHead,S.YardLight.Get(),FLinearColor::Black,0.f); // (LAMPS-ALL2-20261201: out with it)
   // The sprite as S47FarmWorld leaves it: lit at night (18:45 to 06:15) in Freeform, as exported elsewhere.
   if(S.bGlowTouched&&S.Web.IsValid())
   {
@@ -431,6 +433,8 @@ namespace S47FarmLights
    const bool bNear=Away(At)<500;
    for(const FPart& P:S.YardParts)Show(P.C.Get(),bNear);
    if(S.YardGlow)S47StreetLamps::Shine(S.YardGlow,bNear&&K>0?Colour*float(6.*K):FLinearColor::Black);
+   // LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the cobra head the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
+   if(UStaticMeshComponent* YardHead=S.YardGlow.Head.Get())FS47SaroHero::StreetHead(nullptr,YardHead,S.YardLight.Get(),Colour,bNear&&K>0?float(K):0.f);
    if(auto* D=S.YardLensBox.Get())
    {
     D->SetScalarParameterValue(TEXT("EmissivePower"),float(2.4*K));D->SetVectorParameterValue(TEXT("Emissive"),K>0?Colour:FLinearColor::Black);

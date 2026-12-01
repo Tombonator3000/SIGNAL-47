@@ -911,7 +911,7 @@ bool FieldHead(AS47Web* W, double X, double Z, FVector& Spot, FVector& Aim)
  return true;
 }
 
-bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light)
+bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light, float Feed)
 {
  FLamp* L = FieldLampAt(W, X, Z);
  if (!L || !L->Glow) return false;
@@ -920,6 +920,11 @@ bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, US
  // lit exactly when its spot is (MeasureGlow): at the very foot of a feed's ramp a spot that is on keeps the bowl just lit
  if (Light && Light->GetVisibleFlag() && Light->Intensity > 0 && Peak(E) <= Dark * 2) E = Sodium() * (Dark * 4);
  Shine(L->Glow, E);
+ // LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the array field's heads the yard heads' bowl and cone of glows
+ // (s47.look.LampsAll and s47.look.LampsAllSaroSet; 0 as before). Its feed the flood's own (S47Lighting), or from the lens's value
+ // (six times the feed) when none is given; none while its spot is out.
+ const float HeadK = Light && Light->GetVisibleFlag() && Light->Intensity > 0 ? FMath::Clamp(Feed >= 0.f ? Feed : Peak(Emissive) / 6.f, 0.f, 1.f) : 0.f;
+ if (UStaticMeshComponent* H = L->Head.Get()) FS47SaroHero::StreetHead(W, H, Light, Emissive, HeadK, true);
  return true;
 }
 

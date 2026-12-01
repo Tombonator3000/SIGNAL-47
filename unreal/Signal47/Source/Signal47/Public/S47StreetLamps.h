@@ -92,7 +92,8 @@ namespace S47StreetLamps
  SIGNAL47_API bool FieldHead(AS47Web* W, double X, double Z, FVector& Spot, FVector& Aim);
  // That lamp's lens and halo lit so (linear; black: dark), and the spot that lights from it (for MeasureGlow). Call it each frame,
  // lit or dark (the halo keeps its size far off). False: no head there.
- SIGNAL47_API bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light);
+ // LAMPS-ALL2-20261201: Feed, the flood's feed 0..1 for its bowl and cone (-1: taken from Emissive, six times the feed).
+ SIGNAL47_API bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light, float Feed = -1.f);
  // The field's lamps: no old post left in the pole batch, no old glow over a post's top, and every lamp a head with a lens, a halo
  // and its spot inside the head under the bowl. Lines: a summary first, a line a lamp. Returns how many are wrong.
  SIGNAL47_API int32 MeasureField(AS47Web* W, TArray<FString>& Lines);

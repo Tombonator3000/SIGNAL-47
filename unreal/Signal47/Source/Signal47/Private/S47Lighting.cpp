@@ -291,7 +291,7 @@ void AS47Web::UpdateArrayLighting()
 		const float Feed = bArea && K > 0.001f && (bGlow || bRed) ? K * (bRed ? 1.f : FMath::Max3(GlowColor.R, GlowColor.G, GlowColor.B)) : 0.f;
 		if (!bOn)
 		{
-			if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, (C / ColorGain) * (6.f * Feed), L);
+			if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, (C / ColorGain) * (6.f * Feed), L, Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
 			continue;
 		}
 		L->SetWorldRotation(S47Three::DirToUE((bHead ? Aim : DishBowlTarget(*this, P.Dish)) - P.At).Rotation());
@@ -299,7 +299,7 @@ void AS47Web::UpdateArrayLighting()
 		L->SetIntensity(480.f * K * ColorGain * (bRed ? 1.f : FMath::Max3(GlowColor.R, GlowColor.G, GlowColor.B)));
 		// (a head keeps the exterior lamps' shadow reach, critics round 8: drawn within 110 m, dropped past 130 m)
 		L->SetCastShadows(Graphics.Shadows > 0 && (LightingQuality > 0 || Dist < 37.f) && (!bHead || (L->CastShadows ? Dist < 130.f : Dist < 110.f)));
-		if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, (C / ColorGain) * (6.f * Feed), L);
+		if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, (C / ColorGain) * (6.f * Feed), L, Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
 	}
 }
 
@@ -783,7 +783,7 @@ void AS47Web::SyncFloodLights()
 			if (!bHead) return;
 			const float ColorGain = FMath::Max(1.f, FMath::Max3(C.R, C.G, C.B));
 			const float Feed = bFed ? DayMask * (V.A / ArrayWidths[P.Slot]) * (F.Scale / 0.07f) : 0.f;
-			S47StreetLamps::ShineField(this, Pos.X, Pos.Z, (C / ColorGain) * (6.f * Feed), Cast<USpotLightComponent>(L));
+			S47StreetLamps::ShineField(this, Pos.X, Pos.Z, (C / ColorGain) * (6.f * Feed), Cast<USpotLightComponent>(L), Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
 		};
 		if (!bOn) { ShineHead(); continue; }
 		P.Reach = FMath::Max(P.Reach, V.A);
