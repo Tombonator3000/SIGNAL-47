@@ -31,6 +31,7 @@ namespace
  double GPhotoHand=0; // the hand at the shutter, smoothed (NoteHand)
  TAutoConsoleVariable<int32> CvUnseenGrade(TEXT("s47.photo.UnseenGrade"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a frame of a subject within 30 m that was not watching or coming grades 2 points higher, and watching counts 0 and coming 1: the close frame nobody noticed grades best; 0 the grade's points as before."));
  TAutoConsoleVariable<int32> CvFlashClose(TEXT("s47.photo.FlashClose"),1,TEXT("Photographs (PHOTO-SNEAK-20261130): 1 a flash frame of a subject within the flash's 16 m grades at least CLOSE (the flash still gives the player away and starts the hunt); 0 as before."));
+ TAutoConsoleVariable<int32> CvCattleRig2(TEXT("s47.events.CattleRig2"),1,TEXT("PLAY-1126-08: 1 the drive-out's rig is a real pickup (the 1966 C10) and the farm's stock trailer, a driver at the wheel in his cab lamp, cattle heard and kicking in the trailer, the engine idling; it waits until the player is near with it in sight (260 m) or close (60 m) and then backs 14 m in two pulls over 48 s, the reverse lamps lit until 20 s after; 0 the old rig of basic shapes, backing from 700 m as before."));
  TAutoConsoleVariable<int32> CvDriveOut(TEXT("s47.photo.DriveOut"),1,TEXT("Night: 1 once in four nights from night 3, two lights backing a stock trailer to a far gate, called in on the CB or by Dale: a circle on the map, harmless, a photo chance; 0 none."));
 
  // The mended branches' ladder (FS47Places::SpreadFor 0 to 4), widest first.
@@ -47,6 +48,7 @@ bool Coherence(){return CvCoherence.GetValueOnAnyThread()!=0;}
 bool PayAtPickup(){return CvPayAtPickup.GetValueOnAnyThread()!=0;}
 bool NarrowAfterMiss(){return CvNarrowAfterMiss.GetValueOnAnyThread()!=0;}
 bool DriveOut(){return CvDriveOut.GetValueOnAnyThread()!=0;}
+bool CattleRig2(){return CvCattleRig2.GetValueOnAnyThread()!=0;}
 
 // ---------------------------------------------------------------- (a)
 const TArray<FString>& Landmarks()
@@ -184,20 +186,35 @@ int32 NightOfBlock(int32 Seed,int32 Night)
 }
 bool Tonight(int32 Seed,int32 Night){return Night>=FromNight&&NightOfBlock(Seed,Night)==Night;}
 double CallHour(int32 Seed,int32 Night){return CallFrom+double(FS47NightRhythm::Roll(Seed,Night,0x44524f43u))*(CallTo-CallFrom);}
-double BackOffset(double Age)
+double BackOffsetFor(double Age,double Secs,double Metres)
 {
- if(!FMath::IsFinite(Age)||Age<=0)return BackM;
- if(Age>=BackS)return 0.;
+ if(!FMath::IsFinite(Age)||Age<=0||!(Secs>0))return Metres;
+ if(Age>=Secs)return 0.;
  // two pulls: most of it in the first, a stop, then the last of it
- const double T=Age/BackS;
+ const double T=Age/Secs;
  const double First=FMath::SmoothStep(0.,.45,T)*.6,Second=FMath::SmoothStep(.6,1.,T)*.4;
- return FMath::Max(0.,BackM*(1.-First-Second));
+ return FMath::Max(0.,Metres*(1.-First-Second));
 }
-bool Backing(double Age)
+bool BackingFor(double Age,double Secs)
 {
- if(!FMath::IsFinite(Age)||Age<0||Age>=BackS)return false;
- const double T=Age/BackS;
+ if(!FMath::IsFinite(Age)||Age<0||!(Secs>0)||Age>=Secs)return false;
+ const double T=Age/Secs;
  return T<.45||T>=.6;
+}
+double BackOffset(double Age){return BackOffsetFor(Age,BackS,BackM);}
+bool Backing(double Age){return BackingFor(Age,BackS);}
+bool BackStarts(bool bRig2,double Away,bool bSight,double NearFor)
+{
+ if(!FMath::IsFinite(Away)||Away<0)return false;
+ if(!bRig2)return Away<ApproachM;
+ return Away<Rig2CloseM||(Away<Rig2StartM&&(bSight||(FMath::IsFinite(NearFor)&&NearFor>=Rig2WaitS)));
+}
+bool ReverseLit(double Age){return FMath::IsFinite(Age)&&Age>=0&&Age<Rig2BackS+Rig2HoldS;}
+bool Jolt(double WasAge,double Age,double Secs)
+{
+ if(!FMath::IsFinite(WasAge)||!FMath::IsFinite(Age)||!(Secs>0)||Age<=WasAge)return false;
+ for(const double T:{0.,.45,.6,1.}){const double At=T*Secs;if(WasAge<At&&Age>=At)return true;}
+ return false;
 }
 TArray<FString> CbLines(const FString& Place)
 {
@@ -410,6 +427,25 @@ bool SelfTest(TArray<FString>& Lines)
   bool bMono=BackOffset(0)==BackM&&BackOffset(BackS)==0&&BackOffset(-1)==BackM;double Was=BackM;
   for(double A=0;A<=BackS;A+=.5){const double O=BackOffset(A);bMono&=O<=Was+1e-9&&O>=0;Was=O;}
   Check(bMono&&Backing(1)&&!Backing(BackS*.5)&&Backing(BackS*.8)&&!Backing(BackS+1),TEXT("(d) it backs the last metres to the gate in two pulls with a stop between, never forward"));
+  { // PLAY-1126-08 (s47.events.CattleRig2): it waits for the player, and backs long enough to be watched
+   double NotANumber=-1;NotANumber=FMath::Sqrt(NotANumber);
+   Check(!BackStarts(true,ApproachM-1,false)&&!BackStarts(true,Rig2StartM-1,false)&&BackStarts(true,Rig2StartM-1,true)&&!BackStarts(true,Rig2StartM+1,true)
+    &&BackStarts(true,Rig2CloseM-1,false)&&!BackStarts(true,-1,true)&&!BackStarts(true,NotANumber,true)&&BackStarts(false,ApproachM-1,false)&&!BackStarts(false,ApproachM+1,true),
+    TEXT("(d2) the new rig starts backing only near with it in sight, or close whatever way the player looks; never from an unknown distance; the old one from 700 m as before"));
+   Check(BackStarts(true,59.,false)&&!BackStarts(true,61.,false)&&BackStarts(true,59.,false,0)&&!BackStarts(true,200.,false,Rig2WaitS-1)&&BackStarts(true,200.,false,Rig2WaitS)
+    &&!BackStarts(true,Rig2StartM+1,false,Rig2WaitS*10)&&!BackStarts(true,200.,false,NotANumber)&&BackStarts(false,200.,false,0)&&Rig2WaitS>=240&&Rig2WaitS<=420,
+    TEXT("(d2) within 60 m it starts unseen; a player near it for five minutes without ever seeing it sets it going too, never from further than 260 m"));
+   bool bMono2=BackOffsetFor(0,Rig2BackS,Rig2BackM)==Rig2BackM&&BackOffsetFor(Rig2BackS,Rig2BackS,Rig2BackM)==0;double Was2=Rig2BackM;
+   for(double A=0;A<=Rig2BackS;A+=.25){const double O=BackOffsetFor(A,Rig2BackS,Rig2BackM);bMono2&=O<=Was2+1e-9&&O>=0;Was2=O;}
+   // the old rig against its own numbers as they stood before (75 s, 7 m, 8.4 m from the gate, from 700 m; the stop from .45 to .6)
+   const bool bOldSame=BackS==75.&&BackM==7.&&RestM==8.4&&ApproachM==700.&&BackOffset(-1)==7.&&BackOffset(0)==7.&&FMath::IsNearlyEqual(BackOffset(33.75),2.8,1e-9)
+    &&FMath::IsNearlyEqual(BackOffset(45.),2.8,1e-9)&&BackOffset(75.)==0.&&Backing(33.7)&&!Backing(33.8)&&!Backing(44.9)&&Backing(45.)&&!Backing(75.);
+   Check(bMono2&&bOldSame&&BackOffsetFor(Rig2BackS*.5,Rig2BackS,Rig2BackM)>0&&BackOffsetFor(Rig2BackS*.5,Rig2BackS,Rig2BackM)<Rig2BackM*.5&&Rig2BackS>=40&&Rig2BackM>=BackM,
+    TEXT("(d2) the new rig backs its 14 m in two pulls over at least 40 s, never forward; the old rig's measures unchanged"));
+   int32 Jolts=0;double WasJ=-1;for(double A=0;A<=Rig2BackS+5;A+=.1){Jolts+=Jolt(WasJ,A,Rig2BackS)?1:0;WasJ=A;}
+   Check(Jolts==4&&!Jolt(5,5,Rig2BackS)&&!Jolt(6,5,Rig2BackS)&&Jolt(-1,0,Rig2BackS)&&ReverseLit(0)&&ReverseLit(Rig2BackS*.5)&&ReverseLit(Rig2BackS+Rig2HoldS-.1)&&!ReverseLit(Rig2BackS+Rig2HoldS)&&!ReverseLit(-1),
+    TEXT("(d2) four jolts (each pull starting and stopping), the reverse lamps lit from the first pull through the stop until 20 s after the last"));
+  }
   const FString All=FString::Join(CbLines(TEXT("the windmill")),TEXT(" "))+DaleLine(TEXT("the windmill"))+CallNote(TEXT("23:10"),TEXT("the windmill"))+Record(TEXT("23:40"),TEXT("the windmill"),true)+NowRow(TEXT("a mile north of SARO"))+MapSaid(TEXT("M"));
   const FString Low=All.ToLower();
   Check(!Low.Contains(TEXT("47"))&&!Low.Contains(TEXT("taken"))&&!Low.Contains(TEXT("alien"))&&!Low.Contains(TEXT("ufo"))&&!Low.Contains(TEXT("nobody in it"))&&All.Contains(TEXT("the windmill"))
