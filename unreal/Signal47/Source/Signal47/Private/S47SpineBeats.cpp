@@ -7,6 +7,8 @@
 // TOM-1127-22, slice 2's rest: see the header.
 static TAutoConsoleVariable<int32> CVarSpineWeeks24b(TEXT("s47.spine.Weeks24b"),1,TEXT("TOM-1127-22 (night spine, slice 2's rest; with s47.spine.Weeks24 and s47.story.NightSpine): 1 night 10's low lights come over the dishes from 20:30 once the player is at SARO, and seeing the player near they report: figure_near is planned from 23:00 where the player is (the rhythm still asks); night 19 from 00:30 the lights come with one over the truck in the yard, and from 02:50 1420 drowns in a carrier and the walkie opens on nobody; night 21 from 21:00 the lights work over the flat-top rock west of town while the player is in town, and the attendant stops to watch them (text, no voice); night 25 from 15:00 the desk at OPS has been tidied by someone, two strips ringed at the same minute, before the big night's round 3. Each waits for the player, has a row on TONIGHT/NOW, and missed is pencilled missed on the map with a slip the next morning. 0 = as before."),ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarSpineHoldPlace(TEXT("s47.spine.HoldPlace"),1,TEXT("Integration review 1 Dec: 1 the place a spine beat holds tonight (night 21: the flat-top rock, where the Director's farm_lights works from 21:00) is kept out of the cattle rig drive-out's draw and the hive's land places that night, and the drive-out's call waits while the Director has something on the ground. 0 = as before."),ECVF_Default);
+
 namespace S47Hap
 {
  bool Clean(const FString& Text);
@@ -75,6 +77,14 @@ S47SpineBeats::FState S47SpineBeats::Load(const S47J::FObj& O)
 bool S47SpineBeats::Live(bool bOn,const FBeat& B,int32 Night,bool bRowScheduled,bool bBigLive)
 {
  return bOn&&B.Night>0&&Night==B.Night&&(!B.bNeedsRow||bRowScheduled)&&!bBigLive;
+}
+bool S47SpineBeats::HoldPlaceOn(){return CVarSpineHoldPlace.GetValueOnAnyThread()!=0;}
+TArray<FString> S47SpineBeats::PlacesTonight(bool bOn,const FState& S,int32 Night,bool bRowScheduled,bool bBigLive)
+{
+ TArray<FString> Out;
+ for(const FBeat& B:All())
+  if(B.Place&&*B.Place&&!S.IsMissed(B.Beat)&&Live(bOn,B,Night,bRowScheduled,bBigLive))Out.AddUnique(FString(B.Place));
+ return Out;
 }
 bool S47SpineBeats::Ready(const FState& S,const FBeat& B)
 {
@@ -199,6 +209,16 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
   Check(Live(true,Of(EBeat::Drone10),10,true,false)&&!Live(false,Of(EBeat::Drone10),10,true,false)&&!Live(true,Of(EBeat::Drone10),11,true,false)
    &&!Live(true,Of(EBeat::Drone10),10,false,false)&&!Live(true,Of(EBeat::Truck19),19,true,true)&&Live(true,Desk,25,false,false)&&!Live(true,Desk,25,false,true),
    TEXT("live only switched on, on its night, with its row (25 without), never with the big night on the ground"));
+ }
+ // Integration review (1 Dec): tonight's beat holds its place; night 21's rock while its row is scheduled, also once its lights came, not
+ // once missed, never switched off, on another night or with the big night on the ground.
+ {
+  FState S;FState Came;Came.Done=Bit(EBeat::Flat21);FState Missed;Missed.Missed=Bit(EBeat::Flat21);
+  const TArray<FString> N21=PlacesTonight(true,S,21,true,false);
+  Check(N21.Num()==1&&N21[0]==TEXT("saucer_rock")&&PlacesTonight(true,Came,21,true,false).Contains(TEXT("saucer_rock"))&&PlacesTonight(true,Missed,21,true,false).IsEmpty()
+   &&PlacesTonight(false,S,21,true,false).IsEmpty()&&PlacesTonight(true,S,21,false,false).IsEmpty()&&PlacesTonight(true,S,21,true,true).IsEmpty()
+   &&PlacesTonight(true,S,20,true,false).IsEmpty()&&PlacesTonight(true,S,22,true,false).IsEmpty()&&PlacesTonight(true,S,25,false,false)==TArray<FString>{TEXT("saro")},
+   TEXT("tonight's beat holds its place (night 21: the flat-top rock) while live, also once it came, not once missed, never off, on another night or the big night's"));
  }
  // The low lights' hours (dusk_orb 18:30 to 23:15 over the dishes; in the dark at the yard), the lights over the rock in the dark.
  {

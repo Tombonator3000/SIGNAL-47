@@ -38,7 +38,7 @@ struct SIGNAL47_API FS47SaroInside
 		// the dust in the air (local fog in the control room, the corridor and the office) in the dark (round 4: none by day), its density (0: none) and albedo
 		float Haze = .06f, HazeAlbedo = .8f;
 	};
-	static FTable Table(); // (parsed again only when s47.look.SaroInside.Dev changes)
+	static const FTable& Table(); // (parsed again only when s47.look.SaroInside.Dev changes; the string read once a frame)
 	static bool On();
 	static void Update(US47Main* M, double Dt);
 	// The tubes' owners ask these where they write a tube (no second writer): AS47Web::UpdateFixtureLighting (control room, corridor,
@@ -46,6 +46,14 @@ struct SIGNAL47_API FS47SaroInside
 	// TubeGain: a FixtureLights tube's gain for its room, "control", "corridor" or "records", and its x (Unreal cm) (1 when off).
 	static FLinearColor TubeColor(const FLinearColor& Own);
 	static float TubeGain(const TCHAR* Room, double XUE);
+	// (integration review 1 Dec, perf: a room's name read once, no string built per call) Pure: "control", "corridor", "records", else None.
+	enum class ETubeRoom : uint8 { None, Control, Corridor, Records };
+	static ETubeRoom TubeRoomOf(const TCHAR* Room);
+	static float TubeGain(ETubeRoom Room, double XUE);
+	// Integration review 1 Dec: the floor bounce under a room's tubes follows the room's gain (s47.look.SaroInsideBounceGain; 0: clamped
+	// at the tube's own lumens as before), and the office fitting's lens glows the tube's colour (s47.look.SaroInsideLensTint; 0: warm as before)
+	static bool BounceGainOn();
+	static bool LensTintOn();
 	// S47RecordsRoom lays this on its block walls: the tinted copy of M_Rec_Block while the look is on, else the material itself
 	static class UMaterialInterface* RecordsBlock(class UMaterialInterface* Block);
 };

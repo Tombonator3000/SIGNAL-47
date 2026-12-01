@@ -219,7 +219,8 @@ struct SIGNAL47_API FS47SaroHero
 		// FarWindow: the window's soft glow outside the wall from afar, times the near heart's (WindowCard)
 		float FarReach = 2000.f, FarWindow = .5f;
 	};
-	static FTable Table();
+	static const FTable& Table(); // (parsed once a frame: integration review 1 Dec)
+	static FTable TableParsed();
 	/** The switch, 0..1. */
 	static float Amount();
 	/** The pictures' forced wet, 0..1 (0 when not forced). */
@@ -262,6 +263,11 @@ struct SIGNAL47_API FS47SaroHero
 	static float PocketBase(const TCHAR* Spec);
 	/** Round 8, S47LampLift: false for a lamp that gets no air pocket while the look is on (the highway's heads at SARO). */
 	static bool LiftAir(const class ULocalLightComponent* L);
+	/** Integration review 1 Dec (s47.look.LampsAllNoPocket), pure: a lamp's cone of glows last fed at LitAt (under 0: not) still counts at
+	 *  NowS for half a second, or two of its caller's steps (StepS, capped at 10 s) when that caller steps less often. */
+	static bool ConeHeld(double LitAt, double NowS, double StepS);
+	/** Pure: LiftAir's answer from the look's amount, a held cone (bConeHeld), NearK, a SARO highway head and the table's FarCalm. */
+	static bool LiftAirFor(float On, bool bConeHeld, float NearK, bool bHighway, float FarCalm);
 	/** Round 8, S47LampLift: what a lamp's light in the air (its volumetric scattering) is times (a SARO wall pack's with the look on; else 1). */
 	static float LampAir(const class ULightComponent* L);
 	/** Round 9, S47Atmos::StepPockets: a pocket's height falloff times this (the yard's pockets with the look on; else 1). */

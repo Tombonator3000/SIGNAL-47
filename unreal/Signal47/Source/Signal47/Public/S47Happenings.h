@@ -401,6 +401,9 @@ public:
  // night place's place (BeginPlace), the cinema (cinema_film), the motel (room6_tv), tonight's lead at its drawn place (LeadSpot). False:
  // it has no place of its own (it comes where the player is, or is drawn when it starts). FixedPlaceOf: the first three, pure (nullptr: none).
  bool HivePlace(const FString& Id,int32 Night,FString& OutPlace,double& OutX,double& OutZ) const;
+ // Integration review (1 Dec, s47.spine.HoldPlace): the places tonight's spine beats hold (S47SpineBeats::PlacesTonight; empty when off),
+ // kept out of the drive-out's draw (Where's Skip) and the hive's land places (LandPlaceFor's Held, HiveSpot) for Night.
+ TArray<FString> SpineHeldPlaces(int32 Night) const;
  static const TCHAR* FixedPlaceOf(const FString& Id);
  // Review 1 Dec: what a land happening's own Begin asks of its place (Where's All, Any, Not; first try), so that the hive's place for it is
  // one it can use (S47Crosstalk::LandPlaceFor). False: it asks nothing of a place (it comes where the player is).
@@ -1376,7 +1379,8 @@ private:
  void UseHitcher();
  void UseHumor();
  // ---- the world ----
- FSpot Where(const FString& Kind,uint32 All,uint32 Any,uint32 Not,double MinM,double MaxM,float FarShare,uint32 Salt,bool bSameArea=false) const;
+ // Skip (s47.spine.HoldPlace): places this draw must not use, beside the mission's (nullptr: none, as before).
+ FSpot Where(const FString& Kind,uint32 All,uint32 Any,uint32 Not,double MinM,double MaxM,float FarShare,uint32 Salt,bool bSameArea=false,const TArray<FString>* Skip=nullptr) const;
  // CHAIN-1-20261109: the lead's own place for the event that is tonight's lead, when it fits (LeadFits). Not set: draw as before.
  FSpot LeadSpot(const FString& Kind,double MinM,double MaxM) const;
  // HIVE-PLACES-20261201: a land happening whose CROSSTALK was caught (or whose leak was tracked) starts at the place its circle was given

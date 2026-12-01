@@ -26,6 +26,10 @@ namespace S47SaroInsideLocal
 	TAutoConsoleVariable<int32> CvOn(TEXT("s47.look.SaroInside"), 1,
 		TEXT("SARO-INSIDE-20261201: SARO's rooms as a 1986 photograph (1, the default): one kind of ceiling tube, the light kept under the fittings, ")
 		TEXT("wear at the walls' feet, the floor's edges and the ceiling's corners, a little dust in the air. 0: the rooms exactly as before."));
+	TAutoConsoleVariable<int32> CvBounceGain(TEXT("s47.look.SaroInsideBounceGain"), 1,
+		TEXT("Integration review 1 Dec: 1 the Low-GI floor bounce under the corridor's and the control room's tubes (S47SaroRooms; Records has none) follows s47.look.SaroInside's night gain on them (its clamp times FS47SaroInside::TubeGain); 0 clamped at the tube's own lumens as before. Nothing with s47.look.SaroInside 0."));
+	TAutoConsoleVariable<int32> CvLensTint(TEXT("s47.look.SaroInsideLensTint"), 1,
+		TEXT("Integration review 1 Dec: 1 the operations office fitting's opal strips (S47SaroFixes) glow the 1986 tube colour as the office light has it (FS47SaroInside::TubeColor); 0 warm as before. Nothing with s47.look.SaroInside 0."));
 	TAutoConsoleVariable<FString> CvDev(TEXT("s47.look.SaroInside.Dev"), TEXT(""),
 		TEXT("SARO-INSIDE: try values without a rebuild, e.g. \"TubeG=1,BarnAngle=40,Haze=.2\" (the names of FS47SaroInside::FTable)."));
 
@@ -69,7 +73,7 @@ namespace S47SaroInsideLocal
 	bool bDarkKnown = false; // (re-review: no gain until Update has read the sky, so a day start never has a frame at x3)
 	bool bExitHooked = false;
 	// the table, parsed once per Dev string
-	FString CachedDev; FS47SaroInside::FTable Cached; bool bCached = false;
+	FString CachedDev; FS47SaroInside::FTable Cached; bool bCached = false; uint64 CachedFrame = 0;
 	// round 4: the Records block's tinted copy, made once per base material
 	TWeakObjectPtr<UMaterialInterface> RecBase;
 	TStrongObjectPtr<UMaterialInstanceDynamic> RecMid;
@@ -166,22 +170,37 @@ namespace SSI = S47SaroInsideLocal;
 
 bool FS47SaroInside::On() { return SSI::CvOn.GetValueOnGameThread() != 0; }
 
+bool FS47SaroInside::BounceGainOn() { return SSI::CvBounceGain.GetValueOnGameThread() != 0; }
+bool FS47SaroInside::LensTintOn() { return SSI::CvLensTint.GetValueOnGameThread() != 0; }
+
 FLinearColor FS47SaroInside::TubeColor(const FLinearColor& Own)
 {
 	if (!On()) return Own;
-	const FTable T = Table();
+	const FTable& T = Table();
 	return FMath::Lerp(Own, FLinearColor(T.TubeR, T.TubeG, T.TubeB), FMath::Clamp(T.TubeMix, 0.f, 1.f));
+}
+
+FS47SaroInside::ETubeRoom FS47SaroInside::TubeRoomOf(const TCHAR* Room)
+{
+	if (!Room) return ETubeRoom::None;
+	return FCString::Strcmp(Room, TEXT("control")) == 0 ? ETubeRoom::Control : FCString::Strcmp(Room, TEXT("corridor")) == 0 ? ETubeRoom::Corridor
+		: FCString::Strcmp(Room, TEXT("records")) == 0 ? ETubeRoom::Records : ETubeRoom::None;
 }
 
 float FS47SaroInside::TubeGain(const TCHAR* Room, double XUE)
 {
 	if (!On() || !Room) return 1.f;
-	const FTable T = Table();
-	const FString R(Room);
-	const float G = R == TEXT("control") ? T.GainControl : R == TEXT("corridor") ? T.GainCorridor : R == TEXT("records") ? T.GainRecords : 1.f;
+	return TubeGain(TubeRoomOf(Room), XUE);
+}
+
+float FS47SaroInside::TubeGain(ETubeRoom R, double XUE)
+{
+	if (!On()) return 1.f;
+	const FTable& T = Table();
+	const float G = R == ETubeRoom::Control ? T.GainControl : R == ETubeRoom::Corridor ? T.GainCorridor : R == ETubeRoom::Records ? T.GainRecords : 1.f;
 	// round 3: the gains are for the dark (by day the windows carry the room); round 4: the corridor's east tube (x over -1.75 m) dimmer
 	// than the west one at every hour, so each fitting has its own pool
-	const float Alt = R == TEXT("corridor") && XUE > -175. ? FMath::Max(0.f, T.CorridorAlt) : 1.f;
+	const float Alt = R == ETubeRoom::Corridor && XUE > -175. ? FMath::Max(0.f, T.CorridorAlt) : 1.f;
 	return Alt * FMath::Lerp(1.f, FMath::Max(0.f, G), SSI::bDarkKnown ? FMath::Clamp(SSI::DarkNow, 0.f, 1.f) : 0.f);
 }
 
@@ -199,7 +218,7 @@ UMaterialInterface* FS47SaroInside::RecordsBlock(UMaterialInterface* Block)
 		SSI::RecMid.Reset(UMaterialInstanceDynamic::Create(Block, GetTransientPackage()));
 		SSI::RecBase = Block;
 	}
-	const FTable T = Table();
+	const FTable& T = Table();
 	const FLinearColor Tint(T.RecR, T.RecG, T.RecB);
 	FLinearColor Was = FLinearColor(-1, -1, -1); float MacroWas = -1;
 	SSI::RecMid->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Tint")), Was); SSI::RecMid->GetScalarParameterValue(FMaterialParameterInfo(TEXT("MacroStrength")), MacroWas);
@@ -208,8 +227,11 @@ UMaterialInterface* FS47SaroInside::RecordsBlock(UMaterialInterface* Block)
 	return SSI::RecMid.Get();
 }
 
-FS47SaroInside::FTable FS47SaroInside::Table()
+const FS47SaroInside::FTable& FS47SaroInside::Table()
 {
+	// (integration review 1 Dec, perf: the Dev string is read once a frame; the tubes ask this per tube per frame)
+	if (SSI::bCached && SSI::CachedFrame == GFrameCounter) return SSI::Cached;
+	SSI::CachedFrame = GFrameCounter;
 	const FString Dev = SSI::CvDev.GetValueOnGameThread();
 	if (SSI::bCached && Dev == SSI::CachedDev) return SSI::Cached;
 	FTable T;
@@ -232,7 +254,7 @@ FS47SaroInside::FTable FS47SaroInside::Table()
 #undef S47_INSIDE_KEY
 	}
 	SSI::Cached = T;
-	return T;
+	return SSI::Cached;
 }
 
 void FS47SaroInside::Update(US47Main* M, double Dt)
@@ -244,7 +266,7 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 	const bool bHere = M->World && M->World->Area == TEXT("saro");
 	// nothing to do while it is off and was off (0: the rooms exactly as before; nothing is built)
 	if (!bOn && !SSI::S.bWasOn) return;
-	const FTable T = Table();
+	const FTable& T = Table();
 	// (review 1 Dec: when every decal is gone, e.g. the actor's components were cleared, build them again)
 	if (SSI::S.bBuilt && SSI::S.Decals.Num() > 0 && !SSI::S.Decals.ContainsByPredicate([](const SSI::FDecal& D) { return D.D.IsValid(); }))
 	{ SSI::S.Decals.Reset(); SSI::S.Fogs.Reset(); SSI::S.bBuilt = false; }

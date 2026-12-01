@@ -69,6 +69,11 @@ namespace S47SpineBeats
  SIGNAL47_API bool MissNow(const FState& S,const FBeat& B,double Clock);
  // TONIGHT/NOW's row (empty: none): ready, from RowFrom to its window's close.
  SIGNAL47_API FString RowText(const FState& S,const FBeat& B,double NightHour);
+ // Integration review (1 Dec, s47.spine.HoldPlace; 0 = as before): the places tonight's beats hold (each beat with a place, live on Night by
+ // Live's rules and not missed; one that came still holds it, its lights may still be up), kept out of the drive-out's draw and the hive's
+ // land places (LandPlaceFor, HiveSpot) that night, as a mission's are. Night 21: saucer_rock, where the Director's farm_lights works.
+ SIGNAL47_API bool HoldPlaceOn();
+ SIGNAL47_API TArray<FString> PlacesTonight(bool bOn,const FState& S,int32 Night,bool bRowScheduled,bool bBigLive);
 
  // ---- night 10: the low lights see the player, and the pale one is planned ----
  inline constexpr double DroneSeesM=40.,DroneSeesS=4.; // out on SARO's ground this near the lights this long: seen

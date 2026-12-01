@@ -1420,6 +1420,13 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
    !FS47RoswellWorld::CodeThreshold(TEXT("saroToilet:room"))&&!FS47RoswellWorld::CodeThreshold(TEXT("thresholdish"))&&
    !FS47RoswellWorld::CodeThreshold(TEXT("lab:thresholdX"))&&!FS47RoswellWorld::CodeThreshold(TEXT(":threshold"))&&FS47RoswellWorld::CodeThreshold(TEXT("barn:threshold")),
    TEXT("PLAY-1127-D: on SARO's zones the restroom's and the office's thresholds are doorways to the floor rules (the restroom's along x over its wall), no other zone; switch 0, none"));
+  // integration review (1 Dec): read in two steps (the indices once, the rects as they stand) it is the same as in one; off, none
+  TArray<int32> Idx,IdxOff; TArray<FVector4> At; TArray<uint8> AtX;
+  FS47RoswellWorld::ThresholdIndices(Zones,true,Idx); FS47RoswellWorld::ThresholdIndices(Zones,false,IdxOff);
+  FS47RoswellWorld::ThresholdRectsAt(Zones,Idx,At,AtX);
+  TArray<FS47Rect> Again=Zones; // (the same ids in new storage: a list built again reads as changed)
+  const bool bKey=FS47RoswellWorld::ZoneIdsKey(Zones)==FS47RoswellWorld::ZoneIdsKey(Zones)&&FS47RoswellWorld::ZoneIdsKey(Again)!=FS47RoswellWorld::ZoneIdsKey(Zones);
+  Check(bKey&&At==On&&AtX==OnX&&IdxOff.IsEmpty()&&Idx.Num()==2,TEXT("PLAY-1127-D: the thresholds' indices read once and their rects read as they stand give the same doorways as one read"));
  }
  bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;

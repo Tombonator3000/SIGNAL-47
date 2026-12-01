@@ -224,10 +224,11 @@ void FS47RoomLights::UpdateAudio(double Dt)
  for(int32 I=0;I<UE_ARRAY_COUNT(Switches);++I)
  {
   Centre[I]=FVector::ZeroVector;int32 Count=0;
+  const FS47SaroInside::ETubeRoom TubeRoom=FS47SaroInside::TubeRoomOf(Switches[I].Room); // (integration review 1 Dec, perf: no string per tube)
   for(const auto& Fixture:AudioFixtures[I])if(const auto* L=Fixture.Get())
   {
    // SARO-INSIDE-20261201: the hum follows the tube's own power, not s47.look.SaroInside's gain on it (the office's tube has none)
-   const float Own=L->Intensity/FMath::Max(.001f,FS47SaroInside::TubeGain(Switches[I].Room,L->GetComponentLocation().X));
+   const float Own=L->Intensity/FMath::Max(.001f,FS47SaroInside::TubeGain(TubeRoom,L->GetComponentLocation().X));
    AudioReference[I]=FMath::Max(AudioReference[I],Own);
    Power[I]+=L->IsVisible()?FMath::Clamp(double(Own/AudioReference[I]),0.,1.):0;
    Centre[I]+=S47Three::ToThree(L->GetComponentLocation());++Count;
@@ -304,6 +305,15 @@ bool FS47RoomLights::SelfTest(TArray<FString>& Lines)
  auto Stale=S47J::Clone(EffectSaved);S47J::Set(Stale,TEXT("inputSerial"),2);E.Begin(Stale);
  Check(!E.RoomEnabled(TEXT("control"))&&E.EffectRoom.IsEmpty(),TEXT("Mismatched saved input and incident override are discarded without relighting the room"));
  Check(!E.SetEventLight(TEXT("control"),2),TEXT("Event setter cannot change a light without an active Freeform owner"));
+ {
+  // integration review (1 Dec): the tube's room read once as an enum gives the same gain as by its name
+  using ETube=FS47SaroInside::ETubeRoom;
+  bool bSame=FS47SaroInside::TubeRoomOf(TEXT("control"))==ETube::Control&&FS47SaroInside::TubeRoomOf(TEXT("corridor"))==ETube::Corridor
+   &&FS47SaroInside::TubeRoomOf(TEXT("records"))==ETube::Records&&FS47SaroInside::TubeRoomOf(TEXT("office"))==ETube::None&&FS47SaroInside::TubeRoomOf(nullptr)==ETube::None;
+  for(int32 I=0;I<UE_ARRAY_COUNT(Switches);++I)for(const double X:{-400.,-175.,-100.,300.})
+   bSame&=FS47SaroInside::TubeGain(Switches[I].Room,X)==FS47SaroInside::TubeGain(FS47SaroInside::TubeRoomOf(Switches[I].Room),X);
+  Check(bSame,TEXT("A tube's room as an enum gives the same SaroInside gain as its name"));
+ }
  L.Stop();Check(L.RoomEnabled(TEXT("control")),TEXT("Stopped room session releases its lighting mask"));
  L.Begin();Check(L.RoomEnabled(TEXT("control")),TEXT("New case resets the previous case's room switches"));
  return OK;
