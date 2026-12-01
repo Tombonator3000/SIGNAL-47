@@ -90,6 +90,11 @@ bool FS47FieldSources::SetCause(const FString& Id,ECause C)
  FSource* S=FindMut(Id);if(!S||C==ECause::None)return false;
  S->Cause=CauseName(C);return true;
 }
+bool FS47FieldSources::SetSignature(const FString& Id,const FString& Sig)
+{
+ FSource* S=FindMut(Id);if(!S)return false;
+ S->Signature=Sig.Left(64);return true;
+}
 bool FS47FieldSources::Settle(const FString& Id,double At)
 {
  FSource* S=FindMut(Id);if(!S||S->Settled>=0)return false;

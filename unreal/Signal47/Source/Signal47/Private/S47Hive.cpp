@@ -105,7 +105,7 @@ namespace S47HiveLocal
  // the live mind
  FMind Live;bool bLive=false;int32 LiveGameSeed=0;
  // CROSSTALK-20261125 (SetActPlace): the acts' real places tonight, as the game's side said them
- struct FActPlace{double X=0,Z=0;FString Id;};
+ struct FActPlace{double X=0,Z=0;FString Id;bool bNone=false;}; // bNone: HIVE-PLACES-20261201, no one place (SetActNoPlace)
  TMap<FName,FActPlace> ActPlaces;int32 ActPlacesNight=0;
  double HourNow=0;
  TArray<int32> ShownQueue;
@@ -613,7 +613,9 @@ const TArray<FS47HiveEmission>& S47Hive::TonightEmissions()
    // CROSSTALK-20261125: where its act really is, when the game's side knows it (a scenario's place); else the save's place from 1947 as
    // the search closes in on it (the agenda's own pull), else the seed's direction
    const FActPlace* Real=ActPlacesNight==Night&&!X.ActId.IsNone()?ActPlaces.Find(X.ActId):nullptr;
-   if(Real&&FMath::IsFinite(Real->X)&&FMath::IsFinite(Real->Z))
+   // HIVE-PLACES-20261201: an act the game's side says has no one place: no bearing, said so (not the seed's way, which points nowhere)
+   if(Real&&Real->bNone){X.bBearing=false;X.bNoPlace=true;}
+   else if(Real&&FMath::IsFinite(Real->X)&&FMath::IsFinite(Real->Z))
    {
     const double DX=Real->X-S47StrikeField::SaroX,DZ=Real->Z-S47StrikeField::SaroZ;
     X.BearingDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);X.DistanceM=FMath::Sqrt(DX*DX+DZ*DZ);
@@ -661,7 +663,15 @@ void S47Hive::SetActPlace(int32 Night,FName ActId,double RoadX,double RoadZ,cons
  if(ActPlacesNight!=Night){ActPlaces.Reset();ActPlacesNight=Night;++ActPlacesVersion;}
  FActPlace& P=ActPlaces.FindOrAdd(ActId);
  const FString Id=PlaceId.Left(64);
- if(P.X!=RoadX||P.Z!=RoadZ||P.Id!=Id){P.X=RoadX;P.Z=RoadZ;P.Id=Id;++ActPlacesVersion;} // REVIEW5-20261125: (the emissions' cache)
+ if(P.bNone||P.X!=RoadX||P.Z!=RoadZ||P.Id!=Id){P.X=RoadX;P.Z=RoadZ;P.Id=Id;P.bNone=false;++ActPlacesVersion;} // REVIEW5-20261125: (the emissions' cache)
+}
+void S47Hive::SetActNoPlace(int32 Night,FName ActId)
+{
+ using namespace S47HiveLocal;
+ if(Night<=0||ActId.IsNone())return;
+ if(ActPlacesNight!=Night){ActPlaces.Reset();ActPlacesNight=Night;++ActPlacesVersion;}
+ FActPlace& P=ActPlaces.FindOrAdd(ActId);
+ if(!P.bNone){P=FActPlace();P.bNone=true;++ActPlacesVersion;}
 }
 void S47Hive::NotePlayerSignal(bool bSending,double Points)
 {

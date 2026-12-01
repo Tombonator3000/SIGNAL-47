@@ -391,6 +391,17 @@ public:
  // the circle: on already is true; never twice in a day, a danger only when tonight drew it, and the rhythm asked as for any start
  // (MayStart; StartEvent unforced). False: why not, in Why.
  bool PlayPromised(const FString& Id,FString& Why);
+ // HIVE-PLACES-20261201 (s47.hive.RealPlaces, S47Crosstalk.h): where a happening of Night will really be, as its own Begin places it: a
+ // night place's place (BeginPlace), the cinema (cinema_film), the motel (room6_tv), tonight's lead at its drawn place (LeadSpot). False:
+ // it has no place of its own (it comes where the player is, or is drawn when it starts). FixedPlaceOf: the first three, pure (nullptr: none).
+ bool HivePlace(const FString& Id,int32 Night,FString& OutPlace,double& OutX,double& OutZ) const;
+ static const TCHAR* FixedPlaceOf(const FString& Id);
+ // Review 1 Dec: what a land happening's own Begin asks of its place (Where's All, Any, Not; first try), so that the hive's place for it is
+ // one it can use (S47Crosstalk::LandPlaceFor). False: it asks nothing of a place (it comes where the player is).
+ bool HiveNeed(const FString& Kind,uint32& OutAll,uint32& OutAny,uint32& OutNot) const;
+ // Whether a circled place may hold a Where draw (HiveSpot): its traits meet the draw's needs, it is within MaxM of the player (0: any;
+ // Away under 0: not known) and the promise's window is open (Now up to Until). Pure.
+ static bool HiveSpotFits(uint32 Traits,uint32 All,uint32 Any,uint32 Not,double Away,double MaxM,double Now,double Until);
  // Review 27 Nov: the act's own end tonight in night hours, for the hold's release: a danger's DangerUntil, a drawn one's window (From,
  // DrawWindow and what a pointed landing held it, as Due); -1 when tonight did not draw it.
  double PromiseOwnEnd(const FString& Id) const;
@@ -1330,6 +1341,9 @@ private:
  FSpot Where(const FString& Kind,uint32 All,uint32 Any,uint32 Not,double MinM,double MaxM,float FarShare,uint32 Salt,bool bSameArea=false) const;
  // CHAIN-1-20261109: the lead's own place for the event that is tonight's lead, when it fits (LeadFits). Not set: draw as before.
  FSpot LeadSpot(const FString& Kind,double MinM,double MaxM) const;
+ // HIVE-PLACES-20261201: a land happening whose CROSSTALK was caught (or whose leak was tracked) starts at the place its circle was given
+ // (S47Hive's emission's place), out past the player as a pointed lead is when they stand too near. Unset: as before.
+ FSpot HiveSpot(const FString& Kind,uint32 All,uint32 Any,uint32 Not,double MinM,double MaxM,bool bSameArea) const;
  void UsedPlace(const FString& Place,const FString& Kind) const;
  bool PlayerRoad(double& X,double& Z) const;
  bool WorldOf(double RoadX,double RoadZ,FVector& Out) const;

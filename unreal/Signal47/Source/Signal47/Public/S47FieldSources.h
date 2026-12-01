@@ -84,6 +84,9 @@ public:
  // Whether S is a local cause still standing on Night: the pulse's kind, a local cause, not settled, Night its own to StandNights on.
  static bool Stands(const FSource& S,int32 Night);
  bool SetCause(const FString& Id,ECause C);
+ // HIVE-PLACES-20261201: a mark of what the source is beside its cause (saved as "sig", already optional): "hive:<act>:<slot>" for the
+ // hive's leak (S47Crosstalk::LeakSignature). False with no such source.
+ bool SetSignature(const FString& Id,const FString& Sig);
  bool Settle(const FString& Id,double At);
  // One bearing per source (Tom 14 November, point 8): a source with a bearing link has had its one.
  bool Pointed(const FString& Id) const;

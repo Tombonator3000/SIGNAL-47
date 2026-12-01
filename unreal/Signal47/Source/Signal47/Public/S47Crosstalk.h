@@ -4,6 +4,7 @@
 #include "S47SignalBasis.h"
 
 struct FS47Profile;
+struct FS47EventPlace;
 
 // CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
 // "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
@@ -86,6 +87,50 @@ namespace S47Crosstalk
 
 	// Where it points, road-local (X east, Z south) from SARO: along the bearing, at least 150 m out, kept on the land.
 	SIGNAL47_API FVector2D PointAt(double BearingDeg, double DistanceM);
+
+	// ---- HIVE-PLACES-20261201 (Tom, 1 December: «gi alle hendelser et ekte sted for peilingen, og la nattens jobbsignal kunne være en av
+	// Hivens lekkasjer!») ----
+	// s47.hive.RealPlaces (1): every act of tonight's plan points at where it really happens. A happening with a place of its own (the night
+	// places, the cinema, room 6, tonight's lead) points there (FS47Happenings::HivePlace); a night happening out on the land or the road
+	// that comes to wherever the player is points at one real place of the land (LandPlaceFor), and once caught it is started there
+	// (FS47Happenings::Where, the promise's arrival); anything else (indoors, the director's, the sky) has no one place and gives no
+	// bearing (S47Hive::SetActNoPlace), said plainly. The eight scenarios keep their own. 0: as before, exactly.
+	// s47.hive.JobLeak (1): from week two, on about a third of the nights (JobLeakNight), the night's extra pulse on the pulsar card is one
+	// of tonight's acts leaking (FS47FreeformSession::CrosstalkLeakFor): its source stands at the act's place, its packet says how it was
+	// keyed, and the bearing it gives marks the act's place on the map as a caught CROSSTALK does (CrosstalkLeakTracked: the same record,
+	// the same weekly cap, the act held there for the player). 0: as before, exactly.
+	SIGNAL47_API bool RealPlacesOn(); // s47.hive.RealPlaces and On()
+	SIGNAL47_API bool JobLeakOn();    // s47.hive.JobLeak and On()
+	inline constexpr float JobLeakChance = .35f;
+	inline constexpr double LeakMinM = 300., LeakMaxM = 6000.; // road metres from SARO a leak's place may be (SARO kept safer; PointAt's reach)
+	inline constexpr double LandMinM = 400., LandMaxM = 4000.; // a land act's place from SARO (LandPlaceFor)
+	// Whether Night's extra pulse may be a leak (bOn: the switch): week two on, never on the fixed big nights (13, 16, 25) nor a week
+	// case's night (CaseA, CaseB; 0 none), JobLeakChance of the rest, from the seed and the night alone. Pure.
+	SIGNAL47_API bool JobLeakNight(bool bOn, int32 Seed, int32 Night, int32 CaseA = 0, int32 CaseB = 0);
+	// Whether an act may be the leak the job sends the player to: tier one or two only; a near contact never before night 5, and never
+	// due before 22:00 (ActHour: its hour of the day, 0 to 24; the rhythm keeps near contact rare before 22, a leak never sends to one).
+	SIGNAL47_API bool LeakAct(int32 Night, int32 Tier, FName Id, double ActHour);
+	// Review 1 Dec: an emission may be the leak only when it was not let pass and its act's follow window is still to come (Now before
+	// ActClock + FollowAfterS); a tracked leak draws its circle only with its emission found and its promise's window open. Pure.
+	SIGNAL47_API bool LeakMayPick(ES47HiveHeard Heard, double Now, double ActClock);
+	SIGNAL47_API bool LeakCircles(bool bEmission, double Now, double PromiseUntil);
+	// A leak's place, road-local: on the land, LeakMinM to LeakMaxM from SARO.
+	SIGNAL47_API bool LeakFits(double X, double Z);
+	// The leak's mark on its source (FS47FieldSources::FSource::Signature): "hive:<act>:<slot>".
+	SIGNAL47_API FString LeakSignature(FName Act, int32 Slot);
+	SIGNAL47_API bool LeakOf(const FString& Signature, FName& OutAct, int32& OutSlot);
+	// The packet's line for a leak (no word of what it is), and the record when its bearing marks the place.
+	SIGNAL47_API FString LeakPacketLine(ES47HivePattern P);
+	SIGNAL47_API FString LeakRecordText(ES47HivePattern P, const FString& Title, bool bCircled);
+	// How the game's side places an act (PlaceClass): Old as before (the switch off, a scenario, the station's own), Fixed its own place,
+	// Land one real place of the land, None no one place (no bearing). Pure.
+	enum class EPlaceClass : uint8 { Old, Fixed, Land, None };
+	SIGNAL47_API EPlaceClass PlaceClass(bool bRealPlaces, uint8 Source, uint8 Where, bool bFixedPlace, bool bLandHappening);
+	// A land act's one real place: from the catalogue's places on the open land or by the road (never town, SARO, indoors or where
+	// people live; never a place a planned mission holds), LandMinM to LandMaxM from SARO, from the seed, the night and the act alone (the
+	// same in any Continue). Empty: none fits.
+	// NeedAll, NeedAny, NeedNot: what the act's own Begin asks of its place (FS47Happenings::HiveNeed, trait masks; 0 nothing more).
+	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0);
 
 	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
 	struct FLive { bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0; };

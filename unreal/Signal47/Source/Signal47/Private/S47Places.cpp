@@ -3,6 +3,7 @@
 #include "S47FieldRadio.h"
 #include "S47TextCritic.h"
 #include "S47Crosstalk.h"
+#include "S47EventPlaces.h"
 #include "S47GearEdge.h"
 #include "S47Openings.h"
 #include "S47AlienAgenda.h"
@@ -1716,6 +1717,8 @@ bool FS47Places::ReleasePacket(const FString& Job,FString* OutPage,int32* OutDay
   // FIRSTHOUR-20261122 (d176): the first day's discrepancy brings the noon line in its packet (FirstPulseDue): the beat as at the printer
   // (AfterRegistered), read on paper
   if(M->Freeform->Happenings&&!H.B.bCar&&H.B.Day==1&&H.B.Target==ArcPlace(M->Freeform->Seed()))M->Freeform->Happenings->FirstHourBeat(TEXT("noon_slip"),FS47Happenings::EFirstHow::Text);
+  // HIVE-PLACES-20261201: a leak's bearing, collected with its packet, marks its act's place (nothing for another source)
+  if(H.Info.bSame&&!H.B.SourceId.IsEmpty())M->Freeform->CrosstalkLeakTracked(H.B.SourceId);
  }
  UE_LOG(LogTemp,Display,TEXT("S47: bearing held for %s released with its packet: %.0f within %.0f toward %s"),*Job,H.B.Az,H.B.Spread,*H.B.Target);
  if(M)M->RequestAutosave();
@@ -1764,7 +1767,15 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
  FString Target;double ToX=0,ToZ=0;bool bHave=false;
  // FIELD-SOURCES-20261114 trinn 2: the transmitter's rig, where it stands (its tier is the land's own: it is a thing on the ground)
  bool bPulseAim=false;
- if(Pulse&&PulseCause==ECause::Transmitter)if(const FDef* Rig=Def(Pulse->Place))
+ // HIVE-PLACES-20261201 (s47.hive.JobLeak): the hive's leak, where its act will be (an event place of the land)
+ {
+  FName LeakAct;int32 LeakSlot=-1;
+  if(Pulse&&S47Crosstalk::JobLeakOn()&&S47Crosstalk::LeakOf(Pulse->Signature,LeakAct,LeakSlot)&&F.EventPlaces)if(const FS47EventPlace* LeakAt=F.EventPlaces->Find(Pulse->Place))
+  {
+   Target=LeakAt->Title;ToX=Pulse->X;ToZ=Pulse->Z;bHave=bPulseAim=Fresh(Target);
+  }
+ }
+ if(!bHave&&Pulse&&PulseCause==ECause::Transmitter)if(const FDef* Rig=Def(Pulse->Place))
  {
   Target=Rig->Title;ToX=Pulse->X;ToZ=Pulse->Z;bHave=bPulseAim=Fresh(Target);
  }
@@ -1862,6 +1873,7 @@ bool FS47Places::AfterRegistered(bool bAnomaly,const FTake* Packet)
   return true;
  }
  Fixes.Add(B);while(Fixes.Num()>MaxFixes)Fixes.RemoveAt(0);
+ if(bPulseAim)F.CrosstalkLeakTracked(B.SourceId); // HIVE-PLACES-20261201: a leak's bearing marks its act's place (nothing for another source)
  // LOOP-DOSSIER-GIVES-20261113: the extra slip is a record and a paper of its own, and says why there is one, in the station's words
  const FString ExtraWhy=bExtra?S47Dossier::ExtraToast()+TEXT(" "):FString();
  F.RecordEvidence(FString::Printf(TEXT("bearing_d%d%s"),F.Day(),bExtra?TEXT("_more"):TEXT("")),ExtraWhy+FS47PlacesLocalSlipRecord(FS47PlacesLocalMended(Branches),B,Now));
