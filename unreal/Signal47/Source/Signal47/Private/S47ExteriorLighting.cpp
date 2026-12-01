@@ -363,19 +363,30 @@ void AS47Web::UpdateExteriorLighting()
    G->SetOutputScale(I * 2, Mask); G->SetOutputScale(I * 2 + 1, Mask);
   }
 	TMap<UMaterialInstanceDynamic*, float> Emission;
+	// SARO-FAR-20261201: shown but for the area roots Enter hid (in SARO's own area the same as Shown)
+	const bool bFarOn = FS47SaroHero::FarOn();
+	auto FarShown = [this](int32 N)
+	{
+		for (; Nodes.IsValidIndex(N); N = Nodes[N].Parent) if (!Nodes[N].bVis && !HiddenAreaRoots.Contains(N)) return false;
+		return true;
+	};
 	for (FExteriorLight& P : ExteriorLights)
 	{
 		USpotLightComponent* L = P.Light.Get();
 		if (!L) continue;
 		const float DayMask = ExteriorDaylightMask(P.Set, P.Slot);
 		float K = FMath::Max(0.f, FloodPos(P.Set, P.Slot).A * FloodScaleOf(P.Set) / P.Reference);
+		// SARO-FAR-20261201 (s47.look.SaroFar): a SARO street head's feed as it would be with the station shown (its node hidden only by
+		// the area Enter left hidden: the road's area), for its far glare and the far lit window; the same ramp and day mask as K
+		const bool bFarHead = bFarOn && HeroSite >= 0 && P.Set == HeroSite && P.bStreetHead;
+		float FarK = bFarHead && Nodes.IsValidIndex(P.Node) && FarShown(P.Node) ? K : 0.f;
 		if (!ObjAt(P.Node).Shown()) K = 0;
 		if (FS47GlowPoints* G = Glow(P.GlowNode); G && G->Pos.IsValidIndex(P.Glow) && G->Col.IsValidIndex(P.Glow))
 		{
 			G->SetOutputScale(P.Glow, DayMask * (P.bStreetHead ? StreetGlintGain * (((HeroSite >= 0 && P.Set == HeroSite) || FS47SaroHero::BowlShown(P.Fixture.Get())) ? FS47SaroHero::HeadGlint() : 1.f) : 1.f)); // (SARO-HERO: no point of light pasted in a lit bowl; LAMPS-ALL-20261201: nor in another head's bowl while StreetHead shows it)
 			const FLinearColor C = G->Col[P.Glow];
 			const float GlowK = FMath::Max3(C.R, C.G, C.B) / P.GlowReference;
-			if (NodeWorldThree(G->Node).TransformPosition(G->Pos[P.Glow]).Y < -900) K = 0;
+			if (NodeWorldThree(G->Node).TransformPosition(G->Pos[P.Glow]).Y < -900) { K = 0; FarK = 0; }
 			if (P.Set == Court && P.Slot >= 2 && P.Slot <= 7)
 			{
 				// MotelFront's distant porch glows were static, even when room 6 went dark.
@@ -388,10 +399,12 @@ void AS47Web::UpdateExteriorLighting()
 				// Pool and glow carry the same SARO power ramp. Taking their minimum preserves
 				// that ramp once, while multiplying would dim the fixture twice.
 				K = FMath::Min(K, FMath::Max(0.f, GlowK));
+				FarK = FMath::Min(FarK, FMath::Max(0.f, GlowK));
 			}
 		}
 		// Apply after reading/writing power-owned glow colours to avoid feedback or double dimming.
 		K *= DayMask;
+		FarK *= DayMask;
 		if (UMaterialInstanceDynamic* D = P.Diffuser.Get(); D && !P.bAuthoredLens) Emission.FindOrAdd(D) = FMath::Max(Emission.FindRef(D), K);
 		// STREETLAMP-GLOW: the pool on the ground fades in from 300 m to 150 m (it came on at once at 200 m); the lamp's own bowl
 		// and halo glow at any distance (S47StreetLamps::Shine, below, from K alone).
@@ -443,6 +456,7 @@ void AS47Web::UpdateExteriorLighting()
 				if ((HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) FS47SaroHero::Bowl(this, P.Fixture.Get(), L, C, bOn ? K : 0.f);
 				// LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): every other cobra head the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before; SARO's yard heads are Bowl's alone)
 				else if (P.bStreetHead) FS47SaroHero::StreetHead(this, P.Fixture.Get(), L, C, bOn ? K : 0.f);
+				if (bFarHead) FS47SaroHero::FarFeed(P.Fixture.Get(), L, FarK); // (SARO-FAR-20261201: after Bowl, which makes its entry)
 				if (bToggle && bOn && (HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) UE_LOG(LogTemp, Display, TEXT("S47: exterior %s lens glow %.3f,%.3f,%.3f (feed colour peak %.4f, k %.3f, hero lens %.1f)"), *L->GetName(), LensGlow.R, LensGlow.G, LensGlow.B, LensPeak, K, HeroLens);
 				// STREETLAMP-GLOW: a cobra head's lens on every LOD and its halo under the bowl, with the feed (dusk, outages, flicker)
 				if (!P.bStreetHead || !S47StreetLamps::Shine(this, D, LensGlow, L)) D->SetVectorParameterValue(TEXT("EmissiveFactor"), LensGlow);

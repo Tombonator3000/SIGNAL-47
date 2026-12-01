@@ -83,6 +83,11 @@ namespace
   TEXT("end under the floor's -0.3 m: the ramp's foot, its rails) is taken only when the whole line keeps a body's radius off every ")
   TEXT("collider rect, as the body's own small steps and the graph's edges do (1); or when its points 0.2 m apart do (0, as before: the ")
   TEXT("line between two of them could cut a rail end's corner, where the body's steps were then refused and it stood)."));
+ TAutoConsoleVariable<int32> CVarDoorThresholds(TEXT("s47.alien.DoorThresholds"),1,
+  TEXT("PLAY-1127-D (the log: SARO's restroom never on a Roswell body's way): the doorways' walk zones the doorway rules read (the floor on a ")
+  TEXT("seam, a threshold gap no wider than 0.4 m, the body's own 0.2 m steps by a doorway) are the web's doors' and also the thresholds a ")
+  TEXT("building's own code makes (saroToilet:threshold, office:thresholdZone), whose wall is as thick as the exit's (1); or the web's ")
+  TEXT("doors' only, so the restroom's and the office's thresholds had none of those rules (0, as before)."));
  constexpr double DoorGapM = .40; // (the widest threshold gap Support bridges, along a doorway's way through: the floor found at
                                  // most this far apart in all, both sides together, at 5 cm steps)
  constexpr int32 DoorJoinTries = 3; // (StepsWhy calls a straight run's join may spend before it keeps the next point as it stands)
@@ -639,6 +644,24 @@ void FS47RoswellWorld::ReadDoorRects() const
    const bool bAlongX = Box.bIsValid && Box.GetSize().X >= Box.GetSize().Y;
    for (const FS47Rect& R : Zones) { DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); DoorRectAlongX.Add(bAlongX ? 1 : 0); }
   }
+ // PLAY-1127-D (s47.alien.DoorThresholds): and the thresholds a building's code made (on or off, as the web's doors' zones)
+ ThresholdRects(M->Web->Zones(), CVarDoorThresholds.GetValueOnGameThread() != 0, DoorRects, DoorRectAlongX);
+}
+
+bool FS47RoswellWorld::CodeThreshold(const FString& ZoneId)
+{
+ // (the web's doors' zones are named for the door, "southDoor", or not at all; a building's own threshold is "<building>:threshold"
+ // or "<building>:thresholdZone", as S47SaroToilet's and S47Office's)
+ return ZoneId == TEXT("saroToilet:threshold") || ZoneId == TEXT("office:thresholdZone") ||
+  (ZoneId.Len() > 10 && ZoneId.EndsWith(TEXT(":threshold"), ESearchCase::CaseSensitive)) ||
+  (ZoneId.Len() > 14 && ZoneId.EndsWith(TEXT(":thresholdZone"), ESearchCase::CaseSensitive));
+}
+
+void FS47RoswellWorld::ThresholdRects(const TArray<FS47Rect>& Zones, bool bOn, TArray<FVector4>& OutRects, TArray<uint8>& OutAlongX)
+{
+ if (!bOn) return;
+ for (const FS47Rect& R : Zones)
+  if (CodeThreshold(R.Id)) { OutRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); OutAlongX.Add(ThresholdAlongX(R.MinX, R.MaxX, R.MinZ, R.MaxZ) ? 1 : 0); }
 }
 
 bool FS47RoswellWorld::DoorZoneAt(const FVector& P, double Pad, bool* bAlongX) const

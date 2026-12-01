@@ -6,6 +6,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Engine/World.h"
+#include "Camera/CameraActor.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/Material.h"
@@ -16,6 +18,7 @@
 #include "Misc/Parse.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "S47Geo.h"
 #include "S47SaroSurfaces.h"
 #include "S47Three.h"
 #include "S47Weather.h"
@@ -433,8 +436,13 @@ namespace S47SaroHeroLocal
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Glows; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> GlowMids; float GlowKey = -1; bool bSaidGlow = false;
 		// LAMPS-ALL2 (review): a highway head of SARO's set, known once (-1: not yet; its name is not read every frame)
 		int8 HighwayHead = -1;
+		// SARO-FAR-20261201: the lamp's feed as FarFeed last gave it (and in which frame), and its one far glare card
+		float FarFeed = 0.f; uint64 FarFrame = 0; TWeakObjectPtr<const USpotLightComponent> FarLight; int8 FarYard = -1;
+		TWeakObjectPtr<UStaticMeshComponent> Far; TWeakObjectPtr<UMaterialInstanceDynamic> FarMid; float FarKey = -1;
 		void Drop()
 		{
+			if (UStaticMeshComponent* P = Far.Get()) P->DestroyComponent();
+			Far.Reset(); FarMid.Reset(); FarKey = -1;
 			for (const TWeakObjectPtr<UStaticMeshComponent>& M : Glows) if (UStaticMeshComponent* P = M.Get()) P->DestroyComponent();
 			Glows.Reset(); GlowMids.Reset(); GlowKey = -1;
 			for (const TWeakObjectPtr<ULocalFogVolumeComponent>& F : Wisps) if (ULocalFogVolumeComponent* P = F.Get()) P->DestroyComponent();
@@ -792,6 +800,171 @@ namespace S47SaroHeroLocal
 	}
 }
 
+namespace S47SaroHeroLocal
+{
+	// ---- SARO-FAR-20261201 (Tom 27 Nov, TOM-1127-08: SARO looked different in the start menu and from the highway) ----
+	// The near look is the eye's within 260 m of the yard and in SARO's own area. Three things kept it from the menu and the highway:
+	// the title camera is not the walker (the look read the walker's eye, left at the spawn inside the operations room: no lit window,
+	// no annex light, the glows turned to a point indoors); past 260 m the walls gave back the block skin and the glows and the lit
+	// window went; and in the road's area (past SARO's ground on the highway) the station is not drawn at all. With s47.look.SaroFar 1:
+	// the eye is the view's own camera while that is not the walker; the walls keep the block skin in SARO's area
+	// (no search of the world's meshes at each 260 m crossing); and out to FarReach the yard heads' lens glare (one soft card a head)
+	// and the lit window (the pane and one soft glow) are drawn where the near look is not, in the road's area at the station's own
+	// place there. No light, no fog volume, nothing that casts or is cast on. 0: all as before.
+	TAutoConsoleVariable<int32> CvFar(TEXT("s47.look.SaroFar"), 1,
+		TEXT("SARO-FAR-20261201 (Tom 27 Nov, TOM-1127-08: SARO the same from the highway and in the start menu as up close): 1 the hero look reads the view's own camera when that is not the walker (the title camera), the walls keep their block skin in SARO's area, and from 260 m out to FarReach (2 km) the yard heads' lens glare and the lit window are drawn, from the road's area too, where the station is not; 0 exactly as before."));
+	bool FarWanted() { return CvFar.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
+	// (review: Three's ground plane is X and Z, Y is up; FVector::Dist2D on Three vectors measured across and up, not south)
+	double DistXZ(const FVector& A, const FVector& B) { return FVector2D(A.X - B.X, A.Z - B.Z).Size(); }
+	TAutoConsoleVariable<int32> CvNearXZ(TEXT("s47.look.SaroNearXZ"), 1,
+		TEXT("SARO-FAR-20261201 (review): 1 the hero look's nearness (NearK, out at 180 to 260 m) is measured over the ground (Three X and Z); 0 as before (X and the height, so the look stayed on all the way south along the highway)."));
+	// (review: a camera left as the view target after the title with no walker to give the view back to stops moving: after a second
+	// still it is not read, and the walker's eye is, as before)
+	TWeakObjectPtr<const AActor> CamSeen; FVector CamAt = FVector(1e12); double CamMovedAt = -100;
+	// SARO's world in the road's (and the diner's) area: the road's land is the road-local metres plus 8000 in x (S47OpenLand::FromRoad),
+	// SARO's the road-local less SARO_IN_ROAD (heights alike: S47FarmWorld::RoadToArea)
+	bool FarOffset(const FString& Area, FVector& Off)
+	{
+		if (Area == TEXT("saro")) { Off = FVector::ZeroVector; return true; }
+		if (Area == TEXT("road") || Area == TEXT("diner")) { Off = FVector(8000.0 + S47Geo::SARO_IN_ROAD.X, 0, S47Geo::SARO_IN_ROAD.Z); return true; }
+		return false;
+	}
+	// the operations room's rear window (S47SaroHeroDress.cpp's, Three metres)
+	constexpr double FarWinL = -.55, FarWinR = 1.30, FarWinB = 1.08, FarWinT = 2.40, FarWinPane = 10.60, FarWinOut = 10.8;
+	struct FFarWin { TWeakObjectPtr<AS47Web> Web; TWeakObjectPtr<UStaticMeshComponent> Pane, Heart; TWeakObjectPtr<UMaterialInstanceDynamic> PaneMid, HeartMid; float Key = -1, Grow = -1; FVector Off = FVector(1e9); } FarWin;
+	FString FarSaidArea; bool bFarMissing = false;
+	UStaticMeshComponent* FarCard(AS47Web* W, UMaterialInterface* Mat, TWeakObjectPtr<UMaterialInstanceDynamic>& Mid)
+	{
+		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+		if (!Plane || !Mat || !W->GetRootComponent()) return nullptr;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Plane);
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Mat, C);
+		D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); D->SetScalarParameterValue(TEXT("Brightness"), 0.f);
+		C->SetMaterial(0, D); Mid = D;
+		C->SetupAttachment(W->GetRootComponent());
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
+		C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->bAffectDynamicIndirectLighting = false; C->bVisibleInReflectionCaptures = false; C->bVisibleInRealTimeSkyCaptures = false;
+		C->SetVisibility(false); C->RegisterComponent();
+		return C;
+	}
+	void HideFar(UStaticMeshComponent* C) { if (C && C->IsVisible()) C->SetVisibility(false); }
+	// once a frame from Step, after NearK: Eye the view's eye in this area's world (Three)
+	void StepFar(AS47Web* W, const FVector& Eye, const FS47SaroHero::FTable& T)
+	{
+		const FString Area = W->Area();
+		FVector Off = FVector::ZeroVector;
+		const bool bArea = FarOffset(Area, Off);
+		const bool bWant = FarWanted() && bArea && W->GetRootComponent() != nullptr;
+		const FVector EyeSaro = Eye - Off;
+		const float Reach = FMath::Clamp(T.FarReach, 300.f, 6000.f);
+		const float Fade = bWant ? 1.f - float(Smooth(Reach * .9, Reach, DistXZ(EyeSaro, FVector(5, 0, 0)))) : 0.f;
+		const float Light = FMath::Max(NightK, DuskK);
+		// (the near look's share here: the yard's glows and the window are its own while it is on)
+		const float Near = Area == TEXT("saro") ? NearK : 0.f;
+		const FVector OffUE = S47Three::ToUE(Off);
+		float WinFeed = 0.f;
+		int32 Cards = 0;
+		for (auto& Pair : Bowls)
+		{
+			FBowl& B = Pair.Value;
+			UStaticMeshComponent* Head = Pair.Key.Get();
+			// (review: a head gone, its far card with it at once; the entry itself goes at the next prune)
+			if (!Head) { if (UStaticMeshComponent* P = B.Far.Get()) P->DestroyComponent(); B.Far.Reset(); B.FarMid.Reset(); B.FarKey = -1; continue; }
+			const USpotLightComponent* L = B.FarLight.Get();
+			const bool bFresh = L && Head && GFrameCounter - B.FarFrame <= 2;
+			if (bFresh && B.FarYard < 0) B.FarYard = KindOf(L) == EKind::Yard ? 1 : 0;
+			const float Feed = bFresh && B.FarYard > 0 ? FMath::Clamp(B.FarFeed, 0.f, 1.f) : 0.f;
+			WinFeed = FMath::Max(WinFeed, Feed);
+			const float Bright = Feed * FS47SaroHero::Amount() * Fade * (1.f - Near) * Light * FMath::Max(0.f, T.LensGlare);
+			UStaticMeshComponent* C = B.Far.Get();
+			if (!(Bright > .0004f)) { HideFar(C); continue; }
+			if (!C)
+			{
+				if (bFarMissing) continue;
+				C = FarCard(W, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow")), B.FarMid);
+				if (!C) { bFarMissing = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: SARO far: the plane or the glow material did not load")); continue; }
+				B.Far = C; B.FarKey = -1;
+			}
+			++Cards;
+			// (where the near glare is: a hand toward the eye of the bowl; in the road's area at the station's place there)
+			const FVector At = (B.Comp.IsValid() ? B.Comp->GetComponentLocation() : Head->GetComponentLocation()) + OffUE;
+			const bool bWasShown = C->IsVisible();
+			if (!bWasShown) C->SetVisibility(true);
+			// (far out the card's angle hardly moves: turned every fourth frame once shown, as LAMPS-ALL's far cards are)
+			if (!bWasShown || ((GFrameCounter + uint64(GetTypeHash(Head))) & 3) == 0)
+			{
+				const FVector ToEye = (EyeAt - At).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+				const FQuat Face = FRotationMatrix::MakeFromZX(ToEye, FVector::UpVector).ToQuat();
+				const float Across = FMath::Max(FMath::Clamp(T.LensGlareSize, .3f, 8.f), FMath::Min(6.f, float(FVector::Dist(EyeAt, At)) * .01f * FMath::Clamp(T.GlareFar, 0.f, .2f)));
+				C->SetWorldTransform(FTransform(Face, At + ToEye * 22.f, FVector(Across, Across, 1.f)));
+			}
+			const FLinearColor Lc = L->GetLightColor();
+			const float Peak = FMath::Max3(Lc.R, Lc.G, Lc.B);
+			const FLinearColor Tone = Peak > 1e-4f ? FLinearColor(Lc.R / Peak, Lc.G / Peak, Lc.B / Peak) : FLinearColor(1.f, .5f, .2f);
+			const float Key = Bright * 1000 + Tone.G * 3 + Tone.B * 5;
+			if (FMath::Abs(Key - B.FarKey) > .0005f) if (UMaterialInstanceDynamic* D = B.FarMid.Get())
+			{
+				B.FarKey = Key;
+				D->SetVectorParameterValue(TEXT("Color"), FLinearColor(FMath::Lerp(Tone.R, 1.f, .3f), FMath::Lerp(Tone.G, 1.f, .3f), FMath::Lerp(Tone.B, 1.f, .3f)));
+				D->SetScalarParameterValue(TEXT("Brightness"), Bright);
+			}
+		}
+		// the lit window: as the near look (S47SaroHeroDress.cpp) goes out, faded in over the same 180 to 260 m, from the south only (the
+		// wall's other side), by night as the near window (its NightK over .02; the dusk's own share is not asked there either)
+		if (FarWin.Web.Get() != W)
+		{
+			for (UStaticMeshComponent* C : { FarWin.Pane.Get(), FarWin.Heart.Get() }) if (C) C->DestroyComponent();
+			FarWin = FFarWin(); FarWin.Web = W;
+		}
+		const float Level = EyeSaro.Z > FarWinOut + .05 && NightK > .02f ? WinFeed * FMath::Clamp(T.Window, 0.f, 2.f) * Fade * (1.f - Near) : 0.f;
+		const bool bWin = Level > .004f;
+		if (!bWin) { HideFar(FarWin.Pane.Get()); HideFar(FarWin.Heart.Get()); }
+		else
+		{
+			if (!FarWin.Pane.IsValid() && !bFarMissing)
+			{
+				FarWin.Pane = FarCard(W, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Add.M_Web_Unlit_Add")), FarWin.PaneMid);
+				FarWin.Heart = FarCard(W, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow")), FarWin.HeartMid);
+				FarWin.Key = -1; FarWin.Grow = -1; FarWin.Off = FVector(1e9);
+				if (!FarWin.Pane.IsValid() || !FarWin.Heart.IsValid()) { bFarMissing = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: SARO far: the window's materials did not load")); }
+			}
+			UStaticMeshComponent* Pane = FarWin.Pane.Get();
+			UStaticMeshComponent* Heart = FarWin.Heart.Get();
+			if (Pane && Heart)
+			{
+				// (the pane in the opening as the near one; its soft glow just outside the wall, wider with the distance so the window
+				// stays a lit point: 1.5 times the opening to 500 m, four times by 1.3 km)
+				const float Grow = FMath::RoundToFloat(FMath::Clamp(float(DistXZ(EyeSaro, FVector(.4, 0, 10.8))) * .003f, 1.5f, 4.f) * 10.f) / 10.f;
+				if (Grow != FarWin.Grow || !Off.Equals(FarWin.Off))
+				{
+					FarWin.Grow = Grow; FarWin.Off = Off;
+					// (the plane's face, its +Z, to the south: Three +z is the engine's +Y)
+					const FQuat Face = FRotationMatrix::MakeFromXZ(FVector::XAxisVector, FVector::YAxisVector).ToQuat();
+					const double Mx = (FarWinL + FarWinR) / 2, My = (FarWinB + FarWinT) / 2;
+					Pane->SetWorldTransform(FTransform(Face, S47Three::ToUE(FVector(Mx, My, FarWinPane) + Off), FVector(FarWinR - FarWinL, FarWinT - FarWinB, 1)));
+					Heart->SetWorldTransform(FTransform(Face, S47Three::ToUE(FVector(Mx, My, FarWinOut + .15) + Off), FVector((FarWinR - FarWinL) * Grow, (FarWinT - FarWinB) * Grow, 1)));
+				}
+				if (!Pane->IsVisible()) Pane->SetVisibility(true);
+				if (!Heart->IsVisible()) Heart->SetVisibility(true);
+				const float Key = Level * 100 + T.WindowPane * 7 + T.WindowCard * 13 + T.FarWindow * 17;
+				if (FMath::Abs(Key - FarWin.Key) > .002f)
+				{
+					FarWin.Key = Key;
+					// (as the near window: a tungsten room behind dusty glass)
+					if (UMaterialInstanceDynamic* D = FarWin.PaneMid.Get()) { D->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .48f, .15f)); D->SetScalarParameterValue(TEXT("Brightness"), Level * FMath::Max(0.f, T.WindowPane)); }
+					if (UMaterialInstanceDynamic* D = FarWin.HeartMid.Get()) { D->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .58f, .24f)); D->SetScalarParameterValue(TEXT("Brightness"), Level * FMath::Max(0.f, T.WindowCard) * FMath::Clamp(T.FarWindow, 0.f, 2.f)); }
+				}
+			}
+		}
+		if ((Cards > 0 || bWin) && FarSaidArea != Area)
+		{
+			FarSaidArea = Area;
+			UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO far in %s: %d lens glare cards, window %d, the eye %.0f m from the yard"), *FarSaidArea, Cards, bWin ? 1 : 0, DistXZ(EyeSaro, FVector(5, 0, 0)));
+		}
+	}
+}
+
 FS47SaroHero::FTable FS47SaroHero::Table()
 {
 	FTable T;
@@ -816,6 +989,7 @@ FS47SaroHero::FTable FS47SaroHero::Table()
 		S47_HERO_KEY(AirCone) S47_HERO_KEY(AirBack) S47_HERO_KEY(AirConeAngle) S47_HERO_KEY(AirConeReach) S47_HERO_KEY(AirEven) S47_HERO_KEY(LensHalo) S47_HERO_KEY(LensHaloReach) S47_HERO_KEY(Gloss)
 		S47_HERO_KEY(AirConeTrim) S47_HERO_KEY(AirWisps) S47_HERO_KEY(AirWispDense) S47_HERO_KEY(AirSkirt) S47_HERO_KEY(AirMotes) S47_HERO_KEY(GroundPool) S47_HERO_KEY(GroundPoolCone) S47_HERO_KEY(WallRelief) S47_HERO_KEY(WallStain) S47_HERO_KEY(WallFoot) S47_HERO_KEY(RampTracks) S47_HERO_KEY(RampWetPatch) S47_HERO_KEY(RampDry) S47_HERO_KEY(SoilTex) S47_HERO_KEY(SoilLump) S47_HERO_KEY(SoilStones) S47_HERO_KEY(FillWalls) S47_HERO_KEY(GenDim)
 		S47_HERO_KEY(AirSoft) S47_HERO_KEY(PocketTrim) S47_HERO_KEY(GlowCone) S47_HERO_KEY(GlowConeLong) S47_HERO_KEY(LensGlare) S47_HERO_KEY(LensGlareSize) S47_HERO_KEY(Mist) S47_HERO_KEY(MistDense) S47_HERO_KEY(MistHigh) S47_HERO_KEY(MistLit) S47_HERO_KEY(WallStreak) S47_HERO_KEY(TrackMud) S47_HERO_KEY(LowFill) S47_HERO_KEY(LedgeDim) S47_HERO_KEY(DuskSky) S47_HERO_KEY(NightSky) S47_HERO_KEY(DuskGround) S47_HERO_KEY(Fore) S47_HERO_KEY(EdgeBreak) S47_HERO_KEY(TruckTrim) S47_HERO_KEY(SkyWall) S47_HERO_KEY(GlareFar)
+		S47_HERO_KEY(FarReach) S47_HERO_KEY(FarWindow)
 #undef S47_HERO_KEY
 	}
 	return SSH::Finish(T);
@@ -833,11 +1007,25 @@ float FS47SaroHero::ForcedWet()
 	return FMath::IsFinite(V) ? FMath::Clamp(V, 0.f, 1.f) : 0.f;
 }
 
-void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
+void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 {
 	UWorld* World = W ? W->GetWorld() : nullptr;
 	if (!World) return;
 	const float On = Amount();
+	// SARO-FAR-20261201: the view's own camera while it is not the walker (the title camera looks at the yard from the highway while
+	// the walker stands at the spawn inside the operations room); the walker's eye as before otherwise, and at s47.look.SaroFar 0
+	// (review: only a camera actor that is not the controller's pawn and has moved within the last second; the title camera drifts all
+	// the time. Anything else, or a camera left behind still, gives the walker's eye.)
+	FVector EyeUE = WalkerEyeUE;
+	if (SSH::FarWanted())
+		if (const APlayerController* PC = World->GetFirstPlayerController())
+			if (const ACameraActor* Cam = Cast<ACameraActor>(PC->GetViewTarget()); Cam && static_cast<const AActor*>(Cam) != static_cast<const AActor*>(PC->GetPawn()))
+			{
+				const double NowS = FPlatformTime::Seconds();
+				const FVector At = Cam->GetActorLocation();
+				if (SSH::CamSeen.Get() != Cam || !At.Equals(SSH::CamAt, .01)) { SSH::CamSeen = Cam; SSH::CamAt = At; SSH::CamMovedAt = NowS; }
+				if (NowS - SSH::CamMovedAt <= 1.0 && NowS >= SSH::CamMovedAt) EyeUE = At;
+			}
 	// the same night as the fog pockets (in as the dusk deepens, whole by full dark)
 	SSH::NightK = 1.f - float(SSH::Smooth(.05, .45, FMath::Clamp(Daylight, 0.0, 1.0)));
 	const FVector Eye = S47Three::ToThree(EyeUE);
@@ -848,7 +1036,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 	}
 	// (only in SARO's own area: the other areas' ground may lie at the same coordinates)
 	const bool bSaro = W->Area() == TEXT("saro");
-	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
+	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, SSH::CvNearXZ.GetValueOnGameThread() != 0 ? SSH::DistXZ(Eye, FVector(5, 0, 0)) : FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
 	// a new web world or another area: the lamps and bowls of destroyed lamps let go
 	if (SSH::SeenWeb.Get() != W || SSH::SeenArea != W->Area())
 	{
@@ -915,7 +1103,13 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 	}
 	SSH::StepMist(W, bSaro && On > 0, Table());
 	SSH::StepLanes(W, On > .5f && SSH::NearK > 0 && Table().Lanes > 0, Table());
-	SSH::StepWalls(W, On > .5f && SSH::NearK > 0 ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
+	// (SARO-FAR-20261201: in SARO's area the walls keep the block skin past 260 m: seen from the highway as up close, and the world's
+	// meshes are not searched again at each 260 m crossing; with s47.look.SaroFar 0 within 260 m only, as before)
+	{
+		// (review: SARO's area only: in the road's and the diner's the station is hidden and the skin there would only cost a search)
+		const bool bFarWalls = SSH::FarWanted() && bSaro;
+		SSH::StepWalls(W, On > .5f && (SSH::NearK > 0 || bFarWalls) ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
+	}
 	SSH::StepWallRelief(Table());
 	SSH::StepWetGround(W, On * SSH::WetK * (SSH::NearK > 0 ? 1.f : 0.f), Table(), On > 0 && bSaro);
 	{
@@ -923,6 +1117,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 		const float Cd = GFrameCounter - SSH::WallCdFrame > 2 ? 0.f : FMath::Max(SSH::WallCdNow, SSH::WallCdLast);
 		Dress(W, On > .5f && SSH::NearK > 0 && bSaro, SSH::NightK, On * SSH::WetK, SSH::WallCdPeak > 0 ? FMath::Clamp(Cd / SSH::WallCdPeak, 0.f, 1.f) : 0.f, SSH::WallCdPeak, Eye, Table());
 	}
+	SSH::StepFar(W, Eye, Table());
 	if (!SSH::bSaid && On > 0 && SSH::NearK > 0)
 	{
 		SSH::bSaid = true;
@@ -1057,6 +1252,14 @@ float FS47SaroHero::HeadGlint() { return Table().HeadLens > 1.f ? 1.f - Amount()
 
 // LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): the other cobra heads as SARO's yard heads
 bool FS47SaroHero::AllOn() { return SSH::AllWanted(); }
+bool FS47SaroHero::FarOn() { return SSH::FarWanted(); }
+void FS47SaroHero::FarFeed(const UStaticMeshComponent* Head, const USpotLightComponent* L, float Feed)
+{
+	SSH::FBowl* B = Head ? SSH::Bowls.Find(TWeakObjectPtr<UStaticMeshComponent>(const_cast<UStaticMeshComponent*>(Head))) : nullptr;
+	if (!B) return;
+	B->FarFeed = FMath::IsFinite(Feed) ? Feed : 0.f; B->FarFrame = GFrameCounter;
+	if (B->FarLight.Get() != L) { B->FarLight = L; B->FarYard = -1; }
+}
 float FS47SaroHero::HeadHaloAt(const UStaticMeshComponent* Head)
 {
 	const float* Share = Head ? SSH::AllNear.Find(TWeakObjectPtr<const UStaticMeshComponent>(Head)) : nullptr;

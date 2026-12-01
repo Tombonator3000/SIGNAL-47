@@ -213,6 +213,11 @@ struct SIGNAL47_API FS47SaroHero
 		// source of the same kind low in the south); GlareFar: the lens's glare keeps this width in the picture from afar (its width
 		// at least this share of the distance to the eye: a lamp 35 m off in the dusk frame was a dot)
 		float SkyWall = .5f, GlareFar = .06f;
+		// ---- SARO-FAR-20261201 (TOM-1127-08; s47.look.SaroFar 0: none of it) ----
+		// FarReach: metres from the yard out to which the yard heads' lens glare and the lit window are drawn when the near look is off
+		// (from the highway past 260 m, and from the road's area, where the station itself is not drawn; faded over its last tenth);
+		// FarWindow: the window's soft glow outside the wall from afar, times the near heart's (WindowCard)
+		float FarReach = 2000.f, FarWindow = .5f;
 	};
 	static FTable Table();
 	/** The switch, 0..1. */
@@ -248,6 +253,11 @@ struct SIGNAL47_API FS47SaroHero
 	 *  and no fog volume is made. Colour the lamp's, K its feed 0..1 (0: out, nothing shown). Nothing at s47.look.LampsAll 0.
 	 *  LAMPS-ALL2: W null: the head's owner; bSaroSet: a head of SARO's own set (the array field's), also switched by s47.look.LampsAllSaroSet. */
 	static void StreetHead(AS47Web* W, class UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K, bool bSaroSet = false);
+	/** SARO-FAR-20261201: s47.look.SaroFar on (and the look itself). */
+	static bool FarOn();
+	/** SARO-FAR-20261201, AS47Web::UpdateExteriorLighting each frame for a SARO street head (FarOn only): the lamp's feed 0..1 as it
+	 *  would be with the station shown (its node hidden only by the area), for its far glare and the far window. */
+	static void FarFeed(const class UStaticMeshComponent* Head, const USpotLightComponent* L, float Feed);
 	/** S47Atmos::StepPockets: the strength a pocket of this kind has from the hero look alone (0..1; 0 for all but SARO's). */
 	static float PocketBase(const TCHAR* Spec);
 	/** Round 8, S47LampLift: false for a lamp that gets no air pocket while the look is on (the highway's heads at SARO). */
