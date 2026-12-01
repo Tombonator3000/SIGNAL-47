@@ -14,6 +14,8 @@ class FS47RoswellGroup;
 //                     (a scripted one, swinging) frees it to one side, never through the shut leaf;
 //   open-replan       the door shut, the body on one side asked to the other (no way: it waits), the door opened: it goes through;
 //   shut-ahead        the body walking at the door from a few metres, the door shut before it: it never passes, stands free after.
+//                     -S47AlienDoorTestFar=A|B starts it from that side's far point (the exit's far A is the ramp's foot in the yard:
+//                     the body walks out through the door and down the ramp to it, then back up at the door; s47.alien.RampFoot).
 // Throughout: no step longer than a run can make in a frame (no teleport), and never more than 3 s caught (freeing, or where a body may
 // not stand). Each case logs "S47: alien door test PASS|FAIL <case>: ..." with what it measured; pictures at each case; result.json.
 // The doors are put back as they were. s47.alien.DoorPass2 / s47.alien.DoorUnstick as the run sets them (-ExecCmds).
@@ -46,6 +48,7 @@ private:
  TArray<FVector2D> PlayerSpots;
  int32 SpotTry=0;
  bool bFarA=false,bFarB=false,bSwapped=false;
+ int32 FarSide=0; // PLAY-31-19 (s47.alien.RampFoot): -S47AlienDoorTestFar=A (-1) or B (1): shut-ahead from that far point; 0 as before
  double PrevDt=0,LastStepDt=0;
  void StandAt(const FVector2D& Spot);
 

@@ -18,5 +18,9 @@ public:
   const TArray<FVector2D>& Seeds, const TArray<FS47Rect>& Blocks, double Clearance,
   TFunctionRef<bool(const FVector2D&, const FVector2D&)> CanTraverse);
 
+ // PLAY-31-19 (s47.alien.RampFoot): whether the straight segment A..B stays outside every enabled rectangle grown by Clearance, all
+ // along it (tangency counts as touching): the rule FindPath's own edges keep, and the one a body's small steps meet on the way.
+ static bool SegmentClear(const FVector2D& A, const FVector2D& B, const TArray<FS47Rect>& Blocks, double Clearance);
+
  static bool SelfTest(TArray<FString>& Lines);
 };
