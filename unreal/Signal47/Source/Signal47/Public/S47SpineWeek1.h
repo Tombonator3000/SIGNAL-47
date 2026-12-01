@@ -48,6 +48,10 @@ namespace S47SpineWeek1
  SIGNAL47_API bool LogReadable(int32 CaseNight,int32 Night,double Hour);
  // TONIGHT/NOW's row on night 4 (empty: none): from 18:00 until printed, then until read.
  SIGNAL47_API FString LogRow(bool bOn,bool bStorySchedule,int32 CaseNight,int32 Night,double Hour,bool bPrinted,bool bRead);
+ // INTEG-FIX-20261201: where a spine row goes on TONIGHT/NOW (US47Flow's note): the story lead when none stands, else a task line beside
+ // it (the aftermath's marks beside night 4's desk row too: never hidden while its miss slip can come). None: no row.
+ enum class ERowSlot : uint8 { None, Lead, Task };
+ SIGNAL47_API ERowSlot RowSlot(const FString& Lead,const FString& Row);
  // The bearing as printed, whole degrees, never reading 47 (047, 147, 247, 347, 470 to 479: a degree on, as S47Hap::Bearing).
  SIGNAL47_API int32 LogAz(double Az);
  SIGNAL47_API FString LogToast(double Az,bool bAtDesk);
@@ -125,6 +129,12 @@ namespace S47SpineWeek1
  SIGNAL47_API bool SabHeldForBig(int32 Night,int32 BigNight,double BigHour,double ClockHour);
  // TONIGHT/NOW's row on night 16 (empty: none), NightHour as FS47Happenings::NightHour: from 18:00 until it has come.
  SIGNAL47_API FString SabotageRow(bool bOn,int32 Night,double NightHour,bool bCame);
+ // INTEG-FIX-20261201: the window on the world clock: SARO's from 23:30 of night 16 (a rest there wakes at it, FS47FreeformSession::
+ // StoryRest), closed at 05:00. A rest from From to To that ends at or past the close, begun before it, skipped it (SabSkipped): the relay
+ // is taken on waking (FS47Attention::SpineSabSkipped).
+ SIGNAL47_API double SabOpensAt();
+ SIGNAL47_API double SabClosesAt();
+ SIGNAL47_API bool SabSkipped(bool bOn,double From,double To);
  SIGNAL47_API const TCHAR* SabotageSlip();
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

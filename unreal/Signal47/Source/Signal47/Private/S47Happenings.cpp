@@ -3,6 +3,7 @@
 #include "S47SpineWeek1.h"
 #include "S47ReadableFar.h"
 #include "S47AlienAgenda.h"
+#include "S47Attention.h"
 #include "S47PhotoLoop.h"
 #include "S47PhotoOwn.h"
 #include "S47AlienVoice.h"
@@ -1353,6 +1354,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
  SpineDone.Reset();SpineSlipsRead.Reset();SpineMissed.Reset();SpineOpen.Reset();SpineBigKeyNight=-1; // TOM-1127-22
+ PlaceWaits.Reset();WaitsLoaded.Reset();WaitsLoadedNight=0; // INTEG-FIX-20261201
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122
  LoadFirstHour(Saved); // FIRSTHOUR-20261122 (review): the held chores' pay and the morning's steps (optional: an older save has neither)
@@ -1377,6 +1379,9 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
    const TArray<double> MissN=S47J::Nums(Saved,TEXT("spineMissN"));const TArray<FString> MissT=S47J::Strs(Saved,TEXT("spineMissT"));
    for(int32 I=0;I<MissN.Num();++I)if(MissN[I]>=1&&MissN[I]<=30)SpineMissed.Add(int32(MissN[I]),MissT.IsValidIndex(I)?MissT[I].Left(120):FString());
   }
+  // INTEG-FIX-20261201 (s47.tension.Triggers): tonight's offers waiting at their place (optional)
+  WaitsLoadedNight=FMath::Clamp(S47J::Int(Saved,TEXT("placeWaitsNight")),0,100000);
+  for(const FString& W:S47J::Strs(Saved,TEXT("placeWaits")))if(Ids().Contains(W)&&WaitsLoaded.Num()<32)WaitsLoaded.AddUnique(W);
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
   Serial=FMath::Clamp(S47J::Int(Saved,TEXT("serial")),0,1000000);
@@ -1489,6 +1494,9 @@ S47J::FObj FS47Happenings::Save() const
  if(!SpineSlipsRead.IsEmpty()){TArray<double> D;for(const int32 N:SpineSlipsRead)D.Add(N);S47J::Set(O,TEXT("spineSlips"),D);}
  if(!SpineOpen.IsEmpty()){TArray<double> D;for(const int32 N:SpineOpen)D.Add(N);S47J::Set(O,TEXT("spineOpen"),D);}
  if(!SpineMissed.IsEmpty()){TArray<double> MissN;TArray<FString> MissT;for(const TPair<int32,FString>& Miss:SpineMissed){MissN.Add(Miss.Key);MissT.Add(Miss.Value);}S47J::Set(O,TEXT("spineMissN"),MissN);S47J::Set(O,TEXT("spineMissT"),MissT);}
+ // INTEG-FIX-20261201 (s47.tension.Triggers): tonight's offers waiting at their place, with their night
+ if(!PlaceWaits.IsEmpty()&&PlanNight>0){S47J::Set(O,TEXT("placeWaitsNight"),PlanNight);S47J::Set(O,TEXT("placeWaits"),PlaceWaits.Array());}
+ else if(!WaitsLoaded.IsEmpty()&&WaitsLoadedNight>0){S47J::Set(O,TEXT("placeWaitsNight"),WaitsLoadedNight);S47J::Set(O,TEXT("placeWaits"),WaitsLoaded);} // (saved again before tonight's plan)
  if(LeadNow.IsSet()){auto L=S47J::New();S47J::Set(L,TEXT("night"),LeadNow.Night);S47J::Set(L,TEXT("kind"),LeadNow.Kind);S47J::Set(L,TEXT("place"),LeadNow.Place);if(LeadNow.bPointed)S47J::Set(L,TEXT("pointed"),true);S47J::Set(O,TEXT("lead"),L);} // CHAIN-1-20261109
  if(WordNight>0)S47J::Set(O,TEXT("wordNight"),WordNight); // CHAIN-5B-20261109
  if(FloorNight>0)S47J::Set(O,TEXT("floorNight"),FloorNight); // M1-FLOOR-20261112
@@ -2986,6 +2994,9 @@ void FS47Happenings::PlanTonight(int32 Night)
  if(PlanNight==Night-1)LeaveMissedSpineTrace(PlanNight);
  LogLapsed(); // SUBSTITUTE-20261127: what last night drew and never started, and why
  LastNo.Reset();SwapSaid.Reset();PlaceWaits.Reset(); // (TRIGGERS-20261201)
+ // INTEG-FIX-20261201: a Continue on the night they were saved keeps tonight's waiting offers (once: a later night draws afresh)
+ if(WaitsLoadedNight==Night)for(const FString& W:WaitsLoaded)PlaceWaits.Add(W);
+ WaitsLoaded.Reset();WaitsLoadedNight=0;
  SpineBigKeyNight=-1; // TOM-1127-22 review: the big night's planned night asked again
  CloseTally(Night);
  Plan.Reset();Leads.Reset();PlanNight=Night;bLate=false;HumorKind.Empty();DangerAt=-1;LeadAt=-1;DangerOutAt=-1;LeadOutAt=-1;bLeadsMove=false;RefusedSaid.Reset();LateDrawSaid.Reset();
@@ -6310,7 +6321,12 @@ void FS47Happenings::StepFigureBack()
  // PHOTO-SNEAK-20261130 (review): the rhythm's say (its rest, tiers, CROSSTALK's promise and ScenarioHolds, MayStart), the ground,
  // the player on foot, the week's case and the big night (tonight's, on or due) as well as the hour's tier
  const bool bBig=BigLive()||BigNight==FigureBackNight||BigWakes(FigureBackNight);
- const bool bHeld=ScenarioHolds()||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M);
+ // INTEG-FIX-20261201: nor while tonight's spine row is open or still to come (its lead, its written row, night 16's sabotage), nor in
+ // night 30's finale window (S47Tension::FinaleSilent: from 23:00 to dawn while the leaving is to come or under way)
+ const int32 Tonight=FS47FreeformSession::NightOf(F->Clock());
+ const bool bSpine=(SpineLeadOf(Tonight)&&!SpineLeadStarted(Tonight))||!SpineRowText(F->Clock()).IsEmpty()||(F->Attention.IsValid()&&F->Attention->SpineSabPending(Tonight));
+ const bool bFinale=S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeaveShowOn(),Tonight,false,NightHour(F->Clock()));
+ const bool bHeld=ScenarioHolds()||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)||bSpine||bFinale;
  const bool bTier=S47NightTiers::AllowsAt(ES47Allowed::Glimpse,S47Hap::HourOf(F->Clock()),FigureBackNight,F->AwayOutdoorsNow());
  const bool bGroundFree=Now.Id.IsEmpty(),bOnFoot=!Driving()&&Outdoors();
  // (the rhythm asked last, only when all else would have it: it is asked every frame while the look waits)

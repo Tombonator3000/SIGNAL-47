@@ -3,6 +3,7 @@
 // has REST UNTIL MORNING as its next step. And the OPS PC's "Wait until <source> is up" from the notebook and from the parked truck,
 // with the same wake (WaitUntil's WakeBefore) and the same refusals (a danger, a hunt, something under way). Nothing here is saved.
 #include "S47Freeform.h"
+#include "S47Attention.h"
 #include "S47FieldRadio.h"
 #include "S47Flow.h"
 #include "S47FreeformCases.h"
@@ -47,13 +48,21 @@ FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target,ERe
      ?TEXT("Dale: Not yet. Twenty to one."):TEXT("Dale: Check the dishes first.");
   return Out;
  }
- if(Where!=ERest::Station||Night>14||InTutorial())return Out;
+ if(Where!=ERest::Station||InTutorial())return Out;
  const double NightBase=(Night-1)*86400.;
  const auto Take=[&](double WakeAt,double OpensAt,double ClosesAt)
  {
   const double At=StoryWakeFor(WakeAt,OpensAt,ClosesAt,WorldClock,Target);
   if(At>=0&&(Out.WakeAt<0||At<Out.WakeAt))Out.WakeAt=At;
  };
+ // INTEG-FIX-20261201 (s47.spine.Weeks24): night 16's certain sabotage waits for the player at SARO from 23:30; a rest here wakes at it
+ // (the rest past it elsewhere is FS47Attention::SpineSabSkipped, on waking)
+ if(Night>14)
+ {
+  if(Attention.IsValid()&&Attention->SpineSabPending(Night))Take(S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabClosesAt());
+  if(Out.WakeAt>=0&&Out.WakeAt==WorldClock)Out.Refusal=TEXT("Dale: Stay up. Check your next lead.");
+  return Out;
+ }
  if(Happenings->BigLatest()==0&&!Happenings->BigLive()&&Happenings->BigWakes(Night))
  {
   const double BigAt=NightBase+Happenings->BigPlan().Hour*3600.;
