@@ -936,7 +936,8 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 			case EHint::Shutter: Add(S47Keys::Label(TEXT("shutter")).ToUpper(), Facts.bFlash ? TEXT("SHUTTER + FLASH") : TEXT("SHUTTER")); break;
 			case EHint::Zoom: Add(S47Keys::Label(TEXT("zoom")).ToUpper(), TEXT("ZOOM")); break;
 			case EHint::Lower: Add(S47Keys::Label(TEXT("camera")).ToUpper(), TEXT("LOWER CAMERA")); break;
-			case EHint::Walkie: Add(S47Keys::Label(TEXT("walkie")).ToUpper(), TEXT("WALKIE")); break;
+			// PADALL-20261201: in the truck the pad's D-pad Down is the radio; the walkie is LB + D-pad Down there
+			case EHint::Walkie: Add((Facts.bDriving && S47Gamepad::UsingGamepad() && S47Gamepad::Chord(TEXT("walkie")).IsValid() ? FString(TEXT("LB + DPAD DOWN")) : S47Keys::Label(TEXT("walkie"))).ToUpper(), TEXT("WALKIE")); break;
 			}
 		}
 	}

@@ -5,6 +5,7 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Texture2D.h"
 #include "S47UI.h"
+#include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Images/SImage.h"
@@ -661,6 +662,12 @@ S47Kit::FW S47Kit::Cards(const TArray<FW>& Children)
 	return G;
 }
 
+// PADALL-20261201: a slider's D-pad step, ten times larger while the pad's X is held (as the SARO terminals' dials, d233)
+static TAttribute<float> PadStep(float Step)
+{
+	return TAttribute<float>::CreateLambda([Step] { return S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() && S47Gamepad::Down(EKeys::Gamepad_FaceButton_Left) ? Step * 10.f : Step; });
+}
+
 S47Kit::FW S47Kit::Slider(const FString& Label, float Min, float Max, float Step, TAttribute<float> Value, TFunction<void(float)> OnChange)
 {
 	return SNew(SHorizontalBox)
@@ -670,7 +677,7 @@ S47Kit::FW S47Kit::Slider(const FString& Label, float Min, float Max, float Step
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(8, 0, 0, 0)
 		[
-			SNew(SSlider).MinValue(Min).MaxValue(Max).StepSize(Step).MouseUsesStep(true)
+			SNew(SSlider).MinValue(Min).MaxValue(Max).StepSize(PadStep(Step)).MouseUsesStep(true)
 			.Value(Value).SliderBarColor(Css(0xa8641f)).SliderHandleColor(Css(0xffb052))
 			.OnValueChanged_Lambda([OnChange](float V) { if (OnChange) OnChange(V); })
 		];
@@ -693,7 +700,7 @@ S47Kit::FW S47Kit::Knob(const FString& Label, TAttribute<FString> Shown, float M
 			SNew(SBox).MinDesiredHeight(32 * PX).VAlign(VAlign_Center)
 			[
 				// (a range input's track, as wide as the column, its thumb in accent-color #c9d6c2)
-				SNew(SSlider).Style(&KnobStyle()).MinValue(Min).MaxValue(Max).StepSize(Step).MouseUsesStep(true)
+				SNew(SSlider).Style(&KnobStyle()).MinValue(Min).MaxValue(Max).StepSize(PadStep(Step)).MouseUsesStep(true)
 				.Value(Value).SliderBarColor(Css(0xcfc8b5, 0.55f)).SliderHandleColor(Css(0xc9d6c2))
 				.OnValueChanged_Lambda([OnChange](float V) { if (OnChange) OnChange(V); })
 			]

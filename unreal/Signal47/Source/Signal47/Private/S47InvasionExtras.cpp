@@ -992,6 +992,7 @@ void FS47InvasionExtras::WriteHud(double Dt)
 void FS47InvasionExtras::Step(double Dt, S47DevWaves::FRound& Round)
 {
  if (!bBegun || !M || !M->Player) return;
+ S47Gamepad::HoldChords(); // PADALL-20261201: LB is the flash here, on its press, not the kit layer
  const double Real = FMath::Clamp(double(FApp::GetDeltaTime()), 0., .1);
  bFlashNow = false; StruckNow.Reset();
  bFoeAtGen = bFoeAtGenNext; bFoeAtGenNext = false;

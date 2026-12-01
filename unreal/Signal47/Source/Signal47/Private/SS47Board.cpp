@@ -1764,7 +1764,10 @@ void SS47Board::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 			[SNew(STextBlock).Font(S47Style::Mono(17)).ColorAndOpacity(Css(0xffd6aa)).AutoWrapText(true)
 			.Visibility_Lambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-			.Text(FText::FromString(TEXT("RIGHT STICK: POINTER   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")))]
+			// PADALL-20261201: the stick clicks jump the pointer from pin to pin (SS47Board::OnKeyDown)
+			.Text_Lambda([] { return FText::FromString(S47Gamepad::PadAll()
+				? TEXT("RIGHT STICK: POINTER   RS/LS CLICK: NEXT/PREVIOUS PIN   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")
+				: TEXT("RIGHT STICK: POINTER   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")); })]
 			+ SVerticalBox::Slot().FillHeight(1).Padding(0, 0, 0, 6)[SAssignNew(P->Surface, SS47BoardSurface).Board(P.Get())]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[P->HintBox.ToSharedRef()]
 			+ SVerticalBox::Slot().AutoHeight()
@@ -1815,6 +1818,20 @@ FReply SS47Board::OnKeyDown(const FGeometry&, const FKeyEvent& E)
 	}
 	if (E.IsRepeat() && E.GetKey() == EKeys::Gamepad_FaceButton_Top) return FReply::Handled();
 	if (P->PadView(E.GetKey())) return FReply::Handled();
+	// PADALL-20261201: a thread without aiming the stick at a pin: RS click puts the pad's pointer on the next pin in view (reading
+	// order), LS click on the one before; A then takes it as a click does ("click one and then the other")
+	if (S47Gamepad::PadAll() && (E.GetKey() == EKeys::Gamepad_RightThumbstick || E.GetKey() == EKeys::Gamepad_LeftThumbstick))
+	{
+		if (E.IsRepeat()) return FReply::Handled();
+		TArray<FVector2D> Points;
+		for (const TSharedPtr<FS47BoardImpl::FBox>& Card : P->Boxes)
+			if (Card) for (const FS47BoardImpl::FPin& Pin : Card->Pins)
+				if (const TOptional<FVector2D> Screen = PinScreenPoint(Pin.Id)) Points.AddUnique(*Screen);
+		const int32 Next = S47Gamepad::NextPoint(Points, S47Gamepad::PointerAt(), E.GetKey() == EKeys::Gamepad_RightThumbstick ? 1 : -1);
+		if (Next == INDEX_NONE) Say(TEXT("No pin in view. X shows the whole board."));
+		else S47Gamepad::PointerTo(Points[Next]);
+		return FReply::Handled();
+	}
 	return FReply::Unhandled();
 }
 

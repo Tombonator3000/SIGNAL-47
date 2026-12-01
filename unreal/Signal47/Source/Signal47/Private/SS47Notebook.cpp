@@ -517,7 +517,9 @@ namespace
 
 	FCtlPage Controls(bool bPhone, bool bPad = false)
 	{
-		if (bPad) return { TEXT("Controller"), {
+		if (bPad)
+		{
+		FCtlPage PadPage = { TEXT("Controller"), {
 			{ TEXT("On foot"), {
 				{ TEXT("LS / L3"), TEXT("Walk / run.") },
 				{ TEXT("RS"), TEXT("Look around.") },
@@ -539,6 +541,21 @@ namespace
 				{ TEXT("LB / RB"), TEXT("Turn tabs. On the case board: zoom out / in.") },
 				{ TEXT("RS / A held"), TEXT("Move a pointer / click or drag a card, tracing or thread.") } } }
 		} };
+		// PADALL-20261201: the kit on the LB layer, and the board's pin jump (s47.input.PadAll)
+		if (S47Gamepad::PadAll())
+		{
+			PadPage.Groups.Add({ TEXT("LB held (the kit)"), {
+				{ TEXT("LB + A / B"), TEXT("Field recorder: record, stop / the sample kit: one jar.") },
+				{ TEXT("LB + X"), TEXT("Hold to throw what you carry; tap to set it down or pocket a stone.") },
+				{ TEXT("LB + Y"), TEXT("Walkie channel: 1 Dale, 2 service band, 3 nobody.") },
+				{ TEXT("LB + D-pad Up / Down"), TEXT("Geiger counter / talk on the walkie, in the truck too.") },
+				{ TEXT("LB alone"), TEXT("The notebook, when you let go.") } } });
+			PadPage.Groups.Add({ TEXT("Papers and the case board"), {
+				{ TEXT("D-pad Left / Right, LB / RB"), TEXT("Turn a page back / on.") },
+				{ TEXT("RS / LS click"), TEXT("Case board: the pointer to the next / previous pin.") } } });
+		}
+		return PadPage;
+		}
 		if (!bPhone)
 		{
 			auto First = [](const TCHAR* A) { return KeysSaid(A, true); };
