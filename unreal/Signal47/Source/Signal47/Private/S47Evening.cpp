@@ -20,16 +20,6 @@
 #include "S47Timeline.h"
 #include "Misc/CommandLine.h"
 
-namespace
-{
- const TCHAR* FiledRoutineObjective(const AS47Story& Story)
- {
-  if (!Story.BankIn()) return TEXT("CONTROL ROOM // RESTORE RX BANK 3");
-  return Story.Rx.Stage == 0 ? TEXT("CONTROL ROOM // CALIBRATE ON 1419.900 MHz")
-   : TEXT("CONTROL ROOM // NOTCH THE HIGHWAY RELAY NEAR 1420.1 TO START THE ROUTINE SURVEY");
- }
-}
-
 FS47Evening::FS47Evening(US47Main* InM) : M(InM)
 {
  FString Error;
@@ -76,50 +66,6 @@ FS47Evening::~FS47Evening()
 
 bool FS47Evening::MealBusy() const { return bEnabled && Takeaway && Takeaway->MealBusy(); }
 
-bool FS47Evening::ServicePending() const
-{
- return bEnabled && bServiceRoute && !bServiceFiled && Pack.Flag(TEXT("handover_done")) &&
-  M && M->Story && M->Story->bEveningTimeline && M->Story->Phase() == ES47Phase::Shift;
-}
-
-bool FS47Evening::AtShiftFolder() const
-{
- return M && M->World && M->Player && M->Web && M->Mode == US47Main::EMode::Play &&
-  !M->World->bDriving && M->World->Area == TEXT("saro") &&
-  M->Web->Rect(TEXT("room.bounds")).Contains(M->Player->Pos);
-}
-
-FString FS47Evening::ServiceObjective() const
-{
- if (!ServicePending()) return FString();
- if (M->Substation && M->Substation->HasNormalResult())
-  return AtShiftFolder() ? TEXT("SHIFT FOLDER // FILE THE COMPLETED INSPECTION CARD, THEN START THE ROUTINE SURVEY")
-   : TEXT("SARO // RETURN TO THE CONTROL-ROOM SHIFT FOLDER WITH THE COMPLETED INSPECTION CARD");
- if (M->World && M->World->Area == TEXT("saro"))
-  return TEXT("CALICHE JUNCTION // TAKE THE SERVICE TRUCK SOUTH TO THE SIGNED GRAVEL TURNOFF. CHECK THE INSPECTION LAMP OUTSIDE THE FENCE");
- return TEXT("CALICHE JUNCTION // READ THE JOURNAL, RUN THE ENCLOSED SERVICE CHECK, THEN COMPARE THE MARKED LAMP");
-}
-
-TArray<FS47Task> FS47Evening::ServiceTasks() const
-{
- if (!ServicePending()) return {};
- const bool Journal = M->Substation && M->Substation->HasJournal();
- const bool Compared = M->Substation && M->Substation->HasNormalResult();
- return {{TEXT("Read the service journal at Caliche Junction's marked inspection front"), Journal},
-  {TEXT("Run the local check and compare its completed result with the marked lamp"), Compared},
-  {TEXT("Return to SARO and file the inspection card in the control-room shift folder before starting the overnight survey"), false}};
-}
-void FS47Evening::ValidateServiceRestore()
-{
- if (!bEnabled || !bServiceRoute || !bServiceFiled) return;
- if (!M || !M->Substation || !M->Substation->HasNormalResult() || !Pack.Flag(TEXT("trafo_normal_checked")))
- {
-  // Begin runs before Substation::Begin. Never borrow the previous case's result.
-  bServiceFiled = false;
-  UE_LOG(LogTemp, Warning, TEXT("S47: T01 filed credit rejected after restore: current case has no complete physical inspection record"));
- }
-}
-
 FVector FS47Evening::PersonalCarPosition() const { return Visual->ParkedPosition(); }
 double FS47Evening::PersonalCarHeading() const { return Visual->ParkedHeading(); }
 
@@ -138,7 +84,6 @@ void FS47Evening::Stop()
  if (Music) { Music->Stop(); Music->Disconnect(); Music.Reset(); }
  if (MusicGain) { MusicGain->Disconnect(); MusicGain.Reset(); }
  bEnabled = false; bDialogueOpen = false; bRadioRecorded = false; SpokenLine.Empty(); RadioSpokenLine.Empty();
- bServiceRoute = bServiceFiled = bInvestigationOnly = false;
  if (M && M->Story) M->Story->ApplyFeederPower(false);
  if (M && M->Web) M->Web->SetHandsetVisible(true);
  if (M && M->Story) M->Story->bOpeningHeld = false;
@@ -148,22 +93,18 @@ void FS47Evening::Stop()
 }
 void FS47Evening::Begin(const S47J::FObj& Saved, bool bPastOpening)
 {
- // Investigation-only saves carry no arrival transaction. Restore that stored
- // mode before the normal evening path can move their car or reset their clock.
- if (S47J::Bool(Saved,TEXT("investigationOnly"))) { BeginInvestigation(Saved); return; }
+ // STORY-OUT 29: the investigation-only mode (BeginInvestigation, written only by the removed legacy chapters) and the T01 service
+ // route (route 1: the Caliche Junction inspection card filed in the shift folder before the overnight survey) are gone. A save's
+ // investigationOnly, serviceRouteVersion and serviceFiled are left unread; such a save comes back as a plain evening on the old route.
+ if (S47J::Bool(Saved,TEXT("investigationOnly"))) UE_LOG(LogTemp,Display,TEXT("S47: evening restore: a legacy investigation-only save, restored as a plain evening"));
  Stop(); Pack.Reset(); RadioPack.Reset(); bEnabled = true;
- // Versioned opt-in belongs only to new nights. Missing/unknown versions retain the old route.
- bServiceRoute = !Saved && !bPastOpening; bServiceFiled = false;
  bWorkStarted = false; bRadioOn = true; RadioHold = RadioRest = MusicPosition = 0;
  FString Error;
  if (Saved)
  {
   if (!Pack.Load(S47J::Obj(Saved,TEXT("pack")),Error)) { bEnabled=false; M->Story->bOpeningHeld=false; M->UI->Toast(TEXT("The evening state could not be restored: ")+Error,12); UE_LOG(LogTemp, Error,TEXT("S47: evening restore: %s"),*Error); return; }
-  // STORY-OUT 28: route 2 (the night sequence with the Caliche feeder outage) is gone; its saves come back on the service route.
-  // Their feederFailed, feederRestored, feederCallAnswered and serviceDriveSkipped are left unread.
-  const int32 RouteVersion = S47J::Int(Saved,TEXT("serviceRouteVersion"));
-  bServiceRoute = RouteVersion == 1 || RouteVersion == 2;
-  bServiceFiled = bServiceRoute && S47J::Bool(Saved,TEXT("serviceFiled")) && Pack.Flag(TEXT("trafo_normal_checked"));
+  // STORY-OUT 28 and 29: routes 1 and 2 are gone; feederFailed, feederRestored, feederCallAnswered, serviceDriveSkipped,
+  // serviceRouteVersion and serviceFiled are left unread.
   if (S47J::Has(Saved,TEXT("radioPack"))) RadioPack.Load(S47J::Obj(Saved,TEXT("radioPack")),Error);
   bRadioOn = S47J::Bool(Saved,TEXT("radioOn"),true);
   RadioHold = S47J::Num(Saved,TEXT("radioHold")); RadioRest = S47J::Num(Saved,TEXT("radioRest"));
@@ -238,22 +179,6 @@ void FS47Evening::Context()
   Pack.SetPhase(M->Story->bResidualVisible?TEXT("signal"):TEXT("early_shift")); // (all_night, field and archive were the chapters')
  }
 }
-void FS47Evening::BeginInvestigation(const S47J::FObj& Saved)
-{
- Stop(); Pack.Reset(); RadioPack.Reset(); bEnabled = bInvestigationOnly = true;
- bWorkStarted = true;
- FString Error;
- if (Saved && !Pack.Load(S47J::Obj(Saved, TEXT("pack")), Error))
- {
-  bEnabled = false;
-  UE_LOG(LogTemp, Error, TEXT("S47: investigation restore: %s"), *Error);
-  return;
- }
- // Legacy chapters retain their own clock, vehicle and radio; no synthetic D01 completion.
- Context(); Refile();
- if (Pack.CurrentScene()) Resume();
-}
-
 bool FS47Evening::CommitWorldScene(const FString& Id)
 {
  if (!bEnabled || !M || !M->Story) return false;
@@ -370,7 +295,7 @@ void FS47Evening::AfterDialogue()
   bWorkStarted=true; StopRing(); M->Web->SetHandsetVisible(true);
   M->Audio->Play(TEXT("handset_down"),0.5f,M->Web->PropLocation(TEXT("phone")));
   M->Story->BeginEveningShift(); Refile(); Context();
-  M->UI->Objective(ServicePending() ? ServiceObjective() : FString(TEXT("CONTROL ROOM // POWER THE RACK AND START THE ROUTINE SURVEY"))); Changed();
+  M->UI->Objective(TEXT("CONTROL ROOM // POWER THE RACK AND START THE ROUTINE SURVEY")); Changed();
  }
  else if (Commute()) M->UI->Objective(TEXT("EVENING SHIFT // RETURN TO YOUR CAR, THEN DRIVE NORTH TO SARO"));
 }
@@ -387,18 +312,6 @@ bool FS47Evening::Use(const FString& Id)
  if (MealBusy()) return true;
  if (Id == TEXT("logbook") && M->Substation) M->Substation->TryFileFollowup();
  if (Takeaway->Use(Id)) return true;
- if (ServicePending() && Id == TEXT("logbook") && AtShiftFolder() && M->Substation &&
-     M->Substation->HasNormalResult() && Pack.Flag(TEXT("trafo_normal_checked")) && !Pack.CurrentScene())
- {
-  // One physical filing in the existing folder. Its normal comparison view still opens below.
-  bServiceFiled = true;
-  M->Story->Note(FString::Printf(TEXT("%s. Back at SARO, filed the Caliche Junction inspection card. The local panel and marked lamp agreed at %s. This records that circuit, not the town supply or SARO K3."),
-   *M->Story->ClockText(false), *M->Substation->NormalCompletionStamp()));
-  M->UI->Toast(TEXT("Local inspection card filed. The receiver calibration and overnight survey can continue."), 4);
-  M->UI->Objective(FiledRoutineObjective(*M->Story));
-  Changed();
-  // Do not consume this use: the existing shift-folder/N01 panel is the only panel opened.
- }
  if (Id==TEXT("evening:radio") && Commute()) {bRadioOn=!bRadioOn;M->UI->Toast(bRadioOn?TEXT("Local evening radio on"):TEXT("Radio off"),2); Changed();return true;}
  // Physical Operations access is available during arrival too. The Office owns
  // range, lock, drawer and document checks; the phone remains the opening goal.
@@ -541,12 +454,6 @@ void FS47Evening::RadioStep(double Dt)
 void FS47Evening::Step(double Dt)
 {
  if (!bEnabled || M->Mode!=US47Main::EMode::Play) return;
- if (bInvestigationOnly)
- {
-  Context();
-  if (bResumeRequested && !M->ModalOpen() && !M->World->bBusy) { bResumeRequested=false; ShowDialogue(); }
-  return;
- }
  if (!bBindings && M->Inter->Get(TEXT("diner:waitress")))
  {
   bBindings=true;
@@ -563,13 +470,6 @@ void FS47Evening::Step(double Dt)
  if (bResumeRequested && !M->ModalOpen() && !M->World->bBusy) { bResumeRequested=false; ShowDialogue(); }
 
  Context();
- if (ServicePending() && !M->World->bDriving) M->UI->Objective(ServiceObjective());
- else if (bEnabled && bServiceRoute && bServiceFiled && M->Story->bEveningTimeline && !M->World->bDriving)
- {
-  // Continue must restore the next receiver action as well as the filed evidence.
-  if (M->Story->Phase() == ES47Phase::Shift) M->UI->Objective(FiledRoutineObjective(*M->Story));
-  else if (M->Story->Phase() == ES47Phase::Survey) M->UI->Objective(FString());
- }
  if (Opening() && !Commute() && !M->ModalOpen() && !M->bPausedByMenu) M->Story->SetClock(S47Timeline::AdvanceStoryClock(M->Story->Clock(),Dt,true));
  if (Opening() && !Commute() && !bRing && !Pack.CurrentScene() && M->T>=RingAt)
  {
@@ -586,7 +486,6 @@ void FS47Evening::Step(double Dt)
   else M->UI->Objective(M->World->bDriving?TEXT("EVENING SHIFT // DRIVE NORTH TO SARO. STOP AT MESA DINER IF YOU FEEL LIKE SUPPER."):TEXT("EVENING SHIFT // RETURN TO YOUR CAR, THEN DRIVE NORTH TO SARO"));
  }
  Visual->Tick(Commute()||M->World->PersonalTransport(),M->World->bDriving,Carrier,Pack.Flag(TEXT("intro_arrived")),Pack.Flag(TEXT("food_bought")),Pack.Flag(TEXT("food_taken")),Pack.Flag(TEXT("food_eaten")),Pack.CurrentScene() && Pack.CurrentScene()->Id==TEXT("I08_WATER"),Pack.Flag(TEXT("arrival_order_burger")));
- if (!TestMode.IsEmpty() && !M->World->bBusy) { const FString Mode=TestMode; TestMode.Empty(); BootstrapTest(Mode); }
  if (bDialogueOpen && !M->ModalOpen()) bDialogueOpen=false;
  Takeaway->Step(Dt);
 }
@@ -595,9 +494,6 @@ S47J::FObj FS47Evening::Save() const
  auto O=S47J::New(); S47J::Set(O,TEXT("takeaway"),Takeaway->Save()); S47J::Set(O,TEXT("pack"),Pack.Save()); S47J::Set(O,TEXT("radioPack"),RadioPack.Save());
  S47J::Set(O,TEXT("arrivalParkingVersion"),2);
  S47J::Set(O,TEXT("transport"),M->World->TransportSave());
- S47J::Set(O,TEXT("investigationOnly"),bInvestigationOnly);
- S47J::Set(O,TEXT("serviceRouteVersion"),bServiceRoute ? 1 : 0);
- S47J::Set(O,TEXT("serviceFiled"),bServiceRoute && bServiceFiled);
  S47J::Set(O,TEXT("clock"),M->Story->Clock()); S47J::Set(O,TEXT("area"),M->World->Area);
  S47J::Set(O,TEXT("radioOn"),bRadioOn); S47J::Set(O,TEXT("radioHold"),RadioHold); S47J::Set(O,TEXT("radioRest"),RadioRest);
  S47J::Set(O,TEXT("musicPosition"),Music?Music->CurrentTime():MusicPosition);
@@ -614,41 +510,6 @@ S47J::FObj FS47Evening::Save() const
  return O;
 }
 
-void FS47Evening::BootstrapTest(const FString& Mode)
-{
- // Deterministic control-scenario setup uses the same state transactions as the visible UI.
- // Drive tests still use real World controller/parking; shortcut cameras are labelled setups.
- if (M->World->bBusy) {TestMode=Mode;return;}
- if (Mode==TEXT("commute")) return;
- auto Lines=[this]{while(Pack.CurrentLine()) Pack.Advance();};
- if (Mode==TEXT("diner") || Mode==TEXT("order") || Mode==TEXT("paid") || Mode==TEXT("burger") || Mode==TEXT("sandwich") || Mode==TEXT("water"))
- {
-  M->World->StopDriving(); M->World->bCommuteVehicle=true; M->World->PlaceTruck(TEXT("diner"));
-  M->World->Enter(TEXT("diner")); M->World->PlaceAtDiner(TEXT("stool"));
-  Pack.Start(TEXT("I02_DINER_HELLO"));
-  if (Mode!=TEXT("diner"))
-  {
-   Lines(); Pack.Select(Mode==TEXT("water")?TEXT("I02_WATER"):TEXT("I02_MENU"));
-   if (Mode!=TEXT("water"))
-   {
-    Lines(); Pack.Select(Mode==TEXT("sandwich")?TEXT("I03_SANDWICH"):TEXT("I03_BURGER"));
-    if (Mode==TEXT("burger") || Mode==TEXT("sandwich")) {Lines();Pack.Select(Mode==TEXT("sandwich")?TEXT("I05_EAT"):TEXT("I04_TAKE"));}
-   }
-  }
-  Changed(); ShowDialogue(); return;
- }
- if (Mode==TEXT("parking") || Mode==TEXT("phone") || Mode==TEXT("dusk"))
- {
-  M->World->StopDriving(); M->World->bCommuteVehicle=true;
-  auto Car=S47J::New();const FVector Bay=FS47EveningVisual::ArrivalPark();
-  S47J::Set(Car,TEXT("x"),Bay.X);S47J::Set(Car,TEXT("y"),Bay.Y);S47J::Set(Car,TEXT("z"),Bay.Z);S47J::Set(Car,TEXT("h"),0.0);S47J::Set(Car,TEXT("at"),TEXT("saro"));
-  M->World->PlaceTruck(TEXT("saro"),Car); M->World->Enter(TEXT("saro"));
-  Parked(TEXT("saro"));
-  const FVector Spawn=M->Web->SpawnThree(); M->Player->Place(Spawn.X,Spawn.Z,Spawn.Y);
-  if (Mode==TEXT("phone")) Answer();
-  if (Mode==TEXT("dusk")) {M->Story->SetClock(-5*3600-25*60);M->Player->Place(2,20,0);}
- }
-}
 bool FS47Evening::SelfTest(TArray<FString>& Lines)
 {
  FString Error; const bool Ok=FS47EveningPack::SelfTest(Error);

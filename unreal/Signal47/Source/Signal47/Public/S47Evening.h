@@ -8,18 +8,17 @@ class FS47Takeaway;
 class FS47MediaSource;
 class FS47GainNode;
 class FS47RecordedDialogue;
-struct FS47Task;
 
 // Runtime host for the authored pack. Later chapter work supplies real world result gates.
 // STORY-OUT-20261123 (slice 5): what is left of this host, and what a Freeform game still touches of it. AS47HUD makes it for every
 // session; US47Flow::StartGame stops it (Stop) before a Freeform game and begins it (Begin) only for a Story game, as do the
-// -S47Evening test start and the motel set's -S47MotelTv=programme-opening sample. So in Freeform Enabled(), Opening(), Commute(),
-// MealBusy() and ServicePending() are false, Use() and
+// motel set's -S47MotelTv=programme-opening sample. So in Freeform Enabled(), Opening(), Commute() and
+// MealBusy() are false, Use() and
 // PhysicalSpeech() return false at once, Parked() returns, and US47Flow::GameState writes no "evening".
 // Freeform's own owners now: Dale's eleven office papers (FS47FreeformSession::OfficePapers, S47OfficePapers.h; FS47Office read
 // Pack.FindDocument), the SARO room's things (FS47FreeformSession::SaroRoom, slice 4). FS47Fatigue::AtDiner and FS47Townsfolk::Use,
 // Freeform's own, no longer ask Commute() (always false there). StartGame's ValidateServiceRestore and ValidateInvestigationRestore
-// run for a Story game only (slice 5; both returned at once in Freeform).
+// run for a Story game only (slice 5; both returned at once in Freeform; STORY-OUT 29 took ValidateServiceRestore).
 // What stays, and why:
 //  - the constructor's work in every session (the two packs, the wagon's visual, the takeaway, the voices, and the World->OnParked
 //    wrapper, which passes every park on outside the opening): a Story game (the self check's prologue) still needs them;
@@ -33,9 +32,12 @@ struct FS47Task;
 //  - callers that only a Story game reaches (by the session, the evening timeline or Enabled()): AS47Story (title, tasks, objective
 //    toast, logbook), FS47Takeaway (held here), US47World (the Story truck
 //    choice, RestoreTransport's wagon pose), FS47SkyVisitors (the Story stage, the early pass), FS47Office (SyncFacts, the Story
-//    office's papers), US47Flow (Begin, the -S47Evening start);
+//    office's papers), US47Flow (Begin);
 //  - (STORY-OUT 28: the night sequence, route 2, with the Caliche feeder outage, the county call and SignalOutage, is gone; a
 //    Story game takes the service route; AS47Story::FeederOutage and FeederFaultVisible went with it, ApplyFeederPower is Freeform's.)
+//  - (STORY-OUT 29: the -S47Evening, -S47Evening= and -S47EveningRoute= test start with BootstrapTest, the investigation-only mode
+//    (BeginInvestigation) and the T01 service route (ServicePending, ServiceObjective, ServiceTasks, ValidateServiceRestore, the
+//    shift-folder filing in Use) are gone; a Story game takes the old route, the survey without the Caliche Junction inspection card.)
 //  - FS47Substation's T01/T02: Commit only while Enabled(); SyncFacts and SyncFollowupFacts set ctx_* flags on this Pack in any session
 //    (nothing reads them in Freeform, and Begin's Reset or Load clears them); the T02 follow-up is never available since the chapters.
 // They go with this host when the Story game goes.
@@ -45,22 +47,14 @@ public:
  explicit FS47Evening(US47Main* InM);
  ~FS47Evening();
  void Begin(const S47J::FObj& Saved = nullptr, bool bPastOpening = false);
- // Later optional investigation for legacy cases, without replacing their timeline/opening.
- void BeginInvestigation(const S47J::FObj& Saved = nullptr);
  void Stop();
  void Step(double Dt);
- bool Opening() const { return bEnabled && !bInvestigationOnly && !Pack.Flag(TEXT("handover_done")); }
+ bool Opening() const { return bEnabled && !Pack.Flag(TEXT("handover_done")); }
  bool Commute() const { return Opening() && !Pack.Flag(TEXT("intro_arrived")); }
  bool Enabled() const { return bEnabled; }
  bool RadioOn() const { return bRadioOn; } // TRUCK-SWITCHES-20261118: the commute's radio, for the cab's prompt
  bool MealBusy() const;
- // New nights complete the local inspection before launching the unattended survey.
- // Existing saves and developer chapter starts never gain a retroactive assignment.
- bool ServicePending() const;
- FString ServiceObjective() const;
- TArray<FS47Task> ServiceTasks() const;
  // Flow calls after the new case's local controller and routine have both restored.
- void ValidateServiceRestore();
  void ValidateInvestigationRestore();
  bool CommitWorldScene(const FString& Id);
  FVector PersonalCarPosition() const;
@@ -71,7 +65,6 @@ public:
  bool Trigger(const FString& Scene);
  void Parked(const FString& Place);
  void ShowDialogue();
- void BootstrapTest(const FString& Mode);
  S47J::FObj Save() const;
  FS47EveningPack Pack;
  // The diner waitress speaking now: take id and seconds into it on the audio clock.
@@ -87,15 +80,13 @@ private:
  TSharedPtr<FS47MediaSource> Music;
  TSharedPtr<FS47GainNode> MusicGain;
  bool bResumeRequested = false, bBindings = false;
- bool bServiceRoute = false, bServiceFiled = false, bInvestigationOnly = false;
- bool AtShiftFolder() const;
  bool bEnabled = false, bRing = false, bDialogueOpen = false, bRadioOn = true, bWorkStarted = false;
  bool bRadioRecorded = false;
  bool bRadioCaptionShown = false;
  TSharedPtr<bool> RadioCaptionAlive;
  double VoiceStartedAt = 0, RadioStartedAt = 0;
  double RadioHold = 0, RadioRest = 0, MusicPosition = 0, RingAt = 0;
- FString SpokenLine, RadioSpokenLine, TestMode;
+ FString SpokenLine, RadioSpokenLine;
  void Context();
  void Refile();
  void Changed();
