@@ -10,6 +10,11 @@
 # (t*t*(3-2t)), but it never deletes a system that exists, so the broken one stayed. This deletes it in one run and builds it in the next
 # (Tools/fx/README.md: deleting and making in one run crashed the editor), then checks the compile (per script) and the bytes.
 #
+# import_glow.py also saves its shared materials (M_S47_FxGlow, FxStreak, FxDust, FxWarp) and force-saves the systems it keeps and
+# checks (NS_S47_Glow, NS_S47_BeamDust). Those six tracked assets are put back from Git after the run (git checkout), so only
+# NS_S47_Rift changes; S47_RIFT_KEEP_OTHERS=1 keeps what the run wrote. A failed run after the delete puts NS_S47_Rift back from Git.
+# The asset as it was is first copied to ~/scratch-bm/rift-fix-<time>/ (the run stops if that copy is not there).
+#
 # Use, from a full checkout with the editor target built, nothing else of Unreal running:
 #   bash unreal/Signal47/Scripts/fix-rift-glints.sh [PROJECT_DIR]      (default: this script's project, unreal/Signal47)
 # Then commit the one asset by name (Git LFS), e.g. in the main copy:
@@ -19,18 +24,43 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 D="$(cd "${1:-$HERE/..}" && pwd)"
 FX="$D/Tools/fx"
-ASSET="$D/Content/Signal47/FX/NS_S47_Rift.uasset"
+FXDIR="Content/Signal47/FX"
+ASSET="$D/$FXDIR/NS_S47_Rift.uasset"
+OTHERS=("$FXDIR/M_S47_FxGlow.uasset" "$FXDIR/M_S47_FxStreak.uasset" "$FXDIR/M_S47_FxDust.uasset" "$FXDIR/M_S47_FxWarp.uasset"
+        "$FXDIR/NS_S47_Glow.uasset" "$FXDIR/NS_S47_BeamDust.uasset")
 [ -f "$FX/import.sh" ] || { echo "S47 rift fix: no $FX/import.sh (run it from a full checkout)"; exit 2; }
+[ -f "$ASSET" ] || { echo "S47 rift fix: no $ASSET to rebuild"; exit 2; }
 python3 "$D/Scripts/unreal_guard.py" require-idle
 python3 "$FX/check_contract.py"
-if [ -f "$ASSET" ] && ! grep -aq smoothstep "$ASSET"; then
+if ! grep -aq smoothstep "$ASSET"; then
   echo "S47 rift fix: $ASSET has no smoothstep already; only the check"
   S47_FX_VERIFY_ONLY=1 bash "$FX/import.sh" import_glow.py
   exit 0
 fi
-cp -a "$ASSET" "${S47_RIFT_BACKUP:-$HOME/scratch-bm/NS_S47_Rift.before-PLAY-1127-D.uasset}" 2>/dev/null || true
-S47_FX_DELETE=NS_S47_Rift bash "$FX/import.sh" delete_fx.py
-bash "$FX/import.sh" import_glow.py   # NS_S47_Glow and NS_S47_BeamDust exist and are kept; NS_S47_Rift is made and checked
-[ -f "$ASSET" ] || { echo "S47 rift fix: FAIL, $ASSET was not written"; exit 1; }
-if grep -aq smoothstep "$ASSET"; then echo "S47 rift fix: FAIL, the new asset still holds smoothstep"; exit 1; fi
+BACKUP="${S47_RIFT_BACKUP_DIR:-$HOME/scratch-bm/rift-fix-$(date +%Y%m%d-%H%M%S)}"
+mkdir -p "$BACKUP"
+cp -a "$ASSET" "$BACKUP/NS_S47_Rift.uasset"
+cmp -s "$ASSET" "$BACKUP/NS_S47_Rift.uasset" || { echo "S47 rift fix: FAIL, the backup $BACKUP/NS_S47_Rift.uasset is not there; nothing done"; exit 1; }
+echo "S47 rift fix: backup $BACKUP/NS_S47_Rift.uasset"
+restore() {
+  echo "S47 rift fix: FAIL after the delete; NS_S47_Rift put back from Git"
+  git -C "$D" checkout -- "$FXDIR/NS_S47_Rift.uasset" || cp -a "$BACKUP/NS_S47_Rift.uasset" "$ASSET"
+}
+S47_FX_DELETE=NS_S47_Rift bash "$FX/import.sh" delete_fx.py || { restore; exit 1; }
+RC=0
+bash "$FX/import.sh" import_glow.py || RC=$?   # NS_S47_Glow and NS_S47_BeamDust exist and are kept; NS_S47_Rift is made and checked
+if [ "${S47_RIFT_KEEP_OTHERS:-0}" != "1" ]; then
+  git -C "$D" checkout -- "${OTHERS[@]}"
+  echo "S47 rift fix: the shared materials, NS_S47_Glow and NS_S47_BeamDust put back from Git (S47_RIFT_KEEP_OTHERS=1 keeps them)"
+fi
+if [ $RC -ne 0 ] || [ ! -f "$ASSET" ] || grep -aq smoothstep "$ASSET"; then
+  [ $RC -ne 0 ] && echo "S47 rift fix: import_glow.py failed (rc $RC)"
+  [ -f "$ASSET" ] && grep -aq smoothstep "$ASSET" && echo "S47 rift fix: the new asset still holds smoothstep"
+  restore; exit 1
+fi
+echo "S47 rift fix: what changed under $FXDIR (git status --short):"
+CHANGED=$(git -C "$D" status --short -- "$FXDIR")
+echo "${CHANGED:-  (nothing)}"
+OTHER=$(echo "$CHANGED" | grep -v "NS_S47_Rift.uasset" | grep . || true)
+if [ -n "$OTHER" ]; then echo "S47 rift fix: NOTE, more than NS_S47_Rift changed (above); commit NS_S47_Rift.uasset alone unless you mean the rest"; fi
 echo "S47 rift fix: PASS, NS_S47_Rift rebuilt (Glints, Dust, Warp, Flash compiled); commit $ASSET by name"

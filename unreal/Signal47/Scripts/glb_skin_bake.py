@@ -297,11 +297,12 @@ def bake(gltf, binary):
     for an in gltf.get('animations', []):
         for ch in an.get('channels', []):
             k, path = ch['target'].get('node'), ch['target']['path']
-            if k is None or path in ('scale', 'weights'):
+            if k is None:
                 continue
-            if k == P or k in skinned:
-                raise BakeError('an animation moves %s' % nodes[k].get('name'))
-            if k not in under:
+            # (any channel on the armature or a skinned mesh node, scale too: its transform is what is baked away)
+            if (k == P and P is not None) or (k in skinned and path != 'weights'):
+                raise BakeError('an animation moves %s (%s)' % (nodes[k].get('name'), path))
+            if path in ('scale', 'weights') or k not in under:
                 continue
             smp = an['samplers'][ch['sampler']]
             cubic = smp.get('interpolation') == 'CUBICSPLINE'

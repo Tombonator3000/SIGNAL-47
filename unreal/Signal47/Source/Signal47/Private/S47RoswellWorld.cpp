@@ -640,15 +640,23 @@ void FS47RoswellWorld::ReadDoorRects() const
    for (const FS47Rect& R : Zones) { DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); DoorRectAlongX.Add(bAlongX ? 1 : 0); }
   }
  // PLAY-1127-D (s47.alien.DoorThresholds): and the thresholds a building's code made (on or off, as the web's doors' zones)
- if (CVarDoorThresholds.GetValueOnGameThread() != 0)
-  for (const FS47Rect& R : M->Web->Zones())
-   if (CodeThreshold(R.Id)) { DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); DoorRectAlongX.Add(ThresholdAlongX(R.MinX, R.MaxX, R.MinZ, R.MaxZ) ? 1 : 0); }
+ ThresholdRects(M->Web->Zones(), CVarDoorThresholds.GetValueOnGameThread() != 0, DoorRects, DoorRectAlongX);
 }
 
 bool FS47RoswellWorld::CodeThreshold(const FString& ZoneId)
 {
- // (the web's doors' zones are named for the door, "southDoor", or not at all; a building's own threshold says so in its id)
- return !ZoneId.IsEmpty() && ZoneId.Contains(TEXT("threshold"), ESearchCase::IgnoreCase);
+ // (the web's doors' zones are named for the door, "southDoor", or not at all; a building's own threshold is "<building>:threshold"
+ // or "<building>:thresholdZone", as S47SaroToilet's and S47Office's)
+ return ZoneId == TEXT("saroToilet:threshold") || ZoneId == TEXT("office:thresholdZone") ||
+  (ZoneId.Len() > 10 && ZoneId.EndsWith(TEXT(":threshold"), ESearchCase::CaseSensitive)) ||
+  (ZoneId.Len() > 14 && ZoneId.EndsWith(TEXT(":thresholdZone"), ESearchCase::CaseSensitive));
+}
+
+void FS47RoswellWorld::ThresholdRects(const TArray<FS47Rect>& Zones, bool bOn, TArray<FVector4>& OutRects, TArray<uint8>& OutAlongX)
+{
+ if (!bOn) return;
+ for (const FS47Rect& R : Zones)
+  if (CodeThreshold(R.Id)) { OutRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); OutAlongX.Add(ThresholdAlongX(R.MinX, R.MaxX, R.MinZ, R.MaxZ) ? 1 : 0); }
 }
 
 bool FS47RoswellWorld::DoorZoneAt(const FVector& P, double Pad, bool* bAlongX) const

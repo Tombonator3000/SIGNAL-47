@@ -114,9 +114,13 @@ private:
  // PLAY-1127-D (s47.alien.DoorThresholds): a walk zone of the area that a building's own code made as a doorway's threshold (S47SaroToilet's
  // saroToilet:threshold, S47Office's office:thresholdZone; no door of the web, so DoorStates never had them) is a doorway's walk zone too
 public:
+ // The ids taken: exactly saroToilet:threshold and office:thresholdZone, or any id ending ":threshold" or ":thresholdZone".
  static bool CodeThreshold(const FString& ZoneId);
  /** Its way through: along x when the zone is at least as long in x as in z (as ReadDoorRects reads a web door's zones). */
  static bool ThresholdAlongX(double MinX, double MaxX, double MinZ, double MaxZ) { return MaxX - MinX >= MaxZ - MinZ; }
+ /** What ReadDoorRects adds for an area's zones (on or off): each code-built threshold's rect (MinX, MaxX, MinZ, MaxZ) and its way
+  *  through; nothing when bOn is false (s47.alien.DoorThresholds 0). Pure. */
+ static void ThresholdRects(const TArray<FS47Rect>& Zones, bool bOn, TArray<FVector4>& OutRects, TArray<uint8>& OutAlongX);
 private:
  bool DoorZoneAt(const FVector& P, double Pad = 0., bool* bAlongX = nullptr) const; // (P within Pad of a doorway's walk zone; its way through)
  FCollisionQueryParams FloorQuery() const; // (Support's query: the group's ignores and the annex's three look boxes)

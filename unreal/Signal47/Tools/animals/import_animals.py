@@ -17,7 +17,10 @@ the coyote the boxes). 0: the files as they are (as before). The copies go to S4
 """
 import os
 import re
+import shutil
+import subprocess
 import sys
+import time
 
 import unreal
 
@@ -32,6 +35,7 @@ CLIPS = {'Walk': 'Walk', 'Gallop': 'Gallop', 'Idle': 'Idle', 'Idle2': 'Idle_2', 
 BONES = ('Head', 'Body', 'Tail1')
 E = unreal.EditorAssetLibrary
 FAILS = []
+STAMP = time.strftime('%Y%m%d-%H%M%S')
 
 
 def log(s):
@@ -92,9 +96,42 @@ def baked(name, src):
         log('%s bake: %s' % (name, line))
     gltf, binary = glb_skin_bake.read_glb(dst)
     tall, paws, head = glb_skin_bake.simulate_import(gltf, binary)
-    require('%s baked: mesh and skeleton in one frame' % name, glb_skin_bake.frames_agree(paws, head),
-            'paws %.0f %% and head %.0f %% up the mesh' % (paws * 100, head * 100))
-    return dst
+    ok = glb_skin_bake.frames_agree(paws, head)
+    require('%s baked: mesh and skeleton in one frame' % name, ok, 'paws %.0f %% and head %.0f %% up the mesh' % (paws * 100, head * 100))
+    return dst if ok else None
+
+
+def disk_folder(name):
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), 'Free', 'Animals', name)
+
+
+def back_up(name):
+    """PLAY-1127-D: /Game/Free/Animals/<name> is outside Git; copied to ~/scratch-bm/animals-before-<time>/<name> before it is deleted.
+    Returns the copy ('' when there was nothing to copy), None when the copy failed (then nothing is deleted)."""
+    here = disk_folder(name)
+    if not os.path.isdir(here):
+        return ''
+    root = os.environ.get('S47_ANIMALS_BACKUP') or os.path.expanduser('~/scratch-bm/animals-before-%s' % STAMP)
+    copy = os.path.join(root, name)
+    os.makedirs(root, exist_ok=True)
+    rc = subprocess.call(['cp', '-a', '--reflink=auto', here, copy])
+    files = lambda d: sorted(os.path.relpath(os.path.join(a, f), d) for a, _, fs in os.walk(d) for f in fs)
+    if rc != 0 or not os.path.isdir(copy) or files(copy) != files(here):
+        log('FAIL %s backup of %s to %s (rc %d): nothing deleted' % (name, here, copy, rc))
+        return None
+    log('%s backup: %s (%d files)' % (name, copy, len(files(copy))))
+    return copy
+
+
+def restore(name, copy):
+    """PLAY-1127-D: the folder as it was, from back_up's copy (the import failed)."""
+    here = disk_folder(name)
+    if not copy:
+        log('%s: no backup to restore (there was no folder before)' % name)
+        return
+    shutil.rmtree(here, ignore_errors=True)
+    rc = subprocess.call(['cp', '-a', '--reflink=auto', copy, here])
+    log('%s restored from %s (rc %d); restart the editor before using it' % (name, copy, rc))
 
 
 def import_one(animal):
@@ -105,6 +142,23 @@ def import_one(animal):
     if not os.path.isfile(src):
         return
     src = baked(name, src)
+    if not src:
+        log('%s: the baked file is refused; nothing deleted or imported' % name)
+        return
+    copy = back_up(name)
+    if copy is None:
+        FAILS.append('%s backup' % name)
+        return
+    before = len(FAILS)
+    try:
+        import_into(name, folder, src)
+    except Exception as err:
+        FAILS.append('%s import (%s)' % (name, err))
+    if len(FAILS) > before:
+        restore(name, copy)
+
+
+def import_into(name, folder, src):
     if E.does_directory_exist(folder):
         E.delete_directory(folder)
     assets, gltf = pipelines(name)

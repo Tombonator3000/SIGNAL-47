@@ -109,6 +109,13 @@ with tempfile.TemporaryDirectory(prefix='s47-glb-bake-') as tmp:
         raise AssertionError('a scale that is not uniform was baked')
     except G.BakeError:
         passed.append('a non-uniform armature scale is refused')
+    g, b = model()
+    g['animations'][0]['channels'].append({'sampler': 0, 'target': {'node': 1, 'path': 'scale'}})
+    try:
+        G.bake(g, b)
+        raise AssertionError('a scale channel on the armature was skipped')
+    except G.BakeError:
+        passed.append('an animated armature (a scale channel too) is refused')
 
     # the real files
     folder = Path(os.environ.get('S47_ANIMALS_SRC') or HERE.parents[1] / 'Tools/animals/src')

@@ -2002,3 +2002,4 @@ bool S47SaroToilet::HiddenNow(const US47Main* M) { return S47SaroToiletLocal::Hi
 bool S47SaroToilet::MusicNear(const US47Main* M) { return S47SaroToiletLocal::MusicNearImpl(M); }
 void S47SaroToilet::Update(US47Main* M, double Dt) { S47SaroToiletLocal::UpdateImpl(M, Dt); }
 bool S47SaroToilet::SelfTest(TArray<FString>& Lines) { return S47SaroToiletLocal::SelfTestImpl(Lines); }
+void S47SaroToilet::WalkRects(TArray<FS47Rect>& Zones, TArray<FS47Rect>& Cols) { S47SaroToiletLocal::AddWalk(Zones, Cols, S47SaroToiletLocal::ToiletZ, S47SaroToiletLocal::BasinX); }
