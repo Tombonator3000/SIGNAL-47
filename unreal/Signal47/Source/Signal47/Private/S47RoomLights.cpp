@@ -2,6 +2,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Office.h"
+#include "S47SaroInside.h"
 #include "S47Main.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -225,8 +226,10 @@ void FS47RoomLights::UpdateAudio(double Dt)
   Centre[I]=FVector::ZeroVector;int32 Count=0;
   for(const auto& Fixture:AudioFixtures[I])if(const auto* L=Fixture.Get())
   {
-   AudioReference[I]=FMath::Max(AudioReference[I],L->Intensity);
-   Power[I]+=L->IsVisible()?FMath::Clamp(double(L->Intensity/AudioReference[I]),0.,1.):0;
+   // SARO-INSIDE-20261201: the hum follows the tube's own power, not s47.look.SaroInside's gain on it (the office's tube has none)
+   const float Own=L->Intensity/FMath::Max(.001f,FS47SaroInside::TubeGain(Switches[I].Room,L->GetComponentLocation().X));
+   AudioReference[I]=FMath::Max(AudioReference[I],Own);
+   Power[I]+=L->IsVisible()?FMath::Clamp(double(Own/AudioReference[I]),0.,1.):0;
    Centre[I]+=S47Three::ToThree(L->GetComponentLocation());++Count;
   }
   if(Count>0){Power[I]/=Count;Centre[I]/=Count;}

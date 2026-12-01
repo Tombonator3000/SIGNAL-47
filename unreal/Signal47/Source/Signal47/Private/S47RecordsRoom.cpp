@@ -16,6 +16,7 @@
 // Three metres (x, height y, z). The room: x -6.0..-1.0, z 6.8..10.5, the doorway x -4.4..-3.4 in the north partition. The plan
 // with its measures: Docs/Design/World/RecordsRoom.
 #include "S47SaroFixes.h"
+#include "S47SaroInside.h"
 #include "S47TextCritic.h"
 
 #include "S47Glow.h"
@@ -436,7 +437,7 @@ namespace
   S.Walls.Reset(); S.Walls.Add(Walls);
   // S47Office's green skin over the partition east of the door (x -3.4..-0.94, 6 mm): the same block wall as the rest of the room.
   if (UStaticMeshComponent* Skin = Cast<UStaticMeshComponent>(Named(W, TEXT("annex.group"), TEXT("office:partitionRecords")))) S.Walls.Add(Skin);
-  for (const auto& Wall : S.Walls) Wear(Wall.Get(), Block);
+  for (const auto& Wall : S.Walls) Wear(Wall.Get(), FS47SaroInside::RecordsBlock(Block)); // (SARO-INSIDE-20261201: the painted 1986 tint)
   Wear(FloorComp, Floor);
   return true;
  }
@@ -768,7 +769,7 @@ void Update(US47Main* M, double Dt)
   if (S.bBuilt[Layout]) { RetireNamed(W, TEXT("records:flatCarton")); for (FS47Rect& R : W->CollidersMutable(TEXT("saro"))) if (R.Id == TEXT("records:flatCartons")) R.bEnabled = false; }
  }
  // The export's own materials can come back on a node (a private copy for a story colour): the walls and floor keep the new ones.
- if (S.bBuilt[Surfaces]) { for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.Block.Get()); Wear(S.FloorComp.Get(), S.Floor.Get()); }
+ if (S.bBuilt[Surfaces]) { for (const auto& Wall : S.Walls) Wear(Wall.Get(), FS47SaroInside::RecordsBlock(S.Block.Get())); Wear(S.FloorComp.Get(), S.Floor.Get()); }
  // RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the shells cast shadows from both faces (0: as they were)
  {
   const bool bGuard = CvRecordsBleed.GetValueOnGameThread() != 0;

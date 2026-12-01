@@ -22,17 +22,30 @@ struct SIGNAL47_API FS47SaroInside
 		// the tubes: their colour (linear) and how much of it replaces each room's own (0: as they were)
 		float TubeR = .86f, TubeG = 1.f, TubeB = .80f, TubeMix = 1.f;
 		// each room's tubes times this in the dark (by day it falls to 1 with the sky's daylight) (the control room's fittings lit almost nothing round them; a one-tube room is held by the exposure, so 1 there)
-		float GainControl = 3.f, GainCorridor = 1.f, GainRecords = 1.f, GainOffice = 1.f, GainRestroom = 1.f;
+		float GainControl = 3.f, GainCorridor = 1.f, GainRecords = 1.f;
 		// the tubes' barn doors in the control room, the corridor and Records (degrees, cm): narrower keeps the light under the fitting (0: as they were)
 		float BarnAngle = 48.f, BarnLength = 22.f;
 		// contact shadows on every interior tube (cm in the world; 0: as they were)
 		float Contact = 18.f;
 		// wear decals' opacity: the walls' feet, the floor's dust along them, the corners under the ceiling, scuffs by the doors (0: none)
-		float WallFoot = 1.f, FloorDust = .75f, CeilCorner = .5f, Scuffs = .8f;
-		// the dust in the air (local fog in the control room, the corridor and the office), its density (0: none) and albedo
+		float WallFoot = 1.f, FloorDust = .35f, CeilCorner = .5f, Scuffs = .8f; // (round 5: FloorDust .75 stood as brown board strips along the corridor)
+		// round 4: the corridor's east tube times this as well (a pool under each fitting instead of one even wash; 1: as the west one)
+		float CorridorAlt = .3f;
+		// round 4: the Records room's painted block (M_Rec_Block's Tint): 1986 institutional pale green-grey instead of the cyan; its grime (MacroStrength)
+		float RecR = 2.4f, RecG = 1.55f, RecB = .92f, RecMacro = 1.4f;
+		// round 4: the web export's floor dirt films in the control room and the annex hidden (1) and a traffic path drawn instead (its opacity; 0 none)
+		float HideDirt = 1.f, Traffic = .35f; // (round 5: .55 laid a pale powder round the chairs by day)
+		// the dust in the air (local fog in the control room, the corridor and the office) in the dark (round 4: none by day), its density (0: none) and albedo
 		float Haze = .06f, HazeAlbedo = .8f;
 	};
-	static FTable Table();
+	static FTable Table(); // (parsed again only when s47.look.SaroInside.Dev changes)
 	static bool On();
 	static void Update(US47Main* M, double Dt);
+	// The tubes' owners ask these where they write a tube (no second writer): AS47Web::UpdateFixtureLighting (control room, corridor,
+	// Records), S47Office (the operations office) and S47SaroToilet (the restroom). TubeColor: the one 1986 tube colour (its own when off);
+	// TubeGain: a FixtureLights tube's gain for its room, "control", "corridor" or "records", and its x (Unreal cm) (1 when off).
+	static FLinearColor TubeColor(const FLinearColor& Own);
+	static float TubeGain(const TCHAR* Room, double XUE);
+	// S47RecordsRoom lays this on its block walls: the tinted copy of M_Rec_Block while the look is on, else the material itself
+	static class UMaterialInterface* RecordsBlock(class UMaterialInterface* Block);
 };

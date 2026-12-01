@@ -14,6 +14,7 @@
 #include "S47Night.h"
 #include "S47PlasterCast.h"
 #include "S47SaroCot.h"
+#include "S47SaroInside.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -382,6 +383,8 @@ void FS47RoomDecor::Step(double Dt)
   bApply=false;
   for(FFrame& F:Frames)if(F.bPlaced)Apply(F);
  }
+ // SARO-INSIDE-20261201: an empty frame's card follows s47.look.SaroInside (the frames wait on the player's prints; nothing hangs in them)
+ if(FS47SaroInside::On()!=bInsideWas){bInsideWas=FS47SaroInside::On();for(FFrame& F:Frames)if(F.bPlaced&&F.PhotoId.IsEmpty())Apply(F);}
  if(!bOn)return;
  // the other rooms' frames and the shelf, once their rooms are drawn (a few measurements a second at most, until all stand)
  PlaceIn-=Dt;
@@ -433,7 +436,9 @@ void FS47RoomDecor::Apply(FFrame& Frame)
  if(bPoster!=Frame.bPosterShape)Shape(Frame,bPoster);
  if(auto* Mat=Frame.Material.Get())
  {
-  Mat->SetVectorParameterValue(TEXT("Color"),Texture?FLinearColor::White:FLinearColor(.72,.68,.58));
+  // (SARO-INSIDE-20261201: an empty frame's cream card read as a row of blank white boards; with s47.look.SaroInside it is a dark
+  // grey-green backing board, an empty display frame waiting on a print)
+  Mat->SetVectorParameterValue(TEXT("Color"),Texture?FLinearColor::White:FS47SaroInside::On()?FLinearColor(.16f,.17f,.15f):FLinearColor(.72,.68,.58));
   Mat->SetScalarParameterValue(TEXT("UseMap"),Texture?1.f:0.f);Mat->SetScalarParameterValue(TEXT("MapIsLinear"),0.f);
   if(Texture)Mat->SetTextureParameterValue(TEXT("Map"),Texture);
   Mat->SetVectorParameterValue(TEXT("MapU"),FLinearColor(1,0,0,0));Mat->SetVectorParameterValue(TEXT("MapV"),FLinearColor(0,1,0,0));

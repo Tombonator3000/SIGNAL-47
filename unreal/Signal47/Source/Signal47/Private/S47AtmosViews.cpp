@@ -327,6 +327,8 @@ namespace S47AtmosViewsLocal
 		{ TEXT("hero-in-day-off"), TEXT("saro"), 13.0, 0.2, 7.6, 3.14159, -0.1, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-day-wc-a"), TEXT("saro"), 13.0, 4.1, 6.6, 0.873, -0.175, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-day-wc-b"), TEXT("saro"), 13.0, 2.4, 5.8, -1.5708, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-yard-s"), TEXT("saro"), 13.0, -3.0, 15.0, 0, -0.06, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-yard-w"), TEXT("saro"), 13.0, -10.5, 7.5, -1.5708, -0.06, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-dusk-ctl-a"), TEXT("saro"), 18.75, 4.8, 3.4, 0.873, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-dusk-ctl-b"), TEXT("saro"), 18.75, -4.8, -3.4, -2.269, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-dusk-cor-a"), TEXT("saro"), 18.75, 1.4, 5.7, 1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
@@ -345,6 +347,8 @@ namespace S47AtmosViewsLocal
 		{ TEXT("hero-in-night-off"), TEXT("saro"), 23.0, 0.2, 7.6, 3.14159, -0.1, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-night-wc-a"), TEXT("saro"), 23.0, 4.1, 6.6, 0.873, -0.175, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 		{ TEXT("hero-in-night-wc-b"), TEXT("saro"), 23.0, 2.4, 5.8, -1.5708, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-yard-s"), TEXT("saro"), 23.0, -3.0, 15.0, 0, -0.06, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-yard-w"), TEXT("saro"), 23.0, -10.5, 7.5, -1.5708, -0.06, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not
@@ -438,6 +442,7 @@ namespace S47AtmosViewsLocal
 		FDelegateHandle EndFrame;
 		FWas Was;
 		FString Only;
+		float WasInside = 1; // SARO-INSIDE-20261201: s47.look.SaroInside before the tour (the hero-in- views flip it), put back at the end
 		uint64 SinceFrame = 0;
 		bool bGridRead = false;
 		bool bDone = false, bExit = true, bCabAsked = false, bCabReady = false, bHadCinematic = false, bPrevCinematic = false;
@@ -464,6 +469,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 	if (!FParse::Value(FCommandLine::Get(), TEXT("S47AtmosDir="), State->Dir) || State->Dir.IsEmpty())
 		State->Dir = FPaths::ProjectSavedDir() / TEXT("Atmos") / FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S"));
 	FParse::Value(FCommandLine::Get(), TEXT("S47AtmosViewsOnly="), State->Only, false); // (commas inside: not a separator)
+	State->WasInside = SAV::GetCv(TEXT("s47.look.SaroInside"), 1);
 	State->Was = { SAV::GetCv(TEXT("s47.nighthaze"), 1), SAV::GetCv(TEXT("s47.heathaze"), 1), SAV::GetCv(TEXT("s47.heathaze.Force"), -1), SAV::GetCv(TEXT("s47.dusk.Stretch"), 0), SAV::GetCv(TEXT("s47.nighthaze.Density"), .10f), SAV::GetCv(TEXT("s47.nighthaze.Falloff"), 4), SAV::GetCv(TEXT("r.VolumetricFog"), 1), SAV::GetCv(TEXT("s47.nighthaze.Pockets"), 0),
 		8, 96, 32, 1000 }; // (FOG4: the grid as the graphics tier has it is read at the first view, once the game is in play)
 	State->EndFrame = FCoreDelegates::OnEndFrame.AddLambda([State]
@@ -486,6 +492,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
 			SAV::bPocketMode = false; SAV::bF4Mode = false; SAV::bHeroMode = false; SAV::bHeroInside = false;
+			SAV::SetCv(TEXT("s47.look.SaroInside"), State->WasInside);
 			SAV::Switch(true, State->Was, false);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
