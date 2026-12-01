@@ -380,7 +380,7 @@ FString S47HudGauges::CardLine(const FString& Task, int32 Most)
 }
 
 // TOM-1127-14: where and when first
-static TAutoConsoleVariable<int32> CVarNoteWhere(TEXT("s47.ui.NoteWhere"), 1, TEXT("1 (default): a task note for a SARO screen starts with its place and time (AT SARO, RIGHT PC - TONIGHT) and keeps its step whole. 0: the card as before."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarNoteWhere(TEXT("s47.ui.NoteWhere"), 1, TEXT("1 (default): a task note for a SARO screen starts with its place and time (SARO, RIGHT PC, TONIGHT) and keeps its step whole. 0: the card as before."), ECVF_Default);
 
 // The time is always TONIGHT, also by day (Tom saw it at 16:37): the station work at these screens is the evening shift's (FS47FreeformSession::EveningGated:
 // cards run from the evening to 08:00 and cannot start by day), so it is night work whatever the clock says now.
@@ -399,7 +399,7 @@ bool S47HudGauges::WhereFirst(const FString& Task, FString& OutHead, FString& Ou
 		if (!T.StartsWith(Prefix, ESearchCase::IgnoreCase)) continue;
 		const FString Rest = T.Mid(Prefix.Len()).TrimStartAndEnd();
 		if (Rest.IsEmpty()) return false;
-		OutHead = FString::Printf(TEXT("AT SARO, %s - TONIGHT"), S.Place);
+		OutHead = FString::Printf(TEXT("SARO, %s, TONIGHT"), S.Place); // (24 at most: the note's handwriting holds about 25 to the line)
 		OutBody = Rest;
 		return true;
 	}
@@ -714,7 +714,7 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 			{
 				FString H, B;
 				const FString Card = CardWhere(Each);
-				const bool bHas = WhereFirst(Each, H, B) && Card.StartsWith(H + TEXT(" // ")) && H.StartsWith(TEXT("AT SARO, ")) && H.EndsWith(TEXT("TONIGHT")) && H.Len() <= 28;
+				const bool bHas = WhereFirst(Each, H, B) && Card.StartsWith(H + TEXT(" // ")) && H.StartsWith(TEXT("SARO, ")) && H.EndsWith(TEXT("TONIGHT")) && H.Len() <= 24;
 				bWhere &= bHas;
 				FString Shown = Card.Mid(bHas ? H.Len() + 4 : 0);
 				bool bThis = true;
