@@ -118,6 +118,9 @@ void S47Mesas::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInsta
 	}
 }
 
+UStaticMeshComponent* S47Mesas::Component() { return S47MesasLocal::State().C.Get(); }
+UMaterialInstanceDynamic* S47Mesas::OwnMid() { return S47MesasLocal::State().Mid.Get(); }
+
 void S47Mesas::Report(const AS47Web*, TArray<FString>& Lines)
 {
 	const S47MesasLocal::FState& S = S47MesasLocal::State();

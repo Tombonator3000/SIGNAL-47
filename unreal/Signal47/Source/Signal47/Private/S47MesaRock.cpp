@@ -1,4 +1,5 @@
 #include "S47MesaRock.h"
+#include "S47Nature.h"
 #include "S47FreeformTerrain.h"
 #include "S47Web.h"
 #include "S47Station01Fix.h"
@@ -95,7 +96,9 @@ namespace
   auto* Corridor=S47FreeformTerrain::CorridorMid(Web);
   static TWeakObjectPtr<UMaterialInstanceDynamic> CorridorRead;const bool bCorridorNew=Corridor&&CorridorRead.Get()!=Corridor;
   if(bCorridorNew){CorridorRead=Corridor;Corridor->SetScalarParameterValue(TEXT("GravelAmount"),.85f);Corridor->SetScalarParameterValue(TEXT("CrustAmount"),.75f);}
-  const float Day=DayAt(US47Main::Get(Web));if(!bRangeNew&&!bCorridorNew&&FMath::Abs(Day-LastDay)<.002f)return;LastDay=Day;
+  // NATURE-20261201 (s47.look.Nature): the plain's tint by its gain, written again whenever that changes
+  static uint32 LastNature=0;const uint32 Nature=S47Nature::GroundStamp();
+  const float Day=DayAt(US47Main::Get(Web));if(!bRangeNew&&!bCorridorNew&&FMath::Abs(Day-LastDay)<.002f&&Nature==LastNature)return;LastDay=Day;LastNature=Nature;
   // SoilDay: one bare soil in the sun over the whole of Freeform's land, sRGB 165,130,105 (Tom, 7 November), measured in captures.
   // One soil, not three (Tom, 7 November: "ett jordfarge"). The crust layer is a pale grey cream, linear mean .726 .581 .431 against the sand's
   // .617 .387 .272 and the gravel's .581 .425 .306 (T_Ground*_D, 2048 maps measured). Where the 1100 m noise field turns the crust on (the town,
@@ -111,7 +114,7 @@ namespace
   // Round 3 (w2r3): the town still 192,179,158 by the church: most of the rest of the way to the sand (85 % of it in linear, .78 .59 .51),
   // so the town reads as the same soil, a shade paler where it is trodden, not cream.
   const FLinearColor SandToMix(.781f,.785f,.765f,1.f),CrustDay(.562f,.283f,.199f,1.f),GravelDay(1.062f,.911f,.889f,1.f);
-  const FLinearColor Tint=FMath::Lerp(NightTint,FLinearColor(.24f,.285f,.30f),Day)*FMath::Lerp(FLinearColor::White,SandToMix,Day);
+  const FLinearColor Tint=FMath::Lerp(NightTint,FLinearColor(.24f,.285f,.30f),Day)*FMath::Lerp(FLinearColor::White,SandToMix,Day)*S47Nature::GroundGain(Day);
   const FLinearColor Crust=FMath::Lerp(NightCrust,CrustDay,Day),Gravel=FMath::Lerp(NightGravel,GravelDay,Day);
   for(UMaterialInstanceDynamic* M:{Mid,Range,Corridor})
   {

@@ -1,0 +1,30 @@
+#pragma once
+#include "CoreMinimal.h"
+
+class AS47Web;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
+
+// NATURE-20261201 (Tom 1 Dec: «Fix all this and don't give up»; his mood pictures RealBiomes' Desert Cliffs, which we do not buy):
+// one palette for the range, the mesas and the plain, shadow on the range and the mesas without any on the ground the player walks,
+// and air that fades the far ranges to a warm blue-violet instead of painting them a cold white.
+// - the range and the mesas draw with /Game/Nature's M_S47_NatureRange and M_S47_NatureMesa (Tools/nature/import_nature.py): the same
+//   graphs as their own, with the palette terms, a march toward the sun through T_Nature_Height (Tools/nature/bake_height.py) and the
+//   haze as the air's own light. Their own MIDs stay as they were and keep being toned by everyone who tones them; these copy from them.
+// - the plain's day tint (S47MesaRock::ApplyFreeformGround) takes GroundGain.
+// s47.look.Nature 1 (default); 0 is exactly as before: the old materials go back, nothing is multiplied. Tuning without a build:
+// s47.nature.Set "Name=v;Name=r,g,b;R:Name=v;M:Name=v" over the defaults (R: the range only, M: the mesas only).
+namespace S47Nature
+{
+	bool On();
+	/** Every frame from S47FreeformTerrain::Reconcile, after the mesas. Range: the component with SM_FF_Range (null: none). */
+	void Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInstanceDynamic* RangeMid);
+	/** What the range should draw with: the nature MID while on and made, else null (the caller keeps its own). */
+	UMaterialInterface* RangeMaterial(const AS47Web* W);
+	/** The plain's day tint is multiplied by this (white while off). Day: 1 by day, 0 at night (S47MesaRock DayAt). */
+	FLinearColor GroundGain(float Day);
+	/** Changes whenever anything GroundGain reads changes, so the tint is written again. */
+	uint32 GroundStamp();
+	void Report(const AS47Web* W, TArray<FString>& Lines);
+}
