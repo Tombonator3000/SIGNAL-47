@@ -453,11 +453,12 @@ namespace S47SaroHeroLocal
 	// SARO's look under its yard heads (the shining bowl, the soft cone of glows in the air under it and the glare at the lens: rounds 6
 	// and 11) was made only for the station's own set (AS47Web::UpdateExteriorLighting calls Bowl for the site's heads alone, and Bowl
 	// draws the cone for the yard's alone, while the eye is within 260 m of SARO). Every other cobra head gets the same bowl and glows
-	// here; no light and no fog volume, so the cost is the glows' small additive cards (eight a head, the nearest LampsAllMax heads).
+	// here, within LampsAllReach; no light and no fog volume, so the cost is a small bowl a head in the reach and the glows' small additive
+	// cards (eight a head, the nearest LampsAllMax heads). SARO's own set stays Bowl's alone, as before.
 	TAutoConsoleVariable<int32> CvAll(TEXT("s47.look.LampsAll"), 1,
-		TEXT("LAMPS-ALL-20261201 (Tom 1 Dec: every street lamp the look of SARO's yard heads): 1 every cobra head outside SARO's site (the highway's, Caliche's, the motel lot's, the farm road's) has the yard heads' shining bowl and, near the eye, their soft cone of glows in the air with the glare at the lens, its near halo and glint as at SARO; 0 as before."));
+		TEXT("LAMPS-ALL-20261201 (Tom 1 Dec: every street lamp the look of SARO's yard heads): 1 every cobra head outside SARO's own set (Caliche's, the motel lot's, the farm road's by the highway; SARO's, the highway's by the turn-off among them, as before) has the yard heads' shining bowl and, near the eye, their soft cone of glows in the air with the glare at the lens, its near halo and glint as at SARO; 0 as before."));
 	TAutoConsoleVariable<float> CvAllReach(TEXT("s47.look.LampsAllReach"), 120.f,
-		TEXT("LAMPS-ALL-20261201: metres from the eye within which a head outside SARO has its cone of glows (fading out over its last fifth; the bowl shows at any distance)."));
+		TEXT("LAMPS-ALL-20261201: metres from the eye within which a head outside SARO has its bowl (kept 15 % beyond once shown) and its cone of glows (fading out over its last fifth); beyond it the head is as before."));
 	TAutoConsoleVariable<int32> CvAllMax(TEXT("s47.look.LampsAllMax"), 16,
 		TEXT("LAMPS-ALL-20261201: at most this many heads outside SARO, the nearest, have their cone of glows at once (eight small additive cards each)."));
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FBowl> Others;
@@ -467,6 +468,19 @@ namespace S47SaroHeroLocal
 	uint64 AllFrame = 0;
 	// each head's share of the near look now (0..1: its fade at the reach's edge), for its halo (HeadHaloAt)
 	TMap<TWeakObjectPtr<const UStaticMeshComponent>, float> AllNear;
+	double PrunedAt = -100;
+	// the bowls and cards of heads gone (destroyed, or built again): hidden and destroyed, their keys let go
+	void PruneOthers()
+	{
+		for (auto It = Others.CreateIterator(); It; ++It) if (!It->Key.IsValid())
+		{
+			for (const TWeakObjectPtr<UStaticMeshComponent>& M : It->Value.Glows) if (UStaticMeshComponent* P = M.Get()) P->SetVisibility(false);
+			if (UStaticMeshComponent* C = It->Value.Comp.Get()) { C->SetVisibility(false); C->DestroyComponent(); }
+			It->Value.Drop();
+			It.RemoveCurrent();
+		}
+		for (auto It = AllNear.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+	}
 	bool AllWanted() { return CvAll.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
 }
 namespace SSH = S47SaroHeroLocal;
@@ -836,15 +850,10 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 			It.RemoveCurrent();
 		}
 		for (auto It = SSH::Built.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
-		// (LAMPS-ALL-20261201: the other heads' bowls and glows the same way)
-		for (auto It = SSH::Others.CreateIterator(); It; ++It) if (!It->Key.IsValid())
-		{
-			if (UStaticMeshComponent* C = It->Value.Comp.Get()) C->DestroyComponent();
-			It->Value.Drop();
-			It.RemoveCurrent();
-		}
-		for (auto It = SSH::AllNear.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		SSH::PruneOthers(); // (LAMPS-ALL-20261201: the other heads' bowls and glows the same way)
 	}
+	// LAMPS-ALL-20261201: a head built again within the area (its old one destroyed) leaves no bowl or cards behind: looked over every 2 s
+	if (const double NowS = FPlatformTime::Seconds(); NowS - SSH::PrunedAt >= 2.0 || NowS < SSH::PrunedAt) { SSH::PrunedAt = NowS; SSH::PruneOthers(); }
 	const S47Weather::FLive& L = S47Weather::Live();
 	SSH::WetK = FMath::Max(L.bOn ? float(FMath::Clamp(L.Wet, 0.0, 1.0)) : 0.f, ForcedWet());
 	// the yard's air from close by while the pockets are drawn (the engine's 10 m would keep the pocket one stands in away)
@@ -1046,22 +1055,25 @@ float FS47SaroHero::HeadHaloSizeAt(const UStaticMeshComponent* Head)
 	if (!Share || !SSH::AllWanted()) return HeadHaloSize();
 	return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHaloSize, .2f, 3.f), Amount() * FMath::Max(SSH::NearK, FMath::Clamp(*Share, 0.f, 1.f)));
 }
+bool FS47SaroHero::BowlShown(const UStaticMeshComponent* Head)
+{
+	const SSH::FBowl* B = Head ? SSH::Others.Find(TWeakObjectPtr<UStaticMeshComponent>(const_cast<UStaticMeshComponent*>(Head))) : nullptr;
+	const UStaticMeshComponent* C = B ? B->Comp.Get() : nullptr;
+	return C && C->IsVisible() && SSH::AllWanted();
+}
 void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K)
 {
 	if (!W || !Head) return;
-	// (SARO's yard heads have all of it from Bowl; the station's other heads, the highway's by the turn-off, have their bowl from Bowl
-	// and only the cone of glows here)
-	if (L && SSH::KindOf(L) == SSH::EKind::Yard) return;
-	const SSH::FBowl* Hero = SSH::Bowls.Find(Head);
+	// (SARO's own heads are Bowl's alone, as before: the caller leaves SARO's set out, and a head Bowl has is never given a second bowl)
+	if (SSH::Bowls.Contains(Head)) return;
 	const bool bWant = SSH::AllWanted();
+	const float Reach = FMath::Max(10.f, SSH::CvAllReach.GetValueOnGameThread());
+	const float Dist = float(FVector::Dist(SSH::EyeAt, Head->GetComponentLocation()) / 100.0);
 	SSH::FBowl* B = SSH::Others.Find(Head);
 	if (!B)
 	{
-		if (!bWant || !(K > 0)) return;
-		if (Hero || SSH::bBowlMissing) B = &SSH::Others.Add(Head);
-	}
-	if (!B)
-	{
+		// (made only for a lit head within the reach: the bowls' draws are capped with the cones')
+		if (!bWant || !(K > 0) || Dist > Reach || SSH::bBowlMissing) return;
 		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 		UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
 		if (!Sphere || !Unlit) { SSH::bBowlMissing = true; UE_LOG(LogS47SaroHero, Warning, TEXT("S47: lamps all: the sphere or the unlit material did not load")); return; }
@@ -1076,15 +1088,17 @@ void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpo
 		Shell->SetCastShadow(false); Shell->bAffectDistanceFieldLighting = false;
 		Shell->SetVisibility(false); Shell->RegisterComponent();
 		B->Comp = Shell; B->Mid = Glass;
-		if (SSH::Others.Num() == 1) UE_LOG(LogS47SaroHero, Display, TEXT("S47: lamps all: the yard heads' look on the other cobra heads (first %s; cone within %.0f m, at most %d)"), *Head->GetName(), SSH::CvAllReach.GetValueOnGameThread(), SSH::CvAllMax.GetValueOnGameThread());
+		if (SSH::Others.Num() == 1) UE_LOG(LogS47SaroHero, Display, TEXT("S47: lamps all: the yard heads' look on the other cobra heads (first %s; bowl and cone within %.0f m, cone on at most %d)"), *Head->GetName(), SSH::CvAllReach.GetValueOnGameThread(), SSH::CvAllMax.GetValueOnGameThread());
 	}
 	const FTable T = Table();
-	// the bowl: shining with the lamp's feed at any distance, as SARO's
+	// the bowl: shining with the lamp's feed within the reach (a shown one kept to 15 % beyond it, so it does not flicker at the edge;
+	// beyond, the head is as before, its glint back)
 	UStaticMeshComponent* C = B->Comp.Get();
 	UMaterialInstanceDynamic* D = B->Mid.Get();
 	if (C && D)
 	{
-		const float Level = bWant && Head->IsVisible() ? FMath::Max(0.f, K) * Amount() * FMath::Max(0.f, T.HeadBowl) : 0.f;
+		const bool bNear = Dist <= Reach * (C->IsVisible() ? 1.15f : 1.f);
+		const float Level = bWant && bNear && Head->IsVisible() ? FMath::Max(0.f, K) * Amount() * FMath::Max(0.f, T.HeadBowl) : 0.f;
 		const bool bShow = Level > .001f;
 		if (C->IsVisible() != bShow) C->SetVisibility(bShow);
 		if (bShow)
@@ -1119,17 +1133,14 @@ void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpo
 		SSH::AllCut = MaxHeads <= 0 ? -1.f : SSH::AllDists.Num() > MaxHeads ? SSH::AllDists[MaxHeads - 1] : TNumericLimits<float>::Max();
 		SSH::AllDists.Reset();
 	}
-	const float Reach = FMath::Max(10.f, SSH::CvAllReach.GetValueOnGameThread());
-	const float Dist = float(FVector::Dist(SSH::EyeAt, Head->GetComponentLocation()) / 100.0);
-	const bool bLit = bWant && L && K > 0 && Head->IsVisible();
+	const bool bLit = bWant && L && K > 0 && Head->IsVisible() && C && C->IsVisible();
 	if (bLit && Dist < Reach) SSH::AllDists.Add(Dist);
 	const TWeakObjectPtr<const UStaticMeshComponent> Key(Head);
 	const bool bHad = SSH::AllNear.Contains(Key);
 	const bool bIn = SSH::AllCut >= TNumericLimits<float>::Max() || Dist <= SSH::AllCut * (bHad ? 1.05f : 1.f);
 	const float NearShare = bLit && bIn ? 1.f - float(SSH::Smooth(Reach * .8, Reach, Dist)) : 0.f;
 	if (NearShare > 0) SSH::AllNear.FindOrAdd(Key) = NearShare; else if (bHad) SSH::AllNear.Remove(Key);
-	const UStaticMeshComponent* BowlAt = Hero && Hero->Comp.IsValid() ? Hero->Comp.Get() : C;
-	if (L && BowlAt) SSH::StepAir11(W, *B, L, BowlAt->GetComponentLocation(), NearShare > 0 ? FMath::Clamp(K, 0.f, 1.f) : 0.f, true, T, NearShare);
+	if (L && C) SSH::StepAir11(W, *B, L, C->GetComponentLocation(), NearShare > 0 ? FMath::Clamp(K, 0.f, 1.f) : 0.f, true, T, NearShare);
 }
 
 void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K)

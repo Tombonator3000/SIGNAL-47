@@ -54,9 +54,9 @@ namespace
  // its candela and 1.6 times its reach with SARO's hero look: 8 m) hangs outside the annex's west wall a metre north of the room, its
  // cone down over the room's north-west floor; the export's walls are single faces turned into the room, and a single face casts no
  // shadow toward a light behind it. 1: the room's walls, floor and hung ceiling cast shadows from both faces, and the canopy's tube is
- // kept out while the eye stands in the room (its glass still glows); the lights round the eye logged once on entering. 0 as before.
+ // eased out while the eye stands in the room (its glass still glows); the lights round the eye logged once on entering. 0 as before.
  TAutoConsoleVariable<int32> CvRecordsBleed(TEXT("s47.look.RecordsBleed"), 1,
-  TEXT("RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): 1 the records room's walls, floor and ceiling cast shadows from both faces, the fire exit canopy's tube adds no light while the eye is in the room, and the lights within 12 m are logged once on entering (LogS47Atmos 'records-bleed'); 0 as before."));
+  TEXT("RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): 1 the records room's walls, floor and ceiling cast shadows from both faces, the fire exit canopy's tube eases out (.3 s) while the eye is in the room, and the lights within 12 m are logged once on entering (LogS47Atmos 'records-bleed'); 0 as before."));
 
  // ---------- the plan (also what the self test measures) ----------
  namespace Lay
@@ -167,6 +167,7 @@ namespace
   // RECORDS-BLEED-20261201: the room's shells made to cast shadows from both faces, with what they had; the lights logged once
   TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, bool>> TwoSided;
   bool bBleedSaid = false;
+  double BleedScanAt = -100;
  };
  TMap<TWeakObjectPtr<US47Main>, FState> States;
 
@@ -771,8 +772,9 @@ void Update(US47Main* M, double Dt)
  // RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the shells cast shadows from both faces (0: as they were)
  {
   const bool bGuard = CvRecordsBleed.GetValueOnGameThread() != 0;
-  if (bGuard && S.Retry >= 1.99) // (looked over with the parts, every 2 s)
+  if (bGuard && bSaro && (FPlatformTime::Seconds() - S.BleedScanAt >= 2.0 || FPlatformTime::Seconds() < S.BleedScanAt)) // (every 2 s of real time, so not every paused frame)
   {
+   S.BleedScanAt = FPlatformTime::Seconds();
    TArray<UPrimitiveComponent*> Shells;
    for (const auto& Wall : S.Walls) if (UStaticMeshComponent* C = Wall.Get()) Shells.Add(C);
    if (UStaticMeshComponent* C = S.FloorComp.Get()) Shells.Add(C);
@@ -816,6 +818,17 @@ bool BleedGuard(const FVector& EyeThree)
  for (const auto& P : States) if (P.Key.IsValid() && P.Value.Web.IsValid()) { M = P.Key.Get(); break; }
  const AS47Web* W = M ? M->Web.Get() : nullptr;
  return W && W->Area() == TEXT("saro");
+}
+
+float CanopyShare(const FVector& EyeThree, double Now)
+{
+ static float CanopyK = 1.f;
+ static double CanopyAt = -1.0;
+ const double DtS = CanopyAt < 0 || Now < CanopyAt ? 0.0 : FMath::Min(Now - CanopyAt, .1);
+ CanopyAt = Now;
+ if (CvRecordsBleed.GetValueOnGameThread() == 0) { CanopyK = 1.f; return CanopyK; }
+ CanopyK = FMath::FInterpConstantTo(CanopyK, BleedGuard(EyeThree) ? 0.f : 1.f, float(DtS), 1.f / .3f);
+ return CanopyK;
 }
 
 void Report(US47Main* M, TArray<FString>& Lines)
