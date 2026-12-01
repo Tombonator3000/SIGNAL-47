@@ -11,6 +11,8 @@
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47Places.h"
+#include "S47FreeformDirector.h"
+#include "S47SpineBeats.h"
 #include "S47Three.h"
 #include "S47Web.h"
 
@@ -109,8 +111,13 @@ void FS47Happenings::StepDriveOut(double Dt)
  // never over a danger holding the ground, a panel, or another word still waiting for a set; and only where it can be heard (the CB in
  // the truck, Dale on the walkie in hand): until then it waits, as a call from out there does
  if((!Now.Id.IsEmpty()&&Now.bDanger)||M->ModalOpen()||!HeldTips.IsEmpty()||CallNow()==0)return;
+ // integration review (1 Dec, s47.spine.HoldPlace): it waits while the Director has something on the ground, as the happenings do, and
+ // never draws the place a spine beat holds tonight (night 21: the flat-top rock under farm_lights)
+ const bool bHoldPlace=S47SpineBeats::HoldPlaceOn();
+ if(bHoldPlace&&F->Director&&F->Director->Busy())return;
+ const TArray<FString> SpineHeld=bHoldPlace?SpineHeldPlaces(Night):TArray<FString>();
  const uint32 Not=uint32(ES47PlaceTrait::Town)|uint32(ES47PlaceTrait::Saro)|uint32(ES47PlaceTrait::Indoors);
- const FSpot S=Where(S47PhotoLoop::EventId,uint32(ES47PlaceTrait::Far),uint32(ES47PlaceTrait::Open)|uint32(ES47PlaceTrait::Road),Not,600.,0,1.f,0x44524f55u^uint32(Night));
+ const FSpot S=Where(S47PhotoLoop::EventId,uint32(ES47PlaceTrait::Far),uint32(ES47PlaceTrait::Open)|uint32(ES47PlaceTrait::Road),Not,600.,0,1.f,0x44524f55u^uint32(Night),false,SpineHeld.IsEmpty()?nullptr:&SpineHeld);
  DriveOutCalled=Night;
  if(!S.bSet||S.Place.IsEmpty()){UE_LOG(LogS47DriveOut,Display,TEXT("S47: drive-out night %d: nowhere far out for it"),Night);return;}
  // the gate beside the place's own spot, across the rig's way (the rig backs along its yaw)

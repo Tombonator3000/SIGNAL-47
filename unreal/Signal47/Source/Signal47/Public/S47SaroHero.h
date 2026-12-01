@@ -219,7 +219,8 @@ struct SIGNAL47_API FS47SaroHero
 		// FarWindow: the window's soft glow outside the wall from afar, times the near heart's (WindowCard)
 		float FarReach = 2000.f, FarWindow = .5f;
 	};
-	static FTable Table();
+	static const FTable& Table(); // (parsed once a frame: integration review 1 Dec)
+	static FTable TableParsed();
 	/** The switch, 0..1. */
 	static float Amount();
 	/** The pictures' forced wet, 0..1 (0 when not forced). */

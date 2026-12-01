@@ -645,7 +645,34 @@ void FS47RoswellWorld::ReadDoorRects() const
    for (const FS47Rect& R : Zones) { DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); DoorRectAlongX.Add(bAlongX ? 1 : 0); }
   }
  // PLAY-1127-D (s47.alien.DoorThresholds): and the thresholds a building's code made (on or off, as the web's doors' zones)
- ThresholdRects(M->Web->Zones(), CVarDoorThresholds.GetValueOnGameThread() != 0, DoorRects, DoorRectAlongX);
+ // (integration review 1 Dec, perf: which zones they are is read again only when the list changes (its storage, its length, its area);
+ // the ones kept are checked to still be thresholds, and their rects are read as they stand every time)
+ if (CVarDoorThresholds.GetValueOnGameThread() == 0) return;
+ const TArray<FS47Rect>& Zones = M->Web->Zones();
+ bool bFresh = ThresholdKeyData == Zones.GetData() && ThresholdKeyNum == Zones.Num() && ThresholdKeyArea == DoorRectArea;
+ if (bFresh) for (const int32 I : ThresholdIdx) if (!Zones.IsValidIndex(I) || !CodeThreshold(Zones[I].Id)) { bFresh = false; break; }
+ if (!bFresh)
+ {
+  ThresholdIndices(Zones, true, ThresholdIdx);
+  ThresholdKeyData = Zones.GetData(); ThresholdKeyNum = Zones.Num(); ThresholdKeyArea = DoorRectArea;
+ }
+ ThresholdRectsAt(Zones, ThresholdIdx, DoorRects, DoorRectAlongX);
+}
+
+void FS47RoswellWorld::ThresholdIndices(const TArray<FS47Rect>& Zones, bool bOn, TArray<int32>& OutIdx)
+{
+ OutIdx.Reset();
+ if (!bOn) return;
+ for (int32 I = 0; I < Zones.Num(); ++I) if (CodeThreshold(Zones[I].Id)) OutIdx.Add(I);
+}
+
+void FS47RoswellWorld::ThresholdRectsAt(const TArray<FS47Rect>& Zones, const TArray<int32>& Idx, TArray<FVector4>& OutRects, TArray<uint8>& OutAlongX)
+{
+ for (const int32 I : Idx) if (Zones.IsValidIndex(I))
+ {
+  const FS47Rect& R = Zones[I];
+  OutRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); OutAlongX.Add(ThresholdAlongX(R.MinX, R.MaxX, R.MinZ, R.MaxZ) ? 1 : 0);
+ }
 }
 
 bool FS47RoswellWorld::CodeThreshold(const FString& ZoneId)

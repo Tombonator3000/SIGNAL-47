@@ -15,6 +15,7 @@
 #include "S47Predecessor.h"
 #include "S47Rhythm.h"
 #include "S47Rx.h"
+#include "S47SpineBeats.h"
 #include "S47SignalInstrument.h"
 #include "S47Story.h"
 #include "S47StrikeField.h"
@@ -489,7 +490,9 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 	{
 		uint32 NeedAll = 0, NeedAny = 0, NeedNot = 0;
 		H.HiveNeed(A, NeedAll, NeedAny, NeedNot); // (review 1 Dec: only a place its own Begin could use)
-		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, EventPlaces->MissionHeld(Night), NeedAll, NeedAny, NeedNot);
+		TArray<FString> Held = EventPlaces->MissionHeld(Night);
+		Held.Append(H.SpineHeldPlaces(Night)); // (s47.spine.HoldPlace: never where a spine beat works tonight)
+		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot);
 		if (const FS47EventPlace* P = Id.IsEmpty() ? nullptr : EventPlaces->Find(Id)) { OutPlace = P->Id; OutX = P->X; OutZ = P->Z; return true; }
 		bOutNoPlace = true; // (nowhere on the land fits: no bearing rather than one that points nowhere)
 		return false;
@@ -988,6 +991,20 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		}
 		bLand &= LandPlaceFor(C.All(), WSaro | WTown, 1, 3, FName(TEXT("phone_empty")), NoHeld).IsEmpty();
 		Check(bLand && Seen.Num() >= 2, TEXT("hive places: a land act's place is one of the land's own, the same every call for its seed, night and act, never a place a mission holds; none for an act not out there"));
+		// integration review (1 Dec, s47.spine.HoldPlace): night 21's beat holds the flat-top rock (farm_lights), so the hive's land place is never it
+		{
+			const TArray<FString> Spine21 = S47SpineBeats::PlacesTonight(true, S47SpineBeats::FState(), 21, true, false);
+			const FS47EventPlace* Rock = C.Find(TEXT("saucer_rock"));
+			const bool bRockFits = Rock && S47OpenLand::InRim(Rock->X, Rock->Z);
+			bool bNever = Spine21.Contains(TEXT("saucer_rock")); bool bBites = false;
+			for (int32 Sd = 1; Sd <= 300; ++Sd)
+			{
+				bBites |= LandPlaceFor(C.All(), WLand, Sd, 21, FName(TEXT("figure_near")), NoHeld) == TEXT("saucer_rock");
+				const FString Id = LandPlaceFor(C.All(), WLand, Sd, 21, FName(TEXT("figure_near")), Spine21);
+				bNever &= Id != TEXT("saucer_rock") && !Id.IsEmpty();
+			}
+			Check(bNever && (bBites || !bRockFits), TEXT("hive places: on night 21 the hive's land place is never the flat-top rock the spine beat's lights work over (it would be without the hold)"));
+		}
 		// the night's job signal as a leak: never week one, never the big nights or a week case's, from the seed alone, about a third
 		int32 Eligible = 0, Leaks = 0; bool bWeek1 = true, bBig = true, bDet = true, bOffLeak = true, bCase = true;
 		for (int32 Sd = 1; Sd <= 300; ++Sd) for (int32 N = 1; N <= 30; ++N)

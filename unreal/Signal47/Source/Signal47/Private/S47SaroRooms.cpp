@@ -1,5 +1,6 @@
 #include "S47SaroRooms.h"
 #include "S47SaroOverlays.h"
+#include "S47SaroInside.h"
 
 #include "S47Main.h"
 #include "S47Sky.h"
@@ -244,7 +245,10 @@ void FS47SaroRooms::Step(double Dt)
  const bool Visible = M->Mode == US47Main::EMode::Play && M->World && M->World->Area == TEXT("saro") && AnnexInterior.Shown();
  if (State->FinishNode >= 0) W->ObjAt(State->FinishNode).SetVisible(Visible);
  const bool Low = W->GetGraphicsSettings().IndirectLighting == 0;
- auto Reflect = [Low](auto& Parts, bool Shown, float Limit, const FLinearColor& Tint)
+ // (integration review 1 Dec, s47.look.SaroInsideBounceGain: under a room's tubes the clamp follows s47.look.SaroInside's gain on them;
+ // TubeGain is 1 with the look off. Tube None: the windows' sky, as before)
+ const bool bGain = FS47SaroInside::BounceGainOn();
+ auto Reflect = [Low, bGain](auto& Parts, bool Shown, float Limit, const FLinearColor& Tint, FS47SaroInside::ETubeRoom Tube)
  {
   for (FState::FBounce& B : Parts) if (auto* L = B.Surface.Get())
   {
@@ -252,12 +256,13 @@ void FS47SaroRooms::Step(double Dt)
    const bool On = Shown && Low && Driver && Driver->IsVisible() && !Driver->bHiddenInGame;
    // Read the finished fixture state after WorldLife's driver update. The tiny
    // floor reflection preserves dimming, flicker and complete blackout exactly.
-   L->SetIntensity(On ? FMath::Clamp(Driver->Intensity, 0.f, Limit) * .05f : 0.f);
+   const float Max = On && bGain && Tube != FS47SaroInside::ETubeRoom::None ? Limit * FS47SaroInside::TubeGain(Tube, Driver->GetComponentLocation().X) : Limit;
+   L->SetIntensity(On ? FMath::Clamp(Driver->Intensity, 0.f, Max) * .05f : 0.f);
    if (Driver) L->SetLightColor(Driver->GetLightColor() * Tint);
    L->SetVisibility(On && Driver->Intensity > .0001f);
   }
  };
- Reflect(State->Bounces, Visible, FixtureLumens, FLinearColor(.79f, .82f, .75f));
+ Reflect(State->Bounces, Visible, FixtureLumens, FLinearColor(.79f, .82f, .75f), FS47SaroInside::ETubeRoom::Corridor);
  const FS47Obj Room = W->Obj(TEXT("room.group"));
  const bool ControlVisible = !bControlOff && M->Mode == US47Main::EMode::Play && M->World && M->World->Area == TEXT("saro") && Room.Shown();
  if (State->ControlFinishNode >= 0) W->ObjAt(State->ControlFinishNode).SetVisible(ControlVisible);
@@ -269,6 +274,6 @@ void FS47SaroRooms::Step(double Dt)
   L->SetIntensity(ControlVisible ? WindowLumens * Daylight : 0.f); L->SetLightColor(SkyTint);
   L->SetVisibility(ControlVisible && Daylight > .001f);
  }
- Reflect(State->ControlBounces, ControlVisible, ControlFixtureLumens, FLinearColor(.88f, .77f, .61f));
- Reflect(State->WindowBounces, ControlVisible, WindowLumens, FLinearColor(.88f, .77f, .61f));
+ Reflect(State->ControlBounces, ControlVisible, ControlFixtureLumens, FLinearColor(.88f, .77f, .61f), FS47SaroInside::ETubeRoom::Control);
+ Reflect(State->WindowBounces, ControlVisible, WindowLumens, FLinearColor(.88f, .77f, .61f), FS47SaroInside::ETubeRoom::None);
 }

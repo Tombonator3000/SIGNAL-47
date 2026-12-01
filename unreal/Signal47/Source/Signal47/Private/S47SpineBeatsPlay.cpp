@@ -48,6 +48,12 @@ bool FS47Happenings::SpineBeatLive(const S47SpineBeats::FBeat& B,int32 Night) co
  return S47SpineBeats::Live(S47SpineBeats::On(),B,Night,B.bNeedsRow&&SpineRowOf(Night)!=nullptr,BigLive());
 }
 
+TArray<FString> FS47Happenings::SpineHeldPlaces(int32 Night) const
+{
+ if(!S47SpineBeats::HoldPlaceOn()||Night<=0)return TArray<FString>();
+ return S47SpineBeats::PlacesTonight(S47SpineBeats::On(),SpineBeats,Night,SpineRowOf(Night)!=nullptr,BigLive());
+}
+
 FString FS47Happenings::SpineBeatRow(double Clock) const
 {
  // Tonight's beats as the step last found them (live, not refused): no row promises lights that cannot come.

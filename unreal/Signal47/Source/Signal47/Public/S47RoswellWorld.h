@@ -121,6 +121,10 @@ public:
  /** What ReadDoorRects adds for an area's zones (on or off): each code-built threshold's rect (MinX, MaxX, MinZ, MaxZ) and its way
   *  through; nothing when bOn is false (s47.alien.DoorThresholds 0). Pure. */
  static void ThresholdRects(const TArray<FS47Rect>& Zones, bool bOn, TArray<FVector4>& OutRects, TArray<uint8>& OutAlongX);
+ /** Integration review 1 Dec (perf): ThresholdRects in two steps, so ReadDoorRects reads the ids only when the zone list changes: the
+  *  indices of the code-built thresholds (none when bOn is false), and their rects and ways through as they stand now. Pure. */
+ static void ThresholdIndices(const TArray<FS47Rect>& Zones, bool bOn, TArray<int32>& OutIdx);
+ static void ThresholdRectsAt(const TArray<FS47Rect>& Zones, const TArray<int32>& Idx, TArray<FVector4>& OutRects, TArray<uint8>& OutAlongX);
 private:
  bool DoorZoneAt(const FVector& P, double Pad = 0., bool* bAlongX = nullptr) const; // (P within Pad of a doorway's walk zone; its way through)
  FCollisionQueryParams FloorQuery() const; // (Support's query: the group's ignores and the annex's three look boxes)
@@ -132,6 +136,11 @@ private:
  mutable FString LastMoveFloorHit, LastStepFloorHit; // (FloorHit, on a live refusal for no floor)
  FString FloorHit(const FVector& P) const;
  mutable TArray<FVector4> DoorRects; // (MinX, MaxX, MinZ, MaxZ)
+ // (integration review 1 Dec, perf: the thresholds' indices in the area's zone list, read again only when that list or its area changes)
+ mutable TArray<int32> ThresholdIdx;
+ mutable const FS47Rect* ThresholdKeyData = nullptr;
+ mutable int32 ThresholdKeyNum = -1;
+ mutable FString ThresholdKeyArea;
  double ExpectedGround(double X, double Z, double Fallback) const;
  TArray<FS47Rect> Blocks(bool bRoof) const;
 };

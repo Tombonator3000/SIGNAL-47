@@ -1945,17 +1945,18 @@ int32 FS47Happenings::Branches() const
 
 // The one door to where a night's thing happens (TODO ANYWHERE-20261108): the place catalogue when it is there, otherwise the land's own
 // places. Same seed, night, kind and salt: the same answer.
-FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint32 Any,uint32 Not,double MinM,double MaxM,float FarShare,uint32 Salt,bool bSameArea) const
+FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint32 Any,uint32 Not,double MinM,double MaxM,float FarShare,uint32 Salt,bool bSameArea,const TArray<FString>* Skip) const
 {
  FSpot S;
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return S;
  // CHAIN-1-20261109: tonight's lead starts where it was drawn at dusk, when that still fits where the player is.
  if(const FSpot L=LeadSpot(Kind,MinM,MaxM);L.bSet)return L;
  // HIVE-PLACES-20261201: one the hive's circle promised starts where it was circled.
- if(const FSpot Hs=HiveSpot(Kind,All,Any,Not,MinM,MaxM,bSameArea);Hs.bSet)return Hs;
+ if(const FSpot Hs=HiveSpot(Kind,All,Any,Not,MinM,MaxM,bSameArea);Hs.bSet&&!(Skip&&Skip->Contains(Hs.Place)))return Hs;
  if(F->EventPlaces)
  {
   FS47PlaceNeed N;N.Kind=Kind;N.All=ES47PlaceTrait(All);N.Any=ES47PlaceTrait(Any);N.Not=ES47PlaceTrait(Not);N.MinM=MinM;N.MaxM=MaxM;N.FarShare=FarShare;N.bSameArea=bSameArea;
+  if(Skip)N.Skip.Append(*Skip);
   const FS47PlacePick P=F->EventPlaces->Pick(N,Salt);
   if(P.IsSet())if(const FS47EventPlace* E=F->EventPlaces->Find(P.Id))
   {
@@ -1969,7 +1970,8 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  if(((All|Any)&Land)==0||!F->Places)return S;
  double Px=0,Pz=0;const bool bPlayer=PlayerRoad(Px,Pz);
  TArray<const FS47Places::FDef*> Fit;
- const TArray<FString> Held=F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(F->Clock())):TArray<FString>(); // MISSION-PLACES-20261116
+ TArray<FString> Held=F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(F->Clock())):TArray<FString>(); // MISSION-PLACES-20261116
+ if(Skip)Held.Append(*Skip);
  for(const FS47Places::FDef& D:FS47Places::Defs())
  {
   if(FString(D.Kind)==TEXT("motel")||Held.Contains(FString(D.Id)))continue;
@@ -2131,6 +2133,7 @@ FS47Happenings::FSpot FS47Happenings::HiveSpot(const FString& Kind,uint32 All,ui
   {PlaceId=Em.PlaceId.Mid(6);Until=S47Tension::PromiseUntil(Em.ActClock,S47Crosstalk::FollowAfterS,S47EventsWait::DawnOf(Em.StartClock));break;}
  const FS47EventPlace* E=PlaceId.IsEmpty()?nullptr:F->EventPlaces->Find(PlaceId);
  if(!E||(F->Director&&F->Director->MissionHolds(E->Id,Night)))return S;
+ if(SpineHeldPlaces(Night).Contains(E->Id))return S; // (s47.spine.HoldPlace: a spine beat holds it tonight)
  // only where this draw could have gone (its needs, its reach, its area) and while the circle's promise is open; else as before
  if(bSameArea&&(!M->Web||FS47EventPlaces::AreaOf(*E)!=M->Web->Area()))return S;
  double Px=0,Pz=0;

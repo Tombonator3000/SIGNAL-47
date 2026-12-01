@@ -3,6 +3,7 @@
 #include "S47Fab1116.h"
 #include "S47FreeformTerrain.h"
 #include "S47Main.h"
+#include "S47SaroInside.h"
 #include "S47SaroLegacyCleanup.h"
 #include "S47SaroSurfaces.h"
 #include "S47Three.h"
@@ -666,7 +667,9 @@ namespace
    const URectLightComponent* L = S.OfficeLight.Get();
    // The office light runs 32 lm by day to 46 lm at night (S47Office); the corridor's tubes glow 1.4 at full.
    const float K = L && L->IsVisible() ? FMath::Clamp(L->Intensity / 32.f, 0.f, 1.5f) : 0.f;
-   G->SetVectorParameterValue(TEXT("EmissiveFactor"), FLinearColor(1.f, .95f, .86f) * (1.4f * K));
+   // (integration review 1 Dec, s47.look.SaroInsideLensTint: the strips the tube's colour, as the office light has it; own when the look is off)
+   const FLinearColor Warm(1.f, .95f, .86f);
+   G->SetVectorParameterValue(TEXT("EmissiveFactor"), (FS47SaroInside::LensTintOn() ? FS47SaroInside::TubeColor(Warm) : Warm) * (1.4f * K));
   }
   if (UMaterialInstanceDynamic* Edge = S.Edge.Get())
    if (const UMaterialInstanceDynamic* GroundMid = S47FreeformTerrain::GroundMid(W))

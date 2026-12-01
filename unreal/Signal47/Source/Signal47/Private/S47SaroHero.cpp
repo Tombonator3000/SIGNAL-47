@@ -481,6 +481,14 @@ namespace S47SaroHeroLocal
 	TMap<TWeakObjectPtr<const UStaticMeshComponent>, float> AllNear;
 	// LAMPS-ALL2 (review): each lit head's distance in metres and when it was last seen (real seconds), for the cut
 	TMap<TWeakObjectPtr<const UStaticMeshComponent>, TPair<float, double>> AllSeen;
+	// integration review (1 Dec, s47.look.LampsAllNoPocket): the lamps whose head's cone of glows is fed now (StepCone), and when last
+	// (real seconds), so that LiftAir gives them no LampLift fog pocket as well (two glows stacked on one head)
+	TAutoConsoleVariable<int32> CvAllNoPocket(TEXT("s47.look.LampsAllNoPocket"), 1,
+		TEXT("Integration review 1 Dec: 1 a lamp whose head has its LAMPS-ALL cone of glows lit now (StepCone: SARO's highway heads under Bowl, and StreetHead's) gets no LampLift fog pocket as well, wherever the eye is (the highway heads' pocket was dropped only while NearK > 0, which s47.look.SaroNearXZ ends sooner southward); 0 as before."));
+	TMap<TWeakObjectPtr<const ULocalLightComponent>, double> ConeLit;
+	constexpr double ConeLitHoldS = .5; // (a caller that does not step every frame keeps it this long, as AllSeen)
+	// Pure: whether a lamp whose cone was last fed at LitAt (under 0: not fed) has it at NowS.
+	bool ConeLitNow(double LitAt, double NowS) { return LitAt >= 0 && NowS >= LitAt && NowS - LitAt <= ConeLitHoldS; }
 	double PrunedAt = -100;
 	// the bowls and cards of heads gone (destroyed, or built again): hidden and destroyed, their keys let go
 	void PruneOthers()
@@ -494,6 +502,7 @@ namespace S47SaroHeroLocal
 		}
 		for (auto It = AllNear.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
 		for (auto It = AllSeen.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		for (auto It = ConeLit.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
 	}
 	bool AllWanted() { return CvAll.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
 	// ---- LAMPS-ALL2-20261201 (Tom 1 Dec: «alle lampene i spillet skal se ut som SARO sine gatelys, langs motorveien og i byen») ----
@@ -965,7 +974,16 @@ namespace S47SaroHeroLocal
 	}
 }
 
-FS47SaroHero::FTable FS47SaroHero::Table()
+const FS47SaroHero::FTable& FS47SaroHero::Table()
+{
+	// (integration review 1 Dec, perf: the dev string parsed once a frame, not on every call; StreetHead and Bowl ask it per head)
+	static FTable Cached;
+	static uint64 CachedFrame = TNumericLimits<uint64>::Max();
+	if (CachedFrame != GFrameCounter) { CachedFrame = GFrameCounter; Cached = TableParsed(); }
+	return Cached;
+}
+
+FS47SaroHero::FTable FS47SaroHero::TableParsed()
 {
 	FTable T;
 	const FString Dev = SSH::CvDev.GetValueOnGameThread();
@@ -1076,7 +1094,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	// round 8: the dusk's long shadows soft (the utility pole's hard L across the hero frame). The sun's and the glow's source angle
 	// is raised in S47Lighting by DuskSoft(); the virtual shadow maps' rays are held longer here while it is, or the penumbra is cut.
 	{
-		const FTable TD = Table();
+		const FTable& TD = Table();
 		const float Day = float(FMath::Clamp(Daylight, 0.0, 1.0));
 		const float DuskK = On * SSH::NearK * float(SSH::Smooth(.004, .05, Day)) * (1.f - float(SSH::Smooth(FMath::Max(.05f, TD.DuskDay - .3f), FMath::Max(.06f, TD.DuskDay), Day)));
 		// (in quarter degrees: the lights' source angle, and with it their shadow cache, changes in steps and not every frame of the fade)
@@ -1145,7 +1163,7 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 		B->Reach = L->AttenuationRadius; B->Outer = L->OuterConeAngle; B->Inner = L->InnerConeAngle; B->Source = L->SourceRadius; B->Soft = L->SoftSourceRadius; B->Length = L->SourceLength;
 		B->Rot = L->GetComponentQuat();
 	}
-	const FTable T = Table();
+	const FTable& T = Table();
 	float Gain = 1, Reach = 1, Cone = 1;
 	FLinearColor Tint = Colour;
 	const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
@@ -1243,7 +1261,11 @@ float FS47SaroHero::LampAir(const ULightComponent* L)
 bool FS47SaroHero::LiftAir(const ULocalLightComponent* L)
 {
 	const USpotLightComponent* S = Cast<USpotLightComponent>(L);
-	if (!S || !(Amount() > 0) || !(SSH::NearK > 0) || SSH::KindOf(S) != SSH::EKind::Highway) return true;
+	if (!S || !(Amount() > 0)) return true;
+	// integration review (1 Dec, s47.look.LampsAllNoPocket): a head with its LAMPS-ALL cone of glows lit has no pocket as well
+	if (SSH::CvAllNoPocket.GetValueOnGameThread() != 0)
+		if (const double* LitAt = SSH::ConeLit.Find(TWeakObjectPtr<const ULocalLightComponent>(L)); LitAt && SSH::ConeLitNow(*LitAt, FPlatformTime::Seconds())) return false;
+	if (!(SSH::NearK > 0) || SSH::KindOf(S) != SSH::EKind::Highway) return true;
 	return !(Table().FarCalm > 0);
 }
 float FS47SaroHero::HeadHalo() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHalo, 0.f, 30.f), Amount() * SSH::NearK); }
@@ -1305,6 +1327,7 @@ namespace S47SaroHeroLocal
 		const bool bIn = AllCut >= TNumericLimits<float>::Max() || Dist <= AllCut * (bHad ? 1.05f : 1.f);
 		const float NearShare = bLit && bIn ? 1.f - float(Smooth(Reach * .8, Reach, Dist)) : 0.f;
 		if (NearShare > 0) AllNear.FindOrAdd(Key) = NearShare; else if (bHad) AllNear.Remove(Key);
+		if (L) { if (NearShare > 0) ConeLit.FindOrAdd(TWeakObjectPtr<const ULocalLightComponent>(L)) = NowS; else ConeLit.Remove(TWeakObjectPtr<const ULocalLightComponent>(L)); }
 		// (review: no lamp or no bowl to draw from: its cards put out, not left as they were)
 		if (!W || !L || !BowlComp) { for (const TWeakObjectPtr<UStaticMeshComponent>& G : B.Glows) if (UStaticMeshComponent* Card = G.Get(); Card && Card->IsVisible()) Card->SetVisibility(false); return; }
 		const float Feed = NearShare > 0 ? FMath::Clamp(K, 0.f, 1.f) : 0.f;
@@ -1353,7 +1376,7 @@ void FS47SaroHero::StreetHead(AS47Web* W, UStaticMeshComponent* Head, const USpo
 		B->Comp = Shell; B->Mid = Glass;
 		if (SSH::Others.Num() == 1) UE_LOG(LogS47SaroHero, Display, TEXT("S47: lamps all: the yard heads' look on the other cobra heads (first %s; bowl and cone within %.0f m, cone on at most %d)"), *Head->GetName(), SSH::CvAllReach.GetValueOnGameThread(), SSH::CvAllMax.GetValueOnGameThread());
 	}
-	const FTable T = Table();
+	const FTable& T = Table();
 	// the bowl: shining with the lamp's feed within the reach (a shown one kept to 15 % beyond it, so it does not flicker at the edge;
 	// beyond, the head is as before, its glint back)
 	UStaticMeshComponent* C = B->Comp.Get();
@@ -1465,7 +1488,7 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 		SSH::StepCone(W, *B, Head, L, Head->IsVisible() ? K : 0.f, B->Comp.Get(), Table(), SSH::SaroSetWanted());
 	if (B->Air.IsValid() || B->Halo.IsValid())
 	{
-		const FTable TA = Table();
+		const FTable& TA = Table();
 		constexpr float Share = .02f; // (of the lamp's candela: what the two give the ground)
 		// (the lane's head is trimmed for the truck's white nose under it: its cone in the air is as its neighbours')
 		const bool bLane = L && L->GetName().EndsWith(TEXT("Yard04"));
@@ -1507,7 +1530,7 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	}
 	if (USpotLightComponent* S = B->Pool.Get())
 	{
-		const FTable TP = Table();
+		const FTable& TP = Table();
 		const float Cd = L && Head->IsVisible() && K > 0 && TP.Ramp > 0 ? L->Intensity * FMath::Max(0.f, TP.RampPool) * On : 0.f;
 		const bool bLit = Cd > .01f;
 		if (S->IsVisible() != bLit) S->SetVisibility(bLit);
@@ -1523,7 +1546,7 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	}
 	if (UPointLightComponent* P = B->Streak.Get())
 	{
-		const FTable TS = Table();
+		const FTable& TS = Table();
 		const float Wet = SSH::WetK * SSH::NightK * On;
 		// (round 8: the highway's heads have no streak; theirs stood as an orange blob at the horizon)
 		const bool bFar = L && TS.FarCalm > 0 && On > 0 && SSH::KindOf(L) != SSH::EKind::Yard;
@@ -1541,7 +1564,7 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	UStaticMeshComponent* C = B->Comp.Get();
 	UMaterialInstanceDynamic* D = B->Mid.Get();
 	if (!C || !D) return;
-	const FTable T = Table();
+	const FTable& T = Table();
 	const float Level = On > 0 && Head->IsVisible() ? FMath::Max(0.f, K) * On * FMath::Max(0.f, T.HeadBowl) : 0.f;
 	const bool bShow = Level > .001f;
 	if (C->IsVisible() != bShow) C->SetVisibility(bShow);
