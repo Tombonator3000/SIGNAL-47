@@ -74,6 +74,10 @@ public:
  static constexpr double ReachM=2.8;       // going at one this near that came up of itself (FFig::bCame) is going for it (with the night's room: the lunge)
  static constexpr double ScareMps=.8;      // toward the nearest this fast: within ReachM going for it, within ScareM they all run
  static constexpr double ScareM=18;
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): a body crouched with the lamp off at a creep they feel moving from nearer (S47Sneak::ScenSeen's
+ // share of NearMoveM and ScareM: 24 m and 11 m), so a player may creep up for their faces; standing, lit or the rule off as before.
+ static double MoveNearFor(double SeenK);
+ static double ScareFor(double SeenK);
  static constexpr double SettleSeconds=.2; // moving this long, not at them: a movement (they go for cover)
  static constexpr double DashMps=6.5,CreepMps=2.2,BoltMps=7.5,BoltSeconds=3.4;
  static constexpr double CoverM=7;         // cover is this much further from the player than where it stood
@@ -146,6 +150,9 @@ public:
   bool bTakeOk=false;        // FS47Taken::Gate said yes (asked only while TakeWanted())
   bool bRecording=false;     // the field recorder running in the cab or by the truck
   bool bCbNear=false;        // the CB at hand (the cab)
+  // SCEN-SNEAK-20261201 (s47.scen.Sneak): what their eyes take in of the body on foot (S47Sneak::ScenSeen, with the pace they feel):
+  // how low it keeps (AS47Walker::Sneak; 0 in the cab), a lamp lit, and the rule (bSneak: s47.scen.Sneak; false: as before).
+  double Lowness=0;bool bLampLit=false,bSneak=false;
  };
  struct FOut
  {

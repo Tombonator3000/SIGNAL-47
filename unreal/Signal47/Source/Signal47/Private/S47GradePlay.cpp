@@ -6,6 +6,7 @@
 #include "S47EventPlaces.h"
 #include "S47FieldRadio.h"
 #include "S47Flashlight.h"
+#include "S47Sneak.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
@@ -311,7 +312,10 @@ void FS47Happenings::StepGrade(double Dt)
  In.bRecording=F->Tape&&F->Tape->Recording();
  In.Shots=M->Night&&M->Night->Album?M->Night->Album->Shots().Num():0;
  In.Attention=F->Attention?F->Attention->Score():0.;
- if(Near<FS47Grade::NearM&&In.bOnFoot&&!QGrade.Holding())
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): on foot, how plainly it makes the player out: crouched with the lamp off it notices them nearer
+ // (FS47Grade::NearFor). A crouched walker cannot run (AS47Walker stands up first), so its pace is a creep: S47Sneak::ScenCreepMps.
+ if(In.bOnFoot&&M->Player)In.SeenK=S47Sneak::ScenSeen(M->Player->Sneak(),M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,0.,S47Sneak::ScenOn());
+ if(Near<FS47Grade::NearFor(In.SeenK)&&In.bOnFoot&&!QGrade.Holding())
  {
   // Asked only as the player comes near on foot: the night's danger count against the rhythm's limit for this night (its own day and
   // assessment: two from night 22), the tiers out there, nobody being taken now.

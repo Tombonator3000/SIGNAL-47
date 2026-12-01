@@ -19,6 +19,7 @@
 #include "S47OpenLand.h"
 #include "S47Rhythm.h"
 #include "S47Seen.h"
+#include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47Tape.h"
 #include "S47Three.h"
@@ -417,6 +418,8 @@ void FS47Happenings::StepHaulroad(double Dt)
    // Seen (in view, lit, a clear line) and the lamp held on one, near.
    const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
    const bool bLampOn=Lamp&&Lamp->bOn&&!Lamp->Dead()&&!In.bInTruck;
+   // SCEN-SNEAK-20261201 (s47.scen.Sneak): what they take in of the body on foot (FS47Haulroad::MoveNearFor, ScareFor)
+   In.Lowness=!In.bInTruck&&M->Player?M->Player->Sneak():0.;In.bLampLit=bLampOn;In.bSneak=S47Sneak::ScenOn();
    double Best=1e9;
    for(int32 I=0;I<Haul.Count()&&bGround;++I)
    {

@@ -15,6 +15,7 @@
 #include "S47NightLog.h"
 #include "S47Rhythm.h"
 #include "S47Seen.h"
+#include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47Three.h"
 #include "S47Tape.h"
@@ -122,6 +123,9 @@ void FS47Happenings::StepCe5(double Dt)
  FVector FigAt=FVector::ZeroVector;const bool bFigAt=Ce5L.Up()&&WorldOf(Ce5AtX,Ce5AtZ,FigAt);
  In.bSeen=bFigAt&&FindProp(Body)&&SeenLit(FigAt+FVector(0,1.4,0),FS47Ce5Lights::SeenM,30,LitOwn,Body);
  In.bRecording=F->Tape&&F->Tape->Recording();
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): on foot, how plainly it makes out the body (FS47Ce5Lights::NearFor). A crouched walker cannot
+ // run (AS47Walker stands up first), so its pace is a creep.
+ if(bWhere&&!Driving()&&M->Player)In.SeenK=S47Sneak::ScenSeen(M->Player->Sneak(),M->Night->Flashlight&&M->Night->Flashlight->bOn&&!M->Night->Flashlight->Dead(),0.,S47Sneak::ScenOn());
  // The flashlight's pattern while it stands (the truck's spotlight too, aimed at it, and the headlights blinked at it from the cab:
  // HEADLIGHT-BLINK-20261122): the same count as the lights over the dishes.
  const FS47Truck* Driven=Driving()&&M->World?M->World->CabTruck():nullptr;

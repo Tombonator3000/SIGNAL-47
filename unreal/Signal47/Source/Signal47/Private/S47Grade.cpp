@@ -3,6 +3,7 @@
 #include "S47Dossier.h"
 #include "S47NightRhythm.h"
 #include "S47Taken.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 
 // SCEN-GRADE-20261122: the pure part of scenario J (S47Grade.h). The world's part is S47GradePlay.cpp.
@@ -71,6 +72,7 @@ FVector2D FS47Grade::HoleAt(const FVector2D& Spot,double Yaw,int32 Index)
  const double C=FMath::Cos(Yaw),S=FMath::Sin(Yaw);
  return Spot+FVector2D(Sx*C+Sz*S,-Sx*S+Sz*C);
 }
+double FS47Grade::NearFor(double SeenK){return S47Sneak::ScenNearM(NearM,SeenK);}
 double FS47Grade::TurnToward(double Yaw,double Want,double Dt)
 {
  double D=FMath::Fmod(Want-Yaw+3.*UE_DOUBLE_PI,2.*UE_DOUBLE_PI)-UE_DOUBLE_PI;
@@ -172,12 +174,13 @@ FS47Grade::FOut FS47Grade::Step(double Dt,const FIn& In)
     }
     // 4 nearer: on foot the warning (the night's dangerous meeting) and the held legs; with no danger left tonight, or at the
     // wheel, it goes as the player comes.
-    if(Near<NearM&&In.bOnFoot)
+    const double NoticeM=NearFor(In.SeenK); // SCEN-SNEAK-20261201
+    if(Near<NoticeM&&In.bOnFoot)
     {
      if(In.bDangerOk){P=EPhase::Warn;WarnT=0;O.bWarn=true;}
      else{Note(GotLifted,In.Night);Down(O,EGone::Lifted,In.Night);}
     }
-    else if(Near<NearM&&In.bDriving){Note(GotLifted,In.Night);Down(O,EGone::Lifted,In.Night);}
+    else if(Near<NoticeM&&In.bDriving){Note(GotLifted,In.Night);Down(O,EGone::Lifted,In.Night);}
     else if(bSeenTonight&&In.PlaceM>LeaveM)Down(O,EGone::Left,In.Night);
    }
   }
@@ -435,6 +438,14 @@ bool FS47Grade::SelfTest(TArray<FString>& Lines)
   Check(bFig&&bHoles&&FMath::IsNearlyEqual(Y1,FMath::DegreesToRadians(TurnDegPerSec)*.5,1e-6)&&Y2<0,TEXT("the figure stands beside it, square to the player's line and a step nearer; the four holes are the corners of a square under it; the head comes round slowly"));
  }
  const auto Base=[](int32 Night,double Hour){FIn In;In.Seed=11;In.Night=Night;In.Hour=Hour;In.bLive=true;In.bForced=true;In.PlaceM=300;In.FigureM=300;In.StakeM=400;In.bOnFoot=true;In.bDangerOk=true;In.Secs=0;return In;};
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): crouched with the lamp off at a creep it notices the player on foot nearer (the held legs from
+ // 15 m, not 25): a step at 20 m warns standing and not low and dark; a share of 1 (standing, lit, the rule off) is NearM to the bit.
+ {
+  const double Low=S47Sneak::ScenSeen(1,false,.95,true),Stand=S47Sneak::ScenSeen(0,false,.95,true),Off=S47Sneak::ScenSeen(1,false,.95,false);
+  const auto WarnAt=[&Base](double Metres,double SeenK){FS47Grade G;FIn In=Base(31,23.);G.Step(.05,In);In.PlaceM=In.FigureM=Metres;In.SeenK=SeenK;return G.Step(.05,In).bWarn;};
+  Check(NearFor(Stand)==NearM&&NearFor(Off)==NearM&&NearFor(Low)<NearM-8&&NearFor(Low)>=NearM*.5&&WarnAt(20,Stand)&&WarnAt(20,Off)&&!WarnAt(20,Low)&&WarnAt(NearFor(Low)-1,Low),
+   FString::Printf(TEXT("SCEN-SNEAK: standing the legs are held from %.0f m, crouched with the lamp off from %.0f m (closer for the visor's frame); s47.scen.Sneak 0: %.0f m as before"),NearFor(Stand),NearFor(Low),NearFor(Off)));
+ }
  // A night with it: comes down unseen; hums; seen once; the visor's glint once; a frame with the visor lit; the hum on tape at the stake.
  {
   FS47Grade G;FIn In=Base(31,23.);

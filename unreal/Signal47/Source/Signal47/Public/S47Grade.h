@@ -66,6 +66,9 @@ public:
  static constexpr double StakeHumM=60;                      // at the stake (this near it) the hum is in the flagging too
  static constexpr double NeedleM=320;                       // the magnetometer lies along the grade within this
  static constexpr double NearM=25;                          // nearer than this on foot: the warning, then the legs stop
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): it notices a player crouched with the lamp off nearer (FIn::SeenK of NearM: 15 m), a closer
+ // frame of the visor; standing, lit or the rule off, NearM to the bit.
+ static double NearFor(double SeenK);
  static constexpr double WarnSeconds=1.5;                   // the warning in light and sound before the legs stop
  static constexpr double HeldMin=6,HeldMax=8;               // how long the legs will not go on
  static constexpr int32 LostMin=15,LostMax=30;              // the minutes the paralysis takes with it
@@ -141,6 +144,7 @@ public:
   double Attention=0;         // their attention now
   int32 Shots=0;              // the album's frames so far (a new one while it is seen is a photograph of it)
   bool bInSaro=false;         // in the SARO building
+  double SeenK=1;             // SCEN-SNEAK-20261201: how plainly it makes the player out (S47Sneak::ScenSeen; 1 standing, lit, or s47.scen.Sneak 0)
  };
  struct FOut
  {
