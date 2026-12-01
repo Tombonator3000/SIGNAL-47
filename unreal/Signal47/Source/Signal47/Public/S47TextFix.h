@@ -2,6 +2,12 @@
 #include "CoreMinimal.h"
 #include "HAL/IConsoleManager.h"
 // PLAY-1127-B / TOM-1127-14 / TOM-1127-20 (playtest 27 Nov): one switch for the text and F10 fixes. 1 (default) = fixed, 0 = the old behaviour.
+// PLAY-1127-B (7): s47.text.Burst1201 (default 1; 0 = as before): important lines keep ImportantSpacing apart in the message queue.
+inline bool S47BurstOn()
+{
+ static TAutoConsoleVariable<int32> CVar(TEXT("s47.text.Burst1201"),1,TEXT("1 (default): important toast lines (danger, Dale, pay) keep 1.5 s apart and exact duplicates within 10 s are dropped (Dale's walkie lines are only delayed). 0: as before."),ECVF_Default);
+ return CVar.GetValueOnAnyThread()!=0;
+}
 inline bool S47TextFixOn()
 {
  static TAutoConsoleVariable<int32> CVar(TEXT("s47.text.Fix1127"),1,TEXT("1 (default): playtest 27 Nov text fixes (template fills, duplicate lines, developer text out of toasts, task note place first, F10 developer entries checked before moving). 0: the old text."),ECVF_Default);
