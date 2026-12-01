@@ -2862,7 +2862,6 @@ FString US47Flow::CheckpointName() const
 	if (M->Evening && M->Evening->Opening()) return TEXT("evening");
 	if (!S) return TEXT("start");
 	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift) return TEXT("routine");
- if (S->NightSequence() && S->ChapterKey == TEXT("prologue") && S->At(ES47Phase::Residual)) return TEXT("nightService");
 	return S->At(ES47Phase::Residual) ? TEXT("residual") : TEXT("start");
 }
 
@@ -2874,8 +2873,6 @@ FString US47Flow::GameSaveBlock() const
 	if (M->Evening && M->Evening->Opening()) return M->World && M->World->bBusy ? TEXT("Let the car finish parking first.") : FString();
 	if (S->bEveningTimeline && S->Phase() == ES47Phase::Shift && !S->IsCinematic() && (S->BootT < 0 || S->Gt()-S->BootT > 2)) return FString();
 	if (!S->At(ES47Phase::Residual)) return S->bEveningTimeline ? TEXT("The survey saves when the routine interval finishes at 00:13. The opening can be saved before the handover.") : TEXT("The night can be saved from 02:13, once the survey has been running for a while.");
- if (S->NightSequence() && S->Phase() == ES47Phase::Residual && !S->bResidualVisible)
-  return TEXT("Let the signal transient and emergency switchover finish before saving.");
 	if (S->IsCinematic()) return TEXT("Not right now. Let the moment finish first.");
 	if (S->At(ES47Phase::Ringing)) return TEXT("Not during the call and what follows it. The game saves again when the night moves on.");
 	return FString();

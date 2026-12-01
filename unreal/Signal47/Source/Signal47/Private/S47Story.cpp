@@ -203,28 +203,8 @@ void AS47Story::HondoTelex(double Filed, TOptional<double> At)
 	if (I >= 0) DocsList[I] = S47Docs::Telex(TelexRoll(), bEveningTimeline);
 }
 
-bool AS47Story::NightSequence() const
-{
- const auto* M = US47Main::Get(this);
- return M && M->Evening && M->Evening->NightSequence();
-}
-bool AS47Story::FeederOutage() const
-{
- const auto* M = US47Main::Get(this);
- return M && M->Evening && M->Evening->FeederOutage();
-}
-bool AS47Story::FeederFaultVisible() const
-{
- const auto* M = US47Main::Get(this);
- return M && M->Evening && M->Evening->FeederFaultVisible();
-}
-void AS47Story::AdvanceClockTo(double Target, const FString& Reason)
-{
- const double Before = ClockSec;
- ClockSec = S47Timeline::AdvanceMilestone(ClockSec, Target, int32(CurrentPhase) < int32(ES47Phase::Residual));
- if (ClockSec > Before + .01)
-  UE_LOG(LogS47Story, Display, TEXT("S47: clock milestone %s: %.3f -> %.3f"), *Reason, Before, ClockSec);
-}
+// STORY-OUT 28: Freeform's own supply (FS47FreeformSession::Step and Stop) cuts and gives back SARO's power here; the Story
+// feeder outage that also used it is gone.
 void AS47Story::ApplyFeederPower(bool bOut)
 {
  auto* M = US47Main::Get(this);
@@ -254,7 +234,6 @@ void AS47Story::ApplyFeederPower(bool bOut)
 
 void AS47Story::PowerOut(bool bOut)
 {
- bOut = bOut || FeederOutage();
 	bDark = bOut;
 	if (bRadioOn && Audio.IsValid()) Audio->AmRadio(!bOut, Saro.IsValid() ? Saro->PropLocation(TEXT("radio")) : FVector::ZeroVector);
 }
@@ -283,7 +262,7 @@ void AS47Story::OpenDoc(const FS47Doc& Doc, TFunction<void()> OnClose)
 
 void AS47Story::PointDishes(double Az, double El, double Slew)
 {
-	if (!FeederOutage() && Saro.IsValid()) Saro->PointDishes(Az, El, Slew);
+	if (Saro.IsValid()) Saro->PointDishes(Az, El, Slew);
 }
 
 void AS47Story::SetLeds(bool bOn)
@@ -347,8 +326,6 @@ FString AS47Story::Label(const FString& Id) const
 	if (Id == TEXT("workOrder")) return TEXT("Read the work order");
 	if (Id == TEXT("coffeePot")) return At(ES47Phase::Event) ? TEXT("Coffee machine") : Coffee == ECoffee::None ? TEXT("Fill your mug") : TEXT("Coffee machine");
 	if (Id == TEXT("mug")) return (Saro.IsValid() && !Saro->IsMugVisible()) ? FString() : Coffee == ECoffee::Poured ? TEXT("Drink coffee") : TEXT("SARO mug");
- if (Id == TEXT("rack") && FeederOutage()) return TEXT("K3 open / feeder fault at Caliche Junction");
- if (Id == TEXT("phone") && FeederOutage()) return TEXT("Answer the county feeder call");
 	if (Id == TEXT("rack")) return NS.bK3Open ? TEXT("Reset RX bank 3") : bPowered ? TEXT("RX bank 3") : TEXT("Power up RX bank 3");
 	if (Id == TEXT("crtCenter")) return bCinematic ? FString() : !bPowered ? TEXT("Receiver console") : bAlarmOn ? TEXT("Check the spectrum") : TEXT("Use receiver console");
 	if (Id == TEXT("crtLeft")) return TEXT("Status terminal");
@@ -426,7 +403,6 @@ void AS47Story::Use(const FString& Id)
 	}
 	if (Id == TEXT("crtLeft"))
 	{
-  if (FeederOutage()) { Toast(TEXT("Array drive dead. Restore the Caliche Junction feeder."), 4); return; }
 		if (!bPowered) { Toast(TEXT("No power.")); return; }
 		const FString ArrayAt = ArrayText ? ArrayText() : FString();
 		if (!ArrayAt.IsEmpty()) Toast(ArrayAt);
@@ -437,7 +413,6 @@ void AS47Story::Use(const FString& Id)
 	}
 	if (Id == TEXT("crtRight"))
 	{
-  if (FeederOutage()) { Toast(TEXT("Tracking terminal is on emergency power only. No array drive."), 4); return; }
 		if (!bPowered) { Toast(TEXT("No power.")); return; }
 		if (CurrentPhase == ES47Phase::Locked) { StartSolve(); return; }
 		if (Rx.Stage < 3) Toast(TEXT("Direction solve needs a locked source. Nothing worth solving."));
@@ -523,7 +498,6 @@ void AS47Story::TripK3(bool bSound)
 
 void AS47Story::ResetK3()
 {
- if (FeederOutage()) { Toast(TEXT("K3 will not hold. Caliche Junction feeder is out; answer the county call and restore the supply."), 5); return; }
 	if (bCinematic) return;
 	NS.bK3Open = false;
 	Log(TEXT("RX BANK 3  K3 CLOSED"));
@@ -583,7 +557,6 @@ FString AS47Story::LockStamp() const { return NS.LockAt ? S47Text::ClockText(*NS
 void AS47Story::ConsoleAction()
 {
 	if (const auto* Main = US47Main::Get(this); Main && Main->IsFreeform() && Main->Freeform) { Main->Freeform->StartAcquisition(); return; }
- if (FeederOutage()) { Rx.Status = TEXT("FEEDER OUT / K3 OPEN / ARRAY DRIVE DEAD"); return; }
 
 	if (!Rx.Pass()) { Rx.Status = TEXT("NO LOCK  /  ADJUST PARAMETERS"); return; }
 	StagePassed();
@@ -591,12 +564,11 @@ void AS47Story::ConsoleAction()
 
 void AS47Story::StagePassed()
 {
- if (FeederOutage()) return;
 	const int32 S = Rx.Stage;
  if (S == 1 && bEveningTimeline)
  {
   const US47Main* Main = US47Main::Get(this);
-  if (Main && Main->Evening && !Main->Evening->NightSequence() && Main->Evening->ServicePending())
+  if (Main && Main->Evening && Main->Evening->ServicePending())
   {
    // Local calibration remains usable. Only the unattended overnight survey waits for T01.
    Rx.Status = TEXT("LOCAL INSPECTION CARD REQUIRED BEFORE OVERNIGHT SURVEY");
@@ -615,7 +587,7 @@ void AS47Story::StagePassed()
 		SetPhase(ES47Phase::Locked);
   NS.LockAt = FMath::RoundToDouble(ClockSec);
   const FString Pattern = TEXT("Pulse group: four, a gap, seven. Repeats every 5.2 seconds. Not the relay. Not anything in the schedule.");
-  Note(NightSequence() ? ClockText(false) + TEXT(". ") + Pattern : TimelineText(TEXT("02:14. ") + Pattern));
+  Note(TimelineText(TEXT("02:14. ") + Pattern));
 		Toast(TEXT("Four pulses. A gap. Seven pulses. Again."), 4.f);
 		After(4.5, [this] { if (CurrentPhase == ES47Phase::Locked) Toast(TEXT("The tracking terminal can run a direction solve.")); });
 	}
@@ -627,7 +599,6 @@ void AS47Story::ConsoleClosed()
 	if (Rx.Stage == 2 && CurrentPhase == ES47Phase::Survey && !bSkipQueued)
 	{
 		bSkipQueued = true;
-  if (NightSequence()) AdvanceClockTo(S47Timeline::EveningFiled, TEXT("evening filed / unattended survey"));
 		After(2.5, [this] { Toast(TEXT("Nothing to do now but watch a sweep that takes all night."), 3.5f); });
 		After(RelayFirstSec, [this] { RelayFirst(); }, TEXT("skip"));
 	}
@@ -654,7 +625,6 @@ void AS47Story::LogClosed()
 void AS47Story::RelayFirst()
 {
 	if (CurrentPhase != ES47Phase::Survey) return;
- if (NightSequence()) { TimeSkip(); return; }
 	TripK3();
 	After(0.5, [this] { Toast(TEXT("A clack from the rack. Bank 3 has dropped out again."), 3.4f); });
 	After(DipAfter, [this] { LightsDip(); }, TEXT("skip"));
@@ -680,7 +650,7 @@ void AS47Story::LightsDip()
 void AS47Story::TimeSkip()
 {
 	// (the bank back on, if the player left it out: somebody threw the lever in the hours between)
-	if (NS.bK3Open && !NightSequence())
+	if (NS.bK3Open)
 	{
 		NS.bK3Open = false;
 		NS.Log.Add({ FMath::RoundToDouble(ClockSec) + 95, TEXT("RX BANK 3  K3 CLOSED") });
@@ -704,26 +674,16 @@ void AS47Story::TimeSkip()
 void AS47Story::EnterResidual()
 {
 	SetPhase(ES47Phase::Residual);
- if (!NightSequence())
- {
-	 if (Hud.IsValid()) Hud->Checkpoint(TEXT("residual"));
-	 if (OnCheckpoint) OnCheckpoint(TEXT("residual"));
- }
+	if (Hud.IsValid()) Hud->Checkpoint(TEXT("residual"));
+	if (OnCheckpoint) OnCheckpoint(TEXT("residual"));
 	After(6, [this]
 	{
 		bResidualVisible = true;
 		Rx.Status = TEXT("UNLOGGED RESIDUAL  /  1420.4 MHz");
-  bAlarmOn = !FeederOutage();
-  if (auto* M = US47Main::Get(this); M && M->Evening && M->Evening->NightSequence()) M->Evening->SignalOutage();
+		bAlarmOn = true;
 		Note(TimelineText(TEXT("02:13:47. Unlogged residual on the spectrum near 1420.4. Survey schedule says nothing should be there.")));
 		Toast(TimelineText(TEXT("02:13:47. The console is beeping.")), 3.5f);
-  if (NightSequence())
-  {
-   Toast(TEXT("00:13. The signal spikes. K3 drops out. Array drives dead. Emergency lights only. The county line is ringing."), 7);
-   if (Hud.IsValid()) Hud->Checkpoint(TEXT("nightService"));
-   if (OnCheckpoint) OnCheckpoint(TEXT("nightService"));
-  }
-  else Alarm();
+		Alarm();
 	});
 }
 
@@ -1244,17 +1204,11 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
  if (!Saved) return;
  using namespace S47J;
  ClearTimers(); CurrentPhase=ES47Phase::Shift; bOpeningHeld=false; bCinematic=false; bLogRead=true;
- const FString Stable = Str(Saved,TEXT("phase"));
- const bool bNightResidual = NightSequence() && Int(Saved,TEXT("routineVersion")) == 2 &&
-  (Stable == TEXT("residual") || Stable == TEXT("locked") || Stable == TEXT("printed"));
- if (bNightResidual) CurrentPhase = Stable == TEXT("printed") ? ES47Phase::Printed : Stable == TEXT("locked") ? ES47Phase::Locked : ES47Phase::Residual;
+ // STORY-OUT 28: the night sequence's residual resume (phase, solved, solveAt, lockAt, printoutAt and residualVisible of a
+ // routineVersion 2 save at "residual", "locked" or "printed") went with the feeder outage; such a save resumes at the shift.
  NS.SolveAt.Reset(); NS.PrintoutAt.Reset(); NS.LockAt.Reset();
- if (bNightResidual && Has(Saved,TEXT("solveAt"))) NS.SolveAt=Num(Saved,TEXT("solveAt"));
- if (bNightResidual && Has(Saved,TEXT("lockAt"))) NS.LockAt=Num(Saved,TEXT("lockAt"));
- if (bNightResidual && Has(Saved,TEXT("printoutAt"))) NS.PrintoutAt=Num(Saved,TEXT("printoutAt"));
- Rx.bSolved = bNightResidual && CurrentPhase == ES47Phase::Printed && Bool(Saved,TEXT("solved"));
- bResidualVisible = bNightResidual && Bool(Saved,TEXT("residualVisible"));
- bAlarmOn = false; bSkipQueued = bNightResidual;
+ Rx.bSolved = false; bResidualVisible = false;
+ bAlarmOn = false; bSkipQueued = false;
  ClockSec=Num(Saved,TEXT("clock"),S47Timeline::ShiftStart); NotesList=Strs(Saved,TEXT("notes"));
  NS.Papers=Strs(Saved,TEXT("papers")); NS.bJacket=Bool(Saved,TEXT("jacket")); NS.bTapeA=Bool(Saved,TEXT("tapeA")); NS.Log.Reset();
  Coffee=ECoffee(FMath::Clamp(Int(Saved,TEXT("coffee")),0,2)); OpsLines=Strs(Saved,TEXT("opsLines"));
@@ -1273,7 +1227,7 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
  }
  if (Bool(Saved,TEXT("powered"))) PowerUp(true);
  NS.bK3Open=Bool(Saved,TEXT("k3")); if(bPowered) ApplyK3(NS.bK3Open);
- Rx.Stage=bNightResidual && CurrentPhase != ES47Phase::Residual ? 3 : FMath::Clamp(Int(Saved,TEXT("rxStage")),0,bNightResidual?2:1); Rx.Frequency=Num(Saved,TEXT("f"),Rx.Frequency); Rx.Gain=Num(Saved,TEXT("g"),Rx.Gain); Rx.Bandwidth=Num(Saved,TEXT("bw"),Rx.Bandwidth); Rx.Azimuth=Num(Saved,TEXT("az"),Rx.Azimuth); Rx.Status=Str(Saved,TEXT("status"),Rx.Status);
+ Rx.Stage=FMath::Clamp(Int(Saved,TEXT("rxStage")),0,1); Rx.Frequency=Num(Saved,TEXT("f"),Rx.Frequency); Rx.Gain=Num(Saved,TEXT("g"),Rx.Gain); Rx.Bandwidth=Num(Saved,TEXT("bw"),Rx.Bandwidth); Rx.Azimuth=Num(Saved,TEXT("az"),Rx.Azimuth); Rx.Status=Str(Saved,TEXT("status"),Rx.Status);
  PointDishes(Rx.Azimuth,SurveyEl,99);
  const auto Pointing=Arr(Saved,TEXT("pointing"));
  if (Saro.IsValid() && Pointing.Num()==Saro->DishCount()) for (int32 I=0; I<Pointing.Num(); ++I)
@@ -1282,7 +1236,4 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
   const auto& P=Pointing[I]->AsArray(); double Az=0,El=0;
   if(P.Num()==2 && P[0]->TryGetNumber(Az) && P[1]->TryGetNumber(El) && FMath::IsFinite(Az) && FMath::IsFinite(El)) Saro->SnapDish(I,Az,El);
  }
- if (Saro.IsValid() && CurrentPhase==ES47Phase::Printed) Saro->SetPrinterPaper(1.f);
- // An interrupted external snapshot before the transient must still deliver the scheduled fault.
- if (bNightResidual && CurrentPhase==ES47Phase::Residual && !bResidualVisible) EnterResidual();
 }

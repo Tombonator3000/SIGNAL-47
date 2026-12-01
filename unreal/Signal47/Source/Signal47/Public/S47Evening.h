@@ -14,7 +14,7 @@ struct FS47Task;
 // STORY-OUT-20261123 (slice 5): what is left of this host, and what a Freeform game still touches of it. AS47HUD makes it for every
 // session; US47Flow::StartGame stops it (Stop) before a Freeform game and begins it (Begin) only for a Story game, as do the
 // -S47Evening test start and the motel set's -S47MotelTv=programme-opening sample. So in Freeform Enabled(), Opening(), Commute(),
-// MealBusy(), ServicePending(), NightSequence(), FeederOutage(), FeederFaultVisible() and FeederCallAnswered() are false, Use() and
+// MealBusy() and ServicePending() are false, Use() and
 // PhysicalSpeech() return false at once, Parked() returns, and US47Flow::GameState writes no "evening".
 // Freeform's own owners now: Dale's eleven office papers (FS47FreeformSession::OfficePapers, S47OfficePapers.h; FS47Office read
 // Pack.FindDocument), the SARO room's things (FS47FreeformSession::SaroRoom, slice 4). FS47Fatigue::AtDiner and FS47Townsfolk::Use,
@@ -31,9 +31,11 @@ struct FS47Task;
 //    US47Flow (PauseStatus' clock, WriteSave's card clock, the "evening" checkpoint, GameSaveBlock), US47TownLayer (the motel broadcast
 //    held through the opening), SS47Widgets (the card's LATE AFTERNOON), (the waitress's speech and her place in the supper scene: S47Waitress, gone with the MetaHuman, METAHUMAN-OUT-20261124);
 //  - callers that only a Story game reaches (by the session, the evening timeline or Enabled()): AS47Story (title, tasks, objective
-//    toast, logbook, the feeder wrappers, SignalOutage), FS47Takeaway (held here), US47World (the Story truck
+//    toast, logbook), FS47Takeaway (held here), US47World (the Story truck
 //    choice, RestoreTransport's wagon pose), FS47SkyVisitors (the Story stage, the early pass), FS47Office (SyncFacts, the Story
 //    office's papers), US47Flow (Begin, the -S47Evening start);
+//  - (STORY-OUT 28: the night sequence, route 2, with the Caliche feeder outage, the county call and SignalOutage, is gone; a
+//    Story game takes the service route; AS47Story::FeederOutage and FeederFaultVisible went with it, ApplyFeederPower is Freeform's.)
 //  - FS47Substation's T01/T02: Commit only while Enabled(); SyncFacts and SyncFollowupFacts set ctx_* flags on this Pack in any session
 //    (nothing reads them in Freeform, and Begin's Reset or Load clears them); the T02 follow-up is never available since the chapters.
 // They go with this host when the Story game goes.
@@ -55,13 +57,6 @@ public:
  // New nights complete the local inspection before launching the unattended survey.
  // Existing saves and developer chapter starts never gain a retroactive assignment.
  bool ServicePending() const;
- // Route 2 moves the first field assignment after the signal-induced feeder fault.
- bool NightSequence() const { return bEnabled && bNightSequence; }
- bool FeederFaultVisible() const { return NightSequence() && bFeederFailed; }
- bool FeederOutage() const { return NightSequence() && bFeederFailed && !bFeederRestored; }
- bool FeederCallAnswered() const { return bFeederCallAnswered; }
- bool DriveTimeSkipped() const { return bServiceDriveSkipped; }
- void SignalOutage();
  FString ServiceObjective() const;
  TArray<FS47Task> ServiceTasks() const;
  // Flow calls after the new case's local controller and routine have both restored.
@@ -93,10 +88,6 @@ private:
  TSharedPtr<FS47GainNode> MusicGain;
  bool bResumeRequested = false, bBindings = false;
  bool bServiceRoute = false, bServiceFiled = false, bInvestigationOnly = false;
- bool bNightSequence = false, bFeederFailed = false, bFeederRestored = false;
- bool bFeederCallAnswered = false, bServiceDriveSkipped = false;
- void NightStep();
- void AnswerFeederCall();
  bool AtShiftFolder() const;
  bool bEnabled = false, bRing = false, bDialogueOpen = false, bRadioOn = true, bWorkStarted = false;
  bool bRadioRecorded = false;
