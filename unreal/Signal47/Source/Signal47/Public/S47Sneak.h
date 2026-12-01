@@ -77,5 +77,31 @@ namespace S47Sneak
 	inline bool ZoomScares(double Lowness, bool bLampLitNow, bool bRule) { return !(bRule && LowAndDark(Lowness, bLampLitNow)); }
 	inline double GlimpseCapFor(double Lowness, bool bLampLitNow, bool bRule) { return bRule && LowAndDark(Lowness, bLampLitNow) ? LowGlimpseCap : GlimpseCap; }
 
+	/** SCEN-SNEAK-20261201 (TODO «Sniking for alle skapningsmøter»; SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md: the scenarios A to N
+	 *  reacted to the look, the lamp and the truck, never to keeping low). s47.scen.Sneak (1): a scenario figure that decides it has
+	 *  noticed the player by a distance or a time takes that through these, the same eyes and ears the shared AI has (SightReach,
+	 *  StepReach): how plainly it makes the player out, against 1 standing. Crouched with the lamp off at no more than a crouched walk:
+	 *  seen from 0.6 as far (or that much later), the feet heard from 0.4 as far. Never under ScenSeenMin or ScenHeardMin (never
+	 *  invisible); 1 with a light on the player (the lamp, a lit tube over them), faster than ScenCreepMps, standing, or the rule off:
+	 *  exactly as before. It is what a figure perceives of a body (a lower shape in the dark, softer feet), never where the player truly
+	 *  is or what the player means to do; each scenario's own staging and rules are unchanged. */
+	constexpr double ScenCreepMps = 1.2, ScenSeenMin = 0.5, ScenHeardMin = 0.4;
+	SIGNAL47_API bool ScenOn(); // s47.scen.Sneak
+	inline double ScenSeen(double Lowness, bool bLitNow, double FeetSpeed, bool bRule)
+	{
+		if (!bRule || bLitNow || !FMath::IsFinite(FeetSpeed) || FeetSpeed > ScenCreepMps) return 1.0;
+		return FMath::Clamp(SightReach(Lowness) / SightReach(0.0), ScenSeenMin, 1.0);
+	}
+	inline double ScenHeard(double Lowness, double FeetSpeed, bool bRule)
+	{
+		const double Up = StepReach(FeetSpeed, 0.0);
+		if (!bRule || Up <= 0.0) return 1.0;
+		return FMath::Clamp(StepReach(FeetSpeed, Lowness) / Up, ScenHeardMin, 1.0);
+	}
+	/** A distance it notices the player within, by ScenSeen's or ScenHeard's share (1 or anything not finite: as given, to the bit). */
+	inline double ScenNearM(double Metres, double Share) { return !FMath::IsFinite(Share) || Share >= 1.0 ? Metres : Metres * FMath::Max(ScenHeardMin, Share); }
+	/** A time it takes to notice: as many seconds at Share's pace are this many (1 or not finite: as given). */
+	inline double ScenNoticeDt(double Dt, double Share) { return !FMath::IsFinite(Share) || Share >= 1.0 ? Dt : Dt * FMath::Max(ScenHeardMin, Share); }
+
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

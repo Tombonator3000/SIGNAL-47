@@ -25,6 +25,7 @@
 #include "S47Radio.h"
 #include "S47Rhythm.h"
 #include "S47Script.h"
+#include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47Tape.h"
 #include "S47Three.h"
@@ -695,14 +696,18 @@ bool FS47MissionFeed::Sees(double& OutDist) const
  bool bTube=false;
  if(TubeK>.3)for(const TCHAR* R:{S47MFeed::CfgOf(PlaceId()).Main,S47MFeed::CfgOf(PlaceId()).Second})
  {FVector Mid;if(RoomMid(R,Mid)&&FVector2D::Distance(FVector2D(Mid.X,Mid.Z),FVector2D(Eye.X,Eye.Z))<4.5)bTube=true;}
- if(OutDist>SightM(bLamp||bTube))return false;
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): a dark body low at a creep it makes out from nearer (SightFor); lit, as before
+ const bool bLitNow=bLamp||bTube;
+ if(OutDist>SightFor(bLitNow,S47Sneak::ScenSeen(M->Player->Sneak(),bLitNow,PlayerSpeed,S47Sneak::ScenOn())))return false;
  return Clear(Head,Eye);
 }
 bool FS47MissionFeed::Hears() const
 {
  if(!bBodyOut||!M||!M->Player)return false;
  const double D=FVector2D::Distance(FVector2D(BodyAt.X,BodyAt.Z),FVector2D(M->Player->Pos.X,M->Player->Pos.Z));
- return (D<HearM&&PlayerSpeed>2.6)||(D<3.2&&PlayerSpeed>.9);
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): softer feet low (HearFor, the shared ears' share); standing or the rule off as before
+ const double HeardK=S47Sneak::ScenHeard(M->Player->Sneak(),PlayerSpeed,S47Sneak::ScenOn());
+ return (D<HearFor(HearM,HeardK)&&PlayerSpeed>2.6)||(D<HearFor(StepHearM,HeardK)&&PlayerSpeed>StepHearMps);
 }
 
 void FS47MissionFeed::SetStage(EStage S)
@@ -1199,6 +1204,13 @@ bool FS47MissionFeed::SelfTest(TArray<FString>& Lines)
  { // the senses: a lit player is seen from 16 m, a dark one from 5 m; it walks (never runs) slower than the player's walk
   const bool bSense=SightM(true)==SightLitM&&SightM(false)==SightDarkM&&SightLitM>SightDarkM*3&&SightLitM<=20&&ReachM<2.1&&HuntMps<1.9&&WalkMps<HuntMps&&HearM>SightDarkM;
   Check(bSense,TEXT("it sees a lit player from 16 m and a dark one only from 5 m; it hears a runner from 11; it walks (1.55 m/s at the most) while the player walks at 1.9"));
+ }
+ { // SCEN-SNEAK-20261201 (s47.scen.Sneak): dark and low at a creep it sees and hears the player from nearer; lit, standing or the rule off as before
+  const double Low=S47Sneak::ScenSeen(1,false,.95,true),Lit=S47Sneak::ScenSeen(1,true,.95,true),Off=S47Sneak::ScenSeen(1,false,.95,false);
+  const double Soft=S47Sneak::ScenHeard(1,.95,true),Loud=S47Sneak::ScenHeard(0,.95,true),SoftOff=S47Sneak::ScenHeard(1,.95,false);
+  Check(SightFor(false,Low)<SightDarkM-1.5&&SightFor(false,Low)>=SightDarkM*.5&&SightFor(true,Lit)==SightLitM&&SightFor(false,Off)==SightDarkM&&SightFor(false,1.)==SightDarkM
+   &&HearFor(StepHearM,Soft)<StepHearM*.5&&HearFor(StepHearM,Loud)==StepHearM&&HearFor(StepHearM,SoftOff)==StepHearM&&HearFor(HearM,1.)==HearM,
+   FString::Printf(TEXT("SCEN-SNEAK: a dark player crouched at a creep is seen from %.1f m (%.0f standing), the walk heard from %.1f m (%.1f); lit it is %.0f m, and s47.scen.Sneak 0 as before"),SightFor(false,Low),SightDarkM,HearFor(StepHearM,Soft),StepHearM,SightFor(true,Lit)));
  }
  { // the tube follows the breath: a dip every 0.84 s, a dead beat now and then, never above 1
   double Lo=1,Hi=0;int32 Dead=0;

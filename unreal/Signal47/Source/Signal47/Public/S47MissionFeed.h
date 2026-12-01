@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Sneak.h"
 #include "S47Json.h"
 #include "S47Mission.h"
 class US47Main;
@@ -83,6 +84,11 @@ public:
  static double TubeAt(double T);
  // How far a player is seen from (pure): lit by the lamp or a lit room, or dark; within Reach always.
  static double SightM(bool bLit){return bLit?SightLitM:SightDarkM;}
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): its sight and hearing by the shared eyes' and ears' share (S47Sneak::ScenSeen, ScenHeard): a
+ // dark player crouched at a creep is seen from 3 m (5), the feet heard from 1.3 m (3.2); lit, standing or the rule off: as before.
+ static double SightFor(bool bLit,double SeenK){return S47Sneak::ScenNearM(SightM(bLit),SeenK);}
+ static double HearFor(double Metres,double HeardK){return S47Sneak::ScenNearM(Metres,HeardK);}
+ static constexpr double StepHearM=3.2,StepHearMps=.9;      // a walk is heard this near, faster than this
  static bool SelfTest(TArray<FString>& Lines);
  // Tests: open it now on this night at this place (empty: the seed's), past the dice and the cvar; and the visit's rhythm forced. bNoTake:
  // a reach ends in a scare and nobody is taken (the game test places the player by hand).

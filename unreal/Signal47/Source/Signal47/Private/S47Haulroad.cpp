@@ -1,4 +1,5 @@
 #include "S47Haulroad.h"
+#include "S47Sneak.h"
 #include "S47NightRhythm.h"
 #include "S47AlienAgenda.h"
 #include "HAL/IConsoleManager.h"
@@ -237,6 +238,8 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
  for(int32 I=0;I<Figs;++I)Move(Fig[I],Dtc);
  if(In.SeenMask!=0&&SeenN!=In.Night){SeenN=In.Night;O.bSeen=true;}
  const bool bMoving=PlayerMps>MoveMps;
+ // SCEN-SNEAK-20261201: how plainly they make out a body on foot moving at the pace they feel (1 in the cab, standing, lit, or the rule off)
+ const double SeenK=In.bInTruck?1.:S47Sneak::ScenSeen(In.Lowness,In.bLampLit,PlayerMps,In.bSneak);
  const bool bGotOut=bWasInTruck&&!In.bInTruck;
  bWasInTruck=In.bInTruck;
  if(P==EPhase::Bolt)
@@ -287,7 +290,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
  BoldFor=FMath::Max(0.,BoldFor-Dtc);
  const double NearM=NearestWas;
  MoveFor=bMoving?MoveFor+Dtc:0.;
- if(bMoving&&NearIdx>=0&&NearM<NearMoveM)
+ if(bMoving&&NearIdx>=0&&NearM<MoveNearFor(SeenK))
  {
   StillFor=0;GrabFor=0;bTakeWanted=false;
   // SCEN-N-FIX4-20261122 (d175 stage 6): going for one is going at the one that came right up of itself (bCame). Walked at where one
@@ -299,7 +302,7 @@ FS47Haulroad::FOut FS47Haulroad::Step(double Dt,const FIn& In)
    O.bLunge=true;P=EPhase::Lift;LiftT=0;bLiftOn=true;bLungeLift=true;LiftIdx=NearIdx;LungeN=In.Night;
    return O;
   }
-  if(!In.bInTruck&&TowardMps>=ScareMps&&NearM<=ScareM){BoltWhy=EEnd::Bolted;StartBolt(In,O,true);return O;}
+  if(!In.bInTruck&&TowardMps>=ScareMps&&NearM<=ScareFor(SeenK)){BoltWhy=EEnd::Bolted;StartBolt(In,O,true);return O;}
   // A first step is not yet a movement (it may be at them): settled, it sends them for the brush.
   if(MoveFor<SettleSeconds)return O;
   bool bAny=false;
@@ -477,6 +480,9 @@ FString FS47Haulroad::TapeRecord(const FString& Clock)
  return FString::Printf(TEXT("At %s, the field recorder running in the cab: on the tape, the CB's dead keying, short presses in fives and sixes, and under them something like breath through a nose. I did not hear that in the cab."),*Clock);
 }
 
+double FS47Haulroad::MoveNearFor(double SeenK){return S47Sneak::ScenNearM(NearMoveM,SeenK);}
+double FS47Haulroad::ScareFor(double SeenK){return S47Sneak::ScenNearM(ScareM,SeenK);}
+
 bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
 {
  using namespace S47HaulroadLocal;
@@ -573,6 +579,24 @@ bool FS47Haulroad::SelfTest(TArray<FString>& Lines)
   FIn Next=Base(36,23.5);int32 Again=0;Run(H,Next,1,[&Again](const FOut& O){Again+=O.bAppear;});
   FIn Other=Base(37,23);int32 Other1=0;Run(H,Other,.2,[&Other1](const FOut& O){Other1+=O.bAppear;});
   Check(Again==0&&Other1==1&&H.Met()==2&&H.FirstMet()==36,TEXT("one meeting a night; another night they come again"));
+ }
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): a slow walk off some 28 m from the nearest sends them for the brush standing (or with the rule
+ // off), not crouched with the lamp off (felt from 24 m, not 40); lit, as standing.
+ {
+  const auto HidesAt=[&](double Lowness,bool bLamp,bool bRule)->int32
+  {
+   FS47Haulroad H;FIn In=Base(36,23);Run(H,In,8,[](const FOut&){});
+   FVector2D NearAt=In.Player;double M=1e9;for(int32 K=0;K<H.Count();++K)if(H.Up(K)&&Dist(In.Player,H.Pos(K))<M){M=Dist(In.Player,H.Pos(K));NearAt=H.Pos(K);}
+   const FVector2D Away=DirOf(NearAt,In.Player,FVector2D(0,-1));
+   double Out=28.;while(Out<36.&&Nearest(H,NearAt+Away*Out)<28.)Out+=1.; // some 28 m from every one of them, well inside NearMoveM
+   In.Player=NearAt+Away*Out;In.Lowness=Lowness;In.bLampLit=bLamp;In.bSneak=bRule;H.Step(.05,In); // the place jumps: no movement
+   int32 Hides=0;for(int32 I=0;I<30;++I){In.Player+=Away*(.95*.05);Hides+=H.Step(.05,In).bHide;}
+   return Hides;
+  };
+  const double Low=S47Sneak::ScenSeen(1,false,.95,true);
+  Check(MoveNearFor(1.)==NearMoveM&&ScareFor(1.)==ScareM&&MoveNearFor(Low)<30&&MoveNearFor(Low)>ScareM&&ScareFor(Low)<ScareM
+   &&HidesAt(0,false,true)>=1&&HidesAt(1,false,false)>=1&&HidesAt(1,true,true)>=1&&HidesAt(1,false,true)==0,
+   FString::Printf(TEXT("SCEN-SNEAK: they feel a creeping body from %.0f m crouched with the lamp off (%.0f standing, lit or s47.scen.Sneak 0), all run when come at from %.0f m (%.0f)"),MoveNearFor(Low),NearMoveM,ScareFor(Low),ScareM));
  }
  // Without the night's room for a danger nobody comes within HoldM; with it the boldest comes to the leg and lifts, then they run.
  {

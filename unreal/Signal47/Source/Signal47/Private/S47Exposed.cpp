@@ -1,5 +1,6 @@
 #include "S47Exposed.h"
 #include "S47NightRhythm.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 
 // SCEN-CE5-20261121: the pure parts of scenario H and of the exposed night (S47Exposed.h). The world's part is S47ExposedPlay.cpp.
@@ -30,6 +31,7 @@ bool FS47Ce5Lights::ItsNight(int32 Seed,int32 Night)
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47ExposedLocal::SaltFirst)*3.f));
  return Night==First||FS47NightRhythm::Roll(Seed,Night,S47ExposedLocal::SaltNight)<NightShare;
 }
+double FS47Ce5Lights::NearFor(double SeenK){return S47Sneak::ScenNearM(NearM,SeenK);}
 double FS47Ce5Lights::StandoffFor(int32 Answers){return FMath::Max(MinM,FirstStandM-StepM*FMath::Max(0,Answers));}
 const TCHAR* FS47Ce5Lights::PhaseName(EPhase InP)
 {
@@ -81,7 +83,7 @@ FS47Ce5Lights::FOut FS47Ce5Lights::Step(double Dt,const FIn& In)
   SeenFor=0; // answered: it does not blink out on the stare's clock
  }
  if(In.bRecording){TapeFor+=Dt;if(TapeFor>=TapeSeconds&&TapedNight!=In.Night){TapedNight=In.Night;O.bTape=true;}}
- if(In.FigureM<NearM){Down(O,EGone::Approached);return O;}
+ if(In.FigureM<NearFor(In.SeenK)){Down(O,EGone::Approached);return O;} // SCEN-SNEAK-20261201: nearer for a body low and dark
  if(In.PlaceM>LeaveM){Down(O,EGone::Left);return O;}
  if(AnswersTonight==0&&SeenFor>=StareSeconds){Down(O,EGone::Stared);return O;}
  if(!bSeenTonight&&UnseenFor>=UnseenSeconds){Down(O,EGone::Unseen);return O;}
@@ -260,6 +262,11 @@ bool FS47Exposed::SelfTest(TArray<FString>& Lines)
   FS47Ce5Lights E;FS47Ce5Lights::FIn In5=Base(16,23);In5.bForced=false;In5.Hour=21;In5.Seed=1;bool bEarlyNone=true;for(int32 I=0;I<10;++I)bEarlyNone&=!E.Step(.05,In5).bAppear;
   FS47Ce5Lights In1;FS47Ce5Lights::FIn In6=Base(16,23);In6.bOutside=false;const bool bInside=!In1.Step(.05,In6).bAppear;
   FS47Ce5Lights One;FS47Ce5Lights::FIn In7=Base(16,23);One.Step(.05,In7);In7.bSeen=true;In7.Flashes=1;const bool bOneFlash=One.Step(.05,In7).Answer==0;
+  // SCEN-SNEAK-20261201 (s47.scen.Sneak): come at to 6 m it is gone standing (and with the rule off), not crouched with the lamp off
+  const auto GoneAt6=[&Base](double SeenK){FS47Ce5Lights X;FS47Ce5Lights::FIn Ix=Base(16,23);X.Step(.05,Ix);Ix.FigureM=6;Ix.SeenK=SeenK;return X.Step(.05,Ix).Gone==FS47Ce5Lights::EGone::Approached;};
+  const double LowK=S47Sneak::ScenSeen(1,false,.95,true),OffK=S47Sneak::ScenSeen(1,false,.95,false);
+  Check(FS47Ce5Lights::NearFor(1.)==FS47Ce5Lights::NearM&&FS47Ce5Lights::NearFor(OffK)==FS47Ce5Lights::NearM&&FS47Ce5Lights::NearFor(LowK)<6&&GoneAt6(1.)&&GoneAt6(OffK)&&!GoneAt6(LowK),
+   FString::Printf(TEXT("SCEN-SNEAK: CE-5 lights: come at, it is gone within %.0f m standing, within %.1f m crouched with the lamp off (s47.scen.Sneak 0: %.0f m)"),FS47Ce5Lights::NearM,FS47Ce5Lights::NearFor(LowK),FS47Ce5Lights::NearFor(OffK)));
   Check(Gone==1&&bNear&&bHeld&&bDead&&bEarlyNone&&bInside&&bOneFlash,TEXT("CE-5 lights: stared at and not answered it blinks out once; come at it is gone; never while the ground is held, outside a live night, before 22:00 or indoors; one flash is a lamp switched on, not an answer"));
  }
  {

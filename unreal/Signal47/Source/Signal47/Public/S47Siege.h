@@ -59,6 +59,13 @@ public:
  static constexpr double SettleSeconds=6,ComeSeconds=8,SwapSeconds=1.2,RestlessSeconds=11,StaySeconds=16;
  static constexpr double StillSeconds=7,SealedSeconds=35,OutSeconds=9,IdleStir=1.5;
  static constexpr double ScrapeEvery=6.5,TapEvery=3.4,ShotEvery=26,ShotFirst=9,TapeSeconds=3,FloatSeconds=2.4;
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): a body crouched with the lamp off (FIn::SeenK) they lose sooner and find later: in the room,
+ // lights out and still, they go by after PassAfter (StillSeconds by its share, never under PassShareMin of it so the
+ // wait stays tense: 5.6 s, not 7); out alone, the one that comes takes
+ // OutAfter to reach the player (OutSeconds over its share: 15 s, not 9), time to creep to the truck. A share of 1: as before, to the bit.
+ static constexpr double PassShareMin=.8;
+ static double PassAfter(double SeenK);
+ static double OutAfter(double SeenK);
  static constexpr double EdgePace=.55;                             // in the last half hour things come this much sooner
  static const TCHAR* const Places[3];
  static bool Enabled(); // s47.scen.Siege
@@ -110,6 +117,7 @@ public:
   bool bDangerOk=false;             // the night's danger count has room
   bool bTakeOk=false;               // FS47Taken::Gate lets a taking begin now (asked only when wanted)
   bool bGroundFree=true;            // nothing else holds the ground
+  double SeenK=1;                   // SCEN-SNEAK-20261201: how plainly they make out the body on foot (S47Sneak::ScenSeen; 1 in the cab, standing, lit, or s47.scen.Sneak 0)
  };
  struct FOut
  {

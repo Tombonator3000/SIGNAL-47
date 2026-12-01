@@ -21,6 +21,7 @@
 #include "S47Places.h"
 #include "S47Rhythm.h"
 #include "S47Siege.h"
+#include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47Tape.h"
 #include "S47Three.h"
@@ -476,6 +477,10 @@ void FS47Happenings::StepSiege(double Dt)
   // Still: no step, the view not turning (both measured over this frame).
   const double Dtc=FMath::Max(1e-3,Dt);
   const bool bStillNow=W.bHadLast&&AngleDeg(W.LastFwd,W.Fwd)/Dtc<StillDegPerS&&FVector::Dist(W.LastEye,W.Eye)/Dtc<StillMps;
+  // SCEN-SNEAK-20261201 (s47.scen.Sneak): on foot or in the room (not the cab), how plainly they make out the body, at the pace the eye
+  // moved this frame (FS47Siege::PassAfter, OutAfter)
+  const double EyeMps=W.bHadLast?FVector::Dist(W.LastEye,W.Eye)/Dtc:0.;
+  if(In.bOnFoot&&W.Kind!=EShelter::Cab&&M->Player)In.SeenK=S47Sneak::ScenSeen(M->Player->Sneak(),In.bLit,EyeMps,S47Sneak::ScenOn());
   W.LastFwd=W.Fwd;W.LastEye=W.Eye;W.bHadLast=true;In.bStill=bStillNow;
  }
  FS47Truck* Idle=M->World->IdleTruckNow();

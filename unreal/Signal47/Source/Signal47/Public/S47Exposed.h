@@ -52,6 +52,9 @@ public:
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
  static bool ItsNight(int32 Seed,int32 Night); // the seed's NightShare of 15 to 30, always one of 15 to 17
  static double StandoffFor(int32 Answers);    // FirstStandM, one StepM nearer an answer, never within MinM
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): come at crouched with the lamp off (FIn::SeenK), it is gone only nearer (NearM by the share:
+ // about 5 m, not 8), a closer frame; a share of 1 (standing, lit, the rule off): NearM to the bit.
+ static double NearFor(double SeenK);
  enum class EPhase : uint8 { Off, Waiting, Shining, Gone, Done };
  enum class EGone : uint8 { None, Stared, Approached, Left, Unseen, Ground };
  static const TCHAR* PhaseName(EPhase P);
@@ -63,6 +66,7 @@ public:
   double PlaceM=1e9,FigureM=1e9;
   bool bOutside=false,bGroundFree=true,bSeen=false,bRecording=false;
   int32 Flashes=0; // a flashlight pattern that has just ended (S47CloseEncounter::FSignalCount), while it stands
+  double SeenK=1;  // SCEN-SNEAK-20261201: how plainly it makes out the body on foot (S47Sneak::ScenSeen; 1 standing, lit, in the cab, or s47.scen.Sneak 0)
  };
  struct FOut
  {

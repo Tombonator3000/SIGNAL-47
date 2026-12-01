@@ -602,6 +602,11 @@ namespace S47SneakLocal
 	TAutoConsoleVariable<int32> CvStare(TEXT("s47.sneak.Stare"), 1, TEXT("Sneaking (PHOTO-SNEAK-20261130): 1 crouched with the lamp off, the figure on the open ground stands 2 s of being seen (0.6), a small one at a window stands 2 s of being looked at (1.15), is not sent off by the long lens and stays up to 24 s (12); 0 as before."));
 }
 bool S47Sneak::StareOn() { return S47SneakLocal::CvStare.GetValueOnAnyThread() != 0; }
+namespace S47SneakLocal
+{
+	TAutoConsoleVariable<int32> CvScen(TEXT("s47.scen.Sneak"), 1, TEXT("Sneaking (SCEN-SNEAK-20261201): 1 the scenario figures that notice the player by a distance or a time (J the grade's held legs, L the siege's watchers, N the haul road's feel for movement, H the lights that count, G the feed store's Pale One) take it through the shared eyes and ears (S47Sneak::ScenSeen, ScenHeard): crouched with the lamp off at a creep, seen from 0.6 as far or that much later, feet heard from 0.4 as far; 0 as before."));
+}
+bool S47Sneak::ScenOn() { return S47SneakLocal::CvScen.GetValueOnAnyThread() != 0; }
 
 bool S47Sneak::SelfTest(TArray<FString>& Lines)
 {
@@ -641,6 +646,23 @@ bool S47Sneak::SelfTest(TArray<FString>& Lines)
 		&& !ZoomScares(1, false, true) && ZoomScares(1, false, false) && ZoomScares(1, true, true) && ZoomScares(0, false, true)
 		&& GlimpseCapFor(1, false, true) == 24.0 && GlimpseCapFor(1, false, false) == 12.0 && GlimpseCapFor(0, false, true) == 12.0,
 		TEXT("PHOTO-SNEAK (2): a small one at a window, low and dark: 2 s of being looked at, the long lens does not send it off, up to 24 s; otherwise 1.15 s, the lens, 12 s as before"));
+	// SCEN-SNEAK-20261201: s47.scen.Sneak, the scenario figures' share of the shared eyes and ears.
+	Check(ScenOn(), TEXT("SCEN-SNEAK: s47.scen.Sneak is 1 as shipped"));
+	{
+		const double Creep = 1.9 * Pace, NaN = std::numeric_limits<double>::quiet_NaN();
+		const double Low = ScenSeen(1, false, Creep, true);
+		Check(FMath::IsNearlyEqual(Low, SightReach(1) / SightReach(0)) && Low > 0.5 && Low < 0.7 && ScenSeen(0, false, 0, true) == 1.0
+			&& ScenSeen(1, true, Creep, true) == 1.0 && ScenSeen(1, false, 2.0, true) == 1.0 && ScenSeen(1, false, NaN, true) == 1.0
+			&& ScenSeen(1, false, Creep, false) == 1.0 && ScenSeen(2, false, 0, true) == ScenSeenMin && ScenSeen(NaN, false, 0, true) == 1.0,
+			TEXT("SCEN-SNEAK: a scenario figure makes out a player crouched with the lamp off at a creep as the small ones' eyes do (SightReach, 0.6), never under half; standing, lit, faster than a creep, or s47.scen.Sneak 0: 1, as before"));
+		const double Heard = ScenHeard(1, Creep, true);
+		Check(FMath::IsNearlyEqual(Heard, StepReach(Creep, 1) / StepReach(Creep, 0)) && Heard < 0.5 && Heard >= ScenHeardMin && ScenHeard(0, 1.9, true) == 1.0
+			&& ScenHeard(1, Creep, false) == 1.0 && ScenHeard(1, 0, true) == 1.0,
+			TEXT("SCEN-SNEAK: and hears its feet as the shared ears do (StepReach, 0.4); standing still, standing up, or the rule off: as before"));
+		Check(ScenNearM(25, 1.0) == 25.0 && ScenNearM(25, NaN) == 25.0 && ScenNearM(25, Low) < 25.0 && ScenNearM(25, 0.01) == 25 * ScenHeardMin
+			&& ScenNoticeDt(0.1, 1.0) == 0.1 && ScenNoticeDt(0.1, Low) < 0.1 && ScenNoticeDt(0.1, Low) > 0.0,
+			TEXT("SCEN-SNEAK: a share of 1 leaves a scenario's distance and time to the bit; low and dark it notices nearer and later"));
+	}
 	Check(EyeDrop > 0.4 && EyeDrop < 0.8 && Pace > 0.3 && Pace < 0.8 && StepGain > 0.1 && StepGain < 0.6 && StepEvery < 0.8,
 		TEXT("low: the eye about sixty centimetres down, half pace, softer and shorter steps"));
 	return bOk;

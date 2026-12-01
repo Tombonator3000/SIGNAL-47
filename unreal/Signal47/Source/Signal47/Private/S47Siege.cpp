@@ -1,6 +1,7 @@
 #include "S47Siege.h"
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 
 // SCEN-SIEGE-20261122: the pure part of scenario L (S47Siege.h). The world's part is S47SiegePlay.cpp.
@@ -189,7 +190,7 @@ FS47Siege::FOut FS47Siege::Step(double Dt,const FIn& In)
    StillT=0;
    if(In.bOnFoot&&In.PlaceM<=OutM)
    {
-    OutT+=Dtc/K*(In.bIdleLure?IdleStir:1.);
+    OutT+=S47Sneak::ScenNoticeDt(Dtc/K*(In.bIdleLure?IdleStir:1.),In.SeenK); // SCEN-SNEAK-20261201: later for a body low and dark
     O.OutNear=FMath::Clamp(OutT/OutSeconds,0.,1.);
     if(OutT>=OutSeconds)
     {
@@ -272,7 +273,7 @@ FS47Siege::FOut FS47Siege::Step(double Dt,const FIn& In)
     if(ComeCount>0&&!In.bLit&&In.bStill)
     {
      StillT+=Dtc;
-     if(StillT>=StillSeconds)
+     if(StillT>=PassAfter(In.SeenK)) // SCEN-SNEAK-20261201: sooner for a body low and dark
      {
       if(In.bLure){O.bLuredNow=true;Finish(O,EEnd::Lured,In.Night);}
       else Finish(O,EEnd::Passed,In.Night);
@@ -478,6 +479,9 @@ bool FS47Siege::Plain(const FString& Text)
 }
 
 // ---------------------------------------------------------------- the self-test
+double FS47Siege::PassAfter(double SeenK){return StillSeconds*FMath::Max(PassShareMin,S47Sneak::ScenNoticeDt(1.,SeenK));}
+double FS47Siege::OutAfter(double SeenK){return OutSeconds/S47Sneak::ScenNoticeDt(1.,SeenK);}
+
 bool FS47Siege::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -641,6 +645,30 @@ bool FS47Siege::SelfTest(TArray<FString>& Lines)
    return O.End;
   };
   Check(Dark(false,false,true)==EEnd::Passed&&Dark(true,false,true)==EEnd::Lured&&Dark(false,true,true)==EEnd::None&&Dark(false,false,false)==EEnd::None,TEXT("lights out and still they go by; a light in another room draws them to it; a light on, or a move, and they stay"));
+ }
+ // SCEN-SNEAK-20261201 (s47.scen.Sneak): low and dark (FIn::SeenK) they go by sooner, lights out and still, and out alone the one that
+ // comes takes longer; a share of 1 (standing, lit, the cab, or the rule off) as before to the bit.
+ {
+  const double Low=S47Sneak::ScenSeen(1,false,.95,true),Off=S47Sneak::ScenSeen(1,false,.95,false);
+  const auto PassedIn=[&](double SeenK)->double
+  {
+   FS47Siege S;FIn In=Cab(36,22.5);In.bBaca=false;FOut O;
+   for(int32 I=0;I<200;++I)O=S.Step(.1,In);
+   In.bLit=false;In.bStill=true;In.SeenK=SeenK;double T=0;
+   for(int32 I=0;I<120&&O.End==EEnd::None;++I){O=S.Step(.1,In);T+=.1;}
+   return O.End==EEnd::Passed?T:-1;
+  };
+  const auto OutIn=[&](double SeenK)->double
+  {
+   FS47Siege S;FIn In=Cab(36,22.5);FOut O;for(int32 I=0;I<120;++I)O=S.Step(.1,In);
+   In.Shelter=EShelter::None;In.bOnFoot=true;In.bTakeOk=false;In.SeenK=SeenK;double T=0;
+   for(int32 I=0;I<400&&O.End==EEnd::None;++I){O=S.Step(.1,In);T+=.1;}
+   return T;
+  };
+  const double PUp=PassedIn(1.),PLow=PassedIn(Low),OUp=OutIn(1.),OLow=OutIn(Low);
+  Check(PassAfter(1.)==StillSeconds&&OutAfter(1.)==OutSeconds&&PassAfter(Off)==StillSeconds&&OutAfter(Off)==OutSeconds
+   &&PLow>0&&PUp>0&&PLow<PUp-1.&&PLow>=StillSeconds*PassShareMin-.2&&OLow>OUp+3&&FMath::Abs(PUp-StillSeconds)<.3&&FMath::Abs(OUp-OutSeconds)<.3,
+   FString::Printf(TEXT("SCEN-SNEAK: lights out and still they go by after %.1f s standing, %.1f s crouched; out alone the one that comes is there after %.1f s standing, %.1f s crouched with the lamp off (s47.scen.Sneak 0: as standing)"),PUp,PLow,OUp,OLow));
  }
  // The photograph lit: SHAPE once a night, one more each time (to MostCount), the next comes at once.
  {
