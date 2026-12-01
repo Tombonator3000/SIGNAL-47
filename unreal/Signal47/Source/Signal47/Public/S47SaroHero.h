@@ -245,8 +245,9 @@ struct SIGNAL47_API FS47SaroHero
 	static bool BowlShown(const class UStaticMeshComponent* Head);
 	/** LAMPS-ALL-20261201, each frame for a cobra head outside SARO's own set (Caliche's, the motel lot's, the farm road's by the highway; SARO's, the highway's by the turn-off among them, as before):
 	 *  within s47.look.LampsAllReach the yard heads' shining bowl and, nearest first, their soft cone of glows under it with the glare at the lens (round 11). No light
-	 *  and no fog volume is made. Colour the lamp's, K its feed 0..1 (0: out, nothing shown). Nothing at s47.look.LampsAll 0. */
-	static void StreetHead(AS47Web* W, class UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K);
+	 *  and no fog volume is made. Colour the lamp's, K its feed 0..1 (0: out, nothing shown). Nothing at s47.look.LampsAll 0.
+	 *  LAMPS-ALL2: W null: the head's owner; bSaroSet: a head of SARO's own set (the array field's), also switched by s47.look.LampsAllSaroSet. */
+	static void StreetHead(AS47Web* W, class UStaticMeshComponent* Head, const USpotLightComponent* L, const FLinearColor& Colour, float K, bool bSaroSet = false);
 	/** S47Atmos::StepPockets: the strength a pocket of this kind has from the hero look alone (0..1; 0 for all but SARO's). */
 	static float PocketBase(const TCHAR* Spec);
 	/** Round 8, S47LampLift: false for a lamp that gets no air pocket while the look is on (the highway's heads at SARO). */

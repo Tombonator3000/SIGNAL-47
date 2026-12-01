@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47StreetLamps.h"
+#include "S47SaroHero.h"
 #include "S47Three.h"
 #include "S47TownSites.h"
 #include "S47UI.h"
@@ -233,6 +234,7 @@ namespace
 	{
 		if (USpotLightComponent* L = St.Light.Get()) { if (!bOn) L->SetIntensity(0); if (L->IsVisible() != bOn) L->SetVisibility(bOn); }
 		if (St.Glow) S47StreetLamps::Shine(St.Glow, FLinearColor::Black);
+		if (UStaticMeshComponent* LampHead = St.Glow.Head.Get()) FS47SaroHero::StreetHead(nullptr, LampHead, St.Light.Get(), FLinearColor::Black, 0.f); // (LAMPS-ALL2-20261201: out with it)
 		if (UMaterialInstanceDynamic* D = St.LensBox.Get()) { D->SetScalarParameterValue(TEXT("EmissivePower"), 0.f); D->SetVectorParameterValue(TEXT("Emissive"), FLinearColor::Black); }
 		St.bLitShown = false; St.ShownK = -1;
 	}
@@ -448,6 +450,8 @@ namespace
 		const FLinearColor Colour = FMath::Lerp(MercuryCold, Mercury, float(St.Cold));
 		if (USpotLightComponent* L = St.Light.Get()) { L->SetIntensity(float(St.Cd * K)); if (!L->IsVisible()) L->SetVisibility(true); }
 		if (St.Glow) S47StreetLamps::Shine(St.Glow, Colour * float(6. * K));
+		// LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the cobra head the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
+		if (UStaticMeshComponent* LampHead = St.Glow.Head.Get()) FS47SaroHero::StreetHead(nullptr, LampHead, St.Light.Get(), Colour, float(K));
 		if (UMaterialInstanceDynamic* D = St.LensBox.Get()) { D->SetScalarParameterValue(TEXT("EmissivePower"), float(2.4 * K)); D->SetVectorParameterValue(TEXT("Emissive"), Colour); }
 		St.bLitShown = true;
 	}
