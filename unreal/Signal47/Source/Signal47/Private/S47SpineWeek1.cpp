@@ -153,6 +153,12 @@ bool S47SpineWeek1::BigHolds(int32 Night,int32 PlannedBig,int32 CameOn)
 {
  return Night>0&&(Night==PlannedBig||Night==CameOn);
 }
+bool S47SpineWeek1::HeldForOthers(const FHeldBy& H){return H.bScenario||H.bBig||H.bMission||H.bCase||H.bOtherOn;}
+bool S47SpineWeek1::MissionTakes(const FRow& R,const TArray<FString>& MissionPlaces){return R.Place&&*R.Place&&MissionPlaces.Contains(FString(R.Place));}
+bool S47SpineWeek1::OpenNow(const FRow& R,double NightHour,bool bStarted,const FHeldBy& H)
+{
+ return !bStarted&&NightHour>=R.From&&NightHour<R.Until&&!HeldForOthers(H);
+}
 bool S47SpineWeek1::FromDayWaived(bool bWeeks24,const FString& Id,int32 Night)
 {
  const FRow* R=RowOf(Night);
@@ -333,6 +339,17 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
    Check(SlipText(*RowOf(10),TEXT("the old mine on the west side")).Contains(TEXT("down in the old mine on the west side"))&&SlipText(*RowOf(14),TEXT("the line shack")).Contains(TEXT("window at the line shack"))
     &&SlipText(*RowOf(19),TEXT("the Alderete place")).Contains(TEXT("dogs at the Alderete place"))&&SlipText(*RowOf(21),TEXT("the gas station")).Contains(TEXT("bay at the gas station"))
     &&!RowText(*RowOf(10),FString()).Contains(TEXT("%"))&&!RowText(*RowOf(21),FString()).Contains(TEXT("%")),TEXT("their slips name the place; their rows need no name"));
+  }
+  // Review (1 Dec): never missed for what the player could not help.
+  {
+   const FRow& Mine=*RowOf(10);
+   FHeldBy Free;
+   bool bHeld=true;
+   for(int32 K=0;K<5;++K){FHeldBy H;(K==0?H.bScenario:K==1?H.bBig:K==2?H.bMission:K==3?H.bCase:H.bOtherOn)=true;bHeld&=HeldForOthers(H)&&!OpenNow(Mine,25.,false,H);}
+   Check(bHeld&&!HeldForOthers(Free)&&OpenNow(Mine,25.,false,Free)&&!OpenNow(Mine,25.,true,Free)&&!OpenNow(Mine,24.,false,Free)&&!OpenNow(Mine,27.5,false,Free)&&OpenNow(*RowOf(8),21.,false,Free),
+    TEXT("a row counts as open only in its hours, not begun, with nothing but the player's absence keeping it back (a scenario, the big night, the mission, the week's case, another happening hold it)"));
+   Check(MissionTakes(Mine,{TEXT("mine")})&&!MissionTakes(Mine,{TEXT("shack"),TEXT("farm")})&&!MissionTakes(Mine,{})&&!MissionTakes(*RowOf(8),{TEXT("cow")})&&MissionTakes(*RowOf(22),{TEXT("motel")}),
+    TEXT("the night's mission at a row's place takes the night from the row; the cow has no place of her own to take"));
   }
   // Tom's rules: no near contact before night 5 (none of these is near contact at all), never on a week's case or big night's night.
   bool bSafe=true;

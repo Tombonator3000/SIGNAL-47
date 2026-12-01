@@ -23,7 +23,7 @@
 #include "S47ArcadeWakes.h"
 class US47Main;
 class AS47Web;
-namespace S47SpineWeek1{struct FRow;} // TOM-1127-22: the spine's own rows (S47SpineWeek1.h)
+namespace S47SpineWeek1{struct FRow;struct FHeldBy;} // TOM-1127-22: the spine's own rows (S47SpineWeek1.h)
 class FS47FreeformDirector;
 class FS47AnimalWarn;
 class FS47Calm;
@@ -1076,6 +1076,12 @@ private:
  // ("spineSlips"). Saved; an older save has none.
  TSet<int32> SpineDone,SpineSlipsRead;
  TMap<int32,FString> SpineMissed;
+ // Review (1 Dec): the nights whose row was open at some moment (S47SpineWeek1::OpenNow; "spineOpen", saved; an older save has none,
+ // and its row lapses unmissed), what held it now (SpineHeldBy), and the big night's planned night cached per night and round
+ // (SpineRowOf asks it every frame; cleared in PlanTonight).
+ TSet<int32> SpineOpen;
+ S47SpineWeek1::FHeldBy SpineHeldBy(const S47SpineWeek1::FRow& R,int32 Night) const;
+ mutable int32 SpineBigKeyNight=-1,SpineBigKeyRound=-1,SpineBigKeyPast=-1,SpineBigKeyFirst=-1,SpineBigPlanned=0;
  // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
  // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
  bool CallInLanding(FSite& R);

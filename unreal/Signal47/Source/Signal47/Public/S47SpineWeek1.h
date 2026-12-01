@@ -94,6 +94,14 @@ namespace S47SpineWeek1
  // FS47Happenings::BigPlan) or came on (CameOn; 0: none). Tom's fixed nights (13, 16, 25) hold no row; with the old windows a round
  // may come on 14 or 19, and then that night is the big night's alone.
  SIGNAL47_API bool BigHolds(int32 Night,int32 PlannedBig,int32 CameOn);
+ // Review (1 Dec): a row is never booked missed for what the player could not help. Its night's planned mission holds its place: no
+ // row that night (MissionTakes). And it is missed at dawn only if, at some moment while it was up (From to Until, not begun), nothing
+ // but the player's absence kept it back (OpenNow): a scenario, the big night on the ground, the mission at its place, the week's case
+ // holding the night or another happening on the ground the whole time, and the row lapses with no pencil and no slip.
+ struct FHeldBy{bool bScenario=false,bBig=false,bMission=false,bCase=false,bOtherOn=false;};
+ SIGNAL47_API bool HeldForOthers(const FHeldBy& H);
+ SIGNAL47_API bool MissionTakes(const FRow& R,const TArray<FString>& MissionPlaces);
+ SIGNAL47_API bool OpenNow(const FRow& R,double NightHour,bool bStarted,const FHeldBy& H);
  // director.json's from_day does not hold back a scheduled row's own happening on its night (carcass is from day 22, its row night 8).
  SIGNAL47_API bool FromDayWaived(bool bWeeks24,const FString& Id,int32 Night);
  SIGNAL47_API FString RowText(const FRow& R,const FString& Title);
