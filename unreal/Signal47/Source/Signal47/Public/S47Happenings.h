@@ -21,6 +21,7 @@
 #include "S47Siege.h" // SCEN-SIEGE-20261122
 #include "S47CloseEncounter.h"
 #include "S47ArcadeWakes.h"
+#include "S47SpineBeats.h" // TOM-1127-22 (s47.spine.Weeks24b)
 class US47Main;
 class AS47Web;
 namespace S47SpineWeek1{struct FRow;struct FHeldBy;} // TOM-1127-22: the spine's own rows (S47SpineWeek1.h)
@@ -695,6 +696,11 @@ public:
  bool SpineVoicesBusy() const;
  // TOM-1127-22 review: night 16 is the big night's round 2 too: the spine's sabotage keeps off its planned hour (-15 min to +100 min).
  bool SpineSabHeld(int32 Night,double ClockHour) const;
+ // TOM-1127-22 (s47.spine.Weeks24b, S47SpineBeats.h): TONIGHT/NOW's row toward tonight's beat of the chain (night 10's dishes at dusk,
+ // 19's yard after 00:30, 21's flat-top rock from town, 25's desk in the afternoon; empty: none), and the low lights fleeing from the
+ // player (FS47FreeformDirector::OrbSawPlayer): on night 10 they have reported.
+ FString SpineBeatRow(double Clock) const;
+ void SpineOrbSaw();
  // Each beat of it, for the log and the game test (-S47FirstHourTest): "S47: first hour: <id> at HH:MM <heard|seen|text>". Not saved.
  enum class EFirstHow:uint8{Heard,Seen,Text};
  struct FFirstHourRec{FString Id;double Clock=0;EFirstHow How=EFirstHow::Text;};
@@ -1095,6 +1101,21 @@ private:
  TSet<int32> SpineOpen;
  S47SpineWeek1::FHeldBy SpineHeldBy(const S47SpineWeek1::FRow& R,int32 Night) const;
  mutable int32 SpineBigKeyNight=-1,SpineBigKeyRound=-1,SpineBigKeyPast=-1,SpineBigKeyFirst=-1,SpineBigPlanned=0;
+ // TOM-1127-22 (s47.spine.Weeks24b, S47SpineBeats.h): the chain's beats, what has come, been missed, been open, been come to and had its
+ // slip read, and night 10's report ("spineBeats", saved; an older save or a new game has none). Not saved: how long the low lights have
+ // had the player near on night 10 (SpineSeesFor) and when the drowning is asked next (SpineDrownTry, on Paced), and when a beat's visit is asked next (SpineVisitTry).
+ S47SpineBeats::FState SpineBeats;
+ double SpineSeesFor=0,SpineDrownTry=0,SpineVisitTry=0;
+ // Review (1 Dec): tonight's beats live (SpineBeatLive) and refused by the Director's own rules (SpineVisitRefusal), asked every couple of
+ // seconds of the night's pace and on a new night (SpineCacheNight), so that neither the step nor TONIGHT/NOW asks them every frame.
+ int32 SpineCacheNight=-1;
+ uint32 SpineLiveBits=0,SpineRefusedBits=0;
+ double SpineCacheAt=-1;
+ bool SpinePaleSaid=false; // night 10: why no figure_near was added, said once (not saved)
+ bool SpineBeatLive(const S47SpineBeats::FBeat& B,int32 Night) const;
+ void StepSpineBeats(double Dt);
+ void MissSpineBeat(const S47SpineBeats::FBeat& B);
+ void SpineReport(const TCHAR* How);
  // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
  // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
  bool CallInLanding(FSite& R);

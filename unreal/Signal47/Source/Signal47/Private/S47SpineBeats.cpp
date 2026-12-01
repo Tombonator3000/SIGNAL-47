@@ -1,0 +1,287 @@
+#include "S47SpineBeats.h"
+#include "S47SpineWeek1.h"
+#include "S47CloseEncounter.h"
+#include "S47NightTiers.h"
+#include "HAL/IConsoleManager.h"
+
+// TOM-1127-22, slice 2's rest: see the header.
+static TAutoConsoleVariable<int32> CVarSpineWeeks24b(TEXT("s47.spine.Weeks24b"),1,TEXT("TOM-1127-22 (night spine, slice 2's rest; with s47.spine.Weeks24 and s47.story.NightSpine): 1 night 10's low lights come over the dishes from 20:30 once the player is at SARO, and seeing the player near they report: figure_near is planned from 23:00 where the player is (the rhythm still asks); night 19 from 00:30 the lights come with one over the truck in the yard, and from 02:50 1420 drowns in a carrier and the walkie opens on nobody; night 21 from 21:00 the lights work over the flat-top rock west of town while the player is in town, and the attendant stops to watch them (text, no voice); night 25 from 15:00 the desk at OPS has been tidied by someone, two strips ringed at the same minute, before the big night's round 3. Each waits for the player, has a row on TONIGHT/NOW, and missed is pencilled missed on the map with a slip the next morning. 0 = as before."),ECVF_Default);
+
+namespace S47Hap
+{
+ bool Clean(const FString& Text);
+}
+
+bool S47SpineBeats::On(){return CVarSpineWeeks24b.GetValueOnAnyThread()!=0&&S47SpineWeek1::WeeksOn();}
+
+namespace S47SpineBeatsLocal
+{
+ using FBeat=S47SpineBeats::FBeat;
+ using EBeat=S47SpineBeats::EBeat;
+ const FBeat Beats[]={
+  // Night 10: over the dishes at dusk, the Director's dusk_orb hours (18:30 to 23:15); the OLD MINE row comes after midnight.
+  {EBeat::Drone10,10,20.5,23.25,18.,TEXT("array"),TEXT("low light"),
+   TEXT("ANTENNA FIELD / From 20:30, out among the dishes. Look up now and then."),
+   TEXT("A slip by the phone, in a hard square hand: \"A low light came in over the dishes last evening and hung there, the way they do when they are looking for something. Nobody was out on the ground to see it. D.\""),
+   true,EBeat::Num},
+  // Night 19: after the dogs (the ALDERETE PLACE row from 22:00), the yard from 00:30, the truck in it.
+  {EBeat::Truck19,19,24.5,26.5,24.,TEXT("saro_yard"),TEXT("light over the yard"),
+   TEXT("SARO YARD / Be back after 00:30, the truck in the yard."),
+   TEXT("A slip by the phone, in a hard square hand: \"A light came down low over the yard after midnight, over where the truck stands, and hung there a long while. Nobody was here. D.\""),
+   true,EBeat::Num},
+  {EBeat::Drown19,19,26.+50./60.,29.,-1.,nullptr,nullptr,nullptr,nullptr,true,EBeat::Truck19},
+  // Night 21: from the forecourt (the CALICHE GAS row), the lights over the flat-top rock west of town.
+  {EBeat::Flat21,21,21.,25.,18.,TEXT("saucer_rock"),TEXT("lights on the rock"),
+   TEXT("WEST OF TOWN / After 21:00, from the gas station, watch the flat-top rock."),
+   TEXT("A slip by the phone, in a hard square hand: \"There were lights over the flat-top rock west of town last night, working back and forth like a man walking a field. Nobody from here was in town to see them. D.\""),
+   true,EBeat::Num},
+  {EBeat::Attendant21,21,21.,25.,-1.,nullptr,nullptr,nullptr,nullptr,true,EBeat::Flat21},
+  // Night 25: the afternoon at OPS, before the big night's round 3 (fixed at night, BigFixedNight(3)); no Weeks24 row needed.
+  {EBeat::Desk25,25,15.,22.,12.,TEXT("saro"),TEXT("desk"),
+   TEXT("SARO OPS / Back at the desk after 15:00."),
+   TEXT("A slip by the phone, in a hard square hand: \"Somebody was in the building yesterday afternoon with nobody on watch. The desk is tidied and two strips are gone off the printer. Who was at my station? D.\""),
+   false,EBeat::Num},
+ };
+ static_assert(UE_ARRAY_COUNT(Beats)==S47SpineBeats::BeatCount,"one row per beat");
+ constexpr uint32 AllBits=(1u<<S47SpineBeats::BeatCount)-1u;
+}
+
+const S47SpineBeats::FBeat& S47SpineBeats::Of(EBeat B)
+{
+ const int32 I=FMath::Clamp(int32(B),0,BeatCount-1);
+ return S47SpineBeatsLocal::Beats[I];
+}
+TArrayView<const S47SpineBeats::FBeat> S47SpineBeats::All(){return TArrayView<const FBeat>(S47SpineBeatsLocal::Beats,BeatCount);}
+
+S47J::FObj S47SpineBeats::Save(const FState& S)
+{
+ if(!S.Done&&!S.Missed&&!S.Opened&&!S.Came&&!S.Slips&&!S.bReported)return S47J::FObj();
+ const S47J::FObj O=S47J::New();
+ S47J::Set(O,TEXT("done"),int32(S.Done));S47J::Set(O,TEXT("missed"),int32(S.Missed));S47J::Set(O,TEXT("opened"),int32(S.Opened));
+ S47J::Set(O,TEXT("came"),int32(S.Came));S47J::Set(O,TEXT("slips"),int32(S.Slips));
+ if(S.bReported)S47J::Set(O,TEXT("reported"),true);
+ return O;
+}
+S47SpineBeats::FState S47SpineBeats::Load(const S47J::FObj& O)
+{
+ FState S;
+ if(!O.IsValid())return S;
+ const auto Bits=[&O](const TCHAR* K){const int32 V=S47J::Int(O,K);return V>0?uint32(V)&S47SpineBeatsLocal::AllBits:0u;};
+ S.Done=Bits(TEXT("done"));S.Missed=Bits(TEXT("missed"));S.Opened=Bits(TEXT("opened"));S.Came=Bits(TEXT("came"));S.Slips=Bits(TEXT("slips"));
+ S.bReported=S47J::Bool(O,TEXT("reported"));
+ return S;
+}
+
+bool S47SpineBeats::Live(bool bOn,const FBeat& B,int32 Night,bool bRowScheduled,bool bBigLive)
+{
+ return bOn&&B.Night>0&&Night==B.Night&&(!B.bNeedsRow||bRowScheduled)&&!bBigLive;
+}
+bool S47SpineBeats::Ready(const FState& S,const FBeat& B)
+{
+ // A follow-on follows its beat once it came, or once the player came for it and it never could (night 19: at SARO without the truck).
+ return !S.IsDone(B.Beat)&&!S.IsMissed(B.Beat)&&(B.After==EBeat::Num||S.IsDone(B.After)||S.Has(S.Came,B.After));
+}
+bool S47SpineBeats::InWindow(const FBeat& B,double NightHour){return NightHour>=B.From&&NightHour<B.Until;}
+double S47SpineBeats::CloseAt(const FBeat& B){return B.Night>0?(B.Night-1)*86400.+B.Until*3600.:-1.;}
+bool S47SpineBeats::MissNow(const FState& S,const FBeat& B,double Clock)
+{
+ if(!B.Place||!FMath::IsFinite(Clock)||CloseAt(B)<0||Clock<CloseAt(B))return false;
+ return S.Has(S.Opened,B.Beat)&&!S.Has(S.Came,B.Beat)&&!S.IsDone(B.Beat)&&!S.IsMissed(B.Beat);
+}
+FString S47SpineBeats::RowText(const FState& S,const FBeat& B,double NightHour)
+{
+ if(!B.Row||B.RowFrom<0||!Ready(S,B)||NightHour<B.RowFrom||NightHour>=B.Until)return FString();
+ return B.Row;
+}
+
+bool S47SpineBeats::DroneSees(bool bOutside,double DistM,double ForS)
+{
+ return bOutside&&FMath::IsFinite(DistM)&&DistM<=DroneSeesM&&ForS>=DroneSeesS;
+}
+double S47SpineBeats::PaleFrom(double NightHour)
+{
+ if(!FMath::IsFinite(NightHour)||NightHour>=PaleLatest)return -1.;
+ return FMath::Max(PaleEarliest,NightHour+.25);
+}
+double S47SpineBeats::PalePlanned(double Existing,double Pale,double SlotAt,bool bOtherDanger,bool bCalm)
+{
+ if(Existing>=0)return Existing;
+ if(Pale<0||bOtherDanger||bCalm)return -1.;
+ return SlotAt>Pale&&SlotAt<PaleLatest?SlotAt:Pale;
+}
+double S47SpineBeats::SlipGoneAt(const FBeat& B){return B.Night>0?double(B.Night)*86400.+20*3600.:-1.;}
+FString S47SpineBeats::ClockSafe(double Clock)
+{
+ int32 Min=int32(FMath::Fmod(FMath::Max(0.,FMath::IsFinite(Clock)?Clock:0.),86400.))/60;
+ if((Min%60)==47)++Min; // (an hour never reads 47)
+ Min%=1440;
+ return FString::Printf(TEXT("%02d:%02d"),Min/60,Min%60);
+}
+bool S47SpineBeats::AttendantSees(bool bLightsUp,double DistM,bool bAway)
+{
+ return bLightsUp&&!bAway&&FMath::IsFinite(DistM)&&DistM<=AttendantNearM;
+}
+
+// ---------------------------------------------------------------- the words
+FString S47SpineBeats::Key(EBeat B)
+{
+ switch(B)
+ {
+ case EBeat::Drone10: return TEXT("spine_lights_saw_d10");
+ case EBeat::Truck19: return TEXT("spine_yard_light_d19");
+ case EBeat::Drown19: return TEXT("spine_drowned_d19");
+ case EBeat::Flat21: return TEXT("spine_rock_lights_d21");
+ case EBeat::Attendant21: return TEXT("spine_attendant_d21");
+ case EBeat::Desk25: return TEXT("spine_two_strips_d25");
+ default: return FString();
+ }
+}
+FString S47SpineBeats::ReportRecord(const FString& Clock)
+{
+ return FString::Printf(TEXT("At %s one of the low lights over the dishes stopped dead over me and held there. Then it went, straight up and gone, as if it had seen what it came for."),*Clock);
+}
+FString S47SpineBeats::DrownToast(bool bCarSet,bool bOffAir)
+{
+ if(!bCarSet)return TEXT("The walkie opens on nobody, one long flat hiss with nothing under it, and shuts.");
+ return bOffAir
+  ?FString(TEXT("1420 has been off the air since four. The dead air on it goes under a flat carrier for seven seconds, louder than the station ever is, and then back to nothing."))
+  :FString(TEXT("1420 goes under. A flat carrier sits on top of Earl for seven seconds, with nothing in it. Then Earl again, in the middle of a word."));
+}
+FString S47SpineBeats::DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir,bool bAfterLight)
+{
+ return FString::Printf(TEXT("At %s %s%s"),*Clock,bAfterLight?TEXT(" A light stood over the truck in the yard earlier tonight."):TEXT(""),
+  !bCarSet?TEXT("the walkie opened by itself on one long flat hiss with nobody on it.")
+  :bOffAir?TEXT("the dead air on 1420, off the air since four, went under one flat carrier for about seven seconds.")
+  :TEXT("1420 went under one flat carrier for about seven seconds, Earl gone under it mid-word."));
+}
+FString S47SpineBeats::AttendantToast()
+{
+ return TEXT("The attendant has seen it too. He has stopped where he stands and is looking west, at the light over the flat-top rock. He does not look round, and he says nothing.");
+}
+FString S47SpineBeats::AttendantRecord(const FString& Clock)
+{
+ return FString::Printf(TEXT("At %s lights worked back and forth over the flat-top rock west of town. The night man at the gas station stopped and watched them the whole time, and would not say a word about it."),*Clock);
+}
+FString S47SpineBeats::DeskToast()
+{
+ return TEXT("OPS DESK / Somebody has been at the desk. It is tidied, and two strips lie side by side: one off the array's printer, one off a field logger's tape. The same minute is ringed in pencil on both, 02:14. Not my hand. The coffee in the cup is still warm.");
+}
+FString S47SpineBeats::DeskRecord()
+{
+ return TEXT("Day 25: someone was at the OPS desk while I was out. Two strips laid side by side, the array's printer and a field logger's tape, the same minute ringed on both, 02:14. Not my hand. Fresh tracks in the gravel by the gate.");
+}
+
+bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const TCHAR* What){OK&=B;Lines.Add(FString::Printf(TEXT("%s spine beats: %s"),B?TEXT("PASS"):TEXT("FAIL"),What));};
+ // The table: one row per beat in order, on nights 10, 19, 21 and 25, inside the night, each with its place, pin, row and slip; a
+ // follow-on has none of them and follows a beat of its own night.
+ {
+  bool bTable=All().Num()==BeatCount;
+  for(int32 I=0;I<BeatCount;++I)
+  {
+   const FBeat& B=All()[I];
+   bTable&=int32(B.Beat)==I&&(B.Night==10||B.Night==19||B.Night==21||B.Night==25)&&B.From>=8.&&B.From<B.Until&&B.Until<=30.;
+   if(B.Place)bTable&=B.Pin&&*B.Pin&&B.Row&&*B.Row&&B.Slip&&*B.Slip&&B.RowFrom>=0&&B.RowFrom<=B.From&&B.After==EBeat::Num;
+   else bTable&=!B.Pin&&!B.Row&&!B.Slip&&B.After!=EBeat::Num&&Of(B.After).Night==B.Night&&Of(B.After).Place!=nullptr&&B.From>=Of(B.After).From;
+  }
+  Check(bTable,TEXT("a beat each on nights 10, 19, 21 and 25 with its place, pin, row and slip; the drowning and the attendant follow their night's lights"));
+ }
+ // Tom's rules: nights 10, 19 and 21 only with their Weeks24 row scheduled (S47SpineWeek1::BigHolds and the mission keep it off a
+ // big night's night); night 25 is the big night's (round 3, at night), so its beat is in the afternoon, ended hours before the round.
+ {
+  const FBeat& Desk=Of(EBeat::Desk25);
+  bool bRows=true;
+  for(const FBeat& B:All())if(B.bNeedsRow)bRows&=S47SpineWeek1::RowOf(B.Night)!=nullptr;
+  Check(bRows&&!Desk.bNeedsRow&&S47SpineWeek1::RowOf(25)==nullptr&&Desk.From>=12.&&Desk.Until<=22.&&Desk.Until+3.<=26.,
+   TEXT("10, 19 and 21 ride on their Weeks24 row (none on a big night's night); 25's desk is the afternoon's, over by 22:00, before round 3"));
+  Check(Live(true,Of(EBeat::Drone10),10,true,false)&&!Live(false,Of(EBeat::Drone10),10,true,false)&&!Live(true,Of(EBeat::Drone10),11,true,false)
+   &&!Live(true,Of(EBeat::Drone10),10,false,false)&&!Live(true,Of(EBeat::Truck19),19,true,true)&&Live(true,Desk,25,false,false)&&!Live(true,Desk,25,false,true),
+   TEXT("live only switched on, on its night, with its row (25 without), never with the big night on the ground"));
+ }
+ // The low lights' hours (dusk_orb 18:30 to 23:15 over the dishes; in the dark at the yard), the lights over the rock in the dark.
+ {
+  const FBeat& Drone=Of(EBeat::Drone10);const FBeat& Truck=Of(EBeat::Truck19);const FBeat& Flat=Of(EBeat::Flat21);
+  Check(Drone.From>=18.5&&Drone.Until<=23.25&&Truck.From>=19.&&Truck.Until<=30.&&Flat.From>=19.&&Flat.Until<=30.&&FCString::Strcmp(Drone.Place,TEXT("array"))==0
+   &&FCString::Strcmp(Truck.Place,TEXT("saro_yard"))==0&&FCString::Strcmp(Flat.Place,TEXT("saucer_rock"))==0&&FCString::Strcmp(Of(EBeat::Desk25).Place,TEXT("saro"))==0,
+   TEXT("the lights over the dishes inside the dusk visit's hours, the yard's and the rock's in the dark, each at its catalogue place"));
+ }
+ // The chain: the drowning only after the light over the truck, the attendant only after the lights over the rock.
+ {
+  FState S;
+  const bool bBefore=!Ready(S,Of(EBeat::Drown19))&&!Ready(S,Of(EBeat::Attendant21))&&Ready(S,Of(EBeat::Truck19))&&Ready(S,Of(EBeat::Flat21));
+  S.Done|=Bit(EBeat::Truck19)|Bit(EBeat::Flat21);
+  const bool bAfter=Ready(S,Of(EBeat::Drown19))&&Ready(S,Of(EBeat::Attendant21))&&!Ready(S,Of(EBeat::Truck19));
+  S.Missed|=Bit(EBeat::Desk25);
+  FState CameOnly;CameOnly.Came=Bit(EBeat::Truck19);
+  Check(bBefore&&bAfter&&!Ready(S,Of(EBeat::Desk25))&&Ready(FState(),Of(EBeat::Desk25))&&Ready(CameOnly,Of(EBeat::Drown19))&&!DrownRecord(TEXT("02:50"),false,false,false).Contains(TEXT("truck")),TEXT("the drowning follows the light over the truck (or the player come to SARO for it without the truck), the attendant the lights over the rock; done or missed is never asked again"));
+ }
+ // A miss: only at the close of its window, only when it was open with nothing but the player's absence keeping it back, never when the
+ // player came (a refusal then lapses it), never for a follow-on.
+ {
+  const FBeat& Drone=Of(EBeat::Drone10);
+  const double Close=9*86400.+23.25*3600.;
+  FState Open;Open.Opened=Bit(EBeat::Drone10);
+  FState Came=Open;Came.Came=Bit(EBeat::Drone10);
+  FState Done=Open;Done.Done=Bit(EBeat::Drone10);
+  FState Never;
+  FState Drown;Drown.Opened=Bit(EBeat::Drown19);
+  Check(CloseAt(Drone)==Close&&!MissNow(Open,Drone,Close-1)&&MissNow(Open,Drone,Close)&&MissNow(Open,Drone,Close+86400.)&&!MissNow(Came,Drone,Close)&&!MissNow(Done,Drone,Close)
+   &&!MissNow(Never,Drone,Close)&&!MissNow(Drown,Of(EBeat::Drown19),30*86400.),
+   TEXT("missed at its window's close only when it was open and the player never came; never when it came or was refused to the player, never for a follow-on"));
+  Check(S47SpineWeek1::SlipDue(10,10*86400.+S47SpineWeek1::SlipHour*3600.)&&!S47SpineWeek1::SlipDue(10,9*86400.+23.5*3600.),TEXT("its slip is read the next morning from 09:30, as a row's"));
+ }
+ // The rows: from RowFrom to the window's close, gone once done.
+ {
+  const FBeat& Drone=Of(EBeat::Drone10);
+  FState S;FState Done;Done.Done=Bit(EBeat::Drone10);
+  Check(RowText(S,Drone,18.).StartsWith(TEXT("ANTENNA FIELD"))&&RowText(S,Drone,17.9).IsEmpty()&&RowText(S,Drone,23.25).IsEmpty()&&RowText(Done,Drone,20.).IsEmpty()
+   &&RowText(S,Of(EBeat::Drown19),27.).IsEmpty()&&RowText(S,Of(EBeat::Desk25),12.).StartsWith(TEXT("SARO OPS"))&&RowText(S,Of(EBeat::Truck19),24.).StartsWith(TEXT("SARO YARD")),
+   TEXT("each row from its hour to its window's close, gone once it has come; a follow-on has none"));
+ }
+ // Night 10: seen near (out on the ground within 40 m for 4 s), and the pale one never before 22:00 nor before night 5 (CE-3).
+ {
+  Check(DroneSees(true,40.,4.)&&!DroneSees(false,10.,10.)&&!DroneSees(true,40.1,10.)&&!DroneSees(true,20.,3.9),TEXT("the lights see the player out on the ground within 40 m for four seconds, never indoors"));
+  bool bLate=true;
+  for(double H=18.;H<32.;H+=.25){const double P=PaleFrom(H);if(P>=0)bLate&=P>=S47NightTiers::NearFreeHour&&P>=S47CloseEncounter::LateHour&&P>=PaleEarliest&&P>=H;}
+  Check(bLate&&PaleFrom(20.6)==PaleEarliest&&FMath::IsNearlyEqual(PaleFrom(23.1),23.35)&&PaleFrom(PaleLatest)<0&&Of(EBeat::Drone10).Night>=S47CloseEncounter::LateNight&&S47CloseEncounter::OfEvent(TEXT("figure_near"))>=S47CloseEncounter::EKind::CE3&&S47CloseEncounter::CanTake(TEXT("figure_near")),
+   TEXT("reported, the pale one (figure_near, a CE-3 that can take) is planned from 23:00 at the earliest, never before 22:00 or night 5, not past 04:00"));
+  Check(PalePlanned(25.,23.,25.,false,false)==25.&&PalePlanned(22.5,23.,-1,true,true)==22.5&&PalePlanned(-1,23.,-1,false,false)==23.&&PalePlanned(-1,23.,25.5,false,false)==25.5
+   &&PalePlanned(-1,23.,22.,false,false)==23.&&PalePlanned(-1,23.,-1,true,false)<0&&PalePlanned(-1,23.,-1,false,true)<0&&PalePlanned(-1,-1,25.,false,false)<0&&PalePlanned(-1,23.,PaleLatest,false,false)==23.,
+   TEXT("a figure_near the night drew stays on its hour (its forewarnings with it); none drawn, one is added only with no other danger and no calm, at the slot's hour when later"));
+ }
+ // The records' clock never reads 47 (xx:47 goes a minute on); the slip's last hour is 20:00 the next day; 1420 is off the air from four.
+ {
+  bool bNo47=true;
+  for(int32 Mn=0;Mn<1440;++Mn)bNo47&=!ClockSafe(Mn*60.+30.).Contains(TEXT("47"));
+  Check(bNo47&&ClockSafe(20*3600.+47*60.)==TEXT("20:48")&&ClockSafe(23*3600.+47*60.+59.)==TEXT("23:48")&&ClockSafe(2*3600.+50*60.)==TEXT("02:50")&&ClockSafe(9*86400.+21*3600.)==TEXT("21:00")
+   &&SlipGoneAt(Of(EBeat::Drone10))==10*86400.+20*3600.&&!S47SpineWeek1::SlipDue(10,SlipGoneAt(Of(EBeat::Drone10)))&&S47SpineWeek1::SlipDue(10,SlipGoneAt(Of(EBeat::Drone10))-1)
+   &&SignOffHour==24.+4.&&Of(EBeat::Drown19).From<SignOffHour&&Of(EBeat::Drown19).Until>SignOffHour&&!DrownToast(true,true).Contains(TEXT("Earl again")),
+   TEXT("the records' clock never reads 47; a slip is let go at 20:00 the next day; after four 1420's dead air drowns, never Earl"));
+ }
+ // Night 21: the attendant watches only while the lights are up, at his post, the player near the station.
+ Check(AttendantSees(true,60.,false)&&!AttendantSees(false,10.,false)&&!AttendantSees(true,10.,true)&&!AttendantSees(true,60.1,false)&&FlatNearM>AttendantNearM,
+  TEXT("the attendant watches the lights only while they are up, when he is at his post and the player is by the station"));
+ // Saved and loaded as it was; nothing to keep keeps nothing; an older save or a new game starts empty.
+ {
+  FState S;S.Done=Bit(EBeat::Drone10)|Bit(EBeat::Truck19);S.Missed=Bit(EBeat::Flat21);S.Opened=Bit(EBeat::Flat21)|Bit(EBeat::Drone10);S.Came=Bit(EBeat::Drone10);S.Slips=Bit(EBeat::Flat21);S.bReported=true;
+  const FState L=Load(Save(S));
+  const S47J::FObj Junk=S47J::New();S47J::Set(Junk,TEXT("done"),int32(0x7fffffff));S47J::Set(Junk,TEXT("missed"),-5);
+  const FState J=Load(Junk);
+  Check(L.Done==S.Done&&L.Missed==S.Missed&&L.Opened==S.Opened&&L.Came==S.Came&&L.Slips==S.Slips&&L.bReported&&!Save(FState()).IsValid()&&Load(S47J::FObj()).Done==0
+   &&!Load(S47J::FObj()).bReported&&J.Done==S47SpineBeatsLocal::AllBits&&J.Missed==0,TEXT("kept in the save as it was; an older save or a new game has none; a bad number keeps only real beats"));
+ }
+ // The words: plain, nothing of the far side, no em dash, never 47; the keys are their own.
+ {
+  TArray<FString> All_={ReportRecord(TEXT("20:41")),DrownToast(true,false),DrownToast(true,true),DrownToast(false,false),DrownRecord(TEXT("02:50"),true,false,true),DrownRecord(TEXT("04:10"),true,true,false),
+   DrownRecord(TEXT("02:50"),false,false,true),AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
+  for(const FBeat& B:All()){if(B.Row)All_.Add(B.Row);if(B.Slip)All_.Add(B.Slip);if(B.Pin)All_.Add(B.Pin);}
+  bool bClean=true;
+  const TCHAR EmDash=TCHAR(0x2014);
+  for(const FString& T:All_)bClean&=!T.IsEmpty()&&S47Hap::Clean(T)&&!T.Contains(FString(1,&EmDash))&&!T.Contains(TEXT("47"));
+  TSet<FString> Keys;for(int32 I=0;I<BeatCount;++I){const FString K=Key(EBeat(I));bClean&=!K.IsEmpty()&&!K.Contains(TEXT("47"));Keys.Add(K);}
+  Check(bClean&&Keys.Num()==BeatCount,TEXT("its words are clean: nothing of the far side, no em dash, no 47; a record key each"));
+ }
+ return OK;
+}

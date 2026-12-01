@@ -303,6 +303,19 @@ public:
  bool ArrayOrbsVisit() const{return bAOrbsVisit;}
  void DevArrayOrbs(const FString& Place,int32 Evenings){bAOrbsTest=true;AOrbsPlace=Place;AOrbs.Reset();AOrbs.TestEvenings(Evenings);}
  bool DevArrayOrbsVisit();
+ // TOM-1127-22 (s47.spine.Weeks24b, S47SpineBeats.h): a beat of the night spine asks for a visit as the schedule asks (not forced: every
+ // rule of Eligible holds, and SpineVisitRefusal's): dusk_orb over the array (bOverTruck: with the scenario's light over the truck in the
+ // yard, for that visit only), or farm_lights over OverPlace (through the place draw's own filter for lights seen from here, with no
+ // walkie tip: the player is standing there). False: refused for now.
+ bool SpineVisit(const FString& Id,const FString& OverPlace,bool bOverTruck=false);
+ // What of the Director's own rules refuses such a visit tonight, wherever the player is (nullptr: none does): held, the first shift, a
+ // visit, a taking or the week's case on the ground, a mission's slot or its place, the month's first days; farm_lights' cooldown and
+ // once a day, the big night's lights; dusk_orb's calm night and the crew's eyes kept away (S47AlienAgenda::EyesKeep). The spine opens
+ // a beat, shows its row and books its miss only while this is nullptr.
+ // From (road metres): where the beat waits for the player; farm_lights is then also refused when OverPlace is not 250 to 1600 m from
+ // there, the draw's own distance for lights seen from here (PickLightPlace).
+ static constexpr double SpineLightsMinM=250.,SpineLightsMaxM=1600.; // PickLightPlace's farm_lights distances
+ const TCHAR* SpineVisitRefusal(const FString& Id,const FString& OverPlace,const FVector2D* From=nullptr) const;
  FString StageName() const { return FString::Printf(TEXT("phase%d"),Stage); }
  bool CancelForTest();
  void TestKeepGroup(){bTestKeepGroup=true;}
@@ -457,6 +470,11 @@ private:
  FS47ArrayOrbs AOrbs;
  FString AOrbsPlace;
  bool bAOrbsTest=false,bAOrbsVisit=false,bAOrbsWasOut=false,bAOrbsTruck=false,bAOrbsTold=false,bAOrbsPass=false;
+ // TOM-1127-22 (s47.spine.Weeks24b): the incident of the spine's own visit (saved "spineIncident"), and whether it has the light over
+ // the truck ("spineTruck"): ArrayOrbsTruck shows it for that incident only, as long as it runs; the walkie tip is not sent for it.
+ FString SpineIncident;
+ bool bSpineOverTruck=false;
+ bool bSpinePickSaid=false; // the place draw's refusal of the spine's lights logged once (not saved)
  int32 AOrbsDrop=0,AOrbsLights=0;
  double AOrbsCallTry=0,AOrbsPassTry=0,AOrbsVisitClock=-1;
  // M1-ORBS-NIGHT-20261122: the owed visit's next try, the night its tries are counted for and how many there were (not saved).
