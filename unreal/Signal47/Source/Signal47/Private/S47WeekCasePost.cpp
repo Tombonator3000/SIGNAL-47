@@ -538,6 +538,8 @@ void FS47WeekCasePost::MorningDone()
  auto* F=M->Freeform.Get();
  // A: a faint line on the land, as the shed's: no pay, nothing Ward counts.
  if(S.Outcome==EOutcome::A&&F)Keep(S47WeekPost::Key(TEXT("a"),S.CaseNight),S47WeekPost::FindingA,FString());
+ // TOM-1127-02 (s47.case.Endings): the case closes in words, with its one consequence, as the shed's (once: the morning is done once)
+ if(!S.bMorning)FS47WeekCase::CloseCase(M,S.Outcome,S.CaseNight,TEXT("The empty post in town"),TEXT("the empty post in town"),TEXT("post"));
  S.bMorning=true;
  UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: the morning after, way out %s"),FS47WeekCase::OutcomeName(S.Outcome));
  M->RequestAutosave();

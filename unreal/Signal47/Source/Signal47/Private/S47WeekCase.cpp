@@ -28,6 +28,9 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47Attention.h"
+#include "S47Docs.h"
+#include "S47Story.h"
 #include "CoreGlobals.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -717,6 +720,8 @@ void FS47WeekCase::MorningDone()
   const FString Key=S47Week::TraceKey(Way,S.CaseNight);
   if(!F->HasFinding(Key))F->RecordEvidence(Key,Text[int32(S.Outcome)-int32(EOutcome::B)]);
  }
+ // TOM-1127-02 (s47.case.Endings): the case closes in words, with its one consequence (once: the morning is done once)
+ if(!S.bMorning)CloseCase(M,S.Outcome,S.CaseNight,TEXT("The Alderete feed shed"),TEXT("the Alderete feed shed"),TEXT("shed"));
  S.bMorning=true;
  UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the morning after, way out %s"),OutcomeName(S.Outcome));
  M->RequestAutosave();
@@ -1219,6 +1224,33 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   for(const FString& T:HelpLines()){const FString L=T.ToLower();for(const TCHAR* Wd:{TEXT("creature"),TEXT("monster"),TEXT("arm"),TEXT("taken"),TEXT("alien"),TEXT("tall")})bNoWhat&=!FS47WeekCaseLocalWord(L,Wd);}
   Check(bNoWhat,TEXT("his help gives the bearing, the cover and the engine, never what it is"));
  }
+ // TOM-1127-02 (s47.case.Endings): every way out of both week cases has its closing line (his voiced morning, its slip) and a page
+ // that says what was concluded and what it means, one consequence each, and words that pass the happenings' list and the lint.
+ {
+  bool bEach=true,bOne=true,bPage=true;FString Bad;TSet<FString> Seen;
+  for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
+  {
+   bEach&=!MorningLines(O).IsEmpty()&&!FS47WeekCasePost::MorningLines(O).IsEmpty();
+   for(const TCHAR* Place:{TEXT("the Alderete feed shed"),TEXT("the empty post in town")})
+   {
+    const FEnding E=EndingFor(O,Place);
+    bEach&=!E.Concluded.IsEmpty()&&!E.Means.IsEmpty()&&E.Concluded.Contains(Place);
+    bOne&=E.Pay>0||E.Attention>0||E.bWardTelex||E.bNoPay;
+    const FString Page=EndingPage(TEXT("The Alderete feed shed"),5,E);
+    bPage&=Page.StartsWith(TEXT("CASE CLOSED / THE ALDERETE FEED SHED"))&&Page.Contains(TEXT("CONCLUDED\n")+E.Concluded)&&Page.Contains(TEXT("WHAT IT MEANS\n")+E.Means)&&EndingToast(E).StartsWith(TEXT("CASE CLOSED: "));
+    Seen.Add(E.Concluded);
+    for(const FString& T:{E.Concluded,E.Means,EndingToast(E)})
+     if(!S47Hap::Clean(T)||!S47Script::LintText(T).IsEmpty()||T.Contains(TEXT("47"))||T.Contains(TEXT("Reyes"))||S47Hap::Concluding(T)||T.Contains(TEXT("\u2014")))Bad+=T.Left(48)+TEXT(" / ");
+   }
+  }
+  const FString Ward=WardTelexPage(5);
+  if(!S47Hap::Clean(Ward)||!S47Script::LintText(Ward).IsEmpty())Bad+=Ward.Left(48);
+  Check(bEach&&Seen.Num()==10&&EndingFor(EOutcome::None,TEXT("x")).Concluded.IsEmpty(),TEXT("case endings: A to E each have a closing line on the walkie and a conclusion of their own, at the shed and the post"));
+  Check(bOne&&EndingFor(EOutcome::A,TEXT("x")).bNoPay&&EndingFor(EOutcome::B,TEXT("x")).Pay>0&&EndingFor(EOutcome::C,TEXT("x")).Pay>0&&EndingFor(EOutcome::D,TEXT("x")).Attention>0&&EndingFor(EOutcome::E,TEXT("x")).bWardTelex,
+   TEXT("case endings: one consequence each (A nothing paid, B and C field pay, D their attention, E Dr. Ward's telex)"));
+  Check(bPage,TEXT("case endings: the notebook page says CONCLUDED and WHAT IT MEANS, the toast CASE CLOSED"));
+  Check(Bad.IsEmpty(),TEXT("case endings: the words pass the happenings' list and the lint ")+Bad);
+ }
  OK&=FS47FarmShedDoor::SelfTest(Lines);
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
@@ -1238,3 +1270,65 @@ static TAutoConsoleVariable<int32> CvWeekLeaveEarly(TEXT("s47.week.LeaveEarlyTho
 bool FS47WeekCase::LeaveEarlyOn(){return CvWeekLeaveEarly.GetValueOnAnyThread()!=0;}
 static TAutoConsoleVariable<int32> CvWeekTraces(TEXT("s47.week.OutcomeTraces"),1,TEXT("TOM-1127-02 / T13b: 1 the week case's ways out B to E each leave a record the morning after (the shed in the mirror, the same minute on the array, the prints by daylight, the things in the yard), as A does. 0: only A."));
 bool FS47WeekCase::OutcomeTracesOn(){return CvWeekTraces.GetValueOnAnyThread()!=0;}
+
+// ---------------------------------------------------------------- TOM-1127-02: the case closes in words (s47.case.Endings)
+static TAutoConsoleVariable<int32> CvCaseEndings(TEXT("s47.case.Endings"),1,TEXT("TOM-1127-02 (Tom 27 Nov: cases must end clearly): 1 a week case closes, after his morning, with a toast, a notebook page (what was concluded, what it means) and one consequence by its way out (B, C field pay; C, D their attention; E a telex from Dr. Ward's office; A nothing paid), and a closed question on the OPS case board shows CONCLUDED with its explanation. 0: as before."));
+bool FS47WeekCase::EndingsOn(){return CvCaseEndings.GetValueOnAnyThread()!=0;}
+FS47WeekCase::FEnding FS47WeekCase::EndingFor(EOutcome O,const FString& Place)
+{
+ FEnding E;
+ const auto Fill=[&Place](const TCHAR* Text){return FString(Text).Replace(TEXT("{place}"),*Place);};
+ switch(O)
+ {
+ case EOutcome::A:
+  E.Concluded=Fill(TEXT("It broke out of {place} with nobody from the station there."));
+  E.Means=TEXT("Only the report is left. Nothing was seen, so nothing is paid and nothing goes to Dr. Ward.");
+  E.bNoPay=true;break;
+ case EOutcome::B:
+  E.Concluded=Fill(TEXT("It broke out of {place} a few minutes after I drove off. The array logged a burst."));
+  E.Means=TEXT("A log and the damage, but nobody saw it happen. Paid as one field record.");
+  E.Pay=10;break;
+ case EOutcome::C:
+  E.Concluded=Fill(TEXT("I was at {place} when it broke out, and the array logged the same minute."));
+  E.Means=TEXT("Seen and logged at once: the best record the station has of it. Paid as close work. Out there they know my truck now.");
+  E.Pay=20;E.Attention=6;break;
+ case EOutcome::D:
+  E.Concluded=Fill(TEXT("It came out at {place} while I was on foot. I left the truck and walked home in the dark."));
+  E.Means=TEXT("Nothing is paid for a night on foot. Walking among them drew them nearer to the station.");
+  E.Attention=10;break;
+ case EOutcome::E:
+  E.Concluded=Fill(TEXT("It came out at {place}, and I lost hours of that night."));
+  E.Means=TEXT("Nothing I can put in a report. Dr. Ward's office wants the missing hours accounted for.");
+  E.bWardTelex=true;break;
+ default:break;
+ }
+ return E;
+}
+FString FS47WeekCase::EndingPage(const FString& Title,int32 Night,const FEnding& E)
+{
+ return FString::Printf(TEXT("CASE CLOSED / %s\nNIGHT %d\n\nCONCLUDED\n%s\n\nWHAT IT MEANS\n%s"),*Title.ToUpper(),Night,*E.Concluded,*E.Means);
+}
+FString FS47WeekCase::EndingToast(const FEnding& E){return TEXT("CASE CLOSED: ")+E.Concluded;}
+FString FS47WeekCase::WardTelexPage(int32 Night)
+{
+ return FString::Printf(TEXT("SARO / FROM THE OFFICE OF DR. WARD\nRE: NIGHT %d\n\nThe station log for night %d has a gap of several hours, and the truck was not where the log puts it. Account for those hours in the weekly report. Not over the radio."),Night,Night);
+}
+void FS47WeekCase::CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString& Title,const FString& Place,const TCHAR* Key)
+{
+ if(!EndingsOn()||!Main||!Main->Freeform)return;
+ FS47FreeformSession* F=Main->Freeform.Get();
+ const FEnding E=EndingFor(O,Place);
+ if(E.Concluded.IsEmpty())return;
+ const FString DocId=FString::Printf(TEXT("freeform-weekcase-closed-%s-d%d"),Key,Night);
+ if(Main->Story)
+ {
+  FS47Doc Doc;Doc.Id=DocId;Doc.Title=TEXT("Case closed: ")+Title;Doc.Kind=TEXT("fieldnote");Doc.Stamp=FString::Printf(TEXT("SARO / DAY %d"),F->Day());
+  Doc.Page=EndingPage(Title,Night,E);Doc.Transcript=Doc.Page;Main->Story->AddDoc(Doc);
+ }
+ int32 Paid=0;
+ if(E.Pay>0)Paid=F->EarnSide(E.Pay,TEXT("week case record"));
+ if(E.Attention>0&&F->Attention)F->Attention->Add(E.Attention,TEXT("the week case's way out"));
+ if(E.bWardTelex)F->QueueTelex(DocId+TEXT("-ward"),TEXT("Dr. Ward's office"),FString::Printf(TEXT("SARO TELEX / DAY %d"),F->Day()),WardTelexPage(Night));
+ if(Main->UI)Main->UI->Toast(EndingToast(E),8);
+ UE_LOG(LogS47WeekCase,Display,TEXT("S47: case ending: %s, way out %s, night %d: page %s, $%d paid, attention +%.0f%s"),Key,OutcomeName(O),Night,*DocId,Paid,E.Attention,E.bWardTelex?TEXT(", Ward's telex"):TEXT(""));
+}
