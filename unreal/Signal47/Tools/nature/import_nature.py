@@ -1,0 +1,354 @@
+"""UnrealEditor-Cmd Python: /Game/Nature (NATURE-20261201): T_Nature_Height, M_S47_NatureRange and M_S47_NatureMesa.
+
+S47_NATURE_ROOT = the folder with T_Nature_Height.png (bake_height.py); S47_NATURE_REPORT = the JSON to write; S47_MESA_ROCK_JSON as
+import_mesas.py. Run by run_import_nature.py under the production lease. Touches nothing outside /Game/Nature: the range's and the mesas'
+own materials (/Game/FreeformTerrain, /Game/Mesas) stay as they are, and S47Nature puts these on in their place (s47.look.Nature 1).
+
+The two materials are the range's and the mesas' graphs (import_range.py, import_mesas.py, built by their own code), with:
+- one palette: the made colour's saturation and contrast held down (NColSat, NColContrast: the blotchy rust camouflage), the soil toned
+  (NSoilTint), red-brown beds on the mid slopes and ochre alluvium on the low ground (NRed*, NAlluv*), the foot's ground layers toned to the
+  plain the player stands on (NFootTint) with a foot that is broken by noise, not a contour (NFootNoise), and the mesas' aprons as dark as
+  the range's soil round them (NApronK: the range's cavity and shrubs darken its soil, the apron had neither).
+- shadow: from each pixel a march toward the sun through T_Nature_Height (the range and the mesas on the range's own map), soft by the
+  angle it clears the land by. Only these two meshes take it, so a hill shades itself, its neighbour and the range's plain far out, never
+  the ground the player walks on. A shadowed pixel keeps only its sky light: base colour times 1 / (1 + NSunSky * N.L), which is what a
+  slope turned from the sun gets from the engine, so a cast shadow and a shade side are one mass.
+- air: the haze no longer paints the base colour blue (lit by the sun that read as a white range): the land is dimmed by it
+  (NHazeAbsorb) and the air's own light is added (emissive NHazeLight * haze, set by S47Nature from the sun and sky, 0 at night).
+- the normal levelled off with the haze by NFlat (0.38 before) so far ranges keep their shade sides.
+"""
+import json
+import os
+from pathlib import Path
+import sys
+import traceback
+
+import unreal
+
+HERE = Path(__file__).resolve().parent
+for p in (HERE.parent / 'freeformterrain', HERE.parent / 'mesas', Path(os.environ.get('S47_FF_TOOLS', '/nonexistent')), Path(os.environ.get('S47_MESA_TOOLS', '/nonexistent'))):
+    if p.is_dir():
+        sys.path.insert(0, str(p))
+import import_ground_relief as G
+import import_range as IR
+import import_mesas as IM
+
+DEST = '/Game/Nature'
+FF = '/Game/FreeformTerrain'
+OWNER = 'S47Nature_v1'
+E = unreal.EditorAssetLibrary
+RealL = unreal.MaterialEditingLibrary
+T = unreal.AssetToolsHelpers.get_asset_tools()
+F1, F2, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT2, unreal.CustomMaterialOutputType.CMOT_FLOAT3
+HEIGHT_LOW, HEIGHT_SPAN = 50.0, 1500.0
+MAP_M = 24000.0 * 4097 / 4096   # metres of the range's map from u 0 to u 1
+
+# name -> default (scalar or rgb)
+PARAMS = {
+    'NColSat': .55, 'NColContrast': .60, 'NSoilTint': (1., 1., 1.), 'NFootTint': (1., 1., 1.), 'NFootNoise': .30, 'NPatch': .5,
+    'NRedTint': (1.12, .86, .74), 'NRedAmt': .45, 'NAlluvTint': (1.04, .97, .88), 'NAlluvAmt': .5, 'NRockTint': (1., 1., 1.), 'NCavity': .55,
+    'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 3.,
+    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFillShade': (.3, .24, .34), 'NBandM': 22., 'NBandK': 0., 'NBandDark': (.8, .7, .66), 'NBandLight': (1.25, 1.18, 1.1), 'NFlat': .12, 'NBedsK': 1.,
+    'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
+}
+
+RANGE_EDITS = [
+    ("float foot = smoothstep(0.15, 0.85, M.a) * (1.0 - saturate((dist - 700.0) / 900.0));",
+     "float fa = saturate(M.a + (D1 - 0.5) * NFootNoise + (P3 - 0.4) * NFootNoise * 0.8);\n"
+     "float foot = smoothstep(0.15, 0.85, fa) * (1.0 - saturate((dist - 700.0) / 900.0));"),
+    ("float3 soil = lerp(mean * Col.rgb * 2.5, Soil * Tint * Vc * Macro, foot);",
+     "float3 colR = Col.rgb * 2.5;\n"
+     "colR = max(lerp(dot(colR, float3(0.3, 0.59, 0.11)).xxx, colR, NColSat), 0.001);\n"
+     "colR = pow(colR, NColContrast.xxx);\n"
+     "float3 soil = lerp(mean * colR * NSoilTint, Soil * Tint * Vc * Macro * NFootTint, foot);"),
+    ("soil *= lerp(1.0, 0.90 + 0.20 * saturate((P3 - 0.22) / 0.33), up * (1.0 - saturate(Haze * 3.0)));",
+     "soil *= lerp(1.0, 1.0 - 0.10 * NPatch + 0.20 * NPatch * saturate((P3 - 0.22) / 0.33), up * (1.0 - saturate(Haze * 3.0)));"),
+    ("Beds * up * (0.15 + 0.85 * smoothstep(14.0, 34.0, deg))", "Beds * NBedsK * up * (0.15 + 0.85 * smoothstep(14.0, 34.0, deg))"),
+    ("soil = lerp(soil, darkSoil, Vol * 0.8);",
+     "soil = lerp(soil, darkSoil, Vol * 0.8);\n"
+     "// NATURE: red-brown beds (Abo, Permian) on the mid slopes, ochre alluvium on the fans and the low ground\n"
+     "float redK = NRedAmt * up * smoothstep(8.0, 28.0, deg) * (1.0 - Vol) * (0.6 + 0.8 * saturate((P1 - 0.22) / 0.4));\n"
+     "soil *= lerp(float3(1.0, 1.0, 1.0), NRedTint, saturate(redK));\n"
+     "float fanK = NAlluvAmt * (1.0 - smoothstep(4.0, 16.0, deg)) * (1.0 - Vol * 0.7);\n"
+     "soil *= lerp(float3(1.0, 1.0, 1.0), NAlluvTint, saturate(fanK));"),
+    ("float3 stone = mean * RockTint * bedRatio * Stone;", "float3 stone = mean * RockTint * NRockTint * bedRatio * Stone;"),
+    ("return c * lerp(0.48, 1.0, M.b);", "return c * lerp(NCavity, 1.0, M.b);"),
+]
+RANGE_LAND_ADD = ('NFootNoise', 'NColSat', 'NColContrast', 'NSoilTint', 'NFootTint', 'NPatch', 'NBedsK', 'NRedAmt', 'NRedTint', 'NAlluvAmt', 'NAlluvTint', 'NRockTint', 'NCavity')
+MESA_EDITS = [
+    ("float3 soil = mean * Col.rgb * 2.5;",
+     "float3 colR = Col.rgb * 2.5;\n"
+     "colR = max(lerp(dot(colR, float3(0.3, 0.59, 0.11)).xxx, colR, NColSat), 0.001);\n"
+     "colR = pow(colR, NColContrast.xxx);\n"
+     "// (the range's soil round it has its cavity and its shrubs over it: the apron as dark, NApronK)\n"
+     "float3 soil = mean * colR * NSoilTint * NApronK;"),
+    ("float3 rockC = mean * RockTint * ratio * Stone * Mul;", "float3 rockC = mean * RockTint * NRockTint * ratio * Stone * Mul;"),
+]
+MESA_LAND_ADD = ('NColSat', 'NColContrast', 'NSoilTint', 'NApronK', 'NRockTint')
+NORMAL_EDIT = ("saturate(Haze * 0.38)", "saturate(Haze * NFlat)")
+
+FINAL = """
+// NATURE-20261201: shadow through the range's height map, then the air
+float3 c = Land;
+// round 6: beds, the hills' layers by height (a light hard bed over a darker red-brown soft one), wavering along the hill, fading with the air
+float zb = Local.z * 0.01 + 5.0 * sin(UV.x * 97.0 + UV.y * 31.0) + 3.0 * sin(UV.y * 143.0 - UV.x * 57.0);
+float fb = frac(zb / max(BandM, 1.0));
+float hard = smoothstep(0.0, 0.08, fb) * (1.0 - smoothstep(0.32, 0.42, fb));
+c *= lerp(float3(1.0, 1.0, 1.0), lerp(BandDark, BandLight, hard), BandK * (1.0 - saturate(Haze * 1.6)));
+float lit = 1.0;
+float3 L = SunL;
+if (ShadowK > 0.001 && L.z > 0.004)
+{
+    float lxy = max(length(L.xy), 0.0001);
+    float2 duv = (L.xy / lxy) / %(map)f;
+    float rise = L.z / lxy;
+    float h0 = Local.z * 0.01 + Bias;
+    float t = 25.0;   // (a texel is 11.7 m: nearer than this the map is the slope itself)
+    float m = 1.0;
+    for (int i = 0; i < 24; i++)   // (24 steps x1.27: out to 7.6 km; once fully in shade it stops, so low suns cost less)
+    {
+        float2 uv = UV + duv * t;
+        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+        float H = Hmap.SampleLevel(HmapSampler, uv, 0).r * %(span)f - %(low)f;
+        m = min(m, (h0 + rise * t - H) / t);
+        if (m < -Pen) break;
+        t *= 1.27;
+    }
+    lit = smoothstep(-Pen, Pen, m);
+}
+float ndl = saturate(dot(normalize(N), normalize(SunW)));
+float keep = 1.0 / (1.0 + SunSky * ndl);
+c *= lerp(1.0, keep, (1.0 - lit) * ShadowK);
+// what lies in shade, cast or turned away, takes the warm light thrown back by the sunlit land round it, not only the blue sky's
+float shade = 1.0 - smoothstep(0.0, 0.35, ndl * lit);
+c *= lerp(float3(1.0, 1.0, 1.0), Warm, shade * WarmK * (1.0 - saturate(Haze * 1.5)));
+// aerial perspective: what is far loses its own colour toward grey before the air's light goes over it
+float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
+c = lerp(c, float3(lum, lum, lum), saturate(Haze * Desat));
+return c * (1.0 - saturate(Haze * Absorb));
+"""
+
+state = {}
+
+
+def param(mat, name, x, y):
+    v = PARAMS[name]
+    if isinstance(v, tuple):
+        return G.node(mat, unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name, default_value=unreal.LinearColor(v[0], v[1], v[2], 1))
+    return G.node(mat, unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=v)
+
+
+def pin(mat, name, x, y):
+    """A parameter as a custom node's input: a vector's RGB, a scalar as it is."""
+    p = param(mat, name, x, y)
+    return (p, 'RGB') if isinstance(PARAMS[name], tuple) else p
+
+
+def edited(code, edits, what):
+    for old, new in edits:
+        if old not in code:
+            raise RuntimeError('%s: the graph has changed, not found: %s' % (what, old[:70]))
+        code = code.replace(old, new)
+    return code
+
+
+def patched_custom(real):
+    def custom(mat, code, inputs, output, x, y):
+        kind = None
+        if "// the foot: the ground's own soil" in code:
+            kind, code = 'land', edited(code, RANGE_EDITS, 'range land')
+            inputs = dict(inputs)
+            for i, n in enumerate(RANGE_LAND_ADD):
+                inputs[n] = pin(mat, n, x - 300, y + 900 + i * 80)
+        elif "// the range's own far soil here" in code:
+            kind, code = 'land', edited(code, MESA_EDITS, 'mesa land')
+            inputs = dict(inputs)
+            for i, n in enumerate(MESA_LAND_ADD):
+                inputs[n] = pin(mat, n, x - 300, y + 900 + i * 80)
+        elif code.startswith('float d = length(Camera - World) * 0.01; return Most *'):
+            kind = 'haze'
+        elif 'float3 flat_ = normalize(float3(0, 0, 1) * 0.7 + toEye * 0.7);' in code:
+            kind, code = 'normal', edited(code, [NORMAL_EDIT], 'normal')
+            inputs = dict(inputs)
+            inputs['NFlat'] = pin(mat, 'NFlat', x - 300, y + 300)
+        n = real(mat, code, inputs, output, x, y)
+        if kind:
+            state[kind] = n
+        return n
+    return custom
+
+
+class LProxy:
+    """MaterialEditingLibrary with base colour and emissive taken over: the graph's own lerp(land, HazeColor, haze) is left unused."""
+    def __getattr__(self, name):
+        return getattr(RealL, name)
+
+    @staticmethod
+    def connect_material_property(expr, out, prop):
+        if prop == unreal.MaterialProperty.MP_BASE_COLOR:
+            return finish(state['mat'])
+        return RealL.connect_material_property(expr, out, prop)
+
+
+def finish(mat):
+    node = G.node
+    for k in ('land', 'haze', 'normal'):
+        if k not in state:
+            raise RuntimeError('the graph has changed: no %s node found' % k)
+    wp = node(mat, unreal.MaterialExpressionWorldPosition, 0, 600)
+    local = node(mat, unreal.MaterialExpressionTransformPosition, 200, 600)
+    local.set_editor_property('transform_source_type', unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD)
+    local.set_editor_property('transform_type', unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    G.wire(wp, '', local, '')
+    uv0 = node(mat, unreal.MaterialExpressionTextureCoordinate, 0, 700, coordinate_index=0)
+    hobj = node(mat, unreal.MaterialExpressionTextureObject, 0, 800)
+    hobj.set_editor_property('texture', state['height'])
+    hobj.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    final = G.custom(mat, FINAL % dict(map=MAP_M, span=HEIGHT_SPAN, low=HEIGHT_LOW),
+                     dict(Land=state['land'], Haze=state['haze'], N=state['normal'], UV=uv0, Local=local, Hmap=hobj,
+                          SunL=pin(mat, 'NSunL', 0, 900), SunW=pin(mat, 'NSunW', 0, 980), ShadowK=pin(mat, 'NShadowK', 0, 1060),
+                          SunSky=pin(mat, 'NSunSky', 0, 1140), Pen=pin(mat, 'NPenumbra', 0, 1220), Bias=pin(mat, 'NBias', 0, 1300),
+                          Absorb=pin(mat, 'NHazeAbsorb', 0, 1380), Warm=pin(mat, 'NShadeWarm', 0, 1540), WarmK=pin(mat, 'NShadeWarmK', 0, 1620), Desat=pin(mat, 'NHazeDesat', 0, 1780),
+                          BandM=pin(mat, 'NBandM', 0, 2180), BandK=pin(mat, 'NBandK', 0, 2260), BandDark=pin(mat, 'NBandDark', 0, 2340), BandLight=pin(mat, 'NBandLight', 0, 2420)), F3, 400, 700)
+    RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
+    # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)
+    # (round 5: the dusk's fill by the face's turn to the sun: full on what faces it, a dark mauve on what does not, so the land is not self-lit)
+    air = G.custom(mat, 'float ndl = saturate(dot(normalize(N), normalize(SunW)));\n'
+                        'float3 f = Fill * Land * lerp(Shade, float3(1.0, 1.0, 1.0), smoothstep(0.0, 0.45, ndl));\n'
+                        'return Light * lerp(Near, Far, smoothstep(0.2, 0.8, Haze)) * Haze + f;',
+                   dict(Light=pin(mat, 'NHazeLight', 0, 1460), Haze=state['haze'], Fill=pin(mat, 'NFill', 0, 1700), Land=final,
+                        Near=pin(mat, 'NHazeNear', 0, 1860), Far=pin(mat, 'NHazeFar', 0, 1940), N=state['normal'], SunW=pin(mat, 'NSunW', 0, 2020),
+                        Shade=pin(mat, 'NFillShade', 0, 2100)), F3, 400, 1000)
+    RealL.connect_material_property(air, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return True
+
+
+def import_height(root):
+    name = 'T_Nature_Height'
+    path = DEST + '/' + name
+    if E.does_asset_exist(path):
+        if E.get_metadata_tag(E.load_asset(path), 'S47Owner') != OWNER or not E.delete_asset(path):
+            raise RuntimeError('not owned or not replaceable: ' + path)
+    task = unreal.AssetImportTask()
+    task.set_editor_property('filename', str(root / (name + '.png')))
+    task.set_editor_property('destination_path', DEST)
+    task.set_editor_property('destination_name', name)
+    task.set_editor_property('replace_existing', True)
+    task.set_editor_property('automated', True)
+    task.set_editor_property('save', False)
+    T.import_asset_tasks([task])
+    tex = E.load_asset(path)
+    if tex is None:
+        raise RuntimeError('height did not import')
+    tex.set_editor_property('srgb', False)
+    tex.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_GRAYSCALE)
+    tex.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    tex.set_editor_property('lod_group', unreal.TextureGroup.TEXTUREGROUP_WORLD)
+    tex.set_editor_property('never_stream', True)
+    tex.set_editor_property('address_x', unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property('address_y', unreal.TextureAddress.TA_CLAMP)
+    tex.set_editor_property('filter', unreal.TextureFilter.TF_BILINEAR)
+    E.set_metadata_tag(tex, 'S47Owner', OWNER)
+    if not E.save_loaded_asset(tex):
+        raise RuntimeError('could not save ' + path)
+    return tex
+
+
+def new_material(name):
+    path = DEST + '/' + name
+    mat = E.load_asset(path) if E.does_asset_exist(path) else None
+    if mat is not None and E.get_metadata_tag(mat, 'S47Owner') != OWNER:
+        raise RuntimeError('not owned: ' + path)
+    if mat is None:
+        mat = T.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
+    else:
+        RealL.delete_all_material_expressions(mat)
+    return mat
+
+
+def save_material(mat, out):
+    errors = [str(e) for e in RealL.recompile_material(mat)]
+    out['compile_errors'] = errors
+    if errors:
+        raise RuntimeError(mat.get_name() + ' failed: ' + '; '.join(errors))
+    E.set_metadata_tag(mat, 'S47Owner', OWNER)
+    if not E.save_loaded_asset(mat):
+        raise RuntimeError('could not save ' + mat.get_name())
+    out['path'] = mat.get_path_name()
+    out['status'] = 'PASS'
+
+
+def build_range(report):
+    out = report.setdefault('range', {})
+    rock = {'Cliff': E.load_asset(FF + '/T_FF_RangeCliff_D'), 'Basalt': E.load_asset(FF + '/T_FF_RangeBasalt_D'), 'N': E.load_asset(FF + '/T_FF_RangeRock_N'),
+            'means': json.loads(Path(os.environ['S47_MESA_ROCK_JSON']).read_text())['means_linear']}
+    tex = {}
+    for layer in ('Sand', 'Crust', 'Gravel'):
+        for role in ('D', 'H'):
+            tex[layer, role] = E.load_asset('/Game/Backdrop/Textures/T_Ground%s_%s' % (layer, role))
+    maps = [E.load_asset(FF + '/' + n) for n in ('T_FF_Range_N', 'T_FF_Range_M', 'T_FF_Noise', 'T_FF_Range_C', 'T_FF_Range_B')]
+    if report.get('_normal') is not None:
+        maps[0] = report['_normal']   # the sharpened range's own normal (sharpen_range.py)
+    macro = unreal.load_asset('/Game/Web/Tex/T4.T4')
+    if None in maps or macro is None or None in rock.values() or None in tex.values():
+        raise RuntimeError('a range texture is missing')
+    mat = new_material('M_S47_NatureRange')
+    state.clear()
+    state.update(mat=mat, height=report['_height'])
+    IR.build_material(mat, tex, rock, macro, maps[0], maps[1], maps[2], maps[3], maps[4], out)
+    save_material(mat, out)
+    return mat
+
+
+def with_nature_dest(fn, *args):
+    """import_range's own mesh and texture import, into /Game/Nature under our owner tag."""
+    was = IR.DEST, IR.MESH, IR.OWNER
+    IR.DEST, IR.MESH, IR.OWNER = DEST, 'SM_S47_NatureRange', OWNER
+    try:
+        return fn(*args)
+    finally:
+        IR.DEST, IR.MESH, IR.OWNER = was
+
+
+def build_mesa(report):
+    out = report.setdefault('mesa', {})
+    mat = new_material('M_S47_NatureMesa')
+    state.clear()
+    state.update(mat=mat, height=report['_height'])
+    IM.build_material(mat, out)
+    save_material(mat, out)
+
+
+def main():
+    root = Path(os.environ['S47_NATURE_ROOT'])
+    path = Path(os.environ['S47_NATURE_REPORT'])
+    report = {'status': 'RUNNING'}
+    try:
+        if not E.does_directory_exist(DEST):
+            E.make_directory(DEST)
+        G.custom = patched_custom(G.custom)
+        IR.L = LProxy()
+        IM.L = LProxy()
+        report['_height'] = import_height(root)
+        # S47_NATURE_RANGE: sharpen_range.py's out, laid out as import_range.py reads (mesh/SM_S47_NatureRange.glb, range/T_Nature_Range_N.png)
+        rroot = Path(os.environ['S47_NATURE_RANGE']) if os.environ.get('S47_NATURE_RANGE') else None
+        if rroot:
+            report['_normal'] = with_nature_dest(IR.import_texture, rroot, 'T_Nature_Range_N', False, unreal.TextureCompressionSettings.TC_NORMALMAP,
+                                                 unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
+        mat = build_range(report)
+        if rroot:
+            report['mesh'] = {}
+            with_nature_dest(IR.import_mesh, rroot, mat, report['mesh'])
+        build_mesa(report)
+        report['status'] = 'PASS_NATURE'
+    except Exception:
+        report['status'] = 'FAIL'
+        report['error'] = traceback.format_exc()
+    report.pop('_height', None)
+    report.pop('_normal', None)
+    path.write_text(json.dumps(report, indent=1, default=str) + '\n')
+
+
+if os.environ.get('S47_NATURE_APPLY') == '1':
+    main()

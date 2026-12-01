@@ -21,4 +21,7 @@ namespace S47Mesas
 	 *  draws with. Made once, the first time it is wanted; then shown, hidden and toned. */
 	void Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInstanceDynamic* RangeMid);
 	void Report(const AS47Web* W, TArray<FString>& Lines);
+	/** NATURE-20261201 (S47Nature): the mesas' component and their own MID once made (null before or without them). */
+	UStaticMeshComponent* Component();
+	UMaterialInstanceDynamic* OwnMid();
 }

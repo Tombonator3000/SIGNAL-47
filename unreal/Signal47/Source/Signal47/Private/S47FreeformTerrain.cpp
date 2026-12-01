@@ -1,6 +1,8 @@
 #include "S47FreeformTerrain.h"
 #include "S47HighwayPower.h"
 #include "S47Mesas.h"
+#include "S47Nature.h"
+#include "S47SlopePlants.h"
 #include "S47Fab1116.h"
 #include "S47GroundEdits.h"
 #include "S47FarmWorld.h"
@@ -514,15 +516,20 @@ namespace S47FreeformTerrain
 			// (the range's own MID, or the owned skin while s47.look.RangeOwned 3 has it on)
 			UMaterialInterface* RangeWant = S47TerrainOwned::RangeSkin(S.Owned.Get());
 			if (!RangeWant) RangeWant = S.RangeMid.Get();
+			// NATURE-20261201 (s47.look.Nature): its copy of the range's graph, toned from the MID above (S47Nature.h)
+			if (UMaterialInterface* Nature = S47Nature::RangeMaterial(W)) RangeWant = Nature;
 			if (UStaticMeshComponent* C = S.Range.C.Get()) if (C->GetMaterial(0) != RangeWant) C->SetMaterial(0, RangeWant);
 			if (UStaticMeshComponent* C = S.Corridor.Get()) if (C->GetMaterial(0) != S.CorridorMid.Get()) C->SetMaterial(0, S.CorridorMid.Get());
 		}
 		// T16-02 / T16-03 (s47.look.RangeOwned, s47.look.FarmGround): built once the land is on, then shown, hidden and toned; no allocation.
 		UStaticMeshComponent* RangeOn = S.Range.C.Get();
-		if (RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get()) RangeOn = nullptr;
+		if (RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get() && !S47Nature::IsNatureMesh(RangeOn->GetStaticMesh())) RangeOn = nullptr;
 		S47TerrainOwned::Reconcile(W, S.Owned, S.bOn, RangeOn, S.RangeMid.Get(), S.Mid.Get());
 		// MESAS-20261201 (s47.look.Mesas): with the range, in its frame, toned as it is (S47Mesas.h)
 		S47Mesas::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));
+		// NATURE-20261201 (s47.look.Nature): after the mesas, which it draws as well
+		S47Nature::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));
+		S47SlopePlants::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));   // SLOPEPLANTS-20261201 (s47.look.SlopePlants): plants on the hills and mesas
 		return S.bOn;
 	}
 	void SitesChanged(AS47Web* Web) { if (Web && IsOn(Web)) HideOldSoil(Web, true); }
@@ -566,5 +573,7 @@ namespace S47FreeformTerrain
 		Lines.Append(S.Notes);
 		S47TerrainOwned::Report(S.Owned.Get(), Lines);
 		S47Mesas::Report(Web, Lines);
+		S47Nature::Report(Web, Lines);
+		S47SlopePlants::Report(Web, Lines);
 	}
 }
