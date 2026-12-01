@@ -379,6 +379,49 @@ FString S47HudGauges::CardLine(const FString& Task, int32 Most)
 	return Joint + Out;
 }
 
+// TOM-1127-14: where and when first
+static TAutoConsoleVariable<int32> CVarNoteWhere(TEXT("s47.ui.NoteWhere"), 1, TEXT("1 (default): a task note for a SARO screen starts with its place and time (AT SARO, RIGHT PC - TONIGHT) and keeps its step whole. 0: the card as before."), ECVF_Default);
+
+// The time is always TONIGHT, also by day (Tom saw it at 16:37): the station work at these screens is the evening shift's (FS47FreeformSession::EveningGated:
+// cards run from the evening to 08:00 and cannot start by day), so it is night work whatever the clock says now.
+bool S47HudGauges::WhereFirst(const FString& Task, FString& OutHead, FString& OutBody)
+{
+	struct FScreen { const TCHAR* Name; const TCHAR* Way; const TCHAR* Place; };
+	static const FScreen Screens[] = {
+		{ TEXT("TRACKING"), TEXT("(right PC)"), TEXT("RIGHT PC") }, { TEXT("RECEIVER"), TEXT("(centre PC)"), TEXT("CENTRE PC") },
+		{ TEXT("OPS"), TEXT("(corner PC)"), TEXT("CORNER PC") }, { TEXT("ARRAY"), TEXT("(left PC)"), TEXT("LEFT PC") },
+		{ TEXT("REEL DECK"), TEXT("(wall table)"), TEXT("REEL DECK") },
+	};
+	const FString T = Task.TrimStartAndEnd();
+	for (const FScreen& S : Screens)
+	{
+		const FString Prefix = FString::Printf(TEXT("%s %s: "), S.Name, S.Way);
+		if (!T.StartsWith(Prefix, ESearchCase::IgnoreCase)) continue;
+		const FString Rest = T.Mid(Prefix.Len()).TrimStartAndEnd();
+		if (Rest.IsEmpty()) return false;
+		OutHead = FString::Printf(TEXT("AT SARO, %s - TONIGHT"), S.Place);
+		OutBody = Rest;
+		return true;
+	}
+	return false;
+}
+
+FString S47HudGauges::CardWhere(const FString& Task, int32 Most)
+{
+	FString Head, Body;
+	if (CVarNoteWhere.GetValueOnAnyThread() == 0 || !WhereFirst(Task, Head, Body)) return CardLine(Task, Most);
+	// the step has the lines under the head to itself: whole if it fits; else ended at its last clause that fits (a full stop
+	// there), else cut at a word and saying so. (Not CardLine: its joins turned "recording; valid" into "recording. valid".)
+	if (Body.Len() <= Most) return Head + TEXT(" // ") + Body;
+	FString Cut = Body.Left(Most);
+	int32 Clause = INDEX_NONE;
+	for (int32 I = Cut.Len() - 1; I >= Most / 3; --I) if (Cut[I] == TEXT(';') || Cut[I] == TEXT(',') || Cut[I] == TEXT('.')) { Clause = I; break; }
+	if (Clause != INDEX_NONE) return Head + TEXT(" // ") + Cut.Left(Clause).TrimEnd() + TEXT(".");
+	int32 Space = INDEX_NONE;
+	if (Cut.FindLastChar(TEXT(' '), Space) && Space > 0) Cut = Cut.Left(Space);
+	return Head + TEXT(" // ") + Cut.TrimEnd() + TEXT("...");
+}
+
 FString S47HudGauges::CardWith(const FString& Line, std::initializer_list<FString> Tails, int32 Most)
 {
 	FString Out = CardLine(Line, Most);
@@ -654,6 +697,40 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 			// TOM-1127-14: the card never ends mid-sentence on "THEN..."
 			const FString Track = CardLine(TEXT("TRACKING (right PC): Find the selected source by ear on the plot, then point the array."));
 			Check(!S47TextFixOn() || (Track.Len() <= CardMost && !Track.Contains(TEXT("THEN..."), ESearchCase::IgnoreCase) && !Track.EndsWith(TEXT(" THEN"), ESearchCase::IgnoreCase)), *(FString(TEXT("the card cuts at a clause, not at 'then': ")) + Track));
+		}
+		{
+			// TOM-1127-14: every screen task starts with its place and its time, and no step is cut mid-word
+			static const TCHAR* Screen[] = {
+				TEXT("TRACKING (right PC): Find the selected source by ear on the plot, then point the array."),
+				TEXT("TRACKING (right PC): POINT THE ARRAY AT 3C 286"),
+				TEXT("RECEIVER (centre PC): Restore the work card tuning to resume recording; valid seconds are retained."),
+				TEXT("OPS (corner PC): Select an observation in DAILY WORK."),
+				TEXT("ARRAY (left PC): Inspect the isolated elements, one dish at a time, until the cause of the stop is found and cleared."),
+				TEXT("REEL DECK (wall table): LOAD THE TAPE AND PRESS PLAY"),
+			};
+			bool bWhere = true, bWhole = true;
+			FString Bad;
+			for (const TCHAR* Each : Screen)
+			{
+				FString H, B;
+				const FString Card = CardWhere(Each);
+				const bool bHas = WhereFirst(Each, H, B) && Card.StartsWith(H + TEXT(" // ")) && H.StartsWith(TEXT("AT SARO, ")) && H.EndsWith(TEXT("TONIGHT")) && H.Len() <= 28;
+				bWhere &= bHas;
+				FString Shown = Card.Mid(bHas ? H.Len() + 4 : 0);
+				bool bThis = true;
+				if (Shown.EndsWith(TEXT("...")))
+				{
+					Shown.LeftChopInline(3);
+					Shown.TrimEndInline();
+					// cut where a word ends: what follows in the step (or the cut's own last character) is not a letter or digit
+					bThis = !Shown.IsEmpty() && B.StartsWith(Shown, ESearchCase::IgnoreCase)
+						&& (Shown.Len() >= B.Len() || !FChar::IsAlnum(B[Shown.Len()]) || !FChar::IsAlnum(Shown[Shown.Len() - 1]));
+				}
+				else bThis = Shown.Equals(B, ESearchCase::IgnoreCase) || Shown.EndsWith(TEXT("."));
+				bWhole &= bThis;
+				if ((!bHas || !bThis) && Bad.IsEmpty()) Bad = FString::Printf(TEXT("%s [head %d, whole %d, step «%s»]"), *Card, bHas ? 1 : 0, bThis ? 1 : 0, *B);
+			}
+			Check(CVarNoteWhere.GetValueOnAnyThread() == 0 || (bWhere && bWhole && CardWhere(TEXT("SERVICE TRUCK: TANK EMPTY.")) == CardLine(TEXT("SERVICE TRUCK: TANK EMPTY."))), *(FString(TEXT("a screen task's note starts with its place and time and is never cut mid-word: ")) + Bad));
 		}
 		Check(CardLine(Tasks[0]) == TEXT("TRACKING // POINT THE ARRAY AT 3C 286") && CardLine(Tasks[1]) == TEXT("RECEIVER // KEEP TUNING. THEN THE ORIGINAL IS AT THE PRINTER")
 			&& CardLine(Tasks[3]).StartsWith(TEXT("SERVICE TRUCK // TANK EMPTY. GET OUT AND USE THE TRUCK")) && CardLine(Tasks[3]).EndsWith(TEXT("..."))

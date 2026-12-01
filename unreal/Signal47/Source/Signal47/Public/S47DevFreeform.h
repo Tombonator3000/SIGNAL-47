@@ -40,7 +40,7 @@ private:
  FS47DevEvents* Menu=nullptr;
  // ---- starting things ----
  // A window of hours: inside it the clock stays where it is, outside it the clock goes forward to From. From<0: as it is.
- struct FStage { double From=-1,To=-1; int32 Day=0; FString Area; TFunction<FVector2D()> Where; double Yaw=0,Pitch=0; bool bStay=false; };
+ struct FStage { double From=-1,To=-1; int32 Day=0; FString Area; TFunction<FVector2D()> Where; double Yaw=0,Pitch=0; bool bStay=false; bool bNeedsDev=false; };
  void Go(const FStage& Stage,TFunction<void()> Then);
  void After(double Seconds,TFunction<void()> Fn);
  void WaitFor(TFunction<bool()> Cond,double Timeout,TFunction<void()> Then,TFunction<void()> Else);
@@ -51,6 +51,9 @@ private:
  FString WhyRefused(const FString& Id) const;
  FS47FreeformSession* Session() const;
  bool DevRun() const;
+ // TOM-1127-20: a line that the Director only runs in a developer run is refused before it moves the player or the clock, and shown locked in F10
+ static bool DevGateRefuses(bool bFix,bool bDevRun,bool bNeedsDev);
+ void AddDev(FS47DevEvents& E,const FString& Group,const FString& Label,const FString& Note,TFunction<void()> Fn);
  void AddDirector(FS47DevEvents& E);
  // ARRAY-WORK-20261120: sabotage, the three faults, the worn branches, the alarm, a burst against the sectors; S47ArrayWorkDev.cpp
  void AddArrayWork(FS47DevEvents& E);
@@ -139,12 +142,12 @@ private:
  void AddPump(FS47DevEvents& E); // SCEN-PUMP-20261122: "Scenarios after the month (J to N)", K the pump at the water (S47PumpDev.cpp)
  // Every event at a place from the list (S47EventPlaces), the one chosen on the menu or the draw's own (Tom, 8 November).
  void AddAnywhere(FS47DevEvents& E);
- void ToPlace(const FString& Id,double Off,double From,double To,TFunction<void()> Then);
+ void ToPlace(const FString& Id,double Off,double From,double To,TFunction<void()> Then,bool bNeedsDev=false);
  // The chosen place if it fits this need, else where the game's own draw puts it from here. Empty: nothing fits.
  FString ChoosePlace(const FS47PlaceNeed& Need) const;
  FString ChosenPlace;
  void GoReyes(const FString& Id,const FString& Say);
- void ToLandPlace(const FString& Id,double Off,double From,double To,TFunction<void(double,double)> Then);
+ void ToLandPlace(const FString& Id,double Off,double From,double To,TFunction<void(double,double)> Then,bool bNeedsDev=false);
  void StartHighway(bool bNorth,bool bFollow,bool bQuiet=false);
  void StartRoomLight();
  void StartDoor(const FString& Place,bool bLight);

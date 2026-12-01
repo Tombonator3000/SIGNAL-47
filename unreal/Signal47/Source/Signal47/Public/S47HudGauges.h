@@ -104,6 +104,10 @@ namespace S47HudGauges
 	constexpr int32 CardMost = 70;
 	SIGNAL47_API FString CardLine(const FString& Task, int32 Most = CardMost);
 	/** CardLine with more said after it (" ARRAY 12 OF 27."), in that order, each only if the line still has room for it. */
+	// TOM-1127-14: a SARO screen's task ("TRACKING (right PC): ...") as the place and time first ("AT SARO, RIGHT PC - TONIGHT") and the step whole
+	// under it. WhereFirst says whether the task has that form; s47.ui.NoteWhere 0 gives CardLine as before.
+	SIGNAL47_API bool WhereFirst(const FString& Task, FString& OutHead, FString& OutBody);
+	SIGNAL47_API FString CardWhere(const FString& Task, int32 Most = CardMost);
 	SIGNAL47_API FString CardWith(const FString& Line, std::initializer_list<FString> Tails, int32 Most = CardMost);
 	/** HUD-D2-20261109: how strong the dark rim under the clock, the day and the battery is, 0 to 1, from the sky's daylight (0 night,
 	 *  1 full day). Faint at night, where the dark sky is backing enough and the HUD looks as Tom chose it; full against a bright sky,

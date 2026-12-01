@@ -501,6 +501,7 @@ public:
  // M7-HUD-20261109: the objective as the HUD's card says it, at most S47HudGauges::CardMost characters: the place and the next thing
  // to do. Objective() stays whole for the pause menu and the notebook.
  FString HudObjective() const;
+ FString HudCard() const; // TOM-1127-14: the HUD note: place and time first for a SARO screen
  // Dr. Ward's letter or her assessment waiting (FS47Predecessor::TaskLine "MAILBOX / ...", "OPS / There is a letter ...", "OPS / Dr.
  // Ward's assessment ..."): the next thing to do once the first shift is done.
  static bool LetterWaits(const FString& Line);
