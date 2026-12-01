@@ -2476,3 +2476,4 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 
 1. desember 11:55 Claude: flettet hive-places (`d089574e8`, ekte sted og jobblekkasje) og samlegrenen batch-look (`5e7ef869c`: arrayvendingen natt 1 synlig, gatelys som SARO, Records-lekkasje, menyen uten SARO-linje). Full gate PASS, selvtest 8844. Ikke pakket.
 1. desember 14:20 Claude: flettet lamps-all2 (`fe1409c79`): SARO-looken på alle gatelys, også motorveien ved SARO og arrayfeltet, 260 m og 24 hoder. Full gate PASS med bildeprøve. Tom vil vente med d235 til mesaene er ferdige.
+1. desember 15:30 Claude: flettet mesaene (`48bbe6c9c`, `s47.look.Mesas`, fire runder med bilder i scratch-bm/mesas-20261201). Full gate PASS, selvtest 8844. Ikke pakket.
