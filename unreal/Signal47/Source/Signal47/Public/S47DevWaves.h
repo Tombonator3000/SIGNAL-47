@@ -303,6 +303,8 @@ public:
  bool Running() const { return Round.Phase!=S47DevWaves::EPhase::Off; }
  // The shooter runs in this game: asked by what must wait (the session's Held, OneAtATime, the Director, the rhythm, the taking, saving).
  static bool On(const US47Main* InM);
+ // PADALL-20261201: the shooter runs in any game (the pad's LB layer stands aside: LB is the flash)
+ static bool AnyOn();
  // -S47DevWaves=auto on the command line: a developer run that starts the shooter by itself with a bot at the trigger, for pictures.
  // D76-MENU (Tom 16 Nov): the title's WAVES (DEV) in this process: the next night started starts the shooter as -S47DevWaves=play
  // would (a person at the keys, no bot), once it is in the player's hands at SARO. False takes the wish back (the title).

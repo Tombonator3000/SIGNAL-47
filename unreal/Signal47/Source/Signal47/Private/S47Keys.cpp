@@ -140,13 +140,17 @@ TArray<FKey, TInlineAllocator<2>> S47Keys::KeysOf(FName Action)
 	const FKey Pad = S47Gamepad::Key(Action);
 	if (Pad.IsValid()) Out.Add(Pad);
 	if (Action == TEXT("notebook")) Out.Add(EKeys::Gamepad_LeftShoulder);
+	// PADALL-20261201: the kit's actions on the pad's LB layer (none with s47.input.PadAll 0)
+	const FKey Layer = S47Gamepad::Chord(Action);
+	if (Layer.IsValid()) Out.Add(Layer);
 	return Out;
 }
 
 bool S47Keys::Is(FName Action, const FKey& K)
 {
 	const TStaticArray<FKey, 2>* S = S47KeysLocal::Slots(Action);
-	return K.IsValid() && ((S && ((*S)[0] == K || (*S)[1] == K)) || S47Gamepad::Key(Action) == K || (Action == TEXT("notebook") && K == EKeys::Gamepad_LeftShoulder));
+	return K.IsValid() && ((S && ((*S)[0] == K || (*S)[1] == K)) || S47Gamepad::Key(Action) == K || (Action == TEXT("notebook") && K == EKeys::Gamepad_LeftShoulder)
+		|| (K.IsGamepadKey() && S47Gamepad::Chord(Action) == K));
 }
 
 bool S47Keys::Down(const APlayerController* PC, FName Action)

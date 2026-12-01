@@ -3,6 +3,7 @@
 #include "S47Json.h"
 #include "S47WeekCase.h"
 class US47Main;
+class FS47CaseEndBeat;
 
 // WEEK3-CASE-20261117 (round 12c, approved by Tom tonight): the week's case run once more, in week three, at the empty post in town.
 // Freeform only. Nothing new to learn: it is the shed's machine (FS47WeekCase::StepState, its phases, its ways out A to E, its save
@@ -123,4 +124,11 @@ private:
  void SayNightCall();
  void Morning();
  void MorningDone();
+ // TOM-1127-02 (s47.case.Endings2): what the case ended with, lying at the place by day after its morning (S47CaseEndBeat.h).
+ TSharedPtr<FS47CaseEndBeat> EndBeat;
+ void StepEndBeat(double Dt);
+ public:
+ // TOM-1127-02 (s47.case.Endings2): the record ways out B to E leave the morning after, as the shed's (empty: none for that way).
+ static FString TraceText(EOutcome O);
+ static FString TraceKey(EOutcome O,int32 Night);
 };

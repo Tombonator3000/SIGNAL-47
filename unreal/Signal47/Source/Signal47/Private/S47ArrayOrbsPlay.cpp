@@ -80,7 +80,9 @@ void FS47FreeformDirector::ArrayOrbsSite(FVector2D& InOutShift,bool& bInOutHome,
 bool FS47FreeformDirector::ArrayOrbsTruck(FVector& OutAt,double& OutShow) const
 {
  OutShow=0;
- if(!bAOrbsVisit||!bAOrbsTruck||Event!=TEXT("dusk_orb")||!M||!M->World||!M->Web||M->Web->Area()!=TEXT("saro"))return false;
+ // TOM-1127-22 (s47.spine.Weeks24b): or night 19's spine visit with the light over the truck, that incident only (SpineVisit)
+ const bool bSpineTruck=bSpineOverTruck&&!SpineIncident.IsEmpty()&&SpineIncident==IncidentId;
+ if(!((bAOrbsVisit&&bAOrbsTruck)||bSpineTruck)||Event!=TEXT("dusk_orb")||!M||!M->World||!M->Web||M->Web->Area()!=TEXT("saro"))return false;
  const FS47Truck* T=M->World->TruckHere();if(!T)return false;
  const double Flee=OrbFleeAge>=0?FMath::Max(0.,OrbFleeAge-.2):-1;
  OutAt=T->Position+FS47ArrayOrbs::TruckOffset(Age)+FVector(0,Flee>=0?FS47DuskOrb::FleeRise(Flee):0.,0);
