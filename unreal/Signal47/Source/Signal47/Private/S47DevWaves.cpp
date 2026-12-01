@@ -980,6 +980,12 @@ FS47DevWaves::~FS47DevWaves()
  Hud.Reset();
 }
 
+bool FS47DevWaves::AnyOn()
+{
+ const FS47DevWaves* W=S47DevWavesLocal::Live();
+ return W&&W->Running();
+}
+
 bool FS47DevWaves::On(const US47Main* InM)
 {
  const FS47DevWaves* W=S47DevWavesLocal::Live();

@@ -27,7 +27,6 @@ namespace S47Gamepad
  SIGNAL47_API FKey Chord(FName Action);          // Invalid without PadAll or for an action not on the layer
  SIGNAL47_API FKey ChordOf(const FKey& Button);  // the layer's key for a button held with LB (Invalid: not on the layer)
  SIGNAL47_API FName ChordAction(const FKey& Button);
- SIGNAL47_API void HoldChords();                 // this frame and the next LB is LB alone (INVASION: its flash)
  // Panels: -1 or +1 for the D-pad's left/right and LB/RB (a page back or on), 0 otherwise or without PadAll.
  SIGNAL47_API int32 PageStep(const FKey& K);
  // The pad's words when a controller is in use (and PadAll), else the keyboard's.
@@ -35,7 +34,8 @@ namespace S47Gamepad
  // The pad's right-stick pointer, put on a point (screen pixels): the case board's pin-to-pin jump. False without a pad pointer.
  SIGNAL47_API bool PointerTo(const FVector2D& Screen);
  SIGNAL47_API FVector2D PointerAt();
- // The next point after From in reading order (rows of 40 px, then left to right), Dir +1 or -1; INDEX_NONE for none.
- SIGNAL47_API int32 NextPoint(const TArray<FVector2D>& Points, const FVector2D& From, int32 Dir);
+ // The next point in reading order (rows of 40 px, then left to right), Dir +1 or -1; INDEX_NONE for none. From Current (an
+ // index into Points) when it is one, so that points close together still take their turn; else the first one past From.
+ SIGNAL47_API int32 NextPoint(const TArray<FVector2D>& Points, const FVector2D& From, int32 Dir, int32 Current = INDEX_NONE);
  SIGNAL47_API bool SelfTest(TArray<FString>& Out);
 }

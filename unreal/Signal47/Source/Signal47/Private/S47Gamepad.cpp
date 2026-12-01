@@ -1,5 +1,6 @@
 #include "S47Gamepad.h"
 #include "S47Startup.h"
+#include "S47DevWaves.h"
 #include "Misc/CommandLine.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -16,8 +17,8 @@ namespace
  // PADALL-20261201 (Kontakt og gamepad, ALDERETE-GAMEPAD-20261129): the whole game with the pad. 0 is exactly the pad as it was.
  TAutoConsoleVariable<int32> CvPadAll(TEXT("s47.input.PadAll"),1,
   TEXT("PADALL-20261201: the rest of the game with a controller: LB held with A/B/X/Y/D-pad for the kit (tape, sample, throw, walkie channel, counter, walkie in the truck), LB alone on release for the notebook, pages turned with the D-pad and LB/RB, the case board's pin-to-pin jump on the stick clicks, pad hints (1). 0: the pad as before."));
- uint64 GHoldChordsFrame=0;
- bool ChordsOn(){return CvPadAll.GetValueOnGameThread()!=0&&!(GHoldChordsFrame&&GFrameCounter<=GHoldChordsFrame+2);}
+ // (INVASION's LB is its flash, on the press: asked of INVASION itself at every button, not timed by its tick)
+ bool ChordsOn(){return CvPadAll.GetValueOnGameThread()!=0&&!FS47DevWaves::AnyOn();}
  // The kit layer: a key of its own for each button held with LB (registered once as a gamepad key, so the HUD's
  // action loop, S47Keys::Down/Pressed and the play log treat it as any pad key).
  struct FChordDef { FName Action; FKey Button; FKey Key; const TCHAR* Shown; };
@@ -97,6 +98,8 @@ namespace
    ChordOwned.Reset(); bChordUsed=bLBArmed=false;
    WaitLeft=WaitRight=WaitLT=WaitRT=false;
   }
+  // PADALL-20261201: a menu opened or closed during an LB hold: that hold opens no notebook on its release
+  void MenuChanged(){bLBArmed=false;}
   void SyncMenu(FSlateApplication& App)
   {
    if (bUi==Menu())return;
@@ -105,6 +108,7 @@ namespace
     Suppressed=Held; WaitLeft=!S47Gamepad::DeadZone(Left).IsNearlyZero(); WaitRight=!S47Gamepad::DeadZone(Right).IsNearlyZero();
     WaitLT=LT>.1;WaitRT=RT>.1;
    }
+   MenuChanged();
    CancelPointer(App); ReleaseUiKeys(App); bUi=Menu(); bPointer=false; bHavePointer=false; Pending.Reset(); Edges.Reset();
   }
   bool Adopt(const FInputEvent& E,bool Significant)
@@ -120,7 +124,7 @@ namespace
   void Button(FKey K,bool IsDown,bool Repeat=false)
   {
    if(!IsDown)
-    if(const FKey* Layer=ChordOwned.Find(K)) {Held.Remove(*Layer);Held.Remove(K);Suppressed.Remove(K);ChordOwned.Remove(K);return;}
+    if(const FKey* Layer=ChordOwned.Find(K)) {Held.Remove(*Layer);Suppressed.Remove(*Layer);Held.Remove(K);Suppressed.Remove(K);ChordOwned.Remove(K);return;}
    if(ChordsOn())
    {
     const bool bFree=!Menu()&&!S47Startup::Blocking();
@@ -139,6 +143,8 @@ namespace
      }
      return;
     }
+    // any other button, trigger or stick click with LB held makes LB a modifier: no notebook on its release
+    if(IsDown&&Held.Contains(EKeys::Gamepad_LeftShoulder))bChordUsed=true;
     if(IsDown&&!Repeat&&bFree&&Held.Contains(EKeys::Gamepad_LeftShoulder)&&!Held.Contains(K)&&!Suppressed.Contains(K))
     {
      const FKey Layer=S47Gamepad::ChordOf(K);
@@ -349,7 +355,6 @@ FKey S47Gamepad::Chord(FName A)
 }
 FKey S47Gamepad::ChordOf(const FKey& B){for(const FChordDef& D:ChordDefs())if(D.Button==B)return D.Key;return EKeys::Invalid;}
 FName S47Gamepad::ChordAction(const FKey& B){for(const FChordDef& D:ChordDefs())if(D.Button==B)return D.Action;return NAME_None;}
-void S47Gamepad::HoldChords(){GHoldChordsFrame=GFrameCounter;}
 int32 S47Gamepad::PageStep(const FKey& K)
 {
  if(!PadAll())return 0;
@@ -364,14 +369,19 @@ bool S47Gamepad::PointerTo(const FVector2D& At)
  FSlateApplication& App=FSlateApplication::Get();Pad->MovePointer(App,At,Pad->PointerAt(App));return true;
 }
 FVector2D S47Gamepad::PointerAt(){return Pad.IsValid()&&FSlateApplication::IsInitialized()?Pad->PointerAt(FSlateApplication::Get()):FVector2D::ZeroVector;}
-int32 S47Gamepad::NextPoint(const TArray<FVector2D>& Points,const FVector2D& From,int32 Dir)
+int32 S47Gamepad::NextPoint(const TArray<FVector2D>& Points,const FVector2D& From,int32 Dir,int32 Current)
 {
  const int32 N=Points.Num();if(!N)return INDEX_NONE;
- const auto Before=[](const FVector2D& P,const FVector2D& Q){const double Rp=FMath::FloorToDouble(P.Y/40),Rq=FMath::FloorToDouble(Q.Y/40);return Rp!=Rq?Rp<Rq:P.X<Q.X;};
+ const auto Before=[](const FVector2D& P,const FVector2D& Q){const double Rp=FMath::FloorToDouble(P.Y/40),Rq=FMath::FloorToDouble(Q.Y/40);return Rp!=Rq?Rp<Rq:P.X!=Q.X?P.X<Q.X:P.Y<Q.Y;};
  TArray<int32> Order;Order.Reserve(N);for(int32 I=0;I<N;++I)Order.Add(I);
+ // (ties keep their index order, so two pins on one spot still take turns)
  Order.StableSort([&Points,&Before](int32 L,int32 R){return Before(Points[L],Points[R]);});
  const int32 Step=Dir<0?-1:1;
- for(int32 I=0;I<N;++I)if(FVector2D::Distance(Points[Order[I]],From)<=12)return Order[((I+Step)%N+N)%N];
+ if(Points.IsValidIndex(Current))
+ {
+  const int32 At=Order.IndexOfByKey(Current);
+  return Order[((At+Step)%N+N)%N];
+ }
  if(Step>0){for(int32 I=0;I<N;++I)if(Before(From,Points[Order[I]]))return Order[I];return Order[0];}
  for(int32 I=N-1;I>=0;--I)if(Before(Points[Order[I]],From))return Order[I];
  return Order[N-1];
@@ -445,9 +455,15 @@ bool S47Gamepad::SelfTest(TArray<FString>& Out)
     TEXT("PadAll: D-pad left/right and LB/RB turn pages, nothing else does"));
   }
   const TArray<FVector2D> Pins={FVector2D(300,110),FVector2D(40,100),FVector2D(500,20),FVector2D(80,300)};
-  const bool bOrder=NextPoint(Pins,FVector2D(-1,-1),1)==2&&NextPoint(Pins,FVector2D(500,20),1)==1&&NextPoint(Pins,FVector2D(40,100),1)==0&&NextPoint(Pins,FVector2D(300,110),1)==3
-   &&NextPoint(Pins,FVector2D(80,300),1)==2&&NextPoint(Pins,FVector2D(500,20),-1)==3&&NextPoint(Pins,FVector2D(200,105),1)==0&&NextPoint({},FVector2D::ZeroVector,1)==INDEX_NONE;
+  const bool bOrder=NextPoint(Pins,FVector2D(-1,-1),1)==2&&NextPoint(Pins,FVector2D::ZeroVector,1,2)==1&&NextPoint(Pins,FVector2D::ZeroVector,1,1)==0&&NextPoint(Pins,FVector2D::ZeroVector,1,0)==3
+   &&NextPoint(Pins,FVector2D::ZeroVector,1,3)==2&&NextPoint(Pins,FVector2D::ZeroVector,-1,2)==3&&NextPoint(Pins,FVector2D(200,105),1)==0&&NextPoint(Pins,FVector2D(200,105),-1)==1
+   &&NextPoint({},FVector2D::ZeroVector,1)==INDEX_NONE;
   Check(bOrder,TEXT("the pin jump goes in reading order, wraps both ways and starts after the pointer"));
+  // two pins 5 px apart (and two on one spot) each take their turn: the jump goes by index, not by distance to the pointer
+  const TArray<FVector2D> Close={FVector2D(100,100),FVector2D(105,100),FVector2D(105,100),FVector2D(300,100)};
+  int32 Cur=NextPoint(Close,FVector2D(-1,-1),1);TArray<int32> Visited;
+  for(int32 I=0;I<5;++I){Visited.Add(Cur);Cur=NextPoint(Close,Close[Cur],1,Cur);}
+  Check(Visited==TArray<int32>({0,1,2,3,0}),TEXT("pins close together do not trap the pin jump"));
  }
  // PADALL-20261201: the layer's press and release, on the live pad state (in play only: a menu holds the pad keys)
  if(Pad.IsValid()&&PadAll()&&ChordsOn()&&!Pad->Menu()&&!S47Startup::Blocking())
@@ -471,6 +487,22 @@ bool S47Gamepad::SelfTest(TArray<FString>& Out)
   Check(bTap,TEXT("LB alone opens the notebook on release, not on press"));
   Check(bHold&&bLet,TEXT("LB+X stays the throw's key while X is held, even after LB is let go"));
   Check(bReset,TEXT("focus loss and disconnect clear the layer"));
+  // a pair held while a menu came and went (SyncMenu suppresses all held keys): letting go frees the pair's key as well
+  P.Clear(FSlateApplication::Get());
+  P.Button(LB,true);P.Button(Y,true);P.MenuChanged();P.Suppressed=P.Held;P.Button(Y,false);P.Button(LB,false);
+  const bool bFreed=P.Suppressed.IsEmpty()&&!P.Pending.Contains(LB);
+  P.Pending.Reset();P.Button(LB,true);P.Button(Y,true);
+  const bool bAgain=P.Pending.Contains(ChordOf(Y))&&P.Held.Contains(ChordOf(Y))&&!P.Suppressed.Contains(ChordOf(Y));
+  P.Button(Y,false);P.Button(LB,false);
+  Check(bFreed&&bAgain,TEXT("a pair held across a menu is whole again on the next press; that LB opens no notebook"));
+  // LB with a button off the layer (RB, D-pad side, a trigger, a stick click) is still a modifier: no notebook on release
+  bool bModifier=true;
+  for(const FKey& Other:{EKeys::Gamepad_RightShoulder,EKeys::Gamepad_DPad_Left,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_RightThumbstick})
+  {
+   P.Pending.Reset();P.Button(LB,true);P.Button(Other,true);P.Button(Other,false);P.Button(LB,false);
+   bModifier&=!P.Pending.Contains(LB);
+  }
+  Check(bModifier,TEXT("LB with RB, the D-pad, a trigger or a stick click opens no notebook"));
   P.Clear(FSlateApplication::Get());
  }
  else Out.Add(TEXT("skip xbox LB layer press and release: no pad, PadAll 0 or a menu holds the pad keys"));

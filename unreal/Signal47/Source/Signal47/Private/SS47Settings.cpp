@@ -384,7 +384,13 @@ void SS47Settings::BuildRows()
 		AddPad(TEXT("Radio"), TEXT("D-PAD DOWN"), TEXT("Change the radio station, including in the truck."));
 		AddPad(TEXT("Map"), TEXT("D-PAD LEFT"), TEXT("Open the notebook's map."));
 		AddPad(TEXT("Describe"), TEXT("D-PAD RIGHT"), TEXT("Repeat the description of what you are looking at when spoken descriptions are enabled."));
-		AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View is the small two-squares button."));
+		// PADALL-20261201 (s47.input.PadAll): LB held is the kit layer, so the notebook opens when LB is let go
+		if (S47Gamepad::PadAll())
+		{
+			AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View opens it at once; LB opens it when you let go, as LB held is the kit. View is the small two-squares button."));
+			AddPad(TEXT("Kit (LB held)"), TEXT("LB + A/B/X/Y"), TEXT("Hold LB: A starts or stops the field recorder, B takes a sample, X throws (hold) or sets down, Y turns the walkie channel, D-pad Up the Geiger counter, D-pad Down talks on the walkie (in the truck too)."));
+		}
+		else AddPad(TEXT("Notebook"), TEXT("LB / VIEW"), TEXT("Open or close the notebook. View is the small two-squares button."));
 		AddPad(TEXT("Case board"), TEXT("RB"), TEXT("Open the case board."));
 		AddPad(TEXT("Pause"), TEXT("MENU"), TEXT("Pause or resume the night. Menu is the small button with three horizontal lines."));
 		AddPad(TEXT("Menus and panels"), TEXT("D-PAD / A / B"), TEXT("D-pad or left stick selects; A confirms; B goes back. LB and RB turn tabs. On complex panels, move the right stick for a pointer and use A to click or hold A to drag. D-pad or left stick returns to selection navigation."));

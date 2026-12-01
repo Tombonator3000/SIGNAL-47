@@ -529,7 +529,7 @@ namespace
 				{ TEXT("D-pad Up / Down"), TEXT("Flashlight / the walkie: call Dale, or answer him. In the truck, Down is the radio.") },
 				{ TEXT("RS click"), TEXT("Keep low, or stand up again.") },
 				{ TEXT("D-pad Left / Right"), TEXT("Map / spoken description.") },
-				{ TEXT("LB / View"), TEXT("The notebook (View: the two-squares button).") },
+				{ TEXT("LB / View"), S47Gamepad::PadAll() ? TEXT("The notebook (View: the two-squares button, at once; LB: when you let go).") : TEXT("The notebook (View: the two-squares button).") },
 				{ TEXT("RB / Menu"), TEXT("The case board / pause, settings, save and load.") } } },
 			{ TEXT("In the truck"), {
 				{ TEXT("LS / RS"), TEXT("Steer / look around the cab.") },
@@ -549,10 +549,11 @@ namespace
 				{ TEXT("LB + X"), TEXT("Hold to throw what you carry; tap to set it down or pocket a stone.") },
 				{ TEXT("LB + Y"), TEXT("Walkie channel: 1 Dale, 2 service band, 3 nobody.") },
 				{ TEXT("LB + D-pad Up / Down"), TEXT("Geiger counter / talk on the walkie, in the truck too.") },
-				{ TEXT("LB alone"), TEXT("The notebook, when you let go.") } } });
+				{ TEXT("LB alone"), TEXT("The notebook, when you let go of LB (no longer on the press). View opens it at once.") } } });
 			PadPage.Groups.Add({ TEXT("Papers and the case board"), {
 				{ TEXT("D-pad Left / Right, LB / RB"), TEXT("Turn a page back / on.") },
-				{ TEXT("RS / LS click"), TEXT("Case board: the pointer to the next / previous pin.") } } });
+				{ TEXT("RS / LS click"), TEXT("Case board: the pointer to the next / previous pin.") },
+				{ TEXT("X held + D-pad"), TEXT("On a slider or knob: ten steps at a time.") } } });
 		}
 		return PadPage;
 		}

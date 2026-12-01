@@ -251,6 +251,7 @@ struct FS47BoardImpl
 	TMap<int32, FVector2D> Ptrs;
 	struct FPinch { double D0 = 1, S0 = 1; FVector2D Mid = FVector2D::ZeroVector; };
 	TOptional<FPinch> Pinch;
+	FString PadPin; // PADALL-20261201: the pin the pad's stick click last put the pointer on (a fresh board starts without one)
 
 	TArray<FS47BoardRegion> Regions() const { return O.Regions ? O.Regions() : TArray<FS47BoardRegion>(); }
 	TOptional<FS47BoardRegion> RegionOf(const FString& Id) const
@@ -1824,12 +1825,17 @@ FReply SS47Board::OnKeyDown(const FGeometry&, const FKeyEvent& E)
 	{
 		if (E.IsRepeat()) return FReply::Handled();
 		TArray<FVector2D> Points;
+		TArray<FString> PinIds;
 		for (const TSharedPtr<FS47BoardImpl::FBox>& Card : P->Boxes)
 			if (Card) for (const FS47BoardImpl::FPin& Pin : Card->Pins)
-				if (const TOptional<FVector2D> Screen = PinScreenPoint(Pin.Id)) Points.AddUnique(*Screen);
-		const int32 Next = S47Gamepad::NextPoint(Points, S47Gamepad::PointerAt(), E.GetKey() == EKeys::Gamepad_RightThumbstick ? 1 : -1);
-		if (Next == INDEX_NONE) Say(TEXT("No pin in view. X shows the whole board."));
-		else S47Gamepad::PointerTo(Points[Next]);
+				if (!PinIds.Contains(Pin.Id)) if (const TOptional<FVector2D> Screen = PinScreenPoint(Pin.Id)) { PinIds.Add(Pin.Id); Points.Add(*Screen); }
+		// by the pin last jumped to while the pointer still rests on it (pins close together each take their turn), else from the pointer
+		const FVector2D Pointer = S47Gamepad::PointerAt();
+		int32 Current = PinIds.IndexOfByKey(P->PadPin);
+		if (Current != INDEX_NONE && FVector2D::Distance(Points[Current], Pointer) > 1.5) Current = INDEX_NONE;
+		const int32 Next = S47Gamepad::NextPoint(Points, Pointer, E.GetKey() == EKeys::Gamepad_RightThumbstick ? 1 : -1, Current);
+		if (Next == INDEX_NONE) { P->PadPin.Reset(); Say(TEXT("No pin in view. X shows the whole board.")); }
+		else if (S47Gamepad::PointerTo(Points[Next])) P->PadPin = PinIds[Next];
 		return FReply::Handled();
 	}
 	return FReply::Unhandled();

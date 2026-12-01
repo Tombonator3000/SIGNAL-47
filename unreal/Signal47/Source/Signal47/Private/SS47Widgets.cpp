@@ -927,7 +927,8 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 			using EHint = S47Feedback::EHint;
 			for (const EHint H : Shown) switch (H)
 			{
-			case EHint::Notebook: Add(S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("NOTEBOOK")); break;
+			// PADALL-20261201: LB is the kit layer while held; the notebook opens when it is let go (View at once)
+			case EHint::Notebook: Add(S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() ? FString(TEXT("VIEW / LB (LET GO)")) : S47Keys::Label(TEXT("notebook")).ToUpper(), TEXT("NOTEBOOK")); break;
 			// D46-20261110: Freeform has no pinboard (CASE BOARD is the OPS screen there): B is Story's case board only (Hints says so)
 			case EHint::Board: Add(S47Keys::Label(TEXT("board")).ToUpper(), TEXT("CASE BOARD")); break;
 			case EHint::Light: Add(S47Keys::Label(TEXT("light")).ToUpper(), TEXT("FLASHLIGHT")); break;
