@@ -44,6 +44,19 @@ def git_add_targets(cmd):
             yield m.group(1), args
 
 
+def gate_running():
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            argv = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0")
+        except OSError:
+            continue
+        if any(a.endswith(b"gate.py") for a in argv) and b"merge" in argv and b"--dry" not in argv:
+            return True
+    return False
+
+
 def check_bash(cmd, cwd):
     if re.search(r"\b(until|while)\b", cmd):
         for pat in re.findall(r"pgrep\s+-[a-zA-Z]*f[a-zA-Z]*\s+(\"[^\"]*\"|'[^']*'|\S+)", cmd):
@@ -62,6 +75,42 @@ def check_bash(cmd, cwd):
         if (real == MAIN or real.startswith(MAIN + "/")) and "claude/freeform-20261112" not in m.group(3):
             deny("never check out or switch branches in the main copy (26 Nov a reviewer left it detached and the delivery refused); "
                  "read other branches with `git show <ref>:<path>` / `git diff`, or use a worktree.")
+    # GATE-BUSY (1 Dec 2026): a commit, merge or reset in the main copy while the merge gate runs makes it refuse
+    # («NEKTET: hovedkopien er ikke ren») or corrupts its reset; wait for the gate to end.
+    if re.search(r"\bgit\s+(?:-C\s+\S+\s+)?(commit|merge|reset|rebase|cherry-pick|stash)\b", cmd) and not re.search(r"merge-base|gate\.py", cmd):
+        m2 = re.search(r"\bgit\s+-C\s+(\S+)", cmd)
+        where = os.path.expanduser(m2.group(1) if m2 else (cds[-1] if cds else cwd) or "")
+        try:
+            real = os.path.realpath(where) if where else ""
+        except OSError:
+            real = ""
+        if (real == MAIN or real.startswith(MAIN + "/")) and gate_running():
+            deny("the merge gate is running on the main copy; no commit/merge/reset there until it ends (it would refuse or reset over it). "
+                 "Wait on its PID, or work in a worktree.")
+    for m4 in re.finditer(r"\bgit\s+(?:-C\s+(\S+)\s+)?(checkout|switch|restore|stash|pull)\b|\bgit\s+(?:-C\s+(\S+)\s+)?reset\s+--hard\b", cmd):
+        where = os.path.expanduser(m4.group(1) or m4.group(3) or (cds[-1] if cds else cwd) or "")
+        real = os.path.realpath(where) if where else ""
+        if real == MAIN or real.startswith(MAIN + "/"):
+            continue
+        content = os.path.join(real, "unreal/Signal47/Content")
+        try:
+            links = [e for e in os.listdir(content) if os.path.islink(os.path.join(content, e))]
+        except OSError:
+            links = []
+        if links:
+            deny(f"this git command rewrites files in a worktree whose Content has {len(links)} symlinks into the main copy; it could write "
+                 "through them into the main copy. Run Tools/worktree/engine-setup.sh <wt> --down first, then set up again.")
+    # SPARSE-LINKS (1 Dec 2026): `git sparse-checkout` in a worktree with Content symlinks deleted the main copy's Content (20 Nov).
+    for m3 in re.finditer(r"\bgit\s+(?:-C\s+(\S+)\s+)?sparse-checkout\s+(\w+)", cmd):
+        where = os.path.expanduser(m3.group(1) or (cds[-1] if cds else cwd) or "")
+        content = os.path.join(where, "unreal/Signal47/Content")
+        try:
+            links = [e for e in os.listdir(content) if os.path.islink(os.path.join(content, e))]
+        except OSError:
+            links = []
+        if links and m3.group(2) != "list":
+            deny(f"`git sparse-checkout {m3.group(2)}` in a worktree with {len(links)} Content symlinks would delete the main copy's Content "
+                 "(20 Nov incident). Run Tools/worktree/engine-setup.sh <wt> --down first.")
     for c_dir, args in git_add_targets(cmd):
         where = c_dir or (cds[-1] if cds else cwd)
         where = os.path.expanduser(where or "")
