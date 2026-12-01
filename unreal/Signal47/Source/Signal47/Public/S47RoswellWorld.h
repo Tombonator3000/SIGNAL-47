@@ -111,6 +111,13 @@ private:
  // why MoveAllowed's 0.2 m steps from From to To would find no floor or sole support (nullptr: supported; its sweep aside)
  bool ByDoor(const FVector& A, const FVector& B) const;
  void ReadDoorRects() const;
+ // PLAY-1127-D (s47.alien.DoorThresholds): a walk zone of the area that a building's own code made as a doorway's threshold (S47SaroToilet's
+ // saroToilet:threshold, S47Office's office:thresholdZone; no door of the web, so DoorStates never had them) is a doorway's walk zone too
+public:
+ static bool CodeThreshold(const FString& ZoneId);
+ /** Its way through: along x when the zone is at least as long in x as in z (as ReadDoorRects reads a web door's zones). */
+ static bool ThresholdAlongX(double MinX, double MaxX, double MinZ, double MaxZ) { return MaxX - MinX >= MaxZ - MinZ; }
+private:
  bool DoorZoneAt(const FVector& P, double Pad = 0., bool* bAlongX = nullptr) const; // (P within Pad of a doorway's walk zone; its way through)
  FCollisionQueryParams FloorQuery() const; // (Support's query: the group's ignores and the annex's three look boxes)
  mutable uint64 DoorRectFrame = 0;

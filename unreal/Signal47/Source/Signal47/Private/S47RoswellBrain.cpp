@@ -5,6 +5,8 @@
 #include "S47Stare.h"
 #include "S47VisitShape.h"
 #include "S47AlienSense.h"
+#include "S47RoswellWorld.h"
+#include "S47SaroToilet.h"
 
 namespace
 {
@@ -1397,6 +1399,13 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
    Off.Path.Num()==2 && Off.DoorReplans==0 && Waiting.RepathAt<=Waiting.Age && Waiting.DoorReplans==1,
    TEXT("PLAY-31-19: a door shut across its route makes it ask again at once (not one beside the route, nothing switched off); a door opened makes one waiting for a route ask now"));
  }
+ // PLAY-1127-D (s47.alien.DoorThresholds): the restroom's and the office's code-built thresholds are doorways for the floor rules, the
+ // web's own door zones and the rooms are not taken twice; the restroom's way through is along x (the corridor to the room), 0.92 m wide
+ Check(FS47RoswellWorld::CodeThreshold(TEXT("saroToilet:threshold")) && FS47RoswellWorld::CodeThreshold(TEXT("office:thresholdZone")) &&
+  !FS47RoswellWorld::CodeThreshold(TEXT("saroToilet:room")) && !FS47RoswellWorld::CodeThreshold(TEXT("southDoor")) && !FS47RoswellWorld::CodeThreshold(TEXT("")) &&
+  FS47RoswellWorld::ThresholdAlongX(1.20,2.90,S47SaroToilet::DoorZ0+.02,S47SaroToilet::DoorZ1-.02) && !FS47RoswellWorld::ThresholdAlongX(-.08,1.,5.70,7.50) &&
+  S47SaroToilet::WallX1-S47SaroToilet::WallX0<=.40 && S47SaroToilet::DoorZ1-S47SaroToilet::DoorZ0-.04>=2*FS47RoswellWorld::Radius+.3,
+  TEXT("PLAY-1127-D: the restroom's and the office's thresholds are doorways to the floor rules, its wall within the threshold gap, its opening wide enough for a body"));
  bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;
 }

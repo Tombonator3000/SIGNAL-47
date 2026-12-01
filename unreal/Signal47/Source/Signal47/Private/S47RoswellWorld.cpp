@@ -78,6 +78,11 @@ namespace
   TEXT("along the way through, the floor on both sides at one height, is floor (the exit's threshold has none by its jamb, a body's sole ")
   TEXT("edge over it) (1); or the half-metre points only and every straight run joined, so a way the body then refused was ")
   TEXT("offered (0, as before)."));
+ TAutoConsoleVariable<int32> CVarDoorThresholds(TEXT("s47.alien.DoorThresholds"),1,
+  TEXT("PLAY-1127-D (the log: SARO's restroom never on a Roswell body's way): the doorways' walk zones the doorway rules read (the floor on a ")
+  TEXT("seam, a threshold gap no wider than 0.4 m, the body's own 0.2 m steps by a doorway) are the web's doors' and also the thresholds a ")
+  TEXT("building's own code makes (saroToilet:threshold, office:thresholdZone), whose wall is as thick as the exit's (1); or the web's ")
+  TEXT("doors' only, so the restroom's and the office's thresholds had none of those rules (0, as before)."));
  constexpr double DoorGapM = .40; // (the widest threshold gap Support bridges, along a doorway's way through: the floor found at
                                  // most this far apart in all, both sides together, at 5 cm steps)
  constexpr int32 DoorJoinTries = 3; // (StepsWhy calls a straight run's join may spend before it keeps the next point as it stands)
@@ -634,6 +639,16 @@ void FS47RoswellWorld::ReadDoorRects() const
    const bool bAlongX = Box.bIsValid && Box.GetSize().X >= Box.GetSize().Y;
    for (const FS47Rect& R : Zones) { DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); DoorRectAlongX.Add(bAlongX ? 1 : 0); }
   }
+ // PLAY-1127-D (s47.alien.DoorThresholds): and the thresholds a building's code made (on or off, as the web's doors' zones)
+ if (CVarDoorThresholds.GetValueOnGameThread() != 0)
+  for (const FS47Rect& R : M->Web->Zones())
+   if (CodeThreshold(R.Id)) { DoorRects.Add(FVector4(R.MinX, R.MaxX, R.MinZ, R.MaxZ)); DoorRectAlongX.Add(ThresholdAlongX(R.MinX, R.MaxX, R.MinZ, R.MaxZ) ? 1 : 0); }
+}
+
+bool FS47RoswellWorld::CodeThreshold(const FString& ZoneId)
+{
+ // (the web's doors' zones are named for the door, "southDoor", or not at all; a building's own threshold says so in its id)
+ return !ZoneId.IsEmpty() && ZoneId.Contains(TEXT("threshold"), ESearchCase::IgnoreCase);
 }
 
 bool FS47RoswellWorld::DoorZoneAt(const FVector& P, double Pad, bool* bAlongX) const

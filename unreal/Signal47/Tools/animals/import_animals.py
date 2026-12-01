@@ -8,9 +8,16 @@ them to their size, so nothing here is changed but the names:
   /Game/Free/Animals/<Animal>/A_<Animal>_<Clip>       Walk, Gallop, Idle, Idle2, HeadLow, Eating, Attack
 
 Reads back what it made: the mesh, its bones the game turns by (Head, Body, Tail1), its size, and each clip's length.
+
+PLAY-1127-D (S47_ANIMALS_BAKE_NODES, 1 by default): each glTF is first baked by Scripts/glb_skin_bake.py into a copy where the
+armature and the skinned mesh node have no transform (the armature's goes into the joints, the inverse bind matrices and the
+vertices; what glTF draws is the same). The files as they are carry the same rotation and scale 100 on both nodes; Interchange put
+the mesh node's on the vertices and not on the skeleton, and S47Animals refused both rigs ("different frames", the dog only heard,
+the coyote the boxes). 0: the files as they are (as before). The copies go to S47_ANIMALS_BAKED (default ~/.cache/signal47/animals-baked).
 """
 import os
 import re
+import sys
 
 import unreal
 
@@ -71,6 +78,25 @@ def clip_key(asset_name):
     return None, False
 
 
+def baked(name, src):
+    """PLAY-1127-D: the source with its node transforms baked in (S47_ANIMALS_BAKE_NODES 1), else the source as it is."""
+    if os.environ.get('S47_ANIMALS_BAKE_NODES', '1') == '0':
+        log('%s imported as it is (S47_ANIMALS_BAKE_NODES 0)' % name)
+        return src
+    sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', '..', 'Scripts')))
+    import glb_skin_bake
+    out_dir = os.environ.get('S47_ANIMALS_BAKED') or os.path.expanduser('~/.cache/signal47/animals-baked')
+    os.makedirs(out_dir, exist_ok=True)
+    dst = os.path.join(out_dir, os.path.basename(src))
+    for line in glb_skin_bake.bake_file(src, dst):
+        log('%s bake: %s' % (name, line))
+    gltf, binary = glb_skin_bake.read_glb(dst)
+    tall, paws, head = glb_skin_bake.simulate_import(gltf, binary)
+    require('%s baked: mesh and skeleton in one frame' % name, glb_skin_bake.frames_agree(paws, head),
+            'paws %.0f %% and head %.0f %% up the mesh' % (paws * 100, head * 100))
+    return dst
+
+
 def import_one(animal):
     name = animal['name']
     folder = '%s/%s' % (DEST, name)
@@ -78,6 +104,7 @@ def import_one(animal):
     require('%s source there' % name, os.path.isfile(src), src)
     if not os.path.isfile(src):
         return
+    src = baked(name, src)
     if E.does_directory_exist(folder):
         E.delete_directory(folder)
     assets, gltf = pipelines(name)
