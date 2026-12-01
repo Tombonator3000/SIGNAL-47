@@ -807,13 +807,20 @@ namespace S47SaroHeroLocal
 	// the title camera is not the walker (the look read the walker's eye, left at the spawn inside the operations room: no lit window,
 	// no annex light, the glows turned to a point indoors); past 260 m the walls gave back the block skin and the glows and the lit
 	// window went; and in the road's area (past SARO's ground on the highway) the station is not drawn at all. With s47.look.SaroFar 1:
-	// the eye is the view's own camera while that is not the walker; the walls keep the block skin in SARO's area and the highway's
+	// the eye is the view's own camera while that is not the walker; the walls keep the block skin in SARO's area
 	// (no search of the world's meshes at each 260 m crossing); and out to FarReach the yard heads' lens glare (one soft card a head)
 	// and the lit window (the pane and one soft glow) are drawn where the near look is not, in the road's area at the station's own
 	// place there. No light, no fog volume, nothing that casts or is cast on. 0: all as before.
 	TAutoConsoleVariable<int32> CvFar(TEXT("s47.look.SaroFar"), 1,
-		TEXT("SARO-FAR-20261201 (Tom 27 Nov, TOM-1127-08: SARO the same from the highway and in the start menu as up close): 1 the hero look reads the view's own camera when that is not the walker (the title camera), the walls keep their block skin in SARO's and the highway's areas, and from 260 m out to FarReach (2 km) the yard heads' lens glare and the lit window are drawn, from the road's area too, where the station is not; 0 exactly as before."));
+		TEXT("SARO-FAR-20261201 (Tom 27 Nov, TOM-1127-08: SARO the same from the highway and in the start menu as up close): 1 the hero look reads the view's own camera when that is not the walker (the title camera), the walls keep their block skin in SARO's area, and from 260 m out to FarReach (2 km) the yard heads' lens glare and the lit window are drawn, from the road's area too, where the station is not; 0 exactly as before."));
 	bool FarWanted() { return CvFar.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
+	// (review: Three's ground plane is X and Z, Y is up; FVector::Dist2D on Three vectors measured across and up, not south)
+	double DistXZ(const FVector& A, const FVector& B) { return FVector2D(A.X - B.X, A.Z - B.Z).Size(); }
+	TAutoConsoleVariable<int32> CvNearXZ(TEXT("s47.look.SaroNearXZ"), 1,
+		TEXT("SARO-FAR-20261201 (review): 1 the hero look's nearness (NearK, out at 180 to 260 m) is measured over the ground (Three X and Z); 0 as before (X and the height, so the look stayed on all the way south along the highway)."));
+	// (review: a camera left as the view target after the title with no walker to give the view back to stops moving: after a second
+	// still it is not read, and the walker's eye is, as before)
+	TWeakObjectPtr<const AActor> CamSeen; FVector CamAt = FVector(1e12); double CamMovedAt = -100;
 	// SARO's world in the road's (and the diner's) area: the road's land is the road-local metres plus 8000 in x (S47OpenLand::FromRoad),
 	// SARO's the road-local less SARO_IN_ROAD (heights alike: S47FarmWorld::RoadToArea)
 	bool FarOffset(const FString& Area, FVector& Off)
@@ -851,7 +858,7 @@ namespace S47SaroHeroLocal
 		const bool bWant = FarWanted() && bArea && W->GetRootComponent() != nullptr;
 		const FVector EyeSaro = Eye - Off;
 		const float Reach = FMath::Clamp(T.FarReach, 300.f, 6000.f);
-		const float Fade = bWant ? 1.f - float(Smooth(Reach * .9, Reach, FVector::Dist2D(EyeSaro, FVector(5, 0, 0)))) : 0.f;
+		const float Fade = bWant ? 1.f - float(Smooth(Reach * .9, Reach, DistXZ(EyeSaro, FVector(5, 0, 0)))) : 0.f;
 		const float Light = FMath::Max(NightK, DuskK);
 		// (the near look's share here: the yard's glows and the window are its own while it is on)
 		const float Near = Area == TEXT("saro") ? NearK : 0.f;
@@ -862,6 +869,8 @@ namespace S47SaroHeroLocal
 		{
 			FBowl& B = Pair.Value;
 			UStaticMeshComponent* Head = Pair.Key.Get();
+			// (review: a head gone, its far card with it at once; the entry itself goes at the next prune)
+			if (!Head) { if (UStaticMeshComponent* P = B.Far.Get()) P->DestroyComponent(); B.Far.Reset(); B.FarMid.Reset(); B.FarKey = -1; continue; }
 			const USpotLightComponent* L = B.FarLight.Get();
 			const bool bFresh = L && Head && GFrameCounter - B.FarFrame <= 2;
 			if (bFresh && B.FarYard < 0) B.FarYard = KindOf(L) == EKind::Yard ? 1 : 0;
@@ -901,13 +910,14 @@ namespace S47SaroHeroLocal
 				D->SetScalarParameterValue(TEXT("Brightness"), Bright);
 			}
 		}
-		// the lit window: while the near look (S47SaroHeroDress.cpp) is off, from the south only (the wall's other side), by night
+		// the lit window: as the near look (S47SaroHeroDress.cpp) goes out, faded in over the same 180 to 260 m, from the south only (the
+		// wall's other side), by night as the near window (its NightK over .02; the dusk's own share is not asked there either)
 		if (FarWin.Web.Get() != W)
 		{
 			for (UStaticMeshComponent* C : { FarWin.Pane.Get(), FarWin.Heart.Get() }) if (C) C->DestroyComponent();
 			FarWin = FFarWin(); FarWin.Web = W;
 		}
-		const float Level = Near <= 0.f && EyeSaro.Z > FarWinOut + .05 && NightK > .02f ? WinFeed * FMath::Clamp(T.Window, 0.f, 2.f) * Fade : 0.f;
+		const float Level = EyeSaro.Z > FarWinOut + .05 && NightK > .02f ? WinFeed * FMath::Clamp(T.Window, 0.f, 2.f) * Fade * (1.f - Near) : 0.f;
 		const bool bWin = Level > .004f;
 		if (!bWin) { HideFar(FarWin.Pane.Get()); HideFar(FarWin.Heart.Get()); }
 		else
@@ -925,7 +935,7 @@ namespace S47SaroHeroLocal
 			{
 				// (the pane in the opening as the near one; its soft glow just outside the wall, wider with the distance so the window
 				// stays a lit point: 1.5 times the opening to 500 m, four times by 1.3 km)
-				const float Grow = FMath::RoundToFloat(FMath::Clamp(float(FVector::Dist2D(EyeSaro, FVector(.4, 0, 10.8))) * .003f, 1.5f, 4.f) * 10.f) / 10.f;
+				const float Grow = FMath::RoundToFloat(FMath::Clamp(float(DistXZ(EyeSaro, FVector(.4, 0, 10.8))) * .003f, 1.5f, 4.f) * 10.f) / 10.f;
 				if (Grow != FarWin.Grow || !Off.Equals(FarWin.Off))
 				{
 					FarWin.Grow = Grow; FarWin.Off = Off;
@@ -950,7 +960,7 @@ namespace S47SaroHeroLocal
 		if ((Cards > 0 || bWin) && FarSaidArea != Area)
 		{
 			FarSaidArea = Area;
-			UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO far in %s: %d lens glare cards, window %d, the eye %.0f m from the yard"), *FarSaidArea, Cards, bWin ? 1 : 0, FVector::Dist2D(EyeSaro, FVector(5, 0, 0)));
+			UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO far in %s: %d lens glare cards, window %d, the eye %.0f m from the yard"), *FarSaidArea, Cards, bWin ? 1 : 0, DistXZ(EyeSaro, FVector(5, 0, 0)));
 		}
 	}
 }
@@ -1004,10 +1014,18 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	const float On = Amount();
 	// SARO-FAR-20261201: the view's own camera while it is not the walker (the title camera looks at the yard from the highway while
 	// the walker stands at the spawn inside the operations room); the walker's eye as before otherwise, and at s47.look.SaroFar 0
+	// (review: only a camera actor that is not the controller's pawn and has moved within the last second; the title camera drifts all
+	// the time. Anything else, or a camera left behind still, gives the walker's eye.)
 	FVector EyeUE = WalkerEyeUE;
 	if (SSH::FarWanted())
 		if (const APlayerController* PC = World->GetFirstPlayerController())
-			if (const ACameraActor* Cam = Cast<ACameraActor>(PC->GetViewTarget())) EyeUE = Cam->GetActorLocation();
+			if (const ACameraActor* Cam = Cast<ACameraActor>(PC->GetViewTarget()); Cam && static_cast<const AActor*>(Cam) != static_cast<const AActor*>(PC->GetPawn()))
+			{
+				const double NowS = FPlatformTime::Seconds();
+				const FVector At = Cam->GetActorLocation();
+				if (SSH::CamSeen.Get() != Cam || !At.Equals(SSH::CamAt, .01)) { SSH::CamSeen = Cam; SSH::CamAt = At; SSH::CamMovedAt = NowS; }
+				if (NowS - SSH::CamMovedAt <= 1.0 && NowS >= SSH::CamMovedAt) EyeUE = At;
+			}
 	// the same night as the fog pockets (in as the dusk deepens, whole by full dark)
 	SSH::NightK = 1.f - float(SSH::Smooth(.05, .45, FMath::Clamp(Daylight, 0.0, 1.0)));
 	const FVector Eye = S47Three::ToThree(EyeUE);
@@ -1018,7 +1036,7 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	}
 	// (only in SARO's own area: the other areas' ground may lie at the same coordinates)
 	const bool bSaro = W->Area() == TEXT("saro");
-	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
+	SSH::NearK = bSaro ? 1.f - float(SSH::Smooth(180, 260, SSH::CvNearXZ.GetValueOnGameThread() != 0 ? SSH::DistXZ(Eye, FVector(5, 0, 0)) : FVector::Dist2D(Eye, FVector(5, 0, 0)))) : 0.f;
 	// a new web world or another area: the lamps and bowls of destroyed lamps let go
 	if (SSH::SeenWeb.Get() != W || SSH::SeenArea != W->Area())
 	{
@@ -1085,11 +1103,11 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	}
 	SSH::StepMist(W, bSaro && On > 0, Table());
 	SSH::StepLanes(W, On > .5f && SSH::NearK > 0 && Table().Lanes > 0, Table());
-	// (SARO-FAR-20261201: in SARO's and the highway's areas the walls keep the block skin past 260 m: seen from the highway as up close,
-	// and the world's meshes are not searched again at each crossing; with s47.look.SaroFar 0 within 260 m only, as before)
+	// (SARO-FAR-20261201: in SARO's area the walls keep the block skin past 260 m: seen from the highway as up close, and the world's
+	// meshes are not searched again at each 260 m crossing; with s47.look.SaroFar 0 within 260 m only, as before)
 	{
-		FVector FarOff;
-		const bool bFarWalls = SSH::FarWanted() && SSH::FarOffset(W->Area(), FarOff);
+		// (review: SARO's area only: in the road's and the diner's the station is hidden and the skin there would only cost a search)
+		const bool bFarWalls = SSH::FarWanted() && bSaro;
 		SSH::StepWalls(W, On > .5f && (SSH::NearK > 0 || bFarWalls) ? FMath::Clamp(FMath::RoundToInt(Table().Walls), 0, 2) : 0, Table());
 	}
 	SSH::StepWallRelief(Table());
