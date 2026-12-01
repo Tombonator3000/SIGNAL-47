@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47NightTiers.h"
+#include "S47Tension.h"
 
 // DIRECTOR-TOOL-20261109 (Tom, 9 November: "en regissør-mulighet i spillet så jeg/vi kan lage skriptede hendelser"). A scripted event
 // is one JSON file in Content/Director/scripted/<id>.json: when it may start (its trigger) and what then happens on a timeline of
@@ -42,6 +43,9 @@ struct FS47ScriptCond
  // weather (Arg: clear, cloudy, windy, calm, dust, shower, storm); moon_min, moon_max (Num: the lit fraction 0 to 1); moon_up;
  // indoors, outdoors, in_truck, on_foot; near, far (Arg: a place id from S47EventPlaces, Num: metres); story_flag, no_story_flag (Arg:
  // the flag; DIRECTOR-MODE-01: without a Story night's director no story flag is set).
+ // TRIGGERS-20261201 (s47.tension.Triggers, S47Tension.h): lamp_on, lamp_off; engine_off; still_for (Num: seconds standing still, 1 to
+ // 600); looked_away (Num: seconds out of view, at least 2; Arg: a place id to have looked at, empty: the trigger's own middle);
+ // door_shut_behind (Arg: a door's id, AS47Web::IsDoor: indoors with that door shut).
  FString If,Arg;
  double Num=0;
 };
@@ -67,6 +71,9 @@ struct FS47ScriptTrigger
  bool HasWhere() const{return !Place.IsEmpty()||Point.bSet;}
  // Anything of the volume that is not the plain circle entered at once: the player watches it more closely (FS47ScriptPlayer).
  bool HasVolume() const{return Shape!=ES47ScriptShape::Circle||Height!=0||Mode!=ES47ScriptMode::Enter||Dwell!=0;}
+ // TRIGGERS-20261201: a looked_away condition is watched as a volume is (asked every 0.25 s, its look kept between asks).
+ bool LooksAway() const{for(const FS47ScriptCond& C:Conds)if(C.If==TEXT("looked_away"))return true;return false;}
+ bool Watches() const{return HasVolume()||LooksAway();}
 };
 
 struct FS47ScriptAction
@@ -187,6 +194,13 @@ struct FS47ScriptNow
  // DIRECTOR-MODE-01, step 3: the room of its own the player is in (S47Script::Rooms; FS47ScriptPlayer::RoomOf), empty on the land. A
  // script whose shots are in a room starts only there (Ready); nothing else reads it.
  FString Room;
+ // TRIGGERS-20261201 (slice 5, S47Tension.h): what the six player conditions read. bTriggers: s47.tension.Triggers (off: none of them
+ // holds). LookAway is this one script's watch (FS47ScriptPlayer::NowFor), the rest the moment's. The defaults hold nothing new.
+ bool bTriggers=false;
+ bool bLampOn=false,bEngineOn=false;
+ double StillFor=0;
+ S47Tension::FLookAway LookAway;
+ TFunction<bool(const FString&)> DoorShut; // a door's id: a door there and shut
  double Hour() const{return FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;}
 };
 

@@ -163,7 +163,8 @@ const TArray<FString>& Paces(){static const TArray<FString> L={TEXT("slow"),TEXT
 const TArray<FString>& SoundWhere(){static const TArray<FString> L={TEXT("here"),TEXT("placed"),TEXT("radio"),TEXT("cb"),TEXT("walkie")};return L;}
 const TArray<FString>& FaultKinds(){static const TArray<FString> L={TEXT("omen"),TEXT("contact"),TEXT("power")};return L;}
 const TArray<FString>& Voices(){static const TArray<FString> L={TEXT("dale"),TEXT("radio"),TEXT("cb"),TEXT("voice")};return L;}
-const TArray<FString>& CondKinds(){static const TArray<FString> L={TEXT("finding"),TEXT("no_finding"),TEXT("case_open"),TEXT("case_closed"),TEXT("case_none"),TEXT("weather"),TEXT("moon_min"),TEXT("moon_max"),TEXT("moon_up"),TEXT("indoors"),TEXT("outdoors"),TEXT("in_truck"),TEXT("on_foot"),TEXT("near"),TEXT("far"),TEXT("story_flag"),TEXT("no_story_flag")};return L;}
+const TArray<FString>& CondKinds(){static const TArray<FString> L={TEXT("finding"),TEXT("no_finding"),TEXT("case_open"),TEXT("case_closed"),TEXT("case_none"),TEXT("weather"),TEXT("moon_min"),TEXT("moon_max"),TEXT("moon_up"),TEXT("indoors"),TEXT("outdoors"),TEXT("in_truck"),TEXT("on_foot"),TEXT("near"),TEXT("far"),TEXT("story_flag"),TEXT("no_story_flag"),
+ TEXT("lamp_on"),TEXT("lamp_off"),TEXT("looked_away"),TEXT("engine_off"),TEXT("still_for"),TEXT("door_shut_behind")};return L;} // TRIGGERS-20261201: the last six (S47Tension::TriggerConds)
 const TArray<FString>& WeatherWords(){static const TArray<FString> L={TEXT("clear"),TEXT("cloudy"),TEXT("windy"),TEXT("calm"),TEXT("dust"),TEXT("shower"),TEXT("storm")};return L;}
 const TArray<FString>& SoundPresets(){static const TArray<FString> L={TEXT("thudSoft"),TEXT("doorCreak0"),TEXT("doorCreak1"),TEXT("doorMetal"),TEXT("gust"),TEXT("phoneRing"),TEXT("switch"),TEXT("engineIdle"),TEXT("printer")};return L;}
 // DIRECTOR-MODE-01, step 3: room 6 at the motor court is its own area (US47World::GoRoom6), not on the land (S47OpenLand::RoadOf).
@@ -377,6 +378,10 @@ S47J::FObj ToJson(const FS47Script& S)
   else if(C.If==TEXT("moon_min")||C.If==TEXT("moon_max"))S47J::Set(J,TEXT("lit"),C.Num);
   else if(C.If==TEXT("near")||C.If==TEXT("far")){S47J::Set(J,TEXT("place"),C.Arg);S47J::Set(J,TEXT("m"),C.Num);}
   else if(StoryCond(C.If))S47J::Set(J,TEXT("flag"),C.Arg); // DIRECTOR-MODE-01, as the event scripts' (S47EventScript.cpp)
+  // TRIGGERS-20261201: still_for's and looked_away's seconds ("s"), looked_away's place and door_shut_behind's door (when set)
+  else if(C.If==TEXT("still_for"))S47J::Set(J,TEXT("s"),C.Num);
+  else if(C.If==TEXT("looked_away")){if(C.Num!=0)S47J::Set(J,TEXT("s"),C.Num);if(!C.Arg.IsEmpty())S47J::Set(J,TEXT("place"),C.Arg);}
+  else if(C.If==TEXT("door_shut_behind"))S47J::Set(J,TEXT("door"),C.Arg);
   Cs.Add(MakeShared<FJsonValueObject>(J));
  }
  if(Cs.Num())T->SetArrayField(TEXT("conditions"),Cs);
@@ -463,6 +468,9 @@ bool FromJson(const S47J::FObj& O,FS47Script& Out,FString& Why)
   else if(C.If==TEXT("moon_min")||C.If==TEXT("moon_max"))C.Num=S47J::Num(*J,TEXT("lit"));
   else if(C.If==TEXT("near")||C.If==TEXT("far")){C.Arg=S47J::Str(*J,TEXT("place"));C.Num=S47J::Num(*J,TEXT("m"),100);}
   else if(StoryCond(C.If))C.Arg=S47J::Str(*J,TEXT("flag")); // DIRECTOR-MODE-01
+  else if(C.If==TEXT("still_for"))C.Num=S47J::Num(*J,TEXT("s"),10); // TRIGGERS-20261201
+  else if(C.If==TEXT("looked_away")){C.Num=S47J::Num(*J,TEXT("s"),0);C.Arg=S47J::Str(*J,TEXT("place"));}
+  else if(C.If==TEXT("door_shut_behind"))C.Arg=S47J::Str(*J,TEXT("door"));
   Tr.Conds.Add(C);
  }
  for(const TSharedPtr<FJsonValue>& V:S47J::Arr(O,TEXT("actions")))
@@ -601,6 +609,9 @@ TArray<FString> Lint(const FS47Script& S,TArray<FString>* Warnings)
   else if((C.If==TEXT("finding")||C.If==TEXT("no_finding")||C.If==TEXT("near")||C.If==TEXT("far"))&&C.Arg.IsEmpty())E.Add(FString::Printf(TEXT("condition %s needs an id"),*C.If));
   else if(C.If==TEXT("weather")&&!WeatherWords().Contains(C.Arg))E.Add(FString::Printf(TEXT("condition weather: \"%s\" is not a weather word"),*C.Arg));
   else if(C.If.StartsWith(TEXT("case_"))&&(C.Num<0||C.Num>7))E.Add(TEXT("condition case: a case line is 0 to 7"));
+  else if(C.If==TEXT("door_shut_behind")&&C.Arg.IsEmpty())E.Add(TEXT("condition door_shut_behind needs a door's id")); // TRIGGERS-20261201
+  else if(C.If==TEXT("still_for")&&!(C.Num>=S47Tension::StillLeastS&&C.Num<=600))E.Add(TEXT("condition still_for: its seconds are 1 to 600"));
+  else if(C.If==TEXT("looked_away")&&!(C.Num>=0&&C.Num<=600))E.Add(TEXT("condition looked_away: its seconds are 0 to 600"));
   else if(S47ScriptLocal::StoryCond(C.If)&&!S47ScriptLocal::FlagId(C.Arg))E.Add(FString::Printf(TEXT("condition %s needs a story flag's id (a to z, 0 to 9 and _)"),*C.If)); // DIRECTOR-MODE-01
  }
  // DIRECTOR-MODE-01 (slice 3): the volume's limits, written as what must hold so that a number that is not one fails.
@@ -744,6 +755,16 @@ bool CondHolds(const FS47ScriptCond& C,const FS47ScriptNow& Now)
  if(I==TEXT("outdoors"))return !Now.bIndoors;
  if(I==TEXT("in_truck"))return Now.bInTruck;
  if(I==TEXT("on_foot"))return !Now.bInTruck;
+ if(S47Tension::TriggerCond(I)) // TRIGGERS-20261201 (slice 5): only with s47.tension.Triggers; off they never hold
+ {
+  if(!Now.bTriggers)return false;
+  if(I==TEXT("lamp_on"))return Now.bLampOn;
+  if(I==TEXT("lamp_off"))return !Now.bLampOn;
+  if(I==TEXT("engine_off"))return !Now.bEngineOn;
+  if(I==TEXT("still_for"))return Now.StillFor>=FMath::Max(S47Tension::StillLeastS,C.Num);
+  if(I==TEXT("looked_away"))return Now.LookAway.Holds(C.Num);
+  return Now.bIndoors&&!C.Arg.IsEmpty()&&Now.DoorShut&&Now.DoorShut(C.Arg); // door_shut_behind
+ }
  if(S47ScriptLocal::StoryCond(I)) // DIRECTOR-MODE-01: as FS47StoryDirector::CondHolds, no director no flag
  {
   const bool bHas=Now.HasStoryFlag&&Now.HasStoryFlag(C.Arg);

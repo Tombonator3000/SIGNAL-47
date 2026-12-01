@@ -1697,7 +1697,7 @@ FString FS47DevFreeform::PanelText() const
 {
  auto* F=Session();
  if(!F)return TEXT("DIRECTOR  ikke i Freeform");
- FString T=M->Rhythm?M->Rhythm->PanelText(bPanelFull):FString();
+ FString T=!M->Rhythm?FString():bPanelTonight?M->Rhythm->TonightText():M->Rhythm->PanelText(bPanelFull); // TONIGHT-20261201
  if(bNatural)T+=FString::Printf(TEXT("\nNATURLIG  x%.0f%s"),SpeedUsed,Holding.IsEmpty()?TEXT(""):*FString::Printf(TEXT("  (x1 for %s)"),*Holding));
  return T;
 }
@@ -1742,15 +1742,38 @@ void FS47DevFreeform::AddRunNight(FS47DevEvents& E)
   bHold=!bHold;
   if(Menu){Menu->Relabel(Was,bHold?TEXT("Back to x1 for events: on"):TEXT("Back to x1 for events: off"));Menu->Open();}
  });
- E.AddFreeform(G,TEXT("Panel: off"),TEXT("what can happen now, what is next, and why not; cycles off, short, full"),[this]
+ E.AddFreeform(G,TEXT("Panel: off"),TEXT("what can happen now, what is next, and why not; cycles off, short, full, tonight (I kveld: the tension meter, its row and curve)"),[this]
  {
-  const FString Was=!bPanelWanted?TEXT("Panel: off"):bPanelFull?TEXT("Panel: full"):TEXT("Panel: short");
-  if(!bPanelWanted){bPanelFull=false;ShowPanel(true);}
+  // TONIGHT-20261201 (slice 8): a fourth step, «I kveld», after full
+  const auto Label=[this]{return !bPanelWanted?TEXT("Panel: off"):bPanelTonight?TEXT("Panel: tonight"):bPanelFull?TEXT("Panel: full"):TEXT("Panel: short");};
+  const FString Was=Label();
+  if(!bPanelWanted){bPanelFull=false;bPanelTonight=false;ShowPanel(true);}
   else if(!bPanelFull)bPanelFull=true;
-  else{bPanelFull=false;ShowPanel(false);}
+  else if(!bPanelTonight)bPanelTonight=true;
+  else{bPanelFull=false;bPanelTonight=false;ShowPanel(false);}
   if(M->Rhythm)M->Rhythm->SetWatching(bPanelWanted||bNatural);
-  if(Menu){Menu->Relabel(Was,!bPanelWanted?TEXT("Panel: off"):bPanelFull?TEXT("Panel: full"):TEXT("Panel: short"));Menu->Open();}
+  if(Menu){Menu->Relabel(Was,Label());Menu->Open();}
  });
+ // TONIGHT-20261201 (slice 8, FORSLAG 4.3 «Hopp til natt N»): the clock on to 20:00 of that night and the natural rhythm on, nothing
+ // forced, so the night runs by its own seed and rules. Only forward.
+ for(const int32 N:{5,12,15,22,26,30})
+ {
+  E.AddFreeform(G,FString::Printf(TEXT("Jump to night %d"),N),TEXT("the clock on to 20:00 that evening, natural rhythm on, nothing forced; only forward"),[this,N]
+  {
+   auto* F=Session();
+   if(!F)return;
+   const double At=S47Tension::JumpClock(N,F->Clock());
+   if(At<0){Tell(false,FString::Printf(TEXT("Night %d is not ahead of the clock."),N),3);return;}
+   F->TestAdvance(At-F->Clock());
+   if(!bNatural)
+   {
+    SetNatural(true);
+    if(Menu)Menu->Relabel(TEXT("Natural rhythm: off"),TEXT("Natural rhythm: ON"));
+   }
+   UE_LOG(LogS47DevFreeform,Display,TEXT("S47: tension night %d: jumped to %s by F10 (natural rhythm, nothing forced)"),N,*ClockText(F->Clock()));
+   Tell(true,FString::Printf(TEXT("Night %d, day %d, %s: natural rhythm."),N,F->Day(),*ClockText(F->Clock())),4);
+  });
+ }
  E.AddFreeform(G,TEXT("Copy the panel to the log"),TEXT("every line, why and all; S47: rhythm panel"),[this]{if(M->Rhythm){M->Rhythm->LogPanel();Tell(true,TEXT("The panel is in the log."),3);}});
  E.AddFreeform(G,TEXT("Load the rhythm file again"),TEXT("Content/Director/director.json; a file that does not parse gives the standard values"),[this]{if(M->Rhythm){M->Rhythm->Load();Tell(true,FString::Printf(TEXT("Rhythm from: %s."),*M->Rhythm->Source()),4);}});
  E.AddFreeform(G,TEXT("Use the override file"),TEXT("Saved/Director/director.override.json, by hand, in a test run; your own game needs -S47DirectorOverride"),[this]
@@ -2244,8 +2267,8 @@ void FS47DevFreeform::Stop()
   Menu->Relabel(TEXT("Natural rhythm: ON"),TEXT("Natural rhythm: off"));
   for(const TCHAR* L:SpeedLabels)Menu->Relabel(FString::Printf(TEXT("Speed: %s"),L),TEXT("Speed: x1"));
  }
- bPanelFull=false;
- if(Menu){Menu->Relabel(TEXT("Panel: short"),TEXT("Panel: off"));Menu->Relabel(TEXT("Panel: full"),TEXT("Panel: off"));}
+ bPanelFull=false;bPanelTonight=false; // (TONIGHT-20261201)
+ if(Menu){Menu->Relabel(TEXT("Panel: short"),TEXT("Panel: off"));Menu->Relabel(TEXT("Panel: full"),TEXT("Panel: off"));Menu->Relabel(TEXT("Panel: tonight"),TEXT("Panel: off"));}
  if(M&&M->Rhythm)M->Rhythm->SetWatching(false);
  ShowPanel(false);
 }

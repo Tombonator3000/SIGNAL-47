@@ -178,6 +178,7 @@ int32 FS47Predecessor::Points(const FTally& C)
  P+=FS47WardReport::PointsFor(C.Trust);
  P+=S47Dossier::WardPoints(C.Archived); // EVIDENCE-DOSSIER slice 3: the operator's files, filed each to itself
  P+=C.bWhole?2:0; // LOOP-R4A-20261117: the worn array whole again, to the far branch
+ P+=ReyesPoints(C); // STORY-REST-20261201 (T3, s47.story.Rest1201): wagon 23 found, Reyes's notebook with the deputy
  return P;
 }
 FS47Predecessor::EOutcome FS47Predecessor::Decide(const FTally& C)
@@ -199,7 +200,7 @@ FS47Predecessor::EOutcome FS47Predecessor::OutcomeOf(const FString& Name)
 }
 FS47Predecessor::FTally FS47Predecessor::Count() const
 {
- FTally C;C.Known=Known();C.bWagon=Found(WagonId);C.bGap=Found(TEXT("gap"));
+ FTally C;C.Known=Known();C.bWagon=Found(WagonId);C.bGap=Found(TEXT("gap"));C.bBook=Found(TEXT("talk_deputy_book"));
  if(!M||!M->Freeform)return C;
  const auto& F=*M->Freeform;
  for(const auto& J:F.Jobs())
@@ -579,6 +580,17 @@ bool FS47Predecessor::Meets(const TCHAR* Needs) const
  if(Need==TEXT("assess7"))return Outcome==EOutcome::None&&AssessDay-F.Day()<=7&&AssessDay-F.Day()>3;
  // ROOM6-FREEFORM-20261122 (A9): the shop man has Reyes's key for the player, the morning after night 21 (s47.motel.Room6)
  if(Need==TEXT("r6:due"))return Room6KeyDue(Room6On(),F.Day(),HasRoom6Key());
+ // STORY-REST-20261201 (T4, s47.story.Rest1201): Dr. Ward's MERIDIAN topics, each once its trace is in hand (FS47SaroKnows Met):
+ // the contract's carbon, her office's telex about a night not sent, all eight threads (or Reyes's page behind April's file).
+ if(Need.StartsWith(TEXT("meridian:")))
+ {
+  if(!Rest1201On()||!F.SaroKnows)return false;
+  using SK=FS47SaroKnows;const SK::FState& St=F.SaroKnows->State();
+  if(Need==TEXT("meridian:contract"))return SK::Met(St,SK::EClue::Contract);
+  if(Need==TEXT("meridian:ahead"))return SK::Met(St,SK::EClue::WardAhead);
+  if(Need==TEXT("meridian:all"))return St.ReyesDay>0||SK::MetCount(St)>=int32(SK::EClue::Count);
+  return false;
+ }
  return Seen.Contains(Need);
 }
 const S47PredecessorText::FBark* FS47Predecessor::NextBark(bool bSecondToday) const
@@ -651,7 +663,7 @@ void FS47Predecessor::SayBark(const FString& Id)
  if(!M||!M->FieldRadio||!M->Freeform)return;
  const X::FBark* B=nullptr;for(const X::FBark& Each:X::Barks())if(Id==Each.Id)B=&Each;
  // Already on the slip by the phone, or no longer his to say: a word of his own instead.
- FString Line=B&&!Seen.Contains(FString(TEXT("bark_"))+B->Id)?FString(B->Line):X::WalkieLine(TEXT("evening"));
+ FString Line=B&&!Seen.Contains(FString(TEXT("bark_"))+B->Id)?FString(B->Line):X::WalkieLine(*NoAmber(TEXT("evening"),DaleLastOrdinary));
  if(bDaleMissed)Line=X::WalkieLine(TEXT("finally"))+TEXT(" ")+Line;
  const bool bHello=B&&FCString::Strcmp(B->Id,TEXT("hello"))==0&&!Seen.Contains(TEXT("bark_hello")); // D45-20261110
  if(!M->FieldRadio->Message(FString(TEXT("DALE: "))+Line))return;
@@ -798,7 +810,8 @@ FString FS47Predecessor::AnswerWalkie()
  if(FCString::Strcmp(Id,TEXT("missed"))==0){bDaleMissed=false;DaleMisses=0;}
  if(FCString::Strcmp(Id,TEXT("hours"))==0)DaleHoursTold=F.TimesTaken();
  // DALE-PLACES-20261124: never the same words twice running where he has others (Tom, d201: "Antennas down..." twice)
- const FString Said=S47DalePlaces::On()?S47DalePlaces::Variant(Id,DaleLastOrdinary,uint32(Today)*31u+uint32(DaleAnswered)*7u):FString(Id);
+ // STORY-REST-20261201 (TEKST_KRITIKK 8, s47.story.Rest1201): never his recorded "The amber is normal" (ARRAY says otherwise)
+ const FString Said=NoAmber(S47DalePlaces::On()?S47DalePlaces::Variant(Id,DaleLastOrdinary,uint32(Today)*31u+uint32(DaleAnswered)*7u):FString(Id),DaleLastOrdinary);
  DaleLastOrdinary=Said;
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale answers the walkie: %s at %.1f h"),*Said,C.Hour);
  return FString(TEXT("DALE: "))+X::WalkieLine(*Said);
@@ -994,7 +1007,8 @@ FString FS47Predecessor::LeverWords(const FTally& C) const
 {
  // EVIDENCE-DOSSIER-20261113: and one line once a file of the unknown has reached MARKS (X::Apart; it changes no point of hers in slice 1).
  return X::Levers(C.Logs>=LogsForPoint,C.Tapes>=2,FS47WardReport::PointsFor(C.Trust),C.Photos>=3,C.Guessed,C.Arrears,FS47FreeformSession::ArrearsCap)
-  +X::Apart(M&&M->Freeform?M->Freeform->Unknowns.AtMarks():0,M&&M->Freeform&&!M->Freeform->Unknowns.Beside().IsEmpty())+X::Archived(C.Archived); // slice 3: and the files filed, when they count
+  +X::Apart(M&&M->Freeform?M->Freeform->Unknowns.AtMarks():0,M&&M->Freeform&&!M->Freeform->Unknowns.Beside().IsEmpty())+X::Archived(C.Archived) // slice 3: and the files filed, when they count
+  +(Rest1201On()?X::ReyesCounted(C.bWagon,C.bBook,false):FString()); // STORY-REST-20261201 (T3): what was found of Reyes, and that it counts
 }
 void FS47Predecessor::Close()
 {
@@ -1103,8 +1117,9 @@ FString FS47Predecessor::OutcomeLetterBody(EOutcome O) const
  {
   case EOutcome::Stays:return X::Stays(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Known>=KnownEnough,X::Followed(Found(WagonId),Found(TEXT("talk_deputy_ortiz")),bPayReturned,LateThermosDay>0,Found(TEXT("talk_deputy_book"))));
   case EOutcome::KnowsEnough:return X::KnowsEnough(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
-  case EOutcome::ClosedOriginals:return X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals+C.Kept,C.Photos,CloseOn);
-  case EOutcome::ClosedNothing:return X::ClosedNothing(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn);
+  // STORY-REST-20261201 (T3, s47.story.Rest1201): closed, she still says that what was found of Reyes counted
+  case EOutcome::ClosedOriginals:return X::BeforeSign(X::ClosedOriginals(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,C.Originals+C.Kept,C.Photos,CloseOn),Rest1201On()?X::ReyesCounted(C.bWagon,C.bBook,true):FString());
+  case EOutcome::ClosedNothing:return X::BeforeSign(X::ClosedNothing(Dated,C.Filed,C.Concluded,C.Dishes,C.Arrears,CloseOn),Rest1201On()?X::ReyesCounted(C.bWagon,C.bBook,true):FString());
   case EOutcome::Gone:return X::NextOperator(DateText((M&&M->Freeform?M->Freeform->Day():AssessDay)+3),Dated,C.Originals,C.Photos,C.Filed);
   default:return FString();
  }

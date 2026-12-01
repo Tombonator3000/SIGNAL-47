@@ -880,6 +880,9 @@ private:
  // once), and at the night's end the draws that never started, with why (LogLapsed, from PlanTonight before the plan is redrawn).
  TMap<FString,FString> LastNo;
  TSet<FString> SwapSaid;
+ // TRIGGERS-20261201 (s47.tension.Triggers): tonight's draws turned away for where the player is (PlaceRefusal): offers that wait at
+ // their place to DangerUntil (Due, PromiseOwnEnd; S47Tension::OfferUntil). Not saved: a Continue gives them their own windows again.
+ TSet<FString> PlaceWaits;
  void LogLapsed();
  // The first stand-in in Order that fits Sit and the rhythm's answer (Why: the verdict's reason for each); empty: none. Pure.
  static FString PickStandIn(const TArray<FString>& Order,uint32 Sit,const TFunctionRef<bool(const FString&)> Skip,const TFunctionRef<FString(const FString&)> Why);

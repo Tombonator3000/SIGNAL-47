@@ -41,7 +41,9 @@ public:
  // EVIDENCE-DOSSIER-20261113 slice 3: Archived, of the near three, how many are FILED each in a file of its own (FS47Dossier::KindsFiled):
  // one point for two, two for all three (Tom, 13 November; S47Dossier::WardPoints). The threshold of PointsToStay is unchanged.
  // LOOP-R4A-20261117: bWhole, the worn array mended to its far branch (27 of 27, FS47ArrayWear "far"): two points (Points).
- struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0,Kept=0,OddSent=0,KeptFiled=0,KeptClean=0,Evidence=0,WeekMarks=0;bool bWagon=false,bGap=false,bWhole=false,bOldEvidence=false;};
+ struct FTally{int32 Filed=0,Clean=0,Concluded=0,Dishes=27,Arrears=0,Originals=0,Photos=0,Known=0,Taken=0,Land=0,Logs=0,Tapes=0,Trust=0,Guessed=0,Reprieved=0,Field=0,Archived=0,Kept=0,OddSent=0,KeptFiled=0,KeptClean=0,Evidence=0,WeekMarks=0;bool bWagon=false,bGap=false,bWhole=false,bOldEvidence=false,bBook=false;};
+ // STORY-REST-20261201 (STORY_ANALYSE T3): bBook, Reyes's notebook handed to the deputy ("talk_deputy_book"); with bWagon one point each
+ // toward the month (ReyesPoints, s47.story.Rest1201).
  // STANDING-20261124 (s47.econ.EvidenceStanding, FS47FreeformSession::EvidenceStanding): Evidence, the month's standing marks counted under
  // each week's cap (StandingCounted); WeekMarks, the marks of the last whole week (her Monday note's); bOldEvidence, a save from before
  // the marks were kept, whose photographs and land records count at least as before; KeptFiled and KeptClean, of Filed and Clean, the
@@ -170,6 +172,13 @@ public:
  static bool Part4AfterCreditsDue(bool bSplit,bool bSent,bool bOutcomeLive,bool bCreditsSeen,int32 CreditsOn,int32 Today,double Hour){return bSplit&&!bSent&&bOutcomeLive&&bCreditsSeen&&CreditsOn>0&&Today>CreditsOn&&Hour>=8;}
  // The credits wait for point 4 only when it was kept back and does not come after them.
  static bool CreditsWaitForPart4(bool bSplit,bool bAfterRoll){return bSplit&&!bAfterRoll;}
+ // STORY-REST-20261201 (STORY_ANALYSE T3, T4; TEKST_KRITIKK 8): s47.story.Rest1201 (1). What was found of Reyes counts toward the
+ // month (ReyesPoints: wagon 23 found, the notebook with the deputy, one point each) and Dr. Ward says so; her line has three topics on
+ // MERIDIAN once its traces are met (Meets "meridian:contract", "meridian:ahead", "meridian:all"); Dale's plain evening reply on the
+ // walkie is one of his recorded ones without "the amber is normal" (NoAmber). 0 = as before.
+ static bool Rest1201On();
+ static int32 ReyesPoints(const FTally& T){return Rest1201On()?(T.bWagon?1:0)+(T.bBook?1:0):0;}
+ static FString NoAmber(const FString& Said,const FString& Last);
  // One or two sentences for the letter and the page after the credits: sent up, kept, or both. Empty before the early telex.
  static FString OriginalsSaid(int32 Sent,int32 Kept,bool bAfter);
  bool EarlyRouted() const{return Seen.Contains(TEXT("routing7-early"));}
