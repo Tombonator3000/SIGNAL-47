@@ -96,8 +96,12 @@ void S47Mesas::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInsta
 	if (S.World.Get() != W) { S = L::FState(); S.World = W; }   // a new world: made again for it, if wanted
 	const bool bRangeShown = Range && Range->IsVisible() && !Range->bHiddenInGame;
 	const bool bWant = On() && bRangeShown;
+	if (S.bTried && !S.C.IsValid() && S.Mid.IsValid()) { S = L::FState(); S.World = W; }   // made once, then lost: made again
 	if (bWant && !S.bTried) L::Make(W, Range, S);
 	UStaticMeshComponent* C = S.C.Get();
+	// (review: a range parent rebuilt inside the same web would leave these detached, their relative frame read as a world one)
+	if (C && Range && Range->GetAttachParent() && C->GetAttachParent() != Range->GetAttachParent())
+		C->AttachToComponent(Range->GetAttachParent(), FAttachmentTransformRules::KeepRelativeTransform);
 	const bool bShow = bWant && C;
 	if (C && bShow != S.bShown)
 	{
