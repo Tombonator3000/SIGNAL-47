@@ -769,7 +769,7 @@ bool FS47Happenings::Night1Beat(const FString& Id)
   const FString Burst=bBurst&&Az>=0?FString::Printf(TEXT("BURST OFF THE MAIN BEAM %s, BEARING %03.0f"),*S47Hap::ClockText(BurstAt),Az):FString(TEXT("NO BURST LOGGED"));
   // MANUS-20261129 (s47.text.Manus1): the printer's own clipped words, and the notebook line below says it once
   const bool bManus=S47Manus1On();
-  const FString Text=bManus?FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: DEVELOP IT BEFORE YOU SLEEP. COT: EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst)
+  const FString Text=bManus?FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: DEVELOP IT IN THE PHOTO LAB BEFORE YOU SLEEP. COT: EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst)
    :FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: THROUGH THE PHOTO LAB BEFORE YOU SLEEP ON THE COT IN THE EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst);
   Printer(Text,TEXT("Past midnight. The night log will be on the printer back at SARO."));
   Night1Note(Id,FString(TEXT("{at} The night log printed by itself: "))+Text.Mid(10)+(bManus?TEXT(""):TEXT(" Film still in the camera goes through the lab before sleep.")));

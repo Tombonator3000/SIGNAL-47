@@ -40,7 +40,7 @@ FString S47LoopWeek1::BigPrompt(bool bAtSaro)
  // MANUS-20261129 (s47.text.Manus1): what to do and what the other choice gives, once each; "a claim at OPS" said where it is earned
  if(S47Manus1On())return bAtSaro
   ?FString(TEXT("RECEIVER / The array has swung onto it by itself. START RECORDING now: a take prints its bearing. Outside, the camera could take a frame instead."))
-  :FString(TEXT("CAMERA / Raise the camera and take a frame while it stands. Or go in to the receiver: a take there prints its bearing."));
+  :FString(TEXT("CAMERA / Raise the camera and take a frame while it stands, a claim at OPS. Or go in to the receiver: a take there prints its bearing."));
  return bAtSaro
   ?FString(TEXT("RECEIVER / The array has swung onto it by itself. START RECORDING at the receiver now and a take keeps it, with its bearing. Outside, the camera could keep a frame of it instead."))
   :FString(TEXT("CAMERA / Get the camera up and keep a frame of it while it stands: that is a claim at OPS. At the receiver, the array would be keeping a take of it."));

@@ -1259,7 +1259,7 @@ void FS47Mail::OpenBox()
   bool bWard=false;
   for(int32 I=0;I<Unopened.Num();++I){Panel.Add(ReadButton(Unopened[I],I==0));bWard|=Unopened[I].Kind==TEXT("ward");}
   // FIX-20261110: the keys came out with the letter, and the panel says so where the letter is listed.
-  if(bWasLocked&&!M->Freeform->bStationLocked)Panel.Add(S47Kit::Paper(S47Manus1(TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint."),TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint. The station's outside doors are yours to open."))));
+  if(bWasLocked&&!M->Freeform->bStationLocked)Panel.Add(S47Kit::Paper(S47Manus1(TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint. The letter says what they open."),TEXT("In the envelope with the letter: a ring of keys on a paper tag, SARO in ballpoint. The station's outside doors are yours to open."))));
   if(bWard)Panel.Add(S47Kit::Small(TEXT("Dr. Ward's mail goes to the OPS tray as well, and waits there until it is read.")));
  }
  bool bParcelShown=false;

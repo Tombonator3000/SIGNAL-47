@@ -726,7 +726,7 @@ void FS47Happenings::BigRecordArray(bool bWasThere)
  if(!F->HasFinding(Key))
   F->RecordEvidence(Key,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and %.0f up, low on the horizon, and stayed there. Nothing on the command log. The printer ran one line by itself: ALL CHANNELS OVER RANGE."),*S47Big::Clock(BigClock),BigAz,BigEl));
  if(M->UI)M->UI->Toast(bWasThere?FString::Printf(TEXT("ARRAY / Every antenna on remote has turned by itself to %03.0f, %.0f up. Nothing on the command log. The bearing is on your map (%s)."),BigAz,BigEl,*S47Keys::MapSaid())
-  :S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up. On the printer's strip, one line by itself at %s: ALL CHANNELS OVER RANGE. The bearing is on your map (%s)."),BigAz,BigEl,*S47Big::Clock(BigClock),*S47Keys::MapSaid()) // MANUS-20261129: the strip and Dale's morning say it
+  :S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up. Nothing on the command log. On the printer's strip, one line by itself at %s: ALL CHANNELS OVER RANGE. The bearing is on your map (%s)."),BigAz,BigEl,*S47Big::Clock(BigClock),*S47Keys::MapSaid()) // MANUS-20261129: the command log said plainly, not who did it
   :FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up. Nobody commanded it. On the printer's strip, one line by itself at %s: ALL CHANNELS OVER RANGE. The bearing is on your map (%s)."),BigAz,BigEl,*S47Big::Clock(BigClock),*S47Keys::MapSaid()),8);
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the array's record kept (%s)"),bWasThere?TEXT("there when it turned"):TEXT("found the morning after"));
  M->RequestAutosave();
