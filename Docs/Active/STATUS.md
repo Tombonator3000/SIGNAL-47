@@ -8,7 +8,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## Flettet natt til 1. desember, ikke pakket
 
-Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `bdcee2919`. Alle grenene gikk gjennom flettegaten med bygg, selvtest (8 806 sjekker til slutt), mottakerprøve, bevis og regresjon. Ingenting er pakket, installert eller spilt av Tom; Tom sa nei til pakking 30. nov kveld. Alle endringer ligger bak brytere med standard 1, unntatt `s47.horror.Presence` (0, se under).
+Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `add911c01`. Alle grenene gikk gjennom flettegaten med bygg, selvtest (8 811 sjekker til slutt), mottakerprøve, bevis og regresjon. Ingenting er pakket, installert eller spilt av Tom; Tom sa nei til pakking 30. nov kveld. Alle endringer ligger bak brytere med standard 1, unntatt `s47.horror.Presence` (0, se under).
 
 - **Mer skrekk, foto og sniking** (`f65f4220b`, analysen i [SKREKK_FREKVENS](../Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md)): lengre trekkevindu og erstatning blant det som kan skje der spilleren er, oppmerksomhetsgulv fra natt 5, færre rolige netter, kortere stillhet i uke 1, J–N unna de store nettene; usett og nær gir bedre fotokarakter, lav og mørk tåler 2 s blikk, blits nær gir CLOSE, andre blikk én gang per natt, Cairn-mannen nærmere, viltkameraet gir Dale en linje. Doblet nærvær ga glimt ved SARO hver natt 3–7 og er derfor av som standard.
 - **Kameraøyeblikk** (`fe0ee36fe`, TOM-1127-21) ved arrayvending, første figur og titting ved vindu; **vindusforvarsel** (`0778c5a7f`, FELT-WEEK1 7); **bilde eller skisse på Knowledge-arket** og småfeil fra 27. nov (`0778c5a7f`).
@@ -16,7 +16,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `bdcee2919`. Alle 
 - **Tekst** (`89e27fdaf`, `f04935f71`): ingen gjentatte «Noted for the case board», viktige meldinger spres, oppgavelappen sier sted og tid først, F10 sjekker utviklerkjøring før flytting.
 - **Ingen YouTube-lyd** (`b5bd9c4a7`, `s47.audio.NoYtAll`): ni banklyder byttet. Pakkeskriptet (`Scripts/noyt-stage.py`, `dc7dd7be6`) holder de gamle WAV-ene ute av pakken og avviser den om de likevel er med.
 - **Saksavslutninger** (`dc7dd7be6`, `s47.case.Endings`), **manus** natt 1–7 og senere brev (`e4b66b70a`, `b9fad81d6`, `85995c088`, `s47.text.Manus1`, 55 endringer, ingen innspilte linjer rørt).
-- **Nattryggraden** (`42fef8ff3`, `bdcee2919`, `s47.spine.Week1b`, `s47.spine.Weeks24`): etterdønningen etter store natt, arrayloggen 02:14 natt 4 med skåler som snur, ledehendelse natt 2 (når store natt er 3), 8, 16 og 22 med rad, ventende sted, «missed» på kartet og lapp neste morgen. Selvtest 8 806.
+- **Nattryggraden** (`42fef8ff3`, `bdcee2919`, `s47.spine.Week1b`, `s47.spine.Weeks24`): etterdønningen etter store natt, arrayloggen 02:14 natt 4 med skåler som snur, ledehendelse natt 2 (når store natt er 3), 8, 10, 14, 16, 19, 21 og 22 med rad, ventende sted, «missed» på kartet og lapp neste morgen. Selvtest 8 811 (`add911c01`). En rad markeres bare «missed» når hendelsen faktisk kunne startet.
 
 ## Installert 29. november kl. 18:48 (d233), versjon 0.9.233
 
