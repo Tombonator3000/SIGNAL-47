@@ -8,9 +8,19 @@ them to their size, so nothing here is changed but the names:
   /Game/Free/Animals/<Animal>/A_<Animal>_<Clip>       Walk, Gallop, Idle, Idle2, HeadLow, Eating, Attack
 
 Reads back what it made: the mesh, its bones the game turns by (Head, Body, Tail1), its size, and each clip's length.
+
+PLAY-1127-D (S47_ANIMALS_BAKE_NODES, 1 by default): each glTF is first baked by Scripts/glb_skin_bake.py into a copy where the
+armature and the skinned mesh node have no transform (the armature's goes into the joints, the inverse bind matrices and the
+vertices; what glTF draws is the same). The files as they are carry the same rotation and scale 100 on both nodes; Interchange put
+the mesh node's on the vertices and not on the skeleton, and S47Animals refused both rigs ("different frames", the dog only heard,
+the coyote the boxes). 0: the files as they are (as before). The copies go to S47_ANIMALS_BAKED (default ~/.cache/signal47/animals-baked).
 """
 import os
 import re
+import shutil
+import subprocess
+import sys
+import time
 
 import unreal
 
@@ -25,6 +35,7 @@ CLIPS = {'Walk': 'Walk', 'Gallop': 'Gallop', 'Idle': 'Idle', 'Idle2': 'Idle_2', 
 BONES = ('Head', 'Body', 'Tail1')
 E = unreal.EditorAssetLibrary
 FAILS = []
+STAMP = time.strftime('%Y%m%d-%H%M%S')
 
 
 def log(s):
@@ -71,6 +82,58 @@ def clip_key(asset_name):
     return None, False
 
 
+def baked(name, src):
+    """PLAY-1127-D: the source with its node transforms baked in (S47_ANIMALS_BAKE_NODES 1), else the source as it is."""
+    if os.environ.get('S47_ANIMALS_BAKE_NODES', '1') == '0':
+        log('%s imported as it is (S47_ANIMALS_BAKE_NODES 0)' % name)
+        return src
+    sys.path.insert(0, os.path.normpath(os.path.join(HERE, '..', '..', 'Scripts')))
+    import glb_skin_bake
+    out_dir = os.environ.get('S47_ANIMALS_BAKED') or os.path.expanduser('~/.cache/signal47/animals-baked')
+    os.makedirs(out_dir, exist_ok=True)
+    dst = os.path.join(out_dir, os.path.basename(src))
+    for line in glb_skin_bake.bake_file(src, dst):
+        log('%s bake: %s' % (name, line))
+    gltf, binary = glb_skin_bake.read_glb(dst)
+    tall, paws, head = glb_skin_bake.simulate_import(gltf, binary)
+    ok = glb_skin_bake.frames_agree(paws, head)
+    require('%s baked: mesh and skeleton in one frame' % name, ok, 'paws %.0f %% and head %.0f %% up the mesh' % (paws * 100, head * 100))
+    return dst if ok else None
+
+
+def disk_folder(name):
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), 'Free', 'Animals', name)
+
+
+def back_up(name):
+    """PLAY-1127-D: /Game/Free/Animals/<name> is outside Git; copied to ~/scratch-bm/animals-before-<time>/<name> before it is deleted.
+    Returns the copy ('' when there was nothing to copy), None when the copy failed (then nothing is deleted)."""
+    here = disk_folder(name)
+    if not os.path.isdir(here):
+        return ''
+    root = os.environ.get('S47_ANIMALS_BACKUP') or os.path.expanduser('~/scratch-bm/animals-before-%s' % STAMP)
+    copy = os.path.join(root, name)
+    os.makedirs(root, exist_ok=True)
+    rc = subprocess.call(['cp', '-a', '--reflink=auto', here, copy])
+    files = lambda d: sorted(os.path.relpath(os.path.join(a, f), d) for a, _, fs in os.walk(d) for f in fs)
+    if rc != 0 or not os.path.isdir(copy) or files(copy) != files(here):
+        log('FAIL %s backup of %s to %s (rc %d): nothing deleted' % (name, here, copy, rc))
+        return None
+    log('%s backup: %s (%d files)' % (name, copy, len(files(copy))))
+    return copy
+
+
+def restore(name, copy):
+    """PLAY-1127-D: the folder as it was, from back_up's copy (the import failed)."""
+    here = disk_folder(name)
+    if not copy:
+        log('%s: no backup to restore (there was no folder before)' % name)
+        return
+    shutil.rmtree(here, ignore_errors=True)
+    rc = subprocess.call(['cp', '-a', '--reflink=auto', copy, here])
+    log('%s restored from %s (rc %d); restart the editor before using it' % (name, copy, rc))
+
+
 def import_one(animal):
     name = animal['name']
     folder = '%s/%s' % (DEST, name)
@@ -78,6 +141,24 @@ def import_one(animal):
     require('%s source there' % name, os.path.isfile(src), src)
     if not os.path.isfile(src):
         return
+    src = baked(name, src)
+    if not src:
+        log('%s: the baked file is refused; nothing deleted or imported' % name)
+        return
+    copy = back_up(name)
+    if copy is None:
+        FAILS.append('%s backup' % name)
+        return
+    before = len(FAILS)
+    try:
+        import_into(name, folder, src)
+    except Exception as err:
+        FAILS.append('%s import (%s)' % (name, err))
+    if len(FAILS) > before:
+        restore(name, copy)
+
+
+def import_into(name, folder, src):
     if E.does_directory_exist(folder):
         E.delete_directory(folder)
     assets, gltf = pipelines(name)
