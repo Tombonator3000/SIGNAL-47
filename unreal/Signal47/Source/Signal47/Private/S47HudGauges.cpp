@@ -410,9 +410,16 @@ FString S47HudGauges::CardWhere(const FString& Task, int32 Most)
 {
 	FString Head, Body;
 	if (CVarNoteWhere.GetValueOnAnyThread() == 0 || !WhereFirst(Task, Head, Body)) return CardLine(Task, Most);
-	// the step has the lines under the head to itself: its sentences and clauses kept whole, cut only at a word and saying so
-	const FString Dummy = TEXT("_ // ");
-	return Head + TEXT(" // ") + CardLine(Dummy + Body, Most + Dummy.Len()).RightChop(Dummy.Len());
+	// the step has the lines under the head to itself: whole if it fits; else ended at its last clause that fits (a full stop
+	// there), else cut at a word and saying so. (Not CardLine: its joins turned "recording; valid" into "recording. valid".)
+	if (Body.Len() <= Most) return Head + TEXT(" // ") + Body;
+	FString Cut = Body.Left(Most);
+	int32 Clause = INDEX_NONE;
+	for (int32 I = Cut.Len() - 1; I >= Most / 3; --I) if (Cut[I] == TEXT(';') || Cut[I] == TEXT(',') || Cut[I] == TEXT('.')) { Clause = I; break; }
+	if (Clause != INDEX_NONE) return Head + TEXT(" // ") + Cut.Left(Clause).TrimEnd() + TEXT(".");
+	int32 Space = INDEX_NONE;
+	if (Cut.FindLastChar(TEXT(' '), Space) && Space > 0) Cut = Cut.Left(Space);
+	return Head + TEXT(" // ") + Cut.TrimEnd() + TEXT("...");
 }
 
 FString S47HudGauges::CardWith(const FString& Line, std::initializer_list<FString> Tails, int32 Most)
