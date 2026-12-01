@@ -1,0 +1,172 @@
+#include "S47SpineWeek1.h"
+#include "S47EventsWait.h"
+#include "S47Tension.h"
+#include "HAL/IConsoleManager.h"
+
+// TOM-1127-22: see the header.
+static TAutoConsoleVariable<int32> CVarSpineWeek1b(TEXT("s47.spine.Week1b"),1,TEXT("TOM-1127-22 (night spine, slice 1, second part; with s47.story.NightSpine): 1 the night after the first big night points at its marks with a written row, and missed by dawn they are trodden in (pencilled missed on the map, a slip the next morning); night 4 at 02:14 the OPS printer strikes one line toward the Alderete feed shed (row from 18:00, a rest at SARO wakes at 01:55), and read, night 5's bearing slip to the farm is not printed again. 0 = as before."),ECVF_Default);
+
+namespace S47Hap
+{
+ bool Clean(const FString& Text);
+ FString Compass(double Az);
+}
+
+bool S47SpineWeek1::On(){return CVarSpineWeek1b.GetValueOnAnyThread()!=0&&S47Tension::NightSpineOn();}
+
+// ---------------------------------------------------------------- (a) the aftermath
+int32 S47SpineWeek1::AftermathNight(int32 BigNight){return BigNight==2||BigNight==3?BigNight+1:0;}
+double S47SpineWeek1::AftermathDawn(int32 BigNight)
+{
+ const int32 Night=AftermathNight(BigNight);
+ // A night runs 08:00 to 08:00 (FS47FreeformSession::NightOf); its dawn is 06:00 of the morning that ends it (S47EventsWait::DawnOf).
+ return Night>0?(Night-1)*86400.+30*3600.:-1.;
+}
+bool S47SpineWeek1::AftermathOpen(bool bOn,int32 BigNight,int32 Night,bool bFound,bool bMissed)
+{
+ return bOn&&!bFound&&!bMissed&&Night>0&&Night==AftermathNight(BigNight);
+}
+bool S47SpineWeek1::AftermathMissed(bool bOn,int32 BigNight,double Clock,bool bFound)
+{
+ const double Dawn=AftermathDawn(BigNight);
+ return bOn&&!bFound&&Dawn>0&&Clock>=Dawn;
+}
+FString S47SpineWeek1::AftermathRow(const FString& Title)
+{
+ return FString::Printf(TEXT("MARKED GROUND / Past %s. Walk out and look at it before dawn."),*Title);
+}
+FString S47SpineWeek1::AftermathMissSlip(const FString& Title)
+{
+ return FString::Printf(TEXT("A slip by the phone, in a hard square hand: \"Nobody went out to the marks past %s. Alderete's cattle went through there in the night. What it left is trodden in now. D.\""),*Title);
+}
+const TCHAR* S47SpineWeek1::AftermathTrodden()
+{
+ return TEXT("Cattle have been through here in the night. Hoof prints across every mark, the middle trodden flat, dung on the scorch. The counter hardly moves. Nothing left here worth writing down.");
+}
+
+// ---------------------------------------------------------------- (b) the array log, night 4
+bool S47SpineWeek1::LogDue(bool bOn,bool bStorySchedule,int32 CaseNight,int32 Night,double Hour,bool bPrinted)
+{
+ return bOn&&bStorySchedule&&!bPrinted&&CaseNight==LogNight+1&&Night==LogNight&&Hour>=LogHour&&Hour<30.;
+}
+bool S47SpineWeek1::LogReadable(int32 CaseNight,int32 Night,double Hour)
+{
+ if(CaseNight!=LogNight+1)return false;
+ return (Night==LogNight&&Hour>=LogHour)||(Night==LogNight+1&&Hour<LogTornAt);
+}
+FString S47SpineWeek1::LogRow(bool bOn,bool bStorySchedule,int32 CaseNight,int32 Night,double Hour,bool bPrinted,bool bRead)
+{
+ if(!bOn||!bStorySchedule||CaseNight!=LogNight+1||bRead)return FString();
+ if(!bPrinted)return Night==LogNight&&Hour>=LogRowFrom&&Hour<30.?FString(TEXT("SARO OPS / Be at the desk by 02:10. Watch the printer.")):FString();
+ return LogReadable(CaseNight,Night,Hour)?FString(TEXT("SARO OPS / The printer ran at 02:14. Read the line.")):FString();
+}
+int32 S47SpineWeek1::LogAz(double Az)
+{
+ int32 A=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(FMath::IsFinite(Az)?Az:0.,360.)+360.,360.))%360;
+ if(A==47)A=48; // never 47
+ return A;
+}
+FString S47SpineWeek1::LogToast(double Az,bool bAtDesk)
+{
+ const int32 A=LogAz(Az);
+ return bAtDesk
+  ?FString::Printf(TEXT("ARRAY LOG / 02:14. The drives ran three seconds by themselves and stopped. The printer struck once: DRIVES 3 S  AZ %03d  CARRIER 1. That bearing runs out past the Alderete place, over the feed shed."),A)
+  :FString::Printf(TEXT("ARRAY LOG / One line on the printer from 02:14, with nobody at the desk: DRIVES 3 S  AZ %03d  CARRIER 1. That bearing runs out past the Alderete place, over the feed shed. The drives went unlogged."),A);
+}
+FString S47SpineWeek1::LogRecord(double Az,bool bAtDesk)
+{
+ const int32 A=LogAz(Az);
+ return FString::Printf(TEXT("At 02:14 the array's drives ran for three seconds by themselves, and the printer struck one line: %03d degrees (%s), out past the Alderete place, over its feed shed. Nothing on the command log.%s"),
+  A,*S47Hap::Compass(A),bAtDesk?TEXT(" I watched it print."):TEXT(" Nobody was at the desk to log the drives."));
+}
+FString S47SpineWeek1::LogKey(){return FString::Printf(TEXT("array_log_0214_d%d"),LogNight);}
+
+// ---------------------------------------------------------------- the week
+S47SpineWeek1::FLead S47SpineWeek1::Lead(int32 Night,int32 BigNight)
+{
+ FLead L;
+ const bool bBig2=BigNight==2;
+ switch(Night)
+ {
+ case 1:
+  L={TEXT("n01_array_turn"),TEXT("rest refused before 00:41 (\"Not yet. Twenty to one.\"); the slip toward Baca"),TEXT("Dale on the array left on one bearing; the needle toward Alderete")};break;
+ case 2:
+  L=bBig2?FLead{TEXT("n02_big_night"),TEXT("the dogs go quiet, Dale stops answering, the animals run; a rest wakes for it"),TEXT("slept through: the marks out there, the array still pointed, Dale's morning or his slip")}
+   :FLead{TEXT("n02_first_mark"),TEXT("the first night's circle on the map until noon"),TEXT("the circle lapses at noon (no new consequence)")};break;
+ case 3:
+  L=bBig2?FLead{TEXT("n03_aftermath"),TEXT("Dale's morning or slip, and the MARKED GROUND row"),TEXT("missed at dawn: marks pencilled missed, a slip next morning, the ground trodden in")}
+   :FLead{TEXT("n02_big_night"),TEXT("the dogs go quiet, Dale stops answering, the animals run; a rest wakes for it"),TEXT("slept through: the marks out there, the array still pointed, Dale's morning or his slip")};break;
+ case 4:
+  // With the big night on 3 its aftermath is a second row tonight (AftermathNight(3)), under the shed's.
+  L={TEXT("n04_shed_day"),TEXT("Dale's hook or slip, ALDERETE SHED by 18:00, then SARO OPS by 02:10 (a rest wakes at 01:55)"),TEXT("the 02:14 line printed to an empty room, the drives unlogged; unread by 19:00 on night 5 it is torn off and the evening's slip comes instead")};break;
+ case 5:
+  L={TEXT("n05_shed"),TEXT("ALDERETE SHED row, Dale at 01:50, the 02:14 bearing (or the evening's slip)"),TEXT("way out A: the door broken outward, Dale's morning, the record")};break;
+ case 6:
+  L={TEXT("n06_landing"),TEXT("SARO YARD row from 23:00"),TEXT("the ring left at the windmill")};break;
+ case 7:
+  L={TEXT("n07_road_glimpse"),TEXT("HIGHWAY row after 00:15"),TEXT("the prints at the turnoff")};break;
+ default:break;
+ }
+ return L;
+}
+
+bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;
+ const auto Check=[&](bool B,const TCHAR* What){OK&=B;Lines.Add(FString::Printf(TEXT("%s spine week 1: %s"),B?TEXT("PASS"):TEXT("FAIL"),What));};
+ // Every night 1 to 7 has a lead, what points there and what a miss leaves, for both big nights.
+ {
+  bool bAll=true;
+  for(int32 Big=2;Big<=3;++Big)for(int32 N=1;N<=7;++N)
+  {
+   const FLead L=Lead(N,Big);
+   bAll&=L.Id&&L.Pointer&&L.Miss&&*L.Id&&*L.Pointer&&*L.Miss;
+  }
+  Check(bAll&&Lead(8,2).Id==nullptr,TEXT("each night 1 to 7 has a lead with a pointer and a miss consequence, with the big night on 2 and on 3"));
+  Check(FCString::Strcmp(Lead(2,2).Id,TEXT("n02_big_night"))==0&&FCString::Strcmp(Lead(3,2).Id,TEXT("n03_aftermath"))==0&&FCString::Strcmp(Lead(3,3).Id,TEXT("n02_big_night"))==0
+   &&FCString::Strcmp(Lead(4,3).Id,TEXT("n04_shed_day"))==0,TEXT("the big night stands where the seed put it; its aftermath is the night after (4 under the shed's row when it came on 3)"));
+ }
+ // (a) the aftermath.
+ {
+  const double N3=2*86400.,Dawn3=N3+30*3600.;
+  Check(AftermathNight(2)==3&&AftermathNight(3)==4&&AftermathNight(0)==0&&AftermathNight(-1)==0&&AftermathNight(13)==0,
+   TEXT("the aftermath is the night after the first big night on 2 or 3, none for a later round or none at all"));
+  Check(AftermathDawn(2)==Dawn3&&AftermathDawn(3)==Dawn3+86400.&&AftermathDawn(0)<0&&S47EventsWait::DawnOf(N3+20*3600.)==Dawn3,
+   TEXT("it waits to 06:00 ending its night, the same dawn the waiting places keep"));
+  Check(AftermathOpen(true,2,3,false,false)&&!AftermathOpen(true,2,2,false,false)&&!AftermathOpen(true,2,4,false,false)&&!AftermathOpen(true,2,3,true,false)
+   &&!AftermathOpen(true,2,3,false,true)&&!AftermathOpen(false,2,3,false,false)&&AftermathOpen(true,3,4,false,false),
+   TEXT("the row shows only on its night, until the marks are found or missed; switched off never"));
+  Check(!AftermathMissed(true,2,Dawn3-1,false)&&AftermathMissed(true,2,Dawn3,false)&&!AftermathMissed(true,2,Dawn3+3600,true)&&!AftermathMissed(false,2,Dawn3,false)
+   &&!AftermathMissed(true,0,Dawn3,false)&&!AftermathMissed(true,3,Dawn3,false)&&AftermathMissed(true,3,Dawn3+86400.,false),
+   TEXT("missed at dawn when not looked at; found, switched off or no big night, never"));
+ }
+ // (b) the 02:14 line: on night 4 only.
+ {
+  bool bOnly4=true;
+  for(int32 N=1;N<=30;++N)for(double H=8.;H<32.;H+=.25)if(LogDue(true,true,5,N,H,false)&&N!=LogNight)bOnly4=false;
+  Check(bOnly4&&LogDue(true,true,5,4,LogHour,false)&&!LogDue(true,true,5,4,LogHour-1./60.,false)&&!LogDue(true,true,5,4,LogHour,true)&&LogDue(true,true,5,4,29.9,false)&&!LogDue(true,true,5,4,30.,false),
+   TEXT("the 02:14 log prints on night 4 only, from 02:14 to dawn, once"));
+  Check(!LogDue(false,true,5,4,LogHour,false)&&!LogDue(true,false,5,4,LogHour,false)&&!LogDue(true,true,6,4,LogHour,false)&&!LogDue(true,true,4,4,LogHour,false),
+   TEXT("switched off, the old schedule, or a case kept on another night: no line"));
+  Check(LogReadable(5,4,LogHour)&&LogReadable(5,5,12.)&&!LogReadable(5,5,LogTornAt)&&!LogReadable(5,4,LogHour-.1)&&!LogReadable(6,4,LogHour),
+   TEXT("it waits on the printer from 02:14 to 19:00 on night 5, then it is torn off"));
+  Check(LogRow(true,true,5,4,LogRowFrom,false,false).StartsWith(TEXT("SARO OPS / Be at the desk"))&&LogRow(true,true,5,4,17.9,false,false).IsEmpty()
+   &&LogRow(true,true,5,5,9.,true,false).Contains(TEXT("02:14"))&&LogRow(true,true,5,5,9.,true,true).IsEmpty()&&LogRow(true,true,5,5,LogTornAt,true,false).IsEmpty()
+   &&LogRow(false,true,5,4,20.,false,false).IsEmpty()&&LogRow(true,true,5,3,20.,false,false).IsEmpty(),
+   TEXT("the row: be at the desk from 18:00 on night 4, read the line once printed, gone when read or torn off"));
+  Check(LogAz(47.2)==48&&LogAz(-10)==350&&LogAz(359.7)==0&&LogAz(131.4)==131&&!LogToast(47,true).Contains(TEXT("047"))&&LogToast(131,false).Contains(TEXT("AZ 131")),
+   TEXT("the bearing printed whole, never 047"));
+  Check(LogToast(131,true).Contains(TEXT("Alderete place, over the feed shed"))&&LogToast(131,false).Contains(TEXT("feed shed"))&&LogRecord(131,false).Contains(TEXT("131 degrees"))
+   &&LogRecord(131,false).Contains(TEXT("feed shed"))&&LogKey()==TEXT("array_log_0214_d4"),TEXT("the line gives the bearing and points at the night-5 shed"));
+ }
+ // The words: plain, no far side, no em dash, never 47.
+ {
+  const TArray<FString> All={AftermathRow(TEXT("the dry lake")),AftermathMissSlip(TEXT("the dry lake")),AftermathTrodden(),LogRow(true,true,5,4,20.,false,false),LogRow(true,true,5,5,9.,true,false),
+   LogToast(131,true),LogToast(131,false),LogRecord(131,true),LogRecord(131,false)};
+  bool bClean=true;
+  const TCHAR EmDash=TCHAR(0x2014);
+  for(const FString& T:All)bClean&=!T.IsEmpty()&&S47Hap::Clean(T)&&!T.Contains(FString(1,&EmDash))&&!T.Contains(TEXT("47"));
+  Check(bClean,TEXT("its words are clean: nothing of the far side, no em dash, no 47"));
+ }
+ return OK;
+}

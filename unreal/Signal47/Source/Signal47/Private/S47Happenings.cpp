@@ -1651,7 +1651,7 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   if(S.MissedAt>=0)
   {
    FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;
-   const FString What=S.Kind==TEXT("cattle")?TEXT("cattle"):S.Kind==TEXT("houselit")?TEXT("lit window"):S.Kind==TEXT("cinema")?TEXT("Plaza"):S.Kind==TEXT("cairnring")?TEXT("stones"):S.Kind==TEXT("deadbirds")?TEXT("birds"):S.Kind==TEXT("rv")?TEXT("camper"):S.Kind==TEXT("carcass")?TEXT("cow"):S.Kind;
+   const FString What=S.Kind==TEXT("cattle")?TEXT("cattle"):S.Kind==TEXT("houselit")?TEXT("lit window"):S.Kind==TEXT("cinema")?TEXT("Plaza"):S.Kind==TEXT("cairnring")?TEXT("stones"):S.Kind==TEXT("deadbirds")?TEXT("birds"):S.Kind==TEXT("rv")?TEXT("camper"):S.Kind==TEXT("carcass")?TEXT("cow"):S.Kind==TEXT("bigmark")?TEXT("marks"):S.Kind; // (TOM-1127-22: the big night's)
    P.Label=What+TEXT(", missed");P.bHeard=true;View.Pins.Add(P);
    continue;
   }

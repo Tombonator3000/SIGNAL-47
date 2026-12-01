@@ -77,6 +77,9 @@ public:
   double Age=0,CaseAge=0;  // seconds of play in this phase, and since the arrival
   bool bDaleHook=false,bSlip=false,bNightCall=false,bMorning=false; // what has been said or given (the world's part done)
   bool bDayPrepared=false;  // tried the padlock during the story's day 4 visit
+  // TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): night 4's 02:14 line on the OPS printer: printed, with the player at SARO when
+  // it printed, and read (saved "log214", "log214desk", "log214read")
+  bool bLogPrinted=false,bLogAtDesk=false,bLogRead=false;
   bool bSettled=true;      // Out: the outcome is final (false while the player is still at the farm after the search)
   bool bForced=false;      // F10's: the hours do not hold it back
   bool bHeldForStory=false;
@@ -240,6 +243,10 @@ public:
  bool DayPreparationOpen() const;
  bool DayPrepared() const{return S.bDayPrepared;}
  bool NightArrivalOpen() const;
+ // TOM-1127-22 (s47.spine.Week1b): night 4's row for TONIGHT/NOW (be at the desk by 02:10, then read the 02:14 line; empty: none), and
+ // the rest's wake for it at SARO (01:55 for 02:14; false: none).
+ FString ArrayLogRow() const;
+ bool ArrayLogWindow(double& OpensAt,double& ClosesAt) const;
  FString StateText() const;
  double PhaseAge() const{return S.Age;}
  // Patch 3: the cab as the case has it (F10, the log).
@@ -295,6 +302,8 @@ public:
 private:
  US47Main* M=nullptr;
  FPlan CurrentPlan() const;
+ void StepArrayLog(const FPlan& P);
+ double ShedAz() const;
  static FPlan PlanForState(int32 Seed,int32 BigNight,const FState& State,bool bStorySchedule);
  FState S;
  FState DevBefore;bool bDevBefore=false;

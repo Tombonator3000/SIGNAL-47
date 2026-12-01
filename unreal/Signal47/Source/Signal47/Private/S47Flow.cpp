@@ -1716,6 +1716,22 @@ namespace S47FlowNotebook
 					In.StoryLead = { Row, false };
 				}
 			}
+			// TOM-1127-22 (s47.spine.Week1b): night 4's desk at 02:10 and its 02:14 line, when the shed's day row is done
+			if (In.StoryLead.Text.IsEmpty() && F.WeekCase)
+			{
+				const FString LogRow = F.WeekCase->ArrayLogRow();
+				if (!LogRow.IsEmpty()) In.StoryLead = { LogRow, false };
+			}
+			// TOM-1127-22: the night after the big night, its marks; under the shed's row when that night is the shed's day (big night on 3)
+			if (F.Happenings)
+			{
+				const FString AfterRow = F.Happenings->AftermathRow(In.Clock);
+				if (!AfterRow.IsEmpty())
+				{
+					if (In.StoryLead.Text.IsEmpty()) In.StoryLead = { AfterRow, false };
+					else In.Tasks.Add({ AfterRow, false });
+				}
+			}
 			// what there is to do besides the objective's step: the film waiting in the lab (AvailableActivities says it only when
 			// nothing comes before it), and with a case's field test in focus the day's work as the HUD would have it unfocused (not
 			// "follow the plan": the plan's own step is on the note with its window)

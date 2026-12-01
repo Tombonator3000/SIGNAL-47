@@ -613,6 +613,9 @@ public:
  bool BigPhotoSubject(FBox& OutBox,TArray<const UPrimitiveComponent*>& OutParts) const;
  FString BigSheet(int32 Night) const;
  static bool BigTakeWindow(double Age,bool bTaken,bool bAtSaro);
+ // TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): the night after the first big night, TONIGHT/NOW's row to its marks while they
+ // wait (empty: none).
+ FString AftermathRow(double Clock) const;
  static bool BigPhotoClaim(const FString& ClaimId,int32 Night);
  static bool BigPhotoRole(uint8 Role);
  static bool BigOutcomeSelfTest(TArray<FString>& Lines);
@@ -1393,6 +1396,7 @@ private:
  void BigUnseen(int32 Night,bool bSlept);
  void BigFelt();
  void BigOutcomes(); // LOOP-WEEK1-20261120: the take kept and the frame noted, when the printer runs
+ void StepAftermath(); // TOM-1127-22 (s47.spine.Week1b): the marks missed at the aftermath's dawn, and the slip the morning after
  bool BigPhotoKept() const;
  bool BigSite(int32 Night,double Clock);
  FString BigSpoken() const;

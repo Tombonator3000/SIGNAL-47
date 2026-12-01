@@ -11,6 +11,7 @@
 #include "S47Happenings.h"
 #include "S47Tension.h"
 #include "S47WeekCase.h"
+#include "S47SpineWeek1.h"
 #include "S47Main.h"
 #include "S47Observing.h"
 #include "S47UI.h"
@@ -67,6 +68,9 @@ FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target,ERe
  {
   double OpensAt,ClosesAt;
   if(WeekCase->RestWindow(OpensAt,ClosesAt))Take(OpensAt-35*60.,OpensAt,ClosesAt);
+  // TOM-1127-22 (s47.spine.Week1b): night 4, the rest at SARO ends at 01:55 for the 02:14 line at the desk
+  double LogOpens=0,LogCloses=0;
+  if(WeekCase->ArrayLogWindow(LogOpens,LogCloses))Take(LogOpens-(S47SpineWeek1::LogHour-S47SpineWeek1::LogWakeHour)*3600.,LogOpens,LogCloses);
  }
  if(Out.WakeAt==WorldClock)Out.Refusal=TEXT("Dale: Stay up. Check your next lead.");
  return Out;

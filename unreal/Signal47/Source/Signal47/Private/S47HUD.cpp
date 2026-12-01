@@ -1,5 +1,6 @@
 #include "S47HUD.h"
 #include "S47EventsWait.h"
+#include "S47SpineWeek1.h"
 #include "S47Tension.h"
 #include "S47ReadableFar.h"
 #include "S47TexCap.h"
@@ -733,6 +734,8 @@ void AS47HUD::Start()
 		bOk &= S47CircleFeedback::SelfTest(Lines); // (CIRCLE-FEEDBACK-20261127: needle, words and Dale on entering a circle; the trip's end)
 		S47SelfTestStep(TEXT("FS47WeekCase::SelfTest"));
 		bOk &= FS47WeekCase::SelfTest(Lines); // (WEEKLY-CASE-20261109: the week's case, its ways out, the gate on Story's minute)
+		S47SelfTestStep(TEXT("S47SpineWeek1::SelfTest"));
+		bOk &= S47SpineWeek1::SelfTest(Lines); // (TOM-1127-22: a lead each night 1 to 7, the big night's aftermath, the 02:14 line on night 4 only)
 		S47SelfTestStep(TEXT("FS47WeekCasePost::SelfTest"));
 		bOk &= FS47WeekCasePost::SelfTest(Lines); // (WEEK3-CASE-20261117: the same case in week three at the empty post, its night, the tiers, old saves)
 		S47SelfTestStep(TEXT("S47Script::SelfTest"));
