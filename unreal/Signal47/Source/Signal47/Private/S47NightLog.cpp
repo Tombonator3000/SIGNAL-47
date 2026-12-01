@@ -23,6 +23,7 @@
 #include "S47UI.h"
 #include "S47Places.h"
 #include "S47Witness.h"
+#include "S47TextFix.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47NightLog, Log, All);
 
@@ -149,7 +150,35 @@ FString FS47NightLog::RemarkFor(const FNight& Nt)
 	if (bLost) return TEXT("There is time on this sheet nobody can account for. Check the station clock against WWVB at dusk, and again when you come in.");
 	if (bPoor) return TEXT("A recording that will not read is a night's work lost. Retune before you record, not after.");
 	if (bGear) return TEXT("Whatever failed, put down what it was and the time it quit. Bring it to the CALIBRATION / REPAIR bench in the garage and test it there.");
-	if (bSeen) return TEXT("This is what I want: what, where and when. Keep it that way.");
+	if (bSeen)
+	{
+		if (!S47Manus1On()) return TEXT("This is what I want: what, where and when. Keep it that way.");
+		// MANUS-20261129 (left over): eight replies, by what was seen. The kind picks the column (light, figure, sound, marks) and the
+		// night's parity the row, so two nights in a row never get the same one, saved or not. Only the first two keep what, where, when.
+		int32 Kind = -1;
+		for (const FLine& L : Nt.Lines)
+		{
+			if (L.Part != EPart::Seen) continue;
+			const FString T = L.Text.ToLower();
+			if (T.Contains(TEXT("light")) || T.Contains(TEXT("glow")) || T.Contains(TEXT("flash"))) Kind = 0;
+			else if (T.Contains(TEXT("figure")) || T.Contains(TEXT("shape")) || T.Contains(TEXT("someone")) || T.Contains(TEXT("man ")) || T.Contains(TEXT("silhouette"))) Kind = 1;
+			else if (T.Contains(TEXT("sound")) || T.Contains(TEXT("heard")) || T.Contains(TEXT("hum")) || T.Contains(TEXT("voice")) || T.Contains(TEXT("noise"))) Kind = 2;
+			else if (T.Contains(TEXT("mark")) || T.Contains(TEXT("track")) || T.Contains(TEXT("print")) || T.Contains(TEXT("burn")) || T.Contains(TEXT("ring"))) Kind = 3;
+			if (Kind >= 0) break;
+		}
+		if (Kind < 0) Kind = FMath::Abs(Nt.Night / 2) % 4; // nothing to tell them apart: the night picks
+		static const TCHAR* const Replies[8] = {
+			TEXT("This is what I want: what, where and when. Keep it that way."),
+			TEXT("This is what I want: what, where and when. Say how far, and leave the shape to the photograph."),
+			TEXT("Put the time down to the minute, and check it against the array log before you sign."),
+			TEXT("Photograph marks with something beside them for scale, and note which way the ground ran."),
+			TEXT("A light wants a bearing. Which way you faced, and by what mark on the horizon, not how it looked."),
+			TEXT("If you saw someone, say how far off and for how long. A guess at who goes in the margin, if anywhere."),
+			TEXT("A sound needs a direction and a duration. Whether it frightened you is not a measurement."),
+			TEXT("Leave the speculation out. Mark, place, time. I will do the rest."),
+		};
+		return Replies[Kind + 4 * (FMath::Abs(Nt.Night) % 2)];
+	}
 	return TEXT("A quiet night is worth a sheet too.");
 }
 
@@ -800,6 +829,32 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 		Check(Busy.Contains(TEXT("23:05  Thing 5.")) && !Busy.Contains(TEXT("Thing 6.")) && Busy.Contains(TEXT("And 2 more in the field records.")), TEXT("six things seen at most, the rest counted"));
 		Check(Busy.Contains(TEXT("not accounted for")) && Busy.Contains(TEXT("01:00  Flashlight battery ran flat.")) && Busy.Contains(TEXT("will not read")), TEXT("time, equipment and work each in their own part"));
 		Check(RemarkFor(Nt).Contains(TEXT("WWVB")), TEXT("lost time comes first in Ward's line"));
+		{
+			// MANUS-20261129: Ward's reply to a night of sightings varies, never the same two nights running, and reads clean.
+			FNight Sn; Sn.Lines.Add({ 23 * 3600., EPart::Seen, TEXT("23:00"), TEXT("Thing.") });
+			bool bVary = true, bClean = true; FString Prev;
+			const TCHAR* Seen[] = { TEXT("A light low over the flat."), TEXT("A figure by the fence."), TEXT("A hum from the array."), TEXT("Burn marks in the grass."), TEXT("Thing.") };
+			for (const TCHAR* What : Seen)
+				for (int32 N = 1; N <= 12; ++N)
+				{
+					Sn.Night = N; Sn.Lines[0].Text = What;
+					const FString R = RemarkFor(Sn);
+					bVary &= R != Prev; // same kind, consecutive nights
+					bClean &= S47Script::LintText(R).IsEmpty() && !R.Contains(TEXT("\u2014")) && !R.Contains(TEXT("47"));
+					Prev = R;
+				}
+			Check(bVary && bClean, TEXT("MANUS: Ward's reply to sightings differs night to night and has no dash, no 47 and passes the lint"));
+			bool bAcross = true;
+			for (int32 N = 1; N <= 12; ++N)
+				for (int32 A = 0; A < 5; ++A)
+					for (int32 B = 0; B < 5; ++B)
+					{
+						FNight X, Y; X.Night = N; Y.Night = N + 1;
+						X.Lines.Add({ 0., EPart::Seen, FString(), Seen[A] }); Y.Lines.Add({ 0., EPart::Seen, FString(), Seen[B] });
+						bAcross &= RemarkFor(X) != RemarkFor(Y);
+					}
+			Check(bAcross, TEXT("MANUS: no two consecutive nights give the same reply, whatever was seen"));
+		}
 		// The sheet says what was met, never what it was.
 		bool bPlain = true;
 		for (const TCHAR* Word : { TEXT("alien"), TEXT("UFO"), TEXT("abduct"), TEXT("Roswell 1947"), TEXT("visitor") }) bPlain &= !Busy.Contains(Word) && !RemarkFor(Nt).Contains(Word);
