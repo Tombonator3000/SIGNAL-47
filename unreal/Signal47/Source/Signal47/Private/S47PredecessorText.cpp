@@ -63,10 +63,10 @@ const TArray<FDocDef>& Docs()
    S47Manus1(TEXT("Reyes had the same extra ticks on B1133, four, a gap, seven, and filed them unresolved. The search for a local source started at the windmill."),TEXT("Reyes saw the extra ticks too, and filed them unresolved. Reyes looked for a local source, starting at the windmill.")),TEXT("windmill")},
   {TEXT("case_records"),TEXT("Note in Reyes's hand, clipped to a timing sheet"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ Station clock and reference disagree, two nights running. Service says relay.\n~ I wrote both numbers down. Do not pick one.\n~ Thought about it at the salt lick, of all places. Not related."),
-   TEXT("Reyes had two clocks disagreeing as well, and wrote down both numbers. The note mentions the salt lick."),TEXT("trough")},
+   S47Manus1(TEXT("Reyes's note: the station clock and the reference two nights apart, the relay blamed, both numbers written down. It mentions the salt lick."),TEXT("Reyes had two clocks disagreeing as well, and wrote down both numbers. The note mentions the salt lick.")),TEXT("trough")}, // MANUS-20261129: no "as well"
   {TEXT("case_visitors"),TEXT("Note in Reyes's hand, inside the roof log"),TEXT("hand"),TEXT("REYES"),
    TEXT("~ Steps on the roof about 3. Went up with the lamp. A loose plate, maybe. Maybe.\n~ Didn't put it on the sheet. Putting it here.\n~ You can see this roof from the cairn on a clear night. I checked that much."),
-   TEXT("Reyes heard steps on the roof too, and kept it off the sheet. The note says the roof can be seen from the cairn."),TEXT("cairn")},
+   S47Manus1(TEXT("Reyes's note: steps on the roof about three, kept off the sheet. The roof can be seen from the cairn."),TEXT("Reyes heard steps on the roof too, and kept it off the sheet. The note says the roof can be seen from the cairn.")),TEXT("cairn")}, // MANUS-20261129: no "too"
   // ---- wagon 23
   {TEXT("callout"),TEXT("Call-out sheet, from wagon 23's clipboard"),TEXT("typed"),TEXT("DISTRICT MAINT."),
    TEXT("DISTRICT MAINTENANCE / UNIT 23\nTECH: M. ORTIZ\n\nCALL-OUT: NIGHT OF 04/13/86\nFROM: DISTRICT DISPATCH\nAUTH: WARD\nTO: CALICHE, THEN SARO\n\n~ took the big thermos\n~ back by 6"),

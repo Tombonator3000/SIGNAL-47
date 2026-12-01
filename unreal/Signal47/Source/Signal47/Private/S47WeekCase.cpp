@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47TextFix.h"
 #include "S47WeekCasePost.h"
 #include "S47Drive.h"
 #include "S47FarmBuildings.h"
@@ -62,12 +63,16 @@ namespace S47Week
   TEXT("The last nights, a little after two, for a few minutes. Tomorrow night, I think. Where and when I can tell you. What, I cannot. Out.")};
  // D45-20261110: the slip is paper (no clip says it), so it reads as a note now, not a riddle; Dale stays stiff, no contractions.
  const TCHAR* const HookPrep=TEXT("Have a look at the feed shed in daylight. The one with the chain.");
- const TCHAR* const HookSlipWords=TEXT("\"Something out past the Alderete place is chewing up my signal, a little after two in the morning. It will be back tomorrow night, I think. I can tell you where and when. I cannot tell you what it is. D.\"");
+ const TCHAR* const HookSlipWordsOld=TEXT("\"Something out past the Alderete place is chewing up my signal, a little after two in the morning. It will be back tomorrow night, I think. I can tell you where and when. I cannot tell you what it is. D.\"");
+ // MANUS-20261129 (s47.text.Manus1): his stiff paper voice, as the week-three slip has it; how long, from his recorded line
+ const TCHAR* const HookSlipWordsNew=TEXT("\"Something past the Alderete place is chewing up my signal, a little after two in the morning, for a few minutes. Tomorrow night again, I think. Where and when, yes. What, no. D.\"");
+ inline const TCHAR* HookSlipWords(){return S47Manus1(HookSlipWordsNew,HookSlipWordsOld);}
  // Under the big night's slip when there is one, else a slip of its own.
  FString HookSlip(bool bSecond,bool bPreparation=false)
  {
-  FString Words=HookSlipWords;
-  if(bPreparation)Words.ReplaceInline(TEXT(" D.\""),TEXT(" Check the feed shed in daylight. D.\""));
+  FString Words=HookSlipWords();
+  // MANUS-20261129: which shed and by when (the notebook's 18:00), for one who only has the slip
+  if(bPreparation)Words.ReplaceInline(TEXT(" D.\""),S47Manus1On()?TEXT(" The feed shed, the one with the chain: try it in daylight, before six. D.\""):TEXT(" Check the feed shed in daylight. D.\""));
   return FString(bSecond?TEXT("A second slip under the first, the same hard hand: "):TEXT("A slip by the phone, in a hard square hand: "))+Words;
  }
  FS47WeekCase::FPlan PlanForNight(int32 Seed,int32 Night,bool bStorySchedule)
@@ -88,7 +93,10 @@ namespace S47Week
   TEXT("The padlock is still on its chain, still locked. And the floor in there has gone hard and shiny, like a pot out of the kiln."),
   TEXT("But you were busy, I am sure. Nobody pays for a door we did not look at. Out.")};
  const TCHAR* const MorningSlipA=TEXT("A slip by the phone, in a hard square hand: \"Alderete feed shed. Door broken OUTWARD. Padlock still locked. Floor gone like glaze. You were busy, I am sure. D.\"");
- const TCHAR* const FindingA=TEXT("The feed shed at the Alderete place, the morning after, as it was reported to SARO: the door broken outward from the inside, the padlock still locked on its chain, and the floor inside gone hard and glossy, like glaze. Nobody from the station was there.");
+ const TCHAR* const FindingAOld=TEXT("The feed shed at the Alderete place, the morning after, as it was reported to SARO: the door broken outward from the inside, the padlock still locked on its chain, and the floor inside gone hard and glossy, like glaze. Nobody from the station was there.");
+ // MANUS-20261129 (s47.text.Manus1): "from the inside" is the player's to draw; first person, as the other ways' records are
+ const TCHAR* const FindingANew=TEXT("The Alderete feed shed, the morning after, as it was reported to SARO: the door broken outward, the padlock still locked on its chain, the floor inside gone hard and glossy, like glaze. I was not there.");
+ inline const TCHAR* FindingA(){return S47Manus1(FindingANew,FindingAOld);}
  // Patch 3: during the case, his hail on the walkie; answered, the bearing, where to keep out of sight, and the engine.
  const TCHAR* const HailFirst=TEXT("SARO night. You are at the Alderete place, yes? Answer me.");
  const TCHAR* const HailAgain=TEXT("SARO night. Pick up. My needle is doing it again.");
@@ -120,7 +128,9 @@ namespace S47Week
  // TOM-1127-02 / T13b (Tom 27 Nov: «Saker må få tydelig slutning»; s47.week.OutcomeTraces 1): B to E each leave a record to hold, as A
  // does (FindingA): what the player saw or has left of the night, in plain words; like A's, not a night record Ward counts.
  const TCHAR* const TraceB=TEXT("The Alderete feed shed in the mirror as I drove off: light under the door, and the door shaking on its hinges. The array logged a burst a few minutes after.");
- const TCHAR* const TraceC=TEXT("The array log for the night of the Alderete shed: a burst at the same minute the door broke. Same minute on the array, and I was there to hear it.");
+ const TCHAR* const TraceCOld=TEXT("The array log for the night of the Alderete shed: a burst at the same minute the door broke. Same minute on the array, and I was there to hear it.");
+ const TCHAR* const TraceCNew=TEXT("I was at the Alderete feed shed when the door broke. The array logged a burst in the same minute."); // MANUS-20261129: "same minute" once
+ inline const TCHAR* TraceC(){return S47Manus1(TraceCNew,TraceCOld);}
  const TCHAR* const TraceD=TEXT("The Alderete yard by daylight: small bare prints round the shed and out to the fence, long toes, one behind the other. The door lies in the yard.");
  const TCHAR* const TraceE=TEXT("The Alderete yard by daylight: my things in the dirt by the shed, the door lying beside them, and hours of the night I cannot account for.");
  FString TraceKey(TCHAR Way,int32 Night){return FString::Printf(TEXT("weekcase_shed_%c_d%d"),Way,Night);}
@@ -710,13 +720,13 @@ void FS47WeekCase::MorningDone()
  {
   // A faint line in case 8 (OUT ON THE LAND): a lead, no pay, and not a night record Ward counts (FS47Happenings::IsNightFinding).
   const FString Key=S47Week::FindingKey(S.CaseNight);
-  if(!F->HasFinding(Key))F->RecordEvidence(Key,S47Week::FindingA);
+  if(!F->HasFinding(Key))F->RecordEvidence(Key,S47Week::FindingA());
  }
  // TOM-1127-02 / T13b: B to E leave their own record (s47.week.OutcomeTraces 1)
  if(F&&OutcomeTracesOn()&&S.Outcome>=EOutcome::B&&S.Outcome<=EOutcome::E)
  {
   const TCHAR Way=TEXT("bcde")[int32(S.Outcome)-int32(EOutcome::B)];
-  const TCHAR* const Text[]={S47Week::TraceB,S47Week::TraceC,S47Week::TraceD,S47Week::TraceE};
+  const TCHAR* const Text[]={S47Week::TraceB,S47Week::TraceC(),S47Week::TraceD,S47Week::TraceE};
   const FString Key=S47Week::TraceKey(Way,S.CaseNight);
   if(!F->HasFinding(Key))F->RecordEvidence(Key,Text[int32(S.Outcome)-int32(EOutcome::B)]);
  }
@@ -1066,9 +1076,9 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   TArray<FString> All;
   for(const TCHAR* T:S47Week::HookLines)All.Add(T);
   for(const TCHAR* T:S47Week::MorningA)All.Add(T);
-  All.Add(S47Week::NightCall);All.Add(S47Week::FindingA);
+  All.Add(S47Week::NightCall);All.Add(S47Week::FindingAOld);All.Add(S47Week::FindingANew);
   // The slips sign "D." and the desk line names him as the set's caption does; Clean keeps "Dale" out of the rest.
-  All.Add(S47Week::HookSlip(true));All.Add(S47Week::HookSlip(false));All.Add(FString(S47Week::MorningSlipA));All.Add(FString(S47Week::NightDesk).Replace(TEXT("Dale's voice"),TEXT("his voice")));
+  All.Add(S47Week::HookSlip(true));All.Add(S47Week::HookSlip(false));All.Add(S47Week::HookSlip(false,true));All.Add(FString(S47Week::MorningSlipA));All.Add(FString(S47Week::NightDesk).Replace(TEXT("Dale's voice"),TEXT("his voice")));
   FString Bad;
   for(const FString& T:All)
   {
@@ -1077,7 +1087,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   Check(Bad.IsEmpty(),TEXT("every line is clean: no 47, no 08:15 or 20:15, nothing of Story's far side, no names or brands ")+Bad);
   // What the player is told before it, says where and when, never what (the spoiler limits).
   bool bNoWhat=true;
-  for(const TCHAR* T:{S47Week::HookLines[0],S47Week::HookLines[1],S47Week::HookSlipWords,S47Week::NightCall})
+  for(const TCHAR* T:{S47Week::HookLines[0],S47Week::HookLines[1],S47Week::HookSlipWordsOld,S47Week::HookSlipWordsNew,S47Week::NightCall})
   {const FString L=FString(T).ToLower();for(const TCHAR* W:{TEXT("creature"),TEXT("thing in"),TEXT("monster"),TEXT("arm"),TEXT("taken"),TEXT("light inside"),TEXT("breaks"),TEXT("shed door")})bNoWhat&=!L.Contains(W);}
   Check(bNoWhat,TEXT("the hook says where and when, never what is in the shed"));
  }
@@ -1214,7 +1224,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   TArray<FString> All=HelpLines();
   for(const EOutcome O:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E}){All.Append(MorningLines(O));All.Add(S47Week::SlipOf(MorningLines(O)));}
   All.Add(S47Week::HailFirst);All.Add(S47Week::HailAgain);All.Add(S47Week::HailGiveUp);
-  for(const TCHAR* T:{ThoughtLocked(),ThoughtLockedIn(),ThoughtStuck(),ThoughtHeld(),ThoughtLeftEarly(),S47Week::TraceB,S47Week::TraceC,S47Week::TraceD,S47Week::TraceE})All.Add(T);
+  for(const TCHAR* T:{ThoughtLocked(),ThoughtLockedIn(),ThoughtStuck(),ThoughtHeld(),ThoughtLeftEarly(),S47Week::TraceB,S47Week::TraceCOld,S47Week::TraceCNew,S47Week::TraceD,S47Week::TraceE})All.Add(T);
   FString Bad;
   for(const FString& T:All)
    if(!S47Hap::Clean(T)||!S47Script::LintText(T).IsEmpty()||T.Contains(TEXT("47"))||T.Contains(TEXT("8:15"))||T.Contains(TEXT("20:15"))||T.Contains(TEXT("Reyes"))||S47Hap::Concluding(T))Bad+=T.Left(48)+TEXT(" / ");

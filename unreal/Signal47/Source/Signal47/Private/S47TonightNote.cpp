@@ -677,7 +677,7 @@ bool S47TonightNote::SelfTest(TArray<FString>& Lines)
   TEXT("the card has four lines at most: the card up and the night watch to come among them (TASKS-TEN change 6)"));
  {
   FIn WithLead = In;
-  WithLead.StoryLead = { TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on."), false };
+  WithLead.StoryLead = { S47Manus1(TEXT("HIGHWAY / After 00:15, drive it slowly, headlights on."), TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on.")), false };
   const FNote Compact = Gather(WithLead, false);
   const int32 Next = Find(Compact, TEXT("PHOTO LAB"));
   Check(Compact.Lines.Num() == MostLines && Find(Compact, TEXT("headlights")) != INDEX_NONE && Next != INDEX_NONE && Compact.Lines[Next].Mark == EMark::Next,

@@ -1,4 +1,5 @@
 #include "S47RoadGlimpse.h"
+#include "S47TextFix.h"
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
 #include "S47TripoNew.h"
@@ -167,8 +168,10 @@ FString S47RoadGlimpse::Record(const FPlan& P,const FString& Clock)
 FString S47RoadGlimpse::TracksRecord(bool bLow,const FString& Clock,bool bDay)
 {
  const TCHAR* Light=bDay?TEXT(""):TEXT(" by the lamp");
- if(bLow)return FString::Printf(TEXT("At %s%s, on the shoulder of the highway where something crossed in the night: small prints in fours, close together, going off the edge into the brush at a run. None on the asphalt."),*Clock,Light);
- return FString::Printf(TEXT("At %s%s, on the shoulder of the highway where something crossed in the night: long narrow prints going off the edge into the brush, a long stride apart. None on the asphalt, and none on the other side."),*Clock,Light);
+ // MANUS-20261129 (s47.text.Manus1): the prints say what crossed; one who missed it in the night did not see it cross
+ const TCHAR* OnShoulder=S47Manus1(TEXT("on the shoulder of the highway"),TEXT("on the shoulder of the highway where something crossed in the night"));
+ if(bLow)return FString::Printf(TEXT("At %s%s, %s: small prints in fours, close together, going off the edge into the brush at a run. None on the asphalt."),*Clock,Light,OnShoulder);
+ return FString::Printf(TEXT("At %s%s, %s: long narrow prints going off the edge into the brush, a long stride apart. None on the asphalt, and none on the other side."),*Clock,Light,OnShoulder);
 }
 
 FString S47RoadGlimpse::Deed(const FPlan& P)
