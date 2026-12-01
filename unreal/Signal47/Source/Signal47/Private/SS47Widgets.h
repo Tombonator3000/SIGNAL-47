@@ -100,6 +100,8 @@ public:
 	bool bAtLine = false;
 	// LOOP-R7A-20261117: the clock the toasts and the location card run on (US47UI's held toasts count the same time)
 	bool ToastsRun() const { return Playing() && !ModalOpen(); }
+	// TOM-1127-22: no plain line on screen or waiting: a one-time slip put up now is seen, not paced away behind another
+	bool ToastsQuiet() const { return ToastsRun() && Queue.Waiting() == 0 && Queue.ShowingCount(FS47MessageQueue::ELane::Hint) == 0; }
 
 private:
 	// what is on screen of the queue's lines: the one each lane shows, and the ones fading out (Id: the queue's; bCorner: a plain line

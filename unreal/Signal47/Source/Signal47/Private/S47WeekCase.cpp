@@ -34,6 +34,8 @@
 #include "S47Story.h"
 #include "S47SpineWeek1.h"
 #include "S47Audio.h"
+#include "S47ArrayShot.h"
+#include "S47Glance.h"
 #include "CoreGlobals.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -508,6 +510,9 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
   S.bLogPrinted=true;
   S.bLogAtDesk=bInSaro&&Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin;
   if(S.bLogAtDesk&&M->Audio&&M->Web)M->Audio->Play(TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));
+  // TOM-1127-22: the line says the drives ran three seconds by themselves: they do, a printed line late (after a sleep or a Continue
+  // past 02:14) turns nothing, as nobody was there to see it run.
+  if(Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin)NudgeArray();
   UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line printed at %s%s"),*S47Hap::ClockText(Clock),S.bLogAtDesk?TEXT(", the player at SARO"):TEXT(", nobody at the desk"));
   M->RequestAutosave();
  }
@@ -520,6 +525,31 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
  CircleShed(); // the line's bearing pencilled on the map: none of the night's pointing-out, no printed slip
  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line read at %s, bearing %03d"),*S47Hap::ClockText(Clock),S47SpineWeek1::LogAz(Az));
  M->RequestAutosave();
+}
+void FS47WeekCase::NudgeArray()
+{
+ AS47Web* W=M&&M->Web?M->Web.Get():nullptr;
+ if(!W||W->Area()!=TEXT("saro")||W->DishCount()<=0)return;
+ // TOM-1127-22 review: never over the player's own pointing: not while the dishes slew to a command, nor with the array held on a job's source.
+ const FS47FreeformSession* Fs=M->Freeform.Get();
+ if(W->DishesMoving()||(Fs&&Fs->CurrentJob()&&Fs->AimOnTarget()))
+ {
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: 02:14, the array is the player's (slewing or on a source): the drives left alone"));
+  return;
+ }
+ const double ToAz=ShedAz();
+ int32 Moved=0;
+ for(int32 I=0;I<W->DishCount();++I)
+ {
+  if(!W->DishRemoteAvailable(I))continue; // only the dishes on remote (one taken to local by hand keeps where it was put)
+  // A few degrees at the drives' slow speed, the elevation kept: the array's own sound hears any dish moving (FS47FreeformWorld::StepArraySound).
+  if(W->PointDish(I,S47SpineWeek1::LogNudgeAz(W->DishAz(I),ToAz),W->DishEl(I),S47SpineWeek1::LogSlew))++Moved;
+ }
+ // Seen happen from the building: the view goes to the array from the control room's windows, elsewhere inside only the cue (as the
+ // big night's turn, GLANCE-20261130). Only for a player there at 02:14 (S.bLogAtDesk), never for one asleep or away.
+ if(Moved>0&&S.bLogAtDesk&&M->Player)
+  FS47Glance::Of(M).Request(FS47ArrayShot::TARGET,ES47GlanceKind::ArrayTurn,TEXT("the 02:14 drives"),FS47ArrayShot::InControlRoom(M->Player->Pos));
+ UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the drives ran at 02:14, %d dishes a few degrees toward %03.0f"),Moved,ToAz);
 }
 void FS47WeekCase::CircleShed()
 {

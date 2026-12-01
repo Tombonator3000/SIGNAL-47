@@ -1,6 +1,7 @@
 #include "S47SpineWeek1.h"
 #include "S47EventsWait.h"
 #include "S47Tension.h"
+#include "S47Rhythm.h"
 #include "HAL/IConsoleManager.h"
 
 // TOM-1127-22: see the header.
@@ -12,7 +13,10 @@ namespace S47Hap
  FString Compass(double Az);
 }
 
+static TAutoConsoleVariable<int32> CVarSpineWeeks24(TEXT("s47.spine.Weeks24"),1,TEXT("TOM-1127-22 (night spine, slice 2; with s47.story.NightSpine): 1 night 8's dead cow (carcass, its from_day waived), night 16's sabotage (certain, waiting for the player at SARO from 23:30, anyway from 04:00) and night 22's room 6 window (room6_tv) are the night's lead: scheduled, waiting at their place, a written row pointing there, and missed by dawn pencilled missed on the map with a slip by the phone the next morning. 0 = as before."),ECVF_Default);
+
 bool S47SpineWeek1::On(){return CVarSpineWeek1b.GetValueOnAnyThread()!=0&&S47Tension::NightSpineOn();}
+bool S47SpineWeek1::WeeksOn(){return CVarSpineWeeks24.GetValueOnAnyThread()!=0&&S47Tension::NightSpineOn();}
 
 // ---------------------------------------------------------------- (a) the aftermath
 int32 S47SpineWeek1::AftermathNight(int32 BigNight){return BigNight==2||BigNight==3?BigNight+1:0;}
@@ -80,6 +84,88 @@ FString S47SpineWeek1::LogRecord(double Az,bool bAtDesk)
   A,*S47Hap::Compass(A),bAtDesk?TEXT(" I watched it print."):TEXT(" Nobody was at the desk to log the drives."));
 }
 FString S47SpineWeek1::LogKey(){return FString::Printf(TEXT("array_log_0214_d%d"),LogNight);}
+double S47SpineWeek1::LogNudgeAz(double CurAz,double ShedAz)
+{
+ const double Cur=FMath::IsFinite(CurAz)?CurAz:0.;
+ const double Delta=FMath::FindDeltaAngleDegrees(Cur,FMath::IsFinite(ShedAz)?ShedAz:Cur);
+ const double To=FMath::Abs(Delta)<1.?Cur+LogNudgeDeg:Cur+FMath::Clamp(Delta,-LogNudgeDeg,LogNudgeDeg);
+ return FMath::Fmod(FMath::Fmod(To,360.)+360.,360.);
+}
+
+// ---------------------------------------------------------------- the spine's own rows (night 2 with the big night on 3; slice 2)
+namespace S47SpineRows
+{
+ using FRow=S47SpineWeek1::FRow;
+ // Night 2: the windmill on the Baca lease knocks with no wind (NIGHT31-PLACES' windmill_knock, heard from 320 m and only when the
+ //   player comes: it waits for them out there until a quarter past twelve, its own last hour).
+ // Night 8: a cow down out on the range (carcass, from 20:30; it lies there two days, the row and the map's "cow" point to her).
+ // Night 22: room 6's set lit in its window at the Sierra (room6_tv, from 23:00 until 04:00, seen from the road or the lot).
+ const FRow Rows[]={
+  {2,TEXT("n02_windmill"),TEXT("windmill_knock"),21.,24.25,TEXT("windmill"),TEXT("windmill"),
+   TEXT("BACA WINDMILL / Walk out after 21:00 and listen to it, by 00:15."),
+   TEXT("A slip by the phone, in a hard square hand: \"The windmill on the Baca lease knocked till past midnight with no wind to turn it. Nobody from here went out to it. D.\""),
+   nullptr,true},
+  {8,TEXT("n08_carcass"),TEXT("carcass"),20.5,26.,nullptr,TEXT("cow"),
+   TEXT("DEAD COW / Out by %s. Look at her before dawn."),
+   TEXT("A slip by the phone, in a hard square hand: \"The cow out by %s lay there all night and nobody went out to her. Coyotes have been at her since. D.\""),
+   TEXT("Coyotes have been at her in the night. She is torn open and dragged a yard from where she lay, and the ring of flat grass is trampled out. Nothing left here worth writing down."),false},
+  {22,TEXT("n22_room6"),TEXT("room6_tv"),23.,28.,TEXT("motel"),TEXT("room 6"),
+   TEXT("SIERRA MOTOR COURT / After 23:00, look at room 6 from the road."),
+   TEXT("A slip by the phone, in a hard square hand: \"Room 6 at the Sierra had its set on till four with the curtains open. Nobody drove by to look. D.\""),
+   nullptr,false},
+ };
+}
+const S47SpineWeek1::FRow* S47SpineWeek1::RowOf(int32 Night)
+{
+ for(const FRow& R:S47SpineRows::Rows)if(R.Night==Night)return &R;
+ return nullptr;
+}
+const S47SpineWeek1::FRow* S47SpineWeek1::Scheduled(int32 Night,int32 BigNight,bool bWeek1b,bool bWeeks24)
+{
+ const FRow* R=RowOf(Night);
+ if(!R)return nullptr;
+ if(R->bWeek1b)return bWeek1b&&BigNight==3&&Night==2?R:nullptr;
+ return bWeeks24?R:nullptr;
+}
+bool S47SpineWeek1::FromDayWaived(bool bWeeks24,const FString& Id,int32 Night)
+{
+ const FRow* R=RowOf(Night);
+ return bWeeks24&&R&&!R->bWeek1b&&R->Happening&&Id==R->Happening;
+}
+FString S47SpineWeek1::RowText(const FRow& R,const FString& Title){return R.Row?FString(R.Row).Replace(TEXT("%s"),*Title):FString();}
+FString S47SpineWeek1::SlipText(const FRow& R,const FString& Title){return R.Slip?FString(R.Slip).Replace(TEXT("%s"),*Title):FString();}
+double S47SpineWeek1::MissAt(int32 Night){return Night>0?(Night-1)*86400.+30*3600.:-1.;}
+bool S47SpineWeek1::SlipDue(int32 MissNight,double Clock)
+{
+ if(MissNight<=0||!FMath::IsFinite(Clock))return false;
+ // The next night's day (a night runs 08:00 to 08:00): from SlipHour to 20:00 of that day.
+ const double DayStart=double(MissNight)*86400.;
+ return Clock>=DayStart+SlipHour*3600.&&Clock<DayStart+20*3600.;
+}
+
+// ---------------------------------------------------------------- night 16: the sabotage certain
+bool S47SpineWeek1::SabotageNow(bool bOn,int32 Night,double Hour,bool bAtSaro)
+{
+ if(!bOn||Night!=SabNight)return false;
+ if(Hour>=SabFrom)return bAtSaro;
+ return Hour<5.&&(bAtSaro||Hour>=SabAnyway);
+}
+bool S47SpineWeek1::SabHeldForBig(int32 Night,int32 BigNight,double BigHour,double ClockHour)
+{
+ if(Night!=SabNight||BigNight!=Night||!FMath::IsFinite(BigHour))return false;
+ const double H=ClockHour<8.?ClockHour+24.:ClockHour;
+ if(H>=24.+SabAnyway)return false; // the 04:00 cap
+ return H>=BigHour-SabBigBefore&&H<BigHour+SabBigAfter;
+}
+FString S47SpineWeek1::SabotageRow(bool bOn,int32 Night,double NightHour,bool bCame)
+{
+ if(!bOn||Night!=SabNight||bCame||NightHour<18.||NightHour>=29.)return FString();
+ return TEXT("SARO OPS / Stay at the station from 23:30. Keep the array in sight.");
+}
+const TCHAR* S47SpineWeek1::SabotageSlip()
+{
+ return TEXT("A slip by the phone, in a hard square hand: \"Something got at the equipment toward four this morning, and nobody was here to hear the alarm. Find what it was before tonight. D.\"");
+}
 
 // ---------------------------------------------------------------- the week
 S47SpineWeek1::FLead S47SpineWeek1::Lead(int32 Night,int32 BigNight)
@@ -91,7 +177,9 @@ S47SpineWeek1::FLead S47SpineWeek1::Lead(int32 Night,int32 BigNight)
  case 1:
   L={TEXT("n01_array_turn"),TEXT("rest refused before 00:41 (\"Not yet. Twenty to one.\"); the slip toward Baca"),TEXT("Dale on the array left on one bearing; the needle toward Alderete")};break;
  case 2:
+  // TOM-1127-22 (1 Dec, later): with the big night on 3, night 2's own lead at the Baca windmill (Scheduled, S47SpineRows)
   L=bBig2?FLead{TEXT("n02_big_night"),TEXT("the dogs go quiet, Dale stops answering, the animals run; a rest wakes for it"),TEXT("slept through: the marks out there, the array still pointed, Dale's morning or his slip")}
+   :BigNight==3?FLead{TEXT("n02_windmill"),TEXT("BACA WINDMILL row from 18:00: walk out after 21:00 and listen, by 00:15; it knocks only when the player comes within earshot"),TEXT("not heard by 00:15: windmill, missed on the map; a slip by the phone the next morning")}
    :FLead{TEXT("n02_first_mark"),TEXT("the first night's circle on the map until noon"),TEXT("the circle lapses at noon (no new consequence)")};break;
  case 3:
   L=bBig2?FLead{TEXT("n03_aftermath"),TEXT("Dale's morning or slip, and the MARKED GROUND row"),TEXT("missed at dawn: marks pencilled missed, a slip next morning, the ground trodden in")}
@@ -105,6 +193,13 @@ S47SpineWeek1::FLead S47SpineWeek1::Lead(int32 Night,int32 BigNight)
   L={TEXT("n06_landing"),TEXT("SARO YARD row from 23:00"),TEXT("the ring left at the windmill")};break;
  case 7:
   L={TEXT("n07_road_glimpse"),TEXT("HIGHWAY row after 00:15"),TEXT("the prints at the turnoff")};break;
+ // ---- slice 2 (s47.spine.Weeks24); 10, 14, 19, 21 and 25 are not rows yet
+ case 8:
+  L={TEXT("n08_carcass"),TEXT("DEAD COW row once she is down (from 20:30), her place on the map as cow"),TEXT("not looked at by dawn: cow, missed on the map, a slip the next morning, coyotes at her when the player goes after all")};break;
+ case 16:
+  L={TEXT("n16_sabotage"),TEXT("SARO OPS row from 18:00: at the station from 23:30; then the alarm"),TEXT("nobody at SARO: it comes at 04:00 to an empty station, the fault waits, a slip the next morning to find it")};break;
+ case 22:
+  L={TEXT("n22_room6"),TEXT("SIERRA MOTOR COURT row from 18:00, the key from the morning after night 21: room 6 from the road after 23:00"),TEXT("not seen by 04:00: room 6, missed on the map; a slip the next morning")};break;
  default:break;
  }
  return L;
@@ -122,7 +217,7 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
    const FLead L=Lead(N,Big);
    bAll&=L.Id&&L.Pointer&&L.Miss&&*L.Id&&*L.Pointer&&*L.Miss;
   }
-  Check(bAll&&Lead(8,2).Id==nullptr,TEXT("each night 1 to 7 has a lead with a pointer and a miss consequence, with the big night on 2 and on 3"));
+  Check(bAll&&Lead(9,2).Id==nullptr,TEXT("each night 1 to 7 has a lead with a pointer and a miss consequence, with the big night on 2 and on 3"));
   Check(FCString::Strcmp(Lead(2,2).Id,TEXT("n02_big_night"))==0&&FCString::Strcmp(Lead(3,2).Id,TEXT("n03_aftermath"))==0&&FCString::Strcmp(Lead(3,3).Id,TEXT("n02_big_night"))==0
    &&FCString::Strcmp(Lead(4,3).Id,TEXT("n04_shed_day"))==0,TEXT("the big night stands where the seed put it; its aftermath is the night after (4 under the shed's row when it came on 3)"));
  }
@@ -162,10 +257,65 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
   Check(LogToast(131,true).Contains(TEXT("Alderete place, over the feed shed"))&&LogToast(131,false).Contains(TEXT("feed shed"))&&LogRecord(131,false).Contains(TEXT("131 degrees"))
    &&LogRecord(131,false).Contains(TEXT("feed shed"))&&LogKey()==TEXT("array_log_0214_d4"),TEXT("the line gives the bearing and points at the night-5 shed"));
  }
+ // (d) the 02:14 drives: a few degrees toward the shed, never a swing.
+ {
+  Check(FMath::IsNearlyEqual(LogNudgeAz(100,131),107.5)&&FMath::IsNearlyEqual(LogNudgeAz(131,131),131+LogNudgeDeg)&&FMath::IsNearlyEqual(LogNudgeAz(350,5),357.5)
+   &&FMath::IsNearlyEqual(LogNudgeAz(10,350),2.5)&&FMath::IsNearlyEqual(LogNudgeAz(128,131),131.)&&LogNudgeDeg<=10.&&LogNudgeDeg/LogSlew<=4.,
+   TEXT("at 02:14 the dishes turn a few degrees toward the shed (past it when already on it), in about three seconds of the drives"));
+ }
+ // The spine's own rows: every listed night has its lead, its pointer and its miss.
+ {
+  bool bRows=true;
+  for(const int32 N:{2,8,22})
+  {
+   const FRow* R=RowOf(N);
+   bRows&=R&&R->Night==N&&R->Lead&&*R->Lead&&R->Happening&&*R->Happening&&R->Row&&*R->Row&&R->Slip&&*R->Slip&&R->Pin&&*R->Pin&&R->From>=19.&&R->From<R->Until&&R->Until<=30.;
+  }
+  Check(bRows&&RowOf(6)==nullptr&&RowOf(7)==nullptr&&RowOf(9)==nullptr,TEXT("rows on nights 2, 8 and 22, each with its happening, hours in the night, a written row, a pin and a slip; 6 and 7 stay the happenings' own"));
+  bool bLeads=true;
+  for(const int32 N:{8,16,22}){const FLead L=Lead(N,2);bLeads&=L.Id&&L.Pointer&&L.Miss&&*L.Id&&*L.Pointer&&*L.Miss;}
+  {const FLead L=Lead(2,3);bLeads&=L.Id&&FCString::Strcmp(L.Id,TEXT("n02_windmill"))==0&&L.Pointer&&*L.Pointer&&L.Miss&&*L.Miss;}
+  for(const int32 N:{8,22})bLeads&=FCString::Strcmp(Lead(N,2).Id,RowOf(N)->Lead)==0;
+  Check(bLeads,TEXT("nights 2 (with the big night on 3), 8, 16 and 22 have a lead with a pointer and a miss consequence"));
+  Check(Scheduled(2,3,true,true)==RowOf(2)&&Scheduled(2,2,true,true)==nullptr&&Scheduled(2,0,true,true)==nullptr&&Scheduled(2,3,false,true)==nullptr
+   &&Scheduled(8,2,false,true)==RowOf(8)&&Scheduled(8,2,true,false)==nullptr&&Scheduled(22,3,false,true)==RowOf(22)&&Scheduled(22,3,true,false)==nullptr&&Scheduled(6,2,true,true)==nullptr,
+   TEXT("night 2's row only with the big night planned on 3 and Week1b; 8 and 22 only with Weeks24; switched off, as before"));
+  // Tom's rules: no near contact before night 5 (none of these is near contact at all), never on a week's case or big night's night.
+  bool bSafe=true;
+  for(const FRow& R:S47SpineRows::Rows)
+  {
+   bSafe&=!FS47Rhythm::IsNearContact(FName(R.Happening));
+   for(const int32 Busy:{5,12,13,18,25,26})bSafe&=R.Night!=Busy;
+  }
+  Check(bSafe&&!FS47Rhythm::IsNearContact(FName(TEXT("carcass")))&&FS47Rhythm::IsNearContact(FName(TEXT("field_visit"))),
+   TEXT("no row is near contact (none before night 5 or 22:00), and none falls on a week's case or a big night"));
+  // (Night 16's lead is no row here: it is the sabotage (FS47Attention), on the big night's round 2 night by design, kept off that
+  // round's hour by SabHeldForBig below.)
+  Check(FromDayWaived(true,TEXT("carcass"),8)&&!FromDayWaived(false,TEXT("carcass"),8)&&!FromDayWaived(true,TEXT("carcass"),9)&&!FromDayWaived(true,TEXT("windmill_knock"),2)&&!FromDayWaived(true,TEXT("landing"),8),
+   TEXT("the dead cow's from_day 22 is waived on night 8 only, and only with Weeks24"));
+  const double Dawn8=7*86400.+30*3600.;
+  Check(MissAt(8)==Dawn8&&MissAt(2)==86400.+30*3600.&&MissAt(0)<0&&S47EventsWait::DawnOf(7*86400.+22*3600.)==Dawn8,TEXT("a row is missed at the dawn ending its night, the waiting places' dawn"));
+  Check(!SlipDue(8,8*86400.+9.*3600.)&&SlipDue(8,8*86400.+SlipHour*3600.)&&SlipDue(8,8*86400.+19.9*3600.)&&!SlipDue(8,8*86400.+20*3600.)&&!SlipDue(8,9*86400.+10*3600.)&&!SlipDue(0,10*3600.),
+   TEXT("its slip is read the next morning from 09:30 to 20:00, not on another day"));
+  Check(RowText(*RowOf(8),TEXT("the trough")).Contains(TEXT("Out by the trough."))&&SlipText(*RowOf(8),TEXT("the trough")).Contains(TEXT("out by the trough"))&&!RowText(*RowOf(2),TEXT("x")).Contains(TEXT("%")),
+   TEXT("the rows and slips name the place"));
+ }
+ // Night 16: the sabotage certain, waiting for the player at SARO.
+ {
+  Check(SabotageNow(true,16,23.5,true)&&!SabotageNow(true,16,23.4,true)&&!SabotageNow(true,16,23.6,false)&&!SabotageNow(true,16,2.,false)&&SabotageNow(true,16,2.,true)
+   &&SabotageNow(true,16,4.,false)&&!SabotageNow(true,16,5.,true)&&!SabotageNow(false,16,23.6,true)&&!SabotageNow(true,15,23.6,true)&&!SabotageNow(true,17,1.,true),
+   TEXT("night 16's sabotage comes from 23:30 when the player is at SARO, from 04:00 anyway, never before 23:30 or on another night"));
+  Check(SabHeldForBig(16,16,26.5,2.25)&&SabHeldForBig(16,16,26.5,3.9)&&!SabHeldForBig(16,16,26.5,2.2)&&!SabHeldForBig(16,16,26.5,0.)&&!SabHeldForBig(16,16,26.5,23.9)
+   &&!SabHeldForBig(16,16,27.6,4.)&&!SabHeldForBig(15,15,26.5,2.5)&&!SabHeldForBig(16,25,26.5,2.5)&&!SabHeldForBig(16,16,26.5,4.5),
+   TEXT("night 16 is also the big night's round 2: the sabotage keeps from 15 minutes before its hour to 100 after, the 04:00 cap holding"));
+  Check(SabotageRow(true,16,18.,false).StartsWith(TEXT("SARO OPS"))&&SabotageRow(true,16,17.9,false).IsEmpty()&&SabotageRow(true,16,22.,true).IsEmpty()&&SabotageRow(false,16,22.,false).IsEmpty()
+   &&SabotageRow(true,15,22.,false).IsEmpty()&&SabotageRow(true,16,29.,false).IsEmpty(),TEXT("its row from 18:00 until it has come; switched off none"));
+ }
  // The words: plain, no far side, no em dash, never 47.
  {
-  const TArray<FString> All={AftermathRow(TEXT("the dry lake")),AftermathMissSlip(TEXT("the dry lake")),AftermathTrodden(),LogRow(true,true,5,4,20.,false,false),LogRow(true,true,5,5,9.,true,false),
-   LogToast(131,true),LogToast(131,false),LogRecord(131,true),LogRecord(131,false)};
+  TArray<FString> All={AftermathRow(TEXT("the dry lake")),AftermathMissSlip(TEXT("the dry lake")),AftermathTrodden(),LogRow(true,true,5,4,20.,false,false),LogRow(true,true,5,5,9.,true,false),
+   LogToast(131,true),LogToast(131,false),LogRecord(131,true),LogRecord(131,false),SabotageRow(true,16,20.,false),FString(SabotageSlip())};
+  for(const FRow& R:S47SpineRows::Rows){All.Add(RowText(R,TEXT("the trough")));All.Add(SlipText(R,TEXT("the trough")));if(R.Gone)All.Add(R.Gone);}
   bool bClean=true;
   const TCHAR EmDash=TCHAR(0x2014);
   for(const FString& T:All)bClean&=!T.IsEmpty()&&S47Hap::Clean(T)&&!T.Contains(FString(1,&EmDash))&&!T.Contains(TEXT("47"));

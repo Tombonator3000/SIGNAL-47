@@ -35,6 +35,8 @@
 #include "S47World.h"
 #include "S47WeekCurve.h"
 #include "S47Hive.h"
+#include "S47SpineWeek1.h"
+#include "S47Happenings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Attention,Log,All);
 
@@ -240,6 +242,7 @@ void FS47Attention::Begin(const S47J::FObj& Saved)
  Value=FMath::Clamp(S47J::Num(Saved,TEXT("score")),0.,Top);LastClock=-1;HoldUntil=-1;HoldFloor=0;HoldKind=EKind::Num; // (SCEN-CE5-20261121)
  WarnNight=S47J::Int(Saved,TEXT("warnNight"));WarnCount=S47J::Int(Saved,TEXT("warns"));
  SabNight=S47J::Int(Saved,TEXT("sabNight"));SabCount=S47J::Int(Saved,TEXT("sabs"));Sab=SabFrom(S47J::Str(Saved,TEXT("sab")));LastSab=SabFrom(S47J::Str(Saved,TEXT("lastSab")));
+ Spine16=FMath::Clamp(S47J::Int(Saved,TEXT("spine16")),0,2); // TOM-1127-22 (optional)
  VisitNight=S47J::Int(Saved,TEXT("visitNight"));VisitCount=S47J::Int(Saved,TEXT("visits"));
  bLookedFull=S47J::Bool(Saved,TEXT("lookedBack"));LookedWeek=S47J::Int(Saved,TEXT("lookedBackWeek"));FallNight=FloorNight=0; // LOOP-ATTN-20261124 (optional)
  // ATTENTION-KINDS-20261114: optional; an older save's are nothing.
@@ -273,6 +276,7 @@ S47J::FObj FS47Attention::Save() const
  S47J::Set(O,TEXT("score"),FMath::RoundToDouble(Value*100.)/100.);
  if(WarnCount){S47J::Set(O,TEXT("warnNight"),WarnNight);S47J::Set(O,TEXT("warns"),WarnCount);}
  if(SabCount){S47J::Set(O,TEXT("sabNight"),SabNight);S47J::Set(O,TEXT("sabs"),SabCount);}
+ if(Spine16>0)S47J::Set(O,TEXT("spine16"),Spine16); // TOM-1127-22
  if(LastSab!=ESab::None)S47J::Set(O,TEXT("lastSab"),SabName(LastSab));
  if(Sab!=ESab::None&&Sab!=ESab::Truck)S47J::Set(O,TEXT("sab"),SabName(Sab)); // the truck's is not saved (S47World's bKeyStall is not)
  if(VisitCount){S47J::Set(O,TEXT("visitNight"),VisitNight);S47J::Set(O,TEXT("visits"),VisitCount);}
@@ -661,12 +665,47 @@ void FS47Attention::StepSabotage(double Dt,double Hour,int32 Night,int32 Day)
  }
  if(Sab!=ESab::None&&SabOver()){UE_LOG(LogS47Attention,Display,TEXT("S47: attention: the %s is put right"),SabName(Sab));Sab=ESab::None;}
  StepFeeder(Night);
- if(Value<SabotageAt+S47WeekCurve::HorrorLift(Night)||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night)){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
+ StepSpineSlip(Hour,Night); // TOM-1127-22
+ // TOM-1127-22 (s47.spine.Weeks24, S47SpineWeek1.h): night 16 a hand comes whatever the number says: at SARO from 23:30, anyway from 04:00.
+ const bool bSpine=Day>=FirstDay&&SabNight!=Night&&Sab==ESab::None&&!S47AlienAgenda::CrewAway(Night)&&S47SpineWeek1::SabotageNow(S47SpineWeek1::WeeksOn(),Night,Hour,AtSaro());
+ // TOM-1127-22 review: round 2 of the big night is tonight too: off its hour (S47SpineWeek1::SabHeldForBig), and never over Dale's voice.
+ if(bSpine)
+ {
+  const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+  const FS47Happenings* Hap=Fs?Fs->Happenings.Get():nullptr;
+  if(Hap&&(Hap->SpineSabHeld(Night,Hour)||Hap->SpineVoicesBusy())){SabWait=0;return;}
+ }
+ if(!bSpine&&(Value<SabotageAt+S47WeekCurve::HorrorLift(Night)||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night))){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
  FString Why;
  if(FS47ScriptPlayer::BigEvent(M,Why))return;
  if((SabWait+=Dt)<SabotageDelay)return;
  SabWait=0;
- if(DoSabotage(false))SabNight=Night;
+ // TOM-1127-22 review: with nobody at SARO (from 04:00) only the relay: the slip's "equipment" and the alarm fit it, and it is no harsher
+ // than what the player would have met at the station.
+ const bool bHere=AtSaro();
+ if(DoSabotage(false,bSpine&&!bHere?ESab::Relay:ESab::None))
+ {
+  SabNight=Night;
+  if(bSpine){Spine16=bHere?0:1;UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, the night's lead%s"),Night,Spine16?TEXT(", nobody at SARO"):TEXT(""));}
+ }
+}
+// TOM-1127-22: night 16's row, and the slip the morning after a sabotage that came to an empty station (read at SARO, nobody talking).
+FString FS47Attention::SpineRow(double Clock) const
+{
+ return S47SpineWeek1::SabotageRow(S47SpineWeek1::WeeksOn(),FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock),SabNight==S47SpineWeek1::SabNight);
+}
+void FS47Attention::StepSpineSlip(double Hour,int32 Night)
+{
+ if(Spine16!=1||Night!=S47SpineWeek1::SabNight+1||Hour<S47SpineWeek1::SlipHour||Hour>=20.||!S47SpineWeek1::WeeksOn())return;
+ if(!M->UI||M->ModalOpen()||!AtSaro()||!FS47FieldRadio::InSaroBuilding(M))return;
+ const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+ if(Fs&&Fs->Happenings&&Fs->Happenings->SpineVoicesBusy())return;
+ if(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing()))return;
+ if(!M->UI->ToastsQuiet())return; // (review: read only when it is really put up)
+ Spine16=2;
+ M->UI->Toast(S47SpineWeek1::SabotageSlip(),11);
+ UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the slip about the sabotage nobody heard read"),S47SpineWeek1::SabNight);
+ M->RequestAutosave();
 }
 
 // POWER-CHOICE-20261112 (see the header): while the feeder's lockout is this sabotage's, the remote feeder is a place they have been at.

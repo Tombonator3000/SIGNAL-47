@@ -193,6 +193,8 @@ public:
 	// UI-20261112 (Tom): the location card, bottom left: the place, the town and state, the time, typed out a letter at a time
 	// (S47LocationCards has what and when; SS47Hud draws and ticks it). False when there is no HUD to show it or one is still up.
 	bool LocationCard(const FString& Line1, const FString& Line2, const FString& Line3 = FString());
+	// TOM-1127-22: no plain line shown or waiting, no milestone's hold and no modal (a one-time slip goes up only then, and counts as read).
+	bool ToastsQuiet() const;
 	void ClearToasts();
 	// FEEL-TIERS-20261117: plain toasts (not alerts or thoughts) given in the next Secs wait until then (a milestone's card stands alone)
 	// LOOP-R7A-20261117: Secs of the card's own clock (while playing, no modal open); ClearToasts drops what waits

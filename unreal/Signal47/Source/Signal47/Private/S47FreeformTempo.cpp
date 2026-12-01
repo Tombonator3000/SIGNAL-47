@@ -59,7 +59,8 @@ FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target,ERe
   const double BigAt=NightBase+Happenings->BigPlan().Hour*3600.;
   Take(BigAt-15*60.,BigAt,NightBase+FS47Happenings::BigCloseHour*3600.);
  }
- if(const double From=FS47Happenings::SpineLeadFrom(Night);From>=0&&!Happenings->SpineLeadStarted(Night))
+ // (TOM-1127-22: only for a lead scheduled tonight and short enough to wake for: 6, 7 and night 2's windmill, SpineLeadWakes)
+ if(const double From=FS47Happenings::SpineLeadFrom(Night);From>=0&&Happenings->SpineLeadWakes(Night))
  {
   const double OpensAt=NightBase+From*3600.;
   Take(OpensAt-15*60.,OpensAt,NightBase+FS47Happenings::SpineLeadUntil(Night)*3600.);

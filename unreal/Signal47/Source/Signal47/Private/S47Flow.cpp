@@ -135,6 +135,7 @@
 #include "S47LeftGear.h"
 #include "S47Openings.h"
 #include "S47Happenings.h"
+#include "S47Attention.h"
 #include "S47Tension.h"
 #include "S47Predecessor.h"
 #include "S47WardReport.h"
@@ -1714,6 +1715,23 @@ namespace S47FlowNotebook
 					// MANUS-20261129 (s47.text.Manus1): night 7's glimpse and its prints are on the highway, as the notes and the map say
 					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field from 23:00.") : S47Manus1(TEXT("HIGHWAY / After 00:15, drive it slowly, headlights on."), TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on."));
 					In.StoryLead = { Row, false };
+				}
+				else
+				{
+					// TOM-1127-22: the spine's own rows (night 2's windmill with the big night on 3, night 8's cow, night 22's room 6)
+					const FString SpineRow = F.Happenings->SpineRowText(In.Clock);
+					if (!SpineRow.IsEmpty()) In.StoryLead = { SpineRow, false };
+				}
+			}
+			// TOM-1127-22 (s47.spine.Weeks24): night 16, be at the station from 23:30 (the sabotage waits for the player there)
+			// (review: beside another story row it stands as a task line, as the aftermath's row does)
+			if (F.Attention && F.RulesLive() && !F.InTutorial())
+			{
+				const FString SabRow = F.Attention->SpineRow(In.Clock);
+				if (!SabRow.IsEmpty())
+				{
+					if (In.StoryLead.Text.IsEmpty()) In.StoryLead = { SabRow, false };
+					else In.Tasks.Add({ SabRow, false });
 				}
 			}
 			// TOM-1127-22 (s47.spine.Week1b): night 4's desk at 02:10 and its 02:14 line, when the shed's day row is done
