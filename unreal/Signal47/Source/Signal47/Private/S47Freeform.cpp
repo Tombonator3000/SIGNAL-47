@@ -1306,7 +1306,7 @@ void FS47FreeformSession::Step(double Dt)
  // M7-HUD-20261109: the card gets the short line; the pause menu and the notebook keep the whole of it
  // TASKS-TEN-20261113 (change 5): one line only: the second line for a case (HudCaseLine) is gone; the cases are on NOW's open matters
  // TASKS-TEN-20261113 (change 10): with a pin, one line beside it when something else closes within 30 minutes
- if(M->UI&&M->Mode==US47Main::EMode::Play){const FString Card=HudObjective();const FString Soon=bPinLive?CloseSoonLine():FString();M->UI->Objective(Soon.IsEmpty()?Card:Card+TEXT("\n")+Soon);}
+ if(M->UI&&M->Mode==US47Main::EMode::Play){const FString Card=HudCard();const FString Soon=bPinLive?CloseSoonLine():FString();M->UI->Objective(Soon.IsEmpty()?Card:Card+TEXT("\n")+Soon);}
 }
 int32 FS47FreeformSession::PendingPrint(const FJob& J)
 {
@@ -2867,7 +2867,7 @@ void FS47FreeformSession::Changed(const FString& Text,S47Feedback::ETier Tier)
  }
  if(Tier!=ETier::Info)TierSound(Tier);
  if(M->UI)M->UI->Toast(Text,S47Feedback::ToastSecs(Tier));
- if(Tier==ETier::Phase&&M->UI&&M->Mode==US47Main::EMode::Play)M->UI->Objective(HudObjective());
+ if(Tier==ETier::Phase&&M->UI&&M->Mode==US47Main::EMode::Play)M->UI->Objective(HudCard());
 }
 void FS47FreeformSession::RxSfx(const TCHAR* Name,float Gain,float Rate,TFunctionRef<void()> Else)
 {
@@ -7177,6 +7177,13 @@ FString FS47FreeformSession::HudObjective()const
  // Stranded with an empty tank: what to do, in the card's words.
  if(Full.StartsWith(TEXT("SERVICE TRUCK: TANK EMPTY")))return TEXT("TRUCK // TANK EMPTY. GET OUT; USE THE TRUCK TO CALL ROADSIDE RETURN.");
  return S47HudGauges::CardLine(Full);
+}
+FString FS47FreeformSession::HudCard()const
+{
+ // TOM-1127-14: what the HUD's note shows. A SARO screen's task says where and when first; the card the notebook is matched with (HudObjective) stays as it was.
+ const FString Card=HudObjective();
+ const FString Full=Objective();
+ return !Full.IsEmpty()&&Card==S47HudGauges::CardLine(Full)?S47HudGauges::CardWhere(Full):Card;
 }
 FString FS47FreeformSession::NextAction()const
 {

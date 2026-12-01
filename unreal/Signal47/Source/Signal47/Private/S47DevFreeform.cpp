@@ -148,6 +148,8 @@ FS47DevFreeform::~FS47DevFreeform()
 
 FS47FreeformSession* FS47DevFreeform::Session() const{return M&&M->IsFreeform()&&M->Freeform&&M->Freeform->Active()?M->Freeform.Get():nullptr;}
 bool FS47DevFreeform::DevRun() const{return M&&M->Flow&&M->Flow->bDevRun;}
+bool FS47DevFreeform::DevGateRefuses(bool bFix,bool bDevRun,bool bNeedsDev){return bFix&&bNeedsDev&&!bDevRun;}
+void FS47DevFreeform::AddDev(FS47DevEvents& E,const FString& Group,const FString& Label,const FString& Note,TFunction<void()> Fn){E.AddFreeform(Group,Label,Note,MoveTemp(Fn));E.NeedsDevRun(Label);}
 
 void FS47DevFreeform::Tell(bool bStarted,const FString& Text,float Seconds)
 {
@@ -220,6 +222,7 @@ void FS47DevFreeform::Go(const FStage& Stage,TFunction<void()> Then)
 {
  auto* F=Session();
  if(!F||!M->World||!M->Web||!M->Player){Tell(false,TEXT("Freeform only"));return;}
+ if(DevGateRefuses(S47TextFixOn(),DevRun(),Stage.bNeedsDev)){Tell(false,NoDevRun);return;} // TOM-1127-20: asked before anything moves or the clock changes
  ClearRunning();
  if(M->World->bDriving)M->World->StopDriving();
  if(Stage.Day>0&&F->Day()<Stage.Day)F->TestAdvance((Stage.Day-F->Day())*86400.);
@@ -267,7 +270,8 @@ FString FS47DevFreeform::WhyRefused(const FString& Id) const
 void FS47DevFreeform::StartDirector(const FString& Id,const FStage& Stage,bool bAim,const FString& Say,TFunction<void()> Before)
 {
  if(!Session()){Tell(false,TEXT("Freeform only"));return;}
- Go(Stage,[this,Id,bAim,Say,Before]
+ FStage Gated=Stage;Gated.bNeedsDev=true; // the Director only forces events in a developer run: asked before the move
+ Go(Gated,[this,Id,bAim,Say,Before]
  {
   auto* F=Session();if(!F||!F->Director){Tell(false,TEXT("Freeform only"));return;}
   if(Before)Before();
@@ -310,12 +314,12 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
  {
   FStage Stage;Stage.From=L.From;Stage.To=L.To;Stage.Area=TEXT("saro");const int32 S=L.Spot;Stage.Where=[Spot,S]{return Spot(S);};Stage.Yaw=UE_DOUBLE_PI;
   const FString Id=L.Id,Say=L.Say;const bool bAim=L.bAim;
-  E.AddFreeform(L.Group,L.Label,L.Note,[this,Id,Stage,bAim,Say]{StartDirector(Id,Stage,bAim,Say);});
+  AddDev(E,L.Group,L.Label,L.Note,[this,Id,Stage,bAim,Say]{StartDirector(Id,Stage,bAim,Say);});
  }
  {
   // FIX-20261110: as in play, where a passage over SARO takes the mains first (the fixtures above keep their immediate life).
   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return ControlRoom();};Stage.Yaw=UE_DOUBLE_PI;
-  E.AddFreeform(Small,TEXT("Flyover that takes the mains"),TEXT("22:00, control room; 45 s of dips, then dark"),[this,Stage]
+  AddDev(E,Small,TEXT("Flyover that takes the mains"),TEXT("22:00, control room; 45 s of dips, then dark"),[this,Stage]
   {
    StartDirector(TEXT("flyover"),Stage,false,TEXT("The lamps dip for 45 seconds, then the mains go and a light crosses overhead. The generator is outside behind the control room; the mains come back by themselves."),[this]{if(auto* F=Session())if(F->Director)F->Director->SkyCutNext();});
   });
@@ -324,7 +328,7 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
  for(const bool bFeeder:{true,false})
  {
   const FString Id=bFeeder?TEXT("feeder_presence"):TEXT("array_presence"),Point=bFeeder?TEXT("ff:feeder"):TEXT("ff:service");
-  E.AddFreeform(Figures,bFeeder?TEXT("Figure at the road feeder"):TEXT("Figure at the service cabinet"),bFeeder?TEXT("03:12, at the feeder on the road"):TEXT("03:12, at the cabinet; it can cause a fault there"),[this,Id,Point,bFeeder]
+  AddDev(E,Figures,bFeeder?TEXT("Figure at the road feeder"):TEXT("Figure at the service cabinet"),bFeeder?TEXT("03:12, at the feeder on the road"):TEXT("03:12, at the cabinet; it can cause a fault there"),[this,Id,Point,bFeeder]
   {
    FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=bFeeder?TEXT("road"):TEXT("saro");
    Stage.Where=[this,Point]{auto* F=Session();const FVector P=F&&F->Field?F->Field->InteractionPoint(Point):FVector::ZeroVector;return FVector2D(P.X,P.Z+4.);};
@@ -340,7 +344,7 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
  // The small things: where each can be noticed, at 22:00, and with the screen saying so, since some are easy to miss.
  for(const FString& Id:S47SmallHints::Ids())
  {
-  E.AddFreeform(Small,S47SmallHints::TitleOf(Id),S47SmallHints::NoteOf(Id),[this,Id]
+  AddDev(E,Small,S47SmallHints::TitleOf(Id),S47SmallHints::NoteOf(Id),[this,Id]
   {
    FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Yaw=UE_DOUBLE_PI;
    const bool bOut=Id==TEXT("antenna_creak")||Id==TEXT("fence_tap")||Id==TEXT("night_hush");
@@ -350,17 +354,17 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   });
  }
  // The car with the light over it.
- E.AddFreeform(Small,TEXT("Empty car: light over it, can take you"),TEXT("03:12, yard, the car behind you within 32 m"),[this]
+ AddDev(E,Small,TEXT("Empty car: light over it, can take you"),TEXT("03:12, yard, the car behind you within 32 m"),[this]
  {
   FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(27,24);};Stage.Yaw=UE_DOUBLE_PI;
   StartDirector(TEXT("empty_car"),Stage,false,TEXT("Turn round: a light stands over the empty car, and it can come for you. Distance or a wall gets you out of it."),[this]{if(auto* F=Session())F->Director->TestCarDice(0.f);});
   After(4.,[this]{if(auto* F=Session())F->Director->TestCarDice(bNatural?FMath::FRand():-1.f);});
  });
  // The room light has no shortcut: its own rule asks for a real switch, a real departure and a real minute.
- E.AddFreeform(Small,TEXT("Room light comes back on"),TEXT("switches it off, takes you out, 60 seconds, then it is on"),[this]{StartRoomLight();});
+ AddDev(E,Small,TEXT("Room light comes back on"),TEXT("switches it off, takes you out, 60 seconds, then it is on"),[this]{StartRoomLight();});
  // ---- lights over a place ----
  static const TCHAR* const Lights=TEXT("Lights over a place");
- E.AddFreeform(Lights,TEXT("Over the Alderete place, from the yard"),TEXT("22:00, yard, looking south; leaves marks when it ends"),[this]
+ AddDev(E,Lights,TEXT("Over the Alderete place, from the yard"),TEXT("22:00, yard, looking south; leaves marks when it ends"),[this]
  {
   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
   StartDirector(TEXT("farm_lights"),Stage,true,TEXT("A caller reports lights over the Alderete place. They go when you come within 130 m, and leave marks."));
@@ -368,9 +372,9 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
  for(int32 I=0;I<4;++I)
  {
   const FString Place=PlaceIds[I],Name=PlaceNames[I];
-  E.AddFreeform(Lights,FString::Printf(TEXT("Over %s, from the street"),*Name),TEXT("22:00, Caliche, looking at them; leaves marks when it ends"),[this,Place,Name]
+  AddDev(E,Lights,FString::Printf(TEXT("Over %s, from the street"),*Name),TEXT("22:00, Caliche, looking at them; leaves marks when it ends"),[this,Place,Name]
   {
-   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("diner");Stage.Where=[]{return FVector2D(7995,2250);};
+   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("diner");Stage.bNeedsDev=true;Stage.Where=[]{return FVector2D(7995,2250);};
    Go(Stage,[this,Place,Name]
    {
     auto* F=Session();if(!F||!F->Director)return;
@@ -379,9 +383,9 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
     Tell(true,FString::Printf(TEXT("Somebody reports lights low over %s. They go when you come within 70 m, and leave marks."),*Name));
    });
   });
-  E.AddFreeform(Lights,FString::Printf(TEXT("Over %s, as heard at SARO"),*Name),TEXT("22:00, yard; a radio tip, a drive away"),[this,Place,Name]
+  AddDev(E,Lights,FString::Printf(TEXT("Over %s, as heard at SARO"),*Name),TEXT("22:00, yard; a radio tip, a drive away"),[this,Place,Name]
   {
-   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+   FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
    Go(Stage,[this,Place,Name]
    {
     auto* F=Session();if(!F||!F->Director)return;
@@ -397,8 +401,8 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   FStage Stage;Stage.From=From;Stage.To=To;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ+18);};Stage.Yaw=0;
   StartDirector(TEXT("dusk_orb"),Stage,true,Say);
  };
- E.AddFreeform(Orbs,TEXT("At dusk among the antennas"),TEXT("18:40, 18 m from S-02 and S-03, looking at them"),[Orb]{Orb(18.66,19.25,TEXT("One to three low lights among the antennas for up to five minutes. They flee at 7 m. The camera keeps a record."));});
- E.AddFreeform(Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
+ AddDev(E,Orbs,TEXT("At dusk among the antennas"),TEXT("18:40, 18 m from S-02 and S-03, looking at them"),[Orb]{Orb(18.66,19.25,TEXT("One to three low lights among the antennas for up to five minutes. They flee at 7 m. The camera keeps a record."));});
+ AddDev(E,Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
  // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
  E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]
  {
@@ -419,7 +423,7 @@ void FS47DevFreeform::StartRoomLight()
  if(!F||!M->RoomLights||!M->Player||!M->Inter){Tell(false,TEXT("Freeform only"));return;}
  // A light needs its supply: a fault left by an earlier line would make it a minute's wait for nothing.
  if(F->PowerFault()){Tell(false,TEXT("the power is out. Time and place, Mend the power, then try again"));return;}
- FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");
+ FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;
  Stage.Where=[this]{const FVector P=M->RoomLights->ApproachPoint(TEXT("control"));return FVector2D(P.X,P.Z);};
  Go(Stage,[this]
  {
@@ -771,7 +775,7 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
   });
  };
  for(const int32 On:{0,1})
-  E.AddFreeform(TEXT("Sky"),FString::Printf(TEXT("Sky flicker: distant lights, %s"),On?TEXT("after"):TEXT("before")),
+  AddDev(E,TEXT("Sky"),FString::Printf(TEXT("Sky flicker: distant lights, %s"),On?TEXT("after"):TEXT("before")),
    FString::Printf(TEXT("22:00, the yard, looking at the Director's distant lights; s47.fx.SkyFlicker %d%s"),On,On?TEXT(", and a burst of frames"):TEXT("")),[this,On,SetCv,Burst]
   {
    SetCv(TEXT("s47.fx.SkyGlow"),1);SetCv(TEXT("s47.fx.SkyFlicker"),On);SetCv(TEXT("s47.fx.SkyFlare"),1);SetCv(TEXT("s47.fx.FilmNoDepth"),On);
@@ -1081,8 +1085,8 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
    else Tell(true,FString::Printf(TEXT("You lay down at 22:00. Something woke you at %s."),*ClockText(S->Clock())),8);
   });
  });
- E.AddFreeform(G,TEXT("Field test: roof listening"),TEXT("20:00, at the ladder; replaces this test run's case board if the case is not open"),[this]{StartFieldTest(0);});
- E.AddFreeform(G,TEXT("Field test: the sealed gate"),TEXT("20:00, at the gate; replaces this test run's case board if the case is not open"),[this]{StartFieldTest(1);});
+ AddDev(E,G,TEXT("Field test: roof listening"),TEXT("20:00, at the ladder; replaces this test run's case board if the case is not open"),[this]{StartFieldTest(0);});
+ AddDev(E,G,TEXT("Field test: the sealed gate"),TEXT("20:00, at the gate; replaces this test run's case board if the case is not open"),[this]{StartFieldTest(1);});
  E.AddFreeform(G,TEXT("Give me the field radio"),TEXT("what breaks up when something is near, and carries the tips"),[this]
  {
   if(M&&M->FieldRadio)M->FieldRadio->TestOwn();
@@ -1838,14 +1842,14 @@ void FS47DevFreeform::AddTimePlace(FS47DevEvents& E)
 }
 
 // ---- out on the land, what the shops have, and the radio ----
-void FS47DevFreeform::ToLandPlace(const FString& Id,double Off,double From,double To,TFunction<void(double,double)> Then)
+void FS47DevFreeform::ToLandPlace(const FString& Id,double Off,double From,double To,TFunction<void(double,double)> Then,bool bNeedsDev)
 {
  auto* F=Session();
  double X=0,Z=0;
  if(!F||!F->Places||!F->Places->Spot(Id,X,Z)){Tell(false,TEXT("that place is not in this scene"));return;}
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
  const double WorldX=Road.X+X,WorldZ=Road.Z+Z;
- FStage Stage;Stage.From=From;Stage.To=To;Stage.Area=TEXT("road");Stage.Where=[WorldX,WorldZ,Off]{return FVector2D(WorldX,WorldZ+Off);};Stage.Yaw=0;
+ FStage Stage;Stage.From=From;Stage.To=To;Stage.Area=TEXT("road");Stage.Where=[WorldX,WorldZ,Off]{return FVector2D(WorldX,WorldZ+Off);};Stage.Yaw=0;Stage.bNeedsDev=bNeedsDev;
  Go(Stage,[Then,WorldX,WorldZ]{Then(WorldX,WorldZ);});
 }
 
@@ -1860,7 +1864,7 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
   {
    ToLandPlace(Id,5,-1,-1,[this,Title](double X,double Z){AimAt(FVector(X,M->Player->FloorY+1,Z));Tell(true,FString::Printf(TEXT("At %s. E on it finds it, and marks the map."),*Title),5);});
   });
-  E.AddFreeform(G,FString::Printf(TEXT("Lights over %s"),*Title),TEXT("22:00, 110 m off, looking at them; they leave marks"),[this,Id,Title]
+  AddDev(E,G,FString::Printf(TEXT("Lights over %s"),*Title),TEXT("22:00, 110 m off, looking at them; they leave marks"),[this,Id,Title]
   {
    ToLandPlace(Id,110,EveningFrom,EveningTo,[this,Id,Title](double,double)
    {
@@ -1868,7 +1872,7 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
     if(!F->Director->ForceLights(Id)){Tell(false,F->Director->LightPlacePoint(Id).IsZero()?FString::Printf(TEXT("lights do not come to %s: it is not among the Director's places for them"),*Title):WhyRefused(TEXT("town_lights")));return;}
     AimAt(F->Director->EventAnchor());
     Tell(true,FString::Printf(TEXT("Lights low over %s. They go when you come within 70 m, and leave marks."),*Title));
-   });
+   },true);
   });
   E.AddFreeform(G,FString::Printf(TEXT("Marks at %s, and what comes"),*Title),TEXT("03:12, at the marks; 12 seconds on foot, then the night's own draw of who"),[this,Id,Title]
   {
@@ -1982,7 +1986,7 @@ FString FS47DevFreeform::ChoosePlace(const FS47PlaceNeed& Need) const
  return Places->Pick(Need,uint32(FPlatformTime::Cycles())).Id;
 }
 
-void FS47DevFreeform::ToPlace(const FString& Id,double Off,double From,double To,TFunction<void()> Then)
+void FS47DevFreeform::ToPlace(const FString& Id,double Off,double From,double To,TFunction<void()> Then,bool bNeedsDev)
 {
  auto* F=Session();const FS47EventPlaces* Places=F?F->EventPlaces.Get():nullptr;const FS47EventPlace* P=Places?Places->Find(Id):nullptr;
  if(!P){Tell(false,FString::Printf(TEXT("%s is not on the list of places"),*Id));return;}
@@ -1990,7 +1994,7 @@ void FS47DevFreeform::ToPlace(const FString& Id,double Off,double From,double To
  // On foot in Caliche is the diner's area.
  if(Area==TEXT("road")&&(P->Region==TEXT("caliche")||P->Region==TEXT("diner")))Area=TEXT("diner");
  const FVector At=S47OpenLand::FromRoad(Area,P->X,P->Z+Off);
- FStage Stage;Stage.From=From;Stage.To=To;Stage.Area=Area;Stage.Where=[At]{return FVector2D(At.X,At.Z);};Stage.Yaw=0;
+ FStage Stage;Stage.From=From;Stage.To=To;Stage.Area=Area;Stage.Where=[At]{return FVector2D(At.X,At.Z);};Stage.Yaw=0;Stage.bNeedsDev=bNeedsDev;
  Go(Stage,MoveTemp(Then));
 }
 
@@ -2008,7 +2012,7 @@ void FS47DevFreeform::AddAnywhere(FS47DevEvents& E)
   if(Menu){Menu->Relabel(Was,Now);Menu->Open();}
  });
  const auto Name=[this](const FString& Id){auto* F=Session();return F&&F->EventPlaces?F->EventPlaces->TitleOf(Id):Id;};
- E.AddFreeform(G,TEXT("Lights over it, from 110 m"),TEXT("22:00, on its ground, looking at them; they go when you come close, and leave marks"),[this,Name]
+ AddDev(E,G,TEXT("Lights over it, from 110 m"),TEXT("22:00, on its ground, looking at them; they go when you come close, and leave marks"),[this,Name]
  {
   FS47PlaceNeed Need;Need.Kind=TEXT("town_lights");Need.Any=ES47PlaceTrait::Open|ES47PlaceTrait::Town|ES47PlaceTrait::Farm|ES47PlaceTrait::Array|ES47PlaceTrait::Lot;Need.FarShare=.35f;
   const FString Id=ChoosePlace(Need);if(Id.IsEmpty()){Tell(false,TEXT("lights do not come to that place"));return;}
@@ -2018,12 +2022,12 @@ void FS47DevFreeform::AddAnywhere(FS47DevEvents& E)
    if(!F->Director->ForceAt(TEXT("town_lights"),Id)){Tell(false,WhyRefused(TEXT("town_lights")));return;}
    AimAt(F->Director->EventAnchor());
    Tell(true,FString::Printf(TEXT("Lights low over %s. They leave marks when they go."),*Name(Id)));
-  });
+  },true);
  });
- E.AddFreeform(G,TEXT("Lights over it, heard of at SARO"),TEXT("22:00, yard; a radio tip, a drive away if it is far"),[this,Name]
+ AddDev(E,G,TEXT("Lights over it, heard of at SARO"),TEXT("22:00, yard; a radio tip, a drive away if it is far"),[this,Name]
  {
   FS47PlaceNeed Need;Need.Kind=TEXT("town_lights");Need.Any=ES47PlaceTrait::Open|ES47PlaceTrait::Town|ES47PlaceTrait::Farm|ES47PlaceTrait::Array|ES47PlaceTrait::Lot;Need.MinM=150;Need.FarShare=.35f;
-  FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+  FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
   Go(Stage,[this,Need,Name]
   {
    auto* F=Session();if(!F||!F->Director)return;
@@ -2032,9 +2036,9 @@ void FS47DevFreeform::AddAnywhere(FS47DevEvents& E)
    Tell(true,FString::Printf(TEXT("The tip goes out: lights over %s."),*Name(F->Director->EventPlace())));
   });
  });
- E.AddFreeform(G,TEXT("Lights seen from where you stand"),TEXT("22:00, here; the draw picks a place a few hundred metres off on this ground"),[this,Name]
+ AddDev(E,G,TEXT("Lights seen from where you stand"),TEXT("22:00, here; the draw picks a place a few hundred metres off on this ground"),[this,Name]
  {
-  FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.bStay=true;
+  FStage Stage;Stage.From=EveningFrom;Stage.To=EveningTo;Stage.bStay=true;Stage.bNeedsDev=true;
   Go(Stage,[this,Name]
   {
    auto* F=Session();if(!F||!F->Director)return;
@@ -2056,7 +2060,7 @@ void FS47DevFreeform::AddAnywhere(FS47DevEvents& E)
    Tell(true,FString::Printf(TEXT("Marks at %s. Stay 12 seconds on foot, in the dark, and something comes."),*Name(Id)),7);
   });
  });
- E.AddFreeform(G,TEXT("Marked ground and fragment at it"),TEXT("11:00, on its ground; photograph it, then pick it up"),[this,Name]
+ AddDev(E,G,TEXT("Marked ground and fragment at it"),TEXT("11:00, on its ground; photograph it, then pick it up"),[this,Name]
  {
   FS47PlaceNeed Need;Need.Kind=TEXT("landing_trace");Need.All=ES47PlaceTrait::Open;Need.FarShare=.35f;
   const FString Id=ChoosePlace(Need);if(Id.IsEmpty()){Tell(false,TEXT("marked ground needs open ground: choose another place"));return;}
@@ -2066,7 +2070,7 @@ void FS47DevFreeform::AddAnywhere(FS47DevEvents& E)
    if(!F->Director->ForceAt(TEXT("landing_trace"),Id)){Tell(false,WhyRefused(TEXT("landing_trace")));return;}
    AimAt(F->Director->EventAnchor());
    Tell(true,FString::Printf(TEXT("Marked ground and a fragment at %s, ahead of you."),*Name(Id)));
-  });
+  },true);
  });
  const auto RoomOf=[](const FS47EventPlace& P){return P.DoorKey==TEXT("house")?FString(TEXT("house")):P.Id==TEXT("saro")?FString(TEXT("saro")):P.DoorKey;};
  E.AddFreeform(G,TEXT("Door visit there"),TEXT("03:12, in the room; something tries the door"),[this,RoomOf]
@@ -2083,9 +2087,9 @@ void FS47DevFreeform::AddAnywhere(FS47DevEvents& E)
   if(!P||RoomOf(*P).IsEmpty()){Tell(false,TEXT("no room to stand in there yet: SARO, the old house or a room in town"));return;}
   StartPeek(RoomOf(*P));
  });
- E.AddFreeform(G,TEXT("Low lights somewhere on the array"),TEXT("21:00, 18 m from them; where they come after the first time"),[this]
+ AddDev(E,G,TEXT("Low lights somewhere on the array"),TEXT("21:00, 18 m from them; where they come after the first time"),[this]
  {
-  FStage Stage;Stage.From=21;Stage.To=23.2;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ+18);};
+  FStage Stage;Stage.From=21;Stage.To=23.2;Stage.Area=TEXT("saro");Stage.bNeedsDev=true;Stage.Where=[]{return FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ+18);};
   Go(Stage,[this]
   {
    auto* F=Session();if(!F||!F->Director)return;
@@ -2249,6 +2253,8 @@ bool FS47DevFreeform::SelfTest(TArray<FString>& Lines)
    &&HeedLeg(true,3,TooMany-2,TooMany,true)==3&&HeedLeg(true,3,TooMany-1,TooMany,false)==3&&HeedLeg(false,3,TooMany-1,TooMany,true)==3,
    TEXT("PROOF-W4: with the next stretch the last, the natural tour keeps the farm yard's and the open land's legs in the control room; the street and the wheel as before; not before, not once the assessment is decided, not with s47.dev.NaturalHeedsWard 0"));
  }
+ Check(DevGateRefuses(true,false,true)&&!DevGateRefuses(true,true,true)&&!DevGateRefuses(true,false,false)&&!DevGateRefuses(false,false,true),
+  TEXT("TOM-1127-20: a line that needs a developer run is refused before the move in a normal run, and never in a developer run or by a line that needs none"));
  bOk&=FS47DevWaves::SelfTest(Lines); // DEV TOY: the wave shooter's rules ("devWaves:")
  return bOk;
 }
