@@ -768,6 +768,13 @@ bool S47LampLift::SelfTest(TArray<FString>& Lines)
 	bool bOk = true;
 	const auto Check = [&](bool V, const TCHAR* Text) { Lines.Add(FString::Printf(TEXT("%s lamp lift: %s"), V ? TEXT("PASS") : TEXT("FAIL"), Text)); bOk &= V; };
 	const TArray<FName> None;
+	// integration review (1 Dec, s47.look.LampsAllNoPocket): a head whose cone of glows is held gets no pocket, wherever the eye is; held
+	// half a second, or two of a slow caller's steps; with the look off every lamp gets its pocket; the highway head near SARO as before
+	Check(FS47SaroHero::ConeHeld(10., 10.4, .016) && !FS47SaroHero::ConeHeld(10., 10.6, .016) && FS47SaroHero::ConeHeld(10., 11.9, 1.) && !FS47SaroHero::ConeHeld(10., 12.1, 1.)
+		&& !FS47SaroHero::ConeHeld(-1., 10., 0.) && !FS47SaroHero::ConeHeld(10., 9., 0.) && !FS47SaroHero::ConeHeld(10., 40.1, 1000.)
+		&& !FS47SaroHero::LiftAirFor(1.f, true, 0.f, false, 0.f) && FS47SaroHero::LiftAirFor(1.f, false, 0.f, true, 1.f) && FS47SaroHero::LiftAirFor(0.f, true, 1.f, true, 1.f)
+		&& !FS47SaroHero::LiftAirFor(1.f, false, 1.f, true, 1.f) && FS47SaroHero::LiftAirFor(1.f, false, 1.f, true, 0.f) && FS47SaroHero::LiftAirFor(1.f, false, 1.f, false, 1.f),
+		TEXT("a head with its cone of glows held (half a second, or two of a slow caller's steps) gets no fog pocket, wherever the eye is; the look off, every lamp its pocket; SARO's highway heads near as before"));
 	Check(KindOf(TEXT("S47Exterior_Yard02"), None, false, false) == EKind::Street && KindOf(TEXT("S47Exterior_Caliche04"), None, false, false) == EKind::Street
 		&& KindOf(TEXT("S47Exterior_Highway03"), None, false, false) == EKind::Street && KindOf(TEXT("S47Exterior_CourtLot01"), None, false, false) == EKind::Street,
 		TEXT("the cobra heads (highway, Caliche, SARO's yard, the motel lot) are street heads"));

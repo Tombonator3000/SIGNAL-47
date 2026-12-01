@@ -27,7 +27,7 @@ namespace S47SaroInsideLocal
 		TEXT("SARO-INSIDE-20261201: SARO's rooms as a 1986 photograph (1, the default): one kind of ceiling tube, the light kept under the fittings, ")
 		TEXT("wear at the walls' feet, the floor's edges and the ceiling's corners, a little dust in the air. 0: the rooms exactly as before."));
 	TAutoConsoleVariable<int32> CvBounceGain(TEXT("s47.look.SaroInsideBounceGain"), 1,
-		TEXT("Integration review 1 Dec: 1 the Low-GI floor bounce under the corridor's, Records' and control room's tubes (S47SaroRooms) follows s47.look.SaroInside's night gain on them (its clamp times FS47SaroInside::TubeGain); 0 clamped at the tube's own lumens as before. Nothing with s47.look.SaroInside 0."));
+		TEXT("Integration review 1 Dec: 1 the Low-GI floor bounce under the corridor's and the control room's tubes (S47SaroRooms; Records has none) follows s47.look.SaroInside's night gain on them (its clamp times FS47SaroInside::TubeGain); 0 clamped at the tube's own lumens as before. Nothing with s47.look.SaroInside 0."));
 	TAutoConsoleVariable<int32> CvLensTint(TEXT("s47.look.SaroInsideLensTint"), 1,
 		TEXT("Integration review 1 Dec: 1 the operations office fitting's opal strips (S47SaroFixes) glow the 1986 tube colour as the office light has it (FS47SaroInside::TubeColor); 0 warm as before. Nothing with s47.look.SaroInside 0."));
 	TAutoConsoleVariable<FString> CvDev(TEXT("s47.look.SaroInside.Dev"), TEXT(""),

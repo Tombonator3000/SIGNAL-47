@@ -1003,7 +1003,10 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 				const FString Id = LandPlaceFor(C.All(), WLand, Sd, 21, FName(TEXT("figure_near")), Spine21);
 				bNever &= Id != TEXT("saucer_rock") && !Id.IsEmpty();
 			}
-			Check(bNever && (bBites || !bRockFits), TEXT("hive places: on night 21 the hive's land place is never the flat-top rock the spine beat's lights work over (it would be without the hold)"));
+			// (review: the rock must be in the land acts' reach, and drawn for some seed without the hold, or bNever proves nothing)
+			const bool bInReach = Rock && FVector2D::Distance(FVector2D(Rock->X, Rock->Z), FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) >= LandMinM
+				&& FVector2D::Distance(FVector2D(Rock->X, Rock->Z), FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) <= LandMaxM;
+			Check(bRockFits && bInReach && bBites && bNever, TEXT("hive places: on night 21 the hive's land place is never the flat-top rock the spine beat's lights work over (it is drawn there for some seeds without the hold)"));
 		}
 		// the night's job signal as a leak: never week one, never the big nights or a week case's, from the seed alone, about a third
 		int32 Eligible = 0, Leaks = 0; bool bWeek1 = true, bBig = true, bDet = true, bOffLeak = true, bCase = true;

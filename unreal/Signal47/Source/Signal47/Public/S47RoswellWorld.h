@@ -141,6 +141,12 @@ private:
  mutable const FS47Rect* ThresholdKeyData = nullptr;
  mutable int32 ThresholdKeyNum = -1;
  mutable FString ThresholdKeyArea;
+ mutable uint32 ThresholdKeyIds = 0; // (ZoneIdsKey: the ids' storage and lengths, no characters read)
+public:
+ /** Pure, cheap: a key of a zone list's ids from each id's storage address and length (no characters read), so a list built again in
+  *  the same storage with the same length still reads as changed. */
+ static uint32 ZoneIdsKey(const TArray<FS47Rect>& Zones);
+private:
  double ExpectedGround(double X, double Z, double Fallback) const;
  TArray<FS47Rect> Blocks(bool bRoof) const;
 };

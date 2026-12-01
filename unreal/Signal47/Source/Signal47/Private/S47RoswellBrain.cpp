@@ -1424,7 +1424,9 @@ bool FS47RoswellBrain::SelfTest(TArray<FString>& Lines)
   TArray<int32> Idx,IdxOff; TArray<FVector4> At; TArray<uint8> AtX;
   FS47RoswellWorld::ThresholdIndices(Zones,true,Idx); FS47RoswellWorld::ThresholdIndices(Zones,false,IdxOff);
   FS47RoswellWorld::ThresholdRectsAt(Zones,Idx,At,AtX);
-  Check(At==On&&AtX==OnX&&IdxOff.IsEmpty()&&Idx.Num()==2,TEXT("PLAY-1127-D: the thresholds' indices read once and their rects read as they stand give the same doorways as one read"));
+  TArray<FS47Rect> Again=Zones; // (the same ids in new storage: a list built again reads as changed)
+  const bool bKey=FS47RoswellWorld::ZoneIdsKey(Zones)==FS47RoswellWorld::ZoneIdsKey(Zones)&&FS47RoswellWorld::ZoneIdsKey(Again)!=FS47RoswellWorld::ZoneIdsKey(Zones);
+  Check(bKey&&At==On&&AtX==OnX&&IdxOff.IsEmpty()&&Idx.Num()==2,TEXT("PLAY-1127-D: the thresholds' indices read once and their rects read as they stand give the same doorways as one read"));
  }
  bOk&=FS47FieldChase::SelfTest(Lines);
  return bOk;

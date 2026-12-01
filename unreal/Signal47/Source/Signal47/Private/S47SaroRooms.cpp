@@ -245,8 +245,8 @@ void FS47SaroRooms::Step(double Dt)
  const bool Visible = M->Mode == US47Main::EMode::Play && M->World && M->World->Area == TEXT("saro") && AnnexInterior.Shown();
  if (State->FinishNode >= 0) W->ObjAt(State->FinishNode).SetVisible(Visible);
  const bool Low = W->GetGraphicsSettings().IndirectLighting == 0;
- // (integration review 1 Dec, s47.look.SaroInsideBounceGain: under a room's tubes the clamp follows s47.look.SaroInside's gain on them;
- // TubeGain is 1 with the look off. Tube None: the windows' sky, as before)
+ // (integration review 1 Dec, s47.look.SaroInsideBounceGain: the corridor's and the control room's tube bounces (Records has none
+ // here) clamp at their tubes' lumens times s47.look.SaroInside's gain on them; TubeGain is 1 with the look off. None: the windows' sky, as before)
  const bool bGain = FS47SaroInside::BounceGainOn();
  auto Reflect = [Low, bGain](auto& Parts, bool Shown, float Limit, const FLinearColor& Tint, FS47SaroInside::ETubeRoom Tube)
  {

@@ -649,14 +649,22 @@ void FS47RoswellWorld::ReadDoorRects() const
  // the ones kept are checked to still be thresholds, and their rects are read as they stand every time)
  if (CVarDoorThresholds.GetValueOnGameThread() == 0) return;
  const TArray<FS47Rect>& Zones = M->Web->Zones();
- bool bFresh = ThresholdKeyData == Zones.GetData() && ThresholdKeyNum == Zones.Num() && ThresholdKeyArea == DoorRectArea;
+ const uint32 IdsKey = ZoneIdsKey(Zones);
+ bool bFresh = ThresholdKeyData == Zones.GetData() && ThresholdKeyNum == Zones.Num() && ThresholdKeyIds == IdsKey && ThresholdKeyArea == DoorRectArea;
  if (bFresh) for (const int32 I : ThresholdIdx) if (!Zones.IsValidIndex(I) || !CodeThreshold(Zones[I].Id)) { bFresh = false; break; }
  if (!bFresh)
  {
   ThresholdIndices(Zones, true, ThresholdIdx);
-  ThresholdKeyData = Zones.GetData(); ThresholdKeyNum = Zones.Num(); ThresholdKeyArea = DoorRectArea;
+  ThresholdKeyData = Zones.GetData(); ThresholdKeyNum = Zones.Num(); ThresholdKeyIds = IdsKey; ThresholdKeyArea = DoorRectArea;
  }
  ThresholdRectsAt(Zones, ThresholdIdx, DoorRects, DoorRectAlongX);
+}
+
+uint32 FS47RoswellWorld::ZoneIdsKey(const TArray<FS47Rect>& Zones)
+{
+ uint32 K = 0x5a0e5u ^ uint32(Zones.Num());
+ for (const FS47Rect& R : Zones) K = HashCombineFast(HashCombineFast(K, GetTypeHash(static_cast<const void*>(*R.Id))), uint32(R.Id.Len()));
+ return K;
 }
 
 void FS47RoswellWorld::ThresholdIndices(const TArray<FS47Rect>& Zones, bool bOn, TArray<int32>& OutIdx)

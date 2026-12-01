@@ -485,10 +485,10 @@ namespace S47SaroHeroLocal
 	// (real seconds), so that LiftAir gives them no LampLift fog pocket as well (two glows stacked on one head)
 	TAutoConsoleVariable<int32> CvAllNoPocket(TEXT("s47.look.LampsAllNoPocket"), 1,
 		TEXT("Integration review 1 Dec: 1 a lamp whose head has its LAMPS-ALL cone of glows lit now (StepCone: SARO's highway heads under Bowl, and StreetHead's) gets no LampLift fog pocket as well, wherever the eye is (the highway heads' pocket was dropped only while NearK > 0, which s47.look.SaroNearXZ ends sooner southward); 0 as before."));
-	TMap<TWeakObjectPtr<const ULocalLightComponent>, double> ConeLit;
-	constexpr double ConeLitHoldS = .5; // (a caller that does not step every frame keeps it this long, as AllSeen)
-	// Pure: whether a lamp whose cone was last fed at LitAt (under 0: not fed) has it at NowS.
-	bool ConeLitNow(double LitAt, double NowS) { return LitAt >= 0 && NowS >= LitAt && NowS - LitAt <= ConeLitHoldS; }
+	// (review: per lamp when its cone was last fed (under 0: not fed), when its StepCone last ran and the step before that, so a caller
+	// that steps less often than every half second (the farm's, the cemetery's) keeps it for two of its own steps: FS47SaroHero::ConeHeld)
+	struct FConeLit { double LitAt = -1, LastStep = -1, StepS = 0; };
+	TMap<TWeakObjectPtr<const ULocalLightComponent>, FConeLit> ConeLit;
 	double PrunedAt = -100;
 	// the bowls and cards of heads gone (destroyed, or built again): hidden and destroyed, their keys let go
 	void PruneOthers()
@@ -1261,12 +1261,26 @@ float FS47SaroHero::LampAir(const ULightComponent* L)
 bool FS47SaroHero::LiftAir(const ULocalLightComponent* L)
 {
 	const USpotLightComponent* S = Cast<USpotLightComponent>(L);
-	if (!S || !(Amount() > 0)) return true;
+	if (!S) return true;
+	const float On = Amount();
 	// integration review (1 Dec, s47.look.LampsAllNoPocket): a head with its LAMPS-ALL cone of glows lit has no pocket as well
-	if (SSH::CvAllNoPocket.GetValueOnGameThread() != 0)
-		if (const double* LitAt = SSH::ConeLit.Find(TWeakObjectPtr<const ULocalLightComponent>(L)); LitAt && SSH::ConeLitNow(*LitAt, FPlatformTime::Seconds())) return false;
-	if (!(SSH::NearK > 0) || SSH::KindOf(S) != SSH::EKind::Highway) return true;
-	return !(Table().FarCalm > 0);
+	bool bCone = false;
+	if (On > 0 && SSH::CvAllNoPocket.GetValueOnGameThread() != 0)
+		if (const SSH::FConeLit* C = SSH::ConeLit.Find(TWeakObjectPtr<const ULocalLightComponent>(L))) bCone = ConeHeld(C->LitAt, FPlatformTime::Seconds(), C->StepS);
+	const bool bHighway = On > 0 && SSH::NearK > 0 && SSH::KindOf(S) == SSH::EKind::Highway; // (KindOf only when it can matter, as before)
+	return LiftAirFor(On, bCone, SSH::NearK, bHighway, bHighway ? Table().FarCalm : 0.f);
+}
+bool FS47SaroHero::ConeHeld(double LitAt, double NowS, double StepS)
+{
+	const double Hold = FMath::Max(.5, 2. * FMath::Clamp(FMath::IsFinite(StepS) ? StepS : 0., 0., 10.));
+	return LitAt >= 0 && FMath::IsFinite(NowS) && NowS >= LitAt && NowS - LitAt <= Hold;
+}
+bool FS47SaroHero::LiftAirFor(float On, bool bConeHeld, float NearK, bool bHighway, float FarCalm)
+{
+	if (!(On > 0)) return true;
+	if (bConeHeld) return false;
+	if (!(NearK > 0) || !bHighway) return true;
+	return !(FarCalm > 0);
 }
 float FS47SaroHero::HeadHalo() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHalo, 0.f, 30.f), Amount() * SSH::NearK); }
 float FS47SaroHero::HeadHaloSize() { return FMath::Lerp(1.f, FMath::Clamp(Table().HeadHaloSize, .2f, 3.f), Amount() * SSH::NearK); }
@@ -1327,7 +1341,13 @@ namespace S47SaroHeroLocal
 		const bool bIn = AllCut >= TNumericLimits<float>::Max() || Dist <= AllCut * (bHad ? 1.05f : 1.f);
 		const float NearShare = bLit && bIn ? 1.f - float(Smooth(Reach * .8, Reach, Dist)) : 0.f;
 		if (NearShare > 0) AllNear.FindOrAdd(Key) = NearShare; else if (bHad) AllNear.Remove(Key);
-		if (L) { if (NearShare > 0) ConeLit.FindOrAdd(TWeakObjectPtr<const ULocalLightComponent>(L)) = NowS; else ConeLit.Remove(TWeakObjectPtr<const ULocalLightComponent>(L)); }
+		if (L)
+		{
+			FConeLit& C = ConeLit.FindOrAdd(TWeakObjectPtr<const ULocalLightComponent>(L));
+			C.StepS = C.LastStep >= 0 && NowS >= C.LastStep ? NowS - C.LastStep : 0.;
+			C.LastStep = NowS;
+			C.LitAt = NearShare > 0 ? NowS : -1.;
+		}
 		// (review: no lamp or no bowl to draw from: its cards put out, not left as they were)
 		if (!W || !L || !BowlComp) { for (const TWeakObjectPtr<UStaticMeshComponent>& G : B.Glows) if (UStaticMeshComponent* Card = G.Get(); Card && Card->IsVisible()) Card->SetVisibility(false); return; }
 		const float Feed = NearShare > 0 ? FMath::Clamp(K, 0.f, 1.f) : 0.f;

@@ -1950,7 +1950,7 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  FSpot S;
  auto* F=M?M->Freeform.Get():nullptr;if(!F)return S;
  // CHAIN-1-20261109: tonight's lead starts where it was drawn at dusk, when that still fits where the player is.
- if(const FSpot L=LeadSpot(Kind,MinM,MaxM);L.bSet)return L;
+ if(const FSpot L=LeadSpot(Kind,MinM,MaxM);L.bSet&&!(Skip&&Skip->Contains(L.Place)))return L; // (s47.spine.HoldPlace: never a held place)
  // HIVE-PLACES-20261201: one the hive's circle promised starts where it was circled.
  if(const FSpot Hs=HiveSpot(Kind,All,Any,Not,MinM,MaxM,bSameArea);Hs.bSet&&!(Skip&&Skip->Contains(Hs.Place)))return Hs;
  if(F->EventPlaces)
