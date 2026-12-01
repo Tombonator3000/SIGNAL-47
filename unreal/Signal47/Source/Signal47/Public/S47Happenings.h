@@ -23,6 +23,7 @@
 #include "S47ArcadeWakes.h"
 class US47Main;
 class AS47Web;
+namespace S47SpineWeek1{struct FRow;} // TOM-1127-22: the spine's own rows (S47SpineWeek1.h)
 class FS47FreeformDirector;
 class FS47AnimalWarn;
 class FS47Calm;
@@ -668,9 +669,16 @@ public:
  // chores, Ward's receipt on the telex and THE REPEATED INTERVAL with its tests on NOW. 0: night 1 exactly as before.
  static bool FirstHourOn();
  // Authored leads that reuse Happenings in the first week. Hours after midnight stay above 24.
- static constexpr double SpineLeadFrom(int32 Night){return Night==6?23.:Night==7?24.25:-1.;}
- static constexpr double SpineLeadUntil(int32 Night){return Night==6?27.5:Night==7?26.:-1.;}
+ // TOM-1127-22 (1 Dec, later): and the spine's own rows (S47SpineWeek1::RowOf: night 2 with the big night on 3, nights 8 and 22), their
+ // hours whatever the switches; SpineLeadOf says whether a night has one scheduled now (its happening's id; nullptr: none).
+ static double SpineLeadFrom(int32 Night);
+ static double SpineLeadUntil(int32 Night);
+ const TCHAR* SpineLeadOf(int32 Night) const;
  bool SpineLeadStarted(int32 Night) const;
+ // A rest at SARO wakes for tonight's lead (nights 6 and 7, and night 2's windmill), until it has started.
+ bool SpineLeadWakes(int32 Night) const;
+ // TONIGHT/NOW's written row toward tonight's spine row (night 2's windmill, 8's cow, 22's room 6; empty: none or done).
+ FString SpineRowText(double Clock) const;
  // Each beat of it, for the log and the game test (-S47FirstHourTest): "S47: first hour: <id> at HH:MM <heard|seen|text>". Not saved.
  enum class EFirstHow:uint8{Heard,Seen,Text};
  struct FFirstHourRec{FString Id;double Clock=0;EFirstHow How=EFirstHow::Text;};
@@ -1052,6 +1060,17 @@ private:
  void LeaveLandingRing(const FSpot& Spot,int32 Night,int32 SiteSerial,double Clock);
  void LeaveRoadTracks(int32 Night,int32 SiteSerial,double Z,double Off,bool bLow);
  void LeaveMissedSpineTrace(int32 Night);
+ // TOM-1127-22 (s47.spine.Week1b night 2, s47.spine.Weeks24 nights 8 and 22, S47SpineWeek1.h): the night's row as scheduled now
+ // (nullptr: none), the first big night it reads (as happened, else as planned), a row never met (pencilled missed at its place, the
+ // slip owed), and every frame the cow not looked at by dawn and the slip the morning after.
+ const S47SpineWeek1::FRow* SpineRowOf(int32 Night) const;
+ int32 SpineBigNight() const;
+ void MissSpineRow(const S47SpineWeek1::FRow& R,int32 Night);
+ void StepSpineRows();
+ // The nights whose row's happening began ("spineDone"), missed with the place's title ("spineMissN"/"spineMissT"), their slip read
+ // ("spineSlips"). Saved; an older save has none.
+ TSet<int32> SpineDone,SpineSlipsRead;
+ TMap<int32,FString> SpineMissed;
  // ANYWHERE-20261108: a landing that came down unseen and unlogged is called in by somebody out there who saw it, on the CB or
  // through Dale on the walkie (CallNow). Nothing is marked until the call is really heard (CallHeard). False: nothing to hear it on.
  bool CallInLanding(FSite& R);

@@ -1,4 +1,5 @@
 #include "S47Rhythm.h"
+#include "S47SpineWeek1.h"
 #include "S47AlienAgenda.h"
 #include "S47ArcadeWakes.h"
 #include "S47DirectorCam.h"
@@ -308,7 +309,8 @@ FS47Verdict FS47Rhythm::May(FName Id,const FS47RhythmNow& Now,TFunction<bool(FNa
  const auto* E=Rules.Find(Id);
  if(!E||!Now.bFreeform)return No(TEXT("off"));
  if(Now.bTutorial)return No(TEXT("tutorial"));
- if(Now.Day<E->FromDay)return No(TEXT("too_early_day"),FString::Printf(TEXT("day %d"),E->FromDay));
+ // TOM-1127-22 (s47.spine.Weeks24): a spine row's own happening is not held back by its from_day on its night (night 8's dead cow)
+ if(Now.Day<E->FromDay&&!S47SpineWeek1::FromDayWaived(S47SpineWeek1::WeeksOn(),Id.ToString(),FS47FreeformSession::NightOf(Now.Clock)))return No(TEXT("too_early_day"),FString::Printf(TEXT("day %d"),E->FromDay));
  const double Hour=HourOf(Now.Clock);
  switch(E->Hours)
  {

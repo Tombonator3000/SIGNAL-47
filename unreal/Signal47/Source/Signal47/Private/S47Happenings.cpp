@@ -1,5 +1,6 @@
 #include "S47Happenings.h"
 #include "S47EventsWait.h"
+#include "S47SpineWeek1.h"
 #include "S47ReadableFar.h"
 #include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
@@ -154,6 +155,8 @@ namespace S47Hap
  double HourOf(double Clock){return FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;}
  // Due: from its hour until it is gone, and never after six. Stale: in the night's own hours, an hour past its time.
  bool DueAt(double H,double From,double Until){return H>=From&&H<FMath::Min(30.,Until);}
+ // TOM-1127-22: a spine row never met, pencilled missed at its place (FS47Happenings::MissSpineRow; its Variant the map's word).
+ const TCHAR* const SpineMissKind=TEXT("spinemiss");
  const TCHAR* SpineLeadId(int32 Night)
  {
   if(!S47Tension::NightSpineOn())return nullptr;
@@ -1349,6 +1352,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  Ce5L.Reset();ExN.Reset();bCe5Shown=false;Ce5Blink=0;Ce5Pip=0;ExShown=ExPhase=ExTimes=ExBlink=ExDish=ExVariant=0;ExArea.Empty();bExTruckLit=bExCattle=bExPrints=bExMorning=false;ExNoteClock=0; // SCEN-CE5-20261121
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
+ SpineDone.Reset();SpineSlipsRead.Reset();SpineMissed.Reset(); // TOM-1127-22
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122
  LoadFirstHour(Saved); // FIRSTHOUR-20261122 (review): the held chores' pay and the morning's steps (optional: an older save has neither)
@@ -1365,6 +1369,13 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
   Ce5L.Load(S47J::Obj(Saved,TEXT("ce5")));ExN.Load(S47J::Obj(Saved,TEXT("exposed"))); // SCEN-CE5-20261121 (optional)
   RHill.Load(S47J::Obj(Saved,TEXT("redhill"))); // SCEN-REDHILL-20261122 (optional)
   LoadBig(S47J::Obj(Saved,TEXT("big")));
+  // TOM-1127-22: the spine's own rows (optional: an older save has none)
+  for(const double D:S47J::Nums(Saved,TEXT("spineDone")))if(D>=1&&D<=30)SpineDone.Add(int32(D));
+  for(const double D:S47J::Nums(Saved,TEXT("spineSlips")))if(D>=1&&D<=30)SpineSlipsRead.Add(int32(D));
+  {
+   const TArray<double> MissN=S47J::Nums(Saved,TEXT("spineMissN"));const TArray<FString> MissT=S47J::Strs(Saved,TEXT("spineMissT"));
+   for(int32 I=0;I<MissN.Num();++I)if(MissN[I]>=1&&MissN[I]<=30)SpineMissed.Add(int32(MissN[I]),MissT.IsValidIndex(I)?MissT[I].Left(120):FString());
+  }
   const S47J::FObj Last=S47J::Obj(Saved,TEXT("last"));
   for(const FString& Id:Ids()){const int32 D=S47J::Int(Last,*Id,0);if(D>=1&&D<100000)LastDays.Add(Id,D);}
   Serial=FMath::Clamp(S47J::Int(Saved,TEXT("serial")),0,1000000);
@@ -1415,7 +1426,8 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
    if(S.MarkAt<0&&S.Kind==TEXT("burst")&&M&&M->Freeform&&M->Freeform->HasFinding(BurstMarkKey(S.Night)))S.MarkAt=M->Freeform->Clock();
    {const double Ms=S47J::Num(O,TEXT("missedAt"),-1);S.MissedAt=FMath::IsFinite(Ms)&&Ms>=0?Ms:-1;} // EVENTS-WAIT-20261127
    const bool bKind=S.Kind==TEXT("landing")||S.Kind==TEXT("truck")||S.Kind==TEXT("rv")||S.Kind==TEXT("cattle")||S.Kind==TEXT("carcass")||S.Kind==TEXT("houselit")||S.Kind==TEXT("cinema")||S.Kind==TEXT("missing")||S.Kind==TEXT("tracks")||S.Kind==TEXT("burst")||S.Kind==TEXT("bigmark")||S.Kind==TEXT("roadtracks")
-    ||S.Kind==TEXT("cairnring")||S.Kind==TEXT("deadbirds"); // NIGHT31-PLACES-20261114
+    ||S.Kind==TEXT("cairnring")||S.Kind==TEXT("deadbirds") // NIGHT31-PLACES-20261114
+    ||(S.Kind==S47Hap::SpineMissKind&&S.MissedAt>=0); // TOM-1127-22: a spine row's miss, pencilled
    if(bKind&&S.Night>0&&FMath::IsFinite(S.X)&&FMath::IsFinite(S.Z)&&FMath::Abs(S.X)<1e5&&FMath::Abs(S.Z)<1e5&&FMath::IsFinite(S.Until)&&Sites.Num()<16)Sites.Add(S);
   }
   // What was on when it was saved, if it can carry on (S47Hap::Resumable): otherwise it may be drawn again.
@@ -1471,6 +1483,10 @@ S47J::FObj FS47Happenings::Save() const
  if(GhostNight>0)S47J::Set(O,TEXT("ghostNight"),GhostNight);
  if(!HumorSeen.IsEmpty())S47J::Set(O,TEXT("humorSeen"),HumorSeen);
  if(const S47J::FObj Big=SaveBig())S47J::Set(O,TEXT("big"),Big);
+ // TOM-1127-22: the spine's own rows
+ if(!SpineDone.IsEmpty()){TArray<double> D;for(const int32 N:SpineDone)D.Add(N);S47J::Set(O,TEXT("spineDone"),D);}
+ if(!SpineSlipsRead.IsEmpty()){TArray<double> D;for(const int32 N:SpineSlipsRead)D.Add(N);S47J::Set(O,TEXT("spineSlips"),D);}
+ if(!SpineMissed.IsEmpty()){TArray<double> MissN;TArray<FString> MissT;for(const TPair<int32,FString>& Miss:SpineMissed){MissN.Add(Miss.Key);MissT.Add(Miss.Value);}S47J::Set(O,TEXT("spineMissN"),MissN);S47J::Set(O,TEXT("spineMissT"),MissT);}
  if(LeadNow.IsSet()){auto L=S47J::New();S47J::Set(L,TEXT("night"),LeadNow.Night);S47J::Set(L,TEXT("kind"),LeadNow.Kind);S47J::Set(L,TEXT("place"),LeadNow.Place);if(LeadNow.bPointed)S47J::Set(L,TEXT("pointed"),true);S47J::Set(O,TEXT("lead"),L);} // CHAIN-1-20261109
  if(WordNight>0)S47J::Set(O,TEXT("wordNight"),WordNight); // CHAIN-5B-20261109
  if(FloorNight>0)S47J::Set(O,TEXT("floorNight"),FloorNight); // M1-FLOOR-20261112
@@ -1651,7 +1667,7 @@ void FS47Happenings::FillMap(FS47MapView& View) const
   if(S.MissedAt>=0)
   {
    FS47MapPin P;P.East=S.X;P.South=S.Z-SaroZ;
-   const FString What=S.Kind==TEXT("cattle")?TEXT("cattle"):S.Kind==TEXT("houselit")?TEXT("lit window"):S.Kind==TEXT("cinema")?TEXT("Plaza"):S.Kind==TEXT("cairnring")?TEXT("stones"):S.Kind==TEXT("deadbirds")?TEXT("birds"):S.Kind==TEXT("rv")?TEXT("camper"):S.Kind==TEXT("carcass")?TEXT("cow"):S.Kind==TEXT("bigmark")?TEXT("marks"):S.Kind; // (TOM-1127-22: the big night's)
+   const FString What=S.Kind==TEXT("cattle")?TEXT("cattle"):S.Kind==TEXT("houselit")?TEXT("lit window"):S.Kind==TEXT("cinema")?TEXT("Plaza"):S.Kind==TEXT("cairnring")?TEXT("stones"):S.Kind==TEXT("deadbirds")?TEXT("birds"):S.Kind==TEXT("rv")?TEXT("camper"):S.Kind==TEXT("carcass")?TEXT("cow"):S.Kind==TEXT("bigmark")?TEXT("marks"):S.Kind==S47Hap::SpineMissKind?S.Variant:S.Kind; // (TOM-1127-22: the big night's, the spine's rows)
    P.Label=What+TEXT(", missed");P.bHeard=true;View.Pins.Add(P);
    continue;
   }
@@ -1950,7 +1966,7 @@ void FS47Happenings::DrawLead(int32 Night)
  // Loaded with tonight's: kept as it was drawn (a slip may have pointed there already).
  if(LeadNow.IsSet()&&LeadNow.Night==Night&&F&&F->EventPlaces&&F->EventPlaces->Find(LeadNow.Place)&&(LeadNow.bPointed||Plan.Contains(LeadNow.Kind)))return;
  LeadNow=FLead();
- if(Night==6&&S47Hap::SpineLeadId(Night))
+ if(Night==6&&SpineLeadOf(Night))
  {
   const FSpot Spot=SpineLandingSpot();
   if(Spot.bSet){LeadNow.Night=Night;LeadNow.Kind=TEXT("landing");LeadNow.Place=Spot.Place;return;}
@@ -1992,7 +2008,7 @@ void FS47Happenings::LeadSource(int32 Night)
  if(!F||!F->SourcesLive()||!LeadNow.IsSet()||LeadNow.Night!=Night||!F->EventPlaces)return;
  const FS47EventPlace* E=F->EventPlaces->Find(LeadNow.Place);if(!E)return;
  const double* At=Plan.Find(LeadNow.Kind);
- const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ const TCHAR* Lead=SpineLeadOf(Night);
  const bool bScheduled=Lead&&LeadNow.Kind==Lead;
  const double From=At?(Night-1)*86400.+*At*3600.:-1.;
  const double Until=At?(Night-1)*86400.+(bScheduled?SpineLeadUntil(Night):*At+DrawWindow())*3600.:-1.;
@@ -2042,7 +2058,7 @@ bool FS47Happenings::OutTonight(int32 Night,FString& Event,FString& Title,double
  if(const int32* Last=LastDays.Find(LeadNow.Kind);Last&&*Last==F->Day())return false;
  // It has come (and was found, or it would have been pointed at above): nothing more to say about it.
  for(const auto& K:Left)if(LeadNow.Kind==K[1]){const FSite* S=SiteOf(FString(K[0]));if(S&&S->Night==Night)return false;}
- const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ const TCHAR* Lead=SpineLeadOf(Night);
  const double Until=Lead&&LeadNow.Kind==Lead?SpineLeadUntil(Night):FMath::Min(30.,LeadNow.bPointed?DangerUntil:*From+DrawWindow());
  if(HourOfNight(F->Clock())>=Until)return false;
  const FS47EventPlace* E=F->EventPlaces?F->EventPlaces->Find(LeadNow.Place):nullptr;if(!E)return false;
@@ -2988,7 +3004,7 @@ void FS47Happenings::PlanTonight(int32 Night)
  // A calm night has no lights, no bodies and no calls that lead anywhere (FS47NightRhythm::Quiet).
  const bool bCalm=F->QuietNight(Night);
  DrawPlain(M->Rhythm.Get(),Seed,Night,bCalm,bNoLanding,Plan); // CLOSE-ENCOUNTERS-20261118: the draws by themselves (DrawPlain), as before
- if(const TCHAR* Lead=S47Hap::SpineLeadId(Night))
+ if(const TCHAR* Lead=SpineLeadOf(Night))
   Plan.Add(Lead,SpineLeadFrom(Night));
  // The night's one danger of these (Tom's critics, 8 November: none of M1's was ever met, and none on foot): a slot at an hour in
  // their hours, kept until five, and taken by the first of them that fits where the player is then. How likely the slot is grows
@@ -3245,7 +3261,7 @@ bool FS47Happenings::Due(const FString& Id) const
  // An hour the night never reaches is a fault, said once, not a draw that quietly never comes.
  if(*From>=30){if(!LateDrawSaid.Contains(Id)){LateDrawSaid.Add(Id);UE_LOG(LogS47Happen,Warning,TEXT("S47: happening %s drawn for an hour the night never reaches (%.2f): it cannot start"),*Id,*From);}return false;}
  const double H=HourOfNight(M->Freeform->Clock());
- if(const TCHAR* Lead=S47Hap::SpineLeadId(PlanNight);Lead&&Id==Lead)
+ if(const TCHAR* Lead=SpineLeadOf(PlanNight);Lead&&Id==Lead)
   return S47Hap::DueAt(H,SpineLeadFrom(PlanNight),SpineLeadUntil(PlanNight))&&!SpineLeadStarted(PlanNight);
  const int32* Last=LastDays.Find(Id);
  // The night's danger waits in its slot until five for something that fits; the rest have an hour and a half.
@@ -3274,14 +3290,127 @@ bool FS47Happenings::Due(const FString& Id) const
 }
 bool FS47Happenings::SpineLeadStarted(int32 Night) const
 {
- const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ const TCHAR* Lead=SpineLeadOf(Night);
  if(!Lead)return false;
  if(Now.Id==Lead&&!Now.bForced&&FS47FreeformSession::NightOf(Now.Clock)==Night)return true;
  if(LastDays.FindRef(Lead)==Night)return true;
+ // TOM-1127-22: the spine's own rows: begun tonight (StartEvent), or already given up as missed
+ if(SpineDone.Contains(Night)||SpineMissed.Contains(Night))return true;
+ if(Night!=6&&Night!=7)return false;
  return Sites.ContainsByPredicate([Night](const FSite& Site)
  {
   return Site.Night==Night&&Site.Kind==(Night==6?TEXT("landing"):TEXT("roadtracks"));
  });
+}
+// ---------------------------------------------------------------- TOM-1127-22: the spine's own rows (S47SpineWeek1.h)
+double FS47Happenings::SpineLeadFrom(int32 Night)
+{
+ if(Night==6||Night==7)return Night==6?23.:24.25;
+ const S47SpineWeek1::FRow* R=S47SpineWeek1::RowOf(Night);
+ return R?R->From:-1.;
+}
+double FS47Happenings::SpineLeadUntil(int32 Night)
+{
+ if(Night==6||Night==7)return Night==6?27.5:26.;
+ const S47SpineWeek1::FRow* R=S47SpineWeek1::RowOf(Night);
+ return R?R->Until:-1.;
+}
+int32 FS47Happenings::SpineBigNight() const
+{
+ const int32 Had=BigHappened();
+ if(Had>0)return Had;
+ return M&&M->Freeform?BigPlanFor(M->Freeform->Seed()).Night:0;
+}
+const S47SpineWeek1::FRow* FS47Happenings::SpineRowOf(int32 Night) const
+{
+ if(!S47Tension::NightSpineOn()||Night==6||Night==7)return nullptr;
+ return S47SpineWeek1::Scheduled(Night,SpineBigNight(),S47SpineWeek1::On(),S47SpineWeek1::WeeksOn());
+}
+const TCHAR* FS47Happenings::SpineLeadOf(int32 Night) const
+{
+ if(const TCHAR* Old=S47Hap::SpineLeadId(Night))return Old;
+ const S47SpineWeek1::FRow* R=SpineRowOf(Night);
+ return R?R->Happening:nullptr;
+}
+bool FS47Happenings::SpineLeadWakes(int32 Night) const
+{
+ if(!SpineLeadOf(Night)||SpineLeadStarted(Night))return false;
+ // The cow lies there until dawn and room 6 is past the station's rest nights (14): only the windmill's hour is short enough to wake for.
+ return Night==6||Night==7||Night==2;
+}
+FString FS47Happenings::SpineRowText(double Clock) const
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||!F->RulesLive()||F->InTutorial())return FString();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const S47SpineWeek1::FRow* R=SpineRowOf(Night);
+ if(!R)return FString();
+ const double Hour=NightHour(Clock);
+ if(SpineMissed.Contains(Night)||Clock>=S47SpineWeek1::MissAt(Night))return FString();
+ if(R->Place)
+ {
+  // Out at its place: from 18:00 until it has begun or its hours are over (then the miss is pencilled at dawn).
+  return Hour>=18.&&Hour<R->Until&&!SpineLeadStarted(Night)?S47SpineWeek1::RowText(*R,FString()):FString();
+ }
+ // What it leaves (the cow): once she is down, until she is looked at.
+ const TCHAR* Kind=S47Hap::SiteKindOf(R->Happening);
+ const FSite* S=SpineDone.Contains(Night)&&*Kind?SiteOf(Kind):nullptr;
+ if(!S||S->bFound||S->MissedAt>=0)return FString();
+ return S47SpineWeek1::RowText(*R,S->Title);
+}
+void FS47Happenings::MissSpineRow(const S47SpineWeek1::FRow& R,int32 Night)
+{
+ auto* F=M->Freeform.Get();
+ const double Clock=F->Clock();
+ FString Title;
+ // Pencilled at its place on the survey sheet, "<pin>, missed", as a reported place missed at dawn (S47EventsWait, FillMap).
+ if(const FS47EventPlace* E=R.Place&&F->EventPlaces?F->EventPlaces->Find(R.Place):nullptr)
+ {
+  Title=E->Title;
+  FSite P;P.Kind=S47Hap::SpineMissKind;P.Variant=R.Pin?R.Pin:TEXT("lead");P.Place=E->Id;P.Title=E->Title;P.Night=Night;P.Serial=++Serial;P.X=E->X;P.Z=E->Z;
+  P.MissedAt=Clock;P.bDone=true;P.Until=Clock+S47EventsWait::MissedKeepS;
+  Sites.Add(P);
+ }
+ SpineMissed.Add(Night,Title);
+ // A row of what it leaves (the cow) that never came down: nothing lies out there, so no slip says it does.
+ if(!R.Place)SpineSlipsRead.Add(Night);
+ if(R.Happening)LastDays.Add(R.Happening,Night);
+ UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: %s (%s) not met by dawn: missed, pencilled at '%s'"),Night,R.Lead?R.Lead:TEXT(""),R.Happening?R.Happening:TEXT(""),*Title);
+ M->RequestAutosave();
+}
+void FS47Happenings::StepSpineRows()
+{
+ auto* F=M->Freeform.Get();
+ const double Clock=F->Clock();
+ const int32 Tonight=FS47FreeformSession::NightOf(Clock);
+ // The cow (or any row whose happening leaves a site): begun, and not looked at by the dawn ending its night.
+ for(const int32 N:{Tonight,Tonight-1})
+ {
+  const S47SpineWeek1::FRow* R=SpineRowOf(N);
+  if(!R||R->Place||!SpineDone.Contains(N)||SpineMissed.Contains(N)||Clock<S47SpineWeek1::MissAt(N))continue;
+  const TCHAR* Kind=S47Hap::SiteKindOf(R->Happening);
+  FSite* S=*Kind?SiteOf(Kind):nullptr;
+  if(!S||S->bFound||S->MissedAt>=0||S->Night<N||S->Night>N+1)continue;
+  S->MissedAt=Clock;S->bDone=true;S->Until=Clock+S47EventsWait::MissedKeepS;
+  SpineMissed.Add(N,S->Title);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: %s at %s not looked at by dawn: missed"),N,R->Lead,*S->Title);
+  M->RequestAutosave();
+ }
+ // The slip by the phone the morning after, read at the station indoors, with nobody talking (as the big night's aftermath has it).
+ for(const TPair<int32,FString>& Miss:SpineMissed)
+ {
+  if(SpineSlipsRead.Contains(Miss.Key)||!S47SpineWeek1::SlipDue(Miss.Key,Clock))continue;
+  const S47SpineWeek1::FRow* R=S47SpineWeek1::RowOf(Miss.Key);
+  if(!R)continue;
+  if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors())return;
+  if(F->WeekCase&&(F->WeekCase->HookPending()||F->WeekCase->DaleTalking()))return;
+  if(!BigDaleLines.IsEmpty()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
+  M->UI->Toast(S47SpineWeek1::SlipText(*R,Miss.Value),11);
+  SpineSlipsRead.Add(Miss.Key);
+  UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: the slip about the miss read"),Miss.Key);
+  M->RequestAutosave();
+  return;
+ }
 }
 bool FS47Happenings::ScenarioHolds() const
 {
@@ -3335,7 +3464,7 @@ bool FS47Happenings::MayStart(const FString& Id)
  if(!M||!M->Rhythm)return true;
  // M1-FLOOR-20261112: the night's floor asks it loosened (FS47Rhythm::Loosens), only while it tries.
  // A scheduled lead may outlive a random draw's cooldown. The rhythm still owns the ground, rest and tiers.
- const TCHAR* Lead=S47Hap::SpineLeadId(PlanNight);
+ const TCHAR* Lead=SpineLeadOf(PlanNight);
  return bFloorTry||(Lead&&Id==Lead)?M->Rhythm->AllowFloor(FName(*Id)):M->Rhythm->Allow(FName(*Id));
 }
 void FS47Happenings::Say(const FString& Text,double In,float Secs){FSay S;S.Text=Text;S.In=In;S.Secs=Secs;Says.Add(S);}
@@ -3638,7 +3767,7 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
  if(!bForced&&F->InTutorial()){Why=TEXT("the first shift");return false;}
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
- const TCHAR* SpineLead=S47Hap::SpineLeadId(Night);
+ const TCHAR* SpineLead=SpineLeadOf(Night);
  const bool bSpine=!bForced&&SpineLead&&Id==SpineLead;
  if(bSpine&&!Due(Id)){Why=TEXT("outside the lead's window or already played");return false;}
  const bool bGround=!S47Hap::Background(Id);
@@ -3674,6 +3803,7 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  else if(Id==TEXT("big_night"))bOk=BeginBig(Variant,bForced,Why);
  else bOk=BeginMore(Id,Variant,bForced,Why);
  if(!bOk)return false;
+ if(bSpine&&Night!=6&&Night!=7){SpineDone.Add(Night);UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: %s begins, the night's lead"),Night,*Id);} // TOM-1127-22
  ++Serial;TryAt.Remove(Id);
  // Its start on the night's clock, for what is measured in the night's minutes.
  if(Now.Id==Id&&Now.Clock<=0)Now.Clock=F->Clock();
@@ -3800,6 +3930,7 @@ void FS47Happenings::Step(double Dt)
  if(F->RulesLive()&&!F->InTutorial()&&!bGuardTest&&!bCairnTest&&!bYardTest&&!bCe5Test&&!bShadowTest&&!bRedHillTest)
  {
   LeaveMissedSpineTrace(Night);
+  StepSpineRows(); // TOM-1127-22: the cow not looked at by dawn, the slip the morning after a miss
   StepSwap();
   // LEAD-FIX-20261110: a landing a slip pointed at, sitting (StartLanding gave it more than a landing's own length): what it holds back
   // below is held for that long more (SitHeld, Due), one at a time and right after, never two on the ground at once.
@@ -4362,7 +4493,7 @@ void FS47Happenings::StepSwap()
   const uint32 Need=NeedMask(KV.Key);
   if(Need==0||IsDanger(KV.Key)||LastDays.FindRef(KV.Key)==F->Day()||!S47Hap::StaleAt(H,KV.Value)||(Need&Sit))continue;
   if(Night==1&&KV.Key==TEXT("array_burst"))continue; // D45-20261110: the first night's burst waits at SARO (Due), never given away
-  if(const TCHAR* Lead=S47Hap::SpineLeadId(Night);Lead&&KV.Key==Lead)continue;
+  if(const TCHAR* Lead=SpineLeadOf(Night);Lead&&KV.Key==Lead)continue;
   if(!bAway&&M->Rhythm)if(const FS47RhythmEvent* Ev=M->Rhythm->Data().Find(FName(*KV.Key)))if(!S47NightTiers::Allows(Ev->Tier,FMath::Fmod(KV.Value,24.),Night,Ev->bEarly))continue;
   Stale=KV.Key;StaleFrom=KV.Value;break;
  }
@@ -4450,7 +4581,7 @@ bool FS47Happenings::RedrawForPlace(const FString& Id,const FString& Why)
  auto* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  if(Night==1&&Id==TEXT("array_burst"))return false; // D45-20261110: the first night's burst waits at SARO, never given away
- if(const TCHAR* Lead=S47Hap::SpineLeadId(Night);Lead&&Id==Lead)return false;
+ if(const TCHAR* Lead=SpineLeadOf(Night);Lead&&Id==Lead)return false;
  // The danger's forewarning lead (dogs_hush, animals_flee, or a slip-promised event) keeps its own indoor path (StepLeadIndoors, LOOP-R10A): not stolen here.
  if(Leads.Contains(Id)||(LeadNow.IsSet()&&LeadNow.Night==Night&&LeadNow.Kind==Id))return false; // M1-WHEREIAM-20261122 review
  const double H=HourOfNight(F->Clock());
@@ -5191,9 +5322,11 @@ void FS47Happenings::LeaveRoadTracks(int32 Night,int32 SiteSerial,double Z,doubl
 }
 void FS47Happenings::LeaveMissedSpineTrace(int32 Night)
 {
- const TCHAR* Lead=S47Hap::SpineLeadId(Night);
+ const TCHAR* Lead=SpineLeadOf(Night);
  auto* F=M?M->Freeform.Get():nullptr;
  if(!Lead||!F||!F->RulesLive()||F->InTutorial()||SpineLeadStarted(Night)||F->Clock()<Night*86400.+6.*3600.)return;
+ // TOM-1127-22: the spine's own rows: pencilled missed at their place, the slip owed for the morning (StepSpineRows)
+ if(const S47SpineWeek1::FRow* R=SpineRowOf(Night)){MissSpineRow(*R,Night);return;}
  if(Night==6)
  {
   const FSpot Spot=SpineLandingSpot();
@@ -5460,6 +5593,17 @@ void FS47Happenings::UseSite(const FString& Kind)
  FSite* S=SiteOf(Kind);if(!S||!M->UI||!M->Freeform)return;
  auto* F=M->Freeform.Get();
  TArray<S47Kit::FW> PanelRows;FString Title;
+ // TOM-1127-22 (s47.spine.Weeks24): a spine row's site not looked at by its dawn: what is left of it, no record and no lead.
+ if(S->MissedAt>=0&&S47SpineWeek1::WeeksOn())for(const TPair<int32,FString>& Miss:SpineMissed)
+ {
+  const S47SpineWeek1::FRow* R=S47SpineWeek1::RowOf(Miss.Key);
+  if(!R||!R->Gone||Kind!=S47Hap::SiteKindOf(R->Happening)||S->Night<Miss.Key||S->Night>Miss.Key+1)continue;
+  PanelRows.Add(S47Kit::Text(R->Gone));
+  Deed(FString::Printf(TEXT("You went out to %s after the night had gone."),*S->Title));
+  UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: %s looked at after it was missed"),Miss.Key,*Kind);
+  M->UI->Open(S47Kit::Shell(M->UI,Kind==TEXT("carcass")?TEXT("DEAD COW"):TEXT("TOO LATE"),S47Kit::Col(PanelRows),760));
+  return;
+ }
  const bool bFirst=!S->bFound;S->bFound=true;
  if(Kind==TEXT("landing"))
  {
@@ -6229,6 +6373,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   if(!Ask(TEXT("carcass")))return No(TEXT("the rhythm says not now"));
   const double A=FS47NightRhythm::Roll(F->Seed(),F->Day(),0x43524353u)*2*UE_DOUBLE_PI;
   FSite C;C.Kind=TEXT("carcass");C.Place=S.Place;C.Title=S.Title;C.Night=F->Day();C.Serial=Serial+1;C.X=S.X+FMath::Cos(A)*25;C.Z=S.Z+FMath::Sin(A)*25;C.Yaw=A;C.Until=Clock+2*86400.;
+  // TOM-1127-22 (s47.spine.Weeks24): the night's lead: its written row has told of her, so she is on the map as soon as she is down
+  {const TCHAR* SpineId=bForced?nullptr:SpineLeadOf(FS47FreeformSession::NightOf(Clock));if(SpineId&&Id==SpineId)C.bHeard=true;}
   Sites.Add(C);UsedPlace(S.Place,TEXT("carcass"));
   // Heard of on the CB, or from Dale over the walkie when the player is on foot; otherwise talked of the next evening (StepSites).
   if(Now.Id.IsEmpty()&&(CanHearCb()||(M->FieldRadio.IsValid()&&M->FieldRadio->Owned())))

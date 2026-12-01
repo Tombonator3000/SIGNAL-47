@@ -13,6 +13,8 @@
 //      Alderete place and its feed shed (FS47WeekCase::StepArrayLog). From 18:00 the row says be at the desk; resting at SARO wakes
 //      at 01:55. Not at the desk, the line waits on the printer (the drives unlogged) until 19:00 on night 5, then it is torn off.
 //  (c) Read, the line is the farm's bearing for night 5: the evening's bearing slip to the same farm is not printed again.
+//  (d) At 02:14 the drives really run: the dishes turn a few degrees toward the shed (FS47WeekCase::NudgeArray).
+// TOM-1127-22, 1 December, later: the rows below (night 2 with the big night on 3; slice 2 behind s47.spine.Weeks24).
 namespace S47SpineWeek1
 {
  SIGNAL47_API bool On();
@@ -52,8 +54,62 @@ namespace S47SpineWeek1
  SIGNAL47_API FString LogRecord(double Az,bool bAtDesk);
  SIGNAL47_API FString LogKey();
 
+ // ---- (d) the 02:14 drives: the dishes on remote turn a few degrees toward the shed's bearing by themselves (FS47WeekCase::NudgeArray),
+ //      slow enough to be seen from the control room's windows; never more than LogNudgeDeg, at LogSlew degrees a second.
+ constexpr double LogNudgeDeg=7.5,LogSlew=2.5; // three seconds of the drives
+ // Where a dish on remote is sent at 02:14 from CurAz toward ShedAz (degrees, 0 to 360): toward it by at most LogNudgeDeg; already on it
+ // (within a degree), the same few degrees past it, so that the drives are seen to run either way.
+ SIGNAL47_API double LogNudgeAz(double CurAz,double ShedAz);
+
  // ---- the week: one lead a night, what points there, what a miss leaves (for the self-test and F10) ----
  struct FLead { const TCHAR* Id=nullptr; const TCHAR* Pointer=nullptr; const TCHAR* Miss=nullptr; };
  SIGNAL47_API FLead Lead(int32 Night,int32 BigNight);
+
+ // ---- the spine's own rows through FS47Happenings (TOM-1127-22: slice 1's night 2 and slice 2) ----
+ // Night 2 when the first big night is planned for night 3 (s47.spine.Week1b), and nights 8 and 22 (s47.spine.Weeks24, 1; 0 = as
+ // before): an existing happening scheduled for its night as nights 6 and 7 are (FS47Happenings::SpineLead: forced into the plan, due
+ // From to Until, never handed away, the rhythm asked as the floor asks it), at its place, waiting there for the player (it starts only
+ // when the player comes, or lies there until dawn), a written row on TONIGHT/NOW pointing at it, and a miss: by the dawn ending the night
+ // not met or not looked at, pencilled "<pin>, missed" on the map until the next evening (S47EventsWait::MissedKeepS) and a slip by the
+ // phone at SARO the next morning (from SlipHour, while nobody talks).
+ SIGNAL47_API bool WeeksOn();
+ struct FRow
+ {
+  int32 Night=0;
+  const TCHAR* Lead=nullptr;      // the lead's id in Lead() (n08_carcass)
+  const TCHAR* Happening=nullptr; // FS47Happenings' event it schedules
+  double From=-1,Until=-1;        // hours of the night (after midnight over 24): due from, and waits for the player until
+  const TCHAR* Place=nullptr;     // its place in FS47EventPlaces (a miss is pencilled there); nullptr: the site it leaves (carcass)
+  const TCHAR* Pin=nullptr;       // the map's word for it when missed
+  const TCHAR* Row=nullptr;       // TONIGHT/NOW's row (%s: the site's place, carcass only)
+  const TCHAR* Slip=nullptr;      // the slip the morning after a miss (%s: the place)
+  const TCHAR* Gone=nullptr;      // carcass: what is left when the player goes after the miss after all
+  bool bWeek1b=false;             // its switch: s47.spine.Week1b (true) or s47.spine.Weeks24
+ };
+ // The row of a night by itself (nullptr: none), whatever the switches and the big night.
+ SIGNAL47_API const FRow* RowOf(int32 Night);
+ // Scheduled: the night's row, its switch on, and night 2's only when the first big night is planned for night 3.
+ SIGNAL47_API const FRow* Scheduled(int32 Night,int32 BigNight,bool bWeek1b,bool bWeeks24);
+ // director.json's from_day does not hold back a scheduled row's own happening on its night (carcass is from day 22, its row night 8).
+ SIGNAL47_API bool FromDayWaived(bool bWeeks24,const FString& Id,int32 Night);
+ SIGNAL47_API FString RowText(const FRow& R,const FString& Title);
+ SIGNAL47_API FString SlipText(const FRow& R,const FString& Title);
+ // The dawn (06:00) ending a night, world clock: a row not met by then is missed.
+ SIGNAL47_API double MissAt(int32 Night);
+ // The slip about a miss of MissNight is read now: the next morning from SlipHour to 20:00.
+ SIGNAL47_API bool SlipDue(int32 MissNight,double Clock);
+
+ // ---- night 16 (s47.spine.Weeks24): the sabotage certain (FS47Attention::StepSabotage) ----
+ // Tonight a hand comes to the array whatever the attention reads: from 23:30 once the player is at SARO (it waits for them there), and
+ // from 04:00 anyway (then nobody heard the alarm, and the slip the next morning says so). The big night's round 2 (02:06 to 03:36) holds
+ // it as it holds every sabotage (FS47ScriptPlayer::BigEvent).
+ constexpr int32 SabNight=16;
+ constexpr double SabFrom=23.5,SabAnyway=4.;
+ // Hour: the clock's hour (0 to 24), as FS47Attention::SabotageHours reads it.
+ SIGNAL47_API bool SabotageNow(bool bOn,int32 Night,double Hour,bool bAtSaro);
+ // TONIGHT/NOW's row on night 16 (empty: none), NightHour as FS47Happenings::NightHour: from 18:00 until it has come.
+ SIGNAL47_API FString SabotageRow(bool bOn,int32 Night,double NightHour,bool bCame);
+ SIGNAL47_API const TCHAR* SabotageSlip();
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

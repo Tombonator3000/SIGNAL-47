@@ -175,6 +175,8 @@ public:
  // AGENDA-W3W4-20261125: how the last visit at SARO ended (not saved: Gone before any this session)
  EOutcome LastVisitOutcome() const{return LastOutcome;}
  FString Status() const;
+ // TOM-1127-22 (s47.spine.Weeks24, S47SpineWeek1.h): night 16's row on TONIGHT/NOW (be at the station from 23:30; empty: none, or it came).
+ FString SpineRow(double Clock) const;
  // Points to the one number, and to Kind's (Num: none known).
  void Add(double Points,const TCHAR* Why,EKind Kind=EKind::Num);
  // SCEN-CAIRN-20261121: a quiet that counts, as GameSeconds of the clock would (the one number and each kind's fall as by themselves).
@@ -195,6 +197,8 @@ private:
  double HoldUntil=-1,HoldFloor=0;EKind HoldKind=EKind::Num; // SCEN-CE5-20261121
  void ApplyHold();
  int32 WarnNight=0,WarnCount=0,SabNight=0,SabCount=0,VisitNight=0,VisitCount=0,TakenBefore=0;
+ // TOM-1127-22 (s47.spine.Weeks24): night 16's sabotage came with nobody at SARO (1), and its slip the next morning was read (2). Saved "spine16".
+ int32 Spine16=0;
  EOutcome LastOutcome=EOutcome::Gone; // AGENDA-W3W4-20261125
  ESab Sab=ESab::None,LastSab=ESab::None; // LastSab: the kind before, so it is not drawn twice in a row (saved as lastSab, optional)
  bool bSabB=false;
@@ -240,6 +244,7 @@ private:
  void StepTell(double Hour,int32 Night);
  void StepHint(double Hour,int32 Day);
  void StepSabotage(double Dt,double Hour,int32 Night,int32 Day);
+ void StepSpineSlip(double Hour,int32 Night); // TOM-1127-22: night 16's slip the morning after
  void StepVisitDraw(double Dt,double Hour,int32 Night,int32 Day);
  void StepVisit(double Dt);
  bool Play(const FString& Id) const;
