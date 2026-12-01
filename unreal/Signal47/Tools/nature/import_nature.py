@@ -48,7 +48,7 @@ PARAMS = {
     'NColSat': .55, 'NColContrast': .60, 'NSoilTint': (1., 1., 1.), 'NFootTint': (1., 1., 1.), 'NFootNoise': .30, 'NPatch': .5,
     'NRedTint': (1.12, .86, .74), 'NRedAmt': .45, 'NAlluvTint': (1.04, .97, .88), 'NAlluvAmt': .5, 'NRockTint': (1., 1., 1.), 'NCavity': .55,
     'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 3.,
-    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NFlat': .12, 'NBedsK': 1.,
+    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFlat': .12, 'NBedsK': 1.,
     'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
 }
 
@@ -100,13 +100,14 @@ if (ShadowK > 0.001 && L.z > 0.004)
     float h0 = Local.z * 0.01 + Bias;
     float t = 25.0;   // (a texel is 11.7 m: nearer than this the map is the slope itself)
     float m = 1.0;
-    for (int i = 0; i < 30; i++)
+    for (int i = 0; i < 24; i++)   // (24 steps x1.27: out to 7.6 km; once fully in shade it stops, so low suns cost less)
     {
         float2 uv = UV + duv * t;
         if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
         float H = Hmap.SampleLevel(HmapSampler, uv, 0).r * %(span)f - %(low)f;
         m = min(m, (h0 + rise * t - H) / t);
-        t *= 1.22;
+        if (m < -Pen) break;
+        t *= 1.27;
     }
     lit = smoothstep(-Pen, Pen, m);
 }
@@ -116,6 +117,9 @@ c *= lerp(1.0, keep, (1.0 - lit) * ShadowK);
 // what lies in shade, cast or turned away, takes the warm light thrown back by the sunlit land round it, not only the blue sky's
 float shade = 1.0 - smoothstep(0.0, 0.35, ndl * lit);
 c *= lerp(float3(1.0, 1.0, 1.0), Warm, shade * WarmK * (1.0 - saturate(Haze * 1.5)));
+// aerial perspective: what is far loses its own colour toward grey before the air's light goes over it
+float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
+c = lerp(c, float3(lum, lum, lum), saturate(Haze * Desat));
 return c * (1.0 - saturate(Haze * Absorb));
 """
 
@@ -199,10 +203,13 @@ def finish(mat):
                      dict(Land=state['land'], Haze=state['haze'], N=state['normal'], UV=uv0, Local=local, Hmap=hobj,
                           SunL=pin(mat, 'NSunL', 0, 900), SunW=pin(mat, 'NSunW', 0, 980), ShadowK=pin(mat, 'NShadowK', 0, 1060),
                           SunSky=pin(mat, 'NSunSky', 0, 1140), Pen=pin(mat, 'NPenumbra', 0, 1220), Bias=pin(mat, 'NBias', 0, 1300),
-                          Absorb=pin(mat, 'NHazeAbsorb', 0, 1380), Warm=pin(mat, 'NShadeWarm', 0, 1540), WarmK=pin(mat, 'NShadeWarmK', 0, 1620)), F3, 400, 700)
+                          Absorb=pin(mat, 'NHazeAbsorb', 0, 1380), Warm=pin(mat, 'NShadeWarm', 0, 1540), WarmK=pin(mat, 'NShadeWarmK', 0, 1620), Desat=pin(mat, 'NHazeDesat', 0, 1780)), F3, 400, 700)
     RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
     # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
-    air = G.custom(mat, 'return Light * Haze + Fill * Land;', dict(Light=pin(mat, 'NHazeLight', 0, 1460), Haze=state['haze'], Fill=pin(mat, 'NFill', 0, 1700), Land=final), F3, 400, 1000)
+    # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)
+    air = G.custom(mat, 'return Light * lerp(Near, Far, smoothstep(0.2, 0.8, Haze)) * Haze + Fill * Land;',
+                   dict(Light=pin(mat, 'NHazeLight', 0, 1460), Haze=state['haze'], Fill=pin(mat, 'NFill', 0, 1700), Land=final,
+                        Near=pin(mat, 'NHazeNear', 0, 1860), Far=pin(mat, 'NHazeFar', 0, 1940)), F3, 400, 1000)
     RealL.connect_material_property(air, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return True
 

@@ -32,10 +32,11 @@ namespace S47NatureLocal
 	const TCHAR* const MesaPath = TEXT("/Game/Nature/M_S47_NatureMesa.M_S47_NatureMesa");
 	const TCHAR* const MeshPath = TEXT("/Game/Nature/SM_S47_NatureRange.SM_S47_NatureRange");
 	// The built-in values: rounds 1-4 of NATURE-20261201, tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
-	const TCHAR* const Defaults = TEXT("NColSat=.55;NColContrast=.35;NFootNoise=.3;NPatch=.3;NRedAmt=.45;NRedTint=1.12,.86,.74;NAlluvAmt=.5;NAlluvTint=1.04,.97,.88;")
-		TEXT("NCavity=.55;NApronK=.82;NShadowK=1;NSunSky=5;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=1;NShadeWarm=1.25,1,.8;NShadeWarmK=.1;")
-		TEXT("R:NSoilTint=1.6,1.25,1.0;R:NRockTint=1.4,1.1,.95;M:NRockTint=.8,.66,.6;M:NSoilTint=1.2,1.0,.85;")
-		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.2;SaroOchre=.38;HazeMost=.68;HazeGain=13;HazeTint=1.3,1.0,.8;FillK=0;FillFogK=15");
+	const TCHAR* const Defaults = TEXT("NColSat=.55;NColContrast=.55;NFootNoise=.3;NPatch=.5;NRedAmt=.45;NRedTint=1.12,.86,.74;NAlluvAmt=.5;NAlluvTint=1.04,.97,.88;")
+		TEXT("NCavity=.55;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=1;NShadeWarm=.95,.78,.65;NShadeWarmK=.5;")
+		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;")
+		TEXT("R:NSoilTint=1.9,1.35,1.05;R:NRockTint=1.5,1.15,1.0;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
+		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.6;SaroOchre=.22;HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;FillK=0;FillFogK=20");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	struct FState
@@ -189,7 +190,7 @@ namespace S47NatureLocal
 		for (const auto& Pair : Mine)
 		{
 			const FString Key = Pair.Key.ToString();
-			if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
+			if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
 			if (Pair.Value.bVector) To->SetVectorParameterValue(Pair.Key, Pair.Value.V);
 			else To->SetScalarParameterValue(Pair.Key, Pair.Value.V.R);
 		}
@@ -284,6 +285,15 @@ FLinearColor S47Nature::GroundGain(float Day)
 	const float Dusk = L::Scalar(S, TEXT("PlainDusk"), 0.f) * 4.f * Day * (1.f - Day);
 	// (negative: the dusk's ground lifted, as the sky still lights it)
 	return FMath::Lerp(FLinearColor::White, Gain, Day) * (1.f - FMath::Clamp(Dusk, -2.f, .9f));
+}
+
+FLinearColor S47Nature::YardGain(float Day)
+{
+	namespace L = S47NatureLocal;
+	if (!On()) return FLinearColor::White;
+	L::FState& S = L::State();
+	L::Parse(S);
+	return FMath::Lerp(FLinearColor::White, L::Vector(S, TEXT("YardGain"), FLinearColor::White), Day);
 }
 
 FLinearColor S47Nature::CrustGain(float Day)

@@ -29,6 +29,8 @@ namespace S47Nature
 	UMaterialInstanceDynamic* AirSource();
 	/** The plain's day tint is multiplied by this (white while off). Day: 1 by day, 0 at night (S47MesaRock DayAt). */
 	FLinearColor GroundGain(float Day);
+	/** SARO's corridor ground (the yard's flat sand, S47FreeformTerrain::CorridorMid) by day, over GroundGain (white while off). */
+	FLinearColor YardGain(float Day);
 	/** The plain's pale crust (caliche) by day is multiplied by this (white while off): the far flats read as a white lake. */
 	FLinearColor CrustGain(float Day);
 	/** SARO's yard ochre (S47SaroHeroDress, OchreTone) is multiplied by this (1 while off): its orange sand toward the plain. */

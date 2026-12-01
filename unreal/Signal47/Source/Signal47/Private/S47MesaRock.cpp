@@ -119,7 +119,7 @@ namespace
   for(UMaterialInstanceDynamic* M:{Mid,Range,Corridor})
   {
    if(!M)continue;
-   M->SetVectorParameterValue(TEXT("GroundTint"),Tint);M->SetVectorParameterValue(TEXT("CrustTint"),Crust);M->SetVectorParameterValue(TEXT("GravelTint"),Gravel);
+   M->SetVectorParameterValue(TEXT("GroundTint"),M==Corridor?Tint*S47Nature::YardGain(Day):Tint);M->SetVectorParameterValue(TEXT("CrustTint"),Crust);M->SetVectorParameterValue(TEXT("GravelTint"),Gravel);
   }
  }
  // The other ground the player stands on keeps its own exported MI_W* material (the station's sand, its gravel, the gravel
