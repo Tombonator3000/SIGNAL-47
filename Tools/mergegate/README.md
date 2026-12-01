@@ -31,3 +31,7 @@ Rask vei om dagen (Tom 17. november): `start-chain.sh -q …`. Mottakerprøven, 
 ## Pakkeinnhold og symboler (20. november 2026)
 
 `package_check.py log <smoke.log>` teller unike `SkipPackage: /Game/` fra den pakkede røykkjøringen og feiler over `skippackage_baseline.txt` (121 navn, d157; listen skal bare krympe; `--write-baseline` lager den på nytt). `package_check.py static` advarer for `/Game/...`-stier i C++ som ikke dekkes av `DirectoriesToAlwaysCook`. Testene: `python3 -m unittest test_package_check`. `delivery.py` (utenfor Git) kobles til med `chain/delivery-package-check.patch`, som også kopierer `Signal47.debug`/`.sym` til installasjonen (og fjerner gamle hvis bygget ikke har dem).
+
+## Syntakssjekk før bygget (1. des 2026)
+
+`syntaxcheck.sh <arbeidskopi> [base]` kjører `clang -fsyntax-only` med byggets egne flagg (-Werror, -Wshadow) på .cpp-filene grenen har endret, også ucommittede. Tar ca. 10 s. Gaten kjører den etter flettingen og før bygget (`--no-syntax` hopper over). Agenter kjører den før de leverer. Den fant `-Wshadow`-feilen som kostet et 6-minutters bygg 1. des.

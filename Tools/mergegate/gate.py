@@ -235,7 +235,23 @@ def cmd_merge(a):
     rep['merge_commit'] = merge_commit
     os.makedirs(os.path.join(d, 'logs'), exist_ok=True)
     stop = time.time() + a.budget_min * 60 if a.budget_min else None
+    # SYNTAX-PRE (1 Dec 2026): clang -fsyntax-only on the merged .cpp files first (~10 s); a -Wshadow error once cost a 6 min build.
+    pre = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'syntaxcheck.sh')
+    if os.path.exists(pre) and not getattr(a, 'no_syntax', False):
+        t0 = time.time()
+        print('syntax   starter (%s)' % time.strftime('%H:%M:%S'), flush=True)
+        sr = subprocess.run(['bash', pre, repo, head], capture_output=True, text=True)
+        print('syntax   %s (%ds)' % ('PASS' if sr.returncode != 1 else 'FAIL', time.time() - t0), flush=True)
+        if sr.returncode == 1:
+            lines = [l for l in sr.stdout.splitlines() if 'error' in l or l.startswith('FAIL')][:12]
+            print('\n'.join(lines), flush=True)
+            for n2, _r, _e in plan:
+                rep['probes'].append({'name': n2, 'verdict': 'FAIL', 'pass_count': 0, 'fail_count': len(lines), 'fail_lines': lines,
+                                      'why': ['syntakssjekken feilet før bygget' if n2 == 'build' else 'ikke kjørt: syntakssjekken feilet'],
+                                      'rc': 1, 'seconds': 0, 'log': ''})
+            plan = []
     for n, rule, ea in plan:
+        print('%-9s starter (%s)' % (n, time.strftime('%H:%M:%S')), flush=True)
         if stop and time.time() > stop:
             rep['probes'].append({'name': n, 'verdict': 'FAIL', 'pass_count': 0, 'fail_count': 0, 'fail_lines': [],
                                   'why': ['--budget-min brukt, ikke kjørt'], 'rc': None, 'seconds': 0, 'log': ''})
@@ -290,6 +306,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest='cmd', required=True)
     m = sub.add_parser('merge')
     m.add_argument('branch')
+    m.add_argument('--no-syntax', action='store_true', help='hopp over clang -fsyntax-only før bygget')
     m.add_argument('--into', default=DEFAULT_INTO)
     m.add_argument('--repo', default=os.path.join(HOME, 'SIGNAL-47'))
     m.add_argument('--extra', action='append', help='navn:args:pass-regex')
