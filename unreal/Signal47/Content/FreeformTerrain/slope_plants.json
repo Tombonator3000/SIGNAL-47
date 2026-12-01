@@ -1,0 +1,213 @@
+{
+ "inputs": {
+  "range_glb": "/home/tom/Documents/ChatGPT/Signal 47/modeller/terreng-2026-11-07/freeformterrain/mesh/SM_FF_Range.glb",
+  "range_sha256": "e6fb9c02d952b2033972ef6b48964873e0d388418773ebe39718423ed6b0cc9f",
+  "mesas_glb": "/home/tom/scratch-bm/mesas-20261201/build4/SM_S47_Mesas.glb",
+  "mesas_sha256": "04c9341fb5585b2e74432268cb2bee956503396eb96152630426750e43792b25"
+ },
+ "rules": {
+  "above_min_m": 2.0,
+  "walk_above_m": 7.0,
+  "rim": [
+   -2950.0,
+   2250.0,
+   -2650.0,
+   4350.0
+  ],
+  "rim_margin_m": 60.0,
+  "species": {
+   "juniper": {
+    "variants": [
+     [
+      "SM_SP_Juniper_A",
+      0.55
+     ],
+     [
+      "SM_SP_Juniper_B",
+      0.45
+     ]
+    ],
+    "per_ha": 22.0,
+    "cull": 9500.0,
+    "scale": [
+     0.75,
+     1.3
+    ],
+    "sink": 0.45
+   },
+   "creosote": {
+    "variants": [
+     [
+      "SM_SP_Creosote_A",
+      0.5
+     ],
+     [
+      "SM_SP_Creosote_B",
+      0.5
+     ]
+    ],
+    "per_ha": 34.0,
+    "cull": 3200.0,
+    "scale": [
+     0.7,
+     1.25
+    ],
+    "sink": 0.25
+   },
+   "mormontea": {
+    "variants": [
+     [
+      "SM_SP_MormonTea_A",
+      1.0
+     ]
+    ],
+    "per_ha": 16.0,
+    "cull": 2200.0,
+    "scale": [
+     0.75,
+     1.3
+    ],
+    "sink": 0.2
+   },
+   "yucca": {
+    "variants": [
+     [
+      "SM_SP_Yucca_A",
+      0.7
+     ],
+     [
+      "SM_SP_Yucca_B",
+      0.3
+     ]
+    ],
+    "per_ha": 6.0,
+    "cull": 1700.0,
+    "scale": [
+     0.8,
+     1.2
+    ],
+    "sink": 0.15
+   },
+   "grama": {
+    "variants": [
+     [
+      "SM_SP_Grama_A",
+      1.0
+     ]
+    ],
+    "per_ha": 30.0,
+    "cull": 800.0,
+    "scale": [
+     0.8,
+     1.25
+    ],
+    "sink": 0.1
+   }
+  },
+  "caps": {
+   "juniper": 160000,
+   "creosote": 90000,
+   "mormontea": 40000,
+   "yucca": 16000,
+   "grama": 30000
+  }
+ },
+ "sources": {
+  "range": {
+   "triangles": 1825108,
+   "kept_area_km2": 429.74678636367565,
+   "juniper_expected": 141716.32477839987,
+   "creosote_expected": 21801.422565212764,
+   "mormontea_expected": 16177.968457668267,
+   "yucca_expected": 2646.645937361952,
+   "grama_expected": 4335.692456587366
+  },
+  "mesas": {
+   "triangles": 616603,
+   "kept_area_km2": 28.135229982613016,
+   "juniper_expected": 10850.37751962772,
+   "creosote_expected": 2284.43429622873,
+   "mormontea_expected": 839.3668917681739,
+   "yucca_expected": 163.01687676418442,
+   "grama_expected": 2.2894620448425718e-05
+  }
+ },
+ "cap_factor": {
+  "juniper": 1.0,
+  "creosote": 1.0,
+  "mormontea": 1.0,
+  "yucca": 1.0,
+  "grama": 1.0
+ },
+ "counts": {
+  "juniper": 150535,
+  "SM_SP_Juniper_A": 82644,
+  "SM_SP_Juniper_B": 67891,
+  "creosote": 23894,
+  "SM_SP_Creosote_A": 11779,
+  "SM_SP_Creosote_B": 12115,
+  "mormontea": 16894,
+  "SM_SP_MormonTea_A": 16894,
+  "yucca": 2787,
+  "SM_SP_Yucca_A": 2007,
+  "SM_SP_Yucca_B": 780,
+  "grama": 4256,
+  "SM_SP_Grama_A": 4256
+ },
+ "total": 198366,
+ "kinds": [
+  "SM_SP_Juniper_A",
+  "SM_SP_Juniper_B",
+  "SM_SP_Creosote_A",
+  "SM_SP_Creosote_B",
+  "SM_SP_MormonTea_A",
+  "SM_SP_Yucca_A",
+  "SM_SP_Yucca_B",
+  "SM_SP_Grama_A"
+ ],
+ "culls_m": {
+  "SM_SP_Juniper_A": 9500.0,
+  "SM_SP_Juniper_B": 9500.0,
+  "SM_SP_Creosote_A": 3200.0,
+  "SM_SP_Creosote_B": 3200.0,
+  "SM_SP_MormonTea_A": 2200.0,
+  "SM_SP_Yucca_A": 1700.0,
+  "SM_SP_Yucca_B": 1700.0,
+  "SM_SP_Grama_A": 800.0
+ },
+ "record": "16 bytes: float32 x, y, z (range frame, metres), uint8 kind, uint8 yaw (/256 turns), uint8 scale ((s - .5) / 1.5 * 255), uint8 spare",
+ "by_distance_from_rim": {
+  "juniper": {
+   "0-1km": 4858,
+   "1-3km": 18133,
+   "3-6km": 70868,
+   "6km+": 56676
+  },
+  "creosote": {
+   "0-1km": 6248,
+   "1-3km": 17586,
+   "3-6km": 60,
+   "6km+": 0
+  },
+  "mormontea": {
+   "0-1km": 10940,
+   "1-3km": 5954,
+   "3-6km": 0,
+   "6km+": 0
+  },
+  "yucca": {
+   "0-1km": 2094,
+   "1-3km": 693,
+   "3-6km": 0,
+   "6km+": 0
+  },
+  "grama": {
+   "0-1km": 4256,
+   "1-3km": 0,
+   "3-6km": 0,
+   "6km+": 0
+  }
+ },
+ "bin_sha256": "7358d0b3237257aaa6cf80945553d2d36290092c36935d8e7573e978f2ccebb4",
+ "bin_bytes": 3173856
+}
