@@ -1075,9 +1075,11 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		}
 		int32 Most = 0;
 		for (int32 K = 0; K < Starts.Num(); ++K) { int32 N = 0; for (double St : Starts) N += St >= Starts[K] && St < Starts[K] + 10. ? 1 : 0; Most = FMath::Max(Most, N); }
-		const bool bAllImportant = Up.Contains(TEXT("COUNTER / Pegged.")) && Up.Contains(TEXT("WALKIE 1, DALE: Where are you?")) && Up.Contains(TEXT("WALKIE 1, DALE: Come in."))
-			&& Up.Contains(TEXT("Field pay $6.")) && Up.Contains(TEXT("WARNING: tank low."));
-		Check(Most <= 6 && bAllImportant && Q.Merged >= 1, *FString::Printf(TEXT("burst: ten texts in nine seconds show at most %d in any ten seconds (%d shown), nothing important is lost, the repeated pay line is one"), Most, Starts.Num()));
+		// (a newer Dale caption replaces an older one not yet up, as before: only his last line must be seen)
+		FString Missing;
+		for (const TCHAR* Must : { TEXT("COUNTER / Pegged."), TEXT("WALKIE 1, DALE: Come in."), TEXT("Field pay $6."), TEXT("WARNING: tank low.") }) if (!Up.Contains(Must)) Missing += FString(Must) + TEXT(" ");
+		const bool bAllImportant = Missing.IsEmpty();
+		Check(Most <= 6 && bAllImportant && Q.Merged >= 1, *FString::Printf(TEXT("burst: ten texts in nine seconds show at most %d in any ten seconds (%d shown, merged %d, missing: %s), nothing important is lost, the repeated pay line is one"), Most, Q.Shown, Q.Merged, *Missing));
 		FS47MessageQueue R; R.bBurst = true; R.Step(0, 0);
 		R.Push(TEXT("Field pay $6."), 3.f, E::Hint); R.Push(TEXT("WARNING: tank low."), 3.f, E::Hint);
 		R.Step(.1, .1);

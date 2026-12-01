@@ -382,6 +382,7 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   // Week one: the question opens, nothing is counted, the board says when it opens.
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.DayNumber=3;
   S.RecordEvidence(TEXT("roof_steps"),TEXT("Steps on the roof over the control room."));
+  S.CaseNotedDay.Reset();S.CaseNotedAt.Reset(); // (PLAY-1127-B (5): the news line was said at the evidence; asked again here as new)
   Check(S.CasesHeld()&&S.Cases.Get(2)->bOpen&&S.CasePieces(2)==1&&S.CaseStep(2).Step==ECaseStep::Closed&&S.CaseNewsLine(2,TEXT("old")).Contains(TEXT("case board opens"))&&S.ControlStepsHeld(3)&&!S.ControlStepsHeld(8),
    TEXT("CASES-WARD: s47.loop.CasesFromWeek2: in week one the question is noted and its piece kept for the board, the board says when it opens, the instrument steps wait"));
   // Week two: the week-one piece counts; each further piece ticks it on; three close it, supported, with no test.
