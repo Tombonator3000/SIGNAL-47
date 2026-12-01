@@ -2471,3 +2471,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 
 1. desember 08:40 Claude: flettet småfunnene etter integrasjonen (`cd0b04b4e`: natt 16 uten lapp når ingen sabotasje kom, hvile tillatt fra 23:30, ekstra blikk etter avreisen natt 30) med bildeprøve PASS, og oppgaveraden uten katalogens «, used» (`ed8476736`, under `s47.text.Manus1`). Selvtest 8824. Ikke pakket.
 1. desember 09:20 Claude: fjernet generert d231-kandidat (8,2 GB) før d234; d233 installert, d232 tilbakeføring.
+
+1. desember 09:55 Claude: installerte d234 (0.9.234, `c35a4540d`) etter Toms «Pakk nå»: tittel med SARO, Presence på (SARO uendret), SIDEBAND av i INVASION, pluss hele nattskiftet. Prøvestart kandidat og installert PASS, selvtest 8826. d232-kandidaten fjernet (7,85 GB eksklusivt) for 100 GB-reserven; d233 er tilbakeføring. Ledig etterpå 108 GB.

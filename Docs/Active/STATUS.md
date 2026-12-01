@@ -20,6 +20,10 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 - **Sniking i scenarioene** (`6489d7380`, `s47.scen.Sneak`): Grade (J), Siege (L), Haulroad (N), CE-5-lysene (H) og Pale One i fôrbutikken ser og hører en lav, mørk og langsom spiller på kortere hold, med samme sanseforhold som den delte AI-en. **Wards nattloggsvar** varierer etter hva som ble sett, aldri likt to netter på rad (`f87957e40`).
 - **Integrasjonsrettinger** (`471318937`), etter en samlet lesning av alle nattens flettinger: sabotasjen natt 16 går ikke tapt ved hvile, besøket måles over det hevede oppmerksomhetsgulvet slik varsel og sabotasje gjør, natt 4 viser både skriverlinja og etterspillsraden, ventende tilbud overlever Fortsett, vindusspeilet fyrer ikke under et kameraovertak, og et ekstra blikk starter ikke mens en natterad venter eller finalen natt 30 går.
 
+## Installert 1. desember kl. 09:53 (d234), versjon 0.9.234
+
+Tom 1. des: «Pakk nå». Pakkegrunnlag `c35a4540d`. Inneholder alt fra nattskiftet 30. nov–1. des (se over) og Toms valg samme morgen: tittelen vises som SIGNAL / 47 med SARO som egen linje (`s47.ui.TitleSaro`), `s47.horror.Presence` på med uendret nærvær ved SARO, og SIDEBAND av i INVASION (`s47.music.SidebandInvasion` 0). Kandidaten og installasjonen besto Vulkan-prøvestart og 8 826 selvtestsjekker. d231- og d232-pakkene er fjernet for diskreserven; d233 er tilbakeføringspakke. Ikke spilt av Tom.
+
 ## Installert 29. november kl. 18:48 (d233), versjon 0.9.233
 
 Pakkegrunnlag `1b1bc646b`. Inneholder direkte håndkontrollstyring på SARO-terminalene, knappetips i lagre-/lastemenyen og felles snikepersepsjon for romvesenene. Linux-kandidaten og installasjonen besto Vulkan-prøvestart og 8 663 selvtestsjekker. Alle 213 filer under Saved var identiske før og etter. Fysisk håndkontrollprøve av Alderete gjenstår.
