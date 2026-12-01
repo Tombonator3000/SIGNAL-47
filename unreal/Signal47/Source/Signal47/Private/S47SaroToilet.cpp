@@ -1278,7 +1278,7 @@ namespace S47SaroToiletLocal
   StepHaze(M, St, TubeK, bShown, Dt);
   if (UMaterialInstanceDynamic* D = St.DiffuserMat.Get())
   {
-   D->SetVectorParameterValue(TEXT("Emissive"), TubeK > 0 ? FLinearColor(.93f, .97f, 1.f) : FLinearColor::Black);
+   D->SetVectorParameterValue(TEXT("Emissive"), TubeK > 0 ? FS47SaroInside::TubeColor(FLinearColor(.93f, .97f, 1.f)) : FLinearColor::Black); // (SARO-INSIDE: as its light)
    D->SetScalarParameterValue(TEXT("EmissivePower"), float(2.6 * TubeK));
   }
   if (Powered(M)) St.Spin += Dt * 9.5;

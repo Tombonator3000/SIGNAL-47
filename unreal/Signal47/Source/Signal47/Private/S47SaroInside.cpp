@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Math/RandomStream.h"
+#include "Misc/CoreDelegates.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/Package.h"
 
@@ -46,7 +47,9 @@ namespace S47SaroInsideLocal
 	};
 
 	// (review 1 Dec: only the barn doors and the contact shadow are this module's; colour and intensity stay with each tube's owner)
-	struct FTube { float BarnAngle = 0, BarnLength = 0, Contact = 0; bool bContactWS = false; };
+	// (re-review: Last* what this module wrote; a value other than both that and the stored original is another owner's new original,
+	// e.g. RehouseSaroRecordsLights' 84 / 4 after the first capture)
+	struct FTube { float BarnAngle = 0, BarnLength = 0, Contact = 0; bool bContactWS = false; float LastAngle = -1, LastLength = -1, LastContact = -1; };
 	struct FDecal { TWeakObjectPtr<UDecalComponent> D; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; int32 Kind = 0; float Base = 1, Set = -1; };
 	struct FState
 	{
@@ -62,7 +65,9 @@ namespace S47SaroInsideLocal
 	};
 	FState S;
 	// the sky's dark (1 - daylight) as Update last read it, for TubeGain
-	float DarkNow = 1.f;
+	float DarkNow = 0.f;
+	bool bDarkKnown = false; // (re-review: no gain until Update has read the sky, so a day start never has a frame at x3)
+	bool bExitHooked = false;
 	// the table, parsed once per Dev string
 	FString CachedDev; FS47SaroInside::FTable Cached; bool bCached = false;
 	// round 4: the Records block's tinted copy, made once per base material
@@ -177,12 +182,18 @@ float FS47SaroInside::TubeGain(const TCHAR* Room, double XUE)
 	// round 3: the gains are for the dark (by day the windows carry the room); round 4: the corridor's east tube (x over -1.75 m) dimmer
 	// than the west one at every hour, so each fitting has its own pool
 	const float Alt = R == TEXT("corridor") && XUE > -175. ? FMath::Max(0.f, T.CorridorAlt) : 1.f;
-	return Alt * FMath::Lerp(1.f, FMath::Max(0.f, G), FMath::Clamp(SSI::DarkNow, 0.f, 1.f));
+	return Alt * FMath::Lerp(1.f, FMath::Max(0.f, G), SSI::bDarkKnown ? FMath::Clamp(SSI::DarkNow, 0.f, 1.f) : 0.f);
 }
 
 UMaterialInterface* FS47SaroInside::RecordsBlock(UMaterialInterface* Block)
 {
 	if (!Block || !On()) return Block;
+	if (!SSI::bExitHooked)
+	{
+		// (re-review: the static strong pointer let go before the engine's objects are torn down)
+		SSI::bExitHooked = true;
+		FCoreDelegates::OnEnginePreExit.AddLambda([] { SSI::RecMid.Reset(); SSI::RecBase.Reset(); });
+	}
 	if (!SSI::RecMid.IsValid() || SSI::RecBase.Get() != Block)
 	{
 		SSI::RecMid.Reset(UMaterialInstanceDynamic::Create(Block, GetTransientPackage()));
@@ -190,7 +201,7 @@ UMaterialInterface* FS47SaroInside::RecordsBlock(UMaterialInterface* Block)
 	}
 	const FTable T = Table();
 	const FLinearColor Tint(T.RecR, T.RecG, T.RecB);
-	FLinearColor Was; float MacroWas = -1;
+	FLinearColor Was = FLinearColor(-1, -1, -1); float MacroWas = -1;
 	SSI::RecMid->GetVectorParameterValue(FMaterialParameterInfo(TEXT("Tint")), Was); SSI::RecMid->GetScalarParameterValue(FMaterialParameterInfo(TEXT("MacroStrength")), MacroWas);
 	if (!Was.Equals(Tint)) SSI::RecMid->SetVectorParameterValue(TEXT("Tint"), Tint);
 	if (!FMath::IsNearlyEqual(MacroWas, T.RecMacro)) SSI::RecMid->SetScalarParameterValue(TEXT("MacroStrength"), T.RecMacro);
@@ -240,7 +251,7 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 	if (bOn && !SSI::S.bBuilt) SSI::Build(W);
 	const FS47Sky* Sky = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky.Get() : nullptr;
 	const float Dark = 1.f - (Sky ? float(FMath::Clamp(Sky->Daylight(), 0., 1.)) : 0.f);
-	SSI::DarkNow = Dark;
+	SSI::DarkNow = Dark; SSI::bDarkKnown = Sky != nullptr;
 
 	// the tubes: found again every few seconds (the rooms build their fittings over the first frames)
 	SSI::S.ScanWait -= FMath::Max(0., Dt);
@@ -260,15 +271,20 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 		URectLightComponent* L = It.Key().Get();
 		if (!L) { It.RemoveCurrent(); continue; }
 		SSI::FTube& Tb = It.Value();
+		if (!FMath::IsNearlyEqual(L->BarnDoorAngle, Tb.LastAngle) && !FMath::IsNearlyEqual(L->BarnDoorAngle, Tb.BarnAngle)) Tb.BarnAngle = L->BarnDoorAngle;
+		if (!FMath::IsNearlyEqual(L->BarnDoorLength, Tb.LastLength) && !FMath::IsNearlyEqual(L->BarnDoorLength, Tb.BarnLength)) Tb.BarnLength = L->BarnDoorLength;
+		if (!FMath::IsNearlyEqual(L->ContactShadowLength, Tb.LastContact) && !FMath::IsNearlyEqual(L->ContactShadowLength, Tb.Contact)) Tb.Contact = L->ContactShadowLength;
 		// (round 3: the long rooms only; in the restroom and the office the tube hangs close to a wall and the cut stood as a hard line)
 		const bool bBarn = bOn && T.BarnAngle > 0 && SSI::TubeRoom(L) <= 3;
 		const float Angle = bBarn ? T.BarnAngle : Tb.BarnAngle, Length = bBarn ? T.BarnLength : Tb.BarnLength;
 		if (!FMath::IsNearlyEqual(L->BarnDoorAngle, Angle)) L->SetBarnDoorAngle(Angle);
 		if (!FMath::IsNearlyEqual(L->BarnDoorLength, Length)) L->SetBarnDoorLength(Length);
+		Tb.LastAngle = Angle; Tb.LastLength = Length;
 		const float Contact = bOn && T.Contact > 0 ? T.Contact : Tb.Contact;
 		const bool bWS = bOn && T.Contact > 0 ? true : Tb.bContactWS;
 		if (!FMath::IsNearlyEqual(L->ContactShadowLength, Contact) || L->ContactShadowLengthInWS != bWS)
 		{ L->ContactShadowLength = Contact; L->ContactShadowLengthInWS = bWS; L->MarkRenderStateDirty(); }
+		Tb.LastContact = Contact;
 	}
 
 	// the wear: shown at SARO only, each kind at its own opacity
