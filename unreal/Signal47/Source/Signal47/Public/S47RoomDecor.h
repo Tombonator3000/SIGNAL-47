@@ -115,6 +115,7 @@ private:
  TSharedPtr<uint8> Life;
  TArray<FFrame> Frames;
  bool bBuilt=false,bActive=false,bApply=false;
+ bool bInsideWas=false; // SARO-INSIDE-20261201: the empty frames' card as s47.look.SaroInside had it at the last Apply
  bool Build();
  void Bind();
  void Show(bool bShow);

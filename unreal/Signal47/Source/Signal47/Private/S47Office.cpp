@@ -7,6 +7,7 @@
 #include "S47Inter.h"
 #include "S47Kit.h"
 #include "S47SaroInterior.h"
+#include "S47SaroInside.h"
 #include "S47SaroDoorDetail.h"
 #include "S47OfficeOwned.h"
 #include "S47OfficePapers.h"
@@ -973,7 +974,12 @@ void FS47Office::Apply()
  const bool Powered = M->Story && !M->Story->bDark;
  const bool CeilingOn = Powered && (!M->RoomLights || M->RoomLights->RoomEnabled(TEXT("office")));
  if (URectLightComponent* Light = Visual->Light.Get())
- { Light->SetIntensity(CeilingOn ? FMath::Lerp(46.f, 32.f, Daylight) : 0.f); Light->SetVisibility(Visible && CeilingOn); }
+ {
+  Light->SetIntensity(CeilingOn ? FMath::Lerp(46.f, 32.f, Daylight) : 0.f); Light->SetVisibility(Visible && CeilingOn);
+  // SARO-INSIDE-20261201: the station's one 1986 tube colour (s47.look.SaroInside; its own warm white when off), written on a change
+  const FLinearColor Tube = FS47SaroInside::TubeColor(FLinearColor(1, .94f, .84f));
+  if (!Light->GetLightColor().Equals(Tube, .01f)) Light->SetLightColor(Tube);
+ }
  if (URectLightComponent* Light = Visual->TaskLight.Get()) Light->SetVisibility(Visible && M->Story && !M->Story->bDark);
  if (URectLightComponent* Light = Visual->DeskBounce.Get())
  {

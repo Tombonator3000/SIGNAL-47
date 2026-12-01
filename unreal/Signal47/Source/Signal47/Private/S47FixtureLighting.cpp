@@ -11,6 +11,7 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
+#include "S47SaroInside.h"
 #include "S47Three.h"
 
 URectLightComponent* AS47Web::SurfaceLight(int32 NodeId, const FVector& FacingThree, float Lumens, float Reach)
@@ -253,12 +254,12 @@ void AS47Web::UpdateFixtureLighting()
 		}
 		// Mask only the finished ceiling output. The upstream drivers still represent
 		// supply/flicker for CRTs, instruments and Story's power snapshots.
+		const TCHAR* Room = nullptr;
+		if (P.Set < 0 && !P.bDesk && P.Tube >= 0) Room = TEXT("control");
+		else if (P.Set == Annex && (P.Slot == 0 || P.Slot == 1)) Room = TEXT("corridor");
+		else if (P.Set == Annex && (P.Slot == 3 || P.Slot == 4)) Room = TEXT("records");
 		if (Rooms)
 		{
-			const TCHAR* Room = nullptr;
-			if (P.Set < 0 && !P.bDesk && P.Tube >= 0) Room = TEXT("control");
-			else if (P.Set == Annex && (P.Slot == 0 || P.Slot == 1)) Room = TEXT("corridor");
-			else if (P.Set == Annex && (P.Slot == 3 || P.Slot == 4)) Room = TEXT("records");
 			if (Room)
 			{
 				L->ComponentTags.AddUnique(FName(*(FString(TEXT("S47RoomCeiling:")) + Room)));
@@ -288,18 +289,25 @@ void AS47Web::UpdateFixtureLighting()
 				for (int32 I = 1; I < M->GetNumMaterials(); ++I) if (M->GetMaterial(I) != D)
 				{ M->SetMaterial(I, D); bMaterialChanged = true; }
 			}
-		if (bMaterialChanged || !FMath::IsNearlyEqual(K, P.LastK))
+		// SARO-INSIDE-20261201 (s47.look.SaroInside): the room's tubes one 1986 colour and the room's gain, written here with the rest of
+		// the tube so every flicker and fade frame has them (the gain 1 and the colour its own when the look is off)
+		const float Gain = Room ? FS47SaroInside::TubeGain(Room, L->GetComponentLocation().X) : 1.f;
+		const FLinearColor Colour = Room ? FS47SaroInside::TubeColor(P.Color) : P.Color;
+		const bool bLook = !FMath::IsNearlyEqual(Gain, P.LastGain) || !Colour.Equals(P.LastColor);
+		if (!Colour.Equals(P.LastColor)) L->SetLightColor(Colour);
+		P.LastGain = Gain; P.LastColor = Colour;
+		if (bMaterialChanged || bLook || !FMath::IsNearlyEqual(K, P.LastK))
 		{
-			L->SetIntensity(P.Lumens * K);
+			L->SetIntensity(P.Lumens * K * Gain);
 			if (UMaterialInstanceDynamic* D = P.Diffuser.Get())
 			{
 				D->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.35f, 0.35f, 0.33f));
-				D->SetVectorParameterValue(TEXT("Emissive"), P.Color * (K * 1.4f));
+				D->SetVectorParameterValue(TEXT("Emissive"), Colour * (K * 1.4f));
 			}
 			// An authored housing can replace the old visible mesh while this exact
 			// exported node/slot continues to own power, dimming and flicker.
 			if (UMaterialInstanceDynamic* D = P.NativeDiffuser.Get())
-				D->SetVectorParameterValue(TEXT("EmissiveFactor"), P.Color * (K * 1.4f));
+				D->SetVectorParameterValue(TEXT("EmissiveFactor"), Colour * (K * 1.4f));
 			P.LastK = K;
 			if (FParse::Param(FCommandLine::Get(), TEXT("S47LightLog"))) UE_LOG(LogTemp, Display, TEXT("S47: fixture node=%d k=%.4f lm=%.2f"), P.Node, K, L->Intensity);
 		}

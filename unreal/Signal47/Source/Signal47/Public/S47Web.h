@@ -504,6 +504,8 @@ private:
 		// the first update only notes the state, so a load or a change of area shows broken tubes already dark.
 		bool bBreakSeen = false, bBroken = false, bWorn = false; double BrokeAt = -100.0; // bWorn: PLAY-31-34 (14 Nov), burned out of age: one spark
 		FLinearColor Color = FLinearColor::White;
+		// SARO-INSIDE-20261201: the gain and colour s47.look.SaroInside last gave this tube (-1: none yet; set again on a change)
+		float LastGain = -1.f; FLinearColor LastColor = FLinearColor(-1, -1, -1);
 		TWeakObjectPtr<URectLightComponent> Light;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Diffuser;
 		TWeakObjectPtr<UMaterialInstanceDynamic> NativeDiffuser;

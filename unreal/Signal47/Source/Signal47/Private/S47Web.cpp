@@ -1297,7 +1297,7 @@ bool AS47Web::RehouseSaroCorridorLights(bool bApply)
 		// The native SARO room pass keeps these exact drivers while using neutral
 		// warm-white tubes; the opt-out retains the earlier cool corridor reference.
 		F.Color = Hex(FParse::Param(FCommandLine::Get(), TEXT("S47SaroRoomsOff")) ? 0xeef3ff : 0xfff3df);
-		Light->SetLightColor(F.Color);
+		Light->SetLightColor(F.Color); F.LastColor = FLinearColor(-1, -1, -1); // (SARO-INSIDE: its look is laid on again at the next update)
 		// Keep the existing 32lm tube, power/dimming/flicker and pool suppression.
 		if (!F.NativeDiffuser.IsValid())
 		{
@@ -1347,7 +1347,7 @@ bool AS47Web::RehouseSaroRecordsLights(UStaticMeshComponent* Ceiling, bool bAppl
 		Light->SetBarnDoorAngle(84.f); Light->SetBarnDoorLength(4.f);
 		Light->SetAttenuationRadius(720.f);
 		F.Color = Hex(B.Hex); F.Lumens = B.Lumens;
-		Light->SetLightColor(F.Color);
+		Light->SetLightColor(F.Color); F.LastColor = FLinearColor(-1, -1, -1); // (SARO-INSIDE: its look is laid on again at the next update)
 		if (!F.NativeDiffuser.IsValid())
 		{
 			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Ceiling->GetMaterial(Slots[I]),this);

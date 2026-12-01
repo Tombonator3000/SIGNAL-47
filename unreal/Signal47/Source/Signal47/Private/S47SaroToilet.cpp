@@ -1,4 +1,5 @@
 #include "S47SaroToilet.h"
+#include "S47SaroInside.h"
 #include "S47TextCritic.h"
 #include "S47Main.h"
 #include "S47Web.h"
@@ -1267,11 +1268,17 @@ namespace S47SaroToiletLocal
    if (St.T < St.StutterUntil) TubeK = FMath::Frac(FMath::Sin(FMath::FloorToDouble(St.T * 22.) * 78.233) * 43758.5453) > .35 ? .9 : .12;
   }
   const bool bShown = W->Obj(TEXT("annex.interior")).Shown();
-  if (URectLightComponent* L = St.Tube.Get()) { L->SetIntensity(float(24. * TubeK)); L->SetVisibility(bShown && TubeK > .001); }
+  if (URectLightComponent* L = St.Tube.Get())
+  {
+   L->SetIntensity(float(24. * TubeK)); L->SetVisibility(bShown && TubeK > .001);
+   // SARO-INSIDE-20261201: the station's one 1986 tube colour (s47.look.SaroInside; its own cool white when off), written on a change
+   const FLinearColor Tube = FS47SaroInside::TubeColor(FLinearColor(.93f, .97f, 1.f));
+   if (!L->GetLightColor().Equals(Tube, .01f)) L->SetLightColor(Tube);
+  }
   StepHaze(M, St, TubeK, bShown, Dt);
   if (UMaterialInstanceDynamic* D = St.DiffuserMat.Get())
   {
-   D->SetVectorParameterValue(TEXT("Emissive"), TubeK > 0 ? FLinearColor(.93f, .97f, 1.f) : FLinearColor::Black);
+   D->SetVectorParameterValue(TEXT("Emissive"), TubeK > 0 ? FS47SaroInside::TubeColor(FLinearColor(.93f, .97f, 1.f)) : FLinearColor::Black); // (SARO-INSIDE: as its light)
    D->SetScalarParameterValue(TEXT("EmissivePower"), float(2.6 * TubeK));
   }
   if (Powered(M)) St.Spin += Dt * 9.5;
