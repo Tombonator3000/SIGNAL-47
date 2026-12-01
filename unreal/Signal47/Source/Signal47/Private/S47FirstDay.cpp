@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47TextFix.h"
 #include "S47Tension.h"
 #include "S47PhotoOwn.h"
 #include "S47Audio.h"
@@ -616,10 +617,13 @@ void FS47Happenings::TurnFirstArray(bool bFound)
   // Dale's set breaks up while they move; then the printer, one line by itself.
   FS47TvProgramme::JamFor(.6,9.);
   if(M->Audio){FS47Sound P;P.At=FVector(-4,1,2);P.Gain=.3f;P.When=6.f;const FS47Play Line=M->Audio->Sfx(TEXT("printer"),P);if(Line&&M->Audio->Ctx.IsValid())Line.Src->Stop(M->Audio->Ctx->CurrentTime()+8.5);}
-  Say(FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up. Nobody is at the console."),Az,El),.5,7);
+  // MANUS-20261129 (s47.text.Manus1): the player is in the room; the printer's strip says OPERATOR: NONE a moment later
+  Say(S47Manus1On()?FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up."),Az,El)
+   :FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up. Nobody is at the console."),Az,El),.5,7);
   Say(FString::Printf(TEXT("PRINTER / One line by itself: %s"),*Strip),7.5,7);
  }
- else if(M->UI)M->UI->Toast(FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. Nobody commanded it. On the printer's strip, one line by itself: %s"),Az,El,*Strip),9);
+ else if(M->UI)M->UI->Toast(S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. On the printer's strip, one line by itself: %s"),Az,El,*Strip) // MANUS-20261129: the strip says it
+  :FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. Nobody commanded it. On the printer's strip, one line by itself: %s"),Az,El,*Strip),9);
  F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and %.0f up%s, and stayed there. Nothing on the command log. The printer ran one line by itself: %s.%s"),
   *At,Az,El,bBurst?TEXT(", the same bearing as the burst off the main beam"):TEXT(""),*Strip,bFound?TEXT(" I found it that way; I did not see it move."):TEXT("")));
  // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): what to do with it, said plainly.
@@ -763,9 +767,12 @@ bool FS47Happenings::Night1Beat(const FString& Id)
   const bool bBurst=BurstLead(F->Clock(),Place,Title,BurstAt,BurstNight);
   const double Az=FirstBearing();
   const FString Burst=bBurst&&Az>=0?FString::Printf(TEXT("BURST OFF THE MAIN BEAM %s, BEARING %03.0f"),*S47Hap::ClockText(BurstAt),Az):FString(TEXT("NO BURST LOGGED"));
-  const FString Text=FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: THROUGH THE PHOTO LAB BEFORE YOU SLEEP ON THE COT IN THE EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst);
+  // MANUS-20261129 (s47.text.Manus1): the printer's own clipped words, and the notebook line below says it once
+  const bool bManus=S47Manus1On();
+  const FString Text=bManus?FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: DEVELOP IT BEFORE YOU SLEEP. COT: EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst)
+   :FString::Printf(TEXT("PRINTER / NIGHT LOG %s / ARRAY %d OF 27 ON REMOTE / %s / FILM IN THE CAMERA: THROUGH THE PHOTO LAB BEFORE YOU SLEEP ON THE COT IN THE EAST WING TEST LAB."),*FdClock(F->Clock()),F->AvailableDishCount(),*Burst);
   Printer(Text,TEXT("Past midnight. The night log will be on the printer back at SARO."));
-  Night1Note(Id,FString(TEXT("{at} The night log printed by itself: "))+Text.Mid(10)+TEXT(" Film still in the camera goes through the lab before sleep."));
+  Night1Note(Id,FString(TEXT("{at} The night log printed by itself: "))+Text.Mid(10)+(bManus?TEXT(""):TEXT(" Film still in the camera goes through the lab before sleep.")));
   return true;
  }
  if(Id==TEXT("n1_array_log"))

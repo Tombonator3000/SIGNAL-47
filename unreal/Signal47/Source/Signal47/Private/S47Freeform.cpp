@@ -1,6 +1,7 @@
 #include "S47Freeform.h"
 #include "S47Glance.h"
 #include "S47TextCritic.h"
+#include "S47TextFix.h"
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
 #include "S47CasesWard.h"
@@ -7046,7 +7047,7 @@ void FS47FreeformSession::StationKeyFound()
   for(int32 I=0;I<UE_ARRAY_COUNT(Ring);++I)M->Audio->Beep(Ring[I],.035f,.022f,At[I],TEXT("triangle"));
   M->Audio->Sfx(TEXT("metalTap"),FS47Sound{.Gain=.22f,.Rate=1.9f,.When=.5f});
  }
- if(M&&M->UI)M->UI->Toast(TEXT("A ring of keys slides out of the envelope with the letter: SARO, every outside door. The station is yours to open."),7);
+ if(M&&M->UI)M->UI->Toast(S47Manus1(TEXT("A ring of keys slides out of the envelope with the letter."),TEXT("A ring of keys slides out of the envelope with the letter: SARO, every outside door. The station is yours to open.")),7); // MANUS-20261129: the letter, opened at once, says what they open
  UE_LOG(LogTemp,Display,TEXT("S47: station keys taken out of the mailbox, day %d"),DayNumber);
  if(M)M->RequestAutosave();
 }
