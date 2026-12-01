@@ -382,6 +382,8 @@ FString S47HudGauges::CardLine(const FString& Task, int32 Most)
 // TOM-1127-14: where and when first
 static TAutoConsoleVariable<int32> CVarNoteWhere(TEXT("s47.ui.NoteWhere"), 1, TEXT("1 (default): a task note for a SARO screen starts with its place and time (AT SARO, RIGHT PC - TONIGHT) and keeps its step whole. 0: the card as before."), ECVF_Default);
 
+// The time is always TONIGHT, also by day (Tom saw it at 16:37): the station work at these screens is the evening shift's (FS47FreeformSession::EveningGated:
+// cards run from the evening to 08:00 and cannot start by day), so it is night work whatever the clock says now.
 bool S47HudGauges::WhereFirst(const FString& Task, FString& OutHead, FString& OutBody)
 {
 	struct FScreen { const TCHAR* Name; const TCHAR* Way; const TCHAR* Place; };
