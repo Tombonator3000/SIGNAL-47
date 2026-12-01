@@ -1,4 +1,5 @@
 #include "S47LoopWeek1.h"
+#include "S47TextFix.h"
 #include "S47Audio.h"
 #include "S47Dossier.h"
 #include "S47Freeform.h"
@@ -36,12 +37,28 @@ bool S47LoopWeek1::EarlyKit(const FString& Id){return Id==TEXT("truck_lamps")||I
 
 FString S47LoopWeek1::BigPrompt(bool bAtSaro)
 {
+ // MANUS-20261129 (s47.text.Manus1): what to do and what the other choice gives, once each; "a claim at OPS" said where it is earned
+ if(S47Manus1On())return bAtSaro
+  ?FString(TEXT("RECEIVER / The array has swung onto it by itself. START RECORDING now: a take prints its bearing. Outside, the camera could take a frame instead."))
+  :FString(TEXT("CAMERA / Raise the camera and take a frame while it stands, a claim at OPS. Or go in to the receiver: a take there prints its bearing."));
  return bAtSaro
   ?FString(TEXT("RECEIVER / The array has swung onto it by itself. START RECORDING at the receiver now and a take keeps it, with its bearing. Outside, the camera could keep a frame of it instead."))
   :FString(TEXT("CAMERA / Get the camera up and keep a frame of it while it stands: that is a claim at OPS. At the receiver, the array would be keeping a take of it."));
 }
 FString S47LoopWeek1::BigSheetText(bool bTake,bool bPhoto,bool bSeen,bool bSlept)
 {
+ // MANUS-20261129 (s47.text.Manus1): which it was, the next step, and in one line what the other would have given (the self test's
+ // words kept: "kept a take", "camera", "frame of it", "The receiver was idle when it peaked", "Both", "seen with your own eyes")
+ if(S47Manus1On())
+ {
+  if(bTake&&bPhoto)return TEXT("Big night: a take at the receiver and a frame on the roll. Both kept.\nThe bearing slip is at the OPS printer. Develop the frame and claim it at OPS.");
+  if(bTake)return TEXT("Big night: the receiver kept a take of it. The bearing slip is at the OPS printer, give or take a few degrees.\nNo frame: the camera was not up.");
+  if(bPhoto)return TEXT("Big night: a frame of it is on your roll. Develop it and claim it at OPS.\nThe receiver was idle when it peaked. No take, so no bearing slip.");
+  const FString NoneKept=TEXT("The receiver was idle when it peaked and no camera was up: no bearing slip, no frame.");
+  if(bSlept)return TEXT("Big night: slept through. Only the array's own record of where it turned is kept.\nAwake, a take at the receiver or a frame on the camera would have kept more.");
+  if(bSeen)return TEXT("Big night: seen with your own eyes, and kept only as that.\n")+NoneKept;
+  return TEXT("Big night: felt, not seen. The lights went and the note came. Nothing else is kept.\n")+NoneKept;
+ }
  if(bTake&&bPhoto)return TEXT("Big night: a take at the receiver and a frame on the roll. Both kept.\nThe take's bearing slip is at the OPS printer; the frame is a claim at OPS once it is developed.");
  if(bTake)return TEXT("Big night: the receiver kept a take of it and printed its bearing, give or take a few degrees.\nNobody was outside with the camera: a frame of it would have been a claim at OPS.");
  if(bPhoto)return TEXT("Big night: a frame of it is on your roll, a claim at OPS once it is developed.\nThe receiver was idle when it peaked. A take would have printed its bearing, give or take a few degrees.");
