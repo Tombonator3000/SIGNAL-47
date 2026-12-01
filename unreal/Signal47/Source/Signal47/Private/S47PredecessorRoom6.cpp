@@ -14,6 +14,7 @@
 // as Reyes's, and a thermos made of the engine's own cylinders. What they say is read as papers of the trail (ReadDoc: Mark, one field
 // record each through FS47FreeformSession::RecordEvidence). Nothing in the room says how Reyes went: no body, no struggle, no light.
 #include "S47Predecessor.h"
+#include "S47TextFix.h"
 #include "S47Audio.h"
 #include "S47Canvas.h"
 #include "S47Freeform.h"
@@ -94,6 +95,9 @@ namespace S47Room6Reyes
  const TCHAR* const CardTray=TEXT("A postcard has come from Caliche for the night operator. It is in the OPS tray.");
  const TCHAR* const Unlock=TEXT("Reyes's key turns stiffly. Behind the door, the hiss of a television left on.");
  const TCHAR* const FirstIn=TEXT("Room 6. The bed slept in, cards on the wall, the television on: the light you have seen from the road.");
+ // MANUS-20261129 (s47.text.Manus1, third slice): the key's toast, the shop man and the note already say it is the window seen from
+ // the road; inside, the room is shown, not explained.
+ const TCHAR* const FirstInNew=TEXT("Room 6. The bed slept in, cards on the wall, the television on.");
  const TCHAR* const NoteLine=TEXT("Room 6 at the Sierra was Reyes's. The television in there is on: that is the window I have seen lit from the road.");
  const TCHAR* const OutBack=TEXT("Up over the tub and out through the bathroom window, onto the back of the court.");
  const TCHAR* const DoorLook=TEXT("A brass 6 on the door, and a light behind the curtains.");
@@ -105,6 +109,8 @@ namespace S47Room6Reyes
  const TCHAR* const InDoorLook=TEXT("The door to the walk. The chain hangs loose.");
  const TCHAR* const WindowLook=TEXT("Through the gap in the curtains: the Sierra sign, red and cyan, and far up the road the lights of SARO. The set's light is blue on the curtain: from the road, this is the window.");
  const TCHAR* const TvLook=TEXT("A portable set on the dresser, rabbit ears bent to find Roswell. The plastic round the tube is warm: it has been on a long time.");
+ const TCHAR* const WindowLookNew=TEXT("Through the gap in the curtains: the Sierra sign, red and cyan, and far up the road the lights of SARO. The set's light is blue on the curtain.");
+ const TCHAR* const TvLookNew=TEXT("A portable set on the dresser, rabbit ears bent to find Roswell. The plastic round the tube is warm.");
  const TCHAR* const LampLook=TEXT("A ceramic lamp with a paper shade gone brown on the side nearest the bulb.");
  const TCHAR* const PhoneLook=TEXT("A beige phone. The cord runs to a wall jack marked OFFICE. In pencil on the wallpaper beside it, a number: the SARO service line.");
  const TCHAR* const BathLook=TEXT("The bathroom. A tap drips. Over the tub the window opens at the bottom, onto the back of the court: a way out that is not the walk.");
@@ -259,7 +265,7 @@ namespace S47Room6Reyes
  TArray<FString> Words()
  {
   TArray<FString> Out={KeyRecord,KeyToast,CounterIn,CounterGone,CounterTake,CardTray,Unlock,FirstIn,NoteLine,OutBack,DoorLook,DoorLocked,DoorKey,BoardWas,BoardSix,BoardHave,
-   InDoorLook,WindowLook,TvLook,LampLook,PhoneLook,BathLook,BathShut,ThermosThing,ThermosLook};
+   InDoorLook,WindowLook,TvLook,LampLook,PhoneLook,BathLook,BathShut,ThermosThing,ThermosLook,FirstInNew,WindowLookNew,TvLookNew};
   for(const FTrace& T:Traces){Out.Add(T.Thing);Out.Add(T.Look);}
   return Out;
  }
@@ -486,7 +492,7 @@ void FS47Predecessor::BindRoom6()
   [this]{if(!M||!M->World||!R6::BackOpen())return;if(M->UI)M->UI->Toast(R6::OutBack,3.5f);M->World->LeaveRoom6To(R6::BackX,R6::BackZ,R6::BackYaw);},
   []{return FString(R6::BackOpen()?R6::BathLook:R6::BathShut);});
  Add(TEXT("r6ff:tv"),Room->Proxy(TEXT("tv")),2.6,[this]{return FString(M&&M->Room6&&M->Room6->bTvOn?TEXT("Turn the television off"):TEXT("Turn the television on"));},
-  [this]{if(M&&M->Room6)Room6Tv(!M->Room6->bTvOn,true);},Say(R6::TvLook));
+  [this]{if(M&&M->Room6)Room6Tv(!M->Room6->bTvOn,true);},Say(S47Manus1(R6::TvLookNew,R6::TvLook)));
  Add(TEXT("r6ff:lamp"),Room->Proxy(TEXT("lamp")),2.4,[this]{return FString(M&&M->Room6&&M->Room6->bLampOn?TEXT("Table lamp / off"):TEXT("Table lamp / on"));},
   [this]
   {
@@ -494,7 +500,7 @@ void FS47Predecessor::BindRoom6()
    M->Room6->SetLamp(!M->Room6->bLampOn);
    if(US47Audio* A=M->Audio){FS47Sound S;S.Gain=.3f;S.Rate=1.4f;A->Sfx(A->Or(TEXT("small_switch"),TEXT("switch")),S);}
   },Say(R6::LampLook));
- Add(TEXT("r6ff:window"),Room->Proxy(TEXT("window")),3,nullptr,nullptr,Say(R6::WindowLook));
+ Add(TEXT("r6ff:window"),Room->Proxy(TEXT("window")),3,nullptr,nullptr,Say(S47Manus1(R6::WindowLookNew,R6::WindowLook)));
  Add(TEXT("r6ff:phone"),Room->Proxy(TEXT("phone")),2.4,nullptr,nullptr,Say(R6::PhoneLook));
  if(Room6Thermos&&Room6Web.Get()==W)BindRoom6Thermos();
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: room 6 bound (its door on the walk, %d of Reyes's traces, the bathroom window out the back%s)"),int32(UE_ARRAY_COUNT(R6::Traces))+1,R6::BackOpen()?TEXT(""):TEXT(": no back road here, painted shut"));
@@ -562,7 +568,7 @@ void FS47Predecessor::Room6Entered()
  {
   Mark(R6::OpenId(),FString());
   if(M->Story)M->Story->Note(R6::NoteLine);
-  if(M->UI)M->UI->Toast(R6::FirstIn,6);
+  if(M->UI)M->UI->Toast(S47Manus1(R6::FirstInNew,R6::FirstIn),6);
   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: room 6 opened, day %d"),M->Freeform?M->Freeform->Day():0);
  }
 }

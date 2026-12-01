@@ -1,5 +1,6 @@
 #include "S47FreeformCases.h"
 #include "S47Happenings.h"
+#include "S47TextFix.h"
 
 namespace
 {
@@ -691,10 +692,30 @@ int32 FS47FreeformCases::ClueReading(int32 Line,int32 Clue) const
  bool bControl=false;for(int32 Ctl=0;Ctl<TestCount;++Ctl)bControl|=UnavailableReason(Line,Ctl,true).IsEmpty();
  return Clue==Straight||!bControl||((Draw>>16)&1u)?C->Truth:Stray;
 }
+namespace
+{
+ // MANUS-20261129 (s47.text.Manus1, third slice): three readings that drew the conclusion where the others end on a plain
+ // objection. Chosen here, where the text is read, since the definitions are built before the switch is.
+ struct FClueFix{const TCHAR* Old;const TCHAR* New;};
+ const FClueFix ClueFixes[]={
+  {TEXT("Receiver log, the night they went: nothing on the horizon channel toward town but the town's own lights, steady all night, as on any night. Whatever happened there made no noise the dishes could hear."),
+   TEXT("Receiver log, the night they went: nothing on the horizon channel toward town but the town's own lights, steady all night, as on any night. A car leaving town makes no noise the dishes can hear.")},
+  {TEXT("The raked ground: combed smooth in a wide circle, and outside it the tracks of the two cars and a third set, a truck with a trailer, going off toward the county road. Somebody brought something to carry away."),
+   TEXT("The raked ground: combed smooth in a wide circle, and outside it the tracks of the two cars and a third set, a truck with a trailer, going off toward the county road. Scrap haulers work every track out there.")},
+  {TEXT("The raked ground: combed smooth in a wide circle, and in the middle of it the rake marks go round and round one place and stop short of it, as if whoever held the rake did not want to step there."),
+   TEXT("The raked ground: combed smooth in a wide circle, and in the middle of it the rake marks go round and round one place and stop short of it, a patch a yard across that nobody combed. Men raking in the dark miss places.")},
+ };
+ const TCHAR* ClueFixed(const TCHAR* Text)
+ {
+  if(!Text||!S47Manus1On())return Text;
+  for(const FClueFix& Fx:ClueFixes)if(FCString::Strcmp(Fx.Old,Text)==0)return Fx.New;
+  return Text;
+ }
+}
 FString FS47FreeformCases::ClueText(int32 Line,int32 Clue) const
 {
  const int32 Reading=ClueReading(Line,Clue);
- return Reading<0?FString():FString(Def(Line).Mystery->Clues[Clue].Read[Reading]);
+ return Reading<0?FString():FString(ClueFixed(Def(Line).Mystery->Clues[Clue].Read[Reading]));
 }
 bool FS47FreeformCases::TrailCold(int32 Line,int32 Day) const
 {

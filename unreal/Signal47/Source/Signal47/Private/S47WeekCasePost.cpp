@@ -21,6 +21,7 @@
 #include "S47ScriptPlayer.h"
 #include "S47ShedSound.h"
 #include "S47Taken.h"
+#include "S47TextFix.h"
 #include "S47Townsfolk.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -52,11 +53,20 @@ namespace S47WeekPost
  const TCHAR* const HookSlipWords=TEXT("\"That empty place in town, nobody at the counter now: after midnight it is on my needle, longer every night. Tomorrow night, I think. Where and when, yes. What, no. D.\"");
  const TCHAR* const NightCall=TEXT("The empty place in town. It is on my needle again.");
  const TCHAR* const NightDesk=TEXT("WALKIE / From the set on the desk, his voice, flat: \"The empty place in town. It is on my needle again.\"");
- const TCHAR* const MorningA[]={
+ const TCHAR* const MorningAOld[]={
   TEXT("Good morning. That empty place in town. A driver going by at three saw every light in it on, and the glass of the door lying out on the walk."),
   TEXT("It broke outward, from the inside. Nobody pays for glass we did not look at. Out.")};
- const TCHAR* const MorningSlipA=TEXT("A slip by the phone, in a hard square hand: \"The empty place in town. Every light on at three. The glass of the door broken OUTWARD, onto the walk. Nobody pays for glass we did not look at. D.\"");
- const TCHAR* const FindingA=TEXT("The empty post in town, the morning after, as it was reported to SARO: every light on inside at three in the morning, and the glass of the door broken outward onto the walk. Nobody from the station was there.");
+ const TCHAR* const MorningSlipAOld=TEXT("A slip by the phone, in a hard square hand: \"The empty place in town. Every light on at three. The glass of the door broken OUTWARD, onto the walk. Nobody pays for glass we did not look at. D.\"");
+ const TCHAR* const FindingAOld=TEXT("The empty post in town, the morning after, as it was reported to SARO: every light on inside at three in the morning, and the glass of the door broken outward onto the walk. Nobody from the station was there.");
+ // MANUS-20261129 (s47.text.Manus1, third slice): where the glass lies is the fact; which way it broke, and from where, is the
+ // player's to draw. No recording has these lines (DaleVoice has only the shed's). The record in the first person, as the shed's.
+ const TCHAR* const MorningANew[]={
+  TEXT("Good morning. That empty place in town. A driver going by at three saw every light in it on, and the glass of the door lying out on the walk."),
+  TEXT("Outward. Nobody pays for glass we did not look at. Out.")};
+ const TCHAR* const MorningSlipANew=TEXT("A slip by the phone, in a hard square hand: \"The empty place in town. Every light on at three. The glass of the door out on the walk, all of it. Nobody pays for glass we did not look at. D.\"");
+ const TCHAR* const FindingANew=TEXT("The empty post in town, as it was reported to SARO: every light on inside at three in the morning, the glass of the door out on the walk. I was not there.");
+ inline const TCHAR* MorningSlipA(){return S47Manus1(MorningSlipANew,MorningSlipAOld);}
+ inline const TCHAR* FindingA(){return S47Manus1(FindingANew,FindingAOld);}
  const TCHAR* const MorningB[]={
   TEXT("You were at that empty place, and you drove off before it broke. On my side a burst, a few minutes after you left. Out.")};
  const TCHAR* const MorningC[]={
@@ -76,12 +86,14 @@ namespace S47WeekPost
  const TCHAR* const NightRecord=TEXT("{place} after midnight, with nobody at the post: every light inside on, nobody at the counter, and {sound}.");
  const TCHAR* const Phone=TEXT("a telephone ringing on and on that nobody comes to");
  const TCHAR* const Radio=TEXT("a radio playing to the empty room");
- const TCHAR* const PadRecord=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. ");
+ const TCHAR* const PadRecordOld=TEXT("The empty post in town, after the glass of its door went outward: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. ");
+ const TCHAR* const PadRecordNew=TEXT("The empty post in town, after its door went: on the counter, the message pad, the top sheet in the hand of whoever worked the counter. "); // MANUS-20261129
  const TCHAR* const PadPhone=TEXT("\"Lineman again after closing. Not the phone company. ROUTING 7 on his clipboard. Asked which nights it rings with nobody on.\"");
  const TCHAR* const PadRadio=TEXT("\"Lineman again after closing. Not the power company. ROUTING 7 on his clipboard. Asked which nights the radio comes on by itself.\"");
  const TCHAR* const PadToast=TEXT("On the counter, under the glass, the message pad. The top sheet is in the hand of whoever worked the counter.");
  const TCHAR* const NightToast=TEXT("Every light on. Nobody at the counter. You note the minute.");
- const TCHAR* const KnockThought=TEXT("Someone is knocking. From the inside.");
+ const TCHAR* const KnockThoughtOld=TEXT("Someone is knocking. From the inside.");
+ inline const TCHAR* KnockThought(){return S47Manus1(TEXT("Someone is knocking."),KnockThoughtOld);} // MANUS-20261129: where it comes from is heard
  FString Dale(const FString& Text){return FString(TEXT("DALE"))+TEXT(": ")+Text;}
  FString SlipOf(const TArray<FString>& Lines)
  {
@@ -175,7 +187,7 @@ bool FS47WeekCasePost::HoldsPlace(const US47Main* M)
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
  return F&&F->WeekPost&&F->WeekPost->HoldsPlace();
 }
-FString FS47WeekCasePost::PadText(bool bPhone){return FString(S47WeekPost::PadRecord)+(bPhone?S47WeekPost::PadPhone:S47WeekPost::PadRadio);}
+FString FS47WeekCasePost::PadText(bool bPhone){return FString(S47Manus1(S47WeekPost::PadRecordNew,S47WeekPost::PadRecordOld))+(bPhone?S47WeekPost::PadPhone:S47WeekPost::PadRadio);}
 
 // ---------------------------------------------------------------- in the game
 FS47WeekCasePost::~FS47WeekCasePost(){Stop();}
@@ -363,7 +375,7 @@ void FS47WeekCasePost::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  {
   // The telephone (or the radio) stops in the middle; then the knocking.
   if(bLoop&&M->Audio){M->Audio->Stop(S47WeekPost::SoundKey,.05f);bLoop=false;}
-  if(M->UI)M->UI->Thought(S47WeekPost::KnockThought,4.5f);
+  if(M->UI)M->UI->Thought(S47WeekPost::KnockThought(),4.5f);
   UE_LOG(LogS47WeekPost,Display,TEXT("S47: week three case: phase two at %s"),*S47Hap::ClockText(F->Clock()));
  }
  if(O.bBreach)
@@ -530,14 +542,14 @@ void FS47WeekCasePost::Morning()
  if(Lines.IsEmpty()){MorningDone();return;}
  if(Dale(Lines,EDale::Morning))return;
  if(!FS47FieldRadio::InSaroBuilding(M)||!M->UI)return;
- M->UI->Toast(S.Outcome==EOutcome::A?FString(S47WeekPost::MorningSlipA):S47WeekPost::SlipOf(Lines),11);
+ M->UI->Toast(S.Outcome==EOutcome::A?FString(S47WeekPost::MorningSlipA()):S47WeekPost::SlipOf(Lines),11);
  MorningDone();
 }
 void FS47WeekCasePost::MorningDone()
 {
  auto* F=M->Freeform.Get();
  // A: a faint line on the land, as the shed's: no pay, nothing Ward counts.
- if(S.Outcome==EOutcome::A&&F)Keep(S47WeekPost::Key(TEXT("a"),S.CaseNight),S47WeekPost::FindingA,FString());
+ if(S.Outcome==EOutcome::A&&F)Keep(S47WeekPost::Key(TEXT("a"),S.CaseNight),S47WeekPost::FindingA(),FString());
  // TOM-1127-02 (s47.case.Endings): the case closes in words, with its one consequence, as the shed's (once: the morning is done once)
  if(!S.bMorning)FS47WeekCase::CloseCase(M,S.Outcome,S.CaseNight,TEXT("The empty post in town"),TEXT("the empty post in town"),TEXT("post"));
  S.bMorning=true;
@@ -567,7 +579,7 @@ TArray<FString> FS47WeekCasePost::MorningLines(EOutcome O)
  const auto Add=[&L](const auto& Arr){for(const TCHAR* T:Arr)L.Add(T);};
  switch(O)
  {
- case EOutcome::A:Add(S47WeekPost::MorningA);break;case EOutcome::B:Add(S47WeekPost::MorningB);break;case EOutcome::C:Add(S47WeekPost::MorningC);break;
+ case EOutcome::A:if(S47Manus1On())Add(S47WeekPost::MorningANew);else Add(S47WeekPost::MorningAOld);break;case EOutcome::B:Add(S47WeekPost::MorningB);break;case EOutcome::C:Add(S47WeekPost::MorningC);break;
  case EOutcome::D:Add(S47WeekPost::MorningD);break;case EOutcome::E:Add(S47WeekPost::MorningE);break;default:break;
  }
  return L;
@@ -577,13 +589,14 @@ TArray<FString> FS47WeekCasePost::AllWords()
 {
  TArray<FString> All;
  for(const TCHAR* T:S47WeekPost::HookLines)All.Add(T);
- All.Add(S47WeekPost::HookSlipWords);All.Add(S47WeekPost::NightCall);All.Add(S47WeekPost::NightDesk);All.Add(S47WeekPost::MorningSlipA);All.Add(S47WeekPost::FindingA);
+ All.Add(S47WeekPost::HookSlipWords);All.Add(S47WeekPost::NightCall);All.Add(S47WeekPost::NightDesk);All.Add(S47WeekPost::MorningSlipAOld);All.Add(S47WeekPost::FindingAOld);All.Add(S47WeekPost::MorningSlipANew);All.Add(S47WeekPost::FindingANew);
  for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})All.Append(MorningLines(O));
  All.Append(HelpLines());
  All.Add(S47WeekPost::HailFirst);All.Add(S47WeekPost::HailAgain);All.Add(S47WeekPost::HailGiveUp);
  All.Add(S47WeekPost::NightText(TEXT("The gas station"),true));
  All.Add(S47WeekPost::NightText(TEXT("The souvenir shop"),false));
- All.Add(PadText(true));All.Add(PadText(false));All.Add(S47WeekPost::PadToast);All.Add(S47WeekPost::NightToast);All.Add(S47WeekPost::KnockThought);
+ All.Add(PadText(true));All.Add(PadText(false));All.Add(S47WeekPost::PadToast);All.Add(S47WeekPost::NightToast);All.Add(S47WeekPost::KnockThoughtOld);All.Add(S47WeekPost::KnockThought());
+ for(const TCHAR* T:S47WeekPost::MorningAOld)All.Add(T);All.Add(FString(S47WeekPost::PadRecordOld)+S47WeekPost::PadPhone);
  return All;
 }
 
