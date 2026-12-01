@@ -251,6 +251,7 @@ struct FS47BoardImpl
 	TMap<int32, FVector2D> Ptrs;
 	struct FPinch { double D0 = 1, S0 = 1; FVector2D Mid = FVector2D::ZeroVector; };
 	TOptional<FPinch> Pinch;
+	FString PadPin; // PADALL-20261201: the pin the pad's stick click last put the pointer on (a fresh board starts without one)
 
 	TArray<FS47BoardRegion> Regions() const { return O.Regions ? O.Regions() : TArray<FS47BoardRegion>(); }
 	TOptional<FS47BoardRegion> RegionOf(const FString& Id) const
@@ -1764,7 +1765,10 @@ void SS47Board::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 			[SNew(STextBlock).Font(S47Style::Mono(17)).ColorAndOpacity(Css(0xffd6aa)).AutoWrapText(true)
 			.Visibility_Lambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-			.Text(FText::FromString(TEXT("RIGHT STICK: POINTER   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")))]
+			// PADALL-20261201: the stick clicks jump the pointer from pin to pin (SS47Board::OnKeyDown)
+			.Text_Lambda([] { return FText::FromString(S47Gamepad::PadAll()
+				? TEXT("RIGHT STICK: POINTER   RS/LS CLICK: NEXT/PREVIOUS PIN   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")
+				: TEXT("RIGHT STICK: POINTER   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")); })]
 			+ SVerticalBox::Slot().FillHeight(1).Padding(0, 0, 0, 6)[SAssignNew(P->Surface, SS47BoardSurface).Board(P.Get())]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[P->HintBox.ToSharedRef()]
 			+ SVerticalBox::Slot().AutoHeight()
@@ -1815,6 +1819,25 @@ FReply SS47Board::OnKeyDown(const FGeometry&, const FKeyEvent& E)
 	}
 	if (E.IsRepeat() && E.GetKey() == EKeys::Gamepad_FaceButton_Top) return FReply::Handled();
 	if (P->PadView(E.GetKey())) return FReply::Handled();
+	// PADALL-20261201: a thread without aiming the stick at a pin: RS click puts the pad's pointer on the next pin in view (reading
+	// order), LS click on the one before; A then takes it as a click does ("click one and then the other")
+	if (S47Gamepad::PadAll() && (E.GetKey() == EKeys::Gamepad_RightThumbstick || E.GetKey() == EKeys::Gamepad_LeftThumbstick))
+	{
+		if (E.IsRepeat()) return FReply::Handled();
+		TArray<FVector2D> Points;
+		TArray<FString> PinIds;
+		for (const TSharedPtr<FS47BoardImpl::FBox>& Card : P->Boxes)
+			if (Card) for (const FS47BoardImpl::FPin& Pin : Card->Pins)
+				if (!PinIds.Contains(Pin.Id)) if (const TOptional<FVector2D> Screen = PinScreenPoint(Pin.Id)) { PinIds.Add(Pin.Id); Points.Add(*Screen); }
+		// by the pin last jumped to while the pointer still rests on it (pins close together each take their turn), else from the pointer
+		const FVector2D Pointer = S47Gamepad::PointerAt();
+		int32 Current = PinIds.IndexOfByKey(P->PadPin);
+		if (Current != INDEX_NONE && FVector2D::Distance(Points[Current], Pointer) > 1.5) Current = INDEX_NONE;
+		const int32 Next = S47Gamepad::NextPoint(Points, Pointer, E.GetKey() == EKeys::Gamepad_RightThumbstick ? 1 : -1, Current);
+		if (Next == INDEX_NONE) { P->PadPin.Reset(); Say(TEXT("No pin in view. X shows the whole board.")); }
+		else if (S47Gamepad::PointerTo(Points[Next])) P->PadPin = PinIds[Next];
+		return FReply::Handled();
+	}
 	return FReply::Unhandled();
 }
 

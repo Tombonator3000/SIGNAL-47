@@ -6,6 +6,7 @@
 #include "Internationalization/Regex.h"
 #include "S47Audio.h"
 #include "S47Canvas.h"
+#include "S47Gamepad.h"
 #include "S47Image.h"
 #include "S47Kit.h"
 #include "S47UI.h"
@@ -634,8 +635,15 @@ public:
 									]
 									+ SHorizontalBox::Slot().AutoWidth()
 									[
-										S47Kit::Button(TEXT("[E] Put it back"), [this] { if (UI.IsValid()) UI->Close(); }, true)
+										S47Kit::ButtonLive(TAttribute<FString>::CreateLambda([] { return S47Gamepad::Hint(TEXT("[E] Put it back"), TEXT("[B] Put it back")); }), [this] { if (UI.IsValid()) UI->Close(); }, true)
 									]
+								]
+								// PADALL-20261201: the pad's keys for the pages, as the papers' (SS47Document) hint line
+								+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)
+								[
+									SNew(STextBlock).Font(S47Style::Mono(18.f)).ColorAndOpacity(Off).AutoWrapText(true)
+									.Visibility_Lambda([] { return S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+									.Text(FText::FromString(TEXT("D-PAD / LB RB: TURN PAGE   A: NEXT PAGE   B: PUT IT BACK")))
 								]
 							]
 						]
@@ -670,6 +678,10 @@ public:
 		if (K == EKeys::Right || K == EKeys::D || K == EKeys::PageDown || K == EKeys::SpaceBar) { Go(At + 1); return FReply::Handled(); }
 		if (K == EKeys::Left || K == EKeys::A || K == EKeys::PageUp) { Go(At - 1); return FReply::Handled(); }
 		if (K == EKeys::E || K == EKeys::Escape || K == EKeys::Tab) { if (UI.IsValid()) UI->Close(); return FReply::Handled(); }
+		// PADALL-20261201: the D-pad and LB/RB turn the pages, A turns on, B puts it back (the D-pad would otherwise walk the keys)
+		if (const int32 Step = S47Gamepad::PageStep(K)) { Go(At + Step); return FReply::Handled(); }
+		if (S47Gamepad::PadAll() && K == EKeys::Gamepad_FaceButton_Bottom) { if (!E.IsRepeat()) Go(At + 1); return FReply::Handled(); }
+		if (S47Gamepad::PadAll() && K == EKeys::Gamepad_FaceButton_Right) { if (UI.IsValid()) UI->Close(); return FReply::Handled(); }
 		return FReply::Unhandled();
 	}
 };
@@ -759,15 +771,17 @@ public:
 										SNew(SButton).OnClicked_Lambda([this] { Toggle(); return FReply::Handled(); })
 										.ButtonStyle(FCoreStyle::Get(), "NoBorder")
 										[
-											SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(S47Kit::Css(0xffc896, 0.1f)).Padding(FMargin(14, 6))
+											// PADALL-20261201: A works it with a controller; its frame says so
+											SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).Padding(FMargin(14, 6))
+											.BorderBackgroundColor_Lambda([] { return FSlateColor(S47Kit::Css(0xffc896, S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() ? 0.3f : 0.1f)); })
 											[
-												SNew(STextBlock).Text_Lambda([this] { return FText::FromString(bUp ? TEXT("Lower it") : TEXT("Hold it up to the lamp")); }).Font(S47Style::Mono(24.f)).ColorAndOpacity(S47Style::Amber)
+												SNew(STextBlock).Text_Lambda([this] { return FText::FromString(S47Gamepad::Hint(FString(), TEXT("[A] ")) + (bUp ? TEXT("Lower it") : TEXT("Hold it up to the lamp"))); }).Font(S47Style::Mono(24.f)).ColorAndOpacity(S47Style::Amber)
 											]
 										]
 									]
 									+ SHorizontalBox::Slot().AutoWidth()
 									[
-										S47Kit::Button(TEXT("[E] Put it back"), [this] { if (UI.IsValid()) UI->Close(); }, true)
+										S47Kit::ButtonLive(TAttribute<FString>::CreateLambda([] { return S47Gamepad::Hint(TEXT("[E] Put it back"), TEXT("[B] Put it back")); }), [this] { if (UI.IsValid()) UI->Close(); }, true)
 									]
 								]
 							]
@@ -813,6 +827,9 @@ public:
 	{
 		const FKey K = E.GetKey();
 		if (K == EKeys::E || K == EKeys::Escape || K == EKeys::Tab) { if (UI.IsValid()) UI->Close(); return FReply::Handled(); }
+		// PADALL-20261201: A holds it up to the lamp or lowers it, B puts it back
+		if (S47Gamepad::PadAll() && K == EKeys::Gamepad_FaceButton_Bottom) { if (!E.IsRepeat()) Toggle(); return FReply::Handled(); }
+		if (S47Gamepad::PadAll() && K == EKeys::Gamepad_FaceButton_Right) { if (UI.IsValid()) UI->Close(); return FReply::Handled(); }
 		return FReply::Unhandled();
 	}
 };
