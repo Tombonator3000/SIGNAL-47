@@ -6325,7 +6325,8 @@ void FS47Happenings::StepFigureBack()
  // night 30's finale window (S47Tension::FinaleSilent: from 23:00 to dawn while the leaving is to come or under way)
  const int32 Tonight=FS47FreeformSession::NightOf(F->Clock());
  const bool bSpine=(SpineLeadOf(Tonight)&&!SpineLeadStarted(Tonight))||!SpineRowText(F->Clock()).IsEmpty()||(F->Attention.IsValid()&&F->Attention->SpineSabPending(Tonight));
- const bool bFinale=S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeaveShowOn(),Tonight,false,NightHour(F->Clock()));
+ const bool bFinaleOver=M->SkyVisitors&&M->SkyVisitors->AgendaLeftNight()==Tonight&&!M->SkyVisitors->FormationData().bActive;
+ const bool bFinale=S47Tension::FinaleSilent(S47Tension::FinaleOn(),S47AlienAgenda::LeaveShowOn(),Tonight,bFinaleOver,NightHour(F->Clock()));
  const bool bHeld=ScenarioHolds()||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)||bSpine||bFinale;
  const bool bTier=S47NightTiers::AllowsAt(ES47Allowed::Glimpse,S47Hap::HourOf(F->Clock()),FigureBackNight,F->AwayOutdoorsNow());
  const bool bGroundFree=Now.Id.IsEmpty(),bOnFoot=!Driving()&&Outdoors();
