@@ -57,6 +57,7 @@ private:
  void StepPropFixShots(double Dt); // -S47PropFixShots (S47PropFixShotsTest.cpp): PROP-FIX-20261124, Tom's four pictures of the control room before and after, and the prop walk
  void StepRainShots(double Dt); // -S47RainShots (S47RainShotsTest.cpp): RAIN-INDOOR-20261124, INVASION's storm wave in and at SARO's control room, the rain cover on and off
  TSharedPtr<class FS47InvasionStage> RainStage;
+ void StepCattleRigShots(double Dt); // -S47CattleRigShots (S47CattleRigShotsTest.cpp): PLAY-1126-08, the drive-out's pickup and stock trailer waiting, backing when seen, its driver; and the old rig
  void StepFeederShots(double Dt); // -S47FeederShots (S47FeederShotsTest.cpp): FEEDER-V2-20261124, the feeder's isolation switch shut, open, at night, at the arc
  void StepOpsRecords(double Dt); // -S47OpsRecordsTest (S47OpsRecordsTest.cpp): OPS-RECORDS-20261115, the records list on the glass for a look
  void StepTvChannel(double Dt); // -S47TvChannelTest (S47TvChannelTest.cpp)

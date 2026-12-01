@@ -213,6 +213,10 @@ public:
  bool DevFarRunning() const{return FarRun.Active>=0;}
  bool DevGlowOut(FString& Why){return BeginGlowOut(true,Why);}
  bool DevWorldOf(double RoadX,double RoadZ,FVector& Out) const{return WorldOf(RoadX,RoadZ,Out);}
+ // PLAY-1126-08 (-S47CattleRigShots): the drive-out's call heard now, its gate at road RoadX, RoadZ (its circle on the map for today, the
+ // call itself not asked again tonight); and what its rig is doing (false: not drawn).
+ bool DevDriveOut(double RoadX,double RoadZ,FString& Why);
+ bool DevDriveOutRig(FVector& RigAt,double& Yaw,double& Age,bool& bNew) const;
  void DevStopFar(){FarRun.Stop();}
  FString DevNowId() const{return FString::Printf(TEXT("%s/%s age %.1f"),*Now.Id,*Now.Variant,Now.Age);}
  bool ShadowRoot(FVector& OutRoot) const;
@@ -1317,6 +1321,11 @@ private:
  void DriveOutHeard(int32 Night,uint32 Gen,const FString& Place,const FString& Title,double X,double Z);
  void HideDriveOut();
  double DriveOutTry=0,DriveOutAge=-1,DriveOutSeeIn=0;int32 DriveOutCalled=0,DriveOutNear=0,DriveOutKeyDay=0;bool bDriveOutShown=false;FString DriveOutKey;
+ // PLAY-1126-08 (s47.events.CattleRig2): the new rig's sight asked four times a second until it starts backing, the cattle's next call and
+ // kick, the engine's idle playing, and its models or its driver missing in this build (then the old rig, or no driver; not asked again).
+ double DriveOutSightIn=0,DriveOutMooIn=0,DriveOutKickIn=0;bool bDriveOutIdle=false,bDriveOutNoRig2=false,bDriveOutNoDriver=false,bDriveOutNew=false;
+ void HideDriveOutSet(bool bNew);
+ void StepDriveOutSounds(double Dt,const FVector& RigAt,const FQuat& Turn,double WasAge,double Away);
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): the nine at their places, what each does while it holds the ground, and the marks.
  bool BeginPlace(const FString& Id,bool bForced,FString& Why);
  bool StepPlace(double Dt);

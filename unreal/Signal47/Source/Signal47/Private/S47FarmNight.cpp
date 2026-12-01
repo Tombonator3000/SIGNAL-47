@@ -364,6 +364,8 @@ namespace
  }
 }
 
+bool FS47FarmNight::MooAt(US47Audio* A,const FVector& At,const FVector& Eye,bool bAfraid){return PlayMoo(A,At,Eye,bAfraid);}
+
 void FS47FarmNight::StepCattle(double Dt,const FString& Area)
 {
  if(!M->TownLayer||M->TownLayer->Herds.IsEmpty()||!M->Player||!M->Freeform)return;

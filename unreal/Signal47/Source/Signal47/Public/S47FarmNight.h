@@ -48,6 +48,9 @@ public:
  static constexpr double MooRef=8,MooReach=180;
  static double MooGain(double Dist);
  static TSharedPtr<class FS47AudioBuffer> MooClip(const FString& File);
+ // PLAY-1126-08: one of the same cattle's recordings at At (three's metres) heard at Eye, as the farm's own cows are (MooReach, the
+ // outdoor bus); bAfraid: the frightened herd's quicker, higher call. False when nothing was played (out of reach, no recording, no audio).
+ static bool MooAt(class US47Audio* A,const FVector& At,const FVector& Eye,bool bAfraid);
 private:
  bool bBuilt=false,bOn=false,bWind=false;
  // WIND-REAL-20261127: the farm's wind loop follows the night's wind spells (FS47Ambience::WindBreeze): its gain, as started, and the last

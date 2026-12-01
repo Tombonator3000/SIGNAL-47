@@ -793,6 +793,24 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
   for(const double Lx:{-.62,.62})Out.Add({Ball,FVector(Lx,1.0,3.06),FVector(.17),0,0,0,0xfff0d2u,50.f,false}); // the headlamps
   return Out;
  }
+ // PLAY-1126-08 (s47.events.CattleRig2, S47PhotoLoop.h): the same rig of real models. The 1966 C10 pickup (Free/Vehicles, CC BY 4.0,
+ // Raphael Baget, in the credits) and the farm's own sixteen-foot stock trailer (Lived/Farmyard, ArtSource/Lived/farmyard/yard_props.py:
+ // its tongue to its +x, its gate at x -2.45), on the pickup's ball; both turned so that the nose is the prop's +z, and placed so that the
+ // trailer's tail is where the drawn one's was (z -7.3): the gate, the far lamps, the far points and the sounds keep their places.
+ // The C10 as imported has its nose to its -x (Tools/sarofleet/design.py: «Prepared C10 has nose -X»); the trailer's tongue is its +x.
+ const TCHAR* const StockTrailerModel=TEXT("/Game/Lived/Farmyard/SM_Yard_StockTrailer.SM_Yard_StockTrailer");
+ constexpr double Rig2PickupZ=S47PhotoLoop::Rig2PickupZ,Rig2TrailerZ=-4.85,Rig2PickupYaw=HALF_PI,Rig2TrailerYaw=-HALF_PI;
+ TArray<FPiece> DriveOutRig2Parts()
+ {
+  TArray<FPiece> Out;
+  if(!Exists(PickupModel)||!Exists(StockTrailerModel))return Out;
+  Out.Add({PickupModel,FVector(0,0,Rig2PickupZ),FVector(1),Rig2PickupYaw,0,0,0,0,true});
+  Out.Add({StockTrailerModel,FVector(0,0,Rig2TrailerZ),FVector(1),Rig2TrailerYaw,0,0,0,0,true});
+  // lit glass over the lamps of both (the models' own lenses are not lit): the C10's two round headlamps, the trailer's two red tail lamps
+  for(const double Lx:{-.68,.68})Out.Add({Ball,FVector(Lx,.95,Rig2PickupZ+2.42),FVector(.16),0,0,0,0xfff0d2u,50.f,false});
+  for(const double Lx:{-.82,.82})Out.Add({Ball,FVector(Lx,.78,-7.33),FVector(.13),0,0,0,0xff2a18u,60.f,false});
+  return Out;
+ }
  // The pipe gate it backs up to (local x across it), its two posts, and the wire of the fence running off either side to the next post.
  TArray<FPiece> DriveOutGateParts()
  {
@@ -2372,6 +2390,22 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind==S47PhotoLoop::RigKind){Spec=S47Hap::DriveOutRigParts();Lamps.Add({FVector(0,.9,4.6),0xfff0d2,5200.f,2600.f});for(const double Lx:{-.85,.85})Lamps.Add({FVector(Lx,.95,-7.7),0xff2412,1100.f,650.f});}
  else if(Kind==S47PhotoLoop::ReverseKind){for(const double Lx:{-.55,.55})Spec.Add({S47Hap::Ball,FVector(Lx,.95,-7.34),FVector(.09),0,0,0,0xfff6e8u,30.f,false});Lamps.Add({FVector(0,.9,-8.),0xfff2e0,900.f,700.f});}
  else if(Kind==S47PhotoLoop::GateKind)Spec=S47Hap::DriveOutGateParts();
+ // PLAY-1126-08 (s47.events.CattleRig2): the rig of real models with the same lamps (the tail lamps light the ground behind the trailer),
+ // its white reverse lamps apart and brighter (they throw the light the driver is seen in), and the driver apart in his cab lamp (a low
+ // warm light in front of his face: the dash; brighter while it backs, PropLamps). Nothing is built without the models: the caller keeps
+ // the old rig then.
+ else if(Kind==S47PhotoLoop::Rig2Kind)
+ {
+  Spec=S47Hap::DriveOutRig2Parts();if(Spec.IsEmpty())return nullptr;
+  Lamps.Add({FVector(0,.9,S47Hap::Rig2PickupZ+3.1),0xfff0d2,5200.f,2600.f});for(const double Lx:{-.82,.82})Lamps.Add({FVector(Lx,.8,-7.7),0xff2412,1100.f,650.f});
+ }
+ else if(Kind==S47PhotoLoop::Reverse2Kind){for(const double Lx:{-.5,.5})Spec.Add({S47Hap::Ball,FVector(Lx,.78,-7.34),FVector(.11),0,0,0,0xfff6e8u,40.f,false});Lamps.Add({FVector(0,1.,-8.2),0xfff2e0,2600.f,1400.f});}
+ else if(Kind==S47PhotoLoop::DriverKind)
+ {
+  if(!Exists(S47Hap::DriverModel))return nullptr;
+  Spec.Add({S47Hap::DriverModel,FVector::ZeroVector,FVector(1),0,0,0,0,0,false});
+  Lamps.Add({FVector(-.05,1.05,.55),0xffd9a8,120.f,220.f});
+ }
  else if(Kind==TEXT("pickup")){if(!Exists(S47Hap::PickupModel))return nullptr;Spec.Add({S47Hap::PickupModel,FVector::ZeroVector,FVector(1),0,0,0,0x2c4a7au,0,true});UseId=TEXT("ff:hap:missing");}
  else if(Kind==TEXT("chair"))Spec=S47Hap::ChairParts();
  // M7, the big night (S47BigNight.cpp): what stands out there for a few seconds, and what it leaves.
@@ -2671,6 +2705,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening prop %s built in %s: %d parts, %d lamps%s"),*Kind,*Here,P.Parts.Num(),P.Lamps.Num(),Parent<0&&!UseId.IsEmpty()?TEXT(", nothing to use in this area"):TEXT(""));
  Props.Add(MoveTemp(Made));
  return Props.Last().Get();
+}
+// PLAY-1126-08 (-S47CattleRigShots, S47DriveOut.cpp): what the drive-out's rig is doing (FProp is whole only here).
+bool FS47Happenings::DevDriveOutRig(FVector& RigAt,double& Yaw,double& Age,bool& bNew) const
+{
+ const FProp* P=FindProp(FString(bDriveOutNew?S47PhotoLoop::Rig2Kind:S47PhotoLoop::RigKind));
+ if(!bDriveOutShown||!P||!P->bShown)return false;
+ RigAt=P->Foot;Yaw=P->Yaw;Age=DriveOutAge;bNew=bDriveOutNew;
+ return true;
 }
 void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt)
 {

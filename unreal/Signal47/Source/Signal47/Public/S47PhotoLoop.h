@@ -115,6 +115,10 @@ namespace S47PhotoLoop
  inline constexpr const TCHAR* RigKind=TEXT("driveout_rig");
  inline constexpr const TCHAR* ReverseKind=TEXT("driveout_reverse");
  inline constexpr const TCHAR* GateKind=TEXT("driveout_gate");
+ // PLAY-1126-08 (CattleRig2): the rig of real models, its reverse lamps and its driver; "driveout_" as the others (the photo subjects).
+ inline constexpr const TCHAR* Rig2Kind=TEXT("driveout_rig2");
+ inline constexpr const TCHAR* Reverse2Kind=TEXT("driveout_reverse2");
+ inline constexpr const TCHAR* DriverKind=TEXT("driveout_driver");
  // Pure: the night of Night's block of EveryNights that has it (0 before FromNight), and whether Night is that night.
  SIGNAL47_API int32 NightOfBlock(int32 Seed,int32 Night);
  SIGNAL47_API bool Tonight(int32 Seed,int32 Night);
@@ -123,6 +127,27 @@ namespace S47PhotoLoop
  // Pure: metres off its rest at Age seconds after it began backing (BackM at 0, 0 from BackS), and whether it is moving then.
  SIGNAL47_API double BackOffset(double Age);
  SIGNAL47_API bool Backing(double Age);
+ // PLAY-1126-08 (Tom 26 Nov: «kodeklosser, ingen sjåfør, rygging ferdig før Tom kom»), s47.events.CattleRig2 1: the rig is the 1966 C10
+ // pickup (Free/Vehicles, CC BY 4.0, credited) and the farm's own stock trailer (Lived/Farmyard), the diner's seated driver at the wheel
+ // turned to look back in his cab lamp, cattle in the trailer (the farm's CC0 lowing, kicks on its sides). It waits idling with its tail
+ // lamps lit until the player is within Rig2StartM with the rig in sight, or within Rig2CloseM whichever way they look, then backs
+ // Rig2BackM over Rig2BackS in two pulls; the white reverse lamps are lit from the first pull until Rig2HoldS after it stops. 0: as before.
+ SIGNAL47_API bool CattleRig2();
+ inline constexpr double Rig2StartM=260.,Rig2CloseM=60.,Rig2BackS=48.,Rig2BackM=14.,Rig2HoldS=20.;
+ // Where on the rig (its foot, before its yaw; +z the nose): the pickup's middle, and the driver: the diner's seated driver (TripoNPC
+ // patron, a seated bake with its hips .59 m over its origin) on the left of the bench seat, hips about a metre up, turned to look back
+ // over his right shoulder as a man backing a trailer does.
+ inline constexpr double Rig2PickupZ=1.52,Rig2SeatX=.38,Rig2SeatY=.41,Rig2SeatZ=1.64,Rig2DriverTurn=-.45;
+ // Pure: whether it starts backing now (Away: metres from the player, < 0 unknown; bSight: the rig is in the player's sight).
+ // bRig2 false: the old rule (within ApproachM, nothing asked of the sight).
+ SIGNAL47_API bool BackStarts(bool bRig2,double Away,bool bSight);
+ // Pure: BackOffset and Backing for any rig's own measures (Secs to back Metres); the old rig is BackS and BackM.
+ SIGNAL47_API double BackOffsetFor(double Age,double Secs,double Metres);
+ SIGNAL47_API bool BackingFor(double Age,double Secs);
+ // Pure (Rig2): the reverse lamps lit at Age (from the first pull, through the stop between the pulls, until Rig2HoldS after the last).
+ SIGNAL47_API bool ReverseLit(double Age);
+ // Pure: a pull starts or stops between WasAge and Age (the trailer jolts, the cattle shift and kick its sides). WasAge < 0: not yet begun.
+ SIGNAL47_API bool Jolt(double WasAge,double Age,double Secs);
  // The words: the stranger on the CB, Dale's gist on the walkie, the call's note, the record (bNear: made out), NOW's row.
  SIGNAL47_API TArray<FString> CbLines(const FString& Place);
  SIGNAL47_API FString DaleLine(const FString& Place);
