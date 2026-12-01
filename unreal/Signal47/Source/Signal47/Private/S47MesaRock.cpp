@@ -161,11 +161,13 @@ namespace
   // SHOWER-LOOK-20261109: after a stray shower the tracks and the station's sand darken with the ground's own wet (S47WeatherLive,
   // the relief's WetK), and dry with it; packed and crowned, a track sheds it a little sooner than the soil beside it
   const float Wet=bReal?float(FS47WeatherLive::GroundWet(S47Weather::Live())):0.f;
-  if(!bUnderFresh&&bReal==bLastReal&&FMath::Abs(Day-LastDay)<.002f&&FMath::Abs(Wet-LastWet)<.004f&&!(Wet==0.f&&LastWet>0.f))return;
-  bUnderFresh=false;bLastReal=bReal;LastDay=Day;LastWet=Wet;
+  static uint32 LastNature=0;const uint32 Nature=S47Nature::GroundStamp();   // (NATURE-20261201: YardGain on the station's sand)
+  if(!bUnderFresh&&bReal==bLastReal&&FMath::Abs(Day-LastDay)<.002f&&FMath::Abs(Wet-LastWet)<.004f&&!(Wet==0.f&&LastWet>0.f)&&Nature==LastNature)return;
+  LastNature=Nature;bUnderFresh=false;bLastReal=bReal;LastDay=Day;LastWet=Wet;
   const float D=1.f-.42f*FMath::Pow(FMath::Clamp(Wet,0.f,1.f),1.3f);const FLinearColor Dark(D,D,D,1.f);
   UnderSlots.RemoveAll([](const FUnderSlot& S){return !S.Mid.IsValid();});
-  for(const FUnderSlot& S:UnderSlots)S.Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(S.Story,S.Story*S.Scale,Day)*Dark);
+  const FLinearColor Yard=S47Nature::YardGain(Day);
+  for(const FUnderSlot& S:UnderSlots)S.Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(S.Story,S.Story*S.Scale,Day)*Dark*(S.Scale.Equals(SandScale)?Yard:FLinearColor::White));
  }
 }
 

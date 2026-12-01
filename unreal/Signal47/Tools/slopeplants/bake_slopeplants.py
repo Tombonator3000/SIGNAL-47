@@ -59,14 +59,14 @@ SEED = 4711
 # name, file stem of each variant (and its share), base density per hectare, cull distance (m from the camera), size range
 # (scale on the model), sink radius (m: how much of the trunk goes under on a slope)
 SPECIES = {
-    'juniper':   dict(variants=(('SM_SP_Juniper_A', .55), ('SM_SP_Juniper_B', .45)), per_ha=22.0, cull=9500.0, scale=(.75, 1.3), sink=.45),
+    'juniper':   dict(variants=(('SM_SP_Juniper_A', .55), ('SM_SP_Juniper_B', .45)), per_ha=48.0, cull=9500.0, scale=(.85, 1.45), sink=.45),   # (NATURE-20261201 round 5: 22 -> 48, larger: a clear dark speckle at 1-3 km)
     'creosote':  dict(variants=(('SM_SP_Creosote_A', .5), ('SM_SP_Creosote_B', .5)), per_ha=34.0, cull=3200.0, scale=(.7, 1.25), sink=.25),
     'mormontea': dict(variants=(('SM_SP_MormonTea_A', 1.0),), per_ha=16.0, cull=2200.0, scale=(.75, 1.3), sink=.2),
     'yucca':     dict(variants=(('SM_SP_Yucca_A', .7), ('SM_SP_Yucca_B', .3)), per_ha=6.0, cull=1700.0, scale=(.8, 1.2), sink=.15),
     'grama':     dict(variants=(('SM_SP_Grama_A', 1.0),), per_ha=30.0, cull=800.0, scale=(.8, 1.25), sink=.1),
 }
 # at most this many of each, the density scaled down as a whole if more (the cost: S47SlopePlants.h)
-CAPS = {'juniper': 160000, 'creosote': 90000, 'mormontea': 40000, 'yucca': 16000, 'grama': 30000}
+CAPS = {'juniper': 300000, 'creosote': 90000, 'mormontea': 40000, 'yucca': 16000, 'grama': 30000}
 KINDS = [v for sp in SPECIES.values() for v, _ in sp['variants']]
 
 

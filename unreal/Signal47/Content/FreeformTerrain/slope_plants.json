@@ -27,11 +27,11 @@
       0.45
      ]
     ],
-    "per_ha": 22.0,
+    "per_ha": 48.0,
     "cull": 9500.0,
     "scale": [
-     0.75,
-     1.3
+     0.85,
+     1.45
     ],
     "sink": 0.45
    },
@@ -105,7 +105,7 @@
    }
   },
   "caps": {
-   "juniper": 160000,
+   "juniper": 300000,
    "creosote": 90000,
    "mormontea": 40000,
    "yucca": 16000,
@@ -116,7 +116,7 @@
   "range": {
    "triangles": 1825108,
    "kept_area_km2": 383.2472155160402,
-   "juniper_expected": 119269.36411842957,
+   "juniper_expected": 260224.06716748266,
    "creosote_expected": 20954.49290145188,
    "mormontea_expected": 10402.00858842357,
    "yucca_expected": 1822.8284183250457,
@@ -125,7 +125,7 @@
   "mesas": {
    "triangles": 616603,
    "kept_area_km2": 28.135229982613016,
-   "juniper_expected": 10850.37751962772,
+   "juniper_expected": 23673.550951915022,
    "creosote_expected": 2284.43429622873,
    "mormontea_expected": 839.3668917681739,
    "yucca_expected": 163.01687676418442,
@@ -140,21 +140,21 @@
   "grama": 1.0
  },
  "counts": {
-  "juniper": 128481,
-  "SM_SP_Juniper_A": 70755,
-  "SM_SP_Juniper_B": 57726,
-  "creosote": 23136,
-  "SM_SP_Creosote_A": 11555,
-  "SM_SP_Creosote_B": 11581,
-  "mormontea": 11138,
-  "SM_SP_MormonTea_A": 11138,
-  "yucca": 1994,
-  "SM_SP_Yucca_A": 1413,
-  "SM_SP_Yucca_B": 581,
-  "grama": 4510,
-  "SM_SP_Grama_A": 4510
+  "juniper": 275923,
+  "SM_SP_Juniper_A": 151596,
+  "SM_SP_Juniper_B": 124327,
+  "creosote": 23293,
+  "SM_SP_Creosote_A": 11779,
+  "SM_SP_Creosote_B": 11514,
+  "mormontea": 11372,
+  "SM_SP_MormonTea_A": 11372,
+  "yucca": 1997,
+  "SM_SP_Yucca_A": 1388,
+  "SM_SP_Yucca_B": 609,
+  "grama": 4300,
+  "SM_SP_Grama_A": 4300
  },
- "total": 169259,
+ "total": 316885,
  "kinds": [
   "SM_SP_Juniper_A",
   "SM_SP_Juniper_B",
@@ -178,44 +178,44 @@
  "record": "16 bytes: float32 x, y, z (range frame, metres), uint8 kind, uint8 yaw (/256 turns), uint8 scale ((s - .5) / 1.5 * 255), uint8 spare",
  "by_distance_from_rim": {
   "juniper": {
-   "0-1km": 3297,
-   "1-3km": 13612,
-   "3-6km": 56977,
-   "6km+": 54595
+   "0-1km": 7200,
+   "1-3km": 29289,
+   "3-6km": 121982,
+   "6km+": 117452
   },
   "creosote": {
-   "0-1km": 6080,
-   "1-3km": 16996,
-   "3-6km": 60,
+   "0-1km": 6112,
+   "1-3km": 17136,
+   "3-6km": 45,
    "6km+": 0
   },
   "mormontea": {
-   "0-1km": 7289,
-   "1-3km": 3849,
+   "0-1km": 7457,
+   "1-3km": 3915,
    "3-6km": 0,
    "6km+": 0
   },
   "yucca": {
-   "0-1km": 1480,
-   "1-3km": 514,
+   "0-1km": 1467,
+   "1-3km": 530,
    "3-6km": 0,
    "6km+": 0
   },
   "grama": {
-   "0-1km": 4510,
+   "0-1km": 4300,
    "1-3km": 0,
    "3-6km": 0,
    "6km+": 0
   }
  },
- "bin_sha256": "e8fe91349cbfebb3a584232d54f7a18a615ea8c6049df883925c96bea6a904b8",
- "bin_bytes": 2708144,
+ "bin_sha256": "76315a7d920c21906e58b68351f881d5617b7d2bc4b5fc8ecf1817b4510e135b",
+ "bin_bytes": 5070160,
  "nature_dy_step_m": 0.15,
  "nature_dy": {
-  "on_range": 127218,
+  "on_range": 231396,
   "p1_p99_m": [
    -10.0,
-   12.035184478759783
+   11.619756469726553
   ]
  }
 }

@@ -35,6 +35,10 @@ namespace S47Nature
 	FLinearColor CrustGain(float Day);
 	/** SARO's yard ochre (S47SaroHeroDress, OchreTone) is multiplied by this (1 while off): its orange sand toward the plain. */
 	float SaroOchre();
+	/** The plain's creosote colour (S47Flora, per copy, linear) is multiplied by this (1,1,1 while off): its fresh green toward a dry olive grey. */
+	FVector BushTint();
+	/** Changes when BushTint does (S47Flora makes its cells again). */
+	uint32 BushStamp();
 	/** Changes whenever anything GroundGain reads changes, so the tint is written again. */
 	uint32 GroundStamp();
 	void Report(const AS47Web* W, TArray<FString>& Lines);

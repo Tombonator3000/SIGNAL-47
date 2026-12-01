@@ -1,4 +1,5 @@
 #include "S47Flora.h"
+#include "S47Nature.h"
 
 #include "Algo/StableSort.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -657,6 +658,7 @@ FS47Flora::FKindCell FS47Flora::Make(int32 I, int32 J, int32 Ki)
 			const double Dry = VNoise(X, Z, 160, Spec.Seed + 57);
 			Col = Col * FVector(0.93 + 0.14 * Dry, 1.0, 1.07 - 0.14 * Dry);
 		}
+		if (bNat && K.Id == ES47FloraKind::Creosote) Col = Col * S47Nature::BushTint();   // (white while s47.look.Nature is off)
 		if (bDeadBush) Col = DEAD_CREOSOTE();
 		if (bGreyTuft) Col = Col * GREY_TUFT(L2 < 0.5 ? 0 : 1);
 		if (bRock)
@@ -857,6 +859,12 @@ void FS47Flora::Follow(const FVector& CamPos, bool bLow)
 	if (Spec.bNatural && !bRockTried) EnsureRocks();
 	if (Spec.bNatural && !bDesertTried) EnsureDesert();
 	if (Spec.bNatural && !bCreosoteTried) EnsureCreosote();
+	// NATURE-20261201: the creosote's colour by S47Nature::BushTint, its cells made again when that changes
+	if (Spec.bNatural)
+	{
+		const uint32 Bush = S47Nature::BushStamp();
+		if (Bush != BushStamp) { BushStamp = Bush; Cells.Empty(); Next = FNext(); bPending = false; bDirty = true; }
+	}
 	// MEGAPLANTS-20261123 (s47.look.Megaplants): Tom's greasewood among Freeform's creosote, in the patches in the road's terms only (the
 	// road's and SARO's: the playa and the arroyo are road-local), not in Low. Switched either way, the meshes are filled again at once.
 	if (GreaseTerms < 0) GreaseTerms = Spec.Name == TEXT("road") || Spec.Name == TEXT("saro") ? 1 : 0;

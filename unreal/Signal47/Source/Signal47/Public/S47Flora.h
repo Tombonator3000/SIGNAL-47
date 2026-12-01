@@ -122,6 +122,7 @@ private:
 	bool bDesertTried = false, bDesertOn = false;
 	// Freeform's creosote: the same, for its three models apart from the eight (with one of them missing the old cards stay)
 	bool bCreosoteTried = false, bCreosoteOn = false;
+	uint32 BushStamp = 0;   // NATURE-20261201: S47Nature::BushTint's stamp the cells were made with
 	// MEGAPLANTS-20261123: the greasewood among the creosote (S47Megaplants.h): its meshes beside the creosote's once wanted, whether they
 	// were looked for and are in use now; whether this patch is in the road's terms (the road's and SARO's: -1 not asked yet); and each
 	// variant's copies of a fill, kept so that a fill allocates nothing new.

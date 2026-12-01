@@ -48,7 +48,7 @@ PARAMS = {
     'NColSat': .55, 'NColContrast': .60, 'NSoilTint': (1., 1., 1.), 'NFootTint': (1., 1., 1.), 'NFootNoise': .30, 'NPatch': .5,
     'NRedTint': (1.12, .86, .74), 'NRedAmt': .45, 'NAlluvTint': (1.04, .97, .88), 'NAlluvAmt': .5, 'NRockTint': (1., 1., 1.), 'NCavity': .55,
     'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 3.,
-    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFlat': .12, 'NBedsK': 1.,
+    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFillShade': (.3, .24, .34), 'NFlat': .12, 'NBedsK': 1.,
     'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
 }
 
@@ -207,9 +207,13 @@ def finish(mat):
     RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
     # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
     # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)
-    air = G.custom(mat, 'return Light * lerp(Near, Far, smoothstep(0.2, 0.8, Haze)) * Haze + Fill * Land;',
+    # (round 5: the dusk's fill by the face's turn to the sun: full on what faces it, a dark mauve on what does not, so the land is not self-lit)
+    air = G.custom(mat, 'float ndl = saturate(dot(normalize(N), normalize(SunW)));\n'
+                        'float3 f = Fill * Land * lerp(Shade, float3(1.0, 1.0, 1.0), smoothstep(0.0, 0.45, ndl));\n'
+                        'return Light * lerp(Near, Far, smoothstep(0.2, 0.8, Haze)) * Haze + f;',
                    dict(Light=pin(mat, 'NHazeLight', 0, 1460), Haze=state['haze'], Fill=pin(mat, 'NFill', 0, 1700), Land=final,
-                        Near=pin(mat, 'NHazeNear', 0, 1860), Far=pin(mat, 'NHazeFar', 0, 1940)), F3, 400, 1000)
+                        Near=pin(mat, 'NHazeNear', 0, 1860), Far=pin(mat, 'NHazeFar', 0, 1940), N=state['normal'], SunW=pin(mat, 'NSunW', 0, 2020),
+                        Shade=pin(mat, 'NFillShade', 0, 2100)), F3, 400, 1000)
     RealL.connect_material_property(air, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return True
 

@@ -31,12 +31,13 @@ namespace S47NatureLocal
 	const TCHAR* const RangePath = TEXT("/Game/Nature/M_S47_NatureRange.M_S47_NatureRange");
 	const TCHAR* const MesaPath = TEXT("/Game/Nature/M_S47_NatureMesa.M_S47_NatureMesa");
 	const TCHAR* const MeshPath = TEXT("/Game/Nature/SM_S47_NatureRange.SM_S47_NatureRange");
-	// The built-in values: rounds 1-4 of NATURE-20261201, tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
-	const TCHAR* const Defaults = TEXT("NColSat=.55;NColContrast=.55;NFootNoise=.3;NPatch=.5;NRedAmt=.45;NRedTint=1.12,.86,.74;NAlluvAmt=.5;NAlluvTint=1.04,.97,.88;")
-		TEXT("NCavity=.55;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=1;NShadeWarm=.95,.78,.65;NShadeWarmK=.5;")
-		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;")
-		TEXT("R:NSoilTint=1.9,1.35,1.05;R:NRockTint=1.5,1.15,1.0;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
-		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.6;SaroOchre=.22;HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;FillK=0;FillFogK=20");
+	// The built-in values: rounds 1-6 of NATURE-20261201, tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
+	const TCHAR* const Defaults = TEXT("NColSat=.5;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
+		TEXT("NCavity=.9;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=2;NShadeWarm=.95,.78,.65;NShadeWarmK=.5;")
+		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
+		TEXT("R:NSoilTint=1.8,1.32,1.08;R:NRockTint=1.5,1.38,1.28;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
+		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.3;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.05,.82,1.5;")
+		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=.5;FillK=0;FillFogK=30");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	struct FState
@@ -190,7 +191,7 @@ namespace S47NatureLocal
 		for (const auto& Pair : Mine)
 		{
 			const FString Key = Pair.Key.ToString();
-			if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
+			if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
 			if (Pair.Value.bVector) To->SetVectorParameterValue(Pair.Key, Pair.Value.V);
 			else To->SetScalarParameterValue(Pair.Key, Pair.Value.V.R);
 		}
@@ -201,15 +202,16 @@ namespace S47NatureLocal
 		// the air's light: the fog's own inscattering (as the engine adds it over the plain), toned toward the far ranges' blue-violet
 		const FLinearColor Tint = Vector(S, TEXT("HazeTint"), FLinearColor(1.f, 1.f, 1.f));
 		const float Gain = Scalar(S, TEXT("HazeGain"), 1.f);
-		const FLinearColor Air = S.FogLight * Tint * Gain;
+		// the dusk's share: the sun's light under DuskE (lux of the strongest light), and not yet the night's moon under NightE
+		const float DayE = Scalar(S, TEXT("FillDayE"), 4.f), NightE = Scalar(S, TEXT("FillNightE"), .1f);
+		const float Dusk = FMath::Clamp((DayE - S.SunE) / FMath::Max(DayE * .75f, .01f), 0.f, 1.f) * FMath::Clamp((S.SunE - NightE) / FMath::Max(NightE * 4.f, .01f), 0.f, 1.f);
+		// (round 5: at dusk the far ranges stand in the afterglow's air, lighter than the land: HazeDusk more of it then)
+		const FLinearColor Air = S.FogLight * Tint * Gain * (1.f + Scalar(S, TEXT("HazeDusk"), 0.f) * Dusk);
 		To->SetVectorParameterValue(TEXT("NHazeLight"), FLinearColor(Air.R, Air.G, Air.B, 0.f));
 		// and the sky's fill on the land itself: a share of the same light, white, on the land's own colour
 		const float FillK = Scalar(S, Target == 1 ? TEXT("FillK@R") : TEXT("FillK@M"), Scalar(S, TEXT("FillK"), .1f));
 		// (and a share of the air's own light: at dusk the sun is gone and the sky is what lights the land)
 		const float FillFogK = Scalar(S, Target == 1 ? TEXT("FillFogK@R") : TEXT("FillFogK@M"), Scalar(S, TEXT("FillFogK"), 0.f));
-		// the dusk's share: the sun's light under DuskE (lux of the strongest light), and not yet the night's moon under NightE
-		const float DayE = Scalar(S, TEXT("FillDayE"), 4.f), NightE = Scalar(S, TEXT("FillNightE"), .1f);
-		const float Dusk = FMath::Clamp((DayE - S.SunE) / FMath::Max(DayE * .75f, .01f), 0.f, 1.f) * FMath::Clamp((S.SunE - NightE) / FMath::Max(NightE * 4.f, .01f), 0.f, 1.f);
 		const FLinearColor Fill = S.Air * (FillK / UE_PI) + S.FogLight * (FillFogK * Dusk);
 		To->SetVectorParameterValue(TEXT("NFill"), FLinearColor(Fill.R, Fill.G, Fill.B, 0.f));
 	}
@@ -312,6 +314,22 @@ float S47Nature::SaroOchre()
 	L::FState& S = L::State();
 	L::Parse(S);
 	return FMath::Clamp(L::Scalar(S, TEXT("SaroOchre"), 1.f), .1f, 3.f);
+}
+
+FVector S47Nature::BushTint()
+{
+	namespace L = S47NatureLocal;
+	if (!On()) return FVector::OneVector;
+	L::FState& S = L::State();
+	L::Parse(S);
+	const FLinearColor C = L::Vector(S, TEXT("BushTint"), FLinearColor::White);
+	return FVector(C.R, C.G, C.B);
+}
+
+uint32 S47Nature::BushStamp()
+{
+	const FVector B = BushTint();
+	return HashCombine(GetTypeHash(B.X), HashCombine(GetTypeHash(B.Y), GetTypeHash(B.Z)));
 }
 
 uint32 S47Nature::GroundStamp()
