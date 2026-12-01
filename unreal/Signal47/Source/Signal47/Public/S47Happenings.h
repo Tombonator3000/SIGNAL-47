@@ -679,6 +679,11 @@ public:
  bool SpineLeadWakes(int32 Night) const;
  // TONIGHT/NOW's written row toward tonight's spine row (night 2's windmill, 8's cow, 22's room 6; empty: none or done).
  FString SpineRowText(double Clock) const;
+ // TOM-1127-22 review: Dale on the set now (the big night's lines, the walkie, a hail) or the week case's hook still to come or being said:
+ // a slip by the phone or a scripted sabotage waits.
+ bool SpineVoicesBusy() const;
+ // TOM-1127-22 review: night 16 is the big night's round 2 too: the spine's sabotage keeps off its planned hour (-15 min to +100 min).
+ bool SpineSabHeld(int32 Night,double ClockHour) const;
  // Each beat of it, for the log and the game test (-S47FirstHourTest): "S47: first hour: <id> at HH:MM <heard|seen|text>". Not saved.
  enum class EFirstHow:uint8{Heard,Seen,Text};
  struct FFirstHourRec{FString Id;double Clock=0;EFirstHow How=EFirstHow::Text;};

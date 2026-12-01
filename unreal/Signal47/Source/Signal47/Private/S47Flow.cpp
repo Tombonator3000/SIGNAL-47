@@ -1724,10 +1724,15 @@ namespace S47FlowNotebook
 				}
 			}
 			// TOM-1127-22 (s47.spine.Weeks24): night 16, be at the station from 23:30 (the sabotage waits for the player there)
-			if (In.StoryLead.Text.IsEmpty() && F.Attention && F.RulesLive() && !F.InTutorial())
+			// (review: beside another story row it stands as a task line, as the aftermath's row does)
+			if (F.Attention && F.RulesLive() && !F.InTutorial())
 			{
 				const FString SabRow = F.Attention->SpineRow(In.Clock);
-				if (!SabRow.IsEmpty()) In.StoryLead = { SabRow, false };
+				if (!SabRow.IsEmpty())
+				{
+					if (In.StoryLead.Text.IsEmpty()) In.StoryLead = { SabRow, false };
+					else In.Tasks.Add({ SabRow, false });
+				}
 			}
 			// TOM-1127-22 (s47.spine.Week1b): night 4's desk at 02:10 and its 02:14 line, when the shed's day row is done
 			const FString LogRow = F.WeekCase ? F.WeekCase->ArrayLogRow() : FString();

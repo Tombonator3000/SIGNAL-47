@@ -3358,6 +3358,18 @@ FString FS47Happenings::SpineRowText(double Clock) const
  if(!S||S->bFound||S->MissedAt>=0)return FString();
  return S47SpineWeek1::RowText(*R,S->Title);
 }
+bool FS47Happenings::SpineVoicesBusy() const
+{
+ const auto* F=M?M->Freeform.Get():nullptr;
+ if(F&&F->WeekCase&&(F->WeekCase->HookPending()||F->WeekCase->DaleTalking()))return true;
+ return !BigDaleLines.IsEmpty()||(M&&M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing()));
+}
+bool FS47Happenings::SpineSabHeld(int32 Night,double ClockHour) const
+{
+ if(BigLive())return true;
+ const FBigPlan P=BigPlan();
+ return S47SpineWeek1::SabHeldForBig(Night,P.Night,P.Hour,ClockHour);
+}
 void FS47Happenings::MissSpineRow(const S47SpineWeek1::FRow& R,int32 Night)
 {
  auto* F=M->Freeform.Get();
@@ -3402,9 +3414,9 @@ void FS47Happenings::StepSpineRows()
   if(SpineSlipsRead.Contains(Miss.Key)||!S47SpineWeek1::SlipDue(Miss.Key,Clock))continue;
   const S47SpineWeek1::FRow* R=S47SpineWeek1::RowOf(Miss.Key);
   if(!R)continue;
-  if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors())return;
-  if(F->WeekCase&&(F->WeekCase->HookPending()||F->WeekCase->DaleTalking()))return;
-  if(!BigDaleLines.IsEmpty()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
+   if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors()||SpineVoicesBusy())return;
+  // (review: only into a quiet line, so that it is seen when it is marked read)
+  if(!M->UI->ToastsQuiet())return;
   M->UI->Toast(S47SpineWeek1::SlipText(*R,Miss.Value),11);
   SpineSlipsRead.Add(Miss.Key);
   UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: the slip about the miss read"),Miss.Key);

@@ -530,11 +530,18 @@ void FS47WeekCase::NudgeArray()
 {
  AS47Web* W=M&&M->Web?M->Web.Get():nullptr;
  if(!W||W->Area()!=TEXT("saro")||W->DishCount()<=0)return;
+ // TOM-1127-22 review: never over the player's own pointing: not while the dishes slew to a command, nor with the array held on a job's source.
+ const FS47FreeformSession* Fs=M->Freeform.Get();
+ if(W->DishesMoving()||(Fs&&Fs->CurrentJob()&&Fs->AimOnTarget()))
+ {
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: 02:14, the array is the player's (slewing or on a source): the drives left alone"));
+  return;
+ }
  const double ToAz=ShedAz();
  int32 Moved=0;
  for(int32 I=0;I<W->DishCount();++I)
  {
-  if(!W->DishRemoteAvailable(I))continue;
+  if(!W->DishRemoteAvailable(I))continue; // only the dishes on remote (one taken to local by hand keeps where it was put)
   // A few degrees at the drives' slow speed, the elevation kept: the array's own sound hears any dish moving (FS47FreeformWorld::StepArraySound).
   if(W->PointDish(I,S47SpineWeek1::LogNudgeAz(W->DishAz(I),ToAz),W->DishEl(I),S47SpineWeek1::LogSlew))++Moved;
  }

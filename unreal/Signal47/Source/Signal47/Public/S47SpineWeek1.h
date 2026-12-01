@@ -107,6 +107,10 @@ namespace S47SpineWeek1
  constexpr double SabFrom=23.5,SabAnyway=4.;
  // Hour: the clock's hour (0 to 24), as FS47Attention::SabotageHours reads it.
  SIGNAL47_API bool SabotageNow(bool bOn,int32 Night,double Hour,bool bAtSaro);
+ // TOM-1127-22 review: night 16 is also the big night's round 2 (BigFixedNight(2)): from SabBigBefore before its planned hour to
+ // SabBigAfter after it the hand waits (ClockHour 0 to 24; BigHour of the night, over 24 after midnight). From 04:00 the cap holds.
+ constexpr double SabBigBefore=.25,SabBigAfter=100./60.;
+ SIGNAL47_API bool SabHeldForBig(int32 Night,int32 BigNight,double BigHour,double ClockHour);
  // TONIGHT/NOW's row on night 16 (empty: none), NightHour as FS47Happenings::NightHour: from 18:00 until it has come.
  SIGNAL47_API FString SabotageRow(bool bOn,int32 Night,double NightHour,bool bCame);
  SIGNAL47_API const TCHAR* SabotageSlip();

@@ -150,6 +150,13 @@ bool S47SpineWeek1::SabotageNow(bool bOn,int32 Night,double Hour,bool bAtSaro)
  if(Hour>=SabFrom)return bAtSaro;
  return Hour<5.&&(bAtSaro||Hour>=SabAnyway);
 }
+bool S47SpineWeek1::SabHeldForBig(int32 Night,int32 BigNight,double BigHour,double ClockHour)
+{
+ if(Night!=SabNight||BigNight!=Night||!FMath::IsFinite(BigHour))return false;
+ const double H=ClockHour<8.?ClockHour+24.:ClockHour;
+ if(H>=24.+SabAnyway)return false; // the 04:00 cap
+ return H>=BigHour-SabBigBefore&&H<BigHour+SabBigAfter;
+}
 FString S47SpineWeek1::SabotageRow(bool bOn,int32 Night,double NightHour,bool bCame)
 {
  if(!bOn||Night!=SabNight||bCame||NightHour<18.||NightHour>=29.)return FString();
@@ -282,6 +289,8 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
   }
   Check(bSafe&&!FS47Rhythm::IsNearContact(FName(TEXT("carcass")))&&FS47Rhythm::IsNearContact(FName(TEXT("field_visit"))),
    TEXT("no row is near contact (none before night 5 or 22:00), and none falls on a week's case or a big night"));
+  // (Night 16's lead is no row here: it is the sabotage (FS47Attention), on the big night's round 2 night by design, kept off that
+  // round's hour by SabHeldForBig below.)
   Check(FromDayWaived(true,TEXT("carcass"),8)&&!FromDayWaived(false,TEXT("carcass"),8)&&!FromDayWaived(true,TEXT("carcass"),9)&&!FromDayWaived(true,TEXT("windmill_knock"),2)&&!FromDayWaived(true,TEXT("landing"),8),
    TEXT("the dead cow's from_day 22 is waived on night 8 only, and only with Weeks24"));
   const double Dawn8=7*86400.+30*3600.;
@@ -296,6 +305,9 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
   Check(SabotageNow(true,16,23.5,true)&&!SabotageNow(true,16,23.4,true)&&!SabotageNow(true,16,23.6,false)&&!SabotageNow(true,16,2.,false)&&SabotageNow(true,16,2.,true)
    &&SabotageNow(true,16,4.,false)&&!SabotageNow(true,16,5.,true)&&!SabotageNow(false,16,23.6,true)&&!SabotageNow(true,15,23.6,true)&&!SabotageNow(true,17,1.,true),
    TEXT("night 16's sabotage comes from 23:30 when the player is at SARO, from 04:00 anyway, never before 23:30 or on another night"));
+  Check(SabHeldForBig(16,16,26.5,2.25)&&SabHeldForBig(16,16,26.5,3.9)&&!SabHeldForBig(16,16,26.5,2.2)&&!SabHeldForBig(16,16,26.5,0.)&&!SabHeldForBig(16,16,26.5,23.9)
+   &&!SabHeldForBig(16,16,27.6,4.)&&!SabHeldForBig(15,15,26.5,2.5)&&!SabHeldForBig(16,25,26.5,2.5)&&!SabHeldForBig(16,16,26.5,4.5),
+   TEXT("night 16 is also the big night's round 2: the sabotage keeps from 15 minutes before its hour to 100 after, the 04:00 cap holding"));
   Check(SabotageRow(true,16,18.,false).StartsWith(TEXT("SARO OPS"))&&SabotageRow(true,16,17.9,false).IsEmpty()&&SabotageRow(true,16,22.,true).IsEmpty()&&SabotageRow(false,16,22.,false).IsEmpty()
    &&SabotageRow(true,15,22.,false).IsEmpty()&&SabotageRow(true,16,29.,false).IsEmpty(),TEXT("its row from 18:00 until it has come; switched off none"));
  }

@@ -668,15 +668,25 @@ void FS47Attention::StepSabotage(double Dt,double Hour,int32 Night,int32 Day)
  StepSpineSlip(Hour,Night); // TOM-1127-22
  // TOM-1127-22 (s47.spine.Weeks24, S47SpineWeek1.h): night 16 a hand comes whatever the number says: at SARO from 23:30, anyway from 04:00.
  const bool bSpine=Day>=FirstDay&&SabNight!=Night&&Sab==ESab::None&&!S47AlienAgenda::CrewAway(Night)&&S47SpineWeek1::SabotageNow(S47SpineWeek1::WeeksOn(),Night,Hour,AtSaro());
+ // TOM-1127-22 review: round 2 of the big night is tonight too: off its hour (S47SpineWeek1::SabHeldForBig), and never over Dale's voice.
+ if(bSpine)
+ {
+  const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+  const FS47Happenings* Hap=Fs?Fs->Happenings.Get():nullptr;
+  if(Hap&&(Hap->SpineSabHeld(Night,Hour)||Hap->SpineVoicesBusy())){SabWait=0;return;}
+ }
  if(!bSpine&&(Value<SabotageAt+S47WeekCurve::HorrorLift(Night)||Day<FirstDay||SabNight==Night||Sab!=ESab::None||!SabotageHours(Hour)||S47AlienAgenda::CrewAway(Night))){SabWait=0;return;} // (ALIEN-AGENDA-20261124: no hand once the crew has gone)
  FString Why;
  if(FS47ScriptPlayer::BigEvent(M,Why))return;
  if((SabWait+=Dt)<SabotageDelay)return;
  SabWait=0;
- if(DoSabotage(false))
+ // TOM-1127-22 review: with nobody at SARO (from 04:00) only the relay: the slip's "equipment" and the alarm fit it, and it is no harsher
+ // than what the player would have met at the station.
+ const bool bHere=AtSaro();
+ if(DoSabotage(false,bSpine&&!bHere?ESab::Relay:ESab::None))
  {
   SabNight=Night;
-  if(bSpine){Spine16=AtSaro()?0:1;UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, the night's lead%s"),Night,Spine16?TEXT(", nobody at SARO"):TEXT(""));}
+  if(bSpine){Spine16=bHere?0:1;UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, the night's lead%s"),Night,Spine16?TEXT(", nobody at SARO"):TEXT(""));}
  }
 }
 // TOM-1127-22: night 16's row, and the slip the morning after a sabotage that came to an empty station (read at SARO, nobody talking).
@@ -688,7 +698,10 @@ void FS47Attention::StepSpineSlip(double Hour,int32 Night)
 {
  if(Spine16!=1||Night!=S47SpineWeek1::SabNight+1||Hour<S47SpineWeek1::SlipHour||Hour>=20.||!S47SpineWeek1::WeeksOn())return;
  if(!M->UI||M->ModalOpen()||!AtSaro()||!FS47FieldRadio::InSaroBuilding(M))return;
+ const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+ if(Fs&&Fs->Happenings&&Fs->Happenings->SpineVoicesBusy())return;
  if(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing()))return;
+ if(!M->UI->ToastsQuiet())return; // (review: read only when it is really put up)
  Spine16=2;
  M->UI->Toast(S47SpineWeek1::SabotageSlip(),11);
  UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the slip about the sabotage nobody heard read"),S47SpineWeek1::SabNight);

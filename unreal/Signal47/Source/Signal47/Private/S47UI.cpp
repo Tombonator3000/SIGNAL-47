@@ -338,6 +338,12 @@ void US47UI::Toast(const FString& Text, float Secs, TFunction<double()> Clock)
 	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->Toast(Text, Secs, MoveTemp(Clock));
 }
 
+bool US47UI::ToastsQuiet() const
+{
+	const SS47Hud* H = Hud ? Hud->HudWidget() : nullptr;
+	return H && ToastHoldLeft <= 0. && H->ToastsQuiet();
+}
+
 void US47UI::Alert(const FString& Text, float Secs)
 {
 	S47PlayLog::Note(US47Main::Get(this), TEXT("ALERT"), Text); // PLAYLOG-20261115
