@@ -22,7 +22,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 
 ## Flettet 1. desember etter d234, ikke pakket
 
-Arbeidsgrenen står på `66cac146d`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 898 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
+Arbeidsgrenen står på `56daaab17`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 898 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
 
 - **Ekte sted for Hivens hendelser** (`d089574e8`, `s47.hive.RealPlaces`) og **jobbsignalet kan være en lekkasje** (`s47.hive.JobLeak`): uke 2 og senere, 35 %, aldri natt 13, 16, 25 eller ukesaken.
 - **Arrayvendingen natt 1** (`s47.array.TurnLightShow`): lyset på himmelen venter i høyst 120 s til spilleren kan se det, kameraet snur seg mot det, og stigningen varer dobbelt så lenge.
@@ -36,6 +36,8 @@ Arbeidsgrenen står på `66cac146d`. Hver fletting har full gate PASS (bygg, sel
 - **Håndkontroll overalt** (`40042bfff`, `s47.input.PadAll`): radio, instrumenter, skyvere og saksbrett med håndkontroll; LB alene åpner notatboka når den slippes.
 - **SARO sett fra veien og i menyen** (`66cac146d`, `s47.look.SaroFar`, `s47.look.SaroNearXZ`): menyen bruker tittelkameraet, vegghuden står på i saro, og glødkort og opplyst vindu vises fra 260 m til 2 km, også fra veiområdet. Nær-avstanden regnes nå også nord-sør.
 - **Småfeil** (`66cac146d`): romvesenenes dørregler gjelder også toalett- og kontorterskelen (`s47.alien.DoorThresholds`). Skript for å bygge Rift-effekten og hund/coyote på nytt (`fix-rift-glints.sh`, `fix-animal-rigs.sh`).
+- **Naturen** (`56daaab17`, `s47.look.Nature`, live justering `s47.nature.Set`): sju runder mot New Mexico-referanser. Lagdelte åser, skarpere fjellkjede med kløfter, mesaklippe, varm-grå til blåfiolett dis mot de fjerne fjellene, mørke silhuetter i skumringen (automatisk kontroll mot «snøfjell»), okersand på SARO-tunet, tørrere creosote. Skråningsplanter (`s47.look.SlopePlants`): 316 885 egne einer og busker i skråningene, uten kollisjon. Bilder i `~/scratch-bm/nature-20261201/rounds/r7`. GPU omtrent som før (+0,6 ms for plantene om dagen).
+- **Rift-effekten** (`7f37b378a`): `NS_S47_Rift` bygget på nytt uten den ugyldige Glints-emitteren; hund- og coyoteriggen importert på nytt med bakt armatur (`0ce4fa386`, /Game/Free er utenfor Git). Ikke sett i spill.
 
 ## Installert 1. desember kl. 09:53 (d234), versjon 0.9.234
 
