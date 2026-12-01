@@ -208,7 +208,10 @@ void FS47TripoCreature::ApplyPale(const FS47PalePose& Pose)
   if(!ClipMotion)ClipMotion=MakeShared<FS47ClipMotion>();
   if(bOnProcedural){bOnProcedural=false;PaleMotion.Reset();ClipMotion->FadeFromShown(C);}
   // A body with a run of its own goes at this mode's pace (under 2 m/s) on its walk: its run was made for 6 m/s.
+  // PLAY-1126-14 (s47.invasion.Anim2): it asks for its run, and FS47ClipMotion wears it only when the root goes fast enough for it
+  // (INVASION's chase); slower it stays on its walk as before.
   FS47ClipPose Clip;Clip.Clock=Pose.Clock;Clip.HeadYaw=Pose.HeadYaw;Clip.Act=Pose.Act;Clip.Stand=Pose.Stand;
+  if(bRunClip&&S47InvasionAnim2::On()){Clip.Move=ES47Clip::Run;Clip.bRunWhenFast=true;}
   PlayClips(Clip);
   if(Contacts.bValid)return;
  }
@@ -223,6 +226,44 @@ void FS47TripoCreature::ApplyPale(const FS47PalePose& Pose)
  if(!Contacts.bValid)Apply(Pose.bVisible,Pose.HeadYaw,Pose.LegacyGait,Pose.LegacyPhase,Pose.Clock,
   Pose.Mode==ES47PaleMotion::Grab,Pose.Mode==ES47PaleMotion::Listen);
  if(Pose.bVisible)StepProcFade(Pose.Clock);
+}
+
+bool FS47TripoCreature::Crumple(const TArray<FTransform>& Base, double Knees, double Fold)
+{
+ UPoseableMeshComponent* C=Mesh.Get();
+ if(!C||Base.Num()!=Parents.Num()||C->BoneSpaceTransforms.Num()!=Base.Num())return false;
+ const auto Bone=[this](const TCHAR* N){return Names.IndexOfByKey(FName(N));};
+ const int32 Pelvis=Bone(TEXT("pelvis")),Spine1=Bone(TEXT("spine_01")),Spine3=Bone(TEXT("spine_03")),Neck=Bone(TEXT("neck_01"));
+ const int32 Thigh[2]={Bone(TEXT("thigh_l")),Bone(TEXT("thigh_r"))},Calf[2]={Bone(TEXT("calf_l")),Bone(TEXT("calf_r"))},Foot[2]={Bone(TEXT("foot_l")),Bone(TEXT("foot_r"))};
+ for(const int32 Needed:{Pelvis,Spine1,Thigh[0],Thigh[1],Calf[0],Calf[1],Foot[0],Foot[1]})if(Needed<0)return false;
+ // Component space (parents come before their children in the reference skeleton). The body faces +Y, up is +Z: a turn about +X
+ // by a positive angle swings a bone hanging down forward, and one standing up backward.
+ TArray<FTransform> P=Base;
+ for(int32 I=0;I<P.Num();++I)if(Parents[I]>=0)P[I]=Base[I]*P[Parents[I]];
+ const auto Below=[this](int32 I,int32 A){for(int32 K=I;K>=0;K=Parents[K])if(K==A)return true;return false;};
+ double Ground=TNumericLimits<double>::Max();
+ for(int32 I=0;I<P.Num();++I)if(Below(I,Foot[0])||Below(I,Foot[1]))Ground=FMath::Min(Ground,P[I].GetLocation().Z);
+ const auto Turn=[&](int32 A,double Degrees)
+ {
+  if(A<0||FMath::Abs(Degrees)<1e-3)return;
+  const FQuat Q(FVector::XAxisVector,FMath::DegreesToRadians(Degrees));
+  const FVector Pivot=P[A].GetLocation();
+  for(int32 I=0;I<P.Num();++I)if(Below(I,A)){P[I].SetLocation(Pivot+Q.RotateVector(P[I].GetLocation()-Pivot));P[I].SetRotation((Q*P[I].GetRotation()).GetNormalized());}
+ };
+ const double K=FMath::Clamp(Knees,0.,1.),F=FMath::Clamp(Fold,0.,1.15);
+ // the knees: the thighs forward, the shins back under them (it sits down onto its heels), the feet pointed back along the ground
+ for(int32 S=0;S<2;++S){Turn(Thigh[S],(S?74.:80.)*K);Turn(Calf[S],-(S?160.:168.)*K);Turn(Foot[S],-85.*K);}
+ // the torso over them, most of it low in the back, the head hanging
+ Turn(Spine1,-48.*F);Turn(Spine3,-30.*F);Turn(Neck,-24.*F);
+ // lowered (or raised) so that the lowest bone is where its feet stood
+ double Low=TNumericLimits<double>::Max();
+ for(int32 I=0;I<P.Num();++I)if(Below(I,Pelvis))Low=FMath::Min(Low,P[I].GetLocation().Z);
+ if(Ground<TNumericLimits<double>::Max()&&Low<TNumericLimits<double>::Max())
+  for(int32 I=0;I<P.Num();++I)if(Below(I,Pelvis))P[I].AddToTranslation(FVector(0,0,Ground-Low));
+ // back to bone space
+ for(int32 I=0;I<P.Num();++I)C->BoneSpaceTransforms[I]=Parents[I]>=0?P[I].GetRelativeTransform(P[Parents[I]]):P[I];
+ C->MarkRefreshTransformDirty();C->RefreshBoneTransforms();
+ return true;
 }
 
 void FS47TripoCreature::BeginProcFade(double Clock)

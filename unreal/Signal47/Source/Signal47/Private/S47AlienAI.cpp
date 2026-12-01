@@ -333,6 +333,31 @@ S47AlienAI::FCollapse S47AlienAI::AfterClipAt(double T, double ClipSeconds)
  return C;
 }
 
+S47AlienAI::FCollapse S47AlienAI::CrumpleAt(double T, double Side)
+{
+ using namespace S47AlienAILocal;
+ FCollapse C;
+ T = FMath::Max(0., T);
+ const double Sd = Side < 0 ? -1. : 1.;
+ C.Bend = Smooth(FMath::Min(1., T / CrumpleKneesSeconds));
+ // the torso starts over as the knees are half gone, slow off the hips and fast at the end (its weight)
+ const double F = FMath::Clamp((T - .5 * CrumpleKneesSeconds) / (CrumpleSeconds - .5 * CrumpleKneesSeconds), 0., 1.);
+ C.Fold = F * F;
+ C.Roll = Sd * 9. * C.Fold;
+ if (T < CrumpleSeconds) return C;
+ const double After = T - CrumpleSeconds;
+ C.bDown = true; C.Bend = 1;
+ // one small give as it settles, then still
+ C.Fold = 1. - .06 * FMath::Exp(-After * 9.) * FMath::Sin(After * 22.);
+ C.Roll = Sd * 9.;
+ if (After < LieSeconds) { C.bLying = true; return C; }
+ const double Fd = (After - LieSeconds) / FadeSeconds;
+ C.Thin = FMath::Max(0., 1. - Fd * Fd);
+ C.Sink = .3 * FMath::Min(1., Fd);
+ C.bGone = Fd >= 1.;
+ return C;
+}
+
 double S47AlienAI::DeathSeconds(double ClipSeconds) { return (ClipSeconds > 0 ? FMath::Max(.2, ClipSeconds) : KneelSeconds + OverSeconds) + LieSeconds + FadeSeconds; }
 
 // ---------------- INVASION-R2: the Cosmic one's end, the figures' motion ----------------
@@ -543,6 +568,17 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
    TEXT("the small Roswell and the Tall One fall by their own clip; the Pale One (no fall clip) collapses in code"));
   const FCollapse Knees = CollapseAt(EKind::Pale, KneelSeconds * .9, 1), Over = CollapseAt(EKind::Pale, KneelSeconds + OverSeconds + .3, 1);
   Check(Knees.Sink > .1 && Knees.Pitch < 12. && !Knees.bDown && Over.bDown && Over.Pitch > 75. && Over.Thin == 1., TEXT("the collapse: the knees go first, then it goes over and lies whole"));
+  // PLAY-1126-14: the crumple (s47.invasion.Anim2): knees before torso, down in 0.6 s, the root never tipped, lies whole, then goes
+  bool bCrumple = true, bEnds = false;
+  for (double T = 0; T <= CrumpleSeconds + LieSeconds + FadeSeconds + .1; T += 1. / 60.)
+  {
+   const FCollapse Cr = CrumpleAt(T, -1);
+   bCrumple &= Cr.Pitch == 0. && FMath::Abs(Cr.Roll) <= 9.01 && (Cr.bLying ? Cr.Thin == 1. : true) && (T < CrumpleSeconds) == !Cr.bDown;
+   bEnds |= Cr.bGone;
+  }
+  const FCollapse Early = CrumpleAt(.5 * CrumpleKneesSeconds, 1), Down = CrumpleAt(CrumpleSeconds + .05, 1);
+  Check(bCrumple && bEnds && Early.Bend > .4 && Early.Fold < .01 && Down.bDown && Down.Fold > .9 && Down.Bend == 1.,
+   TEXT("the crumple: the knees go first, then the torso folds over them, down in 0.6 s with the root never tipped; it lies whole and only then thins away"));
  }
  // Freeform never touches, whatever it is and however near the player comes
  {

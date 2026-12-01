@@ -13,6 +13,12 @@ struct FS47PaleContacts;
 // are the Tall One's, Angry and Frustrated the Pale One's, Afraid the small one's. Num: none.
 enum class ES47Clip : uint8 { Idle, Walk, Climb, JumpDown, Angry, Frustrated, Sneak, Listen, Run, Fall, Afraid, Observe, LookAround, Relax, Shh, Sit, Jump, Freeze, Num };
 
+// PLAY-1126-14 (INVASION-ANIM2, 1 Dec 2026): s47.invasion.Anim2 (default 1). 1: a clip a body does not have is asked for by its
+// package first (no load of an asset that is not there), and a missing clip falls back to the nearest one the body has (FS47ClipBank::
+// Nearest, one line in the log per body and clip); a body with a run of its own wears it in a fast chase (shorter steps below its
+// clip's speed); INVASION's figures die by their own fall clip where they have one, else crumple (S47AlienAI::CrumpleAt). 0: as before.
+namespace S47InvasionAnim2 { SIGNAL47_API bool On(); }
+
 // ROSWELL-SNEAK-20261106-09 (S47SneakFear, from FS47RoswellMotion): how a body afraid wears its sneak and its standing clip. All
 // as given here (Weight 0, Stride 1) is the clips as they are, as for every body but a shy small one in Freeform.
 struct FS47ClipFear
@@ -40,6 +46,9 @@ struct FS47ClipPose
  // Plays over either.
  ES47Clip Act=ES47Clip::Num;
  FS47ClipFear Fear;
+ // PLAY-1126-14 (s47.invasion.Anim2, FS47TripoCreature::ApplyPale): a Move of Run is worn only while the root goes fast enough for it,
+ // with shorter steps below its clip's speed, else the walk. Other owners (the small one, the figures) choose their gait themselves.
+ bool bRunWhenFast=false;
 };
 
 // A body's clips, shared by every creature wearing that mesh, read out frame by frame as they are first needed so that
@@ -58,6 +67,10 @@ public:
  double Seconds(ES47Clip Clip) const;
  // What this bank stands in when nothing else is asked.
  ES47Clip Standing() const { return Has(ES47Clip::Idle)?ES47Clip::Idle:ES47Clip::Listen; }
+ // PLAY-1126-14 (s47.invasion.Anim2): Clip if this bank has it, else the nearest it has (a run or a sneak: its walk; a listen, a
+ // watch, a freeze: what it stands in; frustrated: angry), else Num (an act it has nothing like: none). Logs once
+ // per bank and clip when it stands in for another.
+ ES47Clip Nearest(ES47Clip Clip) const;
  // Local transforms of all bones.
  void Sample(ES47Clip Clip,double Time,TArray<FTransform>& Out);
  // The clip's own travel over its length in component space: the root's speed that fits it is this over Seconds.
@@ -78,6 +91,8 @@ public:
  bool bMendLoops=false;
  static bool LoopFixOn();
 private:
+ FString Prefix;
+ mutable TBitArray<> SaidNearest;
  struct FRow { FQuat4f Q; FVector3f T; };
  struct FClip
  {
@@ -136,6 +151,9 @@ private:
  ES47Clip Now=ES47Clip::Num;
  bool bInit=false,bActDone=false;
  double ClipTime=0,GaitU=0,FadeLeft=0,LastClock=0,LookYaw=0,LookPitch=0,LookWeight=1,LookTilt=0,StillFor=1;
+ // PLAY-1126-14 (s47.invasion.Anim2): the root's speed, eased (cm/s), and whether a run asked for is worn (else its walk)
+ double SpeedShown=0;
+ bool bRunWorn=false;
  // ROSWELL-SNEAK-20261106-09: how afraid it is shown now (eased towards FS47ClipFear::Weight).
  double FearShown=0;
  FVector LastRoot=FVector::ZeroVector;

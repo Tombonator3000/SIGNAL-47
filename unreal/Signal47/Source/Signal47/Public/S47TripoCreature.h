@@ -73,6 +73,10 @@ struct FS47TripoCreature
  // A procedural motion takes over from a clip: from the pose it was in. Call the step after it has written its pose.
  void BeginProcFade(double Clock);
  void StepProcFade(double Clock);
+ // PLAY-1126-14 (s47.invasion.Anim2, S47AlienAI::CrumpleAt): from Base (the bone-space pose it stood in when struck), the knees bend
+ // by Knees (0 .. 1: to a kneel) and the torso folds over them by Fold (0 .. 1), lowered so that its lowest bone keeps to its feet's
+ // ground. False (nothing written) on a body without the legs and spine it needs.
+ bool Crumple(const TArray<FTransform>& Base, double Knees, double Fold);
  bool Build(AS47Web* W, USceneComponent* Parent, const FString& Name,
   const TCHAR* AssetPath = TEXT("/Game/Licensed/TripoNPC/Animated/SK_Tripo_Pale.SK_Tripo_Pale"));
  void Apply(bool bShow, double HeadTurn, double Gait, double Phase, double Clock, bool bGrab, bool bListen);
