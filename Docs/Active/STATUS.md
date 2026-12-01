@@ -1,10 +1,20 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 29. november 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 1. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Flettet natt til 1. desember, ikke pakket
+
+Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `f04935f71`. Alle grenene gikk gjennom flettegaten med bygg, selvtest (8 774 sjekker), mottakerprøve, bevis og regresjon. Ingenting er pakket, installert eller spilt av Tom; Tom sa nei til pakking 30. nov kveld. Alle endringer ligger bak brytere med standard 1, unntatt `s47.horror.Presence` (0, se under).
+
+- **Mer skrekk, foto og sniking** (`f65f4220b`, analysen i [SKREKK_FREKVENS](../Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md)): lengre trekkevindu og erstatning blant det som kan skje der spilleren er, oppmerksomhetsgulv fra natt 5, færre rolige netter, kortere stillhet i uke 1, J–N unna de store nettene; usett og nær gir bedre fotokarakter, lav og mørk tåler 2 s blikk, blits nær gir CLOSE, andre blikk én gang per natt, Cairn-mannen nærmere, viltkameraet gir Dale en linje. Doblet nærvær ga glimt ved SARO hver natt 3–7 og er derfor av som standard.
+- **Kameraøyeblikk** (`fe0ee36fe`, TOM-1127-21) ved arrayvending, første figur og titting ved vindu; **vindusforvarsel** (`0778c5a7f`, FELT-WEEK1 7); **bilde eller skisse på Knowledge-arket** og småfeil fra 27. nov (`0778c5a7f`).
+- **Historie og spenning** (`75634710f`): Reyes-funn teller hos Ward, tre MERIDIAN-emner; spenningsregissøren skive 5, 7 og 8 (utløsere ved spilleren, finalen natt 30, F10-panel).
+- **Tekst** (`89e27fdaf`, `f04935f71`): ingen gjentatte «Noted for the case board», viktige meldinger spres, oppgavelappen sier sted og tid først, F10 sjekker utviklerkjøring før flytting.
+- **Ingen YouTube-lyd** (`b5bd9c4a7`, `s47.audio.NoYtAll`): ni banklyder byttet. De gamle WAV-ene ligger fortsatt i `Content/Audio/Raw` og må ut av stagingen før en pakke deles.
 
 ## Installert 29. november kl. 18:48 (d233), versjon 0.9.233
 
