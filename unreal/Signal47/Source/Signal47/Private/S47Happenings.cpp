@@ -3324,7 +3324,15 @@ int32 FS47Happenings::SpineBigNight() const
 const S47SpineWeek1::FRow* FS47Happenings::SpineRowOf(int32 Night) const
 {
  if(!S47Tension::NightSpineOn()||Night==6||Night==7)return nullptr;
- return S47SpineWeek1::Scheduled(Night,SpineBigNight(),S47SpineWeek1::On(),S47SpineWeek1::WeeksOn());
+ const S47SpineWeek1::FRow* R=S47SpineWeek1::Scheduled(Night,SpineBigNight(),S47SpineWeek1::On(),S47SpineWeek1::WeeksOn());
+ // TOM-1127-22 (slice 2 rest): a Weeks24 row never on a big night's night (planned now, or one that came on it)
+ if(R&&!R->bWeek1b)
+ {
+  int32 Came=BigNight==Night?Night:0;
+  for(const FBigPast& Was:BigPast)if(Was.Night==Night)Came=Night;
+  if(S47SpineWeek1::BigHolds(Night,BigPlan().Night,Came))return nullptr;
+ }
+ return R;
 }
 const TCHAR* FS47Happenings::SpineLeadOf(int32 Night) const
 {

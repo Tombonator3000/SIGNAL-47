@@ -66,7 +66,7 @@ namespace S47SpineWeek1
  SIGNAL47_API FLead Lead(int32 Night,int32 BigNight);
 
  // ---- the spine's own rows through FS47Happenings (TOM-1127-22: slice 1's night 2 and slice 2) ----
- // Night 2 when the first big night is planned for night 3 (s47.spine.Week1b), and nights 8 and 22 (s47.spine.Weeks24, 1; 0 = as
+ // Night 2 when the first big night is planned for night 3 (s47.spine.Week1b), and nights 8, 10, 14, 19, 21 and 22 (s47.spine.Weeks24, 1; 0 = as
  // before): an existing happening scheduled for its night as nights 6 and 7 are (FS47Happenings::SpineLead: forced into the plan, due
  // From to Until, never handed away, the rhythm asked as the floor asks it), at its place, waiting there for the player (it starts only
  // when the player comes, or lies there until dawn), a written row on TONIGHT/NOW pointing at it, and a miss: by the dawn ending the night
@@ -90,6 +90,10 @@ namespace S47SpineWeek1
  SIGNAL47_API const FRow* RowOf(int32 Night);
  // Scheduled: the night's row, its switch on, and night 2's only when the first big night is planned for night 3.
  SIGNAL47_API const FRow* Scheduled(int32 Night,int32 BigNight,bool bWeek1b,bool bWeeks24);
+ // TOM-1127-22 (slice 2 rest): a Weeks24 row gives way to a big night: none on the night a round is planned for (PlannedBig, its
+ // FS47Happenings::BigPlan) or came on (CameOn; 0: none). Tom's fixed nights (13, 16, 25) hold no row; with the old windows a round
+ // may come on 14 or 19, and then that night is the big night's alone.
+ SIGNAL47_API bool BigHolds(int32 Night,int32 PlannedBig,int32 CameOn);
  // director.json's from_day does not hold back a scheduled row's own happening on its night (carcass is from day 22, its row night 8).
  SIGNAL47_API bool FromDayWaived(bool bWeeks24,const FString& Id,int32 Night);
  SIGNAL47_API FString RowText(const FRow& R,const FString& Title);
