@@ -2466,3 +2466,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 1. desember 06:50 Claude: flettet TOM-1127-22 nettene 10 (banking i gruva), 14 (lampe i linjehytta), 19 (hundene ved Alderete), 21 (verkstedporten på Caliche Gas) (`add911c01`, `s47.spine.Weeks24`); rader viker for store netter og oppdrag på samme sted, og «missed» bokføres bare når hendelsen kunne starte. Natt 25 har bevisst ingen rad (store natt runde 3). Full gate PASS, selvtest 8811. Ikke pakket.
 
 1. desember 07:35 Claude: flettet Wards varierte nattloggsvar (`f87957e40`, under `s47.text.Manus1`) og sniking i scenarioene J, L, N, H og fôrbutikkens Pale One (`6489d7380`, `s47.scen.Sneak`; sansefaktor fra delt SightReach/StepReach, AI-kontrakten holder). Full gate PASS, selvtest 8822. Ikke pakket.
+
+1. desember 08:05 Claude: integrasjonslesning av alle nattens 18 flettinger fant seks samspillsfeil; rettet i `471318937` (natt 16 ved hvile, besøk over hevet gulv, natt 4-rad, PlaceWaits lagres, WindowWarn under Glance, SecondLook under nattrad/finale). Full gate PASS, selvtest 8824. Ikke pakket.
