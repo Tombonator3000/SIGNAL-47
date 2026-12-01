@@ -6,6 +6,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UTexture;
 
 // NATURE-20261201 (Tom 1 Dec: «Fix all this and don't give up»; his mood pictures RealBiomes' Desert Cliffs, which we do not buy):
 // one palette for the range, the mesas and the plain, shadow on the range and the mesas without any on the ground the player walks,
@@ -37,6 +38,9 @@ namespace S47Nature
 	float SaroOchre();
 	/** The plain's creosote colour (S47Flora, per copy, linear) is multiplied by this (1,1,1 while off): its fresh green toward a dry olive grey. */
 	FVector BushTint();
+	/** Round 8: the creosote's dusty olive-grey atlas (/Game/Nature/T_Nature_CreosoteDusty, Tools/nature/make_creosote_dusty.py) for its
+	 *  MID's Map while on; null while off or not imported (the creosote's own atlas then). */
+	UTexture* CreosoteMap();
 	/** Changes when BushTint does (S47Flora makes its cells again). */
 	uint32 BushStamp();
 	/** Changes whenever anything GroundGain reads changes, so the tint is written again. */

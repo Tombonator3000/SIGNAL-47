@@ -6,12 +6,14 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "UObject/StrongObjectPtr.h"
@@ -32,13 +34,14 @@ namespace S47NatureLocal
 	const TCHAR* const RangePath = TEXT("/Game/Nature/M_S47_NatureRange.M_S47_NatureRange");
 	const TCHAR* const MesaPath = TEXT("/Game/Nature/M_S47_NatureMesa.M_S47_NatureMesa");
 	const TCHAR* const MeshPath = TEXT("/Game/Nature/SM_S47_NatureRange.SM_S47_NatureRange");
-	// The built-in values: rounds 1-6 of NATURE-20261201, tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
+	const TCHAR* const CreosotePath = TEXT("/Game/Nature/T_Nature_CreosoteDusty.T_Nature_CreosoteDusty");
+	// The built-in values: rounds 1-8 of NATURE-20261201 (round 8: the creosote's dusty atlas takes a near neutral BushTint, the dusk's fill and plain lifted), tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
 	const TCHAR* const Defaults = TEXT("NColSat=.5;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
 		TEXT("NCavity=.9;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=2;NShadeWarm=.95,.78,.65;NShadeWarmK=.5;")
-		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;NBandK=.65;NBandM=22;M:NBandK=0;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
+		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;NBandK=.95;NBandM=22;M:NBandK=0;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
 		TEXT("R:NSoilTint=1.75,1.25,1.0;R:NRockTint=1.45,1.42,1.4;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
-		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=0;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.1,.85,2.2;")
-		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;FillK=0;FillFogK=22");
+		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-.8;PlainDuskTint=1.3,.95,.62;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.7,1.25,1.6;")
+		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;HazeNight=.1;FillK=0;FillFogK=40");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
@@ -49,7 +52,7 @@ namespace S47NatureLocal
 		TMap<FName, FValue> Values;
 		TArray<TPair<FName, FValue>> Toned[2];   // what Tone writes on the range's (0) and the mesas' (1) MID, the target's own over the shared
 		TSet<FName> Owned[2];                    // all Tone writes there, so Copy leaves those alone
-		FLinearColor PlainGain = FLinearColor::White, PlainCrust = FLinearColor::White, YardGain = FLinearColor::White, BushTint = FLinearColor::White;
+		FLinearColor PlainGain = FLinearColor::White, PlainCrust = FLinearColor::White, YardGain = FLinearColor::White, BushTint = FLinearColor::White, PlainDuskTint = FLinearColor::White;
 		float PlainDusk = 0, SaroOchre = 1;
 	};
 	struct FState
@@ -161,7 +164,7 @@ namespace S47NatureLocal
 			for (const auto& Pair : Mine)
 			{
 				const FString Key = Pair.Key.ToString();
-				if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
+				if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeNight")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
 				P.Toned[T].Emplace(Pair.Key, Pair.Value);
 				P.Owned[T].Add(Pair.Key);
 			}
@@ -174,6 +177,7 @@ namespace S47NatureLocal
 		P.YardGain = Vec(TEXT("YardGain"), FLinearColor::White);
 		P.BushTint = Vec(TEXT("BushTint"), FLinearColor::White);
 		P.PlainDusk = Sca(TEXT("PlainDusk"), 0.f);
+		P.PlainDuskTint = Vec(TEXT("PlainDuskTint"), FLinearColor::White);
 		P.SaroOchre = Sca(TEXT("SaroOchre"), 1.f);
 		UE_LOG(LogS47Nature, Display, TEXT("S47: nature: %d values (s47.nature.Set '%s')"), P.Values.Num(), *Raw);
 		return P;
@@ -310,7 +314,10 @@ namespace S47NatureLocal
 		const float DayE = Scalar(P, TEXT("FillDayE"), 4.f), NightE = Scalar(P, TEXT("FillNightE"), .1f);
 		const float Dusk = FMath::Clamp((DayE - S.SunE) / FMath::Max(DayE * .75f, .01f), 0.f, 1.f) * FMath::Clamp((S.SunE - NightE) / FMath::Max(NightE * 4.f, .01f), 0.f, 1.f);
 		// (round 5: at dusk the far ranges stand in the afterglow's air, lighter than the land: HazeDusk more of it then)
-		const FLinearColor Air = S.FogLight * Tint * Gain * (1.f + Scalar(P, TEXT("HazeDusk"), 0.f) * Dusk);
+		// (round 9: at night, under the moon, the fog's inscattering stays near its dusk level and the far ranges stood in a blue glow over
+		// the old look's black silhouettes at 21:00: only HazeNight of it once the strongest light is under NightE)
+		const float Lit = FMath::Clamp((S.SunE - NightE) / FMath::Max(NightE * 2.f, .01f), 0.f, 1.f);
+		const FLinearColor Air = S.FogLight * Tint * Gain * (1.f + Scalar(P, TEXT("HazeDusk"), 0.f) * Dusk) * FMath::Lerp(Scalar(P, TEXT("HazeNight"), 1.f), 1.f, Lit);
 		SetV(To, TEXT("NHazeLight"), FLinearColor(Air.R, Air.G, Air.B, 0.f));
 		// and the sky's fill on the land itself: a share of the same light, white, on the land's own colour
 		const float FillK = Scalar(P, Target == 1 ? TEXT("FillK@R") : TEXT("FillK@M"), Scalar(P, TEXT("FillK"), .1f));
@@ -386,8 +393,11 @@ FLinearColor S47Nature::GroundGain(float Day)
 	const S47NatureLocal::FParsed& P = S47NatureLocal::Parse();
 	// dusk: the plain dimmed most half way between day and night (Day .5), as the sky goes, not the night's own level
 	const float Dusk = P.PlainDusk * 4.f * Day * (1.f - Day);
-	// (negative: the dusk's ground lifted, as the sky still lights it)
-	return FMath::Lerp(FLinearColor::White, P.PlainGain, Day) * (1.f - FMath::Clamp(Dusk, -2.f, .9f));
+	// (negative: the dusk's ground lifted, as the sky still lights it; round 9: the lift in the afterglow's warm, PlainDuskTint, so a lifted
+	// plain under the violet sky reads as warm earth and not as snow)
+	const float D = FMath::Clamp(Dusk, -2.f, .9f);
+	const FLinearColor Lift = D < 0.f ? FLinearColor::White + P.PlainDuskTint * -D : FLinearColor::White * (1.f - D);
+	return FMath::Lerp(FLinearColor::White, P.PlainGain, Day) * Lift;
 }
 
 FLinearColor S47Nature::YardGain(float Day)
@@ -417,6 +427,24 @@ FVector S47Nature::BushTint()
 	if (!On()) return FVector::OneVector;
 	const FLinearColor C = S47NatureLocal::Parse().BushTint;
 	return FVector(C.R, C.G, C.B);
+}
+
+UTexture* S47Nature::CreosoteMap()
+{
+	// (looked for once: not imported is a null for good, the creosote's own atlas)
+	static TStrongObjectPtr<UTexture> Tex;
+	static bool bTried = false;
+	if (!On()) return nullptr;
+	if (!bTried)
+	{
+		bTried = true;
+		// (let go before the engine shuts down: a strong pointer in a static outlives the object system)
+		FCoreDelegates::OnEnginePreExit.AddLambda([]() { Tex.Reset(); });
+		if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(S47NatureLocal::CreosotePath))))
+			Tex.Reset(LoadObject<UTexture>(nullptr, S47NatureLocal::CreosotePath, nullptr, LOAD_NoWarn | LOAD_Quiet));
+		UE_LOG(LogS47Nature, Display, TEXT("S47: nature: creosote's dusty atlas %s"), Tex ? TEXT("loaded") : TEXT("not imported"));
+	}
+	return Tex.Get();
 }
 
 uint32 S47Nature::BushStamp()

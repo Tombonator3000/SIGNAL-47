@@ -23,6 +23,7 @@ def main():
     ap.add_argument('--ff-tools', type=Path, default=None, help='Tools/freeformterrain, if not beside this folder')
     ap.add_argument('--mesa-tools', type=Path, default=None, help='Tools/mesas, if not beside this folder')
     ap.add_argument('--range-root', type=Path, default=None, help='sharpen_range.py out as mesh/ and range/ (the sharpened range); else none')
+    ap.add_argument('--materials-only', action='store_true', help='the two materials (and the creosote atlas) on what /Game/Nature has already')
     ap.add_argument('--apply', action='store_true')
     args = ap.parse_args()
     project = args.project.resolve()
@@ -53,6 +54,8 @@ def main():
             env['S47_FF_TOOLS'] = str(args.ff_tools)
         if args.range_root:
             env['S47_NATURE_RANGE'] = str(args.range_root.resolve())
+        if args.materials_only:
+            env['S47_NATURE_MATONLY'] = '1'
         if args.mesa_tools:
             env['S47_MESA_TOOLS'] = str(args.mesa_tools)
         result = run_owned(command, output / 'editor.log', timeout=3600, env=env, cwd=project)

@@ -48,8 +48,12 @@ PARAMS = {
     'NColSat': .55, 'NColContrast': .60, 'NSoilTint': (1., 1., 1.), 'NFootTint': (1., 1., 1.), 'NFootNoise': .30, 'NPatch': .5,
     'NRedTint': (1.12, .86, .74), 'NRedAmt': .45, 'NAlluvTint': (1.04, .97, .88), 'NAlluvAmt': .5, 'NRockTint': (1., 1., 1.), 'NCavity': .55,
     'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 3.,
-    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFillShade': (.3, .24, .34), 'NBandM': 22., 'NBandK': 0., 'NBandDark': (.8, .7, .66), 'NBandLight': (1.25, 1.18, 1.1), 'NFlat': .12, 'NBedsK': 1.,
+    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFillShade': (.3, .24, .34), 'NBandM': 22., 'NBandK': 0., 'NBandDark': (.8, .7, .66), 'NBandLight': (1.18, 1.08, .95), 'NFlat': .12, 'NBedsK': 1.,
     'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
+    # round 8: beds warped and of uneven thickness (NBandWarp), a pale caprock at the rims (NCap*), grey talus under the slopes (NTalus*),
+    # junipers as dark speckle past the meshes' reach (NJun*), the dusk's fill kept off the far land (NFillFar)
+    'NBandWarp': 1., 'NCapK': .6, 'NCapTint': (1.22, 1.1, .92), 'NTalusK': .85, 'NTalusTint': (.9, .8, .68), 'NTalusTop': 45.,
+    'NJunK': .55, 'NJunCell': 11., 'NJunR': 2.2, 'NJunColor': (.034, .038, .028), 'NFillFar': .12, 'NFillLit': (1.35, 1.0, .72),
 }
 
 RANGE_EDITS = [
@@ -90,11 +94,96 @@ NORMAL_EDIT = ("saturate(Haze * 0.38)", "saturate(Haze * NFlat)")
 FINAL = """
 // NATURE-20261201: shadow through the range's height map, then the air
 float3 c = Land;
-// round 6: beds, the hills' layers by height (a light hard bed over a darker red-brown soft one), wavering along the hill, fading with the air
-float zb = Local.z * 0.01 + 5.0 * sin(UV.x * 97.0 + UV.y * 31.0) + 3.0 * sin(UV.y * 143.0 - UV.x * 57.0);
-float fb = frac(zb / max(BandM, 1.0));
-float hard = smoothstep(0.0, 0.08, fb) * (1.0 - smoothstep(0.32, 0.42, fb));
-c *= lerp(float3(1.0, 1.0, 1.0), lerp(BandDark, BandLight, hard), BandK * (1.0 - saturate(Haze * 1.6)));
+// round 8: where this point stands in its slope: the height map round it and 40 and 120 m up the fall (a texel is 11.7 m)
+float h = Local.z * 0.01;
+float2 xy = Local.xy * 0.01;
+float deg = acos(saturate(normalize(N).z)) * 57.29578;
+float nearK = 1.0 - saturate(Haze * 1.6);
+float pxm = length(Camera - World) * 0.01 * 0.00125;   // (metres a pixel covers at 1600 across and 90 degrees)
+float tx = 1.0 / 2048.0;
+float hc = Hmap.SampleLevel(HmapSampler, UV, 0).r;
+float gx = Hmap.SampleLevel(HmapSampler, UV + float2(tx * 1.5, 0.0), 0).r - Hmap.SampleLevel(HmapSampler, UV - float2(tx * 1.5, 0.0), 0).r;
+float gy = Hmap.SampleLevel(HmapSampler, UV + float2(0.0, tx * 1.5), 0).r - Hmap.SampleLevel(HmapSampler, UV - float2(0.0, tx * 1.5), 0).r;
+float2 fall = float2(gx, gy) / max(length(float2(gx, gy)), 1e-7);
+float riseA = (Hmap.SampleLevel(HmapSampler, UV + fall * (40.0 / %(map)f), 0).r - hc) * %(span)f / 40.0;
+float riseB = (Hmap.SampleLevel(HmapSampler, UV + fall * (120.0 / %(map)f), 0).r - hc) * %(span)f / 120.0;
+float above = max(riseA, riseB);
+float tn = 0.5 + 0.25 * sin(xy.x * 0.0127 + 2.0 * sin(xy.y * 0.0091)) + 0.25 * sin(xy.y * 0.0173 - xy.x * 0.0071 + 1.5 * sin(xy.x * 0.0043));
+// talus: grey-brown debris below the steep, on the lower slopes (7-40 degrees) from the foot to some tens of metres, more under a rise
+// (round 9: a solid apron in the lowest part, and fingers of it up the fall lines above that, streaks along the fall, not blotches)
+float across = dot(xy, float2(-fall.y, fall.x));
+float streak = 0.5 + 0.3 * sin(across * 0.11 + 1.7 * sin(across * 0.023 + h * 0.05)) + 0.2 * sin(across * 0.29 + 0.9 * sin(across * 0.051));
+float topT = TalusTop * (0.7 + 0.6 * tn);
+float apron = 1.0 - smoothstep(topT * 0.45, topT * 0.7, h);
+float finger = (1.0 - smoothstep(topT * (0.6 + 0.7 * streak), topT * (0.75 + 0.8 * streak), h)) * smoothstep(0.45, 0.7, streak);
+float band = smoothstep(0.5, 3.0, h) * max(apron, finger);
+float slopeT = smoothstep(6.0, 13.0, deg) * (1.0 - smoothstep(40.0, 50.0, deg));
+float talus = saturate(TalusK * band * slopeT * lerp(0.6, 1.0, smoothstep(0.3, 0.9, above)));
+// the beds: dipping a little, warped, each cycle its own (a hard ledge of its own thickness in some, a red bed in some, the rest soft);
+// they show on the steep faces, not through the debris on the gentle ones
+float warp = 7.0 * sin(xy.x * 0.0061 + 1.7 * sin(xy.y * 0.0043)) + 4.0 * sin(xy.y * 0.0107 - xy.x * 0.0039 + 1.3 * sin(xy.x * 0.0021)) + 1.6 * sin(xy.x * 0.033 + xy.y * 0.021);
+float bm = max(BandM, 1.0);
+float zb = h + dot(xy, float2(0.021, -0.013)) + warp * BandWarp;
+float kb = floor(zb / bm);
+float fb = frac(zb / bm);
+float r1 = frac(sin(kb * 12.9898 + 4.1) * 43758.5453);
+float r2 = frac(sin(kb * 78.233 + 1.7) * 24634.6345);
+float r3 = frac(sin(kb * 39.425 + 7.3) * 15731.743);
+float hardW = r2 < 0.45 ? 0.08 + 0.42 * r1 : 0.0;
+float eb = 0.02 + 0.03 * r3;
+float hard = hardW > 0.0 ? smoothstep(1.0 - hardW - eb, 1.0 - hardW + eb, fb) : 0.0;
+float redB = (r2 > 0.45 && r2 < 0.68) ? smoothstep(0.15, 0.25, fb) * (1.0 - smoothstep(0.5 + 0.35 * r1, 0.6 + 0.35 * r1, fb)) : 0.0;
+float lam = 0.95 + 0.05 * sin(zb * 6.2832 / (bm * 0.19));
+float3 bed = lerp(BandDark * (0.92 + 0.22 * r3), BandLight, hard);
+bed = lerp(bed, BandDark * float3(1.04, 0.86, 0.8), redB * 0.6) * lam;
+float vis = BandK * (0.3 + 0.7 * smoothstep(12.0, 32.0, deg)) * (1.0 - talus) * nearK;
+c *= lerp(float3(1.0, 1.0, 1.0), bed, saturate(vis));
+// the caprock: a steep face whose ground 40 m up the fall is near level is a rim: a pale hard bed there
+// (round 9: also the crest of a rounded hill, where the fall flattens toward the top: the hard bed it is left standing on)
+float rim = smoothstep(10.0, 24.0, deg) * (1.0 - smoothstep(0.15, 0.5, riseA)) * (1.0 - smoothstep(0.3, 0.7, riseB)) * smoothstep(25.0, 60.0, h);
+// (round 9: the cap keeps the land's own hue, paler and warmer: a grey cap read as snow at dusk)
+c *= lerp(float3(1.0, 1.0, 1.0), CapTint, saturate(CapK * rim * nearK));
+float lumc;
+// the debris itself: the land's own light, grey-brown, in blocks near
+float2 qb = frac(floor(xy / 2.5) * float2(0.1031, 0.1030));
+qb += dot(qb, qb.yx + 33.33);
+float blk = lerp(1.0, 0.82 + 0.36 * frac((qb.x + qb.y) * qb.x), 1.0 - smoothstep(0.6, 2.0, pxm));
+lumc = dot(c, float3(0.3, 0.59, 0.11));
+// (the debris never brighter than the slope it lies on: TalusTint under 1 (its luminance about .82 of the slope's), warm grey; at dusk it
+// must not be the palest land)
+float3 deb = lumc * TalusTint * blk;
+deb *= min(1.0, lumc * 0.95 / max(dot(deb, float3(0.3, 0.59, 0.11)), 1e-4));
+c = lerp(c, deb, talus * (1.0 - saturate(Haze * 1.2)));
+// junipers past the meshes' reach: a dark speckle, one in a cell at most, at least a pixel and a half across, fainter for that; a tone
+// in their place where a cell is under a few pixels
+// (round 10: in groups, on the lower and mid slopes, few on the high ground and none on the rims)
+float grp = 0.5 + 0.3 * sin(xy.x * 0.019 + 2.2 * sin(xy.y * 0.013)) + 0.2 * sin(xy.y * 0.047 - xy.x * 0.031);
+float dens = JunK * 1.6 * smoothstep(4.0, 12.0, deg) * (1.0 - smoothstep(36.0, 46.0, deg)) * (1.0 - talus * 0.6) * (1.0 - rim) * smoothstep(0.45, 0.75, grp) * (1.0 - 0.7 * smoothstep(60.0, 160.0, h));
+// (round 9: farther, a dot stands for a clump: the cell doubles with distance, two sizes cross-faded so nothing pops)
+float lv = log2(max(1.0, pxm * 3.2 / JunCell));
+float l0 = floor(lv);
+float dotSum = 0.0;
+float jFade = (1.0 - saturate(Haze * 1.3)) * smoothstep(0.25, 0.7, pxm);
+// (round 10, cost: the two cells only where a dot can show: on what is near or under the haze's full, and with junipers wanted)
+[branch] if (dens > 0.001 && jFade > 0.001)
+for (int li = 0; li < 2; li++)
+{
+    float sz = exp2(l0 + li);
+    float cellS = JunCell * sz;
+    float2 cellJ = floor(xy / cellS);
+    float2 qj = frac(cellJ * float2(0.1031, 0.1030) + sz * 0.0173);
+    qj += dot(qj, qj.yx + 33.33);
+    float j1 = frac((qj.x + qj.y) * qj.x), j2 = frac((qj.x + qj.x) * qj.y), j3 = frac((qj.y + qj.y) * qj.x), j4 = frac((qj.x + qj.y) * qj.y * 1.37);
+    float rj = JunR * (0.4 + 1.2 * j3 * j3) * sqrt(sz) * 1.2;
+    float re = max(rj, 0.75 * pxm);
+    float dj = length(xy - (cellJ + 0.3 + 0.4 * float2(j1, j2)) * cellS);
+    float d1 = (j4 < dens ? 1.0 : 0.0) * saturate((re - dj) / max(pxm, 0.05) + 0.5) * min(1.0, (rj * rj) / (re * re) * 1.6);
+    dotSum += d1 * (li == 0 ? 1.0 - frac(lv) : frac(lv));
+}
+float dot1 = saturate(dotSum);
+float speck = smoothstep(0.25, 0.7, pxm);
+float toneJ = dens * 0.06 * smoothstep(8.0, 20.0, pxm);
+c = lerp(c, JunColor, saturate(dot1 * speck * 0.9 + toneJ) * (1.0 - saturate(Haze * 1.3)));
 float lit = 1.0;
 float3 L = SunL;
 if (ShadowK > 0.001 && L.z > 0.004)
@@ -204,28 +293,33 @@ def finish(mat):
     hobj = node(mat, unreal.MaterialExpressionTextureObject, 0, 800)
     hobj.set_editor_property('texture', state['height'])
     hobj.set_editor_property('sampler_type', unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    cam = node(mat, unreal.MaterialExpressionCameraPositionWS, 0, 500)
     final = G.custom(mat, FINAL % dict(map=MAP_M, span=HEIGHT_SPAN, low=HEIGHT_LOW),
                      dict(Land=state['land'], Haze=state['haze'], N=state['normal'], UV=uv0, Local=local, Hmap=hobj,
                           SunL=pin(mat, 'NSunL', 0, 900), SunW=pin(mat, 'NSunW', 0, 980), ShadowK=pin(mat, 'NShadowK', 0, 1060),
                           SunSky=pin(mat, 'NSunSky', 0, 1140), Pen=pin(mat, 'NPenumbra', 0, 1220), Bias=pin(mat, 'NBias', 0, 1300),
                           Absorb=pin(mat, 'NHazeAbsorb', 0, 1380), Warm=pin(mat, 'NShadeWarm', 0, 1540), WarmK=pin(mat, 'NShadeWarmK', 0, 1620), Desat=pin(mat, 'NHazeDesat', 0, 1780),
-                          BandM=pin(mat, 'NBandM', 0, 2180), BandK=pin(mat, 'NBandK', 0, 2260), BandDark=pin(mat, 'NBandDark', 0, 2340), BandLight=pin(mat, 'NBandLight', 0, 2420)), F3, 400, 700)
+                          BandM=pin(mat, 'NBandM', 0, 2180), BandK=pin(mat, 'NBandK', 0, 2260), BandDark=pin(mat, 'NBandDark', 0, 2340), BandLight=pin(mat, 'NBandLight', 0, 2420),
+                          Camera=cam, World=wp, BandWarp=pin(mat, 'NBandWarp', 0, 2500), CapK=pin(mat, 'NCapK', 0, 2580), CapTint=pin(mat, 'NCapTint', 0, 2660),
+                          TalusK=pin(mat, 'NTalusK', 0, 2740), TalusTint=pin(mat, 'NTalusTint', 0, 2820), TalusTop=pin(mat, 'NTalusTop', 0, 2900),
+                          JunK=pin(mat, 'NJunK', 0, 2980), JunCell=pin(mat, 'NJunCell', 0, 3060), JunR=pin(mat, 'NJunR', 0, 3140), JunColor=pin(mat, 'NJunColor', 0, 3220)), F3, 400, 700)
     RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
     # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
     # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)
     # (round 5: the dusk's fill by the face's turn to the sun: full on what faces it, a dark mauve on what does not, so the land is not self-lit)
     air = G.custom(mat, 'float ndl = saturate(dot(normalize(N), normalize(SunW)));\n'
-                        'float3 f = Fill * Land * lerp(Shade, float3(1.0, 1.0, 1.0), smoothstep(0.0, 0.45, ndl));\n'
+                        'float3 f = Fill * Land * lerp(Shade, Lit, smoothstep(0.0, 0.45, ndl));\n'
+                        '// (round 8: the fill on the near land, not on the far: the far ranges stay a dark silhouette at dusk)\n'
+                        'f *= lerp(1.0, FillFar, smoothstep(0.06, 0.4, Haze));\n'
                         'return Light * lerp(Near, Far, smoothstep(0.2, 0.8, Haze)) * Haze + f;',
                    dict(Light=pin(mat, 'NHazeLight', 0, 1460), Haze=state['haze'], Fill=pin(mat, 'NFill', 0, 1700), Land=final,
                         Near=pin(mat, 'NHazeNear', 0, 1860), Far=pin(mat, 'NHazeFar', 0, 1940), N=state['normal'], SunW=pin(mat, 'NSunW', 0, 2020),
-                        Shade=pin(mat, 'NFillShade', 0, 2100)), F3, 400, 1000)
+                        Shade=pin(mat, 'NFillShade', 0, 2100), FillFar=pin(mat, 'NFillFar', 0, 2180), Lit=pin(mat, 'NFillLit', 0, 2260)), F3, 400, 1000)
     RealL.connect_material_property(air, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return True
 
 
-def import_height(root):
-    name = 'T_Nature_Height'
+def import_height(root, name='T_Nature_Height', creosote=False):
     path = DEST + '/' + name
     if E.does_asset_exist(path):
         if E.get_metadata_tag(E.load_asset(path), 'S47Owner') != OWNER or not E.delete_asset(path):
@@ -240,7 +334,15 @@ def import_height(root):
     T.import_asset_tasks([task])
     tex = E.load_asset(path)
     if tex is None:
-        raise RuntimeError('height did not import')
+        raise RuntimeError(name + ' did not import')
+    if creosote:
+        # (as Tools/desertplants/import_assets.py's own atlas: the flora master's Map is SAMPLERTYPE_COLOR)
+        tex.set_editor_property('srgb', True)
+        tex.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_DEFAULT)
+        E.set_metadata_tag(tex, 'S47Owner', OWNER)
+        if not E.save_loaded_asset(tex):
+            raise RuntimeError('could not save ' + path)
+        return tex
     tex.set_editor_property('srgb', False)
     tex.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_GRAYSCALE)
     tex.set_editor_property('mip_gen_settings', unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
@@ -330,9 +432,20 @@ def main():
         G.custom = patched_custom(G.custom)
         IR.L = LProxy()
         IM.L = LProxy()
-        report['_height'] = import_height(root)
+        # S47_NATURE_MATONLY=1 (round 8): the materials only, on the height map, the normal and the mesh already in /Game/Nature
+        mat_only = os.environ.get('S47_NATURE_MATONLY') == '1'
+        if mat_only:
+            report['_height'] = E.load_asset(DEST + '/T_Nature_Height')
+            report['_normal'] = E.load_asset(DEST + '/T_Nature_Range_N')
+            if report['_height'] is None or report['_normal'] is None:
+                raise RuntimeError('materials only, but T_Nature_Height or T_Nature_Range_N is not in ' + DEST)
+        else:
+            report['_height'] = import_height(root)
+        # round 8: the creosote's dusty atlas (make_creosote_dusty.py), if it is in the root
+        if (root / 'T_Nature_CreosoteDusty.png').is_file():
+            report['creosote'] = import_height(root, 'T_Nature_CreosoteDusty', True).get_path_name()
         # S47_NATURE_RANGE: sharpen_range.py's out, laid out as import_range.py reads (mesh/SM_S47_NatureRange.glb, range/T_Nature_Range_N.png)
-        rroot = Path(os.environ['S47_NATURE_RANGE']) if os.environ.get('S47_NATURE_RANGE') else None
+        rroot = Path(os.environ['S47_NATURE_RANGE']) if os.environ.get('S47_NATURE_RANGE') and not mat_only else None
         if rroot:
             report['_normal'] = with_nature_dest(IR.import_texture, rroot, 'T_Nature_Range_N', False, unreal.TextureCompressionSettings.TC_NORMALMAP,
                                                  unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
