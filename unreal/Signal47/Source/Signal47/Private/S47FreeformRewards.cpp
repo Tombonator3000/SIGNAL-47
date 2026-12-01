@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47TextFix.h"
 #include "S47PhotoOwn.h"
 #include "S47ArcadeWakes.h"
 #include "S47M1Follow.h"
@@ -220,7 +221,13 @@ FString FS47FreeformSession::FieldOpensNext() const
  for(const TCHAR* Id:{TEXT("magnetometer"),TEXT("geiger_tube"),TEXT("truck_tires"),TEXT("truck_rack"),TEXT("truck_tank")})
  {
   if(HasKit(Id)||KitWaits(Id).IsEmpty()||DayNumber<FS47Openings::FirstDay(Id))continue;
-  if(const FS47KitOffer* O=FS47Openings::Def(Id))return FString(O->Title).ToLower();
+  if(const FS47KitOffer* O=FS47Openings::Def(Id))
+  {
+   // MANUS-20261129: the catalog's ", used" (second-hand) read as a stray word in a task row; the row names the thing only
+   FString Name=FString(O->Title).ToLower();int32 Comma=INDEX_NONE;
+   if(S47Manus1On()&&Name.FindChar(TCHAR(','),Comma))Name.LeftInline(Comma);
+   return Name;
+  }
  }
  return FString();
 }
