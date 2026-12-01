@@ -52,7 +52,7 @@ PARAMS = {
     'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
     # round 8: beds warped and of uneven thickness (NBandWarp), a pale caprock at the rims (NCap*), grey talus under the slopes (NTalus*),
     # junipers as dark speckle past the meshes' reach (NJun*), the dusk's fill kept off the far land (NFillFar)
-    'NBandWarp': 1., 'NCapK': .6, 'NCapTint': (1.22, 1.1, .92), 'NTalusK': .85, 'NTalusTint': (.94, .84, .72), 'NTalusTop': 65.,
+    'NBandWarp': 1., 'NCapK': .6, 'NCapTint': (1.22, 1.1, .92), 'NTalusK': .85, 'NTalusTint': (.9, .8, .68), 'NTalusTop': 45.,
     'NJunK': .55, 'NJunCell': 11., 'NJunR': 2.2, 'NJunColor': (.034, .038, .028), 'NFillFar': .12, 'NFillLit': (1.35, 1.0, .72),
 }
 
@@ -114,7 +114,7 @@ float tn = 0.5 + 0.25 * sin(xy.x * 0.0127 + 2.0 * sin(xy.y * 0.0091)) + 0.25 * s
 float across = dot(xy, float2(-fall.y, fall.x));
 float streak = 0.5 + 0.3 * sin(across * 0.11 + 1.7 * sin(across * 0.023 + h * 0.05)) + 0.2 * sin(across * 0.29 + 0.9 * sin(across * 0.051));
 float topT = TalusTop * (0.7 + 0.6 * tn);
-float apron = 1.0 - smoothstep(topT * 0.5, topT * 0.8, h);
+float apron = 1.0 - smoothstep(topT * 0.45, topT * 0.7, h);
 float finger = (1.0 - smoothstep(topT * (0.6 + 0.7 * streak), topT * (0.75 + 0.8 * streak), h)) * smoothstep(0.45, 0.7, streak);
 float band = smoothstep(0.5, 3.0, h) * max(apron, finger);
 float slopeT = smoothstep(6.0, 13.0, deg) * (1.0 - smoothstep(40.0, 50.0, deg));
