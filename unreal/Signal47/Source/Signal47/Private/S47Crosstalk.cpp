@@ -159,10 +159,22 @@ bool S47Crosstalk::JobLeakNight(bool bOn, int32 Seed, int32 Night, int32 CaseA, 
 	return Unit(uint32(Seed) * 0x2545F491u ^ Mix(uint32(Night) * 0x9E3779B9u + 0x4c45414bu)) < double(JobLeakChance);
 }
 
-bool S47Crosstalk::LeakAct(int32 Night, int32 Tier, FName Id)
+bool S47Crosstalk::LeakAct(int32 Night, int32 Tier, FName Id, double ActHour)
 {
-	if (Id.IsNone()) return false;
-	return Night >= 5 || (Tier <= 2 && !FS47Rhythm::IsNearContact(Id));
+	if (Id.IsNone() || Tier > 2) return false;
+	if (!FS47Rhythm::IsNearContact(Id)) return true;
+	const double H = FMath::IsFinite(ActHour) ? FMath::Fmod(FMath::Fmod(ActHour, 24.) + 24., 24.) : 12.;
+	return Night >= 5 && (H >= 22. || H < 6.);
+}
+
+bool S47Crosstalk::LeakMayPick(ES47HiveHeard Heard, double Now, double ActClock)
+{
+	return Heard != ES47HiveHeard::Ignored && FMath::IsFinite(Now) && FMath::IsFinite(ActClock) && Now < ActClock + FollowAfterS;
+}
+
+bool S47Crosstalk::LeakCircles(bool bEmission, double Now, double PromiseUntil)
+{
+	return bEmission && FMath::IsFinite(Now) && FMath::IsFinite(PromiseUntil) && Now <= PromiseUntil;
 }
 
 bool S47Crosstalk::LeakFits(double X, double Z)
@@ -208,7 +220,7 @@ S47Crosstalk::EPlaceClass S47Crosstalk::PlaceClass(bool bRealPlaces, uint8 Sourc
 	return EPlaceClass::None;
 }
 
-FString S47Crosstalk::LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held)
+FString S47Crosstalk::LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll, uint32 NeedAny, uint32 NeedNot)
 {
 	using namespace S47CrosstalkLocal;
 	const bool bLand = (Where & S47HiveCore::WLand) != 0, bRoad = (Where & S47HiveCore::WRoad) != 0;
@@ -221,6 +233,8 @@ FString S47Crosstalk::LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Wher
 	for (const FS47EventPlace& P : All)
 	{
 		if (!P.HasAny(Want) || P.HasAny(Never) || Held.Contains(P.Id) || !S47OpenLand::InRim(P.X, P.Z)) continue;
+		const uint32 T = uint32(P.Traits);
+		if ((T & NeedAll) != NeedAll || (NeedAny != 0 && (T & NeedAny) == 0) || (T & NeedNot) != 0) continue; // (the act's own Begin could not use it)
 		const double D = FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ));
 		if (D < LandMinM || D > LandMaxM) continue;
 		Fit.Add(&P);
@@ -453,6 +467,12 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		if (!bXZ && !OutPlace.IsEmpty()) if (const FS47EventPlace* P = EventPlaces->Find(OutPlace)) { OutX = P->X; OutZ = P->Z; bXZ = true; }
 		return bXZ;
 	}
+	// review 1 Dec: the act the night's extra pulse leaks is where its source was made (frozen with the job), whatever else would say
+	if (const FS47FieldSources::FSource* Leak = FieldSources.FindFor(Night, FS47FieldSources::PulseKind))
+	{
+		FName LeakAct; int32 LeakSlot = -1;
+		if (S47Crosstalk::LeakOf(Leak->Signature, LeakAct, LeakSlot) && LeakAct == Act && !Leak->Place.IsEmpty()) { OutPlace = Leak->Place; OutX = Leak->X; OutZ = Leak->Z; return true; }
+	}
 	// HIVE-PLACES-20261201 (s47.hive.RealPlaces): every other act by where it really happens
 	const int32 I = S47Hive::Find(Act);
 	const TArray<S47HiveCore::FAct>& Cat = S47Hive::Catalog();
@@ -467,7 +487,9 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		return true;
 	case S47Crosstalk::EPlaceClass::Land:
 	{
-		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, EventPlaces->MissionHeld(Night));
+		uint32 NeedAll = 0, NeedAny = 0, NeedNot = 0;
+		H.HiveNeed(A, NeedAll, NeedAny, NeedNot); // (review 1 Dec: only a place its own Begin could use)
+		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, EventPlaces->MissionHeld(Night), NeedAll, NeedAny, NeedNot);
 		if (const FS47EventPlace* P = Id.IsEmpty() ? nullptr : EventPlaces->Find(Id)) { OutPlace = P->Id; OutX = P->X; OutZ = P->Z; return true; }
 		bOutNoPlace = true; // (nowhere on the land fits: no bearing rather than one that points nowhere)
 		return false;
@@ -487,6 +509,7 @@ bool FS47FreeformSession::CrosstalkLeakFor(int32 Night, FName& OutAct, int32& Ou
 	if (!S47Crosstalk::JobLeakOn() || !M || !Happenings || !EventPlaces || S47Hive::GameSeed() != Seed()) return false;
 	const int32 CaseA = WeekCase ? WeekCase->CaseNight() : 0, CaseB = WeekPost ? WeekPost->PostNow().Night : 0;
 	if (!S47Crosstalk::JobLeakNight(true, Seed(), Night, CaseA, CaseB)) return false;
+	if (Happenings->BigOwns(Night)) return false; // (review 1 Dec: the seed's own big night too, not only 13, 16, 25)
 	// one task of Dale's at a time: not while he has one out
 	if (Predecessor && FS47Predecessor::TaskOpenAt(Predecessor->Ask(), Clock())) return false;
 	struct FFit { FName Act; int32 Slot = -1; FString Place; double X = 0, Z = 0; };
@@ -495,9 +518,9 @@ bool FS47FreeformSession::CrosstalkLeakFor(int32 Night, FName& OutAct, int32& Ou
 	const TArray<S47HiveCore::FAct>& Cat = S47Hive::Catalog();
 	for (const FS47HiveEmission& E : Tonight)
 	{
-		if (E.Night != Night || E.bLure || E.ActId.IsNone() || E.bAtSaro) continue;
+		if (E.Night != Night || E.bLure || E.ActId.IsNone() || E.bAtSaro || !S47Crosstalk::LeakMayPick(E.Heard, Clock(), E.ActClock)) continue;
 		const int32 I = S47Hive::Find(E.ActId);
-		if (!Cat.IsValidIndex(I) || !S47Crosstalk::LeakAct(Night, Cat[I].Tier, E.ActId)) continue;
+		if (!Cat.IsValidIndex(I) || !S47Crosstalk::LeakAct(Night, Cat[I].Tier, E.ActId, FMath::Fmod(FMath::Max(0., E.ActClock), 86400.) / 3600.)) continue;
 		FFit F; bool bNoPlace = false;
 		if (!CrosstalkActPlace(E.ActId, Night, F.Place, F.X, F.Z, bNoPlace) || F.Place.IsEmpty() || !EventPlaces->Find(F.Place) || !S47Crosstalk::LeakFits(F.X, F.Z)) continue;
 		F.Act = E.ActId; F.Slot = E.Slot;
@@ -529,12 +552,15 @@ void FS47FreeformSession::CrosstalkLeakTracked(const FString& SourceId)
 	const int32 Week = S47Crosstalk::WeekOf(Night);
 	int32 ThisWeek = 0;
 	for (const TPair<FString, FString>& F : Findings) { const int32 N = S47Crosstalk::NightOfRecord(F.Key); ThisWeek += N > 0 && S47Crosstalk::WeekOf(N) == Week ? 1 : 0; }
-	if (bE && E.Heard == ES47HiveHeard::None) S47Hive::NoteEmission(K, ES47HiveHeard::Caught);
-	// the act's place on the map, as a caught CROSSTALK's (its own NOW row), and the act held there for the player (the promise)
+	// (review 1 Dec: a tracked leak is caught even when it went by unheard at the receiver: Ignored becomes Caught, so the act is held)
+	if (bE && (E.Heard == ES47HiveHeard::None || E.Heard == ES47HiveHeard::Ignored)) S47Hive::NoteEmission(K, ES47HiveHeard::Caught);
+	// the act's place on the map, as a caught CROSSTALK's (its own NOW row), and the act held there for the player (the promise); no
+	// circle when its emission is gone (a replan) or its window is past: nothing would come there
+	const bool bMayCircle = S47Crosstalk::LeakCircles(bE, Now, bE ? PromiseEnd(E) : -1.);
 	const S47Crosstalk::FShape S = bE ? S47Crosstalk::Shape(E, FMath::Max(2, Week)) : S47Crosstalk::FShape();
 	const double Spread = S.SpreadDeg > 0 ? S.SpreadDeg : 15.;
-	const double Live = bE ? FMath::Max(3600., E.ActClock + S47Crosstalk::FollowAfterS - Now) : 3600.;
-	const bool bCircled = Places && Places->NoteCircle(FS47Places::NoteCrosstalk, PlaceId, PX, PZ, Now, DayNumber, Spread, Live);
+	const double Live = bE ? FMath::Max(600., PromiseEnd(E) - Now) : 0.;
+	const bool bCircled = bMayCircle && Places && Places->NoteCircle(FS47Places::NoteCrosstalk, PlaceId, PX, PZ, Now, DayNumber, Spread, Live);
 	if (bCircled && bE && S47Tension::PromisesOn() && Ear.Session == this && Ear.Night == Night && Bit(K) != 0)
 	{
 		Ear.Promised |= Bit(K);
@@ -976,8 +1002,29 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		}
 		const double Rate = Eligible > 0 ? double(Leaks) / double(Eligible) : 0.;
 		Check(bWeek1 && bBig && bDet && bCase && Rate > .28 && Rate < .42, *FString::Printf(TEXT("job leak: never in week one, never on nights 13, 16, 25 or a week case's night, the same for the same seed and night, %.2f of the rest"), Rate));
-		Check(bOffLeak && !LeakAct(4, 3, FName(TEXT("landing"))) && !LeakAct(4, 1, FName(TEXT("field_visit"))) && LeakAct(4, 1, FName(TEXT("windmill_knock"))) && LeakAct(5, 4, FName(TEXT("field_visit"))) && !LeakAct(9, 1, NAME_None),
-			TEXT("job leak: switched off never; never a near contact or a tier three act before night 5"));
+		Check(bOffLeak && !LeakAct(4, 3, FName(TEXT("landing")), 23.) && !LeakAct(12, 3, FName(TEXT("landing")), 23.) && !LeakAct(20, 4, FName(TEXT("siege")), 1.)
+			&& !LeakAct(4, 1, FName(TEXT("field_visit")), 23.) && !LeakAct(12, 1, FName(TEXT("field_visit")), 21.5) && LeakAct(12, 1, FName(TEXT("field_visit")), 23.) && LeakAct(12, 2, FName(TEXT("site_visit")), 1.5)
+			&& LeakAct(4, 1, FName(TEXT("windmill_knock")), 21.) && LeakAct(12, 2, FName(TEXT("windmill_knock")), 20.) && !LeakAct(9, 1, NAME_None, 23.),
+			TEXT("job leak: switched off never; only tier one or two at any night; a near contact never before night 5 nor due before 22:00"));
+		const double Act = 10. * 86400. + 1.5 * 3600.;
+		Check(LeakMayPick(ES47HiveHeard::None, Act - 3600., Act) && LeakMayPick(ES47HiveHeard::Caught, Act + 600., Act) && !LeakMayPick(ES47HiveHeard::Ignored, Act - 3600., Act) && !LeakMayPick(ES47HiveHeard::None, Act + FollowAfterS + 1., Act)
+			&& LeakCircles(true, Act, Act + 600.) && !LeakCircles(false, Act, Act + 600.) && !LeakCircles(true, Act + 601., Act + 600.),
+			TEXT("job leak: never an emission let pass or one past its follow window; a tracked leak circles only with its emission and its window open"));
+		// a land act's place meets what its own Begin asks (missing_person: far out; carcass: farm or open, never town, SARO or indoors), and
+		// a circled place holds a draw only for its needs, its reach and its window
+		bool bNeeds = true;
+		const uint32 Far = uint32(ES47PlaceTrait::Far), OpenFarm = uint32(ES47PlaceTrait::Open | ES47PlaceTrait::Farm), NotCarcass = uint32(ES47PlaceTrait::Town | ES47PlaceTrait::Saro | ES47PlaceTrait::Indoors);
+		for (int32 Sd = 1; Sd <= 40; ++Sd)
+		{
+			const FS47EventPlace* Mp = C.Find(LandPlaceFor(C.All(), WLand | WRoad, Sd, 9, FName(TEXT("missing_person")), NoHeld, Far, 0, 0));
+			const FS47EventPlace* Cp = C.Find(LandPlaceFor(C.All(), WLand, Sd, 9, FName(TEXT("carcass")), NoHeld, 0, OpenFarm, NotCarcass));
+			bNeeds &= Mp && Mp->Has(ES47PlaceTrait::Far) && Cp && Cp->HasAny(ES47PlaceTrait::Open | ES47PlaceTrait::Farm) && !Cp->HasAny(ES47PlaceTrait::Town | ES47PlaceTrait::Saro | ES47PlaceTrait::Indoors);
+		}
+		const uint32 Road = uint32(ES47PlaceTrait::Road | ES47PlaceTrait::Lot | ES47PlaceTrait::Open);
+		bNeeds &= FS47Happenings::HiveSpotFits(Road | Far, Far, 0, 0, 300., 0., 100., 200.) && !FS47Happenings::HiveSpotFits(Road, Far, 0, 0, 300., 0., 100., 200.)
+			&& !FS47Happenings::HiveSpotFits(Road | Far, 0, OpenFarm & ~uint32(ES47PlaceTrait::Open), 0, 300., 0., 100., 200.) && !FS47Happenings::HiveSpotFits(Road | Far, 0, 0, uint32(ES47PlaceTrait::Road), 300., 0., 100., 200.)
+			&& !FS47Happenings::HiveSpotFits(Road | Far, 0, 0, 0, 900., 500., 100., 200.) && FS47Happenings::HiveSpotFits(Road | Far, 0, 0, 0, 400., 500., 100., 200.) && !FS47Happenings::HiveSpotFits(Road | Far, 0, 0, 0, 300., 0., 201., 200.);
+		Check(bNeeds, TEXT("hive places: a land act's place is one its own Begin can use; a circled place holds a draw only within its needs, its reach and its window"));
 		const FVector2D Mid = PointAt(135, 1500.);
 		const double MidD = FVector2D::Distance(Mid, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ));
 		bool bRange = !LeakFits(S47StrikeField::SaroX, S47StrikeField::SaroZ) && !LeakFits(1e7, 1e7) && LeakFits(Mid.X, Mid.Y) == (MidD >= LeakMinM && MidD <= LeakMaxM);

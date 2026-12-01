@@ -107,8 +107,13 @@ namespace S47Crosstalk
 	// Whether Night's extra pulse may be a leak (bOn: the switch): week two on, never on the fixed big nights (13, 16, 25) nor a week
 	// case's night (CaseA, CaseB; 0 none), JobLeakChance of the rest, from the seed and the night alone. Pure.
 	SIGNAL47_API bool JobLeakNight(bool bOn, int32 Seed, int32 Night, int32 CaseA = 0, int32 CaseB = 0);
-	// Whether an act may be the leak the job sends the player to: never a near contact (or an act of tier three and up) before night 5.
-	SIGNAL47_API bool LeakAct(int32 Night, int32 Tier, FName Id);
+	// Whether an act may be the leak the job sends the player to: tier one or two only; a near contact never before night 5, and never
+	// due before 22:00 (ActHour: its hour of the day, 0 to 24; the rhythm keeps near contact rare before 22, a leak never sends to one).
+	SIGNAL47_API bool LeakAct(int32 Night, int32 Tier, FName Id, double ActHour);
+	// Review 1 Dec: an emission may be the leak only when it was not let pass and its act's follow window is still to come (Now before
+	// ActClock + FollowAfterS); a tracked leak draws its circle only with its emission found and its promise's window open. Pure.
+	SIGNAL47_API bool LeakMayPick(ES47HiveHeard Heard, double Now, double ActClock);
+	SIGNAL47_API bool LeakCircles(bool bEmission, double Now, double PromiseUntil);
 	// A leak's place, road-local: on the land, LeakMinM to LeakMaxM from SARO.
 	SIGNAL47_API bool LeakFits(double X, double Z);
 	// The leak's mark on its source (FS47FieldSources::FSource::Signature): "hive:<act>:<slot>".
@@ -124,7 +129,8 @@ namespace S47Crosstalk
 	// A land act's one real place: from the catalogue's places on the open land or by the road (never town, SARO, indoors or where
 	// people live; never a place a planned mission holds), LandMinM to LandMaxM from SARO, from the seed, the night and the act alone (the
 	// same in any Continue). Empty: none fits.
-	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held);
+	// NeedAll, NeedAny, NeedNot: what the act's own Begin asks of its place (FS47Happenings::HiveNeed, trait masks; 0 nothing more).
+	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0);
 
 	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
 	struct FLive { bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0; };
