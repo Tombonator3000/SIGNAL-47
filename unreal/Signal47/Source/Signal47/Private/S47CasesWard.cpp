@@ -105,11 +105,22 @@ FString FS47FreeformSession::CaseBoardOpensLine() const
  const int32 Day=int32(DateOfDay(8).GetDayOfWeek());
  return FString::Printf(TEXT("The case board opens on %s. Until then, the cards and the land."),DayNames[FMath::Clamp(Day,0,6)]);
 }
+bool FS47FreeformSession::NoteCaseOnce(int32 Line,const FString& Text) const
+{
+ // PLAY-1127-B (5): every path that says "Noted for the case board" shares this guard (CaseNewsLine and BringPiece)
+ if(!S47TextFixOn())return true;
+ const int64 Key=int64(Line)*100000+DayNumber;
+ if(CaseNotedDay.Contains(Key))return false;
+ const double* Was=CaseNotedAt.Find(Text);
+ if(Was&&WorldClock-*Was<600.)return false;
+ CaseNotedDay.Add(Key);CaseNotedAt.Add(Text,WorldClock);
+ return true;
+}
 FString FS47FreeformSession::CaseNewsLine(int32 Line,const FString& Old) const
 {
  if(Line<0||Line>=FS47FreeformCases::CaseCount)return Old;
  const FString Title=FS47FreeformCases::Def(Line).Title;
- if(CasesHeld())return TEXT("Noted for the case board: ")+Title+TEXT(". ")+CaseBoardOpensLine();
+ if(CasesHeld()){const FString Said=TEXT("Noted for the case board: ")+Title+TEXT(". ")+CaseBoardOpensLine();return NoteCaseOnce(Line,Said)?Said:FString();} // (empty: already said, Changed says nothing)
  if(SimpleCasesOn())return FString::Printf(TEXT("A new question on the OPS case board: %s. Bring in what you find for it."),*Title);
  return Old;
 }
@@ -178,8 +189,7 @@ bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString&
  {
   // (the first piece of a question just opened: its news line has said this already, CaseNewsLine)
   // PLAY-1127-B (5): once per case and day, not at every piece
-  const int64 NoteKey=int64(Line)*100000+DayNumber;
-  if(Cases.Get(Line)->Pieces.Num()>1&&(!S47TextFixOn()||!CaseNotedDay.Contains(NoteKey))){CaseNotedDay.Add(NoteKey);Changed(TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine());}
+  if(Cases.Get(Line)->Pieces.Num()>1){const FString Noted=TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine();if(NoteCaseOnce(Line,Noted))Changed(Noted);}
   UE_LOG(LogTemp,Display,TEXT("S47: case %d piece noted in week one: %s"),Line+1,*Id);
   return true;
  }
@@ -384,6 +394,7 @@ bool FS47FreeformSession::CasesWardSelfTest(TArray<FString>& Lines)
   // Week one: the question opens, nothing is counted, the board says when it opens.
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=0;S.DayNumber=3;
   S.RecordEvidence(TEXT("roof_steps"),TEXT("Steps on the roof over the control room."));
+  S.CaseNotedDay.Reset();S.CaseNotedAt.Reset(); // (PLAY-1127-B (5): the news line was said at the evidence; asked again here as new)
   Check(S.CasesHeld()&&S.Cases.Get(2)->bOpen&&S.CasePieces(2)==1&&S.CaseStep(2).Step==ECaseStep::Closed&&S.CaseNewsLine(2,TEXT("old")).Contains(TEXT("case board opens"))&&S.ControlStepsHeld(3)&&!S.ControlStepsHeld(8),
    TEXT("CASES-WARD: s47.loop.CasesFromWeek2: in week one the question is noted and its piece kept for the board, the board says when it opens, the instrument steps wait"));
   // Week two: the week-one piece counts; each further piece ticks it on; three close it, supported, with no test.

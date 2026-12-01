@@ -74,6 +74,10 @@ public:
 	// TOM-1127-19 (bOneVoice)
 	static constexpr double OneVoiceSpacing = 5., SameMeaningWithin = 60., SameMeaningShare = .4;
 	static constexpr int32 SameMeaningMin = 5, OneVoiceJoin = 2;
+	// PLAY-1127-B (7, bBurst): an Important line starts at least ImportantSpacing after the last line of any kind came up, and an exact
+	// duplicate of one (not Dale's walkie line, which is only delayed) within MergeWithin is dropped. Danger still goes first.
+	static constexpr double ImportantSpacing = 1.5;
+	bool bBurst = false;
 
 	struct FItem
 	{
@@ -178,6 +182,7 @@ private:
 	struct FSaid { FString Text; double At = 0; };
 	TArray<FSaid> DaleSaid;
 	double LastStartAt = -1e9;
+	bool Spaced(const FItem& I) const; // PLAY-1127-B (7)
 	bool DaleSaidIt(const FString& Text, bool bImportant = false) const;
 	void DropSaidByDale();
 };

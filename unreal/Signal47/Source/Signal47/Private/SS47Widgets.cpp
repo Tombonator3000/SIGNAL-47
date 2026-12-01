@@ -1,4 +1,5 @@
 #include "SS47Widgets.h"
+#include "S47TextFix.h"
 #include "SS47ScreenView.h"
 #include "SS47Notebook.h"
 #include "S47Freeform.h"
@@ -385,6 +386,7 @@ void SS47Hud::Construct(const FArguments& InArgs)
 	// TOAST-PACING-20261124: what the paced queue did with a line goes in the play log beside the line itself ("TOAST(merged)", ...)
 	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0;
 	Queue.bOneVoice = CVarOneVoice.GetValueOnGameThread() != 0; // TOM-1127-19
+	Queue.bBurst = S47BurstOn(); // PLAY-1127-B (7)
 	Queue.Speaking = [] { const US47Main* Mn = Main(); return Mn && Mn->FieldRadio.IsValid() && Mn->FieldRadio->DaleSpeaking(); };
 	Queue.OnNote = [](const FString& Kind, const FString& Text) { S47PlayLog::Note(Main(), *Kind, Text); };
 	PromptAttr = InArgs._Prompt; AltAttr = InArgs._PromptAlt; ClockAttr = InArgs._Clock;
@@ -554,6 +556,7 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 	using FQ = FS47MessageQueue;
 	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0; // TOAST-PACING-20261124
 	Queue.bOneVoice = CVarOneVoice.GetValueOnGameThread() != 0; // TOM-1127-19
+	Queue.bBurst = S47BurstOn(); // PLAY-1127-B (7)
 	const FQ::EPri P = Pri >= 0 && Pri <= int32(FQ::EPri::Hint) ? FQ::EPri(Pri) : FQ::Classify(Text, bool(Clock));
 	const FString Head = FQ::Speaker(Text).ToUpper();
 	TFunction<bool()> Valid;
@@ -571,6 +574,7 @@ void SS47Hud::StepToastPacing(float Dt)
 	// so that a log of either can be set beside the other)
 	Queue.bPacing = CVarToastPacing.GetValueOnGameThread() != 0;
 	Queue.bOneVoice = CVarOneVoice.GetValueOnGameThread() != 0; // TOM-1127-19
+	Queue.bBurst = S47BurstOn(); // PLAY-1127-B (7)
 	if (!Playing()) return;
 	ToastSummaryPlay += FMath::Max(0.f, Dt);
 	if (ToastSummaryPlay < 600.) return;
