@@ -703,7 +703,14 @@ bool FS47Attention::SpineSabSkipped(double From,double To)
 {
  const int32 Night=S47SpineWeek1::SabNight;
  if(!S47SpineWeek1::SabSkipped(S47SpineWeek1::WeeksOn(),From,To)||!SpineSabPending(Night))return false;
- if(!DoSabotage(false,ESab::Relay))return false;
+ // INTEG-FIX-20261201 (small): the same bar as StepSabotage's (from the first day, none already on); when no hand comes the night is let go, no slip
+ const FS47FreeformSession* Fs=S47AttentionLocal::Session(M);
+ if(!Fs||Fs->Day()<FirstDay||Sab!=ESab::None||!DoSabotage(false,ESab::Relay))
+ {
+  SabNight=Night;
+  UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage slept through, but no hand could come; the night is let go, no slip"),Night);
+  return false;
+ }
  SabNight=Night;Spine16=1;
  UE_LOG(LogS47Attention,Display,TEXT("S47: spine night %d: the sabotage, its window slept through away from SARO; taken on waking"),Night);
  return true;

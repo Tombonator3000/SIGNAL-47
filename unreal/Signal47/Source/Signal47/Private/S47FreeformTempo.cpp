@@ -56,10 +56,10 @@ FS47FreeformSession::FStoryRest FS47FreeformSession::StoryRest(double Target,ERe
   if(At>=0&&(Out.WakeAt<0||At<Out.WakeAt))Out.WakeAt=At;
  };
  // INTEG-FIX-20261201 (s47.spine.Weeks24): night 16's certain sabotage waits for the player at SARO from 23:30; a rest here wakes at it
- // (the rest past it elsewhere is FS47Attention::SpineSabSkipped, on waking)
+ // (the rest past it elsewhere is FS47Attention::SpineSabSkipped, on waking); from 23:30 on the rest is allowed, no trap (small fix)
  if(Night>14)
  {
-  if(Attention.IsValid()&&Attention->SpineSabPending(Night))Take(S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabClosesAt());
+  if(WorldClock<S47SpineWeek1::SabOpensAt()&&Attention.IsValid()&&Attention->SpineSabPending(Night))Take(S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabOpensAt(),S47SpineWeek1::SabClosesAt());
   if(Out.WakeAt>=0&&Out.WakeAt==WorldClock)Out.Refusal=TEXT("Dale: Stay up. Check your next lead.");
   return Out;
  }
