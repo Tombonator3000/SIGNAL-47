@@ -102,10 +102,19 @@ double S47SpineBeats::PaleFrom(double NightHour)
  if(!FMath::IsFinite(NightHour)||NightHour>=PaleLatest)return -1.;
  return FMath::Max(PaleEarliest,NightHour+.25);
 }
-double S47SpineBeats::PalePlanned(double Existing,double Pale)
+double S47SpineBeats::PalePlanned(double Existing,double Pale,double SlotAt,bool bOtherDanger,bool bCalm)
 {
- if(Pale<0)return Existing;
- return Existing<0?Pale:FMath::Min(Existing,Pale);
+ if(Existing>=0)return Existing;
+ if(Pale<0||bOtherDanger||bCalm)return -1.;
+ return SlotAt>Pale&&SlotAt<PaleLatest?SlotAt:Pale;
+}
+double S47SpineBeats::SlipGoneAt(const FBeat& B){return B.Night>0?double(B.Night)*86400.+20*3600.:-1.;}
+FString S47SpineBeats::ClockSafe(double Clock)
+{
+ int32 Min=int32(FMath::Fmod(FMath::Max(0.,FMath::IsFinite(Clock)?Clock:0.),86400.))/60;
+ if((Min%60)==47)++Min; // (an hour never reads 47)
+ Min%=1440;
+ return FString::Printf(TEXT("%02d:%02d"),Min/60,Min%60);
 }
 bool S47SpineBeats::AttendantSees(bool bLightsUp,double DistM,bool bAway)
 {
@@ -130,16 +139,19 @@ FString S47SpineBeats::ReportRecord(const FString& Clock)
 {
  return FString::Printf(TEXT("At %s one of the low lights over the dishes stopped dead over me and held there. Then it went, straight up and gone, as if it had seen what it came for."),*Clock);
 }
-FString S47SpineBeats::DrownToast(bool bCarSet)
+FString S47SpineBeats::DrownToast(bool bCarSet,bool bOffAir)
 {
- return bCarSet
-  ?FString(TEXT("1420 goes under. A flat carrier sits on top of Earl for seven seconds, with nothing in it. Then Earl again, in the middle of a word."))
-  :FString(TEXT("The walkie opens on nobody, one long flat hiss with nothing under it, and shuts."));
+ if(!bCarSet)return TEXT("The walkie opens on nobody, one long flat hiss with nothing under it, and shuts.");
+ return bOffAir
+  ?FString(TEXT("1420 has been off the air since four. The dead air on it goes under a flat carrier for seven seconds, louder than the station ever is, and then back to nothing."))
+  :FString(TEXT("1420 goes under. A flat carrier sits on top of Earl for seven seconds, with nothing in it. Then Earl again, in the middle of a word."));
 }
-FString S47SpineBeats::DrownRecord(const FString& Clock,bool bCarSet)
+FString S47SpineBeats::DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir)
 {
  return FString::Printf(TEXT("At %s %s A light stood over the truck in the yard earlier tonight."),*Clock,
-  bCarSet?TEXT("1420 went under one flat carrier for about seven seconds, Earl gone under it mid-word."):TEXT("the walkie opened by itself on one long flat hiss with nobody on it."));
+  !bCarSet?TEXT("the walkie opened by itself on one long flat hiss with nobody on it.")
+  :bOffAir?TEXT("the dead air on 1420, off the air since four, went under one flat carrier for about seven seconds.")
+  :TEXT("1420 went under one flat carrier for about seven seconds, Earl gone under it mid-word."));
 }
 FString S47SpineBeats::AttendantToast()
 {
@@ -233,8 +245,18 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
   for(double H=18.;H<32.;H+=.25){const double P=PaleFrom(H);if(P>=0)bLate&=P>=S47NightTiers::NearFreeHour&&P>=S47CloseEncounter::LateHour&&P>=PaleEarliest&&P>=H;}
   Check(bLate&&PaleFrom(20.6)==PaleEarliest&&FMath::IsNearlyEqual(PaleFrom(23.1),23.35)&&PaleFrom(PaleLatest)<0&&Of(EBeat::Drone10).Night>=S47CloseEncounter::LateNight&&S47CloseEncounter::OfEvent(TEXT("figure_near"))>=S47CloseEncounter::EKind::CE3&&S47CloseEncounter::CanTake(TEXT("figure_near")),
    TEXT("reported, the pale one (figure_near, a CE-3 that can take) is planned from 23:00 at the earliest, never before 22:00 or night 5, not past 04:00"));
-  Check(PalePlanned(-1,23.)==23.&&PalePlanned(25.,23.)==23.&&PalePlanned(22.5,23.)==22.5&&PalePlanned(25.,-1)==25.&&PalePlanned(-1,-1)<0,
-   TEXT("the pale one moves a drawn figure_near sooner, never later, and adds one when none was drawn"));
+  Check(PalePlanned(25.,23.,25.,false,false)==25.&&PalePlanned(22.5,23.,-1,true,true)==22.5&&PalePlanned(-1,23.,-1,false,false)==23.&&PalePlanned(-1,23.,25.5,false,false)==25.5
+   &&PalePlanned(-1,23.,22.,false,false)==23.&&PalePlanned(-1,23.,-1,true,false)<0&&PalePlanned(-1,23.,-1,false,true)<0&&PalePlanned(-1,-1,25.,false,false)<0&&PalePlanned(-1,23.,PaleLatest,false,false)==23.,
+   TEXT("a figure_near the night drew stays on its hour (its forewarnings with it); none drawn, one is added only with no other danger and no calm, at the slot's hour when later"));
+ }
+ // The records' clock never reads 47 (xx:47 goes a minute on); the slip's last hour is 20:00 the next day; 1420 is off the air from four.
+ {
+  bool bNo47=true;
+  for(int32 Mn=0;Mn<1440;++Mn)bNo47&=!ClockSafe(Mn*60.+30.).Contains(TEXT("47"));
+  Check(bNo47&&ClockSafe(20*3600.+47*60.)==TEXT("20:48")&&ClockSafe(23*3600.+47*60.+59.)==TEXT("23:48")&&ClockSafe(2*3600.+50*60.)==TEXT("02:50")&&ClockSafe(9*86400.+21*3600.)==TEXT("21:00")
+   &&SlipGoneAt(Of(EBeat::Drone10))==10*86400.+20*3600.&&!S47SpineWeek1::SlipDue(10,SlipGoneAt(Of(EBeat::Drone10)))&&S47SpineWeek1::SlipDue(10,SlipGoneAt(Of(EBeat::Drone10))-1)
+   &&SignOffHour==24.+4.&&Of(EBeat::Drown19).From<SignOffHour&&Of(EBeat::Drown19).Until>SignOffHour&&!DrownToast(true,true).Contains(TEXT("Earl again")),
+   TEXT("the records' clock never reads 47; a slip is let go at 20:00 the next day; after four 1420's dead air drowns, never Earl"));
  }
  // Night 21: the attendant watches only while the lights are up, at his post, the player near the station.
  Check(AttendantSees(true,60.,false)&&!AttendantSees(false,10.,false)&&!AttendantSees(true,10.,true)&&!AttendantSees(true,60.1,false)&&FlatNearM>AttendantNearM,
@@ -250,7 +272,8 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
  }
  // The words: plain, nothing of the far side, no em dash, never 47; the keys are their own.
  {
-  TArray<FString> All_={ReportRecord(TEXT("20:41")),DrownToast(true),DrownToast(false),DrownRecord(TEXT("02:50"),true),DrownRecord(TEXT("02:50"),false),AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
+  TArray<FString> All_={ReportRecord(TEXT("20:41")),DrownToast(true,false),DrownToast(true,true),DrownToast(false,false),DrownRecord(TEXT("02:50"),true,false),DrownRecord(TEXT("04:10"),true,true),
+   DrownRecord(TEXT("02:50"),false,false),AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
   for(const FBeat& B:All()){if(B.Row)All_.Add(B.Row);if(B.Slip)All_.Add(B.Slip);if(B.Pin)All_.Add(B.Pin);}
   bool bClean=true;
   const TCHAR EmDash=TCHAR(0x2014);

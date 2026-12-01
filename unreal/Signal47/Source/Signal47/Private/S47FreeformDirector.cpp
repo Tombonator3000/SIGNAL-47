@@ -511,7 +511,7 @@ namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
- DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineTruck=false;AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
+ DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
@@ -525,6 +525,7 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bO
   bCarLight=Event==TEXT("empty_car")&&S47J::Bool(O,TEXT("carLight"));CarLightClock=bCarLight?S47J::Num(O,TEXT("carLightClock"),-1):-1;CarStage=CarLightClock>=0?2:0;
   IncidentSerial=FMath::Clamp(S47J::Int(O,TEXT("incidentSerial")),0,1000000000);
   IncidentId=S47J::Str(O,TEXT("incidentId"));
+  SpineIncident=S47J::Str(O,TEXT("spineIncident")).Left(120);bSpineOverTruck=!SpineIncident.IsEmpty()&&S47J::Bool(O,TEXT("spineTruck")); // TOM-1127-22 (optional)
   PhotoControlFocus=S47J::Str(O,TEXT("photoControlFocus")).Left(200);
   for(const auto& V:S47J::Arr(O,TEXT("photoDark"))){FString Id;if(V.IsValid()&&V->TryGetString(Id)&&!Id.IsEmpty()&&DarkShots.Num()<MostDark)DarkShots.AddUnique(Id.Left(80));}
   for(const auto& V:S47J::Arr(O,TEXT("photoClaims")))
@@ -646,6 +647,7 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  S47J::Set(O,TEXT("effectsApplied"),bEffectsApplied);
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
  S47J::Set(O,TEXT("incidentSerial"),IncidentSerial);S47J::Set(O,TEXT("incidentId"),IncidentId);
+ if(!SpineIncident.IsEmpty()){S47J::Set(O,TEXT("spineIncident"),SpineIncident);if(bSpineOverTruck)S47J::Set(O,TEXT("spineTruck"),true);} // TOM-1127-22 (s47.spine.Weeks24b)
  TArray<TSharedPtr<FJsonValue>> PaidPhotos;
  for(const auto& P:Claims){auto C=S47J::New();S47J::Set(C,TEXT("id"),P.Id);S47J::Set(C,TEXT("photo"),P.PhotoId);S47J::Set(C,TEXT("title"),P.Title);S47J::Set(C,TEXT("quality"),P.Quality);S47J::Set(C,TEXT("paid"),P.bPaid);if(!P.SourceId.IsEmpty())S47J::Set(C,TEXT("src"),P.SourceId);if(P.bClose)S47J::Set(C,TEXT("close"),true);if(P.bHot)S47J::Set(C,TEXT("hot"),true);if(P.LocalNoisePlannedAt>=0&&!P.LocalNoiseOriginalId.IsEmpty()){S47J::Set(C,TEXT("localNoiseOriginal"),P.LocalNoiseOriginalId);S47J::Set(C,TEXT("localNoisePlannedAt"),P.LocalNoisePlannedAt);}if(P.ControlPlannedAt>=0&&!P.ControlOriginalId.IsEmpty()){S47J::Set(C,TEXT("controlOriginal"),P.ControlOriginalId);S47J::Set(C,TEXT("controlPlannedAt"),P.ControlPlannedAt);if(!P.ControlPhotoId.IsEmpty())S47J::Set(C,TEXT("controlPhoto"),P.ControlPhotoId);}PaidPhotos.Add(MakeShared<FJsonValueObject>(C));}
  O->SetArrayField(TEXT("photoClaims"),PaidPhotos);
@@ -1024,6 +1026,63 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  // Save the random choice and phase before applying any perceptible effect.
  Changed();UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: Freeform event %s variant%d day%d"),*Event,Variant,M->Freeform->Day());return true;
 }
+const TCHAR* FS47FreeformDirector::SpineVisitRefusal(const FString& Id,const FString& OverPlace) const
+{
+ // TOM-1127-22 (s47.spine.Weeks24b): Eligible's rules and the schedule's that do not hang on where the player is now (see the header).
+ if(!bEnabled||!M||!M->Freeform||!M->Freeform->Active())return TEXT("off");
+ const auto* Def=Definition(Id);
+ if(!Def||(Id!=TEXT("dusk_orb")&&Id!=TEXT("farm_lights")))return TEXT("not a spine visit");
+ const FS47FreeformSession& Fs=*M->Freeform;
+ if(Fs.Held())return TEXT("the game is held");
+ if(Fs.InTutorial())return TEXT("the first shift");
+ if(M->HighwayUfo&&M->HighwayUfo->Busy())return TEXT("the highway's own on");
+ if((Fs.Taken&&Fs.Taken->Busy())||(Fs.FarmSite&&Fs.FarmSite->VisitWantsGround()))return TEXT("a visit or a taking on the ground");
+ if(FS47WeekCase::Holds(M)||FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M))return TEXT("the week's case holds the night");
+ if(Missions&&Missions->HoldsSlot())return TEXT("a mission holds the slot");
+ const int32 SpNight=FS47FreeformSession::NightOf(Fs.Clock()),SpToday=Fs.Day();
+ if(!OverPlace.IsEmpty()&&MissionPlaces(SpNight).Contains(OverPlace))return TEXT("a mission holds the place");
+ if(SpToday<Def->Day)return TEXT("too early in the month");
+ if(Id==TEXT("farm_lights"))
+ {
+  const bool bBigOwns=Fs.Happenings&&Fs.Happenings->BigOwns(SpNight);
+  if(const int32* Last=LastDays.Find(Id))
+  {
+   if(SpToday-*Last<CoolFor(Id,*Last))return TEXT("the lights' cooldown");
+   if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&!bBigOwns&&*Last>=SpToday)return TEXT("the lights once a day");
+  }
+  if(!LightsMayCome(Id,bBigOwns,MayPointOut(SpNight)))return TEXT("the big night's night");
+ }
+ else
+ {
+  if(Fs.QuietNight(SpToday))return TEXT("a calm night");
+  if(Fs.RulesLive()&&!S47AlienAgenda::EyesKeep(Fs.Seed(),SpNight))return TEXT("the crew's eyes keep away tonight");
+ }
+ return nullptr;
+}
+bool FS47FreeformDirector::SpineVisit(const FString& Id,const FString& OverPlace,bool bOverTruck)
+{
+ // TOM-1127-22 (s47.spine.Weeks24b): as the scenario's owed visit asks for one (not forced: every rule of Eligible holds too).
+ if(!M||!M->Freeform||!Event.IsEmpty()||SpineVisitRefusal(Id,OverPlace))return false;
+ if(Id==TEXT("farm_lights"))
+ {
+  // The story's own place, through the draw's filter for lights seen from here (PickLightPlace's need, that place only): not one a
+  // mission holds tonight, on the player's ground, 250 to 1600 m off. Start then marks it used, as for a drawn one.
+  const FS47EventPlaces* Places=PlacesOf(M);
+  if(!Places||OverPlace.IsEmpty())return false;
+  FS47PlaceNeed Need;Need.Kind=Id;Need.Any=ES47PlaceTrait::Open|ES47PlaceTrait::Town|ES47PlaceTrait::Farm|ES47PlaceTrait::Array|ES47PlaceTrait::Lot;
+  Need.MinM=250;Need.MaxM=1600;Need.FarShare=0;Need.bSameArea=true;Need.Only.Add(OverPlace);
+  if(Places->Pick(Need,uint32(IncidentSerial)).Id!=OverPlace)return false;
+  NextLightPlace=OverPlace;
+ }
+ if(!Start(Id,false))
+ {
+  if(Id==TEXT("farm_lights"))NextLightPlace.Empty();
+  return false;
+ }
+ SpineIncident=IncidentId;bSpineOverTruck=bOverTruck&&Id==TEXT("dusk_orb");
+ Changed();
+ return true;
+}
 bool FS47FreeformDirector::Force(const FString& Id)
 {
  const bool Good=M&&M->Flow&&M->Flow->bDevRun&&Start(Id,true);
@@ -1085,7 +1144,9 @@ void FS47FreeformDirector::Apply()
    const bool bMotel=Region==TEXT("motel");
    const FString Caller=bMotel?TEXT("The night clerk at the Sierra Motor Court"):Region==TEXT("caliche")||Region==TEXT("diner")?TEXT("Somebody in town"):Region==TEXT("saro")?TEXT("A trucker on the highway"):Region==TEXT("farm")?TEXT("A caller on the county road"):TEXT("A rancher on the county road");
    const FString Tip=LightsTip((M->Freeform->Day()-1)/7,Caller,bMotel?FString(TEXT("the lot")):LightPlaceTitle(LightPlace));
-   FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("lights"),LightPlace))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
+   // TOM-1127-22 (s47.spine.Weeks24b): not for the spine's own visit: the player is standing there, and a spoken tip of a new place needs a take
+   if(SpineIncident.IsEmpty()||SpineIncident!=IncidentId)
+    FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("lights"),LightPlace))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
    LightsBegan=M->Freeform->Clock();LightsHeldSaid=false; // EVENTS-WAIT-20261127
   }
   // LOOP-R4C: lights over the land mean something: the barn is heard within ten minutes (StepBarn)

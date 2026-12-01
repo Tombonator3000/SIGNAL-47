@@ -42,6 +42,8 @@ namespace S47SpineBeats
  SIGNAL47_API const FBeat& Of(EBeat B);
  SIGNAL47_API TArrayView<const FBeat> All();
  inline uint32 Bit(EBeat B){return 1u<<uint32(B);}
+ // The world clock a beat's slip can no longer be read at (20:00 the day after its night, S47SpineWeek1::SlipDue).
+ SIGNAL47_API double SlipGoneAt(const FBeat& B);
 
  // What the game keeps of them ("spineBeats" in FS47Happenings' save; an older save has none, a new game none).
  struct FState
@@ -74,12 +76,16 @@ namespace S47SpineBeats
  inline constexpr double PaleEarliest=23.,PaleLatest=28.; // night hours
  // figure_near's hour once reported at NightHour: never before 23:00, a quarter of an hour on; under 0 past PaleLatest (too late tonight).
  SIGNAL47_API double PaleFrom(double NightHour);
- // The plan's hour for figure_near: Existing (under 0: not drawn) or the pale one's, the sooner.
- SIGNAL47_API double PalePlanned(double Existing,double Pale);
+ // The plan's hour for figure_near (under 0: none added). One the night drew already stays where it is, its forewarnings (the dogs, the
+ // animals) on its hour. None drawn: added only when no other danger is planned tonight (bOtherDanger) and the night is not calm, at the
+ // pale one's hour, or at the night's danger slot (SlotAt, night hours; under 0 none) when that is later, where the forewarnings point.
+ SIGNAL47_API double PalePlanned(double Existing,double Pale,double SlotAt,bool bOtherDanger,bool bCalm);
 
  // ---- night 19: 1420 drowns after the light over the truck ----
  inline constexpr double DrownS=7.;     // seconds of carrier over Earl
  inline constexpr double DrownTryS=5.;  // asked again this often (the night's pace) while nothing can hear it
+ inline constexpr double CarHearM=12.;  // the truck's radio counts only with the player at the wheel or this near the truck
+ inline constexpr double SignOffHour=28.; // night hours: 1420 is off the air from four (S47Radio::SIGN_OFF), nobody to drown
 
  // ---- night 21: the attendant watches the lights over the rock ----
  inline constexpr double FlatNearM=450.;     // the player this near the gas station (road metres) for the lights to be asked for
@@ -89,8 +95,10 @@ namespace S47SpineBeats
  // ---- the words ----
  SIGNAL47_API FString Key(EBeat B);
  SIGNAL47_API FString ReportRecord(const FString& Clock);
- SIGNAL47_API FString DrownToast(bool bCarSet);
- SIGNAL47_API FString DrownRecord(const FString& Clock,bool bCarSet);
+ // The clock as the records write it: HH:MM, a minute on where it would read 47 (never Story's number).
+ SIGNAL47_API FString ClockSafe(double Clock);
+ SIGNAL47_API FString DrownToast(bool bCarSet,bool bOffAir);
+ SIGNAL47_API FString DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir);
  SIGNAL47_API FString AttendantToast();
  SIGNAL47_API FString AttendantRecord(const FString& Clock);
  SIGNAL47_API FString DeskToast();

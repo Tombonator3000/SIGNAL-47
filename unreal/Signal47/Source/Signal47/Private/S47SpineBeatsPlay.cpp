@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47Radio.h"
 #include "S47Townsfolk.h"
+#include "S47Truck.h"
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -49,16 +50,17 @@ bool FS47Happenings::SpineBeatLive(const S47SpineBeats::FBeat& B,int32 Night) co
 
 FString FS47Happenings::SpineBeatRow(double Clock) const
 {
+ // Tonight's beats as the step last found them (live, not refused): no row promises lights that cannot come.
  const auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->RulesLive()||F->InTutorial()||!S47SpineBeats::On())return FString();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(SpineCacheNight!=Night||!SpineLiveBits)return FString();
  const double Hour=NightHour(Clock);
  for(const S47SpineBeats::FBeat& B:S47SpineBeats::All())
  {
-  if(B.Night!=Night||!B.Row)continue;
-  // (the row's own hours first: SpineBeatLive asks the night's row, its big night and its mission)
-  const FString Row=S47SpineBeats::RowText(SpineBeats,B,Hour);
-  if(!Row.IsEmpty()&&SpineBeatLive(B,Night))return Row;
+  const uint32 Bt=S47SpineBeats::Bit(B.Beat);
+  if(B.Night!=Night||!B.Row||!(SpineLiveBits&Bt)||(SpineRefusedBits&Bt))continue;
+  if(Hour>=B.RowFrom&&Hour<B.Until&&S47SpineBeats::Ready(SpineBeats,B))return B.Row;
  }
  return FString();
 }
@@ -83,7 +85,7 @@ void FS47Happenings::SpineReport(const TCHAR* How)
  SpineBeats.bReported=true;
  SpineBeats.Done|=Bit(EBeat::Drone10);SpineBeats.Came|=Bit(EBeat::Drone10);
  const FString K=Key(EBeat::Drone10);
- if(!F->HasFinding(K))F->RecordEvidence(K,ReportRecord(S47Hap::ClockText(Clock)));
+ if(!F->HasFinding(K))F->RecordEvidence(K,ReportRecord(ClockSafe(Clock)));
  UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 10: the low lights saw the player (%s) at %s: reported, the pale one planned from %s"),How,*S47Hap::ClockText(Clock),
   *S47Hap::ClockText(FMath::Max(0.,PaleFrom(NightHour(Clock)))*3600.));
  M->RequestAutosave();
@@ -111,22 +113,43 @@ void FS47Happenings::StepSpineBeats(double Dt)
 {
  using namespace S47SpineBeats;
  auto* F=M->Freeform.Get();
- FS47FreeformDirector* Dir=F->Director.Get();
- if(!On())
- {
-  if(Dir)Dir->SpineTruck(false);
-  return;
- }
+ if(!On())return;
  const double Clock=F->Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
+ // Review (1 Dec): nothing to do on most nights. A beat's own night, or a miss still to book or a slip still to read.
+ const uint32 Pending=(SpineBeats.Opened&~SpineBeats.Done&~SpineBeats.Missed&~SpineBeats.Came)|(SpineBeats.Missed&~SpineBeats.Slips);
+ const bool bBeatNight=Night==10||Night==19||Night==21||Night==25;
+ if(!bBeatNight&&!Pending){SpineSeesFor=0;return;}
+ FS47FreeformDirector* Dir=F->Director.Get();
  const double Hour=NightHour(Clock);
  const FString Area=M->Web?M->Web->Area():FString();
- const FString DirEvent=Dir?Dir->ActiveEvent():FString();
- const bool bDirFree=Dir&&DirEvent.IsEmpty()&&!ScenarioHolds();
+ static const FString NoEvent;
+ const FString& DirEvent=Dir?Dir->ActiveEvent():NoEvent;
  const auto LogBeat=[&](EBeat B,const TCHAR* What){UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night %d: %s %s at %s"),Night,S47SpineBeatsPlayLocal::Name(B),What,*S47Hap::ClockText(Clock));};
 
  // A beat whose window closed with nobody there (it may have closed in a rest): pencilled missed, its slip owed.
  for(const FBeat& B:All())if(MissNow(SpineBeats,B,Clock))MissSpineBeat(B);
+
+ // Tonight's beats: live (their row, the big night, the mission) and what the Director's own rules refuse, every two seconds of the
+ // night's pace and on a new night; a refused visit is never opened (so never missed) and shows no row.
+ if(bBeatNight&&(SpineCacheNight!=Night||Paced>=SpineCacheAt))
+ {
+  const uint32 WasRefused=SpineRefusedBits;
+  SpineCacheNight=Night;SpineCacheAt=Paced+2.;SpineLiveBits=SpineRefusedBits=0;
+  for(const FBeat& B:All())
+  {
+   if(B.Night!=Night||!Ready(SpineBeats,B)||!SpineBeatLive(B,Night))continue;
+   SpineLiveBits|=Bit(B.Beat);
+   const TCHAR* VisitId=B.Beat==EBeat::Drone10||B.Beat==EBeat::Truck19?TEXT("dusk_orb"):B.Beat==EBeat::Flat21?TEXT("farm_lights"):nullptr;
+   const TCHAR* Why=VisitId?(Dir?Dir->SpineVisitRefusal(VisitId,B.Beat==EBeat::Flat21?FString(B.Place):FString()):TEXT("no Director")):nullptr;
+   if(Why)
+   {
+    SpineRefusedBits|=Bit(B.Beat);
+    if(!(WasRefused&Bit(B.Beat))&&InWindow(B,Hour))LogBeat(B.Beat,*FString::Printf(TEXT("held back by the Director's rules (%s)"),Why));
+   }
+  }
+ }
+ else if(!bBeatNight){SpineLiveBits=SpineRefusedBits=0;}
 
  // Night 10: once the lights are over the dishes, the player out on the ground near them a few seconds has been seen.
  {
@@ -141,23 +164,28 @@ void FS47Happenings::StepSpineBeats(double Dt)
    if(DroneSees(bOut,DistM,SpineSeesFor))SpineReport(TEXT("out on the ground near them"));
   }
   else SpineSeesFor=0;
-  // Reported: tonight's figure_near from 23:00 (or sooner than it was drawn), where the player is; it still asks the rhythm (MayStart).
-  if(SpineBeats.bReported&&Night==Drone.Night&&PlanNight==Night&&LastDays.FindRef(TEXT("figure_near"))!=Night)
+  // Reported: a figure_near the night drew stays on its hour (its forewarnings point there); none drawn, one is added from 23:00 (or at the
+  // danger slot's hour, where the dogs and the animals already lead) only with no other danger planned and not on a calm night. It still
+  // asks the rhythm when it would start (MayStart): tiers, the near-contact hour, the night's one danger.
+  if(SpineBeats.bReported&&Night==Drone.Night&&PlanNight==Night&&LastDays.FindRef(TEXT("figure_near"))!=Night&&!Plan.Contains(TEXT("figure_near")))
   {
-   const double* Was=Plan.Find(TEXT("figure_near"));
-   const double Want=PalePlanned(Was?*Was:-1.,PaleFrom(Hour));
-   if(Want>=0&&(!Was||Want<*Was-1e-6))
+   bool bOtherDanger=false;
+   for(const TPair<FString,double>& KV:Plan)if(IsDanger(KV.Key)){bOtherDanger=true;break;}
+   const double Want=PalePlanned(-1.,PaleFrom(Hour),DangerAt,bOtherDanger,F->QuietNight(Night));
+   if(Want>=0)
    {
     Plan.Add(TEXT("figure_near"),Want);
-    UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 10: figure_near planned from %s (it was %s): the lights reported"),*S47Hap::ClockText(Want*3600.),Was?*S47Hap::ClockText(*Was*3600.):TEXT("not drawn"));
+    UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 10: figure_near planned from %s: the lights reported"),*S47Hap::ClockText(Want*3600.));
    }
+   else if(!SpinePaleSaid){SpinePaleSaid=true;UE_LOG(LogS47SpineBeats,Display,TEXT("S47: spine night 10: the lights reported, no figure_near added (%s)"),bOtherDanger?TEXT("another danger is planned tonight"):TEXT("a calm night, or too late"));}
   }
  }
 
- for(const FBeat& B:All())
+ if(bBeatNight)for(const FBeat& B:All())
  {
-  if(B.Night!=Night||!InWindow(B,Hour)||!Ready(SpineBeats,B)||!SpineBeatLive(B,Night))continue;
   const uint32 Bt=Bit(B.Beat);
+  if(B.Night!=Night||!(SpineLiveBits&Bt)||!InWindow(B,Hour)||!Ready(SpineBeats,B))continue;
+  const bool bRefused=(SpineRefusedBits&Bt)!=0;
   switch(B.Beat)
   {
   case EBeat::Drone10:
@@ -165,26 +193,35 @@ void FS47Happenings::StepSpineBeats(double Dt)
   {
    // Over the dishes (10) or over the truck in the yard (19): the player at SARO (19: with the truck in the yard), the Director free.
    if(B.Beat==EBeat::Drone10&&DirEvent==TEXT("dusk_orb")&&Area==TEXT("saro")){SpineBeats.Done|=Bt;SpineBeats.Came|=Bt;LogBeat(B.Beat,TEXT("came (a visit already up)"));M->RequestAutosave();break;}
+   const bool bDirFree=Dir&&DirEvent.IsEmpty()&&!ScenarioHolds()&&!bRefused;
+   // The player at SARO has come, truck or no truck: what follows is never booked as missed nor slipped as "nobody was here".
+   if(Area==TEXT("saro"))SpineBeats.Came|=Bt;
    const bool bHere=Area==TEXT("saro")&&(B.Beat==EBeat::Drone10||(M->World&&M->World->TruckAt==TEXT("saro")));
-   if(!bHere){if(bDirFree&&!(SpineBeats.Opened&Bt)){SpineBeats.Opened|=Bt;LogBeat(B.Beat,TEXT("open for the player"));}break;}
-   SpineBeats.Came|=Bt;
+   if(!bHere){if(bDirFree&&Area!=TEXT("saro")&&!(SpineBeats.Opened&Bt)){SpineBeats.Opened|=Bt;LogBeat(B.Beat,TEXT("open for the player"));}break;}
    if(!bDirFree||Paced<SpineVisitTry||(M->World&&M->World->bDriving))break;
    SpineVisitTry=Paced+10.;
-   if(Dir->SpineVisit(TEXT("dusk_orb"),FString())){SpineBeats.Done|=Bt;LogBeat(B.Beat,TEXT("came"));M->RequestAutosave();}
+   if(Dir->SpineVisit(TEXT("dusk_orb"),FString(),B.Beat==EBeat::Truck19)){SpineBeats.Done|=Bt;LogBeat(B.Beat,TEXT("came"));M->RequestAutosave();}
    break;
   }
   case EBeat::Drown19:
   {
-   // 1420 drowns: the carrier over Earl on every set on 1420, the walkie opening on nobody; asked until one of them is heard.
+   // 1420 drowns: the carrier on a set on 1420 the player can hear (the truck's, at the wheel or by it; the diner's, in the diner), or
+   // else the walkie opening on nobody; asked until one of them is heard. After four 1420 is off the air: its dead air drowns.
    if(Paced<SpineDrownTry||BigLive()||!M->UI||M->ModalOpen())break;
    SpineDrownTry=Paced+DrownTryS;
    bool bCar=false;
-   for(FS47Receiver* Set:{M->CarRadio.Get(),M->DinerRadio.Get()})if(Set&&Set->Live()&&Set->Station==TEXT("caliche")){Set->Carrier(DrownS);bCar=true;}
-   const bool bWalkie=M->FieldRadio.IsValid()&&M->FieldRadio->EmptyHiss();
-   if(!bCar&&!bWalkie)break;
+   if(M->World&&M->Player&&M->CarRadio&&M->CarRadio->Live()&&M->CarRadio->Station==TEXT("caliche"))
+   {
+    const FS47Truck* T=M->World->TruckHere();
+    const bool bCarNear=M->World->bDriving||(T&&FVector::Dist(T->Position,M->Player->Pos)<=CarHearM);
+    if(bCarNear){M->CarRadio->Carrier(DrownS);bCar=true;}
+   }
+   if(!bCar&&Area==TEXT("diner")&&M->DinerRadio&&M->DinerRadio->Live()&&M->DinerRadio->Station==TEXT("caliche")){M->DinerRadio->Carrier(DrownS);bCar=true;}
+   if(!bCar&&!(M->FieldRadio.IsValid()&&M->FieldRadio->EmptyHiss()))break;
+   const bool bOffAir=Hour>=SignOffHour;
    SpineBeats.Done|=Bt;
-   M->UI->Toast(DrownToast(bCar),8);
-   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),DrownRecord(S47Hap::ClockText(Clock),bCar));
+   M->UI->Toast(DrownToast(bCar,bOffAir),8);
+   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),DrownRecord(ClockSafe(Clock),bCar,bOffAir));
    LogBeat(B.Beat,bCar?TEXT("heard on 1420"):TEXT("heard on the walkie"));
    M->RequestAutosave();
    break;
@@ -202,18 +239,19 @@ void FS47Happenings::StepSpineBeats(double Dt)
     if(!AttendantSees(bUp,DGas,FS47Townsfolk::AwayNow(TEXT("attendant")))||!M->UI||M->ModalOpen()||!M->UI->ToastsQuiet())break;
     SpineBeats.Done|=Bt;
     M->UI->Toast(AttendantToast(),9);
-    if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),AttendantRecord(S47Hap::ClockText(Clock)));
+    if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),AttendantRecord(ClockSafe(Clock)));
     LogBeat(B.Beat,TEXT("seen"));
     M->RequestAutosave();
     break;
    }
    if(bUp){SpineBeats.Done|=Bt;SpineBeats.Came|=Bt;LogBeat(B.Beat,TEXT("came (already up)"));M->RequestAutosave();break;}
+   const bool bDirFree=Dir&&DirEvent.IsEmpty()&&!ScenarioHolds()&&!bRefused;
    const bool bHere=(Area==TEXT("road")||Area==TEXT("diner"))&&DGas<=FlatNearM;
    if(!bHere){if(bDirFree&&!(SpineBeats.Opened&Bt)){SpineBeats.Opened|=Bt;LogBeat(B.Beat,TEXT("open for the player"));}break;}
    SpineBeats.Came|=Bt;
    if(!bDirFree||Paced<SpineVisitTry)break;
    SpineVisitTry=Paced+10.;
-   if(Dir->SpineVisit(TEXT("farm_lights"),TEXT("saucer_rock"))){SpineBeats.Done|=Bt;LogBeat(B.Beat,TEXT("came"));M->RequestAutosave();}
+   if(Dir->SpineVisit(TEXT("farm_lights"),FString(B.Place))){SpineBeats.Done|=Bt;LogBeat(B.Beat,TEXT("came"));M->RequestAutosave();}
    break;
   }
   case EBeat::Desk25:
@@ -235,17 +273,13 @@ void FS47Happenings::StepSpineBeats(double Dt)
   }
  }
 
- // Night 19: the scenario's light over the truck rides on the visit asked for it (set every frame: a Continue keeps it with the visit).
- if(Dir)
- {
-  const FBeat& Truck=Of(EBeat::Truck19);
-  Dir->SpineTruck(Night==Truck.Night&&SpineBeats.IsDone(EBeat::Truck19)&&DirEvent==TEXT("dusk_orb")&&Hour<Truck.Until+.25);
- }
-
- // The slip by the phone the morning after a miss, read at the station indoors with nobody talking, one at a time.
+ // The slip by the phone the morning after a miss, read at the station indoors with nobody talking, one at a time; one not read by
+ // 20:00 the next day is let go (as a row's), so that nothing stays pending.
  for(const FBeat& B:All())
  {
-  if(!B.Slip||!SpineBeats.IsMissed(B.Beat)||SpineBeats.Has(SpineBeats.Slips,B.Beat)||!S47SpineWeek1::SlipDue(B.Night,Clock))continue;
+  if(!B.Slip||!SpineBeats.IsMissed(B.Beat)||SpineBeats.Has(SpineBeats.Slips,B.Beat))continue;
+  if(Clock>=SlipGoneAt(B)){SpineBeats.Slips|=Bit(B.Beat);continue;}
+  if(!S47SpineWeek1::SlipDue(B.Night,Clock))continue;
   if(!M->UI||M->ModalOpen()||Area!=TEXT("saro")||Outdoors()||SpineVoicesBusy()||!M->UI->ToastsQuiet())break;
   M->UI->Toast(B.Slip,11);
   SpineBeats.Slips|=Bit(B.Beat);

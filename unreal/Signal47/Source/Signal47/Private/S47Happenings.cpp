@@ -1356,7 +1356,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
  RedHillStop();RHill.Reset(); // SCEN-REDHILL-20261122
  ResetBig();
  SpineDone.Reset();SpineSlipsRead.Reset();SpineMissed.Reset();SpineOpen.Reset();SpineBigKeyNight=-1; // TOM-1127-22
- SpineBeats=S47SpineBeats::FState();SpineSeesFor=SpineDrownTry=SpineVisitTry=0; // TOM-1127-22 (s47.spine.Weeks24b): a new game has none
+ SpineBeats=S47SpineBeats::FState();SpineSeesFor=SpineDrownTry=SpineVisitTry=0;SpineCacheNight=-1;SpineLiveBits=SpineRefusedBits=0;SpineCacheAt=-1;SpinePaleSaid=false; // TOM-1127-22 (s47.spine.Weeks24b): a new game has none
  PlaceWaits.Reset();WaitsLoaded.Reset();WaitsLoadedNight=0; // INTEG-FIX-20261201
  FirstDay=FFirstDayNow();FirstDay.bLoaded=Saved.IsValid(); // D46-20261110 (D46-3)
  FirstHourLog.Reset();FirstHourLog.Reserve(64);FhBlinkN=FhClacks=0;bFhFigure=false;FhHow=EFirstHow::Heard; // FIRSTHOUR-20261122

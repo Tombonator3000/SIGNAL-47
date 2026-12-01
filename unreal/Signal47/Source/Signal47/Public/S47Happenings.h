@@ -1106,6 +1106,12 @@ private:
  // had the player near on night 10 (SpineSeesFor) and when the drowning is asked next (SpineDrownTry, on Paced), and when a beat's visit is asked next (SpineVisitTry).
  S47SpineBeats::FState SpineBeats;
  double SpineSeesFor=0,SpineDrownTry=0,SpineVisitTry=0;
+ // Review (1 Dec): tonight's beats live (SpineBeatLive) and refused by the Director's own rules (SpineVisitRefusal), asked every couple of
+ // seconds of the night's pace and on a new night (SpineCacheNight), so that neither the step nor TONIGHT/NOW asks them every frame.
+ int32 SpineCacheNight=-1;
+ uint32 SpineLiveBits=0,SpineRefusedBits=0;
+ double SpineCacheAt=-1;
+ bool SpinePaleSaid=false; // night 10: why no figure_near was added, said once (not saved)
  bool SpineBeatLive(const S47SpineBeats::FBeat& B,int32 Night) const;
  void StepSpineBeats(double Dt);
  void MissSpineBeat(const S47SpineBeats::FBeat& B);
