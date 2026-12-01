@@ -479,7 +479,7 @@ bool FS47Siege::Plain(const FString& Text)
 }
 
 // ---------------------------------------------------------------- the self-test
-double FS47Siege::PassAfter(double SeenK){return StillSeconds*S47Sneak::ScenNoticeDt(1.,SeenK);}
+double FS47Siege::PassAfter(double SeenK){return StillSeconds*FMath::Max(PassShareMin,S47Sneak::ScenNoticeDt(1.,SeenK));}
 double FS47Siege::OutAfter(double SeenK){return OutSeconds/S47Sneak::ScenNoticeDt(1.,SeenK);}
 
 bool FS47Siege::SelfTest(TArray<FString>& Lines)
@@ -667,7 +667,7 @@ bool FS47Siege::SelfTest(TArray<FString>& Lines)
   };
   const double PUp=PassedIn(1.),PLow=PassedIn(Low),OUp=OutIn(1.),OLow=OutIn(Low);
   Check(PassAfter(1.)==StillSeconds&&OutAfter(1.)==OutSeconds&&PassAfter(Off)==StillSeconds&&OutAfter(Off)==OutSeconds
-   &&PLow>0&&PUp>0&&PLow<PUp-1.5&&OLow>OUp+3&&FMath::Abs(PUp-StillSeconds)<.3&&FMath::Abs(OUp-OutSeconds)<.3,
+   &&PLow>0&&PUp>0&&PLow<PUp-1.&&PLow>=StillSeconds*PassShareMin-.2&&OLow>OUp+3&&FMath::Abs(PUp-StillSeconds)<.3&&FMath::Abs(OUp-OutSeconds)<.3,
    FString::Printf(TEXT("SCEN-SNEAK: lights out and still they go by after %.1f s standing, %.1f s crouched; out alone the one that comes is there after %.1f s standing, %.1f s crouched with the lamp off (s47.scen.Sneak 0: as standing)"),PUp,PLow,OUp,OLow));
  }
  // The photograph lit: SHAPE once a night, one more each time (to MostCount), the next comes at once.

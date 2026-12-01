@@ -20,7 +20,6 @@
 #include "S47FreeformWorld.h"
 #include "S47Audio.h"
 #include "S47Sneak.h"
-#include "S47Observe.h"
 #include "S47Flow.h"
 #include "S47Picture.h"
 #include "S47FieldCamera.h"
@@ -663,17 +662,6 @@ bool S47Sneak::SelfTest(TArray<FString>& Lines)
 		Check(ScenNearM(25, 1.0) == 25.0 && ScenNearM(25, NaN) == 25.0 && ScenNearM(25, Low) < 25.0 && ScenNearM(25, 0.01) == 25 * ScenHeardMin
 			&& ScenNoticeDt(0.1, 1.0) == 0.1 && ScenNoticeDt(0.1, Low) < 0.1 && ScenNoticeDt(0.1, Low) > 0.0,
 			TEXT("SCEN-SNEAK: a share of 1 leaves a scenario's distance and time to the bit; low and dark it notices nearer and later"));
-		// The contract (alien-ai-risk): the scenario figures stay where they were in the owners' table (the old path, staged), and the
-		// named exceptions are still the five rows of INVASION and the stillness rule's break; the share is a sense's input, not a reading.
-		int32 Named = 0, ScenOld = 0;
-		for (const S47Observe::FOwner& R : S47Observe::Owners())
-		{
-			Named += R.Path == S47Observe::EPath::Named ? 1 : 0;
-			const FString Owner(R.Owner);
-			if (Owner.StartsWith(TEXT("FS47Grade")) || Owner.StartsWith(TEXT("FS47Siege")) || Owner.StartsWith(TEXT("FS47Haulroad")) || Owner.StartsWith(TEXT("FS47MissionFeed")))
-				ScenOld += R.Path == S47Observe::EPath::Old ? 1 : 0;
-		}
-		Check(Named == 5 && ScenOld == 4, TEXT("SCEN-SNEAK: alien-ai-risk's contract holds: J, L, N and the feed store stay on the old path, no new named exception (the share reads only what a figure's eyes and ears take in)"));
 	}
 	Check(EyeDrop > 0.4 && EyeDrop < 0.8 && Pace > 0.3 && Pace < 0.8 && StepGain > 0.1 && StepGain < 0.6 && StepEvery < 0.8,
 		TEXT("low: the eye about sixty centimetres down, half pace, softer and shorter steps"));

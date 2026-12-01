@@ -314,7 +314,7 @@ void FS47Happenings::StepGrade(double Dt)
  In.Attention=F->Attention?F->Attention->Score():0.;
  // SCEN-SNEAK-20261201 (s47.scen.Sneak): on foot, how plainly it makes the player out: crouched with the lamp off it notices them nearer
  // (FS47Grade::NearFor). A crouched walker cannot run (AS47Walker stands up first), so its pace is a creep: S47Sneak::ScenCreepMps.
- if(In.bOnFoot&&M->Player)In.SeenK=S47Sneak::ScenSeen(M->Player->Sneak(),M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn,0.,S47Sneak::ScenOn());
+ if(In.bOnFoot&&M->Player)In.SeenK=S47Sneak::ScenSeen(M->Player->Sneak(),M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&!M->Night->Flashlight->Dead(),0.,S47Sneak::ScenOn());
  if(Near<FS47Grade::NearFor(In.SeenK)&&In.bOnFoot&&!QGrade.Holding())
  {
   // Asked only as the player comes near on foot: the night's danger count against the rhythm's limit for this night (its own day and
