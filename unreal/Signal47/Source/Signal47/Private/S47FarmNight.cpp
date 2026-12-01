@@ -30,6 +30,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47StreetLamps.h"
+#include "S47SaroHero.h"
 #include "S47HighwayPower.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
@@ -278,6 +279,7 @@ void FS47FarmNight::Stop()
   for(const auto& C:L.Parts)if(C.IsValid()){C->SetVisibility(false);C->SetHiddenInGame(true);}
   if(auto* S=L.Light.Get()){S->SetIntensity(0);S->SetVisibility(false);}
   if(L.Glow)S47StreetLamps::Shine(L.Glow,FLinearColor::Black);
+  if(bLive&&IsValid(M->Web))if(UStaticMeshComponent* H=L.Glow.Head.Get())FS47SaroHero::StreetHead(M->Web,H,L.Light.Get(),S47StreetLamps::Sodium(),0.f); // (LAMPS-ALL-20261201: out with the lamp)
  }
  LastArea.Empty();bOn=false;
  HazeNear(false);HazeGlow=0;
@@ -309,6 +311,8 @@ void FS47FarmNight::Step(double Dt)
  if(bAreaChanged||bNight!=bOn)SetOn(bNight,Area);
  // STREETLAMP-GLOW: the halo keeps its width and brightness for the eye's distance (the lens's value is not set again)
  for(FLamp& L:Lamps)if(L.Glow)S47StreetLamps::Shine(L.Glow,L.Glow.Emissive);
+ // LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): the road lamps' cobra heads the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
+ for(FLamp& L:Lamps)if(UStaticMeshComponent* H=L.Glow.Head.Get()){const USpotLightComponent* S=L.Light.Get();FS47SaroHero::StreetHead(M->Web,H,S,S47StreetLamps::Sodium(),S&&S->IsVisible()&&S->Intensity>0.f?1.f:0.f);}
  BuildHaze();
  StepHaze(Dt,bNight);
  // A menu or a panel holds them: nothing starts in a paused sound context, to all come at once on the way out.

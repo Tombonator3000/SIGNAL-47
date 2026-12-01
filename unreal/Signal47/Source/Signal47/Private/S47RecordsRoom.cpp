@@ -26,6 +26,9 @@
 #include "S47Three.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47Atmos.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/BoxComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -46,6 +49,14 @@ namespace
 {
  const TCHAR* Root = TEXT("/Game/RecordsRoom/");
  constexpr int32 WallGeo = 342, FloorGeo = 345;       // the export's records walls (mat 224) and floor (the room's own quad)
+ // RECORDS-BLEED-20261201 (Tom 1 Dec, the installed 0.9.234: «lys som blør inn i Records-rommet», the west shelving and wall washed
+ // white with the room's own tubes off). The fire exit's canopy tube (S47Exterior_FireExit, a fluorescent green-white at three times
+ // its candela and 1.6 times its reach with SARO's hero look: 8 m) hangs outside the annex's west wall a metre north of the room, its
+ // cone down over the room's north-west floor; the export's walls are single faces turned into the room, and a single face casts no
+ // shadow toward a light behind it. 1: the room's walls, floor and hung ceiling cast shadows from both faces, and the canopy's tube is
+ // kept out while the eye stands in the room (its glass still glows); the lights round the eye logged once on entering. 0 as before.
+ TAutoConsoleVariable<int32> CvRecordsBleed(TEXT("s47.look.RecordsBleed"), 1,
+  TEXT("RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): 1 the records room's walls, floor and ceiling cast shadows from both faces, the fire exit canopy's tube adds no light while the eye is in the room, and the lights within 12 m are logged once on entering (LogS47Atmos 'records-bleed'); 0 as before."));
 
  // ---------- the plan (also what the self test measures) ----------
  namespace Lay
@@ -153,6 +164,9 @@ namespace
   TArray<TWeakObjectPtr<UPrimitiveComponent>> Made;
   int32 Seq = 0;
   bool bLoaded = false;
+  // RECORDS-BLEED-20261201: the room's shells made to cast shadows from both faces, with what they had; the lights logged once
+  TArray<TPair<TWeakObjectPtr<UPrimitiveComponent>, bool>> TwoSided;
+  bool bBleedSaid = false;
  };
  TMap<TWeakObjectPtr<US47Main>, FState> States;
 
@@ -754,6 +768,36 @@ void Update(US47Main* M, double Dt)
  }
  // The export's own materials can come back on a node (a private copy for a story colour): the walls and floor keep the new ones.
  if (S.bBuilt[Surfaces]) { for (const auto& Wall : S.Walls) Wear(Wall.Get(), S.Block.Get()); Wear(S.FloorComp.Get(), S.Floor.Get()); }
+ // RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the shells cast shadows from both faces (0: as they were)
+ {
+  const bool bGuard = CvRecordsBleed.GetValueOnGameThread() != 0;
+  if (bGuard && S.Retry >= 1.99) // (looked over with the parts, every 2 s)
+  {
+   TArray<UPrimitiveComponent*> Shells;
+   for (const auto& Wall : S.Walls) if (UStaticMeshComponent* C = Wall.Get()) Shells.Add(C);
+   if (UStaticMeshComponent* C = S.FloorComp.Get()) Shells.Add(C);
+   if (UStaticMeshComponent* C = S.CeilingComp.Get()) Shells.Add(C);
+   if (UStaticMeshComponent* C = GeoMesh(W, WallGeo)) Shells.AddUnique(C);
+   for (UPrimitiveComponent* C : Shells)
+   {
+    if (C->bCastShadowAsTwoSided || S.TwoSided.ContainsByPredicate([C](const TPair<TWeakObjectPtr<UPrimitiveComponent>, bool>& P) { return P.Key.Get() == C; })) continue;
+    S.TwoSided.Emplace(TWeakObjectPtr<UPrimitiveComponent>(C), bool(C->bCastShadowAsTwoSided));
+    C->bCastShadowAsTwoSided = true; C->MarkRenderStateDirty();
+   }
+  }
+  else if (!bGuard && S.TwoSided.Num())
+  {
+   for (const auto& P : S.TwoSided) if (UPrimitiveComponent* C = P.Key.Get()) { C->bCastShadowAsTwoSided = P.Value; C->MarkRenderStateDirty(); }
+   S.TwoSided.Reset();
+  }
+  // the lights round the eye, once, the first time it stands in the room (what reaches the room shows in the log: shadow 0 is a suspect)
+  if (bGuard && bSaro && !S.bBleedSaid)
+   if (const APlayerController* Pc = W->GetWorld() ? W->GetWorld()->GetFirstPlayerController() : nullptr; Pc && Pc->PlayerCameraManager)
+   {
+    const FVector EyeUE = Pc->PlayerCameraManager->GetCameraLocation();
+    if (BleedGuard(S47Three::ToThree(EyeUE))) { S.bBleedSaid = true; S47Atmos::LogLights(W->GetWorld(), EyeUE, 12.f, TEXT("records-bleed")); }
+   }
+ }
  // The lamp's glass and its white inside glow with its light (the fixture keeps power, the dark and the dimming).
  if (URectLightComponent* L = S.LampLight.Get())
  {
@@ -761,6 +805,17 @@ void Update(US47Main* M, double Dt)
   if (UMaterialInstanceDynamic* G = S.LampGlass.Get()) G->SetVectorParameterValue(TEXT("EmissiveFactor"), FLinearColor(.02f, .30f, .09f) * (K * .11f));
   if (UMaterialInstanceDynamic* In = S.LampInner.Get()) In->SetVectorParameterValue(TEXT("EmissiveFactor"), FLinearColor(1.f, .78f, .5f) * (K * 2.2f));
  }
+}
+
+bool BleedGuard(const FVector& EyeThree)
+{
+ // (the room's own rectangle and height, Three metres; the other areas' ground may lie at these coordinates, so SARO's area alone)
+ if (!(EyeThree.X > Lay::X0 && EyeThree.X < Lay::X1 && EyeThree.Z > Lay::Z0 && EyeThree.Z < Lay::Z1 && EyeThree.Y > -.5 && EyeThree.Y < 3.5)) return false;
+ if (CvRecordsBleed.GetValueOnGameThread() == 0 || !OffReason().IsEmpty()) return false;
+ const US47Main* M = nullptr;
+ for (const auto& P : States) if (P.Key.IsValid() && P.Value.Web.IsValid()) { M = P.Key.Get(); break; }
+ const AS47Web* W = M ? M->Web.Get() : nullptr;
+ return W && W->Area() == TEXT("saro");
 }
 
 void Report(US47Main* M, TArray<FString>& Lines)

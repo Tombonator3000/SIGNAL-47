@@ -31,4 +31,7 @@ namespace S47RecordsRoom
  void Update(US47Main* M, double Dt);
  void Report(US47Main* M, TArray<FString>& Lines);
  bool SelfTest(TArray<FString>& Lines);
+ // RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): true while s47.look.RecordsBleed is on and the eye (Three
+ // metres, SARO's area) stands in the records room; AS47Web::UpdateExteriorLighting keeps the fire exit's canopy tube out then.
+ bool BleedGuard(const FVector& EyeThree);
 }
