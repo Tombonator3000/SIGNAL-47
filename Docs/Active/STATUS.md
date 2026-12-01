@@ -22,11 +22,11 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 
 ## Flettet 1. desember etter d234, ikke pakket
 
-Arbeidsgrenen står på `5e7ef869c`. Full gate PASS (bygg, selvtest 8 844, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
+Arbeidsgrenen står på `fe1409c79`. Full gate PASS (bygg, selvtest 8 844, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
 
 - **Ekte sted for Hivens hendelser** (`d089574e8`, `s47.hive.RealPlaces`) og **jobbsignalet kan være en lekkasje** (`s47.hive.JobLeak`): uke 2 og senere, 35 %, aldri natt 13, 16, 25 eller ukesaken.
 - **Arrayvendingen natt 1** (`s47.array.TurnLightShow`): lyset på himmelen venter i høyst 120 s til spilleren kan se det, kameraet snur seg mot det, og stigningen varer dobbelt så lenge.
-- **Gatelysene** (`s47.look.LampsAll`): byens, motellets og gårdsveiens gatelys får samme skål og lyskjegle som SARO-gården, de 16 nærmeste innen 120 m. Motorveilampene ved SARO er en del av SAROs lampesett og er uendret.
+- **Gatelysene** (`s47.look.LampsAll`, `s47.look.LampsAllSaroSet`, `fe1409c79`): alle gatelys (motorveien ved SARO, arrayfeltet, Caliche, motellet, gårdsveien, gårdslampa, kirkegården) får samme skål og lyskjegle som SARO-gården, de 24 nærmeste innen 260 m. Bensinstasjonen, vegglamper og verandalys er uendret. Tom 1. des: «Alle lampene i spillet skal se ut som SARO Gate lampene».
 - **Lys inn i Records room** (`s47.look.RecordsBleed`): rommets vegger, gulv og himling kaster skygge fra begge sider, og nødutgangslyset utenfor vestveggen dempes mens spilleren er i rommet. Årsaken er antatt, ikke sett i spillet.
 - **Menyen** viser bare taglinjen, uten egen SARO-linje (`s47.ui.MenuSaroLine` 0).
 
