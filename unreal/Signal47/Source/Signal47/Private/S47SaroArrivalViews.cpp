@@ -83,7 +83,7 @@ void AS47Web::BeginSaroArrivalViews()
   const double Now=FPlatformTime::Seconds();
   if(!P->Placed)
   {
-   if(M->World->Area!=TEXT("saro")||M->World->bDriving){Fail(TEXT("start with S47Evening=parking"));return;}
+   if(M->World->Area!=TEXT("saro")||M->World->bDriving){Fail(TEXT("start at SARO, on foot"));return;}
    const auto& V=Views[View];
    if(!M->Player->Walkable(V.Foot.X,V.Foot.Z)){Fail(TEXT("view fixture is outside walkable SARO"));return;}
    M->Story->SetClock(Clocks[Light]);

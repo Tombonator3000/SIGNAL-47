@@ -755,8 +755,6 @@ void US47Flow::Boot()
 		int32 Case = 0;
 		FParse::Value(FCommandLine::Get(), TEXT("S47Case="), Case);
 		CaseId = FMath::Clamp(Case, 0, S47Saves::CASES);
-		FString RouteGuard;
-		if (FParse::Value(FCommandLine::Get(),TEXT("S47EveningRoute="),RouteGuard)) CaseId=0; // route controls never mutate a real case
 
 		bDevRun = CaseId == 0;
 		if (CaseId) Saves.SetActive(CaseId);
@@ -769,12 +767,7 @@ void US47Flow::Boot()
 		if (M->Night) M->Night->Restore(S47J::FObj());
 		FString Jump;
 		if (FParse::Value(FCommandLine::Get(), TEXT("S47Jump="), Jump)) { M->Story->bEveningTimeline=FParse::Param(FCommandLine::Get(),TEXT("S47EveningTimeline")); M->Story->bOpeningHeld=false; M->Story->Jump(Jump); }
-		else if (FParse::Param(FCommandLine::Get(), TEXT("S47Evening")) || FParse::Value(FCommandLine::Get(), TEXT("S47Evening="), Jump) || FParse::Value(FCommandLine::Get(), TEXT("S47EveningRoute="), Jump))
-		{
-		 M->Story->bEveningTimeline=true; M->Story->Reset(); M->Evening->Begin();
-		 FString Route;
-		 if (!FParse::Value(FCommandLine::Get(),TEXT("S47EveningRoute="),Route)) M->Evening->BootstrapTest(Jump.IsEmpty()?TEXT("commute"):Jump);
-		}
+		// (STORY-OUT 29: the -S47Evening, -S47Evening= and -S47EveningRoute= start is gone; such a run plays the prologue like any other)
 		else M->Story->Start();
 		// then what is refiled after the story has begun, as the start from the title does
 		if (M->SaroNight) M->SaroNight->Restored();
@@ -1390,10 +1383,9 @@ void US47Flow::StartGame(const FStart& O)
 	}
 	if (!bFreeform && M->Substation) M->Substation->Begin(S47J::Obj(O.State, TEXT("substation")));
 	if (Checkpoint == TEXT("routine") || Checkpoint == TEXT("nightService")) M->Story->RestoreRoutine(S47J::Obj(O.State,TEXT("routine")));
- // Both restored systems now belong to this case; validate T01 filing against its actual record.
  // STORY-OUT-20261123 (slice 5): a Story game's only. A Freeform game stopped the evening host above (Stop) and never begins it, so
- // both returned at once there (ValidateServiceRestore: no night sequence and no service route; ValidateInvestigationRestore: not on).
- if (!bFreeform && M->Evening) { M->Evening->ValidateServiceRestore(); M->Evening->ValidateInvestigationRestore(); }
+ // it returned at once there (not on). (STORY-OUT 29: ValidateServiceRestore went with the T01 service route.)
+ if (!bFreeform && M->Evening) M->Evening->ValidateInvestigationRestore();
 	if (bFreeform && M->Freeform)
  {
   // Legacy Story recovery maps a generic road save back to SARO. Freeform

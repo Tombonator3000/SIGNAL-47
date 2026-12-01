@@ -279,13 +279,11 @@ void US47World::Init(US47Main* InM)
 				return { TruckGetInLabel() ? TEXT("Get in / SARO service work") : TEXT("Drive / SARO service work"), [this,Place] { Roam(Place); } };
 			}
 			const bool EarlyReferenceTrip = M && M->Story && M->Story->bEveningTimeline && M->Story->Phase() == ES47Phase::Shift && M->Evening && M->Evening->Pack.Flag(TEXT("handover_done"));
-			// the 00:13 feeder trip is ordered whatever phase the signal has moved the night to
-			const bool ServiceTrip = M && M->Evening && M->Evening->ServicePending();
-			if (M && M->Story && !M->Story->At(ES47Phase::Ch1) && !EarlyReferenceTrip && !ServiceTrip)
+			if (M && M->Story && !M->Story->At(ES47Phase::Ch1) && !EarlyReferenceTrip)
 			{
 				return { TEXT("Service truck"), [this] { Toast(TEXT("The service truck. Not now: someone has to sit the console tonight."), 3.4f); } };
 			}
-			return { ServiceTrip ? TEXT("Drive / Caliche Junction inspection") : EarlyReferenceTrip ? TEXT("Drive / optional Caliche reference round") : TEXT("Drive"), [this, Place] { Roam(Place); } };
+			return { EarlyReferenceTrip ? TEXT("Drive / optional Caliche reference round") : TEXT("Drive"), [this, Place] { Roam(Place); } };
 		};
 	}
 	// main.ts input.onKey and useCurrent: in the cab Use turns the key, uses the radio or gets out;
@@ -2555,10 +2553,8 @@ void US47World::BeginCommute(const S47J::FObj& SavedCar)
  O.Hint = TEXT("SARO: stop anywhere in the visitor parking area left of the sign. Supper at Mesa Diner is optional.");
  O.OnStart = [this] { Toast(S47Gamepad::UsingGamepad() ? FString(TEXT("RT: throttle. LT: brake / reverse. LS: steer. D-pad down: radio. Stop and press A to get out. SARO is north through town; the diner stop is optional.")) : FString::Printf(TEXT("%s/%s: throttle and brake. %s/%s: steer. %s: radio. Stop and press %s to get out. SARO is north through town; the diner stop is optional."), *S47Keys::Said(TEXT("forward")), *S47Keys::Said(TEXT("back")), *S47Keys::Said(TEXT("left")), *S47Keys::Said(TEXT("right")), *S47Keys::Said(TEXT("radio")), *S47Keys::Said(TEXT("use"))),9); };
  TruckAt = TEXT("saro");
- FString Route;
- const bool bTest=FParse::Value(FCommandLine::Get(),TEXT("S47EveningRoute="),Route);
- if (bTest) {float Speed=24;FParse::Value(FCommandLine::Get(),TEXT("S47Auto="),Speed); Autopilot=Speed;}
- StartTrip(Leg0,bTest && Route!=TEXT("direct")?TEXT("diner"):TEXT("saro"),O);
+ // (STORY-OUT 29: -S47EveningRoute='s autopilot run by the diner went with the -S47Evening start; no script or gate gave it)
+ StartTrip(Leg0,TEXT("saro"),O);
 }
 
 void US47World::FinishCommute()

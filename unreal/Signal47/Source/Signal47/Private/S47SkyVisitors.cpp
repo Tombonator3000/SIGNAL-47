@@ -1530,10 +1530,8 @@ void FS47SkyVisitors::Step(double Dt)
  if (!State.bEnabled && !Preview.bEnabled) { Hide(); return; }
  const bool Held = M->bPausedByMenu || M->ModalOpen() || M->Story->IsCinematic();
  if (State.Advance(RequestedStage(), Dt, Held)) M->RequestAutosave();
- // An early miss gets one further natural opportunity on the first field trip.
- // Loading, opening a door and simply walking outside never restart a track.
- if (!Held && M->Evening && M->Evening->ServicePending() && M->World->bDriving &&
-  M->World->Area == TEXT("road") && State.OfferEarlyPass()) M->RequestAutosave();
+ // (STORY-OUT 29: the early pass's second chance came on the Story's T01 service drive, which is gone; OfferEarlyPass and its saved
+ // secondEarlyPass stay for older saves and its self test.)
  // Natural time follows its existing rules even while an F10 preview is drawn.
  // Preview time has the same holds, but cannot autosave or grant observation credit.
  if (Preview.bEnabled)
