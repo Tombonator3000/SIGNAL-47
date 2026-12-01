@@ -2099,8 +2099,8 @@ FS47Happenings::FSpot FS47Happenings::HiveSpot(const FString& Kind,uint32 All,ui
  auto* F=M?M->Freeform.Get():nullptr;
  // F10 asks with no least distance (a forced one, wanted where the player is): left as it was.
  if(!F||!F->EventPlaces||MinM<=0||Kind.IsEmpty()||!S47Crosstalk::RealPlacesOn())return S;
- const double Now=F->Clock();
- const int32 Night=FS47FreeformSession::NightOf(Now);
+ const double ClockNow=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(ClockNow);
  FString PlaceId;double Until=-1;
  for(const FS47HiveEmission& Em:S47Hive::TonightEmissions())
   if(Em.Night==Night&&!Em.ActId.IsNone()&&Em.bBearing&&(Em.Heard==ES47HiveHeard::Caught||Em.Heard==ES47HiveHeard::Followed)&&Em.PlaceId.StartsWith(TEXT("place:"))&&Em.ActId.ToString()==Kind)
@@ -2111,7 +2111,7 @@ FS47Happenings::FSpot FS47Happenings::HiveSpot(const FString& Kind,uint32 All,ui
  if(bSameArea&&(!M->Web||FS47EventPlaces::AreaOf(*E)!=M->Web->Area()))return S;
  double Px=0,Pz=0;
  const double Away=PlayerRoad(Px,Pz)?FVector2D::Distance(FVector2D(E->X,E->Z),FVector2D(Px,Pz)):-1.;
- if(!HiveSpotFits(uint32(E->Traits),All,Any,Not,Away,MaxM,Now,Until))return S;
+ if(!HiveSpotFits(uint32(E->Traits),All,Any,Not,Away,MaxM,ClockNow,Until))return S;
  S.Place=E->Id;S.Title=E->Title;S.X=E->X;S.Z=E->Z;S.bSet=true;
  // the player too near it: out past them by that place, as a pointed lead (LeadSpot), never past SARO
  if(Away>=0&&Away<MinM)
