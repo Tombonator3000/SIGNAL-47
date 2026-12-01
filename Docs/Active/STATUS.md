@@ -8,7 +8,7 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 ## Flettet natt til 1. desember, ikke pakket
 
-Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `471318937`. Alle grenene gikk gjennom flettegaten med bygg, selvtest (8 824 sjekker til slutt), mottakerprøve, bevis og regresjon. Ingenting er pakket, installert eller spilt av Tom; Tom sa nei til pakking 30. nov kveld. Alle endringer ligger bak brytere med standard 1, unntatt `s47.horror.Presence` (0, se under).
+Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle grenene gikk gjennom flettegaten med bygg, selvtest (8 824 sjekker til slutt), mottakerprøve, bevis og regresjon. Ingenting er pakket, installert eller spilt av Tom; Tom sa nei til pakking 30. nov kveld. Alle endringer ligger bak brytere med standard 1, unntatt `s47.horror.Presence` (0, se under).
 
 - **Mer skrekk, foto og sniking** (`f65f4220b`, analysen i [SKREKK_FREKVENS](../Research/Gameplay/SKREKK_FREKVENS_FOTO_SNIK_2026-11-30.md)): lengre trekkevindu og erstatning blant det som kan skje der spilleren er, oppmerksomhetsgulv fra natt 5, færre rolige netter, kortere stillhet i uke 1, J–N unna de store nettene; usett og nær gir bedre fotokarakter, lav og mørk tåler 2 s blikk, blits nær gir CLOSE, andre blikk én gang per natt, Cairn-mannen nærmere, viltkameraet gir Dale en linje. Doblet nærvær ga glimt ved SARO hver natt 3–7 og er derfor av som standard.
 - **Kameraøyeblikk** (`fe0ee36fe`, TOM-1127-21) ved arrayvending, første figur og titting ved vindu; **vindusforvarsel** (`0778c5a7f`, FELT-WEEK1 7); **bilde eller skisse på Knowledge-arket** og småfeil fra 27. nov (`0778c5a7f`).

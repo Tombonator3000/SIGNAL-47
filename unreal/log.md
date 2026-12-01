@@ -2468,3 +2468,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 1. desember 07:35 Claude: flettet Wards varierte nattloggsvar (`f87957e40`, under `s47.text.Manus1`) og sniking i scenarioene J, L, N, H og fôrbutikkens Pale One (`6489d7380`, `s47.scen.Sneak`; sansefaktor fra delt SightReach/StepReach, AI-kontrakten holder). Full gate PASS, selvtest 8822. Ikke pakket.
 
 1. desember 08:05 Claude: integrasjonslesning av alle nattens 18 flettinger fant seks samspillsfeil; rettet i `471318937` (natt 16 ved hvile, besøk over hevet gulv, natt 4-rad, PlaceWaits lagres, WindowWarn under Glance, SecondLook under nattrad/finale). Full gate PASS, selvtest 8824. Ikke pakket.
+
+1. desember 08:40 Claude: flettet småfunnene etter integrasjonen (`cd0b04b4e`: natt 16 uten lapp når ingen sabotasje kom, hvile tillatt fra 23:30, ekstra blikk etter avreisen natt 30) med bildeprøve PASS, og oppgaveraden uten katalogens «, used» (`ed8476736`, under `s47.text.Manus1`). Selvtest 8824. Ikke pakket.
