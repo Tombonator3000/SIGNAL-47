@@ -2,6 +2,7 @@
 #include "S47HighwayPower.h"
 #include "S47Mesas.h"
 #include "S47Nature.h"
+#include "S47SlopePlants.h"
 #include "S47Fab1116.h"
 #include "S47GroundEdits.h"
 #include "S47FarmWorld.h"
@@ -528,6 +529,7 @@ namespace S47FreeformTerrain
 		S47Mesas::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));
 		// NATURE-20261201 (s47.look.Nature): after the mesas, which it draws as well
 		S47Nature::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));
+		S47SlopePlants::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));   // SLOPEPLANTS-20261201 (s47.look.SlopePlants): plants on the hills and mesas
 		return S.bOn;
 	}
 	void SitesChanged(AS47Web* Web) { if (Web && IsOn(Web)) HideOldSoil(Web, true); }
@@ -572,5 +574,6 @@ namespace S47FreeformTerrain
 		S47TerrainOwned::Report(S.Owned.Get(), Lines);
 		S47Mesas::Report(Web, Lines);
 		S47Nature::Report(Web, Lines);
+		S47SlopePlants::Report(Web, Lines);
 	}
 }
