@@ -32,6 +32,8 @@
 #include "S47Attention.h"
 #include "S47Docs.h"
 #include "S47Story.h"
+#include "S47SpineWeek1.h"
+#include "S47Audio.h"
 #include "CoreGlobals.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -49,6 +51,7 @@ namespace S47Hap
  bool Clean(const FString& Text);
  bool Concluding(const FString& Text);
  FString ClockText(double Clock);
+ double Bearing(double Az);
 }
 namespace S47Week
 {
@@ -284,7 +287,7 @@ FS47WeekCase::EPhase FS47WeekCase::SavedPhase(const FState& S)
 }
 S47J::FObj FS47WeekCase::SaveState(const FState& S)
 {
- if(S.Phase==EPhase::Hook&&S.CaseNight==0&&!S.bDaleHook&&!S.bSlip)return nullptr;
+ if(S.Phase==EPhase::Hook&&S.CaseNight==0&&!S.bDaleHook&&!S.bSlip&&!S.bLogPrinted)return nullptr;
  auto O=S47J::New();
  const EPhase P=SavedPhase(S);
  S47J::Set(O,TEXT("phase"),PhaseName(P));
@@ -293,6 +296,10 @@ S47J::FObj FS47WeekCase::SaveState(const FState& S)
  if(S.bDaleHook)S47J::Set(O,TEXT("hook"),true);
  if(S.bDayPrepared)S47J::Set(O,TEXT("prep"),true);
  if(S.bSlip)S47J::Set(O,TEXT("slip"),true);
+ // TOM-1127-22 (s47.spine.Week1b): night 4's 02:14 line
+ if(S.bLogPrinted)S47J::Set(O,TEXT("log214"),true);
+ if(S.bLogAtDesk)S47J::Set(O,TEXT("log214desk"),true);
+ if(S.bLogRead)S47J::Set(O,TEXT("log214read"),true);
  if(S.bNightCall)S47J::Set(O,TEXT("call"),true);
  if(S.bMorning)S47J::Set(O,TEXT("morning"),true);
  if(S.bForced)S47J::Set(O,TEXT("forced"),true);
@@ -313,6 +320,7 @@ FS47WeekCase::FState FS47WeekCase::LoadState(const S47J::FObj& O)
  if(S.Phase==EPhase::Out&&S.Outcome==EOutcome::None)S.Phase=EPhase::Night;
  S.bDaleHook=S47J::Bool(O,TEXT("hook"));S.bSlip=S47J::Bool(O,TEXT("slip"));S.bNightCall=S47J::Bool(O,TEXT("call"));
  S.bDayPrepared=S47J::Bool(O,TEXT("prep"));
+ S.bLogPrinted=S47J::Bool(O,TEXT("log214"));S.bLogAtDesk=S.bLogPrinted&&S47J::Bool(O,TEXT("log214desk"));S.bLogRead=S.bLogPrinted&&S47J::Bool(O,TEXT("log214read"));
  S.bMorning=S47J::Bool(O,TEXT("morning"));S.bForced=S47J::Bool(O,TEXT("forced"));
  S.bDoorBroken=(S.Phase==EPhase::Out||S.Phase==EPhase::Done)&&S47J::Str(O,TEXT("door"))==TEXT("broken");
  S.DoorNight=S.bDoorBroken?FMath::Clamp(S47J::Int(O,TEXT("doorNight")),0,100000):0;
@@ -479,11 +487,76 @@ bool FS47WeekCase::NightArrivalOpen() const
   &&(P.bStorySchedule||S.bDaleHook||S.bSlip||Hour>=SlipFrom);
 }
 
+// TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): night 4, 02:14. The printer strikes one line by itself, the bearing to the shed; with
+// the player in the building near that minute it is seen printing. Read at SARO (the toast and the record) until 19:00 on night 5.
+double FS47WeekCase::ShedAz() const
+{
+ double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ const FVector2D Shed=ShedRoad();
+ return S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,Shed.X,Shed.Y));
+}
+void FS47WeekCase::StepArrayLog(const FPlan& P)
+{
+ auto* F=M->Freeform.Get();
+ if(!S47SpineWeek1::On()||S.bForced||!F->RulesLive()||F->InTutorial()||(M->Flow&&M->Flow->bDevRun))return;
+ const double Clock=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const double Hour=FS47Happenings::NightHour(Clock);
+ const bool bInSaro=FS47FieldRadio::InSaroBuilding(M);
+ if(S47SpineWeek1::LogDue(true,P.bStorySchedule,P.Night,Night,Hour,S.bLogPrinted))
+ {
+  S.bLogPrinted=true;
+  S.bLogAtDesk=bInSaro&&Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin;
+  if(S.bLogAtDesk&&M->Audio&&M->Web)M->Audio->Play(TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line printed at %s%s"),*S47Hap::ClockText(Clock),S.bLogAtDesk?TEXT(", the player at SARO"):TEXT(", nobody at the desk"));
+  M->RequestAutosave();
+ }
+ if(!S.bLogPrinted||S.bLogRead||!bInSaro||!M->UI||M->ModalOpen()||!S47SpineWeek1::LogReadable(P.Night,Night,Hour))return;
+ S.bLogRead=true;
+ const double Az=ShedAz();
+ M->UI->Toast(S47SpineWeek1::LogToast(Az,S.bLogAtDesk),10);
+ const FString Key=S47SpineWeek1::LogKey();
+ if(!F->HasFinding(Key))F->RecordEvidence(Key,S47SpineWeek1::LogRecord(Az,S.bLogAtDesk));
+ CircleShed(); // the line's bearing pencilled on the map: none of the night's pointing-out, no printed slip
+ UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line read at %s, bearing %03d"),*S47Hap::ClockText(Clock),S47SpineWeek1::LogAz(Az));
+ M->RequestAutosave();
+}
+void FS47WeekCase::CircleShed()
+{
+ auto* F=M->Freeform.Get();
+ if(!F||!F->Places)return;
+ const FVector2D Shed=ShedRoad();
+ const double Clock=F->Clock();
+ // Live until the case's last arrival hour on night 5 (ArriveBy).
+ const double Until=(S47SpineWeek1::LogNight)*86400.+ArriveBy*3600.;
+ if(F->Places->NoteCircle(FS47Places::NoteLog,S47Week::Farm,Shed.X,Shed.Y,Clock,F->Day(),6.,Until-Clock))
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line's bearing circled on the map"));
+}
+FString FS47WeekCase::ArrayLogRow() const
+{
+ if(!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial()||S.bForced)return FString();
+ const double Clock=M->Freeform->Clock();
+ const FPlan P=CurrentPlan();
+ return S47SpineWeek1::LogRow(S47SpineWeek1::On(),P.bStorySchedule,P.Night,FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock),S.bLogPrinted,S.bLogRead);
+}
+bool FS47WeekCase::ArrayLogWindow(double& OpensAt,double& ClosesAt) const
+{
+ if(!M||!M->Freeform||S.bLogPrinted||S.bForced||!S47SpineWeek1::On()||!M->Freeform->RulesLive()||M->Freeform->InTutorial()||(M->Flow&&M->Flow->bDevRun))return false;
+ const double Clock=M->Freeform->Clock();
+ const FPlan P=CurrentPlan();
+ if(!P.bStorySchedule||P.Night!=S47SpineWeek1::LogNight+1||FS47FreeformSession::NightOf(Clock)!=S47SpineWeek1::LogNight)return false;
+ const double Base=Clock-FS47Happenings::NightHour(Clock)*3600.;
+ OpensAt=Base+S47SpineWeek1::LogHour*3600.;
+ ClosesAt=Base+(S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin)*3600.;
+ return true;
+}
+
 void FS47WeekCase::Step(double Dt)
 {
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active())return;
  Paced+=Dt;
  const FPlan P=CurrentPlan();
+ StepArrayLog(P); // TOM-1127-22 (s47.spine.Week1b): night 4's 02:14 line
  if(S.Phase!=EPhase::Done)
  {
   const EPhase Was=S.Phase;
@@ -682,6 +755,17 @@ void FS47WeekCase::GiveSlip()
 {
  TryIn=Paced+5;
  auto* F=M->Freeform.Get();
+ // TOM-1127-22 (s47.spine.Week1b): the 02:14 line read on night 4 already gave the farm's bearing; no second slip to the same farm.
+ // The night's pointing-out is still spent, so that nothing points elsewhere on the case's night.
+ // TOM-1127-22 review: the circle the line pencilled stays the night's pointer (put again here if it is missing); only the printed slip is
+ // left out, and nothing more of the night's pointing-out is spent.
+ if(S47SpineWeek1::On()&&S.bLogRead)
+ {
+  S.bSlip=true;
+  if(F->Places&&!F->Places->HasNote(FS47Places::NoteLog))CircleShed();
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the 02:14 line already pointed at the farm; its circle stands, no evening slip"));
+  return;
+ }
  if(!F->Places)return;
  const FVector2D Shed=ShedRoad();
  if(F->Places->PointAt(S47Week::Farm,Shed.X,Shed.Y))
@@ -870,6 +954,11 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   FState Prepared;Prepared.CaseNight=StoryCaseNight;Prepared.bDayPrepared=true;
   Check(LoadState(SaveState(Prepared)).bDayPrepared&&!LoadState(SaveState(Old)).bDayPrepared,
    TEXT("the day-four padlock check survives Continue; an old save has no check"));
+  // TOM-1127-22 (s47.spine.Week1b): night 4's 02:14 line, printed, seen and read, survives Continue; an old save has none
+  FState Logged;Logged.CaseNight=StoryCaseNight;Logged.bLogPrinted=Logged.bLogAtDesk=Logged.bLogRead=true;
+  const FState LoggedBack=LoadState(SaveState(Logged)),OldBack=LoadState(SaveState(Old));
+  Check(LoggedBack.bLogPrinted&&LoggedBack.bLogAtDesk&&LoggedBack.bLogRead&&!OldBack.bLogPrinted&&!OldBack.bLogRead,
+   TEXT("the 02:14 line printed and read survives Continue; an old save has none"));
  }
  // The gate on Story's dark minute: phases two and three never run into 02:20 to 02:40.
  {

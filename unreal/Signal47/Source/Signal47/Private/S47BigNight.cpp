@@ -38,6 +38,8 @@
 #include "S47UI.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47SpineWeek1.h"
+#include "S47EventsWait.h"
 #include "S47World.h"
 #include "S47WeekCase.h"
 #include "S47SkyVisitors.h"
@@ -577,7 +579,8 @@ void FS47Happenings::LoadBig(const S47J::FObj& O)
  BigPlace=S47J::Str(O,TEXT("place")).Left(64);BigTitle=S47J::Str(O,TEXT("title")).Left(120);
  bBigSawNight=S47J::Bool(O,TEXT("saw"));
  static const TCHAR* const Known[]={TEXT("array"),TEXT("dale"),TEXT("slip"),TEXT("hail"),TEXT("missed"),TEXT("radio"),TEXT("cb"),TEXT("seen"),TEXT("felt"),TEXT("trace"),TEXT("unseen"),TEXT("forced"),TEXT("turned"),
-  TEXT("rx"),TEXT("rxslip"),TEXT("photo")}; // LOOP-WEEK1-20261120: the receiver's take, its slip printed, a frame of it on the roll
+  TEXT("rx"),TEXT("rxslip"),TEXT("photo"), // LOOP-WEEK1-20261120: the receiver's take, its slip printed, a frame of it on the roll
+  TEXT("afterslip")}; // TOM-1127-22 (s47.spine.Week1b): the slip about the marks missed, read
  for(const FString& W:S47J::Strs(O,TEXT("follow")))for(const TCHAR* K:Known)if(W==K)BigFollow.Add(W);
  // A hail out when it was saved is not out any more.
  BigFollow.Remove(TEXT("hail"));
@@ -1233,6 +1236,7 @@ void FS47Happenings::StepBigAfter()
 {
  // Its words from the night itself, one at a time, during it and just after (BIGNIGHT-SEEN-20261109).
  SayBig();
+ StepAftermath(); // TOM-1127-22 (s47.spine.Week1b)
  if(BigNight<=0||!M||!M->Freeform||BigLive())return;
  auto* F=M->Freeform.Get();
  // Cut short by a Continue before its records: it was felt at least.
@@ -1364,6 +1368,16 @@ void FS47Happenings::UseBig()
  auto* F=M->Freeform.Get();
  const int32 V=FMath::Max(0,BigVariantOf(S->Variant));
  const S47Big::FWords& W=S47Big::Words[V];
+ // TOM-1127-22 (s47.spine.Week1b): missed at the aftermath's dawn, the cattle have been over it: nothing to record, no lead out of it.
+ if(S->MissedAt>=0&&S47SpineWeek1::On())
+ {
+  TArray<S47Kit::FW> Trodden;
+  Trodden.Add(S47Kit::Text(S47SpineWeek1::AftermathTrodden()));
+  Deed(FString::Printf(TEXT("You walked out to the trodden ground past %s."),*S->Title));
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the mark looked at after it was missed: trodden in"));
+  M->UI->Open(S47Kit::Shell(M->UI,W.Title,S47Kit::Col(Trodden),760));
+  return;
+ }
  const bool bFirst=!S->bFound;S->bFound=true;S->bKnown=true;
  FString Page=W.Mark;
  // The thread out of it: somewhere nobody has told the player of yet.
@@ -1383,6 +1397,46 @@ void FS47Happenings::UseBig()
  Rows.Add(S47Kit::Small(bFirst?TEXT("Kept as a field record."):TEXT("Already in your field records.")));
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the mark (%s) looked at%s"),*S->Variant,bFirst?TEXT(", first time"):TEXT(""));
  M->UI->Open(S47Kit::Shell(M->UI,W.Title,S47Kit::Col(Rows),760));
+ M->RequestAutosave();
+}
+
+// ---------------------------------------------------------------- TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): the aftermath
+// The night after the first big night (3, or 4 when it came on 3) its marks are the night's lead: a written row points there
+// (AftermathRow, TONIGHT/NOW) and they wait (they last a week anyway). Not looked at by that night's dawn, they are missed, as a
+// reported place is (S47EventsWait): pencilled "marks, missed" on the map until the next evening, the ground trodden in when the
+// player does go (UseBig), and the next morning a slip by the phone at SARO says so.
+FString FS47Happenings::AftermathRow(double Clock) const
+{
+ const FSite* S=SiteOf(TEXT("bigmark"));
+ const int32 First=BigHappened();
+ if(!S||First<=0||S->Night!=First||!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->InTutorial())return FString();
+ if(!S47SpineWeek1::AftermathOpen(S47SpineWeek1::On(),S->Night,FS47FreeformSession::NightOf(Clock),S->bFound,S->MissedAt>=0))return FString();
+ return S47SpineWeek1::AftermathRow(S->Title);
+}
+void FS47Happenings::StepAftermath()
+{
+ if(!S47SpineWeek1::On()||!M||!M->Freeform||BigRound!=0)return;
+ auto* F=M->Freeform.Get();
+ if(!F->RulesLive()||F->InTutorial())return;
+ FSite* S=SiteOf(TEXT("bigmark"));
+ const int32 First=BigHappened();
+ if(!S||First<=0||S->Night!=First)return;
+ const double Clock=F->Clock();
+ if(S->MissedAt<0&&S47SpineWeek1::AftermathMissed(true,S->Night,Clock,S->bFound))
+ {
+  S->MissedAt=Clock;S->bDone=true;S->Until=Clock+S47EventsWait::MissedKeepS;
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: spine night %d: the big night's marks at %s not looked at by dawn: missed, trodden in"),S47SpineWeek1::AftermathNight(S->Night),*S->Title);
+  M->RequestAutosave();
+ }
+ // The morning after: the slip by the phone, read at the station indoors, while the marks are still pencilled on the map.
+ if(S->MissedAt<0||BigFollow.Contains(TEXT("afterslip"))||Clock>=S->Until||S47Hap::HourOf(Clock)<S47SpineWeek1::SlipHour)return;
+ if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors())return;
+ // TOM-1127-22 review: after the week case's hook of the day (story day 4), and never over Dale on the set
+ if(F->WeekCase&&(F->WeekCase->HookPending()||F->WeekCase->DaleTalking()))return;
+ if(!BigDaleLines.IsEmpty()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
+ M->UI->Toast(S47SpineWeek1::AftermathMissSlip(S->Title),11);
+ BigFollow.Add(TEXT("afterslip"));
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the slip about the missed marks read"));
  M->RequestAutosave();
 }
 
