@@ -4,6 +4,7 @@
 #include "S47Json.h"
 #include "S47Seen.h"
 #include "S47OrbAscent.h"
+#include "S47Glance.h"
 
 class US47Main;
 class FS47StrangeSound;
@@ -172,13 +173,29 @@ namespace S47SelfTurnSign
  // første natt»; s47.array.TurnLightShow, 1 on, 0 exactly as before). The light's climb was a 2.2 s rise of some 130 m, three kilometres
  // out, at second 30, on a bearing the player is seldom facing: the glance had shown the dishes at second 1 and was long over. Now the
  // climb waits for the player (the light keeps hanging and pulsing past HangSeconds until it can be seen from where he stands: out in the
- // yard, or through a window of the building that faces it; at most WaitMax more), then the glance takes the view to it as the second half
- // of the array's turn (FS47Glance::Request, bFollowUp: no take cooldown, nothing counted), aimed AimAt seconds up its climb, and the climb
- // starts as the view arrives, ClimbK times as long (higher, the same pace), its whoosh and boom as before. Already in the picture: no take.
+ // yard, or inside SARO through a window that faces it, the building being the "saro" area; at most WaitMax more), and while the glance
+ // is held back by something passing (a menu, Dale speaking, the camera held, a glance just given: ES47GlanceReady::Wait). Then the glance
+ // takes the view to it as the second half of the array's turn (FS47Glance::Request, bFollowUp: no cooldown, teaching or budget makes it
+ // a cue, nothing counted, held through the climb: S47Glance::FollowShape), aimed AimAt seconds up its climb, and the climb starts as the
+ // view arrives, ClimbK times as long (higher, the same pace), its whoosh and boom as before. Already in the picture, or no glance here at
+ // all (switched off, Camera moments off, reduced motion, driving): the climb at once. The sight is traced every SightEvery seconds.
  SIGNAL47_API bool ShowOn();
- inline constexpr double WaitMax=120.,ClimbK=2.,AimAt=1.5;
+ inline constexpr double WaitMax=120.,ClimbK=2.,AimAt=1.5,SightEvery=.25;
  // Pure: whether the climb starts now (the hang is over and the light can be seen from here, or the wait is spent). bShow false: at the hang's end.
  inline bool ClimbNow(bool bShow,double Age,bool bSight){return FMath::IsFinite(Age)&&Age>=HangSeconds&&(!bShow||bSight||Age>=HangSeconds+WaitMax);}
+ // Pure: what the hanging light does now. Wait (keep hanging), Go (climb now, no glance), Glance (take the view to it, climb as it arrives;
+ // a glance that does not start after all is a Wait until the wait is spent). bInPicture: on the screen now with a clear line.
+ enum class EClimb : uint8 { Wait, Go, Glance };
+ inline EClimb ClimbNext(bool bShow,double Age,bool bSight,bool bInPicture,ES47GlanceReady Ready)
+ {
+  if(!FMath::IsFinite(Age)||Age<HangSeconds)return EClimb::Wait;
+  if(!bShow)return EClimb::Go;
+  const bool bSpent=Age>=HangSeconds+WaitMax;
+  if(!bSight)return bSpent?EClimb::Go:EClimb::Wait;
+  if(bInPicture||Ready==ES47GlanceReady::Never)return EClimb::Go;
+  if(Ready==ES47GlanceReady::Wait)return bSpent?EClimb::Go:EClimb::Wait;
+  return EClimb::Glance;
+ }
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
@@ -273,8 +290,9 @@ private:
  bool bAwayAscending=false;
  bool StepEyesAway(double Dt,const FString& Area,bool bOutdoor);
  // SELF-TURN-SIGN-20261124: the sign's light while it is up (the first point, the eyes away wait), and its own climb
- // (ClimbAt: the age its climb starts at, -1 while it still waits for the player, TURN-LIGHT-20261201)
- struct FSign{bool bOn=false,bSeen=false,bAscending=false,bIndoors=false;double Age=0,Looking=0,X=0,Z=0,Y=0,Az=0,El=0,FromSaro=0,ClimbAt=-1;};
+ // (ClimbAt: the age its climb starts at, -1 while it still waits for the player; SightAt, bSight: the last sight trace's age and answer,
+ // TURN-LIGHT-20261201)
+ struct FSign{bool bOn=false,bSeen=false,bAscending=false,bIndoors=false;double Age=0,Looking=0,X=0,Z=0,Y=0,Az=0,El=0,FromSaro=0,ClimbAt=-1,SightAt=-1;bool bSight=false;};
  FSign Sign;
  FS47OrbAscent SignAscent;
  bool StepSign(double Dt,const FString& Area,bool bOutdoor);

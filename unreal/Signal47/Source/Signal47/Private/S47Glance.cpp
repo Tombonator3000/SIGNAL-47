@@ -54,12 +54,12 @@ ES47GlanceDo S47Glance::Decide(ES47GlanceKind K,const FIn& In,const FBook& B,con
  if(In.bHeld){Why=TEXT("the camera is held");return ES47GlanceDo::None;}
  if(In.Now-B.LastAny<CueCooldown){Why=TEXT("just had one");return ES47GlanceDo::None;}
  // Past teaching, the sign is known: the cue only.
- if(B.Taught[Idx]>=TeachTakes){Why=TEXT("taught already");return ES47GlanceDo::Cue;}
+ if(!In.bFollowUp&&B.Taught[Idx]>=TeachTakes){Why=TEXT("taught already");return ES47GlanceDo::Cue;}
  if(!In.bInSight){Why=TEXT("not in sight from here");return ES47GlanceDo::Cue;}
  const int32 Tonight=B.Night==In.Night?B.TakesTonight:0;
- if(Tonight>=TakesPerNight){Why=TEXT("tonight's takes are spent");return ES47GlanceDo::Cue;}
+ if(!In.bFollowUp&&Tonight>=TakesPerNight){Why=TEXT("tonight's takes are spent");return ES47GlanceDo::Cue;}
  if(!In.bFollowUp&&In.Now-B.LastTake<TakeCooldown){Why=TEXT("a take not long ago");return ES47GlanceDo::Cue;}
- if(!In.bMustFeel&&(In.Phase==S47Tension::EPhase::Rest||In.Phase==S47Tension::EPhase::Backstage)){Why=TEXT("the night is resting");return ES47GlanceDo::Cue;}
+ if(!In.bMustFeel&&!In.bFollowUp&&(In.Phase==S47Tension::EPhase::Rest||In.Phase==S47Tension::EPhase::Backstage)){Why=TEXT("the night is resting");return ES47GlanceDo::Cue;}
  return ES47GlanceDo::Take;
 }
 
@@ -73,7 +73,8 @@ void S47Glance::Note(ES47GlanceKind K,ES47GlanceDo D,const FIn& In,FBook& B)
  {
   if(!In.bFollowUp){++B.TakesTonight;++B.Taught[Idx];} // TURN-LIGHT-20261201: the second half of a beat costs nothing more
   B.LastTake=In.Now;
-  double TIn=0,THold=0,TOut=0,TFov=1;TakeShape(K,TIn,THold,TOut,TFov);
+  double TIn=0,THold=0,TOut=0,TFov=1;
+  if(In.bFollowUp)FollowShape(K,TIn,THold,TOut,TFov);else TakeShape(K,TIn,THold,TOut,TFov);
   B.TakeUntil=In.Now+TIn+THold+TOut+LookGrace;
  }
 }
@@ -86,6 +87,22 @@ void S47Glance::TakeShape(ES47GlanceKind K,double& In,double& Hold,double& Out,d
  // edge of a wall: quick, the push harder, back a little slower than in.
  if(K==ES47GlanceKind::ArrayTurn){In=.55;Hold=1.3;Out=.75;FovK=.7;}
  else{In=.3;Hold=.95;Out=.7;FovK=.62;}
+}
+
+void S47Glance::FollowShape(ES47GlanceKind K,double& In,double& Hold,double& Out,double& FovK){TakeShape(K,In,Hold,Out,FovK);Hold=FMath::Max(Hold,FollowHold);}
+
+ES47GlanceReady S47Glance::Ready(const FIn& In,const FBook& B,const TCHAR*& Why)
+{
+ Why=TEXT("");
+ if(!In.bOn){Why=TEXT("s47.cam.Glance is 0");return ES47GlanceReady::Never;}
+ if(!In.bMoments){Why=TEXT("Camera moments is off");return ES47GlanceReady::Never;}
+ if(In.bReduced){Why=TEXT("reduced motion");return ES47GlanceReady::Never;}
+ if(In.bDriving){Why=TEXT("driving");return ES47GlanceReady::Never;}
+ if(In.bMenu){Why=TEXT("a menu or a held night");return ES47GlanceReady::Wait;}
+ if(In.bDialogue){Why=TEXT("Dale is speaking");return ES47GlanceReady::Wait;}
+ if(In.bHeld){Why=TEXT("the camera is held");return ES47GlanceReady::Wait;}
+ if(In.Now-B.LastAny<CueCooldown){Why=TEXT("just had one");return ES47GlanceReady::Wait;}
+ return ES47GlanceReady::Free;
 }
 
 void S47Glance::CueShape(double& In,double& Hold,double& Out,double& FovK){In=.12;Hold=.12;Out=.4;FovK=.92;}
@@ -106,7 +123,46 @@ ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const
  using namespace S47Glance;
  US47Main* Main=M.Get();
  if(!On()||!Main||!Main->Player||Target.ContainsNaN())return ES47GlanceDo::None;
+ const FIn In=Gather(Kind,bInSight,bFollowUp);
+ const TCHAR* Why=TEXT("");
+ const ES47GlanceDo D=Decide(Kind,In,Bk,Why);
+ const TCHAR* Asked=Reason?Reason:TEXT("");
+ if(D==ES47GlanceDo::None)
+ {
+  UE_LOG(LogS47Glance,Display,TEXT("S47: glance %s (%s): not taken: %s"),KindName(Kind),Asked,Why);
+  return D;
+ }
+ FS47CameraSnap S;S.At=Target;
+ double FovK=1;
+ if(D==ES47GlanceDo::Take){if(bFollowUp)FollowShape(Kind,S.In,S.Hold,S.Out,FovK);else TakeShape(Kind,S.In,S.Hold,S.Out,FovK);}
+ else{CueShape(S.In,S.Hold,S.Out,FovK);S.bNoTurn=true;}
+ S.Fov=FMath::Clamp(double(Main->Player->Fov)*FovK,S47CameraMoment::FovMin,S47CameraMoment::FovMax);
+ FString StartWhy;
+ if(!S47EventScript::CameraSnap(Main,S,StartWhy))
+ {
+  UE_LOG(LogS47Glance,Display,TEXT("S47: glance %s (%s): the camera would not start: %s"),KindName(Kind),Asked,*StartWhy);
+  return ES47GlanceDo::None;
+ }
+ Note(Kind,D,In,Bk);
+ UE_LOG(LogS47Glance,Display,TEXT("S47: glance %s (%s): %s [%s]%s, takes tonight %d, %s taught %d"),KindName(Kind),Asked,DoName(D),Why,bFollowUp?TEXT(" (a second half)"):TEXT(""),Bk.TakesTonight,KindName(Kind),Bk.Taught[int32(Kind)]);
+ return D;
+}
+
+ES47GlanceReady FS47Glance::Ready(ES47GlanceKind Kind,bool bFollowUp,const TCHAR*& Why) const
+{
+ Why=TEXT("");
+ US47Main* Main=M.Get();
+ if(!S47Glance::On()){Why=TEXT("s47.cam.Glance is 0");return ES47GlanceReady::Never;}
+ if(!Main||!Main->Player){Why=TEXT("no player");return ES47GlanceReady::Never;}
+ return S47Glance::Ready(Gather(Kind,true,bFollowUp),Bk,Why);
+}
+
+S47Glance::FIn FS47Glance::Gather(ES47GlanceKind Kind,bool bInSight,bool bFollowUp) const
+{
+ using namespace S47Glance;
+ US47Main* Main=M.Get();
  FIn In;
+ if(!Main||!Main->Player)return In;
  In.bOn=true;
  In.bMoments=!Main->Flow||Main->Flow->bCameraMoments;
  In.bReduced=Main->Flow&&!Main->Flow->bHeadMotion;
@@ -122,28 +178,7 @@ ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const
  In.Night=Main->Freeform?FS47FreeformSession::NightOf(Main->Freeform->Clock()):1;
  In.Now=FPlatformTime::Seconds();
  if(Main->Rhythm&&S47Tension::MeterOn())In.Phase=Main->Rhythm->TensionNow().Phase;
- const TCHAR* Why=TEXT("");
- const ES47GlanceDo D=Decide(Kind,In,Bk,Why);
- const TCHAR* Asked=Reason?Reason:TEXT("");
- if(D==ES47GlanceDo::None)
- {
-  UE_LOG(LogS47Glance,Display,TEXT("S47: glance %s (%s): not taken: %s"),KindName(Kind),Asked,Why);
-  return D;
- }
- FS47CameraSnap S;S.At=Target;
- double FovK=1;
- if(D==ES47GlanceDo::Take)TakeShape(Kind,S.In,S.Hold,S.Out,FovK);
- else{CueShape(S.In,S.Hold,S.Out,FovK);S.bNoTurn=true;}
- S.Fov=FMath::Clamp(double(Main->Player->Fov)*FovK,S47CameraMoment::FovMin,S47CameraMoment::FovMax);
- FString StartWhy;
- if(!S47EventScript::CameraSnap(Main,S,StartWhy))
- {
-  UE_LOG(LogS47Glance,Display,TEXT("S47: glance %s (%s): the camera would not start: %s"),KindName(Kind),Asked,*StartWhy);
-  return ES47GlanceDo::None;
- }
- Note(Kind,D,In,Bk);
- UE_LOG(LogS47Glance,Display,TEXT("S47: glance %s (%s): %s [%s], takes tonight %d, %s taught %d"),KindName(Kind),Asked,DoName(D),Why,Bk.TakesTonight,KindName(Kind),Bk.Taught[int32(Kind)]);
- return D;
+ return In;
 }
 
 bool S47Glance::SelfTest(TArray<FString>& Lines)
@@ -199,6 +234,26 @@ bool S47Glance::SelfTest(TArray<FString>& Lines)
     TEXT("a beat's second half inside the take's cooldown is taken, costs no take or teaching, and holds the cue's cooldown after it"));
    Z.Now=U.LastAny+1;
    Check(Decide(ES47GlanceKind::ArrayTurn,Z,U,Why)==ES47GlanceDo::None,TEXT("a second half right after anything: nothing"));
+  }
+  // TURN-LIGHT-20261201 (review): taught twice, tonight's takes spent, the meter at rest: a second half is still taken, not cued
+  {
+   FBook V;V.Night=In.Night;V.TakesTonight=TakesPerNight;V.Taught[int32(ES47GlanceKind::ArrayTurn)]=TeachTakes;
+   FIn Q=In;Q.bFollowUp=true;Q.Phase=S47Tension::EPhase::Rest;
+   FIn Qn=Q;Qn.bFollowUp=false;
+   Check(Decide(ES47GlanceKind::ArrayTurn,Q,V,Why)==ES47GlanceDo::Take&&Decide(ES47GlanceKind::ArrayTurn,Qn,V,Why)==ES47GlanceDo::Cue,
+    TEXT("a second half is not made a cue by the teaching, the night's budget or the rest (a first half would be)"));
+   double FI=0,FH=0,FO=0,FF=1;FollowShape(ES47GlanceKind::ArrayTurn,FI,FH,FO,FF);
+   double TI=0,TH=0,TO=0,TF=1;TakeShape(ES47GlanceKind::ArrayTurn,TI,TH,TO,TF);
+   Check(FH>=FollowHold&&FH>TH&&FI==TI&&FI+FH+FO<=S47CameraMoment::MostSeconds,TEXT("a second half's take holds longer, within the camera moment's limit"));
+  }
+  // TURN-LIGHT-20261201 (review): Ready: free; a passing refusal waits; none here at all is never
+  {
+   FBook R;FIn Ri=In;
+   bool bReady=Ready(Ri,R,Why)==ES47GlanceReady::Free;
+   for(int32 K=0;K<4;++K){FIn Rw=In;if(K==0)Rw.bMenu=true;else if(K==1)Rw.bDialogue=true;else if(K==2)Rw.bHeld=true;else{R.LastAny=Rw.Now-1;}bReady&=Ready(Rw,R,Why)==ES47GlanceReady::Wait;}
+   R=FBook();
+   for(int32 K=0;K<4;++K){FIn Rn=In;if(K==0)Rn.bOn=false;else if(K==1)Rn.bMoments=false;else if(K==2)Rn.bReduced=true;else Rn.bDriving=true;bReady&=Ready(Rn,R,Why)==ES47GlanceReady::Never;}
+   Check(bReady,TEXT("ready: free with nothing in the way; a menu, Dale, a held camera or one just given waits; off, no moments, reduced motion or driving never"));
   }
   FBook C;FIn Y=In;Note(ES47GlanceKind::Peek,ES47GlanceDo::Cue,Y,C);
   Check(C.TakesTonight==0&&C.Taught[int32(ES47GlanceKind::Peek)]==0&&C.LastTake<0,TEXT("a cue costs no take and teaches nothing"));
