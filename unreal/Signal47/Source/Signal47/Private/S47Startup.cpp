@@ -154,7 +154,7 @@ namespace
 					[
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, 22))
-						[ SNew(SS47Osd).Text(FString(TEXT("SIGNAL / 47"))).Px(48) ]
+						[ SNew(SS47Osd).Text(S47Theme::GameTitle()).Px(48) ] // (TOM-0112-20261201: SIGNAL / 47: SARO, s47.ui.TitleSaro)
 						+ SVerticalBox::Slot().AutoHeight()
 						[ SNew(STextBlock).Text(FText::FromString(TEXT("SARO  /  SYSTEM INITIALIZATION"))).Font(S47Theme::Term(22, 1)).ColorAndOpacity(S47Theme::Amber()) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 16, 0, 0))

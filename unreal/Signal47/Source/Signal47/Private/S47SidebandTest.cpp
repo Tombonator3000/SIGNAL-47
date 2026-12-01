@@ -112,6 +112,9 @@ bool FS47Sideband::SelfTest(TArray<FString>& Lines)
 		D.Fatigue = 1; D.Presence = 1; D.bHunt = true; D.AfterEncounter = 1; D.bOutdoors = true; D.Open = 1; D.Wind = 1; D.Tier = ETier::Full; D.NightHour = 27.5;
 		FWant W = Drive(D);
 		Check(!W.Bands.Any() && W.Tension == 0, TEXT("outside Freeform nothing is asked for"));
+		// TOM-0112-20261201: INVASION is read as outside Freeform with s47.music.SidebandInvasion 0 (FS47Sideband::Read), so it asks nothing
+		Check(FS47Sideband::InvasionOffWith(false, true) && !FS47Sideband::InvasionOffWith(true, true) && !FS47Sideband::InvasionOffWith(false, false) && !FS47Sideband::InvasionOffWith(true, false),
+			TEXT("INVASION: SIDEBAND stands aside unless s47.music.SidebandInvasion is 1; Freeform without INVASION as it was"));
 		D.bFreeform = true; D.Reacts = EMode::Off; W = Drive(D);
 		Check(!W.Bands.Any() && W.Tension == 0, TEXT("with Music reacts off nothing is asked for"));
 		D.Reacts = EMode::On; W = Drive(D);

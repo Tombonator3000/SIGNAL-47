@@ -51,6 +51,15 @@ namespace S47Theme
 	SIGNAL47_API FSlateFontInfo Type(float Px, float Spacing = 0.f);  // Special Elite
 	SIGNAL47_API FSlateFontInfo Hand(float Px, float Spacing = 0.f);  // Reenie Beanie
 
+	// ---------- the game's shown title (TOM-0112-20261201, Tom 1 Dec: «Tittelen blir signal/47 SARO») ----------
+	// SIGNAL / 47: SARO where the title is one line of words; where the logo is drawn as words, SARO is a line of its own under it.
+	// s47.ui.TitleSaro 0: SIGNAL / 47 alone, as before. Only what the player reads: the project, module, files and saves keep their names.
+	SIGNAL47_API bool TitleSaro();
+	SIGNAL47_API FString GameTitleWith(bool bSaro);   // "SIGNAL / 47: SARO" or "SIGNAL / 47"
+	SIGNAL47_API FString GameTitle();                 // GameTitleWith(TitleSaro())
+	SIGNAL47_API FString TitleSubWith(bool bSaro);    // "SARO" or empty
+	SIGNAL47_API FString TitleSub();                  // TitleSubWith(TitleSaro())
+
 	// ---------- brushes and painting ----------
 	SIGNAL47_API const FSlateBrush* White();
 	// a box: fill, a line round it (width in Slate units), rounded corners; kept for the session

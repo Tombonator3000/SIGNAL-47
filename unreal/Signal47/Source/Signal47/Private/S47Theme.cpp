@@ -7,6 +7,7 @@
 #include "Fonts/CompositeFont.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
@@ -24,6 +25,18 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
+
+// ---------- the game's shown title (TOM-0112-20261201) ----------
+
+static TAutoConsoleVariable<int32> CVarS47TitleSaro(TEXT("s47.ui.TitleSaro"), 1,
+	TEXT("TOM-0112-20261201 (Tom 1 Dec: the title becomes SIGNAL / 47: SARO): 1 the title screen, the start screen, the opening card and the end title and credits say SIGNAL / 47: SARO (SARO as a line under the logo where it is drawn as words); 0 SIGNAL / 47 as before. The window's title is Config/DefaultGame.ini's. Read as each screen is built."),
+	ECVF_Default);
+
+bool S47Theme::TitleSaro() { return CVarS47TitleSaro.GetValueOnAnyThread() != 0; }
+FString S47Theme::GameTitleWith(bool bSaro) { return bSaro ? FString(TEXT("SIGNAL / 47: SARO")) : FString(TEXT("SIGNAL / 47")); }
+FString S47Theme::GameTitle() { return GameTitleWith(TitleSaro()); }
+FString S47Theme::TitleSubWith(bool bSaro) { return bSaro ? FString(TEXT("SARO")) : FString(); }
+FString S47Theme::TitleSub() { return TitleSubWith(TitleSaro()); }
 
 // ---------- colours and fonts ----------
 

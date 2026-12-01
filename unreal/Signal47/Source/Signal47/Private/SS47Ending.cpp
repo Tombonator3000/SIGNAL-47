@@ -10,12 +10,15 @@
 #include "Rendering/DrawElements.h"
 #include "S47Image.h"
 #include "S47Raster.h"
+#include "S47Theme.h"
 #include "SS47Screens.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/SOverlay.h"
 
 namespace
 {
+	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO's line under the end title's SIGNAL / 47, this share of its size
+	constexpr float EndSubShare = .34f;
 	// CSS ease: cubic-bezier(.25, .1, .25, 1), used by both opacity transitions.
 	double Ease(double X)
 	{
@@ -266,6 +269,8 @@ void SS47Ending::LayoutCredits(const FVector2D& Size) const
 	const float TitlePx = FMath::Clamp(float(Size.X) * .08f, 40 * S47Css::PX, 84 * S47Css::PX);
 	const FSlateFontInfo TitleFont = S47Css::Display(TitlePx / S47Css::PX);
 	CreditsTitleHeight = float(Measure->Measure(TEXT("SIGNAL/47"), TitleFont).Y);
+	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO's line under the heading (Paint's Heading) is part of the title's height
+	if (!S47Theme::TitleSub().IsEmpty()) CreditsTitleHeight += float(Measure->Measure(S47Theme::TitleSub(), S47Css::Display(TitlePx * EndSubShare / S47Css::PX)).Y);
 	float Y = CreditsTitleHeight + float(Size.Y) * .08f;
 	FSlateFontInfo KeyFont = S47Css::Term(18);
 	KeyFont.LetterSpacing = 100; // .cr-k: letter-spacing .1em
@@ -331,6 +336,9 @@ int32 SS47Ending::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSla
 		const FVector2f Extent(Measure->Measure(S, Font));
 		FSlateDrawElement::MakeText(Out, Layer + 4, G.ToPaintGeometry(Extent, FSlateLayoutTransform(FVector2f(X, Y))), S, Font, ESlateDrawEffect::None, Color.CopyWithNewOpacity(Color.A * float(Alpha)));
 	};
+	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO, centred, a line of its own under SIGNAL / 47
+	const FString SaroLine = S47Theme::TitleSub();
+	auto SubHeight = [&](float Px) { return SaroLine.IsEmpty() ? 0.f : float(Measure->Measure(SaroLine, S47Css::Display(Px * EndSubShare / S47Css::PX)).Y); };
 	auto Heading = [&](float Px, float Y)
 	{
 		const FSlateFontInfo Font = S47Css::Display(Px / S47Css::PX);
@@ -339,11 +347,17 @@ int32 SS47Ending::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSla
 		Text(TEXT("SIGNAL"), Font, X, Y, S47Css::C(0xf3efe4));
 		Text(TEXT("/"), Font, X + A + Gap, Y, S47Css::C(0xff5a45));
 		Text(TEXT("47"), Font, X + A + Gap + B + Gap, Y, S47Css::C(0xf3efe4));
+		if (!SaroLine.IsEmpty())
+		{
+			const FSlateFontInfo SubFont = S47Css::Display(Px * EndSubShare / S47Css::PX);
+			const float W = float(Measure->Measure(SaroLine, SubFont).X), MainH = float(Measure->Measure(TEXT("SIGNAL/47"), Font).Y);
+			Text(SaroLine, SubFont, (Size.X - W) * .5f, Y + MainH, S47Css::C(0xf3efe4));
+		}
 	};
 	if (Alpha > 0 && Card == ECard::Title)
 	{
 		const float Px = FMath::Clamp(Size.X * .14f, 64 * S47Css::PX, 180 * S47Css::PX);
-		const float H = float(Measure->Measure(TEXT("SIGNAL/47"), S47Css::Display(Px / S47Css::PX)).Y);
+		const float H = float(Measure->Measure(TEXT("SIGNAL/47"), S47Css::Display(Px / S47Css::PX)).Y) + SubHeight(Px);
 		Heading(Px, (Size.Y - H) * .5f);
 	}
 	else if (Alpha > 0 && Card == ECard::Credits)

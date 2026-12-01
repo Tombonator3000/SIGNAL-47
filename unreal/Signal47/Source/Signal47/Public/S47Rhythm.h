@@ -85,13 +85,18 @@ struct FS47RhythmData
  const FS47RhythmEvent* Find(FName Id) const{return Events.FindByPredicate([Id](const FS47RhythmEvent& E){return E.Id==Id;});}
  // This week's row with the night's moon in it (a copy); the finale's from AssessNow()-FinaleBefore.
  FS47RhythmWeek Week(int32 Day) const;
- // HORROR-MORE-20261130 (s47.horror.Presence 1; Tom 30 Nov: too boring, more aliens): the presence worth of the rows before day 8 at
- // least PresenceW1 (the file's first row, 0.35) and PresenceW1b (the row from day 5, 0.5), before the moon and the wind; danger and
- // near as the file has them. HorrorPresence: -1 the switch, 0 off, 1 on (a self-test's reference). Pure with bOn.
+ // The same with the presence lift on or off (WeekWith(Day,PresenceLift()) is Week).
+ FS47RhythmWeek WeekWith(int32 Day,bool bLift) const;
+ // HORROR-MORE-20261130 (s47.horror.Presence 1; Tom 30 Nov: too boring, more aliens): the presence worth of every row doubled up to 1,
+ // before the moon and the wind; danger and near as the file has them. HorrorPresence: -1 the switch, 0 off, 1 on (a self-test's
+ // reference). Pure with bOn. TOM-0112-20261201 (Tom 1 Dec: on, SARO still the safer place): an event's worth (WorthOf) has the lift
+ // only when it is away from SARO (PresenceAway); SARO's own, indoor ones and those without a place keep the file's worth.
  static constexpr float PresenceW1=.7f,PresenceW1b=.8f;static constexpr int32 PresenceUntil=8,PresenceSecondRow=5;
  int8 HorrorPresence=-1;
  static float HorrorPresenceWith(bool bOn,const FS47RhythmWeek& Row,float Was);
  static bool HorrorPresenceOn();
+ bool PresenceLift() const;
+ static bool PresenceAway(const FS47RhythmEvent& E);
  // The row as the file has it, without moon or weather, for an assessment day (0: none), and the days it covers.
  const FS47RhythmWeek& Row(int32 Day,int32 Assess,int32* SpanFrom=nullptr,int32* SpanTo=nullptr) const;
  // How many dangers a night may have: the row's own limit, or the file's; -1 none.
@@ -102,7 +107,8 @@ struct FS47RhythmData
  static constexpr float DangerPivot=.6f;
  float Worth(ES47RhythmLevel Level,int32 Day) const;
  // TUNE-20261117: an event's worth that night: a presence in the glimpse tier by the row's glimpse (FS47RhythmWeek::Glimpse), the rest by Worth.
- float WorthOf(const FS47RhythmEvent& E,int32 Day) const;
+ // bSaroOnly: as the event would be at SARO (no presence lift whatever its place).
+ float WorthOf(const FS47RhythmEvent& E,int32 Day,bool bSaroOnly=false) const;
  // LOOP-R8B-20261117: the day's investigation budget, from the curve's rows (FS47RhythmWeek::InvestMin) or the globals'.
  void InvestRange(int32 Day,int32& Min,int32& Max) const;
  // LOOP-R8B-20261117: what an event without a draw of its own (the Director's small things and hints, picked from what may come) is
@@ -197,7 +203,8 @@ public:
  // worth what its level is worth that night (the curve, moon and wind), never above one, and nothing before its from_day. M7: for
  // every system, not only the night's. Day 0: today, as FS47RhythmNow reads it (so the Director's calls need no day); without a
  // game, the file's number. Day -1: the file's number only (the shapes of the night's one danger slot, whose chance is the slot's).
- float PerNight(FName Id,float Otherwise,int32 Day=0) const;
+ // bSaroOnly (TOM-0112-20261201): the chance as it would be at SARO, without the presence lift (FS47RhythmData::WorthOf).
+ float PerNight(FName Id,float Otherwise,int32 Day=0,bool bSaroOnly=false) const;
  // The night's one danger slot (FS47Happenings::PlanTonight draws it; the same dice here): its hour of the night, 24 and over past
  // midnight, -1 none. Open: its hour has come, it is not five yet, and no danger has begun tonight: whatever fits where the player is
  // may take it (FS47DoorVisit at a door indoors, the peek at SARO; the Director's service_presence, B2). Pure on its inputs.

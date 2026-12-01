@@ -7,6 +7,7 @@
 #include "Rendering/DrawElements.h"
 #include "S47Kit.h"
 #include "S47Opening.h"
+#include "S47Theme.h"
 #include "S47Gamepad.h"
 #include "SS47Widgets.h"
 #include "Styling/CoreStyle.h"
@@ -194,7 +195,7 @@ void SS47Opening::Construct(const FArguments& InArgs)
 				SNew(SBox).WidthOverride(64 * 18 * 0.62f * PX)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24 * PX)[SNew(STextBlock).Text(FText::FromString(TEXT("SIGNAL / 47"))).Font(H1).ColorAndOpacity(C(0x8cffa4))]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 24 * PX)[SNew(STextBlock).Text(FText::FromString(S47Theme::GameTitle())).Font(H1).ColorAndOpacity(C(0x8cffa4))] // (TOM-0112-20261201: s47.ui.TitleSaro)
 					+ SVerticalBox::Slot().AutoHeight()[Copy]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 24 * PX - 16 * PX, 0, 0)
 					[
