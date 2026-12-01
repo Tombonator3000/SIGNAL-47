@@ -1704,7 +1704,7 @@ namespace S47FlowNotebook
 				// MANUS-20261129 (s47.text.Manus1): once tried, when to come back (after a load, or with nobody to say it)
 				In.StoryLead = { F.WeekCase->DayPrepared() && S47Manus1On() ? TEXT("ALDERETE SHED / Padlock tried. Back tomorrow night, after 02:00.") : TEXT("ALDERETE SHED / Try the padlock by 18:00."), F.WeekCase->DayPrepared() };
 			else if (F.WeekCase && F.WeekCase->NightArrivalOpen())
-				In.StoryLead = { S47Manus1(TEXT("ALDERETE SHED / The shed with the chain, after 02:00. By 04:00."), TEXT("ALDERETE SHED / Look around after 02:00.")), false }; // MANUS-20261129: which building, and ArriveBy
+				In.StoryLead = { S47Manus1(TEXT("ALDERETE SHED / The shed with the chain, after 02:00. By 03:00."), TEXT("ALDERETE SHED / Look around after 02:00.")), false }; // MANUS-20261129: which building, and ArriveBy
 			else if (S47Tension::NightSpineOn() && F.RulesLive() && !F.InTutorial() && F.Happenings)
 			{
 				const int32 Night = FS47FreeformSession::NightOf(In.Clock);
