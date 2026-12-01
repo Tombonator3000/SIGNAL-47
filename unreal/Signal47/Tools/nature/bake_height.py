@@ -50,14 +50,14 @@ def main():
     ap.add_argument('--terrain', type=Path, required=True)
     ap.add_argument('--mesas', type=Path)
     ap.add_argument('--out', type=Path, required=True)
+    ap.add_argument('--range-npy', type=Path, default=None, help='the range surface to use (sharpen_range.py range_R_nature.npy); else cache/range_R.npy')
     a = ap.parse_args()
-    R = np.load(a.terrain / 'cache' / 'range_R.npy')
+    R = np.load(a.range_npy or a.terrain / 'cache' / 'range_R.npy')
     # texel i's middle is at u = (i + .5) / SIZE; the range's cell c at u = (c + .5) / N
     c = (np.arange(SIZE) + .5) / SIZE * N - .5
     rr, cc = np.meshgrid(c, c, indexing='ij')
     H = ndi.map_coordinates(R, [rr, cc], order=1, mode='nearest').astype(np.float32)
-    # a texel holds the highest of the land under it, so a ridge is not shaved: a 3-texel max, then a small blur
-    H = np.maximum(H, ndi.maximum_filter(H, 3) - 1.5)
+    # (no max filter: a texel above the land drawn under it shades its own sunlit slope; the march starts 25 m out instead)
     report = {'size': SIZE, 'low': LOW, 'span': SPAN, 'range_min': float(H.min()), 'range_max': float(H.max())}
     if a.mesas and (a.mesas / 'SM_S47_Mesas.glb').exists():
         P, UV, T = read_glb(a.mesas / 'SM_S47_Mesas.glb')

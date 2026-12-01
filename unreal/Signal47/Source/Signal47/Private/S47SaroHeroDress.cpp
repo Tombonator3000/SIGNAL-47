@@ -2,6 +2,7 @@
 // Everything here is built when the look is on and the eye is at SARO, and destroyed when it is not (s47.look.SaroHero 0: none of it).
 // Round 7: the truck ramp in the pad's own concrete with a patchy wet, the bare ground in ochre, large shrubs in the hero frames.
 #include "S47SaroHero.h"
+#include "S47Nature.h"
 
 #include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -638,7 +639,7 @@ namespace S47SaroHeroDressLocal
 	{
 		const float Key = Wet * 100 + T.SandShade * 3 + T.SandWet * 7 + T.SandRough * 11 + T.EdgeDust * 17 + T.DustTone * 23 + T.Ochre * 29 + T.OchreTone * 31 + T.OchreShade * 37 + Night * T.Ochre * (1 - T.OchreNight) * 41 + T.OchreVary * 43
 			+ T.WallStain * 47 + T.WallFoot * 53 + T.RampTracks * 59 + T.RampWetPatch * 61 + T.RampDry * 67 + T.SoilTex * 71 + Night * 3.7f
-			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97 + T.EdgeBreak * 101 + T.Fore * 103;
+			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97 + T.EdgeBreak * 101 + T.Fore * 103 + S47Nature::SaroOchre() * 107;
 		if (FMath::Abs(Key - St.ToneKey) < .002f) return;
 		St.ToneKey = Key;
 		StepWallGrime(Wet, Night, T);
@@ -647,7 +648,8 @@ namespace S47SaroHeroDressLocal
 			// damp earth, a shade under the ground's own colour; matte, so the dusk sky does not lie in it as a sheen
 			// round 7: toward ochre (a dry caliche sand's own colour, darker when wet), and enough of it to carry the hue under a violet sky
 			// (round 11: at dusk the sky still lights the ground: less of the night's dimming then)
-			const float O = FMath::Clamp(T.Ochre, 0.f, 1.f), Tone = FMath::Clamp(T.OchreTone, .1f, 6.f) * FMath::Lerp(1.f, .72f, Wet) * FMath::Lerp(1.f, FMath::Clamp(T.OchreNight, .1f, 2.f), Night * (1.f - FMath::Clamp(T.DuskGround, 0.f, 1.f) * FS47SaroHero::Dusk()));
+			// (NATURE-20261201, s47.look.Nature: the yard's ochre toward the one plain round it, S47Nature::SaroOchre; 1 while off)
+			const float O = FMath::Clamp(T.Ochre, 0.f, 1.f), Tone = FMath::Clamp(T.OchreTone * S47Nature::SaroOchre(), .1f, 6.f) * FMath::Lerp(1.f, .72f, Wet) * FMath::Lerp(1.f, FMath::Clamp(T.OchreNight, .1f, 2.f), Night * (1.f - FMath::Clamp(T.DuskGround, 0.f, 1.f) * FS47SaroHero::Dusk()));
 			const FLinearColor Damp(.075f, .052f, .034f), Ochre(.200f * Tone, .112f * Tone, .038f * Tone);
 			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Damp, Ochre, O));
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet, 0.f, 1.f));

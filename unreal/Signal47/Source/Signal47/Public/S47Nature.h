@@ -4,6 +4,7 @@
 class AS47Web;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 // NATURE-20261201 (Tom 1 Dec: «Fix all this and don't give up»; his mood pictures RealBiomes' Desert Cliffs, which we do not buy):
@@ -22,8 +23,16 @@ namespace S47Nature
 	void Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMaterialInstanceDynamic* RangeMid);
 	/** What the range should draw with: the nature MID while on and made, else null (the caller keeps its own). */
 	UMaterialInterface* RangeMaterial(const AS47Web* W);
+	/** The sharpened range (SM_S47_NatureRange) S47Nature has put on the range's component: it is the range all the same. */
+	bool IsNatureMesh(const UStaticMesh* Mesh);
+	/** The range's nature MID while on (its NHazeLight, NHazeAbsorb for whatever stands in the same air), else null. */
+	UMaterialInstanceDynamic* AirSource();
 	/** The plain's day tint is multiplied by this (white while off). Day: 1 by day, 0 at night (S47MesaRock DayAt). */
 	FLinearColor GroundGain(float Day);
+	/** The plain's pale crust (caliche) by day is multiplied by this (white while off): the far flats read as a white lake. */
+	FLinearColor CrustGain(float Day);
+	/** SARO's yard ochre (S47SaroHeroDress, OchreTone) is multiplied by this (1 while off): its orange sand toward the plain. */
+	float SaroOchre();
 	/** Changes whenever anything GroundGain reads changes, so the tint is written again. */
 	uint32 GroundStamp();
 	void Report(const AS47Web* W, TArray<FString>& Lines);

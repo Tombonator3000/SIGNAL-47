@@ -523,7 +523,7 @@ namespace S47FreeformTerrain
 		}
 		// T16-02 / T16-03 (s47.look.RangeOwned, s47.look.FarmGround): built once the land is on, then shown, hidden and toned; no allocation.
 		UStaticMeshComponent* RangeOn = S.Range.C.Get();
-		if (RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get()) RangeOn = nullptr;
+		if (RangeOn && RangeOn->GetStaticMesh() != S.Range.Range.Get() && !S47Nature::IsNatureMesh(RangeOn->GetStaticMesh())) RangeOn = nullptr;
 		S47TerrainOwned::Reconcile(W, S.Owned, S.bOn, RangeOn, S.RangeMid.Get(), S.Mid.Get());
 		// MESAS-20261201 (s47.look.Mesas): with the range, in its frame, toned as it is (S47Mesas.h)
 		S47Mesas::Reconcile(W, S.bOn ? RangeOn : nullptr, RangeMid(W));

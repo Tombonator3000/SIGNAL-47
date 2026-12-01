@@ -1,7 +1,7 @@
 {
  "inputs": {
-  "range_glb": "/home/tom/Documents/ChatGPT/Signal 47/modeller/terreng-2026-11-07/freeformterrain/mesh/SM_FF_Range.glb",
-  "range_sha256": "e6fb9c02d952b2033972ef6b48964873e0d388418773ebe39718423ed6b0cc9f",
+  "range_glb": "/home/tom/scratch-bm/nature-20261201/build/range/SM_S47_NatureRange.glb",
+  "range_sha256": "27f229f4948f5afd1fff5d3a4d85f41cc51e057e0d9bf0937afd43c1e0b00b47",
   "mesas_glb": "/home/tom/scratch-bm/mesas-20261201/build4/SM_S47_Mesas.glb",
   "mesas_sha256": "04c9341fb5585b2e74432268cb2bee956503396eb96152630426750e43792b25"
  },
@@ -115,12 +115,12 @@
  "sources": {
   "range": {
    "triangles": 1825108,
-   "kept_area_km2": 429.74678636367565,
-   "juniper_expected": 141716.32477839987,
-   "creosote_expected": 21801.422565212764,
-   "mormontea_expected": 16177.968457668267,
-   "yucca_expected": 2646.645937361952,
-   "grama_expected": 4335.692456587366
+   "kept_area_km2": 383.2472155160402,
+   "juniper_expected": 119269.36411842957,
+   "creosote_expected": 20954.49290145188,
+   "mormontea_expected": 10402.00858842357,
+   "yucca_expected": 1822.8284183250457,
+   "grama_expected": 4424.383847924309
   },
   "mesas": {
    "triangles": 616603,
@@ -140,21 +140,21 @@
   "grama": 1.0
  },
  "counts": {
-  "juniper": 150535,
-  "SM_SP_Juniper_A": 82644,
-  "SM_SP_Juniper_B": 67891,
-  "creosote": 23894,
-  "SM_SP_Creosote_A": 11779,
-  "SM_SP_Creosote_B": 12115,
-  "mormontea": 16894,
-  "SM_SP_MormonTea_A": 16894,
-  "yucca": 2787,
-  "SM_SP_Yucca_A": 2007,
-  "SM_SP_Yucca_B": 780,
-  "grama": 4256,
-  "SM_SP_Grama_A": 4256
+  "juniper": 128481,
+  "SM_SP_Juniper_A": 70755,
+  "SM_SP_Juniper_B": 57726,
+  "creosote": 23136,
+  "SM_SP_Creosote_A": 11555,
+  "SM_SP_Creosote_B": 11581,
+  "mormontea": 11138,
+  "SM_SP_MormonTea_A": 11138,
+  "yucca": 1994,
+  "SM_SP_Yucca_A": 1413,
+  "SM_SP_Yucca_B": 581,
+  "grama": 4510,
+  "SM_SP_Grama_A": 4510
  },
- "total": 198366,
+ "total": 169259,
  "kinds": [
   "SM_SP_Juniper_A",
   "SM_SP_Juniper_B",
@@ -178,36 +178,44 @@
  "record": "16 bytes: float32 x, y, z (range frame, metres), uint8 kind, uint8 yaw (/256 turns), uint8 scale ((s - .5) / 1.5 * 255), uint8 spare",
  "by_distance_from_rim": {
   "juniper": {
-   "0-1km": 4858,
-   "1-3km": 18133,
-   "3-6km": 70868,
-   "6km+": 56676
+   "0-1km": 3297,
+   "1-3km": 13612,
+   "3-6km": 56977,
+   "6km+": 54595
   },
   "creosote": {
-   "0-1km": 6248,
-   "1-3km": 17586,
+   "0-1km": 6080,
+   "1-3km": 16996,
    "3-6km": 60,
    "6km+": 0
   },
   "mormontea": {
-   "0-1km": 10940,
-   "1-3km": 5954,
+   "0-1km": 7289,
+   "1-3km": 3849,
    "3-6km": 0,
    "6km+": 0
   },
   "yucca": {
-   "0-1km": 2094,
-   "1-3km": 693,
+   "0-1km": 1480,
+   "1-3km": 514,
    "3-6km": 0,
    "6km+": 0
   },
   "grama": {
-   "0-1km": 4256,
+   "0-1km": 4510,
    "1-3km": 0,
    "3-6km": 0,
    "6km+": 0
   }
  },
- "bin_sha256": "7358d0b3237257aaa6cf80945553d2d36290092c36935d8e7573e978f2ccebb4",
- "bin_bytes": 3173856
+ "bin_sha256": "e8fe91349cbfebb3a584232d54f7a18a615ea8c6049df883925c96bea6a904b8",
+ "bin_bytes": 2708144,
+ "nature_dy_step_m": 0.15,
+ "nature_dy": {
+  "on_range": 127218,
+  "p1_p99_m": [
+   -10.0,
+   12.035184478759783
+  ]
+ }
 }

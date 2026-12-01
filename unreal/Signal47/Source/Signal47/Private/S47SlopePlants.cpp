@@ -1,5 +1,6 @@
 // SLOPEPLANTS-20261201: see S47SlopePlants.h.
 #include "S47SlopePlants.h"
+#include "S47Nature.h"
 #include "S47Megaplants.h"
 #include "S47Web.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -45,6 +46,7 @@ namespace S47SlopePlantsLocal
 		FString Stem;
 		double CullM = 3000;
 		TArray<FTransform> Local;
+		TArray<float> NatureDy;   // NATURE-20261201: cm the old range stands over the nature range under each (0: the same)
 		TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> C;
 		bool bJuniper = false;
 	};
@@ -57,6 +59,8 @@ namespace S47SlopePlantsLocal
 		int32 NextKind = 0, Instances = 0, Built = 0;
 		bool bLoaded = false, bFailed = false, bShown = false;
 		int32 ShadowWas = -1;
+		int32 NatureWas = -1;   // which range the plants stand on: 1 the nature range (as baked), 0 the old one (NatureDy added)
+		double DyStepM = 0;
 		float GrowWas = -1;
 		double NextTone = 0, BuildMs = 0;
 		FString Inputs, Note = TEXT("not made");
@@ -98,6 +102,8 @@ namespace S47SlopePlantsLocal
 		const TSharedPtr<FJsonObject>* In = nullptr;
 		if (J->TryGetObjectField(TEXT("inputs"), In))
 			S.Inputs = FString::Printf(TEXT("range %s, mesas %s"), *(*In)->GetStringField(TEXT("range_sha256")).Left(10), *(*In)->GetStringField(TEXT("mesas_sha256")).Left(10));
+		// NATURE-20261201 (Tools/nature/plants_dy.py): baked on SM_S47_NatureRange, each record's spare byte the old range's height over it
+		J->TryGetNumberField(TEXT("nature_dy_step_m"), S.DyStepM);
 		const int32 N = Bytes.Num() / RecordBytes;
 		const uint8* P = Bytes.GetData();
 		for (int32 I = 0; I < N; ++I, P += RecordBytes)
@@ -112,9 +118,20 @@ namespace S47SlopePlantsLocal
 			const double Size = .5 + P[14] / 255.0 * 1.5;
 			// the range's GLB is (x east, y up, z south) in metres; imported, its mesh is (x, z, y) in centimetres
 			S.Kinds[Kind].Local.Emplace(FRotator(0, Yaw, 0).Quaternion(), FVector(X * 100.0, Z * 100.0, Y * 100.0), FVector(Size));
+			S.Kinds[Kind].NatureDy.Add(S.DyStepM > 0 ? float((int32(P[15]) - 128) * S.DyStepM * 100.0) : 0.f);
 			++S.Instances;
 		}
 		return true;
+	}
+
+	/** The kind's transforms on the range now drawn: as baked on the nature range, or lifted by NatureDy onto the old one. */
+	TArray<FTransform> Placed(FState& S, const FKind& K, bool bNature)
+	{
+		S.NatureWas = bNature ? 1 : 0;
+		if (bNature || S.DyStepM <= 0) return K.Local;
+		TArray<FTransform> Out = K.Local;
+		for (int32 I = 0; I < Out.Num() && I < K.NatureDy.Num(); ++I) Out[I].AddToTranslation(FVector(0, 0, K.NatureDy[I]));
+		return Out;
 	}
 
 	/** One kind's component (one a frame, so the first showing is not one long hitch). */
@@ -154,7 +171,7 @@ namespace S47SlopePlantsLocal
 			}
 			for (int32 Slot = 0; Slot < C->GetNumMaterials(); ++Slot) C->SetMaterial(Slot, Mid);
 		}
-		C->AddInstances(K.Local, false, false, false);
+		C->AddInstances(Placed(S, K, S47Nature::On()), false, false, false);
 		C->BuildTreeIfOutdated(true, true);
 		C->SetVisibility(false);
 		C->SetHiddenInGame(true);
@@ -182,6 +199,16 @@ namespace S47SlopePlantsLocal
 			{
 				float V = 0, Was = 0;
 				if (From->GetScalarParameterValue(FName(Name), V) && (!To->GetScalarParameterValue(FName(Name), Was) || FMath::Abs(Was - V) > 1e-4f)) To->SetScalarParameterValue(FName(Name), V);
+			}
+			// NATURE-20261201 (s47.look.Nature): the range's air, its light and how much it dims, as the range takes them
+			UMaterialInstanceDynamic* Air = S47Nature::AirSource();
+			To->SetScalarParameterValue(TEXT("NAir"), Air ? 1.f : 0.f);
+			if (Air)
+			{
+				FLinearColor Light;
+				float Absorb = 1.f;
+				if (Air->GetVectorParameterValue(TEXT("NHazeLight"), Light)) To->SetVectorParameterValue(TEXT("NHazeLight"), Light);
+				if (Air->GetScalarParameterValue(TEXT("NHazeAbsorb"), Absorb)) To->SetScalarParameterValue(TEXT("NHazeAbsorb"), Absorb);
 			}
 		}
 	}
@@ -243,6 +270,18 @@ void S47SlopePlants::Reconcile(AS47Web* W, UStaticMeshComponent* Range, UMateria
 		if (C->GetAttachParent() != Range->GetAttachParent()) C->AttachToComponent(Range->GetAttachParent(), FAttachmentTransformRules::KeepRelativeTransform);
 		if (!C->GetRelativeTransform().Equals(Range->GetRelativeTransform(), .01)) C->SetRelativeTransform(Range->GetRelativeTransform());
 		if (bShadowChanged) C->SetCastShadow(K.bJuniper && Shadow != 0);
+	}
+	// NATURE-20261201: s47.look.Nature turned: the plants onto the range now drawn
+	if (S.DyStepM > 0 && S.NatureWas != (S47Nature::On() ? 1 : 0) && S.NextKind == S.Kinds.Num())
+	{
+		const bool bNature = S47Nature::On();
+		for (L::FKind& K : S.Kinds)
+			if (UHierarchicalInstancedStaticMeshComponent* C = K.C.Get(); C && C->GetInstanceCount() == K.Local.Num())
+			{
+				C->BatchUpdateInstancesTransforms(0, L::Placed(S, K, bNature), false, true, true);
+				C->BuildTreeIfOutdated(true, true);
+			}
+		S.NatureWas = bNature ? 1 : 0;
 	}
 	const double Now = FPlatformTime::Seconds();
 	if (Now >= S.NextTone) { S.NextTone = Now + .5; L::Tone(S, RangeMid); }

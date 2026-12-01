@@ -115,7 +115,7 @@ namespace
   // so the town reads as the same soil, a shade paler where it is trodden, not cream.
   const FLinearColor SandToMix(.781f,.785f,.765f,1.f),CrustDay(.562f,.283f,.199f,1.f),GravelDay(1.062f,.911f,.889f,1.f);
   const FLinearColor Tint=FMath::Lerp(NightTint,FLinearColor(.24f,.285f,.30f),Day)*FMath::Lerp(FLinearColor::White,SandToMix,Day)*S47Nature::GroundGain(Day);
-  const FLinearColor Crust=FMath::Lerp(NightCrust,CrustDay,Day),Gravel=FMath::Lerp(NightGravel,GravelDay,Day);
+  const FLinearColor Crust=FMath::Lerp(NightCrust,CrustDay,Day)*S47Nature::CrustGain(Day),Gravel=FMath::Lerp(NightGravel,GravelDay,Day);
   for(UMaterialInstanceDynamic* M:{Mid,Range,Corridor})
   {
    if(!M)continue;

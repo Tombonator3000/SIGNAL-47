@@ -78,13 +78,21 @@ def build_material(mat, two_sided):
     cam = node(mat, unreal.MaterialExpressionCameraPositionWS, -1400, 220)
     wp = node(mat, unreal.MaterialExpressionWorldPosition, -1400, 300)
     wp.set_editor_property('world_position_shader_offset', unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
-    base = custom(mat, """
-float3 albedo = pow(saturate(Vc), Power) * Tint;
+    # NATURE-20261201 (S47Nature, NAir 1 while s47.look.Nature is on): the air as the range's, the land dimmed and the air's own light added
+    nair = node(mat, unreal.MaterialExpressionScalarParameter, -1400, 600, parameter_name='NAir', default_value=0.)
+    absorb = node(mat, unreal.MaterialExpressionScalarParameter, -1400, 680, parameter_name='NHazeAbsorb', default_value=1.)
+    light = node(mat, unreal.MaterialExpressionVectorParameter, -1400, 760, parameter_name='NHazeLight', default_value=unreal.LinearColor(0, 0, 0, 1))
+    hz = custom(mat, """
 float d = length(Camera - World) * 0.01;
-float haze = Most * (1.0 - exp(-max(d - Start, 0.0) / Scale));
-return lerp(albedo, HazeColor, haze);
-""", dict(Vc=(vc, 'RGB'), Power=power, Tint=(tint, 'RGB'), HazeColor=(haze_col, 'RGB'), Start=start, Scale=scale, Most=most, Camera=cam, World=wp), F3, -900, -200)
+return Most * (1.0 - exp(-max(d - Start, 0.0) / Scale));
+""", dict(Start=start, Scale=scale, Most=most, Camera=cam, World=wp), F1, -900, -300)
+    base = custom(mat, """
+float3 albedo = pow(saturate(Vc.rgb), Power) * Tint;
+return lerp(lerp(albedo, HazeColor, Haze), albedo * (1.0 - saturate(Haze * Absorb)), Air);
+""", dict(Vc=(vc, ''), Power=power, Tint=(tint, 'RGB'), HazeColor=(haze_col, 'RGB'), Haze=hz, Absorb=absorb, Air=nair), F3, -900, -200)
     L.connect_material_property(base, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    air = custom(mat, 'return Light * Haze * Air;', dict(Light=(light, 'RGB'), Haze=hz, Air=nair), F3, -900, -100)
+    L.connect_material_property(air, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     L.connect_material_property(node(mat, unreal.MaterialExpressionConstant, -600, 0, r=.9), '', unreal.MaterialProperty.MP_ROUGHNESS)
     L.connect_material_property(node(mat, unreal.MaterialExpressionConstant, -600, 80, r=.2), '', unreal.MaterialProperty.MP_SPECULAR)
     # the far swell: the vertex's offset from the instance's pivot, in world terms, times how much it grows here

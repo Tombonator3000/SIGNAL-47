@@ -47,7 +47,7 @@ MAP_M = 24000.0 * 4097 / 4096   # metres of the range's map from u 0 to u 1
 PARAMS = {
     'NColSat': .55, 'NColContrast': .60, 'NSoilTint': (1., 1., 1.), 'NFootTint': (1., 1., 1.), 'NFootNoise': .30, 'NPatch': .5,
     'NRedTint': (1.12, .86, .74), 'NRedAmt': .45, 'NAlluvTint': (1.04, .97, .88), 'NAlluvAmt': .5, 'NRockTint': (1., 1., 1.), 'NCavity': .55,
-    'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 2.,
+    'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 3.,
     'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NFlat': .12, 'NBedsK': 1.,
     'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
 }
@@ -98,7 +98,7 @@ if (ShadowK > 0.001 && L.z > 0.004)
     float2 duv = (L.xy / lxy) / %(map)f;
     float rise = L.z / lxy;
     float h0 = Local.z * 0.01 + Bias;
-    float t = 10.0;
+    float t = 25.0;   // (a texel is 11.7 m: nearer than this the map is the slope itself)
     float m = 1.0;
     for (int i = 0; i < 30; i++)
     {
@@ -271,6 +271,8 @@ def build_range(report):
         for role in ('D', 'H'):
             tex[layer, role] = E.load_asset('/Game/Backdrop/Textures/T_Ground%s_%s' % (layer, role))
     maps = [E.load_asset(FF + '/' + n) for n in ('T_FF_Range_N', 'T_FF_Range_M', 'T_FF_Noise', 'T_FF_Range_C', 'T_FF_Range_B')]
+    if report.get('_normal') is not None:
+        maps[0] = report['_normal']   # the sharpened range's own normal (sharpen_range.py)
     macro = unreal.load_asset('/Game/Web/Tex/T4.T4')
     if None in maps or macro is None or None in rock.values() or None in tex.values():
         raise RuntimeError('a range texture is missing')
@@ -279,6 +281,17 @@ def build_range(report):
     state.update(mat=mat, height=report['_height'])
     IR.build_material(mat, tex, rock, macro, maps[0], maps[1], maps[2], maps[3], maps[4], out)
     save_material(mat, out)
+    return mat
+
+
+def with_nature_dest(fn, *args):
+    """import_range's own mesh and texture import, into /Game/Nature under our owner tag."""
+    was = IR.DEST, IR.MESH, IR.OWNER
+    IR.DEST, IR.MESH, IR.OWNER = DEST, 'SM_S47_NatureRange', OWNER
+    try:
+        return fn(*args)
+    finally:
+        IR.DEST, IR.MESH, IR.OWNER = was
 
 
 def build_mesa(report):
@@ -301,13 +314,22 @@ def main():
         IR.L = LProxy()
         IM.L = LProxy()
         report['_height'] = import_height(root)
-        build_range(report)
+        # S47_NATURE_RANGE: sharpen_range.py's out, laid out as import_range.py reads (mesh/SM_S47_NatureRange.glb, range/T_Nature_Range_N.png)
+        rroot = Path(os.environ['S47_NATURE_RANGE']) if os.environ.get('S47_NATURE_RANGE') else None
+        if rroot:
+            report['_normal'] = with_nature_dest(IR.import_texture, rroot, 'T_Nature_Range_N', False, unreal.TextureCompressionSettings.TC_NORMALMAP,
+                                                 unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
+        mat = build_range(report)
+        if rroot:
+            report['mesh'] = {}
+            with_nature_dest(IR.import_mesh, rroot, mat, report['mesh'])
         build_mesa(report)
         report['status'] = 'PASS_NATURE'
     except Exception:
         report['status'] = 'FAIL'
         report['error'] = traceback.format_exc()
     report.pop('_height', None)
+    report.pop('_normal', None)
     path.write_text(json.dumps(report, indent=1, default=str) + '\n')
 
 
