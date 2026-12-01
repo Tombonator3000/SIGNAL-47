@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47TextFix.h"
 #include "S47Drive.h"
 #include "S47FarmShedDoor.h"
 #include "S47FarmWorld.h"
@@ -39,7 +40,7 @@ namespace S47WeekCabLocal
 // ---------------------------------------------------------------- the words
 const TCHAR* FS47WeekCase::ThoughtLeftEarly(){return TEXT("A little after two, he said. If I go now, I miss it.");}
 const TCHAR* FS47WeekCase::ThoughtLocked(){return TEXT("Somebody's locked in there.");}
-const TCHAR* FS47WeekCase::ThoughtLockedIn(){return TEXT("…or somebody locked it in.");}
+const TCHAR* FS47WeekCase::ThoughtLockedIn(){return S47Manus1(TEXT("…or something."),TEXT("…or somebody locked it in."));} // MANUS-20261129: the padlock on this side is the player's to read
 const TCHAR* FS47WeekCase::ThoughtStuck(){return TEXT("Don't flood it. Get out of sight.");}
 const TCHAR* FS47WeekCase::ThoughtHeld(){return TEXT("The key won't even turn. Not with it this close.");}
 

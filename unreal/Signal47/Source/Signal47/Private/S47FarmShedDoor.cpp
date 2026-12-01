@@ -1,4 +1,5 @@
 #include "S47FarmShedDoor.h"
+#include "S47TextFix.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmWorld.h"
 #include "S47Inter.h"
@@ -180,7 +181,8 @@ bool FS47FarmShedDoor::Build()
   It.Examine=[this,Guard]()->FString
   {
    if(!Guard.IsValid())return FString();
-   if(Now==EState::Locked)return TEXT("A chain through the hasp and a new padlock, locked on this side. Fresh scratches by the hinges.");
+   // MANUS-20261129 (s47.text.Manus1): the chain and the padlock are the try's toast (Use); looking closer gives what is new
+   if(Now==EState::Locked)return S47Manus1(TEXT("Fresh scratches by the hinges, bright in the old paint."),TEXT("A chain through the hasp and a new padlock, locked on this side. Fresh scratches by the hinges."));
    return FString();
   };
   M->Inter->Add(It);W->MarkUsable(Object.I,S47ShedDoorLocal::Id);

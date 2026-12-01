@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "S47TextFix.h"
 #include "S47TextCritic.h"
 #include "S47PhotoOwn.h"
 #include "S47Atmos.h"
@@ -1700,16 +1701,18 @@ namespace S47FlowNotebook
 			In.Next = F.HudObjective();
 			In.NextRow = F.ObjectiveRow(); // TASKS-TEN-20261113 (change 2): the row the ladder chose is the note's Next
 			if (F.WeekCase && F.WeekCase->DayPreparationOpen())
-				In.StoryLead = { TEXT("ALDERETE SHED / Try the padlock by 18:00."), F.WeekCase->DayPrepared() };
+				// MANUS-20261129 (s47.text.Manus1): once tried, when to come back (after a load, or with nobody to say it)
+				In.StoryLead = { F.WeekCase->DayPrepared() && S47Manus1On() ? TEXT("ALDERETE SHED / Padlock tried. Back tomorrow night, after 02:00.") : TEXT("ALDERETE SHED / Try the padlock by 18:00."), F.WeekCase->DayPrepared() };
 			else if (F.WeekCase && F.WeekCase->NightArrivalOpen())
-				In.StoryLead = { TEXT("ALDERETE SHED / Look around after 02:00."), false };
+				In.StoryLead = { S47Manus1(TEXT("ALDERETE SHED / The shed with the chain, after 02:00. By 04:00."), TEXT("ALDERETE SHED / Look around after 02:00.")), false }; // MANUS-20261129: which building, and ArriveBy
 			else if (S47Tension::NightSpineOn() && F.RulesLive() && !F.InTutorial() && F.Happenings)
 			{
 				const int32 Night = FS47FreeformSession::NightOf(In.Clock);
 				const double Hour = FS47Happenings::NightHour(In.Clock);
 				if ((Night == 6 || Night == 7) && Hour < FS47Happenings::SpineLeadUntil(Night) && !F.Happenings->SpineLeadStarted(Night))
 				{
-					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field from 23:00.") : TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on.");
+					// MANUS-20261129 (s47.text.Manus1): night 7's glimpse and its prints are on the highway, as the notes and the map say
+					const TCHAR* Row = Night == 6 ? TEXT("SARO YARD / Watch the field from 23:00.") : S47Manus1(TEXT("HIGHWAY / After 00:15, drive it slowly, headlights on."), TEXT("COUNTY ROAD / After 00:15, drive slowly with your headlights on."));
 					In.StoryLead = { Row, false };
 				}
 			}

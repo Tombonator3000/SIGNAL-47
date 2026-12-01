@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47TextFix.h"
 class US47Main;
 class US47Audio;
 class FS47AudioNode;
@@ -169,7 +170,8 @@ public:
  static const TCHAR* CheckAdHead(){return TEXT("LOST");}
  static const TCHAR* CheckAdBody(){return TEXT("Cashier's check No. 0002, Loma Trust Company, payee night operator. Finder to return it uncashed. Box 7, Albuquerque. No questions.");}
  static const TCHAR* CashedLine(){return TEXT("You sign the back of the check and send it in with the next money order. Forty dollars to the station's budget.");}
- static const TCHAR* KeptLine(){return TEXT("You put the check with the night file, uncashed. Somebody paid for something, and this is the receipt.");}
+ // MANUS-20261129 (s47.text.Manus1): the check's own letter says what keeping it means (CheckText, "Kept, it is a record")
+ static const TCHAR* KeptLine(){return S47Manus1(TEXT("You put the check with the night file, uncashed."),TEXT("You put the check with the night file, uncashed. Somebody paid for something, and this is the receipt."));}
  static constexpr int32 PresentedAfter=2;
  void LedgerPrinted(int32 No);
  void Classified(S47Ledger::FIssue& Issue) const;

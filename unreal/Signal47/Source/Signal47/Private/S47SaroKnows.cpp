@@ -613,7 +613,7 @@ const TCHAR* FS47SaroKnows::ThreadTitle(EClue C)
   case EClue::Meridian:return TEXT("Loose thread: MERIDIAN / ROUTING 7");
   case EClue::Contract:return TEXT("Loose thread: a contract with no address");
   case EClue::Number:return TEXT("Loose thread: the number on the back");
-  case EClue::WardAhead:return TEXT("Loose thread: Ward already knew");
+  case EClue::WardAhead:return S47Manus1(TEXT("Loose thread: \"Noted here already\""),TEXT("Loose thread: Ward already knew")); // MANUS-20261129: the telex's words, not the conclusion
   case EClue::Redacted:return TEXT("Loose thread: April's file, blacked out");
   case EClue::NoCar:return TEXT("Loose thread: a car at the gate");
   case EClue::Payment:return TEXT("Loose thread: forty dollars from Account 7");
@@ -630,7 +630,7 @@ FString FS47SaroKnows::ThreadText(EClue C,bool bNight)
   case EClue::Contract:return TEXT("Carbon of a services agreement, in the post, no sender. Contractor: MERIDIAN SYSTEMS GROUP, no address. Access to our records, tapes and originals at any hour, without notice to me. Schedule B: CANDLEWOOD. On the back: OFFICE 505 835-2260, crossed through in pen.");
   case EClue::Number:return NumberThread(bNight?1:0,0);
   case EClue::WardAhead:return TEXT("Telex from Ward's office about a night I have not sent her. Not in a night file, not in a report. \"Noted here already.\"");
-  case EClue::Redacted:return TEXT("April's night file in records, copy 2. Copy 2 goes to ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too.");
+  case EClue::Redacted:return S47Manus1On()?TEXT("April's night file in records, copy 2, the copy for ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too."):TEXT("April's night file in records, copy 2. Copy 2 goes to ROUTING 7. The operator's name blacked out. CANDLEWOOD on the 7th. Originals collected on the 15th, signed for by somebody blacked out too.");
   case EClue::NoCar:return TEXT("A car at the gate in the middle of the night, lights off, engine running. No plate that I could see. Gone down the service road, still dark. A soft thud by the road after it.");
   case EClue::Payment:return TEXT("Cashier's check No. 0002, Loma Trust Company, forty dollars to the night operator. Remitter: Account 7 (Routing). Memo: services, night file. Clipped slip: No. 0001 to this payee, dated April 11, never presented, voided.");
   case EClue::Codeword:return TEXT("Ledger classifieds, PERSONAL: CANDLEWOOD. \"All accounts closed as of the first of the month. Nothing further to Caliche.\" Signed R.7.");
