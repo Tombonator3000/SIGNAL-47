@@ -867,9 +867,16 @@ void FS47Flora::Follow(const FVector& CamPos, bool bLow)
 		const uint32 Bush = S47Nature::BushStamp();
 		if (Bush != BushStamp) { BushStamp = Bush; Cells.Empty(); Next = FNext(); bPending = false; bDirty = true; }
 		// (round 8: and its atlas, dusty olive-grey while on; the material's own back when off)
-		if (UMaterialInstanceDynamic* D = Layers.IsValidIndex(CREOSOTE_KI) ? Layers[CREOSOTE_KI].PartMid.Get() : nullptr)
+		// (looked at only when the MID, the wanted atlas or the cvar changed since the last time, not on every Follow)
+		UMaterialInstanceDynamic* D = Layers.IsValidIndex(CREOSOTE_KI) ? Layers[CREOSOTE_KI].PartMid.Get() : nullptr;
+		UTexture* Dusty = S47Nature::CreosoteMap();
+		const int8 bOnNow = S47Nature::On() ? 1 : 0;
+		if (D && (D != CreosoteMapMid.Get() || Dusty != CreosoteMapWant.Get() || bOnNow != CreosoteMapOn))
 		{
-			UTexture* Want = S47Nature::CreosoteMap();
+			CreosoteMapMid = D;
+			CreosoteMapWant = Dusty;
+			CreosoteMapOn = bOnNow;
+			UTexture* Want = Dusty;
 			if (!Want && D->Parent) D->Parent->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Map")), Want);
 			UTexture* Have = nullptr;
 			D->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Map")), Have);

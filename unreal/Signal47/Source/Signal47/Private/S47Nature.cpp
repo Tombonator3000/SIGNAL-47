@@ -13,6 +13,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/CoreDelegates.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "UObject/StrongObjectPtr.h"
@@ -437,6 +438,8 @@ UTexture* S47Nature::CreosoteMap()
 	if (!bTried)
 	{
 		bTried = true;
+		// (let go before the engine shuts down: a strong pointer in a static outlives the object system)
+		FCoreDelegates::OnEnginePreExit.AddLambda([]() { Tex.Reset(); });
 		if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(S47NatureLocal::CreosotePath))))
 			Tex.Reset(LoadObject<UTexture>(nullptr, S47NatureLocal::CreosotePath, nullptr, LOAD_NoWarn | LOAD_Quiet));
 		UE_LOG(LogS47Nature, Display, TEXT("S47: nature: creosote's dusty atlas %s"), Tex ? TEXT("loaded") : TEXT("not imported"));
