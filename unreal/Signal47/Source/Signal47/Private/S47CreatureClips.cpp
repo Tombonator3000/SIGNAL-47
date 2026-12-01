@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "CollisionQueryParams.h"
 #include "Misc/Paths.h"
+#include "Misc/PackageName.h"
 #include "HAL/IConsoleManager.h"
 
 namespace S47CreatureClipsLocal
@@ -17,6 +18,12 @@ namespace S47CreatureClipsLocal
 }
 
 bool FS47ClipBank::LoopFixOn(){return S47CreatureClipsLocal::CvLoopFix.GetValueOnGameThread()!=0;}
+
+namespace S47InvasionAnim2Local
+{
+ TAutoConsoleVariable<int32> CvAnim2(TEXT("s47.invasion.Anim2"),1,TEXT("PLAY-1126-14 (INVASION-ANIM2, 1 Dec 2026): 1 a Tripo body's clips are asked for by package first (no load of a clip asset that is not there), a missing clip falls back to the nearest one the body has (one log line per body and clip), a body with a run clip wears it in a fast chase from .45 of the clip's speed (shorter steps below it; slower: the Pale One its procedural run, the Tall One its walk, as before), and INVASION's skinned figures die by their own fall clip where they have one (the Pale One's and the Nordic's retargeted from the Tall One's), else they crumple (knees, then torso, over 0.6 s) instead of tipping over whole; 0 as before (the Pale One's procedural run and the Tall One's walk in a chase, the 90 degree tip, the retargeted clips unused)."));
+}
+bool S47InvasionAnim2::On(){return S47InvasionAnim2Local::CvAnim2.GetValueOnAnyThread()!=0;}
 
 namespace
 {
@@ -35,6 +42,7 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
  if(const TWeakPtr<FS47ClipBank>* Found=Live.Find(Mesh))if(TSharedPtr<FS47ClipBank> Same=Found->Pin())return Same;
  TSharedPtr<FS47ClipBank> Bank=MakeShared<FS47ClipBank>();
  Bank->Rest=Creature.Rest;Bank->Parents=Creature.Parents;Bank->Names=Creature.Names;
+ Bank->BankPrefix=Prefix?Prefix:TEXT("");Bank->SaidNearest.Init(false,int32(ES47Clip::Num));
  // ROSWELL-SNEAK-20261106-09: the small one's loops are mended (s47.alien.ClipLoopFix); every other body's clips as they are.
  Bank->bMendLoops=Prefix&&FCString::Strcmp(Prefix,S47KindBody::RoswellClips)==0;
  const FReferenceSkeleton& Ref=Skeleton->GetReferenceSkeleton();
@@ -59,6 +67,8 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
    if(Seq&&(Seq->GetSkeleton()!=Skeleton||Seq->GetPlayLength()<=.01f))Seq=nullptr;
    if(Seq)Preferred+=FString(ClipFile[I])+TEXT(" ");
   }
+  // PLAY-1126-14 (s47.invasion.Anim2): a clip this body was never given is not loaded at all, only looked up by its package
+  if(!Seq&&S47InvasionAnim2::On()&&!FPackageName::DoesPackageExist(FString::Printf(TEXT("%s%s"),Prefix,ClipFile[I]))){Missing+=FString(ClipFile[I])+TEXT(" ");continue;}
   if(!Seq)Seq=LoadObject<UAnimSequence>(nullptr,*Path,nullptr,LOAD_NoWarn|LOAD_Quiet);
   if(!Seq||Seq->GetSkeleton()!=Skeleton||Seq->GetPlayLength()<=.01f){Missing+=FString(ClipFile[I])+TEXT(" ");continue;}
   FClip& Clip=Bank->Clips[I];
@@ -89,6 +99,40 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
 
 const TCHAR* FS47ClipBank::FileOf(ES47Clip Clip){return Clip<ES47Clip::Num?ClipFile[int32(Clip)]:nullptr;}
 bool FS47ClipBank::Has(ES47Clip Clip) const{return Clip<ES47Clip::Num&&Clips[int32(Clip)].Seq.IsValid();}
+
+ES47Clip FS47ClipBank::NearestOf(ES47Clip Clip,TFunctionRef<bool(ES47Clip)> HasClip,ES47Clip StandIn)
+{
+ if(Clip>=ES47Clip::Num||HasClip(Clip))return Clip;
+ // the nearest kin first; what it stands in is always there (For refuses a bank without it)
+ ES47Clip Kin[3]={ES47Clip::Num,ES47Clip::Num,ES47Clip::Num};
+ switch(Clip)
+ {
+ case ES47Clip::Run:case ES47Clip::Sneak:Kin[0]=ES47Clip::Walk;break;
+ case ES47Clip::Observe:case ES47Clip::Freeze:Kin[0]=ES47Clip::LookAround;Kin[1]=ES47Clip::Listen;Kin[2]=StandIn;break;
+ case ES47Clip::Listen:case ES47Clip::LookAround:case ES47Clip::Relax:case ES47Clip::Idle:Kin[0]=ES47Clip::Listen;Kin[1]=StandIn;break;
+ case ES47Clip::Frustrated:Kin[0]=ES47Clip::Angry;break;
+ default:break; // a climb, a jump, a fall, a fright, a sit, anger (frustration loops and never ends as an act): nothing stands in
+ }
+ for(const ES47Clip K:Kin)if(K<ES47Clip::Num&&HasClip(K))return K;
+ return ES47Clip::Num;
+}
+
+ES47Clip FS47ClipBank::AskFor(ES47Clip Want,bool bNearest,TFunctionRef<bool(ES47Clip)> HasClip,ES47Clip StandIn)
+{
+ return bNearest?NearestOf(Want,HasClip,StandIn):Want;
+}
+
+ES47Clip FS47ClipBank::Nearest(ES47Clip Clip) const
+{
+ if(Clip>=ES47Clip::Num||Has(Clip))return Clip;
+ const ES47Clip Got=NearestOf(Clip,[this](ES47Clip K){return Has(K);},Standing());
+ if(SaidNearest.Num()==int32(ES47Clip::Num)&&!SaidNearest[int32(Clip)])
+ {
+  SaidNearest[int32(Clip)]=true;
+  UE_LOG(LogTemp,Display,TEXT("S47: creature clips: %s has no %s, %s%s (s47.invasion.Anim2)"),*BankPrefix,ClipFile[int32(Clip)],Got<ES47Clip::Num?TEXT("wears its "):TEXT("wears nothing in its place"),Got<ES47Clip::Num?ClipFile[int32(Got)]:TEXT(""));
+ }
+ return Got;
+}
 double FS47ClipBank::Seconds(ES47Clip Clip) const{return Has(Clip)?Clips[int32(Clip)].Length:0.;}
 
 const FS47ClipBank::FRow* FS47ClipBank::RowsAt(FClip& Clip,int32 Frame)
@@ -300,9 +344,15 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
  LastClock=In.Clock;LastRoot=Root;
 
  // What to play, faded from what the last frame showed.
- const ES47Clip Stand=In.Stand<ES47Clip::Num&&Bank.Has(In.Stand)?In.Stand:Bank.Standing();
- const ES47Clip Gait=In.Move<ES47Clip::Num&&Bank.Has(In.Move)?In.Move:ES47Clip::Walk;
- const ES47Clip Want=In.Act<ES47Clip::Num&&Bank.Has(In.Act)?In.Act:bWalking?Gait:Stand;
+ // PLAY-1126-14 (s47.invasion.Anim2): a clip it does not have is worn as its nearest kin (FS47ClipBank::Nearest)
+ // (F2: an INVASION figure's request only; every other owner exactly as before)
+ const bool bAnim2=In.bInvasion&&S47InvasionAnim2::On();
+ const ES47Clip AskStand=bAnim2?Bank.Nearest(In.Stand):In.Stand;
+ const ES47Clip AskMove=bAnim2?Bank.Nearest(In.Move):In.Move;
+ const ES47Clip AskAct=bAnim2?Bank.Nearest(In.Act):In.Act;
+ const ES47Clip Stand=AskStand<ES47Clip::Num&&Bank.Has(AskStand)?AskStand:Bank.Standing();
+ const ES47Clip Gait=AskMove<ES47Clip::Num&&Bank.Has(AskMove)?AskMove:ES47Clip::Walk;
+ const ES47Clip Want=AskAct<ES47Clip::Num&&Bank.Has(AskAct)?AskAct:bWalking?Gait:Stand;
  if(Want!=Now)
  {
   if(bInit&&C->BoneSpaceTransforms.Num()==R.Rest.Num()){FadeFrom=C->BoneSpaceTransforms;FadeLeft=FadeSeconds;}
@@ -316,7 +366,9 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
  const bool bSneak=Now==ES47Clip::Sneak;
  const double FearWant=(bSneak||Now==Stand)?FMath::Clamp(In.Fear.Weight,0.,1.):0.;
  FearShown=bInit?ClipFollow(FearShown,FearWant,Dt,4.):FearWant;
- const double Stride=bSneak?FMath::Lerp(1.,FMath::Clamp(In.Fear.Stride,.35,1.),FearShown):1.;
+ double Stride=bSneak?FMath::Lerp(1.,FMath::Clamp(In.Fear.Stride,.35,1.),FearShown):1.;
+ // PLAY-1126-14: a run below its clip's speed takes shorter steps at the clip's own beat (not a slow-motion bound)
+ if(bAnim2&&Now==ES47Clip::Run)Stride=FMath::Clamp(In.RunStride,.45,1.);
  const double Since=In.Fear.StartleAge;
  const double Flinch=FearShown>.001&&FMath::IsFinite(Since)&&Since>=0&&Since<3.?
   (Since<.07?Since/.07:FMath::Exp(-(Since-.07)/.45))*(In.Fear.bStartleLamp?1.:.55)*FMath::Min(1.,FearShown*2.):0.;

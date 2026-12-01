@@ -121,6 +121,9 @@ struct FS47DevWaveBody
  FVector2D CoverAt=FVector2D::ZeroVector;
  // the death: a fall clip's length (0: the collapse in code) and which way it twists
  double ClipFall=0,Side=1;
+ // PLAY-1126-14 (s47.invasion.Anim2): a skinned figure with no fall clip crumples from the pose it was struck in (S47AlienAI::CrumpleAt)
+ TArray<FTransform> CrumpleBase;
+ bool bCrumple=false,bCrumpleSettled=false;
  // the Nordic and the Cosmic one: a figure baked in its pose (Tom's Tripo model, or its stand-in), its light
  TWeakObjectPtr<UStaticMeshComponent> Statue;
  FVector StatueScale=FVector::OneVector;
@@ -1173,6 +1176,7 @@ void FS47DevWaves::PutAway(FS47DevWaveBody& B) const
   Root->SetVisibility(false,true);
  }
  B.bOut=false;B.Fall=-1;B.Arrive=0;
+ B.bCrumple=false;B.bCrumpleSettled=false;B.CrumpleBase.Reset(); // F8
 }
 
 void FS47DevWaves::Restart()
@@ -1246,6 +1250,8 @@ void FS47DevWaves::Show(FS47DevWaveBody& B,bool bShow,double Dt) const
  const bool bMoving=B.Speed>.05,bDown=B.Fall>=0;
  const S47AlienAI::FIntent& I=B.Intent;
  UBoxComponent* Root=B.Body.RootComp.Get();
+ // PLAY-1126-14 (F1): INVASION's own round only, never Freeform's watchers (bWatching): only then may s47.invasion.Anim2 change its clips
+ B.Body.bInvasion=!bWatching;
  if(B.Statue.IsValid())
  {
   // a figure baked in its pose (the Nordic, the Cosmic one; no rig in this build), moved as a whole so that it reads as meant
@@ -1299,7 +1305,7 @@ FS47DevWaveBody* FS47DevWaves::Take(S47DevWaves::EKind Want)
  // A body whose parts went with their world is forgotten.
  Bodies.RemoveAll([](const TSharedPtr<FS47DevWaveBody>& B){return !B||(!B->bOut&&!B->Body.RootComp.IsValid());});
  if(bNoKind[int32(Want)])Want=EKind::Pale;
- for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(!B->bOut&&B->Kind==Want)return B.Get();
+ for(const TSharedPtr<FS47DevWaveBody>& B:Bodies)if(!B->bOut&&B->Kind==Want){B->bCrumple=false;B->bCrumpleSettled=false;B->CrumpleBase.Reset();return B.Get();} // F8
  if(Bodies.Num()<S47DevWavesLocal::MostBodies)
  {
   const S47AlienAI::FProfile& Pr=S47AlienAI::Profile(Want);
@@ -1632,13 +1638,24 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  {
   B.Fall+=Dt;
   B.Brain.State=S47AlienAI::EState::Dead;
-  const S47AlienAI::FCollapse C=B.ClipFall>0?S47AlienAI::AfterClipAt(B.Fall,B.ClipFall):S47AlienAI::CollapseAt(B.Kind,B.Fall,B.Side);
+  const S47AlienAI::FCollapse C=B.ClipFall>0?S47AlienAI::AfterClipAt(B.Fall,B.ClipFall):B.bCrumple?S47AlienAI::CrumpleAt(B.Fall,B.Side):S47AlienAI::CollapseAt(B.Kind,B.Fall,B.Side);
   if(C.bGone){Aura(0);PutAway(B);return;}
   B.Speed=0;
-  Show(B,true,Dt);
+  // F5: crumpling, its standing clip is posed only until the pose it was struck in is taken; then the crumple alone poses it
+  if(!B.bCrumple||B.CrumpleBase.IsEmpty())Show(B,true,Dt);
   // the collapse in code (a kind with no fall clip): the knees, over with its weight, the give as it lands; after a clip only the sink
-  const FRotator Down=B.ClipFall>0?FRotator(0,FMath::RadiansToDegrees(B.Yaw),0):FRotator(C.Pitch,FMath::RadiansToDegrees(B.Yaw),C.Roll+B.Twist.X);
+  // PLAY-1126-14: crumpling, the root only sags a little to its side (CrumpleAt: Pitch 0); the legs and the back do the rest
+  const FRotator Down=B.ClipFall>0?FRotator(0,FMath::RadiansToDegrees(B.Yaw),0):FRotator(C.Pitch,FMath::RadiansToDegrees(B.Yaw),C.Roll+B.Twist.X*(B.bCrumple?.5:1.));
   Root->SetWorldLocationAndRotation(S47Three::ToUE(B.At-FVector(0,C.Sink,0)),Down);
+  if(B.bCrumple&&!B.bCrumpleSettled)
+  {
+   UPoseableMeshComponent* Mesh=B.Body.Creature.Mesh.Get();
+   // the pose it stood in when struck, taken once; the crumple is laid over that held pose (decided, bones and all, when it was struck)
+   if(Mesh&&B.CrumpleBase.Num()!=Mesh->BoneSpaceTransforms.Num())B.CrumpleBase=Mesh->BoneSpaceTransforms;
+   B.Body.Creature.Crumple(B.CrumpleBase,C.Bend,C.Fold);
+   // once it lies and its settling give has died away (half a second), the pose is left as it is: nothing more to pose
+   B.bCrumpleSettled=C.bDown&&B.Fall>S47AlienAI::CrumpleSeconds+.5;
+  }
   // the Nordic (baked) folds as it goes down: its height gives at the knees before it goes over
   if(B.Kind==EKind::Nordic)if(UStaticMeshComponent* St=B.Statue.Get())St->SetWorldScale3D(B.StatueScale*FVector(1,1,S47AlienAI::CrumpleSquash(C))*FMath::Max(.02,C.Thin));
   if(C.Thin<1.)
@@ -3060,7 +3077,15 @@ void FS47DevWaves::Pellet(const FVector& AimUE,bool bTracer,bool bMarks,int32& K
   Struck->Fall=0;Struck->Speed=0;Struck->MoteWait=0;Struck->bFizzed=false;
   Struck->Side=Off>=0?1.:-1.;
   const TSharedPtr<FS47ClipBank>& Bank=Struck->Body.Creature.Clips;
-  Struck->ClipFall=S47AlienAI::Profile(Struck->Kind).Death==ES47Clip::Fall&&!Struck->Statue.IsValid()&&Bank&&Bank->Has(ES47Clip::Fall)?Bank->Seconds(ES47Clip::Fall):0.;
+  // PLAY-1126-14 (s47.invasion.Anim2): any skinned figure (not the crab on the pale body) falls by a fall clip its body has (the Pale
+  // One's and the Nordic's retargeted from the Tall One's), else it crumples; 0: only the kinds whose profile names the clip, else
+  // the collapse in code that tips the whole body over.
+  const bool bAnim2=!bWatching&&S47InvasionAnim2::On(); // F1: INVASION's own round only
+  const bool bClipKind=S47AlienAI::Profile(Struck->Kind).Death==ES47Clip::Fall||(bAnim2&&Struck->Kind!=EKind::Crab&&Struck->Kind!=EKind::Cosmic);
+  Struck->ClipFall=bClipKind&&!Struck->Statue.IsValid()&&Bank&&Bank->Has(ES47Clip::Fall)?Bank->Seconds(ES47Clip::Fall):0.;
+  // F7: whether it crumples is settled here, its bones checked now, so that it never changes its way down halfway
+  Struck->bCrumple=bAnim2&&Struck->ClipFall<=0&&Struck->Kind!=EKind::Crab&&Struck->Kind!=EKind::Cosmic&&Struck->Kind!=EKind::Small&&!Struck->Statue.IsValid()&&Struck->Body.Creature.CanCrumple();
+  Struck->CrumpleBase.Reset();Struck->bCrumpleSettled=false;
   Struck->Brain.State=S47AlienAI::EState::Dead;
   ++Kills;
   const int32 Got=Round.Killed(Struck->Kind,bHead);

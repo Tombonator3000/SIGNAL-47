@@ -115,11 +115,17 @@ namespace S47AlienAI
  // A collapse in code, T seconds after it was shot down, for a kind with no fall clip (and the lying and the fade after a clip):
  // the knees go (Kneel), it goes over backward with its weight and a twist to Side (-1 or 1), gives once as it lands, lies, then
  // sinks and thins away. Pitch, Roll degrees; Sink metres; Thin 1 whole .. 0 gone.
- struct FCollapse { double Pitch=0, Roll=0, Sink=0, Bend=0, Thin=1; bool bDown=false, bLying=false, bGone=false; };
+ // Fold (PLAY-1126-14, CrumpleAt only): how far the torso has folded over the knees, 0 .. 1.
+ struct FCollapse { double Pitch=0, Roll=0, Sink=0, Bend=0, Thin=1, Fold=0; bool bDown=false, bLying=false, bGone=false; };
  inline constexpr double KneelSeconds=.32, OverSeconds=.5, LieSeconds=2.4, FadeSeconds=1.3;
  SIGNAL47_API FCollapse CollapseAt(EKind K, double T, double Side);
  // When a clip-fall of ClipSeconds ends, the lying and the fade that follow it (Pitch stays 0: the clip lays it down).
  SIGNAL47_API FCollapse AfterClipAt(double T, double ClipSeconds);
+ // PLAY-1126-14 (s47.invasion.Anim2): a skinned figure with no fall clip crumples instead of tipping over whole: the knees go first
+ // (Bend, CrumpleKneesSeconds), then the torso folds over them (Fold, faster as it goes), all in CrumpleSeconds; a small sag to Side
+ // (Roll) and nothing else turns the root (Pitch stays 0). It then lies and fades as the others do. FS47TripoCreature::Crumple poses it.
+ inline constexpr double CrumpleSeconds=.6, CrumpleKneesSeconds=.3;
+ SIGNAL47_API FCollapse CrumpleAt(double T, double Side);
  SIGNAL47_API double DeathSeconds(double ClipSeconds=0);
 
  // ---- INVASION-R2 (Tom 16 Nov, d77: «Nordic og Cosmic mangler animasjoner», «fiender spawner bak spilleren inne i et rom i
