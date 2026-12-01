@@ -1431,6 +1431,9 @@ void FS47Happenings::StepAftermath()
  // The morning after: the slip by the phone, read at the station indoors, while the marks are still pencilled on the map.
  if(S->MissedAt<0||BigFollow.Contains(TEXT("afterslip"))||Clock>=S->Until||S47Hap::HourOf(Clock)<S47SpineWeek1::SlipHour)return;
  if(!M->UI||M->ModalOpen()||!M->Web||M->Web->Area()!=TEXT("saro")||Outdoors())return;
+ // TOM-1127-22 review: after the week case's hook of the day (story day 4), and never over Dale on the set
+ if(F->WeekCase&&(F->WeekCase->HookPending()||F->WeekCase->DaleTalking()))return;
+ if(!BigDaleLines.IsEmpty()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
  M->UI->Toast(S47SpineWeek1::AftermathMissSlip(S->Title),11);
  BigFollow.Add(TEXT("afterslip"));
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: the slip about the missed marks read"));

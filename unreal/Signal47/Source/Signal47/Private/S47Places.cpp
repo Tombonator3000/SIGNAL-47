@@ -89,7 +89,7 @@ static void FS47PlacesLocalEdgeRing(const US47Main* Main,const FS47Places::FBear
 // READABLE-FAR-20261127: a circle's name on the sheet by what pencilled it, and when («Day 5 call-in, 23:39»)
 static FString S47PlacesLocalCircleName(const FS47Places::FBearing& B)
 {
- const TCHAR* What=B.Why==FS47Places::NoteCall?TEXT("call-in"):B.Why==FS47Places::NoteCare?TEXT("careful take"):B.Why==FS47Places::NoteFile||B.Why==FS47Places::NoteSide?TEXT("note"):TEXT("slip");
+ const TCHAR* What=B.Why==FS47Places::NoteCall?TEXT("call-in"):B.Why==FS47Places::NoteCare?TEXT("careful take"):B.Why==FS47Places::NoteFile||B.Why==FS47Places::NoteSide?TEXT("note"):B.Why==FS47Places::NoteLog?TEXT("array log"):TEXT("slip");
  FString Out=FString::Printf(TEXT("Day %d %s"),B.Day,What);
  if(B.Clock>=0)Out+=TEXT(", ")+FS47Places::SlipClock(B.Clock);
  return Out;
@@ -575,7 +575,7 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
- {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall||Why==NoteCrosstalk)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
+ {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall||Why==NoteCrosstalk||Why==NoteLog)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
  // PHOTO-LOOP-20261122 (all optional: an older save has none)
  {const double V=S47J::Num(O,TEXT("visitAt"),-1);B.VisitAt=FMath::IsFinite(V)&&V>=0?V:-1;B.bJudged=B.VisitAt>=0&&S47J::Bool(O,TEXT("judged"));B.bNarrowed=S47J::Bool(O,TEXT("narrowed"));}
  B.bResolved=!B.bCar&&S47J::Bool(O,TEXT("resolved")); // TOM-SLIPFINDS-20261117 (absent: not yet)
@@ -1461,6 +1461,7 @@ TArray<TPair<FString,bool>> FS47Places::SlipRows(double Now) const
  {
   const FBearing& B=Fixes[I];if(B.bCar||B.Until<0||!Live(B,Now))continue;
   const bool bDone=Checked(B);
+  if(B.Why==NoteLog)continue; // TOM-1127-22: the week's case has its row
   if(!B.Why.IsEmpty()){Out.Add({NoteRow(B),bDone});continue;} // LOOP-R2-NOTE-20261116
   // R8D-20261117: "by noon tomorrow" for a slip logged after noon, from its own logged time (as SlipNote), so the row's words never
   // change while it is live (a pin holds by the row's text: FS47FreeformSession::StepPin)
@@ -1903,7 +1904,7 @@ bool FS47Places::PointAt(const FString& Target,double ToX,double ToZ)
 // ---- LOOP-R2-NOTE-20261116: a circle pencilled from a paper, not printed by the array ----
 bool FS47Places::NoteCircle(const FString& Why,const FString& Target,double ToX,double ToZ,double Clock,int32 Day,double Spread,double LiveFor)
 {
- if((Why!=NoteFile&&Why!=NoteSide&&Why!=NoteCare&&Why!=NoteCrosstalk)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
+ if((Why!=NoteFile&&Why!=NoteSide&&Why!=NoteCare&&Why!=NoteCrosstalk&&Why!=NoteLog)||Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(ToX,ToZ)||HasNote(Why,Day))return false;
  double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
  FBearing B;B.Day=FMath::Max(1,Day);B.Spread=FMath::Clamp(Spread,4.,40.);B.Az=Whole(AzimuthOf(SaroX,SaroZ,ToX,ToZ));B.Target=Target;B.Why=Why;
  B.Clock=FMath::Max(0.,Clock);B.Until=B.Clock+FMath::Clamp(LiveFor,3600.,7*86400.);B.FromX=SaroX;B.FromZ=SaroZ;

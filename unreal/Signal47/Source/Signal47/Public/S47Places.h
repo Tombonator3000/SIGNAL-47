@@ -132,6 +132,9 @@ public:
  static constexpr const TCHAR* NoteCare=TEXT("care");
  // CROSSTALK-20261125 (S47Crosstalk.h): a caught CROSSTALK's bearing from week two, the same pencilled circle (NoteCircle), its own NOW row.
  static constexpr const TCHAR* NoteCrosstalk=TEXT("crosstalk");
+ // TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): night 4's 02:14 line, the bearing to the Alderete shed; the same pencilled circle,
+ // no row of its own (the week's case has the row: FS47WeekCase::ArrayLogRow, then the shed's).
+ static constexpr const TCHAR* NoteLog=TEXT("log214");
  // LOOP-ARRAYPULLS-20261124 (s47.loop.ArrayPulls): LeanAz, the degrees the take leaned on when its branch was out (DeafFor; negative: not
  // known). With it and no source to lean on (bRef false), the found place nearest that line (PickOnLine) is ringed first; with no place
  // found that way, or none found at all, the place of the land nearest that line (else nearest RefX, RefZ) that nobody has looked at yet,

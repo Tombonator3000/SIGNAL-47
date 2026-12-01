@@ -517,8 +517,20 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
  M->UI->Toast(S47SpineWeek1::LogToast(Az,S.bLogAtDesk),10);
  const FString Key=S47SpineWeek1::LogKey();
  if(!F->HasFinding(Key))F->RecordEvidence(Key,S47SpineWeek1::LogRecord(Az,S.bLogAtDesk));
+ CircleShed(); // the line's bearing pencilled on the map: none of the night's pointing-out, no printed slip
  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line read at %s, bearing %03d"),*S47Hap::ClockText(Clock),S47SpineWeek1::LogAz(Az));
  M->RequestAutosave();
+}
+void FS47WeekCase::CircleShed()
+{
+ auto* F=M->Freeform.Get();
+ if(!F||!F->Places)return;
+ const FVector2D Shed=ShedRoad();
+ const double Clock=F->Clock();
+ // Live until the case's last arrival hour on night 5 (ArriveBy).
+ const double Until=(S47SpineWeek1::LogNight)*86400.+ArriveBy*3600.;
+ if(F->Places->NoteCircle(FS47Places::NoteLog,S47Week::Farm,Shed.X,Shed.Y,Clock,F->Day(),6.,Until-Clock))
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line's bearing circled on the map"));
 }
 FString FS47WeekCase::ArrayLogRow() const
 {
@@ -529,7 +541,7 @@ FString FS47WeekCase::ArrayLogRow() const
 }
 bool FS47WeekCase::ArrayLogWindow(double& OpensAt,double& ClosesAt) const
 {
- if(!M||!M->Freeform||S.bLogPrinted||S.bForced||!S47SpineWeek1::On())return false;
+ if(!M||!M->Freeform||S.bLogPrinted||S.bForced||!S47SpineWeek1::On()||!M->Freeform->RulesLive()||M->Freeform->InTutorial()||(M->Flow&&M->Flow->bDevRun))return false;
  const double Clock=M->Freeform->Clock();
  const FPlan P=CurrentPlan();
  if(!P.bStorySchedule||P.Night!=S47SpineWeek1::LogNight+1||FS47FreeformSession::NightOf(Clock)!=S47SpineWeek1::LogNight)return false;
@@ -745,11 +757,13 @@ void FS47WeekCase::GiveSlip()
  auto* F=M->Freeform.Get();
  // TOM-1127-22 (s47.spine.Week1b): the 02:14 line read on night 4 already gave the farm's bearing; no second slip to the same farm.
  // The night's pointing-out is still spent, so that nothing points elsewhere on the case's night.
+ // TOM-1127-22 review: the circle the line pencilled stays the night's pointer (put again here if it is missing); only the printed slip is
+ // left out, and nothing more of the night's pointing-out is spent.
  if(S47SpineWeek1::On()&&S.bLogRead)
  {
   S.bSlip=true;
-  if(F->Director)F->Director->FillPointOuts(FS47FreeformSession::NightOf(F->Clock()));
-  UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the 02:14 line already pointed at the farm; no evening slip"));
+  if(F->Places&&!F->Places->HasNote(FS47Places::NoteLog))CircleShed();
+  UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: the 02:14 line already pointed at the farm; its circle stands, no evening slip"));
   return;
  }
  if(!F->Places)return;

@@ -63,7 +63,7 @@ FString S47SpineWeek1::LogRow(bool bOn,bool bStorySchedule,int32 CaseNight,int32
 int32 S47SpineWeek1::LogAz(double Az)
 {
  int32 A=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(FMath::IsFinite(Az)?Az:0.,360.)+360.,360.))%360;
- if(A==47)A=48; // never 47
+ if(FString::FromInt(A).Contains(TEXT("47")))A=(A+1)%360; // never Story's number (S47Hap::Bearing's rule)
  return A;
 }
 FString S47SpineWeek1::LogToast(double Az,bool bAtDesk)
@@ -139,6 +139,7 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
   Check(!AftermathMissed(true,2,Dawn3-1,false)&&AftermathMissed(true,2,Dawn3,false)&&!AftermathMissed(true,2,Dawn3+3600,true)&&!AftermathMissed(false,2,Dawn3,false)
    &&!AftermathMissed(true,0,Dawn3,false)&&!AftermathMissed(true,3,Dawn3,false)&&AftermathMissed(true,3,Dawn3+86400.,false),
    TEXT("missed at dawn when not looked at; found, switched off or no big night, never"));
+  Check(SlipHour>=9.5,TEXT("the slip about missed marks never comes before 09:30, clear of the day's hook at 08:30"));
  }
  // (b) the 02:14 line: on night 4 only.
  {
@@ -154,8 +155,10 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
    &&LogRow(true,true,5,5,9.,true,false).Contains(TEXT("02:14"))&&LogRow(true,true,5,5,9.,true,true).IsEmpty()&&LogRow(true,true,5,5,LogTornAt,true,false).IsEmpty()
    &&LogRow(false,true,5,4,20.,false,false).IsEmpty()&&LogRow(true,true,5,3,20.,false,false).IsEmpty(),
    TEXT("the row: be at the desk from 18:00 on night 4, read the line once printed, gone when read or torn off"));
-  Check(LogAz(47.2)==48&&LogAz(-10)==350&&LogAz(359.7)==0&&LogAz(131.4)==131&&!LogToast(47,true).Contains(TEXT("047"))&&LogToast(131,false).Contains(TEXT("AZ 131")),
-   TEXT("the bearing printed whole, never 047"));
+  bool bNo47=true;
+  for(int32 D=0;D<360;++D)bNo47&=!FString::FromInt(LogAz(D)).Contains(TEXT("47"))&&!FString::Printf(TEXT("%03d"),LogAz(D)).Contains(TEXT("47"));
+  Check(bNo47&&LogAz(147)==148&&LogAz(247)==248&&LogAz(347)==348&&LogAz(470-360)==110&&LogAz(47.2)==48&&LogAz(-10)==350&&LogAz(359.7)==0&&LogAz(131.4)==131&&!LogToast(47,true).Contains(TEXT("047"))&&LogToast(131,false).Contains(TEXT("AZ 131")),
+   TEXT("the bearing printed whole, never reading 47 (047, 147, 247, 347)"));
   Check(LogToast(131,true).Contains(TEXT("Alderete place, over the feed shed"))&&LogToast(131,false).Contains(TEXT("feed shed"))&&LogRecord(131,false).Contains(TEXT("131 degrees"))
    &&LogRecord(131,false).Contains(TEXT("feed shed"))&&LogKey()==TEXT("array_log_0214_d4"),TEXT("the line gives the bearing and points at the night-5 shed"));
  }

@@ -1717,13 +1717,11 @@ namespace S47FlowNotebook
 				}
 			}
 			// TOM-1127-22 (s47.spine.Week1b): night 4's desk at 02:10 and its 02:14 line, when the shed's day row is done
-			if (In.StoryLead.Text.IsEmpty() && F.WeekCase)
-			{
-				const FString LogRow = F.WeekCase->ArrayLogRow();
-				if (!LogRow.IsEmpty()) In.StoryLead = { LogRow, false };
-			}
-			// TOM-1127-22: the night after the big night, its marks; under the shed's row when that night is the shed's day (big night on 3)
-			if (F.Happenings)
+			const FString LogRow = F.WeekCase ? F.WeekCase->ArrayLogRow() : FString();
+			if (In.StoryLead.Text.IsEmpty() && !LogRow.IsEmpty()) In.StoryLead = { LogRow, false };
+			// TOM-1127-22: the night after the big night, its marks; under the shed's row when that night is the shed's day (big night on 3),
+			// and not beside the 02:14 desk row (one SARO row at a time): it shows again once the line is read
+			if (F.Happenings && LogRow.IsEmpty())
 			{
 				const FString AfterRow = F.Happenings->AftermathRow(In.Clock);
 				if (!AfterRow.IsEmpty())

@@ -247,6 +247,9 @@ public:
  // the rest's wake for it at SARO (01:55 for 02:14; false: none).
  FString ArrayLogRow() const;
  bool ArrayLogWindow(double& OpensAt,double& ClosesAt) const;
+ // TOM-1127-22 review: the day's hook still to be said (the story's day 4), or Dale's lines of the case on the set now: others wait.
+ bool HookPending() const{return DayPreparationOpen()&&!S.bDaleHook;}
+ bool DaleTalking() const{return !DaleLines.IsEmpty();}
  FString StateText() const;
  double PhaseAge() const{return S.Age;}
  // Patch 3: the cab as the case has it (F10, the log).
@@ -303,6 +306,7 @@ private:
  US47Main* M=nullptr;
  FPlan CurrentPlan() const;
  void StepArrayLog(const FPlan& P);
+ void CircleShed();
  double ShedAz() const;
  static FPlan PlanForState(int32 Seed,int32 BigNight,const FState& State,bool bStorySchedule);
  FState S;
