@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47CaseEndBeat.h"
 #include "S47TextFix.h"
 #include "S47WeekCasePost.h"
 #include "S47Drive.h"
@@ -409,12 +410,14 @@ void FS47WeekCase::Stop()
  Clean(TEXT("stop"));
  if(DoorObj)DoorObj->Stop();
  if(GlowObj)GlowObj->Stop();
+ if(EndBeat)EndBeat->Stop();
 }
 S47J::FObj FS47WeekCase::Save() const{return SaveState(S);}
 FString FS47WeekCase::StateText() const
 {
  const FString Shed=FString::Printf(TEXT("; %s; %s"),DoorObj?*DoorObj->StateText():TEXT("door not drawn"),GlowObj?*GlowObj->StateText():TEXT("glow out"));
- return FString::Printf(TEXT("%s, night %d, outcome %s%s%s"),PhaseName(S.Phase),S.CaseNight,OutcomeName(S.Outcome),S.bForced?TEXT(", F10"):TEXT(""),S.bHeldForStory?TEXT(", waiting out Story's minute"):TEXT(""))+Shed;
+ return FString::Printf(TEXT("%s, night %d, outcome %s%s%s"),PhaseName(S.Phase),S.CaseNight,OutcomeName(S.Outcome),S.bForced?TEXT(", F10"):TEXT(""),S.bHeldForStory?TEXT(", waiting out Story's minute"):TEXT(""))+Shed
+  +(EndBeat?TEXT("; ")+EndBeat->StateText():FString()); // TOM-1127-02 (s47.case.Endings2)
 }
 
 FS47WeekCase::FIn FS47WeekCase::ReadIn(double Dt)
@@ -610,6 +613,36 @@ void FS47WeekCase::Step(double Dt)
  else StepDale();
  // The door stands whatever the case is doing (open before it, broken a week after it).
  StepShed(Dt,P);
+ StepEndBeat(Dt);
+}
+
+// TOM-1127-02 (s47.case.Endings2): after its morning, what the way out left lies at the shed by day (S47CaseEndBeat.h). Nothing is
+// asked of the world until there is a morning done to show.
+void FS47WeekCase::StepEndBeat(double Dt)
+{
+ if(!EndBeat&&(!FS47CaseEndBeat::On()||!S.bMorning||S.Outcome==EOutcome::None))return;
+ if(!EndBeat)EndBeat=MakeShared<FS47CaseEndBeat>(M,false);
+ if(!EndBeat->Shown()&&EndBeat->MarkCount()==0&&(!S.bMorning||S.Outcome==EOutcome::None))return;
+ EndBeat->Step(M->Freeform->Held()||M->ModalOpen()?0.:Dt,S,[this]
+ {
+  FS47CaseEndBeat::FSite Site;
+  // review: on every land the shed's door is drawn on (FS47FarmShedDoor: saro, road, diner), and only with the farm's buildings shown
+  Site.Area=M->Web?M->Web->Area():FString(TEXT("saro"));
+  Site.bHere=(Site.Area==TEXT("saro")||Site.Area==TEXT("road")||Site.Area==TEXT("diner"))&&S47FarmWorld::BuildingsShown(M);
+  const TArray<S47FarmBuildings::FSite>& Sites=S47FarmBuildings::Sites();
+  if(Sites.IsValidIndex(S47Week::ShedSite))
+  {
+   // the door in the shed's south wall (FS47FarmShedDoor::HingeLocal), out is the shed's own -y
+   const S47FarmBuildings::FSite& Shed=Sites[S47Week::ShedSite];
+   Site.Door=S47FarmBuildings::LocalToRoad(Shed,-1.,-2.);
+   Site.Out=S47FarmBuildings::LocalToRoad(Shed,-1.,-3.)-Site.Door;
+  }
+  else{Site.Door=ShedRoad();Site.Out=FVector2D(0,-1);}
+  // where the truck stood: the yard's edge, where it dies on the case's night (CabYard)
+  const FVector Yard=CabYard();double TruckX=0,TruckZ=0;
+  if(S47OpenLand::RoadOf(TEXT("saro"),Yard.X,Yard.Z,TruckX,TruckZ))Site.Truck=FVector2D(TruckX,TruckZ);
+  return Site;
+ });
 }
 
 bool FS47WeekCase::PlayerInShed() const
@@ -1383,6 +1416,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   Check(Bad.IsEmpty(),TEXT("case endings: the words pass the happenings' list and the lint ")+Bad);
  }
  OK&=FS47FarmShedDoor::SelfTest(Lines);
+ OK&=FS47CaseEndBeat::SelfTest(Lines); // TOM-1127-02 (s47.case.Endings2)
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
  return OK;

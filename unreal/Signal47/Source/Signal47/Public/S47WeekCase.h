@@ -6,6 +6,7 @@ class US47Main;
 class AS47Walker;
 struct FS47View;
 class FS47ShedGlow;
+class FS47CaseEndBeat;
 
 // WEEKLY-CASE-20261109, week one, "the shed" (Docs/Research/Gameplay/UKESAKER_2026-11-09.md, patch 1 of 6: the owner, the gate and way
 // out A). Freeform only. With the story spine the first case is at Alderete's feed shed on night 5, after 02:00. The day 4 hook
@@ -330,6 +331,9 @@ private:
  bool bRhythmBegan=false,bScriptsHeld=false;
  TSharedPtr<FS47FarmShedDoor> DoorObj;
  TSharedPtr<FS47ShedGlow> GlowObj;
+ // TOM-1127-02 (s47.case.Endings2): what the case ended with, lying at the shed by day after its morning (S47CaseEndBeat.h).
+ TSharedPtr<FS47CaseEndBeat> EndBeat;
+ void StepEndBeat(double Dt);
  bool bShedFresh=true;
  // Patch 3: the cab.
  FCab Cab;
