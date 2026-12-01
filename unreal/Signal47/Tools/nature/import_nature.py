@@ -48,7 +48,7 @@ PARAMS = {
     'NColSat': .55, 'NColContrast': .60, 'NSoilTint': (1., 1., 1.), 'NFootTint': (1., 1., 1.), 'NFootNoise': .30, 'NPatch': .5,
     'NRedTint': (1.12, .86, .74), 'NRedAmt': .45, 'NAlluvTint': (1.04, .97, .88), 'NAlluvAmt': .5, 'NRockTint': (1., 1., 1.), 'NCavity': .55,
     'NApronK': .82, 'NShadowK': 1., 'NSunSky': 3., 'NSunL': (0., 0., 1.), 'NSunW': (0., 0., 1.), 'NPenumbra': .02, 'NBias': 3.,
-    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFillShade': (.3, .24, .34), 'NFlat': .12, 'NBedsK': 1.,
+    'NHazeLight': (0., 0., 0.), 'NHazeAbsorb': 1., 'NHazeDesat': .7, 'NHazeNear': (1.15, 1.0, .85), 'NHazeFar': (.85, .95, 1.3), 'NFillShade': (.3, .24, .34), 'NBandM': 22., 'NBandK': 0., 'NBandDark': (.8, .7, .66), 'NBandLight': (1.25, 1.18, 1.1), 'NFlat': .12, 'NBedsK': 1.,
     'NShadeWarm': (1.25, 1.0, .80), 'NShadeWarmK': .6, 'NFill': (0., 0., 0.),
 }
 
@@ -90,6 +90,11 @@ NORMAL_EDIT = ("saturate(Haze * 0.38)", "saturate(Haze * NFlat)")
 FINAL = """
 // NATURE-20261201: shadow through the range's height map, then the air
 float3 c = Land;
+// round 6: beds, the hills' layers by height (a light hard bed over a darker red-brown soft one), wavering along the hill, fading with the air
+float zb = Local.z * 0.01 + 5.0 * sin(UV.x * 97.0 + UV.y * 31.0) + 3.0 * sin(UV.y * 143.0 - UV.x * 57.0);
+float fb = frac(zb / max(BandM, 1.0));
+float hard = smoothstep(0.0, 0.08, fb) * (1.0 - smoothstep(0.32, 0.42, fb));
+c *= lerp(float3(1.0, 1.0, 1.0), lerp(BandDark, BandLight, hard), BandK * (1.0 - saturate(Haze * 1.6)));
 float lit = 1.0;
 float3 L = SunL;
 if (ShadowK > 0.001 && L.z > 0.004)
@@ -203,7 +208,8 @@ def finish(mat):
                      dict(Land=state['land'], Haze=state['haze'], N=state['normal'], UV=uv0, Local=local, Hmap=hobj,
                           SunL=pin(mat, 'NSunL', 0, 900), SunW=pin(mat, 'NSunW', 0, 980), ShadowK=pin(mat, 'NShadowK', 0, 1060),
                           SunSky=pin(mat, 'NSunSky', 0, 1140), Pen=pin(mat, 'NPenumbra', 0, 1220), Bias=pin(mat, 'NBias', 0, 1300),
-                          Absorb=pin(mat, 'NHazeAbsorb', 0, 1380), Warm=pin(mat, 'NShadeWarm', 0, 1540), WarmK=pin(mat, 'NShadeWarmK', 0, 1620), Desat=pin(mat, 'NHazeDesat', 0, 1780)), F3, 400, 700)
+                          Absorb=pin(mat, 'NHazeAbsorb', 0, 1380), Warm=pin(mat, 'NShadeWarm', 0, 1540), WarmK=pin(mat, 'NShadeWarmK', 0, 1620), Desat=pin(mat, 'NHazeDesat', 0, 1780),
+                          BandM=pin(mat, 'NBandM', 0, 2180), BandK=pin(mat, 'NBandK', 0, 2260), BandDark=pin(mat, 'NBandDark', 0, 2340), BandLight=pin(mat, 'NBandLight', 0, 2420)), F3, 400, 700)
     RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
     # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
     # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)

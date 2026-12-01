@@ -34,10 +34,10 @@ namespace S47NatureLocal
 	// The built-in values: rounds 1-6 of NATURE-20261201, tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
 	const TCHAR* const Defaults = TEXT("NColSat=.5;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
 		TEXT("NCavity=.9;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=2;NShadeWarm=.95,.78,.65;NShadeWarmK=.5;")
-		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
-		TEXT("R:NSoilTint=1.8,1.32,1.08;R:NRockTint=1.5,1.38,1.28;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
-		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.3;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.05,.82,1.5;")
-		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=.5;FillK=0;FillFogK=30");
+		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;NBandK=.65;NBandM=22;M:NBandK=0;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
+		TEXT("R:NSoilTint=1.75,1.25,1.0;R:NRockTint=1.45,1.42,1.4;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
+		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=0;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.1,.85,2.2;")
+		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;FillK=0;FillFogK=22");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	struct FState
@@ -313,7 +313,9 @@ float S47Nature::SaroOchre()
 	if (!On()) return 1.f;
 	L::FState& S = L::State();
 	L::Parse(S);
-	return FMath::Clamp(L::Scalar(S, TEXT("SaroOchre"), 1.f), .1f, 3.f);
+	// by day only (round 6): at dusk the decals' own warm ochre is what keeps the yard sand and not grey (sun E: day about 11, 18:50 under 1)
+	const float Sun = FMath::Clamp((S.SunE - 1.f) / 3.f, 0.f, 1.f);
+	return FMath::Lerp(1.f, FMath::Clamp(L::Scalar(S, TEXT("SaroOchre"), 1.f), .1f, 3.f), FMath::RoundToFloat(Sun * 20.f) / 20.f);
 }
 
 FVector S47Nature::BushTint()
