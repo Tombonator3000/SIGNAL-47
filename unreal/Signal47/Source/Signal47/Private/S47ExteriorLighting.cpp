@@ -1,5 +1,6 @@
 #include "S47Web.h"
 #include "S47SaroHero.h"
+#include "S47SaroFixes.h"
 
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -371,7 +372,7 @@ void AS47Web::UpdateExteriorLighting()
 		if (!ObjAt(P.Node).Shown()) K = 0;
 		if (FS47GlowPoints* G = Glow(P.GlowNode); G && G->Pos.IsValidIndex(P.Glow) && G->Col.IsValidIndex(P.Glow))
 		{
-			G->SetOutputScale(P.Glow, DayMask * (P.bStreetHead ? StreetGlintGain * ((HeroSite >= 0 && P.Set == HeroSite) ? FS47SaroHero::HeadGlint() : 1.f) : 1.f)); // (SARO-HERO: no point of light pasted in a lit bowl)
+			G->SetOutputScale(P.Glow, DayMask * (P.bStreetHead ? StreetGlintGain * (((HeroSite >= 0 && P.Set == HeroSite) || FS47SaroHero::BowlShown(P.Fixture.Get())) ? FS47SaroHero::HeadGlint() : 1.f) : 1.f)); // (SARO-HERO: no point of light pasted in a lit bowl; LAMPS-ALL-20261201: nor in another head's bowl while StreetHead shows it)
 			const FLinearColor C = G->Col[P.Glow];
 			const float GlowK = FMath::Max3(C.R, C.G, C.B) / P.GlowReference;
 			if (NodeWorldThree(G->Node).TransformPosition(G->Pos[P.Glow]).Y < -900) K = 0;
@@ -420,6 +421,11 @@ void AS47Web::UpdateExteriorLighting()
 		float HeroCandela = bOn ? P.Candela * K * Gain * Near * Pool : 0.f;
 		FLinearColor HeroColour = C / Gain;
 		if ((HeroSite >= 0 && P.Set == HeroSite)) FS47SaroHero::Exterior(L, P.bSodium, HeroCandela, HeroColour);
+		// RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the fire exit canopy's tube lights the room's floor and west
+		// shelving through the annex's single-faced wall; none of its light while the eye stands in the room (s47.look.RecordsBleed; 0 as before)
+		// (eased out and back over .3 s; the name is asked last, of the site's few non-head lamps)
+		static const FName FireExitName(TEXT("S47Exterior_FireExit"));
+		if (HeroSite >= 0 && P.Set == HeroSite && !P.bStreetHead && L->GetFName() == FireExitName) HeroCandela *= S47RecordsRoom::CanopyShare(Camera, GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0);
 		L->SetIntensity(HeroCandela);
 		L->SetLightColor(HeroColour);
 		if (P.bAuthoredLens)
@@ -435,6 +441,8 @@ void AS47Web::UpdateExteriorLighting()
 				const FLinearColor LensGlow = (HeroLens > 1.f && LensPeak > 1e-4f ? C * (FMath::Lerp(LensPeak, 1.f, FMath::Clamp(HeroLens - 1.f, 0.f, 1.f)) / LensPeak) : C) * ((P.bStreetHead ? 6.f : 1.5f) * K * HeroLens);
 				// (the authored lens took no light from its EmissiveFactor in the pictures: a bowl of the game's own under it, which does)
 				if ((HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) FS47SaroHero::Bowl(this, P.Fixture.Get(), L, C, bOn ? K : 0.f);
+				// LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): every other cobra head the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before; SARO's yard heads are Bowl's alone)
+				else if (P.bStreetHead) FS47SaroHero::StreetHead(this, P.Fixture.Get(), L, C, bOn ? K : 0.f);
 				if (bToggle && bOn && (HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) UE_LOG(LogTemp, Display, TEXT("S47: exterior %s lens glow %.3f,%.3f,%.3f (feed colour peak %.4f, k %.3f, hero lens %.1f)"), *L->GetName(), LensGlow.R, LensGlow.G, LensGlow.B, LensPeak, K, HeroLens);
 				// STREETLAMP-GLOW: a cobra head's lens on every LOD and its halo under the bowl, with the feed (dusk, outages, flicker)
 				if (!P.bStreetHead || !S47StreetLamps::Shine(this, D, LensGlow, L)) D->SetVectorParameterValue(TEXT("EmissiveFactor"), LensGlow);
