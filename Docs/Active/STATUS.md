@@ -22,7 +22,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 
 ## Flettet 1. desember etter d234, ikke pakket
 
-Arbeidsgrenen står på `48bbe6c9c`. Full gate PASS (bygg, selvtest 8 844, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
+Arbeidsgrenen står på `66cac146d`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 898 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
 
 - **Ekte sted for Hivens hendelser** (`d089574e8`, `s47.hive.RealPlaces`) og **jobbsignalet kan være en lekkasje** (`s47.hive.JobLeak`): uke 2 og senere, 35 %, aldri natt 13, 16, 25 eller ukesaken.
 - **Arrayvendingen natt 1** (`s47.array.TurnLightShow`): lyset på himmelen venter i høyst 120 s til spilleren kan se det, kameraet snur seg mot det, og stigningen varer dobbelt så lenge.
@@ -30,6 +30,12 @@ Arbeidsgrenen står på `48bbe6c9c`. Full gate PASS (bygg, selvtest 8 844, motta
 - **Lys inn i Records room** (`s47.look.RecordsBleed`): rommets vegger, gulv og himling kaster skygge fra begge sider, og nødutgangslyset utenfor vestveggen dempes mens spilleren er i rommet. Årsaken er antatt, ikke sett i spillet.
 - **Mesaer** (`48bbe6c9c`, `s47.look.Mesas`, `-S47MesasOff`): fire mesaer, to frittstående topper og en spiss, egen prosedyrisk Nanite-mesh `SM_S47_Mesas` med CC0- og egne teksturer, minst 900 m utenfor det åpne landet, uten kollisjon og skygge. Tom 1. des: «få med noen Mesa og ikke bare Fjell Hauger». Svakt: små fra SARO-gården, ingen synlig fra Caliche mot nord.
 - **Menyen** viser bare taglinjen, uten egen SARO-linje (`s47.ui.MenuSaroLine` 0).
+- **Rampefoten** (`ac942f1c6`, `s47.alien.RampFoot`): rette ruter på tunnivå tas bare når hele linja holder kroppens radius fra rekkverk og kanter; dørprøven fra rampefoten gjennom utgangsdøra består.
+- **Nattryggraden natt 10, 19, 21 og 25** (`40042bfff`, `s47.spine.Weeks24b`): lave lys over skålene og så en skikkelse natt 10, lys over bilen og 1420 som drukner natt 19, lys over klippen vest for byen natt 21, den ryddede OPS-pulten natt 25. Hver venter på spilleren og gir «missed» og lapp ved glipp. Uten nye replikker.
+- **Saksavslutninger på stedet** (`40042bfff`): sluttscene i dagslys og spor for utfall B–E ved posten i uke tre, lagt foran døra og på bakken.
+- **Håndkontroll overalt** (`40042bfff`, `s47.input.PadAll`): radio, instrumenter, skyvere og saksbrett med håndkontroll; LB alene åpner notatboka når den slippes.
+- **SARO sett fra veien og i menyen** (`66cac146d`, `s47.look.SaroFar`, `s47.look.SaroNearXZ`): menyen bruker tittelkameraet, vegghuden står på i saro, og glødkort og opplyst vindu vises fra 260 m til 2 km, også fra veiområdet. Nær-avstanden regnes nå også nord-sør.
+- **Småfeil** (`66cac146d`): romvesenenes dørregler gjelder også toalett- og kontorterskelen (`s47.alien.DoorThresholds`). Skript for å bygge Rift-effekten og hund/coyote på nytt (`fix-rift-glints.sh`, `fix-animal-rigs.sh`).
 
 ## Installert 1. desember kl. 09:53 (d234), versjon 0.9.234
 
