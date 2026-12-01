@@ -23,6 +23,9 @@ class US47Main;
 // s47.cam.Glance (1): 0 = as before (nothing asks, nothing is taken).
 enum class ES47GlanceKind : uint8 { ArrayTurn, Figure, Peek, Count };
 enum class ES47GlanceDo : uint8 { None, Take, Cue };
+// TURN-LIGHT-20261201: whether a glance could be given now: Free, Wait (a passing refusal: a menu, Dale speaking, the camera held, one
+// just given), Never (none here at all: switched off, Camera moments off, reduced motion, driving).
+enum class ES47GlanceReady : uint8 { Free, Wait, Never };
 
 namespace S47Glance
 {
@@ -48,6 +51,10 @@ namespace S47Glance
   bool bHeld=false;       // the walker's camera held by something else, or a camera moment on
   bool bInSight=true;     // the point can be seen from where the player is (a turn to it shows it)
   bool bMustFeel=false;   // the night's beat the player must not miss (S47Tension::MustFeel)
+  // TURN-LIGHT-20261201 (s47.array.TurnLightShow): the second half of a beat already taken (the light that answers the array's turn,
+  // going up half a minute after the dishes swung): neither the take's cooldown, the teaching, tonight's budget nor the meter's rest
+  // makes it a cue, and it is not counted; every refusal and the cue's cooldown stand. Its take holds longer (FollowShape).
+  bool bFollowUp=false;
   int32 Night=1;
   double Now=0;           // real seconds
   S47Tension::EPhase Phase=S47Tension::EPhase::Build;
@@ -67,6 +74,11 @@ namespace S47Glance
  // The shot's numbers for a kind (seconds in, hold, out; field of view as a share of the player's). Pure.
  SIGNAL47_API void TakeShape(ES47GlanceKind K,double& In,double& Hold,double& Out,double& FovK);
  SIGNAL47_API void CueShape(double& In,double& Hold,double& Out,double& FovK);
+ // TURN-LIGHT-20261201: a second half's take: the kind's own, held FollowHold (the light's whole climb, within the camera moment's 5 s)
+ inline constexpr double FollowHold=3.2;
+ SIGNAL47_API void FollowShape(ES47GlanceKind K,double& In,double& Hold,double& Out,double& FovK);
+ // TURN-LIGHT-20261201, pure: whether a glance could be given now (Why: the refusal's reason, static text).
+ SIGNAL47_API ES47GlanceReady Ready(const FIn& In,const FBook& B,const TCHAR*& Why);
  // Pure: a take is on (or ended under LookGrace ago): the view is the game's, so a look now is not the player's looking.
  SIGNAL47_API bool Taking(const FBook& B,double Now);
  // Pure: a look timer's next value; while the game holds the view it stays where it was (neither rises nor falls).
@@ -81,7 +93,10 @@ public:
  static FS47Glance& Of(US47Main* M);
  // A beat with a known point (three-space metres, as the walker's) asks for the view. bInSight: false when the point is behind walls
  // from where the player is (cue only). The result is what was given (None when refused or when the camera would not start).
- ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true);
+ // bFollowUp: the second half of a beat already taken (S47Glance::FIn::bFollowUp).
+ ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true,bool bFollowUp=false);
+ // TURN-LIGHT-20261201: whether a Request now could be given (S47Glance::Ready on the game as it is). Never with s47.cam.Glance 0.
+ ES47GlanceReady Ready(ES47GlanceKind Kind,bool bFollowUp,const TCHAR*& Why) const;
  const S47Glance::FBook& Book() const{return Bk;}
  // A new game or a Continue (FS47FreeformSession::Begin): nothing taught, no takes tonight.
  void Reset(){Bk=S47Glance::FBook();}
@@ -90,6 +105,7 @@ public:
  // must not count as the player looking). False with s47.cam.Glance 0 or before any take.
  static bool Taking();
 private:
+ S47Glance::FIn Gather(ES47GlanceKind Kind,bool bInSight,bool bFollowUp) const;
  TWeakObjectPtr<US47Main> M;
  S47Glance::FBook Bk;
 };

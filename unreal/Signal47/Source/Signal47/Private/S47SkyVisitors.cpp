@@ -41,6 +41,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47FieldRadio.h"
+#include "S47Glance.h"
 #include "S47Tension.h"
 #include "S47World.h"
 #include "Components/MaterialBillboardComponent.h"
@@ -671,6 +672,7 @@ S47J::FObj FS47FreeformSkyState::Save()const
 void FS47SkyVisitors::BeginFreeform(const S47J::FObj& Saved)
 {
  bFreeform=true;ClearPreview();Hide();
+ Sign=FSign(); // TURN-LIGHT-20261201 (review): a light of the last game never hangs on into this one
  FreeformState.Begin(Saved,M&&M->Flow&&M->Flow->bDevRun?4701986:int32(FDateTime::UtcNow().GetTicks()^FPlatformTime::Cycles64()));
  Formation.Begin(Saved?S47J::Obj(Saved,TEXT("formation")):S47J::FObj());
  Away=FAway();Away.ShownNight=S47J::Int(Saved,TEXT("eyesShown"));Away.OwedNight=S47J::Int(Saved,TEXT("eyesOwed")); // (AGENDA2-EYES-AWAY-20261124)
@@ -689,6 +691,7 @@ S47J::FObj FS47SkyVisitors::SaveFreeform()const
 void FS47SkyVisitors::StopFreeform()
 {
  bFreeform=false;FreeformState.Looking=0;Formation.bActive=false;
+ Sign=FSign(); // TURN-LIGHT-20261201 (review): the self-turn sign ends with the game (its points go with Hide below)
  if(!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))Hide();
 }
 void FS47SkyVisitors::StepFreeform(double Dt)
@@ -941,6 +944,10 @@ bool FS47SkyVisitors::StepEyesAway(double Dt,const FString& Area,bool bOutdoor)
 static TAutoConsoleVariable<int32> CVarSelfTurnSign(TEXT("s47.array.SelfTurnSign"),1,
  TEXT("SELF-TURN-SIGN-20261124: 1 (default): when the array turns by itself (00:41 on night 1) the dishes turn visibly at SARO and a light answers low in the sky on the same bearing for about half a minute, then goes straight up with the low lights' whoosh and boom; seen from SARO and the road south of it. 0: as before (toasts only)."));
 bool S47SelfTurnSign::On(){return CVarSelfTurnSign.GetValueOnAnyThread()!=0;}
+// TURN-LIGHT-20261201 (S47SkyVisitors.h)
+static TAutoConsoleVariable<int32> CVarTurnLightShow(TEXT("s47.array.TurnLightShow"),1,
+ TEXT("TURN-LIGHT-20261201 (Tom: only luck that he saw the light go up when the array turned on night 1): 1 (default): the light that answers the array's own turn keeps hanging after its half minute until it can be seen from where the player is (the yard, or a window facing it; at most two minutes more), then the camera glance takes the view to it as the second half of the turn (no extra take counted) and it climbs twice as long and high. 0: exactly as before (the climb at 30 s, 2.2 s, no glance)."));
+bool S47SelfTurnSign::ShowOn(){return CVarTurnLightShow.GetValueOnAnyThread()!=0;}
 bool FS47SkyVisitors::StartSelfTurnSign(double Az,double El,bool bIndoors)
 {
  auto* Session=M?M->Freeform.Get():nullptr;
@@ -978,22 +985,68 @@ bool FS47SkyVisitors::StepSign(double Dt,const FString& Area,bool bOutdoor)
  const double Step=FMath::IsFinite(Dt)?FMath::Max(0.,Dt):0.;
  Sign.Age+=Step;
  const bool bAscent=FS47OrbAscent::On();
- const double Hang=S47SelfTurnSign::HangSeconds,Out=bAscent?FS47OrbAscent::LeaveSeconds:3.;
- if(Sign.Age>=Hang+Out+.3){EndSign();return false;}
+ // TURN-LIGHT-20261201 (s47.array.TurnLightShow): the climb waits for the player (ClimbAt, set below where he can see it), and is longer
+ const bool bShow=S47SelfTurnSign::ShowOn();
+ const double Hang=S47SelfTurnSign::HangSeconds,Climb=FS47OrbAscent::LeaveSeconds*(bShow?S47SelfTurnSign::ClimbK:1.),Out=bAscent?Climb:3.;
+ if(!bShow&&Sign.ClimbAt<0&&S47SelfTurnSign::ClimbNow(false,Sign.Age,false))Sign.ClimbAt=Hang; // (as before: at the hang's end)
+ if(Sign.ClimbAt>=0&&Sign.Age>=Sign.ClimbAt+Out+.3){EndSign();return false;}
  Build();
- // (a building's walls hide it by themselves: the window path carries it; nothing of it in an area with no sky of the land)
- if(!bBuilt||!bOutdoor||!M->Player||!M->Web||Points.IsEmpty()){HidePoints();return true;}
+ // (a building's walls hide it by themselves: the window path carries it; nothing of it in an area with no sky of the land. Inside SARO's
+ // building the area is "saro", an outdoor one: the light is drawn there and the sight below is traced through the windows' glass.)
+ if(!bBuilt||!bOutdoor||!M->Player||!M->Web||Points.IsEmpty())
+ {
+  HidePoints();Sign.Looking=0;Sign.bSight=false;Sign.SightAt=-1;
+  // (nothing of it to be seen from here: the wait only runs out, ClimbNext with no sight)
+  if(bShow&&Sign.ClimbAt<0&&S47SelfTurnSign::ClimbNext(true,Sign.Age,false,false,ES47GlanceReady::Free)==S47SelfTurnSign::EClimb::Go)
+  {
+   Sign.ClimbAt=Sign.Age;
+   UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: self-turn sign: climb at %.0f s (%s)"),Sign.Age,TEXT("the wait for the player is spent, out of its sight"));
+  }
+  return true;
+ }
  FVector W=S47OpenLand::FromRoad(Area,Sign.X,Sign.Z);
  W.Y=Sign.Y+(Area==TEXT("station01")?S47Geo::STATION_DY():0.);
  const FVector Base=W;
- const double Leave=Sign.Age>=Hang?Sign.Age-Hang:-1.;
- if(Leave>=0&&bAscent)W.Y+=FS47OrbAscent::Rise(Leave,FS47OrbAscent::LeavePace);
- const double Level=Leave<0?S47SelfTurnSign::Level(Sign.Age):bAscent?FS47OrbAscent::Shown(Leave,FS47OrbAscent::LeaveSeconds)*.8:FMath::Clamp(1.-Leave/Out,0.,1.)*.8;
  const FS47Cam Cam=FS47Cam::Of(M->Player,30000);
+ // TURN-LIGHT-20261201: the hang over, the climb starts once the light can be seen from here (the yard, a window that faces it) and the
+ // glance is free; not in the picture now, the glance takes the view to it first (the array's turn, its second half) and the climb
+ // starts as the view arrives (S47SelfTurnSign::ClimbNext). The sight is traced every SightEvery seconds, not each frame.
+ // (looked at each SightEvery: the trace, the glance's readiness and a glance that would not start are not asked each frame)
+ if(bShow&&Sign.ClimbAt<0&&Sign.Age>=Hang&&(Sign.SightAt<0||Sign.Age-Sign.SightAt>=S47SelfTurnSign::SightEvery))
+ {
+  Sign.SightAt=Sign.Age;
+  Sign.bSight=ClearLine(Cam.Pos,Base);
+  const FVector OnScreen=Cam.Project(Base);
+  const bool bInPicture=Sign.bSight&&OnScreen.Z<1&&FMath::Abs(OnScreen.X)<.94&&FMath::Abs(OnScreen.Y)<.94;
+  const TCHAR* NotYet=TEXT("");
+  FS47Glance& Gl=FS47Glance::Of(M);
+  const ES47GlanceReady Ready=Gl.Ready(ES47GlanceKind::ArrayTurn,true,NotYet);
+  const S47SelfTurnSign::EClimb Next=S47SelfTurnSign::ClimbNext(true,Sign.Age,Sign.bSight,bInPicture,Ready);
+  const bool bSpent=Sign.Age>=Hang+S47SelfTurnSign::WaitMax;
+  ES47GlanceDo Did=ES47GlanceDo::None;
+  double Lead=-1;
+  if(Next==S47SelfTurnSign::EClimb::Go)Lead=0;
+  else if(Next==S47SelfTurnSign::EClimb::Glance)
+  {
+   FVector Aim=Base;Aim.Y+=FS47OrbAscent::Rise(S47SelfTurnSign::AimAt,FS47OrbAscent::LeavePace);
+   Did=Gl.Request(Aim,ES47GlanceKind::ArrayTurn,TEXT("the light on the array's line goes up"),true,true);
+   if(Did==ES47GlanceDo::Take){double TIn=0,THold=0,TOut=0,TFov=1;S47Glance::FollowShape(ES47GlanceKind::ArrayTurn,TIn,THold,TOut,TFov);Lead=TIn;}
+   else if(Did==ES47GlanceDo::Cue||bSpent)Lead=0; // (the camera would not start: tried again at the next look, until the wait is spent)
+  }
+  if(Lead>=0)
+  {
+   Sign.ClimbAt=Sign.Age+Lead;
+   UE_LOG(LogS47SkyVisitors,Display,TEXT("S47: self-turn sign: climb at %.1f s, seen from here %d, in the picture %d, glance %s (%s)"),
+    Sign.ClimbAt,Sign.bSight?1:0,bInPicture?1:0,S47Glance::DoName(Did),Ready==ES47GlanceReady::Free?TEXT("free"):NotYet);
+  }
+ }
+ const double Leave=Sign.ClimbAt>=0&&Sign.Age>=Sign.ClimbAt?Sign.Age-Sign.ClimbAt:-1.;
+ if(Leave>=0&&bAscent)W.Y+=FS47OrbAscent::Rise(Leave,FS47OrbAscent::LeavePace);
+ const double Level=Leave<0?S47SelfTurnSign::Level(Sign.Age):bAscent?FS47OrbAscent::Shown(Leave,Climb)*.8:FMath::Clamp(1.-Leave/Out,0.,1.)*.8;
  if(bAscent&&Leave>=0&&!Sign.bAscending)
  {
   Sign.bAscending=true;
-  SignAscent.Begin(M->Audio,Base,Cam.Pos,FS47OrbAscent::LeaveSeconds,FS47OrbAscent::LeavePace,Leave,uint32(FMath::RoundToInt(Sign.Az)*31+17));
+  SignAscent.Begin(M->Audio,Base,Cam.Pos,Climb,FS47OrbAscent::LeavePace,Leave,uint32(FMath::RoundToInt(Sign.Az)*31+17));
  }
  for(int32 I=1;I<Points.Num();++I)if(auto* P=Points[I].Get())P->SetVisibility(false);
  auto* B=Points[0].Get();
@@ -1032,6 +1085,21 @@ bool S47SelfTurnSign::SelfTest(TArray<FString>& Lines)
  Check(Due(true,T,T,false,false,false)&&Due(true,T+.2,T,false,false,false)&&!Due(true,T-.01,T,false,false,false)&&!Due(true,T+LateHours,T,false,false,false)
   &&!Due(true,T,T,true,false,false)&&!Due(true,T,T,false,true,false)&&!Due(true,T,T,false,false,true)&&!Due(false,T,T,false,false,false),
   TEXT("(a, d) due once, from the turn's hour for a quarter of an hour; not when shown, slept through, busy with a danger, or switched off"));
+ // TURN-LIGHT-20261201: off, the climb at the hang's end as before; on, it waits there until the light can be seen, at most WaitMax
+ Check(!ClimbNow(false,HangSeconds-.1,false)&&ClimbNow(false,HangSeconds,false)&&!ClimbNow(true,HangSeconds-.1,true)&&ClimbNow(true,HangSeconds,true)
+  &&!ClimbNow(true,HangSeconds+WaitMax-.1,false)&&ClimbNow(true,HangSeconds+WaitMax,false)&&ClimbK>=1.&&FS47OrbAscent::Rise(FS47OrbAscent::LeaveSeconds*ClimbK,FS47OrbAscent::LeavePace)>400.,
+  TEXT("(TURN-LIGHT) the climb waits for the light to be seen from where the player is, at most two minutes; off, at the hang's end; on, it goes some 500 m up"));
+ // TURN-LIGHT-20261201 (review): the decision StepSign takes each look, a passing refusal of the glance deferring the climb
+ {
+  using EC=EClimb;using ER=ES47GlanceReady;
+  const double H=HangSeconds,Late=HangSeconds+WaitMax;
+  Check(ClimbNext(true,H-.1,true,false,ER::Free)==EC::Wait&&ClimbNext(false,H,false,false,ER::Wait)==EC::Go
+   &&ClimbNext(true,H+5,false,false,ER::Free)==EC::Wait&&ClimbNext(true,Late,false,false,ER::Free)==EC::Go
+   &&ClimbNext(true,H+5,true,false,ER::Free)==EC::Glance&&ClimbNext(true,Late+3,true,false,ER::Free)==EC::Glance
+   &&ClimbNext(true,H+5,true,false,ER::Wait)==EC::Wait&&ClimbNext(true,Late,true,false,ER::Wait)==EC::Go
+   &&ClimbNext(true,H+5,true,true,ER::Wait)==EC::Go&&ClimbNext(true,H+5,true,false,ER::Never)==EC::Go&&ClimbNext(true,FMath::Sqrt(-1.),true,false,ER::Free)==EC::Wait,
+   TEXT("(TURN-LIGHT) after the hang: hidden from here it waits; seen and the glance free, the view is taken; a menu, Dale or a held camera defers it; already in the picture or no glance here, it climbs; the wait spent, it climbs anyway; off, at the hang's end"));
+ }
  return bOk;
 }
 // FX-LIFT-SKY-20261125 (s47.fx.SkyGlow; S47FxLift.h). Every way the nine points are drawn ends in DressLight, which places the billboard
