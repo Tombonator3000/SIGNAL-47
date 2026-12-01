@@ -2473,3 +2473,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 1. desember 09:20 Claude: fjernet generert d231-kandidat (8,2 GB) før d234; d233 installert, d232 tilbakeføring.
 
 1. desember 09:55 Claude: installerte d234 (0.9.234, `c35a4540d`) etter Toms «Pakk nå»: tittel med SARO, Presence på (SARO uendret), SIDEBAND av i INVASION, pluss hele nattskiftet. Prøvestart kandidat og installert PASS, selvtest 8826. d232-kandidaten fjernet (7,85 GB eksklusivt) for 100 GB-reserven; d233 er tilbakeføring. Ledig etterpå 108 GB.
+
+1. desember 11:55 Claude: flettet hive-places (`d089574e8`, ekte sted og jobblekkasje) og samlegrenen batch-look (`5e7ef869c`: arrayvendingen natt 1 synlig, gatelys som SARO, Records-lekkasje, menyen uten SARO-linje). Full gate PASS, selvtest 8844. Ikke pakket.

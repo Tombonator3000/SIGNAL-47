@@ -20,6 +20,16 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 - **Sniking i scenarioene** (`6489d7380`, `s47.scen.Sneak`): Grade (J), Siege (L), Haulroad (N), CE-5-lysene (H) og Pale One i fôrbutikken ser og hører en lav, mørk og langsom spiller på kortere hold, med samme sanseforhold som den delte AI-en. **Wards nattloggsvar** varierer etter hva som ble sett, aldri likt to netter på rad (`f87957e40`).
 - **Integrasjonsrettinger** (`471318937`), etter en samlet lesning av alle nattens flettinger: sabotasjen natt 16 går ikke tapt ved hvile, besøket måles over det hevede oppmerksomhetsgulvet slik varsel og sabotasje gjør, natt 4 viser både skriverlinja og etterspillsraden, ventende tilbud overlever Fortsett, vindusspeilet fyrer ikke under et kameraovertak, og et ekstra blikk starter ikke mens en natterad venter eller finalen natt 30 går.
 
+## Flettet 1. desember etter d234, ikke pakket
+
+Arbeidsgrenen står på `5e7ef869c`. Full gate PASS (bygg, selvtest 8 844, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
+
+- **Ekte sted for Hivens hendelser** (`d089574e8`, `s47.hive.RealPlaces`) og **jobbsignalet kan være en lekkasje** (`s47.hive.JobLeak`): uke 2 og senere, 35 %, aldri natt 13, 16, 25 eller ukesaken.
+- **Arrayvendingen natt 1** (`s47.array.TurnLightShow`): lyset på himmelen venter i høyst 120 s til spilleren kan se det, kameraet snur seg mot det, og stigningen varer dobbelt så lenge.
+- **Gatelysene** (`s47.look.LampsAll`): byens, motellets og gårdsveiens gatelys får samme skål og lyskjegle som SARO-gården, de 16 nærmeste innen 120 m. Motorveilampene ved SARO er en del av SAROs lampesett og er uendret.
+- **Lys inn i Records room** (`s47.look.RecordsBleed`): rommets vegger, gulv og himling kaster skygge fra begge sider, og nødutgangslyset utenfor vestveggen dempes mens spilleren er i rommet. Årsaken er antatt, ikke sett i spillet.
+- **Menyen** viser bare taglinjen, uten egen SARO-linje (`s47.ui.MenuSaroLine` 0).
+
 ## Installert 1. desember kl. 09:53 (d234), versjon 0.9.234
 
 Tom 1. des: «Pakk nå». Pakkegrunnlag `c35a4540d`. Inneholder alt fra nattskiftet 30. nov–1. des (se over) og Toms valg samme morgen: tittelen vises som SIGNAL / 47 med SARO som egen linje (`s47.ui.TitleSaro`), `s47.horror.Presence` på med uendret nærvær ved SARO, og SIDEBAND av i INVASION (`s47.music.SidebandInvasion` 0). Kandidaten og installasjonen besto Vulkan-prøvestart og 8 826 selvtestsjekker. d231- og d232-pakkene er fjernet for diskreserven; d233 er tilbakeføringspakke. Ikke spilt av Tom.
