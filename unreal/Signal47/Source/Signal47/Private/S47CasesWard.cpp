@@ -185,7 +185,7 @@ bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString&
  {
   // (the first piece of a question just opened: its news line has said this already, CaseNewsLine)
   // PLAY-1127-B (5): once per case and day, not at every piece
-  if(Cases.Get(Line)->Pieces.Num()>1){const FString Said=TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine();if(NoteCaseOnce(Line,Said))Changed(Said);}
+  if(Cases.Get(Line)->Pieces.Num()>1){const FString Noted=TEXT("Noted for the case board: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". ")+CaseBoardOpensLine();if(NoteCaseOnce(Line,Noted))Changed(Noted);}
   UE_LOG(LogTemp,Display,TEXT("S47: case %d piece noted in week one: %s"),Line+1,*Id);
   return true;
  }
