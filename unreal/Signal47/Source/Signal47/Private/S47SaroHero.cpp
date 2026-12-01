@@ -431,6 +431,8 @@ namespace S47SaroHeroLocal
 		TWeakObjectPtr<USpotLightComponent> Skirt, Ground; float SkirtKey = -1, GroundKey = -1, MoteKey = -1; bool bSaidAir10 = false;
 		// round 11: the glare at the lens (the first) and the cone's soft glows under it
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> Glows; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> GlowMids; float GlowKey = -1; bool bSaidGlow = false;
+		// LAMPS-ALL2 (review): a highway head of SARO's set, known once (-1: not yet; its name is not read every frame)
+		int8 HighwayHead = -1;
 		void Drop()
 		{
 			for (const TWeakObjectPtr<UStaticMeshComponent>& M : Glows) if (UStaticMeshComponent* P = M.Get()) P->DestroyComponent();
@@ -469,6 +471,8 @@ namespace S47SaroHeroLocal
 	uint64 AllFrame = 0;
 	// each head's share of the near look now (0..1: its fade at the reach's edge), for its halo (HeadHaloAt)
 	TMap<TWeakObjectPtr<const UStaticMeshComponent>, float> AllNear;
+	// LAMPS-ALL2 (review): each lit head's distance in metres and when it was last seen (real seconds), for the cut
+	TMap<TWeakObjectPtr<const UStaticMeshComponent>, TPair<float, double>> AllSeen;
 	double PrunedAt = -100;
 	// the bowls and cards of heads gone (destroyed, or built again): hidden and destroyed, their keys let go
 	void PruneOthers()
@@ -481,6 +485,7 @@ namespace S47SaroHeroLocal
 			It.RemoveCurrent();
 		}
 		for (auto It = AllNear.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
+		for (auto It = AllSeen.CreateIterator(); It; ++It) if (!It->Key.IsValid()) It.RemoveCurrent();
 	}
 	bool AllWanted() { return CvAll.GetValueOnGameThread() != 0 && FS47SaroHero::Amount() > 0; }
 	// ---- LAMPS-ALL2-20261201 (Tom 1 Dec: «alle lampene i spillet skal se ut som SARO sine gatelys, langs motorveien og i byen») ----
@@ -1072,24 +1077,33 @@ namespace S47SaroHeroLocal
 	// CardsEveryFrameM away turns its cards to the eye every fourth frame only. BowlComp: where the light leaves (the bowl).
 	void StepCone(AS47Web* W, FBowl& B, const UStaticMeshComponent* Head, const USpotLightComponent* L, float K, const UStaticMeshComponent* BowlComp, const FS47SaroHero::FTable& T, bool bWant)
 	{
+		// (review: the cut from every lit head's last distance, kept while it was seen within the last half second, so a caller that does
+		// not step every frame (the farm's, the cemetery's) neither drops out of the count nor makes the cap swing)
+		const double NowS = FPlatformTime::Seconds();
 		if (AllFrame != GFrameCounter)
 		{
 			AllFrame = GFrameCounter;
 			const int32 MaxHeads = FMath::Clamp(CvAllMax.GetValueOnGameThread(), 0, 64);
+			AllDists.Reset();
+			for (auto It = AllSeen.CreateIterator(); It; ++It)
+			{
+				if (!It->Key.IsValid() || NowS - It->Value.Value > .5 || NowS < It->Value.Value) { It.RemoveCurrent(); continue; }
+				AllDists.Add(It->Value.Key);
+			}
 			AllDists.Sort();
 			AllCut = MaxHeads <= 0 ? -1.f : AllDists.Num() > MaxHeads ? AllDists[MaxHeads - 1] : TNumericLimits<float>::Max();
-			AllDists.Reset();
 		}
 		const float Reach = FMath::Max(10.f, CvAllReach.GetValueOnGameThread());
 		const float Dist = float(FVector::Dist(EyeAt, Head->GetComponentLocation()) / 100.0);
 		const bool bLit = bWant && W && L && K > 0 && Head->IsVisible() && BowlComp && BowlComp->IsVisible();
-		if (bLit && Dist < Reach) AllDists.Add(Dist);
 		const TWeakObjectPtr<const UStaticMeshComponent> Key(Head);
+		if (bLit && Dist < Reach) AllSeen.Add(Key, TPair<float, double>(Dist, NowS)); else AllSeen.Remove(Key);
 		const bool bHad = AllNear.Contains(Key);
 		const bool bIn = AllCut >= TNumericLimits<float>::Max() || Dist <= AllCut * (bHad ? 1.05f : 1.f);
 		const float NearShare = bLit && bIn ? 1.f - float(Smooth(Reach * .8, Reach, Dist)) : 0.f;
 		if (NearShare > 0) AllNear.FindOrAdd(Key) = NearShare; else if (bHad) AllNear.Remove(Key);
-		if (!W || !L || !BowlComp) return;
+		// (review: no lamp or no bowl to draw from: its cards put out, not left as they were)
+		if (!W || !L || !BowlComp) { for (const TWeakObjectPtr<UStaticMeshComponent>& G : B.Glows) if (UStaticMeshComponent* Card = G.Get(); Card && Card->IsVisible()) Card->SetVisibility(false); return; }
 		const float Feed = NearShare > 0 ? FMath::Clamp(K, 0.f, 1.f) : 0.f;
 		bool bShown = false;
 		for (const TWeakObjectPtr<UStaticMeshComponent>& G : B.Glows) if (const UStaticMeshComponent* Card = G.Get(); Card && Card->IsVisible()) { bShown = true; break; }
@@ -1243,7 +1257,8 @@ void FS47SaroHero::Bowl(AS47Web* W, UStaticMeshComponent* Head, const USpotLight
 	}
 	// LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the highway's heads in SARO's set (no cone of their own here) get
 	// the yard heads' cone of glows under this same bowl (s47.look.LampsAllSaroSet; 0 as before)
-	if (!B->Air.IsValid() && !B->Halo.IsValid() && L && SSH::KindOf(L) == SSH::EKind::Highway)
+	if (B->HighwayHead < 0 && L) B->HighwayHead = SSH::KindOf(L) == SSH::EKind::Highway ? 1 : 0;
+	if (B->HighwayHead > 0 && !B->Air.IsValid() && !B->Halo.IsValid())
 		SSH::StepCone(W, *B, Head, L, Head->IsVisible() ? K : 0.f, B->Comp.Get(), Table(), SSH::SaroSetWanted());
 	if (B->Air.IsValid() || B->Halo.IsValid())
 	{

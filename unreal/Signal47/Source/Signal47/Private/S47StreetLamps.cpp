@@ -911,7 +911,7 @@ bool FieldHead(AS47Web* W, double X, double Z, FVector& Spot, FVector& Aim)
  return true;
 }
 
-bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light)
+bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, USpotLightComponent* Light, float Feed)
 {
  FLamp* L = FieldLampAt(W, X, Z);
  if (!L || !L->Glow) return false;
@@ -921,9 +921,10 @@ bool ShineField(AS47Web* W, double X, double Z, const FLinearColor& Emissive, US
  if (Light && Light->GetVisibleFlag() && Light->Intensity > 0 && Peak(E) <= Dark * 2) E = Sodium() * (Dark * 4);
  Shine(L->Glow, E);
  // LAMPS-ALL2-20261201 (Tom 1 Dec: every lamp as SARO's street lamps): the array field's heads the yard heads' bowl and cone of glows
- // (s47.look.LampsAll and s47.look.LampsAllSaroSet; 0 as before). Its feed from the lens's own value (six times the feed, S47Lighting).
- if (UStaticMeshComponent* H = L->Head.Get())
-  FS47SaroHero::StreetHead(W, H, Light, Emissive, Light && Light->GetVisibleFlag() && Light->Intensity > 0 ? FMath::Clamp(Peak(Emissive) / 6.f, 0.f, 1.f) : 0.f, true);
+ // (s47.look.LampsAll and s47.look.LampsAllSaroSet; 0 as before). Its feed the flood's own (S47Lighting), or from the lens's value
+ // (six times the feed) when none is given; none while its spot is out.
+ const float HeadK = Light && Light->GetVisibleFlag() && Light->Intensity > 0 ? FMath::Clamp(Feed >= 0.f ? Feed : Peak(Emissive) / 6.f, 0.f, 1.f) : 0.f;
+ if (UStaticMeshComponent* H = L->Head.Get()) FS47SaroHero::StreetHead(W, H, Light, Emissive, HeadK, true);
  return true;
 }
 
