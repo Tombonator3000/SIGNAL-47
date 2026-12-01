@@ -27,6 +27,12 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
+// Tom 1 Dec 2026: «Behold bare nightshift at SARO»: the menus show SIGNAL / 47 and the tag line NIGHT SHIFT AT SARO only;
+// s47.ui.MenuSaroLine 1 brings back the SARO line under the logo (s47.ui.TitleSaro still names the window, opening and credits).
+static TAutoConsoleVariable<int32> CVarS47MenuSaroLine(TEXT("s47.ui.MenuSaroLine"), 0,
+	TEXT("1: the main menus show SARO as a line under the logo; 0 (Tom 1 Dec): only the tag line NIGHT SHIFT AT SARO."), ECVF_Default);
+static bool S47MenuSaroLine() { return CVarS47MenuSaroLine.GetValueOnAnyThread() != 0; }
+
 // MENU-V2-20261127 (Tom 27 Nov, TOM-1127-09, his mockup ~/scratch-bm/menu-v2-20261127/tom-mockup.png): a shorter main menu with a natural
 // start, INVASION on its own screen, a thin marker in the left column, quiet scanlines over the words, ESC BACK only where it goes back.
 static TAutoConsoleVariable<int32> CVarMenuV2(TEXT("s47.ui.MenuV2"), 1, TEXT("Main menu: 1 the shorter V2 menu (Tom 27 Nov: CONTINUE/LOAD CASE only with a save, INVASION on its own screen, DEVELOPER only in development builds, thin marker, the menu's own sky lift), 0 the menu exactly as before. Read as the title is built."), ECVF_Default);
@@ -173,7 +179,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 	// (line-height .86: Oswald's own line is about 1.48 em, so the words sit higher than the box CSS gives them)
 	const float LogoTop = 128 - (150 * 1.482f - 150 * 0.86f) / 2.f;
 	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo, its letters 10 below the logo's, the tag line moved down for it
-	const FString SaroLine = S47Theme::TitleSub();
+	const FString SaroLine = S47MenuSaroLine() ? S47Theme::TitleSub() : FString();
 	const float SubPx = 39.f, SubLetters = 128.f + 129.f + 10.f;
 	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
 	const float TagTopV1 = SaroLine.IsEmpty() ? 128.f + 129.f + 18.f : SubLetters + SubPx * 0.86f + 14.f;
@@ -370,7 +376,7 @@ void SS47Title::BuildV2()
 	const float LogoTop = 116.f - (LogoPx * 1.482f - LogoPx * 0.86f) / 2.f;
 	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo (its letters 10 below the logo's, the box set higher
 	// as the logo's is), and the tag line moved down for it; with the switch 0 the old places
-	const FString SaroLine = S47Theme::TitleSub();
+	const FString SaroLine = S47MenuSaroLine() ? S47Theme::TitleSub() : FString();
 	const float SubPx = LogoPx * .26f, SubLetters = 116.f + LogoPx * 0.86f + 10.f;
 	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
 	const float TagTop = SaroLine.IsEmpty() ? 116.f + LogoPx * 0.86f + 16.f : SubLetters + SubPx * 0.86f + 14.f;
