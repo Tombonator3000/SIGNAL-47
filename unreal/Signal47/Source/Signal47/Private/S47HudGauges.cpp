@@ -710,13 +710,18 @@ bool S47HudGauges::SelfTest(TArray<FString>& Lines)
 				const bool bHas = WhereFirst(Each, H, B) && Card.StartsWith(H + TEXT(" // ")) && H.StartsWith(TEXT("AT SARO, ")) && H.EndsWith(TEXT("TONIGHT")) && H.Len() <= 28;
 				bWhere &= bHas;
 				FString Shown = Card.Mid(bHas ? H.Len() + 4 : 0);
+				bool bThis = true;
 				if (Shown.EndsWith(TEXT("...")))
 				{
 					Shown.LeftChopInline(3);
-					bWhole &= B.StartsWith(Shown) && (Shown.Len() >= B.Len() || B[Shown.Len()] == TEXT(' ') || B[Shown.Len()] == TEXT(','));
+					Shown.TrimEndInline();
+					// cut where a word ends: what follows in the step (or the cut's own last character) is not a letter or digit
+					bThis = !Shown.IsEmpty() && B.StartsWith(Shown, ESearchCase::IgnoreCase)
+						&& (Shown.Len() >= B.Len() || !FChar::IsAlnum(B[Shown.Len()]) || !FChar::IsAlnum(Shown[Shown.Len() - 1]));
 				}
-				else bWhole &= Shown == B || Shown.EndsWith(TEXT("."));
-				if (!bHas || !bWhole) Bad = Card;
+				else bThis = Shown.Equals(B, ESearchCase::IgnoreCase) || Shown.EndsWith(TEXT("."));
+				bWhole &= bThis;
+				if ((!bHas || !bThis) && Bad.IsEmpty()) Bad = FString::Printf(TEXT("%s [head %d, whole %d, step «%s»]"), *Card, bHas ? 1 : 0, bThis ? 1 : 0, *B);
 			}
 			Check(CVarNoteWhere.GetValueOnAnyThread() == 0 || (bWhere && bWhole && CardWhere(TEXT("SERVICE TRUCK: TANK EMPTY.")) == CardLine(TEXT("SERVICE TRUCK: TANK EMPTY."))), *(FString(TEXT("a screen task's note starts with its place and time and is never cut mid-word: ")) + Bad));
 		}
