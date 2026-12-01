@@ -18,8 +18,11 @@ import os
 import sys
 from pathlib import Path
 
+import math
+
 import bpy
 import numpy as np
+from mathutils import Quaternion, Vector
 
 # its siblings (a sparse worktree may only have this file: S47_TRIPONPCS_TOOLS names the folder that has them)
 sys.path.insert(0, os.environ.get('S47_TRIPONPCS_TOOLS', str(Path(__file__).resolve().parent)))
@@ -31,6 +34,43 @@ MODELS = Path.home() / 'Documents/ChatGPT/Signal 47/modeller'
 DEFAULT_SOURCE = MODELS / 'pale-one-2026-11-07/Tall-One.glb'
 
 
+def mend_loop(scene, arm, first, last, path, frames):
+    """A loop's last frame onto its first (the frame after it plays the first again), over its last `frames`, eased in.
+
+    Every bone's rotation takes a growing share of what turns its last frame onto its first; the hips' place the same, but for the
+    clip's own travel along the ground (what the game reads as its stride), which is kept.
+    """
+    bones = list(arm.pose.bones)
+    scene.frame_set(first)
+    q0 = {b.name: b.rotation_quaternion.copy() for b in bones}
+    l0 = {b.name: b.location.copy() for b in bones}
+    scene.frame_set(last)
+    dq = {b.name: q0[b.name] @ b.rotation_quaternion.inverted() for b in bones}
+    for b in bones:
+        if dq[b.name].w < 0:
+            dq[b.name].negate()
+    dl = {b.name: l0[b.name] - b.location for b in bones}
+    # the hips' travel in their own rest frame (armature space = rest 3x3 @ basis location: the root above them stands still)
+    rest = arm.data.bones['pelvis'].matrix_local.to_3x3()
+    ahead = Vector((path[-1][0] - path[0][0], path[-1][1] - path[0][1], 0.))
+    if ahead.length > 1e-6:
+        along = (rest.inverted() @ ahead.normalized()).normalized()
+        e = dl['pelvis']
+        dl['pelvis'] = e - along * e.dot(along)
+    worst = max(math.degrees(d.angle) for d in dq.values())
+    for f in range(last - frames + 1, last + 1):
+        u = (f - (last - frames)) / frames
+        w = u * u * (3 - 2 * u)
+        scene.frame_set(f)
+        for b in bones:
+            q = Quaternion().slerp(dq[b.name], w) @ b.rotation_quaternion
+            b.rotation_quaternion = q.normalized()
+            b.location = b.location + dl[b.name] * w
+            b.keyframe_insert('location', frame=f, group=b.name)
+            b.keyframe_insert('rotation_quaternion', frame=f, group=b.name)
+    print('ANIM2 LOOP mended over %d frames: worst bone %.1f deg, hips %.3f m off the loop' % (frames, worst, dl['pelvis'].length), flush=True)
+
+
 def args():
     parser = argparse.ArgumentParser()
     parser.add_argument('--target-blend', required=True)
@@ -39,6 +79,8 @@ def args():
     parser.add_argument('--clips', required=True, help='source name start=short, comma separated')
     parser.add_argument('--output', required=True)
     parser.add_argument('--source', default=str(DEFAULT_SOURCE))
+    parser.add_argument('--loop', default='', help='short names of looping clips whose seam is mended, comma separated')
+    parser.add_argument('--loop-seconds', type=float, default=.25)
     return parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
 
@@ -50,6 +92,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     shas = {target: PR.sha(target), source: PR.sha(source)}
     wanted = dict(pair.split('=', 1) for pair in o.clips.split(','))
+    loops = set(filter(None, o.loop.split(',')))
 
     bpy.ops.wm.open_mainfile(filepath=str(target))
     scene = bpy.context.scene
@@ -88,6 +131,8 @@ def main():
         if len(found) != 1:
             raise RuntimeError('Clip %s not found once in the source: %s' % (start, [a.name for a in found]))
         first, last, path = PT.retarget(scene, src, src_rot, src_off, arm, found[0], o.prefix + short, k)
+        if short in loops:
+            mend_loop(scene, arm, first, last, path, max(2, int(round(o.loop_seconds * 24))))
         travel = float(np.hypot(*(path[-1][:2] - path[0][:2])))
         seconds = (last - first) / 24
         made.append((short, bpy.data.actions[o.prefix + short], first, last, travel, seconds, path))
@@ -134,7 +179,7 @@ def main():
     for path, sha in shas.items():
         if PR.sha(path) != sha:
             raise RuntimeError('Source changed: ' + str(path))
-    manifest = {'version': 1, 'name': arm.name, 'prefix': o.prefix, 'dest': o.dest, 'target_blend': str(target),
+    manifest = {'version': 1, 'name': target.stem, 'loops_mended': sorted(loops), 'prefix': o.prefix, 'dest': o.dest, 'target_blend': str(target),
                 'target_sha256': shas[target], 'clip_source': str(source), 'clip_source_sha256': shas[source],
                 'retarget': {'method': 'world rotation from rest, rest directions aligned, hips path scaled by hip height (prepare_rigged_townsfolk.retarget)',
                              'hip_ratio': k, 'target_hip_m': tgt_hip, 'source_hip_m': src_hip, 'source_height_m': src_height,

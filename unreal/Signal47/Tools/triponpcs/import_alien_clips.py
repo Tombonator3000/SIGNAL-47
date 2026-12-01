@@ -29,9 +29,9 @@ def main():
     require('legacy FBX translator selected', unreal.SystemLibrary.get_console_variable_int_value(flag) == 0)
     data = json.loads((ROOT / 'manifest.json').read_text())
     dest = data['dest']
-    body = data['prefix'][2:-1]  # A_PaleOne_ -> PaleOne
-    skeleton = unreal.load_asset(dest + '/SK_Tripo_' + body + '_Skeleton')
-    require('skeleton there', isinstance(skeleton, unreal.Skeleton), dest + '/SK_Tripo_' + body + '_Skeleton')
+    # as import_pale_one.py: the body's skeleton is <mesh name>_Skeleton next to it
+    skeleton = unreal.load_asset(dest + '/' + data['name'] + '_Skeleton')
+    require('skeleton there', isinstance(skeleton, unreal.Skeleton), dest + '/' + data['name'] + '_Skeleton')
     names = [b[0] for b in data['bones']]
     reference = unreal.AnimPoseExtensions.get_reference_pose(skeleton)
     have = set(str(n) for n in unreal.AnimPoseExtensions.get_bone_names(reference))
@@ -41,8 +41,9 @@ def main():
     clips = []
     for row in data['clips']:
         path = dest + '/' + row['name']
-        if R.E.does_asset_exist(path) and not force:
-            require('clip not there before (S47_ANIM2_FORCE=1 replaces it)', False, path)
+        # S47_ANIM2_REPLACE names the one clip that may be replaced (S47_ANIM2_FORCE=1: any); back up the old uasset first
+        if R.E.does_asset_exist(path) and not (force or row['name'] == os.environ.get('S47_ANIM2_REPLACE')):
+            require('clip not there before (S47_ANIM2_REPLACE=<name> or S47_ANIM2_FORCE=1 replaces it)', False, path)
         sequence = IP.import_clip(row, skeleton)
         require('on the body skeleton', sequence.get_editor_property('skeleton') == skeleton, row['name'])
         length = float(unreal.AnimationLibrary.get_sequence_length(sequence))

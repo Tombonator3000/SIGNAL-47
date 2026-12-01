@@ -17,6 +17,7 @@ struct FS47PalePose
  TOptional<FVector> GrabTargetUE;
  double LegacyGait=0, LegacyPhase=0; // unchanged fallback when the actual rig is unsupported
  ES47Clip Act=ES47Clip::Num,Stand=ES47Clip::Num; // only for a body with its own clips
+ bool bInvasion=false; // PLAY-1126-14 (s47.invasion.Anim2): an INVASION figure (FS47PaleBody::bInvasion); nothing else changes for the rest
 };
 struct FS47PaleContacts
 {

@@ -24,6 +24,8 @@ struct FS47PaleBody
  // For a body with clips: what Apply plays over its standing and walking, and what it stands in. Num: its own.
  ES47Clip Act = ES47Clip::Num, Stand = ES47Clip::Num;
  bool bBuilt = false, bFailed = false, bCollide = true;
+ // PLAY-1126-14: an INVASION figure's body (S47DevWaves sets it): its clip choice may follow s47.invasion.Anim2; never set elsewhere
+ bool bInvasion = false;
  static constexpr int32 JointCount = 10;
  double JointPose[JointCount] = {};
  int32 JointTick[JointCount] = {};

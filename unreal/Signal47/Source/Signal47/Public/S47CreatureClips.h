@@ -49,6 +49,10 @@ struct FS47ClipPose
  // PLAY-1126-14 (s47.invasion.Anim2, FS47TripoCreature::ApplyPale): its run's steps, times their length in the clip (1: as made);
  // a run below its clip's speed takes shorter steps at the clip's own beat instead of a slow-motion bound.
  double RunStride=1;
+ // PLAY-1126-14 (F2): an INVASION figure's request. Only then (and with s47.invasion.Anim2) does a missing clip fall back to its
+ // nearest kin (FS47ClipBank::Nearest) and does RunStride count; every other owner (Freeform's bodies, the small one, the
+ // townsfolk) is played exactly as before.
+ bool bInvasion=false;
 };
 
 // A body's clips, shared by every creature wearing that mesh, read out frame by frame as they are first needed so that
@@ -71,6 +75,10 @@ public:
  // watch, a freeze: what it stands in; frustrated: angry), else Num (an act it has nothing like: none). Logs once
  // per bank and clip when it stands in for another.
  ES47Clip Nearest(ES47Clip Clip) const;
+ // The same choice without a bank (for the self-test): HasClip says which clips there are, StandIn what it stands in.
+ static ES47Clip NearestOf(ES47Clip Clip,TFunctionRef<bool(ES47Clip)> HasClip,ES47Clip StandIn);
+ // What FS47ClipMotion asks the bank for: Want as given, unless an INVASION figure with s47.invasion.Anim2 on (bNearest), then NearestOf.
+ static ES47Clip AskFor(ES47Clip Want,bool bNearest,TFunctionRef<bool(ES47Clip)> HasClip,ES47Clip StandIn);
  // Local transforms of all bones.
  void Sample(ES47Clip Clip,double Time,TArray<FTransform>& Out);
  // The clip's own travel over its length in component space: the root's speed that fits it is this over Seconds.
@@ -91,7 +99,7 @@ public:
  bool bMendLoops=false;
  static bool LoopFixOn();
 private:
- FString Prefix;
+ FString BankPrefix;
  mutable TBitArray<> SaidNearest;
  struct FRow { FQuat4f Q; FVector3f T; };
  struct FClip

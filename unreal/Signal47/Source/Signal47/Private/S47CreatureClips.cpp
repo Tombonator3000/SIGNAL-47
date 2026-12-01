@@ -42,7 +42,7 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
  if(const TWeakPtr<FS47ClipBank>* Found=Live.Find(Mesh))if(TSharedPtr<FS47ClipBank> Same=Found->Pin())return Same;
  TSharedPtr<FS47ClipBank> Bank=MakeShared<FS47ClipBank>();
  Bank->Rest=Creature.Rest;Bank->Parents=Creature.Parents;Bank->Names=Creature.Names;
- Bank->Prefix=Prefix?Prefix:TEXT("");Bank->SaidNearest.Init(false,int32(ES47Clip::Num));
+ Bank->BankPrefix=Prefix?Prefix:TEXT("");Bank->SaidNearest.Init(false,int32(ES47Clip::Num));
  // ROSWELL-SNEAK-20261106-09: the small one's loops are mended (s47.alien.ClipLoopFix); every other body's clips as they are.
  Bank->bMendLoops=Prefix&&FCString::Strcmp(Prefix,S47KindBody::RoswellClips)==0;
  const FReferenceSkeleton& Ref=Skeleton->GetReferenceSkeleton();
@@ -100,25 +100,36 @@ TSharedPtr<FS47ClipBank> FS47ClipBank::For(const USkeletalMesh* Mesh,const FS47T
 const TCHAR* FS47ClipBank::FileOf(ES47Clip Clip){return Clip<ES47Clip::Num?ClipFile[int32(Clip)]:nullptr;}
 bool FS47ClipBank::Has(ES47Clip Clip) const{return Clip<ES47Clip::Num&&Clips[int32(Clip)].Seq.IsValid();}
 
-ES47Clip FS47ClipBank::Nearest(ES47Clip Clip) const
+ES47Clip FS47ClipBank::NearestOf(ES47Clip Clip,TFunctionRef<bool(ES47Clip)> HasClip,ES47Clip StandIn)
 {
- if(Clip>=ES47Clip::Num||Has(Clip))return Clip;
+ if(Clip>=ES47Clip::Num||HasClip(Clip))return Clip;
  // the nearest kin first; what it stands in is always there (For refuses a bank without it)
  ES47Clip Kin[3]={ES47Clip::Num,ES47Clip::Num,ES47Clip::Num};
  switch(Clip)
  {
  case ES47Clip::Run:case ES47Clip::Sneak:Kin[0]=ES47Clip::Walk;break;
- case ES47Clip::Observe:case ES47Clip::Freeze:Kin[0]=ES47Clip::LookAround;Kin[1]=ES47Clip::Listen;Kin[2]=Standing();break;
- case ES47Clip::Listen:case ES47Clip::LookAround:case ES47Clip::Relax:case ES47Clip::Idle:Kin[0]=ES47Clip::Listen;Kin[1]=Standing();break;
+ case ES47Clip::Observe:case ES47Clip::Freeze:Kin[0]=ES47Clip::LookAround;Kin[1]=ES47Clip::Listen;Kin[2]=StandIn;break;
+ case ES47Clip::Listen:case ES47Clip::LookAround:case ES47Clip::Relax:case ES47Clip::Idle:Kin[0]=ES47Clip::Listen;Kin[1]=StandIn;break;
  case ES47Clip::Frustrated:Kin[0]=ES47Clip::Angry;break;
  default:break; // a climb, a jump, a fall, a fright, a sit, anger (frustration loops and never ends as an act): nothing stands in
  }
- ES47Clip Got=ES47Clip::Num;
- for(const ES47Clip K:Kin)if(K<ES47Clip::Num&&Has(K)){Got=K;break;}
+ for(const ES47Clip K:Kin)if(K<ES47Clip::Num&&HasClip(K))return K;
+ return ES47Clip::Num;
+}
+
+ES47Clip FS47ClipBank::AskFor(ES47Clip Want,bool bNearest,TFunctionRef<bool(ES47Clip)> HasClip,ES47Clip StandIn)
+{
+ return bNearest?NearestOf(Want,HasClip,StandIn):Want;
+}
+
+ES47Clip FS47ClipBank::Nearest(ES47Clip Clip) const
+{
+ if(Clip>=ES47Clip::Num||Has(Clip))return Clip;
+ const ES47Clip Got=NearestOf(Clip,[this](ES47Clip K){return Has(K);},Standing());
  if(SaidNearest.Num()==int32(ES47Clip::Num)&&!SaidNearest[int32(Clip)])
  {
   SaidNearest[int32(Clip)]=true;
-  UE_LOG(LogTemp,Display,TEXT("S47: creature clips: %s has no %s, %s%s (s47.invasion.Anim2)"),*Prefix,ClipFile[int32(Clip)],Got<ES47Clip::Num?TEXT("wears its "):TEXT("wears nothing in its place"),Got<ES47Clip::Num?ClipFile[int32(Got)]:TEXT(""));
+  UE_LOG(LogTemp,Display,TEXT("S47: creature clips: %s has no %s, %s%s (s47.invasion.Anim2)"),*BankPrefix,ClipFile[int32(Clip)],Got<ES47Clip::Num?TEXT("wears its "):TEXT("wears nothing in its place"),Got<ES47Clip::Num?ClipFile[int32(Got)]:TEXT(""));
  }
  return Got;
 }
@@ -334,7 +345,8 @@ void FS47ClipMotion::Apply(FS47TripoCreature& R,FS47ClipBank& Bank,const FS47Cli
 
  // What to play, faded from what the last frame showed.
  // PLAY-1126-14 (s47.invasion.Anim2): a clip it does not have is worn as its nearest kin (FS47ClipBank::Nearest)
- const bool bAnim2=S47InvasionAnim2::On();
+ // (F2: an INVASION figure's request only; every other owner exactly as before)
+ const bool bAnim2=In.bInvasion&&S47InvasionAnim2::On();
  const ES47Clip AskStand=bAnim2?Bank.Nearest(In.Stand):In.Stand;
  const ES47Clip AskMove=bAnim2?Bank.Nearest(In.Move):In.Move;
  const ES47Clip AskAct=bAnim2?Bank.Nearest(In.Act):In.Act;

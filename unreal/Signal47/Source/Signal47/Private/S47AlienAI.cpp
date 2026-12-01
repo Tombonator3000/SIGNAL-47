@@ -1,5 +1,6 @@
 #include "S47AlienAI.h"
 #include "S47Sneak.h"
+#include "S47TripoCreature.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -579,6 +580,46 @@ bool S47AlienAI::SelfTest(TArray<FString>& Lines)
   const FCollapse Early = CrumpleAt(.5 * CrumpleKneesSeconds, 1), Down = CrumpleAt(CrumpleSeconds + .05, 1);
   Check(bCrumple && bEnds && Early.Bend > .4 && Early.Fold < .01 && Down.bDown && Down.Fold > .9 && Down.Bend == 1.,
    TEXT("the crumple: the knees go first, then the torso folds over them, down in 0.6 s with the root never tipped; it lies whole and only then thins away"));
+  // PLAY-1126-14 (F13): the crumple's pose on a made-up chain (cm, +Y ahead, +Z up): the thigh swings ahead, the head goes low, and
+  // the lowest it comes is its feet on their ground or another bone MarginCm over it; nothing bent, nothing changes
+  {
+   const TArray<FName> Names = { TEXT("root"), TEXT("pelvis"), TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l"), TEXT("ball_l"), TEXT("thigh_r"), TEXT("calf_r"),
+    TEXT("foot_r"), TEXT("ball_r"), TEXT("spine_01"), TEXT("spine_03"), TEXT("neck_01"), TEXT("head") };
+   const TArray<int32> Up = { -1, 0, 1, 2, 3, 4, 1, 6, 7, 8, 1, 10, 11, 12 };
+   const TArray<FVector> At = { FVector(0, 0, 0), FVector(0, 0, 100), FVector(10, 0, 95), FVector(10, 0, 50), FVector(10, 0, 8), FVector(10, 12, 2),
+    FVector(-10, 0, 95), FVector(-10, 0, 50), FVector(-10, 0, 8), FVector(-10, 12, 2), FVector(0, 0, 110), FVector(0, 0, 130), FVector(0, 0, 150), FVector(0, 0, 165) };
+   TArray<FTransform> Local;
+   for (int32 I = 0; I < At.Num(); ++I) Local.Add(FTransform(Up[I] >= 0 ? At[I] - At[Up[I]] : At[I]));
+   const auto World = [&Up](const TArray<FTransform>& L) { TArray<FTransform> P = L; for (int32 I = 0; I < P.Num(); ++I) if (Up[I] >= 0) P[I] = L[I] * P[Up[I]]; return P; };
+   const FS47TripoCreature::FCrumpleBones Bones = FS47TripoCreature::FindCrumpleBones(Names);
+   TArray<FTransform> Still = Local, Bent = Local;
+   const bool bStill = FS47TripoCreature::CrumplePose(Up, Bones, Still, 0, 0, 8);
+   const bool bBent = FS47TripoCreature::CrumplePose(Up, Bones, Bent, 1, 1, 8);
+   const TArray<FTransform> S = World(Still), D = World(Bent);
+   double Moved = 0, Lowest = 1e9;
+   for (int32 I = 0; I < S.Num(); ++I) Moved = FMath::Max(Moved, FVector::Dist(S[I].GetLocation(), At[I]));
+   for (int32 I = 1; I < D.Num(); ++I) Lowest = FMath::Min(Lowest, D[I].GetLocation().Z - ((I >= 4 && I <= 5) || (I >= 8 && I <= 9) ? 0. : 8.));
+   const bool bThigh = D[3].GetLocation().Y > D[2].GetLocation().Y + 20.;
+   Check(Bones.bOk && bStill && bBent && Moved < .01 && bThigh && D[13].GetLocation().Z < 165. - 50. && FMath::IsNearlyEqual(Lowest, 2., .01),
+    FString::Printf(TEXT("the crumple's pose: knee %.0f cm ahead of the hip, head %.0f cm up (was 165), lowest %.2f cm over the feet's ground with an 8 cm margin (2), unbent moves %.3f cm"),
+     D[3].GetLocation().Y - D[2].GetLocation().Y, D[13].GetLocation().Z, Lowest, Moved));
+  }
+  // PLAY-1126-14 (F13): the run's gate: on from .45 of its clip's speed, off under .38
+  Check(!FS47TripoCreature::RunGate(false, .44, 1.) && FS47TripoCreature::RunGate(false, .46, 1.) && FS47TripoCreature::RunGate(true, .40, 1.) && !FS47TripoCreature::RunGate(true, .37, 1.)
+   && !FS47TripoCreature::RunGate(false, 5., 0.), TEXT("the run gate: .44 stays off, .46 comes on, .40 stays on, .37 goes off (times its clip's speed)"));
+  // PLAY-1126-14 (F13): the nearest clip, and that it asks for nothing else outside INVASION
+  {
+   const auto HasClip = [](ES47Clip C) { return C == ES47Clip::Idle || C == ES47Clip::Walk || C == ES47Clip::LookAround || C == ES47Clip::Angry; };
+   const bool bTable = FS47ClipBank::NearestOf(ES47Clip::Run, HasClip, ES47Clip::Idle) == ES47Clip::Walk && FS47ClipBank::NearestOf(ES47Clip::Sneak, HasClip, ES47Clip::Idle) == ES47Clip::Walk
+    && FS47ClipBank::NearestOf(ES47Clip::Observe, HasClip, ES47Clip::Idle) == ES47Clip::LookAround && FS47ClipBank::NearestOf(ES47Clip::Listen, HasClip, ES47Clip::Idle) == ES47Clip::Idle
+    && FS47ClipBank::NearestOf(ES47Clip::Frustrated, HasClip, ES47Clip::Idle) == ES47Clip::Angry && FS47ClipBank::NearestOf(ES47Clip::Fall, HasClip, ES47Clip::Idle) == ES47Clip::Num
+    && FS47ClipBank::NearestOf(ES47Clip::Climb, HasClip, ES47Clip::Idle) == ES47Clip::Num && FS47ClipBank::NearestOf(ES47Clip::Walk, HasClip, ES47Clip::Idle) == ES47Clip::Walk
+    && FS47ClipBank::NearestOf(ES47Clip::Num, HasClip, ES47Clip::Idle) == ES47Clip::Num;
+   bool bInert = true;
+   for (int32 C = 0; C <= int32(ES47Clip::Num); ++C) bInert &= FS47ClipBank::AskFor(ES47Clip(C), false, HasClip, ES47Clip::Idle) == ES47Clip(C);
+   Check(bTable && bInert && FS47ClipBank::AskFor(ES47Clip::Observe, true, HasClip, ES47Clip::Idle) == ES47Clip::LookAround,
+    TEXT("the nearest clip: run and sneak to the walk, a watch to look_around, a listen to what it stands in, frustrated to angry, a fall or a climb to none; outside INVASION every clip is asked for as given"));
+  }
  }
  // Freeform never touches, whatever it is and however near the player comes
  {
