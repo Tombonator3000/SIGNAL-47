@@ -511,7 +511,7 @@ namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
- DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
+ DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
@@ -1026,7 +1026,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  // Save the random choice and phase before applying any perceptible effect.
  Changed();UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: Freeform event %s variant%d day%d"),*Event,Variant,M->Freeform->Day());return true;
 }
-const TCHAR* FS47FreeformDirector::SpineVisitRefusal(const FString& Id,const FString& OverPlace) const
+const TCHAR* FS47FreeformDirector::SpineVisitRefusal(const FString& Id,const FString& OverPlace,const FVector2D* From) const
 {
  // TOM-1127-22 (s47.spine.Weeks24b): Eligible's rules and the schedule's that do not hang on where the player is now (see the header).
  if(!bEnabled||!M||!M->Freeform||!M->Freeform->Active())return TEXT("off");
@@ -1051,6 +1051,14 @@ const TCHAR* FS47FreeformDirector::SpineVisitRefusal(const FString& Id,const FSt
    if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&!bBigOwns&&*Last>=SpToday)return TEXT("the lights once a day");
   }
   if(!LightsMayCome(Id,bBigOwns,MayPointOut(SpNight)))return TEXT("the big night's night");
+  if(From)
+  {
+   const FS47EventPlaces* Places=PlacesOf(M);
+   const FS47EventPlace* Over=Places?Places->Find(OverPlace):nullptr;
+   if(!Over)return TEXT("no such place");
+   const double Away=FVector2D::Distance(*From,FVector2D(Over->X,Over->Z));
+   if(Away<SpineLightsMinM||Away>SpineLightsMaxM)return TEXT("the place is not in sight from where the beat waits");
+  }
  }
  else
  {
@@ -1070,8 +1078,19 @@ bool FS47FreeformDirector::SpineVisit(const FString& Id,const FString& OverPlace
   const FS47EventPlaces* Places=PlacesOf(M);
   if(!Places||OverPlace.IsEmpty())return false;
   FS47PlaceNeed Need;Need.Kind=Id;Need.Any=ES47PlaceTrait::Open|ES47PlaceTrait::Town|ES47PlaceTrait::Farm|ES47PlaceTrait::Array|ES47PlaceTrait::Lot;
-  Need.MinM=250;Need.MaxM=1600;Need.FarShare=0;Need.bSameArea=true;Need.Only.Add(OverPlace);
-  if(Places->Pick(Need,uint32(IncidentSerial)).Id!=OverPlace)return false;
+  Need.MinM=SpineLightsMinM;Need.MaxM=SpineLightsMaxM;Need.FarShare=0;Need.bSameArea=true;Need.Only.Add(OverPlace);
+  if(Places->Pick(Need,uint32(IncidentSerial)).Id!=OverPlace)
+  {
+   if(!bSpinePickSaid)
+   {
+    bSpinePickSaid=true;
+    const FS47EventPlace* Over=Places->Find(OverPlace);
+    UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: spine lights over %s refused by the place draw: %.0f m from the player (%.0f to %.0f), %s"),*OverPlace,Over?Places->DistanceFromPlayer(*Over):-1.,
+     SpineLightsMinM,SpineLightsMaxM,Over?TEXT("or not on the player's ground, or held by a mission"):TEXT("no such place"));
+   }
+   return false;
+  }
+  bSpinePickSaid=false;
   NextLightPlace=OverPlace;
  }
  if(!Start(Id,false))

@@ -78,7 +78,8 @@ bool S47SpineBeats::Live(bool bOn,const FBeat& B,int32 Night,bool bRowScheduled,
 }
 bool S47SpineBeats::Ready(const FState& S,const FBeat& B)
 {
- return !S.IsDone(B.Beat)&&!S.IsMissed(B.Beat)&&(B.After==EBeat::Num||S.IsDone(B.After));
+ // A follow-on follows its beat once it came, or once the player came for it and it never could (night 19: at SARO without the truck).
+ return !S.IsDone(B.Beat)&&!S.IsMissed(B.Beat)&&(B.After==EBeat::Num||S.IsDone(B.After)||S.Has(S.Came,B.After));
 }
 bool S47SpineBeats::InWindow(const FBeat& B,double NightHour){return NightHour>=B.From&&NightHour<B.Until;}
 double S47SpineBeats::CloseAt(const FBeat& B){return B.Night>0?(B.Night-1)*86400.+B.Until*3600.:-1.;}
@@ -146,9 +147,9 @@ FString S47SpineBeats::DrownToast(bool bCarSet,bool bOffAir)
   ?FString(TEXT("1420 has been off the air since four. The dead air on it goes under a flat carrier for seven seconds, louder than the station ever is, and then back to nothing."))
   :FString(TEXT("1420 goes under. A flat carrier sits on top of Earl for seven seconds, with nothing in it. Then Earl again, in the middle of a word."));
 }
-FString S47SpineBeats::DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir)
+FString S47SpineBeats::DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir,bool bAfterLight)
 {
- return FString::Printf(TEXT("At %s %s A light stood over the truck in the yard earlier tonight."),*Clock,
+ return FString::Printf(TEXT("At %s %s%s"),*Clock,bAfterLight?TEXT(" A light stood over the truck in the yard earlier tonight."):TEXT(""),
   !bCarSet?TEXT("the walkie opened by itself on one long flat hiss with nobody on it.")
   :bOffAir?TEXT("the dead air on 1420, off the air since four, went under one flat carrier for about seven seconds.")
   :TEXT("1420 went under one flat carrier for about seven seconds, Earl gone under it mid-word."));
@@ -213,7 +214,8 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
   S.Done|=Bit(EBeat::Truck19)|Bit(EBeat::Flat21);
   const bool bAfter=Ready(S,Of(EBeat::Drown19))&&Ready(S,Of(EBeat::Attendant21))&&!Ready(S,Of(EBeat::Truck19));
   S.Missed|=Bit(EBeat::Desk25);
-  Check(bBefore&&bAfter&&!Ready(S,Of(EBeat::Desk25))&&Ready(FState(),Of(EBeat::Desk25)),TEXT("the drowning follows the light over the truck, the attendant the lights over the rock; done or missed is never asked again"));
+  FState CameOnly;CameOnly.Came=Bit(EBeat::Truck19);
+  Check(bBefore&&bAfter&&!Ready(S,Of(EBeat::Desk25))&&Ready(FState(),Of(EBeat::Desk25))&&Ready(CameOnly,Of(EBeat::Drown19))&&!DrownRecord(TEXT("02:50"),false,false,false).Contains(TEXT("truck")),TEXT("the drowning follows the light over the truck (or the player come to SARO for it without the truck), the attendant the lights over the rock; done or missed is never asked again"));
  }
  // A miss: only at the close of its window, only when it was open with nothing but the player's absence keeping it back, never when the
  // player came (a refusal then lapses it), never for a follow-on.
@@ -272,8 +274,8 @@ bool S47SpineBeats::SelfTest(TArray<FString>& Lines)
  }
  // The words: plain, nothing of the far side, no em dash, never 47; the keys are their own.
  {
-  TArray<FString> All_={ReportRecord(TEXT("20:41")),DrownToast(true,false),DrownToast(true,true),DrownToast(false,false),DrownRecord(TEXT("02:50"),true,false),DrownRecord(TEXT("04:10"),true,true),
-   DrownRecord(TEXT("02:50"),false,false),AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
+  TArray<FString> All_={ReportRecord(TEXT("20:41")),DrownToast(true,false),DrownToast(true,true),DrownToast(false,false),DrownRecord(TEXT("02:50"),true,false,true),DrownRecord(TEXT("04:10"),true,true,false),
+   DrownRecord(TEXT("02:50"),false,false,true),AttendantToast(),AttendantRecord(TEXT("21:40")),DeskToast(),DeskRecord()};
   for(const FBeat& B:All()){if(B.Row)All_.Add(B.Row);if(B.Slip)All_.Add(B.Slip);if(B.Pin)All_.Add(B.Pin);}
   bool bClean=true;
   const TCHAR EmDash=TCHAR(0x2014);

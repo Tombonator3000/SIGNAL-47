@@ -98,7 +98,7 @@ namespace S47SpineBeats
  // The clock as the records write it: HH:MM, a minute on where it would read 47 (never Story's number).
  SIGNAL47_API FString ClockSafe(double Clock);
  SIGNAL47_API FString DrownToast(bool bCarSet,bool bOffAir);
- SIGNAL47_API FString DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir);
+ SIGNAL47_API FString DrownRecord(const FString& Clock,bool bCarSet,bool bOffAir,bool bAfterLight);
  SIGNAL47_API FString AttendantToast();
  SIGNAL47_API FString AttendantRecord(const FString& Clock);
  SIGNAL47_API FString DeskToast();

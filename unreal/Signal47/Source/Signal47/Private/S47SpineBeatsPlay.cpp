@@ -118,7 +118,8 @@ void FS47Happenings::StepSpineBeats(double Dt)
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  // Review (1 Dec): nothing to do on most nights. A beat's own night, or a miss still to book or a slip still to read.
  const uint32 Pending=(SpineBeats.Opened&~SpineBeats.Done&~SpineBeats.Missed&~SpineBeats.Came)|(SpineBeats.Missed&~SpineBeats.Slips);
- const bool bBeatNight=Night==10||Night==19||Night==21||Night==25;
+ bool bBeatNight=false;
+ for(const FBeat& B:All())bBeatNight|=B.Night==Night;
  if(!bBeatNight&&!Pending){SpineSeesFor=0;return;}
  FS47FreeformDirector* Dir=F->Director.Get();
  const double Hour=NightHour(Clock);
@@ -141,7 +142,11 @@ void FS47Happenings::StepSpineBeats(double Dt)
    if(B.Night!=Night||!Ready(SpineBeats,B)||!SpineBeatLive(B,Night))continue;
    SpineLiveBits|=Bit(B.Beat);
    const TCHAR* VisitId=B.Beat==EBeat::Drone10||B.Beat==EBeat::Truck19?TEXT("dusk_orb"):B.Beat==EBeat::Flat21?TEXT("farm_lights"):nullptr;
-   const TCHAR* Why=VisitId?(Dir?Dir->SpineVisitRefusal(VisitId,B.Beat==EBeat::Flat21?FString(B.Place):FString()):TEXT("no Director")):nullptr;
+   // (the rock's lights are asked from the gas station, where the beat waits for the player: its distance there, as the draw would)
+   FVector2D GasAt=FVector2D::ZeroVector;
+   const FS47EventPlace* GasP=B.Beat==EBeat::Flat21&&F->EventPlaces?F->EventPlaces->Find(TEXT("gas")):nullptr;
+   if(GasP)GasAt=FVector2D(GasP->X,GasP->Z);
+   const TCHAR* Why=VisitId?(Dir?Dir->SpineVisitRefusal(VisitId,B.Beat==EBeat::Flat21?FString(B.Place):FString(),GasP?&GasAt:nullptr):TEXT("no Director")):nullptr;
    if(Why)
    {
     SpineRefusedBits|=Bit(B.Beat);
@@ -171,6 +176,7 @@ void FS47Happenings::StepSpineBeats(double Dt)
   {
    bool bOtherDanger=false;
    for(const TPair<FString,double>& KV:Plan)if(IsDanger(KV.Key)){bOtherDanger=true;break;}
+   if(Dir&&Dir->DangerTonight()>0)bOtherDanger=true; // (one already met tonight, any system)
    const double Want=PalePlanned(-1.,PaleFrom(Hour),DangerAt,bOtherDanger,F->QuietNight(Night));
    if(Want>=0)
    {
@@ -221,7 +227,7 @@ void FS47Happenings::StepSpineBeats(double Dt)
    const bool bOffAir=Hour>=SignOffHour;
    SpineBeats.Done|=Bt;
    M->UI->Toast(DrownToast(bCar,bOffAir),8);
-   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),DrownRecord(ClockSafe(Clock),bCar,bOffAir));
+   if(!F->HasFinding(Key(B.Beat)))F->RecordEvidence(Key(B.Beat),DrownRecord(ClockSafe(Clock),bCar,bOffAir,SpineBeats.IsDone(EBeat::Truck19)));
    LogBeat(B.Beat,bCar?TEXT("heard on 1420"):TEXT("heard on the walkie"));
    M->RequestAutosave();
    break;
