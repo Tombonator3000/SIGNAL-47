@@ -316,6 +316,35 @@ namespace S47AtmosViewsLocal
 		{ TEXT("hero-body-day-old"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 1; s47.look.Photo86.BodyBend 0 ||") },
 		{ TEXT("hero-body-day-nop86"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 0 ||") },
 		{ TEXT("hero-body-day-fix"), TEXT("saro"), 8.47, 4.5, 16, 0, 0, true, 11, 3.4, 8, EKind::Walk, false, false, TEXT("s47.look.SaroHero.Wet -1; s47.look.Photo86 1; s47.look.Photo86.BodyBend 1 ||") },
+		// SARO-INSIDE-20261201 (-S47AtmosViewsOnly=hero-in): the rooms by day, at dusk and at night; off = s47.look.SaroInside 0 (the rooms as
+		// before), on = 1. Nothing else is flipped (bHeroMode, bHeroInside). Cameras at the player's eye, yaw/pitch in radians.
+		{ TEXT("hero-in-day-ctl-a"), TEXT("saro"), 13.0, 4.8, 3.4, 0.873, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-ctl-b"), TEXT("saro"), 13.0, -4.8, -3.4, -2.269, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-cor-a"), TEXT("saro"), 13.0, 1.4, 5.7, 1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-cor-b"), TEXT("saro"), 13.0, -5.3, 5.7, -1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-rec-a"), TEXT("saro"), 13.0, -1.6, 9.9, 0.96, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-rec-b"), TEXT("saro"), 13.0, -5.3, 7.4, -2.269, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-off"), TEXT("saro"), 13.0, 0.2, 7.6, 3.14159, -0.1, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-wc-a"), TEXT("saro"), 13.0, 4.1, 6.6, 0.873, -0.175, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-day-wc-b"), TEXT("saro"), 13.0, 2.4, 5.8, -1.5708, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-ctl-a"), TEXT("saro"), 18.75, 4.8, 3.4, 0.873, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-ctl-b"), TEXT("saro"), 18.75, -4.8, -3.4, -2.269, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-cor-a"), TEXT("saro"), 18.75, 1.4, 5.7, 1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-cor-b"), TEXT("saro"), 18.75, -5.3, 5.7, -1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-rec-a"), TEXT("saro"), 18.75, -1.6, 9.9, 0.96, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-rec-b"), TEXT("saro"), 18.75, -5.3, 7.4, -2.269, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-off"), TEXT("saro"), 18.75, 0.2, 7.6, 3.14159, -0.1, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-wc-a"), TEXT("saro"), 18.75, 4.1, 6.6, 0.873, -0.175, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-dusk-wc-b"), TEXT("saro"), 18.75, 2.4, 5.8, -1.5708, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-ctl-a"), TEXT("saro"), 23.0, 4.8, 3.4, 0.873, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-ctl-b"), TEXT("saro"), 23.0, -4.8, -3.4, -2.269, -0.105, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-cor-a"), TEXT("saro"), 23.0, 1.4, 5.7, 1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-cor-b"), TEXT("saro"), 23.0, -5.3, 5.7, -1.5708, -0.07, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-rec-a"), TEXT("saro"), 23.0, -1.6, 9.9, 0.96, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-rec-b"), TEXT("saro"), 23.0, -5.3, 7.4, -2.269, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-off"), TEXT("saro"), 23.0, 0.2, 7.6, 3.14159, -0.1, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-wc-a"), TEXT("saro"), 23.0, 4.1, 6.6, 0.873, -0.175, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
+		{ TEXT("hero-in-night-wc-b"), TEXT("saro"), 23.0, 2.4, 5.8, -1.5708, -0.14, false, 0, 0, 0, EKind::Walk, false, false, nullptr },
 	};
 	constexpr int32 ViewCount = int32(UE_ARRAY_COUNT(Views));
 	// the East Wing's night views have the tubes lit (s47.eastwing.TubesTest), power or not
@@ -332,6 +361,7 @@ namespace S47AtmosViewsLocal
 	bool bF4Game = false; // FOG4: an f4-1g view (the start distance left to the game)
 	bool bF4Mode = false; // FOG4: the view now is an f4- view (the game as it is, the test's own CVars from OnCmd)
 	bool bHeroMode = false; // SARO-HERO: the view now is a hero- view (only s47.look.SaroHero is flipped, and the view's own OnCmd)
+	bool bHeroInside = false; // SARO-INSIDE-20261201: the view now is a hero-in- view (s47.look.SaroInside is flipped instead)
 	// "Name value; Name value; command": a CVar set straight (as the console), anything else to the engine's console
 	void Apply(const FString& Line)
 	{
@@ -352,7 +382,8 @@ namespace S47AtmosViewsLocal
 			FString HeroBase, HeroOn;
 			if (!HeroAll.Split(TEXT("||"), &HeroBase, &HeroOn)) { HeroBase.Empty(); HeroOn = HeroAll; }
 			Apply(HeroBase);
-			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroHero"))) C->Set(bOn ? 1 : 0, ECVF_SetByConsole);
+			// (SARO-INSIDE-20261201: a hero-in- view flips the rooms' own switch instead of the yard's)
+			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(bHeroInside ? TEXT("s47.look.SaroInside") : TEXT("s47.look.SaroHero"))) C->Set(bOn ? 1 : 0, ECVF_SetByConsole);
 			if (bOn) Apply(HeroOn);
 			FString Extra; // -S47HeroCmd="s47.look.SaroHero.Dev YardGain=.5": tried in the on half without a rebuild
 			if (bOn && FParse::Value(FCommandLine::Get(), TEXT("S47HeroCmd="), Extra, false)) Apply(Extra);
@@ -454,7 +485,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			SAV::AirOff(M); // OVERVIEW-20261130
 			FCoreDelegates::OnEndFrame.Remove(State->EndFrame);
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
-			SAV::bPocketMode = false; SAV::bF4Mode = false; SAV::bHeroMode = false;
+			SAV::bPocketMode = false; SAV::bF4Mode = false; SAV::bHeroMode = false; SAV::bHeroInside = false;
 			SAV::Switch(true, State->Was, false);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
@@ -513,6 +544,7 @@ void S47Atmos::BeginViews(AS47Web* W)
 			if (!State->bGridRead) { State->bGridRead = true; State->Was.Grid = SAV::GetCv(TEXT("r.VolumetricFog.GridPixelSize"), 8); State->Was.GridZ = SAV::GetCv(TEXT("r.VolumetricFog.GridSizeZ"), 96); State->Was.Depth = SAV::GetCv(TEXT("r.VolumetricFog.DepthDistributionScale"), 32); UE_LOG(LogS47AtmosViews, Display, TEXT("S47: atmos fog4 tier grid %.0f/%.0f depth %.0f"), State->Was.Grid, State->Was.GridZ, State->Was.Depth); }
 			SAV::bPocketMode = FString(V.Place).StartsWith(TEXT("pk-")) || SAV::bF4Mode;
 			SAV::bHeroMode = FString(V.Place).StartsWith(TEXT("hero-"));
+			SAV::bHeroInside = FString(V.Place).StartsWith(TEXT("hero-in-"));
 			SAV::Switch(false, State->Was, false, V.OnCmd, SAV::Tubes(V));
 			M->Story->SetCinematic(!V.bLamp); // (a cinematic puts the flashlight out: S47Night::FlashlightStep)
 			if (V.Kind != SAV::EKind::Air) SAV::AirOff(M);

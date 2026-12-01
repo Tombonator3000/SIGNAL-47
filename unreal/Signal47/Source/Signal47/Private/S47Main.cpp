@@ -74,6 +74,7 @@
 #include "S47Lived.h"
 #include "S47FarmLights.h"
 #include "S47SaroRooms.h"
+#include "S47SaroInside.h"
 #include "S47SaroLegacyCleanup.h"
 #include "S47Rx3Detail.h"
 #include "S47SaroPeriodProps.h"
@@ -391,6 +392,7 @@ void US47Main::Step(double Dt)
 		S47RecordsRoom::Update(this, Dt); // RECORDS-ROOM-LIFT-20261113: after the dressing it re-houses
 		S47PropFix::Update(this, Dt); // PROP-FIX-20261124: the control room's west wall and console, nothing in another (S47PropFix.h)
 		S47Lookdev::Update(this, Dt);
+		FS47SaroInside::Update(this, Dt); // SARO-INSIDE-20261201: the rooms as a 1986 photograph, last (it reads the tubes as set this frame)
 	}
 	if (!bFree && SkyVisitors) SkyVisitors->Step(Dt);
 	if (GraphicsTest) GraphicsTest->Step(Dt);
