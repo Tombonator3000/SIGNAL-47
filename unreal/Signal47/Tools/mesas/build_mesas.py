@@ -10,15 +10,19 @@ its apron goes down under that land: nothing floats, and the foot is the line wh
 Mesa ~ MESA-20261201 (Tom 1 Dec: «i alle fall få inn noen mesaer, og ikke bare runde fjellhauger»; his pictures were RealBiomes'
 Desert Cliffs, which we do not buy). All of it is made here; no scan, no bought or extracted asset. What it is:
 - The plan of each is a capsule along a spine (half length A - B, radius B), its rim pushed in and out by noise along the rim,
-  with a few wide re-entrants and spurs. Every ring of the mesh is the rim moved along the capsule's own normal, so no ring
+  with side canyons cut deep into the rim (U-shaped, narrow at the head), promontories, and on the long ones a saddle where the
+  top drops and a canyon comes in from either side (round 4, 1 Dec: lobed, not elliptical). Every ring of the mesh is the rim moved along the capsule's own normal, so no ring
   crosses another, whatever the noise: the cliff stays a cliff and the talus a talus all round.
-- The profile, outward from the rim: a flat top (a gentle dip of under 1.5 degrees, a couple of metres of swell), the cap cliff
+- The rim breaks where blocks have fallen (a scar a few metres in and down, rubble on the talus under it); every band's height,
+  ledges and alcoves (overhangs under a ledge) vary round the rim; joints come in two sets with wandering spacing and depth; the
+  talus under each cliff starts in coarse blocks (quantized noise) and the top carries patches of soil and scrub.
+- The profile, outward from the rim: a top tilted 0.7-1.8 degrees with low relief (metres over 45-600 m), the cap cliff
   (84-87 degrees, with ledges a metre or two wide where harder beds stand out), then talus at its rest angle and concave below, a
   second cliff band and a long concave lower slope on the big ones, then an apron at 2-4 degrees that goes down under the range's
   surface. Vertical joints: the rim and the cliffs are notched every 25-45 m (ridged noise along the rim), the talus under each
   notch is cut into a chute and the apron below it pushed out in a fan, so the foot is never a straight line.
 - Sites: where the range's plain (or low hills) lets a 200-300 m mesa stand clear of the near hills from SARO, the highway and
-  Caliche, at least 0.8 km outside the open land's rim (S47OpenLand), so nothing of it is reached on foot or by truck. Measured
+  Caliche, at least 0.9 km outside the open land's rim (S47OpenLand), so nothing of it is reached on foot or by truck. Measured
   with this file's --sites: the angle of each top over the horizon of the land in front of it, from five eye points.
 - Geology chosen between Tom's pictures and the country: basalt-capped mesas north and west of the road (as round Socorro),
   pale sandstone caps over red beds to the south and west (Tom's Desert Cliffs look, a little drier). Which one is in UV1.y;
@@ -46,26 +50,26 @@ CELL = EXTENT / CELLS
 X0, Z0 = -1100.0 - EXTENT / 2, -200.0 - EXTENT / 2      # build_range.py PLACE_X, PLACE_Z
 MESA_Z = 2060.0                                         # build_range.py: the range's node stands at road-local (0, 0, 2060)
 RIM = (-2950.0, 2250.0, -2650.0, 4350.0)                # S47OpenLand RimX0, RimX1, RimZ0, RimZ1
-RIM_CLEAR = 800.0                                       # no vertex above the range's surface nearer the rim than this
+RIM_CLEAR = 900.0                                       # no vertex above the range's surface nearer the rim than this
 APRON_SINK = 6.0                                        # the last ring this far under the range
 VIEWS = (('SARO', 24, -300), ('Caliche', 0, 2000), ('hwy north', 8, -1500), ('hwy 1000', 8, 1000), ('hwy south', 8, 3500))
 
 # name, kind, centre x, z (road-local m, x east, z south), yaw (deg, the long axis from +x toward +z), A, B (rim half length and
 # half width, m), top over the foot (m), cap ('basalt' or 'sand'), seed
 SITES = (
-    ('south', 'mesa2', -2050, 6900, -8, 1100, 500, 270, 'sand', 11),
-    ('north', 'mesa1', -1750, -5000, 80, 800, 380, 240, 'basalt', 23),
+    ('south', 'mesa2', -2050, 7020, -8, 1100, 500, 320, 'sand', 11),
+    ('north', 'mesa1', -1750, -5000, 80, 800, 380, 310, 'basalt', 23),
     ('northwest', 'mesa2', -4800, -6700, 22, 1350, 600, 300, 'basalt', 37),
-    ('northeast', 'mesa2', 4250, -4350, -38, 820, 380, 250, 'basalt', 41),
+    ('northeast', 'mesa2', 4380, -4480, -38, 820, 380, 320, 'basalt', 41),
     ('west', 'mesa2', -6500, 1500, 70, 560, 280, 300, 'sand', 53),
     ('south butte', 'butte', 1300, 6400, 15, 300, 190, 230, 'sand', 67),
-    ('spire', 'spire', 2350, 5650, 0, 70, 55, 180, 'sand', 79),
+    ('spire', 'spire', 2350, 5650, 0, 70, 55, 230, 'sand', 79),
 )
 # Segments from the rim down: (what, share of the top height, slope at its top and at its bottom in degrees, rows)
 PROFILES = {
-    'mesa2': (('cliff', .30, 84, 84, 0), ('talus', .22, 36, 29, 5), ('cliff', .15, 72, 72, 0), ('talus', .33, 31, 7, 7)),
-    'mesa1': (('cliff', .40, 85, 85, 0), ('talus', .60, 35, 7, 9)),
-    'butte': (('cliff', .44, 86, 86, 0), ('talus', .56, 36, 9, 8)),
+    'mesa2': (('cliff', .30, 84, 84, 0), ('talus', .22, 36, 29, 7), ('cliff', .15, 72, 72, 0), ('talus', .33, 31, 7, 10)),
+    'mesa1': (('cliff', .40, 85, 85, 0), ('talus', .60, 35, 7, 12)),
+    'butte': (('cliff', .44, 86, 86, 0), ('talus', .56, 36, 9, 11)),
     'spire': (('cliff', .74, 87, 87, 0), ('talus', .26, 37, 13, 6)),
 }
 # a cliff band's rows: (share of its height, metres out from its top over and above the slope): harder beds stand out as ledges
@@ -117,6 +121,14 @@ def ridged(rng, s, period, wavelength):
     return np.clip((g - .55) / .45, 0, 1) ** 2.2
 
 
+def ridged2(rng, s, period, wavelength):
+    """Joints in two sets (one every wavelength, a finer one), their spacing wandering more and their depth varying round the rim."""
+    a = np.clip((1 - np.abs(loop_noise(rng, s, period, wavelength, octaves=3, gain=.6)) - .5) / .5, 0, 1) ** 2.0
+    b = np.clip((1 - np.abs(loop_noise(rng, s, period, wavelength * .43, octaves=2, gain=.6)) - .62) / .38, 0, 1) ** 2.0
+    env = .5 + .5 * loop_noise(rng, s, period, max(period / 6, 3 * wavelength), octaves=2)
+    return np.maximum(a * (.35 + 1.1 * env), b * .65 * (1.2 - env))
+
+
 def smooth_loop(v, metres, spacing):
     """Gaussian along the loop."""
     sig = max(metres / spacing, .5)
@@ -131,7 +143,7 @@ def talus_rows(h, s_top, s_bot, rows):
     t = np.linspace(0, 1, 64)
     ang = np.radians(s_top + (s_bot - s_top) * t ** .8)
     dx = np.concatenate([[0], np.cumsum((h / 63) / np.tan(.5 * (ang[1:] + ang[:-1])))])
-    tr = np.linspace(0, 1, rows + 1)[1:] ** 1.15
+    tr = np.linspace(0, 1, rows + 1)[1:] ** 1.45
     return tr * h, np.interp(tr, t, dx)
 
 
@@ -159,15 +171,44 @@ def build_one(site, land, rng_seed, lift=0.0):
     th = -math.pi / 2 - (s[m] - a3) / B
     su[m], sv[m], nu[m], nv[m] = -Ls, 0, np.cos(th), np.sin(th)
     # the rim's half width over its spine: broad wander, a few spurs and wide re-entrants, the joints' notches
-    w = B * (1 + .20 * loop_noise(rng, s, perim, perim / 5, octaves=4, gain=.5))
-    nbays = {'mesa2': 8, 'mesa1': 6, 'butte': 4, 'spire': 1}[kind]
+    w = B * (1 + .24 * loop_noise(rng, s, perim, perim / 6, octaves=4, gain=.55))
+
+    def loopd(at):
+        return np.minimum(np.abs(s - at), perim - np.abs(s - at))
+
+    nbays = {'mesa2': 7, 'mesa1': 5, 'butte': 3, 'spire': 1}[kind]
     for _ in range(nbays):
-        at, width, depth = rng.uniform(0, perim), rng.uniform(.025, .07) * perim, rng.uniform(.12, .34) * B
-        d = np.minimum(np.abs(s - at), perim - np.abs(s - at))
-        w -= depth * np.exp(-.5 * (d / (width / 2.5)) ** 2) * (1 if rng.uniform() < .7 else -.6)
+        at, width, depth = rng.uniform(0, perim), rng.uniform(.02, .05) * perim, rng.uniform(.10, .26) * B
+        w -= depth * np.exp(-.5 * (loopd(at) / (width / 2.5)) ** 2) * (1 if rng.uniform() < .6 else -.8)
+    # side canyons: narrow at the head, deep into the rim, U-shaped in plan (a sharp re-entrant, not a dent)
+    ncan = {'mesa2': 5, 'mesa1': 3, 'butte': 2, 'spire': 0}[kind]
+    cans = [(rng.uniform(0, perim), rng.uniform(40, 90) if kind != 'butte' else rng.uniform(25, 45), rng.uniform(.42, .78) * B) for _ in range(ncan)]
+    # promontories: a lobe of the rim pushed out, a little narrower at its neck
+    for _ in range({'mesa2': 3, 'mesa1': 2, 'butte': 1, 'spire': 0}[kind]):
+        at, width, out_ = rng.uniform(0, perim), rng.uniform(.035, .07) * perim, rng.uniform(.22, .45) * B
+        d = loopd(at)
+        w += out_ * np.exp(-(d / (width / 2)) ** 4) - .12 * out_ * np.exp(-.5 * ((d - width * .7) / (width * .15)) ** 2)
+    # a saddle across the long ones: the top drops, a canyon comes in from either side to meet it
+    saddles = []
+    if kind in ('mesa2', 'mesa1') and Ls > 250:
+        for _ in range(1 if kind == 'mesa1' else 2):
+            u0 = rng.uniform(-.55, .55) * Ls
+            if any(abs(u0 - q[0]) < 200 for q in saddles):
+                continue
+            saddles.append((u0, rng.uniform(70, 130), rng.uniform(.22, .38) * Ht))
+            cans.append((u0 + Ls, rng.uniform(50, 80), rng.uniform(.30, .45) * B))
+            cans.append((a2 + Ls - u0, rng.uniform(50, 80), rng.uniform(.30, .45) * B))
+    for at, width, depth in cans:
+        d = loopd(at)
+        w -= depth * np.clip(1 - (d / width) ** 2, 0, 1) ** .45
+    w = np.maximum(w, .22 * B)
     jw, jd = JOINT[kind]
-    joint = ridged(rng, s, perim, jw)
+    joint = ridged2(rng, s, perim, jw)
     w -= jd * joint
+    # where blocks fell off the rim: a scar a few metres in, the rim a few metres down, rubble under it
+    brk = smooth_loop((loop_noise(rng, s, perim, 55.0, octaves=2, gain=.6) > .38).astype(float), 3.0, spacing)
+    brk_drop = 2.5 + 5.0 * (.5 + .5 * loop_noise(rng, s, perim, 140.0, octaves=1))
+    w -= brk * (2.0 + 4.0 * (.5 + .5 * loop_noise(rng, s, perim, 90.0, octaves=1)))
     chute = smooth_loop(joint, jw * .35, spacing)
     lobe = smooth_loop(joint, jw * 1.2, spacing)
     # rills down the lower slopes, every 80-160 m, not only under the joints: no slope is one smooth skirt
@@ -176,6 +217,14 @@ def build_one(site, land, rng_seed, lift=0.0):
     vary = loop_noise(rng, s, perim, perim / 7, octaves=2)
     vary2 = loop_noise(rng, s, perim, perim / 4, octaves=2)
     vary3 = loop_noise(rng, s, perim, max(perim / 18, 60), octaves=2)   # the cliff's foot up and down between buttresses
+    # each band its own height round the rim, its ledges standing out more or less, alcoves under them
+    bandv = [loop_noise(rng, s, perim, max(perim / 9, 70), octaves=3, gain=.55) for _ in range(3)]
+    ledge = [1 + .9 * loop_noise(rng, s, perim, max(perim / 14, 50), octaves=2) for _ in range(3)]
+    alcove = [np.clip(loop_noise(rng, s, perim, 70.0, octaves=2, gain=.5) - .25, 0, 1) / .75 for _ in range(3)]
+    # blocks at the cliff foot: plateaus of a few metres, quantized noise
+    blk = loop_noise(rng, s, perim, 16.0, octaves=2, gain=.7)
+    blk = np.round(blk * 3.0) / 3.0
+    blk2 = np.round(loop_noise(rng, s, perim, 26.0, octaves=2, gain=.6) * 2.5) / 2.5
     cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
 
     def to_xz(u, v):
@@ -189,8 +238,16 @@ def build_one(site, land, rng_seed, lift=0.0):
     Hb = float(np.percentile(under, 30)) + lift
     inside_max = float(land.at(ix, iz).max())
     dip_dir = rng.uniform(0, 2 * math.pi)
-    dip = math.tan(math.radians(rng.uniform(.4, 1.3)))
-    swell = [(rng.uniform(0, 2 * math.pi), rng.uniform(250, 700), rng.uniform(.6, 1.6)) for _ in range(4)]
+    dip = math.tan(math.radians(rng.uniform(.7, 1.8)))
+    swell = [(rng.uniform(0, 2 * math.pi), rng.uniform(200, 600), rng.uniform(1.5, 3.5)) for _ in range(4)]
+    swell += [(rng.uniform(0, 2 * math.pi), rng.uniform(45, 110), rng.uniform(.5, 1.4)) for _ in range(5)]
+
+    def saddle(x, z):
+        u = (x - cx) * cy + (z - cz) * sy
+        out = np.zeros_like(np.asarray(u, np.float64))
+        for u0, wid, dep in saddles:
+            out = out + dep * np.exp(-((u - u0) / wid) ** 2)
+        return out
 
     def top_height(x, z):
         u = (x - cx) * cy + (z - cz) * sy
@@ -202,9 +259,9 @@ def build_one(site, land, rng_seed, lift=0.0):
 
     rows = []   # (d offset array (m out from the rim along the normal), height array, colour (N,4), hn array)
     # the top: rings toward the spine, the innermost a thin convex capsule closed by a fan
-    for f in (.18, .45, .72, .9):
+    for f in (.12, .26, .40, .54, .66, .77, .86, .93):
         rows.append(('top', -(1 - f) * w, None))
-    for d in (-12.0, -3.0, 0.0):
+    for d in (-12.0, -5.0, -2.0, 0.0):
         rows.append(('top', np.full(N, d), None))
     # down the profile
     segs = PROFILES[kind]
@@ -212,8 +269,9 @@ def build_one(site, land, rng_seed, lift=0.0):
     h_rel = np.zeros(N)                # metres down from the top so far
     prof = []                          # (d, depth below the top, segment kind, index within)
     first_cliff = True
+    ncl = 0
     for what, share, s_top, s_bot, nrows in segs:
-        H = share * Ht * (1 + (.22 if kind in ('butte', 'spire') else .12) * vary + (.16 * vary3 if what == 'cliff' else 0))
+        H = share * Ht * (1 + (.22 if kind in ('butte', 'spire') else .12) * vary + (.16 * vary3 + .26 * bandv[ncl % 3] if what == 'cliff' else 0))
         if what == 'cliff':
             # its top ring twice: the rim's ring is the top's, this one the cliff's (a hard edge, no rounded shading down the cap)
             prof.append((out_d.copy(), h_rel.copy(), 'cliff', first_cliff))
@@ -222,13 +280,17 @@ def build_one(site, land, rng_seed, lift=0.0):
                     continue
                 batter = 1 / math.tan(math.radians(s_top))
                 hh = h_rel + f * H
-                dd = out_d + f * H * batter + extra * (H / 80) ** .5
+                ex = extra * ledge[ncl % 3] * (H / 80) ** .5
+                if .45 < f < .9:
+                    ex = ex - alcove[ncl % 3] * (4.0 + .03 * H)      # an alcove under the ledge above: it overhangs
+                dd = out_d + f * H * batter + ex
                 prof.append((dd.copy(), hh.copy(), 'cliff', first_cliff))
             # the same ring again at its foot (and at its top, below a talus): the crease keeps a hard edge in the normals
             prof.append((prof[-1][0], prof[-1][1], 'talus', 0.0))
-            out_d = out_d + H / math.tan(math.radians(s_top)) + CLIFF_ROWS[-1][1] * (H / 80) ** .5
+            out_d = out_d + H / math.tan(math.radians(s_top)) + CLIFF_ROWS[-1][1] * ledge[ncl % 3] * (H / 80) ** .5
             h_rel = h_rel + H
             first_cliff = False
+            ncl += 1
         else:
             # slopes a few degrees steeper or gentler round the rim, a chute under every joint
             hh0, xx0 = talus_rows(1.0, s_top, s_bot, nrows)
@@ -240,7 +302,11 @@ def build_one(site, land, rng_seed, lift=0.0):
                 cut = (chute * 12.0 - (1 - lobe) * 4.0) * (1.0 if kind != 'spire' else .3) * math.sin(math.pi * min(t * 1.15, 1.0))
                 fan = lobe * (40.0 if kind != 'spire' else 10.0) * t ** 2
                 cut = cut + rill * H * .10 * math.sin(math.pi * min(t * 1.05, 1.0))
-                prof.append((dd + fan, hh + cut, 'talus', j / max(nrows - 1, 1)))
+                # fallen blocks: coarse plateaus near the foot of the cliff above, more under a broken rim
+                near = math.exp(-j / 2.2) if kind != 'spire' else .4 * math.exp(-j / 2.0)
+                bl = (blk * (3.0 + .02 * Ht) + blk2 * 2.5 + brk * 4.0) * near
+                dd = dd + (blk2 * 6.0 + brk * 10.0) * near
+                prof.append((dd + fan, hh + cut - bl, 'talus', j / max(nrows - 1, 1)))
             out_d = out_d + xx0[-1] * H * (1 + .18 * vary2) + lobe * (40.0 if kind != 'spire' else 10.0)
             h_rel = h_rel + H
     # the apron: on at a few degrees, then down under the range's surface
@@ -257,10 +323,20 @@ def build_one(site, land, rng_seed, lift=0.0):
     for what, dd, _ in rows:
         u, v = su + nu * (w + dd), sv + nv * (w + dd)
         x, z = to_xz(u, v)
-        P_rows.append((x, top_height(x, z), z))
+        y = top_height(x, z) - saddle(x, z)
+        if dd[0] > -6:
+            y = y - brk * brk_drop * (1.0 if dd[0] > -3 else .4)
+        P_rows.append((x, y, z))
         c = np.zeros((N, 4))
         c[:, 0] = .35 if dd[0] < -1 else .9
         c[:, 1] = 1
+        if dd[0] < -1:
+            # scrub and thin soil over the cap in patches, rubble where the rim broke
+            patch = np.clip(loop_noise(rng, s, perim, 60.0, octaves=2) * 1.6, 0, 1)
+            c[:, 0] = .12 + .2 * (1 - patch)
+            c[:, 3] = .55 * patch
+        else:
+            c[:, 2] = .7 * brk
         C_rows.append(c)
         H_rows.append(np.ones(N))
     for dd, hh, what, idx in prof:
@@ -272,13 +348,13 @@ def build_one(site, land, rng_seed, lift=0.0):
             c[:, 3] = 1
             hn = np.zeros(N)
         else:
-            y = top_height(x, z) - hh
+            y = top_height(x, z) - hh - saddle(x, z) * np.clip(1.15 - hh / Ht, 0, 1) - brk * brk_drop * np.clip(1 - hh / 12.0, 0, 1)
             if what == 'apron':
                 g = land.at(x, z) - APRON_SINK
                 k = idx ** 1.5
                 y = np.where(y > g, y * (1 - k) + g * k, y)    # down to the land, never up to a hill: under it is under it
                 c[:, 3] = .6 + .4 * idx
-                c[:, 2] = .3 * (1 - idx)
+                c[:, 2] = np.clip(.3 + .5 * lobe + .3 * blk2, 0, 1) * (1 - idx)
             elif what == 'cliff':
                 c[:, 0] = 1
                 c[:, 1] = (hh < CAP_M[cap]).astype(float) if idx else 0
@@ -309,9 +385,11 @@ def build_one(site, land, rng_seed, lift=0.0):
     centre = K * N
     fan = np.stack([np.full(N, centre), idx[0], np.roll(idx[0], -1)], 1)
     tris = np.concatenate([fan, tris])
-    # anticlockwise seen from above / outside (glTF, y up): the top's first triangle must face up
-    p0, p1, p2 = pos[tris[0, 0]], pos[tris[0, 1]], pos[tris[0, 2]]
-    if np.cross(p1 - p0, p2 - p0)[1] < 0:
+    # anticlockwise seen from above / outside (glTF, y up): the top as a whole must face up (a vote by area over the top's
+    # triangles; one fan triangle is not enough when a canyon pinches the innermost ring)
+    top = hn[tris].min(1) >= .999
+    tp = pos[tris[top]]
+    if np.cross(tp[:, 1] - tp[:, 0], tp[:, 2] - tp[:, 0])[:, 1].sum() < 0:
         tris = tris[:, ::-1]
     info = {'name': name, 'kind': kind, 'centre': [cx, cz], 'yaw': yaw, 'rim_half_length': A, 'rim_half_width': B, 'top_m': Ht, 'cap': cap,
             'foot_m': round(Hb, 1), 'top_at_m': round(Hb + Ht, 1), 'land_highest_inside_rim_m': round(inside_max, 1),

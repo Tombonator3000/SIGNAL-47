@@ -120,7 +120,7 @@ def build_material(mat, out):
     cliff_f = {k: sample(mat, cliff, uv_far[k], -2200, 300 + i * 100) for i, k in enumerate(sides)}
     bas_z = sample(mat, basalt, uv_near['z'], -2200, 600)
     # desert varnish: streaks down the faces, long and thin (the noise stretched 25 times down the cliff), seen from either side
-    streak = custom(mat, 'float2 a = float2(World.y * 0.01 / 41.0, World.z * 0.01 / 520.0); float2 b = float2(World.x * 0.01 / 37.0, World.z * 0.01 / 520.0); return float2(0,0) + (abs(N.x) > abs(N.y) ? a : b);',
+    streak = custom(mat, 'float w = sin(World.z * 0.01 / 23.0 + World.x * 0.01 / 61.0) * 0.35 + sin(World.y * 0.01 / 97.0) * 0.5; float2 a = float2(World.y * 0.01 / 41.0 + w, World.z * 0.01 / 520.0); float2 b = float2(World.x * 0.01 / 37.0 + w, World.z * 0.01 / 520.0); return float2(0,0) + (abs(N.x) > abs(N.y) ? a : b);',
                     dict(World=wp, N=vnorm), F2, -2500, 760)
     varnish = sample(mat, noise, streak, -2200, 760, gray_linear)
     beds_uv = custom(mat, 'float h = (World.z - Obj.z) * 0.01; return float2(h / %f + UV1.y * 0.37, 0.5);' % BED_SECTION_M, dict(World=wp, Obj=obj, UV1=uv1), F2, -2500, 280)

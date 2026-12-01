@@ -6,11 +6,11 @@ class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
 // MESAS-20261201 (Tom 1 Dec: «i alle fall få inn noen mesaer, og ikke bare runde fjellhauger»; his pictures were RealBiomes' Desert
-// Cliffs, which we do not buy). Four mesas, two buttes and a spire round Freeform's land, 4 to 11 km out, where they stand clear of the
+// Cliffs, which we do not buy). Five mesas, a butte and a spire round Freeform's land, 4 to 11 km out, where they stand clear of the
 // near hills from SARO, the highway and Caliche: basalt-capped to the north and west of the road, pale sandstone over red beds to the
 // south and west. One Nanite mesh (SM_S47_Mesas, Tools/mesas/build_mesas.py, all of it made there) in the range's own frame, on the
 // range's parent with the range's transform, its material (M_S47_Mesa, Tools/mesas/import_mesas.py) taking the range's haze, tint and
-// shrubs from the range's MID, so the apron is the same land as the range round it. Every part of it stands at least 0.8 km outside
+// shrubs from the range's MID, so the apron is the same land as the range round it. Every part of it stands at least 0.9 km outside
 // the open land's rim (S47OpenLand), so nothing of it is walked or driven to and it needs neither collision nor a height table.
 // No shadow (a kilometre's mesa would shade the plain), no ray tracing, no distance field, as the range.
 // s47.look.Mesas 1 (default) shows them with the range; 0, or -S47MesasOff on the command line, is exactly as before (nothing made).

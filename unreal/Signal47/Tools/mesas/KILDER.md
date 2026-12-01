@@ -13,8 +13,8 @@ Tom 1. desember 2026: «i alle fall få inn noen mesaer, og ikke bare runde fjel
 
 ## Hva som er laget og hva som er målt
 - **Laget:** alt ved mesaene: plassering, plan, profil, skrenter, ur, sprekker, lag og farger.
-- **Valgt mellom Toms bilder og landet:** basaltkappede mesaer nord og vest for veien (som rundt Socorro: La Jencia, Sevilleta), lys sandstein over røde lag (Abo-lignende) i sør og vest, nærmere Toms Desert Cliffs, men tørrere og blekere. Høyden (230-300 m over foten) er større enn de fleste ekte mesaene her, for å stå over de nære åsene fra øyehøyde, slik fjellene i `SM_FF_Range` også er forsterket (2,2 x).
-- **Målt i denne fila (`build_mesas.py`):** at ingen del over landet kommer nærmere åpent lands kant (S47OpenLand) enn 0,8 km, at ingen ås i fjellmeshen stikker opp gjennom kappens skrent (mesaen heves da som helhet), og vinkelen fra toppen over horisonten fra SARO, motorveien og Caliche (`mesas.json`).
+- **Valgt mellom Toms bilder og landet:** basaltkappede mesaer nord og vest for veien (som rundt Socorro: La Jencia, Sevilleta), lys sandstein over røde lag (Abo-lignende) i sør og vest, nærmere Toms Desert Cliffs, men tørrere og blekere. Høyden (230-320 m over foten) er større enn de fleste ekte mesaene her, for å stå over de nære åsene fra øyehøyde, slik fjellene i `SM_FF_Range` også er forsterket (2,2 x).
+- **Målt i denne fila (`build_mesas.py`):** at ingen del over landet kommer nærmere åpent lands kant (S47OpenLand) enn 0,9 km, at ingen ås i fjellmeshen stikker opp gjennom kappens skrent (mesaen heves da som helhet), og vinkelen fra toppen over horisonten fra SARO, motorveien og Caliche (`mesas.json`).
 
 ## Filer
 | Fil | Innhold |

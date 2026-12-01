@@ -17,7 +17,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Mesas, Log, All);
 namespace S47MesasLocal
 {
 	TAutoConsoleVariable<int32> CvMesas(TEXT("s47.look.Mesas"), 1,
-		TEXT("MESAS-20261201 (Tom 1 Dec: mesas, not only round hills): 1 four mesas, two buttes and a spire 4-11 km out round Freeform's land (SM_S47_Mesas, Tools/mesas), with the range; 0 as before. At once, either way."),
+		TEXT("MESAS-20261201 (Tom 1 Dec: mesas, not only round hills): 1 five mesas, a butte and a spire 4-11 km out round Freeform's land (SM_S47_Mesas, Tools/mesas), with the range; 0 as before. At once, either way."),
 		ECVF_Default);
 	const TCHAR* const MeshPath = TEXT("/Game/Mesas/SM_S47_Mesas.SM_S47_Mesas");
 	const TCHAR* const MaterialPath = TEXT("/Game/Mesas/M_S47_Mesa.M_S47_Mesa");
