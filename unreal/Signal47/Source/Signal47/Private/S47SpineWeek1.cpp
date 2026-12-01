@@ -109,6 +109,28 @@ namespace S47SpineRows
    TEXT("DEAD COW / Out by %s. Look at her before dawn."),
    TEXT("A slip by the phone, in a hard square hand: \"The cow out by %s lay there all night and nobody went out to her. Coyotes have been at her since. D.\""),
    TEXT("Coyotes have been at her in the night. She is torn open and dragged a yard from where she lay, and the ring of flat grass is trampled out. Nothing left here worth writing down."),false},
+  // TOM-1127-22 (1 Dec, slice 2 rest): nights 10, 14, 19 and 21, each an existing NIGHT31-PLACES happening or dogs_hush at its place,
+  // waiting there for the player (it starts only when they come within its band), in the story's direction for the night:
+  // 10, the knocking down in the old mine under the west mesa (the hole in the mesa; the player out on foot after midnight, where the
+  //   Pale One's own figure_near may find them, never forced by the row); 14, the lamp in the line shack's window (the shack on the
+  //   horizon the story's night 14 sends the player to); 19, the dogs at the Alderete place going quiet all at once (the first of the
+  //   night's signs); 21, the bay door at the gas station going up with nobody there (the post the attendant was taken from).
+  {10,TEXT("n10_mine"),TEXT("mine_knock"),24.25,27.5,TEXT("mine"),TEXT("knocking"),
+   TEXT("OLD MINE / After midnight, go out on foot toward the old mine on the west side and listen."),
+   TEXT("A slip by the phone, in a hard square hand: \"Something was knocking down in %s most of the night, three at a time. Nobody from here went out to listen. D.\""),
+   nullptr,false},
+  {14,TEXT("n14_shack"),TEXT("shack_lamp"),21.,26.,TEXT("shack"),TEXT("lamp"),
+   TEXT("LINE SHACK / After 21:00, drive out toward the line shack and watch its window."),
+   TEXT("A slip by the phone, in a hard square hand: \"There was a lamp lit in the window at %s last night, and nobody lives out there. Nobody from here went to look. D.\""),
+   nullptr,false},
+  {19,TEXT("n19_dogs"),TEXT("dogs_hush"),22.,25.5,TEXT("farm"),TEXT("dogs"),
+   TEXT("ALDERETE PLACE / After 22:00, stand out by the Alderete place on foot and listen to the dogs."),
+   TEXT("A slip by the phone, in a hard square hand: \"The dogs at %s barked all at once last night and then went dead quiet. Nobody from here was out to hear it. D.\""),
+   nullptr,false},
+  {21,TEXT("n21_bay_door"),TEXT("bay_door"),21.,26.,TEXT("gas"),TEXT("bay door"),
+   TEXT("CALICHE GAS / After 21:00, walk past the gas station on foot."),
+   TEXT("A slip by the phone, in a hard square hand: \"The roll-up door on the service bay at %s went up in the night with no light on in the bay. Nobody from here walked by to see it. D.\""),
+   nullptr,false},
   {22,TEXT("n22_room6"),TEXT("room6_tv"),23.,28.,TEXT("motel"),TEXT("room 6"),
    TEXT("SIERRA MOTOR COURT / After 23:00, look at room 6 from the road."),
    TEXT("A slip by the phone, in a hard square hand: \"Room 6 at the Sierra had its set on till four with the curtains open. Nobody drove by to look. D.\""),
@@ -126,6 +148,16 @@ const S47SpineWeek1::FRow* S47SpineWeek1::Scheduled(int32 Night,int32 BigNight,b
  if(!R)return nullptr;
  if(R->bWeek1b)return bWeek1b&&BigNight==3&&Night==2?R:nullptr;
  return bWeeks24?R:nullptr;
+}
+bool S47SpineWeek1::BigHolds(int32 Night,int32 PlannedBig,int32 CameOn)
+{
+ return Night>0&&(Night==PlannedBig||Night==CameOn);
+}
+bool S47SpineWeek1::HeldForOthers(const FHeldBy& H){return H.bScenario||H.bBig||H.bMission||H.bCase||H.bOtherOn;}
+bool S47SpineWeek1::MissionTakes(const FRow& R,const TArray<FString>& MissionPlaces){return R.Place&&*R.Place&&MissionPlaces.Contains(FString(R.Place));}
+bool S47SpineWeek1::OpenNow(const FRow& R,double NightHour,bool bStarted,const FHeldBy& H)
+{
+ return !bStarted&&NightHour>=R.From&&NightHour<R.Until&&!HeldForOthers(H);
 }
 bool S47SpineWeek1::FromDayWaived(bool bWeeks24,const FString& Id,int32 Night)
 {
@@ -193,7 +225,17 @@ S47SpineWeek1::FLead S47SpineWeek1::Lead(int32 Night,int32 BigNight)
   L={TEXT("n06_landing"),TEXT("SARO YARD row from 23:00"),TEXT("the ring left at the windmill")};break;
  case 7:
   L={TEXT("n07_road_glimpse"),TEXT("HIGHWAY row after 00:15"),TEXT("the prints at the turnoff")};break;
- // ---- slice 2 (s47.spine.Weeks24); 10, 14, 19, 21 and 25 are not rows yet
+ // ---- slice 2 (s47.spine.Weeks24). 25 is no row: it is the big night's round 3 (BigFixedNight(3)), and the field logger has no
+ //      happening of its own to wait at a place (the player sets it at SARO's posts; its tape is read against a job's original
+ //      already, FS47FieldLogger::ChooseOriginal). Nights 9, 11, 12, 15, 17, 18, 20, 23, 24 and 26 to 30: their scenes are new.
+ case 10:
+  L={TEXT("n10_mine"),TEXT("OLD MINE row from 18:00: on foot toward the old mine after midnight; it knocks only when the player comes within earshot"),TEXT("not heard by 03:30: knocking, missed on the map; a slip the next morning")};break;
+ case 14:
+  L={TEXT("n14_shack"),TEXT("LINE SHACK row from 18:00: watch the shack's window after 21:00; the lamp is lit only with the shack in front of the player"),TEXT("not seen by 02:00: lamp, missed on the map; a slip the next morning")};break;
+ case 19:
+  L={TEXT("n19_dogs"),TEXT("ALDERETE PLACE row from 18:00: out by the farm on foot after 22:00; the dogs go quiet when the player is there to hear it"),TEXT("not heard by 01:30: dogs, missed on the map; a slip the next morning")};break;
+ case 21:
+  L={TEXT("n21_bay_door"),TEXT("CALICHE GAS row from 18:00: past the gas station on foot after 21:00; the bay door goes up when the player is within earshot"),TEXT("not heard by 02:00: bay door, missed on the map; a slip the next morning")};break;
  case 8:
   L={TEXT("n08_carcass"),TEXT("DEAD COW row once she is down (from 20:30), her place on the map as cow"),TEXT("not looked at by dawn: cow, missed on the map, a slip the next morning, coyotes at her when the player goes after all")};break;
  case 16:
@@ -266,26 +308,55 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
  // The spine's own rows: every listed night has its lead, its pointer and its miss.
  {
   bool bRows=true;
-  for(const int32 N:{2,8,22})
+  for(const int32 N:{2,8,10,14,19,21,22})
   {
    const FRow* R=RowOf(N);
    bRows&=R&&R->Night==N&&R->Lead&&*R->Lead&&R->Happening&&*R->Happening&&R->Row&&*R->Row&&R->Slip&&*R->Slip&&R->Pin&&*R->Pin&&R->From>=19.&&R->From<R->Until&&R->Until<=30.;
   }
-  Check(bRows&&RowOf(6)==nullptr&&RowOf(7)==nullptr&&RowOf(9)==nullptr,TEXT("rows on nights 2, 8 and 22, each with its happening, hours in the night, a written row, a pin and a slip; 6 and 7 stay the happenings' own"));
+  Check(bRows&&RowOf(6)==nullptr&&RowOf(7)==nullptr&&RowOf(9)==nullptr&&RowOf(16)==nullptr&&RowOf(25)==nullptr,
+   TEXT("rows on nights 2, 8, 10, 14, 19, 21 and 22, each with its happening, hours in the night, a written row, a pin and a slip; 6 and 7 stay the happenings' own, 16 the sabotage's, 25 the big night's"));
   bool bLeads=true;
-  for(const int32 N:{8,16,22}){const FLead L=Lead(N,2);bLeads&=L.Id&&L.Pointer&&L.Miss&&*L.Id&&*L.Pointer&&*L.Miss;}
+  for(const int32 N:{8,10,14,16,19,21,22}){const FLead L=Lead(N,2);bLeads&=L.Id&&L.Pointer&&L.Miss&&*L.Id&&*L.Pointer&&*L.Miss;}
   {const FLead L=Lead(2,3);bLeads&=L.Id&&FCString::Strcmp(L.Id,TEXT("n02_windmill"))==0&&L.Pointer&&*L.Pointer&&L.Miss&&*L.Miss;}
-  for(const int32 N:{8,22})bLeads&=FCString::Strcmp(Lead(N,2).Id,RowOf(N)->Lead)==0;
-  Check(bLeads,TEXT("nights 2 (with the big night on 3), 8, 16 and 22 have a lead with a pointer and a miss consequence"));
+  for(const int32 N:{8,10,14,19,21,22})bLeads&=FCString::Strcmp(Lead(N,2).Id,RowOf(N)->Lead)==0;
+  Check(bLeads,TEXT("nights 2 (with the big night on 3), 8, 10, 14, 16, 19, 21 and 22 have a lead with a pointer and a miss consequence"));
   Check(Scheduled(2,3,true,true)==RowOf(2)&&Scheduled(2,2,true,true)==nullptr&&Scheduled(2,0,true,true)==nullptr&&Scheduled(2,3,false,true)==nullptr
    &&Scheduled(8,2,false,true)==RowOf(8)&&Scheduled(8,2,true,false)==nullptr&&Scheduled(22,3,false,true)==RowOf(22)&&Scheduled(22,3,true,false)==nullptr&&Scheduled(6,2,true,true)==nullptr,
    TEXT("night 2's row only with the big night planned on 3 and Week1b; 8 and 22 only with Weeks24; switched off, as before"));
+  // Slice 2's rest (10, 14, 19, 21): Weeks24 only, each at its place in the catalogue's words, its hours inside the happening's own
+  // (director.json: mine_knock 00:00 to 03:45, shack_lamp 20:30 to 02:00, dogs_hush the night, bay_door 21:00 to 03:00), the dogs
+  // not before 22:00 (the story's hour), and never on a big night's night.
+  {
+   bool bRest=true;
+   for(const int32 N:{10,14,19,21})bRest&=Scheduled(N,2,false,true)==RowOf(N)&&Scheduled(N,3,true,false)==nullptr&&RowOf(N)->Place!=nullptr&&!RowOf(N)->bWeek1b;
+   bRest&=FCString::Strcmp(RowOf(10)->Happening,TEXT("mine_knock"))==0&&RowOf(10)->From>=24.&&RowOf(10)->Until<=27.75
+    &&FCString::Strcmp(RowOf(14)->Happening,TEXT("shack_lamp"))==0&&RowOf(14)->From>=20.5&&RowOf(14)->Until<=26.
+    &&FCString::Strcmp(RowOf(19)->Happening,TEXT("dogs_hush"))==0&&RowOf(19)->From>=22.&&FCString::Strcmp(RowOf(19)->Place,TEXT("farm"))==0
+    &&FCString::Strcmp(RowOf(21)->Happening,TEXT("bay_door"))==0&&RowOf(21)->From>=21.&&RowOf(21)->Until<=27.&&FCString::Strcmp(RowOf(21)->Place,TEXT("gas"))==0;
+   Check(bRest,TEXT("nights 10, 14, 19 and 21: the old mine, the line shack, the Alderete dogs and the gas station's bay door, Weeks24 only, inside their own hours"));
+   Check(BigHolds(13,13,0)&&BigHolds(14,14,0)&&BigHolds(19,25,19)&&!BigHolds(14,16,13)&&!BigHolds(19,25,16)&&!BigHolds(0,0,0)&&!BigHolds(10,13,0),
+    TEXT("a row gives way to a big night planned for its night or come on it (the old windows' 14 or 19), and to nothing else"));
+   Check(SlipText(*RowOf(10),TEXT("the old mine on the west side")).Contains(TEXT("down in the old mine on the west side"))&&SlipText(*RowOf(14),TEXT("the line shack")).Contains(TEXT("window at the line shack"))
+    &&SlipText(*RowOf(19),TEXT("the Alderete place")).Contains(TEXT("dogs at the Alderete place"))&&SlipText(*RowOf(21),TEXT("the gas station")).Contains(TEXT("bay at the gas station"))
+    &&!RowText(*RowOf(10),FString()).Contains(TEXT("%"))&&!RowText(*RowOf(21),FString()).Contains(TEXT("%")),TEXT("their slips name the place; their rows need no name"));
+  }
+  // Review (1 Dec): never missed for what the player could not help.
+  {
+   const FRow& Mine=*RowOf(10);
+   FHeldBy Free;
+   bool bHeld=true;
+   for(int32 K=0;K<5;++K){FHeldBy H;(K==0?H.bScenario:K==1?H.bBig:K==2?H.bMission:K==3?H.bCase:H.bOtherOn)=true;bHeld&=HeldForOthers(H)&&!OpenNow(Mine,25.,false,H);}
+   Check(bHeld&&!HeldForOthers(Free)&&OpenNow(Mine,25.,false,Free)&&!OpenNow(Mine,25.,true,Free)&&!OpenNow(Mine,24.,false,Free)&&!OpenNow(Mine,27.5,false,Free)&&OpenNow(*RowOf(8),21.,false,Free),
+    TEXT("a row counts as open only in its hours, not begun, with nothing but the player's absence keeping it back (a scenario, the big night, the mission, the week's case, another happening hold it)"));
+   Check(MissionTakes(Mine,{TEXT("mine")})&&!MissionTakes(Mine,{TEXT("shack"),TEXT("farm")})&&!MissionTakes(Mine,{})&&!MissionTakes(*RowOf(8),{TEXT("cow")})&&MissionTakes(*RowOf(22),{TEXT("motel")}),
+    TEXT("the night's mission at a row's place takes the night from the row; the cow has no place of her own to take"));
+  }
   // Tom's rules: no near contact before night 5 (none of these is near contact at all), never on a week's case or big night's night.
   bool bSafe=true;
   for(const FRow& R:S47SpineRows::Rows)
   {
    bSafe&=!FS47Rhythm::IsNearContact(FName(R.Happening));
-   for(const int32 Busy:{5,12,13,18,25,26})bSafe&=R.Night!=Busy;
+   for(const int32 Busy:{5,12,13,16,17,18,25,26})bSafe&=R.Night!=Busy;
   }
   Check(bSafe&&!FS47Rhythm::IsNearContact(FName(TEXT("carcass")))&&FS47Rhythm::IsNearContact(FName(TEXT("field_visit"))),
    TEXT("no row is near contact (none before night 5 or 22:00), and none falls on a week's case or a big night"));
