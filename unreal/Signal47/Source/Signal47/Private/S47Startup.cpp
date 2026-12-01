@@ -153,8 +153,11 @@ namespace
 						SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)
 					[
 						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, 22))
-						[ SNew(SS47Osd).Text(S47Theme::GameTitle()).Px(48) ] // (TOM-0112-20261201: SIGNAL / 47: SARO, s47.ui.TitleSaro)
+						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, S47Theme::TitleSub().IsEmpty() ? 22.f : 6.f))
+						[ SNew(SS47Osd).Text(FString(TEXT("SIGNAL / 47"))).Px(48) ]
+						// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a smaller line of its own under the title, never one long line
+						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 0, 0, 16))
+						[ SNew(SS47Osd).Visibility(S47Theme::TitleSub().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible).Text(S47Theme::TitleSub()).Px(28) ]
 						+ SVerticalBox::Slot().AutoHeight()
 						[ SNew(STextBlock).Text(FText::FromString(TEXT("SARO  /  SYSTEM INITIALIZATION"))).Font(S47Theme::Term(22, 1)).ColorAndOpacity(S47Theme::Amber()) ]
 						+ SVerticalBox::Slot().AutoHeight().Padding(S47Theme::Pad(0, 16, 0, 0))

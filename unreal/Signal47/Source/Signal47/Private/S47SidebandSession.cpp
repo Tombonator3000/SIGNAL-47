@@ -390,6 +390,7 @@ void FS47Sideband::Step(double Dt)
 	if (bInvasionOff != bInvasionWas)
 	{
 		bInvasionWas = bInvasionOff;
+		if (bInvasionOff) { bOwnsGround = false; GroundWant = 0; bGroundFrame = false; } // (the ground is FS47EncounterSound's again from this frame)
 		UE_LOG(LogS47SidebandSession, Display, TEXT("S47: SIDEBAND %s (s47.music.SidebandInvasion %d)"), bInvasionOff ? TEXT("stands aside for INVASION: the bands and the bed fade out") : TEXT("back after INVASION"), CVarS47SidebandInvasion.GetValueOnAnyThread());
 	}
 	const S47Sideband::FDrive D = Read();

@@ -586,11 +586,11 @@ float FS47RhythmData::HorrorPresenceWith(bool bOn,const FS47RhythmWeek& R,float 
 bool FS47RhythmData::PresenceLift() const{return HorrorPresence<0?HorrorPresenceOn():HorrorPresence>0;}
 bool FS47RhythmData::PresenceAway(const FS47RhythmEvent& E)
 {
- // TOM-0112-20261201: SARO, a roof or what needs one is never away; a row held to another place, or one that needs the player at the
- // wheel or out on foot, is. Anything else (no place, no need) is taken as SARO's, so that nothing SARO's window can have is lifted.
+ // TOM-0112-20261201: SARO, a roof or what needs one is never away; a row held to other places than SARO, or one that needs the player
+ // at the wheel or past the fence, is. Anything else (no place, or only outdoors / on foot, which SARO's yard can be) is SARO's.
  if(E.Areas.Contains(FString(TEXT("saro")))||E.System==TEXT("indoor")||E.Needs.Contains(FName(TEXT("indoors"))))return false;
  if(E.Areas.Num()>0)return true;
- for(const TCHAR* Need:{TEXT("driving"),TEXT("outdoors"),TEXT("on_foot"),TEXT("past_fence")})if(E.Needs.Contains(FName(Need)))return true;
+ for(const TCHAR* Need:{TEXT("driving"),TEXT("past_fence")})if(E.Needs.Contains(FName(Need)))return true;
  return false;
 }
 FS47RhythmWeek FS47RhythmData::Week(int32 Day) const{return WeekWith(Day,PresenceLift());}
@@ -1115,11 +1115,11 @@ bool FS47Rhythm::SelfTest(TArray<FString>& Lines)
     }
    }
    bool bTmSaro=true;
-   for(const TCHAR* TmId:{TEXT("observer"),TEXT("close_pass"),TEXT("array_presence"),TEXT("peek"),TEXT("eyes_window"),TEXT("big_night"),TEXT("horizon_figure"),TEXT("dish_lights")})
+   for(const TCHAR* TmId:{TEXT("observer"),TEXT("close_pass"),TEXT("array_presence"),TEXT("peek"),TEXT("eyes_window"),TEXT("big_night"),TEXT("horizon_figure"),TEXT("dish_lights"),TEXT("beam_figure")})
    {const FS47RhythmEvent* TmE=D.Find(FName(TmId));bTmSaro&=TmE&&!FS47RhythmData::PresenceAway(*TmE);}
    const FS47RhythmEvent* TmFeeder=D.Find(TEXT("feeder_presence"));const FS47RhythmEvent* TmHighway=D.Find(TEXT("highway_ufo"));
    Check(bTmKept&&bTmLifted&&bTmSaro&&TmFeeder&&TmHighway&&FS47RhythmData::PresenceAway(*TmFeeder)&&FS47RhythmData::PresenceAway(*TmHighway),
-    FString::Printf(TEXT("TOM-0112 Presence: the lift only away from SARO (%s); SARO's figure, close pass, array cabinet, peek, window and big night at the file's worth every night (switch %d)"),*TmAway,FS47RhythmData::HorrorPresenceOn()?1:0));
+    FString::Printf(TEXT("TOM-0112 Presence: the lift only away from SARO (%s); SARO's figure, close pass, array cabinet, peek, window, big night and the beam's figure (outdoors, no place) at the file's worth every night (switch %d)"),*TmAway,FS47RhythmData::HorrorPresenceOn()?1:0));
   }
   FS47Rhythm C(nullptr);FString W;Parse(S47RhythmDefaultJson,C.Rules,W);WidenRhythm(C.Rules);
   {
