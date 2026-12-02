@@ -98,7 +98,7 @@ FString S47DreadPrinter::TagOf(FName Beat)
 		{ FName(TEXT("WrongCall")), TEXT("PHONE LINE 1") }, { FName(TEXT("GapTape")), TEXT("REEL DECK") }, { FName(TEXT("ArrayFaces")), TEXT("ARRAY AZ") },
 		{ FName(TEXT("QuietGap")), TEXT("STATION CLOCK") }, { FName(TEXT("NightOperator")), TEXT("CONSOLE 1") }, { FName(TEXT("LightsFail")), TEXT("LINE POWER") },
 		{ FName(TEXT("EmptyChair")), TEXT("FRAME +1") }, { FName(TEXT("WalkieEcho")), TEXT("WALKIE CH 4") }, { FName(TEXT("TruckPulse")), TEXT("VEHICLE 2") },
-		{ FName(TEXT("FalseRelief")), TEXT("AMBIENT LOOP") }, { FName(TEXT("AheadNote")), TEXT("NOTEBOOK") }, { FName(TEXT("NearGap")), TEXT("OPS CLOCK") },
+		{ FName(TEXT("FalseRelief")), TEXT("AMBIENT LOOP") }, { FName(TEXT("AheadNote")), TEXT("NOTEBOOK") }, { FName(TEXT("NearGap")), TEXT("OPS CLOCK") }, { FName(TEXT("LampsDie")), TEXT("YARD LIGHTING") },
 	};
 	const TCHAR* const* W = Words.Find(Beat);
 	return W ? FString(*W) : FString(TEXT("UNLOGGED"));
