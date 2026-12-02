@@ -41,7 +41,7 @@ namespace S47EyeGlint::Detail
  // forward in the component (the Tripo skins' root bone carries the file's unit, scale 100, and every bone under it with it: a
  // unit vector of the bone's frame is a metre, and the drift of 9 November threw the dots up to 40 cm out of the head). A seed
  // shared by both eyes of one body, so that they drift and blink together.
- struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; FLinearColor Tint=FLinearColor::White; };
+ struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; FLinearColor Tint=FLinearColor::White; double SizeM=0; };
  // The dot's rest in the frame of Head (component space, any scale and turn) from the eye's offset in component centimetres.
  FRest MakeRest(const FTransform& Head,const FVector& FaceFwd,const FVector& Eye)
  {
@@ -228,6 +228,11 @@ void S47EyeGlint::SetTint(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Do
  for(const auto& Dot:Dots)if(FRest* R=Rests.Find(Dot))R->Tint=Tint;
 }
 
+void S47EyeGlint::SetSize(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots,double SizeM)
+{
+ for(const auto& Dot:Dots)if(FRest* R=Rests.Find(Dot))R->SizeM=FMath::Max(0.,SizeM);
+}
+
 void S47EyeGlint::Step(const FVector& PlayerEyeUE,double Daylight)
 {
  const FVector EyeUE=GlintViewerOverride.IsSet()?GlintViewerOverride.GetValue():PlayerEyeUE;
@@ -260,9 +265,13 @@ void S47EyeGlint::Step(const FVector& PlayerEyeUE,double Daylight)
   if(!bTestStill&&Metres<15.)D=Drift(R->Seed,T)*DriftCm*(1.-FMath::SmoothStep(10.,15.,Metres));
   const bool bSeen=R->bSeen&&S47StrangeSeenOn();
   const double K=bSeen?SeenSize:1.;
-  const FVector Place=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,D,SinkAt(Metres,K)));
+  // (MENU-TALL2-20261203: a fixed size stands out in front of the eye by its radius, its back where the smallest dot's is)
+  const bool bFixed=R->SizeM>0;
+  const double DotSize=bFixed?R->SizeM:SizeAt(Metres,K);
+  const double DotSink=bFixed?-(R->SizeM-MinSize)*50.:SinkAt(Metres,K);
+  const FVector Place=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,D,DotSink));
   if(!Place.Equals(G->GetRelativeLocation(),1e-5))G->SetRelativeLocation(Place);
-  G->SetWorldScale3D(FVector(SizeAt(Metres,K)));
+  G->SetWorldScale3D(FVector(DotSize));
   if(auto* Mat=Cast<UMaterialInstanceDynamic>(G->GetMaterial(0)))Mat->SetVectorParameterValue(TEXT("Emissive"),R->Tint*float(Glow*(bSeen?SeenGlow:1.)*Lit));
  }
 }

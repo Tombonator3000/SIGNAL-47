@@ -254,6 +254,7 @@ private:
 	double MenuTallYaw = 0, MenuTallSince = -1;
 	uint32 MenuTallSeed = 0;
 	bool bMenuTallPlaced = false, bMenuTallFailed = false, bMenuTallShown = false;
+	TWeakObjectPtr<class UPointLightComponent> MenuTallRim; // MENU-TALL2-20261203: its faint cold backlight (lighting channel 1: it alone)
 	void MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& AimMid, float FovV, const FVector& EyeNow, double T, int32 Cycle);
 	bool MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float FovV);
 	void MenuTallClear();
