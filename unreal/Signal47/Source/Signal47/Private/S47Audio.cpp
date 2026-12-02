@@ -81,15 +81,19 @@ void US47Audio::Unlock(bool bWithSynth, bool bDecode)
 		FS47AudioContext::FBatch Batch(*Ctx);
 		Master = Ctx->CreateGain(); Master->Gain.SetValue(Volume); Master->Connect(Ctx->Destination);
 		SfxBus = Ctx->CreateGain(); SfxBus->Connect(Master);
-		Music = Ctx->CreateGain(); Music->Gain.SetValue(MusicLevel); Music->Connect(Master);
-		Amb = Ctx->CreateGain(); Amb->Gain.SetValue(1); Amb->Connect(Master);
-		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(Master);
+		// SOUND-MOOD-20261203: the dead air's gates (unity until s47.audio.DeadAir pulls them) and the ambience's duck (s47.audio.DynMix)
+		AirAmb = Ctx->CreateGain(); AirAmb->Connect(Master);
+		AirSfx = Ctx->CreateGain(); AirSfx->Connect(SfxBus);
+		AmbDuck = Ctx->CreateGain(); AmbDuck->Connect(AirAmb);
+		Music = Ctx->CreateGain(); Music->Gain.SetValue(MusicLevel); Music->Connect(AirAmb);
+		Amb = Ctx->CreateGain(); Amb->Gain.SetValue(1); Amb->Connect(AmbDuck);
+		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(Master); // (speech and the receivers: never inside the dead air's gate)
 		OutdoorBus = Ctx->CreateGain(); OutdoorLp = Ctx->CreateBiquadFilter(); OutdoorLp->SetType(TEXT("lowpass")); OutdoorLp->Frequency.SetValue(20000);
-		OutdoorBus->Connect(OutdoorLp); OutdoorLp->Connect(SfxBus); // INDOOR-QUIET-20261120
+		OutdoorBus->Connect(OutdoorLp); OutdoorLp->Connect(AirSfx); // INDOOR-QUIET-20261120
 		ThunderIndoor = Ctx->CreateGain(); ThunderIndoor->Connect(Amb);
 		// SOUND-SPACE-20261202: the safety bed (room tone, hums) at unity until a deep hush takes it (SafetyHush)
 		SafeAmb = Ctx->CreateGain(); SafeAmb->Connect(Amb);
-		SafeSfx = Ctx->CreateGain(); SafeSfx->Connect(SfxBus);
+		SafeSfx = Ctx->CreateGain(); SafeSfx->Connect(AirSfx);
 		Noise = MakeNoise(false); Brown = MakeNoise(true);
 	}
 	if (bDecode) DecodeAll();
@@ -194,6 +198,7 @@ void US47Audio::Tick(float DeltaSeconds)
 	const FVector Eye = S47Three::ToThree(PC->PlayerCameraManager->GetCameraLocation());
 	Listener(Eye, S47Three::DirToUE(R.Vector()), S47Three::DirToUE(R.RotateVector(FVector::UpVector)));
 	StepTransferWalls(Eye);
+	StepObstruct(DeltaSeconds); // SOUND-MOOD-20261203 (s47.audio.Obstruct, s47.audio.DynMix)
 }
 
 // ---------- the prologue's names: Unreal positions, file names ----------
@@ -378,6 +383,7 @@ bool US47Audio::SelfTest(TArray<FString>& Out)
 	bAll &= FS47ReceiverSound::SelfTest(Out);
 	bAll &= FS47Ambience::SelfTest(Out);
 	bAll &= SpaceSelfTest(Out); // SOUND-SPACE-20261202
+	bAll &= MoodSelfTest(Out); // SOUND-MOOD-20261203
 	auto Check = [&](bool bOk, const FString& What)
 	{
 		bAll &= bOk;
