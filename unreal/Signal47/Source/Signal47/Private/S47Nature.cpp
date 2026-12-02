@@ -61,7 +61,7 @@ namespace S47NatureLocal
 		TEXT("NJunColor=.01,.011,.006;DuskNJunColor=.05,.04,.03;NPatch=.1;NLitSat=1;DuskNLitSat=.65;DuskNNearGate=.2;DuskSunLift=.45,.43,.48;")
 		TEXT("M:DuskSunLift=.42,.4,.45;FillFogK=46;M:FillFogK=44;NFillLit=.8,.75,.7;NFillShade=.6,.45,.4;M:NFillShade=.7,.52,.46;NCapK=.6;DuskNCapK=.2;")
 		TEXT("DayNShadeWarm=1.6,1.38,1.15;NShadeWarmK=.3;DayNShadeWarmK=.7;DaySunLift=1.3,1.24,1.14;R:DayNColSat=.3;DayTalusTint=.7,.64,.58;")
-		TEXT("YardGain=.85,.68,.68;StationGain=.62,.58,.6;YardDusk=.5;SaroOchre=.27;SaroTint=1,1.4,2.9;SaroDustK=.45;SaroDustOp=.3")
+		TEXT("YardGain=.85,.68,.68;StationGain=.62,.58,.6;YardDusk=.5;SaroOchre=.27;SaroTint=1,1.4,2.9;SaroDustK=.45;SaroDustOp=.2")
 		// Round 32 (NATURE5-20261202, Tom's yard sheet): the yard's earth patches off their 7 m grid (SaroJit of a cell, radius SaroRadLo..Hi),
 		// laid on the land's own height where it rolls south of the yard (SaroFollow), thinning out over SaroFringe m past the old edge; the
 		// redder patches thinner (SaroBOp) and none of them in the small row along the paving (SaroSmallB 0, SaroSmallJit); the dust tongues
@@ -73,7 +73,7 @@ namespace S47NatureLocal
 		// SaroBBreak 0 take that threshold away; its second octave also tints the colour, so its cells are kept small (SaroSize,
 		// SaroBSize, SaroVeilSize: at 12 m they were diamonds of their own, r35). Crumbs thinner (SaroCrumb), dust less bright at dusk (SaroDustDusk) and its outline on a
 		// slightly coarser noise (SaroDustSize; Break .5 made them round dots, r35).
-		TEXT(";SaroSoft=1.4;SaroJit=.42;SaroRadLo=1;SaroRadHi=1.4;SaroFollow=1;SaroFringe=9;SaroBOp=.6;SaroSmallB=0;SaroSmallJit=.4;SaroTongue=1;SaroVeil=.3;SaroBreak=0;SaroSize=120;SaroBBreak=0;SaroBSize=100;SaroVeilBreak=.3;SaroCrumb=.35;SaroDustDusk=.55;SaroDustBreak=1;SaroDustSize=80;SaroVeilSize=120")
+		TEXT(";SaroSoft=1.4;SaroJit=.42;SaroRadLo=1;SaroRadHi=1.4;SaroFollow=1;SaroFringe=9;SaroBOp=.6;SaroSmallB=0;SaroSmallJit=.4;SaroTongue=1;SaroVeil=.3;SaroBreak=0;SaroSize=120;SaroBBreak=0;SaroBSize=100;SaroVeilBreak=.3;SaroCrumb=.35;SaroDustDusk=.55;SaroDustBreak=1;SaroDustSize=80;SaroVeilSize=120;SaroTongueLong=1.7;SaroTongueThin=.7;SaroSpillLong=2.2;SaroSpillThin=.4;SaroSpillOp=.55")
 		// Round 39-42: by day the shade side a little lighter (DayNShadeWarmK .7 -> 1: sun/shade 8.1 -> 7.7, the target). Brighter mesas
 		// at dusk (M:FillFogK 60, M:NFillFar .5: mesa .014 -> .025 against .040) lit the hwy-south-end land against its sky 1.75 -> 2.08
 		// (snow.py) and were left out.

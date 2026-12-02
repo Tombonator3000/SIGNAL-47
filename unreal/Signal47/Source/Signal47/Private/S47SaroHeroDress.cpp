@@ -663,7 +663,9 @@ namespace S47SaroHeroDressLocal
 					const FVector2D Along(-P.Out.Y, P.Out.X);
 					const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)) + J3.FRandRange(-14.f, 14.f);
 					const double Half = Dc->DecalSize.Y;
-					Dc->DecalSize = FVector(9., Half * J3.FRandRange(.55f, .75f), Half * J3.FRandRange(1.5f, 2.1f));
+					// (round 43: from above they still read as round puffs; longer and thinner, SaroTongueLong/SaroTongueThin, 1 in round 32-42)
+					const double Long = FMath::Clamp(double(S47Nature::SaroYard(TEXT("SaroTongueLong"), 1.f)), .5, 4.), Thin = FMath::Clamp(double(S47Nature::SaroYard(TEXT("SaroTongueThin"), 1.f)), .2, 2.);
+					Dc->DecalSize = FVector(9., Half * J3.FRandRange(.55f, .75f) * Thin, Half * J3.FRandRange(1.5f, 2.1f) * Long);
 					Dc->SetWorldRotation(FRotator(-90., Yaw, 0.));
 				}
 			}
@@ -710,7 +712,20 @@ namespace S47SaroHeroDressLocal
 						// laid long along the edge they joined into one dark ruled line, r33)
 						if (bTongue && Dc) { const double Sc = J3.FRandRange(.45f, .8f); Dc->DecalSize = FVector(12., Dc->DecalSize.Y * Sc, Dc->DecalSize.Z * Sc); }
 					}
-					if (Pick > .25f) { const FVector2D At = P.At - P.Out * Far * K - Jit; if (S47SaroSurfaces::OnAsphalt(At.X, At.Y)) { Lay(W, Spill, At.X, AsphaltY, At.Y, Half2 * K, 6., Yaw2); ++St.Spills; } }
+					if (Pick > .25f) { const FVector2D At = P.At - P.Out * Far * K - Jit; if (S47SaroSurfaces::OnAsphalt(At.X, At.Y))
+					{
+						UDecalComponent* Dc = Lay(W, Spill, At.X, AsphaltY, At.Y, Half2 * K, 6., Yaw2); ++St.Spills;
+						// (round 43, s47.look.Nature: from above these round discs on the tar were the yard's «puffs»; long along the edge and
+						// thin across it, as grit the wind has drawn out, SaroSpillLong/SaroSpillThin; their own draws, none while off)
+						if (bTongue && Dc)
+						{
+							const FVector2D Along(-P.Out.Y, P.Out.X);
+							const double HalfS = Dc->DecalSize.Y;
+							Dc->DecalSize = FVector(6., HalfS * FMath::Clamp(double(S47Nature::SaroYard(TEXT("SaroSpillThin"), 1.f)), .1, 2.) * J3.FRandRange(.75f, 1.25f), HalfS * FMath::Clamp(double(S47Nature::SaroYard(TEXT("SaroSpillLong"), 1.f)), .5, 4.) * J3.FRandRange(.8f, 1.3f));
+							Dc->SetWorldRotation(FRotator(-90., FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)) + J3.FRandRange(-12.f, 12.f), 0.));
+						}
+					}
+				}
 				}
 				// (the night frame's lowest part: where the lane's tar meets the lot's in one ruled diagonal, two patches of the same grit over it)
 				if (T.Fore > 0) for (const FVector& Pt : { FVector(10.3, 19.7, 1.7), FVector(8.8, 20.5, 1.3), FVector(11.9, 20.9, 1.5) }) if (S47SaroSurfaces::OnAsphalt(Pt.X, Pt.Y)) { Lay(W, Spill, Pt.X, AsphaltY, Pt.Y, Pt.Z, 6., E.FRandRange(0.f, 360.f)); ++St.Spills; }
@@ -747,7 +762,7 @@ namespace S47SaroHeroDressLocal
 			+ S47Nature::SaroTint().G * 109 + S47Nature::SaroTint().B * 113 + S47Nature::SaroSoft() * 127 + S47Nature::SaroDustTint().B * 131 + S47Nature::SaroDustOpacity() * 137
 			+ S47Nature::SaroYard(TEXT("SaroBOp"), 1.f) * 139 + S47Nature::SaroYard(TEXT("SaroVeil"), 0.f) * 149
 			+ S47Nature::SaroYard(TEXT("SaroBreak"), .35f) * 151 + S47Nature::SaroYard(TEXT("SaroSize"), 420.f) * .157f + S47Nature::SaroYard(TEXT("SaroBBreak"), .6f) * 163
-			+ S47Nature::SaroYard(TEXT("SaroBSize"), 260.f) * .167f + S47Nature::SaroYard(TEXT("SaroVeilBreak"), .3f) * 173 + S47Nature::SaroYard(TEXT("SaroCrumb"), 1.f) * 179 + S47Nature::SaroYard(TEXT("SaroDustBreak"), 1.f) * 181 + S47Nature::SaroYard(TEXT("SaroDustSize"), 55.f) * .191f + S47Nature::SaroYard(TEXT("SaroVeilSize"), 900.f) * .193f;
+			+ S47Nature::SaroYard(TEXT("SaroBSize"), 260.f) * .167f + S47Nature::SaroYard(TEXT("SaroVeilBreak"), .3f) * 173 + S47Nature::SaroYard(TEXT("SaroCrumb"), 1.f) * 179 + S47Nature::SaroYard(TEXT("SaroDustBreak"), 1.f) * 181 + S47Nature::SaroYard(TEXT("SaroDustSize"), 55.f) * .191f + S47Nature::SaroYard(TEXT("SaroVeilSize"), 900.f) * .193f + S47Nature::SaroYard(TEXT("SaroSpillOp"), 1.f) * 197;
 		if (FMath::Abs(Key - St.ToneKey) < .002f) return;
 		St.ToneKey = Key;
 		StepWallGrime(Wet, Night, T);
@@ -823,7 +838,8 @@ namespace S47SaroHeroDressLocal
 		{
 			const float Tone = FMath::Clamp(T.DustTone, .1f, 3.f) * FMath::Lerp(1.f, .6f, Wet);
 			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.200f * Tone, .135f * Tone, .070f * Tone));
-			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.42f * FMath::Min(T.EdgeBreak, 1.f), 0.f, 1.f));
+			// (round 43, s47.look.Nature: thinner, SaroSpillOp; 1 while off)
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.42f * FMath::Min(T.EdgeBreak, 1.f) * S47Nature::SaroYard(TEXT("SaroSpillOp"), 1.f), 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), .92f);
 			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 70.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
 		}
@@ -1873,7 +1889,7 @@ void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float Lam
 		// (round 32, s47.look.Nature: the ground's patches are laid again when the yard's layout values change; all 0 while off)
 		+ S47Nature::SaroYard(TEXT("SaroJit"), 0.f) * 157 + S47Nature::SaroYard(TEXT("SaroRadLo"), 1.f) * 163 + S47Nature::SaroYard(TEXT("SaroRadHi"), 1.f) * 167
 		+ S47Nature::SaroYard(TEXT("SaroFollow"), 0.f) * 173 + S47Nature::SaroYard(TEXT("SaroFringe"), 0.f) * 179 + S47Nature::SaroYard(TEXT("SaroSmallB"), 1.f) * 181
-		+ S47Nature::SaroYard(TEXT("SaroSmallJit"), 0.f) * 191 + S47Nature::SaroYard(TEXT("SaroTongue"), 0.f) * 193 + (S47Nature::SaroYard(TEXT("SaroVeil"), 0.f) > 0 ? 197 : 0);
+		+ S47Nature::SaroYard(TEXT("SaroSmallJit"), 0.f) * 191 + S47Nature::SaroYard(TEXT("SaroTongue"), 0.f) * 193 + S47Nature::SaroYard(TEXT("SaroTongueLong"), 1.f) * 199 + S47Nature::SaroYard(TEXT("SaroTongueThin"), 1.f) * 211 + S47Nature::SaroYard(TEXT("SaroSpillLong"), 1.f) * 223 + S47Nature::SaroYard(TEXT("SaroSpillThin"), 1.f) * 227 + (S47Nature::SaroYard(TEXT("SaroVeil"), 0.f) > 0 ? 197 : 0);
 	if (SSD::St.bBuilt && (!bOn || Shape != SSD::St.ShapeKey)) SSD::Destroy();
 	if (!bOn) return;
 	if (!SSD::St.bBuilt)
