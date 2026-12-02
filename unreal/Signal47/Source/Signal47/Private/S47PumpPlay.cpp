@@ -23,6 +23,9 @@
 #include "S47Places.h"
 #include "S47Pump.h"
 #include "S47Rhythm.h"
+#include "S47Rumble.h"
+#include "S47Sneak.h"
+#include "S47Walker.h"
 #include "S47Seen.h"
 #include "S47Taken.h"
 #include "S47Tape.h"
@@ -431,10 +434,12 @@ void FS47Happenings::StepPump(double Dt)
  }
  In.bSeen=W.bSeen;In.bLit=W.bLit&&Lamp&&Lamp->bOn;
  In.bRecording=F->Tape&&F->Tape->Recording();
+ // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with s47.scen.Sneak): how plainly it makes the player out, on foot (crouched, lamp off: less)
+ In.SeenK=In.bOnFoot&&M->Player?S47Sneak::ScenSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),0.,S47Sneak::ScenOn()&&S47Sneak::StagedOn()):1.;
  // The gate is asked only on the frame it catches up (it logs and counts each question): FS47Pump::Step's own test, the same distance from
  // the same spot, nothing ending it first, so once a meeting. (TakeNow asks it again from nothing, as every taking does.) SCEN-JN-EARLY-20261122:
  // never asked before night 22 (week three's nights): no taking then, whatever it would say.
- if(PumpS.Phase()==FS47Pump::EPhase::Coming&&S47EarlyJN::MayTake(Night)&&In.bGroundFree&&!In.bRoof&&FVector2D::Distance(In.Player,PumpS.Pos())<=FS47Pump::CaughtM&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
+ if(PumpS.Phase()==FS47Pump::EPhase::Coming&&S47EarlyJN::MayTake(Night)&&In.bGroundFree&&!In.bRoof&&FVector2D::Distance(In.Player,PumpS.Pos())<=FS47Pump::CaughtFor(In.SeenK)&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
  const FS47Pump::EPhase Was=PumpS.Phase();
  const FS47Pump::FOut O=PumpS.Step(Dt,In);
  if(PumpS.Phase()!=Was)
@@ -631,8 +636,23 @@ void FS47Happenings::StepPump(double Dt)
   F->RecordEvidence(Key(TEXT("came"),Night),FS47Pump::CameRecord(Clk()));
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it comes at the player, counted as tonight's dangerous meeting (%d tonight)"),F->Director?F->Director->DangerTonight():0);
  }
+ // SNEAK-STAGED-20261202: felt: low and dark it cannot make the player out plainly as it comes (a heartbeat), and it gives up on them
+ if(O.bUnsure)
+ {
+  S47Felt::DangerThought(M,TEXT("It's looking for me. Stay down, lamp off."));
+  S47Rumble::Pulse(M,.45f,.5f,S47Rumble::Heartbeat);
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it comes at a player it cannot make out plainly (share %.2f)"),In.SeenK);
+ }
+ if(O.bLostLow)
+ {
+  Deed(TEXT("You kept low in the dark until it gave up on you."));
+  S47Felt::DangerThought(M,TEXT("It lost me in the dark."));
+  S47Rumble::Pulse(M,.3f,.8f,S47Rumble::Low);
+  UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it lost the low, dark player and gave up"));
+ }
  if(O.bStep)
  {
+  if(In.SeenK<1.&&M->Player)S47Rumble::Pulse(M,.3f,.25f,S47Rumble::Heartbeat); // SNEAK-STAGED: each step it takes toward the hidden player
   if(Lamp)Lamp->FlickerOut(.32);
   if(A&&bFigNow){FS47Sound S;S.At=FigAt+FVector(0,.2,0);S.Gain=.55f;S.Rate=.5f;S.Lp=800;A->Sfx(TEXT("thudSoft"),S);}
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: a step nearer, %.1f m from the player"),FVector2D::Distance(Player,PumpS.Pos()));

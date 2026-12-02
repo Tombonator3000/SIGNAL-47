@@ -118,6 +118,8 @@ public:
   double GeigerDose=0;       // what it reads (GeigerReads or more counts: it climbs)
   bool bDangerOk=false;      // the night's danger count has room
   bool bTakeOk=false;        // FS47Taken::Gate lets a taking begin now (asked only when it is due: TakeDue)
+ double SeenK=1;            // SNEAK-STAGED-20261202: how plainly it makes the player out (S47Sneak::ScenSeen; 1 as before): its look's
+                            // reach (ColourFor) and the middle's count (at that pace) take it; the mist's sickness does not
  };
  struct FOut
  {
@@ -144,6 +146,7 @@ public:
   double Fog=0;              // the mist's thickness, 0 to 1
   double Sick=0;             // the sickness, 0 to 1 (time in the mist over FaintSeconds)
   double Desat=0;            // the colour gone out of the picture, 0 to 1
+ bool bPassedOver=false;    // SNEAK-STAGED-20261202: once a turn: it turned its light to the player and did not make them out (low and dark)
  };
  FOut Step(double Dt,const FIn& In);
  EPhase Phase() const{return P;}
@@ -189,11 +192,14 @@ public:
  static FString LetBeRecord(const FString& Clock);
  static FString NightLogLine(int32 What,const FString& Clock); // 0 the far point, 1 into the mist, 2 the faint, 3 let be
  static bool Plain(const FString& Text);
+ // SNEAK-STAGED-20261202: the reach of its colour-draining look by FIn::SeenK (S47Sneak::ScenNearM; 1: ColourM to the bit).
+ static double ColourFor(double SeenK);
  static bool SelfTest(TArray<FString>& Lines);
 private:
  EPhase P=EPhase::Off;
  int32 StepNight=0,SeenCount=0,StripeN=0,MetN=0,DoneN=0,FaintN=0,TakenN=0,SparedN=0,FarN=0,Warn=0;
  double AgeT=0,UpT=0,SickT=0,CoreT=0,WarnLeft=0,Orbit=0,Face=0,SweepT=0,Colour=0,Beat=0,FarSeenT=0,ShapeFootT=0,ShapeCloseT=0,LampT=0,GeigerT=0;
+ bool bPassedTurn=false; // SNEAK-STAGED: told once a turn
  bool bUp=false,bSeenTonight=false,bFootTonight=false,bCloseTonight=false,bFogTonight=false,bLampTonight=false,bGeigerTonight=false,bLetBeTonight=false;
  double OrbitDir=1;
  void Down(FOut& O,EEnd Why);

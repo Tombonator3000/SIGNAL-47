@@ -10,6 +10,7 @@
 #include "S47Rhythm.h"
 #include "S47Seen.h"
 #include "S47ShadowMan.h"
+#include "S47Rumble.h"
 #include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47TownRemodel.h"
@@ -96,6 +97,7 @@ void FS47Happenings::StepShadowMan(double Dt)
  // SNEAK-PLAZA-20261201 (s47.scen.Sneak and s47.scen.SneakPlaza): how low the player is and whether the lamp shows them; FS47ShadowMan
  // measures the creep itself. In the cab nothing is low (the place is not his then anyway).
  In.bSneakRule=S47Sneak::ScenOn()&&FS47ShadowMan::SneakOn();
+ In.bHideRule=In.bSneakRule&&S47Sneak::StagedOn(); // SNEAK-STAGED-20261202: hiding among the rows in the chase counts
  if(In.bPlace)
  {
   In.Lowness=M->Player->Sneak();
@@ -229,6 +231,21 @@ void FS47Happenings::StepShadowMan(double Dt)
   UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man: the lamp on him, he steps back into the dark (night %d %s)"),Night,*Clk);
   M->RequestAutosave();
  }
+ // SNEAK-STAGED-20261202: hidden in the chase, felt: each second he is near and has not found the player a heartbeat; lost, a thought
+ static double ShadowBeat=0; // (the heartbeat's wait; one Plaza, one game: kept here, not saved)
+ if(SMan.Phase()==FS47ShadowMan::EPhase::Chase&&In.bHideRule&&SMan.SeenShare()<1.&&In.bInHall)
+ {
+  ShadowBeat-=Dt;
+  const double Near=(SMan.Pos()-In.Player).Size();
+  if(ShadowBeat<=0&&Near<7.){ShadowBeat=FMath::Lerp(.55,1.2,FMath::Clamp(Near/7.,0.,1.));S47Rumble::Pulse(M,float(FMath::Lerp(.75,.3,FMath::Clamp(Near/7.,0.,1.))),.4f,S47Rumble::Heartbeat);}
+ }
+ else ShadowBeat=0;
+ if(O.bLostTrack)
+ {
+  S47Felt::DangerThought(M,TEXT("He stopped where I was. He can't see me down here."));
+  S47Rumble::Pulse(M,.35f,.7f,S47Rumble::Low);
+  UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man: lost the player hidden low and dark among the rows, %.1f m off; he steps back into the dark"),(SMan.Pos()-In.Player).Size());
+ }
  if(O.bCaught)
  {
   if(bStands)S47TownRemodel::Blackout(Building,9.);
@@ -249,6 +266,12 @@ void FS47Happenings::StepShadowMan(double Dt)
  if(O.Gone!=FS47ShadowMan::EGone::None)
  {
   UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man gone (%s), night %d %s"),FS47ShadowMan::GoneName(O.Gone),Night,*Clk);
+  if(O.Gone==FS47ShadowMan::EGone::Hidden)
+  {
+   F->RecordEvidence(Key(TEXT("chase"),Night),FS47ShadowMan::HiddenRecord(Clk));
+   Deed(TEXT("You hid between the Plaza's seats until it gave up."));
+   M->RequestAutosave();
+  }
   if(O.Gone==FS47ShadowMan::EGone::Escaped||O.Gone==FS47ShadowMan::EGone::Caught)
   {
    F->RecordEvidence(Key(TEXT("chase"),Night),FS47ShadowMan::ChaseRecord(Clk,O.Gone==FS47ShadowMan::EGone::Caught));

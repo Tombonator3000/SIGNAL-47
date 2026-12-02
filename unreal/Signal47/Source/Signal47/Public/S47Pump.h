@@ -110,6 +110,11 @@ public:
  static bool InTheWay(const FVector2D& Player,const FVector2D& From,const FVector2D& Truck);
  // A step from At toward the player: StepM nearer, never within MinM.
  static FVector2D StepToward(const FVector2D& At,const FVector2D& Player);
+ // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with s47.scen.Sneak; S47Sneak::ScenSeen's share, FIn::SeenK): a player crouched with the lamp
+ // off at a creep is made out less plainly. In its way only nearer (InTheWayFor), and once it comes its steps come slower, it catches only
+ // nearer (CaughtFor) and it gives up sooner (ComeMax counts faster): the low, dark player can be lost (FOut::bLostLow). 1: as before.
+ static bool InTheWayFor(const FVector2D& Player,const FVector2D& From,const FVector2D& Truck,double SeenK);
+ static double CaughtFor(double SeenK);
  // The bucket's spot in the kitchen tonight (0 on the table, 1 by the table's corner, 2 by the window's bench), the seed's, never the same
  // two nights running.
  static int32 BucketSpot(int32 Seed,int32 Night);
@@ -147,6 +152,7 @@ public:
   bool bSeen=false;          // it is seen now (in view, nothing between, lit)
   bool bLit=false;           // the lamp held on it now
   bool bRecording=false;     // the field recorder running
+ double SeenK=1;            // SNEAK-STAGED-20261202: how plainly it makes the player out (S47Sneak::ScenSeen; 1 as before)
  };
  struct FOut
  {
@@ -166,6 +172,8 @@ public:
   bool bTaken=false;         // caught and the gate allows: the caller takes the player (FS47Taken::TakeNow)
   bool bTape=false;          // once a night: the hum on the field tape
   EGone Gone=EGone::None;    // once: it is gone, and why
+ bool bUnsure=false;        // SNEAK-STAGED-20261202: once a meeting: it comes, and cannot make the low, dark player out plainly
+ bool bLostLow=false;       // ... it gave up on a player it could not make out (low and dark)
  };
  FOut Step(double Dt,const FIn& In);
  EPhase Phase() const{return P;}
@@ -241,7 +249,7 @@ private:
  int32 StepNight=0,HumCount=0,SeenCount=0,MetN=0,DoneN=0,TookN=0,CanN=0,MudN=0,ReportN=0,BucketN=0,HintN=0,HumN=0,DogsN=0,TapeN=0,CameN=0,LiftedN=0,LiftCount=0;
  int32 BoxN[int32(EBox::Count)]={0,0,0,0};
  double HumFor=0,StareFor=0,WantFor=0,LitFor=0,DarkFor=0,HoldFor=0,ComeFor=0,StepFor=0,BlockFor=0,RunFor=0,LiftFor=0,SinceLift=1e9,TapeFor=0,PitchT=0;
- bool bUp=false,bWantsTruck=false,bAtTruck=false,bClawed=false,bRan=false,bSeenMeet=false,bHand=false,bTally=false,bWasWants=false;
+ bool bUp=false,bWantsTruck=false,bAtTruck=false,bClawed=false,bRan=false,bSeenMeet=false,bHand=false,bTally=false,bWasWants=false,bUnsureMeet=false;
  FVector2D At=FVector2D::ZeroVector,StoodAt=FVector2D::ZeroVector,PlayerWas=FVector2D(1e9,1e9);
  void Down(FOut& O,EGone Why,int32 Night);
 };

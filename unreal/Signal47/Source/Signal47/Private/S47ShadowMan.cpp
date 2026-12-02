@@ -54,7 +54,7 @@ const TCHAR* FS47ShadowMan::GoneName(EGone G)
 {
  switch(G){case EGone::None:return TEXT("none");case EGone::Light:return TEXT("the lamp");case EGone::Escaped:return TEXT("out of the door");case EGone::Caught:return TEXT("caught up");
   case EGone::Lost:return TEXT("time lost");case EGone::BackedOut:return TEXT("backed out");case EGone::Held:return TEXT("held, nobody taken");case EGone::Ground:return TEXT("the ground taken by something else");
-  case EGone::Left:return TEXT("left alone");}
+  case EGone::Left:return TEXT("left alone");case EGone::Hidden:return TEXT("lost the player hidden in the rows");}
  return TEXT("none");
 }
 
@@ -75,7 +75,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   // A new night: what was once a night may come again (the file of what was seen carries on).
   StepNight=In.Night;bUp=false;P=EPhase::Waiting;StepIdx=0;CreakNext=0;MovesTonight=0;OmenFor=UpFor=UnseenFor=WatchFor=RunFor=LitFor=ChaseFor=BackLeft=AwayFor=BackFor=0;
   NextMarquee=MarqueeFrom;bEntered=bSeenVisit=false;StepAfter=LookAwaySeconds;
-  SeenK=1;LagFor=0;SinceStep=1e9;bHushed=false;bCreep=bPacedStep=true;bFaceSet=false;
+  SeenK=1;LagFor=0;SinceStep=1e9;bHushed=false;bCreep=bPacedStep=true;bFaceSet=false;HideFor=0;LastMade=FVector2D(1e9,1e9);bHidAway=false;
  }
  const double Dtc=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.;
  const bool bHis=Enabled()&&In.bLive&&(In.bForced?NightOpen(In.Night):HisNight(In.Seed,In.Night));
@@ -107,7 +107,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   {
    bUp=true;P=EPhase::Standing;At=StepAt(In.Seed,StepIdx);UpFor=UnseenFor=WatchFor=RunFor=LitFor=ChaseFor=AwayFor=0;StepAfter=LookAwaySeconds;
    bObservedWas=false;bRagged=bBreathed=bSeenVisit=bEntered=false;PlayerWas=In.Player;Speed=AwayMps=0;
-   SeenK=1;LagFor=0;SinceStep=1e9;bHushed=false;bCreep=bPacedStep=true;bFaceSet=false;
+   SeenK=1;LagFor=0;SinceStep=1e9;bHushed=false;bCreep=bPacedStep=true;bFaceSet=false;HideFor=0;LastMade=FVector2D(1e9,1e9);bHidAway=false;
    O.bAppear=O.bCut=true;
   }
   return O;
@@ -153,17 +153,26 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   if(bOut){Down(O,EGone::Escaped);return O;}
   if(In.bLit)LitFor+=Dtc;else LitFor=FMath::Max(0.,LitFor-Dtc);
   if(LitFor>=LightSeconds){P=EPhase::Back;BackLeft=BackM;O.bBack=true;LightN=In.Night;return O;}
+  // SNEAK-STAGED-20261202: low and dark among the rows the player is hidden: he goes on to where he last made them out; hidden long
+  // enough with him not on top of them, he has lost them (looked at or not: he does not move while looked at either way)
+  const bool bHidden=In.bHideRule&&SeenK<1.&&In.bInHall;
+  if(bHidden)HideFor+=Dtc;else{HideFor=0;LastMade=In.Player;}
+  if(bHidden&&HideFor>=HideSeconds&&(At-In.Player).Size()>=HideKeepM)
+  {
+   O.bLostTrack=true;bHidAway=true;P=EPhase::Back;BackLeft=BackM;bObservedWas=bObs;return O;
+  }
   if(!bObs)
   {
-   const FVector2D Dir=(In.Player-At).GetSafeNormal();
+   const FVector2D Goal=bHidden&&LastMade.X<1e8?LastMade:In.Player;
+   const FVector2D Dir=(Goal-At).Size()>.3?(Goal-At).GetSafeNormal():FVector2D::ZeroVector;
    // SNEAK-PLAZA-20261201: slower only on a body stood still, low and dark (never under ChaseLowMps); moving: as before
-   const bool bStillLow=Speed<StillMps&&SeenK<1.;
+   const bool bStillLow=(Speed<StillMps||bHidden)&&SeenK<1.; // (SNEAK-STAGED-20261202: and a hidden one, still or creeping: unsure, he slows)
    At+=Dir*(bStillLow?FMath::Max(ChaseLowMps,ChaseMps*S47Sneak::ScenNoticeDt(1.,SeenK)):ChaseMps)*Dtc;
    // He does not go through a door: the hall's back wall is his end of it.
    At.X=FMath::Min(At.X,HallBackX-.45);At.Y=FMath::Clamp(At.Y,-HallY+.3,HallY-.3);
   }
   bObservedWas=bObs;
-  if((At-In.Player).Size()<CaughtFor(Speed<StillMps?SeenK:1.)){O.bCaught=true;Down(O,EGone::Caught);return O;}
+  if((At-In.Player).Size()<CaughtFor(Speed<StillMps||bHidden?SeenK:1.)){O.bCaught=true;Down(O,EGone::Caught);return O;}
   if(ChaseFor>ChaseMax){Down(O,EGone::Held);return O;}
   return O;
  }
@@ -176,7 +185,7 @@ FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
   const FVector2D Was=At;
   At+=Dir*BackMps*Dtc;At.X=FMath::Max(At.X,ScreenX+.9);At.Y=FMath::Clamp(At.Y,-HallY+.5,HallY-.5);
   BackLeft-=(At-Was).Size();
-  if(BackLeft<=0||BackFor>BackMax)Down(O,EGone::Light);
+  if(BackLeft<=0||BackFor>BackMax)Down(O,bHidAway?EGone::Hidden:EGone::Light);
   return O;
  }
  // Standing or Watched.
@@ -269,6 +278,10 @@ FString FS47ShadowMan::LostRecord(const FString& Clock)
 FString FS47ShadowMan::ChaseRecord(const FString& Clock,bool bCaught)
 {
  return FString::Printf(TEXT("At %s I ran from the front row in the Plaza's hall. Every time I looked back they were nearer. %s"),*Clock,bCaught?TEXT("The lights went out at the doors. Something breathed at my shoulder, once. When they came back the hall was empty."):TEXT("They stopped at the door. They did not follow me out."));
+}
+FString FS47ShadowMan::HiddenRecord(const FString& Clock)
+{
+ return FString::Printf(TEXT("At %s I ran from the front row in the Plaza's hall and got down between the seats with the lamp off. Whatever it was came on to where I had been, stood there, and went back into the dark by the screen."),*Clock);
 }
 FString FS47ShadowMan::LightRecord(const FString& Clock)
 {
@@ -476,6 +489,27 @@ bool FS47ShadowMan::SelfTest(TArray<FString>& Lines)
   };
   const int32 On=CreepOut(true),Off=CreepOut(false);
   Check(On>0&&On==Off,FString::Printf(TEXT("SNEAK-PLAZA: chased, a crouched creep for the back door is caught before it (%.1f s; s47.scen.SneakPlaza 0: %.1f s)"),On*.1,Off*.1));
+ }
+ // SNEAK-STAGED-20261202: chased, down low and dark among the rows and creeping along them: he goes on to where he last made the player
+ // out, and hidden 3 s with him not on top of them he has lost them: back into the dark, gone (EGone::Hidden). s47.scen.SneakStaged 0
+ // (bHideRule false): the same creep is caught, as before.
+ {
+  const auto Hide=[&Base](bool bHide,bool& bLostTrack,int32& LostAt)
+  {
+   FS47ShadowMan S;FIn I=Base(23);I.Player=FVector2D(-15.4,0);I.bSneakRule=true;I.bHideRule=bHide;double T=0;
+   while(T<10&&!S.Up()){S.Step(.1,I);T+=.1;}
+   I.bObserved=false;bool bChased=false;EGone G=EGone::None;bLostTrack=false;LostAt=-1;
+   for(int32 K=0;K<300&&G==EGone::None;++K)
+   {
+    if(!bChased)I.Player.X+=.3;else{I.Lowness=1;if(I.Player.Y<5.5)I.Player.Y+=.095;} // 3 m/s until the chase, then down and along the row
+    I.bInHall=FS47ShadowMan::InHall(I.Player);I.bNearHall=I.Player.X<-6.;
+    const FOut O=S.Step(.1,I);bChased|=O.bChase;bLostTrack|=O.bLostTrack;if(O.bLostTrack)LostAt=K;G=O.Gone;
+   }
+   return G;
+  };
+  bool bLostOn=false,bLostOff=false;int32 AtOn=-1,AtOff=-1;
+  const EGone On=Hide(true,bLostOn,AtOn),Off=Hide(false,bLostOff,AtOff);
+  Check(On==EGone::Hidden&&bLostOn&&Off==EGone::Caught&&!bLostOff,FString::Printf(TEXT("SNEAK-STAGED: chased, down low and dark along a row he loses the player (%.1f s into it) and goes back into the dark (%s); without the rule the same creep is %s"),AtOn*.1,GoneName(On),GoneName(Off)));
  }
  // Watch: kept in view and stood still for WatchSeconds, with the room and the gate: the time goes; without them, not.
  {

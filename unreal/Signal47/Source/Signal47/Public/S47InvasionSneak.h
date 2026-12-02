@@ -1,0 +1,84 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47AlienAI.h"
+
+class US47Main;
+
+// INV-SNEAK-20261202 (FELT-0212, Tom 2 Dec: «mye skjer, men merkes ikke»; TODO «Sniking for alle skapningsmøter», INVASION). Until now
+// INVASION's figures were given where the player is, seen or not (S47AlienAI::InvasionTrueReading: they came for him), so keeping low did
+// nothing there. s47.inv.Sneak (1): a figure that neither sees (S47AlienAI::SightRange: the lamp, the dark, how low the player keeps,
+// a line of sight), hears (a shot within its hearing, the feet within S47Sneak::StepReach) nor touches the player goes by where it last
+// perceived them, and once that has lasted LoseSeconds while the player keeps low or has the gun's lamp off (the light key: F, D-pad Up)
+// it has lost them: it walks a ring round that place, slowly, unable to hurt, for SearchSeconds, then they come on again as before
+// (ReHuntSeconds of the old true reading). Never invisible: within FoundM, a shot, standing up with the lamp on, a lamp in its face: found.
+// Felt (S47Rumble, S47Felt): the moment it loses the player a thought and one soft heartbeat on the pad; a lost one within CloseM, the
+// heartbeat goes on, quicker the nearer; found again, a thump and a start of the view. Hidden under a table (AS47Walker::bHideLock,
+// S47Sneak::HiddenSight) the sight is a few metres. 0: exactly as before (the true reading, the lamp always on, the light key Freeform's).
+namespace S47InvasionSneak
+{
+ SIGNAL47_API bool On(); // s47.inv.Sneak
+ inline constexpr double LoseSeconds = 2.5;    // unperceived this long, low or dark: lost
+ inline constexpr double FoundM = 2.4;         // nearer than this it finds the player whatever
+ inline constexpr double SearchArriveM = 2.5;  // come this near to where it last perceived the player: it searches round there
+ inline constexpr double SearchR = 4.5;        // ... in a ring this wide
+ inline constexpr double SearchPace = .45;     // ... at this share of its pace, at a walk
+ inline constexpr double SearchSeconds = 14.;  // lost this long: they come on again
+ inline constexpr double ReHuntSeconds = 8.;   // ... knowing where the player is for this long before they may lose them again
+ inline constexpr double CloseM = 7.;          // a lost one this near: the heartbeat
+ inline constexpr double TellM = 24.;          // the thoughts only for one this near
+ inline constexpr double ThoughtGap = 6.;      // a thought at most this often
+
+ struct FTrack
+ {
+  FVector2D Last = FVector2D::ZeroVector; // where it last perceived the player (three-space ground: x, z)
+  bool bHas = false, bLost = false;
+  double Unseen = 0, LostFor = 0;
+ };
+ // The player as the figures may take them in: how low (S47Sneak scale), the lamp (the gun's, or a flashlight), the feet's speed (m/s).
+ struct FPlayer { double Lowness = 0; bool bLamp = true; double FeetMps = 0; };
+ enum class EEvent : uint8 { None, Lost, Found, Resumed };
+
+ // It perceives the player this step: seen (SightRange: the lamp, the dark, the lowness, the line), a shot heard, the feet heard, struck, or near.
+ SIGNAL47_API bool Perceives(S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FPlayer& P);
+ // The player may be lost at all: most of the way down (S47Sneak::LowDarkQuiet) or the lamp off.
+ SIGNAL47_API bool MayLose(const FPlayer& P);
+ // One step of what a figure knows. Returns the sense it may go on: S itself while it perceives the player (or bRule false: S exactly),
+ // else a reading toward where it last did (and, lost and come there, toward a point of its search ring). Ev: what changed.
+ SIGNAL47_API S47AlienAI::FSense Step(FTrack& T, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player,
+  const FPlayer& P, double Dt, bool bRule, int32 Serial, EEvent* Ev = nullptr);
+ // A lost one searches: no faster than SearchPace, never at a run, never able to hurt. Untouched otherwise.
+ SIGNAL47_API void Shape(S47AlienAI::FIntent& I, const FTrack& T, bool bRule);
+ // The heartbeat's beat for a lost one Dist metres off (seconds between beats) and its strength (0 to 1).
+ SIGNAL47_API double BeatEvery(double Dist);
+ SIGNAL47_API double BeatStrength(double Dist);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
+
+// The round's side of it, made by FS47InvasionExtras: the tracks of the wave's figures, the gun's lamp, the felt cues.
+class SIGNAL47_API FS47InvasionSneakRun
+{
+public:
+ explicit FS47InvasionSneakRun(US47Main* InM);
+ ~FS47InvasionSneakRun();
+ void Begin();
+ // Each step of the round: the player's feet, the heartbeat for a lost one near.
+ void Step(double Dt);
+ // The gun's lamp put out with the light key (only with s47.inv.Sneak).
+ bool LampDark() const;
+ bool ToggleLamp();
+ // FS47DevWaves::StepBody, before the brain thinks: what the Serial-th figure may go on; and after: its intent shaped.
+ S47AlienAI::FSense Sense(int32 Serial, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player, double Dt);
+ void Shape(int32 Serial, S47AlienAI::FIntent& I) const;
+ int32 LostCount() const { return Losses; }
+ static FS47InvasionSneakRun* Live();
+private:
+ US47Main* M = nullptr;
+ struct FBodyNow { S47InvasionSneak::FTrack T; double Dist = 1e9, At = -1e9; };
+ TMap<int32, FBodyNow> Bodies;
+ double Clock = 0, BeatWait = 0, ThoughtAt = -1e9, FeetMps = 0;
+ FVector2D FeetWas = FVector2D::ZeroVector;
+ bool bFeetWas = false, bLampDark = false, bToldLamp = false;
+ int32 Losses = 0;
+ S47InvasionSneak::FPlayer PlayerNow() const;
+ void Think(const FString& Text, bool bForce = false);
+};

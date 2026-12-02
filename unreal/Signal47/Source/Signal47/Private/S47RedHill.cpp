@@ -1,8 +1,10 @@
 #include "S47RedHill.h"
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
+#include <limits>
 
 // SCEN-REDHILL-20261122: the pure part of scenario M (S47RedHill.h). The world's part is S47RedHillPlay.cpp.
 namespace S47RedHillLocal
@@ -144,7 +146,7 @@ const TCHAR* FS47RedHill::EndName(EEnd E)
 
 void FS47RedHill::NewNight(int32 Seed,int32 Night)
 {
- StepNight=Night;bUp=false;P=EPhase::Waiting;Warn=0;
+ StepNight=Night;bUp=false;P=EPhase::Waiting;Warn=0;bPassedTurn=false;
  UpT=SickT=CoreT=WarnLeft=Face=Colour=FarSeenT=ShapeFootT=ShapeCloseT=LampT=GeigerT=0;
  bSeenTonight=bFootTonight=bCloseTonight=bFogTonight=bLampTonight=bGeigerTonight=bLetBeTonight=false;
  OrbitDir=FS47NightRhythm::Roll(Seed,Night,S47RedHillLocal::SaltDir)<.5f?-1.:1.;
@@ -157,6 +159,8 @@ void FS47RedHill::Down(FOut& O,EEnd Why)
  bUp=false;Warn=0;WarnLeft=0;CoreT=0;Face=0;
  if(Why==EEnd::Faint||Why==EEnd::Taken||Why==EEnd::Spared)DoneN=StepNight;
 }
+
+double FS47RedHill::ColourFor(double SeenK){return S47Sneak::ScenNearM(ColourM,SeenK);}
 
 FS47RedHill::FOut FS47RedHill::Step(double Dt,const FIn& In)
 {
@@ -214,7 +218,12 @@ FS47RedHill::FOut FS47RedHill::Step(double Dt,const FIn& In)
  Face=Smooth(Want);
  Orbit=FMath::Fmod(Orbit+OrbitDir*2.*UE_DOUBLE_PI/OrbitSeconds*Dtc*(1.-Face)+2.*UE_DOUBLE_PI,2.*UE_DOUBLE_PI);
  // While it looks at them, the colour goes out of the picture.
- const bool bLooks=Face>.85&&In.bSeen&&In.FigureM<=ColourM;
+ // SNEAK-STAGED-20261202: low and dark it makes the player out from less far (ColourFor); turned to them and not making them out, its light
+ // passes over them (told once a turn)
+ const double Share=FMath::IsFinite(In.SeenK)?FMath::Clamp(In.SeenK,0.,1.):1.;
+ const bool bLooks=Face>.85&&In.bSeen&&In.FigureM<=ColourFor(Share);
+ if(Face<.5)bPassedTurn=false;
+ else if(Face>.85&&!bPassedTurn&&In.bSeen&&Share<1.&&In.FigureM<=ColourM&&!bLooks){bPassedTurn=true;O.bPassedOver=true;}
  Colour=bLooks?FMath::Min(1.,Colour+1.6*Dtc):FMath::Max(0.,Colour-.6*Dtc);
  // Seen, and through the finder: from the foot the outline, close the collar.
  if(In.bSeen&&!bSeenTonight){bSeenTonight=true;++SeenCount;O.bSeenNow=true;}
@@ -235,7 +244,7 @@ FS47RedHill::FOut FS47RedHill::Step(double Dt,const FIn& In)
  const bool bCore=In.bOnFoot&&D<=CoreM;
  if(Warn==0)
  {
-  CoreT=bCore?CoreT+Dtc:0.;
+  CoreT=bCore?CoreT+S47Sneak::ScenNoticeDt(Dtc,Share):0.; // (SNEAK-STAGED-20261202: at the pace it makes the player out)
   if(CoreT>=CoreSeconds&&!bLetBeTonight){Warn=2;WarnLeft=WarnSeconds;O.bWarn=true;O.WarnKind=2;Face=1;}
   else if(SickT>=FaintSeconds-WarnSeconds){Warn=1;WarnLeft=WarnSeconds;O.bWarn=true;O.WarnKind=1;}
  }
@@ -462,6 +471,24 @@ bool FS47RedHill::SelfTest(TArray<FString>& Lines)
   Check(bAppear&&bTurned&&Went>.1&&bMovedThenStopped&&MaxDesatUnseen==0&&MaxDesat>.9&&SeenNow==1&&S.Seen()==1,FString::Printf(TEXT("within 600 m it is there and goes round the top (%.2f rad in 20 s), stops to turn to the player, and the colour goes (%.2f) only while it looks at them and is seen; seen once"),Went,MaxDesat));
   FIn Far=I;Far.FigureM=200;Far.TopM=300;double D2=0;FS47RedHill S2;S2.Step(.1,Base(36));for(int32 K=0;K<300;++K){const FOut Q=S2.Step(.1,Far);D2=FMath::Max(D2,Q.Desat);}
   Check(D2==0,TEXT("from beyond 90 m its look takes no colour"));
+ }
+ // SNEAK-STAGED-20261202: crouched with the lamp off it makes the player out from less far: at 60 m its look takes no colour and passes
+ // over them (once a turn); the middle counts slower (taken later); SeenK 1: as before (ColourFor(1) is ColourM to the bit).
+ {
+  const double Low=S47Sneak::ScenSeen(1,false,0,true);
+  FS47RedHill S;FIn I=Base(36);I.TopM=300;I.FigureM=60;I.bSeen=true;I.SeenK=Low;double MaxDesat=0;int32 Passed=0;
+  for(int32 K=0;K<400;++K){const FOut O=S.Step(.1,I);MaxDesat=FMath::Max(MaxDesat,O.Desat);Passed+=O.bPassedOver;}
+  FS47RedHill U;FIn J=Base(36);J.TopM=300;J.FigureM=60;J.bSeen=true;double UpDesat=0;int32 UpPassed=0;
+  for(int32 K=0;K<400;++K){const FOut O=U.Step(.1,J);UpDesat=FMath::Max(UpDesat,O.Desat);UpPassed+=O.bPassedOver;}
+  Check(MaxDesat==0&&Passed>=2&&Passed<=3&&UpDesat>.9&&UpPassed==0&&ColourFor(1.)==ColourM&&ColourFor(std::numeric_limits<double>::quiet_NaN())==ColourM&&ColourFor(Low)<60,
+   FString::Printf(TEXT("SNEAK-STAGED: at 60 m crouched with the lamp off its look takes no colour and passes over the player (%d turns in 40 s); standing it drains the colour (%.2f)"),Passed,UpDesat));
+  double TakeLow=-1,TakeUp=-1;
+  for(int32 V=0;V<2;++V)
+  {
+   FS47RedHill Mid;FIn C=Base(36);C.TopM=3;C.FigureM=7;C.SeenK=V==0?Low:1.;
+   for(int32 K=0;K<300;++K){const FOut O=Mid.Step(.1,C);if(O.bTake){(V==0?TakeLow:TakeUp)=K*.1;break;}}
+  }
+  Check(TakeUp>0&&TakeLow>TakeUp+4,FString::Printf(TEXT("SNEAK-STAGED: in the middle crouched in the dark it is taken later (%.1f s, standing %.1f s)"),TakeLow,TakeUp));
  }
  // The finder: the outline from the foot, the collar close; the lamp in the mist; the counter near the top.
  {

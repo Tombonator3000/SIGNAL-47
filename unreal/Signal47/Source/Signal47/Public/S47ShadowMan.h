@@ -73,6 +73,11 @@ public:
  static constexpr double ChaseLowMps=1.6;                   // the chase on a player stood still, low and dark, never slower than this
  static constexpr double HushGap=.2;                        // the held breath never this near a step (s)
  static double CaughtFor(double SeenK);                     // CaughtM by the share (S47Sneak::ScenNearM); 1: CaughtM to the bit
+ // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with the two above; FIn::bHideRule): in the chase a player who drops low and dark among the
+ // rows is hidden: he goes on to where he last made them out (not to where they are), and hidden HideSeconds with him no nearer than
+ // HideKeepM he has lost them (FOut::bLostTrack): he steps back into the dark of the screen and is gone (EGone::Hidden). His look rule is
+ // kept: looked at he does not move either way; within HideKeepM, or caught (CaughtFor, the true distance), hiding is no use.
+ static constexpr double HideSeconds=3,HideKeepM=2.5;
  // AGENDA2-20261124: and every night after the month (S47AlienAgenda::CryptidsAfter; s47.alien.Agenda 0: not), oftener in the gap
  static bool NightOpen(int32 Night){return (Night>=FirstNight&&Night<=LastNight)||S47AlienAgenda::CryptidsAfter(Night);}
  static bool HourOpen(double NightHour){return NightHour>=FromHour&&NightHour<UntilHour;}
@@ -90,7 +95,7 @@ public:
 
  enum class EPhase : uint8 { Off, Waiting, Omen, Standing, Watched, Chase, Back, Done };
  static const TCHAR* PhaseName(EPhase P);
- enum class EGone : uint8 { None, Light, Escaped, Caught, Lost, BackedOut, Held, Ground, Left };
+ enum class EGone : uint8 { None, Light, Escaped, Caught, Lost, BackedOut, Held, Ground, Left, Hidden };
  static const TCHAR* GoneName(EGone G);
  struct FIn
  {
@@ -110,6 +115,7 @@ public:
   double Lowness=0;          // SNEAK-PLAZA-20261201: AS47Walker::Sneak() (0 standing, 1 crouched, 2 under cover)
   bool bLampOn=false;        // ... the lamp is on at all (it shows where the player is, on him or not)
   bool bSneakRule=false;     // ... s47.scen.Sneak and s47.scen.SneakPlaza both 1 (false: as before, to the bit)
+ bool bHideRule=false;      // SNEAK-STAGED-20261202: and s47.scen.SneakStaged 1: hiding in the chase counts (false: as before)
  };
  struct FOut
  {
@@ -128,6 +134,7 @@ public:
   bool bCaught=false;        // once: the chase has caught up (the lights go, a breath at the shoulder)
   bool bHush=false;          // SNEAK-PLAZA-20261201: once a look away: a standing player would have had him a row nearer by now; low
                              // and dark, he holds (a breath at his own place, his face still on where the player was)
+ bool bLostTrack=false;     // SNEAK-STAGED-20261202: once: in the chase he lost the player hidden among the rows; he steps back and goes
   EGone Gone=EGone::None;    // once: he is gone, and why
  };
  FOut Step(double Dt,const FIn& In);
@@ -155,6 +162,7 @@ public:
  static FString NearRecord(const FString& Clock,int32 Steps);
  static FString LostRecord(const FString& Clock);
  static FString ChaseRecord(const FString& Clock,bool bCaught);
+ static FString HiddenRecord(const FString& Clock); // SNEAK-STAGED-20261202
  static FString LightRecord(const FString& Clock);
  static FString TipLine();
  static FString TipJournal();
@@ -168,5 +176,6 @@ private:
  double Speed=0,AwayMps=0;
  double FaceRad=0;bool bFaceSet=false; // SNEAK-PLAZA-20261201
  double SeenK=1,LagFor=0,SinceStep=1e9;bool bHushed=false,bCreep=true,bPacedStep=true;
+ double HideFor=0;FVector2D LastMade=FVector2D(1e9,1e9);bool bHidAway=false; // SNEAK-STAGED-20261202
  void Down(FOut& O,EGone Why);
 };
