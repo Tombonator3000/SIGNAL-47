@@ -566,7 +566,8 @@ TArray<FString> S47FieldOutcome::Words()
  TArray<FString> W;
  const FString P=TEXT("the line shack");
  for(const ECq C:{ECq::Earl,ECq::Witness,ECq::Access,ECq::Rake})for(const EOut O:{EOut::Documented,EOut::Thin,EOut::Taken,EOut::Explained,EOut::Missed})W.Add(Because(C,O,P));
- for(int32 O=1;O<=5;++O){W.Add(CaseBecause(O,P));W.Add(CaseTownLine(O,P));}
+ for(int32 O=1;O<=5;++O)W.Add(CaseBecause(O,P));
+ for(const int32 O:{1,4,5})W.Add(CaseTownLine(O,P)); // (only the ways out a witness talks about have a town line; 2 and 3 have none by design)
  for(uint32 Sa=0;Sa<3;++Sa){W.Add(Revision(EOut::Thin,P,Sa));W.Add(FirstHandLine(EOut::Thin,P,Sa));W.Add(TrustLine(int32(Sa)));}
  W.Add(Revision(EOut::Taken,P,0));W.Add(FirstHandLine(EOut::Taken,P,0));W.Add(RelayLine(TEXT("A driver on the CB"),P,Revision(EOut::Thin,P,1)));
  W.Add(NudgeToast(TEXT("the waitress at the diner"),P));W.Add(EarlPhoneToast(false));W.Add(EarlPhoneToast(true));W.Add(EarlToast(P).Replace(TEXT("1420"),TEXT("")));
@@ -748,7 +749,8 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   bool bAll=true;for(const FString& Each:W)bAll&=!Each.IsEmpty();
   const FString Lint=S47Dossier::LintWords(W);
   bool bNoNumbers=!WardToast().Contains(TEXT("point"));
-  for(const TCHAR Ch:TrustToast(TEXT("x"))+WardToast()+TrustLine(0)+TrustLine(1)+TrustLine(2))bNoNumbers&=!FChar::IsDigit(Ch);
+  // (1420 is the radio station's name, not a score: left out of the digit check as Words() leaves it out of the lint; TrustLine(0) says it)
+  for(const TCHAR Ch:(TrustToast(TEXT("x"))+WardToast()+TrustLine(0)+TrustLine(1)+TrustLine(2)).Replace(TEXT("1420"),TEXT("")))bNoNumbers&=!FChar::IsDigit(Ch);
   Check(bAll&&Lint.IsEmpty()&&bNoNumbers&&Because(ECq::Earl,EOut::Documented,TEXT("X")).StartsWith(TEXT("Because you documented X"))&&RelayLine(TEXT("A man calling 1420"),TEXT("X"),TEXT("y")).StartsWith(TEXT("That man calling 1420 who")),
    TEXT("the words: plain, say what caused it, no number for trust or standing, no word the happenings keep out"));
   if(!Lint.IsEmpty())Lines.Add(TEXT("FAIL FIELD-OUTCOME lint: ")+Lint.Left(300));
