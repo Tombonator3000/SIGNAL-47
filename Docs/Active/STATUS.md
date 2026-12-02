@@ -20,6 +20,10 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 - **Sniking i scenarioene** (`6489d7380`, `s47.scen.Sneak`): Grade (J), Siege (L), Haulroad (N), CE-5-lysene (H) og Pale One i fôrbutikken ser og hører en lav, mørk og langsom spiller på kortere hold, med samme sanseforhold som den delte AI-en. **Wards nattloggsvar** varierer etter hva som ble sett, aldri likt to netter på rad (`f87957e40`).
 - **Integrasjonsrettinger** (`471318937`), etter en samlet lesning av alle nattens flettinger: sabotasjen natt 16 går ikke tapt ved hvile, besøket måles over det hevede oppmerksomhetsgulvet slik varsel og sabotasje gjør, natt 4 viser både skriverlinja og etterspillsraden, ventende tilbud overlever Fortsett, vindusspeilet fyrer ikke under et kameraovertak, og et ekstra blikk starter ikke mens en natterad venter eller finalen natt 30 går.
 
+## Flettet 2. desember etter d236, ikke pakket
+
+- FELT-0212 feltarbeidet og skrekk-kritikken (`40adc4100`, full gate PASS 21:17): ukesak uke 4 (S-08 mot 026), levende søker i kameraet, feltverktøy som svarer på egne spørsmål (magnetometer, bånd, avstøpning), merkbar fare (rumle, oppmerksomhet, jaktsteg, ankomst), INVASION-sniking og lysbryter, feltutfall som endrer verden, CROSSTALK-peilinger, Hive husker steder og gjemmesteder, én skrekkstige med ukeform, stille regler, etterspill. Alt bak cvarer (1 = nytt). Ikke spilt av Tom.
+
 ## Installert 2. desember kl. 16:44 (d236), versjon 0.9.236
 
 Pakkegrunnlag `1eb1ccc51`. Inneholder alt under «Flettet 2. desember etter d235» nedenfor: ukesakens bruddtid og F10-utfall, naturen runde 21–45, Codex' dokumentsamordning og nye åpningstekst, startmenyens fire bilder (runde 1–5) og bilder rett på veggene i hele SARO. Kandidaten og installasjonen besto Vulkan-prøvestart og 9 018 selvtestsjekker. Alle 242 filer under Saved var identiske før og etter. Tilbakeføringspakke d235. Ikke spilt av Tom.
