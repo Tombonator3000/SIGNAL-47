@@ -62,5 +62,19 @@ namespace S47Ordinary
  SIGNAL47_API bool Claim(FS47FreeformSession& F,int32 Night,const FString& Kind,const FString& Place,double X,double Z,bool bHeld);
  SIGNAL47_API bool NightHeld(const FS47FreeformSession& F,int32 Night);
  SIGNAL47_API void Step(US47Main* M,double Dt);
+ // ---- HORROR-MEMORY-20261202 (horror critique 8, the sources' side): the light meter can lie ----
+ // What ordinary things near At (road-local x, z) add to the camera's light meter now, 0 to 1 (the camera's side, s47.photo.MeterLies,
+ // adds it to its needle): the power line's near field under its wires (within MeterWireM), the radiosonde's beacon as it blinks and a
+ // flare's smoulder (within MeterNearM, tonight's ordinary sources and their look-alikes as they show); and on an ordinary night
+ // (OrdinaryTonight) a false twitch in about one of four MeterWindowS windows, a short kick from nothing. The sources' part jitters
+ // +-15 %. Seed: the game's (F.Seed()). 0 with no session or s47.field.Ordinary 0 (then nothing is new: the camera sees what it did).
+ inline constexpr double MeterWireM=40.,MeterNearM=60.,MeterWindowS=5.,MeterTwitchS=.6;
+ SIGNAL47_API float MeterNoiseAt(const US47Main* M,FVector2D At,int32 Seed);
+ // Pure: WireM the metres to the nearest wire (1e9: none), Near the nearest ordinary thing and NearM its metres.
+ SIGNAL47_API float MeterNoise(int32 Seed,int32 Night,double Clock,double WireM,EKind Near,double NearM);
+ // Pure: the false twitch alone (0 most of the time; on an ordinary night about one window in four has one).
+ SIGNAL47_API float MeterTwitch(int32 Seed,int32 Night,double Clock);
+ // Pure: the +-15 % jitter, 0.85 to 1.15, a new value every half second.
+ SIGNAL47_API float MeterJitter(int32 Seed,double Clock);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

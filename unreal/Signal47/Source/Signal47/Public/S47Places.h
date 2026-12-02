@@ -367,6 +367,12 @@ public:
  // here while the player is near), a thought when they come close and a line in the place's panel (MemoryLine). Pure words.
  static FString MemoryLine(uint8 Sign);
  static FString MemoryThought(uint8 Sign);
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the sign is said only when seen: within SignSeeM, in view, lit (the lamp's beam by its own
+ // cone and reach, or daylight) and nothing solid between (a trace to the stone's top); the hid ring (SignHid) needs no lamp. Pure: SignSays.
+ static constexpr double SignSeeM=8.;
+ static bool SignSays(bool bGrow,uint8 Sign,double NearestM,bool bSeenLit,bool bSeenUnlit);
+ // The line's stones: from the sign's start toward SARO's bearing, Count of them Step apart (road-local). Pure.
+ static TArray<FVector2D> LineStones(double FromX,double FromZ,double SaroX,double SaroZ,int32 Count,double Step);
  // FillMap with a clock: what is live, faded as it cools, the known places inside a sector marked, and where lines cross.
  void FillMapAt(FS47MapView& View,double Now) const;
  static double AzimuthOf(double FromX,double FromZ,double ToX,double ToZ); // Degrees, north 0, east 90. Road-local: z runs south.
@@ -466,5 +472,7 @@ private:
  // FELT-0212 (s47.hive.PlaceMemory): the sign's shapes at the place it is for tonight (one place at a time), and the thought said once
  void StepMemory(double Dt);
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Stones;FString StonesAt;int32 StonesNight=0;uint8 StonesSign=0;double MemoryIn=0;FString MemorySaid;
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): where the sign's stones lie (road-local), for the sight that finds them
+ TArray<FVector2D> StonesXZ;
  bool bXCircled=false; // FELT-0212 (CrosstalkCircled)
 };

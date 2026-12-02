@@ -77,7 +77,18 @@ public:
  // Played back far enough past it to have heard it through: then it is in the record (and in its file, when the kind is known).
  static bool HeardThrough(double PlayT,float OddAt){return OddAt>=0&&PlayT>=OddAt+4;}
  // FELT-0212 (s47.field.TapeFeel): the stop's words: something the meter took on its own is on the tape, or only what was heard.
- static FString StopLine(int32 N,const FString& Counter,const FString& Top,bool bCaught);
+ // HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet; critique 15): bQuiet: the caught stop says only "The meter jumped. Nothing I heard."
+ static FString StopLine(int32 N,const FString& Counter,const FString& Top,bool bCaught,bool bQuiet=false);
+ // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet "taped"; critique 14): the receiver's monitor plays back the player's own last cassette,
+ // EchoLead seconds before its meter kick to EchoTail after (its sounds, through the monitor's small speaker), the kick at the same
+ // counter: the recorder's needle (S47FieldInstruments) and a tick on the pad. Nothing is said. False: no cassette, or one is playing.
+ static constexpr float EchoLead=6.f,EchoTail=4.f;
+ bool PlayEcho();
+ bool Echoing() const{return EchoIndex!=INDEX_NONE;}
+ // The needle while it echoes (0 to 1), -1: not echoing. The receiver's TUNE zoom shows it.
+ float EchoLevel() const;
+ // Where on a cassette its meter kicked: where the tape took what was not heard, else its loudest sound, else its middle. Pure.
+ static float EchoKickAt(const FTake& Tk);
  // F10 and tests.
  void DevGive();
  static bool SelfTest(TArray<FString>& Lines);
@@ -97,6 +108,9 @@ private:
  int32 PlayIndex=INDEX_NONE,PlayNext=0;
  double PlayT=0;
  bool bOddPlayed=false;
+ // HORROR-MEMORY-20261202: the echo on the monitor (not saved)
+ int32 EchoIndex=INDEX_NONE,EchoNext=0;double EchoT=0,EchoEnd=0;float EchoKick=0,EchoNeedle=0;bool bEchoKicked=false;
+ void StepEcho(double Dt);
  TSharedPtr<uint8> Life;
  bool Hook();
  void Show();
