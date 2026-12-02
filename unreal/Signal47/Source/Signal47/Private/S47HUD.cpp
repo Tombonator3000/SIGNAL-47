@@ -124,6 +124,7 @@
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
 #include "S47Script.h"
 #include "S47EventScript.h"
 #include "S47CameraMoment.h"
@@ -751,6 +752,8 @@ void AS47HUD::Start()
 		bOk &= FS47WeekCasePost::SelfTest(Lines); // (WEEK3-CASE-20261117: the same case in week three at the empty post, its night, the tiers, old saves)
 		S47SelfTestStep(TEXT("FS47WeekCaseChurch::SelfTest"));
 		bOk &= FS47WeekCaseChurch::SelfTest(Lines); // (PLAN-CHECK-3, s47.week.Case2: week two at the church: its night, phases, ways out, hiding places, words, saves)
+		S47SelfTestStep(TEXT("FS47WeekCaseField::SelfTest"));
+		bOk &= FS47WeekCaseField::SelfTest(Lines); // (WEEK4-CASE-20261202, s47.week.Case4: week four on the antenna field: its night, phases, ways out, looks, words, saves)
 		S47SelfTestStep(TEXT("S47Script::SelfTest"));
 		bOk &= S47Script::SelfTest(Lines); // (DIRECTOR-TOOL-20261109: the scripted events' JSON, triggers, the night's tiers and the lint)
 		S47SelfTestStep(TEXT("S47EventScript::SelfTest"));

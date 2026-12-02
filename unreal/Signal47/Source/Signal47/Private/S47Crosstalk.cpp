@@ -24,6 +24,7 @@
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
 #include "S47WebAudio.h"
 #include "S47World.h"
 
@@ -514,6 +515,7 @@ bool FS47FreeformSession::CrosstalkLeakFor(int32 Night, FName& OutAct, int32& Ou
 	const int32 CaseA = WeekCase ? WeekCase->CaseNight() : 0, CaseB = WeekPost ? WeekPost->PostNow().Night : 0;
 	if (!S47Crosstalk::JobLeakNight(true, Seed(), Night, CaseA, CaseB)) return false;
 	if (S47ChurchCase::On() && WeekChurch && WeekChurch->PlannedNight() == Night) return false; // (PLAN-CHECK-3: nor on the week-two case's night)
+	if (S47FieldCase::On() && WeekField && WeekField->PlannedNight() == Night) return false; // (WEEK4-CASE-20261202: nor on the week-four case's night)
 	if (Happenings->BigOwns(Night)) return false; // (review 1 Dec: the seed's own big night too, not only 13, 16, 25)
 	// one task of Dale's at a time: not while he has one out
 	if (Predecessor && FS47Predecessor::TaskOpenAt(Predecessor->Ask(), Clock())) return false;
