@@ -79,6 +79,7 @@ public:
   bool bErased=false;    // the tape has nothing on it over the gap
   bool bMeasured=false;  // the gap is already written (the first taking's own note, or measured since)
   bool bTapeFiled=false; // its cassette has been played back and filed
+  bool bNear=false;      // DREAD-QUIET-20261202: a near gap (a hunt got away from), not a taking
  };
  static constexpr int32 MostGaps=8;
  // ---- pure (tested) ----
@@ -96,6 +97,21 @@ public:
  static constexpr double AheadWindow=20*60.;
  // its own key: not the land's same-minute question (minute_yes_ would rule out the wind and open the direction finder), paid here
  static FString AheadKey(int32 Night){return FString::Printf(TEXT("ahead-minute-%d"),Night);}
+ // ---- DREAD-QUIET-20261202 (s47.dread.NearGap; horror critique 2, 7: the gap needed a taking, so a careful player never met it) ----
+ // From week 3, after 22:00, when a hunt ends with the player got away (FS47FarmSite's aftermath arming), on a ledger night ("NearGap",
+ // twice a game at most): the clock jumps two to four minutes with no fade and no word, the OPS clock stands at the minute they got
+ // clear (as after a taking), and the gap is written only when measured (MeasureOps), in its own plain line. Never paid with
+ // s47.dread.Quiet. 0 = none.
+ static bool NearGapOn();
+ static constexpr int32 NearGapMost=2;
+ static constexpr double NearGapFromHour=22.;
+ static bool NearGapDue(bool bOn,int32 Night,double NightHour,int32 Had,bool bClockStuck);
+ static double NearGapMinutes(int32 Seed,int32 Night);
+ static FString NearLine(double Wake,double Shown);
+ int32 NearGapsHad() const{return NearGaps;}
+ // A dread beat's trace (S47Dread30::QuietTrace: dread_, gap-, gaptape-, ahead-) with s47.dread.Quiet: kept with no find sound
+ // (FS47FreeformSession::RecordEvidence asks; S47Freeform.cpp does not include the ledger)
+ static bool QuietFind(const FString& Id);
  // ---- live ----
  void KeepGap(const FGap& Gap);
  // A clock set beside the watch: the OPS clock that showed Shown, a cassette (its N), a frame dated FrameClock. True: a gap was written.
@@ -115,6 +131,8 @@ private:
  bool Measure(int32 Index,EMeasure How,double Shown);
  void StepTape();
  void StepAhead(double Clock);
+ int32 NearGaps=0;bool bNearArmedWas=false; // DREAD-QUIET-20261202
+ void StepNearGap(double Clock);
 
  US47Main* M=nullptr;
  double PcAt=-1,PcUntil=0,LogOn=0;

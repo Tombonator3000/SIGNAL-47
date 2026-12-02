@@ -12,8 +12,10 @@
 #include "S47Taken.h"
 #include "S47Dread30.h"
 #include "S47Thoughts.h"
+#include "S47Three.h"
 #include "S47Web.h"
 #include "S47Walker.h"
+#include "S47WindowWarn.h"
 #include "SS47AwayOverlay.h"
 #include "CoreGlobals.h"
 #include "Engine/Engine.h"
@@ -189,13 +191,15 @@ void FS47TakenGlimpse::Begin(const S47J::FObj& Saved)
 {
  Stop();
  Way=EWay::None;OwedNight=Seed=Given=0;FrameClock=0;Place.Empty();Frames.Reset();
- ChairClock=ChairSat=0;ChairNight=Chairs=ChairSeed=0; // DREAD-HOLE-20261202
+ ChairClock=ChairSat=0;ChairNight=Chairs=ChairSeed=0;ChairUrl.Empty(); // DREAD-HOLE-20261202
  if(!Saved.IsValid())return;
  Given=FMath::Max(0,S47J::Int(Saved,TEXT("given")));
  for(const FString& Id:S47J::Strs(Saved,TEXT("frames")))if(!Id.IsEmpty()&&Id.Len()<64&&Frames.Num()<8)Frames.Add(Id);
  // DREAD-HOLE-20261202: the empty chair owed, and how many there have been (an older save: none)
  ChairClock=S47J::Num(Saved,TEXT("chairClock"));if(!FMath::IsFinite(ChairClock)||ChairClock<0)ChairClock=0;
  ChairNight=FMath::Clamp(S47J::Int(Saved,TEXT("chairNight")),0,1000);Chairs=FMath::Clamp(S47J::Int(Saved,TEXT("chairs")),0,ChairMost);ChairSeed=S47J::Int(Saved,TEXT("chairSeed"));
+ // DREAD-QUIET-20261202: the frame really taken through the window (optional; without it the drawn one comes out)
+ ChairUrl=ChairClock>0?S47J::Str(Saved,TEXT("chairUrl")):FString();if(!ChairUrl.StartsWith(TEXT("data:image/"))||ChairUrl.Len()>600000)ChairUrl.Empty();
  const FString Word=S47J::Str(Saved,TEXT("way"));
  const EWay Got=Word==TEXT("film")?EWay::Film:Word==TEXT("dream")?EWay::Dream:EWay::None;
  if(Got==EWay::None)return;
@@ -214,7 +218,7 @@ S47J::FObj FS47TakenGlimpse::Save() const
  if(Given>0)S47J::Set(O,TEXT("given"),Given);
  if(!Frames.IsEmpty())S47J::Set(O,TEXT("frames"),Frames);
  // DREAD-HOLE-20261202 (optional)
- if(ChairClock>0){S47J::Set(O,TEXT("chairClock"),ChairClock);S47J::Set(O,TEXT("chairSeed"),ChairSeed);}
+ if(ChairClock>0){S47J::Set(O,TEXT("chairClock"),ChairClock);S47J::Set(O,TEXT("chairSeed"),ChairSeed);if(!ChairUrl.IsEmpty())S47J::Set(O,TEXT("chairUrl"),ChairUrl);}
  if(Chairs>0){S47J::Set(O,TEXT("chairs"),Chairs);S47J::Set(O,TEXT("chairNight"),ChairNight);}
  if(Way==EWay::None)return O;
  S47J::Set(O,TEXT("way"),Way==EWay::Film?TEXT("film"):TEXT("dream"));
@@ -289,14 +293,23 @@ bool FS47TakenGlimpse::Tank(const FString& DevelopedId,FString& OutLine)
  if(bChair)
  {
   // DREAD-WIRE-20261202: the ledger had the chair on the night it was taken (StepChair); the frame is its payoff
-  TArray<FColor> Px;ChairPicture(ChairSeed,PrintW,PrintH,Px);
+  // DREAD-QUIET-20261202: the frame really taken through the window then (ChairUrl, dated in it), else the drawn one
+  TArray<FColor> Px;int32 Pw=0,Ph=0;
   const FDateTime Date=M->Freeform->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(ChairClock/86400.),0.,36500.));
-  US47FieldCamera::DataBack(Px,PrintW,PrintH,US47FieldCamera::DataBackText(Date));
-  PutFrame(At,ChairCaption(ChairClock),FString::Printf(TEXT("DAY %d / SARO, OUTSIDE THE NORTH WINDOW"),FS47FreeformSession::NightOf(ChairClock)),ChairClock,Px);
-  UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair, frame %s put on the strip after %s (dated %s)"),*Frames.Last(),*DevelopedId,*US47FieldCamera::DataBackText(Date));
-  ChairClock=0;ChairSeed=0;
+  const bool bReal=!ChairUrl.IsEmpty()&&S47Image::DecodePixels(ChairUrl,Px,Pw,Ph)&&Pw==PrintW&&Ph==PrintH&&Px.Num()==PrintW*PrintH;
+  if(!bReal)
+  {
+   ChairPicture(ChairSeed,PrintW,PrintH,Px);
+   US47FieldCamera::DataBack(Px,PrintW,PrintH,US47FieldCamera::DataBackText(Date));
+  }
+  const bool bQuiet=S47Dread30::Quiet();
+  PutFrame(At,bQuiet?FString(Caption()):ChairCaption(ChairClock),bQuiet?FString::Printf(TEXT("DAY %d / SARO"),FS47FreeformSession::NightOf(ChairClock)):FString::Printf(TEXT("DAY %d / SARO, OUTSIDE THE NORTH WINDOW"),FS47FreeformSession::NightOf(ChairClock)),ChairClock,Px);
+  UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair, frame %s put on the strip after %s (dated %s, %s)"),*Frames.Last(),*DevelopedId,*US47FieldCamera::DataBackText(Date),bReal?TEXT("taken through the window"):TEXT("drawn"));
+  ChairClock=0;ChairSeed=0;ChairUrl.Empty();
  }
- OutLine=bFilm&&bChair?TEXT("PHOTO LAB: Two frames more came out of the tank than you exposed."):TEXT("PHOTO LAB: One frame more came out of the tank than you exposed.");
+ // DREAD-QUIET-20261202 (s47.dread.Quiet): the chair's frame is simply on the strip (N+1, its date): no word from the bench for it
+ if(S47Dread30::Quiet()&&!bFilm)OutLine.Empty();
+ else OutLine=bFilm&&bChair&&!S47Dread30::Quiet()?TEXT("PHOTO LAB: Two frames more came out of the tank than you exposed."):TEXT("PHOTO LAB: One frame more came out of the tank than you exposed.");
  M->RequestAutosave();
  return true;
 }
@@ -447,10 +460,64 @@ void FS47TakenGlimpse::StepChair(double Dt)
  if(S47Dread30::On())S47Dread30::Did(FName(TEXT("EmptyChair")),FMath::Clamp(Chairs,0,1));
  ChairClock=F->Clock();ChairNight=Night;++Chairs;ChairSat=0;
  ChairSeed=int32(S47TakenGlimpseLocal::Mix(uint32(F->Seed())*0x9E3779B1U^uint32(FMath::FloorToDouble(ChairClock)))&0x7fffffff);
+ // DREAD-QUIET-20261202 (horror critique 2, 8: drawn rectangles do not convince): the room really photographed, now, from out in the
+ // dark past the north glass, through the film's own way (the player has no body: the chair in it is empty)
+ ChairUrl.Empty();
+ if(S47Dread30::Quiet())CaptureChair();
  // a shutter, once, out in the dark past the north glass; nothing else
  if(M->Audio){FS47Sound S;S.Gain=.14f;S.Rate=.82f;S.At=FVector(M->Player->Pos.X,M->Player->FloorY+1.5,M->Player->Pos.Z-6.);M->Audio->Sfx(TEXT("click"),S);}
  UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair taken from outside the north window (night %d, clock %.0f, %d of %d)"),Night,ChairClock,Chairs,ChairMost);
  M->RequestAutosave();
+}
+
+// ---------------------------------------------------------------- DREAD-QUIET-20261202: the empty chair through the real window
+FVector FS47TakenGlimpse::ChairEye(const FVector& Seat)
+{
+ // out in the yard, a little off the chair's line (not quite square to the glass), at a standing eye a little under the panes' middle
+ return FVector(FMath::Clamp(Seat.X*.35,-3.,3.)+.7,FS47WindowWarn::PaneLowY+.72,FS47WindowWarn::GlassZ-ChairBackM);
+}
+
+void FS47TakenGlimpse::ChairDevelop(TArray<FColor>& Px,int32 W,int32 H,int32 PicSeed)
+{
+ if(W<4||H<4||Px.Num()!=W*H)return;
+ // a long exposure from a hand in the cold: a small sideways smear (blended, so the bars stay readable), and the light falling off
+ // hard toward the corners (the window's spill and nothing else)
+ FRandomStream R(PicSeed&0x7fffffff);
+ const int32 Rad=FMath::Max(1,W/150);
+ const double Shift=R.FRandRange(-.5f,.5f);
+ TArray<FColor> Src=Px;
+ for(int32 Y=0;Y<H;++Y)for(int32 X=0;X<W;++X)
+ {
+  int32 Sr=0,Sg=0,Sb=0,N=0;
+  for(int32 K=-Rad;K<=Rad;++K){const FColor& C=Src[Y*W+FMath::Clamp(X+K+int32(Shift*Rad),0,W-1)];Sr+=C.R;Sg+=C.G;Sb+=C.B;++N;}
+  const FColor& O=Src[Y*W+X];
+  const double Dx=(X-W*.5)/(W*.5),Dy=(Y-H*.47)/(H*.5),Fall=FMath::Clamp(1.-.62*(Dx*Dx*.8+Dy*Dy),.12,1.);
+  auto Mixc=[&](int32 Own,int32 Sum){return uint8(FMath::Clamp((.45*Own+.55*double(Sum)/N)*Fall,0.,255.));};
+  Px[Y*W+X]=FColor(Mixc(O.R,Sr),Mixc(O.G,Sg),Mixc(O.B,Sb),255);
+ }
+}
+
+bool FS47TakenGlimpse::CaptureChair()
+{
+ if(!M||!M->FieldCamera||!M->Player||!M->Freeform)return false;
+ US47FieldCamera* Cam=M->FieldCamera.Get();
+ const FVector Seat(M->Player->Pos.X,M->Player->FloorY+.8,M->Player->Pos.Z);
+ const FVector Eye=ChairEye(Seat);
+ const FVector OldLoc=Cam->PhotoLoc;const FRotator OldRot=Cam->PhotoRot;const double OldZoom=Cam->Zoom;const bool bOldFlash=Cam->bLastFlash;
+ Cam->PhotoLoc=S47Three::ToUE(Eye);
+ Cam->PhotoRot=(S47Three::ToUE(Seat)-Cam->PhotoLoc).Rotation();
+ Cam->Zoom=1;
+ FS47SnapOptions O;
+ O.Seed=double(ChairSeed&0xffff)+.75;O.W=PrintW;O.Super=1;
+ const FString Imprint=US47FieldCamera::DataBackText(M->Freeform->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(ChairClock/86400.),0.,36500.)));
+ const int32 PicSeed=ChairSeed;
+ O.Post=[Imprint,PicSeed](TArray<FColor>& Raw,int32 W,int32 H){ChairDevelop(Raw,W,H,PicSeed);US47FieldCamera::DataBack(Raw,W,H,Imprint);};
+ const FS47Snap Snap=Cam->Snap(O);
+ Cam->PhotoLoc=OldLoc;Cam->PhotoRot=OldRot;Cam->Zoom=OldZoom;Cam->bLastFlash=bOldFlash;
+ if(!Snap.bRendered||Snap.W!=PrintW||Snap.H!=PrintH||Snap.Px.Num()!=PrintW*PrintH){UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair could not be rendered (the drawn frame will come out instead)"));return false;}
+ ChairUrl=S47Image::ToDataUrl(Snap.Px,PrintW,PrintH,true,62);
+ UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair photographed through the north window from (%.1f, %.1f, %.1f), mean %.0f"),Eye.X,Eye.Y,Eye.Z,Snap.Mean);
+ return true;
 }
 
 // ---------------------------------------------------------------- self-test
@@ -517,6 +584,17 @@ bool FS47TakenGlimpse::SelfTest(TArray<FString>& Lines)
   const auto S=S47J::New();S47J::Set(S,TEXT("chairClock"),1386720.);S47J::Set(S,TEXT("chairSeed"),12);S47J::Set(S,TEXT("chairs"),1);S47J::Set(S,TEXT("chairNight"),16);
   FS47TakenGlimpse C(nullptr);C.Begin(S47J::Read(S47J::Write(S)));FS47TakenGlimpse D(nullptr);D.Begin(C.Save());
   Check(C.ChairOwed()&&D.ChairOwed()&&C.Owed()==EWay::None&&S47J::Write(C.Save())==S47J::Write(D.Save()),TEXT("DREAD-HOLE: an empty chair owed survives a Continue"));
+  // DREAD-QUIET-20261202: the real frame's place, its look, and its keeping
+  const FVector Eye=ChairEye(FVector(1.2,.8,-1.5));
+  Check(Eye.Z<FS47WindowWarn::GlassZ-3.&&Eye.Y>FS47WindowWarn::PaneLowY&&Eye.Y<FS47WindowWarn::PaneHighY&&FMath::Abs(Eye.X)<4.,TEXT("DREAD-QUIET: the chair is photographed from the dark yard past the north glass, at the panes' height"));
+  TArray<FColor> Flat;Flat.Init(FColor(200,200,200,255),PrintW*PrintH);TArray<FColor> Flat2=Flat;
+  ChairDevelop(Flat,PrintW,PrintH,9);ChairDevelop(Flat2,PrintW,PrintH,9);
+  Check(Flat==Flat2&&Flat[0].G<Flat[(PrintH/2)*PrintW+PrintW/2].G/2&&Flat[(PrintH/2)*PrintW+PrintW/2].G>150,TEXT("DREAD-QUIET: the real frame's look: the light falls off hard to the corners, the same every time for its seed"));
+  const auto U=S47J::New();S47J::Set(U,TEXT("chairClock"),1386720.);S47J::Set(U,TEXT("chairSeed"),12);S47J::Set(U,TEXT("chairUrl"),TEXT("data:image/jpeg;base64,AAAA"));
+  FS47TakenGlimpse Wu(nullptr);Wu.Begin(S47J::Read(S47J::Write(U)));
+  const auto Bad=S47J::New();S47J::Set(Bad,TEXT("chairClock"),1386720.);S47J::Set(Bad,TEXT("chairUrl"),TEXT("http://x"));
+  FS47TakenGlimpse Wb(nullptr);Wb.Begin(S47J::Read(S47J::Write(Bad)));
+  Check(S47J::Write(Wu.Save())==S47J::Write(U)&&!S47J::Has(Wb.Save(),TEXT("chairUrl"))&&!S47J::Has(D.Save(),TEXT("chairUrl")),TEXT("DREAD-QUIET: the real frame is kept with the chair owed (optional; nonsense dropped, an older save has none)"));
  }
  return OK;
 }

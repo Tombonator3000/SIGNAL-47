@@ -94,6 +94,18 @@ namespace S47NightOperator
  constexpr double FalseDelay=7.,FalseLen=2.2;
  SIGNAL47_API FString FalseNote(double At);
 
+ // ---- DREAD-QUIET-20261202 (s47.dread.Quiet, S47Dread30.h): nothing explained at the moment ----
+ // The notebook's dry lines (the record, the minute, never the meaning), and the night sheet's machine line by kind (0 the logon, 1 the
+ // deck's playback, 3 the power; empty for what only the eye saw). The take plays from QuietTakeFrom only (made while away from 19:00);
+ // the false relief's last stretch is cut at FalseCutAt of its length (a chirp stopped dead), with the sound pulled out after it.
+ constexpr double QuietTakeFrom=22.,FalseCutAt=.58;
+ SIGNAL47_API FString LogonNoteDry(double At,double Miles);
+ SIGNAL47_API FString TakeNoteDry(double Freq,double Gain,double Band,double From,double To,double Miles);
+ SIGNAL47_API FString FigureNoteDry(double At);
+ SIGNAL47_API FString LightsNoteDry(double At);
+ SIGNAL47_API FString FalseNoteDry(double At);
+ SIGNAL47_API FString LogLineDry(int32 Kind,double At);
+
  // FS47SaroPower::Cut: a power cut is starting: the failing lights (if under way) put everything back first, so the cut's snapshot keeps
  // the lights as they were. Nothing when that beat is not under way.
  SIGNAL47_API void BeforePowerCut();
@@ -184,5 +196,5 @@ private:
  bool BuildCard();
  void HideFigure();
  FVector DeckAt() const;
- void Noticed(const TCHAR* Key,const FString& Note,const FString& Thought);
+ void Noticed(const TCHAR* Key,const FString& Note,const FString& Thought,const FString& DryNote=FString(),const FString& SheetLine=FString());
 };

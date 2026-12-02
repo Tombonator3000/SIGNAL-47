@@ -53,7 +53,8 @@ namespace S47DreadArray
 	constexpr double ViewCos = .25, ViewFar = 600;
 	SIGNAL47_API bool InView(const FVector& Eye, const FVector& Fwd, const FVector& P, double MaxDist = ViewFar);
 	// How many dishes a beat aims: week 2 one, week 3 three to five, week 4 two or three (at the truck) or one (the window).
-	SIGNAL47_API int32 FacesCount(int32 Night, int32 Variant, EAt At);
+	// DREAD-QUIET-20261202 (s47.dread.Quiet): one at a time (two at most in week 3)
+	SIGNAL47_API int32 FacesCount(int32 Night, int32 Variant, EAt At, bool bQuiet = false);
 	// REVIEW-20261202 (7): which sector group a dish hears for: its outer branch's id, or "core" for the twelve in the middle.
 	SIGNAL47_API FString GroupOf(const FString& Dish);
 	struct FCand { int32 Index = -1; FString Id; double X = 0, Z = 0; bool bBusy = false, bInView = false, bMoving = false, bTaken = false; FString Group; };
@@ -62,10 +63,13 @@ namespace S47DreadArray
 	// one dish that is neither busy nor aimed: no branch goes wholly deaf for this beat.
 	SIGNAL47_API TArray<int32> Pick(const TArray<FCand>& C, const FVector2D& Near, int32 Count, uint32 Salt, double MinFrom = 12);
 
-	struct FFaced { FString Id; double Az = 0, El = 0; int32 Night = 0; EAt At = EAt::Window; bool bNoticed = false; };
+	// SeenNight (DREAD-QUIET-20261202): the night the player first had it in view (0: never, or an older save)
+	struct FFaced { FString Id; double Az = 0, El = 0; int32 Night = 0; EAt At = EAt::Window; bool bNoticed = false; int32 SeenNight = 0; };
 	// REVIEW-20261202 (7): a seen aimed dish lets go by itself after this many nights (its relay drops back; the sector is heard again).
 	constexpr int32 KeepNights = 3;
-	SIGNAL47_API bool LetsGo(const FFaced& F, int32 Night);
+	// DREAD-QUIET-20261202: with s47.dread.Quiet, QuietKeepNights after the player SAW it (their chance to reset it by hand), never unseen
+	constexpr int32 QuietKeepNights = 4;
+	SIGNAL47_API bool LetsGo(const FFaced& F, int32 Night, bool bQuiet = false);
 	// REVIEW-20261202 (9): the array's reading of a dish with its own fault (Own) and whether it is aimed (bAimed: Faced, so false with the
 	// switch off): its own fault first; aimed, SKEWED; else none.
 	SIGNAL47_API S47ArrayWork::EFault FaultWith(S47ArrayWork::EFault Own, bool bAimed);

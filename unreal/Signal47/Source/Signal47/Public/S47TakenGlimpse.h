@@ -84,6 +84,14 @@ public:
  static FString ChairCaption(double Clock);
  void StepChair(double Dt);
  bool ChairOwed() const{return ChairClock>0;}
+ // DREAD-QUIET-20261202 (s47.dread.Quiet; horror critique 2, 8): the frame is really taken at that minute, a scene capture through the
+ // field camera's own film way (US47FieldCamera::Snap: the film look and the data back) from ChairEye, out in the dark yard past the
+ // north glass, onto the chair the player sits in (the player has no body: it comes out empty). ChairDevelop gives it the long
+ // exposure's look (a small smear, the light falling off). Kept as a picture with the chair owed ("chairUrl", optional); the drawn
+ // ChairPicture only when it could not be rendered. Its caption is the glimpse's own; the bench says nothing for it.
+ static constexpr double ChairBackM=4.2;
+ static FVector ChairEye(const FVector& Seat);
+ static void ChairDevelop(TArray<FColor>& Px,int32 W,int32 H,int32 PicSeed);
 
 private:
  US47Main* M=nullptr;
@@ -94,6 +102,8 @@ private:
  TArray<FString> Frames;
  double ChairClock=0,ChairSat=0; // DREAD-HOLE-20261202: the empty chair's minute (owed while > 0), the seconds sat at the console (not saved)
  int32 ChairNight=0,Chairs=0,ChairSeed=0;
+ FString ChairUrl; // DREAD-QUIET-20261202: the real frame (a data url), while owed
+ bool CaptureChair();
  bool PutFrame(int32 After,const FString& Text,const FString& Where,double Clock,const TArray<FColor>& Px);
  // the dream's flash
  TSharedPtr<SS47AwayOverlay> Overlay;

@@ -37,6 +37,18 @@ class FS47FreeformSession;
 // with content is saved as it is even with s47.dread.Ledger 0, so switching it on later never repeats a variant.
 // s47.dread.Ledger 0: Want is always false; beats that had their own gates before the ledger (all but WrongCall and WalkieEcho) then
 // come by those alone, as before (S47Dread30::Allow), and nothing is recorded.
+//
+// DREAD-QUIET-20261202 (horror critique round 2, weaknesses 1-4 and 7; scratch-bm/felt-20261202/horror-critique2.md): the player is to
+// be frightened, not informed. Three switches here, each 1 by default and 0 = exactly as before:
+//   s47.dread.Quiet      the beats do not explain themselves and never pay (the beats' own files read Quiet()); ArrayFaces at most
+//                        three times a game (GameCap).
+//   s47.dread.Rhythm     no metronome: week 2 a seed-drawn silence of one to three nights after each signature night, never the same
+//                        one-night gap twice running (no 8, 10, 12, 14); week 3 at most QuietWeekNights nights, never three running and
+//                        never 1-night gaps twice running, with a planned dead-quiet night (DeadNight); weeks 2 and 3 at most four
+//                        signature nights; week 3 written for three beats only (the truck pulse and the empty chair to the free pool,
+//                        MustMask). The press stays (the beats written for a week still land unless a taking blocks the week).
+//   s47.dread.BigNights  the ledger knows the rest of the game: nothing on a week case's night (the shed's, the church's, the post's,
+//                        the field's), on a big night (S47Happenings' rounds), or on the finale's nights 28 to 30 (FinaleFrom).
 namespace S47Dread30
 {
 	constexpr int32 Opening = 90; // WrongCall's week-1 ring (night 3): nobody on the line
@@ -55,6 +67,26 @@ namespace S47Dread30
 	// held back by the ledger (cap, nights, hours); recorded with Record so it fills the night (nothing else after it that night).
 	struct FDef { const TCHAR* Beat; int32 MinNight; int32 Variants; int32 PerWeek; uint8 MustWeeks = 0; bool bLies = true; bool bConsequence = false; };
 	SIGNAL47_API TArrayView<const FDef> Defs();
+	// DREAD-QUIET-20261202 (see above)
+	constexpr int32 FinaleFrom = 28, QuietWeekNights = 4;
+	SIGNAL47_API bool Quiet();     // s47.dread.Quiet
+	SIGNAL47_API bool Rhythm();    // s47.dread.Rhythm
+	SIGNAL47_API bool BigNights(); // s47.dread.BigNights
+	// The weeks a beat is written for (MustWeeks), with the rhythm on: week 3 has three only.
+	SIGNAL47_API uint8 MustMask(const FDef& D, bool bRhythm);
+	// At most this many times a game with s47.dread.Quiet (0: no cap): ArrayFaces three (the lie counted).
+	SIGNAL47_API int32 GameCap(FName Beat, bool bQuiet);
+	// Week 3's planned dead-quiet night (16 to 20) for a seed.
+	SIGNAL47_API int32 DeadNight(int32 Seed);
+	// The rhythm's silence after a signature night (Gap: nights between it and the next one; PrevGap the one before, -1 none) may
+	// end on a night of week Week: week 2 at least one night between, week 3 none needed but never three running; never a one-night
+	// gap twice running; Least: the seed's drawn least (0 when the week presses).
+	SIGNAL47_API bool GapOk(int32 Week, int32 Gap, int32 PrevGap, int32 Least);
+	// A trace a dread beat leaves (dread_, gap-, gaptape-, ahead-): with s47.dread.Quiet it is kept quietly (no find sound).
+	SIGNAL47_API bool QuietTrace(const FString& Id);
+	// The game's ledger: the night before Night had no signature beat (true with the ledger or the rhythm off): the 47-minute gap
+	// comes after a quiet night (S47Taken), unless week 3 is nearly out.
+	SIGNAL47_API bool CalmEve(int32 Night);
 	SIGNAL47_API const FDef* DefOf(FName Beat);
 	SIGNAL47_API int32 Week(int32 Night);
 	SIGNAL47_API int32 Cap(int32 Night);
@@ -70,6 +102,9 @@ namespace S47Dread30
 		// DREAD-WIRE-20261202: the earliest hour the beat may be had (LateHour; lower only for beats that are not near contact)
 		double MinHour = LateHour;
 		TFunction<bool(FName)> Available; // unset: every beat in Defs
+		// DREAD-QUIET-20261202: the three switches (all false: as before), and the game's big nights (week cases, big-night rounds)
+		bool bQuiet = false, bRhythm = false, bBig = false;
+		TFunction<bool(int32)> BigNight;
 	};
 
 	// The pure ledger: the tests run thirty nights on one; the game keeps one (Live).
@@ -91,11 +126,18 @@ namespace S47Dread30
 		// Signature beats on Night (consequences not counted).
 		int32 SignatureOn(int32 Night) const;
 		// Written for this week and not yet had in it (and still something left to give).
-		bool Due(const FDef& D, int32 Night) const;
+		bool Due(const FDef& D, int32 Night, bool bRhythm = false) const;
 		int32 DoneInWeek(FName Beat, int32 Week) const;
 		bool Used(FName Beat, int32 Variant) const;
 		bool LieDue(FName Beat, int32 Night) const;
 		static bool NightBarred(int32 Night, int32 TakenOn, FName Beat);
+		// DREAD-QUIET-20261202: NightBarred, and with the switches the game's big nights, the finale and the dead-quiet night
+		static bool Barred(const FIn& In, int32 Night, FName Beat);
+		int32 CountOf(FName Beat) const; // times had in the game (the lie counted, the week-1 ring not)
+		// The signature nights before Night, oldest first
+		TArray<int32> SignatureNights(int32 Before) const;
+		// How many nights' caps the week can still give under the rhythm from In.Night (the press reads it)
+		int32 OpenUnderRhythm(const FIn& In) const;
 		S47J::FObj Save() const;
 		void Load(const S47J::FObj& O);
 		void Reserve(int32 Night, FName Beat);
