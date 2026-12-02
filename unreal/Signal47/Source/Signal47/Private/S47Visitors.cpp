@@ -1,4 +1,6 @@
 #include "S47Visitors.h"
+#include "S47CaseTokens.h"
+#include "S47FreeformCases.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
@@ -118,6 +120,14 @@ bool FS47Visitors::Cleared(const FString& Place, int32 Night) const
 {
 	const double Now = M && M->Freeform ? M->Freeform->Clock() : 1e12;
 	return Visits.ContainsByPredicate([&](const FVisit& V) { return V.Place == Place && V.Night == Night && !V.bLooked && Now >= V.Start; });
+}
+
+FString FS47Visitors::HeldPlace() const
+{
+	if (!M || !M->Freeform) return FString();
+	const double Now = M->Freeform->Clock();
+	for (const FVisit& V : Visits) if (!V.bLooked && !V.bGone && Now < V.Start && S47CaseTokens::IsHeld(V.Night, V.Start)) return V.Place;
+	return FString();
 }
 
 bool FS47Visitors::RakedRecently(int32 Nights) const
@@ -618,7 +628,20 @@ void FS47Visitors::Settle(int32 Night)
 		FVisit V;
 		if (F.EventPlaces->LastNight(P.Id) != Night || !Big(F.EventPlaces->LastKind(P.Id)) || !MilitaryAfter(F.Seed(), Night, P.Id, bKnown, F.Clock(), V)) continue;
 		// The player already standing at it before they come: nothing to take before it is seen.
+		// CASE-TOKENS-20261202 (s47.case.Tokens, access.rakedGround after its reply): the county holds them a day, so the ground stays as
+		// the night left it one day more, and the station is told where.
+		bool bHeld = false;
+		if (S47CaseTokens::Live(F, S47CaseTokens::RakedGround))
+		{
+			V.Start = S47CaseTokens::HeldStart(V.Start); V.bGone = F.Clock() > V.Start + 5 * 3600.;
+			bHeld = !V.bGone;
+		}
 		V.bLooked = !V.bGone && F.EventPlaces->DistanceFromPlayer(P) >= 0 && F.EventPlaces->DistanceFromPlayer(P) < 60 && F.Clock() < V.Start;
+		if (bHeld && !V.bLooked)
+		{
+			if (F.Places && FS47Places::Def(P.Id) && !F.Places->Found(P.Id)) F.Places->Hear(P.Id);
+			if (M->UI) M->UI->Toast(FString::Printf(TEXT("Word from the county: the recovery team for %s is held a day. The ground stays as the night left it through today; they come at first light tomorrow. It is on your map."), *P.Title), 6);
+		}
 		Visits.RemoveAll([&V](const FVisit& X) { return X.Place == V.Place && X.Night == V.Night; });
 		Visits.Add(V);
 		while (Visits.Num() > 32) Visits.RemoveAt(0);
@@ -857,6 +880,14 @@ FS47Visitors::FTale FS47Visitors::Tale(int32 Day) const
 	if (!M || !M->Freeform) return T;
 	const FS47FreeformSession& F = *M->Freeform;
 	const int32 Night = FS47FreeformSession::NightOf(F.Clock());
+	// CASE-TOKENS-20261202 (s47.case.Tokens, access.visitors): once the visitors' case is concluded he says what he saw on SARO's road,
+	// as it was (the case's hidden cause), before anything else.
+	if (S47CaseTokens::Live(F, S47CaseTokens::Visitors) && !BacaTold.Contains(S47CaseTokens::BacaWitnessKey))
+	{
+		const FS47FreeformCases::FCase* Case = F.CaseFile().Get(S47CaseTokens::LineOf(S47CaseTokens::Visitors));
+		T.Key = S47CaseTokens::BacaWitnessKey; T.Text = S47CaseTokens::BacaWitness(Case ? Case->Truth : 0); T.bTrue = true;
+		return T;
+	}
 	// Something lately: lights he saw, or says he did, and as often as not puts somewhere else or on another night. Only lights (what
 	// one sees from a porch miles off), and never the motel's nights, which are its own.
 	if (F.EventPlaces)
@@ -949,7 +980,9 @@ void FS47Visitors::OpenBaca(bool bInTown)
 	else Rows.Add(S47Kit::Paper(BacaTold.IsEmpty() ? TEXT("An old man in a pressed shirt comes to the screen door before you knock. \"You're from the dishes. Sit down. I've been waiting for one of you to come out here for four years.\"")
 		: TEXT("He is at the screen door before you knock. \"Sit down. The coffee's on.\"")));
 	FString Said = BacaLast;
-	if (BacaDay != F.Day() || BacaLast.IsEmpty())
+	// CASE-TOKENS-20261202: the witness does not wait for tomorrow's visit
+	const bool bWitness = S47CaseTokens::Live(F, S47CaseTokens::Visitors) && !BacaTold.Contains(S47CaseTokens::BacaWitnessKey);
+	if (BacaDay != F.Day() || BacaLast.IsEmpty() || bWitness)
 	{
 		const FTale T = Tale(F.Day());
 		Said = T.Text; BacaLast = T.Text; BacaDay = F.Day(); BacaTold.Add(T.Key);

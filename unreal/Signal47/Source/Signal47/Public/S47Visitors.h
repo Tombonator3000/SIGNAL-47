@@ -70,6 +70,9 @@ public:
 	// True: they came to this place after that night's event and went over the ground before the player looked (from the hour they
 	// came). Whatever left marks there for that night shows none.
 	bool Cleared(const FString& Place, int32 Night) const;
+	// CASE-TOKENS-20261202 (s47.case.Tokens, access.rakedGround): the place a recovery team has been held a day at and has not come to
+	// yet (its start a day after first light, S47CaseTokens::IsHeld); empty when there is none.
+	FString HeldPlace() const;
 	// M7-SPREAD-20261113: they have been and gone in the last Nights nights, and went over ground the player had not looked at first
 	// (FS47Predecessor::LateRackDue: the raked ground's morning log at the rack when nobody went out to it).
 	bool RakedRecently(int32 Nights) const;

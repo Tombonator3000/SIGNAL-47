@@ -117,6 +117,7 @@
 #include "S47MotelNight.h"
 #include "S47Openings.h"
 #include "S47GearEdge.h"
+#include "S47CaseTokens.h"
 #include "S47LoopWeek1.h"
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
@@ -717,6 +718,8 @@ void AS47HUD::Start()
 		bOk &= S47ShopClear::SelfTest(Lines); // (SHOP-CLEAR-20261125: the counter's tags, CASH and OWED, the rows as keys; the switches)
 		S47SelfTestStep(TEXT("S47GearEdge::SelfTest"));
 		bOk &= S47GearEdge::SelfTest(Lines); // (GEAR-EDGE-20261124: each piece of gear eases one number, its words; the parcel to the depot, the kit from week 2)
+		S47SelfTestStep(TEXT("S47CaseTokens::SelfTest"));
+		bOk &= S47CaseTokens::SelfTest(Lines); // (CASE-TOKENS-20261202: four case accesses open what the plan gave them, their words, the held day, save and Continue)
 		S47SelfTestStep(TEXT("S47LoopWeek1::SelfTest"));
 		bOk &= S47LoopWeek1::SelfTest(Lines); // (LOOP-WEEK1-20261120: the big night's take or frame and its sheet, the lamps and recorder on day 4, the mid-week sheet)
 		S47SelfTestStep(TEXT("S47CameraKit::SelfTest"));

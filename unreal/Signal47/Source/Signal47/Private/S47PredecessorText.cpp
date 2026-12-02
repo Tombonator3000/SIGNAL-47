@@ -212,6 +212,10 @@ const TArray<FPerson>& People()
      {{You,TEXT("The records for that night aren't in the binder.")},{Dep,TEXT("I know they're not. I asked for the receiver log and the strip chart that night, for the Ortiz file.")},{You,TEXT("Did you get them?")},{Dep,TEXT("You tell me. You work there.")}}},
     {TEXT("advice"),TEXT("Ask what you should do if you see something"),nullptr,nullptr,TEXT("The deputy's advice: write the time down, then call."),
      {{You,TEXT("And if I see something out there?")},{Dep,TEXT("Write the time down. Then call me. In that order.")}}},
+    // CASE-TOKENS-20261202 (s47.case.Tokens, access.nightwatch): the county's night log, one night and its hours (FS47Predecessor::ShowTalk
+    // reads it from the night's calls and the patrol: S47CaseTokens::ReadNightLog). The words here stand in only.
+    {TEXT("nightlog"),TEXT("Ask to see the county's night log"),TEXT("access:nightwatch"),nullptr,nullptr,
+     {{You,TEXT("The county says I can see your night log.")}}},
     // T16-17 (→ M3/M7): Reyes's own folder, signed out of the station; and the notebook, which ends with him.
     {TEXT("folder"),TEXT("Ask about the folder signed out of the station"),TEXT("book_signout"),nullptr,TEXT("The deputy signed Reyes's own folder out of the station on April 16. It goes back to the station by post when the county attorney is through with it."),
      {{You,TEXT("Your office signed a folder out of the station in April. R, own time.")},{Dep,TEXT("I did. The county attorney has it now, which means it's on a pile. When he's through, it goes back to the station by post.")},{Dep,TEXT("He's through when he's through. Give it a week. Then give it another.")}}},

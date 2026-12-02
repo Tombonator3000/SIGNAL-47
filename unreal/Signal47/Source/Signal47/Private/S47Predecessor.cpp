@@ -1,4 +1,5 @@
 #include "S47Predecessor.h"
+#include "S47CaseTokens.h"
 #include "S47AlienAgenda.h"
 #include "S47Tension.h"
 #include "S47EventsWait.h"
@@ -568,6 +569,8 @@ bool FS47Predecessor::Meets(const TCHAR* Needs) const
  // M7, weeks two to four: what has really gone on. The visitors' own flags (FS47Visitors::Has), somebody in Caliche gone from their
  // post, an assessment filed on any case, a case open, the array still half down, the last week before the assessment.
  if(Need.StartsWith(TEXT("visit:")))return F.Visitors&&F.Visitors->Has(Need.Mid(6));
+ // CASE-TOKENS-20261202: "access:nightwatch", a case's access while s47.case.Tokens acts on it
+ if(Need.StartsWith(TEXT("access:")))return S47CaseTokens::Live(F,TEXT("access.")+Need.Mid(7));
  if(Need==TEXT("town:away"))return !LateAway().IsEmpty();
  if(Need==TEXT("filed:case")){for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* K=F.CaseFile().Get(Line);K&&K->bConcluded)return true;return false;}
  // "case:6": open and not yet filed; "case:6+minute_chart": and that trace kept.
@@ -1491,6 +1494,13 @@ void FS47Predecessor::ShowTalk(const FString& Who,const FString& TopicId)
    if(const FString HoursWords=X::HoursSaid(C.Taken>C.Reprieved?C.Taken:0);!HoursWords.IsEmpty())Line(TEXT("DR. WARD: ")+HoursWords);
   }
   else Line(TEXT("DR. WARD: You've had my letter."));
+ }
+ else if(Who==TEXT("deputy")&&TopicId==TEXT("nightlog"))
+ {
+  // CASE-TOKENS-20261202: one night of the county's log, read from what that night had (S47CaseTokens::ReadNightLog)
+  Written(TEXT("YOU: The county says I can see your night log."));
+  for(const FString& Text:S47CaseTokens::ReadNightLog(*M->Freeform))Written(Text);
+  Mark(TEXT("talk_deputy_nightlog"),FString());
  }
  else
  {
