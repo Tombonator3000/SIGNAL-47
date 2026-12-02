@@ -990,6 +990,7 @@ namespace
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false);
 			C->SetCullDistances(int32(Cull * .82), Cull);
+			C->SetCanEverAffectNavigation(false);
 			C->bAutoRebuildTreeOnInstanceChanges = false;
 			if (bGrass) S47GrassWind::Apply(C, Id);
 			C->SetupAttachment(Under);
@@ -1119,6 +1120,8 @@ namespace
 			if (!Parking) return;
 			EdgeRun.SaroParking = Parking;
 		}
+		// (and hidden with the lot when S47SaroArrival hides it; HiddenInGame, so the node's own visibility stays the switch's)
+		for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : EdgeRun.SaroFillets) if (UStaticMeshComponent* C = Weak.Get()) if (C->bHiddenInGame == Parking->IsVisible()) C->SetHiddenInGame(!Parking->IsVisible());
 		UMaterialInterface* Want = Parking->GetMaterial(0);
 		if (!Want) return;
 		for (const TWeakObjectPtr<UStaticMeshComponent>& Weak : EdgeRun.SaroFillets) if (UStaticMeshComponent* C = Weak.Get()) if (C->GetMaterial(0) != Want) C->SetMaterial(0, Want);
@@ -1232,12 +1235,13 @@ namespace
 		// SARO-ROADS-20261201: SaroHero lays its ochre over the yard's land as decals, which draw on the lip but never on a translucent sheet:
 		// the yard's sheet takes the same ochre through its gain (measured at 11:00: the bare sheet 191,137,89 against the ochred land 156,98,55
 		// sRGB, a linear ratio of about .63 .48 .40 at OchreTone 2.6), in proportion to the decals' own colour (OchreTone x S47Nature::SaroOchre).
-		if (UMaterialInstanceDynamic* Mid = EdgeRun.SaroYardSheet.Get())
+		// (Wet and Night are not followed here: SaroHero dims its ochre for them, this gain does not; known, left as it is)
+		if (UMaterialInstanceDynamic* Mid = EdgeRun.SaroYardSheet.Get(); Mid && EdgeRun.bSaroShown && CvSaroRoads.GetValueOnGameThread() != 0)
 		{
 			const FS47SaroHero::FTable T = FS47SaroHero::Table();
 			const float O = FMath::Clamp(T.Ochre, 0.f, 1.f) * FMath::Clamp(T.OchreShade, 0.f, 1.f) * FMath::Clamp(FS47SaroHero::Amount(), 0.f, 1.f);
 			const float Tone = FMath::Clamp(T.OchreTone * S47Nature::SaroOchre(), .1f, 6.f) / 2.6f;
-			const FLinearColor Want = FMath::Lerp(FLinearColor::White, FLinearColor(.66f * Tone, .5f * Tone, .42f * Tone, 1.f), O / .9f);
+			const FLinearColor Want = FMath::Lerp(FLinearColor::White, FLinearColor(.66f * Tone, .5f * Tone, .42f * Tone, 1.f), FMath::Clamp(O / .9f, 0.f, 1.f));
 			FLinearColor Have;
 			if (!Mid->GetVectorParameterValue(TEXT("Gain"), Have) || !Have.Equals(Want, .002f)) Mid->SetVectorParameterValue(TEXT("Gain"), Want);
 		}
