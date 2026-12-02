@@ -12,7 +12,8 @@ class FS47FreeformSession;
 //     exists and is above 0), and kept: a Continue draws the same night again.
 //   * Each beat has a fixed set of variants (Defs). A variant is drawn without replacement and saved; a beat with none left is never
 //     planned again (except its one lie, below).
-//   * Never: before night 5 (the week-1 empty ring, WrongCall's Opening on night 3, is the one exception: no voice, no contact), before
+//   * Never: before night 5, with ONE exception: WrongCall's Opening on night 3 (the week-1 empty ring: a harmless false alarm, no voice,
+//     no contact, only the sheet's INCOMING line). Never before
 //     22:00 (Tom 17 Nov: near contact rare before 22 and from night 5), on the night of or after a taking (FS47Aftermath::TakenOn), on the
 //     authored nights 25 and 27; WrongCall not on 26 either (night 27's eve). Per-beat caps a week (WrongCall: once).
 //   * Cue inversion: a beat that has really happened (not a lie) in one week may be asked once in a later week as a lie: the learned cue
@@ -28,7 +29,8 @@ class FS47FreeformSession;
 // The beats' names (FName, case does not matter): WrongCall, GapTape, ArrayFaces, QuietGap, NightOperator, LightsFail, EmptyChair,
 // WalkieEcho, TruckPulse, FalseRelief, AheadNote. A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
 //
-// Saved in the Freeform save under the predecessor's object, key "dread" (optional: an older save starts with an empty ledger).
+// Saved in the Freeform save under the predecessor's object, key "dread" (optional: an older save starts with an empty ledger). A ledger
+// with content is saved as it is even with s47.dread.Ledger 0, so switching it on later never repeats a variant.
 // s47.dread.Ledger 0: Want is always false (no signature beat at all: the game as before these beats).
 namespace S47Dread30
 {

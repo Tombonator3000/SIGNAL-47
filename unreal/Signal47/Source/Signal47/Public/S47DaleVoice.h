@@ -60,6 +60,8 @@ public:
 	TSharedPtr<FS47AudioBuffer> TakeSound(const FS47RadioClip& Clip) const;
 	static const TArray<FS47RadioClip>& LastPlayed();
 	static uint32 PlayedCount();
+	// A new game (or the title): nothing heard yet.
+	static void ForgetPlayed();
 	static bool SelfTest(TArray<FString>& Lines);
 private:
 	TWeakObjectPtr<US47Audio> Audio;

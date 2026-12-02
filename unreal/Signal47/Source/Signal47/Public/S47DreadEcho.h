@@ -55,6 +55,10 @@ namespace S47DreadEcho
 	/** The operations phone picked up: true when it was the wrong call ringing (handled here). */
 	SIGNAL47_API bool AnswerPhone(US47Main* M);
 	SIGNAL47_API bool Ringing();
+	/** A real call on the operations phone: the wrong call's ring and voice stop at once (real calls always win, never overlap). */
+	SIGNAL47_API void Yield(US47Main* M);
+	/** The player walks away from the phone this far: the wrong voice stops (no tail). */
+	constexpr double LeaveM = 4.5, LeaveCradleM = 10;
 	SIGNAL47_API void Stop(US47Main* M);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

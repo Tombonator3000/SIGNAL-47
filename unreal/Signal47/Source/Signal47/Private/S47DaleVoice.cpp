@@ -169,6 +169,7 @@ TSharedPtr<FS47AudioBuffer> FS47DaleVoice::TakeSound(const FS47RadioClip& Clip) 
 }
 const TArray<FS47RadioClip>& FS47DaleVoice::LastPlayed() { return DaleVoiceLast::Clips(); }
 uint32 FS47DaleVoice::PlayedCount() { return DaleVoiceLast::Count(); }
+void FS47DaleVoice::ForgetPlayed() { DaleVoiceLast::Clips().Reset(); DaleVoiceLast::Count() = 0; }
 
 FS47DaleVoice::FPlan FS47DaleVoice::PlanWalkie(const FString& Text) const
 {
