@@ -4,6 +4,7 @@
 // runs, and is heard only at SARO.
 #include "S47Freeform.h"
 #include "S47Audio.h"
+#include "S47Crosstalk.h"
 #include "S47Docs.h"
 #include "S47Main.h"
 #include "S47NightLog.h"
@@ -73,6 +74,7 @@ bool FS47FreeformSession::TearOffTelex(FS47Doc* Out)
   // What the paper answers, its owner knows: Dr. Ward's line goes on the night log or the weekly report it is about.
   if(S.DocId.StartsWith(TEXT("telex-nightlog-"))&&NightLog)NightLog->Received(FCString::Atoi(*S.DocId.Mid(15)));
   if(S.DocId.StartsWith(TEXT("telex-wardreport-"))&&WardReport)WardReport->Received(FCString::Atoi(*S.DocId.Mid(17)));
+  if(S.DocId.StartsWith(TEXT("telex-ext05-")))S47Crosstalk::Ext05Torn(*this,M,S.DocId); // FELT-0212 (s47.signal.CrosstalkCross): EXT-05's line onto the map
   UE_LOG(LogS47FreeformTelex,Display,TEXT("S47: telex: %s torn off, into the notebook and the OPS tray"),*S.DocId);
  }
  while(TelexTorn.Num()>MostTray)TelexTorn.RemoveAt(0);

@@ -5,6 +5,8 @@
 #include "S47AlienAgenda.h"
 #include "S47Attention.h"
 #include "S47DevEvents.h"
+#include "S47EventPlaces.h"
+#include "S47PlasterCast.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Main.h"
@@ -38,6 +40,10 @@ namespace S47HiveGameLocal
  TArray<FWatch> Watches;
  int32 ForSeed=0,SeenVisits=-1,SeenSabs=-1,SeenTaken=-1,VerdictNight=0,PhotoReplanNight=0,CameTonight=0;
  double LastClock=-1;
+ // FELT-0212 (s47.hive.PlaceMemory): the next ask of where the player is (seconds), and the casts already looked at
+ double PlaceAsk=0;int32 SeenCasts=-1;
+ constexpr double PlaceNear=45.;
+ bool LedgerPlace(const FS47EventPlace& P){return P.Region==TEXT("land");}
  FString SkipWhy[MaxPlan];
  TArray<FString> NightSaid,Recent;
  // REVIEW5-20261125: F10's lines are added to one US47Main's DevEvents; another (a new world, a new DevEvents) gets them again
@@ -97,6 +103,8 @@ namespace S47HiveGameLocal
   {
    UE_LOG(LogTemp,Display,TEXT("S47: hive: learned: %s"),*S47Hive::BeliefLine(A,Mind,W.Act));
    S47Hive::Journal(S47Hive::JournalLearn(A,Mind,W.Act,W.Night));
+   // FELT-0212 (s47.hive.LearnEcho): it learned the player reacts to this: what they did comes back on the air (S47Crosstalk)
+   if(W.Act>=0&&W.Act<MaxActs&&Mind.Belief[W.Act]==2)S47Hive::NoteLearned(Word,W.Night);
   }
  }
  // The night that was: every watch closed, what of the plan never came said with its reason, tonight's count into the memory.
@@ -176,7 +184,7 @@ void S47Hive::StopGame()
 {
  using namespace S47HiveGameLocal;
  Watches.Reset();NightSaid.Reset();Recent.Reset();
- ForSeed=0;SeenVisits=SeenSabs=SeenTaken=-1;VerdictNight=PhotoReplanNight=CameTonight=0;LastClock=-1;
+ ForSeed=0;SeenVisits=SeenSabs=SeenTaken=-1;VerdictNight=PhotoReplanNight=CameTonight=0;LastClock=-1;PlaceAsk=0;SeenCasts=-1;
  for(FString& W:SkipWhy)W.Empty();
 }
 
@@ -212,6 +220,21 @@ void S47Hive::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   if(N.bLit)T.LitSeconds+=float(Step);
  }
  T.Kept=S.AgendaKept();
+ // FELT-0212 (s47.hive.PlaceMemory): where the player is on foot out on the land (a visit, once a night), and casts poured at a place
+ if(PlaceMemoryOn()&&S.EventPlaces&&(PlaceAsk-=Dt)<=0)
+ {
+  PlaceAsk=1.;
+  FString Here;
+  if(N.bAway&&!N.bDriving)if(const FS47EventPlace* P=S.EventPlaces->Nearest(PlaceNear);P&&LedgerPlace(*P))Here=P->Id;
+  NotePlaceHere(Here,Night);
+  const TArray<FS47PlasterCasts::FCast>& Casts=S.Casts.All();
+  if(SeenCasts<0||Casts.Num()<SeenCasts)SeenCasts=Casts.Num();
+  for(;SeenCasts<Casts.Num();++SeenCasts)
+  {
+   const FS47PlasterCasts::FCast& C=Casts[SeenCasts];
+   if(const FS47EventPlace* P=S.EventPlaces->NearestTo(FVector2D(C.RoadX,C.RoadZ),PlaceNear+20.);P&&LedgerPlace(*P))NotePlaceCast(P->Id);
+  }
+ }
  uint32 Again=0;
  if(Heed)
  {

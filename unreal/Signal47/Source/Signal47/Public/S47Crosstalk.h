@@ -5,6 +5,8 @@
 
 struct FS47Profile;
 struct FS47EventPlace;
+class FS47FreeformSession;
+class US47Main;
 
 // CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
 // "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
@@ -145,7 +147,11 @@ namespace S47Crosstalk
 	// people live; never a place a planned mission holds), LandMinM to LandMaxM from SARO, from the seed, the night and the act alone (the
 	// same in any Continue). Empty: none fits.
 	// NeedAll, NeedAny, NeedNot: what the act's own Begin asks of its place (FS47Happenings::HiveNeed, trait masks; 0 nothing more).
-	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0);
+	// FELT-0212 (s47.hive.PlaceMemory; S47Hive::PlaceNightsBefore): NightsOf, when given, says on how many earlier nights the player has
+	// been at a place; of the places that fit, those at S47HiveCore::PlaceFromNights or more are preferred (PreferRemembered of the draws,
+	// the seed's): the hive lies in wait where the player keeps coming. Null: as before, exactly.
+	inline constexpr float PreferRemembered = .5f;
+	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr);
 
 	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
 	struct FLive { bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0; };
@@ -154,6 +160,35 @@ namespace S47Crosstalk
 
 	// Dale's four lines (VOICE LATER: no take in the dale bank yet; heard as text until build_manifest.py and session.py make them).
 	SIGNAL47_API const TCHAR* DaleLine(int32 Which); // 0 first catch, 1 first bearing, 2 first lure, 3 followed
+
+	// ---- FELT-0212 (s47.signal.CrosstalkCross; six-map E): crossing bearings (FS47Places::CrosstalkWedge, CrosstalkLine) ----
+	// From week two, once the player has had one bearing circled (BearingsBefore: caught with a bearing before), a catch gives a wedge
+	// from SARO instead of the ready circle; a second line from elsewhere crosses it: the truck's direction finder nulling on the carrier
+	// (TruckCarrier: once caught, its carrier keys on faintly until its act is due, and the truck nearer than TruckReachM hears it), or
+	// EXT-05's telex the next morning (StepExt05; the line goes on the map when the paper is torn off: Ext05Torn). The crossing is felt
+	// (CrossFelt: the map's paper and two pencil strokes, a tick on the pad, «Two bearings cross. Pencilled.», a field record). At the
+	// receiver the catch itself is felt (the needle pinned on the TUNE zoom a moment, the carrier keyed loud once, a tick on the pad).
+	// 0: the old circle at every catch, nothing of the rest. Week one never gives a bearing (as before).
+	SIGNAL47_API bool CrossOn();
+	inline constexpr double TruckReachM = 6000., TruckNoiseDeg = 2.5;
+	SIGNAL47_API bool WedgeNow(bool bOn, int32 Week, int32 BearingsBefore); // pure
+	SIGNAL47_API FString WedgeToast(double BearingDeg, double Spread);
+	SIGNAL47_API FString WedgeRow(bool bCrossed);
+	SIGNAL47_API FString CrossRow(const FString& Where);
+	SIGNAL47_API FString CrossToast(bool bTruck);
+	SIGNAL47_API FString TruckToast(double Metres, const TCHAR* Way, bool bCrossed);
+	// The truck at (Hx, Hz) road-local: a caught carrier tonight with a live wedge on the map, its act not yet due, within reach: its
+	// target, the degrees to it (exact; the caller adds the loop's spread) and how far. False: none.
+	SIGNAL47_API bool TruckCarrier(const FS47FreeformSession& F, double Hx, double Hz, FString& OutTarget, double& OutAz, double& OutMetres, ES47HivePattern& OutPattern);
+	SIGNAL47_API void CrossFelt(US47Main* M, const FString& Where, int32 WedgeDay, int32 Day, bool bTruck);
+	// EXT-05: the morning's telex for an uncrossed wedge (DocId "telex-ext05-d<day>-<target>"), and its line when torn off.
+	SIGNAL47_API void StepExt05(FS47FreeformSession& F);
+	SIGNAL47_API bool Ext05Torn(FS47FreeformSession& F, US47Main* M, const FString& DocId);
+	SIGNAL47_API FString Ext05Page(double CaughtClock, double Az, const FString& FromSide);
+	SIGNAL47_API FString SafeClock(double Clock); // ClockWords, a minute on where it would read 47
+	// ---- FELT-0212 (s47.hive.LearnEcho; audit 14): the echo of what the hive learned, at the station (S47Hive::TakeEcho) ----
+	SIGNAL47_API FString EchoText(const FString& Word);
+	SIGNAL47_API void EchoSound(US47Main* M, const FString& Word);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

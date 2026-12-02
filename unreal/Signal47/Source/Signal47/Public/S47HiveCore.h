@@ -530,6 +530,17 @@ namespace S47HiveCore
   return 1.f;
  }
 
+ // FELT-0212 (s47.hive.PlaceMemory): a planned act at a place the player has come back to on PlaceFromNights earlier nights or more
+ // comes PlaceK more readily: never past BoostMax, a danger never past DangerMax, an act not planned (B 1 or under) as it is. Pure.
+ inline constexpr float PlaceK=1.2f;
+ inline constexpr int32 PlaceFromNights=2;
+ inline float PlaceBoost(float B,bool bDanger,int32 NightsThere)
+ {
+  if(NightsThere<PlaceFromNights||!(B>1.f))return B;
+  B=Min2(B*PlaceK,BoostMax);
+  return bDanger?Min2(B,DangerMax):B;
+ }
+
  // ---- the emissions (HIVE-SIGNALS-20261125): what tonight's plan leaks on the air, for the receiver's side to show and the player to catch ----
  // One for a plan slot at most (Slot 0 to MaxPlan-1: that slot's act), and the lure's own in the last slot (Slot MaxPlan) on a night a
  // bold mind draws the operator out by signal. Hours of the night (24 and over past midnight). Pure on the plan: the same every call.
