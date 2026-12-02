@@ -50,6 +50,12 @@ namespace S47DreadEchoLocal
 		double RingLeft = 0, CallLook = 0;
 		FVector PhoneAt = FVector::ZeroVector;
 		TSharedPtr<FS47DaleVoice> Voice;
+		// the wrong voice now playing: its sources and its output, stopped when the player walks off (no tail)
+		TArray<TSharedPtr<FS47ScheduledSourceNode>> CallSrcs;
+		TSharedPtr<FS47GainNode> CallOut;
+		double CallEnd = 0;
+		bool bCradle = false;
+		FVector CallAt = FVector::ZeroVector;
 		// the service line's plans as they were heard, by night
 		uint32 SeenCount = 0;
 		int32 CurNight = 0;
@@ -93,7 +99,7 @@ namespace S47DreadEchoLocal
 		return {};
 	}
 	// Noise on the operations line (or wherever Into is) for this long, from At.
-	void Hiss(US47Audio* A, const TSharedPtr<FS47AudioNode>& Into, double At, double Seconds, double Level)
+	void Hiss(US47Audio* A, const TSharedPtr<FS47AudioNode>& Into, double At, double Seconds, double Level, TArray<TSharedPtr<FS47ScheduledSourceNode>>* Made = nullptr)
 	{
 		if (!A || !A->Ctx.IsValid() || !Into.IsValid() || !A->NoiseBuffer().IsValid()) return;
 		FS47AudioContext::FBatch B(*A->Ctx);
@@ -104,6 +110,7 @@ namespace S47DreadEchoLocal
 		G->Gain.SetValueAtTime(Level, At + FMath::Max(.05, Seconds - .1)); G->Gain.LinearRampToValueAtTime(0, At + Seconds);
 		N->Connect(Bp); Bp->Connect(G); G->Connect(Into);
 		N->Start(At, FMath::FRand()); N->Stop(At + Seconds + .05);
+		if (Made) Made->Add(N);
 	}
 }
 
@@ -336,6 +343,7 @@ namespace S47DreadEchoLocal
 				auto G = A->Ctx->CreateGain(); G->Gain.SetValue(1.0);
 				Src->Connect(G); G->Connect(Into);
 				Src->Start(T + Off, W.From); Src->Stop(T + Off + Len + .05);
+				St.CallSrcs.Add(Src);
 			}
 			FString Words = FS47DaleVoice::Spoken(C.Text);
 			if (Variant == S47DreadEcho::MidWord && Words.Len() > 8) Words = TEXT("...") + Words.Mid(int32(Words.Len() * .37));
@@ -356,6 +364,24 @@ namespace S47DreadEchoLocal
 		St.bRinging = false;
 		if (M && IsValid(M->Audio)) M->Audio->Stop(RingKey, Fade);
 	}
+	// The wrong voice stopped now: every source it scheduled, and its output faded and let go.
+	void StopVoice(US47Main* M, FState& St)
+	{
+		US47Audio* A = M ? M->Audio.Get() : nullptr;
+		if (IsValid(A) && A->Ctx.IsValid() && (St.CallOut.IsValid() || !St.CallSrcs.IsEmpty()))
+		{
+			FS47AudioContext::FBatch B(*A->Ctx);
+			const double Now = A->Ctx->CurrentTime();
+			for (const TSharedPtr<FS47ScheduledSourceNode>& Src : St.CallSrcs) if (Src) Src->Stop(Now + .03);
+			if (const TSharedPtr<FS47GainNode> Gone = St.CallOut)
+			{
+				Gone->Gain.SetTargetAtTime(0, Now, .015);
+				A->Ctx->SetTimeout(.3, [Gone] { Gone->Disconnect(); });
+			}
+			UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong voice stops (the phone left, a real call, or switched off)"));
+		}
+		St.CallSrcs.Reset(); St.CallOut.Reset(); St.CallEnd = 0;
+	}
 	void Sign(US47Main* M, const FVector& At, double Seconds)
 	{
 		if (!M->Omen || Seconds <= 0) return;
@@ -369,6 +395,12 @@ namespace S47DreadEchoLocal
 		auto& F = *M->Freeform;
 		const int32 Night = FS47FreeformSession::NightOf(F.Clock());
 		Remember(St, Night);
+		if (St.CallOut.IsValid() || !St.CallSrcs.IsEmpty())
+		{
+			const double Now = M->Audio && M->Audio->Ctx.IsValid() ? M->Audio->Ctx->CurrentTime() : 1e20;
+			if (Now >= St.CallEnd) { St.CallSrcs.Reset(); St.CallOut.Reset(); }
+			else if (!M->Player || FVector::Distance(M->Player->Pos, St.CallAt) > (St.bCradle ? S47DreadEcho::LeaveCradleM : S47DreadEcho::LeaveM)) StopVoice(M, St);
+		}
 		if (St.bRinging)
 		{
 			St.RingLeft -= Dt;
@@ -394,6 +426,7 @@ namespace S47DreadEchoLocal
 			const TSharedPtr<FS47AudioNode> Out = M->Audio->Spatial(At, 1.f);
 			if (!Out.IsValid()) return;
 			TSharedPtr<FS47AudioNode> Band;
+			StopVoice(M, St);
 			{
 				FS47AudioContext::FBatch B(*M->Audio->Ctx);
 				auto Hp = M->Audio->Ctx->CreateBiquadFilter(); Hp->SetType(TEXT("highpass")); Hp->Frequency.SetValue(380);
@@ -401,10 +434,12 @@ namespace S47DreadEchoLocal
 				auto G = M->Audio->Ctx->CreateGain(); G->Gain.SetValue(.4);
 				Hp->Connect(Lp); Lp->Connect(G); G->Connect(Out);
 				Band = Hp;
+				St.CallOut = G;
 			}
 			FString Caption;
 			const double Len = PlayWrong(M, St, S47DreadEcho::Yesterday, Night, Band, M->Audio->Ctx->CurrentTime() + .2, Caption);
-			if (Len <= 0) return;
+			if (Len <= 0) { StopVoice(M, St); return; }
+			St.CallEnd = M->Audio->Ctx->CurrentTime() + Len + .5; St.bCradle = true; St.CallAt = At;
 			St.CallNight = Night;
 			S47Dread30::Did(CallBeat, V, true);
 			Sign(M, At, Len);
@@ -431,11 +466,26 @@ void S47DreadEcho::Step(US47Main* M, double Dt, bool bPhoneBusy)
 	if (!M || !M->IsFreeform() || !M->Freeform || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
 	FState* St = For(M);
 	if (!St) return;
+	if (!WrongCallOn() || bPhoneBusy)
+	{
+		// switched off, or a real call on the line: the wrong one stops at once
+		if (St->bRinging) StopRing(M, *St, .05f);
+		StopVoice(M, *St);
+	}
 	StepCall(M, *St, Dt, bPhoneBusy);
 	StepEcho(M, *St, Dt);
 }
 
 bool S47DreadEcho::Ringing() { return S47DreadEchoLocal::S().bRinging; }
+
+void S47DreadEcho::Yield(US47Main* M)
+{
+	using namespace S47DreadEchoLocal;
+	FState& St = S();
+	if (!M || St.Owner.Get() != M) return;
+	if (St.bRinging) { StopRing(M, St, .05f); UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call's ring gives way to a real call")); }
+	StopVoice(M, St);
+}
 
 bool S47DreadEcho::AnswerPhone(US47Main* M)
 {
@@ -443,6 +493,7 @@ bool S47DreadEcho::AnswerPhone(US47Main* M)
 	FState* St = For(M);
 	if (!St || !St->bRinging || !M->Freeform) return false;
 	StopRing(M, *St, .05f);
+	StopVoice(M, *St);
 	US47Audio* A = M->Audio.Get();
 	const int32 Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
 	if (!IsValid(A) || !A->Ctx.IsValid() || !A->SfxBus.IsValid())
@@ -456,9 +507,11 @@ bool S47DreadEcho::AnswerPhone(US47Main* M)
 	double Len = 0;
 	if (St->CallVariant != S47Dread30::Opening) Len = PlayWrong(M, *St, St->CallVariant, Night, Line.Input, T0, Caption);
 	const double Open = Len > 0 ? Len + .8 : 2.2;
-	Hiss(A, Line.Input, T0 - .2, Open + .2, Len > 0 ? .03 : .05);
-	A->Sfx(TEXT("click"), FS47Sound{ .Gain = .3f, .When = float(Open + .4) });
+	Hiss(A, Line.Input, T0 - .2, Open + .2, Len > 0 ? .03 : .05, &St->CallSrcs);
+	A->Sfx(TEXT("click"), FS47Sound{ .Gain = .3f, .When = float(Open + .4), .DestNode = Line.Input });
 	if (Line.Gain.IsValid()) { const TSharedPtr<FS47GainNode> Gone = Line.Gain; A->Ctx->SetTimeout(Open + 3, [Gone] { Gone->Disconnect(); }); }
+	St->CallOut = Line.Gain; St->CallEnd = A->Ctx->CurrentTime() + Open + 1; St->bCradle = false;
+	if (!PhoneAt(M, St->CallAt) && M->Player) St->CallAt = M->Player->Pos;
 	if (Len > 0)
 	{
 		Sign(M, St->PhoneAt, Len);
@@ -477,11 +530,13 @@ void S47DreadEcho::Stop(US47Main* M)
 	if (M && St.Owner.Get() == M)
 	{
 		StopRing(M, St, .1f);
+		StopVoice(M, St);
 		// the microphone given back, unless the field recorder holds it now
 		const bool bTapeHolds = M->Freeform && M->Freeform->Tape && M->Freeform->Tape->Recording();
 		if (St.bTapMine && !bTapeHolds && IsValid(M->Audio)) M->Audio->Tap = nullptr;
 	}
 	St = FState();
+	FS47DaleVoice::ForgetPlayed(); // a new game hears nothing of the last one's calls
 }
 
 // ---------- self test ----------
