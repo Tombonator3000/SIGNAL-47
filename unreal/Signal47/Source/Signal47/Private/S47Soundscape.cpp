@@ -7,6 +7,10 @@
 #include "Misc/Paths.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
+#include "S47Dread30.h"
+#include "S47Happenings.h"
+#include "S47Stress.h"
+#include "S47Taken.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
@@ -245,6 +249,11 @@ void FS47Soundscape::Reset()
 	Unhook();
 	bHush = false; HushHold = HushAgain = AfterHush = DevHushLeft = DevWiresLeft = 0;
 	SoundscapeHumFeltNight = MIN_int32;
+	// SOUND-MOOD-20261203: a dead air does not outlive the game it came in
+	if (DeadAirLeft > 0 && M && M->Audio) M->Audio->EndDeadAir(0.2);
+	if (DeadAirHold > 0) S47Dread30::Release(FName(TEXT("DeadAir")));
+	DeadAirLeft = DeadAirHold = 0;
+	DeadAirDone.Reset();
 	Due.Reset();
 }
 
@@ -384,6 +393,115 @@ void FS47Soundscape::Step(double Dt)
 	DevWiresLeft = FMath::Max(0.0, DevWiresLeft - Dt);
 	StepHush(Dt);
 	StepVoices(Dt, HourNow());
+	StepDeadAir(Dt); // SOUND-MOOD-20261203
+}
+
+// ---------- SOUND-MOOD-20261203: the dead air (S47Soundscape.h) ----------
+
+namespace S47SoundscapeLocal
+{
+	uint32 DeadMix(uint32 H) { H ^= H >> 16; H *= 0x7feb352du; H ^= H >> 15; H *= 0x846ca68bu; H ^= H >> 16; return H; }
+	double DeadU(int32 Seed, int32 Week, uint32 Salt) { return double(DeadMix(DeadMix(uint32(Seed) * 2654435761u ^ 0xdead41u) ^ (uint32(Week) * 40503u) ^ Salt) % 100000u) / 100000.0; }
+}
+
+TArray<FS47Soundscape::FDeadAirSlot> FS47Soundscape::DeadAirWeek(int32 Seed, int32 Week)
+{
+	using namespace S47SoundscapeLocal;
+	TArray<FDeadAirSlot> Out;
+	if (Week < 2 || Week > 4) return Out;
+	const int32 First = FMath::Max(8, (Week - 1) * 7 + 1), Last = Week >= 4 ? 30 : Week * 7, N = Last - First + 1;
+	const int32 Count = DeadU(Seed, Week, 0x11u) < 0.5 ? 1 : 2;
+	const int32 A = First + FMath::Min(N - 1, int32(DeadU(Seed, Week, 0x22u) * N));
+	Out.Add({ A, 0, 0 });
+	if (Count == 2 && N >= 4)
+	{
+		// the second at least two nights from the first (never on the next night)
+		const int32 Gap = 2 + FMath::Min(N - 4, int32(DeadU(Seed, Week, 0x33u) * (N - 3)));
+		Out.Add({ First + (A - First + Gap) % N, 0, 0 });
+	}
+	for (int32 I = 0; I < Out.Num(); ++I)
+	{
+		Out[I].Hour = 22.5 + 5.0 * DeadU(Seed, Week, 0x44u + I);
+		Out[I].Seconds = 6.0 + 9.0 * DeadU(Seed, Week, 0x55u + I);
+	}
+	Out.Sort([](const FDeadAirSlot& X, const FDeadAirSlot& Y) { return X.Night < Y.Night; });
+	return Out;
+}
+
+TOptional<FS47Soundscape::FDeadAirSlot> FS47Soundscape::DeadAirOn(int32 Seed, int32 Night)
+{
+	for (const FDeadAirSlot& S : DeadAirWeek(Seed, S47Dread30::Week(Night))) if (S.Night == Night) return S;
+	return {};
+}
+
+void FS47Soundscape::StepDeadAir(double Dt)
+{
+	US47Audio* A = M->Audio.Get();
+	const FName Beat(TEXT("DeadAir"));
+	if (DeadAirHold > 0 && (DeadAirHold -= Dt) <= 0) S47Dread30::Release(Beat);
+	// anything real near, the night hushed, a scare's vacuum: it ends at once (a dead air never stands in front of a real thing)
+	const bool bDanger = bHush || (M->Omen && M->Omen->LevelReal() > 0.02) || (A && A->InVacuum());
+	if (DeadAirLeft > 0)
+	{
+		DeadAirLeft -= Dt;
+		if (bDanger || !US47Audio::DeadAirOn()) { DeadAirLeft = 0; A->EndDeadAir(0.15); }
+		return;
+	}
+	if (!US47Audio::DeadAirOn() || bDanger || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
+	const S47Dread30::FIn In = S47Dread30::InFor(*M->Freeform);
+	const TOptional<FDeadAirSlot> Slot = DeadAirOn(In.Seed, In.Night);
+	if (!Slot || DeadAirDone.Contains(In.Night) || In.Hour < Slot->Hour) return;
+	if (In.Hour > Slot->Hour + DeadAirLate) { DeadAirDone.Add(In.Night); return; } // (it found no quiet moment: lost tonight)
+	if (S47Dread30::FLedger::Barred(In, In.Night, Beat)) { DeadAirDone.Add(In.Night); return; }
+	const bool bBusy = AfterHush > 0 || (M->World && M->World->bDriving) || (M->Freeform->Taken && M->Freeform->Taken->Busy()) || A->SpeechNow()
+		|| A->InDeadAir() || S47Dread30::Live().HeldOn(In.Night, Beat) > 0 || (M->Stress && M->Stress->Level() > 0.35);
+	if (bBusy) return;
+	DeadAirDone.Add(In.Night);
+	A->DeadAir(Slot->Seconds);
+	DeadAirLeft = FMath::Clamp(Slot->Seconds, US47Audio::DeadAirMin, US47Audio::DeadAirMax);
+	DeadAirHold = DeadAirLeft + DeadAirAfter;
+	++DeadAirCount;
+	if (S47Dread30::On()) S47Dread30::Live().Reserve(In.Night, Beat); // (the night's slot held: nothing lands in it or just after)
+	if (bLog) UE_LOG(LogS47Soundscape, Display, TEXT("S47: dead air night %d at %.2f for %.1f s"), In.Night, In.Hour, DeadAirLeft);
+}
+
+bool FS47Soundscape::DeadAirSelfTest(TArray<FString>& Lines)
+{
+	bool bAll = true;
+	const auto Check = [&](bool bPass, const FString& Why) { Lines.Add(FString::Printf(TEXT("%s dead air: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), *Why)); bAll &= bPass; };
+	bool bWeeks = true, bNights = true, bShape = true, bApart = true;
+	int32 Twos = 0, Total = 0;
+	for (int32 Seed = 1; Seed <= 200; ++Seed)
+	{
+		bWeeks &= DeadAirWeek(Seed, 1).IsEmpty() && DeadAirWeek(Seed, 5).IsEmpty();
+		for (int32 Night = 1; Night < 8; ++Night) bNights &= !DeadAirOn(Seed, Night).IsSet();
+		for (int32 W = 2; W <= 4; ++W)
+		{
+			const TArray<FDeadAirSlot> S = DeadAirWeek(Seed, W);
+			bWeeks &= S.Num() >= 1 && S.Num() <= 2;
+			Twos += S.Num() == 2 ? 1 : 0; Total += S.Num();
+			for (const FDeadAirSlot& X : S)
+			{
+				bNights &= X.Night >= 8 && X.Night <= 30 && S47Dread30::Week(X.Night) == W && DeadAirOn(Seed, X.Night).IsSet();
+				bShape &= X.Hour >= 22.5 && X.Hour <= 27.5 && X.Seconds >= US47Audio::DeadAirMin && X.Seconds <= US47Audio::DeadAirMax;
+			}
+			if (S.Num() == 2) bApart &= S[1].Night - S[0].Night >= 2;
+		}
+	}
+	Check(bWeeks && Twos > 100 && Twos < 500, FString::Printf(TEXT("none in week 1, once or twice a week from week 2 (%d of 600 weeks twice)"), Twos));
+	Check(bNights, TEXT("never before night 8; each on a night of its own week, found again by DeadAirOn"));
+	Check(bShape && bApart, TEXT("between 22:30 and 03:30, 6 to 15 s; two in a week never on nights running"));
+	{
+		const TArray<FDeadAirSlot> P1 = DeadAirWeek(7, 3), P2 = DeadAirWeek(7, 3);
+		bool bSame = P1.Num() == P2.Num();
+		for (int32 I = 0; bSame && I < P1.Num(); ++I) bSame = P1[I].Night == P2[I].Night && P1[I].Hour == P2[I].Hour && P1[I].Seconds == P2[I].Seconds;
+		TSet<int32> Firsts;
+		for (int32 Seed = 1; Seed <= 200; ++Seed) Firsts.Add(DeadAirWeek(Seed, 2)[0].Night);
+		Check(bSame && Firsts.Num() >= 5, FString::Printf(TEXT("the plan is the seed's (a Continue finds the same nights), and seeds differ (%d first nights in week 2)"), Firsts.Num()));
+	}
+	S47Dread30::FIn In; In.Night = 25;
+	Check(S47Dread30::FLedger::Barred(In, 25, FName(TEXT("DeadAir"))) && !S47Dread30::FLedger::Barred(In, 12, FName(TEXT("DeadAir"))), TEXT("the ledger's barred nights bar it (authored night 25), an ordinary night does not"));
+	return bAll;
 }
 
 bool FS47Soundscape::DevPlay(const FString& Kind, FString& Why)

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+SIGNAL47_API double S47BreathHeard(); // SOUND-MOOD-20261203: S47Breath::HeardWithin (S47Breath.cpp)
 
 // STRESS-20261108: the player character's strain, 0 to 1, with no number on the screen. It rises near danger (something dangerous
 // close by, as FS47Omen has it at the player's eyes; a figure close by; being taken, and a while after) and falls slowly where it is
@@ -60,7 +61,7 @@ public:
 	double Level() const { return S; }
 	/** How far off the player's breathing can be heard just now, metres: a few metres for a moment after each hard breath when
 	 *  near panic, 0 otherwise (for FS47RoswellBrain's ears, as the walkie's noise is). */
-	double HeardWithin() const { return SinceBreath < 1.2 ? BreathReach(S) * (bFelt ? BreathMuffle(HideK) : 1.0) : 0.0; } // FELT-0212: muffled when hidden
+	double HeardWithin() const { return FMath::Max(SinceBreath < 1.2 ? BreathReach(S) * (bFelt ? BreathMuffle(HideK) : 1.0) : 0.0, S47BreathHeard()); } // FELT-0212: muffled when hidden; SOUND-MOOD-20261203: a gasp
 
 	static double BreathReach(double Strain);
 	/** The edge's darkness (alpha at the very edge, 0 when calm) and how far in it reaches (share of the screen, 0 when calm). */

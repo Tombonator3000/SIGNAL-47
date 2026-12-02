@@ -4,6 +4,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "S47Audio.h"
+#include "S47Breath.h"
 #include "S47FieldCamera.h"
 #include "S47Fatigue.h"
 #include "S47FieldRadio.h"
@@ -232,6 +233,7 @@ void FS47Stress::Step(double Dt)
 		}
 		Breathe(Dt);
 		StepHidden(Dt); // FELT-0212
+		S47Breath::Step(M, Dt, S); // SOUND-MOOD-20261203 (s47.audio.PlayerBreath): the player's own breath, held when hidden
 	}
 	// the narrower view: not through the field camera's own lens
 	const bool bRaised = M->FieldCamera && M->FieldCamera->bRaised;
@@ -240,6 +242,7 @@ void FS47Stress::Step(double Dt)
 
 void FS47Stress::Breathe(double Dt)
 {
+	if (S47Breath::Holding()) { BreathIn = 1.5; return; } // SOUND-MOOD-20261203: a breath held is silence
 	const double Gap = Inputs.bAway ? 0.0 : BreathGap(S);
 	if (Gap <= 0) { BreathIn = 1.5; return; } // (the first breath comes a moment after it passes the mark)
 	BreathIn -= Dt;

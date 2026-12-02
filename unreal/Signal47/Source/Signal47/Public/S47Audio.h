@@ -278,6 +278,39 @@ public:
 	const FString& SpaceNow() const { return Space; }
 	FVector EarAt() const { return Ear; }
 	static bool SpaceSelfTest(TArray<FString>& Lines);
+
+	// ---------- SOUND-MOOD-20261203: walls, dead air, the mix (sound audit items 1, 5, 10; S47Obstruct.cpp) ----------
+	// s47.audio.Obstruct: every placed sound (a panner made by Panner/Spatial, not the outdoor bus) gets a low-pass and a gain after its
+	// panner. Two line traces from the ears to it (straight, and 35 cm higher, over the furniture but under a door's lintel), re-tested every
+	// ObstructRetest seconds, at most ObstructTracesPerTick traces a frame, cached per source: both blocked, it is behind a wall (800 Hz,
+	// -8 dB); one blocked, something is in the way (3.5 kHz, -3 dB); none, open (no filter). Glided, never a click. A door shut has its
+	// collision in the way; an open one has swung out of it. Off: no chain at all (the old graph).
+	struct FObstructLook { float Cut = 24000.f; float Gain = 1.f; };
+	static FObstructLook ObstructFor(int32 RaysBlocked); // 0 open, 1 partly, 2 behind a wall
+	static constexpr int32 ObstructTracesPerTick = 8;
+	static constexpr double ObstructRetest = 0.2, ObstructReach = 40.0, ObstructNear = 1.0, ObstructEndSlack = 0.6, ObstructRise = 0.35, ObstructTau = 0.07;
+	int32 ObstructLive() const { return Obs.Num(); }
+	// s47.audio.DeadAir: the world's beds (ambience, room tone, hums, tubes, the outdoor bus, music, the radios) through two gates
+	// (AirAmb, AirSfx) that a dead air pulls to nothing for Seconds; the player's own steps and breath (the effects bus) stay.
+	// FS47Soundscape plans and asks for it (S47Soundscape.cpp). Off: the gates never move (unity: the old mix).
+	TSharedPtr<FS47GainNode> AirAmb, AirSfx;
+	void DeadAir(double Seconds);
+	void EndDeadAir(double Tau = 0.4);
+	bool InDeadAir() const;
+	static constexpr double DeadAirMin = 6.0, DeadAirMax = 15.0, DeadAirDown = 0.05, DeadAirBack = 1.2;
+	// speech now (a phone call, the truck's radio talking, the radio voice): no dead air, and the mix keeps the ambience under it
+	bool SpeechNow() const;
+	// s47.audio.DynMix: the ambience ducked by loud effects (a sidechain from the levels Sfx and Boom already know) and held a little
+	// under speech. (The master has no compressor; the workshop beds' one, -12 dB 8:1 with a 30 dB knee, hardly acts under 0 dBFS
+	// and is left as it is: the self test shows its curve.)
+	TSharedPtr<FS47GainNode> AmbDuck;
+	static double DuckDbFor(double PeakAtEar); // 0 under DuckFrom, then down to -DuckMost dB
+	static constexpr double DuckFrom = 0.25, DuckMost = 6.0, DuckSpeechDb = -3.0;
+	void DuckAmb(double Db, double Hold);
+	static bool ObstructOn();
+	static bool DeadAirOn();
+	static bool DynMixOn();
+	static bool MoodSelfTest(TArray<FString>& Lines);
 	static bool ShadeCutOk(); // the rear shade's rules (pure)
 	void Shutter(const FString& Dest = FString(), float When = 0.f); // Dest: '' or 'radio'
 	void Shutter(TSharedPtr<FS47AudioNode> Dest, float When = 0.f);
@@ -427,6 +460,25 @@ private:
 	double BusWant(int32 Bus) const;         // 0 effects, 1 ambience, 2 music
 	void EndVacuum(uint32 Serial);
 	int8 BeepBodyTest = -1; // the self test's override of s47.audio.LowBeepBody (-1: the cvar)
+	// SOUND-MOOD-20261203 (S47Obstruct.cpp): the placed sounds' wall chains, and how they are tested
+	struct FObs
+	{
+		TWeakPtr<FS47PannerNode> P; TWeakPtr<FS47BiquadFilterNode> Lp; TWeakPtr<FS47GainNode> G;
+		FVector At = FVector::ZeroVector; double Next = 0.0; int8 Rays = 0;
+	};
+	TArray<FObs> Obs;
+	int32 ObsCursor = 0, ObsBudget = ObstructTracesPerTick;
+	double ObsClock = 0.0;
+	int8 ObstructTest = -1;                                             // the self test's override of s47.audio.Obstruct
+	TFunction<int32(const FVector& Ear, const FVector& At)> ObstructProbe; // the self test's walls (unset: the world's traces)
+	int32 ProbeRays(const FVector& At);                                 // 0..2 rays blocked; -1 not tested (no world, too near or far)
+	void AttachObstruct(const TSharedRef<FS47PannerNode>& P, const FVector& At, TSharedPtr<FS47AudioNode>& Dest);
+	void ApplyObstruct(FObs& O, int32 Rays, bool bNow);
+	void StepObstruct(double Dt);
+	double DeadUntil = -1.0, AmbDuckUntil = -1.0, AmbDuckDb = 0.0, SpeechDuckIn = 0.0;
+	TMap<const FS47AudioBuffer*, float> PeakOf;
+	float BufferPeak(const TSharedPtr<FS47AudioBuffer>& B);
+	void DuckForSfx(const TSharedPtr<FS47AudioBuffer>& B, const FS47Sound& O);
 	friend class FS47EastWingSound;
 	friend struct FS47IndoorAudioTestAccess; // INDOOR-QUIET-20261120: its self test sounds an offline audio (S47IndoorAudio.cpp)
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
