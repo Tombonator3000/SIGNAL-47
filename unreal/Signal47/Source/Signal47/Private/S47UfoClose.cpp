@@ -1,5 +1,6 @@
 // UFO-CLOSE-20261203: the craft up close (S47UfoClose.h).
 #include "S47UfoClose.h"
+#include "S47Attention.h"
 #include "S47DreadArray.h"
 #include "S47Drive.h"
 #include "S47FieldRadio.h"
@@ -61,6 +62,9 @@ namespace S47UfoCloseLocal
 	struct FState
 	{
 		US47Main* For = nullptr;
+		const FS47FreeformSession* Session = nullptr; // a new game or a save opened: everything here starts afresh
+		int32 SessionSeed = 0;
+		double LastClock = -1;
 		TUniquePtr<FS47UfoPresentation> Ufo;
 		TWeakObjectPtr<AS47Web> UfoWeb;
 		TSharedPtr<FS47OutsideLight> Flood;
@@ -130,13 +134,22 @@ namespace S47UfoCloseLocal
 		if (FS47ScriptPlayer::Busy(M) || FS47WeekCase::Holds(M)) return true;
 		return FS47OutsideLight::AnyShown();
 	}
+	// a pass came that night, seen (its record) or not (its quiet mark): kept through Continue
+	bool PassHad(const US47Main* M, int32 Night)
+	{
+		return M->Freeform->HasFinding(FString::Printf(TEXT("lights_trace_craft_d%d"), Night)) || M->Freeform->HasFinding(S47UfoClose::PassKey(Night));
+	}
+	bool SaroHad(const US47Main* M, int32 Night)
+	{
+		return M->Freeform->HasFinding(FString::Printf(TEXT("lights_trace_saro_d%d"), Night)) || M->Freeform->HasFinding(S47UfoClose::SaroKey(Night));
+	}
 	int32 ShownThisWeek(const US47Main* M, int32 Night)
 	{
 		int32 First = 0, Last = 0;
 		S47UfoClose::WeekSpan(Night, First, Last);
 		int32 N = 0;
 		for (int32 I = First; I <= Last && I < Night; ++I)
-			if (G().Shown.Contains(I) || M->Freeform->HasFinding(FString::Printf(TEXT("lights_trace_craft_d%d"), I))) ++N;
+			if (G().Shown.Contains(I) || PassHad(M, I)) ++N;
 		return N;
 	}
 	void PostReal(US47Main* M, const TCHAR* Id, const FVector& At, double Severity, double Reach, double Seconds, bool bComing)
@@ -165,13 +178,15 @@ namespace S47UfoCloseLocal
 		P.bOn = false;
 		if (S.Ufo) S.Ufo->Hide();
 		Unpost(M, TEXT("ufo:craft"));
+		// what is on paper after: the dry voice, no thought now (round-2 critique). Not seen: only what the gear and the night did, kept
+		// quietly (it counts toward the week's craft through Continue)
 		if (Alive(M) && P.bSeen)
-		{
-			// what is on paper after: the dry voice, no thought now (round-2 critique)
 			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_craft_d%d"), P.Night),
-				FString::Printf(TEXT("%s. Something went over low, slow, %d feet up or less. No sound at all. Lamps under it turning. The lamp and the radio went while it was over. About %d seconds."),
+				FString::Printf(TEXT("Something went over low at %s, slow, %d feet up or less. No sound at all. Lamps under it turning. The lamp and the radio went while it was over. About %d seconds."),
 					*Hm(P.Clock), int32(FMath::RoundToDouble(P.Alt * 3.28 / 50.) * 50.), int32(S47UfoClose::PassSeconds)));
-		}
+		else if (Alive(M) && P.T >= S47UfoClose::BeforeSeconds)
+			M->Freeform->RecordEvidence(S47UfoClose::PassKey(P.Night),
+				FString::Printf(TEXT("The lamp and the radio went dead at %s for about twenty seconds, and the crickets stopped. Nothing to see."), *Hm(P.Clock)));
 		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the craft pass ends (%s), night %d, nearest %.0f m, %s"), Why, P.Night, P.Nearest, P.bSeen ? TEXT("seen: a field record") : TEXT("not seen"));
 	}
 	void StartPass(US47Main* M, int32 Night)
@@ -246,6 +261,9 @@ namespace S47UfoCloseLocal
 		S.W.bOn = false;
 		if (S.Flood) { S.Flood->SetAir(0, FVector::ZeroVector, FLinearColor::White, true); S.Flood->Hide(); }
 		Unpost(M, TEXT("ufo:saro"));
+		// broken off before its end: kept quietly, so that Continue does not bring it again tonight
+		if (Alive(M) && S47UfoClose::SaroPhase(S.W.T) != S47UfoClose::ESaro::Done && S.W.T >= S47UfoClose::SaroBefore)
+			M->Freeform->RecordEvidence(S47UfoClose::SaroKey(S.W.Night), FString::Printf(TEXT("The control room lamps went out at %s and came back by themselves."), *Hm(S.W.Clock)));
 		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the light at SARO's windows is gone, the lamps back"));
 	}
 	void StepSaro(US47Main* M, double Dt)
@@ -263,7 +281,7 @@ namespace S47UfoCloseLocal
 			EndSaro(M);
 			// on paper after: what it did to the room, no word of what it was
 			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_saro_d%d"), W.Night),
-				FString::Printf(TEXT("%s. Light at every window of the control room at once, from above, about ten seconds. The screens rolled and the lamps went out. Dark after, then the lamps came back on by themselves."), *Hm(W.Clock)));
+				FString::Printf(TEXT("Light at every window of the control room at once at %s, from above, about ten seconds. The screens rolled and the lamps went out. Dark after, then the lamps came back on by themselves."), *Hm(W.Clock)));
 			return;
 		}
 		if (Ph == S47UfoClose::ESaro::Before) { PostReal(M, TEXT("ufo:saro"), Over, .55, 160, .6, true); return; }
@@ -275,13 +293,15 @@ namespace S47UfoCloseLocal
 		const double Ft = W.T - S47UfoClose::SaroBefore;
 		Fr.Aim = Chest; Fr.From = FS47OutsideLight::Swept(W.From, Chest, Ft * 1.6); // the frames' shadows sweep the floor
 		Fr.Color = FLinearColor(.86f, .9f, 1.f); Fr.K = S47UfoClose::SaroK(W.T); Fr.Seconds = Ft;
+		Fr.bKeepPower = true; // the lamps near the room go out with it; SARO's power is not its to cut, nor to give back early
 		L->Show(Fr); // (K 0 in the dark: the lamps stay out until Hide gives them back)
 		L->SetAir(Ph == S47UfoClose::ESaro::Flood ? FMath::Min(1., Ft / 1.5) * .8 : 0., Chest - FVector(0, .15, 0), Fr.Color, true);
 	}
 	void TryStartSaro(US47Main* M, int32 Night, double Hour)
 	{
 		FState& S = G();
-		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30) return;
+		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30 || SaroHad(M, Night)) return;
+		if (M->Freeform->Attention && M->Freeform->Attention->Visiting()) return; // a visit at the station has the night
 		if (!S47UfoClose::HoursOk(Night, Hour) || !S47UfoClose::SaroTonight(M->Freeform->Seed(), Night)) return;
 		// its hour: drawn by the seed between 22:30 and 03:00
 		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
@@ -466,6 +486,20 @@ void S47UfoClose::Step(US47Main* M, double Dt)
 	using namespace S47UfoCloseLocal;
 	FState& S = G();
 	if (!Alive(M) || !M->IsFreeform()) { if (S.P.bOn || S.W.bOn || S.C.bOn || S.L.bOn) Hide(M); return; }
+	// a new game, or a save opened (another session, another seed, or the clock gone back): what this held starts afresh; what came
+	// before is read again from the findings (PassHad, SaroHad)
+	{
+		const FS47FreeformSession* Ses = M->Freeform.Get();
+		const double Clock = Ses->Clock();
+		if (S.Session != Ses || S.SessionSeed != Ses->Seed() || Clock < S.LastClock - 1.)
+		{
+			Hide(M);
+			S.Plans.Reset(); S.Shown.Reset(); S.CarHad.Reset(); S.PassDoneNight = S.SaroDoneNight = S.CompassNight = 0;
+			S.P = FPass(); S.C = FCar(); S.L = FLand(); S.W = FSaro();
+			S.Session = Ses; S.SessionSeed = Ses->Seed();
+		}
+		S.LastClock = Clock;
+	}
 	// the happening that holds the craft over the truck or the waiting landing ended some other way: let go of what it held
 	const FS47Happenings* H = M->Freeform->Happenings.Get();
 	if (S.C.bOn && !(H && H->Live(TEXT("car_dies")))) CarCraftEnd(M);
@@ -476,7 +510,7 @@ void S47UfoClose::Step(US47Main* M, double Dt)
 	const int32 Night = NightNow(M);
 	const double Hour = NightHourNow(M);
 	// 1 the weekly craft: due from its hour, waits for the player out in the open until 05:00
-	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && Planned(M, Night))
+	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && !PassHad(M, Night) && Planned(M, Night))
 	{
 		const double* Asked = S.Plans.Find(Night);
 		const double Due = Asked && *Asked >= 0 ? *Asked : CraftHour(M->Freeform->Seed(), Night);
@@ -553,6 +587,9 @@ void S47UfoClose::CarCraftEnd(US47Main* M)
 	SpinCompass(M, 0, false);
 	Unpost(M, TEXT("ufo:car"));
 }
+bool S47UfoClose::CraftNow() { const auto& S = S47UfoCloseLocal::G(); return S.P.bOn || S.W.bOn; }
+FString S47UfoClose::PassKey(int32 Night) { return FString::Printf(TEXT("ufo_close_pass_d%d"), Night); }
+FString S47UfoClose::SaroKey(int32 Night) { return FString::Printf(TEXT("ufo_close_saro_d%d"), Night); }
 bool S47UfoClose::CarCraftNow() { return S47UfoCloseLocal::G().C.bOn; }
 bool S47UfoClose::CarCraftHad(int32 Serial) { return S47UfoCloseLocal::G().CarHad.Contains(Serial); }
 
@@ -569,17 +606,20 @@ bool S47UfoClose::LandingStayBegin(US47Main* M, int32 Serial, bool bForced, bool
 	return true;
 }
 bool S47UfoClose::LandingStayIs(int32 Serial) { const auto& L = S47UfoCloseLocal::G().L; return L.bOn && L.Serial == Serial; }
-bool S47UfoClose::LandingStayStep(US47Main* M, double Dt, const FVector& Ground, double SinceDown, FVector& Out, bool& bOutShown)
+bool S47UfoClose::LandingStayStep(US47Main* M, double Dt, const FVector& Ground, bool bHere, double SinceDown, FVector& Out, bool& bOutShown)
 {
 	using namespace S47UfoCloseLocal;
 	FState& S = G();
 	FLand& L = S.L;
-	Out = Ground + FVector(0, 5, 0); bOutShown = false;
+	Out = bHere ? Ground + FVector(0, 5, 0) : FVector::ZeroVector; bOutShown = false;
 	if (!L.bOn || !Alive(M)) return true;
 	const FVector Me = Feet(M);
-	const double Dist = FVector2D::Distance(FVector2D(Me.X, Me.Z), FVector2D(Ground.X, Ground.Z));
-	const bool bLooking = Looking(M, Ground + FVector(0, 3, 0), 600, .8);
+	// away in another area: far, not looked at; the wait runs out all the same (StayMaxSeconds of play, or as long on the game clock)
+	const double Dist = bHere ? FVector2D::Distance(FVector2D(Me.X, Me.Z), FVector2D(Ground.X, Ground.Z)) : 1e9;
+	const bool bLooking = bHere && Looking(M, Ground + FVector(0, 3, 0), 600, .8);
 	StayStep(L.S, Dt, Dist, bLooking);
+	if (L.S.Phase == EStay::Waiting && M->Freeform->Clock() - L.Clock >= StayMaxSeconds + 36.) L.S.Phase = EStay::Lifting;
+	if (!bHere && L.S.Phase == EStay::Lifting) L.S.Phase = EStay::Gone; // nothing to show lifting where nobody is
 	if (L.S.Phase == EStay::Holding && !L.bClose)
 	{
 		L.bClose = true;
@@ -594,12 +634,13 @@ bool S47UfoClose::LandingStayStep(US47Main* M, double Dt, const FVector& Ground,
 		{
 			L.bRecorded = true;
 			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_lift_d%d"), L.Night),
-				FString::Printf(TEXT("It was still on the ground when I got within %d yards. Lamps low, the ground lit under it, no insects. The compass and the radio no good near it. It went straight up, fast, no sound. Ring on the ground where it sat."),
+				FString::Printf(TEXT("Lights still on the ground when I got within %d yards. Lamps low, the ground lit under it, no insects. The compass and the radio no good near it. It went straight up, fast, no sound. Ring on the ground where it sat."),
 					int32(FMath::RoundToDouble(WaitRadiusM * 1.094 / 10.) * 10.)));
 		}
 		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the landing lifted and is gone (%s)"), L.bClose ? TEXT("the player close") : TEXT("nobody came"));
 		return true;
 	}
+	if (!bHere) { Unpost(M, TEXT("ufo:landing")); return false; } // waiting where nobody is: nothing posted, nothing shown
 	if (L.S.Phase == EStay::Lifting)
 	{
 		Out = Ground + FVector(0, LiftUp(L.S.Lift), 0); bOutShown = true;

@@ -36,6 +36,9 @@ public:
   // is kilometres off, on the land; a ball outside the glass would put it in the yard).
   bool bKeepLamps=false;
   bool bNoCore=false;
+  // UFO-CLOSE-20261203 (S47UfoClose's light at SARO's windows): the lamps near the room go out, but SARO's power is not this light's to
+  // cut or give back (a cut someone else makes while it lasts stays theirs). Default false: as before.
+  bool bKeepPower=false;
  };
  void Show(const FFrame& Frame);
  // Out, and the lamps and the renderer as they were. The air has its own level: see SetAir.

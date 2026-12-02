@@ -3970,6 +3970,8 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  auto* F=M?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
  if(!bForced&&F->InTutorial()){Why=TEXT("the first shift");return false;}
+ // UFO-CLOSE-20261203: a craft pass or the light at SARO's windows holds the night (and every stall these events start)
+ if(!bForced&&S47UfoClose::CraftNow()){Why=TEXT("a craft holds the night");return false;}
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  const TCHAR* SpineLead=SpineLeadOf(Night);
  const bool bSpine=!bForced&&SpineLead&&Id==SpineLead;
@@ -5325,7 +5327,8 @@ void FS47Happenings::StepCar(double Dt)
  const FVector Side=FVector(-Now.Dir.Z,0,Now.Dir.X);
  const FVector At=Truck+Now.Dir*FMath::Lerp(-240.,320.,T)+Side*FMath::Lerp(-18.,24.,T)+FVector(0,FMath::Lerp(90.,55.,T)-30.*FMath::Sin(T*UE_DOUBLE_PI),0);
  // UFO-CLOSE-20261203: the craft over the truck owns the light (the passer stays hidden); it stalls the engine itself (no key)
- const bool bCraft=Now.Variant==TEXT("craft")&&S47UfoClose::CarCraftStep(M,Now.Age,Truck,Now.Dir);
+ const bool bCraft=Now.Variant==TEXT("craft");
+ if(bCraft)S47UfoClose::CarCraftStep(M,Now.Age,Truck,Now.Dir);
  if(FProp* P=Prop(TEXT("passer"))){PoseProp(*P,At,0);ShowProp(*P,!bCraft&&Now.Age<6.5);}
  auto& Tr=M->World->Trouble;
  if(Now.Stage==0&&Now.Age>1.9)
@@ -5642,7 +5645,7 @@ void FS47Happenings::StepLanding(double Dt)
  // UFO-CLOSE-20261203 (s47.ufo.LandingStays): down, one that waits is the craft's own (lamps low, waiting, holding, the lift)
  const bool bStays=Now.Variant==TEXT("stays")&&S47UfoClose::LandingStayIs(Now.Serial);
  FVector StayAt=At;bool bStayShown=false,bStayGone=false;
- if(bStays&&bHere&&Down>=20)bStayGone=S47UfoClose::LandingStayStep(M,Dt,Ground,Down-20.,StayAt,bStayShown);
+ if(bStays&&Down>=20)bStayGone=S47UfoClose::LandingStayStep(M,Dt,Ground,bHere,Down-20.,StayAt,bStayShown); // (its wait runs out away from it too)
  if(FProp* P=Prop(TEXT("lander")))
  {
   if(bStays&&Down>=20){PoseProp(*P,StayAt,Now.Age*.3);ShowProp(*P,bHere&&bStayShown);}

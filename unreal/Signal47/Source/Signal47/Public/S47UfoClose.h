@@ -118,7 +118,13 @@ namespace S47UfoClose
 	// not (bOutShown); true when it has gone (the event may end).
 	SIGNAL47_API bool LandingStayBegin(US47Main* M, int32 Serial, bool bForced, bool bSpine);
 	SIGNAL47_API bool LandingStayIs(int32 Serial);
-	SIGNAL47_API bool LandingStayStep(US47Main* M, double Dt, const FVector& Ground, double SinceDown, FVector& Out, bool& bOutShown);
+	// bHere false (the player in another area): the wait still runs out (StayMaxSeconds), nothing shown or posted.
+	SIGNAL47_API bool LandingStayStep(US47Main* M, double Dt, const FVector& Ground, bool bHere, double SinceDown, FVector& Out, bool& bOutShown);
+	SIGNAL47_API bool CraftNow(); // a craft pass or the window flood is under way: it holds the night (happenings, the highway's craft)
+	// Kept through Continue as quiet findings (FS47Aftermath::QuietFind: no find sound): a pass nobody saw, "ufo_close_pass_d<n>"; a window
+	// flood broken off, "ufo_close_saro_d<n>". A seen pass is its field record "lights_trace_craft_d<n>", a whole flood "lights_trace_saro_d<n>".
+	SIGNAL47_API FString PassKey(int32 Night);
+	SIGNAL47_API FString SaroKey(int32 Night);
 	SIGNAL47_API void Hide(US47Main* M); // the session ends: every craft out, the lamps back
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

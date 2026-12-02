@@ -362,6 +362,7 @@ FVector FS47HighwayUfo::PlayerAt()const
 bool FS47HighwayUfo::CanStart(bool Forced)const
 {
  if(!bEnabled||Busy()||Held()||!RoadVisible()||!M->World->bDriving||!M->World->CabDrive())return false;
+ if(M->IsFreeform()&&S47UfoClose::CraftNow())return false; // UFO-CLOSE-20261203: a craft pass or the window flood holds the night
  const auto D=M->World->CabDrive();const FVector P=D->Pos-RoadOrigin();
  if(!D->bEngine||D->Held>0||FMath::Abs(P.X)>4.2||D->Speed<1)return false;
  if(M->Story&&M->Story->IsCinematic())return false;
