@@ -254,6 +254,7 @@ void FS47InvasionSneakRun::Begin()
 {
  S47InvasionSneakLocal::LiveRun() = this;
  Bodies.Reset(); Clock = 0; BeatWait = 0; ThoughtAt = -1e9; bFeetWas = false; FeetMps = 0; bLampDark = false; Losses = 0;
+ S47InvasionSneakLocal::GSaidLost = S47InvasionSneakLocal::GSaidFound = false; // (s47.inv.SneakQuiet: the first of each said again per round's session)
  if (!M) return;
  // The light key in INVASION: the gun's lamp (first in the list, so the flashlight's own handler is not asked). Registered once.
  if (S47InvasionSneakLocal::KeyedFor().Get() != M)
@@ -300,11 +301,12 @@ S47InvasionSneak::FPlayer FS47InvasionSneakRun::PlayerNow() const
  return P;
 }
 
-void FS47InvasionSneakRun::Think(const FString& Text, bool bForce)
+bool FS47InvasionSneakRun::Think(const FString& Text, bool bForce)
 {
- if (!M || (!bForce && Clock - ThoughtAt < S47InvasionSneak::ThoughtGap)) return;
+ if (!M || (!bForce && Clock - ThoughtAt < S47InvasionSneak::ThoughtGap)) return false;
  ThoughtAt = Clock;
  S47Felt::DangerThought(M, Text, 3.5f);
+ return true;
 }
 
 S47AlienAI::FSense FS47InvasionSneakRun::Sense(int32 Serial, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player, double Dt, const FVector* At3)
@@ -326,7 +328,7 @@ S47AlienAI::FSense FS47InvasionSneakRun::Sense(int32 Serial, S47AlienAI::EKind K
   UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: the %s lost the player %.1f m off (low %.2f, lamp %s)"), S47AlienAI::KindName(K), S.Dist, PlayerNow().Lowness, PlayerNow().bLamp ? TEXT("on") : TEXT("out"));
   if (S.Dist < S47InvasionSneak::TellM)
   {
-   if (S47InvasionSneak::SayFor(Ev, bQuiet, GSaidLost)) { if (bQuiet) GSaidLost = true; Think(S.Dist < S47InvasionSneak::CloseM ? TEXT("It walked right past me. Stay down.") : TEXT("It's lost me. Stay low, stay dark.")); }
+   if (S47InvasionSneak::SayFor(Ev, bQuiet, GSaidLost)) { if (Think(S.Dist < S47InvasionSneak::CloseM ? TEXT("It walked right past me. Stay down.") : TEXT("It's lost me. Stay low, stay dark.")) && bQuiet) GSaidLost = true; }
    S47Rumble::Pulse(M, .35f, .5f, S47Rumble::Heartbeat);
    BeatWait = FMath::Max(BeatWait, .6);
   }
@@ -336,7 +338,7 @@ S47AlienAI::FSense FS47InvasionSneakRun::Sense(int32 Serial, S47AlienAI::EKind K
   UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: the %s found the player again %.1f m off"), S47AlienAI::KindName(K), S.Dist);
   if (S.Dist < S47InvasionSneak::TellM)
   {
-   if (S47InvasionSneak::SayFor(Ev, bQuiet, GSaidFound)) { if (bQuiet) GSaidFound = true; Think(TEXT("It's seen me."), true); }
+   if (S47InvasionSneak::SayFor(Ev, bQuiet, GSaidFound)) { if (Think(TEXT("It's seen me."), true) && bQuiet) GSaidFound = true; }
    if (bQuiet) B.bFoundVoice = true; // (the shooter voices it from the body: TakeFoundVoice)
    S47Rumble::Pulse(M, .7f, .3f, S47Rumble::Thump);
    S47Felt::Shake(M, .35);

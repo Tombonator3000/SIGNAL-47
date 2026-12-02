@@ -634,6 +634,8 @@ void FS47WeekCaseField::StepDark(double Dt)
    if(M->UI&&S47FieldCase::SayThought(bPace,false,bSawDark))M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);
   }
  }
+ // (Case4Pace, no array to watch: the lamps' thought all the same, once)
+ if(bLampsPending&&DarkSeq.IsEmpty()){bLampsPending=false;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);}
  if(DarkDone<DarkSeq.Num()||DarkT<DarkAt(DarkSeq.Num())+S47FieldCase::CutAfter)return;
  bLampsPending=false;
  // The station now: the lamps' own colours back (the cut keeps what they are and takes all of it down), and the feeder fault.
@@ -689,7 +691,8 @@ void FS47WeekCaseField::StepPower(double Dt)
  if(!M||!M->Freeform)return;
  auto* F=M->Freeform.Get();
  const bool bLit=F->HasPowerForReactiveLight();
- if(bFieldDark&&bLit&&IsValid(M->SaroNight)&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(TOptional<double>());bFieldDark=false;}
+ // (HORROR-SETS-20261202: not while the dark is still coming over the field; the floods stay out until the cut or the restore)
+ if(bFieldDark&&bLit&&DarkT<0&&IsValid(M->SaroNight)&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(TOptional<double>());bFieldDark=false;}
  if(DishIn>=0&&(DishIn-=Dt)<=0){DishIn=-1;PointDishHigh();if(M->UI&&!bDishSaid){bDishSaid=true;M->UI->Thought(S47FieldCase::ThoughtDish(),5.5f);}}
  const bool bWant=bCut&&bOurFault&&!bRestored&&F->PowerFault()&&(HoldsGround()||(S.Phase==EPhase::Out&&!S.bSettled));
  UPointLightComponent* L=Green.Get();
@@ -958,6 +961,7 @@ void FS47WeekCaseField::Clean(const TCHAR* Why)
  bOmen=false;
  if(bWorld&&!BeaconWas.IsEmpty())GiveBeacons();
  BeaconWas.Reset();DarkT=-1;
+ LookAtT.Reset();DarkAtT.Reset();bLampsPending=false;bSawDark=false; // HORROR-SETS-20261202
  if(bWorld&&Body&&Body->bBuilt)Body->Apply(false,FigAt,FigYaw,FigYaw,0,0,FigClock,FS47PaleBody::EPose::Walk);
  bFigShown=false;bFigPlaced=false;
  if(bWorld)if(USpotLightComponent* L=Lamp.Get()){L->SetIntensity(0.f);L->SetVisibility(false);}

@@ -394,7 +394,6 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 		S47PhotoLoop::FGradeIn In;
 		bLiveSubject = M && M->Freeform && M->Freeform->Director && M->Freeform->Director->LiveSubject(In);
 		const double Omen = M && M->Omen ? M->Omen->Level() : 0.;
-		// METERNOISE: add S47Ordinary::MeterNoiseAt(M, At, Seed) to the price
 		Preview = S47PhotoLoop::PreviewIn(In, bLiveSubject, S47PhotoLoop::PriceOf(Omen, FMath::Max(0., Score)));
 		US47Audio* A = Au();
 		if (bLiveOn && A)
@@ -428,7 +427,8 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	// twitches with nothing behind it (S47PhotoLoop::MeterReading, seeded by the night); 0: the smoothed price as it is
 	PriceSmooth += (Preview.Price - PriceSmooth) * FMath::Min(1., Dt / .5);
 	MeterT += FMath::Max(0., Dt);
-	const int32 MeterSeed = M && M->Freeform ? M->Freeform->Seed() * 31 + M->Freeform->Day() * 131 : 0;
+	// METERNOISE: add S47Ordinary::MeterNoiseAt(M, At, Seed) to the price
+	const int32 MeterSeed = M && M->Freeform ? int32(uint32(M->Freeform->Seed()) * 31u + uint32(M->Freeform->Day()) * 131u) : 0;
 	Live.Price = float(S47PhotoLoop::MeterReading(PriceSmooth, MeterT, MeterSeed, S47PhotoLoop::MeterLies()));
 }
 

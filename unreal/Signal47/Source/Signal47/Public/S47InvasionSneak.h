@@ -103,5 +103,5 @@ private:
  S47InvasionSneak::FLights SavedLights; // what was on before the player went dark
  int32 Losses = 0;
  S47InvasionSneak::FPlayer PlayerNow() const;
- void Think(const FString& Text, bool bForce = false);
+ bool Think(const FString& Text, bool bForce = false); // true: shown
 };
