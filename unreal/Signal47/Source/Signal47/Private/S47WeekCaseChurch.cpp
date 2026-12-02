@@ -1,4 +1,5 @@
 #include "S47WeekCaseChurch.h"
+#include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47Audio.h"
 #include "S47CalicheAccess.h"
 #include "S47CaseTokens.h"
@@ -657,7 +658,7 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
   {
    bTakeTried=true;
    if(F->Taken&&F->Taken->TakeNow(ES47Taker::Shade,TEXT("the church"))){UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen in the church and taken"));}
-   else{bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47ChurchCase::ThoughtGaveUp(),4.f);UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen, the taking refused: it goes back"));}
+   else{bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtGaveUp()),4.f);UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen, the taking refused: it goes back"));}
   }
   return;
  }
@@ -671,13 +672,13 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
   const bool bFound=S47ChurchCase::LookFinds(Looked,InHide,bInside,bLowDark);
   UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: look %d at %s: the player %s%s, %s"),NextLook,Looked<0?TEXT("the nave"):S47ChurchCase::Hides()[Looked].Id,
    bInside?TEXT("inside"):TEXT("outside"),InHide>=0?*(FString(TEXT(" in "))+S47ChurchCase::Hides()[InHide].Id):TEXT(""),bFound?TEXT("found"):TEXT("not found"));
-  if(bFound){SeenFor=0;bDoorNowSaid=false;if(M->UI)M->UI->Thought(S47ChurchCase::ThoughtSeen(),4.5f);S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At,1.f,1.f,Var,0.f);return;}
-  if(Looked>=0&&Looked==InHide&&M->UI)M->UI->Thought(S47ChurchCase::ThoughtPassed(),4.f);
+  if(bFound){SeenFor=0;bDoorNowSaid=false;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtSeen()),4.5f);S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At,1.f,1.f,Var,0.f);return;}
+  if(Looked>=0&&Looked==InHide&&M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtPassed()),4.f);
  }
  if(NextLook>=Order.Num()&&S.Age>=S47ChurchCase::GiveUpTime())
  {
   bGaveUp=true;
-  if(M->UI)M->UI->Thought(S47ChurchCase::ThoughtGaveUp(),4.f);
+  if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtGaveUp()),4.f);
   UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the search gave up after %d looks"),Order.Num());
  }
 }

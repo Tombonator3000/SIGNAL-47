@@ -1,0 +1,61 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Json.h"
+
+class US47Main;
+struct FS47Doc;
+
+// DREAD-SETS-20261202 (horror critique 2, "missing entirely" 4: the end reads your month; s47.dread.PrinterMonth 1). On night 29 and on
+// night 30, from 22:00, the first time the player is in the control room with the power on, the dot matrix printer by RX bank 3 runs by
+// itself: the console log gets PRINTER OUT 1 PAGE, and the printer holds a sheet ("Tear off the printout"). The sheet is the solver's
+// exceptions page in the predecessors' own dry format (02-MAR-83  03:10:44  -36 LY   INPUT ERROR), but its rows are THIS player's month:
+// every signature beat the dread ledger really had (S47Dread30::Live().Done, read only) and the haunts of S47DreadHaunt, each at the
+// minute it happened, the range closing toward zero row by row, as if someone else had been keeping a log of the player. Night 30's
+// sheet has one row more, dated later the same night, not yet come: -0 LY, UNCLASSIFIED. From the first sheet the rows are on the
+// operations terminal's SHOW EXCEPTIONS too. Nothing explains it: no thought, no toast.
+// The times: this keeps the clock of each ledger row as it appears (the ledger itself keeps none); rows from before (an older save) get
+// a time drawn from the seed in the small hours of their night. Saved inside S47DreadHaunt's "haunt" object (optional).
+// 0: no printing, no rows, nothing tracked (as before).
+namespace S47DreadPrinter
+{
+	constexpr int32 FirstNight = 29, LastNight = 30;
+	constexpr double FromHour = 22, NearPrinterM = 9;
+
+	struct FEntry { int32 Night = 0; double Clock = -1; FString Tag; }; // Clock: the game's clock (FS47FreeformSession::Clock)
+	struct FState
+	{
+		TArray<FEntry> Log;
+		int32 Seen = 0;        // ledger rows already in Log
+		int32 Printed = 0;     // bit (night - FirstNight): printed that night
+		bool bSheet = false;   // a sheet waits in the printer
+		int32 SheetNight = 0;
+		double SheetClock = 0;
+		void Reset() { Log.Reset(); Seen = 0; Printed = 0; bSheet = false; SheetNight = 0; SheetClock = 0; }
+	};
+
+	SIGNAL47_API bool On(); // s47.dread.PrinterMonth
+	SIGNAL47_API FState& Live();
+
+	// ---------- pure ----------
+	SIGNAL47_API FString TagOf(FName Beat);                       // the machine's word for a beat ("PHONE LINE 1")
+	SIGNAL47_API double GuessClock(int32 Seed, int32 Night, int32 I); // a row with no time kept: 22:00 to 03:40 of that night, from the seed
+	SIGNAL47_API FString DateText(const FDateTime& D);           // "09-NOV-86"
+	SIGNAL47_API FString ClockText(double SecOfDay);              // "23:14:08"
+	// The rows: the log by the clock, the range closing toward 0 (-38 at the first); with bAhead one more row at AheadClock, -0 LY,
+	// UNCLASSIFIED. Day1: the calendar date of the game's day 1 (FS47FreeformSession::DateOfDay(1)).
+	SIGNAL47_API TArray<FString> Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock);
+	SIGNAL47_API FString SheetText(const TArray<FString>& Rows);
+	SIGNAL47_API bool PrintMay(bool bOn, int32 Night, double Hour, int32 Printed, bool bAtPrinter, bool bPower);
+	// Ledger rows not yet logged: append them at Now (bGuess: an older save's, at GuessClock).
+	SIGNAL47_API void Observe(FState& S, TConstArrayView<int32> DoneNights, TConstArrayView<FName> DoneBeats, double Now, bool bGuess, int32 Seed);
+
+	// ---------- the game ----------
+	SIGNAL47_API void Note(US47Main* M, const TCHAR* Tag);   // one of the haunts happened now (a row of its own)
+	SIGNAL47_API void Step(US47Main* M, double Dt);          // from S47DreadHaunt::Step
+	SIGNAL47_API TArray<FString> ExceptionRows(US47Main* M); // for the OPS screen: the sheet's rows once one has printed
+	SIGNAL47_API FString Label();                            // the printer's word while a sheet waits ("" otherwise)
+	SIGNAL47_API bool Tear(US47Main* M);                     // the sheet torn off and read; false: none waits
+	SIGNAL47_API void Save(S47J::FObj& Into);
+	SIGNAL47_API void Load(const S47J::FObj& From, int32 Seed);
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

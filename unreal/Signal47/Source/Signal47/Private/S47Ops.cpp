@@ -195,6 +195,7 @@ FString FS47OpsTerminal::Exceptions(const FS47OpsView& V) const
 		TEXT("19-OCT-85  23:58:31  -38 LY   INPUT ERROR"),
 	};
 	if (V.SolveAt.IsSet()) Rows.Add(FString::Printf(TEXT("14-APR-86  %s  -39 LY   UNCLASSIFIED"), *ClockText(V.SolveAt.GetValue())));
+	Rows.Append(V.Month); // DREAD-SETS-20261202: the month the printer put out (S47DreadPrinter::ExceptionRows)
 	return FString::Printf(TEXT("DATE       TIME      RANGE    CLASS\n%s\n\n%d entries."), *FString::Join(Rows, TEXT("\n")), Rows.Num());
 }
 
@@ -254,6 +255,11 @@ bool FS47OpsTerminal::SelfTest(TArray<FString>& Out)
 		TEXT("COMMANDS\n  DIR SURVEY.RAW     SURVEY FILES\n  TYPE <FILE>        FILE HEADER\n  SHOW EXCEPTIONS    SOLVER EXCEPTIONS\n  SHOW TAPES [A-B]   RAW TAPE CATALOGUE\n  SHOW LOG           CONSOLE LOG\n  LOGOUT"));
 	Check(Out, bOk, TEXT("SHOW EXCEPTIONS"), T.Run(TEXT("SHOW EXCEPTIONS")),
 		TEXT("DATE       TIME      RANGE    CLASS\n22-SEP-81  01:52:07  -34 LY   INPUT ERROR\n02-MAR-83  03:10:44  -36 LY   INPUT ERROR\n19-OCT-85  23:58:31  -38 LY   INPUT ERROR\n14-APR-86  02:15:12  -39 LY   UNCLASSIFIED\n\n4 entries."));
+	// DREAD-SETS-20261202: the month's rows come after the solver's own, counted with them; none, as before
+	View.Month = { TEXT("09-NOV-86  23:14:08  -38 LY   INPUT ERROR   PHONE LINE 1") };
+	Check(Out, bOk, TEXT("SHOW EXCEPTIONS + month"), T.Run(TEXT("SHOW EXCEPTIONS")),
+		TEXT("DATE       TIME      RANGE    CLASS\n22-SEP-81  01:52:07  -34 LY   INPUT ERROR\n02-MAR-83  03:10:44  -36 LY   INPUT ERROR\n19-OCT-85  23:58:31  -38 LY   INPUT ERROR\n14-APR-86  02:15:12  -39 LY   UNCLASSIFIED\n09-NOV-86  23:14:08  -38 LY   INPUT ERROR   PHONE LINE 1\n\n5 entries."));
+	View.Month.Reset();
 	Check(Out, bOk, TEXT("SHOW TAPES 040-050"), T.Run(TEXT("SHOW TAPES 040-050")),
 		TEXT("REEL  DATE       CONTENT\n040   03-AUG-79  SURVEY / COMMISSIONING\n041   04-AUG-79  SURVEY / COMMISSIONING\n042   05-AUG-79  SURVEY / COMMISSIONING\n043   06-AUG-79  SURVEY / COMMISSIONING\n044   07-AUG-79  SURVEY / COMMISSIONING\n045   08-AUG-79  SURVEY / COMMISSIONING\n046   09-AUG-79  SURVEY / COMMISSIONING\n048   11-AUG-79  SURVEY / COMMISSIONING\n049   12-AUG-79  SURVEY / COMMISSIONING\n050   13-AUG-79  SURVEY / COMMISSIONING"));
 	Check(Out, bOk, TEXT("DIR SURVEY.RAW"), T.Run(TEXT("DIR SURVEY.RAW")),
