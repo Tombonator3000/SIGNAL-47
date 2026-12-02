@@ -25,6 +25,7 @@
 #include "S47Legs.h"
 #include "S47Main.h"
 #include "S47Freeform.h"
+#include "S47HiveAuthor.h"
 
 // HIVE-20261125: see the header. The planner is S47HiveCore.h's; this is the catalog from the code, the live mind, the switches, the
 // words and the save. The game's step is S47HiveGame.cpp's.
@@ -294,6 +295,7 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  Reset(Live,Seed);
  bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();ActPlaces.Reset();ActPlacesNight=0;++ActPlacesVersion;++LiveVersion;
  Book=FLedgerState(); // FELT-0212
+ if(HoldDepth==0)S47HiveAuthor::Begin(Saved.IsValid()&&S47J::Int(Saved,TEXT("seed"))==Seed?S47J::Obj(Saved,TEXT("author")):S47J::FObj()); // HIVE-AUTHOR-20261203 (optional)
  // A save's block: only this mind's (another seed, a testing seed set since: a fresh one). Every field optional and held to its bounds.
  if(!Saved.IsValid()||S47J::Int(Saved,TEXT("seed"))!=Seed)return;
  FMind& M=Live;
@@ -376,6 +378,7 @@ S47J::FObj S47Hive::Save()
  }
  S47J::Set(O,TEXT("acts"),Acts);
  if(Book.Ledger.Num())S47J::Set(O,TEXT("places"),LedgerSave(Book.Ledger)); // FELT-0212 (optional)
+ if(const S47J::FObj Au=S47HiveAuthor::Save();Au.IsValid())S47J::Set(O,TEXT("author"),Au); // HIVE-AUTHOR-20261203 (optional)
  if(M.Plan.Night>0)
  {
   const FPlan& Pl=M.Plan;
@@ -404,7 +407,9 @@ float S47Hive::EventBoost(FName Id,int32 Night)
  const int32 I=Find(Id);
  if(I<0)return 1.f;
  const TArray<FAct>& A=Catalog();
- const float B=Boost(A.GetData(),A.Num(),Live,I,Night,float(HourNow));
+ float B=Boost(A.GetData(),A.Num(),Live,I,Night,float(HourNow));
+ // HIVE-AUTHOR-20261203 (s47.hive.LureHook): the lure's hook, its lure caught or followed, comes as a planned beat would
+ if(float Hb=1.f;S47HiveAuthor::HookBoost(Id,Night,Hb)&&Hb>B)B=Hb;
  // FELT-0212 (s47.hive.PlaceMemory): a planned act at a place the player keeps coming back to comes more readily, within the bounds
  if(B>1.f&&ActPlacesNight==Night&&PlaceMemoryOn())if(const FActPlace* P=ActPlaces.Find(Id);P&&!P->bNone&&!P->Id.IsEmpty())
   return PlaceBoost(B,A[I].Level==LDanger,PlaceNightsBefore(P->Id,Night));
@@ -417,6 +422,7 @@ void S47Hive::NoteShown(FName Id)
  const int32 I=Find(Id);
  if(I<0)return;
  S47HiveCore::NoteShown(Live,I,Live.Plan.Night);
+ S47HiveAuthor::NoteShownId(Id,Live.Plan.Night); // HIVE-AUTHOR-20261203
  if(ShownQueue.Num()<64)ShownQueue.Add(I);
 }
 TArray<int32> S47Hive::TakeShown(){TArray<int32> Out=MoveTemp(S47HiveLocal::ShownQueue);S47HiveLocal::ShownQueue.Reset();return Out;}
@@ -432,7 +438,7 @@ void S47Hive::NoteDeed(const TCHAR* Why,double Points)
   ++T.Photos;
   if(PlaceMemoryOn()&&!Book.Here.IsEmpty())if(FPlaceMem* L=Book.Ledger.Find(Book.Here))L->Photos=FMath::Min(L->Photos+1,99); // FELT-0212: where
  }
- else if(W.Contains(TEXT("sent back out"))||W.Contains(TEXT("at their lights")))++T.Answers;
+ else if(W.Contains(TEXT("sent back out"))||W.Contains(TEXT("at their lights"))){++T.Answers;S47HiveAuthor::NoteAnswer();} // (HIVE-AUTHOR: s47.hive.AnswerBack)
  else if(W.Contains(TEXT("walkie"))||W.Contains(TEXT("Dale")))++T.Calls;
  else if(W.Contains(TEXT("fresh marks"))||W.Contains(TEXT("walked up"))||W.Contains(TEXT("approach")))++T.Investigates;
  else if(W.Contains(TEXT("long look"))||W.Contains(TEXT("flashlight on"))||W.Contains(TEXT("lamp on"))||W.Contains(TEXT("closing on"))||W.Contains(TEXT("chase"))||W.Contains(TEXT("went for"))||W.Contains(TEXT("flash")))
@@ -448,8 +454,10 @@ bool S47Hive::Plan(int32 Night,bool bReplan,uint32 Why)
  const uint8 Phase=uint8(S47AlienAgenda::Phase(Night));
  const bool bQuiet=FS47NightRhythm::Quiet(LiveGameSeed,Night);
  Live.bLearn=ForceLearn>=0?ForceLearn!=0:CvLearn.GetValueOnGameThread()!=0;
- if(bReplan){if(!Replan(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed,Why))return false;}
- else PlanNight(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed);
+ // HIVE-AUTHOR-20261203: a lure of the author's own keeps what the player made of it through a replan (the planner's own lure does)
+ const uint8 LureHeard=Live.Plan.Night==Night?Live.Plan.EmitHeard[MaxPlan]:uint8(EHNone);
+ if(bReplan){if(!Replan(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed,Why))return false;if(!Live.Plan.bLure&&S47HiveAuthor::Live().HookNight==Night&&S47HiveAuthor::Live().bHookForced)Live.Plan.EmitHeard[MaxPlan]=LureHeard;}
+ else{PlanNight(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed);S47HiveAuthor::OnPlan(Night);}
  ++LiveVersion; // REVIEW5-20261125: (the emissions' cache)
  UE_LOG(LogTemp,Display,TEXT("S47: hive: %s%s"),bReplan?TEXT("replan: "):TEXT(""),*PlanLine(A,Live));
  Journal(JournalPlan(A,Live));
@@ -612,7 +620,7 @@ const TArray<FS47HiveEmission>& S47Hive::TonightEmissions()
  {
   const uint32 Trail=bOn?uint32(S47AlienAgenda::TrailOf(LiveGameSeed)):0u;
   const float Pull=bOn?S47AlienAgenda::TrailPull(Live.Plan.Night):0.f,Listens=Live.Mem.Listens;
-  const uint32 More[]={uint32(Live.Seed),uint32(LiveGameSeed),uint32(ActPlacesNight),ActPlacesVersion,LiveVersion,Trail};
+  const uint32 More[]={uint32(Live.Seed),uint32(LiveGameSeed),uint32(ActPlacesNight),ActPlacesVersion,LiveVersion,Trail,S47HiveAuthor::Version()};
   Key=FCrc::MemCrc32(More,sizeof(More),Key);Key=FCrc::MemCrc32(&Pull,sizeof(Pull),Key);Key=FCrc::MemCrc32(&Listens,sizeof(Listens),Key);
  }
  if(bEmitKeyed&&Key==EmitKey)return EmitCache;
@@ -622,7 +630,8 @@ const TArray<FS47HiveEmission>& S47Hive::TonightEmissions()
  if(!bOn)return Out;
  const TArray<FAct>& A=Catalog();
  FEmission Em[MaxEmit];
- const int32 EmN=Emissions(A.GetData(),A.Num(),Live,Em);
+ int32 EmN=Emissions(A.GetData(),A.Num(),Live,Em);
+ EmN=S47HiveAuthor::Shape(A,Live,Em,EmN); // HIVE-AUTHOR-20261203: the lure's hook, a lure of the author's own, none from night 28
  const int32 Night=Live.Plan.Night;
  // The night's hours as the world clock: hour h of night N (12 to 36) is (N-1) days and h hours from the first day's midnight.
  const double Base=double(Night-1)*86400.;
@@ -661,6 +670,7 @@ const TArray<FS47HiveEmission>& S47Hive::TonightEmissions()
   }
   Out.Add(X);
  }
+ S47HiveAuthor::ShapeGame(Out,Live,LiveGameSeed); // HIVE-AUTHOR-20261203: the mask, the answer's bearing, the habit spot
  Out.StableSort([](const FS47HiveEmission& L,const FS47HiveEmission& R){return L.StartClock<R.StartClock;});
  return Out;
 }
@@ -679,6 +689,7 @@ void S47Hive::NoteEmission(int32 Slot,ES47HiveHeard Heard)
   const FS47HiveEmission E=Cached; // (REVIEW5-20261125: its own copy; the cache is filled again once the plan's heard moves)
   if(E.Heard==Heard)return; // said already
   S47HiveCore::NoteEmission(Live,Slot,uint8(Heard));
+  S47HiveAuthor::NoteHeard(E,Heard); // HIVE-AUTHOR-20261203: the bait learned per pattern and place; a lure followed draws the operator away
   UE_LOG(LogTemp,Display,TEXT("S47: hive: emission %s (%s%s, strength %.2f): %s; they believe the operator follows their signals %.2f after %d"),*E.ActId.ToString(),PatternName(E.Pattern),E.bLure?TEXT(", a lure"):TEXT(""),E.Strength,
    Heard==ES47HiveHeard::Caught?TEXT("caught at the receiver"):Heard==ES47HiveHeard::Followed?TEXT("followed out to its bearing"):TEXT("ignored"),Live.EmitReact,int32(Live.EmitTrials));
   Journal(JournalEmission(E,Heard));
@@ -706,7 +717,7 @@ void S47Hive::NotePlayerSignal(bool bSending,double Points)
 {
  using namespace S47HiveLocal;
  if(!bLive||!(Points>0)||!On())return;
- if(bSending)++Live.Now.Answers;else Live.Now.Listen+=float(FMath::Min(Points,10.));
+ if(bSending){++Live.Now.Answers;S47HiveAuthor::NoteAnswer();}else Live.Now.Listen+=float(FMath::Min(Points,10.));
 }
 FString S47Hive::JournalEmission(const FS47HiveEmission& E,ES47HiveHeard Heard)
 {

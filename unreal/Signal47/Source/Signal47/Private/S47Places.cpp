@@ -1922,7 +1922,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   const FBearing& B=Fixes[I];
   // D45-20261110: "Day 3 slip, 21:40", not "D3" (it read as a grid square). The pin board leaves out what starts with D: still so.
   // FIX10-9 (→ M3): a line pencilled from a SARO window (FS47Happenings, the figure on the rise; Target WindowTarget) is the eye's, not the truck's.
-  FS47MapSector S;S.Az=B.Az;S.Spread=B.Spread;S.Label=!B.bCar?FString::Printf(TEXT("Day %d slip"),B.Day):B.Target==WindowTarget?FString::Printf(TEXT("Day %d window"),B.Day):FString::Printf(TEXT("Day %d truck"),B.Day);
+  FS47MapSector S;S.Az=B.Az;S.Spread=B.Spread;S.Label=!B.bCar?FString::Printf(TEXT("Day %d slip"),B.Day):B.Target==WindowTarget?FString::Printf(TEXT("Day %d window"),B.Day):B.Target.StartsWith(TEXT("note:"))?FString::Printf(TEXT("Day %d: %s"),B.Day,*B.Target.RightChop(5)):FString::Printf(TEXT("Day %d truck"),B.Day); // (UFO-TROPES-20261203: a line with its own words, "note:<words>")
   // FELT-0212 (s47.signal.CrosstalkCross): the wedge is the carrier's, the rim's line EXT-05's, the crossing's circle has its own words
   if(B.Why==NoteXWedge)S.Label=FString::Printf(TEXT("Day %d carrier"),B.Day);
   else if(B.Why==NoteExt05)S.Label=FString::Printf(TEXT("Day %d EXT-05"),B.Day);

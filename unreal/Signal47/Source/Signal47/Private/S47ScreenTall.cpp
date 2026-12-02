@@ -2,6 +2,7 @@
 #include "S47IndoorDread.h"
 #include "S47CreatureClips.h"
 #include "S47Freeform.h"
+#include "S47HiveAuthor.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
@@ -153,7 +154,7 @@ void FS47IndoorDread::StepScreenTall(double Dt)
   In.Seed=M->Freeform->Seed();In.Night=Night;In.ShownNight=ScreenTallNight;
   In.Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;In.AtScreenFor=ScreenSitFor;In.bAtScreen=true;
   In.bQuiet=Quiet();In.bDanger=ScreenTallDanger();In.bBig=M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(Night);
-  if(!ScreenTallMay(In))return;
+  if(!ScreenTallMay(In)||!S47HiveAuthor::Opens(S47HiveAuthor::DScreenTall,Night))return; // (HIVE-AUTHOR-20261203: the hive's plan opens it)
  }
  if(ScreenTallTries>=6)return; // (this sitting gave it nowhere to stand)
  if(ScreenTallRetry>0){ScreenTallRetry-=Dt;return;}

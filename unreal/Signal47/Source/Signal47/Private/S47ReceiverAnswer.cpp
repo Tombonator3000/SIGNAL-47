@@ -2,8 +2,16 @@
 #include "S47ReceiverAnswer.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Crosstalk.h"
 #include "S47Dread30.h"
 #include "S47DreadEcho.h"
+#include "S47EventPlaces.h"
+#include "S47FarmSite.h"
+#include "S47FreeformDirector.h"
+#include "S47Places.h"
+#include "S47StrikeField.h"
+#include "S47UfoTropes.h"
+#include "SS47FieldMap.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Main.h"
@@ -33,6 +41,11 @@ namespace S47ReceiverAnswerLocal
 		const void* Session = nullptr; int32 SessionSeed = 0;
 		double Look = 0, Busy = 0, Offer = 0;
 		TSharedPtr<FS47AudioBuffer> Hiss;
+		// UFO-TROPES-20261203 (s47.ufo.AnswerBearing): the player's own sounds from the last place out on the land tonight (road-local),
+		// kept apart from the 47-second ring; the answer may play these and point at where they were.
+		TArray<S47ReceiverAnswer::FHeard> Field;
+		FVector2D FieldAt = FVector2D::ZeroVector, HereAt = FVector2D::ZeroVector;
+		double FieldClock = 0; int32 FieldNight = 0, HereNight = 0; bool bAway = false; double HereClock = 0;
 	};
 	FState& S() { static FState St; return St; }
 
@@ -48,6 +61,14 @@ namespace S47ReceiverAnswerLocal
 		H.O.When = 0; H.O.At.Reset(); H.O.DestNode.Reset(); H.O.Dest = FString();
 		if (O.At) H.O.Gain *= float(1. / (1. + D / 3.));
 		S47ReceiverAnswer::Keep(St.Ring, H, A->Ctx->CurrentTime());
+		// UFO-TROPES-20261203: out on the land, the same sound kept for the answer that points (a new place starts a new take)
+		if (St.bAway && S47UfoTropes::On(S47UfoTropes::EKind::AnswerBearing))
+		{
+			if (St.Field.Num() == 0 || St.FieldNight != St.HereNight || FVector2D::Distance(St.FieldAt, St.HereAt) > S47ReceiverAnswer::FieldApartM)
+			{ St.Field.Reset(); St.FieldAt = St.HereAt; St.FieldNight = St.HereNight; St.FieldClock = St.HereClock; }
+			St.Field.Add(H);
+			if (St.Field.Num() > S47ReceiverAnswer::FieldKept) St.Field.RemoveAt(0, St.Field.Num() - S47ReceiverAnswer::FieldKept);
+		}
 	}
 
 	// The microphone: share it (see the header). Whoever holds US47Audio::Tap keeps it: the field recorder (it always wins: it
@@ -172,6 +193,16 @@ int32 S47ReceiverAnswer::NightFor(int32 Seed, int32 Week)
 	return N;
 }
 
+TArray<S47ReceiverAnswer::FHeard> S47ReceiverAnswer::FieldTake(const TArray<FHeard>& Field, double Now)
+{
+	TArray<FHeard> Out;
+	if (Field.Num() == 0) return Out;
+	const double First = Field[0].T, Span = Field.Last().T - First;
+	const double Scale = Span > WindowS - 1 ? (WindowS - 1) / Span : 1.;
+	for (const FHeard& H : Field) { FHeard X = H; X.T = Now - DelayS + (H.T - First) * Scale; Out.Add(X); }
+	return Out;
+}
+
 bool S47ReceiverAnswer::MayAnswer(bool bOn, const S47Dread30::FIn& In, int32 DoneTonight, int32 AnsweredWeek)
 {
 	if (!bOn || !In.bOn) return false;
@@ -188,15 +219,23 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 {
 	using namespace S47ReceiverAnswerLocal;
 	US47Audio* A = M ? M->Audio.Get() : nullptr;
+	S47UfoTropes::Step(M, Dt); // UFO-TROPES-20261203: the tropes run on the audio desk's step, with this one (each behind its own switch)
 	if (!IsValid(A) || !A->Ctx.IsValid()) return;
 	FState& St = S();
 	St.bListening = On() && M->IsFreeform() && M->Freeform;
 	// a new game, a Continue, the title: nothing heard and nothing answered carries over (the save's keys say what was)
 	const void* Session = M->Freeform.Get();
 	const int32 Seed = M->Freeform ? M->Freeform->Seed() : 0;
-	if (!St.bListening || Session != St.Session || Seed != St.SessionSeed) { St.AnsweredWeeks.Reset(); St.Session = Session; St.SessionSeed = Seed; St.Ring.Reset(); }
+	if (!St.bListening || Session != St.Session || Seed != St.SessionSeed) { St.AnsweredWeeks.Reset(); St.Session = Session; St.SessionSeed = Seed; St.Ring.Reset(); St.Field.Reset(); St.FieldNight = 0; }
 	if (!St.bListening) { Unlisten(A); return; }
 	Listen(A, Dt);
+	{
+		// UFO-TROPES-20261203: where the player is now, for the field take (out on the land: away from SARO's ground)
+		double Px = 0, Pz = 0, H = 0; FString Area; bool bDrive = false;
+		St.bAway = S47FieldMap::Me(M, Px, Pz, H, Area, bDrive) && !M->Freeform->AtSaroNow()
+			&& FVector2D::Distance(FVector2D(Px, Pz), FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > FieldFromSaroM;
+		St.HereAt = FVector2D(Px, Pz); St.HereClock = M->Freeform->Clock(); St.HereNight = FS47FreeformSession::NightOf(St.HereClock);
+	}
 	St.Busy = FMath::Max(0., St.Busy - Dt);
 	if ((St.Look -= Dt) > 0 || St.Busy > 0) return;
 	St.Look = .5;
@@ -207,7 +246,9 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 	if (!bPowered || F.Held() || M->ModalOpen() || M->OneAtATime() || (F.Taken && F.Taken->Busy())) return;
 	if (!US47Audio::InControlRoom(A->EarAt())) return;
 	const double Now = A->Ctx->CurrentTime();
-	const TArray<FHeard> Take = Due(St.Ring, Now);
+	// UFO-TROPES-20261203 (s47.ufo.AnswerBearing): tonight's take from out on the land, when there is one, in place of the last 47 s
+	const bool bField = S47UfoTropes::On(S47UfoTropes::EKind::AnswerBearing) && St.FieldNight == In.Night && St.Field.Num() >= MinSounds;
+	const TArray<FHeard> Take = bField ? FieldTake(St.Field, Now) : Due(St.Ring, Now);
 	if (Take.Num() < MinSounds) return;
 	// once a week, kept in the save (FS47Attention's said keys, saved "feltSaid"): a Continue does not hear it again
 	St.AnsweredWeeks.Add(Week);
@@ -226,6 +267,37 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 	}
 	S47Noise::Make(At, 1.2, TEXT("the receiver playing back"), true);
 	S47Rumble::Pulse(M, .25f, .2f, S47Rumble::Tick);
+	if (bField)
+	{
+		// UFO-TROPES-20261203: it points at where they were recorded: a pencil line from SARO, the marks waiting at the nearest place
+		// there (the site's own: what waits at them is FS47FarmSite's visit in their hours), the place for the Hive; no thought, a dry note
+		FVector2D Was = St.FieldAt; St.Field.Reset();
+		// HIVE-MARK-20261203 (W2): an answer the Hive is answering: the line goes where its lure points (where the operator answered from)
+		{ double HX = 0, HZ = 0; if (S47UfoTropes::HiveAnswerAt(In.Night, HX, HZ)) Was = FVector2D(HX, HZ); }
+		const double Az = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Was.X, Was.Y);
+		if (F.Places) F.Places->AddCarFix(S47StrikeField::SaroX, S47StrikeField::SaroZ, Az, S47UfoTropes::AnswerLine, F.Clock(), F.Day());
+		FString PlaceId; FVector2D PlaceAt = Was;
+		if (F.EventPlaces)
+		{
+			double Best = AnswerPlaceM;
+			for (const FS47EventPlace& P : F.EventPlaces->All())
+			{
+				if (P.Region == TEXT("saro")) continue;
+				const double D = FVector2D::Distance(FVector2D(P.X, P.Z), Was);
+				if (D < Best) { Best = D; PlaceId = P.Id; PlaceAt = FVector2D(P.X, P.Z); }
+			}
+		}
+		if (!PlaceId.IsEmpty() && F.FarmSite && F.Director && !(F.FarmSite->Armed() && !F.FarmSite->Raked()) && !F.FarmSite->FieldVisit() && !F.FarmSite->VisitWantsGround())
+			if (const FS47EventPlace* P = F.EventPlaces->Find(PlaceId))
+			{
+				const FVector Pt = F.Director->LightPlacePoint(PlaceId);
+				if (!Pt.IsZero()) F.FarmSite->Arm(F.Clock(), P->Id, P->Title, FS47EventPlaces::AreaOf(*P), Pt);
+			}
+		S47UfoTropes::NoteAnswerPlace(In.Night, PlaceAt.X, PlaceAt.Y, PlaceId);
+		F.RecordEvidence(S47UfoTropes::RecordKey(S47UfoTropes::EKind::AnswerBearing, In.Night), S47UfoTropes::RecordOf(S47UfoTropes::EKind::AnswerBearing, S47Crosstalk::ClockWords(F.Clock()), 0, Az));
+		UE_LOG(LogTemp, Display, TEXT("S47: sound: the receiver answered with the take from out on the land (%.0f %.0f, bearing %.0f from SARO); waiting at %s"), Was.X, Was.Y, Az, PlaceId.IsEmpty() ? TEXT("nothing (no place near)") : *PlaceId);
+		return;
+	}
 	TWeakObjectPtr<US47Main> WM = M;
 	A->Ctx->SetTimeout(Len + .8, [WM] { if (WM.IsValid() && WM->UI) WM->UI->Thought(TEXT("The receiver. Those were my steps. From when I came in."), 4.5f, true); });
 	UE_LOG(LogTemp, Display, TEXT("S47: sound: the receiver answered, night %d: %d of the player's sounds from %.0f s ago, %.1f s"), In.Night, Take.Num(), DelayS, Len);
@@ -265,6 +337,18 @@ bool S47ReceiverAnswer::SelfTest(TArray<FString>& Lines)
 	S47Dread30::FIn Week1 = In; Week1.Night = 4;
 	Check(!MayAnswer(true, Early, 0, 0) && !MayAnswer(true, Taken, 0, 0) && !MayAnswer(true, Off, 0, 0) && !MayAnswer(true, Week1, 0, 0),
 		TEXT("not before 22:00, not after a taking, not with the ledger off, not in week 1"));
+	{
+		// UFO-TROPES-20261203 (s47.ufo.AnswerBearing): a field take is played whole, in its own order, inside the answer's window
+		TArray<FHeard> Field;
+		for (int32 I = 0; I < 30; ++I) { FHeard H; H.T = 1000. + I * .9; Field.Add(H); }
+		const TArray<FHeard> T = FieldTake(Field, 5000.);
+		bool bIn = T.Num() == 30;
+		for (int32 I = 0; I < T.Num(); ++I) { const double At = T[I].T + DelayS - 5000.; bIn &= At >= -1e-9 && At <= WindowS - 1 + 1e-6 && (I == 0 || T[I].T > T[I - 1].T); }
+		TArray<FHeard> Short; for (int32 I = 0; I < 4; ++I) { FHeard H; H.T = 10. + I; Short.Add(H); }
+		const TArray<FHeard> T2 = FieldTake(Short, 100.);
+		Check(bIn && T2.Num() == 4 && FMath::IsNearlyEqual(T2[3].T - T2[0].T, 3.) && FieldTake(TArray<FHeard>(), 1.).Num() == 0,
+			TEXT("a take from out on the land plays whole and in order within the window; a short one at its own pace"));
+	}
 	S47Dread30::FIn Other = In; Other.Night = In.Night + (In.Night < 14 ? 1 : -1);
 	Check(!MayAnswer(true, Other, 0, 0), TEXT("not on the week's other nights"));
 	return bOk;

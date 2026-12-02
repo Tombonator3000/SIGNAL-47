@@ -160,13 +160,14 @@ void AS47Story::Log(const FString& Text)
 	NS.Log.Add({ FMath::RoundToDouble(ClockSec), Text });
 }
 
-void AS47Story::ConsoleLog(const FString& Text, TOptional<double> At)
+void AS47Story::ConsoleLog(const FString& Text, TOptional<double> At, TOptional<double> DisplayClock)
 {
 	// in the night's order: the evening before midnight comes first
 	auto Night = [](double V) { const double D = FMath::Fmod(FMath::Fmod(V, 86400.0) + 86400.0, 86400.0); return D >= 12 * 3600 ? D - 86400 : D; };
 	const double C = FMath::FloorToDouble(At.Get(ClockSec) + 0.5);
 	const int32 I = NS.Log.IndexOfByPredicate([&](const FS47LogLine& L) { return Night(L.Clock) > Night(C); });
-	NS.Log.Insert({ C, Text }, I < 0 ? NS.Log.Num() : I);
+	FS47LogLine Line; Line.Clock = C; Line.Text = Text; Line.DisplayClock = DisplayClock;
+	NS.Log.Insert(MoveTemp(Line), I < 0 ? NS.Log.Num() : I);
 }
 
 bool AS47Story::RelayClack()
@@ -1178,7 +1179,7 @@ TSharedPtr<FJsonObject> AS47Story::SaveRoutine() const
  Set(O,TEXT("powered"),bPowered); Set(O,TEXT("k3"),NS.bK3Open); Set(O,TEXT("papers"),NS.Papers); Set(O,TEXT("jacket"),NS.bJacket); Set(O,TEXT("tapeA"),NS.bTapeA);
  Set(O,TEXT("rxStage"),Rx.Stage); Set(O,TEXT("f"),Rx.Frequency); Set(O,TEXT("g"),Rx.Gain); Set(O,TEXT("bw"),Rx.Bandwidth); Set(O,TEXT("az"),Rx.Azimuth); Set(O,TEXT("status"),Rx.Status);
  TArray<TSharedPtr<FJsonValue>> Log, Docs;
- for (const auto& L:NS.Log) { auto V=New(); Set(V,TEXT("clock"),L.Clock); Set(V,TEXT("text"),L.Text); Log.Add(MakeShared<FJsonValueObject>(V)); }
+ for (const auto& L:NS.Log) { auto V=New(); Set(V,TEXT("clock"),L.Clock); Set(V,TEXT("text"),L.Text); if (L.DisplayClock.IsSet()) Set(V,TEXT("shown"),L.DisplayClock.GetValue()); Log.Add(MakeShared<FJsonValueObject>(V)); }
  for (const auto& D:DocsList)
  {
   auto V=New(); Set(V,TEXT("id"),D.Id); Set(V,TEXT("title"),D.Title); Set(V,TEXT("kind"),D.Kind); Set(V,TEXT("stamp"),D.Stamp); Set(V,TEXT("page"),D.Page); Set(V,TEXT("transcript"),D.Transcript); Set(V,TEXT("image"),D.Image); Set(V,TEXT("paper"),D.Paper); Set(V,TEXT("ratio"),D.PaperRatio);
@@ -1210,7 +1211,7 @@ void AS47Story::RestoreRoutine(const TSharedPtr<FJsonObject>& Saved)
  if (S47SaroNoRadio::On()) bRadioOn=false; // NO-RADIO-20261125: an old save's set comes back off (there is none)
  if (Saro.IsValid()) { if (bRoomHere) Saro->SetJacketVisible(!NS.bJacket); Saro->SetCoffee(Coffee!=ECoffee::None); Saro->SetCoffeeLevel(Coffee==ECoffee::Drunk?.05:.088); }
  if (bRoomHere && Audio.IsValid() && bRadioOn) Audio->AmRadio(true,Saro.IsValid()?Saro->PropLocation(TEXT("radio")):FVector::ZeroVector);
- for (const auto& V:Arr(Saved,TEXT("log"))) { const auto O=V->AsObject(); if(O) NS.Log.Add({Num(O,TEXT("clock")),Str(O,TEXT("text"))}); }
+ for (const auto& V:Arr(Saved,TEXT("log"))) { const auto O=V->AsObject(); if(O) { FS47LogLine Ln; Ln.Clock=Num(O,TEXT("clock")); Ln.Text=Str(O,TEXT("text")); if (O->HasField(TEXT("shown"))) Ln.DisplayClock=Num(O,TEXT("shown")); NS.Log.Add(MoveTemp(Ln)); } }
  DocsList.Reset(); for (const auto& V:Arr(Saved,TEXT("docs")))
  {
   const auto O=V->AsObject(); if(!O) continue; FS47Doc D; D.Id=Str(O,TEXT("id")); D.Title=Str(O,TEXT("title")); D.Kind=Str(O,TEXT("kind")); D.Stamp=Str(O,TEXT("stamp")); D.Page=Str(O,TEXT("page")); D.Transcript=Str(O,TEXT("transcript")); D.Image=Str(O,TEXT("image")); D.Paper=Str(O,TEXT("paper")); D.PaperRatio=Num(O,TEXT("ratio"));

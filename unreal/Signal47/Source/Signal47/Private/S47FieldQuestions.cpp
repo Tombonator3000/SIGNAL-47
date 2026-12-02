@@ -11,6 +11,7 @@
 #include "S47Story.h"
 #include "S47PlasterCast.h"
 #include "S47Tape.h"
+#include "S47UfoTropes.h"
 #include "S47UI.h"
 #include "SS47FieldInstruments.h"
 #include "SS47FieldMap.h"
@@ -234,7 +235,7 @@ void S47NeedleInstrument::Step(US47Main* M,double Dt,TFunctionRef<void(FTarget&)
  Dt=FMath::Clamp(Dt,0.,.1);
  if(S.Main.Get()!=M){const int32 Keep=S.Strength;S=FState();S.Main=M;S.Strength=Keep;}
  S.FindIn-=Dt;
- if(S.FindIn<=0){S.FindIn=.1;S.T=FTarget();Find(S.T);}
+ if(S.FindIn<=0){S.FindIn=.1;S.T=FTarget();Find(S.T);S47UfoTropes::NeedleTarget(M,S.T);} // UFO-TROPES-20261203 (s47.ufo.Compass): a real source out there pulls the needle too
  const FTarget& T=S.T;
  const bool bWander=T.Wander>4&&(T.What.IsEmpty()||T.Best>20);
  const double Dist=T.bCircle?T.CircleBest:T.Best;

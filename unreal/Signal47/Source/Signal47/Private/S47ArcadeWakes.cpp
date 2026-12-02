@@ -20,6 +20,7 @@
 #include "S47Script.h"
 #include "S47SoundExport.h"
 #include "S47UI.h"
+#include "S47UfoTropes.h"
 #include "S47Web.h"
 #include "S47WebAudio.h"
 #include "TextureResource.h"
@@ -416,6 +417,8 @@ bool FS47Happenings::BeginArcade(bool bForced,FString& Why)
   if(Best){E.Az=Best->Az;E.bSlip=true;}
  }
  double Rx=0,Rz=0;const bool bRoad=RoadOfWorld(L->At,Rx,Rz);
+ // UFO-TROPES-20261203 (s47.ufo.DevicesPoint): on a night whose act has a bearing, the needle stops on it, as everything that wakes does
+ if(double ActAz=0;bRoad&&S47UfoTropes::DevicesAzFrom(M,Rx,Rz,ActAz)){E.Az=ActAz;E.bSlip=true;}
  if(!E.bSlip)
  {
   double Sx=0,Sz=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,Sx,Sz);

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Hive.h"
+#include "S47HiveMark.h"
 #include "S47SignalBasis.h"
 
 struct FS47Profile;
@@ -161,7 +162,16 @@ namespace S47Crosstalk
 	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr);
 
 	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
-	struct FLive { bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0; };
+	struct FLive
+	{
+		bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0;
+		// HIVE-MARK-20261203 (s47.hive.Mark, TOTAL-PAKKE.md 2.4 A-C): one of the Hive's carriers (not the swing or the tape), its mark tonight,
+		// the monitor's clock it keys on, whether it keys 0.6 s from now (week 3: the needle before the sound), whether it was put on the
+		// player's own dial (week 4), and whether the TUNED figure shows its false digit now (week 3, the dial held on it)
+		bool bHive = false, bKeyedSoon = false, bOnDial = false, bFalseDigit = false;
+		S47HiveMark::FMark Mark;
+		double KeyT = 0;
+	};
 	SIGNAL47_API void SetLive(const FLive& L);
 	SIGNAL47_API bool LiveNow(FLive& Out); // false: nothing on the air at the receiver in the last frames
 
@@ -203,6 +213,10 @@ namespace S47Crosstalk
 	SIGNAL47_API bool EchoNow(bool bQuiet, bool bInStation, bool bAtReceiver, bool bCarrierOnAir, double QuietFor);
 	// Its record: quiet, only "a carrier on no card"; off, the words that explain it, as before.
 	SIGNAL47_API FString EchoRecord(const FString& Word, const FString& Clock, bool bQuiet);
+
+	// HIVE-AUTHOR-20261203 (s47.hive.FakeJob; S47HiveAuthor::FakeJobRow): the job card on OPS / DAILY WORK taken: tonight's lure caught as
+	// a CROSSTALK is, its place circled on the map and held for the player (the promise), the card kept in the records. M: the session's.
+	SIGNAL47_API void FakeJobTaken(FS47FreeformSession& F, US47Main* M);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

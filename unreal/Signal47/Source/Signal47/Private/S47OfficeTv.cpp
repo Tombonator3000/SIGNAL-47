@@ -14,7 +14,9 @@
 #include "S47MotelTv.h"
 #include "S47Room6.h"
 #include "S47Story.h"
+#include "S47Three.h"
 #include "S47TvSnow.h"
+#include "S47UfoTropes.h"
 #include "Misc/App.h"
 #include "S47UiSound.h"
 #include "S47Walker.h"
@@ -298,6 +300,20 @@ void FS47OfficeTv::Paint()
 		Lum = Mean(Px);
 	}
 	if (Lost > 0.02) Disturb(Px);
+	// UFO-TROPES-20261203 (s47.ufo.DevicesPoint): on a night whose act has a bearing, a paler patch gathers in the picture on the side the
+	// act lies, as seen from in front of the set; it breathes and will not settle in the middle. Plain in the snow, faint over a picture.
+	if (FVector Act; Set.IsValid() && M && M->Player && S47UfoTropes::DevicesPointThree(M, Act))
+	{
+		const FVector At = S47Three::ToThree(Set->GetComponentLocation());
+		const double Cx = PatchX(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(At.X, At.Z), FVector2D(Act.X, Act.Z)) * TW;
+		const double T = M->T, Cy = TH * (.5 + .08 * FMath::Sin(T * .37)), R = TH * (.2 + .03 * FMath::Sin(T * 1.1));
+		const double Ink = (Show == EShow::Snow ? .42 : .16) * (.8 + .2 * FMath::Sin(T * 2.3));
+		for (int32 Y = 0; Y < TH; ++Y) for (int32 X = 0; X < TW; ++X)
+		{
+			const double D = FMath::Sqrt(FMath::Square((X + .5 - Cx) * .8) + FMath::Square(Y + .5 - Cy)) / R;
+			if (D < 1) Blend(Px[Y * TW + X], FColor(226, 230, 240), Ink * (1 - D * D));
+		}
+	}
 	if (Warm < 1)
 	{
 		// switched on: the picture opens from a bright line across the middle of the glass
@@ -479,10 +495,22 @@ FString FS47OfficeTv::State() const
 	return FString::Printf(TEXT("%s%s%s"), Name(Show), Show == EShow::Programme || Show == EShow::SignOff ? *(TEXT(", ") + Programme.Describe()) : TEXT(""), Lost > 0.02 ? TEXT(", breaking up") : TEXT(""));
 }
 
+double FS47OfficeTv::PatchX(const FVector2D& Eye, const FVector2D& SetAt, const FVector2D& Act)
+{
+	const FVector2D V = (SetAt - Eye).GetSafeNormal(), U = (Act - SetAt).GetSafeNormal();
+	if (V.IsNearlyZero() || U.IsNearlyZero()) return .5;
+	// the viewer's right (x east, y south: facing north, the right is east)
+	const FVector2D Right(-V.Y, V.X);
+	return FMath::Clamp(.5 + .42 * FVector2D::DotProduct(U, Right), .08, .92);
+}
+
 bool FS47OfficeTv::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s officeTv: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// UFO-TROPES-20261203: the patch lies on the act's side of the glass as the viewer sees it
+	Check(PatchX(FVector2D(0, 0), FVector2D(0, -3), FVector2D(500, -3)) > .85 && PatchX(FVector2D(0, 0), FVector2D(0, -3), FVector2D(-500, -3)) < .15
+		&& FMath::IsNearlyEqual(PatchX(FVector2D(0, 0), FVector2D(0, -3), FVector2D(0, -900)), .5, 1e-6), TEXT("the patch in the snow gathers on the side the act lies, the middle straight on"));
 	Check(ShowAt(1 * 3600, true, true, false) == EShow::Programme && ShowAt(23.75 * 3600, true, true, false) == EShow::Programme, TEXT("the late programme in the station's hours"));
 	Check(ShowAt(1 * 3600, true, false, false) == EShow::Card && ShowAt(12 * 3600, true, false, true) == EShow::Card, TEXT("without the local clip: the test card in its place"));
 	Check(ShowAt(12 * 3600, true, true, false) == EShow::Snow && ShowAt(4 * 3600, true, true, false) == EShow::Snow, TEXT("snow the rest of the day"));

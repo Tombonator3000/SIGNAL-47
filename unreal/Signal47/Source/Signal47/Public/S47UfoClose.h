@@ -42,7 +42,7 @@ struct FS47Truck;
 namespace S47UfoClose
 {
 	SIGNAL47_API bool CraftWeeklyOn();   // s47.ufo.CraftWeekly
-	SIGNAL47_API bool HiveWiredOn();     // s47.ufo.CraftHiveWired (0)
+	SIGNAL47_API bool HiveWiredOn();     // s47.ufo.CraftHiveWired (1 since HIVE-MARK-20261203) and the author's s47.hive.LureHook
 	SIGNAL47_API bool LandingStaysOn();  // s47.ufo.LandingStays
 	SIGNAL47_API bool CarDiesCraftOn();  // s47.ufo.CarDiesCraft
 	SIGNAL47_API bool SaroWindowsOn();   // s47.ufo.SaroWindows
@@ -101,6 +101,9 @@ namespace S47UfoClose
 	// For the Hive's author: a craft tonight at NightHour (below 0: the seed's hour). Kept for that night only, not saved (said again each
 	// evening by the planner). Before night 5 or outside 22:00 to 05:00 it is refused (false): Tom's gate holds whatever asks.
 	SIGNAL47_API bool PlanCraft(int32 Night, double NightHour = -1.);
+	// HIVE-MARK-20261203 (W3): crafts that really came on the nights of Night's week before it (seen or not; kept through Continue in
+	// the findings), for the author's quota
+	SIGNAL47_API int32 CameThisWeek(const US47Main* M, int32 Night);
 	SIGNAL47_API void ClearPlans();
 
 	// ---------- the game ----------

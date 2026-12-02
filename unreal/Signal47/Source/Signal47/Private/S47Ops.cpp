@@ -228,7 +228,12 @@ FString FS47OpsTerminal::Log(const FS47OpsView& V) const
   if (V.bEveningTimeline) Text.ReplaceInline(TEXT("RUN860413_2341"), TEXT("RUN860413_1800"));
   Rows.Add(PadEnd(Stamp(At, I >= NUM_SEEDS), 17) + Text); I++;
  }
-	for (const FS47LogLine& Line : V.Log) { Rows.Add(PadEnd(Stamp(Line.Clock, I >= NUM_SEEDS), 17) + Line.Text); I++; }
+	for (const FS47LogLine& Line : V.Log)
+	{
+		// HIVE-MARK-20261203: a line with a stamp of its own (no day: it is not the station's), or none
+		const FString At = Line.DisplayClock.IsSet() ? (Line.DisplayClock.GetValue() < 0 ? FString() : ClockText(Wrap(Line.DisplayClock.GetValue()), true)) : Stamp(Line.Clock, I >= NUM_SEEDS);
+		Rows.Add(PadEnd(At, 17) + Line.Text); I++;
+	}
 	return FString::Join(Rows, TEXT("\n"));
 }
 
