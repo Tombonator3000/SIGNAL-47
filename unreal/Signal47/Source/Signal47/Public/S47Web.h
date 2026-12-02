@@ -63,7 +63,7 @@ struct FS47WebItem { FString Id; int32 Node = -1; double Range = 2.4; bool bLook
 // material, texture, light, floodlight, glow point, door, antenna, interactable thing and walk
 // zone, in the same places. AS47Story drives the moving parts through the setters below, which
 // do what the web version's ControlRoom, Exterior and Doors do.
-namespace S47Web { bool SharedManifestOn(); void StartEarlyManifest(); } // LAG-STARTUP-20261126 (s47.startup.SharedManifest)
+namespace S47Web { bool SharedManifestOn(); void StartEarlyManifest(); } struct FS47NightLightsState; // LAG-STARTUP-20261126 (s47.startup.SharedManifest); LIGHT-ROOMS-20261203 (S47NightLights.cpp)
 
 UCLASS()
 class SIGNAL47_API AS47Web : public AActor
@@ -504,6 +504,11 @@ private:
 		FLinearColor Color = FLinearColor::White;
 		// SARO-INSIDE-20261201: the gain and colour s47.look.SaroInside last gave this tube (-1: none yet; set again on a change)
 		float LastGain = -1.f; FLinearColor LastColor = FLinearColor(-1, -1, -1);
+		// LIGHT-ROOMS-20261203 (S47NightLights.h): the reach and barn door as built (s47.look.NightPools narrows them at night; -1 not
+		// read yet), a ceiling light (not a desk shade), and the room's one tired tube (s47.look.TiredTubes)
+		float BaseReach = -1.f, BaseBarn = -1.f;
+		bool bCeiling = true, bTired = false;
+		S47NightLights::FTiredTube Tired;
 		TWeakObjectPtr<URectLightComponent> Light;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Diffuser;
 		TWeakObjectPtr<UMaterialInstanceDynamic> NativeDiffuser;
@@ -514,6 +519,13 @@ private:
 	float CrtFlicker[4] = { 1, 1, 1, 1 };
 	void BuildFixtureLighting();
 	void UpdateFixtureLighting();
+	// LIGHT-ROOMS-20261203 (S47NightLights.h, S47NightLights.cpp): the line under shut doors and the yard lamps dying toward the player
+	TSharedPtr<FS47NightLightsState> NightLightsState;
+	void UpdateNightLights();
+	void UpdateDoorLeak(FS47NightLightsState& S, double Now);
+	void UpdateLampsDie(FS47NightLightsState& S, double Now);
+	float NightLampK(int32 ExteriorIndex) const;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override; // (gives a broken-off lamps beat's ledger slot back)
 	void BuildScreenLighting();
 	void UpdateScreenLighting();
 	// Indicator state stays separate from station dimming and from the generated material slots.

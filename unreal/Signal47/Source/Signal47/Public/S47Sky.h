@@ -141,7 +141,20 @@ public:
 	 *  the moon's light the game rules read (sight, thoughts) is not touched. */
 	static double FreeformLift;
 	static constexpr double FreeNightFloor = 1.8, FreeMostLift = 9.;
-	static double FreeformNightLift(double MoonK, double Floor) { return FMath::Clamp(FMath::Max(0.0, Floor) / FMath::Max(.05, MoonK), 1.0, FreeMostLift); }
+	static double FreeformNightLift(double MoonK, double Floor) { return FMath::Clamp(DippedFloor(FMath::Max(0.0, Floor), FloorDipNow, FloorDipTo) / FMath::Max(.05, MoonK), 1.0, FreeMostLift); }
+	/** LIGHT-EYE-20261203 s47.night.FloorDip (Tom 2 Dec 22:30: «Ja senk mørket ved fiender»; light/shadow audit item 9): while something
+	 *  real is near (FS47Omen::LevelReal, never the felt ladders' "script:" cues) the floor above sinks toward FloorDipTo, by how near,
+	 *  so the moonlight out in the land fades as the danger comes and the night is nearly as before 16 November; it comes back slowly
+	 *  after. The moon's lights in the land only: the star sky, the sky fill and the fog are not touched. FloorDipNow (0 to 1, eased) is
+	 *  written each frame by S47NightLook::Step (0 with the switch off, outside Freeform, by day): at 0 the floor is exactly Floor. */
+	static double FloorDipNow, FloorDipTo;
+	/** The floor with the dip (pure): Floor at Dip 0, FloorDipTo (never above Floor) at Dip 1. */
+	static double DippedFloor(double Floor, double Dip, double To)
+	{
+		const double K = FMath::Clamp(FMath::IsFinite(Dip) ? Dip : 0.0, 0.0, 1.0);
+		if (K <= 0) return Floor;
+		return FMath::Lerp(Floor, FMath::Min(Floor, FMath::Max(0.0, To)), K);
+	}
 	static FVector InvasionFlashDir;
 	/** The moon's plane uses M_S47_Moon (NASA's near side, its phase shaded, hidden by clouds); false: the painted fallback. */
 	bool MoonTextured() const { return bMoonTex; }

@@ -114,7 +114,10 @@ TSharedRef<FS47PannerNode> US47Audio::Panner(const FVector& Pos, double Ref, TSh
 	auto P = Ctx->CreatePanner();
 	P->PanningModel = TEXT("equalpower"); P->DistanceModel = ES47DistanceModel::Inverse; P->RefDistance = Ref; P->RolloffFactor = 1.2; P->MaxDistance = 60;
 	P->SetPosition(Pos.X, Pos.Y, Pos.Z);
-	P->Connect(Node(Dest, SfxBus));
+	TSharedPtr<FS47AudioNode> To = Node(Dest, SfxBus);
+	// SOUND-MOOD-20261203 (s47.audio.Obstruct): a wall between the ears and it; not the outdoor bus (the building already muffles that)
+	if ((ObstructTest >= 0 ? ObstructTest != 0 : ObstructOn()) && To.Get() != static_cast<FS47AudioNode*>(OutdoorBus.Get())) AttachObstruct(P, Pos, To);
+	P->Connect(To);
 	return P;
 }
 
@@ -151,6 +154,7 @@ FS47Play US47Audio::Sfx(const FString& Name, const FS47Sound& O)
 	else if (OutdoorBus.IsValid() && CabMuffles(Space, CabSpaceOn(), O.At.IsSet(), !Dest.IsValid(), O.At ? FVector::Dist(*O.At, CabCentre.Get(Ear)) : 0.0)) G->Connect(Panner(*O.At, 1.2, OutdoorBus));
 	else G->Connect(Dest.IsValid() ? Dest : O.At ? TSharedPtr<FS47AudioNode>(Panner(*O.At)) : TSharedPtr<FS47AudioNode>(SfxBus));
 	Src->Start(Ctx->CurrentTime() + O.When, O.From, O.Dur ? *O.Dur : -1.0);
+	if (DynMixOn()) DuckForSfx(B, O); // SOUND-MOOD-20261203: a loud effect takes the ambience down under it
 	return { Src, G, Filter };
 }
 
@@ -295,7 +299,7 @@ TSharedPtr<FS47AudioNode> US47Audio::Spatial(const FVector& At, float Ref, TShar
 {
 	if (!Ctx.IsValid()) return nullptr;
 	FBatch Batch(*Ctx);
-	return Panner(At, Ref, Dest);
+	return Panner(At, Ref, Node(Dest, AirSfx)); // (SOUND-MOOD-20261203: a placed bed, through the dead air's gate)
 }
 
 // ---------- the radio on the filing cabinets ----------
@@ -422,6 +426,7 @@ void US47Audio::Boom(float Strength, TSharedPtr<FS47AudioNode> Dest, float When)
 	FBatch Batch(*Ctx);
 	const double T = Ctx->CurrentTime() + When;
 	const TSharedPtr<FS47AudioNode> Out = Node(Dest, SfxBus);
+	if (DynMixOn() && !Dest.IsValid()) DuckAmb(DuckDbFor(0.5 * FMath::Clamp(Strength, 0.f, 2.f)), 1.6 + When); // SOUND-MOOD-20261203
 	auto O = Ctx->CreateOscillator(); O->SetType(TEXT("sine"));
 	O->Frequency.SetValueAtTime(70, T); O->Frequency.ExponentialRampToValueAtTime(24, T + 1.6);
 	auto G = Ctx->CreateGain(); G->Gain.SetValueAtTime(0, T); G->Gain.LinearRampToValueAtTime(0.9 * Strength, T + 0.02); G->Gain.ExponentialRampToValueAtTime(0.001, T + 2.6);

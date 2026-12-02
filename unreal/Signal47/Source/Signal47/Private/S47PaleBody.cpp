@@ -4,6 +4,12 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "S47NightLights.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47PaleBody, Log, All);
 
@@ -90,6 +96,7 @@ void FS47PaleBody::ApplyCrab(bool bShow, const FVector& Feet, double BodyYaw, do
  Visual.Mode=bRun?ES47CrabMode::Run:ES47CrabMode::Walk;
  if (bShow) if (UBoxComponent* R = RootComp.Get()) R->SetWorldLocationAndRotation(S47Three::ToUE(Feet.X, Feet.Y, Feet.Z), FRotator(0, FMath::RadiansToDegrees(BodyYaw), 0));
  Creature.ApplyCrab(Visual);
+ UpdateLead(bShow, Feet);
 }
 
 bool FS47PaleBody::Owns(const UPrimitiveComponent* C) const
@@ -120,9 +127,10 @@ void FS47PaleBody::Apply(bool bShow, const FVector& Feet, double BodyYaw, double
   bCollide = bShow;
   for (const auto& C : All) if (UStaticMeshComponent* P = C.Get()) P->SetCollisionEnabled(bShow ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
  }
- if (!bShow) { Creature.ApplyPale(Visual); return; }
+ if (!bShow) { Creature.ApplyPale(Visual); UpdateLead(false, Feet); return; }
  if (UBoxComponent* R = RootComp.Get()) R->SetWorldLocationAndRotation(S47Three::ToUE(Feet.X, Feet.Y, Feet.Z), FRotator(0, FMath::RadiansToDegrees(BodyYaw), 0));
  Creature.ApplyPale(Visual); // parent root must be current before world-space foot planting
+ UpdateLead(true, Feet);
  // FS47HorrorThreat::Apply's stiff joints: positive pitch swings a hanging limb forward (+X).
  const double A = FMath::Clamp(Gait, 0.0, 1.4), Sw = FMath::Sin(Phase), Cw = FMath::Cos(Phase);
  double AL = -22 * A * Sw, AR = 22 * A * Sw, Elbow = 10 + 12 * A, Lean = -(2 + 7 * A) + 1.2 * FMath::Sin(Clock * 1.3);
@@ -144,4 +152,69 @@ void FS47PaleBody::Apply(bool bShow, const FVector& Feet, double BodyYaw, double
  Set(ArmR, JointPose[4], 0); Set(ForeR, JointPose[5], 0);
  Set(ThighL, JointPose[6], 0); Set(ShinL, JointPose[7], 0);
  Set(ThighR, JointPose[8], 0); Set(ShinR, JointPose[9], 0);
+}
+
+// LIGHT-ROOMS-20261203 (s47.alien.ShadowFirst): see the header.
+void FS47PaleBody::UpdateLead(bool bShow, const FVector& Feet)
+{
+ UPoseableMeshComponent* Skin = Creature.Mesh.Get();
+ USkeletalMeshComponent* Lead = LeadSkin.Get();
+ auto Off = [&]
+ {
+  if (Lead && Lead->IsVisible()) Lead->SetVisibility(false);
+  if (bLeadShadowOff) { if (Skin) Skin->SetCastShadow(true); bLeadShadowOff = false; }
+  LeadNow = 0;
+ };
+ UWorld* World = Skin ? Skin->GetWorld() : nullptr;
+ if (!S47NightLights::ShadowFirstOn() || !bShow || !Skin || !Skin->IsVisible() || !World) { Off(); LeadPrevAt = -1; return; }
+ const double Now = World->GetTimeSeconds(), Dt = LeadPrevAt >= 0 ? Now - LeadPrevAt : 0.0;
+ if (Dt > 1e-3)
+ {
+  FVector V = (Feet - LeadPrevFeet) / Dt; V.Y = 0;
+  if (V.Size() > 8.0) V = FVector::ZeroVector; // a jump to another place, not a walk
+  LeadVel = FMath::Lerp(LeadVel, V, FMath::Clamp(Dt * 6.0, 0.0, 1.0));
+ }
+ if (Dt > 1e-3 || LeadPrevAt < 0) { LeadPrevFeet = Feet; LeadPrevAt = Now; }
+ const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(World, 0);
+ if (!Cam) { Off(); return; }
+ const FVector EyeUE = Cam->GetCameraLocation();
+ const FVector ToBody = S47Three::ToUE(Feet + FVector(0, 1.2, 0)) - EyeUE;
+ const double InView = S47NightLights::InViewWeight(FVector::DotProduct(Cam->GetCameraRotation().Vector(), ToBody.GetSafeNormal()));
+ FVector ToPlayer = S47Three::ToThree(EyeUE) - Feet; ToPlayer.Y = 0;
+ const double Toward = FVector::DotProduct(LeadVel.GetSafeNormal(), ToPlayer.GetSafeNormal());
+ const double Target = S47NightLights::LeadFor(LeadVel.Size(), Toward, InView, ToBody.Size() / 100.0);
+ LeadNow = FMath::Lerp(LeadNow, Target, FMath::Clamp(Dt * 5.0, 0.0, 1.0));
+ // (hysteresis: on from 8 cm ahead, off under 3 cm, so the shadow does not flip between body and twin at the edge)
+ if (LeadNow < (bLeadShadowOff ? .03 : .08)) { const double Keep = LeadNow; Off(); LeadNow = Keep; return; }
+ if (!Lead && !bLeadTried)
+ {
+  bLeadTried = true;
+  USkinnedAsset* Asset = Skin->GetSkinnedAsset();
+  USceneComponent* Parent = Skin->GetAttachParent();
+  AActor* Owner = Skin->GetOwner();
+  if (Asset && Parent && Owner)
+  {
+   USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(Owner, *(Skin->GetName() + TEXT("_ShadowLead")));
+   C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(Parent);
+   C->SetSkinnedAssetAndUpdate(Asset);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
+   // a shadow and nothing else: not drawn, not in the depth pass, not in ray tracing, its own shadow cast from every light
+   C->SetRenderInMainPass(false); C->SetRenderInDepthPass(false); C->SetVisibleInRayTracing(false);
+   C->SetCastShadow(true); C->bCastDynamicShadow = true;
+   C->BoundsScale = Skin->BoundsScale;
+   C->SetVisibility(false); C->RegisterComponent();
+   C->SetLeaderPoseComponent(Skin, true);
+   LeadSkin = C; Lead = C;
+  }
+ }
+ if (!Lead) return;
+ // the skin's own place under the body's root, moved ahead along its way
+ const FVector AheadUE = S47Three::DirToUE(LeadVel.GetSafeNormal()) * (LeadNow * 100.0);
+ Lead->SetRelativeRotation(Skin->GetRelativeRotation());
+ Lead->SetRelativeScale3D(Skin->GetRelativeScale3D());
+ const USceneComponent* Under = Lead->GetAttachParent();
+ Lead->SetRelativeLocation(Skin->GetRelativeLocation() + (Under ? Under->GetComponentTransform().InverseTransformVector(AheadUE) : AheadUE));
+ if (!Lead->IsVisible()) Lead->SetVisibility(true);
+ Lead->MarkRenderDynamicDataDirty();
+ if (!bLeadShadowOff) { Skin->SetCastShadow(false); bLeadShadowOff = true; }
 }

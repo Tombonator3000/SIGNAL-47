@@ -40,6 +40,7 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 #include "S47StrangeLight.h"
+#include "S47UfoClose.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HighwayUfo,Log,All);
 
@@ -361,6 +362,7 @@ FVector FS47HighwayUfo::PlayerAt()const
 bool FS47HighwayUfo::CanStart(bool Forced)const
 {
  if(!bEnabled||Busy()||Held()||!RoadVisible()||!M->World->bDriving||!M->World->CabDrive())return false;
+ if(M->IsFreeform()&&S47UfoClose::CraftNow())return false; // UFO-CLOSE-20261203: a craft pass or the window flood holds the night
  const auto D=M->World->CabDrive();const FVector P=D->Pos-RoadOrigin();
  if(!D->bEngine||D->Held>0||FMath::Abs(P.X)>4.2||D->Speed<1)return false;
  if(M->Story&&M->Story->IsCinematic())return false;
@@ -373,7 +375,8 @@ bool FS47HighwayUfo::CanStart(bool Forced)const
  if(Hour>=6&&Hour<19)return false;
  // A full hull beside the truck is not an evening's small hint: in Freeform it waits as a body does (DARK-OUT-20261117: out on
  // the road, as their hours are out there; S47NightTiers::AtPlace).
- if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock(),M->Freeform->AwayOutdoorsNow())))return false;
+ // UFO-CLOSE-20261203 (s47.ufo.CraftWeekly): on a craft night from night 5 it may come from 22:00 (S47UfoClose::RoadHoursWiden)
+ if(M->IsFreeform()&&(!M->Freeform||!M->Freeform->TheirHoursNow(Clock(),M->Freeform->AwayOutdoorsNow()))&&!S47UfoClose::RoadHoursWiden(M))return false;
  // LOOP-R13B-20261117: a week case's night is the case's, from the slip hour to its end (a taking on the road would wreck it).
  if(M->IsFreeform()&&FS47WeekCase::WeekCaseNightHolds(M))return false;
  // A lit roof spotlight is seen from a long way off: that night it need not wait its usual turn.

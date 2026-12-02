@@ -1,0 +1,793 @@
+// UFO-CLOSE-20261203: the craft up close (S47UfoClose.h).
+#include "S47UfoClose.h"
+#include "S47Attention.h"
+#include "S47DreadArray.h"
+#include "S47Drive.h"
+#include "S47FieldRadio.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Happenings.h"
+#include "S47HighwayUfo.h"
+#include "S47Hive.h"
+#include "S47HiveCore.h"
+#include "S47IndoorDread.h"
+#include "S47Main.h"
+#include "S47NightRhythm.h"
+#include "S47NightTiers.h"
+#include "S47Omen.h"
+#include "S47OutsideLight.h"
+#include "S47Radio.h"
+#include "S47Rumble.h"
+#include "S47ScriptPlayer.h"
+#include "S47Seen.h"
+#include "S47Taken.h"
+#include "S47Trouble.h"
+#include "S47Truck.h"
+#include "S47UfoPresentation.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47WeekCase.h"
+#include "S47WindowWarn.h"
+#include "S47World.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47UfoCloseLocal
+{
+	TAutoConsoleVariable<int32> CvWeekly(TEXT("s47.ufo.CraftWeekly"), 1, TEXT("UFO-CLOSE-20261203 (1): from night 5, between 22:00 and 05:00, a structured craft passes low over the player (the nearest point under 150 m), silent, lamps turning and pulsing; the night goes still before it and the pad hums under it. Week 2 about one, week 3 two, week 4 three, on the Hive's craft nights or the seed's. A real omen source; seen, a field record. The highway's craft may come from 22:00 on those nights. 0: as before."));
+	TAutoConsoleVariable<int32> CvWired(TEXT("s47.ufo.CraftHiveWired"), 0, TEXT("UFO-CLOSE-20261203: 1: the weekly craft comes only on the nights the Hive's author named (S47UfoClose::PlanCraft). 0 (until it is wired): the week's quota, the Hive's plan read."));
+	TAutoConsoleVariable<int32> CvStays(TEXT("s47.ufo.LandingStays"), 1, TEXT("UFO-CLOSE-20261203 (2): from night 15 a landing waits on the ground (lamps low, the gear and the animals near it disturbed) until the player is within 150 m, holds while looked at, and lifts straight up, fast and silent; close, a field record. 0: as before."));
+	TAutoConsoleVariable<int32> CvCar(TEXT("s47.ufo.CarDiesCraft"), 1, TEXT("UFO-CLOSE-20261203 (3): from night 8 and 22:00, about half of car_dies: the craft hangs silent over the truck 2 to 4 s (light down through the windshield, the compass spins, the radio a bare carrier, the engine dies), then gone and the engine catches. Never with the truck pulse or a scripted stall. 0: as before."));
+	TAutoConsoleVariable<int32> CvSaro(TEXT("s47.ufo.SaroWindows"), 1, TEXT("UFO-CLOSE-20261203 (4): week 3 on, rarely, inside SARO from 22:00: light floods in at every window from above, the frames' shadows sweep the floor, the screens roll, the lamps go out, then dark and the lamps come back. No taking. 0: as before."));
+
+	const TCHAR* const CraftActs[] = { TEXT("close_pass"), TEXT("highway_ufo"), TEXT("car_light"), TEXT("landing"), TEXT("flyover") };
+
+	struct FPass
+	{
+		bool bOn = false, bSeen = false;
+		double T = 0, Side = 0, Alt = 0, NextRumble = 0, Nearest = 1e9, Clock = 0;
+		FVector Origin = FVector::ZeroVector, Dir = FVector(1, 0, 0), LastFeet = FVector::ZeroVector;
+		int32 Night = 0;
+		FString Area;
+	};
+	struct FCar { bool bOn = false; int32 Serial = 0, Night = 0; double Hover = 3, NextRumble = 0; bool bStalled = false, bLit = false; };
+	struct FLand
+	{
+		bool bOn = false, bClose = false, bRecorded = false, bLifting = false;
+		int32 Serial = 0, Night = 0;
+		double NextRumble = 0, Clock = 0;
+		S47UfoClose::FStay S;
+	};
+	struct FSaro { bool bOn = false, bWay = false; double T = 0, Clock = 0, NextRumble = 0; FVector From = FVector::ZeroVector; int32 Night = 0, Pane = INDEX_NONE; };
+	struct FState
+	{
+		US47Main* For = nullptr;
+		const FS47FreeformSession* Session = nullptr; // a new game or a save opened: everything here starts afresh
+		int32 SessionSeed = 0;
+		double LastClock = -1;
+		TUniquePtr<FS47UfoPresentation> Ufo;
+		TWeakObjectPtr<AS47Web> UfoWeb;
+		TSharedPtr<FS47OutsideLight> Flood;
+		FPass P;
+		FCar C;
+		TSet<int32> CarHad;
+		FLand L;
+		FSaro W;
+		int32 PassDoneNight = 0, SaroDoneNight = 0, CompassNight = 0;
+		TMap<int32, double> Plans;
+		TSet<int32> Shown; // nights a craft passed this session (with the findings, the week's count)
+		bool bCompassHeld = false;
+	};
+	// never destroyed: the presentation and the massive light hold engine components (no static destructor at exit)
+	FState& G() { static FState* S = new FState(); return *S; }
+
+	bool Alive(const US47Main* M) { return M && M->Freeform && M->Freeform->Active() && M->Web && M->Player; }
+	double NightHourNow(const US47Main* M) { return FS47Happenings::NightHour(M->Freeform->Clock()); }
+	int32 NightNow(const US47Main* M) { return FS47FreeformSession::NightOf(M->Freeform->Clock()); }
+	FString Hm(double Clock)
+	{
+		const double S = FMath::Fmod(FMath::Fmod(Clock, 86400.) + 86400., 86400.);
+		const int32 Mins = int32(S / 60.);
+		return FString::Printf(TEXT("%02d:%02d"), (Mins / 60) % 24, Mins % 60);
+	}
+	FS47UfoPresentation* Ufo(US47Main* M)
+	{
+		FState& S = G();
+		if (!M || !M->Web) return nullptr;
+		if (!S.Ufo || S.UfoWeb.Get() != M->Web.Get()) { S.Ufo = MakeUnique<FS47UfoPresentation>(M->Web.Get()); S.UfoWeb = M->Web.Get(); }
+		return S.Ufo.Get();
+	}
+	FS47OutsideLight* Flood(US47Main* M)
+	{
+		FState& S = G();
+		if (!S.Flood || S.For != M) { S.Flood = MakeShared<FS47OutsideLight>(M); S.For = M; }
+		return S.Flood.Get();
+	}
+	// where the player is: the cab at the wheel, else the feet
+	FVector Feet(const US47Main* M)
+	{
+		if (M->World && M->World->bDriving) if (const FS47DriveController* D = M->World->CabDrive()) return D->Pos;
+		return FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+	}
+	bool Looking(const US47Main* M, const FVector& At, double Far, double CosHalf = .82)
+	{
+		const FS47Cam Cam = FS47Cam::Of(M->Player);
+		const FVector To = At - Cam.Pos;
+		const double D = To.Size();
+		return D > 1 && D < Far && FVector::DotProduct(To / D, Cam.Forward.GetSafeNormal()) > CosHalf;
+	}
+	bool Indoors(const US47Main* M)
+	{
+		if (M->World && M->World->bDriving) return false;
+		const FS47FreeformSession& F = *M->Freeform;
+		return FS47FieldRadio::InSaroBuilding(M) || (F.Taken && F.Taken->Indoors());
+	}
+	// another event, a scene, a taking, the week's case, the massive light already up, a power cut in the sky
+	bool Held(US47Main* M)
+	{
+		const FS47FreeformSession& F = *M->Freeform;
+		if (F.InTutorial() || F.Held() || F.Dead() || F.SkyCutLive()) return true;
+		if (F.Happenings && F.Happenings->EventOn()) return true;
+		if (F.Director && F.Director->Busy()) return true;
+		if (F.Taken && F.Taken->Busy()) return true;
+		if (M->HighwayUfo && M->HighwayUfo->Busy()) return true;
+		if (FS47ScriptPlayer::Busy(M) || FS47WeekCase::Holds(M)) return true;
+		return FS47OutsideLight::AnyShown();
+	}
+	// a pass came that night, seen (its record) or not (its quiet mark): kept through Continue
+	bool PassHad(const US47Main* M, int32 Night)
+	{
+		return M->Freeform->HasFinding(FString::Printf(TEXT("lights_trace_craft_d%d"), Night)) || M->Freeform->HasFinding(S47UfoClose::PassKey(Night));
+	}
+	bool SaroHad(const US47Main* M, int32 Night)
+	{
+		return M->Freeform->HasFinding(FString::Printf(TEXT("lights_trace_saro_d%d"), Night)) || M->Freeform->HasFinding(S47UfoClose::SaroKey(Night));
+	}
+	int32 ShownThisWeek(const US47Main* M, int32 Night)
+	{
+		int32 First = 0, Last = 0;
+		S47UfoClose::WeekSpan(Night, First, Last);
+		int32 N = 0;
+		for (int32 I = First; I <= Last && I < Night; ++I)
+			if (G().Shown.Contains(I) || PassHad(M, I)) ++N;
+		return N;
+	}
+	void PostReal(US47Main* M, const TCHAR* Id, const FVector& At, double Severity, double Reach, double Seconds, bool bComing)
+	{
+		if (!M->Omen) return;
+		FS47OmenSource Src; Src.Id = Id; Src.At = At; Src.Severity = Severity; Src.Reach = Reach; Src.bComing = bComing;
+		M->Omen->Post(Src, Seconds);
+	}
+	void Unpost(US47Main* M, const TCHAR* Id) { if (M && M->Omen) { FS47OmenSource Src; Src.Id = Id; M->Omen->Post(Src, 0); } }
+	// the compass on the dash turns round and round while something is over it (only while nobody else pulls it: Story's own is Away's)
+	void SpinCompass(US47Main* M, double T, bool bOn)
+	{
+		FState& S = G();
+		FS47Truck* Tr = M && M->World ? M->World->CabTruck() : nullptr;
+		if (!Tr) { S.bCompassHeld = false; return; }
+		if (bOn) { Tr->CompassPull = FS47Truck::FPull{ FMath::Fmod(T * 260., 360.), 1. }; S.bCompassHeld = true; }
+		else if (S.bCompassHeld) { Tr->CompassPull.Reset(); S.bCompassHeld = false; }
+	}
+
+	// ---------- 1 the pass ----------
+	void EndPass(US47Main* M, const TCHAR* Why)
+	{
+		FState& S = G();
+		FPass& P = S.P;
+		if (!P.bOn) return;
+		P.bOn = false;
+		if (S.Ufo) S.Ufo->Hide();
+		Unpost(M, TEXT("ufo:craft"));
+		// what is on paper after: the dry voice, no thought now (round-2 critique). Not seen: only what the gear and the night did, kept
+		// quietly (it counts toward the week's craft through Continue)
+		if (Alive(M) && P.bSeen)
+			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_craft_d%d"), P.Night),
+				FString::Printf(TEXT("Something went over low at %s, slow, %d feet up or less. No sound at all. Lamps under it turning. The lamp and the radio went while it was over. About %d seconds."),
+					*Hm(P.Clock), int32(FMath::RoundToDouble(P.Alt * 3.28 / 50.) * 50.), int32(S47UfoClose::PassSeconds)));
+		else if (Alive(M) && P.T >= S47UfoClose::BeforeSeconds)
+			M->Freeform->RecordEvidence(S47UfoClose::PassKey(P.Night),
+				FString::Printf(TEXT("The lamp and the radio went dead at %s for about twenty seconds, and the crickets stopped. Nothing to see."), *Hm(P.Clock)));
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the craft pass ends (%s), night %d, nearest %.0f m, %s"), Why, P.Night, P.Nearest, P.bSeen ? TEXT("seen: a field record") : TEXT("not seen"));
+	}
+	void StartPass(US47Main* M, int32 Night)
+	{
+		FState& S = G();
+		FPass& P = S.P;
+		const FS47FreeformSession& F = *M->Freeform;
+		P = FPass();
+		P.bOn = true; P.Night = Night; P.Clock = F.Clock(); P.Area = M->Web->Area();
+		P.Origin = Feet(M); P.LastFeet = P.Origin;
+		// across the way the player looks, a little ahead: it comes from one side of the view
+		const FS47Cam Cam = FS47Cam::Of(M->Player);
+		const FVector Fwd = FVector(Cam.Forward.X, 0, Cam.Forward.Z).GetSafeNormal();
+		const FVector Across = FVector(-Fwd.Z, 0, Fwd.X);
+		const bool bLeft = FS47NightRhythm::Roll(F.Seed(), Night, 0x55464f4cu) < .5f;
+		P.Dir = Fwd.IsNearlyZero() ? FVector(1, 0, 0) : (bLeft ? Across : -Across);
+		S47UfoClose::PassShape(F.Seed(), Night, P.Side, P.Alt);
+		P.Origin += Fwd * 12.; // over ground the player sees
+		S.PassDoneNight = Night; S.Shown.Add(Night);
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: a craft passes over the player, night %d %s, %.0f m off, %.0f m up%s"), Night, *Hm(P.Clock), P.Side, P.Alt,
+			S.Plans.Contains(Night) ? TEXT(" (the Hive's)") : S47UfoClose::HivePlansCraft(Night) ? TEXT(" (a Hive craft night)") : TEXT(""));
+	}
+	void StepPass(US47Main* M, double Dt)
+	{
+		FState& S = G();
+		FPass& P = S.P;
+		if (!P.bOn) return;
+		if (!Alive(M) || M->Web->Area() != P.Area || !S47UfoClose::CraftWeeklyOn()) { EndPass(M, TEXT("left")); return; }
+		P.T += Dt;
+		// at the wheel it paces the truck (the old road story): its line moves on with the cab
+		const FVector FeetNow = Feet(M);
+		if (M->World && M->World->bDriving) P.Origin += FVector(FeetNow.X - P.LastFeet.X, 0, FeetNow.Z - P.LastFeet.Z);
+		P.LastFeet = FeetNow;
+		const double T = P.T - S47UfoClose::BeforeSeconds;
+		const FVector At = S47UfoClose::PassAt(P.Origin, P.Dir, P.Side, P.Alt, FMath::Max(0., T));
+		if (T < 0)
+		{
+			// before it: the night goes still (a source only coming: the crickets stop, the floor under the bed drops to nothing)
+			PostReal(M, TEXT("ufo:craft"), At, .6, 260, .6, true);
+			return;
+		}
+		if (T >= S47UfoClose::PassSeconds) { EndPass(M, TEXT("gone")); return; }
+		const FVector Me = Feet(M);
+		const double Dist = FVector::Dist(At, Me);
+		P.Nearest = FMath::Min(P.Nearest, Dist);
+		const double Near = FMath::Clamp(1. - (Dist - P.Alt) / 120., 0., 1.);
+		PostReal(M, TEXT("ufo:craft"), At, .65, 280, .6, false);
+		if (FS47UfoPresentation* U = Ufo(M))
+		{
+			FS47UfoPresentation::FFrame Fr;
+			Fr.Position = At;
+			Fr.GroundTarget = FVector(At.X, Me.Y, At.Z);
+			const double Turn = P.T * .55; // the hull turns slowly: its lamps go round
+			Fr.Forward = FVector(FMath::Sin(Turn), 0, FMath::Cos(Turn));
+			Fr.Seconds = P.T; Fr.Width = 14;
+			Fr.Opacity = S47UfoClose::PassOpacity(T);
+			const double Pulse = .5 + .5 * FMath::Sin(P.T * 2.4);
+			Fr.Beam = .15 + .35 * Near * Pulse; Fr.NearWhite = .25 + .45 * Near * Pulse;
+			Fr.bCalm = M->Flow && M->Flow->bCalmFlash;
+			U->Show(Fr);
+		}
+		// felt in the chest while it is over: long, low, soft (RUMBLE Low)
+		if (Dist < S47UfoClose::NearM + 30 && P.T >= P.NextRumble) { S47Rumble::Pulse(M, float(.3 + .3 * Near), 1.4f, S47Rumble::Low); P.NextRumble = P.T + 1.3; }
+		if (!P.bSeen && Looking(M, At, 400, .78)) P.bSeen = true;
+	}
+
+	// ---------- 4 the windows ----------
+	void EndSaro(US47Main* M)
+	{
+		FState& S = G();
+		if (!S.W.bOn) return;
+		S.W.bOn = false;
+		if (S.Flood) { S.Flood->SetAir(0, FVector::ZeroVector, FLinearColor::White, true); S.Flood->Hide(); }
+		Unpost(M, TEXT("ufo:saro"));
+		// broken off before its end: kept quietly, so that Continue does not bring it again tonight
+		if (Alive(M) && S47UfoClose::SaroPhase(S.W.T) != S47UfoClose::ESaro::Done && S.W.T >= S47UfoClose::SaroBefore)
+			M->Freeform->RecordEvidence(S47UfoClose::SaroKey(S.W.Night), FString::Printf(TEXT("The control room lamps went out at %s and came back by themselves."), *Hm(S.W.Clock)));
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the light at SARO's windows is gone, the lamps back"));
+	}
+	void StepSaro(US47Main* M, double Dt)
+	{
+		FState& S = G();
+		FSaro& W = S.W;
+		if (!W.bOn) return;
+		if (!Alive(M) || M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || !S47UfoClose::SaroWindowsOn()) { EndSaro(M); return; }
+		W.T += Dt;
+		const S47UfoClose::ESaro Ph = S47UfoClose::SaroPhase(W.T);
+		const FVector Chest(M->Player->Pos.X, M->Player->FloorY + 1.25, M->Player->Pos.Z);
+		const FVector Over(Chest.X, Chest.Y + 40, FS47WindowWarn::GlassZ - 25);
+		if (Ph == S47UfoClose::ESaro::Done)
+		{
+			EndSaro(M);
+			// on paper after: what it did to the room, no word of what it was
+			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_saro_d%d"), W.Night),
+				FString::Printf(TEXT("Light at every window of the control room at once at %s, from above, about ten seconds. The screens rolled and the lamps went out. Dark after, then the lamps came back on by themselves."), *Hm(W.Clock)));
+			return;
+		}
+		if (Ph == S47UfoClose::ESaro::Before) { PostReal(M, TEXT("ufo:saro"), Over, .55, 160, .6, true); return; }
+		PostReal(M, TEXT("ufo:saro"), Over, .6, 180, .6, false); // the screens roll with it (the interference reads the gear), the gear goes
+		if (Ph == S47UfoClose::ESaro::Flood && W.T >= W.NextRumble) { S47Rumble::Pulse(M, .4f, 1.5f, S47Rumble::Low); W.NextRumble = W.T + 1.4; }
+		FS47OutsideLight* L = Flood(M);
+		if (!L) return;
+		FS47OutsideLight::FFrame Fr;
+		const double Ft = W.T - S47UfoClose::SaroBefore;
+		Fr.Aim = Chest; Fr.From = FS47OutsideLight::Swept(W.From, Chest, Ft * 1.6); // the frames' shadows sweep the floor
+		Fr.Color = FLinearColor(.86f, .9f, 1.f); Fr.K = S47UfoClose::SaroK(W.T); Fr.Seconds = Ft;
+		Fr.bKeepPower = true; // the lamps near the room go out with it; SARO's power is not its to cut, nor to give back early
+		L->Show(Fr); // (K 0 in the dark: the lamps stay out until Hide gives them back)
+		L->SetAir(Ph == S47UfoClose::ESaro::Flood ? FMath::Min(1., Ft / 1.5) * .8 : 0., Chest - FVector(0, .15, 0), Fr.Color, true);
+	}
+	void TryStartSaro(US47Main* M, int32 Night, double Hour)
+	{
+		FState& S = G();
+		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30 || SaroHad(M, Night)) return;
+		if (M->Freeform->Attention && M->Freeform->Attention->Visiting()) return; // a visit at the station has the night
+		if (!S47UfoClose::HoursOk(Night, Hour) || !S47UfoClose::SaroTonight(M->Freeform->Seed(), Night)) return;
+		// its hour: drawn by the seed between 22:30 and 03:00
+		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
+		if (M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || Held(M) || S.P.bOn || M->Freeform->PowerFault()) return;
+		const FVector Chest(M->Player->Pos.X, M->Player->FloorY + 1.25, M->Player->Pos.Z);
+		// from above the north glass first (S47WindowWarn's plane and panes), else any window that reaches the player
+		FVector From;
+		bool bWay = FS47OutsideLight::FindWayInToward(M, Chest, FVector(0, 0, -1), 70, 30, From);
+		if (!bWay) bWay = FS47OutsideLight::FindWayIn(M, Chest, From);
+		if (!bWay) return; // no glass reaches them here: later, from another room
+		int32 Pane = INDEX_NONE;
+		if (From.Z < FS47WindowWarn::GlassZ && Chest.Z > FS47WindowWarn::GlassZ)
+		{
+			const double K = (FS47WindowWarn::GlassZ - Chest.Z) / (From.Z - Chest.Z);
+			Pane = FS47WindowWarn::PaneAt(Chest + (From - Chest) * K);
+		}
+		S.SaroDoneNight = Night;
+		S.W = FSaro(); S.W.bOn = true; S.W.bWay = true; S.W.From = From; S.W.Night = Night; S.W.Clock = M->Freeform->Clock(); S.W.Pane = Pane;
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: light at SARO's windows from above, night %d %s (north pane %d)"), Night, *Hm(S.W.Clock), Pane);
+	}
+}
+
+// ---------------------------------------------------------------- switches
+bool S47UfoClose::CraftWeeklyOn() { return S47UfoCloseLocal::CvWeekly.GetValueOnGameThread() > 0; }
+bool S47UfoClose::HiveWiredOn() { return S47UfoCloseLocal::CvWired.GetValueOnGameThread() > 0; }
+bool S47UfoClose::LandingStaysOn() { return S47UfoCloseLocal::CvStays.GetValueOnGameThread() > 0; }
+bool S47UfoClose::CarDiesCraftOn() { return S47UfoCloseLocal::CvCar.GetValueOnGameThread() > 0; }
+bool S47UfoClose::SaroWindowsOn() { return S47UfoCloseLocal::CvSaro.GetValueOnGameThread() > 0; }
+
+// ---------------------------------------------------------------- pure
+bool S47UfoClose::HoursOk(int32 Night, double NightHour) { return Night >= FromNight && NightHour >= FromHour && NightHour < UntilHour; }
+
+int32 S47UfoClose::WeeklyQuota(int32 Night)
+{
+	if (Night < 1 || Night > 30) return 0;
+	return FMath::Clamp(S47NightTiers::WeekOf(Night) - 1, 0, 3);
+}
+void S47UfoClose::WeekSpan(int32 Night, int32& OutFirst, int32& OutLast)
+{
+	const int32 W = S47NightTiers::WeekOf(Night);
+	OutFirst = W >= 4 ? S47NightTiers::LateFromNight : (W - 1) * 7 + 1;
+	OutLast = W >= 4 ? 30 : W * 7;
+	OutFirst = FMath::Max(OutFirst, FromNight);
+}
+bool S47UfoClose::CraftNight(int32 Seed, int32 Night)
+{
+	const int32 Quota = WeeklyQuota(Night);
+	if (Quota <= 0 || Night < FromNight) return false;
+	int32 First = 0, Last = 0;
+	WeekSpan(Night, First, Last);
+	// the week's nights by the seed's draw: the Quota lowest are its craft nights
+	const float Mine = FS47NightRhythm::Roll(Seed, Night, 0x43524654u);
+	int32 Below = 0;
+	for (int32 N = First; N <= Last; ++N)
+	{
+		if (N == Night) continue;
+		const float R = FS47NightRhythm::Roll(Seed, N, 0x43524654u);
+		if (R < Mine || (R == Mine && N < Night)) ++Below;
+	}
+	return Below < Quota;
+}
+double S47UfoClose::CraftHour(int32 Seed, int32 Night) { return 22.25 + 5. * FS47NightRhythm::Roll(Seed, Night, 0x43524848u); }
+bool S47UfoClose::PlannedWith(bool bOn, bool bWired, const FTonightIn& In)
+{
+	if (!bOn || In.Night < FromNight) return false;
+	if (bWired) return In.bPlanCraft;
+	const int32 Quota = WeeklyQuota(In.Night);
+	if (In.ShownThisWeek >= Quota) return false;
+	if (In.bHivePlan || In.bPlanCraft || CraftNight(In.Seed, In.Night)) return true;
+	int32 First = 0, Last = 0;
+	WeekSpan(In.Night, First, Last);
+	return Last - In.Night + 1 <= Quota - In.ShownThisWeek; // the week's last nights make up what it owes
+}
+FVector S47UfoClose::PassAt(const FVector& Origin, const FVector& Dir, double Side, double Alt, double T)
+{
+	const FVector D = FVector(Dir.X, 0, Dir.Z).GetSafeNormal();
+	const FVector Across(-D.Z, 0, D.X);
+	const double Along = (T - PassSeconds * .5) * PassSpeed;
+	// a slight sag at the middle, as if it looked down at what it passes
+	const double Sag = 8. * FMath::Clamp(1. - FMath::Abs(T - PassSeconds * .5) / (PassSeconds * .5), 0., 1.);
+	return Origin + D * Along + Across * Side + FVector(0, Alt - Sag, 0);
+}
+void S47UfoClose::PassShape(int32 Seed, int32 Night, double& OutSide, double& OutAlt)
+{
+	OutSide = (20. + 40. * FS47NightRhythm::Roll(Seed, Night, 0x50534944u)) * (FS47NightRhythm::Roll(Seed, Night, 0x5053474eu) < .5f ? -1. : 1.);
+	OutAlt = 60. + 40. * FS47NightRhythm::Roll(Seed, Night, 0x50414c54u);
+}
+double S47UfoClose::PassOpacity(double T) { return FMath::Min(FMath::Clamp(T / 1.5, 0., 1.), FMath::Clamp((PassSeconds - T) / 1.5, 0., 1.)); }
+
+bool S47UfoClose::StaysWith(bool bOn, int32 Night, bool bForced, bool bSpine) { return bOn && !bForced && !bSpine && Night >= StaysFromNight; }
+void S47UfoClose::StayStep(FStay& S, double Dt, double DistM, bool bLooking)
+{
+	switch (S.Phase)
+	{
+	case EStay::Waiting:
+		S.Sat += Dt;
+		if (DistM < WaitRadiusM) S.Phase = EStay::Holding;
+		else if (S.Sat >= StayMaxSeconds) S.Phase = EStay::Lifting; // nobody came: it goes, unseen
+		break;
+	case EStay::Holding:
+		S.Held += Dt;
+		if (bLooking) S.Looked += Dt;
+		if (S.Looked >= HoldSeconds || S.Held >= HoldGiveUp) S.Phase = EStay::Lifting;
+		break;
+	case EStay::Lifting:
+		S.Lift += Dt;
+		if (S.Lift >= LiftSeconds) S.Phase = EStay::Gone;
+		break;
+	default: break;
+	}
+}
+double S47UfoClose::LiftUp(double LiftT) { const double T = FMath::Max(0., LiftT); return 5. + 40. * T + 170. * T * T; }
+
+bool S47UfoClose::MayCarCraft(bool bOn, int32 Night, double NightHour, float Roll, bool bPulse, bool bScripted)
+{
+	return bOn && !bPulse && !bScripted && Night >= CarFromNight && HoursOk(Night, NightHour) && Roll < CarCraftShare;
+}
+double S47UfoClose::HoverFor(float Roll) { return HoverLeast + (HoverMost - HoverLeast) * FMath::Clamp(double(Roll), 0., 1.); }
+
+bool S47UfoClose::SaroTonight(int32 Seed, int32 Night) { return Night >= SaroFromNight && Night <= 30 && FS47NightRhythm::Roll(Seed, Night, 0x5341524fu) < SaroShare; }
+S47UfoClose::ESaro S47UfoClose::SaroPhase(double T)
+{
+	if (T < SaroBefore) return ESaro::Before;
+	if (T < SaroBefore + SaroFlood) return ESaro::Flood;
+	if (T < SaroBefore + SaroFlood + SaroDark) return ESaro::Dark;
+	return ESaro::Done;
+}
+double S47UfoClose::SaroK(double T)
+{
+	if (SaroPhase(T) != ESaro::Flood) return 0;
+	const double Ft = T - SaroBefore;
+	const double Up = FMath::Clamp(Ft / 1., 0., 1.), Down = FMath::Clamp((SaroFlood - Ft) / .4, 0., 1.);
+	return FMath::Min(Up, Down) * (.8 + .2 * FMath::Sin(Ft * 3.1)) * 1.6;
+}
+
+// ---------------------------------------------------------------- the Hive
+bool S47UfoClose::IsCraftAct(const TCHAR* Id)
+{
+	if (!Id) return false;
+	for (const TCHAR* A : S47UfoCloseLocal::CraftActs) if (FCString::Strcmp(A, Id) == 0) return true;
+	return false;
+}
+bool S47UfoClose::HivePlansCraft(int32 Night)
+{
+	if (!S47Hive::On()) return false;
+	const S47HiveCore::FMind* Mind = S47Hive::LiveMind();
+	if (!Mind || Mind->Plan.Night != Night) return false;
+	const TArray<S47HiveCore::FAct>& Cat = S47Hive::Catalog();
+	for (int32 I = 0; I < Mind->Plan.Count && I < S47HiveCore::MaxPlan; ++I)
+	{
+		const int32 A = Mind->Plan.Act[I];
+		if (Cat.IsValidIndex(A) && IsCraftAct(Cat[A].Id)) return true;
+	}
+	return false;
+}
+bool S47UfoClose::PlanCraft(int32 Night, double NightHour)
+{
+	if (Night < FromNight || Night > 30 || (NightHour >= 0 && !HoursOk(Night, NightHour))) return false;
+	S47UfoCloseLocal::G().Plans.Add(Night, NightHour);
+	return true;
+}
+void S47UfoClose::ClearPlans() { S47UfoCloseLocal::G().Plans.Reset(); }
+
+// ---------------------------------------------------------------- the game
+bool S47UfoClose::Planned(US47Main* M, int32 Night)
+{
+	using namespace S47UfoCloseLocal;
+	if (!CraftWeeklyOn() || !M || !M->Freeform) return false;
+	FTonightIn In;
+	In.Seed = M->Freeform->Seed(); In.Night = Night; In.ShownThisWeek = ShownThisWeek(M, Night);
+	In.bHivePlan = HivePlansCraft(Night); In.bPlanCraft = G().Plans.Contains(Night);
+	return PlannedWith(true, HiveWiredOn(), In);
+}
+bool S47UfoClose::RoadHoursWiden(US47Main* M)
+{
+	if (!CraftWeeklyOn() || !S47UfoCloseLocal::Alive(M)) return false;
+	const int32 Night = S47UfoCloseLocal::NightNow(M);
+	return HoursOk(Night, S47UfoCloseLocal::NightHourNow(M)) && (Planned(M, Night) || S47UfoCloseLocal::G().PassDoneNight == Night);
+}
+void S47UfoClose::Step(US47Main* M, double Dt)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	if (!Alive(M) || !M->IsFreeform()) { if (S.P.bOn || S.W.bOn || S.C.bOn || S.L.bOn) Hide(M); return; }
+	// a new game, or a save opened (another session, another seed, or the clock gone back): what this held starts afresh; what came
+	// before is read again from the findings (PassHad, SaroHad)
+	{
+		const FS47FreeformSession* Ses = M->Freeform.Get();
+		const double Clock = Ses->Clock();
+		if (S.Session != Ses || S.SessionSeed != Ses->Seed() || Clock < S.LastClock - 1.)
+		{
+			Hide(M);
+			S.Plans.Reset(); S.Shown.Reset(); S.CarHad.Reset(); S.PassDoneNight = S.SaroDoneNight = S.CompassNight = 0;
+			S.P = FPass(); S.C = FCar(); S.L = FLand(); S.W = FSaro();
+			S.Session = Ses; S.SessionSeed = Ses->Seed();
+		}
+		S.LastClock = Clock;
+	}
+	// the happening that holds the craft over the truck or the waiting landing ended some other way: let go of what it held
+	const FS47Happenings* H = M->Freeform->Happenings.Get();
+	if (S.C.bOn && !(H && H->Live(TEXT("car_dies")))) CarCraftEnd(M);
+	if (S.L.bOn && !(H && H->Live(TEXT("landing")))) { S.L.bOn = false; Unpost(M, TEXT("ufo:landing")); SpinCompass(M, 0, false); }
+	StepPass(M, Dt);
+	StepSaro(M, Dt);
+	if (S.P.bOn || S.W.bOn) return;
+	const int32 Night = NightNow(M);
+	const double Hour = NightHourNow(M);
+	// 1 the weekly craft: due from its hour, waits for the player out in the open until 05:00
+	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && !PassHad(M, Night) && Planned(M, Night))
+	{
+		const double* Asked = S.Plans.Find(Night);
+		const double Due = Asked && *Asked >= 0 ? *Asked : CraftHour(M->Freeform->Seed(), Night);
+		if (Hour >= Due && !Indoors(M) && !Held(M)) StartPass(M, Night);
+	}
+	// 4 the windows
+	TryStartSaro(M, Night, Hour);
+}
+
+bool S47UfoClose::CarCraftBegin(US47Main* M, int32 Serial)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	S.C = FCar();
+	if (!Alive(M) || !M->World) return false;
+	const FS47FreeformSession& F = *M->Freeform;
+	const int32 Night = NightNow(M);
+	bool bScripted = M->World->CabHeld && M->World->CabHeld();
+	if (F.WeekCase.IsValid()) { const FS47WeekCase::FCab& Cab = F.WeekCase->CabNow(); bScripted |= Cab.bStalled && !Cab.bCaught; }
+	const float Roll = FS47NightRhythm::Roll(F.Seed(), Night, 0x43415243u + uint32(Serial));
+	if (!MayCarCraft(CarDiesCraftOn(), Night, NightHourNow(M), Roll, S47DreadArray::PulseHolds(), bScripted)) return false;
+	S.C.bOn = true; S.C.Serial = Serial; S.C.Night = Night; S.C.Hover = HoverFor(FS47NightRhythm::Roll(F.Seed(), Night, 0x484f5652u));
+	S.CarHad.Add(Serial);
+	UE_LOG(LogTemp, Display, TEXT("S47: ufo close: car_dies %d has the craft over the truck (%.1f s)"), Serial, S.C.Hover);
+	return true;
+}
+bool S47UfoClose::CarCraftStep(US47Main* M, double Age, const FVector& TruckAt, const FVector& Dir)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	FCar& C = S.C;
+	if (!C.bOn) return false;
+	if (!Alive(M) || !M->World) { CarCraftEnd(M); return false; }
+	const double T = Age - CarCraftAt;
+	FS47Truck* Tr = M->World->bDriving ? M->World->CabTruck() : nullptr;
+	if (T < -1.2) { PostReal(M, TEXT("ufo:car"), TruckAt + FVector(0, CarCraftAlt, 0), .7, 220, .5, true); return true; } // still before it
+	if (T >= C.Hover + .6) { CarCraftEnd(M); return true; }
+	const bool bOver = T >= 0 && T < C.Hover;
+	// it comes in fast and low from ahead, stops dead over the cab, hangs, and is gone up in a blink
+	const double In = FMath::Clamp((T + 1.2) / 1.2, 0., 1.);
+	const double Out = T > C.Hover ? (T - C.Hover) / .6 : 0.;
+	const FVector Over = TruckAt + Dir * FMath::Lerp(140., 0., 1. - FMath::Square(1. - In)) + FVector(0, CarCraftAlt + 600. * Out * Out, 0);
+	PostReal(M, TEXT("ufo:car"), Over, .75, 240, .5, false);
+	if (FS47UfoPresentation* U = Ufo(M))
+	{
+		FS47UfoPresentation::FFrame Fr;
+		Fr.Position = Over; Fr.GroundTarget = TruckAt; Fr.Forward = FVector(FMath::Sin(Age * .8), 0, FMath::Cos(Age * .8));
+		Fr.Seconds = Age; Fr.Width = 12; Fr.Opacity = 1. - FMath::Clamp(Out, 0., 1.);
+		Fr.Beam = bOver ? 1. : .3; Fr.NearWhite = bOver ? .9 : .4; Fr.bSlowBeam = bOver;
+		Fr.bCalm = M->Flow && M->Flow->bCalmFlash;
+		U->Show(Fr);
+	}
+	if (Tr) { Tr->LightFromAbove(bOver ? .85 + .15 * FMath::Sin(Age * 9.) : 0.); C.bLit = true; } // the light pours in through the windshield
+	SpinCompass(M, Age, bOver);
+	if (bOver && M->CarRadio) M->CarRadio->Carrier(.4); // the radio sweeps to a bare carrier
+	if (bOver && !C.bStalled && M->World->bDriving && M->World->CabDrive())
+	{
+		// the engine dies under it and catches by itself after (no key: the truck pulse never takes this stall)
+		FS47TroubleOpts O; O.Tries = 1;
+		M->World->Trouble.Start(ES47Trouble::Stall, O);
+		C.bStalled = true;
+	}
+	if (bOver && Age >= C.NextRumble) { S47Rumble::Pulse(M, .55f, 1.2f, S47Rumble::Low); C.NextRumble = Age + 1.; }
+	return true;
+}
+void S47UfoClose::CarCraftEnd(US47Main* M)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	if (!S.C.bOn) return;
+	S.C.bOn = false;
+	if (S.Ufo) S.Ufo->Hide();
+	if (M && M->World && S.C.bLit) if (FS47Truck* Tr = M->World->CabTruck()) Tr->LightFromAbove(0);
+	SpinCompass(M, 0, false);
+	Unpost(M, TEXT("ufo:car"));
+}
+bool S47UfoClose::CraftNow() { const auto& S = S47UfoCloseLocal::G(); return S.P.bOn || S.W.bOn; }
+FString S47UfoClose::PassKey(int32 Night) { return FString::Printf(TEXT("ufo_close_pass_d%d"), Night); }
+FString S47UfoClose::SaroKey(int32 Night) { return FString::Printf(TEXT("ufo_close_saro_d%d"), Night); }
+bool S47UfoClose::CarCraftNow() { return S47UfoCloseLocal::G().C.bOn; }
+bool S47UfoClose::CarCraftHad(int32 Serial) { return S47UfoCloseLocal::G().CarHad.Contains(Serial); }
+
+bool S47UfoClose::LandingStayBegin(US47Main* M, int32 Serial, bool bForced, bool bSpine)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	S.L = FLand();
+	if (!Alive(M)) return false;
+	const int32 Night = NightNow(M);
+	if (!StaysWith(LandingStaysOn(), Night, bForced, bSpine)) return false;
+	S.L.bOn = true; S.L.Serial = Serial; S.L.Night = Night; S.L.Clock = M->Freeform->Clock();
+	UE_LOG(LogTemp, Display, TEXT("S47: ufo close: landing %d waits on the ground for the player (night %d)"), Serial, Night);
+	return true;
+}
+bool S47UfoClose::LandingStayIs(int32 Serial) { const auto& L = S47UfoCloseLocal::G().L; return L.bOn && L.Serial == Serial; }
+bool S47UfoClose::LandingStayStep(US47Main* M, double Dt, const FVector& Ground, bool bHere, double SinceDown, FVector& Out, bool& bOutShown)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	FLand& L = S.L;
+	Out = bHere ? Ground + FVector(0, 5, 0) : FVector::ZeroVector; bOutShown = false;
+	if (!L.bOn || !Alive(M)) return true;
+	const FVector Me = Feet(M);
+	// away in another area: far, not looked at; the wait runs out all the same (StayMaxSeconds of play, or as long on the game clock)
+	const double Dist = bHere ? FVector2D::Distance(FVector2D(Me.X, Me.Z), FVector2D(Ground.X, Ground.Z)) : 1e9;
+	const bool bLooking = bHere && Looking(M, Ground + FVector(0, 3, 0), 600, .8);
+	StayStep(L.S, Dt, Dist, bLooking);
+	if (L.S.Phase == EStay::Waiting && M->Freeform->Clock() - L.Clock >= StayMaxSeconds + 36.) L.S.Phase = EStay::Lifting;
+	if (!bHere && L.S.Phase == EStay::Lifting) L.S.Phase = EStay::Gone; // nothing to show lifting where nobody is
+	if (L.S.Phase == EStay::Holding && !L.bClose)
+	{
+		L.bClose = true;
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the player came within %.0f m of the landing; it holds"), Dist);
+	}
+	if (L.S.Phase == EStay::Gone)
+	{
+		L.bOn = false;
+		Unpost(M, TEXT("ufo:landing"));
+		SpinCompass(M, 0, false);
+		if (L.bClose && !L.bRecorded)
+		{
+			L.bRecorded = true;
+			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_lift_d%d"), L.Night),
+				FString::Printf(TEXT("Lights still on the ground when I got within %d yards. Lamps low, the ground lit under it, no insects. The compass and the radio no good near it. It went straight up, fast, no sound. Ring on the ground where it sat."),
+					int32(FMath::RoundToDouble(WaitRadiusM * 1.094 / 10.) * 10.)));
+		}
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the landing lifted and is gone (%s)"), L.bClose ? TEXT("the player close") : TEXT("nobody came"));
+		return true;
+	}
+	if (!bHere) { Unpost(M, TEXT("ufo:landing")); return false; } // waiting where nobody is: nothing posted, nothing shown
+	if (L.S.Phase == EStay::Lifting)
+	{
+		Out = Ground + FVector(0, LiftUp(L.S.Lift), 0); bOutShown = true;
+		PostReal(M, TEXT("ufo:landing"), Out, .5, 260, .5, false);
+		return false;
+	}
+	// down and waiting: the lamps low, slow; a real source on the ground (the walkie, the lamp, the truck's compass; the insects still)
+	const double Breath = .5 + .5 * FMath::Sin(SinceDown * 1.3);
+	Out = Ground + FVector(0, 3.5 + .4 * Breath, 0); bOutShown = Breath > .12 || L.S.Phase == EStay::Holding;
+	PostReal(M, TEXT("ufo:landing"), Ground + FVector(0, 3, 0), L.S.Phase == EStay::Holding ? .7 : .55, 320, .5, false);
+	SpinCompass(M, SinceDown, M->World && M->World->bDriving && Dist < 500);
+	if (M->CarRadio && Dist < 500) M->CarRadio->Carrier(.3);
+	if (Dist < 320 && SinceDown >= L.NextRumble) { S47Rumble::Pulse(M, float(FMath::Clamp(1. - Dist / 320., .15, 1.) * .5), 1.6f, S47Rumble::Low); L.NextRumble = SinceDown + 2.; }
+	return false;
+}
+
+void S47UfoClose::Hide(US47Main* M)
+{
+	using namespace S47UfoCloseLocal;
+	FState& S = G();
+	EndPass(M, TEXT("the session ends"));
+	EndSaro(M);
+	CarCraftEnd(M);
+	if (S.L.bOn) { S.L.bOn = false; Unpost(M, TEXT("ufo:landing")); }
+	if (S.Ufo) S.Ufo->Hide();
+	SpinCompass(M, 0, false);
+}
+
+// ---------------------------------------------------------------- self test
+bool S47UfoClose::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool b, const FString& What) { Lines.Add(FString::Printf(TEXT("%s ufo close: %s"), b ? TEXT("PASS") : TEXT("FAIL"), *What)); bOk &= b; };
+	// Tom's gate
+	{
+		bool bGate = true;
+		for (int32 N = 1; N < 5; ++N) for (double H = 19; H < 31; H += .5) bGate &= !HoursOk(N, H);
+		for (double H : { 19., 21.9, 29., 30.5, 12., 18. }) bGate &= !HoursOk(10, H);
+		for (double H : { 22., 23.5, 25., 28.9 }) bGate &= HoursOk(5, H) && HoursOk(25, H);
+		Check(bGate, TEXT("never before night 5, only 22:00 to 05:00"));
+	}
+	// the weekly quota and the seed's nights
+	{
+		Check(WeeklyQuota(3) == 0 && WeeklyQuota(7) == 0 && WeeklyQuota(8) == 1 && WeeklyQuota(14) == 1 && WeeklyQuota(15) == 2 && WeeklyQuota(21) == 2 && WeeklyQuota(22) == 3 && WeeklyQuota(30) == 3 && WeeklyQuota(31) == 0,
+			TEXT("week 1 none, week 2 one, week 3 two, week 4 three, none after the month"));
+		bool bCount = true;
+		for (int32 Seed : { 0, 1, 47, 123456, 9999 })
+		{
+			int32 W2 = 0, W3 = 0, W4 = 0, Early = 0;
+			for (int32 N = 1; N <= 30; ++N)
+			{
+				const bool b = CraftNight(Seed, N);
+				if (N < 8) Early += b; else if (N <= 14) W2 += b; else if (N <= 21) W3 += b; else W4 += b;
+				bCount &= CraftHour(Seed, N) >= 22.25 && CraftHour(Seed, N) <= 27.25;
+			}
+			bCount &= Early == 0 && W2 == 1 && W3 == 2 && W4 == 3;
+		}
+		Check(bCount, TEXT("the seed's craft nights: exactly the quota each week, hours 22:15 to 03:15"));
+		FTonightIn In; In.Seed = 47; In.Night = 10;
+		FTonightIn Hive = In; Hive.bHivePlan = true;
+		FTonightIn Spent = Hive; Spent.ShownThisWeek = 1;
+		FTonightIn Early = Hive; Early.Night = 4;
+		FTonightIn Owed = In; Owed.Night = 14;
+		FTonightIn Wired = In; Wired.bPlanCraft = true;
+		Check(PlannedWith(true, false, Hive) && !PlannedWith(true, false, Spent) && !PlannedWith(true, false, Early) && !PlannedWith(false, false, Hive) && PlannedWith(true, false, Owed),
+			TEXT("a Hive craft night while the week owes one; never past the quota, before night 5 or switched off; the week's last night makes it up"));
+		Check(PlannedWith(true, true, Wired) && !PlannedWith(true, true, Hive) && !PlannedWith(true, true, In), TEXT("wired: only the nights PlanCraft named"));
+		Check(IsCraftAct(TEXT("close_pass")) && IsCraftAct(TEXT("highway_ufo")) && !IsCraftAct(TEXT("dusk_orb")) && !IsCraftAct(nullptr), TEXT("the Hive's craft acts"));
+		const bool bRefuse = !PlanCraft(4, 23.) && !PlanCraft(12, 20.) && !PlanCraft(40, 23.);
+		Check(bRefuse, TEXT("PlanCraft refuses before night 5, before 22:00 and after the month"));
+	}
+	// the pass's line: under 150 m at its nearest, never right on top, rising from the ground far off
+	{
+		bool bNear = true;
+		for (int32 Seed : { 0, 1, 47, 123456 }) for (int32 N = 5; N <= 30; ++N)
+		{
+			double Side = 0, Alt = 0; PassShape(Seed, N, Side, Alt);
+			double Nearest = 1e9;
+			for (double T = 0; T <= PassSeconds; T += .1) Nearest = FMath::Min(Nearest, FVector::Dist(PassAt(FVector::ZeroVector, FVector(1, 0, 0), Side, Alt, T), FVector::ZeroVector));
+			bNear &= Nearest < NearM && Nearest > 50 && Alt >= 60 && Alt <= 100 && FMath::Abs(Side) >= 20 && FMath::Abs(Side) <= 60;
+		}
+		const FVector Far = PassAt(FVector::ZeroVector, FVector(1, 0, 0), 30, 80, 0);
+		Check(bNear && Far.Size() > 150 && PassOpacity(0) == 0 && PassOpacity(PassSeconds * .5) == 1 && PassOpacity(PassSeconds) == 0, TEXT("the pass: nearest under 150 m, 60 to 100 m up, faded in and out"));
+	}
+	// the landing that waits
+	{
+		Check(!StaysWith(true, 14, false, false) && StaysWith(true, 15, false, false) && !StaysWith(true, 20, true, false) && !StaysWith(true, 20, false, true) && !StaysWith(false, 20, false, false),
+			TEXT("a landing waits from night 15, never forced, never the spine's, never with the switch off"));
+		FStay S;
+		for (int32 I = 0; I < 100; ++I) StayStep(S, 1., 400., true);
+		const bool bWaits = S.Phase == EStay::Waiting;
+		StayStep(S, .1, WaitRadiusM + 1, true);
+		const bool bStill = S.Phase == EStay::Waiting;
+		StayStep(S, .1, WaitRadiusM - 1, false);
+		const bool bHolds = S.Phase == EStay::Holding;
+		for (int32 I = 0; I < 40; ++I) StayStep(S, .1, 80., true);
+		const bool bLifts = S.Phase == EStay::Lifting;
+		for (int32 I = 0; I < 30; ++I) StayStep(S, .1, 80., true);
+		Check(bWaits && bStill && bHolds && bLifts && S.Phase == EStay::Gone, TEXT("it waits until the player is within 150 m, holds while looked at, lifts, is gone"));
+		FStay Away; for (int32 I = 0; I < 260; ++I) StayStep(Away, 1., 2000., false);
+		FStay Blind; StayStep(Blind, .1, 50., false); for (int32 I = 0; I < 95; ++I) StayStep(Blind, .1, 50., false);
+		Check(Away.Phase == EStay::Gone && Blind.Phase != EStay::Waiting && Blind.Phase != EStay::Holding, TEXT("nobody comes: it goes after four minutes; not looked at: it lifts anyway"));
+		Check(LiftUp(0) == 5 && LiftUp(1) > 150 && LiftUp(LiftSeconds) > 1000, TEXT("the lift: straight up and fast"));
+	}
+	// the craft over the dying truck, never with the truck pulse
+	{
+		bool bNever = true;
+		for (int32 N = 1; N <= 30; ++N) for (double H : { 21., 22.5, 26., 30. }) for (float R : { 0.f, .3f, .9f })
+		{
+			bNever &= !MayCarCraft(true, N, H, R, true, false);  // the pulse holds the stall
+			bNever &= !MayCarCraft(true, N, H, R, false, true);  // a scripted stall
+			bNever &= !MayCarCraft(false, N, H, R, false, false);
+		}
+		Check(bNever, TEXT("never with the truck pulse, never in a scripted stall, never with the switch off"));
+		Check(!MayCarCraft(true, 7, 23, 0, false, false) && MayCarCraft(true, 8, 23, 0, false, false) && !MayCarCraft(true, 12, 21.5, 0, false, false) && !MayCarCraft(true, 12, 23, .6f, false, false),
+			TEXT("from night 8 and 22:00, about half of them"));
+		Check(HoverFor(0) == HoverLeast && HoverFor(1) == HoverMost && HoverFor(.5f) > 2.9 && HoverFor(.5f) < 3.1, TEXT("it hangs 2 to 4 s"));
+	}
+	// the light at every window: its course, and the lamps given back
+	{
+		int32 On = 0, Early = 0;
+		for (int32 N = 1; N <= 400; ++N) { const int32 Night = 15 + (N % 16); if (SaroTonight(N, Night)) ++On; }
+		for (int32 Seed = 0; Seed < 200; ++Seed) for (int32 Night = 1; Night < 15; ++Night) Early += SaroTonight(Seed, Night);
+		Check(Early == 0 && On > 30 && On < 100, FString::Printf(TEXT("week 3 on only, rarely (%d of 400)"), On));
+		const bool bCourse = SaroPhase(0) == ESaro::Before && SaroPhase(SaroBefore + 1) == ESaro::Flood && SaroPhase(SaroBefore + SaroFlood + .5) == ESaro::Dark && SaroPhase(SaroBefore + SaroFlood + SaroDark + .1) == ESaro::Done;
+		bool bK = SaroK(0) == 0 && SaroK(SaroBefore + SaroFlood + 1) == 0 && SaroK(1e3) == 0 && SaroK(SaroBefore + 3) > .9;
+		Check(bCourse && bK, TEXT("silence, the flood, dark, then over (the massive light out: its lamps and power given back)"));
+		// the restore: from the dark on the light is at 0 and the course ends (Done: EndSaro hides the massive light, which gives the lamps,
+		// SARO's power and its renderer values back), and nothing of it comes again that night (once a night, SaroDoneNight)
+		bool bRestore = true;
+		for (double T = SaroBefore + SaroFlood + .01; T < SaroBefore + SaroFlood + SaroDark + 5; T += .25) bRestore &= SaroK(T) == 0;
+		Check(bRestore && SaroPhase(1e6) == ESaro::Done, TEXT("the window flood: dark and then over, never back up by itself"));
+	}
+	// the Tall One at the screen (s47.alien.RoleArc): never before night 5 with the switch on
+	{
+		const IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.RoleArc"));
+		bool bTall = Cv != nullptr;
+		if (Cv && Cv->GetInt() > 0) for (int32 Seed = 0; Seed < 300; ++Seed) for (int32 N = 1; N < 5; ++N) bTall &= !FS47IndoorDread::ScreenTallTonight(Seed, N);
+		int32 Later = 0;
+		for (int32 Seed = 0; Seed < 300; ++Seed) Later += FS47IndoorDread::ScreenTallTonight(Seed, 6);
+		Check(bTall && Later > 0, TEXT("the Tall One at the screen: from night 5 (Tom's gate), still on its nights after"));
+	}
+	// switched off: nothing
+	{
+		FTonightIn In; In.Seed = 47; In.Night = 25; In.bHivePlan = true; In.bPlanCraft = true;
+		Check(!PlannedWith(false, false, In) && !PlannedWith(false, true, In) && !StaysWith(false, 25, false, false) && !MayCarCraft(false, 25, 23, 0, false, false), TEXT("every switch 0: exactly as before"));
+	}
+	ClearPlans();
+	return bOk;
+}

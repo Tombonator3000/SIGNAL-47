@@ -405,6 +405,8 @@ void AS47Web::UpdateExteriorLighting()
 		// Apply after reading/writing power-owned glow colours to avoid feedback or double dimming.
 		K *= DayMask;
 		FarK *= DayMask;
+		// LIGHT-ROOMS-20261203 (s47.lamps.ApproachDie, S47NightLights): while the yard's lamps die toward the player, this one's share (1 else)
+		K *= NightLampK(int32(&P - ExteriorLights.GetData()));
 		if (UMaterialInstanceDynamic* D = P.Diffuser.Get(); D && !P.bAuthoredLens) Emission.FindOrAdd(D) = FMath::Max(Emission.FindRef(D), K);
 		// STREETLAMP-GLOW: the pool on the ground fades in from 300 m to 150 m (it came on at once at 200 m); the lamp's own bowl
 		// and halo glow at any distance (S47StreetLamps::Shine, below, from K alone).
