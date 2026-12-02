@@ -416,8 +416,8 @@ bool FS47EncounterSound::Hit(US47Audio* A,EScare Kind,double Strength,double Now
   }
  }
  if (!B) return false;
- // SOUND-CONTENT-20261202: a scripted scare (Scare) comes out of a vacuum (slice A's, never twice within 20 s); the sight's own hit
- // (Cue) stays on the moment it is seen
+ // SOUND-CONTENT-20261202: asked for (Scare with bVacuum: nothing on screen synced to it), the hit comes out of a vacuum (slice A's,
+ // never twice within 20 s); every other hit stays on its moment
  const double Lead=bVacuum?double(S47SoundTakes::ScareVacuum(A,Dread::Vacuum[S])):0.;
  const double At=Now+Lead;
  {
@@ -434,7 +434,7 @@ bool FS47EncounterSound::Hit(US47Audio* A,EScare Kind,double Strength,double Now
  return true;
 }
 
-bool FS47EncounterSound::Scare(US47Audio* A,EScare Kind,double Strength,bool bAudition)
+bool FS47EncounterSound::Scare(US47Audio* A,EScare Kind,double Strength,bool bAudition,bool bVacuum)
 {
  if ((bHeld && !bAudition) || !FMath::IsFinite(Strength) || Strength<=0 || !Bind(A)) return false;
  const double Now=Context->CurrentTime();
@@ -443,12 +443,12 @@ bool FS47EncounterSound::Scare(US47Audio* A,EScare Kind,double Strength,bool bAu
   // (F10 plays the bought recording itself, whoever has the moments in play)
   NextScare[int32(Kind)]=0; NextBought=0;
   FSink Kept=MoveTemp(Sink); Sink=FSink();
-  const bool bPlayed=Hit(A,Kind,Strength,Now,true);
+  const bool bPlayed=Hit(A,Kind,Strength,Now,bVacuum);
   Sink=MoveTemp(Kept);
   return bPlayed;
  }
  if (Now<NextAny) return false;
- return Hit(A,Kind,Strength,Now,true);
+ return Hit(A,Kind,Strength,Now,bVacuum);
 }
 
 void FS47EncounterSound::DreadFor(double Level,bool bSeen,bool bHunt,double& Low,double& High,double Heard)
@@ -609,6 +609,7 @@ void FS47EncounterSound::Hold(bool bInHeld)
 
 void FS47EncounterSound::Reset()
 {
+ for (int32 I=0;I<4;++I) { PoolTurn[I]=0; LastHit[I].Reset(); } // SOUND-CONTENT-20261202
  if (Context)
  {
   FS47AudioContext::FBatch Batch(*Context);
@@ -797,10 +798,12 @@ bool FS47EncounterSound::SelfTest(TArray<FString>& Lines)
    else Check(Seen.Num()==1 && Dread::BedId(A,0,9,false)==TEXT("dread_low"),TEXT("DREAD POOL off: the one braam and the old ground, as before"));
    Run(6.);
    S47SoundTakes::HoldVacuumForTests(false);
-   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true); const double FirstLead=Mix.LastVacuumLead();
-   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true); const double SecondLead=Mix.LastVacuumLead();
+   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true); const double PlainLead=Mix.LastVacuumLead();
+   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true,true); const double FirstLead=Mix.LastVacuumLead();
+   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true,true); const double SecondLead=Mix.LastVacuumLead();
    S47SoundTakes::HoldVacuumForTests(true);
-   if (US47Audio::PreScareVacuumOn()) Check(FMath::IsNearlyEqual(FirstLead,1.9,1e-3) && SecondLead==0,TEXT("VACUUM: a scripted hard scare waits 1.9 s in the vacuum; a second one at once does not"));
+   Check(PlainLead==0,TEXT("VACUUM: a hit not asked to (a beat with a picture synced to it) stays on its moment"));
+   if (US47Audio::PreScareVacuumOn()) Check(FMath::IsNearlyEqual(FirstLead,1.9,1e-3) && SecondLead==0,TEXT("VACUUM: asked for, a hard scare waits 1.9 s in the vacuum; a second one at once does not"));
    else Check(FirstLead==0 && SecondLead==0,TEXT("VACUUM off: the hit at once, as before"));
    Run(4.);
    for (const TCHAR* N:PoolIns) A->Buf.Remove(N);

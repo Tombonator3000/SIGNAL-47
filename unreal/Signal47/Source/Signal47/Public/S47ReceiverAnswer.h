@@ -12,12 +12,14 @@ namespace S47Dread30 { struct FIn; }
 // coming in. A real Omen sign at the receiver and a noise that carries (S47Noise) while it plays; a thought after.
 //
 // This is the receiver at SARO; S47DreadEcho's walkie echo is the set in the player's hand out in the field (its own recorder, its own
-// delays). The two share US47Audio::Tap: this one never takes the microphone from the walkie's recorder or the field recorder. It wraps
-// whichever recorder holds it (and is dropped with it); it only holds it alone when the walkie's echo is switched off.
+// delays). The two share US47Audio::Tap: this one never takes the microphone from the walkie's recorder or the field recorder (the
+// field recorder always wins). It wraps whichever recorder holds it; with nobody on it, it listens alone (at SARO, too, where the
+// walkie's recorder may not run), letting go for a frame now and then so the walkie's recorder can take it and be wrapped.
 //
 // When (all pure, MayAnswer): from week 2, on one night a week drawn from the save's seed (never 25 or 27, never the night of or after
 // a taking: the dread ledger's bars), between 22:00 and 04:30, on a night when the ledger (S47Dread30) has spent no signature beat yet,
-// once that week. With s47.dread.Ledger 0 the dread beats are off and so is this. Nothing is saved: a Continue may hear it again.
+// once that week (saved as "rxanswer:w<week>" in FS47Attention's said keys, so a Continue does not hear it again; a new game starts
+// clean). With s47.dread.Ledger 0 the dread beats are off and so is this.
 // 0: no recorder, no answer (as before).
 namespace S47ReceiverAnswer
 {

@@ -22,7 +22,9 @@ public:
  void Dread(US47Audio* Audio,double Low,double High);
  // One bought hit, not placed anywhere. False when its file is missing, it has just been heard, or another cue is sounding.
  // bAudition (F10) plays it whatever was heard last.
- bool Scare(US47Audio* Audio,EScare Kind,double Strength=1.,bool bAudition=false);
+ // SOUND-CONTENT-20261202: bVacuum, the hit comes out of slice A's vacuum (1.4-2.4 s later, never twice within 20 s). Only where nothing on
+ // screen is synced to the hit (F10, a sound with no sight); a beat with a picture keeps its hit on the picture (false, as before).
+ bool Scare(US47Audio* Audio,EScare Kind,double Strength=1.,bool bAudition=false,bool bVacuum=false);
  // Heard (D45-20261110): how near anything is as the Freeform set hears it (FS47FieldRadio::Approach, 48 m): the ground comes up to
  // .45 of that before the cues' 18 m, so that it is there under the eerie music while something comes. 0: as before.
  static void DreadFor(double Level,bool bSeen,bool bHunt,double& Low,double& High,double Heard=0);

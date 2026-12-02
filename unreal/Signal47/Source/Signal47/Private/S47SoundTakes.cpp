@@ -149,10 +149,10 @@ void S47SoundTakes::PlayerStepWith(US47Audio* A, const FString& Surface, bool bA
 	S.bPushOff = bAirNow;
 	const double Now = A->Ctx.IsValid() ? A->Ctx->CurrentTime() : 0.;
 	const FString Kind = TakeKind(Surface);
-	if (CrouchTakesOn())
+	// (walking upright is US47Audio::Step's own, untouched: since 10 Nov it plays the bought lic:step_* takes when they are here)
+	if (CrouchTakesOn() && (bLanding || CrouchK > .5))
 	{
-		const bool bLow = CrouchK > .5;
-		const TArray<FString> Set = Takes(A, bLanding ? TEXT("land") : bLow ? TEXT("stepc") : TEXT("step"), Kind);
+		const TArray<FString> Set = Takes(A, bLanding ? TEXT("land") : TEXT("stepc"), Kind);
 		if (Set.Num() >= 2)
 		{
 			int32 I = FMath::RandHelper(Set.Num());
@@ -162,7 +162,7 @@ void S47SoundTakes::PlayerStepWith(US47Audio* A, const FString& Surface, bool bA
 			const float Scale = FMath::Clamp(A->StepScale, 0.f, 1.f);
 			FS47Sound O;
 			// a crouched take is soft by itself (it is not made softer again); a landing is a little over a step
-			O.Gain = P.Gain * (.8f + FMath::FRand() * .3f) * (bLanding ? 1.1f * FMath::Max(Scale, .6f) : bLow ? 1.f : Scale);
+			O.Gain = P.Gain * (.8f + FMath::FRand() * .3f) * (bLanding ? 1.1f * FMath::Max(Scale, .6f) : 1.f);
 			O.Rate = (Surface == TEXT("tile") ? 1.08f : 1.f) * (.95f + FMath::FRand() * .1f);
 			O.Lp = StepLp(Surface);
 			A->Sfx(Set[I], O);
@@ -171,7 +171,8 @@ void S47SoundTakes::PlayerStepWith(US47Audio* A, const FString& Surface, bool bA
 		}
 	}
 	A->Step(Surface);
-	Remember({ FString(), 0.f, 1.f, 0.f, Now, Kind });
+	// (Step picks its own take: the steps behind take one of the same set, at this step's level)
+	Remember({ FString(), A->StepPick(Surface).Gain * FMath::Clamp(A->StepScale, 0.f, 1.f), 1.f, StepLp(Surface), Now, Kind });
 }
 
 const TArray<S47SoundTakes::FHeardStep>& S47SoundTakes::Heard() { return S47SoundTakesLocal::L().Steps; }
@@ -267,9 +268,9 @@ bool S47SoundTakes::SelfTest(TArray<FString>& Lines)
 		PlayerStepWith(A, TEXT("dirt"), true, 0.); PlayerStepWith(A, TEXT("dirt"), false, 0.);
 		const bool bLand = Heard().Last().Name.StartsWith(TEXT("lic:land_dirt_"));
 		PlayerStepWith(A, TEXT("dirt"), false, 0.);
-		const bool bWalk = Heard().Last().Name.StartsWith(TEXT("lic:step_dirt_"));
-		if (CrouchTakesOn()) Check(bLow && bLand && bWalk && Heard().Last().Lp == 3800.f, TEXT("kept low a crouched take, landing a landing, walking a walk take, each remembered"));
-		else Check(!bLow && !bLand && !bWalk, TEXT("s47.audio.CrouchTakes 0: US47Audio::Step as before"));
+		const bool bWalk = Heard().Last().Name.IsEmpty() && Heard().Last().Kind == TEXT("dirt") && Heard().Last().Lp == 3800.f;
+		if (CrouchTakesOn()) Check(bLow && bLand && bWalk, TEXT("kept low a crouched take, landing a landing, walking US47Audio::Step's own (10 Nov), each remembered"));
+		else Check(!bLow && !bLand && bWalk, TEXT("s47.audio.CrouchTakes 0: US47Audio::Step as before"));
 		ForgetSteps();
 		for (const S47SoundTakes::FHeardStep& H : Kept) S47SoundTakesLocal::Remember(H);
 		const bool bWasHeld = S47SoundTakesLocal::L().bHold; HoldVacuumForTests(false);

@@ -20,7 +20,7 @@ public:
  void Step(double Dt);
  // DREAD-20261110: one bought hit for something first seen (FS47EncounterSound::EScare by number); silent without the files.
  // bAudition: F10, whatever was heard last. And the ground held up for a few seconds, to hear it alone (F10).
- bool Scare(int32 Kind,double Strength=1.,bool bAudition=false);
+ bool Scare(int32 Kind,double Strength=1.,bool bAudition=false,bool bVacuum=false); // SOUND-CONTENT-20261202: bVacuum, the silence first (nothing on screen synced)
  void DreadAudition(double Low,double High,double Secs){AuditionLow=Low;AuditionHigh=High;AuditionFor=Secs;}
  S47J::FObj Save() const;
  bool Owned() const { return bOwned; }

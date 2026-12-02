@@ -155,7 +155,14 @@ bool FS47NightEvents::Start(const FString& Id, const FS47NightIn& S)
 			TArray<double> Times;
 			for (const S47SoundTakes::FHeardStep& H : Mine) Times.Add(H.T);
 			StepsLeft = S47SoundTakes::EchoTimes(Times, N, uint32(FMath::Rand()));
-			if (!Mine.Last().Name.IsEmpty()) Echo = Mine.Last();
+			Echo = Mine.Last();
+			if (Echo->Name.IsEmpty())
+			{
+				// a step US47Audio::Step picked: one of the same set of takes (the bought walk takes of that ground), at its level
+				const TArray<FString> Set = S47SoundTakes::Takes(A, TEXT("step"), Echo->Kind);
+				if (Set.Num()) { Echo->Name = Set[FMath::RandHelper(Set.Num())]; Echo->Rate = .95f + FMath::FRand() * .1f; }
+				else Echo.Reset(); // the made steps: the old steps behind, at the player's pace
+			}
 		}
 		else for (int32 I = 0; I < N; ++I) StepsLeft.Add(0.35 + I * Rnd(0.55, 0.7));
 		Pending = FPending{ Id, StepsLeft[N - 1] + 1.5 };
@@ -352,8 +359,8 @@ bool FS47NightEvents::SelfTest(TArray<FString>& Lines)
 		const TArray<double> T = Ex.StepTimes();
 		bool bPace = T.Num() >= 2;
 		for (int32 I = 1; I < T.Num(); ++I) { const double Err = FMath::Abs(T[I] - T[I - 1] - .6); bPace &= Err >= S47SoundTakes::EchoErrMin - .003 && Err <= S47SoundTakes::EchoErrMax + .003; }
-		if (S47SoundTakes::EchoStepsOn() && S47SoundTakes::CrouchTakesOn())
-			Check(bStarted && bPace && Ex.EchoTake() == S47SoundTakes::Heard().Last().Name && !Ex.EchoTake().IsEmpty(), TEXT("ECHO STEPS: the steps behind are the player's last take, at the player's pace a little off"));
+		if (S47SoundTakes::EchoStepsOn())
+			Check(bStarted && bPace && Ex.EchoTake().StartsWith(TEXT("lic:step_dirt_")), TEXT("ECHO STEPS: the steps behind are the player's own takes of that ground, at the player's pace a little off"));
 		else Check(bStarted && Ex.EchoTake().IsEmpty(), TEXT("ECHO STEPS off: the steps behind as before"));
 		S47SoundTakes::ForgetSteps();
 		A->Ctx->Close(); A->RemoveFromRoot();

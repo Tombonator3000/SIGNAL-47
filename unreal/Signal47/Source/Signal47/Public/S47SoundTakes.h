@@ -8,8 +8,8 @@ class AS47Walker;
 // Ultimate SFX horror folders), cut into Content/Licensed/Raw (git-ignored) as lic:<id>; without them everything here falls back to the
 // sounds the game had before. Every rule is behind its own switch (default 1; 0 = exactly as before):
 //
-//   s47.audio.CrouchTakes    the player's steps from the bought takes: walking lic:step_<kind>_<n> (as US47Audio::Step already did), kept
-//                            low lic:stepc_<kind>_<n> (a crouched walk, softer by itself), landing from a jump lic:land_<kind>_<n>.
+//   s47.audio.CrouchTakes    the player's steps from the bought takes: kept low lic:stepc_<kind>_<n> (a crouched walk, softer by
+//                            itself), landing from a jump lic:land_<kind>_<n>; walking stays US47Audio::Step's (its lic:step_* pick of 10 Nov).
 //                            Each step is remembered (take, gain, rate, filter, when) for the steps behind.
 //   s47.audio.EchoSteps      the steps behind (FS47NightEvents "steps") copy the player's: the same take at the same rate, at the
 //                            player's own pace, each a few hundredths of a second off (EchoErrMin..EchoErrMax). Never exactly in time.
@@ -47,11 +47,12 @@ namespace S47SoundTakes
 	// ---------- the game ----------
 	/** The ids of a take set present in this build: lic:<Prefix>_<Kind>_0.. (stops at the first missing one). */
 	SIGNAL47_API TArray<FString> Takes(const US47Audio* A, const TCHAR* Prefix, const FString& Kind, int32 Max = 8);
-	/** The player's footstep (the walker's OnStep): the bought take for walking, kept low or landing; else US47Audio::Step as before. */
+	/** The player's footstep (the walker's OnStep): the bought take kept low or landing; else (walking too) US47Audio::Step as before. */
 	SIGNAL47_API void PlayerStep(US47Audio* A, const FString& Surface, const AS47Walker* W);
 	/** The same with the walker's state given (bAirNow: in the air at this step; CrouchK: how low, 0..1). */
 	SIGNAL47_API void PlayerStepWith(US47Audio* A, const FString& Surface, bool bAirNow, double CrouchK);
-	/** The player's last steps as heard (game thread; T on the audio clock). Name empty: a step US47Audio::Step picked itself. */
+	/** The player's last steps as heard (game thread; T on the audio clock). Name empty: a step US47Audio::Step picked itself (Gain, Lp
+	 *  and Kind are still its level, filter and take set). */
 	struct FHeardStep { FString Name; float Gain = 0.f, Rate = 1.f, Lp = 0.f; double T = 0; FString Kind; };
 	SIGNAL47_API const TArray<FHeardStep>& Heard();
 	SIGNAL47_API void ForgetSteps();

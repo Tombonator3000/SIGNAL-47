@@ -1,5 +1,6 @@
 // SOUND-CONTENT-20261202 (FELT-0212 sound audit, item 11): the receiver answers you (see the header).
 #include "S47ReceiverAnswer.h"
+#include "S47Attention.h"
 #include "S47Audio.h"
 #include "S47Dread30.h"
 #include "S47DreadEcho.h"
@@ -28,8 +29,9 @@ namespace S47ReceiverAnswerLocal
 		bool bAlone = false;         // installed alone (the walkie's recorder is switched off)
 		bool bReplaying = false;
 		bool bListening = false;     // in Freeform with the switch on (a wrapper left in the chain keeps nothing otherwise)
-		int32 AnsweredWeek = 0, AnsweredNight = 0;
-		double Look = 0, Busy = 0;
+		TSet<int32> AnsweredWeeks;   // this session's (the save keeps "rxanswer:w<week>" in FS47Attention's said keys)
+		const void* Session = nullptr; int32 SessionSeed = 0;
+		double Look = 0, Busy = 0, Offer = 0;
 		TSharedPtr<FS47AudioBuffer> Hiss;
 	};
 	FState& S() { static FState St; return St; }
@@ -48,17 +50,20 @@ namespace S47ReceiverAnswerLocal
 		S47ReceiverAnswer::Keep(St.Ring, H, A->Ctx->CurrentTime());
 	}
 
-	// The microphone: share it (never take it from the walkie's recorder or the field recorder; see the header).
-	void Listen(US47Audio* A)
+	// The microphone: share it (see the header). Whoever holds US47Audio::Tap keeps it: the field recorder (it always wins: it
+	// overwrites, and this one wraps it the next frame) or the walkie's echo; this recorder only wraps them. With nobody on it, it
+	// listens alone, and while the walkie's echo is switched on it lets go for a frame every OfferS seconds: if the echo's recorder
+	// takes the microphone in that frame it is wrapped, else this one takes it back at once (a frame of sound unkept, no more).
+	constexpr double OfferS = 4.;
+	void Listen(US47Audio* A, double Dt)
 	{
 		FState& St = S();
 		if (St.Live.IsValid())
 		{
-			// alone on it, but the walkie's echo is on now: give it back so its recorder can take it, and wrap that next time
-			if (St.bAlone && S47DreadEcho::WalkieEchoOn()) { A->Tap = nullptr; St.Live.Reset(); St.bAlone = false; }
+			if (St.bAlone && S47DreadEcho::WalkieEchoOn() && (St.Offer -= Dt) <= 0) { A->Tap = nullptr; St.Live.Reset(); St.bAlone = false; St.Offer = OfferS; }
 			return;
 		}
-		if (!A->Tap && S47DreadEcho::WalkieEchoOn()) return; // the walkie's recorder takes it first (S47DreadEcho::Step)
+		if (!A->Tap) St.Offer = OfferS;
 		TSharedPtr<uint8> Token = MakeShared<uint8>(0);
 		St.Live = Token;
 		St.bAlone = !A->Tap;
@@ -186,23 +191,31 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 	if (!IsValid(A) || !A->Ctx.IsValid()) return;
 	FState& St = S();
 	St.bListening = On() && M->IsFreeform() && M->Freeform;
+	// a new game, a Continue, the title: nothing heard and nothing answered carries over (the save's keys say what was)
+	const void* Session = M->Freeform.Get();
+	const int32 Seed = M->Freeform ? M->Freeform->Seed() : 0;
+	if (!St.bListening || Session != St.Session || Seed != St.SessionSeed) { St.AnsweredWeeks.Reset(); St.Session = Session; St.SessionSeed = Seed; St.Ring.Reset(); }
 	if (!St.bListening) { Unlisten(A); return; }
-	Listen(A);
+	Listen(A, Dt);
 	St.Busy = FMath::Max(0., St.Busy - Dt);
 	if ((St.Look -= Dt) > 0 || St.Busy > 0) return;
 	St.Look = .5;
 	FS47FreeformSession& F = *M->Freeform;
 	const S47Dread30::FIn In = S47Dread30::InFor(F);
-	if (In.Night == St.AnsweredNight) return;
-	if (!MayAnswer(true, In, S47Dread30::Live().DoneOn(In.Night), St.AnsweredWeek)) return;
+	const int32 Week = S47Dread30::Week(In.Night);
+	if (!MayAnswer(true, In, S47Dread30::Live().DoneOn(In.Night), St.AnsweredWeeks.Contains(Week) ? Week : 0)) return;
 	if (!bPowered || F.Held() || M->ModalOpen() || M->OneAtATime() || (F.Taken && F.Taken->Busy())) return;
 	if (!US47Audio::InControlRoom(A->EarAt())) return;
 	const double Now = A->Ctx->CurrentTime();
 	const TArray<FHeard> Take = Due(St.Ring, Now);
 	if (Take.Num() < MinSounds) return;
+	// once a week, kept in the save (FS47Attention's said keys, saved "feltSaid"): a Continue does not hear it again
+	St.AnsweredWeeks.Add(Week);
+	if (!F.Attention || !F.Attention->FeltSayOnce(FString::Printf(TEXT("rxanswer:w%d"), Week))) return;
 	const double Len = Answer(A, Take);
 	if (Len <= 0) return;
-	St.AnsweredNight = In.Night; St.AnsweredWeek = S47Dread30::Week(In.Night); St.Busy = Len + 2;
+	St.Busy = Len + 2;
+	M->RequestAutosave();
 	// what it costs: a sign at the receiver (stress reads it), a noise that carries, a tick on the pad; the thought after
 	const FVector At = A->EarAt();
 	if (M->Omen)
