@@ -309,6 +309,7 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
+#include "S47HiveMarkWorld.h"
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
@@ -464,6 +465,8 @@ void AS47HUD::Start()
 		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
 		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
+		S47SelfTestStep(TEXT("S47HiveMarkWorld::SelfTest"));
+		bOk &= S47HiveMarkWorld::SelfTest(Lines); // HIVE-MARK2-20261203 (the map's three places and the fourth; pure)
 		// HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
 		S47SelfTestStep(TEXT("FS47FreeformSession::AgendaOriginalsSelfTest"));
 		bOk &= FS47FreeformSession::AgendaOriginalsSelfTest(Lines); // AGENDA-W3W4-20261125: the originals kept here in weeks three and four (bounded)

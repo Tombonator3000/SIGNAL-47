@@ -1155,7 +1155,16 @@ void FS47FieldRadio::Step(double Dt)
  const double Reach=M->IsFreeform()?FreeformReach:18.;
  const TArray<FPresence> Near=Nearby();
  // ALIEN-VOICES-20261118: each body breathes, hums or rasps where it stands, heard before it is seen (S47AlienVoice)
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md W9): their voices carry the mark by the week (the sound channel's budget)
+ AlienVoices.Mark=S47HiveMark::FMark();
+ int32 VoiceNight=0;
+ if(M->IsFreeform()&&M->Freeform&&S47HiveMark::WorldOn())
+ {
+  VoiceNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+  AlienVoices.Mark=S47HiveMark::ForAct(S47HiveMark::EChannel::Sound,VoiceNight,M->Freeform->Seed(),true);
+ }
  AlienVoices.Step(M->Audio,Eye,AlienBodies(Near),Dt,M->ModalOpen());
+ if(AlienVoices.MarkPlayed()&&AlienVoices.Mark.Stage!=S47HiveMark::EStage::Three&&AlienVoices.Mark.Stage!=S47HiveMark::EStage::Missing)S47HiveMark::NoteShown(S47HiveMark::EChannel::Sound,VoiceNight);
  for(const auto& A:Near)
  {
   const double K=Proximity(Eye,A); Level=FMath::Max(Level,K);

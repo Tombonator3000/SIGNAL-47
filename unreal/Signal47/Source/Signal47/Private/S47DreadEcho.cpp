@@ -8,6 +8,8 @@
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47HiveMark.h"
+#include "S47ReceiverAnswer.h"
 #include "S47Main.h"
 #include "S47NightLog.h"
 #include "S47Noise.h"
@@ -49,6 +51,8 @@ namespace S47DreadEchoLocal
 		bool bRinging = false, bRingToasted = false;
 		double RingLeft = 0, CallLook = 0;
 		FVector PhoneAt = FVector::ZeroVector;
+		// HIVE-MARK2-20261203 (s47.hive.MarkWorld): the ring in the Hive's cadence (rung ring by ring, not looped), its clock and its mark
+		bool bMarkRing = false; double RingT = 0; S47HiveMark::FMark RingMk;
 		TSharedPtr<FS47DaleVoice> Voice;
 		// the wrong voice now playing: its sources and its output, stopped when the player walks off (no tail)
 		TArray<TSharedPtr<FS47ScheduledSourceNode>> CallSrcs;
@@ -356,15 +360,19 @@ namespace S47DreadEchoLocal
 		}
 		return bAny ? T - At : 0;
 	}
-	void StartRing(US47Main* M, FState& St, double Seconds)
+	void StartRing(US47Main* M, FState& St, double Seconds, const S47HiveMark::FMark& Mk = S47HiveMark::FMark())
 	{
 		St.bRinging = true; St.RingLeft = Seconds; St.bRingToasted = false;
 		PhoneAt(M, St.PhoneAt);
+		// HIVE-MARK2-20261203 (TOTAL-PAKKE.md 2.4 J, W4): three rings and a fourth short and too early, a quarter tone low (week 3 the
+		// fourth first; week 4 the fourth is the player's own last sound, from the phone); the rings are stepped in StepCall
+		St.bMarkRing = Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three && S47HiveMark::WorldOn(); St.RingT = -.001; St.RingMk = Mk;
+		if (St.bMarkRing) return;
 		if (M->Audio) { FS47Sound O; O.Gain = .45f; O.bLoop = true; if (!St.PhoneAt.IsZero()) O.At = St.PhoneAt; M->Audio->LoopSfx(RingKey, TEXT("phoneRing"), O); }
 	}
 	void StopRing(US47Main* M, FState& St, float Fade)
 	{
-		St.bRinging = false;
+		St.bRinging = false; St.bMarkRing = false;
 		if (M && IsValid(M->Audio)) M->Audio->Stop(RingKey, Fade);
 	}
 	// The wrong voice stopped now: every source it scheduled, and its output faded and let go.
@@ -408,6 +416,17 @@ namespace S47DreadEchoLocal
 		if (St.bRinging)
 		{
 			St.RingLeft -= Dt;
+			if (St.bMarkRing && IsValid(M->Audio))
+			{
+				const double From = St.RingT; St.RingT += FMath::Clamp(Dt, 0., .25);
+				const FVector RingAt = St.PhoneAt;
+				S47HiveMark::BeatsInP(St.RingMk, S47HiveMark::RingP, S47HiveMark::RingCycle, From, St.RingT, false, [M, RingAt, &St](double At, float Cents, double Len, bool bFourth)
+				{
+					FS47Sound O; O.Gain = .45f; if (!RingAt.IsZero()) O.At = RingAt; O.When = float(FMath::Max(0., At - St.RingT)); O.Rate = S47HiveMark::RateOf(Cents); O.Dur = float(Len);
+					if (bFourth && St.RingMk.bOnPlayer && S47ReceiverAnswer::PlayOwn(M, O, 1.2f)) return;
+					M->Audio->Sfx(TEXT("phoneRing"), O);
+				});
+			}
 			const bool bNear = M->Player && !St.PhoneAt.IsZero() && FVector::Distance(M->Player->Pos, St.PhoneAt) <= Earshot();
 			// DREAD-QUIET-20261202: the ring is heard; nothing says it
 			if (bNear && !St.bRingToasted && M->UI) { St.bRingToasted = true; if (!S47Dread30::Quiet()) M->UI->Toast(TEXT("The control room phone is ringing."), 4); }
@@ -455,7 +474,9 @@ namespace S47DreadEchoLocal
 		}
 		if (!bPlant && !bAtSaro) return; // it waits for somebody to be there, but the plant rings at 03:10 for nobody too
 		St.CallNight = Night; St.CallVariant = V;
-		StartRing(M, St, V == S47Dread30::Opening ? 12 : 16);
+		const S47HiveMark::FMark RingMk = S47HiveMark::For(S47HiveMark::EChannel::Phone, Night, F.Seed(), true, false);
+		StartRing(M, St, V == S47Dread30::Opening ? 12 : 16, RingMk);
+		if (St.bMarkRing) S47HiveMark::NoteShown(S47HiveMark::EChannel::Phone, Night);
 		S47Dread30::Did(CallBeat, V);
 		if (F.NightLog) F.NightLog->Note(S47DreadEcho::LogLine());
 		UE_LOG(LogTemp, Display, TEXT("S47: dread: the operations phone rings, night %d, variant %d%s%s"), Night, V, bPlant ? TEXT(" (03:10, the plant)") : TEXT(""), bAtSaro ? TEXT("") : TEXT(" (nobody at the station)"));

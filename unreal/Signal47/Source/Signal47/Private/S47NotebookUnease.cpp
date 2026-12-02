@@ -4,6 +4,7 @@
 #include "S47GameStyle.h"
 #include "S47HudGauges.h"
 #include "S47Image.h"
+#include "S47HiveMark.h"
 #include "S47Places.h"
 #include "S47Script.h"
 #include "S47TonightNote.h"
@@ -341,6 +342,28 @@ namespace S47NbUnease { namespace Local
 			}
 			break;
 		}
+		case 5: // HIVE-MARK2-20261203: the indent, pressed through from a page above: four dents seen only by their faint shadow
+		case 6: // ... and the mark pencilled hard in the margin, mirrored (the fourth first)
+		{
+			FVector2D Pts[4]; int32 N = 0;
+			S47HiveMark::Points(Kind == 5 ? S47HiveMark::EStage::Fourth : S47HiveMark::EStage::FourthFirst, Pts, N);
+			const float R = .045f * Size.X;
+			for (int32 I = 0; I < N; ++I)
+			{
+				const FVector2f Dot = B(float((Pts[I].X + .8) / 3.6), float(.4 - Pts[I].Y * .5));
+				if (Kind == 5)
+				{
+					Loop(Out, Layer, Pg, Dot + FVector2f(.8f, .8f), R, R, 0.f, 1.f, 0.f, 0.f, FLinearColor(1.f, 1.f, 1.f, .14f), Th);
+					Loop(Out, Layer, Pg, Dot, R, R, 0.f, 1.f, 0.f, 0.f, FLinearColor(0.f, 0.f, 0.f, .08f), Th);
+				}
+				else
+				{
+					Loop(Out, Layer, Pg, Dot, R, R, 0.f, 1.3f, .4f, .05f, Lead, Th * 1.4f);
+					Loop(Out, Layer, Pg, Dot, R * .45f, R * .45f, 0.f, 1.f, 1.f, 0.f, Lead, Th * 1.4f);
+				}
+			}
+			break;
+		}
 		default: // a spiral scrawled round and round, twice
 		{
 			const FVector2f Cn = B(.5f, .5f);
@@ -578,7 +601,15 @@ FString ScareKind(const FString& Kind, const FString& Text)
 	return FString();
 }
 
+void AddHiveMark(FLook& L, const FS47NbExtras& X);
+FLook MakeWorn(const FS47NbExtras& X);
 FLook Make(const FS47NbExtras& X)
+{
+	FLook L = MakeWorn(X);
+	if (X.bFreeform && UneaseOn()) AddHiveMark(L, X);
+	return L;
+}
+FLook MakeWorn(const FS47NbExtras& X)
 {
 	if (!X.bFreeform || !UneaseOn()) return FLook();
 	int32 Day = X.UneaseDay;
@@ -593,6 +624,29 @@ FLook Make(const FS47NbExtras& X)
 	TArray<FS47NbScare> Made;
 	for (int32 I = 0; I < FMath::Min(Fake, 4); ++I) { FS47NbScare S; S.Night = Night; S.Clock = (Night - 1) * 86400. + Hours[I] * 3600.; S.Kind = Kinds[I]; Made.Add(S); }
 	return Make(Day, Night, X.UneaseSeed, Made);
+}
+
+// HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 F): the book carries the Hive's mark by the week, never explained:
+// week 2 after time not accounted for (a taking, a gap) an indent on the right page, pressed through from a sheet above, so faint it is
+// seen only as a shadow; week 3, after a night with something of theirs, the mark pencilled hard in the left margin of the player's own
+// pages, mirrored. Week 4 is the map's (S47HiveMarkWorld). Nothing in week 1 or at the end.
+void AddHiveMark(FLook& L, const FS47NbExtras& X)
+{
+	if (!S47HiveMark::WorldOn()) return;
+	const int32 Night = X.UneaseNight > 0 ? X.UneaseNight : X.UneaseDay;
+	const S47HiveMark::ENote Form = S47HiveMark::NoteForm(S47HiveMark::StageFor(Night));
+	if (Form != S47HiveMark::ENote::Indent && Form != S47HiveMark::ENote::Margin) return;
+	bool bAct = false;
+	for (const FS47NbScare& Sc : X.Scares)
+		if (Sc.Night <= Night && Sc.Night >= Night - 1 && (Form == S47HiveMark::ENote::Margin ? !Sc.Kind.IsEmpty() : Sc.Kind == TEXT("time"))) { bAct = true; break; }
+	const S47HiveMark::FMark Mk = S47HiveMark::ForAct(S47HiveMark::EChannel::Notebook, Night, int32(X.UneaseSeed), bAct);
+	if (!Mk.bShow) return;
+	FMark Pressed;
+	Pressed.Hour.Reset();
+	if (Form == S47HiveMark::ENote::Indent) { Pressed.bLeft = false; Pressed.Kind = 5; Pressed.DoodleAt = FVector2f(330.f, 590.f); Pressed.DoodleSize = FVector2f(170.f, 80.f); }
+	else { Pressed.bLeft = true; Pressed.Kind = 6; Pressed.DoodleAt = FVector2f(4.f, 640.f); Pressed.DoodleSize = FVector2f(58.f, 34.f); }
+	L.Marks.Add(Pressed);
+	S47HiveMark::NoteShown(S47HiveMark::EChannel::Notebook, Night);
 }
 
 FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare>& Scares)

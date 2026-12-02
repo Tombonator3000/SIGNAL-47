@@ -12,6 +12,8 @@
 #include "S47Freeform.h"
 #include "S47Glance.h"
 #include "S47Hive.h"
+#include "S47HiveMark.h"
+#include "S47ReceiverAnswer.h"
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47Rumble.h"
@@ -45,6 +47,7 @@ namespace S47DreadArrayLocal
 		bool bHeld = false;          // REVIEW-20261202 (1): the pulse itself set the key's hold
 		int32 Count = 0, Beats = 0, Night = 0;
 		FString Source;
+		S47HiveMark::FMark Mk; bool bMk = false; // HIVE-MARK2-20261203: the pulse in the Hive's mark
 	};
 	struct FLive
 	{
@@ -456,17 +459,37 @@ namespace S47DreadArrayLocal
 			X.Group = GroupOf(X.Id);
 			C.Add(X);
 		}
-		const int32 Count = FacesCount(Night, V, At, S47Dread30::Quiet());
+		int32 Count = FacesCount(Night, V, At, S47Dread30::Quiet());
+		// HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 M): as the mark, at most three nights a game: week 3 three dishes at
+		// the window and no fourth; week 4 three at the window and the fourth, the one by the parked truck, at the truck
+		bool bDishMark = false, bFourthAtTruck = false;
+		if (S47HiveMark::WorldOn())
+		{
+			const S47HiveMark::FMark DishMk = S47HiveMark::For(S47HiveMark::EChannel::Dishes, Night, F.Seed(), true, false);
+			if (DishMk.bShow)
+			{
+				const int32 Before = S47HiveMark::ShownNights(S47HiveMark::EChannel::Dishes) - (S47HiveMark::Shown(S47HiveMark::EChannel::Dishes, Night) ? 1 : 0);
+				const int32 MarkN = S47HiveMark::DishCount(DishMk.Stage, Before, bFourthAtTruck);
+				if (MarkN > 0) { bDishMark = true; bFourthAtTruck &= At == EAt::Truck; Count = bFourthAtTruck ? 4 : 3; }
+			}
+		}
 		const TArray<int32> Picked = Pick(C, FVector2D(Target.X, Target.Z), Count, uint32(F.Seed()) * 31u + uint32(Night) * 7919u + uint32(V));
 		if (Picked.IsEmpty()) return; // every free dish in view: later
+		if (bDishMark) S47HiveMark::NoteShown(S47HiveMark::EChannel::Dishes, Night);
+		// (the mark in week 4: the one nearest the truck at the truck; the three at the window)
+		int32 NearK = 0;
+		for (int32 K = 1; K < Picked.Num(); ++K)
+			if (FVector2D(W->DishX(Picked[K]) - Target.X, W->DishZ(Picked[K]) - Target.Z).SizeSquared() < FVector2D(W->DishX(Picked[NearK]) - Target.X, W->DishZ(Picked[NearK]) - Target.Z).SizeSquared()) NearK = K;
 		TArray<FString> Ids;
-		for (const int32 I : Picked)
+		for (int32 K = 0; K < Picked.Num(); ++K)
 		{
+			const int32 I = Picked[K];
+			const bool bToWindow = bFourthAtTruck && K != NearK;
 			const FS47Dish D = DishOf(W, I);
-			const FVector2D A = AimFor(D, Target);
+			const FVector2D A = AimFor(D, bToWindow ? WindowPoint() : Target);
 			W->SetDishRemoteAvailable(I, false);
 			W->SnapDish(I, A.X, A.Y);
-			FFaced Fd; Fd.Id = D.Id; Fd.Az = A.X; Fd.El = A.Y; Fd.Night = Night; Fd.At = At;
+			FFaced Fd; Fd.Id = D.Id; Fd.Az = A.X; Fd.El = A.Y; Fd.Night = Night; Fd.At = bToWindow ? EAt::Window : At;
 			G.S.Faced.Add(Fd);
 			Ids.Add(D.Id);
 		}
@@ -527,6 +550,24 @@ namespace S47DreadArrayLocal
 			P.T += Dt;
 			// REVIEW-20261202 (3): a dim something else set since (a happening's .05) is followed, and the pulse never lifts it
 			if (P.Wrote >= 0 && !FMath::IsNearlyEqual(Tr.Dim, P.Wrote)) P.Base = Tr.Dim;
+			if (P.bMk)
+			{
+				// HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 J, W4): the card's period, as the mark: three equal pulses and a
+				// fourth too early and short (week 3 first; week 4 the fourth relay is the player's own last sound), then a gap
+				const double Lamp = S47HiveMark::LampPulse(P.Mk, P.T, P.Period, 1.);
+				P.Wrote = FMath::Min(P.Base, PulseLow + (1 - PulseLow) * FMath::Clamp((Lamp - .15) / .85, 0., 1.));
+				Tr.Dim = P.Wrote;
+				S47HiveMark::BeatsInP(P.Mk, P.Period, 4.4 * P.Period, P.T - Dt - 1e-6, P.T, false, [M, &P](double, float Cents, double, bool bFourth)
+				{
+					++P.Beats;
+					FS47Sound O; O.Gain = .32f; O.Rate = .9f * S47HiveMark::RateOf(Cents);
+					if (!(bFourth && P.Mk.bOnPlayer && S47ReceiverAnswer::PlayOwn(M, O, .9f)) && M->Audio) M->Audio->Sfx(TEXT("click"), O);
+					S47Rumble::Pulse(M, .5f, bFourth ? .08f : .14f, S47Rumble::Thump);
+				});
+				if (P.T >= P.Count * P.Period) { P.Count = P.Beats; EndPulse(M, true); }
+				G.PrevStage = Stage;
+				return;
+			}
 			P.Wrote = FMath::Min(P.Base, PulseLevel(P.T, P.Period));
 			Tr.Dim = P.Wrote;
 			const int32 Beat = FMath::Min(P.Count, int32(FMath::FloorToDouble(P.T / P.Period)) + 1);
@@ -546,7 +587,8 @@ namespace S47DreadArrayLocal
 		FS47FreeformSession& F = *M->Freeform;
 		if (!F.Active() || F.InTutorial()) return;
 		const int32 Night = FS47FreeformSession::NightOf(F.Clock());
-		if (!PulseGate(true, Night, M->Omen ? M->Omen->LevelReal() : 0., HiveNear(M, F))) return;
+		const bool bHiveNear = HiveNear(M, F);
+		if (!PulseGate(true, Night, M->Omen ? M->Omen->LevelReal() : 0., bHiveNear)) return;
 		TArray<FCard> Cards;
 		int32 LastSource = -1, LastDay = -1;
 		for (const FS47FreeformSession::FJob& J : F.Jobs())
@@ -561,6 +603,13 @@ namespace S47DreadArrayLocal
 		if (!S47Dread30::Want(F, PulseBeat(), V, &bLie)) return;
 		P = FPulse();
 		P.bOn = true; P.bLie = bLie; P.Period = Period; P.Count = PulseCount(V, bLie); P.Night = Night; P.Base = Tr.Dim; P.Wrote = -1; P.Source = SourceNames[LastSource];
+		// HIVE-MARK2-20261203: the Hive's own pulse (an act of its due near) carries the mark; the lie never does
+		if (!bLie && bHiveNear && S47HiveMark::WorldOn())
+		{
+			P.Mk = S47HiveMark::For(S47HiveMark::EChannel::Dash, Night, F.Seed(), true, false);
+			P.bMk = P.Mk.bShow && P.Mk.Stage != S47HiveMark::EStage::Three;
+			if (P.bMk) S47HiveMark::NoteShown(S47HiveMark::EChannel::Dash, Night);
+		}
 		Tr.HoldKey(true); P.bHeld = true; // the key does nothing while it pulses (S47World's CabUse and CabIgnition ask PulseHolds)
 		S47Dread30::Did(PulseBeat(), V, bLie);
 		UE_LOG(LogTemp, Display, TEXT("S47: dread truck pulse: night %d, %d pulses every %.3f s (%s)%s"), Night, P.Count, Period, *P.Source, bLie ? TEXT(" (the lie)") : TEXT(""));

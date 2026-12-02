@@ -10,6 +10,7 @@
 #include "S47HoofPrints.h"
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
+#include "S47HiveMark.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
@@ -37,6 +38,11 @@ public:
  bool ArmBarn(double Clock,const FVector& Door);
  // Finds open ground beside Point, so the marks are never inside the building they name.
  void Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 G): the next Arm lays its first four marks as the Hive's mark (Mk, the
+ // caller's S47HiveMark::For; nothing when not shown): three on the arc at equal steps and the fourth too near and to the side, week 3
+ // the fourth first, 28-29 the fourth's place empty; week 4 (bOnPlayer) the fourth at Own (under the parked truck or where the player
+ // stood) when it is near. Used by that Arm only; any other Arm lies as before.
+ void MarkNext(const S47HiveMark::FMark& Mk,const FVector& Own,bool bOwn){NextMk=Mk;NextOwn=Own;bNextOwn=bOwn;bNextMk=true;}
  bool Use();
  FString Label() const;
  bool Armed() const{return ClearAt>0;}
@@ -273,6 +279,7 @@ private:
  TWeakObjectPtr<AS47Web> Scene;
  TSharedPtr<uint8> Life;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Marks,Spots;
+ S47HiveMark::FMark NextMk,CurMk; FVector NextOwn=FVector::ZeroVector,CurOwn=FVector::ZeroVector; bool bNextOwn=false,bCurOwn=false,bNextMk=false; // HIVE-MARK2-20261203
  TWeakObjectPtr<ULocalFogVolumeComponent> Haze;
  FS47Obj SpotSaro,SpotRoad;
  FString Place,Title,AreaId;

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47WebAudio.h"
+#include "S47HiveMark.h"
 
 class US47Audio;
 
@@ -97,11 +98,20 @@ public:
  static constexpr double FreeAfter=4.;
  double BedLevel(ES47AlienVoice V) const { return Beds[FMath::Clamp(int32(V),0,int32(ES47AlienVoice::Num)-1)].Level; }
  int32 Shots() const { return NShots; }
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md W9): set by the owner before Step (S47HiveMark::ForAct, the sound channel):
+ // when shown, the greys' clicks carry the motif, the pale one's breath has a double pulse (two of the three) and the tall one's inhale
+ // comes as only the three (the fourth beat is the silence after). MarkPlayed: one of them played in the last Step (for NoteShown).
+ S47HiveMark::FMark Mark;
+ bool MarkPlayed() const { return bMarkPlayed; }
 private:
  struct FBed { TSharedPtr<FS47BufferSourceNode> Src; TSharedPtr<FS47GainNode> Gain; TSharedPtr<FS47PannerNode> Pan; double Level=0,NextShot=0,GoneSince=-1; };
  FBed Beds[int32(ES47AlienVoice::Num)];
  TSharedPtr<FS47AudioContext> Context;
  TWeakObjectPtr<US47Audio> Owner;
  double NearestNow=0; int32 NShots=0; uint32 Turn=0;
- void Shot(US47Audio* A,S47AlienVoice::EClip Clip,const FVector& At,double Gain,double Rolloff);
+ bool bMarkPlayed=false;
+ // When: seconds from now; Rate: the playback rate (unset: a little random as before); Dur: only this long of it (unset: all)
+ void Shot(US47Audio* A,S47AlienVoice::EClip Clip,const FVector& At,double Gain,double Rolloff,double When=0,double Rate=-1,double Dur=-1);
+ // The motif's beats as shots of Clip at At (Period between them; Piece: seconds of the clip a beat)
+ void MarkShots(US47Audio* A,S47AlienVoice::EClip Clip,S47HiveMark::EVoice V,const FVector& At,double Gain,double Rolloff,double Period,double Piece);
 };

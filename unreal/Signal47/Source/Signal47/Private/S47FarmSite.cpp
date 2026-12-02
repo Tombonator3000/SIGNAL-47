@@ -300,10 +300,17 @@ void FS47FarmSite::Layout()
  if(!bBuilt)return;
  // Wide on open ground, as in a pasture; tighter where the open ground is a street front.
  const bool bWide=OpenGround();const double Ring=bWide?4.5:2.4,K=bWide?1.:.6;
+ const bool bHiveMk=CurMk.bShow&&S47HiveMark::WorldOn();
  for(int32 I=0;I<Marks.Num();++I)if(auto* C=Marks[I].Get())
  {
-  const double A=2*PI*I/MarkCount,X=Middle.X+FMath::Cos(A)*Ring,Z=Middle.Z+FMath::Sin(A)*Ring;
-  C->SetWorldLocation(S47Three::ToUE(FVector(X,GroundAt(X,Middle.Y,Z)+.015,Z)));C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A),0));C->SetWorldScale3D(Size(1.5*K,.02,.8*K));
+  // HIVE-MARK2-20261203 (2.4 G): the first four as the Hive's mark; week 4 the fourth at the truck or the player when near
+  double HmSteps=I,HmRadK=1.;bool bHmGap=false;
+  const bool bHmShaped=bHiveMk&&S47HiveMark::GroundSlot(CurMk.Stage,I,MarkCount,HmSteps,HmRadK,bHmGap);
+  const double A=2*PI*HmSteps/MarkCount;
+  double X=Middle.X+FMath::Cos(A)*Ring*HmRadK,Z=Middle.Z+FMath::Sin(A)*Ring*HmRadK;
+  if(bHmShaped&&I==3&&CurMk.bOnPlayer&&bCurOwn&&FVector2D(CurOwn.X-Middle.X,CurOwn.Z-Middle.Z).Size()<60.){X=CurOwn.X;Z=CurOwn.Z;}
+  C->SetWorldLocation(S47Three::ToUE(FVector(X,GroundAt(X,Middle.Y,Z)+.015,Z)));C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A),0));
+  C->SetWorldScale3D(bHmGap?FVector(.001):Size(1.5*K,.02,.8*K)); // (the gap: the fourth's place with nothing in it)
  }
  for(const auto& S:Spots)if(auto* C=S.Get())
  {
@@ -429,6 +436,8 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
 void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
 {
  bSiteForced=false; // NEAR-CONTACT-20261117: a new arming is not the forced one (F10 and the tests force after arming)
+ // HIVE-MARK2-20261203: the mark asked for by the caller just before (MarkNext), this arming's only
+ CurMk=bNextMk?NextMk:S47HiveMark::FMark();CurOwn=NextOwn;bCurOwn=bNextMk&&bNextOwn;bNextMk=bNextOwn=false;
  PlanNow=FPlan();PlanEnd=0;bPlanBegan=bPlanHigh=false;PlanHighFor=0; // SCEN-ARROYO-20261121: a plan is for the marks it was made at
  // Gone by the next noon: time for the second look by daylight that the note asks for.
  static constexpr double Day=86400,Morning=12*3600;

@@ -167,6 +167,27 @@ namespace S47ReceiverAnswerLocal
 
 bool S47ReceiverAnswer::On() { return S47ReceiverAnswerLocal::CvRx.GetValueOnGameThread() != 0; }
 
+bool S47ReceiverAnswer::PlayOwn(US47Main* M, const FS47Sound& Where, float Gain)
+{
+	using namespace S47ReceiverAnswerLocal;
+	US47Audio* A = M ? M->Audio.Get() : nullptr;
+	FState& St = S();
+	if (!IsValid(A) || !A->Ctx.IsValid() || !St.bListening || St.Ring.IsEmpty() || !(Gain > 0.f)) return false;
+	const double Now = A->Ctx->CurrentTime();
+	const FHeard* Last = nullptr;
+	for (int32 I = St.Ring.Num() - 1; I >= 0; --I) if (Now - St.Ring[I].T >= MinOwnAge) { Last = &St.Ring[I]; break; }
+	if (!Last) return false;
+	FS47Sound O = Last->O;
+	O.Gain = FMath::Clamp(O.Gain * Gain, 0.f, 1.f); O.When = Where.When; O.At = Where.At; O.Dest = Where.Dest; O.DestNode = Where.DestNode;
+	if (Where.Lp > 0) O.Lp = O.Lp > 0 ? FMath::Min(O.Lp, Where.Lp) : Where.Lp;
+	O.Rate *= Where.Rate; O.bLoop = false;
+	const FString Name = Last->Name;
+	St.bReplaying = true;
+	const bool bPlayed = A->Sfx(Name, O).IsValid();
+	St.bReplaying = false;
+	return bPlayed;
+}
+
 // ---------- pure ----------
 
 void S47ReceiverAnswer::Keep(TArray<FHeard>& Ring, const FHeard& H, double Now)

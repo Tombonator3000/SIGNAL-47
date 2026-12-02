@@ -9,6 +9,7 @@ namespace S47HiveMarkLocal
  using S47HiveMark::EChannel;
  TAutoConsoleVariable<int32> MkCvOn(TEXT("s47.hive.Mark"),1,TEXT("HIVE-MARK-20261203 (Tom 2 Dec 23:13: the Hive's lure on TUNE needs a graphic identity that does not belong; TOTAL-PAKKE.md 2): 1 the Hive's one mark (three equal beats and a fourth too early, off the line) is drawn and keyed in its channels by the week: the TUNE zoom's sidebands, the waterfall, the TUNED figure, the OPS log's foreign line, the craft's lamps. Never explained, never paid, never 47, within a budget a night. 0: no channel draws it, everything as before."));
  TAutoConsoleVariable<int32> MkCvOnly(TEXT("s47.hive.MarkOnly"),-1,TEXT("HIVE-MARK-20261203 (dev, pictures for Tom): a channel number (0 the TUNE zoom, 1 the waterfall, 2 the TUNED figure, 3 the OPS line, 7 the lamps) is drawn every night on the Hive's acts past the budget, the others not at all. -1: off."));
+ TAutoConsoleVariable<int32> MkCvWorld(TEXT("s47.hive.MarkWorld"),1,TEXT("HIVE-MARK2-20261203 (TOTAL-PAKKE.md 2.4 F-M, W4, W9; with s47.hive.Mark): 1 the mark out in the world by the week: the landing marks laid as it (week 4 the fourth under the truck or the player), the lights' formation and the pacer's fourth light, the dog wave's barks (week 4 the nearest whimpers), the extra frame's edge number nnA, the notebook (an indent, the margin, the map), the phone's ring, the dash's pulse, the fourth dish, the creatures' clicks, double pulse and inhale, the player's own sound as the fourth beat in week 4, and night 30's held line. Within the mark's budget, never explained. 0: those as before."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -171,17 +172,23 @@ int32 S47HiveMark::BeatAt(const FMark& Mk,double T)
 }
 void S47HiveMark::BeatsIn(const FMark& Mk,double From,double To,TFunctionRef<void(double,float,double,bool)> Out)
 {
- if(!Mk.bShow||Mk.Stage==EStage::Three||!FMath::IsFinite(From)||!FMath::IsFinite(To)||!(To>From)||To<0||To-From>3600.)return;
+ BeatsInP(Mk,BeatS,CycleS,From,To,false,Out);
+}
+void S47HiveMark::BeatsInP(const FMark& Mk,double Period,double Cycle,double From,double To,bool bThree,TFunctionRef<void(double,float,double,bool)> Out)
+{
+ if(!Mk.bShow||(Mk.Stage==EStage::Three&&!bThree)||!FMath::IsFinite(From)||!FMath::IsFinite(To)||!(To>From)||To<0||To-From>3600.)return;
+ if(!FMath::IsFinite(Period)||!(Period>.01)||!FMath::IsFinite(Cycle)||Cycle<4.*Period)return;
  double At[4];float Cents[4],Len[4];int32 N=0;
- Beats(Mk.Stage,BeatS,At,Cents,Len,N);
+ Beats(Mk.Stage,Period,At,Cents,Len,N);
  const int32 Fourth=FourthOf(Mk.Stage);
- const int64 C0=int64(FMath::FloorToDouble(FMath::Max(0.,From)/CycleS)),C1=int64(FMath::FloorToDouble(To/CycleS));
+ const int64 C0=int64(FMath::FloorToDouble(FMath::Max(0.,From)/Cycle)),C1=int64(FMath::FloorToDouble(To/Cycle));
  for(int64 C=C0;C<=C1;++C)for(int32 I=0;I<N;++I)
  {
-  const double T=double(C)*CycleS+At[I];
-  if(T>From&&T<=To)Out(T,Cents[I],.5*BeatS*double(Len[I]),I==Fourth);
+  const double T=double(C)*Cycle+At[I];
+  if(T>From&&T<=To)Out(T,Cents[I],.5*Period*double(Len[I]),I==Fourth);
  }
 }
+float S47HiveMark::RateOf(float Cents){return FMath::IsFinite(Cents)?FMath::Pow(2.f,FMath::Clamp(Cents,-2400.f,2400.f)/1200.f):1.f;}
 double S47HiveMark::LampPulse(const FMark& Mk,double T,double Period,double Fallback)
 {
  if(!Mk.bShow||Mk.Stage==EStage::Three||!FMath::IsFinite(T)||!(Period>.05))return Fallback;
@@ -224,10 +231,110 @@ void S47HiveMark::NoteNoticed(EChannel C,int32 Night)
 }
 void S47HiveMark::ResetSession(){using namespace S47HiveMarkLocal;NoticedNight=SaidNight=0;NoticedTonight=SaidTonight=0;++SessionN;}
 uint32 S47HiveMark::Session(){return S47HiveMarkLocal::SessionN;}
+int32 S47HiveMark::ShownNights(EChannel C)
+{
+ if(int32(C)>=int32(EChannel::Count))return 0;
+ int32 N=0;const S47HiveAuthor::FBook& B=S47HiveAuthor::Live();
+ for(int32 I=1;I<S47HiveAuthor::MarkNights;++I)N+=(B.MarkShown[I]&(1u<<int32(C)))?1:0;
+ return N;
+}
 int32 S47HiveMark::Noticed(EChannel C)
 {
  return int32(C)<S47HiveAuthor::MarkChannels?int32(S47HiveAuthor::Live().MarkNoticed[int32(C)]):0;
 }
+
+// ---------------------------------------------------------------- HIVE-MARK2-20261203: the channels out in the world
+bool S47HiveMark::WorldOn(){return On()&&S47HiveMarkLocal::MkCvWorld.GetValueOnAnyThread()!=0;}
+S47HiveMark::FMark S47HiveMark::ForAct(EChannel C,int32 Night,int32 Seed,bool bHiveAct)
+{
+ return For(C,Night,Seed,bHiveAct,StageFor(Night)==EStage::Fourth);
+}
+bool S47HiveMark::GroundSlot(EStage S,int32 Index,int32 Count,double& OutSteps,double& OutRadiusK,bool& bOutGap)
+{
+ OutSteps=double(Index);OutRadiusK=1.;bOutGap=false;
+ if(Index<0||Index>3||Count<5||S==EStage::Three)return false;
+ FVector2D P[4];int32 N=0;
+ Points(S==EStage::Missing?EStage::Fourth:S,P,N);
+ OutSteps=P[Index].X;OutRadiusK=1.+.6*P[Index].Y; // (-.5 below the line: .7 of the ring, inside it)
+ if(S==EStage::Missing&&Index==3){bOutGap=true;OutRadiusK=1.;}
+ return true;
+}
+bool S47HiveMark::FormationSlot(EStage S,int32 Light,FVector2D& Out,bool& bOutGap)
+{
+ bOutGap=false;Out=FVector2D::ZeroVector;
+ if(Light<0||Light>3)return false;
+ FVector2D P[4];int32 N=0;
+ Points(S==EStage::Missing?EStage::Fourth:S,P,N);
+ if(S==EStage::Three&&Light==3)return false;
+ if(S==EStage::Missing&&Light==3)bOutGap=true;
+ // centred on the three (the fourth on beyond them, forward, and down)
+ const double Mid=S==EStage::FourthFirst?.5:1.;
+ Out=FVector2D(P[Light].X-Mid,P[Light].Y);
+ return true;
+}
+double S47HiveMark::FormationLead(EStage S){return S==EStage::FourthFirst?4.:0.;}
+void S47HiveMark::DogBarks(EStage S,double Period,FBark (&Out)[4],int32& OutN)
+{
+ double T[4];float Cents[4],Len[4];int32 N=0;
+ Beats(S,Period,T,Cents,Len,N);
+ const int32 Fourth=FourthOf(S);
+ for(int32 I=0;I<4;++I)Out[I]=FBark();
+ for(int32 I=0;I<N;++I){Out[I].T=T[I];Out[I].Cents=Cents[I];Out[I].bOff=I==Fourth;Out[I].bWhimper=I==Fourth&&S==EStage::FourthIsYou;}
+ OutN=N;
+}
+bool S47HiveMark::FrameMarked(EStage S){return S==EStage::FourthFirst||S==EStage::FourthIsYou;}
+void S47HiveMark::EdgeNumber(TArray<FColor>& Px,int32 W,int32 H,const FString& Text)
+{
+ // a 3 x 5 face, row by row (top first), bit 2 the left column: the edge numbers printed on the film's rebate
+ static const uint8 Digits[10][5]={{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,3,1,7},{5,5,7,1,1},{7,4,7,1,7},{7,4,7,5,7},{7,1,1,2,2},{7,5,7,5,7},{7,5,7,1,7}};
+ static const uint8 LetterA[5]={2,5,7,5,5};
+ if(W<16||H<16||Px.Num()<W*H||Text.IsEmpty())return;
+ const int32 Cell=FMath::Max(1,H/110); // a pixel of the face
+ const int32 Y0=H-3-5*Cell;
+ int32 X0=W/2-int32(Text.Len())*2*Cell;
+ const FColor Ink(232,140,40,255); // the film's own orange
+ for(const TCHAR Ch:Text)
+ {
+  const uint8* G=Ch>='0'&&Ch<='9'?Digits[Ch-'0']:(Ch=='A'?LetterA:nullptr);
+  if(G)for(int32 R=0;R<5;++R)for(int32 Cx=0;Cx<3;++Cx)if(G[R]&(4>>Cx))
+   for(int32 Dy=0;Dy<Cell;++Dy)for(int32 Dx=0;Dx<Cell;++Dx)
+   {
+    const int32 X=X0+Cx*Cell+Dx,Y=Y0+R*Cell+Dy;
+    if(X<0||X>=W||Y<0||Y>=H)continue;
+    FColor& P=Px[Y*W+X];
+    // printed through the base: mostly the orange, a little of the frame under it
+    P=FColor(uint8((Ink.R*3+P.R)/4),uint8((Ink.G*3+P.G)/4),uint8((Ink.B*3+P.B)/4),255);
+   }
+  X0+=4*Cell;
+ }
+}
+S47HiveMark::ENote S47HiveMark::NoteForm(EStage S)
+{
+ switch(S){case EStage::Fourth:return ENote::Indent;case EStage::FourthFirst:return ENote::Margin;case EStage::FourthIsYou:return ENote::Map;default:return ENote::None;}
+}
+int32 S47HiveMark::DishCount(EStage S,int32 Before,bool& bOutFourthAtTruck)
+{
+ bOutFourthAtTruck=false;
+ if(Before>=DishMost)return 0;
+ if(S==EStage::FourthFirst)return 3;
+ if(S==EStage::FourthIsYou){bOutFourthAtTruck=true;return 4;}
+ return 0;
+}
+void S47HiveMark::VoiceBeats(EStage S,EVoice V,double Period,double (&OutT)[4],float (&OutCents)[4],float (&OutLen)[4],int32& OutN)
+{
+ const double P=FMath::IsFinite(Period)&&Period>0?Period:1.;
+ switch(V)
+ {
+ case EVoice::Clicks:Beats(S,P,OutT,OutCents,OutLen,OutN);return;
+ case EVoice::Double:
+  // two of the three: equal, never the fourth
+  Beats(EStage::Three,P,OutT,OutCents,OutLen,OutN);OutN=2;return;
+ default:
+  // only the three; the fourth is the silence after
+  Beats(EStage::Three,P,OutT,OutCents,OutLen,OutN);return;
+ }
+}
+FString S47HiveMark::HeldLine(){return FString(TEXT("HELD OVER ARRAY 47 SEC  -0 LY  "))+Text(EStage::Complete);}
 
 // ---------------------------------------------------------------- self test (pure)
 bool S47HiveMark::SelfTest(TArray<FString>& Lines)
@@ -319,6 +426,67 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   bClock&=Onsets==16&&Fourths==4&&BeatAt(Off,.01)<0&&BeatAt(Three,.01)<0&&LampPulse(Off,1.,.5,.42)==.42&&LampPulse(Mk,0.,.5,.42)>.9;
   FMark Gap=Mk;Gap.Stage=EStage::Missing;int32 GapN=0;BeatsIn(Gap,0.,CycleS,[&GapN](double,float,double,bool){++GapN;});
   Check(bClock&&GapN==3,TEXT("on the monitor's clock: three beats and the fourth a cycle, the key and the onsets agree; the end has three and nothing where the fourth was; off or week 1 nothing; the lamps' pulse falls back"));
+ }
+ // 7. HIVE-MARK2-20261203: the channels out in the world, each by the week
+ {
+  // G. the ground: week 1 as before; week 2 three on the arc and the fourth .62 on and inside; week 3 the fourth first; the end a gap
+  double St=0,Rk=0;bool bGap=false;bool bGround=!GroundSlot(EStage::Three,0,9,St,Rk,bGap)&&!GroundSlot(EStage::Fourth,4,9,St,Rk,bGap)&&!GroundSlot(EStage::Fourth,0,4,St,Rk,bGap);
+  for(int32 I=0;I<3;++I){bGround&=GroundSlot(EStage::Fourth,I,9,St,Rk,bGap)&&St==double(I)&&Rk==1.&&!bGap;}
+  bGround&=GroundSlot(EStage::Fourth,3,9,St,Rk,bGap)&&FMath::IsNearlyEqual(St,2.62)&&FMath::IsNearlyEqual(Rk,.7)&&!bGap;
+  bGround&=GroundSlot(EStage::FourthFirst,0,9,St,Rk,bGap)&&St<0&&Rk<1.&&GroundSlot(EStage::FourthFirst,3,9,St,Rk,bGap)&&St==2.&&Rk==1.;
+  bGround&=GroundSlot(EStage::Missing,3,9,St,Rk,bGap)&&bGap&&GroundSlot(EStage::Missing,2,9,St,Rk,bGap)&&!bGap;
+  Check(bGround,TEXT("the ground: week 1 the marks as before; week 2 three on the arc and the fourth .62 of a step on and inside the ring; week 3 the fourth first; 28-29 three and the fourth's place empty"));
+  // H. the lights: three in a line in week 1 (no fourth), the fourth forward and down in week 2, first (and leading) in week 3, a gap at the end
+  FVector2D O;bool bLights=FormationSlot(EStage::Three,0,O,bGap)&&FormationSlot(EStage::Three,2,O,bGap)&&O.Y==0&&!FormationSlot(EStage::Three,3,O,bGap);
+  bLights&=FormationSlot(EStage::Fourth,3,O,bGap)&&O.X>1.&&O.Y<0&&!bGap&&FormationLead(EStage::Fourth)==0.;
+  bLights&=FormationSlot(EStage::FourthFirst,0,O,bGap)&&O.X<-1.&&O.Y<0&&FormationLead(EStage::FourthFirst)>0.;
+  bLights&=FormationSlot(EStage::Missing,3,O,bGap)&&bGap&&FormationSlot(EStage::FourthIsYou,3,O,bGap)&&!bGap;
+  Check(bLights,TEXT("the lights: three and three in week 1; week 2 the fourth drops forward and down; week 3 it comes first and the three join it; 28-29 a hole in the row"));
+  // I. the dogs: three barks then still; the fourth too early and off the line; first in week 3; week 4 the fourth whimpers
+  FBark Bk[4];int32 N=0;
+  DogBarks(EStage::Three,1.,Bk,N);bool bDogs=N==3&&!Bk[0].bOff&&!Bk[2].bOff&&!Bk[2].bWhimper;
+  DogBarks(EStage::Fourth,1.,Bk,N);bDogs&=N==4&&Bk[3].bOff&&!Bk[3].bWhimper&&FMath::IsNearlyEqual(Bk[3].T-Bk[2].T,.62)&&Bk[3].Cents<0;
+  DogBarks(EStage::FourthFirst,1.,Bk,N);bDogs&=N==4&&Bk[0].bOff&&Bk[0].T==0.&&!Bk[1].bOff;
+  DogBarks(EStage::FourthIsYou,1.,Bk,N);bDogs&=N==4&&Bk[3].bWhimper&&!Bk[0].bWhimper;
+  DogBarks(EStage::Missing,1.,Bk,N);bDogs&=N==3;
+  Check(bDogs,TEXT("the dogs: three yards and then nothing; week 2 a fourth too early from a yard off the line; week 3 the fourth first; week 4 the fourth, the nearest, whimpers and lies down; 28-29 three"));
+  // K. the frame: nnA in weeks 3 and 4 only, burned at the print's foot
+  TArray<FColor> Px;Px.Init(FColor(20,20,20,255),160*100);
+  EdgeNumber(Px,160,100,FilmFrame(12));
+  int32 Lit=0,Top=0;for(int32 I=0;I<Px.Num();++I)if(Px[I].R>120){++Lit;if(I/160<80)++Top;}
+  Check(!FrameMarked(EStage::Three)&&!FrameMarked(EStage::Fourth)&&FrameMarked(EStage::FourthFirst)&&FrameMarked(EStage::FourthIsYou)&&!FrameMarked(EStage::Missing)&&Lit>20&&Top==0&&FilmFrame(47)!=TEXT("47A"),
+   FString::Printf(TEXT("the extra frame: its edge number nnA in weeks 3 and 4, small at the foot of the print (%d pixels), never 47A"),Lit));
+  // F. the notebook: nothing in week 1, an indent, the margin, the map, nothing at the end
+  Check(NoteForm(EStage::Three)==ENote::None&&NoteForm(EStage::Fourth)==ENote::Indent&&NoteForm(EStage::FourthFirst)==ENote::Margin&&NoteForm(EStage::FourthIsYou)==ENote::Map&&NoteForm(EStage::Missing)==ENote::None,
+   TEXT("the notebook: week 1 nothing, week 2 an indent, week 3 the margin of the player's own report, week 4 the map; 28-29 nothing"));
+  // phone and dash: the ring's cadence and the pulse on the same motif (week 1 the three when asked for, the fourth short and low)
+  FMark Ring;Ring.Stage=EStage::FourthFirst;Ring.bShow=true;int32 Rings=0,Shorts=0;bool bFirst=false;
+  BeatsInP(Ring,RingP,RingCycle,-1e-3,RingCycle-1e-3,false,[&](double At,float Cents,double Len,bool bFourth){if(Rings++==0)bFirst=bFourth&&At==0.;Shorts+=(bFourth&&Cents<0.f&&Len<.5*RingP)?1:0;});
+  FMark Ring1=Ring;Ring1.Stage=EStage::Three;int32 Ring1N=0,Ring0N=0;
+  BeatsInP(Ring1,RingP,RingCycle,-1e-3,RingCycle-1e-3,true,[&Ring1N](double,float,double,bool){++Ring1N;});
+  BeatsInP(Ring1,RingP,RingCycle,-1e-3,RingCycle-1e-3,false,[&Ring0N](double,float,double,bool){++Ring0N;});
+  FMark Dash;Dash.Stage=EStage::Fourth;Dash.bShow=true;
+  const bool bDash=LampPulse(Dash,0.,.5,.3)>.9&&LampPulse(Dash,1.2,.5,.3)<.5&&LampPulse(Dash,1.32,.5,.3)>.9;
+  Check(Rings==4&&bFirst&&Shorts==1&&Ring1N==3&&Ring0N==0&&bDash&&FMath::IsNearlyEqual(RateOf(-50.f),.9715f,1e-3f),
+   TEXT("the phone: week 3 a short low ring first and then three; week 1 only the three when the channel asks for it; the dash pulses on the same motif"));
+  // M. the dishes: none before week 3; three at the window and no fourth; week 4 four, the fourth at the truck; three nights a game
+  bool bAtTruck=false;
+  bool bDish=DishCount(EStage::Three,0,bAtTruck)==0&&DishCount(EStage::Fourth,0,bAtTruck)==0&&DishCount(EStage::FourthFirst,0,bAtTruck)==3&&!bAtTruck;
+  bDish&=DishCount(EStage::FourthIsYou,2,bAtTruck)==4&&bAtTruck&&DishCount(EStage::FourthIsYou,3,bAtTruck)==0&&DishCount(EStage::Missing,0,bAtTruck)==0;
+  Check(bDish,TEXT("the dishes: week 3 three at the window and no fourth; week 4 the fourth, by the truck, at the truck; never past three nights a game; none at the end"));
+  // W9. the voices: the greys' clicks the motif, the pale one's two of the three, the tall one's only the three
+  double Vt[4];float Vc[4],Vl[4];int32 Vn=0;
+  VoiceBeats(EStage::Fourth,EVoice::Clicks,1.,Vt,Vc,Vl,Vn);bool bVoice=Vn==4&&Vc[3]<0;
+  VoiceBeats(EStage::FourthFirst,EVoice::Clicks,1.,Vt,Vc,Vl,Vn);bVoice&=Vn==4&&Vc[0]<0;
+  for(const EStage Sg:{EStage::Fourth,EStage::FourthFirst,EStage::FourthIsYou})
+  {
+   VoiceBeats(Sg,EVoice::Double,1.,Vt,Vc,Vl,Vn);bVoice&=Vn==2&&Vc[0]==0.f&&Vc[1]==0.f&&FMath::IsNearlyEqual(Vt[1]-Vt[0],1.);
+   VoiceBeats(Sg,EVoice::Inhale,1.,Vt,Vc,Vl,Vn);bVoice&=Vn==3&&Vc[2]==0.f;
+  }
+  Check(bVoice,TEXT("the voices: the greys' clicks are the mark; the pale one's double pulse two of the three; the tall one's inhale only the three, the fourth the silence after"));
+  // the world switch: ForWith gives nothing with the mark off, so no world channel draws; night 30's line the only 47
+  Check(HeldLine().Contains(TEXT("47"))&&HeldLine().EndsWith(TEXT(".  .  . ."))&&HeldLine().Contains(TEXT("-0 LY"))&&!HeldLine().Contains(TEXT("RX"))&&!ForWith(false,-1,EChannel::Ground,23,7,true,false,0,0).bShow,
+   TEXT("night 30's line: HELD OVER ARRAY 47 SEC, no sender, -0 LY, all four; with the switch off no channel shows"));
  }
  return bOk;
 }

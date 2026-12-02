@@ -6,6 +6,7 @@
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47Image.h"
+#include "S47HiveMark.h"
 #include "S47IndoorDread.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -252,6 +253,23 @@ void FS47TakenGlimpse::Taken()
  UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: taken glimpse: %s owed (night %d, camera %s)"),Way==EWay::Film?TEXT("a frame on the next film"):TEXT("the next sleep"),OwedNight,bCamera?TEXT("had"):TEXT("not had"));
 }
 
+namespace S47TakenGlimpseMark2
+{
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 K): the frame nobody exposed carries an edge number of its own between
+ // two of the player's, "nnA" (nn: the player's own frames on the strip up to it), in weeks 3 and 4; nothing says so
+ void Edge(US47Main* M,TArray<FColor>& Px,int32 W,int32 H,double Clock,const TArray<FS47AlbumShot>& Shots,int32 After)
+ {
+  if(!M||!M->Freeform||!S47HiveMark::WorldOn())return;
+  const int32 MkNight=FS47FreeformSession::NightOf(Clock);
+  const S47HiveMark::FMark Mk=S47HiveMark::ForAct(S47HiveMark::EChannel::Photo,MkNight,M->Freeform->Seed(),true);
+  if(!Mk.bShow||!S47HiveMark::FrameMarked(Mk.Stage))return;
+  int32 Own=0;
+  for(int32 I=0;I<=After&&I<Shots.Num();++I)Own+=Shots[I].bExtraFrame?0:1;
+  S47HiveMark::EdgeNumber(Px,W,H,S47HiveMark::FilmFrame(FMath::Max(1,Own)));
+  S47HiveMark::NoteShown(S47HiveMark::EChannel::Photo,MkNight);
+ }
+}
+
 bool FS47TakenGlimpse::PutFrame(int32 After,const FString& Text,const FString& Where,double Clock,const TArray<FColor>& Px)
 {
  TArray<FS47AlbumShot>& Shots=M->Night->Album->Data.Shots;
@@ -286,6 +304,7 @@ bool FS47TakenGlimpse::Tank(const FString& DevelopedId,FString& OutLine)
   TArray<FColor> Px;Picture(Seed,PrintW,PrintH,Px);
   const FDateTime Date=M->Freeform->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(FrameClock/86400.),0.,36500.));
   US47FieldCamera::DataBack(Px,PrintW,PrintH,US47FieldCamera::DataBackText(Date));
+  S47TakenGlimpseMark2::Edge(M,Px,PrintW,PrintH,FrameClock,Shots,At);
   PutFrame(At,Caption(),Place,FrameClock,Px);++At;
   Way=EWay::None;OwedNight=0;++Given;
   UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: taken glimpse: frame %s put on the strip after %s (dated %s)"),*Frames.Last(),*DevelopedId,*US47FieldCamera::DataBackText(Date));
@@ -305,6 +324,7 @@ bool FS47TakenGlimpse::Tank(const FString& DevelopedId,FString& OutLine)
    US47FieldCamera::DataBack(Px,PrintW,PrintH,US47FieldCamera::DataBackText(Date));
   }
   const bool bQuiet=S47Dread30::Quiet();
+  S47TakenGlimpseMark2::Edge(M,Px,PrintW,PrintH,ChairClock,Shots,At);
   PutFrame(At,bQuiet?FString(Caption()):ChairCaption(ChairClock),bQuiet?FString::Printf(TEXT("DAY %d / SARO"),FS47FreeformSession::NightOf(ChairClock)):FString::Printf(TEXT("DAY %d / SARO, OUTSIDE THE NORTH WINDOW"),FS47FreeformSession::NightOf(ChairClock)),ChairClock,Px);
   UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair, frame %s put on the strip after %s (dated %s, %s)"),*Frames.Last(),*DevelopedId,*US47FieldCamera::DataBackText(Date),bReal?TEXT("taken through the window"):TEXT("drawn"));
   ChairClock=0;ChairSeed=0;ChairUrl.Empty();

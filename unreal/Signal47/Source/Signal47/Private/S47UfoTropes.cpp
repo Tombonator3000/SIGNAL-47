@@ -16,6 +16,8 @@
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Hive.h"
+#include "S47HiveMark.h"
+#include "S47HiveMarkWorld.h"
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
@@ -90,9 +92,10 @@ namespace S47UfoTropesLocal
  struct FPacer
  {
   bool bOn=false,bNear=false,bDrop=false,bLured=false;double Age=0,Len=100,DropAge=0,Stopped=0,LastNoteAt=0;int32 N=2,Side=1,Seed=0;
-  FVector Lights[3];FVector Vel=FVector::ZeroVector,LastAt=FVector::ZeroVector,Fwd=FVector(0,0,-1);bool bHaveLast=false;
+  FVector Lights[4];FVector Vel=FVector::ZeroVector,LastAt=FVector::ZeroVector,Fwd=FVector(0,0,-1);bool bHaveLast=false;
   TSharedPtr<FS47StrangeLights> Rig;bool bRig=false;TSharedPtr<FS47StrangeSound> Hum;
   double EndDeg=0,PostIn=0;FString Area;
+  S47HiveMark::FMark Mk;bool bMk=false; // HIVE-MARK2-20261203 (2.4 H): the fourth light, by the week
  };
  struct FRadio{bool bOn=false,bKeyed=false;double Age=0,StopKHz=900;ES47HivePattern Pattern=ES47HivePattern::Lure;double Period=1;int32 LastStep=-1;};
  struct FShadow
@@ -468,8 +471,8 @@ namespace S47UfoTropesLocal
   if(!P.Rig.IsValid())P.Rig=MakeShared<FS47StrangeLights>();
   if(!P.bRig)
   {
-   static S47StrangeLook::FTune Own=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=3;T.ShadowBudget=0;T.ReactM=0;return T;}();
-   P.bRig=P.Rig->Build(M->Web.Get(),3,ES47StrangeKind::Low,TEXT("S47LurePacer"),&Own);
+   static S47StrangeLook::FTune Own=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=4;T.ShadowBudget=0;T.ReactM=0;return T;}();
+   P.bRig=P.Rig->Build(M->Web.Get(),4,ES47StrangeKind::Low,TEXT("S47LurePacer"),&Own); // (HIVE-MARK2: room for the fourth)
    if(!P.bRig)return false;
   }
   if(!P.Hum.IsValid())P.Hum=MakeShared<FS47StrangeSound>(ES47StrangeKind::Low,false,true);
@@ -479,7 +482,19 @@ namespace S47UfoTropesLocal
   P.Side=Roll(G.Seed,G.Night,0x53494445u)<.5f?-1:1;
   const FVector At=Tr->Position;
   const double D=PacerDistance(P.bNear,Roll(G.Seed,G.Night,0x44495354u));
-  for(int32 I=0;I<3;++I)P.Lights[I]=At+FVector(P.Side*D,PacerHeight(P.bNear),20.*I);
+  for(int32 I=0;I<4;++I)P.Lights[I]=At+FVector(P.Side*D,PacerHeight(P.bNear),20.*I);
+  // HIVE-MARK2-20261203 (s47.hive.MarkWorld, 2.4 H): the Hive's pacer by the week: week 2 (a lure) three beside the truck and the fourth
+  // waiting at the lure place; week 3 the fourth comes first and the three join it; week 4 the fourth stands over the truck; 28-29 three
+  P.bMk=false;P.Mk=S47HiveMark::FMark();
+  if(S47HiveMark::WorldOn()&&(L.bAct||HiveSaid(EKind::Pacer,G.Night)==1))
+  {
+   P.Mk=S47HiveMark::For(S47HiveMark::EChannel::Lights,G.Night,G.Seed,true,G.bLure);
+   if(P.Mk.bShow&&P.Mk.Stage!=S47HiveMark::EStage::Three)
+   {
+    P.bMk=true;P.N=3;
+    if(P.Mk.Stage!=S47HiveMark::EStage::Missing)S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights,G.Night);
+   }
+  }
   UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: pacer, night %d, %d lights, %s, %s, %.0f s"),G.Night,P.N,P.bNear?TEXT("near"):TEXT("far"),P.bLured?TEXT("leading to the lure"):TEXT("no place to lead to"),P.Len);
   return true;
  }
@@ -537,6 +552,23 @@ namespace S47UfoTropesLocal
    Show*=FMath::Clamp(1.-(P.DropAge-3.)/2.,0.,1.);
    if(P.DropAge>5.5){double Rx=0,Rz=0;if(RoadOfThree(Area,P.Lights[0],Rx,Rz)&&M->Freeform){double Mx=0,Mz=0,H=0;FString Ar;bool bD=false;if(S47FieldMap::Me(M,Mx,Mz,H,Ar,bD))P.EndDeg=FS47Places::AzimuthOf(Mx,Mz,Rx,Rz);}EndPacer(M,true);return;}
   }
+  // HIVE-MARK2-20261203: the fourth light (index 3) and when the three come (week 3: behind the fourth)
+  using S47HiveMark::EStage;
+  const bool bFourth=P.bMk&&P.Mk.Stage!=EStage::Missing;
+  const double Lead=P.bMk?S47HiveMark::FormationLead(P.Mk.Stage):0.;
+  if(bFourth)
+  {
+   FVector2D Off;bool bHole=false;
+   S47HiveMark::FormationSlot(P.Mk.Stage,3,Off,bHole);
+   FVector Goal4=At+Dir*D-P.Fwd*(16.*(1.-Off.X))+Right*(Side*6.);
+   Goal4.Y=At.Y+PacerHeight(P.bNear)+16.*Off.Y+3.*FMath::Sin(P.Age*.9);
+   if(P.Mk.Stage==EStage::FourthFirst){FVector2D F0;S47HiveMark::FormationSlot(EStage::FourthFirst,0,F0,bHole);Goal4=At+Dir*D+P.Fwd*(16.*(-F0.X))+Right*(Side*6.);Goal4.Y=At.Y+PacerHeight(P.bNear)+16.*F0.Y;}
+   else if(P.Mk.bOnPlayer)Goal4=At+FVector(0,PacerHeight(true)*.75,0); // over the truck
+   else if(bLure&&P.Mk.Stage==EStage::Fourth)Goal4=Lure+FVector(0,PacerHeight(true)*.5,0); // waiting at the lure place, low
+   if(bLure&&P.Mk.Stage==EStage::Fourth)P.Lights[3]=Goal4; // (it waits there: it does not fly to it)
+   else if(P.bDrop)P.Lights[3]+=FVector(0,-14.*Dt*FMath::Min(1.,P.DropAge),0);
+   else{P.Lights[3]+=P.Vel*Dt;P.Lights[3]=FMath::Lerp(P.Lights[3],Goal4,FMath::Min(1.,Dt/(P.Mk.bOnPlayer?1.2:2.2)));}
+  }
   for(int32 I=0;I<P.N;++I)
   {
    FVector Goal=At+Dir*D-P.Fwd*(16.*I)+Right*(Side*6.*I);
@@ -555,10 +587,18 @@ namespace S47UfoTropesLocal
   if(P.bRig&&P.Rig.IsValid())
   {
    TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
-   for(int32 I=0;I<3;++I)
+   for(int32 I=0;I<4;++I)
    {
     FS47StrangeLights::FSlot Sl;Sl.Seed=P.Seed+I*17;
-    if(I<P.N){Sl.At=P.Lights[I];Sl.Show=Show;Sl.Size=P.bNear?1.1:2.6;Sl.Role=0;}
+    if(I<P.N){Sl.At=P.Lights[I];Sl.Show=Show*FMath::Clamp((P.Age-Lead)/4.,0.,1.);Sl.Size=P.bNear?1.1:2.6;Sl.Role=0;}
+    else if(I==3&&bFourth)
+    {
+     // the fourth: first in week 3 (no lead of its own), a little smaller; at the lure place it stays when the three drop
+     const bool bStays=P.Mk.Stage==EStage::Fourth&&bLure;
+     double Show4=FMath::Clamp(P.Age/4.,0.,1.);
+     if(P.bDrop&&!bStays)Show4*=FMath::Clamp(1.-(P.DropAge-3.)/2.,0.,1.);
+     Sl.At=P.Lights[3];Sl.Show=Show4;Sl.Size=(P.bNear?1.1:2.6)*.8;Sl.Role=0;
+    }
     Slots.Add(Sl);Ats.Add(Sl.At);Shows.Add(Sl.Show);
    }
    const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
@@ -627,7 +667,37 @@ namespace S47UfoTropesLocal
   if(!A||!A->Ctx.IsValid()||!L.bMe)return false;
   const double Way=L.bAct?FS47Places::AzimuthOf(L.Px,L.Pz,L.ActX,L.ActZ):Roll(G.Seed,G.Night,0x444f4757u)*360.;
   TArray<FVector2D> Ats;TArray<double> Whens;
-  WavePoints(FVector2D(L.Px,L.Pz),Way,G.Seed+G.Night*7,Ats,Whens);
+  // HIVE-MARK2-20261203 (s47.hive.MarkWorld, 2.4 I): the Hive's wave by the week: week 1 three yards one after another and then
+  // nothing; week 2 three along the bearing and a fourth too early from a yard off the line, toward the lure place; week 3 that one
+  // first; week 4 the fourth is the dog nearest the player, and it does not bark: it whimpers and lies down; 28-29 three
+  TArray<uint8> Whimper;TArray<float> BarkRate;
+  bool bMarked=false;
+  if(S47HiveMark::WorldOn()&&(L.bAct||HiveSaid(EKind::DogWave,G.Night)==1))
+  {
+   using S47HiveMark::EStage;
+   const S47HiveMark::FMark DogMk=S47HiveMark::ForAct(S47HiveMark::EChannel::Dogs,G.Night,G.Seed,true);
+   const bool bBackground=DogMk.Stage==EStage::Three; // (the week-one three: the background, not the mark)
+   if(DogMk.bShow||bBackground)
+   {
+    S47HiveMark::FBark Barks[4];int32 NB=0;
+    S47HiveMark::DogBarks(DogMk.Stage,1.35,Barks,NB);
+    const FVector2D Me2(L.Px,L.Pz),W2=WayVec(Way),Sd(-W2.Y,W2.X);
+    const double SideK=Roll(G.Seed,G.Night,0x53494445u)<.5f?-1.:1.;
+    int32 OnLine=0;
+    for(int32 I=0;I<NB;++I)
+    {
+     const S47HiveMark::FBark& B=Barks[I];
+     FVector2D At2;
+     if(B.bWhimper)At2=Me2+Sd*(SideK*14.)+W2*6.;                       // the nearest yard to the player
+     else if(B.bOff)At2=Me2+W2*240.-Sd*(SideK*110.);                     // off the line, on toward the lure place
+     else{At2=Me2+W2*(-90.+OnLine*85.)+Sd*(SideK*38.);++OnLine;}             // along the bearing, past the player
+     Ats.Add(At2);Whens.Add(B.T);Whimper.Add(B.bWhimper?1:0);BarkRate.Add(S47HiveMark::RateOf(B.Cents));
+    }
+    bMarked=NB>0;
+    if(bMarked&&!bBackground&&DogMk.Stage!=EStage::Missing)S47HiveMark::NoteShown(S47HiveMark::EChannel::Dogs,G.Night);
+   }
+  }
+  if(!bMarked)WavePoints(FVector2D(L.Px,L.Pz),Way,G.Seed+G.Night*7,Ats,Whens);
   FVector Last=M->Player->Pos;
   for(int32 I=0;I<Ats.Num();++I)
   {
@@ -635,9 +705,17 @@ namespace S47UfoTropesLocal
    At.Y+=.6;Last=At;
    const double Dist=FVector2D(Ats[I].X-L.Px,Ats[I].Y-L.Pz).Size();
    FS47Sound O;O.At=At;O.When=float(Whens[I]);O.Gain=float(FMath::Clamp(.75-Dist/700.,.22,.7));O.Rate=.94f+.1f*Roll(G.Seed,I,0x52415445u);O.Lp=float(FMath::Lerp(3600.,1500.,FMath::Clamp(Dist/260.,0.,1.)));
+   if(bMarked&&Whimper.IsValidIndex(I)&&Whimper[I])
+   {
+    // a whine, high and short, twice, and then nothing more from that yard
+    FS47Sound Wn=O;Wn.Rate=1.75f;Wn.Gain=O.Gain*.35f;Wn.Dur=.3f;Wn.Lp=2200.f;A->Sfx(TEXT("dog0"),Wn);
+    Wn.When+=.55f;Wn.Rate=1.6f;Wn.Gain*=.7f;A->Sfx(TEXT("dog0"),Wn);
+    continue;
+   }
+   if(bMarked&&BarkRate.IsValidIndex(I))O.Rate*=BarkRate[I]; // (the fourth a quarter tone low)
    A->Sfx(I%2?TEXT("dog1"):TEXT("dog0"),O);
-   // some yards bark twice
-   if(Roll(G.Seed,I,0x54574943u)<.45f){FS47Sound O2=O;O2.When+=.38f+.2f*Roll(G.Seed,I,0x54574f32u);O2.Gain*=.8f;O2.Dur=.45f;A->Sfx(I%2?TEXT("dog0"):TEXT("dog1"),O2);}
+   // some yards bark twice (never in the mark: one bark a yard)
+   if(!bMarked&&Roll(G.Seed,I,0x54574943u)<.45f){FS47Sound O2=O;O2.When+=.38f+.2f*Roll(G.Seed,I,0x54574f32u);O2.Gain*=.8f;O2.Dur=.45f;A->Sfx(I%2?TEXT("dog0"):TEXT("dog1"),O2);}
   }
   const double End=Whens.Num()?Whens.Last()+1.2:2.;
   TWeakObjectPtr<US47Main> WM=M;const FVector EndAt=Last;
@@ -823,6 +901,7 @@ namespace S47UfoTropesLocal
 // ---------------------------------------------------------------- the step
 void S47UfoTropes::Step(US47Main* M,double Dt)
 {using namespace S47UfoTropesLocal;
+ S47HiveMarkWorld::Step(M,Dt); // HIVE-MARK2-20261203: the map's pencil in week 4 (behind s47.hive.MarkWorld)
  FState& St=S();
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Player||!FMath::IsFinite(Dt))
  {

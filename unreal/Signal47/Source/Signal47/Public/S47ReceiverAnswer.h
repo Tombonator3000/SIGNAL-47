@@ -50,5 +50,10 @@ namespace S47ReceiverAnswer
 	// ---------- the game ----------
 	/** Every frame in Freeform (FS47FreeformAudioDesk::Step): the recorder, and the answer when it may come. bPowered: the receiver's. */
 	SIGNAL47_API void Step(US47Main* M, double Dt, bool bPowered);
+	/** HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 J, week 4: the fourth is yours): the player's own last kept sound (a
+	 *  step, a door, the lamp's click; at least MinOwnAge seconds old), played once now as Where says (its gain times Gain, its place,
+	 *  when, bus), never kept again by this recorder. False: nothing kept. */
+	constexpr double MinOwnAge = .3;
+	SIGNAL47_API bool PlayOwn(US47Main* M, const FS47Sound& Where, float Gain);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

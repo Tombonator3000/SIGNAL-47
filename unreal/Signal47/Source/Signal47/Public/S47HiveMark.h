@@ -18,6 +18,7 @@
 // Pure, no engine types, like S47HiveCore; what was shown and noticed is kept in the author's book (S47HiveAuthor::FBook, saved).
 //   s47.hive.Mark     1: the channels draw and play the mark. 0: no channel draws it, everything as before.
 //   s47.hive.MarkOnly <channel> (dev, -1 off): only that channel, every night, past the budget (pictures for Tom).
+//   s47.hive.MarkWorld 1: the channels out in the world (HIVE-MARK2-20261203, below); 0: those as before.
 namespace S47HiveMark
 {
  enum class EStage : uint8 { Three, Fourth, FourthFirst, FourthIsYou, Missing, Complete };
@@ -81,6 +82,56 @@ namespace S47HiveMark
  // burn is dropped with it).
  SIGNAL47_API void ResetSession();
  SIGNAL47_API uint32 Session();
+ SIGNAL47_API int32 ShownNights(EChannel C); // on how many nights of this game C has shown (the dishes: three at most in a game)
+
+ // ---- HIVE-MARK2-20261203: the channels out in the world (TOTAL-PAKKE.md 2.4 F-M, W4, W9) ----
+ //   s47.hive.MarkWorld 1 (with s47.hive.Mark): the ground's marks, the lights' formation and the pacer, the dogs, the extra frame's
+ //   edge number, the notebook, the phone's ring, the dash's pulse, the fourth dish, the creatures' voices, the player's own sound as the
+ //   fourth beat, and night 30's line. 0: those as before (the receiver's channels and the lamps keep s47.hive.Mark alone).
+ SIGNAL47_API bool WorldOn();
+ // For a Hive act that is not a lure but whose channel the design gives a week-two form (the notebook's indent after a gap, the dogs'
+ // fourth toward the lure place, the creatures' fourth on its acts): in week 2 it asks as an honest sign (bLure), else as an act.
+ SIGNAL47_API FMark ForAct(EChannel C, int32 Night, int32 Seed, bool bHiveAct);
+ // The motif on any clock: beats Period apart, the motif again every Cycle seconds (BeatsIn is this with BeatS and CycleS). Week 1's
+ // three is played too when bThree (the dogs, the phone): the three is the background.
+ SIGNAL47_API void BeatsInP(const FMark& Mk, double Period, double Cycle, double From, double To, bool bThree, TFunctionRef<void(double At, float Cents, double Len, bool bFourth)> Out);
+ SIGNAL47_API float RateOf(float Cents); // a playback rate for a pitch in cents
+
+ // G. The ground: of Count marks round a ring (equal steps), the first four laid as the mark: three on the arc and the fourth .62 of a
+ // step on and pulled inside (radius x .7, too near and to the side); week 3 the fourth first; Missing: three and the fourth's place
+ // empty (bOutGap). OutSteps: the angle in steps of the ring; OutRadiusK: of the ring's radius. False: this mark lies as before.
+ SIGNAL47_API bool GroundSlot(EStage S, int32 Index, int32 Count, double& OutSteps, double& OutRadiusK, bool& bOutGap);
+ // H. A formation of lights: Light's offset in spacings, X along the way (the fourth on and forward), Y up (the fourth down); bOutGap:
+ // the fourth's empty place (Missing). False: no such light in this stage's mark.
+ SIGNAL47_API bool FormationSlot(EStage S, int32 Light, FVector2D& Out, bool& bOutGap);
+ // How long the others wait behind the first light when the fourth comes first (week 3), seconds; 0 otherwise.
+ SIGNAL47_API double FormationLead(EStage S);
+ // I. The dog wave as the mark: up to four barks; each its time (Period apart, the motif's), whether it is from a yard off the line
+ // (the fourth: toward the lure place), and whether it whimpers and lies down instead of barking (week 4: the dog nearest the player).
+ struct FBark { double T = 0; float Cents = 0.f; bool bOff = false; bool bWhimper = false; };
+ SIGNAL47_API void DogBarks(EStage S, double Period, FBark (&Out)[4], int32& OutN);
+ // K. The extra frame: week 3 (the empty chair) and week 4 carry an edge number "nnA" on the film's rebate. Burned into the print's
+ // pixels (W x H) in the film's orange, small, at the foot; digits and A only.
+ SIGNAL47_API bool FrameMarked(EStage S);
+ SIGNAL47_API void EdgeNumber(TArray<FColor>& Px, int32 W, int32 H, const FString& Text);
+ // F. The notebook: week 2 an indent (pressed through from a page above, seen only as a faint shadow), week 3 the mark pencilled in the
+ // margin of the player's own report, mirrored, week 4 the drawing on the map (four of the player's own pencil marks: three places of
+ // the week and the next lure's place or their habit). None otherwise.
+ enum class ENote : uint8 { None, Indent, Margin, Map };
+ SIGNAL47_API ENote NoteForm(EStage S);
+ // Phone: the ring's cadence (a ring every RingP seconds, the motif every RingCycle).
+ inline constexpr double RingP = 1.5, RingCycle = 9.;
+ // M. The dishes: how many the beat aims when the mark is shown (week 3 three at the window and no fourth; week 4 four: three at the
+ // window and the fourth, the one nearest the truck, at the truck), and never past DishMost nights a game (Before: nights shown
+ // already). 0: as before.
+ SIGNAL47_API int32 DishCount(EStage S, int32 Before, bool& bOutFourthAtTruck);
+ inline constexpr int32 DishMost = 3;
+ // W9. The creatures' voices: the greys' clicks carry the motif, the pale one's double pulse is two of the three, the tall one's inhale
+ // only the three (the fourth beat is the silence after). Times in Period, cents, lengths (of the clip).
+ enum class EVoice : uint8 { Clicks, Double, Inhale };
+ SIGNAL47_API void VoiceBeats(EStage S, EVoice V, double Period, double (&OutT)[4], float (&OutCents)[4], float (&OutLen)[4], int32& OutN);
+ // Night 30's line, the only time the number stands: "HELD OVER ARRAY 47 SEC  -0 LY  .  .  . ."
+ SIGNAL47_API FString HeldLine();
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

@@ -401,14 +401,27 @@ void FS47AlienVoices::Reset()
  Context.Reset();Owner.Reset();NearestNow=0;
 }
 
-void FS47AlienVoices::Shot(US47Audio* A,S47AlienVoice::EClip Clip,const FVector& At,double Gain,double Rolloff)
+void FS47AlienVoices::Shot(US47Audio* A,S47AlienVoice::EClip Clip,const FVector& At,double Gain,double Rolloff,double When,double Rate,double Dur)
 {
  FS47AudioContext::FBatch Batch(*A->Ctx);
  auto Src=A->Ctx->CreateBufferSource();Src->Buffer=S47AlienVoice::Clip(Clip,int32(++Turn));
- Src->PlaybackRate.SetValue(FMath::FRandRange(.92f,1.06f));
+ Src->PlaybackRate.SetValue(Rate>0?Rate:FMath::FRandRange(.92f,1.06f));
  auto G=A->Ctx->CreateGain();G->Gain.SetValue(Gain);
- Src->Connect(G);G->Connect(S47AlienVoiceLocal::Pan(A,At,1.5,Rolloff));Src->Start(A->Ctx->CurrentTime());
+ const double Start=A->Ctx->CurrentTime()+FMath::Max(0.,When);
+ Src->Connect(G);G->Connect(S47AlienVoiceLocal::Pan(A,At,1.5,Rolloff));Src->Start(Start);
+ if(Dur>0)
+ {
+  // cut short, with a quick fade so the cut does not click
+  G->Gain.SetValueAtTime(Gain,Start+FMath::Max(0.,Dur-.025));G->Gain.LinearRampToValueAtTime(0.,Start+Dur);Src->Stop(Start+Dur+.01);
+ }
  ++NShots;
+}
+void FS47AlienVoices::MarkShots(US47Audio* A,S47AlienVoice::EClip Clip,S47HiveMark::EVoice V,const FVector& At,double Gain,double Rolloff,double Period,double Piece)
+{
+ double T[4];float Cents[4],Len[4];int32 N=0;
+ S47HiveMark::VoiceBeats(Mark.Stage,V,Period,T,Cents,Len,N);
+ for(int32 I=0;I<N;++I)Shot(A,Clip,At,Gain,Rolloff,T[I],S47HiveMark::RateOf(Cents[I]),Piece*double(Len[I]));
+ bMarkPlayed=true;
 }
 
 void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& Bodies,double Dt,bool bHeld)
@@ -417,7 +430,8 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
  if(!A||!A->bReady||!A->Ctx||!A->SfxBus||A->Ctx->State()!=TEXT("running")){NearestNow=0;return;}
  if(Context!=A->Ctx||Owner.Get()!=A){Reset();Context=A->Ctx;Owner=A;S47AlienVoice::Prewarm();}
  const double Now=Context->CurrentTime();
- NearestNow=0;
+ NearestNow=0;bMarkPlayed=false;
+ const bool bMk=Mark.bShow&&S47HiveMark::WorldOn();
  for(int32 K=0;K<int32(ES47AlienVoice::Num);++K)
  {
   const ES47AlienVoice V=ES47AlienVoice(K);const FKind& Kind=KindOf(V);FBed& B=Beds[K];
@@ -467,16 +481,33 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
    // the chitter, at any of them near, now and then; quicker when one comes
    const FBody* Y=InReach[FMath::RandRange(0,InReach.Num()-1)];
    const double H=S47AlienVoice::Heard(V,FVector::Distance(Eye,Y->At));
-   if(H>.05)Shot(A,S47AlienVoice::EClip::GreyChitter,Y->At,.8*H,1.);
+   if(H>.05)
+   {
+    if(bMk)MarkShots(A,S47AlienVoice::EClip::GreyChitter,S47HiveMark::EVoice::Clicks,Y->At,.8*H,1.,.2,.11); // HIVE-MARK2: the clicks are the mark
+    else Shot(A,S47AlienVoice::EClip::GreyChitter,Y->At,.8*H,1.);
+   }
    B.NextShot=Now+(bHunt?FMath::FRandRange(2.5f,5.f):FMath::FRandRange(6.f,14.f));
   }
   else if(V==ES47AlienVoice::Tall)
   {
    // the breath that is too long, only close
-   if(BestD<10.)Shot(A,S47AlienVoice::EClip::TallInhale,Best->At,.9*S47AlienVoiceLocal::Smooth((10.-BestD)/7.),.8);
+   if(BestD<10.)
+   {
+    const double TallGain=.9*S47AlienVoiceLocal::Smooth((10.-BestD)/7.);
+    // HIVE-MARK2: the inhale in three equal pulls, and nothing where the fourth would be
+    if(bMk)MarkShots(A,S47AlienVoice::EClip::TallInhale,S47HiveMark::EVoice::Inhale,Best->At,TallGain,.8,.62,.4);
+    else Shot(A,S47AlienVoice::EClip::TallInhale,Best->At,TallGain,.8);
+   }
    B.NextShot=Now+(BestD<10.?FMath::FRandRange(12.f,22.f):FMath::FRandRange(2.f,4.f));
   }
-  else B.NextShot=Now+1e6; // the rasp is its whole voice
+  else if(bMk&&S47AlienVoice::Ready(S47AlienVoice::EClip::PaleRasp,int32(Turn+1)))
+  {
+   // HIVE-MARK2: the pale one's double pulse, two of the three, now and then over its rasp
+   const double H=S47AlienVoice::Heard(V,BestD);
+   if(H>.05)MarkShots(A,S47AlienVoice::EClip::PaleRasp,S47HiveMark::EVoice::Double,Best->At,.7*H,1.,.34,.22);
+   B.NextShot=Now+(bHunt?FMath::FRandRange(4.f,7.f):FMath::FRandRange(7.f,13.f));
+  }
+  else B.NextShot=Now+(S47HiveMark::WorldOn()?3.:1e6); // the rasp is its whole voice (HIVE-MARK2: asked again now and then)
  }
  (void)Dt;
 }

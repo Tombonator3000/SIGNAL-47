@@ -16,6 +16,7 @@
 #include "S47Happenings.h"
 #include "S47HiveCore.h"
 #include "S47HiveAuthor.h"
+#include "S47ReceiverAnswer.h"
 #include "S47Main.h"
 #include "S47Observing.h"
 #include "S47OpenLand.h"
@@ -29,6 +30,7 @@
 #include "S47Tape.h"
 #include "S47StrikeField.h"
 #include "S47Tension.h"
+#include "S47Truck.h"
 #include "S47Taken.h"
 #include "S47UI.h"
 #include "S47WeekCase.h"
@@ -890,7 +892,18 @@ void FS47FreeformSession::CrosstalkEar(double AudioFrom, double AudioTo, float G
 	// HIVE-MARK-20261203 (s47.hive.Mark, TOTAL-PAKKE.md 2.1, J): the mark keyed over its pattern, once a cycle: three equal beats and the
 	// fourth too early, a quarter tone low and short (week 3 the fourth first); nothing in week 1 (the survey's three is the three)
 	const float MarkGain = .022f * FMath::Clamp(Ear.Shape.Level, 0.f, 1.f) * .8f * K;
-	S47HiveMark::BeatsIn(Ear.Mark, AudioFrom, AudioTo, [this, MarkGain](double, float Cents, double Len, bool) { M->Audio->Beep(700.f * FMath::Pow(2.f, Cents / 1200.f), float(Len), MarkGain, 0, TEXT("sine")); });
+	// HIVE-MARK2-20261203 (s47.hive.MarkWorld, 2.4 J): week 4 the fourth beat is the player's own sound (the recorder's last: a step, a
+	// door, the lamp's click) through the set's bus; the tone when there is nothing kept
+	const bool bOwn = Ear.Mark.bOnPlayer && S47HiveMark::WorldOn() && S47ReceiverAnswer::On();
+	S47HiveMark::BeatsIn(Ear.Mark, AudioFrom, AudioTo, [this, MarkGain, bOwn](double, float Cents, double Len, bool bFourth)
+	{
+		if (bOwn && bFourth)
+		{
+			FS47Sound Own; Own.Dest = TEXT("radioBus"); Own.Lp = 2400.f;
+			if (S47ReceiverAnswer::PlayOwn(M, Own, FMath::Clamp(MarkGain * 18.f, .05f, .5f))) return;
+		}
+		M->Audio->Beep(700.f * FMath::Pow(2.f, Cents / 1200.f), float(Len), MarkGain, 0, TEXT("sine"));
+	});
 }
 
 bool FS47FreeformSession::CrosstalkTune(double& OutCloseness, bool& bOutLocked) const
@@ -900,6 +913,22 @@ bool FS47FreeformSession::CrosstalkTune(double& OutCloseness, bool& bOutLocked) 
 	if (Ear.Session != this || Ear.Slot < 0 || ReceiverTab != 1) return false;
 	OutCloseness = FMath::Clamp(Ear.Close, 0., 1.); bOutLocked = Ear.bLocked;
 	return OutCloseness > 0.;
+}
+
+namespace S47CrosstalkMark2
+{
+	// HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 G): the marks the carrier leaves lie as the Hive's mark by the week;
+	// week 4 the fourth under the truck when it stands near, else where the player stands
+	void Ground(US47Main* M, FS47FarmSite* Site, int32 Night, int32 Seed)
+	{
+		if (!M || !Site || !S47HiveMark::WorldOn()) return;
+		const S47HiveMark::FMark Mk = S47HiveMark::ForAct(S47HiveMark::EChannel::Ground, Night, Seed, true);
+		if (!Mk.bShow) return;
+		const FS47Truck* Tr = M->World ? M->World->TruckHere() : nullptr;
+		const FVector Own = Tr ? Tr->Position : (M->Player ? FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) : FVector::ZeroVector);
+		Site->MarkNext(Mk, Own, Tr != nullptr || M->Player != nullptr);
+		S47HiveMark::NoteShown(S47HiveMark::EChannel::Ground, Night);
+	}
 }
 
 void FS47FreeformSession::StepCrosstalk(double Dt)
@@ -1114,7 +1143,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					if (const FS47EventPlace* P = EventPlaces->Find(Target))
 					{
 						const FVector At = Director->LightPlacePoint(Target);
-						if (!At.IsZero()) { FarmSite->Arm(Now, P->Id, P->Title, FS47EventPlaces::AreaOf(*P), At); bMarks = true; }
+						if (!At.IsZero()) { S47CrosstalkMark2::Ground(M, FarmSite.Get(), Night, Seed()); FarmSite->Arm(Now, P->Id, P->Title, FS47EventPlaces::AreaOf(*P), At); bMarks = true; }
 					}
 				}
 				else if (bFree && bInCircle && M->Player && M->World && !M->World->bDriving)
@@ -1122,6 +1151,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					// out on the land where it pointed: beside the player, a few metres on, the open ground found by the marks themselves
 					const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
 					const FVector Ahead = FVector(Cam.Forward.X, 0, Cam.Forward.Z).GetSafeNormal();
+					S47CrosstalkMark2::Ground(M, FarmSite.Get(), Night, Seed());
 					FarmSite->Arm(Now, TEXT("crosstalk"), TEXT("where the carrier pointed"), M->World->Area, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) + Ahead * 9.);
 					bMarks = true;
 				}
@@ -1160,6 +1190,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					{
 						const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
 						const FVector Ahead = FVector(Cam.Forward.X, 0, Cam.Forward.Z).GetSafeNormal();
+						S47CrosstalkMark2::Ground(M, FarmSite.Get(), Night, Seed());
 						FarmSite->Arm(Now, TEXT("crosstalk"), TEXT("where the carrier pointed"), M->World->Area, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) + Ahead * 14.);
 					}
 				}
