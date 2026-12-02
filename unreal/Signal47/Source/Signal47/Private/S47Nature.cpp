@@ -36,18 +36,20 @@ namespace S47NatureLocal
 	const TCHAR* const MeshPath = TEXT("/Game/Nature/SM_S47_NatureRange.SM_S47_NatureRange");
 	const TCHAR* const CreosotePath = TEXT("/Game/Nature/T_Nature_CreosoteDusty.T_Nature_CreosoteDusty");
 	// The built-in values: rounds 1-8 of NATURE-20261201 (round 8: the creosote's dusty atlas takes a near neutral BushTint, the dusk's fill and plain lifted), tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
-	// Round 12-16 (NATURE3-20261202): less saturated soil (NColSat .5 -> .38), lighter shade sides (NShadeWarmK .5 -> .3), dark juniper speckle in groups (NJun*), by day a brighter range
+	// Round 12-20 (NATURE3-20261202): less saturated soil by day (DayNColSat .34; .5 at dusk, where less read as snow on far ridges), lighter shade sides (NShadeWarmK .5 -> .3), dark juniper speckle in groups (NJun*), by day a brighter range
 	// soil (DayNSoilTint), a lifted sunlit side (DaySunLift) and a wider, darker, blockier talus (DayTalus*, NTalusBlk); a brighter, warmer dusk
 	// (FillFogK 30 with NFillLit less orange, PlainDusk -1.4 in a warm brown), the dusk's fill kept further off far land (NFillFar .08, the mesas .15).
-	const TCHAR* const Defaults = TEXT("NColSat=.38;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
+	const TCHAR* const Defaults = TEXT("NColSat=.5;DayNColSat=.34;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
 		TEXT("NCavity=.9;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=2;NShadeWarm=.95,.78,.65;NShadeWarmK=.3;")
 		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;NBandK=.95;NBandM=22;M:NBandK=0;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
-		TEXT("R:NSoilTint=1.75,1.25,1.0;R:DayNSoilTint=3.3,2.35,1.9;R:NRockTint=1.45,1.42,1.4;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
-		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.4;PlainDuskTint=1.3,1.0,.6;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.7,1.25,1.6;")
-		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;HazeNight=.1;FillK=0;FillFogK=30;M:FillFogK=45;NFillLit=1.1,.95,.85;NFillFar=.08;M:NFillFar=.15;")
-		TEXT("NTalusK=.85;NTalusTop=45;NTalusTint=.9,.8,.68;DayTalusK=1;DayTalusTop=80;DayTalusTint=.8,.7,.6;NTalusBlk=1;DaySunLift=1.25,1.18,1.1;NNearGate=.5;")
-		TEXT("NJunColor=.005,.006,.004;NJunK=2.6;NJunCell=5;NJunR=.7;NJunDrain=1.5;NJunGrpBig=1;NJunGrpLo=.58;NJunGrpHi=.66;NJunHaze=.4;NJunPx=.5;NJunEdge=.6;")
-		TEXT("NJunPxC=3;NJunRim=.8;NJunHigh=.2;NJunNorth=.5;NJunMin=.8;ChollaTint=.42,.47,.68");
+		TEXT("R:NSoilTint=1.75,1.25,1.0;R:DayNSoilTint=3.3,2.25,1.8;R:NRockTint=1.45,1.42,1.4;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
+		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.4;PlainDuskTint=1.2,1.05,.45;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.7,1.25,1.6;")
+		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;HazeNight=.1;FillK=0;FillFogK=30;M:FillFogK=38;NFillLit=1.0,.95,.85;NFillFar=.08;M:NFillFar=.15;")
+		TEXT("NTalusK=.85;NTalusTop=45;NTalusTint=.9,.8,.68;DayTalusK=1;DayTalusTop=110;DayTalusTint=.75,.62,.52;NTalusBlk=1;DaySunLift=1.25,1.18,1.1;NNearGate=.5;")
+		TEXT("NJunColor=.005,.006,.004;NJunK=3;NJunCell=5;NJunR=.95;NJunDrain=1.5;NJunGrpBig=1;NJunGrpLo=.6;NJunGrpHi=.66;NJunHaze=.4;NJunPx=.5;NJunEdge=.6;")
+		TEXT("NJunPxC=3;NJunRim=1;NJunHigh=.5;NJunNorth=.5;NJunMin=.8;ChollaTint=.38,.42,.62;")
+		// (round 18: by day softer cast shadow and warmer shade, the far ranges less blue and bright)
+		TEXT("DayNSunSky=4.5;DayNShadeWarm=1.05,.92,.8;DayNHazeFar=.8,.85,1.0;R:DayNHazeDesat=.8");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
