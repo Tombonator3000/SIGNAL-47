@@ -1,4 +1,5 @@
 #include "S47FreeformWorld.h"
+#include "S47DreadArray.h"
 #include "S47CaseTokens.h"
 #include "S47TextCritic.h"
 #include "S47EconFollow.h"
@@ -1939,6 +1940,7 @@ bool FS47FreeformWorld::Use(const FString& Id)
  if(Id.StartsWith(TEXT("field:")))
  {
   if(const auto* Down=Wear.DownJunction(Id.Mid(6))){OpenBranch(Down->Id);return true;}
+  if(S47DreadArray::Use(M,Id.Mid(6),ArrayAim()))return true; // DREAD-ARRAY-20261202: an aimed dish's drive relay reset by hand
   if(Id!=TEXT("field:")+ServiceTarget||Wear.BranchOfDish(Id.Mid(6))){Change(Label(Id));return true;}
   return ServiceUse();
  }
@@ -2008,6 +2010,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
    }
    return Wear.DownJunction(Id.Mid(6))?FString::Printf(TEXT("%s JUNCTION / %s / OUT OF SERVICE"),Down->Title,*Id.Mid(6)):FString::Printf(TEXT("%s / OUT OF SERVICE / %s junction at %s"),*Id.Mid(6),Down->Title,Down->Junction);
   }
+ if(Id.StartsWith(TEXT("field:")))if(const FString Aimed=S47DreadArray::Label(Id.Mid(6));!Aimed.IsEmpty())return Aimed; // DREAD-ARRAY-20261202
  if(Id.StartsWith(TEXT("field:"))&&Id!=TEXT("field:")+ServiceTarget)
   return FString::Printf(TEXT("%s / REMOTE ready / no local fault; active work order: %s"),*Id.Mid(6),*ServiceTarget);
  if(Id==TEXT("ff:service")||Id==TEXT("obs:service")||Id==TEXT("field:")+ServiceTarget)

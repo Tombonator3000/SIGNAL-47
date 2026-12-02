@@ -318,6 +318,12 @@ TArray<TPair<FString, double>> FS47DishesFollow::Voices() const
 	return Out;
 }
 
+FS47DishesFollow::FAimAt FS47DishesFollow::AimAtPoint(const FS47Dish& Dish, const FVector& P)
+{
+	const FAim A = AimAt(Dish, P);
+	return { A.Az, A.El, A.H };
+}
+
 void FS47DishesFollow::Wait() { if (Mode != TEXT("idle")) Sound->Rest(); }
 
 FS47DishesFollow::FRate FS47DishesFollow::RateFor(int32 I, int32 Tier, const FVector& Eye, TOptional<double> FromAz) const

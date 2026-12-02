@@ -67,6 +67,7 @@
 
 #include <limits>
 #include "S47PlaylogFixes.h"
+#include "S47DreadArray.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
@@ -2166,6 +2167,7 @@ bool US47World::CabUse()
 	// it, uses the radio when it is looked at, or gets out where the truck stands when it is stopped
 	if (!M || !bDriving || M->ModalOpen() || (M->Story && M->Story->IsCinematic())) return false;
 	if (OnCabUse && OnCabUse()) return true;
+	if (S47DreadArray::DeadKey(M)) return true; // DREAD-ARRAY-20261202: the truck pulse holds the key: a dead click, not out of the cab
 	if (Trouble.TurnKey()) return true;
 	// TRUCK-SWITCHES-20261118: a click on the faceplate turns the radio on or off (R still steps the dial)
 	if (OnRadio && RadioAimed()) { if (OnRadioPower) OnRadioPower(); else OnRadio(); return true; }
@@ -2207,6 +2209,7 @@ double US47World::IdleBeam() const { return bIdleOut && IdleTruck ? IdleTruck->B
 bool US47World::CabIgnition()
 {
 	if (!M || !bDriving || M->ModalOpen() || (M->Story && M->Story->IsCinematic())) return false;
+	if (S47DreadArray::DeadKey(M)) return true; // DREAD-ARRAY-20261202: the truck pulse holds the key: it does not start the engine
 	if (Trouble.TurnKey()) return true;
 	FLegRec* L = Leg.IsEmpty() ? nullptr : Legs.Find(Leg);
 	if (!L || bBusy) return false;

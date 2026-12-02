@@ -18,13 +18,13 @@ namespace S47Dread30Local
 	const S47Dread30::FDef Table[] = {
 		{ TEXT("WrongCall"), 8, 4, 1, W2 },                        // 1: slowed, from mid-word, last night's call again, the same take twice
 		{ TEXT("GapTape"), 1, 2, 1, 0, false, true },              // 2: at the taking: 0 the hole written, 1 erased (week 4)
-		{ TEXT("ArrayFaces"), 6, 4, 1, W3 | W4 },                  // 3: one dish, toward SARO, toward the truck, the live follow
+		{ TEXT("ArrayFaces"), 8, 5, 1, W3 | W4 },                  // 3: one dish, toward SARO, toward the truck, the live follow (DREAD-ARRAY: from night 8; the variant salts which dishes and how many)
 		{ TEXT("QuietGap"), 1, 2, 1, 0, false, true },             // 4: at the taking: 0 the quiet waking, 1 the 47-minute gap (week 3)
 		{ TEXT("NightOperator"), 8, 3, 1, W2 | W3 | W4, false },  // 5: the logon (w2), the take while away (w3), the seated one (w4)
 		{ TEXT("LightsFail"), 22, 1, 1, W4, false },               // 6: once, after a visit that held
 		{ TEXT("EmptyChair"), 15, 2, 1, W3, false },               // 7: at most two a game
 		{ TEXT("WalkieEcho"), 8, 12, 3, W2 },                      // 8: twelve delays, never the same twice
-		{ TEXT("TruckPulse"), 8, 4, 2, W3 },                       // 9: from week 2, written to have come by week 3
+		{ TEXT("TruckPulse"), 8, 4, 2, W3 },                       // 9: from week 2, written to have come by week 3 (DREAD-ARRAY: the variant sets how many pulses, 7 to 13)
 		{ TEXT("FalseRelief"), 15, 2, 1, W3 | W4, false },         // 10: once in week 3, once in week 4
 		{ TEXT("AheadNote"), 8, 3, 1, W4, false },                 // 11: once a week from week 2 (after a taking); written for week 4
 	};
