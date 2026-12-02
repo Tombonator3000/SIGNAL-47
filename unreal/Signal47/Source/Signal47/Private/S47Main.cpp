@@ -1,4 +1,5 @@
 #include "S47Main.h"
+#include "S47UfoClose.h"
 #include "S47IndoorAudio.h"
 #include "S47PlayLog.h"
 #include "S47SaroWallWatch.h"
@@ -236,6 +237,7 @@ void US47Main::Step(double Dt)
 	if (!Soundscape) Soundscape = MakeShared<FS47Soundscape>(this);
 	if (!Animals) Animals = MakeShared<FS47Animals>(this);
 	Omen->Step(Dt);
+	S47UfoClose::Step(this, Dt); // UFO-CLOSE-20261203: the craft up close (its sources are on the omen from the next frame)
 	Gear->Step(Dt);
 	Soundscape->Step(Dt);
 	Animals->Step(Dt);

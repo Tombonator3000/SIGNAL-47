@@ -308,6 +308,7 @@
 #include "S47Hive.h"
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
+#include "S47UfoClose.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
 
@@ -632,6 +633,8 @@ void AS47HUD::Start()
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47Rumble::SelfTest"));
 		bOk &= S47Rumble::SelfTest(Lines); // FELT-0212: the rumble's shapes, the danger cue, the visit's and attention's steps, CROSSTALK's arrival, the hidden tells
+		S47SelfTestStep(TEXT("S47UfoClose::SelfTest"));
+		bOk &= S47UfoClose::SelfTest(Lines); // UFO-CLOSE-20261203: the craft up close, its gates by night, hour and week
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));

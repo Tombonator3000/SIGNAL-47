@@ -184,7 +184,7 @@ void FS47OutsideLight::Acquire(const FFrame& Frame)
  if(CvDouse.GetValueOnGameThread()==0||Frame.bKeepLamps)return;
  bDoused=true;
  S47CalicheAccess::SetLampLevel(0);
- if(M->SaroNight&&M->SaroNight->Power&&M->Web&&M->Web->Area()==TEXT("saro")&&!M->SaroNight->Power->Out()){M->SaroNight->Power->Cut();bPowerCut=true;}
+ if(!Frame.bKeepPower&&M->SaroNight&&M->SaroNight->Power&&M->Web&&M->Web->Area()==TEXT("saro")&&!M->SaroNight->Power->Out()){M->SaroNight->Power->Cut();bPowerCut=true;}
  // Whatever is lit near the room by its own lamp, however it is driven: the flashlight stays with the player.
  UWorld* World=M->Web?M->Web->GetWorld():nullptr;
  const FVector Here=S47Three::ToUE(Aim);
