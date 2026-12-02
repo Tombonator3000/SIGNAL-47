@@ -11,6 +11,12 @@
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
 
+namespace DaleVoiceLast
+{
+	TArray<FS47RadioClip>& Clips() { static TArray<FS47RadioClip> C; return C; }
+	uint32& Count() { static uint32 N = 0; return N; }
+}
+
 namespace
 {
 	// As FS47RadioVoice keeps a text: runs of whitespace made one space, none at either end.
@@ -147,6 +153,24 @@ TOptional<FS47RadioClip> FS47DaleVoice::FindId(const FString& Id) const
 	return C;
 }
 
+TOptional<FS47RadioClip> FS47DaleVoice::FindAnyText(const FString& Text) const
+{
+	if (!Dialogue || !Dialogue->Bank) return {};
+	const TOptional<TArray<FS47RadioClip>> Found = Dialogue->Bank->Resolve(Spoken(Text), 0);
+	if (!Found || Found->Num() != 1) return {};
+	return (*Found)[0];
+}
+TSharedPtr<FS47AudioBuffer> FS47DaleVoice::TakeSound(const FS47RadioClip& Clip) const
+{
+	if (!Dialogue || !Dialogue->Bank) return nullptr;
+	TMap<FString, TSharedPtr<FS47AudioBuffer>> Got;
+	if (!Dialogue->Bank->Load({ Clip }, Got)) return nullptr;
+	return Got.FindRef(Clip.Id);
+}
+const TArray<FS47RadioClip>& FS47DaleVoice::LastPlayed() { return DaleVoiceLast::Clips(); }
+uint32 FS47DaleVoice::PlayedCount() { return DaleVoiceLast::Count(); }
+void FS47DaleVoice::ForgetPlayed() { DaleVoiceLast::Clips().Reset(); DaleVoiceLast::Count() = 0; }
+
 FS47DaleVoice::FPlan FS47DaleVoice::PlanWalkie(const FString& Text) const
 {
 	namespace X = S47PredecessorText;
@@ -170,6 +194,13 @@ bool FS47DaleVoice::Play(const FPlan& Plan)
 	// Loaded and started at once (RadioVoice reads its short takes synchronously); anything else is no voice at all.
 	if (!Dialogue->Playing()) { Dialogue->Stop(); return false; }
 	StartedAt = Dialogue->StartedAt();
+	// DREAD-VOICES-20261202: what was played, for a wrong call another night
+	{
+		TArray<FS47RadioClip>& Last = DaleVoiceLast::Clips();
+		Last.Reset();
+		for (const FPart& P : Plan.Parts) if (P.Clip) Last.Add(*P.Clip);
+		++DaleVoiceLast::Count();
+	}
 	UE_LOG(LogTemp, Display, TEXT("S47: Dale's voice on the %s: %d of %d parts, %.2f s"), *Channel, Input.Lines.Num(), Plan.Parts.Num(), Plan.Seconds);
 	return true;
 }

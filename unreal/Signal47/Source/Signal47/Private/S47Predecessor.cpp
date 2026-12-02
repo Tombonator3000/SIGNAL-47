@@ -4,6 +4,8 @@
 #include "S47Tension.h"
 #include "S47EventsWait.h"
 #include "S47WalkieNoise.h"
+#include "S47Dread30.h"
+#include "S47DreadEcho.h"
 #include "S47DalePlaces.h"
 #include "S47ScenLive.h"
 #include "S47SaroKnows.h"
@@ -257,6 +259,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
  Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;CreditsDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
+ S47Dread30::Load(S47J::Obj(Saved,TEXT("dread"))); // DREAD-LEDGER-20261202 (optional: an older save starts with an empty ledger)
  if(Saved.IsValid())
  {
   OrdersDone=FMath::Clamp(S47J::Int(Saved,TEXT("ordersKept")),0,10);
@@ -317,6 +320,7 @@ void FS47Predecessor::Stop()
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M->Audio)){if(bRadioLoop)M->Audio->Stop(RadioKey,.2f);M->Audio->Stop(RingKey,.1f);}
  if(Phone)Phone->Stop(); // DALE-WIRE-20261109: nothing of his goes on talking into the title or another game
+ S47DreadEcho::Stop(M); // DREAD-VOICES-20261202: the wrong call's ring, the walkie's recorder
  LateQuiet();
  bRadioLoop=false;
  for(auto& P:Shown)if(auto* C=P.Get())C->SetVisibility(false);
@@ -360,6 +364,7 @@ S47J::FObj FS47Predecessor::Save() const
  // LOOP-R4A-20261117 (optional: an older save has neither)
  if(Order.Kind>=0){auto W=S47J::New();S47J::Set(W,TEXT("week"),Order.Week);S47J::Set(W,TEXT("kind"),Order.Kind);S47J::Set(W,TEXT("base"),Order.Base);S47J::Set(W,TEXT("due"),Order.Due);S47J::Set(W,TEXT("done"),Order.bDone);S47J::Set(O,TEXT("order"),W);}
  if(OrdersDone>0)S47J::Set(O,TEXT("ordersKept"),OrdersDone);
+ if(!S47Dread30::Live().Done.IsEmpty()||S47Dread30::Live().PlanNight>0)S47J::Set(O,TEXT("dread"),S47Dread30::Save()); // DREAD-LEDGER-20261202 (optional; kept as loaded with s47.dread.Ledger 0, so switching it on never repeats a variant)
  return O;
 }
 bool FS47Predecessor::Live() const{return M&&M->Freeform&&(bTest||M->Freeform->RulesLive());}
@@ -427,6 +432,7 @@ void FS47Predecessor::Step(double Dt)
   return;
  }
  StepRing(Dt);
+ S47DreadEcho::Step(M,Dt,bRinging); // DREAD-VOICES-20261202 (FELT-0212 D): the wrong call on this phone, the walkie's echo
  StepClosing();
  StepKept(Dt);
  StepAfterAssess(); // LOOP-R12A-20261117
@@ -528,7 +534,7 @@ void FS47Predecessor::StepNews(double Dt)
  // The CB lines about the carrier off the old grade and the white wagon on the flat (S47RadioTips.cpp, cb35 and cb36).
  if(F.Tips&&(F.Tips->Said().Contains(TEXT("cb35"))||F.Tips->Said().Contains(TEXT("cb36"))))Hear(WagonId);
  // Somebody who knows a little more than the rest telephones, once, when the player has gone far enough to be noticed.
- if(NoraState==0&&Known()>=5&&!bRinging)
+ if(NoraState==0&&Known()>=5&&!bRinging&&!S47DreadEcho::Ringing()) // DREAD-VOICES-20261202: never over the wrong call's ring
  {
   const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
   if(Hour>=20&&Hour<23.5&&M->World&&M->World->Area==TEXT("saro")&&!M->World->bDriving&&!M->OneAtATime()&&F.Clock()>=NoraNext)
@@ -691,7 +697,7 @@ void FS47Predecessor::MissedHail()
   // His line goes on the slip by the phone (UsePhone): the control room phone rings once, short, for whoever is in the building (M7).
   // (TOMTEST-20261125: only in earshot of the phone, and from it; s47.phone.RingEarshot)
   FVector PhoneAt;
-  if(!bRinging&&M->Audio&&PhoneHeard(M,PhoneAt)){FS47Sound O;O.Gain=.3f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
+  if(!bRinging&&M->Audio&&PhoneHeard(M,PhoneAt)){S47DreadEcho::Yield(M);FS47Sound O;O.Gain=.3f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
  }
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's hail went unanswered (%d today)"),DaleMisses);
 }
@@ -1071,7 +1077,7 @@ void FS47Predecessor::Decided()
    FVector PhoneAt;
    const bool bHeard=PhoneHeard(M,PhoneAt);
    const bool bRings=AssessRings(CVarS47PhoneRingEarshot.GetValueOnGameThread()>0?bHeard:M->World&&M->World->Area==TEXT("saro"),M->World&&M->World->bDriving,bRinging);
-   if(bRings&&M->Audio){FS47Sound O;O.Gain=.4f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
+   if(bRings&&M->Audio){S47DreadEcho::Yield(M);FS47Sound O;O.Gain=.4f;if(!PhoneAt.IsZero())O.At=PhoneAt;M->Audio->Sfx(TEXT("phoneRing"),O);}
    if(M->UI)M->UI->Toast(AssessNotice(bRings,bByPost),8);
    UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dr. Ward %s about the assessment, day %d"),bRings?TEXT("rings"):TEXT("leaves word at SARO"),F.Day());
   }
@@ -1382,6 +1388,7 @@ bool FS47Predecessor::WardAvailable() const{return !M||!M->Freeform||WardHours(M
 bool FS47Predecessor::UsePhone()
 {
  if(!Live()||!M||!M->UI)return false;
+ if(S47DreadEcho::AnswerPhone(M))return true; // DREAD-VOICES-20261202: the wrong call picked up
  if(bRinging)
  {
   bRinging=false;NoraState=1;if(M->Audio)M->Audio->Stop(RingKey,.05f);

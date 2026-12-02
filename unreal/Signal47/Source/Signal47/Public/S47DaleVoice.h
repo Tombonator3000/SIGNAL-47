@@ -53,6 +53,15 @@ public:
 	// The sound's clock itself, for a caption that should run out on it (US47UI::Toast).
 	TFunction<double()> CaptionClock() const;
 	const FString& ChannelName() const { return Channel; }
+	// DREAD-VOICES-20261202 (FELT-0212 D, s47.dread.WrongCall): a real take played wrong on the operations line (S47DreadEcho). A take by
+	// its exact text on any channel, the take's own sound (loaded from the bank; null: no recording), and the takes of the last plan any
+	// FS47DaleVoice played, with a count that goes up with each plan (what was heard last night is played again exactly).
+	TOptional<FS47RadioClip> FindAnyText(const FString& Text) const;
+	TSharedPtr<FS47AudioBuffer> TakeSound(const FS47RadioClip& Clip) const;
+	static const TArray<FS47RadioClip>& LastPlayed();
+	static uint32 PlayedCount();
+	// A new game (or the title): nothing heard yet.
+	static void ForgetPlayed();
 	static bool SelfTest(TArray<FString>& Lines);
 private:
 	TWeakObjectPtr<US47Audio> Audio;
