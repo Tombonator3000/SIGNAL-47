@@ -5,6 +5,7 @@ Dette er den samlede aktive listen. Faktisk leveringsstatus står i [STATUS](STA
 
 
 
+- [ ] **FELT-0212 / P0 (→ M1, M3): feltarbeidet skal merkes (Tom 2. des 18:00, «VÆR ABSURD AMBISIØS, FULL CARTE BLANCHE, AGENTER OG HARNES»).** Mye «skjer, men merkes ikke» må bli mye bedre. Seks deler: (1) hvert verktøy svarer på sitt eget spørsmål (foto hva, magnetometer hvor, bånd når og mønster, gips at noe tok i bakken; ulike bevistyper gir høyere grad), (2) kvalitet mot risiko leses i søkeren, nærvær er prisen, (3) vanlige forklaringer lønner seg, (4) hvert utfall gir én synlig endring når du kommer tilbake, (5) CROSSTALK-peilinger fra to netter krysses på kartet, (6) stedet husker deg (The Hive). Konkrete hull: ukesak uke 4, saken i skjulet natt 4–5 eller tidligere, bilen gir aldri fangst i uke 1, sniking i Plaza, INVASION og scenene J–N, Alderete-forløpet med bare håndkontroll. Kartlegging startet 18:00 (fire lesere).
 - [ ] **HIVE-CROSSTALK-20261125 (→ M7):** The Hive og CROSSTALK på mottakeren er på som standard (Toms valg 26. nov, `s47.alien.Hive`, `s47.signal.Crosstalk`; ekte sted for peilingene 1. des, se HIVE-PLACES). Gjenstår: Toms spilling.
 
 - [ ] **JEEP2-ROUND2-20261118 (→ M6): Jeep 2, neste runde.** Runde 15 er levert (`9d0430087`, `414010d57`, d194), inkludert frontlysblink i CE-5 (`s47.truck.Blink`). Gjenstår: ny kritikerrunde mot Toms firebildeark (sist 5/10), skjermbreddere som kan være for tunge, reservehjulets 2,22 mot `HalfLength` 2,12 og Toms vurdering. Bilen skal være en generisk 1980-talls jeep uten varemerker (JEEP-FORM-20261108).
