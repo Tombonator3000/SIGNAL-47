@@ -403,28 +403,34 @@ TArray<FString> S47Ordinary::Words()
  return W;
 }
 
+bool S47Ordinary::NightHeld(const FS47FreeformSession& F,int32 Night)
+{
+ // the big night's and a spine beat's (the happenings' own), a week case's, the drive-out's (its own trailer and its own call)
+ if(F.Happenings&&(F.Happenings->BigOwns(Night)||F.Happenings->SpineLeadOf(Night)!=nullptr))return true;
+ const double At=22.;
+ const bool bCase=(F.WeekCase&&(F.WeekCase->NightHolds(Night,At)||F.WeekCase->CaseNight()==Night))||(F.WeekPost&&F.WeekPost->NightHolds(Night,At))
+  ||(F.WeekChurch&&(F.WeekChurch->NightHolds(Night,At)||F.WeekChurch->PlannedNight()==Night))||(F.WeekField&&(F.WeekField->NightHolds(Night,At)||F.WeekField->PlannedNight()==Night));
+ return bCase||(S47PhotoLoop::DriveOut()&&S47PhotoLoop::Tonight(F.Seed(),Night));
+}
+bool S47Ordinary::Claim(FS47FreeformSession& F,int32 Night,const FString& Kind,const FString& Place,double X,double Z,bool bHeld)
+{
+ if(!On()||!F.SourcesLive()||Kind.IsEmpty()||Place.IsEmpty()||bHeld||NightHeld(F,Night))return false;
+ const EKind K=OrdinaryTonight(F.Seed(),Night);
+ if(K==EKind::None)return false;
+ bool bNew=false;
+ // (no From or Until: an ordinary thing is no close work, its pay stays the small safe sum)
+ const FString Id=F.FieldSources.Ensure(Night,SourceKind,Place,X,Z,-1,-1,&bNew);
+ if(Id.IsEmpty())return false;
+ F.FieldSources.SetSignature(Id,Signature(K,false));
+ if(bNew)UE_LOG(LogTemp,Display,TEXT("S47: ordinary night %d: the lead (%s at %s) is a %s tonight, field source %s"),Night,*Kind,*Place,KindName(K),*Id);
+ return true;
+}
 bool S47Ordinary::OnLead(US47Main* M,int32 Night,const FString& Kind,const FString& Place,bool bHeld)
 {
  FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
- if(!On()||!F||!F->SourcesLive()||!F->EventPlaces||Kind.IsEmpty()||Place.IsEmpty()||bHeld)return false;
- const FS47EventPlace* E=F->EventPlaces->Find(Place);if(!E)return false;
- // Never a week case's night, nor the drive-out's (its own trailer and its own call)
- const double At=22.;
- const bool bCase=(F->WeekCase&&(F->WeekCase->NightHolds(Night,At)||F->WeekCase->CaseNight()==Night))||(F->WeekPost&&F->WeekPost->NightHolds(Night,At))
-  ||(F->WeekChurch&&(F->WeekChurch->NightHolds(Night,At)||F->WeekChurch->PlannedNight()==Night))||(F->WeekField&&(F->WeekField->NightHolds(Night,At)||F->WeekField->PlannedNight()==Night));
- if(bCase||(S47PhotoLoop::DriveOut()&&S47PhotoLoop::Tonight(F->Seed(),Night)))return false;
- const EKind K=OrdinaryTonight(F->Seed(),Night);
- if(K!=EKind::None)
- {
-  bool bNew=false;
-  // (no From or Until: an ordinary thing is no close work, its pay stays the small safe sum)
-  const FString Id=F->FieldSources.Ensure(Night,SourceKind,Place,E->X,E->Z,-1,-1,&bNew);
-  if(Id.IsEmpty())return false;
-  F->FieldSources.SetSignature(Id,Signature(K,false));
-  if(bNew)UE_LOG(LogTemp,Display,TEXT("S47: ordinary night %d: the lead (%s at %s) is a %s tonight, field source %s"),Night,*Kind,*Place,KindName(K),*Id);
-  return true;
- }
- return false;
+ if(!F||!F->EventPlaces)return false;
+ const FS47EventPlace* E=F->EventPlaces->Find(Place);
+ return E&&Claim(*F,Night,Kind,Place,E->X,E->Z,bHeld);
 }
 
 void S47Ordinary::Step(US47Main* M,double Dt)
@@ -460,7 +466,7 @@ void S47Ordinary::Step(US47Main* M,double Dt)
   int32 Last=0;EKind LastKind=EKind::None;bool bDressed=false;
   if(E)for(const FS47FieldSources::FSource& Each:F->FieldSources.All())if(Each.Kind==SourceKind&&Each.Settled>=0&&Each.Night>Last){Last=Each.Night;LastKind=FromSignature(Each.Signature);}
   if(E)for(const FS47FieldSources::FSource& Each:F->FieldSources.All())bDressed|=Each.Kind==LikeKind&&Each.Night>Last;
-  if(E&&!bDressed&&LastKind!=EKind::None&&LikeTonight(F->Seed(),Night,Last))
+  if(E&&!bDressed&&LastKind!=EKind::None&&!NightHeld(*F,Night)&&LikeTonight(F->Seed(),Night,Last)) // (review S2: never a held night)
   {
    const FString Id=F->FieldSources.Ensure(Night,LikeKind,Lead.Place,E->X,E->Z);
    if(!Id.IsEmpty()){F->FieldSources.SetSignature(Id,Signature(LastKind,true));UE_LOG(LogTemp,Display,TEXT("S47: ordinary night %d: the real lead at %s is dressed like the %s of night %d (%s)"),Night,*Lead.Place,KindName(LastKind),Last,*Id);M->RequestAutosave();}
@@ -534,16 +540,29 @@ bool S47Ordinary::SelfTest(TArray<FString>& Lines)
   if(!Lint.IsEmpty())Lines.Add(TEXT("FAIL ORDINARY lint: ")+Lint.Left(300));
  }
  {
-  // the switch: 0 claims no lead (OnLead with no game is refused either way; On() follows the switch)
+  // the switch, on a real session (no world): on an ordinary night by its seed, 0 claims no lead and makes no source; 1 claims it
   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Ordinary"));
   const int32 Was=Cv?Cv->GetInt():1;
+  const auto Run=[](bool& bOutClaimed,bool& bOutSource,bool& bOutHeldRefused)
+  {
+   FS47FreeformSession T(nullptr);T.Begin(nullptr);T.TestLiveRules();
+   int32 N=FromNight;while(N<200&&(OrdinaryTonight(T.Seed(),N)==EKind::None||NightHeld(T,N)))++N;
+   bOutHeldRefused=!Claim(T,N,TEXT("landing"),TEXT("wash_north"),10,20,true);
+   bOutClaimed=Claim(T,N,TEXT("landing"),TEXT("wash_north"),10,20,false);
+   bOutSource=T.FieldSources.FindFor(N,SourceKind)!=nullptr;
+   T.Stop();
+  };
+  bool bOffClaim=true,bOffSource=true,bOnClaim=false,bOnSource=false,bHeld1=false,bHeld2=false;
   if(Cv)Cv->Set(0,ECVF_SetByCode);
-  const bool bOff=!On()&&!OnLead(nullptr,5,TEXT("landing"),TEXT("x"),false);
+  Run(bOffClaim,bOffSource,bHeld1);
+  if(Cv)Cv->Set(1,ECVF_SetByCode);
+  Run(bOnClaim,bOnSource,bHeld2);
   if(Cv)Cv->Set(Was,ECVF_SetByCode);
+  const bool bOff=Cv&&!bOffClaim&&!bOffSource&&bOnClaim&&bOnSource&&bHeld1&&bHeld2;
   // the source's own save: an ordinary source is a source like any (kind and signature are already saved)
   FS47FieldSources A;const FString Id=A.Ensure(6,SourceKind,TEXT("wash_north"),10,20);A.SetSignature(Id,Signature(EKind::Flare,false));
   FS47FieldSources B;B.Begin(S47J::Read(S47J::Write(A.Save())));
-  Check(bOff&&B.Find(Id)&&FromSignature(B.Find(Id)->Signature)==EKind::Flare&&B.FindFor(6,SourceKind),TEXT("s47.field.Ordinary 0 claims no lead; an ordinary source survives a Continue with its look"));
+  Check(bOff&&B.Find(Id)&&FromSignature(B.Find(Id)->Signature)==EKind::Flare&&B.FindFor(6,SourceKind),TEXT("s47.field.Ordinary 0 on a session claims no lead and makes no source, 1 claims it, a held night never; an ordinary source survives a Continue with its look"));
  }
  return bOk;
 }

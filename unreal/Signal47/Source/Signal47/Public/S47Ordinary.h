@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class FS47FreeformSession;
 
 // FELT-0212 (Tom, 2 December: «mye skjer, men merkes ikke»), slice C: ordinary explanations pay. See ~/scratch-bm/felt-20261202/six-map.md
 // (C). About one lead night in four from night 3 (OrdinaryTonight: its own seeded draw, the cause sack untouched; never a big night, a
@@ -56,6 +57,10 @@ namespace S47Ordinary
  // FS47Happenings::DrawLead, once its lead is drawn: true when tonight's lead is an ordinary one (DrawLead then lets the lead go).
  // bHeld: the night is the big night's or a spine beat's (never ordinary, never dressed).
  SIGNAL47_API bool OnLead(US47Main* M,int32 Night,const FString& Kind,const FString& Place,bool bHeld);
+ // The same on a session (X, Z the place's, road-local). NightHeld: the big night's, a spine beat's, a week case's or the drive-out's
+ // night: never ordinary, never dressed as one.
+ SIGNAL47_API bool Claim(FS47FreeformSession& F,int32 Night,const FString& Kind,const FString& Place,double X,double Z,bool bHeld);
+ SIGNAL47_API bool NightHeld(const FS47FreeformSession& F,int32 Night);
  SIGNAL47_API void Step(US47Main* M,double Dt);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

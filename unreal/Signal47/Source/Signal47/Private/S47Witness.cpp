@@ -1,4 +1,6 @@
 #include "S47Witness.h"
+#include "S47FieldOutcome.h"
+#include "HAL/IConsoleManager.h"
 #include "S47PhotoOwn.h"
 #include "S47Album.h"
 #include "S47Freeform.h"
@@ -53,8 +55,10 @@ bool FS47Witness::Revise(const FString& Id, const FString& Text)
 
 const FS47Witness::FRec* FS47Witness::About(const FString& PlaceId, const FString& SourceId) const
 {
-	for (int32 I = Kept.Num() - 1; I >= 0; --I)
-		if ((!SourceId.IsEmpty() && Kept[I].SourceId == SourceId) || (!PlaceId.IsEmpty() && Kept[I].PlaceId == PlaceId)) return &Kept[I];
+	// review S3: the source's own statement first, then the place's, newest first, never one already revised (a later thin night makes a
+	// new change, it does not repeat the last)
+	if (!SourceId.IsEmpty()) for (int32 I = Kept.Num() - 1; I >= 0; --I) if (Kept[I].SourceId == SourceId && Kept[I].Revised.IsEmpty()) return &Kept[I];
+	if (!PlaceId.IsEmpty()) for (int32 I = Kept.Num() - 1; I >= 0; --I) if (Kept[I].PlaceId == PlaceId && Kept[I].Revised.IsEmpty()) return &Kept[I];
 	return nullptr;
 }
 
@@ -105,7 +109,7 @@ void FS47Witness::Load(const S47J::FObj& Saved)
 FString FS47Witness::NoteText(const FRec& R)
 {
 	// FELT-0212 slice D: a revised statement is shown as the speaker changed it, the first words kept
-	const FString Rev = R.Revised.IsEmpty() ? FString() : FString::Printf(TEXT(" Later: \"%s\""), *R.Revised);
+	const FString Rev = R.Revised.IsEmpty() || !S47FieldOutcome::On() ? FString() : FString::Printf(TEXT(" Later: \"%s\""), *R.Revised); // (s47.field.Outcomes 0: as before)
 	return FString::Printf(TEXT("%s says: \"%s\"%s%s"), *R.Who, *R.Text, *Rev, R.bPaid ? TEXT(" [x] Matches your photograph.") : TEXT(" [ ] Not confirmed."));
 }
 
@@ -166,9 +170,20 @@ bool FS47Witness::SelfTest(TArray<FString>& Lines)
 		FS47Witness Rv; FRec B = A; B.SourceId = TEXT("src.n3.1"); Rv.Add(B);
 		const bool bRev = Rv.Revise(B.Id, TEXT("It was lower than I said.")) && !Rv.Revise(B.Id, TEXT("again")) && !Rv.Revise(TEXT("none"), TEXT("x"));
 		FS47Witness RvBack; RvBack.Load(S47J::Read(S47J::Write(Rv.Save())));
-		Check(bRev && RvBack.Records().Num() == 1 && RvBack.Records()[0].Revised == TEXT("It was lower than I said.") && NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"))
-			&& !NoteText(A).Contains(TEXT("Later:")) && !S47J::Write(W.Save()).Contains(TEXT("\"rev\"")) && Rv.About(TEXT("windmill"), FString()) && Rv.About(TEXT("x"), TEXT("src.n3.1")) && !Rv.About(TEXT("x"), TEXT("src.n4.1")),
-			TEXT("FELT-0212: a statement revised once, kept over a Continue and shown in the notebook beside the first words"));
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Outcomes"));
+		const int32 Was = Cv ? Cv->GetInt() : 1;
+		if (Cv) Cv->Set(0, ECVF_SetByCode);
+		const bool bOffPlain = !NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"));
+		if (Cv) Cv->Set(1, ECVF_SetByCode);
+		const bool bOnSaid = NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"));
+		if (Cv) Cv->Set(Was, ECVF_SetByCode);
+		Check(bRev && bOffPlain && bOnSaid && RvBack.Records().Num() == 1 && RvBack.Records()[0].Revised == TEXT("It was lower than I said.")
+			&& !NoteText(A).Contains(TEXT("Later:")) && !S47J::Write(W.Save()).Contains(TEXT("\"rev\"")) && !Rv.About(TEXT("windmill"), FString()) && !Rv.About(TEXT("x"), TEXT("src.n3.1")) && !Rv.About(TEXT("x"), TEXT("src.n4.1"))
+			&& [&A]() { FS47Witness Two; FRec C1 = A; C1.Id = TEXT("c1"); FRec C2 = A; C2.Id = TEXT("c2"); C2.SourceId = TEXT("src.n5.1"); Two.Add(C1); Two.Add(C2);
+				const FRec* First = Two.About(TEXT("windmill"), TEXT("src.n5.1")); const bool bSrc = First && First->Id == TEXT("c2");
+				Two.Revise(TEXT("c2"), TEXT("r")); const FRec* Next = Two.About(TEXT("windmill"), TEXT("src.n5.1"));
+				return bSrc && Next && Next->Id == TEXT("c1"); }(),
+			TEXT("FELT-0212: a statement revised once, kept over a Continue, shown beside the first words (not with s47.field.Outcomes 0); the source's own unrevised statement first, a revised one never again"));
 	}
 	FS47Witness Full;
 	for (int32 I = 0; I < MaxKept + 3; ++I) { FRec F = A; F.Id = FString::Printf(TEXT("w%d"), I); Full.Add(F); }

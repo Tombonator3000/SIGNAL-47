@@ -884,7 +884,10 @@ void FS47RadioTips::SaidConfirm(FString StatementId,bool bHeard)
  // The next caller who points somewhere comes in Earl's next turn, and that turn is sooner.
  bTellNext=true;AmIn=FMath::Min(AmIn,S47PointOut::SoonerS);
  if(!M||!M->Freeform)return;
- // FELT-0212 slice D: the station's own documented night (S47FieldOutcome), in the same recorded words; its own toast and record
+ // FELT-0212 slice D: the station's own documented night (S47FieldOutcome), in the same recorded words; its own toast and record.
+ // (review S4, kept on purpose) It counts in ConfirmedCount above, so Earl reading the station's work raises the town's trust as a
+ // caller he confirms does: TownTrust takes Confirmed() as one step at most, whatever the count, and Confirm refuses an id already said
+ // ("earl-confirmed.<id>") or waiting, so each source or case is queued and said once and can raise it at most once.
  if(S47FieldOutcome::IsEarlId(StatementId)){S47FieldOutcome::EarlSaid(M,StatementId,bHeard);return;}
  const FS47Witness::FRec* R=Wit.Find(StatementId);
  const FString Who=R?R->Who:FString(TEXT("A caller on 1420")),Title=R?TitleOf(R->PlaceId):FString(TEXT("somewhere out there"));

@@ -87,6 +87,10 @@ namespace S47FieldOutcome
  SIGNAL47_API void Step(US47Main* M,double Dt);
  // FS47WeekCase::CloseCase: a week case's way out (Key "shed", "post", "church", "field"; Outcome 1 A .. 5 E; Place in words).
  SIGNAL47_API void CaseOutcome(US47Main* M,const TCHAR* Key,int32 Night,int32 Outcome,const FString& Place);
+ // The same on a session (no world): false with the switch off or one already. CloseNights: what Step does when nights close (the
+ // sources of nights before the clock's classified), how many were; 0 with the switch off.
+ SIGNAL47_API bool AddCase(FS47FreeformSession& F,const TCHAR* Key,int32 Night,int32 Outcome,const FString& Place);
+ SIGNAL47_API int32 CloseNights(FS47FreeformSession& F);
  // 1420: the confirm queue's ids for these ("fo:<source or case id>").
  inline bool IsEarlId(const FString& Id){return Id.StartsWith(EarlPrefix);}
  // Earl said it (bHeard: on the air in the truck; else his note at the lobby, which EarlNote words).

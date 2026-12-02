@@ -219,7 +219,8 @@ namespace S47FieldOutcomeLocal
   TSet<FString> Want;
   if(bWhere)for(const FS47FieldSources::FSource& Src:F.FieldSources.All())
   {
-   if(CqOf(Src.Cq)!=ECq::Rake||Night>Src.Night+KeepNights||Night<=Src.Night)continue;
+   // (review S6) only once the miss has been told on a return, or from the night after next: never before the player can know
+   if(CqOf(Src.Cq)!=ECq::Rake||Night>Src.Night+KeepNights||Night<=Src.Night||(Src.CqState!=StateLanded&&Night<=Src.Night+1))continue;
    if(FVector2D::Distance(FVector2D(Src.X,Src.Z),FVector2D(Px,Pz))>RakeDrawM)continue;
    Want.Add(Src.Id);
    if(!S.Rakes.ContainsByPredicate([&Src](const FRake& R){return R.Id==Src.Id;})){FRake R;R.Id=Src.Id;LayRake(M,R,Src.X+2.5,Src.Z-1.5,Salt(Src.Id)^uint32(F.Seed()));S.Rakes.Add(MoveTemp(R));}
@@ -582,8 +583,11 @@ void S47FieldOutcome::Step(US47Main* M,double Dt)
  FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
  FState& S=St();
  if(S.Main.Get()!=M||S.Session!=F){Reset(S);S.Main=M;S.Session=F;}
- if(!F||!On()||!F->SourcesLive()||!F->RulesLive()){for(FRake& R:S.Rakes)DropRake(R);S.Rakes.Reset();return;}
- StepRakes(M,*F,Dt);
+ // (review S1: the tells have their own switch and run whatever s47.field.Outcomes says)
+ if(!F||!F->RulesLive()||(!On()&&!TellsOn())){for(FRake& R:S.Rakes)DropRake(R);S.Rakes.Reset();return;}
+ const bool bOutcomes=On()&&F->SourcesLive();
+ if(bOutcomes)StepRakes(M,*F,Dt);
+ else{for(FRake& R:S.Rakes)DropRake(R);S.Rakes.Reset();}
  S.AskIn-=Dt;S.GapIn-=Dt;
  if(S.AskIn>0)return;
  S.AskIn=.5;
@@ -591,15 +595,19 @@ void S47FieldOutcome::Step(US47Main* M,double Dt)
  const int32 Night=FS47FreeformSession::NightOf(Now);
  const bool bSaro=F->AtSaroNow(),bTown=!bSaro&&InTown(M,*F),bHome=bSaro||bTown;
  if(!bHome)S.LastAway=Now;
- ClassifyNights(*F,Night,Now);
+ if(bOutcomes)ClassifyNights(*F,Night,Now); // (CloseNights is the same, for the tests)
  if(F->Held()||M->ModalOpen()||!bHome)return;
  StepTells(M,*F,bSaro,bTown);
- if(S.GapIn>0)return;
+ if(S.GapIn>0||!bOutcomes)return;
  for(const FEntry& E:Entries(*F))
  {
   if(E.Cq==ECq::None)continue;
   if(E.State==StateWithEarl)
   {
+   // (review S5) said already (its record kept) or no longer on his queue with nothing said: not left waiting for ever
+   const FString EId=FString(EarlPrefix)+E.Id;
+   const bool bQueued=F->Tips&&F->Tips->ConfirmWaiting().ContainsByPredicate([&EId](const FS47RadioTips::FConfirm& X){return X.Id==EId;});
+   if(F->HasFinding((TEXT("earl-confirmed.")+EId).Left(80))||(!bQueued&&!(F->Tips&&S47PointOut::On()))){SetState(*F,E.Id,StateLanded);continue;}
    // still waiting for his turn three hours on, back at SARO: his note by the phone, and off his queue
    if(bSaro&&Now-E.At>=EarlNoteAfter&&S.LastAway>E.At){if(F->Tips)F->Tips->Withdraw(FString(EarlPrefix)+E.Id);EarlSaid(M,FString(EarlPrefix)+E.Id,false);if(M->UI)M->UI->Toast(EarlNoteText(E.Place,true),9.f);Phone(M);S.GapIn=8;return;}
    continue;
@@ -609,22 +617,40 @@ void S47FieldOutcome::Step(US47Main* M,double Dt)
  }
 }
 
+bool S47FieldOutcome::AddCase(FS47FreeformSession& F,const TCHAR* Key,int32 Night,int32 Outcome,const FString& Place)
+{
+ if(!On()||!Key)return false;
+ FS47FieldSources::FCaseOut C;C.Key=Key;C.Night=Night;C.Outcome=Outcome;C.Place=Place;C.Cq=CqName(CaseConsequence(Outcome));C.CqState=StateWaiting;C.CqAt=F.Clock();
+ if(!F.FieldSources.AddCaseOut(C))return false;
+ UE_LOG(LogTemp,Display,TEXT("S47: field outcome: week case %s night %d way out %d leaves %s, on the next return"),Key,Night,Outcome,*C.Cq);
+ return true;
+}
+int32 S47FieldOutcome::CloseNights(FS47FreeformSession& F)
+{
+ if(!On()||!F.SourcesLive())return 0;
+ int32 Before=0;for(const FS47FieldSources::FSource& Src:F.FieldSources.All())Before+=Src.Out.IsEmpty()?0:1;
+ ClassifyNights(F,FS47FreeformSession::NightOf(F.Clock()),F.Clock());
+ int32 After=0;for(const FS47FieldSources::FSource& Src:F.FieldSources.All())After+=Src.Out.IsEmpty()?0:1;
+ return After-Before;
+}
 void S47FieldOutcome::CaseOutcome(US47Main* M,const TCHAR* Key,int32 Night,int32 Outcome,const FString& Place)
 {
- if(!On()||!M||!M->Freeform||!Key)return;
- FS47FieldSources::FCaseOut C;C.Key=Key;C.Night=Night;C.Outcome=Outcome;C.Place=Place;C.Cq=CqName(CaseConsequence(Outcome));C.CqState=StateWaiting;C.CqAt=M->Freeform->Clock();
- if(M->Freeform->FieldSources.AddCaseOut(C))
- {
-  UE_LOG(LogTemp,Display,TEXT("S47: field outcome: week case %s night %d way out %d leaves %s, on the next return"),Key,Night,Outcome,*C.Cq);
-  M->RequestAutosave();
- }
+ if(M&&M->Freeform&&AddCase(*M->Freeform,Key,Night,Outcome,Place))M->RequestAutosave();
 }
 
 void S47FieldOutcome::EarlSaid(US47Main* M,const FString& Id,bool bHeard)
 {
  if(!M||!M->Freeform)return;
  FS47FreeformSession& F=*M->Freeform;
- FEntry E;if(!FindEntry(F,Id.Mid(FCString::Strlen(EarlPrefix)),E))return;
+ FEntry E;
+ if(!FindEntry(F,Id.Mid(FCString::Strlen(EarlPrefix)),E))
+ {
+  // (review S5) its source or case is gone (a register pruned): kept as said, so nothing waits on it
+  const FString Gone=(TEXT("earl-confirmed.")+Id).Left(80);
+  if(!F.HasFinding(Gone))F.RecordEvidence(Gone,FString::Printf(TEXT("1420, Earl %s: \"%s\""),bHeard?TEXT("on the air"):TEXT("in his note"),S47PointOut::OnAirText()));
+  UE_LOG(LogTemp,Display,TEXT("S47: field outcome %s: Earl said it, its entry is gone: dropped"),*Id);
+  return;
+ }
  const FString Key=(TEXT("earl-confirmed.")+Id).Left(80);
  if(!F.HasFinding(Key))F.RecordEvidence(Key,FString::Printf(TEXT("1420, Earl %s: \"%s\""),bHeard?TEXT("on the air"):TEXT("in his note"),S47PointOut::OnAirText()));
  Keep(M,E,BecauseOf(E));
@@ -728,14 +754,26 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   if(!Lint.IsEmpty())Lines.Add(TEXT("FAIL FIELD-OUTCOME lint: ")+Lint.Left(300));
  }
  {
-  // the switch: 0 classifies nothing and queues nothing (CaseOutcome without a game does nothing either way)
+  // the switch, on a real session (no world): 0 classifies nothing and queues no case; 1 does both
   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Outcomes"));
   const int32 Was=Cv?Cv->GetInt():1;
+  const auto Run=[](int32& OutClosed,int32& OutCases,FString& OutSave)
+  {
+   FS47FreeformSession T(nullptr);T.Begin(nullptr);T.TestLiveRules();
+   T.FieldSources.Ensure(1,TEXT("landing"),TEXT("wash_north"),812.5,-1440);
+   OutClosed=CloseNights(T); // the game's clock is past night 1's morning once a day has gone; on day 1 nothing closes either way
+   OutCases=AddCase(T,TEXT("shed"),5,2,TEXT("the feed shed"))?1:0;
+   const S47J::FObj Saved=T.FieldSources.Save();OutSave=Saved.IsValid()?S47J::Write(Saved):FString();
+   T.Stop();
+  };
+  int32 OffClosed=0,OffCases=0,OnClosed=0,OnCases=0;FString OffSave,OnSave;
   if(Cv)Cv->Set(0,ECVF_SetByCode);
-  const bool bOff=!On();
-  CaseOutcome(nullptr,TEXT("shed"),5,1,TEXT("x"));
+  Run(OffClosed,OffCases,OffSave);
+  if(Cv)Cv->Set(1,ECVF_SetByCode);
+  Run(OnClosed,OnCases,OnSave);
   if(Cv)Cv->Set(Was,ECVF_SetByCode);
-  Check(bOff&&(On()==(Was!=0)),TEXT("s47.field.Outcomes 0: off, exactly as before"));
+  Check(Cv&&OffClosed==0&&OffCases==0&&!OffSave.Contains(TEXT("\"cases\""))&&!OffSave.Contains(TEXT("\"out\""))&&OnCases==1&&OnSave.Contains(TEXT("\"cases\"")),
+   TEXT("s47.field.Outcomes 0 on a session: no case queued, nothing classified, its save as before; 1 queues the case"));
  }
  return bOk;
 }
