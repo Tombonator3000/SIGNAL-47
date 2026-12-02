@@ -1,6 +1,7 @@
 // HIVE-AUTHOR-20261203: see the header.
 #include "S47HiveAuthor.h"
 #include "HAL/IConsoleManager.h"
+#include "S47AlienAgenda.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Crosstalk.h"
@@ -1046,6 +1047,8 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   const int32 WasForce=AuForce;AuForce=1;
   bool bAim=true;
   {
+  // (the HUD runs this block with s47.alien.Agenda held at 0, and S47Hive::On needs the agenda: held on here, as S47Hive's own checks do)
+  const S47AlienAgenda::FTestHold AgendaOn(1,1);
   const S47Hive::FTestHold Hold(1);
   for(int32 Week=2;Week<=4;++Week)
   {
