@@ -2075,26 +2075,41 @@ bool SS47Board::SelfTest(TArray<FString>& Lines)
 	Check(P.PadView(EKeys::Gamepad_FaceButton_Left) && FMath::IsNearlyEqual(P.S, P.MinScale()), TEXT("Xbox X fits all evidence"));
 	Check(!P.PadView(EKeys::Gamepad_FaceButton_Bottom), TEXT("Xbox A stays on the pointer or focused-button route"));
 	// PAD-ALDERETE-20261202: a card carried on the pad: VIEW on it picks it up, the D-pad carries it, VIEW puts it down (saved); B puts it back
+	// (on a board of its own: by here P's cards were swapped for a lone question, so a card "a" was never on it and all three checks failed)
 	if (S47Gamepad::PadAll())
 	{
-		const TSharedPtr<FS47BoardImpl::FBox>* Found = P.Boxes.FindByPredicate([](const TSharedPtr<FS47BoardImpl::FBox>& B) { return B && B->Id == TEXT("a"); });
+		TMap<FString, FVector2D> PadLayout;
+		FS47BoardImpl Pc;
+		Pc.Canvas = SNew(SCanvas); Pc.StatusEl = SNew(STextBlock); Pc.HowEl = SNew(STextBlock); Pc.SayEl = SNew(STextBlock);
+		Pc.O.Size = FVector2D(2400, 1800);
+		Pc.O.Regions = P.O.Regions;
+		Pc.O.Cards = [] {
+			FS47BoardCard First; First.Id = TEXT("a"); First.Stamp = TEXT("A"); First.Title = TEXT("First record"); First.bHave = true; First.Region = TEXT("test"); First.X = 30; First.Y = 45;
+			FS47BoardCard Second = First; Second.Id = TEXT("b"); Second.Stamp = TEXT("B"); Second.X = 370;
+			return TArray<FS47BoardCard>{ First, Second };
+		};
+		Pc.O.LayoutGet = [&](const FString& Id) -> TOptional<FVector2D> { const FVector2D* At = PadLayout.Find(Id); return At ? TOptional<FVector2D>(*At) : TOptional<FVector2D>(); };
+		Pc.O.LayoutSet = [&](const FString& Id, double X, double Y) { PadLayout.Add(Id, FVector2D(X, Y)); };
+		Pc.Render();
+		Pc.S = 1; Pc.Tx = Pc.Ty = 0;
+		const TSharedPtr<FS47BoardImpl::FBox>* Found = Pc.Boxes.FindByPredicate([](const TSharedPtr<FS47BoardImpl::FBox>& B) { return B && B->Id == TEXT("a"); });
 		const TSharedPtr<FS47BoardImpl::FBox> Carried = Found ? *Found : nullptr; // (a copy: lifting it reorders the list)
 		const FVector2D From = Carried ? Carried->At : FVector2D::ZeroVector;
-		const bool bPick = Carried && P.PadCarryKey(EKeys::Gamepad_Special_Left, From + FVector2D(10, 10)) && P.PadCarry == Carried && Carried->bLift;
-		const bool bMoved = P.PadCarryKey(EKeys::Gamepad_DPad_Right, {}) && P.PadCarryKey(EKeys::Gamepad_DPad_Down, {}) && Carried && Carried->At == From + FVector2D(FS47BoardImpl::PadCarryStep, FS47BoardImpl::PadCarryStep);
-		const bool bDrop = P.PadCarryKey(EKeys::Gamepad_Special_Left, {}) && !P.PadCarry && Layout.Contains(TEXT("a")) && Layout[TEXT("a")] == From + FVector2D(FS47BoardImpl::PadCarryStep, FS47BoardImpl::PadCarryStep);
+		const bool bPick = Carried && Pc.PadCarryKey(EKeys::Gamepad_Special_Left, From + FVector2D(10, 10)) && Pc.PadCarry == Carried && Carried->bLift;
+		const bool bMoved = Pc.PadCarryKey(EKeys::Gamepad_DPad_Right, {}) && Pc.PadCarryKey(EKeys::Gamepad_DPad_Down, {}) && Carried && Carried->At == From + FVector2D(FS47BoardImpl::PadCarryStep, FS47BoardImpl::PadCarryStep);
+		const bool bDrop = Pc.PadCarryKey(EKeys::Gamepad_Special_Left, {}) && !Pc.PadCarry && PadLayout.Contains(TEXT("a")) && PadLayout[TEXT("a")] == From + FVector2D(FS47BoardImpl::PadCarryStep, FS47BoardImpl::PadCarryStep);
 		Check(bPick && bMoved && bDrop, TEXT("PAD-ALDERETE: VIEW picks up the card under the pointer, the D-pad carries it, VIEW puts it down and the place is saved"));
-		const TSharedPtr<FS47BoardImpl::FBox>* FoundAgain = P.Boxes.FindByPredicate([](const TSharedPtr<FS47BoardImpl::FBox>& B) { return B && B->Id == TEXT("a"); });
+		const TSharedPtr<FS47BoardImpl::FBox>* FoundAgain = Pc.Boxes.FindByPredicate([](const TSharedPtr<FS47BoardImpl::FBox>& B) { return B && B->Id == TEXT("a"); });
 		const TSharedPtr<FS47BoardImpl::FBox> Again = FoundAgain ? *FoundAgain : nullptr;
 		const FVector2D Put = Again ? Again->At : FVector2D::ZeroVector;
-		const bool bPick2 = Again && P.PadCarryKey(EKeys::Gamepad_Special_Left, Put + FVector2D(10, 10));
-		P.PadCarryKey(EKeys::Gamepad_DPad_Left, {});
-		const bool bBack = P.PadCarryKey(EKeys::Gamepad_FaceButton_Right, {}) && !P.PadCarry && Again && Again->At == Put && Layout[TEXT("a")] == Put;
-		const bool bNothing = P.PadCarryKey(EKeys::Gamepad_Special_Left, FVector2D(-500, -500)) && !P.PadCarry && !P.PadCarryKey(EKeys::Gamepad_DPad_Right, {});
+		const bool bPick2 = Again && Pc.PadCarryKey(EKeys::Gamepad_Special_Left, Put + FVector2D(10, 10));
+		Pc.PadCarryKey(EKeys::Gamepad_DPad_Left, {});
+		const bool bBack = Pc.PadCarryKey(EKeys::Gamepad_FaceButton_Right, {}) && !Pc.PadCarry && Again && Again->At == Put && PadLayout[TEXT("a")] == Put;
+		const bool bNothing = Pc.PadCarryKey(EKeys::Gamepad_Special_Left, FVector2D(-500, -500)) && !Pc.PadCarry && !Pc.PadCarryKey(EKeys::Gamepad_DPad_Right, {});
 		Check(bPick2 && bBack && bNothing, TEXT("PAD-ALDERETE: B puts a carried card back where it was; VIEW on bare cork picks nothing up and the D-pad pans again"));
-		const bool bPick3 = Again && P.PadCarryKey(EKeys::Gamepad_Special_Left, Put + FVector2D(10, 10)) && P.PadCarryKey(EKeys::Gamepad_DPad_Up, {});
-		P.PadCarryDrop(false);
-		Check(bPick3 && !P.PadCarry && Layout[TEXT("a")] == Put - FVector2D(0, FS47BoardImpl::PadCarryStep), TEXT("PAD-ALDERETE: closing the board while carrying puts the card down where it was carried to, saved"));
+		const bool bPick3 = Again && Pc.PadCarryKey(EKeys::Gamepad_Special_Left, Put + FVector2D(10, 10)) && Pc.PadCarryKey(EKeys::Gamepad_DPad_Up, {});
+		Pc.PadCarryDrop(false);
+		Check(bPick3 && !Pc.PadCarry && PadLayout[TEXT("a")] == Put - FVector2D(0, FS47BoardImpl::PadCarryStep), TEXT("PAD-ALDERETE: closing the board while carrying puts the card down where it was carried to, saved"));
 	}
 	// Old free Finding positions must not detach the current question from its visible case.
 	FS47BoardImpl F;
