@@ -167,13 +167,17 @@ static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCam
 // before play: a warm desk lamp in the window shot, slow red lamps on the dishes' feeds, a cool fill from the side on the outdoor shots
 // MENU-SHOTS3-20261202: the window shot's lamp is the real banker's lamp (PI_DeskLamp, as in Dale's office and the records room) set on
 // the desk under the window, its warm light inside the shade; a cup and a file with a pen beside it. Only on the title, only in that shot.
-static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("0.9 0.25 0.2 160"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the desk lamp 'forward right bulb lumens' (metres from the eye along the floor; the bulb's height over the lamp's foot; lumens 0: no lamp, no props)."), ECVF_Default);
-static TAutoConsoleVariable<FString> CVarMenuShotsProps(TEXT("s47.ui.MenuShotsProps"), TEXT("0.85 -0.2 0.95 0.02 0.8"), TEXT("Title (s47.ui.MenuShots 1), the window shot: 'cupForward cupRight fileForward fileRight deskY' (metres from the eye; deskY the top used where no desk is found under them)."), ECVF_Default);
+// MENU-SHOTS5-20261202: the lamp, cup and file stood 0.85-1.2 m from the eye, under the frame's bottom edge (the capture log's screen
+// positions: below the picture), so the lamp never showed and its light only lit the white computer behind the frame's edge; now they
+// stand further out on the desk, in the frame, and the shot turns left so the computer stays under the menu
+static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("1.75 0.5 0.2 200"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the desk lamp 'forward right bulb lumens' (metres from the eye along the floor; the bulb's height over the lamp's foot; lumens 0: no lamp, no props)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarMenuShotsProps(TEXT("s47.ui.MenuShotsProps"), TEXT("1.3 -0.3 1.4 0.0 0.84"), TEXT("Title (s47.ui.MenuShots 1), the window shot: 'cupForward cupRight fileForward fileRight deskY' (metres from the eye; deskY the top used where no desk is found under them)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuShotsFillRoad(TEXT("s47.ui.MenuShotsFillRoad"), .65f, TEXT("Title (s47.ui.MenuShots 1), the road shot and the wide shot: the cool fill from the camera's side, lux (0: the side fill from the west)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuShotsInsideCool(TEXT("s47.ui.MenuShotsInsideCool"), 1.f, TEXT("Title (s47.ui.MenuShots 1), the window shot: how much cooler the dark outside reads while the lamp stays warm, 0..2 (0 none)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuShotsRim(TEXT("s47.ui.MenuShotsRim"), .8f, TEXT("Title (s47.ui.MenuShots 1), outdoor shots: the cool fill from the side on the dishes, lux (0: none)."), ECVF_Default);
 // MENU-SHOTS3-20261202: the close dish shot (the third) has its cool fill from the camera's side, stronger, so the dish parts from the sky
 static TAutoConsoleVariable<float> CVarMenuShotsFillClose(TEXT("s47.ui.MenuShotsFillClose"), 1.2f, TEXT("Title (s47.ui.MenuShots 1), the close dish shot: the cool fill from the camera's side, lux (0: the side fill as the other shots)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuShotsBeaconSize(TEXT("s47.ui.MenuShotsBeaconSize"), .8f, TEXT("Title (s47.ui.MenuShots 1): the red lamps' size, metres per dish scale."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuShotsBeaconSize(TEXT("s47.ui.MenuShotsBeaconSize"), 1.5f, TEXT("Title (s47.ui.MenuShots 1): the red lamps' size, metres per dish scale."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarMenuShotsBeaconAt(TEXT("s47.ui.MenuShotsBeaconAt"), 1, TEXT("Title (s47.ui.MenuShots 1): where the red lamps sit, 1 on the top of the dish's rim (seen from behind too), 0 over the feed."), ECVF_Default);
 // (round 2 had them off: placed over the feed, in front of the bowl, and every shot sees the dishes from behind; MENU-SHOTS3 sets them on the rim)
 static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 1.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their rims, brightness 0..3 (0: none)."), ECVF_Default);
@@ -966,17 +970,19 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 		// A: the control room's window (FS47ArrayShot::WINDOW_EYE0 is at the glass), from a step behind it at the desk, out at the array
 		// (MENU-SHOTS3: lower and a little further back, the desk with its lamp under the window as in the concept)
 		// (MENU-SHOTS4: narrower, a little to the left and down, the dish in the window larger and the lamp on the desk in the frame)
-		Shots.Add({ FVector(-0.75, 1.45, -1.95), FVector(-0.85, 1.46, -2.2), FVector(-11, -1.5, -64), FVector(-10, -1.3, -64), 46.f, true });
+		// (MENU-SHOTS5: seated lower, turned left so the white computer stands under the menu, a dish large in the window, the lamp in the frame)
+		Shots.Add({ FVector(-0.75, 1.3, -1.95), FVector(-0.6, 1.3, -2.46), FVector(-22, 4, -48), FVector(-21.45, 4, -48.25), 44.f, true });
 		// B: low on the road west of the building (the old view's road, nearer), the building and fence on the right, up at the dishes
 		// (MENU-SHOTS3: narrower, the dishes larger, the aim a little right so the left third stays sky and road)
 		Shots.Add({ FVector(-24, 1.1, 28), FVector(-24, 1.15, 22), FVector(2, 12.5, -60), FVector(4, 12.8, -60), 40.f, false });
 		// C: one dish close, its structure against the sky
 		// (MENU-SHOTS4: a step to the west, so the lamp post at the right edge falls out of the frame)
-		Shots.Add({ FVector(-25.8, 1.5, -28), FVector(-25.2, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
+		// (MENU-SHOTS5: the aim a little left, so the dish's top stands clear of the title)
+		Shots.Add({ FVector(-25.8, 1.5, -28), FVector(-25.2, 1.6, -30), FVector(-7.6, 11.5, -67.4), FVector(-6.6, 11.8, -67.4), 40.f, false });
 		// D: the old wide view (main.ts titleCam), lower and turned a little towards the building so the road's empty foreground is less
 		// (MENU-SHOTS3: closer and narrower, the dishes larger)
-		// (MENU-SHOTS4: from the east of the building, low, up at two or three dishes close by, as the road shot)
-		Shots.Add({ FVector(22, 1.4, -12), FVector(21, 1.45, -15), FVector(-2, 11, -55), FVector(-1, 11.2, -55), 38.f, false });
+		// (MENU-SHOTS5: back to round 3's view, aimed a little higher so the empty road in front is less; round 4's dark dishes behind the fence read worse)
+		Shots.Add({ FVector(-21, 1.15, 56), FVector(-20, 1.2, 53), FVector(7, 7.5, -20), FVector(9, 7.5, -20), 33.f, false });
 	}
 	const double Hold = 14.0, FadeT = .7;
 	const int32 I = int32(FMath::Fmod(FMath::Max(T, 0.0) / Hold, double(Shots.Num())));
@@ -1003,6 +1009,17 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 		if (Local > Hold * .5 && Local < Hold * .5 + 1.0 && !Done.Contains(I) && T - Started > 2)
 		{
 			Done.Add(I);
+			// MENU-SHOTS5-20261202: where the desk's props stand on the picture, and whether they render
+			if (S.bInside && PC) for (const auto& Wp : MenuDeskProps) if (const UStaticMeshComponent* Pc = Wp.Get())
+			{
+				FVector2D Px(-1, -1);
+				const bool bOnScreen = PC->ProjectWorldLocationToScreen(Pc->Bounds.GetBox().GetCenter(), Px);
+				FString Mats;
+				for (int32 Mi = 0; Mi < Pc->GetNumMaterials(); ++Mi) Mats += (Pc->GetMaterial(Mi) ? Pc->GetMaterial(Mi)->GetName() : FString(TEXT("none"))) + TEXT(" ");
+				UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: prop %s on screen %d at %s, visible %d, hidden in game %d, render state %d, proxy %d, mesh render data %d, materials %s"),
+					*Pc->GetName(), bOnScreen ? 1 : 0, *Px.ToString(), Pc->IsVisible() ? 1 : 0, Pc->bHiddenInGame ? 1 : 0, Pc->IsRenderStateCreated() ? 1 : 0, Pc->SceneProxy ? 1 : 0,
+					Pc->GetStaticMesh() && Pc->GetStaticMesh()->HasValidRenderData() ? 1 : 0, *Mats);
+			}
 			FScreenshotRequest::RequestScreenshot(FPaths::Combine(CapDir, FString::Printf(TEXT("menushot-%d.png"), I)), true, false);
 			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: picture of shot %d at %.1f s"), I, T);
 		}
@@ -1083,7 +1100,7 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			// the shade turned to the eye: at yaw 0 the lamp's shade stands 11 cm towards -z of its foot (S47Office's OperationsDeskLight)
 			FVector ToEye = Eye - LampAt; ToEye.Y = 0; ToEye = ToEye.GetSafeNormal();
 			const double LampYaw = FMath::Atan2(-ToEye.X, -ToEye.Z);
-			const UStaticMeshComponent* LampProp = Prop(TEXT("S47MenuDeskLampProp"), LampMesh, LampAt, LampYaw, .44);
+			const UStaticMeshComponent* LampProp = Prop(TEXT("S47MenuDeskLampProp"), LampMesh, LampAt, LampYaw, .55);
 			const bool bLamp = LampProp != nullptr;
 			if (LampProp) UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the lamp's bounds %s .. %s (three)"), *S47Three::ToThree(LampProp->Bounds.GetBox().Min).ToString(), *S47Three::ToThree(LampProp->Bounds.GetBox().Max).ToString());
 			FString CupWhat, FileWhat;
@@ -1096,7 +1113,7 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
 			L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .62f, .3f));
 			L->SetAttenuationRadius(320); L->SetSourceRadius(2); L->SetSoftSourceRadius(3);
-			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.6f);
+			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.2f); // (MENU-SHOTS5: .2, was .6: its bright dot in the glass)
 			L->RegisterComponent();
 			// inside the shade, under its top: the shade's own shadow keeps the light on the desk, off the glass and the ceiling
 			const FVector Bulb = LampAt + FVector(-.11 * FMath::Sin(LampYaw), Num(2, .2), -.11 * FMath::Cos(LampYaw));
@@ -1158,7 +1175,9 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			const double Sc = D->Dishes[I].Scale;
 			const FVector At = MenuBeaconAt(*D, I);
 			C->SetWorldLocationAndRotation(S47Three::ToUE(At), FQuat::Identity);
-			C->SetWorldScale3D(FVector(FMath::Clamp(CVarMenuShotsBeaconSize.GetValueOnGameThread(), .05f, 8.f) * Sc));
+			// (MENU-SHOTS5-20261202: never wider than about .7 degrees from the eye, so the near dish in the window shot keeps a small lamp)
+			const double Far = FVector::Dist(At, Eye) * .012;
+			C->SetWorldScale3D(FVector(FMath::Min(double(FMath::Clamp(CVarMenuShotsBeaconSize.GetValueOnGameThread(), .05f, 8.f) * Sc), Far)));
 			// a slow beacon: a soft rise and fall about every five seconds, dark for part of it
 			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
 			const double B = .08 + .92 * S * S;
@@ -1188,7 +1207,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			const int32 I = Near[K].Value;
 			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
 			L->SetWorldLocation(S47Three::ToUE(MenuBeaconAt(*D, I) + FVector(0, .6 * D->Dishes[I].Scale, 0)));
-			L->SetIntensity(float((.05 + .95 * S * S) * 900.0 * Level));
+			// (MENU-SHOTS5-20261202: 350 lm, was 900: the red light on the rims bloomed amber on the dish tops)
+			L->SetIntensity(float((.05 + .95 * S * S) * 350.0 * Level));
 		}
 	}
 	// the cool fill on the outdoor shots
@@ -1210,13 +1230,16 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 		{
 			if (R->IsVisible() != bRim) R->SetVisibility(bRim);
 			const float Close = FMath::Max(0.f, CVarMenuShotsFillClose.GetValueOnGameThread());
-			if (bRim && Shot == 2 && Close > 0)
+			const float Road = FMath::Max(0.f, CVarMenuShotsFillRoad.GetValueOnGameThread());
+			// MENU-SHOTS5-20261202: the road and the wide shot get the same fill from the camera's side, so the dishes are no black shapes
+			const float Side = Shot == 2 ? Close : (Shot == 1 || Shot == 3) ? Road : 0.f;
+			if (bRim && Side > 0)
 			{
 				// MENU-SHOTS3-20261202: the close dish from the camera's side, a little from above and the right, so its face parts from the sky
 				FVector Fwd = Aim - Eye; Fwd.Y = 0; Fwd = Fwd.GetSafeNormal();
 				const FVector Right = FVector::CrossProduct(Fwd, FVector(0, 1, 0)).GetSafeNormal();
 				R->SetWorldRotation(S47Three::DirToUE((Fwd - Right * .35 + FVector(0, -.3, 0)).GetSafeNormal()).Rotation());
-				R->SetIntensity(Close);
+				R->SetIntensity(Side);
 			}
 			else if (bRim)
 			{
