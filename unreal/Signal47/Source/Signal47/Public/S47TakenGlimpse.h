@@ -90,6 +90,7 @@ public:
  // exposure's look (a small smear, the light falling off). Kept as a picture with the chair owed ("chairUrl", optional); the drawn
  // ChairPicture only when it could not be rendered. Its caption is the glimpse's own; the bench says nothing for it.
  static constexpr double ChairBackM=4.2;
+ static constexpr int32 ChairUrlMost=120000; // REVIEW-QUIET-20261202: the kept picture's most (a 320x200 JPEG, characters)
  static FVector ChairEye(const FVector& Seat);
  static void ChairDevelop(TArray<FColor>& Px,int32 W,int32 H,int32 PicSeed);
 

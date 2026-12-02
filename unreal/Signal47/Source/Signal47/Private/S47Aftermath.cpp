@@ -372,7 +372,12 @@ void FS47Aftermath::KeepGap(const FGap& Gap)
  if(!FMath::IsFinite(Gap.Safe)||!FMath::IsFinite(Gap.Wake)||Gap.Wake<=Gap.Safe)return;
  if(Gap.bMeasured&&Gap.TapeN<=0)return; // nothing left to find in it
  GapList.Add(Gap);
- while(GapList.Num()>MostGaps)GapList.RemoveAt(0);
+ // REVIEW-QUIET-20261202 (4): over the most kept, a near gap goes first (the oldest of them), never a taking's while a near one is left
+ while(GapList.Num()>MostGaps)
+ {
+  const int32 Near=GapList.IndexOfByPredicate([](const FGap& X){return X.bNear;});
+  GapList.RemoveAt(Near!=INDEX_NONE?Near:0);
+ }
  UE_LOG(LogTemp,Display,TEXT("S47: dread: a gap kept, %s to %s (%d min), %s, cassette %d%s"),*DreadHm(Gap.Safe),*DreadHm(Gap.Wake),GapMinutes(Gap.Safe,Gap.Wake),Gap.bMeasured?TEXT("written"):TEXT("not measured"),Gap.TapeN,Gap.bErased?TEXT(" (erased)"):TEXT(""));
 }
 
@@ -521,7 +526,8 @@ void FS47Aftermath::StepNearGap(double Clock)
  if(!S47Dread30::Allow(bOwn,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("NearGap")),DreadV);}))return;
  // the clock jumps by the minutes nobody saw go; the OPS clock stays at the minute they got clear, as after a taking
  const double Minutes=NearGapMinutes(F->Seed(),Night);
- F->TakenAway(Minutes*60.);
+ // REVIEW-QUIET-20261202 (3): only the clock moves (SpendTime): an integration under way, the sound and the fatigue go on untouched
+ F->SpendTime(Minutes*60.);
  const double Wake=F->Clock();
  PcAt=FMath::Max(0.,Clock);PcUntil=Wake+PcDays*AftermathDay;LogOn=0;
  FGap G;G.Safe=PcAt;G.Wake=Wake;G.bNear=true;KeepGap(G);
@@ -654,6 +660,12 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   Check(B.Gaps().Num()==1&&B.Gaps()[0].bNear&&B.NearGapsHad()==1&&S47J::Write(A.Save())==S47J::Write(B.Save()),TEXT("DREAD-QUIET: a near gap and the count survive a Continue"));
   FS47Aftermath Old(nullptr);Old.Begin(S47J::FObj());
   Check(Old.NearGapsHad()==0&&Old.Save()->Values.Num()==0,TEXT("DREAD-QUIET: an older save has no near gap and saves nothing new"));
+  // REVIEW-QUIET (4): near gaps never push a taking's unmeasured gap out
+  FS47Aftermath K(nullptr);K.Begin(S47J::FObj());
+  FGap Tk;Tk.Safe=Safe-86400.;Tk.Wake=Tk.Safe+40*60.;Tk.Record=TEXT("taken-16-1");K.KeepGap(Tk);
+  for(int32 I=0;I<MostGaps+5;++I){FGap Ng;Ng.Safe=Safe+I*3600.;Ng.Wake=Ng.Safe+180.;Ng.bNear=true;K.KeepGap(Ng);}
+  int32 Takings=0;for(const FGap& X:K.Gaps())Takings+=X.bNear?0:1;
+  Check(K.Gaps().Num()==MostGaps&&Takings==1&&K.Gaps().Last().bNear&&FMath::IsNearlyEqual(K.Gaps().Last().Safe,Safe+(MostGaps+4)*3600.),TEXT("REVIEW-QUIET: a near gap is dropped first (the oldest), never a taking's unmeasured one"));
  }
  return OK;
 }

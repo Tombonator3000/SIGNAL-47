@@ -72,7 +72,15 @@ uint8 S47Dread30::MustMask(const FDef& D, bool bRhythm)
 	// DREAD-QUIET-20261202: week 3 is written for three (the dishes, the take, the false relief); the truck pulse and the chair are free
 	const FName B(D.Beat);
 	if (bRhythm && (B == FName(TEXT("TruckPulse")) || B == FName(TEXT("EmptyChair")))) return uint8(D.MustWeeks & ~S47Dread30Local::W3);
+	// REVIEW-QUIET-20261202 (1): week 4 has only nights 22-24 left (25-30 barred) and one a night: the dishes, the seated one and the lights
+	if (bRhythm && (B == FName(TEXT("AheadNote")) || B == FName(TEXT("FalseRelief")))) return uint8(D.MustWeeks & ~S47Dread30Local::W4);
 	return D.MustWeeks;
+}
+int32 S47Dread30::CapFor(const FIn& In, int32 Night) { return In.bRhythm ? 1 : Cap(Night); }
+bool S47Dread30::InPlay(const FIn& In, FName Beat)
+{
+	// REVIEW-QUIET-20261202 (2): the near gap is this change's own beat: with all three switches at 0 the ledger is exactly as before
+	return Beat != FName(TEXT("NearGap")) || In.bQuiet || In.bRhythm || In.bBig;
 }
 int32 S47Dread30::GameCap(FName Beat, bool bQuiet) { return bQuiet && Beat == FName(TEXT("ArrayFaces")) ? 3 : 0; }
 int32 S47Dread30::DeadNight(int32 Seed) { return 16 + int32(S47Dread30Local::Hash(Seed, 3, nullptr, 0xdeadu) % 5u); }
@@ -144,7 +152,7 @@ int32 S47Dread30::FLedger::OpenUnderRhythm(const FIn& In) const
 			if (L1 > 0 && !GapOk(Week(N), N - L1 - 1, L2 > 0 ? L1 - L2 - 1 : -1, 0)) continue;
 			++InWeek;
 		}
-		Open += Cap(N); L2 = L1; L1 = N;
+		Open += CapFor(In, N); L2 = L1; L1 = N;
 	}
 	return Open;
 }
@@ -220,7 +228,7 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 	for (const FDef& D : Defs())
 	{
 		const FName B(D.Beat);
-		if (D.bConsequence || !Has(B) || In.Night < D.MinNight || Barred(In, In.Night, B) || DoneInWeek(B, Week(In.Night)) >= D.PerWeek) continue;
+		if (D.bConsequence || !Has(B) || !InPlay(In, B) || In.Night < D.MinNight || Barred(In, In.Night, B) || DoneInWeek(B, Week(In.Night)) >= D.PerWeek) continue;
 		if (const int32 GC = GameCap(B, In.bQuiet); GC > 0 && CountOf(B) >= GC) continue; // DREAD-QUIET-20261202
 		bool bLeft = LieDue(B, In.Night);
 		for (int32 V = 0; V < D.Variants && !bLeft; ++V) bLeft = !Used(B, V);
@@ -250,9 +258,22 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 		for (int32 N = In.Night; N <= WeekEnd(In.Night); ++N)
 		{
 			if (Barred(In, N, NAME_None) || (!In.bRhythm && Week(In.Night) <= 2 && N == Last + 1)) continue;
-			Open += Cap(N); Last = N;
+			Open += CapFor(In, N); Last = N;
 		}
 		bPress = NDue > 0 && NDue >= Open - PressSlack;
+		// REVIEW-QUIET-20261202 (1): week 4 keeps one of its open nights quiet, unless what is due needs it
+		if (In.bRhythm && Week(In.Night) >= 4 && !bPress)
+		{
+			bool bQuietHad = false;
+			int32 OpenLeft = 0;
+			for (int32 N = 22; N <= WeekEnd(In.Night); ++N)
+			{
+				if (Barred(In, N, NAME_None)) continue;
+				if (N < In.Night) bQuietHad |= SignatureOn(N) == 0;
+				else ++OpenLeft;
+			}
+			if (!bQuietHad && OpenLeft <= 1) return Plan;
+		}
 	}
 	if (!bPress)
 	{
@@ -261,7 +282,7 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 	}
 	// what the week is written for first, then the night's own order
 	Cands.Sort([](const FCand& A, const FCand& B) { return A.bDue != B.bDue ? A.bDue : A.Order < B.Order; });
-	for (int32 I = 0; I < Cands.Num() && I < Cap(In.Night) + Spares; ++I) Plan.Add(Cands[I].Beat);
+	for (int32 I = 0; I < Cands.Num() && I < CapFor(In, In.Night) + Spares; ++I) Plan.Add(Cands[I].Beat);
 	return Plan;
 }
 
@@ -272,15 +293,15 @@ bool S47Dread30::FLedger::Want(const FIn& In, FName Beat, int32& OutVariant, boo
 	if (bOutLie) *bOutLie = false;
 	AskedNight = In.Night;
 	const FDef* D = DefOf(Beat);
-	if (!In.bOn || !D || (In.Available && !In.Available(Beat))) return false;
+	if (!In.bOn || !D || (In.Available && !In.Available(Beat)) || !InPlay(In, Beat)) return false;
 	if (In.Hour < In.MinHour || In.Hour >= 30) return false;
 	if (Barred(In, In.Night, Beat)) return false;
 	if (D->bConsequence) return false; // happens at the taking by its own gates (Record), never asked
 	const int32 Rank = Tonight(In).IndexOfByKey(Beat);
 	if (Rank == INDEX_NONE) return false;
-	if (Rank >= Cap(In.Night) && In.Hour < SpareHour) return false; // a spare waits for the first choices until 01:00
+	if (Rank >= CapFor(In, In.Night) && In.Hour < SpareHour) return false; // a spare waits for the first choices until 01:00
 	// consequences on the night count (nothing after a taking's), and so does a slot another beat holds while it plays out
-	if (DoneOn(In.Night) + HeldOn(In.Night, Beat) >= Cap(In.Night)) return false;
+	if (DoneOn(In.Night) + HeldOn(In.Night, Beat) >= CapFor(In, In.Night)) return false;
 	for (const FDone& X : Done) if (X.Night == In.Night && X.Beat == Beat) return false;
 	if (In.Night < FirstNight)
 	{
@@ -646,14 +667,16 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			TEXT("DREAD-QUIET: the week cases' nights, the big nights and the finale's 28-30 are barred; s47.dread.BigNights 0 as before"));
 		Check(QuietTrace(TEXT("dread_take")) == Quiet() && QuietTrace(TEXT("gap-measured-16-3600")) == Quiet() && QuietTrace(TEXT("ahead-minute-9")) == Quiet() && !QuietTrace(TEXT("taken-9-3600")) && !QuietTrace(TEXT("place_windmill")),
 			TEXT("DREAD-QUIET: the dread beats' traces are kept quietly (no find sound) with s47.dread.Quiet; nothing else is"));
-		bool bMetronome = false, bRunning = false, bWeekCap = true, bBigKept = true, bDead = true, bMustQ = true, bCapAF = true, bNoTaking = false;
-		int32 MissedWithTaking = 0, Seeds = 0;
+		bool bMetronome = false, bRunning = false, bWeekCap = true, bBigKept = true, bDead = true, bMustQ = true, bCapAF = true, bNoTaking = false, bOneMiss = true, bCap4 = true;
+		int32 MissedWithTaking = 0, Seeds = 0, TakingSeeds = 0;
 		TSet<FString> Patterns;
 		FString Seen;
-		for (int32 Seed = 1; Seed <= 12; ++Seed)
+		for (int32 Seed = 1; Seed <= 40; ++Seed)
 		{
 			const int32 Taken = Seed % 3 == 0 ? 12 + Seed % 7 : 0;
 			const FLedger L = RunW(Seed * 7919, Taken, true, {}, true);
+			for (int32 N = 22; N <= 24; ++N) bCap4 &= L.SignatureOn(N) <= 1;
+			int32 SeedMissed = 0;
 			const TArray<int32> Ns = L.SignatureNights(31);
 			FString Pat;
 			int32 InWeek[5] = { 0, 0, 0, 0, 0 };
@@ -679,17 +702,53 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 				for (int32 W = 1; W <= 4; ++W)
 					if ((MustMask(Def, true) & (1 << (W - 1))) && L.DoneInWeek(FName(Def.Beat), W) == 0)
 					{
-						if (Taken > 0) ++MissedWithTaking;
+						if (Taken > 0) { ++MissedWithTaking; ++SeedMissed; }
 						else bMustQ = false;
 					}
+			bOneMiss &= SeedMissed <= 1;
+			TakingSeeds += Taken > 0 ? 1 : 0;
 			bNoTaking |= Taken == 0;
 			++Seeds;
 		}
-		Check(!bMetronome && !bRunning, TEXT("DREAD-QUIET: no metronome: never every other night three times (8, 10, 12), never two nights running in week 2 or three in week 3, over twelve seeds;") + Seen);
-		Check(Patterns.Num() >= 2, FString::Printf(TEXT("DREAD-QUIET: the seeds draw different weeks 2-3 (%d patterns over %d seeds)"), Patterns.Num(), Seeds));
+		Check(!bMetronome && !bRunning, TEXT("DREAD-QUIET: no metronome: never every other night three times (8, 10, 12), never two nights running in week 2 or three in week 3, over forty seeds;") + Seen);
+		Check(Patterns.Num() >= 3, FString::Printf(TEXT("DREAD-QUIET: the seeds draw different weeks 2-3 (%d patterns over %d seeds)"), Patterns.Num(), Seeds));
+		Check(bCap4, TEXT("REVIEW-QUIET: with the rhythm, one signature beat a night on 22-24 too"));
 		Check(bWeekCap && bDead, TEXT("DREAD-QUIET: weeks 2 and 3 at most four signature nights each, and week 3's dead-quiet night has none"));
 		Check(bBigKept, TEXT("DREAD-QUIET: nothing on the week cases' nights, the big nights or the finale's 28-30"));
-		Check(bNoTaking && bMustQ && MissedWithTaking <= 4, FString::Printf(TEXT("DREAD-QUIET: the press keeps: every beat lands in each week it is written for (a taking that blocks a week's nights may cost one: %d missed over four seeds)"), MissedWithTaking));
+		Check(bNoTaking && bMustQ && bOneMiss && MissedWithTaking < TakingSeeds, FString::Printf(TEXT("DREAD-QUIET: the press keeps: every beat lands in each week it is written for; a taking that blocks a week's nights costs at most one, in fewer than all such games (%d missed over %d seeds with a taking)"), MissedWithTaking, TakingSeeds));
+		// REVIEW-QUIET-20261202 (1): week 4 with the big nights barred and takings in it: one a night, and a quiet night whenever the week
+		// allows it (here: without the lights, two beats written for three open nights)
+		{
+			bool bOne = true, bQuietNight = true, bMust4 = true;
+			const FDef* Ah = DefOf(FName(TEXT("AheadNote"))); const FDef* Fr = DefOf(FName(TEXT("FalseRelief")));
+			const bool bMask = Ah && Fr && !(MustMask(*Ah, true) & S47Dread30Local::W4) && !(MustMask(*Fr, true) & S47Dread30Local::W4) && (MustMask(*Ah, false) & S47Dread30Local::W4) && (MustMask(*Fr, false) & S47Dread30Local::W4);
+			for (int32 Seed = 1; Seed <= 24; ++Seed)
+				for (const int32 Taken : { 0, 22, 23 })
+				{
+					const FLedger L = RunW(Seed * 104729, Taken, true, [](FName B) { return B != FName(TEXT("LightsFail")); }, true);
+					int32 Quiet4 = 0;
+					for (int32 N = 22; N <= 24; ++N) { bOne &= L.SignatureOn(N) <= 1; Quiet4 += L.SignatureOn(N) == 0 ? 1 : 0; }
+					for (int32 N = 25; N <= 30; ++N) bOne &= L.SignatureOn(N) == 0;
+					if (Taken == 0)
+					{
+						bQuietNight &= Quiet4 >= 1;
+						bMust4 &= L.DoneInWeek(FName(TEXT("ArrayFaces")), 4) > 0 && L.DoneInWeek(FName(TEXT("NightOperator")), 4) > 0;
+					}
+				}
+			const FLedger Full = RunW(7, 0, true, {}, true);
+			bool bAll3 = true;
+			for (const TCHAR* B : { TEXT("ArrayFaces"), TEXT("NightOperator"), TEXT("LightsFail") }) bAll3 &= Full.DoneInWeek(FName(B), 4) > 0;
+			Check(bMask && bOne && bQuietNight && bMust4 && bAll3, TEXT("REVIEW-QUIET: week 4 is written for three (the dishes, the seated one, the lights), one a night on 22-24 and nothing after, with takings; a quiet night there whenever the week allows it"));
+		}
+		// REVIEW-QUIET-20261202 (2): all three switches at 0: the near gap is no candidate (the ledger exactly as before)
+		{
+			FIn Old; Old.Seed = 3; Old.Night = 17; Old.Hour = 25.5;
+			FIn New = Old; New.bQuiet = true;
+			Check(!InPlay(Old, FName(TEXT("NearGap"))) && InPlay(Old, FName(TEXT("WrongCall"))) && InPlay(New, FName(TEXT("NearGap"))), TEXT("REVIEW-QUIET: the near gap is in the ledger only with the new switches"));
+			bool bNoNear = true;
+			for (int32 Seed = 1; Seed <= 12; ++Seed) bNoNear &= Run(Seed * 7919, 0, true, {}).CountOf(FName(TEXT("NearGap"))) == 0;
+			Check(bNoNear, TEXT("REVIEW-QUIET: with the switches at 0 no month draws a near gap"));
+		}
 		Check(bCapAF, TEXT("DREAD-QUIET: the dishes at most three times a game"));
 		// s47.dread.Rhythm 0: the old rule (never two nights running in weeks 1-2)
 		{

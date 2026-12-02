@@ -17,6 +17,8 @@
 #include "S47Walker.h"
 #include "S47WindowWarn.h"
 #include "SS47AwayOverlay.h"
+#include "S47Flashlight.h"
+#include "Components/SpotLightComponent.h"
 #include "CoreGlobals.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -199,7 +201,7 @@ void FS47TakenGlimpse::Begin(const S47J::FObj& Saved)
  ChairClock=S47J::Num(Saved,TEXT("chairClock"));if(!FMath::IsFinite(ChairClock)||ChairClock<0)ChairClock=0;
  ChairNight=FMath::Clamp(S47J::Int(Saved,TEXT("chairNight")),0,1000);Chairs=FMath::Clamp(S47J::Int(Saved,TEXT("chairs")),0,ChairMost);ChairSeed=S47J::Int(Saved,TEXT("chairSeed"));
  // DREAD-QUIET-20261202: the frame really taken through the window (optional; without it the drawn one comes out)
- ChairUrl=ChairClock>0?S47J::Str(Saved,TEXT("chairUrl")):FString();if(!ChairUrl.StartsWith(TEXT("data:image/"))||ChairUrl.Len()>600000)ChairUrl.Empty();
+ ChairUrl=ChairClock>0?S47J::Str(Saved,TEXT("chairUrl")):FString();if(!ChairUrl.StartsWith(TEXT("data:image/"))||ChairUrl.Len()>ChairUrlMost)ChairUrl.Empty();
  const FString Word=S47J::Str(Saved,TEXT("way"));
  const EWay Got=Word==TEXT("film")?EWay::Film:Word==TEXT("dream")?EWay::Dream:EWay::None;
  if(Got==EWay::None)return;
@@ -511,11 +513,20 @@ bool FS47TakenGlimpse::CaptureChair()
  O.Seed=double(ChairSeed&0xffff)+.75;O.W=PrintW;O.Super=1;
  const FString Imprint=US47FieldCamera::DataBackText(M->Freeform->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(ChairClock/86400.),0.,36500.)));
  const int32 PicSeed=ChairSeed;
- O.Post=[Imprint,PicSeed](TArray<FColor>& Raw,int32 W,int32 H){ChairDevelop(Raw,W,H,PicSeed);US47FieldCamera::DataBack(Raw,W,H,Imprint);};
- const FS47Snap Snap=Cam->Snap(O);
+ O.Post=[PicSeed](TArray<FColor>& Raw,int32 W,int32 H){ChairDevelop(Raw,W,H,PicSeed);};
+ // REVIEW-QUIET-20261202 (6): the player's own light is not out there: the lamp's beam off for the one render
+ USpotLightComponent* Lamp=M->Night&&M->Night->Flashlight?M->Night->Flashlight->Light():nullptr;
+ const bool bLampWas=Lamp&&Lamp->IsVisible();
+ if(bLampWas)Lamp->SetVisibility(false);
+ FS47Snap Snap=Cam->Snap(O);
+ if(bLampWas)Lamp->SetVisibility(true);
  Cam->PhotoLoc=OldLoc;Cam->PhotoRot=OldRot;Cam->Zoom=OldZoom;Cam->bLastFlash=bOldFlash;
  if(!Snap.bRendered||Snap.W!=PrintW||Snap.H!=PrintH||Snap.Px.Num()!=PrintW*PrintH){UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair could not be rendered (the drawn frame will come out instead)"));return false;}
- ChairUrl=S47Image::ToDataUrl(Snap.Px,PrintW,PrintH,true,62);
+ // (6) the date back burned in after the film look and its grain, as the drawn frames have it
+ US47FieldCamera::DataBack(Snap.Px,PrintW,PrintH,Imprint);
+ // (6) small enough to keep in a save while owed; past that, the drawn frame comes out instead
+ for(const int32 Q:{62,48,36}){ChairUrl=S47Image::ToDataUrl(Snap.Px,PrintW,PrintH,true,Q);if(ChairUrl.Len()<=ChairUrlMost)break;}
+ if(ChairUrl.Len()>ChairUrlMost){ChairUrl.Empty();return false;}
  UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: dread: the empty chair photographed through the north window from (%.1f, %.1f, %.1f), mean %.0f"),Eye.X,Eye.Y,Eye.Z,Snap.Mean);
  return true;
 }

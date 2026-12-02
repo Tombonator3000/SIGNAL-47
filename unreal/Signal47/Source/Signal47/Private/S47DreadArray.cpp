@@ -337,6 +337,8 @@ namespace S47DreadArrayLocal
 			const int32 I = IndexOf(W, Fd.Id);
 			if (I < 0) continue;
 			if (In.Busy && In.Busy(Fd.Id)) { UE_LOG(LogTemp, Display, TEXT("S47: dread array: %s taken by the array's own work; no longer aimed"), *Fd.Id); G.S.Faced.RemoveAt(K); continue; }
+			// REVIEW-QUIET-20261202 (5): seen in an older save (when unknown): counted as seen tonight, so it can still let go
+			if (Fd.bNoticed && Fd.SeenNight <= 0) Fd.SeenNight = FS47FreeformSession::NightOf(F.Clock());
 			const bool bSeenNow = bLooking && InView(Eye, Fwd, DishPoint(W, I));
 			// REVIEW-20261202 (7): seen, and more than KeepNights old: its relay drops back by itself, out of view (the sector hears again)
 			if (LetsGo(Fd, FS47FreeformSession::NightOf(F.Clock()), S47Dread30::Quiet()) && !W->DishMoving(I) && MaySnap(bSaro, bSeenNow, false))

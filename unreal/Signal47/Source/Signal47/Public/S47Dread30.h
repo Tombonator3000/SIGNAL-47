@@ -76,6 +76,11 @@ namespace S47Dread30
 	SIGNAL47_API uint8 MustMask(const FDef& D, bool bRhythm);
 	// At most this many times a game with s47.dread.Quiet (0: no cap): ArrayFaces three (the lie counted).
 	SIGNAL47_API int32 GameCap(FName Beat, bool bQuiet);
+	// REVIEW-QUIET-20261202: with the rhythm, one signature beat a night in every week (Cap's two from night 22 otherwise); and the near
+	// gap is only a candidate with one of the new switches on (all at 0: the ledger exactly as before)
+	struct FIn;
+	SIGNAL47_API int32 CapFor(const FIn& In, int32 Night);
+	SIGNAL47_API bool InPlay(const FIn& In, FName Beat);
 	// Week 3's planned dead-quiet night (16 to 20) for a seed.
 	SIGNAL47_API int32 DeadNight(int32 Seed);
 	// The rhythm's silence after a signature night (Gap: nights between it and the next one; PrevGap the one before, -1 none) may
