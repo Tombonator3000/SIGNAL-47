@@ -11,6 +11,7 @@
 #include "S47FarmHouse.h"
 #include "S47IndoorDread.h"
 #include "S47Aftermath.h"
+#include "S47Dread30.h"
 #include "S47LeftGear.h"
 #include "S47Ambience.h"
 #include "S47Main.h"
@@ -38,6 +39,8 @@
 #include "S47Predecessor.h"
 #include "S47Calm.h"
 #include "S47Truck.h"
+#include "S47Tape.h"
+#include "S47Hive.h"
 #include "S47UfoPresentation.h"
 #include "S47OutsideLight.h"
 #include "S47FloodProbe.h"
@@ -481,7 +484,16 @@ void FS47Taken::Apply()
  const TOptional<S47TakenWake::EPlace> DevPlace=DevWake.IsSet()?TOptional<S47TakenWake::EPlace>(S47TakenWake::EPlace(FMath::Min<uint8>(DevWake.GetValue(),uint8(S47TakenWake::EPlace::Motel)))):TOptional<S47TakenWake::EPlace>();
  DevWake.Reset();DevNight=0;
  const double Scale=bOwnTerms?1.:S47TakenWake::LengthScale(Taker,Night); // s47.taken.WeekLength: week 2 short, week 4 long
- const double Minutes=FMath::FRandRange(float(T.MinMinutes),float(T.MaxMinutes))*Scale;
+ double Minutes=FMath::FRandRange(float(T.MinMinutes),float(T.MaxMinutes))*Scale;
+ // DREAD-HOLE-20261202 (s47.dread.QuietGap, S47Aftermath.h): the first taking says its gap (the lesson); from the second on, nothing does.
+ // DREAD-WIRE-20261202 (s47.dread.Ledger): the quiet gap and the gap tape are consequences of the taking itself: never asked of the
+ // ledger nor held back by it (its cap, nights, hours), only recorded at the taking (S47Dread30::Record) so the night counts as had.
+ const bool bQuiet=FS47Aftermath::QuietFor(FS47Aftermath::QuietGapOn(),M->Freeform->TimesTaken());
+ // Once in week three the gap is exactly 47 minutes, last sure clock to the waking (what has gone by since it began counted in).
+ // (the ledger's QuietGap variant 1)
+ const double Already=FMath::Max(0.,M->Freeform->Clock()-SafeClock);
+ const bool bExact=bQuiet&&!bOwnTerms&&M->Freeform->Aftermath&&FS47Aftermath::Exact47Due(true,Night,M->Freeform->Aftermath->Exact47Done())&&Already<46*60.;
+ if(bExact)Minutes=(47*60.-Already)/60.;
  Seconds=Minutes*60;
  // Once, and whole: the clock, the place and the note together, before anything can be saved in between.
  const FString WasArea=M->Web?M->Web->Area():FString();
@@ -495,8 +507,35 @@ void FS47Taken::Apply()
  FString Costs=M->Freeform->TakenCosts(SafeClock);
  // T16-POWER-20261124: the light's repair on the next sheet, in the note with the rest of what it cost, and in the waking toast (Finish)
  BillFee=M->Freeform->TakenRepair(bTruckLit,S47TakenWake::WeekOf(Night));
- Costs+=S47TakenBill::NoteLine(bTruckLit,BillFee);
+ const FString BillNote=S47TakenBill::NoteLine(bTruckLit,BillFee);
+ Costs+=BillNote;
  const double WakeClock=M->Freeform->Clock();
+ if(bExact&&M->Freeform->Aftermath)M->Freeform->Aftermath->MarkExact47();
+ if(bQuiet)S47Dread30::Record(Night,FName(TEXT("QuietGap")),bExact?1:0); // nothing with s47.dread.Ledger 0
+ // DREAD-HOLE-20261202 (s47.dread.GapTape): a recorder running through it keeps the hole, written straight onto the running take
+ // (FS47Tape::Heard: nothing of it is heard now). From week four, once the mind has learned the player tapes everything, nothing at all.
+ int32 GapTapeN=0;bool bTapeErased=false;
+ if(FS47Aftermath::GapTapeOn()&&M->Freeform->Tape&&M->Freeform->Tape->Recording())
+ {
+  FS47Tape& Tape=*M->Freeform->Tape;
+  GapTapeN=Tape.RecordingTake();
+  TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
+  TapedNights.Add(Night);
+  const IConsoleVariable* Learn=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.HiveLearn"));
+  bTapeErased=FS47Aftermath::TapeErased(true,S47TakenWake::WeekOf(Night),S47Hive::On()&&(!Learn||Learn->GetInt()!=0),TapedNights.Num());
+  // Into the take at their places, in order, the take held open to the end of it (FS47Tape::WriteHole); erased, a blank span: nothing
+  // kept over it and no hiss on playback. Close to the microphone (at their feet) as loud as it was, the rest as the unplaced are taped.
+  TArray<FTapeCue> Cues;GapTapeCues(!bOutdoors,Cues);
+  TArray<FS47Tape::FSound> Block;float Span=0;
+  for(const FTapeCue& C:Cues)
+  {
+   FS47Tape::FSound Clip;Clip.At=C.When;Clip.Name=C.Name;Clip.Gain=C.Gain*(C.bAtFeet?1.f:.5f);Clip.Rate=C.Rate;Clip.Lp=C.Lp;
+   Block.Add(Clip);Span=FMath::Max(Span,C.When+2.f);
+  }
+  if(!Tape.WriteHole(Block,Span,bTapeErased))GapTapeN=0; // not enough of the side left: nothing of it on this cassette
+  if(GapTapeN>0)S47Dread30::Record(Night,FName(TEXT("GapTape")),bTapeErased?1:0); // DREAD-WIRE-20261202: a consequence (see above)
+  UE_LOG(LogTemp,Display,TEXT("S47: dread: the gap on cassette %d (%s, week %d, taped on %d nights)"),GapTapeN,bTapeErased?TEXT("erased"):TEXT("the hole written"),S47TakenWake::WeekOf(Night),TapedNights.Num());
+ }
  if(M->Freeform->FarmSite)M->Freeform->FarmSite->SetCalm(WakeClock+3600);
  if(M->Freeform->IndoorDread)M->Freeform->IndoorDread->AfterTaken();
  if(M->Freeform->Aftermath)M->Freeform->Aftermath->AfterTaken(int32(Taker),SafeClock);
@@ -551,9 +590,22 @@ void FS47Taken::Apply()
   // Critic round 5: waking up there was the trace, so any filing on THE LOST HOURS counted as carried through.
   else if(!M->Freeform->HasFinding(TEXT("lost_ground")))M->Freeform->Gear->MarkPlace(WasArea,Before,Place,WakeClock);
  }
- Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Shade?TEXT("My hands are cold to the wrist, and I did not close my eyes."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):Taker==ES47Taker::Grade?FS47Grade::ComeToMark():Taker==ES47Taker::Ridge?TEXT("My clothes smell sweet, like hot metal, and there is a rust-coloured film on the backs of my hands."):TEXT("There is dried blood under my nose, and it is not sore."),bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
+ const TCHAR* const Mark=Taker==ES47Taker::Crab?TEXT("There is dirt down the front of my jacket and my palms are scraped."):Taker==ES47Taker::Shade?TEXT("My hands are cold to the wrist, and I did not close my eyes."):Taker==ES47Taker::Tall?TEXT("My boots are on and tied, tighter than I tie them."):Taker==ES47Taker::Grade?FS47Grade::ComeToMark():Taker==ES47Taker::Ridge?TEXT("My clothes smell sweet, like hot metal, and there is a rust-coloured film on the backs of my hands."):TEXT("There is dried blood under my nose, and it is not sore.");
+ if(!bQuiet)Note=FString::Printf(TEXT("%s. Last time I am sure of: %s. When I next looked: %s, a gap of about %d minutes I cannot account for. I came to %s. %s %s are as I left them.%s%s"),*Place,*ClockText(SafeClock),*ClockText(WakeClock),FMath::RoundToInt((WakeClock-SafeClock)/60.),*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*Costs);
+ // DREAD-HOLE-20261202: quiet, the record keeps where they came to and what the body says, never the clock or the windows that went by
+ // (the costs still fall, on the sheets): the station's rules still count the taking (its "taken-" key), the gap waits to be measured.
+ else Note=FString::Printf(TEXT("%s. I came to %s. %s %s are as I left them.%s%s"),*Place,*Where,Mark,bFrame||Fogged>0?TEXT("My papers"):TEXT("My film and papers"),*(Gone+(Fogged>0?FString(TEXT(" The back of the camera is warm to the touch.")):FString())),*BillNote);
  Note[0]=FChar::ToUpper(Note[0]);
- M->Freeform->RecordEvidence(FString::Printf(TEXT("taken-%d-%d"),M->Freeform->Day(),int32(SafeClock)),Note);
+ const FString TakenKey=FString::Printf(TEXT("taken-%d-%d"),M->Freeform->Day(),int32(SafeClock));
+ M->Freeform->RecordEvidence(TakenKey,Note);
+ // DREAD-HOLE-20261202: the gap kept for a clock to measure (quiet), or for its cassette to be played back (GapTape)
+ QuietWhere.Empty();
+ if(M->Freeform->Aftermath&&(bQuiet||GapTapeN>0))
+ {
+  FS47Aftermath::FGap Gap;Gap.Safe=SafeClock;Gap.Wake=WakeClock;Gap.Place=Place;Gap.Record=TakenKey;Gap.TapeN=GapTapeN;Gap.bErased=bTapeErased;Gap.bMeasured=!bQuiet;
+  M->Freeform->Aftermath->KeepGap(Gap);
+ }
+ if(bQuiet)QuietWhere=!Woke.IsEmpty()?Woke:T.bHome?FString(TEXT("in the yard at SARO")):Where.StartsWith(TEXT("about "))?FString(TEXT("on open ground")):FString(TEXT("where you stood"));
  // The rest after it is the data file's (rest_after.taken), not a number of its own.
  if(M->Freeform->Director)M->Freeform->Director->RestFor(M->Rhythm?M->Rhythm->Data().RestTaken:1800.);
  // FF-FARM-MISSING-TIME-01 (s47.taken.WakeSound): coming to is heard, from the dark, wherever it is.
@@ -569,9 +621,11 @@ void FS47Taken::Finish()
   M->UI->Fade(false);
   // FF-FARM-MISSING-TIME-01: woken somewhere else in town, the place first.
   const FString Came=Woke.IsEmpty()?FString():TEXT("You come to ")+Woke+TEXT(". ");
-  if(Seconds>0&&M->Freeform)M->UI->Toast(FString::Printf(TEXT("%s%s by your watch.%s Noted in your field records (%s)."),*Came,*ClockText(M->Freeform->Clock()),*S47TakenBill::ToastLine(BillFee),*S47Keys::Said(TEXT("notebook"))),Came.IsEmpty()&&BillFee<=0?7:9); // T16-POWER-20261124: the repair's sum
+  // DREAD-HOLE-20261202 (s47.dread.QuietGap): from the second taking, where they come to and nothing else
+  if(Seconds>0&&M->Freeform&&!QuietWhere.IsEmpty())M->UI->Toast(QuietToast(QuietWhere,S47TakenBill::ToastLine(BillFee)),BillFee<=0?5:8);
+  else if(Seconds>0&&M->Freeform)M->UI->Toast(FString::Printf(TEXT("%s%s by your watch.%s Noted in your field records (%s)."),*Came,*ClockText(M->Freeform->Clock()),*S47TakenBill::ToastLine(BillFee),*S47Keys::Said(TEXT("notebook"))),Came.IsEmpty()&&BillFee<=0?7:9); // T16-POWER-20261124: the repair's sum
  }
- Seconds=0;BillFee=0;
+ Seconds=0;BillFee=0;QuietWhere.Empty();
  BeginRise(); // FF-FARM-MISSING-TIME-01: on the ground in town, getting up (nothing when Apply found none)
  if(M)M->RequestAutosave();
 }
@@ -627,6 +681,7 @@ void FS47Taken::Stop()
  Alive=MakeShared<bool>(true);
  Now=EStage::None;Age=0;Seconds=0;bOverPlace=false;
  RiseKind=0;DevWake.Reset();DevNight=0; // FF-FARM-MISSING-TIME-01
+ QuietWhere.Empty(); // DREAD-HOLE-20261202
  if(bLive)
  {
   EndRise();Unhook();HideLight();White(TOptional<double>());
@@ -758,6 +813,27 @@ void FS47Taken::StepPiece(double Dt)
  }
 }
 
+void FS47Taken::GapTapeCues(bool bIndoors,TArray<FTapeCue>& Out)
+{
+ Out.Reset();
+ // the wind first, as it was; then the night stops (nothing at all for a few seconds of tape)
+ Out.Add({0.f,TEXT("gust"),.75f,1.f,0.f,false});
+ Out.Add({.4f,TEXT("wind"),.6f,1.f,0.f,false});
+ // the call, from above and far off; a carrier held on one note, long
+ Out.Add({7.5f,TEXT("alienRadio"),.55f,.55f,2600.f,false});
+ Out.Add({10.5f,TEXT("drone_52"),.6f,1.f,0.f,false});
+ Out.Add({14.f,TEXT("drone_52"),.5f,1.f,0.f,false});
+ // somebody breathing slowly, close to the microphone, as in sleep
+ for(int32 K=0;K<4;++K)Out.Add({18.f+K*3.2f,K%2?TEXT("shedbreath1"):TEXT("shedbreath0"),.32f,.62f,1300.f,true});
+ // and footsteps, walking, right where they stood still
+ for(int32 K=0;K<14;++K)Out.Add({31.f+K*.58f,bIndoors?(K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0")):(K%2?TEXT("stepGravel1"):TEXT("stepGravel2")),.8f,.92f+.02f*(K%3),0.f,true});
+}
+
+FString FS47Taken::QuietToast(const FString& Where,const FString& Bill)
+{
+ return FString::Printf(TEXT("You come to %s.%s"),*Where,*Bill);
+}
+
 bool FS47Taken::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -807,6 +883,23 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  OK&=FS47Aftermath::SelfTest(Lines);
  OK&=S47TakenWake::SelfTest(Lines); // FF-FARM-MISSING-TIME-01
  OK&=S47TakenBill::SelfTest(Lines); // T16-POWER-20261124
+ // DREAD-HOLE-20261202
+ {
+  TArray<FTapeCue> Out,In;GapTapeCues(false,Out);GapTapeCues(true,In);
+  bool bInside=Out.Num()==In.Num()&&Out.Num()>=10,bOrder=true,bSilence=true,bSteps=false,bBreath=false;
+  for(int32 I=0;I<Out.Num();++I)
+  {
+   bInside&=Out[I].When>=0&&Out[I].When<FS47Tape::SideSeconds;
+   if(I>0)bOrder&=Out[I].When>=Out[I-1].When;
+   bSilence&=Out[I].When<1.f||Out[I].When>=6.f; // the night stops: nothing between the wind and the call
+   bSteps|=FString(Out[I].Name).StartsWith(TEXT("stepGravel"))&&Out[I].bAtFeet&&FString(In[I].Name).StartsWith(TEXT("stepConcrete"));
+   bBreath|=FString(Out[I].Name).StartsWith(TEXT("shedbreath"))&&Out[I].Rate<.8f;
+  }
+  Check(bInside&&bOrder&&bSilence&&bSteps&&bBreath&&FString(Out[0].Name)==TEXT("gust")&&FString(Out.Last().Name).StartsWith(TEXT("step")),
+   TEXT("DREAD-HOLE: the hole on tape is wind, a silence, a call, a held tone, slow breathing and footsteps where they stood, inside one side of the cassette"));
+  const FString Q=QuietToast(TEXT("where you stood"),FString());
+  Check(Q==TEXT("You come to where you stood.")&&!Q.Contains(TEXT(":"))&&!Q.Contains(TEXT("record")),TEXT("DREAD-HOLE: a quiet waking says where, never the clock or the records"));
+ }
  // PROOF-W4-20261125
  Check(AgePace(true,60.)==60.&&AgePace(true,1.)==1.&&AgePace(true,.2)==1.&&AgePace(true,500.)==60.&&AgePace(false,60.)==1.,TEXT("PROOF-W4: a taking ages at the natural run's pace, never under real seconds, never over x60; at the wheel (pace 1) and with s47.taken.AgeAtPace 0 by real seconds"));
  {

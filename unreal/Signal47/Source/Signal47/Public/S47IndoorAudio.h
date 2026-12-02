@@ -66,7 +66,11 @@ namespace S47IndoorAudio
  double Current();        // the smoothed interior, 0..1 (0 while s47.audio.IndoorQuiet is 0)
  double OutdoorGain();    // GainOf(Current())
  const FProbe& LastProbe(); // the last look
- void Apply(US47Audio* A,double Interior,double Tau);
+ // OutdoorInterior (SOUND-SPACE-20261202, >= 0): the outdoor bus at this interior instead (the cab's body while driving)
+ void Apply(US47Audio* A,double Interior,double Tau,double OutdoorInterior=-1.);
+ // SOUND-SPACE-20261202 (s47.audio.RoomVerb): the room whose echo is heard where the player stands: SARO's "control", "corridor",
+ // "toilet", "records", "office", "motel", the photo "lab", other SARO rooms "saro", the farm's "barn"; "" outdoors, driving, elsewhere
+ FString VerbRoom(US47Main* M,const FProbe& Probe);
  void ForgetApplied();     // Apply sends the next level whatever it is (an offline render on another audio, ROOMTONE's walk)
  US47Audio* NewTestAudio(); // an audio with no speaker, unlocked, for a self test (ROOMTONE-20261120)
 

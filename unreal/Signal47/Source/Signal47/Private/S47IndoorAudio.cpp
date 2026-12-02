@@ -24,6 +24,10 @@
 #include "S47DevEvents.h"
 #include "S47SoundExport.h"
 #include "S47RoomTone.h"
+#include "S47UnderBed.h"
+#include "S47Office.h"
+#include "S47SaroInterior.h"
+#include "S47SaroToilet.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -52,7 +56,7 @@ namespace
 {
  TAutoConsoleVariable<int32> CvIndoorQuiet(TEXT("s47.audio.IndoorQuiet"),1,
   TEXT("INDOOR-QUIET-20261120: 1 (default) no outdoor sound (wind, crickets, animals, far-off life) inside a building, an open door lets a little in, low-passed; 0: as before (only SARO's rooms turned the desert down, to about -26 dB)."));
- double Smooth=0,Aim=0,LookIn=0,Applied=-1;
+ double Smooth=0,Aim=0,LookIn=0,Applied=-1,AppliedOut=-1;
  TArray<double> Looks; // PT159-INDOOR-HOLD-20261121: the last raw looks, oldest first (Settled)
  int32 LoggedBand=-1;
  FProbe Seen;
@@ -190,17 +194,20 @@ FProbe Interior01(US47Main* M,const FVector& Feet)
  return P;
 }
 
-void Apply(US47Audio* A,double Interior,double Tau)
+void Apply(US47Audio* A,double Interior,double Tau,double OutdoorInterior)
 {
  if(!A||!A->Ctx.IsValid())return;
  const double I=Sat(Interior);
+ // SOUND-SPACE-20261202 (s47.audio.CabSpace): the outdoor bus may be told another interior than the ambience (the cab: the desert
+ // has the cab's own space in FS47Ambience; the placed sounds outside come through the body at US47Audio::CabInterior)
+ const double O=OutdoorInterior>=0.?Sat(OutdoorInterior):I;
  if(A->Night.IsValid())A->Night->SetIndoor(I,Tau); // (its own check for a change worth sending; a night started later gets it at once)
- if(Applied>=0&&FMath::Abs(I-Applied)<.002&&!(I!=Applied&&(I==0.||I==1.)))return;
- Applied=I;
+ if(Applied>=0&&AppliedOut>=0&&FMath::Abs(I-Applied)<.002&&!(I!=Applied&&(I==0.||I==1.))&&FMath::Abs(O-AppliedOut)<.002&&!(O!=AppliedOut&&(O==0.||O==1.)))return;
+ Applied=I;AppliedOut=O;
  FS47AudioContext::FBatch Batch(*A->Ctx);
  const double At=A->Ctx->CurrentTime();
- if(A->OutdoorBus.IsValid())A->OutdoorBus->Gain.SetTargetAtTime(GainOf(I),At,Tau);
- if(A->OutdoorLp.IsValid())A->OutdoorLp->Frequency.SetTargetAtTime(CutOf(I),At,Tau);
+ if(A->OutdoorBus.IsValid())A->OutdoorBus->Gain.SetTargetAtTime(GainOf(O),At,Tau);
+ if(A->OutdoorLp.IsValid())A->OutdoorLp->Frequency.SetTargetAtTime(CutOf(O),At,Tau);
  if(A->ThunderIndoor.IsValid())A->ThunderIndoor->Gain.SetTargetAtTime(ThunderOf(I),At,Tau);
 }
 
@@ -213,7 +220,26 @@ double Settled(double Accepted,const TArray<double>& Recent)
  return Hi-Lo<=HoldTol?Sat(Recent.Last()):Sat(Accepted);
 }
 
-void ForgetApplied(){Applied=-1;}
+void ForgetApplied(){Applied=-1;AppliedOut=-1;}
+
+FString VerbRoom(US47Main* M,const FProbe& Probe)
+{
+ // SOUND-SPACE-20261202 (s47.audio.RoomVerb): which room's echo, from where the player stands (the same zones Main finds "room" by)
+ if(!M||!M->Player||(M->World&&M->World->bDriving))return FString();
+ if(Probe.Room==TEXT("barn")&&Probe.Interior>.5)return TEXT("barn");
+ if(M->Space==TEXT("lab"))return TEXT("lab");
+ if(M->Space!=TEXT("room")||!M->Web||M->Player->OnRoof())return FString();
+ if(M->World&&(M->World->Area==TEXT("station01")||M->World->Area==TEXT("room6")||M->World->Area==TEXT("diner")))return FString();
+ AS47Web* W=M->Web;
+ const FVector P=M->Player->Pos;
+ if(S47SaroToilet::Contains(M,P))return TEXT("toilet");
+ if(W->Rect(TEXT("annex.zone.records")).Contains(P)||W->Rect(TEXT("annex.zone.recordsDoor")).Contains(P))return TEXT("records");
+ if(W->Rect(TEXT("annex.zone.corridor")).Contains(P)||W->Rect(TEXT("annex.zone.southDoor")).Contains(P)||S47SaroInterior::ContainsPassingBay(W,P))return TEXT("corridor");
+ if(W->Rect(TEXT("world.motel.zones[2]")).Contains(P))return TEXT("motel");
+ if(M->Office&&M->Office->Contains(P))return TEXT("office");
+ if(W->Rect(TEXT("room.bounds")).Contains(P))return TEXT("control");
+ return TEXT("saro");
+}
 US47Audio* NewTestAudio(){US47Audio* A=NewObject<US47Audio>(GetTransientPackage());FS47IndoorAudioTestAccess::Unlock(A);return A->Ctx.IsValid()?A:nullptr;}
 
 double Current(){return Smooth;}
@@ -226,11 +252,19 @@ void Step(US47Main* M,double Dt)
 {
  LiveTest(M,Dt);
  RenderWavs(M);
+ S47UnderBed::Step(M,Dt); // SOUND-SPACE-20261202: the low bed under dread (s47.audio.UnderBed)
  if(!M||!M->Audio||!M->Player||M->Mode!=US47Main::EMode::Play){S47RoomTone::Step(M,Dt);return;}
+ // SOUND-SPACE-20261202 (s47.audio.CabSpace): driving, the outdoor bus is the cab's body
+ const double CabOut=M->World&&M->World->bDriving&&US47Audio::CabSpaceOn()?US47Audio::CabInterior:-1.;
+ {
+  const FS47Truck* Tr=M->World&&M->World->bDriving?M->World->CabTruck():nullptr;
+  M->Audio->SetCabCentre(Tr?TOptional<FVector>(Tr->LocalToWorld(FVector(0,1.2,.2))):TOptional<FVector>()); // (the cab's middle: CabNear is from here)
+ }
  if(!Enabled())
  {
   Aim=Smooth=0;Seen=FProbe();Seen.Why=TEXT("s47.audio.IndoorQuiet 0");Looks.Reset();
-  Apply(M->Audio,0.,.2);LoggedBand=-1;
+  Apply(M->Audio,0.,.2,CabOut);LoggedBand=-1;
+  M->Audio->SetRoomVerbFor(VerbRoom(M,Seen));
   S47RoomTone::Step(M,Dt); // (no interior, so no room tone: as before)
   return;
  }
@@ -242,10 +276,11 @@ void Step(US47Main* M,double Dt)
   // PT159-INDOOR-HOLD-20261121: a look at a boundary that flips between two answers holds the one already taken (Settled)
   Looks.Add(Seen.Interior);if(Looks.Num()>HoldLooks)Looks.RemoveAt(0,Looks.Num()-HoldLooks);
   Aim=Settled(Aim,Looks);
+  M->Audio->SetRoomVerbFor(VerbRoom(M,Seen)); // SOUND-SPACE-20261202 (s47.audio.RoomVerb; off: none, as before), ten times a second
  }
  if(Dt>0.)Smooth+=(Aim-Smooth)*(1.-FMath::Exp(-Dt/.13));
  if(FMath::Abs(Aim-Smooth)<.001)Smooth=Aim;
- Apply(M->Audio,Smooth,.03);
+ Apply(M->Audio,Smooth,CabOut>=0.?.3:.03,CabOut);
  S47RoomTone::Step(M,Dt); // ROOMTONE-20261120: the building's own quiet tone, by the interior just followed
  if(const int32 B=Band(Aim);B!=LoggedBand)
  {
@@ -301,6 +336,7 @@ bool SelfTest(TArray<FString>& Lines)
  }
  A->Ctx->Close();Applied=-1;
  bAll&=S47RoomTone::SelfTest(Lines); // ROOMTONE-20261120
+ bAll&=S47UnderBed::SelfTest(Lines); // SOUND-SPACE-20261202
  return bAll;
 }
 

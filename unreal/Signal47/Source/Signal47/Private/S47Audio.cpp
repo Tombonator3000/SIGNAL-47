@@ -87,6 +87,9 @@ void US47Audio::Unlock(bool bWithSynth, bool bDecode)
 		OutdoorBus = Ctx->CreateGain(); OutdoorLp = Ctx->CreateBiquadFilter(); OutdoorLp->SetType(TEXT("lowpass")); OutdoorLp->Frequency.SetValue(20000);
 		OutdoorBus->Connect(OutdoorLp); OutdoorLp->Connect(SfxBus); // INDOOR-QUIET-20261120
 		ThunderIndoor = Ctx->CreateGain(); ThunderIndoor->Connect(Amb);
+		// SOUND-SPACE-20261202: the safety bed (room tone, hums) at unity until a deep hush takes it (SafetyHush)
+		SafeAmb = Ctx->CreateGain(); SafeAmb->Connect(Amb);
+		SafeSfx = Ctx->CreateGain(); SafeSfx->Connect(SfxBus);
 		Noise = MakeNoise(false); Brown = MakeNoise(true);
 	}
 	if (bDecode) DecodeAll();
@@ -172,6 +175,7 @@ void US47Audio::BeginDestroy()
 {
 	for (auto& Mix : SoundMixes) Mix.Value->Stop(0);
 	SoundMixes.Empty();
+	VacuumHits.Empty(); VacuumSerial++; // SOUND-SPACE-20261202: a vacuum's hits do not outlive the audio they would play on
 	if (Ctx.IsValid()) Ctx->Close();
 	Super::BeginDestroy();
 }
@@ -179,6 +183,7 @@ void US47Audio::BeginDestroy()
 void US47Audio::Tick(float DeltaSeconds)
 {
 	if (!Ctx.IsValid()) return;
+	FS47PannerNode::ShadeByDefault.store(RearShadeOn(), std::memory_order_relaxed); // SOUND-SPACE-20261202: every panner made from now on
 	Ctx->Tick(DeltaSeconds); // onended, setTimeout
 	// main.ts: audio.listener(camera) every frame. The camera is the player's eye; Unreal to
 	// three.js is the same swap of two axes as the other way (S47Three), so DirToUE turns back too.
@@ -372,6 +377,7 @@ bool US47Audio::SelfTest(TArray<FString>& Out)
 	bAll &= NoYtSelfTest(Out); // NOYT-ALL-20261130
 	bAll &= FS47ReceiverSound::SelfTest(Out);
 	bAll &= FS47Ambience::SelfTest(Out);
+	bAll &= SpaceSelfTest(Out); // SOUND-SPACE-20261202
 	auto Check = [&](bool bOk, const FString& What)
 	{
 		bAll &= bOk;

@@ -1,4 +1,5 @@
 #include "S47Tape.h"
+#include "S47Aftermath.h"
 #include "S47AlienKinds.h"
 #include "S47Audio.h"
 #include "S47Dossier.h"
@@ -134,6 +135,8 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 			Tk.Odd = S47J::Str(*O, TEXT("odd")).Left(40); Tk.OddAt = float(S47J::Num(*O, TEXT("oddAt"), -1)); Tk.OddGain = FMath::Clamp(float(S47J::Num(*O, TEXT("oddGain"))), 0.f, 1.f);
 			{ const FString Kind = S47J::Str(*O, TEXT("oddKind")); if (!Tk.Odd.IsEmpty() && S47Dossier::KindOfId(Kind) != S47Dossier::EKind::None) Tk.OddKind = Kind; } // slice 2
 			Tk.bPlayed = S47J::Bool(*O, TEXT("played")); Tk.bOddHeard = S47J::Bool(*O, TEXT("oddHeard"));
+			// DREAD-HOLE-20261202: a blank span (optional)
+			if ((*O)->HasField(TEXT("blankFrom"))) { Tk.BlankFrom = float(S47J::Num(*O, TEXT("blankFrom"), -1)); Tk.BlankTo = float(S47J::Num(*O, TEXT("blankTo"), -1)); if (!(Tk.BlankFrom >= 0 && Tk.BlankTo > Tk.BlankFrom && Tk.BlankTo <= SideSeconds + 1)) Tk.BlankFrom = Tk.BlankTo = -1; }
 			for (const auto& Sv : S47J::Arr(*O, TEXT("sounds")))
 			{
 				const S47J::FObj* So = nullptr;
@@ -177,6 +180,7 @@ S47J::FObj FS47Tape::Save() const
 		if (Tk.bPlaced) { S47J::Set(E, TEXT("x"), FMath::RoundToDouble(Tk.RoadX * 10) / 10); S47J::Set(E, TEXT("z"), FMath::RoundToDouble(Tk.RoadZ * 10) / 10); }
 		if (!Tk.Odd.IsEmpty()) { S47J::Set(E, TEXT("odd"), Tk.Odd); S47J::Set(E, TEXT("oddAt"), double(Tk.OddAt)); S47J::Set(E, TEXT("oddGain"), double(Tk.OddGain)); if (!Tk.OddKind.IsEmpty()) S47J::Set(E, TEXT("oddKind"), Tk.OddKind); }
 		S47J::Set(E, TEXT("played"), Tk.bPlayed); S47J::Set(E, TEXT("oddHeard"), Tk.bOddHeard);
+		if (Tk.BlankFrom >= 0) { S47J::Set(E, TEXT("blankFrom"), double(Tk.BlankFrom)); S47J::Set(E, TEXT("blankTo"), double(Tk.BlankTo)); } // DREAD-HOLE-20261202
 		TArray<TSharedPtr<FJsonValue>> Snds;
 		for (const FSound& Clip : Tk.Sounds)
 		{
@@ -309,7 +313,7 @@ bool FS47Tape::ToggleRecord()
 	if (!IsValid(M->Audio)) return false;
 	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): recording stops an echo, its needle is the recorder's own
 	bRec = true; RecT = 0; SenseTry = 0; BestSense = 0; BestSource.Empty(); BestKind.Empty(); MeterLevel = 0; MeterKick = 0;
-	Rec = FTake();
+	Rec = FTake(); HoleEnd = 0; // DREAD-HOLE-20261202
 	Rec.N = Next; Rec.Day = M->Freeform->Day(); Rec.Clock = M->Freeform->Clock(); Rec.Where = PlaceTitle();
 	Rec.bOutdoors = !(M->World && M->World->Indoors(Ear()));
 	{
@@ -337,7 +341,46 @@ void FS47Tape::Heard(const FString& Name, const FS47Sound& O)
 	if (G < .01f) return;
 	MeterLevel = FMath::Max(MeterLevel, FMath::Clamp(G * .9f, 0.f, .8f)); // FELT-0212: the meter rides what the microphone takes
 	FSound Clip; Clip.At = float(RecT + O.When); Clip.Name = Name; Clip.Gain = G; Clip.Rate = O.Rate; Clip.Lp = O.Lp;
-	if (Clip.At <= SideSeconds) Rec.Sounds.Add(Clip);
+	if (Clip.At > SideSeconds) return;
+	// DREAD-HOLE-20261202 (s47.dread.GapTape): nothing goes on a blank span, and a clip due after what is already on the take (a hole
+	// written ahead) goes in at its place, so the take stays in order of its times (playback, the echo and the meter walk it in order).
+	// Off: appended as before.
+	if (FS47Aftermath::GapTapeOn())
+	{
+		if (Rec.InBlank(Clip.At)) return;
+		Rec.Sounds.Insert(Clip, SortedSlot(Rec.Sounds, Clip.At));
+	}
+	else Rec.Sounds.Add(Clip);
+}
+
+int32 FS47Tape::SortedSlot(const TArray<FSound>& Sounds, float At)
+{
+	int32 I = Sounds.Num();
+	while (I > 0 && Sounds[I - 1].At > At) --I; // from the end: in the usual case (in order) this is the end at once
+	return I;
+}
+
+bool FS47Tape::WriteHole(const TArray<FSound>& Block, float Span, bool bBlank)
+{
+	if (!bRec || Span <= 0) return false;
+	const float From = float(RecT), Left = SideSeconds - From;
+	if (Left < MinHole) return false;
+	const float K = Span > Left ? Left / Span : 1.f; // squeezed to the side
+	const float To = FMath::Min(From + Span * K, SideSeconds);
+	if (bBlank)
+	{
+		Rec.BlankFrom = From; Rec.BlankTo = To;
+		Rec.Sounds.RemoveAll([this](const FSound& S) { return Rec.InBlank(S.At); });
+	}
+	else for (const FSound& Cue : Block)
+	{
+		if (Rec.Sounds.Num() >= MostSounds) break;
+		FSound Clip = Cue; Clip.At = FMath::Min(From + FMath::Clamp(Cue.At, 0.f, Span) * K, SideSeconds);
+		if (Clip.At <= SideSeconds) Rec.Sounds.Insert(Clip, SortedSlot(Rec.Sounds, Clip.At));
+	}
+	HoleEnd = FMath::Max(HoleEnd, To);
+	UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d: the hole from %.1f to %.1f s%s"), Rec.N, From, To, bBlank ? TEXT(", blank") : TEXT(""));
+	return true;
 }
 
 void FS47Tape::Finish()
@@ -345,7 +388,8 @@ void FS47Tape::Finish()
 	if (!bRec) return;
 	bRec = false;
 	if (M && IsValid(M->Audio)) { M->Audio->Tap = nullptr; M->Audio->Play(TEXT("click"), .45f); }
-	Rec.Seconds = float(FMath::Min(RecT, double(SideSeconds)));
+	Rec.Seconds = float(FMath::Min(FMath::Max(RecT, double(HoleEnd)), double(SideSeconds))); // DREAD-HOLE-20261202: a hole written is kept whole (HoleEnd 0 otherwise)
+	HoleEnd = 0;
 	// What the microphone had that the player did not: the nearest it came, if it came at all.
 	if (BestSense > 0) { Rec.Odd = OddSound(BestSource); Rec.OddGain = float(FMath::Clamp(BestSense, .15, .6)); Rec.OddKind = BestKind; }
 	else { Rec.Odd.Empty(); Rec.OddAt = -1; Rec.OddKind.Empty(); }
@@ -378,7 +422,7 @@ bool FS47Tape::PlayTake(int32 Index)
 	if (!Kept.IsValidIndex(Index) || bCarried || !M || !IsValid(M->Audio)) return false;
 	StopPlay();
 	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): the desk's playback stops an echo on the monitor
-	PlayIndex = Index; PlayNext = 0; PlayT = -.6; bOddPlayed = false;
+	PlayIndex = Index; PlayNext = 0; PlayT = -.6; bOddPlayed = false; bBlankHush = false;
 	const FVector At = Desk();
 	M->Audio->Play(TEXT("click"), .5f, At);
 	M->Audio->Loop(S47TapeLocal::HissKey, TEXT("static_noise"), .035f, At);
@@ -503,8 +547,16 @@ void FS47Tape::Step(double Dt)
 		while (PlayNext < Tk.Sounds.Num() && Tk.Sounds[PlayNext].At <= PlayT)
 		{
 			const FSound& Clip = Tk.Sounds[PlayNext++];
+			if (Tk.InBlank(Clip.At)) continue; // DREAD-HOLE-20261202
 			FS47Sound O; O.Gain = Clip.Gain * S47TapeLocal::TapeGain; O.Rate = Clip.Rate; O.At = At; O.Lp = Clip.Lp > 0 ? FMath::Min(Clip.Lp, S47TapeLocal::TapeLp) : S47TapeLocal::TapeLp;
 			M->Audio->Sfx(Clip.Name, O);
+		}
+		// DREAD-HOLE-20261202 (s47.dread.GapTape): over a blank span not even the hiss or the bed; they come back after it
+		if (Tk.InBlank(float(PlayT)) != bBlankHush)
+		{
+			bBlankHush = !bBlankHush;
+			if (bBlankHush) { M->Audio->Stop(S47TapeLocal::HissKey, .02f); M->Audio->Stop(S47TapeLocal::BedKey, .02f); }
+			else { M->Audio->Loop(S47TapeLocal::HissKey, TEXT("static_noise"), .035f, At); if (Tk.bOutdoors) M->Audio->Loop(S47TapeLocal::BedKey, TEXT("wind"), .07f, At); }
 		}
 		const int32 Alien = S47TapeLocal::AlienOf(Tk);
 		if (!Tk.Odd.IsEmpty() && !bOddPlayed && Tk.OddAt >= 0 && PlayT >= Tk.OddAt)
@@ -648,6 +700,26 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 		FS47Tape None(nullptr); None.Begin(nullptr);
 		Check(FMath::IsNearlyEqual(EchoKickAt(Odd), 31.5f) && FMath::IsNearlyEqual(EchoKickAt(Loud), 44.f) && FMath::IsNearlyEqual(EchoKickAt(Bare), 25.f) && !None.PlayEcho() && !None.Echoing() && None.EchoLevel() < 0,
 			TEXT("HORROR taped echo: the monitor's needle kicks where the tape took what was not heard (else its loudest sound, else its middle); no cassette, no echo"));
+	}
+	{ // DREAD-HOLE-20261202 (s47.dread.GapTape): the hole goes in at its places, squeezed to the side, held open, or blank
+		TArray<FSound> Block; for (int32 K = 0; K < 6; ++K) { FSound C; C.At = 26.f - K * 5.f; C.Name = TEXT("gust"); Block.Add(C); }
+		FS47Tape Late(nullptr); Late.Begin(nullptr); Late.bRec = true; Late.RecT = 100; Late.Rec.N = 7;
+		{ FSound Before; Before.At = 99; Before.Name = TEXT("dog0"); Late.Rec.Sounds.Add(Before); }
+		const bool bLate = Late.WriteHole(Block, 26, false);
+		bool bSorted = true; for (int32 I = 1; I < Late.Rec.Sounds.Num(); ++I) bSorted &= Late.Rec.Sounds[I - 1].At <= Late.Rec.Sounds[I].At;
+		FS47Tape Full(nullptr); Full.Begin(nullptr); Full.bRec = true; Full.RecT = SideSeconds - 3; Full.Rec.N = 8;
+		Check(bLate && bSorted && Late.Rec.Sounds.Num() == 7 && Late.Rec.Sounds.Last().At <= SideSeconds && FMath::IsNearlyEqual(Late.HoleEnd, SideSeconds) && !Full.WriteHole(Block, 26, false)
+			&& SortedSlot(Late.Rec.Sounds, 1000.f) == Late.Rec.Sounds.Num() && SortedSlot(Late.Rec.Sounds, 0.f) == 0,
+			TEXT("DREAD-HOLE: a hole written ahead goes in at its places in order, squeezed to what is left of the side; with under 8 s left none"));
+		FS47Tape Blank(nullptr); Blank.Begin(nullptr); Blank.bRec = true; Blank.RecT = 30; Blank.Rec.N = 9;
+		{ FSound In; In.At = 40; In.Name = TEXT("dog0"); FSound Out; Out.At = 70; Out.Name = TEXT("dog1"); Blank.Rec.Sounds = { In, Out }; }
+		const bool bBlank = Blank.WriteHole(Block, 26, true);
+		Blank.Finish();
+		FS47Tape Back(nullptr); Back.Begin(Blank.Save());
+		Check(bBlank && Blank.Kept.Num() == 1 && FMath::IsNearlyEqual(Blank.Kept[0].Seconds, 56.f) && Blank.Kept[0].Sounds.Num() == 1 && Blank.Kept[0].Sounds[0].At == 70 && Blank.Kept[0].InBlank(45) && !Blank.Kept[0].InBlank(60)
+			&& Back.Kept.Num() == 1 && FMath::IsNearlyEqual(Back.Kept[0].BlankFrom, 30.f) && FMath::IsNearlyEqual(Back.Kept[0].BlankTo, 56.f),
+			TEXT("DREAD-HOLE: a blank hole keeps nothing over its span, holds the take open to its end when stopped at once, and survives a Continue"));
+		FTake Old; Check(!Old.InBlank(0) && !Old.InBlank(50), TEXT("DREAD-HOLE: an older take has no blank span"));
 	}
 	return bAll;
 }

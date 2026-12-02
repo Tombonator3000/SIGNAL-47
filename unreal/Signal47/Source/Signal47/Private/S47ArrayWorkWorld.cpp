@@ -3,6 +3,8 @@
 #include "S47AlienAgenda.h"
 #include "S47ArrayWork.h"
 #include "S47ArrayAlarmLamp.h"
+#include "S47DreadArray.h"
+#include "S47WeekCaseField.h"
 #include "S47FreeformDirector.h"
 #include "S47Freeform.h"
 #include "S47FieldRadio.h"
@@ -45,7 +47,7 @@ EArrayFault FS47FreeformWorld::DishFault(const FString& Dish,bool* bSabotage) co
   if(bSabotage)*bSabotage=bSabotaged;
   return ServiceKind==EArrayFault::None?EArrayFault::Skewed:ServiceKind; // an old relay order is a relay fault (its dish is not shown skewed)
  }
- return EArrayFault::None;
+ return S47DreadArray::FaultWith(EArrayFault::None,S47DreadArray::Faced(Dish)); // DREAD-ARRAY-20261202: aimed with no command: SKEWED, lost until reset by hand
 }
 bool FS47FreeformWorld::DishWorking(const FString& Dish) const{return DishFault(Dish)==EArrayFault::None;}
 TArray<FString> FS47FreeformWorld::DownDishes() const
@@ -442,7 +444,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
 void FS47FreeformWorld::StepAlarm(double Dt)
 {
  if(!Ready())return;
- const TArray<FString> Down=DownDishes();
+ const TArray<FString> Down=S47DreadArray::AlarmDown(DownDishes(),[](const FString& D){return S47DreadArray::Faced(D);}); // DREAD-ARRAY-20261202: no fault anyone reported: no alarm for an aimed dish
  if(!bAlarmBase){Alarm.Baseline(Down);bAlarmBase=true;return;}
  TArray<FString> Fresh;
  if(Alarm.Update(Down,Fresh)&&S47ArrayWork::Alarm())UE_LOG(LogTemp,Display,TEXT("S47: array alarm: %s stopped working"),*FString::Join(Fresh,TEXT(" ")));
@@ -571,6 +573,19 @@ void FS47FreeformWorld::StepArrayWork(double Dt)
  StepJudder(Dt);
  StepQuick(Dt); // QUICK-REPAIR-20261124 (S47ArrayQuick.cpp)
  StepArraySound(Dt); // ARRAY-SOUND-20261124
+ // DREAD-ARRAY-20261202 (s47.dread.ArrayFaces, s47.dread.TruckPulse): the array listens back (S47DreadArray.h). What its own work holds is
+ // never aimed: a worn branch, the service order's dish, a stalled drive juddering, the week-four field case's dishes.
+ if(Ready())
+ {
+  S47DreadArray::FWorldIn In;In.Aim=ArrayAim();
+  In.Busy=[this](const FString& D)
+  {
+   if(Wear.BranchOfDish(D)||(HasArrayFault()&&D==ServiceTarget))return true;
+   if(JudderDish>=0&&M&&M->Web&&M->Web->DishId(JudderDish)==D)return true;
+   return D==S47FieldCase::GoalDish||D==S47FieldCase::StandA||D==S47FieldCase::StandB;
+  };
+  S47DreadArray::Step(M,Dt,In);
+ }
 }
 void FS47FreeformWorld::HideArrayWork()
 {
@@ -585,6 +600,7 @@ void FS47FreeformWorld::HideArrayWork()
  TraceShown=-1;
  if(JudderDish>=0&&M&&IsValid(M->Web)&&JudderDish<M->Web->DishCount())M->Web->SnapDish(JudderDish,JudderBase.X,JudderBase.Y);
  JudderDish=-1;
+ S47DreadArray::Hide(M); // DREAD-ARRAY-20261202: aimed dishes back on remote where they stand, a pulse stopped
 }
 
 // ---- save ----
@@ -601,12 +617,14 @@ void FS47FreeformWorld::SaveArrayWork(const S47J::FObj& O) const
  // ARRAY-WORK-20261120: all optional; an older save has none and keeps the old relay order, no trace, no alarm
  S47J::Set(O,TEXT("serviceKind"),S47ArrayWork::FaultId(ServiceKind));S47J::Set(O,TEXT("mendedKind"),S47ArrayWork::FaultId(MendedKind));S47J::Set(O,TEXT("sabotaged"),bSabotaged);S47J::Set(O,TEXT("sabTrace"),SabTrace);S47J::Set(O,TEXT("sabDay"),SabDay);
  S47J::Set(O,TEXT("preAz"),PreAz);S47J::Set(O,TEXT("preEl"),PreEl);S47J::Set(O,TEXT("repairedDishes"),Repaired);S47J::Set(O,TEXT("arrayAlarm"),Alarm.Save());
+ if(const S47J::FObj D=S47DreadArray::Save())S47J::Set(O,TEXT("dreadArray"),D); // DREAD-ARRAY-20261202 (optional)
 }
 void FS47FreeformWorld::LoadArrayWork(const S47J::FObj& O)
 {
  Mini.Reset();MiniFor=0;bMiniSpliced=false; // ARRAY-MINI-20261120: a job in hand is not saved
  bQuickWork=false;QuickSaid.Empty();HandTotal=HandDone=0;QuickDone=0;QuickSteps=HandSteps=1;QuickPressed=HandPressed=0;HandUnits.Reset();MiniRun=-1; // QUICK-REPAIR-20261124: the hand job, below
  ServiceKind=MendedKind=EArrayFault::None;bSabotaged=false;SabTrace=SabDay=0;PreAz=PreEl=0;Repaired.Reset();Alarm=S47ArrayWork::FAlarm();bAlarmBase=false;AlarmBeepIn=0;AlarmTold=0;StepSaid.Empty();
+ S47DreadArray::Load(O?S47J::Obj(O,TEXT("dreadArray")):S47J::FObj()); // DREAD-ARRAY-20261202: an older save has nothing aimed
  if(!O)return;
  ServiceKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("serviceKind")));MendedKind=S47ArrayWork::FaultFrom(S47J::Str(O,TEXT("mendedKind")));
  bSabotaged=S47J::Bool(O,TEXT("sabotaged"))&&HasArrayFault();SabTrace=bSabotaged?FMath::Clamp(S47J::Int(O,TEXT("sabTrace")),0,3):0;SabDay=FMath::Max(0,S47J::Int(O,TEXT("sabDay")));

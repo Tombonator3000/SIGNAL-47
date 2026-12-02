@@ -26,6 +26,7 @@ const TCHAR* S47Glance::KindName(ES47GlanceKind K)
  case ES47GlanceKind::ArrayTurn:return TEXT("array_turn");
  case ES47GlanceKind::Figure:return TEXT("figure");
  case ES47GlanceKind::Peek:return TEXT("peek");
+ case ES47GlanceKind::DishFaces:return TEXT("dish_faces");
  default:return TEXT("?");
  }
 }
@@ -39,6 +40,8 @@ const TCHAR* S47Glance::DoName(ES47GlanceDo D)
  default:return TEXT("none");
  }
 }
+
+int32 S47Glance::TeachFor(ES47GlanceKind K){return K==ES47GlanceKind::DishFaces?1:TeachTakes;}
 
 ES47GlanceDo S47Glance::Decide(ES47GlanceKind K,const FIn& In,const FBook& B,const TCHAR*& Why)
 {
@@ -54,7 +57,8 @@ ES47GlanceDo S47Glance::Decide(ES47GlanceKind K,const FIn& In,const FBook& B,con
  if(In.bHeld){Why=TEXT("the camera is held");return ES47GlanceDo::None;}
  if(In.Now-B.LastAny<CueCooldown){Why=TEXT("just had one");return ES47GlanceDo::None;}
  // Past teaching, the sign is known: the cue only.
- if(!In.bFollowUp&&B.Taught[Idx]>=TeachTakes){Why=TEXT("taught already");return ES47GlanceDo::Cue;}
+ if(In.bCueOnly){Why=TEXT("the sign is known (the caller's own record)");return ES47GlanceDo::Cue;} // DREAD-ARRAY-20261202
+ if(!In.bFollowUp&&B.Taught[Idx]>=TeachFor(K)){Why=TEXT("taught already");return ES47GlanceDo::Cue;}
  if(!In.bInSight){Why=TEXT("not in sight from here");return ES47GlanceDo::Cue;}
  const int32 Tonight=B.Night==In.Night?B.TakesTonight:0;
  if(!In.bFollowUp&&Tonight>=TakesPerNight){Why=TEXT("tonight's takes are spent");return ES47GlanceDo::Cue;}
@@ -85,7 +89,7 @@ void S47Glance::TakeShape(ES47GlanceKind K,double& In,double& Hold,double& Out,d
 {
  // The array is big and far (some 70 m): a slower way in, a longer hold while the dishes swing, less push. A figure or a face at the
  // edge of a wall: quick, the push harder, back a little slower than in.
- if(K==ES47GlanceKind::ArrayTurn){In=.55;Hold=1.3;Out=.75;FovK=.7;}
+ if(K==ES47GlanceKind::ArrayTurn||K==ES47GlanceKind::DishFaces){In=.55;Hold=1.3;Out=.75;FovK=.7;}
  else{In=.3;Hold=.95;Out=.7;FovK=.62;}
 }
 
@@ -118,12 +122,13 @@ FS47Glance& FS47Glance::Of(US47Main* Main)
 
 bool FS47Glance::Taking(){return S47Glance::On()&&S47Glance::Taking(S47GlanceLocal::TheOne().Bk,FPlatformTime::Seconds());}
 
-ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight,bool bFollowUp)
+ES47GlanceDo FS47Glance::Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight,bool bFollowUp,bool bCueOnly)
 {
  using namespace S47Glance;
  US47Main* Main=M.Get();
  if(!On()||!Main||!Main->Player||Target.ContainsNaN())return ES47GlanceDo::None;
- const FIn In=Gather(Kind,bInSight,bFollowUp);
+ FIn In=Gather(Kind,bInSight,bFollowUp);
+ In.bCueOnly=bCueOnly; // DREAD-ARRAY-20261202
  const TCHAR* Why=TEXT("");
  const ES47GlanceDo D=Decide(Kind,In,Bk,Why);
  const TCHAR* Asked=Reason?Reason:TEXT("");
@@ -310,6 +315,18 @@ bool S47Glance::SelfTest(TArray<FString>& Lines)
   Check(FMath::IsNearlyEqual(Seen,.1)&&FMath::IsNearlyEqual(After,.15),TEXT("during a take the seen-timer does not advance; after it the player's own looking counts"));
   FBook C;Note(ES47GlanceKind::Peek,ES47GlanceDo::Cue,X,C);
   Check(!Taking(C,X.Now+.1),TEXT("a cue does not hold the look (no turn: what is seen is the player's)"));
+ }
+ // ---- DREAD-ARRAY-20261202: a dish facing the station is taught once; a caller's own record asks for the cue only ----
+ {
+  FBook T;FIn X=In;
+  const ES47GlanceDo First=Decide(ES47GlanceKind::DishFaces,X,T,Why);Note(ES47GlanceKind::DishFaces,First,X,T);
+  X.Night+=1;X.Now+=TakeCooldown+1;
+  const ES47GlanceDo Second=Decide(ES47GlanceKind::DishFaces,X,T,Why);
+  FIn Y=In;Y.bCueOnly=true;FBook Fresh;
+  FIn Z=Y;Z.bDriving=true;
+  Check(First==ES47GlanceDo::Take&&Second==ES47GlanceDo::Cue&&Decide(ES47GlanceKind::DishFaces,Y,Fresh,Why)==ES47GlanceDo::Cue&&Decide(ES47GlanceKind::DishFaces,Z,Fresh,Why)==ES47GlanceDo::None
+   &&Decide(ES47GlanceKind::Peek,Y,Fresh,Why)==ES47GlanceDo::Cue&&TeachFor(ES47GlanceKind::Peek)==TeachTakes,
+   TEXT("a dish facing the station: one take, then the cue; cue-only gives the cue at most and keeps every refusal"));
  }
  return bAll;
 }
