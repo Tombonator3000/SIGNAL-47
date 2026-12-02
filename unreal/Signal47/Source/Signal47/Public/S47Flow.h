@@ -232,6 +232,8 @@ private:
 	TSharedPtr<class FS47GainNode> TitleBedLevel;
 	void StopTitleBed(float Fade);
 	void TitleCam(double T);
+	bool MenuShotCam(double T, FVector& From, FVector& Look, float& Fov); // MENU-SHOTS-20261202
+	bool bMenuShotFade = false;
 	void TitleView(bool bOn);
 	void PlayInput();
 	void DoorChanged(const FString& Id, bool bOpen);
@@ -258,3 +260,6 @@ private:
 	void FadeInSoon(float Secs);
 	UWorld* GameWorld() const;
 };
+
+// MENU-SHOTS-20261202: true while s47.ui.MenuShots has the title camera inside SARO's control room (its indoor parts then show on the title)
+namespace S47MenuShots { bool Inside(); }
