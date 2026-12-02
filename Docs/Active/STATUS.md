@@ -20,7 +20,15 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 - **Sniking i scenarioene** (`6489d7380`, `s47.scen.Sneak`): Grade (J), Siege (L), Haulroad (N), CE-5-lysene (H) og Pale One i fôrbutikken ser og hører en lav, mørk og langsom spiller på kortere hold, med samme sanseforhold som den delte AI-en. **Wards nattloggsvar** varierer etter hva som ble sett, aldri likt to netter på rad (`f87957e40`).
 - **Integrasjonsrettinger** (`471318937`), etter en samlet lesning av alle nattens flettinger: sabotasjen natt 16 går ikke tapt ved hvile, besøket måles over det hevede oppmerksomhetsgulvet slik varsel og sabotasje gjør, natt 4 viser både skriverlinja og etterspillsraden, ventende tilbud overlever Fortsett, vindusspeilet fyrer ikke under et kameraovertak, og et ekstra blikk starter ikke mens en natterad venter eller finalen natt 30 går.
 
-## Flettet 1. desember etter d234, ikke pakket
+## Flettet 2. desember etter d235, ikke pakket
+
+- **Tid til å løpe ved bruddet og F10 tving utfall** (`89414bc14`, `s47.week.BreachHold`): leteren blir 3 s i skjulet når spilleren står til fots innen 25 m av døra, støtet rister kameraet; F10 kan tvinge B–E (skjulet) og A–E (kirken) og hoppe til morgenen.
+
+## Installert 2. desember kl. 06:08 (d235), versjon 0.9.235
+
+Pakkegrunnlag `6d28e2c76`. Inneholder alt under «Flettet 1. desember etter d234» nedenfor: naturen runde 1–20, mesaer, gatelys som SARO, SARO fra veien og innvendig, SARO-veiene, nattryggraden, saksavslutninger, saksadganger, saksbrettet som peker ut, ukesakens leter og ukesak uke 2 i kirken, INVASION-animasjon, Plaza-sniking, grindriggen, håndkontroll overalt og Story-fjerningen. Kandidaten og installasjonen besto Vulkan-prøvestart og 9 006 selvtestsjekker. Alle 242 filer under Saved var identiske før og etter. Tilbakeføringspakke d234. Ikke spilt av Tom.
+
+## Flettet 1. desember etter d234, nå i d235
 
 Arbeidsgrenen står på `54fe15b74`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 933 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
 
