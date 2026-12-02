@@ -368,12 +368,6 @@ void FS47LostNights::SeeWatch()
 	if (D.Save) D.Save();
 }
 
-FString FS47LostNights::DriverExamine()
-{
-	SeeWatch();
-	return TEXT("A driver over two eggs and a thermos, his cap pushed back. His wristwatch says two minutes to twelve.");
-}
-
 TArray<FS47LostLine> FS47LostNights::DriverOpen()
 {
 	if (Has(K::Watch)) return {};
@@ -387,44 +381,6 @@ TArray<FS47LostNights::FChoice> FS47LostNights::DriverChoices(bool bOctober) con
 	if (Has(K::Watch) && !Has(K::WatchAsked)) Out.Add({ TEXT("ln:watch"), TEXT("Ask about his watch") });
 	if (Has(K::Tow) && bOctober && !Has(K::TowShown)) Out.Add({ TEXT("ln:tow"), TEXT("Show him the tow ticket from the gas station") });
 	return Out;
-}
-
-TOptional<TArray<FS47LostLine>> FS47LostNights::DriverChoose(const FString& Id)
-{
-	const FString T = Clock(D.Clock ? D.Clock() : 0);
-	if (Id == TEXT("ln:watch"))
-	{
-		if (D.Seen) D.Seen->Add(K::WatchAsked);
-		if (D.Note) D.Note(FString::Printf(TEXT("%s. The driver's watch has said 11:58 since last October. It stopped the minute his rig quit on the old road, and it will not go again. A man in Roswell found nothing wrong with it. He still wears it."), *T));
-		if (D.Refresh) D.Refresh();
-		if (D.Save) D.Save();
-		return TArray<FS47LostLine>{
-			You(TEXT("Your watch has stopped.")),
-			Driver(TEXT("Since October.")),
-			Aside(TEXT("He turns his wrist and looks at it anyway, the way you look at a watch that works.")),
-			Driver(TEXT("Quit out there the same minute she did. Two minutes to midnight.")),
-			Driver(TEXT("Wound it, shook it, took it to a man in Roswell. Nothing wrong with it, he says. It just doesn't go.")),
-			Driver(TEXT("So I wear it.")),
-		};
-	}
-	if (Id == TEXT("ln:tow"))
-	{
-		if (D.Seen) D.Seen->Add(K::TowShown);
-		if (D.Note) D.Note(FString::Printf(TEXT("%s. Mesa Diner. I showed the driver the tow ticket: his rig, towed in off the old road that night, to this lot. He remembers sitting there a minute, and the engine coming back by itself. He does not remember a tow."), *T));
-		if (D.Refresh) D.Refresh();
-		if (D.Save) D.Save();
-		return TArray<FS47LostLine>{
-			You(TEXT("The gas station in Caliche towed a rig in off the old road last October. A tractor and a reefer.")),
-			Aside(TEXT("You put the yellow carbon down by his plate. He reads it without picking it up.")),
-			Driver(TEXT("That's my rig.")),
-			Driver(TEXT("Nobody towed me. She came back on by herself, and I drove her in.")),
-			You(TEXT("It says you were in the cab. It says he had you on this lot at twenty-five past four.")),
-			Aside(TEXT("He looks at his watch for a long time.")),
-			Driver(TEXT("I sat there a minute. Then she came back.")),
-			Aside(TEXT("He pushes the carbon back across the counter and picks up his fork. He does not eat.")),
-		};
-	}
-	return {};
 }
 
 void FS47LostNights::Restore()

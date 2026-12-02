@@ -1616,13 +1616,6 @@ TSharedRef<SWidget> SS47Document::PageWidget(const FS47Doc& D)
 		+ SOverlay::Slot().Padding(FMargin(P(60), P(56), P(50), P(56)))[Text], FVector2D(600, 800), -1.2f);
 }
 
-float SS47Document::DocumentScrollOffset() const
-{
- // SScrollBox retains an unclamped requested offset; the visible view uses its clamped range.
- return PageScroll.IsValid() ? FMath::Clamp(PageScroll->GetScrollOffset(), 0.f, PageScroll->GetScrollOffsetOfEnd()) : 0.f;
-}
-float SS47Document::DocumentScrollEnd() const { return PageScroll.IsValid() ? PageScroll->GetScrollOffsetOfEnd() : 0.f; }
-
 void SS47Document::Act(int32 I)
 {
 	if (Actions.IsValidIndex(I) && Actions[I].Fn) Actions[I].Fn();

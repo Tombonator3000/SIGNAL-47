@@ -63,9 +63,6 @@ public:
 	bool bCommuteVehicle = false;
 	void BeginCommute(const S47J::FObj& SavedCar = nullptr);
 	void FinishCommute();
-	/** STORY-DRIVE-OWN-CAR-20261113: a Story night's wagon let go without parking anything (the night stopped, or the drive could not
-	 *  start): the cab and rigs are the truck's again and no second vehicle is kept. SARO 07's own pose is not touched. */
-	void EndPersonalVehicle();
 	void SetArrivalServiceWaiting(bool bVisible);
 	void SetPersonalPark(const FVector& Position, double Heading, bool bVisible, const FString& WalkArea = TEXT("saro"), bool bService = false);
 	bool PersonalTransport() const { return bPersonalTransport; }
@@ -80,8 +77,6 @@ public:
 	S47J::FObj TransportSave() const;
 	void RestoreTransport(const S47J::FObj& Saved);
 	bool SelectTransport(bool bPersonal);
-	/** The final courier journey uses the service truck; fetch it first if it was left elsewhere. */
-	bool PrepareCourierTruck();
 	/** Where the truck stands when nobody drives it ('saro', 'station01', 'motel', 'diner', or
 	 *  'roswell': left on the old road); empty while it is out on a trip. */
 	FString TruckAt = TEXT("saro");
@@ -138,9 +133,7 @@ public:
 	double CabShake = 0;
 
 	void Enter(const FString& NewArea);
-	void PlaceAtStation();
 	void PlaceAtDiner(const FString& At = TEXT("arrive"));
-	void GoDiner(const FString& At = TEXT("arrive"));
 	void GoRoom6();
 	void LeaveRoom6();
 	/** ROOM6-FREEFORM-20261122: out of room 6 another way than its door (FS47Predecessor: the bathroom window, onto the court's back
@@ -238,7 +231,6 @@ public:
 	FS47Truck* SaroTruck() const { return SaroTruckP.Get(); }
 	FS47Truck* OldTruck() const { return OldTruckP.Get(); }
 	FS47OldRoad* OldRoad() const;
-	FS47DriveController* OldDrive() const;
 
 	// ---------- free drive (the developer menu) ----------
 	/** Which road the truck is out on in a free drive ('road', 'oldroad'), or empty. */

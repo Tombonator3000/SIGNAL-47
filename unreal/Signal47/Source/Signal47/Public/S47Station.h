@@ -36,11 +36,7 @@ public:
 
 	// anchors (StationAnchors), in world terms
 	FS47Pose Arrive() const;                        // anchors.arrive
-	FVector MarkerTarget() const;                   // anchors.markerTarget
-	FVector CableTarget() const;                    // anchors.cableTarget
-	FS47Pose PhotoSpot(const FString& Which) const; // anchors.photoSpots.marker | cable (its pitch is towards the target)
 	FVector Point(const FString& Key) const;        // anchors.points.<key>
-	FS47Area HutBounds() const;
 
 	bool bLampCovered = false;
 	bool bReceiverOn = true;
@@ -50,17 +46,10 @@ public:
 
 	// P07: the tin hood over the field lamp. Covered, the lamp gives no light at all.
 	void SetLampCovered(bool bOn);
-	// The field camera's flash for one exposure: a white flood at the camera, in slot 0 (kept for
-	// the truck's headlights, which are off while the truck is parked here). Unset: off.
-	void SetFlash(const TOptional<FVector>& P, double W = 16);
 	void SetReceiver(bool bOn);
-	void SetHutLight(bool bOn);
 	// The hut's door (story/stationTaken.ts): 0 open into the room as it has stood for years, 1 shut
 	// in its frame. Shut, the doorway is closed to walking (a collider in the opening).
 	void SetHutDoor(double K);
-	// The lamps outside (story/stationTaken.ts): the yard light on its pole, the bulb over the hut
-	// door, the caged one on the shed and the field lamp (when its hood is up), all out or all back.
-	void SetOutLamps(bool bOn);
 	// The walk gap in the fence beside the vehicle gate: chained until chapter three, open from then
 	// on (main.ts). The truck any time may bring the player here before that.
 	void SetWalkGate(bool bOpen);

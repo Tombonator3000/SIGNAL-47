@@ -669,8 +669,6 @@ TArray<FS47MapMark> US47Away::MapMarks() const
 	return Out;
 }
 
-bool US47Away::CbBlocked() const { return (Abduction && Abduction->Busy()) || (TruckTaken && (TruckTaken->Busy() || TruckTaken->Ahead())); }
-
 // ---------- the camera of its own ----------
 
 bool US47Away::Shoot(const FS47ShotCam& Cam, int32 Wd, int32 Ht, TArray<FColor>& Out, bool bProbe)
@@ -738,52 +736,6 @@ bool US47Away::Shoot(const FS47ShotCam& Cam, int32 Wd, int32 Ht, TArray<FColor>&
 	if (E) E->SetScalarParameterValue(TEXT("Vhs"), Vhs);
 	for (FColor& Px : Out) Px.A = 255;
 	return bOk;
-}
-
-// ---------- the third one (story/theThird.ts; main.ts ch3.third, thirdNoticed) ----------
-
-TOptional<FS47FilmShot> US47Away::ThirdShot(const FS47Cam& Cam)
-{
-	AS47Web* W = M->Web;
-	if (Area() != TEXT("station01") || !W || M->OneAtATime()) return {};
-	const FVector O = STATION_AT();
-	// world/stationLayout.ts STATION_TRANSIT (3, -4) and STATION_STAKES_C (1, 0), in the site's terms
-	FS47FilmIn In;
-	In.Cam = Cam;
-	In.Transit = FVector(3 + O.X, 0, -4 + O.Z);
-	In.Transit.Y = S47Legs::StationGroundAt(In.Transit.X, In.Transit.Z);
-	In.CDir = FVector(1, 0, 0);
-	In.Ground = [](double X, double Z) { return S47Legs::StationGroundAt(X, Z); };
-	TWeakObjectPtr<AS47Web> Wk = W;
-	In.Clear = [Wk](const FVector& From, const FVector& To)
-	{
-		// the land between (sampled), then the hut, the shed and the footing
-		for (double K = 0.08; K < 0.97; K += 0.04)
-		{
-			const double X = From.X + (To.X - From.X) * K, Y = From.Y + (To.Y - From.Y) * K, Z = From.Z + (To.Z - From.Z) * K;
-			if (S47Legs::StationGroundAt(X, Z) > Y - 0.08) return false;
-		}
-		FVector D = To - From;
-		const double Len = D.Size();
-		if (!Wk.IsValid() || Len <= 0.7) return true;
-		D /= Len;
-		const FVector A = S47Three::ToUE(From + D * 0.2), B = S47Three::ToUE(From + D * (Len - 0.5));
-		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47ThirdClear), true);
-		for (const FString& Path : Wk->PathsUnder(TEXT("world.site.occluders[")))
-		{
-			bool bHit = false;
-			Wk->Obj(Path).Traverse([&](FS47Obj N)
-			{
-				const FS47WebNode* Wn = bHit || !N.W ? nullptr : N.W->Node(N.I);
-				UPrimitiveComponent* Pc = Wn ? Cast<UPrimitiveComponent>(Wn->Comp.Get()) : nullptr;
-				FHitResult Hr;
-				if (Pc && Pc->LineTraceComponent(Hr, A, B, Q)) bHit = true;
-			});
-			if (bHit) return false;
-		}
-		return true;
-	};
-	return FilmThird->Shot(In);
 }
 
 // ---------- step() ----------

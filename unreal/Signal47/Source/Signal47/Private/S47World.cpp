@@ -854,7 +854,6 @@ FS47Truck* US47World::TruckOf(const FString& Id) const
 }
 
 FS47OldRoad* US47World::OldRoad() const { const FLegRec* L = Legs.Find(TEXT("roswell")); return L ? static_cast<FS47OldRoad*>(L->Area.Get()) : nullptr; }
-FS47DriveController* US47World::OldDrive() const { const FLegRec* L = Legs.Find(TEXT("roswell")); return L ? L->Drive.Get() : nullptr; }
 
 FS47Truck* US47World::CabTruck() const
 {
@@ -940,25 +939,7 @@ void US47World::PlaceAnchor(const FString& Path)
 	else UE_LOG(LogS47World, Warning, TEXT("S47: no anchor %s"), *Path);
 }
 
-void US47World::PlaceAtStation() { PlaceAnchor(TEXT("world.site.anchors.arrive")); }
-
 void US47World::PlaceAtDiner(const FString& At) { PlaceAnchor(TEXT("world.diner.anchors.") + At); }
-
-void US47World::GoDiner(const FString& At)
-{
-	if (bBusy || !M || !M->Story) return;
-	bBusy = true;
-	Hold(true);
-	Fade(true);
-	M->Story->After(0.5, [this, At]
-	{
-		Enter(TEXT("diner"));
-		PlaceAtDiner(At);
-		bBusy = false;
-		Hold(false);
-		Fade(false);
-	});
-}
 
 void US47World::GoRoom6()
 {
@@ -2569,13 +2550,6 @@ void US47World::FinishCommute()
  RestoreTransport(nullptr);
 }
 
-void US47World::EndPersonalVehicle()
-{
- bCommuteVehicle = false; bPersonalTransport = false; PersonalVehicle.Reset(); ServiceVehicle.Reset();
- for (FS47Truck* T : {SaroTruckP.Get(),TruckP.Get(),ParkedP.Get()}) if (T) T->SetPersonalVehicle(false);
- ShowTrucks();
-}
-
 void US47World::SetPersonalPark(const FVector& Position, double Heading, bool bVisible, const FString& WalkArea, bool bService)
 {
  if (!M || !M->Web || !M->Player) return;
@@ -2688,17 +2662,6 @@ bool US47World::SelectTransport(bool bPersonal)
  PlaceTruck(S47J::Str(Target,TEXT("at")),S47J::Obj(Target,TEXT("pose"))); Enter(Here);
  if (M) M->RequestAutosave(false);
  return true;
-}
-bool US47World::PrepareCourierTruck()
-{
- if (!bPersonalTransport) return true;
- const FString At=ServicePlace();
- Toast(TEXT("The originals go in SARO 07. Fetch the service truck before taking the old road."),5);
- if (AreaOf(At)==Area && FVector2D::Distance(FVector2D(ServicePosition().X,ServicePosition().Z),FVector2D(PersonalPosition().X,PersonalPosition().Z))<30)
- { SelectTransport(false); return false; }
- FS47TripOpts O; O.Hint=TEXT("Park by the service truck, then transfer to SARO 07 for the courier.");
- O.OnArrive=[this]{Toast(TEXT("Leave your car here and take SARO 07 to Mesa Diner, then the courier."),5);};
- StartTrip(TruckAt,At,O); return false;
 }
 void US47World::VehicleChoices()
 {

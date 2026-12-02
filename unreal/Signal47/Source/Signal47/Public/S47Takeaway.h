@@ -30,13 +30,7 @@ public:
 	TArray<FString> FoodMenuOptions() const { return MenuOptions; }
 	bool MealBusy() const { return MealLeft > 0; }
 	bool HeldVisible() const;
-	bool PlacedVisible() const;
-	/** Empty coffee cup and used wrapper left on the meal surface. */
-	bool TraceVisible() const;
 	bool HandVisible() const { return HeldVisible(); }
-	TArray<FString> SpotIds() const;
-	FVector SpotPosition(const FString& Id) const;
-	FString SpotArea(const FString& Id) const;
 	FString Location() const;
 	static bool SelfTest(TArray<FString>& Lines);
 

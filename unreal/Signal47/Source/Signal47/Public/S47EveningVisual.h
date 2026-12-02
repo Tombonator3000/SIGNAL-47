@@ -25,13 +25,9 @@ public:
 	// STORY-OUT 27: the visitor area and the personal car's measures live in S47ArrivalArea.h (US47World and FS47Truck read them there)
 	static FVector ArrivalPark() { return S47ArrivalArea::Park(); }
 	static bool FitsArrivalArea(const FVector& Position,double Heading) { return S47ArrivalArea::Fits(Position, Heading); }
-	bool ServiceWaitingVisible() const;
 	void Hide();
 	FVector ParkedPosition() const { return PersonalPark; }
 	double ParkedHeading() const { return PersonalHeading; }
-	/** Presentation diagnostics: the personal car owns its body, interior and opening leaf. */
-	bool PersonalVisible() const;
-	bool PersonalDoorVisible() const;
 	double PersonalDoorAngle() const { return DoorAngle; }
 	/** Car doors close after use (Tom, 2 November 2026). Out of the wagon, its driver door stands
 	 *  open; it swings shut when the player leaves its swing room, uses "Close the door", or drives. */
