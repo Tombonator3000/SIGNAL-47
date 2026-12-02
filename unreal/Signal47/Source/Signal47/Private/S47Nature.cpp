@@ -77,7 +77,13 @@ namespace S47NatureLocal
 		// Round 39-42: by day the shade side a little lighter (DayNShadeWarmK .7 -> 1: sun/shade 8.1 -> 7.7, the target). Brighter mesas
 		// at dusk (M:FillFogK 60, M:NFillFar .5: mesa .014 -> .025 against .040) lit the hwy-south-end land against its sky 1.75 -> 2.08
 		// (snow.py) and were left out.
-		TEXT(";DayNShadeWarmK=1");
+		TEXT(";DayNShadeWarmK=1")
+		// Round 45 (NATURE7-20261202): the mesas lighter at dusk in their own albedo only (M:DuskNRockTint, M:DuskNSoilTint; the sky's fill
+		// and the far land untouched): mesa face Y .021 -> .038 in the same session (target .040); more (2.0 rock) made the far caprock ghostly.
+		TEXT(";M:DuskNRockTint=1.5,1.45,1.45;M:DuskNSoilTint=1.9,1.7,1.5")
+		// and by day the junipers softer and less black, so they are shrubs and not punched spots (NJunSoft .3 -> .5, NJunColor, NJunPx
+		// .6 -> .5; r45 trial at .6/.03/.45 took the dark share in hwy-ne 2.2 -> .4 %, these lie between).
+		TEXT(";NJunSoft=.5;NJunColor=.02,.02,.012;NJunPx=.5");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
