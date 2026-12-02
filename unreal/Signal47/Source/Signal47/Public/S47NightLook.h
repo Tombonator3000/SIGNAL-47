@@ -1,0 +1,60 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class AS47Web;
+
+// LIGHT-EYE-20261203 (light/shadow audit 2 Dec; the owner: light and shadow must carry the horror). Rendering only, no game rule.
+// One post-process volume of its own (unbound, priority .25: over the game's global volume, under Photo86, Look86, the gas station's
+// and the town's room volumes, which win wherever they are), drawing M_StationLook after the tone pass with SkyKeep 1000, so the sky
+// dome (the stars, the moon) passes through exactly as it came in. The global volume, its exposure and its tone pass are not touched.
+//  - s47.look.EyeAdapt (item 2): the eyes' adaptation (S47EyeAdapt.h) as a gain on the scene: out of a lit room into the dark the
+//    scene starts about 1.5 EV darker and comes back over about 6 s; into a lit room out of the dark it is dazzled toward white
+//    (and a little more bloom) for about a second. Night only; indoors the room counts as lit when its lamps are.
+//  - s47.look.DarkGrain (item 8): at night only, a fine film grain (none on pure black), a light vignette and a very soft Gaussian
+//    bloom (about half the colour guide's), so the dark "boils" a little and a pale lamp gets a faint halo. By day nothing.
+//  - s47.look.HorrorPockets (item 6): S47Atmos::StepHorrorPocket, driven from here (the room the player is in decides).
+// Each 0: exactly as before (nothing spawned, or the volume disabled with its entries removed). All three default 1.
+namespace S47NightLook
+{
+	/** The night's share, 0 by day to 1 in full dark, from the lighting's daylight (as the haze and the pockets: .45 to .05). */
+	SIGNAL47_API double NightOf(double Daylight);
+
+	/** What the volume draws: the scene's gain after the tone pass (1 none), M_StationLook's grain and vignette, the engine's bloom. */
+	struct FLook
+	{
+		double Gain = 1, Grain = 0, Vignette = 0, Bloom = 0;
+		bool IsNeutral() const { return Gain == 1 && Grain == 0 && Vignette == 0 && Bloom == 0; }
+	};
+	/** The look (pure): Ev the eyes' offset now (S47EyeAdapt, 0 with the switch off), GlareEv its most toward white; bGrain the switch,
+	 *  Night the night's share and the grain, vignette and bloom at full night. */
+	SIGNAL47_API FLook LookFor(double Ev, double GlareEv, bool bGrain, double Night, double Grain, double Vignette, double Bloom);
+
+	/** A room's light as the eyes take it: 0 dark to 1 lit, from the summed illuminance of the lamps near the eye (lux, estimated). */
+	SIGNAL47_API double RoomLitFrom(double Lux);
+
+	/** The places where the air may hold the flashlight's beam (item 6): the barn, the church, the cinema, the old house, the farm's
+	 *  sheds (S47IndoorAudio's probe room) and SARO's records room and the east wing (VerbRoom / probe). Never outside, never the
+	 *  gas station, the diner or the motel. */
+	SIGNAL47_API bool HorrorRoom(const FString& ProbeRoom, const FString& VerbRoom);
+
+	/** s47.night.FloorDip (Tom 2 Dec 22:30; audit item 9): the night floor's dip toward FS47Sky::FloorDipTo while something real is near.
+	 *  The danger wanted (pure): FS47Omen::LevelReal (0 to 1, already by how near) through a soft knee; 0 with the switch off, outside
+	 *  Freeform or by day (Night 0). */
+	SIGNAL47_API double DipWanted(bool bOn, bool bFreeform, double Night, double LevelReal);
+	/** One step (pure): K follows Want at an even pace, in over InSecs (about 4 s) and back over OutSecs (about 10 s); the eased
+	 *  result (0 to 1) is what the floor takes. A bad or jumping Dt (over half a second) leaves it where it is. This is light, not
+	 *  exposure: the eyes (EyeAdapt) never adapt it away, and the one exposure path stays this module's gain after the tone pass. */
+	SIGNAL47_API double DipStep(double& K, double Want, double Dt, double InSecs, double OutSecs);
+	SIGNAL47_API double DipNow();
+
+	/** Every frame from the sky lighting (S47Atmos::StepHeatHaze, AS47Web::SetSkyLighting). */
+	SIGNAL47_API void Step(AS47Web* W, double Daylight);
+
+	/** Now (F10, logs, tests): the eyes' EV offset, the look drawn, the room's light. */
+	SIGNAL47_API double EvNow();
+	SIGNAL47_API FLook LookNow();
+	SIGNAL47_API double RoomLitNow();
+
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

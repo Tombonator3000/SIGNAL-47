@@ -21,6 +21,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "S47LampLift.h"
+#include "S47NightLook.h"
 #include "S47Sky.h"
 #include "S47TownSites.h"
 #include "S47Web.h"
@@ -133,6 +134,19 @@ namespace S47AtmosLocal
 	double PocketsAt = -100;
 	bool bPocketsSaid = false;
 	float PocketScatterOf(const FTaken& T) { return FMath::Lerp(T.Orig, FMath::Max(T.Orig, FMath::Max(0.f, CvPocketScatter.GetValueOnGameThread())), FMath::Clamp(T.K, 0.f, 1.f)); }
+
+	// ---- LIGHT-EYE-20261203: the horror places' own air (S47Atmos::StepHorrorPocket) ----
+	TAutoConsoleVariable<int32> CvHorrorPockets(TEXT("s47.look.HorrorPockets"), 1,
+		TEXT("LIGHT-EYE-20261203 (light/shadow audit item 6): 1 (default) a low local fog pocket round the player inside the horror places at night (the barn, the church, the cinema, the old house, ")
+		TEXT("the sheds, SARO's records room, the east wing), so the flashlight's beam shows in the air; never outdoors, never with Fog Off; the global fog untouched. 0: none, exactly as before."));
+	TAutoConsoleVariable<float> CvHorrorDensity(TEXT("s47.look.HorrorPockets.Density"), .12f,
+		TEXT("LIGHT-EYE-20261203: the horror pocket's height-mode extinction per metre at the floor (the yard's pockets are .22 times their share)."));
+	TAutoConsoleVariable<float> CvHorrorPhase(TEXT("s47.look.HorrorPockets.Phase"), 0.f,
+		TEXT("LIGHT-EYE-20261203: the horror pocket's phase g (0 even: the player's own beam, going away from the eye, still reads; forward values hide it)."));
+	constexpr float HorrorRadiusM = 7.f, HorrorTopM = 2.6f, HorrorFootM = 1.6f;   // round the player; its top over the floor; the eye over the floor
+	TWeakObjectPtr<ULocalFogVolumeComponent> HorrorFog;
+	float HorrorK = 0.f;
+	bool bHorrorSaid = false;
 
 	// ---- heat haze ----
 	TAutoConsoleVariable<float> CvHeat(TEXT("s47.heathaze"), 1.f,
@@ -581,6 +595,80 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 	}
 }
 
+double S47Atmos::HorrorPocketK(bool bOn, double Night, double Outdoors, bool bHorrorRoom, int32 FogTier, bool bAllowed)
+{
+	if (!bOn || !bHorrorRoom || FogTier <= 0 || !bAllowed) return 0;
+	const double N = FMath::Clamp(FMath::IsFinite(Night) ? Night : 0.0, 0.0, 1.0), O = FMath::Clamp(FMath::IsFinite(Outdoors) ? Outdoors : 1.0, 0.0, 1.0);
+	return N * (1 - O);
+}
+
+void S47Atmos::StepHorrorPocket(UWorld* World, double Night, double Outdoors, bool bHorrorRoom, const FVector& EyeUE, int32 FogTier, bool bAllowed, double Dt)
+{
+	using namespace S47AtmosLocal;
+	const bool bOn = CvHorrorPockets.GetValueOnGameThread() != 0;
+	ULocalFogVolumeComponent* F = HorrorFog.Get();
+	if (F && F->GetWorld() != World) { F = nullptr; HorrorFog.Reset(); HorrorK = 0.f; }
+	if (!bOn)
+	{
+		// the switch 0: none at once, nothing made
+		HorrorK = 0.f;
+		if (F && F->IsVisible()) F->SetVisibility(false);
+		return;
+	}
+	const float Want = float(HorrorPocketK(bOn, Night, Outdoors, bHorrorRoom, FogTier, bAllowed));
+	// in and out over about a second and a half (no pop at the door)
+	HorrorK = !FMath::IsFinite(Dt) || Dt > .5 ? Want : HorrorK + (Want - HorrorK) * float(1 - FMath::Exp(-FMath::Max(0.0, Dt) / 1.5));
+	if (HorrorK <= .005f) { HorrorK = Want <= 0.f ? 0.f : HorrorK; if (F && F->IsVisible()) F->SetVisibility(false); return; }
+	if (!F)
+	{
+		AActor* Owner = nullptr;
+		if (World) if (TActorIterator<AS47Web> It(World); It) Owner = *It;
+		if (!Owner) return;
+		F = NewObject<ULocalFogVolumeComponent>(Owner, MakeUniqueObjectName(Owner, ULocalFogVolumeComponent::StaticClass(), FName(TEXT("S47HorrorPocket"))));
+		F->SetupAttachment(Owner->GetRootComponent());
+		F->RegisterComponent();
+		// (as the night's pockets: no glow of its own, lit only by the lamps and the flashlight through the volumetric fog)
+		F->SetFogEmissive(FLinearColor::Black);
+		F->SetFogAlbedo(FLinearColor(.70f, .70f, .72f));
+		F->SetHeightFogOffset(0.f);
+		HorrorFog = F;
+	}
+	// centred on the floor under the eye (the height mode thins it upward to its top under the ceiling; a sphere, scaled alike: FOG4)
+	F->SetWorldLocation(EyeUE - FVector(0, 0, HorrorFootM * 100.f));
+	const float Size = FMath::Max(HorrorRadiusM, HorrorTopM);
+	F->SetWorldScale3D(FVector(Size / 5.f));
+	F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / HorrorTopM);
+	F->SetFogPhaseG(FMath::Clamp(CvHorrorPhase.GetValueOnGameThread(), -.9f, .9f));
+	const float Ht = HorrorK * FMath::Clamp(CvHorrorDensity.GetValueOnGameThread(), 0.f, 1.f), Rd = HorrorK * .25f * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
+	if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
+	if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
+	if (!F->IsVisible()) F->SetVisibility(true);
+	if (!bHorrorSaid)
+	{
+		bHorrorSaid = true;
+		UE_LOG(LogS47Atmos, Display, TEXT("S47: horror pocket on (density %.3f, %.0f m round, top %.1f m): measure 'stat gpu' LocalFogVolume and VolumetricFog here against s47.look.HorrorPockets 0"),
+			Ht, HorrorRadiusM, HorrorTopM);
+	}
+}
+
+float S47Atmos::HorrorPocketNow()
+{
+	return S47AtmosLocal::HorrorK;
+}
+
+bool S47Atmos::HorrorPocketSelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const TCHAR* What) { Lines.Add(FString::Printf(TEXT("%s atmos: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), What)); bOk &= bCond; };
+	Check(HorrorPocketK(true, 1, 0, true, 1, true) == 1, TEXT("horror pocket: inside a horror place at night, full (LIGHT-EYE)"));
+	Check(HorrorPocketK(true, 1, 1, true, 1, true) == 0 && HorrorPocketK(true, 1, 1, false, 2, true) == 0, TEXT("horror pocket: never outdoors (the town's streets) (LIGHT-EYE)"));
+	Check(HorrorPocketK(true, 0, 0, true, 1, true) == 0, TEXT("horror pocket: not by day (LIGHT-EYE)"));
+	Check(HorrorPocketK(true, 1, 0, false, 1, true) == 0, TEXT("horror pocket: not in an ordinary room (LIGHT-EYE)"));
+	Check(HorrorPocketK(true, 1, 0, true, 0, true) == 0 && HorrorPocketK(true, 1, 0, true, 1, false) == 0, TEXT("horror pocket: not with Fog Off nor in the finale (LIGHT-EYE)"));
+	Check(HorrorPocketK(false, 1, 0, true, 2, true) == 0, TEXT("horror pocket: s47.look.HorrorPockets 0, none (LIGHT-EYE)"));
+	return bOk;
+}
+
 void S47Atmos::LogLights(UWorld* World, const FVector& EyeUE, float RadiusM, const FString& Label)
 {
 	using namespace S47AtmosLocal;
@@ -607,6 +695,8 @@ void S47Atmos::StepHeatHaze(AS47Web* W, float Daylight)
 	using namespace S47AtmosLocal;
 	UWorld* World = W ? W->GetWorld() : nullptr;
 	if (!World) return;
+	// LIGHT-EYE-20261203: the eyes' adaptation, the night's grain and the horror places' air ride on this per-frame call (S47NightLook.h)
+	S47NightLook::Step(W, Daylight);
 	const float Force = CvHeatForce.GetValueOnGameThread();
 	const double Heat = Force >= 0.f ? FMath::Clamp(double(Force), 0.0, 1.0) : GState.Heat;
 	// by day, out in the open: none at night or in the morning (HeatAt's hours), none under a roof, none in the finale's sky
@@ -716,5 +806,7 @@ bool S47Atmos::SelfTest(TArray<FString>& Lines)
 		&& S47Atmos::HeatAt(70, 15 * 3600, 0, 0, 0) == 0 && S47Atmos::HeatAt(80, 15 * 3600, .5, 0, 0) < S47Atmos::HeatAt(80, 15 * 3600, 0, 0, 0)
 		&& S47Atmos::HeatAt(90, 15 * 3600, 0, 1, 0) == 0,
 		TEXT("heat: a hot afternoon only (none in the morning, at night, on a cool day or in the rain; less under cloud)"));
+	// LIGHT-EYE-20261203: the eyes' adaptation, the night grain and the horror pockets' gating (S47NightLook, S47EyeAdapt)
+	bOk &= S47NightLook::SelfTest(Lines);
 	return bOk;
 }

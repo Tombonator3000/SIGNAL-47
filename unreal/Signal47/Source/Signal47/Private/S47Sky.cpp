@@ -55,6 +55,7 @@ FS47Sky::FDevMoon FS47Sky::DevMoon;
 FS47Sky::FStrikeSky FS47Sky::Strike;
 double FS47Sky::InvasionLift = 1, FS47Sky::InvasionFlash = 0;
 double FS47Sky::FreeformLift = 1; // INVASION-HUD-20261116: Freeform's night minimum (S47Sky.h)
+double FS47Sky::FloorDipNow = 0, FS47Sky::FloorDipTo = 1; // LIGHT-EYE-20261203 s47.night.FloorDip (S47Sky.h)
 FVector FS47Sky::InvasionFlashDir = FVector(0, 1, 0);
 
 FVector S47SkyDir(double Az, double El)

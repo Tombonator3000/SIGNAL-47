@@ -4,6 +4,7 @@
 
 #include "S47Audio.h"
 #include "S47Docs.h"
+#include "S47EyeAdapt.h"
 #include "S47SaroPower.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -387,7 +388,7 @@ void FS47SaroDark::AdaptStep(double Dt)
 	if (AdaptT < 0) return;
 	AdaptT += Dt;
 	const double K = FMath::Min(1.0, AdaptT / ADAPT.Secs);
-	Adapt = ADAPT.Low + (ADAPT.High - ADAPT.Low) * K * K * (3 - 2 * K);
+	Adapt = ADAPT.Low + (ADAPT.High - ADAPT.Low) * S47EyeAdapt::Ease(K); // (the same eased step the general eye adaptation uses: S47EyeAdapt.h)
 }
 
 void FS47SaroDark::ClockNow()

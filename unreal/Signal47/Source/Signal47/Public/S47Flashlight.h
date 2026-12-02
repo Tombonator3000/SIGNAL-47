@@ -115,9 +115,30 @@ public:
 	/** The beam for this lamp: candelas on the axis, reach in metres, the spill's half angle in degrees; with the switch off the s47.flash.* settings. */
 	static void BeamFor(bool bFlashlight, int32 Which, float& Cd, float& Range, float& Cone);
 
+	// ---------- LIGHT-EYE-20261203 s47.flash.Sway (light/shadow audit 2 Dec, item 1): the lamp is held, not bolted to the eyes ----------
+	// The beam's aim lags the view on a spring with damping (about 0.1 s, a little over-swing), bobs a little with the walk and
+	// shakes a little under stress (something near: the flicker and the sag), so the lamp's own shadows swing over the walls as the
+	// player turns. Never more than SwayMax (6 degrees) off the view's centre; at rest it settles back to the centre. 0: bolted, as before.
+	struct FSway
+	{
+		double Yaw = 0, Pitch = 0, VYaw = 0, VPitch = 0;   // the spring's offset from the view (degrees) and its speed (degrees a second)
+		double CamYaw = 0, CamPitch = 0;                   // the view last frame (degrees)
+		double BobPhase = 0;                               // the walk's phase (radians)
+		bool bInit = false;
+	};
+	/** One step of the sway (pure): the view's yaw and pitch now (degrees; yaw grows turning right, pitch looking up), the walking speed
+	 *  (m/s), the stress (0 to 1), the step Dt and the clock T (s). Out: the beam's offset from the view's centre (degrees, right, up),
+	 *  bounded by MaxDeg. A first step, a jump (Dt over half a second) or a bad Dt only takes the view and returns 0, 0. */
+	static void SwayStep(FSway& S, double CamYaw, double CamPitch, double Speed, double Stress, double Dt, double T, double MaxDeg, double LagS,
+		double& OutYaw, double& OutPitch);
+	static bool SwayOn();
+
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
+	FSway Sway;
+	FVector SwayPrevPos = FVector::ZeroVector;
+	bool bSwayPrev = false;
 	/** The beam's shape from the s47.flash.* settings (profile, cone, reach), set again only when they change. */
 	void ApplyBeam();
 	TWeakObjectPtr<USpotLightComponent> Spot;
