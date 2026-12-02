@@ -738,6 +738,8 @@ bool FS47EncounterSound::SelfTest(TArray<FString>& Lines)
   const auto Run=[&](double Secs){ for (double T=0;T<Secs;T+=.25) { A->Ctx->Render(Samples.GetData(),Rate/4,2); A->Ctx->Tick(.25); } };
   const auto Top=[&]{ double P=0; for (float V:Samples) P=FMath::Max(P,FMath::Abs(double(V))); return P; };
   A->Music=A->Ctx->CreateGain(); A->Music->Gain.SetValue(.7); A->Music->Connect(A->Master);
+  // (slice A's vacuum since 7f28ccd30 pulls the effects, the ambience and the music together and does nothing without all three buses)
+  A->Amb=A->Ctx->CreateGain(); A->Amb->Connect(A->Master);
   Mix.Reset(); Mix.Bind(A);
   Mix.Dread(A,1,1);
   Check(!Mix.Beds[0].Source && !Mix.Beds[1].Source && !Mix.Scare(A,EScare::Soft),TEXT("DREAD: without the bought files there is no ground and no hit"));

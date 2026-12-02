@@ -257,6 +257,9 @@ bool S47SoundTakes::SelfTest(TArray<FString>& Lines)
 		A->Ctx = FS47AudioContext::Make(Rate); A->bReady = true;
 		A->Master = A->Ctx->CreateGain(); A->Master->Connect(A->Ctx->Destination);
 		A->SfxBus = A->Ctx->CreateGain(); A->SfxBus->Connect(A->Master);
+		// (slice A's vacuum since 7f28ccd30 pulls the effects, the ambience and the music together and does nothing without all three buses)
+		A->Amb = A->Ctx->CreateGain(); A->Amb->Connect(A->Master);
+		A->Music = A->Ctx->CreateGain(); A->Music->Gain.SetValue(A->MusicLevel); A->Music->Connect(A->Master);
 		const TArray<S47SoundTakes::FHeardStep> Kept = Heard();
 		ForgetSteps();
 		PlayerStepWith(A, TEXT("dirt"), false, 1.);
