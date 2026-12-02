@@ -4,6 +4,12 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 2. desember kveld: skrekk, mørke og UFO-er
+
+- **Skrekk først:** «vi skal lage det skumleste spillet som finnes» (19:40). Feltarbeidet skal merkes (FELT-0212, 18:00).
+- **Mørket senkes ved fiender:** «Ja senk mørket ved fiender» (22:30). Nattgulvet fra 16. november står, men senkes mykt når ekte fare er nær (`s47.night.FloorDip`). Stjernehimmelen endres ikke.
+- **Hive er hjernen:** «Hive må være hjernen. Skal jo være ufo skrekk» (22:42). Alle vesener, UFO-er og skrekkscener skal planlegges av Hive. Mer UFO-nærvær over alle kontakttyper 1–5, innenfor portene (nær kontakt sjelden før 22:00 og natt 5, stigende uke for uke).
+
 ## Tom 2. desember: bilder og plakater rett på veggen i hele SARO
 
 - **Ingen tomme rammer:** albumrammene skulle være en måte å henge opp egne og funne bilder på. Tomme rammer i alle rom var ikke ønsket. Bilder, fotografier og plakater limes rett på veggene i alle rom på SARO, slik som i mørkerommet (`s47.room.WallPins`, bygger på `s47.saro.PinAnywhere` og `s47.saro.WallFinds`). Det som allerede henger i en ramme i en lagring, flyttes til veggen på samme sted.
