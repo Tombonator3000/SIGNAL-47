@@ -19,6 +19,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "S47TextFix.h"
+#include "S47PointOut.h"
 
 // CASES-WARD-20261124 (Docs: the analysis of 24 November, sections 6 and 7, "Det jeg anbefaler" 2 and 3). Everything here sits behind
 // one of four switches; 0 is the game exactly as before. Nothing is taken from an older save: a case it carried half way under the
@@ -219,6 +220,8 @@ FS47FreeformSession::FCaseStep FS47FreeformSession::GatherStep(int32 Line) const
  S.Next=FString::Printf(TEXT("OPS / CASE BOARD: %s, %d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),*Title,Have,Need);
  S.Card=FString::Printf(TEXT("CASE // %s: %d OF %d IN."),*Title,Have,Need);S.Short=S.Card;
  S.Task=FString::Printf(TEXT("CASE / %s: bring in what you find (%d of %d)"),*Title,Have,Need);
+ // PLAN-CHECK-5 / P3 (s47.case.PointOut): the question that points out says where today
+ if(Line==FS47FreeformCases::LandLine)if(const FString Pointed=S47PointOut::PlannedLine(*this);!Pointed.IsEmpty()){S.Next+=TEXT(" ")+Pointed.ToUpper();S.Task+=TEXT(". ")+Pointed;}
  return S;
 }
 void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
@@ -265,6 +268,8 @@ void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
   if(C->bConcluded&&FS47WeekCase::EndingsOn()&&!CaseNextLine(Line).Contains(TEXT("CONCLUDED:")))
    Page+=S47CasesWard::ConcludedLine(C->Conclusion>=0&&C->Conclusion<FS47FreeformCases::CauseCount?FString(D.Causes[C->Conclusion]):FString())+TEXT("\n");
   Page+=C->bConcluded?CaseNextLine(Line):FString::Printf(TEXT("%d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),FMath::Min(Have,Need),Need);
+  // PLAN-CHECK-5 / P3 (s47.case.PointOut): today's place, on the question's own card
+  if(Line==FS47FreeformCases::LandLine&&!C->bConcluded)if(const FString Pointed=S47PointOut::PlannedLine(*this);!Pointed.IsEmpty())Page+=TEXT("\n\n")+Pointed;
   Right.Add(T::Paper(Page));
  }
  {

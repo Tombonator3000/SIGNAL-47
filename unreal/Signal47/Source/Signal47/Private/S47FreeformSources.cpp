@@ -18,6 +18,7 @@
 #include "S47FreeformJobs.h"
 #include "S47Inter.h"
 #include "S47Places.h"
+#include "S47PointOut.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -318,6 +319,13 @@ bool FS47FreeformSession::FieldWorkHolds() const
  // TestPlace: 0 at SARO, 1 away 1 km off the source, 2 out at it, 3 away 3 km off
  bool bAway=TestPlace>=1;FVector2D At(0,0);bool bAt=false;
  if(TestPlace<0){bAway=!AtSaroNow();bAt=EventPlaces&&EventPlaces->PlayerRoad(At);}
+ // PLAN-CHECK-5 / P3 (s47.case.PointOut): out at the place the case points out is field work too; the trip stands in for the card
+ if(const FString Pointed=S47PointOut::PlannedPlace(*this);!Pointed.IsEmpty()&&bAway)
+ {
+  double Px=0,Pz=0;
+  const double Metres=TestPlace>=0?(TestPlace==2?100.:TestPlace==1?1000.:TestPlace==3?3000.:-1.):bAt&&Places&&Places->Spot(Pointed,Px,Pz)?FVector2D::Distance(At,FVector2D(Px,Pz)):-1.;
+  if(S47PointOut::Holds(Metres))return true;
+ }
  for(const FS47FieldSources::FSource& S:FieldSources.All())
  {
   const double Metres=TestPlace>=0?(TestPlace==2?100.:TestPlace==1?1000.:TestPlace==3?3000.:-1.):bAt?FVector2D::Distance(At,FVector2D(S.X,S.Z)):-1.;

@@ -1861,6 +1861,9 @@ private:
  void LandRecord(const FString& Id);
  void RecordCaseResult(FJob& J);
  void StepCaseReplies();
+ // PLAN-CHECK-5 / P3 (S47PointOut.cpp, s47.case.PointOut): with the simple board, OUT ON THE LAND points out the day's place once a day
+ // (FS47FreeformCases::SetPointed), pencilled on the map, said once.
+ void StepPointOut();
  bool StationSealed() const;
  bool CaseObserved(const FJob& J) const;
  FString CasePrecondition(const FJob& J) const;

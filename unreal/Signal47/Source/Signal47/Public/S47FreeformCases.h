@@ -17,7 +17,10 @@ public:
  // Repeat: Tom, 13 November: the repeat-in-the-same-window test is gone ("too poor for gameplay"). Its slot stays in the data so that
  // older saves keep their columns; it is never offered, never planned and never named (Offered), and a result kept in an older save
  // still counts as the evidence it was.
- enum class ECondition : uint8 { Generator, OffSource, Repeat, DoorsSealed, RelaySwap, FieldWork };
+ // PointedOut (PLAN-CHECK-5 / P3, S47PointOut.h): field work at the one place the case points out when it is planned (a thing moved
+ // there yesterday, yesterday's bearing, a place heard of, else one nobody has named). With s47.case.PointOut 0 it is field work as before.
+ enum class ECondition : uint8 { Generator, OffSource, Repeat, DoorsSealed, RelaySwap, FieldWork, PointedOut };
+ static bool FieldCondition(ECondition C){return C==ECondition::FieldWork||C==ECondition::PointedOut;}
  // What the recording shows: the extra pulse group, or the receiver clock offset.
  enum class EObservable : uint8 { ExtraTicks, ClockDelta, FieldTrace };
  static constexpr int32 TestCount=3, CauseCount=3, CaseCount=9, MaxLeads=32;
@@ -87,6 +90,9 @@ public:
  // plain line of what it showed; LandPieces of them came in from out on the land. bByPieces: closed by enough pieces, not by tests
  // (Load keeps such a close whatever the tests say). Saved only when there are any, so an older save loads as it was.
  TArray<FString> Pieces,PieceSaid;int32 LandPieces=0;bool bByPieces=false;
+ // PLAN-CHECK-5 / P3 (S47PointOut.h, s47.case.PointOut): with the simple board, the place the question points out for the day
+ // PointedDay. Saved as "pointed" and "pointedDay" only when set; an older save has none.
+ FString Pointed;int32 PointedDay=0;
  };
  static const FCaseDef& Def(int32 Line);
  static int32 LineForFinding(const FString& FindingId);
@@ -104,6 +110,8 @@ public:
  static bool IsCaseRecord(const FString& Key);
  // The first original's own clock (the reel deck's case), for the SOURCE line. Only while no test has a result.
  void SetReference(int32 Line,int32 Day,double DayClock);
+ // PLAN-CHECK-5 / P3: the day's pointed-out place of an open question (empty clears it). False for a closed or unopened line.
+ bool SetPointed(int32 Line,const FString& Place,int32 Day);
  const FCase* Get(int32 Line) const { return Cases.IsValidIndex(Line)?&Cases[Line]:nullptr; }
  bool HasAccess(const FString& Id) const { return Access.Contains(Id); }
  // Refused once one explanation is left (CASES-OPS-20261109): the case is then concluded or filed, not tested.
