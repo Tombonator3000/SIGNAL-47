@@ -22,7 +22,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 
 ## Flettet 1. desember etter d234, ikke pakket
 
-Arbeidsgrenen står på `1ddc0fc91`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 933 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
+Arbeidsgrenen står på `54fe15b74`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 933 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
 
 - **Ekte sted for Hivens hendelser** (`d089574e8`, `s47.hive.RealPlaces`) og **jobbsignalet kan være en lekkasje** (`s47.hive.JobLeak`): uke 2 og senere, 35 %, aldri natt 13, 16, 25 eller ukesaken.
 - **Arrayvendingen natt 1** (`s47.array.TurnLightShow`): lyset på himmelen venter i høyst 120 s til spilleren kan se det, kameraet snur seg mot det, og stigningen varer dobbelt så lenge.
@@ -49,6 +49,9 @@ Arbeidsgrenen står på `1ddc0fc91`. Hver fletting har full gate PASS (bygg, sel
 - **Saksadganger** (`d0de8f734`, `s47.case.Tokens`): fire av seks adganger leses. Nattloggen hos nestkommanderende (sak 1), Eloy Bacas vitneutsagn (sak 2), linjeskriveren på stolpe 31-B (sak 3), og bergingslaget kommer en dag senere etter store netter (sak 7, stedet holdes unna andre hendelser). Telex, toast og merke på kartet. `emptyPost` og `printedMinute` har ingen plan og venter på Tom.
 - **SARO-veiene** (`e05d56e0f`, `s47.look.SaroRoads`): ujevn jordkant og sandtunger langs motorveien ved SARO, innkjøringen og tunkanten, avrundede hjørner ved munningen. Bare visuelt. Strekningen sør for anlegget har fortsatt rett kant.
 - **Ukesakens leter** (`1ddc0fc91`, `s47.week.Searcher`): fase 3 får en leter som sjekker fire gjemmesteder på gården (bak traktoren, høystakken, vanntanken, hønsehuset) i trukket rekkefølge, styrt bare av det den ser og hører. Gir opp etter 90 s eller fire blikk (utfall C), tar spilleren til fots (utfall E), aldri i bilen. Tanker sier hvor man gjemmer seg og når det holdt. Lyd sendt Tom.
+- **Saksbrettet peker ut et sted** (`fcb07fe16`, `s47.case.PointOut`): én plass om dagen (noe flyttet i går, gårsdagens peiling, et sted man har hørt om, ellers et ukjent), tegnet på kartet og holdt unna andre hendelser; nattevakten holdes innen 1 km. På det testede brettet svarer bare en magnetometermåling på stedet. Earl takker på 1420 med en innspilt linje (`NL_rx_sheriff`) når et foto bekrefter et tips, og tilliten i byen stiger med én.
+- **Ukesak uke 2 i kirken** (`851bf49dc`, `s47.week.Case2`): én av nettene 9–12. Klokka slår, alterlampa tennes, bærebølge i skipet, noe sitter på bakerste benk. Det banker på sakristidøra, døra går inn, og det leter gjennom tre gjemmesteder. Lav og mørk blir ikke funnet; funnet gir 6 s til å komme seg ut. Dale bruker bare innspilte linjer; resten er lapper og nattlogg. Klokkelyd sendt Tom.
+- **Naturen, runde 12–20** (`54fe15b74`, `s47.look.Nature`): einerprikker som synes i grupper (1,8–4,8 % mørke prikker, tettest mot nord og i forsenkninger), lysere og varmere skumring (fortsatt under referansen), bredere og mørkere ur og løftet solside bare om dagen, dempet cholla. Svakt: einerne leses som jevne hull på nært hold, de røde åsene gløder litt i skumringen, uren har hard fotlinje.
 
 ## Installert 1. desember kl. 09:53 (d234), versjon 0.9.234
 
