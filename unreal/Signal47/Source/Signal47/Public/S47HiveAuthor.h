@@ -56,6 +56,7 @@ namespace S47HiveAuthor
   int32 AnswerTonight=0;                 // the night whose lure goes where the player answered from
   double AnswerDeg=0,AnswerM=0;
   int32 FakeNight=0;bool bFakeDone=false;// the night the job card is planned for, and whether it was shown
+  int32 CraftPlanNight=0;double CraftPlanHour=0; // the close craft said for this night (said again after a Continue)
   uint8 Hook2Weeks=0,CraftWeeks=0;       // bit w-1: the craft over a lure site, the close craft called, that week
   int32 HookNight=0;int16 HookAct=-1;    // tonight's hook, fixed when the night is planned
   bool bHookForced=false;                // tonight's lure is the author's own (an answer, the job card)
@@ -114,13 +115,19 @@ namespace S47HiveAuthor
  // ---- pure: the console line and the pass ----
  SIGNAL47_API FString OpsLine(double Mhz,bool bBearing,double Deg); // "RX UNSCHED  CARRIER 1420.37 MHz  BRG 212"
  SIGNAL47_API double Hook2Wait(int32 Seed,int32 Night);              // 180 to 360 s of the clock
- SIGNAL47_API bool Hook2Due(bool bOn,int32 Week,uint8 WeeksDone,double SinceArrive,double Wait,bool bActCame);
+ // Due: weeks 3-4, not yet this week, its act not come, Wait seconds of the clock after both the arrival and the act's own due time
+ // (ActClock), never before 22:00 (NightHour: 24 and over past midnight) nor after 05:00, and nothing else on (bBusy: a taking under
+ // way, a director's or a happening's event, another craft).
+ SIGNAL47_API bool Hook2Due(bool bOn,int32 Week,uint8 WeeksDone,double Now,double ArriveAt,double ActClock,double Wait,bool bActCame,double NightHour,bool bBusy);
+ SIGNAL47_API bool CraftBusy(); // another craft is shown now (S47UfoClose, when it is in the build)
 
  // ---- the game ----
  SIGNAL47_API FBook& Live();
  SIGNAL47_API uint32 Version(); // moves when what the emissions read changes
  SIGNAL47_API void Begin(const S47J::FObj& Saved); // from S47Hive::Begin (null: fresh)
  SIGNAL47_API S47J::FObj Save();
+ SIGNAL47_API void LoadBook(FBook& B,const S47J::FObj& Saved); // pure: a book from a save (null: fresh)
+ SIGNAL47_API S47J::FObj SaveBook(const FBook& B);            // null: nothing to keep
  // A new night, before the hive plans it (S47Hive's step): whether tonight is the job card's, the habit spot, last night closed.
  SIGNAL47_API void PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night);
  // S47Hive::Plan's evening plan: tonight's hook and whether tonight's lure is the author's own.

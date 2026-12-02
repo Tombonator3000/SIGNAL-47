@@ -28,6 +28,7 @@
 #include "S47Tape.h"
 #include "S47StrikeField.h"
 #include "S47Tension.h"
+#include "S47Taken.h"
 #include "S47UI.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
@@ -841,6 +842,7 @@ void S47Crosstalk::FakeJobTaken(FS47FreeformSession& F, US47Main* M)
 	for (const FS47HiveEmission& X : S47Hive::TonightEmissions()) if (X.Night == Night && X.bLure) { E = X; bE = true; break; }
 	if (!bE || !E.bBearing || E.bAtSaro) return;
 	const FString Id = FString::Printf(TEXT("fakejob-d%d"), F.Day());
+	if (F.HasFinding(Id)) return; // taken already: a second click does nothing
 	if (E.Heard == ES47HiveHeard::None || E.Heard == ES47HiveHeard::Ignored) S47Hive::NoteEmission(E.Slot, ES47HiveHeard::Caught);
 	FVector2D To; FString Target;
 	bool bCircled = false;
@@ -849,7 +851,7 @@ void S47Crosstalk::FakeJobTaken(FS47FreeformSession& F, US47Main* M)
 	if (bCircled && S47Tension::PromisesOn() && Ear.Session == &F && Ear.Night == Night && Bit(E.Slot) != 0) Ear.Promised |= Bit(E.Slot);
 	// the card as it reads: issued at a time still to come tonight, signed by nobody
 	const double Issued = FMath::Min(E.ActClock + 1800., Now + 3. * 3600.);
-	if (!F.HasFinding(Id)) F.RecordEvidence(Id, S47HiveAuthor::FakeJobPage(F.Day(), FS47FreeformJobs::DayCount(F.Seed(), F.Day()), E.BearingDeg, E.DistanceM, S47Crosstalk::SafeClock(FMath::Max(Issued, Now + 1200.))));
+	F.RecordEvidence(Id, S47HiveAuthor::FakeJobPage(F.Day(), FS47FreeformJobs::DayCount(F.Seed(), F.Day()), E.BearingDeg, E.DistanceM, S47Crosstalk::SafeClock(FMath::Max(Issued, Now + 1200.))));
 	if (M->UI) M->UI->Toast(bCircled ? TEXT("DAILY WORK / Field check taken. Its bearing is circled on your map.") : TEXT("DAILY WORK / Field check taken. Its bearing is in your notebook."), 6);
 	UE_LOG(LogTemp, Display, TEXT("S47: hive author: night %d the job card was taken: the lure at %03.0f, %.0f m%s"), Night, E.BearingDeg, E.DistanceM, bCircled ? TEXT(", circled") : TEXT(""));
 	M->RequestAutosave();
@@ -1106,7 +1108,8 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			FVector2D To; FString Target;
 			const bool bInCircle = CrosstalkTarget(E, To, Target) && FVector2D::Distance(Player, To) <= S47Crosstalk::FollowM;
 			const bool bActCame = (Ear.PromisePlayed & B) != 0 || (!E.ActId.IsNone() && S47HiveAuthor::ShownTonight(E.ActId, Night));
-			if (bInCircle && S47HiveAuthor::Hook2Due(true, Week, S47HiveAuthor::Live().Hook2Weeks, Now - Ear.ArriveAt[E.Slot], S47HiveAuthor::Hook2Wait(Seed(), Night), bActCame))
+			const bool bBusy = (Taken && Taken->Busy()) || (Happenings && Happenings->EventOn()) || (Director && !Director->ActiveEvent().IsEmpty()) || S47HiveAuthor::CraftBusy();
+			if (bInCircle && S47HiveAuthor::Hook2Due(true, Week, S47HiveAuthor::Live().Hook2Weeks, Now, Ear.ArriveAt[E.Slot], E.ActClock, S47HiveAuthor::Hook2Wait(Seed(), Night), bActCame, FS47Happenings::NightHour(Now), bBusy))
 			{
 				Ear.Hooked2 |= B;
 				if (S47HiveAuthor::StartPass(M, Night, Week))

@@ -231,13 +231,14 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 	for (const FDef& D : Defs())
 	{
 		const FName B(D.Beat);
-		if (In.HiveLists && !In.HiveLists(B)) continue; // HIVE-AUTHOR-20261203: only what the hive's plan lists tonight
 		if (D.bConsequence || !Has(B) || !InPlay(In, B) || In.Night < D.MinNight || Barred(In, In.Night, B) || DoneInWeek(B, Week(In.Night)) >= D.PerWeek) continue;
 		if (const int32 GC = GameCap(B, In.bQuiet); GC > 0 && CountOf(B) >= GC) continue; // DREAD-QUIET-20261202
 		bool bLeft = LieDue(B, In.Night);
 		for (int32 V = 0; V < D.Variants && !bLeft; ++V) bLeft = !Used(B, V);
 		if (!bLeft) continue;
 		const bool bDue = Due(D, In.Night, In.bRhythm);
+		// HIVE-AUTHOR-20261203: only what the hive's plan lists tonight; a beat its week is written for always passes (the hive ranks it)
+		if (In.HiveLists && !bDue && !In.HiveLists(B)) continue;
 		NDue += bDue ? 1 : 0;
 		Cands.Add({ B, bDue, Hash(In.Seed, In.Night, D.Beat, 0x0d4u), In.HiveRank ? In.HiveRank(B) : 0.f });
 	}

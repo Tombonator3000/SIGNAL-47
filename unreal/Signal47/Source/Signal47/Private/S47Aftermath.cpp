@@ -272,7 +272,16 @@ void FS47Aftermath::StepLift(double Dt,double Clock)
  const bool bPlanned=CowFrom>0&&!bCowOut&&Clock<CowFrom;
  const double Hour=FMath::Fmod(Clock,AftermathDay)/3600.;
  const bool bBusy=M->Freeform->InTutorial()||(M->Freeform->Director.IsValid()&&!M->Freeform->Director->ActiveEvent().IsEmpty());
- const bool bMay=FS47CowLift::MayBegin(Hour,CowFrom-Clock,Distance,bPlanned,bBusy)&&(Lift.Active()||S47HiveAuthor::Opens(S47HiveAuthor::DCowLift,FS47FreeformSession::NightOf(Clock))); // (HIVE-AUTHOR-20261203: the plan opens the lift)
+ const bool bMay=FS47CowLift::MayBegin(Hour,CowFrom-Clock,Distance,bPlanned,bBusy);
+ // HIVE-AUTHOR-20261203 (s47.hive.Author): the plan opens the lift; closed tonight, tonight's planned lift is called off cleanly
+ // (the cow stays in the herd, nothing goes missing in the morning), unless it has already begun
+ if(bPlanned&&!Lift.Active()&&CowFrom-Clock<=4*3600.&&!S47HiveAuthor::Opens(S47HiveAuthor::DCowLift,FS47FreeformSession::NightOf(Clock)))
+ {
+  CowFrom=CowUntil=0;bCowOut=bCowNoted=false;
+  UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the hive keeps the cow lift closed tonight: the ninth cow's night is called off"));
+  M->RequestAutosave();
+  return;
+ }
  if(bAway&&!Lift.Active())return;
  switch(Lift.Step(bAway?0.:Dt,bMay,bWatching))
  {

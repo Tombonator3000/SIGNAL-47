@@ -35,25 +35,25 @@ namespace S47HiveAuthorLocal
 {
  using namespace S47HiveCore;
  using S47HiveAuthor::FBook;
- TAutoConsoleVariable<int32> CvAuthor(TEXT("s47.hive.Author"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: «Hive må være hjernen»): 1 with s47.alien.Hive the hive authors the night: the dread ledger fires only the signature beats tonight's plan lists (by its tactic: watching wants the station's wrongness, drawing out the lure and what happens while you are away, testing the field; by its mood and what worked on this player), within the ledger's own caps, barred nights and rhythm; the glimpses, the tall one at the PC screen, the cow lift and the dusk lights' night are opened or closed by the plan; what the player did after each beat (followed, photographed, fled, hid, ignored) is learned. 0: as before (the ledger and the draws on their own)."));
- TAutoConsoleVariable<int32> CvHook(TEXT("s47.hive.LureHook"),1,TEXT("HIVE-AUTHOR-20261203 (aliens-horror E4.1): 1 the hive's lure always leads to an act chosen by the week (week 2 a low land act, week 3 the site visit or the light over the truck, week 4 the waiting landing or the light; near contact never before 22:00 or night 5; every gate as ever) and, caught or followed, that act comes as a planned beat would; no lures from night 28. 0: as before (the lure's act is the plan's last, if it is out on the land)."));
- TAutoConsoleVariable<int32> CvAway(TEXT("s47.hive.LureAway"),1,TEXT("HIVE-AUTHOR-20261203 (E4.2): 1 a lure followed out in weeks 2-4 puts the station's wrongness (the night operator, the empty chair, the wrong call, the dishes, the lights) first on tonight's dread list: something visits SARO while you were drawn away. Needs s47.hive.Author. 0: as before."));
- TAutoConsoleVariable<int32> CvMask(TEXT("s47.signal.LureMask"),1,TEXT("HIVE-AUTHOR-20261203 (E4.3): 1 from week 3 the lure keys like the act it leads to (the too-regular beat is gone), and once in week 4 a real act keys as a lure. 0: as before (the lure always the clean regular beat)."));
- TAutoConsoleVariable<int32> CvLearn(TEXT("s47.hive.LureLearn"),1,TEXT("HIVE-AUTHOR-20261203 (E4.4): 1 the hive learns which bait bites per pattern and per place (land, road, town) and chooses the lure's act by it; from week 3 the lure points at the player's habit spot when one is known (S47DreadHaunt's cells, read only). 0: as before."));
- TAutoConsoleVariable<int32> CvHook2(TEXT("s47.signal.LureHook2"),1,TEXT("HIVE-AUTHOR-20261203 (E4.5): 1 in weeks 3-4, arrived where a lure pointed and its act has not come after 3 to 6 minutes of the clock: the night hushes and a craft passes over the place, silent, then the whoosh and the boom (CE1, no danger), and its marks are left; at most once a week. 0: as before."));
- TAutoConsoleVariable<int32> CvAnswer(TEXT("s47.hive.AnswerBack"),1,TEXT("HIVE-AUTHOR-20261203 (D3, E4.6): 1 a CE5 answer (the take sent back out, the lamp or the walkie on channel 3 at their lights) brings the next lure, within a week, to the bearing the player answered from; in week 4 to SARO itself (the craft over the yard). 0: as before (the answer only moves the hive's numbers)."));
- TAutoConsoleVariable<int32> CvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
- TAutoConsoleVariable<int32> CvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
- int32 Force=-1; // the self-test's hold: every switch at this value
+ TAutoConsoleVariable<int32> AuCvAuthor(TEXT("s47.hive.Author"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: «Hive må være hjernen»): 1 with s47.alien.Hive the hive authors the night: the dread ledger fires only the signature beats tonight's plan lists (by its tactic: watching wants the station's wrongness, drawing out the lure and what happens while you are away, testing the field; by its mood and what worked on this player), within the ledger's own caps, barred nights and rhythm; the glimpses, the tall one at the PC screen, the cow lift and the dusk lights' night are opened or closed by the plan; what the player did after each beat (followed, photographed, fled, hid, ignored) is learned. 0: as before (the ledger and the draws on their own)."));
+ TAutoConsoleVariable<int32> AuCvHook(TEXT("s47.hive.LureHook"),1,TEXT("HIVE-AUTHOR-20261203 (aliens-horror E4.1): 1 the hive's lure always leads to an act chosen by the week (week 2 a low land act, week 3 the site visit or the light over the truck, week 4 the waiting landing or the light; near contact never before 22:00 or night 5; every gate as ever) and, caught or followed, that act comes as a planned beat would; no lures from night 28. 0: as before (the lure's act is the plan's last, if it is out on the land)."));
+ TAutoConsoleVariable<int32> AuCvAway(TEXT("s47.hive.LureAway"),1,TEXT("HIVE-AUTHOR-20261203 (E4.2): 1 a lure followed out in weeks 2-4 puts the station's wrongness (the night operator, the empty chair, the wrong call, the dishes, the lights) first on tonight's dread list: something visits SARO while you were drawn away. Needs s47.hive.Author. 0: as before."));
+ TAutoConsoleVariable<int32> AuCvMask(TEXT("s47.signal.LureMask"),1,TEXT("HIVE-AUTHOR-20261203 (E4.3): 1 from week 3 the lure keys like the act it leads to (the too-regular beat is gone), and once in week 4 a real act keys as a lure. 0: as before (the lure always the clean regular beat)."));
+ TAutoConsoleVariable<int32> AuCvLearn(TEXT("s47.hive.LureLearn"),1,TEXT("HIVE-AUTHOR-20261203 (E4.4): 1 the hive learns which bait bites per pattern and per place (land, road, town) and chooses the lure's act by it; from week 3 the lure points at the player's habit spot when one is known (S47DreadHaunt's cells, read only). 0: as before."));
+ TAutoConsoleVariable<int32> AuCvHook2(TEXT("s47.signal.LureHook2"),1,TEXT("HIVE-AUTHOR-20261203 (E4.5): 1 in weeks 3-4, arrived where a lure pointed and its act has not come after 3 to 6 minutes of the clock: the night hushes and a craft passes over the place, silent, then the whoosh and the boom (CE1, no danger), and its marks are left; at most once a week. 0: as before."));
+ TAutoConsoleVariable<int32> AuCvAnswer(TEXT("s47.hive.AnswerBack"),1,TEXT("HIVE-AUTHOR-20261203 (D3, E4.6): 1 a CE5 answer (the take sent back out, the lamp or the walkie on channel 3 at their lights) brings the next lure, within a week, to the bearing the player answered from; in week 4 to SARO itself (the craft over the yard). 0: as before (the answer only moves the hive's numbers)."));
+ TAutoConsoleVariable<int32> AuCvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
+ TAutoConsoleVariable<int32> AuCvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
+ int32 AuForce=-1; // the self-test's hold: every switch at this value
 
- FBook Book;
- uint32 Ver=1;
- bool bAnswerPending=false;
- S47HiveAuthor::FCloseCraft CloseCraft=nullptr;
- S47HiveAuthor::FTropeCall TropeWant=nullptr,TropeStart=nullptr;
- bool CallCraft(int32 Night,double Hour)
+ FBook AuBook;
+ uint32 AuVer=1;
+ bool AubAnswerPending=false;
+ S47HiveAuthor::FCloseCraft AuCloseCraft=nullptr;
+ S47HiveAuthor::FTropeCall AuTropeWant=nullptr,AuTropeStart=nullptr;
+ bool AuCallCraft(int32 Night,double Hour)
  {
-  if(CloseCraft)return CloseCraft(Night,Hour);
+  if(AuCloseCraft)return AuCloseCraft(Night,Hour);
 #if S47_HAS_UFOCLOSE
   return S47UfoClose::PlanCraft(Night,Hour);
 #else
@@ -61,41 +61,43 @@ namespace S47HiveAuthorLocal
 #endif
  }
  // what came tonight (the hook acts' outcomes, LureHook2's wait)
- int32 ShownNight=0;TSet<FName> Shown;
+ int32 AuShownNight=0;TSet<FName> AuShown;
  // the dread watches: a beat that came, and what the player did after it
- struct FDreadWatch{int32 Row=-1,Night=0;double Until=0;int32 Photos0=0,Invest0=0,Answers0=0;bool bInside0=false,bDriving0=false,bLit0=false,bStarted=false;};
- TArray<FDreadWatch> Watches;
- constexpr double WatchSeconds=1800.;
- int32 ClosedNight=0;uint8 ClosedSaid=0;
+ struct FAuthorDreadWatch{int32 Row=-1,Night=0;double Until=0;int32 Photos0=0,Invest0=0,Answers0=0;bool bInside0=false,bDriving0=false,bLit0=false,bStarted=false;};
+ TArray<FAuthorDreadWatch> AuthorWatches;
+ constexpr double AuthorWatchSeconds=1800.;
+ int32 AuCraftSaid=0;
+ int32 AuClosedNight=0;uint8 AuClosedSaid=0;
  // the craft over the lure's site
- TUniquePtr<FS47UfoPresentation> Craft;TUniquePtr<FS47OrbAscent> Whoosh;
- double PassT=-1;FVector PassAt=FVector::ZeroVector,PassDir=FVector(1,0,0);uint32 PassSeed=0;
- constexpr double PassSecs=11.;
+ TUniquePtr<FS47UfoPresentation> AuCraft;TUniquePtr<FS47OrbAscent> AuWhoosh;
+ double AuPassT=-1;FVector AuPassAt=FVector::ZeroVector,AuPassDir=FVector(1,0,0);uint32 AuPassSeed=0;
+ constexpr double AuPassSecs=11.;
  // the player's habit spot (road-local), once a night
- int32 HabitNight=0;bool bHabit=false;FVector2D Habit=FVector2D::ZeroVector;
+ int32 AuHabitNight=0;bool AubHabit=false;FVector2D AuHabit=FVector2D::ZeroVector;
 
- bool Sw(const TAutoConsoleVariable<int32>& V){return Force>=0?Force!=0:V.GetValueOnGameThread()!=0;}
- int32 Bits(uint16 M){int32 N=0;for(;M;M&=uint16(M-1))++N;return N;}
- int32 Find(const TArray<FAct>& A,const TCHAR* Id){for(int32 I=0;I<A.Num();++I)if(SameId(A[I].Id,Id))return I;return -1;}
- int32 FindIn(const FAct* A,int32 N,const TCHAR* Id){for(int32 I=0;I<N;++I)if(SameId(A[I].Id,Id))return I;return -1;}
- int32 WeekOf(int32 Night){return Night<=0?0:Night>30?0:Night>=22?4:(Night-1)/7+1;}
- void Journal(const S47J::FObj& O){S47Hive::Journal(S47J::Write(O));}
- bool Forced();
+ bool AuSw(const TAutoConsoleVariable<int32>& V){return AuForce>=0?AuForce!=0:V.GetValueOnGameThread()!=0;}
+ int32 AuBits(uint16 M){int32 N=0;for(;M;M&=uint16(M-1))++N;return N;}
+ int32 AuFind(const TArray<FAct>& A,const TCHAR* Id){for(int32 I=0;I<A.Num();++I)if(SameId(A[I].Id,Id))return I;return -1;}
+ int32 AuFindIn(const FAct* A,int32 N,const TCHAR* Id){for(int32 I=0;I<N;++I)if(SameId(A[I].Id,Id))return I;return -1;}
+ int32 AuWeekOf(int32 Night){return Night<=0?0:Night>30?0:Night>=22?4:(Night-1)/7+1;}
+ void AuJournal(const S47J::FObj& O){S47Hive::Journal(S47J::Write(O));}
+ bool AuForced();
 }
 
-using namespace S47HiveAuthorLocal;
+// (no file-scope using: the unity build puts other files' locals beside these; the author's own namespace sees them)
+namespace S47HiveAuthor { using namespace S47HiveAuthorLocal; }
 
-bool S47HiveAuthorLocal::Forced(){return Book.bHookForced&&(S47HiveAuthor::AnswerBackOn()||S47HiveAuthor::FakeJobOn());}
+bool S47HiveAuthorLocal::AuForced(){return AuBook.bHookForced&&(S47HiveAuthor::AnswerBackOn()||S47HiveAuthor::FakeJobOn());}
 
-bool S47HiveAuthor::AuthorOn(){return Sw(CvAuthor)&&S47Hive::On();}
-bool S47HiveAuthor::LureHookOn(){return Sw(CvHook)&&S47Hive::On();}
-bool S47HiveAuthor::LureAwayOn(){return Sw(CvAway)&&AuthorOn();}
-bool S47HiveAuthor::LureMaskOn(){return Sw(CvMask)&&S47Hive::On();}
-bool S47HiveAuthor::LureLearnOn(){return Sw(CvLearn)&&S47Hive::On();}
-bool S47HiveAuthor::LureHook2On(){return Sw(CvHook2)&&S47Hive::On();}
-bool S47HiveAuthor::AnswerBackOn(){return Sw(CvAnswer)&&S47Hive::On();}
-bool S47HiveAuthor::LureOpsOn(){return Sw(CvOps)&&S47Hive::On();}
-bool S47HiveAuthor::FakeJobOn(){return Sw(CvFake)&&S47Hive::On();}
+bool S47HiveAuthor::AuthorOn(){return AuSw(AuCvAuthor)&&S47Hive::On();}
+bool S47HiveAuthor::LureHookOn(){return AuSw(AuCvHook)&&S47Hive::On();}
+bool S47HiveAuthor::LureAwayOn(){return AuSw(AuCvAway)&&AuthorOn();}
+bool S47HiveAuthor::LureMaskOn(){return AuSw(AuCvMask)&&S47Hive::On();}
+bool S47HiveAuthor::LureLearnOn(){return AuSw(AuCvLearn)&&S47Hive::On();}
+bool S47HiveAuthor::LureHook2On(){return AuSw(AuCvHook2)&&S47Hive::On();}
+bool S47HiveAuthor::AnswerBackOn(){return AuSw(AuCvAnswer)&&S47Hive::On();}
+bool S47HiveAuthor::LureOpsOn(){return AuSw(AuCvOps)&&S47Hive::On();}
+bool S47HiveAuthor::FakeJobOn(){return AuSw(AuCvFake)&&S47Hive::On();}
 
 void S47HiveAuthor::Reset(FBook& B)
 {
@@ -139,9 +141,9 @@ bool S47HiveAuthor::DreadPlan(const FMind& M,const FBook& B,int32 Night,bool bLu
   Rank[I]=R;
  }
  // what this player ignores is let go (never under two beats)
- if(bLearn)for(int32 I=0;I<DreadN;++I)if(((Mask>>I)&1)&&B.DreadTrials[I]>=LearnFrom&&B.DreadReact[I]<=IgnoresAt&&Bits(Mask)>2)Mask&=uint16(~(1u<<I));
+ if(bLearn)for(int32 I=0;I<DreadN;++I)if(((Mask>>I)&1)&&B.DreadTrials[I]>=LearnFrom&&B.DreadReact[I]<=IgnoresAt&&AuBits(Mask)>2)Mask&=uint16(~(1u<<I));
  // the mood: a cautious mind keeps off its heaviest, a bold one adds the best of the rest
- if(P.Mood==MCautious&&Bits(Mask)>2)
+ if(P.Mood==MCautious&&AuBits(Mask)>2)
  {
   int32 Drop=-1;
   for(int32 I=0;I<DreadN;++I)if((Mask>>I)&1)if(Drop<0||DreadNotes[I].Tier>DreadNotes[Drop].Tier||(DreadNotes[I].Tier==DreadNotes[Drop].Tier&&Rank[I]<Rank[Drop]))Drop=I;
@@ -235,7 +237,7 @@ int32 S47HiveAuthor::HookAct(const FAct* A,int32 N,const FMind& M,const FBook& B
  int32 Best=-1;float Top=0;
  for(int32 K=0;K<Count;++K)
  {
-  const int32 I=FindIn(A,N,List[K].Id);
+  const int32 I=AuFindIn(A,N,List[K].Id);
   if(I<0)continue;
   const FAct& X=A[I];
   if(!X.bCrew||Night<X.FromNight||(X.ToNight>0&&Night>X.ToNight)||(X.Tier>=3&&Night<5)||!(X.Where&(WLand|WRoad)))continue;
@@ -257,7 +259,7 @@ void S47HiveAuthor::HookLure(FEmission& E,const FAct* A,int32 N,int32 Act,int32 
  (void)Night;
  E.ActH=Due;
 }
-FEmission S47HiveAuthor::MakeLure(const FMind& M)
+S47HiveCore::FEmission S47HiveAuthor::MakeLure(const FMind& M)
 {
  const FPlan& P=M.Plan;
  FEmission E;
@@ -293,94 +295,107 @@ bool S47HiveAuthor::FakeJobMay(bool bOn,int32 Night,bool bDone,int32 FirstNight,
 FString S47HiveAuthor::FakeJobId(int32 Day,int32 Cards){return FString::Printf(TEXT("FF-D%04d-J%d"),FMath::Max(1,Day)+1,FMath::Clamp(Cards,0,8)+1);}
 namespace S47HiveAuthorLocal
 {
- int32 Whole(double Deg){int32 W=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;if(W%100==47)W=(W+1)%360;return W;} // (as CROSSTALK writes a bearing)
+ int32 AuWhole(double Deg){int32 W=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;if(W%100==47)W=(W+1)%360;return W;} // (as CROSSTALK writes a bearing)
 }
 FString S47HiveAuthor::FakeJobSource(double BearingDeg,double Metres)
 {
- return FString::Printf(TEXT("FIELD CHECK / BRG %03d %.1f KM"),Whole(BearingDeg),FMath::Clamp(Metres,0.,99000.)/1000.);
+ return FString::Printf(TEXT("FIELD CHECK / BRG %03d %.1f KM"),AuWhole(BearingDeg),FMath::Clamp(Metres,0.,99000.)/1000.);
 }
 FString S47HiveAuthor::FakeJobPage(int32 Day,int32 Cards,double BearingDeg,double Metres,const FString& IssuedClock)
 {
  return FString::Printf(TEXT("SARO OPS / DAILY WORK\nJOB %s / FIELD CHECK\nCARRIER LOGGED OFF THE CARD. CONFIRM AT THE SOURCE.\nBEARING %03d FROM SARO, %.1f KM.\nDRIVE OUT, LISTEN, NOTE THE TIME.\nISSUED %s\nSIGNED ---"),
-  *FakeJobId(Day,Cards),Whole(BearingDeg),FMath::Clamp(Metres,0.,99000.)/1000.,*IssuedClock);
+  *FakeJobId(Day,Cards),AuWhole(BearingDeg),FMath::Clamp(Metres,0.,99000.)/1000.,*IssuedClock);
 }
 FString S47HiveAuthor::OpsLine(double Mhz,bool bBearing,double Deg)
 {
  const double F=FMath::IsFinite(Mhz)?Mhz:0.;
- return bBearing?FString::Printf(TEXT("RX UNSCHED  CARRIER %.2f MHz  BRG %03d"),F,Whole(Deg)):FString::Printf(TEXT("RX UNSCHED  CARRIER %.2f MHz  BRG ---"),F);
+ return bBearing?FString::Printf(TEXT("RX UNSCHED  CARRIER %.2f MHz  BRG %03d"),F,AuWhole(Deg)):FString::Printf(TEXT("RX UNSCHED  CARRIER %.2f MHz  BRG ---"),F);
 }
 double S47HiveAuthor::Hook2Wait(int32 Seed,int32 Night){return 180.+180.*double(Roll(Seed,Night,0x484b3257u));}
-bool S47HiveAuthor::Hook2Due(bool bOn,int32 Week,uint8 WeeksDone,double SinceArrive,double Wait,bool bActCame)
+bool S47HiveAuthor::Hook2Due(bool bOn,int32 Week,uint8 WeeksDone,double Now,double ArriveAt,double ActClock,double Wait,bool bActCame,double NightHour,bool bBusy)
 {
- return bOn&&Week>=3&&Week<=4&&!(WeeksDone&(1u<<(Week-1)))&&!bActCame&&FMath::IsFinite(SinceArrive)&&SinceArrive>=Wait;
+ if(!bOn||Week<3||Week>4||(WeeksDone&(1u<<(Week-1)))||bActCame||bBusy||!(ArriveAt>0))return false;
+ if(!FMath::IsFinite(Now)||!FMath::IsFinite(ActClock)||!FMath::IsFinite(NightHour)||NightHour<22.||NightHour>=29.)return false; // Tom: never before 22:00
+ return Now>=FMath::Max(ArriveAt,ActClock)+Wait;
+}
+bool S47HiveAuthor::CraftBusy()
+{
+#if S47_HAS_UFOCLOSE
+ return S47UfoClose::CarCraftNow();
+#else
+ return false; // TODO(close craft): S47UfoClose's craft shown now, once that branch is in
+#endif
 }
 
 // ---------------------------------------------------------------- the game
 
-S47HiveAuthor::FBook& S47HiveAuthor::Live(){return Book;}
-uint32 S47HiveAuthor::Version(){return Ver;}
+S47HiveAuthor::FBook& S47HiveAuthor::Live(){return AuBook;}
+uint32 S47HiveAuthor::Version(){return AuVer;}
 void S47HiveAuthor::StopGame()
 {
- Watches.Reset();Shown.Reset();ShownNight=0;ClosedNight=0;ClosedSaid=0;bAnswerPending=false;HabitNight=0;bHabit=false;
- if(Craft)Craft->Hide();
- PassT=-1;
+ AuthorWatches.Reset();AuShown.Reset();AuShownNight=0;AuClosedNight=0;AuClosedSaid=0;AubAnswerPending=false;AuHabitNight=0;AubHabit=false;AuCraftSaid=0;
+ if(AuCraft)AuCraft->Hide();
+ AuPassT=-1;
 }
-void S47HiveAuthor::Begin(const S47J::FObj& Saved)
+void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
 {
- StopGame();
- Reset(Book);++Ver;
+ Reset(Bk);
  if(!Saved.IsValid())return;
  const auto F01=[](double V,float D){return FMath::IsFinite(V)?float(FMath::Clamp(V,0.,1.)):D;};
  {
   const TArray<double> R=S47J::Nums(Saved,TEXT("dreadReact")),T=S47J::Nums(Saved,TEXT("dreadTrials"));
-  for(int32 I=0;I<DreadN&&I<R.Num()&&I<T.Num();++I){Book.DreadReact[I]=F01(R[I],.5f);Book.DreadTrials[I]=uint8(FMath::Clamp(int32(T[I]),0,250));}
+  for(int32 I=0;I<DreadN&&I<R.Num()&&I<T.Num();++I){Bk.DreadReact[I]=F01(R[I],.5f);Bk.DreadTrials[I]=uint8(FMath::Clamp(int32(T[I]),0,250));}
  }
  {
   const TArray<double> R=S47J::Nums(Saved,TEXT("lureReact")),T=S47J::Nums(Saved,TEXT("lureTrials"));
-  for(int32 I=0;I<PatternN*PlaceN&&I<R.Num()&&I<T.Num();++I){Book.LureReact[I/PlaceN][I%PlaceN]=F01(R[I],.5f);Book.LureTrials[I/PlaceN][I%PlaceN]=uint8(FMath::Clamp(int32(T[I]),0,250));}
+  for(int32 I=0;I<PatternN*PlaceN&&I<R.Num()&&I<T.Num();++I){Bk.LureReact[I/PlaceN][I%PlaceN]=F01(R[I],.5f);Bk.LureTrials[I/PlaceN][I%PlaceN]=uint8(FMath::Clamp(int32(T[I]),0,250));}
  }
  const auto N=[&Saved](const TCHAR* K){return FMath::Clamp(S47J::Int(Saved,K),0,100000);};
- Book.LuredNight=N(TEXT("luredNight"));Book.AnswerNight=N(TEXT("answerNight"));Book.AnswerUsed=N(TEXT("answerUsed"));Book.AnswerTonight=N(TEXT("answerTonight"));
- Book.AnswerDeg=FMath::Fmod(FMath::Abs(S47J::Num(Saved,TEXT("answerDeg"))),360.);Book.AnswerM=FMath::Clamp(S47J::Num(Saved,TEXT("answerM")),0.,20000.);
- if(!FMath::IsFinite(Book.AnswerDeg))Book.AnswerDeg=0;
- if(!FMath::IsFinite(Book.AnswerM))Book.AnswerM=0;
- Book.FakeNight=N(TEXT("fakeNight"));Book.bFakeDone=S47J::Bool(Saved,TEXT("fakeDone"));
- Book.Hook2Weeks=uint8(N(TEXT("hook2Weeks"))&15);Book.CraftWeeks=uint8(N(TEXT("craftWeeks"))&15);
- Book.HookNight=N(TEXT("hookNight"));Book.bHookForced=S47J::Bool(Saved,TEXT("hookForced"));
- Book.HookAct=int16(Find(S47Hive::Catalog(),*S47J::Str(Saved,TEXT("hookAct"))));
- if(Book.HookAct<0)Book.HookNight=0;
+ Bk.LuredNight=N(TEXT("luredNight"));Bk.AnswerNight=N(TEXT("answerNight"));Bk.AnswerUsed=N(TEXT("answerUsed"));Bk.AnswerTonight=N(TEXT("answerTonight"));
+ Bk.AnswerDeg=FMath::Fmod(FMath::Abs(S47J::Num(Saved,TEXT("answerDeg"))),360.);Bk.AnswerM=FMath::Clamp(S47J::Num(Saved,TEXT("answerM")),0.,20000.);
+ if(!FMath::IsFinite(Bk.AnswerDeg))Bk.AnswerDeg=0;
+ if(!FMath::IsFinite(Bk.AnswerM))Bk.AnswerM=0;
+ Bk.FakeNight=N(TEXT("fakeNight"));Bk.bFakeDone=S47J::Bool(Saved,TEXT("fakeDone"));
+ Bk.CraftPlanNight=N(TEXT("craftPlanNight"));Bk.CraftPlanHour=FMath::Clamp(S47J::Num(Saved,TEXT("craftPlanHour")),0.,32.);if(!FMath::IsFinite(Bk.CraftPlanHour))Bk.CraftPlanHour=0;
+ Bk.Hook2Weeks=uint8(N(TEXT("hook2Weeks"))&15);Bk.CraftWeeks=uint8(N(TEXT("craftWeeks"))&15);
+ Bk.HookNight=N(TEXT("hookNight"));Bk.bHookForced=S47J::Bool(Saved,TEXT("hookForced"));
+ Bk.HookAct=int16(AuFind(S47Hive::Catalog(),*S47J::Str(Saved,TEXT("hookAct"))));
+ if(Bk.HookAct<0)Bk.HookNight=0;
 }
-S47J::FObj S47HiveAuthor::Save()
+S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
 {
  auto O=S47J::New();
  bool bAny=false;
- {TArray<double> R,T;for(int32 I=0;I<DreadN;++I){R.Add(Book.DreadReact[I]);T.Add(Book.DreadTrials[I]);bAny|=Book.DreadTrials[I]>0;}S47J::Set(O,TEXT("dreadReact"),R);S47J::Set(O,TEXT("dreadTrials"),T);}
- {TArray<double> R,T;for(int32 P=0;P<PatternN;++P)for(int32 L=0;L<PlaceN;++L){R.Add(Book.LureReact[P][L]);T.Add(Book.LureTrials[P][L]);bAny|=Book.LureTrials[P][L]>0;}S47J::Set(O,TEXT("lureReact"),R);S47J::Set(O,TEXT("lureTrials"),T);}
+ {TArray<double> R,T;for(int32 I=0;I<DreadN;++I){R.Add(Bk.DreadReact[I]);T.Add(Bk.DreadTrials[I]);bAny|=Bk.DreadTrials[I]>0;}S47J::Set(O,TEXT("dreadReact"),R);S47J::Set(O,TEXT("dreadTrials"),T);}
+ {TArray<double> R,T;for(int32 P=0;P<PatternN;++P)for(int32 L=0;L<PlaceN;++L){R.Add(Bk.LureReact[P][L]);T.Add(Bk.LureTrials[P][L]);bAny|=Bk.LureTrials[P][L]>0;}S47J::Set(O,TEXT("lureReact"),R);S47J::Set(O,TEXT("lureTrials"),T);}
  const auto SetN=[&O,&bAny](const TCHAR* K,int32 V){if(V!=0){S47J::Set(O,K,V);bAny=true;}};
- SetN(TEXT("luredNight"),Book.LuredNight);SetN(TEXT("answerNight"),Book.AnswerNight);SetN(TEXT("answerUsed"),Book.AnswerUsed);SetN(TEXT("answerTonight"),Book.AnswerTonight);
- if(Book.AnswerNight>0){S47J::Set(O,TEXT("answerDeg"),Book.AnswerDeg);S47J::Set(O,TEXT("answerM"),Book.AnswerM);}
- SetN(TEXT("fakeNight"),Book.FakeNight);if(Book.bFakeDone){S47J::Set(O,TEXT("fakeDone"),true);bAny=true;}
- SetN(TEXT("hook2Weeks"),Book.Hook2Weeks);SetN(TEXT("craftWeeks"),Book.CraftWeeks);
+ SetN(TEXT("luredNight"),Bk.LuredNight);SetN(TEXT("answerNight"),Bk.AnswerNight);SetN(TEXT("answerUsed"),Bk.AnswerUsed);SetN(TEXT("answerTonight"),Bk.AnswerTonight);
+ if(Bk.AnswerNight>0){S47J::Set(O,TEXT("answerDeg"),Bk.AnswerDeg);S47J::Set(O,TEXT("answerM"),Bk.AnswerM);}
+ SetN(TEXT("fakeNight"),Bk.FakeNight);if(Bk.bFakeDone){S47J::Set(O,TEXT("fakeDone"),true);bAny=true;}
+ if(Bk.CraftPlanNight>0){SetN(TEXT("craftPlanNight"),Bk.CraftPlanNight);S47J::Set(O,TEXT("craftPlanHour"),Bk.CraftPlanHour);}
+ SetN(TEXT("hook2Weeks"),Bk.Hook2Weeks);SetN(TEXT("craftWeeks"),Bk.CraftWeeks);
  const TArray<FAct>& A=S47Hive::Catalog();
- if(Book.HookNight>0&&A.IsValidIndex(Book.HookAct)){S47J::Set(O,TEXT("hookNight"),Book.HookNight);S47J::Set(O,TEXT("hookAct"),A[Book.HookAct].Id);if(Book.bHookForced)S47J::Set(O,TEXT("hookForced"),true);bAny=true;}
+ if(Bk.HookNight>0&&A.IsValidIndex(Bk.HookAct)){S47J::Set(O,TEXT("hookNight"),Bk.HookNight);S47J::Set(O,TEXT("hookAct"),A[Bk.HookAct].Id);if(Bk.bHookForced)S47J::Set(O,TEXT("hookForced"),true);bAny=true;}
  return bAny?O:S47J::FObj();
 }
 
+void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;}
+S47J::FObj S47HiveAuthor::Save(){return SaveBook(AuBook);}
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
 {
  // the job card: missed nights spend it (never more than once a game)
- if(Book.FakeNight>0&&Book.FakeNight<Night&&!Book.bFakeDone){Book.bFakeDone=true;++Ver;}
- if(FakeJobOn()&&Book.FakeNight==0&&!Book.bFakeDone)
+ if(AuBook.FakeNight>0&&AuBook.FakeNight<Night&&!AuBook.bFakeDone){AuBook.bFakeDone=true;++AuVer;}
+ if(FakeJobOn()&&AuBook.FakeNight==0&&!AuBook.bFakeDone)
  {
   bool bBarred=S.QuietNight(Night)||(S.Happenings&&S.Happenings->BigOwns(Night));
   bBarred|=S.WeekCase&&S.WeekCase->CaseNight()==Night;
   bBarred|=S.WeekPost&&S.WeekPost->PostNow().Night==Night;
   bBarred|=S.WeekChurch&&S.WeekChurch->PlannedNight()==Night;
   bBarred|=FS47WeekCaseField::CrosstalkHook(S.WeekField.Get(),Night);
-  if(FakeJobMay(true,Night,false,FakeJobFirst(S.Seed()),bBarred)){Book.FakeNight=Night;++Ver;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure goes out as a job card on OPS"),Night);}
+  if(FakeJobMay(true,Night,false,FakeJobFirst(S.Seed()),bBarred)){AuBook.FakeNight=Night;++AuVer;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure goes out as a job card on OPS"),Night);}
  }
  // the player's habit spot out on the land (S47DreadHaunt's cells, read only), once a night
- HabitNight=Night;bHabit=false;
+ AuHabitNight=Night;AubHabit=false;
  if(LureLearnOn())
  {
   const S47J::FObj H=S47DreadHaunt::Save();
@@ -394,7 +409,7 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
    if(!S47OpenLand::RoadOf(P.Area,At.X,At.Z,Rx,Rz))continue;
    const double D=FVector2D::Distance(FVector2D(Rx,Rz),FVector2D(S47StrikeField::SaroX,S47StrikeField::SaroZ));
    if(D<S47Crosstalk::LeakMinM||D>S47Crosstalk::LeakMaxM)continue;
-   Best=I;Habit=FVector2D(Rx,Rz);bHabit=true;
+   Best=I;AuHabit=FVector2D(Rx,Rz);AubHabit=true;
   }
  }
  (void)M;
@@ -405,66 +420,66 @@ void S47HiveAuthor::OnPlan(int32 Night)
  FMind* Mind=S47Hive::LiveMind();
  if(!Mind||Mind->Plan.Night!=Night)return;
  const TArray<FAct>& A=S47Hive::Catalog();
- const int32 Week=WeekOf(Night);
- Book.HookNight=Night;Book.HookAct=-1;Book.bHookForced=false;
- const bool bAnswer=AnswerAims(AnswerBackOn(),Night,Book.AnswerNight,Book.AnswerUsed)&&Mind->Plan.Phase>=1;
- const bool bFake=FakeJobOn()&&Book.FakeNight==Night&&!Book.bFakeDone;
- if(bAnswer){Book.AnswerUsed=Night;Book.AnswerTonight=Night;}
- if(LureHookOn()||bAnswer||bFake)Book.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,Book,Night,LureLearnOn()));
+ const int32 Week=AuWeekOf(Night);
+ AuBook.HookNight=Night;AuBook.HookAct=-1;AuBook.bHookForced=false;
+ const bool bAnswer=AnswerAims(AnswerBackOn(),Night,AuBook.AnswerNight,AuBook.AnswerUsed)&&Mind->Plan.Phase>=1;
+ const bool bFake=FakeJobOn()&&AuBook.FakeNight==Night&&!AuBook.bFakeDone;
+ if(bAnswer){AuBook.AnswerUsed=Night;AuBook.AnswerTonight=Night;}
+ if(LureHookOn()||bAnswer||bFake)AuBook.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,AuBook,Night,LureLearnOn()));
  // week four: the answer is answered at the station itself, the craft over the yard
- if(bAnswer&&Week>=4){const int32 Pass=Find(A,TEXT("close_pass"));if(Pass>=0)Book.HookAct=int16(Pass);}
- Book.bHookForced=(bAnswer||bFake)&&Night<28;
+ if(bAnswer&&Week>=4){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0)AuBook.HookAct=int16(Pass);}
+ AuBook.bHookForced=(bAnswer||bFake)&&Night<28;
  // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out
- if(LureHookOn()&&CraftNight(Mind->Plan,Mind->Plan.bLure||Book.bHookForced,Book.CraftWeeks,Night))
+ if(LureHookOn()&&CraftNight(Mind->Plan,Mind->Plan.bLure||AuBook.bHookForced,AuBook.CraftWeeks,Night))
  {
   double Hour=CraftHour(Mind->Seed,Night);
-  if(A.IsValidIndex(Book.HookAct))Hour=FMath::Max(Hour,22.25); // (never before 22:00)
-  if(CallCraft(Night,Hour)){Book.CraftWeeks|=uint8(1u<<(Week-1));UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the week's close craft planned at %.2f h"),Night,Hour);}
+  if(A.IsValidIndex(AuBook.HookAct))Hour=FMath::Max(Hour,22.25); // (never before 22:00)
+  if(AuCallCraft(Night,Hour)){AuBook.CraftWeeks|=uint8(1u<<(Week-1));AuBook.CraftPlanNight=Night;AuBook.CraftPlanHour=Hour;AuCraftSaid=Night;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the week's close craft planned at %.2f h"),Night,Hour);}
  }
  // MERGE POINT (claude/ufo-tropes-20261203): tonight's trope as bait or hook
  if(AuthorOn())
  {
   const ETrope Tr=TropeFor(Mind->Plan,Mind->Seed,Night,bAnswer);
-  if(Tr!=ETrope::None&&TropeWant&&TropeStart&&TropeWant(TropeName(Tr),Night)&&TropeStart(TropeName(Tr),Night))
+  if(Tr!=ETrope::None&&AuTropeWant&&AuTropeStart&&AuTropeWant(TropeName(Tr),Night)&&AuTropeStart(TropeName(Tr),Night))
    UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the trope %s is tonight's bait"),Night,TropeName(Tr));
  }
- ++Ver;
- if(Book.HookAct>=0||Book.bHookForced)
-  UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure's hook is %s%s%s"),Night,A.IsValidIndex(Book.HookAct)?A[Book.HookAct].Id:TEXT("none"),bAnswer?TEXT(", sent where the operator answered from"):TEXT(""),bFake?TEXT(", as a job card"):TEXT(""));
+ ++AuVer;
+ if(AuBook.HookAct>=0||AuBook.bHookForced)
+  UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure's hook is %s%s%s"),Night,A.IsValidIndex(AuBook.HookAct)?A[AuBook.HookAct].Id:TEXT("none"),bAnswer?TEXT(", sent where the operator answered from"):TEXT(""),bFake?TEXT(", as a job card"):TEXT(""));
 }
 int32 S47HiveAuthor::Shape(const TArray<FAct>& A,const FMind& M,FEmission* Em,int32 EmN)
 {
  const FPlan& P=M.Plan;
  if(!Em||EmN<0||P.Night<=0)return EmN;
- const bool bHook=LureHookOn(),bMine=Book.HookNight==P.Night&&Forced();
+ const bool bHook=LureHookOn(),bMine=AuBook.HookNight==P.Night&&AuForced();
  int32 Lure=-1;
  for(int32 K=0;K<EmN;++K)if(Em[K].bLure)Lure=K;
  // a lure of the author's own: an answer to answer, the job card
  if(Lure<0&&bMine&&EmN<MaxEmit&&P.Phase>=1&&P.Phase<PhaseGone){Em[EmN]=MakeLure(M);Lure=EmN++;}
  // no lures once they are leaving (nights 28-30: only that they go)
  if(Lure>=0&&bHook&&P.Night>=28&&!bMine){for(int32 K=Lure;K+1<EmN;++K)Em[K]=Em[K+1];return EmN-1;}
- if(Lure>=0&&(bHook||bMine)&&Book.HookNight==P.Night&&A.IsValidIndex(Book.HookAct))HookLure(Em[Lure],A.GetData(),A.Num(),Book.HookAct,P.Night);
+ if(Lure>=0&&(bHook||bMine)&&AuBook.HookNight==P.Night&&A.IsValidIndex(AuBook.HookAct))HookLure(Em[Lure],A.GetData(),A.Num(),AuBook.HookAct,P.Night);
  return EmN;
 }
 void S47HiveAuthor::ShapeGame(TArray<FS47HiveEmission>& Out,const FMind& M,int32 GameSeed)
 {
- const int32 Night=M.Plan.Night,Week=WeekOf(Night);
+ const int32 Night=M.Plan.Night,Week=AuWeekOf(Night);
  if(Night<=0||Week<=0)return;
  const TArray<FAct>& A=S47Hive::Catalog();
- const int32 Hook=Book.HookNight==Night?Book.HookAct:-1;
+ const int32 Hook=AuBook.HookNight==Night?AuBook.HookAct:-1;
  for(FS47HiveEmission& X:Out)
  {
   if(!X.bLure)continue;
   // AnswerBack: to the bearing the player answered from; in week four to the station itself
-  if(AnswerBackOn()&&Book.AnswerTonight==Night)
+  if(AnswerBackOn()&&AuBook.AnswerTonight==Night)
   {
    if(Week>=4){X.bAtSaro=true;X.bBearing=false;X.bNoPlace=false;X.PlaceId.Empty();X.DistanceM=0;}
-   else if(Book.AnswerM>=S47Crosstalk::LeakMinM){X.BearingDeg=Book.AnswerDeg;X.DistanceM=FMath::Min(Book.AnswerM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("answer");X.bNoPlace=false;X.bBearing=Week>=2;}
+   else if(AuBook.AnswerM>=S47Crosstalk::LeakMinM){X.BearingDeg=AuBook.AnswerDeg;X.DistanceM=FMath::Min(AuBook.AnswerM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("answer");X.bNoPlace=false;X.bBearing=Week>=2;}
   }
   // LureLearn: from week three it points where the player keeps standing
-  else if(LureLearnOn()&&Week>=3&&bHabit&&HabitNight==Night)
+  else if(LureLearnOn()&&Week>=3&&AubHabit&&AuHabitNight==Night)
   {
-   const double DX=Habit.X-S47StrikeField::SaroX,DZ=Habit.Y-S47StrikeField::SaroZ;
+   const double DX=AuHabit.X-S47StrikeField::SaroX,DZ=AuHabit.Y-S47StrikeField::SaroZ;
    X.BearingDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);X.DistanceM=FMath::Sqrt(DX*DX+DZ*DZ);X.PlaceId=TEXT("habit");X.bNoPlace=false;X.bBearing=true;
    if(!(X.BearingDeg>=0&&X.BearingDeg<360.))X.BearingDeg=0;
   }
@@ -481,62 +496,62 @@ void S47HiveAuthor::ShapeGame(TArray<FS47HiveEmission>& Out,const FMind& M,int32
 }
 bool S47HiveAuthor::HookBoost(FName Id,int32 Night,float& Out)
 {
- if(Book.HookNight!=Night||Book.HookAct<0||!(LureHookOn()||Forced()))return false;
+ if(AuBook.HookNight!=Night||AuBook.HookAct<0||!(LureHookOn()||AuForced()))return false;
  const FMind* Mind=S47Hive::LiveMind();
  const TArray<FAct>& A=S47Hive::Catalog();
- if(!Mind||Mind->Plan.Night!=Night||!A.IsValidIndex(Book.HookAct)||FName(A[Book.HookAct].Id)!=Id)return false;
+ if(!Mind||Mind->Plan.Night!=Night||!A.IsValidIndex(AuBook.HookAct)||FName(A[AuBook.HookAct].Id)!=Id)return false;
  const uint8 H=Mind->Plan.EmitHeard[MaxPlan];
  if(H!=EHCaught&&H!=EHFollowed)return false;
  if(ShownTonight(Id,Night))return false;
  float B=BoostBeat*EmitCaughtK;
- if(A[Book.HookAct].Level==LDanger)B=Min2(B,DangerMax);
+ if(A[AuBook.HookAct].Level==LDanger)B=Min2(B,DangerMax);
  Out=ClampF(B,BoostMin,BoostMax);
  return true;
 }
 FName S47HiveAuthor::HookActName(int32 Night)
 {
  const TArray<FAct>& A=S47Hive::Catalog();
- return Book.HookNight==Night&&A.IsValidIndex(Book.HookAct)?FName(A[Book.HookAct].Id):NAME_None;
+ return AuBook.HookNight==Night&&A.IsValidIndex(AuBook.HookAct)?FName(A[AuBook.HookAct].Id):NAME_None;
 }
 void S47HiveAuthor::NoteHeard(const FS47HiveEmission& E,ES47HiveHeard Heard)
 {
  if(!E.bLure&&!E.bMaskLie)return;
- const int32 Week=WeekOf(E.Night);
+ const int32 Week=AuWeekOf(E.Night);
  const float Score=Heard==ES47HiveHeard::Followed?1.f:Heard==ES47HiveHeard::Caught?.7f:0.f;
  const TArray<FAct>& A=S47Hive::Catalog();
  const int32 I=E.ActId.IsNone()?-1:S47Hive::Find(E.ActId);
  const uint8 Place=E.PlaceId==TEXT("answer")||E.PlaceId==TEXT("habit")||!A.IsValidIndex(I)?uint8(PLand):PlaceOf(A[I].Where);
  if(LureLearnOn())
  {
-  NoteLure(Book,uint8(E.Pattern),Place,Score);++Ver;
+  NoteLure(AuBook,uint8(E.Pattern),Place,Score);++AuVer;
   UE_LOG(LogTemp,Display,TEXT("S47: hive author: learned of the bait: %s keyed %s at the %s: %.2f after %d"),E.bMaskLie?TEXT("a real act"):TEXT("the lure"),S47Hive::PatternName(E.Pattern),Place==PRoad?TEXT("road"):Place==PTown?TEXT("town"):TEXT("land"),
-   Book.LureReact[uint8(E.Pattern)][Place],int32(Book.LureTrials[uint8(E.Pattern)][Place]));
+   AuBook.LureReact[uint8(E.Pattern)][Place],int32(AuBook.LureTrials[uint8(E.Pattern)][Place]));
  }
- if(Heard==ES47HiveHeard::Followed&&E.bLure&&LureAwayOn()&&Week>=2&&Week<=4&&Book.LuredNight!=E.Night)
+ if(Heard==ES47HiveHeard::Followed&&E.bLure&&LureAwayOn()&&Week>=2&&Week<=4&&AuBook.LuredNight!=E.Night)
  {
-  Book.LuredNight=E.Night;++Ver;
+  AuBook.LuredNight=E.Night;++AuVer;
   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the operator was drawn out: the station is theirs tonight"),E.Night);
  }
  auto O=S47J::New();
  S47J::Set(O,TEXT("t"),TEXT("bait"));S47J::Set(O,TEXT("night"),E.Night);S47J::Set(O,TEXT("pattern"),S47Hive::PatternName(E.Pattern));
  S47J::Set(O,TEXT("place"),Place==PRoad?TEXT("road"):Place==PTown?TEXT("town"):TEXT("land"));S47J::Set(O,TEXT("masked"),E.bMasked||E.bMaskLie);
  S47J::Set(O,TEXT("heard"),Heard==ES47HiveHeard::Followed?TEXT("followed"):Heard==ES47HiveHeard::Caught?TEXT("caught"):TEXT("ignored"));
- Journal(O);
+ AuJournal(O);
 }
 void S47HiveAuthor::NoteShownId(FName Id,int32 Night)
 {
- if(ShownNight!=Night){Shown.Reset();ShownNight=Night;}
- Shown.Add(Id);
+ if(AuShownNight!=Night){AuShown.Reset();AuShownNight=Night;}
+ AuShown.Add(Id);
 }
-bool S47HiveAuthor::ShownTonight(FName Id,int32 Night){return ShownNight==Night&&Shown.Contains(Id);}
-void S47HiveAuthor::NoteAnswer(){if(AnswerBackOn())bAnswerPending=true;}
+bool S47HiveAuthor::ShownTonight(FName Id,int32 Night){return AuShownNight==Night&&AuShown.Contains(Id);}
+void S47HiveAuthor::NoteAnswer(){if(AnswerBackOn())AubAnswerPending=true;}
 void S47HiveAuthor::NoteDreadBeat(FName Beat,int32 Night)
 {
  if(!AuthorOn()||Night<=0)return;
  const int32 Row=DreadRowOf(Beat);
- if(Row<0||Watches.Num()>=16)return;
- FDreadWatch W;W.Row=Row;W.Night=Night;
- Watches.Add(W);
+ if(Row<0||AuthorWatches.Num()>=16)return;
+ FAuthorDreadWatch W;W.Row=Row;W.Night=Night;
+ AuthorWatches.Add(W);
 }
 bool S47HiveAuthor::DreadTonight(int32 Night,uint16& OutMask,TArray<float>& OutRank)
 {
@@ -545,7 +560,7 @@ bool S47HiveAuthor::DreadTonight(int32 Night,uint16& OutMask,TArray<float>& OutR
  const FMind* Mind=S47Hive::LiveMind();
  if(!Mind)return false;
  float Rank[DreadN]={};
- if(!DreadPlan(*Mind,Book,Night,LureAwayOn()&&Book.LuredNight==Night,Mind->bLearn,OutMask,Rank))return false;
+ if(!DreadPlan(*Mind,AuBook,Night,LureAwayOn()&&AuBook.LuredNight==Night,Mind->bLearn,OutMask,Rank))return false;
  OutRank.Append(Rank,DreadN);
  return true;
 }
@@ -557,16 +572,16 @@ bool S47HiveAuthor::Opens(uint8 Draw,int32 Night)
  const bool bOpen=DrawOpen(Draw,Mind->Plan,Mind->Seed,Night);
  if(!bOpen)
  {
-  if(ClosedNight!=Night){ClosedNight=Night;ClosedSaid=0;}
-  if(!(ClosedSaid&(1u<<Draw))){ClosedSaid|=uint8(1u<<Draw);UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d (%s) keeps the %s closed"),Night,S47Hive::TacticName(Mind->Plan.Tactic),DrawName(Draw));}
+  if(AuClosedNight!=Night){AuClosedNight=Night;AuClosedSaid=0;}
+  if(!(AuClosedSaid&(1u<<Draw))){AuClosedSaid|=uint8(1u<<Draw);UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d (%s) keeps the %s closed"),Night,S47Hive::TacticName(Mind->Plan.Tactic),DrawName(Draw));}
  }
  return bOpen;
 }
-void S47HiveAuthor::SetCloseCraft(FCloseCraft Fn){CloseCraft=Fn;}
-void S47HiveAuthor::SetTropes(FTropeCall Want,FTropeCall Start){TropeWant=Want;TropeStart=Start;}
+void S47HiveAuthor::SetCloseCraft(FCloseCraft Fn){AuCloseCraft=Fn;}
+void S47HiveAuthor::SetTropes(FTropeCall Want,FTropeCall Start){AuTropeWant=Want;AuTropeStart=Start;}
 bool S47HiveAuthor::CraftNight(const FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night)
 {
- const int32 Week=WeekOf(Night);
+ const int32 Week=AuWeekOf(Night);
  if(P.Night!=Night||Night<5||Week<2||Week>4||P.Phase>=PhaseGone||(CraftWeeks&(1u<<(Week-1))))return false;
  if(bLure||P.Tactic==TDrawOut||P.Tactic==TWorkLand||P.Tactic==TTestOperator)return true;
  // the week must not pass without one: its last open nights take it whatever the tactic
@@ -599,10 +614,10 @@ S47HiveAuthor::ETrope S47HiveAuthor::TropeFor(const FPlan& P,int32 Seed,int32 Ni
 bool S47HiveAuthor::FakeJobRow(FS47FreeformSession& F,FString& OutId,FString& OutSource,FString& OutState)
 {
  OutId.Empty();OutSource.Empty();OutState.Empty();
- if(!FakeJobOn()||Book.FakeNight<=0||S47Hive::GameSeed()!=F.Seed())return false;
+ if(!FakeJobOn()||AuBook.FakeNight<=0||S47Hive::GameSeed()!=F.Seed())return false;
  const double Now=F.Clock();
  const int32 Night=FS47FreeformSession::NightOf(Now);
- if(Book.FakeNight!=Night)return false;
+ if(AuBook.FakeNight!=Night)return false;
  for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
  {
   if(!E.bLure||E.Night!=Night||!E.bBearing||E.bAtSaro)continue;
@@ -611,7 +626,7 @@ bool S47HiveAuthor::FakeJobRow(FS47FreeformSession& F,FString& OutId,FString& Ou
   OutId=FakeJobId(F.Day(),FS47FreeformJobs::DayCount(F.Seed(),F.Day()));
   OutSource=FakeJobSource(E.BearingDeg,E.DistanceM);
   OutState=E.Heard==ES47HiveHeard::None||E.Heard==ES47HiveHeard::Ignored?TEXT("OPEN"):TEXT("TAKEN");
-  if(!Book.bFakeDone){Book.bFakeDone=true;++Ver;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the job card %s is on the OPS list"),Night,*OutId);}
+  if(!AuBook.bFakeDone){AuBook.bFakeDone=true;++AuVer;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the job card %s is on the OPS list"),Night,*OutId);}
   return true;
  }
  return false;
@@ -619,42 +634,42 @@ bool S47HiveAuthor::FakeJobRow(FS47FreeformSession& F,FString& OutId,FString& Ou
 
 namespace S47HiveAuthorLocal
 {
- void StepPass(US47Main* M,double Dt)
+ void AuStepPass(US47Main* M,double Dt)
  {
-  if(PassT<0||!M||!M->Web)return;
-  PassT+=FMath::Clamp(Dt,0.,.25);
-  const double U=FMath::Clamp(PassT/PassSecs,0.,1.);
-  if(!Craft)Craft=MakeUnique<FS47UfoPresentation>(M->Web.Get());
+  if(AuPassT<0||!M||!M->Web)return;
+  AuPassT+=FMath::Clamp(Dt,0.,.25);
+  const double U=FMath::Clamp(AuPassT/AuPassSecs,0.,1.);
+  if(!AuCraft)AuCraft=MakeUnique<FS47UfoPresentation>(M->Web.Get());
   FS47UfoPresentation::FFrame Fr;
-  Fr.Position=PassAt+PassDir*(-260.+520.*U)+FVector(0,58.+6.*FMath::Sin(U*PI),0);
-  Fr.GroundTarget=FVector(Fr.Position.X,PassAt.Y,Fr.Position.Z);
-  Fr.Forward=PassDir;Fr.Seconds=PassT;Fr.Width=13;
+  Fr.Position=AuPassAt+AuPassDir*(-260.+520.*U)+FVector(0,58.+6.*FMath::Sin(U*PI),0);
+  Fr.GroundTarget=FVector(Fr.Position.X,AuPassAt.Y,Fr.Position.Z);
+  Fr.Forward=AuPassDir;Fr.Seconds=AuPassT;Fr.Width=13;
   Fr.Opacity=FMath::Clamp(FMath::Min(U,1.-U)*6.,0.,1.);Fr.Beam=0;Fr.NearWhite=.1;Fr.bHull=true;Fr.bCalm=M->Flow&&M->Flow->bCalmFlash;
-  Craft->Show(Fr);
-  if(PassT>=PassSecs)
+  AuCraft->Show(Fr);
+  if(AuPassT>=AuPassSecs)
   {
-   Craft->Hide();
+   AuCraft->Hide();
    // the whoosh and the boom of the lights going up, at the craft's scale (FS47OrbAscent)
    if(M->Audio&&M->Player)
    {
-    if(!Whoosh)Whoosh=MakeUnique<FS47OrbAscent>();
-    Whoosh->Begin(M->Audio.Get(),Fr.Position,M->Player->Pos,FS47OrbAscent::LeaveSeconds,FS47OrbAscent::LeavePace,0.,PassSeed);
+    if(!AuWhoosh)AuWhoosh=MakeUnique<FS47OrbAscent>();
+    AuWhoosh->Begin(M->Audio.Get(),Fr.Position,M->Player->Pos,FS47OrbAscent::LeaveSeconds,FS47OrbAscent::LeavePace,0.,AuPassSeed);
    }
    S47Rumble::Pulse(M,.45f,1.2f,S47Rumble::Low);
    UE_LOG(LogTemp,Display,TEXT("S47: hive author: the craft has passed over the lure's place and gone up"));
-   PassT=-1;
+   AuPassT=-1;
   }
  }
 }
 bool S47HiveAuthor::StartPass(US47Main* M,int32 Night,int32 Week)
 {
- if(!LureHook2On()||!M||!M->Player||!M->Web||PassT>=0||Week<3||Week>4||(Book.Hook2Weeks&(1u<<(Week-1))))return false;
- Book.Hook2Weeks|=uint8(1u<<(Week-1));++Ver;
+ if(!LureHook2On()||!M||!M->Player||!M->Web||AuPassT>=0||Week<3||Week>4||(AuBook.Hook2Weeks&(1u<<(Week-1))))return false;
+ AuBook.Hook2Weeks|=uint8(1u<<(Week-1));++AuVer;
  const int32 Seed=S47Hive::GameSeed();
  const double A=2.*PI*double(Roll(Seed,Night,0x50415353u));
- PassDir=FVector(FMath::Cos(A),0,FMath::Sin(A));PassAt=M->Player->Pos;PassSeed=uint32(Seed)^uint32(Night*7919);PassT=0;
+ AuPassDir=FVector(FMath::Cos(A),0,FMath::Sin(A));AuPassAt=M->Player->Pos;AuPassSeed=uint32(Seed)^uint32(Night*7919);AuPassT=0;
  // the night holds its breath first (the ambience hushed, as the under-bed silence does)
- if(M->Audio&&M->Audio->Night.IsValid())M->Audio->Night->Hush(PassSecs+4.,.04,.5,3.);
+ if(M->Audio&&M->Audio->Night.IsValid())M->Audio->Night->Hush(AuPassSecs+4.,.04,.5,3.);
  // RUMBLE: low .3 the length of the pass (S47Rumble::Pulse at the end only)
  UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d week %d nothing came where the lure pointed: a craft passes over"),Night,Week);
  return true;
@@ -662,33 +677,35 @@ bool S47HiveAuthor::StartPass(US47Main* M,int32 Night,int32 Week)
 
 void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
 {
- StepPass(M,Dt);
+ AuStepPass(M,Dt);
  FMind* Mind=S47Hive::LiveMind();
  if(!M||!Mind)return;
  const double Clock=S.Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  // the answer: where the player sent it from
- if(bAnswerPending)
+ if(AubAnswerPending)
  {
-  bAnswerPending=false;
+  AubAnswerPending=false;
   FVector2D P;
   if(S.EventPlaces&&S.EventPlaces->PlayerRoad(P))
   {
    const double DX=P.X-S47StrikeField::SaroX,DZ=P.Y-S47StrikeField::SaroZ;
-   Book.AnswerNight=Night;Book.AnswerM=FMath::Sqrt(DX*DX+DZ*DZ);Book.AnswerDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);
-   if(!FMath::IsFinite(Book.AnswerDeg))Book.AnswerDeg=0;
-   ++Ver;
-   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the operator answered them from %.0f m out at %03.0f: the next lure goes there%s"),Night,Book.AnswerM,Book.AnswerDeg,WeekOf(Night+1)>=4?TEXT(" (week four: to the station)"):TEXT(""));
+   AuBook.AnswerNight=Night;AuBook.AnswerM=FMath::Sqrt(DX*DX+DZ*DZ);AuBook.AnswerDeg=FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(DX,-DZ))+360.,360.);
+   if(!FMath::IsFinite(AuBook.AnswerDeg))AuBook.AnswerDeg=0;
+   ++AuVer;
+   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the operator answered them from %.0f m out at %03.0f: the next lure goes there%s"),Night,AuBook.AnswerM,AuBook.AnswerDeg,AuWeekOf(Night+1)>=4?TEXT(" (week four: to the station)"):TEXT(""));
   }
  }
- if(!AuthorOn()){Watches.Reset();return;}
+ // the close craft planned for tonight is said again after a Continue (S47UfoClose keeps its plans for the night only, unsaved)
+ if(AuBook.CraftPlanNight==Night&&AuCraftSaid!=Night){AuCraftSaid=Night;AuCallCraft(Night,AuBook.CraftPlanHour);}
+ if(!AuthorOn()){AuthorWatches.Reset();return;}
  // the dread beats: what the player did after each
  const bool bInside=S47SaroSave::InStation(M),bDriving=M->World&&M->World->bDriving,bLit=bInside&&S.HasPowerForReactiveLight();
  const FTonight& T=Mind->Now;
- for(int32 K=Watches.Num()-1;K>=0;--K)
+ for(int32 K=AuthorWatches.Num()-1;K>=0;--K)
  {
-  FDreadWatch& W=Watches[K];
-  if(!W.bStarted){W.bStarted=true;W.Until=Clock+WatchSeconds;W.Photos0=T.Photos;W.Invest0=T.Investigates;W.Answers0=T.Answers;W.bInside0=bInside;W.bDriving0=bDriving;W.bLit0=bLit;continue;}
+  FAuthorDreadWatch& W=AuthorWatches[K];
+  if(!W.bStarted){W.bStarted=true;W.Until=Clock+AuthorWatchSeconds;W.Photos0=T.Photos;W.Invest0=T.Investigates;W.Answers0=T.Answers;W.bInside0=bInside;W.bDriving0=bDriving;W.bLit0=bLit;continue;}
   if(Clock<W.Until&&Night==W.Night)continue;
   const TCHAR* Word=TEXT("ignored");
   if(Night!=W.Night){} // (the night turned: its counts are gone; what is left is that nothing came of it)
@@ -696,13 +713,13 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   else if(T.Investigates>W.Invest0||T.Answers>W.Answers0)Word=TEXT("followed");
   else if((W.bInside0&&!bInside)||(!W.bDriving0&&bDriving))Word=TEXT("fled");
   else if((!W.bInside0&&bInside)||(!W.bLit0&&bLit))Word=TEXT("hid");
-  const bool bChanged=NoteDread(Book,W.Row,OutcomeScore(Word));
+  const bool bChanged=NoteDread(AuBook,W.Row,OutcomeScore(Word));
   auto O=S47J::New();
   S47J::Set(O,TEXT("t"),TEXT("dread"));S47J::Set(O,TEXT("night"),W.Night);S47J::Set(O,TEXT("beat"),DreadNotes[W.Row].Beat);S47J::Set(O,TEXT("outcome"),Word);
-  S47J::Set(O,TEXT("react"),FMath::RoundToDouble(Book.DreadReact[W.Row]*100.)/100.);S47J::Set(O,TEXT("trials"),int32(Book.DreadTrials[W.Row]));
-  Journal(O);
-  UE_LOG(LogTemp,Display,TEXT("S47: hive author: after %s the operator %s (%.2f after %d)%s"),DreadNotes[W.Row].Beat,Word,Book.DreadReact[W.Row],int32(Book.DreadTrials[W.Row]),bChanged?TEXT(": they believe it now"):TEXT(""));
-  Watches.RemoveAt(K);++Ver;
+  S47J::Set(O,TEXT("react"),FMath::RoundToDouble(AuBook.DreadReact[W.Row]*100.)/100.);S47J::Set(O,TEXT("trials"),int32(AuBook.DreadTrials[W.Row]));
+  AuJournal(O);
+  UE_LOG(LogTemp,Display,TEXT("S47: hive author: after %s the operator %s (%.2f after %d)%s"),DreadNotes[W.Row].Beat,Word,AuBook.DreadReact[W.Row],int32(AuBook.DreadTrials[W.Row]),bChanged?TEXT(": they believe it now"):TEXT(""));
+  AuthorWatches.RemoveAt(K);++AuVer;
  }
 }
 
@@ -743,14 +760,39 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
     int32 V=-1;bool bLie=false;
     if(L.Want(In,FName(D.Beat),V,&bLie))
     {
+     const bool bWasDue=L.Due(D,Night,false);
      L.Did(Night,FName(D.Beat),V,bLie);
      const int32 Rw=DreadRowOf(FName(D.Beat));
-     bOnly&=Rw<0||((Mk>>Rw)&1)!=0||Night<S47Dread30::FirstNight;++Fired;
+     bOnly&=Rw<0||((Mk>>Rw)&1)!=0||bWasDue||Night<S47Dread30::FirstNight;++Fired;
      bCap&=L.SignatureOn(Night)<=S47Dread30::Cap(Night);
     }
    }
   }
-  Check(Fired>10&&bOnly&&bCap,FString::Printf(TEXT("six 30-night ledgers fire only the plan's beats (%d fired), the ledger's caps kept"),Fired));
+  Check(Fired>10&&bOnly&&bCap,FString::Printf(TEXT("six 30-night ledgers fire only the plan's beats and the week's written ones (%d fired), the ledger's caps kept"),Fired));
+  // the week's musts still land with the hive's list on, whatever the tactic, the old pacing and the quiet one (no takings)
+  {
+   const auto BigModel=[](int32 N){return N==12||N==13||N==16||N==18||N==26;};
+   bool bMust=true;FString Missed;
+   for(int32 Mode=0;Mode<2;++Mode)for(int32 Seed=1;Seed<=12;++Seed)
+   {
+    S47Dread30::FLedger L;
+    for(int32 Night=1;Night<=30;++Night)
+    {
+     uint16 Mk=0;DreadPlan(Mind(Night,uint8(Night>=22?3:(Night-1)/7),uint8((Seed*3+Night)%TacticN),uint8(Night%3)),B,Night,false,true,Mk,R);
+     for(double Hour=20;Hour<30;Hour+=.25)for(const S47Dread30::FDef& D:S47Dread30::Defs())
+     {
+      S47Dread30::FIn In;In.Seed=Seed*7919;In.Night=Night;In.Hour=Hour;
+      if(Mode==1){In.bQuiet=In.bRhythm=In.bBig=true;In.BigNight=BigModel;}
+      In.HiveLists=[Mk](FName Bt){const int32 Rw=DreadRowOf(Bt);return Rw<0||((Mk>>Rw)&1)!=0;};In.HiveKey=0x48000000u|Mk;
+      int32 V=-1;bool bLie=false;
+      if(L.Want(In,FName(D.Beat),V,&bLie))L.Did(Night,FName(D.Beat),V,bLie);
+     }
+    }
+    for(const S47Dread30::FDef& D:S47Dread30::Defs())for(int32 W=1;W<=4;++W)
+     if((S47Dread30::MustMask(D,Mode==1)&(1<<(W-1)))&&L.DoneInWeek(FName(D.Beat),W)==0){bMust=false;if(Missed.Len()<200)Missed+=FString::Printf(TEXT(" %s/w%d(seed %d, mode %d)"),D.Beat,W,Seed,Mode);}
+   }
+   Check(bMust,TEXT("with the hive's list on, every beat still lands in each week it is written for (twelve seeds, every tactic, the old and the quiet pacing)")+Missed);
+  }
   // off: the ledger exactly as before (no list is the same as every beat listed and no rank)
   bool bSame=true;
   for(int32 Seed=1;Seed<=3;++Seed)
@@ -837,8 +879,8 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
  // 7. the answer's bearing
  {
   Check(AnswerAims(true,11,10,0)&&!AnswerAims(true,10,10,0)&&!AnswerAims(true,18,10,0)&&!AnswerAims(true,12,10,11)&&AnswerAims(true,11,10,11)&&!AnswerAims(false,11,10,0),TEXT("an answer brings the next lure within a week, once"));
-  FBook Was=Book;const int32 HNight=HabitNight;const bool bHab=bHabit;
-  const int32 WasForce=Force;Force=1;
+  FBook Was=AuBook;const int32 HNight=AuHabitNight;const bool bHab=AubHabit;
+  const int32 WasForce=AuForce;AuForce=1;
   bool bAim=true;
   {
   const S47Hive::FTestHold Hold(1);
@@ -846,13 +888,13 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   {
    const int32 Night=Week==4?23:Week==3?16:9;
    FMind M=Mind(Night,uint8(Week-1),TDrawOut,MCurious);
-   Reset(Book);Book.AnswerTonight=Night;Book.AnswerDeg=212.;Book.AnswerM=2600.;HabitNight=0;
+   Reset(AuBook);AuBook.AnswerTonight=Night;AuBook.AnswerDeg=212.;AuBook.AnswerM=2600.;AuHabitNight=0;
    TArray<FS47HiveEmission> Out;FS47HiveEmission X;X.Night=Night;X.bLure=true;X.bBearing=true;X.BearingDeg=40.;X.DistanceM=900.;X.Pattern=ES47HivePattern::Lure;Out.Add(X);
    ShapeGame(Out,M,1);
    bAim&=Week<4?(FMath::Abs(Out[0].BearingDeg-212.)<1e-6&&Out[0].DistanceM==2600.&&!Out[0].bAtSaro):(Out[0].bAtSaro&&!Out[0].bBearing);
   }
   }
-  Force=WasForce;Book=Was;HabitNight=HNight;bHabit=bHab;
+  AuForce=WasForce;AuBook=Was;AuHabitNight=HNight;AubHabit=bHab;
   Check(bAim,TEXT("the lure after an answer points where the player answered from; in week 4 at SARO itself"));
  }
  // 8. the console line and the pass
@@ -860,8 +902,11 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   const FString L=OpsLine(1420.371,true,212.),N=OpsLine(1420.371,false,0.);
   Check(L==TEXT("RX UNSCHED  CARRIER 1420.37 MHz  BRG 212")&&N.EndsWith(TEXT("BRG ---")),TEXT("the dry line in the OPS log"));
   bool bWait=true;for(int32 Night=1;Night<40;++Night){const double W=Hook2Wait(7,Night);bWait&=W>=180.&&W<=360.;}
-  Check(bWait&&!Hook2Due(true,2,0,400.,200.,false)&&Hook2Due(true,3,0,400.,200.,false)&&!Hook2Due(true,3,4,400.,200.,false)&&!Hook2Due(true,4,0,400.,200.,true)&&!Hook2Due(true,4,0,100.,200.,false)&&!Hook2Due(false,4,0,400.,200.,false),
-   TEXT("the craft over a silent lure site: weeks 3-4, after 3 to 6 minutes, once a week, never when the act came"));
+  // (Now, arrived at 1000, act due at 1500, wait 200; 23:00 unless said)
+  const auto Due=[](bool bOn,int32 Wk,uint8 Done,double Now,bool bCame,double Hour,bool bBusy){return Hook2Due(bOn,Wk,Done,Now,1000.,1500.,200.,bCame,Hour,bBusy);};
+  Check(bWait&&!Due(true,2,0,2000.,false,23.,false)&&Due(true,3,0,2000.,false,23.,false)&&!Due(true,3,0,1600.,false,23.,false)&&!Due(true,3,4,2000.,false,23.,false)&&!Due(true,4,0,2000.,true,23.,false)
+   &&!Due(true,4,0,2000.,false,21.1,false)&&!Due(true,4,0,2000.,false,23.,true)&&!Due(false,4,0,2000.,false,23.,false)&&Due(true,4,0,2000.,false,25.5,false),
+   TEXT("the craft over a silent lure site: weeks 3-4, 3 to 6 minutes after its act was due (not after the arrival alone), never before 22:00, never over a taking, an event or another craft, once a week, never when the act came"));
  }
  // 8b. the week's close craft and the tropes' merge point
  {
@@ -883,17 +928,14 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   }
   Check(bClean,TEXT("the card and the log line are plain station words (and a bearing never reads 47)"));
  }
- // 10. the save
+ // 10. the save (on a book of its own: the live one is never touched)
  {
-  FBook Was=Book;
-  Reset(Book);Book.DreadReact[2]=.9f;Book.DreadTrials[2]=4;Book.LureReact[EPLure][PRoad]=.8f;Book.LureTrials[EPLure][PRoad]=3;Book.LuredNight=12;Book.AnswerNight=11;Book.AnswerDeg=200.;Book.AnswerM=1800.;Book.FakeNight=19;Book.bFakeDone=true;Book.Hook2Weeks=4;
-  const S47J::FObj O=Save();FBook Saved=Book;
-  Begin(O);
-  const bool bSame=Book.DreadTrials[2]==4&&FMath::IsNearlyEqual(Book.DreadReact[2],.9f)&&Book.LureTrials[EPLure][PRoad]==3&&Book.LuredNight==12&&Book.AnswerNight==11&&Book.FakeNight==19&&Book.bFakeDone&&Book.Hook2Weeks==4;
-  Begin(S47J::FObj());
-  const bool bFresh=Book.DreadTrials[2]==0&&Book.FakeNight==0;
-  Book=Was;(void)Saved;
-  Check(bSame&&bFresh,TEXT("saved in the hive's block and loaded back; an older save starts fresh"));
+  FBook Bk;Reset(Bk);Bk.DreadReact[2]=.9f;Bk.DreadTrials[2]=4;Bk.LureReact[EPLure][PRoad]=.8f;Bk.LureTrials[EPLure][PRoad]=3;Bk.LuredNight=12;Bk.AnswerNight=11;Bk.AnswerDeg=200.;Bk.AnswerM=1800.;Bk.FakeNight=19;Bk.bFakeDone=true;Bk.Hook2Weeks=4;
+  FBook Back;LoadBook(Back,SaveBook(Bk));
+  const bool bSame=Back.DreadTrials[2]==4&&FMath::IsNearlyEqual(Back.DreadReact[2],.9f)&&Back.LureTrials[EPLure][PRoad]==3&&Back.LuredNight==12&&Back.AnswerNight==11&&Back.FakeNight==19&&Back.bFakeDone&&Back.Hook2Weeks==4;
+  FBook Fresh;LoadBook(Fresh,S47J::FObj());
+  FBook Empty;Reset(Empty);
+  Check(bSame&&Fresh.DreadTrials[2]==0&&Fresh.FakeNight==0&&!SaveBook(Empty).IsValid(),TEXT("saved in the hive's block and loaded back; an older save starts fresh; nothing learned, nothing written"));
  }
  return bOk;
 }
