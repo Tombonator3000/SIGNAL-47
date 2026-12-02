@@ -827,9 +827,9 @@ void FS47Taken::GapTapeCues(bool bIndoors,TArray<FTapeCue>& Out)
  Out.Add({10.5f,TEXT("drone_52"),.6f,1.f,0.f,false});
  Out.Add({14.f,TEXT("drone_52"),.5f,1.f,0.f,false});
  // somebody breathing slowly, close to the microphone, as in sleep
- for(int32 K=0;K<4;++K)Out.Add({18.f+K*4.2f,K%2?TEXT("shedbreath1"):TEXT("shedbreath0"),.32f,.62f,1300.f,true});
+ for(int32 K=0;K<4;++K)Out.Add({18.f+K*3.2f,K%2?TEXT("shedbreath1"):TEXT("shedbreath0"),.32f,.62f,1300.f,true});
  // and footsteps, walking, right where they stood still
- for(int32 K=0;K<14;++K)Out.Add({21.f+K*.58f,bIndoors?(K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0")):(K%2?TEXT("stepGravel1"):TEXT("stepGravel2")),.8f,.92f+.02f*(K%3),0.f,true});
+ for(int32 K=0;K<14;++K)Out.Add({31.f+K*.58f,bIndoors?(K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0")):(K%2?TEXT("stepGravel1"):TEXT("stepGravel2")),.8f,.92f+.02f*(K%3),0.f,true});
 }
 
 FString FS47Taken::QuietToast(const FString& Where,const FString& Bill)
