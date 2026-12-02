@@ -79,6 +79,8 @@ public:
  static constexpr double NoteAfter=3600.;
  struct FConfirm{FString Id;double At=0;};
  bool Confirm(const FString& StatementId);
+ // FELT-0212 slice D (S47FieldOutcome): a waiting one taken off the queue unsaid (its note is given at SARO instead). False: not waiting.
+ bool Withdraw(const FString& StatementId);
  int32 Confirmed() const{return ConfirmedCount;}
  const TArray<FConfirm>& ConfirmWaiting() const{return ToConfirm;}
  // Pure: takes the first waiting one queued at least MinWait before Now off the queue (its id copied out). False: none yet.

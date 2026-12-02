@@ -178,7 +178,7 @@ bool FS47FieldSources::Link(const FString& Id,const FString& What,const FString&
 }
 S47J::FObj FS47FieldSources::Save() const
 {
- if(List.IsEmpty())return S47J::FObj();
+ if(List.IsEmpty()&&Cases.IsEmpty())return S47J::FObj();
  auto O=S47J::New();
  TArray<TSharedPtr<FJsonValue>> Out;
  for(const FSource& S:List)
@@ -202,15 +202,57 @@ S47J::FObj FS47FieldSources::Save() const
    }
    X->SetArrayField(TEXT("links"),Ls);
   }
+  if(!S.Out.IsEmpty())
+  {
+   // FELT-0212 slice D (optional): what it came to and its one consequence
+   auto Y=S47J::New();S47J::Set(Y,TEXT("o"),S.Out);
+   if(!S.Cq.IsEmpty())S47J::Set(Y,TEXT("c"),S.Cq);
+   if(S.CqState>0)S47J::Set(Y,TEXT("s"),S.CqState);
+   if(S.CqAt>=0)S47J::Set(Y,TEXT("at"),S.CqAt);
+   S47J::Set(X,TEXT("out"),Y);
+  }
   Out.Add(MakeShared<FJsonValueObject>(X));
  }
- O->SetArrayField(TEXT("list"),Out);
+ if(!Out.IsEmpty())O->SetArrayField(TEXT("list"),Out);
+ if(!Cases.IsEmpty())
+ {
+  TArray<TSharedPtr<FJsonValue>> Cs;
+  for(const FCaseOut& C:Cases)
+  {
+   auto X=S47J::New();S47J::Set(X,TEXT("k"),C.Key);S47J::Set(X,TEXT("n"),C.Night);S47J::Set(X,TEXT("o"),C.Outcome);
+   if(!C.Place.IsEmpty())S47J::Set(X,TEXT("p"),C.Place);
+   if(!C.Cq.IsEmpty())S47J::Set(X,TEXT("c"),C.Cq);
+   S47J::Set(X,TEXT("s"),C.CqState);
+   if(C.CqAt>=0)S47J::Set(X,TEXT("at"),C.CqAt);
+   Cs.Add(MakeShared<FJsonValueObject>(X));
+  }
+  O->SetArrayField(TEXT("cases"),Cs);
+ }
  return O;
+}
+bool FS47FieldSources::AddCaseOut(const FCaseOut& In)
+{
+ if(In.Key.IsEmpty()||In.Key.Len()>16||In.Night<=0||In.Night>=100000||In.Outcome<1||In.Outcome>5)return false;
+ const FString Id=In.Id();
+ if(Cases.ContainsByPredicate([&Id](const FCaseOut& C){return C.Id()==Id;}))return false;
+ if(Cases.Num()>=MaxCaseOuts)Cases.RemoveAt(0);
+ FCaseOut C=In;C.Place=C.Place.Left(64);C.Cq=C.Cq.Left(16);C.CqState=FMath::Clamp(C.CqState,0,3);C.CqAt=FMath::IsFinite(C.CqAt)&&C.CqAt>=0?C.CqAt:-1;
+ Cases.Add(C);
+ return true;
 }
 void FS47FieldSources::Begin(const S47J::FObj& Saved)
 {
- List.Reset();
+ List.Reset();Cases.Reset();
  if(!Saved.IsValid())return;
+ for(const auto& V:S47J::Arr(Saved,TEXT("cases")))
+ {
+  // FELT-0212 slice D (optional): the week cases' ways out and their world changes
+  if(!V||V->Type!=EJson::Object)continue;
+  const auto O=V->AsObject();
+  FCaseOut C;C.Key=S47J::Str(O,TEXT("k"));C.Night=S47J::Int(O,TEXT("n"));C.Outcome=S47J::Int(O,TEXT("o"));C.Place=S47J::Str(O,TEXT("p"));
+  C.Cq=S47J::Str(O,TEXT("c"));C.CqState=S47J::Int(O,TEXT("s"),1);C.CqAt=S47J::Num(O,TEXT("at"),-1);
+  AddCaseOut(C);
+ }
  for(const auto& V:S47J::Arr(Saved,TEXT("list")))
  {
   if(!V||V->Type!=EJson::Object||List.Num()>=MaxSources)continue;
@@ -233,6 +275,13 @@ void FS47FieldSources::Begin(const S47J::FObj& Saved)
    if(!FMath::IsFinite(L.At))L.At=-1;
    if(!LinkKind(L.What)||L.Ref.IsEmpty()||S.Links.ContainsByPredicate([&L](const FLink& H){return H.What==L.What&&H.Ref==L.Ref;}))continue;
    S.Links.Add(L);
+  }
+  if(const S47J::FObj Y=S47J::Obj(O,TEXT("out")))
+  {
+   // FELT-0212 slice D (optional)
+   S.Out=S47J::Str(Y,TEXT("o")).Left(16);S.Cq=S47J::Str(Y,TEXT("c")).Left(16);
+   S.CqState=FMath::Clamp(S47J::Int(Y,TEXT("s")),0,3);S.CqAt=S47J::Num(Y,TEXT("at"),-1);
+   if(!FMath::IsFinite(S.CqAt)||S.CqAt<0)S.CqAt=-1;
   }
   List.Add(S);
  }

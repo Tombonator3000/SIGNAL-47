@@ -1,5 +1,6 @@
 #include "S47Townsfolk.h"
 #include "S47EventPlaces.h"
+#include "S47FieldOutcome.h"
 #include "S47Fatigue.h"
 #include "S47GameStyle.h"
 #include "S47Freeform.h"
@@ -512,6 +513,9 @@ TArray<FS47Townsfolk::FLine> FS47Townsfolk::Lines(const FString& Who) const
 		if (!New.IsEmpty()) Add(TEXT("hear:") + New, Cap(Fill(HearLines[I], TitleOf(New)).Replace(TEXT("{A}"), *Cap(TitleOf(New)))), 30);
 	}
 	Add(FString::Printf(TEXT("chat:%d"), Today % 2), Chatter[I][Today % 2], 1);
+	// FELT-0212 slice D (S47FieldOutcome): a statement revised after the station's night at its place, or the town's trust (audit 12),
+	// told in the next talk; said, the outcome has landed (Gossip)
+	for (const S47FieldOutcome::FTownLine& T : S47FieldOutcome::TownLinesFor(M, Who)) Add(T.Key, T.Text, T.Key.StartsWith(TEXT("fo:trust.")) ? 54 : 95);
 	Out.Sort([](const FLine& A, const FLine& B) { return A.Rank > B.Rank; });
 	return Out;
 }
@@ -604,6 +608,7 @@ FString FS47Townsfolk::Gossip(const FString& Who)
 		Told.Add(Who + TEXT(":") + L.Key);
 		SaidDay.Add(Who, Today); LastSaid.Add(Who, L.Text);
 		if (L.Key.StartsWith(TEXT("hear:")) && M->Freeform->Places) M->Freeform->Places->Hear(L.Key.Mid(5));
+		if (L.Key.StartsWith(TEXT("fo:"))) S47FieldOutcome::TownSaid(M, L.Key, Who); // FELT-0212 slice D: the revision lands as it is told
 		// Asking about someone gone keeps what the town says as a field record.
 		if (L.Key.StartsWith(TEXT("gone:")))
 		{

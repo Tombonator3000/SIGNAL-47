@@ -26,7 +26,23 @@ public:
  // Kind: the happening's id (director.json); Cause: empty in trinn 1 (trinn 2: equipment, local transmitter, unknown); Place: the
  // event place's id (S47EventPlaces) or the title it came under; X, Z road-local metres; From, Until clock seconds (-1 not known).
  // Settled (trinn 2): the clock the player put an end to a local cause (the patch seated, the rig's battery unclipped); -1 not.
- struct FSource{FString Id;int32 Night=0;FString Kind,Cause,Place;double X=0,Z=0;double From=-1,Until=-1;FString Signature;TArray<FLink> Links;double Settled=-1;};
+ // FELT-0212 slice D (S47FieldOutcome.h, s47.field.Outcomes): what the source came to when its night closed. Out the outcome's word
+ // ("documented", "thin", "explained", "missed", "taken", "none"), Cq the one consequence it carries ("earl", "witness", "access",
+ // "rake", "none"), CqState 0 not yet given, 1 waiting to land, 2 landed (3 queued with Earl on 1420), CqAt the clock it was decided.
+ // Saved as "out" { "o", "c", "s", "at" } only once classified; an older save has none (classified when next its night is closed).
+ struct FSource{FString Id;int32 Night=0;FString Kind,Cause,Place;double X=0,Z=0;double From=-1,Until=-1;FString Signature;TArray<FLink> Links;double Settled=-1;
+  FString Out,Cq;int32 CqState=0;double CqAt=-1;};
+ // FELT-0212 slice D: a week case's way out (FS47WeekCase::CloseCase) and the one world change it leaves, as a source's (Key "shed",
+ // "post", "church", "field"; Outcome 1 A .. 5 E; Place the case's place in words). Saved in "sources" as "cases" (optional).
+ struct FCaseOut{FString Key;int32 Night=0;int32 Outcome=0;FString Place,Cq;int32 CqState=1;double CqAt=-1;
+  FString Id() const{return FString::Printf(TEXT("case.%s.%d"),*Key,Night);}};
+ static constexpr int32 MaxCaseOuts=16;
+ // False: one for that key and night already (or not sound).
+ bool AddCaseOut(const FCaseOut& C);
+ const TArray<FCaseOut>& CaseOuts() const{return Cases;}
+ FCaseOut* EditCase(const FString& Id){return Cases.FindByPredicate([&Id](const FCaseOut& C){return C.Id()==Id;});}
+ // The source to change its outcome on (FS47FieldOutcome only).
+ FSource* Edit(const FString& Id){return FindMut(Id);}
  static constexpr int32 MaxSources=64,MaxLinks=24,MaxIdLen=40;
  // How near a place a photograph, an observation or a statement must be got to be about a source there (road-local metres).
  static constexpr double NearM=250;
@@ -43,8 +59,8 @@ public:
  // Once a What and Ref: a second link of the same is left as it was. False with no such source, an unknown What or an empty Ref.
  bool Link(const FString& Id,const FString& What,const FString& Ref,double At,bool bRealised=true);
  const TArray<FSource>& All() const{return List;}
- bool IsEmpty() const{return List.IsEmpty();}
- void Reset(){List.Reset();}
+ bool IsEmpty() const{return List.IsEmpty()&&Cases.IsEmpty();}
+ void Reset(){List.Reset();Cases.Reset();}
  // Null when there is nothing (the save then has no "sources").
  S47J::FObj Save() const;
  // The "sources" object, or null (an older save): an empty register.
@@ -102,5 +118,6 @@ public:
 
 private:
  TArray<FSource> List;
+ TArray<FCaseOut> Cases;
  FSource* FindMut(const FString& Id){return List.FindByPredicate([&Id](const FSource& S){return S.Id==Id;});}
 };

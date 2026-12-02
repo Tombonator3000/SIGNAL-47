@@ -1,4 +1,6 @@
 #include "S47HUD.h"
+#include "S47FieldOutcome.h"
+#include "S47Ordinary.h"
 #include "S47EventsWait.h"
 #include "S47SpineWeek1.h"
 #include "S47SpineBeats.h"
@@ -571,6 +573,8 @@ void AS47HUD::Start()
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
 		S47SelfTestStep(TEXT("FS47FieldSources::CauseSelfTest & FS47FreeformSession::PulseCauseSelfTest"));
 		bOk &= FS47FieldSources::CauseSelfTest(Lines) & FS47FreeformSession::PulseCauseSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 2: the three causes, the flag, one bearing per source, the late card held)
+		S47SelfTestStep(TEXT("S47FieldOutcome::SelfTest & S47Ordinary::SelfTest"));
+		bOk &= S47FieldOutcome::SelfTest(Lines) & S47Ordinary::SelfTest(Lines); // (FELT-0212 slices D and C: results change the world, ordinary leads pay)
 		S47SelfTestStep(TEXT("S47Dossier::SelfTest & FS47FreeformSession::DossierSelfTest"));
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
 		S47SelfTestStep(TEXT("FS47EastWing::SelfTest"));

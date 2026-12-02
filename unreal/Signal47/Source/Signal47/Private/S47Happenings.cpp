@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47Ordinary.h"
 #include "S47FieldQuestions.h"
 #include "S47CaseTokens.h"
 #include "S47EventsWait.h"
@@ -2042,6 +2043,14 @@ void FS47Happenings::DrawLead(int32 Night)
  LeadNow.Night=Night;LeadNow.Kind=Kind;LeadNow.Place=P.Id;
  const double* At=Plan.Find(Kind);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead: %s at %s, %.0f m from SARO, from %s"),Night,*Kind,*P.Id,P.DistanceM,At?*S47Hap::ClockText(FMath::Fmod(*At,24.)*3600.):TEXT("no hour"));
+ // FELT-0212 slice C (S47Ordinary.h, s47.field.Ordinary): about one lead night in four from night 3 the lead is something ordinary at its
+ // place (its own field source); the lead is let go, and its happening draws its own place when it starts, as one with no place does.
+ // Never the big night's or a spine beat's. A Continue draws the same again (both draws are the seed's).
+ if(S47Ordinary::OnLead(M,Night,LeadNow.Kind,LeadNow.Place,BigOwns(Night)||SpineLeadOf(Night)!=nullptr))
+ {
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: the lead at %s is an ordinary thing tonight; %s is let go"),Night,*LeadNow.Place,*LeadNow.Kind);
+  LeadNow=FLead();
+ }
 }
 // FIELD-SOURCES-20261114 trinn 1: the lead, as drawn (or kept from the save), is the night's first field source, written now. A
 // Continue finds it in the register (FS47FieldSources::Ensure); nothing about the lead or the night is changed by it.
