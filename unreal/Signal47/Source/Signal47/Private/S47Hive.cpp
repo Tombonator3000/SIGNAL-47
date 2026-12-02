@@ -751,7 +751,7 @@ namespace S47HiveLocal
  // NoteHid's own part, road-local (the self test calls it with no world)
  bool HidAt(int32 Night,double RoadX,double RoadZ)
  {
-  if(Night<=0||Book.Here.IsEmpty()||!bLive||!S47Hive::PlaceMemoryOn()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return false;
+  if(Night<=0||Book.Here.IsEmpty()||!bLive||!S47Hive::MemoryGrowOn()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return false;
   S47Hive::FPlaceMem* L=Book.Ledger.Find(Book.Here);
   if(!L)return false;
   L->HidNight=Night;L->HidX=RoadX;L->HidZ=RoadZ;
@@ -805,7 +805,8 @@ uint8 S47Hive::PlaceSign(const FString& Id,int32 Night)
  if(!bLive||!PlaceMemoryOn())return SignNone;
  FPlaceMem* L=Book.Ledger.Find(Id);
  if(!L)return SignNone;
- if(L->SignNight!=Night){L->Sign=MemoryGrowOn()?SignStage(*L,Night,WeekOfNight(Night),LiveGameSeed,Id):SignFor(*L,Night,LiveGameSeed,Id);L->SignNight=Night;}
+ // (review: with s47.hive.MemoryGrow 0 a grown sign kept from a save is decided again the old way)
+ if(L->SignNight!=Night||(L->Sign>SignCast&&!MemoryGrowOn())){L->Sign=MemoryGrowOn()?SignStage(*L,Night,WeekOfNight(Night),LiveGameSeed,Id):SignFor(*L,Night,LiveGameSeed,Id);L->SignNight=Night;}
  return L->Sign;
 }
 S47J::FObj S47Hive::LedgerSave(const TMap<FString,FPlaceMem>& Ledger)
@@ -1190,7 +1191,12 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
    // the switch off: the sign as SignFor gives it, never a hid ring
    Begin(4242,WithHid);ForceGrow=0;
    const FPlaceMem* Off=PlaceLedger(TEXT("windmill"));
-   const bool bOffSign=Off&&PlaceSign(TEXT("windmill"),4)==SignFor(*Off,4,LiveGameSeed,TEXT("windmill"))&&PlaceSign(TEXT("windmill"),4)!=SignHid&&!MemoryGrowOn();
+   bool bOffSign=Off&&PlaceSign(TEXT("windmill"),4)==SignFor(*Off,4,LiveGameSeed,TEXT("windmill"))&&PlaceSign(TEXT("windmill"),4)!=SignHid&&!MemoryGrowOn();
+   // (review) a grown sign decided tonight and saved, loaded with the switch off: the old kind; and no hiding spot is kept when off
+   ForceGrow=1;Begin(4242,WithHid);const uint8 Grown=PlaceSign(TEXT("windmill"),4);const S47J::FObj GrownSave=Save();
+   ForceGrow=0;Begin(4242,GrownSave);
+   bOffSign&=Grown==SignHid&&PlaceSign(TEXT("windmill"),4)<=SignCast;
+   NotePlaceHere(TEXT("windmill"),5);bOffSign&=!HidAt(5,1.,1.);
    ForcePlace=WasPlace2;ForceGrow=WasGrow;
    Check(bNoGame&&bHidNow&&bKeptHid&&bOlder&&bOffSign,TEXT("HORROR NoteHid: the hiding spot is kept at the place (saved \"hn\", optional; an older save has none) and the next night's sign is the ring round it; s47.hive.MemoryGrow 0: the sign as before"));
    // the echo: taped about half the nights the player has a cassette, never without one

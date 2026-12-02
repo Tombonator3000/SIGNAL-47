@@ -170,8 +170,8 @@ namespace S47Hive
  SIGNAL47_API int32 WeekOfNight(int32 Night); // the hive's phase as a week, 1 to 4; 0 none
  // HORROR-MEMORY-20261202 (critique 12): the player hid at the place they are at now (NotePlaceHere's), at X, Z: the three.js world
  // position (M->Player->Pos.X, .Z; kept road-local, S47Legs::ORIGINS("road")). Kept in the ledger ("hn", "hx", "hz", optional): the
- // next night they come back, the sign there is a ring of stones round that spot (s47.hive.MemoryGrow). Nothing with no place, no game
- // or s47.hive.PlaceMemory 0.
+ // next night they come back, the sign there is a ring of stones round that spot. Nothing with no place, no game or
+ // s47.hive.MemoryGrow 0 (or s47.hive.PlaceMemory 0).
  SIGNAL47_API void NoteHid(class US47Main* M,double X,double Z);
  SIGNAL47_API S47J::FObj LedgerSave(const TMap<FString,FPlaceMem>& Ledger);
  SIGNAL47_API void LedgerLoad(const S47J::FObj& Saved,TMap<FString,FPlaceMem>& Out);

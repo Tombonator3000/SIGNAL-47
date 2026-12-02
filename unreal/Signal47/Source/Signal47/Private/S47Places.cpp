@@ -1747,16 +1747,19 @@ void FS47Places::StepMemory(double Dt)
  }
  const uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
  FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
- // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, once the player is out of it near the place
+ // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, unseen: the player out of it, more than 15 m off
+ // and not looking toward it ("they were not there when you pulled up")
  double TruckX=0,TruckZ=0;bool bTruckHere=false;
  if(Sign==S47Hive::SignTruck&&M->World)
  {
   if(const FS47Truck* T=M->World->IdleTruckNow())
   {
    TruckX=T->Position.X-Road.X;TruckZ=T->Position.Z-Road.Z;
-   bTruckHere=FVector2D::Distance(FVector2D(TruckX,TruckZ),FVector2D(Near->X,Near->Z))<260.;
+   const double Away=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(T->Position.X,T->Position.Z));
+   bTruckHere=FVector2D::Distance(FVector2D(TruckX,TruckZ),FVector2D(Near->X,Near->Z))<260.&&Away>15.
+    &&!S47Facing(FS47Cam::Of(M->Player.Get()),FVector(T->Position.X,T->Position.Y+.8,T->Position.Z),400.,50.);
   }
-  if(!bTruckHere&&StonesAt!=Want)Want.Reset(); // (not yet: still driving, or parked far off)
+  if(!bTruckHere&&StonesAt!=Want)Want.Reset(); // (not yet: still driving, too near, watching it, or parked far off)
  }
  if(Want!=StonesAt||StonesNight!=Night||StonesSign!=Sign)
  {
@@ -1832,24 +1835,29 @@ void FS47Places::StepMemory(double Dt)
  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow; critique 6, 13): found with the eyes: the nearest stone within reach, in view, lit
  // (the hid ring by any light), nothing between; then the thought, a tick (no heartbeat: nothing is here now) and the record
  double Best=1e18;FVector2D BestXZ=FVector2D::ZeroVector;
- for(const FVector2D& P:StonesXZ){const double D=FVector2D::Distance(P,FVector2D(M->Player->Pos.X-Road.X,M->Player->Pos.Z-Road.Z));if(D<Best){Best=D;BestXZ=P;}}
+ for(int32 I=0;I<StonesXZ.Num();++I){const double D=FVector2D::Distance(StonesXZ[I],FVector2D(M->Player->Pos.X-Road.X,M->Player->Pos.Z-Road.Z));if(D<Best){Best=D;BestXZ=StonesXZ[I];}}
  if(Best>SignSeeM)return;
  double Y=Road.Y+S47RoadTerrain::SurfaceY(BestXZ.X,BestXZ.Y);
  if(M->Player->Floor){const double Fl=M->Player->Floor(Road.X+BestXZ.X,Road.Z+BestXZ.Y);if(FMath::IsFinite(Fl))Y=Fl;}
- const FVector At(Road.X+BestXZ.X,Y+.1,Road.Z+BestXZ.Y);
- // in view (S47Facing), nothing solid between (the stones have no collision), and lit: by day, or in the lamp's beam
+ // the stone's top, a little above it (review: a lit stone is not blocked by the ground it sits on)
+ const FVector At(Road.X+BestXZ.X,Y+.12+.15,Road.Z+BestXZ.Y);
+ // in view (S47Facing), nothing solid between (the stones themselves left out), and lit: by day, or in the lamp's own beam
  const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
  bool bSeen=S47Facing(Cam,At,SignSeeM+1.,38.);
  if(bSeen)if(UWorld* W=M->Web->GetWorld())
  {
   FCollisionQueryParams Q(TEXT("S47PlaceMemorySight"),true);Q.AddIgnoredActor(M->Player.Get());
-  const FVector End=At+(Cam.Pos-At).GetSafeNormal()*.35;FHitResult Hit;
-  bSeen=!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(End),ECC_Visibility,Q);
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:Stones)if(const UStaticMeshComponent* X=C.Get())Q.AddIgnoredComponent(X);
+  FHitResult Hit;
+  bSeen=!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(At),ECC_Visibility,Q);
  }
  const double Hr=FMath::Fmod(F.Clock(),86400.)/3600.;
  const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
  const FVector To=At-Cam.Pos;
- const bool bBeam=Lamp&&Lamp->bOn&&!Lamp->Dead()&&FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)))<=22.;
+ float BeamCd=0,BeamM=0,BeamDeg=0;
+ if(Lamp)FS47Flashlight::BeamFor(FS47Flashlight::FlashlightOn(),Lamp->Grade,BeamCd,BeamM,BeamDeg);
+ const bool bBeam=Lamp&&Lamp->bOn&&!Lamp->Dead()&&(BeamM<=0.f||To.Size()<=double(BeamM))
+  &&FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)))<=double(FMath::Max(BeamDeg,8.f));
  const bool bLit=bSeen&&(bBeam||(Hr>=6.2&&Hr<19.6));
  const bool bUnlit=bSeen&&!bLit;
  if(!SignSays(true,StonesSign,Best,bLit,bUnlit))return;

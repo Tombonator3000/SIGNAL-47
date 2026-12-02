@@ -367,8 +367,8 @@ public:
  // here while the player is near), a thought when they come close and a line in the place's panel (MemoryLine). Pure words.
  static FString MemoryLine(uint8 Sign);
  static FString MemoryThought(uint8 Sign);
- // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the sign is said only when seen: within SignSeeM, in view, lit (the lamp's beam, day,
- // the truck's lights) and nothing solid between (FS47Happenings::SeenLit); the hid ring (SignHid) needs no lamp. Pure: SignSays.
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the sign is said only when seen: within SignSeeM, in view, lit (the lamp's beam by its own
+ // cone and reach, or daylight) and nothing solid between (a trace to the stone's top); the hid ring (SignHid) needs no lamp. Pure: SignSays.
  static constexpr double SignSeeM=8.;
  static bool SignSays(bool bGrow,uint8 Sign,double NearestM,bool bSeenLit,bool bSeenUnlit);
  // The line's stones: from the sign's start toward SARO's bearing, Count of them Step apart (road-local). Pure.

@@ -307,6 +307,7 @@ bool FS47Tape::ToggleRecord()
 		return true;
 	}
 	if (!IsValid(M->Audio)) return false;
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): recording stops an echo, its needle is the recorder's own
 	bRec = true; RecT = 0; SenseTry = 0; BestSense = 0; BestSource.Empty(); BestKind.Empty(); MeterLevel = 0; MeterKick = 0;
 	Rec = FTake();
 	Rec.N = Next; Rec.Day = M->Freeform->Day(); Rec.Clock = M->Freeform->Clock(); Rec.Where = PlaceTitle();
@@ -376,6 +377,7 @@ bool FS47Tape::PlayTake(int32 Index)
 {
 	if (!Kept.IsValidIndex(Index) || bCarried || !M || !IsValid(M->Audio)) return false;
 	StopPlay();
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): the desk's playback stops an echo on the monitor
 	PlayIndex = Index; PlayNext = 0; PlayT = -.6; bOddPlayed = false;
 	const FVector At = Desk();
 	M->Audio->Play(TEXT("click"), .5f, At);
@@ -406,7 +408,7 @@ float FS47Tape::EchoKickAt(const FTake& Tk)
 
 bool FS47Tape::PlayEcho()
 {
-	if (Kept.IsEmpty() || Echoing() || Playing() || !M || !IsValid(M->Audio)) return false;
+	if (Kept.IsEmpty() || Echoing() || Playing() || bRec || !M || !IsValid(M->Audio)) return false; // (review: never while recording)
 	const FTake& Tk = Kept.Last();
 	if (Tk.Seconds < 2) return false;
 	EchoIndex = Kept.Num() - 1; EchoKick = EchoKickAt(Tk);
@@ -422,7 +424,7 @@ float FS47Tape::EchoLevel() const { return Echoing() ? FMath::Clamp(EchoNeedle, 
 void FS47Tape::StepEcho(double Dt)
 {
 	if (!Echoing()) return;
-	if (!Kept.IsValidIndex(EchoIndex) || !M || !IsValid(M->Audio)) { EchoIndex = INDEX_NONE; return; }
+	if (!Kept.IsValidIndex(EchoIndex) || !M || !IsValid(M->Audio) || bRec || Playing()) { EchoIndex = INDEX_NONE; EchoNeedle = 0; return; }
 	const FTake& Tk = Kept[EchoIndex];
 	EchoT += Dt;
 	// its own sounds, through the monitor's small speaker: thin, low, unplaced
@@ -439,7 +441,7 @@ void FS47Tape::StepEcho(double Dt)
 		if (!Tk.Odd.IsEmpty()) { FS47Sound O; O.Gain = Tk.OddGain * .4f; O.Rate = .85f; O.Lp = 900; O.Dur = 4.f; M->Audio->Sfx(Tk.Odd, O); }
 		S47Rumble::Pulse(M, .35f, .2f, S47Rumble::Tick);
 	}
-	// the recorder's own needle and counter, as it was out there
+	// the recorder's own needle and counter, as it was out there (never over a recording's own: the echo stops when one starts)
 	S47FieldInstruments::FTape View; View.Seconds = float(EchoT); View.Take = Tk.N; View.bCaught = bEchoKicked && !Tk.Odd.IsEmpty();
 	View.Level = FMath::Clamp(EchoNeedle, 0.f, 1.f); View.Kick = bEchoKicked ? FMath::Max(0.f, 1.f - float(EchoT - EchoKick) * .8f) : 0.f;
 	S47FieldInstruments::Tape(View);
