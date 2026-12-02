@@ -492,7 +492,10 @@ void FS47Taken::Apply()
  // Once in week three the gap is exactly 47 minutes, last sure clock to the waking (what has gone by since it began counted in).
  // (the ledger's QuietGap variant 1)
  const double Already=FMath::Max(0.,M->Freeform->Clock()-SafeClock);
- const bool bExact=bQuiet&&!bOwnTerms&&M->Freeform->Aftermath&&FS47Aftermath::Exact47Due(true,Night,M->Freeform->Aftermath->Exact47Done())&&Already<46*60.;
+ // DREAD-QUIET-20261202 (s47.dread.Rhythm): the 47 comes after a dead-quiet night (no signature beat the night before), unless week three
+ // is nearly out (from night 20 it takes the first taking it can)
+ const bool bExact=bQuiet&&!bOwnTerms&&M->Freeform->Aftermath&&FS47Aftermath::Exact47Due(true,Night,M->Freeform->Aftermath->Exact47Done())&&Already<46*60.
+  &&(S47Dread30::CalmEve(Night)||Night>=20);
  if(bExact)Minutes=(47*60.-Already)/60.;
  Seconds=Minutes*60;
  // Once, and whole: the clock, the place and the note together, before anything can be saved in between.

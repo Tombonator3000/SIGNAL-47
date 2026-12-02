@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47Audio.h"
 #include "S47Seen.h"
+#include "S47SoundTakes.h"
 
 // web/src/story/nightEvents.ts. More that can happen in the night, anywhere (Tom, 18 October: "we
 // need more events and things that can happen in the game; more alive, more frightening"). The
@@ -114,6 +115,13 @@ private:
 	double Still = 0;
 	TArray<double> StepsLeft;
 	FVector StepAt = FVector::ZeroVector;
+	/** SOUND-CONTENT-20261202 (s47.audio.EchoSteps): the player's own last step, which the steps behind copy (unset: the old steps). */
+	TOptional<S47SoundTakes::FHeardStep> Echo;
+public:
+	/** The take the steps behind copy this time (empty: a step of the ground, as before), for the tests. */
+	FString EchoTake() const { return Echo ? Echo->Name : FString(); }
+	TArray<double> StepTimes() const { return StepsLeft; }
+private:
 	struct FPending { FString Id; double T = 0; TFunction<bool()> Check; TOptional<bool> Heard; TOptional<int32> ArchiveId; };
 	TOptional<FPending> Pending;
 	double RadioNear = 1e9;

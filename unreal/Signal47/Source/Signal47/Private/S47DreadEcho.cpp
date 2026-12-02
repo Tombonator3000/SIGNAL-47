@@ -132,9 +132,9 @@ bool S47DreadEcho::Keeps(const FString& Name, const FString& Dest, bool bLoop, b
 	if (bPlaced) return FMath::IsFinite(DistM) && DistM >= 0 && DistM <= NearM;
 	return Dest.IsEmpty() || Dest == TEXT("sfx");
 }
-double S47DreadEcho::RingHour(int32 Seed, int32 Night, bool bPlant)
+double S47DreadEcho::RingHour(int32 Seed, int32 Night, bool bPlant, bool bQuiet)
 {
-	if (bPlant) return PlantHour;
+	if (bPlant) return bQuiet ? PlantHourQuiet : PlantHour;
 	// a whole minute from 01:00 to 04:29, never 03:10 itself (that one is the plant's)
 	int32 Minute = int32(S47DreadEchoLocal::Mix(uint32(Seed) ^ (uint32(Night) * 2246822519u)) % 210u);
 	if (Minute == 130) Minute = 131;
@@ -245,14 +245,17 @@ namespace S47DreadEchoLocal
 		if (Out) { const TSharedPtr<FS47GainNode> Gone = Out; Ctx->SetTimeout(Length + 4.5, [Gone] { Gone->Disconnect(); }); }
 		// what it costs: a real sign at the player while it plays (stress and the gear read it), and a noise that carries
 		const FVector At = Ear(M);
+		// DREAD-QUIET-20261202 (s47.dread.Quiet): a sign the player feels, not a real danger ("script:": the stress, the heartbeat and the
+		// truck pulse's gate leave it out), and the notebook's felt line says only what was heard; the noise that carries stays real
+		const bool bQuiet = S47Dread30::Quiet();
 		if (M->Omen)
 		{
-			FS47OmenSource Src; Src.Id = TEXT("dread:echo"); Src.At = At; Src.Severity = .45; Src.Reach = 30;
+			FS47OmenSource Src; Src.Id = bQuiet ? TEXT("script:dread_echo") : TEXT("dread:echo"); Src.At = At; Src.Severity = .45; Src.Reach = 30;
 			M->Omen->Post(Src, Length + 3);
-			M->Omen->Felt(ES47OmenChannel::Radio, bLie ? TEXT("the set opened on nothing") : TEXT("the set played your own steps back"), true, At, false);
+			M->Omen->Felt(ES47OmenChannel::Radio, bLie ? TEXT("the set opened on nothing") : bQuiet ? TEXT("the set keyed open by itself") : TEXT("the set played your own steps back"), !bQuiet, At, false);
 		}
 		if (S47WalkieNoise::On()) S47Noise::Make(At, S47WalkieNoise::ReplyLoud, TEXT("the walkie playing back"), true);
-		S47Rumble::Pulse(M, .3f, .25f, S47Rumble::Tick);
+		if (!bQuiet) S47Rumble::Pulse(M, .3f, .25f, S47Rumble::Tick);
 		St.EchoBusy = Length + 2;
 		UE_LOG(LogTemp, Display, TEXT("S47: dread: walkie echo, variant %d (delay %.1f s: %.1f s of %d sounds after %.1f s open)%s%s"), Variant, Lead + Window, Window, Take.Num(), Lead, bTruck ? TEXT(" on the truck radio") : TEXT(""), bLie ? TEXT(", the lie: nothing on the set, a step behind") : TEXT(""));
 		return true;
@@ -291,7 +294,7 @@ namespace S47DreadEchoLocal
 		if (PlayEcho(M, St, bLie ? 0 : V, bLie, bTruck))
 		{
 			S47Dread30::Did(EchoBeat, V, bLie);
-			if (M->UI && !bLie) M->UI->Thought(TEXT("That was me. A while ago."), 4.5f, true);
+			if (M->UI && !bLie && !S47Dread30::Quiet()) M->UI->Thought(TEXT("That was me. A while ago."), 4.5f, true); // DREAD-QUIET: heard, not said
 			M->RequestAutosave();
 		}
 	}
@@ -385,7 +388,8 @@ namespace S47DreadEchoLocal
 	void Sign(US47Main* M, const FVector& At, double Seconds)
 	{
 		if (!M->Omen || Seconds <= 0) return;
-		FS47OmenSource Src; Src.Id = TEXT("dread:call"); Src.At = At.IsZero() ? Ear(M) : At; Src.Severity = .3; Src.Reach = 14;
+		// DREAD-QUIET-20261202: a voice on the phone is not a danger at SARO ("script:": no heartbeat, no stress, no truck pulse from it)
+		FS47OmenSource Src; Src.Id = S47Dread30::Quiet() ? TEXT("script:dread_call") : TEXT("dread:call"); Src.At = At.IsZero() ? Ear(M) : At; Src.Severity = .3; Src.Reach = 14;
 		M->Omen->Post(Src, Seconds + 2);
 	}
 
@@ -405,7 +409,8 @@ namespace S47DreadEchoLocal
 		{
 			St.RingLeft -= Dt;
 			const bool bNear = M->Player && !St.PhoneAt.IsZero() && FVector::Distance(M->Player->Pos, St.PhoneAt) <= Earshot();
-			if (bNear && !St.bRingToasted && M->UI) { St.bRingToasted = true; M->UI->Toast(TEXT("The control room phone is ringing."), 4); }
+			// DREAD-QUIET-20261202: the ring is heard; nothing says it
+			if (bNear && !St.bRingToasted && M->UI) { St.bRingToasted = true; if (!S47Dread30::Quiet()) M->UI->Toast(TEXT("The control room phone is ringing."), 4); }
 			if (St.RingLeft <= 0) { StopRing(M, St, .1f); UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call rang out unanswered")); }
 			return;
 		}
@@ -413,7 +418,7 @@ namespace S47DreadEchoLocal
 		St.CallLook = 1;
 		const double Hour = FS47Happenings::NightHour(F.Clock());
 		const bool bPlant = S47Dread30::Week(Night) == 2 && S47Dread30::Live().DoneInWeek(CallBeat, 2) == 0;
-		if (Hour < S47DreadEcho::RingHour(F.Seed(), Night, bPlant) || Hour >= S47DreadEcho::CallUntil) return;
+		if (Hour < S47DreadEcho::RingHour(F.Seed(), Night, bPlant, S47Dread30::Quiet()) || Hour >= S47DreadEcho::CallUntil) return;
 		if (bPhoneBusy || M->OneAtATime() || F.Held()) return;
 		const bool bAtSaro = M->World && M->World->Area == TEXT("saro") && !M->World->bDriving;
 		int32 V = -1; bool bLie = false;
@@ -443,7 +448,7 @@ namespace S47DreadEchoLocal
 			St.CallNight = Night;
 			S47Dread30::Did(CallBeat, V, true);
 			Sign(M, At, Len);
-			S47Rumble::Pulse(M, .3f, 1.f, S47Rumble::Heartbeat);
+			if (!S47Dread30::Quiet()) S47Rumble::Pulse(M, .3f, 1.f, S47Rumble::Heartbeat); // DREAD-QUIET: no heartbeat without a threat
 			UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call's lie: no ring, the handset in its cradle talks (%.1f s)"), Len);
 			M->RequestAutosave();
 			return;
@@ -501,13 +506,18 @@ bool S47DreadEcho::AnswerPhone(US47Main* M)
 		if (M->UI) M->UI->Toast(TEXT("An open line. Nobody. Then the click."), 4);
 		return true;
 	}
+	const bool bQuiet = S47Dread30::Quiet();
 	const FS47PhoneLine Line = A->PhoneLine();
-	const double T0 = A->Ctx->CurrentTime() + .35;
+	// DREAD-QUIET-20261202 (the critique's risk: "sounds like an audio bug"): unmistakably a call: the handset lifted (its click on the
+	// line), a long breath of the line's own hiss, and only then the take
+	const double Lead = bQuiet ? QuietLead : .35;
+	if (bQuiet && Line.Input.IsValid()) A->Sfx(TEXT("click"), FS47Sound{ .Gain = .35f, .When = .02f, .DestNode = Line.Input });
+	const double T0 = A->Ctx->CurrentTime() + Lead;
 	FString Caption;
 	double Len = 0;
 	if (St->CallVariant != S47Dread30::Opening) Len = PlayWrong(M, *St, St->CallVariant, Night, Line.Input, T0, Caption);
 	const double Open = Len > 0 ? Len + .8 : 2.2;
-	Hiss(A, Line.Input, T0 - .2, Open + .2, Len > 0 ? .03 : .05, &St->CallSrcs);
+	Hiss(A, Line.Input, T0 - (Lead - .15), Open + (Lead - .15), Len > 0 ? (bQuiet ? .045 : .03) : .05, &St->CallSrcs);
 	A->Sfx(TEXT("click"), FS47Sound{ .Gain = .3f, .When = float(Open + .4), .DestNode = Line.Input });
 	if (Line.Gain.IsValid()) { const TSharedPtr<FS47GainNode> Gone = Line.Gain; A->Ctx->SetTimeout(Open + 3, [Gone] { Gone->Disconnect(); }); }
 	St->CallOut = Line.Gain; St->CallEnd = A->Ctx->CurrentTime() + Open + 1; St->bCradle = false;
@@ -515,10 +525,11 @@ bool S47DreadEcho::AnswerPhone(US47Main* M)
 	if (Len > 0)
 	{
 		Sign(M, St->PhoneAt, Len);
-		S47Rumble::Pulse(M, .35f, 1.2f, S47Rumble::Heartbeat);
-		if (M->UI) M->UI->Toast(FString::Printf(TEXT("\"%s\""), *Caption), float(FMath::Clamp(Len + 1, 3., 12.)));
+		// DREAD-QUIET-20261202: heard on the line, never written out under it, and no heartbeat (nothing here is a threat)
+		if (!bQuiet) S47Rumble::Pulse(M, .35f, 1.2f, S47Rumble::Heartbeat);
+		if (M->UI && !bQuiet) M->UI->Toast(FString::Printf(TEXT("\"%s\""), *Caption), float(FMath::Clamp(Len + 1, 3., 12.)));
 	}
-	else if (M->UI) M->UI->Toast(TEXT("An open line. Nobody. Then the click."), 4);
+	else if (M->UI && !bQuiet) M->UI->Toast(TEXT("An open line. Nobody. Then the click."), 4);
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: the wrong call picked up, variant %d, %.1f s of voice on a line the sheet says was 00:00"), St->CallVariant, Len);
 	return true;
 }
@@ -571,6 +582,9 @@ bool S47DreadEcho::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bWindow && bNever310 && FMath::IsNearlyEqual(RingHour(5, 9, true), 27. + 10. / 60.) && RingHour(5, 9, false) == RingHour(5, 9, false),
 			TEXT("the call rings between 01:00 and 04:30 on a minute the seed keeps; the plant at 03:10 and no other"));
+		// DREAD-QUIET-20261202: with s47.dread.Quiet the plant rings at 03:10:44, the minute and second of the predecessors' log
+		Check(FMath::IsNearlyEqual(RingHour(5, 9, true, true), 27. + 10. / 60. + 44. / 3600., 1e-9) && RingHour(5, 9, false, true) == RingHour(5, 9, false, false) && QuietLead >= .8,
+			TEXT("DREAD-QUIET: the plant rings at 03:10:44; picked up, the handset's click and the line's hiss come before the take"));
 	}
 	{
 		const FWrong S = WrongPlay(Slow, 4, .3, 3.6), Mw = WrongPlay(MidWord, 4, .3, 3.6), Tw = WrongPlay(Twice, 4, .3, 3.6), Y = WrongPlay(Yesterday, 4, .3, 3.6);

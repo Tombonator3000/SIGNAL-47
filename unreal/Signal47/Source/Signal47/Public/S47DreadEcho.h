@@ -43,7 +43,10 @@ namespace S47DreadEcho
 	 *  music, a radio, a loop or a sound inside another graph. */
 	SIGNAL47_API bool Keeps(const FString& Name, const FString& Dest, bool bLoop, bool bInGraph, bool bPlaced, double DistM);
 	/** The night's ring, in FS47Happenings::NightHour terms (25 is 01:00): the plant at 03:10, else a minute from 01:00 to 04:30. */
-	SIGNAL47_API double RingHour(int32 Seed, int32 Night, bool bPlant);
+	SIGNAL47_API double RingHour(int32 Seed, int32 Night, bool bPlant, bool bQuiet = false);
+	// DREAD-QUIET-20261202 (s47.dread.Quiet): the plant at 03:10:44 (the predecessors' log has that second), and the line's hiss before
+	// a picked-up take: QuietLead seconds after the handset's click (the critique's risk: a wrong take must not sound like a bug)
+	constexpr double PlantHourQuiet = 27. + 10. / 60. + 44. / 3600., QuietLead = 1.1;
 	/** How a take is played wrong: rate, where in it, and a second start (seconds after the first; below 0: none). */
 	struct FWrong { float Rate = 1.f; double From = 0; double Second = -1; };
 	SIGNAL47_API FWrong WrongPlay(int32 Variant, double Duration, double SpeechStart, double SpeechEnd);

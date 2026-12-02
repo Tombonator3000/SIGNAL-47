@@ -149,13 +149,30 @@ FString FalseNote(double At)
 {
  return FString::Printf(TEXT("%s. The crickets came back after it was over, the same few seconds of chirping three times over, exactly the same, and then they stopped again."),*ClockText(At));
 }
+// DREAD-QUIET-20261202 (s47.dread.Quiet): the notebook's lines in the station's dry voice: what the record says, nothing of what it means
+FString LogonNoteDry(double At,double Miles){return FString::Printf(TEXT("OPS console log, %s: OPERATOR LOGON, CONSOLE 1. I was on the road. Odometer since I left: %.1f miles."),*ClockText(At),Miles);}
+FString TakeNoteDry(double Freq,double Gain,double Band,double From,double To,double Miles){return FString::Printf(TEXT("Reel deck: a take %s to %s at %s. I did not start it. Odometer for the same time: %.1f miles."),*ClockText(From),*ClockText(To),*Dials(Freq,Gain,Band),Miles);}
+FString FigureNoteDry(double At){return FString::Printf(TEXT("%s, from the yard: the control-room window lit. Inside afterwards, one console chair turned to the room."),*ClockText(At));}
+FString LightsNoteDry(double At){return FString::Printf(TEXT("%s. The lights out at SARO, about ten seconds. Bare prints in the dust under the console desk."),*ClockText(At));}
+FString FalseNoteDry(double At){return FString::Printf(TEXT("%s. Crickets after it was over. Then none."),*ClockText(At));}
+FString LogLineDry(int32 Kind,double At)
+{
+ switch(Kind)
+ {
+ case 0:return FString::Printf(TEXT("%s  OPS  OPERATOR LOGON  CONSOLE 1"),*ClockText(At));
+ case 1:return FString::Printf(TEXT("%s  REEL DECK  PLAYBACK"),*ClockText(At));
+ case 3:return FString::Printf(TEXT("%s  POWER  INTERRUPTED  10 S"),*ClockText(At));
+ default:return FString();
+ }
+}
 
 TArray<FString> AllWords()
 {
  const double A=26*3600.+12*60.,B=A+300.;
  return {LogonLine(),LogonSlip(A),LogonNote(A,12.4),TakeSlip(1419.62,27,82,A,B),TakeNote(1419.62,27,82,A,B,9.1),FigureNote(A),LightsNote(A),FalseNote(A),
   TEXT("01:37. I was out on the road then."),TEXT("My dials. That's this room. That's my chair."),TEXT("Someone's sitting in my chair."),
-  TEXT("Everything off but the one over me. Ten seconds."),TEXT("The same three seconds. Three times. Then nothing.")};
+  TEXT("Everything off but the one over me. Ten seconds."),TEXT("The same three seconds. Three times. Then nothing."),
+  LogonNoteDry(A,12.4),TakeNoteDry(1419.62,27,82,A,B,9.1),FigureNoteDry(A),LightsNoteDry(A),FalseNoteDry(A),LogLineDry(0,A),LogLineDry(1,A),LogLineDry(3,A)};
 }
 
 bool SelfTest(TArray<FString>& Lines)
@@ -241,6 +258,18 @@ bool SelfTest(TArray<FString>& Lines)
   FString Bad;
   for(const FString& W:AllWords()){const FString L=W.ToLower();for(const TCHAR* B:Banned)if(L.Contains(B))Bad+=FString::Printf(TEXT(" [%s in \"%s\"]"),B,*W);}
   Check(Bad.IsEmpty(),FString::Printf(TEXT("no banned word in what it writes%s"),*Bad));
+ }
+ // DREAD-QUIET-20261202: the dry lines say what the record says, never what it means (no one, no someone, no breathing, no chair of mine)
+ {
+  const double A=26*3600.+12*60.,B=A+300.;
+  bool bDry=true;
+  for(const FString& W:{LogonNoteDry(A,12.4),TakeNoteDry(1419.62,27,82,A,B,9.1),FigureNoteDry(A),LightsNoteDry(A),FalseNoteDry(A)})
+  {
+   const FString L=W.ToLower();
+   bDry&=L.Contains(TEXT("02:12"))&&L.Len()<=140;
+   for(const TCHAR* Word:{TEXT("someone"),TEXT("somebody"),TEXT("nobody"),TEXT("breath"),TEXT("three times"),TEXT("my chair"),TEXT("toward")})bDry&=!L.Contains(Word);
+  }
+  Check(bDry&&LogLineDry(0,A).Contains(TEXT("OPERATOR LOGON"))&&LogLineDry(2,A).IsEmpty()&&QuietTakeFrom==22.,TEXT("DREAD-QUIET: the notebook's lines are dry (the minute, the record, no meaning); the take plays from 22:00 only; the window leaves no sheet line"));
  }
  return OK;
 }
@@ -355,13 +384,16 @@ FVector FS47NightOperator::DeckAt() const
  return B.IsValid?B.GetCenter():FVector::ZeroVector;
 }
 
-void FS47NightOperator::Noticed(const TCHAR* Key,const FString& Note,const FString& Thought)
+void FS47NightOperator::Noticed(const TCHAR* Key,const FString& Note,const FString& Thought,const FString& DryNote,const FString& SheetLine)
 {
  FS47FreeformSession* F=M->Freeform.Get();
- if(!F->HasFinding(Key))F->RecordEvidence(Key,Note);
- if(F->NightLog)F->NightLog->Note(Note);
+ // DREAD-QUIET-20261202 (s47.dread.Quiet): nothing said now: the notebook gets the dry line (no find sound: S47Dread30::QuietTrace),
+ // the night sheet only the machine's own line (none for what only the eye saw), no thought
+ const bool bQuiet=S47Dread30::Quiet();
+ if(!F->HasFinding(Key))F->RecordEvidence(Key,bQuiet&&!DryNote.IsEmpty()?DryNote:Note);
+ if(F->NightLog){if(!bQuiet)F->NightLog->Note(Note);else if(!SheetLine.IsEmpty())F->NightLog->Note(SheetLine);}
  FS47Happenings::TellOther(M,TEXT("moved"),FString(Key));
- if(!Thought.IsEmpty())S47Thoughts::ThinkLine(M,Thought,TEXT("dread"));
+ if(!Thought.IsEmpty()&&!bQuiet)S47Thoughts::ThinkLine(M,Thought,TEXT("dread"));
  M->RequestAutosave();
 }
 
@@ -471,9 +503,14 @@ void FS47NightOperator::StepLogonRead(double Dt,bool bAtScreen)
   const FVector Telex=M->Story?M->Story->TelexAt():FVector::ZeroVector;
   M->Audio->Play(TEXT("printer"),.5f,Telex.IsNearlyZero()?FVector::ZeroVector:S47Three::ToUE(Telex),1.f);
  }
- if(M->UI)M->UI->Toast(S47NightOperator::LogonSlip(LogonPend),7.f);
- S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
- Noticed(TEXT("dread_logon"),S47NightOperator::LogonNote(LogonPend,LogonMiles),FString::Printf(TEXT("%s. I was out on the road then."),*S47NightOperator::ClockText(LogonPend)));
+ // DREAD-QUIET-20261202: the teleprinter's chatter is the one cue; the line is on the console log for whoever reads it
+ if(!S47Dread30::Quiet())
+ {
+  if(M->UI)M->UI->Toast(S47NightOperator::LogonSlip(LogonPend),7.f);
+  S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
+ }
+ Noticed(TEXT("dread_logon"),S47NightOperator::LogonNote(LogonPend,LogonMiles),FString::Printf(TEXT("%s. I was out on the road then."),*S47NightOperator::ClockText(LogonPend)),
+  S47NightOperator::LogonNoteDry(LogonPend,LogonMiles),S47NightOperator::LogLineDry(0,LogonPend));
  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the logon line of %s read at the screen"),*S47NightOperator::ClockText(LogonPend));
  LogonPend=-1;
 }
@@ -490,6 +527,8 @@ void FS47NightOperator::StepTake(double Dt,bool bBusy)
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
   if(!ControlLit()&&!bLamp)return;
   if(FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(Deck.X,Deck.Z))>6.)return;
+  // DREAD-QUIET-20261202 (the critique's risk: the take broke the 22:00 gate): made while away from 19:00, it plays only from 22:00
+  if(S47Dread30::Quiet()){const double H=S47NightOperator::NightHour(M->Freeform->Clock());if(H<S47NightOperator::QuietTakeFrom||H>=30.)return;}
   // DREAD-WIRE-20261202: not asked again here: the take was the ledger's beat on the night it was made (StepAway)
   TakeCue=0;TakeT=0;
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the deck plays the take of %s by itself"),*S47NightOperator::ClockText(TakeFrom));
@@ -508,7 +547,7 @@ void FS47NightOperator::StepTake(double Dt,bool bBusy)
   case 0:if(A)A->Play(TEXT("click"),.55f,S47Three::ToUE(Deck),.8f);break;
   case 1:
    if(A){const FString Hum=A->Recorded(TEXT("hum"));if(!Hum.IsEmpty()){O.Gain=.3f;O.Lp=2400;O.Dur=float(Cues.Last().At-C.At);A->Sfx(Hum,O);}}
-   if(M->UI)M->UI->Toast(S47NightOperator::TakeSlip(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo),7.f);
+   if(M->UI&&!S47Dread30::Quiet())M->UI->Toast(S47NightOperator::TakeSlip(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo),7.f); // DREAD-QUIET: the deck is heard, not captioned
    break;
   case 2:
    if(A){O.Gain=TakeCue<=3?.55f:.32f;O.Rate=.5f;O.Lp=3000;A->Sfx(TEXT("doorCreak0"),O);}
@@ -516,11 +555,12 @@ void FS47NightOperator::StepTake(double Dt,bool bBusy)
    break;
   case 3:
    if(A){const FString Br=A->Recorded(TEXT("shedbreath"));if(!Br.IsEmpty()){O.Gain=.55f;O.Rate=.92f;O.Lp=3200;A->Sfx(Br,O);}}
-   S47Rumble::Pulse(M,.3f,.9f,S47Rumble::Heartbeat);
+   if(!S47Dread30::Quiet())S47Rumble::Pulse(M,.3f,.9f,S47Rumble::Heartbeat); // DREAD-QUIET: no heartbeat without a threat
    break;
   default:
    if(A)A->Play(TEXT("click"),.6f,S47Three::ToUE(Deck),.65f);
-   Noticed(TEXT("dread_take"),S47NightOperator::TakeNote(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo,TakeMiles),TEXT("My dials. That's this room. That's my chair."));
+   Noticed(TEXT("dread_take"),S47NightOperator::TakeNote(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo,TakeMiles),TEXT("My dials. That's this room. That's my chair."),
+    S47NightOperator::TakeNoteDry(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo,TakeMiles),S47NightOperator::LogLineDry(1,M->Freeform->Clock()));
    TakeFrom=TakeTo=-1;TakeCue=-1;
    return;
   }
@@ -623,8 +663,9 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
   const bool bFigureDev=DevWant==52;
   bFigureSeen=true;FigureDone=N;DevWant=0;
   if(S47Dread30::On()&&!bFigureDev)S47Dread30::Record(N,FName(TEXT("NightOperator")),2);
-  S47Rumble::Pulse(M,.45f,1.f,S47Rumble::Heartbeat);
-  Noticed(TEXT("dread_figure"),S47NightOperator::FigureNote(Clock),TEXT("Someone's sitting in my chair."));
+  // DREAD-QUIET-20261202: one small tick on the pad, never a heartbeat; nothing said, no sheet line (only the eye saw it)
+  if(S47Dread30::Quiet())S47Rumble::Pulse(M,.18f,.12f,S47Rumble::Tick);else S47Rumble::Pulse(M,.45f,1.f,S47Rumble::Heartbeat);
+  Noticed(TEXT("dread_figure"),S47NightOperator::FigureNote(Clock),TEXT("Someone's sitting in my chair."),S47NightOperator::FigureNoteDry(Clock),FString());
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the seated one seen from %.0f m"),Dist);
  }
  // gone only while looked away from, or as the player comes close (or the light or the yard is left)
@@ -662,6 +703,7 @@ void FS47NightOperator::StepLights(double Dt,bool bAtScreen,bool bBusy)
   const int32 N=FS47FreeformSession::NightOf(F->Clock());
   const bool bDev=DevWant==6&&ScreenFor>=3.;
   if(!bDev&&!S47NightOperator::LightsMay(S47NightOperator::LightsOn(),N,HeldVisitNight,LightsDone,ScreenFor))return;
+  if(!bDev&&S47Dread30::BigNights()&&N>=S47Dread30::FinaleFrom)return; // DREAD-QUIET-20261202: the finale's nights keep their lights for the finale
   if(bBusy||!InControlRoom()||!ControlLit()||!Calm()||M->Web->TubeCount()<=0)return;
   if(!(M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1)&&!bDev)return;
   // DREAD-WIRE-20261202: its own gates AND the night's ledger; spent only when the lights have come back whole (EndLights), so a
@@ -769,7 +811,7 @@ void FS47NightOperator::EndLights(bool bComplete)
  }
  if(S47Dread30::On()&&!GS47NightOpLightsDev)S47Dread30::Record(LightsDone,FName(TEXT("LightsFail")),0);
  S47Rumble::Pulse(M,.35f,.4f,S47Rumble::Thump);
- Noticed(TEXT("dread_lights"),S47NightOperator::LightsNote(F->Clock()),TEXT("Everything off but the one over me. Ten seconds."));
+ Noticed(TEXT("dread_lights"),S47NightOperator::LightsNote(F->Clock()),TEXT("Everything off but the one over me. Ten seconds."),S47NightOperator::LightsNoteDry(F->Clock()),S47NightOperator::LogLineDry(3,F->Clock()));
 }
 
 // ---------------------------------------------------------------- 10: false relief
@@ -803,11 +845,17 @@ void FS47NightOperator::StepFalse(double Dt)
  if(FalseLeft>0)
  {
   if(FalseLeft==S47NightOperator::FalseRepeats&&A&&A->Night)A->Night->Hush(S47NightOperator::FalseLen*S47NightOperator::FalseRepeats+45.,.03,.15,6.); // only these: the bed held down under them and after
-  if(A){FS47Sound O;O.Gain=bFalseIn?.4f:.65f;O.From=float(FalseFrom);O.Dur=float(S47NightOperator::FalseLen);if(bFalseIn)O.Lp=1500;A->Sfx(TEXT("crickets"),O);}
-  --FalseLeft;FalseT=-S47NightOperator::FalseLen; // back to back: the seam is heard each time
-  if(FalseLeft==0)FalseT=-S47NightOperator::FalseLen-1.2;
+  // DREAD-QUIET-20261202 (s47.dread.Quiet): the sign is in the sound, not a thought: the last time round it stops dead in the middle
+  // of a chirp (FalseCutAt of the stretch), and everything is pulled out with it for a breath (US47Audio::Vacuum)
+  const bool bQuiet=S47Dread30::Quiet();
+  const double Len=bQuiet&&FalseLeft==1?S47NightOperator::FalseLen*S47NightOperator::FalseCutAt:S47NightOperator::FalseLen;
+  if(A){FS47Sound O;O.Gain=bFalseIn?.4f:.65f;O.From=float(FalseFrom);O.Dur=float(Len);if(bFalseIn)O.Lp=1500;A->Sfx(TEXT("crickets"),O);}
+  --FalseLeft;FalseT=-Len; // back to back: the seam is heard each time
+  if(FalseLeft==0&&!bQuiet)FalseT=-S47NightOperator::FalseLen-1.2;
   return;
  }
  FalseLeft=-1;
- Noticed(*FString::Printf(TEXT("dread_false_w%d"),FMath::Min(S47NightOperator::WeekOf(FS47FreeformSession::NightOf(M->Freeform->Clock())),4)),S47NightOperator::FalseNote(M->Freeform->Clock()),TEXT("The same three seconds. Three times. Then nothing."));
+ if(S47Dread30::Quiet()&&A)A->Vacuum(3.5f);
+ Noticed(*FString::Printf(TEXT("dread_false_w%d"),FMath::Min(S47NightOperator::WeekOf(FS47FreeformSession::NightOf(M->Freeform->Clock())),4)),S47NightOperator::FalseNote(M->Freeform->Clock()),TEXT("The same three seconds. Three times. Then nothing."),
+  S47NightOperator::FalseNoteDry(M->Freeform->Clock()),FString());
 }

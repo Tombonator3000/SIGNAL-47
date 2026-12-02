@@ -3,6 +3,7 @@
 
 #include "S47Docs.h"
 #include "S47WebAudio.h"
+#include "UObject/Package.h"
 
 namespace
 {
@@ -144,17 +145,39 @@ bool FS47NightEvents::Start(const FString& Id, const FS47NightIn& S)
 		StepAt.Y = Cam.Pos.Y - 1.5;
 		const int32 N = FMath::FRand() < 0.5 ? 2 : 3;
 		StepsLeft.Reset();
-		for (int32 I = 0; I < N; ++I) StepsLeft.Add(0.35 + I * Rnd(0.55, 0.7));
+		Echo.Reset();
+		// SOUND-CONTENT-20261202 (s47.audio.EchoSteps): they copy the player's: the take and the rate of the last step, at the player's
+		// own pace, every interval a few hundredths off (S47SoundTakes::EchoTimes). Without a step of theirs to copy: as before.
+		const TArray<S47SoundTakes::FHeardStep>& Mine = S47SoundTakes::Heard();
+		const double Now = A && A->Ctx.IsValid() ? A->Ctx->CurrentTime() : -1;
+		if (S47SoundTakes::EchoStepsOn() && Mine.Num() >= 2 && Now >= 0 && Now - Mine.Last().T < 15)
+		{
+			TArray<double> Times;
+			for (const S47SoundTakes::FHeardStep& H : Mine) Times.Add(H.T);
+			StepsLeft = S47SoundTakes::EchoTimes(Times, N, uint32(FMath::Rand()));
+			Echo = Mine.Last();
+			if (Echo->Name.IsEmpty())
+			{
+				// a step US47Audio::Step picked: one of the same set of takes (the bought walk takes of that ground), at its level
+				const TArray<FString> Set = S47SoundTakes::Takes(A, TEXT("step"), Echo->Kind);
+				if (Set.Num()) { Echo->Name = Set[FMath::RandHelper(Set.Num())]; Echo->Rate = .95f + FMath::FRand() * .1f; }
+				else Echo.Reset(); // the made steps: the old steps behind, at the player's pace
+			}
+		}
+		else for (int32 I = 0; I < N; ++I) StepsLeft.Add(0.35 + I * Rnd(0.55, 0.7));
 		Pending = FPending{ Id, StepsLeft[N - 1] + 1.5 };
 	}
 	else if (Id == TEXT("knocks"))
 	{
+		// SOUND-CONTENT-20261202: the cab goes airless first (slice A's vacuum, s47.audio.PreScareVacuum; never twice within 20 s)
+		const float Lead = A ? S47SoundTakes::ScareVacuum(A, 1.5f) : 0.f;
 		for (const float W : { 0.f, 0.95f, 1.9f })
 		{
-			FS47Sound O; O.Gain = 1.1f; O.Rate = 0.62f; O.Lp = 900; O.When = W;
+			FS47Sound O; O.Gain = 1.1f; O.Rate = 0.62f; O.Lp = 900; O.When = W + Lead;
 			if (A) A->Sfx(TEXT("thudSoft"), O);
 		}
-		Pending = FPending{ Id, 3.5 };
+		// RUMBLE: Thump .5 .2 (each knock, at Lead + 0 / .95 / 1.9 s)
+		Pending = FPending{ Id, 3.5 + Lead };
 	}
 	else if (Id == TEXT("radio"))
 	{
@@ -214,10 +237,19 @@ void FS47NightEvents::StepsBehind(double Dt, const FS47NightIn& S)
 	while (StepsLeft.Num() && StepsLeft[0] <= 0)
 	{
 		StepsLeft.RemoveAt(0);
+		US47Audio* A = D.Audio.Get();
+		if (Echo && A && A->Buf.Contains(Echo->Name))
+		{
+			// the player's own step, from behind: the same take, a breath slower, a little duller for the distance
+			FS47Sound O; O.Gain = Echo->Gain * 1.25f; O.Rate = Echo->Rate * (0.975f + FMath::FRand() * 0.02f); O.At = StepAt;
+			O.Lp = Echo->Lp > 0 ? FMath::Min(Echo->Lp, 3600.f) : 3600.f;
+			A->Sfx(Echo->Name, O);
+			continue;
+		}
 		if (!D.Step) continue;
 		const US47Audio::FStepPick St = D.Step();
 		FS47Sound O; O.Gain = St.Gain * 1.2f; O.Rate = 0.86f + FMath::FRand() * 0.06f; O.At = StepAt; O.Lp = 3200;
-		if (US47Audio* A = D.Audio.Get()) A->Sfx(St.Name, O);
+		if (A) A->Sfx(St.Name, O);
 	}
 }
 
@@ -242,7 +274,7 @@ void FS47NightEvents::Finish(const FString& Id, const FS47NightIn& S)
 
 void FS47NightEvents::Reset()
 {
-	Wait = Rnd(90, 160); Pending.Reset(); StepsLeft.Reset(); Walked = 0; Still = 0; bDoorSeen = false; RadioNear = 1e9;
+	Wait = Rnd(90, 160); Pending.Reset(); StepsLeft.Reset(); Echo.Reset(); Walked = 0; Still = 0; bDoorSeen = false; RadioNear = 1e9;
 }
 
 // ---------- self test ----------
@@ -299,5 +331,39 @@ bool FS47NightEvents::SelfTest(TArray<FString>& Lines)
 	for (int32 I = 0; I < 400; ++I) E.Update(1, S);
 	Check(!E.Busy(), TEXT("nothing when the curve says no"));
 	Check(S47Bulletin().Num() == 6 && S47Bulletin()[1].Text == TEXT("Roswell, New Mexico. Tuesday, July eighth, nineteen forty-seven."), TEXT("the bulletin's lines"));
+	{
+		// SOUND-CONTENT-20261202 (s47.audio.EchoSteps): three steps of the player's at .6 s, then the steps behind: the same take, the
+		// player's pace with every interval 12-45 ms off. Stand-in takes, an offline clock; the player's remembered steps are put back.
+		constexpr int32 Rate = 48000;
+		auto* A = NewObject<US47Audio>(GetTransientPackage()); A->AddToRoot();
+		A->Ctx = FS47AudioContext::Make(Rate); A->bReady = true;
+		A->Master = A->Ctx->CreateGain(); A->Master->Connect(A->Ctx->Destination);
+		A->SfxBus = A->Ctx->CreateGain(); A->SfxBus->Connect(A->Master);
+		for (const TCHAR* Id : { TEXT("lic:step_dirt_0"), TEXT("lic:step_dirt_1"), TEXT("lic:step_dirt_2") })
+		{
+			auto B = MakeShared<FS47AudioBuffer>(1, Rate / 10, float(Rate));
+			for (int32 I = 0; I < B->Length(); ++I) B->GetChannelData(0)[I] = .1f * FMath::Sin(I * .2f);
+			A->Buf.Add(Id, B);
+		}
+		S47SoundTakes::ForgetSteps();
+		TArray<float> Chunk; Chunk.SetNumZeroed(Rate / 10 * 2);
+		for (int32 K = 0; K < 3; ++K)
+		{
+			S47SoundTakes::PlayerStepWith(A, TEXT("dirt"), false, 0.);
+			for (int32 I = 0; I < 6; ++I) { A->Ctx->Render(Chunk.GetData(), Rate / 10, 2); A->Ctx->Tick(.1); }
+		}
+		FS47NightDeps Dx; Dx.Audio = A; Dx.Seen = &Seen; Dx.Step = Deps.Step;
+		FS47NightEvents Ex(Dx);
+		FS47NightIn Sx = S; Sx.May.Reset(); Sx.MayLong.Reset(); Sx.Foot = FS47NightIn::FFoot{ FVector(5, -0.6, -8), true, false };
+		const bool bStarted = Ex.Now(TEXT("steps"), Sx);
+		const TArray<double> T = Ex.StepTimes();
+		bool bPace = T.Num() >= 2;
+		for (int32 I = 1; I < T.Num(); ++I) { const double Err = FMath::Abs(T[I] - T[I - 1] - .6); bPace &= Err >= S47SoundTakes::EchoErrMin - .003 && Err <= S47SoundTakes::EchoErrMax + .003; }
+		if (S47SoundTakes::EchoStepsOn())
+			Check(bStarted && bPace && Ex.EchoTake().StartsWith(TEXT("lic:step_dirt_")), TEXT("ECHO STEPS: the steps behind are the player's own takes of that ground, at the player's pace a little off"));
+		else Check(bStarted && Ex.EchoTake().IsEmpty(), TEXT("ECHO STEPS off: the steps behind as before"));
+		S47SoundTakes::ForgetSteps();
+		A->Ctx->Close(); A->RemoveFromRoot();
+	}
 	return bOk;
 }

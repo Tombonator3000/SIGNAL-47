@@ -1,4 +1,5 @@
 #include "S47FarmSite.h"
+#include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47Hive.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Omen.h"
@@ -695,7 +696,7 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
    if(Do.bRoseKnowing&&!In.bPlannedSit&&FS47TallOne::SayOn())
    {
     if(M->Audio){M->Audio->Beep(34.f,1.6f,.26f,0,TEXT("sine"));M->Audio->Beep(51.f,.7f,.10f,.25f,TEXT("sine"));}
-    if(M->UI&&VisitBody->Rendered())M->UI->Thought(TallKnow.bHas?TEXT("It is getting up. It knows I am here."):TEXT("It heard that. It is getting up."),4.f);
+    if(M->UI&&VisitBody->Rendered())M->UI->Thought(S47SetsQuiet::Say(TallKnow.bHas?TEXT("It is getting up. It knows I am here."):TEXT("It heard that. It is getting up.")),4.f);
    }
   }
   if(Do.bFroze){UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one freezes in the lamp, %.0f m off"),TrueM);TallFrozeRecord();}
@@ -1159,7 +1160,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    {
     bTallSaidUnseen=true;
     UE_LOG(LogTemp,Display,TEXT("S47: site visit: the tall one sits on, %.0f m off: it has not noticed the player (rises nearer than %.0f m once it does)"),To,Rise);
-    if(FS47TallOne::SayOn()&&M->UI)M->UI->Thought(TEXT("It is still sitting there. I don't think it has seen me."),4.5f);
+    if(FS47TallOne::SayOn()&&M->UI)M->UI->Thought(S47SetsQuiet::Say(TEXT("It is still sitting there. I don't think it has seen me.")),4.5f);
    }
   }
   // A lamp reaches 25 m. Held on it for the first time it gets to freeze before their light comes on, not under it.
@@ -1385,7 +1386,7 @@ void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,cons
  if(Cue==ECue::None||!M)return;
  ChaseSaidAt=VisitAge;
  // (bThought false, ALIEN-OWNER-20261123: the Pale One's listen said its own line for this cue; the sound and the log are as always)
- const FString Line=bThought?FS47FieldChase::CueThought(Cue,VisitWho,By):FString();
+ const FString Line=bThought?S47SetsQuiet::Say(FS47FieldChase::CueThought(Cue,VisitWho,By)):FString(); // DREAD-SETS-20261202 (s47.horror.SetsQuiet): what it does, perceived, once a session
  // FELT-0212 (s47.farm.HuntFelt): the hunt's own cues go first in the queue (s47.ui.DangerPriority) and are felt in the hands and the view
  const bool bFelt=HuntFeltOn();
  if(bFelt&&!Line.IsEmpty()&&(Cue==ECue::Began||Cue==ECue::Found||Cue==ECue::Searching))S47Felt::DangerThought(M,Line,4.f);
@@ -1396,6 +1397,10 @@ void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,cons
   else if(Cue==ECue::Found){S47Rumble::Pulse(M,.7f,.5f,S47Rumble::Thump);S47Felt::Shake(M,.22);if(M->Stress)M->Stress->Startle(.55);}
   else if(Cue==ECue::Searching)S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
   else if(Cue==ECue::GaveUp||Cue==ECue::Passed)S47Rumble::Pulse(M,.15f,.6f,S47Rumble::Low);
+ }
+ if(Cue==ECue::GaveUp)
+ {
+  S47SetsQuiet::AllClear(M,At,false,false); // DREAD-SETS-20261202: the all-clear heard (its steps going off, the crickets back), not said
  }
  // HORROR-LADDER-20261202 (horror critique 12): the hunt let go of a player lying low and dark: where they hid is known here, for the
  // Hive's ledger (its "Hid" field, and the next night's memory sign round it)

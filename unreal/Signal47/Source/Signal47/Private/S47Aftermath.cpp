@@ -20,6 +20,7 @@
 #include "S47GameStyle.h"
 #include "S47Hive.h"
 #include "S47Dread30.h"
+#include "S47FarmSite.h"
 #include "S47TakenWake.h"
 #include "S47Tape.h"
 #include "S47Thoughts.h"
@@ -37,6 +38,8 @@ namespace
  TAutoConsoleVariable<int32> CVarS47QuietGap(TEXT("s47.dread.QuietGap"),1,TEXT("DREAD-HOLE-20261202: from the second taking on the waking says only where you come to; the gap is written (and paid as a field record) only when two clocks are set side by side: the OPS clock at log-on, the gap's cassette played back, a frame dated inside it developed. Once in week 3 a gap is exactly 47 minutes. 0 = the clock and the note at every waking, as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47GapTape(TEXT("s47.dread.GapTape"),1,TEXT("DREAD-HOLE-20261202: a recorder running when you are taken keeps the hole: wind, the night stopping, a call, a held tone, slow breathing, footsteps where you stood still; from week 4, once the mind has learned you tape everything, nothing at all. Played back, a record. 0 = as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47AheadNote(TEXT("s47.dread.AheadNote"),1,TEXT("DREAD-HOLE-20261202: after the first taking, once a week from week 2, a line in your own notes dated tomorrow names a place and a minute of tonight's planned act; being there at that minute is a paid same-minute record. 0 = none."),ECVF_Default);
+ // DREAD-QUIET-20261202 (S47Aftermath.h)
+ TAutoConsoleVariable<int32> CVarS47NearGap(TEXT("s47.dread.NearGap"),1,TEXT("DREAD-QUIET-20261202 (horror critique 2, 7): from week 3, after 22:00, a hunt the player got away from may leave two to four minutes missing: the clock jumps, the OPS clock stands at the minute they got clear until logged on, and the gap is written only when measured as the quiet gap is. Drawn through s47.dread.Ledger, twice a game at most. 0 = none."),ECVF_Default);
  FString DreadHm(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),AftermathDay));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
  FString DreadCapital(FString S){S.TrimStartAndEndInline();if(!S.IsEmpty())S[0]=FChar::ToUpper(S[0]);return S;}
 }
@@ -44,6 +47,21 @@ namespace
 bool FS47Aftermath::QuietGapOn(){return CVarS47QuietGap.GetValueOnAnyThread()!=0;}
 bool FS47Aftermath::GapTapeOn(){return CVarS47GapTape.GetValueOnAnyThread()!=0;}
 bool FS47Aftermath::AheadNoteOn(){return CVarS47AheadNote.GetValueOnAnyThread()!=0;}
+bool FS47Aftermath::QuietFind(const FString& Id){return S47Dread30::QuietTrace(Id);}
+bool FS47Aftermath::NearGapOn(){return CVarS47NearGap.GetValueOnAnyThread()!=0;}
+bool FS47Aftermath::NearGapDue(bool bOn,int32 Night,double NightHour,int32 Had,bool bClockStuck)
+{
+ return bOn&&S47TakenWake::WeekOf(Night)>=3&&NightHour>=NearGapFromHour&&NightHour<30.&&Had<NearGapMost&&!bClockStuck;
+}
+double FS47Aftermath::NearGapMinutes(int32 Seed,int32 Night)
+{
+ const uint32 H=HashCombine(GetTypeHash(Seed),GetTypeHash(Night*7919+0x4e47));
+ return 2.+2.*double(H%1000u)/999.;
+}
+FString FS47Aftermath::NearLine(double Wake,double Shown)
+{
+ return FString::Printf(TEXT("The OPS clock stood at %s when I logged on: the minute I got clear out there. My watch said %s the next time I looked at it. %d minutes between them."),*DreadHm(Shown),*DreadHm(Wake),GapMinutes(Shown,Wake));
+}
 
 FString FS47Aftermath::NoteFor(int32 Kind,double SafeClock,float InRoll,const TArray<FString>& Have)
 {
@@ -98,9 +116,11 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
   if(!FMath::IsFinite(X.Safe)||!FMath::IsFinite(X.Wake)||X.Safe<0||X.Wake<=X.Safe)continue;
   X.Place=S47J::Str(*G,TEXT("place")).Left(80);X.Record=S47J::Str(*G,TEXT("record")).Left(64);
   X.TapeN=FMath::Max(0,S47J::Int(*G,TEXT("tape")));X.bErased=S47J::Bool(*G,TEXT("erased"));X.bMeasured=S47J::Bool(*G,TEXT("measured"));X.bTapeFiled=S47J::Bool(*G,TEXT("tapeFiled"));
+  X.bNear=S47J::Bool(*G,TEXT("near")); // DREAD-QUIET-20261202 (optional)
   GapList.Add(X);if(GapList.Num()>=MostGaps)break;
  }
  bExact47=S47J::Bool(Saved,TEXT("exact47"));
+ NearGaps=FMath::Clamp(S47J::Int(Saved,TEXT("nearGaps")),0,NearGapMost);bNearArmedWas=false; // DREAD-QUIET-20261202 (optional)
  Ahead=FAhead();AheadTry=0;AheadWeek=FMath::Max(0,S47J::Int(Saved,TEXT("aheadWeek")));
  if(const S47J::FObj A=S47J::Obj(Saved,TEXT("ahead")))
  {
@@ -138,11 +158,13 @@ S47J::FObj FS47Aftermath::Save() const
    if(G.bErased)S47J::Set(X,TEXT("erased"),true);
    if(G.bMeasured)S47J::Set(X,TEXT("measured"),true);
    if(G.bTapeFiled)S47J::Set(X,TEXT("tapeFiled"),true);
+   if(G.bNear)S47J::Set(X,TEXT("near"),true);
    A.Add(MakeShared<FJsonValueObject>(X));
   }
   O->SetArrayField(TEXT("gaps"),A);
  }
  if(bExact47)S47J::Set(O,TEXT("exact47"),true);
+ if(NearGaps>0)S47J::Set(O,TEXT("nearGaps"),NearGaps);
  if(AheadWeek>0)S47J::Set(O,TEXT("aheadWeek"),AheadWeek);
  if(Ahead.Night>0){const auto A=S47J::New();S47J::Set(A,TEXT("night"),Ahead.Night);S47J::Set(A,TEXT("act"),Ahead.Act);S47J::Set(A,TEXT("place"),Ahead.PlaceId);S47J::Set(A,TEXT("title"),Ahead.Title);S47J::Set(O,TEXT("ahead"),A);}
  {const auto L=Lift.Save();if(L->Values.Num()>0)S47J::Set(O,TEXT("lift"),L);}
@@ -184,7 +206,8 @@ void FS47Aftermath::Step(double Dt)
   if(bDone)
   {
    if(LogOn>=LogOnSeconds&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.4f});
-   if(LogOn>=LogOnSeconds)M->Freeform->LostTimeTrace(0);
+   // (a near gap is not a taking: THE LOST HOURS' clue is a taking's)
+   if(LogOn>=LogOnSeconds&&!GapList.ContainsByPredicate([this](const FGap& G){return G.bNear&&!G.bMeasured&&FMath::Abs(G.Safe-PcAt)<1.;}))M->Freeform->LostTimeTrace(0);
    if(LogOn>=LogOnSeconds)MeasureOps(PcAt); // DREAD-HOLE-20261202 (s47.dread.QuietGap): the OPS clock beside the watch
    PcAt=-1;PcUntil=LogOn=0;M->RequestAutosave();
    UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the workstation clock is right again"));
@@ -195,6 +218,7 @@ void FS47Aftermath::Step(double Dt)
  StepEcho(Clock);
  StepTape();       // DREAD-HOLE-20261202 (s47.dread.GapTape)
  StepAhead(Clock); // DREAD-HOLE-20261202 (s47.dread.AheadNote)
+ StepNearGap(Clock); // DREAD-QUIET-20261202 (s47.dread.NearGap)
  if(FS47TakenGlimpse* G=FS47TakenGlimpse::Of(M))G->StepChair(Dt); // DREAD-HOLE-20261202 (s47.dread.EmptyChair)
 }
 
@@ -348,7 +372,12 @@ void FS47Aftermath::KeepGap(const FGap& Gap)
  if(!FMath::IsFinite(Gap.Safe)||!FMath::IsFinite(Gap.Wake)||Gap.Wake<=Gap.Safe)return;
  if(Gap.bMeasured&&Gap.TapeN<=0)return; // nothing left to find in it
  GapList.Add(Gap);
- while(GapList.Num()>MostGaps)GapList.RemoveAt(0);
+ // REVIEW-QUIET-20261202 (4): over the most kept, a near gap goes first (the oldest of them), never a taking's while a near one is left
+ while(GapList.Num()>MostGaps)
+ {
+  const int32 Near=GapList.IndexOfByPredicate([](const FGap& X){return X.bNear;});
+  GapList.RemoveAt(Near!=INDEX_NONE?Near:0);
+ }
  UE_LOG(LogTemp,Display,TEXT("S47: dread: a gap kept, %s to %s (%d min), %s, cassette %d%s"),*DreadHm(Gap.Safe),*DreadHm(Gap.Wake),GapMinutes(Gap.Safe,Gap.Wake),Gap.bMeasured?TEXT("written"):TEXT("not measured"),Gap.TapeN,Gap.bErased?TEXT(" (erased)"):TEXT(""));
 }
 
@@ -362,10 +391,12 @@ bool FS47Aftermath::Measure(int32 Index,EMeasure How,double Shown)
  G.bMeasured=true;
  if(F->HasFinding(Key))return false;
  // DREAD-WIRE-20261202: the ledger had the quiet gap at the taking (S47Taken.cpp, Record); written only now, by what the player set side by side
- F->RecordEvidence(Key,MeasuredLine(How,G.Place,G.Safe,G.Wake,Shown));
+ F->RecordEvidence(Key,G.bNear?NearLine(G.Wake,Shown>0?Shown:G.Safe):MeasuredLine(How,G.Place,G.Safe,G.Wake,Shown));
  if(!G.Record.IsEmpty())F->AppendFinding(G.Record,FString::Printf(TEXT(" Measured since: %d minutes."),Min));
- const int32 Paid=F->RulesLive()?F->EarnSide(FS47FreeformSession::FieldRecordPay,TEXT("field record, missing time")):0;
- if(M->UI)
+ // DREAD-QUIET-20261202 (s47.dread.Quiet): horror never pays, and the clocks side by side say it themselves: no toast
+ const bool bQuiet=S47Dread30::Quiet();
+ const int32 Paid=!bQuiet&&F->RulesLive()?F->EarnSide(FS47FreeformSession::FieldRecordPay,TEXT("field record, missing time")):0;
+ if(M->UI&&!bQuiet)
  {
   FString Said=How==EMeasure::Tape?FString::Printf(TEXT("The counter says %d minutes."),Min):How==EMeasure::Camera?FString::Printf(TEXT("The back of the frame says %s. %d minutes."),*DreadHm(Shown),Min):FString::Printf(TEXT("%s on the screen. %d minutes between them."),*DreadHm(Shown>0?Shown:G.Safe),Min);
   const FString Pay=S47Feedback::RecordPayLine(Paid,true);
@@ -416,7 +447,7 @@ void FS47Aftermath::StepTape()
   if(!M->Freeform->HasFinding(Key))M->Freeform->RecordEvidence(Key,TapeLine(G.Place,G.Safe,G.Wake,G.TapeN,G.bErased));
   UE_LOG(LogTemp,Display,TEXT("S47: dread: cassette %d played back over the gap (%s), filed %s"),G.TapeN,G.bErased?TEXT("nothing on it"):TEXT("the hole on it"),*Key);
   if(!G.bMeasured&&QuietGapOn())Measure(I,EMeasure::Tape,G.Wake);
-  else if(M->UI)M->UI->Toast(G.bErased?FString(TEXT("Nothing on it where the time went. Not even the wind.")):FString(TEXT("Footsteps on the tape. I was standing still.")),5);
+  else if(M->UI&&!S47Dread30::Quiet())M->UI->Toast(G.bErased?FString(TEXT("Nothing on it where the time went. Not even the wind.")):FString(TEXT("Footsteps on the tape. I was standing still.")),5); // DREAD-QUIET: the tape says it
   break; // one a step; the list may have changed
  }
  if(bChanged)
@@ -445,8 +476,10 @@ void FS47Aftermath::StepAhead(double Clock)
   {
    // DREAD-WIRE-20261202: the ledger had the note on the night it was written (below); being there is its payoff
    F->RecordEvidence(Key,FString::Printf(TEXT("%s, %s. My notebook had this place and this minute in my own hand, dated a day I had not reached when I found it. I was here at that minute."),*DreadCapital(Ahead.Title),*DreadHm(Clock)));
-   const int32 Paid=F->EarnSide(2*FS47FreeformSession::FieldRecordPay,TEXT("field record, the same minute"));
-   if(M->UI){FString Said=TEXT("This is the minute in the notebook.");const FString Pay=S47Feedback::RecordPayLine(Paid,true);if(!Pay.IsEmpty())Said+=TEXT(" ")+Pay;M->UI->Toast(Said,6);}
+   // DREAD-QUIET-20261202 (s47.dread.Quiet): being there is not a reward: no pay, no toast; the record is simply in the notebook
+   const bool bQuiet=S47Dread30::Quiet();
+   const int32 Paid=bQuiet?0:F->EarnSide(2*FS47FreeformSession::FieldRecordPay,TEXT("field record, the same minute"));
+   if(M->UI&&!bQuiet){FString Said=TEXT("This is the minute in the notebook.");const FString Pay=S47Feedback::RecordPayLine(Paid,true);if(!Pay.IsEmpty())Said+=TEXT(" ")+Pay;M->UI->Toast(Said,6);}
    UE_LOG(LogTemp,Display,TEXT("S47: dread: at %s at the note's minute (%s), filed %s, paid %d"),*Ahead.Title,*DreadHm(Ahead.Act),*Key,Paid);
   }
   Ahead=FAhead();M->RequestAutosave();
@@ -471,9 +504,37 @@ void FS47Aftermath::StepAhead(double Clock)
  const FString Text=AheadLine(Date,Ahead.Act,Ahead.Title);
  // In the player's own notes, past the HUD as the other lines here; only a thought says something is there.
  if(!M->Story->Notes().Contains(Text))M->Story->NotesMutable().Add(Text);
- S47Thoughts::ThinkLine(M,TEXT("There is a line in my notebook in my own hand. I don't remember writing it."),TEXT("ahead"));
+ if(!S47Dread30::Quiet())S47Thoughts::ThinkLine(M,TEXT("There is a line in my notebook in my own hand. I don't remember writing it."),TEXT("ahead")); // DREAD-QUIET: found when read
  UE_LOG(LogTemp,Display,TEXT("S47: dread: the note ahead: %s (act %s, night %d)"),*Text,*Ems[I].ActId.ToString(),Night);
  M->RequestAutosave();
+}
+
+void FS47Aftermath::StepNearGap(double Clock)
+{
+ // DREAD-QUIET-20261202 (s47.dread.NearGap): a hunt the player got away from (FS47FarmSite's aftermath arming: survived, not taken)
+ const bool bArmed=M&&M->Freeform&&M->Freeform->FarmSite&&M->Freeform->FarmSite->AftermathArmed();
+ const bool bEdge=bArmed&&!bNearArmedWas;
+ bNearArmedWas=bArmed;
+ if(!bEdge||!NearGapOn())return;
+ FS47FreeformSession* F=M->Freeform.Get();
+ if(!F->RulesLive()||F->InTutorial()||M->ModalOpen())return;
+ const int32 Night=FS47FreeformSession::NightOf(Clock);
+ const double Hour=FS47Happenings::NightHour(Clock);
+ // its own gates (with the ledger off, the night's own one in two); AND the night's ledger
+ const bool bOwn=NearGapDue(true,Night,Hour,NearGaps,PcAt>=0)&&(S47Dread30::On()||(HashCombine(GetTypeHash(F->Seed()),GetTypeHash(Night*31+7))%2u)==0u);
+ int32 DreadV=-1;
+ if(!S47Dread30::Allow(bOwn,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("NearGap")),DreadV);}))return;
+ // the clock jumps by the minutes nobody saw go; the OPS clock stays at the minute they got clear, as after a taking
+ const double Minutes=NearGapMinutes(F->Seed(),Night);
+ // REVIEW-QUIET-20261202 (3): only the clock moves (SpendTime): an integration under way, the sound and the fatigue go on untouched
+ F->SpendTime(Minutes*60.);
+ const double Wake=F->Clock();
+ PcAt=FMath::Max(0.,Clock);PcUntil=Wake+PcDays*AftermathDay;LogOn=0;
+ FGap G;G.Safe=PcAt;G.Wake=Wake;G.bNear=true;KeepGap(G);
+ if(S47Dread30::On())S47Dread30::Did(FName(TEXT("NearGap")),FMath::Clamp(NearGaps,0,1));
+ ++NearGaps;
+ M->RequestAutosave();
+ UE_LOG(LogTemp,Display,TEXT("S47: dread: a near gap after a hunt got away from, %s to %s (%.1f min), night %d (%d of %d)"),*DreadHm(PcAt),*DreadHm(Wake),Minutes,Night,NearGaps,NearGapMost);
 }
 
 bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
@@ -580,6 +641,31 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   FS47Aftermath Old(nullptr);Old.Begin(S47J::FObj());
   Check(Old.Gaps().IsEmpty()&&!Old.Exact47Done()&&Old.AheadNight()==0&&Old.Save()->Values.Num()==0,TEXT("DREAD-HOLE: an older save has no gaps, no 47 and no note, and saves nothing new"));
   Check(!A.MeasureOps(Safe+5)&&!B.MeasureFrame(Wake+60),TEXT("DREAD-HOLE: a clock or a frame outside the gap measures nothing (and nothing is filed without a game)"));
+ }
+ // ---- DREAD-QUIET-20261202: the near gap ----
+ {
+  Check(!NearGapDue(true,14,23,0,false)&&NearGapDue(true,15,23,0,false)&&!NearGapDue(true,16,21.9,0,false)&&NearGapDue(true,26,26.5,1,false)&&!NearGapDue(true,20,23,NearGapMost,false)
+   &&!NearGapDue(true,20,23,0,true)&&!NearGapDue(false,20,23,0,false)&&!NearGapDue(true,20,30.5,0,false),
+   TEXT("DREAD-QUIET: the near gap from week 3, after 22:00, twice a game at most, never over a clock already standing; s47.dread.NearGap 0 never"));
+  bool bSpan=true;for(int32 S=1;S<200;++S){const double Mn=NearGapMinutes(S*7,15+S%14);bSpan&=Mn>=2.&&Mn<=4.;}
+  Check(bSpan&&NearGapMinutes(5,17)==NearGapMinutes(5,17),TEXT("DREAD-QUIET: two to four minutes, the same for a seed and a night"));
+  const double Safe=17*AftermathDay+1*3600.+40*60.,Wake=Safe+3*60.;
+  const FString L=NearLine(Wake,Safe);
+  bool bPlain=L.Contains(TEXT("01:40"))&&L.Contains(TEXT("01:43"))&&L.Contains(TEXT("3 minutes"));
+  for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("taken"),TEXT("light"),TEXT("came to")})bPlain&=!L.ToLower().Contains(W);
+  Check(bPlain,TEXT("DREAD-QUIET: the near gap's line gives both clocks and the minutes, and says nothing of what it was"));
+  FS47Aftermath A(nullptr);A.Begin(S47J::FObj());
+  FGap G;G.Safe=Safe;G.Wake=Wake;G.bNear=true;A.KeepGap(G);A.NearGaps=1;
+  FS47Aftermath B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
+  Check(B.Gaps().Num()==1&&B.Gaps()[0].bNear&&B.NearGapsHad()==1&&S47J::Write(A.Save())==S47J::Write(B.Save()),TEXT("DREAD-QUIET: a near gap and the count survive a Continue"));
+  FS47Aftermath Old(nullptr);Old.Begin(S47J::FObj());
+  Check(Old.NearGapsHad()==0&&Old.Save()->Values.Num()==0,TEXT("DREAD-QUIET: an older save has no near gap and saves nothing new"));
+  // REVIEW-QUIET (4): near gaps never push a taking's unmeasured gap out
+  FS47Aftermath K(nullptr);K.Begin(S47J::FObj());
+  FGap Tk;Tk.Safe=Safe-86400.;Tk.Wake=Tk.Safe+40*60.;Tk.Record=TEXT("taken-16-1");K.KeepGap(Tk);
+  for(int32 I=0;I<MostGaps+5;++I){FGap Ng;Ng.Safe=Safe+I*3600.;Ng.Wake=Ng.Safe+180.;Ng.bNear=true;K.KeepGap(Ng);}
+  int32 Takings=0;for(const FGap& X:K.Gaps())Takings+=X.bNear?0:1;
+  Check(K.Gaps().Num()==MostGaps&&Takings==1&&K.Gaps().Last().bNear&&FMath::IsNearlyEqual(K.Gaps().Last().Safe,Safe+(MostGaps+4)*3600.),TEXT("REVIEW-QUIET: a near gap is dropped first (the oldest), never a taking's unmeasured one"));
  }
  return OK;
 }

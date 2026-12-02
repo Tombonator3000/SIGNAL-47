@@ -21,7 +21,7 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
  };
  const auto Hit=[this](int32 Kind,const TCHAR* What)
  {
-  const bool bOk=M->FieldRadio&&M->FieldRadio->Scare(Kind,1.,true);
+  const bool bOk=M->FieldRadio&&M->FieldRadio->Scare(Kind,1.,true,true); // (F10: heard as a planned scare is, out of the vacuum)
   Tell(bOk,bOk?FString(What):FString(TEXT("that bought hit is not in this build (Content/Licensed)")));
  };
  E.AddFreeform(Group,TEXT("Dread: the ground alone"),TEXT("the low loop that comes up when something is near and unseen"),[Bed]{Bed(1,0,TEXT("the ground alone"));});

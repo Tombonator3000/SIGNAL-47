@@ -2734,7 +2734,7 @@ void FS47FreeformSession::RecordEvidence(const FString& Id,const FString& Text)
  Findings.Add(Id,Text);FindingDays.Add(Id,DayNumber);TakenCount+=Id.StartsWith(TEXT("taken-"))?1:0;
  // FEEL-TIERS-20261117: a find out there is heard faintly under its thought (the sky chart's key blip, low); the station's own
  // sheets (the reviews, the morning sheet, the first shift, a case's records) are not finds
- if(M&&!FS47FreeformCases::IsCaseRecord(Id)&&!Id.StartsWith(TEXT("week-review-"))&&!Id.StartsWith(TEXT("morning-sheet-"))&&!Id.StartsWith(TEXT("recovery-"))&&Id!=TEXT("first-shift"))
+ if(M&&!FS47FreeformCases::IsCaseRecord(Id)&&!Id.StartsWith(TEXT("week-review-"))&&!Id.StartsWith(TEXT("morning-sheet-"))&&!Id.StartsWith(TEXT("recovery-"))&&Id!=TEXT("first-shift")&&!FS47Aftermath::QuietFind(Id)) // DREAD-QUIET-20261202: a dread trace is kept without the find's jingle
   RxSfx(TEXT("key_blip"),.22f,.85f,[this]{if(M&&M->Audio)M->Audio->Beep(1480.f,.016f,.012f,.08f,TEXT("square"));});
  if(M)S47Thoughts::Found(Id); // UI-20261112 (Tom): a new find out on the land: the player's own thought (none for the rest; MORE-THOUGHTS-20261115: the first fresh marks their own)
  if(LessonRecordKey(Id)&&RulesLive())

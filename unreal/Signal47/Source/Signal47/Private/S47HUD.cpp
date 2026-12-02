@@ -1,9 +1,12 @@
 #include "S47HUD.h"
+#include "S47DreadHaunt.h"
 #include "S47Dread30.h"
 #include "S47DreadEcho.h"
 #include "S47FieldOutcome.h"
 #include "S47Ordinary.h"
 #include "S47EventsWait.h"
+#include "S47ReceiverAnswer.h"
+#include "S47SoundTakes.h"
 #include "S47SpineWeek1.h"
 #include "S47SpineBeats.h"
 #include "S47Tension.h"
@@ -497,6 +500,8 @@ void AS47HUD::Start()
 		bOk &= FS47CB::SelfTest(Lines) & S47Walkie::SelfTest(Lines); // (G2-20261119: from chapter four's self-test)
 		S47SelfTestStep(TEXT("S47Dread30::SelfTest & S47DreadEcho::SelfTest"));
 		bOk &= S47Dread30::SelfTest(Lines) & S47DreadEcho::SelfTest(Lines); // DREAD-20261202 (FELT-0212 D): the ledger's thirty nights, the wrong call, the walkie's echo (pure)
+		S47SelfTestStep(TEXT("S47DreadHaunt::SelfTest"));
+		bOk &= S47DreadHaunt::SelfTest(Lines); // DREAD-SETS-20261202: the set pieces quiet, the month's printer, it waits there, the sheet lies once (pure)
 		S47SelfTestStep(TEXT("S47MapOverlay::SelfTest"));
 		bOk &= S47MapOverlay::SelfTest(Lines); // (G2-20261119: from chapter five's self-test)
 		S47SelfTestStep(TEXT("US47WorldLife::SelfTest"));
@@ -651,6 +656,8 @@ void AS47HUD::Start()
 		bOk &= FS47TitleEraseSound::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47EncounterSound::SelfTest"));
 		bOk &= FS47EncounterSound::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47SoundTakes::SelfTest & S47ReceiverAnswer::SelfTest"));
+		bOk &= S47SoundTakes::SelfTest(Lines) & S47ReceiverAnswer::SelfTest(Lines); // SOUND-CONTENT-20261202 (sound slice B: takes, pool, echo steps, vacuum limit, the receiver's answer)
 		S47SelfTestStep(TEXT("S47AlienVoice::SelfTest"));
 		bOk &= S47AlienVoice::SelfTest(Lines); // ALIEN-VOICES-20261118 (the bodies' voices: clips, reach, every appearance has one, played offline)
 		S47SelfTestStep(TEXT("S47UiSound::SelfTest"));

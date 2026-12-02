@@ -1,4 +1,5 @@
 #include "S47Predecessor.h"
+#include "S47DreadHaunt.h"
 #include "S47CaseTokens.h"
 #include "S47AlienAgenda.h"
 #include "S47Tension.h"
@@ -260,6 +261,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
  S47Dread30::Load(S47J::Obj(Saved,TEXT("dread"))); // DREAD-LEDGER-20261202 (optional: an older save starts with an empty ledger)
+ S47DreadHaunt::Load(M,S47J::Obj(Saved,TEXT("haunt"))); // DREAD-SETS-20261202 (optional; after the ledger: the printer reads its rows)
  if(Saved.IsValid())
  {
   OrdersDone=FMath::Clamp(S47J::Int(Saved,TEXT("ordersKept")),0,10);
@@ -365,6 +367,7 @@ S47J::FObj FS47Predecessor::Save() const
  if(Order.Kind>=0){auto W=S47J::New();S47J::Set(W,TEXT("week"),Order.Week);S47J::Set(W,TEXT("kind"),Order.Kind);S47J::Set(W,TEXT("base"),Order.Base);S47J::Set(W,TEXT("due"),Order.Due);S47J::Set(W,TEXT("done"),Order.bDone);S47J::Set(O,TEXT("order"),W);}
  if(OrdersDone>0)S47J::Set(O,TEXT("ordersKept"),OrdersDone);
  if(!S47Dread30::Live().Done.IsEmpty()||S47Dread30::Live().PlanNight>0)S47J::Set(O,TEXT("dread"),S47Dread30::Save()); // DREAD-LEDGER-20261202 (optional; kept as loaded with s47.dread.Ledger 0, so switching it on never repeats a variant)
+ if(const S47J::FObj Haunt=S47DreadHaunt::Save();Haunt.IsValid())S47J::Set(O,TEXT("haunt"),Haunt); // DREAD-SETS-20261202 (optional: only when there is something)
  return O;
 }
 bool FS47Predecessor::Live() const{return M&&M->Freeform&&(bTest||M->Freeform->RulesLive());}
@@ -433,6 +436,7 @@ void FS47Predecessor::Step(double Dt)
  }
  StepRing(Dt);
  S47DreadEcho::Step(M,Dt,bRinging); // DREAD-VOICES-20261202 (FELT-0212 D): the wrong call on this phone, the walkie's echo
+ S47DreadHaunt::Step(M,Dt); // DREAD-SETS-20261202: the month's printer (nights 29-30), it waits where the player usually stands
  StepClosing();
  StepKept(Dt);
  StepAfterAssess(); // LOOP-R12A-20261117

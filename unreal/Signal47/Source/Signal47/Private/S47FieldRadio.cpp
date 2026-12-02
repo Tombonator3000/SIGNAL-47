@@ -1068,9 +1068,9 @@ FString FS47FieldRadio::MusicMood(double& Severity) const
  Severity=MusicNow==EMusicTier::Action?1.:MusicNow==EMusicTier::Tension?.55:MusicNow==EMusicTier::Eerie?FMath::Clamp(RealNear,.1,.7):0.;
  return MoodOf(MusicNow);
 }
-bool FS47FieldRadio::Scare(int32 Kind,double Strength,bool bAudition)
+bool FS47FieldRadio::Scare(int32 Kind,double Strength,bool bAudition,bool bVacuum)
 {
- return M && M->Audio && Kind>=0 && Kind<4 && Sound.Scare(M->Audio,FS47EncounterSound::EScare(Kind),Strength,bAudition);
+ return M && M->Audio && Kind>=0 && Kind<4 && Sound.Scare(M->Audio,FS47EncounterSound::EScare(Kind),Strength,bAudition,bVacuum);
 }
 // VISIBLE-GEAR-20261114: the set in the picture, made with the desk's (the same model, never moved off the desk: copies).
 void FS47FieldRadio::BuildHand(AS47Web* W,const TArray<UStaticMeshComponent*>& WebParts,UStaticMesh* Tripo,const FTransform& SourceFrame)
