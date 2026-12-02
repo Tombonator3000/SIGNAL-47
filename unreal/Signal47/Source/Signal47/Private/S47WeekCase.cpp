@@ -2,6 +2,7 @@
 #include "S47CaseEndBeat.h"
 #include "S47TextFix.h"
 #include "S47WeekCasePost.h"
+#include "S47WeekCaseChurch.h"
 #include "S47Drive.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmHides.h"
@@ -352,7 +353,8 @@ bool FS47WeekCase::Holds(const US47Main* M)
 {
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
  // WEEK3-CASE-20261117: the week-three case on the ground holds it the same way (S47WeekCasePost.h); the farm stays the shed's.
- return F&&((F->WeekCase&&F->WeekCase->HoldsGround())||(F->WeekPost&&F->WeekPost->HoldsGround()));
+ // PLAN-CHECK-3 (s47.week.Case2): the week-two case at the church likewise (S47WeekCaseChurch.h).
+ return F&&((F->WeekCase&&F->WeekCase->HoldsGround())||(F->WeekPost&&F->WeekPost->HoldsGround())||(F->WeekChurch&&F->WeekChurch->HoldsGround()));
 }
 bool FS47WeekCase::HoldsFarm(const US47Main* M)
 {
@@ -375,13 +377,13 @@ bool FS47WeekCase::WeekCaseNightHolds(const US47Main* M)
  if(!F)return false;
  const double Clock=F->Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);const double Hour=FS47Happenings::NightHour(Clock);
- return (F->WeekCase&&F->WeekCase->NightHolds(Night,Hour))||(F->WeekPost&&F->WeekPost->NightHolds(Night,Hour));
+ return (F->WeekCase&&F->WeekCase->NightHolds(Night,Hour))||(F->WeekPost&&F->WeekPost->NightHolds(Night,Hour))||(F->WeekChurch&&F->WeekChurch->NightHolds(Night,Hour));
 }
 FString FS47WeekCase::DangerOf(const US47Main* M){return Holds(M)?FString(TEXT("the week's case on the ground")):FString();}
 FString FS47WeekCase::RestBlockOf(const US47Main* M)
 {
  if(!Holds(M))return FString();
- const bool bPost=M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround();
+ const bool bPost=(M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround())||(M->Freeform->WeekChurch&&M->Freeform->WeekChurch->HoldsGround()); // (PLAN-CHECK-3: the church is "that place" too)
  return RestBlockText(bPost);
 }
 FString FS47WeekCase::RestBlockText(bool bPost){return FString(bPost?TEXT("Not now. Not with that place the way it is."):TEXT("Not now. Not with that shed the way it is."));}
@@ -1513,7 +1515,8 @@ void FS47WeekCase::CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString
 {
  if(!EndingsOn()||!Main||!Main->Freeform)return;
  FS47FreeformSession* F=Main->Freeform.Get();
- const FEnding E=EndingFor(O,Place,FCString::Strcmp(Key,TEXT("post"))==0);
+ // PLAN-CHECK-3: the church has its own words (S47WeekCaseChurch.h); the rest as before
+ const FEnding E=FCString::Strcmp(Key,TEXT("church"))==0?FS47WeekCaseChurch::EndingFor(O):EndingFor(O,Place,FCString::Strcmp(Key,TEXT("post"))==0);
  if(E.Concluded.IsEmpty())return;
  const FString DocId=FString::Printf(TEXT("freeform-weekcase-closed-%s-d%d"),Key,Night);
  // E: Dr. Ward's telex first; on a full roll (QueueTelex refuses) its words go on the notebook page, so the consequence stays

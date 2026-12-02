@@ -6,6 +6,7 @@
 #include "S47FarmShedDoor.h"
 #include "S47ShedGlow.h"
 #include "S47WeekCase.h"
+#include "S47WeekCaseChurch.h"
 #include "S47World.h"
 #include "HAL/PlatformTime.h"
 
@@ -172,5 +173,46 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
   if(!C){Say(false,TEXT("Freeform only"));return;}
   C->DevStop();
   Say(true,TEXT("stopped and cleaned up"));
+ });
+ // PLAN-CHECK-3 (s47.week.Case2): the week-two case at the church in Caliche. Start: 01:50 a little before the church's front, the case
+ // waiting there (walk up to it: the bell, the altar's lamp); phase 3 on the ground: the back door goes and the search begins.
+ const auto Church=[this]()->FS47WeekCaseChurch*{auto* F=Session();return F&&F->WeekChurch?F->WeekChurch.Get():nullptr;};
+ const auto SayChurch=[this,Church](bool bOk,const FString& What)
+ {
+  FS47WeekCaseChurch* C=Church();
+  const FString State=C?C->StateText():FString(TEXT("no case"));
+  UE_LOG(LogS47WeekCaseDev,Display,TEXT("S47: week two case F10: %s; %s"),*What,*State);
+  Tell(bOk,What+TEXT(". Now: ")+State,8);
+ };
+ E.AddFreeform(Group,TEXT("Week two case: start now at the church"),TEXT("01:50, 50 m before the church's front door in Caliche, the case waiting there: walk up to it (the bell, the altar's lamp, the back pew)"),[this,Church,SayChurch]
+ {
+  FStage Stage;Stage.From=1+50/60.;Stage.To=3.5;Stage.Area=TEXT("road");
+  Stage.Where=[]{return FVector2D(S47ChurchCase::OriginX-50.,S47ChurchCase::OriginZ);};
+  Go(Stage,[Church,SayChurch]
+  {
+   FS47WeekCaseChurch* C=Church();FString Why;
+   const bool bOk=C&&C->DevStart(Why);
+   SayChurch(bOk,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);
+  });
+ });
+ E.AddFreeform(Group,TEXT("Week two case: phase 3 now (the back door)"),TEXT("on the ground at the church: the sacristy's back door goes in, the altar's lamp out, and it looks through the church; get low and dark behind the screen, the curtains or the back pews"),[Church,SayChurch]
+ {
+  FS47WeekCaseChurch* C=Church();FString Why;
+  if(!C){SayChurch(false,TEXT("Freeform only"));return;}
+  const bool bOk=C->DevPhase3(Why);
+  SayChurch(bOk,Why);
+ });
+ E.AddFreeform(Group,TEXT("Week two case: show hiding places"),TEXT("the church's three places to hide, each with its two doors out, and how far each is"),[Church,SayChurch]
+ {
+  FS47WeekCaseChurch* C=Church();
+  if(!C){SayChurch(false,TEXT("Freeform only"));return;}
+  SayChurch(true,C->HidesText());
+ });
+ E.AddFreeform(Group,TEXT("Week two case: stop"),TEXT("over at once and cleaned up (the church's lamps back); the case as it was before F10 touched it"),[Church,SayChurch]
+ {
+  FS47WeekCaseChurch* C=Church();
+  if(!C){SayChurch(false,TEXT("Freeform only"));return;}
+  C->DevStop();
+  SayChurch(true,TEXT("stopped and cleaned up"));
  });
 }

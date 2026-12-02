@@ -1,4 +1,5 @@
 #include "S47WeekCasePost.h"
+#include "S47WeekCaseChurch.h"
 #include "S47CaseEndBeat.h"
 #include "S47CalicheAccess.h"
 #include "S47Audio.h"
@@ -193,7 +194,9 @@ bool FS47WeekCasePost::Holds(const US47Main* M)
 bool FS47WeekCasePost::HoldsPlace(const US47Main* M)
 {
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
- return F&&F->WeekPost&&F->WeekPost->HoldsPlace();
+ // PLAN-CHECK-3 (s47.week.Case2): the week-two case at the church holds its night the same way, and every reader of this asks it
+ // (the night's events, the Director, the farm's visits and the scenes' bGroundFree), so the church's is answered here too.
+ return F&&((F->WeekPost&&F->WeekPost->HoldsPlace())||FS47WeekCaseChurch::HoldsPlace(M));
 }
 FString FS47WeekCasePost::PadText(bool bPhone){return FString(S47Manus1(S47WeekPost::PadRecordNew,S47WeekPost::PadRecordOld))+(bPhone?S47WeekPost::PadPhone:S47WeekPost::PadRadio);}
 

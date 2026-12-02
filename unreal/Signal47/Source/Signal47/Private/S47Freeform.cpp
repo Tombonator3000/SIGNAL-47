@@ -122,6 +122,7 @@
 #include "S47Hive.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
+#include "S47WeekCaseChurch.h"
 #include "S47WeekCurve.h"
 #include "S47Fatigue.h"
 #include "S47WeatherLive.h"
@@ -576,6 +577,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  if(!Happenings)Happenings=MakeShared<FS47Happenings>(M);Happenings->Begin(S47J::Obj(Saved,TEXT("happenings")));
  if(!WeekCase)WeekCase=MakeShared<FS47WeekCase>(M);WeekCase->Begin(S47J::Obj(Saved,TEXT("weekCase")));
  if(!WeekPost)WeekPost=MakeShared<FS47WeekCasePost>(M);WeekPost->Begin(S47J::Obj(Saved,TEXT("weekPost")));
+ if(!WeekChurch)WeekChurch=MakeShared<FS47WeekCaseChurch>(M);WeekChurch->Begin(S47J::Obj(Saved,TEXT("weekChurch"))); // PLAN-CHECK-3
  if(!Scripts)Scripts=MakeShared<FS47ScriptPlayer>(M);Scripts->Begin(S47J::Obj(Saved,TEXT("scripts")));
  if(!NightLog)NightLog=MakeShared<FS47NightLog>(M);NightLog->Begin(S47J::Obj(Saved,TEXT("nightLog")));
  if(!Tape)Tape=MakeShared<FS47Tape>(M);Tape->Begin(S47J::Obj(Saved,TEXT("tape")));
@@ -626,6 +628,7 @@ void FS47FreeformSession::Stop()
  if(Happenings)Happenings->Stop();
  if(WeekCase)WeekCase->Stop();
  if(WeekPost)WeekPost->Stop();
+ if(WeekChurch)WeekChurch->Stop();
  if(Scripts&&bCanRestore)Scripts->Stop();
  // CRIT6-20261109: the cab's controller is in the world, which the purge may already have taken.
  if(Outfit&&bCanRestore)Outfit->Stop();
@@ -1137,6 +1140,7 @@ void FS47FreeformSession::Step(double Dt)
  if(Happenings)Happenings->Step(D);
  if(WeekCase)WeekCase->Step(D);
  if(WeekPost)WeekPost->Step(D);
+ if(WeekChurch)WeekChurch->Step(D);
  if(Scripts)Scripts->Step(D);
  if(NightLog)NightLog->Step(D);
  if(Tape)Tape->Step(Dt);
@@ -7412,7 +7416,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
  TEXT("roadCar"),TEXT("round"),TEXT("rousedNight"),TEXT("saroKnows"),TEXT("scripts"),TEXT("selected"),TEXT("serviceGuide"),TEXT("settle"),
  TEXT("sidePaid"),TEXT("sideWeek"),TEXT("skyFaultUntil"),TEXT("sources"),TEXT("standbyPaid"),TEXT("stationFilesSeen"),TEXT("stationLocked"),
  TEXT("strike"),TEXT("takenRepairWhat"),TEXT("takenRepairs"),TEXT("tape"),TEXT("tips"),TEXT("townsfolk"),TEXT("townUse"),TEXT("tripCamera"),TEXT("tubeRemarkDay"),TEXT("tubeWornDay"),
- TEXT("tutorial"),TEXT("tutorialJobId"),TEXT("upgrades"),TEXT("v"),TEXT("visitors"),TEXT("wardReport"),TEXT("weekCase"),TEXT("weekPost"),TEXT("wokenNight"),
+ TEXT("tutorial"),TEXT("tutorialJobId"),TEXT("upgrades"),TEXT("v"),TEXT("visitors"),TEXT("wardReport"),TEXT("weekCase"),TEXT("weekChurch"),TEXT("weekPost"),TEXT("wokenNight"),
  TEXT("wornTubes"),TEXT("notePlan"),TEXT("binderFiled"),TEXT("dossier"),TEXT("habitCame"),TEXT("casts"),TEXT("fieldPay"),TEXT("fogged"),
  TEXT("greyTraces"),TEXT("kitOpen"),TEXT("nightPay"),TEXT("samples"),TEXT("minutes"),TEXT("telex"),TEXT("mugAt"),TEXT("mugPoured"),TEXT("ashtray"),
  TEXT("locationCards"),TEXT("dayCard"),TEXT("angles"),TEXT("attention"),TEXT("answer"),TEXT("floorTraces"),TEXT("errandRows"),TEXT("standing")};
@@ -7494,6 +7498,7 @@ S47J::FObj FS47FreeformSession::Save()const
  if(Happenings){const auto Nights=Happenings->Save();if(Nights->Values.Num()>0)S47J::Set(O,TEXT("happenings"),Nights);}
  if(WeekCase){const S47J::FObj Week=WeekCase->Save();if(Week.IsValid())S47J::Set(O,TEXT("weekCase"),Week);}
  if(WeekPost){const S47J::FObj Week=WeekPost->Save();if(Week.IsValid())S47J::Set(O,TEXT("weekPost"),Week);}
+ if(WeekChurch){const S47J::FObj Week=WeekChurch->Save();if(Week.IsValid())S47J::Set(O,TEXT("weekChurch"),Week);}
  if(Scripts){const auto Played=Scripts->Save();if(Played->Values.Num()>0)S47J::Set(O,TEXT("scripts"),Played);}
  if(NightLog){const auto Sheets=NightLog->Save();if(Sheets->Values.Num()>0)S47J::Set(O,TEXT("nightLog"),Sheets);}
  if(Tape){const auto Cassettes=Tape->Save();if(Cassettes->Values.Num()>0)S47J::Set(O,TEXT("tape"),Cassettes);}
