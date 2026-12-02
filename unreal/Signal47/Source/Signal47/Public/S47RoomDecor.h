@@ -88,7 +88,8 @@ public:
  bool ShelfUp() const{return Rig.bPlaced;}
  static bool SelfTest(TArray<FString>& Lines);
  // ---------- WALL-PINS-20261202 ----------
- static bool Pins(); // s47.room.WallPins (and the wall on)
+ static bool Pins(); // s47.room.WallPins, and only while s47.saro.PinAnywhere and s47.saro.WallFinds are on (PinsWanted)
+ static bool PinsWanted(bool bCvar,bool bAnywhere,bool bFinds);
  // Whether frames are built in the rooms (not with s47.room.WallPins).
  static bool FramesOn(bool bWallPins){return !bWallPins;}
  // Whether a poster is had to pin (and posters may be pinned); the list of them, each with its pin button.

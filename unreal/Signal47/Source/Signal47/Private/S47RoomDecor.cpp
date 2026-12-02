@@ -123,7 +123,9 @@ static TAutoConsoleVariable<int32> CVarWallPins(TEXT("s47.room.WallPins"),1,
  ECVF_Default);
 
 bool FS47RoomDecor::On(){return CVarRoomDecor.GetValueOnGameThread()!=0;}
-bool FS47RoomDecor::Pins(){return CVarWallPins.GetValueOnAnyThread()!=0&&FS47DarkroomWall::On();}
+// (review 2 Dec: no frames only while a print and a poster can both go straight on any wall; else the frames as before)
+bool FS47RoomDecor::PinsWanted(bool bCvar,bool bAnywhere,bool bFinds){return bCvar&&bAnywhere&&bFinds;}
+bool FS47RoomDecor::Pins(){return PinsWanted(CVarWallPins.GetValueOnAnyThread()!=0,FS47DarkroomWall::Anywhere(),Finds());}
 bool FS47RoomDecor::Finds(){return On()&&CVarWallFinds.GetValueOnAnyThread()!=0;}
 bool FS47RoomDecor::Offered(const FPoster& P){return !P.bWallFind||Finds();}
 
@@ -369,7 +371,12 @@ void FS47RoomDecor::Begin(const S47J::FObj& Saved)
  bOn=On();bPins=Pins();MigrateIn=0;
  // WALL-PINS-20261202: -S47WallPinsDemo (pictures and the in-game check): a new game's decor as an older save had it, the comet poster in
  // the control room's second west-wall frame and the Plaza's one-sheet in the photo lab's second frame, to see them moved onto the walls
- if(FParse::Param(FCommandLine::Get(),TEXT("S47WallPinsDemo"))&&!(Saved.IsValid()&&Saved->HasField(TEXT("posters"))))
+ // (never in a shipping build, and only in a session with no decor saved yet: a loaded save is never touched)
+ bool bDemo=false;
+#if !UE_BUILD_SHIPPING
+ bDemo=FParse::Param(FCommandLine::Get(),TEXT("S47WallPinsDemo"))&&(!Saved.IsValid()||Saved->Values.Num()==0);
+#endif
+ if(bDemo)
  {
   const auto Demo=S47J::New();
   S47J::Set(Demo,TEXT("frames"),TArray<FString>{TEXT(""),TEXT("poster:halley"),TEXT(""),TEXT("")});
@@ -1288,7 +1295,8 @@ bool FS47RoomDecor::SelfTest(TArray<FString>& Lines)
  // ---------- WALL-PINS-20261202 ----------
  {
   using FPin=FS47DarkroomWall::FPin;
-  Check(CVarWallPins.GetValueOnAnyThread()==1,TEXT("s47.room.WallPins is 1 as shipped (Tom 2 Dec): no frames in any SARO room"));
+  Check(Pins()==(CVarWallPins.GetValueOnAnyThread()!=0&&FS47DarkroomWall::Anywhere()&&Finds()),FString::Printf(TEXT("s47.room.WallPins as set now (%d): frames %s"),CVarWallPins.GetValueOnAnyThread(),Pins()?TEXT("left out"):TEXT("built")));
+  Check(PinsWanted(true,true,true)&&!PinsWanted(true,false,true)&&!PinsWanted(true,true,false)&&!PinsWanted(false,true,true),TEXT("no frames only while prints and posters can both be pinned anywhere (s47.saro.PinAnywhere and s47.saro.WallFinds); else the frames as before"));
   Check(!FramesOn(true)&&FramesOn(false),TEXT("frames absent with s47.room.WallPins 1, built as before with 0"));
   // a save with a print in a west-wall frame and a poster in the photo lab's
   FS47RoomDecor A(nullptr);
