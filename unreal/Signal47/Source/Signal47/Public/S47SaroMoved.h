@@ -98,6 +98,16 @@ public:
  // F10: the next return lays two, whatever the hour, the night and the dice, after five seconds out of the building
  FString DevHere();
 
+ // FELT-0212 slice A (S47NightOperator.h, s47.dread.*): what the night operator and the failing lights leave, laid as one owed by a visit
+ // (put back by the next evening, S47SaroDisturbed::RestoreAt) and noticed by the same rules. False when something else of this stands
+ // tonight, s47.horror.Moved is 0 or the scene is not as expected.
+ // Console chair C (0 to 2) turned to the room, the player out of the building (nobody to see it done).
+ bool TurnChairUnseen(int32 C);
+ // The floor under console chair C (three-space metres): false when the chairs were not found.
+ bool ConsoleChairFloor(int32 C,FVector& Out);
+ // A short track of bare prints in the dust from under the desk (Toward, level) to Seat, where the player sat, in the dark.
+ bool LayPrintsAt(const FVector& Seat,const FVector& Toward);
+
  // Read (tests, the log).
  EKind PlacedKind() const{return Kind;}
  int32 PlacedNight() const{return Night;}

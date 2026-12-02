@@ -14,6 +14,7 @@ struct FS47Cam;
 class FS47SaroMoved;
 class FS47TakenGlimpse;
 class FS47WindowWarn;
+class FS47NightOperator;
 
 // Freeform only, and only in their hours (FS47FarmSite::TheirHours): what can happen to a player who is indoors at night.
 //
@@ -47,6 +48,9 @@ public:
  FS47TakenGlimpse* Glimpse() const{return TakenGlimpse.Get();}
  // FELT-WEEK1-REST-20261114 (7): what stands behind the player shows faintly in the control room's glass (S47WindowWarn.h). Saved under "windowWarn".
  FS47WindowWarn* Warn() const{return WindowWarn.Get();}
+ // FELT-0212 slice A (S47NightOperator.h, s47.dread.*): SARO isn't yours: the night operator, the lights failing toward the player and the
+ // false relief. Saved under "nightOp".
+ FS47NightOperator* NightOp() const{return NightOperator.Get();}
  static constexpr double FloodRestSeconds=3*86400.;
  bool HasFloodRoom() const{return !FloodArea.IsEmpty();}
  double FloodRoomClock() const{return FloodClock;}
@@ -151,6 +155,7 @@ private:
  TSharedPtr<FS47SaroMoved> MovedThings;     // HORROR-IDEAS-20261106-11
  TSharedPtr<FS47TakenGlimpse> TakenGlimpse; // HORROR-IDEAS-20261106-10
  TSharedPtr<FS47WindowWarn> WindowWarn;       // FELT-WEEK1-REST-20261114 (7): the shape in the control room's glass (S47WindowWarn.h)
+ TSharedPtr<FS47NightOperator> NightOperator; // FELT-0212 slice A (S47NightOperator.h)
 
  // The peek under way.
  EStage Stage=EStage::None;
