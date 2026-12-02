@@ -45,6 +45,7 @@ void FS47RoomLights::Begin(const S47J::FObj& Saved)
 {
  StopAudio();
  bActive=true;Retry=0;ManualSerial=EffectSerial=0;EffectRoom.Empty();
+ for(bool& D:Darkened)D=false; // FELT-0212 slice A: a load never comes back dark
  for(int32 I=0;I<UE_ARRAY_COUNT(Switches);++I)
   Enabled[I]=!Saved||S47J::Int(Saved,TEXT("v"))!=1?true:S47J::Bool(Saved,Switches[I].Room,true);
  if(Saved&&S47J::Int(Saved,TEXT("v"))==1)
@@ -65,9 +66,23 @@ S47J::FObj FS47RoomLights::Save() const
  S47J::Set(O,TEXT("inputSerial"),ManualSerial);S47J::Set(O,TEXT("effectSerial"),EffectSerial);S47J::Set(O,TEXT("effectRoom"),EffectRoom);
  return O;
 }
+bool FS47RoomLights::SwitchOn(int32 I) const
+{
+ return !bActive||I<0||Enabled[I]||EventLightMatches(Switches[I].Room,ManualSerial);
+}
 bool FS47RoomLights::RoomEnabled(const FString& Room) const
 {
- const int32 I=IndexOf(Room);return !bActive||I<0||Enabled[I]||EventLightMatches(Room,ManualSerial);
+ const int32 I=IndexOf(Room);
+ // FELT-0212 slice A (s47.dread.LightsFail): out for a moment by itself, whatever the switch says
+ if(bActive&&I>=0&&Darkened[I])return false;
+ return SwitchOn(I);
+}
+bool FS47RoomLights::SetDark(const FString& Room,bool bDark)
+{
+ const int32 I=IndexOf(Room);
+ if(!bActive||I<0)return false;
+ Darkened[I]=bDark;Apply();
+ return true;
 }
 bool FS47RoomLights::ManualEnabled(const FString& Room) const
 {const int32 I=IndexOf(Room);return I<0||Enabled[I];}
@@ -80,7 +95,7 @@ bool FS47RoomLights::SetEventLight(const FString& Room,int32 Serial)
 }
 void FS47RoomLights::ManualInput(int32 I)
 {
- const bool Next=!RoomEnabled(Switches[I].Room);
+ const bool Next=!SwitchOn(I); // FELT-0212: the switch as set, not a moment's dark
  EffectRoom.Empty();EffectSerial=0;Enabled[I]=Next;
  ManualSerial=ManualSerial>=1000000000?1:ManualSerial+1;
 }
@@ -116,7 +131,7 @@ bool FS47RoomLights::Available(int32 I) const
 FString FS47RoomLights::Label(const FString& Id) const
 {
  const int32 I=IndexOf(Id);if(!Available(I))return FString();
- return FString::Printf(TEXT("%s ceiling light / switch %s%s"),Switches[I].Title,RoomEnabled(Id)?TEXT("OFF"):TEXT("ON"),EventLightMatches(Id,ManualSerial)?TEXT(" / the switch is still down"):TEXT(""));
+ return FString::Printf(TEXT("%s ceiling light / switch %s%s"),Switches[I].Title,SwitchOn(IndexOf(Id))?TEXT("OFF"):TEXT("ON"),EventLightMatches(Id,ManualSerial)?TEXT(" / the switch is still down"):TEXT(""));
 }
 bool FS47RoomLights::Use(const FString& Id)
 {
@@ -181,8 +196,8 @@ void FS47RoomLights::Apply()
    if(const auto* N=M->Web->Node(Parts[K].I))if(auto* C=Cast<UPrimitiveComponent>(N->Comp.Get()))C->SetCollisionEnabled(Show&&C->IsA<UStaticMeshComponent>()?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
   }
   if(auto* Glow=LeverGlow[I].Get())Glow->SetScalarParameterValue(TEXT("EmissivePower"),Show&&!ManualEnabled(Switches[I].Room)&&!(M->Story&&M->Story->bDark)?4.f:0.f);
-  // Adopted Web nodes do not retain the native mesh scale; avoid SetRotX here.
-  if(const auto* N=M->Web->Node(Levers[I].I))if(auto* C=N->Comp.Get())C->SetWorldRotation(Switches[I].bSideWall?FRotator((RoomEnabled(Switches[I].Room)?-22.:22.)*Switches[I].Normal,0,0):FRotator(0,0,(RoomEnabled(Switches[I].Room)?-22.:22.)*Switches[I].Normal));
+  // Adopted Web nodes do not retain the native mesh scale; avoid SetRotX here. (FELT-0212: the lever is the switch's, never SetDark's.)
+  if(const auto* N=M->Web->Node(Levers[I].I))if(auto* C=N->Comp.Get())C->SetWorldRotation(Switches[I].bSideWall?FRotator((SwitchOn(I)?-22.:22.)*Switches[I].Normal,0,0):FRotator(0,0,(SwitchOn(I)?-22.:22.)*Switches[I].Normal));
  }
 }
 void FS47RoomLights::Step(double Dt)
@@ -193,7 +208,7 @@ void FS47RoomLights::Step(double Dt)
 }
 void FS47RoomLights::Stop()
 {
- bActive=false;StopAudio();
+ bActive=false;StopAudio();for(bool& D:Darkened)D=false;
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)||!IsValid(M->Web.Get()))return;
  Apply();
 }

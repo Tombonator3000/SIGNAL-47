@@ -26,6 +26,9 @@ public:
  // TOM-1127-10 (S47SaroVisited, someone was here): a room's switch put the other way while nobody saw: no click, no toast, not the
  // player's input (the serial stays; an event's light in that room is let go). False when there is no such room or nothing runs.
  bool SetQuietly(const FString& Room,bool bOn);
+ // FELT-0212 slice A (s47.dread.LightsFail, S47NightOperator.h): a room's light out for a few seconds by itself: no switch moves,
+ // nothing is saved and no autosave is asked (Save writes the switches as set; Begin and Stop clear it). False: no such room or nothing runs.
+ bool SetDark(const FString& Room,bool bDark);
  FString Label(const FString& Id) const;
  FVector InteractionPoint(const FString& Room) const;
  FVector ApproachPoint(const FString& Room, double Distance = .85) const;
@@ -35,6 +38,8 @@ private:
  TSharedPtr<uint8> Life = MakeShared<uint8>(0);
  bool bActive = false, bBuilt = false;
  bool Enabled[4] = { true, true, true, true };
+ bool Darkened[4] = { false, false, false, false }; // FELT-0212 slice A: SetDark (transient, never saved)
+ bool SwitchOn(int32 I) const; // the switch and an event's light, as before (the lever shows it; RoomEnabled adds Darkened)
  int32 ManualSerial=0,EffectSerial=0;
  FString EffectRoom;
  void ManualInput(int32 Index);

@@ -660,6 +660,67 @@ FString FS47SaroMoved::DevDisturb()
  return TEXT("Owed tonight: it is laid as soon as you are out of a SARO room and not looking at what it would move.");
 }
 
+// ---------------------------------------------------------------- FELT-0212 slice A: the night operator's chair, the prints under the desk
+bool FS47SaroMoved::ConsoleChairFloor(int32 C,FVector& Out)
+{
+ if(!Live()||C<0||C>2)return false;
+ CacheScene();
+ if(!bChairsOk)return false;
+ Out=ChairAt(C)-FVector(0,.55,0);
+ return true;
+}
+
+bool FS47SaroMoved::TurnChairUnseen(int32 C)
+{
+ if(!On()||!Live()||Kind!=EKind::None||C<0||C>2)return false;
+ CacheScene();
+ if(!bChairsOk||!S47SaroMovedLocal::AtSaro(M))return false;
+ // nobody near to see it turn: never in the control room or within reach of the chair, never looked at
+ const FVector At=ChairAt(C);
+ if(RoomAt(M->Player->Pos)==int32(ERoom::Control)||FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(At.X,At.Z))<NearM)return false;
+ const double Clock=M->Freeform->Clock();
+ Chair=C;Place(EKind::Chair,int32(ERoom::Control),FS47FreeformSession::NightOf(Clock));
+ if(Kind!=EKind::Chair)return false;
+ bAfter=true;Until=S47SaroDisturbed::RestoreAt(Clock);
+ UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: the night operator's chair (%d) turned, put back from %s"),C,*S47SaroMovedLocal::ClockOf(Until));
+ M->RequestAutosave();
+ return true;
+}
+
+bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
+{
+ if(!On()||!Live()||Kind!=EKind::None)return false;
+ CacheScene();
+ if(!S47SaroMovedLocal::AtSaro(M))return false;
+ FVector2D Dir(Toward.X-Seat.X,Toward.Z-Seat.Z);
+ if(!Dir.Normalize())Dir=FVector2D(0,-1);
+ const FVector2D Side(-Dir.Y,Dir.X);
+ // From under the desk to the seat and a step past it, small and close together: someone stood where the player's feet were.
+ const FVector2D From=FVector2D(Seat.X,Seat.Z)+Dir*.75,To=FVector2D(Seat.X,Seat.Z)-Dir*.15;
+ const double Len=FVector2D::Distance(From,To);
+ const int32 Seed=M->Freeform->Seed(),N=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ FRandomStream Rs(int32(uint32(Seed)*2654435761U^uint32(N)*40503U^0x4C49U)&0x7fffffff);
+ Prints.Reset();
+ const double Heading=FMath::Atan2(-Dir.X,-Dir.Y);
+ bool bLeft=Rs.FRand()<.5f;
+ for(double D=.05;D<=Len&&Prints.Num()<7;D+=Rs.FRandRange(.17f,.23f))
+ {
+  const FVector2D Foot=From+(To-From)*(D/Len)+Side*((bLeft?1.:-1.)*Rs.FRandRange(.05f,.075f));
+  FPrint P;P.At=FVector(Foot.X,Seat.Y+.004,Foot.Y);
+  P.Heading=Heading+FMath::DegreesToRadians((bLeft?-1.:1.)*Rs.FRandRange(4.f,11.f));
+  P.Fade=Rs.FRandRange(.36f,.52f);P.Long=Rs.FRandRange(.86f,1.f);
+  Prints.Add(P);bLeft=!bLeft;
+ }
+ if(Prints.Num()<4){Prints.Reset();return false;}
+ const double Clock=M->Freeform->Clock();
+ Place(EKind::Prints,int32(ERoom::Control),N);
+ if(Kind!=EKind::Prints)return false;
+ bAfter=true;Until=S47SaroDisturbed::RestoreAt(Clock);
+ UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %d prints under the desk where the player sat, put back from %s"),Prints.Num(),*S47SaroMovedLocal::ClockOf(Until));
+ M->RequestAutosave();
+ return true;
+}
+
 // ---------------------------------------------------------------- TOM-1127-10: someone was here (S47SaroVisited)
 namespace S47SaroVisitedLocal
 {

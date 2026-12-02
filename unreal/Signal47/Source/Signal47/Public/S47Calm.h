@@ -15,6 +15,9 @@ class US47Main;
 // the script calm_after plays: the night sounds come back gently, a calm thought, the radio at 1420 AM finds an ordinary program if
 // the player is indoors, and Dale checks in (not in calm_after_c since A15, 22 November). Once per danger, and not after the long absence of being away from SARO.
 //
+// FELT-0212 slice A (s47.dread.FalseRelief, S47NightOperator.h): the relief is not always honest: once in week 3 and once in week 4,
+// as it plays, the crickets come back as the same stretch of sound three times and stop again (FS47NightOperator::ReliefPlayed).
+//
 // Nothing here is saved: a restart simply asks again (the slots follow the seed and the night).
 class SIGNAL47_API FS47Calm
 {

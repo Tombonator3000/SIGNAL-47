@@ -5,6 +5,7 @@
 #include "S47SaroMoved.h"
 #include "S47TakenGlimpse.h"
 #include "S47WindowWarn.h"
+#include "S47NightOperator.h"
 #include "S47PaleBody.h"
 #include "Engine/SkeletalMesh.h"
 #include "S47Audio.h"
@@ -51,7 +52,7 @@ namespace
  const FVector HouseFrame(-24,0,300); // The old house stands in the farm's part of the SARO area.
 }
 
-FS47IndoorDread::FS47IndoorDread(US47Main* Main):M(Main),DoorVisit(MakeShared<FS47DoorVisit>(Main,this)),MovedThings(MakeShared<FS47SaroMoved>(Main)),TakenGlimpse(MakeShared<FS47TakenGlimpse>(Main)),WindowWarn(MakeShared<FS47WindowWarn>(Main)){}
+FS47IndoorDread::FS47IndoorDread(US47Main* Main):M(Main),DoorVisit(MakeShared<FS47DoorVisit>(Main,this)),MovedThings(MakeShared<FS47SaroMoved>(Main)),TakenGlimpse(MakeShared<FS47TakenGlimpse>(Main)),WindowWarn(MakeShared<FS47WindowWarn>(Main)),NightOperator(MakeShared<FS47NightOperator>(Main)){}
 
 void FS47IndoorDread::ShowDoorBody(const FVector& Feet,double Yaw,bool bWalk,double Clock,ES47Clip Act)
 {
@@ -104,6 +105,7 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  DoorVisit->Begin(S47J::Obj(Saved,TEXT("door")));
  MovedThings->Begin(S47J::Obj(Saved,TEXT("moved")));TakenGlimpse->Begin(S47J::Obj(Saved,TEXT("glimpse"))); // HORROR-IDEAS-20261106-11, -10
  WindowWarn->Begin(S47J::Obj(Saved,TEXT("windowWarn"))); // FELT-WEEK1-REST-20261114 (7)
+ NightOperator->Begin(S47J::Obj(Saved,TEXT("nightOp"))); // FELT-0212 slice A (an older save: none)
  ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
  // ROSWELL-TOWNPEEK-20261124: the night the last town peek came (a save from before it has none: 0, never yet)
  TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownDevWhy.Empty();TownFails.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
@@ -116,6 +118,7 @@ void FS47IndoorDread::Stop()
  MovedThings->Stop();TakenGlimpse->Stop(); // HORROR-IDEAS-20261106-11, -10
  if(bLive&&Scene.Get()==M->Web.Get()&&Body.Ready())Body.Peek(false,1,0,0);
  if(bLive)WindowWarn->Stop(); // FELT-WEEK1-REST-20261114 (7)
+ NightOperator->Stop(); // FELT-0212 slice A (puts back any light it has out)
  if(bLive)HideScreenTall(TEXT("the night stopped"));else bScreenTall=false;
  Stage=EStage::None;T=Noticed=0;Withdraw=-1;ExposureNow=0;
  bTownPeek=false;bTownInside=false;TownSpotId.Empty();TownPlace=S47TownPeek::EPlace::Num;TownWant.Empty();TownOrder.Reset();TownNext=0;TownFails.Empty();TownDevWhy.Empty();
@@ -128,6 +131,7 @@ S47J::FObj FS47IndoorDread::Save() const
  if(const auto Mv=MovedThings->Save();Mv->Values.Num()>0)S47J::Set(O,TEXT("moved"),Mv); // HORROR-IDEAS-20261106-11
  if(const auto Owed=TakenGlimpse->Save();Owed->Values.Num()>0)S47J::Set(O,TEXT("glimpse"),Owed); // HORROR-IDEAS-20261106-10
  if(const auto Warned=WindowWarn->Save();Warned->Values.Num()>0)S47J::Set(O,TEXT("windowWarn"),Warned); // FELT-WEEK1-REST-20261114 (7)
+ if(const auto Op=NightOperator->Save();Op->Values.Num()>0)S47J::Set(O,TEXT("nightOp"),Op); // FELT-0212 slice A
  if(PeekRollDay>0)S47J::Set(O,TEXT("peekRollDay"),PeekRollDay);
  if(PeekCount>0)S47J::Set(O,TEXT("peeks"),PeekCount);
  if(bPeekTonight)S47J::Set(O,TEXT("peekTonight"),true);
@@ -570,6 +574,8 @@ void FS47IndoorDread::Step(double Dt)
  if(!M||!M->Freeform||!M->Freeform->Active()||Dt<=0||!M->Web)return;
  // SCREEN-TALL-20261117: the tall one is gone at once when the glass is left or anything else takes the night, held or not.
  if(bScreenTall&&ScreenTallMustGo())HideScreenTall(TEXT("the screen was left, or the night is taken"));
+ // FELT-0212 slice A: the failing lights never wait behind a menu (a save there keeps the switches and the beat as they were)
+ if(M->Freeform->Held()&&NightOperator->LightsRunning())NightOperator->Break();
  // Nothing moves and nothing is counted behind a menu; the body stays as it was. A screen in the world is not a menu.
  if(M->Freeform->Held())return;
  // FELT-WEEK1-REST-20261114 (7): whatever else is under way, a body really behind the player may show in the control room's glass.
@@ -579,6 +585,10 @@ void FS47IndoorDread::Step(double Dt)
  }
  // HORROR-IDEAS-20261106-11: a room of SARO the player left, not as they left it (nothing is moved while anything here is under way)
  MovedThings->Step(Dt,[this]{return Quiet();},Stage!=EStage::None||DoorVisit->Active()||bScreenTall);
+ // FELT-0212 slice A (S47NightOperator.h): the station's own records and lights disagree with the player; while its lights are out
+ // nothing else of this starts.
+ NightOperator->Step(Dt,AtSaroScreen(),Stage!=EStage::None||DoorVisit->Active()||bScreenTall);
+ if(NightOperator->LightsRunning())return;
  // SCREEN-TALL-20261117: while the tall one stands at the screen's edge nothing else of this starts.
  StepScreenTall(Dt);
  if(bScreenTall)return;
@@ -930,6 +940,7 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
  OK&=FS47SaroMoved::SelfTest(Lines);    // HORROR-IDEAS-20261106-11
  OK&=FS47TakenGlimpse::SelfTest(Lines); // HORROR-IDEAS-20261106-10
  OK&=FS47WindowWarn::SelfTest(Lines);   // FELT-WEEK1-REST-20261114 (7)
+ OK&=S47NightOperator::SelfTest(Lines); // FELT-0212 slice A
  OK&=FS47VisitAttention::SelfTest(Lines);
  return OK;
 }

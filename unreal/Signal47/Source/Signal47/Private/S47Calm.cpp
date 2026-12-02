@@ -6,6 +6,8 @@
 #include "S47FarmSite.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
+#include "S47IndoorDread.h"
+#include "S47NightOperator.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47Rhythm.h"
@@ -131,7 +133,12 @@ void FS47Calm::Step(double Dt)
 		const double Rh = NightHourOf(Clock);
 		if (Rh < 19.5 || Rh > 29.5) { UE_LOG(LogS47Calm, Display, TEXT("S47: calm: no relief in daylight (hour %.1f), %.0f s after the danger"), Rh, Clock - DangerEnd); return; }
 		FS47EventCtx Ctx;
-		if (S47EventScript::Play(M, ReliefScript(F->Day()), Ctx)) { ++Reliefs; UE_LOG(LogS47Calm, Display, TEXT("S47: calm: the night eases, day %d, %.0f s of the clock after the danger"), F->Day(), Clock - DangerEnd); }
+		if (S47EventScript::Play(M, ReliefScript(F->Day()), Ctx))
+		{
+			++Reliefs; UE_LOG(LogS47Calm, Display, TEXT("S47: calm: the night eases, day %d, %.0f s of the clock after the danger"), F->Day(), Clock - DangerEnd);
+			// FELT-0212 slice A (s47.dread.FalseRelief, S47NightOperator.h): once in week 3 and once in week 4 the crickets come back wrong
+			if (F->IndoorDread && F->IndoorDread->NightOp()) F->IndoorDread->NightOp()->ReliefPlayed();
+		}
 		return;
 	}
 
