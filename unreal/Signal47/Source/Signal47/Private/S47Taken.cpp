@@ -31,6 +31,7 @@
 #include "S47Flashlight.h"
 #include "S47WeekCurve.h"
 #include "S47WeekCase.h"
+#include "S47WeekCaseChurch.h"
 #include "S47TakenWake.h"
 #include "S47TakenBill.h"
 #include "S47Predecessor.h"
@@ -134,7 +135,9 @@ bool FS47Taken::CaseTakeHere(const FS47FreeformSession* F) const
 {
  if(!WeekCaseEarlyOn())return false;
  if(GateCaseOverride.IsSet())return GateCaseOverride.GetValue();
- return F&&F->WeekCase.IsValid()&&F->WeekCase->HoldsGround()&&F->WeekCase->PlayerAtSite(M); // only at the case's own place (the shed's yard)
+ if(F&&F->WeekCase.IsValid()&&F->WeekCase->HoldsGround()&&F->WeekCase->PlayerAtSite(M))return true; // only at the case's own place (the shed's yard)
+ // PLAN-CHECK-3 (s47.week.Case2): the week-two case's search, with the player inside the church's walls (its roof would refuse it)
+ return S47ChurchCase::On()&&F&&F->WeekChurch.IsValid()&&F->WeekChurch->TakeHere();
 }
 bool FS47Taken::Gate(bool bForced)
 {

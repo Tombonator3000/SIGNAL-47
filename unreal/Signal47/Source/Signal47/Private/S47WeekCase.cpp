@@ -1515,7 +1515,8 @@ void FS47WeekCase::CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString
 {
  if(!EndingsOn()||!Main||!Main->Freeform)return;
  FS47FreeformSession* F=Main->Freeform.Get();
- const FEnding E=EndingFor(O,Place,FCString::Strcmp(Key,TEXT("post"))==0);
+ // PLAN-CHECK-3: the church has its own words (S47WeekCaseChurch.h); the rest as before
+ const FEnding E=FCString::Strcmp(Key,TEXT("church"))==0?FS47WeekCaseChurch::EndingFor(O):EndingFor(O,Place,FCString::Strcmp(Key,TEXT("post"))==0);
  if(E.Concluded.IsEmpty())return;
  const FString DocId=FString::Printf(TEXT("freeform-weekcase-closed-%s-d%d"),Key,Night);
  // E: Dr. Ward's telex first; on a full roll (QueueTelex refuses) its words go on the notebook page, so the consequence stays

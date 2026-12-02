@@ -34,6 +34,8 @@
 #include "S47World.h"
 #include "CoreGlobals.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "UObject/GarbageCollection.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeekChurch,Log,All);
@@ -41,7 +43,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47WeekChurch,Log,All);
 // PLAN-CHECK-3: the week's case in week two, at the church. See S47WeekCaseChurch.h. The machine is the shed's (FS47WeekCase::StepState);
 // the hours are the week-three case's (by the tiers); here are only its place, its sounds, its looks and its words. Dale's lines go
 // over the walkie as text (no recording has them), one at a time; with no set to hear them, a slip by the phone at SARO.
-static TAutoConsoleVariable<int32> CVarWeekCase2(TEXT("s47.week.Case2"),1,TEXT("PLAN-CHECK-3 (UKESAKER §2, week two): 1 the week's case in week two at the church in Caliche (one night of 9 to 12 from the seed, clear of week two's big night and the spine's nights): the bell with nobody at the rope, the altar's lamp, a carrier in the nave, knocking at the sacristy's back door, the door going in and a search of the church past three places to hide (low and dark), ways out A to E as the shed's. 0 = as before: week two has no case."),ECVF_Default);
+static constexpr int32 WeekCase2Default=1;
+static TAutoConsoleVariable<int32> CVarWeekCase2(TEXT("s47.week.Case2"),WeekCase2Default,TEXT("PLAN-CHECK-3 (UKESAKER §2, week two): 1 the week's case in week two at the church in Caliche (one night of 9 to 12 from the seed, clear of week two's big night and the spine's nights): the bell with nobody at the rope, the altar's lamp, a carrier in the nave, knocking at the sacristy's back door, the door going in and a search of the church past three places to hide (low and dark), ways out A to E as the shed's. 0 = as before: week two has no case."),ECVF_Default);
 
 namespace S47Hap
 {
@@ -53,33 +56,35 @@ namespace S47WeekChurch
  constexpr uint32 SaltNight=0x57433231u,SaltAuto=0x57433232u,SaltLen=0x57433233u,SaltLook=0x57433234u;
  const TCHAR* const SoundKey=TEXT("weekcase-church");
  const TCHAR* const OmenId=TEXT("weekcase:church");
- // The morning before: where and when, never what. Stiff, no contractions, as he is.
- const TCHAR* const HookLines[]={
-  TEXT("The church in town. After midnight it is on my needle now, the last two nights, and it stays there."),
-  TEXT("Tomorrow night, I think. Where and when I can tell you. What, I still cannot. Out.")};
- const TCHAR* const HookSlipWords=TEXT("\"The church in town: after midnight it is on my needle, the last two nights, and it stays there. Tomorrow night, I think. Where and when, yes. What, no. D.\"");
- const TCHAR* const NightCall=TEXT("The church in town. It is on my needle again.");
- const TCHAR* const NightDesk=TEXT("WALKIE / From the set on the desk, his voice, flat: \"The church in town. It is on my needle again.\"");
- const TCHAR* const MorningA[]={
-  TEXT("Good morning. The church in town. The priest found the back door of the sacristy broken in, and the bell rope tied off high, where nobody can reach it."),
-  TEXT("He asked me if we heard the bell. I said we were busy. Nobody pays for a bell we did not hear. Out.")};
- const TCHAR* const MorningSlipA=TEXT("A slip by the phone, in a hard square hand: \"The church in town. Back door of the sacristy broken IN. Bell rope tied off high, out of reach. The priest asked if we heard the bell. Nobody pays for a bell we did not hear. D.\"");
+ // Review (2 Dec, Tom's rule: Dale is voiced, never a new unrecorded line in his name): what he says on the set is only his own
+ // recorded takes (Narrative/DaleVoice/catalog.json), word for word, so that they play voiced; everything else of the case is paper
+ // (a note by the phone or in the log at SARO), in plain office words with no caption in his name.
+ struct FTake { const TCHAR* Id; const TCHAR* Text; };
+ const FTake Takes[]={
+  {TEXT("FF_WEEK_NightCall"),TEXT("It's there again. Same bearing.")},
+  {TEXT("FF_WEEK_MorningC_1"),TEXT("You stayed. You hid, and you drove when it let you. I did not think you had it in you.")},
+  {TEXT("FF_WALKIE_hours"),TEXT("You sound wrong. Both times are in the log? Good. Tonight you stay in the building. Dale out.")},
+  {TEXT("FF_WALKIE_hail"),TEXT("SARO night, this is Dale. Come in.")},
+  {TEXT("FF_WEEK_HailAgain"),TEXT("SARO night. Pick up. My needle is doing it again.")},
+  {TEXT("FF_WEEK_HailGiveUp"),TEXT("Fine. Do not answer. Out.")},
+  {TEXT("FF_WALKIE_place_door_1"),TEXT("Something at the door, you do not open it to look. You stay in and you write the hour. Out.")},
+  {TEXT("FF_EVENT_attention_hint_dale_2"),TEXT("If one comes close, kill the lamp and hold still. The small ones look right past you. Over.")}};
+ const TCHAR* Take(const TCHAR* Id){for(const FTake& T:Takes)if(FCString::Strcmp(T.Id,Id)==0)return T.Text;return TEXT("");}
+ // The morning before: where and when, never what. A typed line in the night log (paper, at SARO).
+ const TCHAR* const HookNote=TEXT("OPS LOG / A typed line under the night's entries: \"Array bearing on the church in Caliche after midnight, the last two nights, a few minutes each time. Expected again tomorrow night.\"");
+ const TCHAR* NightCall(){return Take(TEXT("FF_WEEK_NightCall"));}
+ const TCHAR* const NightDesk=TEXT("WALKIE / From the set on the desk, a voice, flat: \"It's there again. Same bearing.\"");
+ // The mornings: C and E his own takes; every way out also has its note by the phone (the only word where his take does not fit).
+ const TCHAR* const NoteA=TEXT("PHONE MESSAGE / Caliche, the church: the back door of the sacristy found broken in this morning, and the bell rope tied off high, out of reach. The caller asked whether the station heard the bell. Nobody from the station was there.");
+ const TCHAR* const NoteB=TEXT("OPS LOG / Array, last night: a burst a few minutes after the station truck left the church in Caliche.");
+ const TCHAR* const NoteC=TEXT("OPS LOG / Array, last night: a burst in the same minute the back door of the church in Caliche went in. The operator was inside.");
+ const TCHAR* const NoteD=TEXT("MOTOR POOL / The station truck is standing in front of the church in Caliche. Fetch it in daylight: the morning goes on it.");
+ const TCHAR* const NoteE=TEXT("OPS LOG / The station log for last night has a gap of several hours, from the church in Caliche on.");
  const TCHAR* const FindingA=TEXT("The church in Caliche, as it was reported to SARO: the back door of the sacristy broken in, and the bell rope tied off high, out of anyone's reach. I was not there.");
- const TCHAR* const MorningB[]={
-  TEXT("You were at the church, and you drove off before the door went. On my side a burst, a few minutes after you left. Out.")};
- const TCHAR* const MorningC[]={
-  TEXT("You stayed in that church while it looked for you. Good. Or very stupid. Whatever you saw goes in the file before you sleep."),
-  TEXT("And the minute. Write down the minute. Out.")};
- const TCHAR* const MorningD[]={
-  TEXT("Herrgott, your truck is standing in front of the church and you walked home? In the dark? Fetch it in daylight. It costs you the morning. Out.")};
- const TCHAR* const MorningE[]={
-  TEXT("Hours, and nothing on the set. No. Not over the radio. Come in, and then we talk. Out.")};
- const TCHAR* const HailFirst=TEXT("SARO night. Mensch, you are at the church? Answer me.");
- const TCHAR* const HailAgain=TEXT("SARO night. Pick up. My needle is on it.");
- const TCHAR* const HailGiveUp=TEXT("Fine. Do not answer. Out.");
- const TCHAR* const HelpLines[]={
-  TEXT("Listen. It is at the back, behind the altar. My needle goes to it and stays there."),
-  TEXT("If the back door goes, you are not standing in the aisle. Behind the screen, the curtains, the back pews. Low, no lamp. The front door is yours. Out.")};
+ const TCHAR* HailFirst(){return Take(TEXT("FF_WALKIE_hail"));}
+ const TCHAR* HailAgain(){return Take(TEXT("FF_WEEK_HailAgain"));}
+ const TCHAR* HailGiveUp(){return Take(TEXT("FF_WEEK_HailGiveUp"));}
+ // Church ending lines (FS47WeekCase::CloseCase asks EndingFor here for "church"): text only, as the shed's.
  const TCHAR* const NightRecord=TEXT("The church in Caliche after midnight: the bell rang with nobody at the rope, candles burning on the altar that nobody was there to light, and a carrier in the nave, steady, from nowhere I could find.");
  const TCHAR* const NightToast=TEXT("The bell, and nobody at the rope. Candles on the altar. You note the minute.");
  const TCHAR* const PewRecord=TEXT("The church in Caliche, after the back door went in: the dust on the back pew wiped in the shape of somebody sitting, the size of a child, and the bell rope pulled up and tied off high under the gable, out of anyone's reach.");
@@ -89,12 +94,6 @@ namespace S47WeekChurch
  const TCHAR* const TraceD=TEXT("Walking home from the church in the dark: the bell once behind me, a long way back, and nobody on the road when I turned. The truck is still standing in town.");
  const TCHAR* const TraceE=TEXT("The church: I came to on the step of the front door, my things beside me, and hours of the night I cannot account for.");
  FString Dale(const FString& Text){return FString(TEXT("DALE"))+TEXT(": ")+Text;}
- FString SlipOf(const TArray<FString>& Lines)
- {
-  FString All=FString::Join(Lines,TEXT(" "));
-  All.ReplaceInline(TEXT(" Out."),TEXT(""));
-  return FString::Printf(TEXT("A slip by the phone, in a hard square hand: \"%s D.\""),*All);
- }
  FString Key(const TCHAR* What,int32 Night){return FString::Printf(TEXT("weekcase_church_%s_d%d"),What,Night);}
  double Pace(const US47Main* M){return M&&M->Freeform&&M->Freeform->Director?FMath::Max(1.,M->Freeform->Director->TestPaceNow()):1.;}
  double DayHour(double NightHour){return FMath::Fmod(NightHour,24.);}
@@ -157,6 +156,8 @@ const TCHAR* S47ChurchCase::ThoughtKnock(){return TEXT("Knocking. At the back, b
 const TCHAR* S47ChurchCase::ThoughtPassed(){return TEXT("It looked right at me. And went on.");}
 const TCHAR* S47ChurchCase::ThoughtSeen(){return TEXT("It has me. Out. Out of a door, now.");}
 const TCHAR* S47ChurchCase::ThoughtGaveUp(){return TEXT("Quiet. It has gone back out the way it came.");}
+const TCHAR* S47ChurchCase::ThoughtDoorNow(){return TEXT("The door. Now.");}
+bool S47ChurchCase::FrontNearer(double X,double Z){return FVector2D::Distance(FVector2D(X,Z),FVector2D(0.,0.))<=FVector2D::Distance(FVector2D(X,Z),FVector2D(15.,0.));}
 bool S47ChurchCase::WordsClean(const FString& Text,FString* OutWhich)
 {
  const FString L=Text.ToLower();
@@ -245,6 +246,29 @@ bool FS47WeekCaseChurch::NightHolds(const US47Main* M)
  return F->WeekChurch->NightHolds(FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock));
 }
 
+bool FS47WeekCaseChurch::TakeHere() const
+{
+ double X=0,Z=0;
+ return TakeHereState(S47ChurchCase::On(),S.Phase,PlayerLocal(X,Z)&&S47ChurchCase::Inside(X,Z));
+}
+bool FS47WeekCaseChurch::ShutBackState(const FS47WeekCase::FState& St,int32 Night)
+{
+ if(!St.bDoorBroken||St.Outcome==EOutcome::None||(St.Phase!=EPhase::Out&&St.Phase!=EPhase::Done)||!St.bSettled)return false;
+ if(St.Outcome==EOutcome::A&&!St.bMorning)return false; // (A: found broken in on its morning first)
+ const int32 From=St.DoorNight+(St.Outcome==EOutcome::A?2:1);
+ return Night>=From&&Night<=From+2; // (a few days only: after that the door is the player's own again)
+}
+// The sacristy's back door shut again (quietly, by day: somebody fixed it), unless the player stands in it.
+void FS47WeekCaseChurch::StepBackDoor()
+{
+ if(bBackShut||!S47Convent::Standing()||!S47Convent::BackOpen())return;
+ if(!ShutBackState(S,FS47FreeformSession::NightOf(M->Freeform->Clock())))return;
+ double X=0,Z=0;
+ if(PlayerLocal(X,Z)&&FVector2D::Distance(FVector2D(X,Z),FVector2D(15.,0.))<3.)return;
+ bBackShut=true;S47Convent::SetBackOpen(false,true);
+ UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the sacristy's back door is shut again (way out %s)"),FS47WeekCase::OutcomeName(S.Outcome));
+}
+
 // ---------------------------------------------------------------- in the game
 FS47WeekCaseChurch::~FS47WeekCaseChurch(){Stop();}
 void FS47WeekCaseChurch::Begin(const S47J::FObj& Saved)
@@ -252,7 +276,7 @@ void FS47WeekCaseChurch::Begin(const S47J::FObj& Saved)
  Stop();
  Loaded=Saved;
  LoadState(Saved,S,Planned);
- bDevBefore=false;DaleLines.Reset();DaleOwns=EDale::None;LastClock=-1;TryIn=0;Paced=0;HookSince=-1;SaidIn=0;bHailed=false;bOnGround=false;
+ bDevBefore=false;DaleLines.Reset();DaleOwns=EDale::None;LastClock=-1;TryIn=0;Paced=0;HookSince=-1;SaidIn=0;bHailed=false;bOnGround=false;bBackShut=false;bDoorNowSaid=false;
  if(Saved.IsValid())UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: loaded %s"),*StateText());
 }
 void FS47WeekCaseChurch::Stop(){Clean(TEXT("stop"));}
@@ -427,6 +451,7 @@ void FS47WeekCaseChurch::Step(double Dt)
   StepGround(D);
  }
  else StepDale();
+ StepBackDoor();
 }
 
 void FS47WeekCaseChurch::Keep(const FString& Id,const FString& Text,const FString& Toast)
@@ -619,6 +644,14 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
  if(SeenFor>=0)
  {
   SeenFor+=Dt;
+  if(bInside&&!bDoorNowSaid&&SeenFor>=S47ChurchCase::SeenGrace*.5)
+  {
+   // Halfway: the way out said, and the nearer door heard (its latch knocks, as if the wind had it).
+   bDoorNowSaid=true;
+   if(M->UI)M->UI->Thought(S47ChurchCase::ThoughtDoorNow(),2.5f);
+   const bool bFront=S47ChurchCase::FrontNearer(PX,PZ);
+   if(M->Audio){FS47Sound Cue;Cue.Gain=.9f;Cue.At=bFront?ChurchAt(0.,1.,0.):ChurchAt(15.,1.,0.);M->Audio->Sfx(M->Audio->Or(TEXT("door_latch"),TEXT("switch")),Cue);}
+  }
   if(!bInside){SeenFor=-1;UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen, and out of the church in time"));}
   else if(SeenFor>=S47ChurchCase::SeenGrace&&!bTakeTried)
   {
@@ -638,7 +671,7 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
   const bool bFound=S47ChurchCase::LookFinds(Looked,InHide,bInside,bLowDark);
   UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: look %d at %s: the player %s%s, %s"),NextLook,Looked<0?TEXT("the nave"):S47ChurchCase::Hides()[Looked].Id,
    bInside?TEXT("inside"):TEXT("outside"),InHide>=0?*(FString(TEXT(" in "))+S47ChurchCase::Hides()[InHide].Id):TEXT(""),bFound?TEXT("found"):TEXT("not found"));
-  if(bFound){SeenFor=0;if(M->UI)M->UI->Thought(S47ChurchCase::ThoughtSeen(),4.5f);S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At,1.f,1.f,Var,0.f);return;}
+  if(bFound){SeenFor=0;bDoorNowSaid=false;if(M->UI)M->UI->Thought(S47ChurchCase::ThoughtSeen(),4.5f);S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At,1.f,1.f,Var,0.f);return;}
   if(Looked>=0&&Looked==InHide&&M->UI)M->UI->Thought(S47ChurchCase::ThoughtPassed(),4.f);
  }
  if(NextLook>=Order.Num()&&S.Age>=S47ChurchCase::GiveUpTime())
@@ -708,12 +741,11 @@ void FS47WeekCaseChurch::SayHook()
  if(Paced-HookSince<20||M->ModalOpen()||(M->FieldRadio.IsValid()&&(M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing())))return;
  // The shed's own hook still to be said or on the set: it goes first.
  if(const FS47WeekCase* W=M->Freeform->WeekCase.Get();W&&(W->HookPending()||W->DaleTalking()))return;
- TArray<FString> Lines;for(const TCHAR* L:S47WeekChurch::HookLines)Lines.Add(L);
- if(Dale(Lines,EDale::Hook)){UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the hook, Dale on the walkie"));return;}
+ // No take of his fits this hook (review, Tom's voice rule): a typed line in the night log, read at SARO.
  if(FS47FieldRadio::InSaroBuilding(M)&&M->UI)
  {
-  M->UI->Toast(FString(TEXT("A slip by the phone, in a hard square hand: "))+S47WeekChurch::HookSlipWords,10);
-  S.bDaleHook=true;UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the hook, Dale's slip by the phone"));M->RequestAutosave();
+  M->UI->Toast(S47WeekChurch::HookNote,10);
+  S.bDaleHook=true;UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the hook, a line in the night log at SARO"));M->RequestAutosave();
  }
 }
 void FS47WeekCaseChurch::GiveSlip()
@@ -730,18 +762,18 @@ void FS47WeekCaseChurch::SayNightCall()
 {
  TryIn=Paced+3;
  if(M->ModalOpen()||DaleOwns==EDale::Night)return;
- if(Dale({S47WeekChurch::NightCall},EDale::Night)){UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the call, Dale on the walkie"));return;}
+ if(Dale({S47WeekChurch::NightCall()},EDale::Night)){UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the call, Dale on the walkie"));return;}
  if(FS47FieldRadio::InSaroBuilding(M)&&M->UI){M->UI->Toast(S47WeekChurch::NightDesk,7);S.bNightCall=true;UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the call from the desk set"));}
 }
 void FS47WeekCaseChurch::Morning()
 {
  TryIn=Paced+3;
  if(M->ModalOpen()||DaleOwns==EDale::Morning)return;
+ // C and E: his own take on the set (voiced); else, and for A, B and D always, the note by the phone at SARO.
  const TArray<FString> Lines=MorningLines(S.Outcome);
- if(Lines.IsEmpty()){MorningDone();return;}
- if(Dale(Lines,EDale::Morning))return;
+ if(!Lines.IsEmpty()&&Dale(Lines,EDale::Morning))return;
  if(!FS47FieldRadio::InSaroBuilding(M)||!M->UI)return;
- M->UI->Toast(S.Outcome==EOutcome::A?FString(S47WeekChurch::MorningSlipA):S47WeekChurch::SlipOf(Lines),11);
+ if(const FString Note=MorningNote(S.Outcome);!Note.IsEmpty())M->UI->Toast(Note,11);
  MorningDone();
 }
 void FS47WeekCaseChurch::MorningDone()
@@ -763,7 +795,7 @@ void FS47WeekCaseChurch::StepHail()
  if(bHailed||!HoldsGround()||!M->FieldRadio.IsValid()||M->ModalOpen())return;
  const bool bDue=(S.Phase==EPhase::Phase1&&S.Age>=70.)||S.Phase==EPhase::Phase2;
  if(!bDue||!DaleLines.IsEmpty()||M->FieldRadio->DaleSpeaking()||M->FieldRadio->Hailing()||!M->FieldRadio->Owned())return;
- FS47FieldRadio::FHail H;H.First=S47WeekChurch::HailFirst;H.Again=S47WeekChurch::HailAgain;H.GiveUp=S47WeekChurch::HailGiveUp;
+ FS47FieldRadio::FHail H;H.First=S47WeekChurch::HailFirst();H.Again=S47WeekChurch::HailAgain();H.GiveUp=S47WeekChurch::HailGiveUp();
  const TWeakPtr<uint8> A=Alive;
  bHailed=true;
  if(M->FieldRadio->Hail(H,[this,A]
@@ -778,15 +810,59 @@ void FS47WeekCaseChurch::StepHail()
 TArray<FString> FS47WeekCaseChurch::MorningLines(EOutcome O)
 {
  TArray<FString> L;
- const auto Add=[&L](const auto& Arr){for(const TCHAR* T:Arr)L.Add(T);};
- switch(O)
- {
- case EOutcome::A:Add(S47WeekChurch::MorningA);break;case EOutcome::B:Add(S47WeekChurch::MorningB);break;case EOutcome::C:Add(S47WeekChurch::MorningC);break;
- case EOutcome::D:Add(S47WeekChurch::MorningD);break;case EOutcome::E:Add(S47WeekChurch::MorningE);break;default:break;
- }
+ if(O==EOutcome::C)L.Add(S47WeekChurch::Take(TEXT("FF_WEEK_MorningC_1")));
+ if(O==EOutcome::E)L.Add(S47WeekChurch::Take(TEXT("FF_WALKIE_hours")));
  return L;
 }
-TArray<FString> FS47WeekCaseChurch::HelpLines(){TArray<FString> L;for(const TCHAR* T:S47WeekChurch::HelpLines)L.Add(T);return L;}
+FString FS47WeekCaseChurch::MorningNote(EOutcome O)
+{
+ switch(O)
+ {
+ case EOutcome::A:return S47WeekChurch::NoteA;case EOutcome::B:return S47WeekChurch::NoteB;case EOutcome::C:return S47WeekChurch::NoteC;
+ case EOutcome::D:return S47WeekChurch::NoteD;case EOutcome::E:return S47WeekChurch::NoteE;default:return FString();
+ }
+}
+TArray<FString> FS47WeekCaseChurch::HelpLines(){return {S47WeekChurch::Take(TEXT("FF_WALKIE_place_door_1")),S47WeekChurch::Take(TEXT("FF_EVENT_attention_hint_dale_2"))};}
+TArray<FString> FS47WeekCaseChurch::DaleWords()
+{
+ TArray<FString> L;
+ L.Add(S47WeekChurch::NightCall());L.Add(S47WeekChurch::HailFirst());L.Add(S47WeekChurch::HailAgain());L.Add(S47WeekChurch::HailGiveUp());
+ for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})L.Append(MorningLines(O));
+ L.Append(HelpLines());
+ return L;
+}
+TArray<FString> FS47WeekCaseChurch::TakeTexts(){TArray<FString> L;for(const S47WeekChurch::FTake& T:S47WeekChurch::Takes)L.Add(T.Text);return L;}
+TArray<FString> FS47WeekCaseChurch::TakeIds(){TArray<FString> L;for(const S47WeekChurch::FTake& T:S47WeekChurch::Takes)L.Add(T.Id);return L;}
+FS47WeekCase::FEnding FS47WeekCaseChurch::EndingFor(EOutcome O)
+{
+ // As the shed's (FS47WeekCase::EndingFor): the same pay, attention and telex for each way out; the church's own words.
+ FS47WeekCase::FEnding E;
+ switch(O)
+ {
+ case EOutcome::A:
+  E.Concluded=TEXT("Something got into the church in Caliche with nobody from the station there: the sacristy's back door broken in, the bell rope tied off high.");
+  E.Means=TEXT("Only the report is left. Nothing was seen, so nothing is paid and nothing goes to Dr. Ward.");
+  E.Short=TEXT("It got in. Nobody was there.");E.bNoPay=true;break;
+ case EOutcome::B:
+  E.Concluded=TEXT("The bell and the knocking at the back of the church, and I drove off before the back door went in. The array logged a burst.");
+  E.Means=TEXT("A log and the damage, but nobody saw it happen. Paid as one field record.");
+  E.Short=TEXT("I drove off before the door went.");E.Pay=10;break;
+ case EOutcome::C:
+  E.Concluded=TEXT("I was inside the church when the back door went in, and I kept low while it looked. The array logged the same minute.");
+  E.Means=TEXT("Seen and logged at once: the best record the station has of it. Paid as close work. Out there they know my truck now.");
+  E.Short=TEXT("I hid while it looked. Same minute on the array.");E.Pay=15;E.Attention=6;break;
+ case EOutcome::D:
+  E.Concluded=TEXT("The back door of the church went in while I was there on foot. I left the truck in town and walked home in the dark.");
+  E.Means=TEXT("Nothing is paid for a night on foot. Walking in the dark drew it nearer to the station.");
+  E.Short=TEXT("The door went in. I walked home.");E.Attention=10;break;
+ case EOutcome::E:
+  E.Concluded=TEXT("It found me in the church. The next I knew, I was on the front step and hours of the night were gone.");
+  E.Means=TEXT("Nothing I can put in a report. Dr. Ward's office wants the missing hours accounted for.");
+  E.Short=TEXT("It found me. Hours are gone.");E.bWardTelex=true;break;
+ default:break;
+ }
+ return E;
+}
 FString FS47WeekCaseChurch::TraceText(EOutcome O)
 {
  switch(O)
@@ -804,17 +880,19 @@ FString FS47WeekCaseChurch::TraceKey(EOutcome O,int32 Night)
  const int32 I=int32(O)-int32(EOutcome::B);
  return I>=0&&I<4?S47WeekChurch::Key(Ways[I],Night):FString();
 }
+// Every word of the case that is not one of his recorded takes (those are his, word for word: DaleWords, TakeTexts).
 TArray<FString> FS47WeekCaseChurch::AllWords()
 {
  TArray<FString> All;
- for(const TCHAR* T:S47WeekChurch::HookLines)All.Add(T);
- All.Add(S47WeekChurch::HookSlipWords);All.Add(S47WeekChurch::NightCall);All.Add(S47WeekChurch::NightDesk);All.Add(S47WeekChurch::MorningSlipA);All.Add(S47WeekChurch::FindingA);
- for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E}){All.Append(MorningLines(O));All.Add(TraceText(O));}
- All.Append(HelpLines());
- All.Add(S47WeekChurch::HailFirst);All.Add(S47WeekChurch::HailAgain);All.Add(S47WeekChurch::HailGiveUp);
+ All.Add(S47WeekChurch::HookNote);All.Add(S47WeekChurch::NightDesk);All.Add(S47WeekChurch::FindingA);
+ for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
+ {
+  All.Add(MorningNote(O));All.Add(TraceText(O));
+  const FS47WeekCase::FEnding E=EndingFor(O);All.Add(E.Concluded);All.Add(E.Means);All.Add(E.Short);
+ }
  All.Add(S47WeekChurch::NightRecord);All.Add(S47WeekChurch::NightToast);All.Add(S47WeekChurch::PewRecord);All.Add(S47WeekChurch::PewToast);
  All.Add(S47ChurchCase::BreachThought());
- for(const TCHAR* T:{S47ChurchCase::ThoughtPew(),S47ChurchCase::ThoughtPewGone(),S47ChurchCase::ThoughtKnock(),S47ChurchCase::ThoughtPassed(),S47ChurchCase::ThoughtSeen(),S47ChurchCase::ThoughtGaveUp()})All.Add(T);
+ for(const TCHAR* T:{S47ChurchCase::ThoughtPew(),S47ChurchCase::ThoughtPewGone(),S47ChurchCase::ThoughtKnock(),S47ChurchCase::ThoughtPassed(),S47ChurchCase::ThoughtSeen(),S47ChurchCase::ThoughtGaveUp(),S47ChurchCase::ThoughtDoorNow()})All.Add(T);
  All.Add(TEXT("Low. Still. No lamp."));
  for(const S47ChurchCase::FHide& H:S47ChurchCase::Hides())All.Add(H.Label);
  All.RemoveAll([](const FString& T){return T.IsEmpty();});
@@ -861,7 +939,10 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
  using FState=FS47WeekCase::FState;using FIn=FS47WeekCase::FIn;using FOut=FS47WeekCase::FOut;
  bool OK=true;
  const auto Check=[&](bool B,const FString& Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s week two case: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
- Check(CVarWeekCase2->GetInt()==1||!S47ChurchCase::On(),TEXT("s47.week.Case2 is read (1 by default)"));
+ {
+  IConsoleVariable* Var=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.week.Case2"));
+  Check(WeekCase2Default==1&&Var!=nullptr&&S47ChurchCase::On()==(Var->GetInt()!=0),FString::Printf(TEXT("s47.week.Case2 is registered, 1 by default, and the case reads it (now %d)"),Var?Var->GetInt():-1));
+ }
  // The plan: inside nights 9 to 12, never on week two's big night and two clear of it where it can be, off the spine's nights and
  // the shed's night where the window lets it, over 500 seeds and every big night the rounds may give.
  {
@@ -932,15 +1013,32 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
   Check(A.Outcome==EOutcome::A&&B.Outcome==EOutcome::B&&C.Outcome==EOutcome::C&&D.Outcome==EOutcome::D&&E.Outcome==EOutcome::E,
    TEXT("A never came, B left before the door went, C drove after it, D on foot after it, E taken"));
   bool bEach=true;TSet<FString> Keys;Keys.Add(S47WeekChurch::Key(TEXT("a"),Night));Keys.Add(S47WeekChurch::Key(TEXT("night"),Night));Keys.Add(S47WeekChurch::Key(TEXT("pew"),Night));
-  for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})bEach&=!MorningLines(O).IsEmpty();
+  for(const EOutcome O:{EOutcome::A,EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
+  {
+   const FS47WeekCase::FEnding En=EndingFor(O),Shed=FS47WeekCase::EndingFor(O,TEXT("x"));
+   bEach&=!MorningNote(O).IsEmpty()&&!En.Concluded.IsEmpty()&&!En.Means.IsEmpty()&&!En.Short.IsEmpty()&&En.Short.Len()<60&&!En.Concluded.Contains(TEXT("broke out"))
+    &&En.Pay==Shed.Pay&&En.bNoPay==Shed.bNoPay&&En.bWardTelex==Shed.bWardTelex&&FMath::IsNearlyEqual(En.Attention,Shed.Attention);
+  }
   for(const EOutcome O:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
   {
    const FString K=TraceKey(O,Night);
    bEach&=!TraceText(O).IsEmpty()&&!Keys.Contains(K)&&FS47FreeformCases::LineForFinding(K)==FS47FreeformCases::LandLine&&!FS47Happenings::IsNightFinding(K);
    Keys.Add(K);
   }
-  bEach&=TraceText(EOutcome::A).IsEmpty()&&TraceKey(EOutcome::A,Night).IsEmpty()&&!FS47WeekCase::EndingFor(EOutcome::E,TEXT("the church in Caliche")).Concluded.IsEmpty();
-  Check(bEach,TEXT("every way out has its morning, B to E a record of their own on the land, and each closes in words"));
+  bEach&=TraceText(EOutcome::A).IsEmpty()&&TraceKey(EOutcome::A,Night).IsEmpty()&&EndingFor(EOutcome::None).Concluded.IsEmpty();
+  Check(bEach,TEXT("every way out has its note, B to E a record of their own on the land, and each closes in the church's own words with the shed's pay, attention and telex"));
+  // The taking at the church (FS47Taken::CaseTakeHere: its roof would refuse it otherwise): only in phase three, only inside, only switched on.
+  Check(TakeHereState(true,EPhase::Phase3,true)&&!TakeHereState(false,EPhase::Phase3,true)&&!TakeHereState(true,EPhase::Phase2,true)&&!TakeHereState(true,EPhase::Phase3,false)&&!TakeHereState(true,EPhase::Out,true),
+   TEXT("a taking at the church is the case's own only in phase three with the player inside, and never with s47.week.Case2 0"));
+  // The back door shut again: B to E the morning after, A (found broken in on its morning) the day after that; never on the ground.
+  {
+   FState W;W.Phase=EPhase::Done;W.Outcome=EOutcome::C;W.bSettled=true;W.bDoorBroken=true;W.DoorNight=Night;W.bMorning=true;
+   FState WA=W;WA.Outcome=EOutcome::A;
+   FState WG=W;WG.Phase=EPhase::Phase3;
+   FState WAN=WA;WAN.bMorning=false;
+   Check(!ShutBackState(W,Night)&&ShutBackState(W,Night+1)&&!ShutBackState(WA,Night+1)&&ShutBackState(WA,Night+2)&&!ShutBackState(WG,Night+1)&&!ShutBackState(WAN,Night+2)&&!ShutBackState(W,Night+5),
+    TEXT("the back door is shut again the morning after (A: the day after it was found), never while it is on the ground"));
+  }
  }
  // The places to hide: two ways out each, inside the walls, clear of the plan's walls and blocks, and both doors lead out.
  {
@@ -954,7 +1052,9 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
    for(const S47Convent::FRectL& R:Pl.Blocks)bFree&=!(H.X>R.X0-.3&&H.X<R.X1+.3&&H.Z>R.Z0-.3&&H.Z<R.Z1+.3);
   }
   Check(S47ChurchCase::Hides().Num()==3&&bTwo&&bIn,TEXT("three places to hide inside the church, each left by two different doors"));
-  Check(!Pl.bRead||(bFree&&S47Convent::WayOut(Pl,true,false)&&S47Convent::WayOut(Pl,false,true)),TEXT("each clear of the church's walls and furniture, and out by the front door alone or the back door alone"));
+  Check(Pl.bRead&&bFree&&S47Convent::WayOut(Pl,true,false)&&S47Convent::WayOut(Pl,false,true),
+   Pl.bRead?FString(TEXT("each clear of the church's walls and furniture, and out by the front door alone or the back door alone")):TEXT("church_convent.json is not read: the hiding places cannot be checked against the church (")+Pl.Error+TEXT(")"));
+  Check(S47ChurchCase::FrontNearer(2.86,2.9)&&!S47ChurchCase::FrontNearer(13.3,1.5)&&!S47ChurchCase::FrontNearer(11.15,-1.1),TEXT("the nearer door: the front for the back pews, the back for the sacristy and behind the screen"));
   Check(S47ChurchCase::HideAt(6.,0.)<0&&!S47ChurchCase::Inside(-3.,0.)&&S47ChurchCase::Inside(13.,0.),TEXT("the aisle is no hiding place; the forecourt is outside, the sacristy inside"));
  }
  // The looks: the nave first, then each place once from the seed; low and dark is never found; standing, found in the open or where it looks.
@@ -1004,9 +1104,36 @@ bool FS47WeekCaseChurch::SelfTest(TArray<FString>& Lines)
   Check(!S47ChurchCase::WordsClean(TEXT("Dale said"),&W1)&&!S47ChurchCase::WordsClean(TEXT("a UFO"),&W2)&&!S47ChurchCase::WordsClean(TEXT("at 0347"),&W3)&&S47ChurchCase::WordsClean(TEXT("the dalesman, afforded"))
    ,TEXT("the banned list: whole words and parts, and a word inside another is no match"));
   bool bNoWhat=true;
-  for(const TCHAR* T:{S47WeekChurch::HookLines[0],S47WeekChurch::HookLines[1],S47WeekChurch::HookSlipWords,S47WeekChurch::NightCall})
-  {const FString L=FString(T).ToLower();for(const TCHAR* Wd:{TEXT("creature"),TEXT("knock"),TEXT("bell"),TEXT("door"),TEXT("taken"),TEXT("pew"),TEXT("candle")})bNoWhat&=!L.Contains(Wd);}
+  {const FString L=FString(S47WeekChurch::HookNote).ToLower();for(const TCHAR* Wd:{TEXT("creature"),TEXT("knock"),TEXT("bell"),TEXT("door"),TEXT("taken"),TEXT("pew"),TEXT("candle")})bNoWhat&=!L.Contains(Wd);}
   Check(bNoWhat,TEXT("the hook says where and when, never what"));
+  bool bNoHead=true;for(const FString& T:AllWords())bNoHead&=!T.StartsWith(TEXT("DALE"))&&!T.Contains(TEXT(" D.\""));
+  Check(bNoHead,TEXT("nothing on paper is captioned or signed in his name"));
+ }
+ // Tom's voice rule: every line the case sends over the set in his name (DALE: head, his hail) is one of his recorded takes, word for word.
+ {
+  const TArray<FString> Said=DaleWords(),Texts=TakeTexts(),Ids=TakeIds();
+  bool bAll=Said.Num()>0;FString Missing;
+  for(const FString& T:Said)if(!Texts.Contains(T)){bAll=false;Missing+=T.Left(40)+TEXT(" / ");}
+  TSet<FString> Unique;for(const FString& T:Texts)Unique.Add(T);
+  Check(bAll&&Unique.Num()==Texts.Num()&&Ids.Num()==Texts.Num(),TEXT("every line in his name is one of the reused takes ")+Missing);
+  // Against the bank itself (Content/Audio/Raw/voices.json, "dale"): each take there, its exact words, on the walkie.
+  FString Raw;
+  const FString Bank=FPaths::ProjectContentDir()/TEXT("Audio/Raw/voices.json");
+  if(FFileHelper::LoadFileToString(Raw,*Bank))
+  {
+   S47J::FObj Root;const TSharedRef<TJsonReader<>> R=TJsonReaderFactory<>::Create(Raw);
+   TMap<FString,FString> Have;
+   if(FJsonSerializer::Deserialize(R,Root)&&Root.IsValid())
+    for(const TSharedPtr<FJsonValue>& V:S47J::Arr(S47J::Obj(S47J::Obj(Root,TEXT("dale")),TEXT("catalog")),TEXT("clips")))
+    {
+     const S47J::FObj C=V.IsValid()?V->AsObject():nullptr;
+     if(C.IsValid()&&S47J::Str(C,TEXT("channel"))==TEXT("walkie"))Have.Add(S47J::Str(C,TEXT("id")),S47J::Str(C,TEXT("text")));
+    }
+   bool bBank=Have.Num()>0;FString Off;
+   for(int32 I=0;I<Ids.Num();++I){const FString* T=Have.Find(Ids[I]);if(!T||*T!=Texts[I]){bBank=false;Off+=Ids[I]+TEXT(" ");}}
+   Check(bBank,FString::Printf(TEXT("each reused take is in the voice bank on the walkie with these exact words (%d takes) %s"),Have.Num(),*Off));
+  }
+  else Lines.Add(TEXT("SKIP week two case: voices.json is not here (")+Bank+TEXT("): the reused takes are checked against the list only (verified against Narrative/DaleVoice/catalog.json on 2 Dec)"));
  }
  return OK;
 }

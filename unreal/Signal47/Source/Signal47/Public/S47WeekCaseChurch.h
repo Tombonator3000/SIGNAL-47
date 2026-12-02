@@ -13,9 +13,10 @@ class US47Main;
 //           the window lets it, not on a night the story spine has a beat (S47SpineBeats), not on the shed's own night. Checked
 //           again until it begins (Recheck): a big night moved onto it shifts it; the church held tonight by a spine beat
 //           (SpineHeldPlaces, s47.spine.HoldPlace) or a recovery team (S47CaseTokens::HeldTonight) shifts it a night, or lets it go.
-//   Hook    the morning before, Dale on the walkie (or his slip by the phone): the church in town is on his needle after midnight.
+//   Hook    the morning before, a typed line in the night log at SARO: the array's bearing on the church after midnight. (Review 2 Dec,
+//           Tom's voice rule: on the set in Dale's name only his recorded takes, word for word; the rest is paper. See TakeTexts.)
 //   Day     its evening, the night's one bearing slip points at the church (FS47Places::PointAt).
-//   Night   half an hour before its arrival hour, Dale: it is on his needle again. The church stands dark (its lamps out); within
+//   Night   half an hour before its arrival hour, Dale's recorded "It's there again. Same bearing." The church stands dark (its lamps out); within
 //           earshot, now and then, the bell, with nobody at the rope. The night's events hold off (HoldsPlace).
 //   Phase1  on arrival: the bell, three strokes, uneven; the altar's lamp comes up (candles lit, nobody seen to light them); a
 //           carrier in the nave. Inside with the lamp on: somebody sitting in the back pew, and then nobody. Kept: a field record.
@@ -27,7 +28,9 @@ class US47Main;
 //           player leaves). Staying through it (C or D) finds the back pew: what sat there, and the bell's rope. Close work pays.
 //           Without the mission church (the white board church stands) there are no hiding places: it only breathes and gives up at
 //           the cap, as at the empty post.
-//   Out     its morning: Dale's words follow the way out; B to E leave a record; the case closes in words (FS47WeekCase::CloseCase).
+//   Out     its morning: a note by the phone for each way out (C and E also a take of his on the set); B to E leave a record; the case
+//           closes in the church's own words (EndingFor, through FS47WeekCase::CloseCase). The back door is shut again the morning after
+//           (A: the day after it is found broken in). Found in phase three, the taking is the case's own (FS47Taken::CaseTakeHere).
 // Saved as "weekChurch" (ListedSaveKeys); an older save has none, and a game already past LastNight never gets it.
 namespace S47ChurchCase
 {
@@ -60,6 +63,9 @@ namespace S47ChurchCase
 	SIGNAL47_API const TCHAR* ThoughtPassed();
 	SIGNAL47_API const TCHAR* ThoughtSeen();
 	SIGNAL47_API const TCHAR* ThoughtGaveUp();
+	SIGNAL47_API const TCHAR* ThoughtDoorNow(); // halfway through the grace after being seen
+	// Of the two doors (front 0,0 and back 15,0, church metres), the nearer to (X, Z): true the front.
+	SIGNAL47_API bool FrontNearer(double X, double Z);
 	// The banned words of happenings and week-case texts (whole words and parts); true: clean.
 	SIGNAL47_API bool WordsClean(const FString& Text, FString* OutWhich = nullptr);
 }
@@ -106,8 +112,21 @@ public:
 	FString StateText() const;
 	FString HidesText() const;
 
+	// Review (2 Dec, Tom's voice rule): what goes over the set in his name is only his recorded takes, word for word (TakeTexts, from
+	// Narrative/DaleVoice/catalog.json); MorningLines is empty where no take fits, and the note by the phone (MorningNote) says it.
 	static TArray<FString> MorningLines(EOutcome O);
+	static FString MorningNote(EOutcome O);
 	static TArray<FString> HelpLines();
+	static TArray<FString> DaleWords();  // every line the case sends with his head or as his hail
+	static TArray<FString> TakeTexts();  // the takes they are, and their ids
+	static TArray<FString> TakeIds();
+	// The church's own closing words (FS47WeekCase::CloseCase asks for key "church"): the shed's pay, attention and telex.
+	static FS47WeekCase::FEnding EndingFor(EOutcome O);
+	// FS47Taken::CaseTakeHere: phase three on, and the player inside the church's walls (s47.week.Case2).
+	static bool TakeHereState(bool bOn, EPhase Phase, bool bInside) { return bOn && Phase == EPhase::Phase3 && bInside; }
+	bool TakeHere() const;
+	// The back door shut again after the case: B to E from the morning after the night; A (found broken in) the day after that.
+	static bool ShutBackState(const FS47WeekCase::FState& St, int32 Night);
 	static FString TraceText(EOutcome O);
 	static FString TraceKey(EOutcome O, int32 Night);
 	static TArray<FString> AllWords();
@@ -132,7 +151,8 @@ private:
 	enum class EDale : uint8 { None, Hook, Night, Morning, Help };
 	EDale DaleOwns = EDale::None;
 	bool bRhythmBegan = false, bScriptsHeld = false, bLoop = false, bOmen = false, bHailed = false, bOnGround = false;
-	bool bDark = false, bPewSaid = false, bGaveUp = false, bTakeTried = false, bSaidIn = false;
+	bool bDark = false, bPewSaid = false, bGaveUp = false, bTakeTried = false, bSaidIn = false, bDoorNowSaid = false, bBackShut = false;
+	void StepBackDoor();
 	bool Recheck(int32 Night);
 	int32 BigWeekTwo() const;
 	int32 ShedNight() const;
