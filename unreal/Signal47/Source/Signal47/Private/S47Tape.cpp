@@ -421,7 +421,7 @@ void FS47Tape::Step(double Dt)
 			}
 		}
 		// FELT-0212 (s47.field.TapeFeel): REC, the reels and the level needle while it runs
-		if (bRec && S47FieldQuestions::TapeFeel())
+		if (bRec && S47FieldQuestions::TapeFeel() && S47FieldQuestions::InstrumentsLive(M))
 		{
 			MeterLevel = FMath::Max(0.f, MeterLevel - float(Dt) * 1.4f); MeterKick = FMath::Max(0.f, MeterKick - float(Dt) * .8f);
 			S47FieldInstruments::FTape View; View.Seconds = float(RecT); View.Take = Rec.N; View.bCaught = BestSense > 0;

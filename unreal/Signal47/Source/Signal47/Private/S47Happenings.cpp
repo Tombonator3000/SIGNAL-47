@@ -8490,7 +8490,7 @@ void FS47Happenings::EndSurvey()
  // FELT-0212 (s47.field.Questions): a hotspot is the counter's WHERE for the source there, paid once as the needle's fix is
  bool bSaid=false;
  if(!Hot.Place.IsEmpty()&&S47FieldQuestions::On()&&F->SourcesLive())
-  if(const FString Src=F->FieldSources.Near(Night,Hot.X,Hot.Z);!Src.IsEmpty())
+  if(const FString Src=F->FieldSources.Near(Night,Hot.X,Hot.Z);!Src.IsEmpty()&&!F->FieldPay.Has(Src,TEXT("survey"))) // surveyed and paid before: the plain line, no "paid before"
   {
    FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
    const int32 Paid=F->EarnFieldFor(S47FieldQuestions::SurveyPay,TEXT("counter survey"),Src,TEXT("survey"),&Why,F->Clock());

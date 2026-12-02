@@ -1064,10 +1064,11 @@ void FS47Places::StepSlips(double Dt)
 }
 void FS47Places::StepNeedle(double Dt)
 {
+ if(!M||!M->Player||!M->Freeform)return; // FELT-0212 review: the needle's search reads the player every tenth of a second
  auto& F=*M->Freeform;
  // FELT-0212 (s47.field.Needle): held up, the magnetometer is an instrument (its dial, ticks and the fix: S47NeedleInstrument)
  const bool bDial=S47FieldQuestions::NeedleOn();
- if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen()){if(bDial)S47NeedleInstrument::Rest(M);return;}
+ if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen()||(bDial&&!S47FieldQuestions::InstrumentsLive(M))){if(bDial)S47NeedleInstrument::Rest(M);return;} // (FELT-0212: with the dial, nothing in INVASION, a cinematic or a held night)
  // What a needle on foot can tell: something off the ordinary, and which way. It says nothing of what.
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
  const auto Find=[this,&F,&Road](S47NeedleInstrument::FTarget& T,bool bCircleOwn)

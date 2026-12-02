@@ -639,7 +639,9 @@ namespace S47PlasterCastLocal
   bool bHere=false;S47Cast::FGround Here;int32 HereCast=0;
   double StepLast=-1e9;
   // FELT-0212 (s47.field.CastFeel): the casts said set here, and a lifted one lying by its print until (real seconds) with where it lies
-  TSet<int32> SetSaid;TMap<int32,double> LiftShow;
+  // (keyed by the cast's number and its pour clock, so a number used again in a new game or a load is a new cast; Seen: the casts met
+  // since this state began, one already set at first sight is not said again)
+  TMap<int32,double> SetSaid,Seen;TMap<int32,double> LiftShow;const FS47FreeformSession* For=nullptr;
   // -S47PlasterCastTest
   int32 Test=-2;double TestT=0,TestSince=0;int32 TestN=0,TestN2=0;bool bTestOk=true;FString TestRef;
  };
@@ -738,7 +740,7 @@ namespace S47PlasterCastLocal
      if(F->LiftCast(N,Words)&&S47FieldQuestions::CastFeel())if(const FS47PlasterCasts::FCast* C=F->Casts.Find(N))
      {
       Words+=S47Cast::DepthLine(C->Shape);
-      P->LiftShow.Add(N,FPlatformTime::Seconds()+14.);
+      P->LiftShow.Add(N,FPlatformTime::Seconds()+14.); // (a lift shows for seconds; reset with the state on a new game)
       if(Mm->Audio){FS47Sound T;T.Gain=.5f;T.Rate=.75f;T.At=C->At;Mm->Audio->Sfx(TEXT("thudSoft"),T);FS47Sound R;R.Gain=.3f;R.When=.35f;R.At=C->At;Mm->Audio->Sfx(TEXT("paper0"),R);}
       // RUMBLE: cast-lift .45 .2
      }
@@ -854,8 +856,19 @@ void S47PlasterCast::Update(US47Main* M)
  // shelf once it is put there
  TSet<int32> Shown;
  const bool bFeel=S47FieldQuestions::CastFeel();
+ if(St.For!=F||F->Casts.All().IsEmpty()){St.For=F;St.SetSaid.Reset();St.Seen.Reset();St.LiftShow.Reset();} // FELT-0212: a new game or a load starts its own
  for(const FS47PlasterCasts::FCast& C:F->Casts.All())
  {
+  if(bFeel)
+  {
+   // FELT-0212: first met (a load, a new game) already set: said before, or not this player's moment now
+   const double* Was=St.Seen.Find(C.N);
+   if(!Was||*Was!=C.PouredAt)
+   {
+    St.Seen.Add(C.N,C.PouredAt);St.SetSaid.Remove(C.N);St.LiftShow.Remove(C.N);
+    if(C.Stage!=S47Cast::EStage::Setting||F->Casts.Cured(C,Clock))St.SetSaid.Add(C.N,C.PouredAt);
+   }
+  }
   bool bShow=false;FVector At=C.At;double Thick=.03,Yaw=FMath::Fmod(C.N*67.,360.);uint32 Hex=0xeeeae2;
   if(C.Stage==S47Cast::EStage::Setting&&C.Area==Area)
   {
@@ -865,9 +878,9 @@ void S47PlasterCast::Update(US47Main* M)
    {
     // FELT-0212: the surface dries from wet grey to white over the twenty minutes and stands up a little as it does; set, it is said
     Hex=S47Cast::SettingHex(K);Thick=.012+.01*K;
-    if(K>=1&&!St.SetSaid.Contains(C.N)&&FVector2D::Distance(FVector2D(C.At.X,C.At.Z),FVector2D(Me.X,Me.Z))<30.)
+    if(K>=1&&!(St.SetSaid.Contains(C.N)&&St.SetSaid[C.N]==C.PouredAt)&&FVector2D::Distance(FVector2D(C.At.X,C.At.Z),FVector2D(Me.X,Me.Z))<30.)
     {
-     St.SetSaid.Add(C.N);
+     St.SetSaid.Add(C.N,C.PouredAt);
      if(M->UI)M->UI->Toast(S47Cast::SetToast(C.N),4.f);
      if(M->Audio){FS47Sound T;T.Gain=.3f;T.Rate=1.25f;T.At=C.At;M->Audio->Sfx(TEXT("click"),T);}
     }

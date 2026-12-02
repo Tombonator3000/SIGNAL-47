@@ -1,11 +1,13 @@
 #include "S47FieldQuestions.h"
 #include "S47Audio.h"
+#include "S47DevWaves.h"
 #include "S47Dossier.h"
 #include "S47FieldSources.h"
 #include "S47Freeform.h"
 #include "S47GearEdge.h"
 #include "S47Main.h"
 #include "S47Places.h"
+#include "S47Story.h"
 #include "S47PlasterCast.h"
 #include "S47Tape.h"
 #include "S47UI.h"
@@ -39,6 +41,12 @@ bool S47FieldQuestions::NeedleOn(){return S47FieldQuestionsLocal::CvNeedle.GetVa
 bool S47FieldQuestions::TapeFeel(){return S47FieldQuestionsLocal::CvTapeFeel.GetValueOnAnyThread()!=0;}
 bool S47FieldQuestions::CastFeel(){return S47FieldQuestionsLocal::CvCastFeel.GetValueOnAnyThread()!=0;}
 
+bool S47FieldQuestions::InstrumentsLive(const US47Main* M)
+{
+ if(!M||!M->Player||!M->IsFreeform()||!M->Freeform||M->Freeform->Held())return false; // Held: menus, modals, the director's camera, INVASION's waves
+ if(FS47DevWaves::On(M))return false;
+ return !(M->Story&&M->Story->IsCinematic());
+}
 uint8 S47FieldQuestions::QuestionOf(const FString& Type)
 {
  if(Type==TEXT("photo"))return What;
@@ -217,8 +225,12 @@ void S47NeedleInstrument::Step(US47Main* M,double Dt,TFunctionRef<void(FTarget&)
 {
  using namespace S47NeedleInstrumentLocal;
  FS47FreeformSession* F=M&&M->Freeform?M->Freeform.Get():nullptr;
- if(!F||!FMath::IsFinite(Dt))return;
+ if(!F||!M->Player||!FMath::IsFinite(Dt))return;
+ if(!S47FieldQuestions::InstrumentsLive(M)){Rest(M);return;}
  FState& S=St();
+ // a long frame (a load, a time skip, a hitch) never counts toward the hold: the fix needs ~3 s of real standing
+ const bool bLongFrame=Dt>.25;
+ Dt=FMath::Clamp(Dt,0.,.1);
  if(S.Main.Get()!=M){const int32 Keep=S.Strength;S=FState();S.Main=M;S.Strength=Keep;}
  S.FindIn-=Dt;
  if(S.FindIn<=0){S.FindIn=.1;S.T=FTarget();Find(S.T);}
@@ -247,7 +259,7 @@ void S47NeedleInstrument::Step(US47Main* M,double Dt,TFunctionRef<void(FTarget&)
  if(bBand)
  {
   const FVector2D Here(Px,Pz);
-  if(!S.bAnchor||FVector2D::Distance(S.Anchor,Here)>StillM){S.Anchor=Here;S.bAnchor=true;S.Held=0;S.HoldClickIn=1;}
+  if(bLongFrame||!S.bAnchor||FVector2D::Distance(S.Anchor,Here)>StillM){S.Anchor=Here;S.bAnchor=true;S.Held=0;S.HoldClickIn=1;}
   else
   {
    S.Held+=Dt;

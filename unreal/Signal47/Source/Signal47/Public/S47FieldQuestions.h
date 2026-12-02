@@ -36,6 +36,8 @@ namespace S47FieldQuestions
  SIGNAL47_API bool NeedleOn();
  SIGNAL47_API bool TapeFeel();
  SIGNAL47_API bool CastFeel();
+ // The held instruments (dial, recorder) only in Freeform's live play: never in INVASION, a cinematic, a menu or a held night.
+ SIGNAL47_API bool InstrumentsLive(const US47Main* M);
  // ---- pure ----
  SIGNAL47_API uint8 QuestionOf(const FString& Type);
  SIGNAL47_API const TCHAR* Word(uint8 Bit); // "WHAT"
