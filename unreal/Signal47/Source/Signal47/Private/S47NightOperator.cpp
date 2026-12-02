@@ -14,6 +14,8 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightLog.h"
+#include "S47OutsideLight.h"
+#include "S47WeekCase.h"
 #include "S47Obj.h"
 #include "S47Raster.h"
 #include "S47RoomLights.h"
@@ -244,7 +246,11 @@ bool SelfTest(TArray<FString>& Lines)
 }
 
 // ---------------------------------------------------------------- the game
-using namespace S47NightOperator;
+// The failing lights under way (one at a time), for FS47SaroPower::Cut.
+static FS47NightOperator* GS47NightOpLightsNow=nullptr;
+void S47NightOperator::BeforePowerCut(){if(GS47NightOpLightsNow)GS47NightOpLightsNow->Break();}
+
+// (names of S47NightOperator are written out in full: no using-directive, so a unity build sees no ambiguity)
 
 namespace
 {
@@ -255,12 +261,12 @@ namespace
 }
 
 FS47NightOperator::FS47NightOperator(US47Main* Main):M(Main){}
-FS47NightOperator::~FS47NightOperator()=default;
+FS47NightOperator::~FS47NightOperator(){if(GS47NightOpLightsNow==this)GS47NightOpLightsNow=nullptr;}
 
 void FS47NightOperator::Begin(const S47J::FObj& Saved)
 {
  Stop();
- LogonDone=TakeDone=FigureDone=LightsDone=FalseDone=0;LogonPend=-1;LogonMiles=0;
+ LogonDone=TakeDone=FigureDone=LightsDone=FalseDone=LightsDoneWas=0;LogonPend=-1;LogonMiles=0;
  TakeFrom=TakeTo=-1;TakeMiles=TakeFreq=TakeGain=TakeBand=0;HeldVisitNight=0;SeenVisits=-1;DevWant=0;
  bAway=false;LeftAt=OdoLeft=LeftFreq=LeftGain=LeftBand=0;ScreenFor=LookT=0;TakeCue=-1;TakeT=0;
  bFigureUp=bFigureSeen=false;FigureChair=-1;FigureSeenFor=FigureUpFor=0;FalseLeft=-1;FalseT=0;
@@ -286,7 +292,8 @@ S47J::FObj FS47NightOperator::Save() const
  if(LogonDone>0)S47J::Set(O,TEXT("logon"),LogonDone);
  if(TakeDone>0)S47J::Set(O,TEXT("take"),TakeDone);
  if(FigureDone>0)S47J::Set(O,TEXT("figure"),FigureDone);
- if(LightsDone>0)S47J::Set(O,TEXT("lights"),LightsDone);
+ // while the lights are out a save keeps the beat to come (the room switches are never touched: FS47RoomLights::SetDark)
+ if(const int32 L=LightsStage!=ELights::None?LightsDoneWas:LightsDone;L>0)S47J::Set(O,TEXT("lights"),L);
  if(FalseDone>0)S47J::Set(O,TEXT("falseMask"),FalseDone);
  if(HeldVisitNight>0)S47J::Set(O,TEXT("heldVisit"),HeldVisitNight);
  if(SeenVisits>0)S47J::Set(O,TEXT("visits"),SeenVisits);
@@ -331,7 +338,10 @@ bool FS47NightOperator::Calm() const
  if(F.Taken&&F.Taken->Busy())return false;
  if(F.Attention&&F.Attention->Visiting())return false;
  if(F.Director&&!F.Director->ActiveEvent().IsEmpty())return false;
- if(FS47ScriptPlayer::Busy(M))return false;
+ if(FS47ScriptPlayer::Busy(M)||FS47WeekCase::Holds(M))return false;
+ if(F.Happenings&&F.Happenings->EventOn())return false;
+ // a power cut coming or under way (the sag before a visit's cut, the sky's cut, a light over the station)
+ if(F.PowerSagging()||F.SkyCutLive()||FS47OutsideLight::AnyShown())return false;
  return !(M->HighwayUfo&&M->HighwayUfo->Busy());
 }
 
@@ -377,10 +387,10 @@ void FS47NightOperator::Step(double Dt,bool bAtScreen,bool bBusy)
  }
  ScreenFor=bAtScreen?ScreenFor+Dt:0.;
  StepVisits();
- if(LightsStage!=ELights::None||LightsOn())StepLights(Dt,bAtScreen,bBusy);
+ if(LightsStage!=ELights::None||S47NightOperator::LightsOn())StepLights(Dt,bAtScreen,bBusy);
  if(LightsStage!=ELights::None)return; // nothing else while the lights are out
  if(FalseLeft>=0)StepFalse(Dt);
- if(!OperatorOn()&&DevWant==0)
+ if(!S47NightOperator::OperatorOn()&&DevWant==0)
  {
   // the switch at 0: what stands is let go, nothing new
   if(bFigureUp)HideFigure();
@@ -409,33 +419,33 @@ void FS47NightOperator::StepAway(double Dt,bool,bool)
  bAway=false;
  const double Minutes=(Clock-LeftAt)/60.,Miles=FMath::Max(0.,M->World->Odometer()-OdoLeft);
  const int32 N=FS47FreeformSession::NightOf(Clock),Seed=F->Seed();
- const double LeftHour=NightHour(LeftAt);
+ const double LeftHour=S47NightOperator::NightHour(LeftAt);
  const bool bDev=DevWant==5||DevWant==51;
  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: back at SARO after %.0f min away, %.1f miles, night %d"),Minutes,Miles,N);
  // DREAD30: Want(NightOperator)
- if((DevWant==5&&Minutes>=1.)||(DevWant!=51&&AwayMay(OperatorOn(),0,Seed,N,LogonDone,Minutes,Miles,LeftHour)))
+ if((DevWant==5&&Minutes>=1.)||(DevWant!=51&&S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),0,Seed,N,LogonDone,Minutes,Miles,LeftHour)))
  {
-  TOptional<double> At=LogonAt(Seed,N,LeftAt,Clock);
+  TOptional<double> At=S47NightOperator::LogonAt(Seed,N,LeftAt,Clock);
   if(!At.IsSet()&&bDev)At=FMath::FloorToDouble((LeftAt+Clock)/120.)*60.;
   if(At.IsSet()&&M->Story)
   {
-   M->Story->ConsoleLog(LogonLine(),FMath::Fmod(*At,86400.));
+   M->Story->ConsoleLog(S47NightOperator::LogonLine(),FMath::Fmod(*At,86400.));
    LogonDone=N;LogonPend=*At;LogonMiles=Miles;DevWant=0;
-   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: OPERATOR LOGON written at %s (the player %.1f miles out)"),*ClockText(*At),Miles);
+   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: OPERATOR LOGON written at %s (the player %.1f miles out)"),*S47NightOperator::ClockText(*At),Miles);
    M->RequestAutosave();
   }
   return;
  }
  // DREAD30: Want(NightOperator)
- if((DevWant==51&&Minutes>=1.)||AwayMay(OperatorOn(),1,Seed,N,TakeDone,Minutes,Miles,LeftHour))
+ if((DevWant==51&&Minutes>=1.)||S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),1,Seed,N,TakeDone,Minutes,Miles,LeftHour))
  {
-  TOptional<double> At=LogonAt(Seed,N^0x5A,LeftAt,Clock);
+  TOptional<double> At=S47NightOperator::LogonAt(Seed,N^0x5A,LeftAt,Clock);
   if(!At.IsSet()&&bDev)At=FMath::FloorToDouble((LeftAt+Clock)/120.)*60.;
   if(!At.IsSet())return;
-  TakeFrom=*At;TakeTo=FMath::Min(*At+(4.+2.*Roll(Seed,N,0x7A6Eu))*60.,Clock-60.);
+  TakeFrom=*At;TakeTo=FMath::Min(*At+(4.+2.*S47NightOperator::Roll(Seed,N,0x7A6Eu))*60.,Clock-60.);
   if(TakeTo<TakeFrom)TakeTo=TakeFrom+60.;
   TakeMiles=Miles;TakeFreq=LeftFreq;TakeGain=LeftGain;TakeBand=LeftBand;TakeDone=N;DevWant=0;
-  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: a take on the deck, %s to %s, at the player's dials"),*ClockText(TakeFrom),*ClockText(TakeTo));
+  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: a take on the deck, %s to %s, at the player's dials"),*S47NightOperator::ClockText(TakeFrom),*S47NightOperator::ClockText(TakeTo));
   M->RequestAutosave();
  }
 }
@@ -449,10 +459,10 @@ void FS47NightOperator::StepLogonRead(double Dt,bool bAtScreen)
   const FVector Telex=M->Story?M->Story->TelexAt():FVector::ZeroVector;
   M->Audio->Play(TEXT("printer"),.5f,Telex.IsNearlyZero()?FVector::ZeroVector:S47Three::ToUE(Telex),1.f);
  }
- if(M->UI)M->UI->Toast(LogonSlip(LogonPend),7.f);
+ if(M->UI)M->UI->Toast(S47NightOperator::LogonSlip(LogonPend),7.f);
  S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
- Noticed(TEXT("dread_logon"),LogonNote(LogonPend,LogonMiles),FString::Printf(TEXT("%s. I was out on the road then."),*ClockText(LogonPend)));
- UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the logon line of %s read at the screen"),*ClockText(LogonPend));
+ Noticed(TEXT("dread_logon"),S47NightOperator::LogonNote(LogonPend,LogonMiles),FString::Printf(TEXT("%s. I was out on the road then."),*S47NightOperator::ClockText(LogonPend)));
+ UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the logon line of %s read at the screen"),*S47NightOperator::ClockText(LogonPend));
  LogonPend=-1;
 }
 
@@ -470,23 +480,23 @@ void FS47NightOperator::StepTake(double Dt,bool bBusy)
   if(FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(Deck.X,Deck.Z))>6.)return;
   // DREAD30: Want(NightOperator)
   TakeCue=0;TakeT=0;
-  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the deck plays the take of %s by itself"),*ClockText(TakeFrom));
+  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the deck plays the take of %s by itself"),*S47NightOperator::ClockText(TakeFrom));
  }
  // a danger or the room left breaks it off: the take stays on the deck for the next time
  if(!Calm()||!AtSaro()){TakeCue=-1;return;}
  TakeT+=Dt;
- const TArray<FCue> Cues=TakeCues();
+ const TArray<S47NightOperator::FCue> Cues=S47NightOperator::TakeCues();
  US47Audio* A=M->Audio.Get();
  while(TakeCue<Cues.Num()&&TakeT>=Cues[TakeCue].At)
  {
-  const FCue& C=Cues[TakeCue++];
+  const S47NightOperator::FCue& C=Cues[TakeCue++];
   FS47Sound O;O.At=Deck+FVector(0,.1,0);
   switch(C.Kind)
   {
   case 0:if(A)A->Play(TEXT("click"),.55f,S47Three::ToUE(Deck),.8f);break;
   case 1:
    if(A){const FString Hum=A->Recorded(TEXT("hum"));if(!Hum.IsEmpty()){O.Gain=.3f;O.Lp=2400;O.Dur=float(Cues.Last().At-C.At);A->Sfx(Hum,O);}}
-   if(M->UI)M->UI->Toast(TakeSlip(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo),7.f);
+   if(M->UI)M->UI->Toast(S47NightOperator::TakeSlip(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo),7.f);
    break;
   case 2:
    if(A){O.Gain=TakeCue<=3?.55f:.32f;O.Rate=.5f;O.Lp=3000;A->Sfx(TEXT("doorCreak0"),O);}
@@ -498,7 +508,7 @@ void FS47NightOperator::StepTake(double Dt,bool bBusy)
    break;
   default:
    if(A)A->Play(TEXT("click"),.6f,S47Three::ToUE(Deck),.65f);
-   Noticed(TEXT("dread_take"),TakeNote(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo,TakeMiles),TEXT("My dials. That's this room. That's my chair."));
+   Noticed(TEXT("dread_take"),S47NightOperator::TakeNote(TakeFreq,TakeGain,TakeBand,TakeFrom,TakeTo,TakeMiles),TEXT("My dials. That's this room. That's my chair."));
    TakeFrom=TakeTo=-1;TakeCue=-1;
    return;
   }
@@ -557,7 +567,7 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  // the chair in a pane of the north glass (the left or the right one; the middle one stands behind a mullion)
  if(FigureChair<0)
  {
-  const int32 First=Roll(F->Seed(),N,0xC4A1u)<.5?0:2;
+  const int32 First=S47NightOperator::Roll(F->Seed(),N,0xC4A1u)<.5?0:2;
   for(const int32 C:{First,2-First})
   {
    FVector Floor;
@@ -574,13 +584,15 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  const bool bDark=M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1;
  const bool bOutside=AtSaro()&&!InBuilding()&&!M->World->bDriving&&!M->Player->OnRoof();
  const bool bLit=ControlLit()&&bDark;
- const bool bFacing=S47Facing(Cam,Head,FigureMaxM+20.,16.);
+ const bool bFacing=S47Facing(Cam,Head,S47NightOperator::FigureMaxM+20.,16.);
  if(!bFigureUp)
  {
   // DREAD30: Want(NightOperator)
-  const bool bMay=(DevWant==52&&Dist>=FigureMinM&&bNorth&&bLit&&bOutside)||FigureMay(OperatorOn(),F->Seed(),N,FigureDone,NightHour(Clock),Dist,bNorth,bLit,bOutside);
-  // already there when the player turns to it: never put up in sight
-  if(!bMay||bFacing||bBusy||!Calm()||!BuildCard())return;
+  const bool bMay=(DevWant==52&&Dist>=S47NightOperator::FigureMinM&&bNorth&&bLit&&bOutside)||S47NightOperator::FigureMay(S47NightOperator::OperatorOn(),F->Seed(),N,FigureDone,S47NightOperator::NightHour(Clock),Dist,bNorth,bLit,bOutside);
+  // already there when the player turns to it: never put up while the window is anywhere on screen (the whole view, not the middle)
+  const FVector Np=Cam.Project(Head);
+  const bool bOnScreen=Np.Z<1.&&FMath::Abs(Np.X)<=1.15&&FMath::Abs(Np.Y)<=1.15;
+  if(!bMay||bOnScreen||bFacing||bBusy||!Calm()||!BuildCard())return;
   G->Root().Position=FVector(Head.X,Head.Y-NoCardHead*NoScale,Head.Z);G->Root().Scale=FVector(NoScale);G->Root().Apply();
   Card->Rotation=FVector(0,FMath::Atan2(Cam.Pos.X-Head.X,Cam.Pos.Z-Head.Z),0);Card->Apply();
   S47Figures::SetOpacity(Mat,.9);G->SetVisible(true);
@@ -595,11 +607,11 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  {
   bFigureSeen=true;FigureDone=N;DevWant=0;
   S47Rumble::Pulse(M,.45f,1.f,S47Rumble::Heartbeat);
-  Noticed(TEXT("dread_figure"),FigureNote(Clock),TEXT("Someone's sitting in my chair."));
+  Noticed(TEXT("dread_figure"),S47NightOperator::FigureNote(Clock),TEXT("Someone's sitting in my chair."));
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the seated one seen from %.0f m"),Dist);
  }
  // gone only while looked away from, or as the player comes close (or the light or the yard is left)
- const bool bGo=Dist<FigureGoneM||!bLit||!bOutside||(!bFacing&&(bFigureSeen||Dist<FigureMinM-6.||FigureUpFor>300.));
+ const bool bGo=Dist<S47NightOperator::FigureGoneM||!bLit||!bOutside||(!bFacing&&(bFigureSeen||Dist<S47NightOperator::FigureMinM-6.||FigureUpFor>300.));
  if(!bGo)return;
  HideFigure();
  // inside, that chair is turned to the room
@@ -633,25 +645,25 @@ void FS47NightOperator::StepLights(double Dt,bool bAtScreen,bool bBusy)
   const int32 N=FS47FreeformSession::NightOf(F->Clock());
   const bool bDev=DevWant==6&&ScreenFor>=3.;
   // DREAD30: Want(LightsFail)
-  if(!bDev&&!LightsMay(LightsOn(),N,HeldVisitNight,LightsDone,ScreenFor))return;
+  if(!bDev&&!S47NightOperator::LightsMay(S47NightOperator::LightsOn(),N,HeldVisitNight,LightsDone,ScreenFor))return;
   if(bBusy||!InControlRoom()||!ControlLit()||!Calm()||M->Web->TubeCount()<=0)return;
   if(!(M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1)&&!bDev)return;
   StartLights();
   return;
  }
- // broken off: the player out of the room, a danger, the power cut, or the switch at 0
- if(!InControlRoom()||!Calm()||(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out())){EndLights(false);return;}
+ // broken off: the player out of the room, a danger or a cut coming, the power cut, or the switch at 0
+ if(!S47NightOperator::LightsOn()||!InControlRoom()||!Calm()||(M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out())){EndLights(false);return;}
  LightsT+=Dt;
  if(LightsStage==ELights::Dying)
  {
-  while(LightsNext<Order.Num()&&LightsT>=LightsStep*(LightsNext+1))
+  while(LightsNext<Order.Num()&&LightsT>=S47NightOperator::LightsStep*(LightsNext+1))
   {
    const FLight& L=Order[LightsNext++];
-   if(L.bRoom){if(M->RoomLights)M->RoomLights->SetQuietly(L.Room,false);}
+   if(L.bRoom){if(M->RoomLights)M->RoomLights->SetDark(L.Room,true);}
    else M->Web->SetTube(L.Tube,false);
    if(M->Audio)M->Audio->Play(TEXT("switch"),L.bRoom?.45f:.55f,S47Three::ToUE(L.At),L.bRoom?.7f:.62f);
   }
-  if(LightsNext>=Order.Num()&&LightsT>=LightsStep*(Order.Num()+1))
+  if(LightsNext>=Order.Num()&&LightsT>=S47NightOperator::LightsStep*(Order.Num()+1))
   {
    LightsStage=ELights::Dark;LightsT=0;
    if(M->Audio){PrevHum=M->Audio->HumHeld();M->Audio->HumLevel(0.f,.4f);}
@@ -660,7 +672,7 @@ void FS47NightOperator::StepLights(double Dt,bool bAtScreen,bool bBusy)
   }
   return;
  }
- if(LightsStage==ELights::Dark&&LightsT>=LightsDark)EndLights(true);
+ if(LightsStage==ELights::Dark&&LightsT>=S47NightOperator::LightsDark)EndLights(true);
 }
 
 void FS47NightOperator::StartLights()
@@ -688,12 +700,12 @@ void FS47NightOperator::StartLights()
  if(Keep<0)return;
  for(const FLight& L:All)Dist.Add(FVector2D::Distance(FVector2D(L.At.X,L.At.Z),FVector2D(Seat.X,Seat.Z))+(L.bRoom?100.:0.)); // the other rooms before any tube here
  KeepTube=All[Keep].Tube;
- for(const int32 I:LightsOrder(Dist,Keep))Order.Add(All[I]);
+ for(const int32 I:S47NightOperator::LightsOrder(Dist,Keep))Order.Add(All[I]);
  if(Order.IsEmpty())return;
- LightsDone=FS47FreeformSession::NightOf(F->Clock());DevWant=0;
+ LightsDoneWas=LightsDone;LightsDone=FS47FreeformSession::NightOf(F->Clock());DevWant=0;GS47NightOpLightsNow=this;
  LightsStage=ELights::Dying;LightsNext=0;LightsT=0;
  // the night's bed held down from the first light out to a while after the power comes back
- if(M->Audio&&M->Audio->Night)M->Audio->Night->Hush(LightsStep*(Order.Num()+1)+LightsDark+3.,.04,.6,3.);
+ if(M->Audio&&M->Audio->Night)M->Audio->Night->Hush(S47NightOperator::LightsStep*(Order.Num()+1)+S47NightOperator::LightsDark+3.,.04,.6,3.);
  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the lights fail toward the player (%d to go out, tube %d holds), night %d"),Order.Num(),KeepTube,LightsDone);
 }
 
@@ -702,17 +714,27 @@ void FS47NightOperator::EndLights(bool bComplete)
  if(LightsStage==ELights::None)return;
  const bool bWasDark=LightsStage==ELights::Dark;
  LightsStage=ELights::None;
- // everything as it was: each tube and each room switch this put out, and the hums
+ if(GS47NightOpLightsNow==this)GS47NightOpLightsNow=nullptr;
+ const bool bSaroScene=M->Web&&M->Web->Area()==TEXT("saro");
+ const bool bCutNow=M->SaroNight&&M->SaroNight->Power&&M->SaroNight->Power->Out();
+ // everything as it was: each tube (in SARO's scene only) and each room this put out, and the hums (unless a cut holds them down now)
  for(int32 I=0;I<LightsNext&&I<Order.Num();++I)
  {
   const FLight& L=Order[I];
-  if(L.bRoom){if(M->RoomLights)M->RoomLights->SetQuietly(L.Room,true);}
-  else if(M->Web)M->Web->SetTube(L.Tube,true);
+  if(L.bRoom){if(M->RoomLights)M->RoomLights->SetDark(L.Room,false);}
+  else if(bSaroScene)M->Web->SetTube(L.Tube,true);
  }
- if(M->Audio&&bWasDark)M->Audio->HumLevel(PrevHum,.5f);
- if(M->Audio&&M->Web)M->Audio->Play(TEXT("rack_switch"),.6f,S47Three::ToUE(Seat+FVector(0,2.4,0)),.8f);
+ if(M->Audio&&bWasDark&&!bCutNow)M->Audio->HumLevel(float(PrevHum),.5f);
+ if(M->Audio&&bSaroScene&&!bCutNow)M->Audio->Play(TEXT("rack_switch"),.6f,S47Three::ToUE(Seat+FVector(0,2.4,0)),.8f);
  Order.Reset();LightsNext=0;
- if(!bComplete){UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the lights came back early (broken off)"));M->RequestAutosave();return;}
+ if(!bComplete)
+ {
+  // broken off: the beat may come again (it was not had), and the night's bed let go unless something else now holds the night
+  LightsDone=LightsDoneWas;
+  if(M->Audio&&M->Audio->Night&&Live()&&Calm())M->Audio->Night->Hush(0,1);
+  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the lights came back early (broken off)"));
+  return;
+ }
  // prints in the dust under the desk where the player sat (the same as a visit leaves, noticed by their own rules)
  FS47FreeformSession* F=M->Freeform.Get();
  if(FS47SaroMoved* Moved=F->IndoorDread?F->IndoorDread->Moved():nullptr)
@@ -722,7 +744,7 @@ void FS47NightOperator::EndLights(bool bComplete)
   if(!Moved->LayPrintsAt(Seat,Toward))UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: no prints laid (something else of the room stands tonight)"));
  }
  S47Rumble::Pulse(M,.35f,.4f,S47Rumble::Thump);
- Noticed(TEXT("dread_lights"),LightsNote(F->Clock()),TEXT("Everything off but the one over me. Ten seconds."));
+ Noticed(TEXT("dread_lights"),S47NightOperator::LightsNote(F->Clock()),TEXT("Everything off but the one over me. Ten seconds."));
 }
 
 // ---------------------------------------------------------------- 10: false relief
@@ -732,14 +754,14 @@ void FS47NightOperator::ReliefPlayed()
  FS47FreeformSession* F=M->Freeform.Get();
  const int32 N=FS47FreeformSession::NightOf(F->Clock());
  // DREAD30: Want(FalseRelief)
- if(DevWant!=10&&!FalseMay(FalseOn(),F->Seed(),N,FalseDone))return;
- if(DevWant!=10)FalseDone|=FalseBit(N);
+ if(DevWant!=10&&!S47NightOperator::FalseMay(S47NightOperator::FalseOn(),F->Seed(),N,FalseDone))return;
+ if(DevWant!=10)FalseDone|=S47NightOperator::FalseBit(N);
  DevWant=0;
- FalseLeft=FalseRepeats;FalseT=-FalseDelay;bFalseIn=InBuilding();
+ FalseLeft=S47NightOperator::FalseRepeats;FalseT=-S47NightOperator::FalseDelay;bFalseIn=InBuilding();
  double Len=0;
  if(M->Audio)if(const TSharedPtr<FS47AudioBuffer>* B=M->Audio->Buf.Find(TEXT("crickets")))Len=(*B).IsValid()?(*B)->Duration():0.;
- FalseFrom=Len>FalseLen+1.?Roll(F->Seed(),N,0xC21Cu)*(Len-FalseLen-.5):0.;
- UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: false relief, night %d (the same %.1f s of crickets from %.1f s, three times)"),N,FalseLen,FalseFrom);
+ FalseFrom=Len>S47NightOperator::FalseLen+1.?S47NightOperator::Roll(F->Seed(),N,0xC21Cu)*(Len-S47NightOperator::FalseLen-.5):0.;
+ UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: false relief, night %d (the same %.1f s of crickets from %.1f s, three times)"),N,S47NightOperator::FalseLen,FalseFrom);
  M->RequestAutosave();
 }
 
@@ -750,12 +772,12 @@ void FS47NightOperator::StepFalse(double Dt)
  US47Audio* A=M->Audio.Get();
  if(FalseLeft>0)
  {
-  if(FalseLeft==FalseRepeats&&A&&A->Night)A->Night->Hush(FalseLen*FalseRepeats+45.,.03,.15,6.); // only these: the bed held down under them and after
-  if(A){FS47Sound O;O.Gain=bFalseIn?.4f:.65f;O.From=float(FalseFrom);O.Dur=float(FalseLen);if(bFalseIn)O.Lp=1500;A->Sfx(TEXT("crickets"),O);}
-  --FalseLeft;FalseT=-FalseLen; // back to back: the seam is heard each time
-  if(FalseLeft==0)FalseT=-FalseLen-1.2;
+  if(FalseLeft==S47NightOperator::FalseRepeats&&A&&A->Night)A->Night->Hush(S47NightOperator::FalseLen*S47NightOperator::FalseRepeats+45.,.03,.15,6.); // only these: the bed held down under them and after
+  if(A){FS47Sound O;O.Gain=bFalseIn?.4f:.65f;O.From=float(FalseFrom);O.Dur=float(S47NightOperator::FalseLen);if(bFalseIn)O.Lp=1500;A->Sfx(TEXT("crickets"),O);}
+  --FalseLeft;FalseT=-S47NightOperator::FalseLen; // back to back: the seam is heard each time
+  if(FalseLeft==0)FalseT=-S47NightOperator::FalseLen-1.2;
   return;
  }
  FalseLeft=-1;
- Noticed(*FString::Printf(TEXT("dread_false_w%d"),FMath::Min(WeekOf(FS47FreeformSession::NightOf(M->Freeform->Clock())),4)),FalseNote(M->Freeform->Clock()),TEXT("The same three seconds. Three times. Then nothing."));
+ Noticed(*FString::Printf(TEXT("dread_false_w%d"),FMath::Min(S47NightOperator::WeekOf(FS47FreeformSession::NightOf(M->Freeform->Clock())),4)),S47NightOperator::FalseNote(M->Freeform->Clock()),TEXT("The same three seconds. Three times. Then nothing."));
 }

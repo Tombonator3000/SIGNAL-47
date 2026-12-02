@@ -94,6 +94,10 @@ namespace S47NightOperator
  constexpr double FalseDelay=7.,FalseLen=2.2;
  SIGNAL47_API FString FalseNote(double At);
 
+ // FS47SaroPower::Cut: a power cut is starting: the failing lights (if under way) put everything back first, so the cut's snapshot keeps
+ // the lights as they were. Nothing when that beat is not under way.
+ SIGNAL47_API void BeforePowerCut();
+
  // The words this writes, every one (for the banned-word check).
  SIGNAL47_API TArray<FString> AllWords();
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
@@ -114,6 +118,8 @@ public:
  void ReliefPlayed();
  // The lights are out under this now (others keep their hands off the switches meanwhile).
  bool LightsRunning() const{return LightsStage!=ELights::None;}
+ // Broken off at once (a menu, a power cut): everything back as it was, and the beat may come again.
+ void Break(){EndLights(false);}
 
  // Read (tests, the log, F10).
  int32 LogonNight() const{return LogonDone;}
@@ -128,6 +134,7 @@ private:
  US47Main* M=nullptr;
  // done (the night, 0 not yet) and owed
  int32 LogonDone=0,TakeDone=0,FigureDone=0,LightsDone=0,FalseDone=0;
+ int32 LightsDoneWas=0;                 // LightsDone before the lights started failing (saved instead while they are out)
  double LogonPend=-1;                   // a logon line written and not yet read (its minute; -1 none)
  double TakeFrom=-1,TakeTo=-1,TakeMiles=0,TakeFreq=0,TakeGain=0,TakeBand=0; // a take waiting on the deck (-1 none)
  double LogonMiles=0;

@@ -574,6 +574,8 @@ void FS47IndoorDread::Step(double Dt)
  if(!M||!M->Freeform||!M->Freeform->Active()||Dt<=0||!M->Web)return;
  // SCREEN-TALL-20261117: the tall one is gone at once when the glass is left or anything else takes the night, held or not.
  if(bScreenTall&&ScreenTallMustGo())HideScreenTall(TEXT("the screen was left, or the night is taken"));
+ // FELT-0212 slice A: the failing lights never wait behind a menu (a save there keeps the switches and the beat as they were)
+ if(M->Freeform->Held()&&NightOperator->LightsRunning())NightOperator->Break();
  // Nothing moves and nothing is counted behind a menu; the body stays as it was. A screen in the world is not a menu.
  if(M->Freeform->Held())return;
  // FELT-WEEK1-REST-20261114 (7): whatever else is under way, a body really behind the player may show in the control room's glass.

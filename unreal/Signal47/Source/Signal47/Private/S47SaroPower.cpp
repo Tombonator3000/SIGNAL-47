@@ -1,5 +1,6 @@
 // world/saroPower.ts
 #include "S47SaroPower.h"
+#include "S47NightOperator.h"
 
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47Annex.h"
@@ -84,6 +85,9 @@ void FS47SaroPower::SetGlowCol(const FGlowSnap& G, int32 I, const FLinearColor& 
 
 void FS47SaroPower::Cut()
 {
+	// FELT-0212 slice A (s47.dread.LightsFail, S47NightOperator.h): tubes the failing lights have out come back first, so the snapshot
+	// below keeps them as they were (nothing happens unless that beat is under way, which it never is with the switch at 0).
+	S47NightOperator::BeforePowerCut();
 	Find();
 	if (!Snap) Snap = Take();
 	Set(0, 0);
