@@ -155,7 +155,8 @@ void FS47Outfit::Step(double Dt)
      bCarrier=true;
     }
    }
-   if(!bCarrier)for(const FS47OmenSource& S:M->Omen->Sources())
+   (void)bCarrier; // (review: the carrier's line is added beside the band's own null, never instead of it)
+   for(const FS47OmenSource& S:M->Omen->Sources())
    {
     if(S.bResidual||S.Severity<=0)continue;
     const double Metres=FVector2D(S.At.X-P.X,S.At.Z-P.Z).Size();
@@ -170,7 +171,7 @@ void FS47Outfit::Step(double Dt)
     const double Az=FS47Places::AzimuthOf(Hx,Hz,Tx,Tz)+FMath::FRandRange(-3.,3.);
     const bool bLine=F.Places&&F.Places->AddCarFix(Hx,Hz,Az,Best->Id,F.Clock(),F.Day());
     if(M->Audio){M->Audio->Beep(700.f,.18f,.05f);M->Audio->Beep(700.f,.18f,.03f,.3f);}
-    if(M->UI)M->UI->Toast(RdfLine(BestM,Way)+(bLine?FString::Printf(TEXT(" Penciled in from here on your map (%s)."),*S47Keys::MapSaid()):FString()),6);
+    if(M->UI)M->UI->Toast(RdfLine(BestM,Way)+(bLine?FString::Printf(TEXT(" Pencilled in from here on your map (%s)."),*S47Keys::MapSaid()):FString()),6);
     UE_LOG(LogS47Outfit,Display,TEXT("S47: rdf: %s at %.0f m, toward the %s%s"),*Best->Id,BestM,Way,bLine?TEXT(", a new line on the map"):TEXT(""));
    }
   }

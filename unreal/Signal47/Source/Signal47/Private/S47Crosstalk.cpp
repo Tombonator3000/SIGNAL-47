@@ -53,7 +53,7 @@ namespace S47CrosstalkLocal
 
 	// FELT-0212 (six-map E): crossing CROSSTALK bearings (S47Crosstalk.h, FS47Places::CrosstalkWedge)
 	TAutoConsoleVariable<int32> CvCross(TEXT("s47.signal.CrosstalkCross"), 1,
-		TEXT("FELT-0212 (Tom 2 Dec; six-map E): 1 from week two, once one bearing has been circled, a caught CROSSTALK gives a wedge from SARO (on the map two nights), not a ready circle. A second line crosses it: the truck's direction finder nulling on the carrier until its act is due, or EXT-05's telex the next morning (a line from the edge of the sheet once torn off). Where they cross: a narrower circle \"crossed, day N / day M\", felt at the map (paper, pencil, a tick on the pad, \"Two bearings cross. Pencilled.\"). The catch at the receiver is felt too (the needle pinned, the carrier keyed, a tick). 0: the old circle at every catch."));
+		TEXT("FELT-0212 (Tom 2 Dec; six-map E): 1 from week two, once a CROSSTALK circle has been pencilled, a caught CROSSTALK gives a wedge from SARO (on the map two nights), not a ready circle; its act is held 1.5 h longer (never past dawn). A second line crosses it: the truck's direction finder nulling on the carrier while it is held, or EXT-05's telex the same night, 20 to 40 game minutes after the catch (a line from the edge of the sheet once torn off). Where they cross: a narrower circle \"crossed, day N / day M\", felt at the map (paper, pencil, a tick on the pad, \"Two bearings cross. Pencilled.\"). The catch at the receiver is felt too (the needle pinned, the carrier keyed, a tick). 0: the old circle at every catch."));
 	int32 ForceCross = -1;
 	double SwingUntil = 0, SwingMhz = 0; // the receiver's needle pinned after a catch (real seconds)
 
@@ -87,6 +87,7 @@ namespace S47CrosstalkLocal
 		uint32 Promised = 0, PromisePlayed = 0, PromiseSaid = 0;
 		// FELT-0212: the arrival said, the trace left; when the arrival was (the game's clock)
 		uint32 ArrivalSaid = 0, Traced = 0;
+		uint32 Wedged = 0; // FELT-0212 (s47.signal.CrosstalkCross): caught as a wedge to cross (its promise held longer: WedgeHoldS)
 		double ArriveAt[Slots] = {};
 		double PromiseTry[Slots] = {};
 		FString PromiseWhy[Slots];
@@ -117,7 +118,13 @@ namespace S47CrosstalkLocal
 		return A[I].Source == S47HiveCore::SNight && (A[I].Where & (S47HiveCore::WLand | S47HiveCore::WRoad)) != 0 && FS47Happenings::Ids().Contains(Act.ToString());
 	}
 	// The promise's window: the act's time and FollowAfterS, never past the dawn of its night.
-	double PromiseEnd(const FS47HiveEmission& E) { return S47Tension::PromiseUntil(E.ActClock, S47Crosstalk::FollowAfterS, S47EventsWait::DawnOf(E.StartClock)); }
+	// FELT-0212 (s47.signal.CrosstalkCross): a wedge has to be crossed before the drive out, so its promise holds WedgeHoldS longer (never
+	// past the dawn: PromiseUntil caps it).
+	double PromiseEnd(const FS47HiveEmission& E)
+	{
+		const bool bWedge = Ear.Session && (Ear.Wedged & Bit(E.Slot)) != 0 && E.Night == Ear.Night;
+		return S47Tension::PromiseUntil(E.ActClock, S47Crosstalk::FollowAfterS + (bWedge ? S47Crosstalk::WedgeHoldS : 0.), S47EventsWait::DawnOf(E.StartClock));
+	}
 
 	// REVIEW5-20261125: the ear's state follows the emission, not the slot. When tonight's emissions are not the ones the slots were
 	// for (a replan), each one's hold, listening and said bits move with it to its new slot, and a slot with another emission in it starts
@@ -133,7 +140,7 @@ namespace S47CrosstalkLocal
 		}
 		if (bSame) return;
 		const FEar Was = E;
-		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced };
+		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced, &FEar::Wedged };
 		for (const auto Mk : Masks) E.*Mk = 0;
 		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = E.ArriveAt[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
 		for (const FS47HiveEmission& X : Tonight)
@@ -438,13 +445,13 @@ bool S47Crosstalk::WedgeNow(bool bOn, int32 Week, int32 BearingsBefore) { return
 FString S47Crosstalk::WedgeToast(double BearingDeg, double Spread)
 {
 	using namespace S47CrosstalkLocal;
-	return FString::Printf(TEXT("CROSSTALK / On the monitor reel. Bearing %03d from SARO, give or take %.0f: a line on your map, no circle yet. One more bearing from somewhere else crosses it: the truck's direction finder while it still keys, or EXT-05 by telex in the morning."), Whole(BearingDeg), Spread);
+	return FString::Printf(TEXT("CROSSTALK / On the monitor reel. Bearing %03d from SARO, give or take %.0f: a line on your map, no circle yet. One more bearing from somewhere else crosses it: the truck's direction finder while it still keys, or EXT-05's telex within the hour."), Whole(BearingDeg), Spread);
 }
 
 FString S47Crosstalk::WedgeRow(bool bCrossed)
 {
 	return bCrossed ? FString(TEXT("CROSSTALK / The carrier's line is crossed. The circle is where they meet."))
-		: FString(TEXT("CROSSTALK / A carrier's line from SARO on your map, no circle. Cross it: drive out with the direction finder while it keys, or wait for EXT-05's telex in the morning."));
+		: FString(TEXT("CROSSTALK / A carrier's line from SARO on your map, no circle. Cross it: drive out with the direction finder while it keys, or tear off EXT-05's telex when it comes."));
 }
 
 FString S47Crosstalk::CrossRow(const FString& Where)
@@ -462,7 +469,7 @@ FString S47Crosstalk::TruckToast(double Metres, const TCHAR* Way, bool bCrossed)
 {
 	const TCHAR* How = Metres < 800 ? TEXT("loud, close") : Metres < 2000 ? TEXT("clear") : TEXT("faint, a long way off");
 	return FString::Printf(TEXT("The direction finder nulls on the carrier you caught at SARO, %s: it points %s.%s"), How, Way ? Way : TEXT("?"),
-		bCrossed ? TEXT(" Penciled in from here, and it crosses the line from SARO.") : TEXT(" Penciled in from here."));
+		bCrossed ? TEXT(" Pencilled in from here, and it crosses the line from SARO.") : TEXT(" Pencilled in from here."));
 }
 
 FString S47Crosstalk::SafeClock(double Clock)
@@ -475,7 +482,7 @@ FString S47Crosstalk::SafeClock(double Clock)
 FString S47Crosstalk::Ext05Page(double CaughtClock, double Az, const FString& FromSide)
 {
 	using namespace S47CrosstalkLocal;
-	return FString::Printf(TEXT("EXT-05 TO SARO. THE UNSCHEDULED CARRIER YOU LOGGED LAST NIGHT, ABOUT %s, WAS ON OUR MONITOR TOO. OUR BEARING ON IT %03d, TAKEN FROM WELL OFF YOUR SHEET TO THE %s. IT IS PENCILLED IN FROM THE EDGE OF YOUR MAP. WHERE IT CROSSES YOUR OWN LINE IS WHERE TO LOOK. ENDS."),
+	return FString::Printf(TEXT("EXT-05 TO SARO. THE UNSCHEDULED CARRIER YOU LOGGED AT ABOUT %s WAS ON OUR MONITOR TOO. OUR BEARING ON IT %03d, TAKEN FROM WELL OFF YOUR SHEET TO THE %s. IT IS PENCILLED IN FROM THE EDGE OF YOUR MAP. WHERE IT CROSSES YOUR OWN LINE IS WHERE TO LOOK. ENDS."),
 		*SafeClock(CaughtClock), Whole(Az), *FromSide.ToUpper());
 }
 
@@ -488,8 +495,8 @@ bool S47Crosstalk::TruckCarrier(const FS47FreeformSession& F, double Hx, double 
 	for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
 	{
 		if ((E.Heard != ES47HiveHeard::Caught && E.Heard != ES47HiveHeard::Followed) || !E.bBearing || E.bAtSaro) continue;
-		// once caught, its carrier keys on faintly from when it came on the air until its act is due
-		if (Now < E.StartClock || Now > FMath::Max(E.EndClock, E.ActClock)) continue;
+		// once caught, its carrier keys on faintly from when it came on the air until its promise lets go (its act due, a wedge's hold)
+		if (Now < E.StartClock || Now > FMath::Max(FMath::Max(E.EndClock, E.ActClock), S47CrosstalkLocal::PromiseEnd(E))) continue;
 		FVector2D To; FString Target;
 		if (!F.CrosstalkTarget(E, To, Target)) continue;
 		const FS47Places::FBearing* W = F.Places->LiveWedge(Target, Now);
@@ -528,7 +535,7 @@ void S47Crosstalk::StepExt05(FS47FreeformSession& F)
 {
 	if (!CrossOn() || !F.Places) return;
 	const double Now = F.Clock();
-	for (const FS47Places::FBearing& W : F.Places->WedgesForTelex(Now))
+	for (const FS47Places::FBearing& W : F.Places->WedgesForTelex(Now, F.Seed()))
 	{
 		double Fx = 0, Fz = 0, Az = 0;
 		if (!FS47Places::Ext05Line(F.Seed(), W, Fx, Fz, Az)) { F.Places->MarkTelexed(W.Target, W.Day); continue; }
@@ -775,6 +782,8 @@ void FS47FreeformSession::CrosstalkLeakTracked(const FString& SourceId)
 	if (bE && (E.Heard == ES47HiveHeard::None || E.Heard == ES47HiveHeard::Ignored)) S47Hive::NoteEmission(K, ES47HiveHeard::Caught);
 	// the act's place on the map, as a caught CROSSTALK's (its own NOW row), and the act held there for the player (the promise); no
 	// circle when its emission is gone (a replan) or its window is past: nothing would come there
+	// FELT-0212 (s47.signal.CrosstalkCross): a tracked leak stays a ready circle in every week, on purpose: the job's pulse already put the
+	// player on its source at the act's place, so there is no second bearing to take (no wedge here)
 	const bool bMayCircle = S47Crosstalk::LeakCircles(bE, Now, bE ? PromiseEnd(E) : -1.);
 	const S47Crosstalk::FShape S = bE ? S47Crosstalk::Shape(E, FMath::Max(2, Week)) : S47Crosstalk::FShape();
 	const double Spread = S.SpreadDeg > 0 ? S.SpreadDeg : 15.;
@@ -931,7 +940,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		}
 		if (bAir && E.Heard == ES47HiveHeard::None && bReceiver && (Best < 0 || E.Strength > Tonight[Best].Strength)) Best = I;
 		// followed: caught with a bearing, the player out where it pointed while its window is open, and its act there (a lure: arriving)
-		if (E.Heard == ES47HiveHeard::Caught && Week >= 2 && E.bBearing && !E.bAtSaro && bPlayer && Now <= E.ActClock + S47Crosstalk::FollowAfterS)
+		if (E.Heard == ES47HiveHeard::Caught && Week >= 2 && E.bBearing && !E.bAtSaro && bPlayer && Now <= FMath::Max(E.ActClock + S47Crosstalk::FollowAfterS, PromiseEnd(E)))
 		{
 			FVector2D To; FString Target;
 			if (!CrosstalkTarget(E, To, Target)) continue;
@@ -1084,12 +1093,15 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	const bool bTarget = S.bBearing && Places && CrosstalkTarget(E, To, Target);
 	const bool bKeep = S47Tension::Keepable(S47Tension::PromisesOn(), E.bLure, bTarget && Target != TEXT("crosstalk"), LandHappening(E.ActId));
 	// FELT-0212 (s47.signal.CrosstalkCross): once a bearing has been circled, a wedge from SARO to be crossed, not a ready circle
-	const bool bWedgeMode = S47Crosstalk::WedgeNow(S47Crosstalk::CrossOn(), Week, Bearing);
+	// (review: gated on a CROSSTALK circle really pencilled before, FS47Places::CrosstalkCircled; a wedge that cannot be drawn falls back
+	// to the circle, so nothing is lost)
+	const bool bWedgeMode = Places && S47Crosstalk::WedgeNow(S47Crosstalk::CrossOn(), Week, Places->CrosstalkCircled() ? 1 : 0);
 	bool bWedged = false;
 	if (bTarget && bKeep && bWedgeMode) bWedged = Places->CrosstalkWedge(Target, To.X, To.Y, S.SpreadDeg, Now, DayNumber);
-	else if (bTarget && bKeep)
+	if (bTarget && bKeep && !bWedged)
 		bCircled = Places->NoteCircle(FS47Places::NoteCrosstalk, Target, To.X, To.Y, Now, DayNumber, S.SpreadDeg, FMath::Max(3600., E.ActClock + S47Crosstalk::FollowAfterS - Now));
-	if (bWedged && S47Tension::PromisesOn()) Ear.Promised |= B; // (the act is held for the player out there as for a circle)
+	if (bWedged) Ear.Wedged |= B;
+	if (bWedged && S47Tension::PromisesOn()) Ear.Promised |= B; // (the act is held for the player out there as for a circle, WedgeHoldS longer)
 	if (bCircled && S47Tension::PromisesOn())
 	{
 		Ear.Promised |= B;

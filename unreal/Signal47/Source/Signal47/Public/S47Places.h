@@ -336,7 +336,7 @@ public:
  // From week two (after the first bearing has been circled, so the player learns the circle first) a catch at SARO gives a WEDGE: a
  // line from SARO toward its act's place with its give or take (NoteXWedge, no circle), on the map two nights (to the second noon).
  // A second line toward the same place crosses it: the truck's direction finder nulling on the carrier (bTruck) or EXT-05's telex the
- // next morning (NoteExt05, a line from the rim: the station is off the sheet). Where they cross (WedgeCross: the second line's middle
+ // same night, 20 to 40 game minutes after the catch (NoteExt05, a line from the rim: the station is off the sheet). Where they cross (WedgeCross: the second line's middle
  // within the wedge, ahead of both), a circle is pencilled at the crossing (NoteXCross, CrossRingR: narrower than the wedge's), its
  // label "crossed, day N / day M" (CrossLabel). Two from SARO never cross. s47.signal.CrosstalkCross 0: none of it (the old circle).
  static constexpr const TCHAR* NoteXWedge=TEXT("xwedge");
@@ -353,8 +353,13 @@ public:
  static FString CrossLabel(int32 WedgeDay,int32 Day); // pure
  // EXT-05's line for a wedge: where it comes onto the sheet (road-local, inside the rim) and its degrees. Pure, from the seed.
  static bool Ext05Line(int32 Seed,const FBearing& Wedge,double& OutFromX,double& OutFromZ,double& OutAz);
- // The live, uncrossed wedges EXT-05 may answer the morning after (NightOf the clock past the wedge's), each once (XTelexed).
- TArray<FBearing> WedgesForTelex(double Now) const;
+ // The live, uncrossed wedges EXT-05 answers the same night, Ext05Delay after the catch (20 to 40 game minutes, the seed's), each once
+ // (XTelexed). Pure delay.
+ static double Ext05Delay(int32 Seed,const FBearing& Wedge);
+ TArray<FBearing> WedgesForTelex(double Now,int32 Seed) const;
+ // A CROSSTALK circle has really been pencilled in this game (NoteCircle with NoteCrosstalk): the wedges may begin. Saved ("xcircled");
+ // an older save: whether one is still among its bearings.
+ bool CrosstalkCircled() const{return bXCircled;}
  void MarkTelexed(const FString& Target,int32 Day);
  // ---- FELT-0212 (s47.hive.PlaceMemory; six-map F): the place remembers you ----
  // A place of the land the player came back to on a later night (S47Hive::PlaceSign) shows one sign of a visit after theirs: a ring of
@@ -461,4 +466,5 @@ private:
  // FELT-0212 (s47.hive.PlaceMemory): the sign's shapes at the place it is for tonight (one place at a time), and the thought said once
  void StepMemory(double Dt);
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Stones;FString StonesAt;int32 StonesNight=0;uint8 StonesSign=0;double MemoryIn=0;FString MemorySaid;
+ bool bXCircled=false; // FELT-0212 (CrosstalkCircled)
 };

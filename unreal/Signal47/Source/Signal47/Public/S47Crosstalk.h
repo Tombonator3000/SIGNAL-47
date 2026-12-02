@@ -162,15 +162,16 @@ namespace S47Crosstalk
 	SIGNAL47_API const TCHAR* DaleLine(int32 Which); // 0 first catch, 1 first bearing, 2 first lure, 3 followed
 
 	// ---- FELT-0212 (s47.signal.CrosstalkCross; six-map E): crossing bearings (FS47Places::CrosstalkWedge, CrosstalkLine) ----
-	// From week two, once the player has had one bearing circled (BearingsBefore: caught with a bearing before), a catch gives a wedge
+	// From week two, once a CROSSTALK circle has really been pencilled (BearingsBefore: FS47Places::CrosstalkCircled, 1 or 0), a catch gives a wedge
 	// from SARO instead of the ready circle; a second line from elsewhere crosses it: the truck's direction finder nulling on the carrier
-	// (TruckCarrier: once caught, its carrier keys on faintly until its act is due, and the truck nearer than TruckReachM hears it), or
-	// EXT-05's telex the next morning (StepExt05; the line goes on the map when the paper is torn off: Ext05Torn). The crossing is felt
+	// (TruckCarrier: once caught, its carrier keys on faintly until its promise lets go, and the truck nearer than TruckReachM hears it), or
+	// EXT-05's telex the same night, 20 to 40 game minutes after the catch (StepExt05; the line goes on the map when the paper is torn off: Ext05Torn). The crossing is felt
 	// (CrossFelt: the map's paper and two pencil strokes, a tick on the pad, «Two bearings cross. Pencilled.», a field record). At the
 	// receiver the catch itself is felt (the needle pinned on the TUNE zoom a moment, the carrier keyed loud once, a tick on the pad).
 	// 0: the old circle at every catch, nothing of the rest. Week one never gives a bearing (as before).
 	SIGNAL47_API bool CrossOn();
 	inline constexpr double TruckReachM = 6000., TruckNoiseDeg = 2.5;
+	inline constexpr double WedgeHoldS = 1.5 * 3600.; // a wedged catch's promise holds this much longer (crossing, then the drive), never past dawn
 	SIGNAL47_API bool WedgeNow(bool bOn, int32 Week, int32 BearingsBefore); // pure
 	SIGNAL47_API FString WedgeToast(double BearingDeg, double Spread);
 	SIGNAL47_API FString WedgeRow(bool bCrossed);
@@ -181,7 +182,8 @@ namespace S47Crosstalk
 	// target, the degrees to it (exact; the caller adds the loop's spread) and how far. False: none.
 	SIGNAL47_API bool TruckCarrier(const FS47FreeformSession& F, double Hx, double Hz, FString& OutTarget, double& OutAz, double& OutMetres, ES47HivePattern& OutPattern);
 	SIGNAL47_API void CrossFelt(US47Main* M, const FString& Where, int32 WedgeDay, int32 Day, bool bTruck);
-	// EXT-05: the morning's telex for an uncrossed wedge (DocId "telex-ext05-d<day>-<target>"), and its line when torn off.
+	// EXT-05: the same night, Ext05DelayS after the catch (FS47Places::Ext05Delay), a telex for an uncrossed wedge (DocId
+	// "telex-ext05-d<day>-<target>") chatters out at SARO; its line goes on the map when it is torn off (Ext05Torn).
 	SIGNAL47_API void StepExt05(FS47FreeformSession& F);
 	SIGNAL47_API bool Ext05Torn(FS47FreeformSession& F, US47Main* M, const FString& DocId);
 	SIGNAL47_API FString Ext05Page(double CaughtClock, double Az, const FString& FromSide);
