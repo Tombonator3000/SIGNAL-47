@@ -304,9 +304,10 @@ void FS47Flashlight::SwayStep(FSway& S, double CamYaw, double CamPitch, double S
 		return;
 	}
 	if (Dt <= 0) { OutYaw = S.Yaw; OutPitch = S.Pitch; return; }
-	// the view moved: the lamp, held in the world, stays behind by as much
-	S.Yaw -= FMath::UnwindDegrees(CamYaw - S.CamYaw);
-	S.Pitch -= CamPitch - S.CamPitch;
+	// the view moved: the lamp, held in the world, stays behind by as much. The turn is spread over the spring's sub-steps (as the view
+	// turned through the frame), not taken whole at the frame's start: taken whole, the spring relaxed for the whole frame after it and
+	// the lag read at the frame's end depended on the frame rate (the gate's self test, 2 Dec: -5.1 degrees at 60 fps, -4.4 at 30).
+	const double TurnYaw = FMath::UnwindDegrees(CamYaw - S.CamYaw), TurnPitch = CamPitch - S.CamPitch;
 	S.CamYaw = CamYaw; S.CamPitch = CamPitch;
 	// a damped spring back to the centre (a slight over-swing: the shadows rock once), in steps short enough to stay stable
 	const double W = 1.0 / FMath::Clamp(FMath::IsFinite(LagS) ? LagS : .1, .05, .25), Zeta = .55;
@@ -321,9 +322,10 @@ void FS47Flashlight::SwayStep(FSway& S, double CamYaw, double CamPitch, double S
 		const double Out = S.VYaw * Ux + S.VPitch * Uy;   // the speed outward is stopped at the edge (the arm's reach)
 		if (Out > 0) { S.VYaw -= Out * Ux; S.VPitch -= Out * Uy; }
 	};
-	Bound();
 	for (int32 I = 0; I < N; ++I)
 	{
+		S.Yaw -= TurnYaw / N; S.Pitch -= TurnPitch / N;
+		Bound();
 		S.VYaw += (-W * W * S.Yaw - 2 * Zeta * W * S.VYaw) * H;
 		S.VPitch += (-W * W * S.Pitch - 2 * Zeta * W * S.VPitch) * H;
 		S.Yaw += S.VYaw * H; S.Pitch += S.VPitch * H;
@@ -740,7 +742,12 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		// the same at 30 frames a second: the spring is as stable
 		FSway Turn30; double T3Y = 0, T3P = 0;
 		for (int32 I = 0; I < 45; ++I) SwayStep(Turn30, I * 6.0, 0, 0, 0, 1.0 / 30, I / 30.0, Max, Lag, T3Y, T3P);
-		Check(FMath::Abs(T3Y - TY) < .5, TEXT("sway: the same lag at 30 and 60 frames a second (LIGHT-EYE)"));
+		// and a slow turn, 30 degrees a second, off the edge: the spring itself, not the bound, decides the lag
+		FSway Slow60, Slow30; double S6Y = 0, S6P = 0, S3Y = 0, S3P = 0;
+		for (int32 I = 0; I < 90; ++I) SwayStep(Slow60, I * .5, 0, 0, 0, H, I * H, Max, Lag, S6Y, S6P);
+		for (int32 I = 0; I < 45; ++I) SwayStep(Slow30, I * 1.0, 0, 0, 0, 1.0 / 30, I / 30.0, Max, Lag, S3Y, S3P);
+		Check(FMath::Abs(T3Y - TY) < .1 && S6Y < -1 && S6Y > -Max && FMath::Abs(S3Y - S6Y) < .1,
+			TEXT("sway: the same lag at 30 and 60 frames a second, at the edge and inside it (LIGHT-EYE)"));
 		// walking straight on: a small bob; standing: none
 		FSway Walk; double WY = 0, WP = 0, WMost = 0;
 		for (int32 I = 0; I < 120; ++I) { SwayStep(Walk, 0, 0, 1.6, 0, H, I * H, Max, Lag, WY, WP); WMost = FMath::Max(WMost, FMath::Sqrt(WY * WY + WP * WP)); }
