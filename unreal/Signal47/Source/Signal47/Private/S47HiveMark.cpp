@@ -312,12 +312,13 @@ S47HiveMark::ENote S47HiveMark::NoteForm(EStage S)
 {
  switch(S){case EStage::Fourth:return ENote::Indent;case EStage::FourthFirst:return ENote::Margin;case EStage::FourthIsYou:return ENote::Map;default:return ENote::None;}
 }
-int32 S47HiveMark::DishCount(EStage S,int32 Before,bool& bOutFourthAtTruck)
+int32 S47HiveMark::DishCount(EStage S,int32 Before,bool bQuiet,bool& bOutFourthAtTruck)
 {
  bOutFourthAtTruck=false;
  if(Before>=DishMost)return 0;
- if(S==EStage::FourthFirst)return 3;
- if(S==EStage::FourthIsYou){bOutFourthAtTruck=true;return 4;}
+ // (quiet dread: one or two dishes to reset in the dark, never more: week 3 two at the window, week 4 one at the window and the fourth)
+ if(S==EStage::FourthFirst)return bQuiet?2:3;
+ if(S==EStage::FourthIsYou){bOutFourthAtTruck=true;return bQuiet?2:4;}
  return 0;
 }
 void S47HiveMark::VoiceBeats(EStage S,EVoice V,double Period,double (&OutT)[4],float (&OutCents)[4],float (&OutLen)[4],int32& OutN)
@@ -471,9 +472,10 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    TEXT("the phone: week 3 a short low ring first and then three; week 1 only the three when the channel asks for it; the dash pulses on the same motif"));
   // M. the dishes: none before week 3; three at the window and no fourth; week 4 four, the fourth at the truck; three nights a game
   bool bAtTruck=false;
-  bool bDish=DishCount(EStage::Three,0,bAtTruck)==0&&DishCount(EStage::Fourth,0,bAtTruck)==0&&DishCount(EStage::FourthFirst,0,bAtTruck)==3&&!bAtTruck;
-  bDish&=DishCount(EStage::FourthIsYou,2,bAtTruck)==4&&bAtTruck&&DishCount(EStage::FourthIsYou,3,bAtTruck)==0&&DishCount(EStage::Missing,0,bAtTruck)==0;
-  Check(bDish,TEXT("the dishes: week 3 three at the window and no fourth; week 4 the fourth, by the truck, at the truck; never past three nights a game; none at the end"));
+  bool bDish=DishCount(EStage::Three,0,false,bAtTruck)==0&&DishCount(EStage::Fourth,0,false,bAtTruck)==0&&DishCount(EStage::FourthFirst,0,false,bAtTruck)==3&&!bAtTruck;
+  bDish&=DishCount(EStage::FourthIsYou,2,false,bAtTruck)==4&&bAtTruck&&DishCount(EStage::FourthIsYou,3,false,bAtTruck)==0&&DishCount(EStage::Missing,0,false,bAtTruck)==0;
+  bDish&=DishCount(EStage::FourthFirst,0,true,bAtTruck)==2&&DishCount(EStage::FourthIsYou,0,true,bAtTruck)==2&&bAtTruck;
+  Check(bDish,TEXT("the dishes: week 3 three at the window and no fourth; week 4 the fourth, by the truck, at the truck; quiet dread two at most; never past three nights a game; none at the end"));
   // W9. the voices: the greys' clicks the motif, the pale one's two of the three, the tall one's only the three
   double Vt[4];float Vc[4],Vl[4];int32 Vn=0;
   VoiceBeats(EStage::Fourth,EVoice::Clicks,1.,Vt,Vc,Vl,Vn);bool bVoice=Vn==4&&Vc[3]<0;

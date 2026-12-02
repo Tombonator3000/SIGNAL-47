@@ -354,6 +354,18 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  AreaId=Saved.IsValid()?S47J::Str(Saved,TEXT("area")):FString();if(AreaId.IsEmpty())AreaId=TEXT("saro");
  const TArray<double> At=Saved.IsValid()?S47J::Nums(Saved,TEXT("at")):TArray<double>();
  Middle=At.Num()==3?FVector(At[0],At[1],At[2]):FarmCentre();
+ // HIVE-MARK2-20261203: the marks lie as they were laid (optional: an older save's lie as before)
+ bNextMk=bNextOwn=false;CurMk=S47HiveMark::FMark();bCurOwn=false;
+ if(Saved.IsValid()&&ClearAt>0&&Saved->HasField(TEXT("hiveMk")))
+ {
+  const int32 MkStage=S47J::Int(Saved,TEXT("hiveMk"));
+  if(MkStage>=0&&MkStage<=int32(S47HiveMark::EStage::Complete))
+  {
+   CurMk.Stage=S47HiveMark::EStage(MkStage);CurMk.bShow=true;CurMk.bMirror=CurMk.Stage==S47HiveMark::EStage::FourthFirst;CurMk.bOnPlayer=CurMk.Stage==S47HiveMark::EStage::FourthIsYou;
+   const TArray<double> Own=S47J::Nums(Saved,TEXT("hiveOwn"));
+   if(Own.Num()==3){CurOwn=FVector(Own[0],Own[1],Own[2]);bCurOwn=true;}
+  }
+ }
  if(!Build())return;
  const TWeakPtr<uint8> Guard=Life;
  if(IsValid(M->Inter))
@@ -397,6 +409,7 @@ S47J::FObj FS47FarmSite::Save() const
  if(ClearAt>0&&bCheckedEmpty)S47J::Set(O,TEXT("checkedEmpty"),true);
  if(ClearAt>0&&bYielded)S47J::Set(O,TEXT("yielded"),true);
  if(ClearAt>0&&MarksWho>=0){S47J::Set(O,TEXT("marksBy"),MarksWho);S47J::Set(O,TEXT("marksByNight"),MarksWhoNight);} // EVIDENCE-DOSSIER slice 2
+ if(ClearAt>0&&CurMk.bShow){S47J::Set(O,TEXT("hiveMk"),int32(CurMk.Stage));if(bCurOwn)S47J::Set(O,TEXT("hiveOwn"),TArray<double>{CurOwn.X,CurOwn.Y,CurOwn.Z});} // HIVE-MARK2-20261203 (optional)
  if(ClearAt>0){S47J::Set(O,TEXT("clearAt"),ClearAt);S47J::Set(O,TEXT("visit"),(bField?Home.Visit:Visit)==0?0:4);S47J::Set(O,TEXT("place"),bField?Home.Place:Place);S47J::Set(O,TEXT("title"),bField?Home.Title:Title);S47J::Set(O,TEXT("area"),bField?Home.Area:AreaId);S47J::Set(O,TEXT("at"),TArray<double>{SavedAt.X,SavedAt.Y,SavedAt.Z});S47J::Set(O,TEXT("nudged"),bNudged);}
  return O;
 }

@@ -46,6 +46,7 @@ namespace S47ReceiverAnswerLocal
 		TArray<S47ReceiverAnswer::FHeard> Field;
 		FVector2D FieldAt = FVector2D::ZeroVector, HereAt = FVector2D::ZeroVector;
 		double FieldClock = 0; int32 FieldNight = 0, HereNight = 0; bool bAway = false; double HereClock = 0;
+		TMap<const FS47AudioBuffer*, float> OwnPeaks; // HIVE-MARK2-20261203: PlayOwn's peaks, a buffer each (dropped with the session)
 	};
 	FState& S() { static FState St; return St; }
 
@@ -167,25 +168,49 @@ namespace S47ReceiverAnswerLocal
 
 bool S47ReceiverAnswer::On() { return S47ReceiverAnswerLocal::CvRx.GetValueOnGameThread() != 0; }
 
-bool S47ReceiverAnswer::PlayOwn(US47Main* M, const FS47Sound& Where, float Gain)
+float S47ReceiverAnswer::OwnGain(float Level, float KeptGain, float Peak)
+{
+	const float Cap = FMath::Clamp(FMath::IsFinite(Level) ? Level : 0.f, 0.f, 1.f);
+	// normalised to the recording's own peak where it is known (its peak then the beat's level; never more than four times up), else its
+	// kept gain; never louder than the beat it stands in for
+	if (FMath::IsFinite(Peak) && Peak > .01f) return Cap / FMath::Max(Peak, .25f);
+	return FMath::Min(Cap, FMath::Clamp(FMath::IsFinite(KeptGain) ? KeptGain : 0.f, 0.f, 1.f));
+}
+
+bool S47ReceiverAnswer::PlayOwn(US47Main* M, const FS47Sound& Where, float Level)
 {
 	using namespace S47ReceiverAnswerLocal;
 	US47Audio* A = M ? M->Audio.Get() : nullptr;
 	FState& St = S();
-	if (!IsValid(A) || !A->Ctx.IsValid() || !St.bListening || St.Ring.IsEmpty() || !(Gain > 0.f)) return false;
+	if (!IsValid(A) || !A->Ctx.IsValid() || !St.bListening || St.Ring.IsEmpty() || !(Level > 0.f)) return false;
 	const double Now = A->Ctx->CurrentTime();
 	const FHeard* Last = nullptr;
 	for (int32 I = St.Ring.Num() - 1; I >= 0; --I) if (Now - St.Ring[I].T >= MinOwnAge) { Last = &St.Ring[I]; break; }
 	if (!Last) return false;
 	FS47Sound O = Last->O;
-	O.Gain = FMath::Clamp(O.Gain * Gain, 0.f, 1.f); O.When = Where.When; O.At = Where.At; O.Dest = Where.Dest; O.DestNode = Where.DestNode;
+	O.Gain = OwnGain(Level, O.Gain, -1.f); O.When = Where.When; O.At = Where.At; O.Dest = Where.Dest; O.DestNode = Where.DestNode;
 	if (Where.Lp > 0) O.Lp = O.Lp > 0 ? FMath::Min(O.Lp, Where.Lp) : Where.Lp;
 	O.Rate *= Where.Rate; O.bLoop = false;
 	const FString Name = Last->Name;
 	St.bReplaying = true;
-	const bool bPlayed = A->Sfx(Name, O).IsValid();
+	const FS47Play Played = A->Sfx(Name, O);
 	St.bReplaying = false;
-	return bPlayed;
+	if (!Played.IsValid()) return false;
+	// the recording's peak, worked out once a buffer (they are short): the replay as loud as the beat, not as the take was
+	if (Played.Gain.IsValid() && Played.Src->Buffer.IsValid())
+	{
+		const FS47AudioBuffer* Buf = Played.Src->Buffer.Get();
+		float* Known = St.OwnPeaks.Find(Buf);
+		if (!Known)
+		{
+			float Peak = 0.f;
+			for (int32 C = 0; C < Buf->NumberOfChannels(); ++C) { const float* D = Buf->GetChannelData(C); for (int32 K = 0; K < Buf->Length(); ++K) Peak = FMath::Max(Peak, FMath::Abs(D[K])); }
+			if (St.OwnPeaks.Num() > 64) St.OwnPeaks.Reset();
+			Known = &St.OwnPeaks.Add(Buf, Peak);
+		}
+		Played.Gain->Gain.SetValue(OwnGain(Level, O.Gain, *Known));
+	}
+	return true;
 }
 
 // ---------- pure ----------
@@ -247,7 +272,7 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 	// a new game, a Continue, the title: nothing heard and nothing answered carries over (the save's keys say what was)
 	const void* Session = M->Freeform.Get();
 	const int32 Seed = M->Freeform ? M->Freeform->Seed() : 0;
-	if (!St.bListening || Session != St.Session || Seed != St.SessionSeed) { St.AnsweredWeeks.Reset(); St.Session = Session; St.SessionSeed = Seed; St.Ring.Reset(); St.Field.Reset(); St.FieldNight = 0; }
+	if (!St.bListening || Session != St.Session || Seed != St.SessionSeed) { St.AnsweredWeeks.Reset(); St.Session = Session; St.SessionSeed = Seed; St.Ring.Reset(); St.Field.Reset(); St.FieldNight = 0; St.OwnPeaks.Reset(); }
 	if (!St.bListening) { Unlisten(A); return; }
 	Listen(A, Dt);
 	{
@@ -331,6 +356,9 @@ bool S47ReceiverAnswer::SelfTest(TArray<FString>& Lines)
 	bool bOk = true;
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s receiver answer: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
 	// the ring: 60 s kept, the 47 s window
+	// HIVE-MARK2-20261203: the player's own sound as the fourth beat: never louder than the beat, normalised to its peak
+	Check(OwnGain(.45f, 1.f, 1.f) == .45f && FMath::IsNearlyEqual(OwnGain(.32f, 1.f, .5f) * .5f, .32f) && OwnGain(.45f, .2f, -1.f) == .2f && OwnGain(.45f, .9f, -1.f) == .45f
+		&& OwnGain(.3f, 1.f, .01f) <= .3f && OwnGain(.3f, 1.f, .05f) * .05f <= .3f && OwnGain(.3f, 1.f, .05f) <= 1.2f + 1e-6f, TEXT("the own sound for a beat: capped at the beat's level, normalised to the recording's peak"));
 	TArray<FHeard> Ring;
 	for (int32 I = 0; I <= 140; ++I) { FHeard H; H.Name = FString::Printf(TEXT("s%d"), I); H.T = I * .5; Keep(Ring, H, H.T); }
 	Check(Ring.Num() == 121 && FMath::IsNearlyEqual(Ring[0].T, 10.) && FMath::IsNearlyEqual(Ring.Last().T, 70.), TEXT("the recorder keeps the last 60 s, no more"));

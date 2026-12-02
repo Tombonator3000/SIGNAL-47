@@ -94,6 +94,7 @@ namespace S47UfoTropesLocal
   bool bOn=false,bNear=false,bDrop=false,bLured=false;double Age=0,Len=100,DropAge=0,Stopped=0,LastNoteAt=0;int32 N=2,Side=1,Seed=0;
   FVector Lights[4];FVector Vel=FVector::ZeroVector,LastAt=FVector::ZeroVector,Fwd=FVector(0,0,-1);bool bHaveLast=false;
   TSharedPtr<FS47StrangeLights> Rig;bool bRig=false;TSharedPtr<FS47StrangeSound> Hum;
+  TSharedPtr<FS47StrangeLights> Rig4;bool bRig4=false; // HIVE-MARK2-20261203: the fourth light's own rig, built only when the mark wants it
   double EndDeg=0,PostIn=0;FString Area;
   S47HiveMark::FMark Mk;bool bMk=false; // HIVE-MARK2-20261203 (2.4 H): the fourth light, by the week
  };
@@ -471,8 +472,8 @@ namespace S47UfoTropesLocal
   if(!P.Rig.IsValid())P.Rig=MakeShared<FS47StrangeLights>();
   if(!P.bRig)
   {
-   static S47StrangeLook::FTune Own=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=4;T.ShadowBudget=0;T.ReactM=0;return T;}();
-   P.bRig=P.Rig->Build(M->Web.Get(),4,ES47StrangeKind::Low,TEXT("S47LurePacer"),&Own); // (HIVE-MARK2: room for the fourth)
+   static S47StrangeLook::FTune Own=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=3;T.ShadowBudget=0;T.ReactM=0;return T;}();
+   P.bRig=P.Rig->Build(M->Web.Get(),3,ES47StrangeKind::Low,TEXT("S47LurePacer"),&Own);
    if(!P.bRig)return false;
   }
   if(!P.Hum.IsValid())P.Hum=MakeShared<FS47StrangeSound>(ES47StrangeKind::Low,false,true);
@@ -492,6 +493,13 @@ namespace S47UfoTropesLocal
    if(P.Mk.bShow&&P.Mk.Stage!=S47HiveMark::EStage::Three)
    {
     P.bMk=true;P.N=3;
+    if(P.Mk.Stage!=S47HiveMark::EStage::Missing&&!P.bRig4)
+    {
+     if(!P.Rig4.IsValid())P.Rig4=MakeShared<FS47StrangeLights>();
+     static S47StrangeLook::FTune Own4=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=1;T.ShadowBudget=0;T.ReactM=0;return T;}();
+     P.bRig4=P.Rig4->Build(M->Web.Get(),1,ES47StrangeKind::Low,TEXT("S47LurePacer4"),&Own4);
+    }
+    if(P.Mk.Stage!=S47HiveMark::EStage::Missing&&!P.bRig4)P.Mk.Stage=S47HiveMark::EStage::Missing; // (no rig for it: three, as at the end)
     if(P.Mk.Stage!=S47HiveMark::EStage::Missing)S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights,G.Night);
    }
   }
@@ -504,6 +512,7 @@ namespace S47UfoTropesLocal
   if(!P.bOn)return;
   P.bOn=false;
   if(P.bRig&&P.Rig.IsValid())P.Rig->Hide();
+  if(P.bRig4&&P.Rig4.IsValid())P.Rig4->Hide();
   if(P.Hum.IsValid())P.Hum->Stop(.5);
   if(M&&M->Omen){FS47OmenSource Src;Src.Id=TEXT("lure:pacer");M->Omen->Post(Src,0);}
   if(bRecord&&M&&M->Freeform)
@@ -587,22 +596,25 @@ namespace S47UfoTropesLocal
   if(P.bRig&&P.Rig.IsValid())
   {
    TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
-   for(int32 I=0;I<4;++I)
+   for(int32 I=0;I<3;++I)
    {
     FS47StrangeLights::FSlot Sl;Sl.Seed=P.Seed+I*17;
-    if(I<P.N){Sl.At=P.Lights[I];Sl.Show=Show*FMath::Clamp((P.Age-Lead)/4.,0.,1.);Sl.Size=P.bNear?1.1:2.6;Sl.Role=0;}
-    else if(I==3&&bFourth)
-    {
-     // the fourth: first in week 3 (no lead of its own), a little smaller; at the lure place it stays when the three drop
-     const bool bStays=P.Mk.Stage==EStage::Fourth&&bLure;
-     double Show4=FMath::Clamp(P.Age/4.,0.,1.);
-     if(P.bDrop&&!bStays)Show4*=FMath::Clamp(1.-(P.DropAge-3.)/2.,0.,1.);
-     Sl.At=P.Lights[3];Sl.Show=Show4;Sl.Size=(P.bNear?1.1:2.6)*.8;Sl.Role=0;
-    }
+    // (HIVE-MARK2: week 3 the three wait behind the fourth; unmarked as before)
+    if(I<P.N){Sl.At=P.Lights[I];Sl.Show=P.bMk&&Lead>0?Show*FMath::Clamp((P.Age-Lead)/4.,0.,1.):Show;Sl.Size=P.bNear?1.1:2.6;Sl.Role=0;}
     Slots.Add(Sl);Ats.Add(Sl.At);Shows.Add(Sl.Show);
    }
    const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
    P.Rig->Frame(Slots,M->Player->EyeUE(),M->Player->ForwardUE(),P.Age,bLowFx,bCalm);
+   if(bFourth&&P.bRig4&&P.Rig4.IsValid())
+   {
+    // the fourth: first in week 3 (no lead of its own), a little smaller; at the lure place it stays when the three drop
+    const bool bStays=P.Mk.Stage==EStage::Fourth&&bLure;
+    double Show4=FMath::Clamp(P.Age/4.,0.,1.);
+    if(P.bDrop&&!bStays)Show4*=FMath::Clamp(1.-(P.DropAge-3.)/2.,0.,1.);
+    FS47StrangeLights::FSlot Sl4;Sl4.Seed=P.Seed+3*17;Sl4.At=P.Lights[3];Sl4.Show=Show4;Sl4.Size=(P.bNear?1.1:2.6)*.8;Sl4.Role=0;
+    P.Rig4->Frame({Sl4},M->Player->EyeUE(),M->Player->ForwardUE(),P.Age,bLowFx,bCalm);
+    Ats.Add(Sl4.At);Shows.Add(Sl4.Show);
+   }
    if(P.Hum.IsValid())P.Hum->Frame(M,Show>0,Ats,Shows,S47Three::ToThree(M->Player->EyeUE()),Dt);
   }
   // a real source for the gear and the compass (the lamp, the radio, the needle read it)
@@ -894,7 +906,7 @@ namespace S47UfoTropesLocal
   const FPacer Keep=St.Pacer;const TSharedPtr<FS47PaleBody> KeepBody=St.Sleep.Body;
   St=FState();
   // (the rig, its sound and the body stay built for the scene they were made in)
-  St.Pacer.Rig=Keep.Rig;St.Pacer.bRig=Keep.bRig;St.Pacer.Hum=Keep.Hum;St.Sleep.Body=KeepBody;
+  St.Pacer.Rig=Keep.Rig;St.Pacer.bRig=Keep.bRig;St.Pacer.Rig4=Keep.Rig4;St.Pacer.bRig4=Keep.bRig4;St.Pacer.Hum=Keep.Hum;St.Sleep.Body=KeepBody;
  }
 }
 
@@ -913,7 +925,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
  {
   const bool bNewMain=St.Main!=M;
   Reset(M);
-  if(bNewMain){St.Pacer.Rig.Reset();St.Pacer.bRig=false;St.Pacer.Hum.Reset();St.Sleep.Body.Reset();}
+  if(bNewMain){St.Pacer.Rig.Reset();St.Pacer.bRig=false;St.Pacer.Rig4.Reset();St.Pacer.bRig4=false;St.Pacer.Hum.Reset();St.Sleep.Body.Reset();}
   St.Main=M;St.Session=&F;St.SessionSeed=F.Seed();
  }
  const FString Area=M->Web?M->Web->Area():FString();

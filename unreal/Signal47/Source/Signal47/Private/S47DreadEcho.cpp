@@ -423,7 +423,7 @@ namespace S47DreadEchoLocal
 				S47HiveMark::BeatsInP(St.RingMk, S47HiveMark::RingP, S47HiveMark::RingCycle, From, St.RingT, false, [M, RingAt, &St](double At, float Cents, double Len, bool bFourth)
 				{
 					FS47Sound O; O.Gain = .45f; if (!RingAt.IsZero()) O.At = RingAt; O.When = float(FMath::Max(0., At - St.RingT)); O.Rate = S47HiveMark::RateOf(Cents); O.Dur = float(Len);
-					if (bFourth && St.RingMk.bOnPlayer && S47ReceiverAnswer::PlayOwn(M, O, 1.2f)) return;
+					if (bFourth && St.RingMk.bOnPlayer && S47ReceiverAnswer::PlayOwn(M, O, O.Gain)) return;
 					M->Audio->Sfx(TEXT("phoneRing"), O);
 				});
 			}

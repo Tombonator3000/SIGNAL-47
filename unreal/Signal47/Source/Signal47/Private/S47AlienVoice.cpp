@@ -416,12 +416,14 @@ void FS47AlienVoices::Shot(US47Audio* A,S47AlienVoice::EClip Clip,const FVector&
  }
  ++NShots;
 }
-void FS47AlienVoices::MarkShots(US47Audio* A,S47AlienVoice::EClip Clip,S47HiveMark::EVoice V,const FVector& At,double Gain,double Rolloff,double Period,double Piece)
+bool FS47AlienVoices::MarkShots(US47Audio* A,S47AlienVoice::EClip Clip,S47HiveMark::EVoice V,const FVector& At,double Gain,double Rolloff,double Period,double Piece)
 {
  double T[4];float Cents[4],Len[4];int32 N=0;
  S47HiveMark::VoiceBeats(Mark.Stage,V,Period,T,Cents,Len,N);
+ for(int32 I=0;I<N;++I)if(!S47AlienVoice::Ready(Clip,int32(Turn)+1+I))return false;
  for(int32 I=0;I<N;++I)Shot(A,Clip,At,Gain,Rolloff,T[I],S47HiveMark::RateOf(Cents[I]),Piece*double(Len[I]));
  bMarkPlayed=true;
+ return true;
 }
 
 void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& Bodies,double Dt,bool bHeld)
@@ -483,8 +485,8 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
    const double H=S47AlienVoice::Heard(V,FVector::Distance(Eye,Y->At));
    if(H>.05)
    {
-    if(bMk)MarkShots(A,S47AlienVoice::EClip::GreyChitter,S47HiveMark::EVoice::Clicks,Y->At,.8*H,1.,.2,.11); // HIVE-MARK2: the clicks are the mark
-    else Shot(A,S47AlienVoice::EClip::GreyChitter,Y->At,.8*H,1.);
+    if(!(bMk&&MarkShots(A,S47AlienVoice::EClip::GreyChitter,S47HiveMark::EVoice::Clicks,Y->At,.8*H,1.,.2,.11))) // HIVE-MARK2: the clicks are the mark
+     Shot(A,S47AlienVoice::EClip::GreyChitter,Y->At,.8*H,1.);
    }
    B.NextShot=Now+(bHunt?FMath::FRandRange(2.5f,5.f):FMath::FRandRange(6.f,14.f));
   }
@@ -495,16 +497,16 @@ void FS47AlienVoices::Step(US47Audio* A,const FVector& Eye,const TArray<FBody>& 
    {
     const double TallGain=.9*S47AlienVoiceLocal::Smooth((10.-BestD)/7.);
     // HIVE-MARK2: the inhale in three equal pulls, and nothing where the fourth would be
-    if(bMk)MarkShots(A,S47AlienVoice::EClip::TallInhale,S47HiveMark::EVoice::Inhale,Best->At,TallGain,.8,.62,.4);
-    else Shot(A,S47AlienVoice::EClip::TallInhale,Best->At,TallGain,.8);
+    if(!(bMk&&MarkShots(A,S47AlienVoice::EClip::TallInhale,S47HiveMark::EVoice::Inhale,Best->At,TallGain,.8,.62,.4)))
+     Shot(A,S47AlienVoice::EClip::TallInhale,Best->At,TallGain,.8);
    }
    B.NextShot=Now+(BestD<10.?FMath::FRandRange(12.f,22.f):FMath::FRandRange(2.f,4.f));
   }
-  else if(bMk&&S47AlienVoice::Ready(S47AlienVoice::EClip::PaleRasp,int32(Turn+1)))
+  else if(bMk)
   {
-   // HIVE-MARK2: the pale one's double pulse, two of the three, now and then over its rasp
+   // HIVE-MARK2: the pale one's double pulse, two of the three, now and then over its rasp (waits for Prewarm's clips)
    const double H=S47AlienVoice::Heard(V,BestD);
-   if(H>.05)MarkShots(A,S47AlienVoice::EClip::PaleRasp,S47HiveMark::EVoice::Double,Best->At,.7*H,1.,.34,.22);
+   if(H>.05)(void)MarkShots(A,S47AlienVoice::EClip::PaleRasp,S47HiveMark::EVoice::Double,Best->At,.7*H,1.,.34,.22);
    B.NextShot=Now+(bHunt?FMath::FRandRange(4.f,7.f):FMath::FRandRange(7.f,13.f));
   }
   else B.NextShot=Now+(S47HiveMark::WorldOn()?3.:1e6); // the rasp is its whole voice (HIVE-MARK2: asked again now and then)

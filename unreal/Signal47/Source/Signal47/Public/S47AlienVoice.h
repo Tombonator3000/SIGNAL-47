@@ -112,6 +112,7 @@ private:
  bool bMarkPlayed=false;
  // When: seconds from now; Rate: the playback rate (unset: a little random as before); Dur: only this long of it (unset: all)
  void Shot(US47Audio* A,S47AlienVoice::EClip Clip,const FVector& At,double Gain,double Rolloff,double When=0,double Rate=-1,double Dur=-1);
- // The motif's beats as shots of Clip at At (Period between them; Piece: seconds of the clip a beat)
- void MarkShots(US47Audio* A,S47AlienVoice::EClip Clip,S47HiveMark::EVoice V,const FVector& At,double Gain,double Rolloff,double Period,double Piece);
+ // The motif's beats as shots of Clip at At (Period between them; Piece: seconds of the clip a beat). False: a variant it needs is not
+ // made yet (Prewarm makes every variant on its worker; nothing is built on the game thread for the mark): the caller plays as before.
+ bool MarkShots(US47Audio* A,S47AlienVoice::EClip Clip,S47HiveMark::EVoice V,const FVector& At,double Gain,double Rolloff,double Period,double Piece);
 };

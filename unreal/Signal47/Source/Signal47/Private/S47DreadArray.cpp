@@ -469,8 +469,9 @@ namespace S47DreadArrayLocal
 			if (DishMk.bShow)
 			{
 				const int32 Before = S47HiveMark::ShownNights(S47HiveMark::EChannel::Dishes) - (S47HiveMark::Shown(S47HiveMark::EChannel::Dishes, Night) ? 1 : 0);
-				const int32 MarkN = S47HiveMark::DishCount(DishMk.Stage, Before, bFourthAtTruck);
-				if (MarkN > 0) { bDishMark = true; bFourthAtTruck &= At == EAt::Truck; Count = bFourthAtTruck ? 4 : 3; }
+				const bool bQuietDish = S47Dread30::Quiet();
+				const int32 MarkN = S47HiveMark::DishCount(DishMk.Stage, Before, bQuietDish, bFourthAtTruck);
+				if (MarkN > 0) { bDishMark = true; bFourthAtTruck &= At == EAt::Truck; Count = bFourthAtTruck ? MarkN : FMath::Min(MarkN, bQuietDish ? 2 : 3); }
 			}
 		}
 		const TArray<int32> Picked = Pick(C, FVector2D(Target.X, Target.Z), Count, uint32(F.Seed()) * 31u + uint32(Night) * 7919u + uint32(V));
@@ -561,7 +562,7 @@ namespace S47DreadArrayLocal
 				{
 					++P.Beats;
 					FS47Sound O; O.Gain = .32f; O.Rate = .9f * S47HiveMark::RateOf(Cents);
-					if (!(bFourth && P.Mk.bOnPlayer && S47ReceiverAnswer::PlayOwn(M, O, .9f)) && M->Audio) M->Audio->Sfx(TEXT("click"), O);
+					if (!(bFourth && P.Mk.bOnPlayer && S47ReceiverAnswer::PlayOwn(M, O, O.Gain)) && M->Audio) M->Audio->Sfx(TEXT("click"), O);
 					S47Rumble::Pulse(M, .5f, bFourth ? .08f : .14f, S47Rumble::Thump);
 				});
 				if (P.T >= P.Count * P.Period) { P.Count = P.Beats; EndPulse(M, true); }

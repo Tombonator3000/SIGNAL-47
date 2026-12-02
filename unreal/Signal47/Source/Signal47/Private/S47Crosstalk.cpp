@@ -900,7 +900,7 @@ void FS47FreeformSession::CrosstalkEar(double AudioFrom, double AudioTo, float G
 		if (bOwn && bFourth)
 		{
 			FS47Sound Own; Own.Dest = TEXT("radioBus"); Own.Lp = 2400.f;
-			if (S47ReceiverAnswer::PlayOwn(M, Own, FMath::Clamp(MarkGain * 18.f, .05f, .5f))) return;
+			if (S47ReceiverAnswer::PlayOwn(M, Own, MarkGain)) return;
 		}
 		M->Audio->Beep(700.f * FMath::Pow(2.f, Cents / 1200.f), float(Len), MarkGain, 0, TEXT("sine"));
 	});

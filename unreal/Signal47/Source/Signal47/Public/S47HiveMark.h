@@ -124,7 +124,7 @@ namespace S47HiveMark
  // M. The dishes: how many the beat aims when the mark is shown (week 3 three at the window and no fourth; week 4 four: three at the
  // window and the fourth, the one nearest the truck, at the truck), and never past DishMost nights a game (Before: nights shown
  // already). 0: as before.
- SIGNAL47_API int32 DishCount(EStage S, int32 Before, bool& bOutFourthAtTruck);
+ SIGNAL47_API int32 DishCount(EStage S, int32 Before, bool bQuiet, bool& bOutFourthAtTruck); // bQuiet (s47.dread.Quiet): two at most
  inline constexpr int32 DishMost = 3;
  // W9. The creatures' voices: the greys' clicks carry the motif, the pale one's double pulse is two of the three, the tall one's inhale
  // only the three (the fourth beat is the silence after). Times in Period, cents, lengths (of the clip).
