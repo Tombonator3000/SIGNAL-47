@@ -493,6 +493,7 @@ void FS47FarmSite::Step(double Dt)
 {
  S47FieldChaseTest::Step(M,*this,Dt); // FIELD-CHASE-20261114: -S47FieldChaseTest only
  StepFrost(Dt);
+ StepAftermath(Dt); // HORROR-LADDER-20261202 (s47.farm.Aftermath)
  // EVIDENCE-DOSSIER slice 3 (REVIEW 14 Nov): the lamp's edge every frame, before anything below returns, for StepAttention's habit
  bHabitLampUp=LampRaised(M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0,bHabitLampWas);
  if(!bActive||!M||!M->Freeform)return;
@@ -799,6 +800,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  }
  if(Visit<1||Visit>3)return;
  if(M->ModalOpen())return;
+ if(Here())S47Felt::Claim(M,S47Felt::VisitOwner,HuntFelt); // HORROR-LADDER-20261202 (s47.felt.OneLadder): the visit owns the one ladder here
  const ES47Taker Who=VisitWho==1?ES47Taker::Crab:VisitWho==2?ES47Taker::Tall:ES47Taker::Roswell;
  // FELT-0212 (s47.farm.HuntFelt): the light coming for the player at a visit, the nearest contact there is, hits the hands and the view
  {const bool bTkNow=Tk->Busy();if(bTkNow&&!bTakeFeltWas&&HuntFeltOn()){S47Rumble::Pulse(M,.95f,1.2f,S47Rumble::Thump);S47Felt::Shake(M,.4);}bTakeFeltWas=bTkNow;}
@@ -825,7 +827,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(VisitWho==1)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
   // ALIEN-PROFILE-20261123 (S47AlienProfile.h): the figure's card, as it is read this visit: its goal, its signature, its leans, its numbers
   if(VisitWho>=0&&VisitWho<=2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: %s"),*S47AlienProfile::Describe(S47AlienProfile::OfVisit(VisitWho)));
-  VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
+  VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;HuntHushDue=-1;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
   Chase.Reset(VisitWho,Feet);ChaseSignAge=-1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
@@ -1207,9 +1209,42 @@ void FS47FarmSite::StepHuntFelt(double Dt,double Interest,const FVector& From,co
 {
  if(!M||!HuntFeltOn())return;
  HuntFeltWait=FMath::Max(0.,HuntFeltWait-Dt);
+ // HORROR-LADDER-20261202 (s47.felt.OneLadder): the last step after the night has gone still; dropped if it came due long ago (the
+ // hunt began meanwhile and this was not called)
+ if(HuntHushDue>=0)
+ {
+  if(VisitAge<HuntHushDue)return;
+  const bool bFresh=VisitAge-HuntHushDue<1.;
+  HuntHushDue=-1;
+  if(bFresh)HuntFeltTell(3,From,Feet);
+  return;
+ }
  const int32 Want=HuntStep(Interest);
  if(Want<=HuntFelt||HuntFeltWait>0)return;
  const int32 Step=++HuntFelt;HuntFeltWait=S47FarmSiteFelt::StepGap;
+ const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
+ // tonight's shape (s47.felt.WeekShape): a visit is a real danger, so its warning never stops before its second step (week 1's one
+ // step is the place's ladder's); past tonight's last it is counted, not felt
+ S47Felt::FPlan Plan=S47Felt::FeltPlanWith(S47Felt::WeekShapeOn(),Night);Plan.MaxStep=FMath::Max(Plan.MaxStep,2);
+ if(Step>Plan.MaxStep)return;
+ S47Felt::Claim(M,S47Felt::VisitOwner,Step);
+ const double Hush=Step==3?S47Felt::HushSecondsWith(S47Felt::OneLadderOn(),S47Felt::BeatSeed(M,Night,0x56485348u)):0.;
+ if(Hush>0)
+ {
+  // the step before lets go of the gear, and the night goes still; then the step
+  if(M->Omen){FS47OmenSource Was;Was.Id=TEXT("script:hunt_felt");M->Omen->Post(Was,0.);}
+  S47Felt::Hush(M,Hush+.6);HuntHushDue=VisitAge+Hush;
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: the night goes still %.1f s before step 3"),Hush);
+  return;
+ }
+ HuntFeltTell(Step,From,Feet);
+}
+
+void FS47FarmSite::HuntFeltTell(int32 Step,const FVector& From,const FVector& Feet)
+{
+ const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
+ const S47Felt::FPlan Plan=S47Felt::FeltPlanWith(S47Felt::WeekShapeOn(),Night);
+ const bool bOff=S47Felt::OffAxisOn();
  // where the step is heard: between it and the player, nearer each step (40 % of the way, then 60 %, then the place's noise at it)
  const FVector StepAt=From+(Feet-From)*(Step==1?.4:Step==2?.6:0.);
  if(M->Omen)
@@ -1220,28 +1255,100 @@ void FS47FarmSite::StepHuntFelt(double Dt,double Interest,const FVector& From,co
  }
  if(M->Audio)
  {
-  if(Step<3)M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=Step==1?.2f:.32f,.Rate=.55f,.At=StepAt});
+  // (s47.felt.OffAxis: the steps on the land's dirt and gravel, not concrete; week 1 no alien noise at the third, a step instead; the
+  // visit's sounds stay where it really is: the player hides by them)
+  const int32 V=int32(S47Felt::BeatSeed(M,Night,uint32(Step))&0xff);
+  if(Step<3||(!Plan.bAlienSound&&!Plan.bNearBehind))M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),V),FS47Sound{.Gain=Step==1?.2f:Step==2?.32f:.4f,.Rate=.55f,.At=StepAt});
   else M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.32f,.At=From+FVector(0,1,0)});
+  if(Step==2&&Plan.bMovingStep2)
+  {
+   // week 3: it shifts: a second step off to one side of the first, a little later
+   const FVector Side=FVector(-(Feet-From).Z,0,(Feet-From).X).GetSafeNormal()*((V&1)?5.:-5.);
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),V+1),FS47Sound{.Gain=.28f,.Rate=.55f,.At=StepAt+Side,.When=1.1f});
+  }
  }
  if(Step>=2&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&!(M->Flow&&M->Flow->bCalmFlash))M->Night->Flashlight->FlickerOut(Step==2?.25:.45);
  if(Step>=2&&M->Stress)M->Stress->Startle(Step==2?.3:.45);
  S47Rumble::Pulse(M,Step==1?.15f:Step==2?.3f:.5f,Step==1?.3f:Step==2?.45f:.6f,Step==3?S47Rumble::Thump:S47Rumble::Low);
  if(Step==3)S47Felt::Shake(M,.18);
  if(Step==2)S47Felt::DangerThought(M,TEXT("Closer. Something is working its way toward me."),4.f);
- if(Step==3)S47Felt::DangerThought(M,TEXT("It knows I'm here. Lamp off, keep low, or go."),4.5f);
- UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: step %d (interest %.2f, kind %d, %.0f m off)"),Step,Interest,VisitWho,FVector::Dist(From,Feet));
+ if(Step==3&&Plan.bWords)
+ {
+  // s47.felt.QuietRules: what it knows, not what to do; the way to hide is said the first time in a save only
+  if(!S47Felt::QuietRulesOn())S47Felt::DangerThought(M,TEXT("It knows I'm here. Lamp off, keep low, or go."),4.5f);
+  else S47Felt::DangerThought(M,S47Felt::FirstTime(M,TEXT("hunt_rule"))?TEXT("It knows I'm here. Lamp off, keep low, or go."):TEXT("It knows I'm here."),4.5f);
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: step %d (kind %d, %.0f m off)"),Step,VisitWho,FVector::Dist(From,Feet));
 }
 
 void FS47FarmSite::WithdrawFelt(const FVector& From,const FVector& Feet)
 {
  if(!M||!HuntFeltOn())return;
- // the steps go off the other way, the night comes back (the sign taken away), a long low roll in the hands
- if(M->Omen){FS47OmenSource Src;Src.Id=TEXT("script:hunt_felt");M->Omen->Post(Src,0.);}
+ HuntHushDue=-1;
+ const bool bQuiet=S47Felt::QuietRulesOn();
+ const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
+ // the steps go off the other way; the night comes back (the sign taken away) or, quiet, stays a little wrong a while
+ if(M->Omen)
+ {
+  FS47OmenSource Src;Src.Id=TEXT("script:hunt_felt");
+  if(bQuiet){Src.At=From;Src.Severity=.15;Src.Reach=FS47Omen::ReachFor(.15);M->Omen->Post(Src,WithdrawLinger(S47Felt::BeatSeed(M,Night,0x57445257u)));}
+  else M->Omen->Post(Src,0.);
+ }
  const FVector Away=From+(From-Feet).GetSafeNormal()*12.;
- if(M->Audio){M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=.18f,.Rate=.5f,.At=Away});M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=.1f,.Rate=.48f,.At=Away+(From-Feet).GetSafeNormal()*6.,.When=.7f});}
+ const bool bOff=S47Felt::OffAxisOn();
+ if(M->Audio){M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),1),FS47Sound{.Gain=.18f,.Rate=.5f,.At=Away});M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),3),FS47Sound{.Gain=.1f,.Rate=.48f,.At=Away+(From-Feet).GetSafeNormal()*6.,.When=.7f});}
  S47Rumble::Pulse(M,.2f,.8f,S47Rumble::Low);
- S47Felt::DangerThought(M,TEXT("It's pulling back. Not tonight."),4.f);
+ if(!bQuiet)S47Felt::DangerThought(M,TEXT("It's pulling back. Not tonight."),4.f);
  UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: it withdraws (kind %d)"),VisitWho);
+}
+
+// ---------------------------------------------------------------- HORROR-LADDER-20261202 (s47.farm.Aftermath): see S47FarmSite.h
+namespace S47FarmSiteAfter
+{
+ TAutoConsoleVariable<int32> CvAftermath(TEXT("s47.farm.Aftermath"),1,TEXT("HORROR-LADDER-20261202 (horror critique 12): 1 a hunt survived at a visit leaves the place wrong for the rest of the night: the crickets do not come back there, the lamp stutters the next time it is switched on, and the truck's radio carries the place's noise for about twenty seconds on the drive away. 0: nothing after, as before."));
+ constexpr double HushReachFrom=250.,RadioSeconds=20.;
+}
+bool FS47FarmSite::AftermathOn(){return S47FarmSiteAfter::CvAftermath.GetValueOnGameThread()!=0;}
+bool FS47FarmSite::AftermathWith(bool bOn,bool bTaken,int32 ChaseNightWas,int32 NightNow){return bOn&&!bTaken&&ChaseNightWas>0&&ChaseNightWas==NightNow;}
+double FS47FarmSite::WithdrawLinger(uint32 Seed){return 20.+20.*double(HashCombine(Seed,0x4c494e47u)%1000u)/999.;}
+
+void FS47FarmSite::StepAftermath(double Dt)
+{
+ if(AfterNight<=0)return;
+ if(!M||!M->Freeform||!AftermathOn()||FS47FreeformSession::NightOf(M->Freeform->Clock())!=AfterNight){AfterNight=0;bAfterLamp=bAfterRadio=false;AfterLampLeft=-1;return;}
+ // the crickets: a hush round the place's middle, kept up while the player is anywhere near it (nothing on the gear: S47Felt::HushAt)
+ if((AfterPostIn-=Dt)<=0&&M->Player&&M->Web&&M->Web->Area()==AfterArea)
+ {
+  AfterPostIn=1.;
+  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+  if(FVector::Dist2D(FVector(Feet.X,Feet.Z,0),FVector(AfterAt.X,AfterAt.Z,0))<S47FarmSiteAfter::HushReachFrom)S47Felt::HushAt(M,AfterAt,1.6,TEXT("script:aftermath"));
+ }
+ // the lamp: the next time it is switched on, the contact goes for a moment and comes back
+ FS47Flashlight* L=M->Night?M->Night->Flashlight.Get():nullptr;
+ if(AfterLampLeft>=0&&(AfterLampLeft-=Dt)<0){AfterLampLeft=-1;if(L)L->Flicker(0,TEXT("aftermath"));}
+ if(bAfterLamp&&L)
+ {
+  if(L->bOn&&!bAfterLampWas&&!(M->Flow&&M->Flow->bCalmFlash))
+  {
+   bAfterLamp=false;L->Flicker(.6,TEXT("aftermath"));L->FlickerOut(.4);AfterLampLeft=1.4;
+   S47Rumble::Pulse(M,.2f,.1f,S47Rumble::Tick);
+   UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath: the lamp stutters as it comes on"));
+  }
+  bAfterLampWas=L->bOn;
+ }
+ // the drive away: the truck's radio picks up the place's noise, about twenty seconds, through its own speaker
+ const bool bDrive=M->World&&M->World->bDriving;
+ if(bAfterRadio&&bDrive&&!bAfterDroveWas&&M->Audio)
+ {
+  bAfterRadio=false;
+  for(int32 I=0;I<3;++I)
+  {
+   M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=I==0?.26f:.18f-.04f*float(I-1),.Rate=.85f-.05f*float(I),.When=float(I)*6.5f,.Dest=TEXT("radio"),.Lp=2200.f,.Dur=7.f});
+   M->Audio->Sfx(M->Audio->Or(TEXT("radio_crackle_long"),TEXT("click")),FS47Sound{.Gain=.2f,.Rate=.9f,.When=2.f+float(I)*6.5f,.Dest=TEXT("radio")});
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath: the truck's radio carries the place's noise on the drive away (%.0f s)"),S47FarmSiteAfter::RadioSeconds);
+ }
+ bAfterDroveWas=bDrive;
 }
 
 void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At,bool bThought)
@@ -1262,12 +1369,19 @@ void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,cons
   else if(Cue==ECue::Searching)S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
   else if(Cue==ECue::GaveUp||Cue==ECue::Passed)S47Rumble::Pulse(M,.15f,.6f,S47Rumble::Low);
  }
+ // HORROR-LADDER-20261202 (horror critique 12): the hunt let go of a player lying low and dark: where they hid is known here, for the
+ // Hive's ledger (its "Hid" field, and the next night's memory sign round it)
+ if((Cue==ECue::GaveUp||Cue==ECue::Passed)&&M->Player&&M->Stress&&M->Stress->Hidden()>=.5)
+ {
+  bHidKnown=true;HidAt=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+  // HID: S47Hive::NoteHid(M, X, Z)
+ }
  if(M->Audio)
  {
   // The start: the place's own radio noise from it, and the lamp's weak contact gives for a moment. The search: a step from where it
   // looks. Found again: the noise again, nearer. Gone: nothing, and the night comes back by itself.
   if(Cue==ECue::Began||Cue==ECue::Found)M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=Cue==ECue::Began?.55f:.4f,.At=At+FVector(0,1,0)});
-  if(Cue==ECue::Searching)M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=.25f,.Rate=.6f,.At=At});
+  if(Cue==ECue::Searching)M->Audio->Sfx(S47Felt::StepSoundForWith(S47Felt::OffAxisOn(),FString(),int32(VisitAge)),FS47Sound{.Gain=.25f,.Rate=.6f,.At=At}); // HORROR-LADDER-20261202: the ground it walks on
  }
  if(Cue==ECue::Began&&M->Night&&M->Night->Flashlight&&!(M->Flow&&M->Flow->bCalmFlash))M->Night->Flashlight->FlickerOut(.4);
  static const TCHAR* ByName[]={TEXT("sight"),TEXT("sound"),TEXT("light")};
@@ -1453,6 +1567,15 @@ void FS47FarmSite::EndVisit(bool bTaken)
  if(bPlanBegan&&PlanNow.Who>=0){PlanEnd=bTaken?2:bPlanHigh?3:Visit>=2?1:4;PlanNow=FPlan();} // SCEN-ARROYO-20261121: how the planned visit ended (4: before it showed)
  if(M&&M->Rhythm)M->Rhythm->Ended(bField?TEXT("field_visit"):TEXT("site_visit"));
  const bool bWas=Visit>=2;
+ // HORROR-LADDER-20261202: the one ladder let go; a hunt survived leaves the place wrong for the rest of the night (s47.farm.Aftermath)
+ S47Felt::Release(S47Felt::VisitOwner);HuntHushDue=-1;
+ if(M&&M->Freeform&&M->Player&&AftermathWith(AftermathOn(),bTaken,ChaseNight,FS47FreeformSession::NightOf(M->Freeform->Clock())))
+ {
+  AfterNight=FS47FreeformSession::NightOf(M->Freeform->Clock());AfterAt=Middle;AfterArea=AreaId;AfterPostIn=0;AfterLampLeft=-1;
+  const FS47Flashlight* AL=M->Night?M->Night->Flashlight.Get():nullptr;
+  bAfterLamp=true;bAfterLampWas=AL&&AL->bOn;bAfterRadio=true;bAfterDroveWas=M->World&&M->World->bDriving;
+  UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath at %s (night %d): no crickets there tonight, the lamp's next switching on, the drive away"),*Place,AfterNight);
+ }
  Visit=4;VisitDwell=0;VisitUntil=0;bVisitTaken=false;bPlanAtSpot=false; // SCEN-WATERTANK-20261121
  LetAttentionGo();
  EndLure();

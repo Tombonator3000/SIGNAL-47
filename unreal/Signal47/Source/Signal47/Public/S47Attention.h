@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47Rumble.h"
 class US47Main;
 
 // N1110 (N1110-1 and N1110-2, Tom 10 November: "søker man litt for mye et punkt på himmelen eller plager noen Aliens for mye får man
@@ -216,6 +217,12 @@ public:
  static FString FollowedLine(const FString& Place);
  static FString TieBackPlace(const TMap<FString,double>& By);
  int32 FeltSteps() const{return SiteStep;}
+ // HORROR-LADDER-20261202 (S47Rumble.h, S47Felt): a teaching line said once in a save (S47Felt::FirstTime): true the first time for
+ // Key, kept and saved under "feltSaid" (optional; an older save has said none).
+ bool FeltSayOnce(const FString& Key){if(Key.IsEmpty()||FeltSaid.Contains(Key))return false;FeltSaid.Add(Key);return true;}
+ // HORROR-LADDER-20261202: the place's ladder, pure. The step felt for SiteGain with the marks times AtScale (week 3 on: 0.8).
+ static int32 FeltStepScaled(double SiteGain,double AtScale);
+ bool FeltHushing() const{return HushStepIn>=0;}
 private:
  enum class EVisit : uint8 { None, Coming, Taking };
  US47Main* M=nullptr;
@@ -299,8 +306,12 @@ private:
  FString SitePlace;double SiteGain=0,SiteTellWait=0,SiteAsk=0;int32 SiteStep=0,SiteNight=0,TiedNight=0;
  TMap<FString,double> EarnedBy;
  bool bOnSiteDeed=false; // set while Gains adds the player's own deeds out there
- void StepFelt(double Dt,int32 Night);
+ void StepFelt(double Dt,int32 Night,double Hour);
  void FeltTell(int32 Step);
+ // HORROR-LADDER-20261202 (s47.felt.*): tonight's shape (S47Felt::FPlan), the hush before the last step (seconds left; -1 none),
+ // the teaching lines said in this save
+ S47Felt::FPlan SitePlan;double HushStepIn=-1;
+ TSet<FString> FeltSaid;
  void TieBack(const TCHAR* What);
  FString TieLine;double TieIn=-1; // said a few seconds after the cost's own first beat
 };

@@ -45,9 +45,17 @@ namespace S47StressLocal
 	TAutoConsoleVariable<int32> CvFelt(TEXT("s47.sneak.Felt"), 1,
 		TEXT("FELT-0212 (Tom 2 Dec; audit 15): 1 low and dark enough to be hard to see, the player feels it: the edge of the view deepens a little, the breath is muffled (quieter, heard less far), and with something searching near a heartbeat comes, felt on the pad, and once in a while the thought to stay down. 0: as before (nothing shows being low)."));
 	constexpr double HideEase = 0.6, HeartNear = 0.2, HideSayEvery = 180;
+	TAutoConsoleVariable<int32> CvRealHeart(TEXT("s47.sneak.RealHeart"), 1,
+		TEXT("HORROR-LADDER-20261202 (horror critique 6): 1 the hidden player's heartbeat comes only with a real threat near (the walkie's presence, or what is really out there: not the felt ladders' own signs). 0: any sign near, as before."));
 }
 
 bool FS47Stress::FeltOn() { return S47StressLocal::CvFelt.GetValueOnGameThread() != 0; }
+bool FS47Stress::RealHeartOn() { return S47StressLocal::CvRealHeart.GetValueOnGameThread() != 0; }
+double FS47Stress::HeartNear(bool bReal, double Presence, double Danger, double DangerReal)
+{
+	auto Ok = [](double V) { return FMath::IsFinite(V) ? V : 0.0; };
+	return FMath::Max(Ok(Presence), bReal ? Ok(DangerReal) : Ok(Danger));
+}
 
 double FS47Stress::HiddenFeel(double Lowness, bool bLit)
 {
@@ -264,7 +272,9 @@ void FS47Stress::StepHidden(double Dt)
 	// eased in and out over a little more than half a second, so crouching is felt as settling, not a switch
 	const double To = Inputs.bAway || Inputs.bTaken ? 0.0 : HiddenFeel(Inputs.Lowness, Inputs.bLit);
 	HideK = FMath::Clamp(HideK + FMath::Clamp(To - HideK, -Dt / S47StressLocal::HideEase, Dt / S47StressLocal::HideEase), 0.0, 1.0);
-	const double Near = FMath::Max(Inputs.Presence, Inputs.Danger);
+	// HORROR-LADDER-20261202 (s47.sneak.RealHeart): only what is really out there
+	const bool bReal = RealHeartOn();
+	const double Near = HeartNear(bReal, Inputs.Presence, Inputs.Danger, bReal && M->IsFreeform() && M->Omen.IsValid() ? M->Omen->LevelReal() : 0.0);
 	const double Gap = M->IsFreeform() ? HeartGap(HideK, Near, S) : 0.0;
 	if (Gap <= 0) { HeartIn = 0; return; }
 	HeartIn -= Dt; // (0 when it was not beating: the first beat comes at once)
@@ -278,7 +288,8 @@ void FS47Stress::StepHidden(double Dt)
 	if (HideSaidAgo >= S47StressLocal::HideSayEvery && Near >= 0.35)
 	{
 		HideSaidAgo = 0;
-		S47Felt::DangerThought(M, TEXT("Stay down. Don't breathe. It's close."), 3.5f);
+		// HORROR-LADDER-20261202 (s47.felt.QuietRules): the way to hide is taught the first time in a save; after it the beat says it
+		if (S47Felt::FirstTime(M, TEXT("hide_rule"))) S47Felt::DangerThought(M, TEXT("Stay down. Don't breathe. It's close."), 3.5f);
 	}
 	if (bLog) UE_LOG(LogS47Stress, Display, TEXT("S47: stress: heartbeat %d, hidden %.2f, near %.2f, gap %.2f s"), HeartCount, HideK, Near, Gap);
 }

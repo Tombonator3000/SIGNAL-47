@@ -113,6 +113,17 @@ public:
  static int32 HuntStep(double Interest);
  static double ApproachInterest(double Metres);
  int32 HuntFeltSteps() const{return HuntFelt;}
+ // HORROR-LADDER-20261202 (horror critique 12; s47.farm.Aftermath 1): a hunt survived leaves the place wrong for the rest of the night:
+ // the crickets do not come back there (a hush on FS47Omen round the place's middle, nothing on the gear), the lamp stutters the next
+ // time it is switched on, and on the drive away the truck's radio carries the place's noise for about twenty seconds. Not saved (a
+ // Continue finds the night as it was). 0: nothing after, as before. The visit's own ladder (s47.felt.*, S47Rumble.h S47Felt) owns the
+ // one ladder while a visit is on here.
+ static bool AftermathOn();
+ // pure: whether a visit that ended this way leaves the aftermath (a hunt began tonight and it did not take the player)
+ static bool AftermathWith(bool bOn,bool bTaken,int32 ChaseNightWas,int32 NightNow);
+ bool AftermathArmed() const{return AfterNight>0;}
+ // pure: how long the night stays wrong after something withdraws (s47.felt.QuietRules: 20 to 40 s by Seed)
+ static double WithdrawLinger(uint32 Seed);
  // D48-20261110: the body out now as the camera can see it (its skinned mesh, only while it is drawn), and the marks standing, drawn.
  UPrimitiveComponent* VisitPhotoBody() const;
  TArray<UPrimitiveComponent*> PhotoMarks() const;
@@ -393,6 +404,14 @@ private:
  int32 HuntFelt=0;double HuntFeltWait=0;bool bTakeFeltWas=false;
  void StepHuntFelt(double Dt,double Interest,const FVector& From,const FVector& Feet);
  void WithdrawFelt(const FVector& From,const FVector& Feet);
+ // HORROR-LADDER-20261202: the felt step itself; the hush before the last (VisitAge it is due at, -1 none); the aftermath (the night it
+ // holds, where, the lamp's next switching on, the drive away), and where the player hid when the hunt let go
+ void HuntFeltTell(int32 Step,const FVector& From,const FVector& Feet);
+ double HuntHushDue=-1;
+ int32 AfterNight=0;FVector AfterAt=FVector::ZeroVector;FString AfterArea;double AfterPostIn=0,AfterLampLeft=-1;
+ bool bAfterLamp=false,bAfterLampWas=false,bAfterRadio=false,bAfterDroveWas=false,bHidKnown=false;
+ FVector HidAt=FVector::ZeroVector;
+ void StepAftermath(double Dt);
  FVector AttentionFeet=FVector::ZeroVector;
  bool bAttentionFeet=false,bWasDriving=false,bWasRunning=false,bTestHoldHunt=false,bTestNoticed=false,bSawTurn=false,bSawSetTurn=false;
  bool bHabitLampWas=false,bHabitLampUp=false; // EVIDENCE-DOSSIER slice 3: the lamp as it was, and raised this frame (LampRaised, every frame)

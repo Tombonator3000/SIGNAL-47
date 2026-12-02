@@ -106,6 +106,11 @@ public:
 	static double BreathMuffle(double HideK);
 	static double HeartGap(double HideK, double Near, double Strain);
 	static bool FeltOn(); // s47.sneak.Felt
+	/** HORROR-LADDER-20261202 (s47.sneak.RealHeart 1, horror critique 6): no heartbeat without a real threat. The heartbeat's nearness
+	 *  is the walkie's presence and FS47Omen's level of what is really out there (LevelReal: not the felt ladders' own "script:"
+	 *  signs); 0: the whole level, as before. Pure. */
+	static bool RealHeartOn();
+	static double HeartNear(bool bReal, double Presence, double Danger, double DangerReal);
 
 	static bool SelfTest(TArray<FString>& Lines);
 

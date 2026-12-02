@@ -91,6 +91,13 @@ double FS47Omen::LevelAt(const FVector& Eye, const TArray<FS47OmenSource>& In)
 	return FMath::Clamp(Level, 0.0, 1.0);
 }
 
+double FS47Omen::LevelRealAt(const FVector& Eye, const TArray<FS47OmenSource>& In)
+{
+	TArray<FS47OmenSource> Real;
+	for (const FS47OmenSource& Src : In) if (!IsScript(Src.Id)) Real.Add(Src);
+	return LevelAt(Eye, Real);
+}
+
 double FS47Omen::SenseFrom(const FVector& Where, const TArray<FS47OmenSource>& In, double Widen, FVector* OutFrom, bool* bOutComing)
 {
 	double Best = 0;
@@ -239,7 +246,7 @@ void FS47Omen::DevPresence(const FVector& Where, double Severity, double Seconds
 
 void FS47Omen::Reset()
 {
-	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
+	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; LevelRealNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
 	for (double& Lv : LevelBy) Lv = 0;
 	Drawn = FS47OmenOrdinary(); DrawnSlot = -1; DevKind = ES47Ordinary::None; DevKindLeft = 0;
 	FeltWhat.Reset(); SinceFelt = 1e9; bFeltReal = bFeltWay = false; bModalWas = false; FeltWatch.Reset();
@@ -496,6 +503,7 @@ void FS47Omen::Step(double Dt)
 	const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
 	const double Was = LevelNow;
 	LevelNow = LevelAt(Eye, Now);
+	LevelRealNow = LevelRealAt(Eye, Now); // HORROR-LADDER-20261202
 	for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
 	{
 		TArray<FS47OmenSource> Kept;

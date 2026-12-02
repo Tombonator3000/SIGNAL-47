@@ -62,6 +62,11 @@ public:
 	const TArray<FS47OmenSource>& Sources() const { return Now; }
 	/** At the player's eyes, 0 to 1: the strongest of severity by distance. A source only coming counts for less. */
 	double Level() const { return LevelNow; }
+	/** HORROR-LADDER-20261202 (s47.sneak.RealHeart, horror critique 6): the same with only what is really out there: the signs other
+	 *  systems post as their own felt cues ("script:", IsScript: the attention ladder, the visit's interest, a hush) left out. */
+	double LevelReal() const { return LevelRealNow; }
+	static bool IsScript(const FString& Id) { return Id.StartsWith(TEXT("script:")); }
+	static double LevelRealAt(const FVector& Eye, const TArray<FS47OmenSource>& In);
 	/** The same for one reader: the sources that reader misses tonight are left out. */
 	double LevelFor(ES47OmenChannel Channel) const;
 	/** What a creature or the night at this place feels, 0 to 1, out to Widen times each source's reach (and never less than
@@ -133,7 +138,7 @@ private:
 	US47Main* M = nullptr;
 	TArray<FS47OmenSource> Now;
 	TSet<FString> Sensed;
-	double ReadIn = 0, LevelNow = 0, OnsetAge = 1e9;
+	double ReadIn = 0, LevelNow = 0, LevelRealNow = 0, OnsetAge = 1e9;
 	double LevelBy[int32(ES47OmenChannel::Count)] = {};
 	int32 OnsetCount = 0;
 	FVector OnsetAt = FVector::ZeroVector;
