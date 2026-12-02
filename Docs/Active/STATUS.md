@@ -22,6 +22,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 
 ## Flettet 2. desember etter d236, ikke pakket
 
+- FELT-0212 skrekk batch 5 (`0da5f9ea9`, full gate PASS 21:52): Dread30-styring over 30 netter (stillhet uke 2, aldri før natt 5/22:00, aldri 25/27, aldri natta etter bortføring), feil samtale og walkie-ekko, nattoperatør (logon, opptak, vindusskikkelse), lysene dør, falsk lettelse, stille hull i tid, båndhullet, den tomme stolen, notatet fram i tid, skålene ser på deg (SKEWED til nullstilt for hånd), bilpuls, lyd rom og stillhet (hush innendørs, vakuum, bak-skygge, romklang, førerhus, hjerteslagkropp, rumlebunn). Alt bak cvarer. Ikke spilt av Tom.
 - FELT-0212 feltarbeidet og skrekk-kritikken (`40adc4100`, full gate PASS 21:17): ukesak uke 4 (S-08 mot 026), levende søker i kameraet, feltverktøy som svarer på egne spørsmål (magnetometer, bånd, avstøpning), merkbar fare (rumle, oppmerksomhet, jaktsteg, ankomst), INVASION-sniking og lysbryter, feltutfall som endrer verden, CROSSTALK-peilinger, Hive husker steder og gjemmesteder, én skrekkstige med ukeform, stille regler, etterspill. Alt bak cvarer (1 = nytt). Ikke spilt av Tom.
 
 ## Installert 2. desember kl. 16:44 (d236), versjon 0.9.236
