@@ -43,6 +43,8 @@ namespace S47Nature
 	UTexture* CreosoteMap();
 	/** Changes when BushTint does (S47Flora makes its cells again). */
 	uint32 BushStamp();
+	/** Round 12: the cholla's tint (ChollaTint in s47.nature.Set), white while off; in BushStamp too. */
+	FVector ChollaTint();
 	/** Changes whenever anything GroundGain reads changes, so the tint is written again. */
 	uint32 GroundStamp();
 	void Report(const AS47Web* W, TArray<FString>& Lines);

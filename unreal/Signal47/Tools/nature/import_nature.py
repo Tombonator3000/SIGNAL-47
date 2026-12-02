@@ -54,6 +54,16 @@ PARAMS = {
     # junipers as dark speckle past the meshes' reach (NJun*), the dusk's fill kept off the far land (NFillFar)
     'NBandWarp': 1., 'NCapK': .6, 'NCapTint': (1.22, 1.1, .92), 'NTalusK': .85, 'NTalusTint': (.9, .8, .68), 'NTalusTop': 45.,
     'NJunK': .55, 'NJunCell': 11., 'NJunR': 2.2, 'NJunColor': (.034, .038, .028), 'NFillFar': .12, 'NFillLit': (1.35, 1.0, .72),
+    # round 12: junipers denser on north-facing slopes (NJunNorth) and in the hollows (NJunDrain), less thinned on the high ground (NJunHigh),
+    # kept through more of the haze (NJunHaze), a floor on a small dot's darkness (NJunMin); the sunlit side by day (NSunLift, S47Nature sets
+    # it by the sun); coarse blocks in the talus at middle distance (NTalusBlk). All as round 11 at these defaults.
+    'NJunNorth': 0., 'NJunDrain': 0., 'NJunHigh': .7, 'NJunHaze': 1.3, 'NJunMin': 0., 'NJunSlope': 46., 'NSunLift': (1., 1., 1.), 'NTalusBlk': 0., 'NDebug': 0.,
+    # (round 12, after the masks were looked at: the near hills seen from the highway are 4-5 km out, haze about .5 there. A dot's size in
+    # pixels (NJunPx), its edge (NJunEdge, in pixels), the cell in pixels (NJunPxC), how much the rims keep them off (NJunRim), and how far
+    # the haze gates the talus and the sun's lift (NNearGate))
+    'NJunPx': .75, 'NJunEdge': 1., 'NJunPxC': 3.2, 'NJunRim': 1., 'NNearGate': 1.,
+    # (round 14: the groups' edges in the group noise (NJunGrpLo, NJunGrpHi) and a second, larger group noise mixed in (NJunGrpBig))
+    'NJunGrpLo': .45, 'NJunGrpHi': .75, 'NJunGrpBig': 0.,
 }
 
 RANGE_EDITS = [
@@ -102,8 +112,12 @@ float nearK = 1.0 - saturate(Haze * 1.6);
 float pxm = length(Camera - World) * 0.01 * 0.00125;   // (metres a pixel covers at 1600 across and 90 degrees)
 float tx = 1.0 / 2048.0;
 float hc = Hmap.SampleLevel(HmapSampler, UV, 0).r;
-float gx = Hmap.SampleLevel(HmapSampler, UV + float2(tx * 1.5, 0.0), 0).r - Hmap.SampleLevel(HmapSampler, UV - float2(tx * 1.5, 0.0), 0).r;
-float gy = Hmap.SampleLevel(HmapSampler, UV + float2(0.0, tx * 1.5), 0).r - Hmap.SampleLevel(HmapSampler, UV - float2(0.0, tx * 1.5), 0).r;
+float hxp = Hmap.SampleLevel(HmapSampler, UV + float2(tx * 1.5, 0.0), 0).r, hxm = Hmap.SampleLevel(HmapSampler, UV - float2(tx * 1.5, 0.0), 0).r;
+float hyp = Hmap.SampleLevel(HmapSampler, UV + float2(0.0, tx * 1.5), 0).r, hym = Hmap.SampleLevel(HmapSampler, UV - float2(0.0, tx * 1.5), 0).r;
+float gx = hxp - hxm;
+float gy = hyp - hym;
+// (round 12: how far this point lies under the mean of the ground 18 m round it, metres: a hollow, a drainage, is positive)
+float hollow = ((hxp + hxm + hyp + hym) * 0.25 - hc) * %(span)f;
 float2 fall = float2(gx, gy) / max(length(float2(gx, gy)), 1e-7);
 float riseA = (Hmap.SampleLevel(HmapSampler, UV + fall * (40.0 / %(map)f), 0).r - hc) * %(span)f / 40.0;
 float riseB = (Hmap.SampleLevel(HmapSampler, UV + fall * (120.0 / %(map)f), 0).r - hc) * %(span)f / 120.0;
@@ -148,22 +162,34 @@ float lumc;
 float2 qb = frac(floor(xy / 2.5) * float2(0.1031, 0.1030));
 qb += dot(qb, qb.yx + 33.33);
 float blk = lerp(1.0, 0.82 + 0.36 * frac((qb.x + qb.y) * qb.x), 1.0 - smoothstep(0.6, 2.0, pxm));
+// (round 12: and coarser at middle distance, blocks and slides of some metres, so the apron reads as debris and not as a grey wash)
+float2 qc = frac(floor(xy / 7.0 + float2(0.0, h * 0.11)) * float2(0.1031, 0.1030));
+qc += dot(qc, qc.yx + 33.33);
+blk *= lerp(1.0, 0.7 + 0.6 * frac((qc.x + qc.y) * qc.x), TalusBlk * smoothstep(0.4, 1.2, pxm) * (1.0 - smoothstep(5.0, 10.0, pxm)));
 lumc = dot(c, float3(0.3, 0.59, 0.11));
 // (the debris never brighter than the slope it lies on: TalusTint under 1 (its luminance about .82 of the slope's), warm grey; at dusk it
 // must not be the palest land)
 float3 deb = lumc * TalusTint * blk;
 deb *= min(1.0, lumc * 0.95 / max(dot(deb, float3(0.3, 0.59, 0.11)), 1e-4));
-c = lerp(c, deb, talus * (1.0 - saturate(Haze * 1.2)));
+c = lerp(c, deb, talus * (1.0 - saturate(Haze * 1.2 * NearGate)));
 // junipers past the meshes' reach: a dark speckle, one in a cell at most, at least a pixel and a half across, fainter for that; a tone
 // in their place where a cell is under a few pixels
 // (round 10: in groups, on the lower and mid slopes, few on the high ground and none on the rims)
 float grp = 0.5 + 0.3 * sin(xy.x * 0.019 + 2.2 * sin(xy.y * 0.013)) + 0.2 * sin(xy.y * 0.047 - xy.x * 0.031);
-float dens = JunK * 1.6 * smoothstep(4.0, 12.0, deg) * (1.0 - smoothstep(36.0, 46.0, deg)) * (1.0 - talus * 0.6) * (1.0 - rim) * smoothstep(0.45, 0.75, grp) * (1.0 - 0.7 * smoothstep(60.0, 160.0, h));
+// (round 14: stands of some hundred metres and bare ground between, so the groups read at 1-3 km)
+float grpB = 0.5 + 0.3 * sin(xy.x * 0.0071 + 1.9 * sin(xy.y * 0.0053 + 0.7)) + 0.2 * sin(xy.y * 0.0113 + xy.x * 0.0047 + 2.0);
+grp = lerp(grp, grp * 0.5 + grpB * 0.7 - 0.1, JunGrpBig);
+// (round 12: more on the slopes that face north, out of the sun, and in the hollows and drainages, as the real ones stand: fall is up the
+// slope in the map's u and v, v to the south, so a slope that faces north rises to the south)
+float northF = saturate(0.5 + 0.6 * fall.y);
+float drainF = smoothstep(0.15, 1.5, hollow);
+float dens = JunK * 1.6 * smoothstep(4.0, 12.0, deg) * (1.0 - smoothstep(JunSlope - 10.0, JunSlope, deg)) * (1.0 - talus * 0.6) * (1.0 - JunRim * rim) * smoothstep(JunGrpLo, JunGrpHi, grp + 0.3 * JunDrain * drainF) * (1.0 - JunHigh * smoothstep(60.0, 160.0, h));
+dens *= max(0.0, 1.0 + JunNorth * (2.0 * northF - 1.0)) * (1.0 + JunDrain * drainF);
 // (round 9: farther, a dot stands for a clump: the cell doubles with distance, two sizes cross-faded so nothing pops)
-float lv = log2(max(1.0, pxm * 3.2 / JunCell));
+float lv = log2(max(1.0, pxm * JunPxC / JunCell));
 float l0 = floor(lv);
 float dotSum = 0.0;
-float jFade = (1.0 - saturate(Haze * 1.3)) * smoothstep(0.25, 0.7, pxm);
+float jFade = (1.0 - saturate(Haze * JunHaze)) * smoothstep(0.25, 0.7, pxm);
 // (round 10, cost: the two cells only where a dot can show: on what is near or under the haze's full, and with junipers wanted)
 [branch] if (dens > 0.001 && jFade > 0.001)
 for (int li = 0; li < 2; li++)
@@ -175,15 +201,16 @@ for (int li = 0; li < 2; li++)
     qj += dot(qj, qj.yx + 33.33);
     float j1 = frac((qj.x + qj.y) * qj.x), j2 = frac((qj.x + qj.x) * qj.y), j3 = frac((qj.y + qj.y) * qj.x), j4 = frac((qj.x + qj.y) * qj.y * 1.37);
     float rj = JunR * (0.4 + 1.2 * j3 * j3) * sqrt(sz) * 1.2;
-    float re = max(rj, 0.75 * pxm);
+    float re = max(rj, JunPx * pxm);
     float dj = length(xy - (cellJ + 0.3 + 0.4 * float2(j1, j2)) * cellS);
-    float d1 = (j4 < dens ? 1.0 : 0.0) * saturate((re - dj) / max(pxm, 0.05) + 0.5) * min(1.0, (rj * rj) / (re * re) * 1.6);
+    float d1 = (j4 < dens ? 1.0 : 0.0) * saturate((re - dj) / max(pxm * JunEdge, 0.05) + 0.5) * min(1.0, max(JunMin, (rj * rj) / (re * re) * 1.6));
     dotSum += d1 * (li == 0 ? 1.0 - frac(lv) : frac(lv));
 }
 float dot1 = saturate(dotSum);
 float speck = smoothstep(0.25, 0.7, pxm);
 float toneJ = dens * 0.06 * smoothstep(8.0, 20.0, pxm);
-c = lerp(c, JunColor, saturate(dot1 * speck * 0.9 + toneJ) * (1.0 - saturate(Haze * 1.3)));
+float wJ = saturate(dot1 * speck * 0.9 + toneJ) * (1.0 - saturate(Haze * JunHaze));
+c = lerp(c, JunColor, wJ);
 float lit = 1.0;
 float3 L = SunL;
 if (ShadowK > 0.001 && L.z > 0.004)
@@ -208,13 +235,20 @@ if (ShadowK > 0.001 && L.z > 0.004)
 float ndl = saturate(dot(normalize(N), normalize(SunW)));
 float keep = 1.0 / (1.0 + SunSky * ndl);
 c *= lerp(1.0, keep, (1.0 - lit) * ShadowK);
+// (round 12: the face the sun is on, lifted and warmed by day (NSunLift, 1 at dusk and night): more spread between sun and shade, near only)
+c *= lerp(float3(1.0, 1.0, 1.0), SunLift, smoothstep(0.1, 0.55, ndl) * lit * (1.0 - saturate(Haze * 1.5 * NearGate)));
 // what lies in shade, cast or turned away, takes the warm light thrown back by the sunlit land round it, not only the blue sky's
 float shade = 1.0 - smoothstep(0.0, 0.35, ndl * lit);
 c *= lerp(float3(1.0, 1.0, 1.0), Warm, shade * WarmK * (1.0 - saturate(Haze * 1.5)));
 // aerial perspective: what is far loses its own colour toward grey before the air's light goes over it
 float lum = dot(c, float3(0.2126, 0.7152, 0.0722));
 c = lerp(c, float3(lum, lum, lum), saturate(Haze * Desat));
-return c * (1.0 - saturate(Haze * Absorb));
+float3 outC = c * (1.0 - saturate(Haze * Absorb));
+// (a look at the masks, for tuning only: 1 haze, juniper density, rim; 2 talus, height over the plain / 200 m, the dots' fade; 3 the dots)
+if (DbgK > 0.5) outC = DbgK < 1.5 ? float3(saturate(Haze), saturate(dens), rim) : (DbgK < 2.5 ? float3(talus, saturate(h / 200.0), jFade) : float3(dot1, speck, saturate(pxm * 0.1)));
+// (4-7: one value in grey, half scale, to read against 7's flat .5: the dots' weight, the haze, the dots, nothing)
+if (DbgK > 3.5) outC = 0.5 * (DbgK < 4.5 ? wJ : (DbgK < 5.5 ? saturate(Haze) : (DbgK < 6.5 ? dot1 : 1.0))).xxx;
+return outC;
 """
 
 state = {}
@@ -302,7 +336,11 @@ def finish(mat):
                           BandM=pin(mat, 'NBandM', 0, 2180), BandK=pin(mat, 'NBandK', 0, 2260), BandDark=pin(mat, 'NBandDark', 0, 2340), BandLight=pin(mat, 'NBandLight', 0, 2420),
                           Camera=cam, World=wp, BandWarp=pin(mat, 'NBandWarp', 0, 2500), CapK=pin(mat, 'NCapK', 0, 2580), CapTint=pin(mat, 'NCapTint', 0, 2660),
                           TalusK=pin(mat, 'NTalusK', 0, 2740), TalusTint=pin(mat, 'NTalusTint', 0, 2820), TalusTop=pin(mat, 'NTalusTop', 0, 2900),
-                          JunK=pin(mat, 'NJunK', 0, 2980), JunCell=pin(mat, 'NJunCell', 0, 3060), JunR=pin(mat, 'NJunR', 0, 3140), JunColor=pin(mat, 'NJunColor', 0, 3220)), F3, 400, 700)
+                          JunK=pin(mat, 'NJunK', 0, 2980), JunCell=pin(mat, 'NJunCell', 0, 3060), JunR=pin(mat, 'NJunR', 0, 3140), JunColor=pin(mat, 'NJunColor', 0, 3220),
+                          JunNorth=pin(mat, 'NJunNorth', 0, 3300), JunDrain=pin(mat, 'NJunDrain', 0, 3380), JunHigh=pin(mat, 'NJunHigh', 0, 3460), JunHaze=pin(mat, 'NJunHaze', 0, 3540),
+                          JunMin=pin(mat, 'NJunMin', 0, 3620), JunSlope=pin(mat, 'NJunSlope', 0, 3700), SunLift=pin(mat, 'NSunLift', 0, 3780), TalusBlk=pin(mat, 'NTalusBlk', 0, 3860), DbgK=pin(mat, 'NDebug', 0, 3940),
+                          JunPx=pin(mat, 'NJunPx', 0, 4020), JunEdge=pin(mat, 'NJunEdge', 0, 4100), JunPxC=pin(mat, 'NJunPxC', 0, 4180), JunRim=pin(mat, 'NJunRim', 0, 4260), NearGate=pin(mat, 'NNearGate', 0, 4340),
+                          JunGrpLo=pin(mat, 'NJunGrpLo', 0, 4420), JunGrpHi=pin(mat, 'NJunGrpHi', 0, 4500), JunGrpBig=pin(mat, 'NJunGrpBig', 0, 4580)), F3, 400, 700)
     RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
     # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
     # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)

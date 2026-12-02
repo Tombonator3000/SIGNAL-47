@@ -36,12 +36,18 @@ namespace S47NatureLocal
 	const TCHAR* const MeshPath = TEXT("/Game/Nature/SM_S47_NatureRange.SM_S47_NatureRange");
 	const TCHAR* const CreosotePath = TEXT("/Game/Nature/T_Nature_CreosoteDusty.T_Nature_CreosoteDusty");
 	// The built-in values: rounds 1-8 of NATURE-20261201 (round 8: the creosote's dusty atlas takes a near neutral BushTint, the dusk's fill and plain lifted), tuned against the frames (TARGETS.md). Anything in s47.nature.Set goes over these.
-	const TCHAR* const Defaults = TEXT("NColSat=.5;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
-		TEXT("NCavity=.9;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=2;NShadeWarm=.95,.78,.65;NShadeWarmK=.5;")
+	// Round 12-16 (NATURE3-20261202): less saturated soil (NColSat .5 -> .38), lighter shade sides (NShadeWarmK .5 -> .3), dark juniper speckle in groups (NJun*), by day a brighter range
+	// soil (DayNSoilTint), a lifted sunlit side (DaySunLift) and a wider, darker, blockier talus (DayTalus*, NTalusBlk); a brighter, warmer dusk
+	// (FillFogK 30 with NFillLit less orange, PlainDusk -1.4 in a warm brown), the dusk's fill kept further off far land (NFillFar .08, the mesas .15).
+	const TCHAR* const Defaults = TEXT("NColSat=.38;NColContrast=.8;NFootNoise=.3;NPatch=.2;NRedAmt=.7;NRedTint=1.12,.86,.74;NAlluvAmt=.8;NAlluvTint=1.04,.97,.88;")
+		TEXT("NCavity=.9;NApronK=.82;NShadowK=1;NSunSky=7;NPenumbra=.02;NBias=3;NHazeAbsorb=1;NFlat=.05;NBedsK=2;NShadeWarm=.95,.78,.65;NShadeWarmK=.3;")
 		TEXT("NHazeDesat=.7;NHazeNear=1.15,1.0,.85;NHazeFar=.85,.95,1.3;NFillShade=.3,.24,.34;NBandK=.95;NBandM=22;M:NBandK=0;M:NHazeDesat=.35;M:NHazeAbsorb=.8;")
-		TEXT("R:NSoilTint=1.75,1.25,1.0;R:NRockTint=1.45,1.42,1.4;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
-		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-.8;PlainDuskTint=1.3,.95,.62;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.7,1.25,1.6;")
-		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;HazeNight=.1;FillK=0;FillFogK=40");
+		TEXT("R:NSoilTint=1.75,1.25,1.0;R:DayNSoilTint=3.3,2.35,1.9;R:NRockTint=1.45,1.42,1.4;M:NRockTint=.92,.76,.7;M:NSoilTint=1.2,1.0,.85;")
+		TEXT("PlainGain=1,1,1;PlainCrust=1,1,1;PlainDusk=-1.4;PlainDuskTint=1.3,1.0,.6;SaroOchre=.16;YardGain=.62,.58,.6;BushTint=1.7,1.25,1.6;")
+		TEXT("HazeMost=.8;HazeGain=15;HazeTint=1.05,1.0,1.15;HazeDusk=-.65;HazeNight=.1;FillK=0;FillFogK=30;M:FillFogK=45;NFillLit=1.1,.95,.85;NFillFar=.08;M:NFillFar=.15;")
+		TEXT("NTalusK=.85;NTalusTop=45;NTalusTint=.9,.8,.68;DayTalusK=1;DayTalusTop=80;DayTalusTint=.8,.7,.6;NTalusBlk=1;DaySunLift=1.25,1.18,1.1;NNearGate=.5;")
+		TEXT("NJunColor=.005,.006,.004;NJunK=2.6;NJunCell=5;NJunR=.7;NJunDrain=1.5;NJunGrpBig=1;NJunGrpLo=.58;NJunGrpHi=.66;NJunHaze=.4;NJunPx=.5;NJunEdge=.6;")
+		TEXT("NJunPxC=3;NJunRim=.8;NJunHigh=.2;NJunNorth=.5;NJunMin=.8;ChollaTint=.42,.47,.68");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
@@ -51,8 +57,9 @@ namespace S47NatureLocal
 		uint32 Stamp = 0;            // bumped whenever the values change (GroundStamp)
 		TMap<FName, FValue> Values;
 		TArray<TPair<FName, FValue>> Toned[2];   // what Tone writes on the range's (0) and the mesas' (1) MID, the target's own over the shared
+		TArray<TOptional<FValue>> DayToned[2];   // round 12: per Toned entry, its Day<Name> (what the sun's full gives), if one is set
 		TSet<FName> Owned[2];                    // all Tone writes there, so Copy leaves those alone
-		FLinearColor PlainGain = FLinearColor::White, PlainCrust = FLinearColor::White, YardGain = FLinearColor::White, BushTint = FLinearColor::White, PlainDuskTint = FLinearColor::White;
+		FLinearColor PlainGain = FLinearColor::White, PlainCrust = FLinearColor::White, YardGain = FLinearColor::White, BushTint = FLinearColor::White, PlainDuskTint = FLinearColor::White, ChollaTint = FLinearColor::White;
 		float PlainDusk = 0, SaroOchre = 1;
 	};
 	struct FState
@@ -164,11 +171,22 @@ namespace S47NatureLocal
 			for (const auto& Pair : Mine)
 			{
 				const FString Key = Pair.Key.ToString();
-				if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeNight")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE"))) continue;
+				if (Key.StartsWith(TEXT("Plain")) || Key.StartsWith(TEXT("Yard")) || Key.StartsWith(TEXT("Bush")) || Key.StartsWith(TEXT("SaroOchre")) || Key.StartsWith(TEXT("HazeGain")) || Key.StartsWith(TEXT("HazeDusk")) || Key.StartsWith(TEXT("HazeNight")) || Key.StartsWith(TEXT("HazeTint")) || Key.StartsWith(TEXT("FillK")) || Key.StartsWith(TEXT("FillFogK")) || Key.StartsWith(TEXT("FillDayE")) || Key.StartsWith(TEXT("FillNightE")) || Key.StartsWith(TEXT("Day")) || Key.StartsWith(TEXT("Cholla"))) continue;
+				// (round 12: these by the sun's light, in Tone, not as they stand)
+				if (Key == TEXT("NTalusK") || Key == TEXT("NTalusTop") || Key == TEXT("NTalusTint")) { P.Owned[T].Add(Pair.Key); continue; }
 				P.Toned[T].Emplace(Pair.Key, Pair.Value);
 				P.Owned[T].Add(Pair.Key);
 			}
-			for (const TCHAR* Own : { TEXT("NSunL"), TEXT("NSunW"), TEXT("NHazeLight"), TEXT("NFill") }) P.Owned[T].Add(FName(Own));
+			// (round 12: Day<Name>, the target's own over the shared, lerped to by the sun's light in Tone: e.g. DayNSoilTint)
+			P.DayToned[T].Reset();
+			for (const TPair<FName, FValue>& Pair : P.Toned[T])
+			{
+				const FString DayName = TEXT("Day") + Pair.Key.ToString();
+				const FValue* D = P.Values.Find(FName(*(DayName + Suffix)));
+				if (!D) D = P.Values.Find(FName(*DayName));
+				P.DayToned[T].Add(D && D->bVector == Pair.Value.bVector ? TOptional<FValue>(*D) : TOptional<FValue>());
+			}
+			for (const TCHAR* Own : { TEXT("NSunL"), TEXT("NSunW"), TEXT("NHazeLight"), TEXT("NFill"), TEXT("NSunLift") }) P.Owned[T].Add(FName(Own));
 		}
 		const auto Vec = [&P](const TCHAR* Name, const FLinearColor& Or) { const FValue* V = P.Values.Find(FName(Name)); return V && V->bVector ? V->V : Or; };
 		const auto Sca = [&P](const TCHAR* Name, float Or) { const FValue* V = P.Values.Find(FName(Name)); return V ? V->V.R : Or; };
@@ -179,6 +197,7 @@ namespace S47NatureLocal
 		P.PlainDusk = Sca(TEXT("PlainDusk"), 0.f);
 		P.PlainDuskTint = Vec(TEXT("PlainDuskTint"), FLinearColor::White);
 		P.SaroOchre = Sca(TEXT("SaroOchre"), 1.f);
+		P.ChollaTint = Vec(TEXT("ChollaTint"), FLinearColor::White);
 		UE_LOG(LogS47Nature, Display, TEXT("S47: nature: %d values (s47.nature.Set '%s')"), P.Values.Num(), *Raw);
 		return P;
 	}
@@ -298,10 +317,16 @@ namespace S47NatureLocal
 	void Tone(const FState& S, const FParsed& P, UMaterialInstanceDynamic* To, int32 Target, const UStaticMeshComponent* Frame)
 	{
 		if (!To) return;
-		for (const TPair<FName, FValue>& Pair : P.Toned[Target == 1 ? 0 : 1])
+		// round 12: by day (the sun's E over 1, full at 4: as SaroOchre) a value with a Day<Name> goes to that; at dusk and night it is its own
+		const float DayK = FMath::RoundToFloat(FMath::Clamp((S.SunE - 1.f) / 3.f, 0.f, 1.f) * 20.f) / 20.f;
+		const int32 Ti = Target == 1 ? 0 : 1;
+		for (int32 I = 0; I < P.Toned[Ti].Num(); ++I)
 		{
-			if (Pair.Value.bVector) SetV(To, Pair.Key, Pair.Value.V);
-			else SetS(To, Pair.Key, Pair.Value.V.R);
+			const TPair<FName, FValue>& Pair = P.Toned[Ti][I];
+			const TOptional<FValue>& Day = P.DayToned[Ti][I];
+			const FLinearColor V = Day.IsSet() ? FMath::Lerp(Pair.Value.V, Day->V, DayK) : Pair.Value.V;
+			if (Pair.Value.bVector) SetV(To, Pair.Key, V);
+			else SetS(To, Pair.Key, V.R);
 		}
 		// the sun in the mesh's own axes (X is the map's u, Y its v, Z up) and in the world's
 		const FVector SunL = Frame ? Frame->GetComponentTransform().InverseTransformVectorNoScale(S.SunW).GetSafeNormal() : FVector::UpVector;
@@ -325,6 +350,17 @@ namespace S47NatureLocal
 		const float FillFogK = Scalar(P, Target == 1 ? TEXT("FillFogK@R") : TEXT("FillFogK@M"), Scalar(P, TEXT("FillFogK"), 0.f));
 		const FLinearColor Fill = S.Air * (FillK / UE_PI) + S.FogLight * (FillFogK * Dusk);
 		SetV(To, TEXT("NFill"), FLinearColor(Fill.R, Fill.G, Fill.B, 0.f));
+		// round 12: by day the talus wider and plainer and the sunlit side lifted; at dusk and night as round 11 (round 10's wide apron read pale
+		// lavender in the afterglow)
+		const FString Own = Target == 1 ? TEXT("@R") : TEXT("@M");
+		const auto TS = [&P, &Own](const TCHAR* Name, float Or) { return Scalar(P, *(FString(Name) + Own), Scalar(P, Name, Or)); };
+		const auto TV = [&P, &Own](const TCHAR* Name, const FLinearColor& Or) { return Vector(P, *(FString(Name) + Own), Vector(P, Name, Or)); };
+		SetS(To, TEXT("NTalusK"), FMath::Lerp(TS(TEXT("NTalusK"), .85f), TS(TEXT("DayTalusK"), .85f), DayK));
+		SetS(To, TEXT("NTalusTop"), FMath::Lerp(TS(TEXT("NTalusTop"), 45.f), TS(TEXT("DayTalusTop"), 45.f), DayK));
+		const FLinearColor Tal = FMath::Lerp(TV(TEXT("NTalusTint"), FLinearColor(.9f, .8f, .68f)), TV(TEXT("DayTalusTint"), FLinearColor(.9f, .8f, .68f)), DayK);
+		SetV(To, TEXT("NTalusTint"), FLinearColor(Tal.R, Tal.G, Tal.B, 1.f));
+		const FLinearColor Lift = FMath::Lerp(FLinearColor::White, TV(TEXT("DaySunLift"), FLinearColor::White), DayK);
+		SetV(To, TEXT("NSunLift"), FLinearColor(Lift.R, Lift.G, Lift.B, 1.f));
 	}
 }
 
@@ -447,10 +483,17 @@ UTexture* S47Nature::CreosoteMap()
 	return Tex.Get();
 }
 
+FVector S47Nature::ChollaTint()
+{
+	if (!On()) return FVector::OneVector;
+	const FLinearColor C = S47NatureLocal::Parse().ChollaTint;
+	return FVector(C.R, C.G, C.B);
+}
+
 uint32 S47Nature::BushStamp()
 {
-	const FVector B = BushTint();
-	return HashCombine(GetTypeHash(B.X), HashCombine(GetTypeHash(B.Y), GetTypeHash(B.Z)));
+	const FVector B = BushTint(), Ch = ChollaTint();
+	return HashCombine(HashCombine(GetTypeHash(B.X), HashCombine(GetTypeHash(B.Y), GetTypeHash(B.Z))), HashCombine(GetTypeHash(Ch.X), HashCombine(GetTypeHash(Ch.Y), GetTypeHash(Ch.Z))));
 }
 
 uint32 S47Nature::GroundStamp()
