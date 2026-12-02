@@ -49,6 +49,17 @@ namespace S47CaseTokens
  // Pure: the military's held start (a day after first light), and whether a visit's start is a held one.
  SIGNAL47_API double HeldStart(double Start);
  SIGNAL47_API bool IsHeld(int32 Night,double Start);
+ // Pure: a held team still to come (not looked at, not gone, before its start): its place is reserved meanwhile.
+ SIGNAL47_API bool HeldPending(int32 Night,double Start,double Now,bool bLooked,bool bGone);
+ // Pure: what the pickers skip for it (the place while pending, else nothing).
+ SIGNAL47_API TArray<FString> HeldSkip(const FString& PendingPlace);
+ // The session's: the place a held team is due at, as a skip list (empty with the switch off or none pending).
+ SIGNAL47_API TArray<FString> HeldTonight(const FS47FreeformSession& F);
+ // Pure: the words shown for it (the toast when it is held, the pole's use label, the night log's head, the marks).
+ SIGNAL47_API FString HeldToast(const FString& Title);
+ SIGNAL47_API FString PoleLabel();
+ SIGNAL47_API FString NightLogHead();
+ SIGNAL47_API TArray<FString> MarkTexts();
  // The session: the deputy's night log (records it once a day, puts a place called in on the map) and the pole's recorder (once a day).
  SIGNAL47_API TArray<FString> ReadNightLog(FS47FreeformSession& F);
  SIGNAL47_API FString ReadPole(FS47FreeformSession& F);

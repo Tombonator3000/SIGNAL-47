@@ -1,4 +1,5 @@
 #include "S47EventPlaces.h"
+#include "S47CaseTokens.h"
 #include "S47AlienAgenda.h"
 #include "S47CalicheAccess.h"
 #include "S47FarmWorld.h"
@@ -333,7 +334,10 @@ bool FS47EventPlaces::Fits(const FS47EventPlace& P,const FS47PlaceNeed& Need) co
 
 TArray<FString> FS47EventPlaces::MissionHeld(int32 Night) const
 {
- return M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->MissionPlaces(Night):TArray<FString>();
+ TArray<FString> Out=M&&M->Freeform&&M->Freeform->Director?M->Freeform->Director->MissionPlaces(Night):TArray<FString>();
+ // CASE-TOKENS-20261202 (s47.case.Tokens): nothing new where a recovery team held a day is still to come
+ if(M&&M->Freeform)for(const FString& P:S47CaseTokens::HeldTonight(*M->Freeform))Out.AddUnique(P);
+ return Out;
 }
 
 float FS47EventPlaces::Weight(const FS47EventPlace& P,const FS47PlaceNeed& Need,int32 Night,const FVector2D& Player,const FVector2D& Heading,bool bFar) const

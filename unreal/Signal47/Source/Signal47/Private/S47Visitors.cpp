@@ -125,8 +125,12 @@ bool FS47Visitors::Cleared(const FString& Place, int32 Night) const
 FString FS47Visitors::HeldPlace() const
 {
 	if (!M || !M->Freeform) return FString();
-	const double Now = M->Freeform->Clock();
-	for (const FVisit& V : Visits) if (!V.bLooked && !V.bGone && Now < V.Start && S47CaseTokens::IsHeld(V.Night, V.Start)) return V.Place;
+	return HeldPlaceAt(M->Freeform->Clock());
+}
+
+FString FS47Visitors::HeldPlaceAt(double Now) const
+{
+	for (const FVisit& V : Visits) if (S47CaseTokens::HeldPending(V.Night, V.Start, Now, V.bLooked, V.bGone)) return V.Place;
 	return FString();
 }
 
@@ -136,7 +140,8 @@ bool FS47Visitors::RakedRecently(int32 Nights) const
 	const double Now = M->Freeform->Clock();
 	const int32 Tonight = FS47FreeformSession::NightOf(Now);
 	// Gone by late morning (StepMilitary), whether or not a Continue has kept bGone.
-	return Visits.ContainsByPredicate([&](const FVisit& V) { return !V.bLooked && (V.bGone || Now > V.Start + 5 * 3600.) && Tonight - V.Night <= Nights; });
+	// (CASE-TOKENS-20261202: a held team's ground is not raked before they have come)
+	return Visits.ContainsByPredicate([&](const FVisit& V) { return !V.bLooked && (V.bGone || Now > V.Start + 5 * 3600.) && !(S47CaseTokens::IsHeld(V.Night, V.Start) && Now < V.Start) && Tonight - V.Night <= Nights; });
 }
 
 void FS47Visitors::RakeAt(const FString& Place, int32 Night, double RoadX, double RoadZ)
@@ -254,6 +259,8 @@ void FS47Visitors::Begin(const S47J::FObj& Saved)
 			if (!V || V->Type != EJson::Object || Visits.Num() >= 64) continue;
 			const auto O = V->AsObject(); FVisit X;
 			X.Place = S47J::Str(O, TEXT("place")).Left(64); X.Night = S47J::Int(O, TEXT("night")); X.Start = S47J::Num(O, TEXT("start")); X.bLooked = S47J::Bool(O, TEXT("looked")); X.bGone = true; // a Continue finds them gone
+			// CASE-TOKENS-20261202: a team held a day is still to come after a Continue (StepMilitary sends it off as it would have)
+			if (S47CaseTokens::IsHeld(X.Night, X.Start)) X.bGone = false;
 			const TArray<double> Rake = S47J::Nums(O, TEXT("rake"));
 			if (Rake.Num() == 2 && FMath::IsFinite(Rake[0]) && FMath::IsFinite(Rake[1]) && FMath::Abs(Rake[0]) < 1e5 && FMath::Abs(Rake[1]) < 1e5) { X.RakeX = Rake[0]; X.RakeZ = Rake[1]; X.bRake = true; }
 			if (!X.Place.IsEmpty() && X.Night > 0) Visits.Add(X);
@@ -577,6 +584,8 @@ void FS47Visitors::Step(double Dt)
 	ShowVan();
 	StepMilitary(Dt);
 	PlaceRaked();
+	// CASE-TOKENS-20261202: the held day's word, once no panel (a rest, a talk) is open
+	if (!HeldToastText.IsEmpty() && M->UI && !M->ModalOpen()) { M->UI->Toast(HeldToastText, 6); HeldToastText.Empty(); }
 	StepIn -= Dt;
 	if (StepIn > 0) return;
 	StepIn = 5;
@@ -627,6 +636,8 @@ void FS47Visitors::Settle(int32 Night)
 	{
 		FVisit V;
 		if (F.EventPlaces->LastNight(P.Id) != Night || !Big(F.EventPlaces->LastKind(P.Id)) || !MilitaryAfter(F.Seed(), Night, P.Id, bKnown, F.Clock(), V)) continue;
+		// CASE-TOKENS-20261202: never a second team where one held a day is still to come (two mornings running, raked and untouched)
+		if (Visits.ContainsByPredicate([&](const FVisit& X) { return X.Place == P.Id && X.Night != Night && S47CaseTokens::HeldPending(X.Night, X.Start, F.Clock(), X.bLooked, X.bGone); })) continue;
 		// The player already standing at it before they come: nothing to take before it is seen.
 		// CASE-TOKENS-20261202 (s47.case.Tokens, access.rakedGround after its reply): the county holds them a day, so the ground stays as
 		// the night left it one day more, and the station is told where.
@@ -640,7 +651,7 @@ void FS47Visitors::Settle(int32 Night)
 		if (bHeld && !V.bLooked)
 		{
 			if (F.Places && FS47Places::Def(P.Id) && !F.Places->Found(P.Id)) F.Places->Hear(P.Id);
-			if (M->UI) M->UI->Toast(FString::Printf(TEXT("Word from the county: the recovery team for %s is held a day. The ground stays as the night left it through today; they come at first light tomorrow. It is on your map."), *P.Title), 6);
+			HeldToastText = S47CaseTokens::HeldToast(P.Title); // (one a catch-up: the last night's; put up by Step)
 		}
 		Visits.RemoveAll([&V](const FVisit& X) { return X.Place == V.Place && X.Night == V.Night; });
 		Visits.Add(V);
@@ -1188,6 +1199,14 @@ bool FS47Visitors::SelfTest(TArray<FString>& Lines)
 		FS47Visitors B(nullptr); B.Begin(S47J::Read(S47J::Write(A.Save())));
 		Check(B.BacaGone() && B.Has(TEXT("let_in")) && B.Cleared(TEXT("farm"), 4) && !B.Cleared(TEXT("farm"), 5) && B.Visits.Num() == 1 && B.Visits[0].bRake && FMath::IsNearlyEqual(B.Visits[0].RakeX, 66.5) && S47J::Write(B.Save()) == S47J::Write(A.Save()),
 			TEXT("Baca gone, the van's answer, the military's morning and where they raked survive a Continue"));
+		// CASE-TOKENS-20261202: a team held a day survives a Continue still to come, its place reserved until first light, then not
+		{
+			FS47Visitors H(nullptr); FVisit Hv; Hv.Place = TEXT("shack"); Hv.Night = 9; Hv.Start = S47CaseTokens::HeldStart(9 * 86400. + 6 * 3600.); H.Visits.Add(Hv);
+			FS47Visitors H2(nullptr); H2.Begin(S47J::Read(S47J::Write(H.Save())));
+			const double Before = 9 * 86400. + 12 * 3600.;
+			Check(H2.Visits.Num() == 1 && !H2.Visits[0].bGone && H2.HeldPlaceAt(Before) == TEXT("shack") && H2.HeldPlaceAt(Hv.Start + 60).IsEmpty() && S47J::Write(H2.Save()) == S47J::Write(H.Save()),
+				TEXT("a recovery team held a day is still to come after a Continue, its place held until they come"));
+		}
 		FS47Visitors None(nullptr); None.Begin(nullptr);
 		Check(None.Save()->Values.Num() == 0, TEXT("an older save has had no visitors and writes nothing"));
 	}

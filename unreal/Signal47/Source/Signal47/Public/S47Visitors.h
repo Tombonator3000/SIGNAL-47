@@ -73,6 +73,7 @@ public:
 	// CASE-TOKENS-20261202 (s47.case.Tokens, access.rakedGround): the place a recovery team has been held a day at and has not come to
 	// yet (its start a day after first light, S47CaseTokens::IsHeld); empty when there is none.
 	FString HeldPlace() const;
+	FString HeldPlaceAt(double Now) const;
 	// M7-SPREAD-20261113: they have been and gone in the last Nights nights, and went over ground the player had not looked at first
 	// (FS47Predecessor::LateRackDue: the raked ground's morning log at the rack when nobody went out to it).
 	bool RakedRecently(int32 Nights) const;
@@ -119,6 +120,8 @@ private:
 		double Leave = -1; bool bSpot = false, bHold = false; FVector2D CarA = FVector2D::ZeroVector, CarB = FVector2D::ZeroVector;
 	};
 	TArray<FVisit> Visits;
+	// CASE-TOKENS-20261202: the one "held a day" toast of a catch-up, put up when no panel is open (not saved: the mark says it too)
+	FString HeldToastText;
 	int32 CheckedNight = 0;
 	double StepIn = 0, ThumpIn = 0;
 	// The military's morning after a night, by the rule: false when they do not come. Gone already when the morning is past.

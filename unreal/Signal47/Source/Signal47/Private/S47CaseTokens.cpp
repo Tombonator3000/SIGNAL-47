@@ -97,6 +97,13 @@ FString S47CaseTokens::PoleReading(bool bAny,bool bFeeder,double Clock)
 }
 double S47CaseTokens::HeldStart(double Start){return Start+86400.;}
 bool S47CaseTokens::IsHeld(int32 Night,double Start){return Start>=double(Night)*86400.+6*3600.+86400.-1.;}
+bool S47CaseTokens::HeldPending(int32 Night,double Start,double Now,bool bLooked,bool bGone){return !bLooked&&!bGone&&Now<Start&&IsHeld(Night,Start);}
+TArray<FString> S47CaseTokens::HeldSkip(const FString& PendingPlace){return PendingPlace.IsEmpty()?TArray<FString>():TArray<FString>{PendingPlace};}
+TArray<FString> S47CaseTokens::HeldTonight(const FS47FreeformSession& F){return On()&&F.Visitors?HeldSkip(F.Visitors->HeldPlace()):TArray<FString>();}
+FString S47CaseTokens::HeldToast(const FString& Title){return FString::Printf(TEXT("Word from the county: the recovery team for %s is held a day. The ground stays as the night left it through today; they come at first light tomorrow. It is on your map."),*Title);}
+FString S47CaseTokens::PoleLabel(){return TEXT("Check normal feeder supply / read the pole 31-B recorder");}
+FString S47CaseTokens::NightLogHead(){return TEXT("SOCORRO COUNTY SHERIFF / NIGHT LOG, as the deputy showed it");}
+TArray<FString> S47CaseTokens::MarkTexts(){return {TEXT("night log: ask the deputy"),TEXT("Eloy Baca: a witness"),TEXT("pole 31-B: the line recorder"),TEXT("held a day: look before first light")};}
 
 TArray<FString> S47CaseTokens::ReadNightLog(FS47FreeformSession& F)
 {
@@ -131,7 +138,7 @@ TArray<FString> S47CaseTokens::ReadNightLog(FS47FreeformSession& F)
  if(!F.HasFinding(Id))
  {
   TArray<FString> Log;for(const FString& L:Lines)if(!L.StartsWith(TEXT("THE DEPUTY")))Log.Add(L);
-  F.RecordEvidence(Id,TEXT("SOCORRO COUNTY SHERIFF / NIGHT LOG, as the deputy showed it\n")+FString::Join(Log,TEXT("\n")));
+  F.RecordEvidence(Id,NightLogHead()+TEXT("\n")+FString::Join(Log,TEXT("\n")));
   // a place called in that the station has not been to: on the map with a question mark
   if(!Called.IsEmpty()&&F.Places&&FS47Places::Def(Called)&&!F.Places->Found(Called))F.Places->Hear(Called);
   UE_LOG(LogTemp,Display,TEXT("S47: case tokens: county night log read, night %d, %d entries, place %s"),Night,Entries.Num(),Called.IsEmpty()?TEXT("none"):*Called);
@@ -160,10 +167,12 @@ TArray<S47CaseTokens::FMark> S47CaseTokens::Marks(const FS47FreeformSession& F)
  using namespace S47CaseTokensLocal;
  TArray<FMark> Out;
  if(!On())return Out;
- if(Live(F,NightWatch)&&!AnyFrom(F,NightLogPrefix))Out.Add({TEXT("token:nightlog"),TEXT("sheriff"),TEXT("night log: ask the deputy")});
- if(Live(F,Visitors)&&!F.HasFinding(BacaFinding))Out.Add({TEXT("token:baca"),TEXT("baca"),TEXT("Eloy Baca: a witness")});
- if(Live(F,SameMinute)&&!AnyFrom(F,PolePrefix))Out.Add({TEXT("token:pole"),TEXT("feeder"),TEXT("pole 31-B: the line recorder")});
- if(Live(F,RakedGround)&&F.Visitors)if(const FString Held=F.Visitors->HeldPlace();!Held.IsEmpty())Out.Add({TEXT("token:held"),Held,TEXT("held a day: look before first light")});
+ const TArray<FString> Said=MarkTexts();
+ if(Live(F,NightWatch)&&!AnyFrom(F,NightLogPrefix))Out.Add({TEXT("token:nightlog"),TEXT("sheriff"),Said[0]});
+ // (only while he is there to tell it: not while his door stands open and he is gone)
+ if(Live(F,Visitors)&&!F.HasFinding(BacaFinding)&&!(F.Visitors&&F.Visitors->BacaGone()))Out.Add({TEXT("token:baca"),TEXT("baca"),Said[1]});
+ if(Live(F,SameMinute)&&!AnyFrom(F,PolePrefix))Out.Add({TEXT("token:pole"),TEXT("feeder"),Said[2]});
+ if(Live(F,RakedGround)&&F.Visitors)if(const FString Held=F.Visitors->HeldPlace();!Held.IsEmpty())Out.Add({TEXT("token:held"),Held,Said[3]});
  return Out;
 }
 
@@ -211,12 +220,18 @@ bool S47CaseTokens::SelfTest(TArray<FString>& Lines)
   // the held day: a day after first light, and only that is a held start
   const double First=7*86400.+6*3600.;
   Check(HeldStart(First)==First+86400.&&IsHeld(7,HeldStart(First))&&!IsHeld(7,First)&&!IsHeld(7,First+3600.),TEXT("the recovery team held a day comes at first light a day later, and only that start reads as held"));
+  // the place is reserved while the team is due, and free once it has come (or was looked at first, or an unheld team)
+  const double Held=HeldStart(First);
+  const bool bPending=HeldPending(7,Held,First+3600.,false,false)&&HeldSkip(TEXT("farm"))==TArray<FString>{TEXT("farm")};
+  const bool bAfter=!HeldPending(7,Held,Held+60.,false,false)&&!HeldPending(7,Held,First,true,false)&&!HeldPending(7,First,First-60.,false,false)&&HeldSkip(FString()).IsEmpty();
+  Check(bPending&&bAfter,TEXT("the held place is in the pickers' skip list while the team is due and out of it once they have come"));
  }
  {
   // the words: no banned word in anything new (happenings and week-case rules)
   TArray<FString> All;for(const TCHAR* A:Four){All.Add(TelexLine(A));All.Add(ToastLine(A));}
   for(int32 T=0;T<3;++T)All.Add(BacaWitness(T));
   All.Add(PoleReading(true,true,3600.));All.Add(PoleReading(true,false,3600.));All.Add(PoleReading(false,false,0));
+  All.Add(HeldToast(TEXT("the line shack")));All.Add(PoleLabel());All.Add(NightLogHead());All.Append(MarkTexts());
   for(const FString& L:NightLogLines({FLogEntry{3600.,TEXT("lights"),TEXT("x"),false},FLogEntry{7200.,TEXT("doors"),TEXT("x"),false},FLogEntry{9000.,TEXT("figure"),TEXT("x"),false},FLogEntry{9600.,TEXT("stock"),TEXT("x"),false},FLogEntry{9900.,TEXT(""),TEXT("x"),true}},true))All.Add(L);
   All.Append(NightLogLines({},false));
   bool bClean=true;
@@ -224,7 +239,7 @@ bool S47CaseTokens::SelfTest(TArray<FString>& Lines)
   {
    const FString Low=Text.ToLower();
    for(const TCHAR* Bad:{TEXT("47"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos"),TEXT("the event")})bClean&=!Low.Contains(Bad);
-   TArray<FString> Words;Low.ParseIntoArray(Words,TEXT(" "));
+   TArray<FString> Words;const TCHAR* const Seps[]={TEXT(" "),TEXT("/"),TEXT("\n"),TEXT("\t")};Low.ParseIntoArray(Words,Seps,UE_ARRAY_COUNT(Seps));
    for(FString W:Words){W=W.TrimStartAndEnd();while(!W.IsEmpty()&&!FChar::IsAlpha(W[W.Len()-1]))W.LeftChopInline(1);while(!W.IsEmpty()&&!FChar::IsAlpha(W[0]))W.RightChopInline(1);
     for(const TCHAR* Bad:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour")})bClean&=W!=Bad;}
   }

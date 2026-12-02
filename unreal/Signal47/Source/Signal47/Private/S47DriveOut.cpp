@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47CaseTokens.h"
 #include "S47ReadableFar.h"
 #include "S47PhotoLoop.h"
 #include "S47Audio.h"
@@ -117,7 +118,9 @@ void FS47Happenings::StepDriveOut(double Dt)
  const TArray<FString> SpineHeld=SpineHeldPlaces(Night); // (empty with s47.spine.HoldPlace 0)
  if(!SpineHeld.IsEmpty()&&F->Director&&F->Director->Busy())return;
  const uint32 Not=uint32(ES47PlaceTrait::Town)|uint32(ES47PlaceTrait::Saro)|uint32(ES47PlaceTrait::Indoors);
- const FSpot S=Where(S47PhotoLoop::EventId,uint32(ES47PlaceTrait::Far),uint32(ES47PlaceTrait::Open)|uint32(ES47PlaceTrait::Road),Not,600.,0,1.f,0x44524f55u^uint32(Night),false,SpineHeld.IsEmpty()?nullptr:&SpineHeld);
+ // CASE-TOKENS-20261202 (s47.case.Tokens): nor where a recovery team held a day is still to come
+ TArray<FString> Skip=SpineHeld;for(const FString& P:S47CaseTokens::HeldTonight(*F))Skip.AddUnique(P);
+ const FSpot S=Where(S47PhotoLoop::EventId,uint32(ES47PlaceTrait::Far),uint32(ES47PlaceTrait::Open)|uint32(ES47PlaceTrait::Road),Not,600.,0,1.f,0x44524f55u^uint32(Night),false,Skip.IsEmpty()?nullptr:&Skip);
  DriveOutCalled=Night;
  if(!S.bSet||S.Place.IsEmpty()){UE_LOG(LogS47DriveOut,Display,TEXT("S47: drive-out night %d: nowhere far out for it"),Night);return;}
  // the gate beside the place's own spot, across the rig's way (the rig backs along its yaw)
