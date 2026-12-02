@@ -1,5 +1,6 @@
 // CAMERA-UPGRADES-20261116: the field camera's long lens and flash (S47CameraKit.h)
 #include "S47CameraKit.h"
+#include "S47WeekCase.h"
 
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
@@ -294,6 +295,8 @@ void S47CameraKit::Fired(US47Main* M)
 	const double Yaw = M->Player->Yaw;
 	bool bSeen = false;
 	if (M->IsFreeform() && M->Freeform && M->Freeform->FarmSite) bSeen = M->Freeform->FarmSite->FlashSeen(Eye, Yaw);
+	// PLAN-CHECK-1 (UKESAKER patch 4): the week case's searcher hears the flash, and caught in the frame it is the better find
+	if (!bSeen && M->IsFreeform() && M->Freeform && M->Freeform->WeekCase) bSeen = M->Freeform->WeekCase->FlashSeen(Eye, Yaw);
 	UE_LOG(LogS47CameraKit, Display, TEXT("S47: camera flash fired at %.1f %.1f %.1f: %s"), Eye.X, Eye.Y, Eye.Z, bSeen ? TEXT("seen") : TEXT("nobody saw it"));
 }
 

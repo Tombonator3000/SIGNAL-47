@@ -18,7 +18,7 @@ class FS47CaseEndBeat;
 //   Night   from 01:50: Dale, "It's there again. Same bearing." The case waits for the player to come to the farm after two.
 //   Phase1  on arrival after two, at least four minutes: look round, knock. Without a knock the next phase comes by itself.
 //   Phase2  it wants out: about a minute and a half, the light from inside and the kicks.
-//   Phase3  the breach and the search: at most three minutes (the searcher is patch 4).
+//   Phase3  the breach and the search: at most three minutes (patch 4's searcher, S47FarmHides.h: ninety seconds or four looks).
 //   Out     the case's ground is let go; what it leaves waits for the morning, or for SARO.
 //   Done    over for this game.
 //
@@ -113,6 +113,9 @@ public:
   // is in, a plain reserve does (ReserveSearcher): in the shed until the breach, then to the truck after a turn of its key.
   bool bSearcherNear=false;
   double SearcherDist=1e4; // metres from the truck to it
+  // PLAN-CHECK-1 (patch 4, s47.week.Searcher): the searcher gave up (ninety seconds or four looks) and is back in the shed: phase three
+  // ends as the search's cap does (C, settled by how the player leaves).
+  bool bSearchGaveUp=false;
  };
  struct FOut
  {
@@ -257,7 +260,15 @@ public:
  const FCab& CabNow() const{return Cab;}
  FString CabText() const;
  // Patch 4's searcher, when it is in: where it is from the truck (metres) and whether it is at the cab. Unset: the reserve.
+ // PLAN-CHECK-1 (s47.week.Searcher): set by the searcher's run (S47WeekCaseSearch.cpp) when phase three begins, unset when it ends.
  TFunction<bool(double& OutDist,bool& bOutNear)> SearcherFeed;
+ // PLAN-CHECK-1 (patch 4): the searcher (S47FarmHides.h). The camera's flash fired at Eye facing Yaw: a loud sound where the player is
+ // for it, and with it in the frame and a clear line, the better find (a record). True: it saw the flash.
+ bool FlashSeen(const FVector& Eye,double Yaw);
+ bool SearchGaveUp() const;
+ FString SearchText() const;
+ // The farm's hiding places as the searcher has them tonight (F10 «show hiding places»): where each is and how far from the player.
+ FString HidesText() const;
  // The last sound the player made at the farm that something could go to (the truck's starter, the door), area metres, and when
  // (FPlatformTime::Seconds; 0 none). Patch 4's searcher goes there first.
  FVector LastSoundAt() const{return SoundAt;}
@@ -299,6 +310,9 @@ public:
  bool DevStall(FString& Why);
  bool DevTurnKey(FString& Why);
  bool DevCatch(FString& Why);
+ // PLAN-CHECK-1 (patch 4): phase three now, its searcher going first to the truck (bTruck: the last sound a turn of its key there) or
+ // from the door (no sound: straight to the hiding places).
+ bool DevSearchFrom(bool bTruck,FString& Why);
  // Where the truck dies on the yard (area metres) and which way it faces there (the drive's heading).
  static FVector CabYard();
  bool DevTouched() const{return bDevBefore;}
@@ -345,6 +359,13 @@ private:
  bool bHailed=false,bHelpSaid=false;
  bool bWasAtFarm=false;int32 LeftEarlyNight=0; // PLAY-1126-06
  void StepCab(double Dt);
+ // PLAN-CHECK-1 (patch 4): the searcher's run in the world (S47WeekCaseSearch.cpp): its brain, body, light and senses.
+ struct FSearchRun;
+ TSharedPtr<FSearchRun> Search;
+ void StepSearch(double Dt);
+ void StartSearch();
+ void StopSearch();
+ bool BuildHides(TArray<FVector>& Points,TArray<FVector>& Looks,TArray<FString>& Labels,FString* Log) const;
  void ReadSearcher(const FVector& Truck,bool& bNear,double& Dist) const;
  void StepSweep(double Dt,bool bOn);
  void StopCab();

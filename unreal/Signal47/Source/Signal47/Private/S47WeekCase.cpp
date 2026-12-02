@@ -4,6 +4,7 @@
 #include "S47WeekCasePost.h"
 #include "S47Drive.h"
 #include "S47FarmBuildings.h"
+#include "S47FarmHides.h"
 #include "S47FarmSite.h"
 #include "S47FarmShedDoor.h"
 #include "S47FarmWorld.h"
@@ -257,6 +258,8 @@ FS47WeekCase::FOut FS47WeekCase::StepState(FState& S,const FPlan& P,const FIn& I
   S.Age+=Dt;S.CaseAge+=Dt;
   if(In.bTaken){Over(EOutcome::E,true,TEXT("taken"));break;}
   if(!In.bAtFarm){Over(In.bDriving?EOutcome::C:EOutcome::D,true,In.bDriving?TEXT("hid and drove"):TEXT("got away on foot"));break;}
+  // PLAN-CHECK-1 (patch 4, s47.week.Searcher): the searcher gave up and went back into the shed: the shed goes dark, the player still here.
+  if(In.bSearchGaveUp){Over(EOutcome::C,false,TEXT("the searcher gave up: back into the shed"));break;}
   // The search gives up (patch 4: at ninety seconds or four looks; this is its cap): the shed goes dark, and the player is still here.
   if(S.Age>=Phase3Cap||S.CaseAge>=CaseCap){Over(EOutcome::C,false,TEXT("the search gave up"));}
   break;
@@ -417,7 +420,8 @@ FString FS47WeekCase::StateText() const
 {
  const FString Shed=FString::Printf(TEXT("; %s; %s"),DoorObj?*DoorObj->StateText():TEXT("door not drawn"),GlowObj?*GlowObj->StateText():TEXT("glow out"));
  return FString::Printf(TEXT("%s, night %d, outcome %s%s%s"),PhaseName(S.Phase),S.CaseNight,OutcomeName(S.Outcome),S.bForced?TEXT(", F10"):TEXT(""),S.bHeldForStory?TEXT(", waiting out Story's minute"):TEXT(""))+Shed
-  +(EndBeat?TEXT("; ")+EndBeat->StateText():FString()); // TOM-1127-02 (s47.case.Endings2)
+  +(EndBeat?TEXT("; ")+EndBeat->StateText():FString()) // TOM-1127-02 (s47.case.Endings2)
+  +(S.Phase==EPhase::Phase3?TEXT("; ")+SearchText():FString()); // PLAN-CHECK-1 (patch 4)
 }
 
 FS47WeekCase::FIn FS47WeekCase::ReadIn(double Dt)
@@ -456,6 +460,7 @@ FS47WeekCase::FIn FS47WeekCase::ReadIn(double Dt)
   const FVector From=D?D->Pos:M->Player?M->Player->Pos:ShedDoor();
   ReadSearcher(From,In.bSearcherNear,In.SearcherDist);
  }
+ In.bSearchGaveUp=SearchGaveUp(); // PLAN-CHECK-1 (patch 4)
  return In;
 }
 
@@ -606,6 +611,7 @@ void FS47WeekCase::Step(double Dt)
   StepDale();
   // Patch 3: the truck on the yard and the cab, the thoughts, Dale's hail.
   StepCab(Dt);
+  StepSearch(Dt); // PLAN-CHECK-1 (patch 4): the searcher in phase three
   StepThoughts(M->Freeform->Held()||M->ModalOpen()?0.:Dt);
   StepHail();
  }
@@ -726,6 +732,7 @@ void FS47WeekCase::Clean(const TCHAR* Why)
  if(bStall&&bWorld&&IsValid(M->World))M->World->Trouble.Release();
  // Patch 3: the stall from the yard catches on the next turn, the shake and the light end (also on a stop with nothing begun).
  StopCab();ThoughtsDue.Reset();
+ StopSearch(); // PLAN-CHECK-1 (patch 4): the searcher, its body and its light
  bStall=false;
  if(AS47Walker* W=bWorld?Hooked.Get():nullptr)W->CameraOverride=Before;
  Hooked.Reset();Before=nullptr;
@@ -1151,6 +1158,23 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   Check(bGave&&S.Outcome==EOutcome::C&&S.bSettled,TEXT("the search has a cap; staying hidden until the end is C"));
   To3(S);Run(S,Stay,Phase3Cap+2,1,nullptr);StepState(S,P,Foot);
   Check(S.Outcome==EOutcome::D&&S.bSettled,TEXT("after the search, walking off without the truck is D"));
+  // PLAN-CHECK-1 (patch 4): the searcher giving up ends the search as its cap does, at once; until then it searches on.
+  To3(S);FIn Gu=Stay;Run(S,Gu,30,1,nullptr);const bool bStill3=S.Phase==EPhase::Phase3;
+  Gu.bSearchGaveUp=true;const FOut GuO=StepState(S,P,Gu);
+  Check(bStill3&&S.Phase==EPhase::Out&&S.Outcome==EOutcome::C&&!S.bSettled&&GuO.bOver,TEXT("the searcher gave up: the search is over, C until the player leaves"));
+  // ... and taken while the truck stands dead on the yard (the searcher reached the player on foot): E
+  {
+   To3(S);FCab K;FCabIn Ki;Ki.Phase=EPhase::Phase3;Ki.bInCab=true;Ki.bAtYard=true;Ki.SearcherDist=30;const bool bDead=StepCab(K,Ki).bStallNow;
+   FIn Tn=Stay;Tn.bTaken=true;StepState(S,P,Tn);
+   Check(bDead&&K.bStalled&&!K.bCaught&&S.Outcome==EOutcome::E&&S.bSettled,TEXT("taken by the searcher while the truck stands dead on the yard: E"));
+  }
+  // its words pass the happenings' list and the lint
+  {
+   FString BadS;
+   for(const FString& T:{FString(S47FarmHides::ThoughtIn()),FString(S47FarmHides::ThoughtPassed()),FString(S47FarmHides::ThoughtSeen()),FString(S47FarmHides::ThoughtGaveUp()),FString(S47FarmHides::ThoughtLetGo()),S47FarmHides::FlashRecord(TEXT("Twenty past two")),S47FarmHides::BreachThought(TEXT("behind the tractor"))})
+    if(!S47Hap::Clean(T)||!S47Script::LintText(T).IsEmpty())BadS+=T.Left(40)+TEXT(" ");
+   Check(BadS.IsEmpty(),TEXT("the searcher's words pass the happenings' list and the lint ")+BadS);
+  }
   // The morning of B to E is at SARO.
   FIn Saro=At(5,10.);Saro.bAtSaro=true;FIn Away=At(5,10.);
   const FOut Not=StepState(S,P,Away);const FOut Due=StepState(S,P,Saro);
@@ -1419,6 +1443,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
  OK&=FS47CaseEndBeat::SelfTest(Lines); // TOM-1127-02 (s47.case.Endings2)
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
+ OK&=FS47FarmSearcher::SelfTest(Lines); // PLAN-CHECK-1 (patch 4)
  return OK;
 }
 
