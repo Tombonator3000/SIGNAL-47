@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47CaseTokens.h"
 #include "S47Glance.h"
 #include "S47TextCritic.h"
 #include "S47TextFix.h"
@@ -6447,7 +6448,10 @@ void FS47FreeformSession::StepCaseReplies()
   const auto* Answer=Cases.Reply(Line);const auto* Y=FS47FreeformCases::Def(Line).Mystery;
   // Spent first: what follows happens once, and a Continue finds it done.
   Cases.MarkReplied(Line);if(!Answer||!Y)continue;
-  const FString Page=Answer->Text;
+  // CASE-TOKENS-20261202 (s47.case.Tokens): the reply says what the filing's access opens, and where
+  const FString Token=FS47FreeformCases::Def(Line).Access?FString(FS47FreeformCases::Def(Line).Access):FString();
+  const FString TokenLine=S47CaseTokens::On()?S47CaseTokens::TelexLine(Token):FString();
+  const FString Page=TokenLine.IsEmpty()?FString(Answer->Text):FString(Answer->Text)+TEXT("\n\n")+TokenLine;
   RecordEvidence(FString::Printf(TEXT("case%d-reply"),Line+1),Page);
   // TELEX-20261109: it prints on the telex, and is a paper only once it is torn off there (TearOffTelex). A full machine (or no room
   // for it) files it as before, so that nothing is lost.
@@ -6472,6 +6476,7 @@ void FS47FreeformSession::StepCaseReplies()
    case FS47FreeformCases::EReply::FeederFault:SetPowerFault(true);break;
    default:break;
   }
+  if(!TokenLine.IsEmpty())Note+=TEXT(" ")+S47CaseTokens::ToastLine(Token);
   Changed(Note);
  }
 }
@@ -6570,7 +6575,9 @@ bool FS47FreeformSession::ConcludeCase(int32 Line,int32 Cause,bool bByPieces)
  RecordEvidence(FString::Printf(TEXT("case%d-conclusion"),Line+1),FString::Printf(TEXT("CASE CONCLUDED / %s\nSUPPORTED EXPLANATION / %s\nThe retained tests exclude the other explanations. Interpretation beyond this remains open."),D.Title,*Name));
  const FString DocId=FString::Printf(TEXT("freeform-case%d-records"),Line+1);
  const FString Stamp=FString::Printf(TEXT("SARO TELEX / DAY %d"),DayNumber);
- const FString Page=Cases.ConclusionText(Line);
+ // CASE-TOKENS-20261202 (s47.case.Tokens): the records reply says what the case's access opens, and where
+ const FString TokenLine=S47CaseTokens::On()&&D.Access?S47CaseTokens::TelexLine(D.Access):FString();
+ const FString Page=TokenLine.IsEmpty()?Cases.ConclusionText(Line):Cases.ConclusionText(Line)+TEXT("\n\n")+TokenLine;
  const bool bOnMachine=QueueTelex(DocId,D.TelexTitle,Stamp,Page)||OnTelex(DocId);
  if(!bOnMachine&&!InTelexTray(DocId)&&M&&M->Story)
  {
@@ -6578,6 +6585,7 @@ bool FS47FreeformSession::ConcludeCase(int32 Line,int32 Cause,bool bByPieces)
   Doc.Page=Page;Doc.Transcript=Page;M->Story->AddDoc(Doc);
  }
  Feedback=TEXT("Case concluded: ")+Name+(bOnMachine?TEXT(". The records reply is printing. Tear it off at the telex."):TEXT(". The records reply is filed at OPS."));
+ if(!TokenLine.IsEmpty())Feedback+=TEXT(" ")+S47CaseTokens::ToastLine(D.Access);
  Changed(Feedback);return true;
 }
 FString FS47FreeformSession::TonightPlan()const

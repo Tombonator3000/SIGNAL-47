@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47CaseTokens.h"
 #include "S47EventsWait.h"
 #include "S47SpineWeek1.h"
 #include "S47ReadableFar.h"
@@ -1972,6 +1973,7 @@ FS47Happenings::FSpot FS47Happenings::Where(const FString& Kind,uint32 All,uint3
  TArray<const FS47Places::FDef*> Fit;
  TArray<FString> Held=F->Director?F->Director->MissionPlaces(FS47FreeformSession::NightOf(F->Clock())):TArray<FString>(); // MISSION-PLACES-20261116
  if(Skip)Held.Append(*Skip);
+ Held.Append(S47CaseTokens::HeldTonight(*F)); // CASE-TOKENS-20261202: a recovery team held a day is still to come there
  for(const FS47Places::FDef& D:FS47Places::Defs())
  {
   if(FString(D.Kind)==TEXT("motel")||Held.Contains(FString(D.Id)))continue;
@@ -2134,6 +2136,7 @@ FS47Happenings::FSpot FS47Happenings::HiveSpot(const FString& Kind,uint32 All,ui
  const FS47EventPlace* E=PlaceId.IsEmpty()?nullptr:F->EventPlaces->Find(PlaceId);
  if(!E||(F->Director&&F->Director->MissionHolds(E->Id,Night)))return S;
  if(SpineHeldPlaces(Night).Contains(E->Id))return S; // (s47.spine.HoldPlace: a spine beat holds it tonight)
+ if(S47CaseTokens::HeldTonight(*F).Contains(E->Id))return S; // (CASE-TOKENS-20261202: a recovery team held a day is due there)
  // only where this draw could have gone (its needs, its reach, its area) and while the circle's promise is open; else as before
  if(bSameArea&&(!M->Web||FS47EventPlaces::AreaOf(*E)!=M->Web->Area()))return S;
  double Px=0,Pz=0;
@@ -6826,7 +6829,8 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   FString Target;double ToX=0,ToZ=0;bool bHave=false,bLine=false;
   // MISSION-PLACES-20261116 (Tom, d76: at 23:02 the burst pointed at the windmill the Alderete mission had just followed up): never at a
   // place the planned mission holds tonight (FS47MissionPlace); with nowhere else to point it waits (the first night's until 01:30).
-  const TArray<FString> Held=F->Director?F->Director->MissionPlaces(PointNight):TArray<FString>();
+  TArray<FString> Held=F->Director?F->Director->MissionPlaces(PointNight):TArray<FString>();
+  Held.Append(S47CaseTokens::HeldTonight(*F)); // CASE-TOKENS-20261202: nor where a recovery team held a day is due
   // D45-20261110 (D45-26): on the first night toward the noon slip's place, on the same bearing (FS47Places::ArcPlace, ArcBearing):
   // the number the player has seen on paper comes back off the main beam.
   if(PointNight==1&&F->Places){Target=BurstFree({FS47Places::ArcPlace(F->Seed())},Held);bHave=bLine=!Target.IsEmpty()&&F->Places->Spot(Target,ToX,ToZ)&&S47OpenLand::InRim(ToX,ToZ);}

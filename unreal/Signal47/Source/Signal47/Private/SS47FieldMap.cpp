@@ -1,4 +1,5 @@
 #include "SS47FieldMap.h"
+#include "S47CaseTokens.h"
 #include "S47TextCritic.h"
 #include "S47CaseFieldTests.h"
 #include "S47EventPlaces.h"
@@ -637,6 +638,10 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));
+	// CASE-TOKENS-20261202 (s47.case.Tokens): what a concluded case's access opened, written in at its place until it is used
+	if (Fs.EventPlaces)
+		for (const S47CaseTokens::FMark& Mark : S47CaseTokens::Marks(Fs))
+			if (const FS47EventPlace* At = Fs.EventPlaces->Find(Mark.Place)) Put(Mark.Key, At->EntryX, At->EntryZ, Mark.Text);
 	// TOMTEST-20261125 (Tom, 0.9.208: "WORTH A LOOK: The remote feeder on the county road, after midnight" on tonight's note, and no
 	// mark on the map to find it by): the WORTH A LOOK rows with a place of their own are written in at it while they are open and
 	// not yet looked at (the mystery trail's feeder; the shoulder where the sheriff's car sat), and go when they are done or past noon.

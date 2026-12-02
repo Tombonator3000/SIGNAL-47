@@ -1,4 +1,5 @@
 #include "S47FreeformWorld.h"
+#include "S47CaseTokens.h"
 #include "S47TextCritic.h"
 #include "S47EconFollow.h"
 #include "S47TonightNote.h"
@@ -1895,6 +1896,9 @@ double FS47FreeformWorld::GeneratorBurn() const
 bool FS47FreeformWorld::FeederUse()
 {
  if(!Near(InteractionPoint(TEXT("ff:feeder")),3.0))return true;
+ // CASE-TOKENS-20261202 (s47.case.Tokens, access.sameminute after its reply): with the supply normal, the co-op's recorder on pole 31-B
+ // is read at the panel too, and kept once a day (S47CaseTokens::ReadPole)
+ if(!M->Freeform->PowerFault()&&S47CaseTokens::Live(*M->Freeform,S47CaseTokens::SameMinute)){Change(TEXT("SARO feeder voltage and local fuse are normal. ")+S47CaseTokens::ReadPole(*M->Freeform));FeederPeek();return true;}
  if(!M->Freeform->PowerFault()){Change(TEXT("SARO feeder voltage and local fuse are normal."));FeederPeek();return true;} // FEEDER-V2-20261124: the door stands open a moment on the steady meters
  if(Feeder<=1){Feeder=2;Change(TEXT("SERVICE BAY FEEDER: Low supply confirmed. Open the enclosed isolation switch."));}
  else if(Feeder==2){Feeder=3;Change(TEXT("SERVICE BAY FEEDER: Supply isolated. Replace the blown control fuse from your service stock."));}
@@ -1988,7 +1992,7 @@ FString FS47FreeformWorld::Label(const FString& Id) const
  if(Id==TEXT("ff:generator")||Id==TEXT("obs:generator"))return bGenerator?FString::Printf(TEXT("Stop backup generator (%.1f h left in the tank)"),GeneratorHours())
   :GeneratorSeconds>0?FString::Printf(TEXT("Start backup generator (%.1f h in the tank)"),GeneratorHours())
   :InventoryCount(TEXT("fuel"))>0?FString(TEXT("Fuel and start backup generator (one can: six hours)")):FString(TEXT("Start backup generator (tank empty, no fuel can)"));
- if(Id==TEXT("ff:feeder")||Id==TEXT("substation:service")||Id==TEXT("substation:lamp")||Id==TEXT("substation:journal"))return M->Freeform->PowerFault()?Feeder==4&&FeederSeconds>0?TEXT("Feeder test running"):Feeder==4?TEXT("Run feeder replacement-fuse test"):Feeder==3?TEXT("Replace isolated feeder control fuse"):Feeder==2?TEXT("Open enclosed feeder isolation switch"):TEXT("Measure SARO feeder supply"):TEXT("Check normal feeder supply");
+ if(Id==TEXT("ff:feeder")||Id==TEXT("substation:service")||Id==TEXT("substation:lamp")||Id==TEXT("substation:journal"))return M->Freeform->PowerFault()?Feeder==4&&FeederSeconds>0?TEXT("Feeder test running"):Feeder==4?TEXT("Run feeder replacement-fuse test"):Feeder==3?TEXT("Replace isolated feeder control fuse"):Feeder==2?TEXT("Open enclosed feeder isolation switch"):TEXT("Measure SARO feeder supply"):S47CaseTokens::Live(*M->Freeform,S47CaseTokens::SameMinute)&&!S47CaseTokens::PoleReadToday(*M->Freeform)?*S47CaseTokens::PoleLabel():TEXT("Check normal feeder supply");
  if(Id.StartsWith(TEXT("field:")))
   if(const auto* Down=Wear.BranchOfDish(Id.Mid(6)))
   {
