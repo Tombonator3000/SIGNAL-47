@@ -997,6 +997,12 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	const double Local = K * Hold;
 	const float Black = bHeld ? 0.f : float(FMath::Max(FMath::Clamp(1.0 - Local / FadeT, 0.0, 1.0), FMath::Clamp((Local - (Hold - FadeT)) / FadeT, 0.0, 1.0)));
 	if (PCM) { PCM->SetManualCameraFade(Black, FLinearColor::Black, false); bMenuShotFade = true; }
+	{
+		// CLOUD-DOTS-20261203: a new shot is a camera cut (the temporal history of the clouds starts over instead of filling the checkerboard)
+		extern bool S47CloudsQualityOn();
+		static int32 LastShot = -1;
+		if (I != LastShot) { if (PCM && S47CloudsQualityOn()) PCM->SetGameCameraCutThisFrame(); LastShot = I; }
+	}
 	MenuShotLights(S.bInside, I, From, Look, Now);
 	// (a tool run, -S47MenuShotsCapture=<dir>: one picture of each shot halfway through its hold, with the menu, then quit)
 	static FString CapDir;
@@ -3048,6 +3054,7 @@ bool US47Flow::AimThumbCapture()
 	const float Aspect = FMath::Min(float(Size.X / FMath::Max(1.0, Size.Y)), 16.f / 9.f);
 	ThumbCapture->FOVAngle = S47Three::HorizontalFov(W->Fov, Aspect);
 	ThumbCapture->SetWorldLocationAndRotation(W->EyeUE(), FRotationMatrix::MakeFromX(W->ForwardUE()).Rotator());
+	{ extern bool S47CloudsQualityOn(); if (S47CloudsQualityOn()) ThumbCapture->bCameraCutThisFrame = true; } // CLOUD-DOTS-20261203
 	ThumbCapture->CaptureScene();
 	return true;
 }

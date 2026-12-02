@@ -255,6 +255,7 @@ bool US47FieldCamera::Render(int32 RW, int32 RH, TArray<FColor>& Out, bool bFlas
 		Fl->SetWorldLocation(PhotoLoc + PhotoRot.Vector() * 40.);
 		Fl->SetIntensity(float(S47CameraKit::FlashCandela)); Fl->SetVisibility(true);
 	}
+	{ extern bool S47CloudsQualityOn(); if (S47CloudsQualityOn()) C->bCameraCutThisFrame = true; } // CLOUD-DOTS-20261203: no old cloud history in the frame
 	C->CaptureScene();
 	if (Fl) FlashScreen = 1; // (dies away on screen in StepFlash)
 	if (OnExposure) OnExposure(false);

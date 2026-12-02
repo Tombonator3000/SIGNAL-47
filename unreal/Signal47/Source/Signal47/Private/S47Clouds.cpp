@@ -17,7 +17,14 @@
 namespace
 {
 	TAutoConsoleVariable<float> CvDuskCloudAmb(TEXT("s47.dusk.CloudAmb"), .7f, TEXT("Twilight: the sky's mauve light on the clouds' bodies, times. 0: as before (dark blots with lit rims)."));
+	// CLOUD-DOTS-20261203 (Tom 2 Dec 22:20 «Volumetric Clouds er prikkete innimellom»; night-20261202/clouds.md): on High the rays took
+	// half the samples over up to 15 km, so a thin cloud's edge was hit or missed per traced pixel (quarter resolution, a dot every ~7
+	// screen pixels). 1: High traces with the full sample count (Ultra twice), over at most 5 km per ray; the field camera's and the save
+	// picture's captures and the start menu's shot changes are camera cuts, so no old cloud history fills the checkerboard. 0: as 0.9.237.
+	TAutoConsoleVariable<int32> CvCloudQuality(TEXT("s47.clouds.Quality"), 1, TEXT("CLOUD-DOTS-20261203: fuller cloud sampling (High 1.0, Ultra 2.0, at most 5 km a ray) and camera cuts on captures and menu shot changes, against dotted thin clouds. 0: as 0.9.237 (High .5, 15 km, no cuts)."));
 }
+
+bool S47CloudsQualityOn() { return CvCloudQuality.GetValueOnGameThread() != 0; }
 
 // SKY.md: one VolumetricCloud layer over every outdoor area, without a SkyAtmosphere. The living
 // sky (S47Sky, the painted dome at 30 km) stays the sky; the clouds are composited in front of it.
@@ -156,8 +163,17 @@ void AS47Web::ApplyCloudQuality()
 	const bool bUltra = Graphics.Clouds == 2;
 	// High keeps the 60 fps profile: half the view/shadow samples, short shadow rays, cheap reflections.
 	static const float Samples = Tune(TEXT("S47CloudSamples="), 0.f);
-	Clouds->SetViewSampleCountScale(Samples > 0.f ? Samples : bUltra ? 1.f : 0.5f);
-	Clouds->SetShadowViewSampleCountScale(Samples > 0.f ? Samples : bUltra ? 1.f : 0.5f);
+	const bool bFull = S47CloudsQualityOn(); // CLOUD-DOTS-20261203
+	const float Base = bFull ? (bUltra ? 2.f : 1.f) : (bUltra ? 1.f : 0.5f);
+	Clouds->SetViewSampleCountScale(Samples > 0.f ? Samples : Base);
+	Clouds->SetShadowViewSampleCountScale(Samples > 0.f ? Samples : Base);
+	{
+		// (the ray's sampled length: 5 km with the fuller sampling, the engine's own 15 km otherwise; set only when it differs)
+		static IConsoleVariable* Dist = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud.DistanceToSampleMaxCount"));
+		static float EngineDist = Dist ? Dist->GetFloat() : 15.f;
+		const float Want = bFull ? 5.f : EngineDist;
+		if (Dist && !FMath::IsNearlyEqual(Dist->GetFloat(), Want)) Dist->Set(Want, ECVF_SetByCode);
+	}
 	Clouds->SetReflectionViewSampleCountScale(bUltra ? 0.3f : 0.15f);
 	Clouds->SetShadowReflectionViewSampleCountScale(0.15f);
 	// Shadow rays only need to cross one cloud: long ones put their first step past the cloud and
