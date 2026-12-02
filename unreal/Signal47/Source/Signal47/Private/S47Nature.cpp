@@ -73,7 +73,11 @@ namespace S47NatureLocal
 		// SaroBBreak 0 take that threshold away; its second octave also tints the colour, so its cells are kept small (SaroSize,
 		// SaroBSize, SaroVeilSize: at 12 m they were diamonds of their own, r35). Crumbs thinner (SaroCrumb), dust less bright at dusk (SaroDustDusk) and its outline on a
 		// slightly coarser noise (SaroDustSize; Break .5 made them round dots, r35).
-		TEXT(";SaroSoft=1.4;SaroJit=.42;SaroRadLo=1;SaroRadHi=1.4;SaroFollow=1;SaroFringe=9;SaroBOp=.6;SaroSmallB=0;SaroSmallJit=.4;SaroTongue=1;SaroVeil=.3;SaroBreak=0;SaroSize=120;SaroBBreak=0;SaroBSize=100;SaroVeilBreak=.3;SaroCrumb=.35;SaroDustDusk=.55;SaroDustBreak=1;SaroDustSize=80;SaroVeilSize=120");
+		TEXT(";SaroSoft=1.4;SaroJit=.42;SaroRadLo=1;SaroRadHi=1.4;SaroFollow=1;SaroFringe=9;SaroBOp=.6;SaroSmallB=0;SaroSmallJit=.4;SaroTongue=1;SaroVeil=.3;SaroBreak=0;SaroSize=120;SaroBBreak=0;SaroBSize=100;SaroVeilBreak=.3;SaroCrumb=.35;SaroDustDusk=.55;SaroDustBreak=1;SaroDustSize=80;SaroVeilSize=120")
+		// Round 39-42: by day the shade side a little lighter (DayNShadeWarmK .7 -> 1: sun/shade 8.1 -> 7.7, the target). Brighter mesas
+		// at dusk (M:FillFogK 60, M:NFillFar .5: mesa .014 -> .025 against .040) lit the hwy-south-end land against its sky 1.75 -> 2.08
+		// (snow.py) and were left out.
+		TEXT(";DayNShadeWarmK=1");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
