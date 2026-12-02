@@ -22,7 +22,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 
 ## Flettet 1. desember etter d234, ikke pakket
 
-Arbeidsgrenen står på `3f502a57e`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 898 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
+Arbeidsgrenen står på `1ddc0fc91`. Hver fletting har full gate PASS (bygg, selvtest, sist 8 933 kontroller, mottakerprøve, bevis, regresjon). Ikke pakket, ikke spilt av Tom.
 
 - **Ekte sted for Hivens hendelser** (`d089574e8`, `s47.hive.RealPlaces`) og **jobbsignalet kan være en lekkasje** (`s47.hive.JobLeak`): uke 2 og senere, 35 %, aldri natt 13, 16, 25 eller ukesaken.
 - **Arrayvendingen natt 1** (`s47.array.TurnLightShow`): lyset på himmelen venter i høyst 120 s til spilleren kan se det, kameraet snur seg mot det, og stigningen varer dobbelt så lenge.
@@ -42,6 +42,13 @@ Arbeidsgrenen står på `3f502a57e`. Hver fletting har full gate PASS (bygg, sel
 - **Sniking i Plaza** (`550acd330`, `s47.scen.SneakPlaza`): Skyggemannen merker en lav spiller i mørket senere, holder pusten én gang og snur ikke hodet etter; i jakten hjelper bare å stå stille.
 - **Grindriggen** (`3f502a57e`-forelder, `s47.events.CattleRig2`): C10-pickup og dyrehenger, sjåfør i ryggelyset, kveglyd, rygging når spilleren ser den innen 260 m eller er innen 60 m, ellers etter 5 min.
 - **SARO innvendig** (`3f502a57e`, `s47.look.SaroInside`): én lysrørsfarge (kald, litt grønn), sterkere kontrollrom om natta, lyspøler i korridoren, grågrønn blokkvegg i Records, slitasje langs vegger og gangveier, støv i lyset om kvelden. Albumrammene er tomme med mørk bakplate.
+- **Story-modus ut, skive 3a og 3b** (`c999dea7e`, `75b6eff9a`): Story-koden fjernet videre, også `-S47Evening`-starten, etterforskningsmodus og T01-serviceruten. Freeform uendret.
+- **Integrasjonsrettinger** (`b3c1dc9b2`, `s47.spine.HoldPlace`, `s47.look.LampsAllNoPocket`): nattryggradens steder holdes unna andre hendelser, gatelys uten lyslomme, ytelsesbuffere.
+- **Naturen, runde 8–11** (`ffdbc3b9a`): støvete oliven creosote (egen prosedyrisk tekstur), grå steinur ved foten av åsene og ujevne lag, varm skumring uten snøpreg (automatisk snøkontroll 5,7 % til 0,1 %), blå fjell kl. 21 borte. Svakt: einer synes nesten ikke på avstand, skumringen er halvparten så lys som referansen. Runde 12 pågår.
+- **Opprydding** (`fa49dd6fd`): 39 ubrukte funksjoner fjernet; bykartets trappeprøve kjører nå i selvtesten.
+- **Saksadganger** (`d0de8f734`, `s47.case.Tokens`): fire av seks adganger leses. Nattloggen hos nestkommanderende (sak 1), Eloy Bacas vitneutsagn (sak 2), linjeskriveren på stolpe 31-B (sak 3), og bergingslaget kommer en dag senere etter store netter (sak 7, stedet holdes unna andre hendelser). Telex, toast og merke på kartet. `emptyPost` og `printedMinute` har ingen plan og venter på Tom.
+- **SARO-veiene** (`e05d56e0f`, `s47.look.SaroRoads`): ujevn jordkant og sandtunger langs motorveien ved SARO, innkjøringen og tunkanten, avrundede hjørner ved munningen. Bare visuelt. Strekningen sør for anlegget har fortsatt rett kant.
+- **Ukesakens leter** (`1ddc0fc91`, `s47.week.Searcher`): fase 3 får en leter som sjekker fire gjemmesteder på gården (bak traktoren, høystakken, vanntanken, hønsehuset) i trukket rekkefølge, styrt bare av det den ser og hører. Gir opp etter 90 s eller fire blikk (utfall C), tar spilleren til fots (utfall E), aldri i bilen. Tanker sier hvor man gjemmer seg og når det holdt. Lyd sendt Tom.
 
 ## Installert 1. desember kl. 09:53 (d234), versjon 0.9.234
 
