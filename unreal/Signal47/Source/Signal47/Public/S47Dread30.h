@@ -27,7 +27,8 @@ class FS47FreeformSession;
 //      It happened (on the night last asked). Spends the variant, counts the night's budget and the week's cap, and is saved.
 //   S47Dread30::Week(Night)  1..4 (nights 22-30 are all week 4).
 // The beats' names (FName, case does not matter): WrongCall, GapTape, ArrayFaces, QuietGap, NightOperator, LightsFail, EmptyChair,
-// WalkieEcho, TruckPulse, FalseRelief, AheadNote. A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
+// WalkieEcho, TruckPulse, FalseRelief, AheadNote, NearGap, LampsDie (LIGHT-ROOMS-20261203: switch s47.lamps.ApproachDie, S47NightLights).
+// A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
 // DREAD-WIRE-20261202: every beat keeps its own gates (week, night, place) and ANDs them with Want (S47Dread30::Allow); with
 // s47.dread.Ledger 0 the own gates alone decide, as before the ledger. Week-bound beats (NightOperator: logon w2, take w3, window w4;
 // FalseRelief w3/w4; EmptyChair first/second) pass their own form to Did, not Want's OutVariant. QuietGap and GapTape are

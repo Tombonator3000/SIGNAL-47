@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Math/RandomStream.h"
+#include "S47NightLights.h" // LIGHT-ROOMS-20261203: S47NightLights::FTiredTube, beside each fixture's FS47TubeFlicker (S47Web.h)
 
 // Fluorescent tube behaviour shared by every tube light in the game (fixture, lab and east wing).
 // Feed the logical target level each update; Apply returns the level to render:
