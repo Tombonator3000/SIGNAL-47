@@ -256,6 +256,10 @@ void Step(US47Main* M,double Dt)
  if(!M||!M->Audio||!M->Player||M->Mode!=US47Main::EMode::Play){S47RoomTone::Step(M,Dt);return;}
  // SOUND-SPACE-20261202 (s47.audio.CabSpace): driving, the outdoor bus is the cab's body
  const double CabOut=M->World&&M->World->bDriving&&US47Audio::CabSpaceOn()?US47Audio::CabInterior:-1.;
+ {
+  const FS47Truck* Tr=M->World&&M->World->bDriving?M->World->CabTruck():nullptr;
+  M->Audio->SetCabCentre(Tr?TOptional<FVector>(Tr->LocalToWorld(FVector(0,1.2,.2))):TOptional<FVector>()); // (the cab's middle: CabNear is from here)
+ }
  if(!Enabled())
  {
   Aim=Smooth=0;Seen=FProbe();Seen.Why=TEXT("s47.audio.IndoorQuiet 0");Looks.Reset();

@@ -330,6 +330,12 @@ void FS47Ambience::SetSpace(const FString& InSpace)
 	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, 0.8);
 }
 
+bool FS47Ambience::FarLifeIn(const FString& InSpace)
+{
+	// driving ("lab" before SOUND-SPACE-20261202, "cab" with s47.audio.CabSpace): the engine covers the far-off things
+	return InSpace != TEXT("lab") && InSpace != TEXT("cab");
+}
+
 void FS47Ambience::Through(const FString& InSpace, double InShut, double& Level, double& Cut)
 {
 	Level = InSpace == TEXT("yard") ? 1 : InSpace == TEXT("room") ? 0.05 : 0.04;
@@ -434,7 +440,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 	}
 	for (const TSharedPtr<FCricket>& C : Crickets) C->Schedule(Rate);
 	// ---------- far off ----------
-	if (Space == TEXT("lab") || bStilled) return;                     // the engine covers it; held still, nothing
+	if (!FarLifeIn(Space) || bStilled) return;                       // the engine covers it; held still, nothing
 	const double Busy = (0.3 + M) * (1 - 0.7 * FMath::Clamp(Thin, 0.0, 1.0)) * (1 - 0.6 * StormWant);
 	if ((T.Life -= Dt) <= 0)
 	{

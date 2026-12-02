@@ -808,7 +808,11 @@ void FS47PannerNode::Shade(double Behind01, double Distance)
 	const double A = Fc >= OpenCut ? 1.0 : 1.0 - FMath::Exp(-2.0 * Pi * Fc / Ctx->SampleRate);
 	const double A0 = ShadeA < 0.0 ? A : ShadeA;
 	ShadeA = A;
-	if (A0 >= 1.0 && A >= 1.0) { ShadeY[0] = Out.D[0][S47Quantum - 1]; ShadeY[1] = Out.D[1][S47Quantum - 1]; return; }
+	if (A0 >= 1.0 && A >= 1.0)
+	{
+		for (int32 C = 0; C < 2; ++C) { const double Y = Out.D[C][S47Quantum - 1]; ShadeY[C] = FMath::IsFinite(Y) ? Y : 0.0; }
+		return;
+	}
 	for (int32 C = 0; C < 2; ++C)
 	{
 		double Y = ShadeY[C];
@@ -819,7 +823,7 @@ void FS47PannerNode::Shade(double Behind01, double Distance)
 			Y += K * (D[J] - Y);
 			D[J] = float(Y);
 		}
-		ShadeY[C] = FMath::Abs(Y) < 1e-20 ? 0.0 : Y;
+		ShadeY[C] = !FMath::IsFinite(Y) || FMath::Abs(Y) < 1e-20 ? 0.0 : Y; // (a NaN that got in must not hold the ear dead for good)
 	}
 }
 

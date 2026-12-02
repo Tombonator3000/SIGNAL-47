@@ -236,10 +236,15 @@ void FS47Soundscape::Unhook()
 	bHooked = false;
 }
 
+// SOUND-SPACE-20261202: the night (noon to noon) the room's hum last went into the notebook's felt signs
+static int32 SoundscapeHumFeltNight = MIN_int32;
+static int32 SoundscapeNightOf(double Clock) { return FMath::IsFinite(Clock) ? int32(FMath::FloorToDouble((Clock - 12.0 * 3600.0) / 86400.0)) : 0; }
+
 void FS47Soundscape::Reset()
 {
 	Unhook();
 	bHush = false; HushHold = HushAgain = AfterHush = DevHushLeft = DevWiresLeft = 0;
+	SoundscapeHumFeltNight = MIN_int32;
 	Due.Reset();
 }
 
@@ -288,8 +293,13 @@ void FS47Soundscape::StepHush(double Dt)
 		if (!bReal && Gust > 0.65 && M->Audio) M->Audio->Sfx(TEXT("gust"), FS47Sound{ .Gain = float(0.25 + 0.3 * Gust), .Dest = TEXT("outdoor"), .Lp = 1400.f }); // (INDOOR-QUIET-20261120: the outdoor bus)
 		if (M->Omen && M->Space == TEXT("yard")) M->Omen->Felt(ES47OmenChannel::Hush, TEXT("the crickets stopped all at once"), bReal, From, true);
 		// SOUND-SPACE-20261202 (s47.audio.HushIndoors): indoors it is the room's own hum, the fridge and the tubes that stop dead
-		else if (M->Omen && bReal && US47Audio::HushIndoorsOn() && (M->Space == TEXT("room") || M->Space == TEXT("lab")))
+		// (on foot only, and once a night: it must not use up the night's few notes, FS47Omen's NotesPerNight)
+		else if (M->Omen && bReal && US47Audio::HushIndoorsOn() && (M->Space == TEXT("room") || M->Space == TEXT("lab")) && !(M->World && M->World->bDriving)
+			&& M->Freeform && SoundscapeHumFeltNight != SoundscapeNightOf(M->Freeform->Clock()))
+		{
+			SoundscapeHumFeltNight = SoundscapeNightOf(M->Freeform->Clock());
 			M->Omen->Felt(ES47OmenChannel::Hush, TEXT("the hum in the room stopped all at once"), true, From, false);
+		}
 		if (bLog)
 		{
 			UE_LOG(LogS47Soundscape, Display, TEXT("S47: soundscape hush %d (%s)"), HushCount, bReal ? TEXT("something real") : TEXT("a gust"));

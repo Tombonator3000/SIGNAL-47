@@ -175,6 +175,7 @@ void US47Audio::BeginDestroy()
 {
 	for (auto& Mix : SoundMixes) Mix.Value->Stop(0);
 	SoundMixes.Empty();
+	VacuumHits.Empty(); VacuumSerial++; // SOUND-SPACE-20261202: a vacuum's hits do not outlive the audio they would play on
 	if (Ctx.IsValid()) Ctx->Close();
 	Super::BeginDestroy();
 }
