@@ -1099,7 +1099,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			LampAt.Y = TopAt(LampAt, What);
 			// the shade turned to the eye: at yaw 0 the lamp's shade stands 11 cm towards -z of its foot (S47Office's OperationsDeskLight)
 			FVector ToEye = Eye - LampAt; ToEye.Y = 0; ToEye = ToEye.GetSafeNormal();
-			const double LampYaw = FMath::Atan2(-ToEye.X, -ToEye.Z);
+			// (MENU-SHOTS5-20261202: turned .9 rad off the eye, so the shade reads as a lamp, not a lit bar along the sill)
+			const double LampYaw = FMath::Atan2(-ToEye.X, -ToEye.Z) + .9;
 			const UStaticMeshComponent* LampProp = Prop(TEXT("S47MenuDeskLampProp"), LampMesh, LampAt, LampYaw, .55);
 			const bool bLamp = LampProp != nullptr;
 			if (LampProp) UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the lamp's bounds %s .. %s (three)"), *S47Three::ToThree(LampProp->Bounds.GetBox().Min).ToString(), *S47Three::ToThree(LampProp->Bounds.GetBox().Max).ToString());
@@ -1112,8 +1113,8 @@ void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, cons
 			L = NewObject<UPointLightComponent>(W, TEXT("S47MenuDeskLamp"));
 			L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
 			L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .62f, .3f));
-			L->SetAttenuationRadius(320); L->SetSourceRadius(2); L->SetSoftSourceRadius(3);
-			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.2f); // (MENU-SHOTS5: .2, was .6: its bright dot in the glass)
+			L->SetAttenuationRadius(160); L->SetSourceRadius(2); L->SetSoftSourceRadius(3);
+			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.2f); // (MENU-SHOTS5: .2, was .6: its bright dot in the glass; reach 1.6 m, was 3.2: the pool on the desk, not the computer)
 			L->RegisterComponent();
 			// inside the shade, under its top: the shade's own shadow keeps the light on the desk, off the glass and the ceiling
 			const FVector Bulb = LampAt + FVector(-.11 * FMath::Sin(LampYaw), Num(2, .2), -.11 * FMath::Cos(LampYaw));
