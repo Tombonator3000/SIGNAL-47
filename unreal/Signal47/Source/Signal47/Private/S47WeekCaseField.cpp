@@ -912,7 +912,7 @@ void FS47WeekCaseField::StepLooks(double Dt)
     UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: pulled out of the cab"));
    StopShake();
    if(!(M->World&&M->World->bDriving)&&F->Taken&&F->Taken->TakeNow(ES47Taker::Tall,TEXT("the antenna field"))){bTook=true;UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen %s and taken"),bInCab?TEXT("in the cab"):TEXT("on the field"));}
-   if(!bTook){bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtGaveUp()),4.f);UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, the taking refused: it goes back"));}
+   if(!bTook){bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtGaveUp()),4.f);S47SetsQuiet::AllClear(M,FigAt,false,false); /* DREAD-SETS: its steps off among the dishes, the crickets back */UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, the taking refused: it goes back"));}
   }
   return;
  }
@@ -950,7 +950,7 @@ void FS47WeekCaseField::StepLooks(double Dt)
  if(NextLook>=Order.Num()&&S.Age>=GiveUpAt())
  {
   bGaveUp=true;
-  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),Facing(FigAt+FVector(0,2.,0)),false))M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtGaveUp()),4.f);
+  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),Facing(FigAt+FVector(0,2.,0)),false))M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtGaveUp()),4.f);S47SetsQuiet::AllClear(M,FigAt,false,false); /* DREAD-SETS: its steps off among the dishes, the crickets back */
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the search gave up after %d looks"),Order.Num());
  }
 }

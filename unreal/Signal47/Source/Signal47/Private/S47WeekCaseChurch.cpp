@@ -658,7 +658,7 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
   {
    bTakeTried=true;
    if(F->Taken&&F->Taken->TakeNow(ES47Taker::Shade,TEXT("the church"))){UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen in the church and taken"));}
-   else{bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtGaveUp()),4.f);UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen, the taking refused: it goes back"));}
+   else{bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtGaveUp()),4.f);S47SetsQuiet::AllClear(M,ChurchAt(15.,1.,0.),true,true); /* DREAD-SETS: steps going off on the floor, a door shut far off */UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: seen, the taking refused: it goes back"));}
   }
   return;
  }
@@ -678,7 +678,7 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
  if(NextLook>=Order.Num()&&S.Age>=S47ChurchCase::GiveUpTime())
  {
   bGaveUp=true;
-  if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtGaveUp()),4.f);
+  if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtGaveUp()),4.f);S47SetsQuiet::AllClear(M,ChurchAt(15.,1.,0.),true,true); /* DREAD-SETS: steps going off on the floor, a door shut far off */
   UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: the search gave up after %d looks"),Order.Num());
  }
 }

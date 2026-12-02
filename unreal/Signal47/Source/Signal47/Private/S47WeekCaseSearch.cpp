@@ -353,11 +353,11 @@ void FS47WeekCase::StepSearch(double Dt)
   if(M->Audio){M->Audio->Beep(34.f,1.4f,.24f,0,TEXT("sine"));M->Audio->Beep(51.f,.6f,.1f,.2f,TEXT("sine"));}
  }
  if(O.bLooked&&O.Hide>=0&&O.Hide==R.InHide&&!bSeen&&R.PassedSaid<2){++R.PassedSaid;Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtPassed()),4.f,.6);}
- if(O.bGaveUp)Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtGaveUp()),4.f,1.);
+ if(O.bGaveUp){Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtGaveUp()),4.f,1.);S47SetsQuiet::AllClear(M,R.At,false,false);} // DREAD-SETS: its steps going off, the crickets back
  if(O.bTake&&F->Taken)
  {
   if(F->Taken->TakeNow(ES47Taker::Tall,TEXT("the Alderete place"))){R.bTaken=true;UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher took the player"));}
-  else{R.Brain.SendBack();Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtLetGo()),4.5f,.5);UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher reached the player, the taking was refused: it goes back"));}
+  else{R.Brain.SendBack();Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtLetGo()),4.5f,.5);S47SetsQuiet::AllClear(M,R.At,false,false);UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher reached the player, the taking was refused: it goes back"));}
  }
  if(O.bHome){R.bGone=true;R.bGaveUp=true;UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher is back in the shed"));}
 

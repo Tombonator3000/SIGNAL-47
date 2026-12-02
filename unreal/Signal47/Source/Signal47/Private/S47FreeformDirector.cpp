@@ -1,4 +1,5 @@
 #include "S47FreeformDirector.h"
+#include "S47DreadHaunt.h"
 #include "S47EventsWait.h"
 #include "S47ReadableFar.h"
 #include "S47TextCritic.h"
@@ -2629,7 +2630,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  if(Missions&&TaggedQuality<.025){double Q=0;if(Missions->TagPhoto(Shot,MissionKey,MissionTitle,Q)&&Q>=.025){TaggedQuality=Q;TaggedRegion=FBox2D(ForceInit);GradeAt.Reset();}else MissionKey.Empty();}
  // FIRSTHOUR-20261122: the small figure in the hay door, whatever else the frame claims: too small for the print from the fence (about
  // .017 of the frame), kept on the frame for the enlarger alone (strange.visor.n1.barn; the developing passes it by, FS47Enlarger::Developed)
- const bool bFhFigure=FS47Happenings::FirstHourOn()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->FirstHourFigureShown();
+ const bool bFhFigure=FS47Happenings::FirstHourOn()&&M->Freeform&&M->Freeform->Happenings&&M->Freeform->Happenings->FirstHourFigureShown()&&!S47DreadHaunt::FigureShown(); // (DREAD-SETS-20261202: not the haunt's, which borrows the body)
  if(bFhFigure)
  {
   FBox FigBox(ForceInit);TArray<const UPrimitiveComponent*> FigParts;FVector2D FigAt(.5,.5);FBox2D FigBounds(ForceInit);

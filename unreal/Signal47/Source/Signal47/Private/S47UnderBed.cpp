@@ -5,7 +5,12 @@
 #include "S47Omen.h"
 #include "S47FieldRadio.h"
 #include "S47IndoorAudio.h"
+#include "S47EventPlaces.h"
+#include "S47Freeform.h"
+#include "S47Hive.h"
+#include "S47Web.h"
 #include "HAL/IConsoleManager.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47UnderBed,Log,All);
 
@@ -19,6 +24,7 @@ namespace S47UnderBedLocal
  S47UnderBed::FBed GBed;
  S47UnderBed::FDrift GDrift;
  uint32 GDriftSeed=0;
+ double GClockLast=-1,GRate=1.,GDueCheck=0;bool GDueNow=false; // the game clock's pace (game s a real s); the planned act's check, 4 a second
  bool GLoggedOn=false;
  double Smooth(double A,double B,double X){if(X<=A)return 0.;if(X>=B)return 1.;X=(X-A)/(B-A);return X*X*(3.-2.*X);}
  double Phase(uint32 Seed,uint32 Salt){uint32 H=HashCombine(Seed,Salt);H^=H>>13;H*=0x5bd1e995u;H^=H>>15;return 2.*UE_DOUBLE_PI*double(H%10000u)/10000.;}
@@ -72,11 +78,44 @@ double DriftLevel(FDrift& St,double Seconds,uint32 Seed,double Dread01,bool bBef
  return MaxLevel*DriftShare*DriftPresence(Seconds,Seed)*(bSpeech?SpeechDuck:1.);
 }
 
+bool ActDue(double NowClock,double ActClock,double GameRate,bool bNear)
+{
+ if(!bNear||!FMath::IsFinite(NowClock)||!FMath::IsFinite(ActClock)||!FMath::IsFinite(GameRate)||GameRate<=0.)return false;
+ return NowClock>=ActClock-DueLead*GameRate&&NowClock<=ActClock+DueAfter*GameRate;
+}
+
 bool BeforeOf(US47Main* M)
 {
- if(!M||!M->IsFreeform()||M->Mode!=US47Main::EMode::Play||!M->Omen.IsValid())return false;
- for(const FS47OmenSource& S:M->Omen->Sources())if(S.bHushOnly||(S.bComing&&!FS47Omen::IsScript(S.Id)))return true;
- return false;
+ if(!M||!M->IsFreeform()||M->Mode!=US47Main::EMode::Play)return false;
+ if(M->Omen.IsValid())for(const FS47OmenSource& S:M->Omen->Sources())if(S.bHushOnly||(S.bComing&&!FS47Omen::IsScript(S.Id)))return true;
+ return GDueNow;
+}
+
+namespace
+{
+ // the planned act due near the player (S47Hive's plan): measured four times a second
+ void UnderBedStepDue(US47Main* M,double Dt)
+ {
+  using namespace S47UnderBedLocal;
+  FS47FreeformSession* F=M&&M->IsFreeform()?M->Freeform.Get():nullptr;
+  if(!F||!F->Active()){GClockLast=-1;GDueNow=false;return;}
+  const double Clock=F->Clock();
+  if(GClockLast>=0&&Dt>0.){const double Moved=Clock-GClockLast;if(Moved>=0.&&Moved<=Dt*600.)GRate=FMath::Lerp(GRate,Moved/Dt,FMath::Min(1.,Dt*2.));}
+  GClockLast=Clock;
+  if((GDueCheck-=Dt)>0.)return;
+  GDueCheck=.25;GDueNow=false;
+  if(!S47Hive::On())return;
+  const int32 Night=FS47FreeformSession::NightOf(Clock);
+  const FString Area=IsValid(M->Web.Get())?M->Web->Area():FString();
+  for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
+  {
+   if(E.Night!=Night||E.ActId.IsNone())continue;
+   bool bNear=E.bNoPlace||(E.bAtSaro&&Area==TEXT("saro"));
+   if(!bNear&&F->EventPlaces&&E.PlaceId.StartsWith(TEXT("place:")))
+    if(const FS47EventPlace* P=F->EventPlaces->Find(E.PlaceId.Mid(6))){const double D=F->EventPlaces->DistanceFromPlayer(*P);bNear=D>=0.&&D<=S47UnderBed::DueNearM;}
+   if(S47UnderBed::ActDue(Clock,E.ActClock,FMath::Max(GRate,1.),bNear)){GDueNow=true;return;}
+  }
+ }
 }
 
 double DreadOf(US47Main* M)
@@ -164,6 +203,7 @@ void Step(US47Main* M,double Dt)
  {
   // DREAD-SETS-20261202 (s47.audio.UnderBedDrift): its own schedule and pitch; gone at once before something real
   if(GDriftSeed==0)GDriftSeed=uint32(FPlatformTime::Cycles())|1u;
+  UnderBedStepDue(bLive?M:nullptr,Dt);
   const bool bBefore=bLive&&BeforeOf(M);
   const bool bWasSilent=GDrift.Silent>0.;
   L=bLive&&Enabled()?DriftLevel(GDrift,Now,GDriftSeed,Dread,bBefore,bSpeech,Dt):0.;
@@ -195,6 +235,8 @@ bool SelfTest(TArray<FString>& Lines)
   Check(Lo>=.7-1e-9&&Hi<=1.+1e-9&&Hi-Lo>.2,TEXT("the slow LFO breathes between 0.7 and 1"));
  }
  Check(DreadOf(nullptr)==0.,TEXT("no game: no dread"));
+ Check(ActDue(1000.,1020.,10.,true)&&!ActDue(1000.,1030.,10.,true)&&ActDue(1110.,1000.,10.,true)&&!ActDue(1130.,1000.,10.,true)&&!ActDue(1000.,1020.,10.,false)&&!ActDue(1000.,1020.,std::numeric_limits<double>::quiet_NaN(),true),
+  TEXT("DREAD-SETS: a planned act near the player: silent from 2.5 real s before it is due (the game clock's pace) to 12 s after; not when it is elsewhere"));
  // DREAD-SETS-20261202 (s47.audio.UnderBedDrift): no danger meter. A simulated hour: a low background dread with three near contacts,
  // each one rising over 30 s, with a hush 2.5 s before it (the ladder's last step).
  {

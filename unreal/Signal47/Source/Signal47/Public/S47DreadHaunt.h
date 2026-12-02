@@ -23,23 +23,33 @@ struct FS47MapView;
 //   counts on the night (FS47Attention +1). 0: nothing counted, nothing stands.
 //
 // s47.dread.UiLie (1), missing 2: the notebook's survey sheet lies once. In week 4 (nights 22 to 28) from 22:00, the first time the map
-//   is drawn, it carries one more numbered pencil mark than the player made: at the place of tonight's first act out there (the hive's
-//   plan, FS47Aftermath::AheadPick), else at the player's own most used spot. For LieSeconds it is there; the next time the sheet is
-//   drawn it is gone. Never explained. 0: the sheet as the player made it.
+//   is drawn, it carries one more numbered pencil mark than the player made: a plausible spot 30 to 60 m from their own most used spot
+//   (else from where they are), where nothing is planned tonight (clear of every place the hive has an act at: a lie, not a lead). For
+//   LieSeconds it is there; the next time the sheet is drawn it is gone. Never explained. 0: the sheet as the player made it.
 //
 // The printer at nights 29 and 30 (S47DreadPrinter) lists both among the month's rows. Saved under the predecessor's object, key
 // "haunt" (optional: an older save starts with nothing counted).
 namespace S47SetsQuiet
 {
 	SIGNAL47_API bool On(); // s47.horror.SetsQuiet
-	struct FLine { const TCHAR* Old; const TCHAR* Felt; }; // Felt empty: nothing at all
+	// First: said the first time in a session (what the player perceives, and the instruction if the old line had one); After: every
+	// time after (the instruction alone: «Stay down, lamp off.», «Out of a door, now.»; empty: nothing). Empty First: nothing at all.
+	struct FLine { const TCHAR* Old; const TCHAR* First; const TCHAR* After; };
 	SIGNAL47_API TArrayView<const FLine> Lines();
 	SIGNAL47_API const FLine* Find(const FString& Old);
-	// pure: quiet off: Old. Quiet on: a line of the table: its Felt the first time (bSaidBefore false), else nothing; any other line: Old.
+	// pure: quiet off: Old. Quiet on: a line of the table: First the first time (bSaidBefore false), else After; any other line: Old.
 	SIGNAL47_API FString Pick(const FString& Old, bool bQuiet, bool bSaidBefore);
 	// the game's: the same, once a session per line
 	SIGNAL47_API FString Say(const FString& Old);
 	SIGNAL47_API void ResetSession();
+
+	// The all-clear, heard, not said, where a line that said "it has gone" is gone: its steps going off from From, away from the player,
+	// slower and fainter until they stop; with bDoor a door shut far off after them; out of doors the night's sounds (the crickets)
+	// held still while it goes and then swelling back in. Nothing with the switch off (the old line says it).
+	struct FStep { float When = 0; double Out = 0; float Gain = 0; };
+	SIGNAL47_API TArray<FStep> RecedeSteps(); // pure: when each step falls, how far past From, how loud
+	SIGNAL47_API float AllClearSeconds();     // pure: the last step, and the door after it
+	SIGNAL47_API void AllClear(US47Main* M, const FVector& From, bool bIndoors, bool bDoor);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
@@ -65,9 +75,16 @@ namespace S47DreadHaunt
 	SIGNAL47_API bool ShowNow(double Dist, bool bInView);
 	SIGNAL47_API bool GoneNow(double Dist, bool bSaro, double LookedSecs, bool bInView, double ShownSecs);
 	SIGNAL47_API bool LieMay(bool bOn, bool bDone, int32 Night, double Hour);
+	// The lie's place (road-local): a plausible spot 30 to 60 m from Near (the player's own most used spot, else where they are), on a
+	// bearing from the seed, kept at least LieClearM from every place something is planned tonight (Planned); none clear: the clearest.
+	constexpr double LieNearM = 30, LieFarM = 60, LieClearM = 40;
+	SIGNAL47_API FVector2D LieSpot(const FVector2D& Near, uint32 Seed, TConstArrayView<FVector2D> Planned);
 
 	// ---------- the game ----------
 	SIGNAL47_API void Step(US47Main* M, double Dt);      // from FS47Predecessor::Step
+	// The figure standing on the player's spot is FS47Happenings' first-hour figure, borrowed: while it is up, the first hour's photo claim
+	// (the barn's hay door, FS47FreeformDirector) must not take it for the barn's.
+	SIGNAL47_API bool FigureShown();
 	SIGNAL47_API void FillMap(US47Main* M, FS47MapView& V); // from US47Flow's survey sheet, after the player's own marks
 	SIGNAL47_API S47J::FObj Save();                       // invalid: nothing to keep
 	SIGNAL47_API void Load(US47Main* M, const S47J::FObj& O);

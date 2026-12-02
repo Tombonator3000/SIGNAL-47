@@ -652,6 +652,7 @@ void FS47Happenings::StepPump(double Dt)
  {
   Deed(TEXT("You kept low in the dark until it gave up on you."));
   S47Felt::DangerThought(M,S47SetsQuiet::Say(TEXT("It lost me in the dark.")));
+  if(!FigAt.IsNearlyZero())S47SetsQuiet::AllClear(M,FigAt,false,false); // DREAD-SETS-20261202: heard going, not said
   S47Rumble::Pulse(M,.3f,.8f,S47Rumble::Low);
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it lost the low, dark player and gave up"));
  }

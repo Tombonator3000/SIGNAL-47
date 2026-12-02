@@ -33,7 +33,13 @@ namespace S47UnderBed
  struct FDrift { double Silent=0; };                        // seconds of held silence left
  // pure: the drifting bed's level now (bBefore: a hush, a coming source; Dread past DropDread counts the same)
  double DriftLevel(FDrift& S,double Seconds,uint32 Seed,double Dread01,bool bBefore,bool bSpeech,double Dt);
- bool BeforeOf(US47Main* M);                                // a hush or a source only coming, now (0 outside a live Freeform game)
+ bool BeforeOf(US47Main* M);                                // a hush, a source only coming, or a planned act due near the player, now
+ // A contact that posts no omen before it: the hive's plan knows when each of tonight's acts is due (FS47HiveEmission::ActClock) and
+ // where (a place, SARO, or wherever the player is). Due within DueLead real seconds (the game clock's own pace measured as it runs)
+ // and near the player (DueNearM of its place, SARO while there, anywhere for an act with no place): silent, from then until DueAfter
+ // real seconds past it. Unknown: the dread past DropDread is still the instant drop.
+ constexpr double DueLead=2.5,DueAfter=12.,DueNearM=250.;
+ bool ActDue(double NowClock,double ActClock,double GameRate,bool bNear); // pure
 
  // One bed on one audio.
  class SIGNAL47_API FBed

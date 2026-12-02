@@ -1398,6 +1398,10 @@ void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,cons
   else if(Cue==ECue::Searching)S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
   else if(Cue==ECue::GaveUp||Cue==ECue::Passed)S47Rumble::Pulse(M,.15f,.6f,S47Rumble::Low);
  }
+ if(Cue==ECue::GaveUp)
+ {
+  S47SetsQuiet::AllClear(M,At,false,false); // DREAD-SETS-20261202: the all-clear heard (its steps going off, the crickets back), not said
+ }
  // HORROR-LADDER-20261202 (horror critique 12): the hunt let go of a player lying low and dark: where they hid is known here, for the
  // Hive's ledger (its "Hid" field, and the next night's memory sign round it)
  if((Cue==ECue::GaveUp||Cue==ECue::Passed)&&M->Player&&M->Stress&&M->Stress->Hidden()>=.5)
