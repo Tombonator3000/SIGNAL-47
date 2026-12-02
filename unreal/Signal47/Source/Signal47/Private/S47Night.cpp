@@ -244,8 +244,9 @@ void US47Night::Init(US47Main* InM)
 		if (!Self.IsValid()) return;
 		US47Main* Mn = Self->M;
 		if (Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Director) Mn->Freeform->Director->Photo(Shot);
-		if (Mn->Audio) Mn->Audio->Shutter();
-		Mn->UI->ShutterFlash();
+		// FELT-0212 (s47.photo.ShutterFeel, LiveFocus): the shutter felt by what the frame caught, the finder's counter turned (FS47PhotoLab)
+		if (Mn->PhotoLab) Mn->PhotoLab->ShutterFelt(Shot, Left);
+		else { if (Mn->Audio) Mn->Audio->Shutter(); Mn->UI->ShutterFlash(); }
 		// the patch with no stars in it, on the print (story/starHole.ts)
 		const TPair<FString, FVector2D>* Hole = Shot.Targets.FindByPredicate([](const TPair<FString, FVector2D>& T) { return T.Key == TEXT("starhole"); });
 		if (Hole && Self->Hooks.StarHolePhotographed) Self->Hooks.StarHolePhotographed(Shot.Id, !Self->OneAtATime() && !(Mn->Audio && Mn->Audio->PhonePlaying()));

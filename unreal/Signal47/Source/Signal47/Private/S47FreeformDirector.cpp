@@ -2470,6 +2470,8 @@ int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
 void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
 {
  TaggedShot.Empty();TaggedIncident.Empty();TaggedTitle.Empty();bTaggedLamps=false;TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);PhotoSubjectMean=-1;
+ // FELT-0212: the hand-held frame's result starts empty (a trail or trip camera's frame is nobody's shutter)
+ if(!Shot.Id.StartsWith(TEXT("trail"))&&!Shot.Id.StartsWith(TEXT("trip"))){ShutterShot=Shot.Id;ShutterKind=uint8(S47PhotoLoop::EShot::Empty);bShutterHot=false;}
  if(!bEnabled||Shot.Id.IsEmpty()||Shot.bUnavailable||!M||!M->FieldCamera||!M->Web)return;
  // This hook is invoked only after a real scene capture. Controls work after
  // the encounter ends, independently of new-incident photographic claims.
@@ -2799,6 +2801,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  {
   // Nothing to make out on the print; what is too small for it is kept with the frame (ENLARGE-20261108, EnlargedSubject).
   if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
+  if(!SmallKey.IsEmpty()&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Speck); // FELT-0212
   return;
  }
  TaggedShot=Shot.Id;TaggedIncident=!MissionKey.IsEmpty()?MissionKey:!StrangeKey.IsEmpty()?StrangeKey:RoadPhoto?RoadIncident:IncidentId;
@@ -2829,7 +2832,9 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
    // like any other; that nothing came out is found on the print (PrintEmpty, at the wet bench and the film counter).
    TaggedShot.Empty();
    if(S47PhotoOwn::LateTitle()){DarkShots.AddUnique(Shot.Id);while(DarkShots.Num()>MostDark)DarkShots.RemoveAt(0);Changed();}
-   if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
+   if(!bQuietPhoto&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Dark); // FELT-0212
+   // FELT-0212 (s47.photo.ShutterFeel): with the late title the shutter now says the frame is black (what it shows still waits for the print)
+   if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoLoop::ShutterFeel()&&S47PhotoOwn::LateTitle()?S47PhotoLoop::FeltShutterLine(S47PhotoLoop::EShot::Dark,false):S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
    return;
   }
  }
@@ -2869,7 +2874,11 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
  if(M&&M->Freeform)M->Freeform->SyncFog(); // trinn 3: a better frame of a claim whose print was fogged finds it again
  // trinn 3: a source's photograph pays once; another of the same place and night is kept, and said to be
  const bool bSourcePaid=M&&M->Freeform&&!Existing->SourceId.IsEmpty()&&M->Freeform->FieldPaidFor(Existing->SourceId,TEXT("photo"));
+ // FELT-0212: what the shutter caught (S47PhotoLoop::FeelOf); with s47.photo.ShutterFeel and the late title its own words
+ if(!bQuietPhoto&&ShutterShot==Shot.Id){ShutterKind=uint8(Existing->bPaid||bSourcePaid?S47PhotoLoop::EShot::Kept:S47PhotoLoop::EShot::Caught);bShutterHot=bHotNow;}
+ const bool bFeltLine=S47PhotoLoop::ShutterFeel()&&S47PhotoOwn::LateTitle();
  Changed();if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(Existing->bPaid?FString(TEXT("Already registered. The new photograph stays in the album; no extra credit.")):bSourcePaid?FString(TEXT("On the roll. A photograph of this place and night is already paid; this one goes in the file."))
+  :bFeltLine?S47PhotoLoop::FeltShutterLine(S47PhotoLoop::EShot::Caught,bHotNow)
   :S47PhotoOwn::ShutterLine(Existing->Reward,S47PhotoOwn::LateTitle())+(bHotNow?S47LoopLedger::HotShutterTail():FString()),5); // PHOTO-OWN-20261120: at the shutter, only that it was taken (LOOP-LEDGER: and that it is hot)
  // EVIDENCE-DOSSIER-20261113: logged where it was taken, in the file of the one it shows (none for the shade or the sky); once a claim.
  if(M&&M->Freeform)
@@ -2895,6 +2904,136 @@ FString FS47FreeformDirector::PrintLine(const FString& ShotId) const
 bool FS47FreeformDirector::PrintEmpty(const FString& ShotId) const
 {
  return S47PhotoOwn::LateTitle()&&!ShotId.IsEmpty()&&DarkShots.Contains(ShotId)&&!Claims.ContainsByPredicate([&ShotId](const FPhotoClaim& P){return P.PhotoId==ShotId;});
+}
+// FELT-0212 (s47.photo.ShutterFeel): the last hand-held frame's result
+S47PhotoLoop::EShot FS47FreeformDirector::ShutterResult(const FString& ShotId,bool& bOutHot) const
+{
+ bOutHot=false;
+ if(ShotId.IsEmpty()||ShotId!=ShutterShot)return S47PhotoLoop::EShot::Empty;
+ bOutHot=bShutterHot;
+ return static_cast<S47PhotoLoop::EShot>(ShutterKind);
+}
+// FELT-0212 (s47.photo.LiveFocus): the subject in the raised camera's frame now. The same sources and the same measures as TagPhoto's
+// frame test (Qualify for a body, BoxSight for a drawn box, S47OrbPhoto for the light over the land), read without claiming anything:
+// every candidate is projected, the largest legible ones are traced in turn (at most four lines a call) and the first in the clear is it.
+bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
+{
+ Out=S47PhotoLoop::FGradeIn();
+ if(!bEnabled||!M||!M->FieldCamera||!M->FieldCamera->bRaised||!M->Web||!M->Freeform)return false;
+ const US47FieldCamera* Camera=M->FieldCamera.Get();
+ UWorld* World=M->Web->GetWorld();
+ if(!World)return false;
+ const FVector Eye=S47Three::ToThree(Camera->PhotoLoc);
+ struct FCand
+ {
+  FVector At=FVector::ZeroVector;double Size=0;FVector2D Centre=FVector2D(.5,.5);
+  const UPrimitiveComponent* Comp=nullptr;TArray<const UPrimitiveComponent*> Parts;
+  bool bVisit=false,bComing=false,bNoTrace=false;
+ };
+ TArray<FCand> Cands;
+ // a body: its middle At, Height metres tall (Qualify's measure)
+ auto Body=[&](const FVector& At,double Height,const UPrimitiveComponent* C,bool bVisit=false)
+ {
+  if(!C)return;
+  const auto P=Camera->Project(At),Top=Camera->Project(At+FVector(0,Height*.5,0)),Bottom=Camera->Project(At-FVector(0,Height*.5,0));
+  if(!P.bFront||!Top.bFront||!Bottom.bFront||P.U<.06||P.U>.94||Top.V<.04||Bottom.V>.96)return;
+  const double Size=FMath::Abs(Bottom.V-Top.V);
+  if(Size<.025)return;
+  FCand Cd;Cd.At=At;Cd.Size=FMath::Clamp(Size,0.,1.);Cd.Centre=FVector2D(P.U,P.V);Cd.Comp=C;Cd.bVisit=bVisit;
+  Cands.Add(MoveTemp(Cd));
+ };
+ // a drawn box (UE centimetres; BoxSight's measure)
+ auto Boxed=[&](const FBox& Box,const TArray<const UPrimitiveComponent*>& Parts)
+ {
+  if(!Box.IsValid)return;
+  const double Height=FMath::Max(.1,Box.GetSize().Z*.01);
+  const FVector At=S47Three::ToThree(Box.GetCenter())+FVector(0,FMath::Max(0.,.35-Height*.5),0);
+  const auto P=Camera->Project(At),Top=Camera->Project(At+FVector(0,Height*.5,0)),Bottom=Camera->Project(At-FVector(0,Height*.5,0));
+  if(!P.bFront||!Top.bFront||!Bottom.bFront||P.U<.06||P.U>.94||Top.V<.04||Bottom.V>.96)return;
+  FBox2D Bounds(ForceInit);bool Front=true;
+  for(int32 I=0;I<8;++I)
+  {
+   const FVector Corner((I&1)?Box.Max.X:Box.Min.X,(I&2)?Box.Max.Y:Box.Min.Y,(I&4)?Box.Max.Z:Box.Min.Z);
+   const auto Q=Camera->Project(S47Three::ToThree(Corner));Front&=Q.bFront;Bounds+=FVector2D(Q.U,Q.V);
+  }
+  if(!Front||!Bounds.bIsValid)return;
+  const double Size=FMath::Clamp(FMath::Max(Bounds.Max.X-Bounds.Min.X,Bounds.Max.Y-Bounds.Min.Y),0.,1.);
+  if(Size<.025)return;
+  FCand Cd;Cd.At=At;Cd.Size=Size;Cd.Centre=FVector2D(P.U,P.V);Cd.Parts=Parts;
+  Cands.Add(MoveTemp(Cd));
+ };
+ // the bodies out (TagPhoto's strange things), and the event's own watchers
+ if(M->Night&&M->Night->Glimpses)for(const auto& I:M->Night->Glimpses->Individuals())if(I.bRendered)Body(I.Eye-FVector(0,.5,0),1.2,M->Night->Glimpses->ControlledPhotoBody(I.Id));
+ {TArray<TPair<FVector,UPrimitiveComponent*>> Greys;S47GreyErrand::PhotoBodies(M,Greys);for(const auto& G:Greys)Body(G.Key-FVector(0,.5,0),1.2,G.Value);}
+ {TArray<S47AlienInPlay::FPhotoBody> Watchers;S47AlienInPlay::PhotoBodies(M,Watchers);for(const auto& Wb:Watchers)Body(Wb.At,Wb.Height,Wb.Comp);}
+ const FS47FarmSite* Site=M->Freeform->FarmSite.Get();
+ if(Site)if(const auto VEye=Site->VisitBodyEye())if(const UPrimitiveComponent* Mesh=Site->VisitPhotoBody())
+ {
+  const bool bCrab=Site->VisitKind()==1;
+  Body(*VEye-FVector(0,bCrab?.35:.95,0),bCrab?.55:1.9,Mesh,true);
+ }
+ if(Missions)if(const FS47MissionFeed* Feed=Missions->Feed()){FVector FeedEye;const UPrimitiveComponent* FeedMesh=nullptr;if(Feed->PhotoBody(FeedEye,FeedMesh))Body(FeedEye-FVector(0,.95,0),1.9,FeedMesh);}
+ // the event's own lit thing (the dusk orb, the craft's first part), as TagPhoto reads it when the event is in this scene
+ if(Effects&&!Event.IsEmpty()&&SameScene()&&PhysicalObjectPresented())
+ {
+  if(Event==TEXT("dusk_orb")){if(const UStaticMeshComponent* C=Effects->Orb.Get())Body(S47Three::ToThree(C->Bounds.Origin),FMath::Max(.1,double(C->Bounds.BoxExtent.Z)*.02),C);}
+  else if(Effects->Parts.Num())if(const UStaticMeshComponent* C=Effects->Parts[0].Get())if(C->IsVisible())Body(S47Three::ToThree(C->Bounds.Origin),FMath::Max(.1,double(C->Bounds.BoxExtent.Z)*.02),C);
+ }
+ // drawn strange things of the happenings, the big night's shape, a strike
+ if(M->Freeform->Happenings)
+ {
+  TArray<FS47Happenings::FPhotoSubject> Props;M->Freeform->Happenings->PhotoSubjects(Props);
+  for(const auto& P:Props)if(!StrangeGroupOf(P.Kind).IsEmpty())Boxed(P.Box,P.Parts);
+  FBox BigBox(ForceInit);TArray<const UPrimitiveComponent*> BigParts;
+  if(M->Freeform->Happenings->BigPhotoSubject(BigBox,BigParts))Boxed(BigBox,BigParts);
+ }
+ if(M->Freeform->StrikeField)
+ {
+  TArray<FS47StrikeField::FPhotoSubject> Bolts;M->Freeform->StrikeField->PhotoSubjects(Bolts);
+  for(const auto& P:Bolts)Boxed(P.Box,P.Parts);
+ }
+ // the light over the land (its own clear line and its own size by distance, S47OrbPhoto)
+ if(M->SkyVisitors&&S47OrbPhoto::On())
+ {
+  FVector At;bool bOrbComing=false;double Start=0;
+  if(M->SkyVisitors->AwayPhoto(At,bOrbComing,Start))
+  {
+   const auto P=Camera->Project(At);const double Dist=FVector::Dist(Eye,At);
+   if(S47OrbPhoto::InFrame(P.bFront,P.U,P.V,Dist,M->SkyVisitors->ClearLine(Eye,At),true))
+   {
+    FCand Cd;Cd.At=At;Cd.Size=FMath::Clamp(S47OrbPhoto::Quality(Dist),0.,1.);Cd.Centre=FVector2D(P.U,P.V);Cd.bComing=bOrbComing;Cd.bNoTrace=true;
+    if(Cd.Size>=.025)Cands.Add(MoveTemp(Cd));
+   }
+  }
+ }
+ if(Cands.IsEmpty())return false;
+ Cands.Sort([](const FCand& A,const FCand& B){return A.Size>B.Size;});
+ FCollisionQueryParams Params(SCENE_QUERY_STAT(FreeformLiveSight),true);if(M->Player)Params.AddIgnoredActor(M->Player);
+ const FCand* It=nullptr;
+ for(int32 I=0,Traced=0;I<Cands.Num()&&!It;++I)
+ {
+  const FCand& Cd=Cands[I];
+  if(Cd.bNoTrace){It=&Cd;break;}
+  if(Traced>=4)break;
+  ++Traced;
+  FHitResult Hit;
+  const bool bBlocked=World->LineTraceSingleByChannel(Hit,Camera->PhotoLoc,S47Three::ToUE(Cd.At),ECC_Visibility,Params);
+  const UPrimitiveComponent* HitC=Hit.Component.Get();
+  if(!bBlocked||(Cd.Comp&&HitC==Cd.Comp)||(HitC&&Cd.Parts.Contains(HitC)))It=&Cd;
+ }
+ if(!It)return false;
+ Out.Size=It->Size;Out.Centre=It->Centre;Out.DistM=FVector::Dist(Eye,It->At);
+ Out.HandSpeed=S47PhotoLoop::HandSpeed();Out.SteadyFor=S47PhotoLoop::SteadyNow();
+ // watching and coming, as S47PhotoLoop::GradeNow reads them at the shutter
+ Out.bWatching=M->Freeform->Attention&&S47LoopLedger::HotFrame(M->Freeform->Attention->Score());
+ Out.bComing=It->bComing;
+ if(It->bVisit&&Site)
+ {
+  const FS47FieldChase& C=Site->FieldChase();
+  Out.bWatching|=C.Alert();
+  Out.bComing|=Site->VisitBodyComing()||(C.Phase()==FS47FieldChase::EPhase::Hunt&&C.SeenNow());
+ }
+ return true;
 }
 bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
 {

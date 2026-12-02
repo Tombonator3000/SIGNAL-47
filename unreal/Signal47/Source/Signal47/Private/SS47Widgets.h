@@ -4,6 +4,7 @@
 #include "Fonts/SlateFontInfo.h"
 #include "S47Docs.h"
 #include "S47MessageQueue.h"
+#include "S47PhotoLoop.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -83,9 +84,11 @@ public:
 	void Objective(const FString& Text);
 	void Examine(const FString& Text) { ExamineText = Text; }
 	void ClockSeconds(const FString& Text) { SecondsText = Text; }
-	struct FViewfinder { bool bOn = false; FSlateRect Rect; FString Frame, Status, Free, Hint; bool bOk = false, bFreeOk = false; };
+	struct FViewfinder { bool bOn = false; FSlateRect Rect; FString Frame, Status, Free, Hint; bool bOk = false, bFreeOk = false; FS47LiveFinder Live; };
 	void Viewfinder(const FViewfinder& V) { Vf = V; }
-	void ShutterFlash() { FlashT = 0.28f; }
+	// FELT-0212 (s47.photo.ShutterFeel): Kind 1 a frame that caught something, 2 a hot one: a longer hold that goes white; 0 the black
+	// third of a second as before
+	void ShutterFlash(int32 Kind = 0) { FlashKind = Kind; FlashDur = Kind > 0 ? (Kind > 1 ? 0.5f : 0.42f) : 0.28f; FlashT = FlashDur; }
 	/** A line written into the notebook (AS47Story::Note): the NOTED slip, bottom left, in turn. */
 	void Noted(const FString& Text);
 	/** SAVE-SARO-20261108: LOG FILED, a small stamp over the gauges for a few seconds (S47HudGauges::FiledAlpha). */
@@ -142,6 +145,8 @@ private:
 	TSharedPtr<class SHorizontalBox> HintRow;
 	FViewfinder Vf;
 	float FlashT = 0.f;
+	float FlashDur = 0.28f; int32 FlashKind = 0; // FELT-0212
+	void PaintLiveFinder(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FSlateRect& R) const; // FELT-0212
 	// the NOTED slips: the one showing (its time on screen) and the ones waiting
 	TArray<FString> Slips;
 	float SlipT = -1.f;

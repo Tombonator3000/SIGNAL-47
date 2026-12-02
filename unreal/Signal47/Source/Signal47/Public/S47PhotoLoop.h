@@ -25,6 +25,26 @@ class US47Main;
 //                                the ANYWHERE way: a vague circle on the map, a photo chance, nothing explained (S47DriveOut.cpp).
 // Saved: nothing here. The landmark is a target on the frame (saved with the album), the night records it was paid for the session's
 // ("minutes", optional), the misses and a trip's start are the bearings' (FS47Places, optional keys), the drive-out is its circle and its records. An older save reads as no misses and nothing to judge.
+// FELT-0212 (s47.photo.LiveFocus, ShutterFeel; S47PhotoLoop (f) below): what the Freeform viewfinder draws live, as the photo lab
+// (FS47PhotoLab::Update) smooths it each frame and hands it through US47UI::Viewfinder to the HUD (SS47Hud's viewfinder). bOn false: the
+// finder as before.
+struct FS47LiveFinder
+{
+ bool bOn=false;
+ bool bSubject=false,bSteady=false;
+ int32 Band=0;               // 0 far or nothing, 1 within 70 m, 2 within 30 m, 3 within 12 m
+ float Split=1.f;            // the rangefinder's two halves apart: 1 wide open, 0 closed
+ float Steady=0.f;           // the STEADY needle's way to its mark, 0 to 1
+ float Shake=0.f;            // how hard the hand swings that needle, 0 to 1
+ float Price=0.f;            // the light meter's reading, 0 to 1 (what is out there, and how much they mind the player)
+ float Tell=0.f;             // the meter slammed to the pin, 1 falling to 0
+ int32 Frames=-1,FramesWas=-1; // the roll's frame counter (-1 none) and the number it is turning over from
+ float Roll=1.f;             // the counter's turn, 0 to 1 (1: at rest)
+ FString Stamp;              // the data back's word after a frame (IN FRAME, HOT FRAME, NOTHING ...)
+ float StampT=0.f;           // its strength, 1 falling to 0
+ int32 StampKind=0;          // 0 dim, 1 caught, 2 hot
+};
+
 namespace S47PhotoLoop
 {
  SIGNAL47_API bool Coherence();
@@ -181,6 +201,7 @@ namespace S47PhotoLoop
   FVector2D Centre=FVector2D(.5,.5);   // where the subject is in the frame (u right, v down)
   bool bWatching=false,bComing=false,bLandmark=false;
   double HandSpeed=0;                  // how fast the player was moving at the shutter, metres a second
+  double SteadyFor=0;                  // FELT-0212 (s47.photo.HoldSteady): seconds the frame was held still on the subject before it
  };
  SIGNAL47_API int32 GradePoints(const FGradeIn& In);
  SIGNAL47_API int32 GradeFromPoints(int32 Points);
@@ -196,8 +217,8 @@ namespace S47PhotoLoop
  SIGNAL47_API bool UnseenGrade();
  SIGNAL47_API bool FlashClose();
  SIGNAL47_API bool Unseen(const FGradeIn& In);
- SIGNAL47_API int32 GradePointsFor(const FGradeIn& In,bool bUnseenRule);
- inline int32 GradeOfFor(const FGradeIn& In,bool bUnseenRule){return GradeFromPoints(GradePointsFor(In,bUnseenRule));}
+ SIGNAL47_API int32 GradePointsFor(const FGradeIn& In,bool bUnseenRule,bool bSteadyRule=false);
+ inline int32 GradeOfFor(const FGradeIn& In,bool bUnseenRule,bool bSteadyRule=false){return GradeFromPoints(GradePointsFor(In,bUnseenRule,bSteadyRule));}
  SIGNAL47_API int32 FlashGradeFor(int32 Grade,bool bFlash,double DistM,bool bRule);
  // "FAINT" .. "CLOSE"; empty for none. The pay's factor (1 for none: an older save's frame, or a frame with the setting at 0).
  SIGNAL47_API FString GradeWord(int32 Grade);
@@ -209,9 +230,64 @@ namespace S47PhotoLoop
  // The hand at the shutter: the photo lab's camera step says how fast the player moves while the camera is up (smoothed).
  SIGNAL47_API void NoteHand(double MetresPerSecond);
  SIGNAL47_API double HandSpeed();
+ // FELT-0212 (s47.photo.HoldSteady): the photo lab's camera step says how long the frame has been held still on a subject (0 when not).
+ SIGNAL47_API void NoteSteady(double Seconds);
+ SIGNAL47_API double SteadyNow();
  // The game's side: the grade of a frame just tagged with a claim (Quality, Region: the Director's; At: the subject in three-space, or
  // unset). GradeNone with the setting off or nothing to grade.
  SIGNAL47_API int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D& Region,const TOptional<FVector>& At);
+
+ // ---- (f) FELT-0212 (Tom 2 December: «mye skjer, men merkes ikke»; the camera is the game's verb, so it must be felt as it is used)
+ //   s47.photo.LiveFocus   1: the Freeform viewfinder reads the subject live instead of the fixed ROUTINE REFERENCE line: a split-image
+ //                            rangefinder patch that closes in steps as a subject comes inside FarM, NearM and CloseM, a STEADY match
+ //                            needle that settles as the frame is held still on it, a light meter needle that twitches harder the
+ //                            more is out there and the more they are minding the player (the price), a faint tone rising with the
+ //                            frame, and the roll's frame counter in the corner, turning over at each exposure. The needle slams to
+ //                            the pin, with a dry knock, when the hidden attention jumps while the camera is up or just after a frame
+ //                            (the photograph or the long look noticed). Read four times a second (PreviewIn, from
+ //                            FS47FreeformDirector::LiveSubject). 0: the old line, nothing live.
+ //   s47.photo.HoldSteady  1: a frame held still on its subject for SteadyHoldS or more (the hand under SteadyHand) grades SteadyPoints
+ //                            higher (the STEADY needle on its mark says so before the shutter). 0: the points as before.
+ //   s47.photo.ShutterFeel 1: the shutter tells a frame that caught something from an empty or black one: its own words ("Something in
+ //                            the frame." or "Nothing but dark."), a short white hold on the screen and the film wound on twice with a
+ //                            heartbeat under it, more for a hot frame; an empty frame a dead click. The grade itself is still said
+ //                            only on the developed print. 0: as before.
+ SIGNAL47_API bool LiveFocus();
+ SIGNAL47_API bool HoldSteady();
+ SIGNAL47_API bool ShutterFeel();
+ inline constexpr double SteadyHand=.35,SteadyTurnDeg=7.,SteadyHoldS=1.5,LiveTickS=.25;
+ inline constexpr int32 SteadyPoints=1;
+ // Pure: whether a frame held SteadyFor seconds gets the steady point.
+ inline bool SteadyEarned(double SteadyFor){return FMath::IsFinite(SteadyFor)&&SteadyFor>=SteadyHoldS;}
+ // What the viewfinder shows for a subject (In; bSubject false: nothing legible in the frame) with Price (0 to 1: the omens near and the
+ // attention, PriceOf) under it. Pure and without side effects: Grade is exactly GradeOf(In) with a subject (the shutter's rule), GradeNone
+ // without one. Band: 0 beyond FarM (or nothing), 1 within FarM, 2 within NearM, 3 within CloseM (by the size in the frame when the
+ // distance is not known, as GradePoints does). Split: the rangefinder's two halves apart, 1 wide open to 0 closed. Steady01: the
+ // STEADY needle's way to its mark; bSteady: on it (SteadyEarned).
+ struct FPreview
+ {
+  bool bSubject=false,bSteady=false;
+  int32 Band=0,Points=0,Grade=GradeNone;
+  double Split=1,Steady01=0,Price=0;
+ };
+ SIGNAL47_API FPreview PreviewIn(const FGradeIn& In,bool bSubject,double Price);
+ SIGNAL47_API int32 BandOf(const FGradeIn& In);
+ SIGNAL47_API double SplitFor(int32 Band);
+ // Pure: the light meter's price, 0 to 1: the strongest of the omens at the player's eyes (FS47Omen::Level) and the attention against
+ // the visit's number (FS47Attention::VisitAt).
+ SIGNAL47_API double PriceOf(double OmenLevel,double Attention);
+ // Pure: the attention rose by Rise over the last window: a jump the player is meant to feel (a photograph of them noticed, the flash, a
+ // long look), not the slow creep of a stare.
+ inline constexpr double TellRise=.75;
+ inline bool AttentionTell(double Rise){return FMath::IsFinite(Rise)&&Rise>=TellRise;}
+ // The shutter's result, as the Director judged the frame (FS47FreeformDirector::ShutterResult).
+ enum class EShot : uint8 { Empty, Speck, Dark, Caught, Kept };
+ // How it is felt (pure): the words at the shutter (empty: the Director's own line stands), the stamp in the finder, the hold on the
+ // screen (bWhite: the white hold of a frame that caught something), the heartbeats and the film's clicks.
+ struct FShutterFeel { FString Line,Stamp; bool bWhite=false; int32 Beats=0,Clicks=1; double Hold=.28; };
+ SIGNAL47_API FShutterFeel FeelOf(EShot Shot,bool bHot,int32 Grade,bool bNight);
+ // The Director's shutter line with ShutterFeel (Caught and Dark; Kept keeps the old lines).
+ SIGNAL47_API FString FeltShutterLine(EShot Shot,bool bHot);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

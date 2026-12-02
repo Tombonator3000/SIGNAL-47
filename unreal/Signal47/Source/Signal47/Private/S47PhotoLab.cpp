@@ -10,6 +10,9 @@
 #include "S47LoopDesk.h"
 #include "S47PhotoLoop.h"
 #include "S47Audio.h"
+#include "S47Attention.h"
+#include "S47Omen.h"
+#include "S47ScenSounds.h"
 #include "S47CameraKit.h"
 #include "S47Darkroom.h"
 #include "S47DarkroomWall.h"
@@ -308,12 +311,17 @@ void FS47PhotoLab::Update(double Dt)
 	}
 	else { HandAt.Reset(); HandSmooth = 0; }
 	if (F && F->bRaised && U && U->Modal()) { F->Raise(false); U->Viewfinder(false); }
+	// FELT-0212 (s47.photo.LiveFocus, HoldSteady): the live finder, the steady hand and the attention's tell
+	StepLive(Dt, F && F->bRaised && U && !U->Modal() && M && M->IsFreeform());
 	if (F && F->bRaised && U && !U->Modal())
 	{
 		F->Sync(); Status = Check();
 		const auto R = F->FrameRect();
 		FS47Viewfinder V; V.X = R.X; V.Y = R.Y; V.W = R.W; V.H = R.H; V.Frame = TEXT("REFERENCE"); V.Status = Status.Text;
 		FreeLine(V);
+		// FELT-0212 (s47.photo.LiveFocus): away from a case frame the finder reads the subject live; the fixed line goes (the STEADY needle
+		// on its mark is the only word)
+		if (Live.bOn && !FS47T02Photo::InContext(M)) { V.Live = Live; V.Status = Live.bSteady ? FString(TEXT("STEADY")) : FString(); V.bOk = Live.bSteady; }
 		if (M && M->IsFreeform() && M->Freeform && M->Freeform->Director)
 		{
 			bool Ready = false; const FString Hint = M->Freeform->Director->PhotoControlFieldHint(Ready);
@@ -321,6 +329,153 @@ void FS47PhotoLab::Update(double Dt)
 		}
 		U->Viewfinder(true, V);
 	}
+}
+
+// ---------- FELT-0212: the live finder (S47PhotoLoop.h (f)) ----------
+
+void FS47PhotoLab::AttentionTell(double Rise)
+{
+	// the light meter's needle slams to the pin with a dry knock: what the player just did was noticed out there
+	Live.Tell = 1.f;
+	if (US47Audio* A = Au())
+	{
+		A->Beep(58.f, .34f, .06f, 0.f, TEXT("sine"));
+		A->Sfx(TEXT("click"), FS47Sound{ .Gain = .3f, .Rate = 2.4f });
+	}
+	// RUMBLE: attention-tell .6 .25
+	UE_LOG(LogTemp, Display, TEXT("S47: photo: the meter slams (attention rose %.2f)"), Rise);
+}
+
+void FS47PhotoLab::StepLive(double Dt, bool bUp)
+{
+	const bool bLiveOn = S47PhotoLoop::LiveFocus(), bSteadyOn = S47PhotoLoop::HoldSteady();
+	const float Fd = float(FMath::Max(0., Dt));
+	SinceShot += Dt;
+	Live.Tell = FMath::Max(0.f, Live.Tell - Fd / 1.2f);
+	Live.StampT = FMath::Max(0.f, Live.StampT - Fd / 1.8f);
+	Live.Roll = FMath::Min(1.f, Live.Roll + Fd / .45f);
+	// the attention, read only: a jump in half a second while the camera is up or just after a frame is felt at the camera
+	const double Score = M && M->IsFreeform() && M->Freeform && M->Freeform->Attention ? M->Freeform->Attention->Score() : -1.;
+	if (Score >= 0)
+	{
+		if (AttnFrom < 0) AttnFrom = Score;
+		AttnWin += Dt;
+		if (AttnWin >= .5)
+		{
+			const double Rise = Score - AttnFrom;
+			if (bLiveOn && (bUp || SinceShot < 4.) && S47PhotoLoop::AttentionTell(Rise)) AttentionTell(Rise);
+			AttnFrom = Score; AttnWin = 0;
+		}
+	}
+	else { AttnFrom = -1; AttnWin = 0; }
+	US47FieldCamera* F = Fcam();
+	Live.bOn = bLiveOn && bUp;
+	Live.Frames = Free.Left ? Free.Left() : -1;
+	if (!bUp || !F || !(bLiveOn || bSteadyOn))
+	{
+		SteadyFor = 0; S47PhotoLoop::NoteSteady(0); TurnAt.Reset(); TurnSmooth = 0;
+		bLiveSubject = false; bWasSteady = false; LastBand = 0; LiveAcc = S47PhotoLoop::LiveTickS;
+		Live.bSubject = Live.bSteady = false; Live.Split = 1.f; Live.Steady = 0.f; Live.Band = 0;
+		return;
+	}
+	// how fast the view turns (degrees a second, smoothed over a fifth of a second)
+	const FRotator Rot = F->PhotoRot;
+	const double Turn = TurnAt && Dt > 0 ? FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Rot.Vector(), TurnAt->Vector()), -1., 1.))) / Dt : 0.;
+	TurnSmooth += (FMath::Min(Turn, 360.) - TurnSmooth) * FMath::Min(1., Dt / .2);
+	TurnAt = Rot;
+	// the subject, four times a second (FS47FreeformDirector::LiveSubject: a few line traces)
+	LiveAcc += Dt;
+	if (LiveAcc >= S47PhotoLoop::LiveTickS)
+	{
+		LiveAcc = 0;
+		S47PhotoLoop::FGradeIn In;
+		bLiveSubject = M && M->Freeform && M->Freeform->Director && M->Freeform->Director->LiveSubject(In);
+		const double Omen = M && M->Omen ? M->Omen->Level() : 0.;
+		Preview = S47PhotoLoop::PreviewIn(In, bLiveSubject, S47PhotoLoop::PriceOf(Omen, FMath::Max(0., Score)));
+		US47Audio* A = Au();
+		if (bLiveOn && A)
+		{
+			// the focus ring's detent as the patch closes a step, and a faint tone rising with the frame while a subject is in it
+			if (bLiveSubject && Preview.Band > LastBand) A->Sfx(TEXT("click"), FS47Sound{ .Gain = .16f, .Rate = 2.6f });
+			if (bLiveSubject) A->Beep(float(520. + 70. * FMath::Clamp(Preview.Points, 0, 8)), .22f, float(.0045 + .0012 * Preview.Band), 0.f, TEXT("sine"));
+		}
+		LastBand = bLiveSubject ? Preview.Band : 0;
+	}
+	// held still on it: the hand under SteadyHand and the view hardly turning
+	const bool bStill = bLiveSubject && HandSmooth <= S47PhotoLoop::SteadyHand && TurnSmooth <= S47PhotoLoop::SteadyTurnDeg;
+	SteadyFor = bStill ? SteadyFor + Dt : FMath::Max(0., SteadyFor - Dt * 4.);
+	if (!bLiveSubject) SteadyFor = 0;
+	S47PhotoLoop::NoteSteady(bSteadyOn ? SteadyFor : 0.);
+	const bool bSteady = bLiveSubject && bStill && S47PhotoLoop::SteadyEarned(SteadyFor);
+	if (bSteady && !bWasSteady && bLiveOn)
+	{
+		// the match needle settles on its mark: two small pips, as a 1986 focus confirm
+		if (US47Audio* A = Au()) { A->Beep(1850.f, .045f, .014f, 0.f, TEXT("sine")); A->Beep(1850.f, .045f, .014f, .09f, TEXT("sine")); }
+		// RUMBLE: steady-lock .15 .08
+	}
+	bWasSteady = bSteady;
+	// what is drawn, smoothed
+	const float K = float(FMath::Min(1., Dt / .18));
+	Live.bSubject = bLiveSubject; Live.bSteady = bSteady; Live.Band = bLiveSubject ? Preview.Band : 0;
+	Live.Split += ((bLiveSubject ? float(Preview.Split) : 1.f) - Live.Split) * K;
+	Live.Steady += ((bLiveSubject ? float(FMath::Clamp(SteadyFor / S47PhotoLoop::SteadyHoldS, 0., 1.)) : 0.f) - Live.Steady) * K;
+	Live.Shake = float(FMath::Clamp(HandSmooth / 1.2 + TurnSmooth / 40., 0., 1.));
+	Live.Price += (float(Preview.Price) - Live.Price) * float(FMath::Min(1., Dt / .5));
+}
+
+void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)
+{
+	US47Audio* A = Au(); US47UI* U = Ui();
+	const bool bFeel = S47PhotoLoop::ShutterFeel() && M && M->IsFreeform();
+	SinceShot = 0;
+	if (S47PhotoLoop::LiveFocus())
+	{
+		// the frame counter turns over (it shows each frame, not only at five, one and none)
+		Live.FramesWas = Left + 1; Live.Frames = Left; Live.Roll = 0.f;
+	}
+	if (!bFeel)
+	{
+		if (A) A->Shutter();
+		if (U) U->ShutterFlash();
+		return;
+	}
+	bool bHot = false;
+	const S47PhotoLoop::EShot R = M->Freeform && M->Freeform->Director ? M->Freeform->Director->ShutterResult(Shot.Id, bHot) : S47PhotoLoop::EShot::Empty;
+	const double Hour = M->Freeform ? FMath::Fmod(FMath::Max(0., M->Freeform->Clock()), 86400.) / 3600. : 0.;
+	const bool bNight = Hour >= 19.5 || Hour < 6.;
+	const S47PhotoLoop::FShutterFeel Feel = S47PhotoLoop::FeelOf(R, bHot, Shot.Grade, bNight);
+	const bool bCaught = R == S47PhotoLoop::EShot::Caught;
+	if (A)
+	{
+		A->Shutter();
+		if (Feel.Clicks >= 2)
+		{
+			// the film wound on, twice: the frame is worth keeping
+			A->Sfx(TEXT("click"), FS47Sound{ .Gain = .42f, .Rate = 1.7f, .When = .18f });
+			A->Sfx(TEXT("click"), FS47Sound{ .Gain = .36f, .Rate = 1.45f, .When = .34f });
+		}
+		else A->Sfx(TEXT("click"), FS47Sound{ .Gain = .22f, .Rate = .62f, .When = .1f }); // a dead click: nothing on it
+		const FString Beat = Feel.Beats > 0 ? S47ScenSounds::Own(A, TEXT("scenHeartbeatPair")) : FString();
+		for (int32 B = 0; B < Feel.Beats; ++B)
+		{
+			const float When = .12f + .85f * B;
+			const float G = bHot ? .95f : Shot.Grade >= S47PhotoLoop::GradeClear ? .8f : .6f;
+			if (!Beat.IsEmpty()) A->Sfx(Beat, FS47Sound{ .Gain = G, .Rate = 1.f, .When = When, .Lp = 420.f });
+			else { A->Beep(46.f, .16f, .05f * G, When, TEXT("sine")); A->Beep(46.f, .12f, .03f * G, When + .26f, TEXT("sine")); }
+		}
+		if (bHot) A->Beep(52.f, .6f, .05f, .05f, TEXT("sine")); // under it, the low sting of a frame they saw taken
+	}
+	if (U)
+	{
+		U->ShutterFlash(Feel.bWhite ? (bHot ? 2 : 1) : 0);
+		// the empty frame's words (a frame with something on it, or black, is said by the Director)
+		if ((R == S47PhotoLoop::EShot::Empty || R == S47PhotoLoop::EShot::Speck) && !Feel.Line.IsEmpty()) U->Toast(Feel.Line, 3.2f);
+	}
+	// RUMBLE: shutter .25 .08
+	// RUMBLE: caught .45 .3 (bCaught), hot-frame .8 .5 (bHot)
+	Live.Stamp = Feel.Stamp; Live.StampT = 1.f; Live.StampKind = bCaught ? (bHot ? 2 : 1) : 0;
+	SteadyFor = 0; // the shutter's kick: hold it again for the next
+	UE_LOG(LogTemp, Display, TEXT("S47: photo: shutter felt for %s: %s%s, grade %d, %d left"), *Shot.Id, *Feel.Stamp, bHot ? TEXT(" (hot)") : TEXT(""), Shot.Grade, Left);
 }
 
 // ---------- the wet bench (Freeform) ----------

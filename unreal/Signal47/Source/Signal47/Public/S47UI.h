@@ -4,10 +4,10 @@
 #include "Containers/Ticker.h"
 #include "S47Docs.h"
 #include "S47Graphics.h"
+#include "S47PhotoLoop.h"
 #include "UObject/Object.h"
 #include "S47UI.generated.h"
-
-class AS47HUD;
+class AS47HUD; // (FELT-0212: the blank line went to S47PhotoLoop.h's include, so GENERATED_BODY keeps its line)
 class SWidget;
 struct FS47Task;
 
@@ -156,7 +156,7 @@ struct FS47Viewfinder
 	bool bTouch = false;
 	bool bHasFree = false;
 	FString FreeText;
-	bool bFreeOk = false;
+	bool bFreeOk = false; FS47LiveFinder Live; // FELT-0212: the live finder (S47PhotoLoop.h); bOn false: as before
 };
 
 // A reading the in-game screens offer as an action (the paper's READ ALOUD, the notebook's): the
@@ -217,7 +217,7 @@ public:
 	// the field camera (UI.viewfinder, UI.shutterFlash, UI.cameraButton)
 	using FViewfinder = FS47Viewfinder;
 	void Viewfinder(bool bOn, const FS47Viewfinder& V = FS47Viewfinder());
-	void ShutterFlash();
+	void ShutterFlash(int32 Kind = 0); // FELT-0212: Kind 1 a frame that caught something (a white hold), 2 a hot one; 0 as before
 	void CameraButton(bool bOn, bool bRaised = false) { bCameraButton = bOn; bCameraRaised = bRaised; }
 	bool bCameraButton = false, bCameraRaised = false;
 

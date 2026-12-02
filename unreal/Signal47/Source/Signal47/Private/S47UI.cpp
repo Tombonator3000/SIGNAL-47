@@ -471,14 +471,15 @@ void US47UI::Viewfinder(bool bOn, const FS47Viewfinder& V)
 		F.bOk = V.bOk;
 		F.Free = V.bHasFree ? V.FreeText : FString();
 		F.bFreeOk = V.bHasFree && V.bFreeOk;
+		F.Live = V.Live; // FELT-0212
 		F.Hint = V.bTouch ? TEXT("CAMERA: LOWER   SHUTTER: EXPOSE") : S47Keys::Label(TEXT("camera")) + TEXT("  LOWER     ") + S47Keys::Label(TEXT("shutter")) + TEXT("  SHUTTER");
 	}
 	H->Viewfinder(F);
 }
 
-void US47UI::ShutterFlash()
+void US47UI::ShutterFlash(int32 Kind)
 {
-	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->ShutterFlash();
+	if (SS47Hud* H = Hud ? Hud->HudWidget() : nullptr) H->ShutterFlash(Kind);
 }
 
 void US47UI::Prompt(const FString& Label, const FString& Alt)
