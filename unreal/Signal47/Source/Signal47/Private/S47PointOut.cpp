@@ -6,6 +6,9 @@
 #include "S47Radio.h"
 #include "S47Dossier.h"
 #include "S47RadioTips.h"
+#include "S47EventPlaces.h"
+#include "S47Happenings.h"
+#include "S47CaseTokens.h"
 #include "HAL/IConsoleManager.h"
 
 // PLAN-CHECK-5 / P3: see S47PointOut.h.
@@ -13,18 +16,18 @@ namespace S47PointOutLocal
 {
  TAutoConsoleVariable<int32> CvPointOut(TEXT("s47.case.PointOut"),1,TEXT("PLAN-CHECK-5 / P3: OUT ON THE LAND points out one place a day (a thing moved there since yesterday, yesterday's bearing, a place heard of, else one nobody has named), pencilled on the map and said on the case board and NOW; out there the night watch is held (the tested board's magnetometer control is read there only). A 1420 caller's statement backed up by a registered photograph is confirmed by Earl in his next turn, with his recorded words only, and the town's trust is one up. 1 on, 0 exactly as before. Read live."));
  const TCHAR* const Mark=TEXT("-AT-");
- const TCHAR* const ConfirmKey=TEXT("earl-confirmed.");
- FString Cap(FString S){if(!S.IsEmpty())S[0]=FChar::ToUpper(S[0]);return S;}
+ // the event places' catalogue, as a pure table (no world): the titles a place is said by
+ const FS47EventPlaces& Catalogue(){static const FS47EventPlaces C(nullptr);return C;}
 }
 
 bool S47PointOut::On(){return S47PointOutLocal::CvPointOut.GetValueOnGameThread()!=0;}
 
-S47PointOut::FPick S47PointOut::Choose(const TArray<FString>& Moved,const TArray<TPair<FString,double>>& Bearings,const TArray<FString>& Heard,const FString& Unknown)
+S47PointOut::FPick S47PointOut::Choose(const TArray<FString>& Moved,const TArray<TPair<FString,double>>& Bearings,const TArray<FString>& Heard,const FString& Unknown,uint32 Turn)
 {
  FPick P;
- if(!Moved.IsEmpty()){P.Place=Moved[0];P.Why=EWhy::Moved;return P;}
+ if(!Moved.IsEmpty()){P.Place=Moved[int32(Turn%uint32(Moved.Num()))];P.Why=EWhy::Moved;return P;}
  if(!Bearings.IsEmpty()){P.Place=Bearings.Last().Key;P.Why=EWhy::Bearing;P.Az=Bearings.Last().Value;return P;}
- if(!Heard.IsEmpty()){P.Place=Heard[0];P.Why=EWhy::Heard;return P;}
+ if(!Heard.IsEmpty()){P.Place=Heard[int32(Turn%uint32(Heard.Num()))];P.Why=EWhy::Heard;return P;}
  if(!Unknown.IsEmpty()){P.Place=Unknown;P.Why=EWhy::Unknown;}
  return P;
 }
@@ -67,13 +70,14 @@ bool S47PointOut::Answers(const FString& FindingId,const FString& Place)
 }
 FString S47PointOut::TitleFor(const FString& Place)
 {
- const FS47Places::FDef* D=FS47Places::Def(Place);
- return D?FString(D->Title):Place;
+ // never FS47Places' own title (it names Saucer Rock): the event places' title, which says where
+ const FS47EventPlace* E=Place.IsEmpty()?nullptr:S47PointOutLocal::Catalogue().Find(Place);
+ return E&&!E->Title.IsEmpty()?E->Title:FString(TEXT("a place out on the land"));
 }
 bool S47PointOut::Fits(const FString& Place)
 {
  const FS47Places::FDef* D=FS47Places::Def(Place);
- return D&&!FS47Places::AtSaro(D->Id)&&D->Needle&&D->Needle[0];
+ return D&&!FS47Places::AtSaro(D->Id)&&D->Needle&&D->Needle[0]&&S47PointOutLocal::Catalogue().Find(Place)!=nullptr;
 }
 FString S47PointOut::CardLine(const FPick& P,const FString& Title,double BackBy,bool bControl)
 {
@@ -101,17 +105,23 @@ S47PointOut::FPick S47PointOut::PickFor(const FS47FreeformSession& F)
 {
  if(!F.Places)return FPick();
  const FS47Places& P=*F.Places;const int32 Today=F.Day();
+ // never a place held tonight: a spine beat's, a recovery team's still to come, a planned mission's
+ TArray<FString> Held;
+ if(F.Happenings)Held.Append(F.Happenings->SpineHeldPlaces(Today));
+ for(const FString& H:S47CaseTokens::HeldTonight(F))Held.AddUnique(H);
+ if(F.EventPlaces)for(const FString& H:F.EventPlaces->MissionHeld(Today))Held.AddUnique(H);
+ const auto Open=[&Held](const FString& Id){return Fits(Id)&&!Held.Contains(Id);};
  TArray<FString> Moved,Heard;TArray<TPair<FString,double>> Bearings;
  for(const FS47Places::FDef& D:FS47Places::Defs())
  {
-  if(!Fits(D.Id))continue;
+  if(!Open(D.Id))continue;
   // a thing moved since yesterday, at a place the player has found (FS47Places::DriftOf, what the world itself shifts)
   if(Today>1&&FS47Places::Drifts(D.Id)&&P.Found(D.Id)&&FVector2D::Distance(FS47Places::DriftOf(D.Id,F.Seed(),Today),FS47Places::DriftOf(D.Id,F.Seed(),Today-1))>MovedM)Moved.Add(D.Id);
   if(P.Heard(D.Id)&&!P.Found(D.Id))Heard.Add(D.Id);
  }
- for(const FS47Places::FBearing& B:P.Bearings())if(B.Day==Today-1&&!B.bCar&&Fits(B.Target))Bearings.Add(TPair<FString,double>(B.Target,B.Az));
- FString Unknown=P.NextUnknown(Today*11+8);if(!Fits(Unknown))Unknown.Empty();
- return Choose(Moved,Bearings,Heard,Unknown);
+ for(const FS47Places::FBearing& B:P.Bearings())if(B.Day==Today-1&&!B.bCar&&Open(B.Target))Bearings.Add(TPair<FString,double>(B.Target,B.Az));
+ FString Unknown;for(int32 Try=0;Try<6&&Unknown.IsEmpty();++Try){Unknown=P.NextUnknown(Today*11+8+Try*7919);if(!Open(Unknown))Unknown.Empty();}
+ return Choose(Moved,Bearings,Heard,Unknown,uint32(Today)*2654435761u^uint32(F.Seed()));
 }
 S47PointOut::FPick S47PointOut::PlannedPick(const FS47FreeformSession& F)
 {
@@ -172,9 +182,10 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
   const FPick C=Choose({},{},{TEXT("shack"),TEXT("mine")},TEXT("cow"));
   const FPick D=Choose({},{},{},TEXT("cow"));
   const FPick E=Choose({},{},{},FString());
+  const FPick G=Choose({},{},{TEXT("shack"),TEXT("mine")},TEXT("cow"),1);const FPick K=Choose({TEXT("stake"),TEXT("cairn")},{},{},FString(),3);
   Check(A.Place==TEXT("stake")&&A.Why==EWhy::Moved&&B.Place==TEXT("tank")&&B.Why==EWhy::Bearing&&B.Az==200.&&C.Place==TEXT("shack")&&C.Why==EWhy::Heard
-   &&D.Place==TEXT("cow")&&D.Why==EWhy::Unknown&&E.Place.IsEmpty()&&E.Why==EWhy::None,
-   TEXT("the place in the plan's order: a thing moved, yesterday's newest bearing, a place heard of, else one nobody has named"));
+   &&D.Place==TEXT("cow")&&D.Why==EWhy::Unknown&&E.Place.IsEmpty()&&E.Why==EWhy::None&&G.Place==TEXT("mine")&&K.Place==TEXT("cairn"),
+   TEXT("the place in the plan's order: a thing moved, yesterday's newest bearing, a place heard of, else one nobody has named; the day turns which"));
  }
  {
   // the pick rides on the plan id (a save and Continue keep the plan id as it is), and the board shows the id without it
@@ -225,6 +236,15 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
    TArray<FString> Words;FString Plain=L;for(TCHAR& Ch:Plain)if(!FChar::IsAlpha(Ch))Ch=TEXT(' ');Plain.ParseIntoArrayWS(Words);
    for(const TCHAR* W:Whole)if(Words.Contains(W))Bad+=FString(W)+TEXT(" in: ")+Text.Left(60)+TEXT("; ");
   }
+  // every place the control can point at, by its real title, in every way the case can say it
+  int32 Fitting=0;
+  for(const FS47Places::FDef& Pl:FS47Places::Defs())if(Fits(Pl.Id))
+  {
+   ++Fitting;const FString Title=TitleFor(Pl.Id);All.Add(Title);
+   for(const FPick& P0:{M,B,H,U}){FPick P1=P0;P1.Place=Pl.Id;for(const bool bCtl:{false,true})All.Add(CardLine(P1,Title,23*3600.,bCtl));}
+   All.Add(ElsewhereLine(Title));All.Add(ToastText(TEXT("A man calling 1420"),Title).Replace(TEXT("1420"),TEXT("")));All.Add(LogText(TEXT("A caller on 1420"),Title,true).Replace(TEXT("1420"),TEXT("")));
+  }
+  bClean&=Fitting>=6&&Fits(TEXT("saucer_rock"))==(TitleFor(TEXT("saucer_rock"))!=TEXT("a place out on the land"))&&!TitleFor(TEXT("saucer_rock")).ToLower().Contains(TEXT("saucer"));
   const FString Lint=S47Dossier::LintWords(All);
   Check(bClean&&Bad.IsEmpty()&&Lint.IsEmpty(),TEXT("the case's and Earl's words: plain, the night watch's clock never 08:15, 20:15 or 47, no word the happenings keep out"));
   if(!Bad.IsEmpty()||!Lint.IsEmpty())Lines.Add(TEXT("FAIL point out: ")+(Bad+Lint).Left(400));
@@ -236,13 +256,22 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
   for(const TSharedPtr<FS47RadioSeg>& Seg:S47NightLine::Hour(In,22))if(Seg)for(const FS47RadioLine& L:Seg->Lines)bSame|=L.Who==TEXT("host")&&L.At(22*3600.)==OnAirText();
   Check(bSame,TEXT("Earl's confirmation is word for word the Night Line's recorded rx_sheriff, said by the host: no new voiced line"));
   // waiting and said confirmations survive a Continue; each statement once; an older save has none
-  FS47RadioTips Tips(nullptr);Tips.Begin(S47J::Read(TEXT("{\"confirm\":[\"am07\"],\"confirmed\":1}")));
-  bool bKept=Tips.ConfirmWaiting().Num()==1&&Tips.ConfirmWaiting()[0]==TEXT("am07")&&Tips.Confirmed()==1;
+  FS47RadioTips Tips(nullptr);Tips.Begin(S47J::Read(TEXT("{\"confirm\":[{\"id\":\"am07\",\"at\":72000}],\"confirmed\":1}")));
+  bool bKept=Tips.ConfirmWaiting().Num()==1&&Tips.ConfirmWaiting()[0].Id==TEXT("am07")&&Tips.ConfirmWaiting()[0].At==72000.&&Tips.Confirmed()==1;
   bKept&=!On()||(!Tips.Confirm(TEXT("am07"))&&Tips.Confirm(TEXT("back-mine3"))&&Tips.ConfirmWaiting().Num()==2);
   FS47RadioTips Again(nullptr);Again.Begin(S47J::Read(S47J::Write(Tips.Save())));
   bKept&=S47J::Write(Again.Save())==S47J::Write(Tips.Save())&&Again.Confirmed()==1;
   FS47RadioTips Old(nullptr);Old.Begin(nullptr);bKept&=Old.ConfirmWaiting().IsEmpty()&&Old.Confirmed()==0&&Old.Save()->Values.Num()==0;
   Check(bKept,TEXT("confirmations waiting for Earl and those he said survive a Continue, each statement once; an older save has none"));
+  // the queue: two waiting, taken in order and copied out (nothing refers into the queue); the note only after an hour with no turn
+  {
+   using FC=FS47RadioTips::FConfirm;TArray<FC> Q;FC A;A.Id=TEXT("am07");A.At=72000;FC B2;B2.Id=TEXT("back-mine3");B2.At=73000;Q.Add(A);Q.Add(B2);
+   FString Id;bool bPop=!FS47RadioTips::PopConfirm(Q,72000+1800,FS47RadioTips::NoteAfter,Id)&&Q.Num()==2;
+   bPop&=FS47RadioTips::PopConfirm(Q,72000+3600,FS47RadioTips::NoteAfter,Id)&&Id==TEXT("am07")&&Q.Num()==1&&Q[0].Id==TEXT("back-mine3");
+   bPop&=!FS47RadioTips::PopConfirm(Q,72000+3600,FS47RadioTips::NoteAfter,Id)&&FS47RadioTips::PopConfirm(Q,TNumericLimits<double>::Max(),0.,Id)&&Id==TEXT("back-mine3")&&Q.IsEmpty();
+   bPop&=!FS47RadioTips::PopConfirm(Q,TNumericLimits<double>::Max(),0.,Id);
+   Check(bPop,TEXT("two confirmations are said in order, each taken off the queue whole; Earl's note waits an hour for his turn"));
+  }
   Check(OnAir(TEXT("A caller on 1420"))&&OnAir(TEXT("A woman calling 1420"))&&!OnAir(TEXT("A driver on the CB"))&&!OnAir(FString()),TEXT("only what was said on 1420 is confirmed on 1420"));
  }
  return OK;

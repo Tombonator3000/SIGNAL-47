@@ -29,9 +29,9 @@ namespace S47PointOut
  SIGNAL47_API bool On();
  enum class EWhy : uint8 { None, Moved, Bearing, Heard, Unknown };
  struct FPick { FString Place; EWhy Why=EWhy::None; double Az=-1; };
- // Pure: the plan's order. Moved and Heard in the places' order (the first is taken), Bearings oldest first (the newest is taken),
- // each holding only places the control can be read at; Unknown empty when there is none.
- SIGNAL47_API FPick Choose(const TArray<FString>& Moved,const TArray<TPair<FString,double>>& Bearings,const TArray<FString>& Heard,const FString& Unknown);
+ // Pure: the plan's order. Of Moved and Heard the one at Turn (any number; the day and the seed, so it goes round), Bearings oldest
+ // first (the newest is taken), each holding only places the control can be read at and nothing held tonight; Unknown empty: none.
+ SIGNAL47_API FPick Choose(const TArray<FString>& Moved,const TArray<TPair<FString,double>>& Bearings,const TArray<FString>& Heard,const FString& Unknown,uint32 Turn=0);
  // A drift of more than this many metres overnight is a thing moved.
  inline constexpr double MovedM=1.;
  // Pure: a pick as it is kept ("tank;2;112": the place, why, and the bearing's degrees), and back (an unknown why: Heard).
@@ -42,9 +42,10 @@ namespace S47PointOut
  SIGNAL47_API FPick PickOf(const FString& PlanId);
  SIGNAL47_API FString PlaceOf(const FString& PlanId);
  SIGNAL47_API FString Shown(const FString& PlanId);
- // Pure: a place's title as the case says it (its id when it has none).
+ // Pure: a place's title as the case says it: the event places' own (FS47EventPlaces, as the radio says them: where, never what).
  SIGNAL47_API FString TitleFor(const FString& Place);
- // Pure: whether the magnetometer control can be read at a place (one of the land's, not at SARO, with a survey reading).
+ // Pure: whether the magnetometer control can be read at a place (one of the land's with an event-place title, not at SARO, with a
+ // survey reading).
  SIGNAL47_API bool Fits(const FString& Place);
  // Pure: whether a kept finding is the magnetometer read at Place ("place_<id>_needle").
  SIGNAL47_API bool Answers(const FString& FindingId,const FString& Place);
