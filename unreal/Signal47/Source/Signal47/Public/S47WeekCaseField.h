@@ -78,6 +78,29 @@ namespace S47FieldCase
 	SIGNAL47_API const TCHAR* ThoughtSeenCab();
 	SIGNAL47_API const TCHAR* ThoughtPassed();
 	SIGNAL47_API const TCHAR* ThoughtGaveUp();
+	// HORROR-SETS-20261202 (the horror critique of FELT-0212, 9): s47.week.Case4Pace (1): no metronome. The looks come after seeded
+	// gaps of GapLo to GapHi seconds (the first still at FirstLook; the whole within PaceSpread of LookTime's), the array dies at DarkLo
+	// to DarkHi seconds a dish, unevenly, with a relay's clack at every dish, so the clacks walk in toward the player; the figure's breath
+	// stops HushBefore seconds before each look; a thought about what happens only when the player is not facing it and has not seen it
+	// (the figure seen, it turning, are not said at all), and the search's thought only at the first look. 0: as WEEK4-CASE.
+	SIGNAL47_API bool Pace();
+	inline constexpr double GapLo = 14., GapHi = 34., PaceSpread = .1, GapSpreadMin = 6., HushBefore = 2., DarkLo = .5, DarkHi = 1.1;
+	// Pure: the looks' times (seconds into phase three), one per look dish: seeded with Pace, LookTime(I) without.
+	SIGNAL47_API TArray<double> LookTimes(int32 Seed);
+	SIGNAL47_API TArray<double> LookTimesFor(int32 Seed, bool bPace);
+	// Pure: when each dish of N goes dark (seconds from the first), and one more entry: when the last step is over (the cut CutAfter on).
+	SIGNAL47_API TArray<double> DarkTimes(int32 Seed, int32 N, bool bPace);
+	// Pure: the figure may breathe now (Age into phase three, NextLookAt the next look's time, below 0 none left).
+	SIGNAL47_API bool BreathMay(double Age, double NextLookAt, bool bPace);
+	// Pure: a thought about something happening may be said (the player facing it, or having seen it already: not with Pace).
+	SIGNAL47_API bool SayThought(bool bPace, bool bFacing, bool bSeen);
+	// HORROR-SETS-20261202 (critique 10): s47.week.Case4Felt (1): week four through the felt layer (S47Rumble, S47Felt): a tick on the pad
+	// with each relay's clack, stronger the nearer it is; a long low rumble (1.2 s) as the station's power is cut; found: a thump, the view
+	// shaken (.35) and a start (FS47Stress::Startle .6); passed over: one held heartbeat. 0: none of it.
+	SIGNAL47_API bool Felt();
+	// Pure: the clack's tick on the pad for a relay Dist metres off (0 past ClackReach).
+	inline constexpr double ClackReach = 260.;
+	SIGNAL47_API float ClackTick(double Dist);
 }
 
 class SIGNAL47_API FS47WeekCaseField
@@ -159,6 +182,12 @@ private:
 	bool bFigureSaid = false, bTurnSaid = false, bGaveUp = false, bTakeTried = false, bSearchSaid = false;
 	int32 NextLook = 0;
 	TArray<int32> Order;
+	// HORROR-SETS-20261202 (s47.week.Case4Pace): the looks' and the dark's times, drawn when it begins; the lamps' thought waiting
+	TArray<double> LookAtT, DarkAtT;
+	bool bLampsPending = false, bSawDark = false;
+	double LookTimeOf(int32 I) const;
+	double GiveUpAt() const;
+	bool Facing(const FVector& AtThree, double Cos = .5) const;
 	// the tall one between the dishes
 	TSharedPtr<FS47PaleBody> Body;
 	TWeakObjectPtr<USpotLightComponent> Lamp;
