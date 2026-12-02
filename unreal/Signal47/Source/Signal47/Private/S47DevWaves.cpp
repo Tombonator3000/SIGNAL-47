@@ -1771,7 +1771,14 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  // INV-SNEAK-20261202 (S47InvasionSneak.h, s47.inv.Sneak): in INVASION a figure goes by what it perceives of a player who keeps low
  // and dark (SIn: S itself while it perceives them, or the rule off); a lost one searches (its intent shaped after). Freeform: S.
  FS47InvasionSneakRun* InvSneak=!bWatching&&Extras?Extras->SneakRun():nullptr;
- const S47AlienAI::FSense SIn=InvSneak?InvSneak->Sense(B.Brain.Serial,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),Dt):S;
+ const S47AlienAI::FSense SIn=InvSneak?InvSneak->Sense(B.Brain.Serial,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),Dt,&B.At):S;
+ // HORROR-SETS-20261202 (s47.inv.SneakQuiet): found again, it is heard from the body (its own notice voice, else the radio's chirp)
+ if(InvSneak&&InvSneak->TakeFoundVoice(B.Brain.Serial))
+ {
+  const FVector Mouth=B.At+FVector(0,HeightOf(B.Kind)*.8,0);
+  if(!(Voices&&Voices->Say(B.Kind,S47InvasionVoice::EEvent::Notice,Mouth,FVector(Feet.X,Feet.Y+1.6,Feet.Z),Age,int32(GetTypeHash(&B))))&&M->Audio)
+   M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.45f,.Rate=float(B.Kind==EKind::Tall?.75:B.Kind==EKind::Small?1.4:1.05),.At=Mouth,.Dur=.4f});
+ }
  S47AlienAI::FIntent I=B.Kind==EKind::Tall&&FS47TallOne::On()
   ?FS47TallOne::Think(B.Brain,B.Known,SIn,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
   :FS47PaleOne::Owns(B.Kind)&&FS47PaleOne::On()

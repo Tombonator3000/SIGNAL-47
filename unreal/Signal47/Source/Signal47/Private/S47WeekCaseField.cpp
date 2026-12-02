@@ -22,6 +22,7 @@
 #include "S47Omen.h"
 #include "S47PaleBody.h"
 #include "S47Rhythm.h"
+#include "S47Rumble.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
 #include "S47SaroSave.h"
@@ -29,6 +30,7 @@
 #include "S47ScriptPlayer.h"
 #include "S47ShedSound.h"
 #include "S47Sneak.h"
+#include "S47Stress.h"
 #include "S47SpineBeats.h"
 #include "S47Taken.h"
 #include "S47Three.h"
@@ -48,6 +50,7 @@
 #include "Misc/Paths.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/UObjectIterator.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeekField,Log,All);
 
@@ -56,6 +59,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47WeekField,Log,All);
 static constexpr int32 WeekCase4Default=1;
 static TAutoConsoleVariable<int32> CVarWeekCase4(TEXT("s47.week.Case4"),WeekCase4Default,TEXT("WEEK4-CASE-20261202 (UKESAKER §2, week four): 1 the week's case in week four on SARO's antenna field (night 26 when free, else one of 23 to 28 from the seed, never on the big night's round 3): after one the array's red lamps die dish by dish toward the station and the station's power goes, something tall stands between the dishes, walks toward the buildings and searches the field (low and dark), the power comes back at the far cabinet with its green battery light and one dish stays pointing high; ways out A to E as the shed's. 0 = as before: week four has no case."),ECVF_Default);
 
+// HORROR-SETS-20261202 (the horror critique of FELT-0212, 9 and 10: S47WeekCaseField.h)
+static TAutoConsoleVariable<int32> CVarCase4Pace(TEXT("s47.week.Case4Pace"),1,TEXT("HORROR-SETS-20261202: 1 week four's case has no metronome: the looks come after seeded gaps of 14 to 34 s (the whole within 10% of before), the array dies at 0.5 to 1.1 s a dish unevenly with a relay's clack at each, walking in toward the player, the figure's breath stops 2 s before each look, and a thought about what happens only when the player is not facing it (the search's only at the first look); 0 as WEEK4-CASE (a look every 22 s, the array gone in 0.24 s steps, every beat said)."),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarCase4Felt(TEXT("s47.week.Case4Felt"),1,TEXT("HORROR-SETS-20261202: 1 week four's case is felt on the pad: a tick with each relay's clack (stronger the nearer), a low rumble of 1.2 s as the station's power is cut, found: a thump, the view shaken and a start, passed over: one held heartbeat; 0 none of it."),ECVF_Default);
+
 namespace S47Hap
 {
  bool Clean(const FString& Text);
@@ -63,7 +70,7 @@ namespace S47Hap
 }
 namespace S47WeekField
 {
- constexpr uint32 SaltNight=0x57463431u,SaltAuto=0x57463432u,SaltLen=0x57463433u,SaltLook=0x57463434u;
+ constexpr uint32 SaltNight=0x57463431u,SaltAuto=0x57463432u,SaltLen=0x57463433u,SaltLook=0x57463434u,SaltGap=0x57463435u,SaltDark=0x57463436u,SaltFit=0x57463437u;
  const TCHAR* const OmenId=TEXT("weekcase:field");
  // Tom's voice rule (2 Dec): only his recorded takes in his name (Narrative/DaleVoice/catalog.json, the bank's "walkie" clips).
  struct FTake { const TCHAR* Id; const TCHAR* Text; };
@@ -127,6 +134,63 @@ TArray<int32> S47FieldCase::LookOrder(int32 Seed)
 }
 double S47FieldCase::LookTime(int32 I){return FirstLook+LookGap*double(FMath::Max(0,I));}
 double S47FieldCase::GiveUpTime(){return LookTime(LookDishes().Num()-1)+GiveUpAfter;}
+// HORROR-SETS-20261202 (s47.week.Case4Pace, Case4Felt)
+bool S47FieldCase::Pace(){return CVarCase4Pace.GetValueOnAnyThread()!=0;}
+bool S47FieldCase::Felt(){return CVarCase4Felt.GetValueOnAnyThread()!=0;}
+TArray<double> S47FieldCase::LookTimes(int32 Seed){return LookTimesFor(Seed,Pace());}
+TArray<double> S47FieldCase::LookTimesFor(int32 Seed,bool bPace)
+{
+ const int32 N=LookDishes().Num();
+ TArray<double> Out;
+ if(N<=0)return Out;
+ if(!bPace){for(int32 I=0;I<N;++I)Out.Add(LookTime(I));return Out;}
+ // the gaps: drawn, then fitted to a seeded whole within PaceSpread of the old one, each kept within GapLo to GapHi
+ const int32 G=N-1;
+ TArray<double> Gap;
+ for(int32 I=0;I<G;++I)Gap.Add(GapLo+(GapHi-GapLo)*double(FS47NightRhythm::Roll(Seed,200+I,S47WeekField::SaltGap)));
+ const double Want=LookGap*double(G)*(1.+PaceSpread*.8*(2.*double(FS47NightRhythm::Roll(Seed,300,S47WeekField::SaltFit))-1.));
+ for(int32 Pass=0;Pass<16&&G>0;++Pass)
+ {
+  double Sum=0;for(const double V:Gap)Sum+=V;
+  const double Diff=Want-Sum;
+  if(FMath::Abs(Diff)<1e-6)break;
+  int32 Free=0;for(const double V:Gap)Free+=Diff>0?(V<GapHi?1:0):(V>GapLo?1:0);
+  if(Free==0)break;
+  for(double& V:Gap)if(Diff>0?V<GapHi:V>GapLo)V=FMath::Clamp(V+Diff/double(Free),GapLo,GapHi);
+ }
+ // never a metronome: the longest and the shortest at least GapSpreadMin apart (the whole kept)
+ if(G>=2)
+ {
+  int32 Hi=0,Lo=0;for(int32 I=1;I<G;++I){if(Gap[I]>Gap[Hi])Hi=I;if(Gap[I]<Gap[Lo])Lo=I;}
+  const double Need=GapSpreadMin-(Gap[Hi]-Gap[Lo]);
+  if(Need>0&&Hi!=Lo){const double Step=FMath::Min3(Need*.5+.01,GapHi-Gap[Hi],Gap[Lo]-GapLo);Gap[Hi]+=Step;Gap[Lo]-=Step;}
+  else if(Need>0){Gap[0]=FMath::Min(GapHi,Gap[0]+GapSpreadMin*.5);Gap[G-1]=FMath::Max(GapLo,Gap[G-1]-GapSpreadMin*.5);}
+ }
+ double T=FirstLook;Out.Add(T);
+ for(const double V:Gap){T+=V;Out.Add(T);}
+ return Out;
+}
+TArray<double> S47FieldCase::DarkTimes(int32 Seed,int32 N,bool bPace)
+{
+ TArray<double> Out;
+ double T=0;
+ for(int32 I=0;I<=FMath::Max(0,N);++I)
+ {
+  if(!bPace){Out.Add(DarkStep*double(I));continue;}
+  Out.Add(T);
+  // uneven: mostly a steady creep, now and then two quick ones or a long hold
+  const double R=double(FS47NightRhythm::Roll(Seed,400+I,S47WeekField::SaltDark));
+  T+=DarkLo+(DarkHi-DarkLo)*(R<.2?R*.5:R>.85?1.:R);
+ }
+ return Out;
+}
+bool S47FieldCase::BreathMay(double Age,double NextLookAt,bool bPace){return !bPace||NextLookAt<0||NextLookAt-Age>HushBefore;}
+bool S47FieldCase::SayThought(bool bPace,bool bFacing,bool bSeen){return !bPace||(!bFacing&&!bSeen);}
+float S47FieldCase::ClackTick(double Dist)
+{
+ if(!FMath::IsFinite(Dist)||Dist<0||Dist>ClackReach)return 0.f;
+ return float(FMath::Lerp(.55,.08,FMath::Clamp(Dist/ClackReach,0.,1.)));
+}
 bool S47FieldCase::LookFinds(double Dist,bool bOutdoors,bool bLowDark,bool bLamp)
 {
  if(!bOutdoors||Dist<0)return false;
@@ -438,6 +502,8 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  {
   bOnGround=true;bHailed=false;SeenFor=-1;bGaveUp=false;bTakeTried=false;NextLook=0;bFigureSaid=false;bTurnSaid=false;bSearchSaid=false;bWorkSaid=false;WorkT=0;BreathIn=4;
   Order=S47FieldCase::LookOrder(F->Seed()+S.CaseNight);
+  LookAtT=S47FieldCase::LookTimes(F->Seed()+S.CaseNight); // HORROR-SETS-20261202 (s47.week.Case4Pace)
+  bLampsPending=false;bSawDark=false;
   if(M->Rhythm){M->Rhythm->Began(TEXT("week_case"));bRhythmBegan=true;}
   if(!bScriptsHeld){bScriptsHeld=true;FS47ScriptPlayer::Hold(TEXT("week_case_field"),true);}
   // The dark comes over the field from the far end: each dish's red lamp out in turn, a relay's clack out there with it.
@@ -446,11 +512,14 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
    TArray<FVector2D> At;
    if(M->Web)for(int32 I=0;I<M->Web->DishCount();++I)At.Add(FVector2D(M->Web->DishX(I),M->Web->DishZ(I)));
    DarkSeq=S47FieldCase::DarkOrder(At);
+   DarkAtT=S47FieldCase::DarkTimes(F->Seed()+S.CaseNight,DarkSeq.Num(),S47FieldCase::Pace());
    FS47DishArray* Arr=IsValid(M->SaroNight)&&M->SaroNight->Dishes?M->SaroNight->Dishes.Get():nullptr;
    const bool bPowerOwns=IsValid(M->SaroNight)&&M->SaroNight->Power&&M->SaroNight->Power->Out();
    if(Arr&&!bPowerOwns)for(int32 I=0;I<Arr->BeaconCount();++I)BeaconWas.Add(Arr->BeaconBase(I));
   }
-  if(M->UI)M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);
+  // (HORROR-SETS-20261202, s47.week.Case4Pace: said half way, and only if the player has not been looking at it)
+  if(S47FieldCase::Pace())bLampsPending=true;
+  else if(M->UI)M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);
   const FString Id=S47WeekField::Key(TEXT("night"),S.CaseNight);
   if(!F->HasFinding(Id))
   {
@@ -466,7 +535,7 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  }
  if(O.bEscalated)
  {
-  if(M->UI)M->UI->Thought(S47FieldCase::ThoughtWalks(),4.5f);
+  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),bFigPlaced&&Facing(FigAt+FVector(0,2.,0)),false))M->UI->Thought(S47FieldCase::ThoughtWalks(),4.5f);
   if(bFigPlaced)S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,FigAt+FVector(0,1.,0),.8f,.9f,int32(Paced)%4,0.f);
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: phase two at %s: it walks toward the buildings"),*S47Hap::ClockText(F->Clock()));
  }
@@ -475,7 +544,7 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
   NextLook=0;bGaveUp=false;SeenFor=-1;
   if(M->Audio&&bFigPlaced){FS47Sound B;B.Gain=.35f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.8f;M->Audio->Sfx(TEXT("alienRadio"),B);}
   if(bFigPlaced)S47ShedSound::Play(M,S47ShedSound::EKind::Breath,FigAt+FVector(0,2.,0),.9f,.85f,int32(Paced)%4,0.f);
-  if(M->UI)M->UI->Thought(S47FieldCase::ThoughtSearch(),5.f);
+  if(M->UI&&!S47FieldCase::Pace())M->UI->Thought(S47FieldCase::ThoughtSearch(),5.f); // (Case4Pace: at the first look, StepLooks)
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: phase three at %s: it looks through the field, %d looks"),*S47Hap::ClockText(F->Clock()),Order.Num());
  }
  if(O.bOver)
@@ -494,6 +563,18 @@ void FS47WeekCaseField::Apply(const FS47WeekCase::FOut& O,EPhase Was)
  if(O.bSettled)UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: way out %s"),FS47WeekCase::OutcomeName(S.Outcome));
  if(O.bMorning&&Paced>=TryIn)Morning();
  if(O.bDone){UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: done, way out %s"),FS47WeekCase::OutcomeName(S.Outcome));M->RequestAutosave();}
+}
+
+// HORROR-SETS-20261202: the looks' times as drawn when it began (s47.week.Case4Pace), else the old ones
+double FS47WeekCaseField::LookTimeOf(int32 I) const{return LookAtT.IsValidIndex(I)?LookAtT[I]:S47FieldCase::LookTime(I);}
+double FS47WeekCaseField::GiveUpAt() const{return LookAtT.Num()?LookAtT.Last()+S47FieldCase::GiveUpAfter:S47FieldCase::GiveUpTime();}
+// The player's view on a point (three-space): within the cone (Cos of its half angle). No line of sight asked.
+bool FS47WeekCaseField::Facing(const FVector& AtThree,double Cos) const
+{
+ if(!M||!M->Player)return false;
+ const FVector Eye=S47Three::ToThree(M->Player->EyeUE()),Fwd3=(S47Three::ToThree(M->Player->EyeUE()+M->Player->ForwardUE()*100.)-Eye).GetSafeNormal();
+ const FVector To=AtThree-Eye;const double D=To.Size();
+ return D>1.&&FVector::DotProduct(Fwd3,To/D)>Cos;
 }
 
 // What is seen and heard on the field while the case holds it. A menu or a paper holds it (Dt 0).
@@ -522,21 +603,41 @@ void FS47WeekCaseField::StepDark(double Dt)
  }
  DarkT+=Dt;
  FS47DishArray* Arr=IsValid(M->SaroNight)&&M->SaroNight->Dishes?M->SaroNight->Dishes.Get():nullptr;
- while(DarkDone<DarkSeq.Num()&&DarkT>=S47FieldCase::DarkStep*double(DarkDone))
+ const auto DarkAt=[this](int32 I){return DarkAtT.IsValidIndex(I)?DarkAtT[I]:S47FieldCase::DarkStep*double(I);};
+ const bool bPace=S47FieldCase::Pace();
+ while(DarkDone<DarkSeq.Num()&&DarkT>=DarkAt(DarkDone))
  {
   const int32 I=DarkSeq[DarkDone++];
   // (review 2 Dec: the dish's own lamp by its id, not by the web's order: the two lists need not be the same length or order)
   const int32 Bc=Arr&&M->Web?Arr->IndexOf(M->Web->DishId(I)):-1;
   const bool bLamp=Arr&&Bc>=0&&Bc<Arr->BeaconCount()&&BeaconWas.IsValidIndex(Bc);
   if(bLamp)Arr->SetBeaconBase(Bc,FLinearColor::Black);
-  if(M->Audio&&(DarkDone%2==1||DarkDone>=DarkSeq.Num()-3))
+  const FVector ClkAt=bLamp?Arr->BeaconAt(Bc):DishGround(I)+FVector(0,3.,0);
+  // (HORROR-SETS-20261202, s47.week.Case4Pace: a clack at every dish, the gaps uneven, walking in toward the station)
+  if(M->Audio&&(bPace||DarkDone%2==1||DarkDone>=DarkSeq.Num()-3))
   {
-   FS47Sound Clk;Clk.Gain=.55f;Clk.Rate=.75f+.05f*float(DarkDone%4);Clk.At=bLamp?Arr->BeaconAt(Bc):DishGround(I)+FVector(0,3.,0);
+   FS47Sound Clk;Clk.Gain=.55f;Clk.Rate=.75f+.05f*float(DarkDone%4);Clk.At=ClkAt;
    M->Audio->Sfx(TEXT("rack_switch"),Clk);
+   // HORROR-SETS-20261202 (s47.week.Case4Felt): each relay on the pad, harder the nearer it comes
+   if(S47FieldCase::Felt()&&M->Player)
+   {
+    const float K=S47FieldCase::ClackTick(FVector::Dist(M->Player->Pos,ClkAt));
+    if(K>0)S47Rumble::Pulse(M,K,.06f,S47Rumble::Tick);
+   }
   }
+  if(bPace&&!bSawDark&&Facing(ClkAt,.6))bSawDark=true;
   if(Arr&&!bFieldDark&&DarkDone*2>=DarkSeq.Num()){Arr->FieldLights(TOptional<double>(0.));bFieldDark=true;}
+  // (Case4Pace) the lamps' thought half way, only for a player who has not been watching them go
+  if(bLampsPending&&DarkDone*2>=DarkSeq.Num())
+  {
+   bLampsPending=false;
+   if(M->UI&&S47FieldCase::SayThought(bPace,false,bSawDark))M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);
+  }
  }
- if(DarkDone<DarkSeq.Num()||DarkT<S47FieldCase::DarkStep*double(DarkSeq.Num())+S47FieldCase::CutAfter)return;
+ // (Case4Pace, no array to watch: the lamps' thought all the same, once)
+ if(bLampsPending&&DarkSeq.IsEmpty()){bLampsPending=false;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtLampsGo(),5.f);}
+ if(DarkDone<DarkSeq.Num()||DarkT<DarkAt(DarkSeq.Num())+S47FieldCase::CutAfter)return;
+ bLampsPending=false;
  // The station now: the lamps' own colours back (the cut keeps what they are and takes all of it down), and the feeder fault.
  GiveBeacons();
  DarkT=-1;
@@ -549,7 +650,13 @@ void FS47WeekCaseField::StepDark(double Dt)
   F->SetPowerFaultUntil(F->Clock()+FS47FreeformSession::SkyFaultMinutes*60.);
  }
  bCut=true;
- if(M->UI)M->UI->Thought(S47FieldCase::ThoughtStation(),3.5f);
+ {
+  // (Case4Pace) inside the station, or facing it, the player sees it go: nothing said
+  bool bOutNow=false;const bool bAt=AtField(&bOutNow);
+  const bool bSees=(bAt&&!bOutNow)||Facing(Ground(0.,0.)+FVector(0,3.,0),.4);
+  if(M->UI&&S47FieldCase::SayThought(bPace,bSees,false))M->UI->Thought(S47FieldCase::ThoughtStation(),3.5f);
+ }
+ if(S47FieldCase::Felt())S47Rumble::Pulse(M,.7f,1.2f,S47Rumble::Low); // HORROR-SETS-20261202 (s47.week.Case4Felt): the cut, in the floor
  if(M->Audio){FS47Sound Th;Th.Gain=.6f;Th.Rate=.65f;M->Audio->Sfx(TEXT("thudSoft"),Th);M->Audio->Beep(55.f,1.2f,.05f,0.f,TEXT("sine"));}
  GreenIn=6.;
  UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the array is dark; the station's power goes%s"),bOurFault?TEXT(""):TEXT(" (a fault was already on)"));
@@ -584,7 +691,8 @@ void FS47WeekCaseField::StepPower(double Dt)
  if(!M||!M->Freeform)return;
  auto* F=M->Freeform.Get();
  const bool bLit=F->HasPowerForReactiveLight();
- if(bFieldDark&&bLit&&IsValid(M->SaroNight)&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(TOptional<double>());bFieldDark=false;}
+ // (HORROR-SETS-20261202: not while the dark is still coming over the field; the floods stay out until the cut or the restore)
+ if(bFieldDark&&bLit&&DarkT<0&&IsValid(M->SaroNight)&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(TOptional<double>());bFieldDark=false;}
  if(DishIn>=0&&(DishIn-=Dt)<=0){DishIn=-1;PointDishHigh();if(M->UI&&!bDishSaid){bDishSaid=true;M->UI->Thought(S47FieldCase::ThoughtDish(),5.5f);}}
  const bool bWant=bCut&&bOurFault&&!bRestored&&F->PowerFault()&&(HoldsGround()||(S.Phase==EPhase::Out&&!S.bSettled));
  UPointLightComponent* L=Green.Get();
@@ -733,7 +841,7 @@ void FS47WeekCaseField::StepFigure(double Dt)
  if(bClear&&!bFigureSaid&&bStanding)
  {
   bFigureSaid=true;
-  if(M->UI)M->UI->Thought(S47FieldCase::ThoughtFigure(),5.f);
+  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),true,true))M->UI->Thought(S47FieldCase::ThoughtFigure(),5.f); // (Case4Pace: seen, not said)
   Keep(S47WeekField::Key(TEXT("seen"),S.CaseNight),S47WeekField::SeenRecord,FString());
   S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,FigAt+FVector(0,1.,0),.6f,.85f,int32(Paced)%4,0.f);
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the figure seen between the dishes at %.0f m"),Dist);
@@ -743,7 +851,7 @@ void FS47WeekCaseField::StepFigure(double Dt)
  if(bClear&&bLampOn&&Dist<30.&&!bTurnSaid)
  {
   bTurnSaid=true;FigYaw=FMath::Atan2(Eye.Z-FigAt.Z,Eye.X-FigAt.X);
-  if(M->UI)M->UI->Thought(S47FieldCase::ThoughtTurns(),4.f);
+  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),true,true))M->UI->Thought(S47FieldCase::ThoughtTurns(),4.f); // (Case4Pace: seen, not said)
   S47ShedSound::Play(M,S47ShedSound::EKind::Breath,FigAt+FVector(0,2.,0),.8f,.8f,int32(Paced)%4,0.f);
   if(M->Freeform->Attention&&!S.bForced)M->Freeform->Attention->Add(3.,TEXT("a lamp on the one between the dishes"));
  }
@@ -772,7 +880,7 @@ void FS47WeekCaseField::StepLooks(double Dt)
  {
   const FVector Goal=LookAt(Order[NextLook]);
   const FVector2D To(Goal.X-FigAt.X,Goal.Z-FigAt.Z);
-  const double Left=FMath::Max(1.,S47FieldCase::LookTime(NextLook)-S.Age);
+  const double Left=FMath::Max(1.,LookTimeOf(NextLook)-S.Age);
   if(To.Size()>1.5){const double Sp=FMath::Clamp(To.Size()/Left,.6,3.2);const FVector2D Stp=To.GetSafeNormal()*FMath::Min(To.Size(),Sp*Dt);FigAt=Ground(FigAt.X+Stp.X,FigAt.Z+Stp.Y);FigYaw=FMath::Atan2(To.Y,To.X);}
   FigLook=Goal;
  }
@@ -809,24 +917,39 @@ void FS47WeekCaseField::StepLooks(double Dt)
  }
  if(bGaveUp)return;
  BreathIn-=Dt;
- if(BreathIn<=0){S47ShedSound::Play(M,S47ShedSound::EKind::Breath,FigAt+FVector(0,2.,0),.7f,.85f,Var,0.f);BreathIn=5.+4.*FMath::Frac(Paced*.41);}
- if(NextLook<Order.Num()&&S.Age>=S47FieldCase::LookTime(NextLook))
+ // (HORROR-SETS-20261202, s47.week.Case4Pace: the breath stops before each look; held, it comes after)
+ if(BreathIn<=0&&S47FieldCase::BreathMay(S.Age,NextLook<Order.Num()?LookTimeOf(NextLook):-1.,S47FieldCase::Pace())){S47ShedSound::Play(M,S47ShedSound::EKind::Breath,FigAt+FVector(0,2.,0),.7f,.85f,Var,0.f);BreathIn=5.+4.*FMath::Frac(Paced*.41);}
+ if(NextLook<Order.Num()&&S.Age>=LookTimeOf(NextLook))
  {
+  const bool bFirstLook=NextLook==0;
   const int32 Looked=Order[NextLook++];
   const FVector At=LookAt(Looked);
+  const bool bPace=S47FieldCase::Pace(),bFelt=S47FieldCase::Felt();
+  // (Case4Pace) the search said once, at its first look, to a player not facing it
+  if(bPace&&bFirstLook&&M->UI&&S47FieldCase::SayThought(true,Facing(At+FVector(0,1.,0)),false))M->UI->Thought(S47FieldCase::ThoughtSearch(),5.f);
   S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At+FVector(0,1.,0),.85f,.9f,Var,0.f);
   if(M->Omen){FS47OmenSource Src;Src.Id=S47WeekField::OmenId;Src.At=At;Src.Reach=50;Src.Severity=1.;M->Omen->Post(Src,1.);}
   const double Dist=FVector2D::Distance(Me,FVector2D(At.X,At.Z));
   const FS47DriveController* Dr=bInCab&&M->World?M->World->CabDrive():nullptr;
   const bool bFound=bInCab?S47FieldCase::LookFindsCab(Dist,Dr&&Dr->bEngine):S47FieldCase::LookFinds(bHere?Dist:-1.,bOut,bLowDark,bLampOn);
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: look %d at %s: the player %.0f m off%s, %s"),NextLook,S47FieldCase::LookDishes()[Looked],Dist,bOut?TEXT(" in the open"):TEXT(""),bFound?TEXT("found"):TEXT("not found"));
-  if(bFound){SeenFor=0;if(M->UI)M->UI->Thought(bInCab?S47FieldCase::ThoughtSeenCab():S47FieldCase::ThoughtSeen(),4.5f);if(M->Audio){FS47Sound B;B.Gain=.4f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.2f;M->Audio->Sfx(TEXT("alienRadio"),B);}return;}
-  if(bHere&&bOut&&Dist<S47FieldCase::LookReach*1.5&&M->UI)M->UI->Thought(S47FieldCase::ThoughtPassed(),4.f);
+  if(bFound)
+  {
+   SeenFor=0;if(M->UI)M->UI->Thought(bInCab?S47FieldCase::ThoughtSeenCab():S47FieldCase::ThoughtSeen(),4.5f);if(M->Audio){FS47Sound B;B.Gain=.4f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.2f;M->Audio->Sfx(TEXT("alienRadio"),B);}
+   // HORROR-SETS-20261202 (s47.week.Case4Felt): found is a blow
+   if(bFelt){S47Rumble::Pulse(M,.9f,.4f,S47Rumble::Thump);S47Felt::Shake(M,.35);if(M->Stress)M->Stress->Startle(.6);}
+   return;
+  }
+  if(bHere&&bOut&&Dist<S47FieldCase::LookReach*1.5)
+  {
+   if(M->UI&&S47FieldCase::SayThought(bPace,Facing(At+FVector(0,1.,0)),false))M->UI->Thought(S47FieldCase::ThoughtPassed(),4.f);
+   if(bFelt)S47Rumble::Pulse(M,.6f,.9f,S47Rumble::Heartbeat); // passed over: one held heartbeat
+  }
  }
- if(NextLook>=Order.Num()&&S.Age>=S47FieldCase::GiveUpTime())
+ if(NextLook>=Order.Num()&&S.Age>=GiveUpAt())
  {
   bGaveUp=true;
-  if(M->UI)M->UI->Thought(S47FieldCase::ThoughtGaveUp(),4.f);
+  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),Facing(FigAt+FVector(0,2.,0)),false))M->UI->Thought(S47FieldCase::ThoughtGaveUp(),4.f);
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the search gave up after %d looks"),Order.Num());
  }
 }
@@ -838,6 +961,7 @@ void FS47WeekCaseField::Clean(const TCHAR* Why)
  bOmen=false;
  if(bWorld&&!BeaconWas.IsEmpty())GiveBeacons();
  BeaconWas.Reset();DarkT=-1;
+ LookAtT.Reset();DarkAtT.Reset();bLampsPending=false;bSawDark=false; // HORROR-SETS-20261202
  if(bWorld&&Body&&Body->bBuilt)Body->Apply(false,FigAt,FigYaw,FigYaw,0,0,FigClock,FS47PaleBody::EPose::Walk);
  bFigShown=false;bFigPlaced=false;
  if(bWorld)if(USpotLightComponent* L=Lamp.Get()){L->SetIntensity(0.f);L->SetVisibility(false);}
@@ -1210,7 +1334,12 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   // (review 2 Dec: the real array's count, from the running game's web; without one, the manifest's 27 is not assumed)
   int32 NDish=-1;
   for(TObjectIterator<US47Main> It;It;++It)if(IsValid(*It)&&It->Web){NDish=It->Web->DishCount();break;}
-  if(NDish>0)Check(S47FieldCase::DarkStep*double(NDish)+S47FieldCase::CutAfter<10.,FString::Printf(TEXT("all %d lamps and then the station go within ten seconds: one beat the player sees whole"),NDish));
+  if(NDish>0&&!S47FieldCase::Pace())Check(S47FieldCase::DarkStep*double(NDish)+S47FieldCase::CutAfter<10.,FString::Printf(TEXT("all %d lamps and then the station go within ten seconds: one beat the player sees whole"),NDish));
+  else if(NDish>0)
+  {
+   const TArray<double> Dt=S47FieldCase::DarkTimes(26,NDish,true);
+   Check(Dt.Num()==NDish+1&&Dt.Last()>=S47FieldCase::DarkLo*NDish-1e-6&&Dt.Last()<=S47FieldCase::DarkHi*NDish+1e-6,FString::Printf(TEXT("HORROR-SETS (9): all %d lamps go in %.0f s, a dish every 0.5 to 1.1 s (s47.week.Case4Pace)"),NDish,Dt.Num()?Dt.Last():-1.));
+  }
   else Lines.Add(TEXT("SKIP week four case: no array in this run to count the dishes of"));
   Check(S47FieldCase::LookFindsCab(10.,false)&&!S47FieldCase::LookFindsCab(30.,false)&&S47FieldCase::LookFindsCab(30.,true)&&!S47FieldCase::LookFindsCab(60.,true)&&S47FieldCase::CabTakes(),
    TEXT("the truck is no hiding place: a look finds it near, a running engine from further, and in week four the cab may take"));
@@ -1228,6 +1357,48 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   Check(bRule,TEXT("inside the walls never found; low and dark never; standing near, found; a lamp found from further"));
   Check(S47FieldCase::GiveUpTime()<FS47WeekCase::Phase3Cap&&S47FieldCase::LookTime(0)>S47FieldCase::SeenGrace,TEXT("it gives up before phase three's cap, and its first look leaves time to get down"));
   Check(S47FieldCase::WorkNeeded(false)>S47FieldCase::WorkNeeded(true)&&S47FieldCase::WorkNeeded(true)>=8.,TEXT("the breaker is held a while, longer in the dark"));
+ }
+ // HORROR-SETS-20261202 (the horror critique, 9 and 10): no metronome; the felt layer
+ {
+  using namespace S47FieldCase;
+  Check(Pace()&&Felt(),TEXT("HORROR-SETS: s47.week.Case4Pace and s47.week.Case4Felt are 1 as shipped"));
+  const int32 N=LookDishes().Num();
+  const double Old=LookTime(N-1);
+  bool bGaps=true,bWhole=true,bFirst=true,bSame=true,bIrregular=true,bCap=true;TSet<int32> Shapes;
+  for(int32 Seed=1;Seed<=300;++Seed)
+  {
+   const TArray<double> T=LookTimesFor(Seed,true);
+   bSame&=T==LookTimesFor(Seed,true)&&T.Num()==N;
+   if(T.Num()!=N||N<2){bGaps=false;continue;}
+   bFirst&=T[0]==FirstLook&&T[0]>SeenGrace;
+   double Lo=1e9,Hi=-1e9;
+   for(int32 I=1;I<N;++I){const double G=T[I]-T[I-1];bGaps&=G>=GapLo-1e-6&&G<=GapHi+1e-6;Lo=FMath::Min(Lo,G);Hi=FMath::Max(Hi,G);}
+   bIrregular&=Hi-Lo>=GapSpreadMin-1e-6;
+   bWhole&=FMath::Abs(T.Last()-Old)<=Old*PaceSpread+1e-6;
+   bCap&=T.Last()+GiveUpAfter<FS47WeekCase::Phase3Cap;
+   Shapes.Add(int32(T[1]-T[0]));
+  }
+  Check(bSame&&bFirst&&bGaps&&bWhole&&bIrregular&&bCap&&Shapes.Num()>=8,
+   FString::Printf(TEXT("HORROR-SETS (9): the looks come after seeded gaps of 14 to 34 s, never even (6 s or more between the longest and shortest), the whole within 10 %% of the old %.0f s, the first still at %.0f s, the giving up before phase three's cap"),Old,FirstLook));
+  bool bOld=true;const TArray<double> T0=LookTimesFor(7,false);
+  for(int32 I=0;I<N;++I)bOld&=T0.IsValidIndex(I)&&T0[I]==LookTime(I);
+  const TArray<double> D0=DarkTimes(7,27,false);bool bDarkOld=D0.Num()==28;
+  for(int32 I=0;I<D0.Num();++I)bDarkOld&=D0[I]==DarkStep*double(I);
+  Check(bOld&&bDarkOld,TEXT("HORROR-SETS (9): s47.week.Case4Pace 0: a look every 22 s and the lamps in 0.24 s steps, as before"));
+  bool bDark=true;TSet<int32> Steps;
+  for(int32 Seed=1;Seed<=50;++Seed)
+  {
+   const TArray<double> D=DarkTimes(Seed,27,true);
+   bDark&=D.Num()==28&&D[0]==0.&&D==DarkTimes(Seed,27,true);
+   for(int32 I=1;I<D.Num();++I){const double G=D[I]-D[I-1];bDark&=G>=DarkLo-1e-6&&G<=DarkHi+1e-6;Steps.Add(int32(G*20.));}
+  }
+  Check(bDark&&Steps.Num()>=6,TEXT("HORROR-SETS (9): the array dies at 0.5 to 1.1 s a dish, unevenly (a clack at each, walking in)"));
+  Check(BreathMay(10.,30.,true)&&!BreathMay(28.5,30.,true)&&!BreathMay(29.9,30.,true)&&BreathMay(28.5,30.,false)&&BreathMay(50.,-1.,true),
+   TEXT("HORROR-SETS (9): the figure's breath stops 2 s before each look (s47.week.Case4Pace 0: as before)"));
+  Check(SayThought(true,false,false)&&!SayThought(true,true,false)&&!SayThought(true,false,true)&&SayThought(false,true,true),
+   TEXT("HORROR-SETS (9): a thought about what happens only to a player not facing it who has not seen it; 0: always, as before"));
+  Check(ClackTick(5.)>ClackTick(80.)&&ClackTick(80.)>ClackTick(200.)&&ClackTick(200.)>0.f&&ClackTick(ClackReach+1.)==0.f&&ClackTick(-1.)==0.f&&ClackTick(std::numeric_limits<double>::quiet_NaN())==0.f&&ClackTick(0.)<=1.f,
+   TEXT("HORROR-SETS (10): each relay's clack ticks on the pad, harder the nearer it comes"));
  }
  // Save and Continue: an older save has none; on the ground it is the night waiting again; done is kept; the key is listed.
  {

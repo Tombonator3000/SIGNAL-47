@@ -37,6 +37,10 @@ namespace
  TAutoConsoleVariable<int32> CvLiveFocus(TEXT("s47.photo.LiveFocus"),1,TEXT("FELT-0212: 1 the Freeform viewfinder reads the subject live: a split-image rangefinder patch closing in steps at 70, 30 and 12 m, a STEADY needle settling as the frame is held, a light meter needle twitching with what is out there and how much they mind you (slammed to the pin with a knock when that jumps), a faint rising tone, the roll's frame counter in the corner; 0 the fixed ROUTINE REFERENCE line as before."));
  TAutoConsoleVariable<int32> CvHoldSteady(TEXT("s47.photo.HoldSteady"),1,TEXT("FELT-0212: 1 a frame held still on its subject for 1.5 s or more grades one point higher (the STEADY needle on its mark); 0 the grade's points as before."));
  TAutoConsoleVariable<int32> CvShutterFeel(TEXT("s47.photo.ShutterFeel"),1,TEXT("FELT-0212: 1 the shutter tells a frame that caught something (its words, a short white hold, the film wound twice, a heartbeat; more for a hot frame) from an empty or black one (its words, a dead click); the grade is still only on the print; 0 as before."));
+ // HORROR-SETS-20261202 (the horror critique, 7 and 8)
+ TAutoConsoleVariable<int32> CvShutterQuietCaught(TEXT("s47.photo.ShutterQuietCaught"),1,TEXT("HORROR-SETS-20261202: 1 a frame that caught something but was not watched being taken gets only the film wound on twice at the shutter (no 'Something in the frame.', no IN FRAME stamp, no white hold, no heartbeat): whether anything is on it waits for the darkroom; a hot frame keeps its heartbeat and HOT FRAME; 0 as FELT-0212."));
+ TAutoConsoleVariable<int32> CvMeterLies(TEXT("s47.photo.MeterLies"),1,TEXT("HORROR-SETS-20261202: 1 the viewfinder's light meter wanders 15% either way of what it reads and now and then twitches up with nothing behind it (about one window in four, seeded by the night); the slam to the pin is still only the real thing; 0 the reading as it is."));
+ constexpr uint32 SaltJitter=0x4d4a4954u,SaltFalse=0x4d46414cu,SaltWhen=0x4d57484eu;
  double GPhotoSteady=0; // FELT-0212: how long the frame has been held still on a subject (NoteSteady)
  double GPhotoTurn=0;   // FELT-0212: how fast the view turns with the camera up (NoteTurn)
  TAutoConsoleVariable<int32> CvDriveOut(TEXT("s47.photo.DriveOut"),1,TEXT("Night: 1 once in four nights from night 3, two lights backing a stock trailer to a far gate, called in on the CB or by Dale: a circle on the map, harmless, a photo chance; 0 none."));
@@ -375,12 +379,16 @@ FPreview PreviewIn(const FGradeIn& In,bool bSubject,double Price)
  P.bSteady=Hand<=SteadyHand&&SteadyEarned(In.SteadyFor);
  return P;
 }
-FShutterFeel FeelOf(EShot Shot,bool bHot,int32 G,bool bNight)
+bool ShutterQuietCaught(){return CvShutterQuietCaught.GetValueOnAnyThread()!=0;}
+FShutterFeel FeelOf(EShot Shot,bool bHot,int32 G,bool bNight){return FeelOfFor(Shot,bHot,G,bNight,ShutterQuietCaught());}
+FShutterFeel FeelOfFor(EShot Shot,bool bHot,int32 G,bool bNight,bool bQuietCaught)
 {
  FShutterFeel F;
  switch(Shot)
  {
  case EShot::Caught:
+  // HORROR-SETS-20261202 (s47.photo.ShutterQuietCaught): not watched, only the double wind-on; the darkroom tells the rest
+  if(bQuietCaught&&!bHot){F.Clicks=2;break;}
   F.Stamp=bHot?TEXT("HOT FRAME"):TEXT("IN FRAME");F.bWhite=true;F.Hold=bHot?.5:G>=GradeClear?.46:.4;F.Clicks=2;
   F.Beats=bHot?2:1;
   break;
@@ -390,7 +398,7 @@ FShutterFeel FeelOf(EShot Shot,bool bHot,int32 G,bool bNight)
  default:break; // Unknown: the plain shutter
  }
  (void)bNight;
- if(Shot==EShot::Caught)F.Line=FeltShutterLine(Shot,bHot);
+ if(Shot==EShot::Caught)F.Line=FeltShutterLineFor(Shot,bHot,bQuietCaught);
  return F;
 }
 double SteadyStep(double SteadyFor,double Dt,bool bStill,double TurnRate)
@@ -400,10 +408,42 @@ double SteadyStep(double SteadyFor,double Dt,bool bStill,double TurnRate)
  const double Step=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,SteadyStepS):0.;
  return bStill?FMath::Min(SteadyFor+Step,SteadyMostS):FMath::Max(0.,SteadyFor-Step*4.);
 }
-FString FeltShutterLine(EShot Shot,bool bHot)
+FString FeltShutterLine(EShot Shot,bool bHot){return FeltShutterLineFor(Shot,bHot,ShutterQuietCaught());}
+FString FeltShutterLineFor(EShot Shot,bool bHot,bool bQuietCaught)
 {
  if(Shot!=EShot::Caught)return FString();
+ // HORROR-SETS-20261202: the plain words every frame gets (S47PhotoOwn::ShutterLine's late title), so nothing tells it from an empty one
+ if(bQuietCaught&&!bHot)return S47PhotoOwn::ShutterLine(0,true);
  return FString(TEXT("Photo exposed. Something in the frame."))+(bHot?S47LoopLedger::HotShutterTail():FString()); // LOOP-LEDGER's own tail
+}
+
+bool MeterLies(){return CvMeterLies.GetValueOnAnyThread()!=0;}
+bool FalseTwitchAt(double T,int32 Seed)
+{
+ if(!FMath::IsFinite(T)||T<0)return false;
+ const int32 Slot=int32(FMath::Min(FMath::FloorToDouble(T/FalseSlotS),2.e9));
+ if(FS47NightRhythm::Roll(Seed,Slot,SaltFalse)>=float(FalseOdds))return false;
+ const double Start=double(Slot)*FalseSlotS+(FalseSlotS-FalseTwitchS)*double(FS47NightRhythm::Roll(Seed,Slot,SaltWhen));
+ return T>=Start&&T<Start+FalseTwitchS;
+}
+double MeterReading(double Price,double T,int32 Seed,bool bLies)
+{
+ const double P=FMath::IsFinite(Price)?FMath::Clamp(Price,0.,1.):0.;
+ if(!bLies||!FMath::IsFinite(T)||T<0)return P;
+ // the slow wander: a seeded value each MeterJitterS, eased from one to the next
+ const double S=FMath::Min(T/MeterJitterS,2.e9);
+ const int32 K=int32(FMath::FloorToDouble(S));
+ const double Fr=S-double(K),E=Fr*Fr*(3.-2.*Fr);
+ const double J=FMath::Lerp(double(FS47NightRhythm::Roll(Seed,K,SaltJitter))*2.-1.,double(FS47NightRhythm::Roll(Seed,K+1,SaltJitter))*2.-1.,E);
+ double R=P*(1.+MeterJitter*J);
+ // the false twitch: up and back in FalseTwitchS, nothing behind it
+ if(FalseTwitchAt(T,Seed))
+ {
+  const int32 Slot=int32(FMath::FloorToDouble(T/FalseSlotS));
+  const double Start=double(Slot)*FalseSlotS+(FalseSlotS-FalseTwitchS)*double(FS47NightRhythm::Roll(Seed,Slot,SaltWhen));
+  R+=FalseKick*FMath::Sin(PI*FMath::Clamp((T-Start)/FalseTwitchS,0.,1.));
+ }
+ return FMath::Clamp(R,0.,1.);
 }
 
 bool SelfTest(TArray<FString>& Lines)
@@ -646,9 +686,11 @@ bool SelfTest(TArray<FString>& Lines)
   Check(!AttentionTell(.25)&&!AttentionTell(TellRise-.01)&&AttentionTell(1.)&&!AttentionTell(std::numeric_limits<double>::quiet_NaN()),
    TEXT("FELT-0212 (4): a jump of the attention (a photograph noticed: 1 point and up) slams the meter; a stare's creep (0.15 a quarter second) does not"));
   // (3) the shutter's feel
-  const FShutterFeel Hot=FeelOf(EShot::Caught,true,GradeClose,true),Got=FeelOf(EShot::Caught,false,GradeFair,true),Black=FeelOf(EShot::Empty,false,GradeNone,true),
-   Day=FeelOf(EShot::Empty,false,GradeNone,false),Dk=FeelOf(EShot::Dark,false,GradeNone,true),Sp=FeelOf(EShot::Speck,false,GradeNone,true),Kp=FeelOf(EShot::Kept,false,GradeFair,true);
-  const FShutterFeel Un=FeelOf(EShot::Unknown,false,GradeNone,true);
+  // (as FELT-0212 had it: s47.photo.ShutterQuietCaught 0; the quiet rule is checked after)
+  const auto FeelOld=[](EShot Sh,bool bH,int32 G,bool bN){return FeelOfFor(Sh,bH,G,bN,false);};
+  const FShutterFeel Hot=FeelOld(EShot::Caught,true,GradeClose,true),Got=FeelOld(EShot::Caught,false,GradeFair,true),Black=FeelOld(EShot::Empty,false,GradeNone,true),
+   Day=FeelOld(EShot::Empty,false,GradeNone,false),Dk=FeelOld(EShot::Dark,false,GradeNone,true),Sp=FeelOld(EShot::Speck,false,GradeNone,true),Kp=FeelOld(EShot::Kept,false,GradeFair,true);
+  const FShutterFeel Un=FeelOld(EShot::Unknown,false,GradeNone,true);
   bool bQuiet=true;
   for(const FShutterFeel& Q:{Black,Day,Dk,Sp})bQuiet&=Q.Line.IsEmpty()&&Q.Stamp.IsEmpty()&&Q.bDead&&!Q.bWhite&&Q.Beats==0&&Q.Clicks==1;
   Check(Hot.bWhite&&Got.bWhite&&Hot.Beats>Got.Beats&&Got.Beats>0&&Got.Clicks==2&&Hot.Hold>Black.Hold&&Got.Hold>Black.Hold&&!Got.bDead&&!Hot.bDead
@@ -656,7 +698,7 @@ bool SelfTest(TArray<FString>& Lines)
    TEXT("FELT-0212 (3): a frame that caught something is held white, wound on twice over a heartbeat (two for a hot one), and said so; an empty, black or far-off one is never named at the shutter (SHUTTER-QUIET), only its dead click; an unjudged one is the plain shutter"));
   bool bNoGrade=true;
   for(const FString& L:{Hot.Line,Got.Line,Black.Line,Day.Line,Dk.Line,Sp.Line})for(int32 G=GradeFaint;G<=GradeClose;++G)bNoGrade&=!L.Contains(GradeWord(G));
-  Check(bNoGrade&&Hot.Line.Contains(TEXT("HOT FRAME"))&&FeltShutterLine(EShot::Kept,false).IsEmpty()&&FeltShutterLine(EShot::Dark,false).IsEmpty()&&FeltShutterLine(EShot::Empty,true).IsEmpty()
+  Check(bNoGrade&&Hot.Line.Contains(TEXT("HOT FRAME"))&&FeltShutterLineFor(EShot::Kept,false,false).IsEmpty()&&FeltShutterLineFor(EShot::Dark,false,false).IsEmpty()&&FeltShutterLineFor(EShot::Empty,true,false).IsEmpty()
    &&S47Dossier::LintWords({Hot.Line,Got.Line,Black.Line,Day.Line,Dk.Line,Sp.Line,Hot.Stamp,Got.Stamp,Black.Stamp,Dk.Stamp,Sp.Stamp,Kp.Stamp}).IsEmpty(),
    TEXT("FELT-0212 (3): the shutter's words say what is in the frame, never its grade (that stays on the print), in plain words"));
   bool bClean=true;
@@ -666,6 +708,50 @@ bool SelfTest(TArray<FString>& Lines)
    for(const TCHAR* W:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("47"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("the event")})bClean&=!Low.Contains(W);
   }
   Check(bClean,TEXT("FELT-0212 (3): none of the shutter's words is on the happenings' list"));
+  // HORROR-SETS-20261202 (critique 7): s47.photo.ShutterQuietCaught
+  {
+   const FShutterFeel QGot=FeelOfFor(EShot::Caught,false,GradeClose,true,true),QHot=FeelOfFor(EShot::Caught,true,GradeClose,true,true),QBlack=FeelOfFor(EShot::Empty,false,GradeNone,true,true);
+   const FString PlainWords=S47PhotoOwn::ShutterLine(0,true);
+   Check(ShutterQuietCaught(),TEXT("HORROR-SETS: s47.photo.ShutterQuietCaught is 1 as shipped"));
+   Check(QGot.Clicks==2&&QGot.Beats==0&&!QGot.bWhite&&!QGot.bDead&&QGot.Stamp.IsEmpty()&&QGot.Line==PlainWords&&!QGot.Line.Contains(TEXT("Something"))
+    &&QGot.Line==S47PhotoOwn::DarkShutterLine(true),
+    TEXT("HORROR-SETS (7): a caught frame nobody watched is only wound on twice: no words but the plain ones every frame gets, no stamp, no white hold, no heartbeat"));
+   Check(QHot.Stamp==TEXT("HOT FRAME")&&QHot.Beats==Hot.Beats&&QHot.bWhite&&QHot.Line==Hot.Line&&QBlack.bDead&&QBlack.Stamp.IsEmpty()&&QBlack.Line.IsEmpty()&&QBlack.Clicks==1,
+    TEXT("HORROR-SETS (7): a hot frame keeps its heartbeat, its white hold and HOT FRAME; an empty one keeps its dead click (SHUTTER-QUIET)"));
+   const FShutterFeel OGot=FeelOfFor(EShot::Caught,false,GradeFair,true,false);
+   Check(OGot.Stamp==TEXT("IN FRAME")&&OGot.Beats==1&&OGot.bWhite&&OGot.Line.Contains(TEXT("Something in the frame.")),TEXT("HORROR-SETS (7): s47.photo.ShutterQuietCaught 0: the caught frame as FELT-0212 (IN FRAME, a heartbeat, its words)"));
+  }
+  // HORROR-SETS-20261202 (critique 8): the meter lies a little
+  {
+   Check(MeterLies(),TEXT("HORROR-SETS: s47.photo.MeterLies is 1 as shipped"));
+   bool bAsIs=true,bBand=true,bRepeat=true,bMoves=false,bNoFalseOff=true;
+   int32 Slots=0,Twitched=0;
+   for(int32 Seed:{3,47,1986})
+   {
+    for(double T=0;T<600.;T+=.05)
+    {
+     for(const double P:{0.,.2,.5,.9})
+     {
+      bAsIs&=MeterReading(P,T,Seed,false)==P;
+      const double R=MeterReading(P,T,Seed,true);
+      bRepeat&=R==MeterReading(P,T,Seed,true);
+      if(!FalseTwitchAt(T,Seed))bBand&=R>=P*(1.-MeterJitter)-1e-9&&R<=FMath::Min(1.,P*(1.+MeterJitter))+1e-9;
+      else bNoFalseOff&=R>=FMath::Min(1.,P*(1.-MeterJitter));
+      bMoves|=P>0&&FMath::Abs(R-P)>P*.05;
+     }
+    }
+    for(int32 Slot=0;Slot<400;++Slot)
+    {
+     ++Slots;bool bAny=false;
+     for(double T=Slot*FalseSlotS;T<(Slot+1)*FalseSlotS;T+=.05)bAny|=FalseTwitchAt(T,Seed);
+     Twitched+=bAny?1:0;
+    }
+   }
+   const double Share=double(Twitched)/double(FMath::Max(1,Slots));
+   Check(bAsIs&&bBand&&bRepeat&&bMoves&&bNoFalseOff,TEXT("HORROR-SETS (8): the needle wanders within 15 % of the price either way, the same for the same night and moment; s47.photo.MeterLies 0: the price exactly"));
+   Check(Share>.18&&Share<.32&&MeterReading(0.,1.,47,true)>=0.&&MeterReading(std::numeric_limits<double>::quiet_NaN(),1.,47,true)==0.,
+    FString::Printf(TEXT("HORROR-SETS (8): about one window in four (%.0f %%) the needle twitches up with nothing behind it"),Share*100.));
+  }
   NoteSteady(-3);const bool bZero=SteadyNow()==0.;NoteSteady(2);const bool bTwo=SteadyNow()==2.;NoteSteady(0);
   Check(bZero&&bTwo&&SteadyNow()==0.,TEXT("FELT-0212 (2): the held time is never below nothing, and is put back after the test"));
  }

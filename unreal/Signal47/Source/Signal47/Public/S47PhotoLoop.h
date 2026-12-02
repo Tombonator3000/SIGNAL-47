@@ -303,6 +303,23 @@ namespace S47PhotoLoop
  SIGNAL47_API FShutterFeel FeelOf(EShot Shot,bool bHot,int32 Grade,bool bNight);
  // The Director's shutter line with ShutterFeel (Caught only; every other frame keeps the old lines).
  SIGNAL47_API FString FeltShutterLine(EShot Shot,bool bHot);
+ // HORROR-SETS-20261202 (the horror critique of FELT-0212, 7): s47.photo.ShutterQuietCaught 1: a frame that caught something is no
+ // longer told at the shutter unless it is hot: only the film wound on twice (no words beyond the plain "Photo exposed." every frame
+ // gets, no IN FRAME stamp, no white hold, no heartbeat). Whether anything is on it waits for the darkroom. A hot frame (they watched it
+ // taken) keeps its heartbeat, its white hold and HOT FRAME. SHUTTER-QUIET stands for the empty ones (the dead click). 0: as FELT-0212.
+ // The ...For forms take the rule as an argument (pure, for the self test); FeelOf and FeltShutterLine read the setting.
+ SIGNAL47_API bool ShutterQuietCaught();
+ SIGNAL47_API FShutterFeel FeelOfFor(EShot Shot,bool bHot,int32 Grade,bool bNight,bool bQuietCaught);
+ SIGNAL47_API FString FeltShutterLineFor(EShot Shot,bool bHot,bool bQuietCaught);
+ // HORROR-SETS-20261202 (critique 8, the meter's side): s47.photo.MeterLies 1: the light meter is an instrument, not a readout: its
+ // needle wanders MeterJitter (15 %) either way of the price, slowly (a new seeded value every MeterJitterS, eased), and in about one of
+ // FalseOdds (a quarter) of its FalseSlotS windows it twitches up by FalseKick for FalseTwitchS with nothing behind it. Seeded by the
+ // night (the same night, the same lies). The true jump (AttentionTell's slam to the pin) is untouched. 0: the price as it is.
+ // Pure: the needle's reading at T seconds for Price (0 to 1).
+ SIGNAL47_API bool MeterLies();
+ inline constexpr double MeterJitter=.15,MeterJitterS=.7,FalseSlotS=6.,FalseOdds=.25,FalseTwitchS=.35,FalseKick=.3;
+ SIGNAL47_API double MeterReading(double Price,double T,int32 Seed,bool bLies);
+ SIGNAL47_API bool FalseTwitchAt(double T,int32 Seed);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

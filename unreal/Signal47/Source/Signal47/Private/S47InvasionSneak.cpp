@@ -20,6 +20,16 @@ namespace S47InvasionSneakLocal
 {
  TAutoConsoleVariable<int32> CvSneak(TEXT("s47.inv.Sneak"), 1,
   TEXT("INV-SNEAK-20261202 (FELT-0212): 1 INVASION's figures go by what they perceive: unseen, unheard and untouched while the player keeps low or has the gun's lamp off (the light key), a figure loses them after 2.5 s and searches slowly round where it last had them, unable to hurt, for 14 s; a thought, a heartbeat on the pad while a lost one is near, a thump when found. The light key puts the gun's lamp out and on. 0: as before (they always know where the player is, the lamp always on)."));
+ TAutoConsoleVariable<int32> CvSneakQuiet(TEXT("s47.inv.SneakQuiet"), 1,
+  TEXT("HORROR-SETS-20261202: 1 in INVASION what a figure knows is heard from it, not said: lost, its steps slow and spread out as it searches; found again, a short vocal; coming on again after the search, a burst of radio from it; a thought only for the first lost and the first found of a session. 0: the thoughts every time ('It's lost me.', 'It's seen me.', 'They're coming again.'), as before."));
+ bool GSaidLost = false, GSaidFound = false; // (once a session, s47.inv.SneakQuiet)
+ // a search step's spread, 0 to 1, the same for the same body and step
+ double StepRoll(int32 Body, int32 Step)
+ {
+  uint32 H = HashCombine(GetTypeHash(Body), GetTypeHash(Step * 7919 + 13));
+  H ^= H >> 13; H *= 0x5bd1e995u; H ^= H >> 15;
+  return double(H % 10000u) / 10000.;
+ }
  FS47InvasionSneakRun*& LiveRun() { static FS47InvasionSneakRun* R = nullptr; return R; }
  TWeakObjectPtr<US47Main>& KeyedFor() { static TWeakObjectPtr<US47Main> W; return W; }
  bool Finite(const FVector2D& V) { return FMath::IsFinite(V.X) && FMath::IsFinite(V.Y); }
@@ -110,6 +120,20 @@ S47InvasionSneak::FLights S47InvasionSneak::LightsToggle(const FLights& Now, FLi
  return Back;
 }
 
+bool S47InvasionSneak::QuietOn() { return S47InvasionSneakLocal::CvSneakQuiet.GetValueOnGameThread() != 0; }
+double S47InvasionSneak::SearchStepEvery(double LostFor, double Roll)
+{
+ const double K = FMath::Clamp(FMath::IsFinite(LostFor) ? LostFor / SearchSeconds : 0., 0., 1.);
+ const double R = FMath::IsFinite(Roll) ? FMath::Clamp(Roll, 0., 1.) : .5;
+ // a walk's step at first, then slower, with pauses: the spread grows as it goes
+ return FMath::Lerp(.6, 1.6, K) * (1. + (R - .5) * FMath::Lerp(.2, 1.1, K));
+}
+bool S47InvasionSneak::SayFor(EEvent Ev, bool bQuiet, bool bSaidBefore)
+{
+ if (Ev == EEvent::None) return false;
+ if (!bQuiet) return true;
+ return Ev != EEvent::Resumed && !bSaidBefore;
+}
 double S47InvasionSneak::BeatEvery(double Dist) { return FMath::Lerp(.55, 1.25, FMath::Clamp(FMath::IsFinite(Dist) ? Dist / CloseM : 1., 0., 1.)); }
 double S47InvasionSneak::BeatStrength(double Dist) { return FMath::Lerp(.75, .25, FMath::Clamp(FMath::IsFinite(Dist) ? Dist / CloseM : 1., 0., 1.)); }
 
@@ -202,6 +226,20 @@ bool S47InvasionSneak::SelfTest(TArray<FString>& Lines)
    TEXT("the light key: anything on and all go dark; again and exactly what was on comes back (the gun's lamp, the flashlight, both); nothing before: the gun's lamp; a flashlight gone dead: the gun's lamp instead"));
  }
  Check(BeatEvery(1) < BeatEvery(6) && BeatStrength(1) > BeatStrength(6) && BeatEvery(std::numeric_limits<double>::quiet_NaN()) == BeatEvery(CloseM), TEXT("the heartbeat is quicker and stronger the nearer a lost one is"));
+ // HORROR-SETS-20261202 (critique 11): s47.inv.SneakQuiet
+ Check(QuietOn(), TEXT("HORROR-SETS: s47.inv.SneakQuiet is 1 as shipped"));
+ Check(SayFor(EEvent::Lost, true, false) && !SayFor(EEvent::Lost, true, true) && SayFor(EEvent::Found, true, false) && !SayFor(EEvent::Found, true, true)
+  && !SayFor(EEvent::Resumed, true, false) && !SayFor(EEvent::None, true, false),
+  TEXT("HORROR-SETS (11): only the first lost and the first found of a session are said; coming on again never (it is heard)"));
+ Check(SayFor(EEvent::Lost, false, true) && SayFor(EEvent::Found, false, true) && SayFor(EEvent::Resumed, false, true), TEXT("HORROR-SETS (11): s47.inv.SneakQuiet 0: every one said, as before"));
+ {
+  bool bSlower = SearchStepEvery(0., .5) < SearchStepEvery(SearchSeconds * .5, .5) && SearchStepEvery(SearchSeconds * .5, .5) < SearchStepEvery(SearchSeconds, .5);
+  const double EarlySpread = SearchStepEvery(0., 1.) - SearchStepEvery(0., 0.), LateSpread = SearchStepEvery(SearchSeconds, 1.) - SearchStepEvery(SearchSeconds, 0.);
+  bool bSane = true;
+  for (double L = 0; L <= SearchSeconds * 1.5; L += .5) for (double R = 0; R <= 1.; R += .1) { const double E = SearchStepEvery(L, R); bSane &= E >= .3 && E <= 2.6; }
+  Check(bSlower && LateSpread > EarlySpread * 2. && bSane && SearchStepEvery(std::numeric_limits<double>::quiet_NaN(), .5) == SearchStepEvery(0., .5),
+   TEXT("HORROR-SETS (11): a lost one's steps slow down and spread out as it searches"));
+ }
  Check(MayLose(Low) && !MayLose(Stand) && MayLose(FPlayer{ 0, false, 1 }) && MayLose(FPlayer{ 1, true, 0 }), TEXT("lost only with the player low or the lamp off"));
  return Ok;
 }
@@ -216,6 +254,7 @@ void FS47InvasionSneakRun::Begin()
 {
  S47InvasionSneakLocal::LiveRun() = this;
  Bodies.Reset(); Clock = 0; BeatWait = 0; ThoughtAt = -1e9; bFeetWas = false; FeetMps = 0; bLampDark = false; Losses = 0;
+ S47InvasionSneakLocal::GSaidLost = S47InvasionSneakLocal::GSaidFound = false; // (s47.inv.SneakQuiet: the first of each said again per round's session)
  if (!M) return;
  // The light key in INVASION: the gun's lamp (first in the list, so the flashlight's own handler is not asked). Registered once.
  if (S47InvasionSneakLocal::KeyedFor().Get() != M)
@@ -262,29 +301,34 @@ S47InvasionSneak::FPlayer FS47InvasionSneakRun::PlayerNow() const
  return P;
 }
 
-void FS47InvasionSneakRun::Think(const FString& Text, bool bForce)
+bool FS47InvasionSneakRun::Think(const FString& Text, bool bForce)
 {
- if (!M || (!bForce && Clock - ThoughtAt < S47InvasionSneak::ThoughtGap)) return;
+ if (!M || (!bForce && Clock - ThoughtAt < S47InvasionSneak::ThoughtGap)) return false;
  ThoughtAt = Clock;
  S47Felt::DangerThought(M, Text, 3.5f);
+ return true;
 }
 
-S47AlienAI::FSense FS47InvasionSneakRun::Sense(int32 Serial, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player, double Dt)
+S47AlienAI::FSense FS47InvasionSneakRun::Sense(int32 Serial, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player, double Dt, const FVector* At3)
 {
  const bool bRule = S47InvasionSneak::On();
  FBodyNow& B = Bodies.FindOrAdd(Serial);
  S47InvasionSneak::EEvent Ev = S47InvasionSneak::EEvent::None;
  const S47AlienAI::FSense Out = S47InvasionSneak::Step(B.T, K, S, Body, Player, PlayerNow(), Dt, bRule, Serial, &Ev);
  B.Dist = S.Dist; B.At = Clock;
+ if (At3) { B.Pos = *At3; B.bPos = true; }
  if (!bRule || !M) return Out;
  using S47InvasionSneak::EEvent;
+ using namespace S47InvasionSneakLocal;
+ const bool bQuiet = S47InvasionSneak::QuietOn();
  if (Ev == EEvent::Lost)
  {
   ++Losses;
+  B.StepWait = .4; B.Steps = 0; // (s47.inv.SneakQuiet: its search steps begin)
   UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: the %s lost the player %.1f m off (low %.2f, lamp %s)"), S47AlienAI::KindName(K), S.Dist, PlayerNow().Lowness, PlayerNow().bLamp ? TEXT("on") : TEXT("out"));
   if (S.Dist < S47InvasionSneak::TellM)
   {
-   Think(S.Dist < S47InvasionSneak::CloseM ? TEXT("It walked right past me. Stay down.") : TEXT("It's lost me. Stay low, stay dark."));
+   if (S47InvasionSneak::SayFor(Ev, bQuiet, GSaidLost)) { if (Think(S.Dist < S47InvasionSneak::CloseM ? TEXT("It walked right past me. Stay down.") : TEXT("It's lost me. Stay low, stay dark.")) && bQuiet) GSaidLost = true; }
    S47Rumble::Pulse(M, .35f, .5f, S47Rumble::Heartbeat);
    BeatWait = FMath::Max(BeatWait, .6);
   }
@@ -294,17 +338,28 @@ S47AlienAI::FSense FS47InvasionSneakRun::Sense(int32 Serial, S47AlienAI::EKind K
   UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: the %s found the player again %.1f m off"), S47AlienAI::KindName(K), S.Dist);
   if (S.Dist < S47InvasionSneak::TellM)
   {
-   Think(TEXT("It's seen me."), true);
+   if (S47InvasionSneak::SayFor(Ev, bQuiet, GSaidFound)) { if (Think(TEXT("It's seen me."), true) && bQuiet) GSaidFound = true; }
+   if (bQuiet) B.bFoundVoice = true; // (the shooter voices it from the body: TakeFoundVoice)
    S47Rumble::Pulse(M, .7f, .3f, S47Rumble::Thump);
    S47Felt::Shake(M, .35);
   }
  }
  else if (Ev == EEvent::Resumed && S.Dist < S47InvasionSneak::TellM * 1.5)
  {
-  Think(TEXT("They're coming again. They know where I am."));
+  if (S47InvasionSneak::SayFor(Ev, bQuiet, false)) Think(TEXT("They're coming again. They know where I am."));
   S47Rumble::Pulse(M, .4f, .6f, S47Rumble::Low);
+  // (s47.inv.SneakQuiet) a burst of radio from where it stands
+  if (bQuiet && B.bPos && M->Audio) M->Audio->Sfx(TEXT("alienRadio"), FS47Sound{ .Gain = .5f, .Rate = .85f, .At = B.Pos + FVector(0, 1.6, 0), .Dur = .6f });
  }
  return Out;
+}
+
+bool FS47InvasionSneakRun::TakeFoundVoice(int32 Serial)
+{
+ FBodyNow* B = Bodies.Find(Serial);
+ if (!B || !B->bFoundVoice) return false;
+ B->bFoundVoice = false;
+ return S47InvasionSneak::On() && S47InvasionSneak::QuietOn();
 }
 
 void FS47InvasionSneakRun::Shape(int32 Serial, S47AlienAI::FIntent& I) const
@@ -325,6 +380,23 @@ void FS47InvasionSneakRun::Step(double Dt)
  // the heartbeat: the nearest lost one still out (asked this last half second), within CloseM
  double Near = 1e9;
  for (const TPair<int32, FBodyNow>& P : Bodies) if (P.Value.T.bLost && Clock - P.Value.At < .5) Near = FMath::Min(Near, P.Value.Dist);
+ // HORROR-SETS-20261202 (s47.inv.SneakQuiet): a lost one's search is heard: its steps, slowing and spreading out as it goes
+ if (S47InvasionSneak::QuietOn() && M && M->Audio)
+ {
+  static const TCHAR* const StepKeys[] = { TEXT("stepConcrete1"), TEXT("stepConcrete2"), TEXT("stepConcrete3") };
+  for (TPair<int32, FBodyNow>& P : Bodies)
+  {
+   FBodyNow& B = P.Value;
+   if (!B.T.bLost || !B.bPos || Clock - B.At >= .5 || B.Dist >= S47InvasionSneak::TellM) continue;
+   B.StepWait -= D;
+   if (B.StepWait > 0) continue;
+   const double Roll = S47InvasionSneakLocal::StepRoll(P.Key, B.Steps);
+   B.StepWait = S47InvasionSneak::SearchStepEvery(B.T.LostFor, Roll);
+   const float Fade = float(FMath::Lerp(.5, .28, FMath::Clamp(B.T.LostFor / S47InvasionSneak::SearchSeconds, 0., 1.)));
+   M->Audio->Sfx(StepKeys[B.Steps % 3], FS47Sound{ .Gain = Fade, .Rate = float(.78 + .08 * Roll), .At = B.Pos + FVector(0, .05, 0) });
+   ++B.Steps;
+  }
+ }
  BeatWait -= D;
  if (Near < S47InvasionSneak::CloseM && BeatWait <= 0)
  {
