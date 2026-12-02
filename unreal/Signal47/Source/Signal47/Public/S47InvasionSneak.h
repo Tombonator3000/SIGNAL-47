@@ -59,6 +59,15 @@ namespace S47InvasionSneak
  // or the gun's lamp when nothing was. The camera raised is not asked (its flash).
  struct FLights { bool bGun = false, bTorch = false; bool Any() const { return bGun || bTorch; } };
  SIGNAL47_API FLights LightsToggle(const FLights& Now, FLights& Saved, bool bTorchUsable);
+ // HORROR-SETS-20261202 (the horror critique of FELT-0212, 11): s47.inv.SneakQuiet (1): the figures' state is heard from the figure,
+ // not said: lost, its steps (SearchStepEvery) slow and spread out as it searches; found again, a short vocal from it (its own notice
+ // voice, else the radio's chirp); come on again after the search, a burst of radio from where it stands. A thought only for the first
+ // lost and the first found of a session (the lesson), never for coming on again. 0: the thoughts every time, no sounds, as before.
+ SIGNAL47_API bool QuietOn();
+ // Pure: seconds to the next search step of a figure lost LostFor seconds (Roll 0 to 1: its spread): slower and more uneven as it goes.
+ SIGNAL47_API double SearchStepEvery(double LostFor, double Roll);
+ // Pure: a thought for this event (Ev) with the rule (bQuiet), and whether one of its kind was said before in this session.
+ SIGNAL47_API bool SayFor(EEvent Ev, bool bQuiet, bool bSaidBefore);
  SIGNAL47_API double BeatEvery(double Dist);
  SIGNAL47_API double BeatStrength(double Dist);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
@@ -77,13 +86,16 @@ public:
  bool LampDark() const;
  bool ToggleLamp();
  // FS47DevWaves::StepBody, before the brain thinks: what the Serial-th figure may go on; and after: its intent shaped.
- S47AlienAI::FSense Sense(int32 Serial, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player, double Dt);
+ // At3: where the body stands (three-space), for its sounds (s47.inv.SneakQuiet); none: no sounds from it.
+ S47AlienAI::FSense Sense(int32 Serial, S47AlienAI::EKind K, const S47AlienAI::FSense& S, const FVector2D& Body, const FVector2D& Player, double Dt, const FVector* At3 = nullptr);
+ // HORROR-SETS-20261202 (s47.inv.SneakQuiet): true once after the Serial-th figure found the player again near: the shooter voices it.
+ bool TakeFoundVoice(int32 Serial);
  void Shape(int32 Serial, S47AlienAI::FIntent& I) const;
  int32 LostCount() const { return Losses; }
  static FS47InvasionSneakRun* Live();
 private:
  US47Main* M = nullptr;
- struct FBodyNow { S47InvasionSneak::FTrack T; double Dist = 1e9, At = -1e9; };
+ struct FBodyNow { S47InvasionSneak::FTrack T; double Dist = 1e9, At = -1e9; FVector Pos = FVector::ZeroVector; bool bPos = false, bFoundVoice = false; double StepWait = 0; int32 Steps = 0; };
  TMap<int32, FBodyNow> Bodies;
  double Clock = 0, BeatWait = 0, ThoughtAt = -1e9, FeetMps = 0;
  FVector2D FeetWas = FVector2D::ZeroVector;
