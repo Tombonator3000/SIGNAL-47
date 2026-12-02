@@ -1,5 +1,6 @@
 // main.ts: the town, the road, the herd, the ninth, the office's television and the morning.
 #include "S47TownLayer.h"
+#include "S47SoundTakes.h"
 #include "S47Startup.h"
 #include "S47CB.h"
 #include "S47Audio.h"
@@ -183,7 +184,7 @@ void US47TownLayer::Init(US47Main* InM)
 
 	if (M->Player)
 	{
-		auto Before = M->Player->OnStep; M->Player->OnStep = [this, Before] { if (Roadside->bSilent) return; if (Before) Before(); else M->Audio->Step(M->Night->SurfaceAt()); };
+		auto Before = M->Player->OnStep; M->Player->OnStep = [this, Before] { if (Roadside->bSilent) return; if (Before) Before(); else S47SoundTakes::PlayerStep(M->Audio, M->Night->SurfaceAt(), M->Player); }; // SOUND-CONTENT-20261202
 	}
 
 	S47CalicheAccess::Init(M);
