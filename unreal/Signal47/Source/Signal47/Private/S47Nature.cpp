@@ -61,7 +61,19 @@ namespace S47NatureLocal
 		TEXT("NJunColor=.01,.011,.006;DuskNJunColor=.05,.04,.03;NPatch=.1;NLitSat=1;DuskNLitSat=.65;DuskNNearGate=.2;DuskSunLift=.45,.43,.48;")
 		TEXT("M:DuskSunLift=.42,.4,.45;FillFogK=46;M:FillFogK=44;NFillLit=.8,.75,.7;NFillShade=.6,.45,.4;M:NFillShade=.7,.52,.46;NCapK=.6;DuskNCapK=.2;")
 		TEXT("DayNShadeWarm=1.6,1.38,1.15;NShadeWarmK=.3;DayNShadeWarmK=.7;DaySunLift=1.3,1.24,1.14;R:DayNColSat=.3;DayTalusTint=.7,.64,.58;")
-		TEXT("YardGain=.85,.68,.68;StationGain=.62,.58,.6;YardDusk=.5;SaroOchre=.27;SaroTint=1,1.4,2.9;SaroSoft=5;SaroDustK=.45;SaroDustOp=.35");
+		TEXT("YardGain=.85,.68,.68;StationGain=.62,.58,.6;YardDusk=.5;SaroOchre=.27;SaroTint=1,1.4,2.9;SaroDustK=.45;SaroDustOp=.3")
+		// Round 32 (NATURE5-20261202, Tom's yard sheet): the yard's earth patches off their 7 m grid (SaroJit of a cell, radius SaroRadLo..Hi),
+		// laid on the land's own height where it rolls south of the yard (SaroFollow), thinning out over SaroFringe m past the old edge; the
+		// redder patches thinner (SaroBOp) and none of them in the small row along the paving (SaroSmallB 0, SaroSmallJit); the dust tongues
+		// long along the edge (SaroTongue) and a thin veil of the same dust 4-8 m wide from the tar into the yard (SaroVeil). All read by
+		// S47SaroHeroDress through SaroYard, which gives its own old value while off.
+		// SaroSoft 5 -> 1.4: the decal's Soft is where its disc starts to fall off (FS47SaroHero: .15 x SaroSoft), so 5 made every disc
+		// a hard rim at three quarters of its radius; 1.4 fades each from a fifth out (.6 left the dusk yard pale and blotched, r33).
+		// The diamonds themselves were the decal's outline noise (a value noise on a world grid) cut by its threshold Break: SaroBreak and
+		// SaroBBreak 0 take that threshold away; its second octave also tints the colour, so its cells are kept small (SaroSize,
+		// SaroBSize, SaroVeilSize: at 12 m they were diamonds of their own, r35). Crumbs thinner (SaroCrumb), dust less bright at dusk (SaroDustDusk) and its outline on a
+		// slightly coarser noise (SaroDustSize; Break .5 made them round dots, r35).
+		TEXT(";SaroSoft=1.4;SaroJit=.42;SaroRadLo=1;SaroRadHi=1.4;SaroFollow=1;SaroFringe=9;SaroBOp=.6;SaroSmallB=0;SaroSmallJit=.4;SaroTongue=1;SaroVeil=.3;SaroBreak=0;SaroSize=120;SaroBBreak=0;SaroBSize=100;SaroVeilBreak=.3;SaroCrumb=.35;SaroDustDusk=.55;SaroDustBreak=1;SaroDustSize=80;SaroVeilSize=120");
 
 	struct FValue { int32 Target = 0; bool bVector = false; FLinearColor V = FLinearColor::Black; };   // Target: 0 both, 1 range, 2 mesas
 	// The built-in values and s47.nature.Set, parsed once per change of the cvar (not per call, not per world)
@@ -523,7 +535,13 @@ float S47Nature::SaroDustOpacity()
 	namespace L = S47NatureLocal;
 	if (!On()) return 1.f;
 	const float Sun = FMath::Clamp((L::State().SunE - 1.f) / 3.f, 0.f, 1.f);
-	return FMath::Lerp(1.f, FMath::Clamp(L::Parse().SaroDustOp, 0.f, 1.f), FMath::RoundToFloat(Sun * 20.f) / 20.f);
+	// (round 32: at dusk and night SaroDustDusk, 1 in the old values: the pale dust under the violet sky read as a frosty rim round the lots)
+	return FMath::Lerp(FMath::Clamp(Scalar(L::Parse(), TEXT("SaroDustDusk"), 1.f), 0.f, 1.f), FMath::Clamp(L::Parse().SaroDustOp, 0.f, 1.f), FMath::RoundToFloat(Sun * 20.f) / 20.f);
+}
+
+float S47Nature::SaroYard(const TCHAR* Name, float Off)
+{
+	return On() ? S47NatureLocal::Scalar(S47NatureLocal::Parse(), Name, Off) : Off;
 }
 
 float S47Nature::SaroSoft()
