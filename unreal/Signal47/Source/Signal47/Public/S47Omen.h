@@ -71,6 +71,11 @@ public:
 	double LevelReal() const { return LevelRealNow; }
 	static bool IsScript(const FString& Id) { return Id.StartsWith(TEXT("script:")); }
 	static double LevelRealAt(const FVector& Eye, const TArray<FS47OmenSource>& In);
+	/** LIGHT-EYE-20261203 (s47.night.FloorDip): LevelReal without the dread layer's own cues as well ("dread:", posted by S47DreadEcho
+	 *  when s47.dread.Quiet is 0): only a creature or an encounter really out there. */
+	double LevelThreat() const { return LevelThreatNow; }
+	static bool IsDread(const FString& Id) { return Id.StartsWith(TEXT("dread:")); }
+	static double LevelThreatAt(const FVector& Eye, const TArray<FS47OmenSource>& In);
 	/** The same for one reader: the sources that reader misses tonight are left out. */
 	double LevelFor(ES47OmenChannel Channel) const;
 	/** What a creature or the night at this place feels, 0 to 1, out to Widen times each source's reach (and never less than
@@ -142,7 +147,7 @@ private:
 	US47Main* M = nullptr;
 	TArray<FS47OmenSource> Now;
 	TSet<FString> Sensed;
-	double ReadIn = 0, LevelNow = 0, LevelRealNow = 0, OnsetAge = 1e9;
+	double ReadIn = 0, LevelNow = 0, LevelRealNow = 0, LevelThreatNow = 0, OnsetAge = 1e9;
 	double LevelBy[int32(ES47OmenChannel::Count)] = {};
 	int32 OnsetCount = 0;
 	FVector OnsetAt = FVector::ZeroVector;

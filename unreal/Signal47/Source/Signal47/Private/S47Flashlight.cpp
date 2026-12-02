@@ -295,7 +295,9 @@ void FS47Flashlight::SwayStep(FSway& S, double CamYaw, double CamPitch, double S
 	OutYaw = OutPitch = 0;
 	MaxDeg = FMath::Clamp(FMath::IsFinite(MaxDeg) ? MaxDeg : 6.0, 0.0, 10.0);
 	if (!FMath::IsFinite(CamYaw) || !FMath::IsFinite(CamPitch)) return;
-	if (!S.bInit || !FMath::IsFinite(Dt) || Dt > .5)
+	// a cut or a teleport (the view turned more than CutDeg in one frame): taken as it is, never swung through
+	const bool bCut = S.bInit && (FMath::Abs(FMath::UnwindDegrees(CamYaw - S.CamYaw)) > CutDeg || FMath::Abs(CamPitch - S.CamPitch) > CutDeg);
+	if (!S.bInit || !FMath::IsFinite(Dt) || Dt > .5 || bCut)
 	{
 		// the first look, a jump or a load: the view is taken as it is and the lamp on its centre
 		S = FSway(); S.CamYaw = CamYaw; S.CamPitch = CamPitch; S.bInit = true;
@@ -416,7 +418,11 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	FVector Target = Cam.Pos + Cam.Forward * 10;
 	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(CvFlashTilt.GetValueOnGameThread()), 0.0, 30.0)));
 	// LIGHT-EYE-20261203 s47.flash.Sway: the aim held in a hand (lags, bobs, trembles); off, out, or the switch 0: fixed as before
-	if (SwayOn() && ThreeIntensity > 0)
+	// (not while off, which covers the cab: no sway or bob while driving; and after a hold the view is taken afresh: no swing from the
+	// pause menu's or a panel's camera)
+	if (bHeldBefore && !bHeld) { Sway = FSway(); bSwayPrev = false; }
+	bHeldBefore = bHeld;
+	if (SwayOn() && ThreeIntensity > 0 && !bOff)
 	{
 		const FVector F = Cam.Forward.GetSafeNormal();
 		const double CamYaw = FMath::RadiansToDegrees(FMath::Atan2(F.X, -F.Z)), CamPitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(F.Y, -1.0, 1.0)));
@@ -720,11 +726,11 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		FSway S;
 		SwayStep(S, 0, 0, 0, 0, H, 0, Max, Lag, Y, Pi);
 		const bool bFirst = Y == 0 && Pi == 0 && S.bInit;
-		// a sudden 90 degree turn in one frame, then still
-		SwayStep(S, 90, 0, 0, 0, H, H, Max, Lag, Y, Pi);
+		// a sudden 20 degree flick in one frame (under a cut), then still
+		SwayStep(S, 20, 0, 0, 0, H, H, Max, Lag, Y, Pi);
 		const bool bLagged = Y < -1;
 		Most = FMath::Sqrt(Y * Y + Pi * Pi);
-		for (int32 I = 2; I < 60; ++I) { SwayStep(S, 90, 0, 0, 0, H, I * H, Max, Lag, Y, Pi); Most = FMath::Max(Most, FMath::Sqrt(Y * Y + Pi * Pi)); }
+		for (int32 I = 2; I < 60; ++I) { SwayStep(S, 20, 0, 0, 0, H, I * H, Max, Lag, Y, Pi); Most = FMath::Max(Most, FMath::Sqrt(Y * Y + Pi * Pi)); }
 		Check(bFirst && bLagged && Most <= Max + 1e-9 && FMath::Abs(Y) < .05 && FMath::Abs(Pi) < .05,
 			TEXT("sway: a sudden turn leaves the beam behind, never more than 6 degrees off, and back on the centre within a second at rest (LIGHT-EYE)"));
 		// a steady turn to the right at 180 degrees a second: the beam trails to the left, bounded
@@ -748,6 +754,14 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		// a jump (a load, a teleport) or a bad step: taken as it is, the beam on the centre
 		SwayStep(S, -170, 20, 0, 0, 2.0, 2, Max, Lag, Y, Pi);
 		Check(Y == 0 && Pi == 0 && S.CamYaw == -170, TEXT("sway: after a jump the beam starts on the centre (LIGHT-EYE)"));
+		// a camera cut (over 25 degrees in one frame) at a normal step: taken as it is, no swing
+		FSway Cut; double CY = 0, CP = 0;
+		SwayStep(Cut, 0, 0, 0, 0, H, 0, Max, Lag, CY, CP);
+		SwayStep(Cut, 0, 0, 0, 0, H, H, Max, Lag, CY, CP);
+		SwayStep(Cut, 40, 0, 0, 0, H, 2 * H, Max, Lag, CY, CP);
+		const bool bCutOk = CY == 0 && CP == 0 && Cut.CamYaw == 40;
+		SwayStep(Cut, 40, -30, 0, 0, H, 3 * H, Max, Lag, CY, CP);
+		Check(bCutOk && CY == 0 && CP == 0 && Cut.CamPitch == -30, TEXT("sway: a camera cut or teleport is taken as it is, not swung through (LIGHT-EYE)"));
 	}
 	Check(TorchProfile(0, 0) > .9f && TorchProfile(0, 0) < 1.01f && TorchProfile(4.5f, 1) < .6f && TorchProfile(12, 2) < .3f && TorchProfile(20, 3) < .15f && TorchProfile(30, 0) < .005f,
 		TEXT("the reflector's profile: full on the axis, half by 4.5 degrees, a dim spill gone by 30"));

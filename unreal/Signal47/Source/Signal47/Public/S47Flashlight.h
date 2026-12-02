@@ -132,13 +132,15 @@ public:
 	static void SwayStep(FSway& S, double CamYaw, double CamPitch, double Speed, double Stress, double Dt, double T, double MaxDeg, double LagS,
 		double& OutYaw, double& OutPitch);
 	static bool SwayOn();
+	/** A view change over this in one frame is a cut (a cinematic, a teleport, a camera handed back): no swing through it. */
+	static constexpr double CutDeg = 25;
 
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
 	FSway Sway;
 	FVector SwayPrevPos = FVector::ZeroVector;
-	bool bSwayPrev = false;
+	bool bSwayPrev = false, bHeldBefore = false;
 	/** The beam's shape from the s47.flash.* settings (profile, cone, reach), set again only when they change. */
 	void ApplyBeam();
 	TWeakObjectPtr<USpotLightComponent> Spot;

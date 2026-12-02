@@ -10,9 +10,11 @@ class AS47Web;
 // dome (the stars, the moon) passes through exactly as it came in. The global volume, its exposure and its tone pass are not touched.
 //  - s47.look.EyeAdapt (item 2): the eyes' adaptation (S47EyeAdapt.h) as a gain on the scene: out of a lit room into the dark the
 //    scene starts about 1.5 EV darker and comes back over about 6 s; into a lit room out of the dark it is dazzled toward white
-//    (and a little more bloom) for about a second. Night only; indoors the room counts as lit when its lamps are.
-//  - s47.look.DarkGrain (item 8): at night only, a fine film grain (none on pure black), a light vignette and a very soft Gaussian
-//    bloom (about half the colour guide's), so the dark "boils" a little and a pale lamp gets a faint halo. By day nothing.
+//    (through the gain alone) for about a second. Night only; indoors the room counts as lit when its lamps are.
+//  - s47.look.DarkGrain (item 8): at night only, a fine film grain (none on pure black) and a light vignette, so the dark "boils" a
+//    little. No bloom by default: the engine's bloom comes before SkyKeep and haloes the moon and the stars (s47.look.DarkGrain.Bloom).
+//  Where another look on M_StationLook is drawn at the eye (the gas station, a town room's trim, Look86) or the day grade (Photo86),
+//  the night's material steps aside by that look's weight: nothing stacks on the signed-off looks.
 //  - s47.look.HorrorPockets (item 6): S47Atmos::StepHorrorPocket, driven from here (the room the player is in decides).
 // Each 0: exactly as before (nothing spawned, or the volume disabled with its entries removed). All three default 1.
 namespace S47NightLook
