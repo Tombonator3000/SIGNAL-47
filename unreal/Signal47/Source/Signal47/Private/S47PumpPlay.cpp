@@ -435,7 +435,11 @@ void FS47Happenings::StepPump(double Dt)
  In.bSeen=W.bSeen;In.bLit=W.bLit&&Lamp&&Lamp->bOn;
  In.bRecording=F->Tape&&F->Tape->Recording();
  // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with s47.scen.Sneak): how plainly it makes the player out, on foot (crouched, lamp off: less)
- In.SeenK=In.bOnFoot&&M->Player?S47Sneak::ScenSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),0.,S47Sneak::ScenOn()&&S47Sneak::StagedOn()):1.;
+ // (the player's own feet, measured here: faster than a creep and the bonus is gone, as ScenSeen has it)
+ static FVector2D FeetWas(1e9,1e9);static double FeetMps=0;
+ if(FeetWas.X<1e8&&Player.X<1e8&&Dt>0)FeetMps+=(FVector2D::Distance(Player,FeetWas)/Dt-FeetMps)*FMath::Min(1.,Dt*6.);
+ FeetWas=bWhere?Player:FVector2D(1e9,1e9);
+ In.SeenK=In.bOnFoot&&M->Player?S47Sneak::ScenSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps,S47Sneak::ScenOn()&&S47Sneak::StagedOn()):1.;
  // The gate is asked only on the frame it catches up (it logs and counts each question): FS47Pump::Step's own test, the same distance from
  // the same spot, nothing ending it first, so once a meeting. (TakeNow asks it again from nothing, as every taking does.) SCEN-JN-EARLY-20261122:
  // never asked before night 22 (week three's nights): no taking then, whatever it would say.

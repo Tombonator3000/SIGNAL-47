@@ -416,7 +416,7 @@ void US47Phones::LookStep(double Dt)
 bool US47Phones::PadZoomStep()
 {
 	US47FieldCamera* Fc = M ? M->FieldCamera.Get() : nullptr;
-	if (!S47Gamepad::PadAll() || !Fc || !Fc->bRaised || M->Mode != EMode::Play || Modal() || Cinematic() || Driving() || !S47CameraKit::HasLens(M)) return false;
+	if (!Fc || !S47Gamepad::LensStepTakes(S47Gamepad::PadAll(), Fc->bRaised, S47CameraKit::HasLens(M), M->Mode == EMode::Play && !Modal() && !Cinematic() && !Driving(), S47Gamepad::Down(EKeys::Gamepad_LeftShoulder))) return false;
 	Fc->ZoomSet = S47Gamepad::PadZoomNext(Fc->ZoomSet, S47CameraKit::MaxZoom, S47CameraKit::WheelStep);
 	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .25f, .Rate = float(.9 + .2 * (Fc->ZoomSet - 1.)) });
 	return true;

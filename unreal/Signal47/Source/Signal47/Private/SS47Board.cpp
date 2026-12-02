@@ -5,6 +5,7 @@
 #include "Engine/Texture2D.h"
 #include "S47Theme.h"
 #include "S47Gamepad.h"
+#include "CoreGlobals.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/UserInterfaceSettings.h"
@@ -293,6 +294,7 @@ struct FS47BoardImpl
 	void ZoomAt(double Ns, const FVector2D& P);
 	bool PadView(const FKey& Key);
 	bool PadCarryKey(const FKey& Key, const TOptional<FVector2D>& PointerBoard);
+	void PadCarryDrop(bool bRender); // the carried card put down where it is now, saved (closing the board does this)
 	void Lift(const TSharedPtr<FBox>& B);
 	void Look(const FS47BoardRegion& R);
 	bool Frame(const TArray<FString>& Ids);
@@ -1188,6 +1190,23 @@ void FS47BoardImpl::Lift(const TSharedPtr<FBox>& B)
 	}
 }
 
+// PAD-ALDERETE-20261202: the carried card put down where it is, its place saved as a drag saves it (bRender false: the board is closing)
+void FS47BoardImpl::PadCarryDrop(bool bRender)
+{
+	if (!PadCarry) return;
+	const TSharedPtr<FBox> B = PadCarry; PadCarry.Reset();
+	B->bLift = false;
+	if (B->At != PadCarryFrom)
+	{
+		if (O.LayoutSet) O.LayoutSet(B->Id, B->At.X, B->At.Y);
+		bChanged = true;
+		for (const TSharedPtr<FBox>& Other : Boxes) if (Other->Id == ActiveFinding && Other->Anchor == B->Id) bFocusFinding = true;
+	}
+	if (!bRender) return;
+	Say(TEXT("Card put down."));
+	Render();
+}
+
 // PAD-ALDERETE-20261202: a card carried on the pad without the pointer (see PadCarry). True: the key was this one's.
 bool FS47BoardImpl::PadCarryKey(const FKey& K, const TOptional<FVector2D>& PointerBoard)
 {
@@ -1210,20 +1229,7 @@ bool FS47BoardImpl::PadCarryKey(const FKey& K, const TOptional<FVector2D>& Point
 			}
 			return true;
 		}
-		if (K == EKeys::Gamepad_Special_Left)
-		{
-			const TSharedPtr<FBox> B = PadCarry; PadCarry.Reset();
-			B->bLift = false;
-			if (B->At != PadCarryFrom)
-			{
-				if (O.LayoutSet) O.LayoutSet(B->Id, B->At.X, B->At.Y);
-				bChanged = true;
-				for (const TSharedPtr<FBox>& Other : Boxes) if (Other->Id == ActiveFinding && Other->Anchor == B->Id) bFocusFinding = true;
-			}
-			Say(TEXT("Card put down."));
-			Render();
-			return true;
-		}
+		if (K == EKeys::Gamepad_Special_Left) { PadCarryDrop(true); return true; }
 		if (K == EKeys::Gamepad_FaceButton_Right)
 		{
 			const TSharedPtr<FBox> B = PadCarry; PadCarry.Reset();
@@ -1857,7 +1863,8 @@ void SS47Board::Construct(const FArguments& InArgs)
 	Render();
 }
 
-SS47Board::~SS47Board() = default;
+// PAD-ALDERETE-20261202: closed any other way while a card is carried: it is put down where it was carried to, and saved
+SS47Board::~SS47Board() { if (P && P->PadCarry && !IsEngineExitRequested()) P->PadCarryDrop(false); }
 void SS47Board::Tick(const FGeometry& G, const double CurrentTime, const float DeltaTime)
 {
 	SCompoundWidget::Tick(G, CurrentTime, DeltaTime);
@@ -1892,9 +1899,16 @@ FReply SS47Board::OnKeyDown(const FGeometry&, const FKeyEvent& E)
 		const TOptional<FVector2D> Pointer = Inside(Local, FVector2D::ZeroVector, P->ViewSize) ? TOptional<FVector2D>(P->ToBoardXY(Local)) : TOptional<FVector2D>();
 		if (P->PadCarryKey(E.GetKey(), Pointer)) return FReply::Handled();
 	}
-	else if (E.IsRepeat() && P->PadCarry && P->PadCarryKey(E.GetKey(), {})) return FReply::Handled();
+	// (held down, only the D-pad's moves repeat; VIEW and B never do: a held VIEW must not put down and pick up again)
+	else if (E.IsRepeat() && P->PadCarry)
+	{
+		const FKey K = E.GetKey();
+		if (K == EKeys::Gamepad_DPad_Left || K == EKeys::Gamepad_DPad_Right || K == EKeys::Gamepad_DPad_Up || K == EKeys::Gamepad_DPad_Down) { P->PadCarryKey(K, {}); return FReply::Handled(); }
+		if (K == EKeys::Gamepad_Special_Left || K == EKeys::Gamepad_FaceButton_Right) return FReply::Handled();
+	}
 	if (E.GetKey() == EKeys::B || E.GetKey() == EKeys::Escape || E.GetKey() == EKeys::Tab || E.GetKey() == EKeys::Gamepad_FaceButton_Right)
 	{
+		P->PadCarryDrop(false); // PAD-ALDERETE-20261202: closed while a card is carried: it stays where it was carried to (saved)
 		if (P->UI.IsValid()) P->UI->Close();
 		return FReply::Handled();
 	}
@@ -2078,6 +2092,9 @@ bool SS47Board::SelfTest(TArray<FString>& Lines)
 		const bool bBack = P.PadCarryKey(EKeys::Gamepad_FaceButton_Right, {}) && !P.PadCarry && Again && Again->At == Put && Layout[TEXT("a")] == Put;
 		const bool bNothing = P.PadCarryKey(EKeys::Gamepad_Special_Left, FVector2D(-500, -500)) && !P.PadCarry && !P.PadCarryKey(EKeys::Gamepad_DPad_Right, {});
 		Check(bPick2 && bBack && bNothing, TEXT("PAD-ALDERETE: B puts a carried card back where it was; VIEW on bare cork picks nothing up and the D-pad pans again"));
+		const bool bPick3 = Again && P.PadCarryKey(EKeys::Gamepad_Special_Left, Put + FVector2D(10, 10)) && P.PadCarryKey(EKeys::Gamepad_DPad_Up, {});
+		P.PadCarryDrop(false);
+		Check(bPick3 && !P.PadCarry && Layout[TEXT("a")] == Put - FVector2D(0, FS47BoardImpl::PadCarryStep), TEXT("PAD-ALDERETE: closing the board while carrying puts the card down where it was carried to, saved"));
 	}
 	// Old free Finding positions must not detach the current question from its visible case.
 	FS47BoardImpl F;

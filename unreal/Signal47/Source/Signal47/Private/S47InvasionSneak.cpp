@@ -2,6 +2,7 @@
 #include "S47Audio.h"
 #include "S47DevWaves.h"
 #include "S47Flashlight.h"
+#include "S47FieldCamera.h"
 #include "S47Gamepad.h"
 #include "S47Keys.h"
 #include "S47Main.h"
@@ -51,10 +52,19 @@ S47AlienAI::FSense S47InvasionSneak::Step(FTrack& T, S47AlienAI::EKind K, const 
  if (!T.bHas) { T.Last = Player; T.bHas = true; T.Unseen = 0; }
  // Found (or never to be lost now: standing with the lamp on, or still in the hunt after a search): the true reading, as before.
  const bool bHunting = T.Unseen < 0.;
- if (Perceives(K, S, P) || !MayLose(P) || bHunting)
+ // A shot gives the shooter away (the review of 2 Dec: shooting from the dark must not lose them again 2.5 s later): found for
+ // RevealSeconds, and for as long as the player stays within RevealM of the muzzle; moved away, they come to the muzzle first.
+ if (S.Noise > 0) { T.Reveal = RevealSeconds; T.ShotAt = Player; T.bShotAt = true; }
+ const bool bRevealed = T.Reveal > 0.;
+ T.Reveal = FMath::Max(0., T.Reveal - D);
+ const bool bAtMuzzle = T.bShotAt && FVector2D::Distance(Player, T.ShotAt) < RevealM;
+ if (T.bShotAt && !bAtMuzzle && !bRevealed) T.bShotAt = false; // (away from where they fired: only the muzzle is left to go to, as Last)
+ const bool bSensed = Perceives(K, S, P);
+ if (bSensed || !MayLose(P) || bHunting || bRevealed || bAtMuzzle)
  {
   if (T.bLost && Ev) *Ev = EEvent::Found;
-  T.Last = Player; T.bLost = false; T.LostFor = 0;
+  // (given away only by the shot, it remembers the muzzle: the player moving off from it is looked for there)
+  T.Last = !bSensed && MayLose(P) && !bHunting && (bRevealed || bAtMuzzle) ? T.ShotAt : Player; T.bLost = false; T.LostFor = 0;
   T.Unseen = bHunting ? FMath::Min(0., T.Unseen + D) : 0.;
   return S;
  }
@@ -149,6 +159,23 @@ bool S47InvasionSneak::SelfTest(TArray<FString>& Lines)
   for (int32 F = 0; F < 60; ++F) { const FSense G = Step(T2, EKind::Tall, S, Body, Player, Low, .1, false, 3); bSame &= G.Dist == S.Dist && G.Face == S.Face && G.bCanSee == S.bCanSee; }
   Check(!bEver && Got.Dist == Wall.Dist && bSame && !T2.bLost, TEXT("standing lit behind a wall it is never lost (as before); s47.inv.Sneak 0: the reading exactly as given"));
  }
+ // a shot from the dark gives the shooter away: never lost while they stay by the muzzle; moved off, it goes to the muzzle, then loses them
+ {
+  FTrack T; EEvent Ev = EEvent::None; bool bEverLost = false;
+  FSense Shot = S; Shot.Noise = 1;
+  Step(T, EKind::Small, Shot, Body, Player, Low, .1, true, 4, &Ev);
+  for (int32 F = 0; F < 200; ++F) { Step(T, EKind::Small, S, Body, Player, Low, .1, true, 4, &Ev); bEverLost |= T.bLost; }
+  const FVector2D Off(18, 12);
+  FSense Away = S; Away.Dist = Off.Size(); Away.Face = FMath::Atan2(12., 18.);
+  const FSense First = Step(T, EKind::Small, Away, Body, Off, Low, .1, true, 4, &Ev);
+  int32 LostAt = -1;
+  for (int32 F = 0; F < 60; ++F) { Step(T, EKind::Small, Away, Body, Off, Low, .1, true, 4, &Ev); if (Ev == EEvent::Lost && LostAt < 0) LostAt = F; }
+  Check(!bEverLost && FMath::IsNearlyEqual(First.Dist, 18., 1e-6) && FMath::IsNearlyEqual(First.Face, 0., 1e-6) && LostAt >= 20 && T.bLost,
+   FString::Printf(TEXT("a shot from the dark: never lost in 20 s by the muzzle; moved 12 m off it goes to the muzzle and loses them after %.1f s"), (LostAt + 1) * .1));
+  FTrack R; Step(R, EKind::Small, Shot, Body, Player, Low, .1, true, 5, &Ev);
+  bool bHeld = true; for (int32 F = 0; F < 55; ++F) { Step(R, EKind::Small, Away, Body, Off, Low, .1, true, 5, &Ev); bHeld &= !R.bLost; }
+  Check(bHeld, FString::Printf(TEXT("fired and run off at once: found for %.0f s wherever the player goes"), RevealSeconds));
+ }
  Check(BeatEvery(1) < BeatEvery(6) && BeatStrength(1) > BeatStrength(6) && BeatEvery(std::numeric_limits<double>::quiet_NaN()) == BeatEvery(CloseM), TEXT("the heartbeat is quicker and stronger the nearer a lost one is"));
  Check(MayLose(Low) && !MayLose(Stand) && MayLose(FPlayer{ 0, false, 1 }) && MayLose(FPlayer{ 1, true, 0 }), TEXT("lost only with the player low or the lamp off"));
  return Ok;
@@ -186,6 +213,10 @@ bool FS47InvasionSneakRun::LampDark() const { return bLampDark && S47InvasionSne
 bool FS47InvasionSneakRun::ToggleLamp()
 {
  if (!S47InvasionSneak::On() || !M || !FS47DevWaves::On(M) || M->Mode != US47Main::EMode::Play || M->ModalOpen()) return false;
+ // (the review of 2 Dec) never in the way of the light key's own uses: the camera raised is its flash, and a flashlight that is on is put
+ // out by it first (then the player can be lost); only then is it the gun's lamp
+ if (M->FieldCamera && M->FieldCamera->bRaised) return false;
+ if (M->Night && M->Night->Flashlight && M->Night->Flashlight->bOn) return false;
  bLampDark = !bLampDark;
  if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .45f, .Rate = bLampDark ? .85f : 1.2f });
  UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: the gun's lamp %s"), bLampDark ? TEXT("out") : TEXT("on"));

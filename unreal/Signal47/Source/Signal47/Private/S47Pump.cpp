@@ -68,7 +68,8 @@ bool FS47Pump::InTheWayFor(const FVector2D& Player,const FVector2D& From,const F
  if(!FMath::IsFinite(SeenK)||SeenK>=1.)return InTheWay(Player,From,Truck);
  return FVector2D::Distance(Player,Truck)<=S47Sneak::ScenNearM(BlockM,SeenK)||S47PumpLocal::SegDistance(Player,From,Truck)<=S47Sneak::ScenNearM(LineM,SeenK);
 }
-double FS47Pump::CaughtFor(double SeenK){return S47Sneak::ScenNearM(CaughtM,SeenK);}
+// (the review of 2 Dec: never under a step's nearest, MinM, so a crouched player it steps up to is still caught)
+double FS47Pump::CaughtFor(double SeenK){return FMath::Max(MinM+.05,S47Sneak::ScenNearM(CaughtM,SeenK));}
 FVector2D FS47Pump::StepToward(const FVector2D& From,const FVector2D& Player)
 {
  const FVector2D To=Player-From;const double D=To.Size();
@@ -589,18 +590,26 @@ bool FS47Pump::SelfTest(TArray<FString>& Lines)
    FS47Pump S;FIn In=Base(37,24.5);In.bFull=true;In.bDangerOk=true;In.bTakeOk=false;In.bThing=false;Run(S,In,HumSeconds+.2);
    In.bLit=true;for(double T=0;T<8&&S.Phase()!=EPhase::Coming;T+=.05)S.Step(.05,In);
    In.bLit=false;In.SeenK=SeenK;Steps=0;bUnsure=bLostLow=false;G=EGone::None;Took=0;
-   // the player backs off, slowly (a crouched walk, 0.9 m/s), away from where it stands
+   // the player backs off at a crouched walk (1.1 m/s, under ScenCreepMps), away from where it stands
    for(double T=0;T<ComeMax+2&&G==EGone::None;T+=.05)
    {
-    const FVector2D Away=(In.Player-S.Pos()).GetSafeNormal();In.Player+=Away*.9*.05;
+    const FVector2D Away=(In.Player-S.Pos()).GetSafeNormal();In.Player+=Away*1.1*.05;
     const FOut O=S.Step(.05,In);Steps+=O.bStep;bUnsure|=O.bUnsure;bLostLow|=O.bLostLow;if(O.Gone!=EGone::None){G=O.Gone;Took=T;}
    }
   };
   int32 StepsUp=0,StepsLow=0;bool bUnsureUp=false,bUnsureLow=false,bLostUp=false,bLostLow=false;EGone GUp=EGone::None,GLow=EGone::None;double TUp=0,TLow=0;
   Chase(1.,StepsUp,bUnsureUp,bLostUp,GUp,TUp);Chase(Low,StepsLow,bUnsureLow,bLostLow,GLow,TLow);
-  Check(Low<1.&&CaughtFor(Low)<CaughtM&&CaughtFor(1.)==CaughtM&&CaughtFor(std::numeric_limits<double>::quiet_NaN())==CaughtM
+  Check(Low<1.&&CaughtFor(Low)<CaughtM&&CaughtFor(Low)>MinM&&CaughtFor(1.)==CaughtM&&CaughtFor(std::numeric_limits<double>::quiet_NaN())==CaughtM
    &&GUp==EGone::LetGo&&!bUnsureUp&&!bLostUp&&GLow==EGone::GaveUp&&bUnsureLow&&bLostLow,
    FString::Printf(TEXT("SNEAK-STAGED: it comes at a player backing off at a crouch: standing it catches up (%.1f s, %d steps); crouched with the lamp off (share %.2f) it steps slower and gives up (%.1f s, %d steps): lost"),TUp,StepsUp,Low,TLow,StepsLow));
+  // crouched and still in the dark it is still caught, later: it steps up to MinM and that is within its reach
+  {
+   FS47Pump S;FIn In=Base(37,24.5);In.bFull=true;In.bDangerOk=true;In.bTakeOk=false;In.bThing=false;Run(S,In,HumSeconds+.2);
+   In.bLit=true;for(double T=0;T<8&&S.Phase()!=EPhase::Coming;T+=.05)S.Step(.05,In);
+   In.bLit=false;In.SeenK=Low;EGone G=EGone::None;
+   for(double T=0;T<ComeMax+2&&G==EGone::None;T+=.05)G=S.Step(.05,In).Gone;
+   Check(G==EGone::LetGo,TEXT("SNEAK-STAGED: crouched and still in the dark it is still caught (it steps up to 1.6 m, within its reach)"));
+  }
   const FVector2D S0(80,190),Tr(100,190);
   Check(InTheWayFor(FVector2D(100,185.5),S0,Tr,1.)&&!InTheWayFor(FVector2D(100,185.5),S0,Tr,Low)&&InTheWayFor(FVector2D(100,188),S0,Tr,Low),
    TEXT("SNEAK-STAGED: crouched in the dark by the truck it takes the player as in its way only nearer (it may take the can past them)"));

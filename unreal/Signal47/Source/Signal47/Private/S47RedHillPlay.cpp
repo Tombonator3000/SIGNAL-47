@@ -271,7 +271,12 @@ void FS47Happenings::StepRedHill(double Dt)
  In.bLamp=Lamp&&Lamp->bOn&&!Lamp->Dead()&&!bDrive;
  In.bGeiger=GeigerBuilt()&&(GeigerUpFor>0||bGeigerHeld);In.GeigerDose=Dose;
  // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with s47.scen.Sneak): how plainly it makes the player out, on foot (crouched, lamp off: less)
- In.SeenK=In.bOnFoot&&M->Player?S47Sneak::ScenSeen(M->Player->Sneak(),In.bLamp,0.,S47Sneak::ScenOn()&&S47Sneak::StagedOn()):1.;
+ // (the player's own feet, measured here: faster than a creep and the bonus is gone, as ScenSeen has it)
+ static FVector2D FeetWas(1e9,1e9);static double FeetMps=0;
+ const FVector2D FeetNow=M->Player?FVector2D(M->Player->Pos.X,M->Player->Pos.Z):FVector2D(1e9,1e9);
+ if(FeetWas.X<1e8&&FeetNow.X<1e8&&Dt>0)FeetMps+=(FVector2D::Distance(FeetNow,FeetWas)/Dt-FeetMps)*FMath::Min(1.,Dt*6.);
+ FeetWas=FeetNow;
+ In.SeenK=In.bOnFoot&&M->Player?S47Sneak::ScenSeen(M->Player->Sneak(),In.bLamp,FeetMps,S47Sneak::ScenOn()&&S47Sneak::StagedOn()):1.;
  // The night's danger count (the faint and the taking are the night's dangerous meeting), asked only while it is there.
  if(RHill.Up())
  {

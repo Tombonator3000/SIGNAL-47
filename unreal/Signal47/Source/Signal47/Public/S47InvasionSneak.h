@@ -27,12 +27,17 @@ namespace S47InvasionSneak
  inline constexpr double CloseM = 7.;          // a lost one this near: the heartbeat
  inline constexpr double TellM = 24.;          // the thoughts only for one this near
  inline constexpr double ThoughtGap = 6.;      // a thought at most this often
+ inline constexpr double RevealSeconds = 6.;   // a shot: found this long, wherever the player goes
+ inline constexpr double RevealM = 5.;         // ... and for as long as they stay this near where they fired
 
  struct FTrack
  {
   FVector2D Last = FVector2D::ZeroVector; // where it last perceived the player (three-space ground: x, z)
   bool bHas = false, bLost = false;
   double Unseen = 0, LostFor = 0;
+  // a shot gives the shooter away: found for RevealSeconds wherever the player goes, and while they stay within RevealM of the muzzle
+  // (ShotAt) however long; moved away, it goes to the muzzle before it may lose them
+  double Reveal = 0; FVector2D ShotAt = FVector2D::ZeroVector; bool bShotAt = false;
  };
  // The player as the figures may take them in: how low (S47Sneak scale), the lamp (the gun's, or a flashlight), the feet's speed (m/s).
  struct FPlayer { double Lowness = 0; bool bLamp = true; double FeetMps = 0; };

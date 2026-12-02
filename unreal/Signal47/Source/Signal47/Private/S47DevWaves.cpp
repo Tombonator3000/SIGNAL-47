@@ -2661,7 +2661,7 @@ void FS47DevWaves::PoseGun(double Dt)
  if(!W||!Holder)return;
  const bool bDead=Round.Phase==EPhase::Dead;
  const double Tick=FMath::Max(Dt,1e-4);
- if(USpotLightComponent* L=F.Lamp.Get())if(L->IsVisible()==GunLampDark())L->SetVisibility(!GunLampDark()); // INV-SNEAK-20261202: the light key puts it out
+ if(S47InvasionSneak::On())if(USpotLightComponent* L=F.Lamp.Get())if(L->IsVisible()==GunLampDark())L->SetVisibility(!GunLampDark()); // (s47.inv.Sneak 0: not touched at all) // INV-SNEAK-20261202: the light key puts it out
  // ---- how the player moves and looks ----
  const FVector PosNow=S47Three::ToUE(W->Pos.X,W->FloorY,W->Pos.Z);
  if(!F.bPrevValid){F.PrevPos=PosNow;F.PrevYaw=W->Yaw;F.PrevPitch=W->Pitch;F.bPrevValid=true;}

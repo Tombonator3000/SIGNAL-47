@@ -40,5 +40,7 @@ namespace S47Gamepad
  // PAD-ALDERETE-20261202 (FELT-0212): with the field camera raised, D-pad Down steps the long lens (the mouse wheel's step, Step of
  // MaxZoom/2 a press) and from the longest back to the plain lens; the walkie stays on LB + D-pad Down, the flash on D-pad Up.
  SIGNAL47_API double PadZoomNext(double Set, double MaxZoom, double Step);
+ // ... whether D-pad Down is the lens's now: PadAll, the camera raised with the long lens, in play, and LB not held (LB + D-pad Down is the walkie).
+ SIGNAL47_API bool LensStepTakes(bool bPadAll, bool bRaised, bool bLens, bool bPlay, bool bLBHeld);
  SIGNAL47_API bool SelfTest(TArray<FString>& Out);
 }
