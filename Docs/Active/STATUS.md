@@ -21,6 +21,7 @@ Arbeidsgrenen `codex/ufo-historie-runde11-20261128` står på `ed8476736`. Alle 
 - **Integrasjonsrettinger** (`471318937`), etter en samlet lesning av alle nattens flettinger: sabotasjen natt 16 går ikke tapt ved hvile, besøket måles over det hevede oppmerksomhetsgulvet slik varsel og sabotasje gjør, natt 4 viser både skriverlinja og etterspillsraden, ventende tilbud overlever Fortsett, vindusspeilet fyrer ikke under et kameraovertak, og et ekstra blikk starter ikke mens en natterad venter eller finalen natt 30 går.
 
 ## Flettet 2. desember etter d235, ikke pakket
+- **Naturen, runde 21–31** (`29757ad35`, `s47.look.Nature`): SARO-gårdens sand i ørkenens farge (fargetoneforskjell 0, metning +0,05 mot ørkenen; før +8° og +0,08), det lyse båndet av runde støvflekker dempet, einer i klynger med bar mark imellom, roligere skumring på åsene (hwy-n solside .057 mot mål .054), mørkere ur uten blek skjørt, gårdsplassen mindre gjørmete. Svakt: rutemønster fra skyggedekalene i gården, svak rest av båndet, åsfoten fra veien, mesasider i skumring (.014 mot .040). Ikke pakket, ikke spilt av Tom.
 
 - **Tid til å løpe ved bruddet og F10 tving utfall** (`89414bc14`, `s47.week.BreachHold`): leteren blir 3 s i skjulet når spilleren står til fots innen 25 m av døra, støtet rister kameraet; F10 kan tvinge B–E (skjulet) og A–E (kirken) og hoppe til morgenen.
 
