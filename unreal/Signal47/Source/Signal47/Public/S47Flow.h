@@ -15,7 +15,7 @@ class ACameraActor;
 class UAudioComponent;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
-class FS47Opening; struct FS47SaveMenuOpts;
+class FS47Opening; struct FS47SaveMenuOpts; struct FS47PaleBody;
 
 // The game's flow from web/src/main.ts: the title (boot, showTitle, ungate, the title camera),
 // the opening card and a new night (requestNewNight, startGame and the order it puts a save
@@ -246,6 +246,18 @@ private:
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> MenuDeskProps;
 	void MenuShotClear();
 	static FVector MenuBeaconAt(const class FS47DishArray& D, int32 I); // MENU-SHOTS3-20261202
+	// MENU-TALL-20261203 (Tom 2 Dec, s47.menu.TallWatch): the Tall One standing out at the array's fence in the window shot, only its
+	// outline and its eyes' glint; built the first time it is wanted, hidden in every other shot, gone with the menu's other things.
+	TSharedPtr<FS47PaleBody> MenuTall;
+	TWeakObjectPtr<class AS47Web> MenuTallScene;
+	FVector MenuTallFeet = FVector::ZeroVector, MenuTallEyeKey = FVector::ZeroVector, MenuTallAimKey = FVector::ZeroVector;
+	double MenuTallYaw = 0, MenuTallSince = -1;
+	uint32 MenuTallSeed = 0;
+	bool bMenuTallPlaced = false, bMenuTallFailed = false, bMenuTallShown = false;
+	TWeakObjectPtr<class UPointLightComponent> MenuTallRim; // MENU-TALL2-20261203: its faint cold backlight (lighting channel 1: it alone)
+	void MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& AimMid, float FovV, const FVector& EyeNow, double T, int32 Cycle);
+	bool MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float FovV);
+	void MenuTallClear();
 	void TitleView(bool bOn);
 	void PlayInput();
 	void DoorChanged(const FString& Id, bool bOpen);

@@ -41,7 +41,7 @@ namespace S47EyeGlint::Detail
  // forward in the component (the Tripo skins' root bone carries the file's unit, scale 100, and every bone under it with it: a
  // unit vector of the bone's frame is a metre, and the drift of 9 November threw the dots up to 40 cm out of the head). A seed
  // shared by both eyes of one body, so that they drift and blink together.
- struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; };
+ struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; FLinearColor Tint=FLinearColor::White; double SizeM=0; };
  // The dot's rest in the frame of Head (component space, any scale and turn) from the eye's offset in component centimetres.
  FRest MakeRest(const FTransform& Head,const FVector& FaceFwd,const FVector& Eye)
  {
@@ -66,6 +66,8 @@ namespace S47EyeGlint::Detail
  TArray<TWeakObjectPtr<UStaticMeshComponent>> All;
  TMap<TWeakObjectPtr<UStaticMeshComponent>,FRest> Rests;
  uint32 NextSeed=1;
+ // MENU-TALL-20261203: the title camera's eye while the menu's Tall One stands (SetViewer)
+ TOptional<FVector> GlintViewerOverride;
 
  // The smallest dot (scale of the engine's 1 m sphere: 4.2 mm across), and how it grows with distance so that it holds about a
  // pixel on screen instead of vanishing under one past a few metres. Glow: the emissive at full level.
@@ -216,8 +218,24 @@ void S47EyeGlint::Detail::MakeDots(UObject* Outer,USceneComponent* Mesh,FName Bo
  }
 }
 
-void S47EyeGlint::Step(const FVector& EyeUE,double Daylight)
+void S47EyeGlint::SetViewer(const TOptional<FVector>& EyeUE)
 {
+ GlintViewerOverride=EyeUE;
+}
+
+void S47EyeGlint::SetTint(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots,const FLinearColor& Tint)
+{
+ for(const auto& Dot:Dots)if(FRest* R=Rests.Find(Dot))R->Tint=Tint;
+}
+
+void S47EyeGlint::SetSize(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots,double SizeM)
+{
+ for(const auto& Dot:Dots)if(FRest* R=Rests.Find(Dot))R->SizeM=FMath::Max(0.,SizeM);
+}
+
+void S47EyeGlint::Step(const FVector& PlayerEyeUE,double Daylight)
+{
+ const FVector EyeUE=GlintViewerOverride.IsSet()?GlintViewerOverride.GetValue():PlayerEyeUE;
  All.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& G){return !G.IsValid();});
  for(auto It=Rests.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
  const bool bOn=Enabled();
@@ -247,10 +265,14 @@ void S47EyeGlint::Step(const FVector& EyeUE,double Daylight)
   if(!bTestStill&&Metres<15.)D=Drift(R->Seed,T)*DriftCm*(1.-FMath::SmoothStep(10.,15.,Metres));
   const bool bSeen=R->bSeen&&S47StrangeSeenOn();
   const double K=bSeen?SeenSize:1.;
-  const FVector Place=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,D,SinkAt(Metres,K)));
+  // (MENU-TALL2-20261203: a fixed size stands out in front of the eye by its radius, its back where the smallest dot's is)
+  const bool bFixed=R->SizeM>0;
+  const double DotSize=bFixed?R->SizeM:SizeAt(Metres,K);
+  const double DotSink=bFixed?-(R->SizeM-MinSize)*50.:SinkAt(Metres,K);
+  const FVector Place=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,D,DotSink));
   if(!Place.Equals(G->GetRelativeLocation(),1e-5))G->SetRelativeLocation(Place);
-  G->SetWorldScale3D(FVector(SizeAt(Metres,K)));
-  if(auto* Mat=Cast<UMaterialInstanceDynamic>(G->GetMaterial(0)))Mat->SetVectorParameterValue(TEXT("Emissive"),FLinearColor(1,1,1)*float(Glow*(bSeen?SeenGlow:1.)*Lit));
+  G->SetWorldScale3D(FVector(DotSize));
+  if(auto* Mat=Cast<UMaterialInstanceDynamic>(G->GetMaterial(0)))Mat->SetVectorParameterValue(TEXT("Emissive"),R->Tint*float(Glow*(bSeen?SeenGlow:1.)*Lit));
  }
 }
 

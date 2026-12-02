@@ -34,6 +34,14 @@ namespace S47EyeGlint
  SIGNAL47_API bool AddStaticIfKnown(UObject* Outer, UStaticMeshComponent* Mesh, TArray<TWeakObjectPtr<UStaticMeshComponent>>& Out);
  // Every dot once a frame, from the viewer's eye (Unreal space) and the sky's light.
  SIGNAL47_API void Step(const FVector& EyeUE, double Daylight);
+ // MENU-TALL-20261203: while set, Step measures every dot from this eye (Unreal space) instead of the one it is given: the title's camera
+ // (the menu's Tall One at the fence, S47Flow), where the player's eye is not where the picture is taken from. Unset: as before.
+ SIGNAL47_API void SetViewer(const TOptional<FVector>& EyeUE);
+ // MENU-TALL-20261203: these dots' colour and strength (White by default: as before), e.g. a slightly cold white.
+ SIGNAL47_API void SetTint(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots, const FLinearColor& Tint);
+ // MENU-TALL2-20261203: these dots drawn SizeM metres across whatever the distance (0: the game's own size by distance, as before), set out
+ // in front of the eye by their own radius instead of sunk into the head, so a far face shows both whole (the menu's Tall One).
+ SIGNAL47_API void SetSize(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots, double SizeM);
  // Dots drawn now.
  SIGNAL47_API int32 Shown();
  // Dots that exist (on built bodies, shown or not).
