@@ -19,6 +19,7 @@
 #include "S47FreeformCases.h"
 #include "S47GameStyle.h"
 #include "S47Hive.h"
+#include "S47Dread30.h"
 #include "S47TakenWake.h"
 #include "S47Tape.h"
 #include "S47Thoughts.h"
@@ -360,7 +361,7 @@ bool FS47Aftermath::Measure(int32 Index,EMeasure How,double Shown)
  const FString Key=FString::Printf(TEXT("gap-measured-%d-%d"),FS47FreeformSession::NightOf(G.Safe),int32(G.Safe));
  G.bMeasured=true;
  if(F->HasFinding(Key))return false;
- // DREAD30: Did(QuietGap) -- the gap is written only now, by what the player set side by side
+ // DREAD-WIRE-20261202: the ledger had the quiet gap at the taking (S47Taken.cpp, Record); written only now, by what the player set side by side
  F->RecordEvidence(Key,MeasuredLine(How,G.Place,G.Safe,G.Wake,Shown));
  if(!G.Record.IsEmpty())F->AppendFinding(G.Record,FString::Printf(TEXT(" Measured since: %d minutes."),Min));
  const int32 Paid=F->RulesLive()?F->EarnSide(FS47FreeformSession::FieldRecordPay,TEXT("field record, missing time")):0;
@@ -411,7 +412,7 @@ void FS47Aftermath::StepTape()
   // Played back on the desk: the hole on the cassette is a record of its own (Dr. Ward reads the field records), and its counter a clock.
   G.bTapeFiled=true;bChanged=true;
   const FString Key=FString::Printf(TEXT("gaptape-%d-%d"),FS47FreeformSession::NightOf(G.Safe),G.TapeN);
-  // DREAD30: Did(GapTape)
+  // DREAD-WIRE-20261202: the ledger had the gap tape at the taking (S47Taken.cpp, Record); this is its payoff, not a beat of its own
   if(!M->Freeform->HasFinding(Key))M->Freeform->RecordEvidence(Key,TapeLine(G.Place,G.Safe,G.Wake,G.TapeN,G.bErased));
   UE_LOG(LogTemp,Display,TEXT("S47: dread: cassette %d played back over the gap (%s), filed %s"),G.TapeN,G.bErased?TEXT("nothing on it"):TEXT("the hole on it"),*Key);
   if(!G.bMeasured&&QuietGapOn())Measure(I,EMeasure::Tape,G.Wake);
@@ -442,7 +443,7 @@ void FS47Aftermath::StepAhead(double Clock)
   const FString Key=AheadKey(Ahead.Night);
   if(!F->HasFinding(Key))
   {
-   // DREAD30: Did(AheadNote)
+   // DREAD-WIRE-20261202: the ledger had the note on the night it was written (below); being there is its payoff
    F->RecordEvidence(Key,FString::Printf(TEXT("%s, %s. My notebook had this place and this minute in my own hand, dated a day I had not reached when I found it. I was here at that minute."),*DreadCapital(Ahead.Title),*DreadHm(Clock)));
    const int32 Paid=F->EarnSide(2*FS47FreeformSession::FieldRecordPay,TEXT("field record, the same minute"));
    if(M->UI){FString Said=TEXT("This is the minute in the notebook.");const FString Pay=S47Feedback::RecordPayLine(Paid,true);if(!Pay.IsEmpty())Said+=TEXT(" ")+Pay;M->UI->Toast(Said,6);}
@@ -461,7 +462,10 @@ void FS47Aftermath::StepAhead(double Clock)
  const FString Id=Ems[I].PlaceId.Mid(6);
  const FS47EventPlace* P=F->EventPlaces->Find(Id);
  if(!P)return;
- // DREAD30: Want(AheadNote)
+ // DREAD-WIRE-20261202 (s47.dread.Ledger): its own gates AND the night's ledger; the note written is the night's beat
+ int32 DreadV=-1;
+ if(!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("AheadNote")),DreadV);}))return;
+ if(S47Dread30::On())S47Dread30::Did(FName(TEXT("AheadNote")),FMath::Clamp(S47TakenWake::WeekOf(Night)-2,0,2));
  Ahead.Night=Night;Ahead.Act=Ems[I].ActClock;Ahead.PlaceId=Id;Ahead.Title=P->Title;AheadWeek=S47TakenWake::WeekOf(Night);
  const FDateTime Date=F->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(Ahead.Act/AftermathDay),0.,36500.));
  const FString Text=AheadLine(Date,Ahead.Act,Ahead.Title);

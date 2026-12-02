@@ -8,20 +8,25 @@
 
 namespace S47Dread30Local
 {
-	TAutoConsoleVariable<int32> CvLedger(TEXT("s47.dread.Ledger"), 1, TEXT("DREAD-LEDGER-20261202 (FELT-0212 D, beat 12): the night's signature scares are drawn through one memory: at most one a night before night 22, two after; variants without replacement, saved; never before night 5 or 22:00, on the night of or after a taking, or on nights 25 and 27; a learned cue used once as a lie the week after. 0: no signature beat at all (as before). Read each time."));
-	// Beat, first night, variants, at most this many a week. A beat only plays when its own switch s47.dread.<Beat> exists and is on.
+	TAutoConsoleVariable<int32> CvLedger(TEXT("s47.dread.Ledger"), 1, TEXT("DREAD-LEDGER-20261202 (FELT-0212 D, beat 12): the night's signature scares are drawn through one memory: at most one a night before night 22, two after; variants without replacement, saved; never before night 5 or 22:00, on the night of or after a taking, or on nights 25 and 27; a learned cue used once as a lie the week after. 0: no ledger: Want is always false (the wrong call and the walkie echo never come) and the beats wired with their own gates (night operator, lights, false relief, empty chair, note ahead, quiet gap, gap tape) come by those alone, as before the ledger. Read each time."));
+	// Beat, first night, variants, at most this many a week, the weeks it is written for (bit w-1), has a lie, a consequence of a taking.
+	// A beat only plays when its own switch s47.dread.<Beat> exists and is on. The pacing (horror-master): week 1 silence (night 3 the
+	// empty ring); week 2 your things turn (walkie echo, logon, wrong call, truck pulse; the first quiet gap); week 3 the evidence turns
+	// (gap tape, the take while away, dishes toward SARO, the empty chair, false relief; the 47-minute gap); week 4 the room turns (the
+	// window, the lights, the note ahead, dishes toward the truck, false relief again).
+	constexpr uint8 W1 = 1, W2 = 2, W3 = 4, W4 = 8;
 	const S47Dread30::FDef Table[] = {
-		{ TEXT("WrongCall"), 8, 4, 1 },      // 1: slowed, from mid-word, last night's call again, the same take twice
-		{ TEXT("GapTape"), 8, 3, 1 },        // 2
-		{ TEXT("ArrayFaces"), 6, 4, 2 },     // 3
-		{ TEXT("QuietGap"), 8, 3, 1 },       // 4
-		{ TEXT("NightOperator"), 8, 3, 1 },  // 5
-		{ TEXT("LightsFail"), 22, 1, 1 },    // 6
-		{ TEXT("EmptyChair"), 15, 2, 1 },    // 7
-		{ TEXT("WalkieEcho"), 8, 12, 3 },    // 8: twelve delays, never the same twice
-		{ TEXT("TruckPulse"), 8, 4, 2 },     // 9
-		{ TEXT("FalseRelief"), 15, 2, 1 },   // 10
-		{ TEXT("AheadNote"), 8, 3, 1 },      // 11
+		{ TEXT("WrongCall"), 8, 4, 1, W2 },                        // 1: slowed, from mid-word, last night's call again, the same take twice
+		{ TEXT("GapTape"), 1, 2, 1, 0, false, true },              // 2: at the taking: 0 the hole written, 1 erased (week 4)
+		{ TEXT("ArrayFaces"), 6, 4, 1, W3 | W4 },                  // 3: one dish, toward SARO, toward the truck, the live follow
+		{ TEXT("QuietGap"), 1, 2, 1, 0, false, true },             // 4: at the taking: 0 the quiet waking, 1 the 47-minute gap (week 3)
+		{ TEXT("NightOperator"), 8, 3, 1, W2 | W3 | W4, false },  // 5: the logon (w2), the take while away (w3), the seated one (w4)
+		{ TEXT("LightsFail"), 22, 1, 1, W4, false },               // 6: once, after a visit that held
+		{ TEXT("EmptyChair"), 15, 2, 1, W3, false },               // 7: at most two a game
+		{ TEXT("WalkieEcho"), 8, 12, 3, W2 },                      // 8: twelve delays, never the same twice
+		{ TEXT("TruckPulse"), 8, 4, 2, W2 },                       // 9
+		{ TEXT("FalseRelief"), 15, 2, 1, W3 | W4, false },         // 10: once in week 3, once in week 4
+		{ TEXT("AheadNote"), 8, 3, 1, W4, false },                 // 11: once a week from week 2 (after a taking); written for week 4
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -50,6 +55,10 @@ const S47Dread30::FDef* S47Dread30::DefOf(FName Beat)
 }
 int32 S47Dread30::Week(int32 Night) { return FMath::Clamp((FMath::Max(1, Night) - 1) / 7 + 1, 1, 4); }
 int32 S47Dread30::Cap(int32 Night) { return Night >= 22 ? 2 : 1; }
+namespace S47Dread30Local
+{
+	int32 WeekEnd(int32 Night) { const int32 W = S47Dread30::Week(Night); return W >= 4 ? 30 : W * 7; }
+}
 
 // ---------- the ledger ----------
 
@@ -66,6 +75,20 @@ int32 S47Dread30::FLedger::DoneOn(int32 Night) const
 	for (const FDone& D : Done) N += D.Night == Night ? 1 : 0;
 	return N;
 }
+int32 S47Dread30::FLedger::SignatureOn(int32 Night) const
+{
+	int32 N = 0;
+	for (const FDone& D : Done) { const FDef* Def = DefOf(D.Beat); N += D.Night == Night && Def && !Def->bConsequence ? 1 : 0; }
+	return N;
+}
+bool S47Dread30::FLedger::Due(const FDef& D, int32 Night) const
+{
+	const FName B(D.Beat);
+	if (D.bConsequence || !(D.MustWeeks & (1 << (Week(Night) - 1))) || DoneInWeek(B, Week(Night)) > 0) return false;
+	if (D.bLies && LieDue(B, Night)) return true;
+	for (int32 V = 0; V < D.Variants; ++V) if (!Used(B, V)) return true;
+	return false;
+}
 int32 S47Dread30::FLedger::DoneInWeek(FName Beat, int32 InWeek) const
 {
 	int32 N = 0;
@@ -79,7 +102,8 @@ bool S47Dread30::FLedger::Used(FName Beat, int32 Variant) const
 }
 bool S47Dread30::FLedger::LieDue(FName Beat, int32 Night) const
 {
-	if (Used(Beat, Lie)) return false;
+	const FDef* Def = DefOf(Beat);
+	if (Used(Beat, Lie) || (Def && (!Def->bLies || Def->bConsequence))) return false;
 	for (const FDone& D : Done) if (D.Beat == Beat && !D.bLie && D.Variant != Opening && Week(D.Night) < Week(Night)) return true;
 	return false;
 }
@@ -100,22 +124,34 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 		if (In.Night == 3 && Has(Call) && !Used(Call, Opening)) Plan.Add(Call);
 		return Plan;
 	}
-	double P = Chance(In.Night);
-	// the first weeks keep their silences: after a night with a beat, less likely
-	if (Week(In.Night) <= 2 && DoneOn(In.Night - 1) > 0) P *= .5;
-	if (double(Hash(In.Seed, In.Night, nullptr, 0x70u) % 10000u) / 10000. >= P) return Plan;
-	struct FCand { FName Beat; uint32 Order; };
+	struct FCand { FName Beat; bool bDue; uint32 Order; };
 	TArray<FCand> Cands;
+	int32 NDue = 0;
 	for (const FDef& D : Defs())
 	{
 		const FName B(D.Beat);
-		if (!Has(B) || In.Night < D.MinNight || NightBarred(In.Night, In.TakenOn, B) || DoneInWeek(B, Week(In.Night)) >= D.PerWeek) continue;
+		if (D.bConsequence || !Has(B) || In.Night < D.MinNight || NightBarred(In.Night, In.TakenOn, B) || DoneInWeek(B, Week(In.Night)) >= D.PerWeek) continue;
 		bool bLeft = LieDue(B, In.Night);
 		for (int32 V = 0; V < D.Variants && !bLeft; ++V) bLeft = !Used(B, V);
-		if (bLeft) Cands.Add({ B, Hash(In.Seed, In.Night, D.Beat, 0x0d4u) });
+		if (!bLeft) continue;
+		const bool bDue = Due(D, In.Night);
+		NDue += bDue ? 1 : 0;
+		Cands.Add({ B, bDue, Hash(In.Seed, In.Night, D.Beat, 0x0d4u) });
 	}
-	Cands.Sort([](const FCand& A, const FCand& B) { return A.Order < B.Order; });
-	for (int32 I = 0; I < Cands.Num() && I < Cap(In.Night); ++I) Plan.Add(Cands[I].Beat);
+	// DREAD-WIRE-20261202: the week presses when the beats still due in it fill what is left of it (open nights by their caps)
+	int32 Open = 0;
+	for (int32 N = In.Night; N <= WeekEnd(In.Night); ++N) Open += NightBarred(N, In.TakenOn, NAME_None) ? 0 : Cap(N);
+	const bool bPress = NDue > 0 && NDue >= Open - PressSlack;
+	if (!bPress)
+	{
+		double P = Chance(In.Night);
+		// the first weeks keep their silences: after a night with a beat, less likely
+		if (Week(In.Night) <= 2 && DoneOn(In.Night - 1) > 0) P *= .5;
+		if (double(Hash(In.Seed, In.Night, nullptr, 0x70u) % 10000u) / 10000. >= P) return Plan;
+	}
+	// what the week is written for first, then the night's own order
+	Cands.Sort([](const FCand& A, const FCand& B) { return A.bDue != B.bDue ? A.bDue : A.Order < B.Order; });
+	for (int32 I = 0; I < Cands.Num() && I < Cap(In.Night) + Spares; ++I) Plan.Add(Cands[I].Beat);
 	return Plan;
 }
 
@@ -129,8 +165,11 @@ bool S47Dread30::FLedger::Want(const FIn& In, FName Beat, int32& OutVariant, boo
 	if (!In.bOn || !D || (In.Available && !In.Available(Beat))) return false;
 	if (In.Hour < LateHour || In.Hour >= 30) return false;
 	if (NightBarred(In.Night, In.TakenOn, Beat)) return false;
-	if (!Tonight(In).Contains(Beat)) return false;
-	if (DoneOn(In.Night) >= Cap(In.Night)) return false;
+	if (D->bConsequence) return false; // happens at the taking by its own gates (Record), never asked
+	const int32 Rank = Tonight(In).IndexOfByKey(Beat);
+	if (Rank == INDEX_NONE) return false;
+	if (Rank >= Cap(In.Night) && In.Hour < SpareHour) return false; // a spare waits for the first choices until 01:00
+	if (DoneOn(In.Night) >= Cap(In.Night)) return false; // consequences on the night count: nothing after a taking's
 	for (const FDone& X : Done) if (X.Night == In.Night && X.Beat == Beat) return false;
 	if (In.Night < FirstNight)
 	{
@@ -222,6 +261,12 @@ void S47Dread30::Did(FName Beat, int32 Variant, bool bLie)
 	L.Did(L.AskedNight, Beat, Variant, bLie);
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d%s"), *Beat.ToString(), Variant, L.AskedNight, bLie ? TEXT(" (the lie)") : TEXT(""));
 }
+void S47Dread30::Record(int32 Night, FName Beat, int32 Variant, bool bLie)
+{
+	if (!On() || Night <= 0) return;
+	Live().Did(Night, Beat, Variant, bLie);
+	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d recorded%s"), *Beat.ToString(), Variant, Night, bLie ? TEXT(" (the lie)") : TEXT(""));
+}
 S47J::FObj S47Dread30::Save() { return Live().Save(); }
 void S47Dread30::Load(const S47J::FObj& O) { Live().Load(O); }
 
@@ -231,53 +276,84 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&](bool b, const FString& What) { Lines.Add(FString::Printf(TEXT("%s dread ledger: %s"), b ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= b; };
-	// Thirty nights, every beat in the build, asked every quarter hour from 20:00 to 06:00; a taking on TakenNight (0: none).
+	// Thirty nights, every beat in the build, asked every quarter hour from 20:00 to 06:00; a taking on TakenNight (0: none) at 02:00,
+	// its consequences (the quiet gap, the gap tape) recorded at it as the game does (Record: no Want, nothing holds them back).
 	auto Run = [](int32 Seed, int32 TakenNight, bool bOn, TFunction<bool(FName)> Avail)
 	{
 		FLedger L;
 		for (int32 Night = 1; Night <= 30; ++Night)
 			for (double Hour = 20; Hour < 30; Hour += .25)
+			{
+				const bool bTakenNow = TakenNight > 0 && (Night > TakenNight || (Night == TakenNight && Hour >= 26));
+				if (bOn && Night == TakenNight && Hour == 26)
+					for (const FDef& D : Defs())
+						if (D.bConsequence && (!Avail || Avail(FName(D.Beat)))) L.Did(Night, FName(D.Beat), Week(Night) == 3 ? 1 : 0);
 				for (const FDef& D : Defs())
 				{
 					FIn In; In.bOn = bOn; In.Seed = Seed; In.Night = Night; In.Hour = Hour; In.Available = Avail;
-					In.TakenOn = TakenNight > 0 && Night >= TakenNight ? TakenNight : 0;
+					In.TakenOn = bTakenNow ? TakenNight : 0;
 					int32 V = -1; bool bLie = false;
 					if (L.Want(In, FName(D.Beat), V, &bLie)) L.Did(Night, FName(D.Beat), V, bLie);
 				}
+			}
 		return L;
 	};
-	bool bNoRepeat = true, bCap = true, bGates = true, bWeekly = true, bLies = true, bHours = true;
+	auto IsConsequence = [](FName B) { const FDef* D = DefOf(B); return D && D->bConsequence; };
+	bool bNoRepeat = true, bCap = true, bGates = true, bWeekly = true, bLies = true, bHours = true, bMust = true, bAfter = true, bConsequences = true;
 	int32 Total = 0, LiesSeen = 0, Openings = 0;
+	FString Missed;
 	for (int32 Seed = 1; Seed <= 12; ++Seed)
 	{
 		const int32 Taken = Seed % 3 == 0 ? 12 + Seed % 7 : 0;
 		const FLedger L = Run(Seed * 7919, Taken, true, {});
 		TSet<FString> Pairs;
+		TMap<int32, int32> SeenOn; // signature beats so far on a night, consequences counted (what Want saw)
+		bool bConseq = false;
 		for (const FDone& D : L.Done)
 		{
+			if (IsConsequence(D.Beat))
+			{
+				bConseq |= D.Night == Taken;
+				bConsequences &= D.Night == Taken;
+				SeenOn.FindOrAdd(D.Night)++;
+				continue;
+			}
 			++Total; LiesSeen += D.bLie ? 1 : 0; Openings += D.Variant == Opening ? 1 : 0;
 			const FString Key = FString::Printf(TEXT("%s/%d"), *D.Beat.ToString(), D.Variant);
 			bNoRepeat &= !Pairs.Contains(Key); Pairs.Add(Key);
-			bCap &= L.DoneOn(D.Night) <= Cap(D.Night);
+			bCap &= L.SignatureOn(D.Night) <= Cap(D.Night);
+			bAfter &= SeenOn.FindRef(D.Night) < Cap(D.Night); // nothing over the cap once a consequence has filled the night
+			SeenOn.FindOrAdd(D.Night)++;
 			bGates &= D.Night != AuthoredA && D.Night != AuthoredB && !(D.Beat == FName(TEXT("WrongCall")) && D.Night == AuthoredB - 1);
 			bGates &= D.Night >= FirstNight || (D.Night == 3 && D.Variant == Opening);
-			bGates &= !(Taken > 0 && (D.Night == Taken || D.Night == Taken + 1));
+			bGates &= !(Taken > 0 && D.Night == Taken + 1);
 			if (const FDef* Def = DefOf(D.Beat)) { bGates &= D.Variant == Opening || D.Night >= Def->MinNight; bWeekly &= L.DoneInWeek(D.Beat, Week(D.Night)) <= Def->PerWeek; }
 			if (D.bLie)
 			{
 				bool bEarlier = false;
 				for (const FDone& E : L.Done) bEarlier |= E.Beat == D.Beat && !E.bLie && E.Variant != Opening && Week(E.Night) < Week(D.Night);
 				int32 N = 0; for (const FDone& E : L.Done) N += E.Beat == D.Beat && E.bLie ? 1 : 0;
-				bLies &= bEarlier && N == 1;
+				bLies &= bEarlier && N == 1 && DefOf(D.Beat)->bLies;
 			}
 		}
+		bConsequences &= Taken <= 0 || bConseq;
+		// each beat lands in every week it is written for
+		for (const FDef& Def : Defs())
+			for (int32 W = 1; W <= 4; ++W)
+				if ((Def.MustWeeks & (1 << (W - 1))) && L.DoneInWeek(FName(Def.Beat), W) == 0)
+				{
+					bMust = false;
+					if (Missed.Len() < 200) Missed += FString::Printf(TEXT(" %s/w%d(seed %d)"), Def.Beat, W, Seed);
+				}
 	}
 	Check(Total > 60, FString::Printf(TEXT("twelve 30-night runs draw %d signature beats (%d lies, %d week-1 empty rings)"), Total, LiesSeen, Openings));
 	Check(bNoRepeat, TEXT("no beat comes twice in the same form (beat, variant) in a month"));
-	Check(bCap, TEXT("at most one beat a night before night 22, two from night 22"));
+	Check(bCap, TEXT("at most one signature beat a night before night 22, two from night 22 (all eleven beats together)"));
 	Check(bGates, TEXT("nothing before night 5 (but the empty ring on night 3), on nights 25 and 27, the call not on 26, nothing on a taking's night or the night after, no beat before its first night"));
 	Check(bWeekly, TEXT("each beat within its weekly cap (the wrong call once a week)"));
-	Check(bLies && LiesSeen > 0, TEXT("a learned cue is used once as a lie, only in a week after it really happened"));
+	Check(bLies && LiesSeen > 0, TEXT("a learned cue is used once as a lie, only in a week after it really happened, only by a beat that has a lie"));
+	Check(bMust, TEXT("every beat lands in each week it is written for (w2 the call, the echo, the logon, the truck; w3 the take, the dishes, the chair, the false relief; w4 the window, the lights, the note ahead, the dishes, the false relief)") + Missed);
+	Check(bAfter && bConsequences, TEXT("the quiet gap and the gap tape come at the taking past the ledger, and fill the night: no beat after them that night"));
 	// hours: before 22:00 nothing, from night 5
 	{
 		FLedger L; FIn In; In.Seed = 3; In.Night = 12; In.Hour = 21.9;
@@ -313,6 +389,37 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 		bool bOnly = Only.Done.Num() > 0, bCall = false, bEcho = false;
 		for (const FDone& D : Only.Done) { bOnly &= D.Beat == FName(TEXT("WrongCall")) || D.Beat == FName(TEXT("WalkieEcho")); bCall |= D.Beat == FName(TEXT("WrongCall")) && D.Variant != Opening; bEcho |= D.Beat == FName(TEXT("WalkieEcho")); }
 		Check(bOnly && bCall && bEcho, FString::Printf(TEXT("only the beats in the build are drawn (this slice: the wrong call and the walkie echo, %d in a month)"), Only.Done.Num()));
+	}
+	// DREAD-WIRE-20261202: the spares, the consequences, the beats without a lie, the call sites' rule
+	{
+		bool bFound = false, bSpare = true;
+		for (int32 Seed = 1; Seed <= 400 && !bFound; ++Seed)
+			for (int32 Night = 8; Night <= 21 && !bFound; ++Night)
+			{
+				FLedger L; FIn In; In.Seed = Seed; In.Night = Night; In.Hour = 22.5;
+				const TArray<FName> Plan = L.Tonight(In);
+				if (Plan.Num() < 2) continue;
+				bFound = true;
+				int32 V = 0;
+				bSpare &= !L.Want(In, Plan[1], V);                 // the spare waits at 22:30
+				In.Hour = 25.25;
+				bSpare &= L.Want(In, Plan[1], V);                  // and may from 01:00 when nothing has come
+				L.Did(Night, Plan[1], V);
+				bSpare &= !L.Want(In, Plan[0], V);                 // then the night is full
+			}
+		Check(bFound && bSpare, TEXT("the plan's spares wait for 01:00 and take the night only if the first choice had no moment"));
+		FLedger L; FIn In; In.Seed = 5; In.Night = 12; In.Hour = 23;
+		int32 V = 0;
+		bool bCons = !L.Want(In, FName(TEXT("QuietGap")), V) && !L.Want(In, FName(TEXT("GapTape")), V);
+		for (int32 I = 0; I < 6; ++I) L.Did(9, FName(TEXT("QuietGap")), 0);
+		bCons &= L.SignatureOn(9) == 0 && L.DoneOn(9) == 6;
+		Check(bCons, TEXT("a consequence is never asked of the ledger (Record only), comes as often as its own gates say, and fills its night"));
+		FLedger N; N.Did(10, FName(TEXT("NightOperator")), 0); N.Did(10, FName(TEXT("WrongCall")), 1);
+		Check(!N.LieDue(FName(TEXT("NightOperator")), 17) && N.LieDue(FName(TEXT("WrongCall")), 17), TEXT("a beat with no lie written is never offered as one (it would block it for good)"));
+		int32 Asked = 0;
+		auto Ask = [&Asked](bool b) { return [&Asked, b]() { ++Asked; return b; }; };
+		const bool bRule = Allow(true, false, Ask(false)) && !Allow(false, false, Ask(true)) && !Allow(false, true, Ask(true)) && !Allow(true, true, Ask(false)) && Allow(true, true, Ask(true));
+		Check(bRule && Asked == 2, TEXT("s47.dread.Ledger 0: each beat by its own gates alone, as before; on: its own gates AND the ledger, asked only past the own gates"));
 	}
 	return bOk;
 }

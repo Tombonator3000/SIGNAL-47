@@ -11,6 +11,7 @@
 #include "S47FarmHouse.h"
 #include "S47IndoorDread.h"
 #include "S47Aftermath.h"
+#include "S47Dread30.h"
 #include "S47LeftGear.h"
 #include "S47Ambience.h"
 #include "S47Main.h"
@@ -485,10 +486,11 @@ void FS47Taken::Apply()
  const double Scale=bOwnTerms?1.:S47TakenWake::LengthScale(Taker,Night); // s47.taken.WeekLength: week 2 short, week 4 long
  double Minutes=FMath::FRandRange(float(T.MinMinutes),float(T.MaxMinutes))*Scale;
  // DREAD-HOLE-20261202 (s47.dread.QuietGap, S47Aftermath.h): the first taking says its gap (the lesson); from the second on, nothing does.
- // DREAD30: Want(QuietGap)
+ // DREAD-WIRE-20261202 (s47.dread.Ledger): the quiet gap and the gap tape are consequences of the taking itself: never asked of the
+ // ledger nor held back by it (its cap, nights, hours), only recorded at the taking (S47Dread30::Record) so the night counts as had.
  const bool bQuiet=FS47Aftermath::QuietFor(FS47Aftermath::QuietGapOn(),M->Freeform->TimesTaken());
  // Once in week three the gap is exactly 47 minutes, last sure clock to the waking (what has gone by since it began counted in).
- // DREAD30: Want(Gap47)
+ // (the ledger's QuietGap variant 1)
  const double Already=FMath::Max(0.,M->Freeform->Clock()-SafeClock);
  const bool bExact=bQuiet&&!bOwnTerms&&M->Freeform->Aftermath&&FS47Aftermath::Exact47Due(true,Night,M->Freeform->Aftermath->Exact47Done())&&Already<46*60.;
  if(bExact)Minutes=(47*60.-Already)/60.;
@@ -509,12 +511,12 @@ void FS47Taken::Apply()
  Costs+=BillNote;
  const double WakeClock=M->Freeform->Clock();
  if(bExact&&M->Freeform->Aftermath)M->Freeform->Aftermath->MarkExact47();
+ if(bQuiet)S47Dread30::Record(Night,FName(TEXT("QuietGap")),bExact?1:0); // nothing with s47.dread.Ledger 0
  // DREAD-HOLE-20261202 (s47.dread.GapTape): a recorder running through it keeps the hole, written straight onto the running take
  // (FS47Tape::Heard: nothing of it is heard now). From week four, once the mind has learned the player tapes everything, nothing at all.
  int32 GapTapeN=0;bool bTapeErased=false;
  if(FS47Aftermath::GapTapeOn()&&M->Freeform->Tape&&M->Freeform->Tape->Recording())
  {
-  // DREAD30: Want(GapTape)
   FS47Tape& Tape=*M->Freeform->Tape;
   GapTapeN=Tape.RecordingTake();
   TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
@@ -531,6 +533,7 @@ void FS47Taken::Apply()
    Block.Add(Clip);Span=FMath::Max(Span,C.When+2.f);
   }
   if(!Tape.WriteHole(Block,Span,bTapeErased))GapTapeN=0; // not enough of the side left: nothing of it on this cassette
+  if(GapTapeN>0)S47Dread30::Record(Night,FName(TEXT("GapTape")),bTapeErased?1:0); // DREAD-WIRE-20261202: a consequence (see above)
   UE_LOG(LogTemp,Display,TEXT("S47: dread: the gap on cassette %d (%s, week %d, taped on %d nights)"),GapTapeN,bTapeErased?TEXT("erased"):TEXT("the hole written"),S47TakenWake::WeekOf(Night),TapedNights.Num());
  }
  if(M->Freeform->FarmSite)M->Freeform->FarmSite->SetCalm(WakeClock+3600);

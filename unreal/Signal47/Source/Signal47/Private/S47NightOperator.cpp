@@ -2,6 +2,7 @@
 #include "S47Ambience.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Dread30.h"
 #include "S47FieldRadio.h"
 #include "S47Figures.h"
 #include "S47Flashlight.h"
@@ -248,6 +249,7 @@ bool SelfTest(TArray<FString>& Lines)
 // ---------------------------------------------------------------- the game
 // The failing lights under way (one at a time), for FS47SaroPower::Cut.
 static FS47NightOperator* GS47NightOpLightsNow=nullptr;
+static bool GS47NightOpLightsDev=false; // DREAD-WIRE-20261202: the failing now was the F10 line's (not the ledger's)
 void S47NightOperator::BeforePowerCut(){if(GS47NightOpLightsNow)GS47NightOpLightsNow->Break();}
 
 // (names of S47NightOperator are written out in full: no using-directive, so a unity build sees no ambiguity)
@@ -422,29 +424,37 @@ void FS47NightOperator::StepAway(double Dt,bool,bool)
  const double LeftHour=S47NightOperator::NightHour(LeftAt);
  const bool bDev=DevWant==5||DevWant==51;
  UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: back at SARO after %.0f min away, %.1f miles, night %d"),Minutes,Miles,N);
- // DREAD30: Want(NightOperator)
- if((DevWant==5&&Minutes>=1.)||(DevWant!=51&&S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),0,Seed,N,LogonDone,Minutes,Miles,LeftHour)))
+ // DREAD-WIRE-20261202 (s47.dread.Ledger): each form of the night operator by its own gates AND the night's ledger (S47Dread30::Allow);
+ // the ledger's variant is the week's form here (0 the logon, 1 the take, 2 the window). The F10 lines (DevWant) pass by the ledger.
+ const FName OpBeat(TEXT("NightOperator"));
+ const bool bLedger=S47Dread30::On();
+ int32 DreadV=-1;
+ const auto Ask=[&]{return S47Dread30::Want(*F,OpBeat,DreadV);};
+ if((DevWant==5&&Minutes>=1.)||(DevWant!=51&&S47Dread30::Allow(S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),0,Seed,N,LogonDone,Minutes,Miles,LeftHour),bLedger,Ask)))
  {
+  const bool bDevLogon=DevWant==5;
   TOptional<double> At=S47NightOperator::LogonAt(Seed,N,LeftAt,Clock);
   if(!At.IsSet()&&bDev)At=FMath::FloorToDouble((LeftAt+Clock)/120.)*60.;
   if(At.IsSet()&&M->Story)
   {
    M->Story->ConsoleLog(S47NightOperator::LogonLine(),FMath::Fmod(*At,86400.));
    LogonDone=N;LogonPend=*At;LogonMiles=Miles;DevWant=0;
+   if(bLedger&&!bDevLogon)S47Dread30::Did(OpBeat,0);
    UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: OPERATOR LOGON written at %s (the player %.1f miles out)"),*S47NightOperator::ClockText(*At),Miles);
    M->RequestAutosave();
   }
   return;
  }
- // DREAD30: Want(NightOperator)
- if((DevWant==51&&Minutes>=1.)||S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),1,Seed,N,TakeDone,Minutes,Miles,LeftHour))
+ if((DevWant==51&&Minutes>=1.)||S47Dread30::Allow(S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),1,Seed,N,TakeDone,Minutes,Miles,LeftHour),bLedger,Ask))
  {
+  const bool bDevTake=DevWant==51;
   TOptional<double> At=S47NightOperator::LogonAt(Seed,N^0x5A,LeftAt,Clock);
   if(!At.IsSet()&&bDev)At=FMath::FloorToDouble((LeftAt+Clock)/120.)*60.;
   if(!At.IsSet())return;
   TakeFrom=*At;TakeTo=FMath::Min(*At+(4.+2.*S47NightOperator::Roll(Seed,N,0x7A6Eu))*60.,Clock-60.);
   if(TakeTo<TakeFrom)TakeTo=TakeFrom+60.;
   TakeMiles=Miles;TakeFreq=LeftFreq;TakeGain=LeftGain;TakeBand=LeftBand;TakeDone=N;DevWant=0;
+  if(bLedger&&!bDevTake)S47Dread30::Did(OpBeat,1); // the take is the night's beat when it is made; it plays as the player comes in
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: a take on the deck, %s to %s, at the player's dials"),*S47NightOperator::ClockText(TakeFrom),*S47NightOperator::ClockText(TakeTo));
   M->RequestAutosave();
  }
@@ -478,7 +488,7 @@ void FS47NightOperator::StepTake(double Dt,bool bBusy)
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
   if(!ControlLit()&&!bLamp)return;
   if(FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(Deck.X,Deck.Z))>6.)return;
-  // DREAD30: Want(NightOperator)
+  // DREAD-WIRE-20261202: not asked again here: the take was the ledger's beat on the night it was made (StepAway)
   TakeCue=0;TakeT=0;
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the deck plays the take of %s by itself"),*S47NightOperator::ClockText(TakeFrom));
  }
@@ -587,8 +597,9 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  const bool bFacing=S47Facing(Cam,Head,S47NightOperator::FigureMaxM+20.,16.);
  if(!bFigureUp)
  {
-  // DREAD30: Want(NightOperator)
-  const bool bMay=(DevWant==52&&Dist>=S47NightOperator::FigureMinM&&bNorth&&bLit&&bOutside)||S47NightOperator::FigureMay(S47NightOperator::OperatorOn(),F->Seed(),N,FigureDone,S47NightOperator::NightHour(Clock),Dist,bNorth,bLit,bOutside);
+  // DREAD-WIRE-20261202: its own gates AND the night's ledger (asked only once the yard and the window allow it); spent when seen
+  int32 DreadV=-1;
+  const bool bMay=(DevWant==52&&Dist>=S47NightOperator::FigureMinM&&bNorth&&bLit&&bOutside)||S47Dread30::Allow(S47NightOperator::FigureMay(S47NightOperator::OperatorOn(),F->Seed(),N,FigureDone,S47NightOperator::NightHour(Clock),Dist,bNorth,bLit,bOutside),S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("NightOperator")),DreadV);});
   // already there when the player turns to it: never put up while the window is anywhere on screen (the whole view, not the middle)
   const FVector Np=Cam.Project(Head);
   const bool bOnScreen=Np.Z<1.&&FMath::Abs(Np.X)<=1.15&&FMath::Abs(Np.Y)<=1.15;
@@ -605,7 +616,9 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  if(bFacing&&bLit)FigureSeenFor+=Dt;
  if(!bFigureSeen&&FigureSeenFor>=.6)
  {
+  const bool bFigureDev=DevWant==52;
   bFigureSeen=true;FigureDone=N;DevWant=0;
+  if(S47Dread30::On()&&!bFigureDev)S47Dread30::Record(N,FName(TEXT("NightOperator")),2);
   S47Rumble::Pulse(M,.45f,1.f,S47Rumble::Heartbeat);
   Noticed(TEXT("dread_figure"),S47NightOperator::FigureNote(Clock),TEXT("Someone's sitting in my chair."));
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the seated one seen from %.0f m"),Dist);
@@ -644,10 +657,14 @@ void FS47NightOperator::StepLights(double Dt,bool bAtScreen,bool bBusy)
  {
   const int32 N=FS47FreeformSession::NightOf(F->Clock());
   const bool bDev=DevWant==6&&ScreenFor>=3.;
-  // DREAD30: Want(LightsFail)
   if(!bDev&&!S47NightOperator::LightsMay(S47NightOperator::LightsOn(),N,HeldVisitNight,LightsDone,ScreenFor))return;
   if(bBusy||!InControlRoom()||!ControlLit()||!Calm()||M->Web->TubeCount()<=0)return;
   if(!(M->Life&&M->Life->Sky.IsValid()&&M->Life->Sky->DaylightGame<.1)&&!bDev)return;
+  // DREAD-WIRE-20261202: its own gates AND the night's ledger; spent only when the lights have come back whole (EndLights), so a
+  // broken-off failing may still come again as before
+  int32 DreadV=-1;
+  if(!bDev&&!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("LightsFail")),DreadV);}))return;
+  GS47NightOpLightsDev=bDev;
   StartLights();
   return;
  }
@@ -743,6 +760,7 @@ void FS47NightOperator::EndLights(bool bComplete)
   const FVector Toward=Seat+FVector(Cam.Forward.X,0,Cam.Forward.Z).GetSafeNormal();
   if(!Moved->LayPrintsAt(Seat,Toward))UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: no prints laid (something else of the room stands tonight)"));
  }
+ if(S47Dread30::On()&&!GS47NightOpLightsDev)S47Dread30::Record(LightsDone,FName(TEXT("LightsFail")),0);
  S47Rumble::Pulse(M,.35f,.4f,S47Rumble::Thump);
  Noticed(TEXT("dread_lights"),S47NightOperator::LightsNote(F->Clock()),TEXT("Everything off but the one over me. Ten seconds."));
 }
@@ -753,9 +771,14 @@ void FS47NightOperator::ReliefPlayed()
  if(!Live())return;
  FS47FreeformSession* F=M->Freeform.Get();
  const int32 N=FS47FreeformSession::NightOf(F->Clock());
- // DREAD30: Want(FalseRelief)
- if(DevWant!=10&&!S47NightOperator::FalseMay(S47NightOperator::FalseOn(),F->Seed(),N,FalseDone))return;
- if(DevWant!=10)FalseDone|=S47NightOperator::FalseBit(N);
+ // DREAD-WIRE-20261202: its own gates AND the night's ledger; the ledger's variant is the week's (0 week 3, 1 week 4)
+ int32 DreadV=-1;
+ if(DevWant!=10&&!S47Dread30::Allow(S47NightOperator::FalseMay(S47NightOperator::FalseOn(),F->Seed(),N,FalseDone),S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("FalseRelief")),DreadV);}))return;
+ if(DevWant!=10)
+ {
+  FalseDone|=S47NightOperator::FalseBit(N);
+  if(S47Dread30::On())S47Dread30::Did(FName(TEXT("FalseRelief")),S47NightOperator::FalseBit(N)-1);
+ }
  DevWant=0;
  FalseLeft=S47NightOperator::FalseRepeats;FalseT=-S47NightOperator::FalseDelay;bFalseIn=InBuilding();
  double Len=0;

@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Taken.h"
+#include "S47Dread30.h"
 #include "S47Thoughts.h"
 #include "S47Web.h"
 #include "S47Walker.h"
@@ -287,7 +288,7 @@ bool FS47TakenGlimpse::Tank(const FString& DevelopedId,FString& OutLine)
  }
  if(bChair)
  {
-  // DREAD30: Did(EmptyChair)
+  // DREAD-WIRE-20261202: the ledger had the chair on the night it was taken (StepChair); the frame is its payoff
   TArray<FColor> Px;ChairPicture(ChairSeed,PrintW,PrintH,Px);
   const FDateTime Date=M->Freeform->DateOfDay(1)+FTimespan::FromDays(FMath::Clamp(FMath::FloorToDouble(ChairClock/86400.),0.,36500.));
   US47FieldCamera::DataBack(Px,PrintW,PrintH,US47FieldCamera::DataBackText(Date));
@@ -440,7 +441,10 @@ void FS47TakenGlimpse::StepChair(double Dt)
  ChairSat=bAt?ChairSat+Dt:0.;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
  if(!ChairDue(true,Night,ChairSat,Chairs,ChairNight))return;
- // DREAD30: Want(EmptyChair)
+ // DREAD-WIRE-20261202 (s47.dread.Ledger): its own gates AND the night's ledger; the shutter is the night's beat (variant: which of two)
+ int32 DreadV=-1;
+ if(!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("EmptyChair")),DreadV);}))return;
+ if(S47Dread30::On())S47Dread30::Did(FName(TEXT("EmptyChair")),FMath::Clamp(Chairs,0,1));
  ChairClock=F->Clock();ChairNight=Night;++Chairs;ChairSat=0;
  ChairSeed=int32(S47TakenGlimpseLocal::Mix(uint32(F->Seed())*0x9E3779B1U^uint32(FMath::FloorToDouble(ChairClock)))&0x7fffffff);
  // a shutter, once, out in the dark past the north glass; nothing else
