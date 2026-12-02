@@ -5,6 +5,7 @@
 #include "S47Crosstalk.h"
 #include "S47EventPlaces.h"
 #include "S47GearEdge.h"
+#include "S47FieldQuestions.h"
 #include "S47Openings.h"
 #include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
@@ -1064,44 +1065,62 @@ void FS47Places::StepSlips(double Dt)
 void FS47Places::StepNeedle(double Dt)
 {
  auto& F=*M->Freeform;
- if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen())return;
- NeedleIn-=Dt;if(NeedleIn>0)return;NeedleIn=5;
+ // FELT-0212 (s47.field.Needle): held up, the magnetometer is an instrument (its dial, ticks and the fix: S47NeedleInstrument)
+ const bool bDial=S47FieldQuestions::NeedleOn();
+ if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen()){if(bDial)S47NeedleInstrument::Rest(M);return;}
  // What a needle on foot can tell: something off the ordinary, and which way. It says nothing of what.
- const FVector Foot=M->Player->Pos;const FVector Road=S47Legs::ORIGINS(TEXT("road"));
- double Best=90;FVector Toward=FVector::ZeroVector;FString What;
- for(const FBuilt& B:Built)
+ const FVector Road=S47Legs::ORIGINS(TEXT("road"));
+ const auto Find=[this,&F,&Road](S47NeedleInstrument::FTarget& T,bool bCircleOwn)
  {
-  if(bHasFound(B.Id)||AtSaro(B.Id))continue;
-  const FVector At(Road.X+B.X,Foot.Y,Road.Z+B.Z);const double D=FVector2D(At.X-Foot.X,At.Z-Foot.Z).Size();
-  if(D<Best){Best=D;Toward=At;What=B.Id;}
- }
- if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
- if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
- // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): inside a live circle not yet done the needle pulls toward what it points at, on its own ramp
- if(S47CircleFeedback::On())
- {
-  double Px=0,Pz=0,Facing=0;FString Area;bool bWheel=false;
-  const double Now=F.Clock();
-  if(S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))for(const FBearing& B:Fixes)
+  const FVector Foot=M->Player->Pos;
+  double Best=90;FVector Toward=FVector::ZeroVector;FString What;
+  for(const FBuilt& B:Built)
   {
-   if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B)||Checked(B))continue;
-   double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
-   if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
-   Best=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.ToX,B.ToZ));Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");
-   break;
+   if(bHasFound(B.Id)||AtSaro(B.Id))continue;
+   const FVector At(Road.X+B.X,Foot.Y,Road.Z+B.Z);const double D=FVector2D(At.X-Foot.X,At.Z-Foot.Z).Size();
+   if(D<Best){Best=D;Toward=At;What=B.Id;}
   }
- }
+  if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
+  if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
+  // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): inside a live circle not yet done the needle pulls toward what it points at, on its own ramp
+  // (FELT-0212: the dial and the fix ask the same of a circle, also with that switch off)
+  if(S47CircleFeedback::On()||bCircleOwn)
+  {
+   double Px=0,Pz=0,Facing=0;FString Area;bool bWheel=false;
+   const double Now=F.Clock();
+   if(S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))for(const FBearing& B:Fixes)
+   {
+    if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B)||Checked(B))continue;
+    double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
+    if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
+    const double In=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.ToX,B.ToZ));
+    T.bCircle=true;T.CircleBest=In;T.ToX=B.ToX;T.ToZ=B.ToZ;T.Target=B.Target;T.Day=B.Day;
+    T.Ref=B.SourceId.IsEmpty()?S47NeedleInstrument::OwnRef(B.Target,B.Day):B.SourceId;
+    if(S47CircleFeedback::On()){Best=In;Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");}
+    break;
+   }
+  }
+  T.bAny=!What.IsEmpty();T.Best=Best;T.Toward=Toward;T.What=What;T.AtX=Toward.X-Road.X;T.AtZ=Toward.Z-Road.Z;
+  T.Wander=FS47StrikeField::NeedleWander();
+ };
+ if(bDial)S47NeedleInstrument::Step(M,Dt,[&Find](S47NeedleInstrument::FTarget& T){Find(T,true);});
+ NeedleIn-=Dt;if(NeedleIn>0)return;NeedleIn=5;
+ const FVector Foot=M->Player->Pos;
+ S47NeedleInstrument::FTarget Got;Find(Got,false);
+ const double Best=Got.Best;const FVector Toward=Got.Toward;const FString What=Got.What;
  // STRIKE-FIELD-20261116: out on Tafoya Flat the needle wanders and won't settle, more in a storm, whatever is near
- if(const double Wander=FS47StrikeField::NeedleWander();Wander>4&&(What.IsEmpty()||Best>20))
+ if(const double Wander=Got.Wander;Wander>4&&(What.IsEmpty()||Best>20))
  {
   if(M->Audio)M->Audio->Beep(500.f+float(FMath::FRand()*600.),.05f,.04f);
   if(M->UI)M->UI->Toast(FString::Printf(TEXT("NEEDLE / %s"),*S47StrikeField::Words()[9]),3);
   UE_LOG(LogTemp,Display,TEXT("S47: magnetometer: Tafoya Flat, wandering %.0f degrees"),Wander);
   return;
  }
- if(What.IsEmpty())return;
+ if(What.IsEmpty()){if(bDial)S47NeedleInstrument::Rose(0);return;}
  const int32 Strength=Best<20?3:Best<50?2:1;
- if(M->Audio)M->Audio->Beep(600.f+Strength*220.f,.07f,.05f);
+ // FELT-0212: with the dial up its ticks are the sound and the words come only as the pull grows
+ if(bDial&&!S47NeedleInstrument::Rose(Strength))return;
+ if(M->Audio&&!bDial)M->Audio->Beep(600.f+Strength*220.f,.07f,.05f);
  if(M->UI)M->UI->Toast(FString::Printf(TEXT("NEEDLE / %s, %s."),Strength==3?TEXT("hard over"):Strength==2?TEXT("steady pull"):TEXT("a small lean"),*FS47FreeformObservation::Direction(Foot,Toward)),3);
  UE_LOG(LogTemp,Display,TEXT("S47: magnetometer: %s at %.0f m"),*What,Best);
 }

@@ -4,6 +4,8 @@
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
 #include "S47FieldPay.h"
+#include "S47FieldQuestions.h"
+#include "S47Audio.h"
 #include "S47FieldSources.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
@@ -141,6 +143,29 @@ FString DiscardPrompt(){return TEXT("Shelving full / take the oldest cast down a
 FString DiscardToast(int32 N,EShape Shape){return FString::Printf(TEXT("CAST %d / %s lifted down off the shelf and thrown out, to make room. Its notes stay in the file."),N,*Label(Shape));}
 FString LostToast(int32 N){return FString::Printf(TEXT("CAST %d was never lifted. Two days out there and it is broken up or gone."),N);}
 FString RainComing(){return TEXT(" (rain coming; it won't set)");}
+FString DepthLine(EShape Shape)
+{
+ switch(Shape)
+ {
+ case EShape::Small:return TEXT(" Turned over, the print stands up off the plaster about a finger deep, sharp at every edge.");
+ case EShape::Low:return TEXT(" Turned over, the print stands up two fingers deep, the front pressed in harder than the heel.");
+ case EShape::Tall:return TEXT(" Turned over, the print stands up a full hand deep. Whatever stood here was heavy.");
+ case EShape::Pad:return TEXT(" Turned over, a round pad stands up about a finger deep, its rim sharp all the way round.");
+ case EShape::Hoof:return TEXT(" Turned over, the split hoof stands up two fingers deep, as a grown cow's would.");
+ case EShape::Claw:return TEXT(" Turned over, the toes stand up two fingers deep and the claw marks deeper still.");
+ default:return FString();
+ }
+}
+FString SetToast(int32 N){return FString::Printf(TEXT("CAST %d / The plaster has gone white and hard. It can be lifted."),N);}
+uint32 SettingHex(double K)
+{
+ // wet plaster is a dull grey and dries out white from the edges in; set, it is chalk white
+ K=FMath::IsFinite(K)?FMath::Clamp(K,0.,1.):0.;
+ const auto Mix=[K](int32 A,int32 B){return uint32(FMath::RoundToInt(A+(B-A)*FMath::Pow(K,1.4)));};
+ if(K>=1)return 0xf4f1ea;
+ return (Mix(0x9c,0xe8)<<16)|(Mix(0x98,0xe4)<<8)|Mix(0x8f,0xda);
+}
+double DepthOf(EShape Shape){return Shape==EShape::Tall?.09:Shape==EShape::Small||Shape==EShape::Pad?.035:.055;}
 double SpoiltGoneAt(double PouredAt,double Until){return Until>=0?FMath::Min(Until,PouredAt+12*3600.):PouredAt+12*3600.;}
 bool Controls(EShape Shape){return Shape==EShape::Hoof&&S47CowTracks::Enabled();}
 bool FilesUnknown(EShape Shape){return Shape==EShape::Claw&&S47CowTracks::Enabled();}
@@ -151,11 +176,11 @@ TArray<FString> Words()
 {
  TArray<FString> Out={SetPrompt(),SpoiltPrompt(),ShelfPrompt(12),ShelfLook(1),ShelfLook(5),NoPlasterToast(),ConcreteToast(),WashedToast(),GoneToast(),HadToast(),FullToast(),
   NotYetToast(1),NotYetToast(12),SpoiltRainToast(),SpoiltGoneToast(),ShelfFullToast(),NoneToShelveToast(),SettingPrompt(.5),SettingPrompt(14),DiscardPrompt(),LostToast(4),GroundPrompt(EShape::Low)+RainComing(),
-  ControlNote(),ControlRow(),ClawFiledToast(),LiftedToast(3,EShape::Hoof)+ControlNote(),LiftedToast(3,EShape::Claw)+ClawFiledToast()};
+  ControlNote(),ControlRow(),ClawFiledToast(),LiftedToast(3,EShape::Hoof)+ControlNote(),LiftedToast(3,EShape::Claw)+ClawFiledToast(),SetToast(3)};
  for(int32 S=0;S<int32(EShape::Count);++S)
  {
   const EShape Sh=EShape(S);
-  Out.Add(GroundPrompt(Sh));Out.Add(PouredToast(Sh));Out.Add(LiftedToast(3,Sh));
+  Out.Add(GroundPrompt(Sh));Out.Add(PouredToast(Sh));Out.Add(LiftedToast(3,Sh));Out.Add(LiftedToast(3,Sh)+DepthLine(Sh)); // FELT-0212: the depth
   for(int32 V=0;V<2;++V)Out.Add(CastLine(5,Sh,TEXT("SARO, by the pickup"),23*3600.+10*60.,23*3600.+31*60.,V));
   for(const int32 Paid:{6,2,0,-1,-2}){Out.Add(ShelfLine(5,Sh,TEXT("the dry wash"),Paid));Out.Add(ShelvedToast(5,Sh,Paid));}
   Out.Add(DiscardToast(5,Sh));
@@ -613,6 +638,8 @@ namespace S47PlasterCastLocal
   TMap<int32,TWeakObjectPtr<UStaticMeshComponent>> Plaster; // a cast's white in the print or on the shelf
   bool bHere=false;S47Cast::FGround Here;int32 HereCast=0;
   double StepLast=-1e9;
+  // FELT-0212 (s47.field.CastFeel): the casts said set here, and a lifted one lying by its print until (real seconds) with where it lies
+  TSet<int32> SetSaid;TMap<int32,double> LiftShow;
   // -S47PlasterCastTest
   int32 Test=-2;double TestT=0,TestSince=0;int32 TestN=0,TestN2=0;bool bTestOk=true;FString TestRef;
  };
@@ -704,12 +731,29 @@ namespace S47PlasterCastLocal
     if(!F||!P||!F->SourcesLive())return;
     FString Words;
     if(bShelf){F->Casts.BringIn();if(F->Casts.NextToShelve()&&F->Casts.FreeSlot()<0)F->DiscardCast(Words);else F->ShelveCast(Words);}
-    else if(P->HereCast>0)F->LiftCast(P->HereCast,Words);
+    else if(P->HereCast>0)
+    {
+     const int32 N=P->HereCast;
+     // FELT-0212 (s47.field.CastFeel): the lift breaks the ground with a thud, the newspaper rustles; turned over it shows how deep it went
+     if(F->LiftCast(N,Words)&&S47FieldQuestions::CastFeel())if(const FS47PlasterCasts::FCast* C=F->Casts.Find(N))
+     {
+      Words+=S47Cast::DepthLine(C->Shape);
+      P->LiftShow.Add(N,FPlatformTime::Seconds()+14.);
+      if(Mm->Audio){FS47Sound T;T.Gain=.5f;T.Rate=.75f;T.At=C->At;Mm->Audio->Sfx(TEXT("thudSoft"),T);FS47Sound R;R.Gain=.3f;R.When=.35f;R.At=C->At;Mm->Audio->Sfx(TEXT("paper0"),R);}
+      // RUMBLE: cast-lift .45 .2
+     }
+    }
     else if(P->bHere)
     {
      FVector2D Road(0,0);
      if(F->EventPlaces)F->EventPlaces->PlayerRoad(Road);
-     F->PourCast(P->Here,Mm->Web?Mm->Web->Area():FString(),Road.X,Road.Y,Words);
+     const S47Cast::FGround Here=P->Here;
+     // FELT-0212 (s47.field.CastFeel): the pour is heard, and a tap of the can
+     if(F->PourCast(Here,Mm->Web?Mm->Web->Area():FString(),Road.X,Road.Y,Words)>0&&S47FieldQuestions::CastFeel()&&Mm->Audio)
+     {
+      Mm->Audio->PourThree(TOptional<FVector>(Here.At));
+      FS47Sound Can;Can.Gain=.25f;Can.When=1.7f;Can.At=Here.At;Mm->Audio->Sfx(TEXT("metalTap"),Can);
+     }
     }
     if(Mm->UI&&!Words.IsEmpty())Mm->UI->Toast(Words,5.f);
     if(!Words.IsEmpty())Mm->RequestAutosave();
@@ -809,6 +853,7 @@ void S47PlasterCast::Update(US47Main* M)
  // the plaster: white in the print while it sets (paler as it does), a puddle when spoilt (until the print would have gone), on the
  // shelf once it is put there
  TSet<int32> Shown;
+ const bool bFeel=S47FieldQuestions::CastFeel();
  for(const FS47PlasterCasts::FCast& C:F->Casts.All())
  {
   bool bShow=false;FVector At=C.At;double Thick=.03,Yaw=FMath::Fmod(C.N*67.,360.);uint32 Hex=0xeeeae2;
@@ -816,6 +861,22 @@ void S47PlasterCast::Update(US47Main* M)
   {
    bShow=true;const double K=FMath::Clamp((Clock-C.PouredAt)/S47Cast::CureSeconds,0.,1.);
    Hex=K>=1?0xf2efe8:K>.5?0xe2ded5:0xcfcac0;Thick=.02;
+   if(bFeel)
+   {
+    // FELT-0212: the surface dries from wet grey to white over the twenty minutes and stands up a little as it does; set, it is said
+    Hex=S47Cast::SettingHex(K);Thick=.012+.01*K;
+    if(K>=1&&!St.SetSaid.Contains(C.N)&&FVector2D::Distance(FVector2D(C.At.X,C.At.Z),FVector2D(Me.X,Me.Z))<30.)
+    {
+     St.SetSaid.Add(C.N);
+     if(M->UI)M->UI->Toast(S47Cast::SetToast(C.N),4.f);
+     if(M->Audio){FS47Sound T;T.Gain=.3f;T.Rate=1.25f;T.At=C.At;M->Audio->Sfx(TEXT("click"),T);}
+    }
+   }
+  }
+  else if(bFeel&&C.Stage==S47Cast::EStage::Carried&&C.Area==Area&&St.LiftShow.FindRef(C.N)>FPlatformTime::Seconds())
+  {
+   // FELT-0212: lifted, it lies turned over beside the print a while, standing as high as the print was deep
+   bShow=true;At=C.At+FVector(.38,0,.12);Thick=S47Cast::DepthOf(C.Shape)+.02;Hex=0xf4f1ea;Yaw+=180;
   }
   else if(C.Stage==S47Cast::EStage::Spoilt&&C.Area==Area&&Clock<S47Cast::SpoiltGoneAt(C.PouredAt,C.Until)){bShow=true;Hex=0xb9b4aa;Thick=.008;}
   else if(C.Stage==S47Cast::EStage::Shelved&&bSaro){bShow=true;At=OnShelf(M,C.Slot);Thick=.045;Yaw=90;}
