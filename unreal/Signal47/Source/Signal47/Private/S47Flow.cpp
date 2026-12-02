@@ -1049,7 +1049,8 @@ void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& A
 				C->RegisterComponent();
 				MenuBeaconBalls.Add(C);
 			}
-			for (int32 I = 0; I < FMath::Min(8, Count); ++I)
+			// (review: without the mesh or material no balls are made, so the lights wait too; else they would be added every frame)
+			for (int32 I = 0; Ball && Base && I < FMath::Min(8, Count); ++I)
 			{
 				UPointLightComponent* L = NewObject<UPointLightComponent>(W, *FString::Printf(TEXT("S47MenuBeaconLight%d"), I));
 				L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
