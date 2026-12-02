@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47NightLights.h"
 #include "S47SaroHero.h"
 #include "S47DevEvents.h"
 #include "S47OutsideLight.h"
@@ -747,6 +748,7 @@ void AS47Web::UpdateNativeFog()
 void AS47Web::SyncFloodLights()
 {
 	const FVector Camera = S47Three::ToThree(Eye);
+	const float PoolNightK = S47NightLights::PoolNight(SkyDawn, S47NightLights::PoolsOn()); // LIGHT-ROOMS-20261203 (0: as before)
 	TArray<FVector> Occupied;
 	for (FPoolLight& P : PoolLights)
 	{
@@ -797,7 +799,8 @@ void AS47Web::SyncFloodLights()
 		// (ARRAY-LAMPS: a head over the apron throws a few metres, not 24 m onto S-03's back: at most a highway head's 480 cd and some)
 		const float Candela = bHead ? FMath::Min(ArrayCandelas[P.Slot], 600.f) : ArrayCandelas[P.Slot];
 		L->SetIntensity(DayMask * (bArray ? Candela * (V.A / ArrayWidths[P.Slot]) * (F.Scale / 0.07f) * ColorGain : V.A * F.Scale * Gain * ColorGain));
-		const float Limit = F.Key == TEXT("cab") ? 2.f : F.Key == TEXT("hut") ? 5.f : bInside ? 7.f : F.Key == TEXT("diner") ? 8.f : 70.f;
+		// LIGHT-ROOMS-20261203 (s47.look.NightPools): indoors at night the pools reach 70 % as far (7 m to 4.9 m): dark corners
+		const float Limit = F.Key == TEXT("cab") ? 2.f : F.Key == TEXT("hut") ? 5.f : bInside ? 7.f * (F.Key == TEXT("lab") ? 1.f : S47NightLights::PoolReach(PoolNightK)) : F.Key == TEXT("diner") ? 8.f : 70.f;
 		L->SetAttenuationRadius((bArray ? ArrayRadii[P.Slot] : FMath::Min(Limit, P.Reach * 1.6f + 8.f)) * 100.f);
 		// A light that reaches the eye retains its occlusion, including walls behind the camera.
 		const float Reach = L->AttenuationRadius * 0.01f;
@@ -813,6 +816,7 @@ void AS47Web::UpdateNativeLighting()
 	// perspective must still follow a drive into/out of Caliche during that interval.
 	UpdateNativeFog();
 	SyncFloodLights();
+	UpdateNightLights(); // LIGHT-ROOMS-20261203 (S47NightLights.h): the line under shut doors, the yard lamps dying toward the player
 	UpdateFixtureLighting();
 	UpdateScreenLighting();
 	UpdateArrayLighting();
@@ -833,8 +837,17 @@ void AS47Web::UpdateNativeLighting()
 	// return to the existing daylight response along the world's dawn curve.
 	const float Indirect = FMath::Lerp(0.52f, 1.f, FMath::Clamp(SkyDawn, 0.f, 1.f)) * Look.IndirectGain;
 	auto Bounce = [Indirect](ULightComponent* Light) { if (Light) Light->SetIndirectLightingIntensity(Indirect); };
-	for (FPoolLight& P : PoolLights) Bounce(P.Light.Get());
-	for (FFixtureLight& P : FixtureLights) Bounce(P.Light.Get());
+	// LIGHT-ROOMS-20261203 (s47.look.NightPools): at night the room lights bounce about half as much (0.52 to 0.25), so a room is lit in
+	// pools under its fittings and not from corner to corner; desk lamps and screens bounce as before (the desk and its papers stay read)
+	const float PoolIndirect = Indirect * S47NightLights::PoolBounce(S47NightLights::PoolNight(SkyDawn, S47NightLights::PoolsOn()));
+	for (FPoolLight& P : PoolLights)
+	{
+		const FString& Key = FloodSets.IsValidIndex(P.Set) ? FloodSets[P.Set].Key : FString();
+		// (not the lab's: s47.eastwing.LabMood owns the lab's look)
+		const bool bInside = Key == TEXT("annex") || Key == TEXT("hut") || Key == TEXT("cab") || Key == TEXT("motel");
+		if (ULightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(bInside ? PoolIndirect : Indirect);
+	}
+	for (FFixtureLight& P : FixtureLights) if (ULightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(P.bCeiling ? PoolIndirect : Indirect);
 	for (FScreenLight& P : ScreenLights) Bounce(P.Light.Get());
 	for (FArrayLight& P : ArrayLights) Bounce(P.Light.Get());
 	for (FExteriorLight& P : ExteriorLights) if (USpotLightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(Indirect * FS47SaroHero::Bounce(L)); // (SARO-HERO: SARO's lamps bounce more)

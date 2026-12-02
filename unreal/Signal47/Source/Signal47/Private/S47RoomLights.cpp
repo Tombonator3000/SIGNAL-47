@@ -12,6 +12,7 @@
 #include "S47UI.h"
 #include "S47Audio.h"
 #include "S47Three.h"
+#include "S47NightLights.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -273,7 +274,8 @@ void FS47RoomLights::UpdateAudio(double Dt)
   AudioRetry=1;
  }
  const double Now=A->Ctx->CurrentTime();
- if(bAudioBed)A->SoundMixFrame(TEXT("equipment:room_fluorescent"),0,0,.35*Power[Room],Now);
+ // LIGHT-ROOMS-20261203 (s47.look.TiredTubes): the ballast buzzes harder while the room's tired tube stutters or strikes (0 with it off)
+ if(bAudioBed)A->SoundMixFrame(TEXT("equipment:room_fluorescent"),0,0,.35*Power[Room]*(1.+.8*S47NightLights::RoomBuzz(Switches[Room].Room,Now)),Now);
  if(Start[Room]&&bAudioBed)
  {
   TArray<FString> Errors;
@@ -331,5 +333,6 @@ bool FS47RoomLights::SelfTest(TArray<FString>& Lines)
  }
  L.Stop();Check(L.RoomEnabled(TEXT("control")),TEXT("Stopped room session releases its lighting mask"));
  L.Begin();Check(L.RoomEnabled(TEXT("control")),TEXT("New case resets the previous case's room switches"));
+ OK&=S47NightLights::SelfTest(Lines); // LIGHT-ROOMS-20261203 (pure: the pools, the tired tubes, the door line, the shadow lead, the lamps)
  return OK;
 }

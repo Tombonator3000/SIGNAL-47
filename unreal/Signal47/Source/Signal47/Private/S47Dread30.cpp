@@ -3,6 +3,7 @@
 #include "S47Aftermath.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47NightLights.h"
 #include "S47WeekCase.h"
 #include "S47WeekCaseChurch.h"
 #include "S47WeekCaseField.h"
@@ -36,6 +37,7 @@ namespace S47Dread30Local
 		{ TEXT("FalseRelief"), 15, 2, 1, W3 | W4, false },         // 10: once in week 3, once in week 4
 		{ TEXT("AheadNote"), 8, 3, 1, W4, false },                 // 11: once a week from week 2 (after a taking); written for week 4
 		{ TEXT("NearGap"), 15, 2, 1, 0, false },                   // 12 DREAD-QUIET: a hunt got away from leaves minutes missing (S47Aftermath); twice a game at most
+		{ TEXT("LampsDie"), 12, 2, 1, 0, false },                  // 13 LIGHT-ROOMS-20261203: the yard's lamps die toward the player (S47NightLights; its switch is s47.lamps.ApproachDie); twice a game at most
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -385,6 +387,8 @@ void S47Dread30::FLedger::Load(const S47J::FObj& O)
 bool S47Dread30::On() { return S47Dread30Local::CvLedger.GetValueOnGameThread() != 0; }
 bool S47Dread30::BeatOn(FName Beat)
 {
+	// LIGHT-ROOMS-20261203: the lamps' beat has its switch with the lamps (s47.lamps.ApproachDie, S47NightLights)
+	if (Beat == FName(TEXT("LampsDie"))) return S47NightLights::LampsDieOn();
 	const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*(FString(TEXT("s47.dread.")) + Beat.ToString()));
 	return V && V->GetInt() > 0;
 }

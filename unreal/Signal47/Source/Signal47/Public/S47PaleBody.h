@@ -38,4 +38,12 @@ struct FS47PaleBody
  void ApplyCrab(bool bShow, const FVector& Feet, double BodyYaw, double HeadYaw, double Clock, double Fold, bool bRun);
  bool Owns(const class UPrimitiveComponent* C) const;
  bool Rendered() const;
+ // LIGHT-ROOMS-20261203 (s47.alien.ShadowFirst, S47NightLights.h): coming toward the player out of view, the skinned body's shadow is cast
+ // by a shadow-only twin on its own pose (a follower of its bones) a step ahead of it, and the body casts none meanwhile; in view, going
+ // away or standing still, the body casts its own as before. Called at the end of Apply and ApplyCrab.
+ TWeakObjectPtr<class USkeletalMeshComponent> LeadSkin;
+ FVector LeadPrevFeet = FVector::ZeroVector, LeadVel = FVector::ZeroVector;
+ double LeadPrevAt = -1, LeadNow = 0;
+ bool bLeadTried = false, bLeadShadowOff = false;
+ void UpdateLead(bool bShow, const FVector& Feet);
 };
