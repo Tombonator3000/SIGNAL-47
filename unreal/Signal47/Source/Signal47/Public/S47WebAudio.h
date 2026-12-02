@@ -250,11 +250,24 @@ public:
 	// azimuth in degrees of a source seen from a listener (the specification's algorithm)
 	static double Azimuth(const FVector& Source, const FVector& Listener, const FVector& Forward, const FVector& Up);
 	static void EqualPower(double Azimuth, int32 InChannels, double& GainL, double& GainR);
+	// SOUND-SPACE-20261202 (s47.audio.RearShade, not in the specification): after the pan, a one-pole low-pass that closes toward
+	// RearCut as the source goes round behind the listener (the head and the pinnae shade the top of what comes from behind) and
+	// with distance (the air takes the top first). bShade false: the specification's panner, sample for sample. A new panner takes
+	// ShadeByDefault (the game sets it from the cvar each frame, so the panners every module makes get it).
+	bool bShade = false;
+	static constexpr double RearCut = 2500.0, OpenCut = 18000.0;
+	static std::atomic<bool> ShadeByDefault;
+	// the cut-off for a source this far behind (0 at the side or ahead .. 1 straight behind) and this far off (metres), Hz
+	static double ShadeCut(double Behind01, double Distance);
+	// how far behind: 0 ahead or level with the ears, 1 straight behind
+	static double Behind(const FVector& Source, const FVector& Listener, const FVector& Forward);
 protected:
 	virtual void Process(int64 Quantum) override;
 private:
 	FS47AudioBlock In;
 	double LastL = -1.0, LastR = -1.0;
+	double ShadeY[2] = { 0.0, 0.0 }, ShadeA = -1.0; // the low-pass's state per ear, and its last coefficient (glides per quantum)
+	void Shade(double Behind01, double Distance);
 };
 
 // StereoPannerNode

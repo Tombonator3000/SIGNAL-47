@@ -191,7 +191,7 @@ void FPlayer::Build(US47Audio* A,FGraph& G)
  if(R->Cycle.bHas){Piece(A,G.B,3,bSync);Piece(A,G.B,4,bSync);}
  if((bBed&&!BedBuf.IsValid())||(R->Cycle.bHas&&!CycBuf.IsValid()))return; // still being made
  const double T=A->Ctx->CurrentTime();
- G.Out=A->Ctx->CreateGain();G.Out->Gain.SetValue(0.);G.Out->Connect(A->Amb);
+ G.Out=A->Ctx->CreateGain();G.Out->Gain.SetValue(0.);G.Out->Connect(A->SafeAmb.IsValid()?A->SafeAmb:A->Amb); // (SOUND-SPACE-20261202: the safety bed a deep hush takes)
  if(BedBuf.IsValid())
  {
   G.Bed=A->Ctx->CreateBufferSource();G.Bed->Buffer=BedBuf;G.Bed->bLoop=true;G.Bed->Connect(G.Out);

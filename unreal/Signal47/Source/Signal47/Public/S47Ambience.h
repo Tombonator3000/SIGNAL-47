@@ -51,6 +51,11 @@ public:
 	/** N1110 (pace, pure): a new hush while one is held only extends it: the later end, the lower level. Remaining: seconds left of the held
 	 *  hush (0 or less: none held). */
 	static void MergeHush(double Remaining, double HeldLevel, double Secs, double Level, double& OutSecs, double& OutLevel);
+	/** SOUND-SPACE-20261202 (s47.audio.HushIndoors): told of every hush as merged (seconds, level, tau, back tau; 0 and 1: let go), so the
+	 *  indoor safety bed can go with it (US47Audio::SafetyHush). */
+	TFunction<void(double Secs, double Level, double Tau, double BackTau)> OnHush;
+	/** SOUND-SPACE-20261202 (pure): whether the far-off life (owls, dogs, gusts far off) plays in this space: not while driving ("lab", "cab"). */
+	static bool FarLifeIn(const FString& InSpace);
 	/** The yard holds its breath (the first time out, chapter one): at once nothing at all; then the
 	 *  crickets one at a time, the wind coming up under them, and the crickets' bed last, all back by
 	 *  `secs`. Then the night as it was, thinned as the curve has it (`thin`). */

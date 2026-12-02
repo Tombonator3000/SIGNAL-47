@@ -193,6 +193,7 @@ void FS47Ambience::Hush(double Secs, double Level, double Tau, double BackTau)
 		HushUntil = Now + S; HushLevel = L; Secs = S; Level = L;
 	}
 	G.CancelScheduledValues(Now); G.SetTargetAtTime(Level, Now, Tau); G.SetTargetAtTime(1, Now + Secs, BackTau);
+	if (OnHush) OnHush(Secs, Level, Tau, BackTau); // SOUND-SPACE-20261202: the indoor safety bed with it
 }
 
 void FS47Ambience::MergeHush(double Remaining, double HeldLevel, double Secs, double Level, double& OutSecs, double& OutLevel)
@@ -329,10 +330,19 @@ void FS47Ambience::SetSpace(const FString& InSpace)
 	if (Shelter.IsValid()) Shelter->Gain.SetTargetAtTime(ShelterWant(), Now, 0.8);
 }
 
+bool FS47Ambience::FarLifeIn(const FString& InSpace)
+{
+	// driving ("lab" before SOUND-SPACE-20261202, "cab" with s47.audio.CabSpace): the engine covers the far-off things
+	return InSpace != TEXT("lab") && InSpace != TEXT("cab");
+}
+
 void FS47Ambience::Through(const FString& InSpace, double InShut, double& Level, double& Cut)
 {
 	Level = InSpace == TEXT("yard") ? 1 : InSpace == TEXT("room") ? 0.05 : 0.04;
 	Cut = InSpace == TEXT("yard") ? 9000 : InSpace == TEXT("room") ? 420 : 380;
+	// SOUND-SPACE-20261202 (s47.audio.CabSpace): the truck's cab is not a building: the desert comes through the doors and the glass,
+	// dull (about -14 dB, under 1 kHz), where the photo lab's space had it all but gone. (Main names the space "cab" only with the cvar.)
+	if (InSpace == TEXT("cab")) { Level = 0.2; Cut = 1000; }
 	if (InSpace != TEXT("yard")) return;
 	// EASTWING-SOUND-20261120: in a building out in the yard, from the open air (0) to SARO's room behind its walls (1); the level
 	// and the cut-off both fall by ratio, so half shut is heard as half way (-13 dB, 1.9 kHz)
@@ -430,7 +440,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 	}
 	for (const TSharedPtr<FCricket>& C : Crickets) C->Schedule(Rate);
 	// ---------- far off ----------
-	if (Space == TEXT("lab") || bStilled) return;                     // the engine covers it; held still, nothing
+	if (!FarLifeIn(Space) || bStilled) return;                       // the engine covers it; held still, nothing
 	const double Busy = (0.3 + M) * (1 - 0.7 * FMath::Clamp(Thin, 0.0, 1.0)) * (1 - 0.6 * StormWant);
 	if ((T.Life -= Dt) <= 0)
 	{

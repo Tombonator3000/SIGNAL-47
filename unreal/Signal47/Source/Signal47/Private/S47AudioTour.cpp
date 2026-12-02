@@ -17,6 +17,7 @@ void US47Audio::Tour(const FString& Path)
 	A->AddToRoot();
 	A->Unlock(false, true);
 	FS47AudioContext& C = *A->Ctx;
+	FS47PannerNode::ShadeByDefault.store(RearShadeOn()); // SOUND-SPACE-20261202: as the game's panners are
 	A->Listener(FVector(0, 1.62, 0), FVector(0, 0, -1), FVector(0, 1, 0));
 	TArray<float> Wav;
 	struct FPart { FString Name; int32 From = 0; };
@@ -125,6 +126,11 @@ void US47Audio::Tour(const FString& Path)
 		Part(TEXT("indoors, the desert through the wall")); A->SetSpace(TEXT("room")); Run(6.0, true);
 		Part(TEXT("dawn, birds")); Clock = 5.6 * 3600; A->SetSpace(TEXT("yard")); Run(20.0, true);
 		Part(TEXT("silence, back; duck all")); A->Silence(true); Run(1.5, true); A->Silence(false); Run(2.0, true); A->DuckAll(1.5f); Run(4.0, true);
+		// SOUND-SPACE-20261202: space and silence (each with its cvar as set)
+		Part(TEXT("heartbeat 46 Hz, with its body for small speakers")); for (int32 K = 0; K < 4; ++K) { A->Beep(46, 0.12f, 0.3f, 0.f, TEXT("sine")); Run(0.25, false); A->Beep(46, 0.1f, 0.22f, 0.f, TEXT("sine")); Run(0.55, false); }
+		Part(TEXT("a step ahead, then behind (rear shade)")); { FS47Sound O; O.At = FVector(0, 0.2, -3); O.Gain = 0.5f; A->Sfx(TEXT("stepConcrete0"), O); Run(0.8, false); O.At = FVector(0, 0.2, 3); A->Sfx(TEXT("stepConcrete0"), O); Run(1.0, false); }
+		Part(TEXT("the vacuum, then a knock into it")); A->SetSpace(TEXT("room")); Run(1.0, true); A->Vacuum(1.8f, [A] { FS47Sound O; O.At = FVector(2, 1.2, 1.5); O.Gain = 0.9f; A->Sfx(TEXT("thudSoft"), O); }); Run(4.5, true);
+		Part(TEXT("the hum stops dead (hush indoors)")); A->Hum(TEXT("tour"), FVector(1, 2.4, -2), 0.06f); Run(3.0, true); if (A->Night.IsValid()) A->Night->Hush(5, 0.0, 0.07, 3); Run(8.0, true); A->StopHums(); Run(0.5, true);
 		{ FS47Pressure P = A->Pressure(); if (P) { Part(TEXT("pressure bed (bought)")); P.Gain->Gain.SetTargetAtTime(1.0, C.CurrentTime(), 1.0); Run(5.0, false); P.Stop(0.5f); Run(3.0, false); } }
 	}
 	// the signal processor (core/decoder.ts, S47Decoder.h) at the panel's settings: RAW and HARMONIZED
@@ -256,6 +262,8 @@ namespace
 
 void US47Audio::Compare(const FString& Dir)
 {
+	// (SOUND-SPACE-20261202: held against a browser's panner, so without the rear shade, which is not in the specification)
+	const bool bShadeWas = FS47PannerNode::ShadeByDefault.exchange(false);
 	TMap<FString, TFunction<void(FS47AudioContext&)>> Cases;
 	Cases.Add(TEXT("envelope"), [](FS47AudioContext& C)
 	{
@@ -371,5 +379,6 @@ void US47Audio::Compare(const FString& Dir)
 		Bytes.Append(reinterpret_cast<const uint8*>(Out.GetData()), Out.Num() * sizeof(float));
 		FFileHelper::SaveArrayToFile(Bytes, *(Dir / Case.Key + TEXT(".f32")));
 	}
+	FS47PannerNode::ShadeByDefault.store(bShadeWas);
 	UE_LOG(LogS47AudioTour, Display, TEXT("S47: audio compare: %d cases written to %s"), Cases.Num(), *Dir);
 }

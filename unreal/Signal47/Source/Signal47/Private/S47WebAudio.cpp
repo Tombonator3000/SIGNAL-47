@@ -715,6 +715,7 @@ void FS47BiquadFilterNode::Process(int64 Quantum)
 FS47PannerNode::FS47PannerNode(const TSharedRef<FS47AudioContext>& InCtx)
 	: FS47AudioNode(InCtx), PositionX(*this, 0.0, -FLT_MAX, FLT_MAX), PositionY(*this, 0.0, -FLT_MAX, FLT_MAX), PositionZ(*this, 0.0, -FLT_MAX, FLT_MAX)
 {
+	bShade = ShadeByDefault.load(std::memory_order_relaxed); // SOUND-SPACE-20261202
 }
 
 void FS47PannerNode::SetPosition(double X, double Y, double Z)
@@ -781,6 +782,51 @@ void FS47PannerNode::EqualPower(double Az, int32 InChannels, double& GainL, doub
 	GainR = FMath::Sin(X * Pi / 2.0);
 }
 
+std::atomic<bool> FS47PannerNode::ShadeByDefault { false };
+
+double FS47PannerNode::ShadeCut(double Behind01, double Distance)
+{
+	const double B = FMath::IsFinite(Behind01) ? FMath::Clamp(Behind01, 0.0, 1.0) : 0.0;
+	const double D = FMath::IsFinite(Distance) ? FMath::Max(0.0, Distance) : 0.0;
+	// behind: from open to RearCut on a log scale; the air: about an octave lost per 30 m on the way out (60 m: 6.7 kHz, 200 m: 2.6 kHz)
+	const double Rear = 20000.0 * FMath::Pow(RearCut / 20000.0, B);
+	const double Air = 20000.0 / (1.0 + D / 30.0);
+	return FMath::Max(200.0, FMath::Min(Rear, Air));
+}
+
+double FS47PannerNode::Behind(const FVector& Source, const FVector& Listener, const FVector& Forward)
+{
+	const FVector SL = (Source - Listener).GetSafeNormal(), Fw = Forward.GetSafeNormal();
+	if (SL.IsNearlyZero() || Fw.IsNearlyZero()) return 0.0;
+	return FMath::Clamp(-FVector::DotProduct(SL, Fw), 0.0, 1.0);
+}
+
+void FS47PannerNode::Shade(double Behind01, double Distance)
+{
+	// one multiply-add a sample an ear; the coefficient once a quantum, glided across it so a turn of the head does not step
+	const double Fc = ShadeCut(Behind01, Distance);
+	const double A = Fc >= OpenCut ? 1.0 : 1.0 - FMath::Exp(-2.0 * Pi * Fc / Ctx->SampleRate);
+	const double A0 = ShadeA < 0.0 ? A : ShadeA;
+	ShadeA = A;
+	if (A0 >= 1.0 && A >= 1.0)
+	{
+		for (int32 C = 0; C < 2; ++C) { const double Y = Out.D[C][S47Quantum - 1]; ShadeY[C] = FMath::IsFinite(Y) ? Y : 0.0; }
+		return;
+	}
+	for (int32 C = 0; C < 2; ++C)
+	{
+		double Y = ShadeY[C];
+		float* D = Out.D[C];
+		for (int32 J = 0; J < S47Quantum; ++J)
+		{
+			const double K = A0 + (A - A0) * ((J + 1) / double(S47Quantum));
+			Y += K * (D[J] - Y);
+			D[J] = float(Y);
+		}
+		ShadeY[C] = !FMath::IsFinite(Y) || FMath::Abs(Y) < 1e-20 ? 0.0 : Y; // (a NaN that got in must not hold the ear dead for good)
+	}
+}
+
 void FS47PannerNode::Process(int64 Quantum)
 {
 	PullInputs(Quantum, In, 2);
@@ -810,6 +856,7 @@ void FS47PannerNode::Process(int64 Quantum)
 			Out.D[1][J] = float(X * (LastR + (GR - LastR) * F));
 		}
 		LastL = GL; LastR = GR;
+		if (bShade) Shade(Behind(S, L, Fw), FVector::Dist(S, L));
 		return;
 	}
 	for (int32 J = 0; J < S47Quantum; ++J)
@@ -818,6 +865,7 @@ void FS47PannerNode::Process(int64 Quantum)
 		if (Az <= 0.0) { Out.D[0][J] = float((XL + XR * GL) * Gd); Out.D[1][J] = float(XR * GR * Gd); }
 		else { Out.D[0][J] = float(XL * GL * Gd); Out.D[1][J] = float((XR + XL * GR) * Gd); }
 	}
+	if (bShade) Shade(Behind(S, L, Fw), FVector::Dist(S, L));
 }
 
 // ---------- StereoPannerNode ----------
