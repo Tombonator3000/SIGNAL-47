@@ -47,6 +47,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UObject/GarbageCollection.h"
+#include "UObject/UObjectIterator.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47WeekField,Log,All);
 
@@ -133,6 +134,9 @@ bool S47FieldCase::LookFinds(double Dist,bool bOutdoors,bool bLowDark,bool bLamp
  if(bLowDark)return false;
  return Dist<=LookReach;
 }
+const TCHAR* S47FieldCase::ThoughtSeenCab(){return TEXT("The light is on the truck. On me. Drive, or get out and run.");}
+bool S47FieldCase::LookFindsCab(double Dist,bool bRunning){return Dist>=0&&Dist<=(bRunning?LampReach:LookReach);}
+bool S47FieldCase::CabTakes(){return FS47WeekCase::MayTakeInCab(4);}
 double S47FieldCase::WorkNeeded(bool bLamp){return bLamp?12.:20.;}
 TArray<int32> S47FieldCase::DarkOrder(const TArray<FVector2D>& Dishes)
 {
@@ -338,6 +342,12 @@ FVector FS47WeekCaseField::DishGround(int32 I) const
  if(!M||!M->Web||I<0)return FVector::ZeroVector;
  return Ground(M->Web->DishX(I),M->Web->DishZ(I));
 }
+FVector FS47WeekCaseField::CabAt() const
+{
+ if(!M||!M->World||!M->World->bDriving)return FVector::ZeroVector;
+ const FS47DriveController* D=M->World->CabDrive();
+ return D?D->Pos:FVector::ZeroVector;
+}
 FVector FS47WeekCaseField::GoalCabinet() const
 {
  const FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
@@ -374,7 +384,12 @@ FS47WeekCase::FIn FS47WeekCaseField::ReadIn(double Dt,const FS47WeekCase::FPlan&
 
 void FS47WeekCaseField::Step(double Dt)
 {
- if(!S47FieldCase::On())return;
+ if(!S47FieldCase::On())
+ {
+  // Review 2 Dec: switched off mid-case: nothing of it stays in the world (no dark array, no cut of its own, no figure).
+  if(bOnGround||bFigShown||bOmen||bFieldDark||!BeaconWas.IsEmpty()||(bOurFault&&!bRestored)||(Green.IsValid()&&Green->IsVisible()))TurnOff();
+  return;
+ }
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active())return;
  auto* F=M->Freeform.Get();
  Paced+=Dt;
@@ -510,10 +525,13 @@ void FS47WeekCaseField::StepDark(double Dt)
  while(DarkDone<DarkSeq.Num()&&DarkT>=S47FieldCase::DarkStep*double(DarkDone))
  {
   const int32 I=DarkSeq[DarkDone++];
-  if(Arr&&BeaconWas.IsValidIndex(I))Arr->SetBeaconBase(I,FLinearColor::Black);
+  // (review 2 Dec: the dish's own lamp by its id, not by the web's order: the two lists need not be the same length or order)
+  const int32 Bc=Arr&&M->Web?Arr->IndexOf(M->Web->DishId(I)):-1;
+  const bool bLamp=Arr&&Bc>=0&&Bc<Arr->BeaconCount()&&BeaconWas.IsValidIndex(Bc);
+  if(bLamp)Arr->SetBeaconBase(Bc,FLinearColor::Black);
   if(M->Audio&&(DarkDone%2==1||DarkDone>=DarkSeq.Num()-3))
   {
-   FS47Sound Clk;Clk.Gain=.55f;Clk.Rate=.75f+.05f*float(DarkDone%4);Clk.At=Arr&&Arr->BeaconCount()>I?Arr->BeaconAt(I):DishGround(I)+FVector(0,3.,0);
+   FS47Sound Clk;Clk.Gain=.55f;Clk.Rate=.75f+.05f*float(DarkDone%4);Clk.At=bLamp?Arr->BeaconAt(Bc):DishGround(I)+FVector(0,3.,0);
    M->Audio->Sfx(TEXT("rack_switch"),Clk);
   }
   if(Arr&&!bFieldDark&&DarkDone*2>=DarkSeq.Num()){Arr->FieldLights(TOptional<double>(0.));bFieldDark=true;}
@@ -536,6 +554,22 @@ void FS47WeekCaseField::StepDark(double Dt)
  GreenIn=6.;
  UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the array is dark; the station's power goes%s"),bOurFault?TEXT(""):TEXT(" (a fault was already on)"));
 }
+void FS47WeekCaseField::GiveBackPower()
+{
+ if(!IsValid(M))return;
+ if(bOurFault&&!bRestored&&M->Freeform&&M->Freeform->PowerFault())M->Freeform->SetPowerFault(false);
+ if(bFieldDark&&IsValid(M->SaroNight)&&M->SaroNight->Dishes)M->SaroNight->Dishes->FieldLights(TOptional<double>());
+ if(UPointLightComponent* G=Green.Get()){G->SetIntensity(0.f);G->SetVisibility(false);}
+ bFieldDark=false;bCut=false;bOurFault=false;DishIn=-1;GreenIn=-1;
+}
+void FS47WeekCaseField::TurnOff()
+{
+ Clean(TEXT("s47.week.Case4 0"));
+ GiveBackPower();
+ DaleLines.Reset();DaleOwns=EDale::None;
+ if(S.Phase==EPhase::Phase1||S.Phase==EPhase::Phase2||S.Phase==EPhase::Phase3)S.Phase=EPhase::Night; // (on again: the night waiting, as a Continue)
+ UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: s47.week.Case4 0 mid-case: given back (%s)"),*StateText());
+}
 void FS47WeekCaseField::GiveBeacons()
 {
  FS47DishArray* Arr=M&&IsValid(M->SaroNight)&&M->SaroNight->Dishes?M->SaroNight->Dishes.Get():nullptr;
@@ -552,7 +586,7 @@ void FS47WeekCaseField::StepPower(double Dt)
  const bool bLit=F->HasPowerForReactiveLight();
  if(bFieldDark&&bLit&&IsValid(M->SaroNight)&&M->SaroNight->Dishes){M->SaroNight->Dishes->FieldLights(TOptional<double>());bFieldDark=false;}
  if(DishIn>=0&&(DishIn-=Dt)<=0){DishIn=-1;PointDishHigh();if(M->UI&&!bDishSaid){bDishSaid=true;M->UI->Thought(S47FieldCase::ThoughtDish(),5.5f);}}
- const bool bWant=bCut&&!bRestored&&F->PowerFault()&&(HoldsGround()||(S.Phase==EPhase::Out&&!S.bSettled));
+ const bool bWant=bCut&&bOurFault&&!bRestored&&F->PowerFault()&&(HoldsGround()||(S.Phase==EPhase::Out&&!S.bSettled));
  UPointLightComponent* L=Green.Get();
  if(!bWant)
  {
@@ -589,7 +623,7 @@ void FS47WeekCaseField::RestorePower(const TCHAR* Why)
  auto* F=M->Freeform.Get();
  if(bRestored)return;
  bRestored=true;
- if(F->PowerFault())F->SetPowerFault(false);
+ if(bOurFault&&F->PowerFault())F->SetPowerFault(false); // (review 2 Dec: never a fault the case did not cause)
  // The relays back across the field, from the station outward this time.
  if(M->Audio&&M->Web)
   for(int32 K=0;K<6;++K)
@@ -743,16 +777,33 @@ void FS47WeekCaseField::StepLooks(double Dt)
   FigLook=Goal;
  }
  if(bHere&&bOut&&bLowDark&&!bSearchSaid&&M->UI){bSearchSaid=true;M->UI->Thought(S47WeekField::LowStill,3.f);}
+ // Review 2 Dec: the truck at SARO is no free hiding place. Where the player sits in it, the looks measure from the truck.
+ const FVector Cab=CabAt();const bool bInCab=bHere&&!Cab.IsNearlyZero();
+ const FVector2D Me=bInCab?FVector2D(Cab.X,Cab.Z):FVector2D(M->Player->Pos.X,M->Player->Pos.Z);
+ const auto StopShake=[this]{if(bCabShook&&M->World)M->World->CabShake=0;bCabShook=false;};
  if(SeenFor>=0)
  {
   SeenFor+=Dt;
-  const double Away=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(FigAt.X,FigAt.Z));
-  if(!bHere||!bOut||Away>S47FieldCase::EscapeM){SeenFor=-1;UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, and inside or away in time"));}
+  const double Away=FVector2D::Distance(Me,FVector2D(FigAt.X,FigAt.Z));
+  if(bInCab)
+  {
+   // Found in the cab: it comes to the truck, its light floods the cab, and the truck rocks (as the shed's cab rule has it).
+   const FVector2D To(Cab.X-FigAt.X,Cab.Z-FigAt.Z);
+   if(Dt>0&&To.Size()>4.){const FVector2D Stp=To.GetSafeNormal()*FMath::Min(To.Size()-4.,2.4*Dt);FigAt=Ground(FigAt.X+Stp.X,FigAt.Z+Stp.Y);}
+   FigYaw=FMath::Atan2(To.Y,To.X);FigLook=Cab;
+   if(M->World&&To.Size()<12.){M->World->CabShake=FMath::Max(M->World->CabShake,.8);bCabShook=true;}
+  }
+  if(!bHere||(!bOut&&!bInCab)||Away>S47FieldCase::EscapeM){SeenFor=-1;StopShake();UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, and inside or away in time"));}
   else if(SeenFor>=S47FieldCase::SeenGrace&&!bTakeTried)
   {
    bTakeTried=true;
-   if(F->Taken&&F->Taken->TakeNow(ES47Taker::Tall,TEXT("the antenna field"))){UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen on the field and taken"));}
-   else{bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtGaveUp(),4.f);UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, the taking refused: it goes back"));}
+   // In the cab: from week two on the cab may take (FS47WeekCase::MayTakeInCab): pulled out where the truck stands, then taken.
+   bool bTook=false;
+   if(bInCab&&S47FieldCase::CabTakes()&&M->World&&M->World->CanGetOut(true)&&M->World->GetOutHere(true))
+    UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: pulled out of the cab"));
+   StopShake();
+   if(!(M->World&&M->World->bDriving)&&F->Taken&&F->Taken->TakeNow(ES47Taker::Tall,TEXT("the antenna field"))){bTook=true;UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen %s and taken"),bInCab?TEXT("in the cab"):TEXT("on the field"));}
+   if(!bTook){bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtGaveUp(),4.f);UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, the taking refused: it goes back"));}
   }
   return;
  }
@@ -765,10 +816,11 @@ void FS47WeekCaseField::StepLooks(double Dt)
   const FVector At=LookAt(Looked);
   S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At+FVector(0,1.,0),.85f,.9f,Var,0.f);
   if(M->Omen){FS47OmenSource Src;Src.Id=S47WeekField::OmenId;Src.At=At;Src.Reach=50;Src.Severity=1.;M->Omen->Post(Src,1.);}
-  const double Dist=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(At.X,At.Z));
-  const bool bFound=S47FieldCase::LookFinds(bHere?Dist:-1.,bOut,bLowDark,bLampOn);
+  const double Dist=FVector2D::Distance(Me,FVector2D(At.X,At.Z));
+  const FS47DriveController* Dr=bInCab&&M->World?M->World->CabDrive():nullptr;
+  const bool bFound=bInCab?S47FieldCase::LookFindsCab(Dist,Dr&&Dr->bEngine):S47FieldCase::LookFinds(bHere?Dist:-1.,bOut,bLowDark,bLampOn);
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: look %d at %s: the player %.0f m off%s, %s"),NextLook,S47FieldCase::LookDishes()[Looked],Dist,bOut?TEXT(" in the open"):TEXT(""),bFound?TEXT("found"):TEXT("not found"));
-  if(bFound){SeenFor=0;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtSeen(),4.5f);if(M->Audio){FS47Sound B;B.Gain=.4f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.2f;M->Audio->Sfx(TEXT("alienRadio"),B);}return;}
+  if(bFound){SeenFor=0;if(M->UI)M->UI->Thought(bInCab?S47FieldCase::ThoughtSeenCab():S47FieldCase::ThoughtSeen(),4.5f);if(M->Audio){FS47Sound B;B.Gain=.4f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.2f;M->Audio->Sfx(TEXT("alienRadio"),B);}return;}
   if(bHere&&bOut&&Dist<S47FieldCase::LookReach*1.5&&M->UI)M->UI->Thought(S47FieldCase::ThoughtPassed(),4.f);
  }
  if(NextLook>=Order.Num()&&S.Age>=S47FieldCase::GiveUpTime())
@@ -797,6 +849,8 @@ void FS47WeekCaseField::Clean(const TCHAR* Why)
  }
  if(bScriptsHeld){bScriptsHeld=false;FS47ScriptPlayer::Hold(TEXT("week_case_field"),false);}
  if(bRhythmBegan&&bWorld&&M->Rhythm)M->Rhythm->Ended(TEXT("week_case"),true);
+ if(bCabShook&&bWorld&&M->World)M->World->CabShake=0;
+ bCabShook=false;
  bRhythmBegan=false;bOnGround=false;SeenFor=-1;
  if(bWorld&&FCString::Strcmp(Why,TEXT("stop"))!=0)UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: cleaned up (%s)"),Why);
 }
@@ -985,7 +1039,7 @@ TArray<FString> FS47WeekCaseField::AllWords()
  }
  for(const TCHAR* T:{S47WeekField::NightRecord,S47WeekField::NightToast,S47WeekField::SeenRecord,S47WeekField::SeenToast,S47WeekField::PowerRecord,S47WeekField::PowerToast,S47WeekField::LowStill})All.Add(T);
  for(const TCHAR* T:{S47FieldCase::ThoughtLampsGo(),S47FieldCase::ThoughtStation(),S47FieldCase::ThoughtGreen(),S47FieldCase::ThoughtFigure(),S47FieldCase::ThoughtTurns(),S47FieldCase::ThoughtWalks(),
-  S47FieldCase::ThoughtSearch(),S47FieldCase::ThoughtCabinet(),S47FieldCase::ThoughtPowerBack(),S47FieldCase::ThoughtDish(),S47FieldCase::ThoughtSeen(),S47FieldCase::ThoughtPassed(),S47FieldCase::ThoughtGaveUp()})All.Add(T);
+  S47FieldCase::ThoughtSearch(),S47FieldCase::ThoughtCabinet(),S47FieldCase::ThoughtPowerBack(),S47FieldCase::ThoughtDish(),S47FieldCase::ThoughtSeen(),S47FieldCase::ThoughtSeenCab(),S47FieldCase::ThoughtPassed(),S47FieldCase::ThoughtGaveUp()})All.Add(T);
  All.RemoveAll([](const FString& T){return T.IsEmpty();});
  return All;
 }
@@ -1017,7 +1071,7 @@ bool FS47WeekCaseField::DevPhase3(FString& Why)
 bool FS47WeekCaseField::DevRestore(FString& Why)
 {
  if(!M||!M->Freeform){Why=TEXT("Freeform only");return false;}
- if(!bCut||bRestored){Why=TEXT("the case's power cut is not on");return false;}
+ if(!bCut||!bOurFault||bRestored){Why=TEXT("the case's own power cut is not on");return false;}
  RestorePower(TEXT("F10"));
  Why=TEXT("the power is back; in a few seconds one dish turns high");
  return true;
@@ -1041,10 +1095,7 @@ void FS47WeekCaseField::DevStop()
 {
  Clean(TEXT("F10 stop"));
  // F10 gives the station's power back too, if the cut was the case's.
- if(bOurFault&&!bRestored&&M&&M->Freeform&&M->Freeform->PowerFault())M->Freeform->SetPowerFault(false);
- if(IsValid(M)&&bFieldDark&&IsValid(M->SaroNight)&&M->SaroNight->Dishes)M->SaroNight->Dishes->FieldLights(TOptional<double>());
- if(UPointLightComponent* G=Green.Get()){G->SetIntensity(0.f);G->SetVisibility(false);}
- bFieldDark=false;bCut=false;bOurFault=false;DishIn=-1;GreenIn=-1;
+ GiveBackPower();
  DaleLines.Reset();DaleOwns=EDale::None;
  if(bDevBefore){S=DevBefore;Planned=DevPlanned;}else S=FS47WeekCase::FState();
  if(HoldsGround())S.Phase=EPhase::Night;
@@ -1156,7 +1207,13 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   bool bFar=Dk.Num()==Dishes.Num()&&Dk[0]==3&&Dk.Last()==1;
   for(int32 I=1;I<Dk.Num();++I)bFar&=Dishes[Dk[I-1]].Size()>=Dishes[Dk[I]].Size();
   Check(bFar,TEXT("the array's lamps die from the far end of the field toward the station"));
-  Check(S47FieldCase::DarkStep*27.+S47FieldCase::CutAfter<10.,TEXT("all 27 lamps and then the station go within ten seconds: one beat the player sees whole"));
+  // (review 2 Dec: the real array's count, from the running game's web; without one, the manifest's 27 is not assumed)
+  int32 NDish=-1;
+  for(TObjectIterator<US47Main> It;It;++It)if(IsValid(*It)&&It->Web){NDish=It->Web->DishCount();break;}
+  if(NDish>0)Check(S47FieldCase::DarkStep*double(NDish)+S47FieldCase::CutAfter<10.,FString::Printf(TEXT("all %d lamps and then the station go within ten seconds: one beat the player sees whole"),NDish));
+  else Lines.Add(TEXT("SKIP week four case: no array in this run to count the dishes of"));
+  Check(S47FieldCase::LookFindsCab(10.,false)&&!S47FieldCase::LookFindsCab(30.,false)&&S47FieldCase::LookFindsCab(30.,true)&&!S47FieldCase::LookFindsCab(60.,true)&&S47FieldCase::CabTakes(),
+   TEXT("the truck is no hiding place: a look finds it near, a running engine from further, and in week four the cab may take"));
   bool bOrder=true;TSet<int32> Firsts;
   for(int32 Seed=1;Seed<=200;++Seed)
   {
@@ -1194,11 +1251,19 @@ bool FS47WeekCaseField::SelfTest(TArray<FString>& Lines)
   if(Var)
   {
    const int32 Was=Var->GetInt();const EConsoleVariableFlags By=EConsoleVariableFlags(FMath::Max<uint32>(uint32(Var->GetFlags()&ECVF_SetByMask),uint32(ECVF_SetByCode)));
+   const S47J::FObj In=SaveState(G,26);const FString InText=S47J::Write(In);
    Var->Set(TEXT("0"),By);
-   FS47WeekCaseField Off(nullptr);Off.S.Phase=EPhase::Phase3;Off.Loaded=SaveState(G,26);
-   const bool bOff=!S47FieldCase::On()&&!Off.HoldsGround()&&!Off.HoldsPlace()&&!Off.NightHolds(26,27.)&&!TakeHereState(S47FieldCase::On(),EPhase::Phase3,true)&&Off.Save()==Off.Loaded;
+   FS47WeekCaseField Off(nullptr);Off.S.Phase=EPhase::Phase3;Off.Planned=26;Off.Loaded=In;
+   const S47J::FObj OutObj=Off.Save();
+   bool bOff=!S47FieldCase::On()&&!Off.HoldsGround()&&!Off.HoldsPlace()&&!Off.NightHolds(26,27.)&&!TakeHereState(S47FieldCase::On(),EPhase::Phase3,true)&&OutObj.IsValid()&&S47J::Write(OutObj)==InText;
+   // the hooks elsewhere (FS47Taken::CaseTakeHere, the crosstalk's night, FS47WeekCasePost::HoldsPlace) give the old answers
+   bool bHooks=!TakeHook(&Off)&&!CrosstalkHook(&Off,26)&&!PlaceHook(&Off)&&!TakeHook(nullptr)&&!CrosstalkHook(nullptr,26)&&!PlaceHook(nullptr);
+   Off.S.Phase=EPhase::Night;bHooks&=!PlaceHook(&Off)&&!CrosstalkHook(&Off,26);
    Var->Set(*FString::FromInt(Was),By);
-   Check(bOff&&S47FieldCase::On()==(Was!=0),TEXT("s47.week.Case4 0 holds nothing, takes nobody and keeps a loaded save untouched"));
+   // and on again, the same object answers as the case does
+   Off.S.Phase=EPhase::Night;const bool bBack=!S47FieldCase::On()||(PlaceHook(&Off)&&CrosstalkHook(&Off,26)&&!CrosstalkHook(&Off,25));
+   Check(bOff&&S47FieldCase::On()==(Was!=0),TEXT("s47.week.Case4 0 holds nothing, takes nobody and gives a loaded save back with the same content"));
+   Check(bHooks&&bBack,TEXT("s47.week.Case4 0: the taking, crosstalk and held-place hooks answer as before the case; 1: as the case"));
   }
  }
  // The words: clean by the happenings' list, the script lint, no names; the hook says where and when, never what.

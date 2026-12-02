@@ -140,7 +140,7 @@ bool FS47Taken::CaseTakeHere(const FS47FreeformSession* F) const
  // PLAN-CHECK-3 (s47.week.Case2): the week-two case's search, with the player inside the church's walls (its roof would refuse it)
  if(S47ChurchCase::On()&&F&&F->WeekChurch.IsValid()&&F->WeekChurch->TakeHere())return true;
  // WEEK4-CASE-20261202 (s47.week.Case4): the week-four case's search, with the player out in the open at SARO (its roof rule would refuse it)
- return S47FieldCase::On()&&F&&F->WeekField.IsValid()&&F->WeekField->TakeHere();
+ return F&&FS47WeekCaseField::TakeHook(F->WeekField.Get());
 }
 bool FS47Taken::Gate(bool bForced)
 {

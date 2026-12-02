@@ -54,6 +54,10 @@ namespace S47FieldCase
 	// Whether a look finds the player Dist metres from where it looks: never inside the walls; a lamp within LampReach; else low and
 	// dark is never found, and standing within LookReach is.
 	SIGNAL47_API bool LookFinds(double Dist, bool bOutdoors, bool bLowDark, bool bLamp);
+	// The truck at SARO is no hiding place (review 2 Dec): a look finds it within LookReach, and with its engine running from LampReach.
+	// Found in the cab, the truck rocks and the light floods it; after the grace, in week four the cab may take (FS47WeekCase::MayTakeInCab).
+	SIGNAL47_API bool LookFindsCab(double Dist, bool bRunning);
+	SIGNAL47_API bool CabTakes();
 	// Seconds held at the cabinet to bring the power back (in the dark it takes longer: the lamp off, by feel).
 	SIGNAL47_API double WorkNeeded(bool bLamp);
 	// The far end of the field first: the order the dishes' lamps die in, by their distance from the station (X, Z: the dishes'). Pure.
@@ -71,6 +75,7 @@ namespace S47FieldCase
 	SIGNAL47_API const TCHAR* ThoughtPowerBack();
 	SIGNAL47_API const TCHAR* ThoughtDish();
 	SIGNAL47_API const TCHAR* ThoughtSeen();
+	SIGNAL47_API const TCHAR* ThoughtSeenCab();
 	SIGNAL47_API const TCHAR* ThoughtPassed();
 	SIGNAL47_API const TCHAR* ThoughtGaveUp();
 }
@@ -123,6 +128,10 @@ public:
 	static FS47WeekCase::FEnding EndingFor(EOutcome O);
 	// FS47Taken::CaseTakeHere: phase three on, and the player out in the open at SARO (s47.week.Case4).
 	static bool TakeHereState(bool bOn, EPhase Phase, bool bOutdoorsAtField) { return bOn && Phase == EPhase::Phase3 && bOutdoorsAtField; }
+	// The hooks elsewhere ask through these (so that s47.week.Case4 0 gives the old answers, checked in the self-test).
+	static bool TakeHook(const FS47WeekCaseField* C) { return S47FieldCase::On() && C && C->TakeHere(); }
+	static bool PlaceHook(const FS47WeekCaseField* C) { return C && C->HoldsPlace(); }
+	static bool CrosstalkHook(const FS47WeekCaseField* C, int32 Night) { return S47FieldCase::On() && C && C->PlannedNight() == Night; }
 	bool TakeHere() const;
 	static FString TraceText(EOutcome O);
 	static FString TraceKey(EOutcome O, int32 Night);
@@ -180,6 +189,10 @@ private:
 	void RestorePower(const TCHAR* Why);
 	void PointDishHigh();
 	void GiveBeacons();
+	void GiveBackPower();   // the station's power, if the case cut it and it is still out; the field's floods and the pilot
+	void TurnOff();         // s47.week.Case4 flipped to 0 mid-case: everything of it in the world given back
+	bool bCabShook = false;
+	FVector CabAt() const;  // the truck while the player sits in it (zero otherwise)
 	void Clean(const TCHAR* Why);
 	void Keep(const FString& Id, const FString& Text, const FString& Toast);
 	bool Dale(const TArray<FString>& Lines, EDale Who);
