@@ -754,7 +754,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				}
 			}
 			// FELT-0212 (s47.signal.ArrivalFelt): the arrival is always felt; an act that never comes leaves a trace to find
-			const S47Crosstalk::EArrival Felt = S47Crosstalk::ArrivalDo(S47Crosstalk::ArrivalFeltOn(), bInCircle, bWasHere, bCame, (Ear.PromisePlayed & B) != 0, Now - Ear.ArriveAt[E.Slot], (Ear.Traced & B) != 0);
+			const S47Crosstalk::EArrival Felt = S47Crosstalk::ArrivalDo(S47Crosstalk::ArrivalFeltOn(), bInCircle, bWasHere, bCame, (Ear.PromisePlayed & B) != 0, (Ear.ArriveAt[E.Slot] > 0 ? Now - Ear.ArriveAt[E.Slot] : 0.), (Ear.Traced & B) != 0);
 			if (Felt == S47Crosstalk::EArrival::Arrive)
 			{
 				Ear.ArriveAt[E.Slot] = Now; Ear.ArrivalSaid |= B;

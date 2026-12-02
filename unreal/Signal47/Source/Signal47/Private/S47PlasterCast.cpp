@@ -1,4 +1,5 @@
 #include "S47PlasterCast.h"
+#include "S47Rumble.h"
 #include "S47Arroyo.h"
 #include "S47CowTracks.h"
 #include "S47EventPlaces.h"
@@ -742,7 +743,7 @@ namespace S47PlasterCastLocal
       Words+=S47Cast::DepthLine(C->Shape);
       P->LiftShow.Add(N,FPlatformTime::Seconds()+14.); // (a lift shows for seconds; reset with the state on a new game)
       if(Mm->Audio){FS47Sound T;T.Gain=.5f;T.Rate=.75f;T.At=C->At;Mm->Audio->Sfx(TEXT("thudSoft"),T);FS47Sound R;R.Gain=.3f;R.When=.35f;R.At=C->At;Mm->Audio->Sfx(TEXT("paper0"),R);}
-      // RUMBLE: cast-lift .45 .2
+      S47Rumble::Pulse(Mm,.45f,.2f,S47Rumble::Thump); // FELT-0212
      }
     }
     else if(P->bHere)

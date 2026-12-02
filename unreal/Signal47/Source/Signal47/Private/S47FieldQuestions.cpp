@@ -1,4 +1,5 @@
 #include "S47FieldQuestions.h"
+#include "S47Rumble.h"
 #include "S47Audio.h"
 #include "S47DevWaves.h"
 #include "S47Dossier.h"
@@ -185,7 +186,7 @@ namespace S47NeedleInstrumentLocal
    M->Audio->Beep(1480.f,.035f,.07f,.02f);
    FS47Sound P;P.Gain=.32f;P.When=.18f;M->Audio->Sfx(TEXT("paper0"),P);
   }
-  // RUMBLE: needle-lock .6 .25
+  S47Rumble::Pulse(M,.6f,.25f,S47Rumble::Thump); // FELT-0212
   if(M&&M->UI)M->UI->Toast(FixToast()+TEXT(" ")+FS47FreeformSession::FieldPayLine(Paid,Why),5.f);
   UE_LOG(LogTemp,Display,TEXT("S47: magnetometer fix at %.0f %.0f for %s (day %d slip toward %s), %.1f m from its place, paid %d, pencilled %d"),Px,Pz,*T.Ref,T.Day,*T.Target,T.CircleBest,Paid,bPencilled?1:0);
   if(M)M->RequestAutosave();

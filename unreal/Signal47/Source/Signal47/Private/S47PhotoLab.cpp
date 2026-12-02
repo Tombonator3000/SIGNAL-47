@@ -1,6 +1,7 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged (the Story session's went with chapter one, STORY-OUT-20261123).
 #include "S47PhotoLab.h"
+#include "S47Rumble.h"
 #include "S47TextCritic.h"
 #include "S47DevWaves.h"
 #include "S47Happenings.h"
@@ -343,7 +344,7 @@ void FS47PhotoLab::AttentionTell(double Rise)
 		A->Beep(58.f, .34f, .06f, 0.f, TEXT("sine"));
 		A->Sfx(TEXT("click"), FS47Sound{ .Gain = .3f, .Rate = 2.4f });
 	}
-	// RUMBLE: attention-tell .6 .25
+	S47Rumble::Pulse(M, .6f, .25f, S47Rumble::Low); // FELT-0212
 	UE_LOG(LogTemp, Display, TEXT("S47: photo: the meter slams (attention rose %.2f)"), Rise);
 }
 
@@ -413,7 +414,7 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	{
 		// the match needle settles on its mark: two small pips, as a 1986 focus confirm
 		if (US47Audio* A = Au()) { A->Beep(1850.f, .045f, .014f, 0.f, TEXT("sine")); A->Beep(1850.f, .045f, .014f, .09f, TEXT("sine")); }
-		// RUMBLE: steady-lock .15 .08
+		S47Rumble::Pulse(M, .15f, .08f, S47Rumble::Tick); // FELT-0212
 	}
 	bWasSteady = bSteady;
 	// what is drawn, smoothed
@@ -468,8 +469,7 @@ void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)
 		if (bHot) A->Beep(52.f, .6f, .05f, .05f, TEXT("sine")); // under it, the low sting of a frame they saw taken
 	}
 	if (U) U->ShutterFlash(Feel.bWhite ? (bHot ? 2 : 1) : 0); // (the words are the Director's: a caught frame's own line, every other the old one)
-	// RUMBLE: shutter .25 .08
-	// RUMBLE: caught .45 .3 (bCaught), hot-frame .8 .5 (bHot)
+	if (bHot) S47Rumble::Pulse(M, .8f, .5f, S47Rumble::Heartbeat); else if (bCaught) S47Rumble::Pulse(M, .45f, .3f, S47Rumble::Heartbeat); else S47Rumble::Pulse(M, .25f, .08f, S47Rumble::Tick); // FELT-0212
 	Live.Stamp = Feel.Stamp; Live.StampT = Feel.Stamp.IsEmpty() ? 0.f : 1.f; Live.StampKind = bCaught ? (bHot ? 2 : 1) : 0;
 	SteadyFor = 0; // the shutter's kick: hold it again for the next
 	UE_LOG(LogTemp, Display, TEXT("S47: photo: shutter felt for %s: %s%s, grade %d, %d left"), *Shot.Id, *Feel.Stamp, bHot ? TEXT(" (hot)") : TEXT(""), Shot.Grade, Left);
