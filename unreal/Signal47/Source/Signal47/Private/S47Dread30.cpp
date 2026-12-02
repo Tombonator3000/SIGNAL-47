@@ -3,6 +3,7 @@
 #include "S47Aftermath.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47HiveAuthor.h"
 #include "S47NightLights.h"
 #include "S47WeekCase.h"
 #include "S47WeekCaseChurch.h"
@@ -200,10 +201,12 @@ bool S47Dread30::FLedger::LieDue(FName Beat, int32 Night) const
 const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 {
 	using namespace S47Dread30Local;
-	if (PlanNight == In.Night) return Plan;
+	// HIVE-AUTHOR-20261203: drawn again under a new hive list while nothing of tonight has come or is under way (key 0: as before)
+	if (PlanNight == In.Night && (PlanKey == In.HiveKey || DoneOn(In.Night) > 0 || HeldOn(In.Night, NAME_None) > 0)) return Plan;
 	static const TArray<FName> None;
 	if (!In.bOn) return None;
 	PlanNight = In.Night;
+	PlanKey = In.HiveKey;
 	Plan.Reset();
 	auto Has = [&](FName B) { return !In.Available || In.Available(B); };
 	if (Barred(In, In.Night, NAME_None)) return Plan;
@@ -224,7 +227,7 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 		for (const int32 N : Before) InWeek += Week(N) == Week(In.Night) ? 1 : 0;
 		if (InWeek >= QuietWeekNights) return Plan;
 	}
-	struct FCand { FName Beat; bool bDue; uint32 Order; };
+	struct FCand { FName Beat; bool bDue; uint32 Order; float Rank; };
 	TArray<FCand> Cands;
 	int32 NDue = 0;
 	for (const FDef& D : Defs())
@@ -236,8 +239,10 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 		for (int32 V = 0; V < D.Variants && !bLeft; ++V) bLeft = !Used(B, V);
 		if (!bLeft) continue;
 		const bool bDue = Due(D, In.Night, In.bRhythm);
+		// HIVE-AUTHOR-20261203: only what the hive's plan lists tonight; a beat its week is written for always passes (the hive ranks it)
+		if (In.HiveLists && !bDue && !In.HiveLists(B)) continue;
 		NDue += bDue ? 1 : 0;
-		Cands.Add({ B, bDue, Hash(In.Seed, In.Night, D.Beat, 0x0d4u) });
+		Cands.Add({ B, bDue, Hash(In.Seed, In.Night, D.Beat, 0x0d4u), In.HiveRank ? In.HiveRank(B) : 0.f });
 	}
 	// DREAD-WIRE-20261202: the week presses when the beats still due in it fill what is left of it (open nights by their caps)
 	// (in the first two weeks every other night at most)
@@ -283,7 +288,7 @@ const TArray<FName>& S47Dread30::FLedger::Tonight(const FIn& In)
 		if (double(Hash(In.Seed, In.Night, nullptr, 0x70u) % 10000u) / 10000. >= P) return Plan;
 	}
 	// what the week is written for first, then the night's own order
-	Cands.Sort([](const FCand& A, const FCand& B) { return A.bDue != B.bDue ? A.bDue : A.Order < B.Order; });
+	Cands.Sort([](const FCand& A, const FCand& B) { return A.bDue != B.bDue ? A.bDue : A.Rank != B.Rank ? A.Rank > B.Rank : A.Order < B.Order; }); // (HIVE-AUTHOR: the hive's rank; all 0 without it)
 	for (int32 I = 0; I < Cands.Num() && I < CapFor(In, In.Night) + Spares; ++I) Plan.Add(Cands[I].Beat);
 	return Plan;
 }
@@ -431,6 +436,17 @@ S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
 		Big.RemoveAll([](int32 N) { return N < FirstNight; });
 		In.BigNight = [Big](int32 N) { return Big.Contains(N); };
 	}
+	// HIVE-AUTHOR-20261203 (s47.hive.Author): only the beats tonight's plan lists, in its order; a beat not in the hive's table as before
+	if (In.bOn)
+	{
+		uint16 Mask = 0; TArray<float> Rank;
+		if (S47HiveAuthor::DreadTonight(In.Night, Mask, Rank))
+		{
+			In.HiveLists = [Mask](FName B) { const int32 R = S47HiveAuthor::DreadRowOf(B); return R < 0 || ((Mask >> R) & 1) != 0; };
+			In.HiveRank = [Rank](FName B) { const int32 R = S47HiveAuthor::DreadRowOf(B); return Rank.IsValidIndex(R) ? Rank[R] : 0.f; };
+			In.HiveKey = 0x48000000u | uint32(Mask);
+		}
+	}
 	return In;
 }
 bool S47Dread30::CalmEve(int32 Night)
@@ -455,12 +471,14 @@ void S47Dread30::Did(FName Beat, int32 Variant, bool bLie)
 {
 	FLedger& L = Live();
 	L.Did(L.AskedNight, Beat, Variant, bLie);
+	S47HiveAuthor::NoteDreadBeat(Beat, L.AskedNight); // HIVE-AUTHOR-20261203: what the player does after it is learned
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d%s"), *Beat.ToString(), Variant, L.AskedNight, bLie ? TEXT(" (the lie)") : TEXT(""));
 }
 void S47Dread30::Record(int32 Night, FName Beat, int32 Variant, bool bLie)
 {
 	if (!On() || Night <= 0) return;
 	Live().Did(Night, Beat, Variant, bLie);
+	S47HiveAuthor::NoteDreadBeat(Beat, Night); // HIVE-AUTHOR-20261203
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d recorded%s"), *Beat.ToString(), Variant, Night, bLie ? TEXT(" (the lie)") : TEXT(""));
 }
 S47J::FObj S47Dread30::Save() { return Live().Save(); }

@@ -10,6 +10,7 @@
 #include "S47SaroSeam.h"
 #include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
+#include "S47HiveAuthor.h"
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
 #include "S47FreeformDirector.h"
@@ -902,6 +903,8 @@ void US47Night::Step(double Dt)
 	Flashlight->Flicker(!bTownNone && Area() == TEXT("diner") ? 0.35 : 0, TEXT("town"));
 	FS47GlimpsesIn G = GlimpseIn(!bModal && !Cinematic() && At(TEXT("ch1")) && Phase() != TEXT("ch6") && Dawn() < 0.3 && !bSilent && !Is(Hooks.AbductionBusy) && !Is(Hooks.SaroDarkBusy) && !Is(Hooks.ArrayBackBusy));
 	G.May = Curve->May(TEXT("glimpse")); G.Pace = Curve->Pace(TEXT("glimpse"));
+	// HIVE-AUTHOR-20261203 (s47.hive.Author): in Freeform the hive's plan opens or closes the glimpses tonight
+	if (M->Freeform && M->Freeform->RulesLive() && !S47HiveAuthor::Opens(S47HiveAuthor::DGlimpse, FS47FreeformSession::NightOf(M->Freeform->Clock()))) G.May = false;
 	Glimpses->Update(Dt, G);
 	// the lights on B (story/lineLights.ts)
 	if (M->SaroNight) M->SaroNight->StepLights(Dt, bModal);
