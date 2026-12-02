@@ -7,7 +7,7 @@ class FS47FreeformSession;
 // DREAD-LEDGER-20261202 (FELT-0212 slice D, horror master plan beat 12, s47.dread.Ledger): the one memory the night's signature scares are
 // drawn through, so that none comes twice in the same form and the player cannot learn the rules.
 //
-//   * At most one signature beat a night before week 4 (nights 1-21), two from night 22. Which beats a night may have is drawn once, when
+//   * At most one signature beat a night before week 4 (nights 1-21), two from night 22; never two nights running in weeks 1-2. Which beats a night may have is drawn once, when
 //     the first beat asks that night (Tonight), from the beats this build has (a beat is "in the build" when its switch s47.dread.<Beat>
 //     exists and is above 0), and kept: a Continue draws the same night again.
 //   * Each beat has a fixed set of variants (Defs). A variant is drawn without replacement and saved; a beat with none left is never
@@ -67,6 +67,8 @@ namespace S47Dread30
 		bool bOn = true;
 		int32 Seed = 0, Night = 1, TakenOn = 0;
 		double Hour = 22; // FS47Happenings::NightHour: 8 to 32 (01:00 is 25)
+		// DREAD-WIRE-20261202: the earliest hour the beat may be had (LateHour; lower only for beats that are not near contact)
+		double MinHour = LateHour;
 		TFunction<bool(FName)> Available; // unset: every beat in Defs
 	};
 
@@ -77,6 +79,8 @@ namespace S47Dread30
 		TArray<FDone> Done;
 		int32 PlanNight = 0;
 		TArray<FName> Plan;
+		// DREAD-WIRE-20261202: slots held tonight by beats that have begun and are recorded later (the window, the lights); not saved
+		TArray<FDone> Holds;
 		int32 AskedNight = 0;
 
 		bool Want(const FIn& In, FName Beat, int32& OutVariant, bool* bOutLie = nullptr);
@@ -94,7 +98,10 @@ namespace S47Dread30
 		static bool NightBarred(int32 Night, int32 TakenOn, FName Beat);
 		S47J::FObj Save() const;
 		void Load(const S47J::FObj& O);
-		void Reset() { Done.Reset(); Plan.Reset(); PlanNight = 0; AskedNight = 0; }
+		void Reserve(int32 Night, FName Beat);
+		void Release(FName Beat);
+		int32 HeldOn(int32 Night, FName Except) const;
+		void Reset() { Done.Reset(); Plan.Reset(); Holds.Reset(); PlanNight = 0; AskedNight = 0; }
 	};
 
 	SIGNAL47_API bool On(); // s47.dread.Ledger
@@ -105,6 +112,13 @@ namespace S47Dread30
 	SIGNAL47_API FIn InFor(const FS47FreeformSession& F);
 	SIGNAL47_API bool Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie = nullptr);
 	SIGNAL47_API void Did(FName Beat, int32 Variant, bool bLie = false);
+	// DREAD-WIRE-20261202: Want judged at another hour (Hour < 0: now) with another earliest hour: the night operator's logon and take
+	// by the hour the player LEFT SARO, the lights at any dark hour (neither is near contact: Tom's 22:00 gate is for that).
+	SIGNAL47_API bool WantAt(const FS47FreeformSession& F, FName Beat, int32& OutVariant, double Hour, double MinHour);
+	// Hold the night's slot from the moment a beat begins until it is recorded (Did/Record) or Released (broken off), so a beat that
+	// plays out over time never takes the night over its cap. Not saved; nothing with s47.dread.Ledger 0.
+	SIGNAL47_API void Reserve(FName Beat);
+	SIGNAL47_API void Release(FName Beat);
 	// DREAD-WIRE-20261202: a beat that happened on a given night (a consequence at the taking, or a beat finished later than asked, as
 	// the lights coming back). Nothing with s47.dread.Ledger 0 (the save stays as before).
 	SIGNAL47_API void Record(int32 Night, FName Beat, int32 Variant, bool bLie = false);

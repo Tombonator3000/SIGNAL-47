@@ -314,6 +314,7 @@ void FS47NightOperator::Stop()
  if(bLive&&LightsStage!=ELights::None)EndLights(false);else LightsStage=ELights::None;
  if(bLive)HideFigure();else bFigureUp=false;
  TakeCue=-1;FalseLeft=-1;
+ GS47NightOpLightsDev=false; // DREAD-WIRE-20261202: no F10 failing carried into another game
 }
 
 bool FS47NightOperator::Live() const
@@ -429,7 +430,8 @@ void FS47NightOperator::StepAway(double Dt,bool,bool)
  const FName OpBeat(TEXT("NightOperator"));
  const bool bLedger=S47Dread30::On();
  int32 DreadV=-1;
- const auto Ask=[&]{return S47Dread30::Want(*F,OpBeat,DreadV);};
+ // judged by the hour the player LEFT SARO, not the return: not near contact, so not held to 22:00 (AwayMay keeps its 19:00)
+ const auto Ask=[&]{return S47Dread30::WantAt(*F,OpBeat,DreadV,LeftHour,19.);};
  if((DevWant==5&&Minutes>=1.)||(DevWant!=51&&S47Dread30::Allow(S47NightOperator::AwayMay(S47NightOperator::OperatorOn(),0,Seed,N,LogonDone,Minutes,Miles,LeftHour),bLedger,Ask)))
  {
   const bool bDevLogon=DevWant==5;
@@ -557,6 +559,7 @@ bool FS47NightOperator::BuildCard()
 
 void FS47NightOperator::HideFigure()
 {
+ if(bFigureUp)S47Dread30::Release(FName(TEXT("NightOperator"))); // DREAD-WIRE-20261202: gone unseen frees the slot (seen, Record has spent it)
  if(bFigureUp)UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the window is empty again"));
  bFigureUp=false;FigureUpFor=0;
  if(G&&BuiltFor.IsValid()){if(Mat)S47Figures::SetOpacity(Mat,0);G->SetVisible(false);}
@@ -608,6 +611,7 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
   Card->Rotation=FVector(0,FMath::Atan2(Cam.Pos.X-Head.X,Cam.Pos.Z-Head.Z),0);Card->Apply();
   S47Figures::SetOpacity(Mat,.9);G->SetVisible(true);
   bFigureUp=true;bFigureSeen=false;FigureSeenFor=FigureUpFor=0;
+  if(DevWant!=52)S47Dread30::Reserve(FName(TEXT("NightOperator"))); // DREAD-WIRE-20261202: the slot held while it is up (Record or Release)
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: someone seated in the control-room window (chair %d), the player %.0f m out in the yard"),FigureChair,Dist);
   return;
  }
@@ -663,9 +667,11 @@ void FS47NightOperator::StepLights(double Dt,bool bAtScreen,bool bBusy)
   // DREAD-WIRE-20261202: its own gates AND the night's ledger; spent only when the lights have come back whole (EndLights), so a
   // broken-off failing may still come again as before
   int32 DreadV=-1;
-  if(!bDev&&!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("LightsFail")),DreadV);}))return;
+  // (any dark hour: not near contact, so not held to 22:00; the slot is held while the lights play out, so the night keeps its cap)
+  if(!bDev&&!S47Dread30::Allow(true,S47Dread30::On(),[&]{return S47Dread30::WantAt(*F,FName(TEXT("LightsFail")),DreadV,-1.,0.);}))return;
   GS47NightOpLightsDev=bDev;
   StartLights();
+  if(LightsStage!=ELights::None&&!bDev)S47Dread30::Reserve(FName(TEXT("LightsFail")));
   return;
  }
  // broken off: the player out of the room, a danger or a cut coming, the power cut, or the switch at 0
@@ -748,6 +754,7 @@ void FS47NightOperator::EndLights(bool bComplete)
  {
   // broken off: the beat may come again (it was not had), and the night's bed let go unless something else now holds the night
   LightsDone=LightsDoneWas;
+  S47Dread30::Release(FName(TEXT("LightsFail"))); // DREAD-WIRE-20261202: the night's slot is free again
   if(M->Audio&&M->Audio->Night&&Live()&&Calm())M->Audio->Night->Hush(0,1);
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the lights came back early (broken off)"));
   return;
