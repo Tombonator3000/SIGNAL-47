@@ -394,6 +394,7 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 		S47PhotoLoop::FGradeIn In;
 		bLiveSubject = M && M->Freeform && M->Freeform->Director && M->Freeform->Director->LiveSubject(In);
 		const double Omen = M && M->Omen ? M->Omen->Level() : 0.;
+		// METERNOISE: add S47Ordinary::MeterNoiseAt(M, At, Seed) to the price
 		Preview = S47PhotoLoop::PreviewIn(In, bLiveSubject, S47PhotoLoop::PriceOf(Omen, FMath::Max(0., Score)));
 		US47Audio* A = Au();
 		if (bLiveOn && A)
@@ -423,7 +424,12 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	Live.Split += ((bLiveSubject ? float(Preview.Split) : 1.f) - Live.Split) * K;
 	Live.Steady += ((bLiveSubject ? float(FMath::Clamp(SteadyFor / S47PhotoLoop::SteadyHoldS, 0., 1.)) : 0.f) - Live.Steady) * K;
 	Live.Shake = float(FMath::Clamp(HandSmooth / 1.2 + TurnSmooth / 40., 0., 1.));
-	Live.Price += (float(Preview.Price) - Live.Price) * float(FMath::Min(1., Dt / .5));
+	// HORROR-SETS-20261202 (s47.photo.MeterLies): the needle is an instrument: it wanders round the smoothed price and now and then
+	// twitches with nothing behind it (S47PhotoLoop::MeterReading, seeded by the night); 0: the smoothed price as it is
+	PriceSmooth += (Preview.Price - PriceSmooth) * FMath::Min(1., Dt / .5);
+	MeterT += FMath::Max(0., Dt);
+	const int32 MeterSeed = M && M->Freeform ? M->Freeform->Seed() * 31 + M->Freeform->Day() * 131 : 0;
+	Live.Price = float(S47PhotoLoop::MeterReading(PriceSmooth, MeterT, MeterSeed, S47PhotoLoop::MeterLies()));
 }
 
 void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)
@@ -469,8 +475,9 @@ void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)
 		if (bHot) A->Beep(52.f, .6f, .05f, .05f, TEXT("sine")); // under it, the low sting of a frame they saw taken
 	}
 	if (U) U->ShutterFlash(Feel.bWhite ? (bHot ? 2 : 1) : 0); // (the words are the Director's: a caught frame's own line, every other the old one)
-	if (bHot) S47Rumble::Pulse(M, .8f, .5f, S47Rumble::Heartbeat); else if (bCaught) S47Rumble::Pulse(M, .45f, .3f, S47Rumble::Heartbeat); else S47Rumble::Pulse(M, .25f, .08f, S47Rumble::Tick); // FELT-0212
-	Live.Stamp = Feel.Stamp; Live.StampT = Feel.Stamp.IsEmpty() ? 0.f : 1.f; Live.StampKind = bCaught ? (bHot ? 2 : 1) : 0;
+	// (HORROR-SETS-20261202, s47.photo.ShutterQuietCaught: a caught frame nobody watched has no heartbeat, only the shutter's tick)
+	if (bHot) S47Rumble::Pulse(M, .8f, .5f, S47Rumble::Heartbeat); else if (bCaught && Feel.Beats > 0) S47Rumble::Pulse(M, .45f, .3f, S47Rumble::Heartbeat); else S47Rumble::Pulse(M, .25f, .08f, S47Rumble::Tick); // FELT-0212
+	Live.Stamp = Feel.Stamp; Live.StampT = Feel.Stamp.IsEmpty() ? 0.f : 1.f; Live.StampKind = bCaught && !Feel.Stamp.IsEmpty() ? (bHot ? 2 : 1) : 0;
 	SteadyFor = 0; // the shutter's kick: hold it again for the next
 	UE_LOG(LogTemp, Display, TEXT("S47: photo: shutter felt for %s: %s%s, grade %d, %d left"), *Shot.Id, *Feel.Stamp, bHot ? TEXT(" (hot)") : TEXT(""), Shot.Grade, Left);
 }

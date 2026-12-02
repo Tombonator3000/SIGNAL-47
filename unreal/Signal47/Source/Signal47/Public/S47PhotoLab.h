@@ -71,6 +71,7 @@ private:
 	S47PhotoLoop::FPreview Preview;
 	bool bLiveSubject = false, bWasSteady = false;
 	double LiveAcc = 1, SteadyFor = 0, TurnSmooth = 0, AttnFrom = -1, AttnWin = 0, SinceShot = 99;
+	double PriceSmooth = 0, MeterT = 0; // HORROR-SETS-20261202 (s47.photo.MeterLies): the meter's true reading, smoothed, and its clock
 	int32 LastBand = 0;
 	TOptional<FRotator> TurnAt;
 	void StepLive(double Dt, bool bUp);
