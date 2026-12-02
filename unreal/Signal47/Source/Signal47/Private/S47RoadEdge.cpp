@@ -8,6 +8,9 @@
 #include "S47RoadShape.h"
 #include "S47RoadTerrain.h"
 #include "S47SaroSurfaces.h"
+#include "S47Night.h"
+#include "S47SaroHero.h"
+#include "S47Nature.h"
 #include "S47Three.h"
 #include "S47Web.h"
 #include "Components/DecalComponent.h"
@@ -58,7 +61,7 @@ namespace
 		int32 Vertices = 0, Triangles = 0, Instances = 0;
 		int32 Vertices2 = 0, Stands = 0, Mouths = 0, Pebbles = 0;
 		// SARO-ROADS-20261201 (s47.look.SaroRoads): the site's first edge (sheet and lip), shown with 0; the roads' own parts, shown with 1
-		TWeakObjectPtr<UMaterialInstanceDynamic> SaroSheet;
+		TWeakObjectPtr<UMaterialInstanceDynamic> SaroSheet, SaroYardSheet;   // the plate's (the plain's soil) and the yard's (the corridor's, its ochre)
 		TArray<int32> SiteOld, Saro;
 		TArray<TWeakObjectPtr<UStaticMeshComponent>> SaroFillets;   // the asphalt's flared mouth, in the lot's own material
 		TWeakObjectPtr<UStaticMeshComponent> SaroParking;           // that material's holder (S47SaroArrival's continuous asphalt)
@@ -676,6 +679,12 @@ namespace
 	// there and draw on the opaque lip, never on a translucent sheet. All under ext.group (at the origin): site metres are its own.
 	namespace SaroRoadsLocal
 	{
+		// (round 5) the land beside the plate is not always the site's flat -.62: by the lane's mouth and south of it the floor eases up to
+		// the road's land (US47Night::SaroFloorAt), and the plate's sheet and lip lay under it there, leaving the ruled edge. Over the land
+		// the plate's parts follow that floor where it stands higher.
+		double PlateLand(const FVector2D& Q, double Lift, double AtLeast);
+		// the web whose floor PlateLand reads; set while the parts are built
+		TWeakObjectPtr<AS47Web> SeamWeb;
 		constexpr double PlateTop = -.58, LotTop = S47SaroSurfaces::Height, YardSheetY = -.585, PlateSheetY = -.575;
 		constexpr double WinX0 = -19.9, WinX1 = 42., WinZ0 = 4., WinZ1 = 32., Cell = .25;
 		constexpr double MouthZ0 = 22., MouthZ1 = 27.;   // the lane's mouth on the highway's east edge (x -20)
@@ -848,18 +857,25 @@ namespace
 				const double Z = Side > 0 ? FMath::Min(EdgeSiteZ0 + R * Step, EdgeSiteZ1) : FMath::Max(EdgeSiteZ1 - R * Step, EdgeSiteZ0);
 				C.P.Add(FVector2D(X, Z)); C.N.Add(FVector2D(Side, 0));
 				C.S.Add(R * Step);
-				// the first edge's own keep (EdgeKeepSite: it stands back where the site's lots, paths and fence meet the highway)
-				C.Keep.Add(EdgeKeepSite(Side * (EdgeSiteHalf + .6), Z) && Land(FVector2D(X + Side * .6, Z)) ? 1. : 0.);
+				// (round 2: not the first edge's EdgeKeepSite, which also stood back at the ranch fence's end and the array's gravel, leaving
+				// ruled stretches of bare edge by the lane's mouth; only paving and the walks stop it, as on the lot)
+				C.Keep.Add(Land(FVector2D(X + Side * .6, Z)) && Land(FVector2D(X + Side * .2, Z)) ? 1. : 0.);
 				C.CapIn.Add(100.); C.CapOut.Add(100.);
 				C.Mouth.Add(Side > 0 ? 1 - S47RoadShape::Smooth(2, 9, FMath::Max3(MouthZ0 - Z, Z - MouthZ1, 0.)) : 0.);
 			}
 			return C;
 		}
 
+		double PlateLand(const FVector2D& Q, double Lift, double AtLeast)
+		{
+			return SeamWeb.IsValid() ? FMath::Max(AtLeast, US47Night::SaroFloorAt(SeamWeb.Get(), Q.X, Q.Y) + Lift) : AtLeast;
+		}
+
 		// Columns across, in metres out from the edge (the rule's 4.8 at 0): the highway's second edge's columns, and a short land side for the yard.
 		const double PlateCols[] = { -3.6, -2.6, -2.1, -1.6, -1., -.5, 0., .3, .6, 1.2, 3.2, 6.45, 11.7 };
 		const double YardCols[] = { -3.6, -2.6, -2.1, -1.6, -1., -.5, 0., .3, .6 };
 		const FEdgeKnot YardLandAcross[] = { { 4.8, 1. }, { 5.1, .75 }, { 5.4, 0. } };
+		const FEdgeKnot MouthApron[] = { { 4.8, .9 }, { 6., .7 }, { 8., 0. } };
 		double Capped(const FChain& C, int32 I, double D) { return D < 0 ? -FMath::Min(-D, C.CapIn[I]) : FMath::Min(D, C.CapOut[I]); }
 
 		void AddSheet(FEdgeMesh& M, const FChain& C)
@@ -873,17 +889,20 @@ namespace
 				const double Zr = C.P[R].Y + EdgeSiteToRoadZ, Ax = 4.8 + D;
 				// The wind (as the highway's: the west edge takes more; the lot's lane a steady breath) and the rule's coordinates.
 				FEdgeAt A;
-				A.E = C.bPlate ? EdgeWind(C.Side, Zr) : .35;
+				// (round 2: the plate's tongues barely read from the road; the open site gives the wind at least .6 of the road's full reach)
+				A.E = C.bPlate ? FMath::Max(EdgeWind(C.Side, Zr), .6) : .35;
 				A.U = C.bPlate ? EdgeAlong(C.Side, Zr) : C.S[R] + C.Seed;
 				const bool bOver = Paved(Q);
 				double Alpha = D < 0 ? EdgeRamp(Ax, EdgeInner) : C.bPlate ? 1. : EdgeRamp(Ax, YardLandAcross);
-				// (in: only over asphalt; out: never over another asphalt)
-				if ((D < -.1 && !bOver) || (D > .15 && bOver)) Alpha = 0;
-				const double Keep = D <= 0 ? FMath::Max(C.Keep[R], EdgeMouthKeep * C.Mouth[R]) : C.Keep[R];
+				// (in: only over asphalt; out: never over another asphalt, but at the lane's mouth (round 3): the dirt the tyres carry lies across
+				// the join of the highway's asphalt and the lane's, an apron fading out a few metres up the lane)
+				if (D < -.1 && !bOver) Alpha = 0;
+				if (D > .15 && bOver) Alpha = C.Mouth[R] > 0 ? C.Mouth[R] * EdgeRamp(Ax, MouthApron) : 0.;
+				const double Keep = D <= 0 ? FMath::Max(C.Keep[R], EdgeMouthKeep * C.Mouth[R]) : FMath::Max(C.Keep[R], C.Mouth[R]);
 				FLinearColor Tint(.81f, .81f, .81f, 1.f);
 				EdgeShade(Tint, (1 + .05 * Noise(C.S[R] * .047 + C.Seed)) * (1 - .3 * C.Mouth[R] * (D <= 0 ? 1 : 0)));
 				Tint.A = float(FMath::Clamp(Alpha * Keep, 0., 1.));
-				const double Y = bOver ? TopAt(Q) + .02 : C.bPlate ? PlateSheetY : YardSheetY;
+				const double Y = bOver ? TopAt(Q) + .02 : C.bPlate ? PlateLand(Q, .035, PlateSheetY) : YardSheetY;
 				FEdgeVertex V{ FVector(Q.X, Y, Q.Y), EdgeRuleUV(C.Side * Ax, A), Tint };
 				// (sand on the asphalt, the lane's caliche a little coarser, gravel where it is carried out; on the land the shoulder's gravel in patches)
 				const double Patch = S47RoadShape::Smooth(-.05, .45, Noise(C.S[R] * .083 + C.Seed * 1.3));
@@ -896,7 +915,8 @@ namespace
 		{
 			constexpr int32 NCol = 5;
 			int32 From = -1;
-			const double Shrink = C.bPlate ? 1. : .8;
+			// (round 2, seen from the road: the plate's soil met its painted edge line on a ruler-straight boundary; its lip now eats in
+			// further, over the line in places as sand does a worn line, and its edge is broken finer)
 			const auto Run = [&](int32 R0, int32 R1)
 			{
 				if (R1 - R0 < 2) return;
@@ -906,12 +926,14 @@ namespace
 					const double S = C.S[R] + C.Seed;
 					const double Bite = S47RoadShape::Smooth(.25, .6, Noise(S * .37 + 17.3));
 					const double Rag = .5 + .5 * Noise(S * 1.3 + 3.1);
-					const double Depth = FMath::Min(FMath::Clamp((.05 + .16 * Rag + .32 * Bite) * Shrink, .04, .55), C.CapIn[R]);
+					const double Fine = .5 + .5 * Noise(S * 4.7 + 41.9);
+					const double Depth = FMath::Min(C.bPlate ? FMath::Clamp(.08 + .22 * Rag + .62 * Bite + .1 * Fine, .06, .95) : FMath::Clamp(.8 * (.05 + .16 * Rag + .32 * Bite) + .06 * Fine, .04, .55), C.CapIn[R]);
 					const double Cols[NCol] = { -Depth, -.45 * Depth, 0., .35, .7 };
 					const double D = K < 3 ? Cols[K] : FMath::Min(Cols[K], C.CapOut[R]);
 					const FVector2D Q = C.P[R] + C.N[R] * D;
 					const double Top = TopAt(C.P[R] - C.N[R] * .05);
-					const double Ys[NCol] = { Top + .004, Top + .006, Top + .004, -.62, -.72 };
+					double Ys[NCol] = { Top + .004, Top + .006, Top + .004, -.62, -.72 };
+					if (C.bPlate && K >= 3) Ys[K] = PlateLand(Q, K == 3 ? -.005 : -.1, Ys[K]);
 					FLinearColor Tint(.8f, .8f, .8f, 1.f);
 					// (the tar's side packed and darker, as tyres leave an edge)
 					EdgeShade(Tint, (K < 2 ? .92 : K == 2 ? .96 : 1.) * (1 + .04 * Noise(S * .05 + 5.)));
@@ -1033,22 +1055,28 @@ namespace
 		}
 	}
 	// SARO-ROADS-20261201: the parts (SaroRoadsLocal above), under the site's node. Sheet: the site's sheet material (Sheet); lip: the ground's.
-	void EdgeBuildSaro(AS47Web* W, int32 Site, UMaterialInterface* Sheet, UMaterialInterface* Ground)
+	void EdgeBuildSaro(AS47Web* W, int32 Site, UMaterialInterface* Sheet, UMaterialInterface* Ground, UMaterialInterface* YardSheet, UMaterialInterface* YardGround)
 	{
 		using namespace SaroRoadsLocal;
 		const double Started = FPlatformTime::Seconds();
 		const int32 Was = EdgeRun.Vertices;
+		SeamWeb = W;
 		TArray<FChain> Chains = YardChains();
 		for (int32 I = 0; I < Chains.Num(); ++I) { Finish(Chains[I]); Chains[I].Seed = 311. * (I + 1); }
 		const int32 Yard = Chains.Num();
 		Chains.Add(PlateChain(1, 1.)); Chains.Add(PlateChain(-1, 1.));
-		FEdgeMesh SheetMesh, LipMesh;
-		for (const FChain& C : Chains) AddSheet(SheetMesh, C);
-		// (the plate's lip in rows of 40 cm, so its ragged edge is as fine as the lot's)
-		for (int32 I = 0; I < Chains.Num(); ++I) AddLip(LipMesh, I < Yard ? Chains[I] : PlateChain(Chains[I].Side, .4));
+		// The yard's land is the corridor's ground (S47FreeformTerrain::CorridorMid, node 953) under SaroHero's ochre decals, the plate's the
+		// plain's: each its own sheet and lip. The yard's lip is that ground's own material, so the decals lie on it as on the land beside it.
+		FEdgeMesh SheetMesh, LipMesh, YardSheetMesh, YardLipMesh;
+		for (int32 I = 0; I < Chains.Num(); ++I) AddSheet(I < Yard ? YardSheetMesh : SheetMesh, Chains[I]);
+		// (the plate's lip in rows of 25 cm, so its ragged edge is as fine as the lot's)
+		for (int32 I = 0; I < Chains.Num(); ++I) AddLip(I < Yard ? YardLipMesh : LipMesh, I < Yard ? Chains[I] : PlateChain(Chains[I].Side, .25));
 		if (Sheet) EdgeAddRibbon(W, Site, TEXT("S47SaroRoadsSheet"), SheetMesh, Sheet, &EdgeRun.Saro);
 		if (Ground) EdgeAddRibbon(W, Site, TEXT("S47SaroRoadsLip"), LipMesh, Ground, &EdgeRun.Saro);
+		if (YardSheet) EdgeAddRibbon(W, Site, TEXT("S47SaroRoadsYardSheet"), YardSheetMesh, YardSheet, &EdgeRun.Saro);
+		if (YardGround) EdgeAddRibbon(W, Site, TEXT("S47SaroRoadsYardLip"), YardLipMesh, YardGround, &EdgeRun.Saro);
 		EdgeAddSaroScatter(W, Site, Chains);
+		SeamWeb.Reset();
 		// the flared mouth, in the lot's own asphalt (S47SaroArrival's choice; Reconcile keeps it to what the lot has at the time, wet or dry)
 		const FS47WebNode* Group = W->Node(Site);
 		UMaterialInterface* Asphalt = S47Fab1116::LotAsphalt();
@@ -1169,7 +1197,10 @@ namespace
 				EdgeAddRibbon(W, Site, TEXT("S47RoadEdgeSiteLip"), Lip, Ground, &EdgeRun.SiteOld);
 			}
 			EdgeRun.SaroSheet = NewMid();
-			EdgeBuildSaro(W, Site, EdgeRun.SaroSheet.Get(), Ground);
+			UMaterialInstanceDynamic* Yard = S47FreeformTerrain::CorridorMid(W);
+			EdgeRun.SaroYardSheet = NewMid();
+			if (Yard && EdgeRun.SaroYardSheet.IsValid()) EdgeRun.SaroYardSheet->CopyParameterOverrides(Yard);
+			EdgeBuildSaro(W, Site, EdgeRun.SaroSheet.Get(), Ground, EdgeRun.SaroYardSheet.Get(), Yard ? Yard : Ground);
 		}
 		UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge built in %.1f ms: %d vertices, %d triangles, %d instances, %d parts"), (FPlatformTime::Seconds() - Started) * 1000, EdgeRun.Vertices, EdgeRun.Triangles, EdgeRun.Instances, EdgeRun.Nodes.Num() + EdgeRun.Old.Num() + EdgeRun.New.Num());
 		UE_LOG(LogS47RoadEdge, Display, TEXT("S47: road edge 2 (s47.look.RoadEdge2) built in %.1f ms: %d parts in place of %d, %d vertices, %d places a car stands, %d dirt road mouths, %d pebbles, %d FAB decals"),
@@ -1178,12 +1209,15 @@ namespace
 	// The ground's day and night (S47MesaRock::ApplyFreeformGround) go on this as they go on the ground, so the soil stays the same soil.
 	void EdgeTone(AS47Web* W)
 	{
-		const UMaterialInstanceDynamic* Ground = S47FreeformTerrain::GroundMid(W);
-		if (!Ground) return;
-		for (const TWeakObjectPtr<UMaterialInstanceDynamic>& Weak : { EdgeRun.Land, EdgeRun.Corridor, EdgeRun.Land2, EdgeRun.Corridor2, EdgeRun.Sand, EdgeRun.SandCorridor, EdgeRun.SaroSheet })
+		const UMaterialInstanceDynamic* Plain = S47FreeformTerrain::GroundMid(W);
+		if (!Plain) return;
+		const UMaterialInstanceDynamic* Yard = S47FreeformTerrain::CorridorMid(W);
+		for (const TWeakObjectPtr<UMaterialInstanceDynamic>& Weak : { EdgeRun.Land, EdgeRun.Corridor, EdgeRun.Land2, EdgeRun.Corridor2, EdgeRun.Sand, EdgeRun.SandCorridor, EdgeRun.SaroSheet, EdgeRun.SaroYardSheet })
 		{
 			UMaterialInstanceDynamic* Mid = Weak.Get();
 			if (!Mid) continue;
+			// (SARO-ROADS-20261201: the yard's sheet takes the corridor's ground, the yard's own)
+			const UMaterialInstanceDynamic* Ground = Weak == EdgeRun.SaroYardSheet && Yard ? Yard : Plain;
 			for (const TCHAR* Name : { TEXT("GroundTint"), TEXT("CrustTint"), TEXT("GravelTint") })
 			{
 				FLinearColor Want, Have;
@@ -1194,6 +1228,18 @@ namespace
 				float Want = 0, Have = 0;
 				if (Ground->GetScalarParameterValue(Name, Want) && (!Mid->GetScalarParameterValue(Name, Have) || !FMath::IsNearlyEqual(Have, Want, .001f))) Mid->SetScalarParameterValue(Name, Want);
 			}
+		}
+		// SARO-ROADS-20261201: SaroHero lays its ochre over the yard's land as decals, which draw on the lip but never on a translucent sheet:
+		// the yard's sheet takes the same ochre through its gain (measured at 11:00: the bare sheet 191,137,89 against the ochred land 156,98,55
+		// sRGB, a linear ratio of about .63 .48 .40 at OchreTone 2.6), in proportion to the decals' own colour (OchreTone x S47Nature::SaroOchre).
+		if (UMaterialInstanceDynamic* Mid = EdgeRun.SaroYardSheet.Get())
+		{
+			const FS47SaroHero::FTable T = FS47SaroHero::Table();
+			const float O = FMath::Clamp(T.Ochre, 0.f, 1.f) * FMath::Clamp(T.OchreShade, 0.f, 1.f) * FMath::Clamp(FS47SaroHero::Amount(), 0.f, 1.f);
+			const float Tone = FMath::Clamp(T.OchreTone * S47Nature::SaroOchre(), .1f, 6.f) / 2.6f;
+			const FLinearColor Want = FMath::Lerp(FLinearColor::White, FLinearColor(.66f * Tone, .5f * Tone, .42f * Tone, 1.f), O / .9f);
+			FLinearColor Have;
+			if (!Mid->GetVectorParameterValue(TEXT("Gain"), Have) || !Have.Equals(Want, .002f)) Mid->SetVectorParameterValue(TEXT("Gain"), Want);
 		}
 	}
 }
