@@ -17,6 +17,7 @@
 #include "S47PhotoLoop.h"
 #include "S47Places.h"
 #include "S47Rumble.h"
+#include "S47Soundscape.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -302,6 +303,61 @@ bool S47Ordinary::LikeTonight(int32 Seed,int32 Night,int32 LastNight)
  if(LastNight<=0||Night<LastNight+2||Night>LastNight+9||OrdinaryTonight(Seed,Night)!=EKind::None)return false;
  return float(S47OrdinaryLocal::Mix(Seed,Night,0x4c494b45u)%100000u)/100000.f<LikeShare;
 }
+// ---- HORROR-MEMORY-20261202: the light meter can lie (S47Ordinary.h) ----
+float S47Ordinary::MeterJitter(int32 Seed,double Clock)
+{
+ if(!FMath::IsFinite(Clock))return 1.f;
+ const uint32 V=S47OrdinaryLocal::Mix(Seed,int32(FMath::FloorToDouble(FMath::Max(0.,Clock)*2.)),0x4a495454u);
+ return .85f+.3f*float(V%10000u)/10000.f;
+}
+float S47Ordinary::MeterTwitch(int32 Seed,int32 Night,double Clock)
+{
+ if(!FMath::IsFinite(Clock)||Clock<0||OrdinaryTonight(Seed,Night)==EKind::None)return 0.f;
+ const int64 W=int64(FMath::FloorToDouble(Clock/MeterWindowS));
+ const uint32 V=S47OrdinaryLocal::Mix(Seed,Night,0x54574954u^uint32(W*2654435761ll));
+ if(V%4u!=0u)return 0.f;
+ const double Start=double(W)*MeterWindowS+(MeterWindowS-MeterTwitchS)*double((V>>8)%1000u)/1000.;
+ const double In=Clock-Start;
+ if(In<0||In>=MeterTwitchS)return 0.f;
+ // a sharp rise, a slower fall
+ const double Shape=In<MeterTwitchS*.2?In/(MeterTwitchS*.2):1.-(In-MeterTwitchS*.2)/(MeterTwitchS*.8);
+ return float((.3+.2*double((V>>20)%100u)/100.)*FMath::Clamp(Shape,0.,1.));
+}
+float S47Ordinary::MeterNoise(int32 Seed,int32 Night,double Clock,double WireM,EKind Near,double NearM)
+{
+ if(!FMath::IsFinite(Clock))return 0.f;
+ double Src=0;
+ if(FMath::IsFinite(WireM)&&WireM<MeterWireM)Src+=.1*(1.-WireM/MeterWireM)*(.75+.25*FMath::Sin(Clock*6.2831853*.7)); // the line's hum, close under it
+ if(FMath::IsFinite(NearM)&&NearM<MeterNearM)
+ {
+  const double Fall=FMath::Square(1.-NearM/MeterNearM);
+  if(Near==EKind::Radiosonde)Src+=.35*Fall*FS47Balloon::Blink(Clock,true);
+  else if(Near==EKind::Flare)Src+=(.15+.08*FMath::Sin(Clock*2.3)+.04*FMath::Sin(Clock*7.1))*Fall;
+ }
+ Src*=double(MeterJitter(Seed,Clock));
+ return FMath::Clamp(float(Src)+MeterTwitch(Seed,Night,Clock),0.f,1.f);
+}
+float S47Ordinary::MeterNoiseAt(const US47Main* M,FVector2D At,int32 Seed)
+{
+ const FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
+ if(!F||!On()||!FMath::IsFinite(At.X)||!FMath::IsFinite(At.Y))return 0.f;
+ const double Now=F->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Now);
+ const double Hour=FS47Happenings::NightHour(Now);
+ FVector2D Wire;double WireM=1e9;
+ if(!FS47Soundscape::NearestWire(At,MeterWireM,Wire,WireM))WireM=1e9;
+ EKind Near=EKind::None;double NearM=1e9;
+ for(const FS47FieldSources::FSource& Src:F->FieldSources.All())
+ {
+  const bool bLike=Src.Kind==LikeKind;
+  if((Src.Kind!=SourceKind&&!bLike)||!Shows(Src.Night,Night,Hour))continue;
+  const EKind K=FromSignature(Src.Signature);
+  if(K==EKind::None||K==EKind::Trailer||(!bLike&&Src.Settled>=0))continue; // (picked up: gone with the player)
+  const double D=FVector2D::Distance(FVector2D(Src.X,Src.Z),At);
+  if(D<NearM){NearM=D;Near=K;}
+ }
+ return MeterNoise(Seed,Night,Now,WireM,Near,NearM);
+}
 double S47Ordinary::CallHour(int32 Seed,int32 Night){return CallFrom+(CallTo-CallFrom)*double(S47OrdinaryLocal::Mix(Seed,Night,0x43414c4cu)%1000u)/1000.;}
 bool S47Ordinary::Shows(int32 SourceNight,int32 Night,double NightHour){return (Night==SourceNight&&NightHour>=ShowFrom)||(Night==SourceNight+1&&NightHour<ShowUntilNext);}
 const TCHAR* S47Ordinary::KindName(EKind K)
@@ -531,6 +587,26 @@ bool S47Ordinary::SelfTest(TArray<FString>& Lines)
   Check(bNames,TEXT("the kinds and their signatures read back; the receipt and the notebook's line as asked"));
   const double H=CallHour(3,5);
   Check(H>=CallFrom&&H<=CallTo&&Shows(5,5,21.)&&!Shows(5,5,19.)&&Shows(5,6,10.)&&!Shows(5,6,15.)&&!Shows(5,7,21.),TEXT("the call between 21:30 and 23:30; shown on its night and the next morning only"));
+ }
+ { // HORROR-MEMORY-20261202 (critique 8): the meter's lies from ordinary things
+  // a seed and an ordinary night, and one that is not
+  int32 Sd=5,OrdN=FromNight;while(OrdN<200&&OrdinaryTonight(Sd,OrdN)==EKind::None)++OrdN;
+  int32 PlainN=FromNight;while(PlainN<200&&OrdinaryTonight(Sd,PlainN)!=EKind::None)++PlainN;
+  int32 Windows=0,Twitched=0;bool bPlainQuiet=true,bBounded=true;
+  for(int32 W=0;W<400;++W)
+  {
+   float Most=0.f;
+   for(int32 K=0;K<50;++K){const double C=OrdN*86400.+W*MeterWindowS+K*.1;const float T=MeterTwitch(Sd,OrdN,C);Most=FMath::Max(Most,T);bBounded&=T>=0.f&&T<=.5f;bPlainQuiet&=MeterTwitch(Sd,PlainN,PlainN*86400.+W*MeterWindowS+K*.1)==0.f;}
+   ++Windows;Twitched+=Most>.05f?1:0;
+  }
+  bool bJitter=true;for(int32 K=0;K<200;++K){const float J=MeterJitter(Sd,K*.37);bJitter&=J>=.85f&&J<=1.15f;}
+  const double Clock=PlainN*86400.+3600.;
+  const float Far=MeterNoise(Sd,PlainN,Clock,1e9,EKind::None,1e9),Wire=MeterNoise(Sd,PlainN,Clock,5.,EKind::None,1e9),WireFar=MeterNoise(Sd,PlainN,Clock,39.,EKind::None,1e9);
+  float FlareNear=0,FlareFar=0,SondeMost=0;
+  for(int32 K=0;K<60;++K){const double C=Clock+K*.05;FlareNear=FMath::Max(FlareNear,MeterNoise(Sd,PlainN,C,1e9,EKind::Flare,3.));FlareFar=FMath::Max(FlareFar,MeterNoise(Sd,PlainN,C,1e9,EKind::Flare,70.));SondeMost=FMath::Max(SondeMost,MeterNoise(Sd,PlainN,C,1e9,EKind::Radiosonde,4.));}
+  const bool bNear=Far==0.f&&Wire>WireFar&&Wire>0.f&&FlareNear>.05f&&FlareFar==0.f&&SondeMost>.1f&&MeterNoise(Sd,PlainN,Clock,1e9,EKind::Trailer,2.)==0.f&&MeterNoiseAt(nullptr,FVector2D(0,0),Sd)==0.f;
+  Check(OrdN<200&&PlainN<200&&bBounded&&bPlainQuiet&&bJitter&&bNear&&Twitched>=Windows/8&&Twitched<=Windows*2/5,
+   *FString::Printf(TEXT("HORROR meter lies: on an ordinary night a false twitch in %d of %d windows (about one in four), none on another night; the wires, a flare and the beacon move the needle near them, a trailer and nothing far off do not; jitter within 15 %%"),Twitched,Windows));
  }
  {
   const TArray<FString> W=Words();

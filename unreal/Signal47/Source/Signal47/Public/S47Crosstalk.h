@@ -56,6 +56,13 @@ namespace S47Crosstalk
 	SIGNAL47_API EArrival ArrivalDo(bool bOn, bool bIn, bool bWas, bool bCame, bool bPlayed, double SinceArrive, bool bTraced);
 	SIGNAL47_API FString ArrivalToast();
 	SIGNAL47_API FString TraceToast();
+	// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet; horror critique 15): the arrival and the tape's stop do not answer too soon.
+	// Reaching the circle: the carrier keys in the ears and the low roll, nothing said. Its act never come: the marks are left where it
+	// pointed, to be found with the lamp (no toast, no "look closer"; the marks' own record when they are found; a wait with no marks:
+	// only "Nothing came while I was there."). The tape stopping on something not heard: "The meter jumped. Nothing I heard." and a tick
+	// on the pad as the needle kicks (FS47Tape). 0: as before.
+	SIGNAL47_API bool ArrivalQuietOn();
+	SIGNAL47_API FString TraceRecord(const FString& Clock, bool bMarks, bool bQuiet); // the field record of the wait; empty: none
 
 	// The week, 1 to 4, as the hive's phase has it (S47AlienAgenda::Phase); 0 once the crew is gone.
 	SIGNAL47_API int32 WeekOf(int32 Night);
@@ -191,6 +198,11 @@ namespace S47Crosstalk
 	// ---- FELT-0212 (s47.hive.LearnEcho; audit 14): the echo of what the hive learned, at the station (S47Hive::TakeEcho) ----
 	SIGNAL47_API FString EchoText(const FString& Word);
 	SIGNAL47_API void EchoSound(US47Main* M, const FString& Word);
+	// HORROR-MEMORY-20261202 (s47.hive.EchoQuiet; critique 14): when the echo plays. Off: in the station. On: only at the receiver with no
+	// carrier on the air for S47Hive::EchoQuietS. Pure.
+	SIGNAL47_API bool EchoNow(bool bQuiet, bool bInStation, bool bAtReceiver, bool bCarrierOnAir, double QuietFor);
+	// Its record: quiet, only "a carrier on no card"; off, the words that explain it, as before.
+	SIGNAL47_API FString EchoRecord(const FString& Word, const FString& Clock, bool bQuiet);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

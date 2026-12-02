@@ -24,6 +24,7 @@
 #include "S47SpineBeats.h"
 #include "S47SignalInstrument.h"
 #include "S47Story.h"
+#include "S47Tape.h"
 #include "S47StrikeField.h"
 #include "S47Tension.h"
 #include "S47UI.h"
@@ -55,6 +56,11 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvCross(TEXT("s47.signal.CrosstalkCross"), 1,
 		TEXT("FELT-0212 (Tom 2 Dec; six-map E): 1 from week two, once a CROSSTALK circle has been pencilled, a caught CROSSTALK gives a wedge from SARO (on the map two nights), not a ready circle; its act is held 1.5 h longer (never past dawn). A second line crosses it: the truck's direction finder nulling on the carrier while it is held, or EXT-05's telex the same night, 20 to 40 game minutes after the catch (a line from the edge of the sheet once torn off). Where they cross: a narrower circle \"crossed, day N / day M\", felt at the map (paper, pencil, a tick on the pad, \"Two bearings cross. Pencilled.\"). The catch at the receiver is felt too (the needle pinned, the carrier keyed, a tick). 0: the old circle at every catch."));
 	int32 ForceCross = -1;
+	// HORROR-MEMORY-20261202 (S47Crosstalk.h)
+	TAutoConsoleVariable<int32> CvArrivalQuiet(TEXT("s47.signal.ArrivalQuiet"), 1,
+		TEXT("HORROR-MEMORY-20261202 (horror critique 15): 1 the CROSSTALK arrival does not answer too soon: reaching the circle the carrier keys and the pad rolls, nothing said; an act that never came leaves its marks to be found with the lamp (no toast, no \"look closer\"); a tape that took something not heard stops with \"The meter jumped. Nothing I heard.\" and the needle's kick ticks on the pad. 0: as before (\"This is where the carrier pointed.\", the trace toast, \"Something on the tape.\")."));
+	int32 ForceArrivalQuiet = -1;
+	double EchoQuietFor = 0; // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet): game seconds at the receiver with nothing on the air
 	double SwingUntil = 0, SwingMhz = 0; // the receiver's needle pinned after a catch (real seconds)
 
 	uint32 Mix(uint32 X) { X ^= X >> 16; X *= 0x7feb352du; X ^= X >> 15; X *= 0x846ca68bu; X ^= X >> 16; return X; }
@@ -177,6 +183,12 @@ S47Crosstalk::EArrival S47Crosstalk::ArrivalDo(bool bOn, bool bIn, bool bWas, bo
 }
 FString S47Crosstalk::ArrivalToast() { return TEXT("CROSSTALK / This is where the carrier pointed."); }
 FString S47Crosstalk::TraceToast() { return TEXT("CROSSTALK / Nothing came. The ground here is pressed flat: look closer."); }
+bool S47Crosstalk::ArrivalQuietOn() { using namespace S47CrosstalkLocal; return ForceArrivalQuiet >= 0 ? ForceArrivalQuiet != 0 : CvArrivalQuiet.GetValueOnGameThread() != 0; }
+FString S47Crosstalk::TraceRecord(const FString& Clock, bool bMarks, bool bQuiet)
+{
+	if (bQuiet) return bMarks ? FString() : FString::Printf(TEXT("%s. Out where the carrier pointed. Nothing came while I was there."), *Clock);
+	return FString::Printf(TEXT("%s. Out where the carrier pointed. Nothing came while I was there%s"), *Clock, bMarks ? TEXT(", but something had been: the ground pressed flat, a haze low over it.") : TEXT(". It knew I had come."));
+}
 
 bool S47Crosstalk::RealPlacesOn()
 {
@@ -590,6 +602,17 @@ FString S47Crosstalk::EchoText(const FString& Word)
 	return TEXT("CROSSTALK / The carrier dips each time the control room lights flicker, as if it were keeping time with the switch.");
 }
 
+bool S47Crosstalk::EchoNow(bool bQuiet, bool bInStation, bool bAtReceiver, bool bCarrierOnAir, double QuietFor)
+{
+	if (!bQuiet) return bInStation;
+	return bAtReceiver && !bCarrierOnAir && FMath::IsFinite(QuietFor) && QuietFor >= S47Hive::EchoQuietS;
+}
+FString S47Crosstalk::EchoRecord(const FString& Word, const FString& Clock, bool bQuiet)
+{
+	if (bQuiet) return FString::Printf(TEXT("%s. On the monitor, a carrier on no card."), *Clock);
+	return FString::Printf(TEXT("%s. %s"), *Clock, *EchoText(Word).Replace(TEXT("CROSSTALK / "), TEXT("On the monitor, a carrier on no card. ")));
+}
+
 void S47Crosstalk::EchoSound(US47Main* M, const FString& Word)
 {
 	if (!M || !M->Audio) return;
@@ -854,6 +877,11 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		if (Real < SwingUntil) { S47Crosstalk::FLive L; L.bSet = true; L.Mhz = SwingMhz; L.Level = 1.f; L.bKeyed = FMath::Fmod(Real * 5., 1.) < .55; S47Crosstalk::SetLive(L); }
 		else SwingUntil = 0;
 	}
+	// HORROR-MEMORY-20261202 (s47.hive.EchoQuiet "taped"): the player's own cassette on the monitor moves the TUNE zoom's needle, its kick
+	if (Tape && Tape->Echoing() && M && M->Story)
+	{
+		S47Crosstalk::FLive L; L.bSet = true; L.Mhz = M->Story->Rx.Frequency; L.Level = Tape->EchoLevel(); L.bKeyed = L.Level > .6f; S47Crosstalk::SetLive(L);
+	}
 	if (!S47Crosstalk::On() || !M || !RulesLive() || InTutorial() || !FMath::IsFinite(Dt) || Dt <= 0) return;
 	const S47HiveCore::FMind* Mind = S47Hive::LiveMind();
 	if (!Mind || S47Hive::GameSeed() != Seed()) return;
@@ -864,16 +892,24 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	// FELT-0212 (s47.signal.CrosstalkCross): the morning after an uncrossed wedge, EXT-05's telex with its own bearing on the carrier
 	S47Crosstalk::StepExt05(*this);
 	// FELT-0212 (s47.hive.LearnEcho; audit 14): what the hive learned of the player comes back on the monitor, in the station, rarely
-	if (S47Hive::LearnEchoOn() && HasPower() && !Held() && FS47FieldRadio::InSaroBuilding(M))
+	// HORROR-MEMORY-20261202 (s47.hive.EchoQuiet; critique 14): heard, not explained: at the receiver in a quiet stretch, no toast, a
+	// record that says only "a carrier on no card"; sometimes it is the player's own last cassette on the monitor
 	{
+		const bool bQuiet = S47Hive::EchoQuietOn();
+		bool bAir = false;
+		if (bQuiet) for (const FS47HiveEmission& X : S47Hive::TonightEmissions()) bAir |= Now >= X.StartClock && Now < X.EndClock;
+		const bool bAtRx = bQuiet && CurrentJob() && HasPower() && M->Story && M->Story->Rx.bPowered && !Held() && TerminalOnGlass() && ActiveTerminal == 1 && M->World && M->World->Area == TEXT("saro");
+		EchoQuietFor = bAtRx && !bAir && !(Tape && Tape->Echoing()) ? EchoQuietFor + Dt : 0.;
 		FString Word;
-		if (S47Hive::TakeEcho(Night, Week, Word))
+		if (S47Hive::LearnEchoOn() && HasPower() && !Held() && S47Crosstalk::EchoNow(bQuiet, FS47FieldRadio::InSaroBuilding(M), bAtRx, bAir, EchoQuietFor) && S47Hive::TakeEcho(Night, Week, Word))
 		{
-			S47Crosstalk::EchoSound(M, Word);
-			if (M->UI) M->UI->Toast(S47Crosstalk::EchoText(Word), 8);
+			const bool bTaped = bQuiet && Tape && S47Hive::EchoTaped(!Tape->Takes().IsEmpty(), Seed(), Night) && Tape->PlayEcho();
+			if (!bTaped) S47Crosstalk::EchoSound(M, Word);
+			if (M->UI && !bQuiet) M->UI->Toast(S47Crosstalk::EchoText(Word), 8);
 			const FString Key = FString::Printf(TEXT("crosstalk-echo-%d"), Night);
-			if (!HasFinding(Key)) RecordEvidence(Key, FString::Printf(TEXT("%s. %s"), *S47Script::PlayerClock(Now), *S47Crosstalk::EchoText(Word).Replace(TEXT("CROSSTALK / "), TEXT("On the monitor, a carrier on no card. "))));
-			UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: the hive's echo of what it learned (%s), night %d"), *Word, Night);
+			if (!HasFinding(Key)) RecordEvidence(Key, S47Crosstalk::EchoRecord(Word, S47Script::PlayerClock(Now), bQuiet));
+			EchoQuietFor = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: the hive's echo of what it learned (%s), night %d%s"), *Word, Night, bTaped ? TEXT(", taped: the player's own cassette on the monitor") : bQuiet ? TEXT(", quiet") : TEXT(""));
 		}
 	}
 
@@ -978,7 +1014,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			if (Felt == S47Crosstalk::EArrival::Arrive)
 			{
 				Ear.ArriveAt[E.Slot] = Now; Ear.ArrivalSaid |= B;
-				if (M->UI) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6);
+				if (M->UI && !S47Crosstalk::ArrivalQuietOn()) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6); // HORROR-MEMORY: quiet, the carrier keys and nothing more
 				if (M->Audio)
 				{
 					// the carrier keyed in the ears a moment, its own pattern, as the receiver had it; and the set's crackle under it
@@ -1011,16 +1047,18 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					bMarks = true;
 				}
 				const FString Key = FString::Printf(TEXT("crosstalk-trace-%d-%d"), Night, E.Slot);
-				if (!HasFinding(Key)) RecordEvidence(Key, FString::Printf(TEXT("%s. Out where the carrier pointed. Nothing came while I was there%s"), *S47Script::PlayerClock(Now),
-					bMarks ? TEXT(", but something had been: the ground pressed flat, a haze low over it.") : TEXT(". It knew I had come.")));
-				if (bMarks && bInCircle && M->UI) M->UI->Toast(S47Crosstalk::TraceToast(), 7);
-				if (bInCircle) S47Rumble::Pulse(M, .3f, .6f, S47Rumble::Low);
+				// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet): quiet, the marks are found with the lamp and say themselves
+				const bool bQuietArrival = S47Crosstalk::ArrivalQuietOn();
+				const FString Wait = S47Crosstalk::TraceRecord(S47Script::PlayerClock(Now), bMarks, bQuietArrival);
+				if (!HasFinding(Key) && !Wait.IsEmpty()) RecordEvidence(Key, Wait);
+				if (bMarks && bInCircle && M->UI && !bQuietArrival) M->UI->Toast(S47Crosstalk::TraceToast(), 7);
+				if (bInCircle && !bQuietArrival) S47Rumble::Pulse(M, .3f, .6f, S47Rumble::Low);
 				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk felt: night %d slot %d, its act never came at %s: %s"), Night, E.Slot, *Target, bMarks ? TEXT("the marks left there") : TEXT("a field record of the wait"));
 			}
 			if ((Ear.Arrived & B) && bCame)
 			{
 				S47Hive::NoteEmission(E.Slot, ES47HiveHeard::Followed);
-				if (M->UI && !(Ear.ArrivalSaid & B)) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6); // (FELT-0212: said at the arrival already)
+				if (M->UI && !(Ear.ArrivalSaid & B) && !S47Crosstalk::ArrivalQuietOn()) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6); // (FELT-0212: said at the arrival already; HORROR-MEMORY: never when quiet)
 				if (!Ear.bFollowSaid && M->FieldRadio && M->FieldRadio->HearsDaleNow()) { Ear.bFollowSaid = true; M->FieldRadio->Message(S47Crosstalk::DaleLine(3)); }
 				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d followed out to %s"), Night, E.Slot, *Target);
 			}
@@ -1433,6 +1471,19 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			&& Clean(Ext05Page(21 * 3600. + 47 * 60., 47.4, TEXT("north-northwest"))) && SafeClock(21 * 3600. + 47 * 60.) == TEXT("21:48") && SafeClock(22 * 3600. + 5 * 60.) == TEXT("22:05");
 		for (const TCHAR* W : { TEXT("photographed"), TEXT("answered"), TEXT("came_closer"), TEXT("went_in"), TEXT("watched"), TEXT("called_dale"), TEXT("lights_on"), TEXT("noticed") }) bWords &= Clean(EchoText(W)) && EchoText(W).StartsWith(TEXT("CROSSTALK / "));
 		Check(bWords, TEXT("FELT cross and echo: the wedge, the crossing, the truck's null, EXT-05's telex and the hive's echoes in plain words, none of the banned, never a 47"));
+		// HORROR-MEMORY-20261202 (s47.hive.EchoQuiet, s47.signal.ArrivalQuiet)
+		const bool bEchoWhen = EchoNow(false, true, false, true, 0) && !EchoNow(false, false, true, false, 99) && !EchoNow(true, true, false, false, 99) && !EchoNow(true, true, true, true, 99)
+			&& !EchoNow(true, true, true, false, S47Hive::EchoQuietS - .1) && EchoNow(true, false, true, false, S47Hive::EchoQuietS);
+		const FString QuietRec = EchoRecord(TEXT("photographed"), TEXT("01:10"), true), OldRec = EchoRecord(TEXT("photographed"), TEXT("01:10"), false);
+		const bool bEchoRec = QuietRec == TEXT("01:10. On the monitor, a carrier on no card.") && OldRec.Contains(TEXT("flash")) && OldRec.StartsWith(TEXT("01:10. On the monitor, a carrier on no card. ")) && Clean(QuietRec);
+		Check(bEchoWhen && bEchoRec, TEXT("HORROR echo quiet: only at the receiver with nothing on the air for a while, the record only \"a carrier on no card\"; s47.hive.EchoQuiet 0: in the station, explained, as before"));
+		const int32 WasQuiet = ForceArrivalQuiet;
+		ForceArrivalQuiet = 0; const bool bQuietOff = !ArrivalQuietOn();
+		ForceArrivalQuiet = 1; const bool bQuietOnNow = ArrivalQuietOn();
+		ForceArrivalQuiet = WasQuiet;
+		const bool bTrace = TraceRecord(TEXT("02:00"), true, true).IsEmpty() && TraceRecord(TEXT("02:00"), false, true) == TEXT("02:00. Out where the carrier pointed. Nothing came while I was there.")
+			&& TraceRecord(TEXT("02:00"), true, false).Contains(TEXT("pressed flat")) && TraceRecord(TEXT("02:00"), false, false).Contains(TEXT("It knew I had come.")) && Clean(TraceRecord(TEXT("02:00"), false, true));
+		Check(bQuietOff && bQuietOnNow && bTrace, TEXT("HORROR arrival quiet: the wait's record says nothing came, the marks say themselves when found; s47.signal.ArrivalQuiet 0: the old record and toasts"));
 		// the place remembers you: with no ledger the land act's place is as before; a place known from two earlier nights is preferred
 		const FS47EventPlaces C(nullptr);
 		const TArray<FString> NoHeld;

@@ -14,6 +14,8 @@
 #include "S47PhotoLoop.h"
 #include "S47Album.h"
 #include "S47Night.h"
+#include "S47Flashlight.h"
+#include "S47Seen.h"
 #include "S47LoopLedger.h"
 #include "S47ArrayWork.h"
 #include "S47FreeformWorld.h"
@@ -1240,7 +1242,8 @@ bool FS47Places::Use(const FString& Id)
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.
  bool bNews=!Extra.IsEmpty();
  // FELT-0212 (s47.hive.PlaceMemory): back here on a later night, something was here after the player; once a night in the record
- if(!AtSaro(Id))
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): not in the panel; the sign is found with the eyes (StepMemory)
+ if(!AtSaro(Id)&&!S47Hive::MemoryGrowOn())
  {
   const int32 Night=FS47FreeformSession::NightOf(F.Clock());
   if(const uint8 Sign=S47Hive::PlaceSign(Id,Night);Sign!=S47Hive::SignNone)
@@ -1691,12 +1694,39 @@ FString FS47Places::MemoryLine(uint8 Sign)
  case S47Hive::SignCast:return TEXT("Your cast hole from the other night has been dug out wider, the edges clean, the spoil piled neat beside it. As if something wanted the shape of it too.");
  case S47Hive::SignStones:return TEXT("A ring of small stones sits where you stood to take your photographs the other night. You did not put them there.");
  case S47Hive::SignTracks:return TEXT("Your own tire tracks from the other night are still here. Someone has laid small stones all the way round them, a careful ring.");
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow)
+ case S47Hive::SignLine:return TEXT("A line of small stones runs off across the ground from where you stood the other nights, each one set a pace from the last. It points the way back to the station.");
+ case S47Hive::SignTruck:return TEXT("Small stones in a ring round the truck, where you parked it tonight. They were not there when you pulled up.");
+ case S47Hive::SignHid:return TEXT("A ring of small stones round the spot where you lay hidden the other night. Exactly there.");
  default:return FString();
  }
 }
 FString FS47Places::MemoryThought(uint8 Sign)
 {
- return Sign==S47Hive::SignCast?FString(TEXT("Somebody has been at my cast hole.")):Sign==S47Hive::SignStones?FString(TEXT("Stones. Where I stood with the camera.")):FString(TEXT("Something has been here since I was."));
+ switch(Sign)
+ {
+ case S47Hive::SignCast:return TEXT("Somebody has been at my cast hole.");
+ case S47Hive::SignStones:return TEXT("Stones. Where I stood with the camera.");
+ case S47Hive::SignLine:return TEXT("It points home.");
+ case S47Hive::SignTruck:return TEXT("Round the truck. Tonight.");
+ case S47Hive::SignHid:return TEXT("That's where I was lying.");
+ default:return TEXT("Something has been here since I was.");
+ }
+}
+bool FS47Places::SignSays(bool bGrow,uint8 Sign,double NearestM,bool bSeenLit,bool bSeenUnlit)
+{
+ if(Sign==S47Hive::SignNone||!FMath::IsFinite(NearestM))return false;
+ if(!bGrow)return NearestM<30.; // as before: near the place
+ if(NearestM>SignSeeM)return false;
+ return bSeenLit||(Sign==S47Hive::SignHid&&bSeenUnlit);
+}
+TArray<FVector2D> FS47Places::LineStones(double FromX,double FromZ,double SaroX,double SaroZ,int32 Count,double Step)
+{
+ TArray<FVector2D> Out;
+ FVector2D Dir(SaroX-FromX,SaroZ-FromZ);
+ if(!Dir.Normalize())Dir=FVector2D(0,-1);
+ for(int32 I=0;I<FMath::Clamp(Count,0,64);++I)Out.Add(FVector2D(FromX,FromZ)+Dir*(Step*double(I)));
+ return Out;
 }
 void FS47Places::StepMemory(double Dt)
 {
@@ -1716,11 +1746,22 @@ void FS47Places::StepMemory(double Dt)
   if(Away<NearAway){NearAway=Away;Near=&B;}
  }
  const uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
- const FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
+ FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
+ // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, once the player is out of it near the place
+ double TruckX=0,TruckZ=0;bool bTruckHere=false;
+ if(Sign==S47Hive::SignTruck&&M->World)
+ {
+  if(const FS47Truck* T=M->World->IdleTruckNow())
+  {
+   TruckX=T->Position.X-Road.X;TruckZ=T->Position.Z-Road.Z;
+   bTruckHere=FVector2D::Distance(FVector2D(TruckX,TruckZ),FVector2D(Near->X,Near->Z))<260.;
+  }
+  if(!bTruckHere&&StonesAt!=Want)Want.Reset(); // (not yet: still driving, or parked far off)
+ }
  if(Want!=StonesAt||StonesNight!=Night||StonesSign!=Sign)
  {
   for(const TWeakObjectPtr<UStaticMeshComponent>& C:Stones)if(UStaticMeshComponent* X=C.Get())X->SetVisibility(false);
-  StonesAt=Want;StonesNight=Night;StonesSign=Sign;
+  StonesAt=Want;StonesNight=Night;StonesSign=Sign;StonesXZ.Reset();
   if(Want.IsEmpty())return;
   Stones.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& C){return !C.IsValid();}); // (a new scene: built again)
   // the shapes: small grey stones in a ring (round the tracks, wide; round where the camera stood, tight), or the cast hole dug out
@@ -1746,9 +1787,14 @@ void FS47Places::StepMemory(double Dt)
   {
    for(const FS47PlasterCasts::FCast& Cast:F.Casts.All())if(FVector2D::Distance(FVector2D(Cast.RoadX,Cast.RoadZ),FVector2D(Near->X,Near->Z))<65.){Cx=Cast.RoadX;Cz=Cast.RoadZ;}
   }
+  else if(Sign==S47Hive::SignTruck){Cx=TruckX;Cz=TruckZ;}
+  else if(Sign==S47Hive::SignHid){if(const S47Hive::FPlaceMem* L=S47Hive::PlaceLedger(Want);L&&L->HidNight>0){Cx=L->HidX;Cz=L->HidZ;}}
   else{const double Off=Sign==S47Hive::SignTracks?9.:5.;Cx+=FMath::Cos(Side)*Off;Cz+=FMath::Sin(Side)*Off;}
-  const int32 Ring=Sign==S47Hive::SignTracks?13:Sign==S47Hive::SignStones?9:6;
-  const double Rx=Sign==S47Hive::SignTracks?3.4:Sign==S47Hive::SignStones?1.3:.9,Rz=Sign==S47Hive::SignTracks?1.6:Rx;
+  const int32 Ring=Sign==S47Hive::SignTracks||Sign==S47Hive::SignTruck?13:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?9:Sign==S47Hive::SignLine?13:6;
+  const double Rx=Sign==S47Hive::SignTruck?3.9:Sign==S47Hive::SignTracks?3.4:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?1.3:.9,Rz=Sign==S47Hive::SignTracks?1.6:Sign==S47Hive::SignTruck?2.6:Rx;
+  // HORROR-MEMORY-20261202: the line runs from where the player stood toward SARO, a pace between stones
+  TArray<FVector2D> Line;
+  if(Sign==S47Hive::SignLine){double Sx=0,Sz=0;SaroRoad(Sx,Sz);Line=LineStones(Cx,Cz,Sx,Sz,Ring,.95);}
   for(int32 I=0;I<Stones.Num();++I)
   {
    UStaticMeshComponent* C=Stones[I].Get();if(!C)continue;
@@ -1758,7 +1804,9 @@ void FS47Places::StepMemory(double Dt)
    const int32 K=bHole?0:I-1;
    if(!bHole&&K>=Ring)continue;
    const double A=Side+6.2831853*double(K)/double(Ring);
-   const double X=bHole?Cx+1.1:Cx+FMath::Cos(A)*Rx,Z=bHole?Cz:Cz+FMath::Sin(A)*Rz;
+   double X=bHole?Cx+1.1:Cx+FMath::Cos(A)*Rx,Z=bHole?Cz:Cz+FMath::Sin(A)*Rz;
+   if(!bHole&&Line.IsValidIndex(K)){X=Line[K].X;Z=Line[K].Y;}
+   StonesXZ.Add(FVector2D(X,Z));
    const double Wx=Road.X+X,Wz=Road.Z+Z;
    double Y=Road.Y+S47RoadTerrain::SurfaceY(X,Z);
    if(M->Player->Floor){const double Fl=M->Player->Floor(Wx,Wz);if(FMath::IsFinite(Fl))Y=Fl;}
@@ -1771,12 +1819,49 @@ void FS47Places::StepMemory(double Dt)
  }
  // the player comes close to it: their own thought, once a night, and a soft tick on the pad
  const FString SaidKey=FString::Printf(TEXT("%s/%d"),*StonesAt,StonesNight);
- if(!StonesAt.IsEmpty()&&MemorySaid!=SaidKey&&Near&&NearAway<30.&&M->UI)
+ if(StonesAt.IsEmpty()||MemorySaid==SaidKey||!Near||!M->UI)return;
+ const bool bGrow=S47Hive::MemoryGrowOn();
+ if(!bGrow)
  {
+  if(!SignSays(false,StonesSign,NearAway,false,false))return;
   MemorySaid=SaidKey;
   M->UI->Thought(MemoryThought(StonesSign),5.f);
   S47Rumble::Pulse(M,.3f,.25f,S47Rumble::Heartbeat);
+  return;
  }
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow; critique 6, 13): found with the eyes: the nearest stone within reach, in view, lit
+ // (the hid ring by any light), nothing between; then the thought, a tick (no heartbeat: nothing is here now) and the record
+ double Best=1e18;FVector2D BestXZ=FVector2D::ZeroVector;
+ for(const FVector2D& P:StonesXZ){const double D=FVector2D::Distance(P,FVector2D(M->Player->Pos.X-Road.X,M->Player->Pos.Z-Road.Z));if(D<Best){Best=D;BestXZ=P;}}
+ if(Best>SignSeeM)return;
+ double Y=Road.Y+S47RoadTerrain::SurfaceY(BestXZ.X,BestXZ.Y);
+ if(M->Player->Floor){const double Fl=M->Player->Floor(Road.X+BestXZ.X,Road.Z+BestXZ.Y);if(FMath::IsFinite(Fl))Y=Fl;}
+ const FVector At(Road.X+BestXZ.X,Y+.1,Road.Z+BestXZ.Y);
+ // in view (S47Facing), nothing solid between (the stones have no collision), and lit: by day, or in the lamp's beam
+ const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ bool bSeen=S47Facing(Cam,At,SignSeeM+1.,38.);
+ if(bSeen)if(UWorld* W=M->Web->GetWorld())
+ {
+  FCollisionQueryParams Q(TEXT("S47PlaceMemorySight"),true);Q.AddIgnoredActor(M->Player.Get());
+  const FVector End=At+(Cam.Pos-At).GetSafeNormal()*.35;FHitResult Hit;
+  bSeen=!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(End),ECC_Visibility,Q);
+ }
+ const double Hr=FMath::Fmod(F.Clock(),86400.)/3600.;
+ const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
+ const FVector To=At-Cam.Pos;
+ const bool bBeam=Lamp&&Lamp->bOn&&!Lamp->Dead()&&FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)))<=22.;
+ const bool bLit=bSeen&&(bBeam||(Hr>=6.2&&Hr<19.6));
+ const bool bUnlit=bSeen&&!bLit;
+ if(!SignSays(true,StonesSign,Best,bLit,bUnlit))return;
+ MemorySaid=SaidKey;
+ M->UI->Thought(MemoryThought(StonesSign),5.f);
+ S47Rumble::Pulse(M,.3f,.18f,S47Rumble::Tick);
+ if(const FDef* D=Def(StonesAt))
+ {
+  const FString MemKey=FString::Printf(TEXT("place_%s_remembers_n%d"),*StonesAt,StonesNight);
+  if(!F.HasFinding(MemKey))F.RecordEvidence(MemKey,FString::Printf(TEXT("%s. At %s, where I was on another night. %s"),*S47Script::PlayerClock(F.Clock()),D->Title,*MemoryLine(StonesSign)));
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: place memory: %s, night %d: sign %d seen at %.1f m"),*StonesAt,StonesNight,int32(StonesSign),Best);
 }
 FS47Places::FBearing FS47Places::StationFix(int32 Day,double Clock,int32 Branches,double FromX,double FromZ,double ToX,double ToZ,float Roll,const FString& Target,float RingRoll)
 {
@@ -2903,6 +2988,22 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    bMemWords&=MemoryLine(Sg).Len()>30&&!L.Contains(TEXT("alien"))&&!L.Contains(TEXT("47"))&&!L.Contains(TEXT("ufo"))&&!L.Contains(TEXT("saucer"));
   }
   Check(bMemWords,TEXT("FELT place memory: the sign at a place the player came back to is said in plain words (tracks ringed, a stone circle, the cast hole dug out)"));
+  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the grown signs in plain words; found only by sight within 8 m and lit (the hid ring
+  // by any light); the switch off: at 30 m as before; the line points at SARO
+  bool bGrowWords=true;
+  for(const uint8 Sg:{uint8(S47Hive::SignLine),uint8(S47Hive::SignTruck),uint8(S47Hive::SignHid)})
+  {
+   const FString L=(MemoryLine(Sg)+TEXT(" ")+MemoryThought(Sg)).ToLower();
+   bGrowWords&=MemoryLine(Sg).Len()>30&&!MemoryThought(Sg).IsEmpty()&&!L.Contains(TEXT("alien"))&&!L.Contains(TEXT("47"))&&!L.Contains(TEXT("ufo"))&&!L.Contains(TEXT("saucer"))&&!L.Contains(TEXT("jeep"))&&!L.Contains(TEXT("abduct"));
+  }
+  const bool bSays=!SignSays(true,S47Hive::SignStones,7.,false,true)&&SignSays(true,S47Hive::SignStones,7.,true,false)&&!SignSays(true,S47Hive::SignStones,12.,true,false)
+   &&SignSays(true,S47Hive::SignHid,6.,false,true)&&!SignSays(true,S47Hive::SignHid,6.,false,false)&&!SignSays(true,S47Hive::SignNone,1.,true,true)
+   &&SignSays(false,S47Hive::SignTracks,25.,false,false)&&!SignSays(false,S47Hive::SignTracks,31.,true,true);
+  double Sx=0,Sz=0;SaroRoad(Sx,Sz);
+  const TArray<FVector2D> Ln=LineStones(Sx+300.,Sz+400.,Sx,Sz,13,.95);
+  const bool bLine=Ln.Num()==13&&FVector2D::Distance(Ln[0],FVector2D(Sx+300.,Sz+400.))<1e-6&&FVector2D::Distance(Ln[12],FVector2D(Sx,Sz))<FVector2D::Distance(Ln[0],FVector2D(Sx,Sz))-11.&&FMath::IsNearlyEqual(FVector2D::Distance(Ln[1],Ln[0]),.95,1e-6)
+   &&LineStones(5,5,5,5,3,1.).Num()==3;
+  Check(bGrowWords&&bSays&&bLine,TEXT("HORROR memory: the line at SARO, the ring round the truck and round the hiding spot in plain words; said only when seen within 8 m and lit (the hid ring by any light), at 30 m with s47.hive.MemoryGrow 0; the line's stones step toward SARO"));
  }
  { // FIELD-SOURCES-20261114 trinn 1: a slip's source id is an optional key of its own
   FBearing Src;Src.Day=3;Src.Az=120;Src.Spread=20;Src.Target=TEXT("The dry wash");Src.Clock=3*86400.;Src.Until=Src.Clock+3600;FBearing Plain=Src;Src.SourceId=TEXT("src.n3.1");
