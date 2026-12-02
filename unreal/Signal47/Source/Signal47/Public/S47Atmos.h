@@ -81,6 +81,17 @@ namespace S47Atmos
 	SIGNAL47_API float RoseSkyShare();
 	/** The rose by the light's sun height and the game's clock (tests). */
 	SIGNAL47_API double RoseAt(double LightSunElevDeg, double GameClockOfDay);
+	/** LIGHT-EYE-20261203 s47.look.HorrorPockets (light/shadow audit item 6): one local fog pocket round the player inside a horror place
+	 *  at night (S47NightLook::HorrorRoom: the barn, the church, the cinema, the old house, the sheds, SARO's records, the east wing),
+	 *  so the flashlight's beam has a body in the air there. Low (under the ceiling), lit only through the volumetric fog by the lamps
+	 *  and the flashlight, no glow of its own; the global fog is never touched and it is never drawn outdoors (so never in the town's
+	 *  streets) or with Fog Off. Its strength (pure): bOn the switch, Night 0 to 1, Outdoors 0 under a roof to 1. 0: none. */
+	SIGNAL47_API double HorrorPocketK(bool bOn, double Night, double Outdoors, bool bHorrorRoom, int32 FogTier, bool bAllowed);
+	/** Each frame from S47NightLook::Step: eases toward HorrorPocketK and keeps the pocket on the player (EyeUE). */
+	SIGNAL47_API void StepHorrorPocket(UWorld* World, double Night, double Outdoors, bool bHorrorRoom, const FVector& EyeUE, int32 FogTier, bool bAllowed, double Dt);
+	/** The pocket's strength drawn now, 0 to 1 (logs and tests). */
+	SIGNAL47_API float HorrorPocketNow();
+	SIGNAL47_API bool HorrorPocketSelfTest(TArray<FString>& Lines);
 	/** Self-test lines (S47SelfTest): the pure parts. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

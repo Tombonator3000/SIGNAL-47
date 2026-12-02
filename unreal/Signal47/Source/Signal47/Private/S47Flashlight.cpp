@@ -59,6 +59,13 @@ namespace
 	TAutoConsoleVariable<float> CvSixRange(TEXT("s47.light.SixVoltRange"), 100.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's reach in metres."));
 	TAutoConsoleVariable<float> CvSixCone(TEXT("s47.light.SixVoltCone"), 30.f, TEXT("FLASHLIGHT-20261124: the six-volt hand lamp's spill, half angle in degrees."));
 	constexpr float ProfileCone = 30.f;
+
+	// LIGHT-EYE-20261203 (S47Flashlight.h, FSway): the lamp held in a hand, its shadows swinging as the player turns
+	TAutoConsoleVariable<int32> CvFlashSway(TEXT("s47.flash.Sway"), 1,
+		TEXT("LIGHT-EYE-20261203 (light/shadow audit item 1): 1 (default) the flashlight's aim lags the view on a damped spring (about 0.1 s), bobs a little with the walk and shakes a little ")
+		TEXT("when something is near, never more than s47.flash.SwayMax degrees off the view's centre, back on the centre at rest: its shadows swing over the walls as you turn. 0: fixed to the view exactly as before. Read live."));
+	TAutoConsoleVariable<float> CvFlashSwayMax(TEXT("s47.flash.SwayMax"), 6.f, TEXT("LIGHT-EYE-20261203: the most the flashlight's beam may be off the view's centre, degrees (2 to 10)."));
+	TAutoConsoleVariable<float> CvFlashSwayLag(TEXT("s47.flash.SwayLag"), .1f, TEXT("LIGHT-EYE-20261203: the flashlight's lag behind the view, seconds (the spring's time; .05 to .25)."));
 	// the bulb's colour: today's, the two cells' warmer one, the sealed beam's
 	constexpr uint32 HexToday = 0xffe6c0, HexTwoCell = 0xffd8a8, HexSixVolt = 0xffe2b8;
 
@@ -277,6 +284,68 @@ int32 FS47Flashlight::TakeNotice()
 	return 0;
 }
 
+bool FS47Flashlight::SwayOn()
+{
+	return CvFlashSway.GetValueOnAnyThread() != 0;
+}
+
+void FS47Flashlight::SwayStep(FSway& S, double CamYaw, double CamPitch, double Speed, double Stress, double Dt, double T, double MaxDeg, double LagS,
+	double& OutYaw, double& OutPitch)
+{
+	OutYaw = OutPitch = 0;
+	MaxDeg = FMath::Clamp(FMath::IsFinite(MaxDeg) ? MaxDeg : 6.0, 0.0, 10.0);
+	if (!FMath::IsFinite(CamYaw) || !FMath::IsFinite(CamPitch)) return;
+	// a cut or a teleport (the view turned more than CutDeg in one frame): taken as it is, never swung through
+	const bool bCut = S.bInit && (FMath::Abs(FMath::UnwindDegrees(CamYaw - S.CamYaw)) > CutDeg || FMath::Abs(CamPitch - S.CamPitch) > CutDeg);
+	if (!S.bInit || !FMath::IsFinite(Dt) || Dt > .5 || bCut)
+	{
+		// the first look, a jump or a load: the view is taken as it is and the lamp on its centre
+		S = FSway(); S.CamYaw = CamYaw; S.CamPitch = CamPitch; S.bInit = true;
+		return;
+	}
+	if (Dt <= 0) { OutYaw = S.Yaw; OutPitch = S.Pitch; return; }
+	// the view moved: the lamp, held in the world, stays behind by as much
+	S.Yaw -= FMath::UnwindDegrees(CamYaw - S.CamYaw);
+	S.Pitch -= CamPitch - S.CamPitch;
+	S.CamYaw = CamYaw; S.CamPitch = CamPitch;
+	// a damped spring back to the centre (a slight over-swing: the shadows rock once), in steps short enough to stay stable
+	const double W = 1.0 / FMath::Clamp(FMath::IsFinite(LagS) ? LagS : .1, .05, .25), Zeta = .55;
+	const int32 N = FMath::Clamp(FMath::CeilToInt(Dt * 240.0), 1, 120);
+	const double H = Dt / N;
+	auto Bound = [&S, MaxDeg]()
+	{
+		const double R = FMath::Sqrt(S.Yaw * S.Yaw + S.Pitch * S.Pitch);
+		if (R <= MaxDeg || R <= 0) return;
+		const double Ux = S.Yaw / R, Uy = S.Pitch / R;
+		S.Yaw = Ux * MaxDeg; S.Pitch = Uy * MaxDeg;
+		const double Out = S.VYaw * Ux + S.VPitch * Uy;   // the speed outward is stopped at the edge (the arm's reach)
+		if (Out > 0) { S.VYaw -= Out * Ux; S.VPitch -= Out * Uy; }
+	};
+	Bound();
+	for (int32 I = 0; I < N; ++I)
+	{
+		S.VYaw += (-W * W * S.Yaw - 2 * Zeta * W * S.VYaw) * H;
+		S.VPitch += (-W * W * S.Pitch - 2 * Zeta * W * S.VPitch) * H;
+		S.Yaw += S.VYaw * H; S.Pitch += S.VPitch * H;
+		Bound();
+	}
+	// the walk: a dip each step and a sway each stride, from nothing standing still to about a degree at a run
+	const double V = FMath::Clamp(FMath::IsFinite(Speed) ? Speed : 0.0, 0.0, 8.0);
+	S.BobPhase = FMath::Fmod(S.BobPhase + Dt * 2 * UE_DOUBLE_PI * V / .75, 4 * UE_DOUBLE_PI);
+	const double Amp = .7 * FMath::Min(V / 2.0, 1.5);
+	double Yaw = S.Yaw + Amp * .6 * FMath::Sin(S.BobPhase * .5), Pitch = S.Pitch + Amp * .5 * FMath::Sin(S.BobPhase);
+	// stress: a small tremor of the hand (something near), uneven, never a buzz
+	const double St = FMath::Clamp(FMath::IsFinite(Stress) ? Stress : 0.0, 0.0, 1.0);
+	if (St > 0 && FMath::IsFinite(T))
+	{
+		Yaw += St * .6 * FMath::Sin(T * 17.3) * FMath::Sin(T * 5.9 + 1.3);
+		Pitch += St * .5 * FMath::Sin(T * 13.7 + .4) * FMath::Sin(T * 7.1);
+	}
+	const double R = FMath::Sqrt(Yaw * Yaw + Pitch * Pitch);
+	if (R > MaxDeg && R > 0) { Yaw *= MaxDeg / R; Pitch *= MaxDeg / R; }
+	OutYaw = Yaw; OutPitch = Pitch;
+}
+
 void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, bool bHeld)
 {
 	// The battery runs down only while the lamp is lit (Freeform); when it is empty the lamp goes out and stays out until it is filled.
@@ -348,6 +417,30 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 	if (bViewNow) P = bClearInView ? S47HeldView::At(Cam, S47HeldView::EGear::Lamp, S47HeldView::ESlot::Left) : Cam.Pos;
 	FVector Target = Cam.Pos + Cam.Forward * 10;
 	Target.Y -= 10 * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(double(CvFlashTilt.GetValueOnGameThread()), 0.0, 30.0)));
+	// LIGHT-EYE-20261203 s47.flash.Sway: the aim held in a hand (lags, bobs, trembles); off, out, or the switch 0: fixed as before
+	// (not while off, which covers the cab: no sway or bob while driving; and after a hold the view is taken afresh: no swing from the
+	// pause menu's or a panel's camera)
+	if (bHeldBefore && !bHeld) { Sway = FSway(); bSwayPrev = false; }
+	bHeldBefore = bHeld;
+	if (SwayOn() && ThreeIntensity > 0 && !bOff)
+	{
+		const FVector F = Cam.Forward.GetSafeNormal();
+		const double CamYaw = FMath::RadiansToDegrees(FMath::Atan2(F.X, -F.Z)), CamPitch = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(F.Y, -1.0, 1.0)));
+		double Speed = 0;
+		if (bSwayPrev && FMath::IsFinite(Dt) && Dt > 0)
+		{
+			const double Step = FVector::Dist2D(FVector(Cam.Pos.X, Cam.Pos.Z, 0), FVector(SwayPrevPos.X, SwayPrevPos.Z, 0));
+			Speed = Step < 2.0 ? Step / Dt : 0.0;   // (a jump is not a walk)
+		}
+		SwayPrevPos = Cam.Pos; bSwayPrev = true;
+		double OffYaw = 0, OffPitch = 0;
+		if (!bHeld) SwayStep(Sway, CamYaw, CamPitch, Speed, FMath::Max(Flick, SagK), Dt, T, CvFlashSwayMax.GetValueOnGameThread(), CvFlashSwayLag.GetValueOnGameThread(), OffYaw, OffPitch);
+		else { OffYaw = Sway.Yaw; OffPitch = Sway.Pitch; }
+		const FVector Aim = (Target - P).GetSafeNormal();
+		const FVector Turned = (Aim + Cam.Right * FMath::Tan(FMath::DegreesToRadians(OffYaw)) + Cam.Up * FMath::Tan(FMath::DegreesToRadians(OffPitch))).GetSafeNormal();
+		if (!Turned.IsNearlyZero()) Target = P + Turned * 10;
+	}
+	else { Sway = FSway(); bSwayPrev = false; }
 	FVector From = S47Three::ToUE(P);
 	const FVector Direction = (S47Three::ToUE(Target) - From).GetSafeNormal();
 	PoseLamp(From, Direction, bViewNow && bClearInView && bShowInView && bHave && bOn && !bOff, Level * K);
@@ -625,6 +718,50 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		Check(ScaledProfile(0, 0, 1) == TorchProfile(0, 0) && ScaledProfile(12, 2, 1) == TorchProfile(12, 2) && ScaledProfile(0, 0, Sc) == TorchProfile(0, 0)
 			&& ScaledProfile(22.f, 0, Sc) < .005f && ScaledProfile(4.5f * Sc, 1, Sc) < .6f && ScaledProfile(15.f, 0, Sc) < ScaledProfile(15.f, 0, 1),
 			TEXT("the reflector's profile scaled to a narrower cone: the same on the axis, its hotspot and spill closer in, gone by the cone (FLASHLIGHT-20261124)"));
+	}
+	// LIGHT-EYE-20261203 s47.flash.Sway: the spring is bounded, lags a turn, settles on the centre at rest, bobs only when walking
+	{
+		const double Max = 6, Lag = .1, H = 1.0 / 60;
+		double Y = 0, Pi = 0, Most = 0;
+		FSway S;
+		SwayStep(S, 0, 0, 0, 0, H, 0, Max, Lag, Y, Pi);
+		const bool bFirst = Y == 0 && Pi == 0 && S.bInit;
+		// a sudden 20 degree flick in one frame (under a cut), then still
+		SwayStep(S, 20, 0, 0, 0, H, H, Max, Lag, Y, Pi);
+		const bool bLagged = Y < -1;
+		Most = FMath::Sqrt(Y * Y + Pi * Pi);
+		for (int32 I = 2; I < 60; ++I) { SwayStep(S, 20, 0, 0, 0, H, I * H, Max, Lag, Y, Pi); Most = FMath::Max(Most, FMath::Sqrt(Y * Y + Pi * Pi)); }
+		Check(bFirst && bLagged && Most <= Max + 1e-9 && FMath::Abs(Y) < .05 && FMath::Abs(Pi) < .05,
+			TEXT("sway: a sudden turn leaves the beam behind, never more than 6 degrees off, and back on the centre within a second at rest (LIGHT-EYE)"));
+		// a steady turn to the right at 180 degrees a second: the beam trails to the left, bounded
+		FSway Turn; double TY = 0, TP = 0, TMost = 0;
+		for (int32 I = 0; I < 90; ++I) { SwayStep(Turn, I * 3.0, 0, 0, 0, H, I * H, Max, Lag, TY, TP); TMost = FMath::Max(TMost, FMath::Abs(TY)); }
+		Check(TY < -1 && TMost <= Max + 1e-9, TEXT("sway: turning, the beam trails the view (its shadows swing) and stays within 6 degrees (LIGHT-EYE)"));
+		// the same at 30 frames a second: the spring is as stable
+		FSway Turn30; double T3Y = 0, T3P = 0;
+		for (int32 I = 0; I < 45; ++I) SwayStep(Turn30, I * 6.0, 0, 0, 0, 1.0 / 30, I / 30.0, Max, Lag, T3Y, T3P);
+		Check(FMath::Abs(T3Y - TY) < .5, TEXT("sway: the same lag at 30 and 60 frames a second (LIGHT-EYE)"));
+		// walking straight on: a small bob; standing: none
+		FSway Walk; double WY = 0, WP = 0, WMost = 0;
+		for (int32 I = 0; I < 120; ++I) { SwayStep(Walk, 0, 0, 1.6, 0, H, I * H, Max, Lag, WY, WP); WMost = FMath::Max(WMost, FMath::Sqrt(WY * WY + WP * WP)); }
+		FSway Stand; double SY = 0, SP = 0, SMost = 0;
+		for (int32 I = 0; I < 120; ++I) { SwayStep(Stand, 0, 0, 0, 0, H, I * H, Max, Lag, SY, SP); SMost = FMath::Max(SMost, FMath::Abs(SY) + FMath::Abs(SP)); }
+		Check(WMost > .1 && WMost < 1.5 && SMost == 0, TEXT("sway: a little bob walking (under 1.5 degrees), none standing still (LIGHT-EYE)"));
+		// stress: a small tremor at rest, bounded
+		FSway Fear; double FY = 0, FP = 0, FMost = 0;
+		for (int32 I = 0; I < 240; ++I) { SwayStep(Fear, 0, 0, 0, 1, H, I * H, Max, Lag, FY, FP); FMost = FMath::Max(FMost, FMath::Sqrt(FY * FY + FP * FP)); }
+		Check(FMost > .1 && FMost < 1.2, TEXT("sway: something near makes the hand tremble a little (under 1.2 degrees) (LIGHT-EYE)"));
+		// a jump (a load, a teleport) or a bad step: taken as it is, the beam on the centre
+		SwayStep(S, -170, 20, 0, 0, 2.0, 2, Max, Lag, Y, Pi);
+		Check(Y == 0 && Pi == 0 && S.CamYaw == -170, TEXT("sway: after a jump the beam starts on the centre (LIGHT-EYE)"));
+		// a camera cut (over 25 degrees in one frame) at a normal step: taken as it is, no swing
+		FSway Cut; double CY = 0, CP = 0;
+		SwayStep(Cut, 0, 0, 0, 0, H, 0, Max, Lag, CY, CP);
+		SwayStep(Cut, 0, 0, 0, 0, H, H, Max, Lag, CY, CP);
+		SwayStep(Cut, 40, 0, 0, 0, H, 2 * H, Max, Lag, CY, CP);
+		const bool bCutOk = CY == 0 && CP == 0 && Cut.CamYaw == 40;
+		SwayStep(Cut, 40, -30, 0, 0, H, 3 * H, Max, Lag, CY, CP);
+		Check(bCutOk && CY == 0 && CP == 0 && Cut.CamPitch == -30, TEXT("sway: a camera cut or teleport is taken as it is, not swung through (LIGHT-EYE)"));
 	}
 	Check(TorchProfile(0, 0) > .9f && TorchProfile(0, 0) < 1.01f && TorchProfile(4.5f, 1) < .6f && TorchProfile(12, 2) < .3f && TorchProfile(20, 3) < .15f && TorchProfile(30, 0) < .005f,
 		TEXT("the reflector's profile: full on the axis, half by 4.5 degrees, a dim spill gone by 30"));
