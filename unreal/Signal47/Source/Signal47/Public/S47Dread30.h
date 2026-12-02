@@ -1,0 +1,90 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Json.h"
+
+class FS47FreeformSession;
+
+// DREAD-LEDGER-20261202 (FELT-0212 slice D, horror master plan beat 12, s47.dread.Ledger): the one memory the night's signature scares are
+// drawn through, so that none comes twice in the same form and the player cannot learn the rules.
+//
+//   * At most one signature beat a night before week 4 (nights 1-21), two from night 22. Which beats a night may have is drawn once, when
+//     the first beat asks that night (Tonight), from the beats this build has (a beat is "in the build" when its switch s47.dread.<Beat>
+//     exists and is above 0), and kept: a Continue draws the same night again.
+//   * Each beat has a fixed set of variants (Defs). A variant is drawn without replacement and saved; a beat with none left is never
+//     planned again (except its one lie, below).
+//   * Never: before night 5 (the week-1 empty ring, WrongCall's Opening on night 3, is the one exception: no voice, no contact), before
+//     22:00 (Tom 17 Nov: near contact rare before 22 and from night 5), on the night of or after a taking (FS47Aftermath::TakenOn), on the
+//     authored nights 25 and 27; WrongCall not on 26 either (night 27's eve). Per-beat caps a week (WrongCall: once).
+//   * Cue inversion: a beat that has really happened (not a lie) in one week may be asked once in a later week as a lie: the learned cue
+//     comes and the thing does not, or the thing comes without its cue. Want says so with bOutLie; the caller decides what the lie is.
+//
+// API for the beats (every slice calls these; nothing else is needed):
+//   bool S47Dread30::Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie = nullptr)
+//      True: Beat may happen now, as OutVariant (0 .. Variants-1, or Opening / Lie). Asking does not spend anything: ask as often as you
+//      like, and only call Did when it really happened.
+//   void S47Dread30::Did(FName Beat, int32 Variant, bool bLie = false)
+//      It happened (on the night last asked). Spends the variant, counts the night's budget and the week's cap, and is saved.
+//   S47Dread30::Week(Night)  1..4 (nights 22-30 are all week 4).
+// The beats' names (FName, case does not matter): WrongCall, GapTape, ArrayFaces, QuietGap, NightOperator, LightsFail, EmptyChair,
+// WalkieEcho, TruckPulse, FalseRelief, AheadNote. A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
+//
+// Saved in the Freeform save under the predecessor's object, key "dread" (optional: an older save starts with an empty ledger).
+// s47.dread.Ledger 0: Want is always false (no signature beat at all: the game as before these beats).
+namespace S47Dread30
+{
+	constexpr int32 Opening = 90; // WrongCall's week-1 ring (night 3): nobody on the line
+	constexpr int32 Lie = 91;     // the learned cue used once as a lie
+	constexpr int32 FirstNight = 5, LateHour = 22, AuthoredA = 25, AuthoredB = 27;
+
+	struct FDef { const TCHAR* Beat; int32 MinNight; int32 Variants; int32 PerWeek; };
+	SIGNAL47_API TArrayView<const FDef> Defs();
+	SIGNAL47_API const FDef* DefOf(FName Beat);
+	SIGNAL47_API int32 Week(int32 Night);
+	SIGNAL47_API int32 Cap(int32 Night);
+
+	struct FDone { int32 Night = 0; FName Beat; int32 Variant = 0; bool bLie = false; };
+
+	// What the ledger needs to know of the game now (pure: the tests make their own).
+	struct FIn
+	{
+		bool bOn = true;
+		int32 Seed = 0, Night = 1, TakenOn = 0;
+		double Hour = 22; // FS47Happenings::NightHour: 8 to 32 (01:00 is 25)
+		TFunction<bool(FName)> Available; // unset: every beat in Defs
+	};
+
+	// The pure ledger: the tests run thirty nights on one; the game keeps one (Live).
+	class SIGNAL47_API FLedger
+	{
+	public:
+		TArray<FDone> Done;
+		int32 PlanNight = 0;
+		TArray<FName> Plan;
+		int32 AskedNight = 0;
+
+		bool Want(const FIn& In, FName Beat, int32& OutVariant, bool* bOutLie = nullptr);
+		void Did(int32 Night, FName Beat, int32 Variant, bool bLie = false);
+		// Tonight's beats (drawn once a night and kept).
+		const TArray<FName>& Tonight(const FIn& In);
+		int32 DoneOn(int32 Night) const;
+		int32 DoneInWeek(FName Beat, int32 Week) const;
+		bool Used(FName Beat, int32 Variant) const;
+		bool LieDue(FName Beat, int32 Night) const;
+		static bool NightBarred(int32 Night, int32 TakenOn, FName Beat);
+		S47J::FObj Save() const;
+		void Load(const S47J::FObj& O);
+		void Reset() { Done.Reset(); Plan.Reset(); PlanNight = 0; AskedNight = 0; }
+	};
+
+	SIGNAL47_API bool On(); // s47.dread.Ledger
+	// The beat's own switch, s47.dread.<Beat>: false when it does not exist or is 0.
+	SIGNAL47_API bool BeatOn(FName Beat);
+	// The game's ledger (one per process; Load/Reset at a game's start).
+	SIGNAL47_API FLedger& Live();
+	SIGNAL47_API FIn InFor(const FS47FreeformSession& F);
+	SIGNAL47_API bool Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie = nullptr);
+	SIGNAL47_API void Did(FName Beat, int32 Variant, bool bLie = false);
+	SIGNAL47_API S47J::FObj Save();
+	SIGNAL47_API void Load(const S47J::FObj& O);
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

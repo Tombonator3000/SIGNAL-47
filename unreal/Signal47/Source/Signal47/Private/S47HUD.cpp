@@ -1,4 +1,6 @@
 #include "S47HUD.h"
+#include "S47Dread30.h"
+#include "S47DreadEcho.h"
 #include "S47FieldOutcome.h"
 #include "S47Ordinary.h"
 #include "S47EventsWait.h"
@@ -493,6 +495,8 @@ void AS47HUD::Start()
 		bOk &= US47Away::SelfTest(Lines); // (the time away, the trucks, the lost nights, the third one, the star hole, FLASH's frames)
 		S47SelfTestStep(TEXT("FS47CB::SelfTest & S47Walkie::SelfTest"));
 		bOk &= FS47CB::SelfTest(Lines) & S47Walkie::SelfTest(Lines); // (G2-20261119: from chapter four's self-test)
+		S47SelfTestStep(TEXT("S47Dread30::SelfTest & S47DreadEcho::SelfTest"));
+		bOk &= S47Dread30::SelfTest(Lines) & S47DreadEcho::SelfTest(Lines); // DREAD-20261202 (FELT-0212 D): the ledger's thirty nights, the wrong call, the walkie's echo (pure)
 		S47SelfTestStep(TEXT("S47MapOverlay::SelfTest"));
 		bOk &= S47MapOverlay::SelfTest(Lines); // (G2-20261119: from chapter five's self-test)
 		S47SelfTestStep(TEXT("US47WorldLife::SelfTest"));
