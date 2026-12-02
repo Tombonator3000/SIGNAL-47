@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47FieldQuestions.h"
 #include "S47CaseTokens.h"
 #include "S47EventsWait.h"
 #include "S47SpineWeek1.h"
@@ -8486,7 +8487,18 @@ void FS47Happenings::EndSurvey()
  if(F->HasFinding(Key))return;
  F->RecordEvidence(Key,Line);
  if(!Hot.Place.IsEmpty()){Hot.Key=Key;Survey.Keep(Hot);}
- if(M->UI)M->UI->Toast(TEXT("The counter's readings here: noted."),3.f);
+ // FELT-0212 (s47.field.Questions): a hotspot is the counter's WHERE for the source there, paid once as the needle's fix is
+ bool bSaid=false;
+ if(!Hot.Place.IsEmpty()&&S47FieldQuestions::On()&&F->SourcesLive())
+  if(const FString Src=F->FieldSources.Near(Night,Hot.X,Hot.Z);!Src.IsEmpty()&&!F->FieldPay.Has(Src,TEXT("survey"))) // surveyed and paid before: the plain line, no "paid before"
+  {
+   FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
+   const int32 Paid=F->EarnFieldFor(S47FieldQuestions::SurveyPay,TEXT("counter survey"),Src,TEXT("survey"),&Why,F->Clock());
+   if(M->UI)M->UI->Toast(TEXT("The counter climbed here: the place is on the survey. ")+FS47FreeformSession::FieldPayLine(Paid,Why),4.f);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: counter survey hot spot for %s: paid %d"),*Src,Paid);
+   bSaid=true;
+  }
+ if(!bSaid&&M->UI)M->UI->Toast(TEXT("The counter's readings here: noted."),3.f);
  UE_LOG(LogS47Happen,Display,TEXT("S47: counter survey at %s, night %d, %d readings%s: %s"),*Place,Night,N,Hot.Place.IsEmpty()?TEXT(""):*FString::Printf(TEXT(", hot spot %.0f %.0f at %d cpm"),Hot.X,Hot.Z,Hot.Cpm),*Line);
  M->RequestAutosave();
 }
