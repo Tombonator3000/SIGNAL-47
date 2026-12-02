@@ -13,13 +13,13 @@ namespace S47Dread30Local
 	const S47Dread30::FDef Table[] = {
 		{ TEXT("WrongCall"), 8, 4, 1 },      // 1: slowed, from mid-word, last night's call again, the same take twice
 		{ TEXT("GapTape"), 8, 3, 1 },        // 2
-		{ TEXT("ArrayFaces"), 6, 4, 2 },     // 3
+		{ TEXT("ArrayFaces"), 8, 5, 2 },     // 3 (DREAD-ARRAY-20261202: from night 8; the variant salts which dishes and how many)
 		{ TEXT("QuietGap"), 8, 3, 1 },       // 4
 		{ TEXT("NightOperator"), 8, 3, 1 },  // 5
 		{ TEXT("LightsFail"), 22, 1, 1 },    // 6
 		{ TEXT("EmptyChair"), 15, 2, 1 },    // 7
 		{ TEXT("WalkieEcho"), 8, 12, 3 },    // 8: twelve delays, never the same twice
-		{ TEXT("TruckPulse"), 8, 4, 2 },     // 9
+		{ TEXT("TruckPulse"), 8, 4, 2 },     // 9 (DREAD-ARRAY-20261202: the variant sets how many pulses, 7 to 13)
 		{ TEXT("FalseRelief"), 15, 2, 1 },   // 10
 		{ TEXT("AheadNote"), 8, 3, 1 },      // 11
 	};

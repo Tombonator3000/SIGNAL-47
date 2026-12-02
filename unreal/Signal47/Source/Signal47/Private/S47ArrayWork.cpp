@@ -5,6 +5,7 @@
 #include "HAL/IConsoleManager.h"
 #include "S47SoundExport.h"
 #include "S47ArrayMini.h"
+#include "S47DreadArray.h"
 
 // ARRAY-WORK-20261120: see the header.
 namespace S47ArrayWorkLocal
@@ -552,6 +553,7 @@ bool S47ArrayWork::SelfTest(TArray<FString>& Lines)
   }
   C(bAll&&Make(TEXT("nothing"),48000).IsEmpty(),TEXT("the arc's crackle, the stalled drive's hum and the alarm are made:")+Said);
  }
+ Good&=S47DreadArray::SelfTest(Lines); // DREAD-ARRAY-20261202: the array faces you, the truck pulse (pure)
  return Good;
 }
 

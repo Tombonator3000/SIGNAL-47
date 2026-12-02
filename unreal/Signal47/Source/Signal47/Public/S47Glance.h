@@ -21,7 +21,8 @@ class US47Main;
 // another camera moment is on, with "Camera moments" off, and with "Head motion and bumps" off (the reduced motion: no take, no pulse).
 // What has been taught is kept for the session only (a Continue teaches each kind again, once).
 // s47.cam.Glance (1): 0 = as before (nothing asks, nothing is taken).
-enum class ES47GlanceKind : uint8 { ArrayTurn, Figure, Peek, Count };
+// DREAD-ARRAY-20261202 (s47.dread.ArrayFaces): DishFaces, a dish found aimed at the station: taught once (one take), then cued.
+enum class ES47GlanceKind : uint8 { ArrayTurn, Figure, Peek, DishFaces, Count };
 enum class ES47GlanceDo : uint8 { None, Take, Cue };
 // TURN-LIGHT-20261201: whether a glance could be given now: Free, Wait (a passing refusal: a menu, Dale speaking, the camera held, one
 // just given), Never (none here at all: switched off, Camera moments off, reduced motion, driving).
@@ -34,6 +35,7 @@ namespace S47Glance
  SIGNAL47_API const TCHAR* DoName(ES47GlanceDo D);
 
  inline constexpr int32 TeachTakes=2;        // takes of a kind before it is only cued
+ SIGNAL47_API int32 TeachFor(ES47GlanceKind K); // DREAD-ARRAY-20261202: TeachTakes; DishFaces 1
  inline constexpr int32 TakesPerNight=3;     // takes a night at most, every kind together
  inline constexpr double TakeCooldown=120;   // real seconds between two takes
  inline constexpr double CueCooldown=20;     // real seconds from anything to a cue
@@ -55,6 +57,8 @@ namespace S47Glance
   // going up half a minute after the dishes swung): neither the take's cooldown, the teaching, tonight's budget nor the meter's rest
   // makes it a cue, and it is not counted; every refusal and the cue's cooldown stand. Its take holds longer (FollowShape).
   bool bFollowUp=false;
+  // DREAD-ARRAY-20261202: the caller knows the sign is already learnt (kept in its own save): the cue at most, never a take.
+  bool bCueOnly=false;
   int32 Night=1;
   double Now=0;           // real seconds
   S47Tension::EPhase Phase=S47Tension::EPhase::Build;
@@ -94,7 +98,8 @@ public:
  // A beat with a known point (three-space metres, as the walker's) asks for the view. bInSight: false when the point is behind walls
  // from where the player is (cue only). The result is what was given (None when refused or when the camera would not start).
  // bFollowUp: the second half of a beat already taken (S47Glance::FIn::bFollowUp).
- ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true,bool bFollowUp=false);
+ // bCueOnly (DREAD-ARRAY-20261202): the cue at most (S47Glance::FIn::bCueOnly).
+ ES47GlanceDo Request(const FVector& Target,ES47GlanceKind Kind,const TCHAR* Reason,bool bInSight=true,bool bFollowUp=false,bool bCueOnly=false);
  // TURN-LIGHT-20261201: whether a Request now could be given (S47Glance::Ready on the game as it is). Never with s47.cam.Glance 0.
  ES47GlanceReady Ready(ES47GlanceKind Kind,bool bFollowUp,const TCHAR*& Why) const;
  const S47Glance::FBook& Book() const{return Bk;}
