@@ -661,6 +661,7 @@ FS47Flora::FKindCell FS47Flora::Make(int32 I, int32 J, int32 Ki)
 			Col = Col * FVector(0.93 + 0.14 * Dry, 1.0, 1.07 - 0.14 * Dry);
 		}
 		if (bNat && K.Id == ES47FloraKind::Creosote) Col = Col * S47Nature::BushTint();   // (white while s47.look.Nature is off)
+		if (bNat && bDesert && (PartNow == 4 || PartNow == 5)) Col = Col * S47Nature::ChollaTint();   // (SM_DP_Cholla_A/B; white while off)
 		if (bDeadBush) Col = DEAD_CREOSOTE();
 		if (bGreyTuft) Col = Col * GREY_TUFT(L2 < 0.5 ? 0 : 1);
 		if (bRock)
