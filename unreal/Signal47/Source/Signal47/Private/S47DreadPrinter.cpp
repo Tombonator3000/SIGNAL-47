@@ -5,6 +5,7 @@
 #include "S47Freeform.h"
 #include "S47GameStyle.h"
 #include "S47Happenings.h"
+#include "S47HiveMark.h"
 #include "S47Main.h"
 #include "S47Rumble.h"
 #include "S47Audio.h"
@@ -81,7 +82,8 @@ namespace S47DreadPrinterLocal
 		D.Id = FString::Printf(TEXT("dread-month-%d"), S.SheetNight);
 		D.Title = TEXT("Direction solve exceptions");
 		D.Kind = TEXT("printout");
-		D.Page = S47DreadPrinter::SheetText(S47DreadPrinter::Rows(Upto, Day1, bAhead, GPrinterAheadAt));
+		D.Page = S47HiveMark::On() ? S47DreadPrinter::MarkedSheet(Upto, Day1, bAhead, GPrinterAheadAt, [](int32 Night) { return S47HiveMark::ShownTonight(Night) != 0; })
+			: S47DreadPrinter::SheetText(S47DreadPrinter::Rows(Upto, Day1, bAhead, GPrinterAheadAt));
 		D.Transcript = TEXT("Fan-fold paper, still warm, torn off below the perforation.");
 		return D;
 	}
@@ -145,6 +147,28 @@ TArray<FString> S47DreadPrinter::Rows(const TArray<FEntry>& Log, const FDateTime
 	}
 	if (bAhead && FMath::IsFinite(AheadClock) && AheadClock >= 0) Out.Add(FString::Printf(TEXT("%s   -0 LY   UNCLASSIFIED"), *When(AheadClock)));
 	return Out;
+}
+
+FString S47DreadPrinter::MarkedSheet(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, TFunctionRef<bool(int32)> Shown)
+{
+	TArray<FEntry> L = Log;
+	L.RemoveAll([](const FEntry& E) { return !FMath::IsFinite(E.Clock) || E.Clock < 0; });
+	L.StableSort([](const FEntry& A, const FEntry& B) { return A.Clock < B.Clock; });
+	TArray<FString> R = Rows(L, Day1, bAhead, AheadClock);
+	const FString Blank = TEXT("          ");
+	for (int32 I = 0; I < R.Num(); ++I)
+	{
+		if (I < L.Num())
+		{
+			const int32 N = L[I].Night;
+			R[I].ReplaceInline(TEXT("INPUT ERROR"), N >= 22 ? TEXT("--------   ") : N >= 15 ? TEXT("           ") : TEXT("INPUT ERROR"));
+			R[I] = (Shown(N) ? FString(TEXT(".         ")) : Blank) + R[I];
+		}
+		else R[I] = S47HiveMark::Text(S47HiveMark::EStage::Complete).RightPad(10) + R[I];
+	}
+	FString Page = SheetText(R);
+	Page.ReplaceInline(TEXT("\nDATE       TIME"), *(TEXT("\n") + Blank + TEXT("DATE       TIME")));
+	return Page;
 }
 
 FString S47DreadPrinter::SheetText(const TArray<FString>& Rows)
@@ -304,6 +328,12 @@ bool S47DreadPrinter::SelfTest(TArray<FString>& Lines)
 		const FString Sheet = SheetText(R);
 		Check(Sheet.Contains(TEXT("DATE       TIME      RANGE    CLASS\n03-NOV-86")) && Sheet.EndsWith(TEXT("3 entries.")), TEXT("the sheet: the exceptions page's header, the rows, the count"));
 		Check(SheetText(Rows(TArray<FEntry>(), Day1, false, 0)).EndsWith(TEXT("0 entries.")), TEXT("an empty month prints an empty page"));
+		// HIVE-MARK-20261203 (W5): the margin's dots by the nights the mark was shown, the class by the week, the last row's four
+		const FString Marked = MarkedSheet(L, Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60, [](int32 Night) { return Night == 9 || Night == 15; });
+		Check(Marked.Contains(TEXT("\n          03-NOV-86  22:05:00  -38 LY   INPUT ERROR   PHONE LINE 1")) && Marked.Contains(TEXT("\n.         09-NOV-86  23:14:08"))
+			&& Marked.Contains(TEXT("\n.         16-NOV-86  02:10:44  -13 LY                 CONSOLE 1")) && Marked.Contains(TEXT("\n.  .  . . 30-NOV-86  01:03:00   -0 LY   UNCLASSIFIED"))
+			&& Marked.Contains(TEXT("\n          DATE       TIME")) && !Marked.Contains(TEXT("47 ")),
+			TEXT("the marked sheet: a dot in the margin by the nights the mark was shown, the class blank in week 3, the last row ahead with all four"));
 		bool bClean = true;
 		for (const FString& Row : R2) { const FString Lo = Row.ToLower(); for (const TCHAR* W : { TEXT("alien"), TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("dale") }) bClean &= !Lo.Contains(W); }
 		Check(bClean, TEXT("no banned word on the sheet"));

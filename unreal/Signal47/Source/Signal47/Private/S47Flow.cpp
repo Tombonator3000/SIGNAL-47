@@ -189,7 +189,12 @@ static TAutoConsoleVariable<int32> CVarMenuShotsBeaconAt(TEXT("s47.ui.MenuShotsB
 static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 1.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their rims, brightness 0..3 (0: none)."), ECVF_Default);
 // MENU-TALL-20261203 (Tom 2 Dec, 23:40: «Legg til en tall one står der så man bare ser vagt omrisset og det hvite i øynene dens»)
 static TAutoConsoleVariable<int32> CVarMenuTallWatch(TEXT("s47.menu.TallWatch"), 1, TEXT("Title (s47.ui.MenuShots 1), the window shot: the Tall One stands out at the array's fence, only a vague outline and its eyes' glint. 1 lit by the sky alone (almost black), 2 lit by the yard's lights as in play, 0 none: the menu exactly as before."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuTallWatchGlint(TEXT("s47.menu.TallWatchGlint"), 1.2f, TEXT("Title (s47.menu.TallWatch): the menu Tall One's eye glints, strength against the game's own (1), a slightly cold white."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuTallWatchGlint(TEXT("s47.menu.TallWatchGlint"), 3.f, TEXT("Title (s47.menu.TallWatch): the menu Tall One's eye glints, strength against the game's own (1), a cold white (MENU-TALL2: 3, was 1.2: lost in the window's haze)."), ECVF_Default);
+// MENU-TALL2-20261203 (capture of 0.9.238: black on black before the dark dish base, one eye): it stands in front of the fence before the lit
+// tower base, a faint cold light from behind on it alone, its eyes a fixed few pixels across
+static TAutoConsoleVariable<FString> CVarMenuTallWatchAt(TEXT("s47.menu.TallWatchAt"), TEXT("0.69 -0.06 0.55"), TEXT("Title (s47.menu.TallWatch): where it stands, 'chestX faceY front': its chest's and face's place on the picture (normalised device, -1..1, y up) and how many metres in front of the array's fence (the building's side) its feet are. Read when the title starts."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuTallWatchRim(TEXT("s47.menu.TallWatchRim"), 60.f, TEXT("Title (s47.menu.TallWatch 1): the faint cold light from behind and above it, on it alone (lumens, 0: none), so its head and shoulders' edge read barely; never its front."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuTallWatchEyePx(TEXT("s47.menu.TallWatchEyePx"), 3.5f, TEXT("Title (s47.menu.TallWatch): each eye glint's size on the picture, pixels at 1440 lines (scaled with the window's height; 0: the game's own size by distance)."), ECVF_Default);
 static bool GMenuShotInside = false;
 bool S47MenuShots::Inside() { return GMenuShotInside; }
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
@@ -1292,7 +1297,14 @@ bool US47Flow::MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float
 {
 	AS47Walker* Walker = M ? M->Player.Get() : nullptr;
 	if (!Walker) return false;
-	constexpr double TallFenceZ = -20.0, TallChest = 1.45, TallFace = 2.15, WantX = 2.0 / 3.0, WantFeetY = -.15;
+	constexpr double TallFenceZ = -20.0, TallChest = 1.45, TallFace = 2.15;
+	// MENU-TALL2-20261203: on the picture, its chest over the lit tower base right of the near tower (0.9.238's capture: about .845 of the
+	// width, .50 to .57 of the height down), its face a little under the horizon, its feet just in front of the fence so the lit chain-link
+	// and base stand behind its head and torso
+	TArray<FString> AtNums; CVarMenuTallWatchAt.GetValueOnGameThread().ParseIntoArrayWS(AtNums);
+	const auto AtNum = [&AtNums](int32 Ix, double Or) { return AtNums.IsValidIndex(Ix) ? FCString::Atod(*AtNums[Ix]) : Or; };
+	const double WantX = FMath::Clamp(AtNum(0, .69), -.95, .95), WantFaceY = FMath::Clamp(AtNum(1, -.06), -.95, .95);
+	const double FrontM = FMath::Clamp(AtNum(2, .55), -4.0, 6.0);
 	const FVector ViewFwd = (AimMid - EyeMid).GetSafeNormal();
 	const FVector ViewRight = FVector::CrossProduct(ViewFwd, FVector(0, 1, 0)).GetSafeNormal();
 	const FVector ViewUp = FVector::CrossProduct(ViewRight, ViewFwd).GetSafeNormal();
@@ -1315,14 +1327,14 @@ bool US47Flow::MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float
 	const FS47DishArray* Dishes = M->SaroNight && M->SaroNight->Dishes.IsValid() ? M->SaroNight->Dishes.Get() : nullptr;
 	double BestScore = 1e9;
 	bool bAny = false;
-	for (double Col = .52; Col <= .82; Col += .02)
+	for (double Col = WantX - .2; Col <= WantX + .2; Col += .01)
 	{
 		const FVector Dir = (Flat + ViewRight * (Col * TanH)).GetSafeNormal();
-		for (double Dist = 8; Dist <= 45; Dist += .5)
+		for (double Dist = 6; Dist <= 45; Dist += .1)
 		{
 			const FVector At = EyeMid + Dir * Dist;
-			// just inside the fence: from 60 cm to 4.5 m behind its line, seen from the building
-			if (At.Z > TallFenceZ - .6 || At.Z < TallFenceZ - 4.5) continue;
+			// in front of the fence (FrontM metres on the building's side, within 35 cm), its lit chain-link behind it
+			if (FMath::Abs(At.Z - (TallFenceZ + FrontM)) > .35) continue;
 			const double Ground = Walker->GroundAt(At.X, At.Z, EyeMid.Y + 8);
 			if (!FMath::IsFinite(Ground) || Ground > EyeMid.Y + 1 || Ground < EyeMid.Y - 8) continue;
 			const FVector Foot(At.X, Ground, At.Z);
@@ -1333,15 +1345,19 @@ bool US47Flow::MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float
 			bool bByDish = false;
 			if (Dishes) for (const FS47Dish& Dish : Dishes->Dishes) bByDish |= FVector2D::Distance(FVector2D(Dish.X, Dish.Z), FVector2D(Foot.X, Foot.Z)) < 4.5 * FMath::Max(.5, Dish.Scale);
 			if (bByDish) continue;
-			const double Score = FMath::Abs(ChestX - WantX) + .35 * FMath::Abs(FootY - WantFeetY) + .02 * FMath::Abs(Foot.Z - (TallFenceZ - 1.5));
+			const double Score = FMath::Abs(ChestX - WantX) + .25 * FMath::Abs(FaceY - WantFaceY) + .02 * FMath::Abs(Foot.Z - (TallFenceZ + FrontM));
 			if (Score < BestScore) { BestScore = Score; MenuTallFeet = Foot; bAny = true; }
 		}
 	}
 	if (!bAny) return false;
 	// facing the window, as the screen's tall one turns to the glass (three-space atan2 of z over x)
 	MenuTallYaw = FMath::Atan2(EyeMid.Z - MenuTallFeet.Z, EyeMid.X - MenuTallFeet.X);
-	UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: stands at %s (three), %.1f m from the window's eye %s, score %.3f"), *MenuTallFeet.ToString(),
-		FVector::Dist(EyeMid, MenuTallFeet + FVector(0, TallFace, 0)), *EyeMid.ToString(), BestScore);
+	double LogChestX = 0, LogChestY = 0, LogFaceX = 0, LogFaceY = 0, LogFootX = 0, LogFootY = 0;
+	Ndc(MenuTallFeet + FVector(0, TallChest, 0), LogChestX, LogChestY); Ndc(MenuTallFeet + FVector(0, TallFace, 0), LogFaceX, LogFaceY); Ndc(MenuTallFeet, LogFootX, LogFootY);
+	// (on the picture as fractions from its top left, as a capture is read)
+	UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: stands at %s (three), %.1f m from the window's eye %s, score %.3f; on the picture face %.3f,%.3f chest %.3f,%.3f feet %.3f,%.3f (want chest x %.3f)"), *MenuTallFeet.ToString(),
+		FVector::Dist(EyeMid, MenuTallFeet + FVector(0, TallFace, 0)), *EyeMid.ToString(), BestScore, (LogFaceX + 1) * .5, (1 - LogFaceY) * .5, (LogChestX + 1) * .5, (1 - LogChestY) * .5,
+		(LogFootX + 1) * .5, (1 - LogFootY) * .5, (WantX + 1) * .5);
 	return true;
 }
 
@@ -1414,13 +1430,45 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 		if (!bMenuTallShown) { bMenuTallShown = true; UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: stands (cycle %d)"), Cycle); }
 		// its eyes measured from the title's camera, a slightly cold white
 		S47EyeGlint::SetViewer(S47Three::ToUE(EyeNow));
-		const float Gain = FMath::Clamp(CVarMenuTallWatchGlint.GetValueOnGameThread(), 0.f, 3.f);
-		S47EyeGlint::SetTint(MenuTall->Creature.Glints, FLinearColor(.84f, .93f, 1.f) * Gain);
+		const float Gain = FMath::Clamp(CVarMenuTallWatchGlint.GetValueOnGameThread(), 0.f, 8.f);
+		S47EyeGlint::SetTint(MenuTall->Creature.Glints, FLinearColor(.82f, .92f, 1.f) * Gain);
+		// MENU-TALL2-20261203: each glint a fixed few pixels across (both whole, set out of the head), from the title camera's own view
+		{
+			FVector2D EyeView(2560, 1440);
+			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(EyeView);
+			const double EyePx = FMath::Clamp(double(CVarMenuTallWatchEyePx.GetValueOnGameThread()), 0.0, 20.0) * FMath::Max(1.0, EyeView.Y) / 1440.0;
+			const double EyeDist = FVector::Dist(EyeNow, MenuTallFeet + FVector(0, 2.15, 0));
+			const double PerPx = 2.0 * FMath::Tan(FMath::DegreesToRadians(double(FMath::Clamp(FovV, 5.f, 120.f))) * .5) / FMath::Max(1.0, EyeView.Y);
+			S47EyeGlint::SetSize(MenuTall->Creature.Glints, EyePx * PerPx * EyeDist);
+		}
+		// MENU-TALL2-20261203: a faint cold light from behind and above, on its own lighting channel (the body alone in s47.menu.TallWatch 1):
+		// it touches only what faces away from the window, so the head's and shoulders' edge read barely and its front stays dark
+		const float RimLm = Mode == 1 ? FMath::Max(0.f, CVarMenuTallWatchRim.GetValueOnGameThread()) : 0.f;
+		UPointLightComponent* Rim = MenuTallRim.Get();
+		if (RimLm > 0 && !Rim)
+		{
+			Rim = NewObject<UPointLightComponent>(W, TEXT("S47MenuTallRim"));
+			Rim->SetupAttachment(W->GetRootComponent()); Rim->SetMobility(EComponentMobility::Movable);
+			Rim->SetIntensityUnits(ELightUnits::Lumens); Rim->SetLightColor(FLinearColor(.55f, .68f, 1.f));
+			Rim->SetAttenuationRadius(450); Rim->SetSourceRadius(4); Rim->SetCastShadows(false); Rim->SetVolumetricScatteringIntensity(0);
+			Rim->SetLightingChannels(false, true, false);
+			Rim->RegisterComponent();
+			MenuTallRim = Rim;
+		}
+		if (Rim)
+		{
+			FVector Away = MenuTallFeet - EyeNow; Away.Y = 0;
+			Away = Away.GetSafeNormal();
+			Rim->SetWorldLocation(S47Three::ToUE(MenuTallFeet + Away * 1.6 + FVector(0, 2.9, 0)));
+			Rim->SetIntensity(RimLm);
+			if (Rim->IsVisible() != (RimLm > 0)) Rim->SetVisibility(RimLm > 0);
+		}
 	}
 	else if (bMenuTallShown)
 	{
 		bMenuTallShown = false;
 		MenuTall->Apply(false, MenuTallFeet, MenuTallYaw, MenuTallYaw, 0, 0, 0, FS47PaleBody::EPose::Walk);
+		if (UPointLightComponent* Rim = MenuTallRim.Get()) Rim->SetVisibility(false);
 		S47EyeGlint::SetViewer(TOptional<FVector>());
 	}
 }
@@ -1430,6 +1478,8 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 void US47Flow::MenuTallClear()
 {
 	S47EyeGlint::SetViewer(TOptional<FVector>());
+	if (UPointLightComponent* Rim = MenuTallRim.Get()) Rim->DestroyComponent();
+	MenuTallRim.Reset();
 	if (MenuTall)
 	{
 		TArray<USceneComponent*> Under;

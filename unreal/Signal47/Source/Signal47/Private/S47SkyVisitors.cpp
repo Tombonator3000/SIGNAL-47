@@ -18,6 +18,9 @@
 #include "S47FreeformObservation.h"
 #include "S47FarmSite.h"
 #include "S47HighwayUfo.h"
+#include "S47Hive.h"
+#include "S47HiveMark.h"
+#include "S47HiveAuthor.h"
 #include "S47IndoorDread.h"
 #include "S47Sky.h"
 #include "S47Taken.h"
@@ -472,7 +475,7 @@ void FS47SkyFormationState::StartNatural(double Clock,double X,double Z)
  const double Hour=FormationHour(Clock);const bool bEvening=Hour>=12;
  const int32 N=Passes;Passes=FMath::Min(1000000,Passes+1);
  Form=FormationAt(N,bEvening);Lights=FormationLights(Form,bEvening);
- bActive=true;bDev=false;Show=0;Age=From=0;LeaveAt=-1;Looking=0;
+ bActive=true;bDev=false;Show=0;Age=From=0;LeaveAt=-1;Looking=0;MarkStage=-1;
  bFast=!bEvening&&N%3==2;bVanish=!bEvening&&!bFast&&N%4==1;
  // Each from another quarter and at its own distance: round the sky by the golden angle, off to either side of whoever is out there.
  Heading=FMath::Fmod(N*2.399963,2.*UE_DOUBLE_PI);AnchorX=X;AnchorZ=Z;
@@ -482,14 +485,14 @@ void FS47SkyFormationState::StartNatural(double Clock,double X,double Z)
 }
 void FS47SkyFormationState::StartDev(ES47SkyForm InForm,int32 Pace,double X,double Z,double InHeading,double InLateral,double InHeight)
 {
- Form=InForm;Lights=FormationLights(InForm,false);bActive=bDev=true;Show=0;bFast=Pace==1;bVanish=Pace==2;LeaveAt=-1;Looking=0;
+ Form=InForm;Lights=FormationLights(InForm,false);bActive=bDev=true;Show=0;bFast=Pace==1;bVanish=Pace==2;LeaveAt=-1;Looking=0;MarkStage=-1;
  // Already in the view: a slow pass starts part of the way along its crossing, and comes up from nothing where it is.
  Age=From=Seconds()*(bFast?.33:.25);
  AnchorX=X;AnchorZ=Z;Heading=InHeading;Lateral=InLateral;Height=InHeight;
 }
 void FS47SkyFormationState::StartShow(int32 InShow,double X,double Y,double Z,double BearingDeg)
 {
- Show=FMath::Clamp(InShow,1,2);Form=Show==1?ES47SkyForm::Line:ES47SkyForm::V;Lights=ShowLights;
+ Show=FMath::Clamp(InShow,1,2);Form=Show==1?ES47SkyForm::Line:ES47SkyForm::V;Lights=ShowLights;MarkStage=-1;
  bActive=bDev=true;bFast=Show==1;bVanish=false;LeaveAt=-1;Looking=0;Age=From=0;ShowHold=0;
  AnchorX=X;AnchorZ=Z;Height=Y;Heading=HeadingOf(BearingDeg);Lateral=0;
 }
@@ -578,6 +581,18 @@ FVector FS47SkyFormationState::MapPosition(int32 Light)const
  if(Show)return ShowAt(Show,Light,Lights,ShowAge(),AnchorX,Height,AnchorZ,Heading); // (FINALE-20261201: ShowAge, Age with no hang)
  const double P=FMath::Clamp(Age/Seconds(),0.,1.),Along=bFast?22000.:7000.;
  const FVector Ahead(FMath::Sin(Heading),0,FMath::Cos(Heading)),Side(FMath::Cos(Heading),0,-FMath::Sin(Heading));
+ if(MarkStage>=0&&Form==ES47SkyForm::Line&&Light<4)
+ {
+  // HIVE-MARK2-20261203: the row as the mark (the fourth over the player in week 4: it does not pass, it stays)
+  const S47HiveMark::EStage MkSt=S47HiveMark::EStage(MarkStage);
+  FVector2D Pt;bool bHole=false;
+  if(S47HiveMark::FormationSlot(MkSt,Light,Pt,bHole))
+  {
+   if(MkSt==S47HiveMark::EStage::FourthIsYou&&Light==3)return FVector(AnchorX,Height*.55,AnchorZ);
+   constexpr double Spacing=210.;
+   return FVector(AnchorX,Height+Pt.Y*Spacing,AnchorZ)+Ahead*((P-.5)*Along+Pt.X*Spacing)+Side*Lateral;
+  }
+ }
  const FVector2D O=Slot(Form,Light,Lights,Age);
  // The plane of it leans towards whoever is under it, so a shape is a shape from the ground and not a line along the horizon.
  const double Lift=O.Y*(Lateral>=0?1.:-1.)*1.1+(Form==ES47SkyForm::Scatter?80.*FMath::Sin(Light*2.1):0.);
@@ -592,6 +607,8 @@ double FS47SkyFormationState::Level(int32 Light)const
   return L*(.86+.14*FMath::Sin(Age*(2.1+Light*.37)+Light*1.9));
  }
  double L=FMath::Clamp((Age-From)/3.,0.,1.)*FMath::Clamp((Seconds()-Age)/4.,0.,1.);
+ // HIVE-MARK2-20261203: week 3 the fourth (the first of the mark's row) comes alone and the three join it after
+ if(MarkStage>=0&&Form==ES47SkyForm::Line&&Light>0&&Light<4)L*=FMath::Clamp((Age-From-S47HiveMark::FormationLead(S47HiveMark::EStage(MarkStage)))/3.,0.,1.);
  // Going out where they are, one after another and quickly.
  if(bVanish)L*=FMath::Clamp((Seconds()*.6+Light*.4-Age)/.25,0.,1.);
  if(LeaveAt>=0)L*=FMath::Clamp(1.-(Age-LeaveAt)/1.5,0.,1.);
@@ -1332,6 +1349,21 @@ void FS47SkyVisitors::StepFormation(double Dt)
   const FVector Here = MapPoint(M->Player->Pos, M->World->Area);
   Formation.StartNatural(Clock, Here.X, Here.Z);
   if (Session->RulesLive()) { ++Formation.TonightShown; if (M->Rhythm) M->Rhythm->Began(TEXT("sky_formation")); }
+  // HIVE-MARK2-20261203 (s47.hive.MarkWorld, 2.4 H): on a Hive night a row of lights is laid as the mark (week 2 a lure's night)
+  if (Session->RulesLive() && S47HiveMark::WorldOn() && S47Hive::On() && !Formation.bFast)
+  {
+   const int32 MkNight = FS47FreeformSession::NightOf(Clock);
+   bool bHiveNight = false, bLureNight = false;
+   for (const FS47HiveEmission& E : S47Hive::TonightEmissions()) if (E.Night == MkNight) { bHiveNight = true; bLureNight |= E.bLure; }
+   const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::Lights, MkNight, Session->Seed(), bHiveNight, bLureNight);
+   if (Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three)
+   {
+    Formation.Form = ES47SkyForm::Line; Formation.bVanish = false; Formation.MarkStage = int32(Mk.Stage);
+    Formation.Lights = Mk.Stage == S47HiveMark::EStage::Missing ? 3 : 4;
+    if (Mk.Stage != S47HiveMark::EStage::Missing) S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights, MkNight);
+    UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: sky formation laid as the Hive's mark (night %d, %s)"), MkNight, S47HiveMark::StageName(Mk.Stage));
+   }
+  }
   UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: sky formation %d: %s, %d lights, %s%s, from the schedule at %.2f h on day %d; next at %.2f h"), Formation.Passes, FS47SkyFormationState::Name(Formation.Form), Formation.Lights, Formation.bFast ? TEXT("fast") : TEXT("slow"), Formation.bVanish ? TEXT(", goes out") : TEXT(""), FMath::Fmod(Clock, 86400.) / 3600., Session->Day(), FMath::Fmod(Formation.NextClock, 86400.) / 3600.);
   M->RequestAutosave();
  }
@@ -1383,6 +1415,15 @@ void FS47SkyVisitors::StepFormation(double Dt)
    {
     (Show == S47AlienAgenda::EShow::Leave ? LeftNight : ReturnedNight) = Night;
     M->RequestAutosave();
+    // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 D): night 30, as the carrier holds over the array, the OPS log's foreign
+    // line once more in its own form (seconds, no sender, -0 LY, all four): the one time the number stands. Never said, never explained.
+    if (Show == S47AlienAgenda::EShow::Leave && Night >= 30 && S47HiveMark::WorldOn() && M->Story)
+    {
+     S47HiveMark::FMark Held; Held.Stage = S47HiveMark::EStage::Complete; Held.bShow = true;
+     const double Now30 = FMath::Fmod(FMath::Max(0., Session->Clock()), 86400.);
+     M->Story->ConsoleLog(S47HiveMark::HeldLine(), Now30, S47HiveAuthor::OpsStamp(Held, Now30, 0., false));
+     S47HiveMark::NoteShown(S47HiveMark::EChannel::OpsLine, Night);
+    }
     UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda: the lights %s (night %d, %.2f h)"), Show == S47AlienAgenda::EShow::Leave ? TEXT("leave") : TEXT("come back"), Night, H);
     if (bFinale)
     {

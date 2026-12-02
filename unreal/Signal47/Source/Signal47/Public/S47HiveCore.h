@@ -791,4 +791,35 @@ namespace S47HiveCore
   }
   return true;
  }
+
+ // ---- HIVE-AUTHOR-20261203 (s47.hive.Author; Tom 2 Dec: «Hive må være hjernen»): the dread ledger's signature beats as the hive reads
+ // them. Catalogued beside the acts, never planned by PlanNight (the month above is the same with or without this table): S47HiveAuthor
+ // turns tonight's tactic into the list of beats the ledger (S47Dread30) may fire. Beat: the ledger's name. bSaroWrong: something wrong
+ // at the station, the kind that comes while the operator is drawn away from it (s47.hive.LureAway). The taking's own two consequences
+ // (GapTape, QuietGap) are not here: they are the taking's, never the plan's.
+ struct FDreadNote{const TCHAR* Beat;uint8 Intents,Where,Tier;bool bSaroWrong;};
+ inline constexpr FDreadNote DreadNotes[]={
+  {TEXT("WrongCall"),ILure|IListen,WSaro,1,true},       // 0
+  {TEXT("ArrayFaces"),IListen|ISurvey,WSaro,2,true},    // 1
+  {TEXT("NightOperator"),IRetrieve|IHide,WSaro,2,true}, // 2
+  {TEXT("LightsFail"),IScare|IRetrieve,WSaro,3,true},   // 3
+  {TEXT("EmptyChair"),IRetrieve|IScare,WSaro,2,true},   // 4
+  {TEXT("WalkieEcho"),ILure|IListen,WLand|WRoad,1,false},// 5
+  {TEXT("TruckPulse"),ISample|ILure,WRoad,2,false},     // 6
+  {TEXT("FalseRelief"),IHide|IScare,WAny,2,false},      // 7
+  {TEXT("AheadNote"),ILure|IRetrieve,WAny,2,false},     // 8
+  {TEXT("NearGap"),IScare|ISample,WLand,3,false},       // 9
+ };
+ inline constexpr int32 DreadN=int32(sizeof(DreadNotes)/sizeof(DreadNotes[0]));
+ // Which beats each tactic writes into the night (bits as DreadNotes; rows as the tactics): watching from afar and working the station
+ // want the station's wrongness, drawing out wants the lure and what happens while the operator is away, testing wants the field.
+ inline constexpr uint16 DreadTactic[TacticN]={
+  uint16((1<<0)|(1<<1)|(1<<4)|(1<<7)),          // watch from afar: the wrong call, the dishes, the empty chair, the false relief
+  uint16((1<<0)|(1<<1)|(1<<2)|(1<<3)),          // work the station: the call, the dishes, the night operator, the lights
+  uint16((1<<5)|(1<<6)|(1<<8)|(1<<9)),          // work the land: the walkie, the truck, the note ahead, the near gap
+  uint16((1<<5)|(1<<6)|(1<<8)|(1<<0)|(1<<2)),   // draw out: the walkie, the truck, the note ahead, the call, the operator while away
+  uint16((1<<9)|(1<<5)|(1<<6)|(1<<7)|(1<<3)),   // test the operator: the near gap, the walkie, the truck, the false relief, the lights
+  uint16((1<<7)|(1<<2)|(1<<4)),                 // cover the tracks: the false relief, the operator, the chair
+  uint16((1<<2)|(1<<4)|(1<<3)|(1<<1)),          // take what is kept: the operator, the chair, the lights, the dishes
+ };
 }

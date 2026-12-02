@@ -8,6 +8,7 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Dread30.h"
+#include "S47HiveAuthor.h"
 #include "S47Sideband.h"
 #include "S47Happenings.h"
 #include "S47Stress.h"
@@ -454,7 +455,10 @@ void FS47Soundscape::StepDeadAir(double Dt)
 	}
 	if (!US47Audio::DeadAirOn() || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
 	const S47Dread30::FIn In = S47Dread30::InFor(*M->Freeform);
-	const TOptional<FDeadAirSlot> Slot = DeadAirOn(In.Seed, In.Night);
+	TOptional<FDeadAirSlot> Slot = DeadAirOn(In.Seed, In.Night);
+	// HIVE-MARK-20261203 (W8, s47.hive.Wired): the Hive's silence: its night's dead air comes half a minute to a minute and a half before
+	// the act it plans (the nights and the count stay the dead air's own)
+	if (Slot) Slot->Hour = S47HiveAuthor::DeadAirHour(In.Night, Slot->Hour);
 	if (!Slot || DeadAirDone.Contains(In.Night)) return;
 	// armed only once its hour has been crossed in play: a Continue loaded past it (after it came, or not) never replays it
 	if (In.Hour < Slot->Hour) { DeadAirArmed.Add(In.Night); return; }

@@ -1,0 +1,196 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "S47Json.h"
+#include "S47Hive.h"
+#include "S47HiveCore.h"
+#include "S47HiveMark.h"
+
+class US47Main;
+class FS47FreeformSession;
+
+// HIVE-AUTHOR-20261203 (Tom, 2 December night: «Hive må være hjernen. Skal jo være ufo skrekk.» and «Husk at vi lagde hive systemet der
+// de sender ut signaler for å lokke spiller.»; scratch-bm/night-20261202/aliens-horror.md C, D and Tillegg 2 E). Until now the hive only
+// weighted chances: the dread ledger, the glimpses, the tall one on the PC screen, the cow lift and the dusk lights drew on their own, and
+// the lure's bait worked while its hook almost never landed. Here the hive authors the night: it opens and closes, it chooses the hook,
+// it learns which bait bites. Every switch is 1 by default; 0 is exactly the game before it. Nothing here opens a gate: the ledger's
+// pacing (caps, barred nights, rhythm, quiet nights), the rhythm's rules, Tom's 22:00 / night-5 rule for near contact and
+// FS47Taken::Gate stay the outer limits.
+//
+//   s47.hive.Author     the dread ledger fires only the beats tonight's plan lists (DreadPlan: by the tactic, the mood, what worked);
+//                       the glimpses, the tall one at the PC screen, the cow lift and the dusk lights' night are opened or closed by
+//                       the plan (DrawOpen); what the player did after each beat (followed, photographed, fled, hid, ignored) is learned.
+//   s47.hive.LureHook   the lure always has an act, by the week: week 2 a low land act (and the other agent's close craft once a week,
+//                       SetCloseCraft), week 3 a site visit or the light over the truck, week 4 the waiting landing or the light.
+//   s47.hive.LureAway   a lure followed out: tonight's list gains the station's wrongness (something visits SARO while you were away).
+//   s47.signal.LureMask from week 3 the lure keys like the act it imitates; once in week 4 a real act keys as a lure.
+//   s47.hive.LureLearn  what the lure learned is kept per pattern and per place (land, road, town), and it is aimed at the player's
+//                       habit spot (S47DreadHaunt's cells, read only).
+//   s47.signal.LureHook2 weeks 3-4: arrived where a lure pointed and nothing comes for 3 to 6 minutes of the clock: a craft passes over,
+//                       silent, then the whoosh (CE1, no danger); at most once a week.
+//   s47.hive.AnswerBack a CE5 answer (the take sent back, the lamp, the walkie on channel 3) brings the next lure to that bearing; in week
+//                       4 to SARO itself (the craft over the yard: close_pass).
+//   s47.hive.LureOps    from week 2 a carrier on the air leaves a dry line in the OPS console log, caught or not.
+//   s47.hive.FakeJob    once a game, in week 3 or 4, the lure is a job card on OPS / DAILY WORK, with one wrong detail (tomorrow's day in
+//                       its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map.
+// Saved in the hive's block as "author" (optional: an older save starts fresh).
+namespace S47HiveAuthor
+{
+ SIGNAL47_API bool AuthorOn();
+ SIGNAL47_API bool LureHookOn();
+ SIGNAL47_API bool LureAwayOn();
+ SIGNAL47_API bool LureMaskOn();
+ SIGNAL47_API bool LureLearnOn();
+ SIGNAL47_API bool LureHook2On();
+ SIGNAL47_API bool AnswerBackOn();
+ SIGNAL47_API bool LureOpsOn();
+ SIGNAL47_API bool FakeJobOn();
+ SIGNAL47_API bool WiredOn(); // HIVE-MARK-20261203 s47.hive.Wired: the plan reaches the tropes, the lamps' beat, the dead air (TOTAL-PAKKE.md W1, W2, W8)
+
+ // ---- what the author keeps of a game ----
+ enum : uint8 { PLand, PRoad, PTown, PlaceN };
+ inline constexpr int32 PatternN=5;
+ inline constexpr int32 MarkNights=32,MarkChannels=16; // HIVE-MARK-20261203 (S47HiveMark: what was shown a night, what the player noticed)
+ struct FBook
+ {
+  float DreadReact[S47HiveCore::DreadN]={};uint8 DreadTrials[S47HiveCore::DreadN]={};
+  float LureReact[PatternN][PlaceN]={};uint8 LureTrials[PatternN][PlaceN]={};
+  int32 LuredNight=0;                    // a lure followed out on this night (LureAway)
+  int32 AnswerNight=0,AnswerUsed=0;      // a CE5 answer, and the night its lure was sent (AnswerBack)
+  int32 AnswerTonight=0;                 // the night whose lure goes where the player answered from
+  double AnswerDeg=0,AnswerM=0;
+  int32 FakeNight=0;bool bFakeDone=false;// the night the job card is planned for, and whether it was shown
+  int32 CraftPlanNight=0;double CraftPlanHour=0; // the close craft said for this night (said again after a Continue)
+  uint8 Hook2Weeks=0,CraftWeeks=0;       // bit w-1: the craft over a lure site, the close craft called, that week
+  int32 HookNight=0;int16 HookAct=-1;    // tonight's hook, fixed when the night is planned
+  bool bHookForced=false;                // tonight's lure is the author's own (an answer, the job card)
+  uint8 CraftDone[5]={};                 // HIVE-MARK-20261203 (W3): close craft nights asked for, by week (one quota with S47UfoClose)
+  uint16 MarkShown[MarkNights]={};       // HIVE-MARK-20261203: bits of S47HiveMark::EChannel shown each night (the printer's margin reads it)
+  uint8 MarkNoticed[MarkChannels]={};    // ... and how often the player looked at it there (the Hive leans on that channel)
+  int32 TropeNight=0;uint8 TropeKind=0;  // HIVE-MARK-20261203 (W1): tonight's wanted trope (ETrope), said again after a Continue
+ };
+ SIGNAL47_API void Reset(FBook& B);
+
+ // ---- pure: the dread ledger's list ----
+ // Tonight's beats as bits of DreadNotes and each one's rank (higher first), from the plan's tactic and mood, the seed, and what the
+ // player did after each beat before (bLearn). bLuredAway: the station's wrongness is added, first. False: no plan for Night (the
+ // ledger as before).
+ SIGNAL47_API bool DreadPlan(const S47HiveCore::FMind& M,const FBook& B,int32 Night,bool bLuredAway,bool bLearn,uint16& OutMask,float* OutRank);
+ SIGNAL47_API int32 DreadRow(const TCHAR* Beat); // -1: not one of the plan's (the consequences)
+ SIGNAL47_API int32 DreadRowOf(FName Beat);
+ // What came of a beat: 0 ignored, 1 it worked. True when what they believe of it changed.
+ SIGNAL47_API bool NoteDread(FBook& B,int32 Row,float Score);
+ SIGNAL47_API float OutcomeScore(const TCHAR* Word); // "photographed" 1, "followed" .9, "fled" .8, "hid" .6, "ignored" 0
+
+ // ---- pure: the other draws the plan opens and closes ----
+ enum EDraw : uint8 { DGlimpse, DScreenTall, DCowLift, DDuskOrb, DrawN };
+ SIGNAL47_API const TCHAR* DrawName(uint8 Draw);
+ SIGNAL47_API bool DrawOpen(uint8 Draw,const S47HiveCore::FPlan& P,int32 Seed,int32 Night);
+
+ // ---- pure: the lure's hook ----
+ SIGNAL47_API uint8 PlaceOf(uint8 Where); // PLand, PRoad, PTown
+ // The act the lure leads to on the plan's night: week 2 a low land or road act, week 3 the site visit or the light over the truck,
+ // week 4 the landing or the light; -1 none fits (week 1, gone). bLearn: weighted by what bit before (pattern and place).
+ SIGNAL47_API int32 HookAct(const S47HiveCore::FAct* A,int32 N,const S47HiveCore::FMind& M,const FBook& B,int32 Night,bool bLearn);
+ // The lure's emission led to its hook: its act, tier and hours (near contact never before 22:00 nor night 5).
+ SIGNAL47_API void HookLure(S47HiveCore::FEmission& E,const S47HiveCore::FAct* A,int32 N,int32 Act,int32 Night);
+ // A lure of the author's own (an answer, the job card) for the plan's night: as Emissions' own lure.
+ SIGNAL47_API S47HiveCore::FEmission MakeLure(const S47HiveCore::FMind& M);
+ // The lure's learning per pattern and place.
+ SIGNAL47_API void NoteLure(FBook& B,uint8 Pattern,uint8 Place,float Score);
+ SIGNAL47_API float LureWeight(const FBook& B,uint8 Pattern,uint8 Place); // .5 to 1.5; 1 untried
+
+ // ---- pure: the mask ----
+ // The pattern the lure keys in: its own up to week 2, its hook act's from week 3 (never the lure's own beat).
+ SIGNAL47_API uint8 MaskedPattern(bool bOn,int32 Week,uint8 Pattern,bool bLure,uint8 HookIntents,uint8 Phase);
+ SIGNAL47_API int32 MaskLieNight(int32 Seed); // 22 to 26: a real act keys as a lure, once
+ // An emission as the receiver keys it: the regular beat (the "too regular" tell) or not.
+ SIGNAL47_API bool KeysAsLure(const FS47HiveEmission& E);
+
+ // ---- pure: the answer ----
+ // Night's lure goes where the player answered from (AnswerNight's), once, within a week after it.
+ SIGNAL47_API bool AnswerAims(bool bOn,int32 Night,int32 AnswerNight,int32 AnswerUsed);
+
+ // ---- pure: the job card ----
+ SIGNAL47_API int32 FakeJobFirst(int32 Seed); // 15 to 26: the first night it may be
+ // May the card be tonight: once a game, weeks 3-4 (nights 15-27), from its first night, not on a barred night (a big night, a week
+ // case's, the rhythm's quiet night).
+ SIGNAL47_API bool FakeJobMay(bool bOn,int32 Night,bool bDone,int32 FirstNight,bool bBarred);
+ SIGNAL47_API FString FakeJobId(int32 Day,int32 Cards);       // tomorrow's day in the id: the one wrong detail at a glance
+ SIGNAL47_API FString FakeJobSource(double BearingDeg,double Metres);
+ SIGNAL47_API FString FakeJobPage(int32 Day,int32 Cards,double BearingDeg,double Metres,const FString& IssuedClock);
+
+ // ---- pure: the console line and the pass ----
+ SIGNAL47_API FString OpsLine(double Mhz,bool bBearing,double Deg); // "RX UNSCHED  CARRIER 1420.37 MHz  BRG 212"
+ // HIVE-MARK-20261203 (W6, s47.hive.Mark): the line that does not belong in the OPS log: no subsystem word, a frequency, a bearing (or
+ // ---), a distance in light years creeping from -31 toward -0, the mark when it is shown: "1420.37  212  -31 LY  .  .  . .". Its stamp
+ // (OpsStamp, shown in the log's own column through FS47LogLine::DisplayClock) has seconds: now in week 2; from week 3 the act's due
+ // time with 44 for its seconds; once in week 4 02:14:44. Never 47 anywhere in it.
+ SIGNAL47_API FString OpsMarkLine(const S47HiveMark::FMark& Mk,double Mhz,bool bBearing,double Deg,int32 RangeLy);
+ SIGNAL47_API double OpsStamp(const S47HiveMark::FMark& Mk,double Now,double DueClock,bool bTheMinute);
+ SIGNAL47_API double Hook2Wait(int32 Seed,int32 Night);              // 180 to 360 s of the clock
+ // Due: weeks 3-4, not yet this week, its act not come, Wait seconds of the clock after both the arrival and the act's own due time
+ // (ActClock), never before 22:00 (NightHour: 24 and over past midnight) nor after 05:00, and nothing else on (bBusy: a taking under
+ // way, a director's or a happening's event, another craft).
+ SIGNAL47_API bool Hook2Due(bool bOn,int32 Week,uint8 WeeksDone,double Now,double ArriveAt,double ActClock,double Wait,bool bActCame,double NightHour,bool bBusy);
+ SIGNAL47_API bool CraftBusy(); // another craft is shown now (S47UfoClose, when it is in the build)
+
+ // ---- the game ----
+ SIGNAL47_API FBook& Live();
+ SIGNAL47_API uint32 Version(); // moves when what the emissions read changes
+ SIGNAL47_API void Begin(const S47J::FObj& Saved); // from S47Hive::Begin (null: fresh)
+ SIGNAL47_API S47J::FObj Save();
+ SIGNAL47_API void LoadBook(FBook& B,const S47J::FObj& Saved); // pure: a book from a save (null: fresh)
+ SIGNAL47_API S47J::FObj SaveBook(const FBook& B);            // null: nothing to keep
+ // A new night, before the hive plans it (S47Hive's step): whether tonight is the job card's, the habit spot, last night closed.
+ SIGNAL47_API void PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night);
+ // S47Hive::Plan's evening plan: tonight's hook and whether tonight's lure is the author's own.
+ SIGNAL47_API void OnPlan(int32 Night);
+ // S47Hive::TonightEmissions: the author's changes to the planner's emissions (a lure of its own, the hook, no lure from night 28).
+ SIGNAL47_API int32 Shape(const TArray<S47HiveCore::FAct>& A,const S47HiveCore::FMind& M,S47HiveCore::FEmission* Em,int32 EmN);
+ // ... and to the game's (the mask, the answer's bearing).
+ SIGNAL47_API void ShapeGame(TArray<FS47HiveEmission>& Out,const S47HiveCore::FMind& M,int32 GameSeed);
+ // S47Hive::EventBoost: a hook act whose lure was caught or followed comes as a planned beat would (danger never past DangerMax).
+ SIGNAL47_API bool HookBoost(FName Id,int32 Night,float& Out);
+ SIGNAL47_API FName HookActName(int32 Night); // None: no hook tonight
+ SIGNAL47_API void NoteHeard(const FS47HiveEmission& E,ES47HiveHeard Heard);
+ SIGNAL47_API void NoteShownId(FName Id,int32 Night);
+ SIGNAL47_API bool ShownTonight(FName Id,int32 Night);
+ SIGNAL47_API void NoteAnswer(); // a CE5 answer was counted (S47Hive::NoteDeed): its bearing is taken at the next step
+ SIGNAL47_API void NoteDreadBeat(FName Beat,int32 Night); // S47Dread30's Did and Record
+ // The ledger's list tonight (S47Dread30::InFor). False: as before.
+ SIGNAL47_API bool DreadTonight(int32 Night,uint16& OutMask,TArray<float>& OutRank);
+ // Glimpses, the tall one, the cow lift, the dusk lights: may it tonight. True when off or with no plan.
+ SIGNAL47_API bool Opens(uint8 Draw,int32 Night);
+ // The close craft (claude/ufo-close-20261203: S47UfoClose::PlanCraft(Night, NightHour), refused before night 5 or outside 22:00-05:00;
+ // with s47.ufo.CraftHiveWired 1 the weekly craft comes only on nights passed to it). OnPlan calls it once a week from week 2 on the
+ // night the hive draws the operator out (a lure, or the tactic draw out / work the land / test), at the hour the lure's act is due.
+ // Wired by itself when S47UfoClose.h is in the build (__has_include in S47HiveAuthor.cpp); SetCloseCraft overrides it (tests, merge).
+ using FCloseCraft=bool(*)(int32 Night,double NightHour);
+ SIGNAL47_API bool CraftNight(const S47HiveCore::FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night); // pure
+ SIGNAL47_API double CraftHour(int32 Seed,int32 Night); // 22.5 to 26 (night hours: 24 and over past midnight)
+ // HIVE-MARK-20261203 (W3, with s47.ufo.CraftHiveWired 1): one quota with S47UfoClose. Tonight is a craft night while the week owes one
+ // (Done of Quota), on a lure night or the tactics that draw out, work the land or test, else the week's last nights make it up; week 4
+ // only nights 22-24. Pure.
+ SIGNAL47_API bool CraftQuotaNight(const S47HiveCore::FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night);
+ // HIVE-MARK-20261203 (W8, s47.hive.Wired): a dread beat outside the plan's table the Hive still owns: the yard's lamps dying (LampsDie)
+ // only on the nights it draws out, works the land or tests. True for every other beat, and when off.
+ SIGNAL47_API bool ListsOther(FName Beat,int32 Night);
+ // ... and the planned dead air: 30 to 90 s before tonight's first planned act (not the lure) due 23:00-03:30; Fallback otherwise.
+ SIGNAL47_API double DeadAirHour(int32 Night,double Fallback);
+ // ---- MERGE POINT for claude/ufo-tropes-20261203 (S47UfoTropes Want/Start): the trope kinds the hive can use as bait or hook ----
+ // TropeFor: tonight's one trope by the tactic and the week (pure; None before week 2). OnPlan logs it and, when SetTropes has been
+ // called, asks Want(kind, night) and then Start(kind, night). Nothing happens until the tropes branch registers its two functions.
+ enum class ETrope : uint8 { None, PacerLights, RadioSweep, DevicesPoint, CompassChannel, DogWave, ShadowBand, OdometerMiles, SleepVisit, AnswerBearing };
+ SIGNAL47_API const TCHAR* TropeName(ETrope T);
+ SIGNAL47_API ETrope TropeFor(const S47HiveCore::FPlan& P,int32 Seed,int32 Night,bool bAnswered);
+ using FTropeCall=bool(*)(const TCHAR* Kind,int32 Night);
+ SIGNAL47_API void SetTropes(FTropeCall Want,FTropeCall Start);
+ SIGNAL47_API void SetCloseCraft(FCloseCraft Fn);
+ // The job card: tonight's row for OPS / DAILY WORK (false: none), and taking it.
+ SIGNAL47_API bool FakeJobRow(FS47FreeformSession& F,FString& OutId,FString& OutSource,FString& OutState);
+ SIGNAL47_API void StepGame(US47Main* M,FS47FreeformSession& S,double Dt);
+ SIGNAL47_API void StopGame();
+ // The craft over a lure's site (s47.signal.LureHook2): from the CROSSTALK step.
+ SIGNAL47_API bool StartPass(US47Main* M,int32 Night,int32 Week);
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

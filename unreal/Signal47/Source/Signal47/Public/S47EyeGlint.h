@@ -39,6 +39,9 @@ namespace S47EyeGlint
  SIGNAL47_API void SetViewer(const TOptional<FVector>& EyeUE);
  // MENU-TALL-20261203: these dots' colour and strength (White by default: as before), e.g. a slightly cold white.
  SIGNAL47_API void SetTint(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots, const FLinearColor& Tint);
+ // MENU-TALL2-20261203: these dots drawn SizeM metres across whatever the distance (0: the game's own size by distance, as before), set out
+ // in front of the eye by their own radius instead of sunk into the head, so a far face shows both whole (the menu's Tall One).
+ SIGNAL47_API void SetSize(const TArray<TWeakObjectPtr<UStaticMeshComponent>>& Dots, double SizeM);
  // Dots drawn now.
  SIGNAL47_API int32 Shown();
  // Dots that exist (on built bodies, shown or not).

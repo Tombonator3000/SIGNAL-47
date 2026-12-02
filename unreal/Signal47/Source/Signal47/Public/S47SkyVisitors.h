@@ -65,6 +65,10 @@ struct FS47SkyFormationState
  double Age=0,From=0,LeaveAt=-1,Heading=0,AnchorX=0,AnchorZ=0,Lateral=2400,Height=1700,Looking=0;
  // In a real game's rules (FS47SkyVisitors::FormationTonight): the night these were counted for, and how many it has shown.
  int32 TonightNight=0,TonightShown=0;
+ // HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 H): a line pass on a Hive night laid as the mark (S47HiveMark::EStage;
+ // -1 none): three in a row and the fourth dropping forward and down (week 2), coming first with the three behind it (week 3), standing
+ // over the player (week 4), a hole in the row (28-29). Not saved: a pass in a Continue's sky is an ordinary one.
+ int32 MarkStage=-1;
  void Begin(const S47J::FObj& Saved);
  S47J::FObj Save() const;
  // True when the schedule moved (something to save). A pass slept through or missed is rescheduled, never made up for.

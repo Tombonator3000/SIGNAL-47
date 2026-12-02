@@ -6,6 +6,7 @@
 #include "S47Ordinary.h"
 #include "S47EventsWait.h"
 #include "S47ReceiverAnswer.h"
+#include "S47UfoTropes.h"
 #include "S47SoundTakes.h"
 #include "S47SpineWeek1.h"
 #include "S47SpineBeats.h"
@@ -306,6 +307,9 @@
 #include "S47PlaylogFixes.h"
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
+#include "S47HiveAuthor.h"
+#include "S47HiveMark.h"
+#include "S47HiveMarkWorld.h"
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
@@ -457,6 +461,13 @@ void AS47HUD::Start()
 		bOk &= S47Hive::SelfTest(Lines); // HIVE-20261125: the catalog, thirty-night months for ten seeds and four ways of playing, the switch, the save, the journal, the learning (pure, bounded)
 		S47SelfTestStep(TEXT("S47Crosstalk::SelfTest"));
 		bOk &= S47Crosstalk::SelfTest(Lines); // CROSSTALK-20261125: the week's shaping, the carrier and its key, caught/followed/ignored to the hive, the act's place, the evidence cap, the switches (pure, bounded)
+		S47SelfTestStep(TEXT("S47HiveAuthor::SelfTest"));
+		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
+		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
+		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
+		S47SelfTestStep(TEXT("S47HiveMarkWorld::SelfTest"));
+		bOk &= S47HiveMarkWorld::SelfTest(Lines); // HIVE-MARK2-20261203 (the map's three places and the fourth; pure)
+		// HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
 		S47SelfTestStep(TEXT("FS47FreeformSession::AgendaOriginalsSelfTest"));
 		bOk &= FS47FreeformSession::AgendaOriginalsSelfTest(Lines); // AGENDA-W3W4-20261125: the originals kept here in weeks three and four (bounded)
 		S47SelfTestStep(TEXT("FS47OpsTerminal::SelfTest"));
@@ -661,6 +672,8 @@ void AS47HUD::Start()
 		bOk &= FS47EncounterSound::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47SoundTakes::SelfTest & S47ReceiverAnswer::SelfTest"));
 		bOk &= S47SoundTakes::SelfTest(Lines) & S47ReceiverAnswer::SelfTest(Lines); // SOUND-CONTENT-20261202 (sound slice B: takes, pool, echo steps, vacuum limit, the receiver's answer)
+		S47SelfTestStep(TEXT("S47UfoTropes::SelfTest"));
+		bOk &= S47UfoTropes::SelfTest(Lines); // UFO-TROPES-20261203 (the film tropes the Hive calls: pacer, radio, devices, compass, dogs, shadow, miles, sleep, answer)
 		S47SelfTestStep(TEXT("S47AlienVoice::SelfTest"));
 		bOk &= S47AlienVoice::SelfTest(Lines); // ALIEN-VOICES-20261118 (the bodies' voices: clips, reach, every appearance has one, played offline)
 		S47SelfTestStep(TEXT("S47UiSound::SelfTest"));

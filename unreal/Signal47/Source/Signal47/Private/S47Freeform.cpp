@@ -1,4 +1,6 @@
 #include "S47Freeform.h"
+#include "S47Crosstalk.h"
+#include "S47HiveAuthor.h"
 #include "S47CaseTokens.h"
 #include "S47PointOut.h"
 #include "S47Glance.h"
@@ -3015,6 +3017,8 @@ void FS47FreeformSession::OpenOperations()
     R.Action=[this,Index]{SelectJob(Index);OpenOperations();};Out.Add(R);
    }
   }
+  // HIVE-AUTHOR-20261203 (s47.hive.FakeJob): once a game the hive's lure is a card on this list, one detail wrong
+  if(FString FakeId,FakeSrc,FakeState;S47HiveAuthor::FakeJobRow(*this,FakeId,FakeSrc,FakeState)){T::FRow R;R.Cells={FakeId,FakeSrc,FakeState};R.Badge=TEXT("P3");R.Action=[this]{S47Crosstalk::FakeJobTaken(*this,M);OpenOperations();};Out.Add(R);}
   return Out;
  };
  auto Actions=[this]()->TSharedRef<SWidget>
