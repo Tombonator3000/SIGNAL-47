@@ -127,8 +127,10 @@ S47PointOut::FPick S47PointOut::PlannedPick(const FS47FreeformSession& F)
 {
  if(!On())return FPick();
  const auto* C=F.CaseFile().Get(FS47FreeformCases::LandLine);if(!C||!C->bOpen||C->bConcluded)return FPick();
+ // a planned control carries its own place (the tested board); the simple board's question its day's
+ if(C->Planned==FS47FreeformCases::LandNeedle)if(const FPick P=PickOf(C->PlannedJob);!P.Place.IsEmpty())return P;
  if(FS47FreeformSession::SimpleCasesOn())return !F.CasesHeld()&&C->PointedDay==F.Day()?Unpack(C->Pointed):FPick();
- return C->Planned==FS47FreeformCases::LandNeedle?PickOf(C->PlannedJob):FPick();
+ return FPick();
 }
 FString S47PointOut::PlannedPlace(const FS47FreeformSession& F){return PlannedPick(F).Place;}
 FString S47PointOut::PlannedLine(const FS47FreeformSession& F)

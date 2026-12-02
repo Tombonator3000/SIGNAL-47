@@ -8247,7 +8247,18 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    TEXT("Land: the case sheet says it is an assessment and how it closes; one night has nothing behind it; a control waits for its kit"));
   L.TestGiveKit(TEXT("magnetometer"));
   Check(L.PlanCaseTest(Land,FS47FreeformCases::LandNeedle)&&L.PlannedFieldTest(Land)==FS47FreeformCases::LandNeedle&&L.CaseStep(Land).Step==ECaseStep::RunPlan,TEXT("Land: the magnetometer control is planned as field work"));
-  L.RecordEvidence(TEXT("place_windmill_needle"),TEXT("Magnetometer at the windmill on the Baca lease. All steel."));
+  // PLAN-CHECK-5 / P3 (s47.case.PointOut): the control is read at the place its plan points out; a reading anywhere else stays a record
+  {
+   const FString Pointed=S47PointOut::PlaceOf(LC->PlannedJob);
+   if(!Pointed.IsEmpty()&&Pointed!=TEXT("windmill"))
+   {
+    L.RecordEvidence(TEXT("place_windmill_needle"),TEXT("Magnetometer at the windmill on the Baca lease. All steel."));
+    Check(!LC->Results[FS47FreeformCases::LandNeedle].bDone&&L.PlannedFieldTest(Land)==FS47FreeformCases::LandNeedle&&L.HasFinding(TEXT("place_windmill_needle"))&&!L.HasFinding(TEXT("case9-test2")),
+     TEXT("PLAN-CHECK-5: a magnetometer reading away from the pointed place stays a record and answers nothing"));
+   }
+   const FString At=Pointed.IsEmpty()?FString(TEXT("windmill")):Pointed;
+   L.RecordEvidence(TEXT("place_")+At+TEXT("_needle"),TEXT("Magnetometer at ")+S47PointOut::TitleFor(At)+TEXT(". All steel."));
+  }
   Check(LC->Results[FS47FreeformCases::LandNeedle].bDone&&!LC->Results[FS47FreeformCases::LandNeedle].bPresent&&L.PlannedFieldTest(Land)<0&&L.HasFinding(TEXT("case9-test2"))&&L.CaseFile().Remaining(Land)==2,
    TEXT("Land: a magnetometer reading out there is the control's result, set against the survey sheet"));
   L.Field->TestBuiltTripCamera();
