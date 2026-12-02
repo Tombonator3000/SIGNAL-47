@@ -64,6 +64,7 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -151,6 +152,13 @@
 // lamps a little warmer, and the stars a touch dimmer (FS47Sky::MenuStarDim). Off with s47.ui.MenuV2 0; play never sees any of it.
 static TAutoConsoleVariable<float> CVarMenuSkyLift(TEXT("s47.ui.MenuSkyLift"), 1.f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much the title camera lifts the blue night sky behind the dishes and warms the lamps, 0..2 (1 as made, 0 none)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuStarDim(TEXT("s47.ui.MenuStarDim"), .25f, TEXT("Main menu (s47.ui.MenuV2 1) only: how much dimmer the stars are behind the title, 0..0.6 (the faint ones go first; 0 as in play)."), ECVF_Default);
+// MENU-SHOTS-20261202 (Tom 2 Dec: «start menyen alternerer mellom SARO Interior se ut mot array og mer nærbilde av arrays»): the title
+// camera cycles through held shots (inside the control room out of the window at the dishes, low on the road up at the array, one dish
+// close, the old wide view), each held ~14 s with a slow drift and a short fade between. 0: the single drifting camera, as before.
+static TAutoConsoleVariable<int32> CVarMenuShots(TEXT("s47.ui.MenuShots"), 1, TEXT("Title: 1 the camera cycles through SARO shots (window, road, dish, wide), 0 the single drifting camera as before."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCams"), TEXT(""), TEXT("Title (s47.ui.MenuShots 1), for tuning: 'fx fy fz lx ly lz fov inside;...' replaces the built-in shots (three.js metres); empty: built in."), ECVF_Default);
+static bool GMenuShotInside = false;
+bool S47MenuShots::Inside() { return GMenuShotInside; }
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
 // STORY-OUT-20261123: the pause menu's LOAD listed every save, so an old Story save (hidden on the title since 16 Nov) could still be opened
 // there into the old Story night at 23:41. Now it lists what the title's LOAD CASE lists; 1 lists every save again, as before.
@@ -862,13 +870,15 @@ void US47Flow::TitleCam(double T)
 {
 	// main.ts titleCam: from (-22.5, 2, 70) towards (2, 9, -60), drifting
 	if (!TitleCamera) return;
-	const FVector From(-22.5 + FMath::Sin(T * 0.05) * 2.2, 2.0 + FMath::Sin(T * 0.08) * 0.15, 70 - FMath::Sin(T * 0.04) * 3);
-	const FVector Look(2 + FMath::Sin(T * 0.03) * 4, 9, -60);
+	FVector From(-22.5 + FMath::Sin(T * 0.05) * 2.2, 2.0 + FMath::Sin(T * 0.08) * 0.15, 70 - FMath::Sin(T * 0.04) * 3);
+	FVector Look(2 + FMath::Sin(T * 0.03) * 4, 9, -60);
+	float ShotFov = BaseFov;
+	if (!MenuShotCam(T, From, Look, ShotFov)) ShotFov = BaseFov;
 	const double Dx = Look.X - From.X, Dy = Look.Y - From.Y, Dz = Look.Z - From.Z;
 	TitleCamera->SetActorLocationAndRotation(S47Three::ToUE(From), S47Three::CameraRotation(FMath::Atan2(-Dx, -Dz), FMath::Atan2(Dy, FMath::Sqrt(Dx * Dx + Dz * Dz))));
 	FVector2D Size(16, 9);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
-	TitleCamera->GetCameraComponent()->SetFieldOfView(S47Three::HorizontalFov(BaseFov, float(Size.X / FMath::Max(1.0, Size.Y))));
+	TitleCamera->GetCameraComponent()->SetFieldOfView(S47Three::HorizontalFov(ShotFov, float(Size.X / FMath::Max(1.0, Size.Y))));
 	// MENU-V2-20261127: the menu's own grade on its own camera (see CVarMenuSkyLift), and its stars a touch dimmer
 	const bool bV2 = SS47Title::V2();
 	const float Lift = bV2 ? FMath::Clamp(CVarMenuSkyLift.GetValueOnGameThread(), 0.f, 2.f) : 0.f;
@@ -882,8 +892,85 @@ void US47Flow::TitleCam(double T)
 	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = bV2 ? FMath::Clamp(double(CVarMenuStarDim.GetValueOnGameThread()), 0.0, 0.6) : 0.0;
 }
 
+// MENU-SHOTS-20261202: the shot for time T (false: s47.ui.MenuShots 0, the caller keeps the single drifting camera). Each shot drifts
+// slowly from its first eye/aim to its second over the hold; the last .7 s fades to black and the next shot fades in from it.
+bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
+{
+	struct FShot { FVector F0, F1, L0, L1; float ShotFov; bool bInside; };
+	APlayerController* PC = M && M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
+	APlayerCameraManager* PCM = PC ? PC->PlayerCameraManager.Get() : nullptr;
+	if (CVarMenuShots.GetValueOnGameThread() == 0)
+	{
+		GMenuShotInside = false;
+		if (bMenuShotFade && PCM) PCM->SetManualCameraFade(0.f, FLinearColor::Black, false);
+		bMenuShotFade = false;
+		return false;
+	}
+	TArray<FShot> Shots;
+	const FString Custom = CVarMenuShotsCams.GetValueOnGameThread();
+	TArray<FString> Parts;
+	Custom.ParseIntoArray(Parts, TEXT(";"));
+	for (const FString& Part : Parts)
+	{
+		TArray<FString> N; Part.ParseIntoArrayWS(N);
+		if (N.Num() < 7) continue;
+		auto V = [&N](int32 I) { return FCString::Atod(*N[I]); };
+		const FVector F(V(0), V(1), V(2)), L(V(3), V(4), V(5));
+		const FVector Side = FVector::CrossProduct(L - F, FVector(0, 1, 0)).GetSafeNormal();
+		Shots.Add({ F, F + Side * .35 + (L - F).GetSafeNormal() * .4, L, L + Side * .6, float(V(6)), N.Num() > 7 && N[7] == TEXT("1") });
+	}
+	if (Shots.Num() == 0)
+	{
+		// A: the control room's window (FS47ArrayShot::WINDOW_EYE0 is at the glass), from a step behind it at the desk, out at the array
+		Shots.Add({ FVector(-0.35, 1.42, -2.35), FVector(-0.55, 1.46, -2.75), FVector(-7.0, 8.0, -70), FVector(-5.0, 8.4, -70), 62.f, true });
+		// B: low on the approach west of the building, up past its corner at the dishes
+		Shots.Add({ FVector(-12.5, 1.05, 10), FVector(-12.0, 1.1, 5), FVector(-2, 10.5, -62), FVector(0, 10.5, -62), 58.f, false });
+		// C: one dish close, its structure against the sky
+		Shots.Add({ FVector(-16, 1.6, -44), FVector(-15, 1.75, -46), FVector(-5, 9.5, -66), FVector(-4, 9.8, -66), 44.f, false });
+		// D: the old wide view (main.ts titleCam)
+		Shots.Add({ FVector(-22.5, 2.0, 70), FVector(-21.0, 2.1, 67), FVector(0, 9, -60), FVector(3, 9, -60), BaseFov, false });
+	}
+	const double Hold = 14.0, FadeT = .7;
+	const int32 I = int32(FMath::Fmod(FMath::Max(T, 0.0) / Hold, double(Shots.Num())));
+	const double K = FMath::Fmod(FMath::Max(T, 0.0), Hold) / Hold;
+	const double E = K * K * (3 - 2 * K) * .6 + K * .4;
+	const FShot& S = Shots[I];
+	From = FMath::Lerp(S.F0, S.F1, E) + FVector(0, FMath::Sin(T * 0.7) * 0.01, 0);
+	Look = FMath::Lerp(S.L0, S.L1, E);
+	Fov = S.ShotFov;
+	GMenuShotInside = S.bInside;
+	const double Local = K * Hold;
+	const float Black = float(FMath::Max(FMath::Clamp(1.0 - Local / FadeT, 0.0, 1.0), FMath::Clamp((Local - (Hold - FadeT)) / FadeT, 0.0, 1.0)));
+	if (PCM) { PCM->SetManualCameraFade(Black, FLinearColor::Black, false); bMenuShotFade = true; }
+	// (a tool run, -S47MenuShotsCapture=<dir>: one picture of each shot halfway through its hold, with the menu, then quit)
+	static FString CapDir;
+	static bool bCapRead = false;
+	if (!bCapRead) { bCapRead = true; FParse::Value(FCommandLine::Get(), TEXT("S47MenuShotsCapture="), CapDir); }
+	if (!CapDir.IsEmpty() && T > 20)
+	{
+		static TSet<int32> Done;
+		static double Started = -1;
+		if (Started < 0) Started = T;
+		if (Local > Hold * .5 && Local < Hold * .5 + 1.0 && !Done.Contains(I) && T - Started > 2)
+		{
+			Done.Add(I);
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(CapDir, FString::Printf(TEXT("menushot-%d.png"), I)), true, false);
+			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: picture of shot %d at %.1f s"), I, T);
+		}
+		if (Done.Num() >= Shots.Num() && Local > Hold * .5 + 2.0) FPlatformMisc::RequestExit(false);
+	}
+	return true;
+}
+
 void US47Flow::TitleView(bool bOn)
 {
+	// MENU-SHOTS-20261202: the title's fade and its inside shot never outlive the title
+	if (!bOn)
+	{
+		GMenuShotInside = false;
+		if (bMenuShotFade) if (APlayerController* FadePC = M && M->Hud ? M->Hud->GetOwningPlayerController() : nullptr) if (FadePC->PlayerCameraManager) FadePC->PlayerCameraManager->SetManualCameraFade(0.f, FLinearColor::Black, false);
+		bMenuShotFade = false;
+	}
 	if (!bOn && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = 0; // MENU-V2-20261127
 	APlayerController* PC = M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
 	UWorld* World = GameWorld();
