@@ -1,12 +1,14 @@
 # SIGNAL / 47
 
-Førstepersons skrekk- og mysteriespill med jobbsimulator i åpen ørken. Det er april 1986, og du er nattvakt på radioobservatoriet SARO i New Mexico. Om dagen og kvelden gjør du vanlige jobber for lønn; om natta bruker du pengene, utstyret og timene dine på å finne ut hva som skjer der ute, mens noe der ute begynner å legge merke til deg.
+Førstepersons UFO-etterforskning og skrekk i en åpen ørkenverden. Våren 1986 overtar du nattevakta ved radioobservatoriet SARO utenfor Caliche i New Mexico etter at forgjengeren har forsvunnet. Hold observatoriet i drift, følg sporene ut i ørkenen og kom deg hjem med bevisene. Grunnspillet, Freeform, har en fortellerbue over 30 netter.
 
-*Sjanger: job-sim horror / investigative mystery / open-world desert, med lett overlevelse og sniking.* Gjeldende spillutgave utvikles i Unreal Engine.
+Jobbsimulering, analogt feltarbeid, sniking og lett overlevelse. Gjeldende spillutgave utvikles i Unreal Engine.
 
 ## Finn frem
 
-- **[Samlet game bible](Docs/Design/GAME_BIBLE.md)**: hele spilldesignet, gameplay, verden, Story, Freeform og UFO-feltundersøkelser.
+- **[Samlet game bible](Docs/Design/GAME_BIBLE.md)**: spillets identitet, gameplay og verden.
+
+- **[Historien over 30 netter](Docs/Design/World/UFOHistorie30/README.md)** (spoilere)
 
 - **[Start her](Docs/README.md)**: samlet dokumentoversikt.
 - **[Status](Docs/Active/STATUS.md)**: hva som finnes på main, i testet kandidat, lokalt installert og offentlig nedlastbart.

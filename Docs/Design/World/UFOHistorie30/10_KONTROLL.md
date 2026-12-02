@@ -706,7 +706,7 @@ Tallene i FORSLAG (mål, budsjett, nivå) er uendret.
 
 ## Avvik og feil funnet i kildene
 
-1. **GAME_BIBLE l. 27** sier «Spilleren er Reyes». Det er Story-tid. I Freeform er Reyes forgjengeren. Bør rettes i GAME_BIBLE.
+1. **Rettet 2. desember:** [Game bible](../../GAME_BIBLE.md) beskriver nå den nye nattoperatøren som spiller og Reyes som forgjengeren.
 2. **UKESAKER utfall E** («Tatt», natt 4–5): porten sier nei før natt 8 [K: `s47.loop.WeekCurveGates` er 1 i `P/S47WeekCurve.cpp:23`], men Tom 27. nov: «Ignorer nekt før natt 8». E er mulig fra natt 5 ved skjulet. Grenen `claude/weekcase-e-20261127` er levert i HEAD (`s47.loop.WeekCaseEarlyTake 1` i `H/S47Taken.h`). Kommentaren om standardverdien er rettet.
 3. **HIVE.md** sier «av som standard». Koden har `s47.alien.Hive 1` [K, via SA].
 4. **Lost-nights** (`H/S47LostNights.h`) er webkode fra Story-tiden. Om den kjører i Freeform er ikke kontrollert. Historien bruker bare tråden.

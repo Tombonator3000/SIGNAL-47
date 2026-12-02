@@ -61,7 +61,7 @@ Størrelser i 10: **S** er en dag eller mindre for én agent, **M** to til fire 
 
 Disse er hentet fra DECISIONS og koden. Ingen natt i denne mappa bryter dem.
 
-- Freeform er det eneste spillet. Reyes er forgjengeren som forsvant, og finnes bare som spor.
+- Freeform er grunnspillet. INVASION er bonusmodusen. Spilleren er den nye nattoperatøren på SARO, og Reyes er forgjengeren som forsvant. Sporene hans inngår i 30-nettersbuen.
 - Skummelt ute fra mørket, uke for uke. Nærkontakt er sjelden før kl. 22 og kommer først fra natt 5. Ingen fare natt 1–4. Denne mappa legger ingen nærkontakt før 22: før det ses figurene bare langt unna eller som tegn. Bortføring ute bare etter kl. 23.
 - Bortføring ute fra natt 8, under tak og på SARO fra natt 15. **Alle bortføringer av spilleren går gjennom `FS47Taken::Gate`.** Høyst ett farlig møte per natt, to fra natt 22.
 - Tegnporten: hver bortføring, ute og inne, krever at et lært tegn kom i samme møte. Hvilen (to netter) og lærenatta stenger den uansett. ([09](09_JAKT_OG_BORTFORING.md#bortføringskalenderen)). Ingen bortføring på et tegn spilleren ikke har lært. I uke 2 kan spilleren tas ute, men bare når et lært tegn gikk foran: radioen drukner (natt 6), dronen melder (natt 10) eller tonen (forstått natt 9 eller 12). Uke 2 ute: nærkontakt fra 22:00 bare som skremsel, bortføring fra 23:00, og den som fortsatt er ute etter 23:00, får tegnet på nytt i samme møte. Lyset som står over læres natt 17 og brukes mot spilleren fra natt 18. Natt 17 er porten stengt for spilleren. Unntak: utfall E ved skjulet fra natt 5 (Tom 27. nov).

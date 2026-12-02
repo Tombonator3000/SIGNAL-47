@@ -10,7 +10,7 @@ Bare lest. Ingenting er bygget eller kjørt. Stier: `H/` = `unreal/Signal47/Sour
 |---|---|
 | [DECISIONS](../../../Active/DECISIONS.md) 27. nov og bakover | Toms svar på skrekkflyten, tiers, bortføringsregler, ukesaker, 47 |
 | [TODO](../../../Active/TODO.md) TOM-1127-01–20, PLAY-1126-01–14, PLAY-1127-A–D | Hva som svikter i spill nå |
-| [GAME_BIBLE](../../GAME_BIBLE.md) | Premisser, bortføringsregler, steder. **Merk:** den sier «spilleren er Reyes» (l. 27). Det er Story-tid. I Freeform er Reyes forgjengeren |
+| [GAME_BIBLE](../../GAME_BIBLE.md) | Premisser, bortføringsregler, steder. |
 | [ALIEN_AGENDA](../ALIEN_AGENDA.md), [HIVE](../HIVE.md) | Laget, rollene, ukefasene, CROSSTALK |
 | [AlienAI/ALIENPROFILER](../AlienAI/ALIENPROFILER.md), [ANALYSE](../AlienAI/ANALYSE.md) | Profilkort N/A/F/U per figur |
 | [ALIEN_SCENARIOS_20261121](../../Freeform/ALIEN_SCENARIOS_20261121.md) | Ett scenario per vesen, A–N |

@@ -38,6 +38,8 @@ Under utvikling gjelder «Iterer først, test tungt mot slutten» i `unreal/AGEN
 
 ## Gjeldende dokumentasjon
 
+Freeform er grunnspillet. Spilleren er den nye nattoperatøren på SARO, og Reyes er den forsvunne forgjengeren. [30-nettersbuen](Docs/Design/World/UFOHistorie30/README.md) er dagens fortellergrunnlag. SC01–SC13 er historisk Story-manus. INVASION er bonusmodusen.
+
 Start i [Docs/README.md](Docs/README.md). `Docs/Active/STATUS.md`, `TODO.md` og `DECISIONS.md` er de eneste samlede kildene til leveringsstatus, aktiv arbeidsliste og beslutninger. `unreal/OPPGAVER.md` fører koordinering, `unreal/log.md` historikk. Følg [dokumentreglene](Docs/AGENTS.md); ikke opprett parallelle «current»-filer eller kopier gamle statuspåstander inn i nye oversikter.
 
 ## Fast regel: undersøkelse, sniking, jakt og flukt i bygg

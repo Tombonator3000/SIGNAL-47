@@ -4,7 +4,8 @@
 
 | Det du vil vite | Åpne |
 | --- | --- |
-| Hva er det samlede spilldesignet, historien og gameplayet? | **[GAME BIBLE](Design/GAME_BIBLE.md)** |
+| Hva er det samlede spilldesignet og gameplayet? | **[GAME BIBLE](Design/GAME_BIBLE.md)** |
+| Hva er gjeldende handling i Freeform? | **[UFO-historien over 30 netter](Design/World/UFOHistorie30/README.md)** (spoilere) |
 | Hva er faktisk på main, testet, installert og nedlastbart? | **[STATUS](Active/STATUS.md)** |
 | Hva skal gjøres nå? | **[TODO](Active/TODO.md)** |
 | Hvilke beslutninger og planer gjelder? | **[DECISIONS](Active/DECISIONS.md)** |

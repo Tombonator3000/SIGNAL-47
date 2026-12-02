@@ -1,6 +1,4 @@
-> **Status: Referanse etter samling 6. november 2026.** Gjeldende samordnet design står i [samlet game bible](../GAME_BIBLE.md). Innholdet under er bevart detaljgrunnlag med kildens opprinnelige dato; eldre tidslinje, status og arbeidsfordeling overstyrer ikke hovedbibelen eller Active.
-
-> **Status: Gjeldende** · Klassifisert 28.10.2026. Gjelder det dokumenterte omfanget; [gjeldende leveringsstatus](../../Active/STATUS.md).
+> **Status: Erstattet.** Historisk plan for den tidligere Story-modusen. Dagens grunnspill og fortellerforløp følger [vedtakene](../../Active/DECISIONS.md) og [UFO-historien over 30 netter](../World/UFOHistorie30/README.md).
 
 # SIGNAL / 47: historie, oppdrag og psykologisk stealth horror
 

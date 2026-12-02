@@ -57,7 +57,7 @@ Spilleren risikerer fire ting som vokser uke for uke:
 
 Et filmmidtpunkt er ett bilde. Natt 9–14 følger et svakt lys bilen hjem og snur ved SARO-porten. Natt 15 snur det ikke. Det glir over gjerdet og stopper utenfor kontrollromsvinduet. Samme natt snur regelen: bortføring under tak er mulig fra natt 15 [D].
 
-Telexen kommer **etter** at hjemmet er brutt: ROUTING 7 morgenen dag 16 sier rett ut at det finnes en menneskelig kontrakt over Wards kontor, og at den henter originaler [K: `P/S47CasesWard.cpp:308–347`]. I koden kommer telexen dag 15 (`EarlyRoutingDue`, `OpensOn+14`, `H/S47Predecessor.h:156`). Flyttingen til dag 16 er én konstant og én selvtest [NY-M, S: 10 #18].
+Telexen kommer **etter** at hjemmet er brutt: ROUTING 7 morgenen dag 16 sier rett ut at det finnes en menneskelig kontrakt over Wards kontor, og at den henter originaler [K: `P/S47CasesWard.cpp:308–347`]. I koden kommer telexen kl. 08:00 dag 16 med standardinnstillingen `s47.story.Routing16=1`. Verdien 0 gir den eldre varianten på dag 15 [K: `P/S47CasesWard.cpp`, `EarlyRoutingDue`].
 
 ### Alt er tapt (natt 29)
 
@@ -74,7 +74,7 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 | **ClosedOriginals / ClosedNothing** | Det som er igjen før stasjonen stenger | Ta bildet. Det er det eneste som blir igjen |
 | **Gone** | Ingen natt 30 for denne operatøren | Gone kommer morgenen etter den tredje bortføringen, ikke på dag 30 [K: `P/S47Predecessor.cpp:914`]. Reprieve «Not yet» gir nettene tilbake [D: GAME_BIBLE]. Brevet går til neste operatør [K] |
 
-**Toppen natt 30** (FORSLAG 3.4):
+**Foreslått detaljregi for toppen natt 30** (forslag 3.4. Se [STATUS](../../../Active/STATUS.md) for hva som er levert):
 
 - Strømmen går. Arrayet snur seg selv, uten GLANCE, som natt 1.
 - Lysene samles over skålene. Det laget kom for, lyser i arkivvinduet.
@@ -83,7 +83,7 @@ Dag 30 kommer Wards brev med ett av fem utfall [K, via SA]. Utfallet avgjør hva
 - Så er det stille til daggry. I mørkerommet fremkaller spilleren. **Sluttbildet er spillerens eget fotografi i badet:** det skarpe fra taket, eller det uskarpe gjennom arkivglasset med speilbildet. Dale og Earl kommer som lyd mens bildet framkalles: telefonen i gangen, radioen svakt fra kontrollrommet. Det er slutten.
 - Rulleteksten ruller når spilleren går ut i morgenlyset [D: FORSLAG skive 1b]. Printeren er stikket.
 
-**Stikket morgenen etter rulleteksten:** når spilleren er tilbake etter Continue, starter printeren på SARO av seg selv kl. 08 dagen etter rulleteksten og skriver ROUTING 7 punkt 4 som telex (koden: `Part4AfterCreditsDue`, `Today > CreditsOn` og kl. ≥ 08 [K: branchen `claude/story-code1-20261127`]): nettene 1.–13. april ble «hentet i sin helhet fra operatøren før» [F: T5]. Spilleren skjønner at MERIDIAN visste om Reyes, og at kontrakten var et kjøp. Hva laget er, sies fortsatt ikke. På HEAD venter rulleteksten fortsatt på at punkt 4 er lest [K: `P/S47Predecessor.cpp:1739–1763`]. Branchen snur rekkefølgen [NY-M, S: 10 #18].
+**Stikket morgenen etter rulleteksten:** når spilleren er tilbake etter Continue, starter printeren på SARO av seg selv fra kl. 08 dagen etter rulleteksten og skriver ROUTING 7 punkt 4 som telex (koden: `Part4AfterCreditsDue`, `Today > CreditsOn` og kl. ≥ 08 [K: `P/S47CasesWard.cpp` og `P/S47Predecessor.cpp`]): nettene 1.–13. april ble «hentet i sin helhet fra operatøren før» [F: T5]. Spilleren skjønner at MERIDIAN visste om Reyes, og at kontrakten var et kjøp. Hva laget er, sies fortsatt ikke. Med standardinnstillingen `s47.story.Part4After=1` kan rulleteksten gå før punkt 4. Den eldre rekkefølgen kan brukes med verdien 0 [K: `P/S47Predecessor.cpp`, `CreditsWaitForPart4`].
 
 ## Den røde tråden: tegn som brukes igjen
 

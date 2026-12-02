@@ -1,8 +1,8 @@
-> **Status: Referanse etter samling 6. november 2026.** Gjeldende samordnet design står i [samlet game bible](../GAME_BIBLE.md). Innholdet under er bevart detaljgrunnlag med kildens opprinnelige dato; eldre tidslinje, status og arbeidsfordeling overstyrer ikke hovedbibelen eller Active.
+> **Status: Erstattet.** Historisk plan for den tidligere Story-modusen. Dagens grunnspill og fortellerforløp følger [vedtakene](../../Active/DECISIONS.md) og [UFO-historien over 30 netter](../World/UFOHistorie30/README.md).
 
 # SARO-løkken, Story og Freeform
 
-**Status:** Gjeldende. **Gjelder:** Toms modusretning og første SARO-kontrollsløyfe i Unreal. **Sist kontrollert:** 1. november 2026.
+**Opprinnelig status:** Gjeldende. **Gjelder:** Toms modusretning og første SARO-kontrollsløyfe i Unreal. **Sist kontrollert:** 1. november 2026.
 
 Tom har valgt at dagens spill videreføres som Story, med en senere separat Freeform-modus. Første bestilling er å føre planen i [TODO](../../Active/TODO.md) og legge en aktiv SARO-løkke inn i Story-kvelden. Dette dokumentet beskriver design og avgrensning; faktisk levering føres i [STATUS](../../Active/STATUS.md).
 

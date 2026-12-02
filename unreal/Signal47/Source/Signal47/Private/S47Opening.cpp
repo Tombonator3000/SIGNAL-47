@@ -7,8 +7,8 @@ const TArray<FString>& FS47Opening::Paragraphs()
 	// OPENING_PARAGRAPHS
 	static const TArray<FString> P = {
 		TEXT("New Mexico, 1986. Twenty-seven antennas listen to a sky that has never answered. On the night shift, silence is a measurement. It can be filed, signed, and forgotten."),
-		TEXT("Tonight, the instruments will record something the sky has not sent. A telephone will ring in an empty room. A photograph will remember what no one saw."),
-		TEXT("Your name is Reyes. Your shift ends at dawn. Between now and then, forty-seven seconds will refuse to belong to any clock."),
+		TEXT("On the last shift before Reyes disappeared, the instruments recorded something they could not explain. The record survived."),
+		TEXT("You are the new night operator at SARO. Reyes was the operator before you."),
 		TEXT("The record calls it interference."),
 		TEXT("The record is incomplete."),
 	};
