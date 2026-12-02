@@ -66,7 +66,7 @@ public:
  //  s47.dread.GapTape   (FS47Taken::Apply writes it.) Kept here: which cassette has the hole on it; played back, a record for Dr. Ward.
  //  s47.dread.AheadNote After the first taking, once a week from week two, in the evening: a line in the player's own notes in their
  //                      own hand, dated tomorrow, naming a place and a minute of tonight's planned act (S47Hive, read only). Being
- //                      there at that minute is the best record a night can give (a same-minute record, paid twice).
+ //                      there at that minute is the best record a night can give (its own record, paid twice).
  static bool QuietGapOn();
  static bool GapTapeOn();
  static bool AheadNoteOn();
@@ -94,7 +94,8 @@ public:
  static bool AheadDue(bool bOn,int32 Night,int32 TakenOn,int32 LastWeek,double Clock);
  static bool AheadArrived(double Now,double Act,double Dist,double Radius){return Dist>=0&&Dist<=Radius+25.&&FMath::Abs(Now-Act)<=AheadWindow;}
  static constexpr double AheadWindow=20*60.;
- static FString AheadKey(int32 Night){return FString::Printf(TEXT("minute_yes_ahead-%d"),Night);}
+ // its own key: not the land's same-minute question (minute_yes_ would rule out the wind and open the direction finder), paid here
+ static FString AheadKey(int32 Night){return FString::Printf(TEXT("ahead-minute-%d"),Night);}
  // ---- live ----
  void KeepGap(const FGap& Gap);
  // A clock set beside the watch: the OPS clock that showed Shown, a cassette (its N), a frame dated FrameClock. True: a gap was written.

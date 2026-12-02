@@ -16,6 +16,8 @@
 #include "S47Web.h"
 #include "S47EventPlaces.h"
 #include "S47Feedback.h"
+#include "S47FreeformCases.h"
+#include "S47GameStyle.h"
 #include "S47Hive.h"
 #include "S47TakenWake.h"
 #include "S47Tape.h"
@@ -34,8 +36,8 @@ namespace
  TAutoConsoleVariable<int32> CVarS47QuietGap(TEXT("s47.dread.QuietGap"),1,TEXT("DREAD-HOLE-20261202: from the second taking on the waking says only where you come to; the gap is written (and paid as a field record) only when two clocks are set side by side: the OPS clock at log-on, the gap's cassette played back, a frame dated inside it developed. Once in week 3 a gap is exactly 47 minutes. 0 = the clock and the note at every waking, as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47GapTape(TEXT("s47.dread.GapTape"),1,TEXT("DREAD-HOLE-20261202: a recorder running when you are taken keeps the hole: wind, the night stopping, a call, a held tone, slow breathing, footsteps where you stood still; from week 4, once the mind has learned you tape everything, nothing at all. Played back, a record. 0 = as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47AheadNote(TEXT("s47.dread.AheadNote"),1,TEXT("DREAD-HOLE-20261202: after the first taking, once a week from week 2, a line in your own notes dated tomorrow names a place and a minute of tonight's planned act; being there at that minute is a paid same-minute record. 0 = none."),ECVF_Default);
- FString Hm(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),AftermathDay));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
- FString Capital(FString S){S.TrimStartAndEndInline();if(!S.IsEmpty())S[0]=FChar::ToUpper(S[0]);return S;}
+ FString DreadHm(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),AftermathDay));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
+ FString DreadCapital(FString S){S.TrimStartAndEndInline();if(!S.IsEmpty())S[0]=FChar::ToUpper(S[0]);return S;}
 }
 
 bool FS47Aftermath::QuietGapOn(){return CVarS47QuietGap.GetValueOnAnyThread()!=0;}
@@ -292,30 +294,30 @@ void FS47Aftermath::StepCow(double Clock)
 // ---------------------------------------------------------------- DREAD-HOLE-20261202 (S47Aftermath.h)
 FString FS47Aftermath::MeasuredLine(EMeasure How,const FString& Place,double Safe,double Wake,double Shown)
 {
- const FString Where=Capital(Place.IsEmpty()?FString(TEXT("Out there")):Place);
+ const FString Where=DreadCapital(Place.IsEmpty()?FString(TEXT("Out there")):Place);
  const int32 Min=GapMinutes(Safe,Wake);
  switch(How)
  {
  case EMeasure::Tape:
-  return FString::Printf(TEXT("%s. The cassette that was running has the night on it up to %s and me again from %s. %d minutes on the tape that I was not there for."),*Where,*Hm(Safe),*Hm(Wake),Min);
+  return FString::Printf(TEXT("%s. The cassette that was running has the night on it up to %s and me again from %s. %d minutes on the tape that I was not there for."),*Where,*DreadHm(Safe),*DreadHm(Wake),Min);
  case EMeasure::Camera:
-  return FString::Printf(TEXT("%s. The camera's back dates a frame I did not take to %s. The last time I am sure of is %s, and I came to at %s. %d minutes I cannot account for."),*Where,*Hm(Shown),*Hm(Safe),*Hm(Wake),Min);
+  return FString::Printf(TEXT("%s. The camera's back dates a frame I did not take to %s. The last time I am sure of is %s, and I came to at %s. %d minutes I cannot account for."),*Where,*DreadHm(Shown),*DreadHm(Safe),*DreadHm(Wake),Min);
  default:
-  return FString::Printf(TEXT("%s. The OPS clock stood at %s when I logged on, the last time I am sure of. I came to at %s by my watch. %d minutes between the two that I cannot account for."),*Where,*Hm(Shown>0?Shown:Safe),*Hm(Wake),Min);
+  return FString::Printf(TEXT("%s. The OPS clock stood at %s when I logged on, the last time I am sure of. I came to at %s by my watch. %d minutes between the two that I cannot account for."),*Where,*DreadHm(Shown>0?Shown:Safe),*DreadHm(Wake),Min);
  }
 }
 
 FString FS47Aftermath::TapeLine(const FString& Place,double Safe,double Wake,int32 TapeN,bool bErased)
 {
  const FString Where=Place.IsEmpty()?FString(TEXT("out there")):Place;
- if(bErased)return FString::Printf(TEXT("Cassette %d, %s. Over the time I lost, %s to %s, there is nothing on it. Not the wind, not the night, not me. The counter runs on through it."),TapeN,*Where,*Hm(Safe),*Hm(Wake));
- return FString::Printf(TEXT("Cassette %d, %s. It ran through the time I lost, %s to %s. On it: the wind, then the night going quiet all at once, a call, a tone held a long time, somebody breathing slowly as if asleep, and footsteps walking where I stood still."),TapeN,*Where,*Hm(Safe),*Hm(Wake));
+ if(bErased)return FString::Printf(TEXT("Cassette %d, %s. Over the time I lost, %s to %s, there is nothing on it. Not the wind, not the night, not me. The counter runs on through it."),TapeN,*Where,*DreadHm(Safe),*DreadHm(Wake));
+ return FString::Printf(TEXT("Cassette %d, %s. It ran through the time I lost, %s to %s. On it: the wind, then the night going quiet all at once, a call, a tone held a long time, somebody breathing slowly as if asleep, and footsteps walking where I stood still."),TapeN,*Where,*DreadHm(Safe),*DreadHm(Wake));
 }
 
 FString FS47Aftermath::AheadLine(const FDateTime& Date,double ActClock,const FString& Title)
 {
- static const TCHAR* const Months[12]={TEXT("Jan"),TEXT("Feb"),TEXT("Mar"),TEXT("Apr"),TEXT("May"),TEXT("Jun"),TEXT("Jul"),TEXT("Aug"),TEXT("Sep"),TEXT("Oct"),TEXT("Nov"),TEXT("Dec")};
- return FString::Printf(TEXT("%s %d, %s. %s. I was there."),Months[FMath::Clamp(Date.GetMonth(),1,12)-1],Date.GetDay(),*Hm(ActClock),*Capital(Title.IsEmpty()?FString(TEXT("out there")):Title));
+ // the game's own date line, as the clocks and the calendars have it ("FRI NOV 21")
+ return FString::Printf(TEXT("%s, %s. %s. I was there."),*S47Game::DateLine(Date),*DreadHm(ActClock),*DreadCapital(Title.IsEmpty()?FString(TEXT("out there")):Title));
 }
 
 int32 FS47Aftermath::AheadPick(const TArray<FS47HiveEmission>& Ems,int32 Night,double Now)
@@ -346,7 +348,7 @@ void FS47Aftermath::KeepGap(const FGap& Gap)
  if(Gap.bMeasured&&Gap.TapeN<=0)return; // nothing left to find in it
  GapList.Add(Gap);
  while(GapList.Num()>MostGaps)GapList.RemoveAt(0);
- UE_LOG(LogTemp,Display,TEXT("S47: dread: a gap kept, %s to %s (%d min), %s, cassette %d%s"),*Hm(Gap.Safe),*Hm(Gap.Wake),GapMinutes(Gap.Safe,Gap.Wake),Gap.bMeasured?TEXT("written"):TEXT("not measured"),Gap.TapeN,Gap.bErased?TEXT(" (erased)"):TEXT(""));
+ UE_LOG(LogTemp,Display,TEXT("S47: dread: a gap kept, %s to %s (%d min), %s, cassette %d%s"),*DreadHm(Gap.Safe),*DreadHm(Gap.Wake),GapMinutes(Gap.Safe,Gap.Wake),Gap.bMeasured?TEXT("written"):TEXT("not measured"),Gap.TapeN,Gap.bErased?TEXT(" (erased)"):TEXT(""));
 }
 
 bool FS47Aftermath::Measure(int32 Index,EMeasure How,double Shown)
@@ -364,7 +366,7 @@ bool FS47Aftermath::Measure(int32 Index,EMeasure How,double Shown)
  const int32 Paid=F->RulesLive()?F->EarnSide(FS47FreeformSession::FieldRecordPay,TEXT("field record, missing time")):0;
  if(M->UI)
  {
-  FString Said=How==EMeasure::Tape?FString::Printf(TEXT("The counter says %d minutes."),Min):How==EMeasure::Camera?FString::Printf(TEXT("The back of the frame says %s. %d minutes."),*Hm(Shown),Min):FString::Printf(TEXT("%s on the screen. %d minutes between them."),*Hm(Shown>0?Shown:G.Safe),Min);
+  FString Said=How==EMeasure::Tape?FString::Printf(TEXT("The counter says %d minutes."),Min):How==EMeasure::Camera?FString::Printf(TEXT("The back of the frame says %s. %d minutes."),*DreadHm(Shown),Min):FString::Printf(TEXT("%s on the screen. %d minutes between them."),*DreadHm(Shown>0?Shown:G.Safe),Min);
   const FString Pay=S47Feedback::RecordPayLine(Paid,true);
   if(!Pay.IsEmpty())Said+=TEXT(" ")+Pay;
   M->UI->Toast(Said,6);
@@ -431,20 +433,20 @@ void FS47Aftermath::StepAhead(double Clock)
  {
   if(Clock>Ahead.Act+AheadWindow)
   {
-   UE_LOG(LogTemp,Display,TEXT("S47: dread: the note ahead's minute went by (%s at %s), the line stays"),*Ahead.Title,*Hm(Ahead.Act));
+   UE_LOG(LogTemp,Display,TEXT("S47: dread: the note ahead's minute went by (%s at %s), the line stays"),*Ahead.Title,*DreadHm(Ahead.Act));
    Ahead=FAhead();M->RequestAutosave();return;
   }
   const FS47EventPlace* P=F->EventPlaces?F->EventPlaces->Find(Ahead.PlaceId):nullptr;
   if(!P||M->ModalOpen()||M->bPausedByMenu||!AheadArrived(Clock,Ahead.Act,F->EventPlaces->DistanceFromPlayer(*P),P->Radius))return;
-  // There at the minute the note gave: a same-minute record (the land's question, FieldRecordKey), the best a night gives, paid twice.
+  // There at the minute the note gave: a record of its own (not the land's same-minute question), the best a night gives, paid twice.
   const FString Key=AheadKey(Ahead.Night);
   if(!F->HasFinding(Key))
   {
    // DREAD30: Did(AheadNote)
-   F->RecordEvidence(Key,FString::Printf(TEXT("%s, %s. My notebook had this place and this minute in my own hand, dated a day I had not reached when I found it. I was here at that minute."),*Capital(Ahead.Title),*Hm(Clock)));
+   F->RecordEvidence(Key,FString::Printf(TEXT("%s, %s. My notebook had this place and this minute in my own hand, dated a day I had not reached when I found it. I was here at that minute."),*DreadCapital(Ahead.Title),*DreadHm(Clock)));
    const int32 Paid=F->EarnSide(2*FS47FreeformSession::FieldRecordPay,TEXT("field record, the same minute"));
    if(M->UI){FString Said=TEXT("This is the minute in the notebook.");const FString Pay=S47Feedback::RecordPayLine(Paid,true);if(!Pay.IsEmpty())Said+=TEXT(" ")+Pay;M->UI->Toast(Said,6);}
-   UE_LOG(LogTemp,Display,TEXT("S47: dread: at %s at the note's minute (%s), filed %s, paid %d"),*Ahead.Title,*Hm(Ahead.Act),*Key,Paid);
+   UE_LOG(LogTemp,Display,TEXT("S47: dread: at %s at the note's minute (%s), filed %s, paid %d"),*Ahead.Title,*DreadHm(Ahead.Act),*Key,Paid);
   }
   Ahead=FAhead();M->RequestAutosave();
   return;
@@ -550,7 +552,7 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   Check(bClean,TEXT("DREAD-HOLE: none of the lines names what happened"));
   Check(!TapeErased(true,3,true,5)&&!TapeErased(true,4,false,5)&&!TapeErased(true,4,true,2)&&TapeErased(true,4,true,3)&&!TapeErased(false,4,true,9)&&TapeLine(TEXT("x"),Safe,Wake,3,true).Contains(TEXT("nothing on it"))&&TapeLine(TEXT("x"),Safe,Wake,3,false).Contains(TEXT("footsteps")),
    TEXT("DREAD-HOLE: the hole on tape is erased only from week four, once the mind learns and the player has taped on three nights"));
-  Check(AheadLine(FDateTime(1986,11,21),2*3600.+40*60.,TEXT("the church"))==TEXT("Nov 21, 02:40. The church. I was there."),TEXT("DREAD-HOLE: the note ahead is a date, a minute and a place in the player's hand"));
+  Check(AheadLine(FDateTime(1986,11,21),2*3600.+40*60.,TEXT("the church"))==TEXT("FRI NOV 21, 02:40. The church. I was there."),TEXT("DREAD-HOLE: the note ahead is a date, a minute and a place in the player's hand"));
   // the note ahead: tonight's act at one place, past midnight, not too soon; never at SARO, never without a place
   const double Eve=13*AftermathDay+21*3600.;const int32 Night=FS47FreeformSession::NightOf(Eve);
   TArray<FS47HiveEmission> Ems;
@@ -563,7 +565,7 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   Check(AheadPick(Ems,Night,Eve)==1&&AheadPick(TArray<FS47HiveEmission>(),Night,Eve)==INDEX_NONE,TEXT("DREAD-HOLE: the note names tonight's first act at a place, past midnight, not at SARO"));
   Check(AheadDue(true,Night,8,1,Eve)&&!AheadDue(true,Night,0,1,Eve)&&!AheadDue(true,Night,8,2,Eve)&&!AheadDue(true,Night,Night,1,Eve)&&!AheadDue(true,Night,8,1,Eve-5*3600.)&&!AheadDue(false,Night,8,1,Eve)&&!AheadDue(true,5,2,0,4*AftermathDay+21*3600.),
    TEXT("DREAD-HOLE: the note comes only after a taking, from week two, once a week, in the evening, not on the taking's night, never with the switch off"));
-  Check(AheadArrived(Eve,Eve+600,20,12)&&!AheadArrived(Eve,Eve+AheadWindow+60,20,12)&&!AheadArrived(Eve,Eve,60,12)&&!AheadArrived(Eve,Eve,-1,12)&&FS47FreeformSession::FieldRecordKey(AheadKey(9)),TEXT("DREAD-HOLE: being at the place within twenty minutes of the note's minute is a same-minute field record"));
+  Check(AheadArrived(Eve,Eve+600,20,12)&&!AheadArrived(Eve,Eve+AheadWindow+60,20,12)&&!AheadArrived(Eve,Eve,60,12)&&!AheadArrived(Eve,Eve,-1,12)&&!FS47FreeformSession::FieldRecordKey(AheadKey(9))&&FS47FreeformCases::LineForFinding(AheadKey(9))<0&&!AheadKey(9).StartsWith(TEXT("minute_")),TEXT("DREAD-HOLE: being at the place within twenty minutes of the note's minute is a record of its own (no case line, no wind ruled out, no kit opened)"));
   // saved: the gaps, the 47 and the note; an older save has none of it
   FS47Aftermath A(nullptr);A.Begin(S47J::FObj());
   FGap G;G.Safe=Safe;G.Wake=Wake;G.Place=TEXT("the yard");G.Record=TEXT("taken-17-1");G.TapeN=4;G.bErased=true;A.KeepGap(G);

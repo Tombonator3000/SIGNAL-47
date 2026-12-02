@@ -521,19 +521,16 @@ void FS47Taken::Apply()
   TapedNights.Add(Night);
   const IConsoleVariable* Learn=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.HiveLearn"));
   bTapeErased=FS47Aftermath::TapeErased(true,S47TakenWake::WeekOf(Night),S47Hive::On()&&(!Learn||Learn->GetInt()!=0),TapedNights.Num());
-  if(!bTapeErased)
+  // Into the take at their places, in order, the take held open to the end of it (FS47Tape::WriteHole); erased, a blank span: nothing
+  // kept over it and no hiss on playback. Close to the microphone (at their feet) as loud as it was, the rest as the unplaced are taped.
+  TArray<FTapeCue> Cues;GapTapeCues(!bOutdoors,Cues);
+  TArray<FS47Tape::FSound> Block;float Span=0;
+  for(const FTapeCue& C:Cues)
   {
-   TArray<FTapeCue> Cues;GapTapeCues(!bOutdoors,Cues);
-   const FVector Stood=Feet();
-   for(const FTapeCue& C:Cues)
-   {
-    FS47Sound O;O.Gain=C.Gain;O.Rate=C.Rate;O.Lp=C.Lp;O.When=C.When;
-    if(C.bAtFeet)O.At=Stood+FVector(FMath::Sin(C.When*2.1)*.3,.05,FMath::Cos(C.When*1.7)*.3);
-    Tape.Heard(C.Name,O);
-   }
+   FS47Tape::FSound Clip;Clip.At=C.When;Clip.Name=C.Name;Clip.Gain=C.Gain*(C.bAtFeet?1.f:.5f);Clip.Rate=C.Rate;Clip.Lp=C.Lp;
+   Block.Add(Clip);Span=FMath::Max(Span,C.When+2.f);
   }
-  // TAPE-BLANK: the erased span keeps the cassette's own hiss on playback (FS47Tape plays it for the whole take); true silence there
-  // wants a blank span on FS47Tape::FTake (S47Tape is not this slice's): until then nothing of the night is on it, which is what is said.
+  if(!Tape.WriteHole(Block,Span,bTapeErased))GapTapeN=0; // not enough of the side left: nothing of it on this cassette
   UE_LOG(LogTemp,Display,TEXT("S47: dread: the gap on cassette %d (%s, week %d, taped on %d nights)"),GapTapeN,bTapeErased?TEXT("erased"):TEXT("the hole written"),S47TakenWake::WeekOf(Night),TapedNights.Num());
  }
  if(M->Freeform->FarmSite)M->Freeform->FarmSite->SetCalm(WakeClock+3600);
