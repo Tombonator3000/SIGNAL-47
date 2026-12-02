@@ -3,6 +3,7 @@
 #include "S47Json.h"
 #include "S47Obj.h"
 #include "S47Bobblehead.h"
+#include "S47DarkroomWall.h"
 class US47Main;
 class AS47Web;
 class SWidget;
@@ -24,6 +25,12 @@ class UTexture2D;
 //    places on it: a stone off the land (from the hand or the pocket, FS47Handling), a nodding spaceman from the souvenir shop (his
 //    head on FS47BobbleSpring: E flicks it, and he nods when you come near) and a positive poured off one of the casts on the parts
 //    shelf (one cast's worth of plaster, FS47PlasterCasts).
+// WALL-PINS-20261202 (s47.room.WallPins, default 1; Tom 2 Dec: «man kan henge opp bilder/plakater etc sånn som på mørkerommet i alle rom
+// på SARO, direkte på veggene», not empty frames in every room): no frame is built in any SARO room, the west wall's four included; the
+// shelf stays. A save whose frame holds a print or a poster has it pinned once (FS47DarkroomWall) at the frame's middle on its wall, in
+// its room's group, against the one Cap; the frame's entry stays in the save, so 0 shows it in its frame again (and the pin made from
+// it is then hidden: one place). "pinned" in the save lists what was moved ("<frame id>|<what>"), so a pin taken down never comes back.
+// The posters had are pinned from the album's YOUR POSTERS and the shelf's list. 0: the frames as before.
 // Saved under "decor": "frames" (the west wall's four, as before) and the optional "rooms" (slot key to what it holds), "posters",
 // "keep" and "shelf". An older save has none of them: nothing had, nothing hung. With the cvar at 0 they are kept as they were.
 class FS47RoomDecor
@@ -80,6 +87,18 @@ public:
  int32 PlacedCount() const;
  bool ShelfUp() const{return Rig.bPlaced;}
  static bool SelfTest(TArray<FString>& Lines);
+ // ---------- WALL-PINS-20261202 ----------
+ static bool Pins(); // s47.room.WallPins (and the wall on)
+ // Whether frames are built in the rooms (not with s47.room.WallPins).
+ static bool FramesOn(bool bWallPins){return !bWallPins;}
+ // Whether a poster is had to pin (and posters may be pinned); the list of them, each with its pin button.
+ bool AnyPosterToPin() const;
+ void OpenPosters();
+ // With s47.room.WallPins at 0: Id was pinned from a frame that still holds it, so the frame shows it and the pin stays hidden.
+ bool Framed(const FString& Id) const;
+ // The pure step: Key ("<frame id>|<what>") pinned once. False (nothing added) when Key was moved before or the same thing is already
+ // on the wall; Done gets Key either way.
+ static bool PinOnce(TArray<FS47DarkroomWall::FPin>& Pins,TArray<FString>& Done,const FString& Key,const FS47DarkroomWall::FPin& P);
 private:
  struct FFrame
  {
@@ -94,6 +113,7 @@ private:
   int32 Spec=-1,Tries=0;
   FVector At=FVector::ZeroVector,N=FVector(1,0,0);
   bool bPlaced=false,bPlane=false,bPosterShape=false;
+  bool bMeasured=false; // WALL-PINS-20261202: its place on the wall known (At, N), with or without pieces
  };
  struct FShelfPart{TWeakObjectPtr<UStaticMeshComponent> C;TWeakObjectPtr<UMaterialInstanceDynamic> Mat;};
  static constexpr int32 BitsPerSpot=4;
@@ -142,6 +162,14 @@ private:
  FString Examine(const FString& Id) const;
  void TryPlace();
  bool PlaceFrame(FFrame& F);
+ // WALL-PINS-20261202
+ bool bPins=false;
+ double MigrateIn=0;
+ TArray<FString> Migrated;
+ bool MeasureSlot(FFrame& F,int32& OutParent);
+ void MigrateHeld();
+ FString SlotGroup(const FFrame& F) const;
+ void PosterPinRows(TArray<TSharedRef<SWidget>>& Rows,TFunction<void()> After);
  bool MakePieces(FFrame& F,int32 Parent,const FString& Tag);
  bool Measure(const FVector& From,const FVector& Toward,double Reach,double HalfW,double HalfH,FVector& OutAt,FVector& OutN,FString& Why) const;
  bool CotWall(FVector& OutFrom,FVector& OutToward,double& OutReach,FVector& OutAlong) const;

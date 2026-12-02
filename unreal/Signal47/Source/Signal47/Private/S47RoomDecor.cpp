@@ -24,6 +24,8 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -39,6 +41,7 @@ namespace
 {
  // Above the corner PC, clear of the file cabinets and the room's corner.
  constexpr double SlotZ[FS47RoomDecor::SlotCount]={.85,1.75,2.65,3.55};
+ constexpr double FrameCardOut=.012; // WALL-PINS-20261202: a moved pin this far out from its frame's measured face
  constexpr double SlotY=1.82,FrameW=.76,FrameH=.58,PictureW=.66,PictureH=.48,FallbackWall=-6.2;
 
  // ---------- ROOM-DECOR-20261106-03 ----------
@@ -99,6 +102,11 @@ namespace
  const TCHAR* const PosterBoughtPinWords=TEXT("Rolled up under your arm. At SARO, hang it in a frame, or pin it to any wall from a frame's list.");
  const TCHAR* const PosterFoundPinWords=TEXT("You work the tacks out and roll it up. At SARO, hang it in a frame, or pin it to any wall from a frame's list.");
  const TCHAR* const PinWallWords=TEXT("Pin it to a wall");
+ // WALL-PINS-20261202 (s47.room.WallPins)
+ const TCHAR* const PosterBoughtWallWords=TEXT("Rolled up under your arm. At SARO, pin it to any wall: YOUR POSTERS in the album.");
+ const TCHAR* const PosterFoundWallWords=TEXT("You work the tacks out and roll it up. At SARO, pin it to any wall: YOUR POSTERS in the album.");
+ const TCHAR* const PostersHeadWords=TEXT("Rolled up at SARO. Pin one to any wall inside the building; pinned again, it moves.");
+ const TCHAR* const PinAgainWords=TEXT("Move it to another wall");
  const TCHAR* const BobbleBoughtWords=TEXT("Wrapped in a sheet of newspaper. At SARO he goes on the shelf.");
  const TCHAR* const BobbleSaleWords=TEXT("A spaceman with his head on a spring, for a shelf, not a dash. He nods at anybody who comes near.");
  const TCHAR* const StoneWords=TEXT("The stone goes on the shelf, with a little of the land's dust under it.");
@@ -110,7 +118,12 @@ static TAutoConsoleVariable<int32> CVarWallFinds(TEXT("s47.saro.WallFinds"),1,
  TEXT("SARO-WALLS-20261127 (Tom 27 Nov: «finne, kjøpe bilder, foto, plakater som man kan henge rundt»): 1 (default) three more pictures (a motel card at the gas station, the 1420 card in its lobby, a road map found at the mine), and every poster had can be pinned straight on any wall at SARO as well as hung in a frame; 0 the six posters, in frames only, as before (what was had or pinned stays in the save)."),
  ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarWallPins(TEXT("s47.room.WallPins"),1,
+ TEXT("WALL-PINS-20261202 (Tom 2 Dec: «henge opp bilder/plakater ... i alle rom på SARO, direkte på veggene»): 1 (default) no frames in any SARO room (the west wall's four included; the shelf stays); prints and posters go straight on the walls (s47.saro.PinAnywhere), a save's framed ones pinned once where their frames were, and the posters had pinned from the album's YOUR POSTERS or the shelf; 0 the frames as before (what was framed shows in its frame again). Read when a session begins."),
+ ECVF_Default);
+
 bool FS47RoomDecor::On(){return CVarRoomDecor.GetValueOnGameThread()!=0;}
+bool FS47RoomDecor::Pins(){return CVarWallPins.GetValueOnAnyThread()!=0&&FS47DarkroomWall::On();}
 bool FS47RoomDecor::Finds(){return On()&&CVarWallFinds.GetValueOnAnyThread()!=0;}
 bool FS47RoomDecor::Offered(const FPoster& P){return !P.bWallFind||Finds();}
 
@@ -255,8 +268,9 @@ bool FS47RoomDecor::Build()
  for(int32 I=0;I<SlotCount;++I)
  {
   FFrame F;F.Id=FString::Printf(TEXT("ff:decor:%d"),I);F.Spec=-1;F.Room=TEXT("WALL");
-  F.At=FVector(Wall,SlotY,SlotZ[I]);F.N=FVector(1,0,0);
-  if(!MakePieces(F,Room.I,FString::FromInt(I)))return false;
+  F.At=FVector(Wall,SlotY,SlotZ[I]);F.N=FVector(1,0,0);F.bMeasured=true;
+  // WALL-PINS-20261202: no frame on the wall; only where it was, for a save's print to be pinned there
+  if(FramesOn(bPins)&&!MakePieces(F,Room.I,FString::FromInt(I)))return false;
   Frames.Add(F);
  }
  bBuilt=true;return true;
@@ -321,7 +335,8 @@ void FS47RoomDecor::Show(bool bShow)
 void FS47RoomDecor::Read(const S47J::FObj& Saved)
 {
  WallSaved=Saved.IsValid()?S47J::Strs(Saved,TEXT("frames")):TArray<FString>();
- RoomsSaved.Reset();Owned.Reset();Keeps.Reset();
+ RoomsSaved.Reset();Owned.Reset();Keeps.Reset();Migrated.Reset();
+ if(Saved.IsValid())for(const FString& K:S47J::Strs(Saved,TEXT("pinned")))if(K.Contains(TEXT("|"))&&!Migrated.Contains(K))Migrated.Add(K.Left(160)); // WALL-PINS-20261202
  for(FString& S:Shelf)S.Reset();
  if(!Saved.IsValid())return;
  if(const S47J::FObj R=S47J::Obj(Saved,TEXT("rooms")))
@@ -351,8 +366,19 @@ void FS47RoomDecor::Begin(const S47J::FObj& Saved)
  Stop();if(!M||!IsValid(M->Web))return;
  if(Scene.Get()!=M->Web){bBuilt=false;Frames.Reset();Rig=FShelfRig();BobbleSpot=-1;}
  Scene=M->Web;Life=MakeShared<uint8>(0);bActive=true;
- bOn=On();
- Read(Saved);
+ bOn=On();bPins=Pins();MigrateIn=0;
+ // WALL-PINS-20261202: -S47WallPinsDemo (pictures and the in-game check): a new game's decor as an older save had it, the comet poster in
+ // the control room's second west-wall frame and the Plaza's one-sheet in the photo lab's second frame, to see them moved onto the walls
+ if(FParse::Param(FCommandLine::Get(),TEXT("S47WallPinsDemo"))&&!(Saved.IsValid()&&Saved->HasField(TEXT("posters"))))
+ {
+  const auto Demo=S47J::New();
+  S47J::Set(Demo,TEXT("frames"),TArray<FString>{TEXT(""),TEXT("poster:halley"),TEXT(""),TEXT("")});
+  const auto Rooms=S47J::New();Rooms->SetStringField(TEXT("lab:1"),TEXT("poster:desert_sky"));S47J::Set(Demo,TEXT("rooms"),Rooms);
+  S47J::Set(Demo,TEXT("posters"),TArray<FString>{TEXT("halley"),TEXT("desert_sky")});
+  UE_LOG(LogTemp,Display,TEXT("S47: room decor: wall pins demo: two posters in frames, as an older save (s47.room.WallPins %d)"),bPins?1:0);
+  Read(Demo);
+ }
+ else Read(Saved);
  bWobble=bNear=false;Spring.Settle();PlaceIn=0;
  if(!Build())return;
  if(bOn)AddRoomSlots();
@@ -386,6 +412,8 @@ void FS47RoomDecor::Step(double Dt)
  // SARO-INSIDE-20261201: an empty frame's card follows s47.look.SaroInside (the frames wait on the player's prints; nothing hangs in them)
  // (re-review: only the control room west wall's four album frames, Spec -1; the rooms' frames elsewhere keep their card)
  if(FS47SaroInside::On()!=bInsideWas){bInsideWas=FS47SaroInside::On();for(FFrame& F:Frames)if(F.bPlaced&&F.Spec==-1&&F.PhotoId.IsEmpty())Apply(F);}
+ // WALL-PINS-20261202: what a save had framed goes up on the wall where its frame was, once the album is back
+ if(bPins&&M->Night&&M->Night->Album){MigrateIn-=Dt;if(MigrateIn<=0){MigrateIn=1.5;MigrateHeld();}}
  if(!bOn)return;
  // the other rooms' frames and the shelf, once their rooms are drawn (a few measurements a second at most, until all stand)
  PlaceIn-=Dt;
@@ -406,6 +434,7 @@ S47J::FObj FS47RoomDecor::Save() const
  if(R->Values.Num()>0)S47J::Set(O,TEXT("rooms"),R);
  if(Owned.Num()>0)S47J::Set(O,TEXT("posters"),Owned);
  if(Keeps.Num()>0)S47J::Set(O,TEXT("keep"),Keeps);
+ if(Migrated.Num()>0)S47J::Set(O,TEXT("pinned"),Migrated); // WALL-PINS-20261202
  bool bAny=false;for(const FString& S:Shelf)bAny|=!S.IsEmpty();
  if(bAny)S47J::Set(O,TEXT("shelf"),TArray<FString>{Shelf[0],Shelf[1],Shelf[2]});
  return O;
@@ -504,7 +533,7 @@ void FS47RoomDecor::LeaveFrames(const FString& PhotoId)
 
 bool FS47RoomDecor::HoldsPhoto(const FString& PhotoId) const
 {
- if(PhotoId.IsEmpty())return false;
+ if(PhotoId.IsEmpty()||bPins)return false; // (WALL-PINS-20261202: no frame holds it; a pinned print may be thrown away, and comes down)
  if(!bBuilt)return WallSaved.Contains(PhotoId);
  return Frames.ContainsByPredicate([&](const FFrame& F){return (F.bPlaced||F.Spec==-1)&&F.PhotoId==PhotoId;});
 }
@@ -659,6 +688,16 @@ bool FS47RoomDecor::CotWall(FVector& OutFrom,FVector& OutToward,double& OutReach
 bool FS47RoomDecor::PlaceFrame(FFrame& F)
 {
  if(F.bPlaced)return true;
+ int32 P=-1;
+ if(!MeasureSlot(F,P))return false;
+ if(!MakePieces(F,P,TEXT("_")+F.Key.Replace(TEXT(":"),TEXT("_"))))return false;
+ UE_LOG(LogTemp,Display,TEXT("S47: room decor: frame %s in the %s at %s"),*F.Key,*F.Room,*F.At.ToCompactString());
+ return true;
+}
+
+bool FS47RoomDecor::MeasureSlot(FFrame& F,int32& OutParent)
+{
+ if(F.bMeasured){OutParent=ParentNode(*SlotGroup(F));return OutParent>=0;}
  FVector From,Toward,Along(0,0,0);double Reach=0;const TCHAR* Parent=nullptr;
  if(F.Spec>=0&&F.Spec<int32(UE_ARRAY_COUNT(RoomSlots)))
  {
@@ -689,19 +728,29 @@ bool FS47RoomDecor::PlaceFrame(FFrame& F)
    At=From+Toward*Reach;
   }
  }
- F.At=At;F.N=N;
- if(!MakePieces(F,P,TEXT("_")+F.Key.Replace(TEXT(":"),TEXT("_"))))return false;
- UE_LOG(LogTemp,Display,TEXT("S47: room decor: frame %s in the %s at %s"),*F.Key,*F.Room,*At.ToCompactString());
+ F.At=At;F.N=N;F.bMeasured=true;OutParent=P;
  return true;
+}
+
+FString FS47RoomDecor::SlotGroup(const FFrame& F) const
+{
+ if(F.Spec>=0&&F.Spec<int32(UE_ARRAY_COUNT(RoomSlots)))return RoomSlots[F.Spec].Parent;
+ return F.Spec==CotSpec?FString(TEXT("ext.group")):FString(TEXT("room.group"));
 }
 
 void FS47RoomDecor::TryPlace()
 {
  if(!bOn||!bBuilt||!M||!IsValid(M->Web)||!M->Web->IsLoaded())return;
  bool bOpen=!Rig.bPlaced&&Rig.Tries<MaxTries;
- for(const FFrame& F:Frames)bOpen|=!F.bPlaced&&F.Tries<MaxTries;
+ // (WALL-PINS-20261202: no frames; only a slot whose frame held something is measured, for its pin)
+ for(const FFrame& F:Frames)bOpen|=bPins?!F.bMeasured&&!F.PhotoId.IsEmpty()&&F.Tries<MaxTries:!F.bPlaced&&F.Tries<MaxTries;
  if(!bOpen||M->Web->Area()!=TEXT("saro"))return; // (all up, or given up on: nothing more to measure)
- for(FFrame& F:Frames)
+ if(bPins)for(FFrame& F:Frames)
+ {
+  int32 P=-1;
+  if(!F.bMeasured&&!F.PhotoId.IsEmpty()&&F.Tries<MaxTries&&MeasureSlot(F,P))UE_LOG(LogTemp,Display,TEXT("S47: room decor: frame %s's place in the %s at %s (for its pin, s47.room.WallPins)"),*F.Key,*F.Room,*F.At.ToCompactString());
+ }
+ else for(FFrame& F:Frames)
  {
   if(F.bPlaced||F.Tries>=MaxTries||!PlaceFrame(F))continue;
   BindFrame(F);
@@ -1017,6 +1066,8 @@ void FS47RoomDecor::OpenShelf()
   }
  }
  if(!HasKeep(TEXT("bobble")))Rows.Add(S47Kit::Small(TEXT("The souvenir shop in Caliche keeps nodding spacemen in a bin by the register.")));
+ // WALL-PINS-20261202: the posters rolled up here, for any wall (no frames to hang them in)
+ if(bPins&&Finds()){Rows.Add(S47Kit::Section(TEXT("YOUR POSTERS")));PosterPinRows(Rows,nullptr);}
  Rows.Add(S47Kit::Button(TEXT("Leave it"),[this]{if(M&&M->UI)M->UI->Close();}));
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / SHELF"),S47Kit::Col(Rows),780));
 }
@@ -1034,7 +1085,7 @@ void FS47RoomDecor::ShopRows(const FString& Counter,TArray<TSharedRef<SWidget>>&
   if(!P.Counter||Counter!=P.Counter||!Offered(P))continue;
   Head();
   const FString Id=P.Id;const bool bHave=HasPoster(Id);
-  Rows.Add(S47Kit::Two(S47Kit::Small(bHave?FString(P.Name)+(Finds()?TEXT(": yours, rolled up at SARO. Hang it in a frame there or pin it to any wall."):TEXT(": yours, rolled up at SARO. E on any frame there hangs it.")):FString(P.Sale)),
+  Rows.Add(S47Kit::Two(S47Kit::Small(bHave?FString(P.Name)+(Finds()?(Pins()?TEXT(": yours, rolled up at SARO. Pin it to any wall there."):TEXT(": yours, rolled up at SARO. Hang it in a frame there or pin it to any wall.")):TEXT(": yours, rolled up at SARO. E on any frame there hangs it.")):FString(P.Sale)),
    S47Kit::Button(FString::Printf(TEXT("%s / $%d"),P.Name,P.Price),[this,Id,Reopen]{BuyPoster(Id);if(Reopen)Reopen();},false,!bHave&&Cash>=P.Price),.7f,.3f));
  }
  if(Counter==TEXT("souvenir"))
@@ -1064,7 +1115,7 @@ bool FS47RoomDecor::BuyPoster(const FString& Id)
  if(!P||!P->Counter||HasPoster(Id)||!Offered(*P)||!M||!M->Freeform)return false;
  if(!M->Freeform->Spend(P->Price)){if(M->UI)M->UI->Toast(M->Freeform->FeedbackText(),4);return false;}
  Owned.Add(Id);
- if(M->UI)M->UI->Toast(Finds()?PosterBoughtPinWords:PosterBoughtWords,4);
+ if(M->UI)M->UI->Toast(Finds()?(Pins()?PosterBoughtWallWords:PosterBoughtPinWords):PosterBoughtWords,4);
  UE_LOG(LogTemp,Display,TEXT("S47: room decor: poster %s bought for $%d"),*Id,P->Price);
  M->RequestAutosave();
  return true;
@@ -1075,7 +1126,7 @@ bool FS47RoomDecor::TakePoster(const FString& Id)
  const FPoster* P=PosterOf(Id);
  if(!P||!P->Found||HasPoster(Id)||!Offered(*P)||!M)return false;
  Owned.Add(Id);
- if(M->UI)M->UI->Toast(Finds()?PosterFoundPinWords:PosterFoundWords,4);
+ if(M->UI)M->UI->Toast(Finds()?(Pins()?PosterFoundWallWords:PosterFoundPinWords):PosterFoundWords,4);
  UE_LOG(LogTemp,Display,TEXT("S47: room decor: poster %s found and taken"),*Id);
  M->RequestAutosave();
  return true;
@@ -1090,6 +1141,94 @@ bool FS47RoomDecor::BuyBobble()
  UE_LOG(LogTemp,Display,TEXT("S47: room decor: a nodding spaceman bought"));
  M->RequestAutosave();
  return true;
+}
+
+// ---------- WALL-PINS-20261202: no frames; a save's framed things pinned where their frames were, the posters pinned from a list ----------
+
+bool FS47RoomDecor::PinOnce(TArray<FS47DarkroomWall::FPin>& Pins,TArray<FString>& Done,const FString& Key,const FS47DarkroomWall::FPin& P)
+{
+ if(Key.IsEmpty()||P.Id.IsEmpty()||Done.Contains(Key))return false;
+ Done.Add(Key);
+ if(Pins.ContainsByPredicate([&P](const FS47DarkroomWall::FPin& X){return X.Id==P.Id;}))return false; // (one print, one poster, one place)
+ FS47DarkroomWall::AddPin(Pins,P);
+ return true;
+}
+
+void FS47RoomDecor::MigrateHeld()
+{
+ FS47DarkroomWall* W=M&&M->Freeform&&M->Freeform->Darkroom?M->Freeform->Darkroom->Wall():nullptr;
+ if(!bPins||!W)return;
+ for(int32 I=0;I<Frames.Num();++I)
+ {
+  const FFrame& F=Frames[I];
+  if(!F.bMeasured||F.PhotoId.IsEmpty())continue;
+  const FString Key=F.Id+TEXT("|")+F.PhotoId;
+  if(Migrated.Contains(Key))continue;
+  // (a print not back in the album yet, or a poster without its picture: tried again next round; a print thrown away stays in the
+  // frame's entry and is never pinned)
+  if(!W->CanPin(F.PhotoId))continue;
+  // (a little out from the measured face, where the frame's card was: the west wall's painted face stands 5 mm in front of the face the
+  // frames' trace meets, x -5.993 against -5.998, and a pin a few millimetres out of the trace's face hid behind the paint)
+  FS47DarkroomWall::FPin P;P.Id=F.PhotoId;P.N=F.N.GetSafeNormal();P.At=F.At+P.N*FrameCardOut;P.Group=SlotGroup(F);
+  P.Tilt=FS47DarkroomWall::TiltFor(int32(GetTypeHash(Key)&1023))*.2; // straight, or nearly: it hung in a frame
+  TArray<FS47DarkroomWall::FPin> Pins=W->Pins();
+  const bool bNew=PinOnce(Pins,Migrated,Key,P)&&W->TakeMigrated(P);
+  UE_LOG(LogTemp,Display,TEXT("S47: room decor: %s from frame %s (%s) %s at %s (s47.room.WallPins)"),*F.PhotoId,*F.Id,*F.Room,
+   bNew?TEXT("pinned on the wall"):TEXT("already on the wall, not pinned again"),*F.At.ToCompactString());
+  if(M)M->RequestAutosave();
+ }
+}
+
+bool FS47RoomDecor::Framed(const FString& Id) const
+{
+ if(bPins||Id.IsEmpty()||!bActive)return false;
+ const FString Tail=TEXT("|")+Id;
+ if(!Migrated.ContainsByPredicate([&Tail](const FString& K){return K.EndsWith(Tail);}))return false;
+ if(Frames.ContainsByPredicate([&Id,this](const FFrame& F){return F.PhotoId==Id&&(F.Spec==-1||bOn);}))return true;
+ if(!bBuilt&&WallSaved.Contains(Id))return true;
+ if(bOn)for(const auto& KV:RoomsSaved)if(KV.Value==Id)return true;
+ return false;
+}
+
+bool FS47RoomDecor::AnyPosterToPin() const
+{
+ if(!bActive||!Pins()||!Finds())return false;
+ for(const FString& P:Owned)if(PosterTexture(P))return true;
+ return false;
+}
+
+void FS47RoomDecor::PosterPinRows(TArray<TSharedRef<SWidget>>& Rows,TFunction<void()> After)
+{
+ FS47DarkroomWall* Wl=M&&M->Freeform&&M->Freeform->Darkroom?M->Freeform->Darkroom->Wall():nullptr;
+ int32 Have=0;
+ for(const FPoster& P:Posters())
+ {
+  if(!HasPoster(P.Id))continue;
+  ++Have;
+  const FString PosterId=FString(PosterTag)+P.Id;
+  UTexture2D* T=PosterTexture(P.Id);
+  TArray<S47Kit::FW> Parts{S47Kit::Small(FString(P.Name)+TEXT(". ")+P.Look)};
+  if(Wl&&Wl->CanPin(PosterId))
+   Parts.Add(S47Kit::Button(Wl->IsPinned(PosterId)?PinAgainWords:PinWallWords,[this,PosterId,After]
+   {
+    FS47DarkroomWall* W=M&&M->Freeform&&M->Freeform->Darkroom?M->Freeform->Darkroom->Wall():nullptr;
+    if(M&&M->UI)M->UI->Close();
+    if(W)W->Hold(PosterId);
+    if(After)After();
+   }));
+  Rows.Add(S47Kit::Two(T?S47Kit::Image(T,90.f):S47Kit::Small(P.Name),S47Kit::Col(Parts),.18f,.82f));
+ }
+ if(!Have)Rows.Add(S47Kit::Small(NoPostersWords));
+}
+
+void FS47RoomDecor::OpenPosters()
+{
+ if(!M||!M->UI||!bActive)return;
+ TArray<S47Kit::FW> Rows;
+ Rows.Add(S47Kit::Text(PostersHeadWords));
+ PosterPinRows(Rows,nullptr);
+ Rows.Add(S47Kit::Button(TEXT("Leave them rolled up"),[this]{if(M&&M->UI)M->UI->Close();}));
+ M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO / YOUR POSTERS"),S47Kit::Col(Rows),780));
 }
 
 // ---------- the pure rules (tested) ----------
@@ -1120,7 +1259,7 @@ bool FS47RoomDecor::SelfTest(TArray<FString>& Lines)
  {
   TArray<FString> Said;
   for(const FPoster& P:Posters()){Said.Add(P.Name);Said.Add(P.Sale);Said.Add(P.Look);}
-  for(const TCHAR* W:{ShelfDeskWords,ShelfCotWords,NoPostersWords,PosterBoughtWords,PosterFoundWords,PosterBoughtPinWords,PosterFoundPinWords,PinWallWords,BobbleBoughtWords,BobbleSaleWords,StoneWords,NoStoneWords,ShelfFullWords})Said.Add(W);
+  for(const TCHAR* W:{ShelfDeskWords,ShelfCotWords,NoPostersWords,PosterBoughtWords,PosterFoundWords,PosterBoughtPinWords,PosterFoundPinWords,PinWallWords,PosterBoughtWallWords,PosterFoundWallWords,PostersHeadWords,PinAgainWords,BobbleBoughtWords,BobbleSaleWords,StoneWords,NoStoneWords,ShelfFullWords})Said.Add(W);
   Said.Add(KeepName(TEXT("stone")));Said.Add(KeepName(TEXT("bobble")));Said.Add(KeepName(TEXT("cast:hoof")));
   const FString Why=S47Dossier::LintWords(Said);
   Check(Why.IsEmpty(),FString::Printf(TEXT("every new line passes the word check%s%s"),Why.IsEmpty()?TEXT(""):TEXT(": "),*Why.Left(300)));
@@ -1144,6 +1283,47 @@ bool FS47RoomDecor::SelfTest(TArray<FString>& Lines)
   const auto Odd=S47J::New();S47J::Set(Odd,TEXT("keep"),TArray<FString>{TEXT("stone"),TEXT("rock")});S47J::Set(Odd,TEXT("shelf"),TArray<FString>{TEXT("stone"),TEXT("stone"),TEXT("bobble")});
   FS47RoomDecor D(nullptr);D.Read(Odd);
   Check(D.ShelfAt(0)==TEXT("stone")&&D.ShelfAt(1).IsEmpty()&&D.ShelfAt(2).IsEmpty()&&!D.HasKeep(TEXT("rock")),TEXT("one thing in one place, and only what is had"));
+ }
+
+ // ---------- WALL-PINS-20261202 ----------
+ {
+  using FPin=FS47DarkroomWall::FPin;
+  Check(CVarWallPins.GetValueOnAnyThread()==1,TEXT("s47.room.WallPins is 1 as shipped (Tom 2 Dec): no frames in any SARO room"));
+  Check(!FramesOn(true)&&FramesOn(false),TEXT("frames absent with s47.room.WallPins 1, built as before with 0"));
+  // a save with a print in a west-wall frame and a poster in the photo lab's
+  FS47RoomDecor A(nullptr);
+  A.WallSaved={TEXT(""),TEXT("free4@40"),TEXT(""),TEXT("")};A.RoomsSaved.Add(TEXT("lab:0"),TEXT("poster:halley"));A.Owned={TEXT("halley")};
+  FPin Pr;Pr.Id=TEXT("free4@40");Pr.At=FVector(-5.99,SlotY,SlotZ[1]);Pr.N=FVector(1,0,0);Pr.Group=TEXT("room.group");
+  FPin Po;Po.Id=TEXT("poster:halley");Po.At=FVector(14.25,1.65,.8);Po.N=FVector(0,0,-1);Po.Group=TEXT("yard.occluders[2]");
+  TArray<FPin> Wall;
+  const bool bFirst=PinOnce(Wall,A.Migrated,TEXT("ff:decor:1|free4@40"),Pr);
+  Check(bFirst&&Wall.Num()==1&&Wall[0].Id==Pr.Id&&Wall[0].At.Equals(Pr.At)&&Wall[0].Group==TEXT("room.group"),TEXT("a save with a held frame becomes exactly one pin, at the frame's place, in its room's group"));
+  // the second load: the decor and the wall read back from their saves; nothing pinned twice, the frame's entry kept
+  FS47RoomDecor B(nullptr);B.Read(S47J::Read(S47J::Write(A.Save())));
+  TArray<FPin> Again=FS47DarkroomWall::ReadPins(S47J::Read(S47J::Write(FS47DarkroomWall::SavePins(Wall))));
+  const bool bSecond=PinOnce(Again,B.Migrated,TEXT("ff:decor:1|free4@40"),Pr);
+  Check(!bSecond&&Again.Num()==1&&B.WallSaved.IsValidIndex(1)&&B.WallSaved[1]==TEXT("free4@40")&&B.Migrated.Num()==1,TEXT("loading twice gives no duplicate, and the frame's entry stays in the save"));
+  // taken down by the player, it does not come back on the next load
+  TArray<FPin> Down;
+  Check(!PinOnce(Down,B.Migrated,TEXT("ff:decor:1|free4@40"),Pr)&&Down.Num()==0,TEXT("a pin taken down after the move never comes back"));
+  // a poster already pinned by the player elsewhere: one poster, one place
+  TArray<FPin> Had;FPin Else=Po;Else.At=FVector(-3,1.5,-6.9);Had.Add(Else);
+  Check(!PinOnce(Had,B.Migrated,TEXT("ff:decor:lab:0|poster:halley"),Po)&&Had.Num()==1&&Had[0].At.Equals(Else.At)&&B.Migrated.Contains(TEXT("ff:decor:lab:0|poster:halley")),
+   TEXT("a poster already on a wall is not pinned a second time from its frame"));
+  // against the one cap: a full wall takes it, the oldest coming down
+  TArray<FPin> Full;for(int32 I=0;I<FS47DarkroomWall::Cap;++I){FPin X=Pr;X.Id=FString::Printf(TEXT("old%d@%d"),I,I);Full.Add(X);}
+  TArray<FString> Done;
+  Check(PinOnce(Full,Done,TEXT("ff:decor:cot:0|free9@9"),[&Pr]{FPin X=Pr;X.Id=TEXT("free9@9");return X;}())&&Full.Num()==FS47DarkroomWall::Cap&&Full.Last().Id==TEXT("free9@9")&&Full[0].Id==TEXT("old1@1"),
+   TEXT("a moved pin counts against the one cap of 80"));
+  // with the cvar at 0 the frame shows it again and the pin made from it stays hidden; at 1 it is on the wall
+  B.bActive=true;B.bPins=false;
+  const bool bFramed0=B.Framed(TEXT("free4@40"));
+  B.bPins=true;
+  Check(bFramed0&&!B.Framed(TEXT("free4@40"))&&!B.Framed(TEXT("free5@50")),TEXT("at 0 a moved print shows in its frame only; at 1 on the wall"));
+  B.bActive=false;
+  // an older save (no "pinned") moves nothing yet
+  FS47RoomDecor C(nullptr);const auto Old=S47J::New();S47J::Set(Old,TEXT("frames"),TArray<FString>{TEXT("p1"),TEXT(""),TEXT(""),TEXT("")});C.Read(Old);
+  Check(C.Migrated.IsEmpty()&&!C.Save()->HasField(TEXT("pinned")),TEXT("an older save has nothing moved and writes no \"pinned\""));
  }
  return bOk;
 }

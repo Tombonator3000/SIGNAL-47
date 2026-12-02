@@ -68,6 +68,10 @@ public:
  const TArray<FPin>& Pins() const { return Wall; }
  // SARO-WALLS-20261127: off the wall without a word (a poster hung in a frame instead). True when one came down.
  bool Unpin(const FString& Id);
+ // WALL-PINS-20261202: a frame's print or poster put up where the frame was (FS47RoomDecor's move of a save); false when that one is
+ // already on the wall.
+ bool TakeMigrated(const FPin& P);
+ bool IsPinned(const FString& Id) const { return Wall.ContainsByPredicate([&Id](const FPin& X){return X.Id==Id;}); }
 
  // ---------- the pure rules (tested) ----------
  // Whether a hit at P (three-space) with face normal N may take a print, the floor's height there FloorY; bDoor: the door was hit;

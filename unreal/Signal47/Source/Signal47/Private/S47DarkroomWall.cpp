@@ -352,6 +352,8 @@ bool FS47DarkroomWall::PinShown(const FPin& P) const
 {
  // a poster only while posters may be pinned; outside the lab only while pins go anywhere (else kept in the save, hidden)
  if(IsPoster(P.Id)&&!FS47RoomDecor::Finds())return false;
+ // WALL-PINS-20261202 (s47.room.WallPins 0): one pinned from a frame that holds it again shows in the frame only
+ if(M&&M->Freeform&&M->Freeform->Decor&&M->Freeform->Decor->Framed(P.Id))return false;
  return Anywhere()||GroupOf(P)==WlParent;
 }
 bool FS47DarkroomWall::InRoom() const
@@ -506,9 +508,16 @@ void FS47DarkroomWall::TakeDown(const FString& Id)
  Wall.RemoveAt(I);bDirty=true;
  if(M->Audio){FS47Sound S;S.At=At;S.Gain=.35f;S.Rate=.9f;M->Audio->Sfx(TEXT("paper0"),S);}
  // (SARO-WALLS-20261127: the player's words never say "taken")
- if(M->UI)M->UI->Toast(IsPoster(Id)?TEXT("Down off the wall and rolled up. Hang it again from any frame's list."):TEXT("Down off the wall. It is still in the album."),2.4f);
+ if(M->UI)M->UI->Toast(IsPoster(Id)?(FS47RoomDecor::Pins()?TEXT("Down off the wall and rolled up. Pin it again from YOUR POSTERS in the album."):TEXT("Down off the wall and rolled up. Hang it again from any frame's list.")):TEXT("Down off the wall. It is still in the album."),2.4f);
  UE_LOG(LogTemp,Display,TEXT("S47: wall: %s taken down, %d on the wall"),*Id,Wall.Num());
  M->RequestAutosave();
+}
+bool FS47DarkroomWall::TakeMigrated(const FPin& P)
+{
+ // WALL-PINS-20261202: never the same one twice
+ if(P.Id.IsEmpty()||IsPinned(P.Id))return false;
+ AddPin(Wall,P);bDirty=true;
+ return true;
 }
 bool FS47DarkroomWall::Unpin(const FString& Id)
 {

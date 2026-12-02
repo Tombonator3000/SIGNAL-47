@@ -3079,6 +3079,13 @@ namespace
     if(M->Night->Album->Shots().Num()!=1)return Fail(TEXT("a kept print was thrown away"));
     UE_LOG(LogTemp,Display,TEXT("S47: album PASS: tab, open print, two-step throw away, frame stays used, kept print refused"));
     M->UI->Close(true);
+    // WALL-PINS-20261202: with s47.room.WallPins no frame is built; the frame stages are for 0
+    if(FS47RoomDecor::Pins())
+    {
+     UE_LOG(LogTemp,Display,TEXT("S47: room decor: no frames with s47.room.WallPins 1 (%d built), the frame stages skipped"),M->Freeform->Decor?M->Freeform->Decor->PlacedCount():-1);
+     if(M->Freeform->Decor&&M->Freeform->Decor->PlacedCount()!=0)return Fail(TEXT("no frame may be built with s47.room.WallPins 1"));
+     S47Panels::WetBench(M->UI,TEXT("SARO / PHOTO LAB  |  FILM: free1067653  |  Control room"),0,FString(),[]{});Stage=16;StageAt=Elapsed;return true;
+    }
     const auto& Decor=M->Freeform->Decor;const FString Kept=M->Night->Album->Shots()[0].Id;
     if(!Decor||!Decor->Hang(1,Kept)||!Decor->HoldsPhoto(Kept))return Fail(TEXT("a developed print must go up in a frame"));
     const TArray<FString> Saved=S47J::Strs(Decor->Save(),TEXT("frames"));
