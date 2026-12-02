@@ -71,7 +71,19 @@ public:
  // N1110 PHOTO-03: what callers and the CB said they saw, kept for the notebook and paid against the player's own photograph (S47Witness.h).
  FS47Witness& Witness(){return Wit;}
  const FS47Witness& Witness() const{return Wit;}
+ // PLAN-CHECK-5 / P3 (S47PointOut.h, s47.case.PointOut): a statement given on 1420 that a registered photograph backed up, waiting for
+ // Earl (its witness id; once each, at most MaxConfirm waiting), and how many he has said: on the air in his turn with a recording he
+ // has, or in his note at the lobby. Saved as "confirm" and "confirmed", each only when there is any; an older save has neither.
+ static constexpr int32 MaxConfirm=8;
+ bool Confirm(const FString& StatementId);
+ int32 Confirmed() const{return ConfirmedCount;}
+ const TArray<FString>& ConfirmWaiting() const{return ToConfirm;}
 private:
+ TArray<FString> ToConfirm;int32 ConfirmedCount=0;
+ bool bTellNext=false; // the next 1420 turn after a confirmation: a caller who points somewhere, when there is one (not saved)
+ bool StepConfirm(class FS47Station& Station);
+ // Said: on the air (bHeard), or written in Earl's note; the toast and the record, the trust, the sooner turn.
+ void SaidConfirm(const FString& StatementId,bool bHeard);
  FS47Witness Wit;
  // Keeps one statement: who said it, the place it names, the words as said.
  void KeepStatement(const FString& Id,const FString& Who,const FString& Place,const FString& Text);

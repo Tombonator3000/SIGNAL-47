@@ -1,5 +1,6 @@
 #include "S47Freeform.h"
 #include "S47CaseTokens.h"
+#include "S47PointOut.h"
 #include "S47Glance.h"
 #include "S47TextCritic.h"
 #include "S47TextFix.h"
@@ -503,7 +504,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* C=Cases.Get(Line);C&&C->Planned>=0)
  {
   // Field work has its own retained plan ID and deliberately creates no receiver job.
-  const bool FieldPlan=C->bOpen&&!C->bConcluded&&!C->Results[C->Planned].bDone&&CaseCondition(Line,C->Planned)==ECaseCondition::FieldWork;
+  const bool FieldPlan=C->bOpen&&!C->bConcluded&&!C->Results[C->Planned].bDone&&FS47FreeformCases::FieldCondition(CaseCondition(Line,C->Planned));
   if(!FieldPlan&&!Work.ContainsByPredicate([&](const FJob& J){return J.Id==C->PlannedJob&&J.CaseLine==Line&&J.CaseTest==C->Planned&&!J.bCaseRecorded;}))Cases.CancelPlan(Line);
  }
  if(FieldFocus>=0){const auto* Focus=Cases.Get(FieldFocus);if(!Focus||!Focus->bOpen||Focus->bConcluded)FieldFocus=-1;}
@@ -1099,6 +1100,7 @@ void FS47FreeformSession::Step(double Dt)
   M->Story->SetClock(FMath::Fmod(WorldClock,86400.));
   AutosaveAt+=D;if(AutosaveAt>=30){AutosaveAt=0;Changed();}
   StepCaseReplies();
+  StepPointOut(); // PLAN-CHECK-5 / P3
   StepWeeklyReview();
   StepBillWarning(); // LOOP-R8B-20261117
   StepRewards(D); // LOOP-R2A-20261116: the morning sheet at 08:00, the catalog opened by field work
@@ -4938,7 +4940,7 @@ void FS47FreeformSession::IngestObservations()
 int32 FS47FreeformSession::PlannedFieldTest(int32 Line)const
 {
  const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded||C->Planned<0)return -1;
- return CaseCondition(Line,C->Planned)==ECaseCondition::FieldWork?C->Planned:-1;
+ return FS47FreeformCases::FieldCondition(CaseCondition(Line,C->Planned))?C->Planned:-1;
 }
 bool FS47FreeformSession::CaseTestWindow(int32 Line,double& Start,double& End) const
 {
@@ -5216,6 +5218,8 @@ FString FS47FreeformSession::FieldNextAction(int32 Line)const
  // D48-20261110 (D46-24): the field map marks where to set the trip camera out
  FVector2D MarkRoad;FString MarkTitle;
  const bool bMarked=Line==FS47FreeformCases::LandLine&&Test==FS47FreeformCases::LandCamera&&TripCamera&&TripCamera->SetOutPlace(MarkRoad,MarkTitle);
+ // PLAN-CHECK-5 / P3: a pointed-out control says where, why, and the hour to be out by
+ if(const FString Pointed=S47PointOut::PlannedLine(*this);!Pointed.IsEmpty())return TEXT("FIELD TEST / ")+FString(T.Name).ToUpper()+TEXT(": ")+Pointed;
  return TEXT("FIELD TEST / ")+FString(T.Name).ToUpper()+TEXT(": ")+T.Instruction+(bMarked?TEXT(" Marked on your map."):TEXT(""));
 }
 // ---- LOOP-WHOLE-20261109, step 2: OUT ON THE LAND's controls, with the kit there is (FS47FreeformCases::LandLine) -----------------
@@ -5248,6 +5252,8 @@ void FS47FreeformSession::LandRecord(const FString& Id)
  {
   // A reading at a place out on the land (FS47Places: "place_<id>_needle", kept once, read every time): set against the survey sheet.
   if(!Id.StartsWith(TEXT("place_"))||!Id.EndsWith(TEXT("_needle"))||Id==TEXT("place_motel_needle"))return;
+  // PLAN-CHECK-5 / P3 (s47.case.PointOut): a pointed-out control is answered at its place only; a reading elsewhere stays a record
+  if(const FString Pointed=S47PointOut::PlannedPlace(*this);!Pointed.IsEmpty()&&!S47PointOut::Answers(Id,Pointed)){Changed(S47PointOut::ElsewhereLine(S47PointOut::TitleFor(Pointed)));return;}
   ReportFieldTest(Line,Test,true,FieldTestExpectsPresent(Line,Test),Text);
  }
 }
@@ -6395,10 +6401,15 @@ bool FS47FreeformSession::PlanCaseTest(int32 Line,int32 Test)
   if(Cases.Remaining(Line)<=1){Feedback=FS47FreeformCases::Def(Line).Mystery?TEXT("Only one explanation is left: file your assessment on the case board."):TEXT("Only one explanation is left: register the supported conclusion on the case board.");Changed(Feedback);return false;}
   if(Cases.TrailCold(Line,DayNumber)){Feedback=S47TextCritic::T(TEXT("The trail is cold: a new control would show nothing. You can still file your assessment."),TEXT("The trail has gone cold: a fresh control would no longer show anything about that night. You can still file your assessment."));Changed(Feedback);return false;}
   if(const FString Need=LandTestNeeds(Line,Test);!Need.IsEmpty()){Feedback=TEXT("This control needs ")+Need+TEXT(".");Changed(Feedback);return false;}
-  if(Def.Condition==ECaseCondition::FieldWork)
+  if(FS47FreeformCases::FieldCondition(Def.Condition))
   {
    FString Id=FString::Printf(TEXT("FIELD-D%04d-CASE%d-T%d"),DayNumber,Line+1,Test+1);
+   // PLAN-CHECK-5 / P3 (S47PointOut.h): a pointed-out control takes its one place now, on its plan id, and on the map
+   FString Pointed;
+   if(Def.Condition==ECaseCondition::PointedOut&&S47PointOut::On()){const S47PointOut::FPick P=S47PointOut::PickFor(*this);Pointed=P.Place;if(!Pointed.IsEmpty())Id=S47PointOut::Tag(Id,P);}
    if(!Cases.Plan(Line,Test,Id))return false;
+   if(!Pointed.IsEmpty()&&Places&&!Places->Found(Pointed))Places->Hear(Pointed);
+   if(!Pointed.IsEmpty())UE_LOG(LogTemp,Display,TEXT("S47: case %d test %d points out %s (%s)"),Line+1,Test+1,*Pointed,*Id);
    if(Line==2&&CaseField)CaseField->ResetPlan();
    const bool Focused=FocusFieldTest(Line);
    Feedback=Focused?TEXT("Field test planned. ")+FieldNextAction(Line):TEXT("Field plan retained. Finish the active recording or control, then choose Follow this field test on CASE BOARD.");Changed(Feedback);return true;
@@ -6495,7 +6506,9 @@ int32 FS47FreeformSession::TownTrust() const
 {
  // Places seen, and kinds of thing seen out on the land at night (FS47Happenings): somebody who is out there and says what is there.
  int32 Seen=0;for(const auto& Kept:Findings)Seen+=Kept.Key.StartsWith(TEXT("place_"))&&!Kept.Key.EndsWith(TEXT("_needle"))?1:0;
- return SheriffTrust()+(Seen+NightRecordKinds()>=4?1:0);
+ // PLAN-CHECK-5 / P3 (s47.case.PointOut): Earl has said on 1420 that the station's photograph backed up a call: the same one value, one up
+ const int32 Confirmed=S47PointOut::On()&&Tips&&Tips->Confirmed()>0?1:0;
+ return SheriffTrust()+(Seen+NightRecordKinds()>=4?1:0)+Confirmed;
 }
 bool FS47FreeformSession::CaseSupported(int32 Line) const
 {
@@ -6534,7 +6547,7 @@ bool FS47FreeformSession::CaseFromField(int32 Line) const
  if(Line==FS47FreeformCases::LandLine)return true;
  if(C->LandPieces>0)return true; // CASES-WARD-20261124: a piece brought in from out on the land
  const auto& D=FS47FreeformCases::Def(Line);
- for(int32 T=0;T<FS47FreeformCases::TestCount;++T)if(C->Results[T].bDone&&D.Tests[T].Condition==FS47FreeformCases::ECondition::FieldWork)return true;
+ for(int32 T=0;T<FS47FreeformCases::TestCount;++T)if(C->Results[T].bDone&&FS47FreeformCases::FieldCondition(D.Tests[T].Condition))return true;
  if(D.Mystery)for(const auto& Clue:D.Mystery->Clues)
  {
   const FString Where=Clue.Place;
@@ -6614,7 +6627,7 @@ FString FS47FreeformSession::TonightPlan()const
    Out.Add(FString::Printf(TEXT("CASE / %s / NO TEST PLANNED\n%d of 3 explanations still possible. %s"),D.Title,Cases.Remaining(Line),*Hint));continue;
   }
   const auto& T=D.Tests[C->Planned];
-  FString Plan=TEXT("TONIGHT'S PLAN / ")+FString(D.Title)+TEXT(" / CASE TEST: ")+FString(T.Name).ToUpper()+TEXT(" / JOB ")+C->PlannedJob+TEXT("\n")+T.Instruction;
+  FString Plan=TEXT("TONIGHT'S PLAN / ")+FString(D.Title)+TEXT(" / CASE TEST: ")+FString(T.Name).ToUpper()+TEXT(" / JOB ")+S47PointOut::Shown(C->PlannedJob)+TEXT("\n")+T.Instruction;
   switch(T.Condition)
   {
    case ECaseCondition::Generator:
@@ -6626,7 +6639,7 @@ FString FS47FreeformSession::TonightPlan()const
    case ECaseCondition::RelaySwap:
     Plan+=FString::Printf(TEXT("\nREADINESS / spare relays in depot %d"),InventoryCount(TEXT("relay")));if(InventoryCount(TEXT("relay"))<=0)Plan+=TEXT("\nMISSING / one relay. Buy it at Caliche.");break;
    case ECaseCondition::DoorsSealed:Plan+=TEXT("\nREADINESS / shut the south and east doors before you start; do not open them until the original prints.");break;
-   case ECaseCondition::FieldWork:Plan+=TEXT("\n")+FieldNextAction(Line);break;
+   case ECaseCondition::FieldWork:case ECaseCondition::PointedOut:Plan+=TEXT("\n")+FieldNextAction(Line);break;
    default:Plan+=TEXT("\nREADINESS / no extra equipment. TRACKING (right PC) applies the offset.");break;
   }
   if(const FString Window=CaseWindowText(Line);!Window.IsEmpty())Plan+=TEXT("\n")+Window;
@@ -6868,7 +6881,11 @@ void FS47FreeformSession::OpenCaseBoard(int32 Line,bool bNotes)
    else if(Line==FS47FreeformCases::LandLine)Words+=FString(TEXT("\nNEEDS / "))+(K->Test==FS47FreeformCases::LandCamera?TEXT("the trip camera"):K->Test==FS47FreeformCases::LandNeedle?TEXT("the survey magnetometer"):TEXT("the loan field logger"))+TEXT(" / HAVE");
    if(!Res.bDone&&K->Unavailable.IsEmpty())
    {
-    if(C->Planned==K->Test)Words+=TEXT("\nPLANNED / ")+C->PlannedJob+TEXT("\n")+CaseWindowText(Line);
+    if(C->Planned==K->Test)Words+=TEXT("\nPLANNED / ")+S47PointOut::Shown(C->PlannedJob)+TEXT("\n")+CaseWindowText(Line);
+    // PLAN-CHECK-5 / P3: where the case points this control, on the card before it is planned and once it is
+    if(C->Planned==K->Test){if(const FString Pointed=S47PointOut::PlannedLine(*this);!Pointed.IsEmpty())Words+=TEXT("\n")+Pointed;}
+    else if(K->bCanPlan&&TD.Condition==ECaseCondition::PointedOut&&S47PointOut::On())
+    {const S47PointOut::FPick P=S47PointOut::PickFor(*this);if(!P.Place.IsEmpty())Words+=TEXT("\n")+S47PointOut::CardLine(P,S47PointOut::TitleFor(P.Place),-1,true);}
     else if(bCold&&!C->bConcluded)Words+=TEXT("\nTRAIL COLD / too long since that night for a fresh control to show anything");
    }
    Right.Add(T::Small(Words));

@@ -6,6 +6,7 @@
 #include "S47Places.h"
 #include "S47RadioTips.h"
 #include "S47UI.h"
+#include "S47PointOut.h"
 
 bool FS47Witness::Add(const FRec& In)
 {
@@ -111,6 +112,8 @@ int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
 		: bBefore ? FString(TEXT("Your photograph backs up a statement. ")) + FS47FreeformSession::PaidBeforeLine(TEXT("statement"))
 		: FString(TEXT("Your photograph backs up a statement. "))+(S47PhotoOwn::PayText()?FS47FreeformSession::CapUsedLine()+TEXT(" No payment."):FString(TEXT("This week's field allowance is used up: no payment."))), 5);
 	UE_LOG(LogTemp, Display, TEXT("S47: witness %s corroborated by %s, $%d (N1110)"), *R.Id, *Shot.Id, Paid);
+	// PLAN-CHECK-5 / P3 (s47.case.PointOut): a call on 1420 the registered photograph backs up waits for Earl's next turn
+	if (S47PointOut::On() && S47PointOut::OnAir(R.Who)) Main->Freeform->Tips->Confirm(R.Id);
 	return Paid;
 }
 

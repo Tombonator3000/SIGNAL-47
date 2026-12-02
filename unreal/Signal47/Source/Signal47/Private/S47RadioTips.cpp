@@ -24,6 +24,7 @@
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47Rhythm.h"
+#include "S47PointOut.h"
 
 // Written for April 1986: drivers, ranch hands and night callers in Socorro County. Nobody real. Short, dry, and most of it about
 // nothing. A place id means it points somewhere; Needs is a finding the player must already hold, for the ones that talk about
@@ -336,7 +337,10 @@ const TArray<FS47RadioTips::FCall>& FS47RadioTips::AmCalls()
 }
 void FS47RadioTips::Begin(const S47J::FObj& Saved)
 {
- Used.Reset();Tipped.Reset();Wit.Load(S47J::Obj(Saved,TEXT("witness")));CbIn=FMath::FRandRange(30.f,60.f);AmIn=FMath::FRandRange(40.f,80.f);
+ Used.Reset();Tipped.Reset();ToConfirm.Reset();ConfirmedCount=0;bTellNext=false;Wit.Load(S47J::Obj(Saved,TEXT("witness")));
+ // PLAN-CHECK-5 / P3: an older save has neither
+ for(const FString& S:S47J::Strs(Saved,TEXT("confirm")))if(!S.IsEmpty()&&S.Len()<=32&&!ToConfirm.Contains(S)&&ToConfirm.Num()<MaxConfirm)ToConfirm.Add(S);
+ ConfirmedCount=FMath::Clamp(S47J::Int(Saved,TEXT("confirmed")),0,1000);CbIn=FMath::FRandRange(30.f,60.f);AmIn=FMath::FRandRange(40.f,80.f);
  for(const FString& S:S47J::Strs(Saved,TEXT("said")))if(!S.IsEmpty()&&S.Len()<16)Used.Add(S);
  for(const auto& V:S47J::Arr(Saved,TEXT("given")))
  {
@@ -348,7 +352,9 @@ void FS47RadioTips::Begin(const S47J::FObj& Saved)
 }
 S47J::FObj FS47RadioTips::Save() const
 {
- auto O=S47J::New();if(Used.IsEmpty()&&Tipped.IsEmpty()&&Wit.Records().IsEmpty())return O;
+ auto O=S47J::New();if(Used.IsEmpty()&&Tipped.IsEmpty()&&Wit.Records().IsEmpty()&&ToConfirm.IsEmpty()&&ConfirmedCount==0)return O;
+ if(!ToConfirm.IsEmpty())S47J::Set(O,TEXT("confirm"),ToConfirm); // PLAN-CHECK-5 / P3
+ if(ConfirmedCount>0)S47J::Set(O,TEXT("confirmed"),ConfirmedCount);
  if(!Wit.Records().IsEmpty())S47J::Set(O,TEXT("witness"),Wit.Save()); // N1110
  if(!Used.IsEmpty()){TArray<FString> A=Used.Array();A.Sort();S47J::Set(O,TEXT("said"),A);}
  if(!Tipped.IsEmpty())
@@ -511,6 +517,8 @@ void FS47RadioTips::StepAm()
  const auto* Found=M->Radio->Stations.Find(TEXT("caliche"));if(!Found||!Found->IsValid())return;
  // A tip of the player's comes first, in its own turn (TOWN-USE-20261108).
  if(StepTipped(**Found))return;
+ // PLAN-CHECK-5 / P3: then a call the station's photograph backed up, in Earl's own recorded words
+ if(StepConfirm(**Found))return;
  TArray<const FCall*> Plain,Telling;
  const int32 Md=TodayMd();
  for(const FCall& C:AmCalls())
@@ -518,13 +526,14 @@ void FS47RadioTips::StepAm()
   if(Used.Contains(C.Id)||!Ready(C.Needs,C.Trust)||!SayableOn(C.Text,C.Answer,Md))continue;
   (C.Place||C.Needs?Telling:Plain).Add(&C);
  }
- const bool bTell=!Telling.IsEmpty()&&(Plain.IsEmpty()||FMath::FRand()<.25f+.1f*M->Freeform->TownTrust());
+ const bool bTell=!Telling.IsEmpty()&&(bTellNext||Plain.IsEmpty()||FMath::FRand()<.25f+.1f*M->Freeform->TownTrust());
  const auto& Pool=bTell?Telling:Plain;if(Pool.IsEmpty())return;
  const FCall* C=Pool[FMath::RandRange(0,Pool.Num()-1)];
  TArray<FS47RadioLine> Lines;
  Lines.Add(FS47RadioLine(FString(C->Text),FString(C->Who),TEXT("a caller")));
  if(C->Answer&&*C->Answer)Lines.Add(FS47RadioLine(FString(C->Answer),TEXT("host")));
  if(!(*Found)->Slot(Lines,M->Story->Clock()))return; // Not its turn: it tries again later, with nothing spent.
+ if(bTell)bTellNext=false;
  Used.Add(C->Id);
  if(C->Place&&M->Freeform->Places)M->Freeform->Places->Hear(C->Place);
  if(C->Place)KeepStatement(C->Id,FString(TEXT("A "))+(FCString::Stricmp(C->Who,TEXT("old"))==0?TEXT("old-timer"):FCString::Stricmp(C->Who,TEXT("woman"))==0?TEXT("woman"):TEXT("man"))+TEXT(" calling 1420"),C->Place,C->Text); // N1110 PHOTO-03
@@ -782,7 +791,7 @@ bool FS47RadioTips::NotesWaiting() const
 {
  if(!M||!M->Freeform)return false;
  const int32 Today=M->Freeform->Day();
- return Tipped.ContainsByPredicate([Today](const FGiven& G){return G.Stage<2&&Today>=G.Day+2;});
+ return (S47PointOut::On()&&!ToConfirm.IsEmpty())||Tipped.ContainsByPredicate([Today](const FGiven& G){return G.Stage<2&&Today>=G.Day+2;});
 }
 FString FS47RadioTips::TakeNotes()
 {
@@ -804,6 +813,9 @@ FString FS47RadioTips::TakeNotes()
   const FString Pay=Paid>0?FString::Printf(TEXT(" $%d in the envelope for it."),Paid):FString();
   Notes.Add(FString::Printf(TEXT("%sSomebody called back, said '%s'%s"),bWasRead?TEXT(""):TEXT("Read your note on the air. "),*G.Back,*Pay));
  }
+ // PLAN-CHECK-5 / P3: a confirmation nobody heard on the air, in writing (no voice)
+ if(S47PointOut::On())while(!ToConfirm.IsEmpty()){const FString Id=ToConfirm[0];const FS47Witness::FRec* R=Wit.Find(Id);
+  Notes.Add(S47PointOut::LogText(R?R->Who:FString(TEXT("A caller on 1420")),R?TitleOf(R->PlaceId):FString(TEXT("somewhere out there")),false));SaidConfirm(Id,false);}
  return FString::Join(Notes,TEXT("\n\n"));
 }
 
@@ -816,4 +828,38 @@ FString FS47RadioTips::DevNext()
   if(G.Stage==1){Back(G);return TEXT("CALLER: ")+G.Back;}
  }
  return FString();
+}
+
+// ---------- PLAN-CHECK-5 / P3: Earl confirms on 1420 (S47PointOut.h) ----------
+
+bool FS47RadioTips::Confirm(const FString& StatementId)
+{
+ if(!S47PointOut::On()||StatementId.IsEmpty()||StatementId.Len()>32||ToConfirm.Contains(StatementId)||ToConfirm.Num()>=MaxConfirm)return false;
+ if(M&&M->Freeform&&M->Freeform->HasFinding(TEXT("earl-confirmed.")+StatementId))return false;
+ ToConfirm.Add(StatementId);
+ UE_LOG(LogTemp,Display,TEXT("S47: 1420 statement %s backed up by a registered photograph: waiting for Earl"),*StatementId);
+ if(M)M->RequestAutosave();
+ return true;
+}
+bool FS47RadioTips::StepConfirm(FS47Station& Station)
+{
+ if(ToConfirm.IsEmpty()||!S47PointOut::On()||!M||!M->Story)return false;
+ // Earl's recorded words only (OnAirText is the Night Line's rx_sheriff, exactly): no new line goes to a voice.
+ TArray<FS47RadioLine> Lines;Lines.Add(FS47RadioLine(FString(S47PointOut::OnAirText()),TEXT("host")));
+ if(!Station.Slot(Lines,M->Story->Clock()))return true; // Not its turn: it waits, and nothing else takes the turn meant for it.
+ SaidConfirm(ToConfirm[0],true);
+ return true;
+}
+void FS47RadioTips::SaidConfirm(const FString& StatementId,bool bHeard)
+{
+ ToConfirm.Remove(StatementId);++ConfirmedCount;
+ // The next caller who points somewhere comes in Earl's next turn, and that turn is sooner.
+ bTellNext=true;AmIn=FMath::Min(AmIn,S47PointOut::SoonerS);
+ if(!M||!M->Freeform)return;
+ const FS47Witness::FRec* R=Wit.Find(StatementId);
+ const FString Who=R?R->Who:FString(TEXT("A caller on 1420")),Title=R?TitleOf(R->PlaceId):FString(TEXT("somewhere out there"));
+ M->Freeform->RecordEvidence(TEXT("earl-confirmed.")+StatementId,S47PointOut::LogText(Who,Title,bHeard));
+ if(bHeard&&M->UI)M->UI->Toast(S47PointOut::ToastText(Who,Title),8);
+ UE_LOG(LogTemp,Display,TEXT("S47: 1420 Earl confirms statement %s (%s), town trust now %d"),*StatementId,bHeard?TEXT("on the air"):TEXT("in his note"),M->Freeform->TownTrust());
+ M->RequestAutosave();
 }

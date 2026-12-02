@@ -309,7 +309,7 @@ namespace
   {TEXT("Animals and weather"),TEXT("People and vehicles"),TEXT("Not accounted for")},
   {TEXT("Animals"),TEXT("People"),TEXT("Unaccounted")},
   {{TEXT("Trip camera overnight"),EC::FieldWork,TEXT("Build the trip camera at the workshop on the east wing bench. Leave it out on the land where the last record was kept, and read it in the morning. What its frames show is the result."),TEXT("the ground lit, or a shape on the frames"),TEXT("nothing on the frames but what lives out here")},
-   {TEXT("Magnetometer and the survey"),EC::FieldWork,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
+   {TEXT("Magnetometer and the survey"),EC::PointedOut,TEXT("Order the magnetometer from the Western Surplus catalog at the mailbox, take it to a place out on the land and read it there. OPS sets the reading against the county survey sheet for that ground."),TEXT("a reading off the survey sheet"),TEXT("the reading the survey sheet gives")},
    // Older saves can retain this result. The present-day RF logger measures local noise and has no carrier test.
    {TEXT("Field logger that night"),EC::FieldWork,TEXT("Retained control from an older case file. New logger comparisons are kept as leads."),TEXT("a carrier on the tape that night"),TEXT("the tape quiet that night"),TEXT("access.fieldlogger")}},
   // Camera, Needle, Logger (present = Yes)
@@ -437,6 +437,8 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
   if(C.Planned>=0&&!Offered(I,C.Planned)){C.Planned=-1;C.PlannedJob.Empty();}
   C.Conclusion=C.bConcluded?FMath::Clamp(S47J::Int(O,TEXT("conclusion"),-1),-1,CauseCount-1):-1;
   C.ValidTests=FMath::Clamp(S47J::Int(O,TEXT("validTests")),0,1000);
+  // PLAN-CHECK-5 / P3: the day's pointed-out place (an older save has none)
+  C.Pointed=C.bOpen&&!C.bConcluded?S47J::Str(O,TEXT("pointed")).Left(64):FString();C.PointedDay=C.Pointed.IsEmpty()?0:FMath::Clamp(S47J::Int(O,TEXT("pointedDay")),0,36500);
   // Older saves have neither: no assessment could have been filed in them.
   C.ConcludeDay=C.bConcluded?FMath::Clamp(S47J::Int(O,TEXT("concludeDay")),0,36500):0;C.bReplied=C.bConcluded&&S47J::Bool(O,TEXT("replied"));
   // The cause is never trusted from disk: it is a pure function of the session seed,
@@ -496,6 +498,7 @@ S47J::FObj FS47FreeformCases::Save() const
   if(C.ConcludeDay>0)S47J::Set(X,TEXT("concludeDay"),C.ConcludeDay);
   if(C.bOpen&&(C.RefDay!=C.OpenDay||C.RefClock!=C.OpenClock)){S47J::Set(X,TEXT("refDay"),C.RefDay);S47J::Set(X,TEXT("refClock"),C.RefClock);}
   if(C.bReplied)S47J::Set(X,TEXT("replied"),true);
+  if(!C.Pointed.IsEmpty()){S47J::Set(X,TEXT("pointed"),C.Pointed);S47J::Set(X,TEXT("pointedDay"),C.PointedDay);} // PLAN-CHECK-5 / P3
   if(C.FoldedLeads>0)S47J::Set(X,TEXT("folded"),C.FoldedLeads);
   if(C.RefTries>0)S47J::Set(X,TEXT("refTries"),C.RefTries);if(C.RefRuled!=0)S47J::Set(X,TEXT("refRuled"),C.RefRuled);
   if(C.bOpen&&C.LastLeadDay>0)S47J::Set(X,TEXT("lastLeadDay"),C.LastLeadDay);
@@ -558,6 +561,11 @@ bool FS47FreeformCases::Plan(int32 Line,int32 Test,const FString& JobId)
  if(!Cases.IsValidIndex(Line)||JobId.IsEmpty()||!Offered(Line,Test))return false;FCase& C=Cases[Line];
  if(!C.bOpen||C.bConcluded||C.Planned>=0||C.Results[Test].bDone||Remaining(Line)<=1)return false;
  C.Planned=Test;C.PlannedJob=JobId;return true;
+}
+bool FS47FreeformCases::SetPointed(int32 Line,const FString& Place,int32 Day)
+{
+ if(!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cases[Line].bConcluded)return false;
+ FCase& C=Cases[Line];C.Pointed=Place.Left(64);C.PointedDay=FMath::Clamp(Day,0,36500);return true; // (an empty place keeps its day: none today)
 }
 void FS47FreeformCases::CancelPlan(int32 Line){if(Cases.IsValidIndex(Line)){Cases[Line].Planned=-1;Cases[Line].PlannedJob.Empty();}}
 bool FS47FreeformCases::Record(int32 Line,int32 Test,int32 Day,bool bValid,bool bPresent,bool& bFirstValid)
@@ -1063,7 +1071,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
    if(Y)
    {
     Clean(D.Title);Clean(D.Question);for(int32 C=0;C<CauseCount;++C){Clean(D.Causes[C]);Clean(D.Short[C]);}
-    for(const FTestDef& T:D.Tests){Clean(T.Name);Clean(T.Instruction);if(T.Yes)Clean(T.Yes);if(T.No)Clean(T.No);bLand&=T.Yes&&T.No&&T.Condition==EC::FieldWork;}
+    for(const FTestDef& T:D.Tests){Clean(T.Name);Clean(T.Instruction);if(T.Yes)Clean(T.Yes);if(T.No)Clean(T.No);bLand&=T.Yes&&T.No&&FieldCondition(T.Condition);}
     for(const FClueDef& Clue:Y->Clues)for(const TCHAR* Read:Clue.Read)Clean(Read);
     for(int32 Sent=0;Sent<CauseCount;++Sent)for(int32 Was=0;Was<CauseCount;++Was)
     {
