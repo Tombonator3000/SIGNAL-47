@@ -922,13 +922,13 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	if (Shots.Num() == 0)
 	{
 		// A: the control room's window (FS47ArrayShot::WINDOW_EYE0 is at the glass), from a step behind it at the desk, out at the array
-		Shots.Add({ FVector(-0.3, 1.5, -2.4), FVector(-0.5, 1.52, -2.75), FVector(-11, 7.5, -70), FVector(-9, 7.8, -70), 60.f, true });
+		Shots.Add({ FVector(-0.75, 1.52, -2.6), FVector(-0.85, 1.54, -2.9), FVector(-9, 10.5, -64), FVector(-8, 10.7, -64), 48.f, true });
 		// B: low on the road west of the building (the old view's road, nearer), the building and fence on the right, up at the dishes
-		Shots.Add({ FVector(-24, 1.3, 28), FVector(-24, 1.35, 22), FVector(-8, 10, -60), FVector(-6, 10.3, -60), 52.f, false });
+		Shots.Add({ FVector(-24, 1.1, 28), FVector(-24, 1.15, 22), FVector(-1, 13.5, -60), FVector(1, 13.8, -60), 52.f, false });
 		// C: one dish close, its structure against the sky
-		Shots.Add({ FVector(-21, 1.5, -28), FVector(-20.4, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
+		Shots.Add({ FVector(-24, 1.5, -28), FVector(-23.4, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
 		// D: the old wide view (main.ts titleCam)
-		Shots.Add({ FVector(-22.5, 2.0, 70), FVector(-21.0, 2.1, 67), FVector(0, 9, -60), FVector(3, 9, -60), BaseFov, false });
+		Shots.Add({ FVector(-22.5, 1.5, 70), FVector(-21.5, 1.55, 67), FVector(0, 4, -20), FVector(2, 4, -20), 40.f, false });
 	}
 	const double Hold = 14.0, FadeT = .7;
 	const int32 I = int32(FMath::Fmod(FMath::Max(T, 0.0) / Hold, double(Shots.Num())));
