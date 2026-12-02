@@ -77,6 +77,10 @@ namespace S47HiveMark
  SIGNAL47_API bool Shown(EChannel C, int32 Night);
  SIGNAL47_API void NoteNoticed(EChannel C, int32 Night);
  SIGNAL47_API int32 Noticed(EChannel C);
+ // A new game or a save opened (S47HiveAuthor::Begin): the session's once-a-night notes start again; Session() moves (the waterfall's
+ // burn is dropped with it).
+ SIGNAL47_API void ResetSession();
+ SIGNAL47_API uint32 Session();
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

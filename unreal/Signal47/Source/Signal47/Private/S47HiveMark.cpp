@@ -17,6 +17,7 @@ namespace S47HiveMarkLocal
  // the player noticing, once a channel a night (the session's)
  int32 NoticedNight=0;uint32 NoticedTonight=0;
  int32 SaidNight=0;uint32 SaidTonight=0;
+ uint32 SessionN=1;
 }
 
 bool S47HiveMark::On(){return S47HiveMarkLocal::MkCvOn.GetValueOnAnyThread()!=0;}
@@ -221,6 +222,8 @@ void S47HiveMark::NoteNoticed(EChannel C,int32 Night)
  if(N<250)++N;
  UE_LOG(LogTemp,Display,TEXT("S47: hive mark: night %d the operator looked at it on the %s (%d times)"),Night,ChannelName(C),int32(N));
 }
+void S47HiveMark::ResetSession(){using namespace S47HiveMarkLocal;NoticedNight=SaidNight=0;NoticedTonight=SaidTonight=0;++SessionN;}
+uint32 S47HiveMark::Session(){return S47HiveMarkLocal::SessionN;}
 int32 S47HiveMark::Noticed(EChannel C)
 {
  return int32(C)<S47HiveAuthor::MarkChannels?int32(S47HiveAuthor::Live().MarkNoticed[int32(C)]):0;

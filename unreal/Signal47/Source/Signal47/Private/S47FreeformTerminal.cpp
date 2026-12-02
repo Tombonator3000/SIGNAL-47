@@ -917,7 +917,9 @@ namespace S47FreeformTerminal
     const double Full=(25.+75.*double(Xt.Level))*H/200.;
     const int32 Beat=S47HiveMark::BeatAt(Mk,Xt.KeyT+(bAhead?.6:0.)),Fourth=S47HiveMark::FourthOf(Mk.Stage);
     const double Side=Mk.bMirror?1.:-1.; // the three on the low side; mirrored in week 3
-    const bool bTuneIn=Tune>=X0&&Tune<=X0+W;
+    // (week 4's fourth on the TUNED line only with the dial well off the card's own peak: never a spur on the target)
+    const double PeakWide=double(Sigma)*(!V.bOn?1.:V.Kind==1?.6:V.Kind==2?2.4:.85)*(V.bOn?double(V.Width):1.);
+    const bool bTuneIn=Tune>=X0&&Tune<=X0+W&&FMath::Abs(double(Tune)-double(Peak))>2.*PeakWide;
     double BeatT[4];float Cents[4],Lens[4];int32 N=0;S47HiveMark::Beats(Mk.Stage,1.,BeatT,Cents,Lens,N);
     int32 Nth=0;
     for(int32 I=0;I<N;++I)
@@ -964,8 +966,9 @@ namespace S47FreeformTerminal
    {
     Lines(Out,L+3,G,{{Tune,Y0},{Tune,Y0+H}},Amber,2.5f);
     const float TX=FMath::Clamp(Tune+8,X0,X0+W-140),TY=Y0+H-26;
-    // HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 C): week 3, the dial held on the Hive's carrier: twice a cycle of its mark, for a blink, the
-    // last digit is a shape that is no digit (a, b, c, d lit, no g: a closed hook) and the point stands one place early
+    // HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 C): week 3, the dial held on the Hive's carrier: once a cycle of its mark (7.5 s), for a
+    // blink of a few frames (0.07 s), the last digit is a shape that is no digit (a, b, c, d lit, no g: a closed hook) and the point
+    // stands one place early
     if(bXtLive&&Xt.bFalseDigit&&FMath::Fmod(FMath::Max(0.,Xt.KeyT),S47HiveMark::CycleS)>=S47HiveMark::CycleS-.07)
     {
      FString Fig=S47RxLook::Num(R.Frequency,3);

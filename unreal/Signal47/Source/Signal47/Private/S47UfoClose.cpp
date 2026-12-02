@@ -476,6 +476,7 @@ bool S47UfoClose::PlanCraft(int32 Night, double NightHour)
 	S47UfoCloseLocal::G().Plans.Add(Night, NightHour);
 	return true;
 }
+int32 S47UfoClose::CameThisWeek(const US47Main* M, int32 Night) { return M && M->Freeform ? S47UfoCloseLocal::ShownThisWeek(M, Night) : 0; }
 void S47UfoClose::ClearPlans() { S47UfoCloseLocal::G().Plans.Reset(); }
 
 // ---------------------------------------------------------------- the game

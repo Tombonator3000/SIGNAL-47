@@ -105,7 +105,7 @@ namespace
 	// HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 B): and the Hive's carrier's key in each row (X where it stood, Y how bright),
 	// drawn by its beats themselves: the fourth keyed below the carrier stands early and to the side; the burn is what the phosphor holds
 	// in week 4 after the carrier has gone (BurnAt: when it went)
-	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; FVector2f Xt[S47RxLFallMost]; FVector2f Burn[S47RxLFallMost]; double BurnAt = -1e9; bool bXtWas = false, bBurnWeek = false; };
+	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; FVector2f Xt[S47RxLFallMost]; FVector2f Burn[S47RxLFallMost]; double BurnAt = -1e9; bool bXtWas = false, bBurnWeek = false; uint32 MarkSession = 0; };
 	// What the monitor heard as a row is written: the beats' kick over the row (the line brighter on a beat, fainter between) and the
 	// neighbour's key. Null: the rows as before.
 	struct FS47RxLFallHeard { float Kick = 1.f, KeyAt = -1.f, KeyDown = 0.f, XtAt = -1.f, XtDown = 0.f; };
@@ -346,6 +346,7 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 	// HIVE-MARK-20261203 (s47.hive.Mark): the Hive's carrier keyed into the rows. Its pattern's key at the carrier (week 1 the survey's
 	// three); its mark's beats from week 2, the fourth half a kHz below (drawn at least a dot's width aside, or the hook would not read);
 	// week 3 the mark shows 0.6 s before it is heard (the newest row has the fourth before the beat)
+	if (Fall.MarkSession != S47HiveMark::Session()) { Fall.MarkSession = S47HiveMark::Session(); Fall.BurnAt = -1e9; Fall.bXtWas = Fall.bBurnWeek = false; } // (a new game or a load: no burn carried over)
 	S47Crosstalk::FLive Xt;
 	const bool bXt = !Now.bCalm && S47Crosstalk::LiveNow(Xt) && Xt.bHive && Xt.Mark.bShow;
 	if (bXt)

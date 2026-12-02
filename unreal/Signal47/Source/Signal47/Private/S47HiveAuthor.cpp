@@ -98,6 +98,8 @@ namespace S47HiveAuthorLocal
  TArray<FAuthorDreadWatch> AuthorWatches;
  constexpr double AuthorWatchSeconds=1800.;
  int32 AuCraftSaid=0;
+ int32 AuTropeSaid=0;            // HIVE-MARK-20261203: tonight's trope said again after a Continue (the tropes' book is not saved)
+ int32 AuCameNight=0,AuCame=-1;  // HIVE-MARK-20261203 (W3): crafts that really came this week before tonight (S47UfoClose's findings)
  int32 AuClosedNight=0;uint8 AuClosedSaid=0;
  // the craft over the lure's site
  TUniquePtr<FS47UfoPresentation> AuCraft;TUniquePtr<FS47OrbAscent> AuWhoosh;
@@ -391,7 +393,7 @@ S47HiveAuthor::FBook& S47HiveAuthor::Live(){return AuBook;}
 uint32 S47HiveAuthor::Version(){return AuVer;}
 void S47HiveAuthor::StopGame()
 {
- AuthorWatches.Reset();AuShown.Reset();AuShownNight=0;AuClosedNight=0;AuClosedSaid=0;AubAnswerPending=false;AuHabitNight=0;AubHabit=false;AuCraftSaid=0;
+ AuthorWatches.Reset();AuShown.Reset();AuShownNight=0;AuClosedNight=0;AuClosedSaid=0;AubAnswerPending=false;AuHabitNight=0;AubHabit=false;AuCraftSaid=0;AuTropeSaid=0;AuCameNight=0;AuCame=-1;
  if(AuCraft)AuCraft->Hide();
  AuPassT=-1;
 }
@@ -420,7 +422,9 @@ void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
  Bk.HookAct=int16(AuFind(S47Hive::Catalog(),*S47J::Str(Saved,TEXT("hookAct"))));
  if(Bk.HookAct<0)Bk.HookNight=0;
  // HIVE-MARK-20261203 (optional: an older save starts blank)
- {const TArray<double> V=S47J::Nums(Saved,TEXT("craftDone"));for(int32 I=0;I<5&&I<V.Num();++I)Bk.CraftDone[I]=uint8(FMath::Clamp(int32(V[I]),0,7));}
+ {const TArray<double> V=S47J::Nums(Saved,TEXT("craftDone"));for(int32 I=0;I<5&&I<V.Num();++I)Bk.CraftDone[I]=uint8(FMath::Clamp(int32(V[I]),0,7));
+  if(V.IsEmpty())for(int32 W=1;W<=4;++W)if(Bk.CraftWeeks&(1u<<(W-1)))Bk.CraftDone[W]=1;} // (an older save: its week's one craft already asked)
+ Bk.TropeNight=N(TEXT("tropeNight"));Bk.TropeKind=uint8(FMath::Clamp(N(TEXT("tropeKind")),0,9));if(Bk.TropeKind==0)Bk.TropeNight=0;
  {const TArray<double> V=S47J::Nums(Saved,TEXT("markShown"));for(int32 I=0;I<MarkNights&&I<V.Num();++I)Bk.MarkShown[I]=uint16(FMath::Clamp(int32(V[I]),0,65535));}
  {const TArray<double> V=S47J::Nums(Saved,TEXT("markNoticed"));for(int32 I=0;I<MarkChannels&&I<V.Num();++I)Bk.MarkNoticed[I]=uint8(FMath::Clamp(int32(V[I]),0,250));}
 }
@@ -439,13 +443,14 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  const TArray<FAct>& A=S47Hive::Catalog();
  if(Bk.HookNight>0&&A.IsValidIndex(Bk.HookAct)){S47J::Set(O,TEXT("hookNight"),Bk.HookNight);S47J::Set(O,TEXT("hookAct"),A[Bk.HookAct].Id);if(Bk.bHookForced)S47J::Set(O,TEXT("hookForced"),true);bAny=true;}
  // HIVE-MARK-20261203
+ if(Bk.TropeNight>0&&Bk.TropeKind>0){SetN(TEXT("tropeNight"),Bk.TropeNight);SetN(TEXT("tropeKind"),Bk.TropeKind);}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<5;++I){V.Add(Bk.CraftDone[I]);bSome|=Bk.CraftDone[I]>0;}if(bSome){S47J::Set(O,TEXT("craftDone"),V);bAny=true;}}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkNights;++I){V.Add(Bk.MarkShown[I]);bSome|=Bk.MarkShown[I]>0;}if(bSome){S47J::Set(O,TEXT("markShown"),V);bAny=true;}}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkChannels;++I){V.Add(Bk.MarkNoticed[I]);bSome|=Bk.MarkNoticed[I]>0;}if(bSome){S47J::Set(O,TEXT("markNoticed"),V);bAny=true;}}
  return bAny?O:S47J::FObj();
 }
 
-void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;}
+void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();}
 S47J::FObj S47HiveAuthor::Save(){return SaveBook(AuBook);}
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
 {
@@ -478,22 +483,23 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
    Best=I;AuHabit=FVector2D(Rx,Rz);AubHabit=true;
   }
  }
+ // HIVE-MARK-20261203 (W3): the quota counts the crafts that came, not those asked for: a planned craft that never came is owed still
+ AuCameNight=Night;AuCame=-1;
+#if S47_HAS_UFOCLOSE
+ AuCame=S47UfoClose::CameThisWeek(M,Night);
+#endif
  (void)M;
 }
 
 namespace S47HiveAuthorLocal
 {
- // the five pointers: one a night when the Hive names one of them (the followers keep their own gates)
- bool AuPointer(S47HiveAuthor::ETrope T)
- {
-  using S47HiveAuthor::ETrope;
-  return T==ETrope::PacerLights||T==ETrope::RadioSweep||T==ETrope::DevicesPoint||T==ETrope::CompassChannel||T==ETrope::DogWave;
- }
+ // the five pointers: at most one a night (the followers keep their own gates)
  void AuHoldPointers(S47HiveAuthor::ETrope Chosen,int32 Night)
  {
 #if S47_HAS_UFOTROPES
   using S47HiveAuthor::ETrope;
-  if(!AuPointer(Chosen))return;
+  if(Chosen==ETrope::None)return; // (week 1: the Hive says nothing, the tropes their own)
+  // one pointer a night at most: the one chosen, or none when tonight's trope is not a pointer
   for(const ETrope T:{ETrope::PacerLights,ETrope::RadioSweep,ETrope::DevicesPoint,ETrope::CompassChannel,ETrope::DogWave})
   {
    S47UfoTropes::EKind K;
@@ -523,7 +529,7 @@ bool S47HiveAuthor::CraftQuotaNight(const FPlan& P,bool bLure,int32 Done,int32 Q
  const int32 WeekEnd=Week>=4?24:Week*7; // week 4: nights 22-24 (25 the big night, 26 the case, 27 authored, 28-30 the end)
  if(Night>WeekEnd)return false;
  if(bLure||P.Tactic==TDrawOut||P.Tactic==TWorkLand||P.Tactic==TTestOperator)return true;
- return WeekEnd-Night+1<=Quota-Done; // the week's last nights make up what it still owes
+ return WeekEnd-Night<=Quota-Done; // the week's last nights make up what it still owes, a night early (the last may be slept through)
 }
 bool S47HiveAuthor::ListsOther(FName Beat,int32 Night)
 {
@@ -566,11 +572,12 @@ void S47HiveAuthor::OnPlan(int32 Night)
  // 2, 3, 4; week 4 only nights 22-24): the Hive chooses which nights, never fewer. Asked once a night (a Continue does not ask again).
  const bool bWiredCraft=AuCraftWired();
  const bool bLureTonight=Mind->Plan.bLure||AuBook.bHookForced;
- if(LureHookOn()&&Week>=2&&Week<=4&&AuBook.CraftPlanNight!=Night&&(bWiredCraft?CraftQuotaNight(Mind->Plan,bLureTonight,AuBook.CraftDone[Week],AuCraftQuota(Night),Night):CraftNight(Mind->Plan,bLureTonight,AuBook.CraftWeeks,Night)))
+ const int32 Came=AuCameNight==Night&&AuCame>=0?AuCame:int32(AuBook.CraftDone[Week]);
+ if(LureHookOn()&&Week>=2&&Week<=4&&AuBook.CraftPlanNight!=Night&&(bWiredCraft?CraftQuotaNight(Mind->Plan,bLureTonight,Came,AuCraftQuota(Night),Night):CraftNight(Mind->Plan,bLureTonight,AuBook.CraftWeeks,Night)))
  {
   double Hour=CraftHour(Mind->Seed,Night);
   if(A.IsValidIndex(AuBook.HookAct))Hour=FMath::Max(Hour,22.25); // (never before 22:00)
-  if(AuCallCraft(Night,Hour)){AuBook.CraftWeeks|=uint8(1u<<(Week-1));if(AuBook.CraftDone[Week]<7)++AuBook.CraftDone[Week];AuBook.CraftPlanNight=Night;AuBook.CraftPlanHour=Hour;AuCraftSaid=Night;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the week's close craft planned at %.2f h (%d of %d this week)"),Night,Hour,int32(AuBook.CraftDone[Week]),AuCraftQuota(Night));}
+  if(AuCallCraft(Night,Hour)){AuBook.CraftWeeks|=uint8(1u<<(Week-1));if(AuBook.CraftDone[Week]<7)++AuBook.CraftDone[Week];AuBook.CraftPlanNight=Night;AuBook.CraftPlanHour=Hour;AuCraftSaid=Night;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the week's close craft planned at %.2f h (%d came before it this week, %d owed)"),Night,Hour,Came,AuCraftQuota(Night));}
  }
  // MERGE POINT (claude/ufo-tropes-20261203): tonight's trope as bait or hook. HIVE-MARK-20261203 (W1, W2; s47.hive.Wired): only wanted
  // now (HiveSays 1: the trope times itself, its own start hour and Tom's gates); one pointer a night (the others held back tonight); an
@@ -581,6 +588,7 @@ void S47HiveAuthor::OnPlan(int32 Night)
   if(WiredOn())
   {
    AuPinAnswer(Night,bAnswer,Week);
+   AuBook.TropeNight=Night;AuBook.TropeKind=uint8(Tr);AuTropeSaid=Night;
    if(Tr!=ETrope::None&&AuTropeWant&&AuTropeWant(TropeName(Tr),Night))
     UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the trope %s is tonight's bait (wanted; it times itself)"),Night,TropeName(Tr));
    AuHoldPointers(Tr,Night);
@@ -844,6 +852,15 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
  // the close craft planned for tonight is said again after a Continue (S47UfoClose keeps its plans for the night only, unsaved)
  // (HIVE-MARK-20261203: said every step while it is tonight's: S47UfoClose clears its plans when a save is opened, perhaps after this step)
  if(AuBook.CraftPlanNight==Night&&(AuCraftSaid!=Night||AuCraftWired())){AuCraftSaid=Night;AuCallCraft(Night,AuBook.CraftPlanHour);}
+ // HIVE-MARK-20261203 (W1): tonight's trope, the held pointers and the answer's pin said again after a Continue (the tropes keep no save)
+ if(AuBook.TropeNight==Night&&AuTropeSaid!=Night&&WiredOn()&&AuthorOn())
+ {
+  AuTropeSaid=Night;
+  const ETrope Tr=ETrope(FMath::Clamp(int32(AuBook.TropeKind),0,9));
+  AuPinAnswer(Night,AuBook.AnswerTonight==Night,AuWeekOf(Night));
+  if(Tr!=ETrope::None&&AuTropeWant)AuTropeWant(TropeName(Tr),Night);
+  AuHoldPointers(Tr,Night);
+ }
  if(!AuthorOn()){AuthorWatches.Reset();return;}
  // the dread beats: what the player did after each
  const bool bInside=S47SaroSave::InStation(M),bDriving=M->World&&M->World->bDriving,bLit=bInside&&S.HasPowerForReactiveLight();

@@ -66,6 +66,7 @@ namespace S47HiveAuthor
   uint8 CraftDone[5]={};                 // HIVE-MARK-20261203 (W3): close craft nights asked for, by week (one quota with S47UfoClose)
   uint16 MarkShown[MarkNights]={};       // HIVE-MARK-20261203: bits of S47HiveMark::EChannel shown each night (the printer's margin reads it)
   uint8 MarkNoticed[MarkChannels]={};    // ... and how often the player looked at it there (the Hive leans on that channel)
+  int32 TropeNight=0;uint8 TropeKind=0;  // HIVE-MARK-20261203 (W1): tonight's wanted trope (ETrope), said again after a Continue
  };
  SIGNAL47_API void Reset(FBook& B);
 
