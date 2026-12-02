@@ -282,7 +282,7 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 			Play(*C, Dest, Nz, Kind, 0.8, C->CurrentTime() + 0.05);
 			TArray<float> Pcm; Pcm.SetNumZeroed(48000 * 3 * 2);
 			C->Render(Pcm.GetData(), 48000 * 3, 2); C->Tick(3.0);
-			double E = 0, Peak = 0; int32 Loud = 0;
+			double E = 0, Peak = 0; int32 Loud = -200; // (the loudest window's level; it starts below anything, not at 0 dB)
 			for (int32 J = 0; J < 48000 * 3; ++J) { const double V = Pcm[J * 2]; E += V * V; Peak = FMath::Max(Peak, FMath::Abs(V)); }
 			// the loudest 100 ms window
 			for (int32 W = 0; W + 4800 <= 48000 * 3; W += 2400)
@@ -293,7 +293,7 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 			TArray<float> Tail; Tail.SetNumZeroed(4800 * 2); C->Render(Tail.GetData(), 4800, 2); C->Tick(0.1);
 			double TailE = 0; for (float V : Tail) TailE += double(V) * V;
 			bOk &= FMath::IsFinite(E) && Peak < 0.5 && Loud >= (Kind == EKind::Tremble ? -55 : -40) && Loud <= (Kind == EKind::Tremble ? -28 : -16) && TailE == 0;
-			Says += FString::Printf(TEXT(" %d dB"), Loud);
+			Says += FString::Printf(TEXT(" %d dB (peak %.2f%s)"), Loud, Peak, TailE == 0 ? TEXT("") : TEXT(", tail not silent"));
 			Dest->Disconnect();
 		}
 		Check(bOk, FString::Printf(TEXT("the made breath, exhale and gasp peak between -40 and -16 dBFS, the warning's tremble far under them (loudest 100 ms:%s), then silence"), *Says));
