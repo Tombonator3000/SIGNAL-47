@@ -37,9 +37,12 @@ namespace S47FarmHides
 	struct FHide { const TCHAR* Id; const TCHAR* Label; double PropX, PropZ, PropHalf; int32 Which; };
 	SIGNAL47_API TConstArrayView<FHide> Hides(const FString& Place);
 
-	constexpr double InReach = 1.7;    // within this of the place's point (the far side of its prop) the player is in it
+	constexpr double InReach = 1.4;    // within this of the place's point (the far side of its prop) the player is in it
 	constexpr double Behind = 0.9;     // the point stands this far past the prop's edge, away from the shed
-	constexpr double LookSide = 3.6;   // the searcher looks from this far to one side of the point: past HiddenSight, in a standing player's sight
+	// The searcher looks from this far to one side of the point. Review (2 Dec): the near edge of a place (LookSide - InReach, 4.2 m) is
+	// past the most a hidden player can be seen from (S47Sneak::HiddenSight 3 m, times FS47FieldChase::SightReach's brightest night
+	// 1.35: 4.05 m), and its far edge (7 m) well inside a standing player's reach on the darkest night (16 m).
+	constexpr double LookSide = 5.6;
 	// The hiding place's point (behind the prop, seen from From, the shed) and where a searcher stands to look at it (Side +1 or -1).
 	// 2D in x, z; Y is the caller's.
 	SIGNAL47_API FVector2D PointOf(const FHide& H, const FVector2D& From);
@@ -56,7 +59,8 @@ namespace S47FarmHides
 	SIGNAL47_API const TCHAR* ThoughtPassed();  // it looked at the place the player is in, and went on
 	SIGNAL47_API const TCHAR* ThoughtSeen();    // it has the player in sight
 	SIGNAL47_API const TCHAR* ThoughtGaveUp();  // it goes back
-	SIGNAL47_API const TCHAR* ThoughtLetGo();   // it had the player, and the taking was refused (the night's gates)
+	SIGNAL47_API const TCHAR* ThoughtLetGo();
+	SIGNAL47_API const TCHAR* ThoughtGetDown(); // in a place, but standing or lit   // it had the player, and the taking was refused (the night's gates)
 	// Its words for the record a flash gives (the better find), at the clock's words.
 	SIGNAL47_API FString FlashRecord(const FString& ClockWords);
 }

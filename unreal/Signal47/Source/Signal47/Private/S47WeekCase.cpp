@@ -1171,7 +1171,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
   // its words pass the happenings' list and the lint
   {
    FString BadS;
-   for(const FString& T:{FString(S47FarmHides::ThoughtIn()),FString(S47FarmHides::ThoughtPassed()),FString(S47FarmHides::ThoughtSeen()),FString(S47FarmHides::ThoughtGaveUp()),FString(S47FarmHides::ThoughtLetGo()),S47FarmHides::FlashRecord(TEXT("Twenty past two")),S47FarmHides::BreachThought(TEXT("behind the tractor"))})
+   for(const FString& T:{FString(S47FarmHides::ThoughtIn()),FString(S47FarmHides::ThoughtPassed()),FString(S47FarmHides::ThoughtSeen()),FString(S47FarmHides::ThoughtGaveUp()),FString(S47FarmHides::ThoughtLetGo()),FString(S47FarmHides::ThoughtGetDown()),S47FarmHides::FlashRecord(TEXT("Twenty past two")),S47FarmHides::BreachThought(TEXT("behind the tractor"))})
     if(!S47Hap::Clean(T)||!S47Script::LintText(T).IsEmpty())BadS+=T.Left(40)+TEXT(" ");
    Check(BadS.IsEmpty(),TEXT("the searcher's words pass the happenings' list and the lint ")+BadS);
   }

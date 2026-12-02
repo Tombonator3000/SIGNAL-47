@@ -68,13 +68,14 @@ struct FS47WeekCase::FSearchRun
  FVector At=FVector::ZeroVector,Goal=FVector::ZeroVector,Look=FVector::ZeroVector;
  double Yaw=0,Clock=0,Pace=0,SweepT=0;
  bool bGone=false,bGaveUp=false,bTaken=false,bSaidIn=false,bDrawn=false,bStuckNow=false,bFlashRecorded=false;
+ bool bNoHides=false;      // no hiding place drawn: the old reserve stands (no feed, no giving up of its own)
+ bool bBreachDue=false,bWasDriving=false,bSaidDown=false;int32 BreachSaid=0;double UpInHide=0;
  int32 PassedSaid=0,InHide=-1;
  FVector PlayerWas=FVector::ZeroVector;bool bPlayerWas=false,bLampWas=false;
  FVector StuckFrom=FVector::ZeroVector;double StuckFor=0;
- TOptional<FVector> Flash; // the flash, heard next step as the player's own loud sound
  FString LastWhy;
  void Reset(){Brain=FS47FarmSearcher();Attn.Reset();Points.Reset();Looks.Reset();Labels.Reset();At=Goal=Look=FVector::ZeroVector;Yaw=Clock=Pace=SweepT=0;
-  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=false;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;Flash.Reset();LastWhy.Reset();}
+  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
 };
 
 bool FS47WeekCase::SearchGaveUp() const{return Search.IsValid()&&Search->bGaveUp;}
@@ -148,11 +149,21 @@ void FS47WeekCase::StartSearch()
  FSearchRun& R=*Search;
  R.Reset();
  FString Left;
- BuildHides(R.Points,R.Looks,R.Labels,&Left);
+ if(!BuildHides(R.Points,R.Looks,R.Labels,&Left))
+ {
+  // Review: no hiding place drawn (the farm's props not imported): no searcher of its own; the plain reserve and the search's cap stand.
+  R.bNoHides=true;SearcherFeed=nullptr;
+  UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: no hiding places drawn at the farm (%s): no searcher, the reserve stands"),*Left);
+  return;
+ }
  const FVector Home=ShedDoor();
  const bool bSound=SoundTime>0&&FPlatformTime::Seconds()-SoundTime<SoundFresh;
  R.Brain.Begin(R.Points,R.Looks,Home,bSound?TOptional<FVector>(SoundAt):TOptional<FVector>(),M->Freeform->Seed()^(S.CaseNight*7919));
- R.At=Home;R.Yaw=FMath::Atan2(M->Player->Pos.Z-Home.Z,M->Player->Pos.X-Home.X);R.Clock=0;
+ // Review: it comes out facing where it goes first (the sound, else its first place), never the player.
+ {
+  const FVector First=bSound?SoundAt:R.Brain.OrderNow().Num()>0?R.Points[R.Brain.OrderNow()[0]]:Home+FVector(0,0,-1);
+  R.At=Home;R.Yaw=FMath::Atan2(First.Z-Home.Z,First.X-Home.X);R.Clock=0;
+ }
  // The body: the Tall One's, as a site visit has it (FS47FarmSite::PutBody); without it the search still runs (and the cab still reads it).
  if(!R.Body){R.Body=MakeShared<FS47PaleBody>();R.Body->CreatureAsset=S47KindBody::Tall;R.Body->Style=ES47PaleStyle::Tall;}
  R.bDrawn=(R.Body->bBuilt||R.Body->Build(M->Web.Get(),TEXT("#root"),TEXT("WeekSearcher")))&&R.Body->Creature.Ready();
@@ -169,12 +180,8 @@ void FS47WeekCase::StartSearch()
   OutDist=S47WeekSearchLocal::Flat(From,Run->At);bOutNear=OutDist<NearCab;
   return true;
  };
- // Where to go: the nearest place to the player, in a thought (never in the truck: the cab is its own).
- if(!(M->World&&M->World->bDriving)&&R.Points.Num()>0)
- {
-  int32 Near=0;for(int32 I=1;I<R.Points.Num();++I)if(Flat(M->Player->Pos,R.Points[I])<Flat(M->Player->Pos,R.Points[Near]))Near=I;
-  Think(*S47FarmHides::BreachThought(R.Labels[Near]),5.f,1.2);
- }
+ // Where to go: said by StepSearch once the player can take it in (on foot, nothing open), and again on getting out of the truck.
+ R.bBreachDue=true;
  UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher is out, %d hiding places%s, first to %s%s"),R.Points.Num(),Left.IsEmpty()?TEXT(""):*(TEXT(" (")+Left+TEXT(")")),
   bSound?TEXT("the last sound"):TEXT("the hiding places"),R.bDrawn?TEXT(""):TEXT(" (no body drawn)"));
 }
@@ -199,9 +206,8 @@ bool FS47WeekCase::FlashSeen(const FVector& Eye,double Yaw)
  using namespace S47WeekSearchLocal;
  if(!Search||!Search->Brain.Began()||Search->bGone||Search->bTaken||!M||!M->Web)return false;
  FSearchRun& R=*Search;
- // Loud where the player is: it hears that as it hears anything (its own ears' rules, next step).
+ // Loud where the player is: it hears that only as it hears anything (its own ears' rules: S47Noise, Hears, next step).
  S47Noise::Make(Eye,2.,TEXT("flash"),true);
- R.Flash=Eye;
  const FVector BodyEye=R.At+FVector(0,EyeUp,0);
  UWorld* W=M->Web->GetWorld();
  FCollisionQueryParams Q(SCENE_QUERY_STAT(S47WeekSearchFlash),true);
@@ -229,12 +235,12 @@ void FS47WeekCase::StepSearch(double Dt)
  using namespace S47WeekSearchLocal;
  if(!S47FarmHides::On()||S.Phase!=EPhase::Phase3)
  {
-  if(Search&&Search->Brain.Began())StopSearch();
+  if(Search&&(Search->Brain.Began()||Search->bNoHides))StopSearch();
   return;
  }
  if(!M||!M->Player||!M->Web||M->Web->Area()!=TEXT("saro")||!M->Freeform||!M->Night)return;
- if(!Search||!Search->Brain.Began())StartSearch();
- if(!Search||!Search->Brain.Began())return;
+ if(!Search||(!Search->Brain.Began()&&!Search->bNoHides))StartSearch();
+ if(!Search||Search->bNoHides||!Search->Brain.Began())return;
  FSearchRun& R=*Search;
  if(R.bGone||R.bTaken)return;
  auto* F=M->Freeform.Get();
@@ -256,7 +262,21 @@ void FS47WeekCase::StepSearch(double Dt)
   R.InHide=bDriving?-1:S47FarmHides::In(Pts,Feet.X,Feet.Z);
  }
  const double Lowness=M->Player->Sneak();
- if(R.InHide>=0&&!R.bSaidIn&&S47Sneak::LowAndDark(Lowness,bLampOn)){R.bSaidIn=true;Think(S47FarmHides::ThoughtIn(),4.f);}
+ const bool bLowDark=S47Sneak::LowAndDark(Lowness,bLampOn);
+ if(R.InHide>=0&&!R.bSaidIn&&bLowDark){R.bSaidIn=true;Think(S47FarmHides::ThoughtIn(),4.f);}
+ // Review: in a place but standing or lit, a while: one short word how (once a search)
+ R.UpInHide=R.InHide>=0&&!bLowDark?R.UpInHide+D:0.;
+ if(!R.bSaidDown&&R.UpInHide>=1.){R.bSaidDown=true;Think(S47FarmHides::ThoughtGetDown(),3.f);}
+ // Review: the breach's word where to go, once the player can take it in: on foot, nothing open, a moment after the breach; and again
+ // on getting out of the truck (at most twice a search)
+ if(R.bWasDriving&&!bDriving&&R.BreachSaid<2)R.bBreachDue=true;
+ R.bWasDriving=bDriving;
+ if(R.bBreachDue&&!bDriving&&!bHeldGame&&M->UI&&R.Clock>=1.&&R.Points.Num()>0)
+ {
+  int32 Near=0;for(int32 I=1;I<R.Points.Num();++I)if(Flat(Feet,R.Points[I])<Flat(Feet,R.Points[Near]))Near=I;
+  R.bBreachDue=false;++R.BreachSaid;
+  Think(*S47FarmHides::BreachThought(R.Labels[Near]),5.f);
+ }
 
  // ---- its senses (as FS47FarmSite::ChaseSees): real lines of sight, its ears, the night ----
  const FVector BodyEye=R.At+FVector(0,EyeUp,0);
@@ -283,8 +303,6 @@ void FS47WeekCase::StepSearch(double Dt)
  FS47FieldChase::EBy By=FS47FieldChase::EBy::Sound;
  const TOptional<FVector> Heard=D>0?FS47FieldChase::Hears(2,Sense,Clear,By):TOptional<FVector>();
  FS47Observed Obs=FS47FieldChase::Observe(bSeen,Feet,Heard,By); // the player's feet go in only where it sees them
- if(R.Flash&&!Obs.Heard)Obs.Heard=S47Observe::Clue(ES47From::Own,*R.Flash);
- R.Flash.Reset();
  // A lamp on it holds it as at any visit, and shows it where the lamp shines from.
  {
   FS47VisitAttention::FIn A;
@@ -301,7 +319,8 @@ void FS47WeekCase::StepSearch(double Dt)
 
  // ---- its brain, on the clues ----
  FS47FarmSearcher::FIn In;
- In.Dt=D;In.Body=R.At;In.Obs=Obs;In.bHeld=R.Attn.Holding();In.HeldLook=R.Attn.LookAt();In.bMayTake=!bDriving&&R.bDrawn; // (never a body the player could not see: without its model it only searches)In.bStuck=R.bStuckNow;
+ In.Dt=D;In.Body=R.At;In.Obs=Obs;In.bHeld=R.Attn.Holding();In.HeldLook=R.Attn.LookAt();In.bMayTake=!bDriving&&R.bDrawn; // (never a body the player could not see: without its model it only searches)
+ In.bStuck=R.bStuckNow;
  const FS47FarmSearcher::FOut O=R.Brain.Step(In);
  R.bStuckNow=false;
  if(*O.Why){R.LastWhy=O.Why;UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: searcher: %s (%s)"),O.Why,*SearchText());}

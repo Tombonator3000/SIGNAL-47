@@ -2,6 +2,7 @@
 #include "S47FieldChase.h"
 #include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
+#include <type_traits>
 
 // PLAN-CHECK-1 (UKESAKER patch 4): see the header. The pure part: the farm's hiding places as data, the order they are looked at, and
 // the searcher's brain on its clues. The world's part is the week case's (S47WeekCaseSearch.cpp).
@@ -97,6 +98,7 @@ const TCHAR* S47FarmHides::ThoughtIn() { return TEXT("Stay down. Lamp off. Don't
 const TCHAR* S47FarmHides::ThoughtPassed() { return TEXT("It looked right at me. It went on."); }
 const TCHAR* S47FarmHides::ThoughtSeen() { return TEXT("It's seen me. Get out of its light."); }
 const TCHAR* S47FarmHides::ThoughtGaveUp() { return TEXT("It's going back in."); }
+const TCHAR* S47FarmHides::ThoughtGetDown() { return TEXT("Get down. Lamp off."); }
 const TCHAR* S47FarmHides::ThoughtLetGo() { return TEXT("It had me. Then it just stood there, and turned away."); }
 FString S47FarmHides::FlashRecord(const FString& ClockWords)
 {
@@ -218,6 +220,29 @@ FS47FarmSearcher::FOut FS47FarmSearcher::Step(const FIn& In)
 	return O;
 }
 
+// ---------------------------------------------------------------- the contract, held when built
+// Review (2 Dec): FS47FarmSearcher::FIn may carry no place of the player's. The names a place would come in by are refused outright, and
+// the input's shape is pinned to the fields below (its clues, its own body, the scene's rules): a new field fails the build here and must
+// be looked at against the observation contract (S47Observe.h) first.
+namespace S47FarmHidesLocal
+{
+	template<class T, class = void> struct THasPlayerFeet : std::false_type {};
+	template<class T> struct THasPlayerFeet<T, std::void_t<decltype(&T::PlayerFeet)>> : std::true_type {};
+	template<class T, class = void> struct THasPlayer : std::false_type {};
+	template<class T> struct THasPlayer<T, std::void_t<decltype(&T::Player)>> : std::true_type {};
+	template<class T, class = void> struct THasPlayerAt : std::false_type {};
+	template<class T> struct THasPlayerAt<T, std::void_t<decltype(&T::PlayerAt)>> : std::true_type {};
+	template<class T, class = void> struct THasPlayerEye : std::false_type {};
+	template<class T> struct THasPlayerEye<T, std::void_t<decltype(&T::PlayerEye)>> : std::true_type {};
+	template<class T, class = void> struct THasFeet : std::false_type {};
+	template<class T> struct THasFeet<T, std::void_t<decltype(&T::Feet)>> : std::true_type {};
+	using FSIn = FS47FarmSearcher::FIn;
+	static_assert(!THasPlayerFeet<FSIn>::value && !THasPlayer<FSIn>::value && !THasPlayerAt<FSIn>::value && !THasPlayerEye<FSIn>::value && !THasFeet<FSIn>::value,
+		"FS47FarmSearcher::FIn must not carry the player's place (S47Observe.h)");
+	struct FInShape { double Dt; FVector Body; FS47Observed Obs; bool bHeld; FVector HeldLook; bool bMayTake; bool bStuck; };
+	static_assert(sizeof(FSIn) == sizeof(FInShape), "FS47FarmSearcher::FIn changed: check the new field against the observation contract, then FInShape");
+}
+
 // ---------------------------------------------------------------- the self-test (pure)
 bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 {
@@ -230,7 +255,7 @@ bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 		bool bOnce = true, bClean = true;
 		static const TCHAR* const Whole[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour") };
 		static const TCHAR* const Part[] = { TEXT("47"), TEXT("alien"), TEXT("ufo"), TEXT("saucer"), TEXT("abduct"), TEXT("silhouette"), TEXT("cable"), TEXT("thermos"), TEXT("the event") };
-		TArray<FString> Texts = { ThoughtIn(), ThoughtPassed(), ThoughtSeen(), ThoughtGaveUp(), ThoughtLetGo(), FlashRecord(TEXT("Twenty past two")) };
+		TArray<FString> Texts = { ThoughtIn(), ThoughtPassed(), ThoughtSeen(), ThoughtGaveUp(), ThoughtLetGo(), ThoughtGetDown(), FlashRecord(TEXT("Twenty past two")) };
 		for (int32 I = 0; I < H.Num(); ++I)
 		{
 			for (int32 J = I + 1; J < H.Num(); ++J) bOnce &= FCString::Strcmp(H[I].Id, H[J].Id) != 0;
@@ -261,11 +286,23 @@ bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 	{
 		const bool bHidden = SenseLowness(1., false, true) == 2. && SenseLowness(.9, false, true) == 2.;
 		const bool bNot = SenseLowness(1., true, true) == 1. && SenseLowness(0., false, true) == 0. && SenseLowness(.4, false, true) == .4 && SenseLowness(1., false, false) == 1.;
-		// what that does to the Tall One's sight from where it looks (LookSide): a hidden player is not seen, a standing one is
-		FS47FieldChase::FSense S; S.PlayerSpeed = 0; S.SightScale = 1;
-		S.Lowness = SenseLowness(1., false, true); const double Hid = FS47FieldChase::SightReach(2, S);
-		S.Lowness = 0; const double Up = FS47FieldChase::SightReach(2, S);
-		Check(bHidden && bNot && Hid < LookSide && Up > LookSide * 2, FString::Printf(TEXT("low and dark in a place counts as hidden (seen from %.1f m, standing from %.0f m; it looks from %.1f m)"), Hid, Up, LookSide));
+		// Review (2 Dec): the Tall One's own eye (FS47FieldChase::Sees, nothing in between) from where it looks: a hidden player at the
+		// near edge of the place (LookSide - InReach), crouch-walking on the brightest night and looked at straight on, is not seen;
+		// one standing still at its far edge on the darkest night is.
+		const auto SeesAt = [](double Dist, double Lowness, double Speed, double Scale)
+		{
+			FS47FieldChase::FSense S; S.BodyEye = FVector(0, 1.2, 0); S.BodyForward = FVector(1, 0, 0);
+			S.PlayerEye = FVector(Dist, 1.2, 0); S.PlayerFeet = FVector(Dist, 0, 0); S.Lowness = Lowness; S.PlayerSpeed = Speed; S.SightScale = Scale;
+			return FS47FieldChase::Sees(2, S, [](const FVector&, const FVector&) { return true; }, true);
+		};
+		const double Near = LookSide - InReach, Far = LookSide + InReach;
+		const bool bNearHid = !SeesAt(Near, SenseLowness(1., false, true), 1.0, 1.35) && !SeesAt(Near, SenseLowness(1., false, true), 0., 1.35);
+		const bool bNearUp = SeesAt(Near, SenseLowness(0., false, true), 0., .5) && SeesAt(Near, SenseLowness(1., true, true), 0., .5);
+		const bool bFarUp = SeesAt(Far, 0., 0., .5);
+		FS47FieldChase::FSense W; W.Lowness = 2; W.PlayerSpeed = 1; W.SightScale = 1.35;
+		const double Worst = FS47FieldChase::SightReach(2, W);
+		Check(bHidden && bNot && bNearHid && bNearUp && bFarUp && Worst < Near,
+			FString::Printf(TEXT("low and dark in a place is hidden even at its near edge (%.1f m from where it looks; seen from %.2f m at most), standing or lit there it is seen, standing at its far edge (%.1f m) too"), Near, Worst, Far));
 	}
 	// The order: every place once, the first one of the two nearest the sound, drawn by the seed (both happen), the same seed the same.
 	{
@@ -280,9 +317,17 @@ bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 			bSame &= A == B;
 			FirstA += A.Num() > 0 && A[0] == 0; FirstB += A.Num() > 0 && A[0] == 1;
 		}
-		// after the first, always the nearest not yet looked at: from 0 the next is 1 (12+ m) before 2 (30 m)
-		const TArray<int32> One = S47FarmHides::Order(Pts, FVector::ZeroVector, 0);
-		const bool bNearest = One.Num() == 4 && (One[0] != 0 || One[1] == 1);
+		// after the first, always the nearest not yet looked at (each step of every seed's order)
+		bool bNearest = true;
+		for (int32 Sd = 1; Sd <= 400; ++Sd)
+		{
+			const TArray<int32> A = S47FarmHides::Order(Pts, FVector::ZeroVector, Sd);
+			for (int32 K = 1; K < A.Num(); ++K)
+			{
+				const FVector& From = Pts[A[K - 1]];
+				for (int32 J = K + 1; J < A.Num(); ++J) bNearest &= FVector::DistSquared(From, Pts[A[K]]) <= FVector::DistSquared(From, Pts[A[J]]);
+			}
+		}
 		Check(bPerm && bFirst && bSame && FirstA > 50 && FirstB > 50 && bNearest && S47FarmHides::Order(TArray<FVector>(), FVector::ZeroVector, 1).Num() == 0,
 			FString::Printf(TEXT("the places in order from the last sound: each once, the first drawn by the seed between the two nearest (%d and %d of 400), then the nearest"), FirstA, FirstB));
 	}
@@ -361,14 +406,15 @@ bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 		Check(bGave && Cb.Age() <= GiveUpSeconds + 1, TEXT("watching a player in the cab, it still gives up after ninety seconds"));
 	}
 	{
-		// The contract: it is never told where the player is. Two runs given the same clues do the same, whatever the player did out of its
-		// knowing (its FIn has no field for the player's place: a structural part of the contract, held here by running it twice).
+		// The same seed and the same clues give the same search (a Continue redoes the night alike). That it is never told where the player
+		// is, is held by the static checks on FIn above SelfTest, not by this run.
 		FS47FarmSearcher A, B; FVector BodyA = Home, BodyB = Home; TArray<FOut> OA, OB;
 		A.Begin(Pts, Lks, Home, TOptional<FVector>(FVector(2, 0, 2)), 11); B.Begin(Pts, Lks, Home, TOptional<FVector>(FVector(2, 0, 2)), 11);
 		Walk(A, BodyA, .5, 200, FS47Observed(), true, &OA); Walk(B, BodyB, .5, 200, FS47Observed(), false, &OB);
 		bool bSame = OA.Num() == OB.Num();
 		for (int32 I = 0; bSame && I < OA.Num(); ++I) bSame &= OA[I].Do == OB[I].Do && OA[I].Goal.Equals(OB[I].Goal) && OA[I].Hide == OB[I].Hide;
 		Check(bSame && A.OrderNow() == B.OrderNow(), TEXT("without a clue it searches the same, the same seed the same way (a Continue redoes the same search)"));
+		Check(sizeof(FIn) == sizeof(S47FarmHidesLocal::FInShape), TEXT("its input is its clues, its own body and the scene's rules only: no field for where the player is (checked when built)"));
 	}
 	{
 		// sent back (the taking refused), it walks back and is gone
