@@ -3,6 +3,7 @@
 #include "S47FieldRadio.h"
 #include "S47TextCritic.h"
 #include "S47Crosstalk.h"
+#include "S47Rumble.h"
 #include "S47EventPlaces.h"
 #include "S47GearEdge.h"
 #include "S47FieldQuestions.h"
@@ -1018,6 +1019,7 @@ void FS47Places::StepSlips(double Dt)
   {
    B.bVisited=true;
    if(B.VisitAt<0)B.VisitAt=Now; // PHOTO-LOOP-20261122: the trip into it starts; judged when it is over (below)
+   S47Felt::CircleEntry(M); // FELT-0212 (s47.signal.CircleFelt): the map's paper, the pencil, a tick on the pad, a small start of the view
    // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): what to look for, and Dale's one line on the walkie when he can be heard
    if(S47CircleFeedback::On())
    {

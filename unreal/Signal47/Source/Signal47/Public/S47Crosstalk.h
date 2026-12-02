@@ -40,6 +40,21 @@ namespace S47Crosstalk
 	inline constexpr double ListenS = 2.;            // tuned onto it this long: the hive hears the player listen (week 3 reacts)
 	inline constexpr double ShyKHz = 5.;             // a cautious mind's slide in week three
 
+	// FELT-0212 (s47.signal.ArrivalFelt; audit 6: «CROSSTALK-ankomst kan gi ingenting»). Reaching the circle a caught carrier pointed at
+	// is always an arrival: the carrier keyed in the player's ears a moment, a low roll on the pad, and «This is where the carrier
+	// pointed.» (said once; the act's own coming no longer says it again). If its act has not come TraceAfterS of the game's clock after
+	// the arrival (refused by the night's rules, or never), the trip still finds something: the place's marks (FS47FarmSite::Arm, the
+	// lights' trace: pressed ground, haze, a sound, a record to look closer at) where it pointed, once; marks standing elsewhere already,
+	// or the player gone off, a field record of the wait instead. 0: as before (the toast only when the act came; a refusal only logged).
+	inline constexpr double TraceAfterS = 20. * 60.;
+	enum class EArrival : uint8 { None, Arrive, Trace };
+	SIGNAL47_API bool ArrivalFeltOn();
+	// bIn: in the circle now; bWas: arrived before this frame; bCame: its act came; bPlayed: its promise was started; SinceArrive: game
+	// seconds since the arrival; bTraced: its trace left already. Pure.
+	SIGNAL47_API EArrival ArrivalDo(bool bOn, bool bIn, bool bWas, bool bCame, bool bPlayed, double SinceArrive, bool bTraced);
+	SIGNAL47_API FString ArrivalToast();
+	SIGNAL47_API FString TraceToast();
+
 	// The week, 1 to 4, as the hive's phase has it (S47AlienAgenda::Phase); 0 once the crew is gone.
 	SIGNAL47_API int32 WeekOf(int32 Night);
 

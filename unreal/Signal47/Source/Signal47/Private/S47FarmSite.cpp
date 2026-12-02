@@ -1,4 +1,8 @@
 #include "S47FarmSite.h"
+#include "HAL/IConsoleManager.h"
+#include "S47Omen.h"
+#include "S47Rumble.h"
+#include "S47Stress.h"
 #include "S47AlienAgenda.h"
 #include "S47WeekCurve.h"
 #include "S47EconFollow.h"
@@ -796,6 +800,8 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
  if(Visit<1||Visit>3)return;
  if(M->ModalOpen())return;
  const ES47Taker Who=VisitWho==1?ES47Taker::Crab:VisitWho==2?ES47Taker::Tall:ES47Taker::Roswell;
+ // FELT-0212 (s47.farm.HuntFelt): the light coming for the player at a visit, the nearest contact there is, hits the hands and the view
+ {const bool bTkNow=Tk->Busy();if(bTkNow&&!bTakeFeltWas&&HuntFeltOn()){S47Rumble::Pulse(M,.95f,1.2f,S47Rumble::Thump);S47Felt::Shake(M,.4);}bTakeFeltWas=bTkNow;}
  // Taken: all else waits, and when they are back, it is over.
  if(Tk->Stage()==FS47Taken::EStage::Lift||Tk->Stage()==FS47Taken::EStage::Away){bVisitTaken=true;HideBody();LetAttentionGo();if(!G->Individuals().IsEmpty())G->DevClear();return;}
  if(bVisitTaken){EndVisit(true);return;}
@@ -819,7 +825,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(VisitWho==1)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
   // ALIEN-PROFILE-20261123 (S47AlienProfile.h): the figure's card, as it is read this visit: its goal, its signature, its leans, its numbers
   if(VisitWho>=0&&VisitWho<=2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: %s"),*S47AlienProfile::Describe(S47AlienProfile::OfVisit(VisitWho)));
-  VisitRounds=0;VisitHunt=0;VisitPatience=120;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
+  VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
   Chase.Reset(VisitWho,Feet);ChaseSignAge=-1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
@@ -859,6 +865,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(bFirst)
   {
    M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.55f,.At=FVector(M->Player->Pos.X,M->Player->FloorY+1,M->Player->Pos.Z-8)});
+   if(HuntFeltOn())S47Rumble::Pulse(M,.4f,.9f,S47Rumble::Low); // FELT-0212: the visit's arrival in the hands as the place's noise comes close
    // The truck will not start now, the first time it is tried.
    M->World->bKeyStall=true;bStallSet=true;
    WarnAnimals(); // EVIDENCE-DOSSIER slice 2: the animals first, by who comes
@@ -915,6 +922,12 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // FIELD-CHASE-20261114: and only once one of them has really seen or heard the player (its brain's memory), and not a second time
   // tonight: then they keep curious, and lose interest sooner.
   ChaseSignAge+=Dt;
+  // FELT-0212 (s47.farm.HuntFelt): their interest heard building, in steps, before the hunt
+  if(Visit==2&&!bSmallHunting&&!bChaseRefused)
+  {
+   const auto V=G->Individuals();
+   StepHuntFelt(Dt,VisitHunt/FMath::Max(1.,S47AlienKinds::Temper(ES47AlienKind::Roswell).HuntAfter),V.IsEmpty()?Middle:V[0].Pos,Feet);
+  }
   if(Visit==2&&VisitHunt>S47AlienKinds::Temper(ES47AlienKind::Roswell).HuntAfter)
   {
    bool bPerceived=bTestNoticed;
@@ -932,6 +945,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    {
     bChaseRefused=true;VisitPatience=FMath::Min(VisitPatience,20.);
     UE_LOG(LogTemp,Display,TEXT("S47: field chase: the small ones do not hunt tonight (night %d had its chase); they keep curious"),ChaseNight);
+    WithdrawFelt(KnownAt,Feet); // FELT-0212: something withdraws, and it is felt
    }
   }
   // FIELD-CHASE-20261114: the signs of their hunt, read off their brains: looking where the player was, and letting them go.
@@ -945,7 +959,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(bAnyGaveUp&&!bSmallGaveUp&&!bAnyHunt)
    {
     bSmallGaveUp=true;bSmallHunting=false;SayChase(FS47FieldChase::ECue::GaveUp,FS47FieldChase::EBy::Sight,V.IsEmpty()?Feet:V[0].Pos);
-    G->DevMode(FS47RoswellBrain::EMode::Curious);Visit=2;VisitHunt=0;VisitPatience=FMath::Min(VisitPatience,8.);
+    G->DevMode(FS47RoswellBrain::EMode::Curious);Visit=2;VisitHunt=0;VisitPatience=FMath::Min(VisitPatience,8.);HuntFelt=0;
    }
   }
   // N1110 (N1110-6): the rule, taught once: lamp off and still, and the small one loses the player and looks past (the field record is the proof it was learned)
@@ -1042,6 +1056,8 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   }
   double Speed=(VisitWho==1?(BodyClock<1.6?0.:To<13?3.2:1.2):(BodyClock<TallStands?0.:To>30?1.35:.75));
   ChaseGoal.Reset();
+  // FELT-0212 (s47.farm.HuntFelt): the low one or the tall one coming on before it hunts: felt nearer and nearer, in steps
+  if(bBodyOut&&!bTestHoldHunt&&Chase.Phase()==FS47FieldChase::EPhase::Unaware&&!Lure.Active())StepHuntFelt(Dt,ApproachInterest(To),BodyAt,Feet);
   if(bChaseOn)
   {
    if(!bTestNoticed&&!bChaseSensed)ChaseSees(Feet,bChaseSeen,ChaseHeard,ChaseBy); // (the arroyo's spot may have asked already, this frame)
@@ -1177,6 +1193,57 @@ bool FS47FarmSite::ChaseAllowed() const
  return M&&M->Freeform&&FS47FieldChase::MayHuntTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),ChaseNight);
 }
 
+// ---------------------------------------------------------------- FELT-0212 (s47.farm.HuntFelt): see S47FarmSite.h
+namespace S47FarmSiteFelt
+{
+ TAutoConsoleVariable<int32> CvHuntFelt(TEXT("s47.farm.HuntFelt"),1,TEXT("FELT-0212 (Tom 2 Dec; audit 4 and 15): 1 a visit's interest builds where it is heard and seen, in steps at a quarter, a half and three quarters of the way to its hunt (the night going quiet, a step nearer each time, the lamp browning out, the place's radio noise, the breath, a rumble), the hunt's own cues rumble, shake the view and go first in the queue, and a hunt refused or a look-and-go is felt as something withdrawing. 0: as before (one radio noise and a flicker as the hunt starts)."));
+ constexpr double StepGap=3.; // seconds at least between two steps
+}
+bool FS47FarmSite::HuntFeltOn(){return S47FarmSiteFelt::CvHuntFelt.GetValueOnGameThread()!=0;}
+int32 FS47FarmSite::HuntStep(double Interest){return !FMath::IsFinite(Interest)?0:Interest>=.75?3:Interest>=.5?2:Interest>=.25?1:0;}
+double FS47FarmSite::ApproachInterest(double Metres){return FMath::IsFinite(Metres)?FMath::Clamp((40.-Metres)/30.,0.,1.):0.;}
+
+void FS47FarmSite::StepHuntFelt(double Dt,double Interest,const FVector& From,const FVector& Feet)
+{
+ if(!M||!HuntFeltOn())return;
+ HuntFeltWait=FMath::Max(0.,HuntFeltWait-Dt);
+ const int32 Want=HuntStep(Interest);
+ if(Want<=HuntFelt||HuntFeltWait>0)return;
+ const int32 Step=++HuntFelt;HuntFeltWait=S47FarmSiteFelt::StepGap;
+ // where the step is heard: between it and the player, nearer each step (40 % of the way, then 60 %, then the place's noise at it)
+ const FVector StepAt=From+(Feet-From)*(Step==1?.4:Step==2?.6:0.);
+ if(M->Omen)
+ {
+  // the night goes quiet round the player, the lamp sags: as the sign of something near, stronger each step ("script:": not to stare at)
+  FS47OmenSource Src;Src.Id=TEXT("script:hunt_felt");Src.At=From;Src.Severity=Step==1?.18:Step==2?.32:.48;Src.Reach=FS47Omen::ReachFor(Src.Severity);
+  M->Omen->Post(Src,Step==3?14.:10.);
+ }
+ if(M->Audio)
+ {
+  if(Step<3)M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=Step==1?.2f:.32f,.Rate=.55f,.At=StepAt});
+  else M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.32f,.At=From+FVector(0,1,0)});
+ }
+ if(Step>=2&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&!(M->Flow&&M->Flow->bCalmFlash))M->Night->Flashlight->FlickerOut(Step==2?.25:.45);
+ if(Step>=2&&M->Stress)M->Stress->Startle(Step==2?.3:.45);
+ S47Rumble::Pulse(M,Step==1?.15f:Step==2?.3f:.5f,Step==1?.3f:Step==2?.45f:.6f,Step==3?S47Rumble::Thump:S47Rumble::Low);
+ if(Step==3)S47Felt::Shake(M,.18);
+ if(Step==2)S47Felt::DangerThought(M,TEXT("Closer. Something is working its way toward me."),4.f);
+ if(Step==3)S47Felt::DangerThought(M,TEXT("It knows I'm here. Lamp off, keep low, or go."),4.5f);
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: step %d (interest %.2f, kind %d, %.0f m off)"),Step,Interest,VisitWho,FVector::Dist(From,Feet));
+}
+
+void FS47FarmSite::WithdrawFelt(const FVector& From,const FVector& Feet)
+{
+ if(!M||!HuntFeltOn())return;
+ // the steps go off the other way, the night comes back (the sign taken away), a long low roll in the hands
+ if(M->Omen){FS47OmenSource Src;Src.Id=TEXT("script:hunt_felt");M->Omen->Post(Src,0.);}
+ const FVector Away=From+(From-Feet).GetSafeNormal()*12.;
+ if(M->Audio){M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=.18f,.Rate=.5f,.At=Away});M->Audio->Sfx(TEXT("stepConcrete0"),FS47Sound{.Gain=.1f,.Rate=.48f,.At=Away+(From-Feet).GetSafeNormal()*6.,.When=.7f});}
+ S47Rumble::Pulse(M,.2f,.8f,S47Rumble::Low);
+ S47Felt::DangerThought(M,TEXT("It's pulling back. Not tonight."),4.f);
+ UE_LOG(LogTemp,Display,TEXT("S47: site visit felt: it withdraws (kind %d)"),VisitWho);
+}
+
 void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,const FVector& At,bool bThought)
 {
  using ECue=FS47FieldChase::ECue;
@@ -1184,7 +1251,17 @@ void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,cons
  ChaseSaidAt=VisitAge;
  // (bThought false, ALIEN-OWNER-20261123: the Pale One's listen said its own line for this cue; the sound and the log are as always)
  const FString Line=bThought?FS47FieldChase::CueThought(Cue,VisitWho,By):FString();
- if(M->UI&&!Line.IsEmpty())M->UI->Thought(Line,Cue==ECue::GaveUp||Cue==ECue::Passed?5.f:4.f);
+ // FELT-0212 (s47.farm.HuntFelt): the hunt's own cues go first in the queue (s47.ui.DangerPriority) and are felt in the hands and the view
+ const bool bFelt=HuntFeltOn();
+ if(bFelt&&!Line.IsEmpty()&&(Cue==ECue::Began||Cue==ECue::Found||Cue==ECue::Searching))S47Felt::DangerThought(M,Line,4.f);
+ else if(M->UI&&!Line.IsEmpty())M->UI->Thought(Line,Cue==ECue::GaveUp||Cue==ECue::Passed?5.f:4.f);
+ if(bFelt)
+ {
+  if(Cue==ECue::Began){S47Rumble::Pulse(M,.85f,.7f,S47Rumble::Thump);S47Felt::Shake(M,.32);if(M->Stress)M->Stress->Startle(.6);}
+  else if(Cue==ECue::Found){S47Rumble::Pulse(M,.7f,.5f,S47Rumble::Thump);S47Felt::Shake(M,.22);if(M->Stress)M->Stress->Startle(.55);}
+  else if(Cue==ECue::Searching)S47Rumble::Pulse(M,.25f,.25f,S47Rumble::Tick);
+  else if(Cue==ECue::GaveUp||Cue==ECue::Passed)S47Rumble::Pulse(M,.15f,.6f,S47Rumble::Low);
+ }
  if(M->Audio)
  {
   // The start: the place's own radio noise from it, and the lamp's weak contact gives for a moment. The search: a step from where it
