@@ -39,8 +39,9 @@ struct FS47OmenSource
 	bool bHushOnly = false;
 };
 
-/** The things that read the signs, each of which may miss a real source on its own. */
-enum class ES47OmenChannel : uint8 { Lamp, Radio, Truck, Clock, Hush, Animals, Count };
+/** The things that read the signs, each of which may miss a real source on its own. UFO-TROPES-20261203: Compass, the dash compass and
+ *  the magnetometer's needle (S47UfoTropes::DashCompass, NeedleTarget; s47.ufo.Compass), which swing toward what is really out there. */
+enum class ES47OmenChannel : uint8 { Lamp, Radio, Truck, Clock, Hush, Animals, Compass, Count };
 
 /** The ordinary causes of the same signs. */
 enum class ES47Ordinary : uint8 { None, Gust, Contact, Skip, Traffic, Shy, Count };

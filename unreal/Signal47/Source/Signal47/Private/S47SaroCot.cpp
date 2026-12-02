@@ -24,6 +24,7 @@
 #include "Engine/OverlapResult.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
+#include "S47UfoTropes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroCot, Log, All);
 
@@ -353,6 +354,8 @@ bool FS47SaroCot::Sleep(double Hours)
 	if (!Live() || !M->Freeform || !M->Freeform->Active()) return false;
 	FS47FreeformSession* F = M->Freeform.Get();
 	const double Target = Hours > 0 ? F->Clock() + Hours * 3600 : MorningAfter(F->Clock());
+	// UFO-TROPES-20261203 (s47.ufo.SleepVisit): week 4, once a game, the visit in the doorway first; then this same sleep (it comes back here)
+	if (S47UfoTropes::SleepVisit(M, At, [Alive = TWeakPtr<uint8>(Life), this, Hours] { if (Alive.IsValid()) Sleep(Hours); })) return true;
 	if (M->UI) M->UI->Close(true);
 	// the same rest as OPS: refused for what is close, woken by the night's own, counted as a night at the station
 	const bool bGood = F->WaitUntil(Target);
@@ -363,6 +366,7 @@ bool FS47SaroCot::Sleep(double Hours)
 		UE_LOG(LogS47SaroCot, Display, TEXT("S47: cot: sleep refused: %s"), *Said);
 		return false;
 	}
+	S47UfoTropes::SleepAccepted(M); // UFO-TROPES-20261203: a visit just before this sleep is spent only now that the sleep is had
 	if (M->Audio) { FS47Sound S; S.At = At + FVector(0, .4, 0); S.Gain = .3f; S.Rate = .55f; M->Audio->Sfx(TEXT("doorCreak0"), S); }
 	if (M->UI) M->UI->Fade(true);
 	FadeLeft = 1.8; After = Said;

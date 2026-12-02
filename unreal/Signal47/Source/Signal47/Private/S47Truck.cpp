@@ -21,6 +21,7 @@
 #include "S47Figures.h"
 #include "S47Main.h"
 #include "S47Three.h"
+#include "S47UfoTropes.h"
 #include "S47Web.h"
 #include "S47World.h"
 #include "Misc/CommandLine.h"
@@ -367,6 +368,7 @@ void FS47Truck::CompassStep(double Dt)
 {
 	double Target = Bearing();
 	if (CompassPull && CompassPull->K > 0) Target += Wrap180(CompassPull->Deg - Target) * FMath::Min(1.0, CompassPull->K);
+	if (bDriving) S47UfoTropes::DashCompass(M, CompassAt(), Bearing(), Target); // UFO-TROPES-20261203 (s47.ufo.Compass): what is really out there pulls the card
 	if (!Compass.bSet || Dt <= 0) { if (!Compass.bSet) { Compass.A = Target; Compass.V = 0; Compass.bSet = true; } }
 	else
 	{
@@ -470,6 +472,7 @@ void FS47Truck::FlushClock()
 
 void FS47Truck::SetRadio(double X, bool bOn)
 {
+	if (bDriving) S47UfoTropes::DialOverride(X, bOn); // UFO-TROPES-20261203 (s47.ufo.RadioSweep): the dial runs by itself while the sweep holds it
 	const FString K = FString::Printf(TEXT("%lld:%s"), (long long)FMath::RoundToDouble(X), bOn ? TEXT("true") : TEXT("false"));
 	if (K == RadioShown) return;
 	RadioShown = K;

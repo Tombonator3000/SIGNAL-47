@@ -6,6 +6,7 @@
 #include "S47Ordinary.h"
 #include "S47EventsWait.h"
 #include "S47ReceiverAnswer.h"
+#include "S47UfoTropes.h"
 #include "S47SoundTakes.h"
 #include "S47SpineWeek1.h"
 #include "S47SpineBeats.h"
@@ -664,6 +665,8 @@ void AS47HUD::Start()
 		bOk &= FS47EncounterSound::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47SoundTakes::SelfTest & S47ReceiverAnswer::SelfTest"));
 		bOk &= S47SoundTakes::SelfTest(Lines) & S47ReceiverAnswer::SelfTest(Lines); // SOUND-CONTENT-20261202 (sound slice B: takes, pool, echo steps, vacuum limit, the receiver's answer)
+		S47SelfTestStep(TEXT("S47UfoTropes::SelfTest"));
+		bOk &= S47UfoTropes::SelfTest(Lines); // UFO-TROPES-20261203 (the film tropes the Hive calls: pacer, radio, devices, compass, dogs, shadow, miles, sleep, answer)
 		S47SelfTestStep(TEXT("S47AlienVoice::SelfTest"));
 		bOk &= S47AlienVoice::SelfTest(Lines); // ALIEN-VOICES-20261118 (the bodies' voices: clips, reach, every appearance has one, played offline)
 		S47SelfTestStep(TEXT("S47UiSound::SelfTest"));
