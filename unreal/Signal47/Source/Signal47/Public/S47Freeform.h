@@ -843,6 +843,8 @@ public:
  TSharedPtr<class FS47WeekCasePost> WeekPost;
  // PLAN-CHECK-3: the same case in week two, at the church in Caliche (S47WeekCaseChurch.h, s47.week.Case2).
  TSharedPtr<class FS47WeekCaseChurch> WeekChurch;
+ // WEEK4-CASE-20261202: the same case in week four, on SARO's antenna field (S47WeekCaseField.h, s47.week.Case4).
+ TSharedPtr<class FS47WeekCaseField> WeekField;
  // DIRECTOR-TOOL-20261109: Tom's scripted events (Content/Director/scripted) and their editor behind F10: S47ScriptPlayer.h.
  TSharedPtr<class FS47ScriptPlayer> Scripts;
  // The night's typed log at 06:00, in the notebook and on the telex to Dr. Ward (NIGHTLOG-20261108): S47NightLog.h.

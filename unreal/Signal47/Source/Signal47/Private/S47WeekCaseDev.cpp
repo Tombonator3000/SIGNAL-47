@@ -7,6 +7,7 @@
 #include "S47ShedGlow.h"
 #include "S47WeekCase.h"
 #include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
 #include "S47World.h"
 #include "HAL/PlatformTime.h"
 
@@ -260,6 +261,65 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
     if(!C||!C->DevForce(Out,Why)){SayChurch(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
     WaitFor([Church]{FS47WeekCaseChurch* W=Church();return W&&W->Phase()==FS47WeekCase::EPhase::Done;},40,[SayChurch,Way,Why]{SayChurch(true,TEXT("way out ")+Way+TEXT(": its morning has come")+(Why.IsEmpty()?FString():TEXT(" (")+Why+TEXT(")")));},
      [SayChurch]{SayChurch(false,TEXT("its morning did not come (a panel open, or the set off his channel?)"));});
+   });
+  });
+ }
+ // WEEK4-CASE-20261202 (s47.week.Case4): the week-four case on SARO's antenna field. Start: 01:10 in the yard north of the control
+ // room, facing the field: the array goes dark dish by dish, then the station; the tall one between the dishes, the green pilot at the
+ // far cabinet (S-08). Phase 3: it looks through the field. Power back: as if held at the far cabinet.
+ const auto Field=[this]()->FS47WeekCaseField*{auto* F=Session();return F&&F->WeekField?F->WeekField.Get():nullptr;};
+ const auto SayField=[this,Field](bool bOk,const FString& What)
+ {
+  FS47WeekCaseField* C=Field();
+  const FString State=C?C->StateText():FString(TEXT("no case"));
+  UE_LOG(LogS47WeekCaseDev,Display,TEXT("S47: week four case F10: %s; %s"),*What,*State);
+  Tell(bOk,What+TEXT(". Now: ")+State,8);
+ };
+ E.AddFreeform(Group,TEXT("Week four case: start now on the field"),TEXT("01:10 in the yard north of the control room, facing the antenna field: the array's lamps die dish by dish, the station's power goes, something tall stands between the dishes, and a green pilot shows the far cabinet"),[this,Field,SayField]
+ {
+  FStage Stage;Stage.From=1+10/60.;Stage.To=3.5;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(4.,-22.);};Stage.Yaw=0;
+  Go(Stage,[Field,SayField]
+  {
+   FS47WeekCaseField* C=Field();FString Why;
+   const bool bOk=C&&C->DevStart(Why);
+   SayField(bOk,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);
+  });
+ });
+ E.AddFreeform(Group,TEXT("Week four case: phase 3 now (the search)"),TEXT("on the ground on the field: it looks through the dishes one by one; low and dark with the lamp off, or get inside"),[Field,SayField]
+ {
+  FS47WeekCaseField* C=Field();FString Why;
+  if(!C){SayField(false,TEXT("Freeform only"));return;}
+  const bool bOk=C->DevPhase3(Why);
+  SayField(bOk,Why);
+ });
+ E.AddFreeform(Group,TEXT("Week four case: power back now"),TEXT("as if the breaker at the far cabinet were held: the relays back across the field, the station up, and one dish turning high on 026"),[Field,SayField]
+ {
+  FS47WeekCaseField* C=Field();FString Why;
+  if(!C){SayField(false,TEXT("Freeform only"));return;}
+  const bool bOk=C->DevRestore(Why);
+  SayField(bOk,Why);
+ });
+ E.AddFreeform(Group,TEXT("Week four case: stop"),TEXT("over at once and cleaned up (the lamps, the figure, the station's power if the case cut it); the case as it was before F10 touched it"),[Field,SayField]
+ {
+  FS47WeekCaseField* C=Field();
+  if(!C){SayField(false,TEXT("Freeform only"));return;}
+  C->DevStop();
+  SayField(true,TEXT("stopped and cleaned up"));
+ });
+ for(const FS47WeekCase::EOutcome Out:{FS47WeekCase::EOutcome::A,FS47WeekCase::EOutcome::B,FS47WeekCase::EOutcome::C,FS47WeekCase::EOutcome::D,FS47WeekCase::EOutcome::E})
+ {
+  const FString Way=FS47WeekCase::OutcomeName(Out);
+  E.AddFreeform(Group,TEXT("Week four case: force ")+Way+TEXT(" → morning"),TEXT("the antenna field's way out ")+Way+TEXT(" for last night, at 09:00 in the control room: its trace, the morning's take on the walkie or the note by the phone, the dish on 026, the case closed"),
+   [this,Field,SayField,MorningStage,Out,Way]
+  {
+   if(!Field()){SayField(false,TEXT("Freeform only (or s47.week.Case4 0)"));return;}
+   if(M->FieldRadio.IsValid()&&!M->FieldRadio->Owned())M->FieldRadio->TestOwn();
+   Go(MorningStage(),[this,Field,SayField,Out,Way]
+   {
+    FS47WeekCaseField* C=Field();FString Why;
+    if(!C||!C->DevForce(Out,Why)){SayField(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+    WaitFor([Field]{FS47WeekCaseField* W=Field();return W&&W->Phase()==FS47WeekCase::EPhase::Done;},40,[SayField,Way,Why]{SayField(true,TEXT("way out ")+Way+TEXT(": its morning has come")+(Why.IsEmpty()?FString():TEXT(" (")+Why+TEXT(")")));},
+     [SayField]{SayField(false,TEXT("its morning did not come (a panel open, or the set off his channel?)"));});
    });
   });
  }
