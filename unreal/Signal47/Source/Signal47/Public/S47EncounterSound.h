@@ -78,7 +78,13 @@ private:
  double RadioLevel=0,NextAny=0,NextKind[3]={0,0,0},CueUntil=0;
  int32 LastKind=-1;
  FVoice Beds[2]; double BedWant[2]={0,0},NextScare[4]={0,0,0,0},BoughtUntil=0,NextBought=0; int32 ScareTurn[4]={0,0,0,0},NBought=0;
- bool Hit(US47Audio* Audio,EScare Kind,double Strength,double Now);
+ bool Hit(US47Audio* Audio,EScare Kind,double Strength,double Now,bool bVacuum=false);
+ // SOUND-CONTENT-20261202 (s47.audio.DreadPool): each kind's turn in the night's order and the take heard last; the vacuum's lead last time
+ int32 PoolTurn[4]={0,0,0,0}; FString LastHit[4]; double LastLead=0;
+public:
+ double LastVacuumLead() const { return LastLead; }
+ FString LastHitTake(EScare Kind) const { return LastHit[FMath::Clamp(int32(Kind),0,3)]; }
+private:
  FSink Sink; int32 NSunk=0,NBleeds=0,NightNow=0; bool bMadeTransmission=false;
  void BedsDown(double TimeConstant);
  bool Bind(US47Audio* Audio);

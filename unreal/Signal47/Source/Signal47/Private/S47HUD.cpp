@@ -4,6 +4,8 @@
 #include "S47FieldOutcome.h"
 #include "S47Ordinary.h"
 #include "S47EventsWait.h"
+#include "S47ReceiverAnswer.h"
+#include "S47SoundTakes.h"
 #include "S47SpineWeek1.h"
 #include "S47SpineBeats.h"
 #include "S47Tension.h"
@@ -651,6 +653,8 @@ void AS47HUD::Start()
 		bOk &= FS47TitleEraseSound::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47EncounterSound::SelfTest"));
 		bOk &= FS47EncounterSound::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47SoundTakes::SelfTest & S47ReceiverAnswer::SelfTest"));
+		bOk &= S47SoundTakes::SelfTest(Lines) & S47ReceiverAnswer::SelfTest(Lines); // SOUND-CONTENT-20261202 (sound slice B: takes, pool, echo steps, vacuum limit, the receiver's answer)
 		S47SelfTestStep(TEXT("S47AlienVoice::SelfTest"));
 		bOk &= S47AlienVoice::SelfTest(Lines); // ALIEN-VOICES-20261118 (the bodies' voices: clips, reach, every appearance has one, played offline)
 		S47SelfTestStep(TEXT("S47UiSound::SelfTest"));

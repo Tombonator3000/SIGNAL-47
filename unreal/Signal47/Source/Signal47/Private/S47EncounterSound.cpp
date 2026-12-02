@@ -1,6 +1,7 @@
 #include "S47EncounterSound.h"
 #include "S47Audio.h"
 #include "S47AlienVoice.h"
+#include "S47SoundTakes.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -39,6 +40,31 @@ namespace
   const TCHAR* const Beds[2]={TEXT("dread_low"),TEXT("dread_high")};
   const TCHAR* const Hits[4][3]={{TEXT("scare_soft_1"),TEXT("scare_soft_2"),nullptr},{TEXT("scare_hard_1"),TEXT("scare_hard_2"),TEXT("scare_hard_3")},
    {TEXT("sky_braam"),nullptr,nullptr},{TEXT("sky_swell"),nullptr,nullptr}};
+  // SOUND-CONTENT-20261202 (s47.audio.DreadPool): the pool beside them, four or five a kind (Horror Screamers, Orchestral Braams,
+  // Horror Ambience; cut as the nine were: hits at -14 LUFS momentary, beds 14.5 s loops at -23 LUFS), in an order drawn per night.
+  const TCHAR* const PoolHits[4][4]={{TEXT("pool_soft_0"),TEXT("pool_soft_1"),TEXT("pool_soft_2"),nullptr},{TEXT("pool_hard_0"),TEXT("pool_hard_1"),nullptr,nullptr},
+   {TEXT("pool_braam_0"),TEXT("pool_braam_1"),TEXT("pool_braam_2"),TEXT("pool_braam_3")},{TEXT("pool_swell_0"),TEXT("pool_swell_1"),TEXT("pool_swell_2"),TEXT("pool_swell_3")}};
+  const TCHAR* const PoolBeds[2][3]={{TEXT("pool_low_0"),TEXT("pool_low_1"),TEXT("pool_low_2")},{TEXT("pool_high_0"),TEXT("pool_high_1"),TEXT("pool_high_2")}};
+  // the vacuum before a scripted scare's hit (s47.audio.PreScareVacuum, S47SoundTakes::ScareVacuum): longest before the braam
+  const float Vacuum[4]={1.4f,1.9f,2.4f,1.6f};
+  // The takes of a kind this build has (the 10 Nov ones first). Pool off: only those.
+  TArray<FString> HitIds(const US47Audio* A,int32 S,bool bPool)
+  {
+   TArray<FString> Ids;
+   for (const TCHAR* N:Hits[S]) if (N && A->Buf.Contains(FString(TEXT("lic:"))+N)) Ids.Add(N);
+   if (bPool) for (const TCHAR* N:PoolHits[S]) if (N && A->Buf.Contains(FString(TEXT("lic:"))+N)) Ids.Add(N);
+   return Ids;
+  }
+  // The night's ground (and the layer over it): one take a night, the next night another.
+  FString BedId(const US47Audio* A,int32 I,int32 Night,bool bPool)
+  {
+   if (!bPool) return Beds[I];
+   TArray<FString> Have;
+   if (A->Buf.Contains(FString(TEXT("lic:"))+Beds[I])) Have.Add(Beds[I]);
+   for (const TCHAR* N:PoolBeds[I]) if (A->Buf.Contains(FString(TEXT("lic:"))+N)) Have.Add(N);
+   if (Have.Num()<2) return Beds[I];
+   return Have[((FMath::Max(0,Night)+I)%Have.Num()+Have.Num())%Have.Num()];
+  }
  }
  TSharedPtr<FS47AudioBuffer> CueBuffer(int32 K)
  {
@@ -359,7 +385,7 @@ bool FS47EncounterSound::Cue(US47Audio* A,EKind Kind,TOptional<FVector> At,doubl
  return true;
 }
 
-bool FS47EncounterSound::Hit(US47Audio* A,EScare Kind,double Strength,double Now)
+bool FS47EncounterSound::Hit(US47Audio* A,EScare Kind,double Strength,double Now,bool bVacuum)
 {
  const int32 S=int32(Kind);
  // SIDEBAND-20261113: FLARES has the moment when it can (its own rules say whether anything sounds). The rests are set as for a
@@ -370,15 +396,30 @@ bool FS47EncounterSound::Hit(US47Audio* A,EScare Kind,double Strength,double Now
   return true;
  }
  if (Now<NextScare[S] || Now<NextBought) return false;
- // Never the same recording twice running, where there is more than one.
  TSharedPtr<FS47AudioBuffer> B;
- for (int32 Try=0;Try<3 && !B;++Try)
+ if (S47SoundTakes::DreadPoolOn())
  {
-  const int32 I=(ScareTurn[S]+Try)%3;
-  if (Dread::Hits[S][I]) B=A->Lic(Dread::Hits[S][I]);
-  if (B) ScareTurn[S]=(I+1)%3;
+  // SOUND-CONTENT-20261202: the kind's pool in the night's order, never the take heard last
+  const TArray<FString> Ids=Dread::HitIds(A,S,true);
+  const int32 Last=Ids.IndexOfByKey(LastHit[S]);
+  const int32 I=S47SoundTakes::PoolPick(Ids.Num(),NightNow,PoolTurn[S],Last,uint32(S)+1u);
+  if (I>=0) { B=A->Lic(Ids[I]); LastHit[S]=Ids[I]; ++PoolTurn[S]; }
+ }
+ else
+ {
+  // Never the same recording twice running, where there is more than one.
+  for (int32 Try=0;Try<3 && !B;++Try)
+  {
+   const int32 I=(ScareTurn[S]+Try)%3;
+   if (Dread::Hits[S][I]) B=A->Lic(Dread::Hits[S][I]);
+   if (B) ScareTurn[S]=(I+1)%3;
+  }
  }
  if (!B) return false;
+ // SOUND-CONTENT-20261202: a scripted scare (Scare) comes out of a vacuum (slice A's, never twice within 20 s); the sight's own hit
+ // (Cue) stays on the moment it is seen
+ const double Lead=bVacuum?double(S47SoundTakes::ScareVacuum(A,Dread::Vacuum[S])):0.;
+ const double At=Now+Lead;
  {
   FS47AudioContext::FBatch Batch(*Context);
   Voices.RemoveAll([](const FVoice& V){ return !V.Source || V.Source->Ended(); });
@@ -386,10 +427,10 @@ bool FS47EncounterSound::Hit(US47Audio* A,EScare Kind,double Strength,double Now
   auto Src=Context->CreateBufferSource(); Src->Buffer=B;
   // Nearness counts for less than with the plain cue: it is the sight that hits, not the metres.
   auto Gain=Context->CreateGain(); Gain->Gain.SetValue(Dread::Hit[S]*(.6+.4*FMath::Clamp(Strength,0.,1.))); Src->Connect(Gain);
-  Gain->Connect(A->SfxBus); Src->Start(Now); Voices.Add({Src,Gain,Now+B->Duration()});
+  Gain->Connect(A->SfxBus); Src->Start(At); Voices.Add({Src,Gain,At+B->Duration()});
  }
- NextScare[S]=Now+Dread::Rest[S]; NextAny=Now+3.5; CueUntil=Now+FMath::Min(B->Duration(),2.2); ++NBought; RadioMix();
- BoughtUntil=Now+FMath::Min(B->Duration(),Dread::Sounding); NextBought=Now+Dread::Apart;
+ NextScare[S]=At+Dread::Rest[S]; NextAny=At+3.5; CueUntil=At+FMath::Min(B->Duration(),2.2); ++NBought; RadioMix();
+ BoughtUntil=At+FMath::Min(B->Duration(),Dread::Sounding); NextBought=At+Dread::Apart; LastLead=Lead;
  return true;
 }
 
@@ -402,12 +443,12 @@ bool FS47EncounterSound::Scare(US47Audio* A,EScare Kind,double Strength,bool bAu
   // (F10 plays the bought recording itself, whoever has the moments in play)
   NextScare[int32(Kind)]=0; NextBought=0;
   FSink Kept=MoveTemp(Sink); Sink=FSink();
-  const bool bPlayed=Hit(A,Kind,Strength,Now);
+  const bool bPlayed=Hit(A,Kind,Strength,Now,true);
   Sink=MoveTemp(Kept);
   return bPlayed;
  }
  if (Now<NextAny) return false;
- return Hit(A,Kind,Strength,Now);
+ return Hit(A,Kind,Strength,Now,true);
 }
 
 void FS47EncounterSound::DreadFor(double Level,bool bSeen,bool bHunt,double& Low,double& High,double Heard)
@@ -448,7 +489,7 @@ void FS47EncounterSound::Dread(US47Audio* A,double Low,double High)
   if (!V.Source)
   {
    if (Want<=0) continue;
-   const auto B=A->Lic(Dread::Beds[I]);
+   const auto B=A->Lic(Dread::BedId(A,I,NightNow,S47SoundTakes::DreadPoolOn())); // SOUND-CONTENT-20261202: the night's take
    if (!B) continue;
    FS47AudioContext::FBatch Batch(*Context);
    V.Source=Context->CreateBufferSource(); V.Source->Buffer=B; V.Source->bLoop=true;
@@ -593,6 +634,7 @@ bool FS47EncounterSound::SelfTest(TArray<FString>& Lines)
  bool OK=true;
  const auto Check=[&](bool B,const TCHAR* Why)
  { OK&=B; Lines.Add(FString::Printf(TEXT("%s encounter audio: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why)); };
+ S47SoundTakes::HoldVacuumForTests(true); // (the older checks count samples at fixed times; the vacuum's own checks are below)
  {
   // The walkie message must carry: heard over a small set, not silent and not all noise.
   const auto Msg=MessageBuffer();const float* P=Msg->GetChannelData(0);double Mid=0;int32 Count=0;float Peak=0;
@@ -733,12 +775,44 @@ bool FS47EncounterSound::SelfTest(TArray<FString>& Lines)
   Mix.Dread(A,0,0); Run(26.); Mix.Dread(A,0,0);
   Check(!Mix.Beds[0].Source && !Mix.Beds[1].Source,TEXT("DREAD: quiet for a while, the loops are let go"));
   Mix.Dread(A,1,1);
+  {
+   // SOUND-CONTENT-20261202 (s47.audio.DreadPool): with the pool's takes (stand-ins here) a kind rotates through all of them, never the
+   // same twice running; the beds change with the night; and a scripted scare comes out of a vacuum, never twice within 20 s
+   static const TCHAR* const PoolIns[]={TEXT("lic:pool_braam_0"),TEXT("lic:pool_braam_1"),TEXT("lic:pool_braam_2"),TEXT("lic:pool_braam_3"),TEXT("lic:pool_low_0"),TEXT("lic:pool_low_1")};
+   for (const TCHAR* N:PoolIns) A->Buf.Add(N,CueBuffer(2));
+   Mix.Dread(A,0,0); Run(26.); Mix.Dread(A,0,0);
+   Mix.Reset(); Mix.Bind(A); Mix.SetNight(9);
+   TSet<FString> Seen; bool bNoRepeat=true; FString Prev;
+   for (int32 I=0;I<12;++I)
+   {
+    Mix.NextAny=0; Mix.Scare(A,EScare::Braam,1.,true);
+    const FString Took=Mix.LastHitTake(EScare::Braam); bNoRepeat&=!Took.IsEmpty() && Took!=Prev; Seen.Add(Took); Prev=Took;
+   }
+   if (S47SoundTakes::DreadPoolOn())
+   {
+    Check(bNoRepeat && Seen.Num()==5,TEXT("DREAD POOL: the braam rotates through its five takes, never the same twice running"));
+    Check(Dread::BedId(A,0,9,true)!=Dread::BedId(A,0,10,true) && Dread::BedId(A,0,9,false)==TEXT("dread_low") && Dread::BedId(A,1,9,true)==TEXT("dread_high"),
+     TEXT("DREAD POOL: the ground changes with the night (the old one where the pool has no other take)"));
+   }
+   else Check(Seen.Num()==1 && Dread::BedId(A,0,9,false)==TEXT("dread_low"),TEXT("DREAD POOL off: the one braam and the old ground, as before"));
+   Run(6.);
+   S47SoundTakes::HoldVacuumForTests(false);
+   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true); const double FirstLead=Mix.LastVacuumLead();
+   Mix.NextAny=0; Mix.Scare(A,EScare::Hard,1.,true); const double SecondLead=Mix.LastVacuumLead();
+   S47SoundTakes::HoldVacuumForTests(true);
+   if (US47Audio::PreScareVacuumOn()) Check(FMath::IsNearlyEqual(FirstLead,1.9,1e-3) && SecondLead==0,TEXT("VACUUM: a scripted hard scare waits 1.9 s in the vacuum; a second one at once does not"));
+   else Check(FirstLead==0 && SecondLead==0,TEXT("VACUUM off: the hit at once, as before"));
+   Run(4.);
+   for (const TCHAR* N:PoolIns) A->Buf.Remove(N);
+   Mix.SetNight(0);
+  }
   for (const TCHAR* N:StandIns) A->Buf.Remove(N);
  }
  Mix.Reset();
  A->Ctx->Render(Samples.GetData(),Rate/4,2); A->Ctx->Tick(.25);
  Peak=0; for (float V:Samples) Peak=FMath::Max(Peak,FMath::Abs(double(V)));
  Check(Peak<.00001,TEXT("scene reset leaves no loop or cue playing"));
+ S47SoundTakes::HoldVacuumForTests(false);
  ReleaseOffline(A); return OK;
 }
 

@@ -1,6 +1,7 @@
 // main.ts: the time away and the trucks (abduction, truckTaken, truckOnB, lostNights, theThird, starHole,
 // flashFrames), in the order main.ts builds and steps them
 #include "S47Away.h"
+#include "S47SoundTakes.h"
 #include "S47Timeline.h"
 #include "S47Keys.h"
 
@@ -367,7 +368,7 @@ void US47Away::BindPlayer()
 		if (!Self.IsValid() || Self->Abduction->bSilent) return;
 		if (Step) { Step(); return; }
 		if (Is(Self->M->Night->Hooks.RoadsideSilent) || !Self->M->Audio) return;
-		Self->M->Audio->Step(Self->M->Night->SurfaceAt());
+		S47SoundTakes::PlayerStep(Self->M->Audio, Self->M->Night->SurfaceAt(), Self->M->Player); // SOUND-CONTENT-20261202 (s47.audio.CrouchTakes 0: US47Audio::Step)
 	};
 }
 

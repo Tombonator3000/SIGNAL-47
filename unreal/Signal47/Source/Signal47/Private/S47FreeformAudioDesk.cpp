@@ -12,6 +12,7 @@
 #include "S47Three.h"
 #include "S47Audio.h"
 #include "S47ReceiverSound.h"
+#include "S47ReceiverAnswer.h"
 #include "S47ConsoleKit.h"
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
@@ -240,6 +241,7 @@ bool FS47FreeformAudioDesk::Use(const FString& Id)
 }
 void FS47FreeformAudioDesk::Step(double Dt)
 {
+ if(!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M))S47ReceiverAnswer::Step(M,Dt,Powered()); // SOUND-CONTENT-20261202 (s47.audio.RxAnswer): the recorder runs everywhere, the answer at the receiver
  if(!bActive||!Live()){if(Reference)Reference->Stop();return;}
  if(!bBuilt){if(!Build())return;BindControls();}
  const bool EvidencePlaying=M->IsFreeform()&&M->Freeform&&M->Freeform->AudioPlaying();
