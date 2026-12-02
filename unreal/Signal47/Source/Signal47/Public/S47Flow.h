@@ -234,6 +234,15 @@ private:
 	void TitleCam(double T);
 	bool MenuShotCam(double T, FVector& From, FVector& Look, float& Fov); // MENU-SHOTS-20261202
 	bool bMenuShotFade = false;
+	// MENU-SHOTS2-20261202: the shots' own clock (held while the opening card or a panel is up), and the menu-only lights: the desk's
+	// warm lamp in the window shot, the dishes' red lamps, the cool fill from the side. Made on the title, gone before play.
+	double MenuShotClock = 0, MenuShotLastT = -1;
+	TWeakObjectPtr<class UPointLightComponent> MenuDeskLight;
+	TWeakObjectPtr<class UDirectionalLightComponent> MenuRimLight;
+	TArray<TWeakObjectPtr<class UStaticMeshComponent>> MenuBeaconBalls;
+	TArray<TWeakObjectPtr<class UPointLightComponent>> MenuBeaconLights;
+	void MenuShotLights(bool bInside, const FVector& Eye, const FVector& Aim, double T);
+	void MenuShotClear();
 	void TitleView(bool bOn);
 	void PlayInput();
 	void DoorChanged(const FString& Id, bool bOpen);

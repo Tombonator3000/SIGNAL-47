@@ -65,6 +65,11 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "S47DishArray.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -157,6 +162,12 @@ static TAutoConsoleVariable<float> CVarMenuStarDim(TEXT("s47.ui.MenuStarDim"), .
 // close, the old wide view), each held ~14 s with a slow drift and a short fade between. 0: the single drifting camera, as before.
 static TAutoConsoleVariable<int32> CVarMenuShots(TEXT("s47.ui.MenuShots"), 1, TEXT("Title: 1 the camera cycles through SARO shots (window, road, dish, wide), 0 the single drifting camera as before."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCams"), TEXT(""), TEXT("Title (s47.ui.MenuShots 1), for tuning: 'fx fy fz lx ly lz fov inside;...' replaces the built-in shots (three.js metres); empty: built in."), ECVF_Default);
+// MENU-SHOTS2-20261202 (Tom 2 Dec: «som konsept bildene viser»): menu-only light for the shots, all of it gone with s47.ui.MenuShots 0 and
+// before play: a warm desk lamp in the window shot, slow red lamps on the dishes' feeds, a cool fill from the side on the outdoor shots
+static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("0.35 0.55 -0.75 200"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the warm desk lamp 'forward right up lumens' from the eye (metres; lumens 0: none)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuShotsRim(TEXT("s47.ui.MenuShotsRim"), .8f, TEXT("Title (s47.ui.MenuShots 1), outdoor shots: the cool fill from the side on the dishes, lux (0: none)."), ECVF_Default);
+// (the red lamps are off by default: in three capture runs they were made and placed but never showed in the picture; to be found out)
+static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 0.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their feeds, brightness 0..3 (0: none, the default until they show in the picture)."), ECVF_Default);
 static bool GMenuShotInside = false;
 bool S47MenuShots::Inside() { return GMenuShotInside; }
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
@@ -832,6 +843,8 @@ void US47Flow::Step(double Dt)
 	S47VramGuard::Watch(FPlatformTime::Seconds(), M && M->Mode == EMode::Play, VramWhere);
 	// MENU-V2-20261127: the menu's dimmer stars never outlive the title
 	if (M->Mode != EMode::Title && M->Life && M->Life->Sky.IsValid() && M->Life->Sky->MenuStarDim != 0) M->Life->Sky->MenuStarDim = 0;
+	// MENU-SHOTS2-20261202: nor do the menu shots' fade, inside flag and lights, whatever way the title was left
+	if (M->Mode != EMode::Title) MenuShotClear();
 	if (M->Mode == EMode::Title)
 	{
 		TitleCam(M->T);
@@ -901,11 +914,16 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	APlayerCameraManager* PCM = PC ? PC->PlayerCameraManager.Get() : nullptr;
 	if (CVarMenuShots.GetValueOnGameThread() == 0)
 	{
-		GMenuShotInside = false;
-		if (bMenuShotFade && PCM) PCM->SetManualCameraFade(0.f, FLinearColor::Black, false);
-		bMenuShotFade = false;
+		MenuShotClear();
 		return false;
 	}
+	// MENU-SHOTS2-20261202 (review): the shots keep their own clock, held while the opening card or any panel is over the title, so
+	// no fade or cut runs behind the opening choice or the settings; the shot holds still and clear until they are gone
+	const bool bHeld = (Opening && Opening->Active()) || (M && M->UI && M->UI->Modal());
+	if (MenuShotLastT >= 0 && !bHeld) MenuShotClock += FMath::Clamp(T - MenuShotLastT, 0.0, .25);
+	MenuShotLastT = T;
+	const double Now = T;
+	T = MenuShotClock;
 	TArray<FShot> Shots;
 	const FString Custom = CVarMenuShotsCams.GetValueOnGameThread();
 	TArray<FString> Parts;
@@ -927,8 +945,8 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 		Shots.Add({ FVector(-24, 1.1, 28), FVector(-24, 1.15, 22), FVector(-1, 13.5, -60), FVector(1, 13.8, -60), 52.f, false });
 		// C: one dish close, its structure against the sky
 		Shots.Add({ FVector(-24, 1.5, -28), FVector(-23.4, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
-		// D: the old wide view (main.ts titleCam)
-		Shots.Add({ FVector(-22.5, 1.5, 70), FVector(-21.5, 1.55, 67), FVector(0, 4, -20), FVector(2, 4, -20), 40.f, false });
+		// D: the old wide view (main.ts titleCam), lower and turned a little towards the building so the road's empty foreground is less
+		Shots.Add({ FVector(-22.5, 1.15, 70), FVector(-21.5, 1.2, 67), FVector(5, 5.2, -20), FVector(7, 5.2, -20), 40.f, false });
 	}
 	const double Hold = 14.0, FadeT = .7;
 	const int32 I = int32(FMath::Fmod(FMath::Max(T, 0.0) / Hold, double(Shots.Num())));
@@ -940,8 +958,9 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	Fov = S.ShotFov;
 	GMenuShotInside = S.bInside;
 	const double Local = K * Hold;
-	const float Black = float(FMath::Max(FMath::Clamp(1.0 - Local / FadeT, 0.0, 1.0), FMath::Clamp((Local - (Hold - FadeT)) / FadeT, 0.0, 1.0)));
+	const float Black = bHeld ? 0.f : float(FMath::Max(FMath::Clamp(1.0 - Local / FadeT, 0.0, 1.0), FMath::Clamp((Local - (Hold - FadeT)) / FadeT, 0.0, 1.0)));
 	if (PCM) { PCM->SetManualCameraFade(Black, FLinearColor::Black, false); bMenuShotFade = true; }
+	MenuShotLights(S.bInside, From, Look, Now);
 	// (a tool run, -S47MenuShotsCapture=<dir>: one picture of each shot halfway through its hold, with the menu, then quit)
 	static FString CapDir;
 	static bool bCapRead = false;
@@ -962,15 +981,172 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	return true;
 }
 
+// MENU-SHOTS2-20261202: the menu-only lights for the shot on now. Inside (the control room's window): a warm lamp low on the desk in front
+// and to the right of the eye. Every shot: a slow red lamp on each dish's feed (a small glowing ball, the nearest eight with a little red
+// light on the feed). Outdoor: a cool, shadowed fill from high on the west so the dishes' structure reads against the sky (not the sky's
+// own light: no atmosphere, no fog scattering). Made the first time, then only turned.
+void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& Aim, double T)
+{
+	AS47Web* W = M ? M->Web.Get() : nullptr;
+	if (!W) return;
+	// the desk lamp
+	{
+		TArray<FString> N; CVarMenuShotsDesk.GetValueOnGameThread().ParseIntoArrayWS(N);
+		const auto Num = [&N](int32 I, double Or) { return N.IsValidIndex(I) ? FCString::Atod(*N[I]) : Or; };
+		const float Lumens = float(FMath::Max(0.0, Num(3, 200)));
+		const bool bDesk = bInside && Lumens > 0;
+		UPointLightComponent* L = MenuDeskLight.Get();
+		if (bDesk && !L)
+		{
+			L = NewObject<UPointLightComponent>(W, TEXT("S47MenuDeskLamp"));
+			L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .56f, .24f));
+			L->SetAttenuationRadius(420); L->SetSourceRadius(4); L->SetSoftSourceRadius(6);
+			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.6f);
+			L->RegisterComponent();
+			MenuDeskLight = L;
+		}
+		if (L)
+		{
+			if (L->IsVisible() != bDesk) L->SetVisibility(bDesk);
+			if (bDesk)
+			{
+				FVector Fwd = Aim - Eye; Fwd.Y = 0; Fwd = Fwd.GetSafeNormal();
+				const FVector Right = FVector::CrossProduct(Fwd, FVector(0, 1, 0)).GetSafeNormal();
+				const FVector At = Eye + Fwd * Num(0, .35) + Right * Num(1, .55) + FVector(0, Num(2, -.75), 0);
+				L->SetWorldLocation(S47Three::ToUE(At));
+				static bool bSaid = false;
+				if (!bSaid)
+				{
+					bSaid = true;
+					const FS47Light Room = W->Light(TEXT("room.lights.lamps[0]"));
+					UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the desk lamp at %s (eye %s); the control room's own desk lamp %s"), *At.ToString(), *Eye.ToString(), Room ? *Room.Position().ToString() : TEXT("not found"));
+				}
+				// a bulb's small breath, never a flicker
+				L->SetIntensity(Lumens * float(1.0 + .015 * FMath::Sin(T * 2.3)));
+			}
+		}
+	}
+	// the dishes' red lamps
+	{
+		FS47DishArray* D = M->SaroNight && M->SaroNight->Dishes.IsValid() ? M->SaroNight->Dishes.Get() : nullptr;
+		const float Level = FMath::Clamp(CVarMenuShotsBeacons.GetValueOnGameThread(), 0.f, 3.f);
+		const int32 Count = D && Level > 0 ? D->Dishes.Num() : 0;
+		if (Count > 0 && MenuBeaconBalls.Num() == 0)
+		{
+			UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+			UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
+			for (int32 I = 0; Ball && Base && I < Count; ++I)
+			{
+				// each ball its own material: each lamp keeps its own dish's phase
+				UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(Base, W);
+				// unlit, as the room's indicator lamps are (S47IndicatorLighting): its colour is its light
+				Own->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); Own->SetScalarParameterValue(TEXT("UseMap"), 0.f);
+				Own->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f); Own->SetScalarParameterValue(TEXT("Untonemapped"), 0.f);
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47MenuBeacon%d"), I));
+				C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Ball); C->SetMaterial(0, Own);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
+				C->RegisterComponent();
+				MenuBeaconBalls.Add(C);
+			}
+			// (review: without the mesh or material no balls are made, so the lights wait too; else they would be added every frame)
+			for (int32 I = 0; Ball && Base && I < FMath::Min(8, Count); ++I)
+			{
+				UPointLightComponent* L = NewObject<UPointLightComponent>(W, *FString::Printf(TEXT("S47MenuBeaconLight%d"), I));
+				L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
+				L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .1f, .05f));
+				L->SetAttenuationRadius(700); L->SetSourceRadius(15); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(0);
+				L->RegisterComponent();
+				MenuBeaconLights.Add(L);
+			}
+		}
+		TArray<TPair<double, int32>> Near;
+		for (int32 I = 0; I < MenuBeaconBalls.Num(); ++I)
+		{
+			UStaticMeshComponent* C = MenuBeaconBalls[I].Get();
+			if (!C) continue;
+			const bool bOn = D && Level > 0 && D->Dishes.IsValidIndex(I);
+			if (C->IsVisible() != bOn) C->SetVisibility(bOn);
+			if (!bOn) continue;
+			// a little over the feed's own lamp, so the dishes' backs do not hide it from the ground
+			const double Sc = D->Dishes[I].Scale;
+			const FVector At = D->BeaconAt(I) + FVector(0, 1.4 * Sc, 0);
+			C->SetWorldLocationAndRotation(S47Three::ToUE(At), FQuat::Identity);
+			C->SetWorldScale3D(FVector(.8 * Sc));
+			// a slow beacon: a soft rise and fall about every five seconds, dark for part of it
+			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
+			const double B = .08 + .92 * S * S;
+			if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) Own->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .07f, .035f) * float(B * 8.0 * Level));
+			Near.Add({ FVector::DistSquared(At, Eye), I });
+		}
+		static bool bBeaconSaid = false;
+		if (!bBeaconSaid && Near.Num() > 0)
+		{
+			bBeaconSaid = true;
+			const UStaticMeshComponent* First = MenuBeaconBalls[Near[0].Value].Get();
+			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: %d red lamps on the dishes, %d lights; the nearest at %s, %.1f m from the eye, %s"), Near.Num(), MenuBeaconLights.Num(),
+				First ? *S47Three::ToThree(First->GetComponentLocation()).ToString() : TEXT("-"), FMath::Sqrt(Near[0].Key), First && First->IsVisible() ? TEXT("shown") : TEXT("hidden"));
+		}
+		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		for (int32 K = 0; K < MenuBeaconLights.Num(); ++K)
+		{
+			UPointLightComponent* L = MenuBeaconLights[K].Get();
+			if (!L) continue;
+			const bool bOn = Near.IsValidIndex(K);
+			if (L->IsVisible() != bOn) L->SetVisibility(bOn);
+			if (!bOn) continue;
+			const int32 I = Near[K].Value;
+			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
+			L->SetWorldLocation(S47Three::ToUE(D->BeaconAt(I) + FVector(0, 1.4 * D->Dishes[I].Scale, 0)));
+			L->SetIntensity(float((.05 + .95 * S * S) * 900.0 * Level));
+		}
+	}
+	// the cool fill on the outdoor shots
+	{
+		const float Lux = FMath::Max(0.f, CVarMenuShotsRim.GetValueOnGameThread());
+		const bool bRim = !bInside && Lux > 0;
+		UDirectionalLightComponent* R = MenuRimLight.Get();
+		if (bRim && !R)
+		{
+			R = NewObject<UDirectionalLightComponent>(W, TEXT("S47MenuRim"));
+			R->SetupAttachment(W->GetRootComponent()); R->SetMobility(EComponentMobility::Movable);
+			R->SetCastShadows(true); R->SetAtmosphereSunLight(false); R->SetForwardShadingPriority(-1);
+			R->SetVolumetricScatteringIntensity(0.f); R->SetSpecularScale(.5f); R->SetLightSourceAngle(2.f);
+			R->SetLightColor(FLinearColor(.42f, .55f, 1.f));
+			R->RegisterComponent();
+			MenuRimLight = R;
+		}
+		if (R)
+		{
+			if (R->IsVisible() != bRim) R->SetVisibility(bRim);
+			if (bRim)
+			{
+				// from high on the west and a little behind the dishes (three's -x, -z): it glances off the dishes' rims and the towers' sides
+				R->SetWorldRotation(S47Three::DirToUE(FVector(.62, -.55, .38).GetSafeNormal()).Rotation());
+				R->SetIntensity(Lux);
+			}
+		}
+	}
+}
+
+void US47Flow::MenuShotClear()
+{
+	GMenuShotInside = false;
+	MenuShotClock = 0; MenuShotLastT = -1;
+	if (bMenuShotFade) if (APlayerController* FadePC = M && M->Hud ? M->Hud->GetOwningPlayerController() : nullptr) if (FadePC->PlayerCameraManager) FadePC->PlayerCameraManager->SetManualCameraFade(0.f, FLinearColor::Black, false);
+	bMenuShotFade = false;
+	// the menu's own lights never stand in play
+	if (UPointLightComponent* L = MenuDeskLight.Get()) L->DestroyComponent();
+	if (UDirectionalLightComponent* R = MenuRimLight.Get()) R->DestroyComponent();
+	for (const auto& C : MenuBeaconBalls) if (C.IsValid()) C->DestroyComponent();
+	for (const auto& L : MenuBeaconLights) if (L.IsValid()) L->DestroyComponent();
+	MenuDeskLight.Reset(); MenuRimLight.Reset(); MenuBeaconBalls.Reset(); MenuBeaconLights.Reset();
+}
+
 void US47Flow::TitleView(bool bOn)
 {
-	// MENU-SHOTS-20261202: the title's fade and its inside shot never outlive the title
-	if (!bOn)
-	{
-		GMenuShotInside = false;
-		if (bMenuShotFade) if (APlayerController* FadePC = M && M->Hud ? M->Hud->GetOwningPlayerController() : nullptr) if (FadePC->PlayerCameraManager) FadePC->PlayerCameraManager->SetManualCameraFade(0.f, FLinearColor::Black, false);
-		bMenuShotFade = false;
-	}
+	// MENU-SHOTS-20261202: the title's fade, its inside shot and its lights never outlive the title
+	if (!bOn) MenuShotClear();
 	if (!bOn && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = 0; // MENU-V2-20261127
 	APlayerController* PC = M->Hud ? M->Hud->GetOwningPlayerController() : nullptr;
 	UWorld* World = GameWorld();
@@ -1110,7 +1286,7 @@ void US47Flow::StoryTitleTest(double Dt)
   {
    StopMusic(0);if(!Check(!M->Audio->TitleTextureOn(),TEXT("production StopMusic disables title texture")))return;
    ShowTitleAgain();if(!Check(M->Audio->TitleTextureOn(),TEXT("title refresh restarts texture after explicit stop")))return;
-   M->Mode=EMode::Play;Next(3);return; // Main::Step must clear texture after this Flow step.
+   M->Mode=EMode::Play;MenuShotClear();Next(3);return; // Main::Step must clear texture after this Flow step. (MENU-SHOTS2: and the shots' fade)
   }
   if(StoryTitleTestStage==3)
   {
