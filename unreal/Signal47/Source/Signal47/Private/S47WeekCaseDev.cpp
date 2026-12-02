@@ -139,6 +139,33 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
     [Say]{Say(false,TEXT("it cranked but did not catch"));});
   });
  });
+ // PLAN-CHECK-1 (UKESAKER patch 4, s47.week.Searcher): the searcher in phase three, from the truck or from the door, and where the farm's
+ // hiding places are.
+ E.AddFreeform(Group,TEXT("Week case: phase 3 from the truck"),TEXT("in the truck at the Alderete place: the breach now, the searcher going first to the truck (a turn of its key the last sound), then the hiding places; it gives up after ninety seconds or four looks"),[this,InTruck,Case,Say]
+ {
+  InTruck([this,Case,Say](FS47WeekCase* C)
+  {
+   FString Why;
+   if(!C->DevSearchFrom(true,Why)){Say(false,Why);return;}
+   WaitFor([Case]{FS47WeekCase* W=Case();return W&&W->Phase()==FS47WeekCase::EPhase::Phase3&&W->SearchText().StartsWith(TEXT("searcher "));},6,[Say]{Say(true,TEXT("the searcher is out and going to the truck"));},
+    [Say]{Say(false,TEXT("no searcher came out (s47.week.Searcher 0, or not at the farm?)"));});
+  });
+ });
+ E.AddFreeform(Group,TEXT("Week case: phase 3 from the door"),TEXT("02:50 in front of the feed shed: the breach now and the searcher straight to the hiding places (no sound to go to first); a thought says where to hide"),[AtTheDoor,Say]
+ {
+  AtTheDoor([Say](FS47WeekCase* C)
+  {
+   FString Why;
+   if(!C->DevSearchFrom(false,Why)){Say(false,Why);return;}
+   Say(true,TEXT("the door burst and it is out: get low and dark behind something"));
+  });
+ });
+ E.AddFreeform(Group,TEXT("Week case: show hiding places"),TEXT("the farm's hiding places for the searcher (behind the tractor, the hay stack, the stock tank, the chicken coop), how far each is, and what the searcher is doing"),[Case,Say]
+ {
+  FS47WeekCase* C=Case();
+  if(!C){Say(false,TEXT("Freeform only"));return;}
+  Say(true,C->HidesText());
+ });
  E.AddFreeform(Group,TEXT("Week case: stop and clean"),TEXT("over at once: the stall, the view and whatever is drawn given back; the case as it was before F10"),[Case,Say]
  {
   FS47WeekCase* C=Case();
