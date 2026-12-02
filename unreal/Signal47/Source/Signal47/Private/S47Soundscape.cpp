@@ -243,6 +243,15 @@ void FS47Soundscape::Reset()
 	Due.Reset();
 }
 
+static void SoundscapeHushNight(FS47Ambience& Night, bool bReal, double Tau)
+{
+	// SOUND-SPACE-20261202: a gust stops the crickets but not the fridge: only something real takes the indoor safety bed with it
+	if (bReal) { Night.Hush(4, 0.0, Tau, 4); return; }
+	auto Keep = MoveTemp(Night.OnHush); Night.OnHush = nullptr;
+	Night.Hush(4, 0.0, Tau, 4);
+	Night.OnHush = MoveTemp(Keep);
+}
+
 void FS47Soundscape::StepHush(double Dt)
 {
 	FS47Ambience& Night = *M->Audio->Night;
@@ -273,11 +282,14 @@ void FS47Soundscape::StepHush(double Dt)
 		// At once: not a fade. That is the warning, or the wind.
 		bHush = true; ++HushCount; HushAgain = 1.2;
 		if (bReal) ++RealHushCount;
-		Night.Hush(4, 0.0, 0.07, 4);
+		SoundscapeHushNight(Night, bReal, 0.07);
 		Night.Wires(FVector::ZeroVector, 0);
 		// a strong gust is heard coming through; a weak one is not, and then it is a silence like any other
 		if (!bReal && Gust > 0.65 && M->Audio) M->Audio->Sfx(TEXT("gust"), FS47Sound{ .Gain = float(0.25 + 0.3 * Gust), .Dest = TEXT("outdoor"), .Lp = 1400.f }); // (INDOOR-QUIET-20261120: the outdoor bus)
 		if (M->Omen && M->Space == TEXT("yard")) M->Omen->Felt(ES47OmenChannel::Hush, TEXT("the crickets stopped all at once"), bReal, From, true);
+		// SOUND-SPACE-20261202 (s47.audio.HushIndoors): indoors it is the room's own hum, the fridge and the tubes that stop dead
+		else if (M->Omen && bReal && US47Audio::HushIndoorsOn() && (M->Space == TEXT("room") || M->Space == TEXT("lab")))
+			M->Omen->Felt(ES47OmenChannel::Hush, TEXT("the hum in the room stopped all at once"), true, From, false);
 		if (bLog)
 		{
 			UE_LOG(LogS47Soundscape, Display, TEXT("S47: soundscape hush %d (%s)"), HushCount, bReal ? TEXT("something real") : TEXT("a gust"));
@@ -285,7 +297,7 @@ void FS47Soundscape::StepHush(double Dt)
 	}
 	else if (bHush && bWant)
 	{
-		if ((HushAgain -= Dt) <= 0) { HushAgain = 1.2; Night.Hush(4, 0.0, 0.2, 4); }
+		if ((HushAgain -= Dt) <= 0) { HushAgain = 1.2; SoundscapeHushNight(Night, bReal, 0.2); }
 	}
 	else if (bHush && (HushHold -= Dt) <= 0)
 	{

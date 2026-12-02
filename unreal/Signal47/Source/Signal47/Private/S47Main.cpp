@@ -303,7 +303,7 @@ void US47Main::Step(double Dt)
 	if (!bFree && SaroNight && !bOpening) SaroNight->Frame(Dt);
 	// main.ts: the acoustic space, from where the player stands
 	FString Sp;
-	if (World && World->bDriving) Sp = TEXT("lab");
+	if (World && World->bDriving) Sp = US47Audio::CabSpaceOn() ? TEXT("cab") : TEXT("lab"); // SOUND-SPACE-20261202: the cab its own muffled space
 	else if (World && (World->Area == TEXT("station01") || World->Area == TEXT("room6") || World->Area == TEXT("diner"))) Sp = World->Indoors(P) ? TEXT("room") : TEXT("yard");
 	else if (Web)
 	{

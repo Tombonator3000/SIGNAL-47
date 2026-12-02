@@ -232,6 +232,49 @@ public:
 	void NightLife(float Dt, const FVector& At, double Clock = 0.0);
 	void Far(const FString& Name, const FVector& At, float Gain, float Rate = 1.f);
 	void DuckAll(float Seconds);
+
+	// ---------- SOUND-SPACE-20261202: space and silence (sound audit, slice A) ----------
+	// s47.audio.PreScareVacuum: the breath before a scare. The effects, the ambience and the music are pulled to VacuumDb (-30 dB)
+	// for Seconds (held to 1.2..2.5 s), then the effects are back at once and Hit is called (it plays the scare into the silence);
+	// the ambience and the music come back slowly after it. Returns the seconds until Hit. Off: no vacuum, Hit at once, 0 returned.
+	// A scare's hit is the caller's (S47EncounterSound, the night's scenes): call this instead of DuckAll, or before the hit.
+	float Vacuum(float Seconds, TFunction<void()> Hit = nullptr);
+	static float VacuumSeconds(float Asked);
+	static constexpr float VacuumDb = -30.f;
+	bool InVacuum() const;
+	// s47.audio.HushIndoors: the safety bed. Room tone (SARO's and each building's, S47RoomTone), the hums (the cabinets, the east
+	// wing's tubes and fridge) pass through SafeAmb / SafeSfx (unity gain while nothing is near). A deep hush of the night
+	// (FS47Ambience::Hush at or under SafetyDeep, the soundscape's "something is near", a visit at the door, the tape's hole) takes
+	// them down with it: indoors the room's hum stops dead, which is the warning. Off: they never move (as before).
+	TSharedPtr<FS47GainNode> SafeAmb, SafeSfx;
+	static constexpr double SafetyDeep = 0.05;
+	static bool SafetyHushWanted(double Secs, double Level, bool bOn);
+	void SafetyHush(double Secs, double Level, double Tau, double BackTau);
+	float SafetyLevel() const { return SafeAmb.IsValid() ? float(SafeAmb->Gain.Value()) : 1.f; }
+	// s47.audio.RoomVerb: each of SARO's rooms (and the farm's barn) its own tail on the same two tanks SetRoomVerb has: the sends,
+	// the tanks' size (delay lengths) and how bright the walls are. The larger of this and the east wing's SetRoomVerb is heard.
+	struct FRoomVerb { float Short = 0.f, Long = 0.f, Size = 1.f, Bright = 1.f; };
+	static FRoomVerb RoomVerbFor(const FString& Room); // "control", "corridor", "toilet", "records", "office", "lab", "motel", "barn", "saro"; else none
+	void SetRoomVerbFor(const FString& Room, float Tau = 0.4f);
+	const FString& RoomVerbRoom() const { return VerbRoomName; }
+	// s47.audio.LowBeepBody: a sine beep under 80 Hz (a heartbeat) gets its 2nd and 3rd harmonics and a short low thump, so small
+	// speakers (a TV, a laptop) carry it. Pure: whether this beep gets the body.
+	static bool BeepBody(float Freq, const FString& Type, bool bOn);
+	// s47.audio.CabSpace: the truck's cab is its own muffled space ("cab", S47Main): placed sounds further than CabNear from the ears
+	// go through the outdoor bus at CabInterior (S47IndoorAudio); what is on or in the truck (a knock on the roof) stays clean.
+	static constexpr double CabInterior = 0.75, CabNear = 3.5;
+	static bool CabMuffles(const FString& InSpace, bool bOn, bool bPlaced, bool bDefaultDest, double DistToEar);
+	// the cvars (game thread)
+	static bool HushIndoorsOn();
+	static bool PreScareVacuumOn();
+	static bool RearShadeOn();
+	static bool RoomVerbOn();
+	static bool CabSpaceOn();
+	static bool LowBeepBodyOn();
+	const FString& SpaceNow() const { return Space; }
+	FVector EarAt() const { return Ear; }
+	static bool SpaceSelfTest(TArray<FString>& Lines);
+	static bool ShadeCutOk(); // the rear shade's rules (pure)
 	void Shutter(const FString& Dest = FString(), float When = 0.f); // Dest: '' or 'radio'
 	void Shutter(TSharedPtr<FS47AudioNode> Dest, float When = 0.f);
 	void Servo(float Secs, TOptional<FVector> At = {});
@@ -364,6 +407,14 @@ private:
 	TMap<FString, TSharedPtr<FS47GainNode>> Hums;
 	TMap<FString, float> HumGain;
 	TSharedPtr<FS47GainNode> VerbSend[2]; float VerbWant[2] = { 0.f, 0.f }; // EASTWING-SOUND-20261120
+	// SOUND-SPACE-20261202: the tanks' parts (their size and brightness are the room's), the room's own sends, and what is applied
+	TSharedPtr<FS47DelayNode> VerbDelay[2][4]; TSharedPtr<FS47BiquadFilterNode> VerbLp[2][4];
+	float VerbRoom[2] = { 0.f, 0.f }, VerbApplied[2] = { 0.f, 0.f }; FRoomVerb VerbShape; FString VerbRoomName;
+	void BuildVerb();
+	void ApplyVerb(float Tau);
+	FVector Ear = FVector::ZeroVector;
+	double VacuumUntil = -1.0; uint32 VacuumSerial = 0;
+	int8 BeepBodyTest = -1; // the self test's override of s47.audio.LowBeepBody (-1: the cvar)
 	friend class FS47EastWingSound;
 	friend struct FS47IndoorAudioTestAccess; // INDOOR-QUIET-20261120: its self test sounds an offline audio (S47IndoorAudio.cpp)
 	TMap<FString, TArray<TSharedPtr<FS47OscillatorNode>>> HumSources;
