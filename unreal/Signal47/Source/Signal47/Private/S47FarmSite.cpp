@@ -35,6 +35,7 @@
 #include "S47Glimpses.h"
 #include "S47Night.h"
 #include "S47Audio.h"
+#include "S47WebAudio.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
@@ -827,7 +828,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   if(VisitWho==1)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
   // ALIEN-PROFILE-20261123 (S47AlienProfile.h): the figure's card, as it is read this visit: its goal, its signature, its leans, its numbers
   if(VisitWho>=0&&VisitWho<=2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: %s"),*S47AlienProfile::Describe(S47AlienProfile::OfVisit(VisitWho)));
-  VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;HuntHushDue=-1;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
+  VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;HuntHushDue=-1;bHuntedVisit=false;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
   RadioSeen=M->FieldRadio?M->FieldRadio->MessagesHeard():0;
   // FIELD-CHASE-20261114: nothing known yet; the body, when it comes, was drawn to where the player stands now.
   Chase.Reset(VisitWho,Feet);ChaseSignAge=-1e6;ChaseLostFor=0;ChaseSaidAt=-1e6;ChaseGoal.Reset();bSmallHunting=bSmallSearchSaid=bSmallGaveUp=bChaseRefused=false;
@@ -901,7 +902,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    if(bTestNoticed||(bTestSpotted&&ChaseAllowed()))
    {
     const auto Cue=Chase.Spot(Feet,bTestNoticed);
-    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);}
+    if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);}
    }
   }
   else if(VisitAge>25){EndVisit(false);}
@@ -940,7 +941,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     const auto& T=FS47FieldChase::Temper(0);
     G->DevMode(FS47RoswellBrain::EMode::Hunt,bTestNoticed?0.:T.SearchSeconds,T.SearchRadius);Visit=3;VisitPatience=FMath::Max(VisitPatience,60.);bSmallHunting=true;
     UE_LOG(LogTemp,Display,TEXT("S47: site visit: it hunts now"));
-    if(!bTestNoticed){ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();const auto V=G->Individuals();SayChase(FS47FieldChase::ECue::Began,FS47FieldChase::EBy::Sight,V.IsEmpty()?KnownAt:V[0].Pos);}
+    if(!bTestNoticed){ChaseSignAge=0;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();const auto V=G->Individuals();SayChase(FS47FieldChase::ECue::Began,FS47FieldChase::EBy::Sight,V.IsEmpty()?KnownAt:V[0].Pos);}
     else ChaseSignAge=1e6;
    }
    else if(bPerceived&&!bChaseRefused)
@@ -1031,7 +1032,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
     if(bChaseSeen||!S47Observe::Contract())
     {
      const auto Cue=Chase.Spot(Feet,false);
-     if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;ChaseNight=FS47FreeformSession::NightOf(Clock);M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);UE_LOG(LogTemp,Display,TEXT("S47: arroyo: standing still did not help, it has the player (%.1f m)"),To);}
+     if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseSignAge=0;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(Clock);M->RequestAutosave();SayChase(Cue,FS47FieldChase::EBy::Sight,BodyAt);UE_LOG(LogTemp,Display,TEXT("S47: arroyo: standing still did not help, it has the player (%.1f m)"),To);}
      RuleBreak.Reset(); // (spent for this visit by bPlanBroke: its walk pace off, the chase's own pace from here)
      bChaseSensed=false; // (alert now, it looks round wider: the chase's step asks its senses again, as it did before)
     }
@@ -1069,7 +1070,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    // ALIEN-AI-CONTRACT-20261122 (S47Observe.h): the chase is given what its body saw and heard (the feet only where it saw them), not
    // where the player is; s47.alien.Contract 0: the feet handed in, as before (the same answers either way).
    const auto Cue=S47Observe::Contract()?Chase.Step(Dt,FS47FieldChase::Observe(bSeen,Feet,Heard,By),BodyAt):Chase.Step(Dt,bSeen,Heard,By,Feet,BodyAt);
-   if(Cue==FS47FieldChase::ECue::Began){Visit=3;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
+   if(Cue==FS47FieldChase::ECue::Began){Visit=3;bHuntedVisit=true;ChaseNight=FS47FreeformSession::NightOf(M->Freeform->Clock());M->RequestAutosave();}
    if(Cue==FS47FieldChase::ECue::GaveUp||Cue==FS47FieldChase::ECue::Passed)Visit=2; // no longer hunting (FS47DoorLoop::Chased reads 3)
    if(Cue==FS47FieldChase::ECue::Passed)UE_LOG(LogTemp,Display,TEXT("S47: field chase: kind %d looks and goes: tonight's chase was night %d's"),VisitWho,ChaseNight);
    // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's listen where it found nobody; seen to, its thought in place of the chase's line
@@ -1260,7 +1261,7 @@ void FS47FarmSite::HuntFeltTell(int32 Step,const FVector& From,const FVector& Fe
   const int32 V=int32(S47Felt::BeatSeed(M,Night,uint32(Step))&0xff);
   if(Step<3||(!Plan.bAlienSound&&!Plan.bNearBehind))M->Audio->Sfx(S47Felt::StepSoundForWith(bOff,FString(),V),FS47Sound{.Gain=Step==1?.2f:Step==2?.32f:.4f,.Rate=.55f,.At=StepAt});
   else M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.32f,.At=From+FVector(0,1,0)});
-  if(Step==2&&Plan.bMovingStep2)
+  if(Step==2&&Plan.bMovingStep2&&bOff) // (s47.felt.OffAxis 0: no moving sound)
   {
    // week 3: it shifts: a second step off to one side of the first, a little later
    const FVector Side=FVector(-(Feet-From).Z,0,(Feet-From).X).GetSafeNormal()*((V&1)?5.:-5.);
@@ -1309,13 +1310,39 @@ namespace S47FarmSiteAfter
  constexpr double HushReachFrom=250.,RadioSeconds=20.;
 }
 bool FS47FarmSite::AftermathOn(){return S47FarmSiteAfter::CvAftermath.GetValueOnGameThread()!=0;}
-bool FS47FarmSite::AftermathWith(bool bOn,bool bTaken,int32 ChaseNightWas,int32 NightNow){return bOn&&!bTaken&&ChaseNightWas>0&&ChaseNightWas==NightNow;}
+bool FS47FarmSite::AftermathWith(bool bOn,bool bTaken,bool bHunted){return bOn&&!bTaken&&bHunted;}
+
+// the lamp's stutter let go: never left flickering (a lamp gone meanwhile has nothing to let go)
+void FS47FarmSite::EndAfterLamp()
+{
+ if(AfterLampLeft<0)return;
+ AfterLampLeft=-1;
+ if(FS47Flashlight* L=M&&M->Night?M->Night->Flashlight.Get():nullptr)L->Flicker(0,TEXT("aftermath"));
+}
+
+// the drive away's noise stopped at once (out of the cab, the night over): faded in a tenth of a second, the sources ended
+void FS47FarmSite::StopAfterRadio()
+{
+ AfterRadioLeft=-1;
+ if(M&&M->Audio&&M->Audio->Ctx.IsValid()&&(AfterRadioSrc.Num()||AfterRadioGain.Num()))
+ {
+  FS47AudioContext::FBatch Batch(*M->Audio->Ctx);const double Now=M->Audio->Ctx->CurrentTime();
+  for(const TSharedPtr<FS47GainNode>& G:AfterRadioGain)if(G){G->Gain.CancelAndHoldAtTime(Now);G->Gain.SetTargetAtTime(0,Now,.03);}
+  for(const TSharedPtr<FS47BufferSourceNode>& S:AfterRadioSrc)if(S)S->Stop(Now+.15);
+ }
+ AfterRadioSrc.Reset();AfterRadioGain.Reset();
+}
 double FS47FarmSite::WithdrawLinger(uint32 Seed){return 20.+20.*double(HashCombine(Seed,0x4c494e47u)%1000u)/999.;}
 
 void FS47FarmSite::StepAftermath(double Dt)
 {
+ // the lamp's stutter runs out whatever else happens (no lamp left flickering)
+ if(AfterLampLeft>=0&&(AfterLampLeft-=Dt)<0)EndAfterLamp();
+ const bool bDrive=M&&M->World&&M->World->bDriving;
+ // the radio's noise: twenty seconds, or until the player is out of the cab
+ if(AfterRadioLeft>=0&&((AfterRadioLeft-=Dt)<0||!bDrive))StopAfterRadio();
  if(AfterNight<=0)return;
- if(!M||!M->Freeform||!AftermathOn()||FS47FreeformSession::NightOf(M->Freeform->Clock())!=AfterNight){AfterNight=0;bAfterLamp=bAfterRadio=false;AfterLampLeft=-1;return;}
+ if(!M||!M->Freeform||!AftermathOn()||FS47FreeformSession::NightOf(M->Freeform->Clock())!=AfterNight){AfterNight=0;bAfterLamp=bAfterRadio=false;EndAfterLamp();StopAfterRadio();return;}
  // the crickets: a hush round the place's middle, kept up while the player is anywhere near it (nothing on the gear: S47Felt::HushAt)
  if((AfterPostIn-=Dt)<=0&&M->Player&&M->Web&&M->Web->Area()==AfterArea)
  {
@@ -1325,7 +1352,6 @@ void FS47FarmSite::StepAftermath(double Dt)
  }
  // the lamp: the next time it is switched on, the contact goes for a moment and comes back
  FS47Flashlight* L=M->Night?M->Night->Flashlight.Get():nullptr;
- if(AfterLampLeft>=0&&(AfterLampLeft-=Dt)<0){AfterLampLeft=-1;if(L)L->Flicker(0,TEXT("aftermath"));}
  if(bAfterLamp&&L)
  {
   if(L->bOn&&!bAfterLampWas&&!(M->Flow&&M->Flow->bCalmFlash))
@@ -1337,15 +1363,16 @@ void FS47FarmSite::StepAftermath(double Dt)
   bAfterLampWas=L->bOn;
  }
  // the drive away: the truck's radio picks up the place's noise, about twenty seconds, through its own speaker
- const bool bDrive=M->World&&M->World->bDriving;
  if(bAfterRadio&&bDrive&&!bAfterDroveWas&&M->Audio)
  {
   bAfterRadio=false;
   for(int32 I=0;I<3;++I)
   {
-   M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=I==0?.26f:.18f-.04f*float(I-1),.Rate=.85f-.05f*float(I),.When=float(I)*6.5f,.Dest=TEXT("radio"),.Lp=2200.f,.Dur=7.f});
-   M->Audio->Sfx(M->Audio->Or(TEXT("radio_crackle_long"),TEXT("click")),FS47Sound{.Gain=.2f,.Rate=.9f,.When=2.f+float(I)*6.5f,.Dest=TEXT("radio")});
+   const FS47Play P1=M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=I==0?.26f:.18f-.04f*float(I-1),.Rate=.85f-.05f*float(I),.When=float(I)*6.5f,.Dest=TEXT("radio"),.Lp=2200.f,.Dur=7.f});
+   const FS47Play P2=M->Audio->Sfx(M->Audio->Or(TEXT("radio_crackle_long"),TEXT("click")),FS47Sound{.Gain=.2f,.Rate=.9f,.When=2.f+float(I)*6.5f,.Dest=TEXT("radio")});
+   for(const FS47Play* P:{&P1,&P2}){if(P->Src)AfterRadioSrc.Add(P->Src);if(P->Gain)AfterRadioGain.Add(P->Gain);}
   }
+  AfterRadioLeft=S47FarmSiteAfter::RadioSeconds;
   UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath: the truck's radio carries the place's noise on the drive away (%.0f s)"),S47FarmSiteAfter::RadioSeconds);
  }
  bAfterDroveWas=bDrive;
@@ -1569,9 +1596,11 @@ void FS47FarmSite::EndVisit(bool bTaken)
  const bool bWas=Visit>=2;
  // HORROR-LADDER-20261202: the one ladder let go; a hunt survived leaves the place wrong for the rest of the night (s47.farm.Aftermath)
  S47Felt::Release(S47Felt::VisitOwner);HuntHushDue=-1;
- if(M&&M->Freeform&&M->Player&&AftermathWith(AftermathOn(),bTaken,ChaseNight,FS47FreeformSession::NightOf(M->Freeform->Clock())))
+ const bool bHunted=bHuntedVisit;bHuntedVisit=false;
+ if(M&&M->Freeform&&M->Player&&AftermathWith(AftermathOn(),bTaken,bHunted))
  {
-  AfterNight=FS47FreeformSession::NightOf(M->Freeform->Clock());AfterAt=Middle;AfterArea=AreaId;AfterPostIn=0;AfterLampLeft=-1;
+  EndAfterLamp();StopAfterRadio();
+  AfterNight=FS47FreeformSession::NightOf(M->Freeform->Clock());AfterAt=Middle;AfterArea=AreaId;AfterPostIn=0;
   const FS47Flashlight* AL=M->Night?M->Night->Flashlight.Get():nullptr;
   bAfterLamp=true;bAfterLampWas=AL&&AL->bOn;bAfterRadio=true;bAfterDroveWas=M->World&&M->World->bDriving;
   UE_LOG(LogTemp,Display,TEXT("S47: site visit aftermath at %s (night %d): no crickets there tonight, the lamp's next switching on, the drive away"),*Place,AfterNight);

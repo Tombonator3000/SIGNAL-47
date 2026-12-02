@@ -119,8 +119,9 @@ public:
  // Continue finds the night as it was). 0: nothing after, as before. The visit's own ladder (s47.felt.*, S47Rumble.h S47Felt) owns the
  // one ladder while a visit is on here.
  static bool AftermathOn();
- // pure: whether a visit that ended this way leaves the aftermath (a hunt began tonight and it did not take the player)
- static bool AftermathWith(bool bOn,bool bTaken,int32 ChaseNightWas,int32 NightNow);
+ // pure: whether a visit that ended this way leaves the aftermath: this very visit hunted the player (bHunted, set as its hunt began;
+ // not a calm visit later the same night, not a visit after a Continue) and did not take them
+ static bool AftermathWith(bool bOn,bool bTaken,bool bHunted);
  bool AftermathArmed() const{return AfterNight>0;}
  // pure: how long the night stays wrong after something withdraws (s47.felt.QuietRules: 20 to 40 s by Seed)
  static double WithdrawLinger(uint32 Seed);
@@ -408,7 +409,11 @@ private:
  // holds, where, the lamp's next switching on, the drive away), and where the player hid when the hunt let go
  void HuntFeltTell(int32 Step,const FVector& From,const FVector& Feet);
  double HuntHushDue=-1;
- int32 AfterNight=0;FVector AfterAt=FVector::ZeroVector;FString AfterArea;double AfterPostIn=0,AfterLampLeft=-1;
+ int32 AfterNight=0;FVector AfterAt=FVector::ZeroVector;FString AfterArea;double AfterPostIn=0,AfterLampLeft=-1,AfterRadioLeft=-1;
+ TArray<TSharedPtr<class FS47BufferSourceNode>> AfterRadioSrc;TArray<TSharedPtr<class FS47GainNode>> AfterRadioGain; // the drive away's noise, to stop it
+ void StopAfterRadio();
+ void EndAfterLamp();
+ bool bHuntedVisit=false; // this visit hunted the player (its hunt began)
  bool bAfterLamp=false,bAfterLampWas=false,bAfterRadio=false,bAfterDroveWas=false,bHidKnown=false;
  FVector HidAt=FVector::ZeroVector;
  void StepAftermath(double Dt);

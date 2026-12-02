@@ -189,12 +189,12 @@ bool S47Felt::Hush(US47Main* M, double Seconds)
 bool S47Felt::HushAt(US47Main* M, const FVector& At, double Seconds, const FString& IdBase)
 {
 	if (!M || !M->Omen || !(Seconds > 0) || At.ContainsNaN() || IdBase.IsEmpty()) return false;
-	// A hush the night's sense reads (the crickets, the wind's voices, the animals within 80 m) but no gear does: severe enough to still
+	// A hush only the night's sounds read (the crickets, the wind's voices within 80 m; bHushOnly: no level, no animal, no onset): severe enough to still
 	// the night (FS47Soundscape's HushSeverity, 0.35), with a reach of half a metre, so the lamp, the walkie and the strain at the eyes
 	// read nothing of it. "script:", so the stare and the real heartbeat do not count it. One reader in five misses any source by its
 	// id (FS47Omen::Misses): the first of four ids the hush does not miss tonight is taken.
 	FS47OmenSource Src;
-	Src.At = At; Src.Severity = .36; Src.Reach = .5;
+	Src.At = At; Src.Severity = .36; Src.Reach = .5; Src.bHushOnly = true; // only the night's sounds read it
 	Src.Id = IdBase;
 	for (int32 I = 0; I < 4; ++I)
 	{
@@ -410,15 +410,19 @@ bool S47Rumble::SelfTest(TArray<FString>& Lines)
 		FS47OmenSource Rl = Sc; Rl.Id = TEXT("visit"); Signs.Add(Rl);
 		Check(All > .4 && Real == 0 && FS47Omen::LevelRealAt(FVector::ZeroVector, Signs) > .4 && FS47Omen::IsScript(TEXT("script:x")) && !FS47Omen::IsScript(TEXT("visit")),
 			TEXT("real heart: a script: sign counts in the level, not in what is really out there"));
+		TArray<FS47OmenSource> Hushed;
+		FS47OmenSource Hs; Hs.Id = TEXT("script:felt_hush"); Hs.At = FVector::ZeroVector; Hs.Severity = .36; Hs.Reach = .5; Hs.bHushOnly = true; Hushed.Add(Hs);
+		Check(FS47Omen::LevelAt(FVector::ZeroVector, Hushed) == 0 && FS47Omen::SenseFrom(FVector(30, 0, 0), Hushed, FS47Omen::SenseWiden, nullptr, nullptr) == 0,
+			TEXT("hush: a felt hush is no level and nothing an animal, the tape or the lights sense (only the night's sounds read it)"));
 		Check(FS47Stress::HeartGap(1, FS47Stress::HeartNear(true, 0, .6, 0), .5) == 0 && FS47Stress::HeartGap(1, FS47Stress::HeartNear(false, 0, .6, 0), .5) > 0
 			&& FS47Stress::HeartNear(true, .7, 0, 0) == .7 && FS47Stress::HeartNear(true, 0, .6, .3) == .3,
 			TEXT("real heart: hidden with only a felt sign near, no heartbeat (0: one, as before); the walkie's presence and a real source still do"));
 	}
 	// the aftermath of a hunt survived (s47.farm.Aftermath)
 	{
-		Check(FS47FarmSite::AftermathWith(true, false, 9, 9) && !FS47FarmSite::AftermathWith(false, false, 9, 9) && !FS47FarmSite::AftermathWith(true, true, 9, 9)
-			&& !FS47FarmSite::AftermathWith(true, false, 8, 9) && !FS47FarmSite::AftermathWith(true, false, 0, 1),
-			TEXT("aftermath: only a hunt begun tonight that did not take the player leaves the place wrong (0: never)"));
+		Check(FS47FarmSite::AftermathWith(true, false, true) && !FS47FarmSite::AftermathWith(false, false, true) && !FS47FarmSite::AftermathWith(true, true, true)
+			&& !FS47FarmSite::AftermathWith(true, false, false),
+			TEXT("aftermath: only the visit that hunted the player, and did not take them, leaves the place wrong (0: never)"));
 	}
 	return bOk;
 }

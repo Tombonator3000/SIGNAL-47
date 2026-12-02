@@ -158,7 +158,7 @@ void FS47Outfit::Step(double Dt)
    (void)bCarrier; // (review: the carrier's line is added beside the band's own null, never instead of it)
    for(const FS47OmenSource& S:M->Omen->Sources())
    {
-    if(S.bResidual||S.Severity<=0)continue;
+    if(S.bResidual||S.bHushOnly||S.Severity<=0)continue; // (HORROR-LADDER-20261202: a felt hush is nothing to find)
     const double Metres=FVector2D(S.At.X-P.X,S.At.Z-P.Z).Size();
     if(Metres<BestM){BestM=Metres;Best=&S;}
    }

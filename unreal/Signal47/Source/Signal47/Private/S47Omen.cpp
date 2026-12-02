@@ -84,7 +84,7 @@ double FS47Omen::LevelAt(const FVector& Eye, const TArray<FS47OmenSource>& In)
 	double Level = 0;
 	for (const FS47OmenSource& Src : In)
 	{
-		if (Src.At.ContainsNaN()) continue;
+		if (Src.At.ContainsNaN() || Src.bHushOnly) continue; // (HORROR-LADDER-20261202: a hush is no level)
 		const double Sev = FMath::Clamp(Src.Severity, 0.0, 1.0) * (Src.bComing ? ComingShare : 1.0);
 		Level = FMath::Max(Level, Sev * Falloff(FVector::Distance(Eye, Src.At), Src.Reach));
 	}
@@ -103,7 +103,7 @@ double FS47Omen::SenseFrom(const FVector& Where, const TArray<FS47OmenSource>& I
 	double Best = 0;
 	for (const FS47OmenSource& Src : In)
 	{
-		if (Src.bResidual || Src.At.ContainsNaN()) continue;
+		if (Src.bResidual || Src.bHushOnly || Src.At.ContainsNaN()) continue; // (HORROR-LADDER-20261202: a hush is sensed by the night's sounds only)
 		const double Span = FMath::Max(MinSense, Src.Reach * FMath::Max(1.0, Widen));
 		const double Got = FMath::Clamp(Src.Severity, 0.0, 1.0) * Falloff(S47OmenLocal::Horizontal(Where, Src.At), Span);
 		if (Got > Best)
@@ -514,7 +514,7 @@ void FS47Omen::Step(double Dt)
 	TSet<FString> Here;
 	for (const FS47OmenSource& Src : Now)
 	{
-		if (Src.bResidual || Src.Severity < S47OmenLocal::OnsetSeverity) continue;
+		if (Src.bResidual || Src.bHushOnly || Src.Severity < S47OmenLocal::OnsetSeverity) continue;
 		const double Span = FMath::Max(MinSense, Src.Reach * SenseWiden);
 		if (S47OmenLocal::Horizontal(Eye, Src.At) >= Span) continue;
 		Here.Add(Src.Id);

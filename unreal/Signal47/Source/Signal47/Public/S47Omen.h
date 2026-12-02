@@ -33,6 +33,10 @@ struct FS47OmenSource
 	double Reach = 0;                // metres: nothing of it at or beyond this
 	bool bComing = false;            // its first sign only: the body or the light is not here yet
 	bool bResidual = false;          // what one left (marks, a ring): a faint touch on the gear, no silence, no animal
+	// HORROR-LADDER-20261202 (S47Felt::HushAt; set only by the s47.felt.OneLadder / s47.farm.Aftermath hush): a hush only. The night's
+	// sounds (FS47Soundscape, reading Sources) go still for it; nothing else reads it: not the level, SenseAt (animals, the tape, the farm's
+	// lights), the onsets, nor the truck's direction finder.
+	bool bHushOnly = false;
 };
 
 /** The things that read the signs, each of which may miss a real source on its own. */

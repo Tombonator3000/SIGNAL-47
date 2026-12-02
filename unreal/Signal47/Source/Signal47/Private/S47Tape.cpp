@@ -412,6 +412,7 @@ void FS47Tape::Step(double Dt)
 				double Nearest = 1e18;
 				for (const FS47OmenSource& Src : M->Omen->Sources())
 				{
+					if (Src.bHushOnly) continue; // HORROR-LADDER-20261202: a felt hush is no source
 					const double D = FVector::DistSquared(Src.At, From);
 					if (D < Nearest) { Nearest = D; BestSource = Src.Id; }
 				}

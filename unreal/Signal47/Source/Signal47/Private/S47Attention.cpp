@@ -413,7 +413,7 @@ void FS47Attention::Step(double Dt)
  StepFloor(Night); // LOOP-ATTN-20261124
  // FELT-0212: the place the cost was earned at, named a few seconds after the cost's own first beat
  if(TieIn>=0&&(TieIn-=Dt)<0){TieIn=-1;if(M->UI&&!TieLine.IsEmpty())M->UI->Thought(TieLine,5.f,true);TieLine.Reset();}
- if(Visit!=EVisit::None){StepVisit(Dt);return;}
+ if(Visit!=EVisit::None){HushStepIn=-1;StepVisit(Dt);return;} // HORROR-LADDER-20261202: a hush's pending step is dropped while a visit runs
  Gains(Dt);
  StepFelt(Dt,Night,Hour);
  StepSabotage(Dt,Hour,Night,Day);
@@ -686,7 +686,8 @@ void FS47Attention::FeltTell(int32 Step)
  const FS47FreeformSession* F=S47AttentionLocal::Session(M);
  const int32 Night=F?FS47FreeformSession::NightOf(F->Clock()):1;
  const uint32 Seed=S47Felt::BeatSeed(M,Night,0x41545400u+uint32(Step));
- const bool bNear=Step==3&&SitePlan.bNearBehind;
+ // (s47.felt.OffAxis 0: no sound behind the player at all; the last step's far noise ahead, as before)
+ const bool bOffAxis=S47Felt::OffAxisOn(),bNear=Step==3&&SitePlan.bNearBehind&&bOffAxis;
  if(M->Omen)
  {
   FS47OmenSource Src;Src.Id=TEXT("script:attention_felt");Src.At=S47Felt::FeltSoundAt(Feet,Ahead,FMath::Min(Far,30.),Seed);Src.Severity=Sev;Src.Reach=FS47Omen::ReachFor(Sev);
@@ -703,19 +704,19 @@ void FS47Attention::FeltTell(int32 Step)
    FS47Sound Hiss;Hiss.Gain=Step==1?.22f:.38f;Hiss.Rate=Step==1?.8f:.9f;
    M->Audio->Sfx(M->Audio->Or(Step==1?TEXT("radio_crackle_long"):TEXT("radio_crackle_short"),TEXT("click")),Hiss);
   }
-  if(Step==2&&SitePlan.bMovingStep2)
+  if(Step==2&&SitePlan.bMovingStep2&&bOffAxis)
   {
    // week 3: something out there moves round the player, behind one shoulder and then the other
    const FVector A=S47Felt::FeltSoundAt(Feet,Ahead,14.,Seed),B=S47Felt::FeltSoundAt(Feet,Ahead,13.,Seed^(1u<<7));
-   M->Audio->Sfx(S47Felt::StepSoundForWith(true,FString(),int32(Seed)),FS47Sound{.Gain=.22f,.Rate=.6f,.At=A});
-   M->Audio->Sfx(S47Felt::StepSoundForWith(true,FString(),int32(Seed)+1),FS47Sound{.Gain=.2f,.Rate=.58f,.At=B,.When=1.3f});
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOffAxis,FString(),int32(Seed)),FS47Sound{.Gain=.22f,.Rate=.6f,.At=A});
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOffAxis,FString(),int32(Seed)+1),FS47Sound{.Gain=.2f,.Rate=.58f,.At=B,.When=1.3f});
   }
-  if(Step==3&&!bNear&&SitePlan.bAlienSound){FS47Sound Far3;Far3.Gain=.3f;Far3.Rate=.8f;Far3.At=S47Felt::FeltSoundAt(Feet,Ahead,Far,Seed)+FVector(0,1,0);M->Audio->Sfx(TEXT("alienRadio"),Far3);}
+  if(Step==3&&!bNear&&(SitePlan.bAlienSound||SitePlan.bNearBehind)){FS47Sound Far3;Far3.Gain=.3f;Far3.Rate=.8f;Far3.At=S47Felt::FeltSoundAt(Feet,Ahead,Far,Seed)+FVector(0,1,0);M->Audio->Sfx(TEXT("alienRadio"),Far3);}
   if(bNear)
   {
    // three metres behind, a little off the shoulder: one step, and a breath of the place's noise under it, low
-   const FVector Behind=S47Felt::FeltSoundAtWith(true,Feet,Ahead,3.,Seed);
-   M->Audio->Sfx(S47Felt::StepSoundForWith(true,M->Night?M->Night->SurfaceAt():FString(),int32(Seed)),FS47Sound{.Gain=.5f,.Rate=.7f,.At=Behind});
+   const FVector Behind=S47Felt::FeltSoundAtWith(bOffAxis,Feet,Ahead,3.,Seed);
+   M->Audio->Sfx(S47Felt::StepSoundForWith(bOffAxis,M->Night?M->Night->SurfaceAt():FString(),int32(Seed)),FS47Sound{.Gain=.5f,.Rate=.7f,.At=Behind});
    M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.12f,.Rate=.6f,.At=Behind+FVector(0,1.5,0),.When=.35f,.Lp=900.f});
   }
  }
