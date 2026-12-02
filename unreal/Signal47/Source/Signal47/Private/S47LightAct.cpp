@@ -10,9 +10,12 @@ namespace S47LightActLocal
 	TAutoConsoleVariable<int32> CvLightsNoOverlap(TEXT("s47.lights.NoOverlap"), 1, TEXT("LIGHTS-ONE-20261203 (TOTAL-PAKKE.md 5, cuts 10-14): 1 one light act a night of the family that overlapped: flyover or response_lights over SARO (one act, two forms), farm_lights or town_lights (one act, lights over a place), the sky formations after week one (only on the Hive's formation nights, with its mark), and the light at SARO's windows (once a game); the Hive's plan picks which, the rest yield. The Story's LineLights and StarHole do not come. 0: as before."));
 	int32 LaNight = 0;
 	FString LaId;
+	int32 LaDropNight = 0;
+	int32 LaForce = -1;
 }
 
-bool S47LightAct::NoOverlap() { return S47LightActLocal::CvLightsNoOverlap.GetValueOnGameThread() > 0; }
+bool S47LightAct::NoOverlap() { return S47LightActLocal::LaForce >= 0 ? S47LightActLocal::LaForce > 0 : S47LightActLocal::CvLightsNoOverlap.GetValueOnGameThread() > 0; }
+void S47LightAct::SetForTest(int32 On) { S47LightActLocal::LaForce = On < 0 ? -1 : On > 0 ? 1 : 0; }
 
 S47LightAct::EForm S47LightAct::FormOf(const FString& Id)
 {
@@ -48,6 +51,7 @@ FString S47LightAct::PickOf(const TArray<FString>& PlanOrder)
 }
 bool S47LightAct::FormationWith(bool bOn, int32 Night, bool bHiveMarkNight) { return !bOn || Night <= BackgroundNights || bHiveMarkNight; }
 bool S47LightAct::WindowsWith(bool bOn, bool bHadBefore) { return !bOn || !bHadBefore; }
+bool S47LightAct::PickHolds(double NightHour, bool bDropped) { return !bDropped && (NightHour < 0 || NightHour < PickCutoff); }
 
 FString S47LightAct::HivePick(int32 Night)
 {
@@ -64,12 +68,19 @@ FString S47LightAct::HivePick(int32 Night)
 			if (Acts.IsValidIndex(Mind->Plan.Act[I]) && Acts[Mind->Plan.Act[I]].Id) Order.Add(Acts[Mind->Plan.Act[I]].Id);
 	return PickOf(Order);
 }
-bool S47LightAct::May(const FString& Id, int32 Night)
+bool S47LightAct::May(const FString& Id, int32 Night, double NightHour)
 {
 	if (!NoOverlap() || !IsLight(Id)) return true;
-	const bool bOk = MayWith(true, Id, Night, S47LightActLocal::LaNight, S47LightActLocal::LaId, HivePick(Night));
-	return bOk;
+	const FString Pick = PickHolds(NightHour, PickDropped(Night)) ? HivePick(Night) : FString();
+	return MayWith(true, Id, Night, S47LightActLocal::LaNight, S47LightActLocal::LaId, Pick);
 }
+void S47LightAct::DropPick(int32 Night, const FString& Pick)
+{
+	if (Night <= 0 || S47LightActLocal::LaDropNight == Night) return;
+	S47LightActLocal::LaDropNight = Night;
+	UE_LOG(LogTemp, Display, TEXT("S47: lights: the Hive's pick %s cannot come on night %d; the night's light act is free"), *Pick, Night);
+}
+bool S47LightAct::PickDropped(int32 Night) { return Night > 0 && S47LightActLocal::LaDropNight == Night; }
 void S47LightAct::Note(const FString& Id, int32 Night)
 {
 	if (!IsLight(Id) || Night <= 0) return;
@@ -81,8 +92,9 @@ int32 S47LightAct::ClaimedNight() { return S47LightActLocal::LaNight; }
 FString S47LightAct::ClaimedId() { return S47LightActLocal::LaId; }
 void S47LightAct::Load(const S47J::FObj& Saved)
 {
-	S47LightActLocal::LaNight = 0; S47LightActLocal::LaId.Empty();
+	S47LightActLocal::LaNight = 0; S47LightActLocal::LaId.Empty(); S47LightActLocal::LaDropNight = 0;
 	if (!Saved.IsValid()) return;
+	S47LightActLocal::LaDropNight = FMath::Clamp(S47J::Int(Saved, TEXT("dropped"), 0), 0, 10000);
 	const FString Id = S47J::Str(Saved, TEXT("id"));
 	const int32 Night = S47J::Int(Saved, TEXT("night"), 0);
 	if (!IsLight(Id) || Night <= 0 || Night > 10000) return;
@@ -90,10 +102,11 @@ void S47LightAct::Load(const S47J::FObj& Saved)
 }
 S47J::FObj S47LightAct::Save()
 {
-	if (S47LightActLocal::LaNight <= 0 || S47LightActLocal::LaId.IsEmpty()) return nullptr;
+	const bool bClaim = S47LightActLocal::LaNight > 0 && !S47LightActLocal::LaId.IsEmpty();
+	if (!bClaim && S47LightActLocal::LaDropNight <= 0) return nullptr;
 	S47J::FObj O = S47J::New();
-	S47J::Set(O, TEXT("night"), S47LightActLocal::LaNight);
-	S47J::Set(O, TEXT("id"), S47LightActLocal::LaId);
+	if (bClaim) { S47J::Set(O, TEXT("night"), S47LightActLocal::LaNight); S47J::Set(O, TEXT("id"), S47LightActLocal::LaId); }
+	if (S47LightActLocal::LaDropNight > 0) S47J::Set(O, TEXT("dropped"), S47LightActLocal::LaDropNight);
 	return O;
 }
 
@@ -127,7 +140,8 @@ bool S47LightAct::SelfTest(TArray<FString>& Lines)
 		bool bHive = Pick == TEXT("town_lights") && PickOf({ TEXT("dogs_hush"), TEXT("landing") }).IsEmpty();
 		bHive &= MayWith(true, TEXT("town_lights"), 12, 0, FString(), Pick) && !MayWith(true, TEXT("flyover"), 12, 0, FString(), Pick) && !MayWith(true, TEXT("sky_formation"), 12, 0, FString(), Pick)
 			&& !MayWith(true, TEXT("farm_lights"), 12, 0, FString(), Pick) && MayWith(true, TEXT("cattle_ring"), 12, 0, FString(), Pick);
-		Check(bHive, TEXT("the Hive's plan picks the night's light act (the first in its order), the others yield to it"));
+		bHive &= PickHolds(-1., false) && PickHolds(22., false) && PickHolds(26.4, false) && !PickHolds(26.5, false) && !PickHolds(28., false) && !PickHolds(23., true);
+		Check(bHive, TEXT("the Hive's plan picks the night's light act (the first in its order), the others yield to it until 02:30 or until it is refused for the night"));
 	}
 	// formations: week one's background, then only the Hive's formation nights; the windows once a game
 	{
@@ -145,7 +159,7 @@ bool S47LightAct::SelfTest(TArray<FString>& Lines)
 	}
 	// the save keeps the night's act through a Continue, and nonsense is dropped
 	{
-		const int32 WasNight = S47LightActLocal::LaNight; const FString WasId = S47LightActLocal::LaId;
+		const int32 WasNight = S47LightActLocal::LaNight; const FString WasId = S47LightActLocal::LaId; const int32 WasDrop = S47LightActLocal::LaDropNight;
 		S47LightActLocal::LaNight = 14; S47LightActLocal::LaId = TEXT("response_lights");
 		const S47J::FObj O = Save();
 		Load(nullptr);
@@ -157,7 +171,14 @@ bool S47LightAct::SelfTest(TArray<FString>& Lines)
 		S47J::FObj Bad = S47J::New(); S47J::Set(Bad, TEXT("night"), 3); S47J::Set(Bad, TEXT("id"), TEXT("landing"));
 		Load(Bad);
 		bSave &= ClaimedNight() == 0 && !Save().IsValid();
-		S47LightActLocal::LaNight = WasNight; S47LightActLocal::LaId = WasId;
+		DropPick(15, TEXT("flyover"));
+		bSave &= PickDropped(15) && !PickDropped(14);
+		const S47J::FObj Dropped = Save();
+		Load(nullptr);
+		bSave &= !PickDropped(15);
+		Load(Dropped);
+		bSave &= PickDropped(15) && ClaimedNight() == 0;
+		S47LightActLocal::LaNight = WasNight; S47LightActLocal::LaId = WasId; S47LightActLocal::LaDropNight = WasDrop;
 		Check(bSave, TEXT("the night's light act survives a Continue; the first of the night is kept"));
 	}
 	return bOk;

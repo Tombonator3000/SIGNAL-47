@@ -448,7 +448,7 @@ private:
  int32 OrbStopLogged[FS47DuskOrb::Count]={-1,-1,-1};
  double Age=0,ActiveTime=0,NextAt=90,RestUntil=0,SoundAt=0,LastPhotoAt=-10;
  double SkyPrelude=0,SkyCutSag=45,SkyCutAfter=75;bool bSkyCut=false,bSkyCutNext=false; // not saved: see FS47FreeformSession::SkyCutBegin
- bool bSpineLight=false; // LIGHTS-ONE-20261203: a spine visit starting (Eligible lets it past the night's light act; not saved)
+ bool bSpineLight=false; // LIGHTS-ONE-20261203: an authored visit starting (the spine's, the array orbs' flat): Eligible lets it past the night's light act; not saved
  FVector Anchor=FVector::ZeroVector;
  FRandomStream Random;
  TMap<FString,int32> LastDays;

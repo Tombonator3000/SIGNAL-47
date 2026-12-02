@@ -1,4 +1,5 @@
 #include "S47MenuPointerTest.h"
+#include "S47LightAct.h"
 #include "S47CreatureClips.h"
 #include "S47ReliefProbe.h"
 #include "S47FloodProbe.h"
@@ -1942,6 +1943,7 @@ namespace
     if(FParse::Param(FCommandLine::Get(),TEXT("S47MenuPointerChain")))
     {
      M->Flow->bDevRun=true;
+     S47LightAct::SetForTest(0); // LIGHTS-ONE-20261203: the fixture waits through whatever the night starts until its lights come
      if(!M->Freeform->TestAdvance(37.*3600.))return Fail(TEXT("the chain needs night two"));
      M->Freeform->TestEndFirstShift();M->Freeform->Director->TestLightsTonight();ChainFrom=Elapsed;Stage=170;StageAt=Elapsed;
      UE_LOG(LogTemp,Display,TEXT("S47: chain: night two, day %d, clock %.0f, area %s"),M->Freeform->Day(),M->Freeform->Clock(),*M->Web->Area());
@@ -2060,6 +2062,7 @@ namespace
     {
      // The Director stays on. From 19:00 of night two, in the control room, the world and scheduler clocks run fast.
      M->Flow->bDevRun=true;M->Freeform->TestEndFirstShift();
+     S47LightAct::SetForTest(0); // LIGHTS-ONE-20261203: the night's events are started and cancelled one after another, lights among them
      if(!M->Freeform->TestAdvance(35.*3600.))return Fail(TEXT("the night test needs night two"));
      M->Player->Place(0,-1.2,0);M->Player->Pitch=0;
      M->Freeform->Director->TestSchedule(-1.f,25.2,40.);
@@ -2079,6 +2082,7 @@ namespace
     {
      // The Director stays on. 22:00 of night two, in the control room, the lights drawn for 22:00 and nothing else.
      M->Flow->bDevRun=true;M->Freeform->TestEndFirstShift();
+     S47LightAct::SetForTest(0); // LIGHTS-ONE-20261203: the planner's fixtures below follow the lights with more of the night's events
      if(!M->Freeform->TestAdvance(38.*3600.))return Fail(TEXT("the planner test needs night two"));
      M->Player->Place(0,-1.2,0);M->Player->Pitch=0;
      M->Freeform->Director->TestSchedule(0.f,22.,40.);

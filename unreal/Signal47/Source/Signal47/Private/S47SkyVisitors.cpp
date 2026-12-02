@@ -1340,10 +1340,15 @@ bool FS47SkyVisitors::FormationTonight(double Clock)
  const int32 Night = FS47FreeformSession::NightOf(Clock);
  if (Formation.TonightNight != Night) { Formation.TonightNight = Night; Formation.TonightShown = 0; }
  if (Session->QuietNight(Night)) return false;
- // LIGHTS-ONE-20261203 (s47.lights.NoOverlap): after week one the scheduled formations come only on the Hive's formation nights (at
- // least one pass then), and only as the night's one light act
+ // LIGHTS-ONE-20261203 (s47.lights.NoOverlap): never after another light act of the night (week one's background yields too, without
+ // holding the night); after week one only on the Hive's formation nights (at least one pass then), as the night's one light act
  const bool bLateLights = S47LightAct::NoOverlap() && Night > S47LightAct::BackgroundNights;
- if (bLateLights && (!S47LightAct::FormationWith(true, Night, S47SkyVisitorsLight::HiveMarkNight(Night, Session->Seed())) || !S47LightAct::May(TEXT("sky_formation"), Night))) return false;
+ if (S47LightAct::NoOverlap())
+ {
+  const double FormHour = FMath::Fmod(Clock, 86400.) / 3600.;
+  if (!S47LightAct::May(TEXT("sky_formation"), Night, FormHour < 12 ? FormHour + 24 : FormHour)) return false;
+ }
+ if (bLateLights && !S47LightAct::FormationWith(true, Night, S47SkyVisitorsLight::HiveMarkNight(Night, Session->Seed()))) return false;
  const float Dice = FS47NightRhythm::Roll(Session->Seed(), Night, 0x464f524du);
  const int32 Want = FMath::Max(bLateLights ? 1 : 0, Dice < .25f ? 0 : Dice < .7f ? 1 : 2);
  if (Formation.TonightShown >= Want) return false;

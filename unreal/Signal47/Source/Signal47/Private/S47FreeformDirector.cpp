@@ -915,8 +915,27 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
   // PLAY-1127-D: a zero-day cooldown (or a clock set back by a time jump) let the lights start again the same day.
   if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))&&!(M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(FS47FreeformSession::NightOf(Clock))))if(const int32* LastLit=LastDays.Find(Id))if(*LastLit>=Today)return false; // (per id; the big night's own night is exempt)
   // LIGHTS-ONE-20261203 (s47.lights.NoOverlap): one light act a night (flyover or response_lights, farm or town lights, a formation, the
-  // windows); the Hive's plan picks which. A spine visit is the story's own night: it goes past, and holds the night when it comes.
-  if(!bSpineLight&&!S47LightAct::May(Id,FS47FreeformSession::NightOf(Clock)))return false;
+  // windows); the Hive's plan picks which, while it can still come. An authored visit (the spine's, the array orbs' flat) and the big
+  // night's night go past the lock (as LightsMayCome exempts the big night), and hold the night when they come.
+  if(S47LightAct::NoOverlap()&&S47LightAct::IsLight(Id))
+  {
+   const int32 LaNight=FS47FreeformSession::NightOf(Clock);
+   const bool bLaBig=M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(LaNight);
+   // The pick refused for the whole night (not drawn tonight, the big night's, its cooldown, the player in another area): the others may come.
+   const FString LaPick=S47LightAct::HivePick(LaNight);
+   if(!LaPick.IsEmpty()&&LaPick!=Id&&!S47LightAct::PickDropped(LaNight))
+   {
+    const FString LaArea=M->Web->Area();
+    bool bLaHard=false;
+    if(const auto* PickDef=Definition(LaPick))bLaHard|=Today<PickDef->Day;
+    if(const int32* PickLast=LastDays.Find(LaPick))bLaHard|=Today-*PickLast<CoolFor(LaPick,*PickLast)||((LaPick==TEXT("farm_lights")||LaPick==TEXT("town_lights"))&&*PickLast>=Today);
+    if(LaPick==TEXT("farm_lights")||LaPick==TEXT("town_lights"))
+     bLaHard|=PendingLightNight!=LaNight||!LightsMayCome(LaPick,bLaBig,MayPointOut(LaNight))||(LaArea!=TEXT("road")&&LaArea!=TEXT("diner")&&LaArea!=TEXT("saro"));
+    else if(LaPick==TEXT("flyover")||LaPick==TEXT("response_lights"))bLaHard|=LaArea!=TEXT("saro");
+    if(bLaHard)S47LightAct::DropPick(LaNight,LaPick);
+   }
+   if(!bSpineLight&&!bLaBig&&!S47LightAct::May(Id,LaNight,Hour<12?Hour+24:Hour))return false;
+  }
   // PT-FEEDER-20261109: the big night's night is its own, and a report is the night's one pointing-out.
   if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))
   {

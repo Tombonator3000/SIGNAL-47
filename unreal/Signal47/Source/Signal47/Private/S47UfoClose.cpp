@@ -317,16 +317,17 @@ namespace S47UfoCloseLocal
 		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30 || SaroHad(M, Night)) return;
 		if (M->Freeform->Attention && M->Freeform->Attention->Visiting()) return; // a visit at the station has the night
 		if (!S47UfoClose::HoursOk(Night, Hour) || !S47UfoClose::SaroTonight(M->Freeform->Seed(), Night)) return;
-		// LIGHTS-ONE-20261203 (s47.lights.NoOverlap): once a game, and only as the night's one light act (the Hive's pick holds the night)
+		// its hour: drawn by the seed between 22:30 and 03:00
+		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
+		if (M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || Held(M) || S.P.bOn || M->Freeform->PowerFault()) return;
+		// LIGHTS-ONE-20261203 (s47.lights.NoOverlap): once a game, and only as the night's one light act (the Hive's pick holds the night);
+		// asked only once its night, hour and place have come (the findings are read back at most once a frame then)
 		if (S47LightAct::NoOverlap())
 		{
 			bool bHadBefore = S.SaroDoneNight > 0 && S.SaroDoneNight != Night;
 			for (int32 Before = S47UfoClose::SaroFromNight; Before < Night && !bHadBefore; ++Before) bHadBefore |= SaroHad(M, Before);
-			if (!S47LightAct::WindowsWith(true, bHadBefore) || !S47LightAct::May(TEXT("saro_windows"), Night)) return;
+			if (!S47LightAct::WindowsWith(true, bHadBefore) || !S47LightAct::May(TEXT("saro_windows"), Night, Hour)) return;
 		}
-		// its hour: drawn by the seed between 22:30 and 03:00
-		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
-		if (M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || Held(M) || S.P.bOn || M->Freeform->PowerFault()) return;
 		const FVector Chest(M->Player->Pos.X, M->Player->FloorY + 1.25, M->Player->Pos.Z);
 		// from above the north glass first (S47WindowWarn's plane and panes), else any window that reaches the player
 		FVector From;
