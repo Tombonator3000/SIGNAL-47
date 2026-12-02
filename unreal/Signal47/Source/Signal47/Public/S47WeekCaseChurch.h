@@ -134,6 +134,9 @@ public:
 	// ---- F10 (S47WeekCaseDev.cpp) ----
 	bool DevStart(FString& Why);       // tonight, now, past its hours: waiting for the player at the church
 	bool DevPhase3(FString& Why);      // on the ground: the back door goes now
+	// WEEKPATCH5-20261202 (UKESAKER patch 5): a way out, settled as a real one leaves it (FS47WeekCase::DevOutState), its morning by
+	// the machine's own rule (B to E back at SARO, A the next morning), so the traces, his morning and the close can be checked.
+	bool DevForce(EOutcome O, FString& Why);
 	void DevStop();
 	static bool SelfTest(TArray<FString>& Lines);
 private:

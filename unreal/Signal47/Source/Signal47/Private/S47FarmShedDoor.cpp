@@ -1,6 +1,7 @@
 #include "S47FarmShedDoor.h"
 #include "S47TextFix.h"
 #include "S47FarmBuildings.h"
+#include "S47FarmHides.h"
 #include "S47FarmWorld.h"
 #include "S47Inter.h"
 #include "S47Main.h"
@@ -370,7 +371,13 @@ void FS47FarmShedDoor::Breach()
  {
   const FVector Mid=Middle();
   const FVector2D D(M->Player->Pos.X-Mid.X,M->Player->Pos.Z-Mid.Z);
-  if(D.Size()<2.8&&D.Y>-.3){PushLeft=.42;PushDir=FVector2D(D.X*.5,FMath::Max(D.Y,.8)).GetSafeNormal();}
+  const bool bThrown=D.Size()<2.8&&D.Y>-.3;
+  if(bThrown){PushLeft=.42;PushDir=FVector2D(D.X*.5,FMath::Max(D.Y,.8)).GetSafeNormal();}
+  // WEEKPATCH5-20261202 (UKESAKER patch 4, s47.week.BreachHold): the view shakes with it (the walker's own Shake), the most for the
+  // one thrown back, who also gets a heavier, lower thud; the searcher then waits in the shed a few seconds (S47WeekCaseSearch.cpp).
+  const double Shake=S47FarmHides::BreachShake(S47FarmHides::BreachHoldOn(),D.Size(),bThrown,false);
+  if(Shake>0)M->Player->Shake=FMath::Max(M->Player->Shake,Shake);
+  if(bThrown&&Shake>0)Due(.05,S47ShedSound::EKind::Kick,1.2f,.6f);
  }
 }
 

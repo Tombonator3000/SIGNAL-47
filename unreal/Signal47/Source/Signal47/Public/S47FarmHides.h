@@ -32,6 +32,18 @@ namespace S47FarmHides
 {
 	SIGNAL47_API bool On(); // s47.week.Searcher
 
+	// WEEKPATCH5-20261202 (UKESAKER §1 phase 3, patch 4: «Står spilleren foran døra, blir hun slått bakover og får ca. 3 sekunder til å
+	// løpe»). The shove itself is the door's (FS47FarmShedDoor::Breach, within 2.8 m of it); s47.week.BreachHold (1) adds the rest: on
+	// foot within HoldReach of the door at the breach, the searcher stays in the shed HoldSeconds of play before it steps out (its brain
+	// and its ninety seconds wait too), and the breach shakes the view (the walker's own Shake) with a heavier thud for the one thrown.
+	// 0: as before (it steps out at once, no shake).
+	SIGNAL47_API bool BreachHoldOn();
+	constexpr double HoldSeconds = 3.0, HoldReach = 25.0, ShakeReach = 12.0;
+	// Pure: the seconds it stays in, from the player's metres to the door at the breach (any value with bOn false: 0).
+	SIGNAL47_API double HoldFor(bool bOn, double ToDoor, bool bDriving);
+	// Pure: the view's shake at the breach (the walker's Shake, 0 none): thrown back, the most; near on foot, less with the metres.
+	SIGNAL47_API double BreachShake(bool bOn, double ToDoor, bool bThrown, bool bDriving);
+
 	// One hiding place. Prop: the thing it is behind (road-local middle, PropHalf its rough half-size); Label: its words in a thought.
 	// Which: 0 a farm prop (S47FarmDressing), 1 the stock tank (S47FarmWindmill).
 	struct FHide { const TCHAR* Id; const TCHAR* Label; double PropX, PropZ, PropHalf; int32 Which; };

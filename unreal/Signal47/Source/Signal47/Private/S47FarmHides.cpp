@@ -25,6 +25,28 @@ namespace S47FarmHidesLocal
 
 bool S47FarmHides::On() { return S47FarmHidesLocal::CvSearcher.GetValueOnAnyThread() != 0; }
 
+namespace S47FarmHidesLocal
+{
+	TAutoConsoleVariable<int32> CvBreachHold(TEXT("s47.week.BreachHold"), 1,
+		TEXT("WEEKPATCH5-20261202 (UKESAKER patch 4): 1 at the shed's breach the player on foot within 25 m gets three seconds to run before the searcher steps out of the shed, and the breach shakes the view (the most for the one thrown back by the door, with a heavier thud). 0: as before (it steps out at once, no shake)."));
+}
+
+bool S47FarmHides::BreachHoldOn() { return S47FarmHidesLocal::CvBreachHold.GetValueOnAnyThread() != 0; }
+
+double S47FarmHides::HoldFor(bool bOn, double ToDoor, bool bDriving)
+{
+	if (!bOn || bDriving || !FMath::IsFinite(ToDoor) || ToDoor < 0. || ToDoor > HoldReach) return 0.;
+	return HoldSeconds;
+}
+
+double S47FarmHides::BreachShake(bool bOn, double ToDoor, bool bThrown, bool bDriving)
+{
+	if (!bOn || bDriving) return 0.;
+	if (bThrown) return 1.1;
+	if (!FMath::IsFinite(ToDoor) || ToDoor < 0. || ToDoor >= ShakeReach) return 0.;
+	return .7 * (1. - ToDoor / ShakeReach);
+}
+
 TConstArrayView<S47FarmHides::FHide> S47FarmHides::Hides(const FString& Place)
 {
 	if (Place == TEXT("farm")) return TConstArrayView<FHide>(S47FarmHidesLocal::Farm, UE_ARRAY_COUNT(S47FarmHidesLocal::Farm));
@@ -422,6 +444,15 @@ bool FS47FarmSearcher::SelfTest(TArray<FString>& Lines)
 		TArray<FOut> All; Walk(Br, Body, .5, 10, FS47Observed(), true, &All);
 		bool bHome = false; for (const FOut& O : All) bHome |= O.bHome;
 		Check(bHome && !Br.Out(), TEXT("sent back, it walks back into the shed and is gone"));
+	}
+	{
+		// WEEKPATCH5-20261202 (s47.week.BreachHold): on foot near the door at the breach, three seconds before it steps out; in the truck,
+		// far off or with the hold off, none (as before). The shake: the most for the one thrown, less with the metres, none far or driving.
+		const bool bHold = HoldFor(true, 2., false) == HoldSeconds && HoldFor(true, HoldReach, false) == HoldSeconds && HoldSeconds >= 2.5 && HoldSeconds <= 3.5;
+		const bool bNone = HoldFor(false, 2., false) == 0. && HoldFor(true, 2., true) == 0. && HoldFor(true, HoldReach + .1, false) == 0. && HoldFor(true, -1., false) == 0.;
+		const double Thrown = BreachShake(true, 1., true, false), Near = BreachShake(true, 3., false, false), Mid = BreachShake(true, 9., false, false);
+		const bool bShake = Thrown > Near && Near > Mid && Mid > 0. && BreachShake(true, ShakeReach, false, false) == 0. && BreachShake(true, 1., true, true) == 0. && BreachShake(false, 1., true, false) == 0.;
+		Check(bHold && bNone && bShake, TEXT("the breach: on foot near the door three seconds to run before it steps out and the view shakes (the most when thrown back); in the truck, far off or with s47.week.BreachHold 0, as before"));
 	}
 	return OK;
 }

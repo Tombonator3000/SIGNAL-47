@@ -923,6 +923,21 @@ bool FS47WeekCaseChurch::DevPhase3(FString& Why)
  Why=TEXT("the back door goes in now");
  return true;
 }
+bool FS47WeekCaseChurch::DevForce(EOutcome O,FString& Why)
+{
+ auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
+ if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
+ if(!S47ChurchCase::On()){Why=TEXT("s47.week.Case2 is 0");return false;}
+ if(O==EOutcome::None){Why=TEXT("no way out given");return false;}
+ if(!bDevBefore){DevBefore=S;DevPlanned=Planned;bDevBefore=true;}
+ Clean(*FString::Printf(TEXT("F10 way out %s"),FS47WeekCase::OutcomeName(O)));
+ DaleLines.Reset();DaleOwns=EDale::None;
+ S=FS47WeekCase::DevOutState(O,FS47WeekCase::DevCaseNight(F->Clock()));Planned=S.CaseNight;
+ const FString Kept=O==EOutcome::A?S47WeekChurch::Key(TEXT("a"),S.CaseNight):TraceKey(O,S.CaseNight);
+ Why=F->HasFinding(Kept)?FString(TEXT("this night's record of it is already kept")):FString();
+ UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: F10 way out %s for night %d; its morning is next"),FS47WeekCase::OutcomeName(O),S.CaseNight);
+ return true;
+}
 void FS47WeekCaseChurch::DevStop()
 {
  Clean(TEXT("F10 stop"));
