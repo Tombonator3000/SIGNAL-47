@@ -842,9 +842,9 @@ void AS47Web::UpdateNativeLighting()
 	const float PoolIndirect = Indirect * S47NightLights::PoolBounce(S47NightLights::PoolNight(SkyDawn, S47NightLights::PoolsOn()));
 	for (FPoolLight& P : PoolLights)
 	{
-		const FString& Key = FloodSets.IsValidIndex(P.Set) ? FloodSets[P.Set].Key : FString();
 		// (not the lab's: s47.eastwing.LabMood owns the lab's look)
-		const bool bInside = Key == TEXT("annex") || Key == TEXT("hut") || Key == TEXT("cab") || Key == TEXT("motel");
+		const FString* Key = FloodSets.IsValidIndex(P.Set) ? &FloodSets[P.Set].Key : nullptr;
+		const bool bInside = Key && (*Key == TEXT("annex") || *Key == TEXT("hut") || *Key == TEXT("cab") || *Key == TEXT("motel"));
 		if (ULightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(bInside ? PoolIndirect : Indirect);
 	}
 	for (FFixtureLight& P : FixtureLights) if (ULightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(P.bCeiling ? PoolIndirect : Indirect);

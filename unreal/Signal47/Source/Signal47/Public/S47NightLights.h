@@ -68,7 +68,8 @@ namespace S47NightLights
 	// What is left of the line with something DistM metres from the door's far side (1: nothing near), T seconds of world time (the legs
 	// passing make it waver).
 	constexpr double BreakReach = 1.8;
-	SIGNAL47_API float LeakBreak(double DistM, double T);
+	// With calm flashes (bCalm) no waver: a slow dim by the distance alone.
+	SIGNAL47_API float LeakBreak(double DistM, double T, bool bCalm = false);
 	constexpr int32 MaxDoors = 6;
 	constexpr double DoorNear = 12.0; // metres from the eye
 
@@ -98,9 +99,11 @@ namespace S47NightLights
 	// When the last lamp is out (the beat has happened).
 	SIGNAL47_API double LampsOutAt(const FLampsPlan& P);
 	// The beat's own gates (with the ledger off they alone decide; with it on, AND the ledger): Freeform night from MinNight, 22:00 to
-	// 05:00, not a barred night (S47Dread30::FLedger::NightBarred), not had tonight; with the ledger off a seed-drawn one night in six.
+	// 05:00, not a barred night (S47Dread30::FLedger::NightBarred), not had tonight, not a night the lights failed toward the player
+	// (s47.dread.LightsFail: bLightsTonight); with the ledger off a seed-drawn one night in six.
 	constexpr int32 MinNight = 12;
-	SIGNAL47_API bool OwnGate(int32 Seed, int32 Night, double Hour, int32 TakenOn, int32 LastNight, bool bLedger);
+	constexpr double AskEvery = 1.0; // seconds between asks of the ledger while waiting in the yard
+	SIGNAL47_API bool OwnGate(int32 Seed, int32 Night, double Hour, int32 TakenOn, int32 LastNight, bool bLedger, bool bLightsTonight = false);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

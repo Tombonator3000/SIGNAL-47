@@ -525,6 +525,7 @@ private:
 	void UpdateDoorLeak(FS47NightLightsState& S, double Now);
 	void UpdateLampsDie(FS47NightLightsState& S, double Now);
 	float NightLampK(int32 ExteriorIndex) const;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override; // (gives a broken-off lamps beat's ledger slot back)
 	void BuildScreenLighting();
 	void UpdateScreenLighting();
 	// Indicator state stays separate from station dimming and from the generated material slots.

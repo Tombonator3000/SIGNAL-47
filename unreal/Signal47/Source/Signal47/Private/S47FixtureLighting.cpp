@@ -238,6 +238,9 @@ void AS47Web::BuildFixtureLighting()
 		}
 		for (const TPair<FString, int32>& Entry : Pick) FixtureLights[Entry.Value].bTired = true;
 	}
+	// (LIGHT-ROOMS-20261203: the diner stands 65 m from the gas station at Caliche Junction, which is signed off: its tubes keep their
+	// look, no night pools and no tired tube there)
+	if (Diner >= 0) for (FFixtureLight& P : FixtureLights) if (P.Set == Diner) { P.bCeiling = false; P.bTired = false; }
 	UpdateFixtureLighting();
 	UE_LOG(LogTemp, Display, TEXT("S47: fixture lighting %d sources fitted to exported diffusers/shades"), FixtureLights.Num());
 }

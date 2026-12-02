@@ -305,6 +305,16 @@ bool S47Dread30::FLedger::Want(const FIn& In, FName Beat, int32& OutVariant, boo
 	// consequences on the night count (nothing after a taking's), and so does a slot another beat holds while it plays out
 	if (DoneOn(In.Night) + HeldOn(In.Night, Beat) >= CapFor(In, In.Night)) return false;
 	for (const FDone& X : Done) if (X.Night == In.Night && X.Beat == Beat) return false;
+	// LIGHT-ROOMS-20261203: the lamps dying toward the player and the lights failing toward the player never share a night (had or under way)
+	{
+		const FName Lamps(TEXT("LampsDie")), Lights(TEXT("LightsFail"));
+		const FName Other = Beat == Lamps ? Lights : Beat == Lights ? Lamps : NAME_None;
+		if (!Other.IsNone())
+		{
+			for (const FDone& X : Done) if (X.Night == In.Night && X.Beat == Other) return false;
+			for (const FDone& H : Holds) if (H.Night == In.Night && H.Beat == Other) return false;
+		}
+	}
 	if (In.Night < FirstNight)
 	{
 		if (In.Night != 3 || Beat != FName(TEXT("WrongCall")) || Used(Beat, Opening)) return false;

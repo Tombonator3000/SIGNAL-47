@@ -184,7 +184,8 @@ void FS47PaleBody::UpdateLead(bool bShow, const FVector& Feet)
  const double Toward = FVector::DotProduct(LeadVel.GetSafeNormal(), ToPlayer.GetSafeNormal());
  const double Target = S47NightLights::LeadFor(LeadVel.Size(), Toward, InView, ToBody.Size() / 100.0);
  LeadNow = FMath::Lerp(LeadNow, Target, FMath::Clamp(Dt * 5.0, 0.0, 1.0));
- if (LeadNow < .05) { const double Keep = LeadNow; Off(); LeadNow = Keep; return; }
+ // (hysteresis: on from 8 cm ahead, off under 3 cm, so the shadow does not flip between body and twin at the edge)
+ if (LeadNow < (bLeadShadowOff ? .03 : .08)) { const double Keep = LeadNow; Off(); LeadNow = Keep; return; }
  if (!Lead && !bLeadTried)
  {
   bLeadTried = true;

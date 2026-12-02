@@ -20,6 +20,9 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "S47IndoorDread.h"
+#include "S47NightOperator.h"
+#include "UObject/StrongObjectPtr.h"
 
 namespace S47NightLightsLocal
 {
@@ -156,10 +159,11 @@ float S47NightLights::LeakLevel(float LitFar, float LitNear)
 {
 	return FMath::Clamp((LitFar - .6f * LitNear) * 1.4f, 0.f, 1.f);
 }
-float S47NightLights::LeakBreak(double DistM, double T)
+float S47NightLights::LeakBreak(double DistM, double T, bool bCalm)
 {
 	if (DistM >= BreakReach) return 1.f;
 	const double X = 1.0 - FMath::Max(0.0, DistM) / BreakReach;
+	if (bCalm) return float(FMath::Clamp(1.0 - X * .8, .2, 1.0)); // (calm flashes: no waver, it dims with the distance alone)
 	const double Legs = .5 + .5 * FMath::Sin(T * 2.0 * PI * 1.6); // feet crossing the line, under two a second
 	return float(FMath::Clamp(1.0 - X * (.7 + .25 * Legs), .03, 1.0));
 }
@@ -221,9 +225,9 @@ float S47NightLights::LampLevel(const FLampsPlan& P, int32 Rank, double T, bool 
 	if (X < .45) return float(.9 * (1.0 - (X - .2) / .25));
 	return 0.f;
 }
-bool S47NightLights::OwnGate(int32 Seed, int32 Night, double Hour, int32 TakenOn, int32 LastNight, bool bLedger)
+bool S47NightLights::OwnGate(int32 Seed, int32 Night, double Hour, int32 TakenOn, int32 LastNight, bool bLedger, bool bLightsTonight)
 {
-	if (Night < MinNight || Hour < 22.0 || Hour >= 29.0 || LastNight == Night) return false;
+	if (Night < MinNight || Hour < 22.0 || Hour >= 29.0 || LastNight == Night || bLightsTonight) return false;
 	if (S47Dread30::FLedger::NightBarred(Night, TakenOn, FName(TEXT("LampsDie")))) return false;
 	return bLedger || S47NightLightsLocal::Mix(uint32(Seed) * 0x9e3779b1u ^ uint32(Night) * 0x85ebu ^ 0x1a3du) % 6u == 0u;
 }
@@ -241,6 +245,9 @@ struct FS47NightLightsState
 	};
 	TArray<FStrip> Strips;
 	bool bStripsFailed = false;
+	// the strip's material and mesh, held for this world's web (review: no function-static UObject pointers)
+	TStrongObjectPtr<UMaterialInterface> StripBase;
+	TStrongObjectPtr<UStaticMesh> StripCube;
 	// the lamps' beat
 	bool bRunning = false, bRecorded = false;
 	double Start = 0, LastNow = -1, Settle = 0;
@@ -249,7 +256,22 @@ struct FS47NightLightsState
 	TArray<float> K;     // by ExteriorLights' index
 	int32 Night = 0, Variant = 0, LastNight = 0;
 	FString Area;
+	double NextAsk = 0;                // the ledger is asked about once a second while waiting (AskEvery)
+	TArray<TPair<double, int32>> Lit;  // reused each frame (no allocation while waiting)
+	// a beat broken off by the web going away (EndPlay, or destroyed) gives its night's slot back
+	void ReleaseHold()
+	{
+		if (bRunning && !bRecorded) S47Dread30::Release(FName(TEXT("LampsDie")));
+		bRunning = false;
+	}
+	~FS47NightLightsState() { ReleaseHold(); }
 };
+
+void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
+	Super::EndPlay(Reason);
+}
 
 void AS47Web::UpdateNightLights()
 {
@@ -281,7 +303,8 @@ void AS47Web::UpdateDoorLeak(FS47NightLightsState& S, double Now)
 		}
 	};
 	const float Night = 1.f - FMath::Clamp(SkyDawn, 0.f, 1.f);
-	if (!DoorLeakOn() || Night < .3f) { HideFrom(0); return; }
+	// (not in Caliche's "diner" area: the gas station stands 65 m up the road from the diner and is signed off)
+	if (!DoorLeakOn() || Night < .3f || CurrentArea == TEXT("diner")) { HideFrom(0); return; }
 	const FVector Eye3 = S47Three::ToThree(Eye);
 	// how lit a point is (three-space), 0..1, by the room lights that reach it
 	auto LitAt = [this](const FVector& P3)
@@ -300,7 +323,8 @@ void AS47Web::UpdateDoorLeak(FS47NightLightsState& S, double Now)
 		for (const FFixtureLight& P : FixtureLights) if (const URectLightComponent* L = P.Light.Get()) Take(L, L->Intensity / FMath::Max(1.f, P.Lumens));
 		for (const FPoolLight& P : PoolLights) if (const UPointLightComponent* L = P.Light.Get())
 		{
-			const FString& Key = FloodSets.IsValidIndex(P.Set) ? FloodSets[P.Set].Key : FString();
+			if (!FloodSets.IsValidIndex(P.Set)) continue;
+			const FString& Key = FloodSets[P.Set].Key;
 			if (Key == TEXT("annex") || Key == TEXT("lab") || Key == TEXT("hut") || Key == TEXT("cab") || Key == TEXT("motel") || Key == TEXT("diner"))
 				Take(L, L->Intensity > 0.f ? 1.f : 0.f);
 		}
@@ -339,10 +363,11 @@ void AS47Web::UpdateDoorLeak(FS47NightLightsState& S, double Now)
 	const US47Main* Main = US47Main::Get(this);
 	const TArray<FS47OmenSource>* Sources = Main && Main->IsFreeform() && Main->Omen ? &Main->Omen->Sources() : nullptr;
 	const float Fade = FMath::Clamp((Night - .3f) / .4f, 0.f, 1.f);
-	static UMaterialInterface* Base = nullptr;
-	static UStaticMesh* Cube = nullptr;
-	if (!Base) Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
-	if (!Cube) Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (!S.StripBase.IsValid() && !Cands.IsEmpty()) S.StripBase.Reset(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque")));
+	if (!S.StripCube.IsValid() && !Cands.IsEmpty()) S.StripCube.Reset(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	UMaterialInterface* Base = S.StripBase.Get();
+	UStaticMesh* Cube = S.StripCube.Get();
+	const bool bCalm = Main && Main->Flow && Main->Flow->bCalmFlash;
 	for (int32 I = 0; I < Cands.Num(); ++I)
 	{
 		const FCand& Cd = Cands[I];
@@ -377,7 +402,7 @@ void AS47Web::UpdateDoorLeak(FS47NightLightsState& S, double Now)
 		if (Sources) for (const FS47OmenSource& Src : *Sources)
 		{
 			if (Src.bResidual || Src.bHushOnly) continue;
-			Break = FMath::Min(Break, LeakBreak(FVector::Dist2D(FVector(Src.At.X, Src.At.Z, 0), FVector(Cd.Far.X, Cd.Far.Z, 0)), Now));
+			Break = FMath::Min(Break, LeakBreak(FVector::Dist2D(FVector(Src.At.X, Src.At.Z, 0), FVector(Cd.Far.X, Cd.Far.Z, 0)), Now, bCalm));
 		}
 		const float Level = Cd.Level * Fade * Break;
 		// the strip: the leaf's width less its edges, a centimetre high, out of the leaf's face on the player's side at the floor
@@ -406,11 +431,18 @@ void AS47Web::UpdateLampsDie(FS47NightLightsState& S, double Now)
 	using namespace S47NightLights;
 	if (S.K.Num() != ExteriorLights.Num()) S.K.Init(1.f, ExteriorLights.Num());
 	const FName Beat(TEXT("LampsDie"));
-	auto End = [&S, &Beat]
+	auto End = [&S]
 	{
 		for (float& V : S.K) V = 1.f;
-		if (S.bRunning && !S.bRecorded) S47Dread30::Release(Beat); // broken off before it had happened
-		S.bRunning = false; S.Order.Reset();
+		S.ReleaseHold(); // broken off before it had happened: the night's slot back
+		S.Order.Reset();
+	};
+	// it happened: in the ledger's memory, which is saved with the game even with s47.dread.Ledger 0, so a load never plays it again
+	auto Happened = [&S, &Beat]
+	{
+		if (S47Dread30::On()) S47Dread30::Record(S.Night, Beat, S.Variant);
+		else { S47Dread30::Live().Did(S.Night, Beat, S.Variant); }
+		S.bRecorded = true;
 	};
 	US47Main* Main = US47Main::Get(this);
 	FS47FreeformSession* F = Main && Main->IsFreeform() ? Main->Freeform.Get() : nullptr;
@@ -426,7 +458,7 @@ void AS47Web::UpdateLampsDie(FS47NightLightsState& S, double Now)
 		const double T = Now - S.Start, Before = S.LastNow - S.Start;
 		if (CurrentArea != S.Area || T > LampsSecs(S.Plan) + 1.0)
 		{
-			if (CurrentArea == S.Area && !S.bRecorded) { S47Dread30::Record(S.Night, Beat, S.Variant); S.bRecorded = true; }
+			if (CurrentArea == S.Area && !S.bRecorded) Happened();
 			End();
 			return;
 		}
@@ -443,7 +475,7 @@ void AS47Web::UpdateLampsDie(FS47NightLightsState& S, double Now)
 				// RUMBLE: lampsdie 0.2 0.12
 			}
 		}
-		if (!S.bRecorded && T >= LampsOutAt(S.Plan)) { S47Dread30::Record(S.Night, Beat, S.Variant); S.bRecorded = true; }
+		if (!S.bRecorded && T >= LampsOutAt(S.Plan)) Happened();
 		if (T >= LampsSecs(S.Plan)) End();
 		return;
 	}
@@ -451,7 +483,8 @@ void AS47Web::UpdateLampsDie(FS47NightLightsState& S, double Now)
 	// station's), on foot, at least three lamps lit about the player and one of them near, for SettleSecs
 	const int32 Site = FloodSet(TEXT("site")), Field = FloodSet(TEXT("field"));
 	const FVector Camera = S47Three::ToThree(Eye);
-	TArray<TPair<double, int32>> Lit;
+	TArray<TPair<double, int32>>& Lit = S.Lit;
+	Lit.Reset();
 	double Nearest = 1e9;
 	for (int32 I = 0; I < ExteriorLights.Num(); ++I)
 	{
@@ -464,13 +497,19 @@ void AS47Web::UpdateLampsDie(FS47NightLightsState& S, double Now)
 	const bool bInPlace = Lit.Num() >= MinLamps && Nearest < NearestWithin && Main->World && !Main->World->bDriving && !F->InTutorial();
 	if (!bInPlace) { S.Settle = 0; return; }
 	S.Settle += S.LastNow >= 0 ? FMath::Clamp(Now - S.LastNow, 0.0, .5) : 0.0;
-	if (S.Settle < SettleSecs) return;
+	if (S.Settle < SettleSecs || Now < S.NextAsk) return;
+	S.NextAsk = Now + AskEvery;
 	const int32 Night = FS47FreeformSession::NightOf(F->Clock());
 	const double Hour = FS47Happenings::NightHour(F->Clock());
 	const int32 TakenOn = F->Aftermath ? F->Aftermath->TakenOn() : 0;
 	const bool bLedger = S47Dread30::On();
 	int32 Variant = Night % 2;
-	if (!S47Dread30::Allow(OwnGate(F->Seed(), Night, Hour, TakenOn, S.LastNight, bLedger), bLedger, [&] { return S47Dread30::Want(*F, Beat, Variant); })) return;
+	// not twice a night (this session, or before a load: the ledger's memory), and never on the night the lights failed toward the player
+	bool bHadTonight = S.LastNight == Night;
+	for (const S47Dread30::FDone& X : S47Dread30::Live().Done) bHadTonight |= X.Night == Night && X.Beat == Beat;
+	const FS47NightOperator* Op = F->IndoorDread ? F->IndoorDread->NightOp() : nullptr;
+	const bool bLightsTonight = Op && (Op->LightsRunning() || Op->LightsNight() == Night);
+	if (!S47Dread30::Allow(OwnGate(F->Seed(), Night, Hour, TakenOn, bHadTonight ? Night : 0, bLedger, bLightsTonight), bLedger, [&] { return S47Dread30::Want(*F, Beat, Variant); })) return;
 	Lit.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key > B.Key; });
 	if (Lit.Num() > 8) Lit.RemoveAt(0, Lit.Num() - 8); // the eight about the player; the farthest of them first
 	S.Order.Reset();
@@ -551,7 +590,8 @@ bool S47NightLights::SelfTest(TArray<FString>& Lines)
 	}
 
 	// DoorLeak
-	Check(LeakLevel(0.f, 0.f) == 0.f && LeakLevel(1.f, 0.f) == 1.f && LeakLevel(.5f, 1.f) == 0.f && LeakBreak(5.0, 0.0) == 1.f && LeakBreak(0.0, .3) < .35f,
+	Check(LeakLevel(0.f, 0.f) == 0.f && LeakLevel(1.f, 0.f) == 1.f && LeakLevel(.5f, 1.f) == 0.f && LeakBreak(5.0, 0.0) == 1.f && LeakBreak(0.0, .3) < .35f
+		&& FMath::IsNearlyEqual(LeakBreak(.9, .1, true), LeakBreak(.9, .4, true)) && LeakBreak(0.0, .3, true) >= .2f,
 		TEXT("a line under a door only when the far side is lit and the near side is darker; it all but goes while something stands behind it"));
 
 	// ShadowFirst
@@ -580,7 +620,8 @@ bool S47NightLights::SelfTest(TArray<FString>& Lines)
 		bool bGates = true;
 		for (int32 Seed = 1; Seed <= 300; ++Seed) Drawn += OwnGate(Seed, 14, 23.0, 0, 0, false) ? 1 : 0;
 		bGates &= !OwnGate(1, 25, 23.0, 0, 0, true) && !OwnGate(1, 27, 23.0, 0, 0, true) && !OwnGate(1, 14, 23.0, 14, 0, true) && !OwnGate(1, 15, 23.0, 14, 0, true)
-			&& !OwnGate(1, 14, 21.5, 0, 0, true) && !OwnGate(1, 11, 23.0, 0, 0, true) && !OwnGate(1, 14, 23.0, 0, 14, true) && OwnGate(1, 14, 23.0, 0, 0, true);
+			&& !OwnGate(1, 14, 21.5, 0, 0, true) && !OwnGate(1, 11, 23.0, 0, 0, true) && !OwnGate(1, 14, 23.0, 0, 14, true) && OwnGate(1, 14, 23.0, 0, 0, true)
+			&& !OwnGate(1, 14, 23.0, 0, 0, true, true);
 		Check(bGates && Drawn > 25 && Drawn < 90, FString::Printf(TEXT("the lamps' own gates: from night 12, 22:00-05:00, never 25, 27, a taking's night or the night after, once a night; ledger off: one night in six (%d of 300)"), Drawn));
 		const S47Dread30::FDef* Def = S47Dread30::DefOf(FName(TEXT("LampsDie")));
 		Check(Def && Def->MustWeeks == 0 && !Def->bConsequence && Def->MinNight == MinNight && S47Dread30::BeatOn(FName(TEXT("LampsDie"))) == LampsDieOn(),
