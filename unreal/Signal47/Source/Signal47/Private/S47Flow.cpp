@@ -70,6 +70,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47DishArray.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/FileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -164,10 +165,18 @@ static TAutoConsoleVariable<int32> CVarMenuShots(TEXT("s47.ui.MenuShots"), 1, TE
 static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCams"), TEXT(""), TEXT("Title (s47.ui.MenuShots 1), for tuning: 'fx fy fz lx ly lz fov inside;...' replaces the built-in shots (three.js metres); empty: built in."), ECVF_Default);
 // MENU-SHOTS2-20261202 (Tom 2 Dec: «som konsept bildene viser»): menu-only light for the shots, all of it gone with s47.ui.MenuShots 0 and
 // before play: a warm desk lamp in the window shot, slow red lamps on the dishes' feeds, a cool fill from the side on the outdoor shots
-static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("0.35 0.55 -0.75 200"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the warm desk lamp 'forward right up lumens' from the eye (metres; lumens 0: none)."), ECVF_Default);
+// MENU-SHOTS3-20261202: the window shot's lamp is the real banker's lamp (PI_DeskLamp, as in Dale's office and the records room) set on
+// the desk under the window, its warm light inside the shade; a cup and a file with a pen beside it. Only on the title, only in that shot.
+static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("1.0 -0.55 0.2 160"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the desk lamp 'forward right bulb lumens' (metres from the eye along the floor; the bulb's height over the lamp's foot; lumens 0: no lamp, no props)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarMenuShotsProps(TEXT("s47.ui.MenuShotsProps"), TEXT("0.85 -0.2 0.95 0.02 0.8"), TEXT("Title (s47.ui.MenuShots 1), the window shot: 'cupForward cupRight fileForward fileRight deskY' (metres from the eye; deskY the top used where no desk is found under them)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuShotsInsideCool(TEXT("s47.ui.MenuShotsInsideCool"), 1.f, TEXT("Title (s47.ui.MenuShots 1), the window shot: how much cooler the dark outside reads while the lamp stays warm, 0..2 (0 none)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuShotsRim(TEXT("s47.ui.MenuShotsRim"), .8f, TEXT("Title (s47.ui.MenuShots 1), outdoor shots: the cool fill from the side on the dishes, lux (0: none)."), ECVF_Default);
-// (the red lamps are off by default: in three capture runs they were made and placed but never showed in the picture; to be found out)
-static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 0.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their feeds, brightness 0..3 (0: none, the default until they show in the picture)."), ECVF_Default);
+// MENU-SHOTS3-20261202: the close dish shot (the third) has its cool fill from the camera's side, stronger, so the dish parts from the sky
+static TAutoConsoleVariable<float> CVarMenuShotsFillClose(TEXT("s47.ui.MenuShotsFillClose"), 1.2f, TEXT("Title (s47.ui.MenuShots 1), the close dish shot: the cool fill from the camera's side, lux (0: the side fill as the other shots)."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuShotsBeaconSize(TEXT("s47.ui.MenuShotsBeaconSize"), .5f, TEXT("Title (s47.ui.MenuShots 1): the red lamps' size, metres per dish scale."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarMenuShotsBeaconAt(TEXT("s47.ui.MenuShotsBeaconAt"), 1, TEXT("Title (s47.ui.MenuShots 1): where the red lamps sit, 1 on the top of the dish's rim (seen from behind too), 0 over the feed."), ECVF_Default);
+// (round 2 had them off: placed over the feed, in front of the bowl, and every shot sees the dishes from behind; MENU-SHOTS3 sets them on the rim)
+static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 1.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their rims, brightness 0..3 (0: none)."), ECVF_Default);
 static bool GMenuShotInside = false;
 bool S47MenuShots::Inside() { return GMenuShotInside; }
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
@@ -901,7 +910,22 @@ void US47Flow::TitleCam(double T)
 	PP.ColorGainShadows = FVector4(1.0 + .10 * Lift, 1.0 + .22 * Lift, 1.0 + .62 * Lift, 1.0 + .32 * Lift);
 	PP.bOverride_ColorGainHighlights = Lift > 0.f;
 	PP.ColorGainHighlights = FVector4(1.0 + .06 * Lift, 1.0 + .01 * Lift, 1.0 - .08 * Lift, 1.0);
-	Cam->PostProcessBlendWeight = Lift > 0.f ? 1.f : 0.f;
+	// MENU-SHOTS3-20261202: the window shot (s47.ui.MenuShots) only: the dark outside through the glass reads cool blue, the lamp stays warm
+	const float Cool = GMenuShotInside ? FMath::Clamp(CVarMenuShotsInsideCool.GetValueOnGameThread(), 0.f, 2.f) : 0.f;
+	if (Cool > 0.f)
+	{
+		PP.bOverride_ColorGainShadows = true;
+		PP.ColorGainShadows = FVector4(PP.ColorGainShadows.X * (1.0 - .2 * Cool), PP.ColorGainShadows.Y * (1.0 - .04 * Cool), PP.ColorGainShadows.Z * (1.0 + .3 * Cool), PP.ColorGainShadows.W);
+		PP.bOverride_ColorSaturationShadows = true;
+		PP.ColorSaturationShadows = FVector4(1, 1, 1, 1.0 + .25 * Cool);
+		PP.bOverride_ColorGainHighlights = true;
+		PP.ColorGainHighlights = FVector4(PP.ColorGainHighlights.X * (1.0 + .04 * Cool), PP.ColorGainHighlights.Y, PP.ColorGainHighlights.Z * (1.0 - .04 * Cool), 1.0);
+		// the sodium lamps out on the array are midtones: a little cooler, so the night outside reads blue against the warm desk
+		PP.bOverride_ColorGainMidtones = true;
+		PP.ColorGainMidtones = FVector4(1.0 - .1 * Cool, 1.0 - .02 * Cool, 1.0 + .14 * Cool, 1.0);
+	}
+	else PP.bOverride_ColorSaturationShadows = PP.bOverride_ColorGainMidtones = false;
+	Cam->PostProcessBlendWeight = Lift > 0.f || Cool > 0.f ? 1.f : 0.f;
 	if (M && M->Life && M->Life->Sky.IsValid()) M->Life->Sky->MenuStarDim = bV2 ? FMath::Clamp(double(CVarMenuStarDim.GetValueOnGameThread()), 0.0, 0.6) : 0.0;
 }
 
@@ -940,13 +964,16 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	if (Shots.Num() == 0)
 	{
 		// A: the control room's window (FS47ArrayShot::WINDOW_EYE0 is at the glass), from a step behind it at the desk, out at the array
-		Shots.Add({ FVector(-0.75, 1.52, -2.6), FVector(-0.85, 1.54, -2.9), FVector(-9, 10.5, -64), FVector(-8, 10.7, -64), 48.f, true });
+		// (MENU-SHOTS3: lower and a little further back, the desk with its lamp under the window as in the concept)
+		Shots.Add({ FVector(-0.75, 1.45, -1.95), FVector(-0.85, 1.46, -2.2), FVector(-9, 1.5, -64), FVector(-8, 1.7, -64), 54.f, true });
 		// B: low on the road west of the building (the old view's road, nearer), the building and fence on the right, up at the dishes
-		Shots.Add({ FVector(-24, 1.1, 28), FVector(-24, 1.15, 22), FVector(-1, 13.5, -60), FVector(1, 13.8, -60), 52.f, false });
+		// (MENU-SHOTS3: narrower, the dishes larger, the aim a little right so the left third stays sky and road)
+		Shots.Add({ FVector(-24, 1.1, 28), FVector(-24, 1.15, 22), FVector(2, 12.5, -60), FVector(4, 12.8, -60), 40.f, false });
 		// C: one dish close, its structure against the sky
 		Shots.Add({ FVector(-24, 1.5, -28), FVector(-23.4, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
 		// D: the old wide view (main.ts titleCam), lower and turned a little towards the building so the road's empty foreground is less
-		Shots.Add({ FVector(-22.5, 1.15, 70), FVector(-21.5, 1.2, 67), FVector(5, 5.2, -20), FVector(7, 5.2, -20), 40.f, false });
+		// (MENU-SHOTS3: closer and narrower, the dishes larger)
+		Shots.Add({ FVector(-21, 1.15, 56), FVector(-20, 1.2, 53), FVector(7, 5.6, -20), FVector(9, 5.6, -20), 33.f, false });
 	}
 	const double Hold = 14.0, FadeT = .7;
 	const int32 I = int32(FMath::Fmod(FMath::Max(T, 0.0) / Hold, double(Shots.Num())));
@@ -960,7 +987,7 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	const double Local = K * Hold;
 	const float Black = bHeld ? 0.f : float(FMath::Max(FMath::Clamp(1.0 - Local / FadeT, 0.0, 1.0), FMath::Clamp((Local - (Hold - FadeT)) / FadeT, 0.0, 1.0)));
 	if (PCM) { PCM->SetManualCameraFade(Black, FLinearColor::Black, false); bMenuShotFade = true; }
-	MenuShotLights(S.bInside, From, Look, Now);
+	MenuShotLights(S.bInside, I, From, Look, Now);
 	// (a tool run, -S47MenuShotsCapture=<dir>: one picture of each shot halfway through its hold, with the menu, then quit)
 	static FString CapDir;
 	static bool bCapRead = false;
@@ -985,46 +1012,102 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 // and to the right of the eye. Every shot: a slow red lamp on each dish's feed (a small glowing ball, the nearest eight with a little red
 // light on the feed). Outdoor: a cool, shadowed fill from high on the west so the dishes' structure reads against the sky (not the sky's
 // own light: no atmosphere, no fog scattering). Made the first time, then only turned.
-void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& Aim, double T)
+void US47Flow::MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, const FVector& Aim, double T)
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	// the desk lamp
+	// the desk lamp (MENU-SHOTS3-20261202: the real banker's lamp on the desk under the window, the warm light inside its shade, a cup and
+	// a file with a pen beside it; placed once where the window shot first stands, seated on what is found under them)
 	{
 		TArray<FString> N; CVarMenuShotsDesk.GetValueOnGameThread().ParseIntoArrayWS(N);
 		const auto Num = [&N](int32 I, double Or) { return N.IsValidIndex(I) ? FCString::Atod(*N[I]) : Or; };
-		const float Lumens = float(FMath::Max(0.0, Num(3, 200)));
+		TArray<FString> P; CVarMenuShotsProps.GetValueOnGameThread().ParseIntoArrayWS(P);
+		const auto PNum = [&P](int32 I, double Or) { return P.IsValidIndex(I) ? FCString::Atod(*P[I]) : Or; };
+		const float Lumens = float(FMath::Max(0.0, Num(3, 90)));
 		const bool bDesk = bInside && Lumens > 0;
 		UPointLightComponent* L = MenuDeskLight.Get();
 		if (bDesk && !L)
 		{
+			FVector Fwd = Aim - Eye; Fwd.Y = 0; Fwd = Fwd.GetSafeNormal();
+			const FVector Right = FVector::CrossProduct(Fwd, FVector(0, 1, 0)).GetSafeNormal();
+			const double DeskY = PNum(4, .8);
+			// the desk's top under a point (three metres), or DeskY where nothing is found: the highest top of a piece of furniture (under
+			// 4 m across) whose bounds stand over the point, under the eye (the room's parts have no collision on the title, so no trace)
+			TInlineComponentArray<UStaticMeshComponent*> Parts(W);
+			const auto TopAt = [&Parts, DeskY, &Eye](const FVector& At, FString& What)
+			{
+				const FVector P = S47Three::ToUE(At);
+				double Best = -1;
+				What = TEXT("nothing");
+				for (const UStaticMeshComponent* Pc : Parts)
+				{
+					if (!Pc || !Pc->IsRegistered() || Pc->GetName().StartsWith(TEXT("S47Menu"))) continue;
+					const FBox B = Pc->Bounds.GetBox();
+					if (P.X < B.Min.X || P.X > B.Max.X || P.Y < B.Min.Y || P.Y > B.Max.Y || B.GetSize().X > 400 || B.GetSize().Y > 400) continue;
+					const double Top = S47Three::ToThree(FVector(P.X, P.Y, B.Max.Z)).Y;
+					if (Top > .55 && Top < Eye.Y - .15 && Top > Best) { Best = Top; What = Pc->GetName(); }
+				}
+				return Best > 0 ? Best : DeskY;
+			};
+			UStaticMesh* LampMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_PI_DeskLamp.retro_office_props_PI_DeskLamp"));
+			UStaticMesh* CupMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Cup.retro_office_props_Cup"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UStaticMesh* FileMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_File_A.retro_office_props_File_A"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UStaticMesh* PenMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Free/Office/retro_office_props/StaticMeshes/retro_office_props_Pen_B.retro_office_props_Pen_B"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			// one prop: yaw about three's up, at most MaxSpan wide, its bottom on the desk, centred on the point
+			const auto Prop = [this, W](const TCHAR* Name, UStaticMesh* Mesh, const FVector& At, double Yaw, double MaxSpan) -> UStaticMeshComponent*
+			{
+				if (!Mesh) return nullptr;
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, Name);
+				C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Mesh);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
+				C->SetCastShadow(true);
+				C->RegisterComponent();
+				double Mx[16];
+				S47Three::Compose(At, S47Three::Euler(0, Yaw, 0), FVector::OneVector, Mx);
+				C->SetWorldTransform(S47Three::MatToUE(Mx));
+				C->UpdateBounds();
+				const FVector Size = C->Bounds.GetBox().GetSize() / 100.0;
+				const double Span = FMath::Max(Size.X, Size.Y);
+				if (Span > MaxSpan) { C->SetWorldScale3D(C->GetComponentScale() * (MaxSpan / Span)); C->UpdateBounds(); }
+				const FBox B = C->Bounds.GetBox(); const FVector Want = S47Three::ToUE(At);
+				C->AddWorldOffset(FVector(Want.X - B.GetCenter().X, Want.Y - B.GetCenter().Y, Want.Z - B.Min.Z));
+				MenuDeskProps.Add(C);
+				return C;
+			};
+			FString What;
+			FVector LampAt = Eye + Fwd * Num(0, .95) + Right * Num(1, .42);
+			LampAt.Y = TopAt(LampAt, What);
+			// the shade turned to the eye: at yaw 0 the lamp's shade stands 11 cm towards -z of its foot (S47Office's OperationsDeskLight)
+			FVector ToEye = Eye - LampAt; ToEye.Y = 0; ToEye = ToEye.GetSafeNormal();
+			const double LampYaw = FMath::Atan2(-ToEye.X, -ToEye.Z);
+			const UStaticMeshComponent* LampProp = Prop(TEXT("S47MenuDeskLampProp"), LampMesh, LampAt, LampYaw, .44);
+			const bool bLamp = LampProp != nullptr;
+			if (LampProp) UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the lamp's bounds %s .. %s (three)"), *S47Three::ToThree(LampProp->Bounds.GetBox().Min).ToString(), *S47Three::ToThree(LampProp->Bounds.GetBox().Max).ToString());
+			FString CupWhat, FileWhat;
+			FVector CupAt = Eye + Fwd * PNum(0, .9) + Right * PNum(1, -.32); CupAt.Y = TopAt(CupAt, CupWhat);
+			FVector FileAt = Eye + Fwd * PNum(2, .82) + Right * PNum(3, .02); FileAt.Y = TopAt(FileAt, FileWhat);
+			Prop(TEXT("S47MenuDeskCup"), CupMesh, CupAt, LampYaw + 2.1, .12);
+			if (UStaticMeshComponent* File = Prop(TEXT("S47MenuDeskFile"), FileMesh, FileAt, LampYaw + .18, .34))
+				Prop(TEXT("S47MenuDeskPen"), PenMesh, FVector(FileAt.X, S47Three::ToThree(File->Bounds.GetBox().Max).Y, FileAt.Z) + Right * .05, LampYaw + 1.2, .15);
 			L = NewObject<UPointLightComponent>(W, TEXT("S47MenuDeskLamp"));
 			L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
-			L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .56f, .24f));
-			L->SetAttenuationRadius(420); L->SetSourceRadius(4); L->SetSoftSourceRadius(6);
+			L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .62f, .3f));
+			L->SetAttenuationRadius(320); L->SetSourceRadius(2); L->SetSoftSourceRadius(3);
 			L->SetCastShadows(true); L->SetVolumetricScatteringIntensity(0); L->SetSpecularScale(.6f);
 			L->RegisterComponent();
+			// inside the shade, under its top: the shade's own shadow keeps the light on the desk, off the glass and the ceiling
+			const FVector Bulb = LampAt + FVector(-.11 * FMath::Sin(LampYaw), Num(2, .2), -.11 * FMath::Cos(LampYaw));
+			L->SetWorldLocation(S47Three::ToUE(bLamp ? Bulb : LampAt + FVector(0, .3, 0)));
 			MenuDeskLight = L;
+			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the desk lamp %s at %s on %s, the cup at %s on %s, the file at %s on %s (eye %s), %d props"),
+				bLamp ? TEXT("prop") : TEXT("(no mesh: light only)"), *LampAt.ToString(), *What, *CupAt.ToString(), *CupWhat, *FileAt.ToString(), *FileWhat, *Eye.ToString(), MenuDeskProps.Num());
 		}
+		for (const auto& C : MenuDeskProps) if (UStaticMeshComponent* Pc = C.Get()) if (Pc->IsVisible() != bDesk) Pc->SetVisibility(bDesk);
 		if (L)
 		{
 			if (L->IsVisible() != bDesk) L->SetVisibility(bDesk);
-			if (bDesk)
-			{
-				FVector Fwd = Aim - Eye; Fwd.Y = 0; Fwd = Fwd.GetSafeNormal();
-				const FVector Right = FVector::CrossProduct(Fwd, FVector(0, 1, 0)).GetSafeNormal();
-				const FVector At = Eye + Fwd * Num(0, .35) + Right * Num(1, .55) + FVector(0, Num(2, -.75), 0);
-				L->SetWorldLocation(S47Three::ToUE(At));
-				static bool bSaid = false;
-				if (!bSaid)
-				{
-					bSaid = true;
-					const FS47Light Room = W->Light(TEXT("room.lights.lamps[0]"));
-					UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: the desk lamp at %s (eye %s); the control room's own desk lamp %s"), *At.ToString(), *Eye.ToString(), Room ? *Room.Position().ToString() : TEXT("not found"));
-				}
-				// a bulb's small breath, never a flicker
-				L->SetIntensity(Lumens * float(1.0 + .015 * FMath::Sin(T * 2.3)));
-			}
+			// a bulb's small breath, never a flicker
+			if (bDesk) L->SetIntensity(Lumens * float(1.0 + .015 * FMath::Sin(T * 2.3)));
 		}
 	}
 	// the dishes' red lamps
@@ -1068,26 +1151,30 @@ void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& A
 			const bool bOn = D && Level > 0 && D->Dishes.IsValidIndex(I);
 			if (C->IsVisible() != bOn) C->SetVisibility(bOn);
 			if (!bOn) continue;
-			// a little over the feed's own lamp, so the dishes' backs do not hide it from the ground
+			// MENU-SHOTS3-20261202: on the top of the rim (every shot sees the dishes from behind, and the bowl hid the lamp over the feed)
 			const double Sc = D->Dishes[I].Scale;
-			const FVector At = D->BeaconAt(I) + FVector(0, 1.4 * Sc, 0);
+			const FVector At = MenuBeaconAt(*D, I);
 			C->SetWorldLocationAndRotation(S47Three::ToUE(At), FQuat::Identity);
-			C->SetWorldScale3D(FVector(.8 * Sc));
+			C->SetWorldScale3D(FVector(FMath::Clamp(CVarMenuShotsBeaconSize.GetValueOnGameThread(), .05f, 8.f) * Sc));
 			// a slow beacon: a soft rise and fall about every five seconds, dark for part of it
 			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
 			const double B = .08 + .92 * S * S;
-			if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) Own->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .07f, .035f) * float(B * 8.0 * Level));
+			if (UMaterialInstanceDynamic* Own = Cast<UMaterialInstanceDynamic>(C->GetMaterial(0))) Own->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .07f, .035f) * float(B * 5.0 * Level));
 			Near.Add({ FVector::DistSquared(At, Eye), I });
 		}
-		static bool bBeaconSaid = false;
-		if (!bBeaconSaid && Near.Num() > 0)
+		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		// (once per shot: how many lamps stand inside a 25 degree cone of the aim, and the nearest)
+		static int32 BeaconSaidShot = -1;
+		if (BeaconSaidShot != Shot && Near.Num() > 0)
 		{
-			bBeaconSaid = true;
+			BeaconSaidShot = Shot;
+			const FVector Dir = (Aim - Eye).GetSafeNormal();
+			int32 InView = 0;
+			for (const TPair<double, int32>& Nr : Near) if (FVector::DotProduct((MenuBeaconAt(*D, Nr.Value) - Eye).GetSafeNormal(), Dir) > FMath::Cos(FMath::DegreesToRadians(25.0))) ++InView;
 			const UStaticMeshComponent* First = MenuBeaconBalls[Near[0].Value].Get();
-			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: %d red lamps on the dishes, %d lights; the nearest at %s, %.1f m from the eye, %s"), Near.Num(), MenuBeaconLights.Num(),
+			UE_LOG(LogS47Flow, Display, TEXT("S47: menu shots: shot %d, %d red lamps on the dishes (%d in view), %d lights; the nearest at %s, %.1f m from the eye, %s"), Shot, Near.Num(), InView, MenuBeaconLights.Num(),
 				First ? *S47Three::ToThree(First->GetComponentLocation()).ToString() : TEXT("-"), FMath::Sqrt(Near[0].Key), First && First->IsVisible() ? TEXT("shown") : TEXT("hidden"));
 		}
-		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 		for (int32 K = 0; K < MenuBeaconLights.Num(); ++K)
 		{
 			UPointLightComponent* L = MenuBeaconLights[K].Get();
@@ -1097,7 +1184,7 @@ void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& A
 			if (!bOn) continue;
 			const int32 I = Near[K].Value;
 			const double S = FMath::Max(0.0, FMath::Sin(T * 1.25 + D->Dishes[I].Phase));
-			L->SetWorldLocation(S47Three::ToUE(D->BeaconAt(I) + FVector(0, 1.4 * D->Dishes[I].Scale, 0)));
+			L->SetWorldLocation(S47Three::ToUE(MenuBeaconAt(*D, I) + FVector(0, .6 * D->Dishes[I].Scale, 0)));
 			L->SetIntensity(float((.05 + .95 * S * S) * 900.0 * Level));
 		}
 	}
@@ -1119,7 +1206,16 @@ void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& A
 		if (R)
 		{
 			if (R->IsVisible() != bRim) R->SetVisibility(bRim);
-			if (bRim)
+			const float Close = FMath::Max(0.f, CVarMenuShotsFillClose.GetValueOnGameThread());
+			if (bRim && Shot == 2 && Close > 0)
+			{
+				// MENU-SHOTS3-20261202: the close dish from the camera's side, a little from above and the right, so its face parts from the sky
+				FVector Fwd = Aim - Eye; Fwd.Y = 0; Fwd = Fwd.GetSafeNormal();
+				const FVector Right = FVector::CrossProduct(Fwd, FVector(0, 1, 0)).GetSafeNormal();
+				R->SetWorldRotation(S47Three::DirToUE((Fwd - Right * .35 + FVector(0, -.3, 0)).GetSafeNormal()).Rotation());
+				R->SetIntensity(Close);
+			}
+			else if (bRim)
 			{
 				// from high on the west and a little behind the dishes (three's -x, -z): it glances off the dishes' rims and the towers' sides
 				R->SetWorldRotation(S47Three::DirToUE(FVector(.62, -.55, .38).GetSafeNormal()).Rotation());
@@ -1127,6 +1223,13 @@ void US47Flow::MenuShotLights(bool bInside, const FVector& Eye, const FVector& A
 			}
 		}
 	}
+}
+
+// MENU-SHOTS3-20261202: where a dish's red lamp sits on the title: on the top of its rim (s47.ui.MenuShotsBeaconAt 1), else over the feed
+FVector US47Flow::MenuBeaconAt(const FS47DishArray& D, int32 I)
+{
+	const double Sc = D.Dishes.IsValidIndex(I) ? D.Dishes[I].Scale : 1.0;
+	return CVarMenuShotsBeaconAt.GetValueOnGameThread() != 0 ? D.RimTopAt(I) + FVector(0, .25 * Sc, 0) : D.BeaconAt(I) + FVector(0, 1.4 * Sc, 0);
 }
 
 void US47Flow::MenuShotClear()
@@ -1138,6 +1241,8 @@ void US47Flow::MenuShotClear()
 	// the menu's own lights never stand in play
 	if (UPointLightComponent* L = MenuDeskLight.Get()) L->DestroyComponent();
 	if (UDirectionalLightComponent* R = MenuRimLight.Get()) R->DestroyComponent();
+	for (const auto& C : MenuDeskProps) if (C.IsValid()) C->DestroyComponent();
+	MenuDeskProps.Reset();
 	for (const auto& C : MenuBeaconBalls) if (C.IsValid()) C->DestroyComponent();
 	for (const auto& L : MenuBeaconLights) if (L.IsValid()) L->DestroyComponent();
 	MenuDeskLight.Reset(); MenuRimLight.Reset(); MenuBeaconBalls.Reset(); MenuBeaconLights.Reset();

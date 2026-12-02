@@ -78,6 +78,19 @@ FVector FS47DishArray::BeaconAt(int32 I) const
 	return OnElevation(Dishes[I], CurAz(I), CurEl(I), FVector(0, Rig.Beacon, 0), Rig.AzY, Rig.ElRise);
 }
 
+FVector FS47DishArray::RimTopAt(int32 I) const
+{
+	if (!Dishes.IsValidIndex(I)) return FVector::ZeroVector;
+	const AS47Web::FDishRig Rig = Web.IsValid() ? Web->DishRig() : AS47Web::FDishRig();
+	FVector Best = FVector::ZeroVector;
+	for (const FVector& P : { FVector(0, Rig.Bowl, Rig.Radius), FVector(0, Rig.Bowl, -Rig.Radius), FVector(Rig.Radius, Rig.Bowl, 0), FVector(-Rig.Radius, Rig.Bowl, 0) })
+	{
+		const FVector At = OnElevation(Dishes[I], CurAz(I), CurEl(I), P, Rig.AzY, Rig.ElRise);
+		if (Best.IsZero() || At.Y > Best.Y) Best = At;
+	}
+	return Best;
+}
+
 FS47GlowPoints* FS47DishArray::BeaconGlow() const
 {
 	return Web.IsValid() ? Web->Glow(TEXT("ext.dishArray.beacons.points")) : nullptr;
