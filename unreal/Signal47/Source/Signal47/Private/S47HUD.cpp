@@ -308,6 +308,7 @@
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveMark.h"
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
@@ -460,7 +461,10 @@ void AS47HUD::Start()
 		S47SelfTestStep(TEXT("S47Crosstalk::SelfTest"));
 		bOk &= S47Crosstalk::SelfTest(Lines); // CROSSTALK-20261125: the week's shaping, the carrier and its key, caught/followed/ignored to the hive, the act's place, the evidence cap, the switches (pure, bounded)
 		S47SelfTestStep(TEXT("S47HiveAuthor::SelfTest"));
-		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
+		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
+		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
+		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
+		// HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
 		S47SelfTestStep(TEXT("FS47FreeformSession::AgendaOriginalsSelfTest"));
 		bOk &= FS47FreeformSession::AgendaOriginalsSelfTest(Lines); // AGENDA-W3W4-20261125: the originals kept here in weeks three and four (bounded)
 		S47SelfTestStep(TEXT("FS47OpsTerminal::SelfTest"));

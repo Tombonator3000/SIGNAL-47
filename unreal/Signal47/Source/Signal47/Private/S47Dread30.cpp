@@ -442,7 +442,8 @@ S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
 		uint16 Mask = 0; TArray<float> Rank;
 		if (S47HiveAuthor::DreadTonight(In.Night, Mask, Rank))
 		{
-			In.HiveLists = [Mask](FName B) { const int32 R = S47HiveAuthor::DreadRowOf(B); return R < 0 || ((Mask >> R) & 1) != 0; };
+			// HIVE-MARK-20261203 (W8, s47.hive.Wired): a beat outside the table the Hive still owns (the yard's lamps) by its tactic
+			In.HiveLists = [Mask, Night = In.Night](FName B) { const int32 R = S47HiveAuthor::DreadRowOf(B); return R < 0 ? S47HiveAuthor::ListsOther(B, Night) : ((Mask >> R) & 1) != 0; };
 			In.HiveRank = [Rank](FName B) { const int32 R = S47HiveAuthor::DreadRowOf(B); return Rank.IsValidIndex(R) ? Rank[R] : 0.f; };
 			In.HiveKey = 0x48000000u | uint32(Mask);
 		}

@@ -1006,6 +1006,15 @@ bool S47UfoTropes::HiveWant(const TCHAR* Kind,int32 Night)
  HiveSays(K,Night,1);
  return true;
 }
+bool S47UfoTropes::HiveAnswerAt(int32 Night,double& OutRoadX,double& OutRoadZ)
+{
+ using namespace S47UfoTropesLocal;
+ if(HiveSaid(EKind::AnswerBearing,Night)!=1)return false;
+ const FVector2D* P=Book().Lure.Find(Night);
+ if(!P)return false;
+ OutRoadX=P->X;OutRoadZ=P->Y;
+ return true;
+}
 bool S47UfoTropes::HiveStart(const TCHAR* Kind,int32 Night)
 {
  using namespace S47UfoTropesLocal;

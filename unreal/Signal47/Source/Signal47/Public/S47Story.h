@@ -141,7 +141,7 @@ public:
 	// ---------- SARO's own (story/saroDark.ts, story/arrayBack.ts, story/dishesFollow.ts) ----------
 	/** A line in the console log from outside the story, at its own time (unset: now), in the
 	 *  night's order among the others (Prologue.consoleLog). */
-	void ConsoleLog(const FString& Text, TOptional<double> At = {});
+	void ConsoleLog(const FString& Text, TOptional<double> At = {}, TOptional<double> DisplayClock = {}); // HIVE-MARK-20261203: DisplayClock, FS47LogLine's
 	/** K3 goes first, in chapter one (story/saroDark.ts plays the clack as it is heard from where
 	 *  the player is): it trips (true), or, already open since the impact, it has nothing left to
 	 *  trip and the log writes it down anyway (false). */

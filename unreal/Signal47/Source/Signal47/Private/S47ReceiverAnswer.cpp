@@ -271,7 +271,9 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 	{
 		// UFO-TROPES-20261203: it points at where they were recorded: a pencil line from SARO, the marks waiting at the nearest place
 		// there (the site's own: what waits at them is FS47FarmSite's visit in their hours), the place for the Hive; no thought, a dry note
-		const FVector2D Was = St.FieldAt; St.Field.Reset();
+		FVector2D Was = St.FieldAt; St.Field.Reset();
+		// HIVE-MARK-20261203 (W2): an answer the Hive is answering: the line goes where its lure points (where the operator answered from)
+		{ double HX = 0, HZ = 0; if (S47UfoTropes::HiveAnswerAt(In.Night, HX, HZ)) Was = FVector2D(HX, HZ); }
 		const double Az = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Was.X, Was.Y);
 		if (F.Places) F.Places->AddCarFix(S47StrikeField::SaroX, S47StrikeField::SaroZ, Az, S47UfoTropes::AnswerLine, F.Clock(), F.Day());
 		FString PlaceId; FVector2D PlaceAt = Was;

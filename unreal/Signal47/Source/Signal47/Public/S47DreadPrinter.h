@@ -45,6 +45,10 @@ namespace S47DreadPrinter
 	// UNCLASSIFIED. Day1: the calendar date of the game's day 1 (FS47FreeformSession::DateOfDay(1)).
 	SIGNAL47_API TArray<FString> Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock);
 	SIGNAL47_API FString SheetText(const TArray<FString>& Rows);
+	// HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 E, W5): the sheet with the mark in its left margin: a dot by the rows of the
+	// nights the mark was shown (Shown), the CLASS by the row's week (INPUT ERROR weeks 1-2, blank week 3, -------- week 4), and the last
+	// row ahead (-0 LY UNCLASSIFIED) with all four. The player's month reads as the predecessor's row. Pure.
+	SIGNAL47_API FString MarkedSheet(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, TFunctionRef<bool(int32)> Shown);
 	SIGNAL47_API bool PrintMay(bool bOn, int32 Night, double Hour, int32 Printed, bool bAtPrinter, bool bPower);
 	// Ledger rows not yet logged: append them at Now (bGuess: an older save's, at GuessClock).
 	SIGNAL47_API void Observe(FState& S, TConstArrayView<int32> DoneNights, TConstArrayView<FName> DoneBeats, double Now, bool bGuess, int32 Seed);

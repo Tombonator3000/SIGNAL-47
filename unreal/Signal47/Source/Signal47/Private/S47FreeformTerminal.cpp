@@ -897,8 +897,39 @@ namespace S47FreeformTerminal
    const double KeyX=bKey?Fx(Heard.NeighbourMhz):-1e9,KeyAmp=bKey?70.*H/200.:0.,KeySigma=FMath::Max(2.5,double(Sigma)*.35);
    // CROSSTALK-20261125 (S47Crosstalk.h): an unscheduled carrier on the air, a spike of its own while it keys, as tall as it is strong
    S47Crosstalk::FLive Xt;
-   const bool bXt=!CalmNow()&&S47Crosstalk::LiveNow(Xt)&&Xt.bKeyed;
+   const bool bXtLive=!CalmNow()&&S47Crosstalk::LiveNow(Xt);
+   // HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 A): the Hive's carrier carries its mark in the sidebands. Week 1 three faint
+   // spurs on the low side, only with the GAIN over 70. Week 2 (the lures) a fourth on the other side, too near and lower: a mirrored
+   // sideband with one line that no real set makes; each spur lifts on its beat of the mark. Week 3 the spike and the spurs rise 0.6 s
+   // before the monitor keys, mirrored, and the noise goes ruler-flat around the carrier (too clean). Week 4 the fourth stands on the
+   // amber TUNED line. Nights 28-29 three, and a gap in the grid where the fourth was. Only the CROSSTALK carrier, never the card's.
+   using S47HiveMark::EStage;
+   const S47HiveMark::FMark Mk=bXtLive&&Xt.bHive?Xt.Mark:S47HiveMark::FMark();
+   const bool bMk=Mk.bShow;
+   const bool bAhead=bMk&&(Mk.Stage==EStage::FourthFirst||Mk.Stage==EStage::FourthIsYou);
+   const bool bXt=bXtLive&&(bAhead?Xt.bKeyedSoon:Xt.bKeyed);
    const double XtX=bXt?Fx(Xt.Mhz):-1e9,XtAmp=bXt?(25.+75.*double(Xt.Level))*H/200.:0.;
+   const double XtAt=bXtLive?double(Fx(Xt.Mhz)):-1e9,Delta=FMath::Max(double(Fx(Lo+.0008)-Fx(Lo)),KeySigma*1.7);
+   double MarkX[4]={-1e9,-1e9,-1e9,-1e9},MarkH[4]={0,0,0,0},GapX=-1e9;
+   const bool bClean=bAhead;
+   if(bMk)
+   {
+    const double Full=(25.+75.*double(Xt.Level))*H/200.;
+    const int32 Beat=S47HiveMark::BeatAt(Mk,Xt.KeyT+(bAhead?.6:0.)),Fourth=S47HiveMark::FourthOf(Mk.Stage);
+    const double Side=Mk.bMirror?1.:-1.; // the three on the low side; mirrored in week 3
+    const bool bTuneIn=Tune>=X0&&Tune<=X0+W;
+    double BeatT[4];float Cents[4],Lens[4];int32 N=0;S47HiveMark::Beats(Mk.Stage,1.,BeatT,Cents,Lens,N);
+    int32 Nth=0;
+    for(int32 I=0;I<N;++I)
+    {
+     const bool bFourth=I==Fourth;
+     MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
+     if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.;
+     else MarkH[I]=Full*.32*(bFourth?.6:1.)*(Beat==I?1.:.35);
+    }
+    if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;
+   }
+   if(GapX>X0&&GapX<X0+W)Rect(Out,L+1,G,FVector2f(float(GapX)-1.5f,Y0),FVector2f(3.f,H),Black,true); // (the empty place: a break in the grid)
    TArray<FVector2f> Trace;Trace.Reserve(241);
    // TUNE-VARIETY-20261124: the kind's shape and the job's own figures. The highest point is always the target's: the lobe and the
    // spurs stay well under the locked peak and well away from the hold window, so finding the peak stays the same skill.
@@ -920,7 +951,10 @@ namespace S47FreeformTerminal
      const double SpurX=X0+W*(.5+.5*double(V.SpurAt[K]));
      Signal+=double(V.SpurGain[K])*H/200*(.75+.25*FMath::Sin(T*(7.+3*K)+K))*FMath::Exp(-FMath::Square((X-SpurX)/2.2));
     }
-    const double Y=Y0+H*.82-Noise-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/KeySigma));
+    // HIVE-MARK-20261203: too clean around its carrier from week 3; its sidebands
+    const double Clean=bClean?FMath::Clamp(1.-(FMath::Abs(X-XtAt)-2.5*Delta)/(.5*Delta),0.,1.):0.;
+    double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/2.4));
+    const double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/KeySigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);
@@ -929,7 +963,25 @@ namespace S47FreeformTerminal
    if(In)
    {
     Lines(Out,L+3,G,{{Tune,Y0},{Tune,Y0+H}},Amber,2.5f);
-    Text2(Out,L+3,G,TEXT("TUNED ")+S47RxLook::Num(R.Frequency,3),FMath::Clamp(Tune+8,X0,X0+W-140),Y0+H-26,RxSmall,Amber);
+    const float TX=FMath::Clamp(Tune+8,X0,X0+W-140),TY=Y0+H-26;
+    // HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 C): week 3, the dial held on the Hive's carrier: twice a cycle of its mark, for a blink, the
+    // last digit is a shape that is no digit (a, b, c, d lit, no g: a closed hook) and the point stands one place early
+    if(bXtLive&&Xt.bFalseDigit&&FMath::Fmod(FMath::Max(0.,Xt.KeyT),S47HiveMark::CycleS)>=S47HiveMark::CycleS-.07)
+    {
+     FString Fig=S47RxLook::Num(R.Frequency,3);
+     const int32 Dot=Fig.Find(TEXT("."));
+     if(Dot>0){Fig.RemoveAt(Dot);Fig.InsertAt(Dot-1,TEXT('.'));}
+     if(Fig.Len()>0)Fig[Fig.Len()-1]=TEXT(' ');
+     Text2(Out,L+3,G,TEXT("TUNED ")+Fig,TX,TY,RxSmall,Amber);
+     const float Gx=TX+S47RxLook::TextWide(6+Fig.Len()-1,RxSmall),Gw=S47RxLook::TextWide(1,RxSmall),Gh=float(RxSmall);
+     const uint8 Seg=S47HiveMark::FalseDigit();
+     const FVector2f A0(Gx+.18f*Gw,TY+.14f*Gh),A1(Gx+.82f*Gw,TY+.14f*Gh),Mid(Gx+.82f*Gw,TY+.5f*Gh),D1(Gx+.82f*Gw,TY+.86f*Gh),D0(Gx+.18f*Gw,TY+.86f*Gh);
+     if(Seg&1)Lines(Out,L+4,G,{A0,A1},Amber,2.f);
+     if(Seg&2)Lines(Out,L+4,G,{A1,Mid},Amber,2.f);
+     if(Seg&4)Lines(Out,L+4,G,{Mid,D1},Amber,2.f);
+     if(Seg&8)Lines(Out,L+4,G,{D1,D0},Amber,2.f);
+    }
+    else Text2(Out,L+3,G,TEXT("TUNED ")+S47RxLook::Num(R.Frequency,3),TX,TY,RxSmall,Amber);
    }
    else
    {

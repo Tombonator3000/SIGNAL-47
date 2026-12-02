@@ -42,7 +42,7 @@ struct FS47Truck;
 namespace S47UfoClose
 {
 	SIGNAL47_API bool CraftWeeklyOn();   // s47.ufo.CraftWeekly
-	SIGNAL47_API bool HiveWiredOn();     // s47.ufo.CraftHiveWired (0)
+	SIGNAL47_API bool HiveWiredOn();     // s47.ufo.CraftHiveWired (1 since HIVE-MARK-20261203) and the author's s47.hive.LureHook
 	SIGNAL47_API bool LandingStaysOn();  // s47.ufo.LandingStays
 	SIGNAL47_API bool CarDiesCraftOn();  // s47.ufo.CarDiesCraft
 	SIGNAL47_API bool SaroWindowsOn();   // s47.ufo.SaroWindows

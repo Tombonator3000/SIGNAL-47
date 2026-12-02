@@ -30,6 +30,13 @@
 #else
 #define S47_HAS_UFOCLOSE 0
 #endif
+#if __has_include("S47UfoTropes.h")
+#include "S47UfoTropes.h"
+#define S47_HAS_UFOTROPES 1
+#else
+#define S47_HAS_UFOTROPES 0
+#endif
+#include "S47HiveMark.h"
 
 namespace S47HiveAuthorLocal
 {
@@ -44,13 +51,37 @@ namespace S47HiveAuthorLocal
  TAutoConsoleVariable<int32> AuCvAnswer(TEXT("s47.hive.AnswerBack"),1,TEXT("HIVE-AUTHOR-20261203 (D3, E4.6): 1 a CE5 answer (the take sent back out, the lamp or the walkie on channel 3 at their lights) brings the next lure, within a week, to the bearing the player answered from; in week 4 to SARO itself (the craft over the yard). 0: as before (the answer only moves the hive's numbers)."));
  TAutoConsoleVariable<int32> AuCvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
  TAutoConsoleVariable<int32> AuCvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
+ TAutoConsoleVariable<int32> AuCvWired(TEXT("s47.hive.Wired"),1,TEXT("HIVE-MARK-20261203 (TOTAL-PAKKE.md 4.2, W1, W2, W8): 1 the author's plan reaches the other branches' parts: tonight's trope is wanted at planning time and times itself (one of the five pointers a night, the others held back), the lure place is pinned where an answer pointed (the receiver's pencil line and the lure's circle the same place), the yard's lamps dying is a Hive beat of drawing out, working the land and testing, and the planned dead air comes half a minute to a minute and a half before a planned act. 0: as before."));
  int32 AuForce=-1; // the self-test's hold: every switch at this value
 
  FBook AuBook;
  uint32 AuVer=1;
  bool AubAnswerPending=false;
  S47HiveAuthor::FCloseCraft AuCloseCraft=nullptr;
+#if S47_HAS_UFOTROPES
+ // HIVE-MARK-20261203 (W1): the adapter to S47UfoTropes. Want says HiveSays(kind, night, 1) and lets the trope time itself (its start
+ // hour, its budget, Tom's gates); Start (past the roll, now) is only for a replan in the night, never the 08:00 plan.
+ S47HiveAuthor::FTropeCall AuTropeWant=&S47UfoTropes::HiveWant,AuTropeStart=&S47UfoTropes::HiveStart;
+#else
  S47HiveAuthor::FTropeCall AuTropeWant=nullptr,AuTropeStart=nullptr;
+#endif
+ bool AubTropesSet=false; // SetTropes called (a test, a merge): the old path may use them with s47.hive.Wired 0
+ bool AuCraftWired()
+ {
+#if S47_HAS_UFOCLOSE
+  return S47UfoClose::HiveWiredOn();
+#else
+  return false;
+#endif
+ }
+ int32 AuCraftQuota(int32 Night)
+ {
+#if S47_HAS_UFOCLOSE
+  return S47UfoClose::WeeklyQuota(Night);
+#else
+  return Night>=8&&Night<=30?FMath::Clamp((Night>=22?4:(Night-1)/7+1)-1,0,3):0;
+#endif
+ }
  bool AuCallCraft(int32 Night,double Hour)
  {
   if(AuCloseCraft)return AuCloseCraft(Night,Hour);
@@ -98,6 +129,7 @@ bool S47HiveAuthor::LureHook2On(){return AuSw(AuCvHook2)&&S47Hive::On();}
 bool S47HiveAuthor::AnswerBackOn(){return AuSw(AuCvAnswer)&&S47Hive::On();}
 bool S47HiveAuthor::LureOpsOn(){return AuSw(AuCvOps)&&S47Hive::On();}
 bool S47HiveAuthor::FakeJobOn(){return AuSw(AuCvFake)&&S47Hive::On();}
+bool S47HiveAuthor::WiredOn(){return AuSw(AuCvWired)&&S47Hive::On();}
 
 void S47HiveAuthor::Reset(FBook& B)
 {
@@ -311,6 +343,32 @@ FString S47HiveAuthor::OpsLine(double Mhz,bool bBearing,double Deg)
  const double F=FMath::IsFinite(Mhz)?Mhz:0.;
  return bBearing?FString::Printf(TEXT("RX UNSCHED  CARRIER %.2f MHz  BRG %03d"),F,AuWhole(Deg)):FString::Printf(TEXT("RX UNSCHED  CARRIER %.2f MHz  BRG ---"),F);
 }
+FString S47HiveAuthor::OpsMarkLine(const S47HiveMark::FMark& Mk,double Mhz,bool bBearing,double Deg,int32 RangeLy)
+{
+ double F=FMath::IsFinite(Mhz)?Mhz:0.;
+ FString Fq=FString::Printf(TEXT("%.2f"),F);
+ if(Fq.Contains(TEXT("47"))){F+=.01;Fq=FString::Printf(TEXT("%.2f"),F);} // (the mark never shows 47)
+ const FString Brg=bBearing?FString::Printf(TEXT("%03d"),AuWhole(Deg)):FString(TEXT("---"));
+ FString Line=FString::Printf(TEXT("%s  %s  -%d LY"),*Fq,*Brg,FMath::Clamp(-RangeLy,0,31));
+ if(Mk.bShow)Line+=TEXT("  ")+S47HiveMark::Text(Mk.Stage);
+ return Line;
+}
+double S47HiveAuthor::OpsStamp(const S47HiveMark::FMark& Mk,double Now,double DueClock,bool bTheMinute)
+{
+ using S47HiveMark::EStage;
+ const double N=FMath::IsFinite(Now)?FMath::Fmod(FMath::Max(0.,Now),86400.):0.;
+ double S=FMath::FloorToDouble(N);
+ if(Mk.Stage==EStage::FourthIsYou&&bTheMinute)return 2.*3600.+14.*60.+44.; // their minute (the trail camera's, the tape's)
+ if(Mk.Stage==EStage::FourthFirst||Mk.Stage==EStage::FourthIsYou)
+ {
+  // the line comes before the act: stamped with the act's due time, and its seconds always 44
+  const double D=FMath::IsFinite(DueClock)&&DueClock>0?FMath::Fmod(DueClock,86400.):N;
+  S=FMath::FloorToDouble(D/60.)*60.+44.;
+ }
+ if(int32(S)%60==47)S+=1.;
+ if((int32(S)/60)%60==47)S+=60.;
+ return FMath::Fmod(S,86400.);
+}
 double S47HiveAuthor::Hook2Wait(int32 Seed,int32 Night){return 180.+180.*double(Roll(Seed,Night,0x484b3257u));}
 bool S47HiveAuthor::Hook2Due(bool bOn,int32 Week,uint8 WeeksDone,double Now,double ArriveAt,double ActClock,double Wait,bool bActCame,double NightHour,bool bBusy)
 {
@@ -361,6 +419,10 @@ void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
  Bk.HookNight=N(TEXT("hookNight"));Bk.bHookForced=S47J::Bool(Saved,TEXT("hookForced"));
  Bk.HookAct=int16(AuFind(S47Hive::Catalog(),*S47J::Str(Saved,TEXT("hookAct"))));
  if(Bk.HookAct<0)Bk.HookNight=0;
+ // HIVE-MARK-20261203 (optional: an older save starts blank)
+ {const TArray<double> V=S47J::Nums(Saved,TEXT("craftDone"));for(int32 I=0;I<5&&I<V.Num();++I)Bk.CraftDone[I]=uint8(FMath::Clamp(int32(V[I]),0,7));}
+ {const TArray<double> V=S47J::Nums(Saved,TEXT("markShown"));for(int32 I=0;I<MarkNights&&I<V.Num();++I)Bk.MarkShown[I]=uint16(FMath::Clamp(int32(V[I]),0,65535));}
+ {const TArray<double> V=S47J::Nums(Saved,TEXT("markNoticed"));for(int32 I=0;I<MarkChannels&&I<V.Num();++I)Bk.MarkNoticed[I]=uint8(FMath::Clamp(int32(V[I]),0,250));}
 }
 S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
 {
@@ -376,6 +438,10 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  SetN(TEXT("hook2Weeks"),Bk.Hook2Weeks);SetN(TEXT("craftWeeks"),Bk.CraftWeeks);
  const TArray<FAct>& A=S47Hive::Catalog();
  if(Bk.HookNight>0&&A.IsValidIndex(Bk.HookAct)){S47J::Set(O,TEXT("hookNight"),Bk.HookNight);S47J::Set(O,TEXT("hookAct"),A[Bk.HookAct].Id);if(Bk.bHookForced)S47J::Set(O,TEXT("hookForced"),true);bAny=true;}
+ // HIVE-MARK-20261203
+ {TArray<double> V;bool bSome=false;for(int32 I=0;I<5;++I){V.Add(Bk.CraftDone[I]);bSome|=Bk.CraftDone[I]>0;}if(bSome){S47J::Set(O,TEXT("craftDone"),V);bAny=true;}}
+ {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkNights;++I){V.Add(Bk.MarkShown[I]);bSome|=Bk.MarkShown[I]>0;}if(bSome){S47J::Set(O,TEXT("markShown"),V);bAny=true;}}
+ {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkChannels;++I){V.Add(Bk.MarkNoticed[I]);bSome|=Bk.MarkNoticed[I]>0;}if(bSome){S47J::Set(O,TEXT("markNoticed"),V);bAny=true;}}
  return bAny?O:S47J::FObj();
 }
 
@@ -415,6 +481,72 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
  (void)M;
 }
 
+namespace S47HiveAuthorLocal
+{
+ // the five pointers: one a night when the Hive names one of them (the followers keep their own gates)
+ bool AuPointer(S47HiveAuthor::ETrope T)
+ {
+  using S47HiveAuthor::ETrope;
+  return T==ETrope::PacerLights||T==ETrope::RadioSweep||T==ETrope::DevicesPoint||T==ETrope::CompassChannel||T==ETrope::DogWave;
+ }
+ void AuHoldPointers(S47HiveAuthor::ETrope Chosen,int32 Night)
+ {
+#if S47_HAS_UFOTROPES
+  using S47HiveAuthor::ETrope;
+  if(!AuPointer(Chosen))return;
+  for(const ETrope T:{ETrope::PacerLights,ETrope::RadioSweep,ETrope::DevicesPoint,ETrope::CompassChannel,ETrope::DogWave})
+  {
+   S47UfoTropes::EKind K;
+   if(T!=Chosen&&S47UfoTropes::KindOf(S47HiveAuthor::TropeName(T),K))S47UfoTropes::HiveSays(K,Night,0);
+  }
+#else
+  (void)Chosen;(void)Night;
+#endif
+ }
+ // AnswerBack and AnswerBearing at one place: the lure's circle where the operator answered from (week 4: the station, no place)
+ void AuPinAnswer(int32 Night,bool bAnswer,int32 Week)
+ {
+#if S47_HAS_UFOTROPES
+  if(!bAnswer||Week>=4||AuBook.AnswerM<S47Crosstalk::LeakMinM)return;
+  const FVector2D P=S47Crosstalk::PointAt(AuBook.AnswerDeg,FMath::Min(AuBook.AnswerM,S47Crosstalk::LeakMaxM));
+  S47UfoTropes::SetLurePlace(Night,P.X,P.Y);
+  UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure place pinned where the operator answered from (%.0f, %.0f)"),Night,P.X,P.Y);
+#else
+  (void)Night;(void)bAnswer;(void)Week;
+#endif
+ }
+}
+bool S47HiveAuthor::CraftQuotaNight(const FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night)
+{
+ const int32 Week=AuWeekOf(Night);
+ if(P.Night!=Night||Night<5||Week<2||Week>4||P.Phase>=PhaseGone||Quota<=0||Done>=Quota)return false;
+ const int32 WeekEnd=Week>=4?24:Week*7; // week 4: nights 22-24 (25 the big night, 26 the case, 27 authored, 28-30 the end)
+ if(Night>WeekEnd)return false;
+ if(bLure||P.Tactic==TDrawOut||P.Tactic==TWorkLand||P.Tactic==TTestOperator)return true;
+ return WeekEnd-Night+1<=Quota-Done; // the week's last nights make up what it still owes
+}
+bool S47HiveAuthor::ListsOther(FName Beat,int32 Night)
+{
+ static const FName Lamps(TEXT("LampsDie"));
+ if(Beat!=Lamps||!WiredOn()||!AuthorOn())return true;
+ const FMind* Mind=S47Hive::LiveMind();
+ if(!Mind||Mind->Plan.Night!=Night)return true;
+ const uint8 T=Mind->Plan.Tactic;
+ return T==TDrawOut||T==TWorkLand||T==TTestOperator; // (W8: the yard's lamps die toward the one they draw out or test)
+}
+double S47HiveAuthor::DeadAirHour(int32 Night,double Fallback)
+{
+ if(!WiredOn()||!AuthorOn())return Fallback;
+ for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
+ {
+  if(E.Night!=Night||E.bLure||E.ActId.IsNone()||!FMath::IsFinite(E.ActClock))continue;
+  const double H=FS47Happenings::NightHour(E.ActClock);
+  if(H<23.||H>27.5)continue;
+  return H-(30.+60.*double(Roll(S47Hive::GameSeed(),Night,0x44454144u)))/3600.; // (W8: half a minute to a minute and a half before it)
+ }
+ return Fallback;
+}
+
 void S47HiveAuthor::OnPlan(int32 Night)
 {
  FMind* Mind=S47Hive::LiveMind();
@@ -429,18 +561,31 @@ void S47HiveAuthor::OnPlan(int32 Night)
  // week four: the answer is answered at the station itself, the craft over the yard
  if(bAnswer&&Week>=4){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0)AuBook.HookAct=int16(Pass);}
  AuBook.bHookForced=(bAnswer||bFake)&&Night<28;
- // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out
- if(LureHookOn()&&CraftNight(Mind->Plan,Mind->Plan.bLure||AuBook.bHookForced,AuBook.CraftWeeks,Night))
+ // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out. HIVE-MARK-20261203 (W3): with
+ // s47.ufo.CraftHiveWired 1 the craft comes only on the nights named here, so the author asks for the whole weekly quota (1, 2, 3 in weeks
+ // 2, 3, 4; week 4 only nights 22-24): the Hive chooses which nights, never fewer. Asked once a night (a Continue does not ask again).
+ const bool bWiredCraft=AuCraftWired();
+ const bool bLureTonight=Mind->Plan.bLure||AuBook.bHookForced;
+ if(LureHookOn()&&Week>=2&&Week<=4&&AuBook.CraftPlanNight!=Night&&(bWiredCraft?CraftQuotaNight(Mind->Plan,bLureTonight,AuBook.CraftDone[Week],AuCraftQuota(Night),Night):CraftNight(Mind->Plan,bLureTonight,AuBook.CraftWeeks,Night)))
  {
   double Hour=CraftHour(Mind->Seed,Night);
   if(A.IsValidIndex(AuBook.HookAct))Hour=FMath::Max(Hour,22.25); // (never before 22:00)
-  if(AuCallCraft(Night,Hour)){AuBook.CraftWeeks|=uint8(1u<<(Week-1));AuBook.CraftPlanNight=Night;AuBook.CraftPlanHour=Hour;AuCraftSaid=Night;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the week's close craft planned at %.2f h"),Night,Hour);}
+  if(AuCallCraft(Night,Hour)){AuBook.CraftWeeks|=uint8(1u<<(Week-1));if(AuBook.CraftDone[Week]<7)++AuBook.CraftDone[Week];AuBook.CraftPlanNight=Night;AuBook.CraftPlanHour=Hour;AuCraftSaid=Night;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the week's close craft planned at %.2f h (%d of %d this week)"),Night,Hour,int32(AuBook.CraftDone[Week]),AuCraftQuota(Night));}
  }
- // MERGE POINT (claude/ufo-tropes-20261203): tonight's trope as bait or hook
+ // MERGE POINT (claude/ufo-tropes-20261203): tonight's trope as bait or hook. HIVE-MARK-20261203 (W1, W2; s47.hive.Wired): only wanted
+ // now (HiveSays 1: the trope times itself, its own start hour and Tom's gates); one pointer a night (the others held back tonight); an
+ // answer's lure place pinned first, so the receiver's pencil line and the lure's circle point at one place.
  if(AuthorOn())
  {
   const ETrope Tr=TropeFor(Mind->Plan,Mind->Seed,Night,bAnswer);
-  if(Tr!=ETrope::None&&AuTropeWant&&AuTropeStart&&AuTropeWant(TropeName(Tr),Night)&&AuTropeStart(TropeName(Tr),Night))
+  if(WiredOn())
+  {
+   AuPinAnswer(Night,bAnswer,Week);
+   if(Tr!=ETrope::None&&AuTropeWant&&AuTropeWant(TropeName(Tr),Night))
+    UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the trope %s is tonight's bait (wanted; it times itself)"),Night,TropeName(Tr));
+   AuHoldPointers(Tr,Night);
+  }
+  else if(Tr!=ETrope::None&&AubTropesSet&&AuTropeWant&&AuTropeStart&&AuTropeWant(TropeName(Tr),Night)&&AuTropeStart(TropeName(Tr),Night)) // (off: only a registered pair, as before the merge)
    UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the trope %s is tonight's bait"),Night,TropeName(Tr));
  }
  ++AuVer;
@@ -578,7 +723,7 @@ bool S47HiveAuthor::Opens(uint8 Draw,int32 Night)
  return bOpen;
 }
 void S47HiveAuthor::SetCloseCraft(FCloseCraft Fn){AuCloseCraft=Fn;}
-void S47HiveAuthor::SetTropes(FTropeCall Want,FTropeCall Start){AuTropeWant=Want;AuTropeStart=Start;}
+void S47HiveAuthor::SetTropes(FTropeCall Want,FTropeCall Start){AuTropeWant=Want;AuTropeStart=Start;AubTropesSet=true;}
 bool S47HiveAuthor::CraftNight(const FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night)
 {
  const int32 Week=AuWeekOf(Night);
@@ -697,7 +842,8 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   }
  }
  // the close craft planned for tonight is said again after a Continue (S47UfoClose keeps its plans for the night only, unsaved)
- if(AuBook.CraftPlanNight==Night&&AuCraftSaid!=Night){AuCraftSaid=Night;AuCallCraft(Night,AuBook.CraftPlanHour);}
+ // (HIVE-MARK-20261203: said every step while it is tonight's: S47UfoClose clears its plans when a save is opened, perhaps after this step)
+ if(AuBook.CraftPlanNight==Night&&(AuCraftSaid!=Night||AuCraftWired())){AuCraftSaid=Night;AuCallCraft(Night,AuBook.CraftPlanHour);}
  if(!AuthorOn()){AuthorWatches.Reset();return;}
  // the dread beats: what the player did after each
  const bool bInside=S47SaroSave::InStation(M),bDriving=M->World&&M->World->bDriving,bLit=bInside&&S.HasPowerForReactiveLight();
@@ -917,10 +1063,39 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   Check(TropeFor(Mind(3,0,TDrawOut,MCurious).Plan,1,3,false)==ETrope::None&&TropeFor(Mind(10,1,TDrawOut,MCurious).Plan,1,10,true)==ETrope::AnswerBearing&&TropeFor(Mind(10,1,TDrawOut,MCurious).Plan,1,10,false)!=ETrope::None,
    TEXT("a trope as bait or hook from week 2 (the merge point for the tropes branch)"));
  }
+ // 8c. HIVE-MARK-20261203: one craft quota with S47UfoClose (W3), the foreign OPS line (W6)
+ {
+  bool bQuota=true;
+  for(int32 Week=2;Week<=4;++Week)for(const uint8 Tac:{uint8(TWatchFar),uint8(TWorkStation),uint8(TDrawOut)})for(int32 Seed=1;Seed<=6;++Seed)
+  {
+   const int32 First=Week==2?8:Week==3?15:22,Last=Week==2?14:Week==3?21:27,Quota=Week-1;
+   int32 Done=0;
+   for(int32 Night=First;Night<=Last;++Night)
+   {
+    FMind Mk=Mind(Night,uint8(Week-1),Tac,MCurious);
+    const bool bLure=Roll(Seed,Night,0x51544c52u)<.3f;
+    if(CraftQuotaNight(Mk.Plan,bLure,Done,Quota,Night)){++Done;bQuota&=Week<4||Night<=24;}
+   }
+   bQuota&=Done==Quota;
+  }
+  bQuota&=!CraftQuotaNight(Mind(6,0,TDrawOut,MCurious).Plan,true,0,1,6)&&!CraftQuotaNight(Mind(25,3,TDrawOut,MCurious).Plan,true,0,3,25);
+  Check(bQuota,TEXT("the close craft's one quota: the Hive picks the nights and never fewer (1, 2, 3 in weeks 2, 3, 4; week 4 only nights 22-24; none in week 1)"));
+  S47HiveMark::FMark M2;M2.Stage=S47HiveMark::EStage::Fourth;M2.bShow=true;
+  S47HiveMark::FMark M3=M2;M3.Stage=S47HiveMark::EStage::FourthFirst;M3.bMirror=true;
+  S47HiveMark::FMark M4=M2;M4.Stage=S47HiveMark::EStage::FourthIsYou;
+  S47HiveMark::FMark MOff=M2;MOff.bShow=false;
+  const FString L2=OpsMarkLine(M2,1420.371,true,212.,-31),L3=OpsMarkLine(M3,1420.371,true,212.,-20),L4=OpsMarkLine(M4,1420.371,false,0.,0),LOff=OpsMarkLine(MOff,1420.471,true,47.,-31);
+  const double S2=OpsStamp(M2,86400.*3+23*3600+41*60+7,0.,false),S3=OpsStamp(M3,86400.*3+22*3600+10*60,86400.*3+23*3600+41*60+5,false),S4=OpsStamp(M4,22*3600.,23*3600.,true);
+  const double SNo=OpsStamp(M3,0.,23*3600+47*60+12,false);
+  Check(L2==TEXT("1420.37  212  -31 LY  .  .  . .")&&L3==TEXT("1420.37  212  -20 LY  . .  .  .")&&L4==TEXT("1420.37  ---  -0 LY  .  .  . .")&&!LOff.Contains(TEXT("47"))&&LOff.EndsWith(TEXT("LY"))
+   &&!L2.Contains(TEXT("RX"))&&!L2.Contains(TEXT("CARRIER"))&&S2==23*3600+41*60+7&&S3==23*3600+41*60+44&&S4==2*3600+14*60+44&&int32(SNo)/60%60!=47,
+   TEXT("the line that does not belong: no sender, a frequency, a bearing or ---, light years, the mark when shown (mirrored in week 3); its stamp now in week 2, the act's due time with 44 seconds from week 3, once 02:14:44; never 47"));
+ }
  // 9. the words: no forbidden ones in what the player can read
  {
   bool bClean=true;
-  for(const FString& W:{FakeJobPage(19,3,47.,1200.,TEXT("02:10")),FakeJobSource(47.,1200.),OpsLine(1420.1,true,47.)})
+  S47HiveMark::FMark Wm;Wm.Stage=S47HiveMark::EStage::Fourth;Wm.bShow=true;
+  for(const FString& W:{FakeJobPage(19,3,47.,1200.,TEXT("02:10")),FakeJobSource(47.,1200.),OpsLine(1420.1,true,47.),OpsMarkLine(Wm,1420.1,true,47.,-31)})
   {
    const FString Low=W.ToLower();
    for(const TCHAR* Bad:{TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("silhouette"),TEXT("dale"),TEXT("grey"),TEXT("jeep")})bClean&=!Low.Contains(Bad);
@@ -931,8 +1106,9 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
  // 10. the save (on a book of its own: the live one is never touched)
  {
   FBook Bk;Reset(Bk);Bk.DreadReact[2]=.9f;Bk.DreadTrials[2]=4;Bk.LureReact[EPLure][PRoad]=.8f;Bk.LureTrials[EPLure][PRoad]=3;Bk.LuredNight=12;Bk.AnswerNight=11;Bk.AnswerDeg=200.;Bk.AnswerM=1800.;Bk.FakeNight=19;Bk.bFakeDone=true;Bk.Hook2Weeks=4;
+  Bk.CraftDone[3]=2;Bk.MarkShown[9]=uint16(1u<<3);Bk.MarkNoticed[0]=2; // HIVE-MARK-20261203
   FBook Back;LoadBook(Back,SaveBook(Bk));
-  const bool bSame=Back.DreadTrials[2]==4&&FMath::IsNearlyEqual(Back.DreadReact[2],.9f)&&Back.LureTrials[EPLure][PRoad]==3&&Back.LuredNight==12&&Back.AnswerNight==11&&Back.FakeNight==19&&Back.bFakeDone&&Back.Hook2Weeks==4;
+  const bool bSame=Back.CraftDone[3]==2&&Back.MarkShown[9]==8&&Back.MarkNoticed[0]==2&&Back.DreadTrials[2]==4&&FMath::IsNearlyEqual(Back.DreadReact[2],.9f)&&Back.LureTrials[EPLure][PRoad]==3&&Back.LuredNight==12&&Back.AnswerNight==11&&Back.FakeNight==19&&Back.bFakeDone&&Back.Hook2Weeks==4;
   FBook Fresh;LoadBook(Fresh,S47J::FObj());
   FBook Empty;Reset(Empty);
   Check(bSame&&Fresh.DreadTrials[2]==0&&Fresh.FakeNight==0&&!SaveBook(Empty).IsValid(),TEXT("saved in the hive's block and loaded back; an older save starts fresh; nothing learned, nothing written"));

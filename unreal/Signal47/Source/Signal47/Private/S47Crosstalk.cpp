@@ -1,6 +1,7 @@
 #include "S47Crosstalk.h"
 #include "HAL/IConsoleManager.h"
 #include "S47AlienAgenda.h"
+#include "S47Attention.h"
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47EventsWait.h"
@@ -96,6 +97,9 @@ namespace S47CrosstalkLocal
 		// FELT-0212: the arrival said, the trace left; when the arrival was (the game's clock)
 		uint32 ArrivalSaid = 0, Traced = 0;
 		uint32 OpsLogged = 0, Hooked2 = 0; int32 OpsCount = 0; // HIVE-AUTHOR-20261203 (s47.hive.LureOps, s47.signal.LureHook2)
+		double DialAt[Slots] = {}; // HIVE-MARK-20261203 (week 4): the carrier put where the player's dial was when TUNE opened
+		bool bTuneWas = false;
+		S47HiveMark::FMark Mark;    // the mark of the one at the receiver (its key on the monitor: CrosstalkEar)
 		uint32 Wedged = 0; // FELT-0212 (s47.signal.CrosstalkCross): caught as a wedge to cross (its promise held longer: WedgeHoldS)
 		double ArriveAt[Slots] = {};
 		double PromiseTry[Slots] = {};
@@ -151,7 +155,7 @@ namespace S47CrosstalkLocal
 		const FEar Was = E;
 		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced, &FEar::Wedged, &FEar::OpsLogged, &FEar::Hooked2 };
 		for (const auto Mk : Masks) E.*Mk = 0;
-		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = E.ArriveAt[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
+		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = E.ArriveAt[S] = E.DialAt[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
 		for (const FS47HiveEmission& X : Tonight)
 		{
 			const int32 S = X.Slot;
@@ -159,7 +163,7 @@ namespace S47CrosstalkLocal
 			E.bKey[S] = true; E.KeyAct[S] = X.ActId; E.KeyStart[S] = X.StartClock;
 			for (int32 J = 0; J < Slots; ++J) if (Was.bKey[J] && Was.KeyAct[J] == X.ActId && Was.KeyStart[J] == X.StartClock)
 			{
-				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J]; E.PromiseTry[S] = Was.PromiseTry[J]; E.PromiseWhy[S] = Was.PromiseWhy[J]; E.ArriveAt[S] = Was.ArriveAt[J];
+				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J]; E.PromiseTry[S] = Was.PromiseTry[J]; E.PromiseWhy[S] = Was.PromiseWhy[J]; E.ArriveAt[S] = Was.ArriveAt[J]; E.DialAt[S] = Was.DialAt[J];
 				for (const auto Mk : Masks) if (Was.*Mk & Bit(J)) E.*Mk |= Bit(S);
 				break;
 			}
@@ -883,6 +887,10 @@ void FS47FreeformSession::CrosstalkEar(double AudioFrom, double AudioTo, float G
 	if (InBand <= 0.f) return;
 	const float K = Gain * InBand;
 	S47Crosstalk::Marks(Ear.Pattern, Ear.Shape.Period, Ear.Shape.Level, AudioFrom, AudioTo, [this, K](const S47SignalBasis::FSound& X) { M->Audio->Beep(X.Hz, X.Len, X.Gain * K, 0, X.Wave); });
+	// HIVE-MARK-20261203 (s47.hive.Mark, TOTAL-PAKKE.md 2.1, J): the mark keyed over its pattern, once a cycle: three equal beats and the
+	// fourth too early, a quarter tone low and short (week 3 the fourth first); nothing in week 1 (the survey's three is the three)
+	const float MarkGain = .022f * FMath::Clamp(Ear.Shape.Level, 0.f, 1.f) * .8f * K;
+	S47HiveMark::BeatsIn(Ear.Mark, AudioFrom, AudioTo, [this, MarkGain](double, float Cents, double Len, bool) { M->Audio->Beep(700.f * FMath::Pow(2.f, Cents / 1200.f), float(Len), MarkGain, 0, TEXT("sine")); });
 }
 
 bool FS47FreeformSession::CrosstalkTune(double& OutCloseness, bool& bOutLocked) const
@@ -915,6 +923,22 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	if (!Mind || S47Hive::GameSeed() != Seed()) return;
 	const double Now = Clock();
 	const int32 Night = NightOf(Now), Week = S47Crosstalk::WeekOf(Night);
+	// HIVE-MARK-20261203 (s47.hive.Mark, TOTAL-PAKKE.md 2.4 D): the OPS log's foreign line with no carrier at all: once in week 1 (night 6
+	// or 7) three dots and nothing else; on nights 28 and 29 the three with room for the fourth. No stamp, no sender, never explained.
+	if (M->Story && Attention && S47HiveMark::On())
+	{
+		const S47HiveMark::EStage St = S47HiveMark::StageFor(Night);
+		const double Hour = FS47Happenings::NightHour(Now), DotsAt = 23.2 + 2.5 * double(S47HiveCore::Roll(Seed(), Night, 0x444f5453u));
+		if ((St == S47HiveMark::EStage::Three || St == S47HiveMark::EStage::Missing) && Hour >= DotsAt && Hour < DotsAt + 2.)
+		{
+			const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::OpsLine, Night, Seed(), true, false);
+			if (Mk.bShow && Attention->FeltSayOnce(FString::Printf(TEXT("hivemark:ops:%d"), Night)))
+			{
+				M->Story->ConsoleLog(S47HiveMark::Text(St), FMath::Fmod(FMath::Max(0., Now), 86400.), -1.);
+				S47HiveMark::NoteShown(S47HiveMark::EChannel::OpsLine, Night);
+			}
+		}
+	}
 	if (Week <= 0) return;
 	if (Ear.Session != this || Ear.Seed != Seed() || Ear.Night != Night) { Ear = FEar(); Ear.Session = this; Ear.Seed = Seed(); Ear.Night = Night; }
 	// FELT-0212 (s47.signal.CrosstalkCross): the morning after an uncrossed wedge, EXT-05's telex with its own bearing on the carrier
@@ -992,7 +1016,24 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			Ear.OpsLogged |= B; ++Ear.OpsCount;
 			FS47Profile NoCard; NoCard.F = 1420.405;
 			const double Mhz = S47Crosstalk::CarrierMhz(Job ? EffectiveProfile(*Job) : NoCard, Night, E.Slot);
-			M->Story->ConsoleLog(S47HiveAuthor::OpsLine(Mhz, E.bBearing && !E.bAtSaro && Week >= 2, E.BearingDeg), FMath::Fmod(FMath::Max(0., Now), 86400.));
+			if (S47HiveMark::On())
+			{
+				// HIVE-MARK-20261203 (W6): the line that does not belong: no sender, seconds, a distance in light years, the mark when shown;
+				// week 3 stamped with its act's due time; week 4 the bearing is the player's own from SARO (at SARO none, and -0)
+				const S47HiveMark::FMark OpsMk = S47HiveMark::For(S47HiveMark::EChannel::OpsLine, Night, Seed(), true, E.bLure);
+				const bool bW4 = OpsMk.Stage == S47HiveMark::EStage::FourthIsYou;
+				bool bBrg = E.bBearing && !E.bAtSaro && Week >= 2; double Deg = E.BearingDeg; int32 Range = S47HiveMark::RangeLy(Night);
+				if (bW4)
+				{
+					const bool bOut = bPlayer && !FS47FieldRadio::InSaroBuilding(M) && FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > 150.;
+					if (bOut) { bBrg = true; Deg = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Player.X, Player.Y); }
+					else { bBrg = false; Range = 0; }
+				}
+				const bool bMinute = bW4 && Night >= 22 + int32(S47HiveCore::Roll(Seed(), 0, 0x30323134u) * 3.f) % 3 && Attention && Attention->FeltSayOnce(TEXT("hivemark:minute"));
+				M->Story->ConsoleLog(S47HiveAuthor::OpsMarkLine(OpsMk, Mhz, bBrg, Deg, Range), FMath::Fmod(FMath::Max(0., Now), 86400.), S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, bMinute));
+				if (OpsMk.bShow) S47HiveMark::NoteShown(S47HiveMark::EChannel::OpsLine, Night);
+			}
+			else M->Story->ConsoleLog(S47HiveAuthor::OpsLine(Mhz, E.bBearing && !E.bAtSaro && Week >= 2, E.BearingDeg), FMath::Fmod(FMath::Max(0., Now), 86400.));
 			UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d logged on the OPS console (%.3f MHz)"), Night, E.Slot, Mhz);
 		}
 		// gone by, never caught, while the player was in the station to hear it: let pass
@@ -1146,8 +1187,25 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	const int32 K = E.Slot;const uint32 B = Bit(K);
 	const bool bReacted = (Ear.Reacted & B) != 0;
 	const S47Crosstalk::FShape S = S47Crosstalk::Shape(E, Week, bReacted && !bCautious);
-	const double At = S47Crosstalk::CarrierMhz(EffectiveProfile(*Job), Night, K, bReacted && bCautious ? S47Crosstalk::ShyKHz : 0.);
+	double At = S47Crosstalk::CarrierMhz(EffectiveProfile(*Job), Night, K, bReacted && bCautious ? S47Crosstalk::ShyKHz : 0.);
 	const FS47Rx& Rx = M->Story->Rx;
+	// HIVE-MARK-20261203 (s47.hive.Mark, TOTAL-PAKKE.md 2.4 A): its mark tonight; week 4, once, the carrier stands where the player's dial
+	// already is as the TUNE page opens (the fourth is where you stand), never inside the card's own window (the job's skill unchanged)
+	const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::TuneZoom, Night, Seed(), true, E.bLure);
+	if (bTune && !Ear.bTuneWas && Mk.bShow && Mk.bOnPlayer && Ear.DialAt[K] <= 0. && Attention)
+	{
+		const FS47Profile Card = EffectiveProfile(*Job);
+		const bool bClear = FMath::Abs(Rx.Frequency - Card.F) > FMath::Max(Card.Bw[0], Card.Bw[1]) / 2000. + FMath::Max(0., Card.FTol) + .004 && FMath::Abs(Rx.Frequency - S47SignalInstrument::NeighbourMhz(Card)) > .006;
+		if (bClear && Rx.Frequency > S47Signal::FMin && Rx.Frequency < S47Signal::FMax && Attention->FeltSayOnce(TEXT("hivemark:dial")))
+		{
+			Ear.DialAt[K] = Rx.Frequency;
+			UE_LOG(LogTemp, Display, TEXT("S47: hive mark: night %d slot %d the carrier stands on the operator's own dial (%.3f MHz)"), Night, K, Rx.Frequency);
+		}
+	}
+	Ear.bTuneWas = bTune;
+	if (Ear.DialAt[K] > 0.) At = Ear.DialAt[K];
+	Ear.Mark = Mk;
+	if (bTune && Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three) S47HiveMark::NoteShown(S47HiveMark::EChannel::TuneZoom, Night);
 	const double Close = bTune ? S47Crosstalk::Closeness(Rx.Frequency, At) : 0.;
 	if (bTune && S47Crosstalk::OnIt(Rx.Frequency, At)) Ear.Hold[K] += Dt;
 	else Ear.Hold[K] = FMath::Max(0., Ear.Hold[K] - Dt * .5);
@@ -1168,6 +1226,16 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	Ear.Slot = K; Ear.Mhz = At; Ear.Close = Close; Ear.Shape = S; Ear.Pattern = E.Pattern; Ear.bLocked = Ear.Hold[K] >= S.HoldS;
 	{
 		S47Crosstalk::FLive L; L.bSet = true; L.Mhz = At; L.Level = S.Level; L.bKeyed = S47Crosstalk::Keyed(E.Pattern, S.Period, AudioNow);
+		// HIVE-MARK-20261203: what the TUNE zoom, the waterfall and the TUNED figure draw of the mark
+		L.bHive = true; L.Mark = Mk; L.KeyT = AudioNow; L.bKeyedSoon = S47Crosstalk::Keyed(E.Pattern, S.Period, AudioNow + .6); L.bOnDial = Ear.DialAt[K] > 0.;
+		if (bTune && S47Crosstalk::OnIt(Rx.Frequency, At))
+		{
+			const S47HiveMark::FMark Fig = S47HiveMark::For(S47HiveMark::EChannel::Readout, Night, Seed(), true, E.bLure);
+			L.bFalseDigit = Fig.bShow && Fig.Stage == S47HiveMark::EStage::FourthFirst;
+			if (L.bFalseDigit) S47HiveMark::NoteShown(S47HiveMark::EChannel::Readout, Night);
+		}
+		// the operator looked at it (TUNE open, its carrier near the dial for a few seconds): the Hive leans on this channel
+		if (bTune && Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three && Ear.Listened[K] >= 3.) S47HiveMark::NoteNoticed(S47HiveMark::EChannel::TuneZoom, Night);
 		S47Crosstalk::SetLive(L);
 	}
 	if (!Ear.bLocked) return;

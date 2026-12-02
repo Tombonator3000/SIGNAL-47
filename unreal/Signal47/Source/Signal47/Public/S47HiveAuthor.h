@@ -3,6 +3,7 @@
 #include "S47Json.h"
 #include "S47Hive.h"
 #include "S47HiveCore.h"
+#include "S47HiveMark.h"
 
 class US47Main;
 class FS47FreeformSession;
@@ -43,10 +44,12 @@ namespace S47HiveAuthor
  SIGNAL47_API bool AnswerBackOn();
  SIGNAL47_API bool LureOpsOn();
  SIGNAL47_API bool FakeJobOn();
+ SIGNAL47_API bool WiredOn(); // HIVE-MARK-20261203 s47.hive.Wired: the plan reaches the tropes, the lamps' beat, the dead air (TOTAL-PAKKE.md W1, W2, W8)
 
  // ---- what the author keeps of a game ----
  enum : uint8 { PLand, PRoad, PTown, PlaceN };
  inline constexpr int32 PatternN=5;
+ inline constexpr int32 MarkNights=32,MarkChannels=16; // HIVE-MARK-20261203 (S47HiveMark: what was shown a night, what the player noticed)
  struct FBook
  {
   float DreadReact[S47HiveCore::DreadN]={};uint8 DreadTrials[S47HiveCore::DreadN]={};
@@ -60,6 +63,9 @@ namespace S47HiveAuthor
   uint8 Hook2Weeks=0,CraftWeeks=0;       // bit w-1: the craft over a lure site, the close craft called, that week
   int32 HookNight=0;int16 HookAct=-1;    // tonight's hook, fixed when the night is planned
   bool bHookForced=false;                // tonight's lure is the author's own (an answer, the job card)
+  uint8 CraftDone[5]={};                 // HIVE-MARK-20261203 (W3): close craft nights asked for, by week (one quota with S47UfoClose)
+  uint16 MarkShown[MarkNights]={};       // HIVE-MARK-20261203: bits of S47HiveMark::EChannel shown each night (the printer's margin reads it)
+  uint8 MarkNoticed[MarkChannels]={};    // ... and how often the player looked at it there (the Hive leans on that channel)
  };
  SIGNAL47_API void Reset(FBook& B);
 
@@ -114,6 +120,12 @@ namespace S47HiveAuthor
 
  // ---- pure: the console line and the pass ----
  SIGNAL47_API FString OpsLine(double Mhz,bool bBearing,double Deg); // "RX UNSCHED  CARRIER 1420.37 MHz  BRG 212"
+ // HIVE-MARK-20261203 (W6, s47.hive.Mark): the line that does not belong in the OPS log: no subsystem word, a frequency, a bearing (or
+ // ---), a distance in light years creeping from -31 toward -0, the mark when it is shown: "1420.37  212  -31 LY  .  .  . .". Its stamp
+ // (OpsStamp, shown in the log's own column through FS47LogLine::DisplayClock) has seconds: now in week 2; from week 3 the act's due
+ // time with 44 for its seconds; once in week 4 02:14:44. Never 47 anywhere in it.
+ SIGNAL47_API FString OpsMarkLine(const S47HiveMark::FMark& Mk,double Mhz,bool bBearing,double Deg,int32 RangeLy);
+ SIGNAL47_API double OpsStamp(const S47HiveMark::FMark& Mk,double Now,double DueClock,bool bTheMinute);
  SIGNAL47_API double Hook2Wait(int32 Seed,int32 Night);              // 180 to 360 s of the clock
  // Due: weeks 3-4, not yet this week, its act not come, Wait seconds of the clock after both the arrival and the act's own due time
  // (ActClock), never before 22:00 (NightHour: 24 and over past midnight) nor after 05:00, and nothing else on (bBusy: a taking under
@@ -155,6 +167,15 @@ namespace S47HiveAuthor
  using FCloseCraft=bool(*)(int32 Night,double NightHour);
  SIGNAL47_API bool CraftNight(const S47HiveCore::FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night); // pure
  SIGNAL47_API double CraftHour(int32 Seed,int32 Night); // 22.5 to 26 (night hours: 24 and over past midnight)
+ // HIVE-MARK-20261203 (W3, with s47.ufo.CraftHiveWired 1): one quota with S47UfoClose. Tonight is a craft night while the week owes one
+ // (Done of Quota), on a lure night or the tactics that draw out, work the land or test, else the week's last nights make it up; week 4
+ // only nights 22-24. Pure.
+ SIGNAL47_API bool CraftQuotaNight(const S47HiveCore::FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night);
+ // HIVE-MARK-20261203 (W8, s47.hive.Wired): a dread beat outside the plan's table the Hive still owns: the yard's lamps dying (LampsDie)
+ // only on the nights it draws out, works the land or tests. True for every other beat, and when off.
+ SIGNAL47_API bool ListsOther(FName Beat,int32 Night);
+ // ... and the planned dead air: 30 to 90 s before tonight's first planned act (not the lure) due 23:00-03:30; Fallback otherwise.
+ SIGNAL47_API double DeadAirHour(int32 Night,double Fallback);
  // ---- MERGE POINT for claude/ufo-tropes-20261203 (S47UfoTropes Want/Start): the trope kinds the hive can use as bait or hook ----
  // TropeFor: tonight's one trope by the tactic and the week (pure; None before week 2). OnPlan logs it and, when SetTropes has been
  // called, asks Want(kind, night) and then Start(kind, night). Nothing happens until the tropes branch registers its two functions.

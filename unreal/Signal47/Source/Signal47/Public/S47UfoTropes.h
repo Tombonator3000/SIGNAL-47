@@ -166,5 +166,8 @@ namespace S47UfoTropes
  SIGNAL47_API bool KindOf(const TCHAR* Kind, EKind& Out);
  SIGNAL47_API bool HiveWant(const TCHAR* Kind, int32 Night);
  SIGNAL47_API bool HiveStart(const TCHAR* Kind, int32 Night);
+ // HIVE-MARK-20261203 (W2): the Hive wanted the answer's bearing tonight and pinned a lure place: the receiver's pencil line goes there,
+ // so the line and the lure's circle are one place (S47ReceiverAnswer). False: none (the take's own place, as before).
+ SIGNAL47_API bool HiveAnswerAt(int32 Night, double& OutRoadX, double& OutRoadZ);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
