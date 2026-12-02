@@ -298,6 +298,14 @@ public:
  bool DevStart(FString& Why);
  // Way out A, settled, with its morning due at the next morning.
  bool DevForceA(FString& Why);
+ // WEEKPATCH5-20261202 (UKESAKER patch 5, F10 «force B/C/D/E → morning»): any way out, settled, as the real one leaves the case when it
+ // is settled (Out, the door broken), so that its morning (the traces, the morning's lines, the case's close) runs its own path: A the
+ // next morning from half past eight, B to E on coming back to SARO.
+ bool DevForce(EOutcome O,FString& Why);
+ // Pure: the state a settled way out leaves (StepState's Over, settled): the case's night, the hooks said, F10's mark.
+ static FState DevOutState(EOutcome O,int32 CaseNight);
+ // Pure: the case's night a forced way out is for, at this clock (the night before this morning, to noon; tonight otherwise).
+ static int32 DevCaseNight(double Clock);
  // Over at once and cleaned up; the case as it was before F10 touched it.
  void DevStop();
  // On the ground already (DevStart and at the shed): to this phase now, its age from zero (patch 2: phase two's light and kicks,

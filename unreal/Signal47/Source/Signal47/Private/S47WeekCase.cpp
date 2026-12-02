@@ -939,18 +939,32 @@ bool FS47WeekCase::DevStart(FString& Why)
  UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: F10 start, night %d: waiting at the farm"),S.CaseNight);
  return true;
 }
-bool FS47WeekCase::DevForceA(FString& Why)
+bool FS47WeekCase::DevForceA(FString& Why){return DevForce(EOutcome::A,Why);}
+FS47WeekCase::FState FS47WeekCase::DevOutState(EOutcome O,int32 CaseNight)
+{
+ FState Out;Out.Phase=EPhase::Out;Out.Outcome=O;Out.bSettled=true;Out.bForced=true;Out.bDaleHook=Out.bSlip=Out.bNightCall=true;
+ Out.CaseNight=CaseNight;
+ // As StepState's Over: the door is out on every way out (it gets out whether she saw it or not).
+ Out.bDoorBroken=true;Out.DoorNight=CaseNight;
+ return Out;
+}
+int32 FS47WeekCase::DevCaseNight(double Clock)
+{
+ return FS47FreeformSession::NightOf(Clock)-(FS47Happenings::NightHour(Clock)<12.?1:0);
+}
+bool FS47WeekCase::DevForce(EOutcome O,FString& Why)
 {
  auto* F=M&&M->Freeform?M->Freeform.Get():nullptr;
  if(!F||!F->Active()||!M->IsFreeform()){Why=TEXT("Freeform only");return false;}
+ if(O==EOutcome::None){Why=TEXT("no way out given");return false;}
  if(!bDevBefore){DevBefore=S;bDevBefore=true;}
- Clean(TEXT("F10 way out A"));
- S=FState();S.Phase=EPhase::Out;S.Outcome=EOutcome::A;S.bSettled=true;S.bForced=true;S.bDaleHook=S.bSlip=S.bNightCall=true;
+ Clean(*FString::Printf(TEXT("F10 way out %s"),OutcomeName(O)));
  // The night before this morning when it is morning (to noon); tonight otherwise (its morning is the next).
- const double Clock=F->Clock();const double Hour=FS47Happenings::NightHour(Clock);
- S.CaseNight=FS47FreeformSession::NightOf(Clock)-(Hour<12.?1:0);
- if(F->HasFinding(S47Week::FindingKey(S.CaseNight))){Why=TEXT("this night's record of it is already kept");}
- UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: F10 way out A for night %d; its morning is next"),S.CaseNight);
+ S=DevOutState(O,DevCaseNight(F->Clock()));
+ DaleLines.Reset();DaleOwns=EDale::None;
+ if(O==EOutcome::A&&F->HasFinding(S47Week::FindingKey(S.CaseNight)))Why=TEXT("this night's record of it is already kept");
+ else if(O!=EOutcome::A&&F->HasFinding(S47Week::TraceKey(TEXT("bcde")[int32(O)-int32(EOutcome::B)],S.CaseNight)))Why=TEXT("this night's record of it is already kept");
+ UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: F10 way out %s for night %d; its morning is next"),OutcomeName(O),S.CaseNight);
  return true;
 }
 void FS47WeekCase::DevStop()
@@ -1446,6 +1460,28 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
  OK&=FS47FarmSearcher::SelfTest(Lines); // PLAN-CHECK-1 (patch 4)
+ {
+  // WEEKPATCH5-20261202 (patch 5, F10 «force B/C/D/E → morning»): a forced way out is the state a real one settles in (Out, settled,
+  // the door broken), so its morning comes by the machine's own rule: B to E on coming back to SARO, A the next morning from half past
+  // eight; it is saved with its way out, and after its morning the case is done.
+  const FPlan Q=PlanFor(11,2);
+  const auto In=[](int32 Night,double Hour,bool bSaro){FIn I;I.Night=Night;I.Hour=Hour;I.BigNight=2;I.Rate=14.67;I.Dt=1;I.bAtSaro=bSaro;return I;};
+  bool bBE=true;
+  for(const EOutcome Out:{EOutcome::B,EOutcome::C,EOutcome::D,EOutcome::E})
+  {
+   FState F=DevOutState(Out,4);
+   const bool bShape=F.Phase==EPhase::Out&&F.Outcome==Out&&F.bSettled&&F.bDoorBroken&&F.DoorNight==4&&DoorFor(F,5)==FS47FarmShedDoor::EState::Broken;
+   const bool bAway=!StepState(F,Q,In(5,9.,false)).bMorning&&F.Phase==EPhase::Out;
+   const bool bHome=StepState(F,Q,In(5,9.,true)).bMorning;
+   const FState L=LoadState(SaveState(F));
+   F.bMorning=true;const FOut Done=StepState(F,Q,In(5,9.1,true));
+   bBE&=bShape&&bAway&&bHome&&L.Phase==EPhase::Out&&L.Outcome==Out&&L.bSettled&&L.bDoorBroken&&Done.bDone&&F.Phase==EPhase::Done;
+  }
+  FState A=DevOutState(EOutcome::A,4);
+  const bool bANot=!StepState(A,Q,In(4,27.,true)).bMorning&&!StepState(A,Q,In(5,8.,true)).bMorning;
+  const bool bAYes=StepState(A,Q,In(5,DaleHookAt+.1,false)).bMorning;
+  Check(bBE&&bANot&&bAYes&&DevOutState(EOutcome::C,7).CaseNight==7,TEXT("F10 forced ways out: each settles as a real one (out, settled, the door broken, saved with its way out); B to E have their morning on coming back to SARO, A the next morning from half past eight, then the case is done"));
+ }
  return OK;
 }
 

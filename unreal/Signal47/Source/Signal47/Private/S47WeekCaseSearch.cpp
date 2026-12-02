@@ -70,12 +70,13 @@ struct FS47WeekCase::FSearchRun
  bool bGone=false,bGaveUp=false,bTaken=false,bSaidIn=false,bDrawn=false,bStuckNow=false,bFlashRecorded=false;
  bool bNoHides=false;      // no hiding place drawn: the old reserve stands (no feed, no giving up of its own)
  bool bBreachDue=false,bWasDriving=false,bSaidDown=false;int32 BreachSaid=0;double UpInHide=0;
+ double HoldLeft=0;        // WEEKPATCH5-20261202 (s47.week.BreachHold): seconds of play it stays in the shed before it steps out
  int32 PassedSaid=0,InHide=-1;
  FVector PlayerWas=FVector::ZeroVector;bool bPlayerWas=false,bLampWas=false;
  FVector StuckFrom=FVector::ZeroVector;double StuckFor=0;
  FString LastWhy;
  void Reset(){Brain=FS47FarmSearcher();Attn.Reset();Points.Reset();Looks.Reset();Labels.Reset();At=Goal=Look=FVector::ZeroVector;Yaw=Clock=Pace=SweepT=0;
-  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
+  bGone=bGaveUp=bTaken=bSaidIn=bStuckNow=bFlashRecorded=false;bNoHides=bBreachDue=bWasDriving=bSaidDown=false;BreachSaid=0;UpInHide=0;HoldLeft=0;PassedSaid=0;InHide=-1;bPlayerWas=bLampWas=false;StuckFor=0;LastWhy.Reset();}
 };
 
 bool FS47WeekCase::SearchGaveUp() const{return Search.IsValid()&&Search->bGaveUp;}
@@ -85,6 +86,7 @@ FString FS47WeekCase::SearchText() const
  if(!S47FarmHides::On())return TEXT("searcher off (s47.week.Searcher 0: the reserve)");
  if(!Search.IsValid()||!Search->Brain.Began())return TEXT("no searcher out");
  const FS47FarmSearcher& B=Search->Brain;
+ if(Search->HoldLeft>0)return FString::Printf(TEXT("searcher still in the shed, out in %.1f s (s47.week.BreachHold)"),Search->HoldLeft);
  return FString::Printf(TEXT("searcher %s, %d of %d looks, %.0f of %.0f s%s%s%s"),FS47FarmSearcher::DoName(B.Doing()),B.Looks(),FS47FarmSearcher::MaxLooks,B.Age(),FS47FarmSearcher::GiveUpSeconds,
   Search->bDrawn?TEXT(""):TEXT(", no body drawn"),Search->bGaveUp?TEXT(", gave up"):TEXT(""),Search->LastWhy.IsEmpty()?TEXT(""):*(TEXT(" (")+Search->LastWhy+TEXT(")")));
 }
@@ -164,6 +166,12 @@ void FS47WeekCase::StartSearch()
   const FVector First=bSound?SoundAt:R.Brain.OrderNow().Num()>0?R.Points[R.Brain.OrderNow()[0]]:Home+FVector(0,0,-1);
   R.At=Home;R.Yaw=FMath::Atan2(First.Z-Home.Z,First.X-Home.X);R.Clock=0;
  }
+ // WEEKPATCH5-20261202 (UKESAKER patch 4, s47.week.BreachHold): on foot near the door as it bursts (the door throws her back within
+ // 2.8 m, FS47FarmShedDoor::Breach), a few seconds to run before it steps out; its brain waits with it (its ninety seconds too).
+ {
+  const bool bDrivingNow=M->World&&M->World->bDriving;
+  R.HoldLeft=S47FarmHides::HoldFor(S47FarmHides::BreachHoldOn(),Flat(M->Player->Pos,Home),bDrivingNow);
+ }
  // The body: the Tall One's, as a site visit has it (FS47FarmSite::PutBody); without it the search still runs (and the cab still reads it).
  if(!R.Body){R.Body=MakeShared<FS47PaleBody>();R.Body->CreatureAsset=S47KindBody::Tall;R.Body->Style=ES47PaleStyle::Tall;}
  R.bDrawn=(R.Body->bBuilt||R.Body->Build(M->Web.Get(),TEXT("#root"),TEXT("WeekSearcher")))&&R.Body->Creature.Ready();
@@ -174,7 +182,7 @@ void FS47WeekCase::StartSearch()
   const TSharedPtr<FSearchRun> Run=Weak.Pin();
   if(!Run||!Run->Brain.Began())return false;
   bOutNear=false;OutDist=1e4;
-  if(Run->bGone||Run->bTaken)return true;
+  if(Run->bGone||Run->bTaken||Run->HoldLeft>0)return true; // (still in the shed: nothing at the truck yet)
   const FS47DriveController* D=M&&M->World&&M->World->bDriving?M->World->CabDrive():nullptr;
   const FVector From=D?D->Pos:M&&M->Player?M->Player->Pos:ShedDoor();
   OutDist=S47WeekSearchLocal::Flat(From,Run->At);bOutNear=OutDist<NearCab;
@@ -184,6 +192,7 @@ void FS47WeekCase::StartSearch()
  R.bBreachDue=true;
  UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher is out, %d hiding places%s, first to %s%s"),R.Points.Num(),Left.IsEmpty()?TEXT(""):*(TEXT(" (")+Left+TEXT(")")),
   bSound?TEXT("the last sound"):TEXT("the hiding places"),R.bDrawn?TEXT(""):TEXT(" (no body drawn)"));
+ if(R.HoldLeft>0)UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher stays in the shed %.1f s (s47.week.BreachHold): time to run"),R.HoldLeft);
 }
 
 void FS47WeekCase::StopSearch()
@@ -204,7 +213,7 @@ void FS47WeekCase::StopSearch()
 bool FS47WeekCase::FlashSeen(const FVector& Eye,double Yaw)
 {
  using namespace S47WeekSearchLocal;
- if(!Search||!Search->Brain.Began()||Search->bGone||Search->bTaken||!M||!M->Web)return false;
+ if(!Search||!Search->Brain.Began()||Search->bGone||Search->bTaken||Search->HoldLeft>0||!M||!M->Web)return false;
  FSearchRun& R=*Search;
  // Loud where the player is: it hears that only as it hears anything (its own ears' rules: S47Noise, Hears, next step).
  S47Noise::Make(Eye,2.,TEXT("flash"),true);
@@ -276,6 +285,19 @@ void FS47WeekCase::StepSearch(double Dt)
   int32 Near=0;for(int32 I=1;I<R.Points.Num();++I)if(Flat(Feet,R.Points[I])<Flat(Feet,R.Points[Near]))Near=I;
   R.bBreachDue=false;++R.BreachSaid;
   Think(*S47FarmHides::BreachThought(R.Labels[Near]),5.f);
+ }
+ // WEEKPATCH5-20261202 (s47.week.BreachHold): still in the shed: not drawn, no light, its brain not stepped (the word where to hide
+ // above still comes a second in). Then it steps out, its light coming up as at any start.
+ if(R.HoldLeft>0)
+ {
+  R.HoldLeft-=D;R.Clock+=D;
+  if(R.Body&&R.Body->bBuilt)R.Body->Apply(false,R.At,R.Yaw,R.Yaw,0,0,R.Clock,FS47PaleBody::EPose::Walk);
+  if(R.HoldLeft<=0)
+  {
+   R.HoldLeft=0;R.Clock=0;
+   UE_LOG(LogS47WeekSearch,Display,TEXT("S47: week case: the searcher steps out of the shed"));
+  }
+  return;
  }
 
  // ---- its senses (as FS47FarmSite::ChaseSees): real lines of sight, its ears, the night ----

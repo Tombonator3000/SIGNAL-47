@@ -52,6 +52,35 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
     [Say]{Say(false,TEXT("its morning did not come (a panel open, or the set off Dale's channel?)"));});
   });
  });
+ // WEEKPATCH5-20261202 (UKESAKER patch 5): ways out B to E the same way: 09:00 the next morning in the control room first, then the
+ // way out settled for the night before (FS47WeekCase::DevForce, the state a real one settles in), so its morning runs its own path
+ // on being at SARO: the trace in the case's records, his morning lines on the walkie (the slip by the phone otherwise), the case closed.
+ struct FForce{FS47WeekCase::EOutcome O;const TCHAR* Name;const TCHAR* Help;};
+ static const FForce Forces[]=
+ {
+  {FS47WeekCase::EOutcome::B,TEXT("Week case: force B → morning"),TEXT("way out B (drove off before the breach) for last night, at 09:00 in the control room: its trace, the morning's lines on the walkie, the case closed")},
+  {FS47WeekCase::EOutcome::C,TEXT("Week case: force C → morning"),TEXT("way out C (hid, then drove off) for last night, at 09:00 in the control room: its trace, the morning's lines on the walkie, the case closed")},
+  {FS47WeekCase::EOutcome::D,TEXT("Week case: force D → morning"),TEXT("way out D (got away on foot) for last night, at 09:00 in the control room: its trace, the morning's lines on the walkie, the case closed")},
+  {FS47WeekCase::EOutcome::E,TEXT("Week case: force E → morning"),TEXT("way out E (taken) for last night, at 09:00 in the control room: its trace, the morning's lines on the walkie, the case closed")},
+ };
+ const auto MorningStage=[]{FStage Stage;Stage.From=9;Stage.To=11;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(0,-1.2);};Stage.Yaw=UE_DOUBLE_PI;return Stage;};
+ for(const FForce& Fc:Forces)
+ {
+  const FS47WeekCase::EOutcome Out=Fc.O;
+  E.AddFreeform(Group,Fc.Name,Fc.Help,[this,Case,Say,MorningStage,Out]
+  {
+   if(!Case()){Say(false,TEXT("Freeform only"));return;}
+   if(M->FieldRadio.IsValid()&&!M->FieldRadio->Owned())M->FieldRadio->TestOwn();
+   Go(MorningStage(),[this,Case,Say,Out]
+   {
+    FS47WeekCase* C=Case();FString Why;
+    if(!C||!C->DevForce(Out,Why)){Say(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+    const FString Way=FS47WeekCase::OutcomeName(Out);
+    WaitFor([Case]{FS47WeekCase* W=Case();return W&&W->Phase()==FS47WeekCase::EPhase::Done;},40,[Say,Way,Why]{Say(true,TEXT("way out ")+Way+TEXT(": its morning has come")+(Why.IsEmpty()?FString():TEXT(" (")+Why+TEXT(")")));},
+     [Say]{Say(false,TEXT("its morning did not come (a panel open, or the set off his channel?)"));});
+   });
+  });
+ }
  // Patch 2: the shed. Each starts the case on the ground at 02:50 in front of the door first (as "start now"), then goes on.
  const auto AtTheDoor=[this,Case,Say,AtShed](TFunction<void(FS47WeekCase*)> Then)
  {
@@ -215,4 +244,23 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
   C->DevStop();
   SayChurch(true,TEXT("stopped and cleaned up"));
  });
+ // WEEKPATCH5-20261202 (UKESAKER patch 5): the church's ways out A to E to their morning, as the shed's above (FS47WeekCaseChurch::
+ // DevForce): A for last night is due at once at 09:00; B to E on being at SARO. C and E have his take on the walkie, the rest the note.
+ for(const FS47WeekCase::EOutcome Out:{FS47WeekCase::EOutcome::A,FS47WeekCase::EOutcome::B,FS47WeekCase::EOutcome::C,FS47WeekCase::EOutcome::D,FS47WeekCase::EOutcome::E})
+ {
+  const FString Way=FS47WeekCase::OutcomeName(Out);
+  E.AddFreeform(Group,TEXT("Week two case: force ")+Way+TEXT(" → morning"),TEXT("the church's way out ")+Way+TEXT(" for last night, at 09:00 in the control room: its trace, the morning's take on the walkie or the note by the phone, the case closed"),
+   [this,Church,SayChurch,MorningStage,Out,Way]
+  {
+   if(!Church()){SayChurch(false,TEXT("Freeform only (or s47.week.Case2 0)"));return;}
+   if(M->FieldRadio.IsValid()&&!M->FieldRadio->Owned())M->FieldRadio->TestOwn();
+   Go(MorningStage(),[this,Church,SayChurch,Out,Way]
+   {
+    FS47WeekCaseChurch* C=Church();FString Why;
+    if(!C||!C->DevForce(Out,Why)){SayChurch(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+    WaitFor([Church]{FS47WeekCaseChurch* W=Church();return W&&W->Phase()==FS47WeekCase::EPhase::Done;},40,[SayChurch,Way,Why]{SayChurch(true,TEXT("way out ")+Way+TEXT(": its morning has come")+(Why.IsEmpty()?FString():TEXT(" (")+Why+TEXT(")")));},
+     [SayChurch]{SayChurch(false,TEXT("its morning did not come (a panel open, or the set off his channel?)"));});
+   });
+  });
+ }
 }
