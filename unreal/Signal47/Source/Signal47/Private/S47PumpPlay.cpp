@@ -1,4 +1,5 @@
 #include "S47Happenings.h"
+#include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "CoreGlobals.h"
 #include "S47Ambience.h"
 #include "S47Attention.h"
@@ -643,14 +644,15 @@ void FS47Happenings::StepPump(double Dt)
  // SNEAK-STAGED-20261202: felt: low and dark it cannot make the player out plainly as it comes (a heartbeat), and it gives up on them
  if(O.bUnsure)
  {
-  S47Felt::DangerThought(M,TEXT("It's looking for me. Stay down, lamp off."));
+  S47Felt::DangerThought(M,S47SetsQuiet::Say(TEXT("It's looking for me. Stay down, lamp off.")));
   S47Rumble::Pulse(M,.45f,.5f,S47Rumble::Heartbeat);
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it comes at a player it cannot make out plainly (share %.2f)"),In.SeenK);
  }
  if(O.bLostLow)
  {
   Deed(TEXT("You kept low in the dark until it gave up on you."));
-  S47Felt::DangerThought(M,TEXT("It lost me in the dark."));
+  S47Felt::DangerThought(M,S47SetsQuiet::Say(TEXT("It lost me in the dark.")));
+  if(!FigAt.IsNearlyZero())S47SetsQuiet::AllClear(M,FigAt,false,false); // DREAD-SETS-20261202: heard going, not said
   S47Rumble::Pulse(M,.3f,.8f,S47Rumble::Low);
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it lost the low, dark player and gave up"));
  }

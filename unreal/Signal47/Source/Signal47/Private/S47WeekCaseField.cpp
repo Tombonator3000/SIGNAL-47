@@ -1,4 +1,5 @@
 #include "S47WeekCaseField.h"
+#include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47Attention.h"
 #include "S47Audio.h"
 #include "S47CaseTokens.h"
@@ -911,7 +912,7 @@ void FS47WeekCaseField::StepLooks(double Dt)
     UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: pulled out of the cab"));
    StopShake();
    if(!(M->World&&M->World->bDriving)&&F->Taken&&F->Taken->TakeNow(ES47Taker::Tall,TEXT("the antenna field"))){bTook=true;UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen %s and taken"),bInCab?TEXT("in the cab"):TEXT("on the field"));}
-   if(!bTook){bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47FieldCase::ThoughtGaveUp(),4.f);UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, the taking refused: it goes back"));}
+   if(!bTook){bGaveUp=true;SeenFor=-1;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtGaveUp()),4.f);S47SetsQuiet::AllClear(M,FigAt,false,false); /* DREAD-SETS: its steps off among the dishes, the crickets back */UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: seen, the taking refused: it goes back"));}
   }
   return;
  }
@@ -935,21 +936,21 @@ void FS47WeekCaseField::StepLooks(double Dt)
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: look %d at %s: the player %.0f m off%s, %s"),NextLook,S47FieldCase::LookDishes()[Looked],Dist,bOut?TEXT(" in the open"):TEXT(""),bFound?TEXT("found"):TEXT("not found"));
   if(bFound)
   {
-   SeenFor=0;if(M->UI)M->UI->Thought(bInCab?S47FieldCase::ThoughtSeenCab():S47FieldCase::ThoughtSeen(),4.5f);if(M->Audio){FS47Sound B;B.Gain=.4f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.2f;M->Audio->Sfx(TEXT("alienRadio"),B);}
+   SeenFor=0;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(bInCab?S47FieldCase::ThoughtSeenCab():S47FieldCase::ThoughtSeen()),4.5f);if(M->Audio){FS47Sound B;B.Gain=.4f;B.At=FigAt+FVector(0,2.,0);B.Dur=1.2f;M->Audio->Sfx(TEXT("alienRadio"),B);}
    // HORROR-SETS-20261202 (s47.week.Case4Felt): found is a blow
    if(bFelt){S47Rumble::Pulse(M,.9f,.4f,S47Rumble::Thump);S47Felt::Shake(M,.35);if(M->Stress)M->Stress->Startle(.6);}
    return;
   }
   if(bHere&&bOut&&Dist<S47FieldCase::LookReach*1.5)
   {
-   if(M->UI&&S47FieldCase::SayThought(bPace,Facing(At+FVector(0,1.,0)),false))M->UI->Thought(S47FieldCase::ThoughtPassed(),4.f);
+   if(M->UI&&S47FieldCase::SayThought(bPace,Facing(At+FVector(0,1.,0)),false))M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtPassed()),4.f);
    if(bFelt)S47Rumble::Pulse(M,.6f,.9f,S47Rumble::Heartbeat); // passed over: one held heartbeat
   }
  }
  if(NextLook>=Order.Num()&&S.Age>=GiveUpAt())
  {
   bGaveUp=true;
-  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),Facing(FigAt+FVector(0,2.,0)),false))M->UI->Thought(S47FieldCase::ThoughtGaveUp(),4.f);
+  if(M->UI&&S47FieldCase::SayThought(S47FieldCase::Pace(),Facing(FigAt+FVector(0,2.,0)),false))M->UI->Thought(S47SetsQuiet::Say(S47FieldCase::ThoughtGaveUp()),4.f);S47SetsQuiet::AllClear(M,FigAt,false,false); /* DREAD-SETS: its steps off among the dishes, the crickets back */
   UE_LOG(LogS47WeekField,Display,TEXT("S47: week four case: the search gave up after %d looks"),Order.Num());
  }
 }

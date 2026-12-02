@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "S47DreadHaunt.h"
 #include "S47TextFix.h"
 #include "S47TextCritic.h"
 #include "S47PhotoOwn.h"
@@ -3306,7 +3307,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 {
 	FS47NbExtras X;
 	const bool Free = M->IsFreeform() && M->Freeform; X.bFreeform = Free;
-	const FS47MapView V = MapView();
+	FS47MapView V = MapView();
+	S47DreadHaunt::FillMap(M, V); // DREAD-SETS-20261202 (s47.dread.UiLie): once in week 4, a mark the player never made, for a while
 	X.Map = V;
 	X.MapDescription = V.bField ? S47FieldMap::Description(V) : S47AreaMap::Description(V);
 	if (V.bField)

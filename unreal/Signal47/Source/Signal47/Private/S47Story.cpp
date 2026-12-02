@@ -1,4 +1,5 @@
 #include "S47Story.h"
+#include "S47DreadPrinter.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Evening.h"
@@ -55,6 +56,7 @@ AS47Story::AS47Story()
 		V.bEveningTimeline = bEveningTimeline;
 		V.SolveAt = NS.SolveAt;
 		V.Log = NS.Log;
+		V.Month = S47DreadPrinter::ExceptionRows(US47Main::Get(this)); // DREAD-SETS-20261202 (s47.dread.PrinterMonth)
 		return V;
 	});
 }
@@ -334,6 +336,7 @@ FString AS47Story::Label(const FString& Id) const
 		if (CurrentPhase == ES47Phase::Printed) return TEXT("Tear off the printout");
 		if (CurrentPhase == ES47Phase::Printing) return FString();
 		// this.printerHook?.label() ?? 'Printer'
+		if (const FString Month = S47DreadPrinter::Label(); !Month.IsEmpty()) return Month; // DREAD-SETS-20261202: the month's sheet
 		const FString Hooked = PrinterHook.Label ? PrinterHook.Label() : FString();
 		return Hooked.IsEmpty() ? FString(TEXT("Printer")) : Hooked;
 	}
@@ -422,6 +425,7 @@ void AS47Story::Use(const FString& Id)
 	if (Id == TEXT("printer"))
 	{
 		if (CurrentPhase == ES47Phase::Printed) TearPrintout();
+		else if (S47DreadPrinter::Tear(US47Main::Get(this))) return; // DREAD-SETS-20261202: the month's sheet
 		else if (PrinterHook.Use && PrinterHook.Use()) return;
 		else Toast(TEXT("Dot matrix printer. A box of fan-fold paper under the table."));
 		return;
