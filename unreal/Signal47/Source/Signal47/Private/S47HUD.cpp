@@ -306,6 +306,7 @@
 #include "S47PlaylogFixes.h"
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
+#include "S47HiveAuthor.h"
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
 #include "S47Ladders.h"
@@ -456,6 +457,8 @@ void AS47HUD::Start()
 		bOk &= S47Hive::SelfTest(Lines); // HIVE-20261125: the catalog, thirty-night months for ten seeds and four ways of playing, the switch, the save, the journal, the learning (pure, bounded)
 		S47SelfTestStep(TEXT("S47Crosstalk::SelfTest"));
 		bOk &= S47Crosstalk::SelfTest(Lines); // CROSSTALK-20261125: the week's shaping, the carrier and its key, caught/followed/ignored to the hive, the act's place, the evidence cap, the switches (pure, bounded)
+		S47SelfTestStep(TEXT("S47HiveAuthor::SelfTest"));
+		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
 		S47SelfTestStep(TEXT("FS47FreeformSession::AgendaOriginalsSelfTest"));
 		bOk &= FS47FreeformSession::AgendaOriginalsSelfTest(Lines); // AGENDA-W3W4-20261125: the originals kept here in weeks three and four (bounded)
 		S47SelfTestStep(TEXT("FS47OpsTerminal::SelfTest"));

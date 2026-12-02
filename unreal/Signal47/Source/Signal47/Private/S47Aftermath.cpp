@@ -5,6 +5,7 @@
 #include "S47FreeformDirector.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47HiveAuthor.h"
 #include "S47Happenings.h"
 #include "S47Taken.h"
 #include "S47Herd.h"
@@ -271,7 +272,7 @@ void FS47Aftermath::StepLift(double Dt,double Clock)
  const bool bPlanned=CowFrom>0&&!bCowOut&&Clock<CowFrom;
  const double Hour=FMath::Fmod(Clock,AftermathDay)/3600.;
  const bool bBusy=M->Freeform->InTutorial()||(M->Freeform->Director.IsValid()&&!M->Freeform->Director->ActiveEvent().IsEmpty());
- const bool bMay=FS47CowLift::MayBegin(Hour,CowFrom-Clock,Distance,bPlanned,bBusy);
+ const bool bMay=FS47CowLift::MayBegin(Hour,CowFrom-Clock,Distance,bPlanned,bBusy)&&(Lift.Active()||S47HiveAuthor::Opens(S47HiveAuthor::DCowLift,FS47FreeformSession::NightOf(Clock))); // (HIVE-AUTHOR-20261203: the plan opens the lift)
  if(bAway&&!Lift.Active())return;
  switch(Lift.Step(bAway?0.:Dt,bMay,bWatching))
  {

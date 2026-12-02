@@ -1,4 +1,5 @@
 #include "S47Hive.h"
+#include "S47HiveAuthor.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -186,6 +187,7 @@ void S47Hive::StopGame()
  Watches.Reset();NightSaid.Reset();Recent.Reset();
  ForSeed=0;SeenVisits=SeenSabs=SeenTaken=-1;VerdictNight=PhotoReplanNight=CameTonight=0;LastClock=-1;PlaceAsk=0;SeenCasts=-1;
  for(FString& W:SkipWhy)W.Empty();
+ S47HiveAuthor::StopGame(); // HIVE-AUTHOR-20261203
 }
 
 void S47Hive::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
@@ -209,6 +211,7 @@ void S47Hive::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   if(Mind->Plan.Night>0&&Mind->Plan.Night<Night)EndOf(*Mind,N,Score);
   else{Watches.Reset();NightSaid.Reset();CameTonight=0;}
   Mind->Now=FTonight();
+  S47HiveAuthor::PrepareNight(M,S,Night); // HIVE-AUTHOR-20261203: the job card's night, the habit spot
   Plan(Night);
  }
  // what the player is doing, into tonight's count
@@ -282,5 +285,6 @@ void S47Hive::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
    SkipWhy[K]=Vd.bMay?FString(TEXT("allowed_not_drawn")):Vd.Why.ToString();
   }
  }
+ S47HiveAuthor::StepGame(M,S,Dt); // HIVE-AUTHOR-20261203: what came of the dread beats, the answer's bearing, the craft over a lure site
  if(JournalOn())Write(S.Seed());else TakeJournal();
 }

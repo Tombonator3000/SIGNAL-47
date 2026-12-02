@@ -58,6 +58,9 @@ struct FS47HiveEmission
  // HIVE-PLACES-20261201 (s47.hive.RealPlaces): its act has no one place (it comes to wherever the player is, or is not out on the land):
  // no bearing is given for it (bBearing false), and the record says so plainly. Never with the switch off.
  bool bNoPlace=false;
+ // HIVE-AUTHOR-20261203 (s47.signal.LureMask): the lure keyed like the act it leads to (week 3 on), or a real act keyed as a lure (once
+ // in week 4). S47HiveAuthor::KeysAsLure says which one keys the regular beat. Never with the switch off.
+ bool bMasked=false,bMaskLie=false;
 };
 
 namespace S47Hive

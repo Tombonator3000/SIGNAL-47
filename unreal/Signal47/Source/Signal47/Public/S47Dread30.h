@@ -110,6 +110,12 @@ namespace S47Dread30
 		// DREAD-QUIET-20261202: the three switches (all false: as before), and the game's big nights (week cases, big-night rounds)
 		bool bQuiet = false, bRhythm = false, bBig = false;
 		TFunction<bool(int32)> BigNight;
+		// HIVE-AUTHOR-20261203 (s47.hive.Author; S47HiveAuthor): the hive's list tonight (unset: every beat, as before), each beat's rank
+		// in it (higher first, after what the week is written for; unset: the seed's order, as before), and a key that moves when the
+		// list does (tonight is drawn again while nothing of it has come or is under way: a lure followed out adds the station's beats)
+		TFunction<bool(FName)> HiveLists;
+		TFunction<float(FName)> HiveRank;
+		uint32 HiveKey = 0;
 	};
 
 	// The pure ledger: the tests run thirty nights on one; the game keeps one (Live).
@@ -118,6 +124,7 @@ namespace S47Dread30
 	public:
 		TArray<FDone> Done;
 		int32 PlanNight = 0;
+		uint32 PlanKey = 0; // HIVE-AUTHOR-20261203: the hive's key the plan was drawn under (not saved)
 		TArray<FName> Plan;
 		// DREAD-WIRE-20261202: slots held tonight by beats that have begun and are recorded later (the window, the lights); not saved
 		TArray<FDone> Holds;
@@ -148,7 +155,7 @@ namespace S47Dread30
 		void Reserve(int32 Night, FName Beat);
 		void Release(FName Beat);
 		int32 HeldOn(int32 Night, FName Except) const;
-		void Reset() { Done.Reset(); Plan.Reset(); Holds.Reset(); PlanNight = 0; AskedNight = 0; }
+		void Reset() { Done.Reset(); Plan.Reset(); Holds.Reset(); PlanNight = 0; PlanKey = 0; AskedNight = 0; }
 	};
 
 	SIGNAL47_API bool On(); // s47.dread.Ledger

@@ -204,5 +204,9 @@ namespace S47Crosstalk
 	// Its record: quiet, only "a carrier on no card"; off, the words that explain it, as before.
 	SIGNAL47_API FString EchoRecord(const FString& Word, const FString& Clock, bool bQuiet);
 
+	// HIVE-AUTHOR-20261203 (s47.hive.FakeJob; S47HiveAuthor::FakeJobRow): the job card on OPS / DAILY WORK taken: tonight's lure caught as
+	// a CROSSTALK is, its place circled on the map and held for the player (the promise), the card kept in the records. M: the session's.
+	SIGNAL47_API void FakeJobTaken(FS47FreeformSession& F, US47Main* M);
+
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

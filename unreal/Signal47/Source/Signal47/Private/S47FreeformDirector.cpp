@@ -39,6 +39,7 @@
 #include "S47UfoPresentation.h"
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
+#include "S47HiveAuthor.h"
 #include "S47Attention.h"
 #include "S47AlienAgenda.h"
 #include "S47LoopLedger.h"
@@ -1938,7 +1939,8 @@ void FS47FreeformDirector::Step(double Dt)
   if(StartArrayOrbsFlat())return; // SCEN-ARRAYORBS-20261121: the flat north's evening takes the visit's place
   // AGENDA2-EYES-20261124: the low lights are the crew's eyes: the phase's share of their visits comes (S47AlienAgenda::EyesKeep; all
   // with s47.alien.Agenda 0 or fixed rules; none while the crew is away). One not come passes as a missed one does: rescheduled.
-  const bool bEyes=!M->Freeform->RulesLive()||S47AlienAgenda::EyesKeep(M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock()));
+  const bool bEyes=!M->Freeform->RulesLive()||(S47AlienAgenda::EyesKeep(M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock()))
+   &&S47HiveAuthor::Opens(S47HiveAuthor::DDuskOrb,FS47FreeformSession::NightOf(M->Freeform->Clock()))); // HIVE-AUTHOR-20261203: the plan opens the dusk lights' night
   if(!M->Freeform->InTutorial()&&!ArrayOrbsHoldsDusk()&&bEyes&&DuskOrb.Ready(M->Freeform->Clock())&&Start(TEXT("dusk_orb"),false))return; // (M1-ORBS-NIGHT-20261122: not the night before scenario A's first)
   // Twelve metres on one scheduler tick would almost never be met: this looks every second, for the player's arrival.
   if(PendingSiteNight==Day&&bNight&&ActiveTime>=SiteCheckAt)
