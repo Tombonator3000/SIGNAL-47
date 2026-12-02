@@ -6,6 +6,7 @@
 #include "S47FieldCamera.h"
 #include "S47SaroInterior.h"
 #include "S47Keys.h"
+#include "S47Gamepad.h"
 
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
@@ -61,6 +62,10 @@ void US47Phones::Init(US47Main* InM)
 	AS47Web* W = M->Web;
 	TWeakObjectPtr<US47Phones> Self = this;
 	if (!W || !M->Story || !M->Night) { UE_LOG(LogS47Phones, Warning, TEXT("S47: the phones and the archive have no world")); return; }
+
+	// PAD-ALDERETE-20261202 (FELT-0212): the long lens in steps on the pad, as the wheel has them: D-pad Down while the field camera is raised
+	// (s47.input.PadAll; first in the list, so the walkie's own D-pad Down is not asked then: the walkie stays on LB + D-pad Down)
+	M->Keys.Insert(US47Main::FKeyHandler{ EKeys::Gamepad_DPad_Down, [Self] { return Self.IsValid() && Self->PadZoomStep(); }, false, NAME_None }, 0);
 
 	// ---------- a thread on the case board the player did not tie (story/sameThread.ts) ----------
 	FS47SameDeps Sd;
@@ -378,6 +383,9 @@ void US47Phones::LookStep(double Dt)
 		S47CameraKit::StepFirstVoice(M, M->Mode == EMode::Play && !Modal() && !Cinematic()); // LOOP-R10A: the game's first voice, held back at the flash, from behind
 		if (bRaised)
 		{
+			// PAD-ALDERETE-20261202: the first time the lens is up on a pad, its keys (once a session)
+			static bool bToldPadLens = false;
+			if (!bToldPadLens && S47Gamepad::PadAll() && S47Gamepad::UsingGamepad() && S47CameraKit::HasLens(M) && M->UI) { bToldPadLens = true; M->UI->Toast(TEXT("Long lens: D-pad Down steps it in, LT holds it at full length."), 4.f); }
 			int32 Wheel = 0;
 			const APlayerController* WPC = M->Player ? Cast<APlayerController>(M->Player->GetController()) : nullptr;
 			const bool bMay = WPC && M->Player->IsActive() && !Modal();
@@ -403,6 +411,15 @@ void US47Phones::LookStep(double Dt)
 		// finer aim through the closer look
 		M->Player->LookFine = bRaised && M->FieldCamera ? S47CameraKit::TurnScale(M->FieldCamera->Zoom) : 1 - 0.6 * M->ZoomK; // (CAMERA-UPGRADES: slower through the long lens)
 	}
+}
+
+bool US47Phones::PadZoomStep()
+{
+	US47FieldCamera* Fc = M ? M->FieldCamera.Get() : nullptr;
+	if (!S47Gamepad::PadAll() || !Fc || !Fc->bRaised || M->Mode != EMode::Play || Modal() || Cinematic() || Driving() || !S47CameraKit::HasLens(M)) return false;
+	Fc->ZoomSet = S47Gamepad::PadZoomNext(Fc->ZoomSet, S47CameraKit::MaxZoom, S47CameraKit::WheelStep);
+	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .25f, .Rate = float(.9 + .2 * (Fc->ZoomSet - 1.)) });
+	return true;
 }
 
 void US47Phones::ExamineStep()

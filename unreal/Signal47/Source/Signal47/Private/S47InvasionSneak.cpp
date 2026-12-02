@@ -171,6 +171,7 @@ void FS47InvasionSneakRun::Begin()
   S47InvasionSneakLocal::KeyedFor() = M;
   M->Keys.Insert(US47Main::FKeyHandler{ FKey(), [] { FS47InvasionSneakRun* R = Live(); return R && R->ToggleLamp(); }, false, FName(TEXT("light")) }, 0);
  }
+ static bool bToldLamp = false; // (once a session)
  if (S47InvasionSneak::On() && !bToldLamp && M->UI)
  {
   bToldLamp = true;

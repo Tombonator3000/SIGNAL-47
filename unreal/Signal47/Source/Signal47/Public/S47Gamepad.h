@@ -37,5 +37,8 @@ namespace S47Gamepad
  // The next point in reading order (rows of 40 px, then left to right), Dir +1 or -1; INDEX_NONE for none. From Current (an
  // index into Points) when it is one, so that points close together still take their turn; else the first one past From.
  SIGNAL47_API int32 NextPoint(const TArray<FVector2D>& Points, const FVector2D& From, int32 Dir, int32 Current = INDEX_NONE);
+ // PAD-ALDERETE-20261202 (FELT-0212): with the field camera raised, D-pad Down steps the long lens (the mouse wheel's step, Step of
+ // MaxZoom/2 a press) and from the longest back to the plain lens; the walkie stays on LB + D-pad Down, the flash on D-pad Up.
+ SIGNAL47_API double PadZoomNext(double Set, double MaxZoom, double Step);
  SIGNAL47_API bool SelfTest(TArray<FString>& Out);
 }

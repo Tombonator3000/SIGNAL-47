@@ -83,6 +83,8 @@ public:
 	FS47OfficePhoneIn OfficeIn(bool bModal) const;
 	/** The closer look: the lens narrows while right mouse is held, on foot (step(), after game.update). */
 	void LookStep(double Dt);
+	// PAD-ALDERETE-20261202: D-pad Down with the field camera raised steps the long lens (S47Gamepad::PadZoomNext); false: not now
+	bool PadZoomStep();
 	/** ui.examine at the end of step(): what the thing under the crosshair is, once the zoom is most of the way in. */
 	void ExamineStep();
 	/** fieldBook, roofSteps and the archive (after the night's events), bNightOk as main.ts has it. */

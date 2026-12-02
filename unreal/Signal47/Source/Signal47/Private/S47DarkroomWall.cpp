@@ -13,6 +13,7 @@
 #include "S47RoomDecor.h"
 #include "S47SaroSave.h"
 #include "S47FieldCamera.h"
+#include "S47Gamepad.h"
 #include "S47Image.h"
 #include "S47Inter.h"
 #include "S47Main.h"
@@ -253,18 +254,22 @@ bool FS47DarkroomWall::Hold(const FString& ShotId)
  if(Anywhere())
  {
   const bool bPoster=IsPoster(ShotId);
-  M->UI->Toast(InRoom()?(bPoster?TEXT("Aim at any wall inside SARO and click to pin the poster there. Esc rolls it up again.")
-   :TEXT("Aim at any wall inside SARO and click to pin the print there. Esc keeps it in the album."))
-   :(bPoster?TEXT("The poster goes up on a wall inside SARO. Take it in, aim at a wall and click. Esc rolls it up again.")
-   :TEXT("The print goes up on a wall inside SARO. Take it in, aim at a wall and click. Esc keeps it in the album.")),4.5f);
+  // PAD-ALDERETE-20261202 (FELT-0212): the words for the keys in use (S47Gamepad::Hint: on a pad with s47.input.PadAll A and Menu; else
+  // "click" and "Esc", the same lines as before)
+  const FString Click=S47Gamepad::Hint(TEXT("click"),TEXT("press A")),Esc=S47Gamepad::Hint(TEXT("Esc"),TEXT("Menu"));
+  M->UI->Toast(InRoom()?(bPoster?FString::Printf(TEXT("Aim at any wall inside SARO and %s to pin the poster there. %s rolls it up again."),*Click,*Esc)
+   :FString::Printf(TEXT("Aim at any wall inside SARO and %s to pin the print there. %s keeps it in the album."),*Click,*Esc))
+   :(bPoster?FString::Printf(TEXT("The poster goes up on a wall inside SARO. Take it in, aim at a wall and %s. %s rolls it up again."),*Click,*Esc)
+   :FString::Printf(TEXT("The print goes up on a wall inside SARO. Take it in, aim at a wall and %s. %s keeps it in the album."),*Click,*Esc)),4.5f);
   return true;
  }
  // (SARO-WALLS-FIX-20261127: a poster is called a poster here too)
  const bool bPoster=IsPoster(ShotId);
- M->UI->Toast(InLab()?(bPoster?TEXT("Aim at a wall of the darkroom and click to pin the poster there. Esc rolls it up again.")
-   :TEXT("Aim at a wall of the darkroom and click to stick the print there. Esc keeps it in the album."))
-  :(bPoster?TEXT("The poster goes up on the darkroom's walls. Take it in there, aim at a wall and click. Esc rolls it up again.")
-   :TEXT("The print goes up on the darkroom's walls. Take it in there, aim at a wall and click. Esc keeps it in the album.")),4.5f);
+ const FString Click=S47Gamepad::Hint(TEXT("click"),TEXT("press A")),Esc=S47Gamepad::Hint(TEXT("Esc"),TEXT("Menu")); // PAD-ALDERETE-20261202
+ M->UI->Toast(InLab()?(bPoster?FString::Printf(TEXT("Aim at a wall of the darkroom and %s to pin the poster there. %s rolls it up again."),*Click,*Esc)
+   :FString::Printf(TEXT("Aim at a wall of the darkroom and %s to stick the print there. %s keeps it in the album."),*Click,*Esc))
+  :(bPoster?FString::Printf(TEXT("The poster goes up on the darkroom's walls. Take it in there, aim at a wall and %s. %s rolls it up again."),*Click,*Esc)
+   :FString::Printf(TEXT("The print goes up on the darkroom's walls. Take it in there, aim at a wall and %s. %s keeps it in the album."),*Click,*Esc)),4.5f);
  return true;
 }
 void FS47DarkroomWall::Cancel(bool bSay)
@@ -380,7 +385,7 @@ bool FS47DarkroomWall::Click()
  if(InLab()){Place();return true;} // in the darkroom the click is the wall's while a print is held, wherever it lands
  if(!Anywhere())
  {
-  if(!bToldWhere&&M->UI){bToldWhere=true;M->UI->Toast(IsPoster(Held)?TEXT("The poster goes up on the darkroom's walls. Esc rolls it up again."):TEXT("The print goes up on the darkroom's walls. Esc keeps it in the album."),3.f);}
+  if(!bToldWhere&&M->UI){bToldWhere=true;const FString Esc=S47Gamepad::Hint(TEXT("Esc"),TEXT("Menu"));M->UI->Toast(IsPoster(Held)?FString::Printf(TEXT("The poster goes up on the darkroom's walls. %s rolls it up again."),*Esc):FString::Printf(TEXT("The print goes up on the darkroom's walls. %s keeps it in the album."),*Esc),3.f);}
   return false; // the click is the world's as usual; the print stays in hand
  }
  // SARO-WALLS-20261127: anywhere inside SARO: a good wall takes it; a door or anything to use takes the click as usual; elsewhere the why

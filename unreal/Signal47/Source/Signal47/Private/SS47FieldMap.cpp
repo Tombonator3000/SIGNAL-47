@@ -12,6 +12,7 @@
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47Gamepad.h"
 #include "S47HighwayUfo.h"
 #include "S47Geo.h"
 #include "S47Main.h"
@@ -984,6 +985,17 @@ bool SS47FieldMap::Key(const FKey& K)
 	if (K == EKeys::Equals || K == EKeys::Add || K == EKeys::PageUp) { ZoomAbout(1.4, Middle); return true; }
 	if (K == EKeys::Hyphen || K == EKeys::Subtract || K == EKeys::PageDown) { ZoomAbout(1.0 / 1.4, Middle); return true; }
 	if (K == EKeys::Home || K == EKeys::Enter || K == EKeys::SpaceBar || K == EKeys::Gamepad_FaceButton_Bottom || K == EKeys::Gamepad_LeftThumbstick) { CentreOnMe(); return true; }
+	// PAD-ALDERETE-20261202 (FELT-0212: the map's mark was the right mouse button's, at the pointer, and the pad's only at the sheet's
+	// middle): with s47.input.PadAll on a pad, R3 marks where the pad's right-stick pointer rests on the sheet, else the middle as before
+	// (every face button and bumper is the notebook's here: A centres, B closes, X reads aloud, Y the board, LB/RB the tabs).
+	if (K == EKeys::Gamepad_RightThumbstick && S47Gamepad::PadAll() && S47Gamepad::UsingGamepad())
+	{
+		const FGeometry& G = GetCachedGeometry();
+		const double Sp = PageScale(G);
+		const FVector2D Pointer = Sp > 0 ? FVector2D(G.AbsoluteToLocal(S47Gamepad::PointerAt())) / Sp : FVector2D(-1e9, -1e9);
+		Note(S47FieldMapLocal::InFrame(Pointer) ? ToRoad(Pointer) : Mid);
+		return true;
+	}
 	if (K == EKeys::X || K == EKeys::Insert || K == EKeys::Gamepad_RightThumbstick) { Note(Mid); return true; }
 	return false;
 }

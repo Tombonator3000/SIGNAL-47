@@ -77,7 +77,7 @@ private:
  TMap<int32, FBodyNow> Bodies;
  double Clock = 0, BeatWait = 0, ThoughtAt = -1e9, FeetMps = 0;
  FVector2D FeetWas = FVector2D::ZeroVector;
- bool bFeetWas = false, bLampDark = false, bToldLamp = false;
+ bool bFeetWas = false, bLampDark = false;
  int32 Losses = 0;
  S47InvasionSneak::FPlayer PlayerNow() const;
  void Think(const FString& Text, bool bForce = false);

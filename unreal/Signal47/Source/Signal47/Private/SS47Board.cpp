@@ -252,6 +252,11 @@ struct FS47BoardImpl
 	struct FPinch { double D0 = 1, S0 = 1; FVector2D Mid = FVector2D::ZeroVector; };
 	TOptional<FPinch> Pinch;
 	FString PadPin; // PADALL-20261201: the pin the pad's stick click last put the pointer on (a fresh board starts without one)
+	// PAD-ALDERETE-20261202 (FELT-0212; TODO: moving a card needed the right-stick pointer held on A): VIEW picks up the card under the pad's
+	// pointer (or the one with the pin last jumped to), the D-pad carries it a step at a time, VIEW puts it down (saved as a drag is), B puts
+	// it back where it was. s47.input.PadAll 0: none of it (VIEW does nothing here, the D-pad pans).
+	TSharedPtr<FBox> PadCarry; FVector2D PadCarryFrom = FVector2D::ZeroVector;
+	static constexpr double PadCarryStep = 40;
 
 	TArray<FS47BoardRegion> Regions() const { return O.Regions ? O.Regions() : TArray<FS47BoardRegion>(); }
 	TOptional<FS47BoardRegion> RegionOf(const FString& Id) const
@@ -287,6 +292,8 @@ struct FS47BoardImpl
 	void ClampView();
 	void ZoomAt(double Ns, const FVector2D& P);
 	bool PadView(const FKey& Key);
+	bool PadCarryKey(const FKey& Key, const TOptional<FVector2D>& PointerBoard);
+	void Lift(const TSharedPtr<FBox>& B);
 	void Look(const FS47BoardRegion& R);
 	bool Frame(const TArray<FString>& Ids);
 	bool Show(const FString& Id);
@@ -934,7 +941,7 @@ bool FS47BoardImpl::FocusFinding(const FString& Region)
 void FS47BoardImpl::Render()
 {
 	// World refreshes may arrive while a card is being dragged. Keep the grabbed widget intact.
-	if (Drag.Kind != FDrag::EKind::None || Pinch) { bPendingRender = true; return; }
+	if (Drag.Kind != FDrag::EKind::None || Pinch || PadCarry) { bPendingRender = true; return; } // (PAD-ALDERETE: a carried card too)
 	bPendingRender = false;
 	if (!bTextToggleRender) TextScrolls.Empty();
 	StatusEl->SetText(FText::FromString(O.Status ? O.Status() : FString()));
@@ -1168,6 +1175,77 @@ bool FS47BoardImpl::PadView(const FKey& K)
 	return false;
 }
 
+// PAD-ALDERETE-20261202: a card lifted to the top, as a drag lifts it (FS47BoardImpl::Move)
+void FS47BoardImpl::Lift(const TSharedPtr<FBox>& B)
+{
+	if (!B) return;
+	B->bLift = true; B->Z = ++Top; Zs.Add(B->Id, Top);
+	Boxes.Remove(B); Boxes.Add(B);
+	if (Canvas && B->Widget)
+	{
+		Canvas->RemoveSlot(B->Widget.ToSharedRef());
+		Canvas->AddSlot().Position_Lambda([B] { return B->At; }).Size_Lambda([B] { return B->Size; })[B->Widget.ToSharedRef()];
+	}
+}
+
+// PAD-ALDERETE-20261202: a card carried on the pad without the pointer (see PadCarry). True: the key was this one's.
+bool FS47BoardImpl::PadCarryKey(const FKey& K, const TOptional<FVector2D>& PointerBoard)
+{
+	if (!S47Gamepad::PadAll()) { PadCarry.Reset(); return false; }
+	if (PadCarry)
+	{
+		const int32 X = K == EKeys::Gamepad_DPad_Left ? -1 : K == EKeys::Gamepad_DPad_Right ? 1 : 0;
+		const int32 Y = K == EKeys::Gamepad_DPad_Up ? -1 : K == EKeys::Gamepad_DPad_Down ? 1 : 0;
+		if (X || Y)
+		{
+			const FVector2D Size = BoardSize();
+			PadCarry->At = FVector2D(FMath::Clamp(PadCarry->At.X + X * PadCarryStep, 0.0, Size.X - 60), FMath::Clamp(PadCarry->At.Y + Y * PadCarryStep, 0.0, Size.Y - 40));
+			// keep it in view: the cork moves under it when it reaches an edge
+			const FVector2D On = PadCarry->At * S + FVector2D(Tx, Ty), Far = (PadCarry->At + PadCarry->Size) * S + FVector2D(Tx, Ty);
+			if (ViewSize.X > 0 && ViewSize.Y > 0)
+			{
+				if (On.X < 20) Tx += 20 - On.X; else if (Far.X > ViewSize.X - 20) Tx -= FMath::Min(Far.X - (ViewSize.X - 20), On.X - 20);
+				if (On.Y < 20) Ty += 20 - On.Y; else if (Far.Y > ViewSize.Y - 20) Ty -= FMath::Min(Far.Y - (ViewSize.Y - 20), On.Y - 20);
+				ClampView();
+			}
+			return true;
+		}
+		if (K == EKeys::Gamepad_Special_Left)
+		{
+			const TSharedPtr<FBox> B = PadCarry; PadCarry.Reset();
+			B->bLift = false;
+			if (B->At != PadCarryFrom)
+			{
+				if (O.LayoutSet) O.LayoutSet(B->Id, B->At.X, B->At.Y);
+				bChanged = true;
+				for (const TSharedPtr<FBox>& Other : Boxes) if (Other->Id == ActiveFinding && Other->Anchor == B->Id) bFocusFinding = true;
+			}
+			Say(TEXT("Card put down."));
+			Render();
+			return true;
+		}
+		if (K == EKeys::Gamepad_FaceButton_Right)
+		{
+			const TSharedPtr<FBox> B = PadCarry; PadCarry.Reset();
+			B->At = PadCarryFrom; B->bLift = false;
+			Say(TEXT("Card put back where it was."));
+			if (bPendingRender) Render();
+			return true;
+		}
+		return false;
+	}
+	if (K != EKeys::Gamepad_Special_Left) return false;
+	TSharedPtr<FBox> Pick = PointerBoard ? Hit(*PointerBoard).Box : nullptr;
+	if (!Pick && !PadPin.IsEmpty())
+		for (const TSharedPtr<FBox>& B : Boxes) if (B) for (const FPin& Pin : B->Pins) if (Pin.Id == PadPin) Pick = B;
+	if (!Pick) { Say(TEXT("Point at a card first (right stick, or RS click to a pin), then VIEW to pick it up.")); return true; }
+	if (!Pick->AnchorCards.IsEmpty()) { Say(TEXT("This finding stays with its case record. Move the record to move both.")); return true; }
+	PadCarry = Pick; PadCarryFrom = Pick->At;
+	Lift(Pick);
+	Say(TEXT("Card in hand: D-pad moves it, VIEW puts it down, B puts it back."));
+	return true;
+}
+
 void FS47BoardImpl::Look(const FS47BoardRegion& R)
 {
 	if (ViewSize.X <= 0 || ViewSize.Y <= 0) return;
@@ -1377,7 +1455,7 @@ void FS47BoardImpl::End(int32 Id, const FVector2D& P, bool bCancel)
 void FS47BoardImpl::Tick(const FVector2D& InSize)
 {
 	if (InSize != ViewSize) { ViewSize = InSize; ClampView(); }
-	if (bPendingRender && Drag.Kind == FDrag::EKind::None && !Pinch) Render();
+	if (bPendingRender && Drag.Kind == FDrag::EKind::None && !Pinch && !PadCarry) Render();
 	if (bInitialFocus && ViewSize.X > 0 && ViewSize.Y > 0)
 	{
 		bInitialFocus = false;
@@ -1767,7 +1845,7 @@ void SS47Board::Construct(const FArguments& InArgs)
 			.Visibility_Lambda([] { return S47Gamepad::UsingGamepad() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 			// PADALL-20261201: the stick clicks jump the pointer from pin to pin (SS47Board::OnKeyDown)
 			.Text_Lambda([] { return FText::FromString(S47Gamepad::PadAll()
-				? TEXT("RIGHT STICK: POINTER   RS/LS CLICK: NEXT/PREVIOUS PIN   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")
+				? TEXT("RIGHT STICK: POINTER   RS/LS CLICK: NEXT/PREVIOUS PIN   A: CLICK / HOLD TO DRAG   VIEW: PICK UP / PUT DOWN A CARD (D-PAD CARRIES IT)   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")
 				: TEXT("RIGHT STICK: POINTER   A: CLICK / HOLD TO DRAG   D-PAD: PAN   LB/RB: ZOOM   X: ALL   Y: HOW   B: CLOSE")); })]
 			+ SVerticalBox::Slot().FillHeight(1).Padding(0, 0, 0, 6)[SAssignNew(P->Surface, SS47BoardSurface).Board(P.Get())]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[P->HintBox.ToSharedRef()]
@@ -1806,6 +1884,15 @@ void SS47Board::ShowAll() { P->S = P->MinScale(); P->ClampView(); }
 
 FReply SS47Board::OnKeyDown(const FGeometry&, const FKeyEvent& E)
 {
+	// PAD-ALDERETE-20261202: a card carried on the pad (VIEW, the D-pad, VIEW or B) before anything else takes those keys
+	if (E.GetKey().IsGamepadKey() && !E.IsRepeat() && P->Surface)
+	{
+		const FGeometry& Sg = P->Surface->GetCachedGeometry();
+		const FVector2D Local = FVector2D(Sg.AbsoluteToLocal(S47Gamepad::PointerAt()));
+		const TOptional<FVector2D> Pointer = Inside(Local, FVector2D::ZeroVector, P->ViewSize) ? TOptional<FVector2D>(P->ToBoardXY(Local)) : TOptional<FVector2D>();
+		if (P->PadCarryKey(E.GetKey(), Pointer)) return FReply::Handled();
+	}
+	else if (E.IsRepeat() && P->PadCarry && P->PadCarryKey(E.GetKey(), {})) return FReply::Handled();
 	if (E.GetKey() == EKeys::B || E.GetKey() == EKeys::Escape || E.GetKey() == EKeys::Tab || E.GetKey() == EKeys::Gamepad_FaceButton_Right)
 	{
 		if (P->UI.IsValid()) P->UI->Close();
@@ -1973,6 +2060,25 @@ bool SS47Board::SelfTest(TArray<FString>& Lines)
 	Check(P.PadView(EKeys::Gamepad_RightShoulder) && P.S > BeforeZoom, TEXT("Xbox RB zooms the same board view"));
 	Check(P.PadView(EKeys::Gamepad_FaceButton_Left) && FMath::IsNearlyEqual(P.S, P.MinScale()), TEXT("Xbox X fits all evidence"));
 	Check(!P.PadView(EKeys::Gamepad_FaceButton_Bottom), TEXT("Xbox A stays on the pointer or focused-button route"));
+	// PAD-ALDERETE-20261202: a card carried on the pad: VIEW on it picks it up, the D-pad carries it, VIEW puts it down (saved); B puts it back
+	if (S47Gamepad::PadAll())
+	{
+		const TSharedPtr<FS47BoardImpl::FBox>* Found = P.Boxes.FindByPredicate([](const TSharedPtr<FS47BoardImpl::FBox>& B) { return B && B->Id == TEXT("a"); });
+		const TSharedPtr<FS47BoardImpl::FBox> Carried = Found ? *Found : nullptr; // (a copy: lifting it reorders the list)
+		const FVector2D From = Carried ? Carried->At : FVector2D::ZeroVector;
+		const bool bPick = Carried && P.PadCarryKey(EKeys::Gamepad_Special_Left, From + FVector2D(10, 10)) && P.PadCarry == Carried && Carried->bLift;
+		const bool bMoved = P.PadCarryKey(EKeys::Gamepad_DPad_Right, {}) && P.PadCarryKey(EKeys::Gamepad_DPad_Down, {}) && Carried && Carried->At == From + FVector2D(FS47BoardImpl::PadCarryStep, FS47BoardImpl::PadCarryStep);
+		const bool bDrop = P.PadCarryKey(EKeys::Gamepad_Special_Left, {}) && !P.PadCarry && Layout.Contains(TEXT("a")) && Layout[TEXT("a")] == From + FVector2D(FS47BoardImpl::PadCarryStep, FS47BoardImpl::PadCarryStep);
+		Check(bPick && bMoved && bDrop, TEXT("PAD-ALDERETE: VIEW picks up the card under the pointer, the D-pad carries it, VIEW puts it down and the place is saved"));
+		const TSharedPtr<FS47BoardImpl::FBox>* FoundAgain = P.Boxes.FindByPredicate([](const TSharedPtr<FS47BoardImpl::FBox>& B) { return B && B->Id == TEXT("a"); });
+		const TSharedPtr<FS47BoardImpl::FBox> Again = FoundAgain ? *FoundAgain : nullptr;
+		const FVector2D Put = Again ? Again->At : FVector2D::ZeroVector;
+		const bool bPick2 = Again && P.PadCarryKey(EKeys::Gamepad_Special_Left, Put + FVector2D(10, 10));
+		P.PadCarryKey(EKeys::Gamepad_DPad_Left, {});
+		const bool bBack = P.PadCarryKey(EKeys::Gamepad_FaceButton_Right, {}) && !P.PadCarry && Again && Again->At == Put && Layout[TEXT("a")] == Put;
+		const bool bNothing = P.PadCarryKey(EKeys::Gamepad_Special_Left, FVector2D(-500, -500)) && !P.PadCarry && !P.PadCarryKey(EKeys::Gamepad_DPad_Right, {});
+		Check(bPick2 && bBack && bNothing, TEXT("PAD-ALDERETE: B puts a carried card back where it was; VIEW on bare cork picks nothing up and the D-pad pans again"));
+	}
 	// Old free Finding positions must not detach the current question from its visible case.
 	FS47BoardImpl F;
 	F.Canvas = SNew(SCanvas); F.StatusEl = SNew(STextBlock); F.HowEl = SNew(STextBlock); F.SayEl = SNew(STextBlock);
