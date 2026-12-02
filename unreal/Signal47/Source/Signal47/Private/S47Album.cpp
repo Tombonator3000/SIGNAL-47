@@ -155,8 +155,26 @@ FS47AlbumShot FS47Album::Expose()
 	O.bFlash = F && F->bFlashOn && D.Flash && D.Flash();
 	// D48-20261110 (D46-27): the data back's date in the corner of every frame, on the film before the grain (and on the face's frame too)
 	const FString Imprint = D.Date ? US47FieldCamera::DataBackText(D.Date(Clock)) : FString();
-	if (bFace || !Imprint.IsEmpty()) O.Post = [Seed, Side, bFace, Imprint](TArray<FColor>& Raw, int32 W, int32 H)
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, K): a photograph of the lights shows one point more than the player
+	// saw, small and soft on the film, too near and low (week 1 once in the week, week 2 the Hive's lights on a lure's night)
+	FVector2D HmUv = FVector2D::ZeroVector; TArray<FVector2D> HmRef; int32 HmNight = 0; float HmGain = 0.f;
+	if (F && !bFace && D.MarkLights)
 	{
+		TArray<FVector> HmLights; S47HiveMark::FMark HmMk; int32 HmAsked = 0;
+		if (D.MarkLights(HmLights, HmMk, HmAsked) && HmMk.bShow && HmAsked > 0)
+		{
+			for (const FVector& HmAt : HmLights)
+			{
+				const FS47Projection HmQ = F->Project(HmAt);
+				if (HmQ.bFront && HmQ.U >= .03 && HmQ.U <= .97 && HmQ.V >= .03 && HmQ.V <= .97) HmRef.Add(FVector2D(HmQ.U, HmQ.V));
+			}
+			if (HmRef.Num() && S47HiveMark::PhotoFourth(HmMk.Stage, HmRef, double(US47FieldCamera::PHOTO_W) / double(US47FieldCamera::PHOTO_H), HmUv))
+			{ HmNight = HmAsked; HmGain = HmMk.Stage == S47HiveMark::EStage::Three ? .7f : .85f; }
+		}
+	}
+	if (bFace || !Imprint.IsEmpty() || HmNight > 0) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain](TArray<FColor>& Raw, int32 W, int32 H)
+	{
+		if (HmNight > 0) S47HiveMark::FilmPoint(Raw, W, H, HmUv, HmRef, HmGain);
 		if (bFace) S47FilmFace::FilmFace(Raw, W, H, Seed, Side);
 		if (!Imprint.IsEmpty()) US47FieldCamera::DataBack(Raw, W, H, Imprint);
 	};
@@ -182,6 +200,7 @@ FS47AlbumShot FS47Album::Expose()
 	Shot.Id = FString::Printf(TEXT("free%d@%d"), N + 1, int32(FMath::FloorToDouble(Clock + 0.5)));
 	Shot.Url = Url; Shot.Clock = Clock; Shot.Place = Place;
 	Shot.bFlash = FlashGoesOff(O.bFlash, Snap.bRendered); // LOOP-R2A-20261116
+	if (HmNight > 0 && Snap.bRendered) { Shot.HiveMark = HmNight; S47HiveMark::NoteShown(S47HiveMark::EChannel::Photo, HmNight); }
 	if (Snap.Neg.Num()) Shot.Neg = S47Image::ToDataUrl(Snap.Neg, Snap.NegW, Snap.NegH, true, 64);
  if(Snap.bRendered&&Pose.Valid())Shot.Pose=Pose;
 	Shot.LabStage = D.RequiresLab && D.RequiresLab() ? 0 : -1;
@@ -491,6 +510,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			S.bInTrail = S.LabStage == 0 && !S.IsAway() && S47J::Bool(*O, TEXT("trailCam"));
 			S.bTownDev = S.LabStage == 3 && S47J::Bool(*O, TEXT("townDev")); // LOOP-LEDGER-20261120 (optional)
 			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
+			S.HiveMark = FMath::Clamp(S47J::Int(*O, TEXT("hm"), 0), 0, 30); // HIVE-MARK3-20261203 (optional)
 			if ((*O)->HasField(TEXT("grade"))) S.Grade = FMath::Clamp(S47J::Int(*O, TEXT("grade"), -1), -1, 3); // PHOTO-GRADE-20261124 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
@@ -533,6 +553,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.bTownDev && S.LabStage == 3) S47J::Set(J, TEXT("townDev"), true); // LOOP-LEDGER-20261120 (optional)
 		if (S.bExtraFrame) S47J::Set(J, TEXT("extraFrame"), true); // HORROR-IDEAS-20261106-10 (optional)
 		if (S.Grade >= 0) S47J::Set(J, TEXT("grade"), S.Grade); // PHOTO-GRADE-20261124 (optional)
+		if (S.HiveMark > 0) S47J::Set(J, TEXT("hm"), S.HiveMark); // HIVE-MARK3-20261203 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -634,6 +655,11 @@ const FS47AlbumShot* FS47Album::FaceUp(double Clock)
 
 void FS47Album::Looked(const FString& Id)
 {
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest): a developed print with the fourth point on it, looked at closely: the Hive learns the
+	// player looks at their prints
+	if (S47HiveMark::RestOn())
+		if (const FS47AlbumShot* Hm = Data.Shots.FindByPredicate([&Id](const FS47AlbumShot& X) { return X.Id == Id; }); Hm && Hm->HiveMark > 0 && Dev(*Hm, D.Clock ? D.Clock() : 0) >= 1)
+			S47HiveMark::NoteNoticed(S47HiveMark::EChannel::Photo, Hm->HiveMark);
 	const FS47AlbumShot* S = FaceShot();
 	if (!Data.Face || Data.Face->bSeen || !S || S->Id != Id || Dev(*S, D.Clock ? D.Clock() : 0) < 1) return;
 	Data.Face->bSeen = Data.Face->bUp = true;

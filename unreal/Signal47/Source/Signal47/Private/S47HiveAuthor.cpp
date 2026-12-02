@@ -799,6 +799,18 @@ namespace S47HiveAuthorLocal
   Fr.GroundTarget=FVector(Fr.Position.X,AuPassAt.Y,Fr.Position.Z);
   Fr.Forward=AuPassDir;Fr.Seconds=AuPassT;Fr.Width=13;
   Fr.Opacity=FMath::Clamp(FMath::Min(U,1.-U)*6.,0.,1.);Fr.Beam=0;Fr.NearWhite=.1;Fr.bHull=true;Fr.bCalm=M->Flow&&M->Flow->bCalmFlash;
+  // HIVE-MARK3-20261203 (s47.hive.MarkRest): the Hive's own craft, the fourth lamp off its ring, lit early in the pulse
+  if(M->Freeform&&S47HiveMark::RestOn())
+  {
+   const int32 PassNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+   const S47HiveMark::FMark PassMk=S47HiveMark::ForAct(S47HiveMark::EChannel::Lights,PassNight,M->Freeform->Seed(),true);
+   double PassSteps=0,PassRadK=1;
+   if(PassMk.bShow&&S47HiveMark::LampSlot(PassMk.Stage,PassSteps,PassRadK))
+   {
+    Fr.bFourth=true;Fr.FourthSteps=PassSteps;Fr.FourthRadiusK=PassRadK;Fr.FourthPulse=S47HiveMark::FourthLampPulse(PassMk,AuPassT,.55);
+    S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights,PassNight);
+   }
+  }
   AuCraft->Show(Fr);
   if(AuPassT>=AuPassSecs)
   {

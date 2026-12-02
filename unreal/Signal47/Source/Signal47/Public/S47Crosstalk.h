@@ -171,6 +171,7 @@ namespace S47Crosstalk
 		bool bHive = false, bKeyedSoon = false, bOnDial = false, bFalseDigit = false;
 		S47HiveMark::FMark Mark;
 		double KeyT = 0;
+		int32 Night = 0; // HIVE-MARK3-20261203: the night it is on the air (for the waterfall's noticing)
 	};
 	SIGNAL47_API void SetLive(const FLive& L);
 	SIGNAL47_API bool LiveNow(FLive& Out); // false: nothing on the air at the receiver in the last frames

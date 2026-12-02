@@ -5,6 +5,7 @@
 #include "S47Obj.h"
 #include "S47Seen.h"
 #include "S47UI.h"
+#include "S47HiveMark.h"
 
 class AS47Web;
 class US47FieldCamera;
@@ -102,6 +103,9 @@ struct FS47AlbumShot
 	/** PHOTO-GRADE-20261124 (S47PhotoLoop.h, s47.photo.Grade): the grade the shutter gave the frame (S47PhotoLoop::GradeFaint .. GradeClose),
 	 *  written on the back of the print and shown once it is developed; -1 none. Saved as "grade", only when graded. */
 	int32 Grade = -1;
+	/** HIVE-MARK3-20261203 (s47.hive.MarkRest): the night whose fourth point of light is on this frame (S47HiveMark::PhotoFourth), 0 none.
+	 *  Never paid for, never named. Saved as "hm", only when set. */
+	int32 HiveMark = 0;
 	bool IsDeveloped() const { return LabStage < 0 || LabStage == 3; }
 	/** Where the things the story looks for are on the print (u, v from the top left), by target. */
 	TArray<TPair<FString, FVector2D>> Targets;
@@ -157,6 +161,9 @@ struct FS47AlbumDeps
 	TFunction<bool()> Face;
 	/** The print with the face has been looked at closely for the first time, come up. */
 	TFunction<void(const FS47AlbumShot&)> FaceSeen;
+	/** HIVE-MARK3-20261203 (s47.hive.MarkRest): the lights a free frame taken now may show (three's metres, in the clear), the mark asked
+	 *  for the photograph and its night. False: no fourth point on this frame. */
+	TFunction<bool(TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)> MarkLights;
 };
 
 class SIGNAL47_API FS47Album

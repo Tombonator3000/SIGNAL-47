@@ -10,6 +10,7 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvOn(TEXT("s47.hive.Mark"),1,TEXT("HIVE-MARK-20261203 (Tom 2 Dec 23:13: the Hive's lure on TUNE needs a graphic identity that does not belong; TOTAL-PAKKE.md 2): 1 the Hive's one mark (three equal beats and a fourth too early, off the line) is drawn and keyed in its channels by the week: the TUNE zoom's sidebands, the waterfall, the TUNED figure, the OPS log's foreign line, the craft's lamps. Never explained, never paid, never 47, within a budget a night. 0: no channel draws it, everything as before."));
  TAutoConsoleVariable<int32> MkCvOnly(TEXT("s47.hive.MarkOnly"),-1,TEXT("HIVE-MARK-20261203 (dev, pictures for Tom): a channel number (0 the TUNE zoom, 1 the waterfall, 2 the TUNED figure, 3 the OPS line, 7 the lamps) is drawn every night on the Hive's acts past the budget, the others not at all. -1: off."));
  TAutoConsoleVariable<int32> MkCvWorld(TEXT("s47.hive.MarkWorld"),1,TEXT("HIVE-MARK2-20261203 (TOTAL-PAKKE.md 2.4 F-M, W4, W9; with s47.hive.Mark): 1 the mark out in the world by the week: the landing marks laid as it (week 4 the fourth under the truck or the player), the lights' formation and the pacer's fourth light, the dog wave's barks (week 4 the nearest whimpers), the extra frame's edge number nnA, the notebook (an indent, the margin, the map), the phone's ring, the dash's pulse, the fourth dish, the creatures' clicks, double pulse and inhale, the player's own sound as the fourth beat in week 4, and night 30's held line. Within the mark's budget, never explained. 0: those as before."));
+ TAutoConsoleVariable<int32> MkCvRest(TEXT("s47.hive.MarkRest"),1,TEXT("HIVE-MARK3-20261203 (TOTAL-PAKKE.md 8, with s47.hive.Mark and MarkWorld): 1 the fourth point on the player's own photographs of the lights (week 1 once, week 2 on a lure's night), the player noticing the ground's marks (6 m, lamp lit), a print looked at, the OPS line and the waterfall (the Hive leans on them as on TUNE), fresh marks at a week-3 lure's place at the catch, and the craft's fourth lamp from week 2. 0: those as before."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -116,7 +117,8 @@ S47HiveMark::FMark S47HiveMark::ForWith(bool bOn,int32 Only,EChannel C,int32 Nig
 }
 S47HiveMark::FMark S47HiveMark::For(EChannel C,int32 Night,int32 Seed,bool bHiveAct,bool bLure)
 {
- return ForWith(On(),OnlyChannel(),C,Night,Seed,bHiveAct,bLure,ShownTonight(Night),Noticed(C));
+ // HIVE-MARK3-20261203 (s47.hive.MarkRest): what is one thing to the player is noticed as one (the TUNE zoom and its waterfall)
+ return ForWith(On(),OnlyChannel(),C,Night,Seed,bHiveAct,bLure,ShownTonight(Night),RestOn()?NoticedGroup(C):Noticed(C));
 }
 
 // ---------------------------------------------------------------- the shape
@@ -337,6 +339,105 @@ void S47HiveMark::VoiceBeats(EStage S,EVoice V,double Period,double (&OutT)[4],f
 }
 FString S47HiveMark::HeldLine(){return FString(TEXT("HELD OVER ARRAY 47 SEC  -0 LY  "))+Text(EStage::Complete);}
 
+// ---------------------------------------------------------------- HIVE-MARK3-20261203: the rest of section 8
+bool S47HiveMark::RestOn(){return WorldOn()&&S47HiveMarkLocal::MkCvRest.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::PhotoStage(EStage S){return S==EStage::Three||S==EStage::Fourth;}
+bool S47HiveMark::PhotoFourth(EStage S,const TArray<FVector2D>& Lights,double Aspect,FVector2D& OutUv)
+{
+ OutUv=FVector2D::ZeroVector;
+ if(!PhotoStage(S)||Lights.Num()<1||!FMath::IsFinite(Aspect)||Aspect<.2||Aspect>5.)return false;
+ // on the print in its own proportions (x across Aspect wide, y down 1 high), so the hook keeps its shape
+ TArray<FVector2D> Pts;
+ for(const FVector2D& L:Lights)if(FMath::IsFinite(L.X)&&FMath::IsFinite(L.Y)&&Pts.Num()<8)Pts.Add(FVector2D(L.X*Aspect,L.Y));
+ if(Pts.Num()<1)return false;
+ Pts.Sort([](const FVector2D& A,const FVector2D& B){return A.X<B.X;});
+ const FVector2D First=Pts[0],Last=Pts.Last();
+ FVector2D Along(1.,0.);double Spacing=.05;
+ const double Span=(Last-First).Size();
+ if(Pts.Num()>=2&&Span>1e-4){Along=(Last-First)/Span;Spacing=FMath::Clamp(Span/double(Pts.Num()-1),.015,.25);}
+ // below the line on the print (y grows downward)
+ FVector2D Down(-Along.Y,Along.X);
+ if(Down.Y<0)Down=-Down;
+ const FVector2D P=Last+Along*(.62*Spacing)+Down*(.5*Spacing);
+ const FVector2D Uv(P.X/Aspect,P.Y);
+ if(Uv.X<.03||Uv.X>.97||Uv.Y<.03||Uv.Y>.97)return false;
+ OutUv=Uv;
+ return true;
+}
+void S47HiveMark::FilmPoint(TArray<FColor>& Px,int32 W,int32 H,const FVector2D& Uv,const TArray<FVector2D>& Ref,float Gain)
+{
+ if(W<8||H<8||Px.Num()<W*H||!FMath::IsFinite(Uv.X)||!FMath::IsFinite(Uv.Y)||!FMath::IsFinite(Gain)||Gain<=0.f)return;
+ const double Scale=double(W)/640.;
+ // its tint from the lights already on the frame: the brightest pixel near each, averaged
+ double Rs=0,Gs=0,Bs=0;int32 Found=0;
+ const int32 Look=FMath::Max(2,FMath::RoundToInt(3.*Scale));
+ for(const FVector2D& R:Ref)
+ {
+  if(!FMath::IsFinite(R.X)||!FMath::IsFinite(R.Y))continue;
+  const int32 Cx=FMath::RoundToInt(R.X*W),Cy=FMath::RoundToInt(R.Y*H);
+  int32 Best=-1;FColor Bc(0,0,0,255);
+  for(int32 Y=Cy-Look;Y<=Cy+Look;++Y)for(int32 X=Cx-Look;X<=Cx+Look;++X)
+  {
+   if(X<0||X>=W||Y<0||Y>=H)continue;
+   const FColor& C=Px[Y*W+X];const int32 Lum=C.R*3+C.G*6+C.B;
+   if(Lum>Best){Best=Lum;Bc=C;}
+  }
+  if(Best>=0){Rs+=Bc.R;Gs+=Bc.G;Bs+=Bc.B;++Found;}
+ }
+ double Tr=240,Tg=232,Tb=214; // a lamp seen far off on night film, when the lights read too faint to take a tint from
+ if(Found>0&&(Rs*3+Gs*6+Bs)/double(Found)>=10*90){Tr=Rs/Found;Tg=Gs/Found;Tb=Bs/Found;}
+ const double Core=FMath::Max(.7,1.1*Scale),Halo=3.2*Core;
+ const int32 Reach=FMath::CeilToInt(3.*Halo);
+ const double Cx=Uv.X*W,Cy=Uv.Y*H;
+ for(int32 Y=FMath::FloorToInt(Cy)-Reach;Y<=FMath::CeilToInt(Cy)+Reach;++Y)for(int32 X=FMath::FloorToInt(Cx)-Reach;X<=FMath::CeilToInt(Cx)+Reach;++X)
+ {
+  if(X<0||X>=W||Y<0||Y>=H)continue;
+  const double D2=FMath::Square(X+.5-Cx)+FMath::Square(Y+.5-Cy);
+  const double K=FMath::Min(1.,double(Gain)*(FMath::Exp(-D2/(2.*Core*Core))+.2*FMath::Exp(-D2/(2.*Halo*Halo))));
+  if(K<.004)continue;
+  FColor& P=Px[Y*W+X];
+  // screen: light added on the emulsion, never darker, never past white
+  const auto Screen=[K](uint8 Was,double Tint){return uint8(FMath::Clamp(255.-(255.-double(Was))*(1.-K*Tint/255.),0.,255.));};
+  P=FColor(Screen(P.R,Tr),Screen(P.G,Tg),Screen(P.B,Tb),255);
+ }
+}
+bool S47HiveMark::GroundSeen(double DistM,bool bLamp,bool bOnFoot){return bLamp&&bOnFoot&&FMath::IsFinite(DistM)&&DistM>=0.&&DistM<=GroundSeenM;}
+bool S47HiveMark::OpsCarries(const FString& Line)
+{
+ const FString L=Line.TrimEnd();
+ return L.EndsWith(TEXT(".  ."))||L.EndsWith(TEXT(". ."));
+}
+int32 S47HiveMark::NoticedGroup(EChannel C)
+{
+ if(int32(C)>=int32(EChannel::Count))return 0;
+ int32 N=0;
+ for(int32 I=0;I<int32(EChannel::Count);++I)if(Group(EChannel(I))==Group(C))N+=Noticed(EChannel(I));
+ return N;
+}
+bool S47HiveMark::FreshBefore(EStage S,bool bLure,bool bPlace){return S==EStage::FourthFirst&&bLure&&bPlace;}
+bool S47HiveMark::LampSlot(EStage S,double& OutSteps,double& OutRadiusK)
+{
+ OutSteps=0.;OutRadiusK=1.;
+ FVector2D P[4];int32 N=0;
+ switch(S)
+ {
+ case EStage::Fourth:case EStage::Complete:Points(EStage::Fourth,P,N);OutSteps=P[3].X;OutRadiusK=1.+.6*P[3].Y;return true;
+ case EStage::FourthFirst:Points(EStage::FourthFirst,P,N);OutSteps=P[0].X;OutRadiusK=1.+.6*P[0].Y;return true;
+ case EStage::FourthIsYou:OutSteps=0.;OutRadiusK=0.;return true; // under the middle: over the player
+ default:return false;
+ }
+}
+double S47HiveMark::FourthLampPulse(const FMark& Mk,double T,double Period)
+{
+ const int32 Fourth=FourthOf(Mk.Stage);
+ if(!Mk.bShow||Fourth<0||!FMath::IsFinite(T)||!FMath::IsFinite(Period)||!(Period>.05))return 0.;
+ double At[4];float Cents[4],Len[4];int32 N=0;
+ Beats(Mk.Stage,Period,At,Cents,Len,N);
+ if(Fourth>=N)return 0.;
+ const double U=FMath::Fmod(FMath::Abs(T),4.4*Period),D=U-At[Fourth];
+ return .1+.9*(D>=0.?FMath::Exp(-D/(.35*Period*double(Len[Fourth]))):0.);
+}
+
 // ---------------------------------------------------------------- self test (pure)
 bool S47HiveMark::SelfTest(TArray<FString>& Lines)
 {
@@ -489,6 +590,48 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   // the world switch: ForWith gives nothing with the mark off, so no world channel draws; night 30's line the only 47
   Check(HeldLine().Contains(TEXT("47"))&&HeldLine().EndsWith(TEXT(".  .  . ."))&&HeldLine().Contains(TEXT("-0 LY"))&&!HeldLine().Contains(TEXT("RX"))&&!ForWith(false,-1,EChannel::Ground,23,7,true,false,0,0).bShow,
    TEXT("night 30's line: HELD OVER ARRAY 47 SEC, no sender, -0 LY, all four; with the switch off no channel shows"));
+ }
+ // 8. HIVE-MARK3-20261203: the rest of section 8
+ {
+  // 1. the photographs: the fourth .62 of a spacing on and half a spacing low, weeks 1 and 2 only, never off the frame
+  const double Asp=1.6;FVector2D Uv;
+  const TArray<FVector2D> Row={FVector2D(.4,.4),FVector2D(.3,.4),FVector2D(.5,.4)};
+  bool bPhoto=PhotoFourth(EStage::Fourth,Row,Asp,Uv)&&FMath::IsNearlyEqual(Uv.X,.5+.062,1e-6)&&FMath::IsNearlyEqual(Uv.Y,.4+.08,1e-6);
+  FVector2D Uv1;bPhoto&=PhotoFourth(EStage::Three,Row,Asp,Uv1)&&Uv1.Equals(Uv,1e-9);
+  bPhoto&=!PhotoFourth(EStage::FourthFirst,Row,Asp,Uv1)&&!PhotoFourth(EStage::FourthIsYou,Row,Asp,Uv1)&&!PhotoFourth(EStage::Missing,Row,Asp,Uv1)&&!PhotoFourth(EStage::Complete,Row,Asp,Uv1);
+  bPhoto&=!PhotoFourth(EStage::Fourth,TArray<FVector2D>(),Asp,Uv1)&&!PhotoFourth(EStage::Fourth,{FVector2D(.9,.4),FVector2D(.96,.4)},Asp,Uv1);
+  // one light alone: a short step on and low; a slanted row: still below its own line
+  bPhoto&=PhotoFourth(EStage::Fourth,{FVector2D(.5,.5)},Asp,Uv1)&&Uv1.X>.5&&Uv1.Y>.5&&Uv1.X<.6;
+  bPhoto&=PhotoFourth(EStage::Fourth,{FVector2D(.2,.6),FVector2D(.3,.5),FVector2D(.4,.4)},Asp,Uv1)&&Uv1.X>.4&&Uv1.Y>.4-.001;
+  Check(bPhoto,TEXT("the photographs: of three lights in a row the fourth .62 of a spacing past the last and half a spacing below; week 1 and week 2 only; one light a short step; nothing off the frame or without lights"));
+  // the point on film: small, soft, a little dimmer than the lights it takes its tint from, nothing far from it touched
+  TArray<FColor> Px;Px.Init(FColor(12,12,14,255),160*100);
+  Px[40*160+40]=FColor(250,200,180,255);
+  FilmPoint(Px,160,100,FVector2D(.75,.5),{FVector2D(40./160.,40./100.)},.85f);
+  const FColor Mid=Px[50*160+120];int32 Touched=0;
+  for(int32 I=0;I<Px.Num();++I)if(Px[I]!=FColor(12,12,14,255)&&I!=40*160+40)++Touched;
+  const bool bFar=Px[10*160+10]==FColor(12,12,14,255)&&Px[50*160+140]==FColor(12,12,14,255);
+  Check(Mid.R>120&&Mid.R<250&&Mid.R>Mid.B&&Touched>4&&Touched<200&&bFar,FString::Printf(TEXT("the point on film: soft and small (%d pixels), tinted as the lights on it and a little dimmer (%d), nothing far off touched"),Touched,int32(Mid.R)));
+  // 2. noticing
+  bool bSeen=GroundSeen(5.,true,true)&&GroundSeen(GroundSeenM,true,true)&&!GroundSeen(6.5,true,true)&&!GroundSeen(3.,false,true)&&!GroundSeen(3.,true,false)&&!GroundSeen(-1.,true,true);
+  FMark Shown;Shown.Stage=EStage::Fourth;Shown.bShow=true;FMark Hidden=Shown;Hidden.bShow=false;
+  bSeen&=OpsCarries(S47HiveAuthor::OpsMarkLine(Shown,1420.37,true,212.,-31))&&!OpsCarries(S47HiveAuthor::OpsMarkLine(Hidden,1420.37,true,212.,-31))&&OpsCarries(Text(EStage::Three))&&OpsCarries(Text(EStage::FourthFirst))
+   &&OpsCarries(HeldLine())&&!OpsCarries(TEXT("PRINTER  OUT 1 PAGE"))&&!OpsCarries(TEXT("TELEX RECEIVED  HONDO VALLEY"));
+  bSeen&=Group(EChannel::Waterfall)==Group(EChannel::TuneZoom)&&Group(EChannel::Ground)!=Group(EChannel::Photo)&&Group(EChannel::OpsLine)!=Group(EChannel::Printer);
+  Check(bSeen,TEXT("noticing: the ground's marks within 6 m with the lamp lit, on foot; an OPS line that ends in the dots (a hidden one does not); the waterfall is the TUNE zoom's own"));
+  // 3. fresh marks before the act: week 3, a lure, a place on the land
+  Check(FreshBefore(EStage::FourthFirst,true,true)&&!FreshBefore(EStage::FourthFirst,false,true)&&!FreshBefore(EStage::FourthFirst,true,false)&&!FreshBefore(EStage::Fourth,true,true)&&!FreshBefore(EStage::FourthIsYou,true,true),
+   TEXT("fresh marks: only week 3's lures with a place on the land, at the catch"));
+  // 4. the craft's fourth lamp: none in week 1 or 28-29; on past the third and inside in week 2; before the first in week 3; under the middle in week 4
+  double St=0,Rk=0;
+  bool bLamp=!LampSlot(EStage::Three,St,Rk)&&!LampSlot(EStage::Missing,St,Rk);
+  bLamp&=LampSlot(EStage::Fourth,St,Rk)&&FMath::IsNearlyEqual(St,2.62)&&FMath::IsNearlyEqual(Rk,.7);
+  bLamp&=LampSlot(EStage::FourthFirst,St,Rk)&&FMath::IsNearlyEqual(St,-.62)&&FMath::IsNearlyEqual(Rk,.7);
+  bLamp&=LampSlot(EStage::FourthIsYou,St,Rk)&&St==0.&&Rk==0.;
+  FMark Lamp;Lamp.Stage=EStage::Fourth;Lamp.bShow=true;FMark First=Lamp;First.Stage=EStage::FourthFirst;
+  bLamp&=FourthLampPulse(Lamp,2.62*.5,.5)>.95&&FourthLampPulse(Lamp,0.,.5)<.15&&FourthLampPulse(Lamp,.5,.5)<.15&&FourthLampPulse(First,0.,.5)>.95&&FourthLampPulse(Hidden,2.62*.5,.5)==0.
+   &&FourthLampPulse(Lamp,std::numeric_limits<double>::quiet_NaN(),.5)==0.;
+  Check(bLamp,TEXT("the craft's lamps: three and no fourth in week 1 and 28-29; the fourth on past the third and inside the ring in week 2, before the first in week 3, under the middle in week 4; lit only on the fourth beat, early"));
  }
  return bOk;
 }

@@ -133,5 +133,35 @@ namespace S47HiveMark
  // Night 30's line, the only time the number stands: "HELD OVER ARRAY 47 SEC  -0 LY  .  .  . ."
  SIGNAL47_API FString HeldLine();
 
+ // ---- HIVE-MARK3-20261203: the rest of TOTAL-PAKKE.md section 8 (items 1, 3, 4, 7) ----
+ //   s47.hive.MarkRest 1 (with s47.hive.Mark and MarkWorld): the fourth point on the player's own photographs of the lights, the player
+ //   noticing the ground, the print, the OPS line and the waterfall (the Hive leans on them as on TUNE), fresh marks at a week-3 lure's
+ //   place at the catch, and the craft's fourth lamp. 0: those as before.
+ SIGNAL47_API bool RestOn();
+ // 1. The photographs: week 1 (the week's one fourth, on night 6 or 7) and week 2 (the Hive's lights on a lure's night) only.
+ SIGNAL47_API bool PhotoStage(EStage S);
+ // Where the fourth point stands on a print (u, v from the top left) of lights at Lights (2 to 8 used; one light: a short spacing), the
+ // print Aspect wide to 1 high: .62 of a spacing on past the last light along their line and half a spacing below it (too near, low).
+ // False: no lights, a stage with no photo point, or the point would fall off the frame.
+ SIGNAL47_API bool PhotoFourth(EStage S, const TArray<FVector2D>& Lights, double Aspect, FVector2D& OutUv);
+ // A small soft point of light on film at Uv, drawn into the pixels before the grain: its tint and strength taken from the brightest
+ // pixels at the lights already on it (Ref), times Gain (a little dimmer); a core of about 1.5 px on a 640 print and a faint halation.
+ SIGNAL47_API void FilmPoint(TArray<FColor>& Px, int32 W, int32 H, const FVector2D& Uv, const TArray<FVector2D>& Ref, float Gain);
+ // 2. Noticing: the ground's marks within GroundSeenM with the lamp lit, on foot; an OPS log line that ends in the mark's dots; the
+ // waterfall with the mark keyed into its rows on screen for FallSeenS. Channels that are one thing to the player (Group) are noticed
+ // as one when the Hive leans (NoticedGroup).
+ inline constexpr double GroundSeenM = 6., FallSeenS = 4.;
+ SIGNAL47_API bool GroundSeen(double DistM, bool bLamp, bool bOnFoot);
+ SIGNAL47_API bool OpsCarries(const FString& Line);
+ SIGNAL47_API int32 NoticedGroup(EChannel C);
+ // 3. Week 3 (the fourth first): a caught lure whose place is on the land gets its marks there at the catch, before anything lands.
+ SIGNAL47_API bool FreshBefore(EStage S, bool bLure, bool bPlace);
+ // 4. The craft's lamps: three equal in a ring and the fourth, from week 2: OutSteps in lamp steps round the ring (2.62: on past the
+ // third; week 3 -.62: before the first), OutRadiusK of the ring's radius (.7 inside; week 4 0: under the middle, over the player).
+ // False: no fourth lamp (week 1, 28-29).
+ SIGNAL47_API bool LampSlot(EStage S, double& OutSteps, double& OutRadiusK);
+ // The fourth lamp's light, .1 to 1: lit only on the motif's fourth beat (early: .62 of a step after the third, or first in week 3).
+ SIGNAL47_API double FourthLampPulse(const FMark& Mk, double T, double Period);
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

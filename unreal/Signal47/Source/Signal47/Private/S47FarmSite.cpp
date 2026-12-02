@@ -571,6 +571,18 @@ void FS47FarmSite::Step(double Dt)
  if(Visit>=1&&Visit<=3&&(!Live()||!M->Web||!Here()||!M->Player)){EndVisit(bVisitTaken||(M->Freeform->Taken&&M->Freeform->Taken->Busy()));return;}
  if(!Live()||!M->Audio||!M->Player||!M->Web||!Here())return;
  const double Dist=FVector2D(M->Player->Pos.X-Middle.X,M->Player->Pos.Z-Middle.Z).Size();
+ // HIVE-MARK3-20261203 (s47.hive.MarkRest): the marks laid as the Hive's mark, come up to on foot with the lamp lit (6 m): seen
+ if(CurMk.bShow&&bShown&&M->World&&S47HiveMark::RestOn())
+ {
+  const bool bHmLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+  double HmNear=1e9;
+  for(int32 I=0;I<Marks.Num()&&I<4;++I)
+  {
+   if(CurMk.Stage==S47HiveMark::EStage::Missing&&I==3)continue; // (the gap is nothing to see)
+   if(const UStaticMeshComponent* HmC=Marks[I].Get()){const FVector HmP=S47Three::ToThree(HmC->GetComponentLocation());HmNear=FMath::Min(HmNear,FVector2D(M->Player->Pos.X-HmP.X,M->Player->Pos.Z-HmP.Z).Size());}
+  }
+  if(S47HiveMark::GroundSeen(HmNear,bHmLamp,!M->World->bDriving))S47HiveMark::NoteNoticed(S47HiveMark::EChannel::Ground,FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ }
  StepVisit(Dt,Dist);
  StepArrival(Dist);
  StepFigure(Dt,Dist);

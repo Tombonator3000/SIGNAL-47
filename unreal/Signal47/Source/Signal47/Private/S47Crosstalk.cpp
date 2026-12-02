@@ -1258,7 +1258,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	{
 		S47Crosstalk::FLive L; L.bSet = true; L.Mhz = At; L.Level = S.Level; L.bKeyed = S47Crosstalk::Keyed(E.Pattern, S.Period, AudioNow);
 		// HIVE-MARK-20261203: what the TUNE zoom, the waterfall and the TUNED figure draw of the mark
-		L.bHive = true; L.Mark = Mk; L.KeyT = AudioNow; L.bKeyedSoon = S47Crosstalk::Keyed(E.Pattern, S.Period, AudioNow + .6); L.bOnDial = Ear.DialAt[K] > 0.;
+		L.bHive = true; L.Mark = Mk; L.KeyT = AudioNow; L.Night = Night; L.bKeyedSoon = S47Crosstalk::Keyed(E.Pattern, S.Period, AudioNow + .6); L.bOnDial = Ear.DialAt[K] > 0.;
 		if (bTune && S47Crosstalk::OnIt(Rx.Frequency, At))
 		{
 			const S47HiveMark::FMark Fig = S47HiveMark::For(S47HiveMark::EChannel::Readout, Night, Seed(), true, E.bLure);
@@ -1306,6 +1306,20 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		UE_LOG(LogTemp, Display, TEXT("S47: tension promise: night %d slot %d, %s circled at %s, held for the player until %s"), Night, K, E.ActId.IsNone() ? TEXT("lure") : *E.ActId.ToString(), *Target, *S47Crosstalk::ClockWords(PromiseEnd(E)));
 	}
 	else if (bTarget && !bKeep) UE_LOG(LogTemp, Display, TEXT("S47: tension promise: night %d slot %d, %s not circled (nothing that can be kept there), the bearing in the notebook"), Night, K, *E.ActId.ToString());
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 G, 8.4): week 3, a lure caught with its place out on the land: the marks
+	// lie there fresh from the catch, laid as the mark (the fourth first), before anything has landed; a player who goes early finds them
+	if (S47HiveMark::RestOn() && bTarget && FarmSite && EventPlaces && Director && S47HiveMark::FreshBefore(S47HiveMark::StageFor(Night), E.bLure, Target != TEXT("crosstalk")))
+	{
+		const bool bHmFree = !(FarmSite->Armed() && !FarmSite->Raked()) && !FarmSite->FieldVisit() && !FarmSite->VisitWantsGround();
+		const FS47EventPlace* HmPlace = bHmFree ? EventPlaces->Find(Target) : nullptr;
+		const FVector HmAt = HmPlace ? Director->LightPlacePoint(Target) : FVector::ZeroVector;
+		if (HmPlace && !HmAt.IsZero() && S47HiveMark::ForAct(S47HiveMark::EChannel::Ground, Night, Seed(), true).bShow)
+		{
+			S47CrosstalkMark2::Ground(M, FarmSite.Get(), Night, Seed());
+			FarmSite->Arm(Now, HmPlace->Id, HmPlace->Title, FS47EventPlaces::AreaOf(*HmPlace), HmAt);
+			UE_LOG(LogTemp, Display, TEXT("S47: hive mark: night %d the marks lie fresh at %s from the catch, before the act"), Night, *Target);
+		}
+	}
 	const FString Id = S47Crosstalk::RecordId(Night, K);
 	if (!HasFinding(Id)) RecordEvidence(Id, S47Crosstalk::RecordText(E, S, Now, At));
 	const int32 Marks = S47Crosstalk::MarksFor(ThisWeek), Counted = Marks > 0 ? NoteStanding(Marks) : 0;
