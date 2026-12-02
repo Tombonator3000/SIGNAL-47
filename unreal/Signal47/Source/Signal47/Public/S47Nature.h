@@ -46,6 +46,9 @@ namespace S47Nature
 	FLinearColor SaroDustTint();
 	/** By day the yard's dust decals' opacity times SaroDustOp (1 while off, and at dusk and night). */
 	float SaroDustOpacity();
+	/** Round 32: a SARO yard value from s47.nature.Set's built-in values or the cvar (SaroJit, SaroFollow, SaroVeil...) while on; Off while off
+	 *  (each caller's Off is its old behaviour). */
+	float SaroYard(const TCHAR* Name, float Off);
 	/** The plain's creosote colour (S47Flora, per copy, linear) is multiplied by this (1,1,1 while off): its fresh green toward a dry olive grey. */
 	FVector BushTint();
 	/** Round 8: the creosote's dusty olive-grey atlas (/Game/Nature/T_Nature_CreosoteDusty, Tools/nature/make_creosote_dusty.py) for its

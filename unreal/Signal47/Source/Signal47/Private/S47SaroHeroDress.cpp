@@ -19,6 +19,7 @@
 #include "StaticMeshResources.h"
 #include "S47Fab1116.h"
 #include "S47FreeformTerrain.h"
+#include "S47GroundCover.h"
 #include "S47SaroSurfaces.h"
 #include "S47Three.h"
 #include "S47Web.h"
@@ -94,6 +95,10 @@ namespace S47SaroHeroDressLocal
 		TWeakObjectPtr<USpotLightComponent> LowFill, Sky, SkyWall;
 		float SkyKey = -1;
 		int32 WallPales = 0, Fores = 0;
+		// round 32 (NATURE5, s47.look.Nature): the dust's thin veil from the tar into the yard
+		TWeakObjectPtr<UMaterialInstanceDynamic> VeilMid;
+		int32 Veils = 0, Splits = 0;
+		double LandLo = 0, LandHi = 0;
 	} St;
 	bool bSaidNoDecal = false;
 
@@ -548,20 +553,72 @@ namespace S47SaroHeroDressLocal
 			// the bare ground's shade: soft patches 13 m across on a 7 m grid, wherever the ground is bare
 			// (round 7: in ochre the ground is dressed farther south too, as far as the dusk frame's foreground and middle ground go)
 			TArray<FVector2D> OpenAt;
-			for (double Z = 9; Z <= (T.Ochre > 0 ? 58 : 44); Z += 7) for (double X = -24; X <= 54; X += 7)
+			// Round 32 (NATURE5-20261202, s47.look.Nature; Tom's yard sheet: a diamond tiling from the air): the patches stood on one 7 m
+			// grid, all at the yard's height -.62 with 30 cm either way. South of the yard the land rolls (SaroLand), so each patch was cut
+			// where the ground left its box, along the relief mesh's triangles: the diamonds. Now (all 0 or 1 while off, the old grid):
+			// each patch off its cell by up to Jit, its radius Rad0..Rad1 times, laid at the land's own height under it (Follow), split in
+			// four where the land under it spans more than 40 cm; past the old edge they thin out over Fringe m, so it is no ruled line.
+			const double JitM = FMath::Clamp(S47Nature::SaroYard(TEXT("SaroJit"), 0.f), 0.f, .6f) * 7.;
+			const double Rad0 = FMath::Clamp(S47Nature::SaroYard(TEXT("SaroRadLo"), 1.f), .5f, 2.f), Rad1 = FMath::Max(Rad0, double(FMath::Clamp(S47Nature::SaroYard(TEXT("SaroRadHi"), 1.f), .5f, 2.f)));
+			const bool bFollow = S47Nature::SaroYard(TEXT("SaroFollow"), 0.f) > 0;
+			const double Fringe = FMath::Clamp(S47Nature::SaroYard(TEXT("SaroFringe"), 0.f), 0.f, 20.f);
+			const double ZEnd = T.Ochre > 0 ? 58 : 44, XEnd = 54;
+			FRandomStream J(320217);
+			St.LandLo = 1e9; St.LandHi = -1e9;
+			// (the land under a disc: its lowest and highest at the middle and on two rings)
+			auto LandSpan = [](double X, double Z, double Rad, double& Lo, double& Hi)
 			{
-				if (!OnGround(X, Z)) continue;
+				Lo = Hi = S47GroundCover::SaroLand(X, Z);
+				for (int32 K = 0; K < 16; ++K)
+				{
+					const double A = K * UE_DOUBLE_PI / 4 + (K < 8 ? 0. : UE_DOUBLE_PI / 8), D = K < 8 ? Rad : Rad * .55;
+					const double Y = S47GroundCover::SaroLand(X + FMath::Cos(A) * D, Z + FMath::Sin(A) * D);
+					Lo = FMath::Min(Lo, Y); Hi = FMath::Max(Hi, Y);
+				}
+			};
+			TFunction<void(UMaterialInstanceDynamic*, double, double, double, int32)> LayOnLand = [&](UMaterialInstanceDynamic* Mat, double X, double Z, double Rad, int32 Depth)
+			{
+				double Lo, Hi;
+				LandSpan(X, Z, Rad, Lo, Hi);
+				St.LandLo = FMath::Min(St.LandLo, Lo); St.LandHi = FMath::Max(St.LandHi, Hi);
+				if (Hi - Lo > .4 && Depth < 2 && Rad > 1.5)
+				{
+					// (four smaller ones, a little over half the radius each and turned off the axes, so the split is not a new grid)
+					const double A0 = J.FRandRange(0.f, UE_PI / 2), Sub = Rad * .62;
+					for (int32 K = 0; K < 4; ++K) { const double A = A0 + K * UE_DOUBLE_PI / 2; LayOnLand(Mat, X + FMath::Cos(A) * Rad * .45, Z + FMath::Sin(A) * Rad * .45, Sub, Depth + 1); }
+					++St.Splits;
+					return;
+				}
+				Lay(W, Mat, X, (Lo + Hi) / 2, Z, Rad, FMath::Clamp((Hi - Lo) * 50. + 30., 30., 60.), 0.);
+			};
+			for (double Z = 9; Z <= ZEnd + Fringe; Z += 7) for (double X = -24; X <= XEnd + Fringe; X += 7)
+			{
+				// (the jitter's draws are made for every cell, whether it is laid or not, so a change in one cell moves no other)
+				const double Jx = J.FRandRange(-JitM, JitM), Jz = J.FRandRange(-JitM, JitM), Rk = J.FRandRange(Rad0, Rad1), Keep = J.FRand();
+				const double Px = X + Jx, Pz = Z + Jz;
+				double Rad = 6.5 * Rk;
+				const double Past = FMath::Max3(Pz - ZEnd, Px - XEnd, 0.);
+				if (Past > 0)
+				{
+					if (Fringe <= 0 || Keep > 1. - Past / Fringe) continue;
+					Rad *= 1. - .45 * Past / Fringe;
+				}
+				if (!OnGround(Px, Pz)) continue;
 				// A patch that reaches paving (asphalt, a walk, the slab) is drawn from 40 cm under the ground up to 3 cm over it only:
 				// the bare ground at -.62, never the paving's or a wheel stop's top, which lie at -.576 and higher. One with bare
 				// ground all round takes the land's rise and fall, 30 cm either way.
 				bool bOpen = true;
 				for (int32 K = 0; K < 16 && bOpen; ++K)
 				{
-					const double A = K * UE_DOUBLE_PI / 4, Rad = K < 8 ? 6.5 : 3.25;
-					bOpen = OnGround(X + FMath::Cos(A) * Rad, Z + FMath::Sin(A) * Rad);
+					const double A = K * UE_DOUBLE_PI / 4, R2 = K < 8 ? Rad : Rad / 2;
+					bOpen = OnGround(Px + FMath::Cos(A) * R2, Pz + FMath::Sin(A) * R2);
 				}
-				if (bOpen) { Lay(W, Earth(), X, GroundY, Z, 6.5, 30., 0.); ++St.ShadesOpen; OpenAt.Add(FVector2D(X, Z)); }
-				else Lay(W, Shade, X, GroundY - .185, Z, 6.5, 21.5, 0.);
+				if (bOpen)
+				{
+					if (bFollow) LayOnLand(Earth(), Px, Pz, Rad, 0); else Lay(W, Earth(), Px, GroundY, Pz, Rad, 30., 0.);
+					++St.ShadesOpen; OpenAt.Add(FVector2D(Px, Pz));
+				}
+				else Lay(W, Shade, Px, GroundY - .185, Pz, Rad, 21.5, 0.);
 				++St.Shades;
 			}
 			// Round 7: the land rises a hand or two within a few metres of the lots, over what the low patches there reach, so a
@@ -570,26 +627,66 @@ namespace S47SaroHeroDressLocal
 			if (T.Ochre > 0)
 			{
 				constexpr double Half = 2.6;
-				for (double Z = 8; Z <= 58; Z += Half) for (double X = -24; X <= 56; X += Half)
+				// (round 32, s47.look.Nature: off their 2.6 m grid by up to SmallJit of it, their size varied, and never the darker,
+				// redder earth: in a row along the paving those read as a chain of round dark stamps; 0 and 1 while off)
+				const double SmallJit = FMath::Clamp(S47Nature::SaroYard(TEXT("SaroSmallJit"), 0.f), 0.f, .6f) * Half;
+				const bool bSmallB = S47Nature::SaroYard(TEXT("SaroSmallB"), 1.f) > 0;
+				FRandomStream J2(320218);
+				for (double Z = 8; Z <= 58; Z += Half) for (double X0 = -24; X0 <= 56; X0 += Half)
 				{
-					if (!OnGround(X, Z, .3)) continue;
+					const double Jx = J2.FRandRange(-SmallJit, SmallJit), Jz = J2.FRandRange(-SmallJit, SmallJit), Sk = SmallJit > 0 ? J2.FRandRange(.8f, 1.2f) : 1.;
+					const double X = X0 + Jx, Zp = Z + Jz;
+					if (!OnGround(X, Zp, .3)) continue;
 					bool bFree = true;
-					for (int32 K = 0; K < 8 && bFree; ++K) { const double A = K * UE_DOUBLE_PI / 4; bFree = OnGround(X + FMath::Cos(A) * (Half + .2), Z + FMath::Sin(A) * (Half + .2), .2); }
+					for (int32 K = 0; K < 8 && bFree; ++K) { const double A = K * UE_DOUBLE_PI / 4; bFree = OnGround(X + FMath::Cos(A) * (Half * Sk + .2), Zp + FMath::Sin(A) * (Half * Sk + .2), .2); }
 					if (!bFree) continue;
 					bool bHad = false;
-					for (const FVector2D& O : OpenAt) if (FVector2D::DistSquared(O, FVector2D(X, Z)) < 4.2 * 4.2) { bHad = true; break; }
+					for (const FVector2D& O : OpenAt) if (FVector2D::DistSquared(O, FVector2D(X, Zp)) < 4.2 * 4.2) { bHad = true; break; }
 					if (bHad) continue;
-					Lay(W, Earth(), X, GroundY, Z, Half * 1.25, 30., 0.); ++St.ShadesSmall;
+					Lay(W, bSmallB ? Earth() : Shade, X, GroundY, Zp, Half * 1.25 * Sk, 30., 0.); ++St.ShadesSmall;
 				}
 			}
 			// the edge: tongues of dust over the tar, their middle a little onto the asphalt
 			FRandomStream R(260611);
 			const double Size = FMath::Clamp(double(T.EdgeSize), .6, 6.);
+			// (round 32, s47.look.Nature, SaroTongue: each tongue long along the edge and short across it, so the edge is a drift of
+			// dust and not a chain of round stamps; their own draws, so the old ones stay as they were while off)
+			const bool bTongue = S47Nature::SaroYard(TEXT("SaroTongue"), 0.f) > 0;
+			FRandomStream J3(320219);
 			for (const FEdgePoint& P : EdgePoints(FMath::Clamp(double(T.EdgeStep), .6, 6.)))
 			{
 				const FVector2D At = P.At - P.Out * R.FRandRange(.1f, .9f) + FVector2D(R.FRandRange(-.2f, .2f), R.FRandRange(-.2f, .2f));
-				Lay(W, Dust, At.X, (GroundY + AsphaltY) / 2, At.Y, Size * R.FRandRange(.35f, .6f), 9., R.FRandRange(0.f, 360.f)); ++St.Dusts;
+				UDecalComponent* Dc = Lay(W, Dust, At.X, (GroundY + AsphaltY) / 2, At.Y, Size * R.FRandRange(.35f, .6f), 9., R.FRandRange(0.f, 360.f)); ++St.Dusts;
+				if (bTongue && Dc)
+				{
+					// (as the ruts: the box's third half size along the yaw's direction; the edge runs across its outward normal)
+					const FVector2D Along(-P.Out.Y, P.Out.X);
+					const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)) + J3.FRandRange(-14.f, 14.f);
+					const double Half = Dc->DecalSize.Y;
+					Dc->DecalSize = FVector(9., Half * J3.FRandRange(.55f, .75f), Half * J3.FRandRange(1.5f, 2.1f));
+					Dc->SetWorldRotation(FRotator(-90., Yaw, 0.));
+				}
 			}
+			// Round 32 (s47.look.Nature, SaroVeil; Tom: the asphalt's edge and the yard to share their dust): a thin veil of the same dust,
+			// long patches from a little over the tar to 4-8 m into the yard, their outline broken by a coarse noise. None while off.
+			if (S47Nature::SaroYard(TEXT("SaroVeil"), 0.f) > 0)
+			{
+				UMaterialInstanceDynamic* Veil = UMaterialInstanceDynamic::Create(Base, W);
+				St.VeilMid = Veil;
+				for (const FEdgePoint& P : EdgePoints(2.4))
+				{
+					const double In = J3.FRandRange(1.4f, 3.4f), HalfAlong = J3.FRandRange(2.6f, 4.4f), HalfAcross = J3.FRandRange(1.9f, 3.f);
+					const FVector2D Along(-P.Out.Y, P.Out.X);
+					const FVector2D At = P.At + P.Out * In + Along * J3.FRandRange(-.8f, .8f);
+					if (!OnGround(At.X, At.Y)) continue;
+					UDecalComponent* Dc = Lay(W, Veil, At.X, (GroundY + AsphaltY) / 2, At.Y, HalfAlong, 14., 0.);
+					Dc->DecalSize = FVector(14., HalfAcross * 100., HalfAlong * 100.);
+					Dc->SetWorldRotation(FRotator(-90., FMath::RadiansToDegrees(FMath::Atan2(Along.Y, Along.X)) + J3.FRandRange(-10.f, 10.f), 0.));
+					++St.Veils;
+				}
+			}
+			UE_LOG(LogS47SaroHeroDress, Display, TEXT("S47: SARO hero ground round 32: jitter %.1f m, radius x%.2f..%.2f, land %d (under the patches %.2f..%.2f m, %d split), fringe %.0f m, small row B %d, tongues %d, veil %d"),
+				JitM, Rad0, Rad1, bFollow ? 1 : 0, St.LandLo, St.LandHi, St.Splits, Fringe, S47Nature::SaroYard(TEXT("SaroSmallB"), 1.f) > 0 ? 1 : 0, bTongue ? 1 : 0, St.Veils);
 			// round 11 (Tom, 27 Nov: «veiene inn må gli bedre inn i omgivelsene, det ser for rette kanter nå»): the edge broken from
 			// both sides. Crumbs: the tar's own dark broken out over the ground beside it (ragged patches whose middle lies on the
 			// ground side); Spill: the ground's grit carried farther in over the tar, thin and coarse, a metre or two from the edge.
@@ -605,7 +702,14 @@ namespace S47SaroHeroDressLocal
 				{
 					const float Pick = E.FRand(), In = E.FRandRange(.15f, .75f), Half = E.FRandRange(.45f, 1.05f), Yaw = E.FRandRange(0.f, 360.f), Far = E.FRandRange(.7f, 2.1f), Half2 = E.FRandRange(.9f, 1.9f), Yaw2 = E.FRandRange(0.f, 360.f);
 					const FVector2D Jit(E.FRandRange(-.25f, .25f), E.FRandRange(-.25f, .25f));
-					if (Pick < .7f) { const FVector2D At = P.At + P.Out * In * K + Jit; Lay(W, Crumb, At.X, (GroundY + AsphaltY) / 2, At.Y, Half * K, 12., Yaw); ++St.Crumbs; }
+					if (Pick < .7f)
+					{
+						const FVector2D At = P.At + P.Out * In * K + Jit;
+						UDecalComponent* Dc = Lay(W, Crumb, At.X, (GroundY + AsphaltY) / 2, At.Y, Half * K, 12., Yaw); ++St.Crumbs;
+						// (round 32, s47.look.Nature: smaller and of uneven size, so they are bits of broken tar and not a row of round dark stamps;
+						// laid long along the edge they joined into one dark ruled line, r33)
+						if (bTongue && Dc) { const double Sc = J3.FRandRange(.45f, .8f); Dc->DecalSize = FVector(12., Dc->DecalSize.Y * Sc, Dc->DecalSize.Z * Sc); }
+					}
 					if (Pick > .25f) { const FVector2D At = P.At - P.Out * Far * K - Jit; if (S47SaroSurfaces::OnAsphalt(At.X, At.Y)) { Lay(W, Spill, At.X, AsphaltY, At.Y, Half2 * K, 6., Yaw2); ++St.Spills; } }
 				}
 				// (the night frame's lowest part: where the lane's tar meets the lot's in one ruled diagonal, two patches of the same grit over it)
@@ -640,7 +744,10 @@ namespace S47SaroHeroDressLocal
 		const float Key = Wet * 100 + T.SandShade * 3 + T.SandWet * 7 + T.SandRough * 11 + T.EdgeDust * 17 + T.DustTone * 23 + T.Ochre * 29 + T.OchreTone * 31 + T.OchreShade * 37 + Night * T.Ochre * (1 - T.OchreNight) * 41 + T.OchreVary * 43
 			+ T.WallStain * 47 + T.WallFoot * 53 + T.RampTracks * 59 + T.RampWetPatch * 61 + T.RampDry * 67 + T.SoilTex * 71 + Night * 3.7f
 			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97 + T.EdgeBreak * 101 + T.Fore * 103 + S47Nature::SaroOchre() * 107
-			+ S47Nature::SaroTint().G * 109 + S47Nature::SaroTint().B * 113 + S47Nature::SaroSoft() * 127 + S47Nature::SaroDustTint().B * 131 + S47Nature::SaroDustOpacity() * 137;
+			+ S47Nature::SaroTint().G * 109 + S47Nature::SaroTint().B * 113 + S47Nature::SaroSoft() * 127 + S47Nature::SaroDustTint().B * 131 + S47Nature::SaroDustOpacity() * 137
+			+ S47Nature::SaroYard(TEXT("SaroBOp"), 1.f) * 139 + S47Nature::SaroYard(TEXT("SaroVeil"), 0.f) * 149
+			+ S47Nature::SaroYard(TEXT("SaroBreak"), .35f) * 151 + S47Nature::SaroYard(TEXT("SaroSize"), 420.f) * .157f + S47Nature::SaroYard(TEXT("SaroBBreak"), .6f) * 163
+			+ S47Nature::SaroYard(TEXT("SaroBSize"), 260.f) * .167f + S47Nature::SaroYard(TEXT("SaroVeilBreak"), .3f) * 173 + S47Nature::SaroYard(TEXT("SaroCrumb"), 1.f) * 179 + S47Nature::SaroYard(TEXT("SaroDustBreak"), 1.f) * 181 + S47Nature::SaroYard(TEXT("SaroDustSize"), 55.f) * .191f + S47Nature::SaroYard(TEXT("SaroVeilSize"), 900.f) * .193f;
 		if (FMath::Abs(Key - St.ToneKey) < .002f) return;
 		St.ToneKey = Key;
 		StepWallGrime(Wet, Night, T);
@@ -658,7 +765,10 @@ namespace S47SaroHeroDressLocal
 			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Damp, Ochre, O));
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet, 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), FMath::Clamp(T.SandRough, .05f, 1.f));
-			D->SetScalarParameterValue(TEXT("Break"), .35f); D->SetScalarParameterValue(TEXT("Size"), 420.f); D->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.15f * Soft, .9f));
+			// (round 32, s47.look.Nature: the decal's outline noise is a value noise on a world grid, and its threshold (Break) cut each patch
+			// along that grid's contours: the diamonds in Tom's yard sheet, where the patches were and wherever they were moved (s47.look.SaroHero.Dev
+			// OchreShade=0 takes them away). Less of that threshold and a coarser noise, SaroBreak and SaroSize; .35 and 420 while off.)
+			D->SetScalarParameterValue(TEXT("Break"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroBreak"), .35f), 0.f, 1.f)); D->SetScalarParameterValue(TEXT("Size"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroSize"), 420.f), 50.f, 5000.f)); D->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.15f * Soft, .9f));
 			if (UMaterialInstanceDynamic* B = St.BankShadeMid.Get())
 			{
 				// round 10: the same earth over the banks, thinner and broken, so the soil's own scan shows through it
@@ -672,9 +782,10 @@ namespace S47SaroHeroDressLocal
 				// a darker, redder earth (iron in the caliche), its outline more broken, so the two tones run into each other
 				const FLinearColor Red = FLinearColor(.135f * Tone, .066f * Tone, .026f * Tone) * Tint;
 				B->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FMath::Lerp(Damp, Ochre, O), Red, FMath::Clamp(T.OchreVary, 0.f, 1.f)));
-				B->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet, 0.f, 1.f));
+				// (round 32, s47.look.Nature: thinner, SaroBOp, so the redder patches are a mottle in the earth and not discs on it; 1 while off)
+				B->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp((FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet) * FMath::Clamp(S47Nature::SaroYard(TEXT("SaroBOp"), 1.f), 0.f, 1.f), 0.f, 1.f));
 				B->SetScalarParameterValue(TEXT("Roughness"), FMath::Clamp(T.SandRough, .05f, 1.f));
-				B->SetScalarParameterValue(TEXT("Break"), .6f); B->SetScalarParameterValue(TEXT("Size"), 260.f); B->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.1f * Soft, .9f));
+				B->SetScalarParameterValue(TEXT("Break"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroBBreak"), .6f), 0.f, 1.f)); B->SetScalarParameterValue(TEXT("Size"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroBSize"), 260.f), 50.f, 5000.f)); B->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.1f * Soft, .9f));
 			}
 		}
 		if (UMaterialInstanceDynamic* D = St.DustMid.Get())
@@ -687,14 +798,24 @@ namespace S47SaroHeroDressLocal
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.EdgeDust * S47Nature::SaroDustOpacity(), 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), .93f);
 			// (NATURE round 21: softer by SaroSoft, so the yard's edge is not a row of round stamps; .05 while off)
-			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 55.f); D->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.05f * S47Nature::SaroSoft(), .9f));
+			// (round 32, s47.look.Nature: the tongues' outline on a fine noise read as cauliflower puffs; SaroDustBreak/SaroDustSize, 1 and 55 while off)
+			D->SetScalarParameterValue(TEXT("Break"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroDustBreak"), 1.f), 0.f, 1.f)); D->SetScalarParameterValue(TEXT("Size"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroDustSize"), 55.f), 20.f, 2000.f)); D->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.05f * S47Nature::SaroSoft(), .9f));
+			// (round 32: the veil, the same dust thin and coarse, its outline eaten by a noise of a few metres; made only while nature is on)
+			if (UMaterialInstanceDynamic* V = St.VeilMid.Get())
+			{
+				V->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(.185f * Tone, .150f * Tone, .115f * Tone), FLinearColor(.215f * Tone, .140f * Tone, .068f * Tone) * S47Nature::SaroDustTint(), FMath::Clamp(T.Ochre, 0.f, 1.f)));
+				V->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroVeil"), 0.f), 0.f, 1.f));
+				V->SetScalarParameterValue(TEXT("Roughness"), .93f);
+				V->SetScalarParameterValue(TEXT("Break"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroVeilBreak"), .3f), 0.f, 1.f)); V->SetScalarParameterValue(TEXT("Size"), FMath::Clamp(S47Nature::SaroYard(TEXT("SaroVeilSize"), 900.f), 20.f, 2000.f)); V->SetScalarParameterValue(TEXT("Soft"), .05f);
+			}
 		}
 		if (UMaterialInstanceDynamic* D = St.CrumbMid.Get())
 		{
 			// broken tar and its fines on the ground: the wet asphalt's own dark, matte
 			const float Tone = FMath::Lerp(1.f, .7f, Wet);
 			D->SetVectorParameterValue(TEXT("Color"), FLinearColor(.050f * Tone, .047f * Tone, .045f * Tone));
-			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.8f * FMath::Min(T.EdgeBreak, 1.f), 0.f, 1.f));
+			// (round 32, s47.look.Nature: thinner, SaroCrumb; 1 while off)
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(.8f * FMath::Min(T.EdgeBreak, 1.f) * S47Nature::SaroYard(TEXT("SaroCrumb"), 1.f), 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), FMath::Lerp(.9f, .6f, Wet));
 			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 26.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
 		}
@@ -1748,7 +1869,11 @@ void FS47SaroHero::Dress(AS47Web* W, bool bOn, float Night, float Wet, float Lam
 		+ (T.Ramp > 0 ? 23 : 0) + T.RampLift * 1000 + T.RampDust * 29 + (T.Ochre > 0 ? 31 : 0) + T.Shrubs * 37 + T.ShrubShade * 41 + T.Grit * 43 + T.Roof * 47 + T.RampStains * 53 + T.RampBank * 61 + (T.OchreVary > 0 ? 59 : 0)
 		+ (T.AnnexWash > 0 || T.AnnexFill > 0 ? 67 : 0) + T.RampSoil * 71 + T.RampSoilTone * 73
 		+ (T.WallStain > 0 ? 79 : 0) + (T.WallFoot > 0 ? 83 : 0) + (T.RampTracks > 0 ? 89 : 0) + (T.RampWetPatch > 0 ? 97 : 0) + (T.RampDry > 0 ? 101 : 0) + (T.SoilTex > 0 ? 103 : 0) + T.SoilLump * 107 + T.SoilStones * 109
-		+ T.WallStreak * 113 + T.TrackMud * 127 + (T.LedgeDim > 0 ? 131 : 0) + (T.LowFill > 0 ? 137 : 0) + (T.DuskSky > 0 || T.NightSky > 0 ? 139 : 0) + T.Fore * 149 + T.EdgeBreak * 151;
+		+ T.WallStreak * 113 + T.TrackMud * 127 + (T.LedgeDim > 0 ? 131 : 0) + (T.LowFill > 0 ? 137 : 0) + (T.DuskSky > 0 || T.NightSky > 0 ? 139 : 0) + T.Fore * 149 + T.EdgeBreak * 151
+		// (round 32, s47.look.Nature: the ground's patches are laid again when the yard's layout values change; all 0 while off)
+		+ S47Nature::SaroYard(TEXT("SaroJit"), 0.f) * 157 + S47Nature::SaroYard(TEXT("SaroRadLo"), 1.f) * 163 + S47Nature::SaroYard(TEXT("SaroRadHi"), 1.f) * 167
+		+ S47Nature::SaroYard(TEXT("SaroFollow"), 0.f) * 173 + S47Nature::SaroYard(TEXT("SaroFringe"), 0.f) * 179 + S47Nature::SaroYard(TEXT("SaroSmallB"), 1.f) * 181
+		+ S47Nature::SaroYard(TEXT("SaroSmallJit"), 0.f) * 191 + S47Nature::SaroYard(TEXT("SaroTongue"), 0.f) * 193 + (S47Nature::SaroYard(TEXT("SaroVeil"), 0.f) > 0 ? 197 : 0);
 	if (SSD::St.bBuilt && (!bOn || Shape != SSD::St.ShapeKey)) SSD::Destroy();
 	if (!bOn) return;
 	if (!SSD::St.bBuilt)
