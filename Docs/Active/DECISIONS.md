@@ -4,6 +4,11 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 2. desember: bilder og plakater rett på veggen i hele SARO
+
+- **Ingen tomme rammer:** albumrammene skulle være en måte å henge opp egne og funne bilder på. Tomme rammer i alle rom var ikke ønsket. Bilder, fotografier og plakater limes rett på veggene i alle rom på SARO, slik som i mørkerommet (`s47.room.WallPins`, bygger på `s47.saro.PinAnywhere` og `s47.saro.WallFinds`). Det som allerede henger i en ramme i en lagring, flyttes til veggen på samme sted.
+- **Startmenyen:** veksler mellom SARO innenfra med utsikt mot arrayet og nærbilder av skålene, etter Toms konseptbilder (`s47.ui.MenuShots`).
+
 ## Tom 30. november: svar fra kritikerrunden 14. november (FELT-WEEK1)
 
 Kritikeren som fulgte én spiller gjennom natt 1–14 (14. nov, 5/10 for uke 1–2) la tre spørsmål til Tom. Svarene ble gitt 30. nov i en skyøkt uten motor; ingenting er kodet ennå. Se [TODO](TODO.md) under FELT-WEEK1-REST-20261114.
