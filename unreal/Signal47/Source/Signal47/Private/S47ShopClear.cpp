@@ -191,7 +191,7 @@ void FS47FreeformWorld::OpenShopClear()
    FRow R;R.Key=TEXT("poster:")+Id;R.Name=FString(P.Name).ToLower()+TEXT(" card");R.Name=S47ShopClearLocal::Upper1(R.Name);
    R.Price=FString::Printf(TEXT("$%d"),P.Price);R.Ready=TEXT("FOR SARO");
    if(!bOpen)R.Block=EBlock::Closed;else if(Cash<P.Price){R.Block=EBlock::Short;R.Short=Need(P.Price);}
-   R.Words=FString(P.Sale)+TEXT(" At SARO, hang it in a frame or pin it to any wall.");
+   R.Words=FString(P.Sale)+(FS47RoomDecor::Pins()?TEXT(" At SARO, pin it to any wall."):TEXT(" At SARO, hang it in a frame or pin it to any wall.")); // (WALL-PINS-20261202)
    R.Do=[this,Id]{if(M&&M->Freeform&&M->Freeform->Decor)M->Freeform->Decor->BuyPoster(Id);OpenShop();};
    C.Rows.Add(R);
   }

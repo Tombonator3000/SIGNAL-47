@@ -118,7 +118,7 @@ struct FS47AlbumView
 	TFunction<void(const FString&)> Look;
 	// Freeform only: throw a print away. Story leaves both unset.
 	TFunction<bool(const FString&)> CanDiscard;
-	TFunction<void(const FString&)> OnDiscard; TFunction<bool(const FString&)> CanPin; TFunction<void(const FString&)> OnPin; // PHOTO-WALL-20261124 (S47DarkroomWall.h): Can/OnPin, a developed print to the darkroom's walls (the notebook closes); unset: none
+	TFunction<void(const FString&)> OnDiscard; TFunction<bool(const FString&)> CanPin; TFunction<void(const FString&)> OnPin; TFunction<bool()> HasPosters; TFunction<void()> OnPosters; // PHOTO-WALL-20261124 (S47DarkroomWall.h): Can/OnPin, a developed print to the darkroom's walls (the notebook closes); unset: none. HasPosters/OnPosters: WALL-PINS-20261202 (S47RoomDecor.h): YOUR POSTERS, the posters had, each to pin on a wall (the notebook closes); unset: none
 };
 struct FS47NbWorkItem
 {

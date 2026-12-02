@@ -2108,8 +2108,19 @@ void SS47Notebook::Build()
 					])
 			];
 		}
-		LeftSlot->SetContent(Lay(Head(TEXT("Album"), Roll), Photos.Num() ? StaticCastSharedRef<SWidget>(Thumbs)
-			: NShots ? SNullWidget::NullWidget : Empty(FString::Printf(TEXT("No exposures yet. The field camera lies on the archive bench in the SARO photo lab; take it, and %s raises it anywhere."), *S47Keys::Said(TEXT("camera")))), LeftScroll));
+		TSharedRef<SWidget> AlbumLeft = Photos.Num() ? StaticCastSharedRef<SWidget>(Thumbs)
+			: NShots ? SNullWidget::NullWidget : Empty(FString::Printf(TEXT("No exposures yet. The field camera lies on the archive bench in the SARO photo lab; take it, and %s raises it anywhere."), *S47Keys::Said(TEXT("camera"))));
+		// WALL-PINS-20261202 (s47.room.WallPins): the posters had, rolled up at SARO, each to pin on a wall (no frames to hang them in)
+		if (Album && Album->OnPosters && Album->HasPosters && Album->HasPosters())
+		{
+			TFunction<void()> Posters = Album->OnPosters;
+			AlbumLeft = SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, P(18))
+				[Click(SNew(STextBlock).Text(FText::FromString(TEXT("YOUR POSTERS  /  PIN ONE TO A WALL"))).Font(Term(24, 2)).ColorAndOpacity(InkBlue()), [Posters] { Posters(); })]
+				+ SVerticalBox::Slot().AutoHeight()[AlbumLeft];
+			Read.Add(TEXT("Your posters: pin one to a wall."));
+		}
+		LeftSlot->SetContent(Lay(Head(TEXT("Album"), Roll), AlbumLeft, LeftScroll));
 		if (!Photos.Num() && !NShots) Read.Add(FString::Printf(TEXT("No exposures yet. The field camera lies on the archive bench in the SARO photo lab; take it, and %s raises it anywhere."), *S47Keys::Said(TEXT("camera"))));
 		TSharedRef<SWrapBox> Prints = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(P(22), P(24)));
 		for (int32 I = 0; I < NShots; ++I) Prints->AddSlot()[Entry(Photos.Num() + I, SNew(SBox).Padding(P(8))[Print(I, 214.f, false)])];

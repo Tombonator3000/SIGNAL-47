@@ -3640,6 +3640,18 @@ FS47NbExtras US47Flow::NotebookExtras() const
 			if (Weak->M->UI) Weak->M->UI->Close();
 			W->Hold(Id);
 		};
+		// WALL-PINS-20261202 (s47.room.WallPins): no frames to hang a poster in; the album lists the posters had, to pin
+		X.Album->HasPosters = [Weak]
+		{
+			return Weak.IsValid() && Weak->M && Weak->M->Freeform && Weak->M->Freeform->Decor && Weak->M->Freeform->Decor->AnyPosterToPin();
+		};
+		X.Album->OnPosters = [Weak]
+		{
+			if (!Weak.IsValid() || !Weak->M || !Weak->M->Freeform || !Weak->M->Freeform->Decor) return;
+			const TSharedPtr<FS47RoomDecor> Decor = Weak->M->Freeform->Decor;
+			if (Weak->M->UI) Weak->M->UI->Close();
+			Decor->OpenPosters();
+		};
 	}
 	return X;
 }
