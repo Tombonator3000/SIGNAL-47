@@ -1,6 +1,8 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged (the Story session's went with chapter one, STORY-OUT-20261123).
 #include "S47PhotoLab.h"
+#include "S47Legs.h"
+#include "S47Ordinary.h"
 #include "S47Rumble.h"
 #include "S47TextCritic.h"
 #include "S47DevWaves.h"
@@ -427,9 +429,16 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	// twitches with nothing behind it (S47PhotoLoop::MeterReading, seeded by the night); 0: the smoothed price as it is
 	PriceSmooth += (Preview.Price - PriceSmooth) * FMath::Min(1., Dt / .5);
 	MeterT += FMath::Max(0., Dt);
-	// METERNOISE: add S47Ordinary::MeterNoiseAt(M, At, Seed) to the price
 	const int32 MeterSeed = M && M->Freeform ? int32(uint32(M->Freeform->Seed()) * 31u + uint32(M->Freeform->Day()) * 131u) : 0;
 	Live.Price = float(S47PhotoLoop::MeterReading(PriceSmooth, MeterT, MeterSeed, S47PhotoLoop::MeterLies()));
+	// HORROR batch 3: ordinary things nearby (wires, a radiosonde's blink, a flare) move the needle too (S47Ordinary::MeterNoiseAt, 0 with
+	// s47.field.Ordinary 0); only with MeterLies on, so 0 keeps the needle as it was
+	if (S47PhotoLoop::MeterLies() && M && M->Player && M->Freeform)
+	{
+		const FVector Road = S47Legs::ORIGINS(TEXT("road"));
+		const FVector2D At(M->Player->Pos.X - Road.X, M->Player->Pos.Z - Road.Z);
+		Live.Price = FMath::Clamp(Live.Price + S47Ordinary::MeterNoiseAt(M, At, M->Freeform->Seed()), 0.f, 1.f);
+	}
 }
 
 void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)

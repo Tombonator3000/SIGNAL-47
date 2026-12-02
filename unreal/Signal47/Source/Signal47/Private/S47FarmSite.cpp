@@ -1,4 +1,5 @@
 #include "S47FarmSite.h"
+#include "S47Hive.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Omen.h"
 #include "S47Rumble.h"
@@ -1401,7 +1402,7 @@ void FS47FarmSite::SayChase(FS47FieldChase::ECue Cue,FS47FieldChase::EBy By,cons
  if((Cue==ECue::GaveUp||Cue==ECue::Passed)&&M->Player&&M->Stress&&M->Stress->Hidden()>=.5)
  {
   bHidKnown=true;HidAt=FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
-  // HID: S47Hive::NoteHid(M, X, Z)
+  S47Hive::NoteHid(M,M->Player->Pos.X,M->Player->Pos.Z); // HORROR batch 3: the hiding spot goes into the Hive ledger
  }
  if(M->Audio)
  {
