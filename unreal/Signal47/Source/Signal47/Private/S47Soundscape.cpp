@@ -8,6 +8,7 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Dread30.h"
+#include "S47Sideband.h"
 #include "S47Happenings.h"
 #include "S47Stress.h"
 #include "S47Taken.h"
@@ -253,7 +254,7 @@ void FS47Soundscape::Reset()
 	if (DeadAirLeft > 0 && M && M->Audio) M->Audio->EndDeadAir(0.2);
 	if (DeadAirHold > 0) S47Dread30::Release(FName(TEXT("DeadAir")));
 	DeadAirLeft = DeadAirHold = 0;
-	DeadAirDone.Reset();
+	DeadAirDone.Reset(); DeadAirArmed.Reset();
 	Due.Reset();
 }
 
@@ -436,26 +437,31 @@ TOptional<FS47Soundscape::FDeadAirSlot> FS47Soundscape::DeadAirOn(int32 Seed, in
 
 void FS47Soundscape::StepDeadAir(double Dt)
 {
-	US47Audio* A = M->Audio.Get();
+	US47Audio* A = M ? M->Audio.Get() : nullptr;
 	const FName Beat(TEXT("DeadAir"));
 	if (DeadAirHold > 0 && (DeadAirHold -= Dt) <= 0) S47Dread30::Release(Beat);
-	// anything real near, the night hushed, a scare's vacuum: it ends at once (a dead air never stands in front of a real thing)
-	const bool bDanger = bHush || (M->Omen && M->Omen->LevelReal() > 0.02) || (A && A->InVacuum());
+	if (!A || !M->Freeform) { DeadAirLeft = 0; return; }
+	// anything real near, the night hushed, a scare's vacuum, or anything that speaks or plays (the phone, the receiver's monitor, a
+	// reel, the CB, the walkie, the AM set: FS47Sideband::SpeechNow), the truck, a taking: it ends at once, or never starts
+	const bool bDanger = bHush || (M->Omen && M->Omen->LevelReal() > 0.02) || A->InVacuum();
+	const bool bVoices = A->SpeechNow() || FS47Sideband::SpeechNow(M) || A->ReceiverMonitorOn() || (M->World && M->World->bDriving)
+		|| (M->Freeform->Taken && M->Freeform->Taken->Busy());
 	if (DeadAirLeft > 0)
 	{
 		DeadAirLeft -= Dt;
-		if (bDanger || !US47Audio::DeadAirOn()) { DeadAirLeft = 0; A->EndDeadAir(0.15); }
+		if (bDanger || bVoices || !US47Audio::DeadAirOn()) { DeadAirLeft = 0; A->EndDeadAir(0.15); }
 		return;
 	}
-	if (!US47Audio::DeadAirOn() || bDanger || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
+	if (!US47Audio::DeadAirOn() || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
 	const S47Dread30::FIn In = S47Dread30::InFor(*M->Freeform);
 	const TOptional<FDeadAirSlot> Slot = DeadAirOn(In.Seed, In.Night);
-	if (!Slot || DeadAirDone.Contains(In.Night) || In.Hour < Slot->Hour) return;
+	if (!Slot || DeadAirDone.Contains(In.Night)) return;
+	// armed only once its hour has been crossed in play: a Continue loaded past it (after it came, or not) never replays it
+	if (In.Hour < Slot->Hour) { DeadAirArmed.Add(In.Night); return; }
+	if (!DeadAirArmed.Contains(In.Night)) { DeadAirDone.Add(In.Night); return; }
 	if (In.Hour > Slot->Hour + DeadAirLate) { DeadAirDone.Add(In.Night); return; } // (it found no quiet moment: lost tonight)
 	if (S47Dread30::FLedger::Barred(In, In.Night, Beat)) { DeadAirDone.Add(In.Night); return; }
-	const bool bBusy = AfterHush > 0 || (M->World && M->World->bDriving) || (M->Freeform->Taken && M->Freeform->Taken->Busy()) || A->SpeechNow()
-		|| A->InDeadAir() || S47Dread30::Live().HeldOn(In.Night, Beat) > 0 || (M->Stress && M->Stress->Level() > 0.35);
-	if (bBusy) return;
+	if (bDanger || bVoices || AfterHush > 0 || A->InDeadAir() || S47Dread30::Live().HeldOn(In.Night, Beat) > 0 || (M->Stress && M->Stress->Level() > 0.35)) return;
 	DeadAirDone.Add(In.Night);
 	A->DeadAir(Slot->Seconds);
 	DeadAirLeft = FMath::Clamp(Slot->Seconds, US47Audio::DeadAirMin, US47Audio::DeadAirMax);

@@ -87,7 +87,7 @@ void US47Audio::Unlock(bool bWithSynth, bool bDecode)
 		AmbDuck = Ctx->CreateGain(); AmbDuck->Connect(AirAmb);
 		Music = Ctx->CreateGain(); Music->Gain.SetValue(MusicLevel); Music->Connect(AirAmb);
 		Amb = Ctx->CreateGain(); Amb->Gain.SetValue(1); Amb->Connect(AmbDuck);
-		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(AirAmb);
+		RadioBus = Ctx->CreateGain(); RadioBus->Gain.SetValue(RadioLevel); RadioBus->Connect(Master); // (speech and the receivers: never inside the dead air's gate)
 		OutdoorBus = Ctx->CreateGain(); OutdoorLp = Ctx->CreateBiquadFilter(); OutdoorLp->SetType(TEXT("lowpass")); OutdoorLp->Frequency.SetValue(20000);
 		OutdoorBus->Connect(OutdoorLp); OutdoorLp->Connect(AirSfx); // INDOOR-QUIET-20261120
 		ThunderIndoor = Ctx->CreateGain(); ThunderIndoor->Connect(Amb);

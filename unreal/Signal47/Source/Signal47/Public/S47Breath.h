@@ -14,20 +14,22 @@ class FS47AudioBuffer;
 //   the hold     hidden (under a table or a bed, shut in the toilet: AS47Walker::Sneak 1.5 or more) while strained or out of breath, the
 //                player holds it: silence. FS47Stress's breathing and the fatigue's winded breath stop with it, and nothing breathing
 //                can be heard (FS47Stress::HeardWithin): holding still is an action. Coming out, or calming, a shaky exhale.
-//   the gasp     held too long (HoldMax: shorter the more strained), the body takes over: a gasp, heard a few metres off (HeardWithin,
-//                as the stress breath is: the Roswell brain's ears), and a small thump on the pad; then a few seconds before it can hold again.
+//   the gasp     held too long (HoldMax: shorter the more strained), the held breath trembles for WarnBefore s (a faint warning), then
+//                the body takes over: a gasp, heard a few metres off from week 2 (HeardWithin, as the stress breath is: the Roswell
+//                brain's ears), and a small thump on the pad; then GaspRest s before it can hold again.
 //
 // It follows the player's body and strain, never where the creature is (DREAD-QUIET: the sound does not announce the danger). The
 // sound is made (filtered noise with a mouth's formants and a tremor), dry and unplaced on the effects bus: it is in the head. No
 // recording: the shed's breath (shedbreath*) is the thing's, and the bought libraries have none. Off: none of it (as before).
 namespace S47Breath
 {
-	constexpr double RunToFull = 12.0, RecoverSeconds = 20.0, BreathFrom = 0.12, HoldFrom = 0.35, GaspRest = 5.0, StressSlows = 0.6;
+	constexpr double RunToFull = 12.0, RecoverSeconds = 20.0, BreathFrom = 0.12, HoldFrom = 0.35, GaspRest = 15.0, StressSlows = 0.6, WarnBefore = 2.0;
+	constexpr int32 GaspHeardFromWeek = 2; // (week 1 the gasp is only heard by the player)
 	SIGNAL47_API double HoldMax(double Strain);   // seconds a breath can be held (16 calm .. 10 at full strain)
 	SIGNAL47_API double GapAt(double Exert);      // seconds between breaths (3.4 just out of breath .. 1.0 spent)
 	SIGNAL47_API double StrengthAt(double Exert);
 
-	enum class EKind : uint8 { None, Breath, Exhale, Gasp };
+	enum class EKind : uint8 { None, Breath, Exhale, Gasp, Tremble }; // Tremble: the held breath shaking, WarnBefore s before the gasp
 	struct FIn { double Dt = 0; bool bRunning = false; double Strain = 0; bool bHidden = false; bool bAway = false; bool bOtherBreathing = false; };
 	struct FOut { EKind Kind = EKind::None; double K = 0; };
 
@@ -35,9 +37,10 @@ namespace S47Breath
 	struct SIGNAL47_API FModel
 	{
 		double Exert = 0, Gap = 0.6, HoldFor = -1, Rest = 0;
+		bool bWarned = false;
 		bool Holding() const { return HoldFor >= 0; }
 		FOut Step(const FIn& In, double Jitter = 1.0);
-		void Reset() { Exert = 0; Gap = 0.6; HoldFor = -1; Rest = 0; }
+		void Reset() { Exert = 0; Gap = 0.6; HoldFor = -1; Rest = 0; bWarned = false; }
 	};
 
 	// The sound of one breath at time At on Dest (the effects bus), from the noise buffer. K: how hard (0..1).

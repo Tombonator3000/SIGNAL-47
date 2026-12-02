@@ -290,7 +290,7 @@ public:
 	static constexpr int32 ObstructTracesPerTick = 8;
 	static constexpr double ObstructRetest = 0.2, ObstructReach = 40.0, ObstructNear = 1.0, ObstructEndSlack = 0.6, ObstructRise = 0.35, ObstructTau = 0.07;
 	int32 ObstructLive() const { return Obs.Num(); }
-	// s47.audio.DeadAir: the world's beds (ambience, room tone, hums, tubes, the outdoor bus, music, the radios) through two gates
+	// s47.audio.DeadAir: the world's beds (ambience, room tone, hums, tubes, the outdoor bus, music; never the radio bus: speech) through two gates
 	// (AirAmb, AirSfx) that a dead air pulls to nothing for Seconds; the player's own steps and breath (the effects bus) stay.
 	// FS47Soundscape plans and asks for it (S47Soundscape.cpp). Off: the gates never move (unity: the old mix).
 	TSharedPtr<FS47GainNode> AirAmb, AirSfx;
@@ -476,7 +476,8 @@ private:
 	void ApplyObstruct(FObs& O, int32 Rays, bool bNow);
 	void StepObstruct(double Dt);
 	double DeadUntil = -1.0, AmbDuckUntil = -1.0, AmbDuckDb = 0.0, SpeechDuckIn = 0.0;
-	TMap<const FS47AudioBuffer*, float> PeakOf;
+	struct FPeak { TWeakPtr<FS47AudioBuffer> Buf; float Peak = 0.f; };
+	TMap<const FS47AudioBuffer*, FPeak> PeakOf; // (checked against the weak pointer: an address reused is measured again)
 	float BufferPeak(const TSharedPtr<FS47AudioBuffer>& B);
 	void DuckForSfx(const TSharedPtr<FS47AudioBuffer>& B, const FS47Sound& O);
 	friend class FS47EastWingSound;

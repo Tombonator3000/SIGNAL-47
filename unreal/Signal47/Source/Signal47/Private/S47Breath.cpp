@@ -4,6 +4,8 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "S47Audio.h"
+#include "S47Dread30.h"
+#include "S47Stress.h"
 #include "S47Fatigue.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
@@ -21,7 +23,9 @@ namespace S47BreathLocal
 	double GLastStep = -1e9, GHeardUntil = -1e9, GHeardReach = 0;
 	FVector GLastFeet = FVector::ZeroVector;
 	bool bGHaveFeet = false;
-	int32 GCounts[4] = { 0, 0, 0, 0 };
+	int32 GCounts[5] = { 0, 0, 0, 0, 0 };
+	int32 GStressBreaths = -1;
+	double GStressBreathAt = -1e9;
 	FRandomStream GRng(1986);
 }
 
@@ -47,7 +51,7 @@ S47Breath::FOut S47Breath::FModel::Step(const FIn& In, double Jitter)
 			// let go: a shaky exhale, harder the longer it was held and the more there was to hold
 			O.Kind = EKind::Exhale;
 			O.K = FMath::Clamp(0.35 + 0.04 * HoldFor + 0.4 * FMath::Max(Exert, Strain), 0.3, 1.0);
-			HoldFor = -1; Gap = 1.4;
+			HoldFor = -1; Gap = 1.4; bWarned = false;
 			return O;
 		}
 		HoldFor += Dt;
@@ -55,11 +59,16 @@ S47Breath::FOut S47Breath::FModel::Step(const FIn& In, double Jitter)
 		{
 			// the body takes over
 			O.Kind = EKind::Gasp; O.K = 0.9;
-			HoldFor = -1; Rest = GaspRest; Gap = 1.0; Exert = FMath::Max(Exert, 0.6);
+			HoldFor = -1; Rest = GaspRest; Gap = 1.0; Exert = FMath::Max(Exert, 0.6); bWarned = false;
+		}
+		else if (!bWarned && HoldFor >= HoldMax(Strain) - WarnBefore)
+		{
+			// the warning: the held breath begins to shake (faint, the player's alone)
+			O.Kind = EKind::Tremble; O.K = 0.5; bWarned = true;
 		}
 		return O;
 	}
-	if (bWantHold) { HoldFor = 0; return O; } // a breath taken in and held: from here, silence
+	if (bWantHold) { HoldFor = 0; bWarned = false; return O; } // a breath taken in and held: from here, silence
 	if (Exert < BreathFrom) { Gap = FMath::Min(Gap, 0.6); return O; } // at rest: nothing
 	Gap -= Dt;
 	if (Gap > 0) return O;
@@ -128,6 +137,13 @@ void S47Breath::Play(FS47AudioContext& Ctx, const TSharedPtr<FS47AudioNode>& Des
 		Shake(G, 0.55, 1.0, 0.12 * K);
 		break;
 	}
+	case EKind::Tremble:
+	{
+		// air leaking past held lips, shaking: quiet, through the nose, for the warning's two seconds
+		const TSharedPtr<FS47GainNode> G = Band(500 * Mouth, 460 * Mouth, 1.4, 0.0, WarnBefore, { { 0.4, 0.07 * K }, { WarnBefore * 0.8, 0.11 * K } });
+		Shake(G, 0.05, WarnBefore - 0.05, 0.07 * K);
+		break;
+	}
 	default: break;
 	}
 }
@@ -148,7 +164,7 @@ double S47Breath::HeardWithin()
 
 double S47BreathHeard() { return S47Breath::HeardWithin(); }
 
-int32 S47Breath::Count(EKind Kind) { return S47BreathLocal::GCounts[FMath::Clamp(int32(Kind), 0, 3)]; }
+int32 S47Breath::Count(EKind Kind) { return S47BreathLocal::GCounts[FMath::Clamp(int32(Kind), 0, 4)]; }
 
 void S47Breath::Step(US47Main* M, double Dt, double Strain)
 {
@@ -167,7 +183,9 @@ void S47Breath::Step(US47Main* M, double Dt, double Strain)
 	GLastFeet = Feet; bGHaveFeet = !bCab;
 	In.bHidden = M->Player->Sneak() >= 1.5;
 	In.bAway = bCab || (M->IsFreeform() && M->Freeform && M->Freeform->Taken && M->Freeform->Taken->Busy());
-	In.bOtherBreathing = M->IsFreeform() && M->Freeform && M->Freeform->Fatigue && M->Freeform->Fatigue->HeardWithin() > 0;
+	// one breath at a time: the fatigue's winded breath, or FS47Stress's own drawn in the last second
+	if (M->Stress) { const int32 Nb = M->Stress->Breaths(); if (GStressBreaths >= 0 && Nb != GStressBreaths) GStressBreathAt = GLastStep; GStressBreaths = Nb; }
+	In.bOtherBreathing = (M->IsFreeform() && M->Freeform && M->Freeform->Fatigue && M->Freeform->Fatigue->HeardWithin() > 0) || GLastStep - GStressBreathAt < 1.0;
 	const FOut O = GModel.Step(In, GRng.FRandRange(0.88f, 1.12f));
 	if (O.Kind == EKind::None) return;
 	++GCounts[int32(O.Kind)];
@@ -175,7 +193,9 @@ void S47Breath::Step(US47Main* M, double Dt, double Strain)
 	if (A && A->Ctx.IsValid() && A->SfxBus.IsValid() && A->NoiseBuffer().IsValid())
 		Play(*A->Ctx, A->SfxBus, A->NoiseBuffer(), O.Kind, O.K, A->Ctx->CurrentTime() + 0.02);
 	// heard a little way off: the gasp, and a hard breath near spent (as FS47Stress::BreathReach is)
-	const double Reach = O.Kind == EKind::Gasp ? 3.5 : O.Kind == EKind::Breath && O.K > 0.75 ? 2.0 : 0.0;
+	// (week 1 nothing hears it: the gasp is the player's lesson before it costs anything)
+	const bool bWeek1 = M->IsFreeform() && M->Freeform && S47Dread30::Week(FS47FreeformSession::NightOf(M->Freeform->Clock())) < GaspHeardFromWeek;
+	const double Reach = bWeek1 ? 0.0 : O.Kind == EKind::Gasp ? 3.5 : O.Kind == EKind::Breath && O.K > 0.75 ? 2.0 : 0.0;
 	if (Reach > 0) { GHeardReach = Reach; GHeardUntil = GLastStep + 1.2; }
 	if (O.Kind == EKind::Gasp) S47Rumble::Pulse(M, 0.3f, 0.18f, S47Rumble::Thump);
 }
@@ -185,7 +205,7 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 	bool bAll = true;
 	const auto Check = [&](bool bPass, const FString& Why) { Lines.Add(FString::Printf(TEXT("%s player breath: %s"), bPass ? TEXT("PASS") : TEXT("FAIL"), *Why)); bAll &= bPass; };
 	// runs the model for Secs at 0.05 s steps; counts what it gives
-	struct FTally { int32 N[4] = { 0, 0, 0, 0 }; double Last = -1; double FirstGap = -1, LastGap = -1, Prev = -1; };
+	struct FTally { int32 N[5] = { 0, 0, 0, 0, 0 }; double Last = -1; double FirstGap = -1, LastGap = -1, Prev = -1; };
 	const auto Run = [](FModel& Md, double Secs, const FIn& Base, FTally& T, double Clock0)
 	{
 		for (double S = 0; S < Secs - 1e-9; S += 0.05)
@@ -202,7 +222,7 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 		FModel Md; FTally T; FIn Walk; Walk.Strain = 0.2;
 		Run(Md, 180, Walk, T, 0);
 		FIn Stressed; Stressed.Strain = 0.8; Run(Md, 60, Stressed, T, 180);
-		Check(T.N[1] + T.N[2] + T.N[3] == 0, TEXT("never at rest: three minutes walking and a minute strained, no breath of its own (the strain's own breathing is FS47Stress's)"));
+		Check(T.N[1] + T.N[2] + T.N[3] + T.N[4] == 0, TEXT("never at rest: three minutes walking and a minute strained, no breath of its own (the strain's own breathing is FS47Stress's)"));
 	}
 	double CalmLast = 0;
 	{
@@ -236,9 +256,11 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 		// held too long: a gasp, then a rest before it can hold again
 		FModel Md; FTally T; FIn Hide; Hide.bHidden = true; Hide.Strain = 0.9;
 		Run(Md, HoldMax(0.9) + 0.5, Hide, T, 0);
-		const bool bGasped = T.N[int32(EKind::Gasp)] == 1 && !Md.Holding() && Md.Rest > 0;
-		FTally T2; Run(Md, 3, Hide, T2, 0);
-		Check(bGasped && HoldMax(0.9) < HoldMax(0.1) && T2.N[int32(EKind::Breath)] >= 1, FString::Printf(TEXT("held %.1f s at full strain (%.1f calm), then a gasp; a few breaths before it can hold again"), HoldMax(0.9), HoldMax(0.1)));
+		const bool bGasped = T.N[int32(EKind::Gasp)] == 1 && T.N[int32(EKind::Tremble)] == 1 && !Md.Holding() && Md.Rest > 0;
+		FTally T2; Run(Md, 12, Hide, T2, 0);
+		const bool bRested = !Md.Holding() && T2.N[int32(EKind::Breath)] >= 3;
+		FTally T3; Run(Md, 4, Hide, T3, 0);
+		Check(bGasped && bRested && Md.Holding() && HoldMax(0.9) < HoldMax(0.1), FString::Printf(TEXT("held %.1f s at full strain (%.1f calm): it trembles %.0f s before, then a gasp; breathing %.0f s before it can hold again"), HoldMax(0.9), HoldMax(0.1), WarnBefore, GaspRest));
 	}
 	{
 		// in the truck or taken: nothing
@@ -254,7 +276,7 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 		for (int32 I = 0; I < Nz->Length(); ++I) Nz->GetChannelData(0)[I] = R.FRandRange(-1.f, 1.f);
 		bool bOk = true;
 		FString Says;
-		for (EKind Kind : { EKind::Breath, EKind::Exhale, EKind::Gasp })
+		for (EKind Kind : { EKind::Breath, EKind::Exhale, EKind::Gasp, EKind::Tremble })
 		{
 			TSharedPtr<FS47AudioNode> Dest = C->CreateGain(); Dest->Connect(C->Destination);
 			Play(*C, Dest, Nz, Kind, 0.8, C->CurrentTime() + 0.05);
@@ -270,11 +292,11 @@ bool S47Breath::SelfTest(TArray<FString>& Lines)
 			}
 			TArray<float> Tail; Tail.SetNumZeroed(4800 * 2); C->Render(Tail.GetData(), 4800, 2); C->Tick(0.1);
 			double TailE = 0; for (float V : Tail) TailE += double(V) * V;
-			bOk &= FMath::IsFinite(E) && Peak < 0.5 && Loud >= -40 && Loud <= -16 && TailE == 0;
+			bOk &= FMath::IsFinite(E) && Peak < 0.5 && Loud >= (Kind == EKind::Tremble ? -55 : -40) && Loud <= (Kind == EKind::Tremble ? -28 : -16) && TailE == 0;
 			Says += FString::Printf(TEXT(" %d dB"), Loud);
 			Dest->Disconnect();
 		}
-		Check(bOk, FString::Printf(TEXT("the made breath, exhale and gasp peak between -40 and -16 dBFS (loudest 100 ms:%s), then silence"), *Says));
+		Check(bOk, FString::Printf(TEXT("the made breath, exhale and gasp peak between -40 and -16 dBFS, the warning's tremble far under them (loudest 100 ms:%s), then silence"), *Says));
 		C->Close();
 	}
 	return bAll;

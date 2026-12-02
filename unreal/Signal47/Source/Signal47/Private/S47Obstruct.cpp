@@ -7,6 +7,9 @@
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/Actor.h"
+#include "Engine/Brush.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Breath.h"
@@ -22,6 +25,21 @@ namespace S47ObstructLocal
 		TEXT("SOUND-MOOD-20261203 (sound audit 5): 1 (default) once or twice a week from week 2 everything drops to nothing for 6-15 s, the room tone, the fridge, the tubes and the night with it, for no reason and with nothing after it (never in danger, under speech, while driving or on a barred night). 0: never (as before)."));
 	TAutoConsoleVariable<int32> CvDynMix(TEXT("s47.audio.DynMix"), 1,
 		TEXT("SOUND-MOOD-20261203 (sound audit 10): 1 (default) loud effects and the low booms duck the ambience up to 6 dB under them (a sidechain from the levels the game already knows, released over 0.6 s), and speech holds it 3 dB down: the scares stand out of the night. 0: no ducking (as before). (The beds' compressor, -12 dB 8:1 with a 30 dB knee, is nearly transparent and is left as it is.)"));
+	// a hit that walls a sound off: something seen (not an invisible blocker or a trigger), not foliage, not a vehicle (the truck,
+	// the cars: a sound behind the truck is not behind a wall), not a brush volume
+	bool IsWall(const FHitResult& H)
+	{
+		const UPrimitiveComponent* C = H.GetComponent();
+		if (!C || !C->IsVisible() || C->bHiddenInGame) return false;
+		if (C->IsA<UInstancedStaticMeshComponent>() && C->GetClass()->GetName().Contains(TEXT("Foliage"))) return false;
+		if (const AActor* Act = C->GetOwner())
+		{
+			if (Act->IsA<ABrush>() || Act->IsHidden()) return false;
+			const FString N = Act->GetClass()->GetName();
+			for (const TCHAR* V : { TEXT("Truck"), TEXT("Vehicle"), TEXT("Car"), TEXT("Jeep"), TEXT("Van"), TEXT("Foliage") }) if (N.Contains(V)) return false;
+		}
+		return true;
+	}
 	double DbToLin(double Db) { return FMath::Pow(10.0, Db / 20.0); }
 	constexpr double WallCut = 800.0, WallDb = -8.0, PartCut = 3500.0, PartDb = -3.0, Open = 24000.0;
 }
@@ -51,15 +69,20 @@ int32 US47Audio::ProbeRays(const FVector& At)
 	if (!W) return -1;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47Obstruct), true);
 	if (APlayerController* PC = W->GetFirstPlayerController()) if (APawn* Pawn = PC->GetPawn()) Q.AddIgnoredActor(Pawn);
+	// the building only: static and dynamic world geometry (a shut door is a moving mesh), every hit along the ray, and the first that
+	// is a wall counts (S47ObstructLocal::IsWall: not hidden blockers, foliage, the truck or another vehicle)
+	const FCollisionObjectQueryParams Types(ECC_TO_BITFIELD(ECC_WorldStatic) | ECC_TO_BITFIELD(ECC_WorldDynamic));
 	const FVector Dir = (At - Ear) / D;
 	// (from a little in front of the head to a little short of the source: a sound sitting in its own prop is not walled by it)
 	const double From = 0.15, To = FMath::Max(From + 0.1, D - ObstructEndSlack);
 	int32 N = 0;
+	TArray<FHitResult> Hits;
 	for (int32 R = 0; R < 2; ++R)
 	{
 		const FVector Up(0, R ? ObstructRise : 0.0, 0);
-		FHitResult H;
-		if (W->LineTraceSingleByChannel(H, S47Three::ToUE(Ear + Up + Dir * From), S47Three::ToUE(Ear + Up + Dir * To), ECC_Visibility, Q)) ++N;
+		Hits.Reset();
+		W->LineTraceMultiByObjectType(Hits, S47Three::ToUE(Ear + Up + Dir * From), S47Three::ToUE(Ear + Up + Dir * To), Types, Q);
+		for (const FHitResult& H : Hits) if (S47ObstructLocal::IsWall(H)) { ++N; break; }
 	}
 	return N;
 }
@@ -74,8 +97,9 @@ void US47Audio::AttachObstruct(const TSharedRef<FS47PannerNode>& P, const FVecto
 	FObs O; O.P = P; O.Lp = Lp; O.G = G; O.At = At; O.Next = ObsClock + ObstructRetest;
 	// the first look: traced now while the frame's budget lasts; else the nearest known source's, tested again soon
 	int32 Rays = -1;
-	if (ObsBudget >= 2) { Rays = ProbeRays(At); if (Rays >= 0) ObsBudget -= 2; }
-	if (Rays < 0 && FVector::Dist(At, Ear) >= ObstructNear)
+	if (Space == TEXT("cab")) Rays = 0; // (in the truck the cab muffles; nothing traced)
+	else if (ObsBudget >= 2) { Rays = ProbeRays(At); if (Rays >= 0) ObsBudget -= 2; } // (the frame's one budget, shared with the re-tests)
+	if (Rays < 0 && Space != TEXT("cab") && FVector::Dist(At, Ear) >= ObstructNear)
 	{
 		double Best = 2.0;
 		for (const FObs& K : Obs) if (const double Dk = FVector::Dist(K.At, At); Dk < Best) { Best = Dk; Rays = K.Rays; }
@@ -119,7 +143,12 @@ void US47Audio::StepObstruct(double Dt)
 		FObs& O = Obs[ObsCursor++];
 		if (O.Next > ObsClock) continue;
 		O.Next = ObsClock + ObstructRetest;
-		if (!bOn) { ApplyObstruct(O, 0, false); continue; } // (switched off live: everything opens)
+		if (!bOn || Space == TEXT("cab")) { ApplyObstruct(O, 0, false); continue; } // (switched off live, or in the truck: the cab's own muffling)
+		if (const TSharedPtr<FS47PannerNode> P = O.P.Pin()) // (a moving source: traced from where it is now)
+		{
+			const FVector Now(P->PositionX.Value(), P->PositionY.Value(), P->PositionZ.Value());
+			if (Now.ContainsNaN() == false) O.At = Now;
+		}
 		const int32 Rays = ProbeRays(O.At);
 		if (Rays >= 0) ObsBudget -= 2;
 		ApplyObstruct(O, FMath::Max(0, Rays), false);
@@ -196,7 +225,7 @@ void US47Audio::DuckAmb(double Db, double Hold)
 float US47Audio::BufferPeak(const TSharedPtr<FS47AudioBuffer>& B)
 {
 	if (!B.IsValid()) return 0.f;
-	if (const float* P = PeakOf.Find(B.Get())) return *P;
+	if (const FPeak* P = PeakOf.Find(B.Get()); P && P->Buf.Pin() == B) return P->Peak; // (a freed buffer's address reused: measured again)
 	float Peak = 0.f;
 	const int32 N = B->Length(), Stride = FMath::Max(1, N / 200000); // (a long recording read sparsely: its loudness, not its exact peak)
 	for (int32 C = 0; C < B->NumberOfChannels(); ++C)
@@ -205,7 +234,7 @@ float US47Audio::BufferPeak(const TSharedPtr<FS47AudioBuffer>& B)
 		for (int32 I = 0; I < N; I += Stride) Peak = FMath::Max(Peak, FMath::Abs(D[I]));
 	}
 	if (PeakOf.Num() > 4096) PeakOf.Reset();
-	PeakOf.Add(B.Get(), Peak);
+	PeakOf.Add(B.Get(), FPeak{ B, Peak });
 	return Peak;
 }
 
