@@ -1,4 +1,5 @@
 #include "S47WeekCase.h"
+#include "S47FieldOutcome.h"
 #include "S47CaseEndBeat.h"
 #include "S47TextFix.h"
 #include "S47WeekCasePost.h"
@@ -1550,6 +1551,9 @@ FString FS47WeekCase::WardTelexPage(int32 Night)
 }
 void FS47WeekCase::CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString& Title,const FString& Place,const TCHAR* Key)
 {
+ // FELT-0212 slice D (s47.field.Outcomes, S47FieldOutcome.h): every case's way out A to E also leaves one change in the world, on the
+ // next return to SARO or Caliche (A, D, E town talk; B Earl on 1420; C the deputy's gates and a place pencilled), whatever the words
+ S47FieldOutcome::CaseOutcome(Main,Key,Night,int32(O),Place);
  if(!EndingsOn()||!Main||!Main->Freeform)return;
  FS47FreeformSession* F=Main->Freeform.Get();
  // PLAN-CHECK-3: the church has its own words (S47WeekCaseChurch.h); the rest as before

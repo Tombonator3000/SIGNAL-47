@@ -18,6 +18,9 @@ public:
 		bool bPaid = false;
 		/** FIELD-SOURCES-20261114 trinn 1: the field source at the record's place that night; saved as "src", optional. */
 		FString SourceId;
+		/** FELT-0212 slice D (S47FieldOutcome): what the speaker says now, revised after the station's night at the place (a thin look or
+		 *  a night lost there). Saved as "rev", optional; empty: as first said. */
+		FString Revised;
 	};
 	static constexpr int32 MaxKept = 24, MaxText = 220;
 	/** A small bonus, inside the week's field allowance. */
@@ -33,6 +36,10 @@ public:
 	const FRec* Find(const FString& Id) const { return Kept.FindByPredicate([&Id](const FRec& R) { return R.Id == Id; }); }
 	/** The first unpaid record this photograph (XZ of the eye on the road's plan, facing, clock) corroborates, or -1. */
 	int32 Match(double EyeX, double EyeZ, double ForwardX, double ForwardZ, double ShotClock) const;
+	/** FELT-0212 slice D: the record's speaker revises it (Text kept as first said). False: no such record, or revised already. */
+	bool Revise(const FString& Id, const FString& Text);
+	/** The newest record about a place or a field source (SourceId), or null. */
+	const FRec* About(const FString& PlaceId, const FString& SourceId) const;
 	/** Marks a record paid; false if there is none or it was paid before. */
 	bool MarkPaid(int32 Index);
 	/** Whether this photograph is of the record's place (the geometry only). */
