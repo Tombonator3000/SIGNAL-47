@@ -76,6 +76,8 @@ public:
 	void SetBeaconBase(int32 I, const FLinearColor& C) { if (BeaconCol.IsValidIndex(I)) BeaconCol[I] = C; }
 	/** Where a lamp is (three's world terms). */
 	FVector BeaconAt(int32 I) const;
+	// MENU-SHOTS3-20261202: the highest point of the dish's rim as it is pointed now (the title's red lamps sit there, seen from behind too)
+	FVector RimTopAt(int32 I) const;
 
 	// ---------- Exterior.fieldLights ----------
 	/** The floods out among the near dishes: as built (unset), out (0), or red. */

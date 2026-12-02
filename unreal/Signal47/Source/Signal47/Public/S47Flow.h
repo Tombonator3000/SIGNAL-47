@@ -241,8 +241,11 @@ private:
 	TWeakObjectPtr<class UDirectionalLightComponent> MenuRimLight;
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> MenuBeaconBalls;
 	TArray<TWeakObjectPtr<class UPointLightComponent>> MenuBeaconLights;
-	void MenuShotLights(bool bInside, const FVector& Eye, const FVector& Aim, double T);
+	void MenuShotLights(bool bInside, int32 Shot, const FVector& Eye, const FVector& Aim, double T);
+	// MENU-SHOTS3-20261202: the window shot's desk lamp, cup, file and pen (menu only, placed once, gone before play)
+	TArray<TWeakObjectPtr<class UStaticMeshComponent>> MenuDeskProps;
 	void MenuShotClear();
+	static FVector MenuBeaconAt(const class FS47DishArray& D, int32 I); // MENU-SHOTS3-20261202
 	void TitleView(bool bOn);
 	void PlayInput();
 	void DoorChanged(const FString& Id, bool bOpen);
