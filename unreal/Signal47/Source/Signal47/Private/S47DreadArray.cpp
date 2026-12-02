@@ -1,6 +1,9 @@
 // DREAD-ARRAY-20261202 (FELT-0212 slice C): the array faces you, and the truck pulse (see the header).
 #include "S47DreadArray.h"
 #include "S47ArrayShot.h"
+#include "S47ArrayWear.h"
+#include "S47Happenings.h"
+#include "S47WeekCase.h"
 #include "S47Audio.h"
 #include "S47DishArray.h"
 #include "S47DishesFollow.h"
@@ -21,6 +24,7 @@
 #include "S47Web.h"
 #include "S47WindowWarn.h"
 #include "S47World.h"
+#include "CoreGlobals.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 
@@ -36,7 +40,9 @@ namespace S47DreadArrayLocal
 	struct FPulse
 	{
 		bool bOn = false, bLie = false;
-		double T = 0, Period = 1, DimWas = 1;
+		double T = 0, Period = 1;
+		double Base = 1, Wrote = -1; // REVIEW-20261202 (3): the scripted dim under the pulse (followed if it changes), what the pulse last wrote
+		bool bHeld = false;          // REVIEW-20261202 (1): the pulse itself set the key's hold
 		int32 Count = 0, Beats = 0, Night = 0;
 		FString Source;
 	};
@@ -44,11 +50,14 @@ namespace S47DreadArrayLocal
 	{
 		S47DreadArray::FState S;
 		TArray<FString> GiveBack; // aimed in a game before a load: back on remote
-		double Away = 0, Indoor = 0, NoticeWait = 0;
+		double Away = 0, Indoor = 0, NoticeWait = 0, AskWait = 0;
+		int32 ThoughtNight = 0; // REVIEW-20261202 (5): the "aimed at" thought at most once a night
 		FPulse P;
 		FString PrevStage;
 	};
 	FLive G;
+	constexpr double AskEvery = 1, LiveUntilHour = 26; // REVIEW-20261202 (8) the ledger asked once a second; (6) the live turn waits until 02:00
+	bool Alive(const US47Main* M) { return !IsEngineExitRequested() && IsValid(M) && !M->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed); }
 
 	uint32 Mix(uint32 H) { H ^= H >> 16; H *= 0x7feb352du; H ^= H >> 15; H *= 0x846ca68bu; H ^= H >> 16; return H; }
 	int32 IndexOf(const AS47Web* W, const FString& Id) { if (W) for (int32 I = 0; I < W->DishCount(); ++I) if (W->DishId(I) == Id) return I; return INDEX_NONE; }
@@ -95,6 +104,11 @@ int32 S47DreadArray::FacesCount(int32 Night, int32 Variant, EAt At)
 	if (Week == 3) return 3 + V % 3;
 	return At == EAt::Truck ? 2 + V % 2 : 1;
 }
+FString S47DreadArray::GroupOf(const FString& Dish)
+{
+	for (const FS47ArrayWear::FBranch& B : FS47ArrayWear::Branches()) for (const TCHAR* D : B.Dishes) if (Dish == D) return B.Id;
+	return TEXT("core");
+}
 TArray<int32> S47DreadArray::Pick(const TArray<FCand>& C, const FVector2D& Near, int32 Count, uint32 Salt, double MinFrom)
 {
 	struct FR { int32 K; double D; };
@@ -115,12 +129,19 @@ TArray<int32> S47DreadArray::Pick(const TArray<FCand>& C, const FVector2D& Near,
 		const double Cap = FMath::Max(Free[FMath::Min(FMath::Max(Count, 1), Free.Num()) - 1].D, Free[0].D + 60);
 		while (Pool > Count && Free[Pool - 1].D > Cap) --Pool;
 	}
+	// REVIEW-20261202 (7): each group keeps one dish still hearing (neither busy nor aimed)
+	TMap<FString, int32> Hearing;
+	for (const FCand& X : C) if (!X.Group.IsEmpty() && !X.bBusy && !X.bTaken) ++Hearing.FindOrAdd(X.Group);
+	auto MayTake = [&](const FCand& X) { return X.Group.IsEmpty() || Hearing.FindRef(X.Group) >= 2; };
 	TArray<int32> Out;
 	for (int32 N = 0; N < Count && Pool > 0 && Out.Num() < Pool; ++N)
 	{
 		int32 J = int32(S47DreadArrayLocal::Mix(Salt + uint32(N) * 2654435761u) % uint32(Pool));
-		for (int32 Step = 0; Step < Pool && Out.Contains(C[Free[J].K].Index); ++Step) J = (J + 1) % Pool;
-		if (!Out.Contains(C[Free[J].K].Index)) Out.Add(C[Free[J].K].Index);
+		for (int32 Step = 0; Step < Pool && (Out.Contains(C[Free[J].K].Index) || !MayTake(C[Free[J].K])); ++Step) J = (J + 1) % Pool;
+		const FCand& X = C[Free[J].K];
+		if (Out.Contains(X.Index) || !MayTake(X)) continue;
+		Out.Add(X.Index);
+		if (!X.Group.IsEmpty()) --Hearing.FindOrAdd(X.Group);
 	}
 	return Out;
 }
@@ -128,6 +149,25 @@ TArray<int32> S47DreadArray::Pick(const TArray<FCand>& C, const FVector2D& Near,
 const S47DreadArray::FFaced* S47DreadArray::FState::Find(const FString& Id) const { return Faced.FindByPredicate([&](const FFaced& F) { return F.Id == Id; }); }
 S47DreadArray::FFaced* S47DreadArray::FState::Find(const FString& Id) { return Faced.FindByPredicate([&](const FFaced& F) { return F.Id == Id; }); }
 bool S47DreadArray::FState::Release(const FString& Id) { return Faced.RemoveAll([&](const FFaced& F) { return F.Id == Id; }) > 0; }
+TArray<FString> S47DreadArray::FState::HandBack(bool bOn)
+{
+	TArray<FString> Out;
+	if (bOn) return Out;
+	for (const FFaced& F : Faced) Out.Add(F.Id);
+	Faced.Reset();
+	return Out;
+}
+bool S47DreadArray::LetsGo(const FFaced& F, int32 Night) { return F.bNoticed && Night - F.Night > KeepNights; }
+S47ArrayWork::EFault S47DreadArray::FaultWith(S47ArrayWork::EFault Own, bool bAimed)
+{
+	return Own != S47ArrayWork::EFault::None ? Own : bAimed ? S47ArrayWork::EFault::Skewed : S47ArrayWork::EFault::None;
+}
+TArray<FString> S47DreadArray::AlarmDown(const TArray<FString>& Down, TFunctionRef<bool(const FString&)> Aimed)
+{
+	TArray<FString> Out;
+	for (const FString& D : Down) if (!Aimed(D)) Out.Add(D);
+	return Out;
+}
 S47J::FObj S47DreadArray::FState::Save() const
 {
 	if (Faced.IsEmpty() && !bTaught && !bLiveDone) return S47J::FObj();
@@ -193,8 +233,9 @@ namespace S47DreadArrayLocal
 
 	void GiveBackAll(US47Main* M, const TArray<FFaced>& L, const FVector2D* Aim)
 	{
-		AS47Web* W = M ? M->Web.Get() : nullptr;
-		if (!W) return;
+		if (!Alive(M)) return;
+		AS47Web* W = M->Web.Get();
+		if (!IsValid(W) || W->IsActorBeingDestroyed()) return;
 		for (const FFaced& F : L)
 		{
 			const int32 I = IndexOf(W, F.Id);
@@ -260,7 +301,8 @@ namespace S47DreadArrayLocal
 		if (!FacesOn())
 		{
 			// switched off: the game as before, every aimed dish back on the array
-			if (!G.S.Faced.IsEmpty()) { GiveBackAll(M, G.S.Faced, &In.Aim); G.S.Faced.Reset(); }
+			const TArray<FFaced> Was = G.S.Faced;
+			if (!G.S.HandBack(false).IsEmpty()) GiveBackAll(M, Was, &In.Aim);
 			return;
 		}
 		FS47FreeformSession& F = *M->Freeform;
@@ -279,9 +321,19 @@ namespace S47DreadArrayLocal
 			const int32 I = IndexOf(W, Fd.Id);
 			if (I < 0) continue;
 			if (In.Busy && In.Busy(Fd.Id)) { UE_LOG(LogTemp, Display, TEXT("S47: dread array: %s taken by the array's own work; no longer aimed"), *Fd.Id); G.S.Faced.RemoveAt(K); continue; }
+			const bool bSeenNow = bLooking && InView(Eye, Fwd, DishPoint(W, I));
+			// REVIEW-20261202 (7): seen, and more than KeepNights old: its relay drops back by itself, out of view (the sector hears again)
+			if (LetsGo(Fd, FS47FreeformSession::NightOf(F.Clock())) && !W->DishMoving(I) && MaySnap(bSaro, bSeenNow, false))
+			{
+				W->SetDishRemoteAvailable(I, true);
+				W->SnapDish(I, In.Aim.X, In.Aim.Y);
+				UE_LOG(LogTemp, Display, TEXT("S47: dread array: %s let go by itself after %d nights"), *Fd.Id, KeepNights);
+				G.S.Faced.RemoveAt(K);
+				continue;
+			}
 			if (W->DishRemoteAvailable(I)) W->SetDishRemoteAvailable(I, false);
 			const bool bOff = FMath::Abs(FMath::FindDeltaAngleDegrees(W->DishAz(I), Fd.Az)) > 1 || FMath::Abs(W->DishEl(I) - Fd.El) > 1;
-			if (bOff && MaySnap(bSaro, bLooking && InView(Eye, Fwd, DishPoint(W, I)), W->DishMoving(I))) W->SnapDish(I, Fd.Az, Fd.El);
+			if (bOff && MaySnap(bSaro, bSeenNow, W->DishMoving(I))) W->SnapDish(I, Fd.Az, Fd.El);
 		}
 
 		// ---- noticed: the first takes the view (once in a game), later ones a cue ----
@@ -302,7 +354,10 @@ namespace S47DreadArrayLocal
 				const ES47GlanceDo Did = Rd == ES47GlanceReady::Free ? FS47Glance::Of(M).Request(P, ES47GlanceKind::DishFaces, TEXT("a dish aimed at the station"), true, false, G.S.bTaught) : ES47GlanceDo::None;
 				if (Did == ES47GlanceDo::None && Rd == ES47GlanceReady::Free) { G.NoticeWait = 2; break; }
 				Fd.bNoticed = true;
-				if (!G.S.bTaught && M->UI)
+				const int32 NightNow = FS47FreeformSession::NightOf(F.Clock());
+				const bool bThought = !G.S.bTaught && G.ThoughtNight != NightNow && M->UI;
+				if (bThought) G.ThoughtNight = NightNow;
+				if (bThought)
 					M->UI->Thought(Fd.At == EAt::Truck ? TEXT("The dishes by the truck are aimed at it. Nobody sent them there.") : TEXT("That dish is aimed at the control room window. Nothing in the log sent it there."), 5.5f);
 				if (Did == ES47GlanceDo::Take) G.S.bTaught = true;
 				S47Rumble::Pulse(M, .3f, .9f, S47Rumble::Low);
@@ -322,6 +377,9 @@ namespace S47DreadArrayLocal
 		const bool bLiveNow = bLiveDue && bSaro && !bInside && !bDriving;
 		const bool bLieNow = bLooking && !bDriving;
 		if (!bAwayNow && !bFromTruck && !bLiveNow && !bLieNow) return;
+		G.AskWait = FMath::Max(0., G.AskWait - Dt);
+		if (G.AskWait > 0) return;
+		G.AskWait = AskEvery;
 		int32 V = -1; bool bLie = false;
 		if (!S47Dread30::Want(F, FacesBeat(), V, &bLie)) return;
 		if (bLie)
@@ -345,8 +403,10 @@ namespace S47DreadArrayLocal
 		}
 		if (bLiveDue)
 		{
-			if (bLiveNow && TryLive(M, F, In, Night)) S47Dread30::Did(FacesBeat(), V);
-			return; // week four's live turn waits for the player out in the field
+			if (bLiveNow && TryLive(M, F, In, Night)) { S47Dread30::Did(FacesBeat(), V); return; }
+			// REVIEW-20261202 (6): it waits for the player out in the field until 02:00; the truck's dishes do not wait for it, and after
+			// 02:00 the night's beat is the plain one
+			if (!bFromTruck && FS47Happenings::NightHour(F.Clock()) < LiveUntilHour) return;
 		}
 		if (!bAwayNow && !bFromTruck) return;
 		const EAt At = bFromTruck ? EAt::Truck : EAt::Window;
@@ -359,6 +419,7 @@ namespace S47DreadArrayLocal
 			X.bInView = bLooking && InView(Eye, Fwd, DishPoint(W, I));
 			X.bMoving = W->DishMoving(I);
 			X.bTaken = G.S.Find(X.Id) != nullptr || !W->DishRemoteAvailable(I);
+			X.Group = GroupOf(X.Id);
 			C.Add(X);
 		}
 		const int32 Count = FacesCount(Night, V, At);
@@ -381,13 +442,32 @@ namespace S47DreadArrayLocal
 		M->RequestAutosave();
 	}
 
+	// REVIEW-20261202 (1): a stall a script owns: the week case's at the cab (dead until its rules let it catch), or a cab held by the time away
+	bool ScriptedStall(const US47Main* M)
+	{
+		if (!M || !M->World) return true;
+		if (M->World->CabHeld && M->World->CabHeld()) return true;
+		const FS47FreeformSession* F = M->Freeform.Get();
+		if (F && F->WeekCase.IsValid()) { const FS47WeekCase::FCab& C = F->WeekCase->CabNow(); if (C.bStalled && !C.bCaught) return true; }
+		return false;
+	}
+
 	void EndPulse(US47Main* M, bool bCounted)
 	{
 		FPulse& P = G.P;
 		if (!P.bOn) return;
 		P.bOn = false;
-		if (M && M->World) { M->World->Trouble.Dim = P.DimWas; M->World->Trouble.HoldKey(false); }
-		if (!M || !M->Freeform) return;
+		if (!Alive(M)) return;
+		if (IsValid(M->World))
+		{
+			// the scripted state as it is now, not as it was when the pulse began; the hold given back only if the pulse took it
+			FS47TruckTrouble& Tr = M->World->Trouble;
+			if (P.Wrote >= 0 && !FMath::IsNearlyEqual(Tr.Dim, P.Wrote)) P.Base = Tr.Dim;
+			Tr.Dim = P.Base;
+			if (P.bHeld && !ScriptedStall(M)) Tr.HoldKey(false);
+		}
+		P.bHeld = false;
+		if (!M->Freeform) return;
 		if (bCounted && !P.bLie)
 		{
 			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_truckpulse_d%d"), P.Night), PulseRecord(P.Count, P.Period, P.Source));
@@ -398,7 +478,7 @@ namespace S47DreadArrayLocal
 
 	void StepPulse(US47Main* M, double Dt)
 	{
-		if (!M->World) return;
+		if (!IsValid(M->World)) return;
 		FS47TruckTrouble& Tr = M->World->Trouble;
 		const FString Stage = Tr.Stage();
 		FPulse& P = G.P;
@@ -406,7 +486,10 @@ namespace S47DreadArrayLocal
 		{
 			if (!PulseOn() || !M->World->bDriving || Tr.Kind() != ES47Trouble::Stall || !M->Freeform->Active()) { EndPulse(M, false); G.PrevStage = Stage; return; }
 			P.T += Dt;
-			Tr.Dim = P.DimWas * PulseLevel(P.T, P.Period);
+			// REVIEW-20261202 (3): a dim something else set since (a happening's .05) is followed, and the pulse never lifts it
+			if (P.Wrote >= 0 && !FMath::IsNearlyEqual(Tr.Dim, P.Wrote)) P.Base = Tr.Dim;
+			P.Wrote = FMath::Min(P.Base, PulseLevel(P.T, P.Period));
+			Tr.Dim = P.Wrote;
 			const int32 Beat = FMath::Min(P.Count, int32(FMath::FloorToDouble(P.T / P.Period)) + 1);
 			while (P.Beats < Beat)
 			{
@@ -420,7 +503,7 @@ namespace S47DreadArrayLocal
 		}
 		const bool bFailed = G.PrevStage == TEXT("cranking") && Stage == TEXT("pause");
 		G.PrevStage = Stage;
-		if (!bFailed || !PulseOn() || !M->World->bDriving || !Tr.WantsKey() || Tr.Dim < .99) return;
+		if (!bFailed || !PulseOn() || !M->World->bDriving || !Tr.WantsKey() || Tr.Dim < .99 || ScriptedStall(M)) return;
 		FS47FreeformSession& F = *M->Freeform;
 		if (!F.Active() || F.InTutorial()) return;
 		const int32 Night = FS47FreeformSession::NightOf(F.Clock());
@@ -438,8 +521,8 @@ namespace S47DreadArrayLocal
 		int32 V = -1; bool bLie = false;
 		if (!S47Dread30::Want(F, PulseBeat(), V, &bLie)) return;
 		P = FPulse();
-		P.bOn = true; P.bLie = bLie; P.Period = Period; P.Count = PulseCount(V, bLie); P.Night = Night; P.DimWas = Tr.Dim; P.Source = SourceNames[LastSource];
-		Tr.HoldKey(true); // the key does nothing while it pulses
+		P.bOn = true; P.bLie = bLie; P.Period = Period; P.Count = PulseCount(V, bLie); P.Night = Night; P.Base = Tr.Dim; P.Wrote = -1; P.Source = SourceNames[LastSource];
+		Tr.HoldKey(true); P.bHeld = true; // the key does nothing while it pulses (S47World's CabUse and CabIgnition ask PulseHolds)
 		S47Dread30::Did(PulseBeat(), V, bLie);
 		UE_LOG(LogTemp, Display, TEXT("S47: dread truck pulse: night %d, %d pulses every %.3f s (%s)%s"), Night, P.Count, Period, *P.Source, bLie ? TEXT(" (the lie)") : TEXT(""));
 	}
@@ -477,9 +560,18 @@ bool S47DreadArray::Use(US47Main* M, const FString& Dish, const FVector2D& Aim)
 	M->RequestAutosave();
 	return true;
 }
+bool S47DreadArray::PulseHolds() { return S47DreadArrayLocal::G.P.bOn; }
+bool S47DreadArray::DeadKey(US47Main* M)
+{
+	// REVIEW-20261202 (2): E or the key while it pulses: a dead click, nothing else (not out of the cab, not the engine)
+	if (!PulseHolds()) return false;
+	if (S47DreadArrayLocal::Alive(M) && M->Audio) { FS47Sound O; O.Gain = .25f; O.Rate = 1.3f; M->Audio->Sfx(TEXT("click"), O); }
+	return true;
+}
 void S47DreadArray::Hide(US47Main* M)
 {
 	using namespace S47DreadArrayLocal;
+	if (!Alive(M)) { G.P = FPulse(); return; }
 	EndPulse(M, false);
 	GiveBackAll(M, G.S.Faced, nullptr);
 }
@@ -489,7 +581,8 @@ void S47DreadArray::Load(const S47J::FObj& O)
 	using namespace S47DreadArrayLocal;
 	for (const FFaced& F : G.S.Faced) G.GiveBack.AddUnique(F.Id);
 	G.S.Load(O);
-	G.Away = G.Indoor = G.NoticeWait = 0;
+	G.Away = G.Indoor = G.NoticeWait = G.AskWait = 0;
+	G.ThoughtNight = 0;
 	G.PrevStage.Empty();
 	G.P = FPulse(); // (a pulse under way is not saved: the session that held the key is gone with it)
 }
@@ -575,6 +668,32 @@ bool S47DreadArray::SelfTest(TArray<FString>& Lines)
 		const S47Dread30::FDef* Fa = S47Dread30::DefOf(FacesBeat());
 		const S47Dread30::FDef* Tp = S47Dread30::DefOf(PulseBeat());
 		Check(Fa && Fa->MinNight == 8 && Tp && Tp->MinNight >= 8 && Tp->Variants >= 4, TEXT("the dread ledger has both beats: the array from night 8, the pulse from week 2"));
+	}
+	// ---- REVIEW-20261202: the array's reading and its alarm with an aimed dish; the switch's hand-back; letting go; no deaf branch ----
+	{
+		using EK = S47ArrayWork::EFault;
+		FState S;
+		FFaced A; A.Id = TEXT("S-11"); A.Night = 9;
+		S.Faced = { A };
+		const bool bOnAimed = S.Skewed(true, TEXT("S-11")), bOffAimed = S.Skewed(false, TEXT("S-11"));
+		Check(FaultWith(EK::None, bOnAimed) == EK::Skewed && FaultWith(EK::None, bOffAimed) == EK::None && FaultWith(EK::NoPower, bOnAimed) == EK::NoPower && FaultWith(EK::None, S.Skewed(true, TEXT("S-12"))) == EK::None,
+			TEXT("DishFault: an aimed dish reads SKEWED, its own fault first; with the switch 0 it reads as before"));
+		const TArray<FString> Down = { TEXT("S-11"), TEXT("S-13") };
+		const TArray<FString> On = AlarmDown(Down, [&](const FString& D) { return S.Skewed(true, D); }), Off = AlarmDown(Down, [&](const FString& D) { return S.Skewed(false, D); });
+		Check(On.Num() == 1 && On[0] == TEXT("S-13") && Off == Down, TEXT("the alarm: an aimed dish does not ring, a real fault does; with the switch 0 nothing is left out"));
+		FState H = S;
+		Check(H.HandBack(true).IsEmpty() && H.Faced.Num() == 1, TEXT("the switch on: nothing handed back"));
+		const TArray<FString> Back = H.HandBack(false);
+		Check(Back.Num() == 1 && Back[0] == TEXT("S-11") && H.Faced.IsEmpty() && !H.Skewed(true, TEXT("S-11")), TEXT("the switch 0: every aimed dish handed back to the array, none kept"));
+		FFaced Seen = A; Seen.bNoticed = true;
+		Check(LetsGo(Seen, 9 + KeepNights + 1) && !LetsGo(Seen, 9 + KeepNights) && !LetsGo(A, 30), TEXT("a seen aimed dish lets go after three nights; one never seen waits for the player"));
+		const FS47ArrayWear::FBranch& B0 = FS47ArrayWear::Branches()[0];
+		Check(GroupOf(B0.Dishes[0]) == B0.Id && GroupOf(S47ArrayWork::CoreDishes()[0]) == TEXT("core"), TEXT("a dish's group is its branch, or the core"));
+		TArray<FCand> C;
+		for (int32 I = 0; I < 3; ++I) { FCand K; K.Index = I; K.Id = FString::Printf(TEXT("X-%d"), I); K.X = 20 + I; K.Z = -30; K.Group = TEXT("west"); C.Add(K); }
+		C[2].bTaken = true; // already aimed
+		const TArray<int32> Got = Pick(C, FVector2D(0, 0), 3, 5);
+		Check(Got.Num() == 1, FString::Printf(TEXT("a group always keeps one dish hearing (two free, one aimed: one more taken, got %d)"), Got.Num()));
 	}
 	return bOk;
 }

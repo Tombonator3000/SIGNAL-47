@@ -47,8 +47,7 @@ EArrayFault FS47FreeformWorld::DishFault(const FString& Dish,bool* bSabotage) co
   if(bSabotage)*bSabotage=bSabotaged;
   return ServiceKind==EArrayFault::None?EArrayFault::Skewed:ServiceKind; // an old relay order is a relay fault (its dish is not shown skewed)
  }
- if(S47DreadArray::Faced(Dish))return EArrayFault::Skewed; // DREAD-ARRAY-20261202: aimed at the station with no command; lost until reset by hand
- return EArrayFault::None;
+ return S47DreadArray::FaultWith(EArrayFault::None,S47DreadArray::Faced(Dish)); // DREAD-ARRAY-20261202: aimed with no command: SKEWED, lost until reset by hand
 }
 bool FS47FreeformWorld::DishWorking(const FString& Dish) const{return DishFault(Dish)==EArrayFault::None;}
 TArray<FString> FS47FreeformWorld::DownDishes() const
@@ -445,8 +444,7 @@ void FS47FreeformWorld::StepBranchJob(double Dt)
 void FS47FreeformWorld::StepAlarm(double Dt)
 {
  if(!Ready())return;
- TArray<FString> Down=DownDishes();
- Down.RemoveAll([](const FString& D){return S47DreadArray::Faced(D);}); // DREAD-ARRAY-20261202: no fault anyone reported: the alarm does not ring for an aimed dish
+ const TArray<FString> Down=S47DreadArray::AlarmDown(DownDishes(),[](const FString& D){return S47DreadArray::Faced(D);}); // DREAD-ARRAY-20261202: no fault anyone reported: no alarm for an aimed dish
  if(!bAlarmBase){Alarm.Baseline(Down);bAlarmBase=true;return;}
  TArray<FString> Fresh;
  if(Alarm.Update(Down,Fresh)&&S47ArrayWork::Alarm())UE_LOG(LogTemp,Display,TEXT("S47: array alarm: %s stopped working"),*FString::Join(Fresh,TEXT(" ")));

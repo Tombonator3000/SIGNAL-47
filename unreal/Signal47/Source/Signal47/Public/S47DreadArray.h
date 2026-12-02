@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47ArrayWork.h"
 
 class US47Main;
 struct FS47Dish;
@@ -53,12 +54,23 @@ namespace S47DreadArray
 	SIGNAL47_API bool InView(const FVector& Eye, const FVector& Fwd, const FVector& P, double MaxDist = ViewFar);
 	// How many dishes a beat aims: week 2 one, week 3 three to five, week 4 two or three (at the truck) or one (the window).
 	SIGNAL47_API int32 FacesCount(int32 Night, int32 Variant, EAt At);
-	struct FCand { int32 Index = -1; FString Id; double X = 0, Z = 0; bool bBusy = false, bInView = false, bMoving = false, bTaken = false; };
+	// REVIEW-20261202 (7): which sector group a dish hears for: its outer branch's id, or "core" for the twelve in the middle.
+	SIGNAL47_API FString GroupOf(const FString& Dish);
+	struct FCand { int32 Index = -1; FString Id; double X = 0, Z = 0; bool bBusy = false, bInView = false, bMoving = false, bTaken = false; FString Group; };
 	// The Count dishes nearest Near that are free (not busy, not seen, not turning, not aimed already) and at least MinFrom from it; a
-	// little of the seed's choice among the nearest (Salt). Empty when none is free.
+	// little of the seed's choice among the nearest (Salt). Empty when none is free. A group (Group, empty: no rule) always keeps at least
+	// one dish that is neither busy nor aimed: no branch goes wholly deaf for this beat.
 	SIGNAL47_API TArray<int32> Pick(const TArray<FCand>& C, const FVector2D& Near, int32 Count, uint32 Salt, double MinFrom = 12);
 
 	struct FFaced { FString Id; double Az = 0, El = 0; int32 Night = 0; EAt At = EAt::Window; bool bNoticed = false; };
+	// REVIEW-20261202 (7): a seen aimed dish lets go by itself after this many nights (its relay drops back; the sector is heard again).
+	constexpr int32 KeepNights = 3;
+	SIGNAL47_API bool LetsGo(const FFaced& F, int32 Night);
+	// REVIEW-20261202 (9): the array's reading of a dish with its own fault (Own) and whether it is aimed (bAimed: Faced, so false with the
+	// switch off): its own fault first; aimed, SKEWED; else none.
+	SIGNAL47_API S47ArrayWork::EFault FaultWith(S47ArrayWork::EFault Own, bool bAimed);
+	// The dishes the array alarm hears as down: an aimed one is not (no fault anyone reported).
+	SIGNAL47_API TArray<FString> AlarmDown(const TArray<FString>& Down, TFunctionRef<bool(const FString&)> Aimed);
 	struct SIGNAL47_API FState
 	{
 		TArray<FFaced> Faced;
@@ -69,6 +81,8 @@ namespace S47DreadArray
 		// It reads SKEWED (and is lost to its sector): aimed, with the switch on.
 		bool Skewed(bool bOn, const FString& Id) const { return bOn && Find(Id) != nullptr; }
 		bool Release(const FString& Id); // reset by hand (or taken by a fault): no longer aimed
+		// The switch off: every aimed dish is handed back (returned, and none kept); on: nothing.
+		TArray<FString> HandBack(bool bOn);
 		S47J::FObj Save() const;          // nullptr when there is nothing to keep
 		void Load(const S47J::FObj& O);   // missing: nothing aimed
 	};
@@ -98,6 +112,8 @@ namespace S47DreadArray
 	SIGNAL47_API FString Label(const FString& Dish); // the cabinet's line for an aimed dish; empty for any other
 	SIGNAL47_API bool Use(US47Main* M, const FString& Dish, const FVector2D& Aim); // E at its cabinet: the relay reset by hand
 	SIGNAL47_API void Hide(US47Main* M); // the session ends: every aimed dish back on remote where it stands, the pulse stopped
+	SIGNAL47_API bool PulseHolds(); // a pulse holds the key now (the cab's E and the ignition do nothing)
+	SIGNAL47_API bool DeadKey(US47Main* M); // while it holds: a dead click, true (consumed); else false
 	SIGNAL47_API S47J::FObj Save();
 	SIGNAL47_API void Load(const S47J::FObj& O);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
