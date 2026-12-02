@@ -122,6 +122,7 @@
 #include "S47Openings.h"
 #include "S47FigureRig.h"
 #include "S47NightLog.h" // FELT-WEEK1-REST (8)
+#include "S47UfoClose.h" // UFO-CLOSE-20261203
 #include "Components/MaterialBillboardComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
@@ -5309,6 +5310,8 @@ bool FS47Happenings::BeginCar(bool bForced,FString& Why)
  Now=FActive();Now.Id=TEXT("car_dies");Now.Len=9;Now.bForced=bForced;Now.Serial=Serial+1;
  Now.At=D->Pos;Now.Dir=FVector(-FMath::Sin(D->Heading),0,-FMath::Cos(D->Heading));
  Now.Clock=M->Freeform->Clock();
+ // UFO-CLOSE-20261203 (s47.ufo.CarDiesCraft): from night 8 and 22:00, about half: the craft itself hangs over the truck instead
+ if(S47UfoClose::CarCraftBegin(M,Now.Serial))Now.Variant=TEXT("craft");
  return true;
 }
 void FS47Happenings::StepCar(double Dt)
@@ -5321,7 +5324,9 @@ void FS47Happenings::StepCar(double Dt)
  const double T=FMath::Clamp(Now.Age/6.,0.,1.);
  const FVector Side=FVector(-Now.Dir.Z,0,Now.Dir.X);
  const FVector At=Truck+Now.Dir*FMath::Lerp(-240.,320.,T)+Side*FMath::Lerp(-18.,24.,T)+FVector(0,FMath::Lerp(90.,55.,T)-30.*FMath::Sin(T*UE_DOUBLE_PI),0);
- if(FProp* P=Prop(TEXT("passer"))){PoseProp(*P,At,0);ShowProp(*P,Now.Age<6.5);}
+ // UFO-CLOSE-20261203: the craft over the truck owns the light (the passer stays hidden); it stalls the engine itself (no key)
+ const bool bCraft=Now.Variant==TEXT("craft")&&S47UfoClose::CarCraftStep(M,Now.Age,Truck,Now.Dir);
+ if(FProp* P=Prop(TEXT("passer"))){PoseProp(*P,At,0);ShowProp(*P,!bCraft&&Now.Age<6.5);}
  auto& Tr=M->World->Trouble;
  if(Now.Stage==0&&Now.Age>1.9)
  {
@@ -5331,10 +5336,10 @@ void FS47Happenings::StepCar(double Dt)
  if(Now.Stage==1&&Now.Age>2.7)
  {
   Now.Stage=2;Tr.Dim=.02;bDimmed=true;
-  if(D)Tr.Start(ES47Trouble::Sputter,[]{FS47TroubleOpts O;O.Len=1.6;return O;}());
-  if(M->Audio)M->Audio->Boom(.35f);
+  if(D&&!bCraft)Tr.Start(ES47Trouble::Sputter,[]{FS47TroubleOpts O;O.Len=1.6;return O;}());
+  if(M->Audio&&!bCraft)M->Audio->Boom(.35f); // (the craft is silent)
  }
- if(Now.Stage==2&&Now.Age>6.4)
+ if(Now.Stage==2&&Now.Age>(bCraft?7.:6.4))
  {
   Now.Stage=3;Tr.Dim=1;bDimmed=false;
   if(D)Tr.Start(ES47Trouble::Flicker,[]{FS47TroubleOpts O;O.Len=.5;return O;}());
@@ -5343,12 +5348,14 @@ void FS47Happenings::StepCar(double Dt)
  {
   Now.Stage=4;
   auto* F=M->Freeform.Get();
-  F->RecordEvidence(FString::Printf(TEXT("car_dies_d%d"),F->Day()),FString::Printf(TEXT("On the road at %s the headlights, the dash and the radio went dead for about four seconds while a light went over the truck, low. The engine coughed and kept running. Nothing on the road after, and nothing in the sky."),*S47Hap::ClockText(Now.Clock)));
+  if(Now.Variant==TEXT("craft"))F->RecordEvidence(FString::Printf(TEXT("car_dies_d%d"),F->Day()),FString::Printf(TEXT("On the road at %s something stopped over the truck, low, no sound. White light straight down through the windshield. The dash went dead, the compass card went round and round, the radio was nothing but carrier. The engine died under it. Then it was not there, and the engine caught again by itself."),*S47Hap::ClockText(Now.Clock)));
+  else F->RecordEvidence(FString::Printf(TEXT("car_dies_d%d"),F->Day()),FString::Printf(TEXT("On the road at %s the headlights, the dash and the radio went dead for about four seconds while a light went over the truck, low. The engine coughed and kept running. Nothing on the road after, and nothing in the sky."),*S47Hap::ClockText(Now.Clock)));
   Deed(TEXT("You were on the road when your lights went out."));
  }
  if(Now.Age>=Now.Len)
  {
   if(bDimmed){Tr.Dim=1;bDimmed=false;}
+  if(Now.Variant==TEXT("craft"))S47UfoClose::CarCraftEnd(M);
   // Half the time the dash clock is not right afterwards: part of the same passing, so before its rest begins.
   auto* F=M->Freeform.Get();
   if(Now.bForced||FS47NightRhythm::Roll(F->Seed(),F->Day(),0x41484541u)<.5f){FString Why;if(!StartEvent(TEXT("clock_ahead"),FString(),Now.bForced,Why)){UE_LOG(LogS47Happen,Display,TEXT("S47: happening clock_ahead after the passing refused: %s"),*Why);}}
@@ -5597,6 +5604,9 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
   Now.Len+=S47Hap::LeadSit(FVector2D::Distance(FVector2D(SaroX,SaroZ),FVector2D(Ring.X,Ring.Z)));
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at the place a slip pointed to: it sits on the ground %.0f s after it comes down"),Now.Len-S47Hap::LandingLen);
  }
+ // UFO-CLOSE-20261203 (s47.ufo.LandingStays): from night 15 it waits on the ground for the player (S47UfoClose::LandingStayStep), then
+ // lifts straight up; its length is only the most it may wait
+ if(S47UfoClose::LandingStayBegin(M,Now.Serial,bForced,bSpine)){Now.Variant=TEXT("stays");Now.Len=S47Hap::LandingLen+S47UfoClose::StayMaxSeconds+S47UfoClose::HoldGiveUp+S47UfoClose::LiftSeconds+5.;}
  return true;
 }
 void FS47Happenings::StepLanding(double Dt)
@@ -5629,12 +5639,21 @@ void FS47Happenings::StepLanding(double Dt)
  const double T=FMath::Clamp(Down/20.,0.,1.);
  const double Up=FMath::Lerp(260.,5.,1.-FMath::Square(1.-T));
  const FVector At=Ground+FVector(FMath::Sin(Now.Age*.4)*6,Up,0);
+ // UFO-CLOSE-20261203 (s47.ufo.LandingStays): down, one that waits is the craft's own (lamps low, waiting, holding, the lift)
+ const bool bStays=Now.Variant==TEXT("stays")&&S47UfoClose::LandingStayIs(Now.Serial);
+ FVector StayAt=At;bool bStayShown=false,bStayGone=false;
+ if(bStays&&bHere&&Down>=20)bStayGone=S47UfoClose::LandingStayStep(M,Dt,Ground,Down-20.,StayAt,bStayShown);
  if(FProp* P=Prop(TEXT("lander")))
  {
-  PoseProp(*P,At,Now.Age*.3);
-  const bool bOn=bHere&&Down>=0&&(Down<20+Sit||(Down-Sit<23.5&&FMath::Fmod(Down-Sit,.6)<.35));
-  ShowProp(*P,bOn);
+  if(bStays&&Down>=20){PoseProp(*P,StayAt,Now.Age*.3);ShowProp(*P,bHere&&bStayShown);}
+  else
+  {
+   PoseProp(*P,At,Now.Age*.3);
+   const bool bOn=bHere&&Down>=0&&(Down<20+Sit||(Down-Sit<23.5&&FMath::Fmod(Down-Sit,.6)<.35));
+   ShowProp(*P,bOn);
+  }
  }
+ if(bStayGone)Now.Len=FMath::Min(Now.Len,Now.Age);
  // LEAD-FELT-20261110: or from SARO's control room, out through the window the player is looking out of toward it (WindowLine).
  bool bPane=false;
  if(bHere&&Down>=0&&!Now.bSeen&&M->Player&&Seen(At,4500,38))
@@ -5649,7 +5668,7 @@ void FS47Happenings::StepLanding(double Dt)
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing seen at %.0f m%s"),FVector::Dist(Eye(),At),bPane?TEXT(" through a SARO window"):TEXT(""));
  }
  // LEAD-FELT-20261110: sitting, it goes as the player comes up to it (S47Hap::LeadSitGone, by the tier): the pulse now, and out.
- if(Sit>0&&bHere&&Down>=20&&Down<20+Sit&&AwayFrom(Ground)<S47Hap::LeadSitGone(S47NightTiers::AtClockPlace(M->Freeform->Clock(),FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->AwayOutdoorsNow())))
+ if(!bStays&&Sit>0&&bHere&&Down>=20&&Down<20+Sit&&AwayFrom(Ground)<S47Hap::LeadSitGone(S47NightTiers::AtClockPlace(M->Freeform->Clock(),FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->AwayOutdoorsNow())))
  {
   Now.Len=FMath::Min(Now.Len,Now.Age+6.);
   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing: the player came up to it (%.0f m), it goes"),AwayFrom(Ground));
