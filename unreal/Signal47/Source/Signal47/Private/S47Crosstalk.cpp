@@ -4,6 +4,12 @@
 #include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47EventsWait.h"
+#include "S47FarmSite.h"
+#include "S47FreeformDirector.h"
+#include "S47Rumble.h"
+#include "S47Script.h"
+#include "S47Seen.h"
+#include "S47Walker.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -41,6 +47,8 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvJobLeak(TEXT("s47.hive.JobLeak"), 1,
 		TEXT("HIVE-PLACES-20261201 (Tom, 1 Dec): 1 from week two, about a third of the nights (never on 13, 16, 25 or a week case's night), the night's extra pulse on the pulsar card is one of the hive's acts leaking: its source at the act's place, its bearing marks the place as a caught CROSSTALK does (same record, same weekly cap) and the act waits there for the player. 0: as before."));
 	int32 ForceRealPlaces = -1, ForceJobLeak = -1; // the self-test's holds
+	TAutoConsoleVariable<int32> CvArrivalFelt(TEXT("s47.signal.ArrivalFelt"), 1,
+		TEXT("FELT-0212 (Tom 2 Dec; audit 6): 1 reaching the circle a caught CROSSTALK carrier pointed at is always an arrival (the carrier keyed in the ears, a low roll on the pad, the toast \"This is where the carrier pointed.\"), and if its act has not come 20 game minutes later the place's marks are left where it pointed (or a field record of the wait), so the trip is never empty. 0: as before (the toast only when the act came)."));
 
 	uint32 Mix(uint32 X) { X ^= X >> 16; X *= 0x7feb352du; X ^= X >> 15; X *= 0x846ca68bu; X ^= X >> 16; return X; }
 	double Unit(uint32 X) { return double(Mix(X) & 0xffffffu) / double(0x1000000u); }
@@ -70,6 +78,9 @@ namespace S47CrosstalkLocal
 		uint32 Told = 0, Seen = 0, Reacted = 0, Ended = 0, Arrived = 0, ListenSaid = 0;
 		// TENSION-20261127 slice 2: circled as a promise; started at the player's arrival; its end said (kept or gone); the next try
 		uint32 Promised = 0, PromisePlayed = 0, PromiseSaid = 0;
+		// FELT-0212: the arrival said, the trace left; when the arrival was (the game's clock)
+		uint32 ArrivalSaid = 0, Traced = 0;
+		double ArriveAt[Slots] = {};
 		double PromiseTry[Slots] = {};
 		FString PromiseWhy[Slots];
 		bool bFollowSaid = false;
@@ -115,9 +126,9 @@ namespace S47CrosstalkLocal
 		}
 		if (bSame) return;
 		const FEar Was = E;
-		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid };
+		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced };
 		for (const auto Mk : Masks) E.*Mk = 0;
-		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
+		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = E.ArriveAt[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
 		for (const FS47HiveEmission& X : Tonight)
 		{
 			const int32 S = X.Slot;
@@ -125,7 +136,7 @@ namespace S47CrosstalkLocal
 			E.bKey[S] = true; E.KeyAct[S] = X.ActId; E.KeyStart[S] = X.StartClock;
 			for (int32 J = 0; J < Slots; ++J) if (Was.bKey[J] && Was.KeyAct[J] == X.ActId && Was.KeyStart[J] == X.StartClock)
 			{
-				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J]; E.PromiseTry[S] = Was.PromiseTry[J]; E.PromiseWhy[S] = Was.PromiseWhy[J];
+				E.Hold[S] = Was.Hold[J]; E.Listened[S] = Was.Listened[J]; E.PromiseTry[S] = Was.PromiseTry[J]; E.PromiseWhy[S] = Was.PromiseWhy[J]; E.ArriveAt[S] = Was.ArriveAt[J];
 				for (const auto Mk : Masks) if (Was.*Mk & Bit(J)) E.*Mk |= Bit(S);
 				break;
 			}
@@ -140,6 +151,18 @@ bool S47Crosstalk::On()
 	using namespace S47CrosstalkLocal;
 	return (ForceOn >= 0 ? ForceOn != 0 : CvOn.GetValueOnGameThread() != 0) && S47Hive::On();
 }
+
+// FELT-0212 (s47.signal.ArrivalFelt): see S47Crosstalk.h
+bool S47Crosstalk::ArrivalFeltOn() { return S47CrosstalkLocal::CvArrivalFelt.GetValueOnGameThread() != 0; }
+S47Crosstalk::EArrival S47Crosstalk::ArrivalDo(bool bOn, bool bIn, bool bWas, bool bCame, bool bPlayed, double SinceArrive, bool bTraced)
+{
+	if (!bOn) return EArrival::None;
+	if (bIn && !bWas) return EArrival::Arrive;
+	if (bWas && !bCame && !bPlayed && !bTraced && FMath::IsFinite(SinceArrive) && SinceArrive >= TraceAfterS) return EArrival::Trace;
+	return EArrival::None;
+}
+FString S47Crosstalk::ArrivalToast() { return TEXT("CROSSTALK / This is where the carrier pointed."); }
+FString S47Crosstalk::TraceToast() { return TEXT("CROSSTALK / Nothing came. The ground here is pressed flat: look closer."); }
 
 bool S47Crosstalk::RealPlacesOn()
 {
@@ -699,7 +722,9 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		{
 			FVector2D To; FString Target;
 			if (!CrosstalkTarget(E, To, Target)) continue;
-			if (FVector2D::Distance(Player, To) <= S47Crosstalk::FollowM) Ear.Arrived |= B;
+			const bool bWasHere = (Ear.Arrived & B) != 0; // FELT-0212
+			const bool bInCircle = FVector2D::Distance(Player, To) <= S47Crosstalk::FollowM;
+			if (bInCircle) Ear.Arrived |= B;
 			// (a lure: the drawing out is the act itself)
 			bool bCame = E.bLure;
 			const int32 Act = E.ActId.IsNone() ? -1 : S47Hive::Find(E.ActId);
@@ -726,10 +751,54 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					}
 				}
 			}
+			// FELT-0212 (s47.signal.ArrivalFelt): the arrival is always felt; an act that never comes leaves a trace to find
+			const S47Crosstalk::EArrival Felt = S47Crosstalk::ArrivalDo(S47Crosstalk::ArrivalFeltOn(), bInCircle, bWasHere, bCame, (Ear.PromisePlayed & B) != 0, Now - Ear.ArriveAt[E.Slot], (Ear.Traced & B) != 0);
+			if (Felt == S47Crosstalk::EArrival::Arrive)
+			{
+				Ear.ArriveAt[E.Slot] = Now; Ear.ArrivalSaid |= B;
+				if (M->UI) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6);
+				if (M->Audio)
+				{
+					// the carrier keyed in the ears a moment, its own pattern, as the receiver had it; and the set's crackle under it
+					const S47Crosstalk::FShape Sh = S47Crosstalk::Shape(E, Week);
+					S47Crosstalk::Marks(E.Pattern, Sh.Period, 1.f, 1e-3, FMath::Min(3., Sh.Period * 2.2), [this](const S47SignalBasis::FSound& X) { M->Audio->Beep(X.Hz, X.Len, .07f, float(X.At), X.Wave); });
+					FS47Sound Crack; Crack.Gain = .3f; Crack.Rate = .85f; M->Audio->Sfx(M->Audio->Or(TEXT("radio_crackle_short"), TEXT("click")), Crack);
+				}
+				S47Rumble::Pulse(M, .4f, .9f, S47Rumble::Low);
+				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk felt: night %d slot %d, the player reached %s (%s)"), Night, E.Slot, *Target, bCame ? TEXT("its act has come") : TEXT("its act not yet"));
+			}
+			else if (Felt == S47Crosstalk::EArrival::Trace)
+			{
+				Ear.Traced |= B;
+				bool bMarks = false;
+				const bool bFree = FarmSite && !(FarmSite->Armed() && !FarmSite->Raked()) && !FarmSite->FieldVisit() && !FarmSite->VisitWantsGround();
+				if (bFree && Target != TEXT("crosstalk") && EventPlaces && Director)
+				{
+					if (const FS47EventPlace* P = EventPlaces->Find(Target))
+					{
+						const FVector At = Director->LightPlacePoint(Target);
+						if (!At.IsZero()) { FarmSite->Arm(Now, P->Id, P->Title, FS47EventPlaces::AreaOf(*P), At); bMarks = true; }
+					}
+				}
+				else if (bFree && bInCircle && M->Player && M->World && !M->World->bDriving)
+				{
+					// out on the land where it pointed: beside the player, a few metres on, the open ground found by the marks themselves
+					const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
+					const FVector Ahead = FVector(Cam.Forward.X, 0, Cam.Forward.Z).GetSafeNormal();
+					FarmSite->Arm(Now, TEXT("crosstalk"), TEXT("where the carrier pointed"), M->World->Area, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z) + Ahead * 9.);
+					bMarks = true;
+				}
+				const FString Key = FString::Printf(TEXT("crosstalk-trace-%d-%d"), Night, E.Slot);
+				if (!HasFinding(Key)) RecordEvidence(Key, FString::Printf(TEXT("%s. Out where the carrier pointed. Nothing came while I was there%s"), *S47Script::PlayerClock(Now),
+					bMarks ? TEXT(", but something had been: the ground pressed flat, a haze low over it.") : TEXT(". It knew I had come.")));
+				if (bMarks && bInCircle && M->UI) M->UI->Toast(S47Crosstalk::TraceToast(), 7);
+				if (bInCircle) S47Rumble::Pulse(M, .3f, .6f, S47Rumble::Low);
+				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk felt: night %d slot %d, its act never came at %s: %s"), Night, E.Slot, *Target, bMarks ? TEXT("the marks left there") : TEXT("a field record of the wait"));
+			}
 			if ((Ear.Arrived & B) && bCame)
 			{
 				S47Hive::NoteEmission(E.Slot, ES47HiveHeard::Followed);
-				if (M->UI) M->UI->Toast(TEXT("CROSSTALK / This is where the carrier pointed."), 6);
+				if (M->UI && !(Ear.ArrivalSaid & B)) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6); // (FELT-0212: said at the arrival already)
 				if (!Ear.bFollowSaid && M->FieldRadio && M->FieldRadio->HearsDaleNow()) { Ear.bFollowSaid = true; M->FieldRadio->Message(S47Crosstalk::DaleLine(3)); }
 				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d followed out to %s"), Night, E.Slot, *Target);
 			}
