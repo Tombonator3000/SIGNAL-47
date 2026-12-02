@@ -1269,6 +1269,110 @@ void SS47Hud::PaintEdge(const FGeometry& G, FSlateWindowElementList& Out, int32 
 	Shade(Mesh, FLinearColor(0.02f, 0.f, 0.f));
 }
 
+// FELT-0212 (s47.photo.LiveFocus, S47PhotoLoop.h (f)): what the field camera's finder reads live, as a 1986 rangefinder camera shows it:
+// the split image in the middle patch (two halves of a line that meet as the subject comes inside 70, 30 and 12 m) over its distance
+// scale, the STEADY match needle on the left (it swings with the hand and settles on its mark once the frame is held), the light meter on
+// the right (it twitches the harder the more is out there and the more they mind the player; slammed to the pin when that jumps), the
+// frame counter in the lower corner (turning over at each frame) and the data back's word after a frame.
+void SS47Hud::PaintLiveFinder(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer, const FSlateRect& R) const
+{
+	const FS47LiveFinder& L = Vf.Live;
+	const double T = FPlatformTime::Seconds();
+	const FVector2f C((R.Left + R.Right) / 2, (R.Top + R.Bottom) / 2);
+	const FLinearColor Dim(1.f, 0.96f, 0.84f, 0.35f), Lit(1.f, 0.84f, 0.55f, 0.92f), Red(1.f, 0.32f, 0.18f, 0.95f);
+	auto Lines = [&](TArray<FVector2f> P, const FLinearColor& Col, float W) { FSlateDrawElement::MakeLines(Out, Layer + 1, G.ToPaintGeometry(), P, ESlateDrawEffect::None, Col, true, W); };
+	auto Fill = [&](float X0, float Y0, float X1, float Y1, const FLinearColor& Col)
+	{
+		if (X1 <= X0 || Y1 <= Y0) return;
+		FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2f(X1 - X0, Y1 - Y0), FSlateLayoutTransform(FVector2f(X0, Y0))), WhiteBrush.Get(), ESlateDrawEffect::None, Col);
+	};
+	auto Say = [&](const FString& Str, float X, float Y, float Px, const FLinearColor& Col)
+	{
+		if (Str.IsEmpty() || !FSlateApplication::IsInitialized()) return;
+		const FSlateFontInfo F = S47Style::Mono(Px);
+		const float W = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Str, F).X;
+		FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(FVector2f(W + 8.f, Px * 1.4f), FSlateLayoutTransform(FVector2f(X - W / 2, Y))), Str, F, ESlateDrawEffect::None, Col);
+	};
+	// ---- the split image: the upper half of the line set off one way, the lower the other, by how far the subject is out of the bands
+	{
+		const float Jit = L.bSubject ? 0.f : float(FMath::Sin(T * 2.1) * 1.5);
+		const float Dx = 22.f * FMath::Clamp(L.Split, 0.f, 1.f) + Jit;
+		const bool bShut = L.bSubject && L.Split < 0.04f;
+		const FLinearColor Col = bShut ? S47Style::Green : L.bSubject ? Lit : Dim;
+		Lines({ C + FVector2f(-22, 0), C + FVector2f(22, 0) }, Col * FLinearColor(1, 1, 1, 0.45f), 1.f);
+		Lines({ C + FVector2f(Dx, -14), C + FVector2f(Dx, 0) }, Col, 2.f);
+		Lines({ C + FVector2f(-Dx, 0), C + FVector2f(-Dx, 14) }, Col, 2.f);
+		// the double image's ghost, fainter, the other way round: it fuses as the halves meet
+		Lines({ C + FVector2f(-Dx * 0.5f, -14), C + FVector2f(-Dx * 0.5f, 0) }, Col * FLinearColor(1, 1, 1, 0.3f), 1.f);
+		Lines({ C + FVector2f(Dx * 0.5f, 0), C + FVector2f(Dx * 0.5f, 14) }, Col * FLinearColor(1, 1, 1, 0.3f), 1.f);
+		// the distance scale under it, the band the subject is in lit
+		static const TCHAR* const Marks[] = { TEXT("INF"), TEXT("70"), TEXT("30"), TEXT("12 M") };
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const bool bOn = L.bSubject && L.Band == I;
+			Say(Marks[I], C.X + (I - 1.5f) * 52.f, C.Y + 22.f, 12.f, bOn ? (I == 3 ? S47Style::Green : Lit) : Dim * FLinearColor(1, 1, 1, 0.6f));
+		}
+	}
+	// ---- the STEADY match needle, left: its mark in the middle; it swings with the hand and settles as the frame is held
+	{
+		const float X = R.Left + 34.f, Half = FMath::Min(80.f, float(R.Bottom - R.Top) * 0.22f);
+		Lines({ FVector2f(X, C.Y - Half), FVector2f(X, C.Y + Half) }, Dim, 1.f);
+		for (int32 I = -4; I <= 4; ++I) Lines({ FVector2f(X - (I == 0 ? 0.f : 3.f), C.Y + Half * I / 4.f), FVector2f(X + 4.f, C.Y + Half * I / 4.f) }, Dim, 1.f);
+		const FLinearColor MarkCol = L.bSteady ? S47Style::Green : Dim;
+		Lines({ FVector2f(X - 9, C.Y - 6), FVector2f(X + 9, C.Y - 6), FVector2f(X + 9, C.Y + 6), FVector2f(X - 9, C.Y + 6), FVector2f(X - 9, C.Y - 6) }, MarkCol, L.bSteady ? 2.f : 1.f);
+		float Y;
+		if (!L.bSubject) Y = C.Y + Half; // at rest on its stop: nothing to hold on
+		else
+		{
+			const float Off = 1.f - FMath::Clamp(L.Steady, 0.f, 1.f);
+			const float Swing = float(FMath::Sin(T * 6.3) * 0.6 + FMath::Sin(T * 11.7 + 1.3) * 0.4);
+			Y = C.Y + Half * Off * (0.35f + 0.65f * FMath::Clamp(L.Shake, 0.f, 1.f) + 0.25f) * Swing * 0.8f + Half * Off * 0.25f;
+		}
+		Lines({ FVector2f(X - 14, Y), FVector2f(X + 2, Y) }, L.bSteady ? S47Style::Green : L.bSubject ? Lit : Dim, 2.f);
+	}
+	// ---- the light meter, right: its needle twitches with the price, and slams to the pin when they notice
+	{
+		const float X = R.Right - 34.f, Half = FMath::Min(80.f, float(R.Bottom - R.Top) * 0.22f);
+		const float Bot = C.Y + Half, Span = Half * 2.f;
+		Lines({ FVector2f(X, Bot - Span), FVector2f(X, Bot) }, Dim, 1.f);
+		Lines({ FVector2f(X, Bot - Span), FVector2f(X, Bot - Span * 0.8f) }, Red * FLinearColor(1, 1, 1, 0.55f), 3.f); // the red end
+		Lines({ FVector2f(X - 4, Bot - Span), FVector2f(X + 4, Bot - Span) }, Red * FLinearColor(1, 1, 1, 0.55f), 1.f);
+		Say(TEXT("+"), X, Bot - Span - 22.f, 12.f, Dim);
+		Say(TEXT("-"), X, Bot + 4.f, 12.f, Dim);
+		const float P = FMath::Clamp(L.Price, 0.f, 1.f);
+		const float Twitch = (0.03f + 0.3f * FMath::Pow(P, 1.5f)) * float(FMath::Sin(T * 9.1) * 0.5 + FMath::Sin(T * 23.3 + 0.7) * 0.3 + FMath::Sin(T * 41.0 + 2.1) * 0.2);
+		const float Pinned = FMath::Clamp(L.Tell, 0.f, 1.f);
+		float K = FMath::Clamp(0.08f + 0.72f * P + Twitch, 0.f, 1.f);
+		K = FMath::Lerp(K, 1.f, FMath::Min(1.f, Pinned * 1.6f));
+		const float Shiver = Pinned > 0.f ? float(FMath::Sin(T * 60.0)) * 3.f * Pinned : 0.f;
+		const float Y = Bot - Span * K + Shiver;
+		const FLinearColor NeedleCol = Pinned > 0.05f || K > 0.8f ? Red : Lit;
+		Lines({ FVector2f(X - 2, Y), FVector2f(X + 14, Y) }, NeedleCol, 2.f);
+	}
+	// ---- the frame counter, lower right, turning over at each frame
+	if (L.Frames >= 0)
+	{
+		const float W = 62.f, H = 38.f;
+		const bool bHotNow = L.StampKind == 2 && L.StampT > 0.f;
+		const float Jx = bHotNow ? float(FMath::Sin(T * 47.0)) * 2.f * L.StampT : 0.f;
+		const float X0 = R.Right - 46.f - W + Jx, Y0 = R.Bottom - 40.f - 26.f - H - 18.f;
+		Fill(X0, Y0, X0 + W, Y0 + H, FLinearColor(0.f, 0.f, 0.f, 0.6f));
+		Lines({ FVector2f(X0, Y0), FVector2f(X0 + W, Y0), FVector2f(X0 + W, Y0 + H), FVector2f(X0, Y0 + H), FVector2f(X0, Y0) }, Dim, 1.f);
+		const FLinearColor Num = bHotNow ? Red : S47Style::Amber;
+		const float Rl = FMath::Clamp(L.Roll, 0.f, 1.f);
+		if (Rl < 1.f && L.FramesWas >= 0) Say(FString::Printf(TEXT("%02d"), L.FramesWas), X0 + W / 2, Y0 + 4.f - Rl * H * 0.6f, 22.f, Num * FLinearColor(1, 1, 1, 1.f - Rl));
+		Say(FString::Printf(TEXT("%02d"), L.Frames), X0 + W / 2, Y0 + 4.f + (1.f - Rl) * H * 0.6f, 22.f, Num * FLinearColor(1, 1, 1, Rl));
+		Say(TEXT("LEFT"), X0 + W / 2, Y0 + H + 1.f, 11.f, Dim);
+	}
+	// ---- the data back's word after a frame
+	if (L.StampT > 0.f && !L.Stamp.IsEmpty())
+	{
+		const float A = FMath::Pow(FMath::Clamp(L.StampT, 0.f, 1.f), 0.7f);
+		const FLinearColor Col = L.StampKind == 2 ? Red : L.StampKind == 1 ? S47Style::Amber : Dim;
+		Say(L.Stamp, C.X, C.Y + 48.f, L.StampKind > 0 ? 24.f : 18.f, Col * FLinearColor(1, 1, 1, A));
+	}
+}
+
 int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const
 {
 	// the strain's edge goes in first, under the objective, the watch and the captions
@@ -1319,6 +1423,8 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		Text(Vf.Status, C.X, R.Bottom - 40 - 26, 19.f * 1.3f, Vf.bFreeOk ? St * FLinearColor(1, 1, 1, 0.5f) : St, true);
 		Text(Vf.Hint, C.X, R.Bottom - 14 - 22, 15.f * 1.3f, Line * FLinearColor(1, 1, 1, 0.75f), true);
 		Top += 4;
+		// FELT-0212 (s47.photo.LiveFocus): the rangefinder, the STEADY needle, the light meter, the frame counter and the data back's word
+		if (Vf.Live.bOn) { PaintLiveFinder(G, Out, Top, R); Top += 3; }
 	}
 	// AIM-DOT-20261124: the aim point at the middle of the screen, where both use rays start (S47AimDot.h); under the shutter and the fade
 	if (const int32 AimMode = S47AimDot::Mode(); AimMode > 0)
@@ -1357,7 +1463,16 @@ int32 SS47Hud::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateR
 		PaintPlaceCard(Safe, Out, Top + 1);
 		Top += 2;
 	}
-	if (FlashT > 0.f)
+	if (FlashT > 0.f && FlashKind > 0)
+	{
+		// FELT-0212 (s47.photo.ShutterFeel): a frame that caught something: the black of the shutter, then the frame held white and let go
+		const float U = 1.f - FlashT / FMath::Max(FlashDur, 0.01f);
+		const float Black = 0.12f / FMath::Max(FlashDur, 0.12f);
+		const FLinearColor Col = U < Black ? FLinearColor(0, 0, 0, 1.f) : FLinearColor(1.f, 0.97f, 0.9f, 0.9f * FMath::Square(1.f - (U - Black) / FMath::Max(1.f - Black, 0.01f)));
+		FSlateDrawElement::MakeBox(Out, Top + 1, G.ToPaintGeometry(), WhiteBrush.Get(), ESlateDrawEffect::None, Col);
+		Top += 1;
+	}
+	else if (FlashT > 0.f)
 	{
 		// the shutter: black, held a third of the way, then gone
 		const float U = 1.f - FlashT / 0.28f;

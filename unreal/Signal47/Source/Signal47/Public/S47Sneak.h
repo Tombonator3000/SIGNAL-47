@@ -103,5 +103,11 @@ namespace S47Sneak
 	/** A time it takes to notice: as many seconds at Share's pace are this many (1 or not finite: as given). */
 	inline double ScenNoticeDt(double Dt, double Share) { return !FMath::IsFinite(Share) || Share >= 1.0 ? Dt : Dt * FMath::Max(ScenHeardMin, Share); }
 
+	/** SNEAK-STAGED-20261202 (FELT-0212; TODO «Sniking for alle skapningsmøter»: K, M and I had no seen decision to change). s47.scen.SneakStaged
+	 *  (1, with s47.scen.Sneak): the staged scenes that do have a distance or a time of noticing take ScenSeen's share there too: K the pump
+	 *  (FS47Pump: in its way, its steps, its catch and how long it keeps coming), M the red light on the ridge (FS47RedHill: the reach of
+	 *  its look that drains the colour, and the middle's count), I the Shadow Man's chase (FS47ShadowMan: hidden low and dark among the rows
+	 *  long enough, he loses the player and steps back into the dark; his look rule unchanged). 0: those scenes exactly as before. */
+	SIGNAL47_API bool StagedOn(); // s47.scen.SneakStaged (defined in S47Observe.cpp, beside the owners' table)
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

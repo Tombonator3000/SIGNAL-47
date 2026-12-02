@@ -1,5 +1,6 @@
 #include "S47Stress.h"
 
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "S47Audio.h"
@@ -14,6 +15,8 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
+#include "S47Rumble.h"
+#include "S47Sneak.h"
 #include "S47Soundscape.h"
 #include "S47Sky.h"
 #include "S47Story.h"
@@ -38,6 +41,37 @@ namespace S47StressLocal
 	constexpr double EdgeFrom = 0.15, FovFrom = 0.35, BreathFrom = 0.4;
 	// the dark and the hush together stay under the breathing: 1 - (1 - DarkMost) * (1 - HushWorry) < BreathFrom
 	constexpr double DarkLeast = 0.12, DarkMost = 0.26, HushWorry = 0.15;
+	// FELT-0212: the hidden player's tells (S47Stress.h)
+	TAutoConsoleVariable<int32> CvFelt(TEXT("s47.sneak.Felt"), 1,
+		TEXT("FELT-0212 (Tom 2 Dec; audit 15): 1 low and dark enough to be hard to see, the player feels it: the edge of the view deepens a little, the breath is muffled (quieter, heard less far), and with something searching near a heartbeat comes, felt on the pad, and once in a while the thought to stay down. 0: as before (nothing shows being low)."));
+	constexpr double HideEase = 0.6, HeartNear = 0.2, HideSayEvery = 180;
+	TAutoConsoleVariable<int32> CvRealHeart(TEXT("s47.sneak.RealHeart"), 1,
+		TEXT("HORROR-LADDER-20261202 (horror critique 6): 1 the hidden player's heartbeat comes only with a real threat near (the walkie's presence, or what is really out there: not the felt ladders' own signs). 0: any sign near, as before."));
+}
+
+bool FS47Stress::FeltOn() { return S47StressLocal::CvFelt.GetValueOnGameThread() != 0; }
+bool FS47Stress::RealHeartOn() { return S47StressLocal::CvRealHeart.GetValueOnGameThread() != 0; }
+double FS47Stress::HeartNear(bool bReal, double Presence, double Danger, double DangerReal)
+{
+	auto Ok = [](double V) { return FMath::IsFinite(V) ? V : 0.0; };
+	return FMath::Max(Ok(Presence), bReal ? Ok(DangerReal) : Ok(Danger));
+}
+
+double FS47Stress::HiddenFeel(double Lowness, bool bLit)
+{
+	if (bLit || !FMath::IsFinite(Lowness)) return 0.0;
+	return FMath::Clamp(0.7 * FMath::SmoothStep(S47Sneak::LowDarkQuiet, 1.0, S47Sneak::QuietOf(Lowness)) + 0.3 * S47Sneak::HiddenOf(Lowness), 0.0, 1.0);
+}
+
+double FS47Stress::HideEdge(double HideK) { return FMath::IsFinite(HideK) ? 0.28 * FMath::Clamp(HideK, 0.0, 1.0) : 0.0; }
+double FS47Stress::HideReach(double HideK) { return FMath::IsFinite(HideK) ? 0.22 * FMath::Clamp(HideK, 0.0, 1.0) : 0.0; }
+double FS47Stress::BreathMuffle(double HideK) { return FMath::IsFinite(HideK) ? 1.0 - 0.55 * FMath::Clamp(HideK, 0.0, 1.0) : 1.0; }
+
+double FS47Stress::HeartGap(double HideK, double Near, double Strain)
+{
+	if (!FMath::IsFinite(HideK) || !FMath::IsFinite(Near) || HideK < 0.5 || Near < S47StressLocal::HeartNear) return 0.0;
+	const double K = FMath::Clamp(0.6 * FMath::Clamp(Near, 0.0, 1.0) + 0.4 * (FMath::IsFinite(Strain) ? FMath::Clamp(Strain, 0.0, 1.0) : 0.0), 0.0, 1.0);
+	return FMath::Lerp(1.05, 0.55, K);
 }
 
 double FS47Stress::Target(const FS47StressIn& In)
@@ -120,6 +154,7 @@ double FS47Stress::BreathReach(double Strain)
 void FS47Stress::Reset()
 {
 	S = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
+	HideK = 0; HeartIn = 0; // FELT-0212
 	if (M && M->Player) M->Player->FovScale = 1.f;
 }
 
@@ -148,6 +183,9 @@ FS47StressIn FS47Stress::Read()
 	const bool bOutdoors = M->Space == TEXT("yard") && !(M->World && M->World->bDriving);
 	const double Daylight = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky->Daylight() : 1.0;
 	const bool bLamp = M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->Intensity() > 1.0;
+	R.Lowness = M->Player ? M->Player->Sneak() : 0.0; // FELT-0212
+	// (daylight out in the open shows the player as a lamp does; outside Freeform nothing reads as hidden)
+	R.bLit = !M->IsFreeform() || (M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->Intensity() > 0.0) || (bOutdoors && Daylight >= 0.25);
 	if (bOutdoors && Daylight < 0.25 && !bLamp) { R.bDark = true; R.Darkness = 1.0 - Daylight / 0.25; }
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	R.bSafe = M->Space == TEXT("room") && Area == TEXT("saro");
@@ -193,6 +231,7 @@ void FS47Stress::Step(double Dt)
 			UE_LOG(LogS47Stress, Display, TEXT("S47: stress %.2f (danger %.2f, presence %.2f, dark %d, hush %d, taken %d, safe %d)"), S, Inputs.Danger, Inputs.Presence, Inputs.bDark, Inputs.bHush, Inputs.bTaken, Inputs.bSafe);
 		}
 		Breathe(Dt);
+		StepHidden(Dt); // FELT-0212
 	}
 	// the narrower view: not through the field camera's own lens
 	const bool bRaised = M->FieldCamera && M->FieldCamera->bRaised;
@@ -214,13 +253,45 @@ void FS47Stress::Breathe(double Dt)
 	}
 	if (OnBreath) OnBreath(S, K);
 	// the breathing already in the game (the walkie's, close to the microphone), into the sound effects, as chapter six's own is
+	// FELT-0212 (s47.sneak.Felt): hidden, it is held in, muffled
 	US47Audio* Audio = M->Audio.Get();
 	if (Audio && Audio->Ctx && Audio->SfxBus && Audio->NoiseBuffer())
 	{
 		const TSharedRef<FS47AudioContext> Ctx = Audio->Ctx.ToSharedRef();
 		FS47AudioContext::FBatch Batch(*Ctx);
-		S47Walkie::Breath(Ctx, Audio->SfxBus, Audio->NoiseBuffer(), Ctx->CurrentTime(), K);
+		S47Walkie::Breath(Ctx, Audio->SfxBus, Audio->NoiseBuffer(), Ctx->CurrentTime(), bFelt ? K * BreathMuffle(HideK) : K);
 	}
+}
+
+// FELT-0212 (s47.sneak.Felt): see S47Stress.h. Read every frame of play (Step), after the breath.
+void FS47Stress::StepHidden(double Dt)
+{
+	bFelt = FeltOn();
+	if (!bFelt) { HideK = 0; HeartIn = 0; return; }
+	HideSaidAgo += Dt;
+	// eased in and out over a little more than half a second, so crouching is felt as settling, not a switch
+	const double To = Inputs.bAway || Inputs.bTaken ? 0.0 : HiddenFeel(Inputs.Lowness, Inputs.bLit);
+	HideK = FMath::Clamp(HideK + FMath::Clamp(To - HideK, -Dt / S47StressLocal::HideEase, Dt / S47StressLocal::HideEase), 0.0, 1.0);
+	// HORROR-LADDER-20261202 (s47.sneak.RealHeart): only what is really out there
+	const bool bReal = RealHeartOn();
+	const double Near = HeartNear(bReal, Inputs.Presence, Inputs.Danger, bReal && M->IsFreeform() && M->Omen.IsValid() ? M->Omen->LevelReal() : 0.0);
+	const double Gap = M->IsFreeform() ? HeartGap(HideK, Near, S) : 0.0;
+	if (Gap <= 0) { HeartIn = 0; return; }
+	HeartIn -= Dt; // (0 when it was not beating: the first beat comes at once)
+	if (HeartIn > 0) return;
+	HeartIn = Gap;
+	++HeartCount;
+	const float G = float(0.16 + 0.16 * FMath::Clamp(Near, 0.0, 1.0));
+	if (US47Audio* A = M->Audio.Get()) { A->Beep(52.f, 0.09f, G, 0.f, TEXT("sine")); A->Beep(46.f, 0.08f, G * 0.7f, 0.2f, TEXT("sine")); }
+	S47Rumble::Pulse(M, float(0.25 + 0.45 * FMath::Clamp(Near, 0.0, 1.0)), 0.1f, S47Rumble::Heartbeat);
+	// the rule said as the body feels it, now and then: it is close, and staying down is what keeps it off
+	if (HideSaidAgo >= S47StressLocal::HideSayEvery && Near >= 0.35)
+	{
+		HideSaidAgo = 0;
+		// HORROR-LADDER-20261202 (s47.felt.QuietRules): the way to hide is taught the first time in a save; after it the beat says it
+		if (S47Felt::FirstTime(M, TEXT("hide_rule"))) S47Felt::DangerThought(M, TEXT("Stay down. Don't breathe. It's close."), 3.5f);
+	}
+	if (bLog) UE_LOG(LogS47Stress, Display, TEXT("S47: stress: heartbeat %d, hidden %.2f, near %.2f, gap %.2f s"), HeartCount, HideK, Near, Gap);
 }
 
 bool FS47Stress::SelfTest(TArray<FString>& Lines)

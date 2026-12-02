@@ -3,6 +3,8 @@
 #include "S47Audio.h"
 #include "S47Dossier.h"
 #include "S47EventPlaces.h"
+#include "S47FieldQuestions.h"
+#include "S47FieldSources.h"
 #include "S47FarmSite.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
@@ -11,6 +13,8 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47Props.h"
+#include "S47Rumble.h"
+#include "S47Crosstalk.h"
 #include "S47Script.h"
 #include "S47Three.h"
 #include "S47UI.h"
@@ -18,6 +22,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "SS47FieldMap.h"
+#include "SS47FieldInstruments.h"
 #include "Components/StaticMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Tape, Log, All);
@@ -95,6 +100,15 @@ int32 FS47Tape::OddHeardCount() const
 	return Count;
 }
 
+FString FS47Tape::StopLine(int32 N, const FString& Counter, const FString& Top, bool bCaught, bool bQuiet)
+{
+	// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet): the stop does not answer for the tape; the player finds it at SARO
+	if (bCaught && bQuiet) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped. Nothing I heard."), N, *Counter);
+	// FELT-0212: the stop says what the meter showed: a kick nobody heard is something on the tape
+	if (bCaught) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped on its own out here. Something on the tape. Play it at SARO."), N, *Counter);
+	return FString::Printf(TEXT("Tape %d stopped at %s. Only what you heard yourself, as far as the meter showed. Play it back on the %s at SARO."), N, *Counter, *Top);
+}
+
 // ---------- a game's life ----------
 
 void FS47Tape::Begin(const S47J::FObj& Saved)
@@ -102,6 +116,7 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 	Stop();
 	Life = MakeShared<uint8>(0);
 	Kept.Reset(); Next = 1; bCarried = false;
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY-20261202
 	if (Saved.IsValid())
 	{
 		bCarried = S47J::Bool(Saved, TEXT("carried"));
@@ -292,7 +307,8 @@ bool FS47Tape::ToggleRecord()
 		return true;
 	}
 	if (!IsValid(M->Audio)) return false;
-	bRec = true; RecT = 0; SenseTry = 0; BestSense = 0; BestSource.Empty(); BestKind.Empty();
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): recording stops an echo, its needle is the recorder's own
+	bRec = true; RecT = 0; SenseTry = 0; BestSense = 0; BestSource.Empty(); BestKind.Empty(); MeterLevel = 0; MeterKick = 0;
 	Rec = FTake();
 	Rec.N = Next; Rec.Day = M->Freeform->Day(); Rec.Clock = M->Freeform->Clock(); Rec.Where = PlaceTitle();
 	Rec.bOutdoors = !(M->World && M->World->Indoors(Ear()));
@@ -319,6 +335,7 @@ void FS47Tape::Heard(const FString& Name, const FS47Sound& O)
 	if (O.At.IsSet()) G *= GainAt(FVector::Distance(*O.At, Ear()) * (bGun ? 0.5 : 1.0));
 	else G *= O.Dest == TEXT("radio") || O.Dest == TEXT("radioBus") ? .6f : .5f;
 	if (G < .01f) return;
+	MeterLevel = FMath::Max(MeterLevel, FMath::Clamp(G * .9f, 0.f, .8f)); // FELT-0212: the meter rides what the microphone takes
 	FSound Clip; Clip.At = float(RecT + O.When); Clip.Name = Name; Clip.Gain = G; Clip.Rate = O.Rate; Clip.Lp = O.Lp;
 	if (Clip.At <= SideSeconds) Rec.Sounds.Add(Clip);
 }
@@ -336,7 +353,19 @@ void FS47Tape::Finish()
 	{
 		Kept.Add(Rec); ++Next;
 		while (Kept.Num() > MostTakes) Kept.RemoveAt(0); // taped over
-		if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d stopped at %s. Play it back on the %s at SARO."), Rec.N, *S47TapeLocal::Counter(Rec.Seconds), Top()), 4);
+		if (S47FieldQuestions::TapeFeel())
+		{
+			// FELT-0212 (s47.field.TapeFeel): the stop differs: something on the tape has its own line and its own sound
+			const bool bCaught = !Rec.Odd.IsEmpty();
+			if (M && M->UI) M->UI->Toast(StopLine(Rec.N, S47TapeLocal::Counter(Rec.Seconds), Top(), bCaught, S47Crosstalk::ArrivalQuietOn()), bCaught ? 6.f : 4.f);
+			if (bCaught && M && IsValid(M->Audio))
+			{
+				// the transport's thunk, then the low hum of the playback head as the tape stops on it
+				FS47Sound Thunk; Thunk.Gain = .4f; Thunk.Rate = .7f; Thunk.When = .08f; M->Audio->Sfx(TEXT("thudSoft"), Thunk);
+				M->Audio->Beep(110.f, .5f, .05f, .15f, TEXT("sine")); M->Audio->Beep(165.f, .35f, .03f, .3f, TEXT("sine"));
+			}
+		}
+		else if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d stopped at %s. Play it back on the %s at SARO."), Rec.N, *S47TapeLocal::Counter(Rec.Seconds), Top()), 4);
 		UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d stopped: %.0f s, %d sounds, %s"), Rec.N, Rec.Seconds, Rec.Sounds.Num(), Rec.Odd.IsEmpty() ? TEXT("nothing else") : *FString::Printf(TEXT("%s at %.1f s (sense %.2f, %s)"), *Rec.Odd, Rec.OddAt, BestSense, *BestSource));
 		if (M) M->RequestAutosave();
 	}
@@ -348,6 +377,7 @@ bool FS47Tape::PlayTake(int32 Index)
 {
 	if (!Kept.IsValidIndex(Index) || bCarried || !M || !IsValid(M->Audio)) return false;
 	StopPlay();
+	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY (review): the desk's playback stops an echo on the monitor
 	PlayIndex = Index; PlayNext = 0; PlayT = -.6; bOddPlayed = false;
 	const FVector At = Desk();
 	M->Audio->Play(TEXT("click"), .5f, At);
@@ -366,10 +396,63 @@ void FS47Tape::StopPlay()
 	if (M && IsValid(M->Audio) && !IsEngineExitRequested()) { M->Audio->Stop(S47TapeLocal::HissKey, .1f); M->Audio->Stop(S47TapeLocal::BedKey, .1f); M->Audio->Play(TEXT("click"), .5f, Desk()); }
 }
 
+// ---------- HORROR-MEMORY-20261202: the player's own tape on the receiver's monitor (s47.hive.EchoQuiet "taped") ----------
+
+float FS47Tape::EchoKickAt(const FTake& Tk)
+{
+	if (!Tk.Odd.IsEmpty() && Tk.OddAt >= 0) return FMath::Min(Tk.OddAt, Tk.Seconds);
+	float Loud = -1.f, At = Tk.Seconds * .5f;
+	for (const FSound& S : Tk.Sounds) if (S.Gain > Loud && S.At <= Tk.Seconds) { Loud = S.Gain; At = S.At; }
+	return FMath::Clamp(At, 0.f, FMath::Max(0.f, Tk.Seconds));
+}
+
+bool FS47Tape::PlayEcho()
+{
+	if (Kept.IsEmpty() || Echoing() || Playing() || bRec || !M || !IsValid(M->Audio)) return false; // (review: never while recording)
+	const FTake& Tk = Kept.Last();
+	if (Tk.Seconds < 2) return false;
+	EchoIndex = Kept.Num() - 1; EchoKick = EchoKickAt(Tk);
+	EchoT = FMath::Max(0., double(EchoKick) - EchoLead); EchoEnd = FMath::Min(double(Tk.Seconds), double(EchoKick) + EchoTail);
+	EchoNext = 0; while (EchoNext < Tk.Sounds.Num() && Tk.Sounds[EchoNext].At < EchoT) ++EchoNext;
+	bEchoKicked = false; EchoNeedle = 0;
+	UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d echoed on the receiver's monitor from %s, the kick at %s"), Tk.N, *S47TapeLocal::Counter(EchoT), *S47TapeLocal::Counter(EchoKick));
+	return true;
+}
+
+float FS47Tape::EchoLevel() const { return Echoing() ? FMath::Clamp(EchoNeedle, 0.f, 1.f) : -1.f; }
+
+void FS47Tape::StepEcho(double Dt)
+{
+	if (!Echoing()) return;
+	if (!Kept.IsValidIndex(EchoIndex) || !M || !IsValid(M->Audio) || bRec || Playing()) { EchoIndex = INDEX_NONE; EchoNeedle = 0; return; }
+	const FTake& Tk = Kept[EchoIndex];
+	EchoT += Dt;
+	// its own sounds, through the monitor's small speaker: thin, low, unplaced
+	while (EchoNext < Tk.Sounds.Num() && Tk.Sounds[EchoNext].At <= EchoT)
+	{
+		const FSound& Clip = Tk.Sounds[EchoNext++];
+		FS47Sound O; O.Gain = Clip.Gain * S47TapeLocal::TapeGain * .55f; O.Rate = Clip.Rate; O.Lp = 1900.f;
+		M->Audio->Sfx(Clip.Name, O);
+	}
+	EchoNeedle = FMath::Max(.05f, EchoNeedle - float(Dt) * 1.2f) + .02f * FMath::Sin(float(EchoT) * 9.1f);
+	if (!bEchoKicked && EchoT >= EchoKick)
+	{
+		bEchoKicked = true; EchoNeedle = 1.f;
+		if (!Tk.Odd.IsEmpty()) { FS47Sound O; O.Gain = Tk.OddGain * .4f; O.Rate = .85f; O.Lp = 900; O.Dur = 4.f; M->Audio->Sfx(Tk.Odd, O); }
+		S47Rumble::Pulse(M, .35f, .2f, S47Rumble::Tick);
+	}
+	// the recorder's own needle and counter, as it was out there (never over a recording's own: the echo stops when one starts)
+	S47FieldInstruments::FTape View; View.Seconds = float(EchoT); View.Take = Tk.N; View.bCaught = bEchoKicked && !Tk.Odd.IsEmpty();
+	View.Level = FMath::Clamp(EchoNeedle, 0.f, 1.f); View.Kick = bEchoKicked ? FMath::Max(0.f, 1.f - float(EchoT - EchoKick) * .8f) : 0.f;
+	S47FieldInstruments::Tape(View);
+	if (EchoT >= EchoEnd) { EchoIndex = INDEX_NONE; EchoNeedle = 0; }
+}
+
 void FS47Tape::Step(double Dt)
 {
 	if (!M || !M->Freeform || !M->Freeform->Active()) return;
 	if (!bHooked) Hook();
+	StepEcho(Dt);
 	const bool bHeld = M->Freeform->Held();
 	if (bRec)
 	{
@@ -384,10 +467,16 @@ void FS47Tape::Step(double Dt)
 			const double Sense = M->Omen->SenseAt(Ear(), M->Freeform && M->Freeform->HasKit(TEXT("field_recorder")) ? 3.6 : 2.4, &From, &bComing);
 			if (Unheard(Sense, M->Omen->Level()) && Sense > BestSense)
 			{
+				if (BestSense <= 0) // FELT-0212: the needle kicks the first time, on its own
+				{
+					MeterKick = 1.f;
+					if (S47Crosstalk::ArrivalQuietOn()) S47Rumble::Pulse(M, .35f, .2f, S47Rumble::Tick); // HORROR-MEMORY-20261202 (critique 15): the tick the kick lacked
+				}
 				BestSense = Sense; Rec.OddAt = float(RecT);
 				double Nearest = 1e18;
 				for (const FS47OmenSource& Src : M->Omen->Sources())
 				{
+					if (Src.bHushOnly) continue; // HORROR-LADDER-20261202: a felt hush is no source
 					const double D = FVector::DistSquared(Src.At, From);
 					if (D < Nearest) { Nearest = D; BestSource = Src.Id; }
 				}
@@ -395,6 +484,14 @@ void FS47Tape::Step(double Dt)
 				const S47Dossier::EKind Was = S47Dossier::KindOfOmen(BestSource, M->Freeform && M->Freeform->FarmSite ? M->Freeform->FarmSite->VisitKind() : 0);
 				BestKind = Was == S47Dossier::EKind::None ? FString() : FString(S47Dossier::KindId(Was));
 			}
+		}
+		// FELT-0212 (s47.field.TapeFeel): REC, the reels and the level needle while it runs
+		if (bRec && S47FieldQuestions::TapeFeel() && S47FieldQuestions::InstrumentsLive(M))
+		{
+			MeterLevel = FMath::Max(0.f, MeterLevel - float(Dt) * 1.4f); MeterKick = FMath::Max(0.f, MeterKick - float(Dt) * .8f);
+			S47FieldInstruments::FTape View; View.Seconds = float(RecT); View.Take = Rec.N; View.bCaught = BestSense > 0;
+			View.Level = FMath::Clamp(.06f + MeterLevel + .03f * FMath::Sin(float(RecT) * 7.3f), 0.f, 1.f); View.Kick = MeterKick;
+			S47FieldInstruments::Tape(View);
 		}
 		if (RecT >= SideSeconds) Finish();
 	}
@@ -432,6 +529,8 @@ void FS47Tape::Step(double Dt)
 			{
 				const FString Pay = M->Freeform->PayRecording(Key, TEXT("cassette"), FS47FreeformSession::TapePay);
 				if (M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d: it is on the tape, in the records. %s"), Tk.N, *Pay), 5);
+				// FELT-0212 (s47.field.Questions): the tape is the WHEN of the source it was taped by
+				if (Tk.bPlaced) S47FieldQuestions::Tie(*M->Freeform, M, M->Freeform->FieldSources.Near(FS47FreeformSession::NightOf(Tk.Clock), Tk.RoadX, Tk.RoadZ), TEXT("tape"));
 			}
 			// EVIDENCE-DOSSIER slice 2: heard, a known one's tape goes in the files, with the hour and the place it was taped
 			if (Alien >= 0)
@@ -531,6 +630,24 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 		FS47Tape Cn(nullptr);
 		Cn.Begin(nullptr);
 		Check(Cn.Save()->Values.Num() == 0 && !Cn.Carried(), TEXT("an older save has the recorder on the desk and writes nothing"));
+	}
+	{ // FELT-0212 (s47.field.TapeFeel): the stop differs when something is on the tape; both lines pass the lint and never print 47
+		const FString Caught = StopLine(3, TEXT("1:20"), TEXT("dresser"), true), Empty = StopLine(3, TEXT("1:20"), TEXT("dresser"), false);
+		Check(Caught != Empty && Caught.Contains(TEXT("Something on the tape. Play it at SARO.")) && !Empty.Contains(TEXT("Something")) && Empty.Contains(TEXT("dresser"))
+			&& S47Dossier::LintWords({ Caught, Empty }).IsEmpty(), TEXT("FELT-0212: the stop says whether something is on the tape (its own line and sound) or only what was heard"));
+		// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet): quiet, the caught stop says only that the meter jumped; the empty one as it was
+		const FString Quiet = StopLine(3, TEXT("1:20"), TEXT("dresser"), true, true);
+		Check(Quiet == TEXT("Tape 3 stopped at 1:20. The meter jumped. Nothing I heard.") && StopLine(3, TEXT("1:20"), TEXT("dresser"), false, true) == Empty
+			&& StopLine(3, TEXT("1:20"), TEXT("dresser"), true, false) == Caught && S47Dossier::LintWords({ Quiet }).IsEmpty(),
+			TEXT("HORROR quiet stop: \"The meter jumped. Nothing I heard.\"; with the switch off the old lines"));
+	}
+	{ // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet "taped"): where the echo's needle kicks, and the echo with no cassette
+		FTake Odd; Odd.Seconds = 80; Odd.Odd = TEXT("drone_52"); Odd.OddAt = 31.5f;
+		FTake Loud; Loud.Seconds = 60; { FSound A; A.At = 10; A.Gain = .2f; FSound B; B.At = 44; B.Gain = .9f; Loud.Sounds = { A, B }; }
+		FTake Bare; Bare.Seconds = 50;
+		FS47Tape None(nullptr); None.Begin(nullptr);
+		Check(FMath::IsNearlyEqual(EchoKickAt(Odd), 31.5f) && FMath::IsNearlyEqual(EchoKickAt(Loud), 44.f) && FMath::IsNearlyEqual(EchoKickAt(Bare), 25.f) && !None.PlayEcho() && !None.Echoing() && None.EchoLevel() < 0,
+			TEXT("HORROR taped echo: the monitor's needle kicks where the tape took what was not heard (else its loudest sound, else its middle); no cassette, no echo"));
 	}
 	return bAll;
 }

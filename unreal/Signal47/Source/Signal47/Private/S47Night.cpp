@@ -244,8 +244,9 @@ void US47Night::Init(US47Main* InM)
 		if (!Self.IsValid()) return;
 		US47Main* Mn = Self->M;
 		if (Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Director) Mn->Freeform->Director->Photo(Shot);
-		if (Mn->Audio) Mn->Audio->Shutter();
-		Mn->UI->ShutterFlash();
+		// FELT-0212 (s47.photo.ShutterFeel, LiveFocus): the shutter felt by what the frame caught, the finder's counter turned (FS47PhotoLab)
+		if (Mn->PhotoLab) Mn->PhotoLab->ShutterFelt(Shot, Left);
+		else { if (Mn->Audio) Mn->Audio->Shutter(); Mn->UI->ShutterFlash(); }
 		// the patch with no stars in it, on the print (story/starHole.ts)
 		const TPair<FString, FVector2D>* Hole = Shot.Targets.FindByPredicate([](const TPair<FString, FVector2D>& T) { return T.Key == TEXT("starhole"); });
 		if (Hole && Self->Hooks.StarHolePhotographed) Self->Hooks.StarHolePhotographed(Shot.Id, !Self->OneAtATime() && !(Mn->Audio && Mn->Audio->PhonePlaying()));
@@ -263,7 +264,10 @@ void US47Night::Init(US47Main* InM)
 		{
 			const bool bFirstToday = Mn->Freeform->PhotoToldDay != Mn->Freeform->Day();
 			Mn->Freeform->PhotoToldDay = Mn->Freeform->Day();
-			if (const FString Line = S47Feedback::PhotoLine(bFirstToday, Left); !Line.IsEmpty()) Mn->UI->Toast(Line, bFirstToday ? 4.4f : 3.f);
+			// FELT-0212 (s47.photo.ShutterFeel with LiveFocus): the finder's frame counter shows every frame, so the 5 and 1 counts are not
+			// said again; the day's first line and the roll's last frame still are
+			const bool bCounterSays = S47PhotoLoop::ShutterFeel() && S47PhotoLoop::LiveFocus() && !bFirstToday && Left > 0;
+			if (const FString Line = S47Feedback::PhotoLine(bFirstToday, Left); !Line.IsEmpty() && !bCounterSays) Mn->UI->Toast(Line, bFirstToday ? 4.4f : 3.f);
 			if (S47Feedback::LastFrame(Left) && Mn->Audio) Mn->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .55f, .Rate = .55f, .When = .12f });
 		}
 		else if (bFirst) Mn->UI->Toast(FString::Printf(TEXT("A free frame, out of the instant back. The print goes in the album in the notebook. %d left."), Left), 4.4f);

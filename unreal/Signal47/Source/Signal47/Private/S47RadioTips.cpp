@@ -1,4 +1,6 @@
 #include "S47RadioTips.h"
+#include "S47FieldOutcome.h"
+#include "S47Ordinary.h"
 #include "S47TextCritic.h"
 #include "S47RadioShows.h"
 #include "S47Ledger.h"
@@ -438,6 +440,9 @@ void FS47RadioTips::StepCab(double Dt)
 }
 void FS47RadioTips::Step(double Dt)
 {
+ // FELT-0212 (s47.field.Outcomes, s47.field.Ordinary): field results that change the world, and the ordinary leads; each its own switch
+ S47FieldOutcome::Step(M,Dt);
+ S47Ordinary::Step(M,Dt);
  StepCab(Dt);
  if(!M||!M->Freeform||!M->World||!M->World->bDriving||M->ModalOpen()||!M->Freeform->RulesLive())return;
  CbIn-=Dt;AmIn-=Dt;
@@ -824,6 +829,7 @@ FString FS47RadioTips::TakeNotes()
  // (only after Earl's turns have had NoteAfter to take it on the air: the note never gets ahead of him)
  if(S47PointOut::On())for(FString Id;PopConfirm(ToConfirm,M->Freeform->Clock(),NoteAfter,Id);)
  {
+  if(S47FieldOutcome::IsEarlId(Id)){Notes.Add(S47FieldOutcome::EarlNote(M,Id));SaidConfirm(Id,false);continue;} // FELT-0212 slice D
   const FS47Witness::FRec* R=Wit.Find(Id);
   Notes.Add(S47PointOut::LogText(R?R->Who:FString(TEXT("A caller on 1420")),R?TitleOf(R->PlaceId):FString(TEXT("somewhere out there")),false));
   SaidConfirm(Id,false);
@@ -862,6 +868,10 @@ bool FS47RadioTips::StepConfirm(FS47Station& Station)
  FString Id;if(PopConfirm(ToConfirm,TNumericLimits<double>::Max(),0.,Id))SaidConfirm(Id,true); // (copied off the queue first: nothing refers into it)
  return true;
 }
+bool FS47RadioTips::Withdraw(const FString& StatementId)
+{
+ return ToConfirm.RemoveAll([&StatementId](const FConfirm& X){return X.Id==StatementId;})>0;
+}
 bool FS47RadioTips::PopConfirm(TArray<FConfirm>& Queue,double Now,double MinWait,FString& OutId)
 {
  const int32 At=Queue.IndexOfByPredicate([Now,MinWait](const FConfirm& Cf){return Now-Cf.At>=MinWait;});
@@ -874,6 +884,11 @@ void FS47RadioTips::SaidConfirm(FString StatementId,bool bHeard)
  // The next caller who points somewhere comes in Earl's next turn, and that turn is sooner.
  bTellNext=true;AmIn=FMath::Min(AmIn,S47PointOut::SoonerS);
  if(!M||!M->Freeform)return;
+ // FELT-0212 slice D: the station's own documented night (S47FieldOutcome), in the same recorded words; its own toast and record.
+ // (review S4, kept on purpose) It counts in ConfirmedCount above, so Earl reading the station's work raises the town's trust as a
+ // caller he confirms does: TownTrust takes Confirmed() as one step at most, whatever the count, and Confirm refuses an id already said
+ // ("earl-confirmed.<id>") or waiting, so each source or case is queued and said once and can raise it at most once.
+ if(S47FieldOutcome::IsEarlId(StatementId)){S47FieldOutcome::EarlSaid(M,StatementId,bHeard);return;}
  const FS47Witness::FRec* R=Wit.Find(StatementId);
  const FString Who=R?R->Who:FString(TEXT("A caller on 1420")),Title=R?TitleOf(R->PlaceId):FString(TEXT("somewhere out there"));
  M->Freeform->RecordEvidence(TEXT("earl-confirmed.")+StatementId,S47PointOut::LogText(Who,Title,bHeard));

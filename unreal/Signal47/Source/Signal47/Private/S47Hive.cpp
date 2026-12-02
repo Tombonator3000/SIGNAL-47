@@ -22,6 +22,9 @@
 #include "S47SchoolYard.h"
 #include "S47ShadowMan.h"
 #include "S47Siege.h"
+#include "S47Legs.h"
+#include "S47Main.h"
+#include "S47Freeform.h"
 
 // HIVE-20261125: see the header. The planner is S47HiveCore.h's; this is the catalog from the code, the live mind, the switches, the
 // words and the save. The game's step is S47HiveGame.cpp's.
@@ -33,6 +36,16 @@ namespace S47HiveLocal
  TAutoConsoleVariable<int32> CvJournal(TEXT("s47.alien.HiveJournal"),1,TEXT("HIVE-20261125: 1 with s47.alien.Hive the hive writes its journal, one JSON object a line, to Saved/S47Hive/game-<seed>.jsonl (the plan and why, each act as it came or why not, what came of it, what it learned; capped, one older file kept). 0: no file."));
  TAutoConsoleVariable<int32> CvLearn(TEXT("s47.alien.HiveLearn"),1,TEXT("HIVE-20261125: 1 with s47.alien.Hive what has worked on this player (a reaction number an act and a tactic) moves the hive's scores a little, within fixed bounds; the week's reveal caps and every safety rule hold either way. 0: the beliefs are still kept and logged, but not used."));
  int32 ForceOn=-1,ForceLearn=-1;
+ // FELT-0212 (S47Hive.h): the place remembers you, and what it learned comes back on the air
+ TAutoConsoleVariable<int32> CvPlaceMemory(TEXT("s47.hive.PlaceMemory"),1,TEXT("FELT-0212 (Tom 2 Dec; six-map F): 1 with s47.alien.Hive the hive keeps a ledger of the land's places the player has been at (nights, photographs, casts; saved in the hive's block as \"places\"). A place visited on two earlier nights or more: a planned act there comes a little more readily (times 1.2, within the hive's bounds and the danger cap), a land act prefers it (the hive lies in wait), walking into fresh marks there counts the earlier nights for attention, and coming back on a later night shows one sign something was there after the player (tracks ringed with stones, a stone circle where they took photographs, their cast hole dug out). 0: none of it, nothing saved; the plan is the same."));
+ TAutoConsoleVariable<int32> CvLearnEcho(TEXT("s47.hive.LearnEcho"),1,TEXT("FELT-0212 (Tom 2 Dec; audit 14): 1 with s47.alien.Hive when the hive learns the player reacts to something (a belief set), the next time the player is in the station a CROSSTALK echo of their own behaviour is on the monitor (their flash charging, their light pattern, their pace, their squelch): text and sound, from week two, at most once in three nights. 0: nothing."));
+ int32 ForcePlace=-1,ForceEcho=-1;
+ // HORROR-MEMORY-20261202 (S47Hive.h; horror critique 12 to 14)
+ TAutoConsoleVariable<int32> CvMemoryGrow(TEXT("s47.hive.MemoryGrow"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 13): 1 with s47.hive.PlaceMemory the sign at a place the player keeps coming back to grows with the nights there and the week (their tracks ringed, then a ring where they stood, then a line of stones pointing at SARO, in week four a ring round where the truck is parked now; the night after they hid there, a ring round the hiding spot), and it is found with the eyes: their thought, a tick on the pad and the record only when they see it within about 8 m in the lamp or by day (the hid ring without the lamp); nothing in the arrival panel. 0: as before (by what was done there, said at 30 m and in the panel)."));
+ TAutoConsoleVariable<int32> CvEchoQuiet(TEXT("s47.hive.EchoQuiet"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 14): 1 the hive's echo of what it learned is heard, not explained: only while the player sits at the receiver in a quiet stretch (no carrier on the air for 6 s), no toast, the record says only a carrier on no card; sometimes it is the player's own last cassette played back on the monitor, its meter kicking at the same counter. 0: as before (in the station, a toast that explains it)."));
+ int32 ForceGrow=-1,ForceEchoQuiet=-1;
+ struct FLedgerState{TMap<FString,S47Hive::FPlaceMem> Ledger;FString Here;FString EchoWord;int32 LastEcho=0;};
+ FLedgerState Book;
 
  struct FCat
  {
@@ -166,6 +179,10 @@ bool S47Hive::On()
  return (ForceOn>=0?ForceOn!=0:CvHive.GetValueOnGameThread()!=0)&&S47AlienAgenda::On();
 }
 bool S47Hive::JournalOn(){return On()&&S47HiveLocal::CvJournal.GetValueOnGameThread()!=0;}
+bool S47Hive::PlaceMemoryOn(){using namespace S47HiveLocal;return (ForcePlace>=0?ForcePlace!=0:CvPlaceMemory.GetValueOnGameThread()!=0)&&On();}
+bool S47Hive::LearnEchoOn(){using namespace S47HiveLocal;return (ForceEcho>=0?ForceEcho!=0:CvLearnEcho.GetValueOnGameThread()!=0)&&On();}
+bool S47Hive::MemoryGrowOn(){using namespace S47HiveLocal;return (ForceGrow>=0?ForceGrow!=0:CvMemoryGrow.GetValueOnGameThread()!=0)&&PlaceMemoryOn();}
+bool S47Hive::EchoQuietOn(){using namespace S47HiveLocal;return ForceEchoQuiet>=0?ForceEchoQuiet!=0:CvEchoQuiet.GetValueOnGameThread()!=0;}
 S47Hive::FTestHold::FTestHold(int32 bOn,int32 bLearn)
 {
  WasOn=S47HiveLocal::ForceOn;WasLearn=S47HiveLocal::ForceLearn;
@@ -177,18 +194,19 @@ struct S47Hive::FLiveState
  S47HiveCore::FMind Live;bool bLive=false;int32 GameSeed=0;double Hour=0;
  TArray<int32> Shown;TArray<FString> Journal;
  TMap<FName,S47HiveLocal::FActPlace> Places;int32 PlacesNight=0;
+ S47HiveLocal::FLedgerState Mem; // FELT-0212
 };
 S47Hive::FLiveHold::FLiveHold():Was(MakeUnique<FLiveState>())
 {
  using namespace S47HiveLocal;
- Was->Live=Live;Was->bLive=bLive;Was->GameSeed=LiveGameSeed;Was->Hour=HourNow;Was->Shown=ShownQueue;Was->Journal=JournalQueue;Was->Places=ActPlaces;Was->PlacesNight=ActPlacesNight;
+ Was->Live=Live;Was->bLive=bLive;Was->GameSeed=LiveGameSeed;Was->Hour=HourNow;Was->Shown=ShownQueue;Was->Journal=JournalQueue;Was->Places=ActPlaces;Was->PlacesNight=ActPlacesNight;Was->Mem=Book;
  ++HoldDepth;
 }
 S47Hive::FLiveHold::~FLiveHold()
 {
  using namespace S47HiveLocal;
  Live=Was->Live;bLive=Was->bLive;LiveGameSeed=Was->GameSeed;HourNow=Was->Hour;ShownQueue=MoveTemp(Was->Shown);JournalQueue=MoveTemp(Was->Journal);
- ActPlaces=MoveTemp(Was->Places);ActPlacesNight=Was->PlacesNight;++ActPlacesVersion;++LiveVersion;
+ ActPlaces=MoveTemp(Was->Places);ActPlacesNight=Was->PlacesNight;++ActPlacesVersion;++LiveVersion;Book=MoveTemp(Was->Mem);
  --HoldDepth;
 }
 
@@ -275,9 +293,11 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  if(HoldDepth==0)StopGame(); // (what the game's step held of another game; REVIEW5-20261125: never from a self-test, the live game's stays)
  Reset(Live,Seed);
  bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();ActPlaces.Reset();ActPlacesNight=0;++ActPlacesVersion;++LiveVersion;
+ Book=FLedgerState(); // FELT-0212
  // A save's block: only this mind's (another seed, a testing seed set since: a fresh one). Every field optional and held to its bounds.
  if(!Saved.IsValid()||S47J::Int(Saved,TEXT("seed"))!=Seed)return;
  FMind& M=Live;
+ LedgerLoad(S47J::Obj(Saved,TEXT("places")),Book.Ledger); // FELT-0212 (optional: an older save has none)
  const TArray<double> T=S47J::Nums(Saved,TEXT("temper"));
  if(T.Num()==3&&T[0]>0&&T[1]>0&&T[2]>0){const double S=FMath::Abs(T[0]+T[1]+T[2]-1.)<1e-3?1.:T[0]+T[1]+T[2];M.Cautious=float(T[0]/S);M.Curious=float(T[1]/S);M.Bold=float(T[2]/S);}
  const auto F01=[](const S47J::FObj& O,const TCHAR* K,float D){const double V=S47J::Num(O,K,D);return FMath::IsFinite(V)?float(FMath::Clamp(V,0.,1.)):D;};
@@ -355,6 +375,7 @@ S47J::FObj S47Hive::Save()
   S47J::Set(Acts,A[I].Id,One);
  }
  S47J::Set(O,TEXT("acts"),Acts);
+ if(Book.Ledger.Num())S47J::Set(O,TEXT("places"),LedgerSave(Book.Ledger)); // FELT-0212 (optional)
  if(M.Plan.Night>0)
  {
   const FPlan& Pl=M.Plan;
@@ -383,7 +404,11 @@ float S47Hive::EventBoost(FName Id,int32 Night)
  const int32 I=Find(Id);
  if(I<0)return 1.f;
  const TArray<FAct>& A=Catalog();
- return Boost(A.GetData(),A.Num(),Live,I,Night,float(HourNow));
+ const float B=Boost(A.GetData(),A.Num(),Live,I,Night,float(HourNow));
+ // FELT-0212 (s47.hive.PlaceMemory): a planned act at a place the player keeps coming back to comes more readily, within the bounds
+ if(B>1.f&&ActPlacesNight==Night&&PlaceMemoryOn())if(const FActPlace* P=ActPlaces.Find(Id);P&&!P->bNone&&!P->Id.IsEmpty())
+  return PlaceBoost(B,A[I].Level==LDanger,PlaceNightsBefore(P->Id,Night));
+ return B;
 }
 void S47Hive::NoteShown(FName Id)
 {
@@ -402,7 +427,11 @@ void S47Hive::NoteDeed(const TCHAR* Why,double Points)
  const FString W(Why);
  FTonight& T=Live.Now;
  if(W.Contains(TEXT("recorded"))||W.Contains(TEXT("array held")))T.Listen+=float(FMath::Min(Points,10.)); // the player's own listening (the listener's week answers it)
- else if(W.Contains(TEXT("photograph")))++T.Photos;
+ else if(W.Contains(TEXT("photograph")))
+ {
+  ++T.Photos;
+  if(PlaceMemoryOn()&&!Book.Here.IsEmpty())if(FPlaceMem* L=Book.Ledger.Find(Book.Here))L->Photos=FMath::Min(L->Photos+1,99); // FELT-0212: where
+ }
  else if(W.Contains(TEXT("sent back out"))||W.Contains(TEXT("at their lights")))++T.Answers;
  else if(W.Contains(TEXT("walkie"))||W.Contains(TEXT("Dale")))++T.Calls;
  else if(W.Contains(TEXT("fresh marks"))||W.Contains(TEXT("walked up"))||W.Contains(TEXT("approach")))++T.Investigates;
@@ -690,6 +719,150 @@ FString S47Hive::JournalEmission(const FS47HiveEmission& E,ES47HiveHeard Heard)
  return Line(O);
 }
 
+// ---- FELT-0212 (s47.hive.PlaceMemory): the place remembers you ----
+uint8 S47Hive::SignFor(const FPlaceMem& L,int32 Night,int32 Seed,const FString& Id)
+{
+ // back on a later night, having been there before: the first return always, later ones one in two (the seed's, the night's, the place's)
+ if(Night<2||L.Nights<1||L.LastNight<=0||L.LastNight>=Night)return SignNone;
+ if(L.Nights>=2&&S47HiveCore::Roll(Seed,Night,FCrc::StrCrc32(*Id)^0x504c4d53u)>=.5f)return SignNone;
+ return L.Casts>0?SignCast:L.Photos>0?SignStones:SignTracks;
+}
+// HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): see S47Hive.h
+int32 S47Hive::WeekOfNight(int32 Night)
+{
+ if(Night<=0)return 0;
+ const ES47AgendaPhase P=S47AlienAgenda::Phase(Night);
+ return P>=ES47AgendaPhase::Gone?0:int32(P)+1;
+}
+uint8 S47Hive::SignStage(const FPlaceMem& L,int32 Night,int32 Week,int32 Seed,const FString& Id)
+{
+ if(Night<2||L.Nights<1||L.LastNight<=0||L.LastNight>=Night)return SignNone;
+ // back after hiding here: always the ring round the hiding spot
+ if(L.HidNight>0&&L.HidNight==L.LastNight)return SignHid;
+ if(L.Nights>=2&&S47HiveCore::Roll(Seed,Night,FCrc::StrCrc32(*Id)^0x504c4d53u)>=.5f)return SignNone;
+ if(Week>=4||Week<=0)return SignTruck;
+ const int32 Level=L.Nights+(Week>=3?1:0);
+ if(Level>=3)return SignLine;
+ if(Level==2)return SignStones;
+ return L.Casts>0?SignCast:SignTracks;
+}
+namespace S47HiveLocal
+{
+ // NoteHid's own part, road-local (the self test calls it with no world)
+ bool HidAt(int32 Night,double RoadX,double RoadZ)
+ {
+  if(Night<=0||Book.Here.IsEmpty()||!bLive||!S47Hive::MemoryGrowOn()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return false;
+  S47Hive::FPlaceMem* L=Book.Ledger.Find(Book.Here);
+  if(!L)return false;
+  L->HidNight=Night;L->HidX=RoadX;L->HidZ=RoadZ;
+  UE_LOG(LogTemp,Display,TEXT("S47: hive: the player hid at %s on night %d (%.0f %.0f road): the next night's sign is a ring round it"),*Book.Here,Night,RoadX,RoadZ);
+  return true;
+ }
+}
+void S47Hive::NoteHid(US47Main* M,double X,double Z)
+{
+ if(!M||!M->Freeform)return;
+ const FVector Road=S47Legs::ORIGINS(TEXT("road"));
+ S47HiveLocal::HidAt(FS47FreeformSession::NightOf(M->Freeform->Clock()),X-Road.X,Z-Road.Z);
+}
+void S47Hive::NotePlaceHere(const FString& Id,int32 Night)
+{
+ using namespace S47HiveLocal;
+ Book.Here=Id.Left(64);
+ if(Id.IsEmpty()||Night<=0||!bLive||!PlaceMemoryOn())return;
+ FPlaceMem* L=Book.Ledger.Find(Book.Here);
+ if(!L)
+ {
+  if(Book.Ledger.Num()>=MaxPlaces) // the one longest not visited goes
+  {
+   FString Old;int32 OldNight=MAX_int32;
+   for(const TPair<FString,FPlaceMem>& Kv:Book.Ledger)if(Kv.Value.LastNight<OldNight){OldNight=Kv.Value.LastNight;Old=Kv.Key;}
+   Book.Ledger.Remove(Old);
+  }
+  L=&Book.Ledger.Add(Book.Here);
+ }
+ if(L->LastNight==Night)return;
+ if(L->SignNight!=Night){L->Sign=MemoryGrowOn()?SignStage(*L,Night,WeekOfNight(Night),LiveGameSeed,Book.Here):SignFor(*L,Night,LiveGameSeed,Book.Here);L->SignNight=Night;} // (decided from the nights before tonight)
+ ++L->Nights;L->LastNight=Night;
+ UE_LOG(LogTemp,Display,TEXT("S47: hive: the player is at %s on night %d (%d nights there%s)"),*Book.Here,Night,L->Nights,L->Sign!=SignNone&&L->SignNight==Night?TEXT(", a sign was left for them"):TEXT(""));
+}
+void S47Hive::NotePlaceCast(const FString& Id)
+{
+ using namespace S47HiveLocal;
+ if(Id.IsEmpty()||!bLive||!PlaceMemoryOn())return;
+ if(FPlaceMem* L=Book.Ledger.Find(Id.Left(64)))L->Casts=FMath::Min(L->Casts+1,99);
+}
+const S47Hive::FPlaceMem* S47Hive::PlaceLedger(const FString& Id){return S47HiveLocal::Book.Ledger.Find(Id);}
+int32 S47Hive::PlaceNightsBefore(const FString& Id,int32 Night)
+{
+ using namespace S47HiveLocal;
+ const FPlaceMem* L=PlaceMemoryOn()?Book.Ledger.Find(Id):nullptr;
+ return L?FMath::Max(0,L->Nights-(L->LastNight>=Night?1:0)):0;
+}
+uint8 S47Hive::PlaceSign(const FString& Id,int32 Night)
+{
+ using namespace S47HiveLocal;
+ if(!bLive||!PlaceMemoryOn())return SignNone;
+ FPlaceMem* L=Book.Ledger.Find(Id);
+ if(!L)return SignNone;
+ // (review: with s47.hive.MemoryGrow 0 a grown sign kept from a save is decided again the old way)
+ if(L->SignNight!=Night||(L->Sign>SignCast&&!MemoryGrowOn())){L->Sign=MemoryGrowOn()?SignStage(*L,Night,WeekOfNight(Night),LiveGameSeed,Id):SignFor(*L,Night,LiveGameSeed,Id);L->SignNight=Night;}
+ return L->Sign;
+}
+S47J::FObj S47Hive::LedgerSave(const TMap<FString,FPlaceMem>& Ledger)
+{
+ auto O=S47J::New();
+ for(const TPair<FString,FPlaceMem>& Kv:Ledger)
+ {
+  const FPlaceMem& L=Kv.Value;
+  if(L.Nights<=0)continue;
+  auto One=S47J::New();
+  S47J::Set(One,TEXT("n"),L.Nights);S47J::Set(One,TEXT("last"),L.LastNight);
+  if(L.Photos>0)S47J::Set(One,TEXT("ph"),L.Photos);
+  if(L.Casts>0)S47J::Set(One,TEXT("ca"),L.Casts);
+  if(L.SignNight>0){S47J::Set(One,TEXT("sn"),L.SignNight);S47J::Set(One,TEXT("s"),int32(L.Sign));}
+  if(L.HidNight>0){S47J::Set(One,TEXT("hn"),L.HidNight);S47J::Set(One,TEXT("hx"),FMath::RoundToDouble(L.HidX*100.)/100.);S47J::Set(One,TEXT("hz"),FMath::RoundToDouble(L.HidZ*100.)/100.);} // HORROR-MEMORY (optional)
+  S47J::Set(O,*Kv.Key,One);
+ }
+ return O;
+}
+void S47Hive::LedgerLoad(const S47J::FObj& Saved,TMap<FString,FPlaceMem>& Out)
+{
+ Out.Reset();
+ if(!Saved.IsValid())return;
+ for(const auto& Kv:Saved->Values)
+ {
+  const TSharedPtr<FJsonObject>* One=nullptr;
+  const FString Id=FString(*Kv.Key).Left(64);
+  if(Id.IsEmpty()||Out.Num()>=MaxPlaces||!Kv.Value.IsValid()||!Kv.Value->TryGetObject(One)||!One)continue;
+  FPlaceMem L;
+  L.Nights=FMath::Clamp(S47J::Int(*One,TEXT("n")),0,10000);L.LastNight=FMath::Clamp(S47J::Int(*One,TEXT("last")),0,1000000);
+  L.Photos=FMath::Clamp(S47J::Int(*One,TEXT("ph")),0,99);L.Casts=FMath::Clamp(S47J::Int(*One,TEXT("ca")),0,99);
+  L.SignNight=FMath::Clamp(S47J::Int(*One,TEXT("sn")),0,1000000);L.Sign=uint8(FMath::Clamp(S47J::Int(*One,TEXT("s")),0,int32(SignLast)));
+  L.HidNight=FMath::Clamp(S47J::Int(*One,TEXT("hn")),0,1000000); // HORROR-MEMORY (optional: an older save has none)
+  if(L.HidNight>0){L.HidX=S47J::Num(*One,TEXT("hx"));L.HidZ=S47J::Num(*One,TEXT("hz"));if(!FMath::IsFinite(L.HidX)||!FMath::IsFinite(L.HidZ)||FMath::Abs(L.HidX)>1e6||FMath::Abs(L.HidZ)>1e6){L.HidNight=0;L.HidX=L.HidZ=0;}}
+  if(L.Nights>0)Out.Add(Id,L);
+ }
+}
+// ---- FELT-0212 (s47.hive.LearnEcho) ----
+bool S47Hive::EchoTaped(bool bHasTape,int32 Seed,int32 Night){return bHasTape&&S47HiveCore::Roll(Seed,Night,0x54415045u)<.5f;}
+bool S47Hive::EchoDue(bool bOn,int32 Night,int32 LastEcho,int32 Week){return bOn&&Week>=2&&Night>0&&(LastEcho<=0||Night-LastEcho>=EchoGap);}
+void S47Hive::NoteLearned(const FString& Word,int32 Night)
+{
+ using namespace S47HiveLocal;
+ if(Word.IsEmpty()||!bLive||!LearnEchoOn())return;
+ Book.EchoWord=Word.Left(32);
+ UE_LOG(LogTemp,Display,TEXT("S47: hive: learned the operator %s (night %d): an echo waits for the station"),*Book.EchoWord,Night);
+}
+bool S47Hive::TakeEcho(int32 Night,int32 Week,FString& OutWord)
+{
+ using namespace S47HiveLocal;
+ OutWord.Reset();
+ if(Book.EchoWord.IsEmpty()||!EchoDue(LearnEchoOn(),Night,Book.LastEcho,Week))return false;
+ OutWord=Book.EchoWord;Book.EchoWord.Reset();Book.LastEcho=Night;
+ return true;
+}
+
 // ---- the self-test: pure and bounded (thirty-night months for a handful of seeds and four ways of playing; no world, no file) ----
 bool S47Hive::SelfTest(TArray<FString>& Lines)
 {
@@ -906,6 +1079,130 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
   B&=Replan(A.GetData(),N,M,24,3,false,Fixed,YPhotographed)&&!Replan(A.GetData(),N,M,24,3,false,Fixed,YPhotographed);
   for(int32 K=0;K<M.Plan.Count;++K)B&=A[M.Plan.Act[K]].Tier<=4;
   Check(B,TEXT("a replan in the night keeps what has already been shown (and what was heard of its emission), after a taking plans only the smallest things (they never take more than they need), and comes at most twice a night"));
+ }
+ // 12 FELT-0212 (s47.hive.PlaceMemory): the ledger, the bounded bias, the sign, and the switch off planning the same
+ {
+  // the bias is bounded: never past BoostMax, a danger never past DangerMax, nothing under two earlier nights or for an act not planned
+  bool bBound=true;
+  for(float B=.5f;B<=BoostMax+1e-4f;B+=.05f)for(int32 Nn=0;Nn<=6;++Nn)for(int32 D=0;D<2;++D)
+  {
+   const float P=PlaceBoost(B,D!=0,Nn);
+   const float Cap=D?DangerMax:BoostMax;
+   if(Nn<PlaceFromNights||B<=1.f)bBound&=P==B;
+   else bBound&=P>=FMath::Min(B,Cap)-1e-6f&&P<=Cap+1e-6f;
+  }
+  bBound&=PlaceBoost(2.f,false,2)==2.4f&&PlaceBoost(2.f,false,1)==2.f&&PlaceBoost(1.25f,true,5)==1.25f&&PlaceBoost(.75f,false,5)==.75f&&PlaceBoost(2.6f,false,3)==BoostMax;
+  Check(bBound,FString::Printf(TEXT("FELT place memory: a planned act at a place the player came back to on %d earlier nights comes %.2f times as readily, never past %.2f, a danger never past %.2f; an act not planned as it was"),PlaceFromNights,PlaceK,BoostMax,DangerMax));
+  // the sign: none the first night, the first return always, by what was done there
+  FPlaceMem L;L.Nights=1;L.LastNight=3;
+  const uint8 Tracks=SignFor(L,5,77,TEXT("windmill"));FPlaceMem Ph=L;Ph.Photos=2;FPlaceMem Ca=Ph;Ca.Casts=1;
+  bool bSign=Tracks==SignTracks&&SignFor(Ph,5,77,TEXT("windmill"))==SignStones&&SignFor(Ca,5,77,TEXT("windmill"))==SignCast&&SignFor(L,3,77,TEXT("windmill"))==SignNone&&SignFor(FPlaceMem(),5,77,TEXT("windmill"))==SignNone;
+  int32 Later=0;FPlaceMem Two=L;Two.Nights=3;for(int32 Nt=5;Nt<45;++Nt)Later+=SignFor(Two,Nt,77,TEXT("windmill"))!=SignNone?1:0;
+  bSign&=Later>=8&&Later<=32;
+  Check(bSign,FString::Printf(TEXT("FELT place memory: back at a place on a later night a sign (tracks ringed, a stone circle where photographs were taken, the cast hole dug out); the first return always, later ones about one in two (%d of 40)"),Later));
+  // the ledger's save round trip, an older save none
+  TMap<FString,FPlaceMem> Ledger;FPlaceMem W;W.Nights=3;W.LastNight=9;W.Photos=2;W.Casts=1;W.SignNight=9;W.Sign=SignCast;Ledger.Add(TEXT("windmill"),W);FPlaceMem T1;T1.Nights=1;T1.LastNight=4;Ledger.Add(TEXT("land:playa"),T1);
+  TMap<FString,FPlaceMem> Back;LedgerLoad(S47J::Read(S47J::Write(LedgerSave(Ledger))),Back);
+  TMap<FString,FPlaceMem> None;LedgerLoad(S47J::FObj(),None);
+  const FPlaceMem* Wb=Back.Find(TEXT("windmill"));const FPlaceMem* Tb=Back.Find(TEXT("land:playa"));
+  Check(Back.Num()==2&&Wb&&Wb->Nights==3&&Wb->LastNight==9&&Wb->Photos==2&&Wb->Casts==1&&Wb->SignNight==9&&Wb->Sign==SignCast&&Tb&&Tb->Nights==1&&Tb->Photos==0&&None.IsEmpty(),
+   TEXT("FELT place memory: the ledger (nights, last night, photographs, casts, tonight's sign) survives a Continue; an older save has none"));
+  // live: visits on different nights counted once a night; the switch off: nothing kept, the same plan, every factor the core's own
+  const S47AlienAgenda::FTestHold AgendaOn(1,1);
+  const FTestHold HiveOn(1,1);
+  const int32 WasPlace=ForcePlace;
+  ForcePlace=1;
+  Begin(4242,S47J::FObj());
+  for(int32 Nt=3;Nt<=6;++Nt){NotePlaceHere(TEXT("windmill"),Nt);NotePlaceHere(TEXT("windmill"),Nt);}
+  NotePlaceHere(FString(),6);
+  const bool bCount=PlaceNightsBefore(TEXT("windmill"),6)==3&&PlaceNightsBefore(TEXT("windmill"),7)==4&&PlaceLedger(TEXT("windmill"))&&PlaceLedger(TEXT("windmill"))->Nights==4;
+  const S47J::FObj WithBook=Save();
+  Begin(4242,WithBook);
+  const bool bKept=PlaceNightsBefore(TEXT("windmill"),7)==4&&S47J::Obj(WithBook,TEXT("places")).IsValid();
+  bool bSame=true,bFeed=true;
+  {
+   Plan(14);
+   const FPlan On=Live.Plan;
+   int32 Planned=-1;for(int32 K=0;K<On.Count&&Planned<0;++K)if(A.IsValidIndex(On.Act[K])&&A[On.Act[K]].Level!=LDanger)Planned=On.Act[K];
+   if(Planned>=0)
+   {
+    SetActPlace(14,FName(A[Planned].Id),170.,720.,TEXT("windmill"));
+    const float Core=Boost(A.GetData(),N,Live,Planned,14,float(HourNow)),WithMem=EventBoost(FName(A[Planned].Id),14);
+    ForcePlace=0;
+    const float Without=EventBoost(FName(A[Planned].Id),14);
+    bFeed=Core>1.f&&WithMem>Core&&WithMem<=BoostMax&&Without==Core&&PlaceNightsBefore(TEXT("windmill"),14)==0;
+    ForcePlace=1;
+   }
+   Begin(4242,WithBook);ForcePlace=0;Plan(14);
+   bSame=Live.Plan.Count==On.Count&&Live.Plan.Tactic==On.Tactic;for(int32 K=0;K<On.Count;++K)bSame&=Live.Plan.Act[K]==On.Act[K]&&Live.Plan.Role[K]==On.Role[K];
+   Begin(4242,S47J::FObj());NotePlaceHere(TEXT("windmill"),3);NotePlaceHere(TEXT("windmill"),4);
+   bSame&=PlaceLedger(TEXT("windmill"))==nullptr&&!S47J::Obj(Save(),TEXT("places")).IsValid();
+  }
+  ForcePlace=WasPlace;
+  Check(bCount&&bKept&&bFeed&&bSame,TEXT("FELT place memory: visits counted once a night and saved; a planned act at a place visited on earlier nights is fed more (bounded); s47.hive.PlaceMemory 0: nothing kept or saved, every factor the core's, the same plan for the same seed"));
+  // the echo of what it learned: from week two, at most once in three nights, nothing with the switch off
+  const int32 WasEcho=ForceEcho;
+  ForceEcho=1;
+  Begin(4242,S47J::FObj());
+  FString Word;
+  NoteLearned(TEXT("photographed"),9);
+  const bool bWeekOne=!TakeEcho(5,1,Word);
+  const bool bFirst=TakeEcho(9,2,Word)&&Word==TEXT("photographed");
+  NoteLearned(TEXT("answered"),10);
+  const bool bGap=!TakeEcho(10,2,Word)&&!TakeEcho(11,2,Word)&&TakeEcho(12,2,Word)&&Word==TEXT("answered");
+  ForceEcho=0;NoteLearned(TEXT("watched"),20);
+  const bool bOff=!TakeEcho(20,3,Word);
+  ForceEcho=WasEcho;
+  Check(bWeekOne&&bFirst&&bGap&&bOff&&EchoDue(true,8,5,2)&&!EchoDue(true,7,5,2)&&!EchoDue(false,9,0,3),TEXT("FELT learn echo: what it learned comes back on the air from week two, at most once in three nights; s47.hive.LearnEcho 0: never"));
+  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow; critique 12, 13): the sign grows with the nights and the week; the hid ring
+  {
+   FPlaceMem One;One.Nights=1;One.LastNight=3;FPlaceMem Cast1=One;Cast1.Casts=1;
+   bool bGrow=SignStage(One,5,1,77,TEXT("windmill"))==SignTracks&&SignStage(Cast1,5,1,77,TEXT("windmill"))==SignCast&&SignStage(One,5,3,77,TEXT("windmill"))==SignStones
+    &&SignStage(One,5,4,77,TEXT("windmill"))==SignTruck&&SignStage(One,3,1,77,TEXT("windmill"))==SignNone&&SignStage(FPlaceMem(),5,1,77,TEXT("windmill"))==SignNone;
+   int32 Shown2=0,Shown3=0;bool bLevels=true;
+   for(int32 Nt=6;Nt<40;++Nt)
+   {
+    FPlaceMem Twice=One;Twice.Nights=2;Twice.LastNight=Nt-1;FPlaceMem Three=Twice;Three.Nights=4;
+    const uint8 S2=SignStage(Twice,Nt,2,77,TEXT("windmill")),S3=SignStage(Three,Nt,2,77,TEXT("windmill"));
+    bLevels&=(S2==SignNone||S2==SignStones)&&(S3==SignNone||S3==SignLine)&&S2==SignStage(Twice,Nt,2,77,TEXT("windmill"));
+    Shown2+=S2!=SignNone?1:0;Shown3+=S3!=SignNone?1:0;
+   }
+   bGrow&=bLevels&&Shown2>=6&&Shown2<=28&&Shown3>=6&&Shown3<=28;
+   // hid on the last visit: always the ring round it, whatever the roll and the week; hid on an older visit: the usual sign
+   FPlaceMem Hid=One;Hid.Nights=3;Hid.LastNight=8;Hid.HidNight=8;Hid.HidX=12;Hid.HidZ=-4;FPlaceMem OldHid=Hid;OldHid.HidNight=5;
+   bool bHid=true;for(int32 Nt=9;Nt<30;++Nt)bHid&=SignStage(Hid,Nt,2,77,TEXT("windmill"))==SignHid&&SignStage(OldHid,Nt,2,77,TEXT("windmill"))!=SignHid;
+   Check(bGrow&&bHid,FString::Printf(TEXT("HORROR memory grows: tracks ringed (or the cast dug out), then a ring where you stood, then a line at SARO (%d and %d of 34 nights shown), week four a ring round the truck; back after hiding, always a ring round the hiding spot"),Shown2,Shown3));
+   // live: NoteHid with no game does nothing; the hiding spot is kept at the place the player is at, saved, and read back; an older save none
+   const int32 WasPlace2=ForcePlace,WasGrow=ForceGrow;
+   ForcePlace=1;ForceGrow=1;
+   Begin(4242,S47J::FObj());
+   NoteHid(nullptr,10.,20.);
+   NotePlaceHere(TEXT("windmill"),3);
+   const bool bNoGame=PlaceLedger(TEXT("windmill"))&&PlaceLedger(TEXT("windmill"))->HidNight==0;
+   const bool bHidNow=HidAt(3,14.5,-6.25)&&PlaceLedger(TEXT("windmill"))->HidNight==3;
+   const S47J::FObj WithHid=Save();
+   Begin(4242,WithHid);
+   const FPlaceMem* HidBack=PlaceLedger(TEXT("windmill"));
+   const bool bKeptHid=HidBack&&HidBack->HidNight==3&&FMath::IsNearlyEqual(HidBack->HidX,14.5)&&FMath::IsNearlyEqual(HidBack->HidZ,-6.25)&&PlaceSign(TEXT("windmill"),4)==SignHid;
+   FPlaceMem Plain;Plain.Nights=1;Plain.LastNight=2;TMap<FString,FPlaceMem> PlainBook;PlainBook.Add(TEXT("x"),Plain);
+   const S47J::FObj PlainSaved=LedgerSave(PlainBook);
+   bool bOlder=!S47J::Obj(PlainSaved,TEXT("x"))->HasField(TEXT("hn"));
+   TMap<FString,FPlaceMem> PlainBack;LedgerLoad(PlainSaved,PlainBack);bOlder&=PlainBack.Contains(TEXT("x"))&&PlainBack[TEXT("x")].HidNight==0;
+   // the switch off: the sign as SignFor gives it, never a hid ring
+   Begin(4242,WithHid);ForceGrow=0;
+   const FPlaceMem* Off=PlaceLedger(TEXT("windmill"));
+   bool bOffSign=Off&&PlaceSign(TEXT("windmill"),4)==SignFor(*Off,4,LiveGameSeed,TEXT("windmill"))&&PlaceSign(TEXT("windmill"),4)!=SignHid&&!MemoryGrowOn();
+   // (review) a grown sign decided tonight and saved, loaded with the switch off: the old kind; and no hiding spot is kept when off
+   ForceGrow=1;Begin(4242,WithHid);const uint8 Grown=PlaceSign(TEXT("windmill"),4);const S47J::FObj GrownSave=Save();
+   ForceGrow=0;Begin(4242,GrownSave);
+   bOffSign&=Grown==SignHid&&PlaceSign(TEXT("windmill"),4)<=SignCast;
+   NotePlaceHere(TEXT("windmill"),5);bOffSign&=!HidAt(5,1.,1.);
+   ForcePlace=WasPlace2;ForceGrow=WasGrow;
+   Check(bNoGame&&bHidNow&&bKeptHid&&bOlder&&bOffSign,TEXT("HORROR NoteHid: the hiding spot is kept at the place (saved \"hn\", optional; an older save has none) and the next night's sign is the ring round it; s47.hive.MemoryGrow 0: the sign as before"));
+   // the echo: taped about half the nights the player has a cassette, never without one
+   int32 Taped=0;bool bNoTape=true;for(int32 Nt=1;Nt<=40;++Nt){Taped+=EchoTaped(true,77,Nt)?1:0;bNoTape&=!EchoTaped(false,77,Nt);}
+   Check(bNoTape&&Taped>=10&&Taped<=30,FString::Printf(TEXT("HORROR echo: taped (the player's own cassette on the monitor) on %d of 40 nights with a cassette, never without"),Taped));
+  }
  }
  return OK;
 }

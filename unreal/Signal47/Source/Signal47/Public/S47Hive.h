@@ -132,6 +132,66 @@ namespace S47Hive
  SIGNAL47_API void Journal(const FString& Line);
  SIGNAL47_API TArray<FString> TakeJournal();
  SIGNAL47_API FString JournalPath(int32 Seed); // Saved/S47Hive/game-<seed>.jsonl
+ // ---- FELT-0212 (s47.hive.PlaceMemory; six-map F): the place remembers you ----
+ // A ledger of the places of the land (FS47EventPlaces ids, region "land") the player has been at on foot: on how many different nights,
+ // the last, how many photographs and casts there. Saved in the hive's block as "places" (optional; an older save has none). What it does:
+ //   the feed     a place visited on PlaceFromNights earlier nights or more: a planned act there tonight comes more readily
+ //                (S47HiveCore::PlaceBoost: times PlaceK, never past BoostMax, a danger never past DangerMax)
+ //   the place    S47Crosstalk::LandPlaceFor prefers such a place for a land act (the hive lies in wait where the player keeps coming)
+ //   attention    walking into fresh marks there counts the earlier nights (FS47Attention's ReturnGain)
+ //   the sign     back at a place on a later night, one sign that something was there after the player (PlaceSign): their tyre tracks
+ //                ringed with stones, a stone circle where they stood with the camera, their cast hole dug out. The first return always,
+ //                later returns one in two (the seed's), once a night; FS47Places builds it and says it.
+ // 0: none of it, nothing written; the plan for a seed is the same either way (the ledger never moves the plan itself).
+ SIGNAL47_API bool PlaceMemoryOn(); // s47.hive.PlaceMemory and On()
+ struct FPlaceMem{int32 Nights=0,LastNight=0,Photos=0,Casts=0,SignNight=0;uint8 Sign=0;int32 HidNight=0;double HidX=0,HidZ=0;};
+ // (SignLine, SignTruck, SignHid: HORROR-MEMORY-20261202, s47.hive.MemoryGrow only)
+ enum EPlaceSign:uint8{SignNone=0,SignTracks=1,SignStones=2,SignCast=3,SignLine=4,SignTruck=5,SignHid=6,SignLast=SignHid};
+ inline constexpr int32 MaxPlaces=48;
+ // The player is at a place of the land now (empty: none): a visit on Night (counted once a night), and where a photograph is counted.
+ SIGNAL47_API void NotePlaceHere(const FString& Id,int32 Night);
+ SIGNAL47_API void NotePlaceCast(const FString& Id);
+ SIGNAL47_API const FPlaceMem* PlaceLedger(const FString& Id);
+ // Nights the player was there before Night (tonight's own visit not counted: the same all night).
+ SIGNAL47_API int32 PlaceNightsBefore(const FString& Id,int32 Night);
+ // The sign for a place tonight, decided once a night when first asked (before tonight's visit is counted) and kept. Pure: SignFor.
+ SIGNAL47_API uint8 PlaceSign(const FString& Id,int32 Night);
+ SIGNAL47_API uint8 SignFor(const FPlaceMem& L,int32 Night,int32 Seed,const FString& Id);
+ // ---- HORROR-MEMORY-20261202 (s47.hive.MemoryGrow; horror critique 12, 13): the sign grows, and is found with the eyes ----
+ // SignStage: the sign by how often the player has come back and the week (pure). Back the night after they hid there (NoteHid): always
+ // a stone ring round the hiding spot (SignHid). Otherwise the first return always, later ones one in two (the seed's, as SignFor):
+ // one night before: their tracks ringed (their cast hole dug out, if they cast there); two (or one in week three): a ring where they
+ // stood; three or more: a line of stones from the place pointing at SARO's bearing; week four: a ring round where the truck is parked
+ // now. Week: 1 to 4 (0: the crew gone, as week four). FS47Places lays it and says it only when the player sees it (within ~8 m, in
+ // the lamp or by day, nothing solid between; the hid ring without the lamp): their thought, a tick on the pad, the record. Nothing in
+ // the arrival panel. 0: SignFor and the old way (said at 30 m and in the panel).
+ SIGNAL47_API bool MemoryGrowOn(); // s47.hive.MemoryGrow and PlaceMemoryOn()
+ SIGNAL47_API uint8 SignStage(const FPlaceMem& L,int32 Night,int32 Week,int32 Seed,const FString& Id);
+ SIGNAL47_API int32 WeekOfNight(int32 Night); // the hive's phase as a week, 1 to 4; 0 none
+ // HORROR-MEMORY-20261202 (critique 12): the player hid at the place they are at now (NotePlaceHere's), at X, Z: the three.js world
+ // position (M->Player->Pos.X, .Z; kept road-local, S47Legs::ORIGINS("road")). Kept in the ledger ("hn", "hx", "hz", optional): the
+ // next night they come back, the sign there is a ring of stones round that spot. Nothing with no place, no game or
+ // s47.hive.MemoryGrow 0 (or s47.hive.PlaceMemory 0).
+ SIGNAL47_API void NoteHid(class US47Main* M,double X,double Z);
+ SIGNAL47_API S47J::FObj LedgerSave(const TMap<FString,FPlaceMem>& Ledger);
+ SIGNAL47_API void LedgerLoad(const S47J::FObj& Saved,TMap<FString,FPlaceMem>& Out);
+ // ---- FELT-0212 (s47.hive.LearnEcho; audit 14): what it learned of the player comes back on the air ----
+ // When the hive learns that the player reacts to an act (a belief set: photographed, answered, came closer, watched, called), the next
+ // time the player is in the station a CROSSTALK echo of their own behaviour is on the monitor (the camera's flash charging, their own
+ // light pattern keyed back, their walking pace knocked, their squelch): text and sound only. From week two, at most once in EchoGap
+ // nights. 0: nothing. Not saved (a Continue loses an echo not yet heard).
+ SIGNAL47_API bool LearnEchoOn();
+ inline constexpr int32 EchoGap=3;
+ SIGNAL47_API bool EchoDue(bool bOn,int32 Night,int32 LastEcho,int32 Week); // pure
+ SIGNAL47_API void NoteLearned(const FString& Word,int32 Night);
+ SIGNAL47_API bool TakeEcho(int32 Night,int32 Week,FString& OutWord);
+ // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet; critique 14): the echo is heard, not explained. It waits until the player sits at the
+ // receiver in a quiet stretch (no carrier on the air, EchoQuietS of it), plays with no toast, and the record says only "a carrier on
+ // no card". Sometimes (EchoTaped: one in two when the player has a cassette) it is "taped": the monitor plays back the player's own
+ // last tape, its meter kicking at the same counter. 0: as before (in the station, a toast that explains it).
+ SIGNAL47_API bool EchoQuietOn();
+ inline constexpr double EchoQuietS=6.;
+ SIGNAL47_API bool EchoTaped(bool bHasTape,int32 Seed,int32 Night); // pure
  // ---- the game's side (S47HiveGame.cpp): each step of a Freeform session ----
  SIGNAL47_API void StepGame(US47Main* M,FS47FreeformSession& S,double Dt);
  SIGNAL47_API void StopGame();

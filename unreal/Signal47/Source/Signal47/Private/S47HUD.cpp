@@ -1,4 +1,6 @@
 #include "S47HUD.h"
+#include "S47FieldOutcome.h"
+#include "S47Ordinary.h"
 #include "S47EventsWait.h"
 #include "S47SpineWeek1.h"
 #include "S47SpineBeats.h"
@@ -124,6 +126,7 @@
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
 #include "S47Script.h"
 #include "S47EventScript.h"
 #include "S47CameraMoment.h"
@@ -299,6 +302,7 @@
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
 #include "S47Crosstalk.h"
+#include "S47Rumble.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
 
@@ -569,6 +573,8 @@ void AS47HUD::Start()
 		bOk &= FS47FieldSources::SelfTest(Lines) & FS47FreeformSession::FieldSourcesSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 1: the register, its save, an older save, one source for the take and the bearing)
 		S47SelfTestStep(TEXT("FS47FieldSources::CauseSelfTest & FS47FreeformSession::PulseCauseSelfTest"));
 		bOk &= FS47FieldSources::CauseSelfTest(Lines) & FS47FreeformSession::PulseCauseSelfTest(Lines); // (FIELD-SOURCES-20261114 trinn 2: the three causes, the flag, one bearing per source, the late card held)
+		S47SelfTestStep(TEXT("S47FieldOutcome::SelfTest & S47Ordinary::SelfTest"));
+		bOk &= S47FieldOutcome::SelfTest(Lines) & S47Ordinary::SelfTest(Lines); // (FELT-0212 slices D and C: results change the world, ordinary leads pay)
 		S47SelfTestStep(TEXT("S47Dossier::SelfTest & FS47FreeformSession::DossierSelfTest"));
 		bOk &= S47Dossier::SelfTest(Lines) & FS47FreeformSession::DossierSelfTest(Lines); // (EVIDENCE-DOSSIER: the files of the unknown, their stages, the save and an older save)
 		S47SelfTestStep(TEXT("FS47EastWing::SelfTest"));
@@ -615,6 +621,8 @@ void AS47HUD::Start()
 		bOk &= FS47DaleVoice::SelfTest(Lines); // (DALE-WIRE-20261109: Dale's own takes on the walkie and the service line)
 		S47SelfTestStep(TEXT("FS47Stress::SelfTest & S47HudGauges::SelfTest & S47Sneak::SelfTest"));
 		bOk &= FS47Stress::SelfTest(Lines) & S47HudGauges::SelfTest(Lines) & S47Sneak::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47Rumble::SelfTest"));
+		bOk &= S47Rumble::SelfTest(Lines); // FELT-0212: the rumble's shapes, the danger cue, the visit's and attention's steps, CROSSTALK's arrival, the hidden tells
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));
@@ -751,6 +759,8 @@ void AS47HUD::Start()
 		bOk &= FS47WeekCasePost::SelfTest(Lines); // (WEEK3-CASE-20261117: the same case in week three at the empty post, its night, the tiers, old saves)
 		S47SelfTestStep(TEXT("FS47WeekCaseChurch::SelfTest"));
 		bOk &= FS47WeekCaseChurch::SelfTest(Lines); // (PLAN-CHECK-3, s47.week.Case2: week two at the church: its night, phases, ways out, hiding places, words, saves)
+		S47SelfTestStep(TEXT("FS47WeekCaseField::SelfTest"));
+		bOk &= FS47WeekCaseField::SelfTest(Lines); // (WEEK4-CASE-20261202, s47.week.Case4: week four on the antenna field: its night, phases, ways out, looks, words, saves)
 		S47SelfTestStep(TEXT("S47Script::SelfTest"));
 		bOk &= S47Script::SelfTest(Lines); // (DIRECTOR-TOOL-20261109: the scripted events' JSON, triggers, the night's tiers and the lint)
 		S47SelfTestStep(TEXT("S47EventScript::SelfTest"));

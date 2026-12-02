@@ -10,6 +10,7 @@
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "HAL/IConsoleManager.h"
 #include "Widgets/SWindow.h"
+#include <limits>
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Gamepad, Log, All);
 namespace
@@ -362,6 +363,13 @@ int32 S47Gamepad::PageStep(const FKey& K)
  if(K==EKeys::Gamepad_DPad_Right||K==EKeys::Gamepad_RightShoulder)return 1;
  return 0;
 }
+double S47Gamepad::PadZoomNext(double Set,double MaxZoom,double Step)
+{
+ const double Most=FMath::Max(1.,FMath::IsFinite(MaxZoom)?MaxZoom:1.),Now=FMath::Clamp(FMath::IsFinite(Set)?Set:1.,1.,Most);
+ if(Now>=Most-1e-3)return 1.;
+ return FMath::Min(Most,Now+FMath::Max(.05,FMath::IsFinite(Step)?Step:.05)*Most/2.);
+}
+bool S47Gamepad::LensStepTakes(bool bPadAll,bool bRaised,bool bLens,bool bPlay,bool bLBHeld){return bPadAll&&bRaised&&bLens&&bPlay&&!bLBHeld;}
 FString S47Gamepad::Hint(const FString& KeyText,const FString& PadText){return PadAll()&&UsingGamepad()?PadText:KeyText;}
 bool S47Gamepad::PointerTo(const FVector2D& At)
 {
@@ -464,6 +472,27 @@ bool S47Gamepad::SelfTest(TArray<FString>& Out)
   int32 Cur=NextPoint(Close,FVector2D(-1,-1),1);TArray<int32> Visited;
   for(int32 I=0;I<5;++I){Visited.Add(Cur);Cur=NextPoint(Close,Close[Cur],1,Cur);}
   Check(Visited==TArray<int32>({0,1,2,3,0}),TEXT("pins close together do not trap the pin jump"));
+  // PAD-ALDERETE-20261202 (FELT-0212): the Alderete path's pad gaps. The long lens steps on D-pad Down (the wheel's step) and wraps to the
+  // plain lens; D-pad Down's walkie keeps its LB pair, D-pad Up stays the light (the flash while raised, the gun's lamp in INVASION); the
+  // case board's VIEW (carry a card) and the map's R3 are no action's own button and on no layer; the hints fall back to the keyboard's words.
+  {
+   const double Max=135./50.,Step=.34;double Z=1;TArray<double> Lens;
+   for(int32 I=0;I<6;++I){Z=PadZoomNext(Z,Max,Step);Lens.Add(Z);}
+   const bool bSteps=Lens[0]>1.4&&Lens[0]<1.5&&Lens[1]>Lens[0]&&Lens[2]>Lens[1]&&Lens[3]==Max&&Lens[4]==1.&&Lens[5]==Lens[0]
+    &&PadZoomNext(std::numeric_limits<double>::quiet_NaN(),Max,Step)==Lens[0]&&PadZoomNext(9.,Max,Step)==1.&&PadZoomNext(1.,1.,Step)==1.;
+   Check(bSteps,TEXT("PAD-ALDERETE: D-pad Down steps the long lens in the wheel's steps to 135 mm, then back to the plain lens"));
+   Check(ChordOf(EKeys::Gamepad_DPad_Down).IsValid()&&ChordAction(EKeys::Gamepad_DPad_Down)==FName(TEXT("walkie"))&&Key(TEXT("light"))==EKeys::Gamepad_DPad_Up,
+    TEXT("PAD-ALDERETE: with the lens taking D-pad Down while raised, the walkie keeps LB + D-pad Down; D-pad Up stays the light"));
+   // VIEW is the notebook's in play (Key("notebook")); on the case board, a modal, the HUD's action loop does not ask the notebook and the
+   // board's own key handler takes VIEW first (SS47Board::OnKeyDown): that is the rule held here, with no LB pair on VIEW or R3
+   bool bRule=Key(TEXT("notebook"))==EKeys::Gamepad_Special_Left&&!ChordOf(EKeys::Gamepad_Special_Left).IsValid()&&!ChordOf(EKeys::Gamepad_RightThumbstick).IsValid();
+   for(const TCHAR* A:{TEXT("use"),TEXT("alt"),TEXT("camera"),TEXT("jump"),TEXT("light"),TEXT("radio"),TEXT("map"),TEXT("describe"),TEXT("board"),TEXT("pause"),TEXT("zoom"),TEXT("shutter")})
+    bRule&=Key(A)!=EKeys::Gamepad_Special_Left;
+   Check(bRule,TEXT("PAD-ALDERETE: VIEW is the notebook's in play and nothing else's; on the case board (a modal, its own handler first) it carries a card; VIEW and R3 are on no LB pair"));
+   Check(LensStepTakes(true,true,true,true,false)&&!LensStepTakes(true,true,true,true,true)&&!LensStepTakes(false,true,true,true,false)&&!LensStepTakes(true,false,true,true,false)&&!LensStepTakes(true,true,false,true,false)&&!LensStepTakes(true,true,true,false,false),
+    TEXT("PAD-ALDERETE: D-pad Down is the lens's only with the camera raised, the lens had, in play and LB not held (LB + D-pad Down stays the walkie)"));
+   if(!UsingGamepad())Check(Hint(TEXT("click"),TEXT("press A"))==TEXT("click")&&Hint(TEXT("Esc"),TEXT("Menu"))==TEXT("Esc"),TEXT("PAD-ALDERETE: without a pad in use the darkroom's words are the keyboard's, as before"));
+  }
  }
  // PADALL-20261201: the layer's press and release, on the live pad state (in play only: a menu holds the pad keys)
  if(Pad.IsValid()&&PadAll()&&ChordsOn()&&!Pad->Menu()&&!S47Startup::Blocking())

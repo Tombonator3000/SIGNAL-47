@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47Rumble.h"
 class US47Main;
 
 // N1110 (N1110-1 and N1110-2, Tom 10 November: "søker man litt for mye et punkt på himmelen eller plager noen Aliens for mye får man
@@ -61,6 +62,18 @@ class US47Main;
 //               the same: inside with power it holds and goes.
 //   sabotage    follows the one most bothered (PickSabFor): the small ones tamper with the lamp or the truck, the tall one takes the
 //               mains; otherwise the draw. Never the kind before, never what cannot be done.
+// FELT-0212 (Tom 2 Dec: «mye skjer, men merkes ikke»; audit 2: attention never shown, and punished somewhere else later). s47.attention.Felt
+// (1): where it is earned it is felt, and where it costs it is named.
+//   on site      what the player earns by their own deeds out there (the stare, the lamp, closing in, going back, a photograph) is counted
+//                for the place they are at (the nearest place on the list, else "out there"). At FeltAt1, FeltAt2 and FeltAt3 of it, once
+//                each a stay, the place answers (FeltStep), each step stronger, all before the first warning: a hiss swells on the set
+//                and the night dips (FS47Omen, as a sign near); then the lamp browns out, the wind and the crickets drop, the breath
+//                comes (FS47Stress), the pad rumbles and the thought «I've been at this too long»; then a far sound out of the dark,
+//                the view starts and the thought that something is looking back. Nothing is a number.
+//   the cost     when the warning, the sabotage or the visit comes (at SARO or wherever), once a night, the place most was earned at
+//                (TieBackPlace, falling as the number does) is named: a thought and a line in the field records, «It followed me back
+//                from <place>.» (FollowedLine). Saved under "earned" (optional; an older save has none).
+// 0: none of it, as before.
 // Saved under "attention" (all keys optional; an older save starts at nothing; "kinds": {"small", "low", "tall", "lights"}, optional, an
 // older save's are 0). Nothing of a visit under way is saved.
 class SIGNAL47_API FS47Attention
@@ -197,6 +210,19 @@ public:
  bool VisitScary() const{return Visit!=EVisit::None&&bScary;}
  void TestSet(double Score){Value=FMath::Clamp(Score,0.,Top);CapKinds();}
  static bool SelfTest(TArray<FString>& Lines);
+ // ---- FELT-0212 (s47.attention.Felt), pure ----
+ static constexpr double FeltAt1=2.5,FeltAt2=6,FeltAt3=11,TieBackMin=2,FeltGap=2.5;
+ static bool FeltOn();
+ static int32 FeltStep(double SiteGain);
+ static FString FollowedLine(const FString& Place);
+ static FString TieBackPlace(const TMap<FString,double>& By);
+ int32 FeltSteps() const{return SiteStep;}
+ // HORROR-LADDER-20261202 (S47Rumble.h, S47Felt): a teaching line said once in a save (S47Felt::FirstTime): true the first time for
+ // Key, kept and saved under "feltSaid" (optional; an older save has said none).
+ bool FeltSayOnce(const FString& Key){if(Key.IsEmpty()||FeltSaid.Contains(Key))return false;FeltSaid.Add(Key);return true;}
+ // HORROR-LADDER-20261202: the place's ladder, pure. The step felt for SiteGain with the marks times AtScale (week 3 on: 0.8).
+ static int32 FeltStepScaled(double SiteGain,double AtScale);
+ bool FeltHushing() const{return HushStepIn>=0;}
 private:
  enum class EVisit : uint8 { None, Coming, Taking };
  US47Main* M=nullptr;
@@ -274,4 +300,18 @@ private:
  void EndShafts();
  bool AtSaro() const;
  void AddDevLines();
+ // FELT-0212 (s47.attention.Felt): the place the player is at (its title, else "out there"; asked every half second), what was
+ // earned there this stay, the steps felt, the wait between two; what was earned by place (falls with the number; saved "earned");
+ // the night the cost was last named.
+ FString SitePlace;double SiteGain=0,SiteTellWait=0,SiteAsk=0;int32 SiteStep=0,SiteNight=0,TiedNight=0;
+ TMap<FString,double> EarnedBy;
+ bool bOnSiteDeed=false; // set while Gains adds the player's own deeds out there
+ void StepFelt(double Dt,int32 Night,double Hour);
+ void FeltTell(int32 Step);
+ // HORROR-LADDER-20261202 (s47.felt.*): tonight's shape (S47Felt::FPlan), the hush before the last step (seconds left; -1 none),
+ // the teaching lines said in this save
+ S47Felt::FPlan SitePlan;double HushStepIn=-1;
+ TSet<FString> FeltSaid;
+ void TieBack(const TCHAR* What);
+ FString TieLine;double TieIn=-1; // said a few seconds after the cost's own first beat
 };

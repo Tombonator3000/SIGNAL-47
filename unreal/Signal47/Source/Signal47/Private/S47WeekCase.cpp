@@ -1,8 +1,10 @@
 #include "S47WeekCase.h"
+#include "S47FieldOutcome.h"
 #include "S47CaseEndBeat.h"
 #include "S47TextFix.h"
 #include "S47WeekCasePost.h"
 #include "S47WeekCaseChurch.h"
+#include "S47WeekCaseField.h"
 #include "S47Drive.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmHides.h"
@@ -354,7 +356,7 @@ bool FS47WeekCase::Holds(const US47Main* M)
  const FS47FreeformSession* F=M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;
  // WEEK3-CASE-20261117: the week-three case on the ground holds it the same way (S47WeekCasePost.h); the farm stays the shed's.
  // PLAN-CHECK-3 (s47.week.Case2): the week-two case at the church likewise (S47WeekCaseChurch.h).
- return F&&((F->WeekCase&&F->WeekCase->HoldsGround())||(F->WeekPost&&F->WeekPost->HoldsGround())||(F->WeekChurch&&F->WeekChurch->HoldsGround()));
+ return F&&((F->WeekCase&&F->WeekCase->HoldsGround())||(F->WeekPost&&F->WeekPost->HoldsGround())||(F->WeekChurch&&F->WeekChurch->HoldsGround())||(F->WeekField&&F->WeekField->HoldsGround())); // (WEEK4-CASE-20261202: the antenna field too)
 }
 bool FS47WeekCase::HoldsFarm(const US47Main* M)
 {
@@ -377,13 +379,13 @@ bool FS47WeekCase::WeekCaseNightHolds(const US47Main* M)
  if(!F)return false;
  const double Clock=F->Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);const double Hour=FS47Happenings::NightHour(Clock);
- return (F->WeekCase&&F->WeekCase->NightHolds(Night,Hour))||(F->WeekPost&&F->WeekPost->NightHolds(Night,Hour))||(F->WeekChurch&&F->WeekChurch->NightHolds(Night,Hour));
+ return (F->WeekCase&&F->WeekCase->NightHolds(Night,Hour))||(F->WeekPost&&F->WeekPost->NightHolds(Night,Hour))||(F->WeekChurch&&F->WeekChurch->NightHolds(Night,Hour))||(F->WeekField&&F->WeekField->NightHolds(Night,Hour));
 }
 FString FS47WeekCase::DangerOf(const US47Main* M){return Holds(M)?FString(TEXT("the week's case on the ground")):FString();}
 FString FS47WeekCase::RestBlockOf(const US47Main* M)
 {
  if(!Holds(M))return FString();
- const bool bPost=(M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround())||(M->Freeform->WeekChurch&&M->Freeform->WeekChurch->HoldsGround()); // (PLAN-CHECK-3: the church is "that place" too)
+ const bool bPost=(M->Freeform->WeekPost&&M->Freeform->WeekPost->HoldsGround())||(M->Freeform->WeekChurch&&M->Freeform->WeekChurch->HoldsGround())||(M->Freeform->WeekField&&M->Freeform->WeekField->HoldsGround()); // (PLAN-CHECK-3: the church is "that place" too; WEEK4-CASE-20261202: and the field)
  return RestBlockText(bPost);
 }
 FString FS47WeekCase::RestBlockText(bool bPost){return FString(bPost?TEXT("Not now. Not with that place the way it is."):TEXT("Not now. Not with that shed the way it is."));}
@@ -1549,10 +1551,14 @@ FString FS47WeekCase::WardTelexPage(int32 Night)
 }
 void FS47WeekCase::CloseCase(US47Main* Main,EOutcome O,int32 Night,const FString& Title,const FString& Place,const TCHAR* Key)
 {
+ // FELT-0212 slice D (s47.field.Outcomes, S47FieldOutcome.h): every case's way out A to E also leaves one change in the world, on the
+ // next return to SARO or Caliche (A, D, E town talk; B Earl on 1420; C the deputy's gates and a place pencilled), whatever the words
+ S47FieldOutcome::CaseOutcome(Main,Key,Night,int32(O),Place);
  if(!EndingsOn()||!Main||!Main->Freeform)return;
  FS47FreeformSession* F=Main->Freeform.Get();
  // PLAN-CHECK-3: the church has its own words (S47WeekCaseChurch.h); the rest as before
- const FEnding E=FCString::Strcmp(Key,TEXT("church"))==0?FS47WeekCaseChurch::EndingFor(O):EndingFor(O,Place,FCString::Strcmp(Key,TEXT("post"))==0);
+ // WEEK4-CASE-20261202: the antenna field has its own words too (S47WeekCaseField.h)
+ const FEnding E=FCString::Strcmp(Key,TEXT("church"))==0?FS47WeekCaseChurch::EndingFor(O):FCString::Strcmp(Key,TEXT("field"))==0?FS47WeekCaseField::EndingFor(O):EndingFor(O,Place,FCString::Strcmp(Key,TEXT("post"))==0);
  if(E.Concluded.IsEmpty())return;
  const FString DocId=FString::Printf(TEXT("freeform-weekcase-closed-%s-d%d"),Key,Night);
  // E: Dr. Ward's telex first; on a full roll (QueueTelex refuses) its words go on the notebook page, so the consequence stays

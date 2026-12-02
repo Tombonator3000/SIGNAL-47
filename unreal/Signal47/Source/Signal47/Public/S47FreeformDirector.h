@@ -8,6 +8,7 @@
 class US47Main;
 struct FS47AlbumShot;
 class FS47Missions;
+namespace S47PhotoLoop { struct FGradeIn; enum class EShot : uint8; }
 
 // Freeform schedules contextual, bounded world events. Story's authored scenes remain separate.
 class FS47FreeformDirector
@@ -278,6 +279,14 @@ public:
  void PhotoQuiet(const FS47AlbumShot& Shot,const FVector2D* PostWhere=nullptr)
  {const bool bWas=bQuietPhoto;bQuietPhoto=true;bQuietWhere=PostWhere!=nullptr;QuietWhere=PostWhere?*PostWhere:FVector2D::ZeroVector;Photo(Shot);bQuietPhoto=bWas;bQuietWhere=false;}
  double LastPhotoSubjectMean() const { return PhotoSubjectMean; } // last non-emissive exposure, -1 if no valid region
+ // FELT-0212 (s47.photo.LiveFocus, S47PhotoLoop.h (f)): the subject in the raised camera's frame now, by the sources the shutter's frame
+ // test reads (the bodies out at night, the drawn strange things, the light over the land, the lights in the sky): the largest legible one
+ // in the clear, its size, distance, place in the frame, and whether it is watching or coming as GradeNow judges. False with none. Const:
+ // asks the world (a few line traces) and changes nothing; the photo lab asks it four times a second while the camera is up.
+ bool LiveSubject(S47PhotoLoop::FGradeIn& Out) const;
+ // FELT-0212 (s47.photo.ShutterFeel): what the last free frame ShotId caught, as TagPhoto and Photo judged it (Empty for another frame),
+ // and whether it was a hot frame.
+ S47PhotoLoop::EShot ShutterResult(const FString& ShotId,bool& bOutHot) const;
 
  const TArray<FS47FreeformObservation>& Observations() const { return FieldObservations; }
  // The live event's print, and the one waiting to be developed and registered.
@@ -381,6 +390,7 @@ private:
  FBox2D TaggedRegion = FBox2D(ForceInit); // transient projection of the photographed native component
  double TaggedQuality=0,PhotoSubjectMean=-1;
  bool bQuietPhoto=false,bQuietWhere=false; // TRAIL-CAM-20261114: PhotoQuiet
+ FString ShutterShot; uint8 ShutterKind=0; bool bShutterHot=false; // FELT-0212: the last free frame's result (not saved)
  FVector2D QuietWhere=FVector2D::ZeroVector;
  TArray<FPhotoClaim> Claims;
  // SHUTTER-QUIET-20261120: frames too dark to make out, newest last (saved as "photoDark", only when there are any; none in an older save)

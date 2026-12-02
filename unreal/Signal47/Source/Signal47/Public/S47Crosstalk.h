@@ -5,6 +5,8 @@
 
 struct FS47Profile;
 struct FS47EventPlace;
+class FS47FreeformSession;
+class US47Main;
 
 // CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
 // "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
@@ -39,6 +41,28 @@ namespace S47Crosstalk
 	inline constexpr double FollowAfterS = 2. * 3600.; // a caught one may be followed until this long after its act was due
 	inline constexpr double ListenS = 2.;            // tuned onto it this long: the hive hears the player listen (week 3 reacts)
 	inline constexpr double ShyKHz = 5.;             // a cautious mind's slide in week three
+
+	// FELT-0212 (s47.signal.ArrivalFelt; audit 6: «CROSSTALK-ankomst kan gi ingenting»). Reaching the circle a caught carrier pointed at
+	// is always an arrival: the carrier keyed in the player's ears a moment, a low roll on the pad, and «This is where the carrier
+	// pointed.» (said once; the act's own coming no longer says it again). If its act has not come TraceAfterS of the game's clock after
+	// the arrival (refused by the night's rules, or never), the trip still finds something: the place's marks (FS47FarmSite::Arm, the
+	// lights' trace: pressed ground, haze, a sound, a record to look closer at) where it pointed, once; marks standing elsewhere already,
+	// or the player gone off, a field record of the wait instead. 0: as before (the toast only when the act came; a refusal only logged).
+	inline constexpr double TraceAfterS = 20. * 60.;
+	enum class EArrival : uint8 { None, Arrive, Trace };
+	SIGNAL47_API bool ArrivalFeltOn();
+	// bIn: in the circle now; bWas: arrived before this frame; bCame: its act came; bPlayed: its promise was started; SinceArrive: game
+	// seconds since the arrival; bTraced: its trace left already. Pure.
+	SIGNAL47_API EArrival ArrivalDo(bool bOn, bool bIn, bool bWas, bool bCame, bool bPlayed, double SinceArrive, bool bTraced);
+	SIGNAL47_API FString ArrivalToast();
+	SIGNAL47_API FString TraceToast();
+	// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet; horror critique 15): the arrival and the tape's stop do not answer too soon.
+	// Reaching the circle: the carrier keys in the ears and the low roll, nothing said. Its act never come: the marks are left where it
+	// pointed, to be found with the lamp (no toast, no "look closer"; the marks' own record when they are found; a wait with no marks:
+	// only "Nothing came while I was there."). The tape stopping on something not heard: "The meter jumped. Nothing I heard." and a tick
+	// on the pad as the needle kicks (FS47Tape). 0: as before.
+	SIGNAL47_API bool ArrivalQuietOn();
+	SIGNAL47_API FString TraceRecord(const FString& Clock, bool bMarks, bool bQuiet); // the field record of the wait; empty: none
 
 	// The week, 1 to 4, as the hive's phase has it (S47AlienAgenda::Phase); 0 once the crew is gone.
 	SIGNAL47_API int32 WeekOf(int32 Night);
@@ -130,7 +154,11 @@ namespace S47Crosstalk
 	// people live; never a place a planned mission holds), LandMinM to LandMaxM from SARO, from the seed, the night and the act alone (the
 	// same in any Continue). Empty: none fits.
 	// NeedAll, NeedAny, NeedNot: what the act's own Begin asks of its place (FS47Happenings::HiveNeed, trait masks; 0 nothing more).
-	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0);
+	// FELT-0212 (s47.hive.PlaceMemory; S47Hive::PlaceNightsBefore): NightsOf, when given, says on how many earlier nights the player has
+	// been at a place; of the places that fit, those at S47HiveCore::PlaceFromNights or more are preferred (PreferRemembered of the draws,
+	// the seed's): the hive lies in wait where the player keeps coming. Null: as before, exactly.
+	inline constexpr float PreferRemembered = .5f;
+	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr);
 
 	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
 	struct FLive { bool bSet = false; double Mhz = 0; float Level = 0.f; bool bKeyed = false; uint64 Frame = 0; };
@@ -139,6 +167,42 @@ namespace S47Crosstalk
 
 	// Dale's four lines (VOICE LATER: no take in the dale bank yet; heard as text until build_manifest.py and session.py make them).
 	SIGNAL47_API const TCHAR* DaleLine(int32 Which); // 0 first catch, 1 first bearing, 2 first lure, 3 followed
+
+	// ---- FELT-0212 (s47.signal.CrosstalkCross; six-map E): crossing bearings (FS47Places::CrosstalkWedge, CrosstalkLine) ----
+	// From week two, once a CROSSTALK circle has really been pencilled (BearingsBefore: FS47Places::CrosstalkCircled, 1 or 0), a catch gives a wedge
+	// from SARO instead of the ready circle; a second line from elsewhere crosses it: the truck's direction finder nulling on the carrier
+	// (TruckCarrier: once caught, its carrier keys on faintly until its promise lets go, and the truck nearer than TruckReachM hears it), or
+	// EXT-05's telex the same night, 20 to 40 game minutes after the catch (StepExt05; the line goes on the map when the paper is torn off: Ext05Torn). The crossing is felt
+	// (CrossFelt: the map's paper and two pencil strokes, a tick on the pad, «Two bearings cross. Pencilled.», a field record). At the
+	// receiver the catch itself is felt (the needle pinned on the TUNE zoom a moment, the carrier keyed loud once, a tick on the pad).
+	// 0: the old circle at every catch, nothing of the rest. Week one never gives a bearing (as before).
+	SIGNAL47_API bool CrossOn();
+	inline constexpr double TruckReachM = 6000., TruckNoiseDeg = 2.5;
+	inline constexpr double WedgeHoldS = 1.5 * 3600.; // a wedged catch's promise holds this much longer (crossing, then the drive), never past dawn
+	SIGNAL47_API bool WedgeNow(bool bOn, int32 Week, int32 BearingsBefore); // pure
+	SIGNAL47_API FString WedgeToast(double BearingDeg, double Spread);
+	SIGNAL47_API FString WedgeRow(bool bCrossed);
+	SIGNAL47_API FString CrossRow(const FString& Where);
+	SIGNAL47_API FString CrossToast(bool bTruck);
+	SIGNAL47_API FString TruckToast(double Metres, const TCHAR* Way, bool bCrossed);
+	// The truck at (Hx, Hz) road-local: a caught carrier tonight with a live wedge on the map, its act not yet due, within reach: its
+	// target, the degrees to it (exact; the caller adds the loop's spread) and how far. False: none.
+	SIGNAL47_API bool TruckCarrier(const FS47FreeformSession& F, double Hx, double Hz, FString& OutTarget, double& OutAz, double& OutMetres, ES47HivePattern& OutPattern);
+	SIGNAL47_API void CrossFelt(US47Main* M, const FString& Where, int32 WedgeDay, int32 Day, bool bTruck);
+	// EXT-05: the same night, Ext05DelayS after the catch (FS47Places::Ext05Delay), a telex for an uncrossed wedge (DocId
+	// "telex-ext05-d<day>-<target>") chatters out at SARO; its line goes on the map when it is torn off (Ext05Torn).
+	SIGNAL47_API void StepExt05(FS47FreeformSession& F);
+	SIGNAL47_API bool Ext05Torn(FS47FreeformSession& F, US47Main* M, const FString& DocId);
+	SIGNAL47_API FString Ext05Page(double CaughtClock, double Az, const FString& FromSide);
+	SIGNAL47_API FString SafeClock(double Clock); // ClockWords, a minute on where it would read 47
+	// ---- FELT-0212 (s47.hive.LearnEcho; audit 14): the echo of what the hive learned, at the station (S47Hive::TakeEcho) ----
+	SIGNAL47_API FString EchoText(const FString& Word);
+	SIGNAL47_API void EchoSound(US47Main* M, const FString& Word);
+	// HORROR-MEMORY-20261202 (s47.hive.EchoQuiet; critique 14): when the echo plays. Off: in the station. On: only at the receiver with no
+	// carrier on the air for S47Hive::EchoQuietS. Pure.
+	SIGNAL47_API bool EchoNow(bool bQuiet, bool bInStation, bool bAtReceiver, bool bCarrierOnAir, double QuietFor);
+	// Its record: quiet, only "a carrier on no card"; off, the words that explain it, as before.
+	SIGNAL47_API FString EchoRecord(const FString& Word, const FString& Clock, bool bQuiet);
 
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

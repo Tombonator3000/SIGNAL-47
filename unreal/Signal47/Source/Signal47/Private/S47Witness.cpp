@@ -1,4 +1,6 @@
 #include "S47Witness.h"
+#include "S47FieldOutcome.h"
+#include "HAL/IConsoleManager.h"
 #include "S47PhotoOwn.h"
 #include "S47Album.h"
 #include "S47Freeform.h"
@@ -18,7 +20,7 @@ bool FS47Witness::Add(const FRec& In)
 		Kept.RemoveAt(Old);
 	}
 	FRec R = In;
-	R.Id = R.Id.Left(32); R.Who = R.Who.Left(48); R.SourceId = R.SourceId.Left(40); R.PlaceId = R.PlaceId.Left(64); R.Text = R.Text.Left(MaxText);
+	R.Id = R.Id.Left(32); R.Who = R.Who.Left(48); R.SourceId = R.SourceId.Left(40); R.PlaceId = R.PlaceId.Left(64); R.Text = R.Text.Left(MaxText); R.Revised = R.Revised.Left(MaxText);
 	Kept.Add(R);
 	return true;
 }
@@ -43,6 +45,23 @@ int32 FS47Witness::Match(double EyeX, double EyeZ, double ForwardX, double Forwa
 	return -1;
 }
 
+bool FS47Witness::Revise(const FString& Id, const FString& Text)
+{
+	FRec* R = Kept.FindByPredicate([&Id](const FRec& X) { return X.Id == Id; });
+	if (!R || Text.IsEmpty() || !R->Revised.IsEmpty()) return false;
+	R->Revised = Text.Left(MaxText);
+	return true;
+}
+
+const FS47Witness::FRec* FS47Witness::About(const FString& PlaceId, const FString& SourceId) const
+{
+	// review S3: the source's own statement first, then the place's, newest first, never one already revised (a later thin night makes a
+	// new change, it does not repeat the last)
+	if (!SourceId.IsEmpty()) for (int32 I = Kept.Num() - 1; I >= 0; --I) if (Kept[I].SourceId == SourceId && Kept[I].Revised.IsEmpty()) return &Kept[I];
+	if (!PlaceId.IsEmpty()) for (int32 I = Kept.Num() - 1; I >= 0; --I) if (Kept[I].PlaceId == PlaceId && Kept[I].Revised.IsEmpty()) return &Kept[I];
+	return nullptr;
+}
+
 bool FS47Witness::MarkPaid(int32 Index)
 {
 	if (!Kept.IsValidIndex(Index) || Kept[Index].bPaid) return false;
@@ -62,6 +81,7 @@ S47J::FObj FS47Witness::Save() const
 		S47J::Set(X, TEXT("text"), R.Text); S47J::Set(X, TEXT("clock"), R.Clock);
 		if (R.bPaid) S47J::Set(X, TEXT("paid"), 1);
 		if (!R.SourceId.IsEmpty()) S47J::Set(X, TEXT("src"), R.SourceId); // FIELD-SOURCES-20261114 trinn 1 (optional)
+		if (!R.Revised.IsEmpty()) S47J::Set(X, TEXT("rev"), R.Revised); // FELT-0212 slice D (optional)
 		List.Add(MakeShared<FJsonValueObject>(X));
 	}
 	O->SetArrayField(TEXT("list"), List);
@@ -80,6 +100,7 @@ void FS47Witness::Load(const S47J::FObj& Saved)
 		R.Id = S47J::Str(O, TEXT("id")); R.Who = S47J::Str(O, TEXT("who")); R.PlaceId = S47J::Str(O, TEXT("place"));
 		R.Text = S47J::Str(O, TEXT("text")); R.Clock = S47J::Num(O, TEXT("clock")); R.bPaid = S47J::Int(O, TEXT("paid")) != 0;
 		R.SourceId = S47J::Str(O, TEXT("src")); // absent: none
+		R.Revised = S47J::Str(O, TEXT("rev")); // FELT-0212 slice D, absent: as first said
 		const bool bPaid = R.bPaid;
 		if (Add(R) && bPaid) Kept.Last().bPaid = true;
 	}
@@ -87,7 +108,9 @@ void FS47Witness::Load(const S47J::FObj& Saved)
 
 FString FS47Witness::NoteText(const FRec& R)
 {
-	return FString::Printf(TEXT("%s says: \"%s\"%s"), *R.Who, *R.Text, R.bPaid ? TEXT(" [x] Matches your photograph.") : TEXT(" [ ] Not confirmed."));
+	// FELT-0212 slice D: a revised statement is shown as the speaker changed it, the first words kept
+	const FString Rev = R.Revised.IsEmpty() || !S47FieldOutcome::On() ? FString() : FString::Printf(TEXT(" Later: \"%s\""), *R.Revised); // (s47.field.Outcomes 0: as before)
+	return FString::Printf(TEXT("%s says: \"%s\"%s%s"), *R.Who, *R.Text, *Rev, R.bPaid ? TEXT(" [x] Matches your photograph.") : TEXT(" [ ] Not confirmed."));
 }
 
 int32 FS47Witness::PayPhoto(US47Main* Main, const FS47AlbumShot& Shot)
@@ -142,6 +165,26 @@ bool FS47Witness::SelfTest(TArray<FString>& Lines)
 	Check(Old.Records().IsEmpty() && W.Save()->Values.Num() > 0 && FS47Witness().Save()->Values.Num() == 0, TEXT("an older save has none and an empty set saves nothing"));
 	const FString Note = NoteText(Back.Records()[0]);
 	Check(Note.Contains(TEXT("driver")) && Note.Contains(TEXT("[x] Matches your photograph")) && !NoteText(FRec()).Contains(TEXT("[x]")) && Bonus == 8 && !Note.Contains(TEXT("taken")), TEXT("the notebook line says who and whether it matched, without explaining"));
+	{
+		// FELT-0212 slice D: a revision once, kept over a Continue, said in the notebook; an older record has none
+		FS47Witness Rv; FRec B = A; B.SourceId = TEXT("src.n3.1"); Rv.Add(B);
+		const bool bRev = Rv.Revise(B.Id, TEXT("It was lower than I said.")) && !Rv.Revise(B.Id, TEXT("again")) && !Rv.Revise(TEXT("none"), TEXT("x"));
+		FS47Witness RvBack; RvBack.Load(S47J::Read(S47J::Write(Rv.Save())));
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.field.Outcomes"));
+		const int32 Was = Cv ? Cv->GetInt() : 1;
+		if (Cv) Cv->Set(0, ECVF_SetByCode);
+		const bool bOffPlain = !NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"));
+		if (Cv) Cv->Set(1, ECVF_SetByCode);
+		const bool bOnSaid = NoteText(RvBack.Records()[0]).Contains(TEXT("Later:"));
+		if (Cv) Cv->Set(Was, ECVF_SetByCode);
+		Check(bRev && bOffPlain && bOnSaid && RvBack.Records().Num() == 1 && RvBack.Records()[0].Revised == TEXT("It was lower than I said.")
+			&& !NoteText(A).Contains(TEXT("Later:")) && !S47J::Write(W.Save()).Contains(TEXT("\"rev\"")) && !Rv.About(TEXT("windmill"), FString()) && !Rv.About(TEXT("x"), TEXT("src.n3.1")) && !Rv.About(TEXT("x"), TEXT("src.n4.1"))
+			&& [&A]() { FS47Witness Two; FRec C1 = A; C1.Id = TEXT("c1"); FRec C2 = A; C2.Id = TEXT("c2"); C2.SourceId = TEXT("src.n5.1"); Two.Add(C1); Two.Add(C2);
+				const FRec* First = Two.About(TEXT("windmill"), TEXT("src.n5.1")); const bool bSrc = First && First->Id == TEXT("c2");
+				Two.Revise(TEXT("c2"), TEXT("r")); const FRec* Next = Two.About(TEXT("windmill"), TEXT("src.n5.1"));
+				return bSrc && Next && Next->Id == TEXT("c1"); }(),
+			TEXT("FELT-0212: a statement revised once, kept over a Continue, shown beside the first words (not with s47.field.Outcomes 0); the source's own unrevised statement first, a revised one never again"));
+	}
 	FS47Witness Full;
 	for (int32 I = 0; I < MaxKept + 3; ++I) { FRec F = A; F.Id = FString::Printf(TEXT("w%d"), I); Full.Add(F); }
 	Check(Full.Records().Num() == MaxKept, TEXT("the notebook keeps a bounded number"));

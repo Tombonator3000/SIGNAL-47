@@ -105,7 +105,12 @@ public:
   // at while it was live), -1 never; bJudged, that trip has been set against what came back (TripOver, FS47Places::JudgeTrip); bNarrowed,
   // given a step narrower after two empty trips (its slip says so). Saved as "visitAt", "judged" and "narrowed", each only when set; an
   // older save has none (its visited slips are never judged).
-  double VisitAt=-1;bool bJudged=false,bNarrowed=false;};
+  double VisitAt=-1;bool bJudged=false,bNarrowed=false;
+  // FELT-0212 (s47.signal.CrosstalkCross): a CROSSTALK wedge's state (XCrossed: a second line crossed it; XTelexed: EXT-05's telex has
+  // been sent for it) and, on a crossing's circle, the day of the wedge it crossed (WedgeDay). Saved as "x" and "wday", each only when
+  // set; an older save has neither.
+  uint8 XState=0;int32 WedgeDay=0;};
+ static constexpr uint8 XCrossed=1,XTelexed=2;
  // PHOTO-LOOP-20261122 (s47.photo.NarrowAfterMiss): the trips. A trip into a circle that brought nothing back is a miss (S47PhotoLoop::
  // TripFound, and the slip's find at its place), one that did clears them; after S47PhotoLoop::MissesToNarrow in a row NarrowDue is true
  // and the next bearing given (a slip from SARO, the array's burst, a landing called in, the drive-out's call) is a step narrower; giving
@@ -327,6 +332,47 @@ public:
  // (FS47Happenings): its target, so that the map says "Day N window" and never doses the counter (no place).
  static constexpr const TCHAR* WindowTarget=TEXT("window:figure");
  bool AddCarFix(double FromX,double FromZ,double Az,const FString& Target,double Clock,int32 Day);
+ // ---- FELT-0212 (s47.signal.CrosstalkCross; six-map E): crossing CROSSTALK bearings ----
+ // From week two (after the first bearing has been circled, so the player learns the circle first) a catch at SARO gives a WEDGE: a
+ // line from SARO toward its act's place with its give or take (NoteXWedge, no circle), on the map two nights (to the second noon).
+ // A second line toward the same place crosses it: the truck's direction finder nulling on the carrier (bTruck) or EXT-05's telex the
+ // same night, 20 to 40 game minutes after the catch (NoteExt05, a line from the rim: the station is off the sheet). Where they cross (WedgeCross: the second line's middle
+ // within the wedge, ahead of both), a circle is pencilled at the crossing (NoteXCross, CrossRingR: narrower than the wedge's), its
+ // label "crossed, day N / day M" (CrossLabel). Two from SARO never cross. s47.signal.CrosstalkCross 0: none of it (the old circle).
+ static constexpr const TCHAR* NoteXWedge=TEXT("xwedge");
+ static constexpr const TCHAR* NoteXCross=TEXT("xcross");
+ static constexpr const TCHAR* NoteExt05=TEXT("ext05");
+ static constexpr double Ext05Spread=4;      // EXT-05's own line (their array is better than a truck's loop)
+ bool CrosstalkWedge(const FString& Target,double ToX,double ToZ,double Spread,double Clock,int32 Day);
+ const FBearing* LiveWedge(const FString& Target,double Now) const;
+ enum class EXLine:uint8{None,Line,Crossed};
+ // A second line toward Target from (FromX, FromZ); OutAt: where it crossed; OutWedgeDay: the wedge's day.
+ EXLine CrosstalkLine(const FString& Target,double FromX,double FromZ,double Az,double Clock,int32 Day,bool bTruck,FVector2D* OutAt=nullptr,int32* OutWedgeDay=nullptr);
+ static bool WedgeCross(const FBearing& Wedge,const FBearing& Line,FVector2D& Out); // pure
+ static double CrossRingR(double LineFromX,double LineFromZ,double LineAz,const FVector2D& At,double WedgeAz); // pure
+ static FString CrossLabel(int32 WedgeDay,int32 Day); // pure
+ // EXT-05's line for a wedge: where it comes onto the sheet (road-local, inside the rim) and its degrees. Pure, from the seed.
+ static bool Ext05Line(int32 Seed,const FBearing& Wedge,double& OutFromX,double& OutFromZ,double& OutAz);
+ // The live, uncrossed wedges EXT-05 answers the same night, Ext05Delay after the catch (20 to 40 game minutes, the seed's), each once
+ // (XTelexed). Pure delay.
+ static double Ext05Delay(int32 Seed,const FBearing& Wedge);
+ TArray<FBearing> WedgesForTelex(double Now,int32 Seed) const;
+ // A CROSSTALK circle has really been pencilled in this game (NoteCircle with NoteCrosstalk): the wedges may begin. Saved ("xcircled");
+ // an older save: whether one is still among its bearings.
+ bool CrosstalkCircled() const{return bXCircled;}
+ void MarkTelexed(const FString& Target,int32 Day);
+ // ---- FELT-0212 (s47.hive.PlaceMemory; six-map F): the place remembers you ----
+ // A place of the land the player came back to on a later night (S47Hive::PlaceSign) shows one sign of a visit after theirs: a ring of
+ // stones round where their truck stood, a stone circle where they stood with the camera, their cast hole dug out (basic shapes, built
+ // here while the player is near), a thought when they come close and a line in the place's panel (MemoryLine). Pure words.
+ static FString MemoryLine(uint8 Sign);
+ static FString MemoryThought(uint8 Sign);
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the sign is said only when seen: within SignSeeM, in view, lit (the lamp's beam by its own
+ // cone and reach, or daylight) and nothing solid between (a trace to the stone's top); the hid ring (SignHid) needs no lamp. Pure: SignSays.
+ static constexpr double SignSeeM=8.;
+ static bool SignSays(bool bGrow,uint8 Sign,double NearestM,bool bSeenLit,bool bSeenUnlit);
+ // The line's stones: from the sign's start toward SARO's bearing, Count of them Step apart (road-local). Pure.
+ static TArray<FVector2D> LineStones(double FromX,double FromZ,double SaroX,double SaroZ,int32 Count,double Step);
  // FillMap with a clock: what is live, faded as it cools, the known places inside a sector marked, and where lines cross.
  void FillMapAt(FS47MapView& View,double Now) const;
  static double AzimuthOf(double FromX,double FromZ,double ToX,double ToZ); // Degrees, north 0, east 90. Road-local: z runs south.
@@ -423,4 +469,10 @@ private:
  void Seat(FBuilt& B);
  void StepNeedle(double Dt);
  void Panel(const FDef& D,bool bFirst,const FString& Extra);
+ // FELT-0212 (s47.hive.PlaceMemory): the sign's shapes at the place it is for tonight (one place at a time), and the thought said once
+ void StepMemory(double Dt);
+ TArray<TWeakObjectPtr<UStaticMeshComponent>> Stones;FString StonesAt;int32 StonesNight=0;uint8 StonesSign=0;double MemoryIn=0;FString MemorySaid;
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): where the sign's stones lie (road-local), for the sight that finds them
+ TArray<FVector2D> StonesXZ;
+ bool bXCircled=false; // FELT-0212 (CrosstalkCircled)
 };

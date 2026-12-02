@@ -8,6 +8,7 @@ class US47Main;
 class FS47DevEvents;
 class FS47EncounterSound;
 class SWidget;
+class FS47InvasionSneakRun;
 class UNiagaraComponent;
 class UPointLightComponent;
 class USceneComponent;
@@ -175,6 +176,9 @@ public:
  // The round is over (stopped or lost): its record kept (once a round).
  void End(int32 Wave, int32 Score);
  void Stop();
+ // INV-SNEAK-20261202 (S47InvasionSneak.h, s47.inv.Sneak): what the wave's figures perceive of a player who keeps low and dark, and the
+ // gun's lamp put out with the light key. Null before Begin.
+ FS47InvasionSneakRun* SneakRun() const { return SneakRunPtr.Get(); }
  // F10: the arena to fight in next.
  static void AddEntries(FS47DevEvents& E, const TCHAR* Group, US47Main* InM);
  static bool SelfTest(TArray<FString>& Lines);
@@ -234,6 +238,7 @@ private:
  TSharedPtr<FS47InvasionExtrasHud> HudData;
  TSharedPtr<SWidget> Hud;
  bool bGenSound = false, bCraftSound = false;
+ TSharedPtr<FS47InvasionSneakRun> SneakRunPtr;
  void Build();
  UStaticMeshComponent* Shape(const TCHAR* Mesh, const FVector& AtUE, const FVector& Scale, const FLinearColor& Colour, const FRotator& Rot = FRotator::ZeroRotator);
  UPointLightComponent* Lamp(const FVector& AtUE, double Candela, const FLinearColor& Colour, double Reach, bool bShadow);

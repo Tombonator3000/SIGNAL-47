@@ -3,13 +3,19 @@
 #include "S47FieldRadio.h"
 #include "S47TextCritic.h"
 #include "S47Crosstalk.h"
+#include "S47Hive.h"
+#include "S47PlasterCast.h"
+#include "S47Rumble.h"
 #include "S47EventPlaces.h"
 #include "S47GearEdge.h"
+#include "S47FieldQuestions.h"
 #include "S47Openings.h"
 #include "S47AlienAgenda.h"
 #include "S47PhotoLoop.h"
 #include "S47Album.h"
 #include "S47Night.h"
+#include "S47Flashlight.h"
+#include "S47Seen.h"
 #include "S47LoopLedger.h"
 #include "S47ArrayWork.h"
 #include "S47FreeformWorld.h"
@@ -90,6 +96,7 @@ static void FS47PlacesLocalEdgeRing(const US47Main* Main,const FS47Places::FBear
 // READABLE-FAR-20261127: a circle's name on the sheet by what pencilled it, and when («Day 5 call-in, 23:39»)
 static FString S47PlacesLocalCircleName(const FS47Places::FBearing& B)
 {
+ if(B.Why==FS47Places::NoteXCross)return FS47Places::CrossLabel(B.WedgeDay,B.Day); // FELT-0212 (s47.signal.CrosstalkCross)
  const TCHAR* What=B.Why==FS47Places::NoteCall?TEXT("call-in"):B.Why==FS47Places::NoteCare?TEXT("careful take"):B.Why==FS47Places::NoteFile||B.Why==FS47Places::NoteSide?TEXT("note"):B.Why==FS47Places::NoteLog?TEXT("array log"):TEXT("slip");
  FString Out=FString::Printf(TEXT("Day %d %s"),B.Day,What);
  if(B.Clock>=0)Out+=TEXT(", ")+FS47Places::SlipClock(B.Clock);
@@ -576,7 +583,8 @@ bool FS47Places::ReadFix(const S47J::FObj& O,FBearing& B)
  if(!FMath::IsFinite(B.Until)||B.Until<0||(B.Clock>=0&&B.Until<=B.Clock))B.Until=-1;
  B.bCar=S47J::Bool(O,TEXT("car"));SaroRoad(B.FromX,B.FromZ);
  B.SourceId=S47J::Str(O,TEXT("src")).Left(FS47FieldSources::MaxIdLen); // FIELD-SOURCES-20261114 trinn 1 (absent: none)
- {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall||Why==NoteCrosstalk||Why==NoteLog)B.Why=Why;} // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
+ {const FString Why=S47J::Str(O,TEXT("why"));if(Why==NoteFile||Why==NoteSide||Why==NoteCare||Why==NoteCall||Why==NoteCrosstalk||Why==NoteLog||Why==NoteXWedge||Why==NoteXCross||Why==NoteExt05)B.Why=Why;} // (FELT-0212: the crossing's three)
+ B.XState=uint8(FMath::Clamp(S47J::Int(O,TEXT("x")),0,3));B.WedgeDay=FMath::Clamp(S47J::Int(O,TEXT("wday")),0,100000); // FELT-0212 (absent: none) // LOOP-R2-NOTE-20261116 (absent: a slip) (PHOTO-LOOP-20261122: NoteCall)
  // PHOTO-LOOP-20261122 (all optional: an older save has none)
  {const double V=S47J::Num(O,TEXT("visitAt"),-1);B.VisitAt=FMath::IsFinite(V)&&V>=0?V:-1;B.bJudged=B.VisitAt>=0&&S47J::Bool(O,TEXT("judged"));B.bNarrowed=S47J::Bool(O,TEXT("narrowed"));}
  B.bResolved=!B.bCar&&S47J::Bool(O,TEXT("resolved")); // TOM-SLIPFINDS-20261117 (absent: not yet)
@@ -607,6 +615,8 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
  if(B.VisitAt>=0)S47J::Set(X,TEXT("visitAt"),FMath::RoundToDouble(B.VisitAt)); // PHOTO-LOOP-20261122 (optional)
  if(B.bJudged)S47J::Set(X,TEXT("judged"),true);
  if(B.bNarrowed)S47J::Set(X,TEXT("narrowed"),true);
+ if(B.XState)S47J::Set(X,TEXT("x"),int32(B.XState)); // FELT-0212 (optional)
+ if(B.WedgeDay>0)S47J::Set(X,TEXT("wday"),B.WedgeDay);
  if(B.bCar){S47J::Set(X,TEXT("car"),true);S47J::Set(X,TEXT("from"),TArray<double>{FMath::RoundToDouble(B.FromX*10)/10,FMath::RoundToDouble(B.FromZ*10)/10});}
  // D45-20261110: new keys, written only when there is something (an older save reads as before)
  if(B.bTo)S47J::Set(X,TEXT("to"),TArray<double>{FMath::RoundToDouble(B.ToX*10)/10,FMath::RoundToDouble(B.ToZ*10)/10});
@@ -618,6 +628,7 @@ void FS47Places::Begin(const S47J::FObj& Saved)
  Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();
  bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideKey.Reset();WideIn=0; // PLAYTEST-20261115
  MissCount=FMath::Clamp(S47J::Int(Saved,TEXT("misses")),0,S47PhotoLoop::MostMisses); // PHOTO-LOOP-20261122 (an older save: none)
+ bXCircled=S47J::Bool(Saved,TEXT("xcircled")); // FELT-0212 (an older save: from its bearings, below)
  { // LOOP-ARRAYPULLS-20261124 (an older save: none)
   DeafJob.Reset();DeafBranch.Reset();DeafAz=0;DeafWeek=FMath::Clamp(S47J::Int(Saved,TEXT("deafWeek")),0,99);
   if(const auto Deaf=S47J::Obj(Saved,TEXT("deaf"));Deaf.IsValid())
@@ -637,6 +648,7 @@ void FS47Places::Begin(const S47J::FObj& Saved)
   if(!V||V->Type!=EJson::Object)continue;FBearing B;
   if(ReadFix(V->AsObject(),B)&&Fixes.Num()<MaxFixes){Fixes.Add(B);if(!B.bCar)LastFixDay=FMath::Max(LastFixDay,B.Day);}
  }
+ bXCircled|=HasNote(NoteCrosstalk); // FELT-0212
  // LOOP-SLIP-IN-PACKET-20261113: a discrepancy's bearing waiting for its packet (an older save has none: its slip is on the printer)
  Held.Reset();
  for(const auto& V:S47J::Arr(Saved,TEXT("held")))
@@ -686,6 +698,7 @@ S47J::FObj FS47Places::Save() const
  }
  if(bWideSaid)S47J::Set(O,TEXT("wideSaid"),true); // PLAYTEST-20261115
  if(MissCount>0)S47J::Set(O,TEXT("misses"),MissCount); // PHOTO-LOOP-20261122 (optional)
+ if(bXCircled)S47J::Set(O,TEXT("xcircled"),true); // FELT-0212 (optional)
  if(!DeafJob.IsEmpty()){auto D=S47J::New();S47J::Set(D,TEXT("job"),DeafJob);S47J::Set(D,TEXT("branch"),DeafBranch);S47J::Set(D,TEXT("az"),FMath::RoundToDouble(DeafAz));O->SetObjectField(TEXT("deaf"),D);} // LOOP-ARRAYPULLS-20261124 (optional)
  if(DeafWeek>0)S47J::Set(O,TEXT("deafWeek"),DeafWeek);
  if(!Marks.IsEmpty()){TArray<double> Xz;for(const FVector2D& Mk:Marks){Xz.Add(FMath::RoundToDouble(Mk.X*10)/10);Xz.Add(FMath::RoundToDouble(Mk.Y*10)/10);}S47J::Set(O,TEXT("marks"),Xz);}
@@ -998,6 +1011,7 @@ void FS47Places::Step(double Dt)
  }
  StepNeedle(Dt);
  StepSlips(Dt);
+ StepMemory(Dt); // FELT-0212 (s47.hive.PlaceMemory)
  StepPatch();
 }
 void FS47Places::StepSlips(double Dt)
@@ -1017,6 +1031,7 @@ void FS47Places::StepSlips(double Dt)
   {
    B.bVisited=true;
    if(B.VisitAt<0)B.VisitAt=Now; // PHOTO-LOOP-20261122: the trip into it starts; judged when it is over (below)
+   S47Felt::CircleEntry(M); // FELT-0212 (s47.signal.CircleFelt): the map's paper, the pencil, a tick on the pad, a small start of the view
    // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): what to look for, and Dale's one line on the walkie when he can be heard
    if(S47CircleFeedback::On())
    {
@@ -1063,45 +1078,64 @@ void FS47Places::StepSlips(double Dt)
 }
 void FS47Places::StepNeedle(double Dt)
 {
+ if(!M||!M->Player||!M->Freeform)return; // FELT-0212 review: the needle's search reads the player every tenth of a second
  auto& F=*M->Freeform;
- if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen())return;
- NeedleIn-=Dt;if(NeedleIn>0)return;NeedleIn=5;
+ // FELT-0212 (s47.field.Needle): held up, the magnetometer is an instrument (its dial, ticks and the fix: S47NeedleInstrument)
+ const bool bDial=S47FieldQuestions::NeedleOn();
+ if(!F.HasKit(TEXT("magnetometer"))||(M->World&&M->World->bDriving)||M->ModalOpen()||(bDial&&!S47FieldQuestions::InstrumentsLive(M))){if(bDial)S47NeedleInstrument::Rest(M);return;} // (FELT-0212: with the dial, nothing in INVASION, a cinematic or a held night)
  // What a needle on foot can tell: something off the ordinary, and which way. It says nothing of what.
- const FVector Foot=M->Player->Pos;const FVector Road=S47Legs::ORIGINS(TEXT("road"));
- double Best=90;FVector Toward=FVector::ZeroVector;FString What;
- for(const FBuilt& B:Built)
+ const FVector Road=S47Legs::ORIGINS(TEXT("road"));
+ const auto Find=[this,&F,&Road](S47NeedleInstrument::FTarget& T,bool bCircleOwn)
  {
-  if(bHasFound(B.Id)||AtSaro(B.Id))continue;
-  const FVector At(Road.X+B.X,Foot.Y,Road.Z+B.Z);const double D=FVector2D(At.X-Foot.X,At.Z-Foot.Z).Size();
-  if(D<Best){Best=D;Toward=At;What=B.Id;}
- }
- if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
- if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
- // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): inside a live circle not yet done the needle pulls toward what it points at, on its own ramp
- if(S47CircleFeedback::On())
- {
-  double Px=0,Pz=0,Facing=0;FString Area;bool bWheel=false;
-  const double Now=F.Clock();
-  if(S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))for(const FBearing& B:Fixes)
+  const FVector Foot=M->Player->Pos;
+  double Best=90;FVector Toward=FVector::ZeroVector;FString What;
+  for(const FBuilt& B:Built)
   {
-   if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B)||Checked(B))continue;
-   double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
-   if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
-   Best=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.ToX,B.ToZ));Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");
-   break;
+   if(bHasFound(B.Id)||AtSaro(B.Id))continue;
+   const FVector At(Road.X+B.X,Foot.Y,Road.Z+B.Z);const double D=FVector2D(At.X-Foot.X,At.Z-Foot.Z).Size();
+   if(D<Best){Best=D;Toward=At;What=B.Id;}
   }
- }
+  if(F.FarmSite&&F.FarmSite->Armed()&&!F.FarmSite->Raked()){const FVector C=F.FarmSite->Centre();const double D=FVector2D(C.X-Foot.X,C.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=C;What=TEXT("marks");}}
+  if(F.Gear)for(const auto& L:F.Gear->Items()){const double D=FVector2D(L.At.X-Foot.X,L.At.Z-Foot.Z).Size();if(D<Best){Best=D;Toward=L.At;What=L.Item;}}
+  // CIRCLE-FEEDBACK-20261127 (TOM-1127-12): inside a live circle not yet done the needle pulls toward what it points at, on its own ramp
+  // (FELT-0212: the dial and the fix ask the same of a circle, also with that switch off)
+  if(S47CircleFeedback::On()||bCircleOwn)
+  {
+   double Px=0,Pz=0,Facing=0;FString Area;bool bWheel=false;
+   const double Now=F.Clock();
+   if(S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))for(const FBearing& B:Fixes)
+   {
+    if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B)||Checked(B))continue;
+    double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
+    if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
+    const double In=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.ToX,B.ToZ));
+    T.bCircle=true;T.CircleBest=In;T.ToX=B.ToX;T.ToZ=B.ToZ;T.Target=B.Target;T.Day=B.Day;
+    T.Ref=B.SourceId.IsEmpty()?S47NeedleInstrument::OwnRef(B.Target,B.Day):B.SourceId;
+    if(S47CircleFeedback::On()){Best=In;Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");}
+    break;
+   }
+  }
+  T.bAny=!What.IsEmpty();T.Best=Best;T.Toward=Toward;T.What=What;T.AtX=Toward.X-Road.X;T.AtZ=Toward.Z-Road.Z;
+  T.Wander=FS47StrikeField::NeedleWander();
+ };
+ if(bDial)S47NeedleInstrument::Step(M,Dt,[&Find](S47NeedleInstrument::FTarget& T){Find(T,true);});
+ NeedleIn-=Dt;if(NeedleIn>0)return;NeedleIn=5;
+ const FVector Foot=M->Player->Pos;
+ S47NeedleInstrument::FTarget Got;Find(Got,false);
+ const double Best=Got.Best;const FVector Toward=Got.Toward;const FString What=Got.What;
  // STRIKE-FIELD-20261116: out on Tafoya Flat the needle wanders and won't settle, more in a storm, whatever is near
- if(const double Wander=FS47StrikeField::NeedleWander();Wander>4&&(What.IsEmpty()||Best>20))
+ if(const double Wander=Got.Wander;Wander>4&&(What.IsEmpty()||Best>20))
  {
   if(M->Audio)M->Audio->Beep(500.f+float(FMath::FRand()*600.),.05f,.04f);
   if(M->UI)M->UI->Toast(FString::Printf(TEXT("NEEDLE / %s"),*S47StrikeField::Words()[9]),3);
   UE_LOG(LogTemp,Display,TEXT("S47: magnetometer: Tafoya Flat, wandering %.0f degrees"),Wander);
   return;
  }
- if(What.IsEmpty())return;
+ if(What.IsEmpty()){if(bDial)S47NeedleInstrument::Rose(0);return;}
  const int32 Strength=Best<20?3:Best<50?2:1;
- if(M->Audio)M->Audio->Beep(600.f+Strength*220.f,.07f,.05f);
+ // FELT-0212: with the dial up its ticks are the sound and the words come only as the pull grows
+ if(bDial&&!S47NeedleInstrument::Rose(Strength))return;
+ if(M->Audio&&!bDial)M->Audio->Beep(600.f+Strength*220.f,.07f,.05f);
  if(M->UI)M->UI->Toast(FString::Printf(TEXT("NEEDLE / %s, %s."),Strength==3?TEXT("hard over"):Strength==2?TEXT("steady pull"):TEXT("a small lean"),*FS47FreeformObservation::Direction(Foot,Toward)),3);
  UE_LOG(LogTemp,Display,TEXT("S47: magnetometer: %s at %.0f m"),*What,Best);
 }
@@ -1207,6 +1241,19 @@ bool FS47Places::Use(const FString& Id)
  }
 // N1110 (rhythm, item 12): by day, the place may carry the night's one unexplained trace; said once a day, kept once.
  bool bNews=!Extra.IsEmpty();
+ // FELT-0212 (s47.hive.PlaceMemory): back here on a later night, something was here after the player; once a night in the record
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): not in the panel; the sign is found with the eyes (StepMemory)
+ if(!AtSaro(Id)&&!S47Hive::MemoryGrowOn())
+ {
+  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+  if(const uint8 Sign=S47Hive::PlaceSign(Id,Night);Sign!=S47Hive::SignNone)
+  {
+   bNews=true;
+   Extra+=(Extra.IsEmpty()?FString():TEXT("\n"))+MemoryLine(Sign);
+   const FString MemKey=FString::Printf(TEXT("%s_remembers_n%d"),*Key,Night);
+   if(!F.HasFinding(MemKey))F.RecordEvidence(MemKey,FString::Printf(TEXT("%s. At %s, where I was on another night. %s"),*S47Script::PlayerClock(F.Clock()),D->Title,*MemoryLine(Sign)));
+  }
+ }
  {
   const double Hd=FMath::Fmod(F.Clock(),86400.)/3600.;const FString Trace=DayTrace(Id,F.Seed(),F.Day());
   if(!Trace.IsEmpty()&&Hd>=6.&&Hd<19.)
@@ -1517,6 +1564,313 @@ bool FS47Places::AddCarFix(double FromX,double FromZ,double Az,const FString& Ta
  if(M)M->RequestAutosave();
  return true;
 }
+// ---- FELT-0212 (s47.signal.CrosstalkCross; six-map E): crossing CROSSTALK bearings ----
+bool FS47Places::CrosstalkWedge(const FString& Target,double ToX,double ToZ,double Spread,double Clock,int32 Day)
+{
+ if(Target.IsEmpty()||!FMath::IsFinite(ToX)||!FMath::IsFinite(ToZ)||!FMath::IsFinite(Clock)||!FMath::IsFinite(Spread)||!S47OpenLand::InRim(ToX,ToZ))return false;
+ double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
+ // one wedge toward a place a night: a second catch toward it the same day is the same line
+ if(Fixes.ContainsByPredicate([&](const FBearing& X){return X.Why==NoteXWedge&&X.Target==Target&&X.Day==FMath::Max(1,Day);}))return false;
+ FBearing B;B.Day=FMath::Max(1,Day);B.Spread=FMath::Clamp(Spread,6.,30.);B.Az=Whole(AzimuthOf(SaroX,SaroZ,ToX,ToZ));B.Target=Target.Left(64);B.Why=NoteXWedge;
+ B.Clock=FMath::Max(0.,Clock);B.Until=ColdAt(B.Clock)+86400.; // two nights: to the second noon
+ B.FromX=SaroX;B.FromZ=SaroZ;B.bTo=true;B.ToX=ToX;B.ToZ=ToZ; // (where it really is, never drawn: the crossing finds it)
+ Fixes.Add(B);while(Fixes.Num()>MaxFixes){const int32 Car=Fixes.IndexOfByPredicate([](const FBearing& X){return X.bCar;});Fixes.RemoveAt(Car!=INDEX_NONE?Car:0);}
+ UE_LOG(LogTemp,Display,TEXT("S47: crosstalk wedge toward %s, day %d: %03.0f degrees give or take %.0f, on the map to %.1f h"),*B.Target,B.Day,B.Az,B.Spread,(B.Until-B.Clock)/3600.);
+ if(M)M->RequestAutosave();
+ return true;
+}
+const FS47Places::FBearing* FS47Places::LiveWedge(const FString& Target,double Now) const
+{
+ for(int32 I=Fixes.Num()-1;I>=0;--I)if(Fixes[I].Why==NoteXWedge&&Fixes[I].Target==Target&&Live(Fixes[I],Now)&&!Fixes[I].bResolved)return &Fixes[I];
+ return nullptr;
+}
+bool FS47Places::WedgeCross(const FBearing& Wedge,const FBearing& Line,FVector2D& Out)
+{
+ // the second line's middle across the wedge's middle, ahead of both, on the land (from one station they never cross: Cross)
+ return Cross(Wedge,Line,Out)&&InSector(Wedge,Out.X,Out.Y)&&S47OpenLand::InRim(Out.X,Out.Y);
+}
+double FS47Places::CrossRingR(double LineFromX,double LineFromZ,double LineAz,const FVector2D& At,double WedgeAz)
+{
+ // what the second line's give or take is worth out there, and how square the two meet: never a pinpoint, never wider than a slip's
+ const double Away=FVector2D::Distance(FVector2D(LineFromX,LineFromZ),At);
+ const double Sin=FMath::Max(.35,FMath::Abs(FMath::Sin(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(LineAz,WedgeAz)))));
+ return FMath::Clamp(60.+.07*Away/Sin,80.,300.);
+}
+FString FS47Places::CrossLabel(int32 WedgeDay,int32 Day)
+{
+ return WedgeDay>0&&WedgeDay!=Day?FString::Printf(TEXT("crossed, day %d / day %d"),WedgeDay,Day):FString::Printf(TEXT("crossed, day %d"),FMath::Max(1,Day));
+}
+bool FS47Places::Ext05Line(int32 Seed,const FBearing& Wedge,double& OutFromX,double& OutFromZ,double& OutAz)
+{
+ OutFromX=OutFromZ=OutAz=0;
+ if(!Wedge.bTo||!S47OpenLand::InRim(Wedge.ToX,Wedge.ToZ))return false;
+ const uint32 Salt=FCrc::StrCrc32(*Wedge.Target)^uint32(Wedge.Day*2654435761u)^0x45585435u;
+ // the station is off the sheet, square-ish to SARO's line (60 to 120 degrees off it, either side), thirty kilometres out
+ for(int32 Try=0;Try<4;++Try)
+ {
+  const float R1=FS47NightRhythm::Roll(Seed,Wedge.Day,Salt+uint32(Try)*7u),R2=FS47NightRhythm::Roll(Seed,Wedge.Day,Salt+uint32(Try)*7u+1u),R3=FS47NightRhythm::Roll(Seed,Wedge.Day,Salt+uint32(Try)*7u+2u);
+  const double Side=(R1<.5f?-1.:1.)*(60.+60.*double(R2))+(Try>=2?180.:0.);
+  const double Out=FMath::DegreesToRadians(Wedge.Az+Side); // from the place toward the station
+  const FVector2D Dir(FMath::Sin(Out),-FMath::Cos(Out)),Perp(-Dir.Y,Dir.X);
+  // their line misses the place by a little (their array is good, not perfect): a parallel shift of up to 50 metres
+  const FVector2D Place=FVector2D(Wedge.ToX,Wedge.ToZ)+Perp*((double(R3)-.5)*100.);
+  // where it comes onto the sheet: walked out from the place toward the station until it leaves the rim, then 40 m back in
+  double Along=0;
+  while(Along<20000.&&S47OpenLand::InRim(Place.X+Dir.X*(Along+20.),Place.Y+Dir.Y*(Along+20.)))Along+=20.;
+  if(Along<300.)continue; // (too near the edge to be a line on the sheet)
+  const FVector2D Edge=Place+Dir*FMath::Max(0.,Along-40.);
+  // the degrees as the station writes them (whole, never a 47), and the line drawn back from the place along those degrees, so the
+  // rounding moves where it comes onto the sheet, not where it passes
+  const double Az=Whole(AzimuthOf(Edge.X,Edge.Y,Place.X,Place.Y)),Rad=FMath::DegreesToRadians(Az);
+  const FVector2D Travel(FMath::Sin(Rad),-FMath::Cos(Rad));
+  const FVector2D From=Place-Travel*FMath::Max(0.,Along-40.);
+  if(!S47OpenLand::InRim(From.X,From.Y))continue;
+  OutFromX=From.X;OutFromZ=From.Y;OutAz=Az;
+  return true;
+ }
+ return false;
+}
+FS47Places::EXLine FS47Places::CrosstalkLine(const FString& Target,double FromX,double FromZ,double Az,double Clock,int32 Day,bool bTruck,FVector2D* OutAt,int32* OutWedgeDay)
+{
+ if(Target.IsEmpty()||!FMath::IsFinite(FromX)||!FMath::IsFinite(FromZ)||!FMath::IsFinite(Az)||!FMath::IsFinite(Clock)||!S47OpenLand::InRim(FromX,FromZ))return EXLine::None;
+ const FBearing* WedgeNow=LiveWedge(Target,Clock);
+ FBearing L;
+ if(bTruck)
+ {
+  // the truck's null, as the direction finder's every line (one near the last toward it replaces it)
+  AddCarFix(FromX,FromZ,Az,Target,Clock,Day);
+  const FBearing* Had=nullptr;
+  for(int32 I=Fixes.Num()-1;I>=0&&!Had;--I)if(Fixes[I].bCar&&Fixes[I].Why.IsEmpty()&&Fixes[I].Target==Target.Left(64))Had=&Fixes[I];
+  if(!Had)return EXLine::None;
+  L=*Had;
+ }
+ else
+ {
+  L.Day=FMath::Max(1,Day);L.Az=Whole(Az);L.Spread=Ext05Spread;L.Target=Target.Left(64);L.Why=NoteExt05;L.bCar=true;L.FromX=FromX;L.FromZ=FromZ;
+  L.Clock=FMath::Max(0.,Clock);L.Until=WedgeNow?FMath::Max(WedgeNow->Until,L.Clock+3600.):ColdAt(L.Clock);
+  Fixes.Add(L);while(Fixes.Num()>MaxFixes){const int32 Car=Fixes.IndexOfByPredicate([](const FBearing& X){return X.bCar;});Fixes.RemoveAt(Car!=INDEX_NONE?Car:0);}
+ }
+ // the wedge again (the list may have moved), and whether it is crossed now
+ const int32 Wi=Fixes.IndexOfByPredicate([&](const FBearing& X){return X.Why==NoteXWedge&&X.Target==L.Target&&Live(X,Clock)&&!X.bResolved;});
+ FVector2D At;
+ if(Wi==INDEX_NONE||(Fixes[Wi].XState&XCrossed)||!WedgeCross(Fixes[Wi],L,At)){if(M)M->RequestAutosave();return EXLine::Line;}
+ FBearing& W=Fixes[Wi];
+ W.XState|=XCrossed;W.bVisited=true; // (its NOW row ticked: the crossing's own row takes over)
+ double SaroX=0,SaroZ=0;SaroRoad(SaroX,SaroZ);
+ FBearing C;C.Day=FMath::Max(1,Day);C.WedgeDay=W.Day;C.Why=NoteXCross;C.Target=W.Target;C.Spread=FMath::Max(4.,W.Spread/3.);
+ C.Az=Whole(AzimuthOf(SaroX,SaroZ,At.X,At.Y));C.FromX=SaroX;C.FromZ=SaroZ;C.Clock=FMath::Max(0.,Clock);C.Until=FMath::Max(W.Until,C.Clock+3600.);
+ C.bTo=W.bTo;C.ToX=W.ToX;C.ToZ=W.ToZ;
+ C.bRing=true;C.RingX=At.X;C.RingZ=At.Y;C.RingR=CrossRingR(L.FromX,L.FromZ,L.Az,At,W.Az);
+ const int32 WedgeDay=W.Day;
+ Fixes.Add(C);while(Fixes.Num()>MaxFixes){const int32 Car=Fixes.IndexOfByPredicate([](const FBearing& X){return X.bCar;});Fixes.RemoveAt(Car!=INDEX_NONE?Car:0);}
+ UE_LOG(LogTemp,Display,TEXT("S47: crosstalk bearings cross toward %s (%s): day %d wedge and day %d %s line meet at %.0f %.0f, circle r%.0f (the place %.0f m from it)"),*C.Target,*CrossLabel(WedgeDay,C.Day),WedgeDay,C.Day,bTruck?TEXT("truck"):TEXT("EXT-05"),At.X,At.Y,C.RingR,C.bTo?FVector2D::Distance(At,FVector2D(C.ToX,C.ToZ)):-1.);
+ if(OutAt)*OutAt=At;
+ if(OutWedgeDay)*OutWedgeDay=WedgeDay;
+ if(M)M->RequestAutosave();
+ return EXLine::Crossed;
+}
+double FS47Places::Ext05Delay(int32 Seed,const FBearing& Wedge)
+{
+ return 1200.+1200.*double(FS47NightRhythm::Roll(Seed,Wedge.Day,FCrc::StrCrc32(*Wedge.Target)^0x45584454u));
+}
+TArray<FS47Places::FBearing> FS47Places::WedgesForTelex(double Now,int32 Seed) const
+{
+ // (review: the same night, so a player without the direction finder can still cross it and reach the act while it is held)
+ TArray<FBearing> Out;
+ for(const FBearing& B:Fixes)
+  if(B.Why==NoteXWedge&&!(B.XState&(XCrossed|XTelexed))&&!B.bResolved&&Live(B,Now)&&B.Clock>=0&&Now>=B.Clock+Ext05Delay(Seed,B))Out.Add(B);
+ return Out;
+}
+void FS47Places::MarkTelexed(const FString& Target,int32 Day)
+{
+ for(FBearing& B:Fixes)if(B.Why==NoteXWedge&&B.Target==Target&&B.Day==Day)B.XState|=XTelexed;
+ if(M)M->RequestAutosave();
+}
+// ---- FELT-0212 (s47.hive.PlaceMemory): the place remembers you ----
+FString FS47Places::MemoryLine(uint8 Sign)
+{
+ switch(Sign)
+ {
+ case S47Hive::SignCast:return TEXT("Your cast hole from the other night has been dug out wider, the edges clean, the spoil piled neat beside it. As if something wanted the shape of it too.");
+ case S47Hive::SignStones:return TEXT("A ring of small stones sits where you stood to take your photographs the other night. You did not put them there.");
+ case S47Hive::SignTracks:return TEXT("Your own tire tracks from the other night are still here. Someone has laid small stones all the way round them, a careful ring.");
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow)
+ case S47Hive::SignLine:return TEXT("A line of small stones runs off across the ground from where you stood the other nights, each one set a pace from the last. It points the way back to the station.");
+ case S47Hive::SignTruck:return TEXT("Small stones in a ring round the truck, where you parked it tonight. They were not there when you pulled up.");
+ case S47Hive::SignHid:return TEXT("A ring of small stones round the spot where you lay hidden the other night. Exactly there.");
+ default:return FString();
+ }
+}
+FString FS47Places::MemoryThought(uint8 Sign)
+{
+ switch(Sign)
+ {
+ case S47Hive::SignCast:return TEXT("Somebody has been at my cast hole.");
+ case S47Hive::SignStones:return TEXT("Stones. Where I stood with the camera.");
+ case S47Hive::SignLine:return TEXT("It points home.");
+ case S47Hive::SignTruck:return TEXT("Round the truck. Tonight.");
+ case S47Hive::SignHid:return TEXT("That's where I was lying.");
+ default:return TEXT("Something has been here since I was.");
+ }
+}
+bool FS47Places::SignSays(bool bGrow,uint8 Sign,double NearestM,bool bSeenLit,bool bSeenUnlit)
+{
+ if(Sign==S47Hive::SignNone||!FMath::IsFinite(NearestM))return false;
+ if(!bGrow)return NearestM<30.; // as before: near the place
+ if(NearestM>SignSeeM)return false;
+ return bSeenLit||(Sign==S47Hive::SignHid&&bSeenUnlit);
+}
+TArray<FVector2D> FS47Places::LineStones(double FromX,double FromZ,double SaroX,double SaroZ,int32 Count,double Step)
+{
+ TArray<FVector2D> Out;
+ FVector2D Dir(SaroX-FromX,SaroZ-FromZ);
+ if(!Dir.Normalize())Dir=FVector2D(0,-1);
+ for(int32 I=0;I<FMath::Clamp(Count,0,64);++I)Out.Add(FVector2D(FromX,FromZ)+Dir*(Step*double(I)));
+ return Out;
+}
+void FS47Places::StepMemory(double Dt)
+{
+ if((MemoryIn-=Dt)>0)return;
+ MemoryIn=.5;
+ if(!M||!M->Freeform||!M->Player||!IsValid(M->Web.Get())||!S47Hive::PlaceMemoryOn())return;
+ FS47FreeformSession& F=*M->Freeform;
+ const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+ const FVector Road=S47Legs::ORIGINS(TEXT("road"));
+ const bool bRoadLand=M->Web->Area()!=TEXT("saro");
+ // the nearest land place within sight (its sign decided once a night, as the player first comes near)
+ const FBuilt* Near=nullptr;double NearAway=1e18;
+ for(const FBuilt& B:Built)
+ {
+  if(AtSaro(B.Id))continue;
+  const double Away=FVector2D(M->Player->Pos.X-(Road.X+B.X),M->Player->Pos.Z-(Road.Z+B.Z)).Size();
+  if(Away<NearAway){NearAway=Away;Near=&B;}
+ }
+ const uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
+ FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
+ // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, unseen: the player out of it, more than 15 m off
+ // and not looking toward it ("they were not there when you pulled up")
+ double TruckX=0,TruckZ=0;bool bTruckHere=false;
+ if(Sign==S47Hive::SignTruck&&M->World)
+ {
+  if(const FS47Truck* T=M->World->IdleTruckNow())
+  {
+   TruckX=T->Position.X-Road.X;TruckZ=T->Position.Z-Road.Z;
+   const double Away=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(T->Position.X,T->Position.Z));
+   bTruckHere=FVector2D::Distance(FVector2D(TruckX,TruckZ),FVector2D(Near->X,Near->Z))<260.&&Away>15.
+    &&!S47Facing(FS47Cam::Of(M->Player.Get()),FVector(T->Position.X,T->Position.Y+.8,T->Position.Z),400.,50.);
+  }
+  if(!bTruckHere&&StonesAt!=Want)Want.Reset(); // (not yet: still driving, too near, watching it, or parked far off)
+ }
+ if(Want!=StonesAt||StonesNight!=Night||StonesSign!=Sign)
+ {
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:Stones)if(UStaticMeshComponent* X=C.Get())X->SetVisibility(false);
+  StonesAt=Want;StonesNight=Night;StonesSign=Sign;StonesXZ.Reset();
+  if(Want.IsEmpty())return;
+  Stones.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& C){return !C.IsValid();}); // (a new scene: built again)
+  // the shapes: small grey stones in a ring (round the tracks, wide; round where the camera stood, tight), or the cast hole dug out
+  auto* StoneMesh=LoadObject<UStaticMesh>(nullptr,Ball);
+  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+  const int32 RoadRoot=M->Web->Handle(TEXT("world.legs.road.area.group"));
+  if(!StoneMesh||!Base||RoadRoot<0)return;
+  while(Stones.Num()<14)
+  {
+   // (review: a unique name on a surviving scene, whatever of an earlier set is still about)
+   const FName Unique=MakeUniqueObjectName(M->Web.Get(),UStaticMeshComponent::StaticClass(),FName(TEXT("S47PlaceMemory")));
+   const FString Name=Unique.ToString();
+   auto* C=NewObject<UStaticMeshComponent>(M->Web.Get(),Unique);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(StoneMesh);C->SetCastShadow(true);
+   auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());Mat->SetVectorParameterValue(TEXT("Color"),Tone(Stones.Num()==0?0x2a2018:0x8a8378));Mat->SetScalarParameterValue(TEXT("Roughness"),.95f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);C->SetMaterial(0,Mat);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->RegisterComponent();C->SetVisibility(false);
+   M->Web->AdoptNode(C,RoadRoot,Name);
+   Stones.Add(C);
+  }
+  // where: off the place's middle by a few metres (the seed's side), or at the player's own cast there when there is one
+  double Cx=Near->X,Cz=Near->Z;
+  const float Side=FS47NightRhythm::Roll(F.Seed(),Night,FCrc::StrCrc32(*Want))*6.2831853f;
+  if(Sign==S47Hive::SignCast)
+  {
+   for(const FS47PlasterCasts::FCast& Cast:F.Casts.All())if(FVector2D::Distance(FVector2D(Cast.RoadX,Cast.RoadZ),FVector2D(Near->X,Near->Z))<65.){Cx=Cast.RoadX;Cz=Cast.RoadZ;}
+  }
+  else if(Sign==S47Hive::SignTruck){Cx=TruckX;Cz=TruckZ;}
+  else if(Sign==S47Hive::SignHid){if(const S47Hive::FPlaceMem* L=S47Hive::PlaceLedger(Want);L&&L->HidNight>0){Cx=L->HidX;Cz=L->HidZ;}}
+  else{const double Off=Sign==S47Hive::SignTracks?9.:5.;Cx+=FMath::Cos(Side)*Off;Cz+=FMath::Sin(Side)*Off;}
+  const int32 Ring=Sign==S47Hive::SignTracks||Sign==S47Hive::SignTruck?13:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?9:Sign==S47Hive::SignLine?13:6;
+  const double Rx=Sign==S47Hive::SignTruck?3.9:Sign==S47Hive::SignTracks?3.4:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?1.3:.9,Rz=Sign==S47Hive::SignTracks?1.6:Sign==S47Hive::SignTruck?2.6:Rx;
+  // HORROR-MEMORY-20261202: the line runs from where the player stood toward SARO, a pace between stones
+  TArray<FVector2D> Line;
+  if(Sign==S47Hive::SignLine){double Sx=0,Sz=0;SaroRoad(Sx,Sz);Line=LineStones(Cx,Cz,Sx,Sz,Ring,.95);}
+  for(int32 I=0;I<Stones.Num();++I)
+  {
+   UStaticMeshComponent* C=Stones[I].Get();if(!C)continue;
+   // stone 0: the dug hole's dark spoil heap (the cast only); the rest round it
+   const bool bHole=I==0;
+   if(bHole&&Sign!=S47Hive::SignCast)continue;
+   const int32 K=bHole?0:I-1;
+   if(!bHole&&K>=Ring)continue;
+   const double A=Side+6.2831853*double(K)/double(Ring);
+   double X=bHole?Cx+1.1:Cx+FMath::Cos(A)*Rx,Z=bHole?Cz:Cz+FMath::Sin(A)*Rz;
+   if(!bHole&&Line.IsValidIndex(K)){X=Line[K].X;Z=Line[K].Y;}
+   StonesXZ.Add(FVector2D(X,Z));
+   const double Wx=Road.X+X,Wz=Road.Z+Z;
+   double Y=Road.Y+S47RoadTerrain::SurfaceY(X,Z);
+   if(M->Player->Floor){const double Fl=M->Player->Floor(Wx,Wz);if(FMath::IsFinite(Fl))Y=Fl;}
+   const double Sz=bHole?.9:.22+.1*double(FS47NightRhythm::Roll(F.Seed(),Night,uint32(I)*31u+7u));
+   C->SetWorldScale3D(bHole?FVector(Sz,Sz*.8,.22):FVector(Sz,Sz*.8,Sz*.55));
+   C->SetWorldLocation(S47Three::ToUE(FVector(Wx,Y+(bHole?.02:Sz*.18),Wz)));
+   C->SetVisibility(true);
+  }
+  UE_LOG(LogTemp,Display,TEXT("S47: place memory: %s, night %d: sign %d left at %.0f %.0f"),*Want,Night,int32(Sign),Cx,Cz);
+ }
+ // the player comes close to it: their own thought, once a night, and a soft tick on the pad
+ const FString SaidKey=FString::Printf(TEXT("%s/%d"),*StonesAt,StonesNight);
+ if(StonesAt.IsEmpty()||MemorySaid==SaidKey||!Near||!M->UI)return;
+ const bool bGrow=S47Hive::MemoryGrowOn();
+ if(!bGrow)
+ {
+  if(!SignSays(false,StonesSign,NearAway,false,false))return;
+  MemorySaid=SaidKey;
+  M->UI->Thought(MemoryThought(StonesSign),5.f);
+  S47Rumble::Pulse(M,.3f,.25f,S47Rumble::Heartbeat);
+  return;
+ }
+ // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow; critique 6, 13): found with the eyes: the nearest stone within reach, in view, lit
+ // (the hid ring by any light), nothing between; then the thought, a tick (no heartbeat: nothing is here now) and the record
+ double Best=1e18;FVector2D BestXZ=FVector2D::ZeroVector;
+ for(int32 I=0;I<StonesXZ.Num();++I){const double D=FVector2D::Distance(StonesXZ[I],FVector2D(M->Player->Pos.X-Road.X,M->Player->Pos.Z-Road.Z));if(D<Best){Best=D;BestXZ=StonesXZ[I];}}
+ if(Best>SignSeeM)return;
+ double Y=Road.Y+S47RoadTerrain::SurfaceY(BestXZ.X,BestXZ.Y);
+ if(M->Player->Floor){const double Fl=M->Player->Floor(Road.X+BestXZ.X,Road.Z+BestXZ.Y);if(FMath::IsFinite(Fl))Y=Fl;}
+ // the stone's top, a little above it (review: a lit stone is not blocked by the ground it sits on)
+ const FVector At(Road.X+BestXZ.X,Y+.12+.15,Road.Z+BestXZ.Y);
+ // in view (S47Facing), nothing solid between (the stones themselves left out), and lit: by day, or in the lamp's own beam
+ const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ bool bSeen=S47Facing(Cam,At,SignSeeM+1.,38.);
+ if(bSeen)if(UWorld* W=M->Web->GetWorld())
+ {
+  FCollisionQueryParams Q(TEXT("S47PlaceMemorySight"),true);Q.AddIgnoredActor(M->Player.Get());
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:Stones)if(const UStaticMeshComponent* X=C.Get())Q.AddIgnoredComponent(X);
+  FHitResult Hit;
+  bSeen=!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(At),ECC_Visibility,Q);
+ }
+ const double Hr=FMath::Fmod(F.Clock(),86400.)/3600.;
+ const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
+ const FVector To=At-Cam.Pos;
+ float BeamCd=0,BeamM=0,BeamDeg=0;
+ if(Lamp)FS47Flashlight::BeamFor(FS47Flashlight::FlashlightOn(),Lamp->Grade,BeamCd,BeamM,BeamDeg);
+ const bool bBeam=Lamp&&Lamp->bOn&&!Lamp->Dead()&&(BeamM<=0.f||To.Size()<=double(BeamM))
+  &&FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)))<=double(FMath::Max(BeamDeg,8.f));
+ const bool bLit=bSeen&&(bBeam||(Hr>=6.2&&Hr<19.6));
+ const bool bUnlit=bSeen&&!bLit;
+ if(!SignSays(true,StonesSign,Best,bLit,bUnlit))return;
+ MemorySaid=SaidKey;
+ M->UI->Thought(MemoryThought(StonesSign),5.f);
+ S47Rumble::Pulse(M,.3f,.18f,S47Rumble::Tick);
+ if(const FDef* D=Def(StonesAt))
+ {
+  const FString MemKey=FString::Printf(TEXT("place_%s_remembers_n%d"),*StonesAt,StonesNight);
+  if(!F.HasFinding(MemKey))F.RecordEvidence(MemKey,FString::Printf(TEXT("%s. At %s, where I was on another night. %s"),*S47Script::PlayerClock(F.Clock()),D->Title,*MemoryLine(StonesSign)));
+ }
+ UE_LOG(LogTemp,Display,TEXT("S47: place memory: %s, night %d: sign %d seen at %.1f m"),*StonesAt,StonesNight,int32(StonesSign),Best);
+}
 FS47Places::FBearing FS47Places::StationFix(int32 Day,double Clock,int32 Branches,double FromX,double FromZ,double ToX,double ToZ,float Roll,const FString& Target,float RingRoll)
 {
  // Somewhere in the sector, not on its middle line: the roll moves the line up to half the spread either way.
@@ -1569,6 +1923,10 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   // D45-20261110: "Day 3 slip, 21:40", not "D3" (it read as a grid square). The pin board leaves out what starts with D: still so.
   // FIX10-9 (→ M3): a line pencilled from a SARO window (FS47Happenings, the figure on the rise; Target WindowTarget) is the eye's, not the truck's.
   FS47MapSector S;S.Az=B.Az;S.Spread=B.Spread;S.Label=!B.bCar?FString::Printf(TEXT("Day %d slip"),B.Day):B.Target==WindowTarget?FString::Printf(TEXT("Day %d window"),B.Day):FString::Printf(TEXT("Day %d truck"),B.Day);
+  // FELT-0212 (s47.signal.CrosstalkCross): the wedge is the carrier's, the rim's line EXT-05's, the crossing's circle has its own words
+  if(B.Why==NoteXWedge)S.Label=FString::Printf(TEXT("Day %d carrier"),B.Day);
+  else if(B.Why==NoteExt05)S.Label=FString::Printf(TEXT("Day %d EXT-05"),B.Day);
+  else if(B.Why==NoteXCross)S.Label=CrossLabel(B.WedgeDay,B.Day);
   // NIGHT-20261110: the pencilled wedge carries the hour the slip was taken (as the slip has it); an older bearing has none.
   if(B.Clock>=0)S.Label+=TEXT(", ")+SlipClock(B.Clock);
   S.bFrom=B.bCar;S.FromX=B.FromX;S.FromZ=B.FromZ;
@@ -1589,7 +1947,7 @@ void FS47Places::FillMapAt(FS47MapView& View,double Now) const
   }
   // TOM-SLIPFINDS-20261117 (Tom: the red circle stayed after Saucer Rock was found): a slip whose place has been looked at is done with
   if(B.bResolved)continue;
-  View.Sectors.Add(S);
+  if(B.Why!=NoteXCross)View.Sectors.Add(S); // FELT-0212: the crossing's circle has no wedge of its own (its two lines are drawn)
   // D45-20261110: the slip's circle on the sheet, with the wedge's own label, ticked once stood in (or its place found)
   if(!B.bCar&&B.bRing)
   {
@@ -1642,12 +2000,12 @@ static FString FS47PlacesLocalSlipRecord(const FString& Lead,const FS47Places::F
 {
  return FString::Printf(TEXT("%s: about %03.0f degrees from SARO (%s), give or take %.0f, at %s. It only gives a direction; it doesn't say how far out it is or what it is. %s"),
   *Lead,B.Az,*S47FieldMap::Compass(B.Az),B.Spread,*FS47Places::SlipClock(Clock),
-  B.bRing?*FString::Printf(TEXT("The area to search is circled on the map, %s, until noon."),*FS47Places::SlipWhere(B)):TEXT("It's penciled on the map until noon."));
+  B.bRing?*FString::Printf(TEXT("The area to search is circled on the map, %s, until noon."),*FS47Places::SlipWhere(B)):TEXT("It's pencilled on the map until noon."));
 }
 static FString FS47PlacesLocalSlipToast(const FS47Places::FBearing& B,bool bSlip)
 {
  return FString::Printf(TEXT("%sThe array picked up something about %03.0f degrees from the station (%s), give or take %.0f. %s (%s)."),bSlip?TEXT("PRINTER / Bearing slip printing. "):TEXT(""),
-  B.Az,*S47FieldMap::Compass(B.Az),B.Spread,B.bRing?TEXT("It's circled on your map"):TEXT("It's penciled on your map"),*FS47PlacesLocalMapKey());
+  B.Az,*S47FieldMap::Compass(B.Az),B.Spread,B.bRing?TEXT("It's circled on your map"):TEXT("It's pencilled on your map"),*FS47PlacesLocalMapKey());
 }
 static FString FS47PlacesLocalMended(int32 Branches)
 {
@@ -1925,6 +2283,7 @@ bool FS47Places::NoteCircle(const FString& Why,const FString& Target,double ToX,
  const double Room=FMath::Min(FMath::Min(ToX-S47OpenLand::RimX0,S47OpenLand::RimX1-ToX),FMath::Min(ToZ-S47OpenLand::RimZ0,S47OpenLand::RimZ1-ToZ));
  B.RingX=ToX;B.RingZ=ToZ;B.RingR=FMath::Clamp(Room-20,60.,RingFor(B.Spread));B.bRing=true;
  Fixes.Add(B);while(Fixes.Num()>MaxFixes)Fixes.RemoveAt(0);
+ if(Why==NoteCrosstalk)bXCircled=true; // FELT-0212: the circle learned first, then the wedges
  UE_LOG(LogTemp,Display,TEXT("S47: pencilled circle (%s) toward %s, day %d: %03.0f degrees, circle %.0f %.0f r%.0f, live %.1f h"),*Why,*Target,B.Day,B.Az,B.RingX,B.RingZ,B.RingR,(B.Until-B.Clock)/3600.);
  if(M)M->RequestAutosave();
  return true;
@@ -1985,6 +2344,8 @@ FString FS47Places::NoteRow(const FBearing& B)
  if(B.Why==NoteCare)return S47LoopLedger::CareRow(SlipWhere(B)); // LOOP-LEDGER-20261120
  if(B.Why==NoteCall)return S47PhotoLoop::NowRow(SlipWhere(B)); // PHOTO-LOOP-20261122 (S47DriveOut.cpp)
  if(B.Why==NoteCrosstalk)return S47Crosstalk::NowRow(SlipWhere(B)); // CROSSTALK-20261125
+ if(B.Why==NoteXWedge)return S47Crosstalk::WedgeRow(B.XState&XCrossed); // FELT-0212 (s47.signal.CrosstalkCross)
+ if(B.Why==NoteXCross)return S47Crosstalk::CrossRow(SlipWhere(B));
  return FString::Printf(TEXT("SIDE LOG / Apart from the ticks, a faint return off the main beam. Circled on your map, %s. Drive out and look."),*SlipWhere(B));
 }
 FString FS47Places::CareRing(int32 Day,double Clock,int32 Branches,int32 Steps,double RefX,double RefZ,bool bRef,double LeanAz,bool* bOutGuess)
@@ -2582,6 +2943,76 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
    TEXT("a bearing's clock, its noon and the truck's place survive a Continue"));
  }
  FS47Places None(nullptr);None.Begin(nullptr);Check(None.Save()->Values.Num()==0&&None.Bearings().IsEmpty(),TEXT("an older save has none of it and writes nothing"));
+ { // FELT-0212 (s47.signal.CrosstalkCross): a SARO wedge and a truck's line cross at the place; EXT-05's from the rim too; two from SARO never
+  double Sx=0,Sz=0;SaroRoad(Sx,Sz);
+  const double Clock=4*86400.+22*3600.,ToX=Sx+900,ToZ=Sz+1100,TrX=Sx+1500,TrZ=Sz+150;
+  FS47Places X(nullptr);X.Begin(nullptr);
+  const bool bWedge=X.CrosstalkWedge(TEXT("windmill"),ToX,ToZ,25,Clock,5)&&!X.CrosstalkWedge(TEXT("windmill"),ToX,ToZ,25,Clock+60,5);
+  const FBearing* W=X.LiveWedge(TEXT("windmill"),Clock+60);
+  const bool bShape=W&&!W->bCar&&!W->bRing&&W->bTo&&W->Spread==25&&W->Until==ColdAt(Clock)+86400.&&X.LiveWedge(TEXT("windmill"),ColdAt(Clock)+3600.)&&!X.LiveWedge(TEXT("windmill"),ColdAt(Clock)+86400.+1);
+  FS47MapView Before;X.FillMapAt(Before,Clock+60);
+  const bool bNoCircle=S47FieldMap::SlipCircles(Before).IsEmpty()&&Before.Sectors.Num()==1&&Before.Sectors[0].Label.StartsWith(TEXT("Day 5 carrier"));
+  FVector2D At;int32 WDay=0;
+  const EXLine R=X.CrosstalkLine(TEXT("windmill"),TrX,TrZ,AzimuthOf(TrX,TrZ,ToX,ToZ),Clock+900,5,true,&At,&WDay);
+  const FBearing* Ring=X.Bearings().FindByPredicate([](const FBearing& B){return B.Why==NoteXCross;});
+  FS47MapView After;X.FillMapAt(After,Clock+960);
+  const TArray<S47FieldMap::FSlipCircle> Circles=S47FieldMap::SlipCircles(After);
+  const bool bCrossed=R==EXLine::Crossed&&WDay==5&&FVector2D::Distance(At,FVector2D(ToX,ToZ))<60.&&Ring&&Ring->bRing&&Ring->RingR>=80&&Ring->RingR<=300&&Ring->Spread<25
+   &&FVector2D::Distance(FVector2D(Ring->RingX,Ring->RingZ),FVector2D(ToX,ToZ))<Ring->RingR&&Circles.Num()==1&&(Circles[0].Label==TEXT("crossed, day 5")||Circles[0].Label.StartsWith(TEXT("crossed, day 5")))
+   &&(X.LiveWedge(TEXT("windmill"),Clock+960)->XState&XCrossed)&&X.CrosstalkLine(TEXT("windmill"),TrX+300,TrZ-200,AzimuthOf(TrX+300,TrZ-200,ToX,ToZ),Clock+1200,5,true)==EXLine::Line;
+  Check(bWedge&&bShape&&bNoCircle&&bCrossed,*FString::Printf(TEXT("FELT crosstalk cross: a catch gives a wedge from SARO (no circle, two nights); the truck's null on the carrier crosses it %.0f m from the place, a narrower circle there labelled \"crossed, day N\" (once)"),FVector2D::Distance(At,FVector2D(ToX,ToZ))));
+  // EXT-05's line the same night, from the rim, crosses a wedge of day 6
+  FS47Places E(nullptr);E.Begin(nullptr);
+  const double E6=5*86400.+23*3600.;
+  E.CrosstalkWedge(TEXT("mine"),Sx-600,Sz+1500,25,E6,6);
+  const TArray<FBearing> Due=E.WedgesForTelex(E6+600,1234),Morning=E.WedgesForTelex(E6+2401,1234);
+  double Fx=0,Fz=0,Az=0;bool bExt=Morning.Num()==1&&Due.IsEmpty()&&Ext05Line(1234,Morning[0],Fx,Fz,Az)&&S47OpenLand::InRim(Fx,Fz);
+  double Fx2=0,Fz2=0,Az2=0;bExt&=Ext05Line(1234,Morning[0],Fx2,Fz2,Az2)&&Fx2==Fx&&Az2==Az; // (the same every time)
+  FVector2D EAt;int32 EDay=0;
+  bExt&=E.CrosstalkLine(TEXT("mine"),Fx,Fz,Az,E6+2700.,6,false,&EAt,&EDay)==EXLine::Crossed&&EDay==6&&FVector2D::Distance(EAt,FVector2D(Sx-600,Sz+1500))<150.;
+  E.MarkTelexed(TEXT("mine"),6);bExt&=E.WedgesForTelex(E6+2800.,1234).IsEmpty()&&Ext05Delay(1234,Morning.Num()?Morning[0]:FBearing())>=1200.&&Ext05Delay(1234,Morning.Num()?Morning[0]:FBearing())<=2400.;
+  { // a CROSSTALK circle learned first: pencilled, saved; an older save has none (or finds one among its bearings)
+   FS47Places Learn(nullptr);Learn.Begin(nullptr);const bool bNot=!Learn.CrosstalkCircled();
+   Learn.NoteCircle(NoteCrosstalk,TEXT("mine"),Sx-600,Sz+1500,E6,6,25,3600);
+   FS47Places LearnBack(nullptr);LearnBack.Begin(S47J::Read(S47J::Write(Learn.Save())));
+   bExt&=bNot&&Learn.CrosstalkCircled()&&LearnBack.CrosstalkCircled()&&!E.CrosstalkCircled();
+  }
+  const FBearing* ERing=E.Bearings().FindByPredicate([](const FBearing& B){return B.Why==NoteXCross;});
+  bExt&=ERing&&CrossLabel(ERing->WedgeDay,ERing->Day)==TEXT("crossed, day 6")&&CrossLabel(6,7)==TEXT("crossed, day 6 / day 7");
+  Check(bExt,*FString::Printf(TEXT("FELT crosstalk cross: EXT-05's telex the same night (20 to 40 minutes after the catch) is a line from the rim (the same for the seed) that crosses a live wedge %.0f m from the place; the wedges wait for a CROSSTALK circle pencilled first (saved)"),FVector2D::Distance(EAt,FVector2D(Sx-600,Sz+1500))));
+  // two wedges from SARO never cross; a wedge round trip keeps its state
+  FBearing A2=*X.LiveWedge(TEXT("windmill"),Clock+60),B2=A2;B2.Az=Whole(A2.Az+70);FVector2D Nope;
+  FS47Places Back(nullptr);Back.Begin(S47J::Read(S47J::Write(X.Save())));
+  const FBearing* Wb=Back.LiveWedge(TEXT("windmill"),Clock+960);const FBearing* Rb=Back.Bearings().FindByPredicate([](const FBearing& B){return B.Why==NoteXCross;});
+  const FBearing* Eb=nullptr;{FS47Places EB(nullptr);EB.Begin(S47J::Read(S47J::Write(E.Save())));Eb=EB.Bearings().FindByPredicate([](const FBearing& B){return B.Why==NoteExt05;});bExt=Eb&&Eb->bCar&&FMath::IsNearlyEqual(Eb->FromX,Fx,.11);}
+  Check(!WedgeCross(A2,B2,Nope)&&!Cross(A2,B2,Nope)&&Wb&&(Wb->XState&XCrossed)&&Wb->bTo&&Rb&&Rb->WedgeDay==5&&Rb->bRing&&bExt&&!WriteFix(StationFix(4,Clock,2,Sx,Sz,Sx+500,Sz,.5f,TEXT("mine")))->HasField(TEXT("x")),
+   TEXT("FELT crosstalk cross: two bearings from SARO never cross; the wedge, its crossing and EXT-05's line survive a Continue; an older bearing writes none of it"));
+ }
+ { // FELT-0212 (s47.hive.PlaceMemory): the sign's words, plain
+  bool bMemWords=MemoryLine(S47Hive::SignNone).IsEmpty();
+  for(const uint8 Sg:{uint8(S47Hive::SignTracks),uint8(S47Hive::SignStones),uint8(S47Hive::SignCast)})
+  {
+   const FString L=(MemoryLine(Sg)+TEXT(" ")+MemoryThought(Sg)).ToLower();
+   bMemWords&=MemoryLine(Sg).Len()>30&&!L.Contains(TEXT("alien"))&&!L.Contains(TEXT("47"))&&!L.Contains(TEXT("ufo"))&&!L.Contains(TEXT("saucer"));
+  }
+  Check(bMemWords,TEXT("FELT place memory: the sign at a place the player came back to is said in plain words (tracks ringed, a stone circle, the cast hole dug out)"));
+  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the grown signs in plain words; found only by sight within 8 m and lit (the hid ring
+  // by any light); the switch off: at 30 m as before; the line points at SARO
+  bool bGrowWords=true;
+  for(const uint8 Sg:{uint8(S47Hive::SignLine),uint8(S47Hive::SignTruck),uint8(S47Hive::SignHid)})
+  {
+   const FString L=(MemoryLine(Sg)+TEXT(" ")+MemoryThought(Sg)).ToLower();
+   bGrowWords&=MemoryLine(Sg).Len()>30&&!MemoryThought(Sg).IsEmpty()&&!L.Contains(TEXT("alien"))&&!L.Contains(TEXT("47"))&&!L.Contains(TEXT("ufo"))&&!L.Contains(TEXT("saucer"))&&!L.Contains(TEXT("jeep"))&&!L.Contains(TEXT("abduct"));
+  }
+  const bool bSays=!SignSays(true,S47Hive::SignStones,7.,false,true)&&SignSays(true,S47Hive::SignStones,7.,true,false)&&!SignSays(true,S47Hive::SignStones,12.,true,false)
+   &&SignSays(true,S47Hive::SignHid,6.,false,true)&&!SignSays(true,S47Hive::SignHid,6.,false,false)&&!SignSays(true,S47Hive::SignNone,1.,true,true)
+   &&SignSays(false,S47Hive::SignTracks,25.,false,false)&&!SignSays(false,S47Hive::SignTracks,31.,true,true);
+  double Sx=0,Sz=0;SaroRoad(Sx,Sz);
+  const TArray<FVector2D> Ln=LineStones(Sx+300.,Sz+400.,Sx,Sz,13,.95);
+  const bool bLine=Ln.Num()==13&&FVector2D::Distance(Ln[0],FVector2D(Sx+300.,Sz+400.))<1e-6&&FVector2D::Distance(Ln[12],FVector2D(Sx,Sz))<FVector2D::Distance(Ln[0],FVector2D(Sx,Sz))-11.&&FMath::IsNearlyEqual(FVector2D::Distance(Ln[1],Ln[0]),.95,1e-6)
+   &&LineStones(5,5,5,5,3,1.).Num()==3;
+  Check(bGrowWords&&bSays&&bLine,TEXT("HORROR memory: the line at SARO, the ring round the truck and round the hiding spot in plain words; said only when seen within 8 m and lit (the hid ring by any light), at 30 m with s47.hive.MemoryGrow 0; the line's stones step toward SARO"));
+ }
  { // FIELD-SOURCES-20261114 trinn 1: a slip's source id is an optional key of its own
   FBearing Src;Src.Day=3;Src.Az=120;Src.Spread=20;Src.Target=TEXT("The dry wash");Src.Clock=3*86400.;Src.Until=Src.Clock+3600;FBearing Plain=Src;Src.SourceId=TEXT("src.n3.1");
   FBearing SrcBack,PlainBack;

@@ -1,5 +1,6 @@
 #include "S47MessageQueue.h"
 #include "S47GameStyle.h"
+#include "HAL/IConsoleManager.h"
 
 // MSG-ONE-20261109: see the header.
 
@@ -145,9 +146,21 @@ void FS47MessageQueue::DropSaidByDale()
 	}
 }
 
+// FELT-0212: a danger line that is the player's thought is a danger cue while s47.ui.DangerPriority is 1 (the switch is S47Rumble.cpp's)
+bool FS47MessageQueue::IsCue(const FString& Text, EPri Pri, int32 DangerOn)
+{
+	if (DangerOn < 0)
+	{
+		static IConsoleVariable* const Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ui.DangerPriority"));
+		DangerOn = Cv ? Cv->GetInt() : 0;
+	}
+	return DangerOn != 0 && Pri == EPri::Danger && Text.StartsWith(TEXT("~ "));
+}
+
 int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunction<double()> Clock, TFunction<bool()> Valid, bool bOnce)
 {
 	if (Text.TrimStartAndEnd().IsEmpty()) return 0;
+	if (IsCue(Text, Pri, DangerFirst)) Pri = EPri::Cue; // FELT-0212
 	const ELane L = LaneOf(Pri);
 	// TOM-1127-19 (bOneVoice): Dale's word is kept and the log's same line let go; a plain line after it that says the same is not shown
 	if (bOneVoice)
@@ -188,7 +201,7 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 		return W.Id;
 	}
 	// TOAST-PACING-20261124: dup within a minute, readouts, the NEXT step, blocks (PacedPush)
-	if (bPacing)
+	if (bPacing && Pri != EPri::Cue) // FELT-0212: a danger cue is never merged, joined or replaced by the pacing
 	{
 		bool bDone = false;
 		const int32 Into = PacedPush(Text, Secs, Pri, Clock, Valid, bDone);
@@ -227,7 +240,8 @@ int32 FS47MessageQueue::Push(const FString& Text, float Secs, EPri Pri, TFunctio
 	// Nor does Dale's line timed by his voice wait behind the radio's or the CB's: waiting, its words would be over before they are up.
 	// CRIT9: the radio's caption steps back the same way. A Dale line with no sound of its own waits as before.
 	const bool bDaleVoice = Pri == EPri::Dale && bool(I.Clock) && Current[0].IsSet() && Current[0]->Pri == EPri::Radio;
-	if (L == ELane::Speech && ((Pri == EPri::Danger && Current[0].IsSet() && Current[0]->Pri != EPri::Danger) || bDaleVoice))
+	// FELT-0212: a danger cue the same way, before a danger line too (Pri: Cue before Danger before the rest)
+	if (L == ELane::Speech && (((Pri == EPri::Danger || Pri == EPri::Cue) && Current[0].IsSet() && Current[0]->Pri > Pri) || bDaleVoice))
 	{
 		FItem Back = Current[0].GetValue();
 		Current[0].Reset();
@@ -501,7 +515,8 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		// TOAST-PACING-20261124: flavour that has waited long is let go, a thought sooner (it was about a moment that has passed)
 		// (a thought that teaches a key, "... [O]", is not flavour: it waits as a plain line does)
 		const bool bKey = I.Text.Contains(TEXT("[")) && I.Text.TrimEnd().EndsWith(TEXT("]"));
-		const bool bGo = Stale(I) || (bPacing && !bKey && !I.bOnce && I.Lane() == ELane::Hint && (I.Pri == EPri::Thought ? I.Age > ThoughtStale : I.Tier >= 3 && I.Age > FlavourStale)); // REVIEW2-20261124: a thought by its own time
+		// FELT-0212: a danger cue goes only when its moment is over (CueStale) or it no longer holds, never for the pacing
+		const bool bGo = I.Pri == EPri::Cue ? (I.Age > CueStale || (I.Valid && !I.Valid())) : Stale(I) || (bPacing && !bKey && !I.bOnce && I.Lane() == ELane::Hint && (I.Pri == EPri::Thought ? I.Age > ThoughtStale : I.Tier >= 3 && I.Age > FlavourStale)); // REVIEW2-20261124: a thought by its own time
 		if (bGo) Note(I.Pri, TEXT("dropped stale"), I.Text);
 		return bGo;
 	});
@@ -552,8 +567,9 @@ bool FS47MessageQueue::Step(double Now, double PlayDt)
 		{
 			const FItem& I = Queue[K];
 			if (I.Lane() != L) continue;
-			if (L == ELane::Speech && Hold && Hold(I)) continue;
-			if (Spaced(I)) continue; // PLAY-1127-B (7): a burst of important lines is spread 1.5 s apart (danger still first among them)
+			const bool bCue = I.Pri == EPri::Cue; // FELT-0212: nothing holds a danger cue
+			if (!bCue && L == ELane::Speech && Hold && Hold(I)) continue;
+			if (!bCue && Spaced(I)) continue; // PLAY-1127-B (7): a burst of important lines is spread 1.5 s apart (danger still first among them)
 			// TOM-1127-19 (bOneVoice): a burst spread, but what must be seen is not spaced (review 27 Nov)
 			if (bOneVoice && L == ELane::Hint && T - LastStartAt < OneVoiceSpacing && !Important(I.Text, I.Pri, I.bOnce)) continue;
 			if (I.Pri == EPri::Thought && (bThoughtUp || bVoice || (Hold && Hold(I)))) continue;
@@ -1086,6 +1102,40 @@ bool FS47MessageQueue::SelfTest(TArray<FString>& Lines)
 		const bool bFirst = R.OnScreen() == 1;
 		R.Step(1.7, 1.6);
 		Check(bFirst && R.OnScreen() == 2, TEXT("burst: an important line waits 1.5 s after the last one came up, then comes"));
+	}
+	// FELT-0212 (s47.ui.DangerPriority): a danger cue goes first, past Dale's voice, the burst's spacing, the pacing and a thought's
+	// quiet, and is not let go for its age; with the switch 0 the same line is the plain danger line Alert always gave
+	{
+		const FString Cue = TEXT("~ It knows I'm here.");
+		auto Busy = [](int32 Danger)
+		{
+			FS47MessageQueue Q; Q.bPacing = true; Q.bOneVoice = true; Q.bBurst = true; Q.DangerFirst = Danger;
+			Q.Hold = [](const FItem& I) { return I.Pri > EPri::Dale; }; // Dale's voice on the set for everything below him
+			Q.Step(0, 0);
+			Q.Push(TEXT("WALKIE 1, DALE: Where are you?"), 6.f, EPri::Dale);
+			Q.Push(TEXT("~ Somebody was here."), 4.f, EPri::Thought);
+			Q.Push(TEXT("CB: Breaker one-nine."), 4.f, EPri::Radio);
+			Q.Step(.2, .2);
+			return Q;
+		};
+		FS47MessageQueue On = Busy(1), Off = Busy(0);
+		On.Push(Cue, 4.f, E::Danger); Off.Push(Cue, 4.f, E::Danger);
+		On.Step(.3, .1); Off.Step(.3, .1);
+		const FItem* Up = On.Showing(ELane::Speech);
+		const bool bOffSpaced = Shows(Off, ELane::Speech) != Cue; // (the old danger line waits out the burst's spacing)
+		Check(Up && Up->Text == Cue && Up->Pri == E::Cue && On.Waiting(ELane::Speech) >= 1, TEXT("felt: a danger cue is up at once, past the burst's spacing, Dale's caption back to wait behind it"));
+		Off.Step(2., 1.7);
+		const FItem* OffUp = Off.Showing(ELane::Speech);
+		Check(bOffSpaced && OffUp && OffUp->Text == Cue && OffUp->Pri == E::Danger, TEXT("felt: with s47.ui.DangerPriority 0 the line is the plain danger line it always was"));
+		// held back from the screen (a cue of its own weight up), it waits its turn, and goes once its moment is over
+		FS47MessageQueue W; W.bPacing = true; W.DangerFirst = 1; W.Step(0, 0);
+		W.Push(TEXT("~ First."), 30.f, E::Danger); W.Step(.1, .1);
+		W.Push(TEXT("~ Second."), 4.f, E::Danger); W.Step(5, 4.9);
+		const bool bWaits = W.Waiting(ELane::Speech) == 1 && Shows(W, ELane::Speech) == TEXT("~ First.");
+		W.Step(5 + CueStale + 1, CueStale + 1);
+		Check(bWaits && W.Waiting(ELane::Speech) == 0, TEXT("felt: a cue behind a cue waits its turn, and goes once its moment (CueStale) is over"));
+		Check(TierOf(Cue, E::Cue) == 0 && LaneOf(E::Cue) == ELane::Speech && E::Cue < E::Danger && E::Danger < E::Dale && E::Dale < E::Radio && E::Radio < E::Instrument && E::Instrument < E::Thought && E::Thought < E::Hint,
+			TEXT("felt: the cue is first of the first tier on the caption's line; the order of the rest is as it was"));
 	}
 	bOk &= S47TickText::SelfTest(Lines);
 	bOk &= S47TruckHint::SelfTest(Lines);

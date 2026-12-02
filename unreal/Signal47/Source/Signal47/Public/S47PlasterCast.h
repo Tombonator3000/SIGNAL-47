@@ -99,6 +99,12 @@ namespace S47Cast
  SIGNAL47_API FString DiscardToast(int32 N,EShape Shape);
  SIGNAL47_API FString LostToast(int32 N);
  SIGNAL47_API FString RainComing(); // after the ground's prompt when rain is due before the plaster would set
+ // FELT-0212 (s47.field.CastFeel): how deep the print stands up off the lifted plaster, by its shape (said after the lifted toast);
+ // the setting plaster's colour, wet grey drying to white over the cure (K 0..1), as 0xRRGGBB; the lifted cast's relief (metres).
+ SIGNAL47_API FString DepthLine(EShape Shape);
+ SIGNAL47_API FString SetToast(int32 N);
+ SIGNAL47_API uint32 SettingHex(double K);
+ SIGNAL47_API double DepthOf(EShape Shape);
  // COW-TRACKS-20261122 (s47.cast.CowTracks): a hoof cast is filed as ordinary livestock, the control (said after its notebook line and
  // its toast, and on its row in the file's entry); a clawed cast is filed with the unknown whose find it is (FS47FreeformSession::
  // LiftCast tags that find when it has not been yet, so that the cast goes in its file).

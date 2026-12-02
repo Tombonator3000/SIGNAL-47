@@ -8,6 +8,7 @@
 #include "SS47Widgets.h"
 #include "S47InvasionTaken.h"
 #include "S47InvasionExtras.h"
+#include "S47InvasionSneak.h"
 #include "S47AlienPath.h"
 #include "S47AlienPathWorld.h"
 #include "S47ThreatNavigation.h"
@@ -1703,7 +1704,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   S47AlienSense::FWatchIn See;
   See.Kind=B.Kind;See.Feet=B.At;See.PlayerFeet=Feet;See.PlayerEye=S47Three::ToThree(W->EyeUE());See.To=To;See.Dist=Dist;
   See.PlayerAhead=FVector2D(-FMath::Sin(W->Yaw),-FMath::Cos(W->Yaw));
-  See.bLamp=Fx.IsValid()||(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
+  See.bLamp=(Fx.IsValid()&&!GunLampDark())||(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
   See.bShot=Running()&&Age-LastShot<.15;
   const auto Line=[World,W,&Own](const FVector& From,const FVector&){FHitResult Hit;return !World->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),W->EyeUE(),ECC_Visibility,Own);};
   const auto Roll=[](){return FMath::FRand();};
@@ -1717,7 +1718,7 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
   const double Dot=Dist>.01?FVector2D::DotProduct(Ahead,(-To)/Dist):0.;
   S.PlayerLook=FMath::Clamp(Dot,0.,1.);
   // the gun's lamp (22 degrees, about 48 m) or the night's flashlight
-  const bool bLamp=Fx.IsValid()||(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
+  const bool bLamp=(Fx.IsValid()&&!GunLampDark())||(M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn);
   S.Light=bLamp?FMath::Clamp((Dot-.927)/.06,0.,1.)*FMath::Clamp(1.-Dist/48.,0.,1.):0.;
   S.PlayerLit=bLamp?1.:.35;
  }
@@ -1767,13 +1768,25 @@ void FS47DevWaves::StepBody(FS47DevWaveBody& B,double Dt)
  // ALIEN-OWNER-20261123: the Tall One is its one decision owner's (FS47TallOne: the same brain through the same Observed, INVASION's
  // true reading the named exception there too); s47.alien.TallOwner 0: called here, as before (the same answers). The Pale One and the
  // small one the same (FS47PaleOne, FS47SmallOne; s47.alien.PaleOwner 0, s47.alien.SmallOwner 0: called here).
- const S47AlienAI::FIntent I=B.Kind==EKind::Tall&&FS47TallOne::On()
-  ?FS47TallOne::Think(B.Brain,B.Known,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
+ // INV-SNEAK-20261202 (S47InvasionSneak.h, s47.inv.Sneak): in INVASION a figure goes by what it perceives of a player who keeps low
+ // and dark (SIn: S itself while it perceives them, or the rule off); a lost one searches (its intent shaped after). Freeform: S.
+ FS47InvasionSneakRun* InvSneak=!bWatching&&Extras?Extras->SneakRun():nullptr;
+ const S47AlienAI::FSense SIn=InvSneak?InvSneak->Sense(B.Brain.Serial,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),Dt,&B.At):S;
+ // HORROR-SETS-20261202 (s47.inv.SneakQuiet): found again, it is heard from the body (its own notice voice, else the radio's chirp)
+ if(InvSneak&&InvSneak->TakeFoundVoice(B.Brain.Serial))
+ {
+  const FVector Mouth=B.At+FVector(0,HeightOf(B.Kind)*.8,0);
+  if(!(Voices&&Voices->Say(B.Kind,S47InvasionVoice::EEvent::Notice,Mouth,FVector(Feet.X,Feet.Y+1.6,Feet.Z),Age,int32(GetTypeHash(&B))))&&M->Audio)
+   M->Audio->Sfx(TEXT("alienRadio"),FS47Sound{.Gain=.45f,.Rate=float(B.Kind==EKind::Tall?.75:B.Kind==EKind::Small?1.4:1.05),.At=Mouth,.Dur=.4f});
+ }
+ S47AlienAI::FIntent I=B.Kind==EKind::Tall&&FS47TallOne::On()
+  ?FS47TallOne::Think(B.Brain,B.Known,SIn,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
   :FS47PaleOne::Owns(B.Kind)&&FS47PaleOne::On()
-  ?FS47PaleOne::Think(B.Brain,B.Known,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
+  ?FS47PaleOne::Think(B.Brain,B.Known,SIn,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
   :FS47SmallOne::Owns(B.Kind)&&FS47SmallOne::On()
-  ?FS47SmallOne::Think(B.Brain,B.Known,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
-  :S47AlienAI::Think(B.Brain,B.Kind,S47AlienAI::Observed(B.Known,B.Kind,S,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use),Use,Dt);
+  ?FS47SmallOne::Think(B.Brain,B.Known,SIn,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use,Dt)
+  :S47AlienAI::Think(B.Brain,B.Kind,S47AlienAI::Observed(B.Known,B.Kind,SIn,FVector2D(B.At.X,B.At.Z),FVector2D(Feet.X,Feet.Z),B.Yaw,Use),Use,Dt);
+ if(InvSneak)InvSneak->Shape(B.Brain.Serial,I);
  B.Intent=I;
  // INVASION-VOICES-20261116: it has seen the player (fully aware): its voice, once, from where it stands
  if(Voices&&!bWatching&&!B.bVoiced&&B.Brain.Aware>=.9&&Round.Phase==EPhase::Fight)
@@ -2362,6 +2375,8 @@ bool FS47DevWaves::TakesKey(const US47Main* InM,FName Action,const FKey& Key)
  return Action==TEXT("notebook")&&Key==EKeys::Gamepad_LeftShoulder;
 }
 
+bool FS47DevWaves::GunLampDark() const{const FS47InvasionSneakRun* R=Extras?Extras->SneakRun():nullptr;return R&&R->LampDark();} // INV-SNEAK-20261202
+
 namespace S47DevWavesLocal { int32& Speaking(){static int32 N=0;return N;} }
 FS47DevWaves::FSpeaks::FSpeaks(){++S47DevWavesLocal::Speaking();}
 FS47DevWaves::FSpeaks::~FSpeaks(){--S47DevWavesLocal::Speaking();}
@@ -2653,6 +2668,7 @@ void FS47DevWaves::PoseGun(double Dt)
  if(!W||!Holder)return;
  const bool bDead=Round.Phase==EPhase::Dead;
  const double Tick=FMath::Max(Dt,1e-4);
+ if(S47InvasionSneak::On())if(USpotLightComponent* L=F.Lamp.Get())if(L->IsVisible()==GunLampDark())L->SetVisibility(!GunLampDark()); // (s47.inv.Sneak 0: not touched at all) // INV-SNEAK-20261202: the light key puts it out
  // ---- how the player moves and looks ----
  const FVector PosNow=S47Three::ToUE(W->Pos.X,W->FloorY,W->Pos.Z);
  if(!F.bPrevValid){F.PrevPos=PosNow;F.PrevYaw=W->Yaw;F.PrevPitch=W->Pitch;F.bPrevValid=true;}

@@ -1,7 +1,9 @@
 #include "S47Pump.h"
 #include "S47AlienAgenda.h"
 #include "S47NightRhythm.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
+#include <limits>
 
 // SCEN-PUMP-20261122: the pure part of scenario K (S47Pump.h). The world's part is S47PumpPlay.cpp.
 namespace S47PumpLocal
@@ -61,6 +63,13 @@ bool FS47Pump::InTheWay(const FVector2D& Player,const FVector2D& From,const FVec
 {
  return FVector2D::Distance(Player,Truck)<=BlockM||S47PumpLocal::SegDistance(Player,From,Truck)<=LineM;
 }
+bool FS47Pump::InTheWayFor(const FVector2D& Player,const FVector2D& From,const FVector2D& Truck,double SeenK)
+{
+ if(!FMath::IsFinite(SeenK)||SeenK>=1.)return InTheWay(Player,From,Truck);
+ return FVector2D::Distance(Player,Truck)<=S47Sneak::ScenNearM(BlockM,SeenK)||S47PumpLocal::SegDistance(Player,From,Truck)<=S47Sneak::ScenNearM(LineM,SeenK);
+}
+// (the review of 2 Dec: never under a step's nearest, MinM, so a crouched player it steps up to is still caught)
+double FS47Pump::CaughtFor(double SeenK){return FMath::Max(MinM+.05,S47Sneak::ScenNearM(CaughtM,SeenK));}
 FVector2D FS47Pump::StepToward(const FVector2D& From,const FVector2D& Player)
 {
  const FVector2D To=Player-From;const double D=To.Size();
@@ -138,10 +147,12 @@ FS47Pump::FOut FS47Pump::Step(double Dt,const FIn& In)
   // A new night: what was once a night may come again (the sightings, the finds and the file carry on).
   StepNight=In.Night;HumCount=0;LiftCount=0;
   HumFor=StareFor=WantFor=LitFor=DarkFor=HoldFor=ComeFor=StepFor=BlockFor=RunFor=LiftFor=TapeFor=0;SinceLift=1e9;
-  bUp=bWantsTruck=bAtTruck=bClawed=bRan=bSeenMeet=bWasWants=false;PlayerWas=FVector2D(1e9,1e9);
+  bUp=bWantsTruck=bAtTruck=bClawed=bRan=bSeenMeet=bWasWants=bUnsureMeet=false;PlayerWas=FVector2D(1e9,1e9);
   if(P!=EPhase::Off)P=EPhase::Waiting;
  }
  const double Dtc=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.;
+ // SNEAK-STAGED-20261202: how plainly it makes the player out (1, or anything not finite: as before, to the bit)
+ const double Share=FMath::IsFinite(In.SeenK)?FMath::Clamp(In.SeenK,0.,1.):1.;
  const bool bHis=Enabled()&&In.bLive&&(In.bForced?NightOpen(In.Night):HisNight(In.Seed,In.Night));
  if(!bHis||!HourOpen(In.Hour)||DoneN==In.Night)
  {
@@ -178,7 +189,7 @@ FS47Pump::FOut FS47Pump::Step(double Dt,const FIn& In)
   if(In.bGlimpse&&HumFor>=HumSeconds)
   {
    bUp=true;At=StandAt(In.Water,In.Player,In.Kind);StoodAt=At;MetN=In.Night;
-   StareFor=WantFor=LitFor=DarkFor=HoldFor=ComeFor=StepFor=BlockFor=RunFor=0;bWantsTruck=bAtTruck=bClawed=bRan=bSeenMeet=false;
+   StareFor=WantFor=LitFor=DarkFor=HoldFor=ComeFor=StepFor=BlockFor=RunFor=0;bWantsTruck=bAtTruck=bClawed=bRan=bSeenMeet=bUnsureMeet=false;
    P=EPhase::Stare;O.bAppear=true;
   }
   else if(!In.bGlimpse&&HumFor>=HintSeconds){HintN=In.Night;Down(O,EGone::Hint,In.Night);O.bHumOn=false;}
@@ -224,7 +235,7 @@ FS47Pump::FOut FS47Pump::Step(double Dt,const FIn& In)
  case EPhase::Wants:
   if(LitFor>=LampSeconds){Lit(true);break;}
   if(!In.bTruck||!In.bThing){Down(O,EGone::Nothing,In.Night);break;}
-  if(InTheWay(In.Player,bAtTruck?At:StoodAt,In.Truck))
+  if(InTheWayFor(In.Player,bAtTruck?At:StoodAt,In.Truck,Share))
   {
    if(In.bFull&&In.bDangerOk)Come();
    else{BlockFor+=Dtc;if(BlockFor>=BlockMax)Down(O,EGone::Blocked,In.Night);}
@@ -250,8 +261,10 @@ FS47Pump::FOut FS47Pump::Step(double Dt,const FIn& In)
   break;
  case EPhase::Coming:
   // (while it holds the player up it does not step: the lift is the scare, standing still is the danger)
-  ComeFor+=Dtc;if(!LiftOn())StepFor+=Dtc;
-  if(ToIt<=CaughtM)
+  // SNEAK-STAGED-20261202: a player it cannot make out plainly (Share under 1): slower steps, caught only nearer, given up on sooner
+  if(Share<1.&&!bUnsureMeet){bUnsureMeet=true;O.bUnsure=true;}
+  ComeFor+=Share<1.?Dtc/FMath::Max(S47Sneak::ScenHeardMin,Share):Dtc;if(!LiftOn())StepFor+=S47Sneak::ScenNoticeDt(Dtc,Share);
+  if(ToIt<=CaughtFor(Share))
   {
    // (SCEN-JN-EARLY-20261122: never a taking before night 22, whatever the gate said: in week three it shoves past)
    if(In.bTakeOk&&S47EarlyJN::MayTake(In.Night)){O.bTaken=true;Down(O,EGone::Caught,In.Night);}
@@ -262,7 +275,7 @@ FS47Pump::FOut FS47Pump::Step(double Dt,const FIn& In)
    }
   }
   else if(!LiftOn()&&StepFor>=StepEvery){StepFor=0;At=StepToward(At,In.Player);O.bStep=true;}
-  else if(ComeFor>=ComeMax)Down(O,EGone::GaveUp,In.Night);
+  else if(ComeFor>=ComeMax){O.bLostLow=Share<1.;Down(O,EGone::GaveUp,In.Night);}
   else if(ToWater>LeaveM&&ToIt>LeaveM*.6)Down(O,EGone::Left,In.Night);
   break;
  default:break;
@@ -567,6 +580,39 @@ bool FS47Pump::SelfTest(TArray<FString>& Lines)
    Check(!bTaken&&(S47EarlyJN::Early()?Come==1&&bTake&&G==EGone::LetGo&&S.TookNight()==18:Come==0&&!bTake),
     TEXT("in week three (s47.scen.EarlyJN 1) it may come at the player as the week allows, but caught up it never takes anybody before night 22, whatever the gate says: it shoves past with the can"));
   }
+ }
+ // SNEAK-STAGED-20261202: coming at a player crouched with the lamp off (SeenK at ScenSeen's low share), it steps slower, catches only
+ // nearer and gives up sooner: a player who keeps low and backs off is lost (bLostLow); SeenK 1 the same night as before.
+ {
+  const double Low=S47Sneak::ScenSeen(1,false,0,true);
+  const auto Chase=[&](double SeenK,int32& Steps,bool& bUnsure,bool& bLostLow,EGone& G,double& Took)
+  {
+   FS47Pump S;FIn In=Base(37,24.5);In.bFull=true;In.bDangerOk=true;In.bTakeOk=false;In.bThing=false;Run(S,In,HumSeconds+.2);
+   In.bLit=true;for(double T=0;T<8&&S.Phase()!=EPhase::Coming;T+=.05)S.Step(.05,In);
+   In.bLit=false;In.SeenK=SeenK;Steps=0;bUnsure=bLostLow=false;G=EGone::None;Took=0;
+   // the player backs off at a crouched walk (1.1 m/s, under ScenCreepMps), away from where it stands
+   for(double T=0;T<ComeMax+2&&G==EGone::None;T+=.05)
+   {
+    const FVector2D Away=(In.Player-S.Pos()).GetSafeNormal();In.Player+=Away*1.1*.05;
+    const FOut O=S.Step(.05,In);Steps+=O.bStep;bUnsure|=O.bUnsure;bLostLow|=O.bLostLow;if(O.Gone!=EGone::None){G=O.Gone;Took=T;}
+   }
+  };
+  int32 StepsUp=0,StepsLow=0;bool bUnsureUp=false,bUnsureLow=false,bLostUp=false,bLostLow=false;EGone GUp=EGone::None,GLow=EGone::None;double TUp=0,TLow=0;
+  Chase(1.,StepsUp,bUnsureUp,bLostUp,GUp,TUp);Chase(Low,StepsLow,bUnsureLow,bLostLow,GLow,TLow);
+  Check(Low<1.&&CaughtFor(Low)<CaughtM&&CaughtFor(Low)>MinM&&CaughtFor(1.)==CaughtM&&CaughtFor(std::numeric_limits<double>::quiet_NaN())==CaughtM
+   &&GUp==EGone::LetGo&&!bUnsureUp&&!bLostUp&&GLow==EGone::GaveUp&&bUnsureLow&&bLostLow,
+   FString::Printf(TEXT("SNEAK-STAGED: it comes at a player backing off at a crouch: standing it catches up (%.1f s, %d steps); crouched with the lamp off (share %.2f) it steps slower and gives up (%.1f s, %d steps): lost"),TUp,StepsUp,Low,TLow,StepsLow));
+  // crouched and still in the dark it is still caught, later: it steps up to MinM and that is within its reach
+  {
+   FS47Pump S;FIn In=Base(37,24.5);In.bFull=true;In.bDangerOk=true;In.bTakeOk=false;In.bThing=false;Run(S,In,HumSeconds+.2);
+   In.bLit=true;for(double T=0;T<8&&S.Phase()!=EPhase::Coming;T+=.05)S.Step(.05,In);
+   In.bLit=false;In.SeenK=Low;EGone G=EGone::None;
+   for(double T=0;T<ComeMax+2&&G==EGone::None;T+=.05)G=S.Step(.05,In).Gone;
+   Check(G==EGone::LetGo,TEXT("SNEAK-STAGED: crouched and still in the dark it is still caught (it steps up to 1.6 m, within its reach)"));
+  }
+  const FVector2D S0(80,190),Tr(100,190);
+  Check(InTheWayFor(FVector2D(100,185.5),S0,Tr,1.)&&!InTheWayFor(FVector2D(100,185.5),S0,Tr,Low)&&InTheWayFor(FVector2D(100,188),S0,Tr,Low),
+   TEXT("SNEAK-STAGED: crouched in the dark by the truck it takes the player as in its way only nearer (it may take the can past them)"));
  }
  // Running for the truck with room: it comes and the player is lifted (three seconds, twice at the most, apart); at the truck it is over.
  {

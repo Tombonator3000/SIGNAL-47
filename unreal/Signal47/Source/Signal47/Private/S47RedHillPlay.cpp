@@ -17,6 +17,8 @@
 #include "S47Places.h"
 #include "S47RedHill.h"
 #include "S47Rhythm.h"
+#include "S47Rumble.h"
+#include "S47Sneak.h"
 #include "S47Stress.h"
 #include "S47Taken.h"
 #include "S47Three.h"
@@ -268,6 +270,13 @@ void FS47Happenings::StepRedHill(double Dt)
  const FS47Flashlight* Lamp=M->Night&&M->Night->Flashlight?M->Night->Flashlight.Get():nullptr;
  In.bLamp=Lamp&&Lamp->bOn&&!Lamp->Dead()&&!bDrive;
  In.bGeiger=GeigerBuilt()&&(GeigerUpFor>0||bGeigerHeld);In.GeigerDose=Dose;
+ // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with s47.scen.Sneak): how plainly it makes the player out, on foot (crouched, lamp off: less)
+ // (the player's own feet, measured here: faster than a creep and the bonus is gone, as ScenSeen has it)
+ static FVector2D FeetWas(1e9,1e9);static double FeetMps=0;
+ const FVector2D FeetNow=M->Player?FVector2D(M->Player->Pos.X,M->Player->Pos.Z):FVector2D(1e9,1e9);
+ if(FeetWas.X<1e8&&FeetNow.X<1e8&&Dt>0)FeetMps+=(FVector2D::Distance(FeetNow,FeetWas)/Dt-FeetMps)*FMath::Min(1.,Dt*6.);
+ FeetWas=FeetNow;
+ In.SeenK=In.bOnFoot&&M->Player?S47Sneak::ScenSeen(M->Player->Sneak(),In.bLamp,FeetMps,S47Sneak::ScenOn()&&S47Sneak::StagedOn()):1.;
  // The night's danger count (the faint and the taking are the night's dangerous meeting), asked only while it is there.
  if(RHill.Up())
  {
@@ -478,6 +487,13 @@ void FS47Happenings::StepRedHill(double Dt)
   M->RequestAutosave();
  }
  if(O.bShapeFoot){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("shape"),Night),FS47RedHill::ShapeFootRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("shape"),Night),S47Dossier::EType::Shape,Night);Deed(TEXT("You looked at the light on the hill through the camera from the foot of the slope."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the outline through the finder at %.0f m (SHAPE)"),In.FigureM);}
+ // SNEAK-STAGED-20261202: its light turned on the player and passed over them: felt (a held heartbeat), and the colour stays
+ if(O.bPassedOver)
+ {
+  S47Felt::DangerThought(M,TEXT("Its light went over me and on. It didn't see me."));
+  S47Rumble::Pulse(M,.4f,.6f,S47Rumble::Heartbeat);
+  UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: its look passed over the low, dark player at %.0f m (share %.2f, reach %.0f m)"),In.FigureM,In.SeenK,FS47RedHill::ColourFor(In.SeenK));
+ }
  if(O.bShapeClose){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("collar"),Night),FS47RedHill::CollarRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("collar"),Night),S47Dossier::EType::Shape,Night);Deed(TEXT("You looked at it close through the camera, in the mist."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the collar through the finder at %.0f m (SHAPE)"),In.FigureM);}
  if(O.bFogIn)
  {

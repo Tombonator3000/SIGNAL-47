@@ -320,6 +320,8 @@ public:
  // INVASION-TOAST-20261124: Freeform's own lines (its tasks, its guidance, its gear) are not put up while INVASION runs; INVASION's
  // own are, said inside an FSpeaks. US47UI::Toast asks.
  static bool HoldsToast(const US47Main* InM);
+ // INV-SNEAK-20261202 (S47InvasionSneak.h): the gun's lamp put out with the light key (s47.inv.Sneak).
+ bool GunLampDark() const;
  struct FSpeaks { FSpeaks(); ~FSpeaks(); };
  static void InPlayPhotoBodies(const US47Main* InM,TArray<S47AlienInPlay::FPhotoBody>& Out);
 private:

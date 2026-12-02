@@ -1,4 +1,6 @@
 #include "S47Happenings.h"
+#include "S47Ordinary.h"
+#include "S47FieldQuestions.h"
 #include "S47CaseTokens.h"
 #include "S47EventsWait.h"
 #include "S47SpineWeek1.h"
@@ -2041,6 +2043,14 @@ void FS47Happenings::DrawLead(int32 Night)
  LeadNow.Night=Night;LeadNow.Kind=Kind;LeadNow.Place=P.Id;
  const double* At=Plan.Find(Kind);
  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d lead: %s at %s, %.0f m from SARO, from %s"),Night,*Kind,*P.Id,P.DistanceM,At?*S47Hap::ClockText(FMath::Fmod(*At,24.)*3600.):TEXT("no hour"));
+ // FELT-0212 slice C (S47Ordinary.h, s47.field.Ordinary): about one lead night in four from night 3 the lead is something ordinary at its
+ // place (its own field source); the lead is let go, and its happening draws its own place when it starts, as one with no place does.
+ // Never the big night's or a spine beat's. A Continue draws the same again (both draws are the seed's).
+ if(S47Ordinary::OnLead(M,Night,LeadNow.Kind,LeadNow.Place,BigOwns(Night)||SpineLeadOf(Night)!=nullptr))
+ {
+  UE_LOG(LogS47Happen,Display,TEXT("S47: happenings night %d: the lead at %s is an ordinary thing tonight; %s is let go"),Night,*LeadNow.Place,*LeadNow.Kind);
+  LeadNow=FLead();
+ }
 }
 // FIELD-SOURCES-20261114 trinn 1: the lead, as drawn (or kept from the save), is the night's first field source, written now. A
 // Continue finds it in the register (FS47FieldSources::Ensure); nothing about the lead or the night is changed by it.
@@ -8486,7 +8496,18 @@ void FS47Happenings::EndSurvey()
  if(F->HasFinding(Key))return;
  F->RecordEvidence(Key,Line);
  if(!Hot.Place.IsEmpty()){Hot.Key=Key;Survey.Keep(Hot);}
- if(M->UI)M->UI->Toast(TEXT("The counter's readings here: noted."),3.f);
+ // FELT-0212 (s47.field.Questions): a hotspot is the counter's WHERE for the source there, paid once as the needle's fix is
+ bool bSaid=false;
+ if(!Hot.Place.IsEmpty()&&S47FieldQuestions::On()&&F->SourcesLive())
+  if(const FString Src=F->FieldSources.Near(Night,Hot.X,Hot.Z);!Src.IsEmpty()&&!F->FieldPay.Has(Src,TEXT("survey"))) // surveyed and paid before: the plain line, no "paid before"
+  {
+   FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
+   const int32 Paid=F->EarnFieldFor(S47FieldQuestions::SurveyPay,TEXT("counter survey"),Src,TEXT("survey"),&Why,F->Clock());
+   if(M->UI)M->UI->Toast(TEXT("The counter climbed here: the place is on the survey. ")+FS47FreeformSession::FieldPayLine(Paid,Why),4.f);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: counter survey hot spot for %s: paid %d"),*Src,Paid);
+   bSaid=true;
+  }
+ if(!bSaid&&M->UI)M->UI->Toast(TEXT("The counter's readings here: noted."),3.f);
  UE_LOG(LogS47Happen,Display,TEXT("S47: counter survey at %s, night %d, %d readings%s: %s"),*Place,Night,N,Hot.Place.IsEmpty()?TEXT(""):*FString::Printf(TEXT(", hot spot %.0f %.0f at %d cpm"),Hot.X,Hot.Z,Hot.Cpm),*Line);
  M->RequestAutosave();
 }

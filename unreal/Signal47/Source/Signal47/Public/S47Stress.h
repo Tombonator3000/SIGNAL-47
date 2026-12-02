@@ -38,6 +38,10 @@ struct FS47StressIn
 	 *  the ground, or a danger met that still lasts). */
 	double PauseSeconds = 0;
 	bool bEvent = false;
+	/** FELT-0212 (s47.sneak.Felt): how low the player is (AS47Walker::Sneak, 0 standing to 2 hidden under a table) and whether a lamp
+	 *  shows them. The strain's Target does not read them; only the hidden player's tells do. */
+	double Lowness = 0;
+	bool bLit = false;
 };
 
 class SIGNAL47_API FS47Stress
@@ -56,11 +60,16 @@ public:
 	double Level() const { return S; }
 	/** How far off the player's breathing can be heard just now, metres: a few metres for a moment after each hard breath when
 	 *  near panic, 0 otherwise (for FS47RoswellBrain's ears, as the walkie's noise is). */
-	double HeardWithin() const { return SinceBreath < 1.2 ? BreathReach(S) : 0.0; }
+	double HeardWithin() const { return SinceBreath < 1.2 ? BreathReach(S) * (bFelt ? BreathMuffle(HideK) : 1.0) : 0.0; } // FELT-0212: muffled when hidden
+
 	static double BreathReach(double Strain);
 	/** The edge's darkness (alpha at the very edge, 0 when calm) and how far in it reaches (share of the screen, 0 when calm). */
-	double Vignette() const { return VignetteAlpha(S); }
-	double VignetteReach() const { return VignetteReachOf(S); }
+	// FELT-0212 (s47.sneak.Felt): hidden (low and dark), the edge deepens a little whatever the strain (HideEdge); 0: as before
+	double Vignette() const { return bFelt ? FMath::Max(VignetteAlpha(S), HideEdge(HideK)) : VignetteAlpha(S); }
+	double VignetteReach() const { return bFelt ? FMath::Max(VignetteReachOf(S), HideReach(HideK)) : VignetteReachOf(S); }
+	/** FELT-0212: how hidden the player feels now, 0 to 1 (eased), and the heartbeats heard so far. */
+	double Hidden() const { return HideK; }
+	int32 Heartbeats() const { return HeartCount; }
 	/** Called as each breath is drawn: the stress level and the breath's strength. Sound can be attached here later. */
 	TFunction<void(double, double)> OnBreath;
 	int32 Breaths() const { return BreathCount; }
@@ -87,6 +96,21 @@ public:
 	static double BreathStrength(double Strain);
 	/** AFTER-TAKEN-20261109: where the strain is when the player comes to after being taken: dazed, a faint edge, no hard breathing. */
 	static double OnWaking(double Strain);
+	/** FELT-0212 (s47.sneak.Felt; audit 15: «ingen indikator for lav/skjult»). Low and dark enough to be hard to see (S47Sneak's
+	 *  LowAndDark mark and under a table), the player feels it: the edge of the view deepens a little (HideEdge, HideReach), the breath
+	 *  is muffled (BreathMuffle: quieter, and heard less far: the consequence), and with something searching near a heartbeat comes,
+	 *  felt on the pad (HeartGap: seconds between beats, 0 none), faster the nearer and the more afraid. A lamp on is never hidden. */
+	static double HiddenFeel(double Lowness, bool bLit);
+	static double HideEdge(double HideK);
+	static double HideReach(double HideK);
+	static double BreathMuffle(double HideK);
+	static double HeartGap(double HideK, double Near, double Strain);
+	static bool FeltOn(); // s47.sneak.Felt
+	/** HORROR-LADDER-20261202 (s47.sneak.RealHeart 1, horror critique 6): no heartbeat without a real threat. The heartbeat's nearness
+	 *  is the walkie's presence and FS47Omen's level of what is really out there (LevelReal: not the felt ladders' own "script:"
+	 *  signs); 0: the whole level, as before. Pure. */
+	static bool RealHeartOn();
+	static double HeartNear(bool bReal, double Presence, double Danger, double DangerReal);
 
 	static bool SelfTest(TArray<FString>& Lines);
 
@@ -98,4 +122,9 @@ private:
 	FS47StressIn Inputs;
 	FS47StressIn Read();
 	void Breathe(double Dt);
+	// FELT-0212: the hidden player's tells
+	bool bFelt = false;
+	double HideK = 0, HeartIn = 0, HideSaidAgo = 1e9;
+	int32 HeartCount = 0;
+	void StepHidden(double Dt);
 };

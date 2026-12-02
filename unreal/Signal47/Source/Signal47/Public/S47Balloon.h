@@ -37,6 +37,9 @@ public:
  // Every piece of the model is in the project (the envelope, the parachute, the cord and the radiosonde): then FS47Places draws no
  // basic shapes for the place and this class draws it all.
  static bool HaveModel();
+ // FELT-0212 slice C (S47Ordinary): one of the model's pieces ("envelope", "radiosonde", ...) as the balloon itself loads it (every slot
+ // bound, collision to answer the use trace), or null; so the ordinary radiosonde at a lead's place looks as this one does.
+ static UStaticMesh* LoadPiece(const TCHAR* Name);
  void Begin(const S47J::FObj& Saved);
  void Stop();
  void Step(double Dt);

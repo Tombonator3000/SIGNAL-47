@@ -55,7 +55,17 @@
 class SIGNAL47_API FS47MessageQueue
 {
 public:
-	enum class EPri : uint8 { Danger = 0, Dale = 1, Radio = 2, Instrument = 3, Thought = 4, Hint = 5 };
+	// FELT-0212 (Tom 2 Dec: «mye skjer, men merkes ikke»; a hunt's first sign waited behind other lines and was let go after a minute):
+	// Cue, before all, is a danger cue (a hunt beginning, being found, something near the hidden player). It comes in as a danger line
+	// that is the player's thought (US47UI::Alert of S47Thought::Line, S47Felt::DangerThought) while s47.ui.DangerPriority is 1 (IsCue),
+	// and it is shown at once: a caption of less weight steps back to wait, nothing holds it (Dale's voice, the burst's spacing, the
+	// pacing's merging, the quiet a thought waits for), and it is never let go for its age, only past CueStale (a moment that is over).
+	// With 0, the same line is a plain danger line as Alert always gave. The numbers below Cue are the order they always had.
+	enum class EPri : uint8 { Cue = 0, Danger = 1, Dale = 2, Radio = 3, Instrument = 4, Thought = 5, Hint = 6 };
+	static constexpr double CueStale = 15.;
+	// DangerOn: s47.ui.DangerPriority (-1: read it; the self test gives 0 or 1)
+	static bool IsCue(const FString& Text, EPri Pri, int32 DangerOn = -1);
+	int32 DangerFirst = -1; // the self test's hold on s47.ui.DangerPriority (-1: the cvar)
 	enum class ELane : uint8 { Speech = 0, Hint = 1 };
 	static constexpr int32 ShortSlots = 2;     // TEXT-CALM-20261115: short lines on screen at once besides the caption
 	static constexpr int32 Slots = 1 + ShortSlots;

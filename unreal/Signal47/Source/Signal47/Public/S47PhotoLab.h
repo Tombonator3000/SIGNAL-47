@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "UObject/WeakObjectPtr.h"
+#include "S47PhotoLoop.h"
 
 class US47Main;
 class US47FieldCamera;
@@ -9,6 +10,7 @@ class US47UI;
 class US47Audio;
 class UPrimitiveComponent;
 struct FS47Viewfinder;
+struct FS47AlbumShot;
 
 // A shot's rules right now (why the shutter would or would not fire). bNear: the player is at a case
 // frame's subject, so a miss there is a refused case frame and never a free one. (Was chapter one's.)
@@ -44,6 +46,10 @@ public:
 
 	// DARKROOM-BENCH-20261122 (-S47DarkroomTest): one press at the wet bench, as the player's E there; true when the waiting print came out developed.
 	bool DevBenchPress();
+	// FELT-0212 (s47.photo.ShutterFeel, LiveFocus): a free frame just exposed (US47Night's album, after the Director judged it): the shutter's
+	// sound and the screen's hold, felt by what the frame caught (S47PhotoLoop::FeelOf), the data back's word and the frame counter turning
+	// over in the finder. Both switches 0: the shutter and the black third of a second as before.
+	void ShutterFelt(const FS47AlbumShot& Shot, int32 Left);
 
 	FS47FreeShots Free;          // the album's free frames (US47Night)
 	TFunction<bool()> Dark;      // SARO has no power (US47SaroNight)
@@ -59,6 +65,17 @@ private:
 	uint8 ArchivePickupCollision = 0;
 	TOptional<FVector> HandAt; // PHOTO-GRADE-20261124: where the player was last frame with the camera up
 	double HandSmooth = 0;
+	// FELT-0212 (S47PhotoLoop.h (f)): the live finder as drawn (smoothed here each frame), the last read of the subject (four times a second),
+	// how long the frame has been held still on it, the turn of the view, the attention's last window, and seconds since the last frame.
+	FS47LiveFinder Live;
+	S47PhotoLoop::FPreview Preview;
+	bool bLiveSubject = false, bWasSteady = false;
+	double LiveAcc = 1, SteadyFor = 0, TurnSmooth = 0, AttnFrom = -1, AttnWin = 0, SinceShot = 99;
+	double PriceSmooth = 0, MeterT = 0; // HORROR-SETS-20261202 (s47.photo.MeterLies): the meter's true reading, smoothed, and its clock
+	int32 LastBand = 0;
+	TOptional<FRotator> TurnAt;
+	void StepLive(double Dt, bool bUp);
+	void AttentionTell(double Rise);
 
 	US47FieldCamera* Fcam() const;
 	US47UI* Ui() const;
