@@ -103,7 +103,7 @@ void FS47DevFreeform::AddOmens(FS47DevEvents& E)
 		for (const FS47OmenSource& Src : M->Omen->Sources())
 		{
 			FString Missed;
-			static const TCHAR* const Readers[] = { TEXT("lamp"), TEXT("radio"), TEXT("truck"), TEXT("clock"), TEXT("hush"), TEXT("animals") };
+			static const TCHAR* const Readers[] = { TEXT("lamp"), TEXT("radio"), TEXT("truck"), TEXT("clock"), TEXT("hush"), TEXT("animals"), TEXT("compass") };
 			for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch) if (M->Omen->Misses(Src.Id, ES47OmenChannel(Ch))) Missed += (Missed.IsEmpty() ? TEXT(" (missed by ") : TEXT(", ")) + FString(Readers[Ch]);
 			Seen += (Seen.IsEmpty() ? TEXT("") : TEXT(", ")) + Src.Id + (Missed.IsEmpty() ? FString() : Missed + TEXT(")"));
 		}

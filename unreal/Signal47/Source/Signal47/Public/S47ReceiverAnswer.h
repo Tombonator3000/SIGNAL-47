@@ -35,6 +35,12 @@ namespace S47ReceiverAnswer
 	SIGNAL47_API void Keep(TArray<FHeard>& Ring, const FHeard& H, double Now);
 	/** What plays now: the sounds heard between DelayS and DelayS - WindowS seconds ago; each is played DelayS after it was heard. */
 	SIGNAL47_API TArray<FHeard> Due(const TArray<FHeard>& Ring, double Now);
+	/** UFO-TROPES-20261203 (s47.ufo.AnswerBearing): the take kept out on the land (more than FieldFromSaroM from SARO; a new take
+	 *  beyond FieldApartM of the last one's place; FieldKept sounds at most), played in place of the last 47 s when it is tonight's, all of
+	 *  it in its own order squeezed into the window; and how far round where it was the marks are left at a place (AnswerPlaceM). */
+	constexpr double FieldFromSaroM = 350, FieldApartM = 150, AnswerPlaceM = 600;
+	constexpr int32 FieldKept = 40;
+	SIGNAL47_API TArray<FHeard> FieldTake(const TArray<FHeard>& Field, double Now);
 	/** The week's one night for the answer (week 2..4; 0 before week 2). */
 	SIGNAL47_API int32 NightFor(int32 Seed, int32 Week);
 	/** Whether the receiver may answer now (see the header). bOn: the switch; DoneTonight: the ledger's beats tonight; AnsweredWeek: the

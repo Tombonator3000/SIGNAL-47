@@ -1,0 +1,1087 @@
+// UFO-TROPES-20261203: nine film tropes as original 1986 takes, each behind its own switch, the Hive's to call (see the header).
+#include "S47UfoTropes.h"
+#include "Components/DecalComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
+#include "S47Attention.h"
+#include "S47Audio.h"
+#include "S47Crosstalk.h"
+#include "S47Dread30.h"
+#include "S47EventPlaces.h"
+#include "S47FieldQuestions.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47Happenings.h"
+#include "S47Hive.h"
+#include "S47Main.h"
+#include "S47Omen.h"
+#include "S47OpenLand.h"
+#include "S47PaleBody.h"
+#include "S47PaleMotion.h"
+#include "S47Places.h"
+#include "S47Radio.h"
+#include "S47Rumble.h"
+#include "S47StrangeLight.h"
+#include "S47StrikeField.h"
+#include "S47Taken.h"
+#include "S47Three.h"
+#include "S47TripoCreature.h"
+#include "S47Truck.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47WebAudio.h"
+#include "S47World.h"
+#include "SS47FieldMap.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogS47UfoTropes, Log, All);
+
+namespace S47UfoTropesLocal
+{
+ using namespace S47UfoTropes;
+ TAutoConsoleVariable<int32> CvPacer(TEXT("s47.ufo.Pacer"),1,TEXT("UFO-TROPES-20261203 (#3): 1 (default) on the road at night two or three lights keep pace with the truck, on the lure place's side, sliding ahead when the truck turns toward it; far in weeks 1-2, near from week 3 (night 5+, 22:00+); they drop below the ground line at the end. 0: never."));
+ TAutoConsoleVariable<int32> CvRadio(TEXT("s47.ufo.RadioSweep"),1,TEXT("UFO-TROPES-20261203 (#4): 1 (default) from night 5, driving with a signal on the air, the truck radio comes on by itself, runs the dial and stops between stations on the carrier's beat, the dial's place the bearing. 0: never."));
+ TAutoConsoleVariable<int32> CvDevices(TEXT("s47.ufo.DevicesPoint"),1,TEXT("UFO-TROPES-20261203 (#5): 1 (default) on a night whose act has a bearing, the woken devices point at it (the diner's cabinet, the set in OPS, the radio's dial). 0: as before."));
+ TAutoConsoleVariable<int32> CvCompass(TEXT("s47.ufo.Compass"),1,TEXT("UFO-TROPES-20261203 (#7): 1 (default) the compass is a real Omen channel: the dash compass and the magnetometer's needle swing toward what is really out there. 0: as before."));
+ TAutoConsoleVariable<int32> CvDogs(TEXT("s47.ufo.DogWave"),1,TEXT("UFO-TROPES-20261203 (#8): 1 (default) in Caliche or at the farms the dogs bark one yard after another in a wave going away toward tonight's act. 0: never."));
+ TAutoConsoleVariable<int32> CvShadow(TEXT("s47.ufo.ShadowPass"),1,TEXT("UFO-TROPES-20261203 (#9): 1 (default) a lure caught and not followed: later that night a wide dark band passes slowly over the ground, the crickets silent under it (ground only, never the sky or the fog). 0: never."));
+ TAutoConsoleVariable<int32> CvOdo(TEXT("s47.ufo.OdoMiles"),1,TEXT("UFO-TROPES-20261203 (#11): 1 (default) after a taking the odometer has miles nobody drove and a pencil line goes on the map to where the player came to. 0: as before."));
+ TAutoConsoleVariable<int32> CvSleep(TEXT("s47.ufo.SleepVisit"),1,TEXT("UFO-TROPES-20261203 (#12): 1 (default) week 4, once a game, when the Hive has learned the player ignores its lures: lying down at SARO, the view will not turn, a figure in the doorway with light behind it, a hum; then morning. No taking. 0: never."));
+ TAutoConsoleVariable<int32> CvAnswer(TEXT("s47.ufo.AnswerBearing"),1,TEXT("UFO-TROPES-20261203 (#1): 1 (default) the receiver's answer plays the player's own sounds from out on the land tonight, pencils a line toward where, and leaves marks waiting there. 0: as before."));
+
+ IConsoleVariable* Cv(EKind K)
+ {
+  switch(K)
+  {
+  case EKind::Pacer:return CvPacer.AsVariable();
+  case EKind::RadioSweep:return CvRadio.AsVariable();
+  case EKind::DevicesPoint:return CvDevices.AsVariable();
+  case EKind::Compass:return CvCompass.AsVariable();
+  case EKind::DogWave:return CvDogs.AsVariable();
+  case EKind::ShadowPass:return CvShadow.AsVariable();
+  case EKind::OdoMiles:return CvOdo.AsVariable();
+  case EKind::SleepVisit:return CvSleep.AsVariable();
+  case EKind::AnswerBearing:return CvAnswer.AsVariable();
+  default:return nullptr;
+  }
+ }
+ uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
+ double Wrap180(double D){D=FMath::Fmod(D+180.,360.);if(D<0)D+=360.;return D-180.;}
+ double Wrap360(double D){D=FMath::Fmod(D,360.);return D<0?D+360.:D;}
+ FVector2D WayVec(double Deg){const double R=FMath::DegreesToRadians(Deg);return FVector2D(FMath::Sin(R),-FMath::Cos(R));} // road-local: z runs south
+ bool EventKind(EKind K){return K==EKind::Pacer||K==EKind::RadioSweep||K==EKind::DogWave||K==EKind::ShadowPass;}
+ int32 KeyOf(EKind K,int32 Night){return Night*16+int32(K);}
+
+ // ---- what the Hive said, and what came of it (the session's) ----
+ struct FHiveBook
+ {
+  TMap<int32,int32> Says;TMap<int32,FVector2D> Lure;TSet<int32> ShownSet;TMap<int32,FVector2D> Wake;
+  struct FAns{FVector2D At=FVector2D::ZeroVector;FString Id;};TMap<int32,FAns> Answer;
+  int32 Seed=0;
+ };
+ // the book is the game's: a new game (another seed, S47Hive::GameSeed) starts it clean
+ FHiveBook& Book(){static FHiveBook B;const int32 Now=S47Hive::GameSeed();if(B.Seed!=Now){B=FHiveBook();B.Seed=Now;}return B;}
+
+ // ---- the live state ----
+ struct FPacer
+ {
+  bool bOn=false,bNear=false,bDrop=false,bLured=false;double Age=0,Len=100,DropAge=0,Stopped=0,LastNoteAt=0;int32 N=2,Side=1,Seed=0;
+  FVector Lights[3];FVector Vel=FVector::ZeroVector,LastAt=FVector::ZeroVector,Fwd=FVector(0,0,-1);bool bHaveLast=false;
+  TSharedPtr<FS47StrangeLights> Rig;bool bRig=false;TSharedPtr<FS47StrangeSound> Hum;
+  double EndDeg=0;FString Area;
+ };
+ struct FRadio{bool bOn=false,bKeyed=false;double Age=0,StopKHz=900;ES47HivePattern Pattern=ES47HivePattern::Lure;double Period=1;int32 LastStep=-1;};
+ struct FShadow
+ {
+  bool bOn=false;double Age=0,WayDeg=0,HushIn=0;FVector2D From=FVector2D::ZeroVector;FString Leg;bool bPulsed=false;
+  TWeakObjectPtr<UDecalComponent> Decal;TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
+ };
+ struct FSleep
+ {
+  bool bOn=false;double Age=0,Yaw=0,Pitch=0;FVector Feet=FVector::ZeroVector,LightAt=FVector::ZeroVector;
+  TSharedPtr<FS47PaleBody> Body;TWeakObjectPtr<UPointLightComponent> Light;TFunction<void()> Then;bool bShown=false,bThen=false,bHum=false;
+ };
+ struct FState
+ {
+  const void* Session=nullptr;int32 SessionSeed=0;const US47Main* Main=nullptr;
+  int32 Night=0,Spent=0,PrevTakenOn=-1;bool bDone[int32(EKind::Count)]={};bool bOdoPending=false;
+  double Look=0,CompassFeltAt=-1e9;double CompassK=0;
+  FPacer Pacer;FRadio Radio;FShadow Shadow;FSleep Sleep;
+ };
+ FState& S(){static FState St;return St;}
+
+ // what the live gate reads, gathered twice a second
+ struct FLive
+ {
+  double Clock=0;FString Area;double Px=0,Pz=0,Heading=0;bool bMe=false;
+  bool bAct=false;double ActX=0,ActZ=0;ES47HivePattern Pattern=ES47HivePattern::Lure;double Period=1;double IgnoredAt=-1;
+ };
+}
+
+using namespace S47UfoTropesLocal;
+
+// ---------------------------------------------------------------- switches and the Hive's say
+bool S47UfoTropes::On(EKind K){const IConsoleVariable* V=Cv(K);return V&&V->GetInt()!=0;}
+const TCHAR* S47UfoTropes::Name(EKind K)
+{
+ static const TCHAR* const N[]={TEXT("pacer"),TEXT("radio"),TEXT("devices"),TEXT("compass"),TEXT("dogs"),TEXT("shadow"),TEXT("odometer"),TEXT("sleep"),TEXT("answer")};
+ return int32(K)<int32(EKind::Count)?N[int32(K)]:TEXT("none");
+}
+void S47UfoTropes::HiveSays(EKind K,int32 Night,int32 Say){if(Say<0)Book().Says.Remove(KeyOf(K,Night));else Book().Says.Add(KeyOf(K,Night),Say>0?1:0);}
+int32 S47UfoTropes::HiveSaid(EKind K,int32 Night){const int32* V=Book().Says.Find(KeyOf(K,Night));return V?*V:-1;}
+void S47UfoTropes::SetLurePlace(int32 Night,double RoadX,double RoadZ){if(FMath::IsFinite(RoadX)&&FMath::IsFinite(RoadZ))Book().Lure.Add(Night,FVector2D(RoadX,RoadZ));}
+void S47UfoTropes::ClearHive(){FHiveBook& B=Book();const int32 Keep=B.Seed;B=FHiveBook();B.Seed=Keep;}
+bool S47UfoTropes::Shown(EKind K,int32 Night){return Book().ShownSet.Contains(KeyOf(K,Night));}
+bool S47UfoTropes::WakePlace(int32 Night,double& OutRoadX,double& OutRoadZ){const FVector2D* P=Book().Wake.Find(Night);if(!P)return false;OutRoadX=P->X;OutRoadZ=P->Y;return true;}
+bool S47UfoTropes::AnswerPlace(int32 Night,double& OutRoadX,double& OutRoadZ,FString& OutPlaceId)
+{
+ const FHiveBook::FAns* A=Book().Answer.Find(Night);if(!A)return false;OutRoadX=A->At.X;OutRoadZ=A->At.Y;OutPlaceId=A->Id;return true;
+}
+void S47UfoTropes::NoteAnswerPlace(int32 Night,double RoadX,double RoadZ,const FString& PlaceId){FHiveBook::FAns A;A.At=FVector2D(RoadX,RoadZ);A.Id=PlaceId;Book().Answer.Add(Night,A);Book().ShownSet.Add(KeyOf(EKind::AnswerBearing,Night));}
+
+// ---------------------------------------------------------------- the gates (pure)
+float S47UfoTropes::Roll(int32 Seed,int32 Night,uint32 Salt){return float(Mix(uint32(Seed)*2654435761u^uint32(Night)*2246822519u^Salt)%100000u)/100000.f;}
+bool S47UfoTropes::NearOk(int32 Night,double Hour){return Night>=5&&Hour>=22.;}
+int32 S47UfoTropes::Budget(int32 Week){return Week<=1?1:Week==2?2:3;}
+double S47UfoTropes::StartHour(EKind K,int32 Seed,int32 Night)
+{
+ const float R=Roll(Seed,Night,0x53544152u+uint32(K)*7919u);
+ switch(K)
+ {
+ case EKind::Pacer:return 20.5+R*4.;        // 20:30 to 00:30
+ case EKind::RadioSweep:return 21.5+R*3.5;  // 21:30 to 01:00
+ case EKind::DogWave:return 21.+R*3.;       // 21:00 to 00:00
+ default:return 8.;
+ }
+}
+bool S47UfoTropes::Hard(EKind K,const FGate& G)
+{
+ if(G.Night<1||G.bDone)return false;
+ switch(K)
+ {
+ case EKind::Pacer:return G.Night>=2&&G.bDriving&&G.Hour>=20.&&G.Hour<29.;
+ case EKind::RadioSweep:return G.Night>=5&&G.bDriving&&G.bOnAir&&G.Hour>=21.&&G.Hour<29.;
+ case EKind::DevicesPoint:return G.bBearing&&G.Hour>=20.&&G.Hour<30.;
+ case EKind::Compass:return true;
+ case EKind::DogWave:return G.Night>=2&&G.bNearTown&&G.Hour>=21.&&G.Hour<26.5;
+ case EKind::ShadowPass:return G.Night>=2&&G.bLureIgnored&&!G.bIndoors&&G.Hour>=22.&&G.Hour<28.5;
+ case EKind::OdoMiles:return G.bTakenJust;
+ // SARO safer: nothing is taken, and never on the night of a taking or the night after (the dread ledger's bar)
+ case EKind::SleepVisit:return G.Night>=22&&G.bAtSaro&&G.Hour>=22.&&G.Hour<31.&&G.TakenOn!=G.Night&&G.TakenOn!=G.Night-1&&IgnoresLures(G.bHive,G.EmitReact,G.EmitTrials);
+ case EKind::AnswerBearing:return G.Week>=2;
+ default:return false;
+ }
+}
+float S47UfoTropes::Chance(EKind K,const FGate& G)
+{
+ switch(K)
+ {
+ case EKind::Pacer:return G.Week<=1?.3f:G.bLure?.85f:G.bBearing?.5f:.15f;
+ case EKind::RadioSweep:return G.bLure?.8f:.45f;
+ case EKind::DogWave:return G.bBearing?.6f:.2f;
+ case EKind::ShadowPass:return .8f;
+ default:return 1.f;
+ }
+}
+bool S47UfoTropes::Want(EKind K,const FGate& G)
+{
+ if(!On(K)||!Hard(K,G))return false;
+ if(EventKind(K)&&G.Spent>=Budget(G.Week))return false;
+ if(G.HiveSay==0)return false;
+ if(G.HiveSay==1)return true;
+ return Roll(G.Seed,G.Night,0x57414e54u+uint32(K)*104729u)<Chance(K,G);
+}
+bool S47UfoTropes::IgnoresLures(bool bHive,float EmitReact,int32 EmitTrials){return bHive&&EmitTrials>=3&&EmitReact<=.35f;}
+
+// ---------------------------------------------------------------- the shapes (pure)
+double S47UfoTropes::PacerDistance(bool bNear,float Roll01){return bNear?85.+45.*Roll01:300.+180.*Roll01;}
+double S47UfoTropes::PacerHeight(bool bNear){return bNear?24.:48.;}
+double S47UfoTropes::PacerAngle(bool bHasLure,double FacingDot){return !bHasLure?105.:FacingDot>.7?14.:FacingDot>.2?40.:68.;}
+double S47UfoTropes::PacerLength(int32 Seed,int32 Night){return 75.+70.*Roll(Seed,Night,0x4c454e47u);}
+double S47UfoTropes::DialFor(double BearingDeg){return DialLo+(Wrap360(BearingDeg)/360.)*(DialHi-DialLo);}
+double S47UfoTropes::SweepAt(double T,double StopKHz)
+{
+ constexpr int32 Steps=9;
+ const double Stop=FMath::Clamp(StopKHz,DialLo,DialHi);
+ if(T<=0)return DialLo;
+ if(T>=SweepS)return Stop;
+ const double Per=SweepS/Steps;const int32 I=FMath::Min(Steps-1,int32(T/Per));const double In=(T-I*Per)/Per;
+ const double A=DialLo+(Stop-DialLo)*I/Steps,B=DialLo+(Stop-DialLo)*(I+1)/Steps;
+ // a quick turn of the knob, then it sits on the station a moment
+ return In<.3?FMath::Lerp(A,B,FMath::SmoothStep(0.,1.,In/.3)):B;
+}
+double S47UfoTropes::PullOf(const FS47OmenSource& Src,const FVector& Where)
+{
+ if(Src.bResidual||Src.bHushOnly||FS47Omen::IsScript(Src.Id)||Src.Id.IsEmpty())return 0;
+ const double Reach=FMath::Max(CompassMinReach,Src.Reach*CompassWiden);
+ const double D=FVector2D(Src.At.X-Where.X,Src.At.Z-Where.Z).Size();
+ if(D>=Reach)return 0;
+ const double K=FMath::Clamp(Src.Severity,0.,1.)*FS47Omen::Falloff(D,Reach)*(Src.bComing?FS47Omen::ComingShare:1.);
+ return FMath::Clamp(K*1.6,0.,1.);
+}
+bool S47UfoTropes::CompassPick(const TArray<FS47OmenSource>& In,const FVector& Where,TFunctionRef<bool(const FString&)> Missed,FVector& OutFrom,double& OutK,FString& OutId)
+{
+ OutK=0;bool bAny=false;
+ for(const FS47OmenSource& Src:In)
+ {
+  const double K=PullOf(Src,Where);
+  if(K<=OutK||K<=0||Missed(Src.Id))continue;
+  OutK=K;OutFrom=Src.At;OutId=Src.Id;bAny=true;
+ }
+ return bAny;
+}
+double S47UfoTropes::CardReading(double Heading,double ThingAz){return Wrap360(Heading-ThingAz);}
+void S47UfoTropes::WavePoints(const FVector2D& Player,double WayDeg,int32 Seed,TArray<FVector2D>& OutAt,TArray<double>& OutWhen)
+{
+ OutAt.Reset();OutWhen.Reset();
+ const FVector2D W=WayVec(WayDeg),Side(-W.Y,W.X);
+ const float SideSign=Roll(Seed,0,0x53494445u)<.5f?-1.f:1.f;
+ double T=0;
+ for(int32 I=0;I<WaveBarks;++I)
+ {
+  const double Along=-170.+I*62.,Off=SideSign*(34.+12.*FMath::Sin(I*1.7)+18.*Roll(Seed,I,0x4f464653u));
+  OutAt.Add(Player+W*Along+Side*Off);
+  OutWhen.Add(T);
+  T+=1.05+.13*I+.5*Roll(Seed,I,0x47415053u);
+ }
+}
+FVector2D S47UfoTropes::BandAt(const FVector2D& Player,double WayDeg,double T){return Player+WayVec(WayDeg)*(-BandBack+BandSpeed*FMath::Max(0.,T));}
+double S47UfoTropes::BandLen(){return 2.*BandBack/BandSpeed;}
+double S47UfoTropes::BandOpacity(double T)
+{
+ const double L=BandLen();
+ if(T<=0||T>=L)return 0;
+ return FMath::Min(1.,FMath::Min(T/4.,(L-T)/4.));
+}
+double S47UfoTropes::ShadowDelayS(int32 Seed,int32 Night){return (25.+35.*Roll(Seed,Night,0x53484144u))*60.;}
+double S47UfoTropes::OdoMiles(int32 Seed,int32 Night)
+{
+ double Miles=FMath::RoundToDouble((9.+29.*Roll(Seed,Night,0x4f444f4du))*10.)/10.;
+ // a reading of 47 anywhere belongs to the station's story, not to this: a tenth on
+ while(FString::Printf(TEXT("%.1f"),Miles).Contains(TEXT("47")))Miles+=.1;
+ return Miles;
+}
+const TCHAR* S47UfoTropes::WayWords(double Deg)
+{
+ static const TCHAR* const W[]={TEXT("north"),TEXT("north-east"),TEXT("east"),TEXT("south-east"),TEXT("south"),TEXT("south-west"),TEXT("west"),TEXT("north-west")};
+ return W[int32(FMath::Fmod(Wrap360(Deg)+22.5,360.)/45.)%8];
+}
+FString S47UfoTropes::RecordKey(EKind K,int32 Night){return FString::Printf(TEXT("dread_lure_%s_d%d"),Name(K),Night);}
+FString S47UfoTropes::RecordOf(EKind K,const FString& Clock,int32 A,double Deg,double X)
+{
+ const int32 Whole=int32(FMath::RoundToDouble(FS47Places::Whole(Wrap360(Deg))));
+ switch(K)
+ {
+ case EKind::Pacer:
+  return FString::Printf(TEXT("At %s, on the road: %s lights kept pace with the truck off to the %s, a long way out. When I slowed they slowed. Then they went down behind the ground to the %s."),
+   *Clock,A>=3?TEXT("three"):TEXT("two"),X<0?TEXT("left"):TEXT("right"),WayWords(Deg));
+ case EKind::RadioSweep:
+  return FString::Printf(TEXT("At %s the truck radio came on by itself and ran up the dial, station to station. It stopped between two of them, at about %d, on a beat, and held there. Then it went off."),*Clock,A);
+ case EKind::DogWave:
+  return FString::Printf(TEXT("At %s the dogs went off one yard after another, from behind me, past me, and away to the %s. Then none of them barked."),*Clock,WayWords(Deg));
+ case EKind::ShadowPass:
+  return FString::Printf(TEXT("At %s the ground went dark in a wide band, and the band moved. It came from the %s, slow, over me and on. The crickets stopped under it."),*Clock,WayWords(Deg+180.));
+ case EKind::OdoMiles:
+  return FString::Printf(TEXT("%s. The odometer has %.1f miles on it that I did not drive. I put a pencil line on the map from the station to where I came to, bearing %03d."),*Clock,X,Whole);
+ case EKind::SleepVisit:
+  return FString::Printf(TEXT("%sI woke on the cot in the night and could not turn my head. Someone stood in the doorway with the light behind them, and the light came through the cracks round the door. The hum was in the floor. Then it was morning."),*Clock);
+ case EKind::AnswerBearing:
+  return FString::Printf(TEXT("At %s the receiver played back my own sounds from out on the land tonight. Its needle sat on %03d while it played. I pencilled the line."),*Clock,Whole);
+ default:return FString();
+ }
+}
+
+// ---------------------------------------------------------------- the live gate
+namespace S47UfoTropesLocal
+{
+ bool Me(US47Main* M,FLive& L)
+ {
+  bool bDrive=false;
+  L.bMe=S47FieldMap::Me(M,L.Px,L.Pz,L.Heading,L.Area,bDrive);
+  return L.bMe;
+ }
+ // the place tonight's tropes lead to: the Hive's word, else the lure, else the strongest emission with a bearing (not long past)
+ bool ActOf(int32 Night,double Clock,FLive& L,bool& bLure,bool& bOnAir)
+ {
+  bLure=false;bOnAir=false;
+  if(const FVector2D* P=Book().Lure.Find(Night)){L.bAct=true;L.ActX=P->X;L.ActZ=P->Y;}
+  if(!S47Hive::On())return L.bAct;
+  const FS47HiveEmission* Best=nullptr;
+  for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
+  {
+   if(E.Night!=Night)continue;
+   bLure|=E.bLure;
+   if(Clock>=E.StartClock&&Clock<E.EndClock){bOnAir=true;L.Pattern=E.Pattern;L.Period=S47Crosstalk::BasePeriod(E.Pattern);}
+   // a lure let go: ignored at the receiver, or caught and not followed by its act's time and twenty minutes more
+   if(E.bLure)
+   {
+    if(E.Heard==ES47HiveHeard::Ignored)L.IgnoredAt=L.IgnoredAt<0?E.EndClock:FMath::Min(L.IgnoredAt,E.EndClock);
+    else if(E.Heard==ES47HiveHeard::Caught&&Clock>E.ActClock+1200.)L.IgnoredAt=L.IgnoredAt<0?E.ActClock+1200.:FMath::Min(L.IgnoredAt,E.ActClock+1200.);
+   }
+   if(!E.bBearing||E.bAtSaro||E.bNoPlace||E.DistanceM<=0||E.ActClock<Clock-3600.)continue;
+   if(!Best||(E.bLure&&!Best->bLure)||(E.bLure==Best->bLure&&E.Strength>Best->Strength))Best=&E;
+  }
+  if(!L.bAct&&Best){const FVector2D P=S47Crosstalk::PointAt(Best->BearingDeg,Best->DistanceM);L.bAct=true;L.ActX=P.X;L.ActZ=P.Y;}
+  return L.bAct;
+ }
+ bool Gather(US47Main* M,FGate& G,FLive& L)
+ {
+  if(!M||!M->Freeform||!M->Player)return false;
+  FS47FreeformSession& F=*M->Freeform;
+  const S47Dread30::FIn In=S47Dread30::InFor(F);
+  G.Seed=In.Seed;G.Night=In.Night;G.Week=S47Dread30::Week(In.Night);G.TakenOn=In.TakenOn;G.Hour=In.Hour;
+  L.Clock=F.Clock();
+  Me(M,L);
+  G.bDriving=M->World&&M->World->bDriving;
+  G.bAtSaro=F.AtSaroNow();
+  G.bIndoors=F.Taken&&F.Taken->Indoors();
+  bool bLure=false,bOnAir=false;
+  G.bBearing=ActOf(G.Night,L.Clock,L,bLure,bOnAir);
+  G.bLure=bLure;G.bOnAir=bOnAir;
+  G.bLureIgnored=L.IgnoredAt>0&&L.Clock>=L.IgnoredAt+ShadowDelayS(G.Seed,G.Night);
+  if(const S47HiveCore::FMind* Mind=S47Hive::LiveMind()){G.bHive=true;G.EmitReact=Mind->EmitReact;G.EmitTrials=Mind->EmitTrials;}
+  // in Caliche or at the farms: a place of the town or a farm within a few hundred metres
+  if(L.bMe&&F.EventPlaces)
+   for(const FS47EventPlace& P:F.EventPlaces->All())
+    if((P.Region==TEXT("caliche")||P.Region==TEXT("farm"))&&FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(L.Px,L.Pz))<650.){G.bNearTown=true;break;}
+  return true;
+ }
+ FGate For(EKind K,const FGate& Base)
+ {
+  FGate G=Base;FState& St=S();
+  G.bDone=St.bDone[int32(K)];G.Spent=St.Spent;G.HiveSay=HiveSaid(K,G.Night);
+  return G;
+ }
+ // the three-space of the area the player is in, for a road-local point (Y: the player's floor)
+ bool Three(US47Main* M,const FString& Area,double X,double Z,FVector& Out)
+ {
+  double Rx=0,Rz=0;
+  if(Area.IsEmpty()||!S47OpenLand::RoadOf(Area,0,0,Rx,Rz))return false;
+  Out=S47OpenLand::FromRoad(Area,X,Z);Out.Y=M&&M->Player?M->Player->FloorY:0.;
+  return !Out.ContainsNaN();
+ }
+ bool RoadOfThree(const FString& Area,const FVector& At,double& X,double& Z){return !Area.IsEmpty()&&S47OpenLand::RoadOf(Area,At.X,At.Z,X,Z);}
+ void Record(US47Main* M,EKind K,int32 Night,const FString& Text)
+ {
+  if(!M||!M->Freeform||Text.IsEmpty())return;
+  M->Freeform->RecordEvidence(RecordKey(K,Night),Text);
+  M->RequestAutosave();
+ }
+ bool Claim(US47Main* M,EKind K,int32 Night)
+ {
+  FState& St=S();
+  St.bDone[int32(K)]=true;
+  // once a night, kept in the save (FS47Attention's said keys): a Continue does not run it again
+  if(M&&M->Freeform&&M->Freeform->Attention&&!M->Freeform->Attention->FeltSayOnce(FString::Printf(TEXT("ufotrope:%s:n%d"),Name(K),Night)))return false;
+  if(EventKind(K))++St.Spent;
+  Book().ShownSet.Add(KeyOf(K,Night));
+  return true;
+ }
+ bool Quiet(US47Main* M)
+ {
+  FS47FreeformSession& F=*M->Freeform;
+  return !F.Held()&&!M->ModalOpen()&&!(F.Taken&&F.Taken->Busy());
+ }
+ bool Busy(){const FState& St=S();return St.Pacer.bOn||St.Radio.bOn||St.Shadow.bOn||St.Sleep.bOn;}
+}
+
+// ---------------------------------------------------------------- the act's place for the devices
+bool S47UfoTropes::ActPlace(US47Main* M,double& OutRoadX,double& OutRoadZ)
+{
+ if(!On(EKind::DevicesPoint)||!M||!M->IsFreeform()||!M->Freeform)return false;
+ // asked by the sets every frame: worked out twice a second
+ static const US47Main* AskedBy=nullptr;static double AskedAt=-1e9,X=0,Z=0;static bool bHad=false;
+ if(AskedBy==M&&M->T>=AskedAt&&M->T-AskedAt<.5){OutRoadX=X;OutRoadZ=Z;return bHad;}
+ AskedBy=M;AskedAt=M->T;bHad=false;
+ FGate G;FLive L;
+ if(!Gather(M,G,L))return false;
+ if(!Hard(EKind::DevicesPoint,G)||HiveSaid(EKind::DevicesPoint,G.Night)==0)return false;
+ X=OutRoadX=L.ActX;Z=OutRoadZ=L.ActZ;bHad=true;
+ Book().ShownSet.Add(KeyOf(EKind::DevicesPoint,G.Night));
+ return true;
+}
+bool S47UfoTropes::DevicesAzFrom(US47Main* M,double RoadX,double RoadZ,double& OutAz)
+{
+ double X=0,Z=0;
+ if(!ActPlace(M,X,Z))return false;
+ OutAz=FS47Places::AzimuthOf(RoadX,RoadZ,X,Z);
+ return FMath::IsFinite(OutAz);
+}
+bool S47UfoTropes::DevicesPointThree(US47Main* M,FVector& OutAt)
+{
+ double X=0,Z=0;
+ if(!M||!M->Web||!ActPlace(M,X,Z))return false;
+ return Three(M,M->Web->Area(),X,Z,OutAt);
+}
+
+// ---------------------------------------------------------------- the compass
+void S47UfoTropes::DashCompass(US47Main* M,const FVector& TruckAt,double Heading,double& InOutTarget)
+{
+ if(!On(EKind::Compass)||!M||!M->IsFreeform()||!M->Omen||!M->Web||!FMath::IsFinite(InOutTarget))return;
+ FVector From;double K=0;FString Id;
+ const FS47Omen& O=*M->Omen;
+ if(!CompassPick(O.Sources(),TruckAt,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id))return;
+ double Tx=0,Tz=0,Sx=0,Sz=0;const FString Area=M->Web->Area();
+ if(!RoadOfThree(Area,TruckAt,Tx,Tz)||!RoadOfThree(Area,From,Sx,Sz))return;
+ const double Az=FS47Places::AzimuthOf(Tx,Tz,Sx,Sz);
+ // the card's north leans toward it, and it will not settle: a slow swing that grows with the pull
+ const double T=M->T;
+ const double Read=CardReading(Heading,Az)+K*(10.*FMath::Sin(T*1.3)+5.*FMath::Sin(T*3.7));
+ InOutTarget+=Wrap180(Read-InOutTarget)*FMath::Min(1.,K*1.4);
+}
+void S47UfoTropes::NeedleTarget(US47Main* M,S47NeedleInstrument::FTarget& T)
+{
+ if(!On(EKind::Compass)||!M||!M->Omen||!M->Player||!M->Web||T.bCircle)return;
+ const FVector Foot=M->Player->Pos;
+ FVector From;double K=0;FString Id;
+ const FS47Omen& O=*M->Omen;
+ if(!CompassPick(O.Sources(),Foot,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id)||K<.05)return;
+ // shown as the needle's own pull: a strong source far off reads as a thing near
+ const double Best=S47NeedleInstrument::Range*(1.-K)*.92;
+ if(T.bAny&&T.Best<=Best)return;
+ double Sx=0,Sz=0;
+ if(!RoadOfThree(M->Web->Area(),From,Sx,Sz))return;
+ T.bAny=true;T.Best=Best;T.Toward=FVector(From.X,Foot.Y,From.Z);T.What=TEXT("omen");T.AtX=Sx;T.AtZ=Sz;
+}
+
+// ---------------------------------------------------------------- the radio's dial
+bool S47UfoTropes::DialOverride(double& InOutX,bool& bInOutOn)
+{
+ const FRadio& R=S().Radio;
+ if(!R.bOn||!On(EKind::RadioSweep))return false;
+ InOutX=S47Radio::DialX(SweepAt(R.Age,R.StopKHz));bInOutOn=true;
+ return true;
+}
+
+// ---------------------------------------------------------------- each one, live
+namespace S47UfoTropesLocal
+{
+ // #3 the pacer
+ bool BeginPacer(US47Main* M,const FGate& G,const FLive& L)
+ {
+  FState& St=S();FPacer& P=St.Pacer;
+  FS47Truck* Tr=M->World?M->World->CabTruck():nullptr;
+  if(!Tr||!M->Web)return false;
+  if(!P.Rig.IsValid())P.Rig=MakeShared<FS47StrangeLights>();
+  if(!P.bRig)
+  {
+   static S47StrangeLook::FTune Own=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=3;T.ShadowBudget=0;T.ReactM=0;return T;}();
+   P.bRig=P.Rig->Build(M->Web.Get(),3,ES47StrangeKind::Low,TEXT("S47LurePacer"),&Own);
+   if(!P.bRig)return false;
+  }
+  if(!P.Hum.IsValid())P.Hum=MakeShared<FS47StrangeSound>(ES47StrangeKind::Low,false,true);
+  P.bOn=true;P.bDrop=false;P.Age=0;P.Area=M->Web->Area();P.DropAge=0;P.Stopped=0;P.bHaveLast=false;P.Seed=G.Seed*31+G.Night;
+  P.bNear=G.Week>=3&&NearOk(G.Night,G.Hour);
+  P.N=Roll(G.Seed,G.Night,0x4e4c4954u)<.45f?3:2;P.Len=PacerLength(G.Seed,G.Night);P.bLured=L.bAct;
+  P.Side=Roll(G.Seed,G.Night,0x53494445u)<.5f?-1:1;
+  const FVector At=Tr->Position;
+  const double D=PacerDistance(P.bNear,Roll(G.Seed,G.Night,0x44495354u));
+  for(int32 I=0;I<3;++I)P.Lights[I]=At+FVector(P.Side*D,PacerHeight(P.bNear),20.*I);
+  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: pacer, night %d, %d lights, %s, %s, %.0f s"),G.Night,P.N,P.bNear?TEXT("near"):TEXT("far"),P.bLured?TEXT("leading to the lure"):TEXT("no place to lead to"),P.Len);
+  return true;
+ }
+ void EndPacer(US47Main* M,bool bRecord)
+ {
+  FPacer& P=S().Pacer;
+  if(!P.bOn)return;
+  P.bOn=false;
+  if(P.bRig&&P.Rig.IsValid())P.Rig->Hide();
+  if(P.Hum.IsValid())P.Hum->Stop(.5);
+  if(M&&M->Omen){FS47OmenSource Src;Src.Id=TEXT("lure:pacer");M->Omen->Post(Src,0);}
+  if(bRecord&&M&&M->Freeform)
+  {
+   const int32 Night=S().Night;
+   Record(M,EKind::Pacer,Night,RecordOf(EKind::Pacer,S47Crosstalk::ClockWords(M->Freeform->Clock()),P.N,P.EndDeg,P.Side));
+  }
+ }
+ void StepPacer(US47Main* M,double Dt,const FString& Area)
+ {
+  FPacer& P=S().Pacer;
+  if(!P.bOn)return;
+  FS47Truck* Tr=M->World&&M->World->bDriving?M->World->CabTruck():nullptr;
+  // (another leg of the land is another frame: they are gone from it)
+  if(Area!=P.Area){EndPacer(M,P.Age>20.);return;}
+  if(!Tr&&!P.bDrop){P.bDrop=true;P.DropAge=0;}
+  Dt=FMath::Clamp(Dt,0.,.1);P.Age+=Dt;
+  const FVector At=Tr?Tr->Position:P.LastAt;
+  if(Tr)
+  {
+   if(P.bHaveLast&&Dt>0){const FVector V=(At-P.LastAt)/Dt;P.Vel=FMath::Lerp(P.Vel,V,FMath::Min(1.,Dt*3.));}
+   P.LastAt=At;P.bHaveLast=true;
+   const FVector Flat(P.Vel.X,0,P.Vel.Z);
+   if(Flat.Size()>1.5)P.Fwd=Flat.GetSafeNormal();
+   P.Stopped=Flat.Size()<.8?P.Stopped+Dt:0;
+  }
+  // where they want to be: on the lure's side, ahead when the nose is on it
+  FVector Lure=FVector::ZeroVector;bool bLure=false;
+  {
+   FLive L;bool bL=false,bAir=false;
+   bLure=ActOf(S().Night,M->Freeform?M->Freeform->Clock():0,L,bL,bAir)&&Three(M,Area,L.ActX,L.ActZ,Lure);
+  }
+  const FVector Right(-P.Fwd.Z,0,P.Fwd.X);
+  double Side=P.Side,Dot=0;
+  if(bLure){const FVector U=FVector(Lure.X-At.X,0,Lure.Z-At.Z).GetSafeNormal();Dot=FVector::DotProduct(U,P.Fwd);Side=FVector::DotProduct(U,Right)>=0?1:-1;if(!P.bDrop)P.Side=int32(Side);}
+  const double A=FMath::DegreesToRadians(PacerAngle(bLure,Dot));
+  const FVector Dir=(P.Fwd*FMath::Cos(A)+Right*(Side*FMath::Sin(A))).GetSafeNormal();
+  const double D=PacerDistance(P.bNear,Roll(P.Seed,0,0x44495354u));
+  // the end: they have been with the truck long enough, the truck is near the place, or it has stood a while
+  const bool bThere=bLure&&FVector2D(Lure.X-At.X,Lure.Z-At.Z).Size()<420.;
+  if(!P.bDrop&&(P.Age>P.Len||bThere||P.Stopped>25.)){P.bDrop=true;P.DropAge=0;}
+  double Show=FMath::Clamp(P.Age/4.,0.,1.);
+  if(P.bDrop)
+  {
+   P.DropAge+=Dt;
+   Show*=FMath::Clamp(1.-(P.DropAge-3.)/2.,0.,1.);
+   if(P.DropAge>5.5){double Rx=0,Rz=0;if(RoadOfThree(Area,P.Lights[0],Rx,Rz)&&M->Freeform){double Mx=0,Mz=0,H=0;FString Ar;bool bD=false;if(S47FieldMap::Me(M,Mx,Mz,H,Ar,bD))P.EndDeg=FS47Places::AzimuthOf(Mx,Mz,Rx,Rz);}EndPacer(M,true);return;}
+  }
+  for(int32 I=0;I<P.N;++I)
+  {
+   FVector Goal=At+Dir*D-P.Fwd*(16.*I)+Right*(Side*6.*I);
+   Goal.Y=At.Y+PacerHeight(P.bNear)+3.*FMath::Sin(P.Age*.7+I*2.1);
+   if(P.bDrop)
+   {
+    // down below the ground line, and out: behind the ridge, or on ahead to the place
+    const FVector Out=bThere?FVector(Lure.X-At.X,0,Lure.Z-At.Z).GetSafeNormal():Dir;
+    P.Lights[I]+=Out*(40.*Dt)+FVector(0,-(12.+4.*I)*Dt*FMath::Min(1.,P.DropAge),0);
+    continue;
+   }
+   // they keep the truck's speed (its velocity carried), and settle on where they want to be
+   P.Lights[I]+=P.Vel*Dt;
+   P.Lights[I]=FMath::Lerp(P.Lights[I],Goal,FMath::Min(1.,Dt/2.2));
+  }
+  if(P.bRig&&P.Rig.IsValid())
+  {
+   TArray<FS47StrangeLights::FSlot> Slots;TArray<FVector> Ats;TArray<double> Shows;
+   for(int32 I=0;I<3;++I)
+   {
+    FS47StrangeLights::FSlot Sl;Sl.Seed=P.Seed+I*17;
+    if(I<P.N){Sl.At=P.Lights[I];Sl.Show=Show;Sl.Size=P.bNear?1.1:2.6;Sl.Role=0;}
+    Slots.Add(Sl);Ats.Add(Sl.At);Shows.Add(Sl.Show);
+   }
+   const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
+   P.Rig->Frame(Slots,M->Player->EyeUE(),M->Player->ForwardUE(),P.Age,bLowFx,bCalm);
+   if(P.Hum.IsValid())P.Hum->Frame(M,Show>0,Ats,Shows,S47Three::ToThree(M->Player->EyeUE()),Dt);
+  }
+  // a real source for the gear and the compass (the lamp, the radio, the needle read it)
+  if(M->Omen&&Show>.05)
+  {
+   FS47OmenSource Src;Src.Id=TEXT("lure:pacer");Src.At=P.Lights[0];Src.Severity=P.bNear?.5:.3;Src.Reach=P.bNear?240.:520.;
+   M->Omen->Post(Src,1.);
+  }
+  // RUMBLE: Low .25 1.0 when the lights first match the truck's speed (S47Rumble::Low)
+  if(P.Age>4.&&P.Age-Dt<=4.)S47Rumble::Pulse(M,.25f,1.f,S47Rumble::Low);
+ }
+
+ // #4 the radio sweep
+ bool BeginRadio(US47Main* M,const FGate& G,const FLive& L)
+ {
+  if(!M->CarRadio.IsValid()||!M->World||!M->World->CabTruck())return false;
+  FRadio& R=S().Radio;
+  double Az=Roll(G.Seed,G.Night,0x52414449u)*360.;
+  if(L.bAct&&L.bMe)Az=FS47Places::AzimuthOf(L.Px,L.Pz,L.ActX,L.ActZ);
+  R.StopKHz=DialFor(Az);R.Pattern=L.Pattern;R.Period=FMath::Max(.3,L.Period);R.Age=0;R.bKeyed=false;R.LastStep=-1;R.bOn=true;
+  S47M1::WakeCarRadio(M,SweepS+KeyS+.6);
+  M->CarRadio->Carrier(SweepS+KeyS+.4);
+  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: the truck radio sweeps, night %d, stops at %.0f kHz (bearing %.0f)"),G.Night,R.StopKHz,Az);
+  return true;
+ }
+ void StepRadio(US47Main* M,double Dt)
+ {
+  FRadio& R=S().Radio;
+  if(!R.bOn)return;
+  R.Age+=FMath::Clamp(Dt,0.,.1);
+  US47Audio* A=M->Audio.Get();
+  const int32 Step=int32(FMath::Min(R.Age,SweepS)/(SweepS/9.));
+  if(Step!=R.LastStep&&R.Age<SweepS&&A)
+  {
+   // each station a click of the knob and a crackle
+   R.LastStep=Step;
+   FS47Sound C;C.Gain=.16f;C.Rate=1.f+.05f*Step;A->Sfx(TEXT("click"),C);
+   if(Step%2==1){FS47Sound K;K.Gain=.22f;A->Sfx(A->Or(TEXT("radio_crackle_short"),TEXT("click")),K);}
+  }
+  if(!R.bKeyed&&R.Age>=SweepS&&A)
+  {
+   R.bKeyed=true;
+   // the carrier's own beat, through the cab's speaker
+   const TSharedPtr<FS47AudioNode> Spk=A->RadioIn();
+   S47Crosstalk::Marks(R.Pattern,R.Period,1.f,1e-3,KeyS,[A,Spk](const S47SignalBasis::FSound& X){A->Beep(X.Hz,X.Len,.08f,float(X.At),X.Wave,Spk);});
+   if(M->Omen){FS47OmenSource Src;Src.Id=TEXT("lure:radio");Src.At=M->Player->Pos;Src.Severity=.3;Src.Reach=20;M->Omen->Post(Src,KeyS);}
+   // RUMBLE: Tick .2 .1 on the stop (S47Rumble::Tick)
+   S47Rumble::Pulse(M,.2f,.1f,S47Rumble::Tick);
+  }
+  if(R.Age>=SweepS+KeyS)
+  {
+   R.bOn=false;
+   if(M->Freeform)Record(M,EKind::RadioSweep,S().Night,RecordOf(EKind::RadioSweep,S47Crosstalk::ClockWords(M->Freeform->Clock()),int32(FMath::RoundToDouble(R.StopKHz/10.)*10.)));
+  }
+ }
+
+ // #8 the dogs
+ bool BeginDogs(US47Main* M,const FGate& G,const FLive& L)
+ {
+  US47Audio* A=M->Audio.Get();
+  if(!A||!A->Ctx.IsValid()||!L.bMe)return false;
+  const double Way=L.bAct?FS47Places::AzimuthOf(L.Px,L.Pz,L.ActX,L.ActZ):Roll(G.Seed,G.Night,0x444f4757u)*360.;
+  TArray<FVector2D> Ats;TArray<double> Whens;
+  WavePoints(FVector2D(L.Px,L.Pz),Way,G.Seed+G.Night*7,Ats,Whens);
+  FVector Last=M->Player->Pos;
+  for(int32 I=0;I<Ats.Num();++I)
+  {
+   FVector At;if(!Three(M,L.Area,Ats[I].X,Ats[I].Y,At))return false;
+   At.Y+=.6;Last=At;
+   const double Dist=FVector2D(Ats[I].X-L.Px,Ats[I].Y-L.Pz).Size();
+   FS47Sound O;O.At=At;O.When=float(Whens[I]);O.Gain=float(FMath::Clamp(.75-Dist/700.,.22,.7));O.Rate=.94f+.1f*Roll(G.Seed,I,0x52415445u);O.Lp=float(FMath::Lerp(3600.,1500.,FMath::Clamp(Dist/260.,0.,1.)));
+   A->Sfx(I%2?TEXT("dog1"):TEXT("dog0"),O);
+   // some yards bark twice
+   if(Roll(G.Seed,I,0x54574943u)<.45f){FS47Sound O2=O;O2.When+=.38f+.2f*Roll(G.Seed,I,0x54574f32u);O2.Gain*=.8f;O2.Dur=.45f;A->Sfx(I%2?TEXT("dog0"):TEXT("dog1"),O2);}
+  }
+  const double End=Whens.Num()?Whens.Last()+1.2:2.;
+  TWeakObjectPtr<US47Main> WM=M;const FVector EndAt=Last;
+  A->Ctx->SetTimeout(End,[WM,EndAt]
+  {
+   if(!WM.IsValid())return;
+   // then none of them bark: the night goes still a while, and the animals' reader has it with its way
+   S47Felt::Hush(WM.Get(),9.);
+   if(WM->Omen)WM->Omen->Felt(ES47OmenChannel::Animals,TEXT("the dogs barked one yard after another, going away"),true,EndAt,true);
+  });
+  const int32 Night=G.Night;const FString Text=RecordOf(EKind::DogWave,S47Crosstalk::ClockWords(L.Clock),0,Way);
+  A->Ctx->SetTimeout(End+4.,[WM,Night,Text]{if(WM.IsValid())Record(WM.Get(),EKind::DogWave,Night,Text);});
+  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: dog wave, night %d, toward %.0f (%s), %.1f s"),G.Night,Way,L.bAct?TEXT("tonight's act"):TEXT("the seed's way"),End);
+  return true;
+ }
+
+ // #9 the shadow band
+ UMaterialInterface* BandMaterial()
+ {
+  static const TCHAR* Pkg=TEXT("/Game/FarmBuildings/Materials/M_Farm_GroundBand");
+  return FPackageName::DoesPackageExist(Pkg)?LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/FarmBuildings/Materials/M_Farm_GroundBand.M_Farm_GroundBand"),nullptr,LOAD_NoWarn|LOAD_Quiet):nullptr;
+ }
+ bool BeginShadow(US47Main* M,const FGate& G,const FLive& L)
+ {
+  if(!L.bMe||!M->Web)return false;
+  UMaterialInterface* Mat=BandMaterial();
+  if(!Mat){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: no ground band material in this build; no shadow"));return false;}
+  FShadow& Sh=S().Shadow;
+  // it comes from where the lure pointed, over the player and on
+  Sh.WayDeg=L.bAct?FS47Places::AzimuthOf(L.ActX,L.ActZ,L.Px,L.Pz):Roll(G.Seed,G.Night,0x57415953u)*360.;
+  Sh.From=FVector2D(L.Px,L.Pz);Sh.Leg=L.Area;Sh.Age=0;Sh.HushIn=0;Sh.bPulsed=false;
+  auto* Mid=UMaterialInstanceDynamic::Create(Mat,M->Web.Get());
+  Mid->SetVectorParameterValue(TEXT("Tint"),FLinearColor(0,0,0,1));Mid->SetScalarParameterValue(TEXT("Opacity"),0.f);
+  auto* D=NewObject<UDecalComponent>(M->Web.Get());
+  D->SetDecalMaterial(Mid);D->DecalSize=FVector(6000.,BandWide*50.,BandLong*50.);D->SetFadeScreenSize(0.f);D->SortOrder=50;
+  D->SetupAttachment(M->Web->GetRootComponent());D->RegisterComponent();
+  Sh.Decal=D;Sh.Mid=Mid;Sh.bOn=true;
+  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: shadow band, night %d, moving %.0f over the player (a lure let go)"),G.Night,Sh.WayDeg);
+  return true;
+ }
+ void EndShadow(US47Main* M,bool bRecord)
+ {
+  FShadow& Sh=S().Shadow;
+  if(!Sh.bOn)return;
+  Sh.bOn=false;
+  if(UDecalComponent* D=Sh.Decal.Get())if(!IsEngineExitRequested())D->DestroyComponent();
+  Sh.Decal.Reset();Sh.Mid.Reset();
+  if(bRecord&&M&&M->Freeform)Record(M,EKind::ShadowPass,S().Night,RecordOf(EKind::ShadowPass,S47Crosstalk::ClockWords(M->Freeform->Clock()),0,Sh.WayDeg));
+ }
+ void StepShadow(US47Main* M,double Dt)
+ {
+  FShadow& Sh=S().Shadow;
+  if(!Sh.bOn)return;
+  Sh.Age+=FMath::Clamp(Dt,0.,.1);
+  UDecalComponent* D=Sh.Decal.Get();
+  if(!D||!M->Web||M->Web->Area()!=Sh.Leg||Sh.Age>BandLen()){EndShadow(M,Sh.Age>BandLen()*.4);return;}
+  const FVector2D C=BandAt(Sh.From,Sh.WayDeg,Sh.Age);
+  const FVector2D W=WayVec(Sh.WayDeg),Long(-W.Y,W.X);
+  FVector Mid3,Tip3;
+  if(!Three(M,Sh.Leg,C.X,C.Y,Mid3)||!Three(M,Sh.Leg,C.X+Long.X*10.,C.Y+Long.Y*10.,Tip3)){EndShadow(M,false);return;}
+  const FVector A3=Tip3-Mid3;
+  const double Deg=FMath::RadiansToDegrees(FMath::Atan2(A3.Z,A3.X))-90.;
+  D->SetWorldLocationAndRotation(S47Three::ToUE(Mid3),FRotator(-90.,Deg,90.));
+  if(UMaterialInstanceDynamic* Mi=Sh.Mid.Get())Mi->SetScalarParameterValue(TEXT("Opacity"),float(.92*BandOpacity(Sh.Age)));
+  // the crickets stop under it, and only there
+  double Px=0,Pz=0,H=0;FString Ar;bool bD=false;
+  const bool bMe=S47FieldMap::Me(M,Px,Pz,H,Ar,bD);
+  const double Off=bMe?FMath::Abs(FVector2D::DotProduct(FVector2D(Px,Pz)-C,W)):1e9;
+  if(Off<BandWide*1.6&&(Sh.HushIn-=Dt)<=0){Sh.HushIn=2.;S47Felt::Hush(M,3.);}
+  if(Off<BandWide*.5&&!Sh.bPulsed){Sh.bPulsed=true;S47Rumble::Pulse(M,.35f,2.5f,S47Rumble::Low);}
+ }
+
+ // #11 the miles after a taking
+ void Odo(US47Main* M,const FGate& G,const FLive& L)
+ {
+  FS47FreeformSession& F=*M->Freeform;
+  const double Miles=OdoMiles(G.Seed,G.TakenOn);
+  if(M->World)M->World->AddMiles(Miles);
+  double Az=0;
+  if(L.bMe)
+  {
+   Book().Wake.Add(G.Night,FVector2D(L.Px,L.Pz));
+   Az=FS47Places::AzimuthOf(S47StrikeField::SaroX,S47StrikeField::SaroZ,L.Px,L.Pz);
+   if(F.Places&&FVector2D::Distance(FVector2D(L.Px,L.Pz),FVector2D(S47StrikeField::SaroX,S47StrikeField::SaroZ))>250.)
+    F.Places->AddCarFix(S47StrikeField::SaroX,S47StrikeField::SaroZ,Az,FS47Places::WindowTarget,L.Clock,F.Day());
+  }
+  Record(M,EKind::OdoMiles,G.Night,RecordOf(EKind::OdoMiles,S47Crosstalk::ClockWords(L.Clock),0,Az,Miles));
+  if(M->Audio){FS47Sound T;T.Gain=.14f;T.Rate=.7f;M->Audio->Sfx(TEXT("click"),T);}
+  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: odometer, night %d: %.1f miles nobody drove; woke at %.0f %.0f"),G.Night,Miles,L.Px,L.Pz);
+ }
+
+ // #12 the visit while asleep at SARO
+ FString HumBuffer(US47Audio* A)
+ {
+  static const TCHAR* Key=TEXT("ufotrope:hum");
+  if(!A||!A->Ctx.IsValid())return FString();
+  if(A->Buf.Contains(Key))return Key;
+  const double Hz=A->Ctx->SampleRate;const int32 N=int32(Hz);
+  TSharedRef<FS47AudioBuffer> B=A->Ctx->CreateBuffer(1,N,A->Ctx->SampleRate);
+  float* Dd=B->GetChannelData(0);
+  // a second of whole cycles: two low notes three cycles apart that beat, and a thin one an octave over
+  for(int32 I=0;I<N;++I){const double T=I/double(Hz);Dd[I]=float(.42*FMath::Sin(2*UE_DOUBLE_PI*38*T)+.42*FMath::Sin(2*UE_DOUBLE_PI*41*T)+.12*FMath::Sin(2*UE_DOUBLE_PI*76*T));}
+  A->Buf.Add(Key,B);
+  return Key;
+ }
+ void EndSleep(US47Main* M)
+ {
+  FSleep& Sl=S().Sleep;
+  if(!Sl.bOn)return;
+  Sl.bOn=false;
+  if(Sl.Body.IsValid()&&Sl.Body->bBuilt&&!IsEngineExitRequested())Sl.Body->Apply(false,Sl.Feet,0,0,0,0,0,FS47PaleBody::EPose::Listen);
+  if(UPointLightComponent* Lt=Sl.Light.Get())if(!IsEngineExitRequested())Lt->DestroyComponent();
+  Sl.Light.Reset();
+  if(M&&M->Player&&M->Player->ViewLayerOwner==&Sl){M->Player->ViewLayer=nullptr;M->Player->ViewLayerOwner=nullptr;}
+  if(M&&IsValid(M->Audio)&&Sl.bHum)M->Audio->Stop(TEXT("ufotropeHum"),.8f);
+  Sl.bHum=false;
+ }
+ void StepSleep(US47Main* M,double Dt)
+ {
+  FSleep& Sl=S().Sleep;
+  if(!Sl.bOn)return;
+  Sl.Age+=FMath::Clamp(Dt,0.,.1);
+  // 0 the dark; 2.4 the eyes open on it; 10.5 the light floods, the dark again; 12.5 the sleep itself
+  if(Sl.Age>=2.4&&!Sl.bShown)
+  {
+   Sl.bShown=true;
+   if(M->UI)M->UI->Fade(false);
+   if(US47Audio* A=M->Audio.Get()){const FString Key=HumBuffer(A);if(!Key.IsEmpty()){FS47Sound O;O.Gain=.55f;O.bLoop=true;O.Lp=300.f;A->LoopSfx(TEXT("ufotropeHum"),Key,O);Sl.bHum=true;}}
+   S47Felt::Hush(M,10.);
+  }
+  if(Sl.bShown&&Sl.Body.IsValid()&&Sl.Body->bBuilt)
+  {
+   const double Toward=FMath::Atan2(M->Player->Pos.Z-Sl.Feet.Z,M->Player->Pos.X-Sl.Feet.X);
+   // it stands; once, late, the head goes a little to one side
+   const double Head=Toward+(Sl.Age>7.?.25*FMath::Min(1.,(Sl.Age-7.)/1.5):0.);
+   Sl.Body->Apply(Sl.Age<10.8,Sl.Feet,Toward,Head,0,0,Sl.Age,FS47PaleBody::EPose::Listen);
+  }
+  if(UPointLightComponent* Lt=Sl.Light.Get())
+  {
+   const double Flood=Sl.Age>10.?FMath::Clamp((Sl.Age-10.)/.5,0.,1.):0.;
+   const double Flick=.82+.18*FMath::Sin(Sl.Age*23.)*FMath::Sin(Sl.Age*5.3);
+   Lt->SetIntensity(float((Sl.bShown?1.:0.)*(70.*Flick+900.*Flood)));
+  }
+  if(Sl.Age>=10.5&&Sl.Age-Dt<10.5)
+  {
+   // RUMBLE: Low .5 1.2 as the light floods (S47Rumble::Low)
+   S47Rumble::Pulse(M,.5f,1.2f,S47Rumble::Low);
+   if(M->UI)M->UI->Fade(true);
+  }
+  if(Sl.Age>=12.5&&!Sl.bThen)
+  {
+   Sl.bThen=true;
+   TFunction<void()> Then=MoveTemp(Sl.Then);
+   const int32 Night=S().Night;
+   EndSleep(M);
+   if(M->Freeform)Record(M,EKind::SleepVisit,Night,RecordOf(EKind::SleepVisit,FString()));
+   if(M->UI)M->UI->Fade(false);
+   if(Then)Then();
+  }
+ }
+
+ void Reset(US47Main* M)
+ {
+  FState& St=S();
+  EndPacer(M,false);EndShadow(M,false);EndSleep(M);St.Radio.bOn=false;
+  const FPacer Keep=St.Pacer;const TSharedPtr<FS47PaleBody> KeepBody=St.Sleep.Body;
+  St=FState();
+  // (the rig, its sound and the body stay built for the scene they were made in)
+  St.Pacer.Rig=Keep.Rig;St.Pacer.bRig=Keep.bRig;St.Pacer.Hum=Keep.Hum;St.Sleep.Body=KeepBody;
+ }
+}
+
+// ---------------------------------------------------------------- the step
+void S47UfoTropes::Step(US47Main* M,double Dt)
+{
+ FState& St=S();
+ if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Player||!FMath::IsFinite(Dt))
+ {
+  if(St.Session){Reset(M);}
+  return;
+ }
+ FS47FreeformSession& F=*M->Freeform;
+ if(St.Main!=M||St.Session!=&F||St.SessionSeed!=F.Seed())
+ {
+  const bool bNewMain=St.Main!=M;
+  Reset(M);
+  if(bNewMain){St.Pacer.Rig.Reset();St.Pacer.bRig=false;St.Pacer.Hum.Reset();St.Sleep.Body.Reset();}
+  St.Main=M;St.Session=&F;St.SessionSeed=F.Seed();
+ }
+ const FString Area=M->Web?M->Web->Area():FString();
+ StepPacer(M,Dt,Area);StepRadio(M,Dt);StepShadow(M,Dt);StepSleep(M,Dt);
+ if((St.Look-=Dt)>0)return;
+ St.Look=.5;
+ FGate Base;FLive L;
+ if(!Gather(M,Base,L))return;
+ if(Base.Night!=St.Night)
+ {
+  // a new night: what was done is done; a pacer still out goes now
+  if(St.Night>0){EndPacer(M,true);EndShadow(M,true);}
+  St.Night=Base.Night;St.Spent=0;for(bool& B:St.bDone)B=false;
+ }
+ // #11: a taking has just ended (the dread ledger's night of it moved on; never the first look after a load)
+ if(St.PrevTakenOn<0)St.PrevTakenOn=Base.TakenOn;
+ else if(Base.TakenOn>St.PrevTakenOn){St.PrevTakenOn=Base.TakenOn;St.bOdoPending=Base.TakenOn>=Base.Night-1;}
+ if(St.bOdoPending&&!(F.Taken&&F.Taken->Busy())&&!F.Held())
+ {
+  St.bOdoPending=false;
+  FGate G=For(EKind::OdoMiles,Base);G.bTakenJust=true;
+  if(Want(EKind::OdoMiles,G)&&Claim(M,EKind::OdoMiles,Base.Night))Odo(M,G,L);
+ }
+ // #7: the dash compass's swing, felt (the Omen's notebook keeps it with which way)
+ if(On(EKind::Compass)&&M->Omen&&M->World&&M->World->bDriving)
+  if(const FS47Truck* Tr=M->World->CabTruck())
+  {
+   FVector From;double K=0;FString Id;const FS47Omen& O=*M->Omen;
+   CompassPick(O.Sources(),Tr->Position,[&O](const FString& Src){return O.Misses(Src,ES47OmenChannel::Compass);},From,K,Id);
+   if(K>.35&&St.CompassK<=.35&&M->T-St.CompassFeltAt>90.){St.CompassFeltAt=M->T;M->Omen->Felt(ES47OmenChannel::Compass,TEXT("the compass on the dash swung off north"),true,From,true);}
+   St.CompassK=K;
+  }
+ // the event tropes: one at a time, each once a night at most, within the night's budget
+ if(Busy()||!Quiet(M))return;
+ for(const EKind K:{EKind::Pacer,EKind::RadioSweep,EKind::DogWave,EKind::ShadowPass})
+ {
+  const FGate G=For(K,Base);
+  if(G.Hour<StartHour(K,G.Seed,G.Night)||!Want(K,G))continue;
+  if(!Claim(M,K,G.Night))continue;
+  bool bOk=false;
+  switch(K)
+  {
+  case EKind::Pacer:bOk=BeginPacer(M,G,L);break;
+  case EKind::RadioSweep:bOk=BeginRadio(M,G,L);break;
+  case EKind::DogWave:bOk=BeginDogs(M,G,L);break;
+  case EKind::ShadowPass:bOk=BeginShadow(M,G,L);break;
+  default:break;
+  }
+  if(bOk)break;
+ }
+}
+
+bool S47UfoTropes::Start(US47Main* M,EKind K)
+{
+ if(!M||!M->IsFreeform()||!M->Freeform||!M->Player||!On(K)||Busy())return false;
+ FGate Base;FLive L;
+ if(!Gather(M,Base,L))return false;
+ FGate G=For(K,Base);G.bDone=false;
+ if(!Hard(K,G)){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: %s asked to start, and its gates say not now"),Name(K));return false;}
+ if(!Claim(M,K,G.Night))return false;
+ switch(K)
+ {
+ case EKind::Pacer:return BeginPacer(M,G,L);
+ case EKind::RadioSweep:return BeginRadio(M,G,L);
+ case EKind::DogWave:return BeginDogs(M,G,L);
+ case EKind::ShadowPass:return BeginShadow(M,G,L);
+ default:return false;
+ }
+}
+
+bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()> Then)
+{
+ if(!On(EKind::SleepVisit)||!M||!M->IsFreeform()||!M->Freeform||!M->Player||!M->Web||Busy())return false;
+ FGate Base;FLive L;
+ if(!Gather(M,Base,L))return false;
+ FGate G=For(EKind::SleepVisit,Base);
+ G.bDone=M->Freeform->HasFinding(RecordKey(EKind::SleepVisit,G.Night));
+ if(!Want(EKind::SleepVisit,G))return false;
+ AS47Walker* P=M->Player.Get();
+ if(P->ViewLayer&&P->ViewLayerOwner)return false; // someone else holds the view
+ UWorld* W=M->Web->GetWorld();
+ if(!W)return false;
+ // the doorway: the longest clear line out of the room from where the player lies (the way out of a room is its door)
+ const FVector Eye(P->Pos.X,P->FloorY+1.2,P->Pos.Z);
+ double BestFree=0;FVector BestDir=FVector::ZeroVector;
+ FCollisionQueryParams Q(SCENE_QUERY_STAT(S47UfoSleepVisit),false);Q.AddIgnoredActor(P);
+ for(int32 I=0;I<16;++I)
+ {
+  const double A=I*UE_DOUBLE_PI/8.;const FVector Dir(FMath::Cos(A),0,FMath::Sin(A));
+  FHitResult H;
+  const FVector To=Eye+Dir*8.;
+  const double Free=W->LineTraceSingleByChannel(H,S47Three::ToUE(Eye),S47Three::ToUE(To),ECC_Visibility,Q)?H.Distance/100.:8.;
+  if(Free>BestFree){BestFree=Free;BestDir=Dir;}
+ }
+ if(BestFree<2.4)return false;
+ // once a game (kept in the save with FS47Attention's said keys)
+ if(M->Freeform->Attention&&!M->Freeform->Attention->FeltSayOnce(TEXT("ufotrope:sleep:once")))return false;
+ if(!Claim(M,EKind::SleepVisit,G.Night))return false;
+ FSleep& Sl=S().Sleep;
+ const double Dist=FMath::Min(BestFree-.7,4.6);
+ Sl.Feet=FVector(Eye.X,P->FloorY,Eye.Z)+BestDir*Dist;
+ Sl.LightAt=Sl.Feet+BestDir*1.4+FVector(0,1.5,0);
+ if(!Sl.Body.IsValid())Sl.Body=MakeShared<FS47PaleBody>();
+ if(!Sl.Body->bBuilt){Sl.Body->CreatureAsset=S47KindBody::Tall;Sl.Body->Style=ES47PaleStyle::Tall;Sl.Body->Build(M->Web.Get(),TEXT("#root"),TEXT("S47LureSleepVisit"));}
+ if(auto* Lt=NewObject<UPointLightComponent>(M->Web.Get()))
+ {
+  Lt->SetupAttachment(M->Web->GetRootComponent());Lt->RegisterComponent();
+  Lt->SetWorldLocation(S47Three::ToUE(Sl.LightAt));Lt->SetIntensityUnits(ELightUnits::Candelas);Lt->SetIntensity(0.f);
+  Lt->SetAttenuationRadius(1100.f);Lt->SetLightColor(FLinearColor(.72f,.84f,1.f));Lt->SetCastShadows(true);
+  Sl.Light=Lt;
+ }
+ const FVector Look=(Sl.Feet+FVector(0,1.55,0))-FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+ Sl.Yaw=FMath::Atan2(-Look.X,-Look.Z);Sl.Pitch=FMath::Atan2(Look.Y,FVector2D(Look.X,Look.Z).Size());
+ Sl.Age=0;Sl.bShown=false;Sl.bThen=false;Sl.bOn=true;Sl.Then=MoveTemp(Then);
+ // the view will not turn: held on the doorway, a tremor and no more
+ P->ViewLayerOwner=&Sl;
+ P->ViewLayer=[](double Dt,double& Yaw,double& Pitch,float& FovK)
+ {
+  const FSleep& Me=S().Sleep;
+  if(!Me.bOn)return false;
+  Yaw=Me.Yaw+.006*FMath::Sin(Me.Age*2.3);Pitch=Me.Pitch+.004*FMath::Sin(Me.Age*3.1);FovK=.9f;(void)Dt;
+  return true;
+ };
+ if(M->UI){M->UI->Close(true);M->UI->Fade(true);}
+ if(M->Audio){FS47Sound C;C.At=CotAt+FVector(0,.4,0);C.Gain=.3f;C.Rate=.55f;M->Audio->Sfx(TEXT("doorCreak0"),C);}
+ UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: the visit at the cot, night %d (the Hive: lures followed %.2f after %d); the doorway %.1f m off"),G.Night,G.EmitReact,G.EmitTrials,Dist);
+ return true;
+}
+
+// ---------------------------------------------------------------- self test
+bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ auto Check=[&](bool bCond,const FString& What){Lines.Add(FString::Printf(TEXT("%s ufo tropes: %s"),bCond?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bCond;};
+ // the switches: each 0 is the old game
+ {
+  bool bAllOff=true,bAllOn=true;
+  for(int32 I=0;I<int32(EKind::Count);++I)
+  {
+   IConsoleVariable* V=Cv(EKind(I));if(!V){bAllOff=false;continue;}
+   const int32 Was=V->GetInt();
+   V->Set(0,ECVF_SetByConsole);
+   FGate G;G.Night=25;G.Week=4;G.Hour=24;G.bDriving=G.bOnAir=G.bBearing=G.bNearTown=G.bLureIgnored=G.bAtSaro=G.bTakenJust=G.bHive=true;G.EmitTrials=6;G.EmitReact=.1f;G.HiveSay=1;
+   bAllOff&=!Want(EKind(I),G);
+   V->Set(1,ECVF_SetByConsole);
+   bAllOn&=Want(EKind(I),G);
+   V->Set(Was,ECVF_SetByConsole);
+  }
+  Check(bAllOff&&bAllOn,TEXT("every trope off with its switch at 0; with the Hive's yes and its gates met, on with it at 1"));
+ }
+ // Tom's gates
+ {
+  FGate G;G.Night=4;G.Week=1;G.Hour=23;G.bDriving=G.bOnAir=true;
+  Check(!Hard(EKind::RadioSweep,G),TEXT("the radio sweep never before night 5"));
+  Check(!NearOk(4,23)&&!NearOk(9,21.5)&&NearOk(5,22),TEXT("near only from night 5 and from 22:00"));
+  FGate V;V.Night=21;V.Week=3;V.Hour=25;V.bAtSaro=V.bHive=true;V.EmitTrials=5;V.EmitReact=.2f;
+  Check(!Hard(EKind::SleepVisit,V),TEXT("the sleep visit only in week 4"));
+  V.Night=24;V.Week=4;
+  Check(Hard(EKind::SleepVisit,V),TEXT("week 4, at SARO, late, a Hive that has learned the player stays put: it may come"));
+  FGate T1=V;T1.TakenOn=23;FGate T2=V;T2.EmitReact=.7f;FGate T3=V;T3.EmitTrials=2;FGate T4=V;T4.bHive=false;FGate T5=V;T5.bAtSaro=false;FGate T6=V;T6.bDone=true;
+  Check(!Hard(EKind::SleepVisit,T1)&&!Hard(EKind::SleepVisit,T2)&&!Hard(EKind::SleepVisit,T3)&&!Hard(EKind::SleepVisit,T4)&&!Hard(EKind::SleepVisit,T5)&&!Hard(EKind::SleepVisit,T6),
+   TEXT("not after a taking, not for a player who follows the lures, not without the Hive's learning, not away from SARO, once a game"));
+  FGate H=V;H.HiveSay=0;
+  Check(!Want(EKind::SleepVisit,H),TEXT("the Hive's no holds it back"));
+  FGate Sh;Sh.Night=9;Sh.Week=2;Sh.Hour=25;Sh.bLureIgnored=true;
+  FGate Sh2=Sh;Sh2.bIndoors=true;FGate Sh3=Sh;Sh3.bLureIgnored=false;FGate Sh4=Sh;Sh4.Hour=21;
+  Check(Hard(EKind::ShadowPass,Sh)&&!Hard(EKind::ShadowPass,Sh2)&&!Hard(EKind::ShadowPass,Sh3)&&!Hard(EKind::ShadowPass,Sh4),TEXT("the shadow only for a lure let go, outdoors, after 22:00"));
+  FGate B;B.Night=3;B.Week=1;B.Hour=23;B.bDriving=true;B.HiveSay=1;B.Spent=1;
+  FGate B2=B;B2.Spent=0;
+  Check(!Want(EKind::Pacer,B)&&Want(EKind::Pacer,B2)&&Budget(1)==1&&Budget(2)==2&&Budget(4)==3,TEXT("a night's budget of the event tropes: one in week 1, two in week 2, three after"));
+  int32 N=0;for(int32 Seed=0;Seed<400;++Seed){FGate P;P.Seed=Seed;P.Night=3;P.Week=1;P.Hour=23;P.bDriving=true;N+=Want(EKind::Pacer,P)?1:0;}
+  Check(N>60&&N<190,FString::Printf(TEXT("the pacer on its own: about one week-1 night in three (%d of 400)"),N));
+  bool bStart=true;for(int32 Seed=0;Seed<50;++Seed){const double Hp=StartHour(EKind::Pacer,Seed,7);bStart&=Hp>=20.5&&Hp<=24.5;}
+  Check(bStart,TEXT("the pacer starts between 20:30 and 00:30"));
+ }
+ // the pacer's shapes
+ {
+  bool bFar=true,bNear=true;
+  for(float R=0;R<=1.f;R+=.1f){bFar&=PacerDistance(false,R)>=300&&PacerDistance(false,R)<=480;bNear&=PacerDistance(true,R)>=85&&PacerDistance(true,R)<=130;}
+  Check(bFar&&bNear&&PacerHeight(false)>PacerHeight(true),TEXT("far: a few hundred metres off and higher; near: under 130 m"));
+  Check(PacerAngle(true,.9)<PacerAngle(true,.4)&&PacerAngle(true,.4)<PacerAngle(true,-.5)&&PacerAngle(false,.9)>90,TEXT("they slide ahead as the nose comes onto the lure; with no place, beside and behind"));
+  bool bLen=true;for(int32 Nt=1;Nt<40;++Nt){const double Ln=PacerLength(5,Nt);bLen&=Ln>=75&&Ln<=145;}
+  Check(bLen,TEXT("with the truck one and a quarter to two and a half minutes"));
+ }
+ // the radio
+ {
+  bool bMono=true;double Was=0;const double Stop=DialFor(214);
+  for(double T=0;T<=SweepS+.5;T+=.05){const double K=SweepAt(T,Stop);bMono&=K>=Was-1e-9&&K<=Stop+1e-9;Was=K;}
+  Check(bMono&&FMath::IsNearlyEqual(SweepAt(SweepS,Stop),Stop)&&FMath::IsNearlyEqual(SweepAt(0,Stop),DialLo),TEXT("the dial runs up station to station and stops on the carrier, never past it"));
+  Check(FMath::IsNearlyEqual(DialFor(0),DialLo)&&DialFor(90)<DialFor(180)&&DialFor(359)<DialHi&&FMath::IsNearlyEqual(DialFor(360),DialLo),TEXT("where it stops is the bearing: 540 north, round the dial clockwise"));
+  bool bX=true;for(double K=DialLo;K<=DialHi;K+=20)bX&=S47Radio::DialX(K)>=88&&S47Radio::DialX(K)<=310;
+  Check(bX,TEXT("the stop is always on the painted dial"));
+ }
+ // the compass
+ {
+  FS47OmenSource Craft;Craft.Id=TEXT("highway");Craft.At=FVector(300,20,0);Craft.Severity=.8;Craft.Reach=240;
+  FS47OmenSource Near;Near.Id=TEXT("night:landing");Near.At=FVector(0,0,-90);Near.Severity=.3;Near.Reach=60;
+  FS47OmenSource Res=Craft;Res.Id=TEXT("marks");Res.bResidual=true;Res.At=FVector(5,0,0);
+  FS47OmenSource Hush=Craft;Hush.Id=TEXT("script:felt_hush");Hush.bHushOnly=true;Hush.At=FVector(2,0,0);
+  const FVector Here=FVector::ZeroVector;
+  Check(PullOf(Craft,Here)>0&&PullOf(Craft,FVector(2000,0,0))==0&&PullOf(Res,Here)==0&&PullOf(Hush,Here)==0,TEXT("a real source pulls within its widened reach; marks, a hush and the far ones do not"));
+  TArray<FS47OmenSource> In={Near,Res,Hush,Craft};FVector From;double K=0;FString Id;
+  const bool bPick=CompassPick(In,Here,[](const FString&){return false;},From,K,Id);
+  Check(bPick&&(Id==TEXT("highway")||Id==TEXT("night:landing"))&&K>0&&K<=1,TEXT("the strongest real source is the one the needle points at"));
+  FString Id2;double K2=0;
+  const bool bMiss=CompassPick(In,Here,[&Id](const FString& Src){return Src==Id;},From,K2,Id2);
+  Check(!bMiss||Id2!=Id,TEXT("a source the compass misses tonight is not read"));
+  Check(FMath::IsNearlyEqual(CardReading(90,90),0.)&&FMath::IsNearlyEqual(CardReading(0,0),0.)&&FMath::IsNearlyEqual(CardReading(45,0),45.)&&FMath::IsNearlyEqual(CardReading(10,100),270.),
+   TEXT("pulled full, the card's north lies on the thing: the lubber line reads the heading less its bearing"));
+ }
+ // the dogs
+ {
+  TArray<FVector2D> At;TArray<double> When;
+  const FVector2D P(100,200);WavePoints(P,90,7,At,When);
+  bool bWay=At.Num()==WaveBarks&&When.Num()==WaveBarks,bTime=true;
+  for(int32 I=1;I<At.Num();++I){bWay&=At[I].X>At[I-1].X;bTime&=When[I]>When[I-1]+1.;}
+  const double First=FVector2D::Distance(At[0],P),Closest=[&]{double C=1e9;for(const FVector2D& A:At)C=FMath::Min(C,FVector2D::Distance(A,P));return C;}();
+  Check(bWay&&bTime&&At[0].X<P.X&&At.Last().X>P.X+200&&Closest<80&&First>150,TEXT("the barks run from behind, past the player within a yard or two, and away along the bearing, a second or two apart"));
+ }
+ // the shadow
+ {
+  const FVector2D P(0,0);
+  const FVector2D A0=BandAt(P,0,0),Mid=BandAt(P,0,BandLen()/2),End=BandAt(P,0,BandLen());
+  Check(FMath::IsNearlyEqual(A0.Y,BandBack)&&Mid.Size()<1e-6&&FMath::IsNearlyEqual(End.Y,-BandBack),TEXT("the band comes from behind, passes over the player at half its time, and goes as far on"));
+  Check(BandOpacity(0)==0&&BandOpacity(BandLen())==0&&FMath::IsNearlyEqual(BandOpacity(BandLen()/2),1.)&&BandLen()>40&&BandLen()<60,TEXT("it fades in and out, dark in the middle, under a minute over all"));
+  bool bDelay=true;for(int32 Nt=1;Nt<31;++Nt){const double Dl=ShadowDelayS(3,Nt);bDelay&=Dl>=25*60&&Dl<=60*60;}
+  Check(bDelay,TEXT("it comes 25 to 60 minutes after the lure was let go"));
+ }
+ // the miles
+ {
+  bool bMiles=true;for(int32 Seed=0;Seed<200;++Seed)for(int32 Nt=1;Nt<31;++Nt){const double Mi=OdoMiles(Seed,Nt);bMiles&=Mi>=9&&Mi<=38.5&&!FString::Printf(TEXT("%.1f"),Mi).Contains(TEXT("47"));}
+  Check(bMiles,TEXT("the miles nobody drove: 9 to 38, never reading 47"));
+ }
+ // the Hive's say and its places
+ {
+  const FHiveBook Was=Book();
+  ClearHive();
+  HiveSays(EKind::DogWave,12,1);SetLurePlace(12,400,-900);NoteAnswerPlace(12,10,20,TEXT("land:wash"));
+  double X=0,Z=0;FString Id;
+  Check(HiveSaid(EKind::DogWave,12)==1&&HiveSaid(EKind::DogWave,13)==-1&&HiveSaid(EKind::Pacer,12)==-1&&AnswerPlace(12,X,Z,Id)&&Id==TEXT("land:wash")&&!WakePlace(12,X,Z),
+   TEXT("the Hive's say is per kind and per night; the answer's place is kept for it"));
+  HiveSays(EKind::DogWave,12,-1);
+  Check(HiveSaid(EKind::DogWave,12)==-1,TEXT("say -1 gives the night back to the trope's own gate"));
+  Book()=Was;
+ }
+ // the words
+ {
+  bool bClean=true;FString Bad;
+  static const TCHAR* const Never[]={TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos"),TEXT("the event")};
+  for(int32 I=0;I<int32(EKind::Count);++I)for(const double Dg:{0.,123.,270.})
+  {
+   const FString T=RecordOf(EKind(I),TEXT("23:41"),3,Dg,-1).ToLower();
+   for(const TCHAR* W:Never)if(T.Contains(W)){bClean=false;Bad=T;}
+   if(EKind(I)!=EKind::DevicesPoint&&EKind(I)!=EKind::Compass&&T.IsEmpty()){bClean=false;Bad=Name(EKind(I));}
+  }
+  Check(bClean,TEXT("every notebook line is dry and says none of the words the lint forbids ")+Bad);
+  Check(!RecordKey(EKind::Pacer,9).Contains(TEXT("ufo"))&&RecordKey(EKind::Pacer,9).StartsWith(TEXT("dread_")),TEXT("the traces are kept quietly, as the dread's are"));
+  Check(FString(WayWords(0))==TEXT("north")&&FString(WayWords(225))==TEXT("south-west")&&FString(WayWords(359))==TEXT("north"),TEXT("eight points of the compass"));
+ }
+ return bOk;
+}

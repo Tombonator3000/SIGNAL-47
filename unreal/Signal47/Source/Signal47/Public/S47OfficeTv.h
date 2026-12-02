@@ -46,6 +46,9 @@ public:
 	/** How much of the picture is lost at this moment (0 to 1) for what is on the air near the set (0 to 1): nothing under a
 	 *  trace of it, then in gusts, the whole picture gone to snow at the worst of the strongest. */
 	static double Break(double Jam, double T);
+	/** UFO-TROPES-20261203 (s47.ufo.DevicesPoint): where on the glass (0 left .. 1 right) the paler patch gathers for an act at Act, seen
+	 *  from Eye in front of the set at SetAt (flat: x east, y south): on the side the act lies beyond the set; the middle when it is straight on. */
+	static double PatchX(const FVector2D& Eye, const FVector2D& SetAt, const FVector2D& Act);
 	static bool SelfTest(TArray<FString>& Lines);
 	/** The set's switch (Freeform; the player's Use from inside the room, and F10). */
 	bool Switched() const { return !Off || !*Off; }
