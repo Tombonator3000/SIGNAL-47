@@ -9,7 +9,7 @@ namespace S47NeedleInstrument { struct FTarget; }
 // UFO-TROPES-20261203 (Tom, 2 December: «Iterer UFOer og skrekk med aliens; du er ambisiøs skrekkmester; bruk gjerne klisjeer fra filmer»,
 // «Hive må være hjernen»; the Hive lures the player with signals). Nine of the film tropes, each an original 1986 take, each a small hook
 // (scratch-bm/night-20261202/ufo-cliches.md, the top 12). They frighten and do not explain: nothing is said at the moment (no toast, no
-// thought); what is left is a dry line in the notebook afterwards ("dread_ufo_<kind>_d<night>", kept quietly as the dread's traces are).
+// thought); what is left is a dry line in the notebook afterwards ("dread_lure_<kind>_d<night>", kept quietly as the dread's traces are).
 //
 //   Pacer         (s47.ufo.Pacer, #3)   on the road at night two or three lights keep pace beside the truck, matching its speed. They sit
 //                                       on the side the lure place is on and slide in front when the truck turns toward it; when the truck
@@ -151,6 +151,20 @@ namespace S47UfoTropes
  // S47NeedleInstrument's hook: what the Compass channel pulls toward, when it pulls harder than what the needle has.
  SIGNAL47_API void NeedleTarget(US47Main* M, S47NeedleInstrument::FTarget& T);
  // S47SaroCot's hook: lying down at SARO may be the visit; then Then (the sleep itself) is called when it is over. True: it is on.
+ // The visit plays first; the sleep then (Then) is asked as usual, and only when it is accepted (SleepAccepted, called by the cot
+ // after a sleep that was had) is the visit spent for the game and written down. Leaving the cot during it ends it, nothing spent.
  SIGNAL47_API bool SleepVisit(US47Main* M, const FVector& CotAt, TFunction<void()> Then);
+ SIGNAL47_API void SleepAccepted(US47Main* M);
+ // The map's pencil lines these leave (FS47Places::AddCarFix targets: "note:" lines carry their own words on the map).
+ inline constexpr const TCHAR* MilesLine = TEXT("note:Miles I don't remember");
+ inline constexpr const TCHAR* AnswerLine = TEXT("note:Where my sounds were");
+ // ---- the Hive's adapter (the hive-author branch calls tropes as bool(*)(const TCHAR* Kind,int32 Night)) ----
+ // Kind: pacer_lights, radio_sweep, devices_point, compass_channel, dog_wave, shadow_band, odometer_miles, sleep_visit, answer_bearing.
+ // HiveWant: the Hive wants it tonight (HiveSays 1): Step starts it inside its own hours, budget and Tom's gates, after its start hour.
+ // HiveStart: the same, and not waiting for its start hour. Both pin tonight's lure place from the Hive's emissions when SetLurePlace
+ // was not called. False: an unknown name or its switch is 0.
+ SIGNAL47_API bool KindOf(const TCHAR* Kind, EKind& Out);
+ SIGNAL47_API bool HiveWant(const TCHAR* Kind, int32 Night);
+ SIGNAL47_API bool HiveStart(const TCHAR* Kind, int32 Night);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

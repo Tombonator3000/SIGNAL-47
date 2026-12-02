@@ -366,6 +366,7 @@ bool FS47SaroCot::Sleep(double Hours)
 		UE_LOG(LogS47SaroCot, Display, TEXT("S47: cot: sleep refused: %s"), *Said);
 		return false;
 	}
+	S47UfoTropes::SleepAccepted(M); // UFO-TROPES-20261203: a visit just before this sleep is spent only now that the sleep is had
 	if (M->Audio) { FS47Sound S; S.At = At + FVector(0, .4, 0); S.Gain = .3f; S.Rate = .55f; M->Audio->Sfx(TEXT("doorCreak0"), S); }
 	if (M->UI) M->UI->Fade(true);
 	FadeLeft = 1.8; After = Said;

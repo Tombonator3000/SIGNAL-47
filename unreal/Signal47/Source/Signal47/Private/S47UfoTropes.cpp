@@ -80,6 +80,7 @@ namespace S47UfoTropesLocal
  {
   TMap<int32,int32> Says;TMap<int32,FVector2D> Lure;TSet<int32> ShownSet;TMap<int32,FVector2D> Wake;
   struct FAns{FVector2D At=FVector2D::ZeroVector;FString Id;};TMap<int32,FAns> Answer;
+  TSet<int32> Soon; // HiveStart: not waiting for the start hour
   int32 Seed=0;
  };
  // the book is the game's: a new game (another seed, S47Hive::GameSeed) starts it clean
@@ -91,7 +92,7 @@ namespace S47UfoTropesLocal
   bool bOn=false,bNear=false,bDrop=false,bLured=false;double Age=0,Len=100,DropAge=0,Stopped=0,LastNoteAt=0;int32 N=2,Side=1,Seed=0;
   FVector Lights[3];FVector Vel=FVector::ZeroVector,LastAt=FVector::ZeroVector,Fwd=FVector(0,0,-1);bool bHaveLast=false;
   TSharedPtr<FS47StrangeLights> Rig;bool bRig=false;TSharedPtr<FS47StrangeSound> Hum;
-  double EndDeg=0;FString Area;
+  double EndDeg=0,PostIn=0;FString Area;
  };
  struct FRadio{bool bOn=false,bKeyed=false;double Age=0,StopKHz=900;ES47HivePattern Pattern=ES47HivePattern::Lure;double Period=1;int32 LastStep=-1;};
  struct FShadow
@@ -101,13 +102,13 @@ namespace S47UfoTropesLocal
  };
  struct FSleep
  {
-  bool bOn=false;double Age=0,Yaw=0,Pitch=0;FVector Feet=FVector::ZeroVector,LightAt=FVector::ZeroVector;
+  bool bOn=false;double Age=0,Yaw=0,Pitch=0;FVector Feet=FVector::ZeroVector,LightAt=FVector::ZeroVector,Lay=FVector::ZeroVector;
   TSharedPtr<FS47PaleBody> Body;TWeakObjectPtr<UPointLightComponent> Light;TFunction<void()> Then;bool bShown=false,bThen=false,bHum=false;
  };
  struct FState
  {
   const void* Session=nullptr;int32 SessionSeed=0;const US47Main* Main=nullptr;
-  int32 Night=0,Spent=0,PrevTakenOn=-1;bool bDone[int32(EKind::Count)]={};bool bOdoPending=false;
+  int32 Night=0,Spent=0,PrevTakenOn=-1,SleepOwed=0;bool bDone[int32(EKind::Count)]={};bool bOdoPending=false;
   double Look=0,CompassFeltAt=-1e9;double CompassK=0;
   FPacer Pacer;FRadio Radio;FShadow Shadow;FSleep Sleep;
  };
@@ -121,33 +122,32 @@ namespace S47UfoTropesLocal
  };
 }
 
-using namespace S47UfoTropesLocal;
 
 // ---------------------------------------------------------------- switches and the Hive's say
-bool S47UfoTropes::On(EKind K){const IConsoleVariable* V=Cv(K);return V&&V->GetInt()!=0;}
+bool S47UfoTropes::On(EKind K){using namespace S47UfoTropesLocal;const IConsoleVariable* V=Cv(K);return V&&V->GetInt()!=0;}
 const TCHAR* S47UfoTropes::Name(EKind K)
-{
+{using namespace S47UfoTropesLocal;
  static const TCHAR* const N[]={TEXT("pacer"),TEXT("radio"),TEXT("devices"),TEXT("compass"),TEXT("dogs"),TEXT("shadow"),TEXT("odometer"),TEXT("sleep"),TEXT("answer")};
  return int32(K)<int32(EKind::Count)?N[int32(K)]:TEXT("none");
 }
-void S47UfoTropes::HiveSays(EKind K,int32 Night,int32 Say){if(Say<0)Book().Says.Remove(KeyOf(K,Night));else Book().Says.Add(KeyOf(K,Night),Say>0?1:0);}
-int32 S47UfoTropes::HiveSaid(EKind K,int32 Night){const int32* V=Book().Says.Find(KeyOf(K,Night));return V?*V:-1;}
-void S47UfoTropes::SetLurePlace(int32 Night,double RoadX,double RoadZ){if(FMath::IsFinite(RoadX)&&FMath::IsFinite(RoadZ))Book().Lure.Add(Night,FVector2D(RoadX,RoadZ));}
-void S47UfoTropes::ClearHive(){FHiveBook& B=Book();const int32 Keep=B.Seed;B=FHiveBook();B.Seed=Keep;}
-bool S47UfoTropes::Shown(EKind K,int32 Night){return Book().ShownSet.Contains(KeyOf(K,Night));}
-bool S47UfoTropes::WakePlace(int32 Night,double& OutRoadX,double& OutRoadZ){const FVector2D* P=Book().Wake.Find(Night);if(!P)return false;OutRoadX=P->X;OutRoadZ=P->Y;return true;}
+void S47UfoTropes::HiveSays(EKind K,int32 Night,int32 Say){using namespace S47UfoTropesLocal;if(Say<0)Book().Says.Remove(KeyOf(K,Night));else Book().Says.Add(KeyOf(K,Night),Say>0?1:0);}
+int32 S47UfoTropes::HiveSaid(EKind K,int32 Night){using namespace S47UfoTropesLocal;const int32* V=Book().Says.Find(KeyOf(K,Night));return V?*V:-1;}
+void S47UfoTropes::SetLurePlace(int32 Night,double RoadX,double RoadZ){using namespace S47UfoTropesLocal;if(FMath::IsFinite(RoadX)&&FMath::IsFinite(RoadZ))Book().Lure.Add(Night,FVector2D(RoadX,RoadZ));}
+void S47UfoTropes::ClearHive(){using namespace S47UfoTropesLocal;FHiveBook& B=Book();const int32 Keep=B.Seed;B=FHiveBook();B.Seed=Keep;}
+bool S47UfoTropes::Shown(EKind K,int32 Night){using namespace S47UfoTropesLocal;return Book().ShownSet.Contains(KeyOf(K,Night));}
+bool S47UfoTropes::WakePlace(int32 Night,double& OutRoadX,double& OutRoadZ){using namespace S47UfoTropesLocal;const FVector2D* P=Book().Wake.Find(Night);if(!P)return false;OutRoadX=P->X;OutRoadZ=P->Y;return true;}
 bool S47UfoTropes::AnswerPlace(int32 Night,double& OutRoadX,double& OutRoadZ,FString& OutPlaceId)
-{
+{using namespace S47UfoTropesLocal;
  const FHiveBook::FAns* A=Book().Answer.Find(Night);if(!A)return false;OutRoadX=A->At.X;OutRoadZ=A->At.Y;OutPlaceId=A->Id;return true;
 }
-void S47UfoTropes::NoteAnswerPlace(int32 Night,double RoadX,double RoadZ,const FString& PlaceId){FHiveBook::FAns A;A.At=FVector2D(RoadX,RoadZ);A.Id=PlaceId;Book().Answer.Add(Night,A);Book().ShownSet.Add(KeyOf(EKind::AnswerBearing,Night));}
+void S47UfoTropes::NoteAnswerPlace(int32 Night,double RoadX,double RoadZ,const FString& PlaceId){using namespace S47UfoTropesLocal;FHiveBook::FAns A;A.At=FVector2D(RoadX,RoadZ);A.Id=PlaceId;Book().Answer.Add(Night,A);Book().ShownSet.Add(KeyOf(EKind::AnswerBearing,Night));}
 
 // ---------------------------------------------------------------- the gates (pure)
-float S47UfoTropes::Roll(int32 Seed,int32 Night,uint32 Salt){return float(Mix(uint32(Seed)*2654435761u^uint32(Night)*2246822519u^Salt)%100000u)/100000.f;}
-bool S47UfoTropes::NearOk(int32 Night,double Hour){return Night>=5&&Hour>=22.;}
-int32 S47UfoTropes::Budget(int32 Week){return Week<=1?1:Week==2?2:3;}
+float S47UfoTropes::Roll(int32 Seed,int32 Night,uint32 Salt){using namespace S47UfoTropesLocal;return float(Mix(uint32(Seed)*2654435761u^uint32(Night)*2246822519u^Salt)%100000u)/100000.f;}
+bool S47UfoTropes::NearOk(int32 Night,double Hour){using namespace S47UfoTropesLocal;return Night>=5&&Hour>=22.;}
+int32 S47UfoTropes::Budget(int32 Week){using namespace S47UfoTropesLocal;return Week<=1?1:Week==2?2:3;}
 double S47UfoTropes::StartHour(EKind K,int32 Seed,int32 Night)
-{
+{using namespace S47UfoTropesLocal;
  const float R=Roll(Seed,Night,0x53544152u+uint32(K)*7919u);
  switch(K)
  {
@@ -158,7 +158,7 @@ double S47UfoTropes::StartHour(EKind K,int32 Seed,int32 Night)
  }
 }
 bool S47UfoTropes::Hard(EKind K,const FGate& G)
-{
+{using namespace S47UfoTropesLocal;
  if(G.Night<1||G.bDone)return false;
  switch(K)
  {
@@ -167,7 +167,7 @@ bool S47UfoTropes::Hard(EKind K,const FGate& G)
  case EKind::DevicesPoint:return G.bBearing&&G.Hour>=20.&&G.Hour<30.;
  case EKind::Compass:return true;
  case EKind::DogWave:return G.Night>=2&&G.bNearTown&&G.Hour>=21.&&G.Hour<26.5;
- case EKind::ShadowPass:return G.Night>=2&&G.bLureIgnored&&!G.bIndoors&&G.Hour>=22.&&G.Hour<28.5;
+ case EKind::ShadowPass:return G.Night>=5&&G.bLureIgnored&&!G.bIndoors&&G.Hour>=22.&&G.Hour<28.5;
  case EKind::OdoMiles:return G.bTakenJust;
  // SARO safer: nothing is taken, and never on the night of a taking or the night after (the dread ledger's bar)
  case EKind::SleepVisit:return G.Night>=22&&G.bAtSaro&&G.Hour>=22.&&G.Hour<31.&&G.TakenOn!=G.Night&&G.TakenOn!=G.Night-1&&IgnoresLures(G.bHive,G.EmitReact,G.EmitTrials);
@@ -176,7 +176,7 @@ bool S47UfoTropes::Hard(EKind K,const FGate& G)
  }
 }
 float S47UfoTropes::Chance(EKind K,const FGate& G)
-{
+{using namespace S47UfoTropesLocal;
  switch(K)
  {
  case EKind::Pacer:return G.Week<=1?.3f:G.bLure?.85f:G.bBearing?.5f:.15f;
@@ -187,23 +187,23 @@ float S47UfoTropes::Chance(EKind K,const FGate& G)
  }
 }
 bool S47UfoTropes::Want(EKind K,const FGate& G)
-{
+{using namespace S47UfoTropesLocal;
  if(!On(K)||!Hard(K,G))return false;
  if(EventKind(K)&&G.Spent>=Budget(G.Week))return false;
  if(G.HiveSay==0)return false;
  if(G.HiveSay==1)return true;
  return Roll(G.Seed,G.Night,0x57414e54u+uint32(K)*104729u)<Chance(K,G);
 }
-bool S47UfoTropes::IgnoresLures(bool bHive,float EmitReact,int32 EmitTrials){return bHive&&EmitTrials>=3&&EmitReact<=.35f;}
+bool S47UfoTropes::IgnoresLures(bool bHive,float EmitReact,int32 EmitTrials){using namespace S47UfoTropesLocal;return bHive&&EmitTrials>=3&&EmitReact<=.35f;}
 
 // ---------------------------------------------------------------- the shapes (pure)
-double S47UfoTropes::PacerDistance(bool bNear,float Roll01){return bNear?85.+45.*Roll01:300.+180.*Roll01;}
-double S47UfoTropes::PacerHeight(bool bNear){return bNear?24.:48.;}
-double S47UfoTropes::PacerAngle(bool bHasLure,double FacingDot){return !bHasLure?105.:FacingDot>.7?14.:FacingDot>.2?40.:68.;}
-double S47UfoTropes::PacerLength(int32 Seed,int32 Night){return 75.+70.*Roll(Seed,Night,0x4c454e47u);}
-double S47UfoTropes::DialFor(double BearingDeg){return DialLo+(Wrap360(BearingDeg)/360.)*(DialHi-DialLo);}
+double S47UfoTropes::PacerDistance(bool bNear,float Roll01){using namespace S47UfoTropesLocal;return bNear?85.+45.*Roll01:300.+180.*Roll01;}
+double S47UfoTropes::PacerHeight(bool bNear){using namespace S47UfoTropesLocal;return bNear?24.:48.;}
+double S47UfoTropes::PacerAngle(bool bHasLure,double FacingDot){using namespace S47UfoTropesLocal;return !bHasLure?105.:FacingDot>.7?14.:FacingDot>.2?40.:68.;}
+double S47UfoTropes::PacerLength(int32 Seed,int32 Night){using namespace S47UfoTropesLocal;return 75.+70.*Roll(Seed,Night,0x4c454e47u);}
+double S47UfoTropes::DialFor(double BearingDeg){using namespace S47UfoTropesLocal;return DialLo+(Wrap360(BearingDeg)/360.)*(DialHi-DialLo);}
 double S47UfoTropes::SweepAt(double T,double StopKHz)
-{
+{using namespace S47UfoTropesLocal;
  constexpr int32 Steps=9;
  const double Stop=FMath::Clamp(StopKHz,DialLo,DialHi);
  if(T<=0)return DialLo;
@@ -214,7 +214,7 @@ double S47UfoTropes::SweepAt(double T,double StopKHz)
  return In<.3?FMath::Lerp(A,B,FMath::SmoothStep(0.,1.,In/.3)):B;
 }
 double S47UfoTropes::PullOf(const FS47OmenSource& Src,const FVector& Where)
-{
+{using namespace S47UfoTropesLocal;
  if(Src.bResidual||Src.bHushOnly||FS47Omen::IsScript(Src.Id)||Src.Id.IsEmpty())return 0;
  const double Reach=FMath::Max(CompassMinReach,Src.Reach*CompassWiden);
  const double D=FVector2D(Src.At.X-Where.X,Src.At.Z-Where.Z).Size();
@@ -223,7 +223,7 @@ double S47UfoTropes::PullOf(const FS47OmenSource& Src,const FVector& Where)
  return FMath::Clamp(K*1.6,0.,1.);
 }
 bool S47UfoTropes::CompassPick(const TArray<FS47OmenSource>& In,const FVector& Where,TFunctionRef<bool(const FString&)> Missed,FVector& OutFrom,double& OutK,FString& OutId)
-{
+{using namespace S47UfoTropesLocal;
  OutK=0;bool bAny=false;
  for(const FS47OmenSource& Src:In)
  {
@@ -233,9 +233,9 @@ bool S47UfoTropes::CompassPick(const TArray<FS47OmenSource>& In,const FVector& W
  }
  return bAny;
 }
-double S47UfoTropes::CardReading(double Heading,double ThingAz){return Wrap360(Heading-ThingAz);}
+double S47UfoTropes::CardReading(double Heading,double ThingAz){using namespace S47UfoTropesLocal;return Wrap360(Heading-ThingAz);}
 void S47UfoTropes::WavePoints(const FVector2D& Player,double WayDeg,int32 Seed,TArray<FVector2D>& OutAt,TArray<double>& OutWhen)
-{
+{using namespace S47UfoTropesLocal;
  OutAt.Reset();OutWhen.Reset();
  const FVector2D W=WayVec(WayDeg),Side(-W.Y,W.X);
  const float SideSign=Roll(Seed,0,0x53494445u)<.5f?-1.f:1.f;
@@ -248,30 +248,30 @@ void S47UfoTropes::WavePoints(const FVector2D& Player,double WayDeg,int32 Seed,T
   T+=1.05+.13*I+.5*Roll(Seed,I,0x47415053u);
  }
 }
-FVector2D S47UfoTropes::BandAt(const FVector2D& Player,double WayDeg,double T){return Player+WayVec(WayDeg)*(-BandBack+BandSpeed*FMath::Max(0.,T));}
-double S47UfoTropes::BandLen(){return 2.*BandBack/BandSpeed;}
+FVector2D S47UfoTropes::BandAt(const FVector2D& Player,double WayDeg,double T){using namespace S47UfoTropesLocal;return Player+WayVec(WayDeg)*(-BandBack+BandSpeed*FMath::Max(0.,T));}
+double S47UfoTropes::BandLen(){using namespace S47UfoTropesLocal;return 2.*BandBack/BandSpeed;}
 double S47UfoTropes::BandOpacity(double T)
-{
+{using namespace S47UfoTropesLocal;
  const double L=BandLen();
  if(T<=0||T>=L)return 0;
  return FMath::Min(1.,FMath::Min(T/4.,(L-T)/4.));
 }
-double S47UfoTropes::ShadowDelayS(int32 Seed,int32 Night){return (25.+35.*Roll(Seed,Night,0x53484144u))*60.;}
+double S47UfoTropes::ShadowDelayS(int32 Seed,int32 Night){using namespace S47UfoTropesLocal;return (25.+35.*Roll(Seed,Night,0x53484144u))*60.;}
 double S47UfoTropes::OdoMiles(int32 Seed,int32 Night)
-{
+{using namespace S47UfoTropesLocal;
  double Miles=FMath::RoundToDouble((9.+29.*Roll(Seed,Night,0x4f444f4du))*10.)/10.;
  // a reading of 47 anywhere belongs to the station's story, not to this: a tenth on
  while(FString::Printf(TEXT("%.1f"),Miles).Contains(TEXT("47")))Miles+=.1;
  return Miles;
 }
 const TCHAR* S47UfoTropes::WayWords(double Deg)
-{
+{using namespace S47UfoTropesLocal;
  static const TCHAR* const W[]={TEXT("north"),TEXT("north-east"),TEXT("east"),TEXT("south-east"),TEXT("south"),TEXT("south-west"),TEXT("west"),TEXT("north-west")};
  return W[int32(FMath::Fmod(Wrap360(Deg)+22.5,360.)/45.)%8];
 }
-FString S47UfoTropes::RecordKey(EKind K,int32 Night){return FString::Printf(TEXT("dread_lure_%s_d%d"),Name(K),Night);}
+FString S47UfoTropes::RecordKey(EKind K,int32 Night){using namespace S47UfoTropesLocal;return FString::Printf(TEXT("dread_lure_%s_d%d"),Name(K),Night);}
 FString S47UfoTropes::RecordOf(EKind K,const FString& Clock,int32 A,double Deg,double X)
-{
+{using namespace S47UfoTropesLocal;
  const int32 Whole=int32(FMath::RoundToDouble(FS47Places::Whole(Wrap360(Deg))));
  switch(K)
  {
@@ -390,7 +390,7 @@ namespace S47UfoTropesLocal
 
 // ---------------------------------------------------------------- the act's place for the devices
 bool S47UfoTropes::ActPlace(US47Main* M,double& OutRoadX,double& OutRoadZ)
-{
+{using namespace S47UfoTropesLocal;
  if(!On(EKind::DevicesPoint)||!M||!M->IsFreeform()||!M->Freeform)return false;
  // asked by the sets every frame: worked out twice a second
  static const US47Main* AskedBy=nullptr;static double AskedAt=-1e9,X=0,Z=0;static bool bHad=false;
@@ -404,14 +404,14 @@ bool S47UfoTropes::ActPlace(US47Main* M,double& OutRoadX,double& OutRoadZ)
  return true;
 }
 bool S47UfoTropes::DevicesAzFrom(US47Main* M,double RoadX,double RoadZ,double& OutAz)
-{
+{using namespace S47UfoTropesLocal;
  double X=0,Z=0;
  if(!ActPlace(M,X,Z))return false;
  OutAz=FS47Places::AzimuthOf(RoadX,RoadZ,X,Z);
  return FMath::IsFinite(OutAz);
 }
 bool S47UfoTropes::DevicesPointThree(US47Main* M,FVector& OutAt)
-{
+{using namespace S47UfoTropesLocal;
  double X=0,Z=0;
  if(!M||!M->Web||!ActPlace(M,X,Z))return false;
  return Three(M,M->Web->Area(),X,Z,OutAt);
@@ -419,7 +419,7 @@ bool S47UfoTropes::DevicesPointThree(US47Main* M,FVector& OutAt)
 
 // ---------------------------------------------------------------- the compass
 void S47UfoTropes::DashCompass(US47Main* M,const FVector& TruckAt,double Heading,double& InOutTarget)
-{
+{using namespace S47UfoTropesLocal;
  if(!On(EKind::Compass)||!M||!M->IsFreeform()||!M->Omen||!M->Web||!FMath::IsFinite(InOutTarget))return;
  FVector From;double K=0;FString Id;
  const FS47Omen& O=*M->Omen;
@@ -433,7 +433,7 @@ void S47UfoTropes::DashCompass(US47Main* M,const FVector& TruckAt,double Heading
  InOutTarget+=Wrap180(Read-InOutTarget)*FMath::Min(1.,K*1.4);
 }
 void S47UfoTropes::NeedleTarget(US47Main* M,S47NeedleInstrument::FTarget& T)
-{
+{using namespace S47UfoTropesLocal;
  if(!On(EKind::Compass)||!M||!M->Omen||!M->Player||!M->Web||T.bCircle)return;
  const FVector Foot=M->Player->Pos;
  FVector From;double K=0;FString Id;
@@ -449,7 +449,7 @@ void S47UfoTropes::NeedleTarget(US47Main* M,S47NeedleInstrument::FTarget& T)
 
 // ---------------------------------------------------------------- the radio's dial
 bool S47UfoTropes::DialOverride(double& InOutX,bool& bInOutOn)
-{
+{using namespace S47UfoTropesLocal;
  const FRadio& R=S().Radio;
  if(!R.bOn||!On(EKind::RadioSweep))return false;
  InOutX=S47Radio::DialX(SweepAt(R.Age,R.StopKHz));bInOutOn=true;
@@ -566,8 +566,9 @@ namespace S47UfoTropesLocal
    if(P.Hum.IsValid())P.Hum->Frame(M,Show>0,Ats,Shows,S47Three::ToThree(M->Player->EyeUE()),Dt);
   }
   // a real source for the gear and the compass (the lamp, the radio, the needle read it)
-  if(M->Omen&&Show>.05)
+  if(M->Omen&&Show>.05&&(P.PostIn-=Dt)<=0)
   {
+   P.PostIn=.3;
    FS47OmenSource Src;Src.Id=TEXT("lure:pacer");Src.At=P.Lights[0];Src.Severity=P.bNear?.5:.3;Src.Reach=P.bNear?240.:520.;
    M->Omen->Post(Src,1.);
   }
@@ -713,15 +714,21 @@ namespace S47UfoTropesLocal
  void Odo(US47Main* M,const FGate& G,const FLive& L)
  {
   FS47FreeformSession& F=*M->Freeform;
-  const double Miles=OdoMiles(G.Seed,G.TakenOn);
-  if(M->World)M->World->AddMiles(Miles);
+  double Miles=OdoMiles(G.Seed,G.TakenOn);
+  // the dash's whole reading never shows 47 just after the jump either: a tenth more until it does not
+  if(M->World)
+  {
+   const auto Shows47=[](double V){return FString::Printf(TEXT("%.1f"),FMath::FloorToDouble(V*10.+1e-6)/10.).Contains(TEXT("47"));};
+   for(int32 I=0;I<200&&(Shows47(S47_ODOMETER_OUT+M->World->Odometer()+Miles)||Shows47(Miles));++I)Miles+=.1;
+   M->World->AddMiles(Miles);
+  }
   double Az=0;
   if(L.bMe)
   {
    Book().Wake.Add(G.Night,FVector2D(L.Px,L.Pz));
    Az=FS47Places::AzimuthOf(S47StrikeField::SaroX,S47StrikeField::SaroZ,L.Px,L.Pz);
    if(F.Places&&FVector2D::Distance(FVector2D(L.Px,L.Pz),FVector2D(S47StrikeField::SaroX,S47StrikeField::SaroZ))>250.)
-    F.Places->AddCarFix(S47StrikeField::SaroX,S47StrikeField::SaroZ,Az,FS47Places::WindowTarget,L.Clock,F.Day());
+    F.Places->AddCarFix(S47StrikeField::SaroX,S47StrikeField::SaroZ,Az,MilesLine,L.Clock,F.Day());
   }
   Record(M,EKind::OdoMiles,G.Night,RecordOf(EKind::OdoMiles,S47Crosstalk::ClockWords(L.Clock),0,Az,Miles));
   if(M->Audio){FS47Sound T;T.Gain=.14f;T.Rate=.7f;M->Audio->Sfx(TEXT("click"),T);}
@@ -759,6 +766,8 @@ namespace S47UfoTropesLocal
   FSleep& Sl=S().Sleep;
   if(!Sl.bOn)return;
   Sl.Age+=FMath::Clamp(Dt,0.,.1);
+  // off the cot: it is over, nothing spent, nothing written
+  if(!M->Player||FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(Sl.Lay.X,Sl.Lay.Z))>1.){EndSleep(M);if(M->UI)M->UI->Fade(false);return;}
   // 0 the dark; 2.4 the eyes open on it; 10.5 the light floods, the dark again; 12.5 the sleep itself
   if(Sl.Age>=2.4&&!Sl.bShown)
   {
@@ -790,17 +799,19 @@ namespace S47UfoTropesLocal
   {
    Sl.bThen=true;
    TFunction<void()> Then=MoveTemp(Sl.Then);
-   const int32 Night=S().Night;
+   FState& St=S();
    EndSleep(M);
-   if(M->Freeform)Record(M,EKind::SleepVisit,Night,RecordOf(EKind::SleepVisit,FString()));
-   if(M->UI)M->UI->Fade(false);
+   // the sleep itself, under the dark still: spent and written down only if it is had (SleepAccepted); refused, the screen comes back
+   St.SleepOwed=St.Night;
    if(Then)Then();
+   if(St.SleepOwed){St.SleepOwed=0;if(M->UI)M->UI->Fade(false);}
   }
  }
 
  void Reset(US47Main* M)
  {
   FState& St=S();
+  if(St.Sleep.bOn&&M&&M->UI)M->UI->Fade(false); // (a visit cut off: the screen comes back)
   EndPacer(M,false);EndShadow(M,false);EndSleep(M);St.Radio.bOn=false;
   const FPacer Keep=St.Pacer;const TSharedPtr<FS47PaleBody> KeepBody=St.Sleep.Body;
   St=FState();
@@ -811,7 +822,7 @@ namespace S47UfoTropesLocal
 
 // ---------------------------------------------------------------- the step
 void S47UfoTropes::Step(US47Main* M,double Dt)
-{
+{using namespace S47UfoTropesLocal;
  FState& St=S();
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||!M->Player||!FMath::IsFinite(Dt))
  {
@@ -861,7 +872,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
  for(const EKind K:{EKind::Pacer,EKind::RadioSweep,EKind::DogWave,EKind::ShadowPass})
  {
   const FGate G=For(K,Base);
-  if(G.Hour<StartHour(K,G.Seed,G.Night)||!Want(K,G))continue;
+  if((G.Hour<StartHour(K,G.Seed,G.Night)&&!Book().Soon.Contains(KeyOf(K,G.Night)))||!Want(K,G))continue;
   if(!Claim(M,K,G.Night))continue;
   bool bOk=false;
   switch(K)
@@ -877,7 +888,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
 }
 
 bool S47UfoTropes::Start(US47Main* M,EKind K)
-{
+{using namespace S47UfoTropesLocal;
  if(!M||!M->IsFreeform()||!M->Freeform||!M->Player||!On(K)||Busy())return false;
  FGate Base;FLive L;
  if(!Gather(M,Base,L))return false;
@@ -895,12 +906,12 @@ bool S47UfoTropes::Start(US47Main* M,EKind K)
 }
 
 bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()> Then)
-{
+{using namespace S47UfoTropesLocal;
  if(!On(EKind::SleepVisit)||!M||!M->IsFreeform()||!M->Freeform||!M->Player||!M->Web||Busy())return false;
  FGate Base;FLive L;
  if(!Gather(M,Base,L))return false;
  FGate G=For(EKind::SleepVisit,Base);
- G.bDone=M->Freeform->HasFinding(RecordKey(EKind::SleepVisit,G.Night));
+ for(int32 Nt=22;Nt<=40&&!G.bDone;++Nt)G.bDone=M->Freeform->HasFinding(RecordKey(EKind::SleepVisit,Nt)); // once a game: its note
  if(!Want(EKind::SleepVisit,G))return false;
  AS47Walker* P=M->Player.Get();
  if(P->ViewLayer&&P->ViewLayerOwner)return false; // someone else holds the view
@@ -919,8 +930,6 @@ bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()>
   if(Free>BestFree){BestFree=Free;BestDir=Dir;}
  }
  if(BestFree<2.4)return false;
- // once a game (kept in the save with FS47Attention's said keys)
- if(M->Freeform->Attention&&!M->Freeform->Attention->FeltSayOnce(TEXT("ufotrope:sleep:once")))return false;
  if(!Claim(M,EKind::SleepVisit,G.Night))return false;
  FSleep& Sl=S().Sleep;
  const double Dist=FMath::Min(BestFree-.7,4.6);
@@ -937,7 +946,7 @@ bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()>
  }
  const FVector Look=(Sl.Feet+FVector(0,1.55,0))-FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
  Sl.Yaw=FMath::Atan2(-Look.X,-Look.Z);Sl.Pitch=FMath::Atan2(Look.Y,FVector2D(Look.X,Look.Z).Size());
- Sl.Age=0;Sl.bShown=false;Sl.bThen=false;Sl.bOn=true;Sl.Then=MoveTemp(Then);
+ Sl.Age=0;Sl.bShown=false;Sl.bThen=false;Sl.bOn=true;Sl.Then=MoveTemp(Then);Sl.Lay=P->Pos;
  // the view will not turn: held on the doorway, a tremor and no more
  P->ViewLayerOwner=&Sl;
  P->ViewLayer=[](double Dt,double& Yaw,double& Pitch,float& FovK)
@@ -953,9 +962,62 @@ bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()>
  return true;
 }
 
+void S47UfoTropes::SleepAccepted(US47Main* M)
+{
+ using namespace S47UfoTropesLocal;
+ FState& St=S();
+ if(!St.SleepOwed||!M||!M->Freeform)return;
+ const int32 Night=St.SleepOwed;St.SleepOwed=0;
+ // spent for the game now (its note is the mark: SleepVisit asks for it), and the cot's own dark and morning go on from here
+ Record(M,EKind::SleepVisit,Night,RecordOf(EKind::SleepVisit,FString()));
+ UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: the visit at the cot is spent, night %d (the sleep was had)"),Night);
+}
+
+// ---------------------------------------------------------------- the Hive's adapter
+bool S47UfoTropes::KindOf(const TCHAR* Kind,EKind& Out)
+{
+ static const TCHAR* const Names[]={TEXT("pacer_lights"),TEXT("radio_sweep"),TEXT("devices_point"),TEXT("compass_channel"),TEXT("dog_wave"),TEXT("shadow_band"),TEXT("odometer_miles"),TEXT("sleep_visit"),TEXT("answer_bearing")};
+ static_assert(UE_ARRAY_COUNT(Names)==int32(EKind::Count),"a Hive name for every trope");
+ if(!Kind)return false;
+ for(int32 I=0;I<int32(EKind::Count);++I)if(FCString::Stricmp(Kind,Names[I])==0){Out=EKind(I);return true;}
+ return false;
+}
+namespace S47UfoTropesLocal
+{
+ // tonight's lure place from the Hive's emissions, pinned when the Hive has not said one (the lure first, else the strongest with a bearing)
+ void PinLure(int32 Night)
+ {
+  if(Book().Lure.Contains(Night)||!S47Hive::On())return;
+  const FS47HiveEmission* Best=nullptr;
+  for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
+  {
+   if(E.Night!=Night||!E.bBearing||E.bAtSaro||E.bNoPlace||E.DistanceM<=0)continue;
+   if(!Best||(E.bLure&&!Best->bLure)||(E.bLure==Best->bLure&&E.Strength>Best->Strength))Best=&E;
+  }
+  if(Best){const FVector2D P=S47Crosstalk::PointAt(Best->BearingDeg,Best->DistanceM);SetLurePlace(Night,P.X,P.Y);}
+ }
+}
+bool S47UfoTropes::HiveWant(const TCHAR* Kind,int32 Night)
+{
+ using namespace S47UfoTropesLocal;
+ EKind K;
+ if(!KindOf(Kind,K)||!On(K))return false;
+ PinLure(Night);
+ HiveSays(K,Night,1);
+ return true;
+}
+bool S47UfoTropes::HiveStart(const TCHAR* Kind,int32 Night)
+{
+ using namespace S47UfoTropesLocal;
+ EKind K;
+ if(!HiveWant(Kind,Night)||!KindOf(Kind,K))return false;
+ Book().Soon.Add(KeyOf(K,Night));
+ return true;
+}
+
 // ---------------------------------------------------------------- self test
 bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
-{
+{using namespace S47UfoTropesLocal;
  bool bOk=true;
  auto Check=[&](bool bCond,const FString& What){Lines.Add(FString::Printf(TEXT("%s ufo tropes: %s"),bCond?TEXT("ok"):TEXT("FAIL"),*What));bOk&=bCond;};
  // the switches: each 0 is the old game
@@ -964,13 +1026,13 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   for(int32 I=0;I<int32(EKind::Count);++I)
   {
    IConsoleVariable* V=Cv(EKind(I));if(!V){bAllOff=false;continue;}
-   const int32 Was=V->GetInt();
-   V->Set(0,ECVF_SetByConsole);
+   const int32 Was=V->GetInt();const EConsoleVariableFlags Pri=EConsoleVariableFlags(V->GetFlags()&ECVF_SetByMask);
+   V->Set(0,Pri);
    FGate G;G.Night=25;G.Week=4;G.Hour=24;G.bDriving=G.bOnAir=G.bBearing=G.bNearTown=G.bLureIgnored=G.bAtSaro=G.bTakenJust=G.bHive=true;G.EmitTrials=6;G.EmitReact=.1f;G.HiveSay=1;
    bAllOff&=!Want(EKind(I),G);
-   V->Set(1,ECVF_SetByConsole);
+   V->Set(1,Pri);
    bAllOn&=Want(EKind(I),G);
-   V->Set(Was,ECVF_SetByConsole);
+   V->Set(Was,Pri);
   }
   Check(bAllOff&&bAllOn,TEXT("every trope off with its switch at 0; with the Hive's yes and its gates met, on with it at 1"));
  }
@@ -989,8 +1051,8 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   FGate H=V;H.HiveSay=0;
   Check(!Want(EKind::SleepVisit,H),TEXT("the Hive's no holds it back"));
   FGate Sh;Sh.Night=9;Sh.Week=2;Sh.Hour=25;Sh.bLureIgnored=true;
-  FGate Sh2=Sh;Sh2.bIndoors=true;FGate Sh3=Sh;Sh3.bLureIgnored=false;FGate Sh4=Sh;Sh4.Hour=21;
-  Check(Hard(EKind::ShadowPass,Sh)&&!Hard(EKind::ShadowPass,Sh2)&&!Hard(EKind::ShadowPass,Sh3)&&!Hard(EKind::ShadowPass,Sh4),TEXT("the shadow only for a lure let go, outdoors, after 22:00"));
+  FGate Sh2=Sh;Sh2.bIndoors=true;FGate Sh3=Sh;Sh3.bLureIgnored=false;FGate Sh4=Sh;Sh4.Hour=21;FGate Sh5=Sh;Sh5.Night=4;
+  Check(Hard(EKind::ShadowPass,Sh)&&!Hard(EKind::ShadowPass,Sh2)&&!Hard(EKind::ShadowPass,Sh3)&&!Hard(EKind::ShadowPass,Sh4)&&!Hard(EKind::ShadowPass,Sh5),TEXT("the shadow only for a lure let go, outdoors, after 22:00, from night 5"));
   FGate B;B.Night=3;B.Week=1;B.Hour=23;B.bDriving=true;B.HiveSay=1;B.Spent=1;
   FGate B2=B;B2.Spent=0;
   Check(!Want(EKind::Pacer,B)&&Want(EKind::Pacer,B2)&&Budget(1)==1&&Budget(2)==2&&Budget(4)==3,TEXT("a night's budget of the event tropes: one in week 1, two in week 2, three after"));
@@ -1067,6 +1129,10 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
    TEXT("the Hive's say is per kind and per night; the answer's place is kept for it"));
   HiveSays(EKind::DogWave,12,-1);
   Check(HiveSaid(EKind::DogWave,12)==-1,TEXT("say -1 gives the night back to the trope's own gate"));
+  EKind Kd=EKind::Count;
+  const bool bNames=KindOf(TEXT("pacer_lights"),Kd)&&Kd==EKind::Pacer&&KindOf(TEXT("shadow_band"),Kd)&&Kd==EKind::ShadowPass&&KindOf(TEXT("answer_bearing"),Kd)&&Kd==EKind::AnswerBearing&&!KindOf(TEXT("nothing"),Kd)&&!KindOf(nullptr,Kd);
+  Check(bNames&&HiveStart(TEXT("radio_sweep"),14)&&HiveSaid(EKind::RadioSweep,14)==1&&Book().Soon.Contains(KeyOf(EKind::RadioSweep,14))&&!HiveWant(TEXT("bogus"),14),
+   TEXT("the Hive's adapter: its nine names, a want is the Hive's yes, a start does not wait for the hour"));
   Book()=Was;
  }
  // the words

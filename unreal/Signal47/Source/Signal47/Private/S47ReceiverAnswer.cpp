@@ -273,7 +273,7 @@ void S47ReceiverAnswer::Step(US47Main* M, double Dt, bool bPowered)
 		// there (the site's own: what waits at them is FS47FarmSite's visit in their hours), the place for the Hive; no thought, a dry note
 		const FVector2D Was = St.FieldAt; St.Field.Reset();
 		const double Az = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Was.X, Was.Y);
-		if (F.Places) F.Places->AddCarFix(S47StrikeField::SaroX, S47StrikeField::SaroZ, Az, FS47Places::WindowTarget, F.Clock(), F.Day());
+		if (F.Places) F.Places->AddCarFix(S47StrikeField::SaroX, S47StrikeField::SaroZ, Az, S47UfoTropes::AnswerLine, F.Clock(), F.Day());
 		FString PlaceId; FVector2D PlaceAt = Was;
 		if (F.EventPlaces)
 		{
