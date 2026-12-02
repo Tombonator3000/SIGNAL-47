@@ -102,6 +102,14 @@ void S47InvasionSneak::Shape(S47AlienAI::FIntent& I, const FTrack& T, bool bRule
  I.Pace = FMath::Min(I.Pace, SearchPace); I.bRun = false; I.bMayHurt = false;
 }
 
+S47InvasionSneak::FLights S47InvasionSneak::LightsToggle(const FLights& Now, FLights& Saved, bool bTorchUsable)
+{
+ if (Now.Any()) { Saved = Now; return FLights(); }
+ FLights Back = Saved; Back.bTorch &= bTorchUsable;
+ if (!Back.Any()) Back.bGun = true;
+ return Back;
+}
+
 double S47InvasionSneak::BeatEvery(double Dist) { return FMath::Lerp(.55, 1.25, FMath::Clamp(FMath::IsFinite(Dist) ? Dist / CloseM : 1., 0., 1.)); }
 double S47InvasionSneak::BeatStrength(double Dist) { return FMath::Lerp(.75, .25, FMath::Clamp(FMath::IsFinite(Dist) ? Dist / CloseM : 1., 0., 1.)); }
 
@@ -176,6 +184,23 @@ bool S47InvasionSneak::SelfTest(TArray<FString>& Lines)
   bool bHeld = true; for (int32 F = 0; F < 55; ++F) { Step(R, EKind::Small, Away, Body, Off, Low, .1, true, 5, &Ev); bHeld &= !R.bLost; }
   Check(bHeld, FString::Printf(TEXT("fired and run off at once: found for %.0f s wherever the player goes"), RevealSeconds));
  }
+ // the light key's one toggle: dark and back, round trip, whatever was on
+ {
+  bool bTrip = true;
+  for (int32 Mask = 1; Mask < 4; ++Mask)
+  {
+   FLights Saved; FLights On; On.bGun = (Mask & 1) != 0; On.bTorch = (Mask & 2) != 0;
+   const FLights Dark = LightsToggle(On, Saved, true), Back = LightsToggle(Dark, Saved, true);
+   bTrip &= !Dark.Any() && Back.bGun == On.bGun && Back.bTorch == On.bTorch;
+  }
+  FLights Fresh; const FLights First = LightsToggle(FLights(), Fresh, true);
+  FLights Saved2; FLights Both; Both.bGun = Both.bTorch = true;
+  const FLights Dark2 = LightsToggle(Both, Saved2, true), NoTorch = LightsToggle(Dark2, Saved2, false);
+  FLights Saved3; FLights TorchOnly; TorchOnly.bTorch = true;
+  const FLights Dark3 = LightsToggle(TorchOnly, Saved3, true), Dead = LightsToggle(Dark3, Saved3, false);
+  Check(bTrip && First.bGun && !First.bTorch && NoTorch.bGun && !NoTorch.bTorch && Dead.bGun && !Dead.bTorch,
+   TEXT("the light key: anything on and all go dark; again and exactly what was on comes back (the gun's lamp, the flashlight, both); nothing before: the gun's lamp; a flashlight gone dead: the gun's lamp instead"));
+ }
  Check(BeatEvery(1) < BeatEvery(6) && BeatStrength(1) > BeatStrength(6) && BeatEvery(std::numeric_limits<double>::quiet_NaN()) == BeatEvery(CloseM), TEXT("the heartbeat is quicker and stronger the nearer a lost one is"));
  Check(MayLose(Low) && !MayLose(Stand) && MayLose(FPlayer{ 0, false, 1 }) && MayLose(FPlayer{ 1, true, 0 }), TEXT("lost only with the player low or the lamp off"));
  return Ok;
@@ -213,13 +238,16 @@ bool FS47InvasionSneakRun::LampDark() const { return bLampDark && S47InvasionSne
 bool FS47InvasionSneakRun::ToggleLamp()
 {
  if (!S47InvasionSneak::On() || !M || !FS47DevWaves::On(M) || M->Mode != US47Main::EMode::Play || M->ModalOpen()) return false;
- // (the review of 2 Dec) never in the way of the light key's own uses: the camera raised is its flash, and a flashlight that is on is put
- // out by it first (then the player can be lost); only then is it the gun's lamp
+ // (the review of 2 Dec) the camera raised: the key is its flash. Otherwise one "lights" toggle for the gun's lamp and the flashlight:
+ // anything on and all go dark; all dark and what was on comes back (S47InvasionSneak::LightsToggle)
  if (M->FieldCamera && M->FieldCamera->bRaised) return false;
- if (M->Night && M->Night->Flashlight && M->Night->Flashlight->bOn) return false;
- bLampDark = !bLampDark;
- if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .45f, .Rate = bLampDark ? .85f : 1.2f });
- UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: the gun's lamp %s"), bLampDark ? TEXT("out") : TEXT("on"));
+ FS47Flashlight* Torch = M->Night && M->Night->Flashlight ? M->Night->Flashlight.Get() : nullptr;
+ S47InvasionSneak::FLights Now; Now.bGun = !bLampDark; Now.bTorch = Torch && Torch->bOn;
+ const S47InvasionSneak::FLights Next = S47InvasionSneak::LightsToggle(Now, SavedLights, Torch && Torch->bHave && !Torch->Dead());
+ bLampDark = !Next.bGun;
+ if (Torch && Torch->bOn != Next.bTorch) Torch->bOn = Next.bTorch;
+ if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{ .Gain = .45f, .Rate = Next.Any() ? 1.2f : .85f });
+ UE_LOG(LogS47InvasionSneak, Display, TEXT("S47: INVASION: lights %s (gun's lamp %s, flashlight %s)"), Next.Any() ? TEXT("back") : TEXT("out"), Next.bGun ? TEXT("on") : TEXT("out"), Next.bTorch ? TEXT("on") : TEXT("out"));
  return true;
 }
 

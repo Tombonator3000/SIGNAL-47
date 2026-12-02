@@ -54,6 +54,11 @@ namespace S47InvasionSneak
  // A lost one searches: no faster than SearchPace, never at a run, never able to hurt. Untouched otherwise.
  SIGNAL47_API void Shape(S47AlienAI::FIntent& I, const FTrack& T, bool bRule);
  // The heartbeat's beat for a lost one Dist metres off (seconds between beats) and its strength (0 to 1).
+ // The light key in INVASION is one "lights" toggle (the review of 2 Dec): any of the player's lights on (the gun's lamp, the flashlight)
+ // and all go out, what was on kept in Saved; all out and what was on before comes back (the flashlight only if there is one to light),
+ // or the gun's lamp when nothing was. The camera raised is not asked (its flash).
+ struct FLights { bool bGun = false, bTorch = false; bool Any() const { return bGun || bTorch; } };
+ SIGNAL47_API FLights LightsToggle(const FLights& Now, FLights& Saved, bool bTorchUsable);
  SIGNAL47_API double BeatEvery(double Dist);
  SIGNAL47_API double BeatStrength(double Dist);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
@@ -83,6 +88,7 @@ private:
  double Clock = 0, BeatWait = 0, ThoughtAt = -1e9, FeetMps = 0;
  FVector2D FeetWas = FVector2D::ZeroVector;
  bool bFeetWas = false, bLampDark = false;
+ S47InvasionSneak::FLights SavedLights; // what was on before the player went dark
  int32 Losses = 0;
  S47InvasionSneak::FPlayer PlayerNow() const;
  void Think(const FString& Text, bool bForce = false);
