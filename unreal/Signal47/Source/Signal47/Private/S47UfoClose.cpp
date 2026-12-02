@@ -14,6 +14,7 @@
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
 #include "S47IndoorDread.h"
+#include "S47LightAct.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
@@ -316,6 +317,13 @@ namespace S47UfoCloseLocal
 		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30 || SaroHad(M, Night)) return;
 		if (M->Freeform->Attention && M->Freeform->Attention->Visiting()) return; // a visit at the station has the night
 		if (!S47UfoClose::HoursOk(Night, Hour) || !S47UfoClose::SaroTonight(M->Freeform->Seed(), Night)) return;
+		// LIGHTS-ONE-20261203 (s47.lights.NoOverlap): once a game, and only as the night's one light act (the Hive's pick holds the night)
+		if (S47LightAct::NoOverlap())
+		{
+			bool bHadBefore = S.SaroDoneNight > 0 && S.SaroDoneNight != Night;
+			for (int32 Before = S47UfoClose::SaroFromNight; Before < Night && !bHadBefore; ++Before) bHadBefore |= SaroHad(M, Before);
+			if (!S47LightAct::WindowsWith(true, bHadBefore) || !S47LightAct::May(TEXT("saro_windows"), Night)) return;
+		}
 		// its hour: drawn by the seed between 22:30 and 03:00
 		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
 		if (M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || Held(M) || S.P.bOn || M->Freeform->PowerFault()) return;
@@ -332,6 +340,7 @@ namespace S47UfoCloseLocal
 			Pane = FS47WindowWarn::PaneAt(Chest + (From - Chest) * K);
 		}
 		S.SaroDoneNight = Night;
+		S47LightAct::Note(TEXT("saro_windows"), Night);
 		S.W = FSaro(); S.W.bOn = true; S.W.bWay = true; S.W.From = From; S.W.Night = Night; S.W.Clock = M->Freeform->Clock(); S.W.Pane = Pane;
 		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: light at SARO's windows from above, night %d %s (north pane %d)"), Night, *Hm(S.W.Clock), Pane);
 	}

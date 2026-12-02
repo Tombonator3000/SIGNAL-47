@@ -3218,6 +3218,10 @@ void FS47Happenings::PlanTonight(int32 Night)
  PlanUnease(Night);
  PlanCues(Night);
 }
+static TAutoConsoleVariable<int32> CVarS47HumorLate(TEXT("s47.happen.HumorLate"),1,TEXT("HUMOR-LATE-20261203 (TOTAL-PAKKE.md 5, cut 8): 1 the humorous ones (the pink convertible, the singer, something tall and hairy, the small man at the pump) only in week one and after the thirty nights: never on nights 8 to 30, and never on the week's case's night. 0: as before (from night 7, once a week, the case's night excepted)."),ECVF_Default);
+bool S47HumorLate::On(){return CVarS47HumorLate.GetValueOnGameThread()!=0;}
+bool S47HumorLate::AllowedWith(bool bOn,int32 Night){return !bOn||Night<=WeekOneLast||Night>MonthLast;}
+bool S47HumorLate::Allowed(int32 Night){return AllowedWith(On(),Night);}
 void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool bCalm,bool bNoLanding,TMap<FString,double>& Out)
 {
  // The night's chance from director.json (per_night, times this week's worth of its level) and its hours (draw.at), so that they can
@@ -3235,6 +3239,8 @@ void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool b
  // M1-REACH-20261121 (audit gap 6): most weeks' humour comes in the evening instead, 22:30 to 01:30, for the singer or the car where the
  // player stands by one (BeginHumor holds the others to five); the rest still at the end of the night.
  if(S47M1::Reach())if(double* HumorAt=Out.Find(TEXT("humor")))if(FS47NightRhythm::Roll(Seed,Night,0x4d314855u)<.65f)*HumorAt=22.5+3.*FS47NightRhythm::Roll(Seed,Night,0x4d314856u);
+ // HUMOR-LATE-20261203 (s47.happen.HumorLate): none on nights 8 to 30 (the dice above are rolled as before, so the rest are not moved)
+ if(!S47HumorLate::Allowed(Night))Out.Remove(TEXT("humor"));
  Draw(TEXT("dogs_hush"),0x444f4753u,1,.3f,20.5,5.);
  Draw(TEXT("phone_empty"),0x50484f4eu,2,.2f,21.,4.);
  Draw(TEXT("animals_flee"),0x414e494du,1,.25f,21.,5.);
@@ -3980,7 +3986,8 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.
  const bool bRoadToCase=bSpine&&Night==7&&F->WeekCase&&!F->WeekCase->HoldsGround();
- if(!bForced&&bGround&&Id!=TEXT("humor")&&((!bRoadToCase&&FS47WeekCase::HoldsFarm(M))||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
+ // HUMOR-LATE-20261203 (s47.happen.HumorLate): the humour's exception is gone; the week's case holds its night from it too
+ if(!bForced&&bGround&&(Id!=TEXT("humor")||S47HumorLate::On())&&((!bRoadToCase&&FS47WeekCase::HoldsFarm(M))||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
  // D46-20261110 (D46-11): the event's script may hold it back by its gates (Content/Director/Events/<id>.json); never an F10 start.
  if(!bForced&&!S47EventScript::Allows(M,Id,Why))return false;
  // N1110 (ANIMALS-20261108): out on foot, the animals go first (a covey up all at once, a coyote stopped and staring) and the event follows
@@ -6081,6 +6088,7 @@ bool FS47Happenings::BeginHumor(const FString& Variant,bool bForced,FString& Why
 {
  auto* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(!bForced&&!S47HumorLate::Allowed(Night)){Why=TEXT("not in weeks two to four");return false;} // HUMOR-LATE-20261203
  if(!bForced&&Night-HumorNight<7){Why=TEXT("once a week at most");return false;}
  if(!bForced&&F->Director&&F->Director->DangerTonight()>0){Why=TEXT("not on a night with a danger");return false;}
  if(!bForced&&MetTotal<=0&&F->TimesTaken()<=0){Why=TEXT("nothing real has come yet");return false;}
@@ -9391,6 +9399,21 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   bNone&=!ReportCb(0,TEXT("the wash")).Contains(TEXT("come through"));
   const bool bPart=Short(5,20,TEXT("x")).Contains(TEXT("$5 of the $20"))&&ReportFound(5,TEXT("the wash")).Contains(TEXT("$5"))&&RigPaid(5).Contains(TEXT("$5"))&&JarFound(4,TEXT("the ring")).Contains(TEXT("$4"));
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
+ }
+ // HUMOR-LATE-20261203 (s47.happen.HumorLate): the humorous ones only in week one and after night 30; never drawn on nights 8 to 30
+ {
+  bool bRule=true;
+  for(int32 Night=1;Night<=45;++Night)bRule&=S47HumorLate::AllowedWith(true,Night)==(Night<=7||Night>30)&&S47HumorLate::AllowedWith(false,Night);
+  const bool bHumorOn=S47HumorLate::On();
+  int32 InMonth=0,Outside=0;
+  for(int32 HumorSeed=1;HumorSeed<=60;++HumorSeed)for(int32 Night=1;Night<=40;++Night)
+  {
+   TMap<FString,double> HumorPlan;
+   DrawPlain(nullptr,HumorSeed,Night,false,false,HumorPlan);
+   if(!HumorPlan.Contains(TEXT("humor")))continue;
+   if(Night>=8&&Night<=30)++InMonth;else ++Outside;
+  }
+  Check(bRule&&(!bHumorOn||(InMonth==0&&Outside>0)),FString::Printf(TEXT("humour only in week one and after night 30 with s47.happen.HumorLate (%d drawn on nights 8-30, %d outside)"),InMonth,Outside));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=S47FigureRig::SelfTest(Lines); // (RIG-NORDIC-COSMIC-20261122: the Nordic's and the Cosmic one's clips by name, the turn, the gait, the fallback)

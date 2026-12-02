@@ -21,6 +21,7 @@
 #include "S47Hive.h"
 #include "S47HiveMark.h"
 #include "S47HiveAuthor.h"
+#include "S47LightAct.h"
 #include "S47IndoorDread.h"
 #include "S47Sky.h"
 #include "S47Taken.h"
@@ -1318,6 +1319,20 @@ bool FS47SkyVisitors::FormationQuiet() const
 // The sky is no clock (Tom's critics, 8 November): in a real game's rules a night shows none to two of the schedule's passes, drawn from
 // the seed, none on a calm night, and only to a player who can see the sky; one not shown is gone when its time is (LateBy). A
 // developer's fixed rules keep the schedule as it is, for the proofs.
+// LIGHTS-ONE-20261203 (s47.lights.NoOverlap): a Hive formation night: the Hive has acts tonight and its mark is shown in the lights (a row
+// laid as the mark, StepFormation); the same question StepFormation asks, before it is noted as shown.
+namespace S47SkyVisitorsLight
+{
+ bool HiveMarkNight(int32 Night, int32 Seed)
+ {
+  if (!S47HiveMark::WorldOn() || !S47Hive::On()) return false;
+  bool bHiveNight = false, bLureNight = false;
+  for (const FS47HiveEmission& E : S47Hive::TonightEmissions()) if (E.Night == Night) { bHiveNight = true; bLureNight |= E.bLure; }
+  if (!bHiveNight) return false;
+  const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::Lights, Night, Seed, true, bLureNight);
+  return Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three;
+ }
+}
 bool FS47SkyVisitors::FormationTonight(double Clock)
 {
  auto* Session = M ? M->Freeform.Get() : nullptr;
@@ -1325,8 +1340,12 @@ bool FS47SkyVisitors::FormationTonight(double Clock)
  const int32 Night = FS47FreeformSession::NightOf(Clock);
  if (Formation.TonightNight != Night) { Formation.TonightNight = Night; Formation.TonightShown = 0; }
  if (Session->QuietNight(Night)) return false;
+ // LIGHTS-ONE-20261203 (s47.lights.NoOverlap): after week one the scheduled formations come only on the Hive's formation nights (at
+ // least one pass then), and only as the night's one light act
+ const bool bLateLights = S47LightAct::NoOverlap() && Night > S47LightAct::BackgroundNights;
+ if (bLateLights && (!S47LightAct::FormationWith(true, Night, S47SkyVisitorsLight::HiveMarkNight(Night, Session->Seed())) || !S47LightAct::May(TEXT("sky_formation"), Night))) return false;
  const float Dice = FS47NightRhythm::Roll(Session->Seed(), Night, 0x464f524du);
- const int32 Want = Dice < .25f ? 0 : Dice < .7f ? 1 : 2;
+ const int32 Want = FMath::Max(bLateLights ? 1 : 0, Dice < .25f ? 0 : Dice < .7f ? 1 : 2);
  if (Formation.TonightShown >= Want) return false;
  // Which of the night's passes: about half of them, from the seed, so that the first is not always at half past nine.
  if (FS47NightRhythm::Roll(Session->Seed(), Night, 0x50415353u + uint32(FMath::Max(0., Formation.NextClock) / 60.)) >= .5f) return false;
@@ -1349,6 +1368,12 @@ void FS47SkyVisitors::StepFormation(double Dt)
   const FVector Here = MapPoint(M->Player->Pos, M->World->Area);
   Formation.StartNatural(Clock, Here.X, Here.Z);
   if (Session->RulesLive()) { ++Formation.TonightShown; if (M->Rhythm) M->Rhythm->Began(TEXT("sky_formation")); }
+  // LIGHTS-ONE-20261203: after week one a formation is the Hive's, laid as its mark (slow, so that the mark is drawn), and the night's light act
+  if (Session->RulesLive() && S47LightAct::NoOverlap() && FS47FreeformSession::NightOf(Clock) > S47LightAct::BackgroundNights)
+  {
+   Formation.bFast = false;
+   S47LightAct::Note(TEXT("sky_formation"), FS47FreeformSession::NightOf(Clock));
+  }
   // HIVE-MARK2-20261203 (s47.hive.MarkWorld, 2.4 H): on a Hive night a row of lights is laid as the mark (week 2 a lure's night)
   if (Session->RulesLive() && S47HiveMark::WorldOn() && S47Hive::On() && !Formation.bFast)
   {

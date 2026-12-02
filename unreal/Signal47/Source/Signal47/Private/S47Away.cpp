@@ -1,6 +1,7 @@
 // main.ts: the time away and the trucks (abduction, truckTaken, truckOnB, lostNights, theThird, starHole,
 // flashFrames), in the order main.ts builds and steps them
 #include "S47Away.h"
+#include "S47LightAct.h"
 #include "S47SoundTakes.h"
 #include "S47Timeline.h"
 #include "S47Keys.h"
@@ -289,11 +290,12 @@ void US47Away::Init(US47Main* InM)
 	H.TruckBPeaking = [Self] { return Self.IsValid() && Self->TruckB->Peaking(); };
 	H.TruckTakenBusy = [Self] { return Self.IsValid() && Self->TruckTaken->Busy(); };
 	// the patch with no stars in it, on the print (and not while the CB is on the line)
-	H.StarHolePhotographed = [Self](const FString& Id, bool bFree) { if (Self.IsValid()) Self->StarHole->Photographed(Id, bFree && !(Self->M->Phones && Is(Self->M->Phones->CbBusy))); };
+	// LIGHTS-ONE-20261203 (s47.lights.NoOverlap, TOTAL-PAKKE.md 5, cut 13): the Story's star hole is out: never noticed, printed or examined
+	H.StarHolePhotographed = [Self](const FString& Id, bool bFree) { if (Self.IsValid() && !S47LightAct::NoOverlap()) Self->StarHole->Photographed(Id, bFree && !(Self->M->Phones && Is(Self->M->Phones->CbBusy))); };
 	if (US47Phones* Ph = M->Phones)
 	{
 		Ph->AbductionCount = [Self] { return Self.IsValid() ? Self->Abduction->Data.Count : 0; };
-		Ph->StarHoleExamine = [Self] { return Self.IsValid() ? Self->StarHole->Examine(Self->HoleIn(false)) : FString(); };
+		Ph->StarHoleExamine = [Self] { return Self.IsValid() && !S47LightAct::NoOverlap() ? Self->StarHole->Examine(Self->HoleIn(false)) : FString(); };
 	}
 
 	// ---------- the truck: Use in the cab, Q out of it, the prompt ----------
@@ -744,6 +746,7 @@ bool US47Away::Shoot(const FS47ShotCam& Cam, int32 Wd, int32 Ht, TArray<FColor>&
 void US47Away::StepHole(double Dt, bool bModal)
 {
 	// no stars where the dishes point (story/starHole.ts): noticed once, looked at long enough
+	if (S47LightAct::NoOverlap()) return; // LIGHTS-ONE-20261203: the Story's star hole is out (the sky itself is not touched here)
 	if (M->Mode == EMode::Play && !StarHole->Noticed()) StarHole->Update(bModal ? 0 : Dt, HoleIn(bModal));
 }
 

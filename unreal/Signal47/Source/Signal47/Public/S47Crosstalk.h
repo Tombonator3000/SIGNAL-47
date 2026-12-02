@@ -177,6 +177,14 @@ namespace S47Crosstalk
 
 	// Dale's four lines (VOICE LATER: no take in the dale bank yet; heard as text until build_manifest.py and session.py make them).
 	SIGNAL47_API const TCHAR* DaleLine(int32 Which); // 0 first catch, 1 first bearing, 2 first lure, 3 followed
+	// CROSSTALK-NODALE-20261203 (Tom 3 Dec approved TOTAL-PAKKE.md 5, cut 1): the four have no recorded take and would be new Dale lines.
+	// s47.crosstalk.NoDaleLines 1: none of them is ever said (on the walkie or as its text), the lure's line 2 (s47.signal.LureMask keyed
+	// as a lure) with them; Dale's recorded takes elsewhere stay. 0: as before.
+	SIGNAL47_API bool NoDaleLinesOn();
+	// Which of them a catch says (-1: none): the first catch 0, the first circled bearing 1, the first lure keyed as one 2. bNoDale: -1.
+	SIGNAL47_API int32 DaleCatchLine(bool bNoDale, int32 CaughtBefore, bool bCircled, int32 BearingsBefore, bool bKeysAsLure, int32 LuresBefore);
+	// A lure followed out: 3 once (bSaidBefore: already said this night's), else -1. bNoDale: -1.
+	SIGNAL47_API int32 DaleFollowLine(bool bNoDale, bool bSaidBefore);
 
 	// ---- FELT-0212 (s47.signal.CrosstalkCross; six-map E): crossing bearings (FS47Places::CrosstalkWedge, CrosstalkLine) ----
 	// From week two, once a CROSSTALK circle has really been pencilled (BearingsBefore: FS47Places::CrosstalkCircled, 1 or 0), a catch gives a wedge

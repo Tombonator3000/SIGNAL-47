@@ -24,6 +24,7 @@
 #include "S47Geo.h"
 #include "S47Legs.h"
 #include "S47LineLights.h"
+#include "S47LightAct.h"
 #include "S47Lines.h"
 #include "S47Main.h"
 #include "S47PhotoLab.h"
@@ -377,6 +378,8 @@ void US47SaroNight::StepLights(double Dt, bool bModal)
 	S.Ground = [W](double X, double Z) { return US47Night::SaroFloorAt(W, X, Z); };
 	if (M->Night) S.May = M->Night->Curve->May(TEXT("event"));
 	if (TestTruck) S.May.Reset();
+	// LIGHTS-ONE-20261203 (s47.lights.NoOverlap, TOTAL-PAKKE.md 5, cut 13): the Story's line lights do not come (the developer's drive still may)
+	if (S47LightAct::NoOverlap() && !TestTruck) S.bOk = false;
 	LineLights->Update(Dt, S);
 }
 

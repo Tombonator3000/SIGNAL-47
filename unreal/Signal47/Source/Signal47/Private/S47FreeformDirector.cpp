@@ -58,6 +58,7 @@
 #include "S47World.h"
 #include "S47Night.h"
 #include "S47SkyVisitors.h"
+#include "S47LightAct.h"
 #include "S47OrbPhoto.h"
 #include "S47Glimpses.h"
 #include "S47Aftermath.h"
@@ -513,6 +514,7 @@ namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
+ S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
@@ -647,6 +649,7 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  }
  S47J::Set(O,TEXT("age"),Age);S47J::Set(O,TEXT("activeTime"),ActiveTime);S47J::Set(O,TEXT("nextAt"),NextAt);S47J::Set(O,TEXT("restUntil"),RestUntil);S47J::Set(O,TEXT("soundAt"),SoundAt);S47J::Set(O,TEXT("random"),Random.GetCurrentSeed());
  S47J::Set(O,TEXT("effectsApplied"),bEffectsApplied);
+ if(const S47J::FObj LightAct=S47LightAct::Save();LightAct.IsValid())S47J::Set(O,TEXT("lightAct"),LightAct); // LIGHTS-ONE-20261203
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
  S47J::Set(O,TEXT("incidentSerial"),IncidentSerial);S47J::Set(O,TEXT("incidentId"),IncidentId);
  if(!SpineIncident.IsEmpty()){S47J::Set(O,TEXT("spineIncident"),SpineIncident);if(bSpineOverTruck)S47J::Set(O,TEXT("spineTruck"),true);} // TOM-1127-22 (s47.spine.Weeks24b)
@@ -911,6 +914,9 @@ bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)cons
   if(Id!=TEXT("dusk_orb"))if(const int32* Last=LastDays.Find(Id))if(Today-*Last<CoolFor(Id,*Last))return false;
   // PLAY-1127-D: a zero-day cooldown (or a clock set back by a time jump) let the lights start again the same day.
   if(CVarS47FixTownLightsOnce.GetValueOnGameThread()!=0&&(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))&&!(M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(FS47FreeformSession::NightOf(Clock))))if(const int32* LastLit=LastDays.Find(Id))if(*LastLit>=Today)return false; // (per id; the big night's own night is exempt)
+  // LIGHTS-ONE-20261203 (s47.lights.NoOverlap): one light act a night (flyover or response_lights, farm or town lights, a formation, the
+  // windows); the Hive's plan picks which. A spine visit is the story's own night: it goes past, and holds the night when it comes.
+  if(!bSpineLight&&!S47LightAct::May(Id,FS47FreeformSession::NightOf(Clock)))return false;
   // PT-FEEDER-20261109: the big night's night is its own, and a report is the night's one pointing-out.
   if(Id==TEXT("town_lights")||Id==TEXT("farm_lights"))
   {
@@ -1022,6 +1028,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  if(Id==TEXT("array_presence"))Anchor=M->Freeform->Field->InteractionPoint(TEXT("ff:service"));
  if(Id==TEXT("roomlight_return"))Anchor=M->RoomLights->InteractionPoint(ReactiveRoom);
  if(M->Rhythm)M->Rhythm->Began(FName(*Id));
+ S47LightAct::Note(Id,FS47FreeformSession::NightOf(M->Freeform->Clock())); // LIGHTS-ONE-20261203: the night's light act, when it is one
  // PT-FEEDER-20261109: the report sends the player out to the place: tonight's one pointing-out (LightsMayCome).
  if(Id==TEXT("town_lights")&&!Forced)NotePointOut(FS47FreeformSession::NightOf(M->Freeform->Clock()));
  LastDays.Add(Id,M->Freeform->Day());if(const auto* D=Definition(Id)){if(D->Family==TEXT("threat"))LastThreatDay=M->Freeform->Day();if(D->Family==TEXT("major"))LastMajorDay=M->Freeform->Day();}
@@ -1095,7 +1102,10 @@ bool FS47FreeformDirector::SpineVisit(const FString& Id,const FString& OverPlace
   bSpinePickSaid=false;
   NextLightPlace=OverPlace;
  }
- if(!Start(Id,false))
+ bSpineLight=true; // LIGHTS-ONE-20261203: the story's own visit is not refused for the night's light act (it takes it)
+ const bool bSpineStarted=Start(Id,false);
+ bSpineLight=false;
+ if(!bSpineStarted)
  {
   if(Id==TEXT("farm_lights"))NextLightPlace.Empty();
   return false;
