@@ -35,6 +35,10 @@ public:
   // back, it is that one's own signature (S47AlienKinds::Render) in place of the plain sound. Saved as "oddKind"; older tapes have none.
   FString OddKind;
   bool bPlayed=false,bOddHeard=false;
+  // DREAD-HOLE-20261202 (s47.dread.GapTape, WriteHole): a span of the take with nothing on it, not even the hiss; -1: none. Saved as
+  // "blankFrom"/"blankTo" (optional: older tapes have none).
+  float BlankFrom=-1,BlankTo=-1;
+  bool InBlank(float T) const{return BlankFrom>=0&&T>=BlankFrom&&T<BlankTo;}
  };
  // One side of a C-60: about two minutes as the player lives them, half an hour of the night's clock.
  static constexpr float SideSeconds=120;
@@ -62,6 +66,14 @@ public:
  void StopPlay();
  // The microphone: US47Audio calls this for every recording it plays while the tape runs (US47Audio::Tap).
  void Heard(const FString& Name,const FS47Sound& O);
+ // DREAD-HOLE-20261202 (S47Aftermath.h, s47.dread.GapTape; FS47Taken::Apply): the time away written onto the running take from now on.
+ // Block's sounds (At: seconds from now, within Span) go in at their places, in order; the take is held open to the end of it (a stop
+ // before then still keeps it whole); squeezed to fit what is left of the side. bBlank: nothing at all over Span (sounds heard in it
+ // are dropped, the hiss stops on playback). False: not recording, or less than MinHole seconds left on the side.
+ static constexpr float MinHole=8.f;
+ bool WriteHole(const TArray<FSound>& Block,float Span,bool bBlank);
+ // Pure: where a clip at At goes in Sounds (after any at the same time), so the take stays in order of its times.
+ static int32 SortedSlot(const TArray<FSound>& Sounds,float At);
 
  // ---------- the pure rules (tested) ----------
  // How loud a sound this far from the microphone is on the tape (0 to 1 of its own gain): close is as loud, far is faint, past 70 m nothing.
@@ -112,6 +124,8 @@ private:
  int32 EchoIndex=INDEX_NONE,EchoNext=0;double EchoT=0,EchoEnd=0;float EchoKick=0,EchoNeedle=0;bool bEchoKicked=false;
  void StepEcho(double Dt);
  TSharedPtr<uint8> Life;
+ float HoleEnd=0;        // DREAD-HOLE-20261202: the running take is held open to here (WriteHole)
+ bool bBlankHush=false;  // DREAD-HOLE-20261202: playing inside a blank span, the hiss stopped
  bool Hook();
  void Show();
  FVector Desk() const;

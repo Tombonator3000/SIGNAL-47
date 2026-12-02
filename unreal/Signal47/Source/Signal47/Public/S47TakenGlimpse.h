@@ -69,6 +69,22 @@ public:
  static const TCHAR* Caption(){return TEXT("I don't remember taking this.");}
  static bool SelfTest(TArray<FString>& Lines);
 
+ // DREAD-HOLE-20261202 (s47.dread.EmptyChair, 1 by default; 0: none of it, everything above as before). The empty chair: from week three,
+ // after a minute of the player sitting at a console at SARO (a terminal on the glass), a frame is quietly taken of the control room from
+ // outside the north window (a shutter's click out there, nothing else). It comes out of the tank with the next film developed, an
+ // unbidden frame like the glimpse's (bExtraFrame: never paid, never tagged), dated that minute: the room lit, the console, the chair
+ // empty. Its caption says what the player knows: they were sitting in it then. At most ChairMost a game, ChairApart nights apart.
+ // Saved with the glimpse ("chair..."; optional, an older save owes none).
+ static bool ChairOn();
+ static constexpr double ChairSitSecs=60.;
+ static constexpr int32 ChairFirstNight=15,ChairMost=2,ChairApart=5;
+ static bool ChairDue(bool bOn,int32 Night,double SatSecs,int32 Taken,int32 LastNight);
+ // The control room seen from the dark outside the north window: the lit window, its frame, the console, the chair with nobody in it.
+ static void ChairPicture(int32 PicSeed,int32 W,int32 H,TArray<FColor>& Out);
+ static FString ChairCaption(double Clock);
+ void StepChair(double Dt);
+ bool ChairOwed() const{return ChairClock>0;}
+
 private:
  US47Main* M=nullptr;
  EWay Way=EWay::None;
@@ -76,6 +92,9 @@ private:
  double FrameClock=0;
  FString Place;
  TArray<FString> Frames;
+ double ChairClock=0,ChairSat=0; // DREAD-HOLE-20261202: the empty chair's minute (owed while > 0), the seconds sat at the console (not saved)
+ int32 ChairNight=0,Chairs=0,ChairSeed=0;
+ bool PutFrame(int32 After,const FString& Text,const FString& Where,double Clock,const TArray<FColor>& Px);
  // the dream's flash
  TSharedPtr<SS47AwayOverlay> Overlay;
  TWeakObjectPtr<UTexture2D> Tex;

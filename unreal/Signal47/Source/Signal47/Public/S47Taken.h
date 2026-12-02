@@ -97,8 +97,16 @@ public:
  // Getting up off the ground after coming to in town (the view only).
  bool Rising() const{return bRising;}
  static bool SelfTest(TArray<FString>& Lines);
+ // DREAD-HOLE-20261202 (s47.dread.GapTape, S47Aftermath.h): what a recorder running through the time away has on it, in order: the
+ // wind, the night stopping, a call, a held tone, slow breathing as in sleep, and footsteps walking where the player stood still.
+ // Seconds from the taking on the cassette (always inside one side); bAtFeet: placed where the player stood (heard close).
+ struct FTapeCue{float When=0;const TCHAR* Name=TEXT("");float Gain=1,Rate=1,Lp=0;bool bAtFeet=false;};
+ static void GapTapeCues(bool bIndoors,TArray<FTapeCue>& Out);
+ // The waking's words with s47.dread.QuietGap from the second taking on: only where they come to (no clock, no word of the records).
+ static FString QuietToast(const FString& Where,const FString& Bill);
 private:
  FString Woke;
+ FString QuietWhere; // DREAD-HOLE-20261202: set by Apply for a quiet waking (empty: the waking says the clock, as before)
  int32 BillFee=0; // T16-POWER-20261124: what the last waking put on the sheet (S47TakenBill), for the waking toast
  // FF-FARM-MISSING-TIME-01: coming to on the ground in town, as Apply found it (0 none, 1 on the side on a floor, 2 on the back among the
  // graves), and the eye getting up from it after Finish: the walker's camera held for a few seconds, given back as it was.

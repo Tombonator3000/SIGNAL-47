@@ -3,6 +3,7 @@
 #include "S47CowLift.h"
 #include "S47Json.h"
 class US47Main;
+struct FS47HiveEmission;
 
 // Freeform only: small things that are a little wrong after a night with them, and put themselves right. Nothing here
 // moves the clock, a job or a payment, and nothing here can hold anything up. Without one of these nights the save has no
@@ -53,7 +54,68 @@ public:
  static constexpr int32 MaxCows=2;
  // Tests: the dice, -1 for the usual. A developer run draws none unless a test asks, so older fixtures stay as they were.
  void TestDice(float Note,float Cow){TestNote=Note;TestCow=Cow;}
+
+ // ---- DREAD-HOLE-20261202 (horror master plan, slice B: the hole) ----
+ // The station's honest records disagree with the player. Each part behind its own switch, 1 by default; 0 = exactly as before.
+ //  s47.dread.QuietGap  From the second taking on (the first stays as it was, the lesson) nothing tells the gap: the waking toast says
+ //                      only where they come to, and the taking's record (kept, as the station's rules count it) has no clock in it. The
+ //                      gap is written, and paid as a field record, only when the player sets two clocks side by side: their watch
+ //                      against the OPS clock still standing at the last sure time (logging on, LogOnSeconds), the tape counter (the
+ //                      gap's cassette played back, s47.dread.GapTape) or the camera's back (a frame dated inside the gap, developed).
+ //                      An unmeasured gap is never filed and pays nothing. Once in week three, one gap is exactly 47 minutes.
+ //  s47.dread.GapTape   (FS47Taken::Apply writes it.) Kept here: which cassette has the hole on it; played back, a record for Dr. Ward.
+ //  s47.dread.AheadNote After the first taking, once a week from week two, in the evening: a line in the player's own notes in their
+ //                      own hand, dated tomorrow, naming a place and a minute of tonight's planned act (S47Hive, read only). Being
+ //                      there at that minute is the best record a night can give (its own record, paid twice).
+ static bool QuietGapOn();
+ static bool GapTapeOn();
+ static bool AheadNoteOn();
+ enum class EMeasure:uint8{Ops,Tape,Camera};
+ struct FGap
+ {
+  double Safe=0,Wake=0;  // the last clock sure of, the waking
+  FString Place,Record;  // the taking's place words, its record's key ("taken-...")
+  int32 TapeN=0;         // the cassette that ran through it (FS47Tape::FTake::N), 0 none
+  bool bErased=false;    // the tape has nothing on it over the gap
+  bool bMeasured=false;  // the gap is already written (the first taking's own note, or measured since)
+  bool bTapeFiled=false; // its cassette has been played back and filed
+ };
+ static constexpr int32 MostGaps=8;
+ // ---- pure (tested) ----
+ static bool QuietFor(bool bOn,int32 TakenBefore){return bOn&&TakenBefore>=1;}
+ static bool Exact47Due(bool bOn,int32 Night,bool bDone){return bOn&&!bDone&&Night>=15&&Night<=21;}
+ static int32 GapMinutes(double Safe,double Wake){return FMath::Max(0,FMath::RoundToInt((Wake-Safe)/60.));}
+ static FString MeasuredLine(EMeasure How,const FString& Place,double Safe,double Wake,double Shown);
+ static FString TapeLine(const FString& Place,double Safe,double Wake,int32 TapeN,bool bErased);
+ // The span on tape is gone (no wind, no breath, nothing) from week four once the mind has learned the player tapes everything.
+ static bool TapeErased(bool bOn,int32 Week,bool bHiveLearns,int32 TapedNights){return bOn&&Week>=4&&bHiveLearns&&TapedNights>=3;}
+ static FString AheadLine(const FDateTime& Date,double ActClock,const FString& Title);
+ static int32 AheadPick(const TArray<FS47HiveEmission>& Ems,int32 Night,double Now);
+ static bool AheadDue(bool bOn,int32 Night,int32 TakenOn,int32 LastWeek,double Clock);
+ static bool AheadArrived(double Now,double Act,double Dist,double Radius){return Dist>=0&&Dist<=Radius+25.&&FMath::Abs(Now-Act)<=AheadWindow;}
+ static constexpr double AheadWindow=20*60.;
+ // its own key: not the land's same-minute question (minute_yes_ would rule out the wind and open the direction finder), paid here
+ static FString AheadKey(int32 Night){return FString::Printf(TEXT("ahead-minute-%d"),Night);}
+ // ---- live ----
+ void KeepGap(const FGap& Gap);
+ // A clock set beside the watch: the OPS clock that showed Shown, a cassette (its N), a frame dated FrameClock. True: a gap was written.
+ bool MeasureOps(double Shown);
+ bool MeasureFrame(double FrameClock);
+ bool Exact47Done() const{return bExact47;}
+ void MarkExact47(){bExact47=true;}
+ const TArray<FGap>& Gaps() const{return GapList;}
+ int32 AheadNight() const{return Ahead.Night;}
 private:
+ struct FAhead{int32 Night=0;double Act=0;FString PlaceId,Title;};
+ TArray<FGap> GapList;
+ bool bExact47=false;
+ FAhead Ahead;
+ int32 AheadWeek=0;
+ double AheadTry=0;
+ bool Measure(int32 Index,EMeasure How,double Shown);
+ void StepTape();
+ void StepAhead(double Clock);
+
  US47Main* M=nullptr;
  double PcAt=-1,PcUntil=0,LogOn=0;
  double CowFrom=0,CowUntil=0;
