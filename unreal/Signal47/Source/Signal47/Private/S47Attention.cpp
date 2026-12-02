@@ -22,6 +22,7 @@
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
+#include "S47OpenLand.h"
 #include "S47OutsideLight.h"
 #include "S47Rhythm.h"
 #include "S47SaroSave.h"
@@ -51,6 +52,17 @@ namespace S47AttentionLocal
 {
  TAutoConsoleVariable<int32> CvFelt(TEXT("s47.attention.Felt"),1,TEXT("FELT-0212 (Tom 2 Dec; audit 2): 1 attention earned out there by the player's own deeds (a long look, the lamp on one, closing in, going back, a photograph) is felt at that place in three steps before any warning: a hiss on the set and the night dipping; the lamp browning out, the wind and crickets dropping, the breath and a rumble; a far sound, the view starting. When the warning, sabotage or visit comes, it names the place it was earned: a thought and a field record, \"It followed me back from <place>.\" 0: as before (only the one-second ambience dip)."));
  const TCHAR* const OutThere=TEXT("out there"); // FELT-0212: a deed far from any place on the list
+ // FELT-0212 (s47.hive.PlaceMemory; six-map F): going back into fresh marks counts across nights at a place of the land the player has
+ // been at on earlier nights: Times (tonight's) and one more for each earlier night past the first, at most two more. 0: tonight's alone.
+ int32 ReturnTimes(int32 Times,int32 PriorNights,bool bOn){return Times+(bOn?FMath::Clamp(PriorNights-1,0,2):0);}
+ int32 PriorNightsAt(const FS47FreeformSession* F,const FString& Area,const FVector& At,int32 Night)
+ {
+  if(!F||!F->EventPlaces||!S47Hive::PlaceMemoryOn())return 0;
+  double Rx=0,Rz=0;
+  if(!S47OpenLand::RoadOf(Area,At.X,At.Z,Rx,Rz))return 0;
+  const FS47EventPlace* P=F->EventPlaces->NearestTo(FVector2D(Rx,Rz),80.);
+  return P&&P->Region==TEXT("land")?S47Hive::PlaceNightsBefore(P->Id,Night):0;
+ }
  int32 LiveNight=0; // HORROR-MORE-20261130: the night FS47Attention::Step last ran on (LiveLift)
  const TCHAR* const SabNames[]={TEXT("none"),TEXT("relay"),TEXT("mains"),TEXT("lamp"),TEXT("truck")};
  const TCHAR* const HintRule=TEXT("attention_hint_dale");
@@ -472,7 +484,7 @@ void FS47Attention::Gains(double Dt)
    if(Dist<=MarksIn||(Dist<=MarksOut&&NearMarks.Contains(Key)))
    {
     NearNow.Add(Key);
-    if(!NearMarks.Contains(Key)){int32& Times=Returns.FindOrAdd(Key);++Times;Add(ReturnGain(Times),TEXT("back in the same fresh marks"),KindOfSource(S.Id,SiteWho));}
+    if(!NearMarks.Contains(Key)){int32& Times=Returns.FindOrAdd(Key);++Times;Add(ReturnGain(S47AttentionLocal::ReturnTimes(Times,S47AttentionLocal::PriorNightsAt(F,Area,S.At,Night),S47Hive::PlaceMemoryOn())),TEXT("back in the same fresh marks"),KindOfSource(S.Id,SiteWho));} // FELT-0212: across nights
    }
    continue;
   }
@@ -1216,6 +1228,11 @@ bool FS47Attention::SelfTest(TArray<FString>& Lines)
  Check(Look(3,false)==0&&Look(1.5,true)==0,TEXT("a glance, even through the camera, adds nothing"));
  Check(FMath::IsNearlyEqual(Look(30,false),StarePerSec*(30-StareGrace),.01)&&FMath::IsNearlyEqual(Look(30,true),CameraPerSec*(30-CameraGrace),.01)&&Look(30,true)>2*Look(30,false),TEXT("half a minute held on a light adds, through the camera more than twice as much"));
  Check(ReturnGain(1)==0&&ReturnGain(2)==ReturnAgain&&ReturnGain(3)==2*ReturnAgain&&ReturnGain(6)==2*ReturnAgain,TEXT("the first walk into fresh marks is the job; going back again is not"));
+ { // FELT-0212 (s47.hive.PlaceMemory): at a place visited on earlier nights the first walk into fresh marks already counts; off as before
+  using S47AttentionLocal::ReturnTimes;
+  Check(ReturnGain(ReturnTimes(1,0,true))==0&&ReturnGain(ReturnTimes(1,1,true))==0&&ReturnGain(ReturnTimes(1,2,true))==ReturnAgain&&ReturnGain(ReturnTimes(1,5,true))==2*ReturnAgain
+   &&ReturnGain(ReturnTimes(1,5,false))==0&&ReturnGain(ReturnTimes(2,5,false))==ReturnAgain,TEXT("FELT place memory: going back into fresh marks counts the earlier nights at that place (capped as ever); s47.hive.PlaceMemory 0: tonight's alone"));
+ }
  Check(PhotoGain(0)==PhotoBase&&PhotoGain(1)==PhotoBase+PhotoClose&&PhotoGain(5)==PhotoGain(1),TEXT("a photograph adds, more when it fills the print"));
  // An ordinary night of work stays calm; a night of bothering them comes to a visit.
  {
