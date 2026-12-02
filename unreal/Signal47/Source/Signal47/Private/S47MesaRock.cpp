@@ -166,7 +166,7 @@ namespace
   LastNature=Nature;bUnderFresh=false;bLastReal=bReal;LastDay=Day;LastWet=Wet;
   const float D=1.f-.42f*FMath::Pow(FMath::Clamp(Wet,0.f,1.f),1.3f);const FLinearColor Dark(D,D,D,1.f);
   UnderSlots.RemoveAll([](const FUnderSlot& S){return !S.Mid.IsValid();});
-  const FLinearColor Yard=S47Nature::YardGain(Day);
+  const FLinearColor Yard=S47Nature::StationGain(Day);
   for(const FUnderSlot& S:UnderSlots)S.Mid->SetVectorParameterValue(TEXT("Color"),FMath::Lerp(S.Story,S.Story*S.Scale,Day)*Dark*(S.Scale.Equals(SandScale)?Yard:FLinearColor::White));
  }
 }

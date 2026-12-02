@@ -64,6 +64,10 @@ PARAMS = {
     'NJunPx': .75, 'NJunEdge': 1., 'NJunPxC': 3.2, 'NJunRim': 1., 'NNearGate': 1.,
     # (round 14: the groups' edges in the group noise (NJunGrpLo, NJunGrpHi) and a second, larger group noise mixed in (NJunGrpBig))
     'NJunGrpLo': .45, 'NJunGrpHi': .75, 'NJunGrpBig': 0.,
+    # (round 21: the dots as shrubs, not holes: the cell's jitter (NJunJit), a wider spread of sizes (NJunSzV), clumps over a few cells
+    # (NJunClump; over 1 the bare ground between clumps), a second lobe on a dot (NJunLobe), a softer, lighter edge (NJunSoft); the sunlit
+    # face's saturation (NLitSat). All as round 20 at these defaults.)
+    'NJunJit': .4, 'NJunSzV': 0., 'NJunClump': 0., 'NJunLobe': 0., 'NJunSoft': 0., 'NLitSat': 1.,
 }
 
 RANGE_EDITS = [
@@ -200,10 +204,27 @@ for (int li = 0; li < 2; li++)
     float2 qj = frac(cellJ * float2(0.1031, 0.1030) + sz * 0.0173);
     qj += dot(qj, qj.yx + 33.33);
     float j1 = frac((qj.x + qj.y) * qj.x), j2 = frac((qj.x + qj.x) * qj.y), j3 = frac((qj.y + qj.y) * qj.x), j4 = frac((qj.x + qj.y) * qj.y * 1.37);
-    float rj = JunR * (0.4 + 1.2 * j3 * j3) * sqrt(sz) * 1.2;
+    // (round 21: a wider spread of sizes, many small and a few big; the dot anywhere in its cell; clumps over a few cells by a value noise;
+    // a second, smaller lobe beside it; the edge softer and lighter than the core)
+    float szr = lerp(0.4 + 1.2 * j3 * j3, 0.25 + 2.4 * j3 * j3 * j3, JunSzV);
+    float rj = JunR * szr * sqrt(sz) * 1.2;
     float re = max(rj, JunPx * pxm);
-    float dj = length(xy - (cellJ + 0.3 + 0.4 * float2(j1, j2)) * cellS);
-    float d1 = (j4 < dens ? 1.0 : 0.0) * saturate((re - dj) / max(pxm * JunEdge, 0.05) + 0.5) * min(1.0, max(JunMin, (rj * rj) / (re * re) * 1.6));
+    float2 cen = (cellJ + (0.5 - 0.5 * JunJit) + JunJit * float2(j1, j2)) * cellS;
+    float dj = length(xy - cen);
+    float2 cp = cellJ / 2.3 + sz * 0.37;
+    float2 ci = floor(cp), cf = frac(cp);
+    cf = cf * cf * (3.0 - 2.0 * cf);
+    float n00 = frac(sin(dot(ci, float2(127.1, 311.7))) * 43758.5453), n10 = frac(sin(dot(ci + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453);
+    float n01 = frac(sin(dot(ci + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), n11 = frac(sin(dot(ci + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453);
+    float cl = lerp(lerp(n00, n10, cf.x), lerp(n01, n11, cf.x), cf.y);
+    float densC = dens * lerp(1.0, 2.0 * smoothstep(0.3, 0.8, cl), JunClump);
+    float ang = 6.2832 * frac(j1 * 7.31 + j2 * 3.17);
+    float r2 = re * (0.55 + 0.35 * frac(j3 * 5.71));
+    float dj2 = length(xy - cen - rj * JunLobe * float2(cos(ang), sin(ang)));
+    float eg = max(pxm * JunEdge, 0.05);
+    float cov1 = saturate((re - dj) / eg + 0.5) * lerp(1.0, 1.0 - 0.5 * smoothstep(0.35, 1.0, dj / re), JunSoft);
+    float cov2 = saturate((r2 - dj2) / eg + 0.5) * lerp(1.0, 1.0 - 0.5 * smoothstep(0.35, 1.0, dj2 / r2), JunSoft) * saturate(JunLobe * 4.0);
+    float d1 = (j4 < densC ? 1.0 : 0.0) * max(cov1, cov2) * min(1.0, max(JunMin, (rj * rj) / (re * re) * 1.6));
     dotSum += d1 * (li == 0 ? 1.0 - frac(lv) : frac(lv));
 }
 float dot1 = saturate(dotSum);
@@ -236,7 +257,11 @@ float ndl = saturate(dot(normalize(N), normalize(SunW)));
 float keep = 1.0 / (1.0 + SunSky * ndl);
 c *= lerp(1.0, keep, (1.0 - lit) * ShadowK);
 // (round 12: the face the sun is on, lifted and warmed by day (NSunLift, 1 at dusk and night): more spread between sun and shade, near only)
-c *= lerp(float3(1.0, 1.0, 1.0), SunLift, smoothstep(0.1, 0.55, ndl) * lit * (1.0 - saturate(Haze * 1.5 * NearGate)));
+float sunFace = smoothstep(0.1, 0.55, ndl) * lit * (1.0 - saturate(Haze * 1.5 * NearGate));
+c *= lerp(float3(1.0, 1.0, 1.0), SunLift, sunFace);
+// (round 21: and its saturation, lower at dusk, so the lit hills read warm earth and not an orange glow)
+float lumS = dot(c, float3(0.2126, 0.7152, 0.0722));
+c = lerp(c, lerp(lumS.xxx, c, LitSat), sunFace);
 // what lies in shade, cast or turned away, takes the warm light thrown back by the sunlit land round it, not only the blue sky's
 float shade = 1.0 - smoothstep(0.0, 0.35, ndl * lit);
 c *= lerp(float3(1.0, 1.0, 1.0), Warm, shade * WarmK * (1.0 - saturate(Haze * 1.5)));
@@ -340,7 +365,9 @@ def finish(mat):
                           JunNorth=pin(mat, 'NJunNorth', 0, 3300), JunDrain=pin(mat, 'NJunDrain', 0, 3380), JunHigh=pin(mat, 'NJunHigh', 0, 3460), JunHaze=pin(mat, 'NJunHaze', 0, 3540),
                           JunMin=pin(mat, 'NJunMin', 0, 3620), JunSlope=pin(mat, 'NJunSlope', 0, 3700), SunLift=pin(mat, 'NSunLift', 0, 3780), TalusBlk=pin(mat, 'NTalusBlk', 0, 3860), DbgK=pin(mat, 'NDebug', 0, 3940),
                           JunPx=pin(mat, 'NJunPx', 0, 4020), JunEdge=pin(mat, 'NJunEdge', 0, 4100), JunPxC=pin(mat, 'NJunPxC', 0, 4180), JunRim=pin(mat, 'NJunRim', 0, 4260), NearGate=pin(mat, 'NNearGate', 0, 4340),
-                          JunGrpLo=pin(mat, 'NJunGrpLo', 0, 4420), JunGrpHi=pin(mat, 'NJunGrpHi', 0, 4500), JunGrpBig=pin(mat, 'NJunGrpBig', 0, 4580)), F3, 400, 700)
+                          JunGrpLo=pin(mat, 'NJunGrpLo', 0, 4420), JunGrpHi=pin(mat, 'NJunGrpHi', 0, 4500), JunGrpBig=pin(mat, 'NJunGrpBig', 0, 4580),
+                          JunJit=pin(mat, 'NJunJit', 0, 4660), JunSzV=pin(mat, 'NJunSzV', 0, 4740), JunClump=pin(mat, 'NJunClump', 0, 4820), JunLobe=pin(mat, 'NJunLobe', 0, 4900),
+                          JunSoft=pin(mat, 'NJunSoft', 0, 4980), LitSat=pin(mat, 'NLitSat', 0, 5060)), F3, 400, 700)
     RealL.connect_material_property(final, '', unreal.MaterialProperty.MP_BASE_COLOR)
     # the air's light over the far land, and a fill of the sky's own light on the land itself (dusk: the sky still lights the ground)
     # (the air's colour by how much of it there is: warm grey in the first of it, blue-violet in the most)
