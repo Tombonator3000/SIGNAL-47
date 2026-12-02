@@ -167,13 +167,13 @@ static TAutoConsoleVariable<FString> CVarMenuShotsCams(TEXT("s47.ui.MenuShotsCam
 // before play: a warm desk lamp in the window shot, slow red lamps on the dishes' feeds, a cool fill from the side on the outdoor shots
 // MENU-SHOTS3-20261202: the window shot's lamp is the real banker's lamp (PI_DeskLamp, as in Dale's office and the records room) set on
 // the desk under the window, its warm light inside the shade; a cup and a file with a pen beside it. Only on the title, only in that shot.
-static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("1.0 -0.55 0.2 160"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the desk lamp 'forward right bulb lumens' (metres from the eye along the floor; the bulb's height over the lamp's foot; lumens 0: no lamp, no props)."), ECVF_Default);
+static TAutoConsoleVariable<FString> CVarMenuShotsDesk(TEXT("s47.ui.MenuShotsDesk"), TEXT("0.9 0.25 0.2 160"), TEXT("Title (s47.ui.MenuShots 1), the window shot: the desk lamp 'forward right bulb lumens' (metres from the eye along the floor; the bulb's height over the lamp's foot; lumens 0: no lamp, no props)."), ECVF_Default);
 static TAutoConsoleVariable<FString> CVarMenuShotsProps(TEXT("s47.ui.MenuShotsProps"), TEXT("0.85 -0.2 0.95 0.02 0.8"), TEXT("Title (s47.ui.MenuShots 1), the window shot: 'cupForward cupRight fileForward fileRight deskY' (metres from the eye; deskY the top used where no desk is found under them)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuShotsInsideCool(TEXT("s47.ui.MenuShotsInsideCool"), 1.f, TEXT("Title (s47.ui.MenuShots 1), the window shot: how much cooler the dark outside reads while the lamp stays warm, 0..2 (0 none)."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuShotsRim(TEXT("s47.ui.MenuShotsRim"), .8f, TEXT("Title (s47.ui.MenuShots 1), outdoor shots: the cool fill from the side on the dishes, lux (0: none)."), ECVF_Default);
 // MENU-SHOTS3-20261202: the close dish shot (the third) has its cool fill from the camera's side, stronger, so the dish parts from the sky
 static TAutoConsoleVariable<float> CVarMenuShotsFillClose(TEXT("s47.ui.MenuShotsFillClose"), 1.2f, TEXT("Title (s47.ui.MenuShots 1), the close dish shot: the cool fill from the camera's side, lux (0: the side fill as the other shots)."), ECVF_Default);
-static TAutoConsoleVariable<float> CVarMenuShotsBeaconSize(TEXT("s47.ui.MenuShotsBeaconSize"), .5f, TEXT("Title (s47.ui.MenuShots 1): the red lamps' size, metres per dish scale."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuShotsBeaconSize(TEXT("s47.ui.MenuShotsBeaconSize"), .8f, TEXT("Title (s47.ui.MenuShots 1): the red lamps' size, metres per dish scale."), ECVF_Default);
 static TAutoConsoleVariable<int32> CVarMenuShotsBeaconAt(TEXT("s47.ui.MenuShotsBeaconAt"), 1, TEXT("Title (s47.ui.MenuShots 1): where the red lamps sit, 1 on the top of the dish's rim (seen from behind too), 0 over the feed."), ECVF_Default);
 // (round 2 had them off: placed over the feed, in front of the bowl, and every shot sees the dishes from behind; MENU-SHOTS3 sets them on the rim)
 static TAutoConsoleVariable<float> CVarMenuShotsBeacons(TEXT("s47.ui.MenuShotsBeacons"), 1.f, TEXT("Title (s47.ui.MenuShots 1): the dishes' slow red lamps on their rims, brightness 0..3 (0: none)."), ECVF_Default);
@@ -965,15 +965,18 @@ bool US47Flow::MenuShotCam(double T, FVector& From, FVector& Look, float& Fov)
 	{
 		// A: the control room's window (FS47ArrayShot::WINDOW_EYE0 is at the glass), from a step behind it at the desk, out at the array
 		// (MENU-SHOTS3: lower and a little further back, the desk with its lamp under the window as in the concept)
-		Shots.Add({ FVector(-0.75, 1.45, -1.95), FVector(-0.85, 1.46, -2.2), FVector(-9, 1.5, -64), FVector(-8, 1.7, -64), 54.f, true });
+		// (MENU-SHOTS4: narrower, a little to the left and down, the dish in the window larger and the lamp on the desk in the frame)
+		Shots.Add({ FVector(-0.75, 1.45, -1.95), FVector(-0.85, 1.46, -2.2), FVector(-11, -1.5, -64), FVector(-10, -1.3, -64), 46.f, true });
 		// B: low on the road west of the building (the old view's road, nearer), the building and fence on the right, up at the dishes
 		// (MENU-SHOTS3: narrower, the dishes larger, the aim a little right so the left third stays sky and road)
 		Shots.Add({ FVector(-24, 1.1, 28), FVector(-24, 1.15, 22), FVector(2, 12.5, -60), FVector(4, 12.8, -60), 40.f, false });
 		// C: one dish close, its structure against the sky
-		Shots.Add({ FVector(-24, 1.5, -28), FVector(-23.4, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
+		// (MENU-SHOTS4: a step to the west, so the lamp post at the right edge falls out of the frame)
+		Shots.Add({ FVector(-25.8, 1.5, -28), FVector(-25.2, 1.6, -30), FVector(-5, 11.5, -66), FVector(-4, 11.8, -66), 40.f, false });
 		// D: the old wide view (main.ts titleCam), lower and turned a little towards the building so the road's empty foreground is less
 		// (MENU-SHOTS3: closer and narrower, the dishes larger)
-		Shots.Add({ FVector(-21, 1.15, 56), FVector(-20, 1.2, 53), FVector(7, 5.6, -20), FVector(9, 5.6, -20), 33.f, false });
+		// (MENU-SHOTS4: from the east of the building, low, up at two or three dishes close by, as the road shot)
+		Shots.Add({ FVector(22, 1.4, -12), FVector(21, 1.45, -15), FVector(-2, 11, -55), FVector(-1, 11.2, -55), 38.f, false });
 	}
 	const double Hold = 14.0, FadeT = .7;
 	const int32 I = int32(FMath::Fmod(FMath::Max(T, 0.0) / Hold, double(Shots.Num())));
