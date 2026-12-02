@@ -639,7 +639,8 @@ namespace S47SaroHeroDressLocal
 	{
 		const float Key = Wet * 100 + T.SandShade * 3 + T.SandWet * 7 + T.SandRough * 11 + T.EdgeDust * 17 + T.DustTone * 23 + T.Ochre * 29 + T.OchreTone * 31 + T.OchreShade * 37 + Night * T.Ochre * (1 - T.OchreNight) * 41 + T.OchreVary * 43
 			+ T.WallStain * 47 + T.WallFoot * 53 + T.RampTracks * 59 + T.RampWetPatch * 61 + T.RampDry * 67 + T.SoilTex * 71 + Night * 3.7f
-			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97 + T.EdgeBreak * 101 + T.Fore * 103 + S47Nature::SaroOchre() * 107;
+			+ T.WallStreak * 79 + T.TrackMud * 83 + T.LedgeDim * 89 + FS47SaroHero::Dusk() * T.DuskGround * 97 + T.EdgeBreak * 101 + T.Fore * 103 + S47Nature::SaroOchre() * 107
+			+ S47Nature::SaroTint().G * 109 + S47Nature::SaroTint().B * 113 + S47Nature::SaroSoft() * 127 + S47Nature::SaroDustTint().B * 131 + S47Nature::SaroDustOpacity() * 137;
 		if (FMath::Abs(Key - St.ToneKey) < .002f) return;
 		St.ToneKey = Key;
 		StepWallGrime(Wet, Night, T);
@@ -650,38 +651,43 @@ namespace S47SaroHeroDressLocal
 			// (round 11: at dusk the sky still lights the ground: less of the night's dimming then)
 			// (NATURE-20261201, s47.look.Nature: the yard's ochre toward the one plain round it, S47Nature::SaroOchre; 1 while off)
 			const float O = FMath::Clamp(T.Ochre, 0.f, 1.f), Tone = FMath::Clamp(T.OchreTone * S47Nature::SaroOchre(), .1f, 6.f) * FMath::Lerp(1.f, .72f, Wet) * FMath::Lerp(1.f, FMath::Clamp(T.OchreNight, .1f, 2.f), Night * (1.f - FMath::Clamp(T.DuskGround, 0.f, 1.f) * FS47SaroHero::Dusk()));
-			const FLinearColor Damp(.075f, .052f, .034f), Ochre(.200f * Tone, .112f * Tone, .038f * Tone);
+			// (NATURE round 21: by day the ochre in the desert's own hue, S47Nature::SaroTint, and its edges softer, SaroSoft; both 1 while off)
+			const FLinearColor Tint = S47Nature::SaroTint();
+			const float Soft = S47Nature::SaroSoft();
+			const FLinearColor Damp(.075f, .052f, .034f), Ochre = FLinearColor(.200f * Tone, .112f * Tone, .038f * Tone) * Tint;
 			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Damp, Ochre, O));
 			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet, 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), FMath::Clamp(T.SandRough, .05f, 1.f));
-			D->SetScalarParameterValue(TEXT("Break"), .35f); D->SetScalarParameterValue(TEXT("Size"), 420.f); D->SetScalarParameterValue(TEXT("Soft"), .15f);
+			D->SetScalarParameterValue(TEXT("Break"), .35f); D->SetScalarParameterValue(TEXT("Size"), 420.f); D->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.15f * Soft, .9f));
 			if (UMaterialInstanceDynamic* B = St.BankShadeMid.Get())
 			{
 				// round 10: the same earth over the banks, thinner and broken, so the soil's own scan shows through it
 				B->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(Damp, Ochre, O));
 				B->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp((FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet) * FMath::Lerp(1.f, .55f, FMath::Clamp(T.SoilTex, 0.f, 1.f)), 0.f, 1.f));
 				B->SetScalarParameterValue(TEXT("Roughness"), FMath::Clamp(T.SandRough, .05f, 1.f));
-				B->SetScalarParameterValue(TEXT("Break"), .7f); B->SetScalarParameterValue(TEXT("Size"), 60.f); B->SetScalarParameterValue(TEXT("Soft"), .1f);
+				B->SetScalarParameterValue(TEXT("Break"), .7f); B->SetScalarParameterValue(TEXT("Size"), 60.f); B->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.1f * Soft, .9f));
 			}
 			if (UMaterialInstanceDynamic* B = St.ShadeBMid.Get())
 			{
 				// a darker, redder earth (iron in the caliche), its outline more broken, so the two tones run into each other
-				const FLinearColor Red(.135f * Tone, .066f * Tone, .026f * Tone);
+				const FLinearColor Red = FLinearColor(.135f * Tone, .066f * Tone, .026f * Tone) * Tint;
 				B->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FMath::Lerp(Damp, Ochre, O), Red, FMath::Clamp(T.OchreVary, 0.f, 1.f)));
 				B->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(FMath::Lerp(T.SandShade, T.OchreShade, O) + T.SandWet * Wet, 0.f, 1.f));
 				B->SetScalarParameterValue(TEXT("Roughness"), FMath::Clamp(T.SandRough, .05f, 1.f));
-				B->SetScalarParameterValue(TEXT("Break"), .6f); B->SetScalarParameterValue(TEXT("Size"), 260.f); B->SetScalarParameterValue(TEXT("Soft"), .1f);
+				B->SetScalarParameterValue(TEXT("Break"), .6f); B->SetScalarParameterValue(TEXT("Size"), 260.f); B->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.1f * Soft, .9f));
 			}
 		}
 		if (UMaterialInstanceDynamic* D = St.DustMid.Get())
 		{
 			// the ground's own dust (darker when wet), in ragged tongues
 			const float Tone = FMath::Clamp(T.DustTone, .1f, 3.f) * FMath::Lerp(1.f, .6f, Wet);
-			// (round 7: the dust the ground's ochre too)
-			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(.185f * Tone, .150f * Tone, .115f * Tone), FLinearColor(.215f * Tone, .140f * Tone, .068f * Tone), FMath::Clamp(T.Ochre, 0.f, 1.f)));
-			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.EdgeDust, 0.f, 1.f));
+			// (round 7: the dust the ground's ochre too; NATURE round 21: that ochre in the desert's hue by day, SaroTint)
+			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(.185f * Tone, .150f * Tone, .115f * Tone), FLinearColor(.215f * Tone, .140f * Tone, .068f * Tone) * S47Nature::SaroDustTint(), FMath::Clamp(T.Ochre, 0.f, 1.f)));
+			// (NATURE round 21: by day less of it, S47Nature::SaroDustOpacity: its round tongues read as a pale chain of stamps round the yard)
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.EdgeDust * S47Nature::SaroDustOpacity(), 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), .93f);
-			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 55.f); D->SetScalarParameterValue(TEXT("Soft"), .05f);
+			// (NATURE round 21: softer by SaroSoft, so the yard's edge is not a row of round stamps; .05 while off)
+			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 55.f); D->SetScalarParameterValue(TEXT("Soft"), FMath::Min(.05f * S47Nature::SaroSoft(), .9f));
 		}
 		if (UMaterialInstanceDynamic* D = St.CrumbMid.Get())
 		{
@@ -711,9 +717,9 @@ namespace S47SaroHeroDressLocal
 		if (UMaterialInstanceDynamic* D = St.RampDustMid.Get())
 		{
 			const float Tone = FMath::Clamp(T.DustTone, .1f, 3.f) * FMath::Lerp(1.f, .6f, Wet);
-			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(.185f * Tone, .150f * Tone, .115f * Tone), FLinearColor(.215f * Tone, .140f * Tone, .068f * Tone), FMath::Clamp(T.Ochre, 0.f, 1.f)));
+			D->SetVectorParameterValue(TEXT("Color"), FMath::Lerp(FLinearColor(.185f * Tone, .150f * Tone, .115f * Tone), FLinearColor(.215f * Tone, .140f * Tone, .068f * Tone) * S47Nature::SaroDustTint(), FMath::Clamp(T.Ochre, 0.f, 1.f)));
 			// (thin and ragged: at .7 and a soft outline it lay on the wet tar at the ramp's foot as smooth spilled blobs)
-			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.EdgeDust * .5f, 0.f, 1.f));
+			D->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(T.EdgeDust * .5f * S47Nature::SaroDustOpacity(), 0.f, 1.f));
 			D->SetScalarParameterValue(TEXT("Roughness"), .9f);
 			D->SetScalarParameterValue(TEXT("Break"), 1.f); D->SetScalarParameterValue(TEXT("Size"), 38.f); D->SetScalarParameterValue(TEXT("Soft"), 0.f);
 		}

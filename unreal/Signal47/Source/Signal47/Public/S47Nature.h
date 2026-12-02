@@ -32,10 +32,20 @@ namespace S47Nature
 	FLinearColor GroundGain(float Day);
 	/** SARO's corridor ground (the yard's flat sand, S47FreeformTerrain::CorridorMid) by day, over GroundGain (white while off). */
 	FLinearColor YardGain(float Day);
+	/** The station sand's underfoot (S47MesaRock TickUnderfoot) by day (white while off): round 21 split it from YardGain, so the yard's gain does not reach the gas station; StationGain keeps round 20's value. */
+	FLinearColor StationGain(float Day);
 	/** The plain's pale crust (caliche) by day is multiplied by this (white while off): the far flats read as a white lake. */
 	FLinearColor CrustGain(float Day);
 	/** SARO's yard ochre (S47SaroHeroDress, OchreTone) is multiplied by this (1 while off): its orange sand toward the plain. */
 	float SaroOchre();
+	/** Round 21 (Tom, 2 Dec: the yard read as an orange rectangle on the desert): SARO's ochre decals' colour is multiplied by this by day
+	 *  (white while off, and at dusk and night), so the yard's sand is the desert's own hue; and their edges' Soft by SaroSoft (1 while off). */
+	FLinearColor SaroTint();
+	float SaroSoft();
+	/** The yard's dust decals take only SaroDustK of SaroTint (white while off): the full tint on the paler dust read pink-grey. */
+	FLinearColor SaroDustTint();
+	/** By day the yard's dust decals' opacity times SaroDustOp (1 while off, and at dusk and night). */
+	float SaroDustOpacity();
 	/** The plain's creosote colour (S47Flora, per copy, linear) is multiplied by this (1,1,1 while off): its fresh green toward a dry olive grey. */
 	FVector BushTint();
 	/** Round 8: the creosote's dusty olive-grey atlas (/Game/Nature/T_Nature_CreosoteDusty, Tools/nature/make_creosote_dusty.py) for its
