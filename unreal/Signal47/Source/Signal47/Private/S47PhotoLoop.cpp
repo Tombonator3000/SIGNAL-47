@@ -38,6 +38,7 @@ namespace
  TAutoConsoleVariable<int32> CvHoldSteady(TEXT("s47.photo.HoldSteady"),1,TEXT("FELT-0212: 1 a frame held still on its subject for 1.5 s or more grades one point higher (the STEADY needle on its mark); 0 the grade's points as before."));
  TAutoConsoleVariable<int32> CvShutterFeel(TEXT("s47.photo.ShutterFeel"),1,TEXT("FELT-0212: 1 the shutter tells a frame that caught something (its words, a short white hold, the film wound twice, a heartbeat; more for a hot frame) from an empty or black one (its words, a dead click); the grade is still only on the print; 0 as before."));
  double GPhotoSteady=0; // FELT-0212: how long the frame has been held still on a subject (NoteSteady)
+ double GPhotoTurn=0;   // FELT-0212: how fast the view turns with the camera up (NoteTurn)
  TAutoConsoleVariable<int32> CvDriveOut(TEXT("s47.photo.DriveOut"),1,TEXT("Night: 1 once in four nights from night 3, two lights backing a stock trailer to a far gate, called in on the CB or by Dale: a circle on the map, harmless, a photo chance; 0 none."));
 
  // The mended branches' ladder (FS47Places::SpreadFor 0 to 4), widest first.
@@ -267,7 +268,7 @@ int32 GradePointsFor(const FGradeIn& In,bool bUnseenRule,bool bSteadyRule)
  else P+=(In.bWatching?1:0)+(In.bComing?2:0);
  const double Hand=FMath::IsFinite(In.HandSpeed)?In.HandSpeed:0.;
  P-=Hand>RunHand?2:Hand>WalkHand?1:0;
- if(bSteadyRule&&SteadyEarned(In.SteadyFor)&&Hand<=SteadyHand)P+=SteadyPoints; // FELT-0212 (s47.photo.HoldSteady): held still on it
+ if(bSteadyRule&&SteadyEarned(In.SteadyFor)&&Hand<=SteadyHand&&FMath::IsFinite(In.TurnRate)&&In.TurnRate<=SteadyTurnDeg)P+=SteadyPoints; // FELT-0212 (s47.photo.HoldSteady): held still on it
  return P;
 }
 int32 GradeFromPoints(int32 Points){return Points>=6?GradeClose:Points>=4?GradeClear:Points>=2?GradeFair:GradeFaint;}
@@ -297,14 +298,12 @@ void NoteHand(double V){if(FMath::IsFinite(V)&&V>=0)GPhotoHand=FMath::Min(V,20.)
 double HandSpeed(){return GPhotoHand;}
 void NoteSteady(double V){GPhotoSteady=FMath::IsFinite(V)&&V>0?FMath::Min(V,600.):0.;}
 double SteadyNow(){return GPhotoSteady;}
-int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D& Region,const TOptional<FVector>& At)
+void NoteTurn(double V){GPhotoTurn=FMath::IsFinite(V)&&V>0?FMath::Min(V,720.):0.;}
+double TurnNow(){return GPhotoTurn;}
+void JudgeFrame(const US47Main* M,FGradeIn& In,const TOptional<FVector>& At)
 {
- if(!Grade()||!M||!M->Freeform||Quality<.025||!FMath::IsFinite(Quality))return GradeNone;
- if(Shot.Id.StartsWith(TEXT("trail"))||Shot.Id.StartsWith(TEXT("trip")))return GradeNone; // nobody's hand framed it
- FGradeIn In;In.Size=Quality;In.HandSpeed=HandSpeed();In.SteadyFor=SteadyNow();
- if(Region.bIsValid)In.Centre=Region.GetCenter();
- if(At&&Shot.Pose.IsSet())In.DistM=FVector::Dist(Shot.Pose->Eye,*At);
- In.bLandmark=!LandmarkIn(Shot.Targets,false).IsEmpty();
+ In.HandSpeed=HandSpeed();In.SteadyFor=SteadyNow();In.TurnRate=TurnNow();
+ if(!M||!M->Freeform)return;
  const FS47FreeformSession& F=*M->Freeform;
  In.bWatching=F.Attention&&S47LoopLedger::HotFrame(F.Attention->Score());
  if(const FS47FarmSite* Site=F.FarmSite.Get())
@@ -325,9 +324,20 @@ int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D
   FVector Orb;bool bOrbComing=false;double OrbStart=0;
   if(M->SkyVisitors->AwayPhoto(Orb,bOrbComing,OrbStart)&&FVector::Dist(Orb,*At)<=3.)In.bComing|=bOrbComing;
  }
+}
+int32 ShutterGrade(const FGradeIn& In,bool bFlash){return FlashGradeFor(GradeOf(In),bFlash,In.DistM,FlashClose());}
+int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D& Region,const TOptional<FVector>& At)
+{
+ if(!Grade()||!M||!M->Freeform||Quality<.025||!FMath::IsFinite(Quality))return GradeNone;
+ if(Shot.Id.StartsWith(TEXT("trail"))||Shot.Id.StartsWith(TEXT("trip")))return GradeNone; // nobody's hand framed it
+ FGradeIn In;In.Size=Quality;
+ if(Region.bIsValid)In.Centre=Region.GetCenter();
+ if(At&&Shot.Pose.IsSet())In.DistM=FVector::Dist(Shot.Pose->Eye,*At);
+ In.bLandmark=!LandmarkIn(Shot.Targets,false).IsEmpty();
+ JudgeFrame(M,In,At); // FELT-0212: the same judging as the live finder's
  const int32 Graded=GradeOf(In);
  // PHOTO-SNEAK-20261130 (s47.photo.FlashClose): the flash on a subject within its reach is a CLOSE frame (the hunt it starts is the price)
- const int32 G=FlashGradeFor(Graded,Shot.bFlash,In.DistM,FlashClose());
+ const int32 G=ShutterGrade(In,Shot.bFlash);
  UE_LOG(LogTemp,Display,TEXT("S47: photo grade %s for %s: size %.3f, %.1f m, centre %.2f %.2f, watching %d, coming %d, unseen %d, landmark %d, hand %.1f m/s, steady %.1f s, flash %d%s"),*GradeWord(G),*Shot.Id,In.Size,In.DistM,In.Centre.X,In.Centre.Y,In.bWatching?1:0,In.bComing?1:0,UnseenGrade()&&Unseen(In)?1:0,In.bLandmark?1:0,In.HandSpeed,In.SteadyFor,Shot.bFlash?1:0,G!=Graded?TEXT(" (raised by the flash)"):TEXT(""));
  return G;
 }
@@ -375,16 +385,23 @@ FShutterFeel FeelOf(EShot Shot,bool bHot,int32 G,bool bNight)
   F.Beats=bHot?2:1;
   break;
  case EShot::Kept:F.Stamp=TEXT("ON FILE");F.Clicks=2;break;
- case EShot::Dark:F.Stamp=TEXT("ALL DARK");F.Line=TEXT("Photo exposed. Something was there, but the frame is all dark.");break;
- case EShot::Speck:F.Stamp=TEXT("FAR OFF");F.Line=TEXT("Photo exposed. Something in it, very small and far off.");break;
- default:F.Stamp=TEXT("NOTHING");F.Line=bNight?TEXT("Photo exposed. Nothing but dark."):TEXT("Photo exposed. Nothing out of the ordinary in it.");break;
+ // SHUTTER-QUIET-20261120 (kept, review of FELT-0212): nothing said or stamped; only the dead click tells it
+ case EShot::Dark:case EShot::Speck:case EShot::Empty:F.bDead=true;break;
+ default:break; // Unknown: the plain shutter
  }
+ (void)bNight;
  if(Shot==EShot::Caught)F.Line=FeltShutterLine(Shot,bHot);
  return F;
 }
+double SteadyStep(double SteadyFor,double Dt,bool bStill,double TurnRate)
+{
+ if(!FMath::IsFinite(SteadyFor)||SteadyFor<0)SteadyFor=0;
+ if(!FMath::IsFinite(TurnRate)||TurnRate>SteadyTurnDeg)return 0.; // re-aimed: earned again from nothing
+ const double Step=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,SteadyStepS):0.;
+ return bStill?FMath::Min(SteadyFor+Step,SteadyMostS):FMath::Max(0.,SteadyFor-Step*4.);
+}
 FString FeltShutterLine(EShot Shot,bool bHot)
 {
- if(Shot==EShot::Dark)return TEXT("Photo exposed. Something was there, but the frame is all dark.");
  if(Shot!=EShot::Caught)return FString();
  return FString(TEXT("Photo exposed. Something in the frame."))+(bHot?S47LoopLedger::HotShutterTail():FString()); // LOOP-LEDGER's own tail
 }
@@ -575,6 +592,23 @@ bool SelfTest(TArray<FString>& Lines)
    bSame&=P.Grade==GradeOf(In)&&P.Points==GradePoints(In)&&P.bSubject;
   }
   Check(bSame,TEXT("FELT-0212 (1): the viewfinder's preview grades exactly as the shutter does (GradeOf) for the same frame, held or not"));
+  // FELT-0212 (review): the shared path. GradeNow and the live finder both fill the judging by JudgeFrame and GradeNow returns
+  // ShutterGrade; without the flash the preview is that grade for the same frame, judged the same way
+  {
+   bool bShared=true;
+   const double HandWas=HandSpeed(),SteadyWas=SteadyNow(),TurnWas=TurnNow();
+   NoteHand(.1);NoteSteady(SteadyHoldS+.2);NoteTurn(2.);
+   for(FGradeIn In:{Far,Mid,Near,Late,Zoom,Ran})
+   {
+    JudgeFrame(nullptr,In,TOptional<FVector>());
+    bShared&=In.HandSpeed==.1&&In.SteadyFor==SteadyHoldS+.2&&In.TurnRate==2.;
+    bShared&=PreviewIn(In,true,0).Grade==ShutterGrade(In,false)&&ShutterGrade(In,true)>=PreviewIn(In,true,0).Grade;
+   }
+   NoteHand(HandWas);NoteSteady(SteadyWas);NoteTurn(TurnWas);
+   FGradeIn Lit=Near;Lit.DistM=S47CameraKit::FlashLightM-1;
+   Check(bShared&&ShutterGrade(Lit,true)==FlashGradeFor(GradeOf(Lit),true,Lit.DistM,FlashClose()),
+    TEXT("FELT-0212 (review): the shutter's grade (GradeNow's ShutterGrade) and the finder's preview come from the same judging (JudgeFrame); they differ only by the flash, which only raises"));
+  }
   const FPreview None=PreviewIn(Near,false,.5);
   Check(!None.bSubject&&None.Grade==GradeNone&&None.Split==1.&&None.Band==0&&!None.bSteady&&None.Price==.5,TEXT("FELT-0212 (1): with nothing in the frame the patch stands open, no grade, the meter still reads the price"));
   Check(BandOf(Far)==0&&BandOf(Mid)==1&&BandOf(Late)==2&&BandOf(Near)==3&&BandOf(Zoom)==3&&SplitFor(0)>SplitFor(1)&&SplitFor(1)>SplitFor(2)&&SplitFor(2)>SplitFor(3)&&SplitFor(3)==0.,
@@ -595,6 +629,18 @@ bool SelfTest(TArray<FString>& Lines)
   Check(GradePointsFor(Held,true,true)==GradePointsFor(Held,true,false)+SteadyPoints&&GradePointsFor(Short,true,true)==GradePointsFor(Short,true,false)&&GradePointsFor(Walked,true,true)==GradePointsFor(Walked,true,false)
    &&GradeOfFor(Held,false,true)==GradeClear&&GradeOfFor(Held,false,false)==GradeFair,
    TEXT("FELT-0212 (2): held still 1.5 s on it grades a point higher (a plain frame FAIR to CLEAR); a moment less, or walking, nothing"));
+  FGradeIn Turned=Held;Turned.TurnRate=SteadyTurnDeg+1;
+  Check(GradePointsFor(Turned,false,true)==GradePointsFor(Turned,false,false),TEXT("FELT-0212 (review): the steady point is never had while the view is turning"));
+  {
+   double S=0;for(int32 I=0;I<100;++I)S=SteadyStep(S,.05,true,0.);
+   const bool bCap=FMath::IsNearlyEqual(S,SteadyMostS,1e-9);
+   const double Hitch=SteadyStep(0,2.,true,0.);
+   const double Turn=SteadyStep(SteadyMostS,.016,true,SteadyTurnDeg+.5);
+   const double Drift=SteadyStep(SteadyMostS,.1,false,0.);
+   double Re=0;for(double T=0;T<SteadyHoldS-.2;T+=.05)Re=SteadyStep(Re,.05,true,0.);
+   Check(bCap&&Hitch==SteadyStepS&&Turn==0.&&Drift<SteadyMostS&&Drift>0&&!SteadyEarned(Re)&&SteadyStep(-1,.05,true,0.)>0&&SteadyStep(1,std::numeric_limits<double>::quiet_NaN(),true,0.)==1.,
+    TEXT("FELT-0212 (review): the held time is capped at 2 s (nothing banked), a hitch counts a tenth of a second at most, a turn past 7 degrees a second wipes it, and a new aim must be held the full 1.5 s again"));
+  }
   const FPreview PH=PreviewIn(Held,true,0),PS=PreviewIn(Short,true,0),PW=PreviewIn(Walked,true,0);
   Check(PH.bSteady&&PH.Steady01==1.&&!PS.bSteady&&PS.Steady01>.9&&PS.Steady01<1.&&!PW.bSteady&&PW.Steady01==0.,TEXT("FELT-0212 (2): the STEADY needle reaches its mark exactly when the point is earned, and drops for a moving hand"));
   Check(!AttentionTell(.25)&&!AttentionTell(TellRise-.01)&&AttentionTell(1.)&&!AttentionTell(std::numeric_limits<double>::quiet_NaN()),
@@ -602,12 +648,15 @@ bool SelfTest(TArray<FString>& Lines)
   // (3) the shutter's feel
   const FShutterFeel Hot=FeelOf(EShot::Caught,true,GradeClose,true),Got=FeelOf(EShot::Caught,false,GradeFair,true),Black=FeelOf(EShot::Empty,false,GradeNone,true),
    Day=FeelOf(EShot::Empty,false,GradeNone,false),Dk=FeelOf(EShot::Dark,false,GradeNone,true),Sp=FeelOf(EShot::Speck,false,GradeNone,true),Kp=FeelOf(EShot::Kept,false,GradeFair,true);
-  Check(Hot.bWhite&&Got.bWhite&&!Black.bWhite&&!Dk.bWhite&&Hot.Beats>Got.Beats&&Got.Beats>0&&Black.Beats==0&&Dk.Beats==0&&Got.Clicks==2&&Black.Clicks==1&&Hot.Hold>Black.Hold&&Got.Hold>Black.Hold
-   &&Hot.Stamp==TEXT("HOT FRAME")&&Got.Stamp!=Black.Stamp&&Got.Line!=Black.Line&&Black.Line!=Day.Line&&!Dk.Line.IsEmpty()&&!Sp.Line.IsEmpty()&&Kp.Line.IsEmpty(),
-   TEXT("FELT-0212 (3): a frame that caught something is held white, wound on twice over a heartbeat (two for a hot one), and said so; an empty or black one is a dead click and said so; one already on file keeps its own line"));
+  const FShutterFeel Un=FeelOf(EShot::Unknown,false,GradeNone,true);
+  bool bQuiet=true;
+  for(const FShutterFeel& Q:{Black,Day,Dk,Sp})bQuiet&=Q.Line.IsEmpty()&&Q.Stamp.IsEmpty()&&Q.bDead&&!Q.bWhite&&Q.Beats==0&&Q.Clicks==1;
+  Check(Hot.bWhite&&Got.bWhite&&Hot.Beats>Got.Beats&&Got.Beats>0&&Got.Clicks==2&&Hot.Hold>Black.Hold&&Got.Hold>Black.Hold&&!Got.bDead&&!Hot.bDead
+   &&Hot.Stamp==TEXT("HOT FRAME")&&!Got.Line.IsEmpty()&&bQuiet&&Kp.Line.IsEmpty()&&!Un.bDead&&!Un.bWhite&&Un.Beats==0&&Un.Line.IsEmpty()&&Un.Stamp.IsEmpty(),
+   TEXT("FELT-0212 (3): a frame that caught something is held white, wound on twice over a heartbeat (two for a hot one), and said so; an empty, black or far-off one is never named at the shutter (SHUTTER-QUIET), only its dead click; an unjudged one is the plain shutter"));
   bool bNoGrade=true;
   for(const FString& L:{Hot.Line,Got.Line,Black.Line,Day.Line,Dk.Line,Sp.Line})for(int32 G=GradeFaint;G<=GradeClose;++G)bNoGrade&=!L.Contains(GradeWord(G));
-  Check(bNoGrade&&Hot.Line.Contains(TEXT("HOT FRAME"))&&FeltShutterLine(EShot::Kept,false).IsEmpty()&&FeltShutterLine(EShot::Dark,false)==Dk.Line
+  Check(bNoGrade&&Hot.Line.Contains(TEXT("HOT FRAME"))&&FeltShutterLine(EShot::Kept,false).IsEmpty()&&FeltShutterLine(EShot::Dark,false).IsEmpty()&&FeltShutterLine(EShot::Empty,true).IsEmpty()
    &&S47Dossier::LintWords({Hot.Line,Got.Line,Black.Line,Day.Line,Dk.Line,Sp.Line,Hot.Stamp,Got.Stamp,Black.Stamp,Dk.Stamp,Sp.Stamp,Kp.Stamp}).IsEmpty(),
    TEXT("FELT-0212 (3): the shutter's words say what is in the frame, never its grade (that stays on the print), in plain words"));
   bool bClean=true;

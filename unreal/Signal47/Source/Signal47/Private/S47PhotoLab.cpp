@@ -312,7 +312,8 @@ void FS47PhotoLab::Update(double Dt)
 	else { HandAt.Reset(); HandSmooth = 0; }
 	if (F && F->bRaised && U && U->Modal()) { F->Raise(false); U->Viewfinder(false); }
 	// FELT-0212 (s47.photo.LiveFocus, HoldSteady): the live finder, the steady hand and the attention's tell
-	StepLive(Dt, F && F->bRaised && U && !U->Modal() && M && M->IsFreeform());
+	// (only while the live finder is what is shown: a case frame's own finder has no live cues, sounds or steady point)
+	StepLive(Dt, F && F->bRaised && U && !U->Modal() && M && M->IsFreeform() && !FS47T02Photo::InContext(M));
 	if (F && F->bRaised && U && !U->Modal())
 	{
 		F->Sync(); Status = Check();
@@ -373,7 +374,7 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	Live.Frames = Free.Left ? Free.Left() : -1;
 	if (!bUp || !F || !(bLiveOn || bSteadyOn))
 	{
-		SteadyFor = 0; S47PhotoLoop::NoteSteady(0); TurnAt.Reset(); TurnSmooth = 0;
+		SteadyFor = 0; S47PhotoLoop::NoteSteady(0); S47PhotoLoop::NoteTurn(0); TurnAt.Reset(); TurnSmooth = 0;
 		bLiveSubject = false; bWasSteady = false; LastBand = 0; LiveAcc = S47PhotoLoop::LiveTickS;
 		Live.bSubject = Live.bSteady = false; Live.Split = 1.f; Live.Steady = 0.f; Live.Band = 0;
 		return;
@@ -383,6 +384,7 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	const double Turn = TurnAt && Dt > 0 ? FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Rot.Vector(), TurnAt->Vector()), -1., 1.))) / Dt : 0.;
 	TurnSmooth += (FMath::Min(Turn, 360.) - TurnSmooth) * FMath::Min(1., Dt / .2);
 	TurnAt = Rot;
+	S47PhotoLoop::NoteTurn(TurnSmooth);
 	// the subject, four times a second (FS47FreeformDirector::LiveSubject: a few line traces)
 	LiveAcc += Dt;
 	if (LiveAcc >= S47PhotoLoop::LiveTickS)
@@ -403,8 +405,8 @@ void FS47PhotoLab::StepLive(double Dt, bool bUp)
 	}
 	// held still on it: the hand under SteadyHand and the view hardly turning
 	const bool bStill = bLiveSubject && HandSmooth <= S47PhotoLoop::SteadyHand && TurnSmooth <= S47PhotoLoop::SteadyTurnDeg;
-	SteadyFor = bStill ? SteadyFor + Dt : FMath::Max(0., SteadyFor - Dt * 4.);
-	if (!bLiveSubject) SteadyFor = 0;
+	// capped (nothing banked), a hitch frame counts a tenth of a second at most, a re-aim wipes it (S47PhotoLoop::SteadyStep)
+	SteadyFor = bLiveSubject ? S47PhotoLoop::SteadyStep(SteadyFor, Dt, bStill, TurnSmooth) : 0.;
 	S47PhotoLoop::NoteSteady(bSteadyOn ? SteadyFor : 0.);
 	const bool bSteady = bLiveSubject && bStill && S47PhotoLoop::SteadyEarned(SteadyFor);
 	if (bSteady && !bWasSteady && bLiveOn)
@@ -454,7 +456,7 @@ void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)
 			A->Sfx(TEXT("click"), FS47Sound{ .Gain = .42f, .Rate = 1.7f, .When = .18f });
 			A->Sfx(TEXT("click"), FS47Sound{ .Gain = .36f, .Rate = 1.45f, .When = .34f });
 		}
-		else A->Sfx(TEXT("click"), FS47Sound{ .Gain = .22f, .Rate = .62f, .When = .1f }); // a dead click: nothing on it
+		else if (Feel.bDead) A->Sfx(TEXT("click"), FS47Sound{ .Gain = .22f, .Rate = .62f, .When = .1f }); // a dead click: nothing on it (its only tell, SHUTTER-QUIET)
 		const FString Beat = Feel.Beats > 0 ? S47ScenSounds::Own(A, TEXT("scenHeartbeatPair")) : FString();
 		for (int32 B = 0; B < Feel.Beats; ++B)
 		{
@@ -465,15 +467,10 @@ void FS47PhotoLab::ShutterFelt(const FS47AlbumShot& Shot, int32 Left)
 		}
 		if (bHot) A->Beep(52.f, .6f, .05f, .05f, TEXT("sine")); // under it, the low sting of a frame they saw taken
 	}
-	if (U)
-	{
-		U->ShutterFlash(Feel.bWhite ? (bHot ? 2 : 1) : 0);
-		// the empty frame's words (a frame with something on it, or black, is said by the Director)
-		if ((R == S47PhotoLoop::EShot::Empty || R == S47PhotoLoop::EShot::Speck) && !Feel.Line.IsEmpty()) U->Toast(Feel.Line, 3.2f);
-	}
+	if (U) U->ShutterFlash(Feel.bWhite ? (bHot ? 2 : 1) : 0); // (the words are the Director's: a caught frame's own line, every other the old one)
 	// RUMBLE: shutter .25 .08
 	// RUMBLE: caught .45 .3 (bCaught), hot-frame .8 .5 (bHot)
-	Live.Stamp = Feel.Stamp; Live.StampT = 1.f; Live.StampKind = bCaught ? (bHot ? 2 : 1) : 0;
+	Live.Stamp = Feel.Stamp; Live.StampT = Feel.Stamp.IsEmpty() ? 0.f : 1.f; Live.StampKind = bCaught ? (bHot ? 2 : 1) : 0;
 	SteadyFor = 0; // the shutter's kick: hold it again for the next
 	UE_LOG(LogTemp, Display, TEXT("S47: photo: shutter felt for %s: %s%s, grade %d, %d left"), *Shot.Id, *Feel.Stamp, bHot ? TEXT(" (hot)") : TEXT(""), Shot.Grade, Left);
 }

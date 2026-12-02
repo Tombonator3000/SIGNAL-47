@@ -202,6 +202,7 @@ namespace S47PhotoLoop
   bool bWatching=false,bComing=false,bLandmark=false;
   double HandSpeed=0;                  // how fast the player was moving at the shutter, metres a second
   double SteadyFor=0;                  // FELT-0212 (s47.photo.HoldSteady): seconds the frame was held still on the subject before it
+  double TurnRate=0;                   // FELT-0212: how fast the view was turning then, degrees a second (smoothed)
  };
  SIGNAL47_API int32 GradePoints(const FGradeIn& In);
  SIGNAL47_API int32 GradeFromPoints(int32 Points);
@@ -233,6 +234,14 @@ namespace S47PhotoLoop
  // FELT-0212 (s47.photo.HoldSteady): the photo lab's camera step says how long the frame has been held still on a subject (0 when not).
  SIGNAL47_API void NoteSteady(double Seconds);
  SIGNAL47_API double SteadyNow();
+ SIGNAL47_API void NoteTurn(double DegPerSec);
+ SIGNAL47_API double TurnNow();
+ // FELT-0212 (review): what both the shutter (GradeNow) and the live finder (FS47FreeformDirector::LiveSubject) judge the same way, so the
+ // two cannot drift: the hand, the held time and the turn, and whether the subject at At (unset: not placed) is watching or coming (the
+ // attention at the hot frame's number, the body out at a visit within 3 m of At, the light over the land coming). M null: the hand only.
+ SIGNAL47_API void JudgeFrame(const US47Main* M,FGradeIn& In,const TOptional<FVector>& At);
+ // The grade the shutter writes for In (the flash rule over GradeOf); GradeNow returns exactly this.
+ SIGNAL47_API int32 ShutterGrade(const FGradeIn& In,bool bFlash);
  // The game's side: the grade of a frame just tagged with a claim (Quality, Region: the Director's; At: the subject in three-space, or
  // unset). GradeNone with the setting off or nothing to grade.
  SIGNAL47_API int32 GradeNow(US47Main* M,const FS47AlbumShot& Shot,double Quality,const FBox2D& Region,const TOptional<FVector>& At);
@@ -255,10 +264,13 @@ namespace S47PhotoLoop
  SIGNAL47_API bool LiveFocus();
  SIGNAL47_API bool HoldSteady();
  SIGNAL47_API bool ShutterFeel();
- inline constexpr double SteadyHand=.35,SteadyTurnDeg=7.,SteadyHoldS=1.5,LiveTickS=.25;
+ inline constexpr double SteadyHand=.35,SteadyTurnDeg=7.,SteadyHoldS=1.5,SteadyMostS=SteadyHoldS+.5,SteadyStepS=.1,LiveTickS=.25;
  inline constexpr int32 SteadyPoints=1;
  // Pure: whether a frame held SteadyFor seconds gets the steady point.
  inline bool SteadyEarned(double SteadyFor){return FMath::IsFinite(SteadyFor)&&SteadyFor>=SteadyHoldS;}
+ // Pure: the held time after a frame of Dt (a hitch counts at most SteadyStepS) with the frame still or not: never over SteadyMostS (no
+ // banking), and nothing at all once the view turns past SteadyTurnDeg (a new aim earns it again).
+ SIGNAL47_API double SteadyStep(double SteadyFor,double Dt,bool bStill,double TurnRate);
  // What the viewfinder shows for a subject (In; bSubject false: nothing legible in the frame) with Price (0 to 1: the omens near and the
  // attention, PriceOf) under it. Pure and without side effects: Grade is exactly GradeOf(In) with a subject (the shutter's rule), GradeNone
  // without one. Band: 0 beyond FarM (or nothing), 1 within FarM, 2 within NearM, 3 within CloseM (by the size in the frame when the
@@ -281,12 +293,15 @@ namespace S47PhotoLoop
  inline constexpr double TellRise=.75;
  inline bool AttentionTell(double Rise){return FMath::IsFinite(Rise)&&Rise>=TellRise;}
  // The shutter's result, as the Director judged the frame (FS47FreeformDirector::ShutterResult).
- enum class EShot : uint8 { Empty, Speck, Dark, Caught, Kept };
- // How it is felt (pure): the words at the shutter (empty: the Director's own line stands), the stamp in the finder, the hold on the
- // screen (bWhite: the white hold of a frame that caught something), the heartbeats and the film's clicks.
- struct FShutterFeel { FString Line,Stamp; bool bWhite=false; int32 Beats=0,Clicks=1; double Hold=.28; };
+ // Unknown: the frame was not judged (not rendered, no print to read): felt as the plain shutter, as before.
+ enum class EShot : uint8 { Empty, Speck, Dark, Caught, Kept, Unknown };
+ // How it is felt (pure): the words at the shutter (empty: the Director's own neutral line stands), the stamp in the finder, the hold
+ // on the screen (bWhite: the white hold of a frame that caught something), the heartbeats, the film's clicks, and bDead: the dead click
+ // of a frame with nothing on it. SHUTTER-QUIET-20261120 stands: an empty, black or far-off frame is never named at the shutter (no words,
+ // no stamp); that nothing came out is learned in the darkroom. Its only tell is the sound.
+ struct FShutterFeel { FString Line,Stamp; bool bWhite=false,bDead=false; int32 Beats=0,Clicks=1; double Hold=.28; };
  SIGNAL47_API FShutterFeel FeelOf(EShot Shot,bool bHot,int32 Grade,bool bNight);
- // The Director's shutter line with ShutterFeel (Caught and Dark; Kept keeps the old lines).
+ // The Director's shutter line with ShutterFeel (Caught only; every other frame keeps the old lines).
  SIGNAL47_API FString FeltShutterLine(EShot Shot,bool bHot);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

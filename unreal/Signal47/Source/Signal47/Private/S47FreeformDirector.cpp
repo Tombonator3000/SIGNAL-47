@@ -2470,8 +2470,9 @@ int32 FS47FreeformDirector::PhotoReward(const FString& ClaimId,double Quality)
 void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
 {
  TaggedShot.Empty();TaggedIncident.Empty();TaggedTitle.Empty();bTaggedLamps=false;TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);PhotoSubjectMean=-1;
- // FELT-0212: the hand-held frame's result starts empty (a trail or trip camera's frame is nobody's shutter)
- if(!Shot.Id.StartsWith(TEXT("trail"))&&!Shot.Id.StartsWith(TEXT("trip"))){ShutterShot=Shot.Id;ShutterKind=uint8(S47PhotoLoop::EShot::Empty);bShutterHot=false;}
+ // FELT-0212: the hand-held frame's result starts unjudged (a trail or trip camera's frame is nobody's shutter); Empty only once the
+ // whole frame test ran and found nothing, Caught/Dark/Kept only once Photo read the print
+ if(!Shot.Id.StartsWith(TEXT("trail"))&&!Shot.Id.StartsWith(TEXT("trip"))){ShutterShot=Shot.Id;ShutterKind=uint8(S47PhotoLoop::EShot::Unknown);bShutterHot=false;}
  if(!bEnabled||Shot.Id.IsEmpty()||Shot.bUnavailable||!M||!M->FieldCamera||!M->Web)return;
  // This hook is invoked only after a real scene capture. Controls work after
  // the encounter ends, independently of new-incident photographic claims.
@@ -2801,7 +2802,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
  {
   // Nothing to make out on the print; what is too small for it is kept with the frame (ENLARGE-20261108, EnlargedSubject).
   if(!SmallKey.IsEmpty())Shot.Targets.Add({FString::Printf(TEXT("%s%d:%s"),SmallPrefix,FMath::RoundToInt(SmallSize*10000),*SmallKey),SmallAt});
-  if(!SmallKey.IsEmpty()&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Speck); // FELT-0212
+  if(ShutterShot==Shot.Id)ShutterKind=uint8(SmallKey.IsEmpty()?S47PhotoLoop::EShot::Empty:S47PhotoLoop::EShot::Speck); // FELT-0212
   return;
  }
  TaggedShot=Shot.Id;TaggedIncident=!MissionKey.IsEmpty()?MissionKey:!StrangeKey.IsEmpty()?StrangeKey:RoadPhoto?RoadIncident:IncidentId;
@@ -2833,8 +2834,7 @@ void FS47FreeformDirector::Photo(const FS47AlbumShot& Shot)
    TaggedShot.Empty();
    if(S47PhotoOwn::LateTitle()){DarkShots.AddUnique(Shot.Id);while(DarkShots.Num()>MostDark)DarkShots.RemoveAt(0);Changed();}
    if(!bQuietPhoto&&ShutterShot==Shot.Id)ShutterKind=uint8(S47PhotoLoop::EShot::Dark); // FELT-0212
-   // FELT-0212 (s47.photo.ShutterFeel): with the late title the shutter now says the frame is black (what it shows still waits for the print)
-   if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoLoop::ShutterFeel()&&S47PhotoOwn::LateTitle()?S47PhotoLoop::FeltShutterLine(S47PhotoLoop::EShot::Dark,false):S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
+   if(M&&M->UI&&!bQuietPhoto)M->UI->Toast(S47PhotoOwn::DarkShutterLine(S47PhotoOwn::LateTitle()),4);
    return;
   }
  }
@@ -3023,16 +3023,9 @@ bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
  }
  if(!It)return false;
  Out.Size=It->Size;Out.Centre=It->Centre;Out.DistM=FVector::Dist(Eye,It->At);
- Out.HandSpeed=S47PhotoLoop::HandSpeed();Out.SteadyFor=S47PhotoLoop::SteadyNow();
- // watching and coming, as S47PhotoLoop::GradeNow reads them at the shutter
- Out.bWatching=M->Freeform->Attention&&S47LoopLedger::HotFrame(M->Freeform->Attention->Score());
- Out.bComing=It->bComing;
- if(It->bVisit&&Site)
- {
-  const FS47FieldChase& C=Site->FieldChase();
-  Out.bWatching|=C.Alert();
-  Out.bComing|=Site->VisitBodyComing()||(C.Phase()==FS47FieldChase::EPhase::Hunt&&C.SeenNow());
- }
+ // the hand, the held time, the turn, watching and coming: the very judging GradeNow does at the shutter (S47PhotoLoop::JudgeFrame)
+ S47PhotoLoop::JudgeFrame(M,Out,TOptional<FVector>(It->At));
+ Out.bComing|=It->bComing;
  return true;
 }
 bool FS47FreeformDirector::RegisterPhotoClaim(const FString& Id)
