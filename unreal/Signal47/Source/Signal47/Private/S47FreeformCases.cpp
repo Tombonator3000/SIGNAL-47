@@ -1,6 +1,7 @@
 #include "S47FreeformCases.h"
 #include "S47Happenings.h"
 #include "S47TextFix.h"
+#include "S47CasesWard.h"
 
 namespace
 {
@@ -536,7 +537,7 @@ void FS47FreeformCases::FollowLand()
  // the results, so a Continue finds the same. When no cause fits them all the records disagree, and it stays the seed's.
  const int32 Own=Seeded(CaseSeed,LandLine);
  // CASE-HONEST-20261203 (MarkHive): a piece from the Hive's act holds it at "not accounted for" while every kept record agrees
- if(C.bHive)
+ if(HiveRules(C))
  {
   bool bFits=true;for(int32 T=0;T<TestCount;++T)bFits&=!C.Results[T].bDone||PresentFor(LandLine,LandUnaccounted,T)==C.Results[T].bPresent;
   if(bFits){C.Truth=LandUnaccounted;return;}
@@ -671,8 +672,8 @@ bool FS47FreeformCases::Conclude(int32 Line,int32 Cause,FString& Why,int32 Day)
 int32 FS47FreeformCases::PieceCount(int32 Line) const
 {
  const FCase* C=Get(Line);if(!C)return 0;
- int32 N=C->Pieces.Num()+C->GoodPieces;for(const FResult& R:C->Results)N+=R.bDone?1:0; // a test an older save kept is a piece brought
- return N; // (CASE-HONEST-20261203: a good piece weighs one more; none with s47.case.Honest at 0)
+ int32 N=C->Pieces.Num()+(HiveRules(*C)?C->GoodPieces:0);for(const FResult& R:C->Results)N+=R.bDone?1:0; // a test an older save kept is a piece brought
+ return N; // (CASE-HONEST-20261203: a good piece weighs one more, on a question from the Hive's act only, and only with s47.case.Honest)
 }
 bool FS47FreeformCases::AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,bool bGood)
 {
@@ -680,6 +681,7 @@ bool FS47FreeformCases::AddPiece(int32 Line,const FString& Id,const FString& Sai
  FCase& C=Cases[Line];if(!C.bOpen||C.bConcluded||C.Pieces.Contains(Id)||C.Pieces.Num()>=64)return false;
  C.Pieces.Add(Id);C.PieceSaid.Add(Said.Left(200));C.LandPieces+=bLand?1:0;C.GoodPieces+=bGood?1:0;return true;
 }
+bool FS47FreeformCases::HiveRules(const FCase& C){return C.bHive&&S47CaseHonest::On();}
 bool FS47FreeformCases::MarkHive(int32 Line)
 {
  if(Line!=LandLine||!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cases[Line].bConcluded)return false;
@@ -704,7 +706,7 @@ bool FS47FreeformCases::Supported(int32 Line,const bool Kept[ClueCount]) const
 {
  const FCase* C=Get(Line);if(!C||!C->bOpen)return false;
  if(C->bByPieces)return true; // CASES-WARD-20261124: closed on enough pieces
- if(C->bHive&&C->bConcluded&&PieceCount(Line)>=PiecesNeeded(Line))return true; // CASE-HONEST-20261203: filed by the player on as much
+ if(HiveRules(*C)&&C->bConcluded&&PieceCount(Line)>=PiecesNeeded(Line))return true; // CASE-HONEST-20261203: filed by the player on as much
  const FMysteryDef* Y=Def(Line).Mystery;
  if(!Y||C->ValidTests>0)return true;
  int32 Traces=0;for(int32 I=0;I<ClueCount;++I)Traces+=Kept&&Kept[I]?1:0;

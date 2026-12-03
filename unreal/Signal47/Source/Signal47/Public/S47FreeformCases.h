@@ -179,6 +179,8 @@ public:
  // control kept, only if every kept record agrees, FollowLand). False: not the land, not open, or already filed.
  static constexpr int32 LandUnaccounted=2;
  bool MarkHive(int32 Line);
+ // The Hive's rules hold for C: bHive, and s47.case.Honest on (a save made with it and loaded with it at 0 plays by the old rules).
+ static bool HiveRules(const FCase& C);
  void MarkWardSaid(int32 Line){if(Cases.IsValidIndex(Line))Cases[Line].bWardSaid=true;}
  // Closes the question on what was brought: on the hidden cause (or the next one still possible), never refused for want of tests.
  bool ConcludeByPieces(int32 Line,int32 Day);

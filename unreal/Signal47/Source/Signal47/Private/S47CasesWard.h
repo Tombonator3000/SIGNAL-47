@@ -45,11 +45,12 @@ namespace S47CasesWard
 namespace S47CaseHonest
 {
  bool On();
- // Pure. A piece for Line (with Id its finding or observation key) comes from the Hive's act: only OUT ON THE LAND; the marks where the
- // carrier pointed (FS47FarmSite's "crosstalk" place), the marks at HiveSite (the place FS47FarmSite holds the Hive's marks at, empty:
- // none), or any land piece on a night whose Hive mark was shown on the ground or in the lights (MarkShown: S47HiveMark::ShownTonight)
- // or whose hook act was shown (bHookShown).
- bool FromHive(int32 Line,const FString& Id,const FString& HiveSite,uint32 MarkShown,bool bHookShown);
+ // Pure. A piece for Line (with Id its finding or observation key) comes from the Hive's act: only OUT ON THE LAND, and only a record of
+ // the marks themselves (lights_trace_<place>, its _suffixes and its RepeatKey .dayN): the marks where the carrier pointed (FS47FarmSite's
+ // "crosstalk" place), or the marks at Site (the place FS47FarmSite's marks stand at, empty: none) when they are the Hive's (bSiteHive),
+ // or their night's Hive mark was shown on the ground or in the lights (MarkShown: S47HiveMark::ShownTonight of the marks' night), or
+ // their night's hook act came (bHookShown). Anything else on such a night is not.
+ bool FromHive(int32 Line,const FString& Id,const FString& Site,bool bSiteHive,uint32 MarkShown,bool bHookShown);
  bool Good(int32 Grade); // a CLEAR or CLOSE frame
  inline constexpr int32 AgreeMarks=2;
  // Whether a question with enough pieces closes itself: not one with a piece from the Hive's act while the switch is on.
