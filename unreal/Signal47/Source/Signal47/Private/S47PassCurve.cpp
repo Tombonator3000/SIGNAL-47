@@ -19,15 +19,15 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47PassCurve, Log, All);
 namespace S47PassCurveLocal
 {
 	TAutoConsoleVariable<int32> CvPassCurve(TEXT("s47.night.PassCurve"), 1,
-		TEXT("PASS-CURVE-20261203 (NattForNatt PLAN item 6, «Lys og lyd på samme kurve»): 1 as a real craft passes (the weekly pass, the close pass over the station, the highway's craft, the craft over the dying truck), one curve K from its horizontal distance to the player (0 at 400 m, 1 at 60 m, up in 1 s, down in 3 s) takes the exterior lamps within 150 m down to about 20 % (a slight brownout flicker above K 0.7) and the crickets down to silence together, and gives both back exactly. One log line per pass. 0: exactly as before. Read each frame."));
+		TEXT("PASS-CURVE-20261203 (NattForNatt PLAN item 6, «Lys og lyd på samme kurve»): 1 as a real craft passes (the weekly pass, the close pass over the station, the highway's craft, the craft over the dying truck), one curve K from its horizontal distance to the player (0 at 400 m, 1 at 60 m, up in 1 s, down in 3 s) takes the exterior lamps near the player (full within 120 m, none past 180 m) down to about 20 % (a slight brownout flicker above K 0.7) and the crickets down to silence together, and gives both back exactly. One log line per pass. 0: exactly as before. Read each frame."));
 
 	constexpr double DevSide = 30., DevSpeed = 18., DevHalf = 25.; // the F10 pass: 30 m to the side at 18 m/s, 450 m out at its start
-	constexpr double ScanEvery = 2.;                               // seconds between looks for the lamps in the world while a pass is on
 
 	struct FState
 	{
-		double K = 0, T = 0, Age = 0, Peak = 0, Scale = 1, LowestScale = 1, InsectMin = 1, LastGain = 1, DevT = -1, ScanAt = -1;
-		bool bActive = false, bLampsOn = false, bInsectTouched = false;
+		double K = 0, T = 0, Age = 0, Peak = 0, Scale = 1, LowestScale = 1, InsectMin = 1, LastGain = 1, DevT = -1;
+		bool bActive = false, bLampsOn = false, bInsectTouched = false, bScanned = false, bHeadsLogged = false;
+		uint64 StepFrame = 0; // GFrameCounter when Step last ran with a pass on
 		FString Id, LastLine;
 		int32 LampsMax = 0, Passes = 0;
 		FVector EyeUE = FVector::ZeroVector;
@@ -70,33 +70,62 @@ namespace S47PassCurveLocal
 		}
 		GiveBackLamps();
 		GiveBackInsects();
-		S.bActive = false; S.bLampsOn = false; S.K = 0; S.Scale = 1; S.Known.Reset(); S.ScanAt = -1;
+		S.bActive = false; S.bLampsOn = false; S.K = 0; S.Scale = 1; S.Known.Reset(); S.bScanned = false;
 	}
 
-	// After every actor has ticked (the lamps' owners set them in their own ticks): the lamps in the reach at the curve, the rest given back.
+	// The curve's step ran this frame or the last: the lamps may follow it (else they are given back).
+	bool Live()
+	{
+		const FState& S = G();
+		return S.bLampsOn && GFrameCounter - S.StepFrame <= 1 && S47PassCurve::On();
+	}
+
+	// After every actor has ticked (the lamps' owners set them in their own ticks): the generic lamps near the eye at the curve, the rest
+	// given back. The exterior lamps and the farm's yard lamp are not here: their owners read LampFactor.
 	void ApplyLamps(UWorld* World, ELevelTick, float)
 	{
 		FState& S = G();
 		if (!S.bLampsOn || !World || World != S.World.Get()) return;
-		const double Now = FPlatformTime::Seconds();
-		if (S.ScanAt < 0 || Now - S.ScanAt >= ScanEvery)
+		if (!Live())
 		{
-			S.ScanAt = Now;
-			S.Known.Reset();
-			for (TObjectIterator<ULocalLightComponent> It; It; ++It)
-				if (It->GetWorld() == World && !It->IsTemplate() && It->IsRegistered() && S47PassCurve::IsDrivenLamp(It->GetName(), It->ComponentTags, It->MaxDrawDistance > 0.f))
-					S.Known.Add(*It);
+			// the step stopped mid-pass (a pause, a menu, the session gone): everything back at once, held again if it comes back
+			GiveBackLamps(); S.bLampsOn = false;
+			return;
 		}
-		const double Reach = S47PassCurve::LampReachM * 100.;
+		if (!S.bScanned)
+		{
+			// once a pass: the world's own lights first, then the cheap name and tag look, then the kind
+			S.bScanned = true;
+			S.Known.Reset();
+			TArray<FString> NoHead;
+			for (TObjectIterator<ULocalLightComponent> It; It; ++It)
+			{
+				if (It->GetWorld() != World || It->IsTemplate() || !It->IsRegistered()) continue;
+				const FString Name = It->GetName();
+				if (!S47PassCurve::IsGenericLamp(Name, It->ComponentTags, It->MaxDrawDistance > 0.f)) continue;
+				S.Known.Add(*It);
+				NoHead.Add(Name);
+			}
+			// (their fittings' glow is their owners' and is not dimmed: said once)
+			if (!S.bHeadsLogged && NoHead.Num())
+			{
+				S.bHeadsLogged = true;
+				UE_LOG(LogS47PassCurve, Display, TEXT("S47: pass curve: %d lamps held by their light only, their fittings' glow left as it is: %s"), NoHead.Num(), *FString::Join(NoHead, TEXT(", ")));
+			}
+		}
+		const bool bFlicker = S.K > S47PassCurve::FlickerFrom;
+		const double Reach = S47PassCurve::TaperToM * 100.;
 		TSet<TWeakObjectPtr<ULocalLightComponent>> Here;
 		for (const TWeakObjectPtr<ULocalLightComponent>& W : S.Known)
 		{
 			ULocalLightComponent* L = W.Get();
-			if (!L || FVector::Dist(L->GetComponentLocation(), S.EyeUE) >= Reach) continue;
+			if (!L) continue;
+			const double D = FVector::Dist(L->GetComponentLocation(), S.EyeUE);
+			if (D >= Reach) continue;
 			Here.Add(W);
 			const bool bFirst = !S.Held.Contains(W);
 			S47PassCurve::FHeld& H = S.Held.FindOrAdd(W);
-			const float Want = S47PassCurve::Drive(H, bFirst, L->Intensity, S.Scale);
+			const float Want = S47PassCurve::Drive(H, bFirst, L->Intensity, S47PassCurve::FactorAt(S.Scale, D / 100.), bFlicker);
 			if (Want != L->Intensity) L->SetIntensity(Want);
 		}
 		// out of the reach (the player drove on) or gone: given back
@@ -163,11 +192,42 @@ bool S47PassCurve::IsDrivenLamp(const FString& Name, const TArray<FName>& Tags, 
 	return true;
 }
 
-float S47PassCurve::Drive(FHeld& H, bool bFirst, float Current, double Scale)
+double S47PassCurve::FactorAt(double Scale, double DistM)
+{
+	if (!(Scale < 1.)) return 1;
+	if (!FMath::IsFinite(DistM)) return 1;
+	const double X = FMath::Clamp((DistM - TaperFromM) / (TaperToM - TaperFromM), 0., 1.);
+	const double Share = 1. - X * X * (3. - 2. * X);
+	return 1. - Share * (1. - FMath::Max(0., Scale));
+}
+
+bool S47PassCurve::IsOwnerDriven(const FString& Name)
+{
+	return Name.StartsWith(TEXT("S47Exterior_")) || Name.StartsWith(TEXT("S47FarmLightYard"));
+}
+
+bool S47PassCurve::IsGenericLamp(const FString& Name, const TArray<FName>& Tags, bool bInterior)
+{
+	bool bMaybe = Name.StartsWith(TEXT("S47CemeteryLampSpot")) || Name.StartsWith(TEXT("S47TempLamp_"));
+	if (!bMaybe && !bInterior) for (const FName& T : Tags) if (T.ToString().StartsWith(TEXT("S47TownLight_"))) { bMaybe = true; break; }
+	return bMaybe && !IsOwnerDriven(Name) && IsDrivenLamp(Name, Tags, bInterior);
+}
+
+float S47PassCurve::Drive(FHeld& H, bool bFirst, float Current, double Factor, bool bFlicker)
 {
 	if (bFirst || Current != H.Written) H.Base = Current;
-	H.Written = Scale >= 1. ? H.Base : float(double(H.Base) * FMath::Max(0., Scale));
+	const float Want = Factor >= 1. ? H.Base : float(double(H.Base) * FMath::Max(0., Factor));
+	// (a small step is left for later, so the light is not made dirty every frame for nothing; the flicker and the way back always go)
+	const bool bWrite = Factor >= 1. || bFlicker || FMath::Abs(double(Want) - double(Current)) > MinChange * FMath::Max(1e-4, FMath::Abs(double(H.Base)));
+	H.Written = bWrite ? Want : Current;
 	return H.Written;
+}
+
+float S47PassCurve::LampFactor(const FVector& LampUE)
+{
+	if (!S47PassCurveLocal::Live()) return 1.f;
+	const S47PassCurveLocal::FState& S = S47PassCurveLocal::G();
+	return float(FactorAt(S.Scale, FVector::Dist(LampUE, S.EyeUE) / 100.));
 }
 
 float S47PassCurve::GiveBack(const FHeld& H, float Current) { return Current == H.Written ? H.Base : Current; }
@@ -220,7 +280,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	if (!S.bActive && NewK > 0)
 	{
 		S.bActive = true; S.Id = Best; S.Age = 0; S.Peak = 0; S.LampsMax = 0; S.LowestScale = 1; S.InsectMin = 1;
-		S.Held.Reset(); S.Known.Reset(); S.ScanAt = -1;
+		S.Held.Reset(); S.Known.Reset(); S.bScanned = false;
 		if (!S.Hook.IsValid()) S.Hook = FWorldDelegates::OnWorldPostActorTick.AddStatic(&ApplyLamps);
 	}
 	S.K = NewK;
@@ -232,7 +292,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	// (a): the lamps, applied after every actor's tick (ApplyLamps)
 	S.Scale = LampScale(S.K, S.T);
 	S.LowestScale = FMath::Min(S.LowestScale, S.Scale);
-	S.EyeUE = EyeUE; S.World = M->Player->GetWorld(); S.bLampsOn = true;
+	S.EyeUE = EyeUE; S.World = M->Player->GetWorld(); S.bLampsOn = true; S.StepFrame = GFrameCounter;
 	// (b): the insects, on the same K
 	if (M->Audio && M->Audio->Night.IsValid())
 	{
@@ -293,19 +353,36 @@ bool S47PassCurve::SelfTest(TArray<FString>& Lines)
 	// the lamps held and given back exactly
 	{
 		FHeld H;
-		const float A = Drive(H, true, 950.f, .5);
+		const float A = Drive(H, true, 950.f, .5, false);
 		const bool bHalf = A == 475.f && GiveBack(H, A) == 950.f;
 		// the owner writes a new level mid-pass: that is the new base
-		const float B = Drive(H, false, 900.f, .5);
+		const float B = Drive(H, false, 900.f, .5, false);
 		const bool bOwner = B == 450.f && GiveBack(H, B) == 900.f && GiveBack(H, 123.f) == 123.f;
 		// not written since: the base stays (no compounding)
-		const float C = Drive(H, false, B, .25);
+		const float C = Drive(H, false, B, .25, false);
 		const bool bKeep = C == 225.f && GiveBack(H, C) == 900.f;
+		// a step under half a per cent is left (the light not made dirty), unless it flickers; the way back is always exact
+		const float Small = Drive(H, false, C, .251, false);
+		const bool bSmall = Small == C && GiveBack(H, Small) == 900.f;
+		const float Flick = Drive(H, false, Small, .251, true);
+		const bool bFlickGoes = Flick != C && GiveBack(H, Flick) == 900.f;
+		const bool bBack = Drive(H, false, Flick, 1., false) == 900.f;
 		// a lamp an owner keeps writing to its own value every frame
-		FHeld F; bool bEvery = true; for (int32 I = 0; I < 30; ++I) { const float W = Drive(F, I == 0, 1234.5f, LampScale(1, I * .1)); bEvery &= W <= 1234.5f * LampFloor + 1e-3f; }
+		FHeld F; bool bEvery = true; for (int32 I = 0; I < 30; ++I) { const float W = Drive(F, I == 0, 1234.5f, LampScale(1, I * .1), true); bEvery &= W <= 1234.5f * LampFloor + 1e-3f; }
 		bEvery &= GiveBack(F, F.Written) == 1234.5f;
-		FHeld O; const bool bOff = Drive(O, true, 777.7f, 1.) == 777.7f && GiveBack(O, 777.7f) == 777.7f;
-		Check(bHalf && bOwner && bKeep && bEvery && bOff, TEXT("each lamp given back exactly what its owner last set; an owner's new level taken as the base; scale 1 writes nothing new"));
+		FHeld O; const bool bOff = Drive(O, true, 777.7f, 1., false) == 777.7f && GiveBack(O, 777.7f) == 777.7f;
+		Check(bHalf && bOwner && bKeep && bEvery && bOff, TEXT("each lamp given back exactly what its owner last set; an owner's new level taken as the base; factor 1 writes nothing new"));
+		Check(bSmall && bFlickGoes && bBack, TEXT("a step under 0.5 % is not written, the flicker always is, and the way back is exact"));
+	}
+	// the taper with distance: no pop at an edge
+	{
+		bool bMono = true;
+		for (double D = 100; D < 200; D += 1) bMono &= FactorAt(.2, D + 1) >= FactorAt(.2, D);
+		Check(FMath::IsNearlyEqual(FactorAt(.2, 0), .2, 1e-9) && FMath::IsNearlyEqual(FactorAt(.2, TaperFromM), .2, 1e-9) && FMath::IsNearlyEqual(FactorAt(.2, 150), .6, 1e-9)
+			&& FactorAt(.2, TaperToM) == 1 && FactorAt(.2, 1000) == 1 && FactorAt(1, 30) == 1 && bMono,
+			TEXT("full within 120 m, half way at 150 m, nothing from 180 m, smooth between"));
+		// with no pass on (or its step not run this frame or the last) the owners' factor is exactly 1
+		if (!S47PassCurveLocal::G().bLampsOn) Check(LampFactor(FVector::ZeroVector) == 1.f && LampFactor(FVector(1e5, 0, 0)) == 1.f, TEXT("no pass on: every lamp's factor exactly 1"));
 	}
 	// with nothing under way, a step without a session touches nothing (the switch 0 takes the same early way out)
 	{
@@ -329,6 +406,11 @@ bool S47PassCurve::SelfTest(TArray<FString>& Lines)
 			&& !IsDrivenLamp(TEXT("PropLit3_0"), None, false) && !IsDrivenLamp(TEXT("SpotLightComponent_7"), { S47LampLift::HeadTag }, false)
 			&& !IsDrivenLamp(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_office_a")) }, true) && !IsDrivenLamp(TEXT("PointLightComponent_9"), None, false),
 			TEXT("SARO's yard heads and wall packs, the farm's yard lamp, the town's heads; not the barn, the house, the gas canopy, rooms or headlights"));
+		Check(IsOwnerDriven(TEXT("S47Exterior_Yard02")) && IsOwnerDriven(TEXT("S47FarmLightYardLight")) && !IsGenericLamp(TEXT("S47Exterior_Yard02"), None, false)
+			&& !IsGenericLamp(TEXT("S47FarmLightYardLight"), None, false) && IsGenericLamp(TEXT("S47CemeteryLampSpot"), None, false) && IsGenericLamp(TEXT("S47TempLamp_trailers_3"), None, false)
+			&& IsGenericLamp(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_porch_door")) }, false) && !IsGenericLamp(TEXT("RectLightComponent_2"), { FName(TEXT("S47TownLight_feed_office_a")) }, true)
+			&& !IsGenericLamp(TEXT("PointLightComponent_9"), None, false),
+			TEXT("the exterior lamps and the farm's yard lamp dim through their owners; the cemetery's, the trailer court's and the town's door lamps are held from outside"));
 	}
 	return bOk;
 }
