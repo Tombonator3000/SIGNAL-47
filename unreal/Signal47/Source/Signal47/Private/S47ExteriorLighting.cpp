@@ -4,6 +4,7 @@
 #include "S47SaroLight.h"
 #include "S47Main.h"
 #include "S47Flow.h"
+#include "S47Omen.h"
 
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -378,6 +379,12 @@ void AS47Web::UpdateExteriorLighting()
 	const US47Main* SaroMain = US47Main::Get(this);
 	const bool bSaroCalm = SaroMain && SaroMain->Flow && SaroMain->Flow->bCalmFlash;
 	const double SaroNow = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	// (and hold steady while a real tell drives SARO's lamps: LampsDie / ApproachDie, a passing craft, danger near; a power ramp per lamp below)
+	bool bSaroTell = SaroMain && SaroMain->IsFreeform() && SaroMain->Omen && SaroMain->Omen->Level() > .2;
+	if (!bSaroTell && HeroSite >= 0 && FS47SaroLight::On())
+		for (int32 I = 0; I < ExteriorLights.Num() && !bSaroTell; ++I)
+			if (ExteriorLights[I].Set == HeroSite && ExteriorLights[I].Light.IsValid())
+				bSaroTell = NightLampK(I) < .999f || S47PassCurve::LampFactor(ExteriorLights[I].Light->GetComponentLocation()) < .999f;
 	for (FExteriorLight& P : ExteriorLights)
 	{
 		USpotLightComponent* L = P.Light.Get();
@@ -419,11 +426,14 @@ void AS47Web::UpdateExteriorLighting()
 		K *= NightLampK(int32(&P - ExteriorLights.GetData()));
 		K *= PassF; FarK *= PassF;
 		// SARO-LIGHT-20261203 (s47.look.SaroLight): each SARO lamp a little different, the failing pack's spells (1 for any other, and with the switch 0)
+		// (the dip is kept out of LastK: S47NightLights' LampsDie reads it as whether the lamp burns)
+		float SaroDip = 1.f;
 		if (HeroSite >= 0 && P.Set == HeroSite)
 		{
-			const float SaroK = FS47SaroLight::LampK(L, SaroNow, bSaroCalm);
-			K *= SaroK; FarK *= SaroK;
+			const float Vary = FS47SaroLight::LampVary(L);
+			SaroDip = FS47SaroLight::LampDip(L, SaroNow, bSaroCalm, bSaroTell || K < .98f); // (K under .98 here: a power ramp, dusk, an outage)
 			FS47SaroLight::NoteFeed(K); // (the control room's window spill: the yard's lamps burn)
+			K *= Vary * SaroDip; FarK *= Vary * SaroDip;
 		}
 		if (UMaterialInstanceDynamic* D = P.Diffuser.Get(); D && !P.bAuthoredLens) Emission.FindOrAdd(D) = FMath::Max(Emission.FindRef(D), K);
 		// STREETLAMP-GLOW: the pool on the ground fades in from 300 m to 150 m (it came on at once at 200 m); the lamp's own bowl
@@ -488,7 +498,7 @@ void AS47Web::UpdateExteriorLighting()
 			}
 		}
 		if (bLog && bToggle) UE_LOG(LogTemp, Display, TEXT("S47: exterior %s %s k=%.4f cd=%.2f"), *L->GetName(), bOn ? TEXT("on") : TEXT("off"), K, L->Intensity);
-		P.LastK = K; P.bWasOn = bOn;
+		P.LastK = SaroDip > 0.f ? K / SaroDip : K; P.bWasOn = bOn; // (SARO-LIGHT: undipped)
 	}
 	for (const auto& Pair : Emission)
 	{

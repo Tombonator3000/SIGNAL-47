@@ -1,6 +1,7 @@
 // SARO-LIGHT-20261203: see S47SaroLight.h.
 #include "S47SaroLight.h"
 
+#include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -34,28 +35,31 @@ namespace S47SaroLightLocal
 	TAutoConsoleVariable<float> CvPathReach(TEXT("s47.look.SaroLightPathReach"), 60.f,
 		TEXT("SARO-LIGHT: metres from the eye within which a path lamp casts shadows (a key lamp keeps the built 110 m; field posts this plus 20)."));
 
-	struct FLamp { const TCHAR* Name; FS47SaroLight::ERole Role; bool bHead; };
+	struct FLamp { const TCHAR* Name; FS47SaroLight::ERole Role; bool bHead; bool bCover; };
 	// SARO's site lamps as S47ExteriorLighting builds them (S47Exterior_<Name>); every one at a fixture's lens
 	const FLamp Lamps[] = {
-		{ TEXT("FireExit"), FS47SaroLight::ERole::Key, false },     // the visitor entrance's canopy tube (the main door)
-		{ TEXT("WestSouth"), FS47SaroLight::ERole::Key, false },    // the west facade's packs either side of the entrance
-		{ TEXT("WestNorth"), FS47SaroLight::ERole::Key, false },
-		{ TEXT("LabDoor"), FS47SaroLight::ERole::Key, false },      // the photo lab's door on the yard walk
-		{ TEXT("Yard04"), FS47SaroLight::ERole::Key, true },        // the lane's head over the truck pad
-		{ TEXT("Yard01"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("Yard02"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("Yard03"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("AnnexSouth"), FS47SaroLight::ERole::Path, false },  // (the failing one)
-		{ TEXT("WingWest"), FS47SaroLight::ERole::Path, false },
-		{ TEXT("WingEast"), FS47SaroLight::ERole::Path, false },
-		{ TEXT("Highway01"), FS47SaroLight::ERole::Path, true }, { TEXT("Highway02"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("Highway03"), FS47SaroLight::ERole::Path, true }, { TEXT("Highway04"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("Highway05"), FS47SaroLight::ERole::Path, true }, { TEXT("Highway06"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("Highway07"), FS47SaroLight::ERole::Path, true }, { TEXT("Highway08"), FS47SaroLight::ERole::Path, true },
-		{ TEXT("B12Reference"), FS47SaroLight::ERole::Other, false },
+		{ TEXT("FireExit"), FS47SaroLight::ERole::Key, false, false },     // the visitor entrance's canopy tube (the main door)
+		{ TEXT("WestSouth"), FS47SaroLight::ERole::Key, false, false },    // the west facade's packs either side of the entrance
+		{ TEXT("WestNorth"), FS47SaroLight::ERole::Key, false, false },
+		{ TEXT("LabDoor"), FS47SaroLight::ERole::Key, false, false },      // the photo lab's door on the yard walk
+		{ TEXT("Yard04"), FS47SaroLight::ERole::Key, true, false },        // the lane's head over the truck pad
+		// the yard heads between the buildings: the chase and escape cover (spillbare-bygg), shadowed near on Low too
+		{ TEXT("Yard01"), FS47SaroLight::ERole::Path, true, true },
+		{ TEXT("Yard02"), FS47SaroLight::ERole::Path, true, true },
+		{ TEXT("Yard03"), FS47SaroLight::ERole::Path, true, true },
+		{ TEXT("AnnexSouth"), FS47SaroLight::ERole::Path, false, false },  // (the failing one)
+		{ TEXT("WingWest"), FS47SaroLight::ERole::Path, false, false },
+		{ TEXT("WingEast"), FS47SaroLight::ERole::Path, false, false },
+		{ TEXT("Highway01"), FS47SaroLight::ERole::Path, true, false }, { TEXT("Highway02"), FS47SaroLight::ERole::Path, true, false },
+		{ TEXT("Highway03"), FS47SaroLight::ERole::Path, true, false }, { TEXT("Highway04"), FS47SaroLight::ERole::Path, true, false },
+		{ TEXT("Highway05"), FS47SaroLight::ERole::Path, true, false }, { TEXT("Highway06"), FS47SaroLight::ERole::Path, true, false },
+		{ TEXT("Highway07"), FS47SaroLight::ERole::Path, true, false }, { TEXT("Highway08"), FS47SaroLight::ERole::Path, true, false },
+		{ TEXT("B12Reference"), FS47SaroLight::ERole::Other, false, false },
 	};
 	const TCHAR* const Failing = TEXT("AnnexSouth");
 	constexpr int32 FieldPosts = 6;
+	constexpr float CoverReach = 30.f; // (m: a cover head's shadows on Low)
+	constexpr float TubeLouvreCm = 14.f;
 	// the two window panes (of S47SaroRooms' six, x -4.5 .. 4.5) that carry the night spill
 	constexpr int32 SpillPanes[] = { 1, 4 };
 	constexpr int32 WindowPanes = 6;
@@ -71,6 +75,27 @@ namespace S47SaroLightLocal
 	uint32 SeedOf(const FString& S) { return GetTypeHash(S) * 2654435761u + 0x5a17u; }
 	float Signed(uint32 Seed) { return float((Seed >> 8) & 0xffff) / 32767.5f - 1.f; }
 
+	// what a light is, worked out from its name once (review 3 Dec: no string work per frame)
+	struct FInfo { FS47SaroLight::ERole Role = FS47SaroLight::ERole::None; bool bCover = false, bWall = false, bHighway = false, bFailing = false; uint32 Seed = 0; };
+	TMap<TWeakObjectPtr<ULightComponent>, FInfo>& Infos() { static TMap<TWeakObjectPtr<ULightComponent>, FInfo> M; return M; }
+	FInfo InfoOf(const ULightComponent* L)
+	{
+		ULightComponent* Key = const_cast<ULightComponent*>(L);
+		if (const FInfo* I = Infos().Find(Key)) return *I;
+		FInfo I;
+		FString Rest = L->GetName();
+		if (Rest.RemoveFromStart(TEXT("S47Exterior_")))
+			if (const FLamp* Lamp = Find(Rest))
+			{
+				I.Role = Lamp->Role; I.bCover = Lamp->bCover;
+				I.bHighway = Rest.StartsWith(TEXT("Highway"));
+				I.bWall = !Lamp->bHead;
+				I.bFailing = Rest.Equals(Failing);
+				I.Seed = SeedOf(Rest);
+			}
+		return Infos().Add(Key, I);
+	}
+
 	// a value this module changes, given back exactly with the switch 0; if its owner wrote it again since, that is the new base
 	struct FProp
 	{
@@ -83,8 +108,10 @@ namespace S47SaroLightLocal
 		FProp Inner, Source, Soft, Contact, ContactK, Reach, Barn, BarnLen, Width, Height;
 		bool bInvSq = true, bHaveInvSq = false, bEmissive = false, bHaveEmissive = false, bVolShadowArray = true, bHaveVolArray = false;
 		TWeakObjectPtr<UStaticMeshComponent> Fixture;
+		uint64 Seen = 0;
 	};
 	TMap<TWeakObjectPtr<ULightComponent>, FKept>& Kept() { static TMap<TWeakObjectPtr<ULightComponent>, FKept> M; return M; }
+	FKept& Keep(ULightComponent* L) { FKept& K = Kept().FindOrAdd(L); K.Seen = GFrameCounter; return K; }
 
 	// writes Want when it differs, notes it; returns whether anything was written
 	template <typename FSet> bool Write(FProp& P, float Cur, float Want, FSet&& Setter)
@@ -94,32 +121,61 @@ namespace S47SaroLightLocal
 		Setter(Want); return true;
 	}
 
+	// gives back everything this module changed on L (a value its owner wrote since is theirs and stays)
+	void GiveBack(ULightComponent* L, FKept& K)
+	{
+		if (!L) return;
+		bool bDirty = false;
+		if (USpotLightComponent* S = Cast<USpotLightComponent>(L)) if (K.Inner.Restore(S->InnerConeAngle)) S->SetInnerConeAngle(K.Inner.Base);
+		if (UPointLightComponent* P = Cast<UPointLightComponent>(L))
+		{
+			if (K.Source.Restore(P->SourceRadius)) P->SetSourceRadius(K.Source.Base);
+			if (K.Soft.Restore(P->SoftSourceRadius)) P->SetSoftSourceRadius(K.Soft.Base);
+			if (K.bHaveInvSq && P->bUseInverseSquaredFalloff != K.bInvSq) { P->bUseInverseSquaredFalloff = K.bInvSq; bDirty = true; }
+		}
+		if (URectLightComponent* R = Cast<URectLightComponent>(L))
+		{
+			if (K.Barn.Restore(R->BarnDoorAngle)) R->SetBarnDoorAngle(K.Barn.Base);
+			if (K.BarnLen.Restore(R->BarnDoorLength)) R->SetBarnDoorLength(K.BarnLen.Base);
+			if (K.Width.Restore(R->SourceWidth)) R->SetSourceWidth(K.Width.Base);
+			if (K.Height.Restore(R->SourceHeight)) R->SetSourceHeight(K.Height.Base);
+		}
+		if (ULocalLightComponent* Lo = Cast<ULocalLightComponent>(L)) if (K.Reach.Restore(Lo->AttenuationRadius)) Lo->SetAttenuationRadius(K.Reach.Base);
+		if (K.Contact.Restore(L->ContactShadowLength)) { L->ContactShadowLength = K.Contact.Base; bDirty = true; }
+		if (K.ContactK.Restore(L->ContactShadowCastingIntensity)) { L->ContactShadowCastingIntensity = K.ContactK.Base; bDirty = true; }
+		if (K.bHaveVolArray && L->bCastVolumetricShadow != K.bVolShadowArray) L->SetCastVolumetricShadow(K.bVolShadowArray);
+		if (bDirty) L->MarkRenderStateDirty();
+		if (UStaticMeshComponent* F = K.Fixture.Get(); F && K.bHaveEmissive && F->bEmissiveLightSource != K.bEmissive) { F->bEmissiveLightSource = K.bEmissive; F->MarkRenderStateDirty(); }
+		K = FKept();
+	}
+
 	uint64 FeedFrame = 0; float FeedNow = 0.f, FeedLast = 0.f;
 	int32 Audited = 0, AuditedFixture = 0;
 	TSet<TWeakObjectPtr<ULightComponent>>& AuditSeen() { static TSet<TWeakObjectPtr<ULightComponent>> S; return S; }
 }
-namespace SSL = S47SaroLightLocal;
+// (SLL, not SSL: S47StationLook.cpp's alias in the same unity file)
+namespace SLL = S47SaroLightLocal;
 
-bool FS47SaroLight::On() { return SSL::CvOn.GetValueOnGameThread() != 0; }
+bool FS47SaroLight::On() { return SLL::CvOn.GetValueOnGameThread() != 0; }
 
 FS47SaroLight::ERole FS47SaroLight::RoleOf(const FString& ComponentName)
 {
 	FString Rest = ComponentName;
 	if (!Rest.RemoveFromStart(TEXT("S47Exterior_"))) return ERole::None;
-	const SSL::FLamp* L = SSL::Find(Rest);
+	const SLL::FLamp* L = SLL::Find(Rest);
 	return L ? L->Role : ERole::None;
 }
 
-FS47SaroLight::ERole FS47SaroLight::RoleOf(const ULightComponent* L) { return L ? RoleOf(L->GetName()) : ERole::None; }
+FS47SaroLight::ERole FS47SaroLight::RoleOf(const ULightComponent* L) { return L ? SLL::InfoOf(L).Role : ERole::None; }
 
-bool FS47SaroLight::ShadowRule(bool bOn, ERole Role, bool bOld, bool bLit, int32 Shadows, int32 Detail, float DistM, bool bWas)
+bool FS47SaroLight::ShadowRule(bool bOn, ERole Role, bool bCover, bool bOld, bool bLit, int32 Shadows, int32 Detail, float DistM, bool bWas)
 {
 	if (!bOn || Role == ERole::None) return bOld;
-	if (!bLit || Shadows <= 0) return false;
-	if (Role == ERole::Key) return bOld; // (as built: within 110 m, dropped past 130 m)
-	const float Reach = FMath::Clamp(SSL::CvPathReach.GetValueOnAnyThread(), 10.f, 130.f);
+	if (!bOld || !bLit || Shadows <= 0) return false; // (never more shadows than as built)
+	if (Role == ERole::Key) return true; // (as built: within 110 m, dropped past 130 m)
+	const float Reach = Detail >= 1 ? FMath::Clamp(SLL::CvPathReach.GetValueOnAnyThread(), 10.f, 130.f) : SLL::CoverReach;
 	const bool bNear = bWas ? DistM < Reach + 10.f : DistM < Reach;
-	if (Role == ERole::Path) return Detail >= 1 && bNear;
+	if (Role == ERole::Path) return (Detail >= 1 || bCover) && bNear;
 	return Detail >= 2 && bNear; // Other
 }
 
@@ -132,14 +188,14 @@ bool FS47SaroLight::VolumetricRule(bool bOn, ERole Role, bool bOld, bool bStreet
 bool FS47SaroLight::ArrayShadowRule(bool bOn, bool bOld, bool bLit, int32 Shadows, int32 Detail, float DistM, bool bWas)
 {
 	if (!bOn) return bOld;
-	if (!bLit || Shadows <= 0 || Detail < 1) return false;
-	const float Reach = FMath::Clamp(SSL::CvPathReach.GetValueOnAnyThread(), 10.f, 130.f) + 20.f;
+	if (!bOld || !bLit || Shadows <= 0 || Detail < 1) return false; // (never more than as built: LightingQuality 0 kept its 37 m rule only)
+	const float Reach = FMath::Clamp(SLL::CvPathReach.GetValueOnAnyThread(), 10.f, 130.f) + 20.f;
 	return bWas ? DistM < Reach + 10.f : DistM < Reach;
 }
 
 float FS47SaroLight::VaryOf(const FString& Name, float Vary)
 {
-	return 1.f + FMath::Clamp(Vary, 0.f, .3f) * SSL::Signed(SSL::SeedOf(Name));
+	return 1.f + FMath::Clamp(Vary, 0.f, .3f) * SLL::Signed(SLL::SeedOf(Name));
 }
 
 float FS47SaroLight::FlickerAt(double Now, uint32 Seed, bool bCalm)
@@ -160,116 +216,115 @@ float FS47SaroLight::FlickerAt(double Now, uint32 Seed, bool bCalm)
 	return Hum * FMath::Lerp(.75f, 1.f, float((P - 1.2) / .4));
 }
 
+float FS47SaroLight::DipFor(bool bOn, bool bFailing, bool bFlicker, bool bTell, double Now, uint32 Seed, bool bCalm)
+{
+	// (a real tell owns the lamps: the failing pack holds steady so it never competes with LampsDie, a passing craft, danger, a power ramp)
+	return bOn && bFailing && bFlicker && !bTell ? FlickerAt(Now, Seed, bCalm) : 1.f;
+}
+
 FS47SaroLight::FCounts FS47SaroLight::CountsFor(bool bOn, int32 Shadows, int32 Detail, int32 Fog)
 {
 	FCounts C;
-	for (const SSL::FLamp& L : SSL::Lamps)
+	for (const SLL::FLamp& L : SLL::Lamps)
 	{
 		++C.Lamps;
 		// every lamp lit, 20 m away; the built rule casts shadows within 110 m, a volumetric shadow for every one but a cobra head
 		const bool bOld = Shadows > 0; // (the built exterior lamps ignore the tier; Shadows 0 is the engine's own off)
-		const bool bShadow = ShadowRule(bOn, L.Role, bOld, true, Shadows, Detail, 20.f, false);
+		const bool bShadow = ShadowRule(bOn, L.Role, L.bCover, bOld, true, Shadows, Detail, 20.f, false);
 		C.Shadowed += bShadow;
 		C.Volumetric += bShadow && VolumetricRule(bOn, L.Role, !L.bHead, L.bHead, Fog);
 	}
-	for (int32 I = 0; I < SSL::FieldPosts; ++I)
+	for (int32 I = 0; I < SLL::FieldPosts; ++I)
 	{
 		++C.Field;
 		const bool bOld = Shadows > 0 && Detail > 0; // (built: LightingQuality > 0, or within 37 m)
 		C.FieldShadowed += ArrayShadowRule(bOn, bOld, true, Shadows, Detail, 20.f, false);
 	}
 	// (by night the panes are dark as built; with the look two of them carry the spill)
-	C.Panes = bOn && SSL::CvSpill.GetValueOnAnyThread() > 0.f ? int32(UE_ARRAY_COUNT(SSL::SpillPanes)) : 0;
+	C.Panes = bOn && SLL::CvSpill.GetValueOnAnyThread() > 0.f ? int32(UE_ARRAY_COUNT(SLL::SpillPanes)) : 0;
 	C.PanesShadowed = Detail >= 1 && Shadows > 0 ? C.Panes : 0;
 	return C;
 }
 
-float FS47SaroLight::LampK(const USpotLightComponent* L, double Now, bool bCalm)
+float FS47SaroLight::LampVary(const ULightComponent* L)
 {
 	if (!L || !On()) return 1.f;
-	FString Rest = L->GetName();
-	if (!Rest.RemoveFromStart(TEXT("S47Exterior_")) || !SSL::Find(Rest)) return 1.f;
-	float K = VaryOf(Rest, SSL::CvVary.GetValueOnGameThread());
-	if (SSL::CvFlicker.GetValueOnGameThread() != 0 && Rest.Equals(SSL::Failing)) K *= FlickerAt(Now, SSL::SeedOf(Rest), bCalm);
-	return K;
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	if (I.Role == ERole::None) return 1.f;
+	return 1.f + FMath::Clamp(SLL::CvVary.GetValueOnGameThread(), 0.f, .3f) * SLL::Signed(I.Seed);
+}
+
+float FS47SaroLight::LampDip(const ULightComponent* L, double Now, bool bCalm, bool bTell)
+{
+	if (!L) return 1.f;
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	return DipFor(On(), I.bFailing, SLL::CvFlicker.GetValueOnGameThread() != 0, bTell, Now, I.Seed, bCalm);
 }
 
 void FS47SaroLight::Exterior(USpotLightComponent* L, UStaticMeshComponent* Fixture, FLinearColor& Colour)
 {
 	if (!L) return;
-	const ERole Role = RoleOf(L);
+	const SLL::FInfo& Info = SLL::InfoOf(L);
+	const ERole Role = Info.Role;
 	if (Role == ERole::None) return;
-	const bool bOn = On();
-	TMap<TWeakObjectPtr<ULightComponent>, SSL::FKept>& All = SSL::Kept();
-	if (!SSL::AuditSeen().Contains(L))
+	if (!SLL::AuditSeen().Contains(L))
 	{
 		// no light without a fixture: a lamp with no fixture mesh of its own (an old lamp, -S47StreetLampsOff) is left as built
-		SSL::AuditSeen().Add(L);
-		++SSL::Audited; SSL::AuditedFixture += Fixture != nullptr;
+		SLL::AuditSeen().Add(L);
+		++SLL::Audited; SLL::AuditedFixture += Fixture != nullptr;
 		UE_LOG(LogS47SaroLight, Display, TEXT("S47: saro light lamp %s role %d, fixture %s (%d of %d SARO lamps at a fixture)"), *L->GetName(), int32(Role),
-			Fixture ? *Fixture->GetName() : TEXT("none: left as built"), SSL::AuditedFixture, SSL::Audited);
+			Fixture ? *Fixture->GetName() : TEXT("none: left as built"), SLL::AuditedFixture, SLL::Audited);
 	}
-	SSL::FKept* K = All.Find(L);
-	if (!bOn || !Fixture)
-	{
-		if (!K) return;
-		// give back exactly what was changed (a value its owner wrote since is theirs and stays)
-		bool bDirty = false;
-		if (K->Inner.Restore(L->InnerConeAngle)) L->SetInnerConeAngle(K->Inner.Base);
-		if (K->Source.Restore(L->SourceRadius)) L->SetSourceRadius(K->Source.Base);
-		if (K->Soft.Restore(L->SoftSourceRadius)) L->SetSoftSourceRadius(K->Soft.Base);
-		if (K->Contact.Restore(L->ContactShadowLength)) { L->ContactShadowLength = K->Contact.Base; bDirty = true; }
-		if (K->ContactK.Restore(L->ContactShadowCastingIntensity)) { L->ContactShadowCastingIntensity = K->ContactK.Base; bDirty = true; }
-		if (K->bHaveInvSq && L->bUseInverseSquaredFalloff != K->bInvSq) { L->bUseInverseSquaredFalloff = K->bInvSq; bDirty = true; }
-		if (bDirty) L->MarkRenderStateDirty();
-		if (UStaticMeshComponent* F = K->Fixture.Get(); F && K->bHaveEmissive && F->bEmissiveLightSource != K->bEmissive) { F->bEmissiveLightSource = K->bEmissive; F->MarkRenderStateDirty(); }
-		All.Remove(L);
-		return;
-	}
-	if (!K) K = &All.Add(L);
-	const bool bWall = !L->GetName().Contains(TEXT("Yard")) && !L->GetName().Contains(TEXT("Highway"));
+	// with the switch 0 or no fixture: not kept this frame, so Sweep gives everything back
+	if (!On() || !Fixture) return;
+	SLL::FKept& K = SLL::Keep(L);
 	bool bDirty = false;
 	// the cone soft to its edge: a refractor's or a prismatic pack lens's falloff, not a disc with a rim
 	{
-		const float Base = K->Inner.Track(L->InnerConeAngle);
-		const float Want = FMath::Min(Base, L->OuterConeAngle * (bWall ? .18f : .22f));
-		SSL::Write(K->Inner, L->InnerConeAngle, Want, [L](float V) { L->SetInnerConeAngle(V); });
+		const float Base = K.Inner.Track(L->InnerConeAngle);
+		SLL::Write(K.Inner, L->InnerConeAngle, FMath::Min(Base, L->OuterConeAngle * (Info.bWall ? .18f : .22f)), [L](float V) { L->SetInnerConeAngle(V); });
 	}
 	// a source the lens's size: a soft penumbra under the pack (the heads' FS47SaroHero already sizes theirs to the bowl)
 	{
-		const float Min = bWall ? 4.f : 2.5f;
-		const float B = K->Source.Track(L->SourceRadius);
-		SSL::Write(K->Source, L->SourceRadius, FMath::Max(B, Min), [L](float V) { L->SetSourceRadius(V); });
-		const float S = K->Soft.Track(L->SoftSourceRadius);
-		SSL::Write(K->Soft, L->SoftSourceRadius, FMath::Max(S, Min * 2.f), [L](float V) { L->SetSoftSourceRadius(V); });
+		const float Min = Info.bWall ? 4.f : 2.5f;
+		const float B = K.Source.Track(L->SourceRadius);
+		SLL::Write(K.Source, L->SourceRadius, FMath::Max(B, Min), [L](float V) { L->SetSourceRadius(V); });
+		const float S = K.Soft.Track(L->SoftSourceRadius);
+		SLL::Write(K.Soft, L->SoftSourceRadius, FMath::Max(S, Min * 2.f), [L](float V) { L->SetSoftSourceRadius(V); });
 	}
 	// contact shadows: the small things at the wall's foot and on the walk sit in the light (r.ContactShadows is on from Shadows High)
 	{
-		const float B = K->Contact.Track(L->ContactShadowLength);
-		bDirty |= SSL::Write(K->Contact, L->ContactShadowLength, FMath::Max(B, Role == ERole::Key ? 30.f : 20.f), [L](float V) { L->ContactShadowLength = V; });
-		const float C = K->ContactK.Track(L->ContactShadowCastingIntensity);
-		bDirty |= SSL::Write(K->ContactK, L->ContactShadowCastingIntensity, FMath::Max(C, .8f), [L](float V) { L->ContactShadowCastingIntensity = V; });
-		if (!L->ContactShadowLengthInWS) { L->ContactShadowLengthInWS = true; bDirty = true; } // (built in world space already)
+		const float B = K.Contact.Track(L->ContactShadowLength);
+		bDirty |= SLL::Write(K.Contact, L->ContactShadowLength, FMath::Max(B, Role == ERole::Key ? 30.f : 20.f), [L](float V) { L->ContactShadowLength = V; });
+		const float C = K.ContactK.Track(L->ContactShadowCastingIntensity);
+		bDirty |= SLL::Write(K.ContactK, L->ContactShadowCastingIntensity, FMath::Max(C, .8f), [L](float V) { L->ContactShadowCastingIntensity = V; });
 	}
 	// inverse-square (candelas need it; set as built, made sure)
-	if (!K->bHaveInvSq) { K->bInvSq = L->bUseInverseSquaredFalloff; K->bHaveInvSq = true; }
+	if (!K.bHaveInvSq) { K.bInvSq = L->bUseInverseSquaredFalloff; K.bHaveInvSq = true; }
 	if (!L->bUseInverseSquaredFalloff) { L->bUseInverseSquaredFalloff = true; bDirty = true; }
 	if (bDirty) L->MarkRenderStateDirty();
-	// the key lamps' lit lenses count for Lumen as light sources
-	if (Role == ERole::Key && Fixture && !K->bHaveEmissive)
+	// the key lamps' lit lenses count for Lumen as light sources (UPrimitiveComponent::bEmissiveLightSource, UE 5.8); a rebuilt fixture
+	// gets it again, the old one its own value back
+	if (Role == ERole::Key)
 	{
-		K->Fixture = Fixture; K->bEmissive = Fixture->bEmissiveLightSource; K->bHaveEmissive = true;
+		if (K.bHaveEmissive && K.Fixture.Get() != Fixture)
+		{
+			if (UStaticMeshComponent* Old = K.Fixture.Get(); Old && Old->bEmissiveLightSource != K.bEmissive) { Old->bEmissiveLightSource = K.bEmissive; Old->MarkRenderStateDirty(); }
+			K.bHaveEmissive = false;
+		}
+		if (!K.bHaveEmissive) { K.Fixture = Fixture; K.bEmissive = Fixture->bEmissiveLightSource; K.bHaveEmissive = true; }
 		if (!Fixture->bEmissiveLightSource) { Fixture->bEmissiveLightSource = true; Fixture->MarkRenderStateDirty(); }
 	}
 	// a little warmer or cooler with its brightness (an older lamp runs darker and redder)
-	const float V = SSL::Signed(SSL::SeedOf(L->GetName())) * FMath::Clamp(SSL::CvVary.GetValueOnGameThread(), 0.f, .3f);
+	const float V = SLL::Signed(Info.Seed) * FMath::Clamp(SLL::CvVary.GetValueOnGameThread(), 0.f, .3f);
 	Colour = FLinearColor(Colour.R * (1.f + .5f * V), Colour.G, Colour.B * (1.f - .8f * V), Colour.A);
 }
 
 bool FS47SaroLight::ExteriorShadow(const USpotLightComponent* L, bool bOld, bool bLit, int32 Shadows, int32 Detail, float DistM)
 {
-	const ERole Role = RoleOf(L);
-	return ShadowRule(On(), Role, bOld, bLit, Shadows, Detail, DistM, L && L->CastShadows);
+	if (!L) return bOld;
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	return ShadowRule(On(), I.Role, I.bCover, bOld, bLit, Shadows, Detail, DistM, L->CastShadows);
 }
 
 bool FS47SaroLight::ExteriorVolumetric(const USpotLightComponent* L, bool bOld, bool bStreetHead, int32 Fog)
@@ -277,9 +332,17 @@ bool FS47SaroLight::ExteriorVolumetric(const USpotLightComponent* L, bool bOld, 
 	return VolumetricRule(On(), RoleOf(L), bOld, bStreetHead, Fog);
 }
 
+float FS47SaroLight::Built(const ULightComponent* L, EBuilt Which, float Cur)
+{
+	const SLL::FKept* K = L ? SLL::Kept().Find(const_cast<ULightComponent*>(L)) : nullptr;
+	if (!K) return Cur;
+	const SLL::FProp& P = Which == EBuilt::Inner ? K->Inner : Which == EBuilt::Source ? K->Source : K->Soft;
+	return P.Restore(Cur) ? P.Base : Cur;
+}
+
 bool FS47SaroLight::NoAir(const ULightComponent* L)
 {
-	if (!L || !On() || SSL::CvAirKeyOnly.GetValueOnGameThread() == 0) return false;
+	if (!L || !On() || SLL::CvAirKeyOnly.GetValueOnGameThread() == 0) return false;
 	const ERole Role = RoleOf(L);
 	return Role == ERole::Path || Role == ERole::Other;
 }
@@ -287,125 +350,117 @@ bool FS47SaroLight::NoAir(const ULightComponent* L)
 float FS47SaroLight::Bounce(const ULightComponent* L)
 {
 	if (!L || !On()) return 1.f;
-	const ERole Role = RoleOf(L);
-	if (Role == ERole::None || L->GetName().Contains(TEXT("Highway"))) return 1.f;
-	return FMath::Clamp(SSL::CvBounce.GetValueOnGameThread(), 0.f, 4.f);
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	if (I.Role == ERole::None || I.bHighway) return 1.f;
+	return FMath::Clamp(SLL::CvBounce.GetValueOnGameThread(), 0.f, 4.f);
 }
 
-float FS47SaroLight::FieldBounce() { return On() ? FMath::Clamp(SSL::CvBounce.GetValueOnGameThread(), 0.f, 4.f) : 1.f; }
+float FS47SaroLight::FieldBounce() { return On() ? FMath::Clamp(SLL::CvBounce.GetValueOnGameThread(), 0.f, 4.f) : 1.f; }
 
 FLinearColor FS47SaroLight::ArrayColourFor(bool bOn, int32 Index, const FLinearColor& Colour, bool bRed, float Mercury, float Vary)
 {
 	const float Amount = FMath::Clamp(Mercury, 0.f, 1.f);
 	if (bRed || !bOn || Amount <= 0.f) return Colour;
 	const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
-	const float V = SSL::Signed(uint32(Index + 1) * 2654435761u) * FMath::Clamp(Vary, 0.f, .3f);
-	const FLinearColor Lamp = FLinearColor(SSL::Mercury.R * (1.f + .4f * V), SSL::Mercury.G, SSL::Mercury.B * (1.f - .6f * V)) * Peak;
+	const float V = SLL::Signed(uint32(Index + 1) * 2654435761u) * FMath::Clamp(Vary, 0.f, .3f);
+	const FLinearColor Lamp = FLinearColor(SLL::Mercury.R * (1.f + .4f * V), SLL::Mercury.G, SLL::Mercury.B * (1.f - .6f * V)) * Peak;
 	return FMath::Lerp(Colour, Lamp, Amount);
 }
 
 FLinearColor FS47SaroLight::ArrayColour(int32 Index, const FLinearColor& Colour, bool bRed)
 {
-	return ArrayColourFor(On(), Index, Colour, bRed, SSL::CvMercury.GetValueOnGameThread(), SSL::CvVary.GetValueOnGameThread());
+	return ArrayColourFor(On(), Index, Colour, bRed, SLL::CvMercury.GetValueOnGameThread(), SLL::CvVary.GetValueOnGameThread());
 }
 
 float FS47SaroLight::ArrayVary(int32 Index)
 {
 	if (!On()) return 1.f;
-	return 1.f + FMath::Clamp(SSL::CvVary.GetValueOnGameThread(), 0.f, .3f) * SSL::Signed(uint32(Index + 1) * 2654435761u);
+	return 1.f + FMath::Clamp(SLL::CvVary.GetValueOnGameThread(), 0.f, .3f) * SLL::Signed(uint32(Index + 1) * 2654435761u);
 }
 
 bool FS47SaroLight::ArrayShadow(USpotLightComponent* L, bool bOld, bool bLit, int32 Shadows, int32 Detail, float DistM)
 {
 	if (!L) return bOld;
 	const bool bOn = On();
-	// no volumetric shadow on a field post (only the key lamps have one); given back with the switch 0
-	TMap<TWeakObjectPtr<ULightComponent>, SSL::FKept>& All = SSL::Kept();
+	// no volumetric shadow on a field post (only the key lamps have one); given back by Sweep with the switch 0
 	if (bOn)
 	{
-		SSL::FKept& K = All.FindOrAdd(L);
+		SLL::FKept& K = SLL::Keep(L);
 		if (!K.bHaveVolArray) { K.bVolShadowArray = L->bCastVolumetricShadow; K.bHaveVolArray = true; }
 		if (L->bCastVolumetricShadow) L->SetCastVolumetricShadow(false);
-	}
-	else if (SSL::FKept* K = All.Find(L))
-	{
-		if (K->bHaveVolArray && L->bCastVolumetricShadow != K->bVolShadowArray) L->SetCastVolumetricShadow(K->bVolShadowArray);
-		All.Remove(L);
 	}
 	return ArrayShadowRule(bOn, bOld, bLit, Shadows, Detail, DistM, L->CastShadows);
 }
 
 void FS47SaroLight::NoteFeed(float Feed)
 {
-	if (SSL::FeedFrame != GFrameCounter) { SSL::FeedFrame = GFrameCounter; SSL::FeedLast = SSL::FeedNow; SSL::FeedNow = 0.f; }
-	SSL::FeedNow = FMath::Max(SSL::FeedNow, FMath::Clamp(Feed, 0.f, 1.f));
+	if (SLL::FeedFrame != GFrameCounter) { SLL::FeedFrame = GFrameCounter; SLL::FeedLast = SLL::FeedNow; SLL::FeedNow = 0.f; }
+	SLL::FeedNow = FMath::Max(SLL::FeedNow, FMath::Clamp(Feed, 0.f, 1.f));
 }
 
 float FS47SaroLight::Crt(URectLightComponent* L, int32 Screen)
 {
-	if (!L || Screen < 0) return 1.f;
-	TMap<TWeakObjectPtr<ULightComponent>, SSL::FKept>& All = SSL::Kept();
-	SSL::FKept* K = All.Find(L);
-	if (!On())
-	{
-		if (!K) return 1.f;
-		if (K->Reach.Restore(L->AttenuationRadius)) L->SetAttenuationRadius(K->Reach.Base);
-		if (K->Barn.Restore(L->BarnDoorAngle)) L->SetBarnDoorAngle(K->Barn.Base);
-		if (K->BarnLen.Restore(L->BarnDoorLength)) L->SetBarnDoorLength(K->BarnLen.Base);
-		All.Remove(L);
-		return 1.f;
-	}
-	if (!K) K = &All.Add(L);
+	if (!L || Screen < 0 || !On()) return 1.f; // (with the switch 0 not kept: Sweep gives the shape back)
+	SLL::FKept& K = SLL::Keep(L);
 	// the glass a soft area light over the keyboard and the papers: further, wider, the barn doors short (they kept the green off
 	// the monitor's back; the desk in front is what it lights)
-	SSL::Write(K->Reach, L->AttenuationRadius, K->Reach.Track(L->AttenuationRadius) * 1.35f, [L](float V) { L->SetAttenuationRadius(V); });
-	SSL::Write(K->Barn, L->BarnDoorAngle, FMath::Max(K->Barn.Track(L->BarnDoorAngle), 78.f), [L](float V) { L->SetBarnDoorAngle(V); });
-	SSL::Write(K->BarnLen, L->BarnDoorLength, FMath::Min(K->BarnLen.Track(L->BarnDoorLength), 3.f), [L](float V) { L->SetBarnDoorLength(V); });
-	return FMath::Clamp(SSL::CvCrt.GetValueOnGameThread(), 0.f, 4.f);
+	SLL::Write(K.Reach, L->AttenuationRadius, K.Reach.Track(L->AttenuationRadius) * 1.35f, [L](float V) { L->SetAttenuationRadius(V); });
+	SLL::Write(K.Barn, L->BarnDoorAngle, FMath::Max(K.Barn.Track(L->BarnDoorAngle), 78.f), [L](float V) { L->SetBarnDoorAngle(V); });
+	SLL::Write(K.BarnLen, L->BarnDoorLength, FMath::Min(K.BarnLen.Track(L->BarnDoorLength), 3.f), [L](float V) { L->SetBarnDoorLength(V); });
+	return FMath::Clamp(SLL::CvCrt.GetValueOnGameThread(), 0.f, 4.f);
 }
 
 float FS47SaroLight::Fixture(URectLightComponent* L, bool bDesk, bool bControlTube)
 {
-	if (!L || (!bDesk && !bControlTube)) return 1.f;
-	TMap<TWeakObjectPtr<ULightComponent>, SSL::FKept>& All = SSL::Kept();
-	SSL::FKept* K = All.Find(L);
-	if (!On())
-	{
-		if (!K) return 1.f;
-		if (K->BarnLen.Restore(L->BarnDoorLength)) L->SetBarnDoorLength(K->BarnLen.Base);
-		if (K->Width.Restore(L->SourceWidth)) L->SetSourceWidth(K->Width.Base);
-		if (K->Height.Restore(L->SourceHeight)) L->SetSourceHeight(K->Height.Base);
-		All.Remove(L);
-		return 1.f;
-	}
-	if (!K) K = &All.Add(L);
+	if (!L || !On()) return 1.f;
+	// a ceiling tube: a tenth dimmer (its louvre is S47SaroInside's to write: TubeLouvre)
+	if (bControlTube && !bDesk) return .9f;
+	if (!bDesk) return 1.f;
+	// a desk lamp, a bulb in a shade's mouth: a smaller source (crisper shadows of the pen and the notebook) and a tighter, brighter pool
 	// (the barn door's angle and the reach are LIGHT-ROOMS' at night: only the doors' length and the source here)
-	if (bDesk)
+	SLL::FKept& K = SLL::Keep(L);
+	SLL::Write(K.Width, L->SourceWidth, FMath::Min(K.Width.Track(L->SourceWidth), 12.f), [L](float V) { L->SetSourceWidth(V); });
+	SLL::Write(K.Height, L->SourceHeight, FMath::Min(K.Height.Track(L->SourceHeight), 12.f), [L](float V) { L->SetSourceHeight(V); });
+	SLL::Write(K.BarnLen, L->BarnDoorLength, FMath::Max(K.BarnLen.Track(L->BarnDoorLength), 16.f), [L](float V) { L->SetBarnDoorLength(V); });
+	return 1.15f;
+}
+
+float FS47SaroLight::TubeLouvre(float Built, bool bControl)
+{
+	return bControl && On() ? FMath::Max(Built, SLL::TubeLouvreCm) : Built;
+}
+
+void FS47SaroLight::Sweep()
+{
+	// every light changed but not asked for this frame (the switch 0, SARO left, its site set gone, the light dead) given back
+	for (auto It = SLL::Kept().CreateIterator(); It; ++It)
 	{
-		// a bulb in a shade's mouth: a smaller source (crisper shadows of the pen and the notebook) and a tighter, brighter pool
-		SSL::Write(K->Width, L->SourceWidth, FMath::Min(K->Width.Track(L->SourceWidth), 12.f), [L](float V) { L->SetSourceWidth(V); });
-		SSL::Write(K->Height, L->SourceHeight, FMath::Min(K->Height.Track(L->SourceHeight), 12.f), [L](float V) { L->SetSourceHeight(V); });
-		SSL::Write(K->BarnLen, L->BarnDoorLength, FMath::Max(K->BarnLen.Track(L->BarnDoorLength), 16.f), [L](float V) { L->SetBarnDoorLength(V); });
-		return 1.15f;
+		ULightComponent* L = It.Key().Get();
+		if (L && It.Value().Seen == GFrameCounter) continue;
+		SLL::GiveBack(L, It.Value());
+		It.RemoveCurrent();
 	}
-	// a ceiling tube: longer barn doors (the troffer's louvre) keep its light under it, the corners darker
-	SSL::Write(K->BarnLen, L->BarnDoorLength, FMath::Max(K->BarnLen.Track(L->BarnDoorLength), 14.f), [L](float V) { L->SetBarnDoorLength(V); });
-	return .9f;
+	// (the name cache: dead lights pruned now and then)
+	if (GFrameCounter % 600 == 0)
+	{
+		for (auto It = SLL::Infos().CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+		for (auto It = SLL::AuditSeen().CreateIterator(); It; ++It) if (!It->IsValid()) It.RemoveCurrent();
+	}
 }
 
 float FS47SaroLight::WindowSpill(int32 Index, float Daylight, bool bShown)
 {
-	if (!bShown || !On() || (Index != SSL::SpillPanes[0] && Index != SSL::SpillPanes[1])) return 0.f;
-	const float Feed = FMath::Max(SSL::FeedLast, SSL::FeedFrame == GFrameCounter ? 0.f : SSL::FeedNow);
-	return FMath::Max(0.f, SSL::CvSpill.GetValueOnGameThread()) * Feed * (1.f - FMath::Clamp(Daylight, 0.f, 1.f));
+	if (!bShown || !On() || (Index != SLL::SpillPanes[0] && Index != SLL::SpillPanes[1])) return 0.f;
+	const float Feed = FMath::Max(SLL::FeedLast, SLL::FeedFrame == GFrameCounter ? 0.f : SLL::FeedNow);
+	return FMath::Max(0.f, SLL::CvSpill.GetValueOnGameThread()) * Feed * (1.f - FMath::Clamp(Daylight, 0.f, 1.f));
 }
 
-FLinearColor FS47SaroLight::WindowSpillColour() { return SSL::SpillTint; }
+FLinearColor FS47SaroLight::WindowSpillColour() { return SLL::SpillTint; }
 
 bool FS47SaroLight::WindowShadow(int32 Index, float Daylight, int32 Detail)
 {
 	// as built (shadowed) by day and with the switch 0; a spill pane by night on Low: none
-	if (!On() || Daylight > .001f || (Index != SSL::SpillPanes[0] && Index != SSL::SpillPanes[1])) return true;
+	if (!On() || Daylight > .001f || (Index != SLL::SpillPanes[0] && Index != SLL::SpillPanes[1])) return true;
 	return Detail >= 1;
 }
 
@@ -413,23 +468,25 @@ bool FS47SaroLight::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	const auto Check = [&](bool V, const FString& Text) { Lines.Add(FString::Printf(TEXT("%s saro light: %s"), V ? TEXT("PASS") : TEXT("FAIL"), *Text)); bOk &= V; };
-	// the switch 0: every rule gives the built answer
-	bool bExact = true;
-	for (const SSL::FLamp& L : SSL::Lamps) for (int32 S = 0; S <= 3; ++S) for (int32 D = 0; D <= 2; ++D) for (const bool bOld : { false, true }) for (const float Dist : { 5.f, 70.f, 120.f })
+	// the switch 0: every rule gives the built answer; on, never more than built
+	bool bExact = true, bNoMore = true;
+	for (const SLL::FLamp& L : SLL::Lamps) for (int32 S = 0; S <= 3; ++S) for (int32 D = 0; D <= 2; ++D) for (const bool bOld : { false, true }) for (const float Dist : { 5.f, 25.f, 70.f, 120.f })
 	{
-		bExact &= ShadowRule(false, L.Role, bOld, true, S, D, Dist, false) == bOld && ShadowRule(false, L.Role, bOld, false, S, D, Dist, true) == bOld;
+		bExact &= ShadowRule(false, L.Role, L.bCover, bOld, true, S, D, Dist, false) == bOld && ShadowRule(false, L.Role, L.bCover, bOld, false, S, D, Dist, true) == bOld;
 		bExact &= VolumetricRule(false, L.Role, bOld, L.bHead, D) == bOld;
 		bExact &= ArrayShadowRule(false, bOld, true, S, D, Dist, false) == bOld;
+		bNoMore &= (!ShadowRule(true, L.Role, L.bCover, bOld, true, S, D, Dist, true) || bOld) && (!ArrayShadowRule(true, bOld, true, S, D, Dist, true) || bOld);
 	}
-	bExact &= ShadowRule(true, ERole::None, true, false, 0, 0, 500.f, false) && !ShadowRule(true, ERole::None, false, true, 3, 2, 1.f, true);
+	bExact &= ShadowRule(true, ERole::None, false, true, false, 0, 0, 500.f, false) && !ShadowRule(true, ERole::None, false, false, true, 3, 2, 1.f, true);
 	Check(bExact, TEXT("with s47.look.SaroLight 0 (and for any light that is not SARO's) every shadow and volumetric rule gives the built answer"));
+	Check(bNoMore, TEXT("on, no lamp or field post casts a shadow the built rule would not (LightingQuality 0 included)"));
 	Check(RoleOf(FString(TEXT("S47Exterior_FireExit"))) == ERole::Key && RoleOf(FString(TEXT("S47Exterior_Yard04"))) == ERole::Key && RoleOf(FString(TEXT("S47Exterior_Yard02"))) == ERole::Path
 		&& RoleOf(FString(TEXT("S47Exterior_B12Reference"))) == ERole::Other && RoleOf(FString(TEXT("S47Exterior_Caliche03"))) == ERole::None && RoleOf(FString(TEXT("S47Exterior_CourtPorch01"))) == ERole::None
 		&& RoleOf(FString(TEXT("Yard04"))) == ERole::None, TEXT("SARO's site lamps by name (Caliche, the motel and unnamed lights are not SARO's)"));
-	int32 Keys = 0;
-	for (const SSL::FLamp& L : SSL::Lamps) Keys += L.Role == ERole::Key;
+	int32 Keys = 0, Covers = 0;
+	for (const SLL::FLamp& L : SLL::Lamps) { Keys += L.Role == ERole::Key; Covers += L.bCover; }
 	Check(Keys >= 3 && Keys <= 5, FString::Printf(TEXT("%d key lamps carry the air and the volumetric shadows (3 to 5)"), Keys));
-	// the budget per tier: never more shadowed or volumetric than as built, Low only the key lamps, Very Low none
+	// the budget per tier: never more shadowed or volumetric than as built, Low the key lamps and the cover heads near, Very Low none
 	struct FTier { const TCHAR* Name; int32 Shadows, Detail, Fog; };
 	const FTier Tiers[] = { { TEXT("verylow"), 0, 0, 0 }, { TEXT("low"), 1, 0, 0 }, { TEXT("medium"), 2, 1, 1 }, { TEXT("high"), 2, 1, 1 }, { TEXT("ultra"), 3, 2, 2 } };
 	bool bBudget = true;
@@ -437,18 +494,21 @@ bool FS47SaroLight::SelfTest(TArray<FString>& Lines)
 	{
 		const FCounts Old = CountsFor(false, T.Shadows, T.Detail, T.Fog), New = CountsFor(true, T.Shadows, T.Detail, T.Fog);
 		bBudget &= New.Shadowed <= Old.Shadowed && New.Volumetric <= Old.Volumetric && New.FieldShadowed <= Old.FieldShadowed && New.Volumetric <= Keys;
-		if (T.Detail == 0) bBudget &= New.Shadowed == (T.Shadows > 0 ? Keys : 0) && New.FieldShadowed == 0 && New.PanesShadowed == 0;
+		if (T.Detail == 0) bBudget &= New.Shadowed == (T.Shadows > 0 ? Keys + Covers : 0) && New.FieldShadowed == 0 && New.PanesShadowed == 0;
 		Lines.Add(FString::Printf(TEXT("info saro light: budget %s: %d lamps %d shadowed (built %d), %d volumetric (built %d); %d field posts %d shadowed (built %d); %d night window panes %d shadowed"),
 			T.Name, New.Lamps, New.Shadowed, Old.Shadowed, New.Volumetric, Old.Volumetric, New.Field, New.FieldShadowed, Old.FieldShadowed, New.Panes, New.PanesShadowed));
 	}
-	Check(bBudget, TEXT("every tier within the built shadow budget; Low: only the key lamps shadowed and no extra shadows (field posts, window panes); Very Low: none"));
+	// (Low: a cover head 25 m off shadowed, 40 m off not)
+	bBudget &= ShadowRule(true, ERole::Path, true, true, true, 1, 0, 25.f, false) && !ShadowRule(true, ERole::Path, true, true, true, 1, 0, 40.f, false)
+		&& !ShadowRule(true, ERole::Path, false, true, true, 1, 0, 25.f, false);
+	Check(bBudget, TEXT("every tier within the built shadow budget; Low: the key lamps and the yard's cover heads within 30 m, no extra shadows (field posts, window panes); Very Low: none"));
 	// no light without a fixture position: nothing here makes a light; the spill goes only through panes fitted to the six windows
 	bool bPanes = true;
-	for (const int32 I : SSL::SpillPanes) bPanes &= I >= 0 && I < SSL::WindowPanes;
-	Check(bPanes && UE_ARRAY_COUNT(SSL::Lamps) == 20, TEXT("no new light: the 20 site lamps (each at its lens; one without a fixture mesh is left as built), 6 field posts, the CRTs' glass, the tubes, the desk lamps' shades and 2 of the 6 window panes"));
-	// the failing lamp: never more than 3 changes of direction a second, with calm flashes no dip faster than a second
+	for (const int32 I : SLL::SpillPanes) bPanes &= I >= 0 && I < SLL::WindowPanes;
+	Check(bPanes && UE_ARRAY_COUNT(SLL::Lamps) == 20, TEXT("no new light: the 20 site lamps (each at its lens; one without a fixture mesh is left as built), 6 field posts, the CRTs' glass, the tubes, the desk lamps' shades and 2 of the 6 window panes"));
+	// the failing lamp: never more than 3 dips a second, with calm flashes no dip faster than a second, steady while a tell runs
 	{
-		int32 Dips = 0, Worst = 0; bool bWasLow = false; float CalmMin = 1.f, CalmStep = 0.f, Prev = FlickerAt(0, 7, true);
+		int32 Dips = 0, Worst = 0; bool bWasLow = false, bTellSteady = true; float CalmMin = 1.f, CalmStep = 0.f, Prev = FlickerAt(0, 7, true);
 		for (int32 I = 0; I < 4000; ++I)
 		{
 			const double T = I * .005;
@@ -458,14 +518,16 @@ bool FS47SaroLight::SelfTest(TArray<FString>& Lines)
 			if (I % 200 == 199) { Worst = FMath::Max(Worst, Dips); Dips = 0; }
 			const float C = FlickerAt(T, 7, true);
 			CalmMin = FMath::Min(CalmMin, C); CalmStep = FMath::Max(CalmStep, FMath::Abs(C - Prev)); Prev = C;
+			bTellSteady &= DipFor(true, true, true, true, T, 7, false) == 1.f && DipFor(false, true, true, false, T, 7, false) == 1.f && DipFor(true, false, true, false, T, 7, false) == 1.f;
 		}
-		Check(Worst <= 3 && CalmMin > .4f && CalmStep < .02f, FString::Printf(TEXT("the failing pack dips at most %d a second (3 allowed); calm flashes a slow sag to %.2f"), Worst, CalmMin));
+		Check(Worst <= 3 && CalmMin > .4f && CalmStep < .02f && bTellSteady,
+			FString::Printf(TEXT("the failing pack dips at most %d a second (3 allowed); calm flashes a slow sag to %.2f; steady while a tell drives the lamps, with the switch 0 and for any other lamp"), Worst, CalmMin));
 	}
 	// the dish field stays orange by default (a new main colour needs Tom's yes); mercury only when asked, never on the alarm's red
 	{
 		const FLinearColor Orange = FLinearColor(1.f, .33f, .06f);
 		const FLinearColor Asked = ArrayColourFor(true, 2, Orange, false, 1.f, .07f);
-		Check(SSL::DefaultMercury == 0.f && ArrayColourFor(true, 2, Orange, false, SSL::DefaultMercury, .07f).Equals(Orange) && ArrayColourFor(false, 2, Orange, false, 1.f, .07f).Equals(Orange)
+		Check(SLL::DefaultMercury == 0.f && ArrayColourFor(true, 2, Orange, false, SLL::DefaultMercury, .07f).Equals(Orange) && ArrayColourFor(false, 2, Orange, false, 1.f, .07f).Equals(Orange)
 			&& ArrayColourFor(true, 2, Orange, true, 1.f, .07f).Equals(Orange) && Asked.G > Asked.R * .9f && FMath::IsNearlyEqual(FMath::Max3(Asked.R, Asked.G, Asked.B), 1.f, .1f),
 			TEXT("the dish field's posts orange as today by default (s47.look.SaroLightMercury 0); mercury green-white at 1, its brightness kept; the alarm's red never tinted"));
 	}
