@@ -69,8 +69,8 @@ namespace
  struct FDayKindInfo { const TCHAR* Name; int32 Source,Week; double Seconds; };
  // Seconds: the take's length for the kind (0: the source's own draw, FSourceRule::Seconds); inside Valid's 12-24 s
  const FDayKindInfo DayKinds[int32(FS47FreeformJobs::EDayKind::Count)]={
-  {TEXT("HI DRIFT STRIP"),2,0,0},{TEXT("RECEIVER BASELINE"),2,0,12},{TEXT("BAND WATCH"),2,1,24},
-  {TEXT("POINTING RECHECK"),0,1,0},{TEXT("PULSAR SECOND EPOCH"),1,2,0},{TEXT("FLUX CHECK"),3,2,0}};
+  {TEXT("HI DRIFT STRIP"),2,0,0},{TEXT("RX BASELINE"),2,0,12},{TEXT("BAND WATCH"),2,1,24},
+  {TEXT("POINTING RECHECK"),0,1,0},{TEXT("PULSAR EPOCH"),1,2,0},{TEXT("FLUX CHECK"),3,2,0}}; // short: the card's second line (the OPS paper wraps)
  const FDayKindInfo& KindInfo(FS47FreeformJobs::EDayKind K){return DayKinds[FMath::Clamp(int32(K),0,int32(FS47FreeformJobs::EDayKind::Count)-1)];}
 }
 int32 FS47FreeformJobs::TestWeeks=-1;
@@ -101,10 +101,16 @@ void FS47FreeformJobs::WeeksPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArr
  const int32 Week=(Day-1)/7;
  const double First=Day<=1?11*3600.:8.5*3600.,Latest=DaySurveyUntil-OpenLead;
  double Last=Day<=1?15.75*3600.:Week==0?16.5*3600.:Week==1?17*3600.:17.5*3600.;
- // from day 2 the two early cards open by day in the afternoon (DayWork, OpensAt): then the surveys fill the hours before the first of
- // them, evenly, the last a stretch before it, and the cards carry the day on into the late afternoon; else evenly to Last itself
+ // from day 2 the two early cards open by day in the afternoon (DayWork, OpensAt): when the later of them opens at 16:00 or after, the
+ // surveys fill the hours before the first of them, evenly, the last a stretch before it, and the cards carry the day on into the late
+ // afternoon; else (the cards up early, as late in the month, or held to the evening) evenly to Last itself, the last survey after them
  bool bCards=false;
- if(Day>=2)for(int32 Slot=0;Slot<2;++Slot){const double Up=OpensAt(Make(Seed,Day,Slot));if(Up>First+3600.*K*.75&&Up<DaySurveyUntil&&Up<=Last+3600.){Last=bCards?FMath::Min(Last,Up):Up;bCards=true;}}
+ if(Day>=2)
+ {
+  double Early=DaySurveyUntil,Late=0;
+  for(int32 Slot=0;Slot<2;++Slot){const double Up=OpensAt(Make(Seed,Day,Slot));if(Up>DaySurveyFrom&&Up<DaySurveyUntil){Early=FMath::Min(Early,Up);Late=FMath::Max(Late,Up);}}
+  if(Late>=CardsCarryFrom&&Early>First+3600.*K*.75&&Early<=Last){Last=Early;bCards=true;}
+ }
  const double Gap=(Last-First)/double(bCards?K:FMath::Max(1,K-1));
  const int32 MaxSteps=FMath::Clamp(int32(Gap/1800.),0,4); // so that two neighbours stay at least two thirds of the stretch apart
  FRandomStream R(int32(Mix(uint32(Seed)^0x504c414eu)^Mix(uint32(Day)+0x5745454bu)));
@@ -558,7 +564,7 @@ bool FS47FreeformJobs::SelfTest(TArray<FString>& Results)
    if(!(bCount&&bKinds&&bLegal&&bSky&&bLate)&&Miss.IsEmpty())Miss=FString::Printf(TEXT("; first miss seed %d day %d"),Seed,Day);
    if(Seed!=0){const auto Other=GenerateWith(0,Day,true);bDiffer|=Other.Num()!=N||(N>DailyCount&&(OpensAt(Other.Last())!=OpensAt(Deck.Last())||Other.Last().Source!=Deck.Last().Source));}
   }
-  bDay1&=Day1Last>=15*3600.;bLate&=LastMin>=16*3600.-15*60.;
+  bDay1&=Day1Last>=15*3600.;bLate&=LastMin>=CardsCarryFrom;
   const double Mean0=Num[0]?Sum[0]/Num[0]:0,Mean1=Num[1]?Sum[1]/Num[1]:0,Mean2=Num[2]?Sum[2]/Num[2]:0;
   bCount&=Mean0<Mean1&&Mean1<Mean2&&Lo[0]==5&&Hi[0]==6&&Lo[1]==6&&Hi[1]==8&&Lo[2]==7&&Hi[2]==9;
   const auto Has=[](uint32 Mask,EDayKind K){return(Mask&(1u<<int32(K)))!=0;};

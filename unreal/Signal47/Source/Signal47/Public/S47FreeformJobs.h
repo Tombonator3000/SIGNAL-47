@@ -47,6 +47,7 @@ public:
  static void WeeksPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArray<EDayKind>& Kinds);
  static EDayKind DayKind(int32 Seed,int32 Day,int32 Slot); // a day survey's kind (HiDrift with the switch off)
  static constexpr int32 SurveyWeekCapWeeks=12;
+ static constexpr double CardsCarryFrom=16*3600.; // WeeksPlan: the early cards carry the day when the later opens from here
  static int32 SurveyWeekCapNow(){return DayWorkWeeks()?SurveyWeekCapWeeks:SurveyWeekCap;}
  static int32 DayCountFor(int32 Seed,int32 Day,bool bMore);
  static int32 DayCount(int32 Seed,int32 Day){return DayCountFor(Seed,Day,DayWorkMore());}

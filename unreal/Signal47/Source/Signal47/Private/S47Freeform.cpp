@@ -5393,7 +5393,9 @@ bool FS47FreeformSession::EveningGated(const FJob& J)const
  // From day two every card is the evening's, and one not begun by half past eleven waits for the next evening. Day one is the
  // first shift's. Once begun a card runs out whenever it was begun, and a case test keeps its own window.
  // DAY-WORK-WEEKS-20261203: a day survey of day 1 (s47.loop.DayWorkWeeks) opens at its own hour too, once the first shift's job is done
- if(!J.bGenerated||J.Stage!=EJobStage::New||(J.Day<2&&!DaySurveyCard(J))||J.CaseTest>=0||Tutorial>0)return false;
+ // (review: during the first shift too, never the first shift's own job)
+ const bool bWeeksSurvey=DaySurveyCard(J)&&FS47FreeformJobs::DayWorkWeeks()&&!TrainingCard(J);
+ if(!J.bGenerated||J.Stage!=EJobStage::New||(J.Day<2&&!DaySurveyCard(J))||J.CaseTest>=0||(Tutorial>0&&!bWeeksSurvey))return false;
  if(M&&M->Flow&&M->Flow->bDevRun&&!bTestEvening)return false;
  // LOOP-NIGHT-WATCH-20261113: on the shift's clock, so that the night watch's window (01:15 to 04:00) is one window after midnight
  const double Now=FS47FreeformJobs::ShiftClock(FMath::Fmod(WorldClock,SecondsPerDay));
@@ -6222,7 +6224,7 @@ FString FS47FreeformSession::CloseSoonLine()const
  const auto Within=[Now](double At){return At>Now&&At-Now<=30*60.;};
  if(PinKey!=TEXT("cards"))for(const FJob& J:Work)
  {
-  if(J.Stage!=EJobStage::New||J.bDuplicateRejected||J.CaseTest>=0||J.Day<2||EveningGated(J))continue;
+  if(J.Stage!=EJobStage::New||J.bDuplicateRejected||J.CaseTest>=0||(J.Day<2&&!(DaySurveyCard(J)&&FS47FreeformJobs::DayWorkWeeks()))||EveningGated(J))continue; // DAY-WORK-WEEKS-20261203: day 1's surveys too
   if(const double Shut=Base+ShutFor(J);Within(Shut))return FString::Printf(TEXT("CLOSES %s // A JOB CARD AT OPS."),*FS47FreeformCases::Clock(Shut));
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
@@ -9077,7 +9079,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(bLcWeeks&&LcWas[0]>150&&LcNow[0]>=90&&LcNow[0]<=130&&LcNow[0]>LcNow[1]&&LcWas[1]==90&&LcWas[3]==52,*FString::Printf(TEXT("LOOP-CASH: the proof's weeks after their sheets: $%d, $%d, $%d, $%d (before $%d, $%d, $%d, $%d)"),LcNow[0],LcNow[1],LcNow[2],LcNow[3],LcWas[0],LcWas[1],LcWas[2],LcWas[3]));
    // DAY-PAY-20261125: every day survey of week one done on time adds at most SurveyWeekCap ($10; 24 survey cards at most, $1 each,
    // uncapped $24): the proof's week one stays inside $150, and so does the band's top ($130)
-   Check(LcNow[0]+FS47FreeformJobs::SurveyWeekCap<=150&&130+FS47FreeformJobs::SurveyWeekCap<=150&&LcNow[0]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&130+FS47FreeformJobs::SurveyWeekCapWeeks<=150, // DAY-WORK-WEEKS-20261203: its $12 too
+   Check(LcNow[0]+FS47FreeformJobs::SurveyWeekCap<=150&&130+FS47FreeformJobs::SurveyWeekCap<=150&&LcNow[0]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&LcNow[1]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&LcNow[2]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&LcNow[3]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&130+FS47FreeformJobs::SurveyWeekCapWeeks<=150, // DAY-WORK-WEEKS-20261203: its $12 too, every week of the four
     *FString::Printf(TEXT("DAY-PAY: week one with every day survey done: $%d at most ($%d + the surveys' cap $%d; uncapped it could be $%d)"),LcNow[0]+FS47FreeformJobs::SurveyWeekCap,LcNow[0],FS47FreeformJobs::SurveyWeekCap,LcNow[0]+6*(FS47FreeformJobs::MaxDaily-FS47FreeformJobs::DailyCount)*FS47FreeformJobs::SurveyPay));
   }
   Check(SlipNetLine(7,4,0)==TEXT("$4 standby for mains and heating while you waited came off the cash. $3 to cash.")&&SlipNetLine(47,0,47).Contains(TEXT("$47 held against supply credit"))&&SlipNetLine(47,0,47).EndsWith(TEXT("$0 to cash."))&&SlipNetLine(5,9,0).EndsWith(TEXT("$0 to cash.")),TEXT("PLAY-1127-C: the slip's net line: $7 with $4 standby is $3 to cash; credit-held pay is $0 to cash"));
@@ -9161,6 +9163,10 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     const double DwwWas=DwwD.WorldClock;DwwD.WorldClock=DwwUp-60.;DwwbOpen&=DwwD.EveningGated(DwwX);DwwD.WorldClock=DwwUp+60.;DwwbOpen&=!DwwD.EveningGated(DwwX)&&DwwD.JobPay(DwwX)==FS47FreeformJobs::SurveyPay;DwwD.WorldClock=DwwWas;
    }
    DwwbLate=DwwLast>=15*3600.;
+   {// during the first shift (Tutorial 1, its job slot 0): the surveys still wait for their hours, the first shift's job does not
+    const int32 DwwTutWas=DwwD.Tutorial;const FString DwwIdWas=DwwD.TutorialJobId;DwwD.Tutorial=1;DwwD.TutorialJobId=FString::Printf(TEXT("FF-D%04d-J1"),1);
+    for(int32 DwwI:DwwDay){const FJob& DwwX=DwwD.Work[DwwI];DwwbGate&=DaySurveyCard(DwwX)==DwwD.EveningGated(DwwX);}
+    DwwD.Tutorial=DwwTutWas;DwwD.TutorialJobId=DwwIdWas;}
    const S47J::FObj DwwSaved=S47J::Read(S47J::Write(DwwD.Save()));
    {FS47FreeformSession DwwB(nullptr);DwwB.Begin(DwwSaved);for(int32 DwwI:DwwDay){const FString DwwId=DwwD.Work[DwwI].Id;const FJob* DwwBack=DwwB.Work.FindByPredicate([&DwwId](const FJob& DwwX){return DwwX.Id==DwwId;});DwwbSaved&=DwwBack&&DwwBack->bGenerated&&DwwBack->Source==DwwD.Work[DwwI].Source&&DwwBack->DayCards==DwwN;}DwwB.Stop();}
    DwwD.DayNumber=2;DwwD.WorldClock=86400.+8*3600.+60.;DwwD.LapseUntakenCards();
