@@ -223,6 +223,8 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   // ground under the feet, and a clear sight line (S47Gaze::ClearTo) from the eye to where the lights will hold (MesaHoldTarget).
   AsRun.StageScene=S47OpenLand::FromRoad(M->Web->Area(),A.StageX,A.StageZ);
   bool bFound=false;int32 Tried=0;FString Found;
+  int32 NIn=0,NRound=0,NGround=0,NSight=0; // (ANCHOR-FIX5: why each point was refused)
+  TArray<FString> Blocks; // the first few sight lines refused, with what stopped them
   for(int32 Ring=0;Ring<=20&&!bFound;++Ring)
   {
    const double Rad=Ring*4.;
@@ -236,19 +238,28 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
     const FVector CandScene=S47OpenLand::FromRoad(M->Web->Area(),Cand.X,Cand.Y);
     P->Place(CandScene.X,CandScene.Z,P->Yaw);
     const FVector CFeet(P->Pos.X,P->FloorY,P->Pos.Z);
-    if(S47FarmAnchors::PlayerIndoors(M))continue;
+    if(S47FarmAnchors::PlayerIndoors(M)){++NIn;continue;}
     bool bRound=false;
     for(const FVector& Off:{FVector(4,0,0),FVector(-4,0,0),FVector(0,0,4),FVector(0,0,-4)})bRound|=S47FarmAnchors::IndoorsAt(M,CFeet+Off);
-    if(bRound)continue;
+    if(bRound){++NRound;continue;}
     FHitResult GHit;FCollisionQueryParams GQ(SCENE_QUERY_STAT(S47AnchorShotsGround),true);
     const bool bGround=M->Web->GetWorld()&&M->Web->GetWorld()->LineTraceSingleByChannel(GHit,S47Three::ToUE(CFeet+FVector(0,2,0)),S47Three::ToUE(CFeet-FVector(0,4,0)),ECC_Visibility,GQ);
-    if(!bGround)continue;
+    if(!bGround){++NGround;continue;}
     FVector HoldAt=FVector::ZeroVector;
-    if(!S47FarmAnchors::MesaHoldTarget(M,HoldAt)||!S47Gaze::ClearTo(M->Web,P->EyeUE(),S47Three::ToUE(HoldAt),TArrayView<UPrimitiveComponent* const>(),500.))continue;
+    S47Gaze::FBlock Bk;
+    if(!S47FarmAnchors::MesaHoldTarget(M,HoldAt)||!S47Gaze::ClearToWhy(M->Web,P->EyeUE(),S47Three::ToUE(HoldAt),TArrayView<UPrimitiveComponent* const>(),500.,&Bk))
+    {
+     ++NSight;
+     if(Blocks.Num()<6)Blocks.Add(FString::Printf(TEXT("ring %.0f m spoke %d: hold %.0f m up over the feet, %.0f m off; stopped in the %s pass by %s, %.1f m from the eye"),
+      Rad,Sp,HoldAt.Y-CFeet.Y,AsFlat(HoldAt,CFeet),*Bk.Pass,*Bk.What,Bk.FromEyeM));
+     continue;
+    }
     bFound=true;AsRun.StandRoad=Cand;
     Found=FString::Printf(TEXT("ring %.0f m, spoke %d; ground %s"),Rad,Sp,GHit.GetComponent()?*GHit.GetComponent()->GetName():TEXT("?"));
    }
   }
+  AsNote(FString::Printf(TEXT("A0: %d points of the Seat tried: %d indoors, %d indoors 4 m round, %d no ground, %d sight blocked"),Tried,NIn,NRound,NGround,NSight));
+  for(const FString& Bl:Blocks)AsNote(TEXT("A0 sight: ")+Bl);
   if(!bFound)
   {
    AsStep(TEXT("A0 on the Seat, outdoors"),TEXT("FAIL"),FString::Printf(TEXT("no point of the Seat (%d tried) is outdoors with the ground under it and a clear line to where the lights hold"),Tried));
