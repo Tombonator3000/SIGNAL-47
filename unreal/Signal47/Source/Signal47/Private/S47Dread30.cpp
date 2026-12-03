@@ -456,13 +456,18 @@ bool S47Dread30::CalmEve(int32 Night)
 	if (!On() || !Rhythm()) return true;
 	return Live().SignatureOn(Night - 1) == 0;
 }
-// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): a beat the ledger gives must still have the night's loud slot; a beat the week is written for
-// and still owes (Due) counts but is never refused. Claimed once a beat a night (asking again is free); a refused beat keeps its week.
+// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): a beat the ledger gives must still have room in the night's loud budget (May: nothing spent;
+// the slot is spent when the beat begins, Reserve, or happens, Did). A beat the week is written for and still owes (Due), and the week-1
+// opening ring (the story's), count but are never refused. A refused beat keeps its week.
+static bool S47DreadMust(int32 Night, FName Beat)
+{
+	if (Night < S47Dread30::FirstNight) return true; // (the night-3 empty ring: the only beat before night 5)
+	const S47Dread30::FDef* D = S47Dread30::DefOf(Beat);
+	return D && S47Dread30::Live().Due(*D, Night, S47Dread30::Rhythm());
+}
 static bool S47DreadLoud(const S47Dread30::FIn& In, FName Beat)
 {
-	const S47Dread30::FDef* D = S47Dread30::DefOf(Beat);
-	const bool bMust = D && S47Dread30::Live().Due(*D, In.Night, In.bRhythm);
-	return S47LoudSlots::Claim(S47LoudSlots::ESys::Dread, In.Night, In.Hour, bMust, Beat.ToString());
+	return S47LoudSlots::May(S47LoudSlots::ESys::Dread, In.Night, In.Hour, S47DreadMust(In.Night, Beat), Beat.ToString());
 }
 bool S47Dread30::Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie)
 {
@@ -479,11 +484,26 @@ bool S47Dread30::WantAt(const FS47FreeformSession& F, FName Beat, int32& OutVari
 	In.Hour = NowHour; // (the slot by the hour it is now, not the hour it is judged at)
 	return S47DreadLoud(In, Beat);
 }
-void S47Dread30::Reserve(FName Beat) { if (On()) Live().Reserve(Live().AskedNight, Beat); }
-void S47Dread30::Release(FName Beat) { Live().Release(Beat); }
+void S47Dread30::Reserve(FName Beat)
+{
+	if (!On()) return;
+	const int32 Night = Live().AskedNight;
+	S47LoudSlots::Took(S47LoudSlots::ESys::Dread, Night, S47DreadMust(Night, Beat), Beat.ToString()); // (LOUD-SLOTS: it has begun)
+	Live().Reserve(Night, Beat);
+}
+void S47Dread30::Release(FName Beat)
+{
+	FLedger& L = Live();
+	// LOUD-SLOTS-20261203 (review A): broken off before it was had: its loud slot is given back
+	const int32 Night = L.AskedNight;
+	if (!L.Done.ContainsByPredicate([Night, Beat](const FDone& X) { return X.Night == Night && X.Beat == Beat; }))
+		S47LoudSlots::Untake(S47LoudSlots::ESys::Dread, Night, Beat.ToString());
+	L.Release(Beat);
+}
 void S47Dread30::Did(FName Beat, int32 Variant, bool bLie)
 {
 	FLedger& L = Live();
+	S47LoudSlots::Took(S47LoudSlots::ESys::Dread, L.AskedNight, S47DreadMust(L.AskedNight, Beat), Beat.ToString()); // (LOUD-SLOTS: it happened)
 	L.Did(L.AskedNight, Beat, Variant, bLie);
 	S47HiveAuthor::NoteDreadBeat(Beat, L.AskedNight); // HIVE-AUTHOR-20261203: what the player does after it is learned
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d%s"), *Beat.ToString(), Variant, L.AskedNight, bLie ? TEXT(" (the lie)") : TEXT(""));

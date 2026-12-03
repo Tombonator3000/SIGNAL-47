@@ -176,7 +176,7 @@ namespace S47HiveGameLocal
    return FString::Printf(TEXT("mood %s; %s / learned: %s / tactics: %s"),S47Hive::MoodName(Mind.Plan.Mood),*S47Hive::MindLine(Mind),B.IsEmpty()?TEXT("nothing yet"):*FString::Join(B,TEXT(", ")),T.IsEmpty()?TEXT("none tried"):*FString::Join(T,TEXT(", ")));
   });
   // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): tonight's one loud budget, what took it, what holds it, what was refused
-  Add(TEXT("Hive: loud slots tonight"),TEXT("the night's shared loud budget: used of slots, what came, the plan's holds until 02:30, what was refused"),[](FMind&)
+  Add(TEXT("Hive: loud slots tonight"),TEXT("the night's shared loud budget: used of slots, what came, the plan's holds near their hour, what was refused"),[](FMind&)
   {
    return S47LoudSlots::Readout();
   });

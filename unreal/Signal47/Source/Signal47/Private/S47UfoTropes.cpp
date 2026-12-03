@@ -379,9 +379,9 @@ namespace S47UfoTropesLocal
  bool Claim(US47Main* M,EKind K,int32 Night)
  {
   FState& St=S();
-  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): an event trope or the visit at the cot needs the night's loud slot; refused, it is asked
-  // again at the next look (the Hive's holds lapse at 02:30) and nothing of it is spent
-  if((EventKind(K)||K==EKind::SleepVisit)&&M&&M->Freeform&&!S47LoudSlots::Claim(S47LoudSlots::ESys::Trope,Night,FS47Happenings::NightHour(M->Freeform->Clock()),false,Name(K)))return false;
+  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): an event trope or the visit at the cot needs room in the night's loud budget (May: nothing
+  // spent; LoudTook spends it once it has really begun); refused, it is asked again at the next look and nothing of it is spent
+  if((EventKind(K)||K==EKind::SleepVisit)&&M&&M->Freeform&&!S47LoudSlots::May(S47LoudSlots::ESys::Trope,Night,FS47Happenings::NightHour(M->Freeform->Clock()),false,Name(K)))return false;
   St.bDone[int32(K)]=true;
   // once a night, kept in the save (FS47Attention's said keys): a Continue does not run it again
   if(M&&M->Freeform&&M->Freeform->Attention&&!M->Freeform->Attention->FeltSayOnce(FString::Printf(TEXT("ufotrope:%s:n%d"),Name(K),Night)))return false;
@@ -389,6 +389,7 @@ namespace S47UfoTropesLocal
   Book().ShownSet.Add(KeyOf(K,Night));
   return true;
  }
+ void LoudTook(EKind K,int32 Night){if(EventKind(K)||K==EKind::SleepVisit)S47LoudSlots::Took(S47LoudSlots::ESys::Trope,Night,false,Name(K));} // LOUD-SLOTS-20261203
  bool Quiet(US47Main* M)
  {
   FS47FreeformSession& F=*M->Freeform;
@@ -980,7 +981,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
   case EKind::ShadowPass:bOk=BeginShadow(M,G,L);break;
   default:break;
   }
-  if(bOk)break;
+  if(bOk){LoudTook(K,G.Night);break;} // (LOUD-SLOTS: begun, it counts)
  }
 }
 
@@ -992,14 +993,17 @@ bool S47UfoTropes::Start(US47Main* M,EKind K)
  FGate G=For(K,Base);G.bDone=false;
  if(!Hard(K,G)){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: ufo tropes: %s asked to start, and its gates say not now"),Name(K));return false;}
  if(!Claim(M,K,G.Night))return false;
+ bool bBegun=false;
  switch(K)
  {
- case EKind::Pacer:return BeginPacer(M,G,L);
- case EKind::RadioSweep:return BeginRadio(M,G,L);
- case EKind::DogWave:return BeginDogs(M,G,L);
- case EKind::ShadowPass:return BeginShadow(M,G,L);
- default:return false;
+ case EKind::Pacer:bBegun=BeginPacer(M,G,L);break;
+ case EKind::RadioSweep:bBegun=BeginRadio(M,G,L);break;
+ case EKind::DogWave:bBegun=BeginDogs(M,G,L);break;
+ case EKind::ShadowPass:bBegun=BeginShadow(M,G,L);break;
+ default:break;
  }
+ if(bBegun)LoudTook(K,G.Night); // (LOUD-SLOTS: begun, it counts)
+ return bBegun;
 }
 
 bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()> Then)
@@ -1028,6 +1032,7 @@ bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()>
  }
  if(BestFree<2.4)return false;
  if(!Claim(M,EKind::SleepVisit,G.Night))return false;
+ LoudTook(EKind::SleepVisit,G.Night); // (LOUD-SLOTS: nothing below can stop it now)
  FSleep& Sl=S().Sleep;
  const double Dist=FMath::Min(BestFree-.7,4.6);
  Sl.Feet=FVector(Eye.X,P->FloorY,Eye.Z)+BestDir*Dist;

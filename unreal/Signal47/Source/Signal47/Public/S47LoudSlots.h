@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Json.h"
 
 // LOUD-SLOTS-20261203 (horror critique 3, change 10, scratch-bm/night-20261202/horror-critique3.md: «Ett felles natt-tak»): one shared
 // budget a night for everything the player can see or hear that is loud. Each module kept its own cap (the ledger's, the light act's,
@@ -17,8 +18,15 @@
 //                 28-30), the weekly craft on its make-up night (the week owes as many crafts as it has nights left). They count, and
 //                 they are never refused. Such a night begins with its own act counted (the night's own).
 //   Order         after the exempt, the Hive's plan order: tonight's tactic orders the systems (S47LoudSlots::OrderFor), and a system the
-//                 plan expects tonight (Expect: the hook, the craft, the trope, the light pick, the ledger's list) holds its slot against
-//                 those after it until 02:30 (HoldUntil) or until it comes or is let go (Release).
+//                 plan expects tonight (Expect: the hook, the craft, the trope, the ledger's list) holds its slot against those after it
+//                 only within HoldWindow of its planned hour (45 game minutes either side), and not once it came or was let go (Release:
+//                 dropped, refused, the lure ignored, the player indoors at the craft's hour).
+//   May / Took    (review of 2aaa3c118) a gate asks May (nothing spent); the slot is spent by Took only when the act really starts or
+//                 shows. Nothing is spent on an act that does not happen.
+//   Cryptids      S47EarlyJN's early nights are the owner's (22 Nov): with s47.cryptid.Arc 0 they count as exempt fixed acts and never
+//                 yield. With Arc 1 the night's cryptid asks as the others do; refused it yields (S47EarlyJN::Yield), granted and the
+//                 player never near it by 03:30, its slot is given back (Untake).
+//   Continue      the night's state is saved in the Hive author's book ("loud"): a Continue never resets the budget.
 //   Refused       an act the system can bring another night of the week comes then (the craft's quota is owed still, the window flood is
 //                 once a game, a ledger beat's week goes on, a trope is asked again later tonight once the holds lapse); else it is dropped
 //                 (the hook falls back to the plan's own act; a cryptid's early night is given up: S47EarlyJN::Yield).
@@ -26,13 +34,13 @@
 //                 stay as they were; this only says no.
 // Logged: one line a claim and one a refusal (S47: loud slots: ...); F10 "Hive: loud slots tonight" reads Readout().
 //   s47.hive.LoudSlots 1 (default) as above; 0: as before (every claim granted, nothing counted).
-// Not saved: a Continue starts the night's count afresh (the modules' own once-a-night marks still hold).
 namespace S47LoudSlots
 {
  enum class ESys : uint8 { Dread, Trope, Light, Craft, Flood, Cryptid, Hook, Glimpse, Count };
  SIGNAL47_API const TCHAR* SysName(ESys S);
  inline constexpr int32 SysN=int32(ESys::Count);
- inline constexpr double HoldUntil=26.5; // night hours (24 and over past midnight): the plan's holds lapse at 02:30
+ inline constexpr double HoldWindow=.75; // hours either side of an expected act's planned hour in which its hold counts
+ inline constexpr double DefaultPlanned=23.;
 
  // ---- pure ----
  SIGNAL47_API int32 Slots(int32 Night);
@@ -48,11 +56,13 @@ namespace S47LoudSlots
   int32 Night=0,SlotsN=0,Used=0,Exempt=0;
   uint8 Rank[SysN]={};          // the system's place in tonight's order (0 first)
   bool bExpect[SysN]={};        // the plan expects it tonight and it has not come (nor been let go)
+  double Planned[SysN]={};      // ... at this night hour (its hold counts within HoldWindow of it)
   TArray<FString> Granted;      // "sys:what" granted tonight (a claim again is free)
   TArray<FString> Refused;      // "sys:what" refused tonight (the log says so once)
   TArray<FString> Said;         // what came, for the readout
+  TArray<FString> ExemptKeys;   // the granted keys that were exempt
   void Begin(int32 InNight,int32 InSlots,const ESys* Order,bool bOwnAct);
-  void Expect(ESys S,bool bOn=true);
+  void Expect(ESys S,bool bOn=true,double PlannedHour=DefaultPlanned);
   int32 HeldAbove(ESys S,double NightHour) const;
   // May: would a claim be granted now (nothing spent). Claim: granted, it counts (once per sys and what a night). bExempt: always.
   bool May(ESys S,const FString& What,double NightHour,bool bExempt) const;
@@ -60,6 +70,9 @@ namespace S47LoudSlots
   // Took: it came (counted, never refused: a big night's light, an act noted after its own gate let it).
   void Took(ESys S,const FString& What,bool bExempt);
   bool Had(ESys S,const FString& What) const;
+  void Untake(ESys S,const FString& What); // a counted act given back (a cryptid's night the player never came near)
+  S47J::FObj Save() const;
+  void Load(const S47J::FObj& O);
  };
 
  // ---- the game ----
@@ -69,12 +82,16 @@ namespace S47LoudSlots
  SIGNAL47_API void BeginNight(int32 Night,bool bOwnAct);
  // From S47HiveAuthor::OnPlan: tonight's order by the plan's tactic, and what the plan expects.
  SIGNAL47_API void SetOrder(int32 Night,uint8 Tactic);
- SIGNAL47_API void Expect(ESys S,int32 Night);
+ SIGNAL47_API void Expect(ESys S,int32 Night,double PlannedHour=DefaultPlanned);
  SIGNAL47_API void Release(ESys S,int32 Night);
  SIGNAL47_API bool May(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
  SIGNAL47_API bool Claim(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
  SIGNAL47_API void Took(ESys S,int32 Night,bool bExempt,const FString& What);
+ SIGNAL47_API bool Had(ESys S,int32 Night,const FString& What);
+ SIGNAL47_API void Untake(ESys S,int32 Night,const FString& What);
+ SIGNAL47_API S47J::FObj Save(); // the night's state (null: none), in the author's book
+ SIGNAL47_API void Load(const S47J::FObj& O);
  SIGNAL47_API FString Readout(); // F10 and the log: "night 17: 1 of 2 slots (dread WrongCall); held: craft; refused: trope pacer"
- SIGNAL47_API void Reset();      // a new session
+ SIGNAL47_API void Reset();      // a new game (a Continue loads instead)
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

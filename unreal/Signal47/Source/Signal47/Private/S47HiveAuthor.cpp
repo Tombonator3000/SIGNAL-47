@@ -113,6 +113,8 @@ namespace S47HiveAuthorLocal
  constexpr double AuPassSecs=11.;
  // the player's habit spot (road-local), once a night
  int32 AuHabitNight=0;bool AubHabit=false;FVector2D AuHabit=FVector2D::ZeroVector;
+ // LOUD-SLOTS-20261203 (review C): tonight's granted cryptid slot (s47.cryptid.Arc 1), given back when the player never came near it
+ int32 AuCryptidNight=0;FString AuCryptidWho;bool AubCryptidMet=false;
 
  bool AuSw(const TAutoConsoleVariable<int32>& V){return AuForce>=0?AuForce!=0:V.GetValueOnGameThread()!=0;}
  int32 AuBits(uint16 M){int32 N=0;for(;M;M&=uint16(M-1))++N;return N;}
@@ -477,8 +479,22 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  return bAny?O:S47J::FObj();
 }
 
-void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();S47Cryptid::ResetSession();S47LoudSlots::Reset();S47EarlyJN::ClearYields();} // (LOUD-SLOTS-20261203: a new session counts afresh) // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
-S47J::FObj S47HiveAuthor::Save(){return SaveBook(AuBook);}
+void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();S47Cryptid::ResetSession();S47EarlyJN::ClearYields();AuCryptidNight=0;AuCryptidWho.Reset();AubCryptidMet=false;
+ // LOUD-SLOTS-20261203 (review B): the night's loud budget and the cryptids' yields come back with a Continue (null: a new game)
+ const S47J::FObj Loud=Saved.IsValid()?S47J::Obj(Saved,TEXT("loud")):S47J::FObj();
+ S47LoudSlots::Load(Loud);
+ if(Loud.IsValid())for(const double Y:S47J::Nums(Loud,TEXT("yields")))S47EarlyJN::Yield(ES47Jn(FMath::Clamp(int32(Y)/100,0,int32(ES47Jn::Num)-1)),S47Hive::GameSeed(),int32(Y)%100);
+} // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
+S47J::FObj S47HiveAuthor::Save()
+{
+ S47J::FObj O=SaveBook(AuBook);
+ // LOUD-SLOTS-20261203 (review B): tonight's loud budget and the early nights given up, so a Continue never resets them
+ S47J::FObj Loud=S47LoudSlots::Save();
+ const TArray<int32> Yields=S47EarlyJN::YieldsOf(S47Hive::GameSeed());
+ if(!Yields.IsEmpty()){if(!Loud.IsValid())Loud=S47J::New();TArray<double> Ys;for(const int32 Y:Yields)Ys.Add(double(Y));S47J::Set(Loud,TEXT("yields"),Ys);}
+ if(Loud.IsValid()){if(!O.IsValid())O=S47J::New();S47J::Set(O,TEXT("loud"),Loud);}
+ return O;
+}
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
 {
  // the job card: missed nights spend it (never more than once a game)
@@ -621,7 +637,13 @@ void S47HiveAuthor::OnPlan(int32 Night)
    UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the hook %s is dropped: no loud slot left tonight"),Night,A[AuBook.HookAct].Id);
    AuBook.HookAct=-1;
   }
-  else S47LoudSlots::Expect(HookSys,Night);
+  else
+  {
+   // its hold counts near its planned hour only: its own hours' start, never before 22:15 (as HookLure times it), else 23:00
+   const FAct& Hx=A[AuBook.HookAct];
+   const double HookH=Hx.HourFrom>=0&&Hx.HourFrom<=26.5f?FMath::Max(22.25,double(Hx.HourFrom)+.25):23.;
+   S47LoudSlots::Expect(HookSys,Night,HookH);
+  }
  }
  // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out. HIVE-MARK-20261203 (W3): with
  // s47.ufo.CraftHiveWired 1 the craft comes only on the nights named here, so the author asks for the whole weekly quota (1, 2, 3 in weeks
@@ -660,18 +682,31 @@ void S47HiveAuthor::OnPlan(int32 Night)
   else if(Tr!=ETrope::None&&AubTropesSet&&AuTropeWant&&AuTropeStart&&AuTropeWant(TropeName(Tr),Night)&&AuTropeStart(TropeName(Tr),Night)) // (off: only a registered pair, as before the merge)
    UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the trope %s is tonight's bait"),Night,TropeName(Tr));
  }
- // LOUD-SLOTS-20261203: what else the plan expects tonight holds its slot (by the order) until it comes or 02:30
- if(AuBook.CraftPlanNight==Night)S47LoudSlots::Expect(S47LoudSlots::ESys::Craft,Night);
- if(AuBook.TropeNight==Night&&AuBook.TropeKind!=uint8(ETrope::None))S47LoudSlots::Expect(S47LoudSlots::ESys::Trope,Night);
- if(!S47LightAct::HivePick(Night).IsEmpty())S47LoudSlots::Expect(S47LoudSlots::ESys::Light,Night);
- if(Night>=S47Dread30::FirstNight&&S47Dread30::On()){uint16 DMask=0;TArray<float> DRank;if(DreadTonight(Night,DMask,DRank)&&DMask)S47LoudSlots::Expect(S47LoudSlots::ESys::Dread,Night);}
- // ... and a cryptid's early night (S47EarlyJN) asks last of all: refused, the cryptid gives the night up (it keeps its other nights)
+ // LOUD-SLOTS-20261203: what else the plan expects tonight holds its slot (by the order), only near its planned hour, until it comes
+ // or is let go
+ if(AuBook.CraftPlanNight==Night)S47LoudSlots::Expect(S47LoudSlots::ESys::Craft,Night,AuBook.CraftPlanHour);
+ if(AuBook.TropeNight==Night&&AuBook.TropeKind!=uint8(ETrope::None))
+ {
+  double TropeH=S47LoudSlots::DefaultPlanned;
+#if S47_HAS_UFOTROPES
+  S47UfoTropes::EKind TropeK;
+  if(S47UfoTropes::KindOf(TropeName(ETrope(AuBook.TropeKind)),TropeK))TropeH=FMath::Max(22.,S47UfoTropes::StartHour(TropeK,S47Hive::GameSeed(),Night));
+#endif
+  S47LoudSlots::Expect(S47LoudSlots::ESys::Trope,Night,TropeH);
+ }
+ if(Night>=S47Dread30::FirstNight&&S47Dread30::On()){uint16 DMask=0;TArray<float> DRank;if(DreadTonight(Night,DMask,DRank)&&DMask)S47LoudSlots::Expect(S47LoudSlots::ESys::Dread,Night,S47LoudSlots::DefaultPlanned);}
+ // ... and a cryptid's early night (S47EarlyJN). REVIEW (C): the early nights are the owner's (22 Nov): with s47.cryptid.Arc 0 they count
+ // as exempt fixed acts and never yield; with the Arc the night's cryptid asks last of all, refused it gives the night up (its other
+ // nights stay), granted and the player never near it by 03:30 its slot is given back (StepGame)
  if(S47EarlyJN::Early())
   for(int32 Sc=0;Sc<int32(ES47Jn::Num);++Sc)
   {
    const ES47Jn Jn=ES47Jn(Sc);
    if(!S47EarlyJN::InWeek(Jn,Night)||!S47EarlyJN::EarlyNight(Jn,S47Hive::GameSeed(),Night))continue;
-   if(!S47LoudSlots::Claim(S47LoudSlots::ESys::Cryptid,Night,-1.,false,S47EarlyJN::Letter(Jn)))S47EarlyJN::Yield(Jn,S47Hive::GameSeed(),Night);
+   const FString Who=S47EarlyJN::Letter(Jn);
+   if(!S47Cryptid::ArcOn())S47LoudSlots::Took(S47LoudSlots::ESys::Cryptid,Night,true,Who);
+   else if(S47LoudSlots::May(S47LoudSlots::ESys::Cryptid,Night,-1.,false,Who)){S47LoudSlots::Took(S47LoudSlots::ESys::Cryptid,Night,false,Who);AuCryptidNight=Night;AuCryptidWho=Who;AubCryptidMet=false;}
+   else S47EarlyJN::Yield(Jn,S47Hive::GameSeed(),Night);
   }
  ++AuVer;
  if(AuBook.HookAct>=0||AuBook.bHookForced)
@@ -743,9 +778,19 @@ FName S47HiveAuthor::HookActName(int32 Night)
  const TArray<FAct>& A=S47Hive::Catalog();
  return AuBook.HookNight==Night&&A.IsValidIndex(AuBook.HookAct)?FName(A[AuBook.HookAct].Id):NAME_None;
 }
+bool S47HiveAuthor::HookMay(const FString& Id,int32 Night,double NightHour)
+{
+ const FName Hook=HookActName(Night);
+ if(Hook.IsNone()||Id!=Hook.ToString()||S47LightAct::IsLight(Id))return true;
+ if(S47LoudSlots::May(S47LoudSlots::ESys::Hook,Night,NightHour,false,Id))return true;
+ S47LoudSlots::Release(S47LoudSlots::ESys::Hook,Night);
+ return false;
+}
 void S47HiveAuthor::NoteHeard(const FS47HiveEmission& E,ES47HiveHeard Heard)
 {
  if(!E.bLure&&!E.bMaskLie)return;
+ // LOUD-SLOTS-20261203 (review A): the lure let go: its hook will not draw the player tonight, its hold goes
+ if(E.bLure&&Heard==ES47HiveHeard::Ignored)S47LoudSlots::Release(S47LoudSlots::ESys::Hook,E.Night);
  const int32 Week=AuWeekOf(E.Night);
  const float Score=Heard==ES47HiveHeard::Followed?1.f:Heard==ES47HiveHeard::Caught?.7f:0.f;
  const TArray<FAct>& A=S47Hive::Catalog();
@@ -926,6 +971,12 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
  if(!M||!Mind)return;
  const double Clock=S.Clock();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
+ // LOUD-SLOTS-20261203 (review C): the Arc's cryptid night: near it (its quiet reaches the player) it was met; not by 03:30, its slot goes back
+ if(AuCryptidNight==Night&&!AuCryptidWho.IsEmpty())
+ {
+  if(S47Cryptid::Here()>0.)AubCryptidMet=true;
+  else if(!AubCryptidMet&&FS47Happenings::NightHour(Clock)>=27.5){S47LoudSlots::Untake(S47LoudSlots::ESys::Cryptid,Night,AuCryptidWho);AuCryptidWho.Reset();}
+ }
  // the answer: where the player sent it from
  if(AubAnswerPending)
  {

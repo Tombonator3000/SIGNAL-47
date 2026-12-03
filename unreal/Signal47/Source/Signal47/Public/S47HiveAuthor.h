@@ -163,6 +163,9 @@ namespace S47HiveAuthor
  // S47Hive::EventBoost: a hook act whose lure was caught or followed comes as a planned beat would (danger never past DangerMax).
  SIGNAL47_API bool HookBoost(FName Id,int32 Night,float& Out);
  SIGNAL47_API FName HookActName(int32 Night); // None: no hook tonight
+ // LOUD-SLOTS-20261203 (review A): may this happening start now as tonight's hook act (S47Happenings::StartEvent's gate): true for any
+ // other act, a light act (S47LightAct asks for it), or with room in the night's loud budget; refused, the hook's hold is let go.
+ SIGNAL47_API bool HookMay(const FString& Id,int32 Night,double NightHour);
  SIGNAL47_API void NoteHeard(const FS47HiveEmission& E,ES47HiveHeard Heard);
  SIGNAL47_API void NoteShownId(FName Id,int32 Night);
  SIGNAL47_API bool ShownTonight(FName Id,int32 Night);
