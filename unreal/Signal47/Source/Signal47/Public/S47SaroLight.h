@@ -28,8 +28,9 @@ class UStaticMeshComponent;
  *  - the dish field (AS47Web::ArrayLights, the six field posts): orange as today by default; s47.look.SaroLightMercury 1 makes them
  *    colour-corrected mercury, a green-white (not the alien light's cyan), awaiting Tom's yes (ART_BIBLE: no new main colour without it);
  *    each post a little different; shadows on Medium/High within 80 m, no volumetric shadow.
- *  - the control room: the four CRTs light the operator's desk (more lumens, a longer reach, wider barn doors), the desk lamps a tighter
- *    pool with crisper shadows, the ceiling tubes' louvres longer (through S47SaroInside) and a tenth dimmer (darker corners), and at night two of the six
+ *  - the control room: the four CRTs light the operator's desk (more lumens, their light turned
+ *    down onto the desk and toward white, reach and barn doors as built: not the ceiling), the desk lamps a tighter
+ *    pool with crisper shadows, the ceiling tubes' louvres longer (through S47SaroInside) (darker corners; their light as built, the walkway kept readable), and at night two of the six
  *    window panes (SaroControlWindowSky1 and 4, fitted to the windows) let in the field's and the yard's light while those lamps burn.
  *
  * s47.look.SaroLight 1 (default); 0: every one of these lights exactly as before (each value it changed is given back).
