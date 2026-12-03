@@ -2265,6 +2265,10 @@ FS47Happenings::FProp* FS47Happenings::FindProp(const FString& Kind) const
  for(const auto& P:Props)if(P->Kind==Kind&&P->Area==Here)return P.Get();
  return nullptr;
 }
+void FS47Happenings::PropParts(const FProp* PartsOf,TArray<UPrimitiveComponent*,TInlineAllocator<16>>& OutParts) const
+{
+ if(PartsOf)for(const FProp::FPart& PpPart:PartsOf->Parts)if(UStaticMeshComponent* PpC=PpPart.C.Get())if(OutParts.Num()<16)OutParts.Add(PpC);
+}
 // M1-SOFTGLOW-20261122: the town's glow as light in the air. A 128 px elliptical gradient (the way the dish haze and the projector shaft are
 // made: S47Image::FromPixels, the web's unlit additive two-sided material, colour in Color), full at the middle, (1-t)^2.4 smoothed, exactly
 // nothing at the rim, so the card has no edge. Sodium orange, low: a glow over the roofs, not a lamp. Null when the material is not here.

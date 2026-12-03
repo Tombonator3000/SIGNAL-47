@@ -18,6 +18,7 @@
 #include "S47Script.h"
 #include "S47FieldRadio.h"
 #include "S47Gaze.h"
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47Glimpses.h"
 #include "S47Predecessor.h"
 #include "S47Seen.h"
@@ -381,6 +382,15 @@ bool FS47Happenings::StepPlace(double Dt)
  {
   Now.bSeen=true;Noticed(Now.Id,Away,TEXT("sight"));
   if(!Now.bForced&&M->Rhythm)M->Rhythm->Began(FName(*Now.Id));
+ }
+ // PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): a lit one stands for the camera (its light, its own parts passed), whatever
+ // the gaze log says; a frame with it in the lens's frame and a clear line is a seen one
+ if(Now.Stage<2&&S47PhotoGaze::On()&&M->Freeform)
+ {
+  const FVector PgAt[]={S47Three::ToUE(At+FVector(0,.1,0))};
+  TArray<UPrimitiveComponent*,TInlineAllocator<16>> PgOwn;
+  PropParts(Pp,PgOwn);
+  S47PhotoGaze::Stands(S47NightPlacesLocal::GazeKey(Now.Id),FS47FreeformSession::NightOf(Now.Clock),PgAt,(bFlare?750.:bGraves?480.:1350.)*100.,150.,PgOwn,false);
  }
  // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): the shared gaze check measures it beside its own rule above (35 degrees to start, 22 to
  // count as seen), which it does not change: seconds within 15 degrees with a clear, lit line, any moment within 35. Its line at EndPlace.

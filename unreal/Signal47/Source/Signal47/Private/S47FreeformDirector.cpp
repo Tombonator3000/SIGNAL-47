@@ -98,6 +98,7 @@
 #include "UObject/GarbageCollection.h"
 #include "S47SaroLocks.h"
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
 
@@ -2172,6 +2173,23 @@ void FS47FreeformDirector::Step(double Dt)
   // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): over the Alderete place, with the player on its yard, the lights stand low in
   // front of the mesa at a fixed distance, wait up to 20 s for the gaze and then go up (OrbFleeAge, below). Their own gates are unchanged.
   const bool bMesaHeld=Event==TEXT("farm_lights")&&!bAOrbsVisit&&S47FarmAnchors::StepMesaLight(M,Dt*TestPace,IncidentSerial,LightPlace,Anchor,OrbFleeAge,Age,FMath::Max(14.,FMath::Min(Def->Duration,240.)-25.));
+  // PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): held by the anchor, the lights stand for the camera too (their middle and
+  // the two ends of their line, as the anchor's own gaze reads them); a frame that shows them is a seen one
+  // Going straight up (OrbFleeAge, after the anchor let them go) is the frame to have: they stand for it until RiseGoneM over where they
+  // held (FarmAt's rise), the watcher's line closed by then (S47Gaze::PhotoSeen's "(after)").
+  {
+   static int32 PhotoMesaIncident=-1;
+   if(bMesaHeld)PhotoMesaIncident=IncidentSerial;
+   else if(OrbFleeAge<0||Event!=TEXT("farm_lights"))PhotoMesaIncident=-1; // (not held, not going up: another act's lights are none of the anchor's)
+   const double PhotoRiseUp=OrbFleeAge>=0?FMath::Square(OrbFleeAge)*40:0;
+   constexpr double RiseGoneM=150;
+   if((bMesaHeld||(OrbFleeAge>=0&&PhotoMesaIncident==IncidentSerial&&PhotoRiseUp<=RiseGoneM))&&SameScene()&&S47PhotoGaze::On()&&M->Freeform)
+   {
+    const FVector MesaAt=Anchor+FVector(0,PhotoRiseUp,0);
+    const FVector MesaPts[]={S47Three::ToUE(MesaAt),S47Three::ToUE(MesaAt+FVector(-22,0,0)),S47Three::ToUE(MesaAt+FVector(22,0,0))};
+    S47PhotoGaze::Stands(TEXT("farm:mesa_light"),FS47FreeformSession::NightOf(M->Freeform->Clock()),MesaPts,S47FarmAnchors::MesaKeepM*200.+RiseGoneM*100.,500.,TArrayView<UPrimitiveComponent* const>(),S47FarmAnchors::PlayerIndoors(M));
+   }
+  }
   if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,S47FarmAnchors::MesaSeenOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
   // Seen first: however close the tip finds the player, the lights have time to come up.
   else if(!bMesaHeld&&Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)

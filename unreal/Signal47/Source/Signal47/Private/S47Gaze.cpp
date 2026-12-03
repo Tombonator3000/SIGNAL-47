@@ -3,6 +3,8 @@
 #include "S47Hive.h"
 #include "S47Json.h"
 #include "S47Web.h"
+#include "S47PhotoGaze.h"
+#include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "Components/PrimitiveComponent.h"
@@ -16,6 +18,9 @@ namespace S47GazeLocal
 	TArray<S47Gaze::FRecord> Kept;
 	TMap<FString, S47Gaze::FWatcher> Keyed;
 	constexpr int32 MaxKept = 64;
+	struct FShown { FString Id; int32 Night = 0; double At = 0; };
+	TArray<FShown> PhotoShown; // PHOTO-GAZE-20261203: id, night and time shown on a photograph (the last MaxPhotoShown)
+	constexpr int32 MaxPhotoShown = 32;
 }
 
 bool S47Gaze::LogOn() { return S47GazeLocal::CvGazeLog.GetValueOnGameThread() != 0; }
@@ -154,6 +159,7 @@ void S47Gaze::FWatcher::Begin(const FString& InId, const FString& InKind, const 
 {
 	Id = InId; Kind = InKind; Place = InPlace; Night = InNight;
 	bActive = true; Secs = 0; bGlance = false; bLookingNow = false; Dist = -1;
+	BeganAt = FPlatformTime::Seconds(); EndedAt = -1;
 }
 
 void S47Gaze::FWatcher::Tick(double Dt, const FSight& S)
@@ -168,10 +174,52 @@ void S47Gaze::FWatcher::Tick(double Dt, const FSight& S)
 	if (S.OffDeg <= SeenDeg) Secs += Dt;
 }
 
+S47Gaze::EVerdict S47Gaze::FWatcher::Verdict() const
+{
+	if (BeganAt >= 0 && PhotoSeenDuring(Id, Night, BeganAt, bActive || EndedAt < 0 ? 1e300 : EndedAt + PhotoAfterS)) return EVerdict::Seen;
+	return VerdictOf(Secs, bGlance);
+}
+
+int32 S47Gaze::PhotoSeen(const FString& Id, int32 Night)
+{
+	if (Id.IsEmpty() || !S47PhotoGaze::On()) return 0;
+	const double Now = FPlatformTime::Seconds();
+	TArray<S47GazeLocal::FShown>& P = S47GazeLocal::PhotoShown;
+	P.Add({ Id, Night, Now });
+	if (P.Num() > S47GazeLocal::MaxPhotoShown) P.RemoveAt(0, P.Num() - S47GazeLocal::MaxPhotoShown);
+	int32 Made = 0;
+	for (FRecord& R : S47GazeLocal::Kept)
+	{
+		if (R.Id != Id || R.Night != Night || R.Verdict == EVerdict::Seen || !UpgradesAfter(R.EndedAt, Now)) continue;
+		R.Verdict = EVerdict::Seen;
+		++Made;
+		UE_LOG(LogTemp, Display, TEXT("%s"), *PhotoAfterLine(Id));
+		auto O = S47J::New();
+		S47J::Set(O, TEXT("t"), TEXT("gaze")); S47J::Set(O, TEXT("night"), R.Night); S47J::Set(O, TEXT("id"), R.Id); S47J::Set(O, TEXT("kind"), R.Kind);
+		if (!R.Place.IsEmpty()) S47J::Set(O, TEXT("place"), R.Place);
+		S47J::Set(O, TEXT("verdict"), VerdictName(R.Verdict)); S47J::Set(O, TEXT("by"), TEXT("photo_after"));
+		S47J::Set(O, TEXT("secs"), FMath::RoundToDouble(R.Secs * 10.) / 10.); S47J::Set(O, TEXT("dist"), FMath::RoundToDouble(R.Dist));
+		S47Hive::Journal(S47J::Write(O));
+	}
+	return Made;
+}
+
+bool S47Gaze::PhotoSeenDuring(const FString& Id, int32 Night, double From, double To)
+{
+	if (S47GazeLocal::PhotoShown.IsEmpty() || Id.IsEmpty() || !S47PhotoGaze::On()) return false;
+	return S47GazeLocal::PhotoShown.ContainsByPredicate([&](const S47GazeLocal::FShown& X) { return X.Id == Id && X.Night == Night && X.At >= From && X.At <= To; });
+}
+
+void S47Gaze::ForgetPhotoSeenForTest() { S47GazeLocal::PhotoShown.Reset(); }
+
+FString S47Gaze::PhotoAfterLine(const FString& Id) { return FString::Printf(TEXT("S47: gaze %s photo seen (after)"), *Id); }
+
+FString S47Gaze::PhotoLine(const FString& Id) { return FString::Printf(TEXT("S47: gaze %s photo seen"), *Id); }
+
 S47Gaze::FRecord S47Gaze::FWatcher::Record() const
 {
 	FRecord R;
-	R.Id = Id; R.Kind = Kind; R.Place = Place; R.Night = Night; R.Verdict = Verdict(); R.Secs = Secs; R.Dist = Dist;
+	R.Id = Id; R.Kind = Kind; R.Place = Place; R.Night = Night; R.Verdict = Verdict(); R.Secs = Secs; R.Dist = Dist; R.EndedAt = EndedAt;
 	return R;
 }
 
@@ -179,7 +227,7 @@ S47Gaze::EVerdict S47Gaze::FWatcher::End()
 {
 	const EVerdict V = Verdict();
 	if (!bActive) return V;
-	bActive = false; bLookingNow = false;
+	bActive = false; bLookingNow = false; EndedAt = FPlatformTime::Seconds();
 	if (!LogOn()) return V;
 	const FRecord R = Record();
 	UE_LOG(LogTemp, Display, TEXT("%s"), *LogLine(R));
