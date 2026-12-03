@@ -109,6 +109,18 @@ namespace S47AnchorShotsLocal
   P->Yaw=FMath::Atan2(-D.X,-D.Z);P->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
  }
  double AsOff(AS47Walker* P,const FVector& Target){return S47Gaze::OffDeg(P->EyeUE(),P->ForwardUE(),S47Three::ToUE(Target));}
+ // ANCHOR-FIX6-20261203 (run 5: every A0 sight line stopped "by N149, 6.6 m from the eye", N149 being SARO's control-room shell,
+ // 12.6 x 3.2 x 9.6 m at the station): EyeUE/ForwardUE are the camera component's, moved only in the walker's Tick, so in the same
+ // tick as a Place they are still where the player was (the control room). Right after a Place: the eye and the view from Pos, FloorY,
+ // Eye, Yaw and Pitch (AsAim's terms) instead.
+ FVector AsEyeNow(const AS47Walker* P){return S47Three::ToUE(FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z));}
+ FVector AsFwdNow(const AS47Walker* P)
+ {
+  const FVector Eye3(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+  const FVector Fwd3(-FMath::Sin(P->Yaw)*FMath::Cos(P->Pitch),FMath::Sin(P->Pitch),-FMath::Cos(P->Yaw)*FMath::Cos(P->Pitch));
+  return (S47Three::ToUE(Eye3+Fwd3)-S47Three::ToUE(Eye3)).GetSafeNormal();
+ }
+ double AsOffNow(const AS47Walker* P,const FVector& Target){return S47Gaze::OffDeg(AsEyeNow(P),AsFwdNow(P),S47Three::ToUE(Target));}
  double AsFlat(const FVector& A,const FVector& B){return FVector2D::Distance(FVector2D(A.X,A.Z),FVector2D(B.X,B.Z));}
  // The crab rig's "head" bone (S47CrabMotion.cpp) on the body standing at FeetUE, in component space: best effort, false when none is found
  bool AsHead(const UWorld* W,const FVector& FeetUE,FQuat& Out)
@@ -247,7 +259,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
     if(!bGround){++NGround;continue;}
     FVector HoldAt=FVector::ZeroVector;
     S47Gaze::FBlock Bk;
-    if(!S47FarmAnchors::MesaHoldTarget(M,HoldAt)||!S47Gaze::ClearToWhy(M->Web,P->EyeUE(),S47Three::ToUE(HoldAt),TArrayView<UPrimitiveComponent* const>(),500.,&Bk))
+    if(!S47FarmAnchors::MesaHoldTarget(M,HoldAt)||!S47Gaze::ClearToWhy(M->Web,AsEyeNow(P),S47Three::ToUE(HoldAt),TArrayView<UPrimitiveComponent* const>(),500.,&Bk))
     {
      ++NSight;
      if(Blocks.Num()<6)Blocks.Add(FString::Printf(TEXT("ring %.0f m spoke %d: hold %.0f m up over the feet, %.0f m off; stopped in the %s pass by %s, %.1f m from the eye"),
@@ -273,7 +285,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   const bool bSeat=bRoad&&S47FarmAnchors::OnSeat(A,Rx,Rz);
   const bool bIn=S47FarmAnchors::PlayerIndoors(M);
   AsStep(TEXT("A0 on the Seat, outdoors"),bSeat&&!bIn?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f, %.1f m from the Seat's middle (radius %.0f, %s), indoors %d, %s (%d points tried), area %s, stage road %.0f %.0f, facing away from it (%.0f deg off)"),
-   Rx,Rz,FVector2D::Distance(FVector2D(Rx,Rz),SeatC),A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the farm's own geometry"),bIn?1:0,*Found,Tried,*M->Web->Area(),A.StageX,A.StageZ,AsOff(P,AsRun.StageScene)));
+   Rx,Rz,FVector2D::Distance(FVector2D(Rx,Rz),SeatC),A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the farm's own geometry"),bIn?1:0,*Found,Tried,*M->Web->Area(),A.StageX,A.StageZ,AsOffNow(P,AsRun.StageScene)));
   if(bIn){Go(30,.5);return;}
   Go(11,1.);return;
  }
