@@ -80,6 +80,13 @@
 #include "S47WeekCasePost.h"
 #include "S47Herd.h" // GROUND-SEEN-20261203 (the herd standing at the marks)
 #include "S47TownLayer.h"
+#include "S47FxPass.h" // GROUND-FX-20261203 (the dust settling, week 4's ember)
+#include "S47Seen.h"
+#include "Components/DecalComponent.h"
+#include "Engine/Texture2D.h"
+#include "Math/RandomStream.h"
+#include "Materials/Material.h"
+#include "NiagaraComponent.h"
 
 namespace
 {
@@ -88,6 +95,44 @@ namespace
  constexpr int32 MarkCount=9;
  FVector Size(double X,double Y,double Z){const FVector V=S47Three::DirToUE(FVector(X,Y,Z));return FVector(FMath::Abs(V.X),FMath::Abs(V.Y),FMath::Abs(V.Z));}
  FVector FarmCentre(){return S47FarmWorld::RoadToArea(TEXT("saro"),FVector(CentreX,S47FarmWorld::FloorRoad(CentreX,CentreZ),CentreZ));}
+}
+
+// GROUND-FX-20261203 (s47.hive.GroundFx; S47HiveMark.h): the marks' decals' maps and the dust's puffs
+namespace S47GroundFxLocal
+{
+ // A map made here, N x N, its texels as FColor (B8G8R8A8); clamped at its edges, colour (sRGB) or data (linear)
+ UTexture2D* MakeMap(int32 N,const TArray<FColor>& Px,bool bSrgb)
+ {
+  if(N<=0||Px.Num()<N*N)return nullptr;
+  UTexture2D* T=UTexture2D::CreateTransient(N,N,PF_B8G8R8A8);
+  if(!T||!T->GetPlatformData()||T->GetPlatformData()->Mips.Num()==0)return nullptr;
+  T->SRGB=bSrgb;T->AddressX=TA_Clamp;T->AddressY=TA_Clamp;T->Filter=TF_Bilinear;
+  void* Data=T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
+  FMemory::Memcpy(Data,Px.GetData(),N*N*sizeof(FColor));
+  T->GetPlatformData()->Mips[0].BulkData.Unlock();
+  T->UpdateResource();
+  return T;
+ }
+ UTexture2D* Plain(const FColor& C,bool bSrgb){TArray<FColor> Px;Px.Init(C,16);return MakeMap(4,Px,bSrgb);}
+ // the dust's own speckle: AO .82-1 in blotches, roughness .97
+ UTexture2D* DustOrh()
+ {
+  constexpr int32 N=32;TArray<FColor> Px;Px.SetNumUninitialized(N*N);
+  FRandomStream R(20261203);
+  for(FColor& C:Px)C=FColor(uint8(FMath::RoundToInt(255.f*R.FRandRange(.82f,1.f))),247,0,255);
+  return MakeMap(N,Px,false);
+ }
+ // The dust settling on the marks: a few slow puffs low over each in turn, the ground's own colour, faint
+ S47FxPass::FSmoke Settle(S47FxPass::ETier T)
+ {
+  S47FxPass::FSmoke S;
+  S.Rate=T==S47FxPass::ETier::Low?3.f:T==S47FxPass::ETier::Medium?4.f:5.f;
+  S.Velocity=FVector(0,0,-3);S.Rise=5;S.Spread=35;S.Size=16;S.Grow=60;S.Life=2.6f;S.Color=FLinearColor(.44f,.38f,.29f,.12f);
+  return S;
+ }
+ // (the char's cracked mud scan brought to week 4's dark: its tint over the dust's colour)
+ constexpr float CharTint=3.3f;
+ uint32 KeyOf(std::initializer_list<double> Vs){uint32 H=0x47u;for(const double V:Vs)H=HashCombine(H,GetTypeHash(int64(FMath::RoundToDouble(V*1000.))));return H|1u;}
 }
 
 // The full tier of the first weeks (S47NightTiers) until six: a session's own night (FS47FreeformSession::TheirHoursNow) creeps in the fourth.
@@ -302,6 +347,38 @@ bool FS47FarmSite::Build()
    GrHalo.Add(Gh);
   }
  }
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the first four's decals, the imprint and its dust (or char), hidden until a Hive mark is laid
+ // with the switch on (Layout); made only when the FAB pack's decal material is in this build (else GroundReads' pieces stay)
+ if(S47HiveMark::GroundFxHas(S47HiveMark::GroundFxDecal))
+ {
+  auto* FxBase=LoadObject<UMaterialInterface>(nullptr,S47HiveMark::GroundFxDecal,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  const UMaterial* FxRoot=FxBase?FxBase->GetMaterial():nullptr;
+  UTexture2D* FxW1=S47GroundFxLocal::Plain(FColor::White,true);UTexture2D* FxF1=S47GroundFxLocal::Plain(FColor(128,128,255,255),false);UTexture2D* FxO1=S47GroundFxLocal::DustOrh();
+  if(FxRoot&&FxRoot->MaterialDomain==MD_DeferredDecal&&FxW1&&FxF1&&FxO1)
+  {
+   Gfx.FxDecalMat.Reset(FxBase);Gfx.FxWhite.Reset(FxW1);Gfx.FxFlat.Reset(FxF1);Gfx.FxDustOrh.Reset(FxO1);
+   Gfx.bFxChar=S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharColor)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharNormal)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharOrh);
+   const auto FxDecal=[&](const FString& Name,int32 Sort,UMaterialInstanceDynamic*& OutMid)
+   {
+    OutMid=UMaterialInstanceDynamic::Create(FxBase,M->Web);
+    OutMid->SetTextureParameterValue(TEXT("BaseColor"),FxW1);OutMid->SetTextureParameterValue(TEXT("Normal"),FxF1);OutMid->SetTextureParameterValue(TEXT("ORH"),FxO1);
+    OutMid->SetScalarParameterValue(TEXT("AOStrength"),1.f);OutMid->SetScalarParameterValue(TEXT("RoughnessScale"),1.f);OutMid->SetScalarParameterValue(TEXT("RoughnessAdd"),0.f);
+    auto* D=NewObject<UDecalComponent>(M->Web,*Name);
+    D->SetDecalMaterial(OutMid);D->SortOrder=Sort;D->SetFadeScreenSize(.004f);D->SetCanEverAffectNavigation(false);
+    D->SetupAttachment(M->Web->GetRootComponent());D->RegisterComponent();D->SetVisibility(false);D->SetHiddenInGame(true);
+    return D;
+   };
+   for(int32 I=0;I<4;++I)
+   {
+    UMaterialInstanceDynamic* Pm=nullptr;UMaterialInstanceDynamic* Hm=nullptr;
+    UDecalComponent* Hd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxDust%d"),I),2,Hm);
+    UDecalComponent* Pd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxPrint%d"),I),3,Pm);
+    Gfx.AddMark(Pd,Pm,Hd,Hm);
+   }
+   UE_LOG(LogTemp,Display,TEXT("S47: farm site: the Hive's ground marks as decals (%s; week 4's char %s)"),S47HiveMark::GroundFxDecal,Gfx.bFxChar?TEXT("of the cracked mud scan"):TEXT("plain"));
+  }
+  else UE_LOG(LogTemp,Warning,TEXT("S47: farm site: %s is not a usable deferred decal here: the ground's marks keep GroundReads' pieces"),S47HiveMark::GroundFxDecal);
+ }
  // HIVE-NEXT-20261203 (s47.hive.EarTag): the missing Hereford's ear tag, a small yellow plastic tab (the engine's plain cube, tinted)
  if(auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")))
  {
@@ -309,13 +386,13 @@ bool FS47FarmSite::Build()
   auto* TagMat=UMaterialInstanceDynamic::Create(Base,M->Web);TagMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.36,.27,.045));TagMat->SetScalarParameterValue(TEXT("Roughness"),.9);TagMat->SetScalarParameterValue(TEXT("NativeLighting"),1);
   TagMat->SetScalarParameterValue(TEXT("Emissive"),0.f);TagMat->SetScalarParameterValue(TEXT("Metallic"),0.f);
   auto* T=NewObject<UStaticMeshComponent>(M->Web,TEXT("S47FarmEarTag"));T->SetMobility(EComponentMobility::Movable);T->SetupAttachment(M->Web->GetRootComponent());T->SetStaticMesh(Cube);T->SetMaterial(0,TagMat);
-  T->SetCollisionEnabled(ECollisionEnabled::NoCollision);T->SetCastShadow(false);T->RegisterComponent();T->SetVisibility(false);T->SetHiddenInGame(true);
+  T->SetCollisionEnabled(ECollisionEnabled::NoCollision);T->SetCastShadow(false);T->SetReceivesDecals(false);T->RegisterComponent();T->SetVisibility(false);T->SetHiddenInGame(true); // (GROUND-FX-20261203: the mark's decal does not paint it)
   EarTag=T;
  }
  // One aim target per exterior root, as the parcel has: the player's ray finds whichever area is shown.
  auto Target=[&](const TCHAR* Name,int32 Parent,FS47Obj& Out)
  {
-  auto* C=Piece(Name);C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
+  auto* C=Piece(Name);C->SetReceivesDecals(false); /* (GROUND-FX-20261203: the marks' decals reach it on a street front) */C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);C->SetCollisionResponseToAllChannels(ECR_Ignore);C->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);C->SetCollisionResponseToChannel(ECC_GameTraceChannel1,ECR_Block);
   Out=M->Web->ObjAt(M->Web->AdoptNode(C,Parent,Name));Spots.Add(C);
  };
  Target(TEXT("ff:farmsite"),Saro,SpotSaro);Target(TEXT("ff:farmsite:road"),Road,SpotRoad);
@@ -337,6 +414,8 @@ void FS47FarmSite::Layout()
  // the herd standing here. 0, or not the Hive's mark: Gl is the old disc and nothing moves.
  const S47HiveMark::FGroundLook Gl=S47HiveMark::GroundLook(bHiveMk&&S47HiveMark::GroundReadsOn(),CurMk.Stage);
  const bool bGrLine=Gl.bReads&&Gl.StepM>0.;
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the four as decals when the switch is on and they were made; else GroundReads' pieces
+ const bool bFxPath=S47HiveMark::GroundPath(S47HiveMark::GroundReadsOn(),S47HiveMark::GroundFxOn(),Gl.bReads,Gfx.FxDecalMat.IsValid()&&Gfx.Whole())==S47HiveMark::EGroundPath::Fx;
  const double GrK=bWide?1.:.75,GrStep=Gl.StepM*GrK,GrMidR=.55*Ring,GrA0=2*PI*1.5/MarkCount;
  const bool bGrOwn=CurMk.bOnPlayer&&bCurOwn&&FVector2D(CurOwn.X-Middle.X,CurOwn.Z-Middle.Z).Size()<60.; // (week 4: the fourth at the truck or the player)
  const auto GrAt=[&](int32 I,double Turn,FVector2D& Out,bool& bGap)
@@ -387,11 +466,15 @@ void FS47FarmSite::Layout()
    else if(GrWall&&bGrPainted[I]){GrWall->ClearParameterValues();GrWall->SetVectorParameterValue(TEXT("Color"),FLinearColor(.035,.028,.02));GrWall->SetScalarParameterValue(TEXT("Roughness"),.95);GrWall->SetScalarParameterValue(TEXT("NativeLighting"),1);bGrPainted[I]=false;}
    // the core a little above the wall, the rim a little below it (showing round it), the dust lowest and widest
    bGrUsed[I]=bGrShaped&&!bHmGap;
+   Gfx.bFxUsed[I]=bGrUsed[I]&&bFxPath;
+   // GROUND-FX-20261203: drawn as decals: the wall's cylinder hidden (it stays laid: the noticing and the tag go by it)
+   if(bShown){const bool bWallOn=!Gfx.bFxUsed[I];C->SetVisibility(bWallOn);C->SetHiddenInGame(!bWallOn);}
+   LayGroundFx(I,X,Gy,Z,A,Gl,GrK);
    const FRotator Gr(0,-FMath::RadiansToDegrees(A),0);
    const auto Lay=[&](UStaticMeshComponent* P,double K2,double Lift,double Thk,const FLinearColor& Col,float Rough,float Opacity)
    {
     if(!P)return;
-    const bool bOn=bGrUsed[I]&&K2>0.;
+    const bool bOn=bGrUsed[I]&&!Gfx.bFxUsed[I]&&K2>0.;
     P->SetVisibility(bOn&&bShown);P->SetHiddenInGame(!(bOn&&bShown));
     if(!bOn)return;
     P->SetWorldLocation(S47Three::ToUE(FVector(X,Gy+Lift,Z)));P->SetWorldRotation(Gr);P->SetWorldScale3D(Size(Gl.W*K2*GrK,Thk,Gl.D*K2*GrK));
@@ -411,7 +494,7 @@ void FS47FarmSite::Layout()
    // (GROUND-SEEN-20261203: in the line, a little back along it toward the third, so it stays on the fourth's smaller imprint)
    const double Tx=bGrShaped?X+FMath::Sin(A)*.2:X-FMath::Cos(A)*.25,Tz=bGrShaped?Z-FMath::Cos(A)*.2:Z-FMath::Sin(A)*.25;
    // on top of the mark's pressed disc (its top is .025 over the ground), a flat tab about 4 x 3.5 x .3 cm, tipped a little as it fell
-   T->SetWorldLocation(S47Three::ToUE(FVector(Tx,GroundAt(Tx,Middle.Y,Tz)+.034,Tz)));T->SetWorldRotation(FRotator(4.,-FMath::RadiansToDegrees(A)+37.,-7.));
+   T->SetWorldLocation(S47Three::ToUE(FVector(Tx,GroundAt(Tx,Middle.Y,Tz)+(Gfx.bFxUsed[3]?.006:.034),Tz)));T->SetWorldRotation(FRotator(4.,-FMath::RadiansToDegrees(A)+37.,-7.)); // (GROUND-FX-20261203: on the ground itself when the mark is a decal)
    T->SetWorldScale3D(Size(.04,.003,.035));
   }
  }
@@ -425,14 +508,180 @@ void FS47FarmSite::Layout()
 void FS47FarmSite::Show(bool bShow)
 {
  bShown=bShow;
- for(const auto& C:Marks)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);}
+ for(int32 I=0;I<Marks.Num();++I)if(UStaticMeshComponent* C=Marks[I].Get()){const bool bMkOn=bShow&&!(I<4&&Gfx.bFxUsed[I]);C->SetVisibility(bMkOn);C->SetHiddenInGame(!bMkOn);} // (GROUND-FX-20261203: not the wall of a mark drawn as decals)
  // GROUND-SEEN-20261203 (s47.hive.GroundReads): the core, rim and dust only with a mark that reads (Layout)
- for(const TArray<TWeakObjectPtr<UStaticMeshComponent>>* Gs:{&GrCore,&GrRim,&GrHalo})for(int32 I=0;I<Gs->Num();++I)if(UStaticMeshComponent* Gp=(*Gs)[I].Get()){const bool bGrOn=bShow&&I<4&&bGrUsed[I];Gp->SetVisibility(bGrOn);Gp->SetHiddenInGame(!bGrOn);}
+ for(const TArray<TWeakObjectPtr<UStaticMeshComponent>>* Gs:{&GrCore,&GrRim,&GrHalo})for(int32 I=0;I<Gs->Num();++I)if(UStaticMeshComponent* Gp=(*Gs)[I].Get()){const bool bGrOn=bShow&&I<4&&bGrUsed[I]&&!Gfx.bFxUsed[I];Gp->SetVisibility(bGrOn);Gp->SetHiddenInGame(!bGrOn);}
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the decals only with a mark drawn so (Layout); hidden, no dust and no ember
+ for(const TArray<TWeakObjectPtr<UDecalComponent>>* Fs:{&Gfx.FxPrint,&Gfx.FxHalo})for(int32 I=0;I<Fs->Num();++I)if(UDecalComponent* Fd=(*Fs)[I].Get()){const bool bFxOn=bShow&&I<4&&Gfx.bFxUsed[I];Fd->SetVisibility(bFxOn);Fd->SetHiddenInGame(!bFxOn);}
+ if(!bShow)StopGroundFx();
  if(auto* T=EarTag.Get()){const bool bTag=bShow&&EarHere();T->SetVisibility(bTag);T->SetHiddenInGame(!bTag);} // HIVE-NEXT-20261203
  for(const auto& C:Spots)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);C->SetCollisionEnabled(bShow?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  if(auto* F=Haze.Get()){F->SetVisibility(bShow);F->SetHiddenInGame(!bShow);}
  ShowHooves(bShow);
 }
+// GROUND-FX-20261203 (s47.hive.GroundFx): one of the four laid as decals at FxX, FxY, FxZ (the mark's middle on the ground, three-space),
+// its W axis turned as the cylinder's (yaw -FxA); hidden when it is not drawn so
+void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double FxA,const S47HiveMark::FGroundLook& FxGl,double FxK)
+{
+ if(FxI<0||FxI>=4)return;
+ UDecalComponent* Fp=Gfx.FxPrint.IsValidIndex(FxI)?Gfx.FxPrint[FxI].Get():nullptr;
+ UDecalComponent* Fh=Gfx.FxHalo.IsValidIndex(FxI)?Gfx.FxHalo[FxI].Get():nullptr;
+ const bool bFxOn=Gfx.bFxUsed[FxI]&&bShown;
+ for(UDecalComponent* Fd:{Fp,Fh})if(Fd){Fd->SetVisibility(bFxOn);Fd->SetHiddenInGame(!bFxOn);}
+ UMaterialInstanceDynamic* Pm=Gfx.FxPrintMid.IsValidIndex(FxI)?Gfx.FxPrintMid[FxI].Get():nullptr;
+ UMaterialInstanceDynamic* Hm=Gfx.FxHaloMid.IsValidIndex(FxI)?Gfx.FxHaloMid[FxI].Get():nullptr;
+ if(!Gfx.bFxUsed[FxI]||!Fp||!Fh||!Pm||!Hm)return;
+ const S47HiveMark::FGroundFx Gf=S47HiveMark::GroundFxLook(FxGl,FxK);
+ const double FxTurn=-FxA; // (the engine's yaw of the old cylinder: its W axis from world X toward world Y)
+ const FVector FxAt=S47Three::ToUE(FVector(FxX,FxY,FxZ));
+ const FVector2D FxM(FxAt.X*.01,FxAt.Y*.01); // the engine's world X, Y in metres: what the decal material reads
+ // the boxes square to the world (the maps carry the turn), projected straight down, deep enough for the ground's rise and fall under them
+ Fp->DecalSize=FVector(Gf.DepthCm,Gf.PrintHalfM*100.,Gf.PrintHalfM*100.);
+ Fh->DecalSize=FVector(Gf.DepthCm,Gf.HaloHalfM*100.,Gf.HaloHalfM*100.);
+ for(UDecalComponent* Fd:{Fp,Fh}){Fd->SetFadeScreenSize(Gf.FadeScreen);Fd->SetWorldLocationAndRotation(FxAt,FRotator(-90.,0.,0.));Fd->MarkRenderStateDirty();}
+ // the imprint: the bowl, the rim and the dark of the wall and core in its own maps, remade only when its look or its turn changes
+ const uint32 FxKeyNow=S47GroundFxLocal::KeyOf({double(FxI),Gf.PrintRX,Gf.PrintRY,Gf.WallFrac,Gf.CoreFrac,Gf.BowlM,Gf.RimUpM,double(Gf.WallAO),double(Gf.CoreAO),FxTurn});
+ if(FxKeyNow!=Gfx.FxKey[FxI])
+ {
+  TArray<FColor> FxNrm,FxOrh;
+  S47HiveMark::GroundFxMaps(Gf,FxTurn,uint32(FxI)*7919u+0x4d4bu,FxNrm,FxOrh);
+  UTexture2D* FxTn=S47GroundFxLocal::MakeMap(Gf.MapSize,FxNrm,false);UTexture2D* FxTo=S47GroundFxLocal::MakeMap(Gf.MapSize,FxOrh,false);
+  if(FxTn&&FxTo){Pm->SetTextureParameterValue(TEXT("Normal"),FxTn);Pm->SetTextureParameterValue(TEXT("ORH"),FxTo);Gfx.FxKey[FxI]=FxKeyNow;}
+ }
+ const double PrMin=FMath::Max(FMath::Min(Gf.PrintRX,Gf.PrintRY),.05);
+ Pm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.PrintHalfM),float(FxM.Y-Gf.PrintHalfM),0.f,0.f));
+ Pm->SetScalarParameterValue(TEXT("SpanM"),float(2.*Gf.PrintHalfM)); // (one tile of the maps over the box)
+ Pm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(Gf.PrintHalfM),float(Gf.PrintHalfM),float(Gf.PrintRX),float(Gf.PrintRY)));
+ Pm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Pm->SetScalarParameterValue(TEXT("Fade"),float(.12*PrMin));
+ Pm->SetScalarParameterValue(TEXT("Tear"),float(.05*FxK));Pm->SetScalarParameterValue(TEXT("TearSpan"),1.f);
+ Pm->SetVectorParameterValue(TEXT("Tint"),Gf.Tint);Pm->SetScalarParameterValue(TEXT("Opacity"),1.f);Pm->SetScalarParameterValue(TEXT("NormalStrength"),1.f);
+ // the dust pushed out round it; week 4 a char of the pack's cracked mud, brought dark (when the pack's maps are in this build)
+ const bool bFxCharNow=Gf.bScorch&&Gfx.bFxChar;
+ if(bFxCharNow&&!Gfx.bFxScorchLaid[FxI])
+ {
+  UTexture* Cc=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxCharColor,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  UTexture* Cn=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxCharNormal,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  UTexture* Co=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxCharOrh,nullptr,LOAD_NoWarn|LOAD_Quiet);
+  if(Cc&&Cn&&Co)
+  {
+   Hm->SetTextureParameterValue(TEXT("BaseColor"),Cc);Hm->SetTextureParameterValue(TEXT("Normal"),Cn);Hm->SetTextureParameterValue(TEXT("ORH"),Co);
+   Hm->SetForceMipLevelsToBeResident(true,true,-1.f); // (a scan's low mips read paler, S47Fab1123's lots)
+   Gfx.bFxScorchLaid[FxI]=true;
+  }
+  else Gfx.bFxChar=false;
+ }
+ else if(!bFxCharNow&&Gfx.bFxScorchLaid[FxI])
+ {
+  Hm->SetTextureParameterValue(TEXT("BaseColor"),Cast<UTexture>(Gfx.FxWhite.Get()));Hm->SetTextureParameterValue(TEXT("Normal"),Cast<UTexture>(Gfx.FxFlat.Get()));Hm->SetTextureParameterValue(TEXT("ORH"),Cast<UTexture>(Gfx.FxDustOrh.Get()));
+  Gfx.bFxScorchLaid[FxI]=false;
+ }
+ const double HaMin=FMath::Max(FMath::Min(Gf.HaloRX,Gf.HaloRY),.05);
+ if(Gfx.bFxScorchLaid[FxI])
+ {
+  // the scan at its own grain on the world (1.1 m), its middle given in the world's metres
+  Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(0.f,0.f,0.f,0.f));Hm->SetScalarParameterValue(TEXT("SpanM"),1.1f);
+  Hm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(FxM.X),float(FxM.Y),float(Gf.HaloRX),float(Gf.HaloRY)));
+  Hm->SetVectorParameterValue(TEXT("Tint"),Gf.Halo*S47GroundFxLocal::CharTint);Hm->SetScalarParameterValue(TEXT("NormalStrength"),.9f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),.1f);
+ }
+ else
+ {
+  Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.HaloHalfM),float(FxM.Y-Gf.HaloHalfM),0.f,0.f));Hm->SetScalarParameterValue(TEXT("SpanM"),float(2.*Gf.HaloHalfM));
+  Hm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(Gf.HaloHalfM),float(Gf.HaloHalfM),float(Gf.HaloRX),float(Gf.HaloRY)));
+  Hm->SetVectorParameterValue(TEXT("Tint"),Gf.Halo);Hm->SetScalarParameterValue(TEXT("NormalStrength"),0.f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),0.f);
+ }
+ Hm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Hm->SetScalarParameterValue(TEXT("Fade"),float(.45*HaMin));
+ Hm->SetScalarParameterValue(TEXT("Tear"),float(.12*FxK));Hm->SetScalarParameterValue(TEXT("TearSpan"),1.f);Hm->SetScalarParameterValue(TEXT("Opacity"),Gf.HaloOpacity);
+}
+// GROUND-FX-20261203: the dust settling once a night a place when the lamp first falls on the marks (a few puffs low over each in turn,
+// NS_S47_Smoke), and week 4's ember at the fourth (NS_S47_Glow: a point a few centimetres across, dim, breathing; a mote now and then)
+void FS47FarmSite::StepGroundFx(double Dt)
+{
+ const bool bFxAny=bShown&&(Gfx.bFxUsed[0]||Gfx.bFxUsed[1]||Gfx.bFxUsed[2]||Gfx.bFxUsed[3]);
+ AS47Web* FxW=M?M->Web.Get():nullptr;
+ if(!bFxAny||!FxW||!M->Player||!M->World||!M->Night){StopGroundFx();return;}
+ if(!Gfx.bFxNiagaraTried)
+ {
+  Gfx.bFxNiagaraTried=true;
+  Gfx.FxDust=S47FxPass::Make(FxW,FxW->GetRootComponent(),S47FxPass::Smoke,TEXT("S47FarmMarkSettle"));
+  Gfx.FxEmber=S47FxPass::Make(FxW,FxW->GetRootComponent(),S47FxPass::Glow,TEXT("S47FarmMarkEmber"));
+  UE_LOG(LogTemp,Display,TEXT("S47: farm site: the marks' dust %s, week 4's ember %s"),Gfx.FxDust.IsValid()?TEXT("NS_S47_Smoke"):TEXT("none"),Gfx.FxEmber.IsValid()?TEXT("NS_S47_Glow"):TEXT("none"));
+ }
+ const auto MarkUE=[this](int32 Fi,FVector& Out){const UStaticMeshComponent* Mc=Marks.IsValidIndex(Fi)?Marks[Fi].Get():nullptr;if(!Mc)return false;Out=Mc->GetComponentLocation();return true;};
+ // 1. the dust: the lamp on one of them, on foot, near (S47HiveMark::GroundFxLit), the first time tonight at this place
+ const int32 FxNight=SiteNight();
+ FxLookIn-=Dt;
+ if(FxDustAge<0.&&(FxDustNight!=FxNight||FxDustPlace!=Place)&&Gfx.FxDust.IsValid()&&FxLookIn<=0.)
+ {
+  FxLookIn=.1; // (ten times a second is enough for a one-shot)
+  const bool bFxLamp=M->Night->Flashlight&&M->Night->Flashlight->Intensity()>0;
+  const FS47Cam FxCam=M->Night->GlimpseIn(true).Cam; // (the view, as the visit reads it)
+  for(int32 Fi=0;Fi<4;++Fi)
+  {
+   FVector FxAtUE;if(!Gfx.bFxUsed[Fi]||!MarkUE(Fi,FxAtUE))continue;
+   const FVector FxP=S47Three::ToThree(FxAtUE),FxTo=FxP-FxCam.Pos;
+   const double FxDist=FVector2D(M->Player->Pos.X-FxP.X,M->Player->Pos.Z-FxP.Z).Size();
+   const double FxCos=FxTo.SizeSquared()>1e-6?FVector::DotProduct(FxCam.Forward.GetSafeNormal(),FxTo.GetSafeNormal()):-1.;
+   if(S47HiveMark::GroundFxLit(bFxLamp,!M->World->bDriving,FxDist,FxCos)){FxDustAge=0.;FxDustNight=FxNight;FxDustPlace=Place;FxDustMark=-1;break;}
+  }
+ }
+ if(FxDustAge>=0.)
+ {
+  FxDustAge+=Dt;
+  UNiagaraComponent* Fd=Gfx.FxDust.Get();
+  const int32 FxStep=FMath::FloorToInt(FxDustAge/S47HiveMark::GroundFxDustS);
+  if(Fd&&FxStep!=FxDustMark)
+  {
+   FxDustMark=FxStep;
+   FVector FxAtUE;
+   S47FxPass::FSmoke Sm=S47GroundFxLocal::Settle(S47FxPass::Tier(M));
+   if(FxStep<4&&Gfx.bFxUsed[FxStep]&&MarkUE(FxStep,FxAtUE)){Fd->SetWorldLocation(FxAtUE+FVector(0,0,6));if(!Fd->IsActive())Fd->Activate(true);}
+   else Sm.Rate=0.f;
+   S47FxPass::Apply(Fd,S47FxPass::SmokeFrame(Sm));
+  }
+  if(FxDustAge>S47HiveMark::GroundFxDustS*4.+4.){if(Fd&&Fd->IsActive())Fd->Deactivate();FxDustAge=-1.;}
+ }
+ // 2. week 4's ember at the fourth, while the player is within GroundFxEmberM of it (its week asked once a night)
+ if(FxEmberNight!=FxNight){FxEmberNight=FxNight;bFxEmberWeek=S47HiveMark::GroundLook(true,CurMk.Stage).bScorch;}
+ UNiagaraComponent* Fe=Gfx.FxEmber.Get();
+ FVector FxEmberUE;
+ const bool bFxEmber=Fe&&Gfx.bFxUsed[3]&&bFxEmberWeek&&MarkUE(3,FxEmberUE)
+  &&FVector2D(M->Player->Pos.X-FxEmberUE.X*.01,M->Player->Pos.Z-FxEmberUE.Y*.01).Size()<S47HiveMark::GroundFxEmberM;
+ if(bFxEmber)
+ {
+  FxEmberClock+=Dt;
+  // the fixed ones once as it comes on (and its place); then only its breath: an ember's own slow swell and a flicker over it
+  if(!bFxEmberSet||!Fe->IsActive())
+  {
+   Fe->SetWorldLocation(FxEmberUE+FVector(9,-6,3)); // (a hand's width off the middle, just over the ground)
+   Fe->SetVariableLinearColor(TEXT("User.OrbColor"),FLinearColor(1.f,.34f,.07f));
+   Fe->SetVariableFloat(TEXT("User.Size"),3.f);Fe->SetVariableFloat(TEXT("User.Rays"),0.f);Fe->SetVariableFloat(TEXT("User.Glint"),0.f);
+   Fe->SetVariableFloat(TEXT("User.Motes"),float(.5*S47FxPass::Share(S47FxPass::Tier(M))));
+   bFxEmberSet=true;
+   if(!Fe->IsActive())Fe->Activate(true);
+  }
+  const double Br=.03*(.55+.45*FMath::Square(FMath::Sin(FxEmberClock*.9)))*(.85+.15*FMath::Sin(FxEmberClock*7.3+1.1));
+  Fe->SetVariableFloat(TEXT("User.Brightness"),float(Br));Fe->SetVariableFloat(TEXT("User.Phase"),float(FMath::Fmod(FxEmberClock,3600.)));
+ }
+ else if(Fe&&Fe->IsActive()){Fe->Deactivate();bFxEmberSet=false;}
+}
+void FS47FarmSite::StopGroundFx()
+{
+ for(UNiagaraComponent* Fn:{Gfx.FxDust.Get(),Gfx.FxEmber.Get()})if(Fn&&Fn->IsActive())Fn->DeactivateImmediate();
+ FxDustAge=-1.;FxDustMark=-1;bFxEmberSet=false;
+}
+// GROUND-FX-20261203: the parts' bookkeeping (FS47GroundFxParts; the self test runs it without a world)
+void FS47GroundFxParts::Reset()
+{
+ FxPrint.Reset();FxHalo.Reset();FxPrintMid.Reset();FxHaloMid.Reset();
+ FxDecalMat.Reset();FxWhite.Reset();FxFlat.Reset();FxDustOrh.Reset();bFxChar=false;
+ for(int32 I=0;I<4;++I){FxKey[I]=0;bFxUsed[I]=false;bFxScorchLaid[I]=false;}
+ FxDust.Reset();FxEmber.Reset();bFxNiagaraTried=false;
+}
+void FS47GroundFxParts::AddMark(UDecalComponent* Print,UMaterialInstanceDynamic* PrintMid,UDecalComponent* Halo,UMaterialInstanceDynamic* HaloMid)
+{
+ FxPrint.Add(Print);FxPrintMid.Add(PrintMid);FxHalo.Add(Halo);FxHaloMid.Add(HaloMid);
+}
+bool FS47GroundFxParts::Whole() const{return FxPrint.Num()==4&&FxHalo.Num()==4&&FxPrintMid.Num()==4&&FxHaloMid.Num()==4;}
 void FS47FarmSite::ShowHooves(bool bShow)
 {
  // FARM-HOOVES-20261118: the cattle's prints beside the farm's ring, laid on the measured ground, the same patch for the night
@@ -447,7 +696,7 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  FieldMisses=Saved.IsValid()?FMath::Clamp(S47J::Int(Saved,TEXT("fieldMisses")),0,20):0;
  ChaseNight=Saved.IsValid()?FMath::Max(0,S47J::Int(Saved,TEXT("chaseNight"))):0; // FIELD-CHASE-20261114: one chase a night, also across a Continue
  if(!M||!IsValid(M->Web))return;
- if(Scene.Get()!=M->Web){bBuilt=false;bBound=false;Marks.Reset();Spots.Reset();Haze.Reset();EarTag.Reset();GrCore.Reset();GrRim.Reset();GrHalo.Reset();for(int32 I=0;I<4;++I){bGrUsed[I]=bGrPainted[I]=false;}VisitBody.Reset();CrabBody.Reset();TallBody.Reset();bBodyOut=false;SpotSaro={};SpotRoad={};}
+ if(Scene.Get()!=M->Web){bBuilt=false;bBound=false;Marks.Reset();Spots.Reset();Haze.Reset();EarTag.Reset();GrCore.Reset();GrRim.Reset();GrHalo.Reset();for(int32 I=0;I<4;++I){bGrUsed[I]=bGrPainted[I]=false;}StopGroundFx();Gfx.Reset();FxEmberNight=-1;bFxEmberSet=false;VisitBody.Reset();CrabBody.Reset();TallBody.Reset();bBodyOut=false;SpotSaro={};SpotRoad={};}
  Scene=M->Web;Life=MakeShared<uint8>(0);bActive=true;bBound=false;
  ClearAt=Saved.IsValid()?S47J::Num(Saved,TEXT("clearAt")):0;SoundIn=20;
  Visit=Saved.IsValid()&&Saved->HasField(TEXT("visit"))?S47J::Int(Saved,TEXT("visit")):4;VisitAge=VisitDwell=0;bNudged=S47J::Bool(Saved,TEXT("nudged"));bFalseCall=S47J::Bool(Saved,TEXT("falseCall"));EmptyTipNight=Saved.IsValid()?FMath::Max(0,S47J::Int(Saved,TEXT("emptyTip"))):0;bStallSet=false;HushIn=0;
@@ -730,8 +979,9 @@ void FS47FarmSite::Step(double Dt)
  }
  StepFieldDraw(Dt);
  if(Visit>=1&&Visit<=3&&(!Live()||!M->Web||!Here()||!M->Player)){EndVisit(bVisitTaken||(M->Freeform->Taken&&M->Freeform->Taken->Busy()));return;}
- if(!Live()||!M->Audio||!M->Player||!M->Web||!Here())return;
+ if(!Live()||!M->Audio||!M->Player||!M->Web||!Here()){StopGroundFx();return;} // (GROUND-FX-20261203: no dust or ember left burning)
  const double Dist=FVector2D(M->Player->Pos.X-Middle.X,M->Player->Pos.Z-Middle.Z).Size();
+ StepGroundFx(Dt); // GROUND-FX-20261203
  // HIVE-MARK3-20261203 (s47.hive.MarkRest): the marks laid as the Hive's mark, come up to on foot with the lamp lit (6 m): seen
  if(CurMk.bShow&&bShown&&M->World&&S47HiveMark::RestOn())
  {

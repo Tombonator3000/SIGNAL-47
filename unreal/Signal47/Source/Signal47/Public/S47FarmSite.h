@@ -11,12 +11,18 @@
 #include "S47TallOne.h"
 #include "S47PaleOne.h"
 #include "S47HiveMark.h"
+#include "UObject/StrongObjectPtr.h"
 class US47Main;
 class AS47Web;
 class FS47FreeformSession;
 class UStaticMeshComponent;
 class UPrimitiveComponent;
 class ULocalFogVolumeComponent;
+class UDecalComponent;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UTexture2D;
+class UNiagaraComponent;
 struct FS47EventPlace;
 struct FS47Truck;
 enum class ES47Clip : uint8;
@@ -24,6 +30,23 @@ namespace S47Cast{struct FGround;}
 
 // Freeform only: what the lights leave behind until the next morning, at the farm or a place in town. Pressed
 // ground, a low local haze and an occasional sound from that spot; looking closer keeps a field record.
+// GROUND-FX-20261203 (s47.hive.GroundFx): the site's decals for the four, their instances, the shared maps (held strongly: only the
+// instances point at them, and week 4's char takes them off) and the Niagara pieces. Reset with the scene; Build adds four of each.
+struct FS47GroundFxParts
+{
+ TArray<TWeakObjectPtr<UDecalComponent>> FxPrint,FxHalo; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FxPrintMid,FxHaloMid;
+ TStrongObjectPtr<UObject> FxDecalMat,FxWhite,FxFlat,FxDustOrh; bool bFxChar=false; // (the maps are UTexture2D)
+ uint32 FxKey[4]={}; bool bFxUsed[4]={}; bool bFxScorchLaid[4]={};
+ TWeakObjectPtr<UNiagaraComponent> FxDust,FxEmber; bool bFxNiagaraTried=false;
+ /** Back to nothing made (a new scene: the old one's pieces went with it). */
+ void Reset();
+ /** One mark's two decals and their instances, in order. */
+ void AddMark(UDecalComponent* Print,UMaterialInstanceDynamic* PrintMid,UDecalComponent* Halo,UMaterialInstanceDynamic* HaloMid);
+ /** Exactly four of each: the decals can be drawn. */
+ bool Whole() const;
+ int32 Count() const { return FxPrint.Num() + FxHalo.Num() + FxPrintMid.Num() + FxHaloMid.Num(); }
+};
+
 class FS47FarmSite
 {
 public:
@@ -296,6 +319,17 @@ private:
  TArray<TWeakObjectPtr<UStaticMeshComponent>> GrCore,GrRim,GrHalo; bool bGrUsed[4]={}; bool bGrPainted[4]={};
  // the ring's turn (in its steps) chosen for the night's marks at GrTurnAt, kept for that night (saved "hmTurn", "hmTurnN"); -1 none yet
  int32 GrTurnK=-1,GrTurnNight=0; FVector GrTurnAt=FVector::ZeroVector;
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the four as decals on the ground instead of GroundReads' pieces: each one's imprint and its
+ // dust (week 4 a char), their instances and the imprint's maps (remade when the mark's look or turn changes, FxKey); bFxUsed: that
+ // mark is drawn so (its cylinder and GroundReads' pieces hidden); all of it in Gfx, reset with the scene (FS47GroundFxParts). The dust
+ // settling (once a night a place, when the lamp first falls on the marks; looked for ten times a second) and week 4's ember at the fourth
+ // (its week asked once a night).
+ FS47GroundFxParts Gfx;
+ int32 FxDustNight=-1; FString FxDustPlace; double FxDustAge=-1; int32 FxDustMark=-1; double FxEmberClock=0,FxLookIn=0;
+ int32 FxEmberNight=-1; bool bFxEmberWeek=false,bFxEmberSet=false;
+ void LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double FxA,const S47HiveMark::FGroundLook& FxGl,double FxK);
+ void StepGroundFx(double Dt);
+ void StopGroundFx();
  bool bHiveFresh=false; // HIVE-MARK3-20261203 (ArmFresh)
  TWeakObjectPtr<UStaticMeshComponent> EarTag; int32 EarNight=0; FString EarPlace; FVector EarAt=FVector::ZeroVector; // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag's piece; the one site it lay at (saved "hmEar", "hmEarPlace", "hmEarAt")
  bool EarHere() const;
