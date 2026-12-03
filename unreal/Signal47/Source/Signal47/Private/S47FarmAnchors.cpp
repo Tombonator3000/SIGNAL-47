@@ -265,6 +265,15 @@ double S47FarmAnchors::LampEdgeNow(US47Main* M, FVector& OutAim, bool& bLit)
 	return LampPoolEdgeM(Cd);
 }
 
+FVector S47FarmAnchors::LampOffViewDir(const FVector& ViewFlat, double Sign, double Deg)
+{
+	FVector Dir(ViewFlat.X, 0, ViewFlat.Z);
+	if (!Dir.Normalize()) Dir = FVector(1, 0, 0);
+	const FVector Across(-Dir.Z, 0, Dir.X);
+	const double R = FMath::DegreesToRadians(Deg);
+	return (Dir * FMath::Cos(R) + Across * ((Sign < 0 ? -1. : 1.) * FMath::Sin(R))).GetSafeNormal();
+}
+
 double S47FarmAnchors::LampBodyYaw(const FVector& BodyAt, const FVector& PlayerFeet, double Sign)
 {
 	const double Face = FMath::Atan2(PlayerFeet.Z - BodyAt.Z, PlayerFeet.X - BodyAt.X);
@@ -346,6 +355,10 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 		Check(FMath::IsNearlyEqual(LampPoolEdgeM(520), 10., .05) && LampPoolEdgeM(1e6) == LampPoolMaxM && LampPoolEdgeM(1) == LampPoolMinM && LampPoolEdgeM(0) == LampPoolFallbackM
 			&& FMath::IsNearlyEqual(Pool.Z, 10., 1e-9) && FMath::IsNearlyEqual(FMath::Abs(Pool.X), LampPoolSideM, 1e-9) && Pool.Y == 1.5 && FMath::IsNearlyEqual(Off, LampBodyOffDeg, 1e-6),
 			TEXT("the pool's edge: about 10 m for the two-cell flashlight, along the aim and a little across, the body turned 80 degrees off the player"));
+		const FVector OffL = LampOffViewDir(FVector(0, -1, 3), -1, LampOffViewDeg), OffR = LampOffViewDir(FVector(0, -1, 3), 1, LampOffViewDeg);
+		Check(FMath::IsNearlyEqual(FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(OffL.Z, -1., 1.))), LampOffViewDeg, 1e-6) && OffL.X > 0 && OffR.X < 0 && OffL.Y == 0
+			&& LampOffViewDeg > LampHiddenDeg && LampHiddenDeg > S47Gaze::GlanceDeg,
+			TEXT("the lamp edge's spot: 70 degrees off the view on the side it came out on, taken only when more than 55 degrees off (out of the picture)"));
 	}
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Farm"));

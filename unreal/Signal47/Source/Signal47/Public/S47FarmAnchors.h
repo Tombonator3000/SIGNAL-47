@@ -113,8 +113,8 @@ namespace S47FarmAnchors
 	// ANCHOR-FIX2-20261203 (the playtest's pictures: at 16 m it was a dark shape past the pool, not at the edge of the lamp's light). Where
 	// the pool really ends: the distance at which the lamp's axis light (Cd / d^2) falls to LampPoolLux, clamped to LampPoolMinM..MaxM
 	// (the two-cell flashlight: about 10 m; the six-volt lamp: about 14 m); LampPoolFallbackM when the lamp is off or unknown. The body
-	// is put there along the lamp's aim (flat), LampPoolSide of the way across toward where it came out, so the pool's edge grazes its
-	// legs; its body turned LampBodyOffDeg off facing the player (the head, turning toward what it perceives while unwatched, then reads).
+	// is put at that distance out of view (LampOffViewDir below), its body turned LampBodyOffDeg off facing the player (the head, turning
+	// toward what it perceives while unwatched, then reads). LampPoolSideM: what LampPoolSpot may shift across (0 in play now).
 	inline constexpr double LampPoolLux = 5.2, LampPoolMinM = 8, LampPoolMaxM = 14, LampPoolFallbackM = 10, LampPoolSideM = 1.1, LampBodyOffDeg = 80;
 	SIGNAL47_API double LampPoolEdgeM(double Cd); // pure
 	// EdgeM along AimFlat (x, z; need not be unit) from the player's feet, SideM across it (positive: to the aim's right, x/z turned a
@@ -125,6 +125,11 @@ namespace S47FarmAnchors
 	SIGNAL47_API double LampEdgeNow(US47Main* M, FVector& OutAim, bool& bLit);
 	// The body's yaw (atan2 of z, x, as FS47FarmSite) LampBodyOffDeg off facing PlayerFeet, to Sign's side. Pure.
 	SIGNAL47_API double LampBodyYaw(const FVector& BodyAt, const FVector& PlayerFeet, double Sign);
+	// ANCHOR-FIX2-20261203 (no pop in sight): the spot is LampOffViewDeg off the view (flat), on the side it came out on, and is taken only
+	// on a frame it lies more than LampHiddenDeg off the view (S47Gaze's 35-degree glance and a margin for the screen's own width).
+	inline constexpr double LampOffViewDeg = 70, LampHiddenDeg = 55;
+	// ViewFlat (x, z) turned Deg toward Sign's side (positive: toward the view's right, x/z turned a quarter), flat and unit. Pure.
+	SIGNAL47_API FVector LampOffViewDir(const FVector& ViewFlat, double Sign, double Deg);
 	struct FLampIn
 	{
 		bool bWatched = false;   // the player looks at it now (S47Gaze, GlanceDeg, clear)

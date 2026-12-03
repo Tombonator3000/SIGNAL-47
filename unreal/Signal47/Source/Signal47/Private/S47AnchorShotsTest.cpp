@@ -36,7 +36,8 @@
 //      StartPendingNightChoice, Eligible unforced, the place draw, which on the Seat may pick the farm (ANCHOR-YARD-20261203), Start,
 //      Apply and its LoudSlots claim); town lights or nothing in 10 s: logged, and F10's path (ForceAt, "farm") labelled FORCED. Then: "the lights are in place" -> 8 s facing away -> a1_away.png (lights out of
 //      view) -> the view on the Stage, held 3 s -> a2_stage.png -> the rise -> a3_rise.png; expected "S47: gaze farm:mesa_light seen".
-//   B  farm:lamp_edge (ANCHOR-FIX2-20261203: at the pool's real edge, LampEdgeNow, its body turned 80 degrees off the player). 23:15
+//   B  farm:lamp_edge (ANCHOR-FIX2-20261203: at the pool's real edge, LampEdgeNow, out of view, 70 degrees off it, found by turning the
+//      view and the lamp to it; its body turned 80 degrees off the player). 23:15
 //      (the barn the lights armed has had its turn). The farm armed by its own ArmFarm, the player on foot 6 m from the marks with the lamp on (on the Seat), the kind set to the Pale One by TestRollWho(0) (through PickWho, as F10's "as in
 //      play" entry does; the director hushed, TestHush, so none of its own events shuts the visit's quiet gate); the visit then comes
 //      by its own gates (dark, quiet, their hours, 12 s dwell, the rhythm). Not come (the arm's dice, or a gate): F10's TestReadyVisit (FORCED), then TestVisit(1) (FORCED, the player counted noticed). At the lamp's edge:
@@ -422,7 +423,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    const double EdgeGot=AsFlat(AsRun.EdgeFeet,Feet);
    AsStep(TEXT("B2 at the lamp's edge"),FMath::Abs(EdgeGot-EdgeWant)<=1.5?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f m from the player (the pool's edge %.1f m, lamp %s, 1.5 m allowed); %s"),EdgeGot,EdgeWant,bEdgeLitNow?TEXT("lit"):TEXT("off"),*Line.TrimStartAndEnd()));
   }
-  AsAim(P,AsRun.EdgeFeet+FVector(0,.45,0));
+  AsAim(P,AsRun.EdgeFeet+FVector(0,.45,0)); // (it stood out of view; the view, and the lamp with it, swept to it)
   Go(34,1.5);return; // (held on it: S47Gaze's "seen" is 1 s within 15 degrees)
  }
  // ---- 34: b1_watched; it must not have moved ----
