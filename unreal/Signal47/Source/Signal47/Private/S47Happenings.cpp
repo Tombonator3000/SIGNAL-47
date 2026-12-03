@@ -70,6 +70,7 @@
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47RoadGlimpse.h"
+#include "S47RoadAnchors.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
 #include "S47SoundExport.h"
@@ -6089,6 +6090,9 @@ void FS47Happenings::StepHitcher(double Dt)
   }
   break;
  case 4: // gone in the mirror
+  // ANCHOR-ROAD-20261203 (S47RoadAnchors, road:rearview): from night 8, with the Jeep's mirrors live, she stays there turned to the truck
+  // while she is in its mirrors, until the driver has looked at her in one (or at most 20 s), then is gone as before.
+  if(S47RoadAnchors::StepRearview(M,Dt,Now.Serial,Now.bForced,bHere,Her))Now.Age=FMath::Min(Now.Age,S47RoadAnchors::MirrorHoldAge);
   if(P){PoseProp(*P,Her,Now.Yaw+(Now.Age>.4?UE_DOUBLE_PI:0.));ShowProp(*P,bHere&&Now.Age<1.3);}
   if(Now.Age>2.2)
   {
@@ -6877,6 +6881,9 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   Arm(TEXT("road_glimpse"),S47RoadGlimpse::CrossSeconds(Way)+.5);
   Glimpse=Way;Now.Variant=Way.Id;Now.X=0;Now.Z=Hz+Dir*(Way.PaceM>0?Way.PaceM:Way.AheadM);Now.Yaw=Dir;Now.Title=TEXT("the highway");
   if(bGuardStart){Now.Place=CattleGuardPlace();UsedPlace(Now.Place,TEXT("road_glimpse"));} // (its place in the log, and weighted down for the draws)
+  // ANCHOR-ROAD-20261203 (S47RoadAnchors, road:county_bend): started with the truck on the approach to the county road turnoff, it
+  // crosses there (out of sight until the truck is its own distance off: StepMore). Not forced, not the cattle guard's, not pacing.
+  {double BendZ=0;if(S47RoadAnchors::BeginGlimpse(M,Now.Serial,Hx,Hz,Dir,Speed,Way.AheadM,bForced,bGuardStart||Way.PaceM>0,BendZ))Now.Z=BendZ;}
   WorldOf(Now.X,Now.Z,Now.At);
   return true;
  }
@@ -7298,6 +7305,16 @@ bool FS47Happenings::StepMore(double Dt)
   const FString Kind=TEXT("glimpse_")+Now.Variant;
   FProp* P=Prop(Kind);
   const double Right=-Now.Yaw;
+  // ANCHOR-ROAD-20261203 (S47RoadAnchors, road:county_bend): on its approach to the bend out of sight with its clock still; in its
+  // stop on the crown held for the driver's gaze (at most BendStandMaxS; the truck comes on, and GoneWithin ends it as ever).
+  S47RoadAnchors::FGlimpseDo BendDo;
+  {
+   double Bx=0,Bz=0,Bv=0;const bool bHwy=OnHighway(Bx,Bz,Bv);
+   bool bOn0=false,bStand0=false;S47RoadGlimpse::CrossX(Glimpse,Now.Age,&bOn0,&bStand0);
+   BendDo=S47RoadAnchors::StepGlimpse(M,Dt,Now.Serial,bHwy,Bz,Now.Yaw,bStand0,Now.At,Glimpse.Body==S47RoadGlimpse::EBody::Low?.5:1.5);
+   if(BendDo.bHold)Now.Age=FMath::Max(0.,Now.Age-Dt);
+   if(BendDo.bBack&&bHwy)Now.Z=Bz+Now.Yaw*Glimpse.AheadM;
+  }
   bool bOn=false,bStand=false;
   const double X=S47RoadGlimpse::CrossX(Glimpse,Now.Age,&bOn,&bStand)*Right;
   // SCEN-READABLE-20261121: on its run out it keeps pace with the truck, PaceM ahead (the stop and the bolt stand where it stopped).
@@ -7307,7 +7324,7 @@ bool FS47Happenings::StepMore(double Dt)
   if(bHere)Now.At=At;
   const double Away=bHere?AwayFrom(At):1e9;
   const double GoneWithin=Glimpse.PaceM>0?FS47CattleGuard::NearM:S47RoadGlimpse::GoneWithinM;
-  const bool bShow=bHere&&bOn&&Now.Stage==0&&Away>GoneWithin;
+  const bool bShow=bHere&&bOn&&Now.Stage==0&&Away>GoneWithin&&!BendDo.bHide;
   if(P&&bHere)
   {
    // Facing its way across; the tall one, in its stop on the crown, turned to the lights.
@@ -7358,9 +7375,10 @@ bool FS47Happenings::StepMore(double Dt)
    const bool bOwn=(bBeam&&Now.Variant!=TEXT("shadow"))||Now.Variant==TEXT("cosmic");
    if(SeenLit(At+FVector(0,Head,0),S47RoadGlimpse::BeamFarM+5,32,bOwn?LitOwn:(LitGround|LitSky),*Kind)){Now.bSeen=true;Noticed(TEXT("road_glimpse"),Away,TEXT("sight"));}
   }
-  if(Now.Stage==0&&(!bOn||Away<=GoneWithin))
+  if(Now.Stage==0&&!BendDo.bHide&&(!bOn||Away<=GoneWithin))
   {
    Now.Stage=1;Now.Len=FMath::Min(Now.Len,Now.Age+.1);
+   S47RoadAnchors::EndGlimpse(Now.Serial); // ANCHOR-ROAD-20261203: its gaze line, if the bend held it
    if(Now.bSeen)
    {
     F->RecordEvidence(FString::Printf(TEXT("road_glimpse_d%d"),F->Day()),S47RoadGlimpse::Record(Glimpse,S47Hap::ClockText(Now.Clock)));

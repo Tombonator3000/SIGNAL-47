@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47RoadGlimpse.h"
+#include "S47RoadAnchors.h"
 #include "S47OpenLand.h"
 #include "S47RoadTerrain.h"
 #include "S47Startup.h"
@@ -80,6 +81,7 @@ void FS47CattleGuardTest::Step(double Dt)
  if(Started==0)
  {
   Started=Now;FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
+  S47RoadAnchors::TestOff(true); // ANCHOR-ROAD-20261203: the road's crossings as this test was written for (s47.anchor.Road held at 0; the run exits at Finish)
   Root=FPaths::ProjectSavedDir()/TEXT("CattleGuardTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!User.StartsWith(TEXT("/tmp/"))){Finish(false,TEXT("explicit temporary UserDir required"));return;}
  }
