@@ -26,7 +26,7 @@ namespace S47HiveMarkLocal
  // HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
  TAutoConsoleVariable<int32> MkCvClean(TEXT("s47.hive.CleanReads"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 1: week 3 and night 28 on TUNE read as an ordinary quiet graph): 1 week 3's too-clean zone round the Hive's carrier on the TUNE zoom is wide (six beat spacings each side, at most a fifth of the plot), ruler-flat (no noise, no spur between its beats) with a hard edge where the noise starts again; nights 28-29 the carrier and its three spurs plain, and where the fourth should stand the floor drops flat for exactly one beat spacing. Weeks 1, 2 and 4 as before. 0: as before."));
  TAutoConsoleVariable<int32> MkCvFallRise(TEXT("s47.hive.FallRising"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 3: week 4's waterfall blocks were smaller than week 2's): 1 week 4's marked traces in the waterfall are 1.5 times as wide and four rows long (twice week 2's area), the fourth further aside, and the burn after the carrier has gone keeps that size for 180 s. Weeks 1-3 as before. 0: as before."));
- TAutoConsoleVariable<int32> MkCvFewer(TEXT("s47.hive.MarkFewer"),1,TEXT("MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror critique 3: fourteen channels make the mark wallpaper): 1 the Hive's mark leaves the notebook (indent, margin, map), the printer before night 29 (the night-29/30 sheet stays), the dogs (their three too), the truck's dash pulse and the phone's ring; those do what they did without the mark. The player learns the few strong places: TUNE and its waterfall and readout, the OPS line, the ground, the lights, the sound, the photographs, the dishes. 0: every channel as before."));
+ TAutoConsoleVariable<int32> MkCvFewer(TEXT("s47.hive.MarkFewer"),1,TEXT("MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror critique 3: fourteen channels make the mark wallpaper): 1 the Hive's mark leaves the notebook (indent, margin, map), the dogs (their three too), the truck's dash pulse and the phone's ring; those do what they did without the mark. The printer had no early mark; its night-29/30 sheet stays, and the sheet's margin dots now follow the kept channels only. Kept: TUNE and its waterfall and readout, the OPS line, the ground, the lights, the sound, the photographs, the dishes. s47.hive.MarkOnly and the picture tests still show a cut channel when they ask for it. 0: every channel as before."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -37,11 +37,12 @@ namespace S47HiveMarkLocal
  int32 SaidNight=0;uint32 SaidTonight=0;
  uint32 SessionN=1;
  uint32 MkTestMask=0; // TUNE-SHOTS-20261203 (SetTestChannels)
+ int32 MkForceFewer=-1,MkForceOn=-1,MkForceOnly=-2; // MARK-FEWER-20261203 (S47HiveMark::FTestHold; -1/-2 the cvars)
  double Was0Full(double Level,double H){return (25.+75.*Level)*H/200.;} // HORROR-CRIT3-20261203: the old carrier height (the self test)
 }
 
-bool S47HiveMark::On(){return S47HiveMarkLocal::MkCvOn.GetValueOnAnyThread()!=0;}
-int32 S47HiveMark::OnlyChannel(){const int32 V=S47HiveMarkLocal::MkCvOnly.GetValueOnAnyThread();return V>=0&&V<int32(EChannel::Count)?V:-1;}
+bool S47HiveMark::On(){using namespace S47HiveMarkLocal;return MkForceOn>=0?MkForceOn!=0:MkCvOn.GetValueOnAnyThread()!=0;}
+int32 S47HiveMark::OnlyChannel(){using namespace S47HiveMarkLocal;const int32 V=MkForceOnly>=-1?MkForceOnly:MkCvOnly.GetValueOnAnyThread();return V>=0&&V<int32(EChannel::Count)?V:-1;}
 void S47HiveMark::SetTestChannels(uint32 Mask)
 {
  FString TuneShotsDir;
@@ -140,7 +141,7 @@ S47HiveMark::FMark S47HiveMark::ForWith(bool bOn,int32 Only,EChannel C,int32 Nig
  Mk.bShow=Budget(C,Night,Seed,ShownTonight);
  return Mk;
 }
-bool S47HiveMark::FewerOn(){return S47HiveMarkLocal::MkCvFewer.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::FewerOn(){using namespace S47HiveMarkLocal;return MkForceFewer>=0?MkForceFewer!=0:MkCvFewer.GetValueOnAnyThread()!=0;}
 bool S47HiveMark::CutWith(bool bFewer,EChannel C,int32 Night)
 {
  if(!bFewer)return false;
@@ -152,13 +153,33 @@ bool S47HiveMark::CutWith(bool bFewer,EChannel C,int32 Night)
  }
 }
 bool S47HiveMark::Cut(EChannel C,int32 Night){return CutWith(FewerOn(),C,Night);}
+bool S47HiveMark::Asked(EChannel C)
+{
+ if(int32(C)>=int32(EChannel::Count))return false;
+ return (S47HiveMarkLocal::MkTestMask&(1u<<int32(C)))!=0||OnlyChannel()==int32(C);
+}
+bool S47HiveMark::Refused(EChannel C,int32 Night){return Cut(C,Night)&&!Asked(C);}
+S47HiveMark::FTestHold::FTestHold(int32 bFewer,int32 bOn,int32 Only,uint32 Mask)
+{
+ using namespace S47HiveMarkLocal;
+ WasFewer=MkForceFewer;WasOn=MkForceOn;WasOnly=MkForceOnly;WasMask=MkTestMask;
+ WasBook=MakeUnique<S47HiveAuthor::FBook>(S47HiveAuthor::Live());
+ MkForceFewer=bFewer;MkForceOn=bOn;MkForceOnly=Only;MkTestMask=Mask&((1u<<int32(EChannel::Count))-1u);
+ S47HiveAuthor::Live()=S47HiveAuthor::FBook();
+}
+S47HiveMark::FTestHold::~FTestHold()
+{
+ using namespace S47HiveMarkLocal;
+ MkForceFewer=WasFewer;MkForceOn=WasOn;MkForceOnly=WasOnly;MkTestMask=WasMask;
+ if(WasBook)S47HiveAuthor::Live()=*WasBook;
+}
 S47HiveMark::FMark S47HiveMark::For(EChannel C,int32 Night,int32 Seed,bool bHiveAct,bool bLure)
 {
- // MARK-FEWER-20261203: a cut channel gets the stage and nothing to show (as with the mark off), past MarkOnly and the picture tests
- if(Cut(C,Night))return ForWith(false,-1,C,Night,Seed,bHiveAct,bLure,0u,0);
  // HIVE-MARK3-20261203 (s47.hive.MarkRest): what is one thing to the player is noticed as one (the TUNE zoom and its waterfall)
  // TUNE-SHOTS-20261203: the picture test's channels, every night past the budget (SetTestChannels)
  const int32 OnlyC=int32(C)<int32(EChannel::Count)&&(S47HiveMarkLocal::MkTestMask&(1u<<int32(C)))?int32(C):OnlyChannel();
+ // MARK-FEWER-20261203: a cut channel gets the stage and nothing to show (as with the mark off), unless MarkOnly or the mask asks for it
+ if(Refused(C,Night))return ForWith(false,-1,C,Night,Seed,bHiveAct,bLure,0u,0);
  return ForWith(On(),OnlyC,C,Night,Seed,bHiveAct,bLure,ShownTonight(Night),RestOn()?NoticedGroup(C):Noticed(C));
 }
 
@@ -966,42 +987,44 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    Check(bFall&&CvIs1(TEXT("s47.hive.FallRising")),FString::Printf(TEXT("FallRising: week 4's waterfall trace %.3f against week 2's %.3f (at least 1.5x), wider and longer, the burn longer; weeks 1 and 3 and the switch 0 as before; s47.hive.FallRising default 1"),FallArea(F4),FallArea(F2)));
   }
  }
- // 11. MARK-FEWER-20261203: the notebook, the printer before 29, the dogs, the dash and the phone cut with the switch; the rest as before
+ // 11. MARK-FEWER-20261203: the real For / ForAct with the switch held at 1 and at 0 (an empty book, the mark on, no MarkOnly, no mask)
  {
   const IConsoleVariable* FewerCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.MarkFewer"));
-  const auto IsCut=[](EChannel C,int32 Night){return C==EChannel::Notebook||C==EChannel::Dogs||C==EChannel::Dash||C==EChannel::Phone||(C==EChannel::Printer&&Night<29);};
-  bool bRule=true;
-  for(int32 Night=1;Night<=30;++Night)for(int32 C=0;C<int32(EChannel::Count);++C)
-   bRule&=CutWith(true,EChannel(C),Night)==IsCut(EChannel(C),Night)&&!CutWith(false,EChannel(C),Night);
-  bRule&=!CutWith(true,EChannel::Printer,29)&&!CutWith(true,EChannel::Printer,30)&&CutWith(true,EChannel::Printer,28);
-  for(const EChannel K:{EChannel::TuneZoom,EChannel::Waterfall,EChannel::Readout,EChannel::OpsLine,EChannel::Ground,EChannel::Lights,EChannel::Sound,EChannel::Photo,EChannel::Dishes})
-   for(int32 Night=1;Night<=30;++Night)bRule&=!CutWith(true,K,Night);
-  // with the switch 0 the cut channels still show (as before); with it 1, as For asks, never; the kept ones never starve
-  int32 OffShows[int32(EChannel::Count)]={},OnShows[int32(EChannel::Count)]={};
-  bool bCap=true,bNone=true;
-  for(int32 Seed=1;Seed<=150;++Seed)for(int32 Night=1;Night<=30;++Night)
+  // the cut list itself: the notebook, the dogs, the dash and the phone every night; the printer before 29 only; nothing else; nothing at 0
+  bool bRule=CutWith(true,EChannel::Printer,28)&&!CutWith(true,EChannel::Printer,29)&&!CutWith(true,EChannel::Printer,30);
+  int32 CutN=0;
+  for(int32 C=0;C<int32(EChannel::Count);++C)
   {
-   uint32 Shown=0,ShownOff=0;
-   for(int32 K=0;K<2*int32(EChannel::Count);++K)
-   {
-    const int32 C=int32(MkMix(uint32(Seed*131+Night*7+K))%uint32(EChannel::Count));
-    const bool bLure=(K&1)!=0;
-    const FMark MkWas=ForWith(true,-1,EChannel(C),Night,Seed,true,bLure,ShownOff,0);
-    if(MkWas.bShow){ShownOff|=1u<<C;++OffShows[C];}
-    const FMark MkNow=CutWith(true,EChannel(C),Night)?ForWith(false,-1,EChannel(C),Night,Seed,true,bLure,0u,0):ForWith(true,-1,EChannel(C),Night,Seed,true,bLure,Shown,0);
-    if(MkNow.bShow){Shown|=1u<<C;++OnShows[C];bNone&=!IsCut(EChannel(C),Night);}
-    bCap&=MkNow.Stage==StageFor(Night);
-   }
-   uint32 Groups=0;for(int32 C=0;C<int32(EChannel::Count);++C)if(Shown&(1u<<C))Groups|=1u<<Group(EChannel(C));
-   if(StageFor(Night)==EStage::Three)Groups&=~(1u<<ReceiverGroup);
-   bCap&=MkBits(Groups)<=Cap(StageFor(Night));
+   const EChannel Ch=EChannel(C);
+   const bool bListed=Ch==EChannel::Notebook||Ch==EChannel::Dogs||Ch==EChannel::Dash||Ch==EChannel::Phone||Ch==EChannel::Printer;
+   for(int32 Night=1;Night<=30;++Night)bRule&=!CutWith(false,Ch,Night)&&(Night<=28?CutWith(true,Ch,Night)==bListed:CutWith(true,Ch,Night)==(bListed&&Ch!=EChannel::Printer));
+   CutN+=CutWith(true,Ch,1)?1:0;
   }
-  bool bWasOn=true,bKept=true;
-  for(const EChannel C:{EChannel::Notebook,EChannel::Dogs,EChannel::Dash,EChannel::Phone,EChannel::Printer})bWasOn&=OffShows[int32(C)]>0;
-  for(const EChannel C:{EChannel::TuneZoom,EChannel::Waterfall,EChannel::Readout,EChannel::OpsLine,EChannel::Ground,EChannel::Lights,EChannel::Sound,EChannel::Photo,EChannel::Dishes})bKept&=OnShows[int32(C)]>0;
-  Check(bRule&&bWasOn&&bNone&&bKept&&bCap&&FewerCv&&FewerCv->GetInt()==1,
-   FString::Printf(TEXT("MarkFewer: the notebook, the dogs, the dash and the phone cut every night and the printer on 1-28 (allowed 29-30); with the switch 0 they show as before (notebook %d, dogs %d, dash %d, phone %d, printer %d); the nine kept channels never cut and still shown within the cap; s47.hive.MarkFewer default 1"),
-    OffShows[int32(EChannel::Notebook)],OffShows[int32(EChannel::Dogs)],OffShows[int32(EChannel::Dash)],OffShows[int32(EChannel::Phone)],OffShows[int32(EChannel::Printer)]));
+  bRule&=CutN==5;
+  // the real For: each channel, every night, both kinds of ask; at 0 exactly as before (ForWith with the same empty book), at 1 the cut
+  // ones never and the kept ones as before
+  bool bAtZero=true,bAtOne=true;int32 WasShows=0;
+  for(const int32 Fewer:{0,1})
+  {
+   const FTestHold Hold(Fewer);
+   for(int32 Seed=1;Seed<=60;++Seed)for(int32 Night=1;Night<=30;++Night)for(int32 C=0;C<int32(EChannel::Count);++C)for(const bool bLure:{false,true})
+   {
+    const EChannel Ch=EChannel(C);
+    const FMark Was=ForWith(true,-1,Ch,Night,Seed,true,bLure,0u,0);
+    const FMark Got=For(Ch,Night,Seed,true,bLure);
+    const FMark Act=ForAct(Ch,Night,Seed,true);
+    const FMark WasAct=ForWith(true,-1,Ch,Night,Seed,true,StageFor(Night)==EStage::Fourth,0u,0);
+    if(Fewer==0){bAtZero&=Got.bShow==Was.bShow&&Got.Stage==Was.Stage&&Act.bShow==WasAct.bShow;if(CutWith(true,Ch,Night))WasShows+=Was.bShow?1:0;}
+    else if(CutWith(true,Ch,Night))bAtOne&=!Got.bShow&&!Act.bShow&&Got.Stage==Was.Stage&&Refused(Ch,Night);
+    else bAtOne&=Got.bShow==Was.bShow&&Got.Stage==Was.Stage&&Act.bShow==WasAct.bShow&&!Refused(Ch,Night);
+   }
+  }
+  // an explicit ask still shows a cut channel: MarkOnly (the dogs) and the picture mask (the notebook), past the cut
+  bool bAsk=true;
+  {const FTestHold Hold(1,1,int32(EChannel::Dogs));bAsk&=Asked(EChannel::Dogs)&&!Refused(EChannel::Dogs,10)&&For(EChannel::Dogs,10,3,true,true).bShow&&!For(EChannel::Phone,10,3,true,true).bShow;}
+  {const FTestHold Hold(1,1,-1,1u<<uint32(EChannel::Notebook));bAsk&=Asked(EChannel::Notebook)&&For(EChannel::Notebook,17,3,true,false).bShow&&!For(EChannel::Dash,17,3,true,false).bShow;}
+  Check(bRule&&bAtZero&&bAtOne&&WasShows>0&&bAsk&&FewerCv&&FewerCv->GetInt()==1&&FewerOn()==(FewerCv->GetInt()!=0),
+   FString::Printf(TEXT("MarkFewer: the real For at 1 never shows the notebook, the dogs, the dash, the phone, or the printer before 29 (allowed 29-30); at 0 exactly as before (%d cut-channel shows); the kept channels unchanged; MarkOnly and the picture mask still show a cut channel; s47.hive.MarkFewer default 1"),WasShows));
  }
  return bOk;
 }

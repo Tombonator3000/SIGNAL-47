@@ -695,7 +695,7 @@ namespace S47UfoTropesLocal
   {
    using S47HiveMark::EStage;
    const S47HiveMark::FMark DogMk=S47HiveMark::ForAct(S47HiveMark::EChannel::Dogs,G.Night,G.Seed,true);
-   const bool bBackground=DogMk.Stage==EStage::Three&&!S47HiveMark::Cut(S47HiveMark::EChannel::Dogs,G.Night); // (the week-one three: the background, not the mark; MARK-FEWER-20261203: none when the dogs are cut, the wave barks as before)
+   const bool bBackground=DogMk.Stage==EStage::Three&&!S47HiveMark::Refused(S47HiveMark::EChannel::Dogs,G.Night); // (the week-one three: the background, not the mark; MARK-FEWER-20261203: none when the dogs are cut, the wave barks as before)
    if(DogMk.bShow||bBackground)
    {
     S47HiveMark::FBark Barks[4];int32 NB=0;
