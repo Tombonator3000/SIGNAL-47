@@ -10,6 +10,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
@@ -40,7 +41,7 @@ namespace S47CraftBodyLocal
 	const TCHAR* CraftLitPath = TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque");
 	int32 GLive = 0;
 	int32 GHold = -1;                 // FTestHold: -1 none, else what On() answers
-	uint64 GLightFrame = 0; int32 GLightsUsed = 0; // the body lights given out this frame (MaxLightsPerFrame)
+	uint64 GLightFrame = 0; int32 GLightsUsed[2] = { 0, 0 }; // the body lights given out this frame: belly, sheen (Max*LightsPerFrame)
 
 	// ---- geometry: lofted rings round an outline (lathe for circles), hard edges between bands (the panel seams)
 	struct FRing { double S; double Z; int32 Slot; bool bFlat; };
@@ -48,7 +49,9 @@ namespace S47CraftBodyLocal
 	{
 		TArray<FVector3f> P, N;
 		TArray<FVector2f> UV;
-		TArray<uint32> I[4];
+		TArray<uint32> I[5];            // hull, seam, studs, glow, rim shell (UFO-BODIES2)
+		TArray<FVector3f> Sock, SockN;  // the lamps' sockets (centre, outward), for their halos
+		TArray<uint8> SockKind;         // 0 amber, 1 warm white
 	};
 	void Loft(FOut& O, const TArray<FVector2D>& Outline, const TArray<FRing>& Rings, const FTransform& X)
 	{
@@ -82,7 +85,7 @@ namespace S47CraftBodyLocal
 					O.N.Add(FVector3f(X.TransformVectorNoScale(Qn[C]).GetSafeNormal()));
 					O.UV.Add(FVector2f(float(J + (C == 1 || C == 2)) / float(N), float(K + (C >= 2))));
 				}
-				const int32 Slot = FMath::Clamp(A.Slot, 0, 3);
+				const int32 Slot = FMath::Clamp(A.Slot, 0, 4);
 				static const int32 Tris[2][3] = { { 0, 1, 2 }, { 0, 2, 3 } };
 				for (const auto& T : Tris)
 				{
@@ -118,7 +121,7 @@ namespace S47CraftBodyLocal
 		}
 		return C;
 	}
-	TArray<FRing> SphereRings(double R, int32 Bands, int32 BottomSlot, bool bSeam)
+	TArray<FRing> SphereRings(double R, int32 Bands, int32 BottomSlot, bool bSeam, int32 SeamSlot = 1)
 	{
 		TArray<FRing> Rs;
 		for (int32 B = 0; B <= Bands; ++B)
@@ -126,16 +129,19 @@ namespace S47CraftBodyLocal
 			const double T = PI * B / Bands;
 			int32 Slot = 0;
 			if (B == Bands - 1) Slot = BottomSlot;
-			if (bSeam && B == Bands / 2 - 1) Slot = 1;
+			if (bSeam && B == Bands / 2 - 1) Slot = SeamSlot;
 			Rs.Add({ R * FMath::Sin(T), R * FMath::Cos(T), Slot, false });
 		}
 		return Rs;
 	}
-	void StudLamp(FOut& O, const FVector& At, double R, bool bLow)
+	enum : uint8 { Amber = 0, White = 1 };
+	void StudLamp(FOut& O, const FVector& At, double R, bool bLow, uint8 Kind = Amber, const FVector& Out = FVector(0, 0, -1))
 	{
 		TArray<FRing> Rs = SphereRings(R, bLow ? 3 : 4, 2, false);
 		for (FRing& Rg : Rs) Rg.Slot = 2;
 		Loft(O, Circle(bLow ? 5 : 8), Rs, FTransform(At));
+		const FVector N = Out.GetSafeNormal();
+		O.Sock.Add(FVector3f(At + N * R)); O.SockN.Add(FVector3f(N)); O.SockKind.Add(Kind);
 	}
 
 	void BuildDisc(FOut& O, bool bLow)
@@ -147,11 +153,17 @@ namespace S47CraftBodyLocal
 			{ .5, -.008, 0, false }, { .48, -.016, 0, true }, { .36, -.034, 1, true }, { .355, -.036, 0, true },
 			{ .22, -.050, 1, false }, { .20, -.054, 3, false }, { .12, -.056, 0, false }, { 0, -.057, 0, false } };
 		Loft(O, Circle(bLow ? 16 : 48), Rings, FTransform::Identity);
-		const int32 Studs = bLow ? 6 : 10;
+		// UFO-BODIES2: a ring of rim lamps, warm white and amber in turn, and four white ones under the belly
+		const int32 Studs = 10;
 		for (int32 I = 0; I < Studs; ++I)
 		{
 			const double A = 2 * PI * (I + .5) / Studs;
-			StudLamp(O, FVector(FMath::Cos(A) * .497, FMath::Sin(A) * .497, -.004), .014, bLow);
+			StudLamp(O, FVector(FMath::Cos(A) * .5, FMath::Sin(A) * .5, -.004), .022, bLow, I % 2 ? Amber : White, FVector(FMath::Cos(A), FMath::Sin(A), 0));
+		}
+		for (int32 I = 0; I < 4; ++I)
+		{
+			const double A = 2 * PI * I / 4 + PI / 4;
+			StudLamp(O, FVector(FMath::Cos(A) * .30, FMath::Sin(A) * .30, -.040), .016, bLow, White);
 		}
 	}
 	void BuildTriangle(FOut& O, bool bLow)
@@ -164,12 +176,12 @@ namespace S47CraftBodyLocal
 		for (int32 K = 0; K < 3; ++K)
 		{
 			const double Phi = 2 * PI * K / 3;
-			StudLamp(O, FVector(FMath::Cos(Phi) * .74, FMath::Sin(Phi) * .74, -.032), .035, bLow);
+			StudLamp(O, FVector(FMath::Cos(Phi) * .76, FMath::Sin(Phi) * .76, -.030), .045, bLow, White); // the corner lamps
 		}
-		if (!bLow) for (int32 K = 0; K < 3; ++K)
+		for (int32 K = 0; K < 3; ++K)
 		{
 			const double Phi = 2 * PI * K / 3 + PI / 3;
-			StudLamp(O, FVector(FMath::Cos(Phi) * .42, FMath::Sin(Phi) * .42, -.031), .018, bLow);
+			StudLamp(O, FVector(FMath::Cos(Phi) * .45, FMath::Sin(Phi) * .45, -.030), .028, bLow, Amber, FVector(FMath::Cos(Phi), FMath::Sin(Phi), -1.5));
 		}
 	}
 	void BuildCigar(FOut& O, bool bLow)
@@ -179,14 +191,16 @@ namespace S47CraftBodyLocal
 		const FTransform X(Turn);
 		const TArray<FRing> Rings = {
 			{ 0, 1.0, 0, false }, { .05, .99, 0, false }, { .09, .96, 0, false }, { .115, .91, 0, false },
-			{ .128, .85, 3, false }, { .13, .80, 0, true }, { .13, .45, 1, true }, { .128, .44, 0, true },
-			{ .13, .43, 0, true }, { .13, .0, 1, true }, { .128, -.01, 0, true }, { .13, -.02, 0, true },
-			{ .13, -.45, 1, true }, { .128, -.46, 0, true }, { .13, -.47, 0, true }, { .13, -.80, 3, false },
+			{ .128, .85, 1, false }, { .13, .80, 0, true }, { .13, .45, 1, true }, { .128, .44, 0, true },
+			{ .13, .43, 0, true }, { .132, .07, 3, true }, { .132, -.07, 0, true }, // UFO-BODIES2: the lit band round its middle
+			{ .13, -.45, 1, true }, { .128, -.46, 0, true }, { .13, -.47, 0, true }, { .13, -.80, 1, false },
 			{ .128, -.85, 0, false }, { .115, -.91, 0, false }, { .09, -.96, 0, false }, { .05, -.99, 0, false }, { 0, -1.0, 0, false } };
 		Loft(O, Circle(bLow ? 8 : 18), Rings, X);
-		const int32 Studs = bLow ? 3 : 5;
+		const int32 Studs = 4;
 		for (int32 I = 0; I < Studs; ++I)
-			StudLamp(O, FVector(-.6 + 1.2 * I / FMath::Max(1, Studs - 1), 0, -.128), .022, bLow);
+			StudLamp(O, FVector(-.66 + 1.32 * I / (Studs - 1), 0, -.128), .03, bLow, Amber);
+		StudLamp(O, FVector(1.0, 0, 0), .04, bLow, White, FVector(1, 0, 0));   // the lamp at each end
+		StudLamp(O, FVector(-1.0, 0, 0), .04, bLow, Amber, FVector(-1, 0, 0));
 	}
 	void BuildCluster(FOut& O, bool bLow)
 	{
@@ -194,7 +208,15 @@ namespace S47CraftBodyLocal
 		for (int32 K = 0; K < 3; ++K)
 		{
 			const double Phi = 2 * PI * K / 3;
-			Loft(O, Circle(Seg), SphereRings(.30, Bands, 3, true), FTransform(FVector(FMath::Cos(Phi) * .42, FMath::Sin(Phi) * .42, 0)));
+			const FVector C(FMath::Cos(Phi) * .42, FMath::Sin(Phi) * .42, 0);
+			// UFO-BODIES2: each sphere's band at its equator glows; a white lamp under it, two amber on its outer side
+			Loft(O, Circle(Seg), SphereRings(.30, Bands, 3, true, 3), FTransform(C));
+			StudLamp(O, C + FVector(0, 0, -.30), .035, bLow, White);
+			for (const double D : { -.55, .55 })
+			{
+				const FVector Out(FMath::Cos(Phi + D), FMath::Sin(Phi + D), -.15);
+				StudLamp(O, C + Out.GetSafeNormal() * .30, .03, bLow, Amber, Out);
+			}
 		}
 		// the hub that joins them: a low drum with a seam and the lamps between the spheres
 		const TArray<FRing> Hub = { { 0, .11, 0, false }, { .2, .10, 0, true }, { .26, .06, 1, false }, { .26, -.06, 0, true },
@@ -203,7 +225,7 @@ namespace S47CraftBodyLocal
 		for (int32 K = 0; K < 3; ++K)
 		{
 			const double Phi = 2 * PI * K / 3 + PI / 3;
-			StudLamp(O, FVector(FMath::Cos(Phi) * .26, FMath::Sin(Phi) * .26, 0), .03, bLow);
+			StudLamp(O, FVector(FMath::Cos(Phi) * .26, FMath::Sin(Phi) * .26, 0), .03, bLow, Amber, FVector(FMath::Cos(Phi), FMath::Sin(Phi), 0));
 		}
 	}
 
@@ -215,6 +237,27 @@ namespace S47CraftBodyLocal
 		const FVector3f C = B.GetCenter(), E = B.GetExtent();
 		const float S = 50.f / FMath::Max(FMath::Max(E.X, E.Y), 1e-6f);
 		for (FVector3f& P : O.P) P = (P - C) * S;
+		for (FVector3f& P : O.Sock) P = (P - C) * S;
+	}
+	// UFO-BODIES2: a rim that catches the sky and the ground glow at the silhouette. The material has no fresnel, so the hull is
+	// copied a little outward along its normals with its faces turned inside out: only its far side draws, and only where it shows
+	// past the body, as a thin edge (slot 4, a faint pale emissive).
+	void RimShell(FOut& O, float Thick)
+	{
+		for (const int32 S : { 0, 1, 3 })
+		{
+			const TArray<uint32> Src = O.I[S];
+			for (int32 T = 0; T + 2 < Src.Num(); T += 3)
+			{
+				const uint32 V = uint32(O.P.Num());
+				for (const int32 K : { 0, 2, 1 })
+				{
+					const uint32 Idx = Src[T + K];
+					O.P.Add(O.P[Idx] + O.N[Idx] * Thick); O.N.Add(-O.N[Idx]); O.UV.Add(O.UV[Idx]);
+				}
+				O.I[4].Append({ V, V + 1, V + 2 });
+			}
+		}
 	}
 
 	UStaticMesh* Make(AS47Web* W, const FOut& O, const FString& Name, UMaterialInterface* Base)
@@ -238,7 +281,7 @@ namespace S47CraftBodyLocal
 		TArray<FColor> White; White.Init(FColor::White, Count);
 		L.VertexBuffers.ColorVertexBuffer.InitFromColorArray(White);
 		TArray<uint32> All;
-		for (int32 S = 0; S < 4; ++S)
+		for (int32 S = 0; S < 5; ++S)
 		{
 			if (!O.I[S].Num()) continue;
 			FStaticMeshSection Sec; Sec.MaterialIndex = S; Sec.FirstIndex = All.Num(); Sec.NumTriangles = uint32(O.I[S].Num() / 3);
@@ -250,8 +293,8 @@ namespace S47CraftBodyLocal
 		auto* Mesh = NewObject<UStaticMesh>(W ? static_cast<UObject*>(W) : GetTransientPackage(),
 			MakeUniqueObjectName(W ? static_cast<UObject*>(W) : GetTransientPackage(), UStaticMesh::StaticClass(), FName(*Name)), RF_Transient);
 		Mesh->bAllowCPUAccess = true; Mesh->NeverStream = true; Mesh->bSupportRayTracing = false;
-		static const TCHAR* Slots[4] = { TEXT("Hull"), TEXT("Seam"), TEXT("Stud"), TEXT("Glow") };
-		for (int32 S = 0; S < 4; ++S)
+		static const TCHAR* Slots[5] = { TEXT("Hull"), TEXT("Seam"), TEXT("Stud"), TEXT("Glow"), TEXT("Rim") };
+		for (int32 S = 0; S < 5; ++S)
 		{
 			FStaticMaterial Slot(Base, FName(Slots[S])); Slot.UVChannelData = FMeshUVChannelInfo(1.f);
 			Mesh->GetStaticMaterials().Add(Slot);
@@ -271,6 +314,7 @@ namespace S47CraftBodyLocal
 		default: BuildCluster(O, bLow); break;
 		}
 		Normalise(O);
+		RimShell(O, bLow ? 1.6f : 1.2f);
 	}
 
 	// ---- the belly: the lowest hull height over each cell of a grid across the footprint (local uu, the detailed mesh), and the
@@ -281,6 +325,7 @@ namespace S47CraftBodyLocal
 		int32 N = 0; double X0 = 0, Y0 = 0, Cell = 1, MinZ = 0;
 		TArray<double> Z;
 		TArray<FVector3f> P; TArray<uint32> I;
+		TArray<FVector3f> Sock, SockN; TArray<uint8> SockKind; // the lamps' sockets (detailed mesh)
 		double At(double X, double Y) const
 		{
 			const int32 Ci = FMath::FloorToInt((X - X0) / Cell), Cj = FMath::FloorToInt((Y - Y0) / Cell);
@@ -307,7 +352,8 @@ namespace S47CraftBodyLocal
 		FBelly& B = Bellies[FMath::Clamp(int32(K), 0, int32(S47CraftBody::EKind::Num) - 1)];
 		if (B.N) return B;
 		FOut O; BuildOut(K, false, O);
-		B.P = O.P; for (int32 S = 0; S < 4; ++S) B.I.Append(O.I[S]);
+		B.P = O.P; for (int32 S = 0; S < 5; ++S) B.I.Append(O.I[S]);
+		B.Sock = O.Sock; B.SockN = O.SockN; B.SockKind = O.SockKind;
 		FBox3f Bx(ForceInit); for (const FVector3f& P : B.P) Bx += P;
 		B.MinZ = Bx.Min.Z;
 		B.N = 128;
@@ -369,12 +415,15 @@ namespace S47CraftBodyLocal
 		if (auto* PC = W->GetWorld()->GetFirstPlayerController()) if (PC->PlayerCameraManager) { Out = PC->PlayerCameraManager->GetCameraLocation(); return true; }
 		return false;
 	}
-	bool TakeLight()
+	bool TakeLight(int32 Which)
 	{
-		if (GLightFrame != GFrameCounter) { GLightFrame = GFrameCounter; GLightsUsed = 0; }
-		if (GLightsUsed >= S47CraftBody::MaxLightsPerFrame) return false;
-		++GLightsUsed; return true;
+		if (GLightFrame != GFrameCounter) { GLightFrame = GFrameCounter; GLightsUsed[0] = GLightsUsed[1] = 0; }
+		const int32 Cap = Which == 0 ? S47CraftBody::MaxUnderLightsPerFrame : S47CraftBody::MaxSheenLightsPerFrame;
+		if (GLightsUsed[Which] >= Cap) return false;
+		++GLightsUsed[Which]; return true;
 	}
+	const TCHAR* CraftGlowPath = TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow");
+	const FLinearColor LampAmber(1.f, .55f, .2f), LampWhite(1.f, .86f, .66f);
 }
 
 namespace S47CraftBody
@@ -478,7 +527,7 @@ UStaticMeshComponent* FS47CraftBody::Component() const { return Body.Get(); }
 bool FS47CraftBody::Build(AS47Web* W)
 {
 	if (Body.IsValid() && Web.Get() == W) return true;
-	if (Body.IsValid() || Under.IsValid() || Side.IsValid()) Drop();
+	if (Body.IsValid() || Under.IsValid() || Side.IsValid() || Halos.Num()) Drop();
 	if (!S47CraftBodyLocal::CraftCanTouch(W)) return false;
 	UStaticMesh* Mesh = S47CraftBody::Mesh(W, Picked, false);
 	UStaticMesh* Low = S47CraftBody::Mesh(W, Picked, true);
@@ -490,10 +539,11 @@ bool FS47CraftBody::Build(AS47Web* W)
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
 	C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->bVisibleInReflectionCaptures = false; C->bVisibleInRealTimeSkyCaptures = false;
 	C->bVisibleInRayTracing = false;
-	// Near-black satin metal with a faint blue-grey sheen; seams darker and rougher; studs and the underside glow lit per frame.
-	const FLinearColor Colors[4] = { FLinearColor(.030f, .034f, .042f), FLinearColor(.010f, .011f, .014f), FLinearColor(1.f, .2f, .08f), FLinearColor(1.f, .8f, .7f) };
-	const float Rough[4] = { .36f, .72f, .4f, .4f }, Metal[4] = { .72f, .3f, 0.f, 0.f };
-	for (int32 S = 0; S < 4; ++S)
+	// Near-black satin metal with a faint blue-grey sheen; seams darker and rougher; studs and the underside glow lit per frame; the rim
+	// shell a pale grey-blue whose faint emissive is the edge catching the night sky.
+	const FLinearColor Colors[5] = { FLinearColor(.034f, .038f, .046f), FLinearColor(.010f, .011f, .014f), S47CraftBodyLocal::LampAmber, FLinearColor(1.f, .8f, .6f), FLinearColor(.46f, .52f, .64f) };
+	const float Rough[5] = { .32f, .72f, .4f, .4f, .6f }, Metal[5] = { .75f, .3f, 0.f, 0.f, 0.f };
+	for (int32 S = 0; S < 5; ++S)
 	{
 		auto* Mid = UMaterialInstanceDynamic::Create(Base, W);
 		Mid->SetVectorParameterValue(TEXT("Color"), Colors[S]);
@@ -510,9 +560,29 @@ bool FS47CraftBody::Build(AS47Web* W)
 		L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Candelas); L->SetUseInverseSquaredFalloff(true); L->SetIntensity(0);
 		L->SetCastShadows(false); L->SetCastVolumetricShadow(false); L->SetVolumetricScatteringIntensity(0);
-		L->SetIndirectLightingIntensity(.4f); L->SetSpecularScale(.6f); L->SetSourceRadius(40);
+		L->SetIndirectLightingIntensity(.5f); L->SetSpecularScale(1.f); L->SetSourceRadius(60);
 		L->SetVisibility(false); L->RegisterComponent();
 		(I == 0 ? Under : Side) = L;
+	}
+	// UFO-BODIES2: a soft glow on each lamp (the studs alone are too small to read under the night's exposure past 40 m)
+	if (auto* Glow = LoadObject<UMaterialInterface>(nullptr, S47CraftBodyLocal::CraftGlowPath))
+	{
+		for (int32 K = 0; K < 2; ++K)
+		{
+			auto* D = UMaterialInstanceDynamic::Create(Glow, W);
+			D->SetVectorParameterValue(TEXT("Color"), K ? S47CraftBodyLocal::LampWhite : S47CraftBodyLocal::LampAmber);
+			D->SetScalarParameterValue(TEXT("Brightness"), 0.f); HaloMids[K] = D;
+		}
+		const S47CraftBodyLocal::FBelly& B = S47CraftBodyLocal::Belly(Picked);
+		for (int32 I = 0; I < B.Sock.Num(); ++I)
+		{
+			auto* H = NewObject<UMaterialBillboardComponent>(W, MakeUniqueObjectName(W, UMaterialBillboardComponent::StaticClass(), FName(TEXT("S47CraftBodyHalo"))));
+			H->SetupAttachment(W->GetRootComponent()); H->SetMobility(EComponentMobility::Movable);
+			H->AddElement(HaloMids[B.SockKind[I] ? 1 : 0].Get(), nullptr, false, 50, 50, nullptr);
+			H->SetCollisionEnabled(ECollisionEnabled::NoCollision); H->SetCastShadow(false);
+			H->SetVisibility(false); H->RegisterComponent();
+			Halos.Add(H); HaloSize.Add(50.f);
+		}
 	}
 	bLowMesh = false;
 	++S47CraftBodyLocal::GLive;
@@ -524,21 +594,20 @@ void FS47CraftBody::Show(AS47Web* W, uint32 Seed, const FFrame& F)
 	if (!S47CraftBody::On()) { if (bShown) Hide(); return; } // 0: never a body component
 	if (!bSeeded || Seed != Seeded)
 	{
+		const S47CraftBody::EKind Was = Picked;
 		Picked = S47CraftBody::Pick(Seed); Seeded = Seed; bSeeded = true;
-		if (auto* C = Body.Get()) if (S47CraftBodyLocal::CraftCanTouch(Web.Get()))
-		{
-			HiMesh.Reset(S47CraftBody::Mesh(Web.Get(), Picked, false)); LoMesh.Reset(S47CraftBody::Mesh(Web.Get(), Picked, true));
-			C->SetStaticMesh(bLowMesh ? LoMesh.Get() : HiMesh.Get());
-		}
+		if (Picked != Was && (Body.IsValid() || Halos.Num())) Drop(); // (another body: its own mesh and lamps, made again below)
 	}
 	// The hull comes in with the lights at half strength and goes at under .45 (an opaque body cannot fade; never a black pop out of nothing)
 	const bool bFinite = !F.CentreUE.ContainsNaN() && !F.ForwardUE.ContainsNaN() && FMath::IsFinite(F.SizeM) && FMath::IsFinite(F.Opacity);
 	bHullOn = bFinite && (bHullOn ? F.Opacity >= HideBelow : F.Opacity >= ShowAt);
 	if (!bHullOn) { Hide(); return; }
 	if (!Build(W)) return;
+	bHullOn = true;
 	auto* C = Body.Get();
 	FVector Eye;
-	const double Dist = S47CraftBodyLocal::CraftCameraAt(W, Eye) ? FVector::Distance(Eye, F.CentreUE) * .01 : 1e4;
+	const bool bEye = S47CraftBodyLocal::CraftCameraAt(W, Eye);
+	const double Dist = bEye ? FVector::Distance(Eye, F.CentreUE) * .01 : 1e4;
 	const bool bLow = bLowMesh ? Dist > LowLodOutM : Dist > LowLodInM;
 	if (bLow != bLowMesh || !C->GetStaticMesh())
 	{
@@ -546,7 +615,8 @@ void FS47CraftBody::Show(AS47Web* W, uint32 Seed, const FFrame& F)
 		if (UStaticMesh* M = bLow ? LoMesh.Get() : HiMesh.Get()) C->SetStaticMesh(M);
 	}
 	const double Size = FMath::Clamp(F.SizeM, 6., 40.);
-	const double HeightCm = HiMesh.IsValid() ? HiMesh->GetBounds().BoxExtent.Z * 2. * Size : Size * 15.;
+	const double HalfZ = HiMesh.IsValid() ? HiMesh->GetBounds().BoxExtent.Z * Size : Size * 7.5; // half its height, cm
+	const double HeightCm = HalfZ * 2.;
 	FVector Fwd(F.ForwardUE.X, F.ForwardUE.Y, 0); Fwd = Fwd.GetSafeNormal(); if (Fwd.IsNearlyZero()) Fwd = FVector::ForwardVector;
 	const FQuat Rot = FQuat(Fwd, FMath::DegreesToRadians(FMath::Clamp(F.BankDeg, -25., 25.))) * FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector).ToQuat();
 	// From the act's lights: every one under the belly by ClearM or outside the footprint (S47CraftBody::FitCentre); else LiftK/LiftM.
@@ -556,26 +626,51 @@ void FS47CraftBody::Show(AS47Web* W, uint32 Seed, const FFrame& F)
 	C->SetWorldLocationAndRotation(Centre, Rot); C->SetWorldScale3D(FVector(Size)); C->SetVisibility(true);
 	bShown = true;
 	const double Op = FMath::Clamp(F.Opacity, 0., 1.), Glow = FMath::Clamp(F.Glow, 0., 1.);
-	// a few slow-pulsing points (about 9 s) and the steady underside glow
+	// UFO-BODIES2 (Tom's lineup 3 Dec: the lamps read only on the disc and the triangle, the cigar and the cluster black blobs): the studs
+	// bright enough to bloom under the night's exposure, a slow pulse (about 9 s) on the amber, the white steady; the belly's glow
+	// strong; the rim a faint pale edge.
 	const double Pulse = .55 + .45 * FMath::Sin(F.Seconds * .7);
-	const FLinearColor GlowColor = FMath::Lerp(F.Lamp, FLinearColor(1.f, .86f, .78f), .55f);
-	if (auto* M = Mids[2].Get()) { M->SetVectorParameterValue(TEXT("Color"), F.Lamp); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * (2.5 + 6. * Pulse))); }
-	if (auto* M = Mids[3].Get()) { M->SetVectorParameterValue(TEXT("Color"), GlowColor); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * (3. + .4 * FMath::Sin(F.Seconds * .31)))); }
-	// Two small shadowless lamps light the hull from its own lights when near (the flashlight does the rest); all bodies together
-	// at most MaxLightsPerFrame in a frame.
+	const FLinearColor Amber = FMath::Lerp(S47CraftBodyLocal::LampAmber, F.Lamp, .5f);
+	const FLinearColor GlowColor = FMath::Lerp(F.Lamp, FLinearColor(1.f, .84f, .66f), .55f);
+	if (auto* M = Mids[2].Get()) { M->SetVectorParameterValue(TEXT("Color"), Amber); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * (14. + 16. * Pulse))); }
+	if (auto* M = Mids[3].Get()) { M->SetVectorParameterValue(TEXT("Color"), GlowColor); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * (9. + .8 * FMath::Sin(F.Seconds * .31)))); }
+	if (auto* M = Mids[4].Get()) M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * .35));
+	// The halos: at each lamp, a little out from it, never smaller than a few pixels at the distance (so a far craft still shows its lamps)
+	{
+		const S47CraftBodyLocal::FBelly& B = S47CraftBodyLocal::Belly(Picked);
+		const FTransform X(Rot, Centre, FVector(Size));
+		if (auto* D = HaloMids[0].Get()) { D->SetVectorParameterValue(TEXT("Color"), Amber); D->SetScalarParameterValue(TEXT("Brightness"), float(Op * Glow * (.9 + .9 * Pulse))); }
+		if (auto* D = HaloMids[1].Get()) D->SetScalarParameterValue(TEXT("Brightness"), float(Op * Glow * 1.5));
+		for (int32 I = 0; I < Halos.Num() && I < B.Sock.Num(); ++I) if (UMaterialBillboardComponent* H = Halos[I].Get())
+		{
+			const bool bWhite = B.SockKind[I] != 0;
+			const double WorldCm = Size * (bWhite ? 11. : 8.);            // the lamp's own glow
+			const double FloorCm = Dist * (bWhite ? .5 : .4);           // about 4 to 5 pixels wide at any distance
+			const float Half = float(FMath::Max(WorldCm, FloorCm) * .5);
+			H->SetWorldLocation(X.TransformPosition(FVector(B.Sock[I])) + Rot.RotateVector(FVector(B.SockN[I])) * (Half * .35));
+			if (!FMath::IsNearlyEqual(HaloSize[I], Half, Half * .04f) && H->Elements.Num())
+			{
+				HaloSize[I] = Half; H->Elements[0].BaseSizeX = H->Elements[0].BaseSizeY = Half * 2.f; H->MarkRenderStateDirty();
+			}
+			H->SetVisibility(true);
+		}
+	}
+	// Two small shadowless lamps light the hull from its own lights when near: one just under the belly (the hull's underside and the
+	// ground), one out toward the viewer for the satin sheen; the flashlight does the rest. All bodies together at most
+	// MaxUnderLightsPerFrame and MaxSheenLightsPerFrame in a frame.
 	NearLightsOn = 0;
 	const bool bFx = W->GetGraphicsSettings().Effects > 0;
 	const double NearK = F.bNearLights && bFx ? 1. - FMath::SmoothStep(NearM * .7, NearM, Dist) : 0.;
-	const double S10 = Size / 10.;
-	const FVector Right = Rot.GetRightVector();
+	FVector ToEye = bEye ? (Eye - Centre).GetSafeNormal() : -FVector::UpVector; if (ToEye.IsNearlyZero()) ToEye = -FVector::UpVector;
 	struct { UPointLightComponent* L; FVector At; double Cd; FLinearColor Col; double Reach; } Ls[2] = {
-		{ Under.Get(), Centre - FVector::UpVector * (HeightCm * .5 + Size * 25.), 18. * S10 * S10, GlowColor, Size * 300. },
-		{ Side.Get(), Centre + Right * (Size * 45.) + FVector::UpVector * (HeightCm * .4), 5. * S10 * S10, FLinearColor(.62f, .7f, 1.f), Size * 160. } };
-	for (auto& L : Ls)
+		{ Under.Get(), Centre - FVector::UpVector * (HalfZ + 60.), 1.3 * Size * Size, GlowColor, FMath::Max(Size * 350., 3000.) },
+		{ Side.Get(), Centre + ToEye * (Size * 60.) + FVector::UpVector * (HalfZ * .3), .8 * Size * Size, FLinearColor(1.f, .86f, .72f), Size * 200. } };
+	for (int32 K = 0; K < 2; ++K)
 	{
+		auto& L = Ls[K];
 		if (!L.L) continue;
-		double Cd = FMath::Min(800., Op * Glow * NearK * L.Cd);
-		if (Cd > .01 && !S47CraftBodyLocal::TakeLight()) Cd = 0;
+		double Cd = FMath::Min(3000., Op * Glow * NearK * L.Cd);
+		if (Cd > .01 && !S47CraftBodyLocal::TakeLight(K)) Cd = 0;
 		L.L->SetWorldLocation(L.At); L.L->SetLightColor(L.Col); L.L->SetAttenuationRadius(float(L.Reach));
 		L.L->SetIntensity(float(Cd)); L.L->SetVisibility(Cd > .01);
 		if (Cd > .01) ++NearLightsOn;
@@ -588,6 +683,7 @@ void FS47CraftBody::Hide()
 	if (!S47CraftBodyLocal::CraftCanTouch(Web.Get())) return;
 	if (auto* C = Body.Get()) C->SetVisibility(false);
 	for (auto* L : { Under.Get(), Side.Get() }) if (L) { L->SetIntensity(0); L->SetVisibility(false); }
+	for (auto& H : Halos) if (auto* C = H.Get()) C->SetVisibility(false);
 }
 
 void FS47CraftBody::Drop()
@@ -598,10 +694,12 @@ void FS47CraftBody::Drop()
 	{
 		if (auto* C = Body.Get()) C->DestroyComponent();
 		for (auto* L : { Under.Get(), Side.Get() }) if (L) L->DestroyComponent();
+		for (auto& H : Halos) if (auto* C = H.Get()) C->DestroyComponent();
 	}
 	if (bHad) S47CraftBodyLocal::GLive = FMath::Max(0, S47CraftBodyLocal::GLive - 1);
-	Body.Reset(); Under.Reset(); Side.Reset();
+	Body.Reset(); Under.Reset(); Side.Reset(); Halos.Reset(); HaloSize.Reset();
 	for (auto& M : Mids) M.Reset();
+	for (auto& M : HaloMids) M.Reset();
 	// (the strong holds go with the body; at engine exit they are let go without touching the objects' state)
 	if (!IsEngineExitRequested()) { HiMesh.Reset(); LoMesh.Reset(); }
 }
@@ -678,15 +776,22 @@ bool S47CraftBody::SelfTest(TArray<FString>& Lines, AS47Web* W)
 			const FStaticMeshRenderData* R = M ? M->GetRenderData() : nullptr;
 			const bool bHas = R && R->LODResources.Num() > 0;
 			Verts[Lo] = bHas ? int32(R->LODResources[0].GetNumVertices()) : 0;
-			int32 Tris[4] = { 0, 0, 0, 0 };
-			if (bHas) for (const FStaticMeshSection& S : R->LODResources[0].Sections) if (S.MaterialIndex >= 0 && S.MaterialIndex < 4) Tris[S.MaterialIndex] += S.NumTriangles;
+			int32 Tris[5] = { 0, 0, 0, 0, 0 };
+			if (bHas) for (const FStaticMeshSection& S : R->LODResources[0].Sections) if (S.MaterialIndex >= 0 && S.MaterialIndex < 5) Tris[S.MaterialIndex] += S.NumTriangles;
 			const FBoxSphereBounds B = M ? M->GetBounds() : FBoxSphereBounds(ForceInit);
 			const double Long = FMath::Max(B.BoxExtent.X, B.BoxExtent.Y) * 2;
-			Check(bHas && Verts[Lo] > 0 && Tris[0] > 0 && Tris[2] > 0 && Tris[3] > 0,
-				FString::Printf(TEXT("%s%s built: %d vertices, hull %d, seam %d, studs %d, glow %d triangles"), Name(EKind(K)), Lo ? TEXT(" (low)") : TEXT(""), Verts[Lo], Tris[0], Tris[1], Tris[2], Tris[3]));
-			// 1 m longest at scale 1, so 6..40 m at the act's scale stays inside its size; flat craft, never taller than wide
-			Check(FMath::IsNearlyEqual(Long, 100., 1.) && B.BoxExtent.Z * 2 > 2 && B.BoxExtent.Z * 2 < 70 && B.Origin.Size() < 1.,
+			Check(bHas && Verts[Lo] > 0 && Tris[0] > 0 && Tris[2] > 0 && Tris[3] > 0 && Tris[4] > 0,
+				FString::Printf(TEXT("%s%s built: %d vertices, hull %d, seam %d, studs %d, glow %d, rim %d triangles"), Name(EKind(K)), Lo ? TEXT(" (low)") : TEXT(""), Verts[Lo], Tris[0], Tris[1], Tris[2], Tris[3], Tris[4]));
+			// 1 m longest at scale 1 (and the rim shell's 1.2 to 1.6 uu each side), so 6..40 m at the act's scale stays within 4 % of its
+			// size; flat craft, never taller than wide
+			Check(Long >= 99. && Long <= 104. && B.BoxExtent.Z * 2 > 2 && B.BoxExtent.Z * 2 < 74 && B.Origin.Size() < 2.,
 				FString::Printf(TEXT("%s%s bounds: longest %.1f uu, height %.1f uu (1 m = 100 at scale 1)"), Name(EKind(K)), Lo ? TEXT(" (low)") : TEXT(""), Long, B.BoxExtent.Z * 2));
+		}
+		{
+			const S47CraftBodyLocal::FBelly& Bl = S47CraftBodyLocal::Belly(EKind(K));
+			int32 Whites = 0; for (uint8 Kd : Bl.SockKind) Whites += Kd ? 1 : 0;
+			Check(Bl.Sock.Num() >= 6 && Whites >= 1 && Whites < Bl.Sock.Num() && Bl.Sock.Num() == Bl.SockN.Num(),
+				FString::Printf(TEXT("%s has %d lamps for halos (%d warm white, %d amber)"), Name(EKind(K)), Bl.Sock.Num(), Whites, Bl.Sock.Num() - Whites));
 		}
 		Check(Verts[1] > 0 && Verts[1] < Verts[0], FString::Printf(TEXT("%s low detail has fewer vertices (%d < %d)"), Name(EKind(K)), Verts[1], Verts[0]));
 	}

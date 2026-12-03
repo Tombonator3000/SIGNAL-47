@@ -9,6 +9,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UMaterialInstanceDynamic;
+class UMaterialBillboardComponent;
 
 // UFO-BODIES-20261203 (Tom 3 Dec: «Make some procedural UFOs with lights around them so they get more weight and are not pure light»).
 // s47.craft.Bodies 1 (default): a craft that was only lights (sky lights, formations, the big night's head, the dusk orb, the drones over
@@ -33,8 +34,8 @@ namespace S47CraftBody
 	SIGNAL47_API FVector FitCentre(EKind Kind, const FQuat& Rot, double SizeM, const FVector& CentreUE, const TArray<FVector4>& Lights, double ClearM);
 	// The exact check (every triangle of the detailed mesh): each light's sphere is below every face over it, by at least MinGapM.
 	SIGNAL47_API bool LightsClear(EKind Kind, const FQuat& Rot, double SizeM, const FVector& BodyCentreUE, const TArray<FVector4>& Lights, double MinGapM, FString* Why = nullptr);
-	// Body point lights allowed in one frame (all acts together)
-	constexpr int32 MaxLightsPerFrame = 4;
+	// Body point lights allowed in one frame (all acts together): the belly lights, then the sheen lights
+	constexpr int32 MaxUnderLightsPerFrame = 4, MaxSheenLightsPerFrame = 2;
 	// A test's hold on s47.craft.Bodies (On() reads the hold, whatever set the cvar)
 	struct SIGNAL47_API FTestHold { explicit FTestHold(int32 Value); ~FTestHold(); int32 Old; };
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines, AS47Web* W);
@@ -58,7 +59,7 @@ public:
 		double LiftK = .3;      // body centre above the lights, in body heights (lights sit at its belly/rim)
 		double LiftM = 0;       // and this many metres more (over glow balls of their own size)
 		double BankDeg = 0;     // small roll for drift
-		FLinearColor Lamp = FLinearColor(1.f, .2f, .08f);
+		FLinearColor Lamp = FLinearColor(1.f, .55f, .22f); // warm amber (1986: incandescent, not neon)
 		bool bNearLights = true; // the act allows the two small point lights when near
 		// The act's lights (xyz UE cm, w radius cm). Given, the body is lifted from them (S47CraftBody::FitCentre: CentreUE's X and Y,
 		// every light ClearM under the belly or outside the footprint) and LiftK/LiftM are not used.
@@ -84,7 +85,11 @@ public:
 private:
 	TWeakObjectPtr<AS47Web> Web;
 	TWeakObjectPtr<UStaticMeshComponent> Body;
-	TWeakObjectPtr<UMaterialInstanceDynamic> Mids[4];
+	TWeakObjectPtr<UMaterialInstanceDynamic> Mids[5];
+	// UFO-BODIES2: a soft glow on each of its lamps (one billboard a lamp, at the mesh's lamp sockets; one material for the amber, one for the white)
+	TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Halos;
+	TArray<float> HaloSize;
+	TWeakObjectPtr<UMaterialInstanceDynamic> HaloMids[2];
 	TWeakObjectPtr<UPointLightComponent> Under, Side;
 	TStrongObjectPtr<UStaticMesh> HiMesh, LoMesh; // both detail levels held while the body lives
 	S47CraftBody::EKind Picked = S47CraftBody::EKind::Disc;
