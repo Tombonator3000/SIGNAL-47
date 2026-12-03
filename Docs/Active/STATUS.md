@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 3. desember: 0.9.252 (d252)
+
+Installert 19:57 fra `b81da5101`. Kandidat og installert røyktest ALL PASS, selvtest 9845 OK. Ikke spilt av Tom. Tilbakeføring d251.
+
+- **Alle tre ankrene vist i bildeprøven** (`-S47AnchorShots`, `night-20261202/anchor-shots-6`): lyset foran mesaen fra gårdstunet (seen 5,0 s, 321 m), den bleke i lyktkanten (seen 1,9 s, 10 m, hodet snur 54 grader) og de lave lysene over parabolene sett fra kontrollromsvinduet (`s47.anchor.Saro`, seen 4,0 s, 44 m).
+- **Fotoet beviser blikket** (`s47.photo.GazeProof`): et bilde der tingen står i rammen med fri sikt får SEEN på baksiden og ett trinn høyere karakter; et bilde bare i riktig retning får ingenting.
+- **SARO-ankrene** som data (10), to koblet (kontrollromsvinduet via de lave lysene, lyset over bilen på tunet fra natt 8).
+- **F10 «Tonight»**: nattas høye hendelser i klokkerekkefølge med plass, start og slutt, blikk og foto.
+
 ## Installert 3. desember: 0.9.251 (d251)
 
 Installert 19:12 fra `b3751e4b7` (NATT-ANKER del 2). Kandidat og installert røyktest ALL PASS, selvtest 9810 OK. Ikke spilt av Tom. Tilbakeføring d250 (d249-kandidaten slettet etter Toms valg for diskreserven).
