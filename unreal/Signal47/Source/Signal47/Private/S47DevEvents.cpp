@@ -477,6 +477,20 @@ bool FS47DevEvents::MenuShot(double Dt)
  if (!bMenuShotInit) { bMenuShotInit = true; FParse::Value(FCommandLine::Get(), TEXT("S47DevMenuShot="), MenuShotDir); }
  if (MenuShotDir.IsEmpty() || !M) return false;
  if (MenuShotStage >= 5) return true;
+ // a run that never gets there (no night, a menu that will not open) still ends: what is on screen, FAIL, out
+ const double Wall = FPlatformTime::Seconds();
+ if (MenuShotStart <= 0) MenuShotStart = Wall;
+ if (MenuShotStage < 4 && Wall - MenuShotStart > 120)
+ {
+  if (MenuShotTimeout <= 0)
+  {
+   UE_LOG(LogS47DevEvents, Error, TEXT("S47: dev menu shot FAIL: timed out at stage %d after 120 s; devmenu_timeout.png is what was on screen"), MenuShotStage);
+   FScreenshotRequest::RequestScreenshot(MenuShotDir / TEXT("devmenu_timeout.png"), true, false);
+   MenuShotTimeout = Wall + 1.5;
+  }
+  else if (Wall >= MenuShotTimeout) { MenuShotStage = 5; FPlatformMisc::RequestExitWithStatus(false, 1); }
+  return true;
+ }
  if (M->Mode != US47Main::EMode::Play || !M->UI || (M->Flow && M->Flow->bStarting) || S47Startup::Blocking() || !M->Web || !M->Web->IsLoaded()) return true;
  MenuShotT += FMath::Min(Dt, .2);
  if (MenuShotT < MenuShotAt) return true;

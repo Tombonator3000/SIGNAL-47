@@ -60,6 +60,7 @@ private:
 	TArray<TSharedPtr<SWidget>> RowWidgets;
 	TSharedPtr<class SScrollBox> Scroll;
 	TSharedPtr<class SVerticalBox> List;
+	TSharedPtr<class SBox> PanelBox; // the panel itself (a right click goes back only over it)
 
 	void Show(const FPage& To);
 	void Rebuild();

@@ -50,7 +50,7 @@ private:
  FString ReopenGroup;
  TWeakPtr<class SS47DevMenu> MenuEl;
  // DEV-MENU-20261203, -S47DevMenuShot=<dir>: the panel on its main page and on one group, a picture of each, then the game quits.
- FString MenuShotDir; int32 MenuShotStage=0; double MenuShotT=0,MenuShotAt=0; bool bMenuShotInit=false;
+ FString MenuShotDir; int32 MenuShotStage=0; double MenuShotT=0,MenuShotAt=0; bool bMenuShotInit=false; double MenuShotStart=0,MenuShotTimeout=0;
  bool MenuShot(double Dt);
  double ShowerLeft = 0, ShowerNext = 0;
  FS47PaleBody Pale;

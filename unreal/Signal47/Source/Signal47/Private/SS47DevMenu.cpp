@@ -169,8 +169,15 @@ bool SS47DevMenu::IsSetting(const FString& Label, const FString& Note, FString* 
 	if (At <= 0) return false;
 	const FString K = Label.Left(At).TrimStartAndEnd(), V = Label.Mid(At + 2).TrimStartAndEnd();
 	if (K.IsEmpty() || V.IsEmpty() || V.Len() > 24) return false;
+	// the value itself says so (on, off, x15, 3), or the note says the line cycles ("cycle ...", "cycles ...", as a word)
 	const bool bOnOff = V.Equals(TEXT("on"), ESearchCase::IgnoreCase) || V.Equals(TEXT("off"), ESearchCase::IgnoreCase);
-	if (!bOnOff && !Note.Contains(TEXT("cycle"), ESearchCase::IgnoreCase)) return false;
+	const bool bNumber = V.IsNumeric() || ((V[0] == TEXT('x') || V[0] == TEXT('X')) && V.Len() > 1 && V.Mid(1).IsNumeric());
+	bool bCycles = false;
+	{
+		const FString L = TEXT(" ") + Note.ToLower();
+		for (const TCHAR* W : { TEXT(" cycle "), TEXT(" cycles "), TEXT(" cycle,"), TEXT(" cycles,"), TEXT(" cycles:") }) bCycles |= L.Contains(W, ESearchCase::CaseSensitive);
+	}
+	if (!bOnOff && !bNumber && !bCycles) return false;
 	if (Name) *Name = K;
 	if (Value) *Value = V.ToUpper();
 	return true;
@@ -191,7 +198,7 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 	SAssignNew(List, SVerticalBox);
 	SAssignNew(Scroll, SScrollBox).ScrollBarStyle(S47Theme::ScrollStyle()).ScrollBarThickness(FVector2D(3 * U, 3 * U)) + SScrollBox::Slot()[List.ToSharedRef()];
 
-	TArray<S47Theme::FHint> Keys1 = { { TEXT("UP DOWN"), TEXT("MOVE") }, { TEXT("ENTER"), TEXT("SELECT"), [this] { Enter(); } }, { TEXT("LEFT RIGHT"), TEXT("CHANGE") } };
+	TArray<S47Theme::FHint> Keys1 = { { TEXT("UP DOWN"), TEXT("MOVE") }, { TEXT("ENTER"), TEXT("SELECT"), [this] { Enter(); } }, { TEXT("LEFT RIGHT"), TEXT("NEXT VALUE") } };
 	TArray<S47Theme::FHint> Keys2 = { { TEXT("ESC"), TEXT("BACK"), [this] { Back(); } }, { TEXT("A-Z"), TEXT("SEARCH") } };
 
 	ChildSlot
@@ -199,7 +206,8 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 		// The night stays in view: nothing covers the screen but the panel at the right edge.
 		SNew(SBox).HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(Pad(0, 40, 36, 40))
 		[
-			SNew(SBox).WidthOverride(560 * U).MaxDesiredHeight(780 * U)
+			// one height for every page (the tallest it may be), so the panel does not jump as pages change
+			SAssignNew(PanelBox, SBox).WidthOverride(560 * U).HeightOverride(780 * U)
 			[
 				SNew(SBorder).BorderImage(Box(Night(.84f), Rule(.9f), 1 * U)).Padding(0)
 				[
@@ -218,10 +226,15 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 					// the build, the page, the place in the page
 					+ SVerticalBox::Slot().AutoHeight().Padding(Pad(16, 7, 16, 5))
 					[
-						SNew(SOverlay)
-						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center)[SNew(STextBlock).Font(Term(20, 1)).ColorAndOpacity(Mute()).Text(FText::FromString(Build.IsEmpty() ? FString(TEXT("DEV")) : TEXT("v") + Build))]
-						+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(STextBlock).Font(Term(24, 2)).ColorAndOpacity(Head()).Text_Lambda([this] { return FText::FromString(PageTitle()); })]
-						+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center)[SNew(STextBlock).Font(Term(20, 1)).ColorAndOpacity(Mute())
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Term(20, 1)).ColorAndOpacity(Mute()).Text(FText::FromString(Build.IsEmpty() ? FString(TEXT("DEV")) : TEXT("v") + Build))]
+						// the page's name between them, cut with "..." rather than run under the build or the count
+						+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(Pad(14, 0, 14, 0))
+						[
+							SNew(STextBlock).Font(Term(24, 2)).ColorAndOpacity(Head()).Justification(ETextJustify::Center).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+							.Text_Lambda([this] { return FText::FromString(PageTitle()); })
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Term(20, 1)).ColorAndOpacity(Mute())
 							.Text_Lambda([this] { const int32 N = Selectable(); return FText::FromString(N ? FString::Printf(TEXT("%d/%d"), SelPos() + 1, N + Hidden) : FString(TEXT("0/0"))); })]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(1 * U)[SNew(SBorder).BorderImage(Box(Rule(.9f)))]]
@@ -407,18 +420,19 @@ void SS47DevMenu::Rebuild()
 			];
 		if (bSetting)
 		{
-			// ◀ VALUE ▶ while selected (Left and Right change it), the value alone at rest
-			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(8, 0, 6, 0))
-				[SNew(SS47Glyph).Kind(SS47Glyph::EKind::TriLeft).Size(FVector2D(9, 13)).Color_Lambda([IsSel] { return IsSel() ? S47Theme::Night(.9f) : FLinearColor::Transparent; })];
-			Line->AddSlot().AutoWidth().VAlign(VAlign_Center)
-				[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Term(25, 1)).ColorAndOpacity_Lambda([IsSel] { return FSlateColor(IsSel() ? S47Theme::Night() : S47Theme::Amber()); })];
+			// VALUE ▶ while selected (the lines only step on, so one arrow: Left, Right and Enter all step it), the value alone at rest;
+			// a long value is cut so the name keeps its room
+			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(8, 0, 0, 0))
+				[SNew(SBox).MaxDesiredWidth(180 * U)[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Term(25, 1)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+					.ColorAndOpacity_Lambda([IsSel] { return FSlateColor(IsSel() ? S47Theme::Night() : S47Theme::Amber()); })]];
 			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(6, 0, 12, 0))
 				[SNew(SS47Glyph).Kind(SS47Glyph::EKind::TriRight).Size(FVector2D(9, 13)).Color_Lambda([IsSel] { return IsSel() ? S47Theme::Night(.9f) : FLinearColor::Transparent; })];
 		}
 		else if (!R.Value.IsEmpty())
 		{
 			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(8, 0, bSub ? 8 : 12, 0))
-				[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Term(21, 1)).ColorAndOpacity_Lambda([IsSel, bLocked] { return FSlateColor(IsSel() ? S47Theme::Night(.8f) : bLocked ? S47Theme::Paper(.34f) : S47Theme::Mute()); })];
+				[SNew(SBox).MaxDesiredWidth(110 * U)[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Term(21, 1)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+					.ColorAndOpacity_Lambda([IsSel, bLocked] { return FSlateColor(IsSel() ? S47Theme::Night(.8f) : bLocked ? S47Theme::Paper(.34f) : S47Theme::Mute()); })]];
 		}
 		if (bSub)
 			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(0, 0, 12, 0))
@@ -516,6 +530,8 @@ void SS47DevMenu::Choose(int32 Row)
 	if (!Rows.IsValidIndex(Row) || Rows[Row].Kind != REntry || !Entries.IsValidIndex(Rows[Row].Index)) return;
 	const int32 Index = Rows[Row].Index;
 	const FS47DevEntry& D = Entries[Index];
+	// a locked line only says why (its toast): it is not a place to come back to, nor something used
+	if (D.bLocked) { const TFunction<void()> Locked = D.Fn; if (Locked) Locked(); return; }
 	// Where to come back to: the line's own group, with the cursor on the line (a setting reopens the panel there at once).
 	S47DevMenuLocal::FWhere& W = S47DevMenuLocal::GWhere;
 	W.bSet = true; W.Level = LGroup; W.Cat = CategoryOf(D.Group); W.Group = D.Group; W.bRecent = false; W.Key = FString::Printf(TEXT("e:%d"), Index);
@@ -568,7 +584,7 @@ FString SS47DevMenu::NoteLine() const
 	const FS47DevEntry& D = Entries[R.Index];
 	FString T = D.Note.IsEmpty() ? D.Label : D.Label + TEXT(":  ") + D.Note;
 	if (R.bLocked) T = TEXT("Needs a test run (Time & Night, Run the night, Go to a test run).  ") + T;
-	else if (R.bSetting) T += TEXT("   Left, Right or Enter changes it.");
+	else if (R.bSetting) T += TEXT("   Enter, Left or Right steps it to the next value.");
 	if (!Search.IsEmpty()) T = D.Group + TEXT(" / ") + T;
 	return T;
 }
@@ -625,7 +641,7 @@ FReply SS47DevMenu::OnKeyChar(const FGeometry& G, const FCharacterEvent& E)
 FReply SS47DevMenu::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E)
 {
 	// the right button goes back one page, as Escape does
-	if (E.GetEffectingButton() == EKeys::RightMouseButton) { Back(); return FReply::Handled(); }
+	if (E.GetEffectingButton() == EKeys::RightMouseButton && PanelBox.IsValid() && PanelBox->GetCachedGeometry().IsUnderLocation(E.GetScreenSpacePosition())) { Back(); return FReply::Handled(); }
 	return FReply::Unhandled();
 }
 
@@ -664,6 +680,9 @@ bool SS47DevMenu::SelfTest(TArray<FString>& Out)
 		TEXT("an on/off line is a setting whatever its note says"));
 	Check(!IsSetting(TEXT("Fog: light"), TEXT("about 100 m")) && !IsSetting(TEXT("Meteor"), TEXT("one, now")) && !IsSetting(TEXT("Formation: V"), TEXT("high lights crossing")),
 		TEXT("a line that only does something is not a setting"));
+	Check(!IsSetting(TEXT("TV: next station"), TEXT("changes the channel now")) && !IsSetting(TEXT("Place: the farm"), TEXT("a bicycle in the yard"))
+		&& IsSetting(TEXT("Number: 3"), FString(), &N, &V) && V == TEXT("3") && IsSetting(TEXT("Speed: x5"), FString()) && IsSetting(TEXT("Place: random"), TEXT("cycles through the list")),
+		TEXT("a value needs on/off, a number, x and a number, or a note that says it cycles"));
 	const FString H = FString(TEXT("Television (T) TV: the station signs off now The flag and the anthem")).ToLower();
 	Check(S47DevMenuLocal::Matches(H, TEXT("ANTHEM tv")) && !S47DevMenuLocal::Matches(H, TEXT("sign cow")), TEXT("a search finds every word in any case and order"));
 	return bOk;
