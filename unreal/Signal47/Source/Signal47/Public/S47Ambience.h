@@ -60,6 +60,11 @@ public:
 	 *  crickets one at a time, the wind coming up under them, and the crickets' bed last, all back by
 	 *  `secs`. Then the night as it was, thinned as the curve has it (`thin`). */
 	void Breath(double Secs = 47);
+	/** PASS-CURVE-20261203 (s47.night.PassCurve, S47PassCurve.h): the insects alone (the crickets' bed and the single crickets, not
+	 *  the wind or the far-off life) at this level, 0..1, gliding there with time constant Tau; Level 1 with Tau 0 puts the gain back at
+	 *  exactly 1, with nothing left scheduled. At 1 (as it is built) the path is as before. */
+	void SetInsects(double Level, double Tau);
+	double InsectLevel() const;
 	/** The morning holds its breath (story/morningHolds.ts): at once nothing at all out here, no
 	 *  bird, no wind, nothing far off, until back(). */
 	void Still();
@@ -201,6 +206,8 @@ private:
 	// the breath (breath()): the wind and the crickets' bed each on a gate of their own, so the
 	// single crickets can come back one by one over the quiet
 	TSharedPtr<FS47GainNode> WindIn, BedIn;
+	// PASS-CURVE-20261203: the insects' own level (the bed and the single crickets go through it into Out; 1 unless a pass is over)
+	TSharedPtr<FS47GainNode> Insects;
 	struct FHeld { double T = 0, Len = 0; TArray<double> Cues; int32 N = 0; };
 	TOptional<FHeld> Held;
 	double HushUntil = 0, HushLevel = 1; // N1110 (pace): the audio clock the held hush ends, and its level

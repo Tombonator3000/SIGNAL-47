@@ -317,6 +317,7 @@
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
+#include "S47PassCurve.h"
 #include "S47LightAct.h"
 #include "S47Gaze.h"
 #include "S47Cryptid.h"
@@ -665,6 +666,8 @@ void AS47HUD::Start()
 		bOk &= S47Rumble::SelfTest(Lines); // FELT-0212: the rumble's shapes, the danger cue, the visit's and attention's steps, CROSSTALK's arrival, the hidden tells
 		S47SelfTestStep(TEXT("S47UfoClose::SelfTest"));
 		bOk &= S47UfoClose::SelfTest(Lines); // UFO-CLOSE-20261203: the craft up close, its gates by night, hour and week
+		S47SelfTestStep(TEXT("S47PassCurve::SelfTest"));
+		bOk &= S47PassCurve::SelfTest(Lines); // PASS-CURVE-20261203: the lamps and the crickets on one curve as a craft passes
 		S47SelfTestStep(TEXT("S47LightAct::SelfTest"));
 		bOk &= S47LightAct::SelfTest(Lines); // LIGHTS-ONE-20261203: one light act a night, the Hive picks which (s47.lights.NoOverlap)
 		S47SelfTestStep(TEXT("S47Gaze::SelfTest & S47FarmAnchors::SelfTest"));
