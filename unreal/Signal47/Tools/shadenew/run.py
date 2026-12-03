@@ -2,6 +2,7 @@
 """SHADE-NEW-20261203: Tom's V2 Shadow Man, under the shared reservation and idle guard (as Tools/triponew/run.py). Never stops anything.
 
     python3 ~/.claude/skills/signal47-nattskift/scripts/q.py python3 run.py prepare [-- extra prepare.py args, e.g. --uv keep]
+    python3 ~/.claude/skills/signal47-nattskift/scripts/q.py python3 run.py preview      # grey Workbench shots into previews/
     python3 ~/.claude/skills/signal47-nattskift/scripts/q.py python3 run.py import
 
 prepare: Blender, CPU, no render (prepare.py) into S47_SHADE_DIR (default ~/scratch-bm/shade-new-20261203).
@@ -35,6 +36,9 @@ def main():
         command = ['blender', '-b', '-t', '4', '--python-exit-code', '1', '--python', str(HERE / 'prepare.py'), '--',
                    '--out', str(ROOT), *rest]
         timeout = 3600
+    elif job == 'preview':
+        command = ['blender', '-b', '-t', '4', '--python-exit-code', '1', '--python', str(HERE / 'preview.py'), '--', '--dir', str(ROOT), *rest]
+        timeout = 900
     elif job == 'import':
         engine = Path(os.environ.get('UE_ROOT', str(Path.home() / '.local/opt/UnrealEngine-5.8.4')))
         command = [str(engine / 'Engine/Binaries/Linux/UnrealEditor-Cmd'), str(PROJECT / 'Signal47.uproject'), '-run=pythonscript',
@@ -43,7 +47,7 @@ def main():
         env_extra['S47_FIELD_REPORT'] = str(logs / 'import-report.json')
         timeout = 3600
     else:
-        raise SystemExit('usage: run.py prepare|import')
+        raise SystemExit('usage: run.py prepare|preview|import')
     with HeavyReservation('ShadeNew: ' + job) as lease:
         os.environ.update(lease.environment())
         env = dict(os.environ, OMP_NUM_THREADS='4', OPENBLAS_NUM_THREADS='4', PYTHONDONTWRITEBYTECODE='1', **env_extra)

@@ -33,7 +33,12 @@ DEFAULT_OUT = Path.home() / 'scratch-bm/shade-new-20261203'
 NAME = 'SM_Tripo_shadow_man_v2'
 MATERIAL = 'M_Tripo_shadow_man_v2'
 # Matte charcoal: the importer multiplies the baked atlas by this tint so that the atlas' mean lands here (linear albedo).
-CHARCOAL_LINEAR = .035
+CHARCOAL_LINEAR = .012
+# Decimation: the protect weight (hands, face; half on the head) and how far off the target the count may land.
+PROTECT_WEIGHT = .5
+HAND_SHARE = .115
+TOLERANCE = .15
+GAIN = 1.8
 
 
 def log(*parts):
@@ -51,7 +56,8 @@ def args():
     p.add_argument('--size', type=int, default=2048)
     p.add_argument('--uv', choices=('bake', 'keep'), default='bake')
     p.add_argument('--yaw', type=float, default=None, help='degrees about Z instead of the toe-found facing')
-    p.add_argument('--protect', type=float, default=8., help='Decimate vertex_group_factor for the protected parts')
+    p.add_argument('--protect', type=float, default=1., help='Decimate vertex_group_factor in the second stage (mild)')
+    p.add_argument('--stage', type=int, default=120000, help='triangles after the first, even collapse')
     p.add_argument('--hand-margin', type=float, default=.04, help='metres outside the legs\' width that count as hand')
     p.add_argument('--threads', type=int, default=4)
     return p.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
@@ -72,7 +78,9 @@ def import_source(path):
     scene = bpy.context.scene
     scene.unit_settings.system = 'METRIC'
     scene.unit_settings.scale_length = 1
-    bpy.ops.import_scene.gltf(filepath=str(path))
+    # merge_vertices: glTF splits vertices at every UV seam; left split, the collapse opens hairline cracks along them (06:31 preview:
+    # lines over the wrist and the brow). UVs stay per loop, so --uv keep is unaffected.
+    bpy.ops.import_scene.gltf(filepath=str(path), merge_vertices=True)
     meshes = [o for o in scene.objects if o.type == 'MESH']
     if not meshes:
         raise RuntimeError('no mesh in ' + str(path))
@@ -137,81 +145,130 @@ def normalise(high, height, yaw):
 
 
 def protect_group(obj, height, margin):
-    """Weights 1 on what must keep its density (hands and fingers, the face with its eye sockets), .5 on the rest of the head."""
+    """Partial weights on what must keep more of its density: the hands below the wrists (fingers) and the face with its eye sockets
+    and smile .5, the rest of the head .25. A weight lowers the local reduction; it never exempts a part (6:28 run: full weights on
+    the arms held 360k of 362k triangles back)."""
     pts = mesh_points(obj)
     z = pts[:, 2]
     legs = pts[(z > .15 * height) & (z < .30 * height)]
     leg_half = np.percentile(np.abs(legs[:, 0]), 98)
-    hand = (z > .25 * height) & (z < .62 * height) & (np.abs(pts[:, 0]) > leg_half * 1.35 + margin)
+    arm = (z > .25 * height) & (z < .62 * height) & (np.abs(pts[:, 0]) > leg_half * 1.35 + margin)
+    hand = np.zeros(len(pts), dtype=bool)
+    tips = {}
+    for side in (-1, 1):
+        mine = arm & (np.sign(pts[:, 0]) == side)
+        if not mine.any():
+            continue
+        tip = z[mine].min()
+        # the hand, fingertip to wrist, is about a tenth of the height (a bit more for his long fingers)
+        hand |= mine & (z < tip + HAND_SHARE * height)
+        tips[side] = float(tip)
     head = z > .86 * height
     head_y = np.median(pts[head, 1]) if head.any() else 0.
     face = head & (pts[:, 1] < head_y)
-    weight = np.where(hand | face, 1., np.where(head, .5, 0.))
+    weight = np.where(hand | face, PROTECT_WEIGHT, np.where(head, PROTECT_WEIGHT / 2, 0.))
     group = obj.vertex_groups.new(name='Protect')
-    for value in (1., .5):
+    for value in (PROTECT_WEIGHT, PROTECT_WEIGHT / 2):
         idx = np.nonzero(weight == value)[0].tolist()
         if idx:
             group.add(idx, value, 'REPLACE')
-    log('protect: hands %d, face %d, head %d of %d vertices (legs half-width %.3f m)' % (hand.sum(), face.sum(), head.sum(), len(pts), leg_half))
-    return {'hand_vertices': int(hand.sum()), 'face_vertices': int(face.sum()), 'head_vertices': int(head.sum()), 'legs_half_width_m': float(leg_half)}
+    log('protect: hands %d, face %d, head %d of %d vertices (legs half-width %.3f m, fingertips z %s)'
+        % (hand.sum(), face.sum(), head.sum(), len(pts), leg_half, {k: round(v, 3) for k, v in tips.items()}))
+    return {'hand_vertices': int(hand.sum()), 'face_vertices': int(face.sum()), 'head_vertices': int(head.sum()),
+            'vertices': int(len(pts)), 'legs_half_width_m': float(leg_half), 'fingertips_z_m': tips, 'weight': PROTECT_WEIGHT}
 
 
-def protected_tris(obj):
+def weights_of(obj):
     group = obj.vertex_groups.get('Protect')
     w = np.zeros(len(obj.data.vertices))
+    if group is None:
+        return w
     for v in obj.data.vertices:
         for g in v.groups:
             if g.group == group.index:
                 w[v.index] = g.weight
-    return sum(len(p.vertices) - 2 for p in obj.data.polygons if all(w[i] >= .9 for i in p.vertices))
+    return w
 
 
-def decimate(high, target, factor, invert):
+def protected_tris(obj):
+    w = weights_of(obj)
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons if all(w[i] >= PROTECT_WEIGHT * .9 for i in p.vertices))
+
+
+def decimate(source, target, factor, invert, name='Low'):
     scene = bpy.context.scene
-    work = high.copy()
-    work.data = high.data.copy()
+    work = source.copy()
+    work.data = source.data.copy()
     scene.collection.objects.link(work)
     mod = work.modifiers.new('Collapse', 'DECIMATE')
     mod.decimate_type = 'COLLAPSE'
-    mod.ratio = min(1., target / tri_count(high))
+    mod.ratio = min(1., target / tri_count(source))
     mod.use_collapse_triangulate = True
-    mod.vertex_group = 'Protect'
-    mod.vertex_group_factor = factor
-    mod.invert_vertex_group = invert
+    if factor > 0:
+        mod.vertex_group = 'Protect'
+        mod.vertex_group_factor = factor
+        mod.invert_vertex_group = invert
     graph = bpy.context.evaluated_depsgraph_get()
     data = bpy.data.meshes.new_from_object(work.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
     old = work.data
     work.modifiers.clear()
     work.data = data
     bpy.data.meshes.remove(old)
-    work.name = 'Low'
+    work.name = name
     return work
 
 
-def decimate_checked(high, target, factor):
+def decimate_checked(high, target, factor, stage):
+    """Two stages: everything collapsed evenly to `stage` triangles, then to `target` with the protect weights. The weight factor is
+    searched so that the protected parts keep about GAIN times the body's share of their triangles (06:30 run: factor 1 kept them
+    whole, 62 percent of the mesh). The weight sense is measured, not assumed; the count is corrected until within 3 percent."""
     started = time.time()
-    high_all, high_keep = tri_count(high), protected_tris(high)
+    mid = decimate(high, stage, 0, False, 'Mid')
+    mid_all, mid_keep = tri_count(mid), protected_tris(mid)
+    log('stage 1: %d tris evenly, protected %d' % (mid_all, mid_keep))
     tries = []
     low = None
-    for invert in (True, False):
-        if low:
-            bpy.data.objects.remove(low, do_unlink=True)
-        low = decimate(high, target, factor, invert)
-        all_, keep = tri_count(low), protected_tris(low)
-        # >1: the protected parts kept a larger share of their triangles than the body did
-        gain = (keep / max(1, high_keep)) / (all_ / high_all)
-        tries.append({'invert_vertex_group': invert, 'tris': all_, 'protected_tris': keep, 'protected_gain': round(gain, 2)})
-        log('decimate invert=%s: %d tris, protected %d (gain %.2f)' % (invert, all_, keep, gain))
-        if gain > 1.5:
-            break
-    best = max(tries, key=lambda t: t['protected_gain'])
-    if best is not tries[-1]:
-        bpy.data.objects.remove(low, do_unlink=True)
-        low = decimate(high, target, factor, best['invert_vertex_group'])
-    # one correction of the ratio if the count is off by more than 6 percent
-    if abs(tri_count(low) - target) > .06 * target:
-        bpy.data.objects.remove(low, do_unlink=True)
-        low = decimate(high, target * target / best['tris'], factor, best['invert_vertex_group'])
+
+    def attempt(f, invert):
+        nonlocal low
+        want = target
+        for _ in range(6):
+            if low:
+                bpy.data.objects.remove(low, do_unlink=True)
+            low = decimate(mid, want, f, invert)
+            all_, keep = tri_count(low), protected_tris(low)
+            gain = (keep / max(1, mid_keep)) / (all_ / mid_all)
+            tries.append({'invert_vertex_group': invert, 'factor': round(f, 4), 'asked': int(want), 'tris': all_, 'protected_tris': keep,
+                          'protected_share': round(keep / all_, 3), 'protected_gain': round(gain, 2)})
+            log('stage 2 invert=%s factor %.4f asked %d: %d tris, protected %d (%.1f%%, gain %.2f)' % (invert, f, want, all_, keep, 100 * keep / all_, gain))
+            if abs(all_ - target) <= .03 * target:
+                break
+            want = max(1000, want * target / all_)
+        return gain
+
+    invert = True
+    if attempt(factor, invert) < 1.05:
+        invert = False
+        attempt(factor, invert)
+    # bisect the factor (log scale) towards GAIN
+    lo, hi = 0., factor
+    gain = tries[-1]['protected_gain']
+    if gain > GAIN * 1.15:
+        lo = factor * 1e-6  # the weight bites hard: on the merged mesh 0.001 still gave a gain of 2.1
+        for _ in range(8):
+            f = math.sqrt(lo * hi)
+            gain = attempt(f, invert)
+            if abs(gain - GAIN) <= .15 * GAIN:
+                break
+            if gain > GAIN:
+                hi = f
+            else:
+                lo = f
+    final = tries[-1]
+    final['chosen'] = True
+    if abs(final['tris'] - target) > TOLERANCE * target:
+        raise SystemExit('decimation landed at %d triangles, more than %d%% off %d' % (final['tris'], round(TOLERANCE * 100), target))
+    bpy.data.objects.remove(mid, do_unlink=True)
     tri = low.modifiers.new('Tri', 'TRIANGULATE')
     graph = bpy.context.evaluated_depsgraph_get()
     data = bpy.data.meshes.new_from_object(low.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
@@ -220,7 +277,18 @@ def decimate_checked(high, target, factor):
     bpy.data.meshes.remove(old)
     for p in low.data.polygons:
         p.use_smooth = True
-    return low, {'tries': tries, 'chosen_invert': best['invert_vertex_group'], 'seconds': round(time.time() - started)}
+    return low, {'stage1_tris': mid_all, 'tries': tries, 'chosen_invert': final['invert_vertex_group'],
+                 'protected_share': final['protected_share'], 'protected_gain': final['protected_gain'], 'seconds': round(time.time() - started)}
+
+
+def restore_height(low, height):
+    """Collapse pulls the crown and the soles in a few millimetres: back to the exact height, soles on z=0, the pivot kept."""
+    pts = mesh_points(low)
+    z0, z1 = pts[:, 2].min(), pts[:, 2].max()
+    factor = height / (z1 - z0)
+    low.data.transform(Matrix.Scale(factor, 4) @ Matrix.Translation(Vector((0, 0, -z0))))
+    low.data.update()
+    return float(factor)
 
 
 def source_images(high):
@@ -408,7 +476,8 @@ def main():
     log('source', a.source, source_tris, 'tris', source_maps)
     facing_method, factor = normalise(high, a.height, a.yaw)
     protect = protect_group(high, a.height, a.hand_margin)
-    low, decimation = decimate_checked(high, a.tris, a.protect)
+    low, decimation = decimate_checked(high, a.tris, a.protect, a.stage)
+    decimation['height_restore_factor'] = restore_height(low, a.height)
     if a.uv == 'bake':
         unwrap(low)
         files, bake_seconds = bake(high, low, a.size, out, a.threads)
@@ -446,8 +515,8 @@ def main():
                 'static_only': True, 'seconds': round(time.time() - started), 'assets': [row]}
     (out / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     log('READY', json.dumps({k: row[k] for k in ('triangles', 'height_m', 'facing_method', 'texture_sizes', 'base_color_mean_linear')}))
-    if abs(row['triangles'] - a.tris) > .1 * a.tris:
-        raise SystemExit('triangle count %d is more than 10%% off %d' % (row['triangles'], a.tris))
+    if abs(row['triangles'] - a.tris) > TOLERANCE * a.tris:
+        raise SystemExit('triangle count %d is more than %d%% off %d' % (row['triangles'], round(TOLERANCE * 100), a.tris))
 
 
 if __name__ == '__main__':
