@@ -514,7 +514,7 @@ void FS47Omen::Step(double Dt)
 	TArray<FS47OmenSource> Fresh;
 	Gather(Fresh);
 	const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
-	S47Cryptid::Quieten(Fresh, Eye, S47Cryptid::Here()); // CRYPTID-QUIET-20261203: near a cryptid every reader reads nothing; the night's sounds hush
+	S47Cryptid::Quieten(Fresh, Eye, S47Cryptid::Here(), S47Cryptid::Hush()); // CRYPTID-QUIET-20261203: near a cryptid every reader reads nothing; the night's sounds hush
 	Now = MoveTemp(Fresh);
 	const double Was = LevelNow;
 	LevelNow = LevelAt(Eye, Now);
@@ -543,6 +543,9 @@ void FS47Omen::Step(double Dt)
 			}
 		}
 	}
+	// CRYPTID-QUIET-20261203: what was sensed before a cryptid's quiet stays sensed through it and its easing edge, so that it is no
+	// new onset when the quiet lets go of it (nor at the edge, as the strength moves)
+	if (S47Cryptid::Here() > 0 || S47Cryptid::Hush()) for (const FString& SensedId : Sensed) Here.Add(SensedId);
 	Sensed = MoveTemp(Here);
 	if (bLog && int32(Was * 10) != int32(LevelNow * 10))
 	{

@@ -35,11 +35,16 @@ namespace S47Cryptid
  inline constexpr double StandFromHour=27.; // FS47Happenings::NightHour: 27 is 03:00
 
  inline constexpr const TCHAR* HushId=TEXT("script:cryptid_quiet"); // the Omen's hush near one (never missed, nothing but the night's sounds read it)
- enum EFlag : uint8 { FNone=0, FBody=1, FYield=2 }; // FBody: At is where its body stands (the photo's patch); FYield: the crew keeps off
+ // FBody: At is where its body stands (the photo's patch); FYield: the crew keeps off; FSoft: only a gentle quiet (the dogs and the crickets
+ // hush, QuietAt and Hush()), never Here(), the Omen's readers, the radio, the echo, nor a refusal (night 1's hay door)
+ enum EFlag : uint8 { FNone=0, FBody=1, FYield=2, FSoft=4 };
+ inline constexpr double QuietTo=.25;       // Quiet() lets go only below this (hysteresis: no flicker of the hush at the quiet's edge)
+ inline constexpr double FallPerSecond=.4;  // the strength at the player eases down this fast (it comes up at once)
  enum class EMeaning : uint8 { First, New, Herald, Around, Refuge, After };
 
  SIGNAL47_API bool On();    // s47.cryptid.Quiet
  SIGNAL47_API bool ArcOn(); // s47.cryptid.Arc
+ SIGNAL47_API bool ShadeOn(); // s47.cryptid.FigureShade (0, Tom's yes pending): figure_near the Shadow Man's body; it and the woman by the road cryptids
  SIGNAL47_API EMeaning Meaning(int32 Night);
  SIGNAL47_API const TCHAR* MeaningName(EMeaning E);
  SIGNAL47_API double ReachK(int32 Night);   // the quiet's reach by the month: narrow on the first nights, wider round the Plaza in week four
@@ -50,7 +55,7 @@ namespace S47Cryptid
  SIGNAL47_API void Let(const TCHAR* Key);
  // The strength of the quiet at a place (three-space), 0 to 1, with the night's reach; 0 with the switch off.
  SIGNAL47_API double QuietAt(const FVector& At);
- SIGNAL47_API double QuietAtWith(const FVector& At,int32 Night,uint8 NeedFlags=FNone);
+ SIGNAL47_API double QuietAtWith(const FVector& At,int32 Night,uint8 NeedFlags=FNone,uint8 SkipFlags=FSoft);
  // Where the bodies stand now (FBody holds), for the photograph.
  SIGNAL47_API int32 Bodies(TArray<FVector>& Out);
 
@@ -58,13 +63,19 @@ namespace S47Cryptid
  SIGNAL47_API double Here();
  SIGNAL47_API bool Quiet();
  SIGNAL47_API bool Yields();
+ SIGNAL47_API bool Hush(); // Quiet(), or a gentle one (FSoft): the night's sounds hush
  // Each frame of play (FS47Omen::Step; M null: nothing is near). Reads the night's own ground (figure_near, the woman by the road), the
  // hay door's figure, night 4's lone quiet, and moves the room's echo with it.
  SIGNAL47_API void Frame(US47Main* M,double Dt);
  SIGNAL47_API void ResetSession();
 
  // The Omen's sources as near one they are (pure): each scaled down by the strength, and from QuietFrom a hush only the night's sounds hear.
- SIGNAL47_API void Quieten(TArray<FS47OmenSource>& In,const FVector& Eye,double Strength);
+ SIGNAL47_API void Quieten(TArray<FS47OmenSource>& In,const FVector& Eye,double Strength,bool bHush);
+ // Pure: the next strength at the player (up at once, down FallPerSecond) and the quiet's latch (on at QuietFrom, off under QuietTo).
+ SIGNAL47_API double Ease(double Was,double Want,double Dt);
+ SIGNAL47_API bool Latch(bool bWas,double K);
+ // FS47Happenings::StartEvent: never refused by the quiet (a big night, the night's spine lead, a circled promise kept)
+ SIGNAL47_API void ExemptNext(bool bOn);
  // Night 4's quiet with nothing in it: its start (FS47Happenings::NightHour) and its length (seconds), from the seed.
  SIGNAL47_API bool LoneWindow(int32 Seed,int32 Night,double& OutFromHour,double& OutSeconds);
  SIGNAL47_API bool LoneNow(int32 Seed,int32 Night,double NightHour);
@@ -82,14 +93,17 @@ namespace S47Cryptid
  // The photograph's one less (pure): a black, unexposed patch over the figure's box (U the middle, VTop/VFoot its top and its feet, 0 to
  // 1 from the top left), a little wider than it, the edge soft and a touch uneven as a film fault's. False: nothing of it in the frame.
  SIGNAL47_API bool Gap(TArray<FColor>& Px,int32 W,int32 H,double U,double VTop,double VFoot,uint32 Seed);
+ // The photograph's occlusion: the lens sees the figure's chest (UE units; nothing hit short of BodyClearCm of it). Null world: seen.
+ inline constexpr double BodyClearCm=120;
+ SIGNAL47_API bool LensSees(UWorld* World,const FVector& LensUE,const FVector& ChestUE);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 
  // For the self-tests only: while one lives, the switches read these (-1: the cvar).
  struct SIGNAL47_API FTestHold
  {
-  FTestHold(int32 bQuiet,int32 bArc);
+  FTestHold(int32 bQuiet,int32 bArc,int32 bShade=-1);
   ~FTestHold();
-  int32 WasQuiet,WasArc;
+  int32 WasQuiet,WasArc,WasShade;
  };
 }

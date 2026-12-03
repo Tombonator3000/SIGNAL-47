@@ -3635,7 +3635,11 @@ bool FS47Happenings::PlayPromised(const FString& Id,FString& Why)
  const TCHAR* No=S47Tension::PlayRefusal(bOn,!bOn&&Last&&*Last==F->Day(),IsDanger(Id),Plan.Contains(Id),!bOn&&Now.bDanger&&!Now.Id.IsEmpty(),true);
  if(!No&&!bOn&&!MayStart(Id))No=S47Tension::PlayRefusal(false,false,false,false,false,false);
  if(No){Why=No;return false;}
- return bOn||StartEvent(Id,FString(),false,Why);
+ if(bOn)return true;
+ S47Cryptid::ExemptNext(true); // CRYPTID-QUIET-20261203: a circled promise is kept whatever the quiet
+ const bool bPlayed=StartEvent(Id,FString(),false,Why);
+ S47Cryptid::ExemptNext(false);
+ return bPlayed;
 }
 double FS47Happenings::MustFeelBetween(double From,double To,FString& OutId) const
 {
@@ -3974,12 +3978,12 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  // UFO-CLOSE-20261203: a craft pass or the light at SARO's windows holds the night (and every stall these events start)
  if(!bForced&&S47UfoClose::CraftNow()){Why=TEXT("a craft holds the night");return false;}
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
- // CRYPTID-QUIET-20261203 (S47Cryptid): in a cryptid's quiet none of the crew's things start (the Hive keeps off; no clock runs ahead),
- // and with s47.cryptid.Arc the woman by the road only on her one night of week three
- if(!bForced&&S47Cryptid::Refuses(Id,F->Seed(),Night,S47Cryptid::Yields()?1.:S47Cryptid::Here(),Why))return false;
  const TCHAR* SpineLead=SpineLeadOf(Night);
  const bool bSpine=!bForced&&SpineLead&&Id==SpineLead;
  if(bSpine&&!Due(Id)){Why=TEXT("outside the lead's window or already played");return false;}
+ // CRYPTID-QUIET-20261203 (S47Cryptid): in a cryptid's quiet none of the crew's things start (the Hive keeps off; no clock runs ahead),
+ // and with s47.cryptid.Arc the woman by the road only on her one night of week three. Never the spine's lead, a big night or a promise kept.
+ if(!bForced&&!bSpine&&S47Cryptid::Refuses(Id,F->Seed(),Night,S47Cryptid::Yields()?1.:S47Cryptid::Here(),Why))return false;
  const bool bGround=!S47Hap::Background(Id);
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.

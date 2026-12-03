@@ -2,6 +2,7 @@
 #include "S47Cryptid.h"
 #include "S47AlienAgenda.h"
 #include "S47Audio.h"
+#include "S47DreadHaunt.h"
 #include "S47EarlyJN.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -12,12 +13,15 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "HAL/IConsoleManager.h"
+#include "Engine/World.h"
 
 namespace S47CryptidLocal
 {
  TAutoConsoleVariable<int32> CvQuiet(TEXT("s47.cryptid.Quiet"),1,TEXT("CRYPTID-QUIET-20261203 (Tom 3 Dec, the cryptids as one family): 1 near a cryptid (the Shadow Man, Red Hill, the grade and the little one in the hay door, the pump, the siege, the haul road, the figure that comes nearer on foot, the woman by the road) nothing can be read: the lamp, the walkie, the truck, the watch and the compass read nothing, ordinary causes too; the radio plays clean (no hiss, no bare carrier, no squelch); dogs and crickets go silent; the room's echo goes; no clock runs ahead; nothing is written down; the crew keeps off (no event of theirs starts there, none of them takes anybody there); night 4 has one such quiet with nothing in it; a photograph has a black unexposed patch where one stood; figure_near is always the Shadow Man's body. 0 exactly as before."));
  TAutoConsoleVariable<int32> CvArc(TEXT("s47.cryptid.Arc"),0,TEXT("CRYPTID-QUIET-20261203 (TOTAL-PAKKE 7.5, waiting for Tom's yes): 1 the month's cryptid nights trimmed to the design: Red Hill only on night 10, the grade only on night 21, the woman by the road once in week three, the Shadow Man on nights 22-27 by his draw and on night 29 only standing from 03:00 (no chase, no lost time), the pump, the siege and the haul road only after night 30. 0 (default) as now (s47.scen.EarlyJN's weeks)."));
- int32 ForceQuiet=-1,ForceArc=-1;
+ TAutoConsoleVariable<int32> CvShade(TEXT("s47.cryptid.FigureShade"),0,TEXT("CRYPTID-QUIET-20261203 (TOTAL-PAKKE 8 item 5, waiting for Tom's yes): 1 figure_near out in the county is always the Shadow Man's black body (never Nordic or Cosmic unless F10 names one), and it and the woman by the road are cryptids (their own quiet, the crew keeps off). 0 (default) as Tom chose before: figure_near's bodies by the seed, both the crew's."));
+ int32 ForceQuiet=-1,ForceArc=-1,ForceShade=-1;
+ bool bQuietLatch=false,bSoftHere=false,bExempt=false;
  struct FHeld{FString Key;FVector At=FVector::ZeroVector;uint8 Flags=0;double Stamp=0;};
  TArray<FHeld> Held;
  double PlayClock=0;      // seconds of play (Frame's Dt): the holds lapse by it, so a menu holds them as they are
@@ -32,8 +36,10 @@ namespace S47CryptidLocal
 
 bool S47Cryptid::On(){using namespace S47CryptidLocal;return ForceQuiet>=0?ForceQuiet!=0:CvQuiet.GetValueOnAnyThread()!=0;}
 bool S47Cryptid::ArcOn(){using namespace S47CryptidLocal;return ForceArc>=0?ForceArc!=0:CvArc.GetValueOnAnyThread()!=0;}
-S47Cryptid::FTestHold::FTestHold(int32 bQuiet,int32 bArc):WasQuiet(S47CryptidLocal::ForceQuiet),WasArc(S47CryptidLocal::ForceArc){S47CryptidLocal::ForceQuiet=bQuiet;S47CryptidLocal::ForceArc=bArc;}
-S47Cryptid::FTestHold::~FTestHold(){S47CryptidLocal::ForceQuiet=WasQuiet;S47CryptidLocal::ForceArc=WasArc;}
+bool S47Cryptid::ShadeOn(){using namespace S47CryptidLocal;return On()&&(ForceShade>=0?ForceShade!=0:CvShade.GetValueOnAnyThread()!=0);}
+S47Cryptid::FTestHold::FTestHold(int32 bQuiet,int32 bArc,int32 bShade):WasQuiet(S47CryptidLocal::ForceQuiet),WasArc(S47CryptidLocal::ForceArc),WasShade(S47CryptidLocal::ForceShade)
+{S47CryptidLocal::ForceQuiet=bQuiet;S47CryptidLocal::ForceArc=bArc;S47CryptidLocal::ForceShade=bShade;}
+S47Cryptid::FTestHold::~FTestHold(){S47CryptidLocal::ForceQuiet=WasQuiet;S47CryptidLocal::ForceArc=WasArc;S47CryptidLocal::ForceShade=WasShade;}
 
 S47Cryptid::EMeaning S47Cryptid::Meaning(int32 Night)
 {
@@ -77,7 +83,7 @@ void S47Cryptid::Hold(const TCHAR* Key,const FVector& At,uint8 Flags)
 }
 void S47Cryptid::Let(const TCHAR* Key){using namespace S47CryptidLocal;if(Key)Held.RemoveAll([Key](const FHeld& H){return H.Key==Key;});}
 
-double S47Cryptid::QuietAtWith(const FVector& At,int32 Night,uint8 NeedFlags)
+double S47Cryptid::QuietAtWith(const FVector& At,int32 Night,uint8 NeedFlags,uint8 SkipFlags)
 {
  using namespace S47CryptidLocal;
  if(!On()||At.ContainsNaN())return 0;
@@ -85,12 +91,12 @@ double S47Cryptid::QuietAtWith(const FVector& At,int32 Night,uint8 NeedFlags)
  double Best=0;
  for(const FHeld& H:Held)
  {
-  if(!Live(H)||(H.Flags&NeedFlags)!=NeedFlags)continue;
+  if(!Live(H)||(H.Flags&NeedFlags)!=NeedFlags||(H.Flags&SkipFlags))continue;
   Best=FMath::Max(Best,Falloff(FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(H.At.X,H.At.Z)),Reach));
  }
  return Best;
 }
-double S47Cryptid::QuietAt(const FVector& At){return QuietAtWith(At,S47CryptidLocal::NightNow);}
+double S47Cryptid::QuietAt(const FVector& At){return QuietAtWith(At,S47CryptidLocal::NightNow,FNone,FNone);} // (the gentle ones too: the dogs)
 int32 S47Cryptid::Bodies(TArray<FVector>& Out)
 {
  using namespace S47CryptidLocal;
@@ -101,13 +107,23 @@ int32 S47Cryptid::Bodies(TArray<FVector>& Out)
 }
 
 double S47Cryptid::Here(){return On()?S47CryptidLocal::HereK:0.;}
-bool S47Cryptid::Quiet(){return Here()>=QuietFrom;}
+bool S47Cryptid::Quiet(){return On()&&S47CryptidLocal::bQuietLatch;}
 bool S47Cryptid::Yields(){return On()&&S47CryptidLocal::bYieldHere;}
+bool S47Cryptid::Hush(){return Quiet()||(On()&&S47CryptidLocal::bSoftHere);}
+double S47Cryptid::Ease(double Was,double Want,double Dt)
+{
+ if(!FMath::IsFinite(Want))return 0;
+ Want=FMath::Clamp(Want,0.,1.);
+ if(Want>=Was||!FMath::IsFinite(Was))return Want;
+ return FMath::Max(Want,Was-FallPerSecond*(FMath::IsFinite(Dt)?FMath::Max(Dt,0.):0.));
+}
+bool S47Cryptid::Latch(bool bWas,double K){return bWas?K>=QuietTo:K>=QuietFrom;}
+void S47Cryptid::ExemptNext(bool bOn){S47CryptidLocal::bExempt=bOn;}
 
 void S47Cryptid::ResetSession()
 {
  using namespace S47CryptidLocal;
- Held.Reset();PlayClock=0;NightNow=0;HereK=0;bYieldHere=false;
+ Held.Reset();PlayClock=0;NightNow=0;HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;bExempt=false;
  // (VerbAt is kept: the next Frame with the audio puts the room's echo back if it was taken)
 }
 
@@ -115,7 +131,7 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
 {
  using namespace S47CryptidLocal;
  const bool bPlay=On()&&M&&M->IsFreeform()&&M->Freeform.IsValid()&&M->Player&&M->Web;
- if(!bPlay){Held.Reset();HereK=0;bYieldHere=false;}
+ if(!bPlay){Held.Reset();HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;}
  else
  {
   if(FMath::IsFinite(Dt)&&Dt>0)PlayClock+=FMath::Min(Dt,.5);
@@ -129,16 +145,20 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
    const FString& Ground=Haps->Ground();
    FVector GroundAt=FVector::ZeroVector;
    if(!Ground.IsEmpty()&&S47AlienAgenda::IsCryptid(Ground)&&Haps->LiveAt(GroundAt))Hold(*(TEXT("night:")+Ground),GroundAt,FBody);
-   // The little one in the hay door (night 1's, the enlarger's: no patch in the photograph, it is to be found there).
+   // The little one in the hay door, night 1's only (the enlarger's: no patch in the photograph, it is to be found there): a gentle quiet,
+   // the dogs and the crickets, nothing refused (the first hour's own events and photograph go on). Not the dread haunt's, which borrows
+   // the body at the player's habit spot (SARO, in week four), as FS47FreeformDirector's photo claim asks it.
    FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;
-   if(Haps->FirstHourFigureSubject(Box,Parts))Hold(TEXT("hayloft"),S47Three::ToThree(Box.GetCenter()),FYield);
+   if(NightNow==1&&FS47Happenings::FirstHourOn()&&Haps->FirstHourFigureShown()&&!S47DreadHaunt::FigureShown()&&Haps->FirstHourFigureSubject(Box,Parts))
+    Hold(TEXT("hayloft"),S47Three::ToThree(Box.GetCenter()),FSoft);
   }
   Lapse();
   double K=QuietAtWith(Eye,NightNow);
   bool bYield=QuietAtWith(Eye,NightNow,FYield)>=QuietFrom;
   // Night 4: a quiet with nothing in it, out on the land or the road, never at SARO.
   if(M->Web->Area()!=TEXT("saro")&&LoneNow(F.Seed(),NightNow,FS47Happenings::NightHour(Clock))){K=1;bYield=true;}
-  HereK=K;bYieldHere=bYield;
+  HereK=Ease(HereK,K,Dt);bYieldHere=bYield;bQuietLatch=Latch(bQuietLatch,HereK);
+  bSoftHere=QuietAtWith(Eye,NightNow,FSoft,FNone)>=QuietFrom;
  }
  // The room's own echo with it (US47Audio::ApplyVerb reads Here()): set again when it has moved.
  if(M&&IsValid(M->Audio)&&(FMath::Abs(HereK-VerbAt)>.05||(HereK<=0&&VerbAt>0)))
@@ -148,13 +168,15 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
  }
 }
 
-void S47Cryptid::Quieten(TArray<FS47OmenSource>& In,const FVector& Eye,double Strength)
+void S47Cryptid::Quieten(TArray<FS47OmenSource>& In,const FVector& Eye,double Strength,bool bHush)
 {
- if(!FMath::IsFinite(Strength)||Strength<=0)return;
- const double K=1-FMath::Clamp(Strength,0.,1.);
- for(FS47OmenSource& S:In)S.Severity*=K;
- In.RemoveAll([](const FS47OmenSource& S){return S.Severity<.01;});
- if(Strength<QuietFrom)return;
+ if(FMath::IsFinite(Strength)&&Strength>0)
+ {
+  const double K=1-FMath::Clamp(Strength,0.,1.);
+  for(FS47OmenSource& S:In)S.Severity*=K;
+  In.RemoveAll([](const FS47OmenSource& S){return S.Severity<.01;});
+ }
+ if(!bHush)return;
  FS47OmenSource Hush;Hush.Id=HushId;Hush.At=Eye;Hush.Severity=1;Hush.Reach=40;Hush.bHushOnly=true;
  In.Add(Hush);
 }
@@ -178,10 +200,20 @@ bool S47Cryptid::LoneNow(int32 Seed,int32 Night,double NightHour)
 bool S47Cryptid::Refuses(const FString& Id,int32 Seed,int32 Night,double Strength,FString& Why)
 {
  if(ArcOn()&&Id==TEXT("hitchhiker")&&Night>=1&&Night<=30&&Night!=HitchNight(Seed)){Why=TEXT("not her night (s47.cryptid.Arc)");return true;}
+ if(S47CryptidLocal::bExempt||Id==TEXT("big_night"))return false; // (a big night, the spine's lead, a promise kept: never the quiet's to refuse)
  if(On()&&Strength>=QuietFrom&&!S47AlienAgenda::IsCryptid(Id)){Why=TEXT("too quiet here: something not theirs holds the ground");return true;}
  return false;
 }
-bool S47Cryptid::NearIsShade(const FString& Want){return On()&&Want.IsEmpty();}
+bool S47Cryptid::NearIsShade(const FString& Want){return ShadeOn()&&Want.IsEmpty();}
+bool S47Cryptid::LensSees(UWorld* World,const FVector& LensUE,const FVector& ChestUE)
+{
+ if(!World)return true;
+ const double Len=FVector::Distance(LensUE,ChestUE);
+ if(Len<=BodyClearCm)return true;
+ FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47CryptidLens),true);
+ if(!World->LineTraceSingleByChannel(Hit,LensUE,ChestUE,ECC_Visibility,Q))return true;
+ return Hit.Distance>=Len-BodyClearCm; // (what it hit is the figure itself, or something at it)
+}
 
 int32 S47Cryptid::HitchNight(int32 Seed)
 {
@@ -259,6 +291,10 @@ bool S47Cryptid::SelfTest(TArray<FString>& Lines)
   Hold(TEXT("test"),FVector(0,0,0),FBody);Let(TEXT("test"));
   Bk&=QuietAtWith(FVector(0,0,0),12)==0;
   {const FTestHold Off(0,0);Hold(TEXT("off"),FVector(0,0,0),FBody);Bk&=QuietAtWith(FVector(0,0,0),12)==0&&!Held.ContainsByPredicate([](const FHeld& H){return H.Key==TEXT("off");});}
+  // FSoft: only the gentle quiet (QuietAt, the dogs), never the player's strength nor the crew's keeping off
+  Hold(TEXT("soft"),FVector(0,0,0),FSoft);
+  Bk&=QuietAtWith(FVector(10,0,0),1)==0&&QuietAtWith(FVector(10,0,0),1,FSoft,FNone)==1&&QuietAtWith(FVector(10,0,0),1,FYield,FNone)==0;
+  Let(TEXT("soft"));
   Check(Bk,FString::Printf(TEXT("a hold is quiet round it (%.2f at 50 m, %.2f at 200 m, nothing at 400 m), its body for the photograph, the crew's keeping off only where it says; it lapses unsaid and is let go; nothing with s47.cryptid.Quiet 0"),Near,Edge));
  }
  {
@@ -266,10 +302,15 @@ bool S47Cryptid::SelfTest(TArray<FString>& Lines)
   FS47OmenSource A;A.Id=TEXT("visit");A.At=FVector(10,0,0);A.Severity=.9;A.Reach=70;Src.Add(A);
   FS47OmenSource Bs;Bs.Id=TEXT("marks");Bs.At=FVector(5,0,0);Bs.Severity=.12;Bs.Reach=16;Bs.bResidual=true;Src.Add(Bs);
   TArray<FS47OmenSource> Half=Src,Full=Src,None=Src;
-  Quieten(Half,FVector::ZeroVector,.2);Quieten(Full,FVector::ZeroVector,1);Quieten(None,FVector::ZeroVector,0);
+  TArray<FS47OmenSource> Soft=Src;
+  Quieten(Half,FVector::ZeroVector,.2,false);Quieten(Full,FVector::ZeroVector,1,true);Quieten(None,FVector::ZeroVector,0,false);Quieten(Soft,FVector::ZeroVector,0,true);
+  // the gentle one (night 1's hay door): every source as it is, and only the hush beside them
+  const bool bSoftOk=Soft.Num()==3&&Soft[0].Severity==Src[0].Severity&&Soft[2].Id==HushId;
+  // the edge: up at once, down slowly; quiet from QuietFrom, let go only under QuietTo
+  const bool bEdge=Ease(0,1,.1)==1&&Ease(1,0,.5)>.7&&Ease(1,0,10)==0&&!Latch(false,.3)&&Latch(false,.4)&&Latch(true,.3)&&!Latch(true,.2);
   const bool bHush=Full.Num()==1&&Full[0].Id==HushId&&Full[0].bHushOnly&&Full[0].Severity>=.35;
   const double LvFull=FS47Omen::LevelAt(FVector::ZeroVector,Full),LvHalf=FS47Omen::LevelAt(FVector::ZeroVector,Half),LvNone=FS47Omen::LevelAt(FVector::ZeroVector,None);
-  Check(bHush&&LvFull==0&&FS47Omen::LevelRealAt(FVector::ZeroVector,Full)==0&&LvHalf<LvNone&&LvHalf>0&&None.Num()==2&&!FS47Omen::MissesFor(1,4,HushId,ES47OmenChannel::Hush),
+  Check(bSoftOk&&bEdge&&bHush&&LvFull==0&&FS47Omen::LevelRealAt(FVector::ZeroVector,Full)==0&&LvHalf<LvNone&&LvHalf>0&&None.Num()==2&&!FS47Omen::MissesFor(1,4,HushId,ES47OmenChannel::Hush),
    FString::Printf(TEXT("the Omen near one: every source down by the strength (level %.2f, %.2f in its edge, %.2f without), quiet: only a hush the night's sounds hear, never missed"),LvFull,LvHalf,LvNone));
  }
  {
@@ -287,12 +328,16 @@ bool S47Cryptid::SelfTest(TArray<FString>& Lines)
   Check(B&&Ins==0,TEXT("night 4's quiet with nothing in it: after 22:00 (never before), 60 to 90 s, only that night; nothing with the switch off"));
  }
  {
-  const FTestHold T(1,0);
+  const FTestHold T(1,0,1);
   FString Why;
   bool B=Refuses(TEXT("clock_ahead"),1,12,1,Why)&&Refuses(TEXT("landing"),1,12,.5,Why)&&!Refuses(TEXT("landing"),1,12,.2,Why)&&!Refuses(TEXT("figure_near"),1,12,1,Why)&&!Refuses(TEXT("hitchhiker"),1,12,1,Why)
    &&S47AlienAgenda::IsCryptid(FString(TEXT("figure_near")))&&S47AlienAgenda::IsCryptid(FString(TEXT("hitchhiker")))&&NearIsShade(FString())&&!NearIsShade(TEXT("nordic"));
-  {const FTestHold Off(0,0);B&=!Refuses(TEXT("clock_ahead"),1,12,1,Why)&&!S47AlienAgenda::IsCryptid(FString(TEXT("figure_near")))&&!S47AlienAgenda::IsCryptid(FString(TEXT("hitchhiker")))&&!NearIsShade(FString());}
-  Check(B,TEXT("in the quiet none of the crew's things start (no clock runs ahead), the cryptids' own do; figure_near and the woman by the road are cryptids, figure_near the Shadow Man's body unless F10 names one; all as before with the switch off"));
+  // never the big night, nor what is exempted (the spine's lead and a promise kept go round Refuses in StartEvent; PlayPromised exempts)
+  B&=!Refuses(TEXT("big_night"),1,13,1,Why);
+  ExemptNext(true);B&=!Refuses(TEXT("landing"),1,12,1,Why);ExemptNext(false);B&=Refuses(TEXT("landing"),1,12,1,Why);
+  {const FTestHold Def(1,0,0);B&=!S47AlienAgenda::IsCryptid(FString(TEXT("figure_near")))&&!S47AlienAgenda::IsCryptid(FString(TEXT("hitchhiker")))&&!NearIsShade(FString())&&Refuses(TEXT("figure_near"),1,12,1,Why);}
+  {const FTestHold Off(0,0,1);B&=!Refuses(TEXT("clock_ahead"),1,12,1,Why)&&!S47AlienAgenda::IsCryptid(FString(TEXT("figure_near")))&&!S47AlienAgenda::IsCryptid(FString(TEXT("hitchhiker")))&&!NearIsShade(FString());}
+  Check(B,TEXT("in the quiet none of the crew's things start (no clock runs ahead), the cryptids' own do, never a big night or a kept promise; with s47.cryptid.FigureShade 1 figure_near and the woman by the road are cryptids and figure_near the Shadow Man's body unless F10 names one (0, the default: as Tom chose); all as before with the quiet off"));
  }
  {
   bool B=true;
