@@ -55,6 +55,14 @@ namespace S47HiveMark
  // what was shown tonight and how often the player noticed C given.
  SIGNAL47_API FMark ForWith(bool bOn, int32 Only, EChannel C, int32 Night, int32 Seed, bool bHiveAct, bool bLure, uint32 ShownTonight, int32 Noticed);
  SIGNAL47_API FMark For(EChannel C, int32 Night, int32 Seed, bool bHiveAct, bool bLure);
+ // MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror-critique3.md: "fourteen channels make the mark wallpaper"): s47.hive.MarkFewer 1 cuts
+ // the notebook (indent, margin, map), the printer before night 29 (the night-29/30 sheet stays), the dogs (the week-one three too), the
+ // truck's dash and the phone's ring: For refuses them (bShow false, the stage kept), so each does what it did without the mark. Also
+ // past s47.hive.MarkOnly and the picture tests. Kept: TUNE zoom, waterfall, readout, OPS line, ground, lights, sound, photo, dishes.
+ // 0: every channel as before. ForWith stays pure and uncut (its callers pass what For would).
+ SIGNAL47_API bool FewerOn();                                    // s47.hive.MarkFewer
+ SIGNAL47_API bool CutWith(bool bFewer, EChannel C, int32 Night); // pure
+ SIGNAL47_API bool Cut(EChannel C, int32 Night);                  // CutWith(FewerOn(), ...)
 
  // ---- the shape ----
  SIGNAL47_API void Points(EStage S, FVector2D (&Out)[4], int32& OutN); // (0,0),(1,0),(2,0),(2.62,-.5); mirrored in week 3; Missing: N 3, Out[3] the gap
