@@ -616,6 +616,7 @@ void FS47EventBeats::Stop()
  if(ShotCam)ShotCam->Stop(); // SHOT-BEAT-01: the camera as it was
  if(LampLeft>0&&M&&M->Night&&M->Night->Flashlight)S47EventScriptLocal::Steady(M); // EVENT-VOCAB-20261204
  LampLeft=0;
+ if(M)S47WorldCmd::EndFlickers(M,TEXT("event:")); // review of f675ee536: the cmd beats' flickers end with their runner
 }
 
 bool FS47EventBeats::Advance(FRun& R,double Dt)

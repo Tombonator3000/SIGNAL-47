@@ -4,7 +4,7 @@
 class US47Main;
 class UWorld;
 
-// EVENT-VOCAB-20261204 (NattForNatt PLAN item 11: "Ett hendelsesformat og ett kommandovokabular (på, av, flimre, lås)"). One small
+// EVENT-VOCAB-20261204 (NattForNatt PLAN item 11: "Ett hendelsesformat og ett kommandovokabular (paa, av, flimre, laas)"). One small
 // shared way to say what an event does to a thing in the world: a target (kind:id), a verb, and how long, how hard and which seed.
 // It is a consolidation, not a new system: every route calls the implementation that was already there, unchanged.
 //
@@ -13,15 +13,17 @@ class UWorld;
 //          laas -> lock, wave -> pulse)
 //
 // The routes (S47WorldCmd.cpp, Routes()):
-//   flashlight            flicker: FS47Flashlight::Flicker(intensity, source); on: steady again (Flicker(0, source))
+//   flashlight            flicker: FS47Flashlight::Flicker(intensity, source), ended by itself after duration (1.5 s when 0) per
+//                         source, the latest end winning; on: steady again (Flicker(0, source))
 //   town[:lamps]          pulse: Caliche's street lamps go out one by one and come back (FS47Town::LampWave)
 //   node:<web key>        on / off: AS47Web::SetVisible (the event scripts' show and hide)
 //   room:<saro room>      on / off: FS47RoomLights::SetDark (out for a moment, nothing saved; control, corridor, records, office)
-//   door:<saro door id>   lock / unlock: S47SaroLocks::SetLocked (the lock's state only)
+//   door:<saro door id>   lock / unlock: S47SaroLocks::SetLocked (the lock's state only); never in a shipping build, and only in a
+//                         developer run where F10 locks its developer lines (s47.cmd itself is gated the same way)
 //   gear                  pulse: a sign at the player the lamp, walkie, truck and screens answer (FS47Omen::Post, intensity, duration)
 // A verb a target does not take, a target not here, or a kind nobody routes is one log line and nothing happens.
 // Every Apply logs "S47: cmd <kind:id> <verb> ...: <what happened>". Duration is the caller's to keep where a route has no
-// timer of its own (the event script's flashlight beat keeps its own, as before). Seed is carried for routes that draw; none does yet.
+// timer of its own. Seed is carried for routes that draw; none does yet.
 enum class ES47Verb : uint8 { On, Off, Flicker, Lock, Unlock, Pulse, Count };
 
 struct FS47WorldCmd
@@ -59,5 +61,8 @@ namespace S47WorldCmd
  SIGNAL47_API bool Apply(UWorld* World, const FS47WorldCmd& C, FString* OutWhat = nullptr);
  // Parse and Apply; a text that does not parse is logged and does nothing.
  SIGNAL47_API bool ApplyText(US47Main* M, const FString& Text, const FString& Source = TEXT("cmd"), FString* OutWhat = nullptr);
+ constexpr double DefaultFlickerSecs=1.5;
+ // Ends now every commanded flicker of this game whose source starts with Prefix (the event runner's Stop: "event:"); how many.
+ SIGNAL47_API int32 EndFlickers(US47Main* M,const FString& Prefix);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
