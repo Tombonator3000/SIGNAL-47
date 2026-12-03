@@ -5,6 +5,7 @@
 #include "S47Happenings.h"
 #include "S47WeekCase.h"
 #include "S47Audio.h"
+#include "S47Crosstalk.h"
 #include "S47DishArray.h"
 #include "S47DishesFollow.h"
 #include "S47Dread30.h"
@@ -384,7 +385,8 @@ namespace S47DreadArrayLocal
 				const ES47GlanceDo Did = Rd == ES47GlanceReady::Free ? FS47Glance::Of(M).Request(P, ES47GlanceKind::DishFaces, TEXT("a dish aimed at the station"), true, false, G.S.bTaught) : ES47GlanceDo::None;
 				if (Did == ES47GlanceDo::None && Rd == ES47GlanceReady::Free) { G.NoticeWait = 2; break; }
 				Fd.bNoticed = true; Fd.SeenNight = NightNow;
-				const bool bThought = !G.S.bTaught && G.ThoughtNight != NightNow && M->UI;
+				// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): the thought at most once in a save (asked last: only spent when it would be said)
+				const bool bThought = !G.S.bTaught && G.ThoughtNight != NightNow && M->UI && S47Crosstalk::SayOnce(M->Freeform ? M->Freeform->Attention.Get() : nullptr, TEXT("dish_thought"));
 				if (bThought) G.ThoughtNight = NightNow;
 				if (bThought)
 					M->UI->Thought(Fd.At == EAt::Truck ? TEXT("The dishes by the truck are aimed at it. Nobody sent them there.") : TEXT("That dish is aimed at the control room window. Nothing in the log sent it there."), 5.5f);

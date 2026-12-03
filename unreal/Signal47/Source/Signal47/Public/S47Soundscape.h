@@ -79,6 +79,15 @@ public:
 	bool InDeadAir() const { return DeadAirLeft > 0; }
 	int32 DeadAirs() const { return DeadAirCount; }
 	static bool DeadAirSelfTest(TArray<FString>& Lines);
+	/** HORROR-CRIT3-20261203 (s47.audio.DeadAirBeat, default 1; horror critique 3 change 9): from week 3 a dead air that runs its course
+	 *  ends with one beat, the Hive's motif's fourth (S47HiveMark::Beats: a quarter tone low), a soft thud DeadAirBeatM behind the
+	 *  player, DeadAirBeatLead s before the world comes back: the Hive's silence answers, the crypt ids' quiet never does. Week 2 as
+	 *  before (nothing after); broken off by something real: nothing. 0: as before. */
+	static bool DeadAirBeatOn();
+	static bool DeadAirBeatNow(bool bOn, int32 Week, double LeftBefore, double LeftAfter);
+	static FVector BehindOf(const FVector& Ear, const FVector& Forward, double Metres); // three.js, y up: on the ground plane, behind
+	static float DeadAirBeatRate(); // the motif's fourth as a playback rate
+	static constexpr double DeadAirBeatLead = .5, DeadAirBeatM = 3.;
 
 private:
 	US47Main* M = nullptr;
@@ -99,6 +108,7 @@ private:
 	void StepHush(double Dt);
 	// SOUND-MOOD-20261203: the dead air (seconds left of it, and of the ledger's hold after), the nights it has come on
 	double DeadAirLeft = 0, DeadAirHold = 0;
+	int32 DeadAirWk = 0; // HORROR-CRIT3-20261203: the week of the dead air now running
 	int32 DeadAirCount = 0;
 	TSet<int32> DeadAirDone, DeadAirArmed; // (armed: its hour seen ahead in play, so a Continue past it never replays it)
 	void StepDeadAir(double Dt);

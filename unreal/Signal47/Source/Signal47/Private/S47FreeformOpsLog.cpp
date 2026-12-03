@@ -3,10 +3,13 @@
 #include "HAL/IConsoleManager.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
+#include "HAL/PlatformTime.h"
+#include "Widgets/SCompoundWidget.h"
 
 namespace S47FreeformOpsLogLocal
 {
  TAutoConsoleVariable<int32> OflCvOn(TEXT("s47.hive.OpsFreeform"),1,TEXT("OPS-FREEFORM-20261203 (the owner asked for an unknown line in the OPS log; Freeform never opens Story's west-desk SHOW LOG): 1 Freeform's OPS / DAILY WORK lists the night's console log under the work queue (the printer, the logon, the Hive's foreign lines), in the page's own small text; the page on screen with the mark's dots counts as the OPS line noticed. 0: the page as before."));
+ TAutoConsoleVariable<int32> OflCvInQueue(TEXT("s47.hive.OpsLogInQueue"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: the panel was below the fold): 1 OPS / DAILY WORK's console log stands in the work queue's column under SHOW EARLIER WORK, on screen without scrolling. 0: under the page, as before."));
  constexpr double OflDay=86400.,OflMorning=8*3600.;
  double OflWrap(double V){return FMath::Fmod(FMath::Fmod(V,OflDay)+OflDay,OflDay);}
  double OflOrder(double Clock){return OflWrap(Clock-OflMorning);} // the night's order: 08:00 first, 07:59 last
@@ -14,6 +17,7 @@ namespace S47FreeformOpsLogLocal
 }
 
 bool S47FreeformOpsLog::On(){return S47FreeformOpsLogLocal::OflCvOn.GetValueOnAnyThread()!=0;}
+bool S47FreeformOpsLog::InQueueOn(){return S47FreeformOpsLogLocal::OflCvInQueue.GetValueOnAnyThread()!=0;}
 
 void S47FreeformOpsLog::Add(TArray<FLine>& Log,int32 Night,double Clock,TOptional<double> Shown,const FString& Text)
 {
@@ -55,6 +59,54 @@ TArray<FString> S47FreeformOpsLog::Rows(const TArray<FLine>& Log,int32 Night,boo
  TArray<FString> Out;
  for(const int32 I:Pick){Out.Add(Row(Log[I]));bOutCarries|=S47HiveMark::OpsCarries(Log[I].Text);}
  return Out;
+}
+
+FString S47FreeformOpsLog::CarryingRow(const TArray<FString>& Rows)
+{
+ for(int32 I=Rows.Num()-1;I>=0;--I)if(S47HiveMark::OpsCarries(Rows[I]))return Rows[I];
+ return FString();
+}
+
+// HORROR-CRIT3-20261203: a box that says how much of it was painted in view
+class SS47OpsLogWatch:public SCompoundWidget
+{
+public:
+ SLATE_BEGIN_ARGS(SS47OpsLogWatch){} SLATE_DEFAULT_SLOT(FArguments,Content) SLATE_END_ARGS()
+ TFunction<void(double,double)> OnPainted;
+ void Construct(const FArguments& InArgs){ChildSlot[InArgs._Content.Widget];ForceVolatile(true);}
+ virtual int32 OnPaint(const FPaintArgs& Args,const FGeometry& Geo,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bParentEnabled)const override
+ {
+  const FSlateRect Mine=Geo.GetLayoutBoundingRect();
+  const bool bAcross=Mine.Right>Cull.Left&&Mine.Left<Cull.Right;
+  const double InView=bAcross?S47FreeformOpsLog::ShareInView(Mine.Top,Mine.Bottom,Cull.Top,Cull.Bottom):0.;
+  if(OnPainted)OnPainted(InView,FPlatformTime::Seconds());
+  return SCompoundWidget::OnPaint(Args,Geo,Cull,Out,Layer,Style,bParentEnabled);
+ }
+};
+
+TSharedRef<SWidget> S47FreeformOpsLog::Watched(const TSharedRef<SWidget>& Inner,TFunction<void(double InView,double PaintedAt)> OnPainted)
+{
+ const TSharedRef<SS47OpsLogWatch> W=SNew(SS47OpsLogWatch)[Inner];
+ W->OnPainted=MoveTemp(OnPainted);
+ return W;
+}
+
+double S47FreeformOpsLog::ShareInView(double MineTop,double MineBottom,double CullTop,double CullBottom)
+{
+ const double Tall=MineBottom-MineTop,Room=CullBottom-CullTop;
+ if(!(Tall>0.)||!(Room>0.))return 0.;
+ const double Shown=FMath::Min(MineBottom,CullBottom)-FMath::Max(MineTop,CullTop);
+ return FMath::Clamp(Shown/FMath::Min(Tall,Room),0.,1.);
+}
+
+bool S47FreeformOpsLog::SeenStep(double& Acc,double& Last,FString& Watching,const FString& Row,const FString& Counted,double InView,bool bOpen,double PaintedAt,double Need)
+{
+ const double Gap=Last<0.||!FMath::IsFinite(Last)?1e3:PaintedAt-Last;
+ Last=PaintedAt;
+ const bool bAgain=Gap>GapS||Gap<0.||Row!=Watching; // (the first paint after a break counts no time)
+ if(bAgain){Acc=0;Watching=Row;}
+ const bool bLooked=!Row.IsEmpty()&&Row!=Counted&&bOpen&&InView>=InViewNeed;
+ return S47HiveMark::SeenFor(Acc,bLooked,bAgain?0.:Gap,Need);
 }
 
 TArray<FString> S47FreeformOpsLog::Save(const TArray<FLine>& Log)
@@ -119,5 +171,24 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
  bool bClean=true;
  for(const TCHAR* W:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos")})bClean&=!FString(Title).Contains(W);
  Check(bClean,TEXT("the panel's title says nothing it should not"));
+ // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): the newest row with the dots is the one to be seen; none, nothing
+ {
+  const TArray<FString> NoDots={TEXT("DAY 13 02:15:40  PRINTER  OUT 1 PAGE")};
+  TArray<FString> TwoDots=NoDots;TwoDots.Add(FString(TEXT("02:00:44         1420.37  212  -20 LY  "))+S47HiveMark::Text(S47HiveMark::EStage::Fourth));
+  TwoDots.Add(FString::ChrN(17,TEXT(' '))+S47HiveMark::HeldLine());TwoDots.Add(TEXT("DAY 13 03:00:00  PRINTER  FORM FEED"));
+  Check(CarryingRow(NoDots).IsEmpty()&&CarryingRow(TwoDots)==TwoDots[2],TEXT("the line to be seen is the newest that ends in the mark's dots"));
+  // in view against what can show: a panel taller than the screen still reaches 1; half scrolled off is half; off is 0
+  Check(FMath::IsNearlyEqual(ShareInView(0.,2000.,100.,900.),1.)&&FMath::IsNearlyEqual(ShareInView(800.,1000.,0.,900.),.5)&&ShareInView(1000.,1200.,0.,900.)==0.&&FMath::IsNearlyEqual(ShareInView(100.,300.,0.,900.),1.),
+   TEXT("in view: measured against the panel or the screen, whichever is smaller"));
+  // the session's clock: paints every frame through rebuilds count on; a gap over half a second or another line starts again
+  double SsAcc=0,SsLast=-1;FString SsRow;int32 SsFires=0;
+  for(int32 I=0;I<200;++I)SsFires+=SeenStep(SsAcc,SsLast,SsRow,TEXT("a"),FString(),1.,true,10.+I/60.,3.)?1:0;
+  const bool bRebuildKeeps=SsFires==1;
+  double SgAcc=0,SgLast=-1;FString SgRow;int32 SgFires=0;
+  for(int32 I=0;I<400;++I){const double At=10.+I/60.+(I>=100?1.:0.)+(I>=200?1.:0.)+(I>=300?1.:0.);SgFires+=SeenStep(SgAcc,SgLast,SgRow,TEXT("a"),FString(),1.,true,At,3.)?1:0;}
+  double ScAcc=0,ScLast=-1;FString ScRow;int32 ScFires=0;
+  for(int32 I=0;I<400;++I)ScFires+=SeenStep(ScAcc,ScLast,ScRow,TEXT("a"),TEXT("a"),1.,true,10.+I/60.,3.)+SeenStep(ScAcc,ScLast,ScRow,TEXT("b"),TEXT("a"),.5,true,10.+I/60.+.001,3.);
+  Check(bRebuildKeeps&&SgFires==0&&ScFires==0,TEXT("seen for 3 s once, through page rebuilds; breaks in the painting, a line counted before or a panel half out of view never count"));
+ }
  return bOk;
 }

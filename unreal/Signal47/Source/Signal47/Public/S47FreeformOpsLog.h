@@ -1,6 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 
+class SWidget;
+
 // OPS-FREEFORM-20261203 (s47.hive.OpsFreeform, default 1): Freeform's own OPS PC shows the console log. The station's console lines
 // (AS47Story::ConsoleLog: the printer, the operator's logon, the telex, the Hive's foreign lines: S47HiveAuthor's LureOps line, the
 // mark's OpsLine with its dots, the week-4 lines and night 30's held line) were only on Story's west-desk command line (SHOW LOG),
@@ -11,6 +13,9 @@
 namespace S47FreeformOpsLog
 {
  SIGNAL47_API bool On();
+ // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue, default 1): the panel stands in the work queue's column under SHOW EARLIER WORK,
+ // on screen without scrolling. 0: under the page, below the fold, as before.
+ SIGNAL47_API bool InQueueOn();
  struct FLine
  {
   int32 Night=0;            // FS47FreeformSession::NightOf of the clock when it was logged
@@ -29,6 +34,21 @@ namespace S47FreeformOpsLog
  // The rows the page shows on Night: lines of that night and the one before, the last Most of them, the latest foreign line kept in
  // when later lines would push it out. bOutCarries: a row ends in the mark's dots.
  SIGNAL47_API TArray<FString> Rows(const TArray<FLine>& Log,int32 Night,bool& bOutCarries);
+ // HORROR-CRIT3-20261203 (s47.hive.HonestNotice, horror critique 3 change 4): the newest of Rows that ends in the mark's dots ("": none).
+ // The page counts it noticed only when it is a line not counted before and it has stood in view for S47HiveMark::OpsSeenS.
+ SIGNAL47_API FString CarryingRow(const TArray<FString>& Rows);
+ // Inner, reporting each time it is painted how much of it is in view and the real clock (FPlatformTime::Seconds) of the paint. In view:
+ // 0 to 1, its visible height over the height it could show at most (its own, or what its parents let show when it is taller), so a
+ // panel taller than the screen still reaches 1; scrolled away or below the fold it is not painted at all, or only in part. The caller
+ // keeps the clock between paints (a rebuilt page is a new widget).
+ SIGNAL47_API TSharedRef<SWidget> Watched(const TSharedRef<SWidget>& Inner, TFunction<void(double InView, double PaintedAt)> OnPainted);
+ // Pure: the share in view of a span Mine (its top and bottom) inside the visible span Cull.
+ SIGNAL47_API double ShareInView(double MineTop, double MineBottom, double CullTop, double CullBottom);
+ // Pure, the session's side: one paint at PaintedAt. Acc (seconds the line Row has stood in view), Last (the last paint's clock) and
+ // Watching (the row Acc is for) are kept by the caller across rebuilds; a gap over GapS between paints (the page shut or hidden) or
+ // another row starts Acc again. True once, when Row (not empty, not Counted) has stood in view (InView >= InViewNeed and bOpen) for Need.
+ inline constexpr double GapS = .5, InViewNeed = .9;
+ SIGNAL47_API bool SeenStep(double& Acc, double& Last, FString& Watching, const FString& Row, const FString& Counted, double InView, bool bOpen, double PaintedAt, double Need);
  SIGNAL47_API TArray<FString> Save(const TArray<FLine>& Log);
  SIGNAL47_API TArray<FLine> Load(const TArray<FString>& Saved);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
