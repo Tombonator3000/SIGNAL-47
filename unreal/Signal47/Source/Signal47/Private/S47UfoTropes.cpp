@@ -19,6 +19,7 @@
 #include "S47Hive.h"
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
+#include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47OpenLand.h"
@@ -378,6 +379,9 @@ namespace S47UfoTropesLocal
  bool Claim(US47Main* M,EKind K,int32 Night)
  {
   FState& St=S();
+  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): an event trope or the visit at the cot needs the night's loud slot; refused, it is asked
+  // again at the next look (the Hive's holds lapse at 02:30) and nothing of it is spent
+  if((EventKind(K)||K==EKind::SleepVisit)&&M&&M->Freeform&&!S47LoudSlots::Claim(S47LoudSlots::ESys::Trope,Night,FS47Happenings::NightHour(M->Freeform->Clock()),false,Name(K)))return false;
   St.bDone[int32(K)]=true;
   // once a night, kept in the save (FS47Attention's said keys): a Continue does not run it again
   if(M&&M->Freeform&&M->Freeform->Attention&&!M->Freeform->Attention->FeltSayOnce(FString::Printf(TEXT("ufotrope:%s:n%d"),Name(K),Night)))return false;

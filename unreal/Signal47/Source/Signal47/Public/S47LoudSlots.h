@@ -1,0 +1,80 @@
+#pragma once
+#include "CoreMinimal.h"
+
+// LOUD-SLOTS-20261203 (horror critique 3, change 10, scratch-bm/night-20261202/horror-critique3.md: «Ett felles natt-tak»): one shared
+// budget a night for everything the player can see or hear that is loud. Each module kept its own cap (the ledger's, the light act's,
+// the weekly craft's, the tropes', the cryptids' nights), and nothing counted across them: a night of weeks 3-4 could have the lure's act,
+// a pacer, the dog wave, the landing, a ledger beat, the light act and the craft at once. When everything happens nothing is frightening.
+//
+//   Slots(Night)  week 1: 1, week 2: 1, week 3: 2, week 4 (22-27): 3; the finale as TOTAL-PAKKE.md part 3 has it: 28 and 29 two
+//                 (the story's own night counts one: one more for the Hive), 30 one (only the story's departure). After the month 3.
+//   Who claims    the dread ledger's beats (S47Dread30 Want), the tropes' event starts (S47UfoTropes), the light act (S47LightAct), the
+//                 weekly close craft and the window flood (S47UfoClose), a cryptid's early night (S47EarlyJN, asked when the Hive plans),
+//                 the lure's hook act (S47HiveAuthor) and the big glimpse: the tall one at the PC screen (S47ScreenTall).
+//                 Quiet things never claim: ambience, the mark's small channels, the Omen, the small figures far off, week one's
+//                 background formations.
+//   Exempt        a ledger beat the week must still land, a week case's night, a big night and the owner's fixed story nights (25, 27,
+//                 28-30), the weekly craft on its make-up night (the week owes as many crafts as it has nights left). They count, and
+//                 they are never refused. Such a night begins with its own act counted (the night's own).
+//   Order         after the exempt, the Hive's plan order: tonight's tactic orders the systems (S47LoudSlots::OrderFor), and a system the
+//                 plan expects tonight (Expect: the hook, the craft, the trope, the light pick, the ledger's list) holds its slot against
+//                 those after it until 02:30 (HoldUntil) or until it comes or is let go (Release).
+//   Refused       an act the system can bring another night of the week comes then (the craft's quota is owed still, the window flood is
+//                 once a game, a ledger beat's week goes on, a trope is asked again later tonight once the holds lapse); else it is dropped
+//                 (the hook falls back to the plan's own act; a cryptid's early night is given up: S47EarlyJN::Yield).
+//   Gates         nothing here opens anything: Tom's 22:00 and night-5 rule for near contact, the weekly rise and every module's own caps
+//                 stay as they were; this only says no.
+// Logged: one line a claim and one a refusal (S47: loud slots: ...); F10 "Hive: loud slots tonight" reads Readout().
+//   s47.hive.LoudSlots 1 (default) as above; 0: as before (every claim granted, nothing counted).
+// Not saved: a Continue starts the night's count afresh (the modules' own once-a-night marks still hold).
+namespace S47LoudSlots
+{
+ enum class ESys : uint8 { Dread, Trope, Light, Craft, Flood, Cryptid, Hook, Glimpse, Count };
+ SIGNAL47_API const TCHAR* SysName(ESys S);
+ inline constexpr int32 SysN=int32(ESys::Count);
+ inline constexpr double HoldUntil=26.5; // night hours (24 and over past midnight): the plan's holds lapse at 02:30
+
+ // ---- pure ----
+ SIGNAL47_API int32 Slots(int32 Night);
+ SIGNAL47_API bool StoryNight(int32 Night); // the owner's fixed story nights: 25 and 27 authored, 28-30 the finale
+ // The Hive's order of the loud systems by tonight's tactic (S47HiveCore's T*; anything else: the watching order). Out: SysN entries.
+ SIGNAL47_API void OrderFor(uint8 Tactic,ESys* Out);
+ // The weekly craft's make-up night: the week owes Owed crafts and has no more nights than that left (LastNight its last craft night).
+ SIGNAL47_API bool CraftMakeUp(int32 Night,int32 LastNight,int32 Owed);
+
+ // One night's budget (pure: the self-test runs many; the game keeps one, Live).
+ struct SIGNAL47_API FNight
+ {
+  int32 Night=0,SlotsN=0,Used=0,Exempt=0;
+  uint8 Rank[SysN]={};          // the system's place in tonight's order (0 first)
+  bool bExpect[SysN]={};        // the plan expects it tonight and it has not come (nor been let go)
+  TArray<FString> Granted;      // "sys:what" granted tonight (a claim again is free)
+  TArray<FString> Refused;      // "sys:what" refused tonight (the log says so once)
+  TArray<FString> Said;         // what came, for the readout
+  void Begin(int32 InNight,int32 InSlots,const ESys* Order,bool bOwnAct);
+  void Expect(ESys S,bool bOn=true);
+  int32 HeldAbove(ESys S,double NightHour) const;
+  // May: would a claim be granted now (nothing spent). Claim: granted, it counts (once per sys and what a night). bExempt: always.
+  bool May(ESys S,const FString& What,double NightHour,bool bExempt) const;
+  bool Claim(ESys S,const FString& What,double NightHour,bool bExempt);
+  // Took: it came (counted, never refused: a big night's light, an act noted after its own gate let it).
+  void Took(ESys S,const FString& What,bool bExempt);
+  bool Had(ESys S,const FString& What) const;
+ };
+
+ // ---- the game ----
+ SIGNAL47_API bool On(); // s47.hive.LoudSlots and the Hive
+ SIGNAL47_API void SetForTest(int32 On); // -1 gives the switch back
+ // From S47HiveAuthor::PrepareNight: tonight's slots, and whether the night is a week case's, a big night's or the story's own.
+ SIGNAL47_API void BeginNight(int32 Night,bool bOwnAct);
+ // From S47HiveAuthor::OnPlan: tonight's order by the plan's tactic, and what the plan expects.
+ SIGNAL47_API void SetOrder(int32 Night,uint8 Tactic);
+ SIGNAL47_API void Expect(ESys S,int32 Night);
+ SIGNAL47_API void Release(ESys S,int32 Night);
+ SIGNAL47_API bool May(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
+ SIGNAL47_API bool Claim(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
+ SIGNAL47_API void Took(ESys S,int32 Night,bool bExempt,const FString& What);
+ SIGNAL47_API FString Readout(); // F10 and the log: "night 17: 1 of 2 slots (dread WrongCall); held: craft; refused: trope pacer"
+ SIGNAL47_API void Reset();      // a new session
+ SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

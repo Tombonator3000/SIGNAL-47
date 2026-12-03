@@ -1,5 +1,6 @@
 // LIGHTS-ONE-20261203: one light act a night (S47LightAct.h).
 #include "S47LightAct.h"
+#include "S47LoudSlots.h"
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveCore.h"
@@ -68,8 +69,16 @@ FString S47LightAct::HivePick(int32 Night)
 			if (Acts.IsValidIndex(Mind->Plan.Act[I]) && Acts[Mind->Plan.Act[I]].Id) Order.Add(Acts[Mind->Plan.Act[I]].Id);
 	return PickOf(Order);
 }
+// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the light act is loud, but for week one's background formations; the window flood asks as
+// S47UfoClose's own (ESys::Flood). Asked here (nothing spent), counted when it comes (Note).
+static bool S47LightLoud(const FString& Id, int32 Night)
+{
+	if (!S47LightAct::IsLight(Id) || Id == TEXT("saro_windows")) return false;
+	return !(S47LightAct::FormOf(Id) == S47LightAct::EForm::Formation && Night <= S47LightAct::BackgroundNights);
+}
 bool S47LightAct::May(const FString& Id, int32 Night, double NightHour)
 {
+	if (S47LightLoud(Id, Night) && !S47LoudSlots::May(S47LoudSlots::ESys::Light, Night, NightHour, false, Id)) return false;
 	if (!NoOverlap() || !IsLight(Id)) return true;
 	const FString Pick = PickHolds(NightHour, PickDropped(Night)) ? HivePick(Night) : FString();
 	return MayWith(true, Id, Night, S47LightActLocal::LaNight, S47LightActLocal::LaId, Pick);
@@ -78,6 +87,7 @@ void S47LightAct::DropPick(int32 Night, const FString& Pick)
 {
 	if (Night <= 0 || S47LightActLocal::LaDropNight == Night) return;
 	S47LightActLocal::LaDropNight = Night;
+	S47LoudSlots::Release(S47LoudSlots::ESys::Light, Night); // LOUD-SLOTS-20261203: its hold on the night's loud slot goes with it
 	UE_LOG(LogTemp, Display, TEXT("S47: lights: the Hive's pick %s cannot come on night %d; the night's light act is free"), *Pick, Night);
 }
 bool S47LightAct::PickDropped(int32 Night) { return Night > 0 && S47LightActLocal::LaDropNight == Night; }
@@ -85,6 +95,7 @@ void S47LightAct::Note(const FString& Id, int32 Night)
 {
 	if (!IsLight(Id) || Night <= 0) return;
 	if (S47LightActLocal::LaNight == Night && !S47LightActLocal::LaId.IsEmpty()) return; // the first of the night holds it
+	if (S47LightLoud(Id, Night)) S47LoudSlots::Took(S47LoudSlots::ESys::Light, Night, false, Id); // LOUD-SLOTS-20261203: it came, it counts
 	S47LightActLocal::LaNight = Night; S47LightActLocal::LaId = Id;
 	UE_LOG(LogTemp, Display, TEXT("S47: lights: night %d's light act is %s (%s)"), Night, *Id, FormName(FormOf(Id)));
 }

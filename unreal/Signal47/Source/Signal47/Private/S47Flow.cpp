@@ -20,6 +20,7 @@
 #include "UnrealClient.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
+#include "S47Aftermath.h"
 #include "S47WeekCase.h"
 #include "S47Handling.h"
 #include "S47Breather.h"
@@ -195,6 +196,38 @@ static TAutoConsoleVariable<float> CVarMenuTallWatchGlint(TEXT("s47.menu.TallWat
 static TAutoConsoleVariable<FString> CVarMenuTallWatchAt(TEXT("s47.menu.TallWatchAt"), TEXT("0.69 -0.06 0.55"), TEXT("Title (s47.menu.TallWatch): where it stands, 'chestX faceY front': its chest's and face's place on the picture (normalised device, -1..1, y up) and how many metres in front of the array's fence (the building's side) its feet are. Read when the title starts."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuTallWatchRim(TEXT("s47.menu.TallWatchRim"), 60.f, TEXT("Title (s47.menu.TallWatch 1): the faint cold light from behind and above it, on it alone (lumens, 0: none), so its head and shoulders' edge read barely; never its front."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuTallWatchEyePx(TEXT("s47.menu.TallWatchEyePx"), 3.5f, TEXT("Title (s47.menu.TallWatch): each eye glint's size on the picture, pixels at 1440 lines (scaled with the window's height; 0: the game's own size by distance)."), ECVF_Default);
+// MENU-TALL-SAVE-20261203 (horror critique 3, change 7: «Menyens høye leser lagringen»): the title's Tall One reads the newest save's header
+// (its card: the night, DAY n, and the night of a taking; never the world): none before the first save; then out beyond the array's fence,
+// one fence post (2.5 m, S47ArrayFence) nearer each week of the save's night (three posts out in week 1, one in week 3); from night 22
+// inside the fence where s47.menu.TallWatchAt puts it; gone after a taking in that save, until a new game's save. A -S47MenuShotsCapture
+// run shows it whatever the save says (week 1 without one). 0: as before (always at the fence, s47.menu.TallWatch alone).
+static TAutoConsoleVariable<int32> CVarMenuTallWatchSave(TEXT("s47.menu.TallWatchSave"), 1, TEXT("Title (s47.menu.TallWatch): 1 the Tall One reads the newest save's card: none before the first save, then one fence post nearer each week of its night (out beyond the fence in week 1, near it by week 3), inside the fence from night 22, gone after a taking in that save until a new game. 0: as before."), ECVF_Default);
+namespace S47MenuTallSaveLocal
+{
+	constexpr double MtsPostM = 2.5; // a post every 2.5 m along the array's fence (S47ArrayFence)
+	struct FMtsWhere { bool bShow = false; bool bOwnFront = false; double FrontM = 0; };
+	// pure: bSave a save exists, Night its Freeform night (0: not a Freeform save), bTaken a taking in it, bCapture the capture run
+	FMtsWhere MtsFor(bool bSave, int32 Night, bool bTaken, bool bCapture)
+	{
+		FMtsWhere W;
+		if (!bCapture && (!bSave || bTaken)) return W;
+		W.bShow = true;
+		const int32 N = FMath::Max(1, Night);
+		if (N >= 22) { W.bOwnFront = true; return W; } // inside the fence (s47.menu.TallWatchAt's front)
+		const int32 Week = FMath::Clamp((N - 1) / 7 + 1, 1, 3);
+		W.FrontM = -MtsPostM * double(4 - Week); // beyond the fence: -7.5 m, -5 m, -2.5 m
+		return W;
+	}
+	int32 MtsNightOf(const FString& Chapter)
+	{
+		const int32 At = Chapter.Find(TEXT("DAY "), ESearchCase::CaseSensitive);
+		return At == INDEX_NONE ? 0 : FMath::Max(0, FCString::Atoi(*Chapter.Mid(At + 4)));
+	}
+	// the place's depth the save wants (Max: the cvar's own front) and the one used (a post nearer when nowhere to stand)
+	double GMtsWant = TNumericLimits<double>::Max(), GMtsFront = TNumericLimits<double>::Max();
+	bool GMtsShow = true;
+	double GMtsReadAt = -1.;
+}
 static bool GMenuShotInside = false;
 bool S47MenuShots::Inside() { return GMenuShotInside; }
 static TAutoConsoleVariable<int32> CVarTitleTape(TEXT("s47.ui.TitleTape"), 1, TEXT("Title: 1 a small line under Continue with the newest save's tape label and synopsis, 0 as before."), ECVF_Default);
@@ -1304,7 +1337,8 @@ bool US47Flow::MenuTallPlace(const FVector& EyeMid, const FVector& AimMid, float
 	TArray<FString> AtNums; CVarMenuTallWatchAt.GetValueOnGameThread().ParseIntoArrayWS(AtNums);
 	const auto AtNum = [&AtNums](int32 Ix, double Or) { return AtNums.IsValidIndex(Ix) ? FCString::Atod(*AtNums[Ix]) : Or; };
 	const double WantX = FMath::Clamp(AtNum(0, .69), -.95, .95), WantFaceY = FMath::Clamp(AtNum(1, -.06), -.95, .95);
-	const double FrontM = FMath::Clamp(AtNum(2, .55), -4.0, 6.0);
+	// MENU-TALL-SAVE-20261203: beyond the fence by the newest save's week (s47.menu.TallWatchSave), else the cvar's own front
+	const double FrontM = S47MenuTallSaveLocal::GMtsFront < 1e6 ? S47MenuTallSaveLocal::GMtsFront : FMath::Clamp(AtNum(2, .55), -4.0, 6.0);
 	const FVector ViewFwd = (AimMid - EyeMid).GetSafeNormal();
 	const FVector ViewRight = FVector::CrossProduct(ViewFwd, FVector(0, 1, 0)).GetSafeNormal();
 	const FVector ViewUp = FVector::CrossProduct(ViewRight, ViewFwd).GetSafeNormal();
@@ -1378,11 +1412,50 @@ void US47Flow::MenuTallWatch(bool bShot, const FVector& EyeMid, const FVector& A
 	static bool bCapRead = false, bCapture = false;
 	if (!bCapRead) { bCapRead = true; FString Dir; bCapture = FParse::Value(FCommandLine::Get(), TEXT("S47MenuShotsCapture="), Dir) && !Dir.IsEmpty(); }
 	const bool bThisCycle = bCapture || Cycle <= 0 || HashCombineFast(MenuTallSeed, uint32(Cycle)) % 3u != 0u;
-	// the place: once, from the window shot's view (again if the shot's view is changed, s47.ui.MenuShotsCams)
-	if (bShot && (!EyeMid.Equals(MenuTallEyeKey, .01) || !AimMid.Equals(MenuTallAimKey, .01)))
+	// MENU-TALL-SAVE-20261203 (s47.menu.TallWatchSave): the newest save's card, read again every few seconds of the title (only its header)
+	bool bFrontMoved = false;
+	{
+		using namespace S47MenuTallSaveLocal;
+		if (GMtsReadAt < 0 || T < GMtsReadAt || T - GMtsReadAt > 3.)
+		{
+			GMtsReadAt = FMath::Max(0.0, T);
+			double Front = TNumericLimits<double>::Max();
+			bool bShow = true;
+			if (CVarMenuTallWatchSave.GetValueOnGameThread() != 0)
+			{
+				const TOptional<FS47SaveMeta> Newest = Saves.ContinueSave();
+				const int32 SaveNight = Newest ? MtsNightOf(Newest->Chapter) : 0;
+				// (a taking: the card's own field, or for a card written before it the taking night's notebook line)
+				const bool bTaken = Newest && (Newest->TakenNight > 0 || Newest->Synopsis.Contains(TEXT("a gap in the night I cannot account for")));
+				const FMtsWhere Wh = MtsFor(Newest.IsSet(), SaveNight, bTaken, bCapture);
+				bShow = Wh.bShow;
+				if (Wh.bShow && !Wh.bOwnFront) Front = Wh.FrontM;
+				if (bShow != GMtsShow || Front != GMtsWant)
+					UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: the newest save (%s, night %d%s): %s"), Newest ? *Newest->Id : TEXT("none"), SaveNight, bTaken ? TEXT(", a taking") : TEXT(""),
+						!bShow ? TEXT("not on the title") : Wh.bOwnFront ? TEXT("inside the fence") : *FString::Printf(TEXT("%.1f m out beyond the fence"), -Wh.FrontM));
+			}
+			bFrontMoved = Front != GMtsWant;
+			if (bFrontMoved) GMtsWant = GMtsFront = Front;
+			GMtsShow = bShow;
+		}
+		if (!GMtsShow)
+		{
+			if (MenuTall || bMenuTallPlaced) MenuTallClear();
+			MenuTallEyeKey = MenuTallAimKey = FVector::ZeroVector; // (placed afresh if it comes back)
+			return;
+		}
+	}
+	// the place: once, from the window shot's view (again if the shot's view is changed, s47.ui.MenuShotsCams, or the save moved it)
+	if (bShot && (bFrontMoved || !EyeMid.Equals(MenuTallEyeKey, .01) || !AimMid.Equals(MenuTallAimKey, .01)))
 	{
 		MenuTallEyeKey = EyeMid; MenuTallAimKey = AimMid;
 		bMenuTallPlaced = MenuTallPlace(EyeMid, AimMid, FovV);
+		// MENU-TALL-SAVE-20261203: out beyond the fence and nowhere to stand there: a post nearer, then the next, as far as the fence
+		while (!bMenuTallPlaced && S47MenuTallSaveLocal::GMtsFront < -.1)
+		{
+			S47MenuTallSaveLocal::GMtsFront = FMath::Min(0.0, S47MenuTallSaveLocal::GMtsFront + S47MenuTallSaveLocal::MtsPostM);
+			bMenuTallPlaced = MenuTallPlace(EyeMid, AimMid, FovV);
+		}
 		if (!bMenuTallPlaced) { UE_LOG(LogS47Flow, Display, TEXT("S47: menu tall: nowhere at the fence in the window shot")); }
 	}
 	const bool bWant = bShot && bThisCycle && bMenuTallPlaced && !bMenuTallFailed;
@@ -3205,6 +3278,7 @@ TOptional<FS47SaveMeta> US47Flow::WriteSave(const FString& Kind, int32 Slot, FSt
 			if (!A.bDone && A.Night == In.Night) { In.AskKind = A.Kind; break; }
 		}
 		Card.Synopsis = S47Saves::Synopsis(In);
+		Card.TakenNight = M->Freeform->Aftermath ? M->Freeform->Aftermath->TakenOn() : 0; // MENU-TALL-SAVE-20261203: the title's tall one reads it
 	}
 	const double SaveT2 = FPlatformTime::Seconds();
 	// the picture without what stands over you on waking (story/abduction.ts)

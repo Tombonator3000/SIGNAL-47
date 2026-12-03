@@ -3,6 +3,7 @@
 #include "S47CreatureClips.h"
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
+#include "S47LoudSlots.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
@@ -155,6 +156,8 @@ void FS47IndoorDread::StepScreenTall(double Dt)
   In.Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;In.AtScreenFor=ScreenSitFor;In.bAtScreen=true;
   In.bQuiet=Quiet();In.bDanger=ScreenTallDanger();In.bBig=M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(Night);
   if(!ScreenTallMay(In)||!S47HiveAuthor::Opens(S47HiveAuthor::DScreenTall,Night))return; // (HIVE-AUTHOR-20261203: the hive's plan opens it)
+  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the big glimpse needs the night's loud slot (asked again at the next sitting when refused)
+  if(!S47LoudSlots::Claim(S47LoudSlots::ESys::Glimpse,Night,FS47Happenings::NightHour(Clock),false,TEXT("screen_tall")))return;
  }
  if(ScreenTallTries>=6)return; // (this sitting gave it nowhere to stand)
  if(ScreenTallRetry>0){ScreenTallRetry-=Dt;return;}

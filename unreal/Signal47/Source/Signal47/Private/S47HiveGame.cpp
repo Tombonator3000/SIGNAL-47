@@ -1,5 +1,6 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
+#include "S47LoudSlots.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -173,6 +174,11 @@ namespace S47HiveGameLocal
    TArray<FString> T;
    for(int32 I=0;I<TacticN;++I)if(Mind.TacticTrials[I]>0)T.Add(FString::Printf(TEXT("%s %.2f"),S47Hive::TacticName(uint8(I)),Mind.TacticReact[I]));
    return FString::Printf(TEXT("mood %s; %s / learned: %s / tactics: %s"),S47Hive::MoodName(Mind.Plan.Mood),*S47Hive::MindLine(Mind),B.IsEmpty()?TEXT("nothing yet"):*FString::Join(B,TEXT(", ")),T.IsEmpty()?TEXT("none tried"):*FString::Join(T,TEXT(", ")));
+  });
+  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): tonight's one loud budget, what took it, what holds it, what was refused
+  Add(TEXT("Hive: loud slots tonight"),TEXT("the night's shared loud budget: used of slots, what came, the plan's holds until 02:30, what was refused"),[](FMind&)
+  {
+   return S47LoudSlots::Readout();
   });
   Add(TEXT("Hive: think again now"),TEXT("the rest of tonight's plan thought over (at most twice a night)"),[](FMind& Mind)
   {

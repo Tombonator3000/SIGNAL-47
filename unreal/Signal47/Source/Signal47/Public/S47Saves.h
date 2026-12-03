@@ -78,6 +78,7 @@ struct SIGNAL47_API FS47SaveMeta
 	int32 Rev = 0;            // SAVE-SAFETY-20261116: S47Saves::FORMAT_REV of the build that wrote it (0: before revisions)
 	FString Build;            // that build's ProjectVersion
 	FString Synopsis;         // SAVE-VHS-20261122: two or three notebook lines of the night, written with the save (optional; old saves have none)
+	int32 TakenNight = 0;     // MENU-TALL-SAVE-20261203: the Freeform night the player was last taken (optional, "taken"; 0 never, or an older save)
 	bool bChewed = false;     // SAVE-VHS-20261122: runtime only, never written: the menu shows it as a chewed tape that cannot be played
 	bool Newer() const { return Rev > S47Saves::FORMAT_REV; }
 	bool Timed() const { return Kind == TEXT("auto") && Slot >= S47Saves::AUTO; }
@@ -93,6 +94,7 @@ struct FS47SaveCard
 	double Playtime = 0;
 	FString Thumb;
 	FString Synopsis; // SAVE-VHS-20261122
+	int32 TakenNight = 0; // MENU-TALL-SAVE-20261203
 };
 
 // SAVE-VHS-20261122: what a save's synopsis is made of (the game state at save time) and the synopsis made of it; pure.

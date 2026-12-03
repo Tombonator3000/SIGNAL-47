@@ -40,6 +40,8 @@
 #define S47_HAS_UFOTROPES 0
 #endif
 #include "S47HiveMark.h"
+#include "S47LightAct.h"
+#include "S47LoudSlots.h"
 
 namespace S47HiveAuthorLocal
 {
@@ -475,7 +477,7 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  return bAny?O:S47J::FObj();
 }
 
-void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();S47Cryptid::ResetSession();} // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
+void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();S47Cryptid::ResetSession();S47LoudSlots::Reset();S47EarlyJN::ClearYields();} // (LOUD-SLOTS-20261203: a new session counts afresh) // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
 S47J::FObj S47HiveAuthor::Save(){return SaveBook(AuBook);}
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
 {
@@ -516,6 +518,16 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
 #if S47_HAS_UFOCLOSE
  AuCame=S47UfoClose::CameThisWeek(M,Night);
 #endif
+ // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): tonight's one loud budget; a week case's, a big night's or the story's own night has its own
+ // act counted first (it counts, it is never refused)
+ {
+  bool bOwn=S47LoudSlots::StoryNight(Night)||(S.Happenings&&S.Happenings->BigOwns(Night));
+  bOwn|=S.WeekCase&&S.WeekCase->CaseNight()==Night;
+  bOwn|=S.WeekPost&&S.WeekPost->PostNow().Night==Night;
+  bOwn|=S.WeekChurch&&S.WeekChurch->PlannedNight()==Night;
+  bOwn|=S.WeekField&&S.WeekField->PlannedNight()==Night;
+  S47LoudSlots::BeginNight(Night,bOwn);
+ }
  (void)M;
 }
 
@@ -597,6 +609,20 @@ void S47HiveAuthor::OnPlan(int32 Night)
  // week four: the answer is answered at the station itself, the craft over the yard
  if(bAnswer&&Week>=4){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0)AuBook.HookAct=int16(Pass);}
  AuBook.bHookForced=(bAnswer||bFake)&&Night<28;
+ // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the Hive's order tonight by its tactic; the hook first asks whether tonight has room for it
+ // (a week case's or a big night's own act may have taken the night): refused, the lure leads to the plan's own act as before the hook
+ S47LoudSlots::SetOrder(Night,Mind->Plan.Tactic);
+ if(A.IsValidIndex(AuBook.HookAct))
+ {
+  const bool bLightHook=S47LightAct::IsLight(A[AuBook.HookAct].Id); // (a light act as the hook is the night's light act: one slot)
+  const S47LoudSlots::ESys HookSys=bLightHook?S47LoudSlots::ESys::Light:S47LoudSlots::ESys::Hook;
+  if(!S47LoudSlots::May(HookSys,Night,-1.,false,A[AuBook.HookAct].Id))
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the hook %s is dropped: no loud slot left tonight"),Night,A[AuBook.HookAct].Id);
+   AuBook.HookAct=-1;
+  }
+  else S47LoudSlots::Expect(HookSys,Night);
+ }
  // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out. HIVE-MARK-20261203 (W3): with
  // s47.ufo.CraftHiveWired 1 the craft comes only on the nights named here, so the author asks for the whole weekly quota (1, 2, 3 in weeks
  // 2, 3, 4; week 4 only nights 22-24): the Hive chooses which nights, never fewer. Asked once a night (a Continue does not ask again).
@@ -634,6 +660,19 @@ void S47HiveAuthor::OnPlan(int32 Night)
   else if(Tr!=ETrope::None&&AubTropesSet&&AuTropeWant&&AuTropeStart&&AuTropeWant(TropeName(Tr),Night)&&AuTropeStart(TropeName(Tr),Night)) // (off: only a registered pair, as before the merge)
    UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the trope %s is tonight's bait"),Night,TropeName(Tr));
  }
+ // LOUD-SLOTS-20261203: what else the plan expects tonight holds its slot (by the order) until it comes or 02:30
+ if(AuBook.CraftPlanNight==Night)S47LoudSlots::Expect(S47LoudSlots::ESys::Craft,Night);
+ if(AuBook.TropeNight==Night&&AuBook.TropeKind!=uint8(ETrope::None))S47LoudSlots::Expect(S47LoudSlots::ESys::Trope,Night);
+ if(!S47LightAct::HivePick(Night).IsEmpty())S47LoudSlots::Expect(S47LoudSlots::ESys::Light,Night);
+ if(Night>=S47Dread30::FirstNight&&S47Dread30::On()){uint16 DMask=0;TArray<float> DRank;if(DreadTonight(Night,DMask,DRank)&&DMask)S47LoudSlots::Expect(S47LoudSlots::ESys::Dread,Night);}
+ // ... and a cryptid's early night (S47EarlyJN) asks last of all: refused, the cryptid gives the night up (it keeps its other nights)
+ if(S47EarlyJN::Early())
+  for(int32 Sc=0;Sc<int32(ES47Jn::Num);++Sc)
+  {
+   const ES47Jn Jn=ES47Jn(Sc);
+   if(!S47EarlyJN::InWeek(Jn,Night)||!S47EarlyJN::EarlyNight(Jn,S47Hive::GameSeed(),Night))continue;
+   if(!S47LoudSlots::Claim(S47LoudSlots::ESys::Cryptid,Night,-1.,false,S47EarlyJN::Letter(Jn)))S47EarlyJN::Yield(Jn,S47Hive::GameSeed(),Night);
+  }
  ++AuVer;
  if(AuBook.HookAct>=0||AuBook.bHookForced)
   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure's hook is %s%s%s"),Night,A.IsValidIndex(AuBook.HookAct)?A[AuBook.HookAct].Id:TEXT("none"),bAnswer?TEXT(", sent where the operator answered from"):TEXT(""),bFake?TEXT(", as a job card"):TEXT(""));
@@ -733,6 +772,8 @@ void S47HiveAuthor::NoteShownId(FName Id,int32 Night)
 {
  if(AuShownNight!=Night){AuShown.Reset();AuShownNight=Night;}
  AuShown.Add(Id);
+ // LOUD-SLOTS-20261203: the hook act came: its slot counts (a light act counts as the night's light act, S47LightAct::Note)
+ if(Id==HookActName(Night)&&!S47LightAct::IsLight(Id.ToString()))S47LoudSlots::Took(S47LoudSlots::ESys::Hook,Night,false,Id.ToString());
 }
 bool S47HiveAuthor::ShownTonight(FName Id,int32 Night){return AuShownNight==Night&&AuShown.Contains(Id);}
 void S47HiveAuthor::NoteAnswer(){if(AnswerBackOn())AubAnswerPending=true;}

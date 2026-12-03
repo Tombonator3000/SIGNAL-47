@@ -105,11 +105,26 @@ uint32 S47EarlyJN::EarlyMask(ES47Jn S,int32 Seed)
  const int32 I=int32(S);
  return I>=0&&I<S47EarlyJNLocal::JnNum?S47EarlyJNLocal::PlanOf(Seed).Mask[I]:0u;
 }
+namespace S47EarlyJNLocal
+{
+ // LOUD-SLOTS-20261203: the early nights given up to the Hive's night budget, as (seed, scenario, night)
+ TSet<uint64> JnYields;
+ uint64 JnYieldKey(ES47Jn S,int32 Seed,int32 Night){return (uint64(uint32(Seed))<<32)|(uint64(uint8(S))<<16)|uint64(uint16(FMath::Clamp(Night,0,65535)));}
+}
 bool S47EarlyJN::EarlyNight(ES47Jn S,int32 Seed,int32 Night)
 {
  if(!InWeek(S,Night))return false;
+ if(S47EarlyJNLocal::JnYields.Num()>0&&S47EarlyJNLocal::JnYields.Contains(S47EarlyJNLocal::JnYieldKey(S,Seed,Night)))return false;
  return (EarlyMask(S,Seed)&(1u<<(Night-WeekFrom(S))))!=0;
 }
+void S47EarlyJN::Yield(ES47Jn S,int32 Seed,int32 Night)
+{
+ if(!InWeek(S,Night))return;
+ bool bAlready=false;
+ S47EarlyJNLocal::JnYields.Add(S47EarlyJNLocal::JnYieldKey(S,Seed,Night),&bAlready);
+ if(!bAlready)UE_LOG(LogTemp,Display,TEXT("S47: early J-N: %s gives night %d up to the Hive's loud budget"),Letter(S),Night);
+}
+void S47EarlyJN::ClearYields(){S47EarlyJNLocal::JnYields.Reset();}
 int32 S47EarlyJN::FirstEarly(ES47Jn S,int32 Seed)
 {
  const uint32 Mask=EarlyMask(S,Seed);

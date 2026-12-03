@@ -4,6 +4,7 @@
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47HiveAuthor.h"
+#include "S47LoudSlots.h"
 #include "S47NightLights.h"
 #include "S47WeekCase.h"
 #include "S47WeekCaseChurch.h"
@@ -455,16 +456,28 @@ bool S47Dread30::CalmEve(int32 Night)
 	if (!On() || !Rhythm()) return true;
 	return Live().SignatureOn(Night - 1) == 0;
 }
+// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): a beat the ledger gives must still have the night's loud slot; a beat the week is written for
+// and still owes (Due) counts but is never refused. Claimed once a beat a night (asking again is free); a refused beat keeps its week.
+static bool S47DreadLoud(const S47Dread30::FIn& In, FName Beat)
+{
+	const S47Dread30::FDef* D = S47Dread30::DefOf(Beat);
+	const bool bMust = D && S47Dread30::Live().Due(*D, In.Night, In.bRhythm);
+	return S47LoudSlots::Claim(S47LoudSlots::ESys::Dread, In.Night, In.Hour, bMust, Beat.ToString());
+}
 bool S47Dread30::Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie)
 {
-	return Live().Want(InFor(F), Beat, OutVariant, bOutLie);
+	const FIn In = InFor(F);
+	return Live().Want(In, Beat, OutVariant, bOutLie) && S47DreadLoud(In, Beat);
 }
 bool S47Dread30::WantAt(const FS47FreeformSession& F, FName Beat, int32& OutVariant, double Hour, double MinHour)
 {
 	FIn In = InFor(F);
+	const double NowHour = In.Hour;
 	if (Hour >= 0) In.Hour = Hour;
 	In.MinHour = MinHour;
-	return Live().Want(In, Beat, OutVariant);
+	if (!Live().Want(In, Beat, OutVariant)) return false;
+	In.Hour = NowHour; // (the slot by the hour it is now, not the hour it is judged at)
+	return S47DreadLoud(In, Beat);
 }
 void S47Dread30::Reserve(FName Beat) { if (On()) Live().Reserve(Live().AskedNight, Beat); }
 void S47Dread30::Release(FName Beat) { Live().Release(Beat); }

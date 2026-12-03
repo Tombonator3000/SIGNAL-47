@@ -309,6 +309,7 @@
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
+#include "S47LoudSlots.h"
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
 #include "S47Crosstalk.h"
@@ -465,6 +466,8 @@ void AS47HUD::Start()
 		bOk &= S47Crosstalk::SelfTest(Lines); // CROSSTALK-20261125: the week's shaping, the carrier and its key, caught/followed/ignored to the hive, the act's place, the evidence cap, the switches (pure, bounded)
 		S47SelfTestStep(TEXT("S47HiveAuthor::SelfTest"));
 		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
+		S47SelfTestStep(TEXT("S47LoudSlots::SelfTest"));
+		bOk &= S47LoudSlots::SelfTest(Lines); // LOUD-SLOTS-20261203: one loud budget a night (the table, the plan's holds, 240 seeds' months: no night over, musts and craft quota kept, week one not empty, the switch)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
 		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
 		S47SelfTestStep(TEXT("S47FreeformOpsLog::SelfTest"));
