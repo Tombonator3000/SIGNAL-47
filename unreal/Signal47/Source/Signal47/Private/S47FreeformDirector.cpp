@@ -20,6 +20,7 @@
 #include "S47DevWaves.h"
 #include <limits>
 #include "S47SmallHints.h"
+#include "S47NightTally.h"
 #include "S47Rhythm.h"
 #include "S47Taken.h"
 #include "S47FieldRadio.h"
@@ -1016,7 +1017,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   if(M->Freeform->SkySagging()){SkyPrelude=Sag;bSkyCut=true;}
  }
  bSkyCutNext=false;
- bCarLight=Id==TEXT("empty_car")&&M->Freeform->TheirHoursNow(M->Freeform->Clock())&&(CarDice>=0?CarDice:(Forced||(M->Flow&&M->Flow->bDevRun))?1.f:FMath::FRand())<.35f;
+ bCarLight=Id==TEXT("empty_car")&&M->Freeform->TheirHoursNow(M->Freeform->Clock())&&(CarDice>=0?CarDice:(Forced||(M->Flow&&M->Flow->bDevRun))?1.f:S47NightTally::Draw(S47NightTally::NightOfClock(M->Freeform->Clock()),S47NightTally::SaltDirCarLight,M->Freeform->Seed()))<.35f; // (NIGHT-TALLY-20261203, s47.night.Seeded: the Hive's seed and the night; 0: FMath::FRand)
  Anchor=Id==TEXT("empty_car")?EmptyCarReference:Id==TEXT("quiet_zone")?FVector(12,1.1,-17):Id==TEXT("roof_steps")?FVector(-1.5,3.5,-1):FVector(11.9,1,-11);
  PlaceId.Empty();bTracePlaced=false;
  FS47EventPlaces* Places=M->Freeform->EventPlaces.Get();
@@ -2044,7 +2045,9 @@ void FS47FreeformDirector::Step(double Dt)
    if(PendingLightNight==Day&&(LightHour<12?LightHour+24:LightHour)>=LightAfter&&!HoldLightsTonight())
    {
     // Seen from here or heard of: either, wherever the player is on the land.
-    const FString First=FMath::RandBool()?TEXT("farm_lights"):TEXT("town_lights");
+    // NIGHT-TALLY-20261203 (s47.night.Seeded): the Hive's seed and the night decide, so a Continue gives the same lights; 0: FMath::RandBool
+    const bool bFarmFirst=S47NightTally::SeededOn()?S47NightTally::DrawWith(S47NightTally::Seed(M->Freeform->Seed()),Day,S47NightTally::SaltDirLights)<.5f:FMath::RandBool();
+    const FString First=bFarmFirst?TEXT("farm_lights"):TEXT("town_lights");
     const FString Other=First==TEXT("farm_lights")?TEXT("town_lights"):TEXT("farm_lights");
     if(StartPendingNightChoice(First,Day,PendingLightNight)||StartPendingNightChoice(Other,Day,PendingLightNight))return;
    }
@@ -2053,7 +2056,8 @@ void FS47FreeformDirector::Step(double Dt)
   // The small things are spread over the dark, not spent in its first hours: a night should feel as if something is going on all through it.
   // A developer run's fixtures keep the fixed night they were written for: the same list, in the same order, spent as it comes.
   const bool bLiveNight=M->Freeform->RulesLive();
-  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,FMath::FRand());
+  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,
+   S47NightTally::Draw(Day,S47NightTally::SaltOf(S47NightTally::SaltDirMinor,(MinorBudget-MinorLeft)*100+int32(FMath::Fmod(M->Freeform->Clock(),86400.)/900.)),M->Freeform->Seed())); // (NIGHT-TALLY-20261203, s47.night.Seeded: by the night, what is spent and the quarter hour; 0: FMath::FRand)
   // A calm night (FS47NightRhythm::Quiet) has no bodies, no lights and nothing that leads anywhere, but it is not an empty
   // one: the small deniable things still come (Tom, 7 November: "more must happen"; krit9 night 5 had none at all).
   for(const auto& D:Catalog())if(D.Id!=TEXT("dusk_orb")&&D.Id!=TEXT("farm_lights")&&D.Id!=TEXT("town_lights")&&D.Id!=TEXT("observer")&&D.Id!=TEXT("feeder_presence")&&D.Id!=TEXT("array_presence")&&D.Family!=TEXT("threat")&&D.Family!=TEXT("major")&&(!D.bNight||!bNight||!M->Freeform->QuietNight(Day)||S47SmallHints::Is(D.Id))&&(bLiveNight||!S47SmallHints::Is(D.Id))&&Eligible(D.Id,false))

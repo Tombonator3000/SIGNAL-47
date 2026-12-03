@@ -4,6 +4,7 @@
 #include "S47Hive.h"
 #include "S47HiveCore.h"
 #include "S47Dread30.h"
+#include "S47NightTally.h"
 
 namespace S47LoudSlotsLocal
 {
@@ -36,6 +37,7 @@ const TCHAR* S47LoudSlots::SysName(ESys S)
  case ESys::Cryptid:return TEXT("cryptid");
  case ESys::Hook:return TEXT("hook");
  case ESys::Glimpse:return TEXT("glimpse");
+ case ESys::Spine:return TEXT("spine"); // NIGHT-TALLY-20261203
  default:return TEXT("?");
  }
 }
@@ -56,13 +58,14 @@ bool S47LoudSlots::StoryNight(int32 Night){return Night==25||Night==27||(Night>=
 void S47LoudSlots::OrderFor(uint8 Tactic,ESys* Out)
 {
  using namespace S47HiveCore;
- static const ESys Watch[SysN]={ESys::Light,ESys::Glimpse,ESys::Trope,ESys::Dread,ESys::Craft,ESys::Hook,ESys::Flood,ESys::Cryptid};
- static const ESys Station[SysN]={ESys::Dread,ESys::Flood,ESys::Glimpse,ESys::Light,ESys::Trope,ESys::Hook,ESys::Craft,ESys::Cryptid};
- static const ESys Land[SysN]={ESys::Hook,ESys::Light,ESys::Craft,ESys::Trope,ESys::Dread,ESys::Glimpse,ESys::Flood,ESys::Cryptid};
- static const ESys Draw[SysN]={ESys::Hook,ESys::Craft,ESys::Trope,ESys::Dread,ESys::Light,ESys::Glimpse,ESys::Flood,ESys::Cryptid};
- static const ESys Test[SysN]={ESys::Dread,ESys::Hook,ESys::Craft,ESys::Glimpse,ESys::Flood,ESys::Light,ESys::Trope,ESys::Cryptid};
- static const ESys Cover[SysN]={ESys::Glimpse,ESys::Dread,ESys::Light,ESys::Trope,ESys::Flood,ESys::Hook,ESys::Craft,ESys::Cryptid};
- static const ESys Kept[SysN]={ESys::Hook,ESys::Craft,ESys::Dread,ESys::Glimpse,ESys::Light,ESys::Trope,ESys::Flood,ESys::Cryptid};
+ static const ESys Watch[SysN]={ESys::Light,ESys::Glimpse,ESys::Trope,ESys::Dread,ESys::Craft,ESys::Hook,ESys::Flood,ESys::Cryptid,ESys::Spine};
+ static const ESys Station[SysN]={ESys::Dread,ESys::Flood,ESys::Glimpse,ESys::Light,ESys::Trope,ESys::Hook,ESys::Craft,ESys::Cryptid,ESys::Spine};
+ static const ESys Land[SysN]={ESys::Hook,ESys::Light,ESys::Craft,ESys::Trope,ESys::Dread,ESys::Glimpse,ESys::Flood,ESys::Cryptid,ESys::Spine};
+ static const ESys Draw[SysN]={ESys::Hook,ESys::Craft,ESys::Trope,ESys::Dread,ESys::Light,ESys::Glimpse,ESys::Flood,ESys::Cryptid,ESys::Spine};
+ static const ESys Test[SysN]={ESys::Dread,ESys::Hook,ESys::Craft,ESys::Glimpse,ESys::Flood,ESys::Light,ESys::Trope,ESys::Cryptid,ESys::Spine};
+ static const ESys Cover[SysN]={ESys::Glimpse,ESys::Dread,ESys::Light,ESys::Trope,ESys::Flood,ESys::Hook,ESys::Craft,ESys::Cryptid,ESys::Spine};
+ static const ESys Kept[SysN]={ESys::Hook,ESys::Craft,ESys::Dread,ESys::Glimpse,ESys::Light,ESys::Trope,ESys::Flood,ESys::Cryptid,ESys::Spine};
+ // (NIGHT-TALLY-20261203: the spine last in every order: it is always exempt, its place never holds or yields anything)
  const ESys* From=Tactic==TWorkStation?Station:Tactic==TWorkLand?Land:Tactic==TDrawOut?Draw:Tactic==TTestOperator?Test:Tactic==TCoverTracks?Cover:Tactic==TTakeKept?Kept:Watch;
  for(int32 I=0;I<SysN;++I)Out[I]=From[I];
 }
@@ -165,7 +168,7 @@ bool S47LoudSlots::On()
  return (LsForce>=0?LsForce!=0:LsCvOn.GetValueOnGameThread()!=0)&&S47Hive::On();
 }
 void S47LoudSlots::SetForTest(int32 OnNow){S47LoudSlotsLocal::LsForce=OnNow<0?-1:(OnNow!=0?1:0);}
-void S47LoudSlots::Reset(){S47LoudSlotsLocal::LsLive=FNight();}
+void S47LoudSlots::Reset(){S47LoudSlotsLocal::LsLive=FNight();S47NightTally::Reset();}
 void S47LoudSlots::BeginNight(int32 Night,bool bOwnAct)
 {
  using namespace S47LoudSlotsLocal;
@@ -221,6 +224,8 @@ bool S47LoudSlots::May(ESys S,int32 Night,double NightHour,bool bExempt,const FS
  using namespace S47LoudSlotsLocal;
  if(!On()||Night<=0)return true;
  LsEnsure(Night);
+ // NIGHT-TALLY-20261203 (s47.night.OneTally): another loud act in progress refuses a live ask (not itself, not an exempt one; logged there)
+ if(!LsLive.Had(S,What)&&S47NightTally::Stacks(S,Night,NightHour,bExempt,What))return false;
  if(LsLive.May(S,What,NightHour,bExempt))return true;
  const FString K=LsKey(S,What);
  if(!LsLive.Refused.Contains(K))
@@ -248,6 +253,10 @@ void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What)
  if(LsLive.Had(S,What))return;
  LsLive.Took(S,What,bExempt);
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s claims a slot (%d of %d%s)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN,bExempt?TEXT(", exempt: never refused"):TEXT(""));
+ // NIGHT-TALLY-20261203 (s47.night.OneTally): it has begun, it is in progress for its system's usual length. Not the cryptids (the Hive
+ // author claims an early night when it plans it, before it is out: S47Cryptid::Frame keeps them while they are held) nor the spine
+ // (FS47Happenings::StepSpineBeats keeps its acts while they hold the ground).
+ if(S!=ESys::Cryptid&&S!=ESys::Spine)S47NightTally::Begin(S,Night,What,bExempt);
 }
 FString S47LoudSlots::Readout()
 {
@@ -256,9 +265,12 @@ FString S47LoudSlots::Readout()
  if(LsLive.Night<=0)return TEXT("loud slots: no night begun yet");
  TArray<FString> Held;
  for(int32 I=0;I<SysN;++I)if(LsLive.bExpect[I])Held.Add(FString::Printf(TEXT("%s at %02d:%02d"),SysName(ESys(I)),int32(LsLive.Planned[I])%24,int32(FMath::Fmod(LsLive.Planned[I],1.)*60.)));
- return FString::Printf(TEXT("loud slots night %d: %d of %d used (%s); held for the plan near its hour: %s; refused: %s"),LsLive.Night,LsLive.Used,LsLive.SlotsN,
+ FString Out=FString::Printf(TEXT("loud slots night %d: %d of %d used (%s); held for the plan near its hour: %s; refused: %s"),LsLive.Night,LsLive.Used,LsLive.SlotsN,
   LsLive.Said.IsEmpty()?TEXT("nothing yet"):*FString::Join(LsLive.Said,TEXT(", ")),Held.IsEmpty()?TEXT("none"):*FString::Join(Held,TEXT(", ")),
   LsLive.Refused.IsEmpty()?TEXT("none"):*FString::Join(LsLive.Refused,TEXT(", ")));
+ // NIGHT-TALLY-20261203: what is in progress now (only with s47.night.OneTally: the readout is as before without it)
+ if(S47NightTally::OneTallyOn()){const FString Now=S47NightTally::ActiveText();Out+=FString::Printf(TEXT("; in progress: %s"),Now.IsEmpty()?TEXT("none"):*Now);}
+ return Out;
 }
 
 // ---------------------------------------------------------------- the self-test (pure, bounded)

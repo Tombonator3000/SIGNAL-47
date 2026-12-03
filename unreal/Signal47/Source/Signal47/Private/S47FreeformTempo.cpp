@@ -9,6 +9,7 @@
 #include "S47FreeformCases.h"
 #include "S47FreeformDirector.h"
 #include "S47Kit.h"
+#include "S47NightTally.h"
 #include "S47Happenings.h"
 #include "S47Tension.h"
 #include "S47WeekCase.h"
@@ -101,6 +102,8 @@ bool FS47FreeformSession::FirstNightRest() const
  // what stops a rest says so itself: not suggested while it would be refused
  if(Director&&!Director->RestBlock().IsEmpty())return false;
  if(M&&M->OneAtATime())return false;
+ if(S47NightTally::Busy())return false; // NIGHT-TALLY-20261203 (s47.night.OneTally; 0: never busy): a loud act in progress
+ // TODO(NIGHT-TALLY-20261203): the Director's RestBlock (the bed's refusal) could read S47NightTally::Busy() too; left to its owner.
  return true;
 }
 
@@ -132,7 +135,8 @@ FString FS47FreeformSession::FieldWaitLabel(bool bTruck) const
 FString FS47FreeformSession::FieldWaitBlock() const
 {
  double At=0;FString Source;const bool bTarget=FieldWaitTarget(At,Source);
- return FieldWaitWhy(RulesLive(),InTutorial(),M&&M->World&&M->World->bDriving,M&&M->OneAtATime(),Director?Director->RestBlock():FString(),M&&M->FieldRadio&&M->FieldRadio->PresenceHunting(),bTarget);
+ // NIGHT-TALLY-20261203 (s47.night.OneTally; 0: as before): a loud act in progress is "something going on", as the one-at-a-time is
+ return FieldWaitWhy(RulesLive(),InTutorial(),M&&M->World&&M->World->bDriving,(M&&M->OneAtATime())||S47NightTally::Busy(),Director?Director->RestBlock():FString(),M&&M->FieldRadio&&M->FieldRadio->PresenceHunting(),bTarget);
 }
 bool FS47FreeformSession::WaitFromField(double At,bool bTruck)
 {

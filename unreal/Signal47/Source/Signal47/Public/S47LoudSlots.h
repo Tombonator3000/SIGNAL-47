@@ -13,7 +13,10 @@
 //                 weekly close craft and the window flood (S47UfoClose), a cryptid's early night (S47EarlyJN, asked when the Hive plans),
 //                 the lure's hook act (S47HiveAuthor) and the big glimpse: the tall one at the PC screen (S47ScreenTall).
 //                 Quiet things never claim: ambience, the mark's small channels, the Omen, the small figures far off, week one's
-//                 background formations.
+//                 background formations. NIGHT-TALLY-20261203 (s47.night.OneTally, S47NightTally.h): also the night spine's rows and
+//                 loud beats (ESys::Spine, exempt) and the cryptid scenes while they are out (ESys::Cryptid, exempt; an early night of
+//                 J to N by its letter, the Hive author's own claim), and one counter of loud acts in progress refuses a live ask while
+//                 another is on (S47NightTally::Stacks, from May; exempt asks pass).
 //   Exempt        a ledger beat the week must still land, a week case's night, a big night and the owner's fixed story nights (25, 27,
 //                 28-30), the weekly craft on its make-up night (the week owes as many crafts as it has nights left). They count, and
 //                 they are never refused. Such a night begins with its own act counted (the night's own).
@@ -36,7 +39,9 @@
 //   s47.hive.LoudSlots 1 (default) as above; 0: as before (every claim granted, nothing counted).
 namespace S47LoudSlots
 {
- enum class ESys : uint8 { Dread, Trope, Light, Craft, Flood, Cryptid, Hook, Glimpse, Count };
+ // NIGHT-TALLY-20261203 (S47NightTally.h, s47.night.OneTally): Spine, the night spine's rows and loud beats, always exempt (the night's
+ // fixed act). Added last: the saved book's arrays ("rank", "expect") of an older save have eight entries and load as they were.
+ enum class ESys : uint8 { Dread, Trope, Light, Craft, Flood, Cryptid, Hook, Glimpse, Spine, Count };
  SIGNAL47_API const TCHAR* SysName(ESys S);
  inline constexpr int32 SysN=int32(ESys::Count);
  inline constexpr double HoldWindow=.75; // hours either side of an expected act's planned hour in which its hold counts

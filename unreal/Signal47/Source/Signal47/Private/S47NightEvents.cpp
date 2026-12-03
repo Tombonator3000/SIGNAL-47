@@ -3,6 +3,7 @@
 
 #include "S47Docs.h"
 #include "S47WebAudio.h"
+#include "S47NightTally.h"
 #include "UObject/Package.h"
 
 namespace
@@ -123,7 +124,9 @@ void FS47NightEvents::Update(double Dt, const FS47NightIn& S)
 		if (Can(Id, S) && (bLong ? S.MayLong != TOptional<bool>(false) : S.May != TOptional<bool>(false))) CanNow.Add(Id);
 	}
 	if (!CanNow.Num()) return;
-	Start(CanNow[FMath::Min(CanNow.Num() - 1, int32(FMath::FRand() * CanNow.Num()))], S);
+	// NIGHT-TALLY-20261203 (s47.night.Seeded): which one, from the Hive's seed, the night and the minute (a Continue gives the same); 0: FMath::FRand
+	const float Pick = S47NightTally::Draw(S47NightTally::NightOfClock(S.Clock), S47NightTally::SaltOf(S47NightTally::SaltNightEvent, int32(FMath::Fmod(FMath::Max(0.0, S.Clock), 86400.0) / 60.0)));
+	Start(CanNow[FMath::Min(CanNow.Num() - 1, int32(Pick * CanNow.Num()))], S);
 }
 
 bool FS47NightEvents::Now(const FString& Id, const FS47NightIn& S)
