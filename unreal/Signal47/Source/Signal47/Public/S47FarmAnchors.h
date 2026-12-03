@@ -12,23 +12,29 @@ struct FS47DirectorMark;
 //
 //   farm:mesa_light  the lights over the farm (the director's farm_lights act, through its own gates and the LoudSlots claim it already
 //                    makes) stand low in front of the mesa while the player is on the Seat: re-placed about once a second on the line
-//                    from the player towards the Stage, always MesaKeepM off, so they never come nearer and cannot be reached. They
-//                    wait up to MesaWaitS for the player's gaze (S47Gaze); seen (1 s within 15 degrees), they hang MesaShowS more, then
-//                    go straight up as the act always ended. Not seen within the wait, they go up all the same. One gaze line each.
+//                    from the player towards the Stage, always MesaKeepM off, so they never come nearer and cannot be reached. Once
+//                    they have arrived there (snapped there when they were more than MesaSnapM off) they wait up to MesaWaitS for the
+//                    player's gaze (S47Gaze); seen (1 s within 15 degrees), they hang MesaShowS more, then go straight up as the act
+//                    always ended. Not seen within the wait, they go up all the same (and the record stays the old one). One gaze line.
 //   farm:lamp_edge   the Pale One of a site visit at the farm (FS47FarmSite, kind 1; the visit's own gates, so never earlier than they
-//                    allow: near contact rare before 22:00 and before night 5) first stands at the edge of the lamp's light, LampEdgeM
-//                    from the player (or on its Stage): it only closes in, and only turns its head toward the player, while the player
-//                    is NOT looking (S47Gaze, 35 degrees, clear line); looked at, it is still, its head too. After LampWaitS (and only
-//                    in a moment the player is not looking) the visit goes on as it always did. One gaze line each.
+//                    allow: near contact rare before 22:00 and before night 5) is put, as its body comes out, at the edge of the lamp's
+//                    light: LampEdgeM from the player on the line to where it came out (or on its marked Stage, unless that is in view
+//                    now). There it stands still for LampWaitS, watched or not; only its head turns, and only while the player is NOT
+//                    looking (S47Gaze, 35 degrees, clear line), and only toward what it perceives (its chase's goal, its owner's
+//                    reading: never the player's true place). Then, in a moment it is not looked at, the visit goes on with its own pace
+//                    untouched, the head blending back over LampHeadBlendS. Chosen at the visit's start; dropped, not begun mid-chase,
+//                    when the body has been out more than LampLateS or the stillness rule's break is on. One gaze line each.
 // The anchor changes where and how an act plays, never when: it only takes an act the existing gates already started.
 //
 // Where they are: director marks (S47DirectorMarks.h, marks.json) whose note is the anchor's id (a "place" mark: the Stage, at its
 // crosshair point, else its camera; a "view" mark: the Seat, at its camera). Without such marks, the fallback, from the farm's geometry in
 // the code (S47EventPlaces.cpp, road-local metres): the Seat is the farm yard (the house front, 98, 213) with a radius that takes in the
-// yard and the pasture (FarmSeatM); the mesa light's Stage is the flat-top rock (saucer_rock, -760, 2240), the mesa the yard looks at to
-// the south-south-west; the lamp edge has no fixed Stage (LampEdgeM toward the player from where its body came out).
+// yard and the pasture (FarmSeatM); the mesa light's Stage gives only the direction: toward the mesa face over the arroyo below the old mine
+// (land:wash_mine, -650, 1650), south-west of the yard; the lamp edge has no fixed Stage (LampEdgeM from the player toward its body).
 //
 // Cap and rest live in memory for the game being played (by its seed): a Continue may give an anchor once more. Nothing is saved.
+// The mesa light's act is kept by incident, seed and night, and dropped (its gaze line written) at session start and Continue
+// (ResetSession, from FS47FreeformDirector::Begin) and when the director's act finishes (EndMesaLight).
 // s47.anchor.Farm (1): as above. 0: farm_lights and the farm visit's Pale One exactly as before.
 namespace S47FarmAnchors
 {
@@ -39,12 +45,13 @@ namespace S47FarmAnchors
 
 	// ---- the numbers ----
 	inline constexpr double FarmSeatX = 98, FarmSeatZ = 213, FarmSeatM = 260;  // road-local: the yard, out over the pasture
-	inline constexpr double MesaX = -760, MesaZ = 2240;                        // road-local: the flat-top rock (saucer_rock)
+	inline constexpr double MesaX = -650, MesaZ = 1650;                        // road-local: toward the mesa face (land:wash_mine)
 	inline constexpr double MesaKeepM = 320, MesaUpM = 30;                     // how far off the lights keep, how high over the player's ground
 	inline constexpr double MesaEveryS = 1, MesaGlideMps = 45;                 // re-placed once a second, glided to there
-	inline constexpr double MesaWaitS = 20, MesaShowS = 4;                     // the longest wait for the gaze; held after being seen
-	inline constexpr double LampEdgeM = 16, LampWaitS = 40, LampCloseMps = 1.2; // the lamp's edge; how long it stands there; its pace closing in
-	inline constexpr double LampHeadRate = 1.4;                                // radians a second its head turns, unwatched
+	inline constexpr double MesaWaitS = 20, MesaShowS = 4;                     // the longest wait for the gaze (from arriving); held after being seen
+	inline constexpr double MesaSnapM = 300, MesaArriveM = 2;                  // further off than this on engaging: put there at once; arrived within
+	inline constexpr double LampEdgeM = 16, LampWaitS = 40, LampLateS = 3;     // the lamp's edge; how long it stands there; too late to begin
+	inline constexpr double LampHeadRate = 1.4, LampHeadBlendS = .5;           // radians a second its head turns, unwatched; the blend back after
 	inline constexpr int32 RestNights = 2;                                     // after a night it was used, two nights without
 
 	// ---- one anchor, as placed ----
@@ -85,21 +92,25 @@ namespace S47FarmAnchors
 	// and, when the act should play out, sets FleeAge to 0 (they go up as they always went). Age is held under AgeCap while it waits.
 	// True while the anchor holds the lights (the director then skips its own "come near and they go" check).
 	SIGNAL47_API bool StepMesaLight(US47Main* M, double Dt, int32 Incident, const FString& LightPlace, FVector& Anchor, double& FleeAge, double& Age, double AgeCap);
-	// True when the act that just ended went up under the anchor (the record says "while I watched", not "as I came near").
-	SIGNAL47_API bool MesaPlayedOut(int32 Incident);
+	// True when the act went up under the anchor after it was seen (the record says "while I watched"); a timeout keeps the old record.
+	SIGNAL47_API bool MesaSeenOut(int32 Incident);
+	// The director's act is over (Finish): the mesa act's gaze line, if it is still open. Its state stays for MesaSeenOut until the next.
+	SIGNAL47_API void EndMesaLight();
+	// Session start and Continue (FS47FreeformDirector::Begin): the mesa act dropped (its line written), the anchors' places read again.
+	SIGNAL47_API void ResetSession();
 
 	// ---- farm:lamp_edge ----
+	// Where it is put: LampEdgeM from the player on the line to where its body came out (flat), on that ground height. Pure.
+	SIGNAL47_API FVector LampEdgeSpot(const FVector& PlayerFeet, const FVector& BodyAt, double EdgeM);
 	struct FLampIn
 	{
 		bool bWatched = false;   // the player looks at it now (S47Gaze, GlanceDeg, clear)
-		double ToGoal = 0;       // metres to where it should stand: LampEdgeM short of the player, or its Stage
-		double Legs = 0;         // what its legs would do now (its chase)
+		bool bPerceives = false; // it sees or hears the player (or what it heard): something for its head to turn to
 	};
 	struct FLampDo
 	{
-		double Speed = 0;        // its pace now: never toward the player while watched
-		bool bHeadFollows = false; // its head turns toward the player (only while not watched)
-		bool bBodyTurns = false;   // its body may turn to where it goes (only while it moves)
+		double Speed = 0;          // always 0: it stands
+		bool bHeadFollows = false; // its head turns toward what it perceives (only while not watched)
 	};
 	SIGNAL47_API FLampDo LampStep(const FLampIn& In);
 

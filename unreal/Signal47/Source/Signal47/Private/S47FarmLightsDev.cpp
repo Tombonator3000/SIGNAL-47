@@ -3,6 +3,7 @@
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
 #include "S47FarmLights.h"
+#include "S47Gaze.h"
 #include "S47FarmWorld.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
@@ -48,6 +49,15 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
  const auto Bulb = [] { return S47FarmWorld::RoadToArea(TEXT("saro"), S47FarmLights::BarnPivot() - FVector(0, S47FarmLights::CordLength + .1, 0)); };
  const auto YardLamp = [] { return S47FarmWorld::RoadToArea(TEXT("saro"), S47FarmLights::YardMount() + S47FarmLights::YardOut() * 1.5); };
  const auto Window = [Plan] { return Plan(12, 6.85, 1.5); };
+
+ // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): what the player saw of the latest night's watched things (the farm anchors, the lights over
+ // places): seen, glimpsed or missed, how long, how far. Here, not under the Hive's lines, so it shows with s47.alien.Hive 0 too.
+ E.AddFreeform(Group, TEXT("Gaze tonight"), TEXT("the latest night's watched things: seen, glimpsed or missed, seconds and distance"), [this]
+ {
+  const FString Said = S47Gaze::Readout();
+  UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: gaze readout: %s"), *Said);
+  Tell(true, Said, 12);
+ });
 
  // ---- the barn ----
  E.AddFreeform(Group, TEXT("Barn: inside at 21:00"), TEXT("in the aisle by the door, looking up the aisle at the bulb"), [View, Barn, Bulb]

@@ -400,12 +400,14 @@ private:
  FVector PaleDrawn=FVector::ZeroVector;
  bool bPaleOwned=false,bPaleSaidListen=false;
  bool PaleOwned() const{return bPaleOwned&&VisitWho==1;}
- // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): farm:lamp_edge. At a visit at the farm, the Pale One first stands at the edge
- // of the lamp's light (or on the anchor's Stage): it closes in and turns its head only while the player is not looking (S47Gaze), for
- // S47FarmAnchors::LampWaitS, then the visit goes on as always. bLampEdge: chosen as the visit begins; bLampEdgeOn: holding now.
+ // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): farm:lamp_edge. At a visit at the farm, the Pale One is put at the edge of
+ // the lamp's light (or on the anchor's Stage) as its body comes out and stands still there for S47FarmAnchors::LampWaitS; its head turns
+ // only while the player is not looking (S47Gaze), then the visit goes on as always. bLampEdge: chosen as the visit begins; bLampEdgeOn:
+ // holding now; LampEdgeBlend: the head's blend back after. LampEdgeDrop: let go (its gaze line) wherever a visit ends or is reset.
  bool bLampEdge=false,bLampEdgeOn=false,bLampEdgeStage=false;
- double LampEdgeT=0,LampEdgeHead=0;
+ double LampEdgeT=0,LampEdgeHead=0,LampEdgeBlend=0;
  FVector LampEdgeStage=FVector::ZeroVector;
+ void LampEdgeDrop();
  // The hold on the body out now that keeps its attention from stepping: the Tall One's freeze, the Pale One's flash hold, or the site's.
  double HoldLeftNow() const{return TallOwned()?Tall.FreezeSecondsLeft():PaleOwned()?Pale.HeldSecondsLeft():FreezeLeft;}
  // ALIEN-PROFILE-20261123 (S47AlienProfile.h): how long the body out waits before its legs go or its light comes (the Tall One stands

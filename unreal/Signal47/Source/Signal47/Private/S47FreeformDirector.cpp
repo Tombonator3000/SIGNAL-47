@@ -517,6 +517,7 @@ FS47FreeformDirector::~FS47FreeformDirector(){Stop();}
 namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
+ S47FarmAnchors::ResetSession(); // ANCHOR-FARM-20261203: session start or Continue: the mesa light's act dropped (its gaze line written)
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
@@ -2103,7 +2104,7 @@ void FS47FreeformDirector::Step(double Dt)
   // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): over the Alderete place, with the player on its yard, the lights stand low in
   // front of the mesa at a fixed distance, wait up to 20 s for the gaze and then go up (OrbFleeAge, below). Their own gates are unchanged.
   const bool bMesaHeld=Event==TEXT("farm_lights")&&!bAOrbsVisit&&S47FarmAnchors::StepMesaLight(M,Dt*TestPace,IncidentSerial,LightPlace,Anchor,OrbFleeAge,Age,FMath::Max(14.,FMath::Min(Def->Duration,240.)-25.));
-  if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,S47FarmAnchors::MesaPlayedOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
+  if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,S47FarmAnchors::MesaSeenOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
   // Seen first: however close the tip finds the player, the lights have time to come up.
   else if(!bMesaHeld&&Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)
   {OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: farm lights left at %.1f s"),Age);}
@@ -2311,7 +2312,8 @@ void FS47FreeformDirector::ObserveVisitor(const FVector& At,bool Heard)
 }
 void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
 {
- if(Event.IsEmpty())return;const auto* D=Definition(Event);const bool Threat=D&&D->Family==TEXT("threat");
+ if(Event.IsEmpty())return;
+ if(Event==TEXT("farm_lights"))S47FarmAnchors::EndMesaLight(); // ANCHOR-FARM-20261203: its gaze line, if the act ended before the lights went upconst auto* D=Definition(Event);const bool Threat=D&&D->Family==TEXT("threat");
  // SCEN-ARRAYORBS-20261121: one of its visits, or its close pass, is over. The flat north's low lights as its visit leave no marks for
  // a site's visit (the scenario has no contact): what they leave is the scenario's own.
  const bool bScenarioFlat=bAOrbsVisit&&Event==TEXT("farm_lights");

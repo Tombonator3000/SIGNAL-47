@@ -2,6 +2,8 @@
 #include "S47Gaze.h"
 #include "S47Hive.h"
 #include "S47Json.h"
+#include "S47Web.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "Components/PrimitiveComponent.h"
 #include "CollisionQueryParams.h"
@@ -59,14 +61,29 @@ S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArray
 	return Best.Point != INDEX_NONE ? Best : Nearest;
 }
 
-bool S47Gaze::ClearTo(UWorld* World, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
+bool S47Gaze::ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
 {
+	UWorld* World = Web ? Web->GetWorld() : nullptr;
 	if (!World) return false;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GazeSight), true);
 	for (UPrimitiveComponent* C : Ignore) if (C) Q.AddIgnoredComponent(C);
-	FHitResult Hit;
-	if (!World->LineTraceSingleByChannel(Hit, EyeUE, AtUE, ECC_Visibility, Q)) return true;
-	return FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE;
+	// The night's sight rules (FS47RoswellWorld::ClearSight, FS47Happenings::SeenLit and SightStop), hit by hit.
+	for (int32 K = 0; K < 16; ++K)
+	{
+		FHitResult Hit;
+		if (!World->LineTraceSingleByChannel(Hit, EyeUE, AtUE, ECC_Visibility, Q)) return true;
+		if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) return true;
+		UPrimitiveComponent* C = Hit.GetComponent();
+		if (!C) return false;
+		Q.AddIgnoredComponent(C);
+		const UMaterialInterface* Mat = C->GetMaterial(FMath::Max<int32>(0, Hit.ElementIndex));
+		float Op = 1; if (Mat) Mat->GetScalarParameterValue(TEXT("Opacity"), Op);
+		if (Mat && (Mat->GetBlendMode() == BLEND_Additive || (Mat->GetBlendMode() == BLEND_Translucent && Op < .5f))) continue; // glass, haze
+		if (Web->OutOfArea(C)) continue; // a part of an area not shown
+		if ((!C->IsVisible() || C->bHiddenInGame) && C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)) continue; // a hidden helper round the point
+		return false;
+	}
+	return false;
 }
 
 FString S47Gaze::LogLine(const FRecord& R)
@@ -84,6 +101,7 @@ void S47Gaze::FWatcher::Tick(double Dt, const FSight& S)
 {
 	bLookingNow = false;
 	if (!bActive || !FMath::IsFinite(Dt) || Dt < 0) return;
+	Dt = FMath::Min(Dt, MaxStep);
 	const bool bLooked = S.bClear && S.OffDeg >= 0 && S.OffDeg <= GlanceDeg;
 	if (bLooked || Dist < 0) Dist = S.Dist;
 	if (!bLooked) return;
@@ -117,9 +135,10 @@ S47Gaze::EVerdict S47Gaze::FWatcher::End()
 	return V;
 }
 
-S47Gaze::FWatcher& S47Gaze::Watch(const FString& Key, const FString& Kind, const FString& Place, int32 Night)
+S47Gaze::FWatcher& S47Gaze::Watch(const FString& Key, const TCHAR* Kind, const FString& Place, int32 Night)
 {
 	FWatcher& W = S47GazeLocal::Keyed.FindOrAdd(Key);
+	if (W.bActive && W.Night != Night) W.End(); // (another night's, never closed: its line now)
 	if (!W.bActive) W.Begin(Key, Kind, Place, Night);
 	return W;
 }
@@ -137,6 +156,16 @@ bool S47Gaze::Close(const FString& Key)
 	W->End();
 	S47GazeLocal::Keyed.Remove(Key);
 	return true;
+}
+
+void S47Gaze::ClosePrefix(const TCHAR* Prefix, bool bQuiet)
+{
+	for (auto It = S47GazeLocal::Keyed.CreateIterator(); It; ++It)
+	{
+		if (!It.Key().StartsWith(Prefix)) continue;
+		if (!bQuiet) It.Value().End();
+		It.RemoveCurrent();
+	}
 }
 
 void S47Gaze::Note(const FRecord& R)
@@ -210,6 +239,10 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 		Check(Run(10, 1.2, true) == EVerdict::Seen && Run(10, .5, true) == EVerdict::Glimpsed && Run(25, 3, true) == EVerdict::Glimpsed
 			&& Run(50, 3, true) == EVerdict::Missed && Run(10, 3, false) == EVerdict::Missed && Run(10, 0, true) == EVerdict::Missed,
 			TEXT("seen at 1 s within 15 degrees; under that, or within 35, glimpsed; blocked or never looked at, missed"));
+		FWatcher Hitch; Hitch.Begin(TEXT("test"), TEXT("test"), FString(), 1);
+		FSight Ahead10; Ahead10.OffDeg = 10; Ahead10.Dist = 20; Ahead10.bInCone = true; Ahead10.bClear = true;
+		Hitch.Tick(3., Ahead10);
+		Check(Hitch.Verdict() == EVerdict::Glimpsed && FMath::IsNearlyEqual(Hitch.Secs, MaxStep), TEXT("a long frame counts MaxStep at most: a hitch is no look"));
 		Check(VerdictOf(1., false) == EVerdict::Seen && VerdictOf(.99, false) == EVerdict::Glimpsed && VerdictOf(0, true) == EVerdict::Glimpsed && VerdictOf(0, false) == EVerdict::Missed,
 			TEXT("the verdict's bounds"));
 		FRecord R; R.Id = TEXT("farm:mesa_light"); R.Verdict = EVerdict::Seen; R.Secs = 2.42; R.Dist = 318.6;

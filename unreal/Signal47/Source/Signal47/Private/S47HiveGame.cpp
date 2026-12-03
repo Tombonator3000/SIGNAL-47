@@ -1,7 +1,6 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47LoudSlots.h"
-#include "S47Gaze.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -180,11 +179,6 @@ namespace S47HiveGameLocal
   Add(TEXT("Hive: loud slots tonight"),TEXT("the night's shared loud budget: used of slots, what came, the plan's holds near their hour, what was refused"),[](FMind&)
   {
    return S47LoudSlots::Readout();
-  });
-  // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): what the player saw of tonight's watched things: seen, glimpsed or missed, how long, how far
-  Add(TEXT("Hive: gaze tonight"),TEXT("tonight's watched things (the farm anchors, the lights over places): seen, glimpsed or missed"),[](FMind&)
-  {
-   return S47Gaze::Readout();
   });
   Add(TEXT("Hive: think again now"),TEXT("the rest of tonight's plan thought over (at most twice a night)"),[](FMind& Mind)
   {

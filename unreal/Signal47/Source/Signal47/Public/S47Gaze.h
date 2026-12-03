@@ -4,6 +4,7 @@
 
 class UWorld;
 class UPrimitiveComponent;
+class AS47Web;
 
 // GAZE-20261203 (Docs/Design/World/NattForNatt/PLAN.md, item 1; ANKERPUNKTER.md 2.3 and 5). One shared answer to "does the player see
 // this now?": within a cone of the view, within range, and a clear line from the eye to any of up to three points of the thing (a
@@ -12,7 +13,7 @@ class UPrimitiveComponent;
 //   seen      at least SeenSecs (1.0 s) within 15 degrees, clear
 //   glimpsed  some time within 15 degrees but under SeenSecs, or any moment within 35 degrees, clear
 //   missed    otherwise
-// One log line per watched thing ("S47: gaze <id> <verdict> <secs>s dist <m>m"), a list per night (Readout: F10 "Hive: gaze tonight"),
+// One log line per watched thing ("S47: gaze <id> <verdict> <secs>s dist <m>m"), a list per night (Readout: F10 "Farm lights (T)" > "Gaze tonight", S47FarmLightsDev.cpp),
 // and one line in the Hive's journal file ({"t":"gaze",...}, S47Hive::Journal). Nothing is saved: a Continue starts the list again.
 //
 // Wired first to: the lights over the Alderete place (farm_lights, S47FreeformDirector.cpp, through the farm anchor farm:mesa_light,
@@ -30,7 +31,7 @@ class UPrimitiveComponent;
 namespace S47Gaze
 {
 	SIGNAL47_API bool LogOn(); // s47.gaze.Log
-	inline constexpr double SeenDeg = 15., GlanceDeg = 35., SeenSecs = 1.;
+	inline constexpr double SeenDeg = 15., GlanceDeg = 35., SeenSecs = 1., MaxStep = .25;
 
 	enum class EVerdict : uint8 { Missed, Glimpsed, Seen };
 	SIGNAL47_API const TCHAR* VerdictName(EVerdict V);
@@ -50,9 +51,11 @@ namespace S47Gaze
 	};
 	using FClear = TFunctionRef<bool(const FVector& From, const FVector& To)>;
 	SIGNAL47_API FSight Sees(const FVector& Eye, const FVector& Forward, TArrayView<const FVector> Points, double ConeDeg, double Range, FClear Clear);
-	// Unreal terms: a clear line on Visibility from EyeUE to AtUE, Ignore left out; a hit within SlackUE (cm) of the point counts as clear
-	// (the thing itself, or the ground under its feet).
-	SIGNAL47_API bool ClearTo(UWorld* World, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE = 60.);
+	// Unreal terms: a clear line on Visibility from EyeUE to AtUE, Ignore left out, by the rules the night's own sight already has
+	// (FS47RoswellWorld::ClearSight and FS47Happenings::SeenLit/SightStop): additive and thin translucent stuff (glass, haze) looked
+	// through, a part of an area not shown (AS47Web::OutOfArea) looked past, a hidden helper box the point lies inside looked past. A hit
+	// within SlackUE (cm) of the point counts as clear (the thing itself, or the ground under its feet). At most 16 hits.
+	SIGNAL47_API bool ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE = 60.);
 
 	// What one watched thing came to.
 	struct FRecord
@@ -65,6 +68,7 @@ namespace S47Gaze
 	SIGNAL47_API FString LogLine(const FRecord& R); // "S47: gaze <id> <verdict> <secs>s dist <m>m"
 
 	// One thing watched while it stands. Begin, Tick once a frame with the best sight of it (Sees, cone GlanceDeg), End once.
+	// A step counts at most MaxStep seconds (a hitch or a pause never makes a glance into "seen").
 	struct SIGNAL47_API FWatcher
 	{
 		FString Id, Kind, Place;
@@ -83,12 +87,15 @@ namespace S47Gaze
 		EVerdict End();
 	};
 
-	// Watchers by key, for callers without a place of their own to keep one (begun once, ended by Close).
-	SIGNAL47_API FWatcher& Watch(const FString& Key, const FString& Kind, const FString& Place, int32 Night);
+	// Watchers by key, for callers without a place of their own to keep one (begun once, ended by Close). Watch on an active key of
+	// another night ends that one first (its line) and begins again. ClosePrefix: every active key beginning so (bQuiet: dropped with
+	// no line, for a session torn down at exit).
+	SIGNAL47_API FWatcher& Watch(const FString& Key, const TCHAR* Kind, const FString& Place, int32 Night);
 	SIGNAL47_API FWatcher* Find(const FString& Key);
 	SIGNAL47_API bool Close(const FString& Key);
+	SIGNAL47_API void ClosePrefix(const TCHAR* Prefix, bool bQuiet = false);
 
-	// The night's list (the last 64), newest last; Readout: tonight's, for F10.
+	// The night's list (the last 64), newest last; Readout: the latest night's, for F10 ("night N: ...").
 	SIGNAL47_API void Note(const FRecord& R);
 	SIGNAL47_API const TArray<FRecord>& Records();
 	SIGNAL47_API FString Readout();

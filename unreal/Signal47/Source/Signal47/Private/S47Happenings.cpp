@@ -126,6 +126,7 @@
 #include "S47FigureRig.h"
 #include "S47NightLog.h" // FELT-WEEK1-REST (8)
 #include "S47UfoClose.h" // UFO-CLOSE-20261203
+#include "S47Gaze.h" // GAZE-20261203
 #include "Components/MaterialBillboardComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
@@ -1593,7 +1594,7 @@ void FS47Happenings::Stop()
  EndBigEffects();
  // At process exit the object array may already be gone: IsValid(M) itself faults there (seen in the Reyes and journey runs
  // after the test passed). Only plain state is reset then.
- if(IsEngineExitRequested()||GExitPurge){DriveOutIdleSrc.Reset();DriveOutIdleGain.Reset();DriveOutIdlePan.Reset();bDriveOutIdle=bDriveOutIdleTried=false;Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
+ if(IsEngineExitRequested()||GExitPurge){S47Gaze::ClosePrefix(TEXT("place:"),true);DriveOutIdleSrc.Reset();DriveOutIdleGain.Reset();DriveOutIdlePan.Reset();bDriveOutIdle=bDriveOutIdleTried=false;Uneasy=FUneasy();bChairUp=false;bDimmed=false;DimLeft=0;LoopsOn.Reset();bGmRoar=false;Now=FActive();Says.Reset();FirstDay.bMotors=false;FirstDay.Later.Reset();return;}
  if(IsValid(M))GradeRelease(); // SCEN-GRADE-20261122: the held legs, the hum and the lamp's flicker given back
  if(bDimmed&&IsValid(M)&&IsValid(M->World)&&!IsEngineExitRequested()){M->World->Trouble.Dim=1;}
  if(!Now.Id.IsEmpty()&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->Stop(TEXT("hapEngine"),.2f);
@@ -1609,6 +1610,7 @@ void FS47Happenings::Stop()
  StopDriveOutIdle(.2);DriveOutAge=-1;DriveOutNearFor=0;DriveOutSightAsks=0;
  if(!Now.Id.IsEmpty()&&IsValid(M)&&!IsEngineExitRequested()&&!IsGarbageCollecting())PutAway(Now.Id);
  EndFirstDay(); // D46-20261110: the first day's motors and what its beats had still to do
+ S47Gaze::ClosePrefix(TEXT("place:")); // GAZE-20261203: a place still holding the ground as the session goes (Continue, the menu): its gaze line
  Now=FActive();Says.Reset();
  if(!IsEngineExitRequested()&&!IsGarbageCollecting())HideAll();
 }
@@ -4105,6 +4107,7 @@ void FS47Happenings::EndEvent(bool bEvidence)
  if(M&&M->Freeform&&!bForced)LastDays.Add(Id,M->Freeform->Day());
  // The voice is spent once it has been heard; unheard, it may still come.
  if(Id==TEXT("cb_echo")&&bMet)bEchoArmed=false;
+ if(PlaceDef(Id))S47Gaze::ClosePrefix(TEXT("place:")); // GAZE-20261203: a place ended by any way: its gaze line (EndPlace's already closed it)
  Now=FActive();
  // A danger nobody met is followed by the short rest, not the long one.
  if(M&&M->Rhythm)M->Rhythm->Ended(FName(*Id),!bDanger||bMet);

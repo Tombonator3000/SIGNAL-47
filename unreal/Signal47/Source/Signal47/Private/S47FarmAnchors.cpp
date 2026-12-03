@@ -12,21 +12,24 @@
 
 namespace S47FarmAnchorsLocal
 {
-	TAutoConsoleVariable<int32> CvAnchorFarm(TEXT("s47.anchor.Farm"), 1, TEXT("ANCHOR-FARM-20261203 (NattForNatt PLAN item 2): 1 the two farm anchors: farm:mesa_light (the lights over the Alderete place stand low in front of the mesa at a fixed distance from the player on the yard, wait up to 20 s for the gaze, then go up) and farm:lamp_edge (a farm visit's Pale One first stands at the edge of the lamp's light, closes in and turns its head only while not looked at); each once a night at most, then two nights' rest; marks with the anchor's id as their note place them, else the farm's own geometry. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvAnchorFarm(TEXT("s47.anchor.Farm"), 1, TEXT("ANCHOR-FARM-20261203 (NattForNatt PLAN item 2): 1 the two farm anchors: farm:mesa_light (the lights over the Alderete place stand low in front of the mesa at a fixed distance from the player on the yard, wait up to 20 s for the gaze, then go up) and farm:lamp_edge (a farm visit's Pale One is put at the edge of the lamp's light and stands still there; only its head turns, toward what it perceives, while not looked at); each once a night at most, then two nights' rest; marks with the anchor's id as their note place them, else the farm's own geometry. 0: exactly as before."));
 	// Cap and rest, for the game being played (its seed); not saved.
 	struct FUse { int32 Seed = 0; int32 Night[int32(S47FarmAnchors::EAnchor::Num)] = { 0, 0 }; };
 	FUse& Uses() { static FUse U; return U; }
-	// The mesa light's act, for one incident of farm_lights.
+	// The mesa light's act, for one incident of farm_lights in one game on one night (IncidentSerial starts again at 0 in a new game).
 	struct FMesa
 	{
-		int32 Incident = -1;
-		bool bEngaged = false, bRose = false;
+		int32 Incident = -1, Seed = 0, Night = 0;
+		bool bEngaged = false, bArrived = false, bRose = false, bSeenRise = false;
 		S47FarmAnchors::FMesaAct Act;
 		S47Gaze::FWatcher Gaze;
 		FVector Target = FVector::ZeroVector;
 		FString Area;
 	};
 	FMesa& Mesa() { static FMesa S; return S; }
+	// The mesa anchor as placed, read once a session (ResetSession reads again): no marks or strings each frame.
+	struct FCached { bool bHave = false; S47FarmAnchors::FAnchor A; };
+	FCached& MesaAnchor() { static FCached C; return C; }
 	const TCHAR* const MesaKey = TEXT("farm:mesa_light");
 }
 
@@ -46,7 +49,7 @@ S47FarmAnchors::FAnchor S47FarmAnchors::Resolve(EAnchor A, TArrayView<const FS47
 {
 	FAnchor Out;
 	Out.Kind = A;
-	// The fallback: the farm's geometry in the code (S47EventPlaces.cpp's "farm" and "saucer_rock" rows).
+	// The fallback: the farm's geometry in the code (S47EventPlaces.cpp's "farm" and "land:wash_mine" rows).
 	Out.bSeat = true; Out.SeatX = FarmSeatX; Out.SeatZ = FarmSeatZ; Out.SeatM = FarmSeatM;
 	if (A == EAnchor::MesaLight) { Out.bStage = true; Out.StageX = MesaX; Out.StageZ = MesaZ; Out.StageUp = MesaUpM; }
 	// Marks whose note is the id (the last of each kind wins: a later session's mark corrects an earlier one).
@@ -111,81 +114,107 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 {
 	using namespace S47FarmAnchorsLocal;
 	FMesa& S = Mesa();
-	if (S.Incident != Incident)
-	{
-		S.Gaze.End(); // an act left unfinished (a Continue, a new incident): its line now
-		S = FMesa(); S.Incident = Incident;
-	}
-	if (S.bRose || FleeAge >= 0 || !M || !M->Freeform || !M->Player || !M->Web) return false;
-	const FS47EventPlaces* Places = M->Freeform->EventPlaces.Get();
-	const FString Area = M->Web->Area();
+	if (!M || !M->Freeform || !M->Player || !M->Web) return false;
+	const int32 Seed = M->Freeform->Seed(), Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
+	// Another act's (another incident, game or night): dropped, its line written if it never was.
+	if ((S.bEngaged || S.bRose) && (S.Incident != Incident || S.Seed != Seed || S.Night != Night)) { S.Gaze.End(); S = FMesa(); }
+	if (S.bRose || FleeAge >= 0) return false;
+	if (!S.bEngaged && !On()) return false; // (off: not even the marks file is read)
+	FCached& C = MesaAnchor();
+	if (!C.bHave) { C.A = Get(EAnchor::MesaLight); C.bHave = true; }
+	const FAnchor& A = C.A;
 	const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
-	if (!S.bEngaged && (!On() || !Places)) return false; // (off: not even the marks file is read)
-	const FAnchor A = Get(EAnchor::MesaLight);
 	if (!S.bEngaged)
 	{
-		// Only over a place of the farm's (the farm itself, its old house, its barn), seen from its own ground, from the Seat, once in a while.
-		const FS47EventPlace* P = Places->Find(LightPlace);
-		if (!P || P->Region != TEXT("farm") || FS47EventPlaces::AreaOf(*P) != Area) return false;
+		// Cheap first: the player on the Seat (the farm's ground is SARO's area; one area name, no place lookup), then the place, then free.
+		const FString Area = M->Web->Area();
 		double Rx = 0, Rz = 0;
 		if (!S47OpenLand::RoadOf(Area, Feet.X, Feet.Z, Rx, Rz) || !OnSeat(A, Rx, Rz)) return false;
-		const int32 Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
-		if (!Free(EAnchor::MesaLight, M->Freeform->Seed(), Night)) return false;
-		Use(EAnchor::MesaLight, M->Freeform->Seed(), Night);
+		// Only over a place of the farm's (the farm itself, its old house, its barn), seen from its own ground, once in a while.
+		const FS47EventPlaces* Places = M->Freeform->EventPlaces.Get();
+		const FS47EventPlace* P = Places ? Places->Find(LightPlace) : nullptr;
+		if (!P || P->Region != TEXT("farm") || FS47EventPlaces::AreaOf(*P) != Area) return false;
+		if (!Free(EAnchor::MesaLight, Seed, Night)) return false;
+		Use(EAnchor::MesaLight, Seed, Night);
+		S = FMesa(); S.Incident = Incident; S.Seed = Seed; S.Night = Night;
 		S.bEngaged = true; S.Area = Area; S.Act.Begin();
 		S.Target = MesaStage(Feet, S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
+		// A long way off (over the place the tip named, the player come from the far side): put there at once, not a long slide in view.
+		if (FVector::Dist(Anchor, S.Target) > MesaSnapM) Anchor = S.Target;
 		S.Gaze.Begin(MesaKey, TEXT("lights"), LightPlace, Night);
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights over %s stand %.0f m off toward the mesa (%s), waiting up to %.0f s for the gaze"),
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights over %s stand %.0f m off toward the mesa (%s), waiting up to %.0f s for the gaze once there"),
 			MesaKey, *LightPlace, MesaKeepM, A.bFromMarks ? TEXT("from the marks") : TEXT("the farm's own geometry"), MesaWaitS);
 	}
 	// Held: they never finish of their age while the anchor waits, and they keep their distance.
 	Age = FMath::Min(Age, AgeCap);
-	const bool bHere = Area == S.Area;
+	const bool bHere = M->Web->Area() == S.Area;
 	if (bHere && (S.Act.Every -= Dt) <= 0)
 	{
 		S.Act.Every = MesaEveryS;
-		S.Target = MesaStage(Feet, S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
+		S.Target = MesaStage(Feet, S47OpenLand::FromRoad(S.Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
 	}
 	if (bHere)
 	{
 		const FVector To = S.Target - Anchor;
 		const double Step = MesaGlideMps * Dt;
 		Anchor = To.Size() <= Step ? S.Target : Anchor + To.GetSafeNormal() * Step;
+		if (!S.bArrived && FVector::Dist(Anchor, S.Target) <= MesaArriveM)
+		{
+			S.bArrived = true;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights are in place, %.0f m off; the wait begins"), MesaKey, FVector::Dist(Anchor, Feet));
+		}
 	}
+	// Not yet where they hold: no wait, no gaze counted (they never go up before they have arrived). Out of the area the wait runs on.
+	if (!S.bArrived && bHere) return true;
 	// The gaze: the lights' middle and the two ends of their line (they spread about 22 m either way, S47FreeformDirector's FarmAt).
 	// Measured whatever s47.gaze.Log says (the act waits on it); only its line, list and journal are the switch's (FWatcher::End).
 	if (bHere)
 	{
 		const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE();
 		const FVector Pts[] = { S47Three::ToUE(Anchor), S47Three::ToUE(Anchor + FVector(-22, 0, 0)), S47Three::ToUE(Anchor + FVector(22, 0, 0)) };
-		UWorld* World = M->Web->GetWorld();
+		const AS47Web* Web = M->Web;
 		S47Gaze::FSight Sight = S47Gaze::Sees(Eye, Fwd, Pts, S47Gaze::GlanceDeg, MesaKeepM * 100. * 2.,
-			[World](const FVector& From, const FVector& At) { return S47Gaze::ClearTo(World, From, At, TArrayView<UPrimitiveComponent* const>(), 500.); });
+			[Web](const FVector& From, const FVector& At) { return S47Gaze::ClearTo(Web, From, At, TArrayView<UPrimitiveComponent* const>(), 500.); });
 		Sight.Dist /= 100.; // the log's metres
 		S.Gaze.Tick(Dt, Sight);
 	}
 	if (S.Act.Step(Dt, S.Gaze.Secs))
 	{
-		S.bRose = true; FleeAge = 0;
+		S.bRose = true; S.bSeenRise = S.Act.Shown >= 0; FleeAge = 0;
 		S.Gaze.End();
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights go up (%s after %.1f s)"), MesaKey, S.Act.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"), S.Act.Wait);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights go up (%s after %.1f s)"), MesaKey, S.bSeenRise ? TEXT("seen") : TEXT("the wait is over"), S.Act.Wait);
 		return false;
 	}
 	return true;
 }
 
-bool S47FarmAnchors::MesaPlayedOut(int32 Incident)
+bool S47FarmAnchors::MesaSeenOut(int32 Incident)
 {
 	const S47FarmAnchorsLocal::FMesa& S = S47FarmAnchorsLocal::Mesa();
-	return S.Incident == Incident && S.bRose;
+	return S.Incident == Incident && S.bRose && S.bSeenRise;
+}
+
+void S47FarmAnchors::EndMesaLight() { S47FarmAnchorsLocal::Mesa().Gaze.End(); }
+
+void S47FarmAnchors::ResetSession()
+{
+	S47FarmAnchorsLocal::FMesa& S = S47FarmAnchorsLocal::Mesa();
+	S.Gaze.End();
+	S = S47FarmAnchorsLocal::FMesa();
+	S47FarmAnchorsLocal::MesaAnchor() = S47FarmAnchorsLocal::FCached();
+}
+
+FVector S47FarmAnchors::LampEdgeSpot(const FVector& PlayerFeet, const FVector& BodyAt, double EdgeM)
+{
+	FVector Dir(BodyAt.X - PlayerFeet.X, 0, BodyAt.Z - PlayerFeet.Z);
+	if (!Dir.Normalize()) Dir = FVector(1, 0, 0);
+	return FVector(PlayerFeet.X + Dir.X * EdgeM, BodyAt.Y, PlayerFeet.Z + Dir.Z * EdgeM);
 }
 
 S47FarmAnchors::FLampDo S47FarmAnchors::LampStep(const FLampIn& In)
 {
-	FLampDo Do;
-	if (In.bWatched) return Do; // looked at: still, its head too
-	Do.bHeadFollows = true;
-	if (In.ToGoal > .5 && In.Legs > 0) { Do.Speed = FMath::Min(In.Legs, LampCloseMps); Do.bBodyTurns = true; }
+	FLampDo Do; // it stands, watched or not
+	Do.bHeadFollows = !In.bWatched && In.bPerceives; // looked at: its head is still too
 	return Do;
 }
 
@@ -198,7 +227,7 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 		const FAnchor Fb = Resolve(EAnchor::MesaLight, TArrayView<const FS47DirectorMark>());
 		const FAnchor Lb = Resolve(EAnchor::LampEdge, TArrayView<const FS47DirectorMark>());
 		Check(!Fb.bFromMarks && Fb.bStage && Fb.StageX == MesaX && Fb.StageZ == MesaZ && Fb.bSeat && Fb.SeatX == FarmSeatX && !Lb.bStage && Lb.bSeat,
-			TEXT("no marks: the yard is the Seat, the flat-top rock the mesa light's Stage, the lamp edge has none"));
+			TEXT("no marks: the yard is the Seat, the mesa face over the mine's arroyo the mesa light's way, the lamp edge has none"));
 		TArray<FS47DirectorMark> Marks;
 		FS47DirectorMark Stage; Stage.Kind = TEXT("place"); Stage.Note = TEXT("farm:mesa_light"); Stage.Look.bSet = true; Stage.Look.X = -300; Stage.Look.Z = 900; Stage.Look.Up = 2;
 		FS47DirectorMark Seat; Seat.Kind = TEXT("view"); Seat.Note = TEXT("farm:mesa_light seat"); Seat.Cam.bSet = true; Seat.Cam.X = 90; Seat.Cam.Z = 220;
@@ -243,12 +272,14 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 	}
 	// the lamp edge
 	{
-		FLampIn Watched; Watched.bWatched = true; Watched.ToGoal = 10; Watched.Legs = 3;
-		FLampIn Free2; Free2.ToGoal = 10; Free2.Legs = 3;
-		FLampIn There; There.ToGoal = .2; There.Legs = 3;
-		const FLampDo W = LampStep(Watched), U = LampStep(Free2), T = LampStep(There);
-		Check(W.Speed == 0 && !W.bHeadFollows && !W.bBodyTurns && U.Speed > 0 && U.Speed <= LampCloseMps && U.bHeadFollows && T.Speed == 0 && T.bHeadFollows,
-			TEXT("looked at, the Pale One is still, head too; not looked at, it closes in slowly to the lamp's edge and turns its head"));
+		FLampIn Watched; Watched.bWatched = true; Watched.bPerceives = true;
+		FLampIn Unwatched; Unwatched.bPerceives = true;
+		FLampIn Blind;
+		const FLampDo W = LampStep(Watched), U = LampStep(Unwatched), B = LampStep(Blind);
+		const FVector Spot = LampEdgeSpot(FVector(0, 2, 0), FVector(30, 1, 40), LampEdgeM);
+		Check(W.Speed == 0 && !W.bHeadFollows && U.Speed == 0 && U.bHeadFollows && B.Speed == 0 && !B.bHeadFollows
+			&& FMath::IsNearlyEqual(FVector2D(Spot.X, Spot.Z).Size(), LampEdgeM, 1e-6) && Spot.X > 0 && Spot.Z > 0,
+			TEXT("the Pale One stands at the lamp's edge, on the line to where it came out; its head turns only unwatched, and only to what it perceives"));
 	}
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Farm"));
