@@ -67,8 +67,17 @@ namespace S47LoudSlots
   TArray<FString> Refused;      // "sys:what" refused tonight (the log says so once)
   TArray<FString> Said;         // what came, for the readout
   TArray<FString> ExemptKeys;   // the granted keys that were exempt
+  // NIGHT-BUDGET-20261203 (S47NightBudget.h, s47.night.Budget): what was spent is kept always (the log and the page); only with bPoints
+  // does May ask the points (Spent + held + cost <= Budget, and the kind's earliest night) instead of the slots.
+  bool bPoints=false;
+  int32 Budget=0,Spent=0;
+  int32 PlannedCost[SysN]={};   // an expected system's cost (0: its kind's default), held near its planned hour
+  TArray<FString> SpentKeys;    // "sys:what" (or "own") spent tonight, in order
+  TArray<int32> SpentPts;       // ... and what each cost
+  void UseBudget(int32 InBudget); // after Begin: spend points (the spine's own act, when it came, adds its cost as its extra slot does)
+  int32 HeldPointsAbove(ESys S,double NightHour) const;
   void Begin(int32 InNight,int32 InSlots,const ESys* Order,bool bOwnAct);
-  void Expect(ESys S,bool bOn=true,double PlannedHour=DefaultPlanned);
+  void Expect(ESys S,bool bOn=true,double PlannedHour=DefaultPlanned,const FString& What=FString());
   int32 HeldAbove(ESys S,double NightHour) const;
   // May: would a claim be granted now (nothing spent). Claim: granted, it counts (once per sys and what a night). bExempt: always.
   bool May(ESys S,const FString& What,double NightHour,bool bExempt) const;
@@ -85,16 +94,18 @@ namespace S47LoudSlots
   bool TookShared(ESys S,const FString& What);
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
+  void Spend(const FString& Key,int32 Pts); // (kept with the book: SpentKeys, SpentPts, Spent)
  };
 
  // ---- the game ----
  SIGNAL47_API bool On(); // s47.hive.LoudSlots and the Hive
  SIGNAL47_API void SetForTest(int32 On); // -1 gives the switch back
  // From S47HiveAuthor::PrepareNight: tonight's slots, and whether the night is a week case's, a big night's or the story's own.
- SIGNAL47_API void BeginNight(int32 Night,bool bOwnAct);
+ // NIGHT-BUDGET-20261203: bCalm (the rhythm's calm night or the night after a big one) halves tonight's points with s47.night.Budget.
+ SIGNAL47_API void BeginNight(int32 Night,bool bOwnAct,bool bCalm=false);
  // From S47HiveAuthor::OnPlan: tonight's order by the plan's tactic, and what the plan expects.
  SIGNAL47_API void SetOrder(int32 Night,uint8 Tactic);
- SIGNAL47_API void Expect(ESys S,int32 Night,double PlannedHour=DefaultPlanned);
+ SIGNAL47_API void Expect(ESys S,int32 Night,double PlannedHour=DefaultPlanned,const FString& What=FString()); // What: for its cost (NIGHT-BUDGET)
  SIGNAL47_API void Release(ESys S,int32 Night);
  SIGNAL47_API bool May(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
  SIGNAL47_API bool Claim(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);

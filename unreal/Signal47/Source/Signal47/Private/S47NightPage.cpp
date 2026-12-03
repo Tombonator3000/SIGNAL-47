@@ -6,6 +6,7 @@
 #include "S47HiveAuthor.h"
 #include "S47HiveLures.h"
 #include "S47LoudSlots.h"
+#include "S47NightBudget.h"
 #include "S47Main.h"
 #include "S47OneNear.h"
 #include "S47TextFix.h"
@@ -138,6 +139,7 @@ TArray<FString> S47NightPage::LiveLines()
 	if (S47HiveAuthor::RetreatDebtOn()) Debt = FString::Printf(TEXT("%.2f"), S47HiveAuthor::DebtDue(S47HiveAuthor::Live(), In.Night));
 	TArray<FString> Out = PageLines(In, Near, Debt, L.Night == In.Night ? L.Used : 0, L.Night == In.Night ? L.SlotsN : 0);
 	if (S47HiveLures::On() && Out.Num() > 0) Out.Insert(S47HiveLures::TonightLine(In.Night), 1); // LURES-20261203: tonight's lure and its face, under the header
+	if (L.Night == In.Night && L.bPoints && Out.Num() > 0) Out.Insert(S47NightBudget::Line(L), 1); // NIGHT-BUDGET-20261203: tonight's points, under the header
 	return Out;
 }
 
