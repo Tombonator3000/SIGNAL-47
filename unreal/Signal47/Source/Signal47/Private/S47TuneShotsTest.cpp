@@ -227,7 +227,7 @@ void FS47FreeformTest::StepTuneShots(double Dt)
   if(S47FreeformOpsLog::On())
   {
    bool bCarries=false;
-   const TArray<FString> OnPage=S47FreeformOpsLog::Rows(F.OpsConsole(),FS47FreeformSession::NightOf(F.Clock()),bCarries);
+   const TArray<FString> OnPage=F.OpsPanelRows(bCarries); // (HORROR-CRIT3-20261203: the page's own rows, the station's around the foreign one)
    for(const FString& Row:OnPage)UE_LOG(LogTemp,Display,TEXT("S47: tune shots: ops_%s: on DAILY WORK: \"%s\""),*Tag,*Row);
    UE_LOG(LogTemp,Display,TEXT("S47: tune shots: ops_%s: OPS / DAILY WORK open %d, %d console row(s), the mark's dots %d"),*Tag,F.OperationsSection()==1&&F.TerminalOnGlass()?1:0,OnPage.Num(),bCarries?1:0);
   }

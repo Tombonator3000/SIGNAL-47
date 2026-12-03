@@ -920,7 +920,11 @@ namespace S47FreeformTerminal
    // HORROR-CRIT3-20261203 (s47.hive.MarkBigOnce; horror critique 3, change 2): the first lure night it shows here, plain: wider and
    // taller spurs that read on the glass without the GAIN; every later night as subtle as before
    const bool bBigMk=bMk&&S47HiveMark::BigNight(S47HiveMark::BigOnceOn(),Mk,Xt.Night,S47HiveMark::FirstShownFrom(S47HiveMark::EChannel::TuneZoom,8));
-   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bPlainMk?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
+   // HORROR-CRIT3-20261203 (s47.hive.MarkRising): week 4 never weaker than week 2: its spurs at least the plain once's, the fourth on the
+   // dial wide enough to show beside the amber TUNED line drawn over it (0: week 2's ordinary plain sizes, as before)
+   const bool bRiseMk=S47HiveMark::RisingStage(S47HiveMark::RisingOn(),bPlainMk,Mk);
+   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bRiseMk?S47HiveMark::RisingSpurPx:bPlainMk?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
+   double MarkW[4]={SpurW,SpurW,SpurW,SpurW};
    if(bMk)
    {
     const double Full=XtFull;
@@ -936,7 +940,8 @@ namespace S47FreeformTerminal
      const bool bFourth=I==Fourth;
      MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
      if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.; // (week 1 as before: barely, with the GAIN; Full is the old height there)
-     else MarkH[I]=Full*S47HiveMark::SpurHeight(bPlainMk,bBigMk,bFourth,Beat==I);
+     else MarkH[I]=Full*S47HiveMark::SpurHeightRising(bRiseMk,bPlainMk,bBigMk,bFourth,Beat==I);
+     if(bRiseMk&&bFourth)MarkW[I]=S47HiveMark::RisingFourthPx;
     }
     if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;
    }
@@ -969,7 +974,7 @@ namespace S47FreeformTerminal
     }
     // HIVE-MARK-20261203: too clean around its carrier from week 3; its sidebands
     const double Clean=bClean?FMath::Clamp(1.-(FMath::Abs(X-XtAt)-2.5*Delta)/(.5*Delta),0.,1.):0.;
-    double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/SpurW));
+    double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/MarkW[K]));
     const double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }

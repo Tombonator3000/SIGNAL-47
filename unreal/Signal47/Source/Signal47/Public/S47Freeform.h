@@ -199,6 +199,9 @@ public:
  // Freeform), listed on OPS / DAILY WORK under the work queue; saved with the game. Section 1 opens DAILY WORK (the picture test).
  void OpsConsoleAdd(double AtClock,TOptional<double> Shown,const FString& Text);
  const TArray<S47FreeformOpsLog::FLine>& OpsConsole() const { return OpsConsoleLines; }
+ // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): the rows DAILY WORK's console log shows now (S47FreeformOpsLog::PanelRows with the
+ // game's seed and the day's first card); bOutCarries: a row ends in the mark's dots
+ TArray<FString> OpsPanelRows(bool& bOutCarries) const;
  void OpenOperationsAt(int32 Section){OpsSection=Section;OpenOperations();}
  bool DriveCheckRunning() const { return DriveCheckAt>=0; }
  const FString& DriveCheckText() const { return DriveCheckResult; }
