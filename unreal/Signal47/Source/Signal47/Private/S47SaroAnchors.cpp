@@ -502,18 +502,25 @@ void S47SaroAnchors::Load(const S47J::FObj& O)
 namespace S47SaroAnchorsLocal
 {
 	// Three of the dishes (the first, the middle, the last), DishY up, in Unreal's terms.
-	int32 DishPoints(US47Main* M, FVector (&Out)[3])
+	// GAZE-HIDDEN-20261203 (anchor shots run 8: the middle dish S-14 is 231 m from the Seat; the array runs 40 to 421 m out): the dish
+	// nearest the control room's Seat as well, and DishRangeM wide enough for the farthest.
+	int32 DishPoints(US47Main* M, FVector (&Out)[4])
 	{
 		const AS47Web* W = M->Web;
 		const int32 C = W ? W->DishCount() : 0;
 		if (C <= 0) return 0;
-		const int32 Pick[3] = { 0, C / 2, C - 1 };
+		const FAnchor& A = Get(EAnchor::CtrlWindow);
+		int32 Near = 0;
+		for (int32 I = 1; I < C; ++I)
+			if (FVector2D::DistSquared(FVector2D(W->DishX(I), W->DishZ(I)), FVector2D(A.SeatX, A.SeatZ)) < FVector2D::DistSquared(FVector2D(W->DishX(Near), W->DishZ(Near)), FVector2D(A.SeatX, A.SeatZ))) Near = I;
+		const int32 Pick[4] = { Near, 0, C / 2, C - 1 };
 		int32 N = 0;
-		for (int32 K = 0; K < 3; ++K)
+		for (int32 K = 0; K < 4; ++K)
 		{
-			if (K > 0 && Pick[K] == Pick[K - 1]) continue;
-			const double X = W->DishX(Pick[K]), Z = W->DishZ(Pick[K]);
-			Out[N++] = S47Three::ToUE(FVector(X, DishY, Z));
+			bool bHad = false;
+			for (int32 J = 0; J < K; ++J) bHad |= Pick[J] == Pick[K];
+			if (bHad) continue;
+			Out[N++] = S47Three::ToUE(FVector(W->DishX(Pick[K]), DishY, W->DishZ(Pick[K])));
 		}
 		return N;
 	}
@@ -576,7 +583,7 @@ bool S47SaroAnchors::HoldDishAct(US47Main* M, EDishAct Act)
 	D = FDish();
 	if (!On() || TestOffDishFlag()) return false; // (off: exactly as before, not even the marks file is read)
 	if (!AtStation(M) || !OnCtrlSeat(M) || !OpenOn(Def(EAnchor::CtrlWindow), Night, HourOf(M->Freeform->Clock()))) return false;
-	FVector Pts[3];
+	FVector Pts[4];
 	const int32 N = DishPoints(M, Pts);
 	if (N <= 0) return false;
 	D.Act = int32(Act); D.Seed = Seed; D.Night = Night; D.Unasked = 0;
@@ -622,7 +629,7 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 	// ---- the array's own move ----
 	if (D.Phase == FDish::Waiting || D.Phase == FDish::Watching)
 	{
-		FVector Pts[3];
+		FVector Pts[4];
 		const int32 N = DishPoints(M, Pts);
 		const bool bGone = D.Seed != Seed || D.Night != Night || N <= 0;
 		if (D.Phase == FDish::Waiting)

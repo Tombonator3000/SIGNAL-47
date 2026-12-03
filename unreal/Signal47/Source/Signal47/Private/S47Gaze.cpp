@@ -67,6 +67,13 @@ S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArray
 	return Best.Point != INDEX_NONE ? Best : Nearest;
 }
 
+namespace S47GazeLocal
+{
+	TAutoConsoleVariable<int32> CvSkipHidden(TEXT("s47.gaze.SkipHidden"), 1, TEXT("GAZE-HIDDEN-20261203: 1 the shared sight line (S47Gaze::ClearTo: the gaze watchers, the photo's proof, the anchors) looks past any part not drawn in game (not visible, hidden in game, or its owner hidden), such as the dishes' hidden look proxies; at most 16 hits a pass. 0: as before."));
+}
+bool S47Gaze::SkipHiddenOn() { return S47GazeLocal::CvSkipHidden.GetValueOnAnyThread() != 0; }
+bool S47Gaze::HiddenToEye(bool bVisible, bool bHiddenInGame, bool bOwnerHidden) { return !bVisible || bHiddenInGame || bOwnerHidden; }
+
 bool S47Gaze::SlotsSeeThrough(TArrayView<const bool> SlotClear)
 {
 	if (SlotClear.Num() == 0) return false;
@@ -122,6 +129,8 @@ namespace S47GazeLocal
 			if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) { if (!bReverse) return true; if (!C) { Say(C, Hit); return false; } Q.AddIgnoredComponent(C); continue; }
 			if (!C) { Say(C, Hit); return false; }
 			Q.AddIgnoredComponent(C);
+			// GAZE-HIDDEN-20261203: a part not drawn is no wall to the eye (a look proxy, a collision helper), in every pass
+			if (S47Gaze::SkipHiddenOn() && S47Gaze::HiddenToEye(C->IsVisible(), C->bHiddenInGame, C->GetOwner() && C->GetOwner()->IsHidden())) continue;
 			if (SeeThrough(C, Hit)) continue; // glass, haze
 			if (Web->OutOfArea(C)) continue; // a part of an area not shown
 			if ((!C->IsVisible() || C->bHiddenInGame) && C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)) continue; // a hidden helper round the point
@@ -311,6 +320,13 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 		const bool Glass[] = { true, true }, Wall[] = { true, false };
 		Check(SlotsSeeThrough(Glass) && !SlotsSeeThrough(Wall) && !SlotsSeeThrough(TArrayView<const bool>()),
 			TEXT("a part is looked through only when every slot is glass or haze (a wall with a glass slot is a wall: GAZE-FIX4)"));
+	}
+	// GAZE-HIDDEN-20261203
+	{
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.SkipHidden"));
+		Check(HiddenToEye(false, false, false) && HiddenToEye(true, true, false) && HiddenToEye(true, false, true) && !HiddenToEye(true, false, false)
+			&& Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1,
+			TEXT("a part not drawn in game (not visible, hidden in game, its owner hidden) is no wall to the eye; a drawn one is (s47.gaze.SkipHidden 1 by default)"));
 	}
 	// angles
 	Check(FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(10, 0, 0)), 0., 1e-6) && FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(0, 10, 0)), 90., 1e-6)
