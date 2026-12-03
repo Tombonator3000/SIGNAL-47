@@ -346,6 +346,14 @@ void LoopReleases(US47Main* M, const FString& DoorId)
  State().Locked.Remove(DoorId);
  UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: the door loop's way out: %s opens, locked or not"), Specs[D].Id);
 }
+bool SetLocked(const FString& DoorId, bool bLock)
+{
+ const int32 D = Find(DoorId);
+ if (D == INDEX_NONE) return false;
+ if (bLock) State().Locked.Add(Specs[D].Id); else State().Locked.Remove(Specs[D].Id);
+ UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: %s %s by a world command"), Specs[D].Id, bLock ? TEXT("locked") : TEXT("unlocked"));
+ return true;
+}
 FString HandleLabel(const US47Main* M, const FString& DoorId)
 {
  const int32 D = Find(DoorId);

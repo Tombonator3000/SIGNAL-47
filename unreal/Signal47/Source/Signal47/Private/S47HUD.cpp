@@ -138,6 +138,7 @@
 #include "S47WeekCaseChurch.h"
 #include "S47WeekCaseField.h"
 #include "S47Script.h"
+#include "S47WorldCmd.h"
 #include "S47EventScript.h"
 #include "S47CameraMoment.h"
 #include "S47Glance.h"
@@ -848,6 +849,8 @@ void AS47HUD::Start()
 		bOk &= S47Script::SelfTest(Lines); // (DIRECTOR-TOOL-20261109: the scripted events' JSON, triggers, the night's tiers and the lint)
 		S47SelfTestStep(TEXT("S47EventScript::SelfTest"));
 		bOk &= S47EventScript::SelfTest(Lines); // (D46-20261110: every event script parses, knows its beats and keeps to the rules)
+		S47SelfTestStep(TEXT("S47WorldCmd::SelfTest"));
+		bOk &= S47WorldCmd::SelfTest(Lines); // (EVENT-VOCAB-20261204: one command vocabulary, its text and its one dispatcher)
 		S47SelfTestStep(TEXT("S47CameraMoment::SelfTest"));
 		bOk &= S47CameraMoment::SelfTest(Lines); // (N1110: the camera moment's curve, look-at and reduced motion)
 		S47SelfTestStep(TEXT("S47Glance::SelfTest"));

@@ -59,6 +59,9 @@ namespace S47SaroLocks
  SIGNAL47_API bool RefuseHandle(US47Main* M,const FString& DoorId);
  // The door loop's way out (FS47DoorLoop: the sixth door opens as a door does): the lock gives, quietly.
  SIGNAL47_API void LoopReleases(US47Main* M,const FString& DoorId);
+ // EVENT-VOCAB-20261204 (S47WorldCmd: "door:<id> lock" / "unlock"): the lock's state alone, as LoadState sets it: no sound, no toast,
+ // no key asked. False: no such door. Reached only by a world command (an event script's cmd beat, s47.cmd); no game system calls it.
+ SIGNAL47_API bool SetLocked(const FString& DoorId,bool bLock);
  // FS47FreeformSession::Label, for the handle of a locked, shut door; empty otherwise.
  SIGNAL47_API FString HandleLabel(const US47Main* M,const FString& DoorId);
  // FS47FreeformSession::Begin / Save. Load(nullptr game) is ignored (a session made only to read a save).
