@@ -366,7 +366,7 @@ private:
  double BarnFrom=-1; // LOOP-R4C: the clock farm_lights began, until the barn has been heard (not saved: a reload lets it go)
  // LOOP-R10B: the barn heard (its clock, -1 none), where its door is (SARO), and whether the player went to it; saved ("barnWatch").
  double BarnHeardAt=-1;FVector BarnDoorAt=FVector::ZeroVector;bool bBarnMet=false;
- void ArmBarn();
+ void ArmBarn(bool bHiveMark=false); // bHiveMark (HOOK-WAITS-20261203): the Hive's mark under the barn's marks, when they are laid
  // LOOP-R10B: the day service_door_open opened the door, and the pending threat night before the open door drew one (-1: it drew
  // none); saved ("serviceDoorDay", "serviceDoorPrev").
  int32 ServiceDoorDay=0,ServiceDoorPrev=-1;
@@ -377,6 +377,10 @@ private:
  // Lights seen from here (farm_lights) or heard of (town_lights): one draw from the list for either (Tom, 8 November).
  // bFixture: started by Force alone, as the older tests are: on the ground the player is on, where they can be seen.
  FString PickLightPlace(const FString& Id,bool bFixture=false) const;
+ // HOOK-WAITS-20261203 (S47Crosstalk.h, s47.hive.HookWaits): the lights on now are tonight's lure's hook over the place it pointed at.
+ // bLureLights: these lights were brought over the lure's place when they started (only those wait and mark for it; saved "lureLights").
+ bool LureHoldsHere() const;
+ bool bLureLights=false;
  // Marked ground and a fragment: open ground within reach, in the area the player is in. False: none.
  bool PickTrace(FString& OutPlace,FVector& OutAt,bool bForced=false) const;
  bool bTracePlaced=false;

@@ -7306,6 +7306,14 @@ FString FS47FreeformSession::HudCard()const
  // TOM-1127-14: what the HUD's note shows. A SARO screen's task says where and when first; the card the notebook is matched with (HudObjective) stays as it was.
  const FString Card=HudObjective();
  const FString Full=Objective();
+ // HOOK-WAITS-20261203 (s47.hive.HookWaits): out on the land with tonight's lure's place still waiting, a SARO screen's task gives the
+ // note over to that place (the step at the screen stays in the notebook and the pause menu)
+ if(!Full.IsEmpty()&&Card==S47HudGauges::CardLine(Full)&&S47Crosstalk::HookWaitsOn()&&!AtSaroNow())
+ {
+  FString Head,Body;FName LureHook;FString LurePlace;bool bLureCaught=false,bLureOpen=false;
+  if(S47HudGauges::WhereFirst(Full,Head,Body)&&CrosstalkLureTonight(NightOf(Clock()),LureHook,LurePlace,bLureCaught,bLureOpen)&&bLureOpen)
+   return S47Crosstalk::NoteOut(LurePlace.IsEmpty()||!EventPlaces?FString():EventPlaces->TitleOf(LurePlace));
+ }
  return !Full.IsEmpty()&&Card==S47HudGauges::CardLine(Full)?S47HudGauges::CardWhere(Full):Card;
 }
 FString FS47FreeformSession::NextAction()const

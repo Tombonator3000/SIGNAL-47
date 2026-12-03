@@ -9,6 +9,7 @@
 #include "S47EventPlaces.h"
 #include "S47Happenings.h"
 #include "S47CaseTokens.h"
+#include "S47Crosstalk.h"
 #include "HAL/IConsoleManager.h"
 
 // PLAN-CHECK-5 / P3: see S47PointOut.h.
@@ -42,9 +43,9 @@ S47PointOut::FPick S47PointOut::Unpack(const FString& Packed)
  if(Parts.IsEmpty()||Parts[0].IsEmpty())return P;
  P.Place=Parts[0].Left(48);
  const int32 Why=Parts.Num()>1?FCString::Atoi(*Parts[1]):int32(EWhy::Heard);
- P.Why=Why>=int32(EWhy::Moved)&&Why<=int32(EWhy::Unknown)?EWhy(Why):EWhy::Heard;
+ P.Why=Why>=int32(EWhy::Moved)&&Why<=int32(EWhy::Tonight)?EWhy(Why):EWhy::Heard;
  const int32 Az=Parts.Num()>2?FCString::Atoi(*Parts[2]):-1;
- P.Az=P.Why==EWhy::Bearing&&Az>=0&&Az<360?double(Az):-1.;
+ P.Az=(P.Why==EWhy::Bearing||P.Why==EWhy::Tonight)&&Az>=0&&Az<360?double(Az):-1.;
  if(P.Why==EWhy::Bearing&&P.Az<0)P.Why=EWhy::Heard;
  return P;
 }
@@ -88,6 +89,7 @@ FString S47PointOut::CardLine(const FPick& P,const FString& Title,double BackBy,
  case EWhy::Moved:Why=TEXT(": something there has been moved since yesterday.");break;
  case EWhy::Bearing:Why=FString::Printf(TEXT(", on yesterday's bearing (%03d degrees from the station)."),int32(FS47Places::Whole(P.Az)));break;
  case EWhy::Unknown:Why=TEXT(": nobody has named it to you yet. It is pencilled on your map.");break;
+ case EWhy::Tonight:Why=P.Az>=0?FString::Printf(TEXT(", on tonight's bearing (%03d degrees from the station)."),int32(FS47Places::Whole(P.Az))):FString(TEXT(", on tonight's bearing from the station."));break;
  case EWhy::Heard:default:Why=TEXT(": you have heard of it and not been out there yet.");break;
  }
  FString Line=TEXT("The case points out ")+Title+Why;
@@ -101,9 +103,31 @@ FString S47PointOut::ElsewhereLine(const FString& Title)
  return FString::Printf(TEXT("Kept as a record. The case's magnetometer control is read at %s, nowhere else."),*Title);
 }
 
+bool S47PointOut::LureFirst(bool bOn,bool bLure,const FString& LurePlace,double Az,bool bFits,FPick& OutPick)
+{
+ OutPick=FPick();
+ if(!bOn||!bLure)return false;
+ if(!LurePlace.IsEmpty()&&bFits){OutPick.Place=LurePlace;OutPick.Why=EWhy::Tonight;OutPick.Az=FMath::IsFinite(Az)&&Az>=0&&Az<360?Az:-1.;}
+ return true;
+}
+bool S47PointOut::Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePlace){return bOn&&bLureDecides&&Unpack(Kept).Place!=LurePlace;}
+bool S47PointOut::LureNow(const FS47FreeformSession& F,FPick& OutPick)
+{
+ OutPick=FPick();
+ if(!S47Crosstalk::HookWaitsOn())return false;
+ FName Hook;FString Place;bool bCaught=false,bOpen=false;
+ if(!F.CrosstalkLureTonight(F.Day(),Hook,Place,bCaught,bOpen))return false;
+ // the circle's degrees as pencilled tonight (the caught one's or the wide one's)
+ double Az=-1;
+ if(F.Places&&!Place.IsEmpty())for(const FS47Places::FBearing& B:F.Places->Bearings())if(B.Day==F.Day()&&B.Why==FS47Places::NoteCrosstalk&&B.Target==Place)Az=B.Az;
+ return LureFirst(true,true,Place,Az,Fits(Place),OutPick);
+}
+
 S47PointOut::FPick S47PointOut::PickFor(const FS47FreeformSession& F)
 {
  if(!F.Places)return FPick();
+ // HOOK-WAITS-20261203 (s47.hive.HookWaits): tonight's lure first, and it holds the pick (none when its place cannot take the case)
+ if(FPick Lure;LureNow(F,Lure))return Lure;
  const FS47Places& P=*F.Places;const int32 Today=F.Day();
  // never a place held tonight: a spine beat's, a recovery team's still to come, a planned mission's
  TArray<FString> Held;
@@ -143,8 +167,16 @@ void FS47FreeformSession::StepPointOut()
 {
  if(!S47PointOut::On()||!SimpleCasesOn()||CasesHeld())return;
  constexpr int32 Line=FS47FreeformCases::LandLine;
- const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded||C->PointedDay==DayNumber)return;
- // once a day: today's pick is kept (and saved), so the place does not wander as the day's places are heard of
+ const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)return;
+ // once a day: today's pick is kept (and saved), so the place does not wander as the day's places are heard of; HOOK-WAITS-20261203
+ // (s47.hive.HookWaits): but tonight's lure, once caught or circled wide, takes it over and holds it (one night, one place)
+ if(C->PointedDay==DayNumber)
+ {
+  S47PointOut::FPick Lure;
+  const bool bLure=S47PointOut::LureNow(*this,Lure);
+  if(!S47PointOut::Repoint(bLure,bLure,C->Pointed,Lure.Place))return;
+  UE_LOG(LogTemp,Display,TEXT("S47: hook waits: OUT ON THE LAND gives today's place over to tonight's lure (%s)"),Lure.Place.IsEmpty()?TEXT("none: its place cannot take the case"):*Lure.Place);
+ }
  const S47PointOut::FPick P=S47PointOut::PickFor(*this);
  Cases.SetPointed(Line,S47PointOut::Pack(P),DayNumber);
  if(P.Place.IsEmpty())return;
@@ -197,6 +229,26 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
   bTag&=PlaceOf(TEXT("FIELD-D0012-CASE9-T2")).IsEmpty()&&Shown(TEXT("FIELD-D0001-CASE9-T3-TAPE0"))==TEXT("FIELD-D0001-CASE9-T3-TAPE0")&&Tag(TEXT("X"),FPick())==TEXT("X");
   bTag&=Unpack(TEXT("mine")).Place==TEXT("mine")&&Unpack(TEXT("mine")).Why==EWhy::Heard&&Unpack(TEXT("mine;2;-1")).Why==EWhy::Heard&&Unpack(FString()).Place.IsEmpty();
   Check(bTag,TEXT("the pick is kept on the plan id and read back (its degrees never 47); an id without one, and an older save's, read as they were"));
+  // HOOK-WAITS-20261203 (s47.hive.HookWaits): tonight's lure first, and it holds the day's pick; 0 (or no lure): the plan's order as before
+  {
+   FPick HwL,HwN,HwBad,HwOff,HwGone;
+   bool bLure=LureFirst(true,true,TEXT("tank"),212.4,true,HwL)&&HwL.Place==TEXT("tank")&&HwL.Why==EWhy::Tonight&&HwL.Az>212.&&HwL.Az<213.;
+   bLure&=LureFirst(true,true,TEXT("tank"),-1.,true,HwN)&&HwN.Az<0&&HwN.Why==EWhy::Tonight;
+   bLure&=LureFirst(true,true,TEXT("motel"),90.,false,HwBad)&&HwBad.Place.IsEmpty()&&LureFirst(true,true,FString(),90.,true,HwGone)&&HwGone.Place.IsEmpty();
+   bLure&=!LureFirst(false,true,TEXT("tank"),212.,true,HwOff)&&HwOff.Place.IsEmpty()&&!LureFirst(true,false,TEXT("tank"),212.,true,HwOff);
+   // the kept pick is taken over once, then held by its place: the circle's degrees moving never takes it again; no lure, or 0: never
+   const FString HwMorning=Pack(Choose({},{},{TEXT("shack")},TEXT("cow")));
+   FPick HwMoved=HwL;HwMoved.Az=230.;
+   bLure&=Repoint(true,true,HwMorning,HwL.Place)&&!Repoint(true,true,Pack(HwL),HwL.Place)&&!Repoint(true,true,Pack(HwMoved),HwL.Place)
+    &&Repoint(true,true,HwMorning,HwBad.Place)&&!Repoint(true,true,FString(),HwBad.Place)&&!Repoint(false,false,HwMorning,HwL.Place)&&!Repoint(true,false,HwMorning,HwL.Place);
+   // kept and read back as tonight's, its degrees never 47; an unknown why past it reads as heard of, as before
+   FPick HwL47=HwL;HwL47.Az=47.;
+   const FPick HwBack=Unpack(Pack(HwL)),HwBack47=Unpack(Pack(HwL47));
+   bLure&=HwBack.Place==TEXT("tank")&&HwBack.Why==EWhy::Tonight&&HwBack.Az==212.&&HwBack47.Az==48.&&Unpack(TEXT("tank;6;100")).Why==EWhy::Heard&&Unpack(TEXT("tank;5;-1")).Az<0;
+   bLure&=CardLine(HwL,TEXT("the water tank on the old grade"),-1).Contains(TEXT("tonight's bearing (212 degrees"))&&CardLine(HwN,TEXT("x"),-1).Contains(TEXT("tonight's bearing from the station."))
+    &&!CardLine(HwL,TEXT("x"),-1).Contains(TEXT("yesterday"));
+   Check(bLure,TEXT("hook waits: tonight's caught or wide lure comes before the plan's order and holds the day's pick (none when its place cannot take the case: one place a night); 0 or no lure: as before"));
+  }
   Check(Answers(TEXT("place_tank_needle"),TEXT("tank"))&&!Answers(TEXT("place_mine_needle"),TEXT("tank"))&&!Answers(TEXT("place_tank"),TEXT("tank"))&&!Answers(TEXT("place__needle"),FString()),
    TEXT("only the magnetometer read at the pointed place answers the control"));
   Check(Holds(0)&&Holds(HoldM)&&!Holds(HoldM+1)&&!Holds(-1),TEXT("the night watch is held within a kilometre of the place, not further, not when unknown"));
@@ -222,8 +274,9 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
  {
   // the words: plain, the clock never one of Story's, no word the happenings and week case keep out
   FPick M;M.Place=TEXT("stake");M.Why=EWhy::Moved;FPick B;B.Place=TEXT("tank");B.Why=EWhy::Bearing;B.Az=47;FPick H;H.Place=TEXT("shack");H.Why=EWhy::Heard;FPick U;U.Place=TEXT("cow");U.Why=EWhy::Unknown;
+  FPick T;T.Place=TEXT("tank");T.Why=EWhy::Tonight;T.Az=147;
   TArray<FString> All;
-  for(const FPick& P:{M,B,H,U})for(const bool bCtl:{false,true}){All.Add(CardLine(P,TEXT("the water tank on the old grade"),20*3600.+15*60.,bCtl));All.Add(CardLine(P,TEXT("the line shack"),25.*3600.+47*60.,bCtl));}
+  for(const FPick& P:{M,B,H,U,T})for(const bool bCtl:{false,true}){All.Add(CardLine(P,TEXT("the water tank on the old grade"),20*3600.+15*60.,bCtl));All.Add(CardLine(P,TEXT("the line shack"),25.*3600.+47*60.,bCtl));}
   All.Add(ElsewhereLine(TEXT("the line shack")));All.Add(ToastText(TEXT("A man calling 1420"),TEXT("the line shack")).Replace(TEXT("1420"),TEXT("")));
   All.Add(LogText(TEXT("A caller on 1420"),TEXT("the line shack"),true).Replace(TEXT("1420"),TEXT("")));All.Add(LogText(TEXT("A caller on 1420"),TEXT("the line shack"),false).Replace(TEXT("1420"),TEXT("")));
   bool bClean=CardLine(FPick(),TEXT("x"),-1).IsEmpty()&&CardLine(B,TEXT("the water tank on the old grade"),-1).Contains(TEXT("048 degrees"))&&!CardLine(B,TEXT("x"),-1).Contains(TEXT("night watch"));
@@ -243,7 +296,7 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
   for(const FS47Places::FDef& Pl:FS47Places::Defs())if(Fits(Pl.Id))
   {
    ++Fitting;const FString Title=TitleFor(Pl.Id);All.Add(Title);
-   for(const FPick& P0:{M,B,H,U}){FPick P1=P0;P1.Place=Pl.Id;for(const bool bCtl:{false,true})All.Add(CardLine(P1,Title,23*3600.,bCtl));}
+   for(const FPick& P0:{M,B,H,U,T}){FPick P1=P0;P1.Place=Pl.Id;for(const bool bCtl:{false,true})All.Add(CardLine(P1,Title,23*3600.,bCtl));}
    All.Add(ElsewhereLine(Title));All.Add(ToastText(TEXT("A man calling 1420"),Title).Replace(TEXT("1420"),TEXT("")));All.Add(LogText(TEXT("A caller on 1420"),Title,true).Replace(TEXT("1420"),TEXT("")));
   }
   bClean&=Fitting>=6&&Fits(TEXT("saucer_rock"))==(TitleFor(TEXT("saucer_rock"))!=TEXT("a place out on the land"))&&!TitleFor(TEXT("saucer_rock")).ToLower().Contains(TEXT("saucer"));

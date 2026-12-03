@@ -27,11 +27,21 @@ class FS47FreeformSession;
 namespace S47PointOut
 {
  SIGNAL47_API bool On();
- enum class EWhy : uint8 { None, Moved, Bearing, Heard, Unknown };
+ enum class EWhy : uint8 { None, Moved, Bearing, Heard, Unknown, Tonight }; // (Tonight: HOOK-WAITS-20261203, tonight's lure)
  struct FPick { FString Place; EWhy Why=EWhy::None; double Az=-1; };
  // Pure: the plan's order. Of Moved and Heard the one at Turn (any number; the day and the seed, so it goes round), Bearings oldest
  // first (the newest is taken), each holding only places the control can be read at and nothing held tonight; Unknown empty: none.
  SIGNAL47_API FPick Choose(const TArray<FString>& Moved,const TArray<TPair<FString,double>>& Bearings,const TArray<FString>& Heard,const FString& Unknown,uint32 Turn=0);
+ // HOOK-WAITS-20261203 (S47Crosstalk.h, s47.hive.HookWaits): one night, one place. Tonight's lure, caught or circled wide (bLure), comes
+ // before the plan's order and holds the day's pick: its place (LurePlace; empty: a point on the land with no place) as EWhy::Tonight
+ // with the circle's degrees (Az, < 0 not known) when the control can be read there (bFits); a lure place that does not fit, or none,
+ // and the case stands aside tonight (an empty pick) rather than point somewhere else. True when the lure decides (bOn: the switch). Pure.
+ SIGNAL47_API bool LureFirst(bool bOn,bool bLure,const FString& LurePlace,double Az,bool bFits,FPick& OutPick);
+ // Whether the day's kept pick (Kept, packed) is taken again now: the lure decides and its place (LurePlace; empty: the case stands
+ // aside) is not the kept one's place. By the place only: the circle's degrees moving never takes it again. Pure.
+ SIGNAL47_API bool Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePlace);
+ // The session's: tonight's lure as the case sees it (false: it does not decide).
+ SIGNAL47_API bool LureNow(const FS47FreeformSession& F,FPick& OutPick);
  // A drift of more than this many metres overnight is a thing moved.
  inline constexpr double MovedM=1.;
  // Pure: a pick as it is kept ("tank;2;112": the place, why, and the bearing's degrees), and back (an unknown why: Heard).

@@ -153,6 +153,10 @@ bool S47SpineWeek1::BigHolds(int32 Night,int32 PlannedBig,int32 CameOn)
 {
  return Night>0&&(Night==PlannedBig||Night==CameOn);
 }
+bool S47SpineWeek1::YieldsToLure(bool bOn,const FRow* R,bool bLureCaught,bool bEngaged,bool bStarted)
+{
+ return bOn&&R&&!R->bWeek1b&&bLureCaught&&bEngaged&&!bStarted;
+}
 bool S47SpineWeek1::HeldForOthers(const FHeldBy& H){return H.bScenario||H.bBig||H.bMission||H.bCase||H.bOtherOn;}
 bool S47SpineWeek1::MissionTakes(const FRow& R,const TArray<FString>& MissionPlaces){return R.Place&&*R.Place&&MissionPlaces.Contains(FString(R.Place));}
 bool S47SpineWeek1::OpenNow(const FRow& R,double NightHour,bool bStarted,const FHeldBy& H)
@@ -413,6 +417,15 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
   const TCHAR EmDash=TCHAR(0x2014);
   for(const FString& T:All)bClean&=!T.IsEmpty()&&S47Hap::Clean(T)&&!T.Contains(FString(1,&EmDash))&&!T.Contains(TEXT("47"));
   Check(bClean,TEXT("its words are clean: nothing of the far side, no em dash, no 47"));
+ }
+ {
+  // HOOK-WAITS-20261203 (s47.hive.HookWaits): night 10's mine (and any weeks-two-to-four row) yields to a lure caught on its night once
+  // its hook has met the player, before the row has begun; skipped. A catch alone (hook refused, player at home), night 2's week-1b row,
+  // a row begun, or 0: the row stays.
+  bool bYield=YieldsToLure(true,RowOf(10),true,true,false)&&YieldsToLure(true,RowOf(8),true,true,false)&&YieldsToLure(true,RowOf(14),true,true,false);
+  bYield&=!YieldsToLure(true,RowOf(10),true,false,false)&&!YieldsToLure(true,RowOf(10),false,true,false)&&!YieldsToLure(true,RowOf(10),true,true,true)
+   &&!YieldsToLure(true,RowOf(2),true,true,false)&&!YieldsToLure(true,nullptr,true,true,false)&&!YieldsToLure(false,RowOf(10),true,true,false);
+  Check(bYield,TEXT("hook waits: a night's row yields to a lure caught that night only once its hook met the player, before it has begun (skipped); a catch alone keeps it; week 1b's night 2 never; 0: never"));
  }
  return OK;
 }
