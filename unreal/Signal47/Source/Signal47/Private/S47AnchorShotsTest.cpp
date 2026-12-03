@@ -18,6 +18,8 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "Components/PoseableMeshComponent.h"
+#include "CollisionQueryParams.h"
+#include "Engine/World.h"
 #include "HAL/CriticalSection.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
@@ -31,8 +33,9 @@
 
 // ANCHOR-SHOTS-20261203, -S47AnchorShots=<dir>: the two farm anchors of d250 (S47FarmAnchors.h; NattForNatt PLAN.md items 1 and 2) proven
 // unattended, since a GUI playtest could not reach the farm. Freeform, night 8, at the Alderete place:
-//   A  farm:mesa_light. 22:30. The player on the yard's Seat (fallback geometry: 12 m off the house front toward the mesa; with marks:
-//      the marked Seat), facing away from the mesa. farm_lights by the director's own scheduler (TestLightsTonight, then its next tick:
+//   A  farm:mesa_light. 22:30. The player on the yard's Seat at a point verified outdoors (ANCHOR-FIX4: not in the house nor under a
+//      roof, 4 m round it too, ground under the feet, a clear line to where the lights hold; the nearest such on rings round the Seat),
+//      facing away from the mesa. farm_lights by the director's own scheduler (TestLightsTonight, then its next tick:
 //      StartPendingNightChoice, Eligible unforced, the place draw, which on the Seat may pick the farm (ANCHOR-YARD-20261203), Start,
 //      Apply and its LoudSlots claim); town lights or nothing in 10 s: logged, and F10's path (ForceAt, "farm") labelled FORCED. Then: "the lights are in place" -> 8 s facing away -> a1_away.png (lights out of
 //      view) -> the view on the Stage, held 3 s -> a2_stage.png -> the rise -> a3_rise.png; expected "S47: gaze farm:mesa_light seen".
@@ -165,6 +168,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Shot(Name);AsRun.Files.Add(Name+TEXT(".png"));
   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots: %s.png, %s -> %s/%s.png"),*Name,*What,*Root,*Name);
  };
+ const auto AsIn=[&](){return S47FarmAnchors::PlayerIndoors(M);}; // (ANCHOR-FIX4: every A picture must be outdoors)
  const auto Clear=[&](){M->UI->Close(true);if(M->Hud->HasModal())M->Hud->CloseModal();};
  const auto ToClock=[&](double Hour)->bool
  {
@@ -213,20 +217,53 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(M->World->bDriving)M->World->StopDriving();
   if(D.Busy()){AsNote(FString::Printf(TEXT("A: the director had %s under way; ended for the test (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
   const S47FarmAnchors::FAnchor A=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::MesaLight);
-  const FVector2D SeatC(A.SeatX,A.SeatZ),StageR(A.StageX,A.StageZ);
-  const FVector2D Way=(StageR-SeatC).GetSafeNormal();
-  // the yard's own Seat (ANCHOR-YARD-20261203: the lights' draw may now pick the farm from here)
-  const double Out=A.bFromMarks?0.:12.; // (a few strides off the house front, out in the yard toward the mesa)
-  AsRun.StandRoad=SeatC+Way*Out;
-  const FVector Stand=S47OpenLand::FromRoad(M->Web->Area(),AsRun.StandRoad.X,AsRun.StandRoad.Y);
+  const FVector2D SeatC(A.SeatX,A.SeatZ);
+  // ANCHOR-FIX4-20261203 (run 3 stood the player inside the farmhouse): a point of the Seat verified outdoors. Rings round the Seat's
+  // middle, nearest first: not indoors there nor 4 m round it (S47FarmAnchors::IndoorsAt: the house's walls, a roof over the eye), the
+  // ground under the feet, and a clear sight line (S47Gaze::ClearTo) from the eye to where the lights will hold (MesaHoldTarget).
   AsRun.StageScene=S47OpenLand::FromRoad(M->Web->Area(),A.StageX,A.StageZ);
+  bool bFound=false;int32 Tried=0;FString Found;
+  for(int32 Ring=0;Ring<=20&&!bFound;++Ring)
+  {
+   const double Rad=Ring*4.;
+   const int32 Spokes=Ring==0?1:16;
+   for(int32 Sp=0;Sp<Spokes&&!bFound;++Sp)
+   {
+    const double Ang=Sp*2.*UE_DOUBLE_PI/Spokes;
+    const FVector2D Cand=SeatC+FVector2D(FMath::Cos(Ang),FMath::Sin(Ang))*Rad;
+    if(!S47FarmAnchors::OnSeat(A,Cand.X,Cand.Y))continue;
+    ++Tried;
+    const FVector CandScene=S47OpenLand::FromRoad(M->Web->Area(),Cand.X,Cand.Y);
+    P->Place(CandScene.X,CandScene.Z,P->Yaw);
+    const FVector CFeet(P->Pos.X,P->FloorY,P->Pos.Z);
+    if(S47FarmAnchors::PlayerIndoors(M))continue;
+    bool bRound=false;
+    for(const FVector& Off:{FVector(4,0,0),FVector(-4,0,0),FVector(0,0,4),FVector(0,0,-4)})bRound|=S47FarmAnchors::IndoorsAt(M,CFeet+Off);
+    if(bRound)continue;
+    FHitResult GHit;FCollisionQueryParams GQ(SCENE_QUERY_STAT(S47AnchorShotsGround),true);
+    const bool bGround=M->Web->GetWorld()&&M->Web->GetWorld()->LineTraceSingleByChannel(GHit,S47Three::ToUE(CFeet+FVector(0,2,0)),S47Three::ToUE(CFeet-FVector(0,4,0)),ECC_Visibility,GQ);
+    if(!bGround)continue;
+    FVector HoldAt=FVector::ZeroVector;
+    if(!S47FarmAnchors::MesaHoldTarget(M,HoldAt)||!S47Gaze::ClearTo(M->Web,P->EyeUE(),S47Three::ToUE(HoldAt),TArrayView<UPrimitiveComponent* const>(),500.))continue;
+    bFound=true;AsRun.StandRoad=Cand;
+    Found=FString::Printf(TEXT("ring %.0f m, spoke %d; ground %s"),Rad,Sp,GHit.GetComponent()?*GHit.GetComponent()->GetName():TEXT("?"));
+   }
+  }
+  if(!bFound)
+  {
+   AsStep(TEXT("A0 on the Seat, outdoors"),TEXT("FAIL"),FString::Printf(TEXT("no point of the Seat (%d tried) is outdoors with the ground under it and a clear line to where the lights hold"),Tried));
+   Go(30,.5);return;
+  }
+  const FVector Stand=S47OpenLand::FromRoad(M->Web->Area(),AsRun.StandRoad.X,AsRun.StandRoad.Y);
   P->Place(Stand.X,Stand.Z,P->Yaw);
   const FVector Here(P->Pos.X,P->FloorY,P->Pos.Z);
   AsAim(P,Here+FVector(Here.X-AsRun.StageScene.X,0,Here.Z-AsRun.StageScene.Z).GetSafeNormal()*50.+FVector(0,P->Eye,0)); // away from the mesa, level
   double Rx=0,Rz=0;const bool bRoad=S47OpenLand::RoadOf(M->Web->Area(),P->Pos.X,P->Pos.Z,Rx,Rz);
   const bool bSeat=bRoad&&S47FarmAnchors::OnSeat(A,Rx,Rz);
-  AsStep(TEXT("A0 on the Seat"),bSeat?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f, %.1f m from the Seat's middle (radius %.0f, %s), area %s, stage road %.0f %.0f, facing away from it (%.0f deg off)"),
-   Rx,Rz,FVector2D::Distance(FVector2D(Rx,Rz),SeatC),A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the farm's own geometry"),*M->Web->Area(),A.StageX,A.StageZ,AsOff(P,AsRun.StageScene)));
+  const bool bIn=S47FarmAnchors::PlayerIndoors(M);
+  AsStep(TEXT("A0 on the Seat, outdoors"),bSeat&&!bIn?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f, %.1f m from the Seat's middle (radius %.0f, %s), indoors %d, %s (%d points tried), area %s, stage road %.0f %.0f, facing away from it (%.0f deg off)"),
+   Rx,Rz,FVector2D::Distance(FVector2D(Rx,Rz),SeatC),A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the farm's own geometry"),bIn?1:0,*Found,Tried,*M->Web->Area(),A.StageX,A.StageZ,AsOff(P,AsRun.StageScene)));
+  if(bIn){Go(30,.5);return;}
   Go(11,1.);return;
  }
  // ---- 11: farm_lights, unforced first ----
@@ -287,7 +324,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    return;
   }
   AsRun.bInPlace=true;
-  AsStep(TEXT("A2 lights in place"),TEXT("PASS"),FString::Printf(TEXT("%.1f m off flat, %.1f m up over the player's feet, after %.1f s"),AsFlat(D.EventAnchor(),Feet),D.EventAnchor().Y-Feet.Y,Age-At));
+  AsStep(TEXT("A2 lights in place"),!AsIn()?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f m off flat, %.1f m up over the player's feet, after %.1f s, indoors %d"),AsFlat(D.EventAnchor(),Feet),D.EventAnchor().Y-Feet.Y,Age-At,AsIn()?1:0));
   Go(13,8.);return; // (they fade in over 12 s of the act; still well inside its 20 s wait)
  }
  // ---- 13: a1_away, the lights behind the player ----
@@ -296,7 +333,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   const double Off=AsOff(P,D.EventAnchor());
   const bool bOut=Off>S47Gaze::GlanceDeg;
   Shoot(TEXT("a1_away"),FString::Printf(TEXT("lights %.0f deg off the view, %.0f m"),Off,AsFlat(D.EventAnchor(),Feet)));
-  AsStep(TEXT("A3 a1_away: lights out of view"),bOut?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.0f deg off the view (more than %.0f wanted), %.1f m off"),Off,S47Gaze::GlanceDeg,AsFlat(D.EventAnchor(),Feet)));
+  AsStep(TEXT("A3 a1_away: lights out of view"),bOut&&!AsIn()?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.0f deg off the view (more than %.0f wanted), %.1f m off, indoors %d"),Off,S47Gaze::GlanceDeg,AsFlat(D.EventAnchor(),Feet),AsIn()?1:0));
   Go(14,.3);return;
  }
  // ---- 14, 15: the view on the Stage, held 3 s; a2_stage ----
@@ -306,7 +343,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(Age-At<3.){AsAim(P,D.EventAnchor());return;}
   const double Off=AsOff(P,D.EventAnchor());
   Shoot(TEXT("a2_stage"),FString::Printf(TEXT("lights %.1f deg off the view, %.0f m"),Off,AsFlat(D.EventAnchor(),Feet)));
-  AsStep(TEXT("A4 a2_stage: looking at the lights 3 s"),Off<=S47Gaze::SeenDeg?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view, %.1f m off flat; risen already: %s"),Off,AsFlat(D.EventAnchor(),Feet),Heard(TEXT("the lights go up")).IsEmpty()?TEXT("no"):TEXT("yes")));
+  AsStep(TEXT("A4 a2_stage: looking at the lights 3 s"),Off<=S47Gaze::SeenDeg&&!AsIn()?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view, %.1f m off flat; risen already: %s; indoors %d"),Off,AsFlat(D.EventAnchor(),Feet),Heard(TEXT("the lights go up")).IsEmpty()?TEXT("no"):TEXT("yes"),AsIn()?1:0));
   Go(16,.3);return;
  }
  // ---- 16: until they go up (the view kept on them) ----
@@ -320,11 +357,11 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   }
   AsRun.bRose=true;
   const bool bSeen=Line.Contains(TEXT("(seen"));
-  AsStep(TEXT("A5 the rise"),bSeen?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%s"),*Line.TrimStartAndEnd()));
+  AsStep(TEXT("A5 the rise"),bSeen&&!AsIn()?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%s; indoors %d"),*Line.TrimStartAndEnd(),AsIn()?1:0));
   Go(17,.5);return;
  }
  if(Stage==17){AsAim(P,D.EventAnchor()+FVector(0,18,0));Go(18,0);return;} // (half a second up: the lowest some 10 m over where they hung)
- if(Stage==18){Shoot(TEXT("a3_rise"),TEXT("the lights going straight up"));Go(19,.5);return;}
+ if(Stage==18){Shoot(TEXT("a3_rise"),TEXT("the lights going straight up"));AsStep(TEXT("A5b a3_rise outdoors"),!AsIn()?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("indoors %d"),AsIn()?1:0));Go(19,.5);return;}
  // ---- 19: the gaze line and the act's end ----
  if(Stage==19)
  {
