@@ -7,7 +7,11 @@
 //   -S47SaroLightShots=<dir> -UserDir=<isolated dir> [-S47Freeform] -unattended
 #include "S47SaroLight.h"
 
+#include "S47Flashlight.h"
 #include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Night.h"
 #include "S47Graphics.h"
 #include "S47Main.h"
 #include "S47Startup.h"
@@ -44,6 +48,15 @@ namespace S47SaroLightShotsLocal
 			&& FMemory::Memcmp(Header, Signature, sizeof(Header)) == 0 && FMemory::Memcmp(Tail, End, sizeof(Tail)) == 0;
 	}
 	double ClockOf(double Hour) { return (Hour >= 12 ? Hour - 24 : Hour) * 3600; }
+	// Freeform's clock is the session's (the story's SetClock does not hold it): held as S47VramProbe does, the session advanced once to
+	// the hour and paused by the menu's own switch; the director hushed (TestHush) so none of its events moves the lamps or the clock
+	void Hold(US47Main* M, bool bOn) { M->bPausedByMenu = bOn; M->Story->SetPaused(bOn); }
+	void AdvanceTo(FS47FreeformSession& F, double H)
+	{
+		double D = H * 3600 - FMath::Fmod(F.Clock(), 86400.);
+		if (D < -30 * 60.) D += 86400;
+		if (D > 0) F.TestAdvance(D);
+	}
 
 	// The views (SARO's three coordinates, metres; yaw/pitch in radians as the walker has them, yaw 0 looks along -z; with bAim the
 	// angles are worked out from the target, TY metres over the eye).
@@ -71,7 +84,8 @@ namespace S47SaroLightShotsLocal
 		bool bAfter = false, bDone = false, bExit = true, bHadCinematic = false, bPrevCinematic = false, bHadGraphics = false;
 		EPhase Phase = EPhase::Place;
 		FString Dir, Pending;
-		double Since = 0, RequestedAt = 0;
+		double Since = 0, RequestedAt = 0, HeldClock = 0;
+		bool bHushed = false;
 		uint64 SinceFrame = 0;
 		TArray<double> Gpu;
 		double Ms[ViewCount][2] = {};
@@ -110,6 +124,8 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
 			SLS::SetSwitch(State->WasOn);
 			SLS::SetMercury(State->WasMercury);
+			if (M->IsFreeform() && M->Freeform && M->Freeform->Director && State->bHushed) M->Freeform->Director->TestHush(false);
+			if (M->IsFreeform()) SLS::Hold(M, false);
 			if (State->bHadGraphics) Web->ApplyGraphicsSettings(State->Graphics);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
@@ -167,6 +183,8 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 		if (!State->bHadCinematic) { State->bPrevCinematic = M->Story->IsCinematic(); State->bHadCinematic = true; }
 		const SLS::FView& V = SLS::Views[State->Index];
 		const double Want = SLS::ClockOf(SLS::Hour);
+		FS47FreeformSession* const Ses = M->IsFreeform() ? M->Freeform.Get() : nullptr;
+		if (Ses && Ses->Director && !State->bHushed) { Ses->Director->TestHush(true); State->bHushed = true; }
 		if (State->Phase == SLS::EPhase::Place)
 		{
 			SLS::SetSwitch(0);
@@ -182,14 +200,25 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 				Pitch = FMath::Atan2(V.TY, FMath::Sqrt(Dx * Dx + Dz * Dz));
 			}
 			M->Player->Yaw = Yaw; M->Player->Pitch = Pitch;
-			M->Story->SetClock(Want); M->Story->SetPaused(true);
+			if (M->Night && M->Night->Flashlight && M->Night->Flashlight->bOn) M->Night->Flashlight->Toggle(); // (the lamps' own light only)
+			if (Ses) { SLS::Hold(M, true); SLS::AdvanceTo(*Ses, SLS::Hour); State->HeldClock = Ses->Clock(); }
+			else { M->Story->SetClock(Want); M->Story->SetPaused(true); }
 			State->Since = Now; State->SinceFrame = GFrameCounter; State->Drift = 0;
 			State->Phase = SLS::EPhase::Settle;
-			UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light view %d %s placed, clock %s, preset %s"), State->Index + 1, V.Name, *M->Story->ClockText(), *Web->GetGraphicsSettings().PresetId());
+			UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light view %d %s placed, clock %s, Freeform hour %.2f, preset %s"), State->Index + 1, V.Name, *M->Story->ClockText(),
+				Ses ? FMath::Fmod(Ses->Clock(), 86400.) / 3600. : -1.0, *Web->GetGraphicsSettings().PresetId());
 			return;
 		}
-		// the clock held at 23:00 (a Freeform session may move it): put back, never in a picture's tick
-		if (FMath::Abs(M->Story->Clock() - Want) > 0.5)
+		// the clock held at 23:00: Freeform's session paused again if anything moved it (as S47VramProbe), the story's put back
+		if (Ses)
+		{
+			if (FMath::Abs(Ses->Clock() - State->HeldClock) > 1)
+			{
+				SLS::Hold(M, true); State->HeldClock = Ses->Clock();
+				if (++State->Drift > 400) { Finish(false, TEXT("something keeps moving Freeform's clock")); return; }
+			}
+		}
+		else if (FMath::Abs(M->Story->Clock() - Want) > 0.5)
 		{
 			M->Story->SetClock(Want); M->Story->SetPaused(true);
 			if (++State->Drift > 400) { Finish(false, TEXT("something keeps moving the clock")); return; }
