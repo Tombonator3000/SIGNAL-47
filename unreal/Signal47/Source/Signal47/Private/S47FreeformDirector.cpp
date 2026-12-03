@@ -776,7 +776,7 @@ static bool S47MesaYardSky(const US47Main* M)
  if(!S47FarmAnchors::On()||!M||!M->Freeform||!M->Player||!M->Web)return false;
  double Rx=0,Rz=0;
  if(!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz))return false;
- if(!S47FarmAnchors::OnSeat(S47FarmAnchors::Get(S47FarmAnchors::EAnchor::MesaLight),Rx,Rz))return false;
+ if(!S47FarmAnchors::OnSeat(S47FarmAnchors::MesaCached(),Rx,Rz))return false; // (the cached anchor: asked from Eligible every tick)
  return S47FarmAnchors::Free(S47FarmAnchors::EAnchor::MesaLight,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock()));
 }
 FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)const
@@ -1074,7 +1074,8 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   }
   const bool bYardDraw=NextLightPlace.IsEmpty()&&!bFarmFixture&&!bFixture; // ANCHOR-YARD-20261203: the draw's own pick, not a named place
   LightPlace=!NextLightPlace.IsEmpty()?NextLightPlace:bFarmFixture?FString(TEXT("farm")):PickLightPlace(Id,bFixture);NextLightPlace.Empty();PlaceId=LightPlace;ReportWitnessed.Empty();
-  if(Id==TEXT("farm_lights")&&bYardDraw&&LightPlace==TEXT("farm")&&S47MesaYardSky(M))UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: anchor farm:mesa_light: the lights come to the yard's own sky")); // ANCHOR-YARD-20261203
+  const bool bYardSky=Id==TEXT("farm_lights")&&bYardDraw&&LightPlace==TEXT("farm")&&S47MesaYardSky(M); // ANCHOR-YARD-20261203
+  if(bYardSky)UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: anchor farm:mesa_light: the lights come to the yard's own sky"));
   const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
   Anchor=LightPlacePoint(LightPlace)+FVector(0,P?P->Up:28,0);
   if(P)Scene=FS47EventPlaces::AreaOf(*P);
@@ -1083,6 +1084,15 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   if(!SameScene())Age=-170;
   else if(Away>700)Age=-FMath::Min(170.,(Away-700)/5.);
   if(Places&&P){Places->Used(LightPlace,Id);FS47EventPlaces::LogPick(Id,P,FString::Printf(TEXT("%.0f m from the player, %s"),Away,SameScene()?TEXT("on this ground"):TEXT("a drive away")));}
+  // ANCHOR-YARD-20261203: drawn to the yard's own sky, they are never drawn over the yard: put on the anchor's hold point and the anchor
+  // engaged now (Dt 0), so the first frame Apply and Draw show is already there; the engagement snaps for this incident whatever the distance
+  if(bYardSky)
+  {
+   FVector YardHold;if(S47FarmAnchors::MesaHoldTarget(M,YardHold))Anchor=YardHold;
+   S47FarmAnchors::MesaFromYard(IncidentSerial);
+   const auto* YardDef=Definition(Id);
+   if(!bAOrbsVisit)S47FarmAnchors::StepMesaLight(M,0.,IncidentSerial,LightPlace,Anchor,OrbFleeAge,Age,FMath::Max(14.,FMath::Min(YardDef?double(YardDef->Duration):240.,240.)-25.));
+  }
  }
  if(Id==TEXT("dusk_orb"))
  {

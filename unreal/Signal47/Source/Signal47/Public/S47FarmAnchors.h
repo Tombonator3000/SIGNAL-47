@@ -92,6 +92,14 @@ namespace S47FarmAnchors
 	// and, when the act should play out, sets FleeAge to 0 (they go up as they always went). Age is held under AgeCap while it waits.
 	// True while the anchor holds the lights (the director then skips its own "come near and they go" check).
 	SIGNAL47_API bool StepMesaLight(US47Main* M, double Dt, int32 Incident, const FString& LightPlace, FVector& Anchor, double& FleeAge, double& Age, double AgeCap);
+	// ANCHOR-YARD-20261203: the mesa light's anchor as last read (cached until ResetSession), for callers asked every tick.
+	SIGNAL47_API const FAnchor& MesaCached();
+	// Where the lights hold for the player now (StepMesaLight's own target: MesaKeepM toward the Stage, its StageUp over the player's
+	// ground), in the scene's terms. False without a player or a world.
+	SIGNAL47_API bool MesaHoldTarget(US47Main* M, FVector& Out);
+	// The act of this incident came from the yard's own draw (PickLightPlace on the Seat): engaging, its lights are put on the hold point
+	// whatever the distance (never seen gliding out from the yard).
+	SIGNAL47_API void MesaFromYard(int32 Incident);
 	// True when the act went up under the anchor after it was seen (the record says "while I watched"); a timeout keeps the old record.
 	SIGNAL47_API bool MesaSeenOut(int32 Incident);
 	// The director's act is over (Finish): the mesa act's gaze line, if it is still open. Its state stays for MesaSeenOut until the next.
