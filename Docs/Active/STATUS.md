@@ -6,6 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.254 (d254)
+
+Installert 00:16 fra `d7de2173c`. Full gate før pakking PASS (bygg, selvtest, rx, bevis, regresjon), installert røyktest ALL PASS, selvtest 10043 OK. Ikke spilt av Tom. Tilbakeføring d253.
+
+- **SARO-inngangen:** dis rundt vegglampene og taklampa (`s47.look.SaroLightHaze` 3), flat glorie ved glasset som forsvinner fra siden (`s47.look.SaroLightHaloFace`), resepsjonsskiltet inntil veggen, støvbåndet i veggmodellen og flekken i døråpningen kuttet ved alle seks døråpninger (reimport), matt dørmaling.
+- **F10-menyen** som panel ved høyre kant: kategorier og deler, ikoner, versjon og «n/m», valgt rad som ravfarget felt, verdier som «OFF ▶», søk, mus og håndkontroll (`-S47DevMenuShot`).
+- **Poengbudsjett per natt** (PLAN 9, `s47.night.Budget`): kostnad 1–4 og tidligste natt per vesen, budsjett 2/3/4–5/6–7 per uke; de gamle plassene er fortsatt tak, kryptidbuens netter går foran.
+- **Nattas faste form** (PLAN 10, `s47.night.Shape`): stille til 19:00, tegn, reise, høydepunkt ved stedet (senest 22:00 ute, 23:00 på SARO), hjem, ettervar. Fasen står på F10 Tonight.
+- **Tvunget blikk** (PLAN 13, `s47.gaze.ForcedGlance`): ett fottrinn ved den bleke i lyktkanten, kameraet dras høyst ett sekund mot lyden, høyst én gang i uka.
+- Ikke spilt gjennom av noen: nattform, budsjett og blikk er bare prøvd i selvtesten. Blind kritikertest venter på at Tom godkjenner KDE-varselet om fjernstyring.
+
+Flettet etter d254 (rask gate PASS): ett hendelsesformat (PLAN 11, `S47WorldCmd`, verbene on/off/flicker/lock/unlock/pulse), bare hendelsesskriptene flyttet over, uten endret oppførsel. Se [HENDELSESFORMAT](../Design/World/NattForNatt/HENDELSESFORMAT.md).
+
 ## Installert 3. desember: 0.9.253 (d253)
 
 Installert 22:32 fra `21b72f10e`. Full gate før pakking PASS (bygg, selvtest, rx, bevis, regresjon), installert røyktest ALL PASS, selvtest 9991 OK. Ikke spilt av Tom. Tilbakeføring d252.

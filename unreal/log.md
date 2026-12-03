@@ -2508,3 +2508,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 3. desember 20:00 Claude: d252 installert 19:57 (0.9.252, `b81da5101`), ALL PASS, selvtest 9845 OK. Batch 16 (fotobevis, SARO-ankre, prøveretting) full gate PASS og bildeprøve med alle tre ankrene PASS; Tonight-siden på rask gate. Tom 19:55: rask gate også om natta.
 
 3. desember 22:40 Claude: d253 installert 22:32 (0.9.253, `21b72f10e`), full gate PASS, ALL PASS, selvtest 9991. Kveldens grener med rask gate (Tom 19:55). Codex' tallstasjon-mp3 ble midlertidig flyttet under freeze og lagt tilbake (Tom: Codex' filer, uten opphavsrett).
+
+4. desember 00:30 Claude: d254 installert 00:16 (0.9.254, `d7de2173c`), full gate PASS, ALL PASS, selvtest 10043. Med: SARO-inngangen (dis, glorie, skilt, reimport av veggmodell og flekker), F10-meny, PLAN 9 poengbudsjett, PLAN 10 nattas form, PLAN 13 tvunget blikk. Etter: PLAN 11 hendelsesformat (rask gate PASS). Blind kritikertest stoppet på KDE-varsel om fjernstyring, venter på Tom.
