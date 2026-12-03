@@ -1,10 +1,20 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 1. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 3. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Installert 3. desember: 0.9.241 (d241)
+
+Installert 05:21 fra `09001ade4`. Kandidat og installert røyktest ALL PASS. Ikke spilt av Tom. Tilbakeføring d240.
+
+Natt til 3. desember (FELT-0212, nattskift): d238 (00:26, batch 6 og 7 stemning, den høye i menyen), d239 (01:21, Hive-forfatteren, filmklisjeer, Hive-merket i alle kanaler), d240 (03:10, kutt, kryptidfamilien, landing på ferske merker, fremmede linjer i OPS-loggen, `-S47TuneShots`) og d241 (05:21, batch 11):
+
+- **Merket synlig** (`s47.hive.MarkPlain`, `s47.hive.OpsLogInQueue`, `s47.hive.HonestNotice` med flere): uke 2 og 4 viser tre topper og den fjerde ved bærebølgen på TUNE og større krok i fossefallet; uke 1 nesten usynlig og uke 3 «for ren» som før. OPS-loggen står under SHOW EARLIER WORK. Bilder fra installert bygg: uke 2 tydelig, uke 4 fortsatt svakere enn uke 2 (rettes).
+- **Budsjett for store hendelser per natt** (`s47.hive.LoudSlots`): 1/1/2/3 per uke, 2 natt 28–29, 1 natt 30; den høye i menyen følger siste lagring (`s47.menu.TallWatchSave`).
+- Alle endringer bak brytere med standard 1, unntatt `s47.cryptid.Arc` og `s47.cryptid.FigureShade` (0, venter på Toms ja).
 
 ## Flettet natt til 1. desember, ikke pakket
 
