@@ -123,9 +123,8 @@ namespace S47NightShapeLocal
   if(bRoad&&S47TownAnchors::On())
    for(const S47TownAnchors::FDef& D:S47TownAnchors::All())
    {
-    if(!S47TownAnchors::InArea(D.Kind,In.Area)||!S47TownAnchors::OpenOn(D,Night,H)||!S47TownAnchors::Free(D.Kind,Seed,Night))continue;
-    if(!S47TownAnchors::OnSeat(S47TownAnchors::Get(D.Kind),Rx,Rz))continue;
-    if(S47FarmAnchors::IndoorsAt(M,FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z))!=D.bSeatIndoors)continue;
+    if(!S47TownAnchors::InArea(D.Kind,In.Area)||!S47TownAnchors::Free(D.Kind,Seed,Night))continue;
+    if(!S47TownAnchors::MayArrive(M,D.Kind,Night,H,Rx,Rz))continue; // (review: only where it could show: the church free, the book willing)
     S47NightShape::Arrived(Night,In.Clock,D.Id);return;
    }
   // SARO's own anchors only with an act the Hive planned near this hour (else every evening at the desk would be the Peak)

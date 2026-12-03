@@ -151,6 +151,9 @@ namespace S47TownAnchors
 	// ---- play ----
 	// Once a frame of Freeform play (FS47WeekCase::Step, as S47SaroAnchors::StepFrame): the Seats, the act in progress, the refuge light.
 	SIGNAL47_API void StepFrame(US47Main* M, double Dt);
+	// The night shape's arrival (S47NightShape.cpp): its night and hours, the player on its Seat (indoors as it is) and not nearer its
+	// Stage than SeeMin, the church's two not while the week-two case holds the church, and the night's book would grant it.
+	SIGNAL47_API bool MayArrive(US47Main* M, EAnchor A, int32 Night, double HourOfDay, double RoadX, double RoadZ);
 	// The id of the anchor whose act is up now (nullptr: none), for tests and F10.
 	SIGNAL47_API const TCHAR* HoldingNow();
 	// Where the act up now is drawn (its body's feet, its light, the marquee's first light, the shadow's middle), once it has shown.

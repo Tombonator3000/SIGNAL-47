@@ -77,7 +77,7 @@ namespace S47TownAnchorsLocal
 		EAnchor Kind = EAnchor::GasForecourt;
 		EPhase Phase = EPhase::None;
 		int32 Night = 0;
-		double Age = 0, OnSeatFor = 0, GoAge = 0, Glide = -1, ArcDeg = 0, ArcDir = 1, BellIn = 0;
+		double Age = 0, OnSeatFor = 0, GoAge = 0, Glide = -1, ArcDeg = 0, ArcDir = 1, BellIn = 0, RingR = -1;
 		int32 BellLeft = 0;
 		FVector Stage = FVector::ZeroVector, Seat = FVector::ZeroVector, Normal = FVector(0, 0, 1);
 		FVector Drawn = FVector::ZeroVector; // where its body or light is now
@@ -96,8 +96,19 @@ namespace S47TownAnchorsLocal
 		int32 RefusedNight[int32(EAnchor::Num)] = {};
 		int32 YieldNight[int32(EAnchor::Num)] = {};
 		TWeakObjectPtr<UPointLightComponent> Refuge;
+		double IndoorsAt = -1e9; bool bIndoors = false; // (review: the trace up asked at most once a second)
 	};
 	FSession& Session() { static FSession S; return S; }
+	bool IndoorsNow(US47Main* M)
+	{
+		FSession& S = Session();
+		const double Now = FPlatformTime::Seconds();
+		if (Now - S.IndoorsAt >= 1.) { S.IndoorsAt = Now; S.bIndoors = M && M->Player && S47FarmAnchors::IndoorsAt(M, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z)); }
+		return S.bIndoors;
+	}
+	// (review) never shown with the player nearer its Stage than SeeMin (road-local, flat)
+	bool FarEnough(const FAnchor& A, const FDef& D, double Rx, double Rz) { return FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(A.StageX, A.StageZ)) >= D.SeeMin; }
+	bool ChurchAnchor(EAnchor K) { return K == EAnchor::ChurchSideDoor || K == EAnchor::ChurchTower; }
 
 	double HourOf(double Clock) { return FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.; }
 	int32 NightNow(US47Main* M) { return FS47FreeformSession::NightOf(M->Freeform->Clock()); }
@@ -107,7 +118,8 @@ namespace S47TownAnchorsLocal
 		if (A == EAnchor::Room6Window) return TEXT("saro");
 		return Area == TEXT("diner") ? FString(TEXT("diner")) : FString(TEXT("road"));
 	}
-	bool LowStage(EAct A) { return A != EAct::LightOver && A != EAct::MarqueeRound; }
+	// (review: the marquee's Stage over the ground before its door, not over the cinema's roof)
+	bool LowStage(EAct A) { return A != EAct::LightOver; }
 
 	// The height of what is under (X, Z): a trace straight down from FromY to 80 m under it, the first visible part shown in this area;
 	// FallbackY when nothing is met (bHit false).
@@ -316,7 +328,10 @@ namespace S47TownAnchorsLocal
 			break;
 		case EAct::MarqueeRound:
 			for (int32 I = 0; I < 3; ++I) Orb(G, A, .22, 3.5, I == 0 ? Pale : Cold);
-			if (UPointLightComponent* L = MakeLamp(M, Pale, 2500., 22.)) A.Lamp = L;
+			// (review: on night 29 the cinema is the refuge: the ring is only its glowing dots, no lamp that could reach inside; on the
+			// other nights its lamp casts shadows, so it never lights a room through a wall)
+			if (A.Night != RefugeNight)
+				if (UPointLightComponent* L = MakeLamp(M, Pale, 1800., 18.)) { L->SetCastShadows(true); A.Lamp = L; }
 			break;
 		case EAct::DoorFigure:
 			A.Body = Figure(G, A, 1.08); // (2.35 m: the tall one)
@@ -369,7 +384,11 @@ namespace S47TownAnchorsLocal
 			if (A.ArcDeg > 70) { A.ArcDeg = 70; A.ArcDir = -1; }
 			if (A.ArcDeg < -70) { A.ArcDeg = -70; A.ArcDir = 1; }
 			const double ToPlayer = FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(A.Stage.X, A.Stage.Z));
-			const double Radius = ToPlayer <= RefugeLightM ? FMath::Max(RingM, ToPlayer + RefugeM + 1.) : RingM;
+			const double Want = ToPlayer <= RefugeLightM ? FMath::Max(RingM, ToPlayer + RefugeM + 1.) : RingM;
+			// (review: eased, never a jump; outward quicker than back in)
+			if (A.RingR < 0) A.RingR = Want;
+			A.RingR += (Want - A.RingR) * FMath::Min(1., Dt * (Want > A.RingR ? 3. : 1.));
+			const double Radius = A.RingR;
 			const double UpY = A.Stage.Y - Def(A.Kind).StageUp + RingUpM;
 			for (int32 I = 0; I < A.Lights.Num(); ++I)
 			{
@@ -379,7 +398,7 @@ namespace S47TownAnchorsLocal
 				if (I == 0) A.Drawn = At;
 			}
 			SetBright(A, 1.6 * Breath * In * Out);
-			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Drawn)); L->SetIntensity(float(2500. * Breath * In * Out)); }
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Drawn)); L->SetIntensity(float(1800. * Breath * In * Out)); }
 			break;
 		}
 		case EAct::DoorFigure:
@@ -615,6 +634,18 @@ bool S47TownAnchors::ShownAt(FVector& Out)
 	return true;
 }
 
+bool S47TownAnchors::MayArrive(US47Main* M, EAnchor K, int32 Night, double HourOfDay, double RoadX, double RoadZ)
+{
+	using namespace S47TownAnchorsLocal;
+	const FDef& D = Def(K);
+	if (!M || !OpenOn(D, Night, HourOfDay) || !OnSeat(Get(K), RoadX, RoadZ) || !FarEnough(Get(K), D, RoadX, RoadZ)) return false;
+	if (IndoorsNow(M) != D.bSeatIndoors) return false;
+	if (ChurchAnchor(K) && ChurchHeld(M)) return false;
+	// the night's book alone (its slots or points, not the shape's phase, which this arrival is what moves): would it grant
+	const S47LoudSlots::FNight& B = S47LoudSlots::Tonight();
+	return !S47LoudSlots::On() || B.Night != Night || B.May(S47LoudSlots::ESys::Glimpse, D.Id, NightHourOf(HourOfDay), false);
+}
+
 bool S47TownAnchors::StageScene(US47Main* M, EAnchor A, FVector& Out)
 {
 	if (!M || !M->Web || !InArea(A, M->Web->Area())) return false;
@@ -655,10 +686,11 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		{
 			FVector St;
 			if (StagePoint(M, EAnchor::PlazaMarquee, St))
-				if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .78f, .52f), 5000., 16.))
+				if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .78f, .52f), 3000., 11.))
 				{
+					L->SetCastShadows(true); // (review: the marquee's light on the walk and the street, not through the walls)
 					const FVector Toward = FVector(Get(EAnchor::PlazaMarquee).SeatX - Get(EAnchor::PlazaMarquee).StageX, 0, Get(EAnchor::PlazaMarquee).SeatZ - Get(EAnchor::PlazaMarquee).StageZ).GetSafeNormal();
-					L->SetWorldLocation(S47Three::ToUE(St + Toward * 2.5 - FVector(0, .5, 0)));
+					L->SetWorldLocation(S47Three::ToUE(St + Toward * 3. - FVector(0, .8, 0)));
 					Ss.Refuge = L;
 					UE_LOG(LogTemp, Display, TEXT("S47: anchor town:plaza_marquee: night %d, the marquee's light is up for the rest of the night (the refuge)"), Night);
 				}
@@ -673,14 +705,12 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	if (A.Phase == EPhase::None)
 	{
 		if (!bRoad) return;
-		int8 Indoors = -1; // (asked only on a Seat: a trace up)
 		for (const FDef& D : All())
 		{
 			const EAnchor K = D.Kind;
 			if (!InArea(K, Area) || !OpenOn(D, Night, Hour) || !Free(K, Seed, Night) || !OnSeat(Get(K), Rx, Rz)) continue;
-			if (Indoors < 0) Indoors = S47FarmAnchors::IndoorsAt(M, Feet) ? 1 : 0;
-			if ((Indoors == 1) != D.bSeatIndoors) continue;
-			if ((K == EAnchor::ChurchSideDoor || K == EAnchor::ChurchTower) && ChurchHeld(M))
+			if (IndoorsNow(M) != D.bSeatIndoors || !FarEnough(Get(K), D, Rx, Rz)) continue;
+			if (ChurchAnchor(K) && ChurchHeld(M))
 			{
 				if (Ss.YieldNight[int32(K)] != Night) { Ss.YieldNight[int32(K)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: yields, the week-two case holds the church tonight"), D.Id); }
 				continue;
@@ -718,6 +748,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		return;
 	}
 	if (A.Night != Night) { End(M, A, TEXT("the night is over")); return; }
+	if (ChurchAnchor(A.Kind) && ChurchHeld(M) && A.Phase != EPhase::Going) { End(M, A, TEXT("the week-two case took the church")); return; }
 
 	FVector Pts[3];
 	// ---- pending: shown only out of view (a light also after 6 s looked at, coming up slowly; the bell and the window at once) ----
@@ -725,6 +756,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	{
 		if (!OpenOn(D, Night, Hour)) { End(M, A, TEXT("its hours are over before it showed; nothing spent")); return; }
 		A.OnSeatFor += Dt;
+		if (!FarEnough(An, D, Rx, Rz)) return; // (too near its Stage: it waits for the player to step back)
 		Points(A, Pts);
 		const S47Gaze::FSight Hid = SightOf(M, Pts, 3, HiddenDeg, D.SeeMax * 1.6, true);
 		const bool bOut = !(Hid.bInCone && Hid.bClear);
@@ -756,7 +788,13 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	{
 		FVector Ue[3];
 		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
-		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), D.SeeMax * 160., 80., TArrayView<UPrimitiveComponent* const>(), S47FarmAnchors::IndoorsAt(M, Feet) && !D.bSeatIndoors);
+		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), D.SeeMax * 160., 80., TArrayView<UPrimitiveComponent* const>(), IndoorsNow(M) && !D.bSeatIndoors);
+	}
+	if (A.Phase == EPhase::Shown && !FarEnough(An, D, Rx, Rz))
+	{
+		A.Phase = EPhase::Going; A.GoAge = 0; A.Glide = FMath::Max(A.Glide, GlideS);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came nearer than %.0f m)"), D.Id, D.SeeMin);
+		return;
 	}
 	if (A.Phase == EPhase::Shown)
 	{
