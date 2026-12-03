@@ -2313,7 +2313,8 @@ void FS47FreeformDirector::ObserveVisitor(const FVector& At,bool Heard)
 void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
 {
  if(Event.IsEmpty())return;
- if(Event==TEXT("farm_lights"))S47FarmAnchors::EndMesaLight(); // ANCHOR-FARM-20261203: its gaze line, if the act ended before the lights went upconst auto* D=Definition(Event);const bool Threat=D&&D->Family==TEXT("threat");
+ if(Event==TEXT("farm_lights"))S47FarmAnchors::EndMesaLight(); // ANCHOR-FARM-20261203: its gaze line, if the act ended before the lights went up
+ const auto* D=Definition(Event);const bool Threat=D&&D->Family==TEXT("threat");
  // SCEN-ARRAYORBS-20261121: one of its visits, or its close pass, is over. The flat north's low lights as its visit leave no marks for
  // a site's visit (the scenario has no contact): what they leave is the scenario's own.
  const bool bScenarioFlat=bAOrbsVisit&&Event==TEXT("farm_lights");
