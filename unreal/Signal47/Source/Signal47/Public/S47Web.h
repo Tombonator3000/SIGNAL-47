@@ -313,6 +313,9 @@ public:
 	void SetWorkMotionPaused(bool bPause) { bWorkMotionPaused = bPause; }
 	void SnapDishes(double Az, double El);
 	bool DishesMoving() const;
+	// DISH-SIGHT-20261203: the array's own drawn parts (each dish level's instanced mesh: pedestal, yoke, bowl), for a sight line that
+	// counts the whole array as the thing looked at (S47SaroAnchors: a dish in the front rows is not a wall to the one behind it)
+	void DishComponents(TArray<class UPrimitiveComponent*>& Out) const;
 	int32 DishCount() const { return Dishes.Num(); }
 	double DishAz(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].CurAz : 0; }
 	double DishEl(int32 I) const { return Dishes.IsValidIndex(I) ? Dishes[I].CurEl : 0; }

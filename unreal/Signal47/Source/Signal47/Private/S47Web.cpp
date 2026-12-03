@@ -1632,6 +1632,13 @@ bool AS47Web::DishMoving(int32 I) const
 	return FMath::Abs(Dishes[I].CurAz - Dishes[I].TgtAz) > 0.05 || FMath::Abs(Dishes[I].CurEl - Dishes[I].TgtEl) > 0.05;
 }
 
+void AS47Web::DishComponents(TArray<UPrimitiveComponent*>& Out) const
+{
+	for (const FDishPart& P : DishParts)
+		if (Nodes.IsValidIndex(P.Node))
+			if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(Nodes[P.Node].Comp.Get())) Out.AddUnique(C);
+}
+
 bool AS47Web::DishesMoving() const
 {
 	for (int32 i = 0; i < Dishes.Num(); ++i) if (DishMoving(i)) return true;

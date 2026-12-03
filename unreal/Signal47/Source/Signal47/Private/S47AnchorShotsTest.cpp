@@ -733,8 +733,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  // ======== D: saro:ctrl_window on night 1's turn at 00:41 (ANCHOR-SHOTS-D-20261203, optional) ========
  const auto DishAt=[&](int32 I)->FVector
  {
-  const double X=M->Web->DishX(I),Z=M->Web->DishZ(I);
-  return FVector(X,US47Night::SaroFloorAt(M->Web,X,Z)+6.,Z); // (the anchor's own: the dishes' faces 6 m over their ground)
+  return FVector(M->Web->DishX(I),9.,M->Web->DishZ(I)); // (the anchor's own points, DISH-SIGHT-20261203: 9 m up, the dishes' roots at y 0)
  };
  // the nearest to the view of the first, the middle and the last dish (degrees; -1 none)
  const auto DishOff=[&]()->double
