@@ -97,6 +97,9 @@ namespace S47FarmAnchors
 	// Where the lights hold for the player now (StepMesaLight's own target: MesaKeepM toward the Stage, its StageUp over the player's
 	// ground), in the scene's terms. False without a player or a world.
 	SIGNAL47_API bool MesaHoldTarget(US47Main* M, FVector& Out);
+	// ANCHOR-FIX5-20261203 (run 4: the hold point was StageUp over the player's feet, inside the rising ground toward the mesa): StageUp
+	// over the ground at the hold point, never under StageUp over the player's eye. Pure.
+	SIGNAL47_API double MesaHoldY(double GroundY, double EyeY, double UpM);
 	// The act of this incident came from the yard's own draw (PickLightPlace on the Seat): engaging, its lights are put on the hold point
 	// whatever the distance (never seen gliding out from the yard).
 	SIGNAL47_API void MesaFromYard(int32 Incident);

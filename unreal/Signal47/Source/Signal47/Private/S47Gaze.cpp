@@ -6,6 +6,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "Components/PrimitiveComponent.h"
+#include "GameFramework/Actor.h"
 #include "CollisionQueryParams.h"
 #include "HAL/IConsoleManager.h"
 
@@ -95,8 +96,15 @@ namespace S47GazeLocal
 	// One pass of the sight line, hit by hit. bComplex: against the triangles (what has them); else against the simple shapes, which is
 	// all the farmhouse's walls have (UCX pieces, no complex collision: a complex trace never saw them). bReverse: from the thing back to
 	// the eye, so a one-sided shell around the eye is met from outside; a hit by the thing itself (within Slack of it) is passed then.
-	bool Pass(UWorld* World, const AS47Web* Web, const FVector& From, const FVector& To, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, bool bComplex, bool bReverse)
+	bool Pass(UWorld* World, const AS47Web* Web, const FVector& From, const FVector& To, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, bool bComplex, bool bReverse, S47Gaze::FBlock* Why)
 	{
+		const auto Say = [&](const UPrimitiveComponent* C, const FHitResult& H)
+		{
+			if (!Why) return;
+			Why->bBlocked = true; Why->Pass = bComplex ? (bReverse ? TEXT("reverse") : TEXT("complex")) : TEXT("simple");
+			Why->What = C ? FString::Printf(TEXT("%s (%s, %s%s)"), *C->GetName(), C->GetOwner() ? *C->GetOwner()->GetName() : TEXT("no owner"), *C->GetClass()->GetName(), C->IsVisible() && !C->bHiddenInGame ? TEXT("") : TEXT(", hidden")) : FString(TEXT("no component"));
+			Why->FromEyeM = FVector::Dist(H.ImpactPoint, bReverse ? To : From) / 100.;
+		};
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GazeSight), bComplex);
 		Q.bReturnFaceIndex = bComplex;
 		for (UPrimitiveComponent* C : Ignore) if (C) Q.AddIgnoredComponent(C);
@@ -106,27 +114,35 @@ namespace S47GazeLocal
 			FHitResult Hit;
 			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) return true;
 			UPrimitiveComponent* C = Hit.GetComponent();
-			if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) { if (!bReverse) return true; if (!C) return false; Q.AddIgnoredComponent(C); continue; }
-			if (!C) return false;
+			if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) { if (!bReverse) return true; if (!C) { Say(C, Hit); return false; } Q.AddIgnoredComponent(C); continue; }
+			if (!C) { Say(C, Hit); return false; }
 			Q.AddIgnoredComponent(C);
 			if (SeeThrough(C, Hit)) continue; // glass, haze
 			if (Web->OutOfArea(C)) continue; // a part of an area not shown
 			if ((!C->IsVisible() || C->bHiddenInGame) && C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)) continue; // a hidden helper round the point
 			if (!bComplex && (!C->IsVisible() || C->bHiddenInGame)) continue; // (simple pass: an unseen blocking shape is no wall to the eye)
+			Say(C, Hit);
 			return false;
 		}
+		if (Why) { Why->bBlocked = true; Why->Pass = TEXT("sixteen hits"); }
 		return false;
 	}
 }
 
 bool S47Gaze::ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
 {
+	return ClearToWhy(Web, EyeUE, AtUE, Ignore, SlackUE, nullptr);
+}
+
+bool S47Gaze::ClearToWhy(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, FBlock* Why)
+{
+	if (Why) *Why = FBlock();
 	UWorld* World = Web ? Web->GetWorld() : nullptr;
-	if (!World) return false;
+	if (!World) { if (Why) { Why->bBlocked = true; Why->Pass = TEXT("no world"); } return false; }
 	// GAZE-FIX4-20261203: clear only when the triangles, the simple shapes and the line back from the thing all let it through
-	return S47GazeLocal::Pass(World, Web, EyeUE, AtUE, AtUE, Ignore, SlackUE, true, false)
-		&& S47GazeLocal::Pass(World, Web, EyeUE, AtUE, AtUE, Ignore, SlackUE, false, false)
-		&& S47GazeLocal::Pass(World, Web, AtUE, EyeUE, AtUE, Ignore, SlackUE, true, true);
+	return S47GazeLocal::Pass(World, Web, EyeUE, AtUE, AtUE, Ignore, SlackUE, true, false, Why)
+		&& S47GazeLocal::Pass(World, Web, EyeUE, AtUE, AtUE, Ignore, SlackUE, false, false, Why)
+		&& S47GazeLocal::Pass(World, Web, AtUE, EyeUE, AtUE, Ignore, SlackUE, true, true, Why);
 }
 
 FString S47Gaze::LogLine(const FRecord& R)

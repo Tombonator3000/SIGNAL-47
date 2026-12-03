@@ -60,6 +60,10 @@ namespace S47Gaze
 	// trace) and the line back from the thing (a one-sided shell round the eye); a part is looked through only by the hit face's material,
 	// or when every slot it has is glass or haze. This: all of the slots' answers true (and at least one). Pure.
 	SIGNAL47_API bool SlotsSeeThrough(TArrayView<const bool> SlotClear);
+	// ANCHOR-FIX5-20261203 (tests, logs): ClearTo with what stopped the line: the pass ("complex", "simple", "reverse"), the part (name,
+	// owner, class, hidden) and how far from the eye it was hit.
+	struct FBlock { bool bBlocked = false; FString Pass, What; double FromEyeM = -1; };
+	SIGNAL47_API bool ClearToWhy(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, FBlock* Why);
 
 	// What one watched thing came to.
 	struct FRecord

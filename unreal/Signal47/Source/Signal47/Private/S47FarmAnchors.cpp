@@ -15,6 +15,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "CollisionQueryParams.h"
 
 namespace S47FarmAnchorsLocal
@@ -125,12 +126,44 @@ const S47FarmAnchors::FAnchor& S47FarmAnchors::MesaCached()
 	return C.A;
 }
 
+namespace S47FarmAnchorsLocal
+{
+	// ANCHOR-FIX5-20261203: the ground's height under a point of the scene (a trace straight down from 1.5 km over FallbackY to as far
+	// under it, the first visible part not out of the area shown); FallbackY when nothing is met.
+	double GroundUnder(US47Main* M, double X, double Z, double FallbackY)
+	{
+		UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
+		if (!World) return FallbackY;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47AnchorHoldGround), true);
+		const FVector From = S47Three::ToUE(FVector(X, FallbackY + 1500., Z)), To = S47Three::ToUE(FVector(X, FallbackY - 1500., Z));
+		for (int32 K = 0; K < 8; ++K)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) return FallbackY;
+			UPrimitiveComponent* C = Hit.GetComponent();
+			if (!C || (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C))) return S47Three::ToThree(Hit.ImpactPoint).Y;
+			Q.AddIgnoredComponent(C);
+		}
+		return FallbackY;
+	}
+	// MesaStage on the flat, then StageUp over the ground there and never lower than StageUp over the player's eye (MesaHoldY)
+	FVector HoldAt(US47Main* M, const FVector& Feet, const FVector& StageScene, double UpM)
+	{
+		FVector At = S47FarmAnchors::MesaStage(Feet, StageScene, S47FarmAnchors::MesaKeepM, 0.);
+		const double Eye = Feet.Y + (M && M->Player ? M->Player->Eye : 1.6);
+		At.Y = S47FarmAnchors::MesaHoldY(GroundUnder(M, At.X, At.Z, Feet.Y), Eye, UpM);
+		return At;
+	}
+}
+
+double S47FarmAnchors::MesaHoldY(double GroundY, double EyeY, double UpM) { return FMath::Max(GroundY + UpM, EyeY + UpM); }
+
 bool S47FarmAnchors::MesaHoldTarget(US47Main* M, FVector& Out)
 {
 	if (!M || !M->Player || !M->Web) return false;
 	const FAnchor& A = MesaCached();
 	const FString Area = M->Web->Area();
-	Out = MesaStage(FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z), S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
+	Out = S47FarmAnchorsLocal::HoldAt(M, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z), S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), A.StageUp);
 	return true;
 }
 
@@ -157,7 +190,10 @@ bool S47FarmAnchors::IndoorsAt(US47Main* M, const FVector& FeetScene)
 			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) break;
 			UPrimitiveComponent* C = Hit.GetComponent();
 			if (!C) return true;
-			if (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C)) return true;
+			// ANCHOR-FIX5-20261203: a roof is a visible building part of the world's own (a static mesh of the Web's, not foliage nor an
+			// instanced field); invisible volumes, foliage, landscape and anything else are passed
+			const UStaticMeshComponent* Sm = Cast<UStaticMeshComponent>(C);
+			if (Sm && !C->IsA<UInstancedStaticMeshComponent>() && C->GetOwner() == M->Web && C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C)) return true;
 			Q.AddIgnoredComponent(C);
 		}
 	}
@@ -196,7 +232,7 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 		Use(EAnchor::MesaLight, Seed, Night);
 		S = FMesa(); S.Incident = Incident; S.Seed = Seed; S.Night = Night;
 		S.bEngaged = true; S.Area = Area; S.Act.Begin();
-		S.Target = MesaStage(Feet, S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
+		S.Target = HoldAt(M, Feet, S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), A.StageUp); // (ANCHOR-FIX5: StageUp over the ground there)
 		// A long way off (over the place the tip named, the player come from the far side): put there at once, not a long slide in view.
 		if (FVector::Dist(Anchor, S.Target) > MesaSnapM || YardIncident() == Incident) Anchor = S.Target; // (ANCHOR-YARD-20261203: from the yard's draw, always)
 		S.Gaze.Begin(MesaKey, TEXT("lights"), LightPlace, Night);
@@ -209,7 +245,7 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 	if (bHere && (S.Act.Every -= Dt) <= 0)
 	{
 		S.Act.Every = MesaEveryS;
-		S.Target = MesaStage(Feet, S47OpenLand::FromRoad(S.Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
+		S.Target = HoldAt(M, Feet, S47OpenLand::FromRoad(S.Area, A.StageX, A.StageZ), A.StageUp);
 	}
 	if (bHere)
 	{
@@ -366,6 +402,7 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 			const FVector2D Flat(At.X - P.X, At.Z - P.Z), ToRock(Rock.X - P.X, Rock.Z - P.Z);
 			bKeeps &= FMath::IsNearlyEqual(Flat.Size(), MesaKeepM, 1e-6) && FMath::IsNearlyEqual(At.Y, P.Y + MesaUpM, 1e-9) && FVector2D::DotProduct(Flat.GetSafeNormal(), ToRock.GetSafeNormal()) > .9999;
 		}
+		Check(MesaHoldY(100, 50, 30) == 130 && MesaHoldY(10, 50, 30) == 80, TEXT("the mesa light holds StageUp over the ground where it stands, never lower than StageUp over the player's eye (ANCHOR-FIX5)"));
 		Check(bKeeps && MesaKeepM > 130, TEXT("the mesa light stands MesaKeepM off toward the mesa, MesaUpM up, past the lights' 130 m flee range"));
 		FMesaAct Missed; Missed.Begin();
 		bool bEarly = false;
