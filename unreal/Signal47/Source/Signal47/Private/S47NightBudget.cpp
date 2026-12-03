@@ -6,6 +6,7 @@
 #include "S47LightAct.h"
 #include "S47NightTally.h"
 #include "S47Dread30.h"
+#include "S47Cryptid.h"
 
 namespace S47NightBudgetLocal
 {
@@ -92,6 +93,21 @@ int32 S47NightBudget::Curve(int32 Night)
 }
 int32 S47NightBudget::CountCap(int32 Night,int32 SlotsN){return Night<=14?SlotsN:SlotsN+1;}
 bool S47NightBudget::Calm(bool bQuiet,int32 Night,bool bOwnTonight,bool bAfterOwn){return bQuiet||(bAfterOwn&&!bOwnTonight&&Night<28);}
+bool S47NightBudget::ArcScene(const FString& What,int32 Seed,int32 Night,bool bArc)
+{
+ if(!bArc||Night<=0)return false;
+ // (the keys the cryptid scenes and the Hive author claim by: S47EarlyJN's letters, S47Cryptid's "night:" ground ids without the prefix)
+ if(What==TEXT("M")||What==TEXT("redhill"))return Night==S47Cryptid::ArcRedHill;
+ if(What==TEXT("J")||What==TEXT("grade"))return Night==S47Cryptid::ArcGrade;
+ if(What==TEXT("hitchhiker"))return Night==S47Cryptid::HitchNight(Seed);
+ if(What==TEXT("shadow_man")||What==TEXT("figure_near")||What==TEXT("shade")||What==TEXT("shadow"))
+  return (Night>=22&&Night<=S47Cryptid::ArcShadowLast)||Night==S47Cryptid::StandNight;
+ return false;
+}
+bool S47NightBudget::ExemptFor(bool bPoints,S47LoudSlots::ESys S,const FString& What,int32 Seed,int32 Night,bool bArc,bool bExempt)
+{
+ return bExempt||(bPoints&&S==S47LoudSlots::ESys::Cryptid&&ArcScene(What,Seed,Night,bArc));
+}
 int32 S47NightBudget::BudgetFor(int32 Night,bool bCalm)
 {
  const int32 B=Curve(Night);
@@ -118,7 +134,7 @@ FString S47NightBudget::Line(const S47LoudSlots::FNight& N)
 {
  TArray<FString> Items;
  for(int32 I=0;I<N.SpentKeys.Num();++I)
-  Items.Add(FString::Printf(TEXT("%s:%d"),*S47NightBudgetLocal::NbWhat(N.SpentKeys[I]),N.SpentPts.IsValidIndex(I)?N.SpentPts[I]:0));
+  Items.Add(FString::Printf(TEXT("%s:%d%s"),*S47NightBudgetLocal::NbWhat(N.SpentKeys[I]),N.SpentPts.IsValidIndex(I)?N.SpentPts[I]:0,N.ReportKeys.Contains(N.SpentKeys[I])?TEXT(" arc"):TEXT("")));
  return FString::Printf(TEXT("night budget %d: spent %d of %d (%s)"),N.Night,N.Spent,N.Budget,Items.IsEmpty()?TEXT("nothing"):*FString::Join(Items,TEXT(", ")));
 }
 
@@ -283,6 +299,43 @@ bool S47NightBudget::SelfTest(TArray<FString>& Lines)
   const bool bNear=!E.Claim(ESys::Cryptid,TEXT("early"),23.,false)&&!E6.Claim(ESys::Cryptid,TEXT("early"),21.,false)&&E6.Claim(ESys::Cryptid,TEXT("early"),22.5,false);
   Check(bSpend&&bMust&&bBack&&bLine&&bCount,FString::Printf(TEXT("a night's points: granted while they last, refused past them or past the count, an exempt act always (counted), a claim given back returns its points; the line: %s"),*L));
   Check(bSaved&&bOlder&&bSpine&&bCase&&bOnce&&bNear,TEXT("the points survive a save (a Continue); an older save loads with the slots; the spine's own act brings its cost; a week case's night is its own and its exempt cryptid scene is not paid twice; near contact never before night 5 nor 22:00"));
+ }
+ // 3b. (review) s47.cryptid.Arc 1 (the shipped default): the Arc's scenes on their nights are granted with the points on, even on a full
+ // night, their cost written down and not spent (0 on a night with its own act); off their nights, or another cryptid, priced as before
+ {
+  const S47Cryptid::FTestHold Arc(-1,1,-1);
+  ESys Order[S47LoudSlots::SysN];S47LoudSlots::OrderFor(S47HiveCore::TWatchFar,Order);
+  bool bGranted=true,bNotSpent=true,bOthers=true,bOffArc=true;int32 Scenes=0;
+  for(const int32 Sd:{4711,1,99})
+  {
+   const int32 Hitch=S47Cryptid::HitchNight(Sd);
+   struct FScene{int32 Night;const TCHAR* What;};
+   const FScene Sc[]={{S47Cryptid::ArcRedHill,TEXT("M")},{S47Cryptid::ArcGrade,TEXT("J")},{Hitch,TEXT("hitchhiker")},{24,TEXT("shadow_man")},{S47Cryptid::StandNight,TEXT("shadow_man")},{26,TEXT("figure_near")}};
+   for(const FScene& X:Sc)
+   {
+    const bool bOwn=X.Night==S47Cryptid::StandNight;
+    S47LoudSlots::FNight N;N.Begin(X.Night,S47LoudSlots::Slots(X.Night),Order,bOwn);N.UseBudget(BudgetFor(X.Night,true));
+    N.Took(ESys::Light,TEXT("farm_lights"),true); // (the night already full)
+    const int32 Before=N.Spent;
+    const bool bEx=ExemptFor(true,ESys::Cryptid,X.What,Sd,X.Night,S47Cryptid::ArcOn(),false);
+    const bool bMay=N.May(ESys::Cryptid,X.What,23.,bEx);
+    N.Took(ESys::Cryptid,X.What,bEx,bEx);
+    bGranted&=bEx&&bMay&&N.Had(ESys::Cryptid,X.What);
+    bNotSpent&=N.Spent==Before&&(bOwn?Line(N).Contains(FString::Printf(TEXT("%s:0"),X.What)):Line(N).Contains(FString::Printf(TEXT("%s:4 arc"),X.What)));
+    ++Scenes;
+   }
+   // off its night, another cryptid, the switch 0 or the points off: not exempt
+   bOthers&=!ExemptFor(true,ESys::Cryptid,TEXT("M"),Sd,11,true,false)&&!ExemptFor(true,ESys::Cryptid,TEXT("J"),Sd,15,true,false)&&!ExemptFor(true,ESys::Cryptid,TEXT("early"),Sd,10,true,false)
+    &&!ExemptFor(true,ESys::Cryptid,TEXT("hitchhiker"),Sd,Hitch==15?16:15,true,false)&&!ExemptFor(true,ESys::Cryptid,TEXT("shadow_man"),Sd,28,true,false)&&!ExemptFor(true,ESys::Light,TEXT("M"),Sd,10,true,false);
+   bOffArc&=!ExemptFor(true,ESys::Cryptid,TEXT("M"),Sd,10,false,false)&&!ExemptFor(false,ESys::Cryptid,TEXT("M"),Sd,10,true,false);
+  }
+  // given back (the player never near it): nothing comes off Spent
+  S47LoudSlots::FNight G;G.Begin(10,1,Order,false);G.UseBudget(3);G.Took(ESys::Cryptid,TEXT("M"),true,true);G.Untake(ESys::Cryptid,TEXT("M"));
+  const bool bBack=G.Spent==0&&G.ReportKeys.IsEmpty()&&G.SpentKeys.IsEmpty();
+  S47LoudSlots::FNight H;H.Begin(10,1,Order,false);H.UseBudget(3);H.Took(ESys::Cryptid,TEXT("M"),true,true);S47LoudSlots::FNight HB;HB.Load(H.Save());
+  const bool bSaved=HB.Spent==0&&HB.ReportKeys.Num()==1&&Line(HB)==Line(H);
+  Check(bGranted&&bNotSpent&&bBack&&bSaved,FString::Printf(TEXT("s47.cryptid.Arc 1 with the points: Red Hill on 10, the grade on 21, the woman by the road on her night, the Shadow Man on 22-27 and 29 are granted on a full night (%d scenes over 3 seeds), their cost written (\"M:4 arc\") not spent, 0 on a night with its own act; kept through a save, given back cleanly"),Scenes));
+  Check(bOthers&&bOffArc,TEXT("off the Arc's nights, another cryptid, the Arc off or the points off: a cryptid is priced as any act"));
  }
  // 4. the plan's holds in points: an expected act holds its cost near its hour, in the drawn order
  {

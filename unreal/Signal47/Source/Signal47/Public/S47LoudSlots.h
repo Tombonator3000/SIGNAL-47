@@ -76,6 +76,7 @@ namespace S47LoudSlots
   int32 PlannedCost[SysN]={};   // an expected system's cost (0: its kind's default), held near its planned hour
   TArray<FString> SpentKeys;    // "sys:what" (or "own") spent tonight, in order
   TArray<int32> SpentPts;       // ... and what each cost
+  TArray<FString> ReportKeys;   // (review) of SpentKeys, those only reported: the cryptid Arc's scenes on their nights, never in Spent
   void UseBudget(int32 InBudget); // after Begin: spend points (the spine's own act, when it came, adds its cost as its extra slot does)
   int32 HeldPointsAbove(ESys S,double NightHour) const;
   void Begin(int32 InNight,int32 InSlots,const ESys* Order,bool bOwnAct);
@@ -85,7 +86,8 @@ namespace S47LoudSlots
   bool May(ESys S,const FString& What,double NightHour,bool bExempt) const;
   bool Claim(ESys S,const FString& What,double NightHour,bool bExempt);
   // Took: it came (counted, never refused: a big night's light, an act noted after its own gate let it).
-  void Took(ESys S,const FString& What,bool bExempt);
+  // bReportOnly (NIGHT-BUDGET review): an Arc cryptid scene on its night: its cost written down, not spent (0 on a night with its own act)
+  void Took(ESys S,const FString& What,bool bExempt,bool bReportOnly=false);
   bool Had(ESys S,const FString& What) const;
   void Untake(ESys S,const FString& What); // a counted act given back (a cryptid's night the player never came near)
   // NIGHT-TALLY-20261203 (review 2): the night spine's act is the night's own: the first spine claim of a night with no own act yet takes
@@ -96,7 +98,7 @@ namespace S47LoudSlots
   bool TookShared(ESys S,const FString& What);
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
-  void Spend(const FString& Key,int32 Pts); // (kept with the book: SpentKeys, SpentPts, Spent)
+  void Spend(const FString& Key,int32 Pts,bool bReportOnly=false); // (kept with the book: SpentKeys, SpentPts, Spent, ReportKeys)
  };
 
  // ---- the game ----

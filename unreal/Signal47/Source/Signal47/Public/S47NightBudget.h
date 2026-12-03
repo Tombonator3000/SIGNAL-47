@@ -27,6 +27,10 @@
 //   Continue    the budget and what was spent are in the loud slots' saved book (the Hive author's "loud").
 //   Own act     paid once: the night's own (3) at its start; the spine's row shares it; an exempt cryptid scene on a night with its own act
 //               shares it too (spends 0), as the story nights' scenes share its slot. Must beats and the craft's make-up are acts of their own.
+//   The Arc     with s47.cryptid.Arc (the shipped default) its designed cryptid scenes never give way: Red Hill (M) on night 10, the grade
+//               (J) on 21, the woman by the road on her night (S47Cryptid::HitchNight), the Shadow Man (shadow_man, figure_near, shade) on
+//               22-27 and 29. On those nights such a scene is exempt; its cost is written in the line ("M:4 arc") but not spent (0 on a
+//               night with its own act). Other cryptid draws are priced as above.
 //   Logged      at dawn (06:00) or when the next night begins, once: "S47: night budget N: spent X of Y (kind:cost, ...)"; F10 "Tonight" and the Hive's
 //               loud-slots readout show the same line.
 // s47.night.Budget 1 (default; needs s47.hive.LoudSlots and the Hive); 0: the slot caps exactly as before (the order the tactic's own).
@@ -52,6 +56,10 @@ namespace S47NightBudget
  SIGNAL47_API int32 BudgetFor(int32 Night,bool bCalm);
  SIGNAL47_API int32 CountCap(int32 Night,int32 SlotsN); // the most acts (with held ones): the slots on 1-14, the slots + 1 after
  SIGNAL47_API bool Calm(bool bQuiet,int32 Night,bool bOwnTonight,bool bAfterOwn);
+ // The Arc's designed cryptid scene on its night (bArc: s47.cryptid.Arc; Seed: the game's, for the woman by the road's night).
+ SIGNAL47_API bool ArcScene(const FString& What,int32 Seed,int32 Night,bool bArc);
+ // A claim's exempt flag with the budget (bPoints): an Arc scene on its night is exempt; else as asked. Pure; the live wrapper's rule.
+ SIGNAL47_API bool ExemptFor(bool bPoints,S47LoudSlots::ESys S,const FString& What,int32 Seed,int32 Night,bool bArc,bool bExempt);
  // The Hive's order tonight: with bOn the tactic's order moved by a seeded draw (the spine last), without it OrderFor exactly.
  SIGNAL47_API void OrderTonight(bool bOn,uint8 Tactic,int32 Seed,int32 Night,S47LoudSlots::ESys* Out);
  // "night budget N: spent X of Y (kind:cost, ...)"
