@@ -42,8 +42,10 @@ struct FS47DirectorMark;
 //                      player in the control room on the Seat and the dishes out of the view (not within 35 degrees with a clear line),
 //                      the move waits (HoldDishAct) until the view comes to them, WaitS (20 s), or the player leaves the Seat; then it
 //                      plays as it always did (its GLANCE too). Watched for DishWatchS after it starts: one gaze line ("array turn" or
-//                      "drives"), and it stands for the camera (S47PhotoGaze) while watched. A fixed beat of the night: not refused by the
-//                      anchor's cap or rest (it is once a game), but it marks the anchor used.
+//                      "drives"; the id saro:ctrl_window, or saro:ctrl_window:dish while a dusk_orb hold owns the anchor), and it stands
+//                      for the camera (S47PhotoGaze) while watched. A fixed beat of the night: not refused by the anchor's cap or rest (it
+//                      is once a game), and it takes the anchor for that night only (no rest after it, not saved). A pause, a menu or a
+//                      modal (FS47FreeformSession::Held, ModalOpen) stops the wait's clock; it never lets the move go.
 //   saro:hall_service_door the small hint service_door_open (S47SmallHints::Play opens the door out of sight, as always): from the week rule's
 //                      night 15, the first time that night the player stands in the corridor on the Seat with that door still open, the
 //                      door is watched up to WaitS (seen: ShowS more); one gaze line ("door open"), and it stands for the camera.

@@ -310,6 +310,7 @@ S47J::FObj FS47WeekCase::SaveState(const FState& S)
  if(S.bLogPrinted)S47J::Set(O,TEXT("log214"),true);
  if(S.bLogAtDesk)S47J::Set(O,TEXT("log214desk"),true);
  if(S.bLogRead)S47J::Set(O,TEXT("log214read"),true);
+ if(S.bLogDrivesHeld)S47J::Set(O,TEXT("log214held"),true); // ANCHOR-SARO-MORE-20261203
  if(S.bNightCall)S47J::Set(O,TEXT("call"),true);
  if(S.bMorning)S47J::Set(O,TEXT("morning"),true);
  if(S.bForced)S47J::Set(O,TEXT("forced"),true);
@@ -331,6 +332,7 @@ FS47WeekCase::FState FS47WeekCase::LoadState(const S47J::FObj& O)
  S.bDaleHook=S47J::Bool(O,TEXT("hook"));S.bSlip=S47J::Bool(O,TEXT("slip"));S.bNightCall=S47J::Bool(O,TEXT("call"));
  S.bDayPrepared=S47J::Bool(O,TEXT("prep"));
  S.bLogPrinted=S47J::Bool(O,TEXT("log214"));S.bLogAtDesk=S.bLogPrinted&&S47J::Bool(O,TEXT("log214desk"));S.bLogRead=S.bLogPrinted&&S47J::Bool(O,TEXT("log214read"));
+ S.bLogDrivesHeld=S.bLogPrinted&&S47J::Bool(O,TEXT("log214held")); // ANCHOR-SARO-MORE-20261203 (an older save has none)
  S.bMorning=S47J::Bool(O,TEXT("morning"));S.bForced=S47J::Bool(O,TEXT("forced"));
  S.bDoorBroken=(S.Phase==EPhase::Out||S.Phase==EPhase::Done)&&S47J::Str(O,TEXT("door"))==TEXT("broken");
  S.DoorNight=S.bDoorBroken?FMath::Clamp(S47J::Int(O,TEXT("doorNight")),0,100000):0;
@@ -518,8 +520,8 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double Hour=FS47Happenings::NightHour(Clock);
  const bool bInSaro=FS47FieldRadio::InSaroBuilding(M);
- // ANCHOR-SARO-MORE-20261203: the held drives run now (on night 4 only: a hold carried past it is dropped)
- if(bDrivesHeld&&(Night!=S47SpineWeek1::LogNight||!S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::Drives0214))){bDrivesHeld=false;if(Night==S47SpineWeek1::LogNight)NudgeArray();}
+ // ANCHOR-SARO-MORE-20261203: the held drives run now (on night 4 only: a hold carried past it is dropped); saved again once they have
+ if(S.bLogDrivesHeld&&(Night!=S47SpineWeek1::LogNight||!S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::Drives0214))){S.bLogDrivesHeld=false;if(Night==S47SpineWeek1::LogNight)NudgeArray();M->RequestAutosave();}
  if(S47SpineWeek1::LogDue(true,P.bStorySchedule,P.Night,Night,Hour,S.bLogPrinted))
  {
   S.bLogPrinted=true;
@@ -529,7 +531,7 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
   // past 02:14) turns nothing, as nobody was there to see it run.
   // ANCHOR-SARO-MORE-20261203 (s47.anchor.Saro): on the control room's Seat with the dishes out of view, the drives wait for the view
   // (S47SaroAnchors::HoldDishAct, at most 20 s); then they run as before (below, while held)
-  if(Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin){if(S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::Drives0214))bDrivesHeld=true;else NudgeArray();}
+  if(Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin){if(S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::Drives0214))S.bLogDrivesHeld=true;else NudgeArray();}
   UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line printed at %s%s"),*S47Hap::ClockText(Clock),S.bLogAtDesk?TEXT(", the player at SARO"):TEXT(", nobody at the desk"));
   M->RequestAutosave();
  }

@@ -81,6 +81,9 @@ public:
   // TOM-1127-22 (s47.spine.Week1b, S47SpineWeek1.h): night 4's 02:14 line on the OPS printer: printed, with the player at SARO when
   // it printed, and read (saved "log214", "log214desk", "log214read")
   bool bLogPrinted=false,bLogAtDesk=false,bLogRead=false;
+  // ANCHOR-SARO-MORE-20261203 (S47SaroAnchors::HoldDishAct, saro:ctrl_window): the 02:14 drives printed but held for the view (at most
+  // 20 s); saved ("log214held", only while held) so a Continue in the hold runs them (or holds them again) instead of losing them
+  bool bLogDrivesHeld=false;
   bool bSettled=true;      // Out: the outcome is final (false while the player is still at the farm after the search)
   bool bForced=false;      // F10's: the hours do not hold it back
   bool bHeldForStory=false;
@@ -330,7 +333,6 @@ private:
  FPlan CurrentPlan() const;
  void StepArrayLog(const FPlan& P);
  void NudgeArray(); // TOM-1127-22 (s47.spine.Week1b): the drives' three seconds at 02:14, the dishes a few degrees toward the shed
- bool bDrivesHeld=false; // ANCHOR-SARO-MORE-20261203 (S47SaroAnchors::HoldDishAct, saro:ctrl_window): the 02:14 drives wait for the view (at most 20 s; not saved)
  void CircleShed();
  double ShedAz() const;
  static FPlan PlanForState(int32 Seed,int32 BigNight,const FState& State,bool bStorySchedule);
