@@ -28,11 +28,17 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& G, const FKeyEvent& E) override;
 	virtual FReply OnKeyChar(const FGeometry& G, const FCharacterEvent& E) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override;
+	virtual FReply OnMouseWheel(const FGeometry& G, const FPointerEvent& E) override;
+	// the list shows whole rows only: how many fit is read from its height each frame
+	virtual void Tick(const FGeometry& G, const double Time, const float Dt) override;
 
 	// The category a group stands under (by the start of its name; one not listed: the last, MORE).
 	static int32 CategoryOf(const FString& Group);
 	static int32 CategoryCount();
 	static FString CategoryName(int32 Cat);
+	// DEV-MENU2: a big category is split once more (Events, Places, Graphics, Figures); INDEX_NONE where a category has no parts.
+	static int32 SubOf(int32 Cat, const FString& Group);
+	static FString SubName(int32 Cat, int32 Sub);
 	// A line that says what it is set to ("Speed: x15", "Natural rhythm: ON"): its name and its value apart.
 	static bool IsSetting(const FString& Label, const FString& Note, FString* Name = nullptr, FString* Value = nullptr);
 	static bool SelfTest(TArray<FString>& Out);
@@ -43,27 +49,33 @@ public:
 	void ToMain();
 
 private:
-	enum ELevel : int32 { LMain = 0, LCategory = 1, LGroup = 2, LSearch = 3 };
-	enum ERow : int32 { RCategory, RGroup, RRecent, REntry, RHeader };
+	enum ELevel : int32 { LMain = 0, LCategory = 1, LGroup = 2, LSearch = 3, LSub = 4 };
+	enum ERow : int32 { RCategory, RGroup, RRecent, REntry, RHeader, RSub, RInfo }; // RHeader and RInfo cannot be chosen
 	struct FRow { int32 Kind = REntry; FString Label, Value; int32 Index = INDEX_NONE; int32 Icon = 0; bool bSetting = false, bLocked = false; };
-	struct FPage { int32 Level = LMain, Cat = INDEX_NONE; FString Group; bool bRecent = false; FString Key; };
+	struct FPage { int32 Level = LMain, Cat = INDEX_NONE, Sub = INDEX_NONE; FString Group; bool bRecent = false; FString Key; };
 
 	TArray<FS47DevEntry> Entries;
 	TArray<FString> Hay; // lower case, one per entry
-	TArray<int32> EntryCat;
+	TArray<int32> EntryCat, EntrySub;
 	TFunction<void()> OnBack;
 	FString NoteText, Build;
 	FPage Page, BeforeSearch;
 	FString Search;
 	TArray<FRow> Rows;
 	int32 Sel = INDEX_NONE, Hidden = 0;
-	TArray<TSharedPtr<SWidget>> RowWidgets;
-	TSharedPtr<class SScrollBox> Scroll;
+	// the rows shown: from Top, as many whole rows as fit (Fit, with a "more" line above or below taking a row of its own)
+	int32 Top = 0, Fit = 14, Shown = 0;
+	bool bMoreUp = false, bMoreDown = false;
 	TSharedPtr<class SVerticalBox> List;
+	TSharedPtr<class SBox> ListArea;
 	TSharedPtr<class SBox> PanelBox; // the panel itself (a right click goes back only over it)
 
 	void Show(const FPage& To);
 	void Rebuild();
+	void Layout(bool bFollowSel = true);
+	bool CanPick(int32 Row) const;
+	static float RowHeight(); // one row, every kind, in Slate units
+	void Scroll(int32 By);
 	FString KeyOf(int32 Row) const;
 	void Move(int32 Dir);
 	void Enter();

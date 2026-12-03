@@ -7,7 +7,6 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
-#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47DevMenu, Log, All);
@@ -17,7 +16,9 @@ namespace S47DevMenuLocal
 	// The main page, in its order: each category takes the groups whose names start with one of its words (the first category that
 	// has one wins, so a narrower word stands in an earlier category: "Farm lights" before "Farm", "Station 01" before "Station").
 	// A group nobody listed stands under the last, More, and is logged when the panel opens.
-	struct FCat { const TCHAR* Name; int32 Icon; TArray<const TCHAR*> Starts; };
+	// DEV-MENU2: a big category has parts, each taking its groups by the same rule; a part with no words (the last) takes the rest.
+	struct FSub { const TCHAR* Name; TArray<const TCHAR*> Starts; };
+	struct FCat { const TCHAR* Name; int32 Icon; TArray<const TCHAR*> Starts; TArray<FSub> Subs; };
 	const TArray<FCat>& Cats()
 	{
 		static const TArray<FCat> All = {
@@ -26,16 +27,31 @@ namespace S47DevMenuLocal
 				TEXT("No pinboard"), TEXT("Case board"), TEXT("Economy"), TEXT("Reyes:") } },
 			{ TEXT("Events & Visits"), SS47DevIcon::Event, { TEXT("Night events"), TEXT("Unease"), TEXT("First big night"), TEXT("Week case"), TEXT("Late cases"), TEXT("Marks and visits"),
 				TEXT("Indoors:"), TEXT("Taken:"), TEXT("Afterwards"), TEXT("Highway"), TEXT("UFO encounters"), TEXT("Anywhere:"), TEXT("Scenario"), TEXT("Event scripts"), TEXT("Door loop"),
-				TEXT("Photo moments"), TEXT("Massive light"), TEXT("Director:"), TEXT("No line of their own") } },
+				TEXT("Photo moments"), TEXT("Massive light"), TEXT("Director:"), TEXT("No line of their own") },
+				{ { TEXT("Night events"), { TEXT("Night events"), TEXT("First big night"), TEXT("Unease") } },
+				  { TEXT("Visits & marks"), { TEXT("Marks and visits"), TEXT("Afterwards"), TEXT("Anywhere:"), TEXT("Photo moments"), TEXT("Massive light") } },
+				  { TEXT("Highway & encounters"), { TEXT("Highway"), TEXT("UFO encounters") } },
+				  { TEXT("Indoors & taken"), { TEXT("Indoors:"), TEXT("Taken:") } },
+				  { TEXT("Cases & weeks"), { TEXT("Week case"), TEXT("Late cases"), TEXT("Scenario") } },
+				  { TEXT("Scripts & director"), { TEXT("Event scripts"), TEXT("Director:"), TEXT("Door loop"), TEXT("No line of their own") } },
+				  { TEXT("Other events"), {} } } },
 			{ TEXT("Anchors & Gaze"), SS47DevIcon::Eye, { TEXT("Farm lights"), TEXT("Farm gate"), TEXT("Attention"), TEXT("Eye glint") } },
 			{ TEXT("Hive & Lures"), SS47DevIcon::Hive, { TEXT("Hive"), TEXT("Low lights"), TEXT("Lights over") } },
-			{ TEXT("Figures & Sky"), SS47DevIcon::Star, { TEXT("Aliens"), TEXT("Roswell"), TEXT("Tripo new"), TEXT("Tripo 5"), TEXT("Sky"), TEXT("UFO formations"), TEXT("Reach and skies") } },
+			{ TEXT("Figures & Sky"), SS47DevIcon::Star, { TEXT("Aliens"), TEXT("Roswell"), TEXT("Tripo new"), TEXT("Tripo 5"), TEXT("Sky"), TEXT("UFO formations"), TEXT("Reach and skies") },
+			{ { TEXT("Figures"), { TEXT("Aliens"), TEXT("Roswell"), TEXT("Tripo") } }, { TEXT("Sky & lights"), { TEXT("Sky"), TEXT("UFO formations"), TEXT("Reach and skies") } },
+			  { TEXT("Other"), {} } } },
 			{ TEXT("Player & Gear"), SS47DevIcon::Player, { TEXT("Gear near"), TEXT("Visible gear"), TEXT("Physics"), TEXT("Truck"), TEXT("SARO SEC-7"), TEXT("INVASION"), TEXT("Wave shooter") } },
-			{ TEXT("Graphics & Look"), SS47DevIcon::Look, { TEXT("Look"), TEXT("Caliche ground"), TEXT("Gas"), TEXT("FAB"), TEXT("Photo textures"), TEXT("Lamps"), TEXT("Weather"), TEXT("Station 01") } },
+			{ TEXT("Graphics & Look"), SS47DevIcon::Look, { TEXT("Look"), TEXT("Caliche ground"), TEXT("Gas"), TEXT("FAB"), TEXT("Photo textures"), TEXT("Lamps"), TEXT("Weather"), TEXT("Station 01") },
+			{ { TEXT("Look & grade"), { TEXT("Look"), TEXT("Gas") } }, { TEXT("Lamps & light"), { TEXT("Lamps") } },
+			  { TEXT("Ground & textures"), { TEXT("Caliche ground"), TEXT("FAB"), TEXT("Photo textures"), TEXT("Station 01") } }, { TEXT("Weather"), { TEXT("Weather") } },
+			  { TEXT("Other"), {} } } },
 			{ TEXT("Audio & Radio"), SS47DevIcon::Speaker, { TEXT("Night sounds"), TEXT("Sideband"), TEXT("Dread sound"), TEXT("Indoor quiet"), TEXT("Animals"), TEXT("Television"), TEXT("Signal") } },
 			{ TEXT("Places & Teleport"), SS47DevIcon::Pin, { TEXT("Places out"), TEXT("Town"), TEXT("Cemetery"), TEXT("Grange"), TEXT("School"), TEXT("Townsfolk"), TEXT("Visitors"),
 				TEXT("Motel"), TEXT("Farm"), TEXT("Mail:"), TEXT("Station"), TEXT("SARO"), TEXT("Generator"), TEXT("First start"), TEXT("Screens"), TEXT("What the shops"), TEXT("World"),
-				TEXT("Array work") } },
+				TEXT("Array work") },
+				{ { TEXT("SARO"), { TEXT("SARO"), TEXT("Station"), TEXT("Generator"), TEXT("First start"), TEXT("Screens"), TEXT("Array work") } }, { TEXT("Farm"), { TEXT("Farm"), TEXT("Mail:") } },
+				  { TEXT("Town"), { TEXT("Town"), TEXT("Cemetery"), TEXT("Grange"), TEXT("School"), TEXT("Townsfolk"), TEXT("Visitors"), TEXT("Motel"), TEXT("What the shops") } },
+				  { TEXT("Other places"), {} } } },
 			{ TEXT("Tests & Shots"), SS47DevIcon::Camera, { TEXT("Director"), TEXT("Tripo craft") } },
 			{ TEXT("More"), SS47DevIcon::More, {} },
 		};
@@ -43,7 +59,7 @@ namespace S47DevMenuLocal
 	}
 
 	// Where the panel was left (in this run), and what was started last (between runs: Saved/S47DevRecent.txt, as the old screen kept it).
-	struct FWhere { int32 Level = 0, Cat = INDEX_NONE; FString Group; bool bRecent = false; FString Key; bool bSet = false; };
+	struct FWhere { int32 Level = 0, Cat = INDEX_NONE, Sub = INDEX_NONE; FString Group; bool bRecent = false; FString Key; bool bSet = false; };
 	FWhere GWhere;
 	TArray<FString> GRecent; bool bRecentRead = false;
 	constexpr int32 MostRecent = 10, MostShown = 140;
@@ -107,6 +123,30 @@ namespace S47DevMenuLocal
 		TAttribute<bool> Selected;
 		TFunction<void()> OnHover, OnClick;
 	};
+
+	// DEV-MENU2: the list's bar at its right edge, amber, 4 px: the track faint, the part shown bright; nothing when all rows fit.
+	class SS47DevBar : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SS47DevBar) {}
+			SLATE_ARGUMENT(TFunction<FVector3f()>, Span) // first shown, how many shown, how many in all
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs) { Span = InArgs._Span; }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(4 * S47Theme::U, 8); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector3f S = Span ? Span() : FVector3f::ZeroVector;
+			if (S.Z <= 0 || S.Y >= S.Z) return Layer;
+			const FVector2f Size = FVector2f(G.GetLocalSize());
+			S47Theme::Fill(Out, Layer, G, FVector2f::ZeroVector, Size, S47Theme::Amber(.16f));
+			const float H = FMath::Max(Size.Y * S.Y / S.Z, 10.f * S47Theme::U), Y = (Size.Y - H) * FMath::Clamp(S.X / FMath::Max(1.f, S.Z - S.Y), 0.f, 1.f);
+			S47Theme::Fill(Out, Layer + 1, G, FVector2f(0, Y), FVector2f(Size.X, H), S47Theme::Amber(.85f));
+			return Layer + 1;
+		}
+
+	private:
+		TFunction<FVector3f()> Span;
+	};
 }
 
 // ---------- the icons ----------
@@ -161,6 +201,23 @@ int32 SS47DevMenu::CategoryOf(const FString& Group)
 	return All.Num() - 1;
 }
 
+float SS47DevMenu::RowHeight() { return 36.f * S47Theme::U; }
+
+int32 SS47DevMenu::SubOf(int32 Cat, const FString& Group)
+{
+	const auto& All = S47DevMenuLocal::Cats();
+	if (!All.IsValidIndex(Cat) || All[Cat].Subs.IsEmpty()) return INDEX_NONE;
+	const auto& Subs = All[Cat].Subs;
+	for (int32 i = 0; i < Subs.Num(); ++i) for (const TCHAR* Start : Subs[i].Starts) if (Group.StartsWith(Start, ESearchCase::CaseSensitive)) return i;
+	return Subs.Num() - 1;
+}
+
+FString SS47DevMenu::SubName(int32 Cat, int32 Sub)
+{
+	const auto& All = S47DevMenuLocal::Cats();
+	return All.IsValidIndex(Cat) && All[Cat].Subs.IsValidIndex(Sub) ? FString(All[Cat].Subs[Sub].Name) : FString();
+}
+
 bool SS47DevMenu::IsSetting(const FString& Label, const FString& Note, FString* Name, FString* Value)
 {
 	// "Speed: x15", "Natural rhythm: ON", "Place: random": the words after the last ": " are what it is set to, when the line turns
@@ -193,10 +250,13 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 	NoteText = InArgs._Note;
 	Build = S47Saves::BuildVersion();
 	S47DevMenuLocal::ReadRecent();
-	Hay.Reserve(Entries.Num()); EntryCat.Reserve(Entries.Num());
-	for (const FS47DevEntry& D : Entries) { Hay.Add((D.Group + TEXT(" ") + D.Label + TEXT(" ") + D.Note).ToLower()); EntryCat.Add(CategoryOf(D.Group)); }
+	Hay.Reserve(Entries.Num()); EntryCat.Reserve(Entries.Num()); EntrySub.Reserve(Entries.Num());
+	for (const FS47DevEntry& D : Entries)
+	{
+		Hay.Add((D.Group + TEXT(" ") + D.Label + TEXT(" ") + D.Note).ToLower());
+		EntryCat.Add(CategoryOf(D.Group)); EntrySub.Add(SubOf(EntryCat.Last(), D.Group));
+	}
 	SAssignNew(List, SVerticalBox);
-	SAssignNew(Scroll, SScrollBox).ScrollBarStyle(S47Theme::ScrollStyle()).ScrollBarThickness(FVector2D(3 * U, 3 * U)) + SScrollBox::Slot()[List.ToSharedRef()];
 
 	TArray<S47Theme::FHint> Keys1 = { { TEXT("UP DOWN"), TEXT("MOVE") }, { TEXT("ENTER"), TEXT("SELECT"), [this] { Enter(); } }, { TEXT("LEFT RIGHT"), TEXT("NEXT VALUE") } };
 	TArray<S47Theme::FHint> Keys2 = { { TEXT("ESC"), TEXT("BACK"), [this] { Back(); } }, { TEXT("A-Z"), TEXT("SEARCH") } };
@@ -252,7 +312,19 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 						.Visibility_Lambda([this] { return Search.IsEmpty() && Page.Level == LMain && !NoteText.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
 					]
 					// the rows
-					+ SVerticalBox::Slot().FillHeight(1).Padding(Pad(6, 0, 6, 0))[Scroll.ToSharedRef()]
+					+ SVerticalBox::Slot().FillHeight(1).Padding(Pad(6, 0, 6, 0))
+					[
+						SAssignNew(ListArea, SBox).VAlign(VAlign_Top)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Top)[List.ToSharedRef()]
+							+ SHorizontalBox::Slot().AutoWidth().Padding(Pad(4, 2, 0, 2))
+							[
+								SNew(S47DevMenuLocal::SS47DevBar).Span([this] { return FVector3f(float(Top), float(Shown), float(Rows.Num())); })
+								.Visibility_Lambda([this] { return bMoreUp || bMoreDown ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+							]
+						]
+					]
 					// what the selected row does
 					+ SVerticalBox::Slot().AutoHeight().Padding(Pad(10, 6, 10, 6))
 					[
@@ -287,7 +359,7 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 		To.Level = LGroup; To.Cat = CategoryOf(Initial); To.Group = Initial;
 		if (S47DevMenuLocal::GWhere.bSet && S47DevMenuLocal::GWhere.Group == Initial) To.Key = S47DevMenuLocal::GWhere.Key;
 	}
-	else if (S47DevMenuLocal::GWhere.bSet) { To.Level = S47DevMenuLocal::GWhere.Level; To.Cat = S47DevMenuLocal::GWhere.Cat; To.Group = S47DevMenuLocal::GWhere.Group; To.bRecent = S47DevMenuLocal::GWhere.bRecent; To.Key = S47DevMenuLocal::GWhere.Key; }
+	else if (S47DevMenuLocal::GWhere.bSet) { To.Level = S47DevMenuLocal::GWhere.Level; To.Cat = S47DevMenuLocal::GWhere.Cat; To.Sub = S47DevMenuLocal::GWhere.Sub; To.Group = S47DevMenuLocal::GWhere.Group; To.bRecent = S47DevMenuLocal::GWhere.bRecent; To.Key = S47DevMenuLocal::GWhere.Key; }
 	Show(To);
 
 	TArray<FString> Loose;
@@ -298,6 +370,7 @@ void SS47DevMenu::Construct(const FArguments& InArgs)
 void SS47DevMenu::Show(const FPage& To)
 {
 	Page = To;
+	Top = 0;
 	Rebuild();
 }
 
@@ -314,6 +387,7 @@ FString SS47DevMenu::KeyOf(int32 Row) const
 	switch (R.Kind)
 	{
 	case RCategory: return FString::Printf(TEXT("c:%d"), R.Index);
+	case RSub: return FString::Printf(TEXT("s:%d"), R.Index);
 	case RGroup: return TEXT("g:") + R.Label;
 	case RRecent: return TEXT("r");
 	case REntry: return FString::Printf(TEXT("e:%d"), R.Index);
@@ -321,11 +395,11 @@ FString SS47DevMenu::KeyOf(int32 Row) const
 	}
 }
 
+bool SS47DevMenu::CanPick(int32 Row) const { return Rows.IsValidIndex(Row) && Rows[Row].Kind != RHeader && Rows[Row].Kind != RInfo; }
+
 void SS47DevMenu::Rebuild()
 {
-	S47_USING_THEME
-	Rows.Reset(); RowWidgets.Reset(); Hidden = 0;
-	List->ClearChildren();
+	Rows.Reset(); Hidden = 0;
 	const auto AddEntry = [this](int32 i)
 	{
 		const FS47DevEntry& D = Entries[i];
@@ -337,17 +411,39 @@ void SS47DevMenu::Rebuild()
 		R.Icon = R.bLocked ? SS47DevIcon::Lock : R.bSetting ? SS47DevIcon::Slider : SS47DevIcon::Play;
 		Rows.Add(R);
 	};
+	// "12 groups · 385": how many groups and lines a category or a part holds
+	const auto Holds = [this](int32 Cat, int32 Sub)
+	{
+		TSet<FString> Groups; int32 Lines = 0;
+		for (int32 i = 0; i < Entries.Num(); ++i)
+			if (EntryCat[i] == Cat && (Sub == INDEX_NONE || EntrySub[i] == Sub)) { Groups.Add(Entries[i].Group); ++Lines; }
+		return FString::Printf(TEXT("%d %s · %d"), Groups.Num(), Groups.Num() == 1 ? TEXT("group") : TEXT("groups"), Lines);
+	};
+	// the groups of a category or of one of its parts, in the order they were registered, each with its count of lines
+	const auto AddGroups = [this](int32 Cat, int32 Sub)
+	{
+		for (int32 i = 0; i < Entries.Num(); ++i)
+		{
+			if (EntryCat[i] != Cat || (Sub != INDEX_NONE && EntrySub[i] != Sub)) continue;
+			const FString& G = Entries[i].Group;
+			FRow* Have = Rows.FindByPredicate([&G](const FRow& R) { return R.Kind == RGroup && R.Label == G; });
+			if (Have) { Have->Index++; continue; }
+			FRow R; R.Kind = RGroup; R.Label = G; R.Index = 1; R.Icon = SS47DevIcon::Folder; Rows.Add(R);
+		}
+		for (FRow& R : Rows) if (R.Kind == RGroup) R.Value = FString::FromInt(R.Index);
+	};
 	if (!Search.TrimStartAndEnd().IsEmpty())
 	{
 		// Every match, under its group's name; a very wide search shows the first lines and how many more there are.
-		FString Group; int32 Shown = 0;
+		FString Group; int32 Found = 0;
 		for (int32 i = 0; i < Entries.Num(); ++i)
 		{
 			if (!S47DevMenuLocal::Matches(Hay[i], Search)) continue;
-			if (Shown >= S47DevMenuLocal::MostShown) { ++Hidden; continue; }
+			if (Found >= S47DevMenuLocal::MostShown) { ++Hidden; continue; }
 			if (Entries[i].Group != Group) { Group = Entries[i].Group; FRow H; H.Kind = RHeader; H.Label = Group.ToUpper(); Rows.Add(H); }
-			AddEntry(i); ++Shown;
+			AddEntry(i); ++Found;
 		}
+		if (Hidden) { FRow I; I.Kind = RInfo; I.Label = FString::Printf(TEXT("... and %d more. Another word narrows it."), Hidden); Rows.Add(I); }
 	}
 	else if (Page.Level == LGroup)
 	{
@@ -365,15 +461,21 @@ void SS47DevMenu::Rebuild()
 	}
 	else if (Page.Level == LCategory)
 	{
-		for (int32 i = 0; i < Entries.Num(); ++i)
+		if (!S47DevMenuLocal::Cats().IsValidIndex(Page.Cat)) { Page = FPage(); Rebuild(); return; }
+		const auto& Subs = S47DevMenuLocal::Cats()[Page.Cat].Subs;
+		if (Subs.IsEmpty()) AddGroups(Page.Cat, INDEX_NONE);
+		else for (int32 S = 0; S < Subs.Num(); ++S)
 		{
-			if (EntryCat[i] != Page.Cat) continue;
-			const FString& G = Entries[i].Group;
-			FRow* Have = Rows.FindByPredicate([&G](const FRow& R) { return R.Label == G; });
-			if (Have) { Have->Index++; continue; }
-			FRow R; R.Kind = RGroup; R.Label = G; R.Index = 1; R.Icon = SS47DevIcon::Folder; Rows.Add(R);
+			bool bAny = false;
+			for (int32 i = 0; i < Entries.Num() && !bAny; ++i) bAny = EntryCat[i] == Page.Cat && EntrySub[i] == S;
+			if (!bAny) continue;
+			FRow R; R.Kind = RSub; R.Index = S; R.Label = Subs[S].Name; R.Value = Holds(Page.Cat, S); R.Icon = SS47DevIcon::Folder; Rows.Add(R);
 		}
-		for (FRow& R : Rows) R.Value = FString::FromInt(R.Index);
+		if (Rows.IsEmpty()) { Page = FPage(); Rebuild(); return; }
+	}
+	else if (Page.Level == LSub)
+	{
+		AddGroups(Page.Cat, Page.Sub);
 		if (Rows.IsEmpty()) { Page = FPage(); Rebuild(); return; }
 	}
 	else
@@ -387,22 +489,72 @@ void SS47DevMenu::Rebuild()
 		for (int32 C = 0; C < CategoryCount(); ++C)
 		{
 			if (!Count[C]) continue;
-			FRow R; R.Kind = RCategory; R.Index = C; R.Label = CategoryName(C); R.Value = FString::FromInt(Count[C]); R.Icon = S47DevMenuLocal::Cats()[C].Icon; Rows.Add(R);
+			FRow R; R.Kind = RCategory; R.Index = C; R.Label = CategoryName(C); R.Value = Holds(C, INDEX_NONE); R.Icon = S47DevMenuLocal::Cats()[C].Icon; Rows.Add(R);
 		}
 	}
+	if (Rows.IsEmpty() && Search.IsEmpty()) { FRow I; I.Kind = RInfo; I.Label = TEXT("Nothing here."); Rows.Add(I); }
 
 	// the cursor: on the row asked for, else on the first that can be chosen
 	Sel = INDEX_NONE;
-	for (int32 i = 0; i < Rows.Num() && Sel == INDEX_NONE; ++i) if (Rows[i].Kind != RHeader && !Page.Key.IsEmpty() && KeyOf(i) == Page.Key) Sel = i;
-	for (int32 i = 0; i < Rows.Num() && Sel == INDEX_NONE; ++i) if (Rows[i].Kind != RHeader) Sel = i;
+	for (int32 i = 0; i < Rows.Num() && Sel == INDEX_NONE; ++i) if (CanPick(i) && !Page.Key.IsEmpty() && KeyOf(i) == Page.Key) Sel = i;
+	for (int32 i = 0; i < Rows.Num() && Sel == INDEX_NONE; ++i) if (CanPick(i)) Sel = i;
+	Layout();
+	Remember();
+}
 
-	for (int32 i = 0; i < Rows.Num(); ++i)
+void SS47DevMenu::Layout(bool bFollowSel)
+{
+	S47_USING_THEME
+	// DEV-MENU2 (the list's last row was cut in half behind the note box): whole rows only, as many as the list's height holds;
+	// a "more" line above or below takes a row of its own, and the window follows the cursor.
+	const int32 N = Rows.Num();
+	const auto Caps = [this, N](int32 T, int32& Cap, bool& bUp, bool& bDown)
+	{
+		bUp = T > 0; Cap = Fit - (bUp ? 1 : 0);
+		bDown = T + Cap < N; if (bDown) Cap = FMath::Max(1, Cap - 1);
+	};
+	int32 Cap = Fit; bool bUp = false, bDown = false;
+	Top = FMath::Clamp(Top, 0, FMath::Max(0, N - 1));
+	for (int32 Pass = 0; Pass < 4; ++Pass)
+	{
+		Caps(Top, Cap, bUp, bDown);
+		if (!bFollowSel || Sel == INDEX_NONE) break;
+		if (Sel < Top) Top = Sel;
+		else if (Sel >= Top + Cap) Top = Sel - Cap + 1;
+		else break;
+	}
+	// no empty room at the foot while rows are hidden above
+	if (N <= Fit) Top = 0;
+	else if (Top > 0 && N - Top < Fit - 1) Top = N - (Fit - 1);
+	Caps(Top, Cap, bUp, bDown);
+	bMoreUp = bUp; bMoreDown = bDown; Shown = FMath::Min(Cap, N - Top);
+
+	List->ClearChildren();
+	const float RowH = RowHeight();
+	const auto MoreLine = [this, RowH](bool bAbove, int32 Count)
+	{
+		const TSharedRef<SWidget> Body = SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(S47Theme::Pad(16, 0, 10, 0))
+			[SNew(SS47Glyph).Kind(bAbove ? SS47Glyph::EKind::Up : SS47Glyph::EKind::Down).Size(FVector2D(12, 14)).Color(S47Theme::Amber(.85f))]
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
+			[SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d more"), Count))).Font(S47Theme::Term(21, 1)).ColorAndOpacity(S47Theme::Amber(.85f))];
+		List->AddSlot().AutoHeight()
+		[
+			SNew(S47DevMenuLocal::SS47DevRow).OnClick([this, bAbove] { Scroll(bAbove ? -FMath::Max(1, Fit - 2) : FMath::Max(1, Fit - 2)); })
+			[SNew(SBox).HeightOverride(RowH).VAlign(VAlign_Center)[Body]]
+		];
+	};
+	if (bUp) MoreLine(true, Top);
+	for (int32 i = Top; i < Top + Shown; ++i)
 	{
 		const FRow& R = Rows[i];
-		if (R.Kind == RHeader)
+		if (R.Kind == RHeader || R.Kind == RInfo)
 		{
-			RowWidgets.Add(nullptr);
-			List->AddSlot().AutoHeight().Padding(Pad(10, i ? 10 : 2, 10, 2))[SNew(STextBlock).Text(FText::FromString(R.Label)).Font(Term(18, 2)).ColorAndOpacity(AmberDim()).OverflowPolicy(ETextOverflowPolicy::Ellipsis)];
+			List->AddSlot().AutoHeight()
+			[
+				SNew(SBox).HeightOverride(RowH).VAlign(R.Kind == RHeader ? VAlign_Bottom : VAlign_Center).Padding(Pad(10, 0, 10, R.Kind == RHeader ? 3 : 0))
+				[SNew(STextBlock).Text(FText::FromString(R.Label)).Font(Term(R.Kind == RHeader ? 18 : 20, R.Kind == RHeader ? 2 : 0)).ColorAndOpacity(R.Kind == RHeader ? AmberDim() : Mute()).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
+			];
 			continue;
 		}
 		const bool bSub = R.Kind != REntry, bSetting = R.bSetting, bLocked = R.bLocked;
@@ -430,28 +582,39 @@ void SS47DevMenu::Rebuild()
 		}
 		else if (!R.Value.IsEmpty())
 		{
+			// a category's or a part's "12 groups · 385" is wider than a group's count of lines
+			const bool bWide = R.Kind == RCategory || R.Kind == RSub;
 			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(8, 0, bSub ? 8 : 12, 0))
-				[SNew(SBox).MaxDesiredWidth(110 * U)[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Term(21, 1)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				[SNew(SBox).MaxDesiredWidth((bWide ? 220 : 110) * U)[SNew(STextBlock).Text(FText::FromString(R.Value)).Font(Term(21, 1)).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 					.ColorAndOpacity_Lambda([IsSel, bLocked] { return FSlateColor(IsSel() ? S47Theme::Night(.8f) : bLocked ? S47Theme::Paper(.34f) : S47Theme::Mute()); })]];
 		}
 		if (bSub)
 			Line->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Pad(0, 0, 12, 0))
 				[SNew(SS47Glyph).Kind(SS47Glyph::EKind::TriRight).Size(FVector2D(10, 14)).Color_Lambda([IsSel] { return IsSel() ? S47Theme::Night(.9f) : S47Theme::Amber(.8f); })];
-		TSharedRef<SWidget> W = SNew(S47DevMenuLocal::SS47DevRow).Selected_Lambda(IsSel)
-			.OnHover([this, i] { if (Rows.IsValidIndex(i) && Rows[i].Kind != RHeader) Sel = i; })
-			.OnClick([this, i] { if (!Rows.IsValidIndex(i) || Rows[i].Kind == RHeader) return; Sel = i; Enter(); })
+		List->AddSlot().AutoHeight()
+		[
+			SNew(S47DevMenuLocal::SS47DevRow).Selected_Lambda(IsSel)
+			.OnHover([this, i] { if (CanPick(i)) Sel = i; })
+			.OnClick([this, i] { if (!CanPick(i)) return; Sel = i; Enter(); })
 			[
-				SNew(SBox).MinDesiredHeight(36 * U).VAlign(VAlign_Center)[Line]
-			];
-		RowWidgets.Add(W);
-		List->AddSlot().AutoHeight()[W];
+				SNew(SBox).HeightOverride(RowH).VAlign(VAlign_Center)[Line]
+			]
+		];
 	}
-	if (Hidden) List->AddSlot().AutoHeight().Padding(Pad(12, 8, 12, 4))[SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("... and %d more. Another word narrows it."), Hidden))).Font(Term(20)).ColorAndOpacity(Mute())];
-	if (Search.IsEmpty() && Rows.IsEmpty()) List->AddSlot().AutoHeight().Padding(Pad(12, 8, 12, 4))[SNew(STextBlock).Text(FText::FromString(TEXT("Nothing here."))).Font(Term(22)).ColorAndOpacity(Mute())];
-	if (Scroll.IsValid())
+	if (bDown) MoreLine(false, N - Top - Shown);
+}
+
+void SS47DevMenu::Scroll(int32 By)
+{
+	// the wheel and the "more" lines move the window; the cursor stays on a row that is still shown
+	const int32 N = Rows.Num();
+	if (N <= Fit) return;
+	Top = FMath::Clamp(Top + By, 0, FMath::Max(0, N - (Fit - 1)));
+	Layout(false);
+	if (Sel < Top || Sel >= Top + Shown)
 	{
-		Scroll->SetScrollOffset(0);
-		if (RowWidgets.IsValidIndex(Sel) && RowWidgets[Sel].IsValid() && Sel > 3) Scroll->ScrollDescendantIntoView(RowWidgets[Sel], false, EDescendantScrollDestination::Center);
+		const int32 From = Sel < Top ? Top : Top + Shown - 1, Step = Sel < Top ? 1 : -1;
+		for (int32 i = From; i >= Top && i < Top + Shown; i += Step) if (CanPick(i)) { Sel = i; break; }
 	}
 	Remember();
 }
@@ -461,44 +624,47 @@ void SS47DevMenu::Remember() const
 	// (a search is not a place to come back to: the page it was typed on is)
 	if (!Search.IsEmpty()) return;
 	S47DevMenuLocal::FWhere& W = S47DevMenuLocal::GWhere;
-	W.bSet = true; W.Level = Page.Level; W.Cat = Page.Cat; W.Group = Page.Group; W.bRecent = Page.bRecent; W.Key = KeyOf(Sel);
+	W.bSet = true; W.Level = Page.Level; W.Cat = Page.Cat; W.Sub = Page.Sub; W.Group = Page.Group; W.bRecent = Page.bRecent; W.Key = KeyOf(Sel);
 }
 
 int32 SS47DevMenu::Selectable() const
 {
 	int32 N = 0;
-	for (const FRow& R : Rows) if (R.Kind != RHeader) ++N;
+	for (int32 i = 0; i < Rows.Num(); ++i) if (CanPick(i)) ++N;
 	return N;
 }
 
 int32 SS47DevMenu::SelPos() const
 {
 	int32 N = 0;
-	for (int32 i = 0; i < Rows.Num() && i < Sel; ++i) if (Rows[i].Kind != RHeader) ++N;
+	for (int32 i = 0; i < Rows.Num() && i < Sel; ++i) if (CanPick(i)) ++N;
 	return N;
 }
 
 void SS47DevMenu::Move(int32 Dir)
 {
 	TArray<int32> Can;
-	for (int32 i = 0; i < Rows.Num(); ++i) if (Rows[i].Kind != RHeader) Can.Add(i);
+	for (int32 i = 0; i < Rows.Num(); ++i) if (CanPick(i)) Can.Add(i);
 	if (Can.IsEmpty()) return;
 	const int32 At = FMath::Max(0, Can.IndexOfByKey(Sel));
 	const int32 To = FMath::Abs(Dir) > 1 ? FMath::Clamp(At + Dir, 0, Can.Num() - 1) : (At + Dir + Can.Num()) % Can.Num();
 	Sel = Can[To];
-	if (Scroll.IsValid() && RowWidgets.IsValidIndex(Sel) && RowWidgets[Sel].IsValid()) Scroll->ScrollDescendantIntoView(RowWidgets[Sel], true, EDescendantScrollDestination::IntoView);
+	// a header just above the cursor comes into view with it
+	if (Sel > 0 && Rows[Sel - 1].Kind == RHeader && Sel - 1 < Top) Top = Sel - 1;
+	Layout();
 	Remember();
 }
 
 void SS47DevMenu::Enter()
 {
-	if (!Rows.IsValidIndex(Sel)) return;
+	if (!CanPick(Sel)) return;
 	const FRow R = Rows[Sel];
 	FPage To;
 	switch (R.Kind)
 	{
 	case RCategory: To.Level = LCategory; To.Cat = R.Index; Show(To); return;
-	case RGroup: To.Level = LGroup; To.Cat = Page.Cat; To.Group = R.Label; Show(To); return;
+	case RSub: To.Level = LSub; To.Cat = Page.Cat; To.Sub = R.Index; Show(To); return;
+	case RGroup: To.Level = LGroup; To.Cat = Page.Cat; To.Sub = Page.Sub; To.Group = R.Label; Show(To); return;
 	case RRecent: To.Level = LGroup; To.bRecent = true; Show(To); return;
 	case REntry: Choose(Sel); return;
 	default: return;
@@ -512,9 +678,14 @@ void SS47DevMenu::Back()
 	if (Page.Level == LGroup)
 	{
 		if (Page.bRecent) To.Key = TEXT("r");
-		else { To.Level = LCategory; To.Cat = CategoryOf(Page.Group); To.Key = TEXT("g:") + Page.Group; }
+		else
+		{
+			To.Cat = CategoryOf(Page.Group); To.Sub = SubOf(To.Cat, Page.Group);
+			To.Level = To.Sub == INDEX_NONE ? LCategory : LSub; To.Key = TEXT("g:") + Page.Group;
+		}
 		Show(To); return;
 	}
+	if (Page.Level == LSub) { To.Level = LCategory; To.Cat = Page.Cat; To.Key = FString::Printf(TEXT("s:%d"), Page.Sub); Show(To); return; }
 	if (Page.Level == LCategory) { To.Key = FString::Printf(TEXT("c:%d"), Page.Cat); Show(To); return; }
 	Remember();
 	if (OnBack) OnBack();
@@ -534,7 +705,7 @@ void SS47DevMenu::Choose(int32 Row)
 	if (D.bLocked) { const TFunction<void()> Locked = D.Fn; if (Locked) Locked(); return; }
 	// Where to come back to: the line's own group, with the cursor on the line (a setting reopens the panel there at once).
 	S47DevMenuLocal::FWhere& W = S47DevMenuLocal::GWhere;
-	W.bSet = true; W.Level = LGroup; W.Cat = CategoryOf(D.Group); W.Group = D.Group; W.bRecent = false; W.Key = FString::Printf(TEXT("e:%d"), Index);
+	W.bSet = true; W.Level = LGroup; W.Cat = CategoryOf(D.Group); W.Sub = SubOf(W.Cat, D.Group); W.Group = D.Group; W.bRecent = false; W.Key = FString::Printf(TEXT("e:%d"), Index);
 	S47DevMenuLocal::RememberRecent(D);
 	// (a copy: choosing closes this panel)
 	const TFunction<void()> Fn = D.Fn;
@@ -545,6 +716,7 @@ FString SS47DevMenu::PageTitle() const
 {
 	if (!Search.IsEmpty()) return TEXT("SEARCH");
 	if (Page.Level == LGroup) return Page.bRecent ? FString(TEXT("USED LAST")) : Page.Group.ToUpper();
+	if (Page.Level == LSub) return SubName(Page.Cat, Page.Sub).ToUpper();
 	if (Page.Level == LCategory) return CategoryName(Page.Cat).ToUpper();
 	return TEXT("MAIN");
 }
@@ -555,25 +727,33 @@ FString SS47DevMenu::Crumbs() const
 		return FString::Printf(TEXT("SEARCH  %s%s   %d found"), *Search, FMath::Fmod(FPlatformTime::Seconds(), 1.0) < .55 ? TEXT("_") : TEXT(" "), Selectable() + Hidden);
 	FString C = TEXT("MAIN");
 	if (Page.Level == LGroup && Page.bRecent) return C + TEXT("  /  USED LAST");
-	if (Page.Level >= LCategory) C += TEXT("  /  ") + CategoryName(Page.Level == LGroup ? CategoryOf(Page.Group) : Page.Cat).ToUpper();
+	if (Page.Level == LMain) return C;
+	const int32 Cat = Page.Level == LGroup ? CategoryOf(Page.Group) : Page.Cat;
+	const int32 Sub = Page.Level == LGroup ? SubOf(Cat, Page.Group) : Page.Level == LSub ? Page.Sub : INDEX_NONE;
+	C += TEXT("  /  ") + CategoryName(Cat).ToUpper();
+	if (Sub != INDEX_NONE) C += TEXT("  /  ") + SubName(Cat, Sub).ToUpper();
 	if (Page.Level == LGroup) C += TEXT("  /  ") + Page.Group.ToUpper();
 	return C;
 }
 
 FString SS47DevMenu::NoteLine() const
 {
-	if (!Rows.IsValidIndex(Sel)) return Search.IsEmpty() ? FString(TEXT("Nothing here. Escape goes back.")) : FString(TEXT("Nothing matches. Backspace widens the search, Escape clears it."));
+	if (!CanPick(Sel)) return Search.IsEmpty() ? FString(TEXT("Nothing here. Escape goes back.")) : FString(TEXT("Nothing matches. Backspace widens the search, Escape clears it."));
 	const FRow& R = Rows[Sel];
 	if (R.Kind == RRecent) return TEXT("The last lines you started, newest first.");
-	if (R.Kind == RCategory || R.Kind == RGroup)
+	if (R.Kind == RCategory || R.Kind == RSub || R.Kind == RGroup)
 	{
-		// what is in it: the first few names
+		// what is in it: the first few names (a category with parts: its parts)
 		TArray<FString> Names;
-		for (int32 i = 0; i < Entries.Num(); ++i)
+		const int32 Cat = R.Kind == RCategory ? R.Index : Page.Cat;
+		if (R.Kind == RCategory && !S47DevMenuLocal::Cats()[Cat].Subs.IsEmpty())
 		{
-			if (R.Kind == RCategory ? EntryCat[i] != R.Index : Entries[i].Group != R.Label) continue;
-			const FString& N = R.Kind == RCategory ? Entries[i].Group : Entries[i].Label;
-			if (!Names.Contains(N)) Names.Add(N);
+			for (int32 i = 0; i < Entries.Num(); ++i) if (EntryCat[i] == Cat) Names.AddUnique(SubName(Cat, EntrySub[i]));
+		}
+		else for (int32 i = 0; i < Entries.Num(); ++i)
+		{
+			const bool bIn = R.Kind == RGroup ? Entries[i].Group == R.Label : EntryCat[i] == Cat && (R.Kind == RCategory || EntrySub[i] == R.Index);
+			if (bIn) Names.AddUnique(R.Kind == RGroup ? Entries[i].Label : Entries[i].Group);
 		}
 		const int32 Most = 5;
 		FString T;
@@ -583,9 +763,10 @@ FString SS47DevMenu::NoteLine() const
 	}
 	const FS47DevEntry& D = Entries[R.Index];
 	FString T = D.Note.IsEmpty() ? D.Label : D.Label + TEXT(":  ") + D.Note;
-	if (R.bLocked) T = TEXT("Needs a test run (Time & Night, Run the night, Go to a test run).  ") + T;
-	else if (R.bSetting) T += TEXT("   Enter, Left or Right steps it to the next value.");
 	if (!Search.IsEmpty()) T = D.Group + TEXT(" / ") + T;
+	// what the keys do with it, on a line of its own
+	if (R.bLocked) T += TEXT("\nNeeds a test run: Time & Night, Run the night, Go to a test run.");
+	else if (R.bSetting) T += TEXT("\nEnter, Left or Right: the next value.");
 	return T;
 }
 
@@ -595,7 +776,7 @@ FReply SS47DevMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 {
 	const FKey K = E.GetKey();
 	const bool bSetting = Rows.IsValidIndex(Sel) && Rows[Sel].Kind == REntry && Rows[Sel].bSetting;
-	const bool bSub = Rows.IsValidIndex(Sel) && (Rows[Sel].Kind == RCategory || Rows[Sel].Kind == RGroup || Rows[Sel].Kind == RRecent);
+	const bool bSub = Rows.IsValidIndex(Sel) && (Rows[Sel].Kind == RCategory || Rows[Sel].Kind == RSub || Rows[Sel].Kind == RGroup || Rows[Sel].Kind == RRecent);
 	if (K == EKeys::Up || K == EKeys::Gamepad_DPad_Up || K == EKeys::Gamepad_LeftStick_Up) { Move(-1); return FReply::Handled(); }
 	if (K == EKeys::Down || K == EKeys::Gamepad_DPad_Down || K == EKeys::Gamepad_LeftStick_Down) { Move(1); return FReply::Handled(); }
 	if (K == EKeys::PageUp || K == EKeys::Gamepad_LeftShoulder) { Move(-8); return FReply::Handled(); }
@@ -618,7 +799,7 @@ FReply SS47DevMenu::OnKeyDown(const FGeometry& G, const FKeyEvent& E)
 	{
 		if (Search.IsEmpty()) { if (Page.Level != LMain) Back(); return FReply::Handled(); }
 		Search.LeftChopInline(1);
-		if (Search.IsEmpty()) Show(BeforeSearch); else Rebuild();
+		if (Search.IsEmpty()) Show(BeforeSearch); else { Top = 0; Rebuild(); }
 		return FReply::Handled();
 	}
 	if (K == EKeys::Escape || K == EKeys::Gamepad_FaceButton_Right) { Back(); return FReply::Handled(); }
@@ -634,7 +815,7 @@ FReply SS47DevMenu::OnKeyChar(const FGeometry& G, const FCharacterEvent& E)
 	if (Search.Len() >= 40) return FReply::Handled();
 	if (Search.IsEmpty()) { BeforeSearch = Page; BeforeSearch.Key = KeyOf(Sel); }
 	Search.AppendChar(C);
-	Rebuild();
+	Top = 0; Rebuild();
 	return FReply::Handled();
 }
 
@@ -645,14 +826,31 @@ FReply SS47DevMenu::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E
 	return FReply::Unhandled();
 }
 
+FReply SS47DevMenu::OnMouseWheel(const FGeometry& G, const FPointerEvent& E)
+{
+	Scroll(E.GetWheelDelta() > 0 ? -3 : 3);
+	return FReply::Handled();
+}
+
+void SS47DevMenu::Tick(const FGeometry& G, const double Time, const float Dt)
+{
+	SCompoundWidget::Tick(G, Time, Dt);
+	if (!ListArea.IsValid()) return;
+	const float H = ListArea->GetTickSpaceGeometry().GetLocalSize().Y;
+	if (H <= 1.f) return;
+	const int32 Now = FMath::Max(3, FMath::FloorToInt32(H / RowHeight()));
+	if (Now != Fit) { Fit = Now; Layout(); }
+}
+
 // ---------- tests ----------
 
 FString SS47DevMenu::State() const
 {
 	const int32 Level = Search.IsEmpty() ? Page.Level : LSearch;
-	const FString PageName = !Search.IsEmpty() ? FString(TEXT("Search")) : Page.Level == LGroup ? (Page.bRecent ? FString(TEXT("Used last")) : Page.Group) : Page.Level == LCategory ? CategoryName(Page.Cat) : FString(TEXT("Main"));
+	const FString PageName = !Search.IsEmpty() ? FString(TEXT("Search")) : Page.Level == LGroup ? (Page.bRecent ? FString(TEXT("Used last")) : Page.Group) : Page.Level == LCategory ? CategoryName(Page.Cat)
+		: Page.Level == LSub ? SubName(Page.Cat, Page.Sub) : FString(TEXT("Main"));
 	FString First;
-	for (const FRow& R : Rows) if (R.Kind != RHeader) { First = R.Kind == REntry ? Entries[R.Index].Label : R.Label; break; }
+	for (int32 i = 0; i < Rows.Num(); ++i) if (CanPick(i)) { First = Rows[i].Kind == REntry ? Entries[Rows[i].Index].Label : Rows[i].Label; break; }
 	const FString Row = Rows.IsValidIndex(Sel) ? (Rows[Sel].Kind == REntry ? Entries[Rows[Sel].Index].Label : Rows[Sel].Label) : FString();
 	return FString::Printf(TEXT("level %d; %d rows; first '%s'; page '%s'; row '%s'; search '%s'; entries %d"), Level, Selectable() + Hidden, *First, *PageName, *Row, *Search, Entries.Num());
 }
@@ -674,6 +872,11 @@ bool SS47DevMenu::SelfTest(TArray<FString>& Out)
 	Check(In(TEXT("Director mode")) == TEXT("Tests & Shots") && In(TEXT("Director: figures")) == TEXT("Events & Visits") && In(TEXT("Hive journal (HIVE-20261125)")) == TEXT("Hive & Lures")
 		&& In(TEXT("Television (T)")) == TEXT("Audio & Radio"), TEXT("the director's camera is a test, its figures an event; the hive and the television have their own"));
 	Check(CategoryOf(TEXT("Something nobody listed")) == CategoryCount() - 1, TEXT("a group nobody listed still has a place (More)"));
+	const auto PartOf = [](const TCHAR* Group) { const int32 C = CategoryOf(Group); return SubName(C, SubOf(C, Group)); };
+	Check(PartOf(TEXT("Night events: places")) == TEXT("Night events") && PartOf(TEXT("Farm (M4)")) == TEXT("Farm") && PartOf(TEXT("Lamps (lift)")) == TEXT("Lamps & light")
+		&& PartOf(TEXT("Places out on the land")) == TEXT("Other places") && PartOf(TEXT("Highway (lift)")) == TEXT("Highway & encounters")
+		&& SubOf(CategoryOf(TEXT("Television (T)")), TEXT("Television (T)")) == INDEX_NONE,
+		TEXT("a big category is split in parts (night events, the farm, lamps, the rest under its last part), a small one is not"));
 	FString N, V;
 	Check(IsSetting(TEXT("Speed: x15"), TEXT("the clock, cycles x1, x5"), &N, &V) && N == TEXT("Speed") && V == TEXT("X15"), TEXT("a cycling line shows its value at the right"));
 	Check(IsSetting(TEXT("Natural rhythm: ON"), TEXT("the rules of a real game"), &N, &V) && V == TEXT("ON") && IsSetting(TEXT("Back to x1 for events: off"), FString()),
