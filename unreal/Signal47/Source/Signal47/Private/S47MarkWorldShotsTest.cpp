@@ -27,29 +27,36 @@
 #include "Misc/Paths.h"
 
 // MARK-WORLD-SHOTS-20261203, -S47MarkWorldShots=<dir>: the Hive's mark out in the world, not on screens, shot unattended for the critic
-// (TuneShots has the receiver's channels; nobody had pictures of these). Two channels, the two most plainly seen by the eye, in week 2
-// (night 10) and week 4 (night 24), at 23:30 and later, under the night's own sky and fog:
-//   ground   the marks the lights leave, laid as the mark (S47HiveMark::GroundSlot): asked as the carrier's catch asks
-//            (S47HiveMark::ForAct, FS47FarmSite::MarkNext, then the farm armed by its own ArmFarm), the player set down on foot about
-//            5 m off with the lamp lit, looking at the first four marks. Week 4 the fourth lies where the player stood (the game's own
-//            "where the player stands" when no truck is near), a step in from the middle mark. ground_w2.png, ground_w4.png.
-//   lights   the weekly craft's lamps pulsing in the mark (S47HiveMark::LampPulse) and its fourth lamp (LampSlot, FourthLampPulse): the
-//            craft asked for tonight as the Hive's author asks (S47UfoClose::PlanCraft, due now) and left to start by itself over the
-//            player at the farm; the view follows it (its line from the public PassAt/PassShape, the same seed rolls) and two frames
-//            are taken in the motif near its nearest point: on the third of the three (lights_wN_beat.png) and on the early fourth
-//            (lights_wN.png).
-// The channels are forced past the budget, the quiet nights and the week's lure rule the way TuneShots forces its own
-// (S47HiveMark::SetTestChannels, Ground and Lights only), and the night's loud-slot budget is opened for the run
-// (S47LoudSlots::SetForTest(0)); nothing is drawn by the test itself. The dishes are left out: week 2 has no dish form
-// (S47HiveMark::DishCount 0 before week 3) and the faces beat waits on the dread ledger and the player away from the window.
+// (TuneShots has the receiver's channels; nobody had pictures of these). Two channels, the two most plainly seen by the eye, each only in
+// the weeks real play shows it, at 23:30 and later, under the night's own sky and fog:
+//   ground   weeks 2 and 4 (night 10, night 24): ground_w2.png, ground_w4.png. In real play the marks are asked by the carrier's catch,
+//            S47CrosstalkMark2::Ground (S47Crosstalk.cpp:970, laid at S47Crosstalk.cpp:1194, :1202, :1242), through
+//            S47HiveMark::ForAct (S47HiveMark.cpp:275), which asks week 2 as a lure: S47HiveMark.cpp:126 lets week 2 through, :127
+//            week 3 (asked as an act) and week 4 on; week 1 never (S47HiveMark.cpp:123, and GroundSlot refuses the three at :280).
+//            So ground shows in weeks 2, 3 and 4 (and 28-30). Here: ForAct, FS47FarmSite::MarkNext, then the farm armed by its own
+//            ArmFarm; the player set down on foot about 5 m off with the lamp lit, looking at the first four marks. Week 4 the fourth
+//            lies where the player stood (the game's own "where the player stands" when no truck is near), a step in from the middle mark.
+//   lights   weeks 3 and 4 (night 17, night 24): lights_w3_beat.png, lights_w3.png, lights_w4_beat.png, lights_w4.png. The weekly
+//            craft's lamps ask the mark as an act, never a lure (S47UfoClose.cpp:48 MarkPulse, :58 FourthLamp: For(Lights, .., true,
+//            false)), and S47HiveMark.cpp:126 refuses every non-lure in week 2 (week 1: :123); so the craft carries the mark in weeks 3
+//            and 4 (and 28-30) only, never in week 2. The craft from night 5 (S47UfoClose.h FromNight). Its lamps pulse in the mark
+//            (S47HiveMark::LampPulse) with the fourth lamp (LampSlot, FourthLampPulse; week 3 the fourth first, week 4 under the middle).
+//            Asked for tonight as the Hive's author asks (S47UfoClose::PlanCraft, due now) and left to start by itself over the player
+//            at the farm; the view follows it (its line from the public PassAt/PassShape, the same seed rolls) and two frames are taken
+//            in the motif near its nearest point: on the third of the three (_beat) and on the fourth.
+// Forcing only makes a channel happen on the test's own night, in a week where the game shows it: S47HiveMark::SetTestChannels (Ground
+// and Lights only) passes the night's budget and quiet nights as TuneShots does, and S47LoudSlots::SetForTest(0) opens the night's loud
+// slot for the craft; the weeks are the game's own (above), and nothing is drawn by the test itself. The dishes are left out: they
+// carry the mark only from week 3 (S47HiveMark::DishCount) and wait on the dread ledger's faces beat with the player away from the window.
 // result.json PASS only when each channel noted itself shown for its night (S47HiveMark::Shown) and every PNG is on disk.
 // Every picture has a "S47: mark world shots: <file>" line; the run ends "S47: mark world shots: done N pictures" and quits. Changed
 // switches are given back at the end. Nothing of normal play: the hooks refuse without this flag, the profile must be a /tmp UserDir.
 //   -S47Freeform -S47Relaunched -S47MarkWorldShots=/tmp/s47-markw/shots -UserDir=/tmp/s47-markw -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
 namespace S47MarkWorldShotsLocal
 {
- struct FMwStage { int32 Night; const TCHAR* Tag; };
- const FMwStage MwStages[]={{10,TEXT("w2")},{24,TEXT("w4")}};
+ struct FMwStage { int32 Night; const TCHAR* Tag; bool bGround; bool bLights; };
+ // (the weeks each channel really shows in: the header comment)
+ const FMwStage MwStages[]={{10,TEXT("w2"),true,false},{17,TEXT("w3"),false,true},{24,TEXT("w4"),true,true}};
  constexpr int32 MwStageCount=int32(UE_ARRAY_COUNT(MwStages));
  constexpr double MwHour=23.5;       // the ground's hour; the craft is asked for a few minutes on
  constexpr double MwStandM=5.;       // the ground seen from about five metres
@@ -68,7 +75,7 @@ namespace S47MarkWorldShotsLocal
   bool bPassCame[MwStageCount]={};
   bool bLightsBefore[MwStageCount]={}; // (another light of the mark's, the sky's row or the pacer, noted it first that night)
   bool bFarmKnown=false;
-  FVector FarmMid=FVector::ZeroVector,FarmStep=FVector::ZeroVector; // the w2 site's middle, and its middle mark (for week 4's own place)
+  FVector FarmMid=FVector::ZeroVector,FarmStep=FVector::ZeroVector; // the first ground site's middle, and its middle mark (for week 4's own place)
   int32 Was[MwCvarCount]={};
   bool bHad[MwCvarCount]={};
   // the craft pass, as it began
@@ -163,11 +170,14 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
   for(int32 I=0;I<MwStageCount;++I)
   {
    const FMwStage& W=MwStages[I];
-   Note(MwRun.bGroundShown[I],FString::Printf(TEXT("ground: the marks noted themselves shown as the mark on night %d (%s)"),W.Night,W.Tag));
+   if(W.bGround)Note(MwRun.bGroundShown[I],FString::Printf(TEXT("ground: the marks noted themselves shown as the mark on night %d (%s)"),W.Night,W.Tag));
+   if(!W.bLights)continue;
    Note(MwRun.bPassCame[I],FString::Printf(TEXT("lights: the weekly craft came over the player on night %d (%s)"),W.Night,W.Tag));
    Note(MwRun.bLightsShown[I],FString::Printf(TEXT("lights: the craft's lamps noted themselves shown as the mark on night %d (%s; already shown by another light before the craft: %d)"),W.Night,W.Tag,MwRun.bLightsBefore[I]?1:0));
   }
-  Note(MwRun.Files.Num()==MwStageCount*3,FString::Printf(TEXT("%d of %d pictures asked for"),MwRun.Files.Num(),MwStageCount*3));
+  int32 Want=0;
+  for(const FMwStage& W:MwStages)Want+=(W.bGround?1:0)+(W.bLights?2:0);
+  Note(MwRun.Files.Num()==Want,FString::Printf(TEXT("%d of %d pictures asked for"),MwRun.Files.Num(),Want));
   for(const FString& File:MwRun.Files)
   {
    const int64 Size=IFileManager::Get().FileSize(*(Root/File));
@@ -192,6 +202,7 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
   const int32 Now=FS47FreeformSession::NightOf(F.Clock());
   if(!Check(Now==S.Night,FString::Printf(TEXT("the clock on night %d at %.2f h (night %d)"),S.Night,MwHour,Now))){End(false,TEXT("the clock"));return;}
   if(M->World->bDriving)M->World->StopDriving();
+  if(!S.bGround){Go(Base+10,.5);return;} // (no ground this week: the craft only)
   // week 4: the player stands where the fourth will lie (a step in from the middle mark of the site laid in week 2) as the carrier is caught
   if(MwRun.bFarmKnown)
   {
@@ -233,7 +244,7 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
  {
   MwRun.bGroundShown[Index]|=S47HiveMark::Shown(EChannel::Ground,Night);
   Shoot(FString(TEXT("ground_"))+Tag,Night,FString::Printf(TEXT("the marks seen on foot with the lamp, noticed %d time(s)"),S47HiveMark::Noticed(EChannel::Ground)));
-  Go(Base+10,.5);return;
+  Go(S.bLights?Base+10:Base+100,.5);return;
  }
  // ---- 10: the weekly craft asked for now, the player out in the open, the view held level until it comes ----
  if(Sub==10)
