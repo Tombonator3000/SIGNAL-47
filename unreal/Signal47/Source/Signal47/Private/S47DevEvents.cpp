@@ -26,7 +26,8 @@
 #include "S47Flow.h"
 #include "S47WorldLife.h"
 #include "S47Three.h"
-#include "SS47Dev.h"
+#include "SS47DevMenu.h"
+#include "S47Startup.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
@@ -208,7 +209,8 @@ void FS47DevEvents::Open()
   E.Add({ Ev.Group, Ev.Label, Ev.Note, [this, Fn, Group] { if (M && M->UI) M->UI->Close(true); ReopenGroup = Group; if (Fn) Fn(); ReopenGroup.Empty(); } });
  }
  const FString Line = FreeformLines && bFree ? FreeformLines->MenuNote() : FString(TEXT("Developer previews and live encounter controls. Check each entry before starting."));
- TSharedRef<SS47Dev> El = SNew(SS47Dev).Entries(E).Title(TEXT("DEVELOPER / EVENTS")).bCategories(true).InitialGroup(ReopenGroup)
+ // DEV-MENU-20261203: a compact panel at the right edge, categories, groups and lines (SS47DevMenu.h); the night stays in view.
+ TSharedRef<SS47DevMenu> El = SNew(SS47DevMenu).Entries(E).InitialGroup(ReopenGroup)
   .Note(Line)
   .OnBack([this] { if (M && M->UI) M->UI->Close(true); });
  M->UI->Open(El);MenuEl=El;
@@ -397,6 +399,7 @@ void FS47DevEvents::Step(double Dt)
 // picture of the body and of each fog, then exit. Not a judgement of how they look.
 void FS47DevEvents::ControlTest(double Dt)
 {
+ if (MenuShot(Dt)) return;
  if (ProofTest(Dt)) return;
  // DIRECTOR-MODE-01 stills: -S47ShotStills=<dir>, a run of its own (S47ShotStills.h).
  if (S47ShotStills::Wanted()) { if (!bTestDone && M && S47ShotStills::Step(M, Dt)) bTestDone = true; return; }
@@ -467,6 +470,54 @@ void FS47DevEvents::ControlTest(double Dt)
  const bool bPale = Pale.bBuilt,bPassed=OnlyGroup.IsEmpty()?bPale:Events.Num()>0;
  UE_LOG(LogS47DevEvents, Display, TEXT("S47: developer events contract %s COMPLETE: %d events run, pale body %s, fog %.3f"), bPassed ? TEXT("PASS") : TEXT("FAIL"), TestStep, bPale ? TEXT("built") : TEXT("missing"), GS47DevFogDensity);
  FPlatformMisc::RequestExit(false);
+}
+
+bool FS47DevEvents::MenuShot(double Dt)
+{
+ if (!bMenuShotInit) { bMenuShotInit = true; FParse::Value(FCommandLine::Get(), TEXT("S47DevMenuShot="), MenuShotDir); }
+ if (MenuShotDir.IsEmpty() || !M) return false;
+ if (MenuShotStage >= 5) return true;
+ if (M->Mode != US47Main::EMode::Play || !M->UI || (M->Flow && M->Flow->bStarting) || S47Startup::Blocking() || !M->Web || !M->Web->IsLoaded()) return true;
+ MenuShotT += FMath::Min(Dt, .2);
+ if (MenuShotT < MenuShotAt) return true;
+ const TSharedPtr<SS47DevMenu> Panel = Menu();
+ if (MenuShotStage == 0)
+ {
+  // a few seconds of the night first, so the picture has the game behind the panel
+  if (MenuShotT < 6) return true;
+  M->UI->Close(true); Open();
+  if (const TSharedPtr<SS47DevMenu> P = Menu()) P->ToMain();
+  MenuShotStage = 1; MenuShotAt = MenuShotT + 1.2; return true;
+ }
+ if (MenuShotStage == 1)
+ {
+  if (!Panel.IsValid()) { UE_LOG(LogS47DevEvents, Error, TEXT("S47: dev menu shot FAIL: F10 did not open")); MenuShotStage = 5; FPlatformMisc::RequestExitWithStatus(false, 1); return true; }
+  UE_LOG(LogS47DevEvents, Display, TEXT("S47: dev menu shot main: %s"), *Panel->State());
+  FScreenshotRequest::RequestScreenshot(MenuShotDir / TEXT("devmenu_main.png"), true, false);
+  MenuShotStage = 2; MenuShotAt = MenuShotT + 1.0; return true;
+ }
+ if (MenuShotStage == 2)
+ {
+  // the first category, then its first group: a page of lines, settings with their values among them
+  if (Panel.IsValid())
+  {
+   Panel->ToMain();
+   if (Panel->State().Contains(TEXT("first 'Used last'"))) Panel->TestKey(EKeys::Down);
+   Panel->TestKey(EKeys::Enter); Panel->TestKey(EKeys::Enter);
+  }
+  MenuShotStage = 3; MenuShotAt = MenuShotT + 1.2; return true;
+ }
+ if (MenuShotStage == 3)
+ {
+  if (Panel.IsValid()) UE_LOG(LogS47DevEvents, Display, TEXT("S47: dev menu shot sub: %s"), *Panel->State());
+  FScreenshotRequest::RequestScreenshot(MenuShotDir / TEXT("devmenu_sub.png"), true, false);
+  MenuShotStage = 4; MenuShotAt = MenuShotT + 1.5; return true;
+ }
+ UE_LOG(LogS47DevEvents, Display, TEXT("S47: dev menu shot COMPLETE: devmenu_main.png and devmenu_sub.png in %s"), *MenuShotDir);
+ MenuShotStage = 5;
+ if (M->UI->Modal()) M->UI->Close(true);
+ FPlatformMisc::RequestExit(false);
+ return true;
 }
 
 void FS47DevEvents::Stop()
