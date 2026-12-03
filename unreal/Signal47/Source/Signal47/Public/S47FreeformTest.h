@@ -54,6 +54,7 @@ private:
  void StepTuneShots(double Dt); // -S47TuneShots=<dir> (S47TuneShotsTest.cpp): TUNE-SHOTS-20261203, the Hive's mark on TUNE and in the OPS log, weeks 1 to 4
  void StepShadeShots(double Dt); // -S47ShadeShots=<dir> (S47ShadeShotsTest.cpp): SHADE-SHOTS-20261203, the new Shadow Man at night in SARO's yard, 12 m and 6 m, lamp off, at the edge and on him, and the old body
  void StepMarkWorldShots(double Dt); // -S47MarkWorldShots=<dir> (S47MarkWorldShotsTest.cpp): MARK-WORLD-SHOTS-20261203, the Hive's mark on the ground and in the craft's lamps, weeks 2 and 4
+ void StepAnchorShots(double Dt); // -S47AnchorShots=<dir> (S47AnchorShotsTest.cpp): ANCHOR-SHOTS-20261203, the farm anchors (mesa light, lamp edge) on night 8, shot and summed up
  void StepPoleShots(double Dt); // -S47PoleShots (S47PoleShotsTest.cpp): POLE-FIX-20261124, the trafo lamp pole and two roadside poles by day and night, seats measured
  void StepAlarmLampShots(double Dt); // -S47AlarmLampShots (S47AlarmLampShotsTest.cpp): ALARM-LAMP-20261124, the pilot lamp on the ARRAY monitor checked and shot
  void StepTelexShots(double Dt); // -S47TelexShots (S47TelexShotsTest.cpp): TELEX-V2-20261124, the telex checked and shot with 0, 1 and 3 papers waiting
