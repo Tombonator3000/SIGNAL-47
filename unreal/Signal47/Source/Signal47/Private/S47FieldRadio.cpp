@@ -38,6 +38,7 @@
 #include "S47GreyErrand.h"
 #include "S47RadioTips.h"
 #include "S47WalkieNoise.h"
+#include "S47Cryptid.h"
 #include "S47Noise.h"
 #include "S47Attention.h"
 #include "S47Ambience.h"
@@ -70,6 +71,7 @@ namespace S47FieldRadioSet
  void Squelch(US47Audio* Audio,double After,double Seconds,double Gain,bool bTail=false)
  {
   if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid())return;
+  if(S47Cryptid::Quiet())return; // CRYPTID-QUIET-20261203: near a cryptid the squelch does not open (the set has no floor to open on)
   const TSharedPtr<FS47AudioBuffer> Rec=bTail?S47CB::Clip(TEXT("cbtail")):Seconds>=2?S47CB::Clip(TEXT("cbbed")):nullptr;
   FS47AudioContext::FBatch Batch(*Audio->Ctx);
   const double From=Audio->Ctx->CurrentTime()+After;
@@ -97,7 +99,7 @@ namespace S47FieldRadioSet
  // LOOP-R10A: the set on the desk opening on nobody: the made squelch, placed there and muffled as its call is (DeskCall)
  void DeskHiss(US47Audio* Audio,const FVector& At,double Seconds)
  {
-  if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid())return;
+  if(!Audio||!Audio->Ctx.IsValid()||!Audio->SfxBus.IsValid()||S47Cryptid::Quiet())return; // (CRYPTID-QUIET-20261203)
   const TSharedPtr<FS47AudioNode> Out=Audio->Spatial(At,1.5f);if(!Out.IsValid())return;
   const TSharedPtr<FS47AudioBuffer> Hiss=Audio->NoiseBuffer();if(!Hiss.IsValid())return;
   FS47AudioContext::FBatch Batch(*Audio->Ctx);

@@ -11,6 +11,7 @@
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
 #include "S47Grade.h"
+#include "S47Cryptid.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightTiers.h"
@@ -327,6 +328,13 @@ void FS47Happenings::StepGrade(double Dt)
  if(QGrade.WantsTake()&&F->Taken&&FS47Grade::MayTake(Night,In.Attention,true))In.bTakeOk=F->Taken->Gate(false);
  const FS47Grade::EPhase Was=QGrade.Phase();
  FS47Grade::FOut O=QGrade.Step(Dt,In);
+ // CRYPTID-QUIET-20261203 (S47Cryptid): the quiet while it stands (its body where the figure is, for the photograph's one less)
+ if(QGrade.Up()&&In.PlaceM<600)
+ {
+  FVector CqAt;const bool bCqFig=!QGrade.FigurePos.IsZero()&&WorldOf(QGrade.FigurePos.X,QGrade.FigurePos.Y,CqAt);
+  if(bCqFig)S47Cryptid::Hold(TEXT("grade"),CqAt,uint8(S47Cryptid::FBody|S47Cryptid::FYield));
+  else if(WorldOf(Spot.X,Spot.Y,CqAt))S47Cryptid::Hold(TEXT("grade"),CqAt,uint8(S47Cryptid::FYield));
+ }
  // Come down this step with the player farther off than it is measured from: where it stands, from now.
  if(QGrade.Up()&&!bSpotTried)bSpotAt=WorldOf(Spot.X,Spot.Y,SpotAt);
  if(QGrade.Phase()!=Was)

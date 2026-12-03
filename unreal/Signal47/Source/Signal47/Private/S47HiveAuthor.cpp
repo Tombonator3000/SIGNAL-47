@@ -1,5 +1,6 @@
 // HIVE-AUTHOR-20261203: see the header.
 #include "S47HiveAuthor.h"
+#include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "S47AlienAgenda.h"
 #include "S47Ambience.h"
@@ -451,7 +452,7 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  return bAny?O:S47J::FObj();
 }
 
-void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();}
+void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Saved);++AuVer;S47HiveMark::ResetSession();S47Cryptid::ResetSession();} // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
 S47J::FObj S47HiveAuthor::Save(){return SaveBook(AuBook);}
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
 {

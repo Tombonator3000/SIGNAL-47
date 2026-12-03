@@ -1,6 +1,7 @@
 #include "S47Taken.h"
 #include "S47AlienAgenda.h"
 #include "S47CloseEncounter.h"
+#include "S47Cryptid.h"
 #include "S47AlienVoice.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
@@ -193,6 +194,13 @@ bool FS47Taken::CrewAwayRefuses(ES47Taker Who,bool bForced)
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
  if(bForced||!F||!F->RulesLive()||S47AlienAgenda::IsCryptid(Who))return false;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ // CRYPTID-QUIET-20261203 (S47Cryptid): where a cryptid holds the ground the crew keeps off it and takes nobody (the Plaza on night 29)
+ if(S47Cryptid::Yields())
+ {
+  ++GateRefused;
+  UE_LOG(LogTemp,Display,TEXT("S47: taken: not the crew, something not theirs holds this ground (night %d, s47.cryptid.Quiet); the meeting ends without it"),Night);
+  return true;
+ }
  if(!S47AlienAgenda::CrewAway(Night))return false;
  ++GateRefused;
  UE_LOG(LogTemp,Display,TEXT("S47: taken: not the crew, they have gone (night %d, s47.alien.Agenda); the meeting ends without it"),Night);

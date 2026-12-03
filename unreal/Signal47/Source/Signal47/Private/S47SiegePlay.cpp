@@ -21,6 +21,7 @@
 #include "S47Places.h"
 #include "S47Rhythm.h"
 #include "S47Siege.h"
+#include "S47Cryptid.h"
 #include "S47Sneak.h"
 #include "S47Taken.h"
 #include "S47Tape.h"
@@ -543,6 +544,12 @@ void FS47Happenings::StepSiege(double Dt)
  else W.bGateAsked=false;
  const FS47Siege::EPhase Was=SiegeS.Phase();
  const FS47Siege::FOut O=SiegeS.Step(Dt,In);
+ // CRYPTID-QUIET-20261203 (S47Cryptid): the quiet round the place while it is on, and the crew keeps off it
+ {
+  const FS47Siege::EPhase CqPh=SiegeS.Phase();
+  FVector CqAt;
+  if(PlaceM<600&&CqPh!=FS47Siege::EPhase::Off&&CqPh!=FS47Siege::EPhase::Waiting&&CqPh!=FS47Siege::EPhase::Done&&WorldOf(Place.X,Place.Y,CqAt))S47Cryptid::Hold(TEXT("siege"),CqAt,uint8(S47Cryptid::FYield));
+ }
  if(SiegeS.Phase()!=Was)
   UE_LOG(LogS47Siege,Display,TEXT("S47: siege phase %s -> %s, night %d %s, at %s, the player %.0f m from it, %s"),FS47Siege::PhaseName(Was),FS47Siege::PhaseName(SiegeS.Phase()),Night,*ClkText(),*PlaceId,PlaceM,
    W.Kind==EShelter::Cab?TEXT("in the truck"):W.Kind==EShelter::Room?TEXT("in the shack"):TEXT("in no shelter"));

@@ -41,6 +41,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Crosstalk.h"
+#include "S47Cryptid.h"
 #include "S47Hive.h"
 #include "S47Flow.h"
 #include "S47FreeformWorld.h"
@@ -3640,7 +3641,11 @@ bool FS47Happenings::PlayPromised(const FString& Id,FString& Why)
  const TCHAR* No=S47Tension::PlayRefusal(bOn,!bOn&&Last&&*Last==F->Day(),IsDanger(Id),Plan.Contains(Id),!bOn&&Now.bDanger&&!Now.Id.IsEmpty(),true);
  if(!No&&!bOn&&!MayStart(Id))No=S47Tension::PlayRefusal(false,false,false,false,false,false);
  if(No){Why=No;return false;}
- return bOn||StartEvent(Id,FString(),false,Why);
+ if(bOn)return true;
+ S47Cryptid::ExemptNext(true); // CRYPTID-QUIET-20261203: a circled promise is kept whatever the quiet
+ const bool bPlayed=StartEvent(Id,FString(),false,Why);
+ S47Cryptid::ExemptNext(false);
+ return bPlayed;
 }
 double FS47Happenings::MustFeelBetween(double From,double To,FString& OutId) const
 {
@@ -3982,6 +3987,9 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  const TCHAR* SpineLead=SpineLeadOf(Night);
  const bool bSpine=!bForced&&SpineLead&&Id==SpineLead;
  if(bSpine&&!Due(Id)){Why=TEXT("outside the lead's window or already played");return false;}
+ // CRYPTID-QUIET-20261203 (S47Cryptid): in a cryptid's quiet none of the crew's things start (the Hive keeps off; no clock runs ahead),
+ // and with s47.cryptid.Arc the woman by the road only on her one night of week three. Never the spine's lead, a big night or a promise kept.
+ if(!bForced&&!bSpine&&S47Cryptid::Refuses(Id,F->Seed(),Night,S47Cryptid::Yields()?1.:S47Cryptid::Here(),Why))return false;
  const bool bGround=!S47Hap::Background(Id);
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.
@@ -6271,7 +6279,9 @@ bool FS47Happenings::BeginFigure(const FString& Variant,bool bForced,FString& Wh
  if(!bForced&&!MayStart(TEXT("figure_near"))){Why=TEXT("the rhythm says not now");return false;}
  // Tom's Nordic or Cosmic some nights, when this build has them; the shade otherwise (S47RoadGlimpse::FigureFor, the seed's).
  // F10's Variant: one of them, or shade (F10-NORDIC-COSMIC-20261109).
- const FString Body=S47RoadGlimpse::FigureFor(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),0x46494731u,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Quiet, TOTAL-PAKKE 8 item 5): out in the county it is the Shadow Man's body (the shade, black;
+ // never the humor's brown one), unless F10 asks for one by name.
+ const FString Body=S47Cryptid::NearIsShade(Variant)?FString():S47RoadGlimpse::FigureFor(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),0x46494731u,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
  if(!Prop(S47Hap::ShadeKind(Body))||!Prop(TEXT("lander"))){Why=TEXT("nothing to draw it with");return false;}
  const FS47Cam Cam=FS47Cam::Of(M->Player);
  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
@@ -9430,6 +9440,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  OK&=FS47RedHill::SelfTest(Lines); // SCEN-REDHILL-20261122
  OK&=S47EarlyJN::SelfTest(Lines); // SCEN-JN-EARLY-20261122: J to N woven into weeks two to four (s47.scen.EarlyJN)
+ OK&=S47Cryptid::SelfTest(Lines); // CRYPTID-QUIET-20261203: the cryptids' quiet, the photograph's one less, s47.cryptid.Arc
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).

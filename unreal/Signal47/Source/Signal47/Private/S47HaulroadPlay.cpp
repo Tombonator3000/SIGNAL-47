@@ -13,6 +13,7 @@
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
 #include "S47Haulroad.h"
+#include "S47Cryptid.h"
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47NightTiers.h"
@@ -471,6 +472,13 @@ void FS47Happenings::StepHaulroad(double Dt)
   In.bCbNear=CanHearCb();
   const FS47Haulroad::EPhase Was=Haul.Phase();
   O=Haul.Step(Dt,In);
+  // CRYPTID-QUIET-20261203 (S47Cryptid): the quiet round the pull-off while it is on, and the crew keeps off it
+  {
+   const FS47Haulroad::EPhase CqPh=Haul.Phase();
+   FVector CqAt;
+   if(In.bWhere&&FVector2D::Distance(In.Player,Place)<600&&CqPh!=FS47Haulroad::EPhase::Off&&CqPh!=FS47Haulroad::EPhase::Waiting&&CqPh!=FS47Haulroad::EPhase::Done&&WorldOf(Place.X,Place.Y,CqAt))
+    S47Cryptid::Hold(TEXT("haulroad"),CqAt,uint8(S47Cryptid::FYield));
+  }
   if(Haul.Phase()!=Was)
    UE_LOG(LogS47Haulroad,Display,TEXT("S47: haulroad phase %s -> %s, night %d %s, the player %.0f m from the pull-off%s%s"),FS47Haulroad::PhaseName(Was),FS47Haulroad::PhaseName(Haul.Phase()),Night,*S47Hap::ClockText(Clock),
     In.bWhere?FVector2D::Distance(In.Player,Place):-1.,In.bInTruck?TEXT(", in the truck"):TEXT(", on foot"),In.bDangerOk?TEXT(", the night has room for a danger"):TEXT(""));

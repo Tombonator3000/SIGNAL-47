@@ -1,6 +1,7 @@
 #include "S47Marginalia.h"
 #include "Misc/PackageName.h"
 #include "S47CloseEncounter.h"
+#include "S47Cryptid.h"
 #include "S47Docs.h"
 #include "S47Freeform.h"
 #include "S47RadioTips.h"
@@ -138,7 +139,7 @@ void AddFinding(FFacts& Out, const FString& Key, const FString& Text, int32 Seed
  else if (Starts(Key, TEXT("figure_near_d")))
  {
   if (Text.Contains(TEXT("I saw nothing"))) Out.Keys.Add(TEXT("near:steps"));
-  else { const FString Body = S47RoadGlimpse::FigureFor(Seed, NightIn(TEXT("figure_near_d")), 0x46494731u, Have); Out.Keys.Add(TEXT("near:") + (Body.IsEmpty() ? FString(TEXT("shade")) : Body)); }
+  else { const FString Body = S47Cryptid::NearIsShade(FString()) ? FString() : S47RoadGlimpse::FigureFor(Seed, NightIn(TEXT("figure_near_d")), 0x46494731u, Have); Out.Keys.Add(TEXT("near:") + (Body.IsEmpty() ? FString(TEXT("shade")) : Body)); } // (CRYPTID-QUIET-20261203: the shade's, as drawn)
  }
  // Baca's tales (S47Visitors: "baca_" and the tale's key), the phone's talks (FS47Predecessor::Mark: "reyes_talk_<who>_<topic>").
  else if (Starts(Key, TEXT("baca_")) && !Starts(Key, TEXT("baca_gone_"))) Out.Keys.Add(TEXT("baca:told"));

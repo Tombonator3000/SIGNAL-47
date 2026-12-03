@@ -16,6 +16,7 @@
 #include "S47NightTiers.h"
 #include "S47Places.h"
 #include "S47RedHill.h"
+#include "S47Cryptid.h"
 #include "S47Rhythm.h"
 #include "S47Rumble.h"
 #include "S47Sneak.h"
@@ -289,6 +290,8 @@ void FS47Happenings::StepRedHill(double Dt)
  }
  const FS47RedHill::EPhase Was=RHill.Phase();
  const FS47RedHill::FOut O=RHill.Step(Dt,In);
+ // CRYPTID-QUIET-20261203 (S47Cryptid): the quiet round the hill while it is out, and the crew keeps off it
+ if(bWhere&&In.TopM<600&&(RHill.Phase()==FS47RedHill::EPhase::Far||RHill.Phase()==FS47RedHill::EPhase::Up)){FVector CqAt;if(WorldOf(Top.X,Top.Y,CqAt))S47Cryptid::Hold(TEXT("redhill"),CqAt,uint8(S47Cryptid::FYield));}
  if(RHill.Phase()!=Was)
   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill phase %s -> %s, night %d %s, at %s, the player %.0f m from the top%s"),FS47RedHill::PhaseName(Was),FS47RedHill::PhaseName(RHill.Phase()),Night,*S47Hap::ClockText(Clock),*W.Place,In.TopM,
    In.bOutside?TEXT(""):TEXT(" (not out of doors)"));

@@ -1,5 +1,6 @@
 #include "S47Radio.h"
 #include "S47Score.h"
+#include "S47Cryptid.h"
 
 #include "S47Audio.h"
 #include "S47CB.h"
@@ -911,22 +912,25 @@ void FS47Receiver::Update(double Dt)
 		if (!Want.IsEmpty()) { const auto St = Radio.Stations[Want]; const auto B = St->EnsureBus(); if (B) { B->Connect(X->Sig); X->Bus = B; } St->Listen(true); }
 	}
 	Sweep = FMath::Max(0., Sweep - Dt); const auto St = Radio.Stations[Station];
-	const double S = Live() ? St->Strength(Radio.Clock, Radio.Time) : 0;
+	// CRYPTID-QUIET-20261203 (S47Cryptid): near a cryptid the set plays clean, as from the studio: no hiss under it, no bursts, no bare carrier
+	const double CryQ = S47Cryptid::Here(); const bool bCryQuiet = CryQ >= S47Cryptid::QuietFrom;
+	const double S = Live() ? FMath::Lerp(St->Strength(Radio.Clock, Radio.Time), 1., CryQ) : 0;
 	const bool bCarrier = St->Seg().Kind == TEXT("carrier") || St->Seg().Kind == TEXT("anthem"); const double Tuning = Sweep > 0 ? 1 : 0;
 	auto& Z = Fuzz;
-	if (Live() && S > 0)
+	if (bCryQuiet) Z.Left = 0;
+	else if (Live() && S > 0)
 	{
 		if (Z.Left > 0) Z.Left = FMath::Max(0., Z.Left - Dt);
 		else if ((Z.Next -= Dt) <= 0) { Z.Len = Z.Left = 0.4 + FMath::FRand() * 1.2; Z.Depth = 0.3 + FMath::FRand() * 0.4; Z.Next = 20 + FMath::FRand() * 40; Crack(Z.Len, Z.Depth); }
 	}
 	else Z.Left = 0;
-	if (bDial && Live()) Crack(0, 0.6); bDial = false;
+	if (bDial && Live() && !bCryQuiet) Crack(0, 0.6); bDial = false;
 	const double K = Z.Left > 0 ? Z.Depth * FMath::Sqrt(FMath::Max(0., FMath::Sin(PI * (1 - Z.Left / Z.Len)))) : 0; Interference = K;
 	const double Crackle = K > 0 ? 0.5 + FMath::FRand() * 1.1 : 1; const bool bBare = Carrying(), bSounds = Live() || bBare;
 	FS47AudioContext::FBatch Batch(*Ctx);
 	X->Sig->Gain.SetTargetAtTime(Live() && !bBare ? S * (1 - Tuning) * (1 - 0.5 * K) * Power : 0, Now, bBare ? 0.008 : 0.05);
-	X->Stat->Gain.SetTargetAtTime(bBare ? 0.035 * Power : Live() ? (0.03 + (bCarrier ? 0.02 : 0.36 * (1 - S)) + Tuning * 0.45 + 0.42 * K * Crackle) * Power : 0, Now, bBare ? 0.008 : K > 0 ? 0.015 : 0.04);
-	X->Car->Gain.SetTargetAtTime(bBare ? 0.11 * Power : 0, Now, 0.008);
+	X->Stat->Gain.SetTargetAtTime((1 - CryQ) * (bBare ? 0.035 * Power : Live() ? (0.03 + (bCarrier ? 0.02 : 0.36 * (1 - S)) + Tuning * 0.45 + 0.42 * K * Crackle) * Power : 0), Now, bBare ? 0.008 : K > 0 ? 0.015 : 0.04);
+	X->Car->Gain.SetTargetAtTime((1 - CryQ) * (bBare ? 0.11 * Power : 0), Now, 0.008);
 	const double M = FMath::Clamp(Muffle, 0., 1.);
 	X->Out->Gain.SetTargetAtTime(bSounds ? O.Vol * (1 - 0.82 * M) : 0, Now, bSounds ? (bBare ? 0.01 : 0.08) : 0.15);
 	X->Cab->Frequency.SetTargetAtTime(20000 * FMath::Pow(420. / 20000, M), Now, 0.1);
@@ -940,7 +944,7 @@ void FS47Receiver::Crack(double Len, double K)
 }
 bool FS47Receiver::Drift(double Secs, double Depth)
 {
-	if (!Live()) return false; Fuzz.Len = Fuzz.Left = Secs; Fuzz.Depth = Depth; Fuzz.Next = FMath::Max(Fuzz.Next, 20.); Crack(Secs, Depth); return true;
+	if (!Live() || S47Cryptid::Quiet()) return false; /* (CRYPTID-QUIET-20261203: clean near a cryptid) */ Fuzz.Len = Fuzz.Left = Secs; Fuzz.Depth = Depth; Fuzz.Next = FMath::Max(Fuzz.Next, 20.); Crack(Secs, Depth); return true;
 }
 void FS47Receiver::Reset()
 {
