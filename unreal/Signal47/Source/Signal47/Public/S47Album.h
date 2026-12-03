@@ -106,6 +106,9 @@ struct FS47AlbumShot
 	/** HIVE-MARK3-20261203 (s47.hive.MarkRest): the night whose fourth point of light is on this frame (S47HiveMark::PhotoFourth), 0 none.
 	 *  Never paid for, never named. Saved as "hm", only when set. */
 	int32 HiveMark = 0;
+	/** PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): the watched thing (its gaze id) this frame showed, in the frame with a
+	 *  clear line from the lens, while it stood; empty none. Saved as "gz", only when set. */
+	FString GazeSeen;
 	bool IsDeveloped() const { return LabStage < 0 || LabStage == 3; }
 	/** Where the things the story looks for are on the print (u, v from the top left), by target. */
 	TArray<TPair<FString, FVector2D>> Targets;
