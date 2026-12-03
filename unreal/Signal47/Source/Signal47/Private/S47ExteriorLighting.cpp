@@ -1,6 +1,9 @@
 #include "S47Web.h"
 #include "S47SaroHero.h"
 #include "S47SaroFixes.h"
+#include "S47SaroLight.h"
+#include "S47Main.h"
+#include "S47Flow.h"
 
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -371,6 +374,10 @@ void AS47Web::UpdateExteriorLighting()
 		for (; Nodes.IsValidIndex(N); N = Nodes[N].Parent) if (!Nodes[N].bVis && !HiddenAreaRoots.Contains(N)) return false;
 		return true;
 	};
+	// SARO-LIGHT-20261203 (s47.look.SaroLight): the failing pack's spells follow the player's calm flashes
+	const US47Main* SaroMain = US47Main::Get(this);
+	const bool bSaroCalm = SaroMain && SaroMain->Flow && SaroMain->Flow->bCalmFlash;
+	const double SaroNow = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	for (FExteriorLight& P : ExteriorLights)
 	{
 		USpotLightComponent* L = P.Light.Get();
@@ -411,6 +418,13 @@ void AS47Web::UpdateExteriorLighting()
 		// LIGHT-ROOMS-20261203 (s47.lamps.ApproachDie, S47NightLights): while the yard's lamps die toward the player, this one's share (1 else)
 		K *= NightLampK(int32(&P - ExteriorLights.GetData()));
 		K *= PassF; FarK *= PassF;
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): each SARO lamp a little different, the failing pack's spells (1 for any other, and with the switch 0)
+		if (HeroSite >= 0 && P.Set == HeroSite)
+		{
+			const float SaroK = FS47SaroLight::LampK(L, SaroNow, bSaroCalm);
+			K *= SaroK; FarK *= SaroK;
+			FS47SaroLight::NoteFeed(K); // (the control room's window spill: the yard's lamps burn)
+		}
 		if (UMaterialInstanceDynamic* D = P.Diffuser.Get(); D && !P.bAuthoredLens) Emission.FindOrAdd(D) = FMath::Max(Emission.FindRef(D), K);
 		// STREETLAMP-GLOW: the pool on the ground fades in from 300 m to 150 m (it came on at once at 200 m); the lamp's own bowl
 		// and halo glow at any distance (S47StreetLamps::Shine, below, from K alone).
@@ -422,9 +436,12 @@ void AS47Web::UpdateExteriorLighting()
 		// Critics, round 8: the pool reaches 300 m, its shadows need not. They are drawn within about 110 m and dropped past 130 m
 		// (between, as they were: no flicker at the edge), so only the lamps one is among cost shadow maps. The pool, the bowl and
 		// its halo are as before at any distance.
-		const bool bShadow = bOn && (L->CastShadows ? Dist < 130.f : Dist < 110.f);
+		bool bShadow = bOn && (L->CastShadows ? Dist < 130.f : Dist < 110.f);
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): SARO's shadows by budget, the key lamps by the doors and paths first (as built with the switch 0)
+		if (HeroSite >= 0 && P.Set == HeroSite) bShadow = FS47SaroLight::ExteriorShadow(L, bShadow, bOn, Graphics.Shadows, Graphics.Detail, Dist);
 		if (L->CastShadows != bShadow) L->SetCastShadows(bShadow);
-		const bool bVolumetric = bShadow && !P.bStreetHead; // (as built: all but a new cobra head)
+		bool bVolumetric = bShadow && !P.bStreetHead; // (as built: all but a new cobra head)
+		if (HeroSite >= 0 && P.Set == HeroSite) bVolumetric = FS47SaroLight::ExteriorVolumetric(L, bVolumetric, P.bStreetHead, Graphics.Fog); // (SARO-LIGHT: the key lamps only)
 		if (L->bCastVolumetricShadow != bVolumetric) L->SetCastVolumetricShadow(bVolumetric);
 		FLinearColor C = FloodCol(P.Set, P.Slot);
 		if (P.bSodium)
@@ -440,6 +457,8 @@ void AS47Web::UpdateExteriorLighting()
 		float HeroCandela = bOn ? P.Candela * K * Gain * Near * Pool : 0.f;
 		FLinearColor HeroColour = C / Gain;
 		if ((HeroSite >= 0 && P.Set == HeroSite)) FS47SaroHero::Exterior(L, P.bSodium, HeroCandela, HeroColour);
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): the lamp as a fixture: a soft cone, a lens-sized source, contact shadows; its colour's variation
+		if ((HeroSite >= 0 && P.Set == HeroSite)) FS47SaroLight::Exterior(L, P.Fixture.Get(), HeroColour);
 		// RECORDS-BLEED-20261201 (Tom 1 Dec: light bleeding into the records room): the fire exit canopy's tube lights the room's floor and west
 		// shelving through the annex's single-faced wall; none of its light while the eye stands in the room (s47.look.RecordsBleed; 0 as before)
 		// (eased out and back over .3 s; the name is asked last, of the site's few non-head lamps)

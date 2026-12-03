@@ -5,6 +5,7 @@
 #include "S47PhotoOwn.h"
 #include "S47Atmos.h"
 #include "S47LampLift.h"
+#include "S47SaroLight.h"
 #include "S47Startup.h"
 #include "S47Warmup.h"
 #include "S47Pointer.h"
@@ -4415,6 +4416,7 @@ bool US47Flow::SelfTest(TArray<FString>& Out)
 	bOk &= FS47Look86::SelfTest(Out); // LOOK86-20261117
 	bOk &= S47Atmos::SelfTest(Out); // ATMOS-20261119: the night haze, the heat haze and the longer dusk
 	bOk &= S47LampLift::SelfTest(Out); // LAMP-LIFT-20261125: which lights are practical lamps, lifted and never lowered
+	bOk &= FS47SaroLight::SelfTest(Out); // SARO-LIGHT-20261203: the switch 0 exact, the shadow budget per tier, no light without a fixture
 	bOk &= FS47Rhythm::SelfTest(Out);
 	bOk &= S47Bumper::SelfTest(Out); // BUMPER-20261117: the start tape's pack header and its clock
 	bOk &= S47Warmup::SelfTest(Out); // WARMUP-20261123: the world's entry as the tape tracking: its least time, its cap, the hitches, the boosts

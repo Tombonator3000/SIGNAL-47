@@ -1,6 +1,7 @@
 #include "S47SaroRooms.h"
 #include "S47SaroOverlays.h"
 #include "S47SaroInside.h"
+#include "S47SaroLight.h"
 
 #include "S47Main.h"
 #include "S47Sky.h"
@@ -269,10 +270,18 @@ void FS47SaroRooms::Step(double Dt)
  const FS47Sky* Sky = M->Life && M->Life->Sky.IsValid() ? M->Life->Sky.Get() : nullptr;
  const float Daylight = Sky ? float(FMath::Clamp(Sky->Daylight(), 0., 1.)) : 0.f;
  const FLinearColor SkyTint = FMath::Lerp(FLinearColor(.90f, .95f, 1), FLinearColor(1, .87f, .72f), Sky ? float(Sky->Evening) : 0.f);
- for (auto& Light : State->WindowSky) if (auto* L = Light.Get())
+ const int32 Detail = W->GetGraphicsSettings().Detail;
+ for (int32 I = 0; I < UE_ARRAY_COUNT(State->WindowSky); ++I) if (auto* L = State->WindowSky[I].Get())
  {
-  L->SetIntensity(ControlVisible ? WindowLumens * Daylight : 0.f); L->SetLightColor(SkyTint);
-  L->SetVisibility(ControlVisible && Daylight > .001f);
+  // SARO-LIGHT-20261203 (s47.look.SaroLight): at night two of the panes let in the field's and the yard's light while those lamps
+  // burn (no shadow on Low); 0 and by day exactly as before
+  const float Day = ControlVisible ? WindowLumens * Daylight : 0.f;
+  const float Spill = FS47SaroLight::WindowSpill(I, Daylight, ControlVisible);
+  L->SetIntensity(Day + Spill);
+  L->SetLightColor(Spill > 0.f ? FMath::Lerp(SkyTint, FS47SaroLight::WindowSpillColour(), Spill / (Day + Spill)) : SkyTint);
+  const bool bShadow = FS47SaroLight::WindowShadow(I, Daylight, Detail);
+  if (bool(L->CastShadows) != bShadow) L->SetCastShadows(bShadow);
+  L->SetVisibility(ControlVisible && (Daylight > .001f || Spill > 0.f));
  }
  Reflect(State->ControlBounces, ControlVisible, ControlFixtureLumens, FLinearColor(.88f, .77f, .61f), FS47SaroInside::ETubeRoom::Control);
  Reflect(State->WindowBounces, ControlVisible, WindowLumens, FLinearColor(.88f, .77f, .61f), FS47SaroInside::ETubeRoom::None);

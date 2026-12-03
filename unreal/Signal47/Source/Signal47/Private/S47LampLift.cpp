@@ -19,6 +19,7 @@
 #include "S47FxPass.h"
 #include "S47Graphics.h"
 #include "S47Props.h"
+#include "S47SaroLight.h"
 #include "S47Web.h"
 #include "UObject/UObjectIterator.h"
 #include "UObject/WeakObjectPtrTemplates.h"
@@ -674,10 +675,12 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		const EKind K = KindOf(L->GetName(), L->ComponentTags, bGasLight, L->MaxDrawDistance > 0.f);
 		if (K == EKind::None || (K == EKind::Gas && !bGas)) continue;
 		if (K == EKind::Head) WatchMove(L, Now);
-		if (!S47Atmos::OwnsLight(L) && FS47SaroHero::LiftAir(L)) WantAir(L, K); // (SARO-HERO round 8: no air pocket round the highway's heads at SARO)
+		// SARO-LIGHT-20261203 (s47.look.SaroLight, .SaroLightAirKeyOnly): of SARO's site lamps only the key lamps go into the air (lift and pocket)
+		const bool bSaroNoAir = FS47SaroLight::NoAir(L);
+		if (!bSaroNoAir && !S47Atmos::OwnsLight(L) && FS47SaroHero::LiftAir(L)) WantAir(L, K); // (SARO-HERO round 8: no air pocket round the highway's heads at SARO)
 		// a wall lamp's halo is made the first time it is seen lit at night (and kept for the world)
 		if (WantsHalo(L, K) && !Halos.Contains(L) && L->IsVisible() && L->Intensity > 0.f) { FHalo H; if (MakeHalo(L, H)) Halos.Add(L, H); }
-		if (!bAir || S47Atmos::OwnsLight(L)) continue; // (a fog pocket's or the haze's beam pass's lamp is theirs)
+		if (!bAir || S47Atmos::OwnsLight(L) || bSaroNoAir) continue; // (a fog pocket's or the haze's beam pass's lamp is theirs; SARO-LIGHT: not a key lamp)
 		const float D = float(FVector::Dist(EyeUE, L->GetComponentLocation()));
 		// (FX-LOOSE-20261125: a town head with a pocket out to s47.look.LampLiftAirTownReach is lifted that far too: the pocket shows only its scattering)
 		const float LiftReach = AirReachFor(K, L->GetName(), Reach / 100.f, TownM) * 100.f;
