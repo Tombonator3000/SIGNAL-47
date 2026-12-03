@@ -27,6 +27,7 @@
 #include "S47Main.h"
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveLures.h"
 
 // HIVE-20261125: see the header. The planner is S47HiveCore.h's; this is the catalog from the code, the live mind, the switches, the
 // words and the save. The game's step is S47HiveGame.cpp's.
@@ -194,6 +195,7 @@ namespace S47HiveLocal
   if(Why&YLearned)W.Add(TEXT("it has worked on this operator before"));
   if(Why&YLureSignal)W.Add(TEXT("a signal sent out to be found"));
   if(Why&YListens)W.Add(TEXT("the operator listens for them"));
+  if(Why&YMoreLure)W.Add(TEXT("the month wears on: a night to draw the operator out")); // LURES-20261203
   return W;
  }
 }
@@ -317,6 +319,7 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  const int32 Seed=Forced!=0?Forced:InGameSeed;
  if(HoldDepth==0)StopGame(); // (what the game's step held of another game; REVIEW5-20261125: never from a self-test, the live game's stays)
  Reset(Live,Seed);
+ Live.bMoreLures=S47HiveLures::On(); // LURES-20261203: as Plan sets it (a mind copied before a save plans as the loaded one)
  bLive=true;LiveGameSeed=InGameSeed;HourNow=0;ShownQueue.Reset();JournalQueue.Reset();ActPlaces.Reset();ActPlacesNight=0;++ActPlacesVersion;++LiveVersion;
  Book=FLedgerState(); // FELT-0212
  if(HoldDepth==0)S47HiveAuthor::Begin(Saved.IsValid()&&S47J::Int(Saved,TEXT("seed"))==Seed?S47J::Obj(Saved,TEXT("author")):S47J::FObj()); // HIVE-AUTHOR-20261203 (optional)
@@ -479,6 +482,7 @@ bool S47Hive::Plan(int32 Night,bool bReplan,uint32 Why)
  // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet): a cryptid's night of weeks 2-3 is planned as a calm one (the cap, no lure)
  const bool bQuiet=FS47NightRhythm::Quiet(LiveGameSeed,Night)||S47HiveAuthor::CryptidNight(LiveGameSeed,Night);
  Live.bLearn=ForceLearn>=0?ForceLearn!=0:CvLearn.GetValueOnGameThread()!=0;
+ Live.bMoreLures=S47HiveLures::On(); // LURES-20261203 (s47.hive.MoreLures): more lures by the week
  // HIVE-AUTHOR-20261203: a lure of the author's own keeps what the player made of it through a replan (the planner's own lure does)
  const uint8 LureHeard=Live.Plan.Night==Night?Live.Plan.EmitHeard[MaxPlan]:uint8(EHNone);
  if(bReplan){if(!Replan(A.GetData(),A.Num(),Live,Night,Phase,bQuiet,Fixed,Why))return false;if(!Live.Plan.bLure&&S47HiveAuthor::Live().HookNight==Night&&S47HiveAuthor::Live().bHookForced)Live.Plan.EmitHeard[MaxPlan]=LureHeard;}

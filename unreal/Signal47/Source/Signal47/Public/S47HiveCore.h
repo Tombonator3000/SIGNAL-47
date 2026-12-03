@@ -38,7 +38,7 @@ namespace S47HiveCore
  enum : uint8 { SDirector,SNight,SIndoor,SSite,SSky,SHighway,STaken,SWeek,SScenario,SAttention,SAgenda,SOther }; // who fires it
  // why the plan is what it is (FPlan::Why, a mask; the game's side has the words)
  enum : uint32 { YHidesLit=1,YKeeps=2,YAway=4,YHome=8,YNoticed=16,YPhotographed=32,YProvoked=64,YQuiet=128,YYield=256,YForeshadow=512,
-  YRest=1024,YAnswers=2048,YLearned=4096,YInvestigates=8192,YCallsDale=16384,YReplan=32768,YLureSignal=65536,YListens=131072 };
+  YRest=1024,YAnswers=2048,YLearned=4096,YInvestigates=8192,YCallsDale=16384,YReplan=32768,YLureSignal=65536,YListens=131072,YMoreLure=262144 };
 
  // ---- the knobs (Tom tunes these; HIVE.md lists them) ----
  inline constexpr float BoostBeat=2.f,BoostHint=1.6f,BoostQuiet=1.3f; // a planned act's chance tonight, times this
@@ -64,6 +64,16 @@ namespace S47HiveCore
  inline constexpr float EmitListenShy=.7f,EmitListenBold=1.2f;           // from week three, with the player listening: a cautious mind fainter, another plainer
  inline constexpr float EmitCaughtK=1.25f;                               // an act whose emission the player caught comes this much more readily
  inline constexpr float EmitLearnK=.15f,LureBold=.45f,LureBoldChance=.3f; // what catching them moves the lure tactic by; how bold a mind lures by signal, and how often
+ // LURES-20261203 (s47.hive.MoreLures, FMind::bMoreLures; owner 3 Dec: «more traps from the aliens over time, if they want to try to lure
+ // the player / kidnapping»): the share of lure nights and lure acts rises by the week, inside the same plan. Week one none (the planner
+ // never sends a lure in week one; these rows add nothing there), week two some, weeks three and four clearly more. Nothing is added to a
+ // night: an extra lure night only marks the night's own plan as luring (its hook then asks the night's loud slots as every hook does),
+ // and a lure act's worth replaces another act in the same count. Never on a calm night, a rest night, a night covering tracks, nor from
+ // MoreLureLast + 1 (the finale and the cinema's night are the story's). Off (bMoreLures false): exactly as before.
+ inline constexpr float MoreLureTactic[4]={0.f,.08f,.2f,.28f};  // the tactic "draw the operator out" worth this much more
+ inline constexpr float MoreLureChance[4]={0.f,.2f,.4f,.5f};    // a night with no lure of the planner's own: sent one all the same
+ inline constexpr float MoreLureActK[4]={1.f,1.1f,1.3f,1.45f};  // a lure act's worth (FAct::Intents has ILure)
+ inline constexpr int32 MoreLureLast=27;
  // what each phase is after: rows survey, sample, listener, retrieve; columns survey, sample, listen, retrieve, scare, lure, hide
  inline constexpr float Goals[4][7]={
   {1.f,.2f,.3f,0.f,.25f,.35f,.5f},
@@ -224,6 +234,7 @@ namespace S47HiveCore
   uint8 LastTactic=255,TacticRun=0;
   int32 ForeshadowNight=0,TakenNight=0;
   bool bLearn=true; // what worked on this player moves the scores (the game's s47.alien.HiveLearn); the beliefs are kept either way
+  bool bMoreLures=false; // LURES-20261203: the game's s47.hive.MoreLures, set before each plan (Reset clears it: the harness as before)
  };
  // A fresh mind for a seed: the temperament is the seed's, one trait usually the plain leader.
  inline void Reset(FMind& M,int32 Seed)
@@ -350,6 +361,7 @@ namespace S47HiveCore
    U[TWorkLand]=(TacticBase[TWorkLand][Phase]+.25f*V.Away*(M.Bold+M.Curious)+.25f*V.AtSaro*M.Cautious)*(bCryptidOut?.6f:1.f);
    U[TDrawOut]=TacticBase[TDrawOut][Phase]+.5f*V.HidesLit*(1.f-M.Cautious)+.25f*V.AtSaro*M.Curious+.2f*V.Answers+(Phase>=2?.15f*V.Listens:0.f)
     +(M.bLearn&&M.EmitTrials>=2?EmitLearnK*(M.EmitReact-.5f)*2.f:0.f); // (a player who catches their emissions is worth luring by them)
+   if(M.bMoreLures&&Night<=MoreLureLast)U[TDrawOut]+=MoreLureTactic[Phase]; // LURES-20261203: drawing out is worth more as the weeks go
    U[TTestOperator]=TacticBase[TTestOperator][Phase]+.45f*M.Bold+.35f*V.Provokes+.2f*V.Photographs*M.Bold-.3f*M.Cautious;
    U[TCoverTracks]=TacticBase[TCoverTracks][Phase]+.55f*M.Noticed*(M.Cautious+.3f)+.3f*V.Photographs*M.Cautious+(bRest?.6f:0.f);
    U[TTakeKept]=Phase>=2?TacticBase[TTakeKept][Phase]*(.3f+.7f*V.KeepsOriginals)+.25f*V.HidesLit*M.Bold:-1.f;
@@ -368,6 +380,9 @@ namespace S47HiveCore
   const FTactic& Tac=Tactics[P.Tactic];
   // a mind that is drawing the operator out sends a signal to be found; a bold one does it now and then whatever the tactic
   P.bLure=Phase>=1&&!bQuiet&&!bRest&&((P.Tactic==TDrawOut&&P.Mood!=MCautious)||(P.Mood==MBold&&M.Bold>=LureBold&&Roll(M.Seed,Night,0x4c555249u)<LureBoldChance));
+  // LURES-20261203: by the week, a night the planner sends none may lure all the same (the night's own roll: a replan says the same)
+  if(M.bMoreLures&&!P.bLure&&Phase>=1&&Night<=MoreLureLast&&!bQuiet&&!bRest&&P.Tactic!=TCoverTracks&&!(bReplan&&(WhyAdd&YRest))
+   &&Roll(M.Seed,Night,0x4d4c5552u)<MoreLureChance[Phase]){P.bLure=true;P.Why|=YMoreLure;}
   const uint8 TacWhere=P.Tactic==TTestOperator?(V.AtSaro>=V.Away?uint8(WSaro):uint8(WLand|WRoad)):Tac.Where;
   // the cap: tier <= week; a calm night, a night after a taking and covering tracks hold lower
   const int32 Cap=CapOf(Phase);
@@ -404,6 +419,7 @@ namespace S47HiveCore
    const float Fresh=(M.LastShown[I]<=0&&M.LastPlanned[I]<=0?1.35f:Min2(1.2f,.3f+.12f*Since))/(1.f+AgainK*float(M.Times[I]));
    const float Exec=X.PerNight<0?.8f:ClampF(.35f+X.PerNight*1.3f,.35f,1.f);
    U[I]=Fit*TacFit*RiskK*Fresh*ReachOf(X.Where,V)*Exec*LearnOf(M,I)*(.85f+.3f*Roll(M.Seed,Night,0x41435400u+uint32(I)*7u+NightSalt));
+   if(M.bMoreLures&&(X.Intents&ILure)&&Night<=MoreLureLast)U[I]*=MoreLureActK[Phase]; // LURES-20261203: a lure act in place of another
   }
   // choose: what is already shown stays (a replan); one a tier ahead on such a night; the beat; then the rest, no two of one pull alike
   int32 Chosen[MaxPlan];float ChosenU[MaxPlan];int32 Count=0;int32 PullSeen[16]={};int32 Heavy=0,Dangers=0;
@@ -707,11 +723,14 @@ namespace S47HiveCore
   int32 Emits=0,Lures=0;float WeekEmit[4]={};
   int32 Ahead=0,Distinct=0,Beliefs=0,TacticsUsed=0;
   float WeekBeat[4]={};
+  // LURES-20261203: by the week (nights up to MoreLureLast): nights planned, nights with a lure, acts planned and lure acts among them
+  int32 WeekNights[4]={},WeekLureNights[4]={},WeekActs[4]={},WeekLureActs[4]={};
  };
- inline void RunMonth(const FAct* A,int32 N,int32 Seed,int32 Style,bool(*Quiet)(int32,int32),void(*FixedOn)(int32,int32,bool*),FMonth& Out,FMind* Keep=nullptr)
+ inline void RunMonth(const FAct* A,int32 N,int32 Seed,int32 Style,bool(*Quiet)(int32,int32),void(*FixedOn)(int32,int32,bool*),FMonth& Out,FMind* Keep=nullptr,bool bMoreLures=false)
  {
   FMind Own;FMind& M=Keep?*Keep:Own;
   Reset(M,Seed);
+  M.bMoreLures=bMoreLures; // LURES-20261203
   Out=FMonth();
   bool Used[MaxActs]={};bool TacUsed[TacticN]={};
   int32 LastAhead=-100;int32 WeekN[4]={},WeekEmN[4]={};
@@ -746,6 +765,11 @@ namespace S47HiveCore
      for(int32 J=0;J<K;++J)Out.bNoRepeat&=P.Act[J]!=I;
     }
     Out.WeekBeat[Phase]+=float(Out.BeatTier[Night]);++WeekN[Phase];
+    if(Night<=MoreLureLast)
+    {
+     ++Out.WeekNights[Phase];Out.WeekLureNights[Phase]+=P.bLure?1:0;Out.WeekActs[Phase]+=P.Count;
+     for(int32 K=0;K<P.Count;++K)if(P.Act[K]>=0&&P.Act[K]<N&&(A[P.Act[K]].Intents&ILure))++Out.WeekLureActs[Phase];
+    }
     FEmission Em[MaxEmit];const int32 EmN=Emissions(A,N,M,Em);
     Out.bEmit&=EmN>=0&&EmN<=MaxEmit;
     for(int32 E=0;E<EmN;++E)

@@ -19,6 +19,7 @@
 #include "S47Happenings.h"
 #include "S47HiveCore.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveLures.h"
 #include "S47ReceiverAnswer.h"
 #include "S47Main.h"
 #include "S47LightAct.h"
@@ -1191,7 +1192,13 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			Ear.OpsLogged |= B; ++Ear.OpsCount;
 			FS47Profile NoCard; NoCard.F = 1420.405;
 			const double Mhz = S47Crosstalk::CarrierMhz(Job ? EffectiveProfile(*Job) : NoCard, Night, E.Slot);
-			if (S47HiveMark::On())
+			FString LureReport; double LureStamp = 0;
+			if (S47HiveLures::ReportFor(E, Night, LureReport, LureStamp))
+			{
+				// LURES-20261203 (s47.hive.MoreLures): tonight's lure keyed as a relayed field report (the observer SARO itself, stamped at its act's minute)
+				M->Story->ConsoleLog(LureReport, FMath::Fmod(FMath::Max(0., Now), 86400.), FMath::Fmod(FMath::Max(0., LureStamp), 86400.));
+			}
+			else if (S47HiveMark::On())
 			{
 				// HIVE-MARK-20261203 (W6): the line that does not belong: no sender, seconds, a distance in light years, the mark when shown;
 				// week 3 stamped with its act's due time; week 4 the bearing is the player's own from SARO (at SARO none, and -0)

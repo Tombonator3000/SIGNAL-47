@@ -40,6 +40,7 @@
 #define S47_HAS_UFOTROPES 0
 #endif
 #include "S47HiveMark.h"
+#include "S47HiveLures.h"
 #include "S47LightAct.h"
 #include "S47LoudSlots.h"
 #include "S47NightTally.h"
@@ -428,6 +429,7 @@ void S47HiveAuthor::StopGame()
  if(AuCraft)AuCraft->Hide();
  AuPassT=-1;
  DebtStop(); // RETREAT-DEBT-20261203
+ S47HiveLures::Stop(); // LURES-20261203
 }
 void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
 {
@@ -738,6 +740,7 @@ void S47HiveAuthor::OnPlan(int32 Night)
  ++AuVer;
  if(AuBook.HookAct>=0||AuBook.bHookForced)
   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure's hook is %s%s%s"),Night,A.IsValidIndex(AuBook.HookAct)?A[AuBook.HookAct].Id:TEXT("none"),bAnswer?TEXT(", sent where the operator answered from"):TEXT(""),bFake?TEXT(", as a job card"):TEXT(""));
+ S47HiveLures::OnPlan(Night); // LURES-20261203 (s47.hive.MoreLures): tonight's lure face, with the hook known
 }
 int32 S47HiveAuthor::Shape(const TArray<FAct>& A,const FMind& M,FEmission* Em,int32 EmN)
 {
@@ -1044,6 +1047,7 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   AuHoldPointers(Tr,Night);
  }
  DebtStep(M,S,Night,Clock,AuPassT>=0); // RETREAT-DEBT-20261203: the player left a field place while something was on
+ S47HiveLures::Step(M,S,Dt); // LURES-20261203: the lure's face out in the world (the truck, the open channel)
  if(!AuthorOn()){AuthorWatches.Reset();return;}
  // the dread beats: what the player did after each
  const bool bInside=S47SaroSave::InStation(M),bDriving=M->World&&M->World->bDriving,bLit=bInside&&S.HasPowerForReactiveLight();
