@@ -87,9 +87,16 @@ struct SIGNAL47_API FS47SaroLight
 	static float Haze(const ULightComponent* L, float Scatter);
 	/** S47LampLift: a SARO wall pack's halo at its lens face (no offset down the beam), SizeM across (s47.look.SaroLightHaloLens) */
 	static bool HaloAtLens(const ULightComponent* L, float& SizeM);
-	/** S47LampLift: a lens halo seen as the lens is, a flat glow on its face: SizeX across the screen, SizeY up it (thinner as the eye
-	 *  drops to the lens's plane), Bright 0..1 (none from beside or behind it). False when s47.look.SaroLightHaloFace is 0 (a round sprite). */
-	static bool HaloFace(const ULightComponent* L, const FVector& EyeUE, float SizeM, float& SizeX, float& SizeY, float& Bright);
+	/** S47LampLift: a lens halo seen as the lens is, a flat glow on its face: Across the screen (metres), Up it (thinner as the eye
+	 *  drops to the lens's plane, never under a quarter of Across), Bright 0..1 (none near the lens's plane or behind it). False when
+	 *  s47.look.SaroLightHaloFace is 0 (a round sprite). NB UMaterialBillboardComponent draws BaseSizeX up the screen, BaseSizeY across. */
+	static bool HaloFace(const ULightComponent* L, const FVector& EyeUE, float SizeM, float& Across, float& Up, float& Bright);
+	/** the same for a lens at LensUE facing NormalUE, Wide times SizeM across (S47SaroArrival's parking pack) */
+	static bool HaloFaceAt(const FVector& LensUE, const FVector& NormalUE, const FVector& EyeUE, float SizeM, float Wide, float& Across, float& Up, float& Bright);
+	/** S47SaroArrival: the parking pack's volumetric scattering, at least s47.look.SaroLightHaze as the other packs (Built else) */
+	static float PackHaze(float Built);
+	/** S47SaroArrival: metres across a SARO lens halo (s47.look.SaroLightHaloLens; 0: none) */
+	static float LensHaloSize();
 	/** S47ExteriorLighting: the B-12 vane's reference lamp shows its own small fixture (s47.look.SaroLightB12Fixture) */
 	static bool B12Fixture();
 	/** S47SaroArrival: the visitor entrance's leaf in painted steel's finish, not the export's part metal (s47.look.SaroLightDoorPaint) */
