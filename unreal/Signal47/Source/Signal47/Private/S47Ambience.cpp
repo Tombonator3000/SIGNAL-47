@@ -125,7 +125,9 @@ FS47Ambience::FS47Ambience(const TSharedRef<FS47AudioContext>& InCtx, const TSha
 	WindIn = C.CreateGain(); WindIn->Connect(Out);
 	// WIND-REAL-20261127: the recorded and the made wind through the spells' bus (1: as before; StepSpell moves it)
 	Breeze = C.CreateGain(); Breeze->Gain.SetValue(1); Breeze->Connect(WindIn);
-	BedIn = C.CreateGain(); BedIn->Connect(Out);
+	// PASS-CURVE-20261203: the crickets' bed and the single crickets through the insects' own gain (1: as before) into Out
+	Insects = C.CreateGain(); Insects->Gain.SetValue(1); Insects->Connect(Out);
+	BedIn = C.CreateGain(); BedIn->Connect(Insects);
 	const double Now = C.CurrentTime();
 	// the wind as recorded
 	if (const TSharedPtr<FS47AudioBuffer>* W = Buf->Find(TEXT("wind")))
@@ -194,6 +196,23 @@ void FS47Ambience::Hush(double Secs, double Level, double Tau, double BackTau)
 	}
 	G.CancelScheduledValues(Now); G.SetTargetAtTime(Level, Now, Tau); G.SetTargetAtTime(1, Now + Secs, BackTau);
 	if (OnHush) OnHush(Secs, Level, Tau, BackTau); // SOUND-SPACE-20261202: the indoor safety bed with it
+}
+
+void FS47Ambience::SetInsects(double Level, double Tau)
+{
+	if (!Insects.IsValid() || !FMath::IsFinite(Level)) return;
+	FS47AudioContext::FBatch Batch(*Ctx);
+	FS47AudioParam& G = Insects->Gain;
+	const double Now = Ctx->CurrentTime();
+	Level = FMath::Clamp(Level, 0.0, 1.0);
+	G.CancelScheduledValues(Now);
+	if (Tau <= 0) G.SetValueAtTime(Level, Now);
+	else { G.SetValueAtTime(G.Value(), Now); G.SetTargetAtTime(Level, Now, Tau); }
+}
+
+double FS47Ambience::InsectLevel() const
+{
+	return Insects.IsValid() ? double(Insects->Gain.Value()) : 1.0;
 }
 
 void FS47Ambience::MergeHush(double Remaining, double HeldLevel, double Secs, double Level, double& OutSecs, double& OutLevel)
@@ -421,7 +440,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 		Held->T += Dt;
 		while (Held->N < Held->Cues.Num() && Held->T >= Held->Cues[Held->N])
 		{
-			TSharedPtr<FCricket> C = MakeShared<FCricket>(Ctx, Out, At);
+			TSharedPtr<FCricket> C = MakeShared<FCricket>(Ctx, Insects, At);
 			C->Vol->Gain.CancelScheduledValues(Now); C->Vol->Gain.SetTargetAtTime(0.022 * C->Level, Now, 0.6);
 			Crickets.Add(C); Held->N++;
 		}
@@ -434,7 +453,7 @@ void FS47Ambience::Update(double Dt, const FVector& At, double Clock)
 		TArray<TSharedPtr<FCricket>> Live = Crickets.FilterByPredicate([](const TSharedPtr<FCricket>& C) { return !C->bDying; });
 		for (const TSharedPtr<FCricket>& C : Live) if (FVector::Dist(C->Pos, At) > 32) C->Fade(4);  // left behind
 		TArray<TSharedPtr<FCricket>> Near = Live.FilterByPredicate([&At](const TSharedPtr<FCricket>& C) { return FVector::Dist(C->Pos, At) <= 32; });
-		if (Near.Num() < Want) Crickets.Add(MakeShared<FCricket>(Ctx, Out, At));
+		if (Near.Num() < Want) Crickets.Add(MakeShared<FCricket>(Ctx, Insects, At));
 		else if (Near.Num() > Want && Near.Num()) Pick(Near)->Fade(Rnd(4, 12));
 		Crickets.RemoveAll([](const TSharedPtr<FCricket>& C) { return *C->bGone; });
 	}
