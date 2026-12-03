@@ -6,6 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 3. desember: 0.9.249 (d249)
+
+Installert 12:02 fra `08fb2ffe7`. Kandidat og installert røyktest ALL PASS, selvtest 9743 OK. Ikke spilt av Tom. Tilbakeføring d248.
+
+Formiddag 3. desember (FELT-0212, nattskift forts.): d242 (06:25, seen2), d243 (07:33, seen3 og ny Skyggemann), d244 (08:10, `-S47ShadeShots`), d245 (08:50, `-S47MarkWorldShots`, mørkere Skyggemann), d246 (09:50, batch 12), d247 (10:28, bakkemerker som decal og Niagara) d248 (11:10, kroken venter) og d249 (12:02, bakkemerker runde 2 og saken lyver ikke):
+
+- **Batch 12 (d246):** `s47.cryptid.ShadeGlint` (svakt øyeglimt i lyktkanten), `s47.hive.MarkFewer` (fem merkekanaler kuttet før natt 29, Toms ja 3. des), `s47.night.FloorDipLies` (falske mørkesenkinger uke 2-4, Toms ja), `s47.hive.GroundReads` (krokmønster i bakken).
+- **Bakkemerker (d247):** `s47.hive.GroundFx` gjør Hives fire merker til projiserte decaler med generert normal/AO, støvkrans, svimerke uke 4, støvdrag (NS_S47_Smoke) når lykta først treffer og glo (NS_S47_Glow) uke 4. Bilder fra installert bygg: plastringene borte, men merkene leses som flate mørke pytter. Runde 2 (d249): jordtekstur fra FAB-grusvei, lysere og bredere kant, lysere støvkrans, sortering over gårdens decaler. Bildetesten sikter lykta mellom merkene, så utseendet er ikke vurdert ennå.
+- **Kroken venter (d248):** `s47.hive.HookWaits`. En lokker teller som kommet først når kroken er vist; kroken venter på spilleren og merket legges der den peker. Lysene venter på en fanget lokker. OPS-saken peker på kveldens lokker (vid sirkel om den ikke er fanget). Natt 10s gruverad viker når spilleren har møtt kroken. Lappen viser stedet når spilleren er ute. Ikke prøvd i naturlig spill.
+- **Designgjennomgang:** [Spillerreise_SARO](../Design/World/Spillerreise_SARO/SPILLERREISE.md), tre kritikere og bruddrunde (Toms bestilling 3. des).
+
+- **Saken lyver ikke (d249):** `s47.case.Honest`. Landsaken lukker seg ikke selv med «Animals and weather» når et funn kommer fra Hives merke; årsaken holdes som «Not accounted for», spilleren arkiverer selv blant sakens tre svar når nok er inne, morgentelexen sier bare «FILED, NOT CHECKED.», og Ward svarer i mandagsnotatet (2 merker innenfor taket på 10). Gode bilder teller dobbelt bare i Hive-saker. Feltrapport med tre felt og Ward i batch er ikke bygget (krever ny UI). Full gate PASS 12:27 (gaten startet ved en køfeil under pakkingen, så d249 ble pakket med grenen før gaten var ferdig; selvtesten besto i d249).
+
 ## Installert 3. desember: 0.9.241 (d241)
 
 Installert 05:21 fra `09001ade4`. Kandidat og installert røyktest ALL PASS. Ikke spilt av Tom. Tilbakeføring d240.
