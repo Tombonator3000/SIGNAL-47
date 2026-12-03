@@ -99,6 +99,7 @@ namespace S47SaroAnchorsLocal
 		FVector Shift = FVector::ZeroVector;
 		FWait Act;
 		S47Gaze::FWatcher Gaze;
+		double NextSay = 0;        // DISH-SIGHT-20261203: the next time a stopped line may be logged (real seconds)
 	};
 	FHold& Hold() { static FHold H; return H; }
 	bool& TestOffFlag() { static bool b = false; return b; }
@@ -113,6 +114,7 @@ namespace S47SaroAnchorsLocal
 		int32 Unasked = 0;         // game frames (not held: no pause, no modal) since it was last asked: a move no longer asked for is let go
 		FString Id;                // its gaze line's and the camera's id: the anchor's, or IdDish while a dusk_orb hold owns the anchor
 		S47Gaze::FWatcher Gaze;
+		double NextSay = 0;        // DISH-SIGHT-20261203: the next time a stopped line may be logged (real seconds)
 	};
 	FDish& Dish() { static FDish D; return D; }
 	bool& TestOffDishFlag() { static bool b = false; return b; }
@@ -123,10 +125,15 @@ namespace S47SaroAnchorsLocal
 		bool bOpened = false, bWatching = false, bDone = false;
 		FWait Act;
 		S47Gaze::FWatcher Gaze;
+		double NextSay = 0;        // DISH-SIGHT-20261203: the next time a stopped line may be logged (real seconds)
 	};
 	FDoor& Door() { static FDoor D; return D; }
 	const TCHAR* const ServiceDoorItem = TEXT("doorEast"); // (S47SmallHints' own)
-	constexpr double DishUpM = 6;        // the dishes' faces over their ground
+	// DISH-SIGHT-20261203 (anchor shots run 7: 0.0 deg off the middle dish for 3 s, never clear): the dishes' roots are at y 0 of the scene
+	// (AS47Web::DrawDishes), the bowl's hub some 12 m up (the yoke 7.8, the elevation axis 4.6 more); the points at 9 m, as the first
+	// night's lamp check has them, and the array's own parts let the line through (AS47Web::DishComponents): a dish in the front rows is
+	// the array seen, not a wall to the one behind it.
+	constexpr double DishY = 9;
 	constexpr int32 StaleAskFrames = 3;  // not asked for this many unheld frames: the move is let go
 	const TCHAR* const IdDish = TEXT("saro:ctrl_window:dish");
 	// The first light's first hop (FS47DuskOrb::Flight), once an incident: the anchor takes the visit only before it.
@@ -162,6 +169,19 @@ namespace S47SaroAnchorsLocal
 		S.Dist /= 100.;
 		if (bOutdoorOnly && (FS47FieldRadio::InSaroBuilding(M) || S47FarmAnchors::PlayerIndoors(M))) S.bClear = false;
 		return S;
+	}
+
+	// DISH-SIGHT-20261203: a sight within the glance cone but not clear: what stops the line (S47Gaze::ClearToWhy), at most every 2 s.
+	void SayBlock(US47Main* M, const TCHAR* Id, const S47Gaze::FSight& S, TArrayView<const FVector> PtsUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, double& NextSay)
+	{
+		if (S.bClear || S.OffDeg < 0 || S.OffDeg > S47Gaze::GlanceDeg || !PtsUE.IsValidIndex(S.Point) || !M || !M->Web || !M->Player) return;
+		const double Now = FPlatformTime::Seconds();
+		if (Now < NextSay) return;
+		NextSay = Now + 2.;
+		S47Gaze::FBlock Why;
+		S47Gaze::ClearToWhy(M->Web, M->Player->EyeUE(), PtsUE[S.Point], Ignore, SlackUE, &Why);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: in view (%.1f deg off) but the line is stopped: %s pass, %s, %.1f m from the eye (point %d, %.0f m off)"),
+			Id, S.OffDeg, *Why.Pass, Why.What.IsEmpty() ? TEXT("nothing named") : *Why.What, Why.FromEyeM, S.Point, FVector::Dist(M->Player->EyeUE(), PtsUE[S.Point]) / 100.);
 	}
 
 	// The player where each anchor wants them now.
@@ -399,7 +419,13 @@ bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, co
 	const FVector At = bCtrl ? OrbDrawn(In.Incident, Anchor, Age, 0, In.Seed) : In.TruckAt;
 	// The gaze, measured whatever s47.gaze.Log says (the act waits on it); only its line, list and journal are the switch's.
 	// The window's line goes through the glass (S47Gaze::ClearTo looks through glass); the yard's only out of doors.
-	S.Gaze.Tick(Dt, SightOf(M, At, bCtrl ? 150. : 100., !bCtrl));
+	const S47Gaze::FSight OrbSight = SightOf(M, At, bCtrl ? 150. : 100., !bCtrl);
+	S.Gaze.Tick(Dt, OrbSight);
+	{
+		// DISH-SIGHT-20261203: in view but stopped: what stops it, in the log (as the array's moves and the door)
+		const FVector OrbPts[] = { S47Three::ToUE(At), S47Three::ToUE(At + FVector(0, .5, 0)), S47Three::ToUE(At - FVector(0, .5, 0)) };
+		if (OrbSight.bInCone || (OrbSight.OffDeg >= 0 && OrbSight.OffDeg <= S47Gaze::GlanceDeg)) SayBlock(M, Def(S.Kind).Id, OrbSight, OrbPts, TArrayView<UPrimitiveComponent* const>(), 150., S.NextSay);
+	}
 	// ANCHOR-SARO-MORE-20261203: it stands for the camera while it holds (the window's through the glass: not an outdoor-only thing)
 	{
 		const FVector Pts[] = { S47Three::ToUE(At), S47Three::ToUE(At + FVector(0, .5, 0)), S47Three::ToUE(At - FVector(0, .5, 0)) };
@@ -475,7 +501,7 @@ void S47SaroAnchors::Load(const S47J::FObj& O)
 // ---------------------------------------------------------------- ANCHOR-SARO-MORE-20261203
 namespace S47SaroAnchorsLocal
 {
-	// Three of the dishes (the first, the middle, the last), their faces DishUpM over their ground, in Unreal's terms.
+	// Three of the dishes (the first, the middle, the last), DishY up, in Unreal's terms.
 	int32 DishPoints(US47Main* M, FVector (&Out)[3])
 	{
 		const AS47Web* W = M->Web;
@@ -487,18 +513,27 @@ namespace S47SaroAnchorsLocal
 		{
 			if (K > 0 && Pick[K] == Pick[K - 1]) continue;
 			const double X = W->DishX(Pick[K]), Z = W->DishZ(Pick[K]);
-			Out[N++] = S47Three::ToUE(FVector(X, US47Night::SaroFloorAt(W, X, Z) + DishUpM, Z));
+			Out[N++] = S47Three::ToUE(FVector(X, DishY, Z));
 		}
 		return N;
 	}
 	// The best sight of some points (Unreal's terms) within GlanceDeg and RangeM; a hit within SlackUE of a point is the thing itself.
-	S47Gaze::FSight SightOfPts(US47Main* M, TArrayView<const FVector> PtsUE, double RangeM, double SlackUE)
+	S47Gaze::FSight SightOfPts(US47Main* M, TArrayView<const FVector> PtsUE, double RangeM, double SlackUE, TArrayView<UPrimitiveComponent* const> Ignore = TArrayView<UPrimitiveComponent* const>())
 	{
 		const AS47Web* Web = M->Web;
 		S47Gaze::FSight S = S47Gaze::Sees(M->Player->EyeUE(), M->Player->ForwardUE(), PtsUE, S47Gaze::GlanceDeg, RangeM * 100.,
-			[Web, SlackUE](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, TArrayView<UPrimitiveComponent* const>(), SlackUE); });
+			[Web, SlackUE, Ignore](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, Ignore, SlackUE); });
 		S.Dist /= 100.;
 		return S;
+	}
+	// The array's own parts (DISH-SIGHT-20261203).
+	TArray<UPrimitiveComponent*, TInlineAllocator<8>> DishParts(US47Main* M)
+	{
+		TArray<UPrimitiveComponent*> All;
+		if (M && M->Web) M->Web->DishComponents(All);
+		TArray<UPrimitiveComponent*, TInlineAllocator<8>> Out;
+		Out.Append(All);
+		return Out;
 	}
 	bool AtStation(US47Main* M) { return M->Web->Area() == TEXT("saro") && !(M->World && M->World->bDriving); }
 	bool OnHallSeat(US47Main* M)
@@ -547,7 +582,8 @@ bool S47SaroAnchors::HoldDishAct(US47Main* M, EDishAct Act)
 	D.Act = int32(Act); D.Seed = Seed; D.Night = Night; D.Unasked = 0;
 	// A fixed beat of the night (once a game): the cap and rest do not refuse it; the anchor is taken for tonight only (no rest after).
 	UseTonight(EAnchor::CtrlWindow, Seed, Night);
-	const S47Gaze::FSight Now = SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400.);
+	const auto Parts = DishParts(M);
+	const S47Gaze::FSight Now = SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400., Parts);
 	if (Now.bClear && Now.bInCone)
 	{
 		BeginDishWatch(D, Night);
@@ -592,7 +628,9 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 		if (D.Phase == FDish::Waiting)
 		{
 			D.Waited += Dt;
-			const S47Gaze::FSight S = N > 0 && bHere ? SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400.) : S47Gaze::FSight();
+			const auto Parts = DishParts(M);
+			const S47Gaze::FSight S = N > 0 && bHere ? SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400., Parts) : S47Gaze::FSight();
+			if (N > 0 && bHere) SayBlock(M, Def(EAnchor::CtrlWindow).Id, S, TArrayView<const FVector>(Pts, N), Parts, 400., D.NextSay);
 			const bool bSeat = bHere && OnCtrlSeat(M), bLooking = S.bClear && S.bInCone;
 			const bool bStale = ++D.Unasked > StaleAskFrames;
 			if (bGone || bStale || !DishHolds(bSeat, bLooking, D.Waited, Def(EAnchor::CtrlWindow).WaitS))
@@ -609,8 +647,11 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 		else
 		{
 			const TArrayView<const FVector> P(Pts, N);
-			D.Gaze.Tick(Dt, SightOfPts(M, P, DishRangeM, 400.));
-			S47PhotoGaze::Stands(D.Id, Night, P, DishRangeM * 100., 400., TArrayView<UPrimitiveComponent* const>(), false);
+			const auto Parts = DishParts(M);
+			const S47Gaze::FSight S = SightOfPts(M, P, DishRangeM, 400., Parts);
+			D.Gaze.Tick(Dt, S);
+			SayBlock(M, *D.Id, S, P, Parts, 400., D.NextSay);
+			S47PhotoGaze::Stands(D.Id, Night, P, DishRangeM * 100., 400., Parts, false);
 			D.Watched += Dt;
 			if (D.Watched >= DishWatchS) { D.Gaze.End(); D.Phase = FDish::Done; }
 		}
@@ -646,7 +687,9 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 			else
 			{
 				const bool bSeat = OnHallSeat(M);
-				R.Gaze.Tick(Dt, SightOfPts(M, Pts, Df.SeeMax + Df.SeatM, 60.));
+				const S47Gaze::FSight S = SightOfPts(M, Pts, Df.SeeMax + Df.SeatM, 60.);
+				R.Gaze.Tick(Dt, S);
+				SayBlock(M, Df.Id, S, Pts, TArrayView<UPrimitiveComponent* const>(), 60., R.NextSay);
 				S47PhotoGaze::Stands(Df.Id, Night, Pts, (Df.SeeMax + Df.SeatM) * 100., 60., TArrayView<UPrimitiveComponent* const>(), false);
 				if (!bSeat || R.Act.Step(Dt, R.Gaze.Secs, Df.WaitS, ShowS))
 				{
