@@ -1699,14 +1699,19 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // (never over the stillness rule's break: the named exception keeps its own pace)
   if(PaleOwned()&&!RuleBreak.Active())Speed=Pale.Pace(Speed);
   // ANCHOR-FARM-20261203 (farm:lamp_edge, chosen as the visit began): begun only as the body comes out; late (out more than LampLateS,
-  // so mid-chase) or with the stillness rule's break on, dropped instead. Put at the lamp's edge on the line to where it came out (out of
-  // view as it was), or on its marked Stage unless that is in view now; facing where the player was as it came out (what it was told).
+  // so mid-chase) or with the stillness rule's break on, dropped instead. ANCHOR-FIX2-20261203: put where the lamp's pool really ends
+  // (S47FarmAnchors::LampEdgeNow: along its aim, a little across toward where it came out, so the edge grazes its legs), or on its marked
+  // Stage unless that is in view now; its body turned LampBodyOffDeg off the player, so the head's turn while unwatched reads.
   if(bLampEdge&&!bLampEdgeOn&&bBodyOut&&VisitWho==1)
   {
    if(RuleBreak.Active()||BodyClock>S47FarmAnchors::LampLateS){bLampEdge=false;UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: dropped (%s)"),RuleBreak.Active()?TEXT("the stillness rule's break"):TEXT("the body out too long"));}
    else
    {
-    FVector EdgeAt=S47FarmAnchors::LampEdgeSpot(Feet,BodyAt,S47FarmAnchors::LampEdgeM);
+    FVector EdgeAim=FVector(1,0,0);bool bEdgeLit=false;
+    const double EdgeM=S47FarmAnchors::LampEdgeNow(M,EdgeAim,bEdgeLit);
+    const FVector EdgeAcross(-EdgeAim.Z,0,EdgeAim.X);
+    const double EdgeSide=FVector::DotProduct(EdgeAcross,BodyAt-Feet)>=0?1.:-1.; // (the side it came out on)
+    FVector EdgeAt=S47FarmAnchors::LampPoolSpot(Feet,EdgeAim,EdgeM,EdgeSide*S47FarmAnchors::LampPoolSideM,Feet.Y);
     bool bEdgeOnStage=false;
     if(bLampEdgeStage)
     {
@@ -1715,13 +1720,13 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
      if(EdgeOff<0||EdgeOff>S47Gaze::GlanceDeg+10.||!S47Gaze::ClearTo(M->Web,EdgeEyeUE,EdgeStUE,TArrayView<UPrimitiveComponent* const>(),40.)){EdgeAt=LampEdgeStage;bEdgeOnStage=true;}
     }
     EdgeAt.Y=GroundAt(EdgeAt.X,Feet.Y,EdgeAt.Z);
-    BodyAt=EdgeAt;BodyYaw=FMath::Atan2(PaleDrawn.Z-BodyAt.Z,PaleDrawn.X-BodyAt.X);
+    BodyAt=EdgeAt;BodyYaw=S47FarmAnchors::LampBodyYaw(BodyAt,Feet,EdgeSide);
     bLampEdge=false;bLampEdgeOn=true;LampEdgeT=0;LampEdgeHead=BodyYaw;LampEdgeBlend=0;
     const int32 EdgeNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
     S47FarmAnchors::Use(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),EdgeNight);
     S47Gaze::Watch(TEXT("farm:lamp_edge"),TEXT("figure"),PlaceId(),EdgeNight);
-    UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one stands at the edge of the lamp's light, %.0f m off (%s), still for %.0f s"),
-     FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the lamp's edge from the player"),S47FarmAnchors::LampWaitS);
+    UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one stands at the edge of the lamp's light, %.1f m off (%s, pool edge %.1f m, lamp %s), body %.0f deg off facing the player, still for %.0f s"),
+     FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the lamp's edge from the player"),EdgeM,bEdgeLit?TEXT("lit"):TEXT("off"),S47FarmAnchors::LampBodyOffDeg,S47FarmAnchors::LampWaitS);
    }
   }
   StepBody(Dt,Speed);

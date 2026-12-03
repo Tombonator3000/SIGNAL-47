@@ -2,13 +2,16 @@
 #include "S47FarmAnchors.h"
 #include "S47DirectorMarks.h"
 #include "S47EventPlaces.h"
+#include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
+#include "S47Night.h"
 #include "S47OpenLand.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "HAL/IConsoleManager.h"
+#include "Components/SpotLightComponent.h"
 
 namespace S47FarmAnchorsLocal
 {
@@ -229,6 +232,45 @@ FVector S47FarmAnchors::LampEdgeSpot(const FVector& PlayerFeet, const FVector& B
 	return FVector(PlayerFeet.X + Dir.X * EdgeM, BodyAt.Y, PlayerFeet.Z + Dir.Z * EdgeM);
 }
 
+double S47FarmAnchors::LampPoolEdgeM(double Cd)
+{
+	if (!FMath::IsFinite(Cd) || Cd <= 0) return LampPoolFallbackM;
+	return FMath::Clamp(FMath::Sqrt(Cd / LampPoolLux), LampPoolMinM, LampPoolMaxM);
+}
+
+FVector S47FarmAnchors::LampPoolSpot(const FVector& PlayerFeet, const FVector& AimFlat, double EdgeM, double SideM, double GroundY)
+{
+	FVector Dir(AimFlat.X, 0, AimFlat.Z);
+	if (!Dir.Normalize()) Dir = FVector(1, 0, 0);
+	const FVector Across(-Dir.Z, 0, Dir.X);
+	return FVector(PlayerFeet.X + Dir.X * EdgeM + Across.X * SideM, GroundY, PlayerFeet.Z + Dir.Z * EdgeM + Across.Z * SideM);
+}
+
+double S47FarmAnchors::LampEdgeNow(US47Main* M, FVector& OutAim, bool& bLit)
+{
+	bLit = false; OutAim = FVector(1, 0, 0);
+	if (!M || !M->Player) return LampPoolFallbackM;
+	const FVector EyeUE = M->Player->EyeUE();
+	OutAim = S47Three::ToThree(EyeUE + M->Player->ForwardUE() * 100.) - S47Three::ToThree(EyeUE);
+	const FS47Flashlight* Fl = M->Night ? M->Night->Flashlight.Get() : nullptr;
+	if (!Fl || !Fl->bHave || !Fl->bOn) return LampPoolFallbackM;
+	bLit = true;
+	if (const USpotLightComponent* L = Fl->Light())
+	{
+		const FVector At = L->GetComponentLocation();
+		OutAim = S47Three::ToThree(At + L->GetForwardVector() * 100.) - S47Three::ToThree(At);
+	}
+	float Cd = 0, Range = 0, Cone = 0;
+	FS47Flashlight::BeamFor(FS47Flashlight::FlashlightOn(), Fl->Grade, Cd, Range, Cone);
+	return LampPoolEdgeM(Cd);
+}
+
+double S47FarmAnchors::LampBodyYaw(const FVector& BodyAt, const FVector& PlayerFeet, double Sign)
+{
+	const double Face = FMath::Atan2(PlayerFeet.Z - BodyAt.Z, PlayerFeet.X - BodyAt.X);
+	return FMath::UnwindRadians(Face + (Sign < 0 ? -1. : 1.) * FMath::DegreesToRadians(LampBodyOffDeg));
+}
+
 S47FarmAnchors::FLampDo S47FarmAnchors::LampStep(const FLampIn& In)
 {
 	FLampDo Do; // it stands, watched or not
@@ -298,6 +340,12 @@ bool S47FarmAnchors::SelfTest(TArray<FString>& Lines)
 		Check(W.Speed == 0 && !W.bHeadFollows && U.Speed == 0 && U.bHeadFollows && B.Speed == 0 && !B.bHeadFollows
 			&& FMath::IsNearlyEqual(FVector2D(Spot.X, Spot.Z).Size(), LampEdgeM, 1e-6) && Spot.X > 0 && Spot.Z > 0,
 			TEXT("the Pale One stands at the lamp's edge, on the line to where it came out; its head turns only unwatched, and only to what it perceives"));
+		const FVector Pool = LampPoolSpot(FVector(0, 2, 0), FVector(0, -3, 5), 10, LampPoolSideM, 1.5);
+		const double Yaw = LampBodyYaw(Pool, FVector(0, 2, 0), 1);
+		const double Off = FMath::RadiansToDegrees(FMath::Abs(FMath::UnwindRadians(Yaw - FMath::Atan2(-Pool.Z, -Pool.X))));
+		Check(FMath::IsNearlyEqual(LampPoolEdgeM(520), 10., .05) && LampPoolEdgeM(1e6) == LampPoolMaxM && LampPoolEdgeM(1) == LampPoolMinM && LampPoolEdgeM(0) == LampPoolFallbackM
+			&& FMath::IsNearlyEqual(Pool.Z, 10., 1e-9) && FMath::IsNearlyEqual(FMath::Abs(Pool.X), LampPoolSideM, 1e-9) && Pool.Y == 1.5 && FMath::IsNearlyEqual(Off, LampBodyOffDeg, 1e-6),
+			TEXT("the pool's edge: about 10 m for the two-cell flashlight, along the aim and a little across, the body turned 80 degrees off the player"));
 	}
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Farm"));

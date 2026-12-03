@@ -36,12 +36,12 @@
 //      StartPendingNightChoice, Eligible unforced, the place draw, which on the Seat may pick the farm (ANCHOR-YARD-20261203), Start,
 //      Apply and its LoudSlots claim); town lights or nothing in 10 s: logged, and F10's path (ForceAt, "farm") labelled FORCED. Then: "the lights are in place" -> 8 s facing away -> a1_away.png (lights out of
 //      view) -> the view on the Stage, held 3 s -> a2_stage.png -> the rise -> a3_rise.png; expected "S47: gaze farm:mesa_light seen".
-//   B  farm:lamp_edge. 23:15 (the barn the lights armed has had its turn). The farm armed by its own ArmFarm, the player on foot 6 m
-//      from the marks with the lamp on (on the Seat), the kind set to the Pale One by TestRollWho(0) (through PickWho, as F10's "as in
+//   B  farm:lamp_edge (ANCHOR-FIX2-20261203: at the pool's real edge, LampEdgeNow, its body turned 80 degrees off the player). 23:15
+//      (the barn the lights armed has had its turn). The farm armed by its own ArmFarm, the player on foot 6 m from the marks with the lamp on (on the Seat), the kind set to the Pale One by TestRollWho(0) (through PickWho, as F10's "as in
 //      play" entry does; the director hushed, TestHush, so none of its own events shuts the visit's quiet gate); the visit then comes
 //      by its own gates (dark, quiet, their hours, 12 s dwell, the rhythm). Not come (the arm's dice, or a gate): F10's TestReadyVisit (FORCED), then TestVisit(1) (FORCED, the player counted noticed). At the lamp's edge:
 //      looked at 1.5 s -> b1_watched.png (it must stand still), looked away 4 s, looked back -> b2_lookback.png (its head turned: the
-//      crab rig's "head" bone measured in component space, best effort); then away until its gaze line.
+//      crab rig's "head" bone measured in component space, 20 degrees or more wanted, best effort); then away until its gaze line.
 // <dir>/anchor-shots.txt: each step PASS/FAIL/SKIP (UNVERIFIED where the test cannot measure), distances, and every anchor/gaze line the
 // log carried. s47.anchor.Farm 0: SKIP, nothing started. s47.gaze.Log 0: the gaze steps SKIP. Ends "S47: anchor shots done" and quits.
 // Nothing of normal play: the hook needs this flag and a /tmp UserDir; no player-facing text.
@@ -415,7 +415,13 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    return;
   }
   AsRun.EdgeFeet=Site.BodyFeetNow();
-  AsStep(TEXT("B2 at the lamp's edge"),TEXT("PASS"),FString::Printf(TEXT("%.1f m from the player (LampEdgeM %.0f); %s"),AsFlat(AsRun.EdgeFeet,Feet),S47FarmAnchors::LampEdgeM,*Line.TrimStartAndEnd()));
+  {
+   // ANCHOR-FIX2-20261203: where the lamp's pool ends now (S47FarmAnchors::LampEdgeNow), give or take its step across and the ground
+   FVector EdgeAimNow=FVector::ZeroVector;bool bEdgeLitNow=false;
+   const double EdgeWant=S47FarmAnchors::LampEdgeNow(M,EdgeAimNow,bEdgeLitNow);
+   const double EdgeGot=AsFlat(AsRun.EdgeFeet,Feet);
+   AsStep(TEXT("B2 at the lamp's edge"),FMath::Abs(EdgeGot-EdgeWant)<=1.5?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f m from the player (the pool's edge %.1f m, lamp %s, 1.5 m allowed); %s"),EdgeGot,EdgeWant,bEdgeLitNow?TEXT("lit"):TEXT("off"),*Line.TrimStartAndEnd()));
+  }
   AsAim(P,AsRun.EdgeFeet+FVector(0,.45,0));
   Go(34,1.5);return; // (held on it: S47Gaze's "seen" is 1 s within 15 degrees)
  }
@@ -453,7 +459,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(AsRun.bHead0&&bHead1)
   {
    const double Turn=FMath::RadiansToDegrees(AsRun.Head0.AngularDistance(Head1));
-   AsStep(TEXT("B4 b2_lookback: head turned while unwatched"),Turn>=8.?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("the 'head' bone turned %.1f deg (component space) between b1 and b2; body moved %.3f m"),Turn,FVector::Dist(Now,AsRun.EdgeFeet)));
+   AsStep(TEXT("B4 b2_lookback: head turned while unwatched"),Turn>=20.?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("the 'head' bone turned %.1f deg (component space) between b1 and b2; body moved %.3f m"),Turn,FVector::Dist(Now,AsRun.EdgeFeet)));
   }
   else AsStep(TEXT("B4 b2_lookback: head turned while unwatched"),TEXT("UNVERIFIED"),TEXT("no posed mesh with a 'head' bone found at the body: see the two pictures"));
   if(const S47Gaze::FWatcher* W=S47Gaze::Find(TEXT("farm:lamp_edge")))

@@ -110,6 +110,21 @@ namespace S47FarmAnchors
 	// ---- farm:lamp_edge ----
 	// Where it is put: LampEdgeM from the player on the line to where its body came out (flat), on that ground height. Pure.
 	SIGNAL47_API FVector LampEdgeSpot(const FVector& PlayerFeet, const FVector& BodyAt, double EdgeM);
+	// ANCHOR-FIX2-20261203 (the playtest's pictures: at 16 m it was a dark shape past the pool, not at the edge of the lamp's light). Where
+	// the pool really ends: the distance at which the lamp's axis light (Cd / d^2) falls to LampPoolLux, clamped to LampPoolMinM..MaxM
+	// (the two-cell flashlight: about 10 m; the six-volt lamp: about 14 m); LampPoolFallbackM when the lamp is off or unknown. The body
+	// is put there along the lamp's aim (flat), LampPoolSide of the way across toward where it came out, so the pool's edge grazes its
+	// legs; its body turned LampBodyOffDeg off facing the player (the head, turning toward what it perceives while unwatched, then reads).
+	inline constexpr double LampPoolLux = 5.2, LampPoolMinM = 8, LampPoolMaxM = 14, LampPoolFallbackM = 10, LampPoolSideM = 1.1, LampBodyOffDeg = 80;
+	SIGNAL47_API double LampPoolEdgeM(double Cd); // pure
+	// EdgeM along AimFlat (x, z; need not be unit) from the player's feet, SideM across it (positive: to the aim's right, x/z turned a
+	// quarter), at GroundY. Pure.
+	SIGNAL47_API FVector LampPoolSpot(const FVector& PlayerFeet, const FVector& AimFlat, double EdgeM, double SideM, double GroundY);
+	// The player's lamp now: the pool's edge distance (LampPoolEdgeM, or the fallback when it is off), and its aim (three-space; the view
+	// when the lamp has no light). bLit: the lamp is on.
+	SIGNAL47_API double LampEdgeNow(US47Main* M, FVector& OutAim, bool& bLit);
+	// The body's yaw (atan2 of z, x, as FS47FarmSite) LampBodyOffDeg off facing PlayerFeet, to Sign's side. Pure.
+	SIGNAL47_API double LampBodyYaw(const FVector& BodyAt, const FVector& PlayerFeet, double Sign);
 	struct FLampIn
 	{
 		bool bWatched = false;   // the player looks at it now (S47Gaze, GlanceDeg, clear)
