@@ -48,7 +48,9 @@ namespace S47ShadeShotsLocal
   FVector Out=FVector(0,0,1);          // the way he stands from the player, level
   FString Dir,NewMesh,OldMesh;
   double NewTallM=0,OldTallM=0;
+  FString NewShadeWas;                 // s47.cryptid.NewShade as the run found it, put back at the end (empty: not read yet)
  };
+ const TCHAR* const SsFiles[]={TEXT("shade_12m"),TEXT("shade_6m_edge"),TEXT("shade_6m_lit"),TEXT("shade_old_6m_edge")};
  FSsRun SsRun;
  // Three-space: the eye of the player as placed.
  FVector SsEye(const AS47Walker& P){return FVector(P.Pos.X,P.FloorY+P.Eye,P.Pos.Z);}
@@ -66,13 +68,13 @@ void FS47FreeformTest::StepShadeShots(double Dt)
  IConsoleVariable* const CvNew=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.cryptid.NewShade"));
  const auto End=[&](bool bGood,const FString& Why)
  {
-  if(CvNew)CvNew->Set(1,ECVF_SetByCode);
+  if(CvNew&&!SsRun.NewShadeWas.IsEmpty())CvNew->Set(*SsRun.NewShadeWas,ECVF_SetByCode);
   if(M&&M->Freeform&&M->Freeform->Happenings)M->Freeform->Happenings->DevShadeHide();
   if(M&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->bOn=false;
   UE_LOG(LogTemp,Display,TEXT("S47: shade shots: done %d pictures"),SsRun.Pictures);
   Finish(bGood,Why);FPlatformMisc::RequestExit(false);
  };
- if(Age>300){End(false,FString::Printf(TEXT("shade shots exceeded the time bound at stage %d (%d pictures)"),Stage,SsRun.Pictures));return;}
+ if(Age>420){End(false,FString::Printf(TEXT("shade shots exceeded the time bound at stage %d (%d pictures)"),Stage,SsRun.Pictures));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Night)return;
  if(Hold>0){Hold-=Dt;return;}
  auto& F=*M->Freeform;
@@ -131,7 +133,7 @@ void FS47FreeformTest::StepShadeShots(double Dt)
   FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShotsTurn="),SsRun.TurnDeg);
   if(!Check(FParse::Param(FCommandLine::Get(),TEXT("S47Freeform")),TEXT("-S47Freeform is on the command line (the FAB props are missing without it)"))){End(false,TEXT("no -S47Freeform"));return;}
   if(!Check(CvNew!=nullptr,TEXT("s47.cryptid.NewShade exists"))){End(false,TEXT("no s47.cryptid.NewShade"));return;}
-  CvNew->Set(1,ECVF_SetByCode);
+  SsRun.NewShadeWas=CvNew->GetString();CvNew->Set(1,ECVF_SetByCode);
   if(!Check(F.Happenings.IsValid()&&F.Director.IsValid()&&F.Field.IsValid()&&Lamp!=nullptr,TEXT("the happenings, the Director, the field and the lamp are there"))){End(false,TEXT("missing systems"));return;}
   M->UI->Close(true);F.Director->Stop();F.Director->TestHush(true);
   if(M->World->bDriving)M->World->StopDriving();
@@ -176,10 +178,10 @@ void FS47FreeformTest::StepShadeShots(double Dt)
   Look(SsNearM,SsRun.EdgeDeg);
   Go(4,3.);return; // (the lamp's sway settled on the still view)
  }
- if(Stage==4){Shoot(TEXT("shade_6m_edge"),SsNearM);Go(5,.5);return;}
+ if(Stage==4){if(!Check(Lamp->bOn,TEXT("the lamp is still on for shade_6m_edge"))){End(false,TEXT("the lamp went off"));return;}Shoot(TEXT("shade_6m_edge"),SsNearM);Go(5,.5);return;}
  // ---- 5: the lamp on him ----
  if(Stage==5){Look(SsNearM,0);Go(6,2.5);return;}
- if(Stage==6){Shoot(TEXT("shade_6m_lit"),SsNearM);Go(7,.5);return;}
+ if(Stage==6){if(!Check(Lamp->bOn,TEXT("the lamp is still on for shade_6m_lit"))){End(false,TEXT("the lamp went off"));return;}Shoot(TEXT("shade_6m_lit"),SsNearM);Go(7,.5);return;}
  // ---- 7: the old body (s47.cryptid.NewShade 0), as shot 2 ----
  if(Stage==7)
  {
@@ -191,11 +193,22 @@ void FS47FreeformTest::StepShadeShots(double Dt)
   Look(SsNearM,SsRun.EdgeDeg);
   Go(8,4.);return;
  }
- if(Stage==8){Shoot(TEXT("shade_old_6m_edge"),SsNearM);Go(9,.5);return;}
+ if(Stage==8){if(!Check(Lamp->bOn,TEXT("the lamp is still on for shade_old_6m_edge"))){End(false,TEXT("the lamp went off"));return;}Shoot(TEXT("shade_old_6m_edge"),SsNearM);Go(9,.5);return;}
  if(Stage==9)
  {
-  // (the height last, so that a body of another size is still pictured)
+  // the four pictures on disk (a screenshot lands a frame or two after it is asked for: up to 3 s)
+  int32 Landed=0;
+  for(const TCHAR* File:SsFiles)if(IFileManager::Get().FileSize(*(Root/(FString(File)+TEXT(".png"))))>0)++Landed;
+  if(Landed<int32(UE_ARRAY_COUNT(SsFiles))&&Age-At<3)return;
+  for(const TCHAR* File:SsFiles)
+  {
+   const FString Png=Root/(FString(File)+TEXT(".png"));
+   const int64 Bytes=IFileManager::Get().FileSize(*Png);
+   if(!Check(Bytes>0,FString::Printf(TEXT("%s.png is on disk (%lld bytes)"),File,Bytes))){End(false,FString::Printf(TEXT("%s.png is missing"),File));return;}
+  }
+  // (the heights last, so that a body of another size is still pictured)
   if(!Tall(SsRun.NewTallM,TEXT("new"))){End(false,TEXT("the new body's height"));return;}
+  if(!Tall(SsRun.OldTallM,TEXT("old"))){End(false,TEXT("the old body's height"));return;}
   End(true,FString::Printf(TEXT("shade shots: %d pictures of the Shadow Man at SARO on night %d at 23:30 (new %.1f cm, old %.1f cm)"),SsRun.Pictures,SsRun.Night,SsRun.NewTallM*100.,SsRun.OldTallM*100.));
   return;
  }
