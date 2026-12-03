@@ -128,6 +128,7 @@
 #include "S47NightLog.h" // FELT-WEEK1-REST (8)
 #include "S47UfoClose.h" // UFO-CLOSE-20261203
 #include "S47Gaze.h" // GAZE-20261203
+#include "S47CraftBody.h" // UFO-BODIES-20261203
 #include "Components/MaterialBillboardComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
@@ -915,6 +916,8 @@ struct FS47Happenings::FProp
  // RIG-NORDIC-COSMIC-20261122: the Nordic's or the Cosmic one's own rig and clips over its static body (Parts[0], undrawn under it:
  // S47FigureRig.h), stepped while shown; null without them in this build (the static body drawn as before).
  TSharedPtr<FS47FigureRig> Rig;
+ // UFO-BODIES-20261203 (s47.craft.Bodies): the lander's dark body over its three glow balls; made the first time it is shown with it 1
+ TSharedPtr<FS47CraftBody> Craft;uint32 CraftSeed=0;
  // Its rig is not made yet: the prop was built with s47.alien.RigNordicCosmic 0 (nothing of the rig loaded for the static look), and
  // ShowProp makes it the first time the figure comes into view with it 1. Tried once.
  bool bRigLater=false;
@@ -2760,6 +2763,24 @@ bool FS47Happenings::DevDriveOutRig(FVector& RigAt,double& Yaw,double& Age,bool&
  RigAt=P->Foot;Yaw=P->Yaw;Age=DriveOutAge;bNew=bDriveOutNew;
  return true;
 }
+// UFO-BODIES-20261203 (s47.craft.Bodies 1): the lander (the landing, and the craft lights over the car, the dish and the echo that use it)
+// carries a dark body over its glow balls: the prop's own Foot and Yaw, so its path, timing and sight points are as before. 0: never made.
+namespace S47HapCraft
+{
+ template<class TProp> void Pose(TProp& P,AS47Web* W,double Seconds)
+ {
+  if(P.Kind!=TEXT("lander"))return;
+  if(!P.bShown||!P.bPosed||!S47CraftBody::On()){if(P.Craft)P.Craft->Hide();return;}
+  if(!P.Craft)P.Craft=MakeShared<FS47CraftBody>();
+  FS47CraftBody::FFrame F;
+  F.CentreUE=S47Three::ToUE(P.Foot);F.ForwardUE=S47Three::DirToUE(S47Three::Euler(0,P.Yaw,0).RotateVector(FVector(0,0,-1)));
+  F.SizeM=26;F.Seconds=Seconds;F.Lamp=FLinearColor(1.f,.78f,.5f);
+  // its three glow balls as posed (their size with the twinkle's): each under the belly by ClearM or outside the footprint
+  for(const auto& Pt:P.Parts)if(Pt.Glow)if(const UStaticMeshComponent* C=Pt.C.Get())F.Lights.Add(FVector4(C->GetComponentLocation(),C->GetComponentScale().GetMax()*50.));
+  if(F.Lights.IsEmpty()){F.LiftK=.5;F.LiftM=8;}
+  P.Craft->Show(W,P.CraftSeed,F);
+ }
+}
 void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt)
 {
  if(P.bPosed&&!P.bLife&&P.Foot.Equals(Foot,.01)&&FMath::IsNearlyEqual(P.Yaw,Yaw,.001)&&Tilt.Equals(FQuat::Identity,1e-4))return;
@@ -2784,6 +2805,7 @@ void FS47Happenings::PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQua
   const S47Hap::FDevilPuff D=S47Hap::DevilPuff(I,Yaw);
   F->SetWorldLocation(S47Three::ToUE(Foot+Tilt.RotateVector(D.At)));F->SetWorldScale3D(FVector(D.R/5.,D.R/5.,D.H/5.));
  }
+ if(P.Kind==TEXT("lander")){P.CraftSeed=uint32(Now.Serial);S47HapCraft::Pose(P,M?M->Web.Get():nullptr,M?M->T:0.);} // UFO-BODIES-20261203: by the act's serial
 }
 // FIGURE-LIFE-20261122 (S47FigureLife): a figure body posed with its life: Tilt about its feet (the sway, the lean, the scenario's own),
 // Scale its breath in the figure's own frame (y up: the parts' places and sizes about the feet). Always posed: the caller asks only when the
@@ -2954,6 +2976,7 @@ void FS47Happenings::ShowProp(FProp& P,bool bOn)
   }
   else P.Rig->Hide();
  }
+ if(P.Kind==TEXT("lander"))S47HapCraft::Pose(P,M->Web.Get(),M->T); // UFO-BODIES-20261203: shown and hidden with the prop
 }
 void FS47Happenings::PropBeam(FProp& P,const FVector& From,const FVector& Aim,double Cd,double Radius)
 {

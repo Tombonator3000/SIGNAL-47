@@ -103,6 +103,7 @@
 #include "S47RoadAnchors.h" // ANCHOR-ROAD-20261203
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
+#include "S47CraftBody.h" // UFO-BODIES-20261203
 
 // TOMTEST-20261125 (Tom, 0.9.208, day 4 10:52: at the remote feeder before noon with WORTH A LOOK on the note, "nothing happens there"):
 // the feeder's substation stands where the land is the diner's area, not the road's (the play log: "diner (7885 526)"), and the trail's
@@ -307,6 +308,7 @@ struct FS47FreeformDirector::FEffects
  // drawn only in the field camera's exposure (as the orbs' films). The shared sound for them, the orbs and the close pass.
  FS47StrangeLights LowRig;
  bool bLowRig=false;
+ FS47CraftBody FlyBody; // UFO-BODIES-20261203 (s47.craft.Bodies): the dark body over the response and flyover lamps
  bool bLowFilmShown=false; // SKY-FLICKER-20261125: the field camera's exposure has the spheres drawn (OnExposure); else FilmOnly keeps them out
  FS47StrangeSound LowSound{ES47StrangeKind::Low};
  FS47StrangeSound OrbSound{ES47StrangeKind::Orb,false,true};
@@ -457,7 +459,7 @@ struct FS47FreeformDirector::FEffects
   if(!CanTouchWorld())return;
   if(Ufo)Ufo->Hide();
   for(FS47OrbBuzz& Bz:OrbBuzz)Bz.Stop();
-  LowRig.Hide();LowSound.Stop();OrbSound.Stop();PassSound.Stop();
+  LowRig.Hide();LowSound.Stop();OrbSound.Stop();PassSound.Stop();FlyBody.Hide();
   TruckRig.Hide();TruckBuzz.Stop(); // SCEN-ARRAYORBS-20261121
   for(int32 I=0;I<FS47DuskOrb::Count;++I)if(OrbShadow[I]){if(auto* L=OrbLight[I].Get())L->SetCastShadows(false);OrbShadow[I]=false;}
   for(int32 I=0;I<FS47DuskOrb::Count;++I){if(auto* Fx=OrbFx[I].Get())Fx->DeactivateImmediate();if(auto* L=OrbLight[I].Get())L->SetVisibility(false);}
@@ -1565,6 +1567,20 @@ void FS47FreeformDirector::Draw()
    }
    Slots.Add(S);Ats.Add(S.At);Shows.Add(S.Show);
   }
+  // UFO-BODIES-20261203 (s47.craft.Bodies 1): the response and flyover lamps (a ten-metre line, Parts 1..3 above) sit under one dark
+  // body by the event's place, on the same centre and drift; the spheres, the lights and what sight and the camera read are as before
+  if(bShownHere&&!Farm&&(Event==TEXT("response_lights")||Event==TEXT("flyover"))&&S47CraftBody::On())
+  {
+   const double Side=Event==TEXT("response_lights")?0:Age*5.;
+   FS47CraftBody::FFrame Bf;Bf.CentreUE=S47Three::ToUE(Anchor+FVector(Side,FMath::Sin(Age*.2)*.6,0));Bf.ForwardUE=FVector(1,0,0);
+   Bf.SizeM=17;Bf.Seconds=Age;Bf.Lamp=S47Three::Hex(0xff4936);Bf.BankDeg=3.*FMath::Sin(Age*.2);
+   // the three lamps where they were just placed (Parts 1..3), with their glow: under the belly or outside the footprint
+   for(int32 I=1;I<4&&I<Effects->Parts.Num();++I)if(const UStaticMeshComponent* C=Effects->Parts[I].Get())Bf.Lights.Add(FVector4(C->GetComponentLocation(),FMath::Max(40.,C->GetComponentScale().GetMax()*50.)));
+   if(Bf.Lights.IsEmpty())Bf.LiftK=.6;
+   Bf.Opacity=FMath::Clamp(Age/2.,0.,1.);
+   Effects->FlyBody.Show(M->Web.Get(),uint32(Seed0)+(Event==TEXT("flyover")?7u:3u),Bf);
+  }
+  else Effects->FlyBody.Hide();
   if(Effects->bLowRig){if(bShownHere)Effects->LowRig.Frame(Slots,M->Player->EyeUE(),M->Player->ForwardUE(),Age,bLowFx,bCalmLow);else Effects->LowRig.Hide();}
   const FVector LowEar=M->Player?S47Three::ToThree(M->Player->EyeUE()):FVector::ZeroVector;
   const FS47EventPlaces* LowPlaces=PlacesOf(M);const FS47EventPlace* LowPlace=Farm&&LowPlaces?LowPlaces->Find(LightPlace):nullptr;

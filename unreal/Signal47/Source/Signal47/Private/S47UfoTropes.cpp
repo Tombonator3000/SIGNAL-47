@@ -40,6 +40,7 @@
 #include "S47WebAudio.h"
 #include "S47World.h"
 #include "SS47FieldMap.h"
+#include "S47CraftBody.h" // UFO-BODIES-20261203
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47UfoTropes, Log, All);
 
@@ -97,6 +98,7 @@ namespace S47UfoTropesLocal
   FVector Lights[4];FVector Vel=FVector::ZeroVector,LastAt=FVector::ZeroVector,Fwd=FVector(0,0,-1);bool bHaveLast=false;
   TSharedPtr<FS47StrangeLights> Rig;bool bRig=false;TSharedPtr<FS47StrangeSound> Hum;
   TSharedPtr<FS47StrangeLights> Rig4;bool bRig4=false; // HIVE-MARK2-20261203: the fourth light's own rig, built only when the mark wants it
+  TSharedPtr<FS47CraftBody> Body; // UFO-BODIES-20261203 (s47.craft.Bodies): one dark body under the two or three lights, made on its first frame
   double EndDeg=0,PostIn=0;FString Area;
   S47HiveMark::FMark Mk;bool bMk=false; // HIVE-MARK2-20261203 (2.4 H): the fourth light, by the week
  };
@@ -519,6 +521,7 @@ namespace S47UfoTropesLocal
   P.bOn=false;
   if(P.bRig&&P.Rig.IsValid())P.Rig->Hide();
   if(P.bRig4&&P.Rig4.IsValid())P.Rig4->Hide();
+  if(P.Body.IsValid())P.Body->Hide(); // UFO-BODIES-20261203
   if(P.Hum.IsValid())P.Hum->Stop(.5);
   if(M&&M->Omen){FS47OmenSource Src;Src.Id=TEXT("lure:pacer");M->Omen->Post(Src,0);}
   if(bRecord&&M&&M->Freeform)
@@ -611,6 +614,23 @@ namespace S47UfoTropesLocal
    }
    const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
    P.Rig->Frame(Slots,M->Player->EyeUE(),M->Player->ForwardUE(),P.Age,bLowFx,bCalm);
+   // UFO-BODIES-20261203 (s47.craft.Bodies 1): the lights sit on one dark body (by the pacer's seed) at their centre, along their line
+   // and as long as it; the lights, their path and the sight on them are as before. 0: no body.
+   if(S47CraftBody::On()&&P.N>0)
+   {
+    if(!P.Body.IsValid())P.Body=MakeShared<FS47CraftBody>();
+    FVector Mid=FVector::ZeroVector;for(int32 I=0;I<P.N;++I)Mid+=P.Lights[I];Mid/=P.N;
+    const FVector Span=P.Lights[0]-P.Lights[P.N-1];
+    FS47CraftBody::FFrame Bf;Bf.CentreUE=S47Three::ToUE(Mid);
+    Bf.ForwardUE=S47Three::DirToUE(FVector(Span.X,0,Span.Z).Size()>1.?FVector(Span.X,0,Span.Z):P.Fwd);
+    Bf.SizeM=FVector(Span.X,0,Span.Z).Size()+(P.bNear?7.:10.);Bf.Seconds=P.Age;Bf.Lamp=FLinearColor(1.f,.42f,.16f);
+    // each light (its glow's half size) under the belly or outside the footprint, the fourth too when it flies
+    for(int32 I=0;I<P.N;++I)Bf.Lights.Add(FVector4(S47Three::ToUE(P.Lights[I]),(P.bNear?1.1:2.6)*50.));
+    if(bFourth)Bf.Lights.Add(FVector4(S47Three::ToUE(P.Lights[3]),(P.bNear?1.1:2.6)*40.));
+    Bf.Opacity=Slots[0].Show;Bf.BankDeg=4.*FMath::Sin(P.Age*.35);
+    P.Body->Show(M->Web.Get(),uint32(P.Seed),Bf);
+   }
+   else if(P.Body.IsValid())P.Body->Hide();
    if(bFourth&&P.bRig4&&P.Rig4.IsValid())
    {
     // the fourth: first in week 3 (no lead of its own), a little smaller; at the lure place it stays when the three drop
