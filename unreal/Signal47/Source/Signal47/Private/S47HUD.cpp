@@ -318,6 +318,7 @@
 #include "S47NightTally.h"
 #include "S47NightBudget.h"
 #include "S47NightPage.h"
+#include "S47NightShape.h"
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
 #include "S47Crosstalk.h"
@@ -494,6 +495,8 @@ void AS47HUD::Start()
 		bOk &= S47NightTally::SelfTest(Lines); // NIGHT-TALLY-20261203: the spine counted (exempt, never refused), no stacking while a loud act is in progress, seeded draws the same for the same seed, night and salt (pure, bounded; the live path restored)
 		S47SelfTestStep(TEXT("S47NightBudget::SelfTest"));
 		bOk &= S47NightBudget::SelfTest(Lines); // NIGHT-BUDGET-20261203: the curve per night 1-30, the cost table and earliest nights (near: night 5 and 22:00), a night's points spent and saved, the plan's holds in points, the seeded order, switch 0 = the old choices for fixed seeds (pure, bounded)
+		S47SelfTestStep(TEXT("S47NightShape::SelfTest"));
+		bOk &= S47NightShape::SelfTest(Lines); // NIGHT-SHAPE-20261203: the night's phases for scripted nights (clock and arrival), loud refused in Signs and Afterglow and let in the Peak, exempt always, the chase home, save and load, switch 0 = the old grants at a fixed seed (pure, bounded)
 		S47SelfTestStep(TEXT("S47NightPage::SelfTest"));
 		bOk &= S47NightPage::SelfTest(Lines); // NIGHT-PAGE-20261203: F10 "Tonight (N)": clock order, claimed/exempt/refused, started/ended, gaze and photo joined, the header (pure)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));

@@ -1,6 +1,7 @@
 #include "S47FarmSite.h"
 #include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47Hive.h"
+#include "S47NightShape.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Omen.h"
 #include "S47Rumble.h"
@@ -2487,6 +2488,7 @@ void FS47FarmSite::StepArrival(double Dist)
  if(bField||!Armed()||Raked()||!M||!M->Freeform||!M->World||M->World->bDriving||Dist>ArriveWithin)return;
  auto& F=*M->Freeform;
  const int32 Night=SiteNight();const FString Key=ArrivalKey(Place,Night);
+ S47NightShape::Arrived(Night,F.Clock(),FString::Printf(TEXT("the field site %s"),*Place)); // NIGHT-SHAPE-20261203: tonight's site reached (only its own night counts)
  if(F.HasFinding(Key))return;
  const double Clock=F.Clock();
  const int32 Tier=ByDaylight(Clock)?3:int32(S47NightTiers::AtClockPlace(Clock,FS47FreeformSession::NightOf(Clock),F.AwayOutdoorsNow())); // DARK-OUT-20261117

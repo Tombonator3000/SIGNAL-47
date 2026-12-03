@@ -126,6 +126,7 @@ namespace S47LoudSlots
  SIGNAL47_API S47J::FObj Save(); // the night's state (null: none), in the author's book
  SIGNAL47_API void Load(const S47J::FObj& O);
  SIGNAL47_API const FNight& Tonight(); // NIGHT-PAGE-20261203: the live night's book (read only; Night 0: none begun)
+ SIGNAL47_API FNight SwapForTest(const FNight& In); // NIGHT-SHAPE-20261203: a self-test runs the live path on its own book; the live one back
  SIGNAL47_API FString Readout(); // F10 and the log: "night 17: 1 of 2 slots (dread WrongCall); held: craft; refused: trope pacer"
  SIGNAL47_API void Reset();      // a new game (a Continue loads instead)
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
