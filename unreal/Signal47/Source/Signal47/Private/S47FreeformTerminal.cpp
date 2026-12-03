@@ -164,6 +164,20 @@ namespace S47FreeformTerminal
  FW Text(const FString& Value,int32 Tone){return Text(TAttribute<FString>(Value),TAttribute<int32>(Tone));}
  FW Paper(const FString& Value){return Text(Value);}
  FW Small(const FString& Value){return SNew(STextBlock).Text(FText::FromString(Value)).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6));}
+ FW SmallTyping(const FString& Whole,TFunction<int32()> Shown)
+ {
+  struct FTyped{int32 N=-1;FText Text;};
+  const TSharedRef<FTyped> Cache=MakeShared<FTyped>();
+  const auto Typed=[Whole,Shown,Cache]
+  {
+   const int32 N=Shown?FMath::Clamp(Shown(),0,Whole.Len()):Whole.Len();
+   if(N!=Cache->N){Cache->N=N;Cache->Text=FText::FromString(N>=Whole.Len()?Whole:N<=0?FString():Whole.Left(N)+TEXT("_"));}
+   return Cache->Text;
+  };
+  return SNew(SOverlay)
+   +SOverlay::Slot()[SNew(STextBlock).Text(FText::FromString(Whole)).Font(S47Style::Mono(20)).ColorAndOpacity(FLinearColor::Transparent).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6))]
+   +SOverlay::Slot()[SNew(STextBlock).Text_Lambda(Typed).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6))];
+ }
  // WHY-GREY-20261115: the reason line in the workstation's own look: the small mono size, amber frame on focus. R8A-20261117 (the
  // terminal critic: the reason under a grey key read as dim noise): it says what to do next, so it is the next action's amber.
  FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Amber,Amber);}
@@ -911,19 +925,25 @@ namespace S47FreeformTerminal
    // HORROR-CRIT3-20261203 (s47.hive.MarkPlain): with the mark shown in week 2 or 4 the carrier is a clear narrow peak while it is in the
    // window, half height between its keys; week 1, week 3 (too clean), 28-30 and the mark off exactly as before
    const bool bPlainMk=S47HiveMark::PlainStage(S47HiveMark::PlainOn(),Mk);
-   const S47HiveMark::FCarrierLook XtLook=S47HiveMark::CarrierLook(bPlainMk,double(Xt.Level),double(H),bXtLive,bXt,KeySigma);
+   // HORROR-CRIT4-20261203 (s47.hive.CleanReads; horror critique 4, change 1): nights 28-29 the carrier and its three in the plain sizes,
+   // so the three read and the gap after them reads as a gap (0: the old sizes, as before)
+   const bool bCleanReads=S47HiveMark::CleanReadsOn();
+   const bool bMissPlain=S47HiveMark::MissingPlain(bCleanReads,Mk);
+   const bool bPlainLook=bPlainMk||bMissPlain;
+   const S47HiveMark::FCarrierLook XtLook=S47HiveMark::CarrierLook(bPlainLook,double(Xt.Level),double(H),bXtLive,bXt,KeySigma);
    const double XtFull=XtLook.Full;
    const double XtX=XtLook.bDraw?Fx(Xt.Mhz):-1e9,XtAmp=XtLook.Amp,XtSigma=XtLook.Sigma;
    const double XtAt=bXtLive?double(Fx(Xt.Mhz)):-1e9,Delta=FMath::Max(double(Fx(Lo+.0008)-Fx(Lo)),KeySigma*1.7);
    double MarkX[4]={-1e9,-1e9,-1e9,-1e9},MarkH[4]={0,0,0,0},GapX=-1e9;
-   const bool bClean=bAhead;
+   // HORROR-CRIT4-20261203 (s47.hive.CleanReads): week 3's too-clean zone wide, ruler-flat and hard-edged; week 4 and 0 the old soft zone
+   const S47HiveMark::FCleanZone CleanZ=S47HiveMark::CleanZone(bCleanReads,Mk,bAhead,Delta,double(W));
    // HORROR-CRIT3-20261203 (s47.hive.MarkBigOnce; horror critique 3, change 2): the first lure night it shows here, plain: wider and
    // taller spurs that read on the glass without the GAIN; every later night as subtle as before
    const bool bBigMk=bMk&&S47HiveMark::BigNight(S47HiveMark::BigOnceOn(),Mk,Xt.Night,S47HiveMark::FirstShownFrom(S47HiveMark::EChannel::TuneZoom,8));
    // HORROR-CRIT3-20261203 (s47.hive.MarkRising): week 4 never weaker than week 2: its spurs at least the plain once's, the fourth on the
    // dial wide enough to show beside the amber TUNED line drawn over it (0: week 2's ordinary plain sizes, as before)
    const bool bRiseMk=S47HiveMark::RisingStage(S47HiveMark::RisingOn(),bPlainMk,Mk);
-   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bRiseMk?S47HiveMark::RisingSpurPx:bPlainMk?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
+   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bRiseMk?S47HiveMark::RisingSpurPx:bPlainLook?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
    double MarkW[4]={SpurW,SpurW,SpurW,SpurW};
    if(bMk)
    {
@@ -940,7 +960,8 @@ namespace S47FreeformTerminal
      const bool bFourth=I==Fourth;
      MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
      if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.; // (week 1 as before: barely, with the GAIN; Full is the old height there)
-     else MarkH[I]=Full*S47HiveMark::SpurHeightRising(bRiseMk,bPlainMk,bBigMk,bFourth,Beat==I);
+     else MarkH[I]=Full*S47HiveMark::SpurHeightRising(bRiseMk,bPlainLook,bBigMk,bFourth,Beat==I);
+     if(CleanZ.bDeadBetween&&Beat!=I)MarkH[I]=0.; // (HORROR-CRIT4-20261203: week 3 ruler-flat between its beats)
      if(bRiseMk&&bFourth)MarkW[I]=S47HiveMark::RisingFourthPx;
     }
     if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;
@@ -973,9 +994,14 @@ namespace S47FreeformTerminal
      Signal+=double(V.SpurGain[K])*H/200*(.75+.25*FMath::Sin(T*(7.+3*K)+K))*FMath::Exp(-FMath::Square((X-SpurX)/2.2));
     }
     // HIVE-MARK-20261203: too clean around its carrier from week 3; its sidebands
-    const double Clean=bClean?FMath::Clamp(1.-(FMath::Abs(X-XtAt)-2.5*Delta)/(.5*Delta),0.,1.):0.;
+    const double Clean=S47HiveMark::CleanAt(CleanZ,FMath::Abs(X-XtAt)); // (HORROR-CRIT4-20261203: CleanZone; 0 the old soft ramp exactly)
     double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/MarkW[K]));
-    const double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
+    double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
+    // HORROR-CRIT4-20261203 (s47.hive.CleanReads): nights 28-29, where the fourth should stand the floor drops flat for one beat spacing:
+    // no noise and no spur there, but the carrier's own term is kept whole (its flank runs into the gap), so the reading is a clean peak
+    // and a flat gap beside it; the card's own peak and the neighbour's key still draw. The gap begins two of the carrier's widths clear
+    // of it, so no step falls on the carrier's flank
+    if(bMissPlain&&S47HiveMark::InGap(X,GapX,Delta)&&FMath::Abs(X-XtAt)>=2.*XtSigma)Y=Y0+H*(.82+S47HiveMark::GapDipK)-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);
