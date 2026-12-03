@@ -23,6 +23,9 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvHonest(TEXT("s47.hive.HonestNotice"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 4): 1 the Hive counts the mark as noticed only when it was really looked at: a new foreign line in OPS / DAILY WORK's console log in view (not scrolled away) for 3 s with the page open, the TUNE zoom open with the mark drawn on it for 2 s. 0: as before (the page drawn with the line; 3 s listening near the carrier)."));
  TAutoConsoleVariable<int32> MkCvWander(TEXT("s47.hive.RangeWander"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 5): 1 the OPS line's distance in light years is no countdown: it wanders per game from night to night (weeks 2-3 between -14 and -30, once in to -2..-6 for one night and far again the next), closes in only in week 4 (-1..-12, still not in order), -0 only on night 30, never 47. 0: as before (-31 on night 8 creeping to -0)."));
  TAutoConsoleVariable<int32> MkCvFirst(TEXT("s47.hive.FirstFourth"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 8; with s47.hive.MarkRest): 1 the week-1 fourth comes: the first sky print taken on night 6 or 7, with the low lights in it or none, carries the fourth point (once in the week; more frames that night too). 0: only the low lights photographed on the week's one night."));
+ // HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
+ TAutoConsoleVariable<int32> MkCvClean(TEXT("s47.hive.CleanReads"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 1: week 3 and night 28 on TUNE read as an ordinary quiet graph): 1 week 3's too-clean zone round the Hive's carrier on the TUNE zoom is wide (six beat spacings each side, at most a fifth of the plot), ruler-flat (no noise, no spur between its beats) with a hard edge where the noise starts again; nights 28-29 the carrier and its three spurs plain, and where the fourth should stand the floor drops flat for exactly one beat spacing. Weeks 1, 2 and 4 as before. 0: as before."));
+ TAutoConsoleVariable<int32> MkCvFallRise(TEXT("s47.hive.FallRising"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 3: week 4's waterfall blocks were smaller than week 2's): 1 week 4's marked traces in the waterfall are 1.5 times as wide and four rows long (twice week 2's area), the fourth further aside, and the burn after the carrier has gone keeps that size for 180 s. Weeks 1-3 as before. 0: as before."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -567,6 +570,46 @@ FVector S47HiveMark::SkyPointDir(const FVector& Forward,int32 Seed,int32 Shot)
  return (F+Right*FMath::Tan(Side)+Upv*FMath::Tan(Up)).GetSafeNormal();
 }
 
+// HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
+bool S47HiveMark::CleanReadsOn(){return S47HiveMarkLocal::MkCvClean.GetValueOnAnyThread()!=0;}
+S47HiveMark::FCleanZone S47HiveMark::CleanZone(bool bOn,const FMark& Mk,bool bAhead,double Delta,double PlotW)
+{
+ FCleanZone Z;
+ if(!bAhead)return Z;
+ const double Old=CleanOldDelta*Delta;
+ if(bOn&&Mk.bShow&&Mk.Stage==EStage::FourthFirst&&FMath::IsFinite(Delta)&&Delta>0.)
+ {
+  // week 3: wide, dead flat, a hard edge (never narrower than the old zone)
+  Z.Half=FMath::Max(Old,FMath::Min(CleanWideDelta*Delta,CleanWideMaxW*FMath::Max(0.,PlotW)));Z.Ramp=0;Z.bDeadBetween=true;
+  return Z;
+ }
+ Z.Half=Old;Z.Ramp=CleanOldRamp*Delta; // (as before: 2.5 spacings and a half-spacing ramp)
+ return Z;
+}
+double S47HiveMark::CleanAt(const FCleanZone& Z,double Dist)
+{
+ if(!(Z.Half>0.))return 0.;
+ if(!(Z.Ramp>0.))return Dist<=Z.Half?1.:0.;
+ return FMath::Clamp(1.-(Dist-Z.Half)/Z.Ramp,0.,1.);
+}
+bool S47HiveMark::MissingPlain(bool bOn,const FMark& Mk){return bOn&&Mk.bShow&&Mk.Stage==EStage::Missing;}
+bool S47HiveMark::InGap(double X,double GapX,double Delta){return FMath::IsFinite(X)&&FMath::IsFinite(GapX)&&Delta>0.&&FMath::Abs(X-GapX)<=.5*Delta;}
+bool S47HiveMark::FallRisingOn(){return S47HiveMarkLocal::MkCvFallRise.GetValueOnAnyThread()!=0;}
+S47HiveMark::FFallSize S47HiveMark::FallSize(bool bRising,bool bPlain,EStage S)
+{
+ FFallSize Z; // (as before: a dot one row tall, the fourth .03 aside, the burn a dot for 90 s)
+ if(!bPlain)return Z;
+ Z.Half=FallHalf;Z.Rows=FallRowsTall;Z.Fourth=FallFourth; // (weeks 2 and 4 plain, as HORROR-CRIT3 drew them)
+ if(bRising&&S==EStage::FourthIsYou)
+ {
+  Z.Half=FallHalf*FallRiseWide;Z.Rows=FallRiseRows;
+  Z.Fourth=FMath::Max(FallFourth,2.4f*Z.Half); // (the fourth clear of the three's wider traces)
+  Z.BurnHalf=Z.Half;Z.BurnRows=Z.Rows;Z.BurnS=FallRiseBurnS;
+ }
+ return Z;
+}
+float S47HiveMark::FallArea(const FFallSize& Z){return 2.f*Z.Half*float(Z.Rows);}
+
 // ---------------------------------------------------------------- self test (pure)
 bool S47HiveMark::SelfTest(TArray<FString>& Lines)
 {
@@ -867,6 +910,46 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    bFirst&=Deg>=4.&&Deg<=11.&&D.IsNormalized();
   }
   Check(bFirst,TEXT("the first fourth: any sky print on night 6 or 7, once in the week; a sky frame is aimed up; the unseen point a few degrees off the middle"));
+ }
+ // 10. HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
+ {
+  const auto CvIs1=[](const TCHAR* Name){const IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Name);return V&&V->GetInt()==1;};
+  FMark W1;W1.bShow=true;W1.Stage=StageFor(3);FMark W2=W1;W2.Stage=StageFor(10);FMark W3=W1;W3.Stage=StageFor(17);FMark W4=W1;W4.Stage=StageFor(24);
+  FMark N28=W1;N28.Stage=StageFor(28);FMark N29=W1;N29.Stage=StageFor(29);FMark Hid3=W3;Hid3.bShow=false;FMark Hid28=N28;Hid28.bShow=false;
+  // 1. the clean zone: week 3 wide, flat and hard-edged; week 4 and the switch off the old soft zone exactly; no zone where not ahead
+  {
+   const double Delta=20.,PlotW=1030.;
+   bool bClean=true;
+   const FCleanZone Z3=CleanZone(true,W3,true,Delta,PlotW),Z4=CleanZone(true,W4,true,Delta,PlotW),Off3=CleanZone(false,W3,true,Delta,PlotW),Hid=CleanZone(true,Hid3,true,Delta,PlotW);
+   bClean&=Z3.Half>=CleanOldDelta*Delta*2.&&Z3.Half<=CleanWideMaxW*PlotW+1e-9&&Z3.Ramp==0.&&Z3.bDeadBetween;
+   bClean&=CleanAt(Z3,0.)==1.&&CleanAt(Z3,Z3.Half)==1.&&CleanAt(Z3,Z3.Half+.01)==0.; // (a hard edge: flat to the last pixel, noise right after)
+   for(const FCleanZone& Old:{Z4,Off3,Hid})
+   {
+    bClean&=Old.Half==2.5*Delta&&Old.Ramp==.5*Delta&&!Old.bDeadBetween;
+    for(const double D:{0.,30.,50.,55.,60.,80.})bClean&=CleanAt(Old,D)==FMath::Clamp(1.-(D-2.5*Delta)/(.5*Delta),0.,1.);
+   }
+   bClean&=CleanAt(CleanZone(true,W2,false,Delta,PlotW),0.)==0.&&CleanAt(CleanZone(true,W1,false,Delta,PlotW),0.)==0.;
+   bClean&=CleanZone(true,W3,true,Delta,100.).Half==2.5*Delta; // (a narrow plot never makes it narrower than before)
+   Check(bClean&&CvIs1(TEXT("s47.hive.CleanReads")),TEXT("CleanReads: week 3's clean zone at least twice as wide, ruler-flat with a hard edge; week 4, the mark hidden and the switch 0 the old soft zone exactly; weeks 1-2 none; s47.hive.CleanReads default 1"));
+  }
+  // 1. the gap: only 28-29 shown with the switch; exactly one beat spacing wide at the fourth's place
+  {
+   bool bGap=MissingPlain(true,N28)&&MissingPlain(true,N29)&&!MissingPlain(false,N28)&&!MissingPlain(true,Hid28)&&!MissingPlain(true,W1)&&!MissingPlain(true,W2)&&!MissingPlain(true,W3)&&!MissingPlain(true,W4);
+   int32 Inside=0;for(int32 X=0;X<=400;++X)Inside+=InGap(double(X),200.,40.)?1:0;
+   bGap&=Inside==41&&InGap(180.,200.,40.)&&InGap(220.,200.,40.)&&!InGap(221.,200.,40.)&&!InGap(200.,-1e9,40.)&&!InGap(200.,-std::numeric_limits<double>::infinity(),40.)&&!InGap(200.,200.,0.)&&GapDipK>0.&&GapDipK<.1;
+   Check(bGap,TEXT("CleanReads: nights 28-29 plain with the gap one beat spacing wide where the fourth stood; never another week, the mark hidden or the switch 0"));
+  }
+  // 3. the waterfall rises: week 4's trace at least 1.5 x week 2's area; weeks 1 and 3 and the switch 0 as before
+  {
+   const auto Same=[](const FFallSize& A,const FFallSize& B){return A.Half==B.Half&&A.Rows==B.Rows&&A.Fourth==B.Fourth&&A.BurnHalf==B.BurnHalf&&A.BurnRows==B.BurnRows&&A.BurnS==B.BurnS;};
+   const FFallSize Was;
+   const FFallSize F1=FallSize(true,PlainStage(true,W1),W1.Stage),F2=FallSize(true,PlainStage(true,W2),W2.Stage),F3=FallSize(true,PlainStage(true,W3),W3.Stage),F4=FallSize(true,PlainStage(true,W4),W4.Stage);
+   const FFallSize Off4=FallSize(false,true,EStage::FourthIsYou),Off2=FallSize(false,true,EStage::Fourth);
+   bool bFall=FallArea(F4)>=1.5f*FallArea(F2)&&F4.Half>F2.Half&&F4.Rows>F2.Rows&&F4.Fourth>=2.f*F4.Half&&F4.BurnS>Was.BurnS&&F4.BurnHalf>Was.BurnHalf;
+   bFall&=Same(F1,Was)&&Same(F3,Was)&&Same(FallSize(true,false,EStage::FourthIsYou),Was);
+   bFall&=F2.Half==FallHalf&&F2.Rows==FallRowsTall&&F2.Fourth==FallFourth&&Same(F2,Off2)&&Same(Off4,Off2)&&Was.Half==.009f&&Was.Rows==1&&Was.Fourth==.03f&&Was.BurnS==90.;
+   Check(bFall&&CvIs1(TEXT("s47.hive.FallRising")),FString::Printf(TEXT("FallRising: week 4's waterfall trace %.3f against week 2's %.3f (at least 1.5x), wider and longer, the burn longer; weeks 1 and 3 and the switch 0 as before; s47.hive.FallRising default 1"),FallArea(F4),FallArea(F2)));
+  }
  }
  return bOk;
 }

@@ -210,6 +210,13 @@ public:
  // (false: he does not). ShadowRoot: the Plaza's frame (false: the building does not stand in this world).
  const FS47ShadowMan& ShadowMan() const{return SMan;}
  void DevShadowMan(){bShadowTest=true;SMan.Reset();}
+ // SHADE-SHOTS-20261203 (the picture test -S47ShadeShots=<dir> only, S47ShadeShotsTest.cpp): the Shadow Man's body stood still at Foot
+ // (three-space, on the ground) and turned to Face, by the game's own prop and pose (figure_near's "shade": its parts, paint and
+ // PoseProp's yaw toward the player). bOld: the shadow crossing's prop ("glimpse_shadow") instead, which the test has made after
+ // s47.cryptid.NewShade 0, so that it is the old painted body (ShadePath(): ShadePathFor(false,...)); the other one is hidden. Out: the
+ // drawn body's mesh path and its height in metres from its drawn bounds. False (nothing made) without the flag. DevShadeHide puts both away.
+ bool DevShadeAt(const FVector& Foot,const FVector& Face,bool bOld,FString& OutMesh,double& OutHeightM);
+ void DevShadeHide();
  bool ShadowFigure(FVector& Out) const;
  // D164 view test (S47M1ViewTest.cpp): a far sign forced (0 arroyo, 1 cairn, 2 tank, 3 feed) as if the player at SARO were due it; its source in
  // three-space; whether one runs; the town's glow forced; a road-local point in three-space.

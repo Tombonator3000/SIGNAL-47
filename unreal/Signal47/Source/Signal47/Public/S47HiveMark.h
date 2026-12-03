@@ -248,5 +248,34 @@ namespace S47HiveMark
  // never at the middle; the photo's fourth is laid .62 of a spacing on from it.
  SIGNAL47_API FVector SkyPointDir(const FVector& Forward, int32 Seed, int32 Shot);
 
+ // ---- HORROR-CRIT4-20261203 (scratch-bm/night-20261202/horror-critique4.md, changes 1 and 3) ----
+ // 1. s47.hive.CleanReads (1; TuneShots pictures d242: week 3 and night 28 read as an ordinary quiet graph): week 3's too-clean zone on
+ //    the TUNE zoom is wide (CleanWideDelta beat spacings each side of the carrier, at most CleanWideMaxW of the plot and never narrower
+ //    than before), ruler-flat (no noise, no spur between its beats) and ends in a hard edge where the noise starts again. Nights 28-29:
+ //    the carrier and its three spurs in the plain sizes, and where the fourth should stand the floor drops flat (GapDipK of the plot
+ //    lower, no noise, no spur) for exactly one beat spacing. Weeks 1, 2 and 4 as before. 0: as before.
+ SIGNAL47_API bool CleanReadsOn();
+ inline constexpr double CleanOldDelta = 2.5, CleanOldRamp = .5, CleanWideDelta = 6., CleanWideMaxW = .2, GapDipK = .045;
+ // Pure: the too-clean zone round the carrier, in px: Half each side, Ramp the soft edge after it (0: a hard edge); bDeadBetween: no
+ // spur between the beats inside it. bAhead: the stages whose spike comes early (weeks 3 and 4), as the zoom has always drawn it.
+ struct FCleanZone { double Half = 0, Ramp = 0; bool bDeadBetween = false; };
+ SIGNAL47_API FCleanZone CleanZone(bool bOn, const FMark& Mk, bool bAhead, double Delta, double PlotW);
+ // Pure: how clean the trace is at Dist px from the carrier, 0 to 1 (Ramp 0: 1 inside Half, 0 outside; else the old soft ramp exactly).
+ SIGNAL47_API double CleanAt(const FCleanZone& Z, double Dist);
+ // Pure: nights 28-29 drawn plain (the carrier and the three in the plain sizes, the gap): the switch, the mark shown, Missing.
+ SIGNAL47_API bool MissingPlain(bool bOn, const FMark& Mk);
+ // Pure: X lies in the gap, one beat spacing (Delta) wide, centred on the fourth's place GapX.
+ SIGNAL47_API bool InGap(double X, double GapX, double Delta);
+ // 3. s47.hive.FallRising (1; TuneShots pictures d242: week 4's waterfall blocks were smaller than week 2's): week 4's marked traces in
+ //    the waterfall are FallRiseWide times as wide and FallRiseRows rows long (the fourth further aside so the hook still reads), and the
+ //    burn after the carrier has gone keeps that size for FallRiseBurnS. Week 1, week 3 and week 2 as before. 0: as before.
+ SIGNAL47_API bool FallRisingOn();
+ inline constexpr float FallRiseWide = 1.5f; inline constexpr int32 FallRiseRows = 4; inline constexpr double FallBurnS = 90., FallRiseBurnS = 180.;
+ // Pure: a beat's trace in the waterfall: Half its half width (of the window), Rows rows down, Fourth how far aside the fourth stands;
+ // the burn's half width, rows and seconds. bPlain: PlainStage (weeks 2 and 4 with s47.hive.MarkPlain).
+ struct FFallSize { float Half = .009f; int32 Rows = 1; float Fourth = .03f; float BurnHalf = .009f; int32 BurnRows = 1; double BurnS = FallBurnS; };
+ SIGNAL47_API FFallSize FallSize(bool bRising, bool bPlain, EStage S);
+ SIGNAL47_API float FallArea(const FFallSize& Z); // a trace's area: its width times its rows
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

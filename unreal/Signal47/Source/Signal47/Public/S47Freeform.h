@@ -1757,6 +1757,7 @@ private:
  int32 RecoveryEpoch=0,JobSeed=470047,ActiveTerminal=-1;
  TWeakPtr<class SS47ScreenView> TerminalView;
  FString TerminalTitle; // FIX-20261110: the page on the glass (a new one is heard arriving)
+ uint32 TerminalPageEpoch = 0; // HORROR-CRIT4-20261203 (s47.hive.OpsType): moves each time a page is opened anew on the glass (a new title or a terminal opened), never on a rebuild of the same page
  int32 ServiceGuide=0,GuideServiceBaseline=0,GuideSupplyBaseline=0;
  // First shift tutorial (0 done/off, 1 accept a job at OPS, 2.. follows the job to filing).
  int32 Tutorial=0;FString TutorialJobId;void StepTutorial();FString TutorialObjective()const;
@@ -1891,6 +1892,7 @@ private:
  int32 OpsSection=0,ReceiverTab=0;
  TArray<S47FreeformOpsLog::FLine> OpsConsoleLines; // OPS-FREEFORM-20261203
  FString OpsCountedRow, OpsSeenRow; double OpsSeenAcc = 0, OpsSeenPaint = -1; // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): the OPS log's foreign line last counted as seen, and how long the newest has stood in view
+ FString OpsTypedRow, OpsTypeRow; double OpsTypeOpen = -1; uint32 OpsTypeEpoch = 0; // HORROR-CRIT4-20261203 (s47.hive.OpsType): the foreign row typed whole this session, and the one typing now (when it began, in which opening of the page)
  // RX-ACQUIRE-SKY-20261113: the job the chart's search is for, the job and state the receiver last chose its page for (a tab picked
  // by hand stays), when the page goes over to TUNE after a lock (real seconds; -1 none), and the sounds read once. None of it saved.
  bool bTestSky=false,bSkySoundsTried=false;FString SkyFixJob,SkyTabKey;double SkyHandAt=-1;

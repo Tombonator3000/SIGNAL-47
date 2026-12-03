@@ -155,6 +155,7 @@ bool FS47FreeformSession::TerminalBegin(int32 Screen,const FString& Title)
   if(M->Audio){M->Audio->Play(TEXT("rack_switch"),.34f);M->Audio->Beep(58.f,.42f,.060f,.02f,TEXT("sine"));M->Audio->Beep(116.f,.26f,.026f,.02f,TEXT("sine"));}
  }
  if(Screen>=0&&Screen<4)LastPage[Screen]=Title; // N1110 PC-WORLD-DISPLAY-04
+ if(!bSame||Title!=TerminalTitle)++TerminalPageEpoch; // HORROR-CRIT4-20261203 (s47.hive.OpsType): a page opened anew, not a rebuild
  if(Title!=TerminalTitle){TerminalPage(M->Audio,Title);TerminalTitle=Title;}
  return true;
 }
