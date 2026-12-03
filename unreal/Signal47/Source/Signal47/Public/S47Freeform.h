@@ -1008,6 +1008,8 @@ public:
  void StepCrosstalk(double Dt);
  void CrosstalkEar(double AudioFrom,double AudioTo,float Gain);
  bool CrosstalkTune(double& OutCloseness,bool& bOutLocked) const;
+ // NUMBERS-STATION-20261203: every CROSSTALK carrier on the air now for Card, MHz, into Out (at most Max); how many
+ int32 CrosstalkCarriersAt(const FS47Profile& Card,double* Out,int32 Max) const;
  bool CrosstalkTarget(const FS47HiveEmission& E,FVector2D& Out,FString& OutTarget) const;
  // TENSION-20261127 slice 2 (s47.tension.Promises): whether a circled CROSSTALK act (a night happening) is held for the player: its
  // circle's window open and the player not yet come into it, and not yet half an hour from the act's own end (OwnEndH, night hours,
@@ -1318,6 +1320,10 @@ public:
  // RX-SEARCH-SOUND-20261113: Tom's search sound under ACQUIRE and TUNE (S47RxSearch.h), stepped once a frame by the session
  TSharedPtr<class FS47RxSearch> RxSearch;
  void StepRxSearch(double Dt);
+ // NUMBERS-STATION-20261203 (S47NumbersStation.h; s47.rx.Numbers): a numbers station now and then on the air between channels on the
+ // TUNE page, stepped once a frame with the receiver's monitor (bListen: the TUNE page heard, not a take); nothing saved
+ TSharedPtr<class FS47NumbersStation> NumbersRx;
+ void StepNumbers(bool bListen,const FS47Profile* Card,double Dt);
  static bool SkySelfTest(TArray<FString>& Lines);
  // RX-LOOK-20261113 (-> M3, M6; Tom 13 November: the receiver to look like his reference picture): what the receiver PC's frame
  // shows this frame (S47RxLook.h): the header's clock and the array's own pointing, the state banner's words (the same order and

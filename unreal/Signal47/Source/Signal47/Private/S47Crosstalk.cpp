@@ -1006,6 +1006,27 @@ bool FS47FreeformSession::CrosstalkTune(double& OutCloseness, bool& bOutLocked) 
 	return OutCloseness > 0.;
 }
 
+int32 FS47FreeformSession::CrosstalkCarriersAt(const FS47Profile& Card, double* Out, int32 Max) const
+{
+	// NUMBERS-STATION-20261203: every CROSSTALK carrier on the air now for this card (each slot as placed and as slid off a few kHz in
+	// week three), the one at the receiver where it really stands (a week-4 dial placement too); for others to keep clear of. Pure reads.
+	using namespace S47CrosstalkLocal;
+	int32 N = 0;
+	auto Add = [&](double F) { if (F > 0 && FMath::IsFinite(F) && N < Max) Out[N++] = F; };
+	if (Ear.Session == this && Ear.Slot >= 0) Add(Ear.Mhz);
+	if (!S47Crosstalk::On()) return N;
+	const double Now = Clock();
+	const int32 Night = NightOf(Now);
+	for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
+	{
+		if (Now < E.StartClock || Now >= E.EndClock || E.Slot < 0) continue;
+		Add(S47Crosstalk::CarrierMhz(Card, Night, E.Slot));
+		Add(S47Crosstalk::CarrierMhz(Card, Night, E.Slot, S47Crosstalk::ShyKHz));
+		if (Ear.Session == this && E.Slot < Slots && Ear.DialAt[E.Slot] > 0.) Add(Ear.DialAt[E.Slot]);
+	}
+	return N;
+}
+
 namespace S47CrosstalkMark2
 {
 	// HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 G): the marks the carrier leaves lie as the Hive's mark by the week;
