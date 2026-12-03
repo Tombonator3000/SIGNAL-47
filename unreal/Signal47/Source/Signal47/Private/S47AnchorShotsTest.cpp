@@ -1,4 +1,8 @@
 #include "S47FreeformTest.h"
+#include "S47ArrayShot.h"
+#include "S47FieldRadio.h"
+#include "S47SaroAnchors.h"
+#include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmAnchors.h"
 #include "S47FarmSite.h"
@@ -48,6 +52,11 @@
 //      crab rig's "head" bone measured in component space, 20 degrees or more wanted, best effort); then away until its gaze line.
 // <dir>/anchor-shots.txt: each step PASS/FAIL/SKIP (UNVERIFIED where the test cannot measure), distances, and every anchor/gaze line the
 // log carried. s47.anchor.Farm 0: SKIP, nothing started. s47.gaze.Log 0: the gaze steps SKIP. Ends "S47: anchor shots done" and quits.
+//   C  (optional, ANCHOR-SARO-20261203: -S47AnchorShotsC after B, -S47AnchorShotsC=only alone) saro:ctrl_window (S47SaroAnchors.h). Night 8,
+//      the player on the control room's window Seat in the building, facing away from the glass; the low lights' visit through its
+//      normal path in play (the spine's own call, SpineVisit: SpineVisitRefusal, Eligible unforced, Start, Apply), else (refused, or a
+//      visit its seed put away from the first spot, which the anchor never takes) F10's ForceAt at "home" (FORCED, labelled). Then: the anchor's hold line -> c1_away.png (the light out of view) -> the view on it through the glass, held
+//      3 s -> c2_look.png -> "the lights play on (seen" -> "S47: gaze saro:ctrl_window seen". s47.anchor.Saro 0: C is SKIP.
 // Nothing of normal play: the hook needs this flag and a /tmp UserDir; no player-facing text.
 //   -S47Freeform -S47Relaunched -S47AnchorShots=/tmp/s47-anchor/shots -UserDir=/tmp/s47-anchor -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
 namespace S47AnchorShotsLocal
@@ -83,6 +92,8 @@ namespace S47AnchorShotsLocal
   TArray<FAsStep> Steps;
   TArray<FString> Notes,Files;
   FString ModeA=TEXT("not started"),ModeB=TEXT("not started");
+  int32 CMode=0; // ANCHOR-SARO-20261203: 0 no part C, 1 after B, 2 C alone
+  FString ModeC=TEXT("not started");
   bool bSkip=false,bGazeLog=true;
   int32 TapFrom=0;
   // A
@@ -147,6 +158,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   bool bAll=true;int32 Passed=0;
   FString Out=FString::Printf(TEXT("SIGNAL / 47 anchor shots (ANCHOR-SHOTS-20261203), night %d, s47.anchor.Farm %d, s47.gaze.Log %d\nA mesa light: %s\nB lamp edge: %s\n\n"),
    AsNight,S47FarmAnchors::On()?1:0,S47Gaze::LogOn()?1:0,*AsRun.ModeA,*AsRun.ModeB);
+  if(AsRun.CMode!=0)Out+=FString::Printf(TEXT("C control room window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeC);
   for(const FAsStep& S:AsRun.Steps)
   {
    Out+=FString::Printf(TEXT("%-10s %s: %s\n"),*S.Verdict,*S.Name,*S.Detail);
@@ -166,7 +178,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Finish(bAll,FString::Printf(TEXT("anchor shots: %s (%s)"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("every step held"):TEXT("a step failed"),*Why));
   FPlatformMisc::RequestExit(false);
  };
- if(Age>480){AsStep(TEXT("time bound"),TEXT("FAIL"),FString::Printf(TEXT("480 s passed at stage %d"),Stage));End(TEXT("time bound"));return;}
+ if(Age>(AsRun.CMode==1?660.:480.)){AsStep(TEXT("time bound"),TEXT("FAIL"),FString::Printf(TEXT("480 s passed at stage %d"),Stage));End(TEXT("time bound"));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Hud||!M->Freeform->FarmSite||!M->Freeform->Director)return;
  if(Hold>0){Hold-=Dt;return;}
  auto& F=*M->Freeform;
@@ -203,6 +215,21 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Root=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Root,true);
   AsRun.Tap=new FAsTap();if(GLog)GLog->AddOutputDevice(AsRun.Tap);
   UE_LOG(LogTemp,Display,TEXT("S47: anchor shots dir: %s"),*Root);
+  {
+   FString CArg;
+   AsRun.CMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsC="),CArg)&&CArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsC"))?1:0;
+  }
+  if(AsRun.CMode==2)
+  {
+   // ANCHOR-SARO-20261203: C alone, A and B not run
+   AsRun.ModeA=AsRun.ModeB=TEXT("not run (-S47AnchorShotsC=only)");
+   AsRun.bGazeLog=S47Gaze::LogOn();
+   Clear();Lamp(false);
+   if(M->World->bDriving)M->World->StopDriving();
+   if(M->World->Area!=TEXT("saro"))M->World->Enter(TEXT("saro"));
+   if(!ToClock(AsHourA)){AsStep(TEXT("setup"),TEXT("FAIL"),TEXT("the clock did not reach night 8"));End(TEXT("the clock"));return;}
+   Go(60,1.);return;
+  }
   if(!S47FarmAnchors::On())
   {
    AsRun.bSkip=true;AsRun.ModeA=AsRun.ModeB=TEXT("SKIP (s47.anchor.Farm 0)");
@@ -539,5 +566,119 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(!Left.IsEmpty())AsNote(TEXT("B: ")+Left.TrimStartAndEnd());
   Go(50,.5);return;
  }
- if(Stage==50){Lamp(false);End(TEXT("both anchors run"));return;}
+ if(Stage==50){Lamp(false);if(AsRun.CMode==1){Go(60,.5);return;}End(TEXT("both anchors run"));return;}
+
+ // ======== C: saro:ctrl_window (ANCHOR-SARO-20261203, optional) ========
+ // ---- 60: the player in the control room on the window Seat, facing away from the glass ----
+ if(Stage==60)
+ {
+  Clear();Lamp(false);
+  D.TestHush(false);
+  if(!S47SaroAnchors::On())
+  {
+   AsRun.ModeC=TEXT("SKIP (s47.anchor.Saro 0)");
+   AsStep(TEXT("C control room window"),TEXT("SKIP"),TEXT("s47.anchor.Saro is 0: the station's anchors are off, nothing started"));
+   End(TEXT("s47.anchor.Saro 0"));return;
+  }
+  if(M->World->bDriving)M->World->StopDriving();
+  if(M->World->Area!=TEXT("saro"))M->World->Enter(TEXT("saro"));
+  if(D.Busy()){AsNote(FString::Printf(TEXT("C: the director had %s under way; ended for the test (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
+  const S47SaroAnchors::FAnchor A=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
+  P->Place(A.SeatX,A.SeatZ,P->Yaw);
+  const FVector Here(P->Pos.X,P->FloorY,P->Pos.Z);
+  AsAim(P,Here+FVector(0,P->Eye,10)); // away from the north glass, level
+  const bool bIn=FS47FieldRadio::InSaroBuilding(M),bRoom=FS47ArrayShot::InControlRoom(P->Pos),bSeat=S47SaroAnchors::OnSeat(A,P->Pos.X,P->Pos.Z);
+  AsStep(TEXT("C0 on the window Seat"),bIn&&bRoom&&bSeat?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("scene %.2f %.2f (Seat %.2f %.2f r %.1f, %s), in the building %d, in the control room %d, night %d %.2f h"),
+   P->Pos.X,P->Pos.Z,A.SeatX,A.SeatZ,A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the station's own geometry"),bIn?1:0,bRoom?1:0,Night,HourNow));
+  if(!(bIn&&bRoom&&bSeat)){End(TEXT("C: not on the Seat"));return;}
+  Go(61,1.);return;
+ }
+ // ---- 61: the low lights' visit through its normal path, else FORCED ----
+ if(Stage==61)
+ {
+  Mark();
+  if(D.Busy())D.CancelForTest();
+  const TCHAR* Why=D.SpineVisitRefusal(TEXT("dusk_orb"),FString());
+  bool bStarted=!Why&&D.SpineVisit(TEXT("dusk_orb"),FString());
+  // the window anchor takes only a visit at the station's own first spot (S47SaroAnchors HomeNearM); the visit's seed may put it elsewhere
+  const bool bHomeVisit=bStarted&&FVector2D::Distance(FVector2D(D.EventAnchor().X,D.EventAnchor().Z),FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ))<=S47SaroAnchors::HomeNearM;
+  if(bStarted&&bHomeVisit)AsRun.ModeC=TEXT("natural (SpineVisit, the spine's own call: SpineVisitRefusal none, Eligible unforced, Start, Apply as in play; at the first spot)");
+  else
+  {
+   if(bStarted)AsNote(FString::Printf(TEXT("C: SpineVisit(dusk_orb) started a visit away from the first spot (%s), which the anchor does not take; ended, FORCED follows"),*D.EventAnchor().ToString()));
+   else AsNote(FString::Printf(TEXT("C: SpineVisit(dusk_orb) refused (%s); FORCED follows"),Why?Why:TEXT("Eligible or Start")));
+   if(D.Busy())D.CancelForTest();
+   bStarted=D.ForceAt(TEXT("dusk_orb"),TEXT("home"));
+   AsRun.ModeC=bStarted?FString(TEXT("FORCED (F10's ForceAt dusk_orb at home, the first spot: Start forced; Apply and the anchor as in play)")):FString(TEXT("FORCED start refused too"));
+  }
+  if(!bStarted||D.ActiveEvent()!=TEXT("dusk_orb"))
+  {
+   AsStep(TEXT("C1 dusk_orb started"),TEXT("FAIL"),FString::Printf(TEXT("%s; event now '%s'"),*AsRun.ModeC,*D.ActiveEvent()));
+   End(TEXT("C: no visit"));return;
+  }
+  AsStep(TEXT("C1 dusk_orb started"),TEXT("PASS"),FString::Printf(TEXT("%s; the first light %.0f m off"),*AsRun.ModeC,AsFlat(D.OrbAt(0),Feet)));
+  Go(62,0);return;
+ }
+ // ---- 62: until the anchor holds the visit ----
+ if(Stage==62)
+ {
+  const FString Line=Heard(TEXT("anchor saro:ctrl_window: the low lights hold"));
+  if(Line.IsEmpty())
+  {
+   if(D.ActiveEvent()!=TEXT("dusk_orb")||Age-At>12)
+   {
+    AsStep(TEXT("C2 the anchor holds the visit"),TEXT("FAIL"),FString::Printf(TEXT("no hold line in %.0f s (event '%s', holding %s, in the control room %d)"),Age-At,*D.ActiveEvent(),
+     S47SaroAnchors::HoldingNow()?S47SaroAnchors::HoldingNow():TEXT("none"),FS47ArrayShot::InControlRoom(P->Pos)?1:0));
+    if(D.ActiveEvent()==TEXT("dusk_orb"))D.CancelForTest();
+    End(TEXT("C: no hold"));return;
+   }
+   return;
+  }
+  FVector Stage3=FVector::ZeroVector;S47SaroAnchors::StageScene(M,S47SaroAnchors::EAnchor::CtrlWindow,Stage3);
+  AsStep(TEXT("C2 the anchor holds the visit"),TEXT("PASS"),FString::Printf(TEXT("%s; the first light %.1f m from the Stage"),*Line.TrimStartAndEnd(),FVector::Dist(D.OrbAt(0),Stage3)));
+  Go(63,5.);return; // (faded in by the held age; well inside the 20 s wait)
+ }
+ // ---- 63: c1_away, before looking ----
+ if(Stage==63)
+ {
+  const double Off=AsOff(P,D.OrbAt(0));
+  Shoot(TEXT("c1_away"),FString::Printf(TEXT("the light %.0f deg off the view, %.0f m, before looking"),Off,AsFlat(D.OrbAt(0),Feet)));
+  AsStep(TEXT("C3 c1_away: the light out of view, held"),Off>S47Gaze::GlanceDeg&&S47SaroAnchors::HoldingNow()?TEXT("PASS"):TEXT("FAIL"),
+   FString::Printf(TEXT("%.0f deg off the view (more than %.0f wanted), holding %s"),Off,S47Gaze::GlanceDeg,S47SaroAnchors::HoldingNow()?S47SaroAnchors::HoldingNow():TEXT("none")));
+  Go(64,.3);return;
+ }
+ // ---- 64, 65: the view on it through the glass, held 3 s; c2_look ----
+ if(Stage==64){AsAim(P,D.OrbAt(0));Go(65,0);return;}
+ if(Stage==65)
+ {
+  if(Age-At<3.){AsAim(P,D.OrbAt(0));return;}
+  const double Off=AsOff(P,D.OrbAt(0));
+  Shoot(TEXT("c2_look"),FString::Printf(TEXT("the light %.1f deg off the view, %.0f m, through the glass"),Off,AsFlat(D.OrbAt(0),Feet)));
+  AsStep(TEXT("C4 c2_look: looking at it 3 s"),Off<=S47Gaze::SeenDeg?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view, %.1f m off flat; played on already: %s"),Off,AsFlat(D.OrbAt(0),Feet),
+   Heard(TEXT("saro:ctrl_window: the lights play on")).IsEmpty()?TEXT("no"):TEXT("yes")));
+  if(const S47Gaze::FWatcher* W=S47Gaze::Find(TEXT("saro:ctrl_window")))AsNote(FString::Printf(TEXT("C: watcher %.2f s within %.0f deg, glance %d"),W->Secs,S47Gaze::SeenDeg,W->bGlance?1:0));
+  Go(66,0);return;
+ }
+ // ---- 66: until it plays on (the view kept on it) ----
+ if(Stage==66)
+ {
+  const FString Line=Heard(TEXT("saro:ctrl_window: the lights play on"));
+  if(Line.IsEmpty())
+  {
+   if(D.ActiveEvent()!=TEXT("dusk_orb")||Age-At>25){AsStep(TEXT("C5 it plays on, seen"),TEXT("FAIL"),FString::Printf(TEXT("no play-on line in %.0f s (event '%s')"),Age-At,*D.ActiveEvent()));Go(67,0);return;}
+   AsAim(P,D.OrbAt(0));return;
+  }
+  AsStep(TEXT("C5 it plays on, seen"),Line.Contains(TEXT("(seen"))?TEXT("PASS"):TEXT("FAIL"),Line.TrimStartAndEnd());
+  Go(67,.3);return;
+ }
+ // ---- 67: the gaze line ----
+ if(Stage==67)
+ {
+  const FString Gz=Heard(TEXT("S47: gaze saro:ctrl_window"));
+  if(Gz.IsEmpty()&&Age-At<10)return;
+  if(!AsRun.bGazeLog)AsStep(TEXT("C6 gaze line"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
+  else AsStep(TEXT("C6 gaze line 'S47: gaze saro:ctrl_window seen'"),Gz.Contains(TEXT("S47: gaze saro:ctrl_window seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line for saro:ctrl_window")):Gz.TrimStartAndEnd());
+  if(D.ActiveEvent()==TEXT("dusk_orb"))D.CancelForTest();
+  End(AsRun.CMode==2?TEXT("the window anchor run"):TEXT("the three anchors run"));return;
+ }
 }

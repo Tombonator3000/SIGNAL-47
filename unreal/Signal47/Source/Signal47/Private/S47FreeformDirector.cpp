@@ -99,6 +99,7 @@
 #include "S47SaroLocks.h"
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
+#include "S47SaroAnchors.h" // ANCHOR-SARO-20261203
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
 
@@ -520,8 +521,10 @@ namespace { FString StrangeTitleOf(const FString& G); }
 void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  S47FarmAnchors::ResetSession(); // ANCHOR-FARM-20261203: session start or Continue: the mesa light's act dropped (its gaze line written)
+ S47SaroAnchors::ResetSession(); // ANCHOR-SARO-20261203: the same for the station's held visit
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
+ S47SaroAnchors::Load(S47J::Obj(O,TEXT("saroAnchors"))); // ANCHOR-SARO-20261203 (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=bLureLights=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
@@ -657,6 +660,7 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  S47J::Set(O,TEXT("age"),Age);S47J::Set(O,TEXT("activeTime"),ActiveTime);S47J::Set(O,TEXT("nextAt"),NextAt);S47J::Set(O,TEXT("restUntil"),RestUntil);S47J::Set(O,TEXT("soundAt"),SoundAt);S47J::Set(O,TEXT("random"),Random.GetCurrentSeed());
  S47J::Set(O,TEXT("effectsApplied"),bEffectsApplied);
  if(const S47J::FObj LightAct=S47LightAct::Save();LightAct.IsValid())S47J::Set(O,TEXT("lightAct"),LightAct); // LIGHTS-ONE-20261203
+ if(const S47J::FObj SaroUse=S47SaroAnchors::Save();SaroUse.IsValid())S47J::Set(O,TEXT("saroAnchors"),SaroUse); // ANCHOR-SARO-20261203: the nights each station anchor was used
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
  S47J::Set(O,TEXT("incidentSerial"),IncidentSerial);S47J::Set(O,TEXT("incidentId"),IncidentId);
  if(!SpineIncident.IsEmpty()){S47J::Set(O,TEXT("spineIncident"),SpineIncident);if(bSpineOverTruck)S47J::Set(O,TEXT("spineTruck"),true);} // TOM-1127-22 (s47.spine.Weeks24b)
@@ -1422,7 +1426,7 @@ void FS47FreeformDirector::Draw()
    // A startled orb goes first; the others follow a beat apart.
    const double Flee=OrbFleeAge>=0?FMath::Max(0.,OrbFleeAge-I*.12):-1;
    const FVector At=OrbAt(I)+FVector(0,Flee>=0?FS47DuskOrb::FleeRise(Flee):Leave>=0?FS47OrbAscent::Rise(Leave,FS47OrbAscent::LeavePace):0.,0);
-   const double Looking=Flee>=0||Leave>=0?0.:FS47DuskOrb::ScanLevel(Age,I,OrbSeed);
+   const double Looking=Flee>=0||Leave>=0?0.:FS47DuskOrb::ScanLevel(S47SaroAnchors::FlightAge(IncidentSerial,Age),I,OrbSeed);
    // ORB-ASCENT-20261124: the climb is heard from its start, startled or at the visit's end (one boom for those going together)
    if(bAscent&&(Flee>=0||Leave>=0)&&!Effects->OrbAscending[I])
    {
@@ -1441,7 +1445,7 @@ void FS47FreeformDirector::Draw()
    const int32 OrbOwn=OrbSeed*7+I*31;const double Flick=bCalmOrb?1.:S47StrangeLook::Flicker(Age,OrbOwn);const FLinearColor OrbTint=S47StrangeLook::Tint(OrbOwn,Age);
    Fx->SetVariableLinearColor(TEXT("User.OrbColor"),OrbTint*FLinearColor(1.f,.86f,.66f));
    Fx->SetVariableFloat(TEXT("User.Phase"),float(Age+I*2.));Fx->SetVariableFloat(TEXT("User.Brightness"),float(Show*Flick*(1.+.3*Looking)));Fx->SetVariableFloat(TEXT("User.Size"),float((I==0?90.:62.)*S47StrangeLook::LeaveSize(FMath::Min(1.,Show/(I==0?1.:.7)))));
-   L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0||Leave>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(Age,I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*Flick*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
+   L->SetWorldLocation(S47Three::ToUE(At+(Flee>=0||Leave>=0?FVector::ZeroVector:FS47DuskOrb::LightOffset(S47SaroAnchors::FlightAge(IncidentSerial,Age),I,OrbSeed))));L->SetIntensity(float((Flee>=0?2400.:900.)*Show*Pulse*Flick*(1.+.6*Looking)));L->SetVisibility(Show>0&&OrbLightProbe!=2);
    L->SetLightColor(S47Three::Hex(0xffc98a)*.6f+OrbTint*FLinearColor(1.f,.86f,.66f)*.4f);
    OrbAts.Add(At);OrbShows.Add(Show);if(Show>0)OrbDists[I]=FVector::Distance(At,OrbEar);
   }
@@ -2197,6 +2201,17 @@ void FS47FreeformDirector::Step(double Dt)
  }
  if(Event==TEXT("dusk_orb")&&M->Player)
  {
+  // ANCHOR-SARO-20261203 (S47SaroAnchors.h, s47.anchor.Saro): a visit at the station's own first spot with the player in the control
+  // room: the drawn lights lifted a few metres (out of view) to hang over the dishes outside the glass, only their flight held until the
+  // gaze or 20 s (saro:ctrl_window; OrbAt draws it, Anchor and Age untouched); out in the yard after 22:00 from night 8, nothing
+  // startles the light over the truck until the gaze or 20 s (saro:yard_lamp_edge). Never scenario A's visits. Schedule and gates unchanged.
+  bool bSaroHeld=false;
+  if(OrbFleeAge<0&&!bAOrbsVisit)
+  {
+   S47SaroAnchors::FOrbFrame Of;Of.Incident=IncidentSerial;Of.Visit=DuskOrb.VisitSeconds();Of.Lights=DuskOrb.VisitLights();Of.Seed=DuskOrb.VisitSeed();Of.bScenario=bAOrbsVisit;
+   double TruckShow=0;Of.bTruck=ArrayOrbsTruck(Of.TruckAt,TruckShow)&&TruckShow>.5;
+   bSaroHeld=S47SaroAnchors::StepDuskOrb(M,Dt*TestPace,Of,Anchor,Age);
+  }
   if(OrbFleeAge<0)for(int32 I=0;I<DuskOrb.VisitLights();++I)
   {
    const int32 StopNow=OrbStopNow(I);if(StopNow==OrbStopLogged[I])continue;
@@ -2229,6 +2244,7 @@ void FS47FreeformDirector::Step(double Dt)
    OrbFleeAge+=Dt;
    if(OrbFleeAge>=FS47DuskOrb::FleeSeconds+.3){Finish(bPhoto,TEXT("The lights rose straight up the moment I came close."));return;}
   }
+  else if(bSaroHeld){} // ANCHOR-SARO-20261203: held for the gaze, nothing startles it yet
   // SCEN-ARRAYORBS-20261121: the one over the truck keeps its distance as the others do (they go together).
   else if(FVector TruckOrb;[&]{double Show=0;return ArrayOrbsTruck(TruckOrb,Show)&&Show>.5;}()&&FVector::Dist(M->Player->Pos,TruckOrb)<FS47DuskOrb::FleeRange)
   {OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb over the truck startled at %.1f s"),Age);}
@@ -2400,6 +2416,7 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
 {
  if(Event.IsEmpty())return;
  if(Event==TEXT("farm_lights"))S47FarmAnchors::EndMesaLight(); // ANCHOR-FARM-20261203: its gaze line, if the act ended before the lights went up
+ if(Event==TEXT("dusk_orb"))S47SaroAnchors::EndDuskOrb(); // ANCHOR-SARO-20261203: the same for the station's anchors
  const auto* D=Definition(Event);const bool Threat=D&&D->Family==TEXT("threat");
  // SCEN-ARRAYORBS-20261121: one of its visits, or its close pass, is over. The flat north's low lights as its visit leave no marks for
  // a site's visit (the scenario has no contact): what they leave is the scenario's own.

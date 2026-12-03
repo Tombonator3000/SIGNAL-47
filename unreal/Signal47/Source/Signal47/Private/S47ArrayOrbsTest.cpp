@@ -24,6 +24,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "UnrealClient.h"
+#include "S47SaroAnchors.h"
 
 // SCEN-ARRAYORBS-20261121 (S47ArrayOrbsTest.h).
 FS47ArrayOrbsTest::FS47ArrayOrbsTest(US47Main* Main):M(Main)
@@ -52,6 +53,7 @@ void FS47ArrayOrbsTest::Shot(const TCHAR* Name)
 void FS47ArrayOrbsTest::Finish(bool Good,const FString& Why)
 {
  if(bDone)return;bDone=true;
+ S47SaroAnchors::TestOff(false); // ANCHOR-SARO-20261203: held off while it ran (Step)
  FS47FreeformDirector* D=M&&M->Freeform?M->Freeform->Director.Get():nullptr;
  auto O=S47J::New();S47J::Set(O,TEXT("status"),Good?TEXT("PASS"):TEXT("FAIL"));S47J::Set(O,TEXT("reason"),Why);S47J::Set(O,TEXT("checks"),Checks);
  S47J::Set(O,TEXT("night"),Night);S47J::Set(O,TEXT("place"),D?D->ArrayOrbsPlace():Place);
@@ -79,6 +81,7 @@ bool FS47ArrayOrbsTest::AdvanceTo(double Clock)
 void FS47ArrayOrbsTest::Step(double Dt)
 {
  if(!bEnabled||bDone)return;
+ S47SaroAnchors::TestOff(true); // ANCHOR-SARO-20261203: the scenario's visits as this test was written for (s47.anchor.Saro held at 0 while it runs)
  const double Now=FPlatformTime::Seconds();
  if(Started==0)
  {
