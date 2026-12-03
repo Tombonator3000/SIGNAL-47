@@ -100,8 +100,8 @@ FString S47PhotoGaze::Seen(const AS47Web* Web, const US47FieldCamera& F)
 		if (!Best || G.OffDeg < BestOff) { Best = &S; BestOff = G.OffDeg; }
 	}
 	if (!Best) return FString();
-	S47Gaze::PhotoSeen(Best->Id, Best->Night);
 	UE_LOG(LogTemp, Display, TEXT("%s"), *S47Gaze::PhotoLine(Best->Id));
+	S47Gaze::PhotoSeen(Best->Id, Best->Night); // (a line already closed, just before: its own "(after)" line and journal entry)
 	return Best->Id;
 }
 
@@ -165,15 +165,27 @@ bool S47PhotoGaze::SelfTest(TArray<FString>& Lines)
 			TEXT("with s47.photo.GazeProof 0 the grade is unchanged"));
 	}
 	{
-		// the watcher: a photograph that showed it makes that night's verdict seen; another night's is untouched
+		// the watcher: a photograph that showed it makes that night's verdict seen while it is open; another night's is untouched, and
+		// one closed long before is untouched (the photographs kept are forgotten before and after: the same every run)
+		S47Gaze::ForgetPhotoSeenForTest();
 		const FString Id = TEXT("selftest:photo_gaze");
-		S47Gaze::FWatcher W, Other;
+		S47Gaze::FWatcher W, Other, Closed;
 		W.Begin(Id, TEXT("test"), FString(), -7);
 		Other.Begin(Id, TEXT("test"), FString(), -8);
+		Closed.Begin(Id, TEXT("test"), FString(), -7);
+		Closed.bActive = false; Closed.EndedAt = Closed.BeganAt; Closed.BeganAt -= 100.; Closed.EndedAt -= 60.; // (closed a minute ago)
 		const bool bBefore = W.Verdict() == S47Gaze::EVerdict::Missed;
+		const bool bOn = On();
 		S47Gaze::PhotoSeen(Id, -7);
-		Check(bBefore && W.Verdict() == S47Gaze::EVerdict::Seen && Other.Verdict() == S47Gaze::EVerdict::Missed && S47Gaze::PhotoLine(TEXT("farm:mesa_light")) == TEXT("S47: gaze farm:mesa_light photo seen"),
-			TEXT("a seen photograph makes that night's gaze verdict seen (\"S47: gaze <id> photo seen\")"));
+		const bool bWatcher = bOn ? W.Verdict() == S47Gaze::EVerdict::Seen : W.Verdict() == S47Gaze::EVerdict::Missed;
+		Check(bBefore && bWatcher && Other.Verdict() == S47Gaze::EVerdict::Missed && Closed.Verdict() == S47Gaze::EVerdict::Missed
+			&& S47Gaze::PhotoLine(TEXT("farm:mesa_light")) == TEXT("S47: gaze farm:mesa_light photo seen")
+			&& S47Gaze::PhotoAfterLine(TEXT("farm:mesa_light")) == TEXT("S47: gaze farm:mesa_light photo seen (after)"),
+			TEXT("a seen photograph makes the open watcher's verdict that night seen; not another night's, not one closed long before"));
+		Check(S47Gaze::UpgradesAfter(100., 100.) && S47Gaze::UpgradesAfter(100., 100. + S47Gaze::PhotoAfterS) && !S47Gaze::UpgradesAfter(100., 100.1 + S47Gaze::PhotoAfterS)
+			&& !S47Gaze::UpgradesAfter(100., 99.) && !S47Gaze::UpgradesAfter(-1., 5.),
+			TEXT("a closed line is made seen only by a photograph within 10 s after its end"));
+		S47Gaze::ForgetPhotoSeenForTest();
 	}
 	{
 		const FString Said = (FString(SeenWord) + TEXT(" ") + TEXT("Stamped on the back: SEEN. It stood in the frame, in plain sight.")).ToLower();

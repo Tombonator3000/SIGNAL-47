@@ -11,8 +11,9 @@ class UPrimitiveComponent;
 // the gaze: a photo of the direction counts"; LAERDOM_ANDRE_SPILL.md, «Bildet som utløser og som valg»). A frame taken while a watched
 // thing stands (an anchor's: farm:mesa_light, farm:lamp_edge; a place happening's lit thing, place:<id>) AND lies within the camera's own
 // frame with a clear line from the lens (S47Gaze::Sees and ClearTo, from the photo camera's place, its view and its lens's field; not
-// the walker's eye) is a "seen" photograph of that thing: its id is kept on the frame (FS47AlbumShot::GazeSeen, saved as "gz", only when
-// set; an older save has none), its grade goes one step up (S47PhotoLoop's FAINT .. CLOSE, never past CLOSE; ungraded stays ungraded),
+// the walker's eye), on a legible frame (one the Director graded: with s47.photo.Grade 0 none is, and none is marked), is a "seen"
+// photograph of that thing: its id is kept on the frame (FS47AlbumShot::GazeSeen, saved as "gz", only when
+// set; an older save has none), its grade goes one step up (S47PhotoLoop's FAINT .. CLOSE, never past CLOSE),
 // and the developed print says so (SEEN after the grade, and SeenBackLine under it). That night's gaze verdict for the thing is "seen"
 // (S47Gaze::PhotoSeen) and the log has "S47: gaze <id> photo seen". A frame pointed the right way without the thing in the frame, or
 // with the line to it blocked, gets nothing.
@@ -46,7 +47,7 @@ namespace S47PhotoGaze
 	SIGNAL47_API int32 LiftFor(int32 Grade, bool bSeen, bool bRule);
 	inline int32 Lift(int32 Grade, bool bSeen) { return LiftFor(Grade, bSeen, On()); }
 
-	// ---- at the shutter (FS47Album::Expose, the player's own free frame, rendered) ----
+	// ---- at the shutter (FS47Album::Expose, the player's own free frame, rendered and graded: a legible one) ----
 	// The thing this frame shows (the clearest nearest the middle), or empty. A thing shown: its watcher's verdict that night is seen
 	// (S47Gaze::PhotoSeen) and the log line is written.
 	SIGNAL47_API FString Seen(const AS47Web* Web, const US47FieldCamera& F);

@@ -238,15 +238,19 @@ FS47AlbumShot FS47Album::Expose()
 				break;
 			}
 		}
-	// PHOTO-GAZE-20261203 (s47.photo.GazeProof): a watched thing standing in the lens's own frame with a clear line: a seen photograph
-	// (its gaze verdict tonight seen, the line in the log), and its grade one step up once the Director has graded it (below)
-	if (F && D.Web && Snap.bRendered && !bFace) Shot.GazeSeen = S47PhotoGaze::Seen(D.Web, *F);
 	if (D.Tag && Snap.bRendered) D.Tag(Shot);
-	if (!Shot.GazeSeen.IsEmpty())
+	// PHOTO-GAZE-20261203 (s47.photo.GazeProof): a legible frame (the Director graded it) with a watched thing standing in the lens's own
+	// frame and a clear line: a seen photograph (its gaze verdict tonight seen, the line in the log) and its grade one step up. Read while
+	// the camera still stands at the lens.
+	if (F && D.Web && Snap.bRendered && !bFace && Shot.Grade >= S47PhotoLoop::GradeFaint)
 	{
-		const int32 Was = Shot.Grade;
-		Shot.Grade = S47PhotoGaze::Lift(Shot.Grade, true);
-		if (Shot.Grade != Was) UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: %s graded %s for %s"), *Shot.GazeSeen, *Shot.Id, *S47PhotoLoop::GradeWord(Shot.Grade), *S47PhotoLoop::GradeWord(Was));
+		Shot.GazeSeen = S47PhotoGaze::Seen(D.Web, *F);
+		if (!Shot.GazeSeen.IsEmpty())
+		{
+			const int32 Was = Shot.Grade;
+			Shot.Grade = S47PhotoGaze::Lift(Shot.Grade, true);
+			UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: %s graded %s -> %s"), *Shot.GazeSeen, *Shot.Id, *S47PhotoLoop::GradeWord(Was), *S47PhotoLoop::GradeWord(Shot.Grade));
+		}
 	}
 	Data.Shots.Add(Shot);
 	// The saves have room for so many negatives: the oldest give theirs up.
