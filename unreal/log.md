@@ -2506,3 +2506,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 3. desember 19:15 Claude: d251 installert 19:12 (0.9.251, `b3751e4b7`), ALL PASS, selvtest 9810 OK. Inneholder batch 14 (Arc 1, gjeld, lys til tunet, bildeprøve), nærhet (OneNear), batch 15 (lyskurve, den bleke i kjeglekanten) og ankerrettinger fix3-fix5. Bildeprøven -S47AnchorShots: den bleke PASS med bilder; lyset foran mesaen feilet i prøven (gammelt kameraøye i kontrollrommet, N149), rettet i 13f03fbd6. d249-kandidaten slettet etter Toms valg; 117 GB ledig. Nattskift til 08:00 4. des (Tom 18:40).
 
 3. desember 20:00 Claude: d252 installert 19:57 (0.9.252, `b81da5101`), ALL PASS, selvtest 9845 OK. Batch 16 (fotobevis, SARO-ankre, prøveretting) full gate PASS og bildeprøve med alle tre ankrene PASS; Tonight-siden på rask gate. Tom 19:55: rask gate også om natta.
+
+3. desember 22:40 Claude: d253 installert 22:32 (0.9.253, `21b72f10e`), full gate PASS, ALL PASS, selvtest 9991. Kveldens grener med rask gate (Tom 19:55). Codex' tallstasjon-mp3 ble midlertidig flyttet under freeze og lagt tilbake (Tom: Codex' filer, uten opphavsrett).

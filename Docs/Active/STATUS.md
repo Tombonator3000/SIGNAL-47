@@ -6,6 +6,19 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 3. desember: 0.9.253 (d253)
+
+Installert 22:32 fra `21b72f10e`. Full gate før pakking PASS (bygg, selvtest, rx, bevis, regresjon), installert røyktest ALL PASS, selvtest 9991 OK. Ikke spilt av Tom. Tilbakeføring d252.
+
+- **Flere ankre:** parabolene snur natt 1 kl. 00:41 og kjører natt 4 kl. 02:14 når du ser fra kontrollromsvinduet (høyst 20 s venting); servicedøra fra natt 15; veien: kryssingen natt 7 ved avkjøringen, haikeren i speilet fra natt 8 (`s47.anchor.Saro`, `s47.anchor.Road`). Bildeprøve A-D PASS, naturlig start.
+- **Blikksjekken** ser forbi skjulte pekehjelpere (`s47.gaze.SkipHidden`), ikke gjennom skjulte vegger.
+- **Dagarbeid:** dag 1 fylles til ettermiddagen, flere målinger per uke (ca. 5,5 / 6,8 / 7,9), nye typer fra uke 2-3 (`s47.loop.DayWorkWeeks`).
+- **Feller:** flere lokkenetter per uke (0 / 30 / 45 / 59 %), tre nye varianter: feltrapport på OPS, bilen våkner, åpen kanal (`s47.hive.MoreLures`).
+- **Fartøykropper:** fire egne, prosedyrale former med lamper rundt (`s47.craft.Bodies`), tredje runde etter bilder.
+- **Tallstasjon:** fem PD-opptak bryter sjelden inn mellom kanalene på TUNE (`s47.rx.Numbers`).
+- **Lysløft på SARO:** lamperoller, myke kjegler, skyggebudsjett, kontrollrom, vindusspill (`s47.look.SaroLight`, +0-2 % GPU); kvikksølv på parabolfeltet av til Tom velger. Inngangen: lyskule, dobbelt rekkverk, dobbelt nøkkelhull, vegglampe ved parkering rettet.
+- **Grafikk:** MAX-nivå og MegaLights (av), `-S47VramProbe`; filmlooken holdes når vakten senker nivået.
+
 ## Installert 3. desember: 0.9.252 (d252)
 
 Installert 19:57 fra `b81da5101`. Kandidat og installert røyktest ALL PASS, selvtest 9845 OK. Ikke spilt av Tom. Tilbakeføring d251.
