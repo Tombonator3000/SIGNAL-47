@@ -50,6 +50,20 @@ namespace S47NightLook
 	SIGNAL47_API double DipStep(double& K, double Want, double Dt, double InSecs, double OutSecs);
 	SIGNAL47_API double DipNow();
 
+	/** FLOORDIP-LIES-20261203 s47.night.FloorDipLies (Tom 3 Dec 08:45: «FloorDip lies»): the dark also dips now and then with nothing
+	 *  there, so dark never surely means an enemy. A false dip is a window of the night drawn from the game's seed and the night (the
+	 *  same night plays the same): none in week one, one a night in week two, two in week three, two or three in week four and after;
+	 *  only from 22:00 (FS47Happenings::NightHour 22.25 to 28.75), each 8 to 25 s, at a depth a real one has at a middling distance
+	 *  (Level goes through DipWanted as LevelReal does) and with DipStep's ease: by the dark alone it cannot be told from a real one.
+	 *  Never during a real dip (nor its way back), a cryptid's quiet (S47Cryptid::Hush), INVASION, on night 29 in the cinema refuge, nor
+	 *  under SARO's roofs (out in the open or away from SARO only). The Omen, the breath and the sound never hear of it: it only adds
+	 *  to the want S47NightLook::Step gives FS47Sky::FloorDipNow, which only the moonlight's floor reads. 0: exactly as before. */
+	struct FFalseDip { double FromHour = 0, Secs = 0, Level = 0; };
+	SIGNAL47_API int32 FalseDipCount(int32 Seed, int32 Night);
+	SIGNAL47_API void FalseDips(int32 Seed, int32 Night, TArray<FFalseDip>& Out);
+	/** The false dip's want now (pure): 0 with the switch off, outside Freeform, by day, before 22:00, out of a window, or bBlocked. */
+	SIGNAL47_API double FalseDipWanted(bool bLies, bool bFreeform, double Night, int32 Seed, int32 NightNo, double NightHour, bool bBlocked);
+
 	/** Every frame from the sky lighting (S47Atmos::StepHeatHaze, AS47Web::SetSkyLighting). */
 	SIGNAL47_API void Step(AS47Web* W, double Daylight);
 
