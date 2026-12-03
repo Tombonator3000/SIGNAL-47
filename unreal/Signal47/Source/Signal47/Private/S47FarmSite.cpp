@@ -1169,6 +1169,7 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
   S47Gaze::FSight EdgeSight=S47Gaze::Sees(EdgeEye,EdgeFwd,EdgePts,S47Gaze::GlanceDeg,6000.,
    [EdgeWeb,&EdgeIgnore](const FVector& GFrom,const FVector& GTo){return S47Gaze::ClearTo(EdgeWeb,GFrom,GTo,EdgeIgnore,40.);});
   EdgeSight.Dist/=100.; // the log's metres
+  if(S47FarmAnchors::PlayerIndoors(M))EdgeSight.bClear=false; // (ANCHOR-FIX4: an outdoor anchor: not seen from indoors)
   if(S47Gaze::FWatcher* EdgeGaze=S47Gaze::Find(TEXT("farm:lamp_edge")))EdgeGaze->Tick(Dt,EdgeSight);
   // What it perceives, as its face would follow it (FaceAt's rule above, without its last resort, the player's true feet)
   const TOptional<FVector> EdgeSense=bHeldNow?TOptional<FVector>(Attention.LookAt()):PaleOwned()&&PaleKnow.bHas?TOptional<FVector>(PaleKnow.At):ChaseGoal;
@@ -1369,7 +1370,7 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
    const FS47EventPlace* EdgePlace=M->Freeform->EventPlaces->Find(PlaceId());
    const S47FarmAnchors::FAnchor EdgeA=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::LampEdge);
    double EdgeRx=0,EdgeRz=0;
-   if(EdgePlace&&EdgePlace->Region==TEXT("farm")&&S47OpenLand::RoadOf(M->Web->Area(),Feet.X,Feet.Z,EdgeRx,EdgeRz)&&S47FarmAnchors::OnSeat(EdgeA,EdgeRx,EdgeRz)
+   if(EdgePlace&&EdgePlace->Region==TEXT("farm")&&S47OpenLand::RoadOf(M->Web->Area(),Feet.X,Feet.Z,EdgeRx,EdgeRz)&&S47FarmAnchors::OnSeat(EdgeA,EdgeRx,EdgeRz)&&!S47FarmAnchors::PlayerIndoors(M)
     &&S47FarmAnchors::Free(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock())))
    {
     bLampEdge=true;

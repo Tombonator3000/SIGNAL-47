@@ -2,6 +2,8 @@
 #include "S47FarmAnchors.h"
 #include "S47DirectorMarks.h"
 #include "S47EventPlaces.h"
+#include "S47FarmHouse.h"
+#include "S47FarmHouseV2.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
@@ -12,6 +14,8 @@
 #include "S47Web.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
 
 namespace S47FarmAnchorsLocal
 {
@@ -132,6 +136,39 @@ bool S47FarmAnchors::MesaHoldTarget(US47Main* M, FVector& Out)
 
 void S47FarmAnchors::MesaFromYard(int32 Incident) { S47FarmAnchorsLocal::YardIncident() = Incident; }
 
+bool S47FarmAnchors::IndoorsAt(US47Main* M, const FVector& FeetScene)
+{
+	if (!M || !M->Web) return false;
+	const FString Area = M->Web->Area();
+	double Rx = 0, Rz = 0;
+	if (Area == TEXT("saro") && S47OpenLand::RoadOf(Area, FeetScene.X, FeetScene.Z, Rx, Rz))
+	{
+		if (S47FarmHouseV2::Has() ? (S47FarmHouseV2::TruckBoxes().Num() > 0 && S47FarmHouseV2::TruckBoxes()[0].IsInside(FVector2D(Rx, Rz))) : S47FarmHouse::Inside(Rx, Rz)) return true;
+	}
+	UWorld* World = M->Web->GetWorld();
+	if (!World) return false;
+	const FVector From = S47Three::ToUE(FeetScene + FVector(0, 1.6, 0)), To = S47Three::ToUE(FeetScene + FVector(0, 10.6, 0)); // (9 m over the eye, as FS47Taken::Indoors)
+	for (const bool bComplex : { true, false })
+	{
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47AnchorRoof), bComplex);
+		for (int32 K = 0; K < 8; ++K)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) break;
+			UPrimitiveComponent* C = Hit.GetComponent();
+			if (!C) return true;
+			if (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C)) return true;
+			Q.AddIgnoredComponent(C);
+		}
+	}
+	return false;
+}
+
+bool S47FarmAnchors::PlayerIndoors(US47Main* M)
+{
+	return M && M->Player && IndoorsAt(M, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z));
+}
+
 bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const FString& LightPlace, FVector& Anchor, double& FleeAge, double& Age, double AgeCap)
 {
 	using namespace S47FarmAnchorsLocal;
@@ -150,6 +187,7 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 		const FString Area = M->Web->Area();
 		double Rx = 0, Rz = 0;
 		if (!S47OpenLand::RoadOf(Area, Feet.X, Feet.Z, Rx, Rz) || !OnSeat(A, Rx, Rz)) return false;
+		if (PlayerIndoors(M)) return false; // (ANCHOR-FIX4: an outdoor anchor; not from inside a building)
 		// Only over a place of the farm's (the farm itself, its old house, its barn), seen from its own ground, once in a while.
 		const FS47EventPlaces* Places = M->Freeform->EventPlaces.Get();
 		const FS47EventPlace* P = Places ? Places->Find(LightPlace) : nullptr;
@@ -196,6 +234,7 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 		S47Gaze::FSight Sight = S47Gaze::Sees(Eye, Fwd, Pts, S47Gaze::GlanceDeg, MesaKeepM * 100. * 2.,
 			[Web](const FVector& From, const FVector& At) { return S47Gaze::ClearTo(Web, From, At, TArrayView<UPrimitiveComponent* const>(), 500.); });
 		Sight.Dist /= 100.; // the log's metres
+		if (PlayerIndoors(M)) Sight.bClear = false; // (ANCHOR-FIX4: indoors, the outdoor lights are not seen, whatever a trace says)
 		S.Gaze.Tick(Dt, Sight);
 	}
 	if (S.Act.Step(Dt, S.Gaze.Secs))

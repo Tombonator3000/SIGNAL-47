@@ -779,6 +779,7 @@ static const TCHAR* S47MesaYardWhyNot(const US47Main* M)
  double Rx=0,Rz=0;
  if(!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz))return TEXT("the player's area has no road terms");
  if(!S47FarmAnchors::OnSeat(S47FarmAnchors::MesaCached(),Rx,Rz))return TEXT("the player is not on the Seat"); // (the cached anchor, resolved on first use: asked from Eligible every tick)
+ if(S47FarmAnchors::PlayerIndoors(const_cast<US47Main*>(M)))return TEXT("the player is indoors (ANCHOR-FIX4)");
  if(!S47FarmAnchors::Free(S47FarmAnchors::EAnchor::MesaLight,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock())))return TEXT("the anchor is not free tonight (used, or its two nights' rest)");
  return nullptr;
 }

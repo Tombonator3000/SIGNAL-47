@@ -61,29 +61,72 @@ S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArray
 	return Best.Point != INDEX_NONE ? Best : Nearest;
 }
 
+bool S47Gaze::SlotsSeeThrough(TArrayView<const bool> SlotClear)
+{
+	if (SlotClear.Num() == 0) return false;
+	for (const bool B : SlotClear) if (!B) return false;
+	return true;
+}
+
+namespace S47GazeLocal
+{
+	bool MatClear(const UMaterialInterface* Mat)
+	{
+		if (!Mat) return false;
+		float Op = 1; Mat->GetScalarParameterValue(TEXT("Opacity"), Op);
+		const EBlendMode B = Mat->GetBlendMode();
+		return B == BLEND_Additive || (B == BLEND_Translucent && Op < .5f);
+	}
+	// GAZE-FIX4-20261203 (anchor shots run 3: the mesa light "seen" for 5 s from inside the farmhouse). The material of what was hit:
+	// the hit face's own when the trace gave a face (a complex trace with bReturnFaceIndex); otherwise only a part whose every slot is
+	// glass or haze is looked through. (Before, Hit.ElementIndex picked the slot: for a mesh's convex pieces that is the piece's index,
+	// not a material slot, so a wall could be read as its glass slot.)
+	bool SeeThrough(UPrimitiveComponent* C, const FHitResult& Hit)
+	{
+		if (Hit.FaceIndex >= 0)
+		{
+			int32 Section = 0;
+			if (const UMaterialInterface* Mat = C->GetMaterialFromCollisionFaceIndex(Hit.FaceIndex, Section)) return MatClear(Mat);
+		}
+		TArray<bool, TInlineAllocator<16>> Slots;
+		for (int32 I = 0; I < FMath::Min(C->GetNumMaterials(), 64); ++I) Slots.Add(MatClear(C->GetMaterial(I)));
+		return S47Gaze::SlotsSeeThrough(Slots);
+	}
+	// One pass of the sight line, hit by hit. bComplex: against the triangles (what has them); else against the simple shapes, which is
+	// all the farmhouse's walls have (UCX pieces, no complex collision: a complex trace never saw them). bReverse: from the thing back to
+	// the eye, so a one-sided shell around the eye is met from outside; a hit by the thing itself (within Slack of it) is passed then.
+	bool Pass(UWorld* World, const AS47Web* Web, const FVector& From, const FVector& To, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, bool bComplex, bool bReverse)
+	{
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GazeSight), bComplex);
+		Q.bReturnFaceIndex = bComplex;
+		for (UPrimitiveComponent* C : Ignore) if (C) Q.AddIgnoredComponent(C);
+		// The night's sight rules (FS47RoswellWorld::ClearSight, FS47Happenings::SeenLit and SightStop), hit by hit.
+		for (int32 K = 0; K < 16; ++K)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) return true;
+			UPrimitiveComponent* C = Hit.GetComponent();
+			if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) { if (!bReverse) return true; if (!C) return false; Q.AddIgnoredComponent(C); continue; }
+			if (!C) return false;
+			Q.AddIgnoredComponent(C);
+			if (SeeThrough(C, Hit)) continue; // glass, haze
+			if (Web->OutOfArea(C)) continue; // a part of an area not shown
+			if ((!C->IsVisible() || C->bHiddenInGame) && C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)) continue; // a hidden helper round the point
+			if (!bComplex && (!C->IsVisible() || C->bHiddenInGame)) continue; // (simple pass: an unseen blocking shape is no wall to the eye)
+			return false;
+		}
+		return false;
+	}
+}
+
 bool S47Gaze::ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
 {
 	UWorld* World = Web ? Web->GetWorld() : nullptr;
 	if (!World) return false;
-	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GazeSight), true);
-	for (UPrimitiveComponent* C : Ignore) if (C) Q.AddIgnoredComponent(C);
-	// The night's sight rules (FS47RoswellWorld::ClearSight, FS47Happenings::SeenLit and SightStop), hit by hit.
-	for (int32 K = 0; K < 16; ++K)
-	{
-		FHitResult Hit;
-		if (!World->LineTraceSingleByChannel(Hit, EyeUE, AtUE, ECC_Visibility, Q)) return true;
-		if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) return true;
-		UPrimitiveComponent* C = Hit.GetComponent();
-		if (!C) return false;
-		Q.AddIgnoredComponent(C);
-		const UMaterialInterface* Mat = C->GetMaterial(FMath::Max<int32>(0, Hit.ElementIndex));
-		float Op = 1; if (Mat) Mat->GetScalarParameterValue(TEXT("Opacity"), Op);
-		if (Mat && (Mat->GetBlendMode() == BLEND_Additive || (Mat->GetBlendMode() == BLEND_Translucent && Op < .5f))) continue; // glass, haze
-		if (Web->OutOfArea(C)) continue; // a part of an area not shown
-		if ((!C->IsVisible() || C->bHiddenInGame) && C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)) continue; // a hidden helper round the point
-		return false;
-	}
-	return false;
+	// GAZE-FIX4-20261203: clear only when the triangles, the simple shapes and the line back from the thing all let it through
+	return S47GazeLocal::Pass(World, Web, EyeUE, AtUE, AtUE, Ignore, SlackUE, true, false)
+		&& S47GazeLocal::Pass(World, Web, EyeUE, AtUE, AtUE, Ignore, SlackUE, false, false)
+		&& S47GazeLocal::Pass(World, Web, AtUE, EyeUE, AtUE, Ignore, SlackUE, true, true);
 }
 
 FString S47Gaze::LogLine(const FRecord& R)
@@ -200,6 +243,11 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 	bool bOk = true;
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s gaze: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
 	const FVector Eye(0, 0, 0), Fwd(1, 0, 0);
+	{
+		const bool Glass[] = { true, true }, Wall[] = { true, false };
+		Check(SlotsSeeThrough(Glass) && !SlotsSeeThrough(Wall) && !SlotsSeeThrough(TArrayView<const bool>()),
+			TEXT("a part is looked through only when every slot is glass or haze (a wall with a glass slot is a wall: GAZE-FIX4)"));
+	}
 	// angles
 	Check(FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(10, 0, 0)), 0., 1e-6) && FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(0, 10, 0)), 90., 1e-6)
 		&& FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(-10, 0, 0)), 180., 1e-6) && OffDeg(Eye, Fwd, Eye) < 0 && OffDeg(Eye, FVector::ZeroVector, FVector(1, 0, 0)) < 0,

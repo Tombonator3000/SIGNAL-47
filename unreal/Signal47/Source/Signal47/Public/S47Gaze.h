@@ -56,6 +56,10 @@ namespace S47Gaze
 	// through, a part of an area not shown (AS47Web::OutOfArea) looked past, a hidden helper box the point lies inside looked past. A hit
 	// within SlackUE (cm) of the point counts as clear (the thing itself, or the ground under its feet). At most 16 hits.
 	SIGNAL47_API bool ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE = 60.);
+	// GAZE-FIX4-20261203: ClearTo traces the triangles, the simple shapes (the farmhouse's UCX walls have no triangles to a complex
+	// trace) and the line back from the thing (a one-sided shell round the eye); a part is looked through only by the hit face's material,
+	// or when every slot it has is glass or haze. This: all of the slots' answers true (and at least one). Pure.
+	SIGNAL47_API bool SlotsSeeThrough(TArrayView<const bool> SlotClear);
 
 	// What one watched thing came to.
 	struct FRecord

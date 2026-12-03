@@ -107,6 +107,13 @@ namespace S47FarmAnchors
 	// Session start and Continue (FS47FreeformDirector::Begin): the mesa act dropped (its line written), the anchors' places read again.
 	SIGNAL47_API void ResetSession();
 
+	// ---- indoors (ANCHOR-FIX4-20261203: anchor shots run 3 stood the player in the farmhouse and the mesa light was "seen" through it) ----
+	// Feet (the scene's terms) within the farmhouse's walls (V2's house box, else the old house's, S47FarmHouse::Inside; the SARO area
+	// only), or with a roof over them: a visible part within 9 m straight up from the eye (as FS47Taken::Indoors), by triangles or by simple shapes (the
+	// farmhouse's UCX walls and slabs have no triangles; FS47Taken::Indoors traces only triangles). Outdoor anchors neither engage nor
+	// count the gaze then.
+	SIGNAL47_API bool IndoorsAt(US47Main* M, const FVector& FeetScene);
+	SIGNAL47_API bool PlayerIndoors(US47Main* M);
 	// ---- farm:lamp_edge ----
 	// Where it is put: LampEdgeM from the player on the line to where its body came out (flat), on that ground height. Pure.
 	SIGNAL47_API FVector LampEdgeSpot(const FVector& PlayerFeet, const FVector& BodyAt, double EdgeM);
