@@ -62,6 +62,10 @@ namespace S47NightShape
   bool bSingle=false;    // one act a night (count cap 1): the first act may come from dark and is the Peak
   bool bRoom=true;       // a sign now leaves the Peak its act (PeakRoom)
  };
+ // (review 2) the room for a sign: the Peak's act still to come (Used + 1 under Cap); on a night whose own act is already counted (a week
+ // case, a big night, the story's, the spine's: "own" in the book) that act is the Peak's and reserved, so a sign needs only Used < Cap,
+ // what the book itself would admit. Cap 0: no book, room.
+ SIGNAL47_API bool RoomFor(int32 Cap,int32 Used,bool bOwnCounted);
  // Whether a live ask is let through in phase P (bOn false or bExempt: always).
  SIGNAL47_API bool Permits(bool bOn,EPhase P,S47LoudSlots::ESys S,const FString& What,bool bExempt,const FCtx& C);
 
@@ -74,6 +78,7 @@ namespace S47NightShape
   bool bLoudOn=false;    // any loud act in progress
   bool bPlanAhead=false; // the Hive's plan still holds an act before PeakUntil (S47LoudSlots' expected)
   int32 Cap=0,Used=0;    // the night's count cap and acts used (0, 0: no book)
+  bool bOwnCounted=false; // the night's own act is counted in the book already (its Peak act is reserved)
  };
  struct SIGNAL47_API FShape
  {

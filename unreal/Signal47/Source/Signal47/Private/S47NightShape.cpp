@@ -48,9 +48,9 @@ namespace S47NightShapeLocal
  void ShBook(S47NightShape::FIn& In,int32 Night)
  {
   const S47LoudSlots::FNight& L=S47LoudSlots::Tonight();
-  In.Cap=In.Used=0;In.bPlanAhead=false;
+  In.Cap=In.Used=0;In.bPlanAhead=false;In.bOwnCounted=false;
   if(L.Night!=Night)return;
-  In.Cap=S47NightShape::CapOf(L);In.Used=L.Used;
+  In.Cap=S47NightShape::CapOf(L);In.Used=L.Used;In.bOwnCounted=L.Granted.Contains(TEXT("own"));
   const double H=S47NightShape::HourOf(In.Clock);
   for(int32 I=0;I<S47LoudSlots::SysN;++I)if(L.bExpect[I]&&L.Planned[I]+S47LoudSlots::HoldWindow>=H&&L.Planned[I]<S47NightShape::PeakUntil)In.bPlanAhead=true;
  }
@@ -168,7 +168,8 @@ bool S47NightShape::Chase(S47LoudSlots::ESys S,const FString& What)
 }
 bool S47NightShape::AfterSign(S47LoudSlots::ESys S,const FString& What){return S==S47LoudSlots::ESys::Dread&&Sign(S,What);}
 int32 S47NightShape::CapOf(const S47LoudSlots::FNight& B){return B.bPoints?S47NightBudget::CountCap(B.Night,B.SlotsN):B.SlotsN;}
-bool S47NightShape::PeakRoom(const S47LoudSlots::FNight& B){return B.Used+1<CapOf(B);}
+bool S47NightShape::RoomFor(int32 Cap,int32 Used,bool bOwnCounted){return Cap<=0||(bOwnCounted?Used<Cap:Used+1<Cap);}
+bool S47NightShape::PeakRoom(const S47LoudSlots::FNight& B){return RoomFor(CapOf(B),B.Used,B.Granted.Contains(TEXT("own")));}
 bool S47NightShape::Permits(bool bOn,EPhase P,S47LoudSlots::ESys S,const FString& What,bool bExempt,const FCtx& C)
 {
  if(!bOn||bExempt)return true;
@@ -186,7 +187,7 @@ bool S47NightShape::Permits(bool bOn,EPhase P,S47LoudSlots::ESys S,const FString
 S47NightShape::FCtx S47NightShape::FShape::Ctx(const FIn& In) const
 {
  FCtx C;C.bChase=bChase;C.bAfterUsed=bAfterUsed;C.bAtSaro=In.bAtSaro;
- C.bSingle=In.Cap>0&&In.Cap<=1;C.bRoom=In.Cap<=0||In.Used+1<In.Cap;
+ C.bSingle=In.Cap>0&&In.Cap<=1;C.bRoom=RoomFor(In.Cap,In.Used,In.bOwnCounted);
  return C;
 }
 void S47NightShape::FShape::Begin(int32 InNight,double Clock)
@@ -328,11 +329,14 @@ void S47NightShape::Frame(US47Main* M)
  In.Clock=M->Freeform->Clock();
  if(!FMath::IsFinite(In.Clock))return;
  In.bPlayer=M->Player!=nullptr;
- In.Area=M->Web?M->Web->Area():(M->World?M->World->Area:FString(TEXT("saro")));
+ In.Area=M->Web?M->Web->Area():FString();
+ if(In.Area.IsEmpty()&&M->World)In.Area=M->World->Area;
  FVector2D Scene=FVector2D::ZeroVector;
  if(In.bPlayer)Scene=FVector2D(M->Player->Pos.X,M->Player->Pos.Z);
- // SARO's ground: its area and near the station (the farm's yard is in SARO's area too: FS47FarmSite::OutOnFoot)
- In.bAtSaro=In.Area==TEXT("saro")&&(!In.bPlayer||Scene.Size()<SaroM);
+ // SARO's ground: its area and near the station (the farm's yard is in SARO's area too: FS47FarmSite::OutOnFoot); (review 2) no area known
+ // (the web loading): the last frame's answer, else SARO
+ if(In.Area.IsEmpty()){In.Area=bShIn?ShIn.Area:FString(TEXT("saro"));In.bAtSaro=bShIn?ShIn.bAtSaro:true;}
+ else In.bAtSaro=In.Area==TEXT("saro")&&(!In.bPlayer||Scene.Size()<SaroM);
  // the place's frame: road-local where the area has one (as CROSSTALK's circles and Dale's tasks), else the scene's
  double Rx=0,Rz=0;
  In.Pos=In.bPlayer&&S47OpenLand::RoadOf(In.Area,Scene.X,Scene.Y,Rx,Rz)?FVector2D(Rx,Rz):Scene;
@@ -496,6 +500,21 @@ bool S47NightShape::SelfTest(TArray<FString>& Lines)
    bWeek1&=bQuietFirst&&bFirst&&bPeak&&bSecond;
   }
   Check(bWeek1,TEXT("one act a night: refused before dusk, the first act passes at 19:30 (out and at SARO) and is the Peak, a second is refused"));
+  // (review 2) a week-1 night whose own act is counted at its start (a week case: one slot, used) and one whose spine row took its own
+  // (one slot more): before the Peak the shape lets a sign through exactly when the book itself would admit it
+  bool bOwnNight=true;
+  for(int32 Spine=0;Spine<2;++Spine)
+  {
+   FNight B;B.Begin(5,1,nullptr,Spine==0);
+   if(Spine!=0)B.TookOwn(ESys::Spine,TEXT("lead"));
+   FShape S;S.Step(At(5,19.,true,TEXT(""),0));
+   FIn In=At(5,20.,true,TEXT(""),0,CapOf(B),B.Used);In.bOwnCounted=B.Granted.Contains(TEXT("own"));
+   S.Step(In);
+   const bool bBook=B.May(ESys::Light,TEXT("farm_lights"),20.,false);
+   bOwnNight&=S.Phase==EPhase::Signs&&S.Allows(ESys::Light,TEXT("farm_lights"),false,In)==true&&(S.Allows(ESys::Light,TEXT("farm_lights"),false,In)&&bBook)==bBook&&(Spine==0||bBook)
+    &&PeakRoom(B)==(Spine!=0)&&S.Allows(ESys::Dread,TEXT("NightOperator"),true,In);
+  }
+  Check(bOwnNight,TEXT("a week-1 night with its own act counted: a sign before the Peak comes whenever the book would admit it (the own act is the Peak's, reserved); exempt always"));
  }
  // 3. at SARO all night, three acts: signs while they leave the Peak its act; the clock's 23:00 Peak; the plan's hold; the Afterglow
  {
