@@ -213,7 +213,12 @@ void FS47FreeformTest::StepTuneShots(double Dt)
   else M->Hud->OpenOps(TEXT("SHOW LOG"));
   Go(Base+41,1.5);return;
  }
- if(Sub==41)
+ // HORROR-CRIT4-20261203 (s47.hive.OpsType): weeks 3-4 the foreign row types itself in on DAILY WORK: ops_<tag>_t1.png (1.5 s after the
+ // page opened: not there yet), ops_<tag>_t3.png (3 s: half typed), and ops_<tag>.png when it is whole (8 s)
+ const bool bTyping=S47FreeformOpsLog::On()&&S47FreeformOpsLog::InQueueOn()&&S47HiveMark::HonestNoticeOn()&&S47FreeformOpsLog::TypeOn()&&S47FreeformOpsLog::TypeNight(S.Night);
+ if(Sub==41&&bTyping){Shoot(FString(TEXT("ops_"))+Tag+TEXT("_t1"));Go(Base+43,1.5);return;}
+ if(Sub==43){Shoot(FString(TEXT("ops_"))+Tag+TEXT("_t3"));Go(Base+44,5.);return;}
+ if(Sub==41||Sub==44)
  {
   Shoot(FString(TEXT("ops_"))+Tag);
   const TArray<FS47LogLine>& OpsLog=M->Story->Night().Log;

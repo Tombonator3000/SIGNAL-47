@@ -6,11 +6,13 @@
 #include "HAL/PlatformTime.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/Layout/SBox.h"
+#include <limits>
 
 namespace S47FreeformOpsLogLocal
 {
  TAutoConsoleVariable<int32> OflCvOn(TEXT("s47.hive.OpsFreeform"),1,TEXT("OPS-FREEFORM-20261203 (the owner asked for an unknown line in the OPS log; Freeform never opens Story's west-desk SHOW LOG): 1 Freeform's OPS / DAILY WORK lists the night's console log under the work queue (the printer, the logon, the Hive's foreign lines), in the page's own small text; the page on screen with the mark's dots counts as the OPS line noticed. 0: the page as before."));
  TAutoConsoleVariable<int32> OflCvInQueue(TEXT("s47.hive.OpsLogInQueue"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: the panel was below the fold): 1 OPS / DAILY WORK's console log stands in the work queue's column under SHOW EARLIER WORK, on screen without scrolling. 0: under the page, as before."));
+ TAutoConsoleVariable<int32> OflCvType(TEXT("s47.hive.OpsType"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 2: the foreign OPS rows of weeks 2-4 looked alike and stood ready as the page opened): 1 in weeks 3 and 4 the foreign row in OPS / DAILY WORK's console log is not there as the page opens; 1.5 s after it types itself in, a character at a time over about 5 s in the mark's rhythm (three even, the fourth early), and once whole it stays for the session; the Hive counts it noticed only from then. Weeks 1-2 and 28-30 as before. 0: as before."));
  constexpr double OflDay=86400.,OflMorning=8*3600.;
  double OflWrap(double V){return FMath::Fmod(FMath::Fmod(V,OflDay)+OflDay,OflDay);}
  double OflOrder(double Clock){return OflWrap(Clock-OflMorning);} // the night's order: 08:00 first, 07:59 last
@@ -212,6 +214,40 @@ bool S47FreeformOpsLog::SeenStep(double& Acc,double& Last,FString& Watching,cons
  return S47HiveMark::SeenFor(Acc,bLooked,bAgain?0.:Gap,Need);
 }
 
+// HORROR-CRIT4-20261203 (s47.hive.OpsType)
+bool S47FreeformOpsLog::TypeOn(){return S47FreeformOpsLogLocal::OflCvType.GetValueOnAnyThread()!=0;}
+bool S47FreeformOpsLog::TypeNight(int32 Night)
+{
+ const S47HiveMark::EStage S=S47HiveMark::StageFor(Night);
+ return S==S47HiveMark::EStage::FourthFirst||S==S47HiveMark::EStage::FourthIsYou;
+}
+double S47FreeformOpsLog::TypedAt(int32 K,int32 Len)
+{
+ // steps of 1, 1, 1 and TypeFourthK, again and again: the mark's three even and its fourth early; the last character at TypeLongS
+ const auto Steps=[](int32 N){N=FMath::Max(0,N);return double(N/4)*(3.+TypeFourthK)+double(N%4);};
+ const double Whole=Steps(Len-1);
+ if(!(Whole>0.))return TypeDelayS;
+ return TypeDelayS+TypeLongS*Steps(FMath::Clamp(K,0,Len-1))/Whole;
+}
+int32 S47FreeformOpsLog::TypedChars(bool bOn,int32 Night,double SinceOpen,int32 Len)
+{
+ if(Len<=0)return 0;
+ if(!bOn||!TypeNight(Night))return Len;
+ if(!FMath::IsFinite(SinceOpen)||SinceOpen<TypeDelayS)return 0;
+ int32 N=0;
+ while(N<Len&&TypedAt(N,Len)<=SinceOpen)++N;
+ return N;
+}
+int32 S47FreeformOpsLog::TypeStep(double& OpenAt,double& Last,FString& Row,const FString& Fresh,bool bOn,bool bOpen,double PaintedAt,int32 Night)
+{
+ if(!bOn||!TypeNight(Night))return Fresh.Len();
+ const double Gap=Last<0.||!FMath::IsFinite(Last)?1e3:PaintedAt-Last;
+ Last=PaintedAt;
+ if(!bOpen){OpenAt=-1.;Row=Fresh;return 0;}
+ if(Gap>GapS||Gap<0.||Row!=Fresh||OpenAt<0.||!FMath::IsFinite(OpenAt)){OpenAt=PaintedAt;Row=Fresh;} // (the page opened now on this row)
+ return TypedChars(true,Night,PaintedAt-OpenAt,Fresh.Len());
+}
+
 TArray<FString> S47FreeformOpsLog::Save(const TArray<FLine>& Log)
 {
  TArray<FString> Out;
@@ -398,6 +434,32 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
    Check(Now1.Contains(Foreign1)&&Others>=3&&Now1.Num()==PanelMost&&bC1&&Target1!=INDEX_NONE&&Now1[Target1]==Foreign1&&WatchedRow(true,{TEXT("DAY 24 22:12:00  PRINTER  OUT 1 PAGE")})==INDEX_NONE,
     FString::Printf(TEXT("the session's path, OpsLogInQueue held at 1: the foreign row among %d others, watched by itself (row %d); no row with the dots: the whole panel"),Others,Target1));
   }
+ }
+ // HORROR-CRIT4-20261203 (s47.hive.OpsType): the foreign row types itself in on weeks 3 and 4; the switch 0 and weeks 1-2 whole at once
+ {
+  const FString Mark=FString(TEXT("02:14:44         1419.64  ---  -0 LY  "))+S47HiveMark::Text(S47HiveMark::EStage::FourthIsYou);
+  const int32 Len=Mark.Len();
+  const int32 At0=TypedChars(true,24,0.,Len),At3=TypedChars(true,24,3.,Len),At8=TypedChars(true,24,8.,Len);
+  const bool bOff=TypedChars(false,24,0.,Len)==Len&&TypedChars(false,24,3.,Len)==Len&&TypedChars(false,17,8.,Len)==Len;
+  const bool bWeeks=TypedChars(true,10,0.,Len)==Len&&TypedChars(true,3,0.,Len)==Len&&TypedChars(true,28,0.,Len)==Len&&TypedChars(true,17,0.,Len)==0&&TypedChars(true,17,1.49,Len)==0
+   &&TypedChars(true,17,TypeDelayS,Len)==1&&TypedChars(true,27,6.6,Len)==Len&&TypedChars(true,24,std::numeric_limits<double>::quiet_NaN(),Len)==0&&TypedChars(true,24,3.,0)==0;
+  bool bRising=true;int32 Was=0;for(int32 I=0;I<=100;++I){const int32 N=TypedChars(true,24,I*.1,Len);bRising&=N>=Was;Was=N;}
+  // the rhythm: three even steps and the fourth early (.62 of a step), again
+  const double S1=TypedAt(1,Len)-TypedAt(0,Len),S2=TypedAt(2,Len)-TypedAt(1,Len),S3=TypedAt(3,Len)-TypedAt(2,Len),S4=TypedAt(4,Len)-TypedAt(3,Len),S5=TypedAt(5,Len)-TypedAt(4,Len);
+  const bool bRhythm=S1>0.&&FMath::IsNearlyEqual(S1,S2)&&FMath::IsNearlyEqual(S2,S3)&&FMath::IsNearlyEqual(S4,TypeFourthK*S1)&&FMath::IsNearlyEqual(S5,S1)&&FMath::IsNearlyEqual(TypedAt(Len-1,Len),TypeDelayS+TypeLongS);
+  // the session's clock: opened at 10 s, 60 paints a second; at 3 s part, at 8 s whole; a rebuilt page (no gap) goes on; the page shut and
+  // opened again begins again
+  double OpenAt=-1,Last=-1;FString TypedRow;
+  const auto Paint=[&](double At,bool bOpen){return TypeStep(OpenAt,Last,TypedRow,Mark,true,bOpen,At,24);};
+  int32 First=Paint(10.,true),Mid=0,Whole=0;
+  for(int32 I=1;I<=480;++I){const int32 N=Paint(10.+I/60.,true);if(I==180)Mid=N;if(I==480)Whole=N;}
+  const int32 Again=Paint(10.+480/60.+2.,true); // (two seconds away: the page shut, opened again)
+  const int32 Closed=Paint(30.,false);
+  double OpenB=-1,LastB=-1;FString RowB;
+  const int32 OffStep=TypeStep(OpenB,LastB,RowB,Mark,false,true,5.,24),Week2Step=TypeStep(OpenB,LastB,RowB,Mark,true,true,5.,10);
+  Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.OpsType"))!=nullptr&&S47FreeformOpsLogLocal::OflCvType.GetValueOnAnyThread()==1
+   &&At0==0&&At3>0&&At3<Len&&At8==Len&&bOff&&bWeeks&&bRising&&bRhythm&&First==0&&Mid==At3&&Whole==Len&&Again==0&&Closed==0&&OffStep==Len&&Week2Step==Len,
+   FString::Printf(TEXT("OpsType: weeks 3-4 the foreign row types itself in: 0 s %d, 3 s %d, 8 s %d of %d characters in the mark's rhythm; a rebuild goes on, the page shut begins again; weeks 1-2, 28-30 and s47.hive.OpsType 0 whole at once; default 1"),At0,At3,At8,Len));
  }
  return bOk;
 }

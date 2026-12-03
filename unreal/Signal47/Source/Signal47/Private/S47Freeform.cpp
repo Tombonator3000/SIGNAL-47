@@ -326,7 +326,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  AgSeenVisits=AgSeenSabs=-1;AgPullNight=0;bAgCue=false;AgTryT=0;AgLastClock=-1;S47AlienAgenda::SetKeptHere(0); // AGENDA-W3W4-20261125: read again from this game
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));
  bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;
- SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();OpsCountedRow.Empty();OpsSeenRow.Empty();OpsSeenAcc=0;OpsSeenPaint=-1;
+ SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();OpsCountedRow.Empty();OpsSeenRow.Empty();OpsSeenAcc=0;OpsSeenPaint=-1;OpsTypedRow.Empty();OpsTypeRow.Empty();OpsTypeOpen=-1;OpsTypePaint=-1;
  ServiceGuide=GuideServiceBaseline=GuideSupplyBaseline=0;bGuideSupply=bGuideFocus=false;
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
@@ -3197,7 +3197,15 @@ void FS47FreeformSession::OpenOperations()
      {
       // (the clock, the row watched and the seconds are the session's: a rebuilt page goes on counting)
       const bool bOpen=TerminalOnGlass()&&ActiveTerminal==3&&S47HiveMark::RestOn();
-      if(S47FreeformOpsLog::SeenStep(OpsSeenAcc,OpsSeenPaint,OpsSeenRow,Fresh,OpsCountedRow,InView,bOpen,PaintedAt,S47HiveMark::OpsSeenS)){OpsCountedRow=Fresh;S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);}
+      // HORROR-CRIT4-20261203 (s47.hive.OpsType): weeks 3-4 the row types itself in while the page is open; the honest notice counts only
+      // once it is whole (0, weeks 1-2, or typed whole before this session: whole at once, as before)
+      bool bWhole=true;
+      if(S47FreeformOpsLog::TypeOn()&&S47FreeformOpsLog::TypeNight(LogNight)&&!Fresh.IsEmpty()&&OpsTypedRow!=Fresh)
+      {
+       bWhole=S47FreeformOpsLog::TypeStep(OpsTypeOpen,OpsTypePaint,OpsTypeRow,Fresh,true,TerminalOnGlass()&&ActiveTerminal==3,PaintedAt,LogNight)>=Fresh.Len();
+       if(bWhole)OpsTypedRow=Fresh;
+      }
+      if(S47FreeformOpsLog::SeenStep(OpsSeenAcc,OpsSeenPaint,OpsSeenRow,Fresh,OpsCountedRow,InView,bOpen&&bWhole,PaintedAt,S47HiveMark::OpsSeenS)){OpsCountedRow=Fresh;S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);}
      };
      // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): with the station's rows around it, the foreign row itself is what must stand in
      // view (the rows above and below are their own text); 0, or no row with the dots: the whole panel watched, as before
@@ -3208,7 +3216,18 @@ void FS47FreeformSession::OpenOperations()
       const TArray<FString> Above(LogRows.GetData(),FreshAt),Below(LogRows.GetData()+FreshAt+1,LogRows.Num()-FreshAt-1);
       TArray<S47Kit::FW> LogParts;
       if(!Above.IsEmpty())LogParts.Add(T::Small(FString::Join(Above,TEXT("\n"))));
-      LogParts.Add(S47FreeformOpsLog::Watched(T::Small(Fresh),OnPainted));
+      // HORROR-CRIT4-20261203 (s47.hive.OpsType): weeks 3-4, the row as far as it has typed (nothing as the page opens, a cursor while it
+      // types); whole once typed this session; 0 and weeks 1-2 the row whole, as before
+      const bool bTypes=S47FreeformOpsLog::TypeOn()&&S47FreeformOpsLog::TypeNight(LogNight)&&OpsTypedRow!=Fresh;
+      const TAttribute<FString> Typed=TAttribute<FString>::CreateLambda([this,Fresh,LogNight]
+      {
+       if(OpsTypedRow==Fresh||!S47FreeformOpsLog::TypeOn())return Fresh;
+       const double Now=FPlatformTime::Seconds();
+       if(OpsTypeRow!=Fresh||OpsTypeOpen<0.||OpsTypePaint<0.||Now-OpsTypePaint>S47FreeformOpsLog::GapS)return FString(); // (not open on it yet)
+       const int32 N=S47FreeformOpsLog::TypedChars(true,LogNight,Now-OpsTypeOpen,Fresh.Len());
+       return N>=Fresh.Len()?Fresh:N<=0?FString():Fresh.Left(N)+TEXT("_");
+      });
+      LogParts.Add(S47FreeformOpsLog::Watched(bTypes?T::SmallLive(Typed):T::Small(Fresh),OnPainted));
       if(!Below.IsEmpty())LogParts.Add(T::Small(FString::Join(Below,TEXT("\n"))));
       LogPanel=T::Panel(S47FreeformOpsLog::Title,S47Kit::Col(LogParts,0.f));
      }

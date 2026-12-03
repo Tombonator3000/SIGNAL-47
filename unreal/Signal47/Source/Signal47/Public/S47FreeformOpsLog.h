@@ -69,6 +69,23 @@ namespace S47FreeformOpsLog
  // another row starts Acc again. True once, when Row (not empty, not Counted) has stood in view (InView >= InViewNeed and bOpen) for Need.
  inline constexpr double GapS = .5, InViewNeed = .9;
  SIGNAL47_API bool SeenStep(double& Acc, double& Last, FString& Watching, const FString& Row, const FString& Counted, double InView, bool bOpen, double PaintedAt, double Need);
+ // HORROR-CRIT4-20261203 (s47.hive.OpsType, default 1; horror critique 4, change 2: the rows of weeks 2, 3 and 4 looked alike and stood
+ // ready as the page opened): in weeks 3 and 4 (nights 15-27) the foreign row is not there as the page opens; TypeDelayS after it opened
+ // it types itself in, a character at a time over TypeLongS, in the mark's rhythm (three even steps, the fourth early: .62 of a step).
+ // Once it is whole it stays for the session (a rebuilt page does not type it again); the honest notice counts only from then.
+ // Weeks 1-2, 28-30 and 0: the row as before, whole from the first frame.
+ SIGNAL47_API bool TypeOn();
+ inline constexpr double TypeDelayS = 1.5, TypeLongS = 5., TypeFourthK = .62;
+ SIGNAL47_API bool TypeNight(int32 Night);
+ // Pure: the seconds after the page opened at which character K (0-based) of a row Len long appears.
+ SIGNAL47_API double TypedAt(int32 K, int32 Len);
+ // Pure: how many of a row's Len characters stand SinceOpen seconds after the page opened on Night; bOn false, or not a typing night:
+ // Len (the whole row, as before).
+ SIGNAL47_API int32 TypedChars(bool bOn, int32 Night, double SinceOpen, int32 Len);
+ // Pure, the session's side: one paint at PaintedAt of Fresh with the page open (bOpen) or not. OpenAt (when typing of Row began, below 0
+ // none), Last (the last paint) and Row are the session's, kept across rebuilds; the page shut (a gap over GapS between paints, or not
+ // open), or another row, starts it again. Returns how many of Fresh's characters stand now (bOn false: all of them).
+ SIGNAL47_API int32 TypeStep(double& OpenAt, double& Last, FString& Row, const FString& Fresh, bool bOn, bool bOpen, double PaintedAt, int32 Night);
  SIGNAL47_API TArray<FString> Save(const TArray<FLine>& Log);
  SIGNAL47_API TArray<FLine> Load(const TArray<FString>& Saved);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
