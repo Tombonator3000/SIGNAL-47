@@ -72,7 +72,7 @@ namespace S47NightTally
   bool Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt,double Clock,double HoldSeconds);
   bool End(S47LoudSlots::ESys S,const FString& What);
   // Drop what lapsed (past Until, or of another night): their names out (for the log).
-  void Lapse(double Clock,int32 Night,TArray<FString>* Out=nullptr);
+  void Lapse(double Clock,int32 Night,TArray<FString>* Out=nullptr,TArray<FActive>* OutActs=nullptr);
   bool Has(S47LoudSlots::ESys S,const FString& What) const;
   int32 Count() const{return Now.Num();}
   // A new loud act may not start now (one is in progress that is not itself): the first in progress, or nullptr. Exempt: never.
@@ -97,5 +97,10 @@ namespace S47NightTally
  SIGNAL47_API bool Busy();      // Active() > 0: for sleep, wait and save code
  SIGNAL47_API FString ActiveText(); // "trope pacer, spine drone10" (empty: none), for the readout
  SIGNAL47_API void Reset();
+ // NIGHT-PAGE-20261203 (F10 "Tonight (N)", S47NightPage.h): tonight's loud acts with the world clock they began and ended at. Dev only, not saved,
+ // cleared on a new night and a Reset; empty with s47.night.OneTally 0. End < 0: still in progress.
+ struct SIGNAL47_API FEvent{S47LoudSlots::ESys Sys=S47LoudSlots::ESys::Count;FString What,Why;int32 Night=0;double Start=-1,End=-1;bool bExempt=false;};
+ SIGNAL47_API const TArray<FEvent>& Events();
+ SIGNAL47_API double Now(); // the world clock as last ticked (under 0: none yet)
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

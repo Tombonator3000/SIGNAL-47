@@ -302,6 +302,7 @@ void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What)
  // (FS47Happenings::StepSpineBeats keeps its acts while they hold the ground).
  if(S!=ESys::Cryptid&&S!=ESys::Spine)S47NightTally::Begin(S,Night,What,bExempt);
 }
+const S47LoudSlots::FNight& S47LoudSlots::Tonight(){return S47LoudSlotsLocal::LsLive;}
 FString S47LoudSlots::Readout()
 {
  using namespace S47LoudSlotsLocal;

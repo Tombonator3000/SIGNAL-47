@@ -1,4 +1,5 @@
 #include "S47DevFreeform.h"
+#include "S47NightPage.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "S47Aftermath.h"
@@ -2223,6 +2224,7 @@ void FS47DevFreeform::AddEntries(FS47DevEvents& E)
  AddWorldFixes(E);
  AddSaroFixes(E);
  AddFarmLights(E);
+ S47NightPage::Add(E,M); // NIGHT-PAGE-20261203: F10 "Tonight (N)"
  AddFarmGate(E);
  AddDread(E);
  AddSideband(E);
