@@ -361,7 +361,8 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 		S47HiveMark::BeatsIn(Xt.Mark, KeyAt - S47RxLFallSeconds, KeyAt, [&Beat, &bFourth](double, float, double, bool bIsFourth) { Beat = 1; bFourth = bIsFourth; });
 		if (Beat >= 0)
 		{
-			Heard.XtAt = bFourth ? Here - float(FMath::Max(.03, -S47HiveMark::FourthKHz() / 1000. / Span)) : Here;
+			// (HORROR-CRIT3-20261203, s47.hive.MarkPlain: the traces are wider, so the fourth stands further aside to read as a hook)
+			Heard.XtAt = bFourth ? Here - float(FMath::Max(S47HiveMark::PlainOn() ? double(S47HiveMark::FallFourth) : .03, -S47HiveMark::FourthKHz() / 1000. / Span)) : Here;
 			Heard.XtDown = bFourth ? .7f : .95f;
 		}
 		else if (Xt.bKeyed) { Heard.XtAt = Here; Heard.XtDown = Xt.Mark.Stage == S47HiveMark::EStage::Three ? .45f : .3f; }
@@ -399,10 +400,15 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 		// SIGNAL-EXT-05: the neighbour's key in this row, a short dash in the tick's amber where it stood
 		const int32 KeyRow = Fall.Rows.Num() - 1 - R;
 		// HIVE-MARK-20261203: the Hive's carrier's key in this row, a dot; and the week-4 burn, fading over 90 s
+		// HORROR-CRIT3-20261203 (s47.hive.MarkPlain): short bright traces three times the old dot, a few rows down, so the hook reads as a
+		// figure over a few seconds
+		const bool bPlainFall = S47HiveMark::PlainOn();
+		const float XtHalf = bPlainFall ? S47HiveMark::FallHalf : .009f;
+		const float XtTall = bPlainFall ? FMath::Min(float(S47HiveMark::FallRowsTall) * Ch, P0.Y + Plot.Y - Y) : Ch;
 		if (KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Xt[KeyRow].Y > 0.f && Fall.Xt[KeyRow].X >= 0.f && Fall.Xt[KeyRow].X <= 1.f)
 		{
-			const float Left = FMath::Max(0.f, Fall.Xt[KeyRow].X - .009f), Right = FMath::Min(1.f, Fall.Xt[KeyRow].X + .009f);
-			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, Ch + .3f), S47RxLFade(S47RxLHot, Fall.Xt[KeyRow].Y), 1);
+			const float Left = FMath::Max(0.f, Fall.Xt[KeyRow].X - XtHalf), Right = FMath::Min(1.f, Fall.Xt[KeyRow].X + XtHalf);
+			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, XtTall + .3f), S47RxLFade(S47RxLHot, bPlainFall ? FMath::Min(1.f, Fall.Xt[KeyRow].Y * 1.25f + .1f) : Fall.Xt[KeyRow].Y), 1);
 		}
 		const double Burnt = T - Fall.BurnAt;
 		if (Burnt >= 0. && Burnt < 90. && KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Burn[KeyRow].Y > 0.f && Fall.Burn[KeyRow].X >= 0.f && Fall.Burn[KeyRow].X <= 1.f)

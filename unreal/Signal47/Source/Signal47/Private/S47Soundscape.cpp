@@ -10,6 +10,7 @@
 #include "S47Dread30.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
+#include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Sideband.h"
 #include "S47Happenings.h"
@@ -457,7 +458,9 @@ void FS47Soundscape::StepDeadAir(double Dt)
 		DeadAirLeft -= Dt;
 		if (bDanger || bVoices || !US47Audio::DeadAirOn()) { DeadAirLeft = 0; A->EndDeadAir(0.15); return; }
 		// HORROR-CRIT3-20261203 (s47.audio.DeadAirBeat): from week 3 the silence ends on one beat from behind
-		if (DeadAirBeatNow(DeadAirBeatOn(), DeadAirWk, LeftWas, DeadAirLeft) && M->Player)
+		// (never in a crypt id's quiet: that silence never answers. Placed with no bus named, it goes through its panner to the effects bus,
+		// which the dead air's gates (AirAmb, AirSfx) do not pull: heard in the silence. Not in the cab: driving ends the dead air.)
+		if (DeadAirBeatNow(DeadAirBeatOn(), DeadAirWk, LeftWas, DeadAirLeft) && M->Player && !S47Cryptid::Hush())
 		{
 			FS47Sound Beat4; Beat4.Gain = .9f; Beat4.Rate = DeadAirBeatRate();
 			Beat4.At = BehindOf(S47Three::ToThree(M->Player->EyeUE()), S47Three::ToThree(M->Player->ForwardUE()), DeadAirBeatM);

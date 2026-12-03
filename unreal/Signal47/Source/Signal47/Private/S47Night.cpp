@@ -315,7 +315,7 @@ void US47Night::Init(US47Main* InM)
 		const bool bFirstFourth = MkStage == S47HiveMark::EStage::Three && S47HiveMark::On() && S47HiveMark::FirstFourthOn()
 			&& S47HiveMark::FirstFourthShows(true, MkNight, S47HiveMark::PhotoNightsWeekOne(MkNight));
 		if (bFirstFourth) OutMk.bShow = true;
-		else if (MkStage == S47HiveMark::EStage::Three && S47HiveMark::FirstFourthOn() && S47HiveMark::PhotoNightsWeekOne(MkNight) > 0) OutMk.bShow = false; // (the week's one)
+		else if (MkStage == S47HiveMark::EStage::Three && S47HiveMark::On() && S47HiveMark::FirstFourthOn() && S47HiveMark::PhotoNightsWeekOne(MkNight) > 0) OutMk.bShow = false; // (the week's one)
 		if (!OutMk.bShow) return false;
 		const FVector Eye = S47Three::ToThree(Self->M->FieldCamera->PhotoLoc);
 		for (const FVector& Pt : Sky.ShownPoints()) if (Sky.ClearLine(Eye, Pt)) OutLights.Add(Pt);

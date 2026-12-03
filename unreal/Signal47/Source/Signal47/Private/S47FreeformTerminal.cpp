@@ -908,17 +908,21 @@ namespace S47FreeformTerminal
    const bool bMk=Mk.bShow;
    const bool bAhead=bMk&&(Mk.Stage==EStage::FourthFirst||Mk.Stage==EStage::FourthIsYou);
    const bool bXt=bXtLive&&(bAhead?Xt.bKeyedSoon:Xt.bKeyed);
-   const double XtX=bXt?Fx(Xt.Mhz):-1e9,XtAmp=bXt?(25.+75.*double(Xt.Level))*H/200.:0.;
+   // HORROR-CRIT3-20261203 (s47.hive.MarkPlain): the carrier a clear narrow peak while it is in the window, half height between its keys
+   const bool bPlainMk=S47HiveMark::PlainOn();
+   const double XtFull=(bPlainMk?55.+70.*double(Xt.Level):25.+75.*double(Xt.Level))*H/200.;
+   const double XtX=bXt||(bPlainMk&&bXtLive)?Fx(Xt.Mhz):-1e9,XtAmp=bXt?XtFull:bPlainMk&&bXtLive?XtFull*S47HiveMark::CarrierRest:0.;
+   const double XtSigma=bPlainMk?S47HiveMark::CarrierPx:KeySigma;
    const double XtAt=bXtLive?double(Fx(Xt.Mhz)):-1e9,Delta=FMath::Max(double(Fx(Lo+.0008)-Fx(Lo)),KeySigma*1.7);
    double MarkX[4]={-1e9,-1e9,-1e9,-1e9},MarkH[4]={0,0,0,0},GapX=-1e9;
    const bool bClean=bAhead;
    // HORROR-CRIT3-20261203 (s47.hive.MarkBigOnce; horror critique 3, change 2): the first lure night it shows here, plain: wider and
    // taller spurs that read on the glass without the GAIN; every later night as subtle as before
    const bool bBigMk=bMk&&S47HiveMark::BigNight(S47HiveMark::BigOnceOn(),Mk,Xt.Night,S47HiveMark::FirstShownFrom(S47HiveMark::EChannel::TuneZoom,8));
-   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:S47HiveMark::SpurPx,SpurK=bBigMk?S47HiveMark::BigSpurH:S47HiveMark::SpurH;
+   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bPlainMk&&bMk&&Mk.Stage!=EStage::Three?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
    if(bMk)
    {
-    const double Full=(25.+75.*double(Xt.Level))*H/200.;
+    const double Full=XtFull;
     const int32 Beat=S47HiveMark::BeatAt(Mk,Xt.KeyT+(bAhead?.6:0.)),Fourth=S47HiveMark::FourthOf(Mk.Stage);
     const double Side=Mk.bMirror?1.:-1.; // the three on the low side; mirrored in week 3
     // (week 4's fourth on the TUNED line only with the dial well off the card's own peak: never a spur on the target)
@@ -930,8 +934,8 @@ namespace S47FreeformTerminal
     {
      const bool bFourth=I==Fourth;
      MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
-     if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.;
-     else MarkH[I]=Full*SpurK*(bFourth?.6:1.)*(Beat==I?1.:bBigMk?.6:.35);
+     if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?(25.+75.*double(Xt.Level))*H/200.*.15:0.; // (week 1 as before: barely, with the GAIN)
+     else MarkH[I]=Full*S47HiveMark::SpurHeight(bPlainMk,bBigMk,bFourth,Beat==I);
     }
     if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;
    }
@@ -965,7 +969,7 @@ namespace S47FreeformTerminal
     // HIVE-MARK-20261203: too clean around its carrier from week 3; its sidebands
     const double Clean=bClean?FMath::Clamp(1.-(FMath::Abs(X-XtAt)-2.5*Delta)/(.5*Delta),0.,1.):0.;
     double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/SpurW));
-    const double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/KeySigma));
+    const double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);

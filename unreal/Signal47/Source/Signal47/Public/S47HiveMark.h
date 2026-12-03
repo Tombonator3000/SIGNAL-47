@@ -195,6 +195,16 @@ namespace S47HiveMark
  // Pure: Mk, shown on Night, is the plain one: on, the week-2 stage, and no earlier night from 8 drew it (FirstNight 0 or Night).
  SIGNAL47_API bool BigNight(bool bOn, const FMark& Mk, int32 Night, int32 FirstNight);
  SIGNAL47_API double FalseDigitS(); // 0.3 with BigOnce, else 0.07
+ // s47.hive.MarkPlain (1; TuneShots pictures 3 Dec: week 2 looked as with the mark off): the Hive's carrier on the TUNE zoom is a clear
+ // narrow peak while it is in the window (CarrierRest of its keyed height between keys, CarrierPx wide), and from week 2 each spur a
+ // narrow peak PlainSpurH of the carrier's keyed height on its beat (PlainSpurOff of that between beats, the fourth PlainFourthK), PlainSpurPx
+ // wide; the plain once (MarkBigOnce) twice that. The waterfall's mark short bright traces (FallHalf of the width each side, FallRowsTall rows
+ // down), the fourth FallFourth aside. Week 1 (GAIN over 70) and week 3's ruler-flat noise as before. 0: the old sizes.
+ SIGNAL47_API bool PlainOn();
+ inline constexpr double CarrierRest = .5, CarrierPx = 6., PlainSpurH = .42, PlainSpurOff = .4, PlainFourthK = .8, PlainSpurPx = 3.5;
+ inline constexpr float FallHalf = .027f, FallFourth = .075f; inline constexpr int32 FallRowsTall = 3;
+ // Pure: a spur's height over the carrier's keyed height (Full 1): bPlain the plain sizes, bBig twice the spur; else the old .32 / .55.
+ SIGNAL47_API double SpurHeight(bool bPlain, bool bBig, bool bFourth, bool bOnBeat);
  // 4. s47.hive.HonestNotice (1): the Hive leans only where the player really looked: the OPS log's new foreign line on screen for
  //    OpsSeenS with the page open (the panel in view, not scrolled away), the TUNE zoom open with the mark drawn on it for TuneSeenS.
  //    0: as before (the page drawn with the line on it; 3 s listening near the carrier).

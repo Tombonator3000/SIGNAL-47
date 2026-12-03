@@ -18,6 +18,7 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvRest(TEXT("s47.hive.MarkRest"),1,TEXT("HIVE-MARK3-20261203 (TOTAL-PAKKE.md 8, with s47.hive.Mark and MarkWorld): 1 the fourth point on the player's own photographs of the lights (week 1 once, week 2 on a lure's night), the player noticing the ground's marks (6 m, lamp lit), a print looked at, the OPS line and the waterfall (the Hive leans on them as on TUNE), fresh marks at a week-3 lure's place at the catch, and the craft's fourth lamp from week 2. 0: those as before."));
  // HORROR-CRIT3-20261203 (horror-critique3.md, changes 2, 4, 5, 8)
  TAutoConsoleVariable<int32> MkCvBig(TEXT("s47.hive.MarkBigOnce"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 2): 1 the first lure night the Hive's mark shows on the TUNE zoom its spurs are plain (6 px wide, .55 of the carrier, no GAIN needed); later nights as subtle as before; the week-3 false digit holds 0.3 s a cycle. 0: as before (2.4 px, .32, 0.07 s)."));
+ TAutoConsoleVariable<int32> MkCvPlain(TEXT("s47.hive.MarkPlain"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: week 2 looked as with the mark off): 1 the Hive's carrier on the TUNE zoom is a clear narrow peak while it is in the window (half its keyed height between keys), and from week 2 its spurs are narrow peaks .42 of it on their beat (.4 of that between, the fourth .8), twice that the first lure night; the waterfall's mark short bright traces three times the old dots. Week 1 and week 3's flat noise as before. 0: the old sizes."));
  TAutoConsoleVariable<int32> MkCvHonest(TEXT("s47.hive.HonestNotice"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 4): 1 the Hive counts the mark as noticed only when it was really looked at: a new foreign line in OPS / DAILY WORK's console log in view (not scrolled away) for 3 s with the page open, the TUNE zoom open with the mark drawn on it for 2 s. 0: as before (the page drawn with the line; 3 s listening near the carrier)."));
  TAutoConsoleVariable<int32> MkCvWander(TEXT("s47.hive.RangeWander"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 5): 1 the OPS line's distance in light years is no countdown: it wanders per game from night to night (weeks 2-3 between -14 and -30, once in to -2..-6 for one night and far again the next), closes in only in week 4 (-1..-12, still not in order), -0 only on night 30, never 47. 0: as before (-31 on night 8 creeping to -0)."));
  TAutoConsoleVariable<int32> MkCvFirst(TEXT("s47.hive.FirstFourth"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 8; with s47.hive.MarkRest): 1 the week-1 fourth comes: the first sky print taken on night 6 or 7, with the low lights in it or none, carries the fourth point (once in the week; more frames that night too). 0: only the low lights photographed on the week's one night."));
@@ -476,6 +477,12 @@ bool S47HiveMark::BigNight(bool bOn,const FMark& Mk,int32 Night,int32 FirstNight
  return bOn&&Mk.bShow&&Mk.Stage==EStage::Fourth&&Night>=8&&(FirstNight<=0||FirstNight==Night);
 }
 double S47HiveMark::FalseDigitS(){return BigOnceOn()?.3:.07;}
+bool S47HiveMark::PlainOn(){return S47HiveMarkLocal::MkCvPlain.GetValueOnAnyThread()!=0;}
+double S47HiveMark::SpurHeight(bool bPlain,bool bBig,bool bFourth,bool bOnBeat)
+{
+ if(bPlain)return PlainSpurH*(bBig?2.:1.)*(bFourth?PlainFourthK:1.)*(bOnBeat?1.:PlainSpurOff);
+ return (bBig?BigSpurH:SpurH)*(bFourth?.6:1.)*(bOnBeat?1.:bBig?.6:.35);
+}
 bool S47HiveMark::HonestNoticeOn(){return S47HiveMarkLocal::MkCvHonest.GetValueOnAnyThread()!=0;}
 bool S47HiveMark::SeenFor(double& Acc,bool bSeen,double Dt,double Need)
 {
@@ -746,6 +753,11 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   Check(BigNight(true,Lure,9,0)&&BigNight(true,Lure,9,9)&&!BigNight(true,Lure,11,9)&&!BigNight(false,Lure,9,0)&&!BigNight(true,Unshown,9,0)&&!BigNight(true,Wk3,16,0)
    &&BigSpurPx>=2.*SpurPx&&BigSpurH>SpurH*1.5&&BigSpurH<.8,
    TEXT("the mark big once: the first week-2 night it shows on TUNE (wider, taller), never a later night, never another week, never off"));
+  // the plain sizes: a spur 35-50 % of the carrier on its beat and well down between, the fourth lower, the plain once about twice
+  const double SpOn=SpurHeight(true,false,false,true),SpOff=SpurHeight(true,false,false,false),SpFourth=SpurHeight(true,false,true,true),SpBig=SpurHeight(true,true,false,true);
+  Check(SpOn>=.35&&SpOn<=.5&&SpOff<SpOn*.5&&SpFourth<SpOn&&SpFourth>.25&&FMath::IsNearlyEqual(SpBig,2.*SpOn)&&SpBig<1.&&FMath::IsNearlyEqual(SpurHeight(false,false,false,true),SpurH)
+   &&CarrierRest>.3&&CarrierRest<1.&&FallFourth>2.f*FallHalf&&CvIs1(TEXT("s47.hive.MarkPlain")),
+   TEXT("the plain mark: the spurs .42 of the carrier on their beat, down between, the fourth lower, twice the first lure night; the waterfall's fourth stands clear of the three; s47.hive.MarkPlain default 1 (0 the old sizes)"));
   // 4. seen for: grows while seen, back to 0 when not, true once at the threshold
   double Acc=0;bool bFire=false;int32 Fires=0;
   for(int32 I=0;I<40;++I){bFire=SeenFor(Acc,true,.1,OpsSeenS);Fires+=bFire?1:0;}
