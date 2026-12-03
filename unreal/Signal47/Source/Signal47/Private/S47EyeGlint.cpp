@@ -566,10 +566,17 @@ bool S47EyeGlint::SelfTest(TArray<FString>& Lines)
   Check(E&&E->Left.X>3.&&E->Right.X<-3.&&FMath::IsNearlyEqual(E->Left.Z-E->Right.Z,ShadeEyeTilt,.01)&&E->Left.Z>170.&&E->Left.Z<196.-5.,
    TEXT("shade glint: the eyes either side of his face, high in the head, the left one higher than the right"));
   // Weaker than the aliens' in every way: dimmer (grey, not white), smaller, and never shown where theirs would not be, and gone at 15 m.
-  bool bWeaker=FaintGlow*FaintGrey.GetMax()<Glow*.2&&FaintGrey.GetMax()<.6f&&FaintSizeK<1.&&FaintThin<1.&&SizeAt(10.,FaintSizeK)*FaintTall<SizeAt(10.)*2.;
-  for(double M=0;M<60;M+=.5)for(double D:{0.,.05,.15,.3,1.})for(double F:{-1.,.1,.5,1.})for(double L:{0.,.5,1.})bWeaker&=FaintLevel(D,M,F,L)<=Level(D,M,F)+1e-9;
-  bWeaker&=FaintLevel(0,FaintGoneAt,1,1)==0.&&FaintLevel(0,20,1,1)==0.&&FaintLevel(0,5,1,1)==1.&&FaintLevel(0,5,1,0)==0.&&FaintLevel(1,5,1,1)==0.;
-  Check(bWeaker,TEXT("shade glint: weaker than the aliens' (grey, a fifth of their glow at most, smaller), none past 15 m, none unlit or by day"));
+  // (the colour's own brightness is its R, G, B: FLinearColor::GetMax counts alpha, 1 here, which failed this check in the gate, 3 December)
+  const double GreyMax=FMath::Max3(FaintGrey.R,FaintGrey.G,FaintGrey.B);
+  Check(GreyMax<.6&&FMath::Abs(FaintGrey.R-FaintGrey.B)<.1f,TEXT("shade glint: grey, not white"));
+  Check(FaintGlow*GreyMax<Glow*.2,TEXT("shade glint: a fifth of the aliens' glow at most"));
+  Check(FaintSizeK<1.&&FaintThin<1.&&SizeAt(10.,FaintSizeK)*FaintTall<SizeAt(10.)*2.,TEXT("shade glint: smaller than the aliens' dot (a thin sliver)"));
+  bool bNoBrighter=true;
+  for(double M=0;M<60;M+=.5)for(double D:{0.,.05,.15,.3,1.})for(double F:{-1.,.1,.5,1.})for(double L:{0.,.5,1.})bNoBrighter&=FaintLevel(D,M,F,L)<=Level(D,M,F)+1e-9;
+  Check(bNoBrighter,TEXT("shade glint: never a higher level than an alien's dot under the same dark, distance and facing"));
+  Check(FaintLevel(0,FaintGoneAt,1,1)==0.&&FaintLevel(0,20,1,1)==0.,TEXT("shade glint: none from 15 m"));
+  Check(FaintLevel(0,5,1,1)==1.&&FaintLevel(0,5,1,0)==0.,TEXT("shade glint: full when lit near in the dark, none unlit"));
+  Check(FaintLevel(1,5,1,1)==0.&&FaintLevel(.25,5,1,1)==0.,TEXT("shade glint: none by day or in a bright dusk"));
   // The edge only, as a pure function of the angle off the lamp's axis: none in the centre, full at the edge, none past it.
   bool bEdge=true;
   for(double Outer:{12.,22.9,35.})
