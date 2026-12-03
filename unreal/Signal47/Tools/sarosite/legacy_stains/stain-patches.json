@@ -5,7 +5,7 @@
   "groups": [
     "world.grounds.dressing.group"
   ],
-  "manifestSha256": "69fcf95db3adf8eff76274f59b03f94e662936a147f1ee7389630c1a8a0925c9",
+  "manifestSha256": "c3d2f57a140bb28d83ae10d45ece8d80c40c2515e7c4923f6c9d49674eb04326",
   "sourceGeometrySha256": {
     "geo_003.glb": "fd60fa957655d289cd05909020f2f39f85e8a8e9692f3c402d9418f9b3d1a5f9"
   },
@@ -19,11 +19,12 @@
       "acceptedPreviousTris": [
         1712
       ],
-      "resultTris": 1224,
-      "removed": 488,
+      "resultTris": 1222,
+      "removed": 490,
       "removedBy": {
         "wingSouthGrime": 246,
-        "wingNorthGrime": 242
+        "wingNorthGrime": 242,
+        "entranceDoorwayCard": 2
       },
       "hidden": false,
       "asset": "/Game/SaroSite/Trim/StaticMeshes/g455.g455",
@@ -56,27 +57,28 @@
         2617.5000190734863,
         419.9999928474426
       ],
-      "retainedIndexSha256": "d4438a0b7ebd1b860bfea850ce5c5c8dcd5391362c9329bce226046549c4b77f"
+      "retainedIndexSha256": "e3a7058f29f96c1128cd69b9257ef3622c797b97f8f7c6d38c85f44f25fc8f84"
     }
   },
   "files": [
     "trim_geo_003.glb"
   ],
   "fileSha256": {
-    "trim_geo_003.glb": "fb44880b3aeae3f5a8f90596a77f64427e258cfa24cbe75078cb9cd1fd2269a5"
+    "trim_geo_003.glb": "88c26735c36f2ff20e075b71ca2774ac16e17afb19e4f95b8ba5b03fccfdaade"
   },
   "sourceVerification": {
     "status": "PASS",
     "scope": "Actual prepared GLB only; native/render acceptance separate",
     "source_file": "geo_003.glb",
     "source_sha256": "fd60fa957655d289cd05909020f2f39f85e8a8e9692f3c402d9418f9b3d1a5f9",
-    "manifest_sha256": "69fcf95db3adf8eff76274f59b03f94e662936a147f1ee7389630c1a8a0925c9",
+    "manifest_sha256": "c3d2f57a140bb28d83ae10d45ece8d80c40c2515e7c4923f6c9d49674eb04326",
     "source_triangles": 1712,
-    "removed_triangles": 488,
-    "retained_triangles": 1224,
+    "removed_triangles": 490,
+    "retained_triangles": 1222,
     "removed_by_plane": {
       "south": 246,
-      "north": 242
+      "north": 242,
+      "doorway": 2
     },
     "source_attribute_buffer_prefix_byte_identical": true,
     "retained_triangle_index_order_identical": true,
@@ -109,8 +111,17 @@
         5.512
       ],
       "z_tolerance_m": 0.0001,
-      "selection": "Every triangle vertex must lie on ONE matching wing-wall plane; other site walls/roof/plinth/ground stain geometry is retained."
+      "selection": "Every triangle vertex must lie on ONE matching wing-wall plane; or on the visitor entrance wall plane inside its opening, reaching under its head (SARO-DOOR-20261203); other site walls/roof/plinth/ground stain geometry is retained.",
+      "doorways": [
+        [
+          "x",
+          -6.312,
+          5.22,
+          6.18,
+          2.12
+        ]
+      ]
     },
-    "preserved": "Original normals/UV/color/position buffer bytes, triangle order and material slot; all1224 unrelated stain triangles; no hierarchy/collider/story changes."
+    "preserved": "Original normals/UV/color/position buffer bytes, triangle order and material slot; all1222 unrelated stain triangles; no hierarchy/collider/story changes."
   }
 }
