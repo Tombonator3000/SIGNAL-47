@@ -16,6 +16,7 @@
 #include "S47IndoorDread.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47RoswellBrain.h"
 #include "S47RoswellGroup.h"
@@ -257,6 +258,7 @@ void FS47Omen::DevPresence(const FVector& Where, double Severity, double Seconds
 void FS47Omen::Reset()
 {
 	S47Cryptid::ResetSession(); // CRYPTID-QUIET-20261203
+	S47OneNear::Reset(); // PROXIMITY-ONE-20261203: nothing near carried into a new session
 	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; LevelRealNow = 0; LevelThreatNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
 	for (double& Lv : LevelBy) Lv = 0;
 	Drawn = FS47OmenOrdinary(); DrawnSlot = -1; DevKind = ES47Ordinary::None; DevKindLeft = 0;

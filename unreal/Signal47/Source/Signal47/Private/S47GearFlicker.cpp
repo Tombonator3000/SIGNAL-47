@@ -12,6 +12,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47Radio.h"
 #include "S47Trouble.h"
@@ -180,13 +181,17 @@ void FS47GearFlicker::Apply(double Dt)
 {
 	FS47Omen& Om = *M->Omen;
 	const bool bDrive = M->World && M->World->bDriving;
+	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value (S47OneNear::Gear, 0 in a cryptid's quiet and with the
+	// switch off) under the lamp and the receivers too, through their own curves and caps: max(x, 0) is x, so 0 changes nothing.
+	const double NearGear = S47OneNear::Gear();
+	const double LampK = FMath::Max(KLamp, NearGear), RadioK = FMath::Max(KRadio, NearGear);
 	// The lamp: the beam sags, then blinks, then goes out for moments; and a loose contact blinks it on rough ground, at a walk.
 	LampOrdinary = bDrive ? 0.0 : ContactFlicker(Om.Ordinary(ES47Ordinary::Contact), FeetSpeed);
 	if (M->Night && M->Night->Flashlight)
 	{
 		FS47Flashlight& Lamp = *M->Night->Flashlight;
-		Lamp.Flicker(FMath::Max(LampFlicker(KLamp), LampOrdinary), S47GearLocal::From);
-		Lamp.Sag(LampSag(KLamp), S47GearLocal::From);
+		Lamp.Flicker(FMath::Max(LampFlicker(LampK), LampOrdinary), S47GearLocal::From);
+		Lamp.Sag(LampSag(LampK), S47GearLocal::From);
 	}
 	// The walkie, SARO's AM set and the receiver monitor share one interference voice (FS47FieldRadio). The walkie also hears
 	// what any set does: distance from the mast and low ground (crackle), a spell when the squelch opens on nothing (hiss), a far
@@ -208,7 +213,7 @@ void FS47GearFlicker::Apply(double Dt)
 		const double Burst = FMath::Max(0.7 * Om.Ordinary(ES47Ordinary::Traffic), 0.25 * Om.Ordinary(ES47Ordinary::Gust));
 		// STRIKE-FIELD-20261116: Tafoya Flat crackles on the walkie, a lot in a storm, and a strike near can kill it till morning
 		const double Strike = FS47StrikeField::Interference();
-		M->FieldRadio->SetGearNoise(FMath::Max(RadioBreak(KRadio), FS47StrikeField::RadioNoise()));
+		M->FieldRadio->SetGearNoise(FMath::Max(RadioBreak(RadioK), FS47StrikeField::RadioNoise()));
 		M->FieldRadio->SetOrdinaryNoise(FMath::Max(Hiss, .4 * Strike), FMath::Max3(Path, Burst, Strike));
 	}
 	// The truck, while it is driven: its electrics sag, its lights stutter, and close by the engine coughs. A bad tank misses under
@@ -312,7 +317,8 @@ void FS47GearFlicker::Count(double Dt)
 			if (bOnFoot && SinceCut > S47GearLocal::SpellGap)
 			{
 				++FlickerCount;
-				const bool bReal = LampFlicker(KLamp) > 0 && LampFlicker(KLamp) >= LampOrdinary;
+				const double LampK = FMath::Max(KLamp, S47OneNear::Gear()); // PROXIMITY-ONE-20261203: as Apply had it
+				const bool bReal = LampFlicker(LampK) > 0 && LampFlicker(LampK) >= LampOrdinary;
 				if (M->Omen) M->Omen->Felt(ES47OmenChannel::Lamp, TEXT("the lamp cut out"), bReal, FVector::ZeroVector, false);
 			}
 			SinceCut = 0;
@@ -336,6 +342,7 @@ void FS47GearFlicker::Count(double Dt)
 void FS47GearFlicker::Step(double Dt)
 {
 	if (!bLogChecked) { bLogChecked = true; bLog = FParse::Param(FCommandLine::Get(), TEXT("S47GearLog")); }
+	S47OneNear::Frame(M, Dt); // PROXIMITY-ONE-20261203: after the omen, before the gear, the receivers and SIDEBAND read it (0 outside Freeform play)
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Omen.IsValid())
 	{
 		if (bTouched || K > 0) Reset();
