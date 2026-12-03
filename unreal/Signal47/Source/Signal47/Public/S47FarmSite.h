@@ -73,6 +73,8 @@ public:
  bool ArmFresh(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
  // The fresh marks stand at this place (the arrival reads them as the marks it found).
  bool FreshAt(const FString& InPlace) const;
+ // CASE-HONEST-20261203 (s47.case.Honest): the marks standing now are the Hive's (its fresh marks, or laid as its mark); not a field visit.
+ bool HiveMarked() const{return ClearAt>0&&!bField&&(bHiveFresh||CurMk.bShow);}
  // HIVE-NEXT-20261203 (s47.hive.LandOnFresh): where the fresh marks stand now (their place, area and middle, three-space); false: none.
  bool FreshSpot(FString& OutPlace,FString& OutArea,FVector& OutMiddle) const;
  // ... and nothing stands within NeedM of their middle (walls, props: the arming's own open-ground traces, in the area shown; another

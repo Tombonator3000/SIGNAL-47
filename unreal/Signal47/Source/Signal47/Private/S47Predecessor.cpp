@@ -480,11 +480,14 @@ void FS47Predecessor::StepNews(double Dt)
  if(bWardOpen&&Week>WeekNoted&&Today>=OpensDay&&(Outcome==EOutcome::None||KeptOpen()))
  {
   WeekNoted=Week;const FString Id=FString::Printf(TEXT("week-%d"),Week);
+  // CASE-HONEST-20261203 (s47.case.Honest): her answer to the field reports filed since the last note, before the count, so that what
+  // an agreeing one adds (inside the week's cap) is in the ledger below; empty with none, or with the switch at 0
+  const FString Reports=KeptOpen()?FString():F.HonestWardLine(Today);
   const FTally C=Count();
   const double Pace=double(C.Filed)/FMath::Max(1.,double(Today-OpensDay));
   F.RecordEvidence(TEXT("ward-")+Id,KeptOpen()?X::KeptNote(Week,C.Filed,C.Dishes,C.Arrears,DateText(FiscalEndDay()),C.Taken,C.Arrears>=CarriedWarn?LeverWords(C):FString())
    :X::WeekNote(Week,C.Filed,C.Concluded,C.Dishes,C.Clean,C.Arrears,FMath::Max(0,AssessDay-Today),DateText(AssessDay),Points(C),PointsToStay,C.Taken,C.Land,Decide(C)==EOutcome::Stays,LeverWords(C),C.Reprieved,C.Field)
-    +MondayExtra(Week,C,Today)+(KeptOpen()||!LedgerOn()?FString():LedgerText(C))); // CASES-WARD-20261124 (s47.ward.Ledger)
+    +MondayExtra(Week,C,Today)+Reports+(KeptOpen()||!LedgerOn()?FString():LedgerText(C))); // CASES-WARD-20261124 (s47.ward.Ledger)
   // By post, with the next round (the flag says so), or in the tray where there is none.
   const bool bByPost=F.Mail&&F.Mail->Live();
   Send(Id);

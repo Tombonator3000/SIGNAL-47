@@ -956,7 +956,17 @@ public:
  // One piece of evidence for a question (a finding, an observation, a registered take). Nothing unless the simple cases are on and
  // the question is open; a duplicate is nothing. In week one (CasesHeld) it is kept, noted, and counted when the board opens on day 8.
  // Closes the question at PiecesNeeded. Pieces are keyed by night (PieceKey): the same kind again on another night is a further piece.
- bool BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand);
+ // Grade (CASE-HONEST-20261203): a photograph's grade (S47PhotoLoop, -1 none); with s47.case.Honest a CLEAR or CLOSE frame weighs two.
+ bool BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,int32 Grade=-1);
+ // CASE-HONEST-20261203 (s47.case.Honest, S47CasesWard.h): BringPiece once it is known whether the piece is from the Hive's act
+ // (PieceFromHive); such a piece is kept without a word, holds the land's cause at "not accounted for" and the question for the filing.
+ bool BringPieceFrom(int32 Line,const FString& Id,const FString& Said,bool bLand,int32 Grade,bool bFromHive);
+ bool PieceFromHive(int32 Line,const FString& Id) const; // never in a session without the game (the self tests' own)
+ bool HonestWaits(int32 Line) const; // an open question that waits for the player's filing, not for more pieces
+ // Dr. Ward's Monday words on the field reports filed before Today and not yet answered; each answered once, an agreeing one adding
+ // S47CaseHonest::AgreeMarks to its week inside StandingWeekCap. Empty with none, or with the switch at 0.
+ FString HonestWardLine(int32 Today);
+ static bool CaseHonestSelfTest(TArray<FString>& Lines);
  // review 24 Nov: a finding's key and night as a piece ("time_disagreement" on day 9 and "time_disagreement.day9" are one piece).
  static FString PieceKey(const FString& Id,int32 Day);
  // The key a finding of this kind is kept under: Base the first time, Base.dayN after (as the director keys its repeats).
