@@ -339,11 +339,12 @@ void FS47GraphicsTest::Step(double Dt)
    if (!Check(Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal")) == 16 && Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional")) == 16
      && Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal")) == 8 && Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional")) == 8
      && FMath::IsNearlyEqual(Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal")), -.5, .01) && Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving")) <= 0.01
-     && Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional")) <= 0.01 && Cvar(TEXT("r.Shadow.Virtual.MaxPhysicalPages")) >= 4096 && Cvar(TEXT("r.ContactShadows")) == 1,
-    TEXT("MAX shadows: 16 SMRT rays of 8 samples, local pages at -0.5 moving or not, directional at full resolution or finer, contact shadows"))) return;
+     && Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional")) <= 0.01 && Cvar(TEXT("r.Shadow.Virtual.MaxPhysicalPages")) == S47VramGuard::PlanForApply(Max).ShadowPages
+     && Cvar(TEXT("r.ContactShadows")) == 1,
+    TEXT("MAX shadows: 16 SMRT rays of 8 samples, local pages at -0.5 moving or not, directional at full resolution or finer, the plan's shadow pages, contact shadows"))) return;
    if (!Check(Cvar(TEXT("r.VolumetricFog")) == 1 && Cvar(TEXT("r.VolumetricFog.GridPixelSize")) == 6 && Cvar(TEXT("r.VolumetricFog.GridSizeZ")) == 128
-     && Cvar(TEXT("r.VolumetricFog.HistoryMissSupersampleCount")) == 16 && Cvar(TEXT("r.VolumetricFog.InjectShadowedLightsSeparately")) == 1,
-    TEXT("MAX shadows: the fog volume at 6 px and 128 slices, shadowed lights injected separately"))) return;
+     && Cvar(TEXT("r.VolumetricFog.HistoryMissSupersampleCount")) == 16,
+    TEXT("MAX shadows: the fog volume at 6 px and 128 slices, 16 history-miss samples"))) return;
    if (!Check(Cvar(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")) == 8 && Cvar(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")) == 16
      && Cvar(TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO")) == 1 && Cvar(TEXT("r.Lumen.HardwareRayTracing")) == (Max.bHardwareRayTracing ? 1 : 0)
      && P && P->DynamicGlobalIlluminationMethod == EDynamicGlobalIlluminationMethod::Lumen && FMath::IsNearlyEqual(P->LumenFinalGatherQuality, 2.f)

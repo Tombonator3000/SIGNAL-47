@@ -429,7 +429,7 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 		TEXT("r.PSOPrecache.Components"), TEXT("r.PSOPrecache.GlobalShaders"),
 		// GRAPHICS-MAX-20261203: what the MAX tiers move (some through the engine's cinematic groups)
 		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving"),
-		TEXT("r.VolumetricFog.HistoryMissSupersampleCount"), TEXT("r.VolumetricFog.InjectShadowedLightsSeparately"),
+		TEXT("r.VolumetricFog.HistoryMissSupersampleCount"),
 		TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"), TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
 		TEXT("r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget"), TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO.DownsampleFactor"),
 		TEXT("r.Lumen.HardwareRayTracing.HitLighting.Allowed"), TEXT("r.Lumen.Reflections.DownsampleFactor"),

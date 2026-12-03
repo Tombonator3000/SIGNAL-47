@@ -165,16 +165,18 @@ namespace
 		// the presets no heavier than the chosen level at its lightest, from the top down: the first that fits runs
 		const int32 Lightest = Plan(D.Chosen, Output, 1, nullptr).EstimateMB;
 		// (GRAPHICS-MAX-20261203: MAX first, so a MAX that does not fit runs as Ultra where Ultra fits: "MAX, RUNS AS ULTRA"; the
-		// experimental MegaLights switch goes with the choice to the preset that runs, and the estimate counts it)
+		// experimental MegaLights switch goes with the choice to the preset that runs, and the estimate counts it. The 1986 film look
+		// goes with it too: a taste, not a cost (it never makes a preset Custom); before, the lighter preset ran without it. Mirror
+		// quality is a cost the presets set, so the lighter preset's own runs.)
 		for (const TCHAR* Id : { TEXT("max"), TEXT("ultra"), TEXT("high"), TEXT("medium"), TEXT("low"), TEXT("verylow") })
 		{
-			FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id); Next.bMegaLights = D.Chosen.bMegaLights;
+			FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id); Next.bMegaLights = D.Chosen.bMegaLights; Next.Look86 = D.Chosen.Look86;
 			if (Next == D.Chosen || Plan(Next, Output, 1, nullptr).EstimateMB > Lightest) continue;
 			const FS47VramPlan P = Plan(Next, Output, Usable, Before, Reserve);
 			if (P.bFits) { D.Applied = Next; D.Plan = P; D.bClamped = true; return D; }
 		}
 		// nothing fits: the lightest preset with every cap, if it is lighter than the choice
-		FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow")); VeryLow.bMegaLights = D.Chosen.bMegaLights;
+		FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow")); VeryLow.bMegaLights = D.Chosen.bMegaLights; VeryLow.Look86 = D.Chosen.Look86;
 		if (VeryLow != D.Chosen && Plan(VeryLow, Output, 1, nullptr).EstimateMB < Lightest)
 		{
 			D.Applied = VeryLow; D.Plan = Plan(VeryLow, Output, Usable, Before, Reserve); D.bClamped = true;
@@ -936,6 +938,12 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 		Check(Capped.ShadowPages <= 4096 && Capped.Caps >= 4, FString::Printf(TEXT("max short of memory gives up its extra shadow pages with the other caps (%s)"), *Capped.CapText()));
 		auto Mega = High; Mega.bMegaLights = true;
 		const FS47VramDecision MegaTom = Decide(Mega, Q, Nov24, nullptr, R);
+		// the film look survives the fallback: Ultra with it on Tom's card runs as High with it, and so does the last resort Very Low
+		auto Film = Ultra; Film.Look86 = 2; auto FilmLow = High; FilmLow.Look86 = 1;
+		const FS47VramDecision FilmTom = Decide(Film, Q, Nov24, nullptr, R), FilmShort = Decide(FilmLow, Q, 2000, nullptr, R);
+		auto HighFilm = High; HighFilm.Look86 = 2;
+		Check(FilmTom.bClamped && FilmTom.Applied == HighFilm && FilmTom.Applied.PresetId() == TEXT("high") && FilmShort.bClamped && FilmShort.Applied.Look86 == 1 && FilmShort.Applied.PresetId() == TEXT("verylow"),
+			TEXT("look86: the film look goes with the choice to the lighter level that runs (Ultra to High; High to Very Low on a 2 GB budget)"));
 		Check(Est(Mega, Legacy(Mega, true)) > HighMB && MegaTom.Applied.bMegaLights,
 			FString::Printf(TEXT("megaLights: counted in the estimate and carried to the level that runs (High with it on Tom's card runs as %s)"), *MegaTom.Applied.PresetId()));
 	}
