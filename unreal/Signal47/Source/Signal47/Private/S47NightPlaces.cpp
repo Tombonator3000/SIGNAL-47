@@ -18,6 +18,7 @@
 #include "S47Script.h"
 #include "S47FieldRadio.h"
 #include "S47Gaze.h"
+#include "S47Glimpses.h"
 #include "S47Predecessor.h"
 #include "S47Seen.h"
 #include "S47Three.h"
