@@ -3,6 +3,7 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "S47Cryptid.h"
+#include "S47Freeform.h"
 #include "S47GearFlicker.h"
 #include "S47Main.h"
 #include "S47Omen.h"
@@ -19,10 +20,21 @@ namespace S47OneNearLocal
 		TEXT("eased, drives the lamp's flicker and sag, the receivers' static and SIDEBAND's presence together (each max-combined with its own, under its own caps; ")
 		TEXT("in a cryptid's quiet the gear still reads nothing). Never fakes, cues or the night floor's lies. 0: exactly as before."), ECVF_Default);
 	int32 TestOn = -1;
-	double Now = 0, Metres = 0, LastLogAt = -1e9;
-	FString From;
-	S47OneNear::EKind FromKind = S47OneNear::EKind::None;
-	bool bAbove = false;
+	double LastLogAt = -1e9;
+	// Everything a session holds (FState: the self-test saves and puts back the whole of it).
+	struct FState
+	{
+		double Now = 0, NowSb = 0, Metres = 0, ClassifyIn = 0, LastClock = -1;
+		FString From;
+		S47OneNear::EKind FromKind = S47OneNear::EKind::None;
+		bool bAbove = false, bLive = false;
+		const void* Session = nullptr;
+		int32 Seed = 0;
+	};
+	FState St;
+	// Reused between readings (no allocation a frame once they have grown).
+	TArray<S47OneNear::FCandidate> Cands;
+	TArray<FVector> CryptidBuf;
 }
 
 bool S47OneNear::On()
@@ -66,6 +78,18 @@ double S47OneNear::Map(double Distance, EKind Kind)
 	return FMath::SmoothStep(0.0, 1.0, FMath::Clamp((Far - FMath::Max(0.0, Distance)) / (Far - Full), 0.0, 1.0));
 }
 
+double S47OneNear::Weight(double Severity)
+{
+	return FMath::IsFinite(Severity) ? FMath::Clamp(Severity / SevFull, 0.0, 1.0) : 0.0;
+}
+
+double S47OneNear::SidebandOf(double Contribution, EKind Kind)
+{
+	const double C = FMath::IsFinite(Contribution) ? FMath::Clamp(Contribution, 0.0, 1.0) : 0.0;
+	if (Kind != EKind::Craft) return C;
+	return FMath::Clamp((C - CraftSideband) / (1.0 - CraftSideband), 0.0, 1.0);
+}
+
 double S47OneNear::Ease(double Was, double Want, double Dt)
 {
 	Was = FMath::IsFinite(Was) ? FMath::Clamp(Was, 0.0, 1.0) : 0.0;
@@ -77,93 +101,142 @@ double S47OneNear::Ease(double Was, double Want, double Dt)
 	return FMath::Clamp(Out, 0.0, 1.0);
 }
 
-double S47OneNear::Target(const FVector& Eye, const TArray<FS47OmenSource>& Sources, const TArray<FVector>& Cryptids, FString* OutFrom, double* OutMetres, EKind* OutKind)
+void S47OneNear::Classify(const TArray<FS47OmenSource>& Sources, const TArray<FVector>& Cryptids, TArray<FCandidate>& Out)
 {
-	double Best = 0, BestM = 0;
-	FString BestFrom;
-	EKind BestKind = EKind::None;
+	Out.Reset();
+	for (const FS47OmenSource& Src : Sources)
+	{
+		if (Src.bComing || Src.bResidual || Src.bHushOnly || Src.Severity <= 0 || Src.At.ContainsNaN()) continue;
+		const EKind SrcKind = KindOf(Src.Id);
+		if (SrcKind == EKind::None) continue;
+		FCandidate& C = Out.AddDefaulted_GetRef();
+		C.Id = Src.Id; C.At = Src.At; C.Kind = SrcKind; C.Weight = Weight(Src.Severity);
+	}
+	for (const FVector& Body : Cryptids)
+	{
+		if (Body.ContainsNaN()) continue;
+		FCandidate& C = Out.AddDefaulted_GetRef();
+		C.Id = TEXT("cryptid"); C.At = Body; C.Kind = EKind::Body; C.Weight = 1;
+	}
+}
+
+double S47OneNear::Best(const FVector& Eye, const TArray<FCandidate>& Candidates, double& OutSideband, int32& OutIndex, double& OutMetres)
+{
+	double Top = 0, TopSb = 0;
+	OutIndex = INDEX_NONE; OutMetres = 0;
 	if (!Eye.ContainsNaN())
 	{
-		for (const FS47OmenSource& Src : Sources)
+		for (int32 I = 0; I < Candidates.Num(); ++I)
 		{
-			if (Src.bComing || Src.bResidual || Src.bHushOnly || Src.Severity <= 0 || Src.At.ContainsNaN()) continue;
-			const EKind SrcKind = KindOf(Src.Id);
-			const double Dist = FVector::Distance(Eye, Src.At);
-			const double Got = Map(Dist, SrcKind);
-			if (Got > Best) { Best = Got; BestM = Dist; BestFrom = Src.Id; BestKind = SrcKind; }
-		}
-		for (const FVector& Body : Cryptids)
-		{
-			if (Body.ContainsNaN()) continue;
-			const double Dist = FVector::Distance(Eye, Body);
-			const double Got = Map(Dist, EKind::Body);
-			if (Got > Best) { Best = Got; BestM = Dist; BestFrom = TEXT("cryptid"); BestKind = EKind::Body; }
+			const FCandidate& C = Candidates[I];
+			const double Dist = FVector::Distance(Eye, C.At);
+			const double Got = Map(Dist, C.Kind) * C.Weight;
+			TopSb = FMath::Max(TopSb, SidebandOf(Got, C.Kind));
+			if (Got > Top) { Top = Got; OutIndex = I; OutMetres = Dist; }
 		}
 	}
-	if (OutFrom) *OutFrom = BestFrom;
-	if (OutMetres) *OutMetres = BestM;
-	if (OutKind) *OutKind = BestKind;
-	return Best;
+	OutSideband = TopSb;
+	return Top;
+}
+
+double S47OneNear::Target(const FVector& Eye, const TArray<FS47OmenSource>& Sources, const TArray<FVector>& Cryptids, FString* OutFrom, double* OutMetres, EKind* OutKind, double* OutSideband)
+{
+	TArray<FCandidate> Got;
+	Classify(Sources, Cryptids, Got);
+	double Sb = 0, Dist = 0;
+	int32 Index = INDEX_NONE;
+	const double Top = Best(Eye, Got, Sb, Index, Dist);
+	if (OutFrom) *OutFrom = Got.IsValidIndex(Index) ? Got[Index].Id : FString();
+	if (OutMetres) *OutMetres = Dist;
+	if (OutKind) *OutKind = Got.IsValidIndex(Index) ? Got[Index].Kind : EKind::None;
+	if (OutSideband) *OutSideband = Sb;
+	return Top;
 }
 
 void S47OneNear::Reset()
 {
 	using namespace S47OneNearLocal;
-	Now = 0; Metres = 0; From.Reset(); FromKind = EKind::None; bAbove = false;
+	St = FState();
+	Cands.Reset();
 }
 
 void S47OneNear::Frame(US47Main* M, double Dt)
 {
 	using namespace S47OneNearLocal;
-	if (!On() || !M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Omen.IsValid() || !M->Player)
+	if (!On() || !M || !M->IsFreeform() || !M->Freeform.IsValid() || M->Mode != US47Main::EMode::Play || !M->Omen.IsValid() || !M->Player)
 	{
-		if (Now > 0 || !From.IsEmpty() || bAbove) Reset();
+		if (St.bLive || St.Now > 0 || St.NowSb > 0 || !St.From.IsEmpty() || St.bAbove) Reset();
 		return;
 	}
-	if (M->bPausedByMenu || M->ModalOpen() || !FMath::IsFinite(Dt) || Dt <= 0) return;
+	// a new session, or a Continue (the same session's clock put back): nothing carried over
+	const void* ThisSession = M->Freeform.Get();
+	const int32 SessionSeed = M->Freeform->Seed();
+	const double NowClock = M->Freeform->Clock();
+	if (ThisSession != St.Session || SessionSeed != St.Seed || (St.LastClock >= 0 && NowClock < St.LastClock - 1.0))
+	{
+		Reset();
+		St.Session = ThisSession; St.Seed = SessionSeed;
+	}
+	St.LastClock = NowClock;
+	St.bLive = true;
+	// only the pause menu holds it; a paper or a panel open, it goes on (the omen's last reading)
+	if (M->bPausedByMenu || !FMath::IsFinite(Dt) || Dt <= 0) return;
+	St.ClassifyIn -= Dt;
+	if (St.ClassifyIn <= 0)
+	{
+		St.ClassifyIn = ClassifyEvery;
+		S47Cryptid::Bodies(CryptidBuf);
+		Classify(M->Omen->Sources(), CryptidBuf, Cands);
+	}
 	const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
-	TArray<FVector> Cryptids;
-	S47Cryptid::Bodies(Cryptids);
-	FString WantFrom;
-	double WantM = 0;
-	EKind WantKind = EKind::None;
-	const double Want = Target(Eye, M->Omen->Sources(), Cryptids, &WantFrom, &WantM, &WantKind);
-	Now = Ease(Now, Want, Dt);
-	if (Want > 0) { From = WantFrom; Metres = WantM; FromKind = WantKind; }
-	else if (Now <= 0) { From.Reset(); Metres = 0; FromKind = EKind::None; }
-	const bool bWas = bAbove;
-	bAbove = bAbove ? Now >= LogDown : Now >= LogUp;
-	if (bAbove != bWas)
+	double WantSb = 0, WantM = 0;
+	int32 Index = INDEX_NONE;
+	const double Want = Best(Eye, Cands, WantSb, Index, WantM);
+	St.Now = Ease(St.Now, Want, Dt);
+	St.NowSb = Ease(St.NowSb, WantSb, Dt);
+	if (Cands.IsValidIndex(Index))
+	{
+		const FCandidate& C = Cands[Index];
+		if (!St.From.Equals(C.Id, ESearchCase::CaseSensitive)) St.From = C.Id;
+		St.Metres = WantM; St.FromKind = C.Kind;
+	}
+	else if (St.Now <= 0) { if (!St.From.IsEmpty()) St.From.Reset(); St.Metres = 0; St.FromKind = EKind::None; }
+	const bool bWas = St.bAbove;
+	St.bAbove = St.bAbove ? St.Now >= LogDown : St.Now >= LogUp;
+	if (St.bAbove != bWas)
 	{
 		const double Wall = FPlatformTime::Seconds();
 		if (Wall - LastLogAt >= LogGap)
 		{
 			LastLogAt = Wall;
-			UE_LOG(LogS47OneNear, Display, TEXT("S47: near %s %.2f from %s (%s) at %.1f m"), bAbove ? TEXT("up") : TEXT("down"), Now,
-				From.IsEmpty() ? TEXT("nothing") : *From, KindName(FromKind), Metres);
+			UE_LOG(LogS47OneNear, Display, TEXT("S47: near %s %.2f from %s (%s) at %.1f m"), St.bAbove ? TEXT("up") : TEXT("down"), St.Now,
+				St.From.IsEmpty() ? TEXT("nothing") : *St.From, KindName(St.FromKind), St.Metres);
 		}
 	}
 }
 
-double S47OneNear::Value() { return On() ? S47OneNearLocal::Now : 0.0; }
+double S47OneNear::Value() { return On() && S47OneNearLocal::St.bLive ? S47OneNearLocal::St.Now : 0.0; }
+double S47OneNear::Sideband() { return On() && S47OneNearLocal::St.bLive ? S47OneNearLocal::St.NowSb : 0.0; }
 
 double S47OneNear::Gear()
 {
-	if (!On()) return 0;
+	const double V = Value();
+	if (V <= 0) return 0;
 	const double Quiet = FMath::Clamp(S47Cryptid::Here(), 0.0, 1.0);
-	return FMath::Clamp(S47OneNearLocal::Now * (1.0 - Quiet), 0.0, 1.0);
+	return FMath::Clamp(V * (1.0 - Quiet), 0.0, 1.0);
 }
 
-FString S47OneNear::Source() { return On() ? S47OneNearLocal::From : FString(); }
-double S47OneNear::SourceMetres() { return On() ? S47OneNearLocal::Metres : 0.0; }
+FString S47OneNear::Source() { return On() && S47OneNearLocal::St.bLive ? S47OneNearLocal::St.From : FString(); }
+double S47OneNear::SourceMetres() { return On() && S47OneNearLocal::St.bLive ? S47OneNearLocal::St.Metres : 0.0; }
 
 FString S47OneNear::Describe()
 {
 	using namespace S47OneNearLocal;
 	if (!On()) return TEXT("Near: s47.presence.OneNear 0 (the lamp, the receivers and SIDEBAND as before)");
+	if (!St.bLive) return TEXT("Near: not in Freeform play (0)");
 	return FString::Printf(TEXT("Near %.2f from %s (%s, %.1f m); the gear reads %.2f (cryptid quiet %.2f): lamp flicker %.2f, receiver static %.2f; SIDEBAND presence %.2f"),
-		Now, From.IsEmpty() ? TEXT("nothing real") : *From, KindName(FromKind), Metres, Gear(), FMath::Clamp(S47Cryptid::Here(), 0.0, 1.0),
-		FS47GearFlicker::LampFlicker(Gear()), FS47GearFlicker::RadioBreak(Gear()), Value());
+		St.Now, St.From.IsEmpty() ? TEXT("nothing real") : *St.From, KindName(St.FromKind), St.Metres, Gear(), FMath::Clamp(S47Cryptid::Here(), 0.0, 1.0),
+		FS47GearFlicker::LampFlicker(Gear()), FS47GearFlicker::RadioBreak(Gear()), Sideband());
 }
 
 bool S47OneNear::SelfTest(TArray<FString>& Lines)
@@ -205,6 +278,22 @@ bool S47OneNear::SelfTest(TArray<FString>& Lines)
 		Check(Target(Eye, Real, NoCryptids, &Why, &Dist, &Kd) == 1 && Why == TEXT("body:2") && FMath::IsNearlyEqual(Dist, 3.0) && Kd == EKind::Body, TEXT("a body at 3 m: 1, and it says which"));
 		const TArray<FVector> OneCryptid = { Eye + FVector(0, 0, 11.5) };
 		Check(FMath::IsNearlyEqual(Target(Eye, {}, OneCryptid, &Why), .5, 1e-6) && Why == TEXT("cryptid"), TEXT("a cryptid's body counts as a body"));
+		// by how dangerous: the roof's steps (0.25) at 3 m are under half the Pale One's at the door (0.85)
+		FS47OmenSource Steps = Src(TEXT("director:roof_steps"), Eye + FVector(3, 0, 0), false, false); Steps.Severity = .25;
+		FS47OmenSource Pale = Src(TEXT("visit"), Eye + FVector(3, 0, 0), false, false); Pale.Severity = .85;
+		const double StepsK = Target(Eye, { Steps }, NoCryptids), PaleK = Target(Eye, { Pale }, NoCryptids);
+		Check(FMath::IsNearlyEqual(StepsK, .25 / SevFull, 1e-6) && PaleK == 1 && FS47GearFlicker::LampFlicker(StepsK) < .5 * FS47GearFlicker::LampFlicker(PaleK)
+			&& Weight(0) == 0 && Weight(SevFull) == 1 && Weight(2) == 1, TEXT("weighed by severity: the steps on the roof never flicker the lamp like the Pale One at the door; the ends kept"));
+		// SIDEBAND: a craft only past CraftSideband (no step), the bodies as Near; the lamp and the radio keep the craft's range
+		double Sb = 1;
+		const double FarCraft = Target(Eye, { Src(TEXT("ufo:craft"), Eye + FVector(0, 140, 0), false, false) }, NoCryptids, nullptr, nullptr, nullptr, &Sb);
+		const double FarSb = Sb;
+		const double NearCraft = Target(Eye, { Src(TEXT("ufo:craft"), Eye + FVector(0, 30, 0), false, false) }, NoCryptids, nullptr, nullptr, nullptr, &Sb);
+		const double NearSb = Sb;
+		const double BodyK = Target(Eye, { Src(TEXT("body:4"), Eye + FVector(8, 0, 0), false, false) }, NoCryptids, nullptr, nullptr, nullptr, &Sb);
+		Check(FarCraft > 0 && FarSb == 0 && NearCraft == 1 && NearSb == 1 && BodyK > 0 && Sb == BodyK && SidebandOf(CraftSideband, EKind::Craft) == 0
+			&& SidebandOf(.3, EKind::Body) == .3 && SidebandOf(.65, EKind::Craft) > 0 && SidebandOf(.65, EKind::Craft) < .65,
+			TEXT("SIDEBAND: a craft 140 m off moves the lamp, not the music; at 30 m both; a body the same for both"));
 	}
 	// the easing: quick up, slower down, the same at 30 and 60 frames a second, and all the way to 0
 	{
@@ -215,29 +304,32 @@ bool S47OneNear::SelfTest(TArray<FString>& Lines)
 		double Gone = 1; for (int32 I = 0; I < 600; ++I) Gone = Ease(Gone, 0, 1.0 / 60);
 		Check(FMath::IsNearlyEqual(A, B, 1e-6) && Gone == 0 && Ease(.4, 1, 0) == .4 && Ease(.4, 1, std::numeric_limits<double>::quiet_NaN()) == .4, TEXT("frame-rate independent, settles at 0, holds with no time"));
 	}
-	// the switch: 0 leaves everything as it was
+	// the switch: 0 leaves everything as it was; on, nothing outside Freeform play (the whole state saved and put back round it)
 	{
-		const double KeepNow = S47OneNearLocal::Now;
-		const FString KeepFrom = S47OneNearLocal::From;
+		const S47OneNearLocal::FState Kept = S47OneNearLocal::St;
+		const TArray<FCandidate> KeptCands = S47OneNearLocal::Cands;
 		{
 			FTestHold Off(0);
-			S47OneNearLocal::Now = .9;
-			const bool bZero = Value() == 0 && Gear() == 0 && Source().IsEmpty();
+			S47OneNearLocal::St.Now = S47OneNearLocal::St.NowSb = .9; S47OneNearLocal::St.bLive = true;
+			const bool bZero = Value() == 0 && Sideband() == 0 && Gear() == 0 && Source().IsEmpty();
 			Frame(nullptr, .1);
-			const bool bCleared = S47OneNearLocal::Now == 0;
+			const bool bCleared = S47OneNearLocal::St.Now == 0 && !S47OneNearLocal::St.bLive;
 			// what the gear and SIDEBAND combine with: max(x, 0) is x, so with the switch off they are what they were
 			bool bSame = true;
 			for (double K : { 0.0, .1, .3, .7, 1.0 })
 				bSame &= FS47GearFlicker::LampFlicker(FMath::Max(K, Gear())) == FS47GearFlicker::LampFlicker(K) && FS47GearFlicker::RadioBreak(FMath::Max(K, Gear())) == FS47GearFlicker::RadioBreak(K)
-					&& FMath::Max(K, Value()) == K;
+					&& FMath::Max(K, Sideband()) == K;
 			Check(bZero && bCleared && bSame && Describe().Contains(TEXT("OneNear 0")), TEXT("s47.presence.OneNear 0: Near and the gear's read 0, the lamp, the receivers and SIDEBAND untouched"));
 		}
 		{
 			FTestHold OnHold(1);
+			S47OneNearLocal::St.Now = .7; S47OneNearLocal::St.bLive = false;
+			const bool bNotLive = Value() == 0 && Gear() == 0 && Sideband() == 0;
 			Frame(nullptr, .1);
-			Check(Value() == 0 && Source().IsEmpty(), TEXT("on, outside Freeform play: 0"));
+			Check(bNotLive && Value() == 0 && Source().IsEmpty() && !S47OneNearLocal::St.bLive, TEXT("on: 0 unless the last frame saw Freeform play; outside it, reset"));
 		}
-		S47OneNearLocal::Now = KeepNow; S47OneNearLocal::From = KeepFrom;
+		S47OneNearLocal::St = Kept;
+		S47OneNearLocal::Cands = KeptCands;
 	}
 	return bOk;
 }

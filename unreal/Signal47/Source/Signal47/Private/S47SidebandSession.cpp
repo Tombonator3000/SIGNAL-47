@@ -171,8 +171,9 @@ S47Sideband::FDrive FS47Sideband::Read() const
 		D.bSeen = M->FieldRadio->PresenceSeen(); D.bHunt = M->FieldRadio->PresenceHunting();
 	}
 	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value the lamp and the receivers read, as the presence (20 m to 3 m
-	// like the cues' 18 m to 3 m); Drive keeps BROKEN's and the tension's tier caps and the hush's. 0 with the switch off: as before.
-	D.Presence = FMath::Max(D.Presence, S47OneNear::Value());
+	// like the cues' 18 m to 3 m), a craft only within about 100 m (S47OneNear::Sideband); Drive keeps BROKEN's and the tension's tier
+	// caps and the hush's. 0 with the switch off: as before.
+	D.Presence = FMath::Max(D.Presence, S47OneNear::Sideband());
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	const bool bDriving = M->World && M->World->bDriving;
 	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;
