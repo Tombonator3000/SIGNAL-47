@@ -235,6 +235,10 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
   {S->OldRampRails=I;W->SetVisible(I,false);break;}
   if(S->OldRampRails<0)UE_LOG(LogS47SaroArrival,Warning,TEXT("S47: SARO arrival: the export's ramp handrails (g427) not found; both railings stay"));
  }
+ // SARO-DOOR-20261203 (the owner: the SARO RECEPTION sign floats off the wall, its shadow shows a gap): build_entrance.py's
+ // reception_plaque, 26 mm thick at x -.070 of the root, has its back at x -6.327; the annex's west face stands at -6.300 (g313), a
+ // 27 mm gap. A mounting board fills it, a little inside the plaque's edge (as the plaque's own standoff), so it bears on the blocks.
+ Box(TEXT("receptionPlaqueBoard"),FVector(-6.3135,1.50,7.05),FVector(.027,.22,.42),Mat(0x3c3b37,.8f));
  Box(TEXT("westKerb"),FVector(-18.25,-.57,15.5),FVector(.10,.18,10.10),Kerb);
  // Leave a real opening where the short visitor path meets the entrance ramp.
  for(const FVector& Span:{FVector(-18.3,-12.2,0),FVector(-11.0,-7.7,0)})

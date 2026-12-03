@@ -48,8 +48,15 @@ namespace S47SaroLightLocal
 	const FLinearColor CanopyWarm(1.f, .80f, .58f); // (a warm-white tube, about 3300 K: the lens and the light alike)
 	// SARO-ENTRANCE-20261203 (the owner's floating orb, the same pattern on every pack): S47LampLift's wall-lamp halo hung 10 cm down
 	// each pack's beam, 55 cm across; with FS47SaroHero's packs turned down their walls it sat under the housing as a ball of light
-	TAutoConsoleVariable<float> CvHaloLens(TEXT("s47.look.SaroLightHaloLens"), .18f,
-		TEXT("SARO-LIGHT: metres across a SARO wall pack's halo (WestSouth, WestNorth, LabDoor, WingWest, WingEast, AnnexSouth), drawn at its lens face, not down its beam; 0: as S47LampLift has it (55 cm, 10 cm down the beam)."));
+	// SARO-DOOR-20261203 (the owner on the d-shots: «no haze around the lights?»): 18 cm read as nothing; a soft glare of 40 cm at the
+	// lens, the canopy's too (at its lens, not under it)
+	TAutoConsoleVariable<float> CvHaloLens(TEXT("s47.look.SaroLightHaloLens"), .40f,
+		TEXT("SARO-LIGHT: metres across a SARO wall pack's and the entrance canopy's glare halo (WestSouth, WestNorth, LabDoor, WingWest, WingEast, AnnexSouth, FireExit), drawn at its lens face, not down its beam, its brightness with the lamp; 0: as S47LampLift has it (55 cm, 10 cm down the beam; none on the canopy)."));
+	// SARO-DOOR-20261203: with the fog pockets on the key lamps only (s47.look.SaroLightAirKeyOnly) and the night haze taking the lamps'
+	// own scattering to .4 of it, the packs had no air round them at all. Each pack and the canopy scatters at least this in the global
+	// fog (no pocket, no volumetric shadow beyond the key lamps: a night-air glow, not a column; the fog itself untouched)
+	TAutoConsoleVariable<float> CvHaze(TEXT("s47.look.SaroLightHaze"), 1.2f,
+		TEXT("SARO-LIGHT: the least volumetric scattering of each SARO wall pack and the entrance canopy (the night air's glow round them; the global fog, the pockets and the volumetric shadows as they are); 0: as the lift and the haze give it."));
 	// the B-12 comparison vane's reference lamp stood in the air 65 cm before the vane with only a glint: a small hooded lamp on a
 	// gooseneck from the vane's top (S47ExteriorLighting builds it)
 	// SARO-DOOR-20261203 (the owner: a cold blue-white round spot on the entrance door's upper half, and orange speckles on its lower
@@ -400,7 +407,7 @@ bool FS47SaroLight::HaloAtLens(const ULightComponent* L, float& SizeM)
 	const float Size = SLL::CvHaloLens.GetValueOnGameThread();
 	if (Size <= 0.f) return false;
 	const SLL::FInfo& I = SLL::InfoOf(L);
-	if (I.Role == ERole::None || !I.bWall || I.bCanopy || I.Role == ERole::Other) return false; // (the six packs: not the canopy, not B-12's lamp)
+	if (I.Role == ERole::None || !I.bWall || I.Role == ERole::Other) return false; // (the six packs and the canopy: not B-12's lamp)
 	SizeM = FMath::Clamp(Size, .05f, .55f);
 	return true;
 }
@@ -410,7 +417,18 @@ bool FS47SaroLight::DoorPaint() { return On() && SLL::CvDoorPaint.GetValueOnGame
 
 bool FS47SaroLight::NoHalo(const ULightComponent* L)
 {
-	return L && On() && SLL::CvCanopy.GetValueOnGameThread() != 0 && SLL::InfoOf(L).bCanopy;
+	// (the canopy's halo hung under its roof as a ball: none, unless it is drawn at the lens, s47.look.SaroLightHaloLens)
+	return L && On() && SLL::CvCanopy.GetValueOnGameThread() != 0 && SLL::InfoOf(L).bCanopy && SLL::CvHaloLens.GetValueOnGameThread() <= 0.f;
+}
+
+float FS47SaroLight::Haze(const ULightComponent* L, float Scatter)
+{
+	if (!L || !On()) return Scatter;
+	const float Least = SLL::CvHaze.GetValueOnGameThread();
+	if (Least <= 0.f) return Scatter;
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	if (I.Role == ERole::None || !I.bWall || I.Role == ERole::Other) return Scatter;
+	return FMath::Max(Scatter, FMath::Min(Least, 4.f));
 }
 
 FLinearColor FS47SaroLight::LensColour(const ULightComponent* L, const FLinearColor& Colour)
