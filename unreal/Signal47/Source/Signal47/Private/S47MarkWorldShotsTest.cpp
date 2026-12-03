@@ -1,0 +1,297 @@
+#include "S47FreeformTest.h"
+#include "S47FarmSite.h"
+#include "S47Flashlight.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47HUD.h"
+#include "S47Happenings.h"
+#include "S47HiveMark.h"
+#include "S47LoudSlots.h"
+#include "S47Main.h"
+#include "S47Night.h"
+#include "S47NightRhythm.h"
+#include "S47Seen.h"
+#include "S47Startup.h"
+#include "S47Three.h"
+#include "S47UfoClose.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "Components/PrimitiveComponent.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+
+// MARK-WORLD-SHOTS-20261203, -S47MarkWorldShots=<dir>: the Hive's mark out in the world, not on screens, shot unattended for the critic
+// (TuneShots has the receiver's channels; nobody had pictures of these). Two channels, the two most plainly seen by the eye, in week 2
+// (night 10) and week 4 (night 24), at 23:30 and later, under the night's own sky and fog:
+//   ground   the marks the lights leave, laid as the mark (S47HiveMark::GroundSlot): asked as the carrier's catch asks
+//            (S47HiveMark::ForAct, FS47FarmSite::MarkNext, then the farm armed by its own ArmFarm), the player set down on foot about
+//            5 m off with the lamp lit, looking at the first four marks. Week 4 the fourth lies where the player stood (the game's own
+//            "where the player stands" when no truck is near), a step in from the middle mark. ground_w2.png, ground_w4.png.
+//   lights   the weekly craft's lamps pulsing in the mark (S47HiveMark::LampPulse) and its fourth lamp (LampSlot, FourthLampPulse): the
+//            craft asked for tonight as the Hive's author asks (S47UfoClose::PlanCraft, due now) and left to start by itself over the
+//            player at the farm; the view follows it (its line from the public PassAt/PassShape, the same seed rolls) and two frames
+//            are taken in the motif near its nearest point: on the third of the three (lights_wN_beat.png) and on the early fourth
+//            (lights_wN.png).
+// The channels are forced past the budget, the quiet nights and the week's lure rule the way TuneShots forces its own
+// (S47HiveMark::SetTestChannels, Ground and Lights only), and the night's loud-slot budget is opened for the run
+// (S47LoudSlots::SetForTest(0)); nothing is drawn by the test itself. The dishes are left out: week 2 has no dish form
+// (S47HiveMark::DishCount 0 before week 3) and the faces beat waits on the dread ledger and the player away from the window.
+// result.json PASS only when each channel noted itself shown for its night (S47HiveMark::Shown) and every PNG is on disk.
+// Every picture has a "S47: mark world shots: <file>" line; the run ends "S47: mark world shots: done N pictures" and quits. Changed
+// switches are given back at the end. Nothing of normal play: the hooks refuse without this flag, the profile must be a /tmp UserDir.
+//   -S47Freeform -S47Relaunched -S47MarkWorldShots=/tmp/s47-markw/shots -UserDir=/tmp/s47-markw -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
+namespace S47MarkWorldShotsLocal
+{
+ struct FMwStage { int32 Night; const TCHAR* Tag; };
+ const FMwStage MwStages[]={{10,TEXT("w2")},{24,TEXT("w4")}};
+ constexpr int32 MwStageCount=int32(UE_ARRAY_COUNT(MwStages));
+ constexpr double MwHour=23.5;       // the ground's hour; the craft is asked for a few minutes on
+ constexpr double MwStandM=5.;       // the ground seen from about five metres
+ constexpr double MwPeriod=.55;      // the craft's pulse period (S47UfoClose's StepPass)
+ constexpr double MwShootFrom=13.;   // pass seconds (4 s before it shows): near its nearest point
+ constexpr double MwShootLast=18.5;
+ const TCHAR* const MwCvars[]={TEXT("s47.hive.Mark"),TEXT("s47.hive.MarkWorld"),TEXT("s47.hive.MarkRest"),TEXT("s47.ufo.CraftWeekly")};
+ constexpr int32 MwCvarCount=int32(UE_ARRAY_COUNT(MwCvars));
+ struct FMwRun
+ {
+  int32 Pictures=0;
+  FString Dir;
+  TArray<FString> Files;
+  bool bGroundShown[MwStageCount]={};
+  bool bLightsShown[MwStageCount]={};
+  bool bPassCame[MwStageCount]={};
+  bool bLightsBefore[MwStageCount]={}; // (another light of the mark's, the sky's row or the pacer, noted it first that night)
+  bool bFarmKnown=false;
+  FVector FarmMid=FVector::ZeroVector,FarmStep=FVector::ZeroVector; // the w2 site's middle, and its middle mark (for week 4's own place)
+  int32 Was[MwCvarCount]={};
+  bool bHad[MwCvarCount]={};
+  // the craft pass, as it began
+  double PassT=-1,BeatShotAt=-1;
+  FVector PassFeet=FVector::ZeroVector,PassFwd=FVector(0,0,-1);
+ };
+ FMwRun MwRun;
+ // the player's view on a point (three-space)
+ void MwAim(AS47Walker* P,const FVector& At)
+ {
+  const FVector D=At-FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+  P->Yaw=FMath::Atan2(-D.X,-D.Z);P->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+ }
+ // where the craft is now, from the public line it is drawn on (S47UfoClose's StartPass and StepPass)
+ FVector MwCraftAt(int32 Seed,int32 Night)
+ {
+  const FVector Fwd=FVector(MwRun.PassFwd.X,0,MwRun.PassFwd.Z).GetSafeNormal();
+  const FVector Across(-Fwd.Z,0,Fwd.X);
+  const bool bLeft=FS47NightRhythm::Roll(Seed,Night,0x55464f4cu)<.5f;
+  const FVector Dir=Fwd.IsNearlyZero()?FVector(1,0,0):(bLeft?Across:-Across);
+  double Side=0,Alt=0;S47UfoClose::PassShape(Seed,Night,Side,Alt);
+  return S47UfoClose::PassAt(MwRun.PassFeet+Fwd*12.,Dir,Side,Alt,FMath::Max(0.,MwRun.PassT-S47UfoClose::BeforeSeconds));
+ }
+ // in the motif's cycle (4.4 periods) at Beat seconds, a short window after its onset
+ bool MwOnBeat(double T,double Beat){const double U=FMath::Fmod(FMath::Max(0.,T),4.4*MwPeriod);return U>=Beat&&U<Beat+.07;}
+}
+
+void FS47FreeformTest::StepMarkWorldShots(double Dt)
+{
+ using namespace S47MarkWorldShotsLocal;
+ using S47HiveMark::EChannel;
+ Age+=FMath::Min(Dt,.2);
+ const auto GiveBack=[&]()
+ {
+  S47HiveMark::SetTestChannels(0);S47LoudSlots::SetForTest(-1);S47UfoClose::ClearPlans();
+  for(int32 I=0;I<MwCvarCount;++I)if(MwRun.bHad[I])if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(MwCvars[I]))Cv->Set(MwRun.Was[I],ECVF_SetByCode);
+ };
+ if(Age>420){GiveBack();Finish(false,FString::Printf(TEXT("mark world shots exceeded the time bound at stage %d (%d pictures)"),Stage,MwRun.Pictures));FPlatformMisc::RequestExit(false);return;}
+ if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Hud||!M->Freeform->FarmSite)return;
+ auto& F=*M->Freeform;
+ FS47FarmSite& Site=*F.FarmSite;
+ AS47Walker* P=M->Player;
+ // the craft's clock and the view kept on it, every frame once it has begun
+ if(MwRun.PassT>=0)
+ {
+  MwRun.PassT+=Dt;
+  if(MwRun.PassT>=S47UfoClose::BeforeSeconds)MwAim(P,MwCraftAt(F.Seed(),FS47FreeformSession::NightOf(F.Clock())));
+ }
+ if(Hold>0){Hold-=Dt;return;}
+ const auto Lamp=[&](bool bOn){if(M->Night&&M->Night->Flashlight){M->Night->Flashlight->bHave=true;M->Night->Flashlight->Refill();M->Night->Flashlight->bOn=bOn;}};
+ const auto Shoot=[&](const FString& Name,int32 Night,const FString& What)
+ {
+  Shot(Name);++MwRun.Pictures;MwRun.Files.Add(Name+TEXT(".png"));
+  UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: %s.png night %d (%s), %s, ground shown %d, lights shown %d, lamp %d -> %s/%s.png"),
+   *Name,Night,S47HiveMark::StageName(S47HiveMark::StageFor(Night)),*What,S47HiveMark::Shown(EChannel::Ground,Night)?1:0,S47HiveMark::Shown(EChannel::Lights,Night)?1:0,
+   M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn?1:0,*MwRun.Dir,*Name);
+ };
+ const auto End=[&](bool bGood,const FString& Why)
+ {
+  GiveBack();
+  UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: done %d pictures"),MwRun.Pictures);
+  Finish(bGood,Why);FPlatformMisc::RequestExit(false);
+ };
+ if(Stage==0)
+ {
+  if(Age<4)return;
+  FString Dir;FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),Dir);
+  if(!Check(!Dir.IsEmpty(),TEXT("-S47MarkWorldShots=<dir> names a folder for the pictures"))){End(false,TEXT("no picture folder"));return;}
+  Root=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Root,true);MwRun=FMwRun();MwRun.Dir=Root;
+  M->UI->Close(true);if(F.Director)F.Director->Stop();
+  if(M->World->bDriving)M->World->StopDriving();
+  if(M->World->Area!=TEXT("saro"))M->World->Enter(TEXT("saro"));
+  for(int32 I=0;I<MwCvarCount;++I)if(IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(MwCvars[I])){MwRun.bHad[I]=true;MwRun.Was[I]=Cv->GetInt();Cv->Set(1,ECVF_SetByCode);}
+  if(!Check(MwRun.bHad[0]&&MwRun.bHad[1]&&MwRun.bHad[2]&&MwRun.bHad[3],TEXT("the mark's switches and the weekly craft's exist"))){End(false,TEXT("a switch is missing"));return;}
+  S47HiveMark::SetTestChannels((1u<<uint32(EChannel::Ground))|(1u<<uint32(EChannel::Lights)));
+  S47LoudSlots::SetForTest(0);
+  UE_LOG(LogTemp,Display,TEXT("S47 mark world shot dir: %s"),*Root);
+  Go(10,.5);return;
+ }
+ const int32 Index=(Stage-10)/100,Sub=(Stage-10)%100;
+ if(Index>=MwStageCount&&Sub==0){Go(10+MwStageCount*100+1,2.5);return;} // (the last picture written before the files are looked at)
+ if(Index>=MwStageCount)
+ {
+  // ---- the files and what each channel said of itself (every check written, then one verdict) ----
+  bool bAll=true;
+  const auto Note=[&](bool bGood,const FString& Text)
+  {
+   ++Checks;auto O=S47J::New();S47J::Set(O,TEXT("check"),Text);S47J::Set(O,TEXT("pass"),bGood);S47J::Set(O,TEXT("stage"),Stage);Evidence.Add(MakeShared<FJsonValueObject>(O));
+   UE_LOG(LogTemp,Display,TEXT("S47 Freeform %s stage%d: %s"),bGood?TEXT("PASS"):TEXT("FAIL"),Stage,*Text);
+   bAll&=bGood;
+  };
+  for(int32 I=0;I<MwStageCount;++I)
+  {
+   const FMwStage& W=MwStages[I];
+   Note(MwRun.bGroundShown[I],FString::Printf(TEXT("ground: the marks noted themselves shown as the mark on night %d (%s)"),W.Night,W.Tag));
+   Note(MwRun.bPassCame[I],FString::Printf(TEXT("lights: the weekly craft came over the player on night %d (%s)"),W.Night,W.Tag));
+   Note(MwRun.bLightsShown[I],FString::Printf(TEXT("lights: the craft's lamps noted themselves shown as the mark on night %d (%s; already shown by another light before the craft: %d)"),W.Night,W.Tag,MwRun.bLightsBefore[I]?1:0));
+  }
+  Note(MwRun.Files.Num()==MwStageCount*3,FString::Printf(TEXT("%d of %d pictures asked for"),MwRun.Files.Num(),MwStageCount*3));
+  for(const FString& File:MwRun.Files)
+  {
+   const int64 Size=IFileManager::Get().FileSize(*(Root/File));
+   UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: %s on disk, %lld bytes"),*File,(long long)Size);
+   Note(Size>1024,FString::Printf(TEXT("the picture %s is on disk"),*File));
+  }
+  End(bAll,bAll?FString::Printf(TEXT("mark world shots: %d pictures of the Hive's mark on the ground and in the craft's lamps, weeks 2 and 4"),MwRun.Pictures)
+   :FString::Printf(TEXT("mark world shots: a channel did not show or a picture is missing (%d pictures)"),MwRun.Pictures));
+  return;
+ }
+ const FMwStage& S=MwStages[Index];
+ const int32 Base=10+Index*100;
+ const FString Tag=S.Tag;
+ const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+ // ---- 0: the night and the hour; the marks laid as the carrier's catch lays them ----
+ if(Sub==0)
+ {
+  M->UI->Close(true);if(M->Hud->HasModal())M->Hud->CloseModal();
+  if(F.Director)F.Director->Stop();
+  const double Want=double(S.Night-1)*86400.+MwHour*3600.;
+  if(Want>F.Clock())F.TestAdvance(Want-F.Clock());
+  const int32 Now=FS47FreeformSession::NightOf(F.Clock());
+  if(!Check(Now==S.Night,FString::Printf(TEXT("the clock on night %d at %.2f h (night %d)"),S.Night,MwHour,Now))){End(false,TEXT("the clock"));return;}
+  if(M->World->bDriving)M->World->StopDriving();
+  // week 4: the player stands where the fourth will lie (a step in from the middle mark of the site laid in week 2) as the carrier is caught
+  if(MwRun.bFarmKnown)
+  {
+   const FVector Own=MwRun.FarmMid+(MwRun.FarmStep-MwRun.FarmMid)*.45;
+   P->Place(Own.X,Own.Z,P->Yaw);
+  }
+  // S47CrosstalkMark2::Ground: the mark asked as an act (week 2: as the honest sign), the fourth's own place the player's feet
+  const S47HiveMark::FMark Mk=S47HiveMark::ForAct(EChannel::Ground,Now,F.Seed(),true);
+  if(!Check(Mk.bShow,FString::Printf(TEXT("ground: the mark is asked to show on night %d (%s)"),Now,S47HiveMark::StageName(Mk.Stage)))){End(false,TEXT("the ground's mark not shown"));return;}
+  Site.MarkNext(Mk,FVector(P->Pos.X,P->FloorY,P->Pos.Z),true);
+  Site.SetCalm(1e12); // (nothing comes to these marks while they are photographed)
+  Site.ArmFarm(F.Clock());
+  MwRun.bGroundShown[Index]=S47HiveMark::Shown(EChannel::Ground,Now);
+  UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d (%s), the farm armed at %s, ground shown %d"),Now,S47HiveMark::StageName(Mk.Stage),*Site.Centre().ToString(),MwRun.bGroundShown[Index]?1:0);
+  Go(Base+1,.5);return;
+ }
+ // ---- 1: on foot, about five metres from the first four marks, the lamp lit ----
+ if(Sub==1)
+ {
+  const TArray<UPrimitiveComponent*> Marks=Site.PhotoMarks();
+  if(!Check(Marks.Num()>=4,FString::Printf(TEXT("ground: the marks are laid and shown (%d)"),Marks.Num()))){End(false,TEXT("no marks"));return;}
+  const FVector Mid=Site.Centre();
+  FVector Pt[4],Sum=FVector::ZeroVector;
+  for(int32 I=0;I<4;++I){Pt[I]=S47Three::ToThree(Marks[I]->GetComponentLocation());Sum+=Pt[I];}
+  if(!MwRun.bFarmKnown){MwRun.bFarmKnown=true;MwRun.FarmMid=Mid;MwRun.FarmStep=Pt[1];}
+  const FVector C=Sum/4.;
+  FVector Out=FVector(C.X-Mid.X,0,C.Z-Mid.Z);
+  if(Out.Size()<.3)Out=FVector(Pt[1].X-Mid.X,0,Pt[1].Z-Mid.Z);
+  Out=Out.GetSafeNormal();
+  if(Out.IsNearlyZero())Out=FVector(1,0,0);
+  const FVector Stand=C+Out*MwStandM;
+  P->Place(Stand.X,Stand.Z,P->Yaw);
+  MwAim(P,C);
+  Lamp(true);
+  for(int32 I=0;I<4;++I)UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: ground mark %d at %.2f %.2f %.2f, %.1f m from the player"),I,Pt[I].X,Pt[I].Y,Pt[I].Z,FVector2D::Distance(FVector2D(Stand.X,Stand.Z),FVector2D(Pt[I].X,Pt[I].Z)));
+  Go(Base+2,3.);return; // (the eye's exposure settled on the dark and the lamp)
+ }
+ if(Sub==2)
+ {
+  MwRun.bGroundShown[Index]|=S47HiveMark::Shown(EChannel::Ground,Night);
+  Shoot(FString(TEXT("ground_"))+Tag,Night,FString::Printf(TEXT("the marks seen on foot with the lamp, noticed %d time(s)"),S47HiveMark::Noticed(EChannel::Ground)));
+  Go(Base+10,.5);return;
+ }
+ // ---- 10: the weekly craft asked for now, the player out in the open, the view held level until it comes ----
+ if(Sub==10)
+ {
+  M->UI->Close(true);if(M->Hud->HasModal())M->Hud->CloseModal();
+  if(F.Director)F.Director->Stop();
+  P->Pitch=.12; // (a little above the horizon, held: the craft's line is laid across this view)
+  const double Hour=FS47Happenings::NightHour(F.Clock());
+  if(!Check(S47UfoClose::PlanCraft(Night,Hour),FString::Printf(TEXT("lights: a craft asked for night %d at %.2f h"),Night,Hour))){End(false,TEXT("PlanCraft refused"));return;}
+  UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, a craft asked for at %.2f h (planned %d, already now %d)"),Night,Hour,S47UfoClose::Planned(M,Night)?1:0,S47UfoClose::CraftNow()?1:0);
+  MwRun.PassT=-1;MwRun.BeatShotAt=-1;
+  MwRun.bLightsBefore[Index]=S47HiveMark::Shown(EChannel::Lights,Night);
+  Go(Base+11,0);return;
+ }
+ if(Sub==11)
+ {
+  if(S47UfoClose::CraftNow())
+  {
+   MwRun.bPassCame[Index]=true;MwRun.PassT=0;
+   MwRun.PassFeet=FVector(P->Pos.X,P->FloorY,P->Pos.Z);MwRun.PassFwd=FS47Cam::Of(P).Forward;
+   UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, the craft has begun over the player"),Night);
+   Go(Base+12,0);return;
+  }
+  if(Age-At>30){UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, no craft came in 30 s (planned %d)"),Night,S47UfoClose::Planned(M,Night)?1:0);Go(Base+100,.2);}
+  return;
+ }
+ // ---- 12, 13: two frames in the motif near its nearest point: the third of the three, then the early fourth ----
+ const S47HiveMark::FMark LightMk=S47HiveMark::For(EChannel::Lights,Night,F.Seed(),true,false);
+ const auto Pulse=[&](){return FString::Printf(TEXT("pass %.2f s, lamps %.2f, fourth lamp %.2f"),MwRun.PassT,S47HiveMark::LampPulse(LightMk,MwRun.PassT,MwPeriod,-1.),S47HiveMark::FourthLampPulse(LightMk,MwRun.PassT,MwPeriod));};
+ double Beats[4];float Cents[4],Lens[4];int32 BeatN=0;
+ S47HiveMark::Beats(LightMk.Stage,MwPeriod,Beats,Cents,Lens,BeatN);
+ const int32 Fourth=S47HiveMark::FourthOf(LightMk.Stage);
+ const double ThirdAt=BeatN>=3?Beats[Fourth==0?3:2]:2.*MwPeriod,FourthAt=Fourth>=0?Beats[Fourth]:2.62*MwPeriod;
+ if(Sub==12)
+ {
+  if(!S47UfoClose::CraftNow()){UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, the craft was gone before its pictures"),Night);Go(Base+100,.2);return;}
+  if(MwRun.PassT<MwShootFrom)return;
+  if(!MwOnBeat(MwRun.PassT,ThirdAt)&&MwRun.PassT<MwShootLast)return;
+  MwRun.bLightsShown[Index]|=S47HiveMark::Shown(EChannel::Lights,Night);
+  Shoot(FString(TEXT("lights_"))+Tag+TEXT("_beat"),Night,FString(TEXT("the third of the three, "))+Pulse());
+  MwRun.BeatShotAt=MwRun.PassT;
+  Go(Base+13,0);return;
+ }
+ if(Sub==13)
+ {
+  if(MwRun.PassT-MwRun.BeatShotAt<.1)return;
+  if(!MwOnBeat(MwRun.PassT,FourthAt)&&MwRun.PassT<MwShootLast+2.5&&S47UfoClose::CraftNow())return;
+  MwRun.bLightsShown[Index]|=S47HiveMark::Shown(EChannel::Lights,Night);
+  Shoot(FString(TEXT("lights_"))+Tag,Night,FString(TEXT("the early fourth, "))+Pulse());
+  Go(Base+14,.5);return;
+ }
+ // ---- 14: the pass let run to its end before the next jump ----
+ if(Sub==14)
+ {
+  MwRun.bLightsShown[Index]|=S47HiveMark::Shown(EChannel::Lights,Night);
+  if(S47UfoClose::CraftNow()&&Age-At<12)return;
+  MwRun.PassT=-1;
+  P->Pitch=0;
+  Go(Base+100,.5);return;
+ }
+}

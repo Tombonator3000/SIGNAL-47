@@ -227,7 +227,8 @@ void FS47FreeformTest::Step(double Dt)
  if(!bInit)
  {
   FString TuneShotsArg; // TUNE-SHOTS-20261203 (-S47TuneShots=<dir>)
-  bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47AlarmLampShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TelexShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PropFixShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PoleShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FeederShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47RainShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47CattleRigShots"))&&!FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsArg)){bDone=true;return;} // -S47Freeform -S47OpsRecordsTest (flettegatens ekstraprøve) kjører uten -S47FreeformTest
+  FString MarkWorldArg; // MARK-WORLD-SHOTS-20261203 (-S47MarkWorldShots=<dir>)
+  bInit=true;if(!FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47ServiceArrayTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47OpsRecordsTest"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47AlarmLampShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47TelexShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PropFixShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47PoleShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47FeederShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47RainShots"))&&!FParse::Param(FCommandLine::Get(),TEXT("S47CattleRigShots"))&&!FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsArg)&&!FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),MarkWorldArg)){bDone=true;return;} // -S47Freeform -S47OpsRecordsTest (flettegatens ekstraprøve) kjører uten -S47FreeformTest
   FString User;FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   Root=FPaths::ProjectSavedDir()/TEXT("FreeformTest");IFileManager::Get().MakeDirectory(*Root,true);
   if(!Check(User.StartsWith(TEXT("/tmp/")),TEXT("explicit isolated temporary profile required")))return;
@@ -257,6 +258,7 @@ void FS47FreeformTest::Step(double Dt)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47StationFilesTest"))){StepStationFiles(Dt);return;}
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TerminalShots"))){StepTerminalShots(Dt);return;}
  {FString TuneShotsDir;if(FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsDir)){StepTuneShots(Dt);return;}} // TUNE-SHOTS-20261203 (S47TuneShotsTest.cpp)
+ {FString MarkWorldDir;if(FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),MarkWorldDir)){StepMarkWorldShots(Dt);return;}} // MARK-WORLD-SHOTS-20261203 (S47MarkWorldShotsTest.cpp)
  if(FParse::Param(FCommandLine::Get(),TEXT("S47AlarmLampShots"))){StepAlarmLampShots(Dt);return;} // ALARM-LAMP-20261124
  if(FParse::Param(FCommandLine::Get(),TEXT("S47TelexShots"))){StepTelexShots(Dt);return;} // TELEX-V2-20261124
  if(FParse::Param(FCommandLine::Get(),TEXT("S47PropFixShots"))){StepPropFixShots(Dt);return;} // PROP-FIX-20261124
