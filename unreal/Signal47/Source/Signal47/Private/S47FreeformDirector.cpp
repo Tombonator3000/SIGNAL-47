@@ -768,9 +768,28 @@ bool FS47FreeformDirector::LureHoldsHere()const
  if(!M->Freeform->CrosstalkLureTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),Hook,Place,bCaught,bOpen))return false;
  return S47Crosstalk::LureHoldsLights(true,true,Hook,Event,Place,LightPlace);
 }
+// ANCHOR-YARD-20261203 (s47.anchor.Farm; S47FarmAnchors.h farm:mesa_light): the player on the farm anchor's Seat with the anchor free
+// tonight. The lights' draw keeps 250 m to the place, so from the yard it could never pick a place of the farm's and the mesa light never
+// came by itself; here it may pick the farm place itself (the anchor puts them 320 m off toward the mesa anyway). 0: never.
+static bool S47MesaYardSky(const US47Main* M)
+{
+ if(!S47FarmAnchors::On()||!M||!M->Freeform||!M->Player||!M->Web)return false;
+ double Rx=0,Rz=0;
+ if(!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz))return false;
+ if(!S47FarmAnchors::OnSeat(S47FarmAnchors::Get(S47FarmAnchors::EAnchor::MesaLight),Rx,Rz))return false;
+ return S47FarmAnchors::Free(S47FarmAnchors::EAnchor::MesaLight,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock()));
+}
 FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)const
 {
  const FS47EventPlaces* Places=PlacesOf(M);if(!Places)return FString();
+ // ANCHOR-YARD-20261203: on the yard's Seat, the farm place by the draw's own other needs (its traits, this ground), without the 250 m
+ if(Id==TEXT("farm_lights")&&!bFixture&&S47MesaYardSky(M))
+ {
+  FS47PlaceNeed Yard;Yard.Kind=Id;Yard.Any=ES47PlaceTrait::Open|ES47PlaceTrait::Town|ES47PlaceTrait::Farm|ES47PlaceTrait::Array|ES47PlaceTrait::Lot;
+  Yard.MinM=0;Yard.MaxM=1600;Yard.FarShare=0;Yard.bSameArea=true;Yard.Only.Add(TEXT("farm"));
+  const FString YardPick=Places->Pick(Yard,uint32(IncidentSerial)).Id;
+  if(YardPick==TEXT("farm"))return YardPick;
+ }
  // Seen from here (farm_lights): a few hundred metres off, across the ground the player is on. Heard of (town_lights): somewhere
  // off that ground, a drive away, and now and then a long way off. From the game's own seed, the night and the incident count (all saved): loading again before
  // they come gives the same place, not a new throw (GAME_BIBLE: "Områdebytte eller gjeninnlasting skal ikke produsere nye kast").
@@ -1053,7 +1072,9 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
     UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: hook waits: %s come over %s, where tonight's lure pointed"),*Id,*LurePlace);
    }
   }
+  const bool bYardDraw=NextLightPlace.IsEmpty()&&!bFarmFixture&&!bFixture; // ANCHOR-YARD-20261203: the draw's own pick, not a named place
   LightPlace=!NextLightPlace.IsEmpty()?NextLightPlace:bFarmFixture?FString(TEXT("farm")):PickLightPlace(Id,bFixture);NextLightPlace.Empty();PlaceId=LightPlace;ReportWitnessed.Empty();
+  if(Id==TEXT("farm_lights")&&bYardDraw&&LightPlace==TEXT("farm")&&S47MesaYardSky(M))UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: anchor farm:mesa_light: the lights come to the yard's own sky")); // ANCHOR-YARD-20261203
   const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
   Anchor=LightPlacePoint(LightPlace)+FVector(0,P?P->Up:28,0);
   if(P)Scene=FS47EventPlaces::AreaOf(*P);

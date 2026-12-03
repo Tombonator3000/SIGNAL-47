@@ -31,11 +31,10 @@
 
 // ANCHOR-SHOTS-20261203, -S47AnchorShots=<dir>: the two farm anchors of d250 (S47FarmAnchors.h; NattForNatt PLAN.md items 1 and 2) proven
 // unattended, since a GUI playtest could not reach the farm. Freeform, night 8, at the Alderete place:
-//   A  farm:mesa_light. 22:30. The player on the anchor's Seat (fallback geometry: SeatM-25 m from the yard toward the mesa, out over the
-//      pasture, where the lights' own place draw (250 to 1600 m) can still reach a place of the farm's; with marks: the marked Seat),
-//      facing away from the mesa. farm_lights started by the director's unforced path for lights over a named place (SpineVisit:
-//      Eligible unforced, the place draw, then Start, Apply and its LoudSlots claim); refused, the reason is logged and F10's path
-//      (ForceAt, "farm") is used, labelled FORCED. Then: "the lights are in place" -> 8 s facing away -> a1_away.png (lights out of
+//   A  farm:mesa_light. 22:30. The player on the yard's Seat (fallback geometry: 12 m off the house front toward the mesa; with marks:
+//      the marked Seat), facing away from the mesa. farm_lights by the director's own scheduler (TestLightsTonight, then its next tick:
+//      StartPendingNightChoice, Eligible unforced, the place draw, which on the Seat may pick the farm (ANCHOR-YARD-20261203), Start,
+//      Apply and its LoudSlots claim); town lights or nothing in 10 s: logged, and F10's path (ForceAt, "farm") labelled FORCED. Then: "the lights are in place" -> 8 s facing away -> a1_away.png (lights out of
 //      view) -> the view on the Stage, held 3 s -> a2_stage.png -> the rise -> a3_rise.png; expected "S47: gaze farm:mesa_light seen".
 //   B  farm:lamp_edge. 23:15 (the barn the lights armed has had its turn). The farm armed by its own ArmFarm, the player on foot 6 m
 //      from the marks with the lamp on (on the Seat), the kind set to the Pale One by TestRollWho(0) (through PickWho, as F10's "as in
@@ -215,8 +214,8 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   const S47FarmAnchors::FAnchor A=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::MesaLight);
   const FVector2D SeatC(A.SeatX,A.SeatZ),StageR(A.StageX,A.StageZ);
   const FVector2D Way=(StageR-SeatC).GetSafeNormal();
-  // the fallback Seat is the yard with 260 m round it; the lights' own draw wants 250 m or more to a place: stand out over the pasture
-  const double Out=A.bFromMarks?0.:FMath::Max(0.,A.SeatM-25.);
+  // the yard's own Seat (ANCHOR-YARD-20261203: the lights' draw may now pick the farm from here)
+  const double Out=A.bFromMarks?0.:12.; // (a few strides off the house front, out in the yard toward the mesa)
   AsRun.StandRoad=SeatC+Way*Out;
   const FVector Stand=S47OpenLand::FromRoad(M->Web->Area(),AsRun.StandRoad.X,AsRun.StandRoad.Y);
   AsRun.StageScene=S47OpenLand::FromRoad(M->Web->Area(),A.StageX,A.StageZ);
@@ -232,39 +231,43 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
  // ---- 11: farm_lights, unforced first ----
  if(Stage==11)
  {
-  const FS47EventPlaces* Places=F.EventPlaces.Get();
-  FString Pick;
-  static const TCHAR* const AsPlaces[]={TEXT("barn"),TEXT("farm"),TEXT("oldhouse")}; // (the farm's places: barn, yard, house)
-  for(const TCHAR* Id:AsPlaces)
-  {
-   const FS47EventPlace* Pl=Places?Places->Find(Id):nullptr;if(!Pl)continue;
-   const double Away=FVector2D::Distance(AsRun.StandRoad,FVector2D(Pl->X,Pl->Z));
-   const TCHAR* Why=D.SpineVisitRefusal(TEXT("farm_lights"),Id,&AsRun.StandRoad);
-   AsNote(FString::Printf(TEXT("A: place %s (region %s) %.0f m from the Seat point: %s"),Id,*Pl->Region,Away,Why?Why:TEXT("not refused by the spine's rules")));
-   if(Pick.IsEmpty()&&!Why)Pick=Id;
-  }
+  // the director's own scheduler: tonight a night for lights at its next tick (TestLightsTonight); it throws farm or town and draws
+  // the place itself (ANCHOR-YARD-20261203: from the yard's Seat the farm may be drawn); every gate of Eligible (unforced) holds
   Mark();
+  if(D.Busy()){AsNote(FString::Printf(TEXT("A: the director had %s under way; ended for the test (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
+  D.TestLightsTonight();
+  AsNote(FString::Printf(TEXT("A: TestLightsTonight at %.2f h: the scheduler may start lights at its next tick (preview farm_lights place: '%s')"),HourNow,*D.PreviewPlace(TEXT("farm_lights"))));
+  Go(111,0);return;
+ }
+ if(Stage==111)
+ {
   bool bStarted=false;
-  if(!Pick.IsEmpty())
+  if(D.ActiveEvent()==TEXT("farm_lights"))
   {
-   bStarted=D.SpineVisit(TEXT("farm_lights"),Pick);
-   if(bStarted)AsRun.ModeA=FString::Printf(TEXT("natural (unforced: SpineVisit over %s, Eligible's unforced gates, the place draw, Start, Apply and LoudSlots)"),*Pick);
-   else AsNote(FString::Printf(TEXT("A: the unforced start over %s refused by Eligible (unforced) or the place draw: busy %d, held %d, first shift %d, save block '%s', hour %.2f"),
-    *Pick,D.Busy()?1:0,F.Held()?1:0,F.InTutorial()?1:0,*M->Flow->FreeformSaveBlock(),HourNow));
+   bStarted=true;
+   AsRun.ModeA=FString::Printf(TEXT("natural (the director's scheduler: StartPendingNightChoice, Eligible unforced, PickLightPlace, Start, Apply and LoudSlots; over %s)"),*D.EventPlace());
   }
-  else AsNote(TEXT("A: no farm place passes the unforced rules from the Seat point (see the places above)"));
-  if(!bStarted)
+  else if(!D.ActiveEvent().IsEmpty()||Age-At>10)
   {
+   AsNote(FString::Printf(TEXT("A: the scheduler gave %s in %.1f s (busy %d, held %d, first shift %d, save block '%s', hour %.2f, lights drawn for night %d); FORCED follows"),
+    D.ActiveEvent().IsEmpty()?TEXT("nothing"):*D.ActiveEvent(),Age-At,D.Busy()?1:0,F.Held()?1:0,F.InTutorial()?1:0,*M->Flow->FreeformSaveBlock(),HourNow,D.LightsDrawnNight()));
+   if(D.Busy())D.CancelForTest();
    bStarted=D.ForceAt(TEXT("farm_lights"),TEXT("farm"));
    AsRun.ModeA=bStarted?FString(TEXT("FORCED (F10's ForceAt farm_lights at farm: Start forced; Apply and LoudSlots as in play)")):FString(TEXT("FORCED start refused too"));
    AsNote(FString::Printf(TEXT("A: FORCED ForceAt(farm_lights, farm): %s"),bStarted?TEXT("started"):TEXT("refused")));
   }
+  else return;
   if(!bStarted||D.ActiveEvent()!=TEXT("farm_lights"))
   {
    AsStep(TEXT("A1 farm_lights started"),TEXT("FAIL"),FString::Printf(TEXT("%s; event now '%s'"),*AsRun.ModeA,*D.ActiveEvent()));
    Go(30,.5);return;
   }
   AsStep(TEXT("A1 farm_lights started"),TEXT("PASS"),FString::Printf(TEXT("%s, over %s, its first place %.0f m off"),*AsRun.ModeA,*D.EventPlace(),AsFlat(D.EventAnchor(),Feet)));
+  if(AsRun.ModeA.StartsWith(TEXT("natural")))
+  {
+   const FString Yard=Heard(TEXT("the lights come to the yard's own sky"));
+   AsStep(TEXT("A1b the draw chose the yard's own sky"),!Yard.IsEmpty()&&D.EventPlace()==TEXT("farm")?TEXT("PASS"):TEXT("FAIL"),Yard.IsEmpty()?FString::Printf(TEXT("no yard line; place %s"),*D.EventPlace()):Yard.TrimStartAndEnd());
+  }
   Go(12,0);return;
  }
  // ---- 12: until "the lights are in place" ----
