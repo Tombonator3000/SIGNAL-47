@@ -310,6 +310,7 @@
 #include "S47HighwayPower.h"
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveLures.h"
 #include "S47LoudSlots.h"
 #include "S47NightTally.h"
 #include "S47NightPage.h"
@@ -481,6 +482,8 @@ void AS47HUD::Start()
 		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
 		S47SelfTestStep(TEXT("S47HiveAuthor::DebtSelfTest"));
 		bOk &= S47HiveAuthor::DebtSelfTest(Lines); // RETREAT-DEBT-20261203: debt added on retreat (lure let go, field left, stayed home), decays, capped, spent the next night, nothing with the switch 0, an older save loads (pure)
+		S47SelfTestStep(TEXT("S47HiveLures::SelfTest"));
+		bOk &= S47HiveLures::SelfTest(Lines); // LURES-20261203: lure share by week (none in week 1, more in 2, clearly more in 3-4), plans no fuller, switch 0 exact, the seed's month, faces never before night 8 or 22:00 (pure)
 		S47SelfTestStep(TEXT("S47LoudSlots::SelfTest"));
 		bOk &= S47LoudSlots::SelfTest(Lines); // LOUD-SLOTS-20261203: one loud budget a night (the table, the plan's holds, 240 seeds' months: no night over, musts and craft quota kept, week one not empty, the switch)
 		S47SelfTestStep(TEXT("S47NightTally::SelfTest"));

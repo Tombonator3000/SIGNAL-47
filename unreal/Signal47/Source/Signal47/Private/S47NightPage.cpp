@@ -4,6 +4,7 @@
 #include "S47Flow.h"
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveLures.h"
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47OneNear.h"
@@ -135,7 +136,9 @@ TArray<FString> S47NightPage::LiveLines()
 	const FString Near = S47OneNear::On() ? FString::Printf(TEXT("Near %.2f%s"), S47OneNear::Value(), S47OneNear::Source().IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" from %s %.0f m"), *S47OneNear::Source(), S47OneNear::SourceMetres())) : FString(TEXT("Near off"));
 	FString Debt = TEXT("off");
 	if (S47HiveAuthor::RetreatDebtOn()) Debt = FString::Printf(TEXT("%.2f"), S47HiveAuthor::DebtDue(S47HiveAuthor::Live(), In.Night));
-	return PageLines(In, Near, Debt, L.Night == In.Night ? L.Used : 0, L.Night == In.Night ? L.SlotsN : 0);
+	TArray<FString> Out = PageLines(In, Near, Debt, L.Night == In.Night ? L.Used : 0, L.Night == In.Night ? L.SlotsN : 0);
+	if (S47HiveLures::On() && Out.Num() > 0) Out.Insert(S47HiveLures::TonightLine(In.Night), 1); // LURES-20261203: tonight's lure and its face, under the header
+	return Out;
 }
 
 void S47NightPage::Add(FS47DevEvents& E, US47Main* M)

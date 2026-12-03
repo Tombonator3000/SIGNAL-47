@@ -40,6 +40,7 @@
 #define S47_HAS_UFOTROPES 0
 #endif
 #include "S47HiveMark.h"
+#include "S47HiveLures.h"
 #include "S47LightAct.h"
 #include "S47LoudSlots.h"
 #include "S47NightTally.h"
@@ -428,6 +429,7 @@ void S47HiveAuthor::StopGame()
  if(AuCraft)AuCraft->Hide();
  AuPassT=-1;
  DebtStop(); // RETREAT-DEBT-20261203
+ S47HiveLures::Stop(); // LURES-20261203
 }
 void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
 {
@@ -488,6 +490,7 @@ void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Sa
  // LOUD-SLOTS-20261203 (review B): the night's loud budget and the cryptids' yields come back with a Continue (null: a new game)
  const S47J::FObj Loud=Saved.IsValid()?S47J::Obj(Saved,TEXT("loud")):S47J::FObj();
  S47LoudSlots::Load(Loud);
+ S47HiveLures::Load(Saved.IsValid()?S47J::Obj(Saved,TEXT("lures")):S47J::FObj()); // LURES-20261203 (review 3): the face and what came of it (optional)
  if(Loud.IsValid())for(const double Y:S47J::Nums(Loud,TEXT("yields")))S47EarlyJN::Yield(ES47Jn(FMath::Clamp(int32(Y)/100,0,int32(ES47Jn::Num)-1)),S47Hive::GameSeed(),int32(Y)%100);
 } // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
 S47J::FObj S47HiveAuthor::Save()
@@ -498,6 +501,7 @@ S47J::FObj S47HiveAuthor::Save()
  const TArray<int32> Yields=S47EarlyJN::YieldsOf(S47Hive::GameSeed());
  if(!Yields.IsEmpty()){if(!Loud.IsValid())Loud=S47J::New();TArray<double> Ys;for(const int32 Y:Yields)Ys.Add(double(Y));S47J::Set(Loud,TEXT("yields"),Ys);}
  if(Loud.IsValid()){if(!O.IsValid())O=S47J::New();S47J::Set(O,TEXT("loud"),Loud);}
+ if(const S47J::FObj Lu=S47HiveLures::Save();Lu.IsValid()){if(!O.IsValid())O=S47J::New();S47J::Set(O,TEXT("lures"),Lu);} // LURES-20261203 (review 3)
  return O;
 }
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
@@ -738,6 +742,7 @@ void S47HiveAuthor::OnPlan(int32 Night)
  ++AuVer;
  if(AuBook.HookAct>=0||AuBook.bHookForced)
   UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure's hook is %s%s%s"),Night,A.IsValidIndex(AuBook.HookAct)?A[AuBook.HookAct].Id:TEXT("none"),bAnswer?TEXT(", sent where the operator answered from"):TEXT(""),bFake?TEXT(", as a job card"):TEXT(""));
+ S47HiveLures::OnPlan(Night); // LURES-20261203 (s47.hive.MoreLures): tonight's lure face, with the hook known
 }
 int32 S47HiveAuthor::Shape(const TArray<FAct>& A,const FMind& M,FEmission* Em,int32 EmN)
 {
@@ -1044,6 +1049,7 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   AuHoldPointers(Tr,Night);
  }
  DebtStep(M,S,Night,Clock,AuPassT>=0); // RETREAT-DEBT-20261203: the player left a field place while something was on
+ S47HiveLures::Step(M,S,Dt); // LURES-20261203: the lure's face out in the world (the truck, the open channel)
  if(!AuthorOn()){AuthorWatches.Reset();return;}
  // the dread beats: what the player did after each
  const bool bInside=S47SaroSave::InStation(M),bDriving=M->World&&M->World->bDriving,bLit=bInside&&S.HasPowerForReactiveLight();

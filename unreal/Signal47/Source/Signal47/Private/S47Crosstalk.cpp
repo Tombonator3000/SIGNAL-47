@@ -19,6 +19,7 @@
 #include "S47Happenings.h"
 #include "S47HiveCore.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveLures.h"
 #include "S47ReceiverAnswer.h"
 #include "S47Main.h"
 #include "S47LightAct.h"
@@ -1191,6 +1192,9 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			Ear.OpsLogged |= B; ++Ear.OpsCount;
 			FS47Profile NoCard; NoCard.F = 1420.405;
 			const double Mhz = S47Crosstalk::CarrierMhz(Job ? EffectiveProfile(*Job) : NoCard, Night, E.Slot);
+			// LURES-20261203 (s47.hive.MoreLures; review 2, 7): tonight's lure may be keyed as a relayed field report: only its words change;
+			// the mark's stage, stamp, week-four bearing and NoteShown stay as they are
+			FString LureReport;
 			if (S47HiveMark::On())
 			{
 				// HIVE-MARK-20261203 (W6): the line that does not belong: no sender, seconds, a distance in light years, the mark when shown;
@@ -1198,16 +1202,24 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				const S47HiveMark::FMark OpsMk = S47HiveMark::For(S47HiveMark::EChannel::OpsLine, Night, Seed(), true, E.bLure);
 				const bool bW4 = OpsMk.Stage == S47HiveMark::EStage::FourthIsYou;
 				bool bBrg = E.bBearing && !E.bAtSaro && Week >= 2; double Deg = E.BearingDeg; int32 Range = S47HiveMark::RangeNow(Seed(), Night); // (HORROR-CRIT3-20261203: s47.hive.RangeWander)
+				double Metres = E.DistanceM;
 				if (bW4)
 				{
 					const bool bOut = bPlayer && !FS47FieldRadio::InSaroBuilding(M) && FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > 150.;
-					if (bOut) { bBrg = true; Deg = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Player.X, Player.Y); }
+					if (bOut) { bBrg = true; Deg = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Player.X, Player.Y); Metres = FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)); }
 					else { bBrg = false; Range = 0; }
 				}
 				const bool bMinute = bW4 && Night >= 22 + int32(S47HiveCore::Roll(Seed(), 0, 0x30323134u) * 3.f) % 3 && Attention && Attention->FeltSayOnce(TEXT("hivemark:minute"));
-				M->Story->ConsoleLog(S47HiveAuthor::OpsMarkLine(OpsMk, Mhz, bBrg, Deg, Range), FMath::Fmod(FMath::Max(0., Now), 86400.), S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, bMinute));
+				const double MarkStamp = S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, bMinute);
+				// (alternating: a night the mark is shown in this line keeps the mark's own line, so the mark is never counted shown unseen)
+				const bool bReport = !OpsMk.bShow && S47HiveLures::ReportFor(E, Night, bBrg && !E.bNoPlace, Deg, Metres, LureReport);
+				// the report is stamped at its act's minute (the mark's own stamp where the mark already stamps it so, or its minute)
+				const double Stamp = bReport && !bW4 && OpsMk.Stage != S47HiveMark::EStage::FourthFirst ? S47HiveLures::ReportStamp(E.ActClock, MarkStamp) : MarkStamp;
+				M->Story->ConsoleLog(bReport ? LureReport : S47HiveAuthor::OpsMarkLine(OpsMk, Mhz, bBrg, Deg, Range), FMath::Fmod(FMath::Max(0., Now), 86400.), Stamp);
 				if (OpsMk.bShow) S47HiveMark::NoteShown(S47HiveMark::EChannel::OpsLine, Night);
 			}
+			else if (S47HiveLures::ReportFor(E, Night, E.bBearing && !E.bAtSaro && !E.bNoPlace && Week >= 2, E.BearingDeg, E.DistanceM, LureReport))
+				M->Story->ConsoleLog(LureReport, FMath::Fmod(FMath::Max(0., Now), 86400.), S47HiveLures::ReportStamp(E.ActClock, Now));
 			else M->Story->ConsoleLog(S47HiveAuthor::OpsLine(Mhz, E.bBearing && !E.bAtSaro && Week >= 2, E.BearingDeg), FMath::Fmod(FMath::Max(0., Now), 86400.));
 			UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d logged on the OPS console (%.3f MHz)"), Night, E.Slot, Mhz);
 		}
