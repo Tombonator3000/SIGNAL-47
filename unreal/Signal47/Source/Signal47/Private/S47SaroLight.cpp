@@ -421,14 +421,22 @@ bool FS47SaroLight::HaloAtLens(const ULightComponent* L, float& SizeM)
 	return true;
 }
 
-bool FS47SaroLight::HaloFace(const ULightComponent* L, const FVector& EyeUE, float SizeM, float& SizeX, float& SizeY, float& Bright)
+bool FS47SaroLight::HaloFace(const ULightComponent* L, const FVector& EyeUE, float SizeM, float& Across, float& Up, float& Bright)
 {
-	if (!L || !On() || SLL::CvHaloFace.GetValueOnGameThread() == 0) return false;
-	const FVector ToEye = (EyeUE - L->GetComponentLocation()).GetSafeNormal();
-	const float Facing = float(FVector::DotProduct(L->GetForwardVector(), ToEye)); // (1 square on, 0 in the lens's plane, <0 behind)
-	Bright = FMath::SmoothStep(.04f, .45f, Facing);
-	SizeX = SizeM * (SLL::InfoOf(L).bCanopy ? 1.7f : 1.f);
-	SizeY = SizeM * FMath::Clamp(Facing, .1f, 1.f);
+	if (!L) return false;
+	return HaloFaceAt(L->GetComponentLocation(), L->GetForwardVector(), EyeUE, SizeM, SLL::InfoOf(L).bCanopy ? 1.7f : 1.f, Across, Up, Bright);
+}
+
+bool FS47SaroLight::HaloFaceAt(const FVector& LensUE, const FVector& NormalUE, const FVector& EyeUE, float SizeM, float Wide, float& Across, float& Up, float& Bright)
+{
+	if (!On() || SLL::CvHaloFace.GetValueOnGameThread() == 0) return false;
+	const float Facing = float(FVector::DotProduct(NormalUE.GetSafeNormal(), (EyeUE - LensUE).GetSafeNormal())); // (1 square on, 0 in the lens's plane, <0 behind)
+	// SARO-PACK-20261203 (the owner on saro-light-6: a thin vertical streak under the canopy lamp): the halo fades out well before the eye
+	// reaches the lens's plane (gone under a facing of .2, about 12 degrees off the plane), and it is never thinner than a quarter of its
+	// width, so it can never draw as a line; a flat ellipse lying on the lens, or nothing
+	Bright = FMath::SmoothStep(.2f, .6f, Facing);
+	Across = SizeM * FMath::Max(Wide, 1.f);
+	Up = FMath::Max(SizeM * FMath::Clamp(Facing, 0.f, 1.f), Across * .25f);
 	return true;
 }
 
@@ -452,6 +460,18 @@ float FS47SaroLight::Haze(const ULightComponent* L, float Scatter)
 	// glow never stands under it as a column, s47.look.SaroLightCanopy)
 	const float Cap = I.bCanopy && SLL::CvCanopy.GetValueOnGameThread() != 0 ? 1.2f : 4.f;
 	return FMath::Max(Scatter, FMath::Min(Least, Cap));
+}
+
+float FS47SaroLight::LensHaloSize()
+{
+	return On() ? FMath::Clamp(SLL::CvHaloLens.GetValueOnGameThread(), 0.f, .55f) : 0.f;
+}
+
+float FS47SaroLight::PackHaze(float Built)
+{
+	if (!On()) return Built;
+	const float Least = SLL::CvHaze.GetValueOnGameThread();
+	return Least <= 0.f ? Built : FMath::Max(Built, FMath::Min(Least, 4.f));
 }
 
 FLinearColor FS47SaroLight::LensColour(const ULightComponent* L, const FLinearColor& Colour)

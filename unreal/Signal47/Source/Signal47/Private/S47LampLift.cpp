@@ -470,9 +470,12 @@ namespace S47LampLiftLocal
 				float Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
 				if (bLens) Size = FMath::Min(Size, LensSize);
 				float SizeY = Size;
-				if (bFace) { Size = FaceX; SizeY = FaceY; }
+				if (bFace) { Size = FaceX; SizeY = FaceY; } // (Size across the screen, SizeY up it)
+				// SARO-PACK-20261203: the engine's material sprite draws BaseSizeX along the view's up and BaseSizeY along its right
+				// (MaterialBillboardComponent.cpp: WorldSizeX * TangentY); with them the other way round the flattened lens halo stood
+				// on end, a thin vertical streak under the canopy
 				if (B->Elements.Num() && (!FMath::IsNearlyEqual(Size, H.Size, .01f) || !FMath::IsNearlyEqual(SizeY, H.SizeY, .015f)))
-				{ B->Elements[0].BaseSizeX = Size * 50.f; B->Elements[0].BaseSizeY = SizeY * 50.f; H.Size = Size; H.SizeY = SizeY; B->UpdateBounds(); B->MarkRenderStateDirty(); }
+				{ B->Elements[0].BaseSizeX = SizeY * 50.f; B->Elements[0].BaseSizeY = Size * 50.f; H.Size = Size; H.SizeY = SizeY; B->UpdateBounds(); B->MarkRenderStateDirty(); }
 				++HalosNow;
 			}
 			if (B->GetVisibleFlag() != bShow) B->SetVisibility(bShow);

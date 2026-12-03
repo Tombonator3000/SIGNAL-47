@@ -11,6 +11,10 @@
 #include "S47Story.h"
 #include "S47Timeline.h"
 #include "Components/RectLightComponent.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
@@ -306,6 +310,16 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
   const FVector Out=FVector(ParkingTarget.X-ParkingAt.X,0,ParkingTarget.Z-ParkingAt.Z).GetSafeNormal();
   S->ParkingLight=S->ArrivalLights.Num()-1;S->ParkingBuilt=L->GetComponentQuat();
   S->ParkingDown=S47Three::DirToUE((Out*.35+FVector(0,-1,0)).GetSafeNormal()).Rotation().Quaternion();
+  // SARO-PACK-20261203: its lens halo, a glow sprite on the lens face (as S47LampLift's at the other packs), hidden until night
+  if(ParkingFixture)if(UMaterialInterface* Glow=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_WebGlow.M_WebGlow")))
+  {
+   S->ParkingNormalUE=S47Three::DirToUE(ParkingFixture.Normal).GetSafeNormal();S->ParkingLensUE=S47Three::ToUE(ParkingFixture.Aperture)+S->ParkingNormalUE; // (1 cm proud of the lens)
+   UMaterialBillboardComponent* B=NewObject<UMaterialBillboardComponent>(W,TEXT("S47SaroParkingHalo"));B->SetupAttachment(ParentComp);B->SetMobility(EComponentMobility::Movable);
+   UMaterialInstanceDynamic* D=UMaterialInstanceDynamic::Create(Glow,W);D->SetVectorParameterValue(TEXT("Color"),FLinearColor::Black);D->SetScalarParameterValue(TEXT("Brightness"),1.f);
+   B->AddElement(D,nullptr,false,20.f,20.f,nullptr);B->SetCollisionEnabled(ECollisionEnabled::NoCollision);B->SetCastShadow(false);
+   B->bVisibleInRayTracing=false;B->bVisibleInReflectionCaptures=false;B->bVisibleInRealTimeSkyCaptures=false;B->SetVisibility(false);B->RegisterComponent();
+   B->SetWorldLocation(S->ParkingLensUE);S->ParkingHalo=B;S->ParkingHaloMid=D;
+  }
  }
  Lamp(FVector(-7.05,2.37,5.7),FVector(-7.5,0,5.7),60,45,600);
  // Existing glazing geometry keeps its exact aperture, with a restrained physically lit glass.
@@ -360,6 +374,36 @@ void FS47SaroArrival::Update()
  {
   const FQuat Want=FS47SaroLight::On()?ParkingDown:ParkingBuilt;
   if(!L->GetComponentQuat().Equals(Want,1e-4f))L->SetWorldRotation(Want);
+  // SARO-PACK-20261203 (the owner on saro-light-6: the pack over the reception sign has almost no haze): it scattered the built .15 in
+  // the night fog; it takes the other packs' night-air glow (s47.look.SaroLightHaze), with no volumetric shadow of its own (no shafts
+  // from its housing: a soft cone, as the other packs); the switch off gives back what it was built with. Never lowers another owner's
+  // raise (a fog pocket or the lamp lift).
+  const float Haze=FS47SaroLight::PackHaze(.15f);
+  if(Haze>.15f){if(L->VolumetricScatteringIntensity<Haze-.002f)L->SetVolumetricScatteringIntensity(Haze);if(L->bCastVolumetricShadow)L->SetCastVolumetricShadow(false);ParkingHazeSet=Haze;}
+  else if(ParkingHazeSet>=0.f){if(FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,ParkingHazeSet,.002f))L->SetVolumetricScatteringIntensity(.15f);if(!L->bCastVolumetricShadow)L->SetCastVolumetricShadow(true);ParkingHazeSet=-1.f;}
+ }
+ // SARO-PACK-20261203: the parking pack's lens halo, as the other packs' (S47LampLift's share of the lens's glow, s47.look.LampLiftWallHalo;
+ // flat on the lens face and gone near its plane, FS47SaroLight::HaloFaceAt; BaseSizeX is the sprite's height, BaseSizeY its width)
+ if(UMaterialBillboardComponent* B=ParkingHalo.Get())
+ {
+  bool bShow=false;
+  const float Size=FS47SaroLight::LensHaloSize();
+  const APlayerController* PC=W->GetWorld()?W->GetWorld()->GetFirstPlayerController():nullptr;
+  if(Size>0.f&&Power>.0001f&&PC&&PC->PlayerCameraManager)
+  {
+   float Across=Size,Up=Size,Bright=1.f;
+   FS47SaroLight::HaloFaceAt(ParkingLensUE,ParkingNormalUE,PC->PlayerCameraManager->GetCameraLocation(),Size,1.f,Across,Up,Bright);
+   static const auto* Share=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.LampLiftWallHalo"));
+   const float K=Bright*1.5f*Power*(Share?FMath::Max(0.f,Share->GetFloat()):.35f);
+   if(K>.002f)
+   {
+    bShow=true;const FLinearColor C=FLinearColor(1.f,.76f,.43f)*K;
+    if(UMaterialInstanceDynamic* D=ParkingHaloMid.Get())if(!D->K2_GetVectorParameterValue(TEXT("Color")).Equals(C,.0005f))D->SetVectorParameterValue(TEXT("Color"),FLinearColor(C.R,C.G,C.B,1.f));
+    if(B->Elements.Num()&&(!FMath::IsNearlyEqual(Across,ParkingHaloAcross,.01f)||!FMath::IsNearlyEqual(Up,ParkingHaloUp,.015f)))
+    {B->Elements[0].BaseSizeX=Up*50.f;B->Elements[0].BaseSizeY=Across*50.f;ParkingHaloAcross=Across;ParkingHaloUp=Up;B->UpdateBounds();B->MarkRenderStateDirty();}
+   }
+  }
+  if(B->GetVisibleFlag()!=bShow)B->SetVisibility(bShow);
  }
 
 }
