@@ -295,7 +295,7 @@ bool FS47FarmSite::Build()
    UStaticMeshComponent* Gh=nullptr;
    if(TransBase)
    {
-    auto* HMat=UMaterialInstanceDynamic::Create(TransBase,M->Web);HMat->SetScalarParameterValue(TEXT("NativeLighting"),1);HMat->SetScalarParameterValue(TEXT("Roughness"),1.f);HMat->SetScalarParameterValue(TEXT("Specular"),.05f);
+    auto* HMat=UMaterialInstanceDynamic::Create(TransBase,M->Web);HMat->SetScalarParameterValue(TEXT("NativeLighting"),1);HMat->SetScalarParameterValue(TEXT("Roughness"),1.f);
     Gh=NewObject<UStaticMeshComponent>(M->Web,*FString::Printf(TEXT("S47FarmMarkDust%d"),I));Gh->SetMobility(EComponentMobility::Movable);Gh->SetupAttachment(M->Web->GetRootComponent());Gh->SetStaticMesh(Disc);Gh->SetMaterial(0,HMat);
     Gh->SetCollisionEnabled(ECollisionEnabled::NoCollision);Gh->SetCastShadow(false);Gh->RegisterComponent();Gh->SetVisibility(false);Gh->SetHiddenInGame(true);
    }
@@ -347,17 +347,23 @@ void FS47FarmSite::Layout()
   Out=Rh*GrMidR+Tg*(Lp.X*GrStep)+Rh*(Lp.Y*GrStep);
   return true;
  };
- double GrTurn=0;
- if(bGrLine&&M&&M->TownLayer)
+ // the turn is chosen once for the night's marks at this place and kept (a later arming, a Continue: the marks the player saw stay put)
+ const int32 GrNight=SiteNight();
+ const bool bGrKept=bGrLine&&GrTurnK>=0&&GrTurnNight==GrNight&&FVector2D(GrTurnAt.X-Middle.X,GrTurnAt.Z-Middle.Z).Size()<1.;
+ if(bGrLine&&!bGrKept)
  {
-  TArray<FVector2D> GrMarks,GrCows;
+  TArray<FVector2D> GrMarks,GrRest,GrCows;
   for(int32 I=0;I<4;++I){FVector2D O;bool bGap=false;if(GrAt(I,0.,O,bGap)&&!bGap&&!(I==3&&bGrOwn))GrMarks.Add(O);}
-  for(const auto& H:M->TownLayer->Herds)if(H&&H->Area==AreaId)for(int32 Cw=0;Cw<H->Count();++Cw)
+  for(int32 I=4;I<MarkCount;++I){const double Ar=2*PI*I/MarkCount;GrRest.Add(FVector2D(FMath::Cos(Ar),FMath::Sin(Ar))*Ring);}
+  // the herd of this ground: the diner's is the road's (as the pasture maps it)
+  const FString GrHerdArea=AreaId==TEXT("diner")?FString(TEXT("road")):AreaId;
+  if(M&&M->TownLayer)for(const auto& H:M->TownLayer->Herds)if(H&&H->Area==GrHerdArea)for(int32 Cw=0;Cw<H->Count();++Cw)
   {
    FVector At;if(H->CowAt(Cw,At))GrCows.Add(FVector2D(At.X-Middle.X,At.Z-Middle.Z));
   }
-  GrTurn=2*PI*S47HiveMark::GroundTurn(GrMarks,GrCows,MarkCount,S47HiveMark::GroundCowClearM)/MarkCount;
+  GrTurnK=S47HiveMark::GroundTurn(GrMarks,GrRest,GrCows,MarkCount,S47HiveMark::GroundCowClearM);GrTurnNight=GrNight;GrTurnAt=Middle;
  }
+ const double GrTurn=bGrLine&&GrTurnK>0?2*PI*GrTurnK/MarkCount:0.;
  for(int32 I=0;I<Marks.Num();++I)if(auto* C=Marks[I].Get())
  {
   // HIVE-MARK2-20261203 (2.4 G): the first four as the Hive's mark; week 4 the fourth at the truck or the player when near
@@ -375,14 +381,14 @@ void FS47FarmSite::Layout()
   else C->SetWorldScale3D(bHmGap?FVector(.001):Size(1.5*K,.02,.8*K)); // (the gap: the fourth's place with nothing in it)
   if(I<4)
   {
-   // GROUND-SEEN-20261203: the wall matte and dark when it reads; put back to the old disc's material when it no longer does
+   // GROUND-SEEN-20261203: the wall matte (roughness 1; M_Web_Lit_Opaque/Trans have no Specular parameter) and dark when it reads; put back to the old disc's material when it no longer does
    UMaterialInstanceDynamic* GrWall=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0));
-   if(GrWall&&bGrShaped){GrWall->SetVectorParameterValue(TEXT("Color"),Gl.Wall);GrWall->SetScalarParameterValue(TEXT("Roughness"),Gl.WallRough);GrWall->SetScalarParameterValue(TEXT("Specular"),Gl.WallSpec);bGrPainted[I]=true;}
+   if(GrWall&&bGrShaped){GrWall->SetVectorParameterValue(TEXT("Color"),Gl.Wall);GrWall->SetScalarParameterValue(TEXT("Roughness"),Gl.WallRough);bGrPainted[I]=true;}
    else if(GrWall&&bGrPainted[I]){GrWall->ClearParameterValues();GrWall->SetVectorParameterValue(TEXT("Color"),FLinearColor(.035,.028,.02));GrWall->SetScalarParameterValue(TEXT("Roughness"),.95);GrWall->SetScalarParameterValue(TEXT("NativeLighting"),1);bGrPainted[I]=false;}
    // the core a little above the wall, the rim a little below it (showing round it), the dust lowest and widest
    bGrUsed[I]=bGrShaped&&!bHmGap;
    const FRotator Gr(0,-FMath::RadiansToDegrees(A),0);
-   const auto Lay=[&](UStaticMeshComponent* P,double K2,double Lift,double Thk,const FLinearColor& Col,float Rough,float Spec,float Opacity)
+   const auto Lay=[&](UStaticMeshComponent* P,double K2,double Lift,double Thk,const FLinearColor& Col,float Rough,float Opacity)
    {
     if(!P)return;
     const bool bOn=bGrUsed[I]&&K2>0.;
@@ -391,18 +397,19 @@ void FS47FarmSite::Layout()
     P->SetWorldLocation(S47Three::ToUE(FVector(X,Gy+Lift,Z)));P->SetWorldRotation(Gr);P->SetWorldScale3D(Size(Gl.W*K2*GrK,Thk,Gl.D*K2*GrK));
     if(UMaterialInstanceDynamic* GrMat=Cast<UMaterialInstanceDynamic>(P->GetMaterial(0)))
     {
-     GrMat->SetVectorParameterValue(TEXT("Color"),Col);GrMat->SetScalarParameterValue(TEXT("Roughness"),Rough);GrMat->SetScalarParameterValue(TEXT("Specular"),Spec);
+     GrMat->SetVectorParameterValue(TEXT("Color"),Col);GrMat->SetScalarParameterValue(TEXT("Roughness"),Rough);
      if(Opacity>=0.f)GrMat->SetScalarParameterValue(TEXT("Opacity"),Opacity);
     }
    };
-   if(GrCore.IsValidIndex(I))Lay(GrCore[I].Get(),Gl.CoreK,.018,.02,Gl.Core,1.f,.02f,-1.f);   // top .028 over the ground
-   if(GrRim.IsValidIndex(I))Lay(GrRim[I].Get(),Gl.RimK,.011,.02,Gl.Rim,.9f,.1f,-1.f);       // top .021
-   if(GrHalo.IsValidIndex(I))Lay(GrHalo[I].Get(),Gl.HaloK,.01,.01,Gl.Halo,1.f,.05f,Gl.HaloOpacity); // top .015, see-through
+   if(GrCore.IsValidIndex(I))Lay(GrCore[I].Get(),Gl.CoreK,.018,.02,Gl.Core,1.f,-1.f);   // top .028 over the ground
+   if(GrRim.IsValidIndex(I))Lay(GrRim[I].Get(),Gl.RimK,.011,.02,Gl.Rim,1.f,-1.f);       // top .021
+   if(GrHalo.IsValidIndex(I))Lay(GrHalo[I].Get(),Gl.HaloK,.01,.01,Gl.Halo,1.f,Gl.HaloOpacity); // top .015, see-through
   }
   // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag lies in the fourth mark, a little in from its middle, turned as it fell
   if(I==3&&bHmShaped)if(auto* T=EarTag.Get())
   {
-   const double Tx=X-FMath::Cos(A)*.25,Tz=Z-FMath::Sin(A)*.25;
+   // (GROUND-SEEN-20261203: in the line, a little back along it toward the third, so it stays on the fourth's smaller imprint)
+   const double Tx=bGrShaped?X+FMath::Sin(A)*.2:X-FMath::Cos(A)*.25,Tz=bGrShaped?Z-FMath::Cos(A)*.2:Z-FMath::Sin(A)*.25;
    // on top of the mark's pressed disc (its top is .025 over the ground), a flat tab about 4 x 3.5 x .3 cm, tipped a little as it fell
    T->SetWorldLocation(S47Three::ToUE(FVector(Tx,GroundAt(Tx,Middle.Y,Tz)+.034,Tz)));T->SetWorldRotation(FRotator(4.,-FMath::RadiansToDegrees(A)+37.,-7.));
    T->SetWorldScale3D(Size(.04,.003,.035));
@@ -456,6 +463,8 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  // HIVE-MARK2-20261203: the marks lie as they were laid (optional: an older save's lie as before)
  bNextMk=bNextOwn=false;CurMk=S47HiveMark::FMark();bCurOwn=false;
  bHiveFresh=ClearAt>0&&S47J::Bool(Saved,TEXT("hmFresh")); // HIVE-MARK3-20261203 (optional)
+ // GROUND-SEEN-20261203 (optional): the turn the marks were laid with, kept for their night at the saved middle
+ GrTurnK=Saved.IsValid()&&ClearAt>0&&Saved->HasField(TEXT("hmTurn"))?FMath::Clamp(S47J::Int(Saved,TEXT("hmTurn")),0,MarkCount-1):-1;GrTurnNight=GrTurnK>=0?S47J::Int(Saved,TEXT("hmTurnN")):0;GrTurnAt=Middle;
  EarNight=Saved.IsValid()?FMath::Clamp(S47J::Int(Saved,TEXT("hmEar")),0,99):0; // HIVE-NEXT-20261203 (optional; a new game: none)
  EarPlace=Saved.IsValid()?S47J::Str(Saved,TEXT("hmEarPlace")):FString();
  {const TArray<double> Ea=Saved.IsValid()?S47J::Nums(Saved,TEXT("hmEarAt")):TArray<double>();EarAt=Ea.Num()==3?FVector(Ea[0],Ea[1],Ea[2]):FVector::ZeroVector;}
@@ -514,6 +523,7 @@ S47J::FObj FS47FarmSite::Save() const
  if(ClearAt>0&&MarksWho>=0){S47J::Set(O,TEXT("marksBy"),MarksWho);S47J::Set(O,TEXT("marksByNight"),MarksWhoNight);} // EVIDENCE-DOSSIER slice 2
  if(ClearAt>0&&bHiveFresh&&!bField)S47J::Set(O,TEXT("hmFresh"),true); // HIVE-MARK3-20261203 (optional)
  if(EarNight>0){S47J::Set(O,TEXT("hmEar"),EarNight);S47J::Set(O,TEXT("hmEarPlace"),EarPlace);S47J::Set(O,TEXT("hmEarAt"),TArray<double>{EarAt.X,EarAt.Y,EarAt.Z});} // HIVE-NEXT-20261203 (optional: the game's one tag)
+ if(ClearAt>0&&CurMk.bShow&&GrTurnK>=0&&!bField){S47J::Set(O,TEXT("hmTurn"),GrTurnK);S47J::Set(O,TEXT("hmTurnN"),GrTurnNight);} // GROUND-SEEN-20261203 (optional)
  if(ClearAt>0&&CurMk.bShow){S47J::Set(O,TEXT("hiveMk"),int32(CurMk.Stage));if(bCurOwn)S47J::Set(O,TEXT("hiveOwn"),TArray<double>{CurOwn.X,CurOwn.Y,CurOwn.Z});} // HIVE-MARK2-20261203 (optional)
  if(ClearAt>0){S47J::Set(O,TEXT("clearAt"),ClearAt);S47J::Set(O,TEXT("visit"),(bField?Home.Visit:Visit)==0?0:4);S47J::Set(O,TEXT("place"),bField?Home.Place:Place);S47J::Set(O,TEXT("title"),bField?Home.Title:Title);S47J::Set(O,TEXT("area"),bField?Home.Area:AreaId);S47J::Set(O,TEXT("at"),TArray<double>{SavedAt.X,SavedAt.Y,SavedAt.Z});S47J::Set(O,TEXT("nudged"),bNudged);}
  return O;

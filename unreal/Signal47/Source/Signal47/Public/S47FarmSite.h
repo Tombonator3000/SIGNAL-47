@@ -294,6 +294,8 @@ private:
  // GROUND-SEEN-20261203 (s47.hive.GroundReads): the first four marks' darkest core, pressed-up rim and dust (or scorch), laid with them
  // when they read as the Hive's mark; bGrPainted: that mark's wall carries the readable look (put back to the old disc when it does not)
  TArray<TWeakObjectPtr<UStaticMeshComponent>> GrCore,GrRim,GrHalo; bool bGrUsed[4]={}; bool bGrPainted[4]={};
+ // the ring's turn (in its steps) chosen for the night's marks at GrTurnAt, kept for that night (saved "hmTurn", "hmTurnN"); -1 none yet
+ int32 GrTurnK=-1,GrTurnNight=0; FVector GrTurnAt=FVector::ZeroVector;
  bool bHiveFresh=false; // HIVE-MARK3-20261203 (ArmFresh)
  TWeakObjectPtr<UStaticMeshComponent> EarTag; int32 EarNight=0; FString EarPlace; FVector EarAt=FVector::ZeroVector; // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag's piece; the one site it lay at (saved "hmEar", "hmEarPlace", "hmEarAt")
  bool EarHere() const;

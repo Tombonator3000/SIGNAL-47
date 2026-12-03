@@ -286,12 +286,12 @@ namespace S47HiveMark
  SIGNAL47_API bool GroundReadsOn();
  inline constexpr double GroundStepM = 1.85, GroundCowClearM = 2.4;
  // Pure: how a Hive mark looks on the ground. bReads false (or week 1's three): the old disc, W x D 1.5 x .8 m, StepM 0 (round the
- // ring). Sizes in metres at full size (the site scales them on a street front); colours linear albedo; Spec < 0: not set.
+ // ring). Sizes in metres at full size (the site scales them on a street front); colours linear albedo.
  struct FGroundLook
  {
   bool bReads = false;
   double W = 1.5, D = .8;                                    // the pressed wall
-  FLinearColor Wall = FLinearColor(.035f, .028f, .02f); float WallRough = .95f, WallSpec = -1.f;
+  FLinearColor Wall = FLinearColor(.035f, .028f, .02f); float WallRough = .95f; // (matte by roughness alone: no Specular parameter on the web materials)
   double CoreK = 0; FLinearColor Core = FLinearColor::Black;  // the deepest part, of the wall's size (0: none)
   double RimK = 0; FLinearColor Rim = FLinearColor::Black;    // soil pressed up round it (0: none)
   double HaloK = 0; FLinearColor Halo = FLinearColor::Black; float HaloOpacity = 0.f; bool bScorch = false; // dust pushed out; week 4 a scorch
@@ -303,9 +303,10 @@ namespace S47HiveMark
  // Pure: the Index'th (0..3) of the four in the line, in steps: X along the line (centred on it), Y to the side (< 0: toward the
  // ring's middle). Week 3 mirrored, Missing: the gap's place (bOutGap). False: week 1's three or Index out of range.
  SIGNAL47_API bool GroundLine(EStage S, int32 Index, FVector2D& Out, bool& bOutGap);
- // Pure: of Turns equal turns of the ring (k * 2 pi / Turns, the ring's own steps), the first whose Marks (offsets from the middle at
- // turn 0) all stand ClearM from every cow (offsets from the middle); none clear: the one with the most room. 0 with no cows.
- SIGNAL47_API int32 GroundTurn(TArrayView<const FVector2D> Marks, TArrayView<const FVector2D> Cows, int32 Turns, double ClearM);
+ // Pure: of Turns equal turns of the ring (k * 2 pi / Turns, the ring's own steps), the first where the Four and the Rest of the ring
+ // (offsets from the middle at turn 0) all stand ClearM from every cow (offsets from the middle); none: the first where the Four do;
+ // none: the one with the most room for the Four. 0 with no cows.
+ SIGNAL47_API int32 GroundTurn(TArrayView<const FVector2D> Four, TArrayView<const FVector2D> Rest, TArrayView<const FVector2D> Cows, int32 Turns, double ClearM);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
