@@ -4,6 +4,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/PackageName.h"
+#include "S47FarmSite.h" // GROUND-FX-20261203 (FS47GroundFxParts, the self test)
 #include "S47HiveAuthor.h"
 #include <limits>
 
@@ -1279,6 +1280,21 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   const bool bFxSeen=GroundFxScreen(FxX2,20.,70.)>4.*FxX2.FadeScreen&&GroundFxScreen(FxX2,5.,70.)>GroundFxScreen(FxX2,20.,70.)
    &&GroundFxLit(true,true,5.,.95)&&!GroundFxLit(true,true,5.,.8)&&!GroundFxLit(false,true,5.,1.)&&!GroundFxLit(true,false,5.,1.)&&!GroundFxLit(true,true,7.,1.);
   Check(bFxSeen,FString::Printf(TEXT("GroundFx: the mark drawn at 20 m (screen size %.3f against the fade's %.3f); the lamp falls on it within %.0f m and 25 degrees, on foot"),GroundFxScreen(FxX2,20.,70.),FxX2.FadeScreen,GroundSeenM));
+  // the site's parts through a scene change: built (four of each), the scene reset (nothing left, no mark drawn, no maps held), built
+  // again (four of each, not eight); built twice without the reset the gate would not open
+  {
+   FS47GroundFxParts FxParts;
+   const auto FxBuild=[&FxParts](){for(int32 FxI=0;FxI<4;++FxI)FxParts.AddMark(nullptr,nullptr,nullptr,nullptr);};
+   FxBuild();const bool bFxFirst=FxParts.Whole()&&FxParts.Count()==16;
+   FxParts.bFxUsed[2]=true;FxParts.FxKey[1]=7;FxParts.bFxScorchLaid[3]=true;FxParts.bFxNiagaraTried=true;FxParts.bFxChar=true;
+   FS47GroundFxParts FxTwice=FxParts;for(int32 FxI=0;FxI<4;++FxI)FxTwice.AddMark(nullptr,nullptr,nullptr,nullptr);
+   FxParts.Reset();
+   bool bFxClear=FxParts.Count()==0&&!FxParts.Whole()&&!FxParts.bFxNiagaraTried&&!FxParts.bFxChar&&!FxParts.FxWhite.IsValid()&&!FxParts.FxDecalMat.IsValid();
+   for(int32 FxI=0;FxI<4;++FxI)bFxClear&=!FxParts.bFxUsed[FxI]&&FxParts.FxKey[FxI]==0&&!FxParts.bFxScorchLaid[FxI];
+   FxBuild();
+   Check(bFxFirst&&bFxClear&&FxParts.Whole()&&FxParts.Count()==16&&!FxTwice.Whole()&&FxTwice.Count()==32,
+    FString::Printf(TEXT("GroundFx: a scene change resets the site's decal parts (%d left) and Build lays exactly four of each again (%d); without the reset it would be %d and fall back"),bFxClear?0:-1,FxParts.Count(),FxTwice.Count()));
+  }
  }
  return bOk;
 }
