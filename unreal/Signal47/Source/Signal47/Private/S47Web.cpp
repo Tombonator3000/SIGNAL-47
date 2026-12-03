@@ -1,4 +1,5 @@
 #include "S47Web.h"
+#include "S47Gaze.h"
 #include "Async/Async.h"
 #include "S47PlaylogFixes.h"
 #include "Misc/ScopeExit.h"
@@ -573,6 +574,14 @@ bool AS47Web::Load()
 			M->RegisterComponent();
 			// shader materials are drawn by other means (sky picture, lights); hidden proxies only collide
 			if (bShader || bHidden) M->SetHiddenInGame(true);
+			// GAZE-HIDDEN-20261203: a hidden look or pick proxy (an invisible material on a node under a "look:" node, or an item's node):
+			// S47Gaze's sight line looks past it (s47.gaze.SkipHidden); every other hidden part keeps stopping it
+			if (bHidden)
+			{
+				bool bLook = ItemOfNode[i] >= 0;
+				for (int32 Up = i, Steps = 0; !bLook && Up >= 0 && Steps < 64; Up = Nodes[Up].Parent, ++Steps) bLook = Nodes[Up].Name.StartsWith(TEXT("look:"));
+				if (bLook) M->ComponentTags.AddUnique(S47Gaze::LookProxyTag);
+			}
 			CompNode.Add(M, i);
 			C = M;
 			++Built;

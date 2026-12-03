@@ -160,7 +160,7 @@ namespace S47SaroAnchors
 	enum class EDishAct : uint8 { FirstTurn, Drives0214 };
 	SIGNAL47_API const TCHAR* DishActName(EDishAct A); // "array turn", "drives"
 	inline constexpr double DishWatchS = 12;  // watched this long after the move starts (night 1's lamps blink as one 12 s)
-	inline constexpr double DishRangeM = 150; // the dishes seen within this
+	inline constexpr double DishRangeM = 450; // the dishes seen within this (GAZE-HIDDEN-20261203: the array runs 40 to 421 m from the Seat)
 	// Asked the frame the move would start, and every frame after while it is held: true holds it this frame (ask again next frame);
 	// false: start it now (and from then on false for this act tonight). s47.anchor.Saro 0 (or TestOffDish): always false.
 	SIGNAL47_API bool HoldDishAct(US47Main* M, EDishAct Act);
