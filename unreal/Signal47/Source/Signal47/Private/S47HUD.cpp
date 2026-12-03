@@ -1707,7 +1707,7 @@ void AS47HUD::OpenConsole()
 	UE_LOG(LogS47HUD, Display, TEXT("S47: console opened"));
 }
 
-void AS47HUD::OpenOps()
+void AS47HUD::OpenOps(const FString& RunFirst)
 {
 	TWeakObjectPtr<AS47HUD> Self = this;
 	// on the west desk's CRT (screen 3), the command line taking the keys (E is typed there)
@@ -1716,6 +1716,7 @@ void AS47HUD::OpenOps()
 	const TSharedRef<SS47Ops> O = SNew(SS47Ops).Story(Story.Get()).OnClose([W] { if (const TSharedPtr<SS47ScreenView> P = W.Pin()) P->Leave(); });
 	V->SetScreen(O, O->Line());
 	SetModal(V, nullptr);
+	if (!RunFirst.IsEmpty()) O->RunCommand(RunFirst);
 	UE_LOG(LogS47HUD, Display, TEXT("S47: ops terminal opened"));
 }
 

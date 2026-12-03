@@ -34,6 +34,10 @@ namespace S47HiveMark
 
  SIGNAL47_API bool On();          // s47.hive.Mark
  SIGNAL47_API int32 OnlyChannel(); // s47.hive.MarkOnly (-1: none)
+ // TUNE-SHOTS-20261203 (dev, the picture test -S47TuneShots=<dir> only; S47TuneShotsTest.cpp): the channels in Mask (bits of EChannel)
+ // drawn on the Hive's acts every night past the budget, as s47.hive.MarkOnly does for one; s47.hive.Mark 0 still draws nothing. Ignored
+ // (and nothing set) without -S47TuneShots= on the command line. 0: off.
+ SIGNAL47_API void SetTestChannels(uint32 Mask);
  SIGNAL47_API EStage StageFor(int32 Night);
  SIGNAL47_API const TCHAR* StageName(EStage S);
  SIGNAL47_API const TCHAR* ChannelName(EChannel C);

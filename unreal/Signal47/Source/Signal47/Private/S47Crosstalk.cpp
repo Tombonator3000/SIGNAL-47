@@ -1,6 +1,8 @@
 #include "S47Crosstalk.h"
 #include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47AlienAgenda.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
@@ -71,6 +73,9 @@ namespace S47CrosstalkLocal
 		TEXT("CROSSTALK-NODALE-20261203 (TOTAL-PAKKE.md 5, cut 1): 1 Dale's four CROSSTALK lines (first catch, first bearing, the lure, followed) are never said: they have no recorded take. The lure's line (s47.signal.LureMask) with them. 0: as before (said as walkie text)."));
 	double EchoQuietFor = 0; // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet): game seconds at the receiver with nothing on the air
 	double SwingUntil = 0, SwingMhz = 0; // the receiver's needle pinned after a catch (real seconds)
+	// TUNE-SHOTS-20261203 (S47Crosstalk::ForceAirForTest): the picture test's carrier, in place of tonight's
+	bool bAirForced = false;
+	TArray<FS47HiveEmission> AirForced;
 
 	uint32 Mix(uint32 X) { X ^= X >> 16; X *= 0x7feb352du; X ^= X >> 15; X *= 0x846ca68bu; X ^= X >> 16; return X; }
 	double Unit(uint32 X) { return double(Mix(X) & 0xffffffu) / double(0x1000000u); }
@@ -675,6 +680,17 @@ FVector2D S47Crosstalk::PointAt(double BearingDeg, double DistanceM)
 }
 
 void S47Crosstalk::SetLive(const FLive& L) { S47CrosstalkLocal::LiveRec = L; S47CrosstalkLocal::LiveRec.Frame = GFrameCounter; }
+bool S47Crosstalk::ForceAirForTest(const FS47HiveEmission& E)
+{
+	FString TuneShotsDir;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("S47TuneShots="), TuneShotsDir) || E.Night <= 0 || E.Slot < 0 || E.Slot >= S47CrosstalkLocal::Slots || !(E.EndClock > E.StartClock)) return false;
+	S47CrosstalkLocal::AirForced.Reset();
+	S47CrosstalkLocal::AirForced.Add(E);
+	S47CrosstalkLocal::bAirForced = true;
+	return true;
+}
+void S47Crosstalk::ClearAirForTest() { S47CrosstalkLocal::bAirForced = false; S47CrosstalkLocal::AirForced.Reset(); }
+bool S47Crosstalk::AirForcedForTest() { return S47CrosstalkLocal::bAirForced; }
 bool S47Crosstalk::LiveNow(FLive& Out)
 {
 	const FLive& L = S47CrosstalkLocal::LiveRec;
@@ -959,7 +975,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	{
 		S47Crosstalk::FLive L; L.bSet = true; L.Mhz = M->Story->Rx.Frequency; L.Level = Tape->EchoLevel(); L.bKeyed = L.Level > .6f; S47Crosstalk::SetLive(L);
 	}
-	if (!S47Crosstalk::On() || !M || !RulesLive() || InTutorial() || !FMath::IsFinite(Dt) || Dt <= 0) return;
+	if (!S47Crosstalk::On() || !M || !(RulesLive() || bAirForced) || InTutorial() || !FMath::IsFinite(Dt) || Dt <= 0) return; // (TUNE-SHOTS-20261203: the picture test's carrier with the developer's rules)
 	const S47HiveCore::FMind* Mind = S47Hive::LiveMind();
 	if (!Mind || S47Hive::GameSeed() != Seed()) return;
 	const double Now = Clock();
@@ -1022,7 +1038,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		}
 	}
 
-	const TArray<FS47HiveEmission>& Tonight = S47Hive::TonightEmissions(); // (REVIEW5-20261125: the hive's cache, no array a frame)
+	const TArray<FS47HiveEmission>& Tonight = bAirForced ? AirForced : S47Hive::TonightEmissions(); // (REVIEW5-20261125: the hive's cache, no array a frame; TUNE-SHOTS-20261203: the test's carrier)
 	if (Tonight.IsEmpty()) return;
 	Rekey(Ear, Tonight);
 	const bool bStation = HasPower() && FS47FieldRadio::InSaroBuilding(M);
@@ -1255,6 +1271,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	const double Close = bTune ? S47Crosstalk::Closeness(Rx.Frequency, At) : 0.;
 	if (bTune && S47Crosstalk::OnIt(Rx.Frequency, At)) Ear.Hold[K] += Dt;
 	else Ear.Hold[K] = FMath::Max(0., Ear.Hold[K] - Dt * .5);
+	if (bAirForced) Ear.Hold[K] = 0; // TUNE-SHOTS-20261203: the picture test's carrier is never caught
 	if (bTune && Close >= .5) Ear.Listened[K] += Dt;
 	// the player listening to it: the hive hears it (week three answers)
 	if (Ear.Listened[K] >= S47Crosstalk::ListenS && !(Ear.ListenSaid & B))

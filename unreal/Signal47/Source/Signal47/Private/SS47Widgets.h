@@ -272,6 +272,8 @@ public:
 	virtual FReply OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent& InFocusEvent) override;
 	/** The command line (the screen view gives it the keys). */
 	TSharedPtr<SWidget> Line() const;
+	/** TUNE-SHOTS-20261203: a command run as if typed and entered (AS47HUD::OpenOps's RunFirst, the picture test's SHOW LOG). */
+	void RunCommand(const FString& Cmd) { Exec(Cmd); }
 
 	virtual FReply OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 	static bool SelfTest(TArray<FString>& Lines);

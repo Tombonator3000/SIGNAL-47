@@ -174,6 +174,12 @@ namespace S47Crosstalk
 		int32 Night = 0; // HIVE-MARK3-20261203: the night it is on the air (for the waterfall's noticing)
 	};
 	SIGNAL47_API void SetLive(const FLive& L);
+	// TUNE-SHOTS-20261203 (dev, the picture test -S47TuneShots=<dir> only; S47TuneShotsTest.cpp): E put on the air in place of tonight's
+	// emissions (the hive's plan is not asked, the Freeform rules need not be live), at the receiver as any carrier is, and never caught
+	// (its hold stays 0). Refused (false, nothing set) without -S47TuneShots= on the command line: never reachable in normal play.
+	SIGNAL47_API bool ForceAirForTest(const FS47HiveEmission& E);
+	SIGNAL47_API void ClearAirForTest();
+	SIGNAL47_API bool AirForcedForTest();
 	SIGNAL47_API bool LiveNow(FLive& Out); // false: nothing on the air at the receiver in the last frames
 
 	// Dale's four lines (VOICE LATER: no take in the dale bank yet; heard as text until build_manifest.py and session.py make them).
