@@ -70,6 +70,8 @@ namespace S47LoudSlots
   // NIGHT-BUDGET-20261203 (S47NightBudget.h, s47.night.Budget): what was spent is kept always (the log and the page); only with bPoints
   // does May ask the points (Spent + held + cost <= Budget, and the kind's earliest night) instead of the slots.
   bool bPoints=false;
+  bool bAfterOwn=false; // (review) the night before this one was the one before it and had its own act (recorded when it ended; saved)
+  bool bSaid=false;     // the night's budget line is logged (at dawn, or when the next night begins)
   int32 Budget=0,Spent=0;
   int32 PlannedCost[SysN]={};   // an expected system's cost (0: its kind's default), held near its planned hour
   TArray<FString> SpentKeys;    // "sys:what" (or "own") spent tonight, in order
@@ -101,8 +103,11 @@ namespace S47LoudSlots
  SIGNAL47_API bool On(); // s47.hive.LoudSlots and the Hive
  SIGNAL47_API void SetForTest(int32 On); // -1 gives the switch back
  // From S47HiveAuthor::PrepareNight: tonight's slots, and whether the night is a week case's, a big night's or the story's own.
- // NIGHT-BUDGET-20261203: bCalm (the rhythm's calm night or the night after a big one) halves tonight's points with s47.night.Budget.
- SIGNAL47_API void BeginNight(int32 Night,bool bOwnAct,bool bCalm=false);
+ // NIGHT-BUDGET-20261203: bQuiet (the rhythm's calm night) halves tonight's points with s47.night.Budget, as does the night after one
+ // that had its own act (FNight::bAfterOwn, recorded when it ended) unless tonight has its own or is the finale's (S47NightBudget::Calm).
+ SIGNAL47_API void BeginNight(int32 Night,bool bOwnAct,bool bQuiet=false);
+ // NIGHT-BUDGET-20261203: each frame's world clock (S47NightTally::Tick): at dawn (06:00) the night's budget line is logged once.
+ SIGNAL47_API void Dawn(double Clock);
  // From S47HiveAuthor::OnPlan: tonight's order by the plan's tactic, and what the plan expects.
  SIGNAL47_API void SetOrder(int32 Night,uint8 Tactic);
  SIGNAL47_API void Expect(ESys S,int32 Night,double PlannedHour=DefaultPlanned,const FString& What=FString()); // What: for its cost (NIGHT-BUDGET)

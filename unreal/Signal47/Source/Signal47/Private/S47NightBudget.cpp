@@ -5,10 +5,11 @@
 #include "S47HiveCore.h"
 #include "S47LightAct.h"
 #include "S47NightTally.h"
+#include "S47Dread30.h"
 
 namespace S47NightBudgetLocal
 {
- TAutoConsoleVariable<int32> NbCvOn(TEXT("s47.night.Budget"),1,TEXT("NIGHT-BUDGET-20261203 (NattForNatt PLAN item 9): 1 the loud slots spend points instead of counting acts: each act costs by how close it comes (a distant light 1, a light over SARO or a glimpse 2, a close craft 3, near contact 4), each kind has an earliest night (near contact never before night 5 nor 22:00), and each night has a budget rising from 2 to 10 over nights 1-27 (28-29 six, 30 three), half on a calm night and the night after a big one; the Hive's plan order is drawn from its seed per night. Exempt acts count and are never refused; no stacking as before. Logs 'S47: night budget N: spent X of Y (kind:cost, ...)' when a night ends. Needs s47.hive.LoudSlots. 0: the slot caps exactly as before."));
+ TAutoConsoleVariable<int32> NbCvOn(TEXT("s47.night.Budget"),1,TEXT("NIGHT-BUDGET-20261203 (NattForNatt PLAN item 9): 1 the loud slots also spend points: each act costs by how close it comes (a distant light 1, a light over SARO or a glimpse 2, a close craft 3, near contact 4), each kind has an earliest night (near contact never before night 5 nor 22:00), and each night has a budget (week 1 2, week 2 3, week 3 4-5, week 4 6-7, 28-29 six, 30 three), half on a calm night and the night after one with its own act; never more acts than the old slots (nights 1-14) or the slots + 1 (after); the Hive's plan order is drawn from its seed per night. Exempt acts count and are never refused; no stacking as before. Logs 'S47: night budget N: spent X of Y (kind:cost, ...)' at dawn. Needs s47.hive.LoudSlots. 0: the slot caps exactly as before."));
  int32 NbForce=-1;
  // the key's what ("light:farm_lights" -> "farm_lights"; "own" stays)
  FString NbWhat(const FString& Key){int32 C=INDEX_NONE;return Key.FindChar(TEXT(':'),C)?Key.Mid(C+1):Key;}
@@ -78,12 +79,19 @@ bool S47NightBudget::TooEarly(const FCost& C,int32 Night,double NightHour)
 
 int32 S47NightBudget::Curve(int32 Night)
 {
- if(Night<=0)return 2;
- if(Night<=27)return 2+(8*(Night-1))/26; // 2 on night 1, 10 on night 27
- if(Night<=29)return 6;                  // the finale: the story's own (3) and as much again for the Hive
- if(Night==30)return 3;                  // the departure alone
- return 10;
+ // (review: the old slots' shape is the ceiling; silence first)
+ if(Night<=7)return 2;   // week 1 (with night <= 0)
+ if(Night<=14)return 3;  // week 2
+ if(Night<=18)return 4;  // week 3
+ if(Night<=21)return 5;
+ if(Night<=24)return 6;  // week 4
+ if(Night<=27)return 7;
+ if(Night<=29)return 6;  // the finale: the story's own (3) and as much again for the Hive
+ if(Night==30)return 3;  // the departure alone
+ return 7;
 }
+int32 S47NightBudget::CountCap(int32 Night,int32 SlotsN){return Night<=14?SlotsN:SlotsN+1;}
+bool S47NightBudget::Calm(bool bQuiet,int32 Night,bool bOwnTonight,bool bAfterOwn){return bQuiet||(bAfterOwn&&!bOwnTonight&&Night<28);}
 int32 S47NightBudget::BudgetFor(int32 Night,bool bCalm)
 {
  const int32 B=Curve(Night);
@@ -169,7 +177,7 @@ namespace S47NightBudgetLocal
     for(const FAsk& A:Asks)
     {
      if(Hour<A.From||N.Had(A.S,A.What))continue;
-     const int32 SpentBefore=N.Spent;
+     const int32 SpentBefore=N.Spent,UsedBefore=N.Used;
      const bool bGot=bOld?O.Claim(A.S,A.What,Hour,A.bExempt):N.Claim(A.S,A.What,Hour,A.bExempt);
      if(bOld&&bGot)N.Took(A.S,A.What,A.bExempt); // (the reference's grant mirrored, so Had stops the next ask)
      Out+=FString::Printf(TEXT("%d:%s:%s@%.2f=%d;"),Night,S47LoudSlots::SysName(A.S),A.What,Hour,bGot?1:0);
@@ -179,6 +187,7 @@ namespace S47NightBudgetLocal
       const S47NightBudget::FCost C=S47NightBudget::CostOf(A.S,A.What);
       if(!A.bExempt&&SpentBefore+C.Points>N.Budget)bNeverOver=false;
       if(!A.bExempt&&S47NightBudget::TooEarly(C,Night,Hour))bNeverEarly=false;
+      if(!A.bExempt&&UsedBefore>=(Night<=14?S47LoudSlots::Slots(Night):S47LoudSlots::Slots(Night)+1))bNeverOver=false; // (review: never more acts)
      }
      if(A.bExempt&&!bGot)bExemptAlways=false;
     }
@@ -195,20 +204,28 @@ bool S47NightBudget::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool b,const FString& What){Lines.Add(FString::Printf(TEXT("%s night budget: %s"),b?TEXT("ok"):TEXT("FAIL"),*What));bOk&=b;};
  // 1. the curve, nights 1-30, and the rhythm
  {
-  static const int32 Want[31]={0,2,2,2,2,3,3,3,4,4,4,5,5,5,6,6,6,6,7,7,7,8,8,8,9,9,9,10,6,6,3};
+  static const int32 Want[31]={0,2,2,2,2,2,2,2,3,3,3,3,3,3,3,4,4,4,4,5,5,5,6,6,6,7,7,7,6,6,3};
   bool bCurve=true,bRise=true;FString Got;
   for(int32 N=1;N<=30;++N){bCurve&=Curve(N)==Want[N];Got+=FString::Printf(TEXT("%d%s"),Curve(N),N<30?TEXT(","):TEXT(""));}
   for(int32 N=2;N<=27;++N)bRise&=Curve(N)>=Curve(N-1);
-  const bool bCalm=BudgetFor(1,true)==1&&BudgetFor(10,true)==2&&BudgetFor(27,true)==5&&BudgetFor(30,true)==1&&BudgetFor(13,false)==5;
+  const bool bCalm=BudgetFor(1,true)==1&&BudgetFor(10,true)==1&&BudgetFor(27,true)==3&&BudgetFor(30,true)==1&&BudgetFor(13,false)==3
+   &&Calm(true,10,true,false)&&Calm(false,13,false,true)&&!Calm(false,13,true,true)&&!Calm(false,28,false,true)&&!Calm(false,9,false,false);
+  bool bCap=true;for(int32 N=1;N<=30;++N)bCap&=CountCap(N,S47LoudSlots::Slots(N))==(N<=14?S47LoudSlots::Slots(N):S47LoudSlots::Slots(N)+1);
+  // the night after one with its own act knows it (recorded as that night ends, saved); a night skipped forgets it
+  ESys Ord[S47LoudSlots::SysN];S47LoudSlots::OrderFor(S47HiveCore::TWatchFar,Ord);
+  S47LoudSlots::FNight P;P.Begin(12,1,Ord,true);P.Begin(13,1,Ord,false);
+  const bool bAfter=P.bAfterOwn;S47LoudSlots::FNight PB;PB.Load(P.Save());
+  P.Begin(14,1,Ord,false);const bool bNotAfter=!P.bAfterOwn;P.Begin(16,1,Ord,true);P.Begin(18,1,Ord,false);
+  const bool bAfterSaved=bAfter&&PB.bAfterOwn&&bNotAfter&&!P.bAfterOwn;
   Lines.Add(FString::Printf(TEXT("ok night budget: the curve nights 1-30: %s"),*Got));
-  Check(bCurve&&bRise&&bCalm,TEXT("2 rising to 10 over nights 1-27 (never falling), 28-29 six, 30 three; a calm night or the night after a big one half, at least 1"));
+  Check(bCurve&&bRise&&bCalm&&bCap&&bAfterSaved,TEXT("week 1 2, week 2 3, week 3 4-5, week 4 6-7 (never falling), 28-29 six, 30 three; a calm night or the night after one with its own act half (not a night with its own, not 28-30), at least 1, the after recorded and saved; at most the old slots of acts on 1-14, the slots + 1 after"));
  }
  // 2. the cost table and the earliest-night rule
  {
   const FCost Farm=CostOf(ESys::Light,TEXT("farm_lights")),Fly=CostOf(ESys::Light,TEXT("flyover")),Screen=CostOf(ESys::Glimpse,TEXT("screen_tall"));
   const FCost Pass=CostOf(ESys::Craft,TEXT("pass")),Sleep=CostOf(ESys::Trope,TEXT("sleep")),Flood=CostOf(ESys::Flood,TEXT("saro_windows"));
   const FCost Cry=CostOf(ESys::Cryptid,TEXT("J")),Radio=CostOf(ESys::Trope,TEXT("radio")),Pacer=CostOf(ESys::Trope,TEXT("pacer"));
-  const bool bTable=Farm.Points==1&&Fly.Points==2&&Screen.Points==2&&Pass.Points==3&&Sleep.Points==4&&Flood.Points==4&&Cry.Points==4&&Radio.Points==1&&Pacer.Points==2
+  bool bTable=Farm.Points==1&&Fly.Points==2&&Screen.Points==2&&Pass.Points==3&&Sleep.Points==4&&Flood.Points==4&&Cry.Points==4&&Radio.Points==1&&Pacer.Points==2
    &&CostOf(ESys::Dread,TEXT("WrongCall")).Points==1&&CostOf(ESys::Dread,TEXT("ArrayFaces")).Points==2&&CostOf(ESys::Spine,TEXT("lead_row")).Points==OwnCost
    &&CostOf(ESys::Hook,TEXT("nb_no_such_act")).Points==3;
   const bool bEarly=TooEarly(Cry,4,23.)&&TooEarly(Cry,6,21.5)&&!TooEarly(Cry,6,23.)&&!TooEarly(Cry,6,-1.)&&TooEarly(Flood,14,23.)&&!TooEarly(Flood,15,22.5)
@@ -221,44 +238,56 @@ bool S47NightBudget::SelfTest(TArray<FString>& Lines)
    const FCost C=CostOf(ESys::Hook,X.Id);++Hooks;
    bHooks&=C.Points>=1&&C.Points<=NearCost&&C.Earliest>=FMath::Max(1,int32(X.FromNight))&&(X.Level!=S47HiveCore::LDanger||C.Points==NearCost);
   }
+  // (review) the dread beats named in the table are the ledger's real beat ids, and every ledger beat costs 1 or 2
+  bool bDreadIds=true;int32 Beats=0;
+  for(const TCHAR* Id:{TEXT("ArrayFaces"),TEXT("NightOperator"),TEXT("LightsFail"),TEXT("EmptyChair"),TEXT("TruckPulse"),TEXT("LampsDie"),TEXT("WrongCall")})
+   bDreadIds&=S47Dread30::DefOf(FName(Id))!=nullptr&&CostOf(ESys::Dread,Id).Points==(FCString::Strcmp(Id,TEXT("WrongCall"))==0?1:2);
+  for(const S47Dread30::FDef& D:S47Dread30::Defs()){const int32 P=CostOf(ESys::Dread,D.Beat).Points;bDreadIds&=P==1||P==2;++Beats;}
+  bTable&=bDreadIds&&Beats>=13;
   Check(bTable,TEXT("costs: a distant light 1, a light over SARO 2, the screen's glimpse 2, the craft 3, sleep visit, flood and cryptid 4 (near), the radio 1, the pacer 2, a phone beat 1, the dishes 2, the night's own 3"));
   Check(bEarly&&bHooks,FString::Printf(TEXT("earliest night: near contact never before night 5 nor 22:00 (a plan's ask without an hour only by night), the flood from 15, sleep from 22, the radio from 5, the craft from 8; %d catalog hooks by tier, never before their first night"),Hooks));
  }
  // 3. one night's points: spent in order, refused past the budget, exempt always, given back, the spine's own act, a save
  {
   ESys Order[S47LoudSlots::SysN];S47LoudSlots::OrderFor(S47HiveCore::TWatchFar,Order);
-  S47LoudSlots::FNight N;N.Begin(10,S47LoudSlots::Slots(10),Order,false);N.UseBudget(BudgetFor(10,false)); // (4 points)
-  const bool bSpend=N.Budget==4&&N.Claim(ESys::Light,TEXT("farm_lights"),23.,false)&&N.Claim(ESys::Glimpse,TEXT("screen_tall"),23.,false)&&N.Spent==3
-   &&!N.Claim(ESys::Trope,TEXT("pacer"),23.,false)&&N.Claim(ESys::Trope,TEXT("radio"),23.,false)&&N.Spent==4;
-  const bool bMust=N.Claim(ESys::Dread,TEXT("NightOperator"),24.,true)&&N.Spent==6&&N.Used==4;
+  S47LoudSlots::FNight N;N.Begin(22,S47LoudSlots::Slots(22),Order,false);N.UseBudget(BudgetFor(22,false)); // (6 points, at most 4 acts)
+  const bool bSpend=N.Budget==6&&N.Claim(ESys::Light,TEXT("farm_lights"),23.,false)&&N.Claim(ESys::Glimpse,TEXT("screen_tall"),23.,false)&&N.Claim(ESys::Trope,TEXT("pacer"),23.,false)&&N.Spent==5
+   &&!N.Claim(ESys::Light,TEXT("flyover"),23.,false)&&N.Claim(ESys::Trope,TEXT("radio"),23.,false)&&N.Spent==6&&N.Used==4;
+  const bool bMust=N.Claim(ESys::Dread,TEXT("NightOperator"),24.,true)&&N.Spent==8&&N.Used==5;
   N.Untake(ESys::Trope,TEXT("radio"));
-  const bool bBack=N.Spent==5&&!N.Had(ESys::Trope,TEXT("radio"));
+  const bool bBack=N.Spent==7&&!N.Had(ESys::Trope,TEXT("radio"));
   const FString L=Line(N);
-  const bool bLine=L==TEXT("night budget 10: spent 5 of 4 (farm_lights:1, screen_tall:2, NightOperator:2)");
+  const bool bLine=L==TEXT("night budget 22: spent 7 of 6 (farm_lights:1, screen_tall:2, pacer:2, NightOperator:2)");
+  // the count: on night 10 (one slot) a second act is refused whatever the points
+  S47LoudSlots::FNight Cnt;Cnt.Begin(10,S47LoudSlots::Slots(10),Order,false);Cnt.UseBudget(20);
+  const bool bCount=Cnt.Claim(ESys::Light,TEXT("farm_lights"),23.,false)&&!Cnt.Claim(ESys::Glimpse,TEXT("screen_tall"),23.,false)&&Cnt.Spent==1;
   S47LoudSlots::FNight Back;Back.Load(N.Save());
-  const bool bSaved=Back.bPoints&&Back.Budget==4&&Back.Spent==5&&Back.SpentKeys==N.SpentKeys&&!Back.May(ESys::Light,TEXT("town_lights"),23.,false)&&Line(Back)==L;
+  const bool bSaved=Back.bPoints&&Back.Budget==6&&Back.Spent==7&&Back.SpentKeys==N.SpentKeys&&!Back.May(ESys::Light,TEXT("town_lights"),23.,false)&&Line(Back)==L;
   // an older save's book (no points): the slots' rule until the next night
   S47J::FObj Old=N.Save();Old->RemoveField(TEXT("points"));Old->RemoveField(TEXT("spentKeys"));
   S47LoudSlots::FNight Older;Older.Load(Old);
-  const bool bOlder=!Older.bPoints&&Older.Spent==0&&Older.Night==10;
-  // the spine's own act: its cost and as much more, so the Hive keeps its points
+  const bool bOlder=!Older.bPoints&&Older.Spent==0&&Older.Night==22;
+  // the spine's own act: its cost and as much more, so the Hive keeps its points (night 16: 4 points, 2 slots + the spine's + 1)
   S47LoudSlots::FNight Sp;Sp.Begin(16,S47LoudSlots::Slots(16),Order,false);Sp.UseBudget(BudgetFor(16,false));
   Sp.TookOwn(ESys::Spine,TEXT("lead_row"));
-  const bool bSpine=Sp.Spent==OwnCost&&Sp.Budget==6+OwnCost&&Sp.Claim(ESys::Craft,TEXT("pass"),23.,false)&&Sp.Claim(ESys::Light,TEXT("flyover"),23.5,false)&&Sp.Spent==OwnCost+5;
-  // a week case's night: its own act spends 3 of 3 on night 5, nothing else
+  const bool bSpine=Sp.Spent==OwnCost&&Sp.Budget==4+OwnCost&&Sp.Claim(ESys::Craft,TEXT("pass"),23.,false)&&!Sp.Claim(ESys::Light,TEXT("flyover"),23.5,false)
+   &&Sp.Claim(ESys::Light,TEXT("farm_lights"),23.5,false)&&Sp.Spent==OwnCost+4;
+  // a week case's night: its own act spends 3 on night 5 (2 points), nothing else; an exempt cryptid scene there is paid by the own act
   S47LoudSlots::FNight Case;Case.Begin(5,1,Order,true);Case.UseBudget(BudgetFor(5,false));
-  const bool bCase=Case.Spent==3&&Case.Budget==3&&!Case.Claim(ESys::Light,TEXT("farm_lights"),22.,false);
+  const bool bCase=Case.Spent==3&&Case.Budget==2&&!Case.Claim(ESys::Light,TEXT("farm_lights"),22.,false);
+  Case.Took(ESys::Cryptid,TEXT("figure_near"),true);
+  const bool bOnce=Case.Spent==3&&Case.Used==2&&Case.Had(ESys::Cryptid,TEXT("figure_near"));
   // near contact refused before night 5 whatever the budget; before 22:00 refused, after granted
   S47LoudSlots::FNight E;E.Begin(4,1,Order,false);E.UseBudget(20);
   S47LoudSlots::FNight E6;E6.Begin(6,1,Order,false);E6.UseBudget(20);
   const bool bNear=!E.Claim(ESys::Cryptid,TEXT("early"),23.,false)&&!E6.Claim(ESys::Cryptid,TEXT("early"),21.,false)&&E6.Claim(ESys::Cryptid,TEXT("early"),22.5,false);
-  Check(bSpend&&bMust&&bBack&&bLine,FString::Printf(TEXT("a night's points: granted while they last, refused past them, an exempt act always (counted), a claim given back returns its points; the line: %s"),*L));
-  Check(bSaved&&bOlder&&bSpine&&bCase&&bNear,TEXT("the points survive a save (a Continue); an older save loads with the slots; the spine's own act brings its cost; a week case's night is its own; near contact never before night 5 nor 22:00"));
+  Check(bSpend&&bMust&&bBack&&bLine&&bCount,FString::Printf(TEXT("a night's points: granted while they last, refused past them or past the count, an exempt act always (counted), a claim given back returns its points; the line: %s"),*L));
+  Check(bSaved&&bOlder&&bSpine&&bCase&&bOnce&&bNear,TEXT("the points survive a save (a Continue); an older save loads with the slots; the spine's own act brings its cost; a week case's night is its own and its exempt cryptid scene is not paid twice; near contact never before night 5 nor 22:00"));
  }
  // 4. the plan's holds in points: an expected act holds its cost near its hour, in the drawn order
  {
   ESys Order[S47LoudSlots::SysN];S47LoudSlots::OrderFor(S47HiveCore::TDrawOut,Order); // (the hook before the dread)
-  S47LoudSlots::FNight N;N.Begin(10,1,Order,false);N.UseBudget(4);N.Expect(ESys::Hook,true,23.,TEXT("nb_no_such_act")); // (holds 3)
+  S47LoudSlots::FNight N;N.Begin(22,S47LoudSlots::Slots(22),Order,false);N.UseBudget(4);N.Expect(ESys::Hook,true,23.,TEXT("nb_no_such_act")); // (holds 3)
   const bool bFits=N.May(ESys::Dread,TEXT("WrongCall"),23.,false);           // 0 + 3 + 1 <= 4
   N.Claim(ESys::Light,TEXT("farm_lights"),21.,false);                          // (far from the hook's hour: 1 spent)
   const bool bHeld=!N.May(ESys::Dread,TEXT("WrongCall"),23.,false);           // 1 + 3 + 1 > 4
@@ -294,11 +323,9 @@ bool S47NightBudget::SelfTest(TArray<FString>& Lines)
   }
   bool bNever=true,bEarly=true,bExempt=true;int32 G1=0,R1=0;
   for(int32 Sd=1;Sd<=60;++Sd)NbMonth(Sd,true,false,bNever,bEarly,bExempt,G1,R1);
-  const bool bPrev=On(); // (the switch itself)
   SetForTest(0);const bool bOffNow=!On();SetForTest(-1);
   Check(bSameOld&&bOffNow&&G0>0&&R0>0,FString::Printf(TEXT("s47.night.Budget 0: seeds 4711, 1 and 99 over thirty nights choose exactly as the old slot rule (%d granted, %d refused)"),G0,R0));
-  Check(bNever&&bEarly&&bExempt&&G1>0&&R1>0,FString::Printf(TEXT("s47.night.Budget 1, 60 seeds' months: no act past the night's points but an exempt one, none before its earliest night (near: night 5 and 22:00), exempt always (%d granted, %d refused)"),G1,R1));
-  (void)bPrev;
+  Check(bNever&&bEarly&&bExempt&&G1>0&&R1>0,FString::Printf(TEXT("s47.night.Budget 1, 60 seeds' months: no act past the night's points nor past the old slots (nights 1-14) or the slots + 1 (after) but an exempt one, none before its earliest night (near: night 5 and 22:00), exempt always (%d granted, %d refused)"),G1,R1));
  }
  return bOk;
 }

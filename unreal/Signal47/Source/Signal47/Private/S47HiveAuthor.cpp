@@ -555,11 +555,9 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
    bOwn|=S.WeekField&&S.WeekField->PlannedNight()==N;
    return bOwn;
   };
-  // NIGHT-BUDGET-20261203 (s47.night.Budget): the rhythm's calm night, or the night after a big one (a night with its own act) that is
-  // not a big one itself and not the finale's (28-30 keep their own table), has half the points (read only with the switch on)
-  const bool bOwnTonight=OwnAct(Night);
-  const bool bCalm=S.QuietNight(Night)||(Night>1&&Night<28&&!bOwnTonight&&OwnAct(Night-1));
-  S47LoudSlots::BeginNight(Night,bOwnTonight,bCalm);
+  // NIGHT-BUDGET-20261203 (s47.night.Budget): the rhythm's calm night has half the points; so has the night after one that had its own
+  // act (recorded in the loud book when that night ended, S47LoudSlots::FNight::bAfterOwn), unless tonight has its own or is the finale's
+  S47LoudSlots::BeginNight(Night,OwnAct(Night),S.QuietNight(Night));
  }
  // RETREAT-DEBT-20261203: the debt decays a night, tonight is watched from its start, and the debt is never spent on a night the job card
  // keeps off (the rhythm's quiet night, a big night, a week case's, the post's, the church's, the field case's, a cryptid's) nor the story's own

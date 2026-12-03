@@ -21,16 +21,20 @@ namespace S47LoudSlotsLocal
   return float(H&0xFFFFFFu)/float(0x1000000u);
  }
  // NIGHT-BUDGET-20261203: the night that ends (the next one begins) says what it spent, one line
- void LsSayEnded(int32 NextNight)
+ void LsSay()
  {
-  if(LsLive.Night>0&&LsLive.Night!=NextNight&&LsLive.bPoints){UE_LOG(LogTemp,Display,TEXT("S47: %s"),*S47NightBudget::Line(LsLive));}
+  if(LsLive.Night<=0||!LsLive.bPoints||LsLive.bSaid)return;
+  LsLive.bSaid=true;
+  UE_LOG(LogTemp,Display,TEXT("S47: %s"),*S47NightBudget::Line(LsLive));
  }
+ void LsSayEnded(int32 NextNight){if(LsLive.Night!=NextNight)LsSay();}
  void LsEnsure(int32 Night)
  {
   if(LsLive.Night==Night)return;
   LsSayEnded(Night);
   LsLive.Begin(Night,S47LoudSlots::Slots(Night),nullptr,false); // (asked before the Hive prepared the night)
-  if(S47NightBudget::On())LsLive.UseBudget(S47NightBudget::BudgetFor(Night,false));
+  if(S47NightBudget::On())LsLive.UseBudget(S47NightBudget::BudgetFor(Night,S47NightBudget::Calm(false,Night,false,LsLive.bAfterOwn)));
+  else LsLive.bPoints=false;
  }
 }
 
@@ -84,11 +88,12 @@ void S47LoudSlots::FNight::Begin(int32 InNight,int32 InSlots,const ESys* Order,b
 {
  if(InNight!=Night)
  {
+  const bool bPrevOwn=Night>0&&Night==InNight-1&&Granted.Contains(TEXT("own")); // NIGHT-BUDGET-20261203 (review): the night that ends had its own act
   Night=InNight;Used=Exempt=0;
   for(bool& B:bExpect)B=false;
   for(double& H:Planned)H=DefaultPlanned;
   Granted.Reset();Refused.Reset();Said.Reset();ExemptKeys.Reset();
-  bPoints=false;Budget=Spent=0;SpentKeys.Reset();SpentPts.Reset(); // NIGHT-BUDGET-20261203
+  bPoints=false;Budget=Spent=0;SpentKeys.Reset();SpentPts.Reset();bAfterOwn=bPrevOwn;bSaid=false; // NIGHT-BUDGET-20261203
   for(int32& C:PlannedCost)C=0;
  }
  SlotsN=FMath::Max(0,InSlots);
@@ -142,6 +147,7 @@ bool S47LoudSlots::FNight::May(ESys S,const FString& What,double NightHour,bool 
  {
   const S47NightBudget::FCost C=S47NightBudget::CostOf(S,What);
   if(S47NightBudget::TooEarly(C,Night,NightHour))return false;
+  if(Used+HeldAbove(S,NightHour)>=S47NightBudget::CountCap(Night,SlotsN))return false; // (review: never more acts than the old slots, + 1 from week 3)
   return Spent+HeldPointsAbove(S,NightHour)+C.Points<=Budget;
  }
  return Used+HeldAbove(S,NightHour)<SlotsN;
@@ -161,7 +167,8 @@ void S47LoudSlots::FNight::Took(ESys S,const FString& What,bool bExempt)
  if(int32(S)<SysN)bExpect[int32(S)]=false;
  Refused.Remove(K);
  Said.Add(FString::Printf(TEXT("%s %s%s"),SysName(S),*What,bExempt?TEXT(" (exempt)"):TEXT("")));
- Spend(K,S47NightBudget::CostOf(S,What).Points); // NIGHT-BUDGET-20261203
+ // NIGHT-BUDGET-20261203: an exempt cryptid scene on a night with its own act is paid by the own act (review: never paid twice)
+ Spend(K,bPoints&&bExempt&&S==ESys::Cryptid&&Granted.Contains(TEXT("own"))?0:S47NightBudget::CostOf(S,What).Points);
 }
 
 void S47LoudSlots::FNight::Untake(ESys S,const FString& What)
@@ -204,7 +211,7 @@ S47J::FObj S47LoudSlots::FNight::Save() const
  S47J::Set(O,TEXT("rank"),R);S47J::Set(O,TEXT("expect"),P);
  S47J::Set(O,TEXT("granted"),Granted);S47J::Set(O,TEXT("exemptKeys"),ExemptKeys);S47J::Set(O,TEXT("refused"),Refused);S47J::Set(O,TEXT("said"),Said);
  // NIGHT-BUDGET-20261203: the points (an older save has none: it loads with nothing spent and the slots' rule until the next night)
- S47J::Set(O,TEXT("points"),bPoints);S47J::Set(O,TEXT("budget"),Budget);S47J::Set(O,TEXT("spent"),Spent);S47J::Set(O,TEXT("spentKeys"),SpentKeys);
+ S47J::Set(O,TEXT("points"),bPoints);S47J::Set(O,TEXT("afterOwn"),bAfterOwn);S47J::Set(O,TEXT("said"),bSaid);S47J::Set(O,TEXT("budget"),Budget);S47J::Set(O,TEXT("spent"),Spent);S47J::Set(O,TEXT("spentKeys"),SpentKeys);
  {TArray<double> SP,PC;for(const int32 V:SpentPts)SP.Add(double(V));for(int32 I=0;I<SysN;++I)PC.Add(double(PlannedCost[I]));S47J::Set(O,TEXT("spentPts"),SP);S47J::Set(O,TEXT("plannedCost"),PC);}
  return O;
 }
@@ -224,7 +231,7 @@ void S47LoudSlots::FNight::Load(const S47J::FObj& O)
  }
  Granted=S47J::Strs(O,TEXT("granted"));ExemptKeys=S47J::Strs(O,TEXT("exemptKeys"));Refused=S47J::Strs(O,TEXT("refused"));Said=S47J::Strs(O,TEXT("said"));
  // NIGHT-BUDGET-20261203
- bPoints=S47J::Bool(O,TEXT("points"),false);Budget=FMath::Clamp(S47J::Int(O,TEXT("budget"),0),0,999);
+ bPoints=S47J::Bool(O,TEXT("points"),false);bAfterOwn=S47J::Bool(O,TEXT("afterOwn"),false);bSaid=S47J::Bool(O,TEXT("said"),false);Budget=FMath::Clamp(S47J::Int(O,TEXT("budget"),0),0,999);
  SpentKeys=S47J::Strs(O,TEXT("spentKeys"));SpentPts.Reset();Spent=0;
  {const TArray<double> SP=S47J::Nums(O,TEXT("spentPts"));for(int32 I=0;I<SpentKeys.Num();++I){const int32 V=SP.IsValidIndex(I)?FMath::Clamp(int32(SP[I]),0,99):0;SpentPts.Add(V);Spent+=V;}}
  {const TArray<double> PC=S47J::Nums(O,TEXT("plannedCost"));for(int32 I=0;I<SysN;++I)PlannedCost[I]=PC.IsValidIndex(I)?FMath::Clamp(int32(PC[I]),0,99):0;}
@@ -239,7 +246,7 @@ bool S47LoudSlots::On()
 }
 void S47LoudSlots::SetForTest(int32 OnNow){S47LoudSlotsLocal::LsForce=OnNow<0?-1:(OnNow!=0?1:0);}
 void S47LoudSlots::Reset(){S47LoudSlotsLocal::LsLive=FNight();S47NightTally::Reset();}
-void S47LoudSlots::BeginNight(int32 Night,bool bOwnAct,bool bCalm)
+void S47LoudSlots::BeginNight(int32 Night,bool bOwnAct,bool bQuiet)
 {
  using namespace S47LoudSlotsLocal;
  if(!On()||Night<=0)return;
@@ -253,9 +260,11 @@ void S47LoudSlots::BeginNight(int32 Night,bool bOwnAct,bool bCalm)
  // NIGHT-BUDGET-20261203 (s47.night.Budget): tonight's points instead of the slots
  if(S47NightBudget::On())
  {
+  const bool bCalm=S47NightBudget::Calm(bQuiet,Night,bOwnAct,LsLive.bAfterOwn);
   LsLive.UseBudget(S47NightBudget::BudgetFor(Night,bCalm));
-  UE_LOG(LogTemp,Display,TEXT("S47: night budget %d: %d points%s, %d spent on the night's own"),Night,LsLive.Budget,bCalm?TEXT(" (calm: half)"):TEXT(""),LsLive.Spent);
+  UE_LOG(LogTemp,Display,TEXT("S47: night budget %d: %d points%s, at most %d acts, %d spent on the night's own"),Night,LsLive.Budget,bCalm?(bQuiet?TEXT(" (a calm night: half)"):TEXT(" (after a big night: half)")):TEXT(""),S47NightBudget::CountCap(Night,LsLive.SlotsN),LsLive.Spent);
  }
+ else LsLive.bPoints=false; // (review: the switch 0, the slots exactly, also on a night begun again)
 }
 void S47LoudSlots::SetOrder(int32 Night,uint8 Tactic)
 {
@@ -312,6 +321,7 @@ void S47LoudSlots::Load(const S47J::FObj& O)
 {
  S47NightTally::Reset(); // NIGHT-TALLY-20261203 (review 4): a Continue (or a new game) has nothing in progress
  S47LoudSlotsLocal::LsLive.Load(O);
+ if(!S47NightBudget::On())S47LoudSlotsLocal::LsLive.bPoints=false; // NIGHT-BUDGET-20261203 (review): the switch 0 on a Continue: the slots
  if(S47LoudSlotsLocal::LsLive.Night>0)UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d resumed from the save (%d of %d used)"),S47LoudSlotsLocal::LsLive.Night,S47LoudSlotsLocal::LsLive.Used,S47LoudSlotsLocal::LsLive.SlotsN);
 }
 void S47LoudSlots::Release(ESys S,int32 Night)
@@ -366,6 +376,12 @@ void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What)
  // author claims an early night when it plans it, before it is out: S47Cryptid::Frame keeps them while they are held) nor the spine
  // (FS47Happenings::StepSpineBeats keeps its acts while they hold the ground).
  if(S!=ESys::Cryptid&&S!=ESys::Spine)S47NightTally::Begin(S,Night,What,bExempt);
+}
+void S47LoudSlots::Dawn(double Clock)
+{
+ using namespace S47LoudSlotsLocal;
+ // night N runs 08:00 on day N to 08:00 on day N+1 (S47NightTally::NightOfClock): its dawn is 06:00 on day N+1
+ if(LsLive.Night>0&&!LsLive.bSaid&&FMath::IsFinite(Clock)&&Clock>=double(LsLive.Night)*86400.+6.*3600.)LsSay();
 }
 const S47LoudSlots::FNight& S47LoudSlots::Tonight(){return S47LoudSlotsLocal::LsLive;}
 FString S47LoudSlots::Readout()
