@@ -102,7 +102,5 @@ namespace S47NightTally
  struct SIGNAL47_API FEvent{S47LoudSlots::ESys Sys=S47LoudSlots::ESys::Count;FString What,Why;int32 Night=0;double Start=-1,End=-1;bool bExempt=false;};
  SIGNAL47_API const TArray<FEvent>& Events();
  SIGNAL47_API double Now(); // the world clock as last ticked (under 0: none yet)
- SIGNAL47_API void NotePhotoSeen(const FString& Key); // "sys:what" or a gaze id: a photo proved it watched (for PLAN item 7 to call)
- SIGNAL47_API const TArray<FString>& PhotoSeen();
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

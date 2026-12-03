@@ -11,7 +11,7 @@ class US47Main;
 //   S47NightTally::Events   the clock an act started and ended at (kept only for this page; empty with s47.night.OneTally 0)
 //   S47LoudSlots::Tonight   claimed / exempt / refused (a claim with no tally event, or a refusal, has no clock and comes last)
 //   S47Gaze::Records        the gaze verdict, seconds and distance of the watched thing, and its place
-//   S47NightTally::PhotoSeen  a photo-seen mark (PLAN item 7 calls NotePhotoSeen; until then none shows)
+//   S47Gaze::PhotoSeenDuring  a photo-seen mark: a photograph proved the watched thing (PLAN item 7, s47.photo.GazeProof)
 // The header line: Near now (S47OneNear), the Hive's retreat debt owed tonight, loud slots used of total. Collect and Format are pure.
 namespace S47NightPage
 {

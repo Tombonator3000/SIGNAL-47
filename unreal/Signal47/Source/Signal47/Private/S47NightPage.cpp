@@ -121,7 +121,10 @@ S47NightPage::FInput S47NightPage::Collect()
 	In.Events = S47NightTally::Events();
 	if (L.Night == In.Night) { In.Granted = L.Granted; In.Refused = L.Refused; In.ExemptKeys = L.ExemptKeys; }
 	In.Gaze = S47Gaze::Records();
-	In.Photo = S47NightTally::PhotoSeen();
+	// a photograph kept for the id on this night, at any time
+	const auto Shot = [&In](const FString& Id) { if (!Id.IsEmpty() && !In.Photo.Contains(Id) && S47Gaze::PhotoSeenDuring(Id, In.Night, 0., 1e300)) In.Photo.Add(Id); };
+	for (const S47Gaze::FRecord& G : In.Gaze) Shot(G.Id);
+	for (const S47NightTally::FEvent& E : In.Events) Shot(E.What);
 	return In;
 }
 

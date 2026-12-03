@@ -12,7 +12,6 @@ namespace S47NightTallyLocal
  S47NightTally::FBook NtLive;
  double NtClock=-1; // the world clock as last ticked (under 0: none yet)
  TArray<S47NightTally::FEvent> NtEvents; // NIGHT-PAGE-20261203: tonight's acts with their clocks (dev page only; cleared on a new night and a Reset; not saved)
- TArray<FString> NtPhotoSeen;            // ... the acts a photo has proved watched ("sys:what" or an id; S47NightTally::NotePhotoSeen)
  void NtEnded(S47LoudSlots::ESys S,const FString& What,int32 Night,double Clock,const TCHAR* Why)
  {
   for(int32 I=NtEvents.Num()-1;I>=0;--I)
@@ -148,7 +147,7 @@ void S47NightTally::Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bo
  if(!OneTallyOn()||Night<=0||NtClock<0||NightOfClock(NtClock)!=Night)return; // (no clock yet, or asked for another night: nothing is in progress)
  if(NtLive.Keep(S,Night,What,bExempt,NtClock,HoldSeconds))
  {
-  if(NtEvents.Num()&&NtEvents[0].Night!=Night){NtEvents.Reset();NtPhotoSeen.Reset();} // (a new night: last night's list goes)
+  if(NtEvents.Num()&&NtEvents[0].Night!=Night)NtEvents.Reset(); // (a new night: last night's list goes)
   FEvent E;E.Sys=S;E.What=What;E.Night=Night;E.Start=NtClock;E.bExempt=bExempt;NtEvents.Add(E);
   UE_LOG(LogTemp,Display,TEXT("S47: tally: night %d start %s%s (%d in progress)"),Night,*NtName(S,What),bExempt?TEXT(", exempt"):TEXT(""),NtLive.Count());
  }
@@ -203,12 +202,10 @@ FString S47NightTally::ActiveText()
 void S47NightTally::Reset()
 {
  using namespace S47NightTallyLocal;
- NtLive=FBook();NtRefusedSaid.Reset();NtClock=-1;NtEvents.Reset();NtPhotoSeen.Reset();
+ NtLive=FBook();NtRefusedSaid.Reset();NtClock=-1;NtEvents.Reset();
 }
 const TArray<S47NightTally::FEvent>& S47NightTally::Events(){return S47NightTallyLocal::NtEvents;}
 double S47NightTally::Now(){return S47NightTallyLocal::NtClock;}
-void S47NightTally::NotePhotoSeen(const FString& Key){if(!Key.IsEmpty()&&!S47NightTallyLocal::NtPhotoSeen.Contains(Key))S47NightTallyLocal::NtPhotoSeen.Add(Key);}
-const TArray<FString>& S47NightTally::PhotoSeen(){return S47NightTallyLocal::NtPhotoSeen;}
 
 // ---------------------------------------------------------------- the self-test (pure, bounded)
 
