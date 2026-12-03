@@ -14,6 +14,7 @@
 #include "S47Main.h"
 #include "S47NightTiers.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47RxSearch.h"
 #include "S47Score.h"
 #include "S47Stress.h"
@@ -169,6 +170,9 @@ S47Sideband::FDrive FS47Sideband::Read() const
 		D.Approach = M->FieldRadio->Approach(); D.Presence = M->FieldRadio->PresenceLevel();
 		D.bSeen = M->FieldRadio->PresenceSeen(); D.bHunt = M->FieldRadio->PresenceHunting();
 	}
+	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value the lamp and the receivers read, as the presence (20 m to 3 m
+	// like the cues' 18 m to 3 m); Drive keeps BROKEN's and the tension's tier caps and the hush's. 0 with the switch off: as before.
+	D.Presence = FMath::Max(D.Presence, S47OneNear::Value());
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	const bool bDriving = M->World && M->World->bDriving;
 	const FVector P = M->Player ? M->Player->Pos : FVector::ZeroVector;

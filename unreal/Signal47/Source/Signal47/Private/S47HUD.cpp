@@ -63,6 +63,7 @@
 #include "S47WeatherLive.h"
 #include "S47Sneak.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47GearFlicker.h"
 #include "S47Soundscape.h"
 #include "S47Animals.h"
@@ -682,6 +683,8 @@ void AS47HUD::Start()
 		bOk &= FS47SaroDeparture::SelfTest(Lines); // (SAVE-SARO-20261108: one autosave each time the player leaves the station)
 		S47SelfTestStep(TEXT("FS47Omen::SelfTest & FS47GearFlicker::SelfTest & FS47Soundscape::SelfTest & FS47Animals::SelfTest"));
 		bOk &= FS47Omen::SelfTest(Lines) & FS47GearFlicker::SelfTest(Lines) & FS47Soundscape::SelfTest(Lines) & FS47Animals::SelfTest(Lines);
+		S47SelfTestStep(TEXT("S47OneNear::SelfTest"));
+		bOk &= S47OneNear::SelfTest(Lines); // PROXIMITY-ONE-20261203: one nearness value (the mapping's ends, the easing, nothing near 0, no fakes, the switch off untouched; pure)
 		S47SelfTestStep(TEXT("FS47TitleEraseSound::SelfTest"));
 		bOk &= FS47TitleEraseSound::SelfTest(Lines);
 		S47SelfTestStep(TEXT("FS47EncounterSound::SelfTest"));
