@@ -14,6 +14,7 @@ Kjerneproblemet: «mye skjer på papiret, men ikke synlig eller merkbart for spi
 - [NETTENE.md](NETTENE.md): hver natt 1–30 fra 20:00 til daggry. Fast innslag, tilfeldig rom, den ene tingen spilleren ikke kan overse, valget, prisen og hva som merkes natta etter. Motsetninger mellom dokumentene og koden, med én foreslått versjon per natt.
 - [KRITIKK.md](KRITIKK.md): kritikk av helheten med terskler per uke som kan prøves i installert bygg.
 - [LAERDOM_ANDRE_SPILL.md](LAERDOM_ANDRE_SPILL.md): lærdom fra oppbygningen av Voices of the Void, They Are Here og Shift at Midnight (mønstre med egne ord, ingen kode).
+- [PLAN.md](PLAN.md): Toms ja 3. desember. Lista og rekkefølgen for å bygge lærdommen inn i spillet, del 1 først (blikksjekk, ankre på gården, hendelsesteller og frølåst trekning).
 
 ## Konklusjonen kort
 
