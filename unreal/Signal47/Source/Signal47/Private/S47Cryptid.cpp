@@ -10,6 +10,8 @@
 #include "S47HiveCore.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
+#include "S47NightTally.h"
+#include "S47LoudSlots.h"
 #include "S47Omen.h"
 #include "S47Three.h"
 #include "S47Walker.h"
@@ -34,6 +36,37 @@ namespace S47CryptidLocal
  bool Live(const FHeld& H){return PlayClock-H.Stamp<=S47Cryptid::HoldSeconds;}
  void Lapse(){Held.RemoveAll([](const FHeld& H){return !Live(H);});}
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;V^=V>>16;return V;}
+ // NIGHT-TALLY-20261203 (s47.night.OneTally): a hold as the night's tally names it: an early night's scene by its letter (the same claim
+ // the Hive author makes when it plans that night: never counted twice), the night's own ground by its event's id. Empty: not a scene
+ // (the Plaza as a refuge is a quiet, not an act).
+ FString CqTallyWhat(const FString& Key)
+ {
+  static const TCHAR* const JnKeys[]={TEXT("grade"),TEXT("pump"),TEXT("siege"),TEXT("redhill"),TEXT("haulroad")}; // (ES47Jn's order)
+  static_assert(UE_ARRAY_COUNT(JnKeys)==size_t(ES47Jn::Num),"one key a scenario of J to N");
+  for(int32 I=0;I<int32(ES47Jn::Num);++I)if(Key==JnKeys[I])return S47EarlyJN::Letter(ES47Jn(I));
+  if(Key==TEXT("plaza_refuge"))return FString();
+  if(Key.StartsWith(TEXT("night:")))return Key.Mid(6);
+  return Key;
+ }
+ // Each frame of play: every scene held (not a gentle quiet) is counted in the night's loud slots (exempt: it has already shown, its own
+ // plan asked before it; with s47.cryptid.Arc 0 the S47EarlyJN nights are the owner's and never yield, Tom's decision: they are only
+ // counted here, so the readout is honest) and kept in progress while it is held.
+ void CqTally(int32 Night)
+ {
+  if(!S47NightTally::OneTallyOn()||Night<=0)return;
+  for(const FHeld& H:Held)
+  {
+   if(H.Flags&S47Cryptid::FSoft)continue;
+   const FString CqWhat=CqTallyWhat(H.Key);
+   if(CqWhat.IsEmpty())continue;
+   // (review 3: one act, one claim) the spine's own act already (its lead happening on the ground): kept in progress as the spine's
+   if(S47LoudSlots::Had(S47LoudSlots::ESys::Spine,Night,CqWhat)){S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,CqWhat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));continue;}
+   // ... on a story night (25, 27, 28-30) the scene is the night's own act (the Shadow Man on 29): it shares that claim; else counted, exempt
+   if(!(S47LoudSlots::StoryNight(Night)&&S47LoudSlots::TookShared(S47LoudSlots::ESys::Cryptid,Night,CqWhat)))
+    S47LoudSlots::Took(S47LoudSlots::ESys::Cryptid,Night,true,CqWhat);
+   S47NightTally::Keep(S47LoudSlots::ESys::Cryptid,Night,CqWhat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Cryptid));
+  }
+ }
 }
 
 bool S47Cryptid::On(){using namespace S47CryptidLocal;return ForceQuiet>=0?ForceQuiet!=0:CvQuiet.GetValueOnAnyThread()!=0;}
@@ -147,6 +180,8 @@ void S47Cryptid::ResetSession()
 void S47Cryptid::Frame(US47Main* M,double Dt)
 {
  using namespace S47CryptidLocal;
+ // NIGHT-TALLY-20261203: the world clock for the night's tally (what is in progress lapses by it), whatever the quiet's switch
+ if(M&&M->IsFreeform()&&M->Freeform.IsValid())S47NightTally::Tick(M->Freeform->Clock());
  const bool bPlay=On()&&M&&M->IsFreeform()&&M->Freeform.IsValid()&&M->Player&&M->Web;
  if(!bPlay){Held.Reset();HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;}
  else
@@ -170,6 +205,7 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
     Hold(TEXT("hayloft"),S47Three::ToThree(Box.GetCenter()),FSoft);
   }
   Lapse();
+  CqTally(NightNow); // NIGHT-TALLY-20261203 (s47.night.OneTally)
   double K=QuietAtWith(Eye,NightNow);
   bool bYield=QuietAtWith(Eye,NightNow,FYield)>=QuietFrom;
   // Night 4: a quiet with nothing in it, out on the land or the road, never at SARO.

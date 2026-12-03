@@ -12,6 +12,7 @@
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
 #include "S47Hive.h"
+#include "S47NightTally.h"
 #include "S47HiveMark.h"
 #include "S47SkyVisitors.h"
 #include "S47Three.h"
@@ -573,7 +574,9 @@ void US47Night::CurveSign()
 	FString What;
 	if (Driving())
 	{
-		if (Hooks.CarRadioDrift && FMath::FRand() < 0.65 && Hooks.CarRadioDrift(2.5 + FMath::FRand() * 2.5)) What = TEXT("radio");
+		// NIGHT-TALLY-20261203 (s47.night.Seeded): the radio's slide or the dash, from the Hive's seed, the night and the minute; 0: FMath::FRand.
+		// (how long the slide lasts stays FMath's: how it sounds, not what the night does)
+		if (Hooks.CarRadioDrift && S47NightTally::Draw(S47NightTally::NightOfClock(Clock()), S47NightTally::SaltOf(S47NightTally::SaltCurveSign, int32(FMath::Fmod(FMath::Max(0.0, Clock()), 86400.0) / 60.0)), M->IsFreeform() && M->Freeform ? M->Freeform->Seed() : 0) < 0.65 && Hooks.CarRadioDrift(2.5 + FMath::FRand() * 2.5)) What = TEXT("radio");
 		else if (M->World->Trouble.Kind() == ES47Trouble::None && M->World->Trouble.Start(ES47Trouble::Blink)) What = TEXT("dash");
 	}
 	else if (M->Space == TEXT("yard") && Flashlight->bHave && Flashlight->bOn) { SignFlick = 0.7 + FMath::FRand() * 0.7; What = TEXT("flashlight"); }

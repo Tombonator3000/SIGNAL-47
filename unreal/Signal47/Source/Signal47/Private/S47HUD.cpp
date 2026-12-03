@@ -310,6 +310,7 @@
 #include "S47Hive.h"
 #include "S47HiveAuthor.h"
 #include "S47LoudSlots.h"
+#include "S47NightTally.h"
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
 #include "S47Crosstalk.h"
@@ -468,6 +469,8 @@ void AS47HUD::Start()
 		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
 		S47SelfTestStep(TEXT("S47LoudSlots::SelfTest"));
 		bOk &= S47LoudSlots::SelfTest(Lines); // LOUD-SLOTS-20261203: one loud budget a night (the table, the plan's holds, 240 seeds' months: no night over, musts and craft quota kept, week one not empty, the switch)
+		S47SelfTestStep(TEXT("S47NightTally::SelfTest"));
+		bOk &= S47NightTally::SelfTest(Lines); // NIGHT-TALLY-20261203: the spine counted (exempt, never refused), no stacking while a loud act is in progress, seeded draws the same for the same seed, night and salt (pure, bounded; the live path restored)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
 		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
 		S47SelfTestStep(TEXT("S47FreeformOpsLog::SelfTest"));

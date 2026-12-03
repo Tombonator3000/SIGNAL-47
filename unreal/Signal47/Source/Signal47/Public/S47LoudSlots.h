@@ -13,7 +13,10 @@
 //                 weekly close craft and the window flood (S47UfoClose), a cryptid's early night (S47EarlyJN, asked when the Hive plans),
 //                 the lure's hook act (S47HiveAuthor) and the big glimpse: the tall one at the PC screen (S47ScreenTall).
 //                 Quiet things never claim: ambience, the mark's small channels, the Omen, the small figures far off, week one's
-//                 background formations.
+//                 background formations. NIGHT-TALLY-20261203 (s47.night.OneTally, S47NightTally.h): also the night spine's rows and
+//                 loud beats (ESys::Spine, exempt) and the cryptid scenes while they are out (ESys::Cryptid, exempt; an early night of
+//                 J to N by its letter, the Hive author's own claim), and one counter of loud acts in progress refuses a live ask while
+//                 another is on (S47NightTally::Stacks, from May; exempt asks pass).
 //   Exempt        a ledger beat the week must still land, a week case's night, a big night and the owner's fixed story nights (25, 27,
 //                 28-30), the weekly craft on its make-up night (the week owes as many crafts as it has nights left). They count, and
 //                 they are never refused. Such a night begins with its own act counted (the night's own).
@@ -36,7 +39,9 @@
 //   s47.hive.LoudSlots 1 (default) as above; 0: as before (every claim granted, nothing counted).
 namespace S47LoudSlots
 {
- enum class ESys : uint8 { Dread, Trope, Light, Craft, Flood, Cryptid, Hook, Glimpse, Count };
+ // NIGHT-TALLY-20261203 (S47NightTally.h, s47.night.OneTally): Spine, the night spine's rows and loud beats, always exempt (the night's
+ // fixed act). Added last: the saved book's arrays ("rank", "expect") of an older save have eight entries and load as they were.
+ enum class ESys : uint8 { Dread, Trope, Light, Craft, Flood, Cryptid, Hook, Glimpse, Spine, Count };
  SIGNAL47_API const TCHAR* SysName(ESys S);
  inline constexpr int32 SysN=int32(ESys::Count);
  inline constexpr double HoldWindow=.75; // hours either side of an expected act's planned hour in which its hold counts
@@ -54,6 +59,7 @@ namespace S47LoudSlots
  struct SIGNAL47_API FNight
  {
   int32 Night=0,SlotsN=0,Used=0,Exempt=0;
+  static constexpr const TCHAR* OwnSpineKey=TEXT("own:spine"); // the spine made the night's own act and its extra slot
   uint8 Rank[SysN]={};          // the system's place in tonight's order (0 first)
   bool bExpect[SysN]={};        // the plan expects it tonight and it has not come (nor been let go)
   double Planned[SysN]={};      // ... at this night hour (its hold counts within HoldWindow of it)
@@ -71,6 +77,12 @@ namespace S47LoudSlots
   void Took(ESys S,const FString& What,bool bExempt);
   bool Had(ESys S,const FString& What) const;
   void Untake(ESys S,const FString& What); // a counted act given back (a cryptid's night the player never came near)
+  // NIGHT-TALLY-20261203 (review 2): the night spine's act is the night's own: the first spine claim of a night with no own act yet takes
+  // the "own" claim (counted, exempt) and gives the night one slot more (marker OwnSpineKey, kept by Begin and the save), so the Hive keeps
+  // its slots; every later spine claim of the night, or one on a night that already has its own act, shares that one claim (not counted).
+  void TookOwn(ESys S,const FString& What);
+  // Shares the night's own claim when there is one (true; not counted), else false (nothing done).
+  bool TookShared(ESys S,const FString& What);
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
  };
@@ -89,6 +101,10 @@ namespace S47LoudSlots
  SIGNAL47_API void Took(ESys S,int32 Night,bool bExempt,const FString& What);
  SIGNAL47_API bool Had(ESys S,int32 Night,const FString& What);
  SIGNAL47_API void Untake(ESys S,int32 Night,const FString& What);
+ // NIGHT-TALLY-20261203 (review 2 and 3): FNight::TookOwn and TookShared on the live night (logged). TookOwn gives back a cryptid claim of
+ // the same act (one act, one claim).
+ SIGNAL47_API void TookOwn(ESys S,int32 Night,const FString& What);
+ SIGNAL47_API bool TookShared(ESys S,int32 Night,const FString& What);
  SIGNAL47_API S47J::FObj Save(); // the night's state (null: none), in the author's book
  SIGNAL47_API void Load(const S47J::FObj& O);
  SIGNAL47_API FString Readout(); // F10 and the log: "night 17: 1 of 2 slots (dread WrongCall); held: craft; refused: trope pacer"

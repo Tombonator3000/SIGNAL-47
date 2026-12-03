@@ -42,6 +42,7 @@
 #include "S47HiveMark.h"
 #include "S47LightAct.h"
 #include "S47LoudSlots.h"
+#include "S47NightTally.h"
 
 namespace S47HiveAuthorLocal
 {
@@ -783,6 +784,8 @@ bool S47HiveAuthor::HookMay(const FString& Id,int32 Night,double NightHour)
  const FName Hook=HookActName(Night);
  if(Hook.IsNone()||Id!=Hook.ToString()||S47LightAct::IsLight(Id))return true;
  if(S47LoudSlots::May(S47LoudSlots::ESys::Hook,Night,NightHour,false,Id))return true;
+ // NIGHT-TALLY-20261203 (review 1): refused only because another loud act is in progress (it passes): the hook keeps its hold
+ if(S47NightTally::Blocking(S47LoudSlots::ESys::Hook,Night,NightHour,false,Id))return false;
  S47LoudSlots::Release(S47LoudSlots::ESys::Hook,Night);
  return false;
 }

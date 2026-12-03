@@ -116,6 +116,8 @@ FString S47SaroSave::Danger(const US47Main* M)
 		const FS47RhythmEvent* E = Now.Busy.IsNone() ? nullptr : M->Rhythm->Data().Find(Now.Busy);
 		if (E && E->Level >= ES47RhythmLevel::Presence) return Now.Busy.ToString() + TEXT(" under way");
 	}
+	// TODO(NIGHT-TALLY-20261203): S47NightTally::Busy() (s47.night.OneTally) says a loud act is in progress; not read here yet, since
+	// this rule deliberately lets a light in the sky be filed through and the tally counts lights too. Decide with the save's owner.
 	return FString();
 }
 
