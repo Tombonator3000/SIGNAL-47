@@ -789,7 +789,7 @@ int32 FS47FreeformSession::LapseUntakenCards()
  // lapses at the second turn of the day after its own, once its next window has shut too. The first day's cards lapse as before.
  if(!RulesLive()||Tutorial>0)return 0;
  const FString Was=Work.IsValidIndex(Selected)?Work[Selected].Id:FString();
- const int32 Gone=Work.RemoveAll([this](const FJob& J){return J.bGenerated&&J.CaseTest<0&&!J.bCaseRecorded&&!TrainingCard(J)&&J.Day<DayNumber-(J.Day>=2?1:0)&&J.Stage==EJobStage::New&&J.Elapsed<=0&&!J.bPaid&&!J.bPrinted&&J.OriginalPage.IsEmpty();});
+ const int32 Gone=Work.RemoveAll([this](const FJob& J){return J.bGenerated&&J.CaseTest<0&&!J.bCaseRecorded&&!TrainingCard(J)&&J.Day<DayNumber-(J.Day>=2||DaySurveyCard(J)?1:0)&&J.Stage==EJobStage::New&&J.Elapsed<=0&&!J.bPaid&&!J.bPrinted&&J.OriginalPage.IsEmpty();});
  if(Gone<=0)return 0;
  const int32 Now=Work.IndexOfByPredicate([&Was](const FJob& J){return J.Id==Was;});
  Selected=Now>=0?Now:FMath::Max(0,Work.IndexOfByPredicate([](const FJob& J){return J.Stage!=EJobStage::Filed;}));
@@ -5392,7 +5392,10 @@ bool FS47FreeformSession::EveningGated(const FJob& J)const
 {
  // From day two every card is the evening's, and one not begun by half past eleven waits for the next evening. Day one is the
  // first shift's. Once begun a card runs out whenever it was begun, and a case test keeps its own window.
- if(!J.bGenerated||J.Stage!=EJobStage::New||J.Day<2||J.CaseTest>=0||Tutorial>0)return false;
+ // DAY-WORK-WEEKS-20261203: a day survey of day 1 (s47.loop.DayWorkWeeks) opens at its own hour too, once the first shift's job is done
+ // (review: during the first shift too, never the first shift's own job)
+ const bool bWeeksSurvey=DaySurveyCard(J)&&FS47FreeformJobs::DayWorkWeeks()&&!TrainingCard(J);
+ if(!J.bGenerated||J.Stage!=EJobStage::New||(J.Day<2&&!DaySurveyCard(J))||J.CaseTest>=0||(Tutorial>0&&!bWeeksSurvey))return false;
  if(M&&M->Flow&&M->Flow->bDevRun&&!bTestEvening)return false;
  // LOOP-NIGHT-WATCH-20261113: on the shift's clock, so that the night watch's window (01:15 to 04:00) is one window after midnight
  const double Now=FS47FreeformJobs::ShiftClock(FMath::Fmod(WorldClock,SecondsPerDay));
@@ -5486,7 +5489,7 @@ int32 FS47FreeformSession::SurveyPayFor(const FJob& J)const
  // lapsed, never more (a docked one too); at most SurveyWeekCap a week from the day surveys (week one stays inside $0 to $150)
  if(J.bPaid)return FMath::Clamp(J.PaidAmount,0,FS47FreeformJobs::SurveyPay);
  if(DayNumber-J.Day>1)return 0;
- const int32 Left=FS47FreeformJobs::SurveyWeekCap-SurveyPaidInWeek((FMath::Max(1,J.Day)-1)/7,J.Id);
+ const int32 Left=FS47FreeformJobs::SurveyWeekCapNow()-SurveyPaidInWeek((FMath::Max(1,J.Day)-1)/7,J.Id); // DAY-WORK-WEEKS-20261203: $12 with the switch
  return FMath::Clamp(Left,0,FS47FreeformJobs::SurveyPay);
 }
 int32 FS47FreeformSession::JobBonus(const FJob& J,FString* Why,TArray<FString>* Parts)const
@@ -6221,7 +6224,7 @@ FString FS47FreeformSession::CloseSoonLine()const
  const auto Within=[Now](double At){return At>Now&&At-Now<=30*60.;};
  if(PinKey!=TEXT("cards"))for(const FJob& J:Work)
  {
-  if(J.Stage!=EJobStage::New||J.bDuplicateRejected||J.CaseTest>=0||J.Day<2||EveningGated(J))continue;
+  if(J.Stage!=EJobStage::New||J.bDuplicateRejected||J.CaseTest>=0||(J.Day<2&&!(DaySurveyCard(J)&&FS47FreeformJobs::DayWorkWeeks()))||EveningGated(J))continue; // DAY-WORK-WEEKS-20261203: day 1's surveys too
   if(const double Shut=Base+ShutFor(J);Within(Shut))return FString::Printf(TEXT("CLOSES %s // A JOB CARD AT OPS."),*FS47FreeformCases::Clock(Shut));
  }
  for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
@@ -9076,7 +9079,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(bLcWeeks&&LcWas[0]>150&&LcNow[0]>=90&&LcNow[0]<=130&&LcNow[0]>LcNow[1]&&LcWas[1]==90&&LcWas[3]==52,*FString::Printf(TEXT("LOOP-CASH: the proof's weeks after their sheets: $%d, $%d, $%d, $%d (before $%d, $%d, $%d, $%d)"),LcNow[0],LcNow[1],LcNow[2],LcNow[3],LcWas[0],LcWas[1],LcWas[2],LcWas[3]));
    // DAY-PAY-20261125: every day survey of week one done on time adds at most SurveyWeekCap ($10; 24 survey cards at most, $1 each,
    // uncapped $24): the proof's week one stays inside $150, and so does the band's top ($130)
-   Check(LcNow[0]+FS47FreeformJobs::SurveyWeekCap<=150&&130+FS47FreeformJobs::SurveyWeekCap<=150,
+   Check(LcNow[0]+FS47FreeformJobs::SurveyWeekCap<=150&&130+FS47FreeformJobs::SurveyWeekCap<=150&&LcNow[0]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&LcNow[1]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&LcNow[2]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&LcNow[3]+FS47FreeformJobs::SurveyWeekCapWeeks<=150&&130+FS47FreeformJobs::SurveyWeekCapWeeks<=150, // DAY-WORK-WEEKS-20261203: its $12 too, every week of the four
     *FString::Printf(TEXT("DAY-PAY: week one with every day survey done: $%d at most ($%d + the surveys' cap $%d; uncapped it could be $%d)"),LcNow[0]+FS47FreeformJobs::SurveyWeekCap,LcNow[0],FS47FreeformJobs::SurveyWeekCap,LcNow[0]+6*(FS47FreeformJobs::MaxDaily-FS47FreeformJobs::DailyCount)*FS47FreeformJobs::SurveyPay));
   }
   Check(SlipNetLine(7,4,0)==TEXT("$4 standby for mains and heating while you waited came off the cash. $3 to cash.")&&SlipNetLine(47,0,47).Contains(TEXT("$47 held against supply credit"))&&SlipNetLine(47,0,47).EndsWith(TEXT("$0 to cash."))&&SlipNetLine(5,9,0).EndsWith(TEXT("$0 to cash.")),TEXT("PLAY-1127-C: the slip's net line: $7 with $4 standby is $3 to cash; credit-held pay is $0 to cash"));
@@ -9093,7 +9096,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    bool DwmbIssued=false,DwmbUp=false,DwmbWorth=false,DwmbCut=false,DwmbSaved=false,DwmbOff=false;int32 DwmN=0,DwmSum=-1,DwmThree=-1,DwmOffThree=-2;
    const auto DwmGood=[](FJob& DwmX){DwmX.Stage=EJobStage::Recorded;DwmX.RecordingSoundVersion=2;DwmX.RecordingQuality=.8;DwmX.SkyBy=1;};
    {
-    FSwitchScope DwmOn(TEXT("s47.loop.DayWorkMore"),1);
+    FSwitchScope DwmOn(TEXT("s47.loop.DayWorkMore"),1);FSwitchScope DwmWeeks(TEXT("s47.loop.DayWorkWeeks"),0); // as before DAY-WORK-WEEKS (its own check below)
     FS47FreeformSession DwmD(nullptr);DwmD.Begin(nullptr);DwmD.Tutorial=0;DwmD.TestLiveRules();DwmD.TestDayMore();DwmD.TestEveningGate();DwmD.AddDay(2);DwmD.DayNumber=2;DwmD.WorldClock=86400.+8.25*3600.;
     DwmN=FS47FreeformJobs::DayCount(DwmD.JobSeed,2);
     TArray<int32> DwmDay;for(int32 DwmI=0;DwmI<DwmD.Work.Num();++DwmI)if(DwmD.Work[DwmI].Day==2&&DwmD.Work[DwmI].bGenerated&&DwmD.Work[DwmI].CaseTest<0)DwmDay.Add(DwmI);
@@ -9129,7 +9132,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
     DwmD.Stop();
    }
    {
-    FSwitchScope DwmOff(TEXT("s47.loop.DayWorkMore"),0);
+    FSwitchScope DwmOff(TEXT("s47.loop.DayWorkMore"),0);FSwitchScope DwmWeeks(TEXT("s47.loop.DayWorkWeeks"),0);
     FS47FreeformSession DwmD(nullptr);DwmD.Begin(nullptr);DwmD.Tutorial=0;DwmD.TestLiveRules();DwmD.TestDayMore();DwmD.AddDay(2);DwmD.DayNumber=2;
     int32 DwmCards=0;DwmbOff=true;DwmOffThree=0;
     for(FJob& DwmX:DwmD.Work)if(DwmX.Day==2&&DwmX.bGenerated&&DwmX.CaseTest<0){++DwmCards;DwmGood(DwmX);const int32 DwmP=DwmD.JobPay(DwmX);DwmOffThree+=DwmP;DwmbOff&=DwmX.DayCards==FS47FreeformJobs::DailyCount&&!DaySurveyCard(DwmX)&&DwmP==PayAfterDays(0)+DwmD.JobBonus(DwmX);}
@@ -9139,6 +9142,38 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    DwmbWorth=DwmThree>0&&DwmThree==DwmOffThree;
    Check(DwmbIssued&&DwmbUp&&DwmbWorth&&DwmbCut&&DwmbSaved&&DwmbOff,*FString::Printf(TEXT("DAY-WORK-MORE / DAY-PAY: day 2 has %d cards, a day survey up at 08:15 before the evening's; done well they pay $%d: the three $%d as with the switch off ($%d), each survey $1 (none once lapsed, at most $%d a week); Continue keeps it; off: three cards and the old pay (issued %d up %d worth %d pay %d saved %d off %d)"),
     DwmN,DwmSum,DwmThree,DwmOffThree,FS47FreeformJobs::SurveyWeekCap,int32(DwmbIssued),int32(DwmbUp),int32(DwmbWorth),int32(DwmbCut),int32(DwmbSaved),int32(DwmbOff)));
+  }
+  { // DAY-WORK-WEEKS-20261203 (s47.loop.DayWorkWeeks 1): a real day 1 (first shift over) issues its day surveys after the three cards; at
+   // 08:15 the three are up and no survey; each survey opens at its own hour (EveningUp is its OpensAt, past 15:00 for the last), is up
+   // from then and pays $1; at the next 08:00 a day-1 survey not begun is still there (two days, as its card says); Continue keeps them.
+   bool DwwbIssued=false,DwwbGate=true,DwwbOpen=true,DwwbLate=false,DwwbKept=false,DwwbSaved=true;int32 DwwN=0;double DwwLast=0;
+   FSwitchScope DwwMore(TEXT("s47.loop.DayWorkMore"),1);FSwitchScope DwwOn(TEXT("s47.loop.DayWorkWeeks"),1);
+   FS47FreeformSession DwwD(nullptr);DwwD.Begin(nullptr);DwwD.Tutorial=0;DwwD.TutorialJobId.Empty();DwwD.TestLiveRules();DwwD.TestDayMore();DwwD.TestEveningGate();
+   DwwD.Work.RemoveAll([](const FJob& DwwX){return DwwX.Day==1;});DwwD.Selected=0;DwwD.AddDay(1);DwwD.DayNumber=1;DwwD.WorldClock=8.25*3600.;
+   DwwN=FS47FreeformJobs::DayCount(DwwD.JobSeed,1);
+   TArray<int32> DwwDay;for(int32 DwwI=0;DwwI<DwwD.Work.Num();++DwwI)if(DwwD.Work[DwwI].Day==1&&DwwD.Work[DwwI].bGenerated&&DwwD.Work[DwwI].CaseTest<0)DwwDay.Add(DwwI);
+   DwwbIssued=DwwN>FS47FreeformJobs::DailyCount&&DwwDay.Num()==DwwN;
+   for(int32 DwwI:DwwDay)
+   {
+    const FJob& DwwX=DwwD.Work[DwwI];const bool DwwSurvey=DaySurveyCard(DwwX);
+    DwwbGate&=DwwSurvey==DwwD.EveningGated(DwwX)&&FS47FreeformJobs::Valid(DwwX.Card);
+    if(!DwwSurvey)continue;
+    const double DwwUp=EveningUp(DwwX);DwwLast=FMath::Max(DwwLast,DwwUp);
+    DwwbOpen&=DwwUp==FS47FreeformJobs::OpensAt(DwwX.Card)&&DwwUp>=10.5*3600.&&DwwUp<=18.5*3600.;
+    const double DwwWas=DwwD.WorldClock;DwwD.WorldClock=DwwUp-60.;DwwbOpen&=DwwD.EveningGated(DwwX);DwwD.WorldClock=DwwUp+60.;DwwbOpen&=!DwwD.EveningGated(DwwX)&&DwwD.JobPay(DwwX)==FS47FreeformJobs::SurveyPay;DwwD.WorldClock=DwwWas;
+   }
+   DwwbLate=DwwLast>=15*3600.;
+   {// during the first shift (Tutorial 1, its job slot 0): the surveys still wait for their hours, the first shift's job does not
+    const int32 DwwTutWas=DwwD.Tutorial;const FString DwwIdWas=DwwD.TutorialJobId;DwwD.Tutorial=1;DwwD.TutorialJobId=FString::Printf(TEXT("FF-D%04d-J1"),1);
+    for(int32 DwwI:DwwDay){const FJob& DwwX=DwwD.Work[DwwI];DwwbGate&=DaySurveyCard(DwwX)==DwwD.EveningGated(DwwX);}
+    DwwD.Tutorial=DwwTutWas;DwwD.TutorialJobId=DwwIdWas;}
+   const S47J::FObj DwwSaved=S47J::Read(S47J::Write(DwwD.Save()));
+   {FS47FreeformSession DwwB(nullptr);DwwB.Begin(DwwSaved);for(int32 DwwI:DwwDay){const FString DwwId=DwwD.Work[DwwI].Id;const FJob* DwwBack=DwwB.Work.FindByPredicate([&DwwId](const FJob& DwwX){return DwwX.Id==DwwId;});DwwbSaved&=DwwBack&&DwwBack->bGenerated&&DwwBack->Source==DwwD.Work[DwwI].Source&&DwwBack->DayCards==DwwN;}DwwB.Stop();}
+   DwwD.DayNumber=2;DwwD.WorldClock=86400.+8*3600.+60.;DwwD.LapseUntakenCards();
+   DwwbKept=DwwD.Work.ContainsByPredicate([](const FJob& DwwX){return DwwX.Day==1&&DaySurveyCard(DwwX);});
+   DwwD.Stop();
+   Check(DwwbIssued&&DwwbGate&&DwwbOpen&&DwwbLate&&DwwbKept&&DwwbSaved,*FString::Printf(TEXT("DAY-WORK-WEEKS: day 1 has %d cards; its surveys held at 08:15 and open at their own hours up to %02d:%02d, $1 each, kept through the next 08:00 and a Continue (issued %d gate %d open %d late %d kept %d saved %d)"),
+    DwwN,int32(DwwLast)/3600,int32(DwwLast)/60%60,int32(DwwbIssued),int32(DwwbGate),int32(DwwbOpen),int32(DwwbLate),int32(DwwbKept),int32(DwwbSaved)));
   }
   {
    // M7: quality pays better than quantity. The same card on its day: clean, on time, the anomaly controlled; or a recording nobody can read.

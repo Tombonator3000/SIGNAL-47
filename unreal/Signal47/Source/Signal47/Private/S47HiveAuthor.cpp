@@ -357,7 +357,7 @@ bool S47HiveAuthor::FakeJobMay(bool bOn,int32 Night,bool bDone,int32 FirstNight,
 {
  return bOn&&!bDone&&Night>=15&&Night<=27&&Night>=FirstNight&&!bBarred;
 }
-FString S47HiveAuthor::FakeJobId(int32 Day,int32 Cards){return FString::Printf(TEXT("FF-D%04d-J%d"),FMath::Max(1,Day)+1,FMath::Clamp(Cards,0,8)+1);}
+FString S47HiveAuthor::FakeJobId(int32 Day,int32 Cards){return FString::Printf(TEXT("FF-D%04d-J%d"),FMath::Max(1,Day)+1,FMath::Clamp(Cards,0,8)+11);} // DAY-WORK-WEEKS-20261203: J11 up, past a real day's J1-J9
 namespace S47HiveAuthorLocal
 {
  int32 AuWhole(double Deg){int32 W=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;if(W%100==47)W=(W+1)%360;return W;} // (as CROSSTALK writes a bearing)
@@ -1220,7 +1220,7 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   Check(bFirst&&bNever&&FakeJobMay(true,20,false,18,false)&&!FakeJobMay(true,17,false,18,false)&&!FakeJobMay(true,20,true,18,false)&&!FakeJobMay(true,20,false,18,true)&&!FakeJobMay(false,20,false,18,false)&&!FakeJobMay(true,28,false,18,false),
    TEXT("the job card: never weeks 1-2 or from night 28, from its first night, never on a barred night, once (done: never again), off: never"));
   const FString Card=FakeJobId(19,3),Page=FakeJobPage(19,3,212.,3100.,TEXT("03:12"));
-  Check(Card==TEXT("FF-D0020-J4")&&FakeJobSource(212.,3100.)==TEXT("FIELD CHECK / BRG 212 3.1 KM")&&Page.Contains(TEXT("SIGNED ---"))&&!Page.Contains(TEXT("- D.")),TEXT("its one wrong detail: tomorrow's day in the id, no sign-off"));
+  Check(Card==TEXT("FF-D0020-J14")&&FakeJobSource(212.,3100.)==TEXT("FIELD CHECK / BRG 212 3.1 KM")&&Page.Contains(TEXT("SIGNED ---"))&&!Page.Contains(TEXT("- D.")),TEXT("its one wrong detail: tomorrow's day in the id, no sign-off"));
  }
  // 7. the answer's bearing
  {
