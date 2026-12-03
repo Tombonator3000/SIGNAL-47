@@ -8,6 +8,7 @@
 
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -47,6 +48,61 @@ namespace
 	{
 		const double P = FMath::Frac(T / 2.0 + Phase);
 		return P < .06 ? float(P / .06) : P < .30 ? 1.f : P < .36 ? float(1 - (P - .30) / .06) : 0.f;
+	}
+	// SARO-ENTRANCE-20261203 (s47.look.SaroLightB12Fixture): the B-12 comparison vane's reference lamp (S47Exterior_B12Reference) stood in
+	// the air 65 cm before the vane with only a glint. Its fixture: a gooseneck from the vane's top edge (the vane, yard.vane, a 34 x 136 cm
+	// board centred at (9.9, 2.35, -18.35), facing +z), a small hood round the light and a lens in its mouth lit with the lamp. Built once,
+	// shown with the switch (hidden at 0: the light in the air with its glint, as before). The light itself is not moved.
+	struct FB12Fixture
+	{
+		TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;
+		TWeakObjectPtr<UMaterialInstanceDynamic> Lens;
+		bool bShown = false; float Glint = -1.f;
+	};
+	TMap<TWeakObjectPtr<const AS47Web>, FB12Fixture>& B12Fixtures() { static TMap<TWeakObjectPtr<const AS47Web>, FB12Fixture> A; return A; }
+	constexpr float B12GlintOld = .22f, B12GlintLens = .05f; // (metres: the old glint as S47ExteriorLighting sizes a wall lamp's; inside the hood)
+	void BuildB12Fixture(AS47Web* W, const FVector& At, const FVector& Target)
+	{
+		FB12Fixture& F = B12Fixtures().FindOrAdd(W);
+		for (const auto& P : F.Parts) if (UStaticMeshComponent* C = P.Get()) C->DestroyComponent();
+		F = FB12Fixture();
+		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+		if (!Cube || !Base) return;
+		auto Mat = [W, Base](uint32 Hex, float Rough, float Metal)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, W);
+			M->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Hex)); M->SetScalarParameterValue(TEXT("NativeLighting"), 1);
+			M->SetScalarParameterValue(TEXT("Roughness"), Rough); M->SetScalarParameterValue(TEXT("Metalness"), Metal);
+			M->SetVectorParameterValue(TEXT("Emissive"), FLinearColor::Black); M->SetScalarParameterValue(TEXT("EmissivePower"), 0.f);
+			return M;
+		};
+		UMaterialInstanceDynamic* Steel = Mat(0x3b3d3a, .55f, .6f), *Lens = Mat(0x5a574e, .35f, 0.f);
+		// a box from A to B (three metres), Thick metres square, or centred at A along Dir when Len is given
+		auto Bar = [&](const FVector& A, const FVector& Dir, double Len, double Thick, double Wide, UMaterialInterface* M, bool bShadow)
+		{
+			auto* C = NewObject<UStaticMeshComponent>(W);
+			C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Cube); C->SetMaterial(0, M);
+			C->SetupAttachment(W->GetRootComponent()); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore);
+			C->SetCastShadow(bShadow); C->SetVisibility(false); C->RegisterComponent();
+			const FVector D = S47Three::DirToUE(Dir).GetSafeNormal();
+			C->SetWorldLocationAndRotation(S47Three::ToUE(A), FRotationMatrix::MakeFromXZ(D, FVector::UpVector).ToQuat());
+			C->SetWorldScale3D(FVector(Len, Wide, Thick));
+			F.Parts.Add(C);
+			return C;
+		};
+		const FVector Aim = (Target - At).GetSafeNormal();
+		// the hood: 12 cm deep, 11 cm across, its mouth 1 cm past the light (the light's shadow rays start inside its mouth, not in steel)
+		const FVector HoodC = At - Aim * .05;
+		Bar(HoodC, Aim, .12, .11, .11, Steel, false); // (no shadow of its own: the lamp is inside it)
+		// the lens in the hood's mouth, 5 mm proud of it
+		Bar(At + Aim * .012, Aim, .006, .085, .085, Lens, false);
+		// the gooseneck: from the vane's top edge, behind its face, up a little and out to the hood's back
+		const FVector Foot(9.9, 3.04, -18.37), Knee(9.6, 3.12, -17.95), Back = HoodC - Aim * .06;
+		Bar((Foot + Knee) * .5, Knee - Foot, (Knee - Foot).Size(), .022, .022, Steel, true);
+		Bar((Knee + Back) * .5, Back - Knee, (Back - Knee).Size(), .022, .022, Steel, true);
+		F.Lens = Lens;
+		UE_LOG(LogTemp, Display, TEXT("S47: B-12 reference lamp fixture: hood, lens and gooseneck from the vane's top (%d parts; s47.look.SaroLightB12Fixture)"), F.Parts.Num());
 	}
 	// D45-20261110: the cobra heads' candelas times this, for tuning the pools live against the fixed exposure (F10 Looks M6 gives lux).
 	TAutoConsoleVariable<float> CVarStreetPoolGain(TEXT("s47.lamps.PoolGain"), 1.f, TEXT("D45-20261110: the cobra heads' light on the ground, times (1: period sodium candelas)."));
@@ -186,6 +242,7 @@ void AS47Web::BuildExteriorLighting()
 	}
 	Add(TEXT("B12Reference"), TEXT("yard.group"), Site, 16, TEXT("yard.glow.points"), 4,
 		FVector(9.42, 2.82, -17.7), FVector(9.9, 2.35, -18.35), 12.f, 3.f, 45.f);
+	BuildB12Fixture(this, FVector(9.42, 2.82, -17.7), FVector(9.9, 2.35, -18.35)); // (SARO-ENTRANCE-20261203)
 	Add(TEXT("LabDoor"), TEXT("yard.group"), Site, 17, TEXT("yard.glow.points"), 5,
 		FVector(12.4, 2.635, -2), FVector(11.2, 0, -1.2), 30.f, 5.f, 58.f);
 	Add(TEXT("AnnexSouth"), TEXT("annex.group"), Site, 18, TEXT("annex.glow.points"), 0,
@@ -499,6 +556,22 @@ void AS47Web::UpdateExteriorLighting()
 				if (!P.bStreetHead || !S47StreetLamps::Shine(this, D, LensGlow, L)) D->SetVectorParameterValue(TEXT("EmissiveFactor"), LensGlow);
 			}
 		}
+		// SARO-ENTRANCE-20261203 (s47.look.SaroLightB12Fixture): the B-12 lamp's fixture shown with the switch and its yard, its lens lit with
+		// the lamp, the glint shrunk into the hood (as before at 0)
+		static const FName B12Name(TEXT("S47Exterior_B12Reference"));
+		if (HeroSite >= 0 && P.Set == HeroSite && !P.bAuthoredLens && L->GetFName() == B12Name)
+			if (FB12Fixture* BF = B12Fixtures().Find(this))
+			{
+				const bool bFix = FS47SaroLight::B12Fixture() && ObjAt(P.Node).Shown();
+				if (BF->bShown != bFix) { BF->bShown = bFix; for (const auto& Part : BF->Parts) if (UStaticMeshComponent* PartC = Part.Get()) PartC->SetVisibility(bFix); }
+				if (UMaterialInstanceDynamic* D = BF->Lens.Get())
+				{
+					const FLinearColor Want = bFix && bOn ? HeroColour * (1.5f * K) : FLinearColor::Black;
+					if (!D->K2_GetVectorParameterValue(TEXT("Emissive")).Equals(Want, .0005f)) { D->SetVectorParameterValue(TEXT("Emissive"), Want); D->SetScalarParameterValue(TEXT("EmissivePower"), bFix && bOn ? 2.4f : 0.f); }
+				}
+				const float Glint = FS47SaroLight::B12Fixture() ? B12GlintLens : B12GlintOld;
+				if (BF->Glint != Glint) if (FS47GlowPoints* G = Glow(P.GlowNode); G && G->Pos.IsValidIndex(P.Glow)) { G->SetSize(P.Glow, Glint); BF->Glint = Glint; }
+			}
 		if (bLog && bToggle) UE_LOG(LogTemp, Display, TEXT("S47: exterior %s %s k=%.4f cd=%.2f"), *L->GetName(), bOn ? TEXT("on") : TEXT("off"), K, L->Intensity);
 		P.LastK = SaroDip > 0.f ? K / SaroDip : K; P.bWasOn = bOn; // (SARO-LIGHT: undipped)
 	}

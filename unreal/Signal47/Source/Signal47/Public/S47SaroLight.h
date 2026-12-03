@@ -83,6 +83,10 @@ struct SIGNAL47_API FS47SaroLight
 	static bool NoAir(const ULightComponent* L);
 	/** S47LampLift: no wall-lamp halo sprite for this lamp (the entrance canopy's: it hung under the roof as a ball; s47.look.SaroLightCanopy) */
 	static bool NoHalo(const ULightComponent* L);
+	/** S47LampLift: a SARO wall pack's halo at its lens face (no offset down the beam), SizeM across (s47.look.SaroLightHaloLens) */
+	static bool HaloAtLens(const ULightComponent* L, float& SizeM);
+	/** S47ExteriorLighting: the B-12 vane's reference lamp shows its own small fixture (s47.look.SaroLightB12Fixture) */
+	static bool B12Fixture();
 	/** S47ExteriorLighting: an authored lens's glow colour (the canopy's in the same warm-neutral as its light; Colour else) */
 	static FLinearColor LensColour(const ULightComponent* L, const FLinearColor& Colour);
 	/** S47Lighting: a SARO lamp's bounce, times its indirect (1 else) */

@@ -451,13 +451,20 @@ namespace S47LampLiftLocal
 			const float K = bLit && H.Peak > 0.f ? L->Intensity / H.Peak : 0.f;
 			const float Dist = float(FVector::Dist(EyeUE, L->GetComponentLocation()));
 			const bool bShow = Share > 0.f && K > .002f && Night > .01f && Dist < Reach && !FS47SaroLight::NoHalo(L); // (SARO-ENTRANCE-20261203: not the canopy's)
+			// SARO-ENTRANCE-20261203 (s47.look.SaroLightHaloLens): a SARO wall pack's halo flush at its lens (the light stands 2.5 cm off the
+			// lens's centre), small; any other lamp's a hand out along its beam, as made
+			float LensSize = 0.f;
+			const bool bLens = FS47SaroLight::HaloAtLens(L, LensSize);
+			const FVector Rel = bLens ? FVector::ZeroVector : FVector(10.f, 0.f, 0.f);
+			if (!B->GetRelativeLocation().Equals(Rel, .1f)) B->SetRelativeLocation(Rel);
 			if (bShow)
 			{
 				// the lens's own glow is 1.5 times the feed in the light's colour (S47ExteriorLighting); the halo a share of it
 				const FLinearColor C = L->GetLightColor() * (1.5f * K * Share * Night);
 				if (UMaterialInstanceDynamic* D = H.Mid.Get())
 					if (!D->K2_GetVectorParameterValue(TEXT("Color")).Equals(C, .0005f)) D->SetVectorParameterValue(TEXT("Color"), FLinearColor(C.R, C.G, C.B, 1.f));
-				const float Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
+				float Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
+				if (bLens) Size = FMath::Min(Size, LensSize);
 				if (B->Elements.Num() && !FMath::IsNearlyEqual(Size, H.Size, .01f)) { B->Elements[0].BaseSizeX = B->Elements[0].BaseSizeY = Size * 50.f; H.Size = Size; B->UpdateBounds(); B->MarkRenderStateDirty(); }
 				++HalosNow;
 			}

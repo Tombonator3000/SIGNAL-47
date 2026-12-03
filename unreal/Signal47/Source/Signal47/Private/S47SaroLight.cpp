@@ -46,6 +46,14 @@ namespace S47SaroLightLocal
 	TAutoConsoleVariable<int32> CvCanopy(TEXT("s47.look.SaroLightCanopy"), 1,
 		TEXT("SARO-LIGHT: 1 the entrance canopy's tube (S47Exterior_FireExit) lights in its lens's warm-neutral colour, with no halo ball under the roof and no fog pocket (the door and the landing lit, not a column of air); 0: as the rest of s47.look.SaroLight has it (green-white, halo, pocket)."));
 	const FLinearColor CanopyWarm(1.f, .80f, .58f); // (a warm-white tube, about 3300 K: the lens and the light alike)
+	// SARO-ENTRANCE-20261203 (the owner's floating orb, the same pattern on every pack): S47LampLift's wall-lamp halo hung 10 cm down
+	// each pack's beam, 55 cm across; with FS47SaroHero's packs turned down their walls it sat under the housing as a ball of light
+	TAutoConsoleVariable<float> CvHaloLens(TEXT("s47.look.SaroLightHaloLens"), .18f,
+		TEXT("SARO-LIGHT: metres across a SARO wall pack's halo (WestSouth, WestNorth, LabDoor, WingWest, WingEast, AnnexSouth), drawn at its lens face, not down its beam; 0: as S47LampLift has it (55 cm, 10 cm down the beam)."));
+	// the B-12 comparison vane's reference lamp stood in the air 65 cm before the vane with only a glint: a small hooded lamp on a
+	// gooseneck from the vane's top (S47ExteriorLighting builds it)
+	TAutoConsoleVariable<int32> CvB12Fixture(TEXT("s47.look.SaroLightB12Fixture"), 1,
+		TEXT("SARO-LIGHT: 1 the B-12 vane's reference lamp has a fixture of its own (a hooded lamp on a gooseneck from the vane's top, its lens lit with the lamp, the glint small inside it); 0: the light in the air with its glint, as before."));
 	TAutoConsoleVariable<float> CvPathReach(TEXT("s47.look.SaroLightPathReach"), 60.f,
 		TEXT("SARO-LIGHT: metres from the eye within which a path lamp casts shadows (a key lamp keeps the built 110 m; field posts this plus 20)."));
 
@@ -370,6 +378,19 @@ bool FS47SaroLight::NoAir(const ULightComponent* L)
 	const ERole Role = RoleOf(L);
 	return Role == ERole::Path || Role == ERole::Other;
 }
+
+bool FS47SaroLight::HaloAtLens(const ULightComponent* L, float& SizeM)
+{
+	if (!L || !On()) return false;
+	const float Size = SLL::CvHaloLens.GetValueOnGameThread();
+	if (Size <= 0.f) return false;
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	if (I.Role == ERole::None || !I.bWall || I.bCanopy || I.Role == ERole::Other) return false; // (the six packs: not the canopy, not B-12's lamp)
+	SizeM = FMath::Clamp(Size, .05f, .55f);
+	return true;
+}
+
+bool FS47SaroLight::B12Fixture() { return On() && SLL::CvB12Fixture.GetValueOnGameThread() != 0; }
 
 bool FS47SaroLight::NoHalo(const ULightComponent* L)
 {
