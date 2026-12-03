@@ -62,11 +62,17 @@ namespace S47Gaze
 	SIGNAL47_API bool SlotsSeeThrough(TArrayView<const bool> SlotClear);
 	// GAZE-HIDDEN-20261203 (anchor shots run 8: the array from the control room stopped "by N63 (S47Web_0, StaticMeshComponent, hidden),
 	// 141 m from the eye", the hidden look proxy of dish S-08, manifest node "look:S-08" with an invisible material: such proxies keep
-	// their Visibility collision for the look and use traces). s47.gaze.SkipHidden (1): every pass of ClearTo looks past a part not drawn
-	// in game (not visible, hidden in game, or its owner hidden), as it would past glass; at most 16 hits a pass, as before. 0: as before
-	// (the complex pass stopped at a hidden part unless the point lay inside it). Pure:
-	SIGNAL47_API bool HiddenToEye(bool bVisible, bool bHiddenInGame, bool bOwnerHidden);
+	// their Visibility collision for the look and use traces). Only those are looked past: AS47Web tags its hidden look and pick proxies
+	// (a node with an invisible material under a "look:" node, or an item's) with LookProxyTag at creation. Every other hidden part still
+	// stops the line as before (the town's walls are a collision-less mesh with a hidden collider: S47TownWalls; the Roswell annex roof's
+	// hidden query box: S47RoswellWorld). s47.gaze.SkipHidden (1): every pass of ClearTo looks past a tagged proxy that is not drawn;
+	// at most 16 hits a pass, as before. 0: exactly as before. Pure:
+	inline const FName LookProxyTag = FName(TEXT("S47LookProxy"));
+	SIGNAL47_API bool ProxyToEye(bool bTagged, bool bVisible, bool bHiddenInGame);
 	SIGNAL47_API bool SkipHiddenOn(); // s47.gaze.SkipHidden
+	// The rule against real traces (a self-test with a world): a far-off test actor, a drawn box, a hidden untagged box and a hidden
+	// tagged one in front of a point; lines "ok/FAIL gaze traces: ...". A world whose traces do not meet the boxes: ok, said skipped.
+	SIGNAL47_API bool TraceSelfTest(UWorld* World, TArray<FString>& Lines);
 	// ANCHOR-FIX5-20261203 (tests, logs): ClearTo with what stopped the line: the pass ("complex", "simple", "reverse"), the part (name,
 	// owner, class, hidden) and how far from the eye it was hit.
 	struct FBlock { bool bBlocked = false; FString Pass, What; double FromEyeM = -1; };

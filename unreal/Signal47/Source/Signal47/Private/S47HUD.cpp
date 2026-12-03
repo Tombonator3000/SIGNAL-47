@@ -678,6 +678,8 @@ void AS47HUD::Start()
 		bOk &= S47LightAct::SelfTest(Lines); // LIGHTS-ONE-20261203: one light act a night, the Hive picks which (s47.lights.NoOverlap)
 		S47SelfTestStep(TEXT("S47Gaze::SelfTest & S47FarmAnchors::SelfTest"));
 		bOk &= S47Gaze::SelfTest(Lines) & S47FarmAnchors::SelfTest(Lines); // GAZE-20261203, ANCHOR-FARM-20261203: the shared gaze check, the farm's two anchors
+		S47SelfTestStep(TEXT("S47Gaze::TraceSelfTest"));
+		bOk &= S47Gaze::TraceSelfTest(GetWorld(), Lines); // GAZE-HIDDEN-20261203: only tagged hidden look proxies are looked past, against real traces
 		S47SelfTestStep(TEXT("S47PhotoGaze::SelfTest"));
 		bOk &= S47PhotoGaze::SelfTest(Lines); // PHOTO-GAZE-20261203: a photograph proves the gaze (in the lens's frame and clear: seen; else not)
 		S47SelfTestStep(TEXT("S47SaroAnchors::SelfTest"));

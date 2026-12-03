@@ -11,6 +11,7 @@
 #include "GameFramework/Actor.h"
 #include "CollisionQueryParams.h"
 #include "HAL/IConsoleManager.h"
+#include "Components/BoxComponent.h"
 
 namespace S47GazeLocal
 {
@@ -69,10 +70,10 @@ S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArray
 
 namespace S47GazeLocal
 {
-	TAutoConsoleVariable<int32> CvSkipHidden(TEXT("s47.gaze.SkipHidden"), 1, TEXT("GAZE-HIDDEN-20261203: 1 the shared sight line (S47Gaze::ClearTo: the gaze watchers, the photo's proof, the anchors) looks past any part not drawn in game (not visible, hidden in game, or its owner hidden), such as the dishes' hidden look proxies; at most 16 hits a pass. 0: as before."));
+	TAutoConsoleVariable<int32> CvSkipHidden(TEXT("s47.gaze.SkipHidden"), 1, TEXT("GAZE-HIDDEN-20261203: 1 the shared sight line (S47Gaze::ClearTo: the gaze watchers, the photo's proof, the anchors) looks past the world's hidden look and pick proxies (tagged S47LookProxy by AS47Web: the dishes' look:S-xx and the like); every other hidden part (a wall's hidden collider) still stops it; at most 16 hits a pass. 0: exactly as before."));
 }
 bool S47Gaze::SkipHiddenOn() { return S47GazeLocal::CvSkipHidden.GetValueOnAnyThread() != 0; }
-bool S47Gaze::HiddenToEye(bool bVisible, bool bHiddenInGame, bool bOwnerHidden) { return !bVisible || bHiddenInGame || bOwnerHidden; }
+bool S47Gaze::ProxyToEye(bool bTagged, bool bVisible, bool bHiddenInGame) { return bTagged && (!bVisible || bHiddenInGame); }
 
 bool S47Gaze::SlotsSeeThrough(TArrayView<const bool> SlotClear)
 {
@@ -129,10 +130,10 @@ namespace S47GazeLocal
 			if (FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE) { if (!bReverse) return true; if (!C) { Say(C, Hit); return false; } Q.AddIgnoredComponent(C); continue; }
 			if (!C) { Say(C, Hit); return false; }
 			Q.AddIgnoredComponent(C);
-			// GAZE-HIDDEN-20261203: a part not drawn is no wall to the eye (a look proxy, a collision helper), in every pass
-			if (S47Gaze::SkipHiddenOn() && S47Gaze::HiddenToEye(C->IsVisible(), C->bHiddenInGame, C->GetOwner() && C->GetOwner()->IsHidden())) continue;
+			// GAZE-HIDDEN-20261203: a hidden look or pick proxy (tagged by AS47Web) is no wall to the eye, in every pass; other hidden parts are
+			if (S47Gaze::SkipHiddenOn() && S47Gaze::ProxyToEye(C->ComponentHasTag(S47Gaze::LookProxyTag), C->IsVisible(), C->bHiddenInGame)) continue;
 			if (SeeThrough(C, Hit)) continue; // glass, haze
-			if (Web->OutOfArea(C)) continue; // a part of an area not shown
+			if (Web && Web->OutOfArea(C)) continue; // a part of an area not shown
 			if ((!C->IsVisible() || C->bHiddenInGame) && C->Bounds.GetBox().ExpandBy(5.).IsInside(AtUE)) continue; // a hidden helper round the point
 			if (!bComplex && (!C->IsVisible() || C->bHiddenInGame)) continue; // (simple pass: an unseen blocking shape is no wall to the eye)
 			Say(C, Hit);
@@ -324,9 +325,9 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 	// GAZE-HIDDEN-20261203
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.SkipHidden"));
-		Check(HiddenToEye(false, false, false) && HiddenToEye(true, true, false) && HiddenToEye(true, false, true) && !HiddenToEye(true, false, false)
+		Check(ProxyToEye(true, false, false) && ProxyToEye(true, true, true) && !ProxyToEye(true, true, false) && !ProxyToEye(false, false, false) && !ProxyToEye(false, true, true)
 			&& Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1,
-			TEXT("a part not drawn in game (not visible, hidden in game, its owner hidden) is no wall to the eye; a drawn one is (s47.gaze.SkipHidden 1 by default)"));
+			TEXT("only a hidden look or pick proxy (tagged) is looked past; a hidden untagged part (a wall's collider) and a drawn one still stop the line (s47.gaze.SkipHidden 1 by default)"));
 	}
 	// angles
 	Check(FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(10, 0, 0)), 0., 1e-6) && FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(0, 10, 0)), 90., 1e-6)
@@ -380,5 +381,49 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.Log"));
 		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.gaze.Log is there, 1 by default"));
 	}
+	return bOk;
+}
+
+// GAZE-HIDDEN-20261203: the proxy rule against real traces.
+bool S47Gaze::TraceSelfTest(UWorld* World, TArray<FString>& Lines)
+{
+	if (!World) { Lines.Add(TEXT("ok gaze traces: skipped (no world)")); return true; }
+	FActorSpawnParameters Sp; Sp.ObjectFlags |= RF_Transient; Sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Far(0, 0, -4.e6); // (40 km under the world: nothing of the game near it)
+	AActor* A = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform(Far), Sp);
+	if (!A) { Lines.Add(TEXT("ok gaze traces: skipped (no test actor)")); return true; }
+	// three lanes 10 m apart, each a box 50 cm across 5 m in front of a point 10 m from the eye
+	auto Box = [&](int32 Lane, bool bHidden, bool bTagged)
+	{
+		UBoxComponent* B = NewObject<UBoxComponent>(A);
+		B->SetBoxExtent(FVector(25));
+		B->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		B->SetCollisionResponseToAllChannels(ECR_Ignore);
+		B->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		if (bTagged) B->ComponentTags.Add(LookProxyTag);
+		B->SetWorldLocation(Far + FVector(500, Lane * 1000., 0));
+		B->RegisterComponent();
+		B->SetHiddenInGame(bHidden); B->SetVisibility(!bHidden);
+		return B;
+	};
+	Box(0, false, false); Box(1, true, false); Box(2, true, true);
+	auto Clear = [&](int32 Lane)
+	{
+		const FVector Eye = Far + FVector(0, Lane * 1000., 0), At = Far + FVector(1000, Lane * 1000., 0);
+		return S47GazeLocal::Pass(World, nullptr, Eye, At, At, TArrayView<UPrimitiveComponent* const>(), 60., true, false, nullptr)
+			&& S47GazeLocal::Pass(World, nullptr, Eye, At, At, TArrayView<UPrimitiveComponent* const>(), 60., false, false, nullptr)
+			&& S47GazeLocal::Pass(World, nullptr, At, Eye, At, TArrayView<UPrimitiveComponent* const>(), 60., true, true, nullptr);
+	};
+	bool bOk = true;
+	const bool bDrawn = Clear(0);
+	if (bDrawn) Lines.Add(TEXT("ok gaze traces: skipped (the world's traces did not meet the test boxes yet)"));
+	else
+	{
+		const bool bHidden = Clear(1), bProxy = Clear(2);
+		bOk = !bHidden && bProxy == SkipHiddenOn();
+		Lines.Add(FString::Printf(TEXT("%s gaze traces: a drawn box stops the line; a hidden untagged box (a wall's collider) stops it (%s); a hidden look proxy (tagged) is looked past with s47.gaze.SkipHidden 1 (%s)"),
+			bOk ? TEXT("ok") : TEXT("FAIL"), bHidden ? TEXT("NOT stopped") : TEXT("stopped"), bProxy ? TEXT("looked past") : TEXT("stopped")));
+	}
+	A->Destroy();
 	return bOk;
 }
