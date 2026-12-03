@@ -26,6 +26,8 @@ namespace S47HiveMarkLocal
  // HORROR-CRIT4-20261203 (horror-critique4.md, changes 1 and 3)
  TAutoConsoleVariable<int32> MkCvClean(TEXT("s47.hive.CleanReads"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 1: week 3 and night 28 on TUNE read as an ordinary quiet graph): 1 week 3's too-clean zone round the Hive's carrier on the TUNE zoom is wide (six beat spacings each side, at most a fifth of the plot), ruler-flat (no noise, no spur between its beats) with a hard edge where the noise starts again; nights 28-29 the carrier and its three spurs plain, and where the fourth should stand the floor drops flat for exactly one beat spacing. Weeks 1, 2 and 4 as before. 0: as before."));
  TAutoConsoleVariable<int32> MkCvFallRise(TEXT("s47.hive.FallRising"),1,TEXT("HORROR-CRIT4-20261203 (horror critique 4, change 3: week 4's waterfall blocks were smaller than week 2's): 1 week 4's marked traces in the waterfall are 1.5 times as wide and four rows long (twice week 2's area), the fourth further aside, and the burn after the carrier has gone keeps that size for 180 s. Weeks 1-3 as before. 0: as before."));
+ TAutoConsoleVariable<int32> MkCvFewer(TEXT("s47.hive.MarkFewer"),1,TEXT("MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror critique 3: fourteen channels make the mark wallpaper): 1 the Hive's mark leaves the notebook (indent, margin, map), the dogs (their three too), the truck's dash pulse and the phone's ring; those do what they did without the mark. The printer had no early mark; its night-29/30 sheet stays, and the sheet's margin dots now follow the kept channels only. Kept: TUNE and its waterfall and readout, the OPS line, the ground, the lights, the sound, the photographs, the dishes. s47.hive.MarkOnly and the picture tests still show a cut channel when they ask for it. 0: every channel as before."));
+ TAutoConsoleVariable<int32> MkCvGroundReads(TEXT("s47.hive.GroundReads"),1,TEXT("GROUND-SEEN-20261203 (markworld shots d245: from 5 m with the lamp on them the ground's marks were one faint ring in the dirt; with s47.hive.MarkWorld): 1 the four marks laid as the Hive's mark read as pressed imprints about a metre across (a darker wall, a darkest core, a lighter rim of pressed-up soil, dust pushed out; week 4 fresher and darker with a faint scorch), matte under the lamp's hotspot, laid in the mark's straight line (three 1.85 m apart, the fourth .62 of a step on and half a step inside) and turned round the ring clear of the herd. The ring's other marks as before. 0: exactly as before."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -36,11 +38,12 @@ namespace S47HiveMarkLocal
  int32 SaidNight=0;uint32 SaidTonight=0;
  uint32 SessionN=1;
  uint32 MkTestMask=0; // TUNE-SHOTS-20261203 (SetTestChannels)
+ int32 MkForceFewer=-1,MkForceOn=-1,MkForceOnly=-2; // MARK-FEWER-20261203 (S47HiveMark::FTestHold; -1/-2 the cvars)
  double Was0Full(double Level,double H){return (25.+75.*Level)*H/200.;} // HORROR-CRIT3-20261203: the old carrier height (the self test)
 }
 
-bool S47HiveMark::On(){return S47HiveMarkLocal::MkCvOn.GetValueOnAnyThread()!=0;}
-int32 S47HiveMark::OnlyChannel(){const int32 V=S47HiveMarkLocal::MkCvOnly.GetValueOnAnyThread();return V>=0&&V<int32(EChannel::Count)?V:-1;}
+bool S47HiveMark::On(){using namespace S47HiveMarkLocal;return MkForceOn>=0?MkForceOn!=0:MkCvOn.GetValueOnAnyThread()!=0;}
+int32 S47HiveMark::OnlyChannel(){using namespace S47HiveMarkLocal;const int32 V=MkForceOnly>=-1?MkForceOnly:MkCvOnly.GetValueOnAnyThread();return V>=0&&V<int32(EChannel::Count)?V:-1;}
 void S47HiveMark::SetTestChannels(uint32 Mask)
 {
  FString TuneShotsDir;
@@ -139,11 +142,45 @@ S47HiveMark::FMark S47HiveMark::ForWith(bool bOn,int32 Only,EChannel C,int32 Nig
  Mk.bShow=Budget(C,Night,Seed,ShownTonight);
  return Mk;
 }
+bool S47HiveMark::FewerOn(){using namespace S47HiveMarkLocal;return MkForceFewer>=0?MkForceFewer!=0:MkCvFewer.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::CutWith(bool bFewer,EChannel C,int32 Night)
+{
+ if(!bFewer)return false;
+ switch(C)
+ {
+ case EChannel::Notebook:case EChannel::Dogs:case EChannel::Dash:case EChannel::Phone:return true;
+ case EChannel::Printer:return Night<29; // (the month's sheet on nights 29 and 30 stays)
+ default:return false;
+ }
+}
+bool S47HiveMark::Cut(EChannel C,int32 Night){return CutWith(FewerOn(),C,Night);}
+bool S47HiveMark::Asked(EChannel C)
+{
+ if(int32(C)>=int32(EChannel::Count))return false;
+ return (S47HiveMarkLocal::MkTestMask&(1u<<int32(C)))!=0||OnlyChannel()==int32(C);
+}
+bool S47HiveMark::Refused(EChannel C,int32 Night){return Cut(C,Night)&&!Asked(C);}
+S47HiveMark::FTestHold::FTestHold(int32 bFewer,int32 bOn,int32 Only,uint32 Mask)
+{
+ using namespace S47HiveMarkLocal;
+ WasFewer=MkForceFewer;WasOn=MkForceOn;WasOnly=MkForceOnly;WasMask=MkTestMask;
+ WasBook=MakeUnique<S47HiveAuthor::FBook>(S47HiveAuthor::Live());
+ MkForceFewer=bFewer;MkForceOn=bOn;MkForceOnly=Only;MkTestMask=Mask&((1u<<int32(EChannel::Count))-1u);
+ S47HiveAuthor::Live()=S47HiveAuthor::FBook();
+}
+S47HiveMark::FTestHold::~FTestHold()
+{
+ using namespace S47HiveMarkLocal;
+ MkForceFewer=WasFewer;MkForceOn=WasOn;MkForceOnly=WasOnly;MkTestMask=WasMask;
+ if(WasBook)S47HiveAuthor::Live()=*WasBook;
+}
 S47HiveMark::FMark S47HiveMark::For(EChannel C,int32 Night,int32 Seed,bool bHiveAct,bool bLure)
 {
  // HIVE-MARK3-20261203 (s47.hive.MarkRest): what is one thing to the player is noticed as one (the TUNE zoom and its waterfall)
  // TUNE-SHOTS-20261203: the picture test's channels, every night past the budget (SetTestChannels)
  const int32 OnlyC=int32(C)<int32(EChannel::Count)&&(S47HiveMarkLocal::MkTestMask&(1u<<int32(C)))?int32(C):OnlyChannel();
+ // MARK-FEWER-20261203: a cut channel gets the stage and nothing to show (as with the mark off), unless MarkOnly or the mask asks for it
+ if(Refused(C,Night))return ForWith(false,-1,C,Night,Seed,bHiveAct,bLure,0u,0);
  return ForWith(On(),OnlyC,C,Night,Seed,bHiveAct,bLure,ShownTonight(Night),RestOn()?NoticedGroup(C):Noticed(C));
 }
 
@@ -610,6 +647,64 @@ S47HiveMark::FFallSize S47HiveMark::FallSize(bool bRising,bool bPlain,EStage S)
 }
 float S47HiveMark::FallArea(const FFallSize& Z){return 2.f*Z.Half*float(Z.Rows);}
 
+// ---------------------------------------------------------------- GROUND-SEEN-20261203: the ground's marks read
+bool S47HiveMark::GroundReadsOn(){return S47HiveMarkLocal::MkCvGroundReads.GetValueOnAnyThread()!=0;}
+float S47HiveMark::GroundLum(const FLinearColor& C){return .2126f*C.R+.7152f*C.G+.0722f*C.B;}
+S47HiveMark::FGroundLook S47HiveMark::GroundLook(bool bReads,EStage S)
+{
+ FGroundLook L; // (as before: the old disc, 1.5 x .8 m, dark brown, round the ring)
+ if(!bReads||S==EStage::Three)return L;
+ const double F=S==EStage::Fourth?.55:S==EStage::FourthFirst?.75:S==EStage::Missing?.85:1.;
+ const auto GrTint=[](double V,double G,double B){return FLinearColor(float(V),float(V*G),float(V*B));};
+ L.bReads=true;L.Fresh=F;L.StepM=GroundStepM;
+ L.W=.9+.2*F;L.D=.82+.18*F; // about a metre across, a little more the fresher
+ // matte (no sheen for the lamp's hotspot to turn grey), dark, the core darker still
+ L.Wall=GrTint(FMath::Lerp(.035,.018,F),.8,.6);L.WallRough=1.f; // (matte by roughness alone: the web materials have no Specular parameter)
+ L.CoreK=.6;L.Core=GrTint(FMath::Lerp(.016,.005,F),.8,.62);
+ // the soil pressed up round it, lighter than the dirt
+ L.RimK=1.16+.08*F;L.Rim=GrTint(FMath::Lerp(.30,.40,F),.84,.64);
+ if(F>=.95){L.HaloK=1.9;L.Halo=GrTint(.02,.8,.65);L.HaloOpacity=.55f;L.bScorch=true;} // week 4 and 30: a faint scorch round it
+ else{L.HaloK=1.55+.15*F;L.Halo=GrTint(.33,.85,.64);L.HaloOpacity=float(.22+.18*F);} // dust pushed out
+ return L;
+}
+bool S47HiveMark::GroundLine(EStage S,int32 Index,FVector2D& Out,bool& bOutGap)
+{
+ Out=FVector2D::ZeroVector;bOutGap=false;
+ if(Index<0||Index>3||S==EStage::Three)return false;
+ FVector2D P[4];int32 N=0;
+ Points(S==EStage::Missing?EStage::Fourth:S,P,N);
+ double Lo=P[0].X,Hi=P[0].X;
+ for(const FVector2D& Q:P){Lo=FMath::Min(Lo,Q.X);Hi=FMath::Max(Hi,Q.X);}
+ Out=FVector2D(P[Index].X-.5*(Lo+Hi),P[Index].Y);
+ bOutGap=S==EStage::Missing&&Index==3;
+ return true;
+}
+int32 S47HiveMark::GroundTurn(TArrayView<const FVector2D> Four,TArrayView<const FVector2D> Rest,TArrayView<const FVector2D> Cows,int32 Turns,double ClearM)
+{
+ if(Turns<=0||Cows.Num()==0||(Four.Num()==0&&Rest.Num()==0))return 0;
+ // the least room any of Pts has from a cow at turn K
+ const auto RoomAt=[&](TArrayView<const FVector2D> Pts,int32 K)
+ {
+  const double Th=2.*PI*double(K)/double(Turns),Cs=FMath::Cos(Th),Sn=FMath::Sin(Th);
+  double Room=1e18;
+  for(const FVector2D& Mk:Pts)
+  {
+   const FVector2D R(Mk.X*Cs-Mk.Y*Sn,Mk.X*Sn+Mk.Y*Cs);
+   for(const FVector2D& Cw:Cows)Room=FMath::Min(Room,FVector2D::Distance(R,Cw));
+  }
+  return Room;
+ };
+ for(int32 K=0;K<Turns;++K)if(RoomAt(Four,K)>=ClearM&&RoomAt(Rest,K)>=ClearM)return K; // the whole ring clear
+ int32 Best=0;double BestRoom=-1.;
+ for(int32 K=0;K<Turns;++K)
+ {
+  const double Room=RoomAt(Four,K);
+  if(Room>=ClearM)return K; // the four clear, the rest as it falls
+  if(Room>BestRoom){BestRoom=Room;Best=K;}
+ }
+ return Best;
+}
+
 // ---------------------------------------------------------------- self test (pure)
 bool S47HiveMark::SelfTest(TArray<FString>& Lines)
 {
@@ -950,6 +1045,92 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    bFall&=F2.Half==FallHalf&&F2.Rows==FallRowsTall&&F2.Fourth==FallFourth&&Same(F2,Off2)&&Same(Off4,Off2)&&Was.Half==.009f&&Was.Rows==1&&Was.Fourth==.03f&&Was.BurnS==90.;
    Check(bFall&&CvIs1(TEXT("s47.hive.FallRising")),FString::Printf(TEXT("FallRising: week 4's waterfall trace %.3f against week 2's %.3f (at least 1.5x), wider and longer, the burn longer; weeks 1 and 3 and the switch 0 as before; s47.hive.FallRising default 1"),FallArea(F4),FallArea(F2)));
   }
+ }
+ // 11. MARK-FEWER-20261203: the real For / ForAct with the switch held at 1 and at 0 (an empty book, the mark on, no MarkOnly, no mask)
+ {
+  const IConsoleVariable* FewerCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.MarkFewer"));
+  // the cut list itself: the notebook, the dogs, the dash and the phone every night; the printer before 29 only; nothing else; nothing at 0
+  bool bRule=CutWith(true,EChannel::Printer,28)&&!CutWith(true,EChannel::Printer,29)&&!CutWith(true,EChannel::Printer,30);
+  int32 CutN=0;
+  for(int32 C=0;C<int32(EChannel::Count);++C)
+  {
+   const EChannel Ch=EChannel(C);
+   const bool bListed=Ch==EChannel::Notebook||Ch==EChannel::Dogs||Ch==EChannel::Dash||Ch==EChannel::Phone||Ch==EChannel::Printer;
+   for(int32 Night=1;Night<=30;++Night)bRule&=!CutWith(false,Ch,Night)&&(Night<=28?CutWith(true,Ch,Night)==bListed:CutWith(true,Ch,Night)==(bListed&&Ch!=EChannel::Printer));
+   CutN+=CutWith(true,Ch,1)?1:0;
+  }
+  bRule&=CutN==5;
+  // the real For: each channel, every night, both kinds of ask; at 0 exactly as before (ForWith with the same empty book), at 1 the cut
+  // ones never and the kept ones as before
+  bool bAtZero=true,bAtOne=true;int32 WasShows=0;
+  for(const int32 Fewer:{0,1})
+  {
+   const FTestHold Hold(Fewer);
+   for(int32 Seed=1;Seed<=60;++Seed)for(int32 Night=1;Night<=30;++Night)for(int32 C=0;C<int32(EChannel::Count);++C)for(const bool bLure:{false,true})
+   {
+    const EChannel Ch=EChannel(C);
+    const FMark Was=ForWith(true,-1,Ch,Night,Seed,true,bLure,0u,0);
+    const FMark Got=For(Ch,Night,Seed,true,bLure);
+    const FMark Act=ForAct(Ch,Night,Seed,true);
+    const FMark WasAct=ForWith(true,-1,Ch,Night,Seed,true,StageFor(Night)==EStage::Fourth,0u,0);
+    if(Fewer==0){bAtZero&=Got.bShow==Was.bShow&&Got.Stage==Was.Stage&&Act.bShow==WasAct.bShow;if(CutWith(true,Ch,Night))WasShows+=Was.bShow?1:0;}
+    else if(CutWith(true,Ch,Night))bAtOne&=!Got.bShow&&!Act.bShow&&Got.Stage==Was.Stage&&Refused(Ch,Night);
+    else bAtOne&=Got.bShow==Was.bShow&&Got.Stage==Was.Stage&&Act.bShow==WasAct.bShow&&!Refused(Ch,Night);
+   }
+  }
+  // an explicit ask still shows a cut channel: MarkOnly (the dogs) and the picture mask (the notebook), past the cut
+  bool bAsk=true;
+  {const FTestHold Hold(1,1,int32(EChannel::Dogs));bAsk&=Asked(EChannel::Dogs)&&!Refused(EChannel::Dogs,10)&&For(EChannel::Dogs,10,3,true,true).bShow&&!For(EChannel::Phone,10,3,true,true).bShow;}
+  {const FTestHold Hold(1,1,-1,1u<<uint32(EChannel::Notebook));bAsk&=Asked(EChannel::Notebook)&&For(EChannel::Notebook,17,3,true,false).bShow&&!For(EChannel::Dash,17,3,true,false).bShow;}
+  Check(bRule&&bAtZero&&bAtOne&&WasShows>0&&bAsk&&FewerCv&&FewerCv->GetInt()==1&&FewerOn()==(FewerCv->GetInt()!=0),
+   FString::Printf(TEXT("MarkFewer: the real For at 1 never shows the notebook, the dogs, the dash, the phone, or the printer before 29 (allowed 29-30); at 0 exactly as before (%d cut-channel shows); the kept channels unchanged; MarkOnly and the picture mask still show a cut channel; s47.hive.MarkFewer default 1"),WasShows));
+ }
+ // 10. GROUND-SEEN-20261203 (s47.hive.GroundReads): the ground's marks read from 5 m under the lamp
+ {
+  const IConsoleVariable* GrCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.GroundReads"));
+  // the old disc's constants, as FS47FarmSite::Build and Layout wrote them before (Size(1.5*K,.02,.8*K), Color .035/.028/.02, Roughness .95)
+  const auto IsOldDisc=[](const FGroundLook& A){return !A.bReads&&A.W==1.5&&A.D==.8&&A.Wall==FLinearColor(.035f,.028f,.02f)&&A.WallRough==.95f&&A.CoreK==0.&&A.RimK==0.&&A.HaloK==0.&&A.HaloOpacity==0.f&&!A.bScorch&&A.StepM==0.;};
+  const FLinearColor OldWall(.035f,.028f,.02f);
+  const FGroundLook G2=GroundLook(true,EStage::Fourth),G3=GroundLook(true,EStage::FourthFirst),G4=GroundLook(true,EStage::FourthIsYou);
+  // the switch 0 (and week 1's three): the old disc exactly
+  bool bOld=true;
+  for(const EStage GsSt:{EStage::Three,EStage::Fourth,EStage::FourthFirst,EStage::FourthIsYou,EStage::Missing,EStage::Complete})bOld&=IsOldDisc(GroundLook(false,GsSt));
+  bOld&=IsOldDisc(GroundLook(true,EStage::Three));
+  Check(bOld,TEXT("GroundReads 0 (and week 1's three): the old disc exactly (1.5 x .8 m, .035/.028/.02, roughness .95, no rim, core or dust, round the ring)"));
+  // readable: about a metre, a dark matte wall, a darker core, a rim lighter than the wall, dust or scorch round it
+  bool bRead=true;
+  for(const FGroundLook& G:{G2,G3,G4})
+   bRead&=G.bReads&&G.W>=.8&&G.W<=1.2&&G.D>=.8&&G.D<=1.2&&GroundLum(G.Core)<GroundLum(G.Wall)&&GroundLum(G.Wall)<GroundLum(OldWall)&&GroundLum(G.Rim)>8.f*GroundLum(G.Wall)
+    &&G.RimK>1.&&G.HaloK>G.RimK&&G.CoreK>0.&&G.CoreK<1.&&G.HaloOpacity>0.f&&G.WallRough==1.f&&G.StepM==GroundStepM;
+  Check(bRead,FString::Printf(TEXT("GroundReads: each mark a pressed imprint %.2f-%.2f m across, matte wall, darker core, a rim %.0fx the wall's light, dust or scorch round it"),G2.W,G4.W,GroundLum(G2.Rim)/GroundLum(G2.Wall)));
+  // week 4 stronger than week 2: fresher, darker, larger, more contrast, scorched
+  const bool bStronger=G4.Fresh>G2.Fresh&&GroundLum(G4.Core)<GroundLum(G2.Core)&&GroundLum(G4.Wall)<GroundLum(G2.Wall)&&G4.W>G2.W&&G4.D>G2.D
+   &&GroundLum(G4.Rim)-GroundLum(G4.Core)>GroundLum(G2.Rim)-GroundLum(G2.Core)&&G4.HaloOpacity>G2.HaloOpacity&&G4.bScorch&&!G2.bScorch&&!G3.bScorch
+   &&G3.Fresh>G2.Fresh&&G3.Fresh<G4.Fresh;
+  Check(bStronger,FString::Printf(TEXT("GroundReads: week 4 stronger than week 2 (core %.4f against %.4f, %.2f m against %.2f m, a scorch), week 3 between"),GroundLum(G4.Core),GroundLum(G2.Core),G4.W,G2.W));
+  // the line: three equal steps, the fourth .62 of a step on and half a step inside; week 3 mirrored; 28-29 the gap; week 1 none
+  FVector2D L[4];bool bLGap=false;bool bLine=true;
+  for(int32 I=0;I<4;++I)bLine&=GroundLine(EStage::Fourth,I,L[I],bLGap)&&!bLGap;
+  bLine&=FMath::IsNearlyEqual(L[1].X-L[0].X,1.)&&FMath::IsNearlyEqual(L[2].X-L[1].X,1.)&&FMath::IsNearlyEqual(L[3].X-L[2].X,.62)&&L[0].Y==0.&&L[2].Y==0.&&FMath::IsNearlyEqual(L[3].Y,-.5)
+   &&FMath::IsNearlyEqual(L[0].X+L[3].X,0.);
+  bLine&=GroundLine(EStage::FourthFirst,0,L[0],bLGap)&&GroundLine(EStage::FourthFirst,1,L[1],bLGap)&&FMath::IsNearlyEqual(L[1].X-L[0].X,.62)&&FMath::IsNearlyEqual(L[0].Y,-.5);
+  bLine&=GroundLine(EStage::Missing,3,L[3],bLGap)&&bLGap&&GroundLine(EStage::Missing,2,L[2],bLGap)&&!bLGap&&!GroundLine(EStage::Three,0,L[0],bLGap)&&!GroundLine(EStage::Fourth,4,L[0],bLGap);
+  Check(bLine,TEXT("GroundReads: the four in a line, three a step apart and the fourth .62 of a step on and half a step to the inside; week 3 the fourth first; 28-29 the gap; week 1 not laid so"));
+  // clear of the herd: a cow on the line turns the four round the ring; no cows: as laid; nowhere clear: the most room
+  const FVector2D Four[3]={FVector2D(2.5,0),FVector2D(2.5,1.85),FVector2D(2.5,-1.85)};
+  const FVector2D OnLine[1]={FVector2D(2.5,.5)},Far[1]={FVector2D(-30,0)};
+  const FVector2D NoRest[1]={FVector2D(-40,0)};
+  const int32 Tk=GroundTurn(Four,NoRest,OnLine,9,GroundCowClearM);
+  double TRoom=1e9;{const double Th=2.*PI*Tk/9.;for(const FVector2D& Q:Four)TRoom=FMath::Min(TRoom,FVector2D::Distance(FVector2D(Q.X*FMath::Cos(Th)-Q.Y*FMath::Sin(Th),Q.X*FMath::Sin(Th)+Q.Y*FMath::Cos(Th)),OnLine[0]));}
+  // the rest of the ring counts too: a ring mark on the cow at the four's first clear turn moves them on to a turn where all stand clear
+  const FVector2D RestOnCow[1]={FVector2D(2.5*FMath::Cos(-2.*PI*Tk/9.)-.5*FMath::Sin(-2.*PI*Tk/9.),2.5*FMath::Sin(-2.*PI*Tk/9.)+.5*FMath::Cos(-2.*PI*Tk/9.))}; // (at turn Tk it lies on the cow)
+  const int32 TkAll=GroundTurn(Four,RestOnCow,OnLine,9,GroundCowClearM);
+  // no turn clears the rest (a cow at the middle, every ring mark near it): the four's clear turn still wins
+  const FVector2D GrNearCow[1]={FVector2D(0,0)},GrRingNear[1]={FVector2D(1,0)};
+  const bool bHerd=Tk>0&&TRoom>=GroundCowClearM&&TkAll!=Tk&&TkAll>0&&GroundTurn(Four,NoRest,Far,9,GroundCowClearM)==0&&GroundTurn(Four,NoRest,TArrayView<const FVector2D>(),9,GroundCowClearM)==0
+   &&GroundTurn(Four,GrRingNear,GrNearCow,9,GroundCowClearM)==0;
+  Check(bHerd,FString::Printf(TEXT("GroundReads: a cow on the line turns the four %d step(s) round the ring, %.1f m clear; a ring mark on a cow turns it on (%d); the four first when the whole ring cannot clear; no cow near: as laid"),Tk,TRoom,TkAll));
+  Check(GrCv&&GrCv->GetInt()==1&&GroundReadsOn(),TEXT("s47.hive.GroundReads exists, default 1"));
  }
  return bOk;
 }

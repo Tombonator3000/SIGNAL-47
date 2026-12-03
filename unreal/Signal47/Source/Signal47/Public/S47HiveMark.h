@@ -19,6 +19,8 @@
 //   s47.hive.Mark     1: the channels draw and play the mark. 0: no channel draws it, everything as before.
 //   s47.hive.MarkOnly <channel> (dev, -1 off): only that channel, every night, past the budget (pictures for Tom).
 //   s47.hive.MarkWorld 1: the channels out in the world (HIVE-MARK2-20261203, below); 0: those as before.
+namespace S47HiveAuthor { struct FBook; }
+
 namespace S47HiveMark
 {
  enum class EStage : uint8 { Three, Fourth, FourthFirst, FourthIsYou, Missing, Complete };
@@ -55,6 +57,30 @@ namespace S47HiveMark
  // what was shown tonight and how often the player noticed C given.
  SIGNAL47_API FMark ForWith(bool bOn, int32 Only, EChannel C, int32 Night, int32 Seed, bool bHiveAct, bool bLure, uint32 ShownTonight, int32 Noticed);
  SIGNAL47_API FMark For(EChannel C, int32 Night, int32 Seed, bool bHiveAct, bool bLure);
+ // MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror-critique3.md: "fourteen channels make the mark wallpaper"): s47.hive.MarkFewer 1 cuts
+ // the notebook (indent, margin, map), the dogs (the week-one three too), the truck's dash and the phone's ring: For refuses them (bShow
+ // false, the stage kept), so each does what it did without the mark. The printer had no early mark (nothing asks For for it before night
+ // 29); its night-29/30 sheet stays as it was, and the sheet's margin dots (any channel shown that night) now follow the kept channels
+ // only. Kept: TUNE zoom, waterfall, readout, OPS line, ground, lights, sound, photo, dishes. An explicit ask still shows a cut channel:
+ // s47.hive.MarkOnly or the picture tests' mask (Asked), so dev pictures keep working. 0: every channel as before. ForWith stays pure.
+ SIGNAL47_API bool FewerOn();                                    // s47.hive.MarkFewer
+ SIGNAL47_API bool CutWith(bool bFewer, EChannel C, int32 Night); // pure: the cut channels
+ SIGNAL47_API bool Cut(EChannel C, int32 Night);                  // CutWith(FewerOn(), ...)
+ SIGNAL47_API bool Asked(EChannel C);                             // s47.hive.MarkOnly is C, or C is in the picture tests' mask
+ SIGNAL47_API bool Refused(EChannel C, int32 Night);              // Cut and not Asked: what For refuses
+ // For the self tests: holds the switches (MarkFewer, Mark, MarkOnly; -1 the cvar's own) and the picture mask, and an empty author's
+ // book (nothing shown or noticed), and gives all of them back after.
+ class SIGNAL47_API FTestHold
+ {
+ public:
+  explicit FTestHold(int32 bFewer, int32 bOn = 1, int32 Only = -1, uint32 Mask = 0);
+  ~FTestHold();
+  FTestHold(const FTestHold&) = delete;
+  FTestHold& operator=(const FTestHold&) = delete;
+ private:
+  int32 WasFewer = -1, WasOn = -1, WasOnly = -2; uint32 WasMask = 0;
+  TUniquePtr<S47HiveAuthor::FBook> WasBook;
+ };
 
  // ---- the shape ----
  SIGNAL47_API void Points(EStage S, FVector2D (&Out)[4], int32& OutN); // (0,0),(1,0),(2,0),(2.62,-.5); mirrored in week 3; Missing: N 3, Out[3] the gap
@@ -276,6 +302,37 @@ namespace S47HiveMark
  struct FFallSize { float Half = .009f; int32 Rows = 1; float Fourth = .03f; float BurnHalf = .009f; int32 BurnRows = 1; double BurnS = FallBurnS; };
  SIGNAL47_API FFallSize FallSize(bool bRising, bool bPlain, EStage S);
  SIGNAL47_API float FallArea(const FFallSize& Z); // a trace's area: its width times its rows
+
+ // ---- GROUND-SEEN-20261203 (markworld shots d245: 5 m off with the lamp on them the marks were one faint ring in the dirt) ----
+ // s47.hive.GroundReads (1; with s47.hive.MarkWorld): the four marks laid as the Hive's mark (GroundSlot's stages) read as pressed
+ // imprints: a darker wall, a darkest core, a lighter rim of soil pressed up round them and dust pushed out (week 4: a faint scorch
+ // instead), matte so the lamp's hotspot does not turn them into a grey plate; and they lie in the mark's own straight line (three
+ // GroundStepM apart, the fourth .62 of a step on and half a step to the inside), turned round the ring clear of the herd (GroundTurn).
+ // The ring's other marks as before. 0: exactly as before (the old disc round the ring).
+ SIGNAL47_API bool GroundReadsOn();
+ inline constexpr double GroundStepM = 1.85, GroundCowClearM = 2.4;
+ // Pure: how a Hive mark looks on the ground. bReads false (or week 1's three): the old disc, W x D 1.5 x .8 m, StepM 0 (round the
+ // ring). Sizes in metres at full size (the site scales them on a street front); colours linear albedo.
+ struct FGroundLook
+ {
+  bool bReads = false;
+  double W = 1.5, D = .8;                                    // the pressed wall
+  FLinearColor Wall = FLinearColor(.035f, .028f, .02f); float WallRough = .95f; // (matte by roughness alone: no Specular parameter on the web materials)
+  double CoreK = 0; FLinearColor Core = FLinearColor::Black;  // the deepest part, of the wall's size (0: none)
+  double RimK = 0; FLinearColor Rim = FLinearColor::Black;    // soil pressed up round it (0: none)
+  double HaloK = 0; FLinearColor Halo = FLinearColor::Black; float HaloOpacity = 0.f; bool bScorch = false; // dust pushed out; week 4 a scorch
+  double StepM = 0;                                          // > 0: the four in the mark's straight line this far apart
+  double Fresh = 0;                                          // 0..1: week 2 .55, week 3 .75, nights 28-29 .85, week 4 and 30 1
+ };
+ SIGNAL47_API FGroundLook GroundLook(bool bReads, EStage S);
+ SIGNAL47_API float GroundLum(const FLinearColor& C); // a colour's luminance (the self test's "darker")
+ // Pure: the Index'th (0..3) of the four in the line, in steps: X along the line (centred on it), Y to the side (< 0: toward the
+ // ring's middle). Week 3 mirrored, Missing: the gap's place (bOutGap). False: week 1's three or Index out of range.
+ SIGNAL47_API bool GroundLine(EStage S, int32 Index, FVector2D& Out, bool& bOutGap);
+ // Pure: of Turns equal turns of the ring (k * 2 pi / Turns, the ring's own steps), the first where the Four and the Rest of the ring
+ // (offsets from the middle at turn 0) all stand ClearM from every cow (offsets from the middle); none: the first where the Four do;
+ // none: the one with the most room for the Four. 0 with no cows.
+ SIGNAL47_API int32 GroundTurn(TArrayView<const FVector2D> Four, TArrayView<const FVector2D> Rest, TArrayView<const FVector2D> Cows, int32 Turns, double ClearM);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

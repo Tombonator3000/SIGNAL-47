@@ -14,9 +14,14 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "S47Atmos.h"
+#include "S47Cryptid.h"
+#include "S47DevWaves.h"
 #include "S47EyeAdapt.h"
+#include "S47Freeform.h"
+#include "S47Happenings.h"
 #include "S47IndoorAudio.h"
 #include "S47Main.h"
+#include "S47NightRhythm.h"
 #include "Components/PostProcessComponent.h"
 #include "EngineUtils.h"
 #include "S47Look86.h"
@@ -56,8 +61,22 @@ namespace S47NightLookLocal
 	TAutoConsoleVariable<float> CvFloorDipTo(TEXT("s47.night.FloorDip.To"), 1.f, TEXT("LIGHT-EYE-20261203: the floor at the dip's deepest (1: no lift at a half moon, about as before 16 Nov; s47.night.Floor is 1.8)."));
 	TAutoConsoleVariable<float> CvFloorDipIn(TEXT("s47.night.FloorDip.InSecs"), 4.f, TEXT("LIGHT-EYE-20261203: seconds the dark takes to come down (3 to 6 the aim)."));
 	TAutoConsoleVariable<float> CvFloorDipOut(TEXT("s47.night.FloorDip.OutSecs"), 10.f, TEXT("LIGHT-EYE-20261203: seconds the moonlight takes to come back after."));
+	TAutoConsoleVariable<int32> CvFloorDipLies(TEXT("s47.night.FloorDipLies"), 1,
+		TEXT("FLOORDIP-LIES-20261203 (Tom 3 Dec 08:45 «FloorDip lies»): 1 (default) the night floor (s47.night.FloorDip) also dips now and then with nothing there, so the dark never surely means an enemy: ")
+		TEXT("none in week one, about one a night in week two, two in week three, two or three in week four; only after 22:00, 8 to 25 s each, from the game's seed (the same night plays the same), with a real dip's depth and ease. ")
+		TEXT("Never during a real dip, a cryptid's quiet, INVASION, night 29 in the cinema refuge, or under SARO's roofs. No sound, no HUD, the Omen never hears of it. 0: exactly as before (only real dips)."));
 	double DipK = 0, DipShown = 0;
 	bool bDipSaid = false;
+	// FLOORDIP-LIES-20261203: a real dip (from its first want until the floor is back) holds false ones off; the window last said (logs)
+	bool bRealDip = false;
+	double FalseSaidHour = -1;
+	// the night's false windows, drawn once a night (no work each frame)
+	TArray<S47NightLook::FFalseDip> LieDips;
+	int32 LieSeed = 0, LieNight = -1;
+	constexpr uint32 SaltLieN = 0x4c49454eu, SaltLieAt = 0x4c494541u, SaltLieLen = 0x4c49454cu, SaltLieLvl = 0x4c49454bu;
+	constexpr double LieFromHour = 22.25, LieToHour = 28.75, LieMinS = 8, LieMaxS = 25, LieLevelLo = .45, LieLevelHi = .9;
+	// the night's clock runs 11 hours in 45 played minutes (FS47FreeformSession::AdvanceClock): a dip's played seconds as the clock's hours
+	constexpr double LieHoursPerSec = 11.0 / 2700.0;
 
 	const TCHAR* MaterialPath = TEXT("/Game/Signal47/Look/M_StationLook.M_StationLook");
 	constexpr double SkyKeep = 1000;            // as the gas station's: the sky dome is kept down to a weight of 1/2000
@@ -254,6 +273,55 @@ double S47NightLook::DipStep(double& K, double Want, double Dt, double InSecs, d
 
 double S47NightLook::DipNow() { return SNLK::DipShown; }
 
+int32 S47NightLook::FalseDipCount(int32 Seed, int32 Night)
+{
+	if (Night < 1) return 0;
+	const int32 Week = FMath::Clamp((Night - 1) / 7 + 1, 1, 4);   // nights after the month count as week four
+	if (Week <= 1) return 0;
+	if (Week == 2) return 1;
+	if (Week == 3) return 2;
+	return 2 + (FS47NightRhythm::Roll(Seed, Night, SNLK::SaltLieN) < .5f ? 1 : 0);
+}
+
+void S47NightLook::FalseDips(int32 Seed, int32 Night, TArray<FFalseDip>& Out)
+{
+	Out.Reset();
+	const int32 N = FalseDipCount(Seed, Night);
+	if (N <= 0) return;
+	// one in each even share of 22:15 to 04:45, never two together; where in its share, how long and how deep from the seed
+	const double Share = (SNLK::LieToHour - SNLK::LieFromHour) / N;
+	for (int32 I = 0; I < N; ++I)
+	{
+		const uint32 Salt = uint32(I) * 0x9e3779b9u;
+		FFalseDip D;
+		D.Secs = SNLK::LieMinS + double(FS47NightRhythm::Roll(Seed, Night, SNLK::SaltLieLen ^ Salt)) * (SNLK::LieMaxS - SNLK::LieMinS);
+		D.FromHour = SNLK::LieFromHour + I * Share + double(FS47NightRhythm::Roll(Seed, Night, SNLK::SaltLieAt ^ Salt)) * FMath::Max(0.0, Share - D.Secs * SNLK::LieHoursPerSec);
+		D.Level = SNLK::LieLevelLo + double(FS47NightRhythm::Roll(Seed, Night, SNLK::SaltLieLvl ^ Salt)) * (SNLK::LieLevelHi - SNLK::LieLevelLo);
+		Out.Add(D);
+	}
+}
+
+double S47NightLook::FalseDipWanted(bool bLies, bool bFreeform, double Night, int32 Seed, int32 NightNo, double NightHour, bool bBlocked)
+{
+	if (!bLies || !bFreeform || bBlocked || !FMath::IsFinite(NightHour) || NightHour < 22.0) return 0;
+	TArray<FFalseDip> Dips;
+	FalseDips(Seed, NightNo, Dips);
+	return FalseDipWantedIn(true, true, Night, Dips, NightHour, false);
+}
+
+double S47NightLook::FalseDipWantedIn(bool bLies, bool bFreeform, double Night, const TArray<FFalseDip>& Dips, double NightHour, bool bBlocked)
+{
+	if (!bLies || !bFreeform || bBlocked || !FMath::IsFinite(NightHour) || NightHour < 22.0) return 0;
+	for (const FFalseDip& D : Dips)
+		if (NightHour >= D.FromHour && NightHour < D.FromHour + D.Secs * SNLK::LieHoursPerSec) return DipWanted(true, true, Night, D.Level);   // a real one's curve
+	return 0;
+}
+
+bool S47NightLook::FalseDipBlocked(bool bRealDip, bool bHush, bool bInvasion, bool bUnderSaro, bool bCinema29)
+{
+	return bRealDip || bHush || bInvasion || bUnderSaro || bCinema29;
+}
+
 double S47NightLook::EvNow() { return SNLK::Ev; }
 S47NightLook::FLook S47NightLook::LookNow() { return SNLK::Now; }
 double S47NightLook::RoomLitNow() { return SNLK::RoomLit; }
@@ -305,10 +373,43 @@ void S47NightLook::Step(AS47Web* W, double Daylight)
 		const bool bDip = SNLK::CvFloorDip.GetValueOnGameThread() != 0;
 		const bool bFree = M && M->IsFreeform() && !bFinale;
 		const double Real = bFree && M->Omen.IsValid() ? M->Omen->LevelThreat() : 0.0;   // (a creature or an encounter: no "script:" nor "dread:" cue)
-		if (!bDip) { SNLK::DipK = 0; SNLK::DipShown = 0; FS47Sky::FloorDipNow = 0; }
+		if (!bDip) { SNLK::DipK = 0; SNLK::DipShown = 0; FS47Sky::FloorDipNow = 0; SNLK::bRealDip = false; }
 		else
 		{
-			SNLK::DipShown = DipStep(SNLK::DipK, DipWanted(true, bFree, Night, Real), Dt,
+			const double RealWant = DipWanted(true, bFree, Night, Real);
+			// FLOORDIP-LIES-20261203: now and then the same dark with nothing there (s47.night.FloorDipLies). Only the floor hears of it.
+			if (RealWant > 0) SNLK::bRealDip = true;
+			else if (SNLK::DipK <= 0) SNLK::bRealDip = false;
+			double LieWant = 0;
+			const bool bLies = SNLK::CvFloorDipLies.GetValueOnGameThread() != 0;
+			if (bLies && bFree && M->Freeform.IsValid() && Night > 0 && !M->Freeform->Held())
+			{
+				const FS47FreeformSession& F = *M->Freeform;
+				const double Clock = F.Clock();
+				const int32 NightNo = FS47FreeformSession::NightOf(Clock);
+				const double Hour = FS47Happenings::NightHour(Clock);
+				if (NightNo != SNLK::LieNight || F.Seed() != SNLK::LieSeed)
+				{
+					SNLK::LieNight = NightNo; SNLK::LieSeed = F.Seed();
+					FalseDips(SNLK::LieSeed, SNLK::LieNight, SNLK::LieDips);
+				}
+				// only while a window is open are the blocks asked (the area's name, the room's probe)
+				const double Open = FalseDipWantedIn(true, true, Night, SNLK::LieDips, Hour, false);
+				if (Open > 0)
+				{
+					const bool bInvasion = FS47DevWaves::On(M) || FS47Sky::InvasionLift != 1.0;   // INVASION running (its stage holds its own lift)
+					const bool bUnderSaro = !bOpen && W->Area() == TEXT("saro");
+					const bool bCinema29 = NightNo == S47Cryptid::StandNight
+						&& (S47Cryptid::Yields() || S47RoomTone::ForRoom(S47IndoorAudio::LastProbe().Room) == S47RoomTone::EBuilding::Cinema);
+					LieWant = FalseDipBlocked(SNLK::bRealDip, S47Cryptid::Hush(), bInvasion, bUnderSaro, bCinema29) ? 0.0 : Open;
+				}
+				if (LieWant > 0 && FMath::Abs(Hour - SNLK::FalseSaidHour) > .25)
+				{
+					SNLK::FalseSaidHour = Hour;
+					UE_LOG(LogS47NightLook, Display, TEXT("S47: night floor dips with nothing there (s47.night.FloorDipLies): night %d at %.2f h, want %.2f"), NightNo, Hour, LieWant);
+				}
+			}
+			SNLK::DipShown = DipStep(SNLK::DipK, FMath::Max(RealWant, LieWant), Dt,
 				SNLK::CvFloorDipIn.GetValueOnGameThread(), SNLK::CvFloorDipOut.GetValueOnGameThread());
 			FS47Sky::FloorDipNow = SNLK::DipShown;
 			FS47Sky::FloorDipTo = FMath::Clamp(double(SNLK::CvFloorDipTo.GetValueOnGameThread()), 0.0, 9.0);
@@ -437,6 +538,69 @@ bool S47NightLook::SelfTest(TArray<FString>& Lines)
 		const double Fl = 1.8;
 		Check(FS47Sky::DippedFloor(Fl, 0, 1) == Fl && FS47Sky::DippedFloor(Fl, 1, 1) == 1 && FMath::IsNearlyEqual(FS47Sky::DippedFloor(Fl, .5, 1), 1.4, 1e-9) && FS47Sky::DippedFloor(Fl, 1, 5) == Fl
 			&& FS47Sky::DippedFloor(Fl, 2, 1) == 1, TEXT("floor dip: Tom's floor at 0, the dip's floor at 1, never lighter than his (LIGHT-EYE)"));
+	}
+	// FLOORDIP-LIES-20261203: the dark lies now and then, from the seed, after 22:00, never in week one, never in a quiet, off at 0
+	{
+		IConsoleVariable* LiesVar = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.night.FloorDipLies"));
+		Check(LiesVar != nullptr && LiesVar->GetDefaultValue() == TEXT("1"),
+			TEXT("floor dip lies: s47.night.FloorDipLies exists and is 1 by default (whatever it is set to now) (FLOORDIP-LIES)"));
+		// each block alone holds a false dip off; none: it dips
+		Check(!FalseDipBlocked(false, false, false, false, false) && FalseDipBlocked(true, false, false, false, false) && FalseDipBlocked(false, true, false, false, false)
+			&& FalseDipBlocked(false, false, true, false, false) && FalseDipBlocked(false, false, false, true, false) && FalseDipBlocked(false, false, false, false, true),
+			TEXT("floor dip lies: a real dip, a cryptid's quiet (Hush), INVASION, SARO's roofs and night 29's cinema each hold it off (FLOORDIP-LIES)"));
+		// not vacuous: the hour a week-three window dips gives nothing in week one, nor with the switch off, nor blocked
+		{
+			bool bReal = true;
+			int32 Tried = 0;
+			for (int32 Seed = 1; Seed <= 10; ++Seed)
+			{
+				TArray<FFalseDip> W3;
+				FalseDips(Seed, 17, W3);
+				for (const FFalseDip& D : W3)
+				{
+					const double Mid = D.FromHour + .5 * D.Secs * SNLK::LieHoursPerSec;
+					++Tried;
+					bReal &= FalseDipWanted(true, true, 1, Seed, 17, Mid, false) > 0;
+					bReal &= FalseDipWantedIn(true, true, 1, W3, Mid, false) > 0 && FalseDipWantedIn(false, true, 1, W3, Mid, false) == 0
+						&& FalseDipWanted(false, true, 1, Seed, 17, Mid, false) == 0
+						&& FalseDipWanted(true, true, 1, Seed, 17, Mid, FalseDipBlocked(false, true, false, false, false)) == 0;
+					for (int32 Nt = 1; Nt <= 7; ++Nt) bReal &= FalseDipWanted(true, true, 1, Seed, Nt, Mid, false) == 0 && FalseDipCount(Seed, Nt) == 0;
+				}
+			}
+			Check(bReal && Tried == 20, TEXT("floor dip lies: a window that dips with the switch on gives none with it off, none blocked, none at that hour in week one (FLOORDIP-LIES)"));
+		}
+		bool bSame = true, bCount = true, bWhen = true, bWeekOne = true, bBlock = true, bOff = true, bSome = true;
+		int32 Week4Two = 0, Week4Three = 0;
+		for (int32 Seed = 1; Seed <= 40; ++Seed)
+			for (int32 Nt = 1; Nt <= 30; ++Nt)
+			{
+				TArray<FFalseDip> A, B;
+				FalseDips(Seed, Nt, A); FalseDips(Seed, Nt, B);
+				bSame &= A.Num() == B.Num();
+				for (int32 I = 0; I < A.Num() && I < B.Num(); ++I) bSame &= A[I].FromHour == B[I].FromHour && A[I].Secs == B[I].Secs && A[I].Level == B[I].Level;
+				const int32 Week = FMath::Clamp((Nt - 1) / 7 + 1, 1, 4), Num = A.Num();
+				bCount &= Week == 1 ? Num == 0 : Week == 2 ? Num == 1 : Week == 3 ? Num == 2 : Num >= 2 && Num <= 3;
+				if (Week == 4) { Week4Two += Num == 2 ? 1 : 0; Week4Three += Num == 3 ? 1 : 0; }
+				bWeekOne &= Week > 1 || (FalseDipWanted(true, true, 1, Seed, Nt, 23.0, false) == 0 && FalseDipWanted(true, true, 1, Seed, Nt, 26.5, false) == 0);
+				double Last = 0;
+				for (const FFalseDip& D : A)
+				{
+					bWhen &= D.FromHour >= 22.0 && D.FromHour >= Last && D.Secs >= 8 && D.Secs <= 25 && D.FromHour + D.Secs * SNLK::LieHoursPerSec <= 29.0;
+					const double Before = D.FromHour - .01, Mid = D.FromHour + .5 * D.Secs * SNLK::LieHoursPerSec;
+					const double In = FalseDipWanted(true, true, 1, Seed, Nt, Mid, false);
+					bSome &= In > 0 && In <= 1 && (Before < Last || FalseDipWanted(true, true, 1, Seed, Nt, Before, false) == 0);
+					Last = D.FromHour + D.Secs * SNLK::LieHoursPerSec;
+					bBlock &= FalseDipWanted(true, true, 1, Seed, Nt, Mid, true) == 0;          // a cryptid's quiet (Hush), a real dip, INVASION, the refuge
+					bOff &= FalseDipWanted(false, true, 1, Seed, Nt, Mid, false) == 0 && FalseDipWanted(true, false, 1, Seed, Nt, Mid, false) == 0
+						&& FalseDipWanted(true, true, 0, Seed, Nt, Mid, false) == 0;
+				}
+				for (double Hr = 18; Hr < 22; Hr += 1.0 / 60) bWhen &= FalseDipWanted(true, true, 1, Seed, Nt, Hr, false) == 0;
+			}
+		Check(bSame, TEXT("floor dip lies: the same seed and night give the same windows (FLOORDIP-LIES)"));
+		Check(bCount && Week4Two > 0 && Week4Three > 0, *FString::Printf(TEXT("floor dip lies: none in week one, 1 a night in week two, 2 in week three, 2 or 3 in week four (%d/%d) (FLOORDIP-LIES)"), Week4Two, Week4Three));
+		Check(bWhen && bWeekOne, TEXT("floor dip lies: never before 22:00 nor in week one; 8 to 25 s each, one after another, over by 05:00 (FLOORDIP-LIES)"));
+		Check(bSome && bBlock, TEXT("floor dip lies: a real dip's depth in its window, none while blocked (Hush, a real dip, INVASION, the refuge) (FLOORDIP-LIES)"));
+		Check(bOff, TEXT("floor dip lies: s47.night.FloorDipLies 0, outside Freeform or by day: none (FLOORDIP-LIES)"));
 	}
 	bOk &= S47Atmos::HorrorPocketSelfTest(Lines);
 	return bOk;

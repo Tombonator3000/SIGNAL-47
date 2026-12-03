@@ -13,6 +13,7 @@
 #include "S47CarPaint.h"
 #include "S47TripoCreature.h"
 #include "S47EyeGlint.h"
+#include "S47Flashlight.h"
 #include "S47Sky.h"
 #include "S47FreeformInWorldTest.h"
 #include "S47FieldRadio.h"
@@ -300,6 +301,8 @@ void US47Main::Step(double Dt)
 	if (Sideband) Sideband->Step(Mode == EMode::Play && !bPausedByMenu && !bOpening ? Dt : 0.);
 	// main.ts: the face's print come up, seenStep, curveStep, then the night's things (S47Night.cpp)
 	if (Night && !bOpening) Night->Step(Dt);
+	// SHADE-GLINT-20261203: the Shadow Man's faint eye glint is lit by the flashlight's edge (S47EyeGlint::EdgeK)
+	S47EyeGlint::SetLamp(Night && Night->Flashlight.IsValid() ? Night->Flashlight->Light() : nullptr);
 	if (Player) S47EyeGlint::Step(Player->EyeUE(), Life && Life->Sky.IsValid() ? Life->Sky->Daylight() : 0.);
 	// main.ts: every frame, the dishes' lamps, the sky light, the reel's own timer (S47SaroNight.cpp)
 	if (!bFree && SaroNight && !bOpening) SaroNight->Frame(Dt);
