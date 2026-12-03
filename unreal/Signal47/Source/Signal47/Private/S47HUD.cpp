@@ -318,6 +318,7 @@
 #include "S47UfoClose.h"
 #include "S47LightAct.h"
 #include "S47Gaze.h"
+#include "S47Cryptid.h"
 #include "S47FarmAnchors.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
@@ -459,6 +460,9 @@ void AS47HUD::Start()
 		// ALIEN-AGENDA-20261124: the checks before it hold the behaviour they were written for (s47.alien.Agenda 0, as before); the agenda's own
 		// checks (S47AlienAgenda::SelfTest, below) hold it on where they ask
 		const S47AlienAgenda::FTestHold AgendaAsBefore(0);
+		// CRYPTID-ARC (3 Dec, s47.cryptid.Arc on by default): the checks written for S47EarlyJN's weeks hold the Arc at 0 as before; the
+		// cryptid checks that ask for the Arc hold it at 1 themselves (S47Cryptid::FTestHold)
+		const S47Cryptid::FTestHold ArcAsBefore(-1,0,-1);
 		S47SelfTestStep(TEXT("S47Docs::SelfTest"));
 		bool bOk = S47Docs::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47AlienAgenda::SelfTest"));
