@@ -40,6 +40,9 @@ class FS47CameraMoment;
 //            put it a few seconds before the sight, as the warning. Heard on the night's own bed only (FS47Ambience::Hush).
 //   tube     N1110 (PLAY-31-34): tube N (2 or 3) of the control room's ceiling tubes sparks and dies for good in this game (saved, kept through
 //            Continue and a change of area; the working light, tubes 0 and 1, is never touched). Not kept in an F10 run.
+//   cmd      EVENT-VOCAB-20261204: cmd, one world command (S47WorldCmd.h): "<kind>[:<id>] <verb> [duration] [intensity] [seed]",
+//            e.g. "room:control off", "town:lamps pulse", "door:exitDoor lock"; words ({...}) filled. light (town, lamp), show and hide
+//            go through the same dispatcher and keep their names.
 //   camera_snap  N1110: the view snaps toward pos/point and closes in to fov degrees over in seconds, holds hold seconds and eases
 //            back over out (FS47CameraMoment); shake 0 to 1 as it lands; scare: a bought hit with it (soft, hard, braam, swell).
 // Story only (STORY-ON-FREEFORM-01, step 4; Content/Director/Story/beats, S47StoryDirector.h): Freeform's lint (Lint) refuses them,
@@ -64,7 +67,7 @@ class FS47CameraMoment;
 // seed, the same each night it is asked), if (conditions). Asked by the night's happenings (FS47Happenings::StartEvent) before the
 // rhythm, never for an F10 start.
 
-enum class ES47Beat : uint8 { Sound, Tone, Printer, Light, Tv, Line, Thought, Toast, Evidence, Map, Prop, Show, Hide, Shake, CameraSnap, Silence, Tube, Flag, Start, Clock, Objective, Scene, Shot, Telex, End, Count };
+enum class ES47Beat : uint8 { Sound, Tone, Printer, Light, Tv, Line, Thought, Toast, Evidence, Map, Prop, Show, Hide, Shake, CameraSnap, Silence, Tube, Flag, Start, Clock, Objective, Scene, Shot, Telex, End, Cmd, Count };
 
 struct FS47Beat
 {
@@ -90,6 +93,7 @@ struct FS47Beat
  FString Flag,Script,Happening;
  FString Event; // step 6: start's Freeform Director event (director.json), started for the story (FS47FreeformDirector::StartForStory)
  bool bSet=true;
+ FString Cmd; // EVENT-VOCAB-20261204: the cmd beat's world command, "<kind>[:<id>] <verb> [duration] [intensity] [seed]" (S47WorldCmd.h)
  bool bForce=false; // step 6 (night act): "force": true, start's happening is started for the story (FS47Happenings::StartForStory)
  double AtLeast=-1;
  TArray<FS47ScriptCond> If,Wait;

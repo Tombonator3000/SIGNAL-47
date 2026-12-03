@@ -27,6 +27,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "S47WorldCmd.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -40,7 +41,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47EventScript,Log,All);
 
 namespace S47EventScriptLocal
 {
- const TCHAR* const Names[int32(ES47Beat::Count)]={TEXT("sound"),TEXT("tone"),TEXT("printer"),TEXT("light"),TEXT("tv"),TEXT("line"),TEXT("thought"),TEXT("toast"),TEXT("evidence"),TEXT("map"),TEXT("prop"),TEXT("show"),TEXT("hide"),TEXT("shake"),TEXT("camera_snap"),TEXT("silence"),TEXT("tube"),TEXT("flag"),TEXT("start"),TEXT("clock"),TEXT("objective"),TEXT("scene"),TEXT("shot"),TEXT("telex"),TEXT("end")};
+ const TCHAR* const Names[int32(ES47Beat::Count)]={TEXT("sound"),TEXT("tone"),TEXT("printer"),TEXT("light"),TEXT("tv"),TEXT("line"),TEXT("thought"),TEXT("toast"),TEXT("evidence"),TEXT("map"),TEXT("prop"),TEXT("show"),TEXT("hide"),TEXT("shake"),TEXT("camera_snap"),TEXT("silence"),TEXT("tube"),TEXT("flag"),TEXT("start"),TEXT("clock"),TEXT("objective"),TEXT("scene"),TEXT("shot"),TEXT("telex"),TEXT("end"),TEXT("cmd")};
  // Besides the scripted events' conditions (S47Script::CondKinds): in the SARO building, and the scene's area by name.
  // STORY-ON-FREEFORM-01 (step 4): and the story's flags, read by every script but let through only by the story store's lint.
  // CALMGATE-20261117: and cow_in_view (S47EventScript::CowInViewNow), the cow alarm's: a real cow in sight.
@@ -56,6 +57,14 @@ namespace S47EventScriptLocal
  // The printer at the rack, where the night's events have always run it (scene metres at SARO).
  const FVector PrinterAt(-4,1,2);
  const TCHAR* const LampFrom=TEXT("eventscript");
+ // EVENT-VOCAB-20261204 (S47WorldCmd.h): the beats that act on a thing in the world as one command each, through the one dispatcher.
+ // The same calls as before (the routes are the old code), and one "S47: cmd" line each.
+ FS47WorldCmd Cmd(const TCHAR* Kind,const FString& Id,ES47Verb Verb,double Duration=0,double Intensity=1)
+ {
+  FS47WorldCmd C;C.Kind=Kind;C.Id=Id;C.Verb=Verb;C.Duration=Duration;C.Intensity=Intensity;C.Source=LampFrom;
+  return C;
+ }
+ void Steady(US47Main* M){S47WorldCmd::Apply(M,Cmd(TEXT("flashlight"),FString(),ES47Verb::On));}
  constexpr int32 MostRuns=8;
  constexpr double MostSeconds=600;
 
@@ -143,6 +152,7 @@ namespace S47EventScriptLocal
   if(B.Do==ES47Beat::Start){B.Script=S47J::Str(J,TEXT("script"));B.Happening=S47J::Str(J,TEXT("happening"));B.Event=S47J::Str(J,TEXT("event"));B.bForce=S47J::Bool(J,TEXT("force"),false);}
   if(B.Do==ES47Beat::Clock&&!S47EventScript::ParseNightHour(S47J::Str(J,TEXT("at_least")),B.AtLeast))B.AtLeast=-1;
   if(B.Do==ES47Beat::Telex){B.Name=S47J::Str(J,TEXT("title"));B.Kind=S47J::Str(J,TEXT("stamp"));} // STORY steg 6 (the morning act): the sheet's title and stamp
+  if(B.Do==ES47Beat::Cmd)B.Cmd=S47J::Str(J,TEXT("cmd")); // EVENT-VOCAB-20261204: one world command (S47WorldCmd.h)
   return CondsFrom(J,TEXT("if"),B.If,Why)&&CondsFrom(J,TEXT("wait"),B.Wait,Why);
  }
  // The words a text asks for: {az} -> az.
@@ -304,6 +314,14 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
    Need(!B.Pos.IsSet()||!B.Pos2.IsSet()||FVector::Dist(B.Pos.GetValue(),B.Pos2.GetValue())<=S47Shot::MostTravel,TEXT("the two eyes are at most 200 m apart"));
    Need(!B.Pos.IsSet()||!B.Look.IsSet()||FVector::Dist(B.Pos.GetValue(),B.Look.GetValue())>=S47Shot::LeastReach,TEXT("the eye is on the point it looks at"));
    break;
+  case ES47Beat::Cmd: // EVENT-VOCAB-20261204: a command with {words} is read when they are filled (S47WorldCmd::ApplyText logs it if it does not read)
+  {
+   FS47WorldCmd Parsed;FString CmdWhy;
+   if(B.Cmd.Contains(TEXT("{")))break;
+   Need(S47WorldCmd::Parse(B.Cmd,Parsed,CmdWhy),TEXT("needs cmd, a world command: <kind>[:<id>] <verb> [duration] [intensity] [seed] (S47WorldCmd.h)"));
+   if(CmdWhy.IsEmpty()&&!S47WorldCmd::Routed(Parsed.Kind))Warn(FString::Printf(TEXT("%s: cmd target kind \"%s\" is not routed: it does nothing"),*At,*Parsed.Kind));
+   break;
+  }
   case ES47Beat::Silence:Need(B.Secs>=.5&&B.Secs<=30,TEXT("needs secs, 0.5 to 30: how long the night holds still"));break; // N1110 (level is checked as strength)
   case ES47Beat::Flag:Need(S47EventScript::ValidFlagId(B.Flag),TEXT("needs flag, a story flag's id (a to z, 0 to 9 and _)"));break; // STORY-ON-FREEFORM-01 (step 4)
   case ES47Beat::Start:
@@ -337,7 +355,7 @@ static TArray<FString> LintAs(const FS47EventScript& S,TArray<FString>* Warnings
     if(PartWhy.Num())E.Add(At+TEXT(": title or stamp ")+PartWhy[0]);
    }
   }
-  for(const FString* T:{&B.Text,&B.Key,&B.Name})for(const FString& W:WordsIn(*T))if(!Words.Contains(W))Warn(FString::Printf(TEXT("%s: {%s} is not a word this event gives"),*At,*W));
+  for(const FString* T:{&B.Text,&B.Key,&B.Name,&B.Cmd})for(const FString& W:WordsIn(*T))if(!Words.Contains(W))Warn(FString::Printf(TEXT("%s: {%s} is not a word this event gives"),*At,*W));
   if(!B.Point.IsEmpty()&&!Points.Contains(B.Point))Warn(FString::Printf(TEXT("%s: point \"%s\" is not one this event gives"),*At,*B.Point));
  }
  return E;
@@ -586,7 +604,7 @@ void FS47EventBeats::Step(double Dt)
  if(LampLeft>0&&(LampLeft-=Dt)<=0)
  {
   LampLeft=0;
-  if(M&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(0,S47EventScriptLocal::LampFrom);
+  if(M&&M->Night&&M->Night->Flashlight)S47EventScriptLocal::Steady(M); // EVENT-VOCAB-20261204: "flashlight on", Flicker(0) as before
  }
  for(int32 I=Runs.Num()-1;I>=0;--I)if(Advance(Runs[I],Dt))Runs.RemoveAt(I);
 }
@@ -596,7 +614,7 @@ void FS47EventBeats::Stop()
  Runs.Reset();
  if(Camera)Camera->Stop();
  if(ShotCam)ShotCam->Stop(); // SHOT-BEAT-01: the camera as it was
- if(LampLeft>0&&M&&M->Night&&M->Night->Flashlight)M->Night->Flashlight->Flicker(0,S47EventScriptLocal::LampFrom);
+ if(LampLeft>0&&M&&M->Night&&M->Night->Flashlight)S47EventScriptLocal::Steady(M); // EVENT-VOCAB-20261204
  LampLeft=0;
 }
 
@@ -703,17 +721,19 @@ void FS47EventBeats::Fire(const FS47Beat& B,const FRun& R)
   Log(FString::Printf(TEXT("%.0f Hz x%d"),B.Hz,B.Repeat));
   break;
  case ES47Beat::Light:
+  // EVENT-VOCAB-20261204: town is "town:lamps pulse", lamp is "flashlight flicker <secs> <strength>" (the runner keeps the time, as before)
   if(B.Kind==TEXT("town"))
   {
-   FS47Town* T=M->TownLayer?M->TownLayer->Town.Get():nullptr;
-   if(T)T->LampWave(M->T);
-   Log(T?TEXT("Caliche's lamps"):TEXT("no town here"));
+   FString What;
+   S47WorldCmd::Apply(M,Cmd(TEXT("town"),TEXT("lamps"),ES47Verb::Pulse),&What);
+   Log(What);
   }
   else if(B.Kind==TEXT("lamp"))
   {
-   FS47Flashlight* L=M->Night?M->Night->Flashlight.Get():nullptr;
-   if(L){L->Flicker(FMath::Clamp(B.Strength,0.,1.),LampFrom);LampLeft=FMath::Max(LampLeft,B.Secs>0?B.Secs:1.5);}
-   Log(L?TEXT("the flashlight"):TEXT("no flashlight"));
+   FString What;
+   const double Secs=B.Secs>0?B.Secs:1.5;
+   if(S47WorldCmd::Apply(M,Cmd(TEXT("flashlight"),FString(),ES47Verb::Flicker,Secs,FMath::Clamp(B.Strength,0.,1.)),&What))LampLeft=FMath::Max(LampLeft,Secs);
+   Log(What);
   }
   else Log(Sign(TEXT(""))?TEXT("the gear"):TEXT("no signs here"));
   break;
@@ -758,10 +778,17 @@ void FS47EventBeats::Fire(const FS47Beat& B,const FRun& R)
  case ES47Beat::Show:
  case ES47Beat::Hide:
  {
+  if(B.Do!=ES47Beat::Prop)
+  {
+   // EVENT-VOCAB-20261204: show and hide are "node:<key> on" and "off" (the old names stay the beats' names)
+   FString What;
+   S47WorldCmd::Apply(M,Cmd(TEXT("node"),Name,B.Do==ES47Beat::Show?ES47Verb::On:ES47Verb::Off),&What);
+   Log(What);
+   break;
+  }
   const int32 Node=M->Web?M->Web->Handle(Name):-1;
   if(Node<0){Log(Name+TEXT(": not in this scene"));break;}
-  if(B.Do==ES47Beat::Prop){const FS47WebNode* N=M->Web->Node(Node);if(N)M->Web->SetPosition(Node,B.bTo?B.By:N->P+B.By);}
-  else M->Web->SetVisible(Node,B.Do==ES47Beat::Show);
+  if(const FS47WebNode* N=M->Web->Node(Node))M->Web->SetPosition(Node,B.bTo?B.By:N->P+B.By);
   Log(Name);
   break;
  }
@@ -845,6 +872,14 @@ void FS47EventBeats::Fire(const FS47Beat& B,const FRun& R)
    Log(FString::Printf(TEXT("tube %d sparks and is out"),K));
   }
   if(Hit.IsEmpty())Log(B.Next>0?TEXT("no working tube is left to put out"):FString::Printf(TEXT("tube %d was already out"),B.Tube));
+  break;
+ }
+ case ES47Beat::Cmd:
+ {
+  // EVENT-VOCAB-20261204: one world command, its words filled ({...}), through the one dispatcher (S47WorldCmd.h).
+  FString What;
+  S47WorldCmd::ApplyText(M,S47EventScript::Fill(B.Cmd,R.Ctx.Words),FString(TEXT("event:"))+R.S.Id,&What);
+  Log(B.Cmd+TEXT(": ")+What);
   break;
  }
  case ES47Beat::Flag:

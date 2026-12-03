@@ -124,6 +124,20 @@ bool S47EventScript::SelfTest(TArray<FString>& Lines)
   T=S;T.Beats[2].Tube=-1;Check(Lint(T).Num()>0,TEXT("tube: no tube is refused"));}
  }
  {
+  // EVENT-VOCAB-20261204: the cmd beat carries one world command (S47WorldCmd.h); a good one is clean, a bad one refused, an unrouted kind warned.
+  FS47EventScript S;FString Why;
+  const bool bRead=Read(TEXT("{\"version\":1,\"id\":\"x\",\"beats\":[{\"at\":0,\"do\":\"cmd\",\"cmd\":\"room:control off 10\"},{\"at\":1,\"do\":\"cmd\",\"cmd\":\"door:{door} lock\"}]}"),S,Why);
+  Check(bRead&&S.Beats.Num()==2&&S.Beats[0].Do==ES47Beat::Cmd&&S.Beats[0].Cmd==TEXT("room:control off 10")&&Lint(S).IsEmpty(),TEXT("cmd beat: read with its command, and clean (a command with {words} is read when filled)"));
+  if(bRead)
+  {
+   FS47EventScript T=S;T.Beats[0].Cmd=TEXT("room:control sideways");Check(Lint(T).Num()>0,TEXT("cmd beat: an unknown verb is refused"));
+   T=S;T.Beats[0].Cmd=FString();Check(Lint(T).Num()>0,TEXT("cmd beat: no command is refused"));
+   T=S;T.Beats[0].Cmd=TEXT("lamp:farm_yard flicker 2.5");TArray<FString> Warns;Check(Lint(T,&Warns).IsEmpty()&&Warns.ContainsByPredicate([](const FString& W){return W.Contains(TEXT("not routed"));}),TEXT("cmd beat: a kind nobody routes yet is clean but warned"));
+  }
+  ES47Beat Do=ES47Beat::Count;
+  Check(BeatFrom(TEXT("cmd"),Do)&&Do==ES47Beat::Cmd&&BeatFrom(TEXT("show"),Do)&&Do==ES47Beat::Show&&BeatFrom(TEXT("hide"),Do)&&Do==ES47Beat::Hide&&BeatFrom(TEXT("light"),Do)&&Do==ES47Beat::Light,TEXT("cmd is a beat, and the old show, hide and light keep their names"));
+ }
+ {
   // N1110: every sabotage (relay, mains, lamp, truck) puts out the next two working ceiling tubes, and each script is clean.
   bool bSabs=true,bFound=false;
   for(const TCHAR* Sab:{TEXT("relay"),TEXT("mains"),TEXT("lamp"),TEXT("truck"),TEXT("relay_b"),TEXT("mains_b"),TEXT("lamp_b"),TEXT("truck_b")}) // N1110 (sabvar): both wordings
