@@ -44,7 +44,9 @@ int32 S47HiveMark::OnlyChannel(){const int32 V=S47HiveMarkLocal::MkCvOnly.GetVal
 void S47HiveMark::SetTestChannels(uint32 Mask)
 {
  FString TuneShotsDir;
- S47HiveMarkLocal::MkTestMask=FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsDir)?Mask&((1u<<int32(EChannel::Count))-1u):0u;
+ // (MARK-WORLD-SHOTS-20261203: the world's picture test, -S47MarkWorldShots=, as TuneShots)
+ const bool bShots=FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsDir)||FParse::Value(FCommandLine::Get(),TEXT("S47MarkWorldShots="),TuneShotsDir);
+ S47HiveMarkLocal::MkTestMask=bShots?Mask&((1u<<int32(EChannel::Count))-1u):0u;
 }
 S47HiveMark::EStage S47HiveMark::StageFor(int32 Night)
 {
