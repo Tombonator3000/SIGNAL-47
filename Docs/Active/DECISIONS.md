@@ -4,6 +4,13 @@
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
 
+## Tom 3. desember: natt for natt, mørket og kryptidene
+
+- **Lærdommen inn i spillet:** «Ta all lærdom og inkorporer inn i SIGNAL 47, sett opp liste og plan, så iterering» (14:45). Plan og rekkefølge i [NattForNatt/PLAN](../Design/World/NattForNatt/PLAN.md); del 1 levert i d250.
+- **Mørket kommer kl. 19:00** (16:30). Koden og «Mørket åpner fylket» står; 19:55 og 20:00 i UFOHistorie30 og NattForNatt er avvik.
+- **Kryptidene:** Tom overlot valget til Claude («Velg cryptids som du mener er best», 16:30). Claude valgte `s47.cryptid.Arc 1` som standard: kryptidnettene følger designet (Red Hill natt 10, veien natt 21, kvinna ved veien én gang i uke 3, Skyggemannen natt 22–27 og stående natt 29) og viker for LoudSlots. 0 gir S47EarlyJN-ukene med opptil 15 kryptidnetter.
+- **Plassholdere lages prosedyrisk i kode** (16:30) når et anker eller en hendelse trenger noe å vise, ikke som nye modeller.
+
 ## Tom 2. desember kveld: skrekk, mørke og UFO-er
 
 - **Skrekk først:** «vi skal lage det skumleste spillet som finnes» (19:40). Feltarbeidet skal merkes (FELT-0212, 18:00).

@@ -31,7 +31,7 @@ Tom 3. desember: «bryte ned hver enkelt natt, fra mørke fremtreden (kl 2000) h
 - Hendelser venter på spilleren. Ett Dale-oppdrag om gangen (V: 26. nov).
 - **Nattryggradens rader og beats teller ikke i LoudSlots** (I: `Public/S47LoudSlots.h:51`). Forslaget er at de gjør det, som nattas egen ting, slik store natt og ukesakene gjør.
 
-**Klokka:** Tom sier mørket kommer kl. 20:00. Koden regner mørket fra 19:00 (solnedgang 18:27 pluss skumring, V: 17. nov, `S47NightTiers.h`). UFOHistorie30 natt 10 bruker solnedgang 19:55. **Motstrid:** tre klokker for mørket. **Forslag:** behold 19:00 i koden (stjernehimmelen og lyset er stilt etter den), og la nattas faste innslag aldri starte før 20:00, så den første timen er overgang og jobb.
+**Klokka (avgjort 3. des 16:30: mørket er 19:00, se [DECISIONS](../../../Active/DECISIONS.md)):** Tom sa først at mørket kommer kl. 20:00. Koden regner mørket fra 19:00 (solnedgang 18:27 pluss skumring, V: 17. nov, `S47NightTiers.h`). UFOHistorie30 natt 10 bruker solnedgang 19:55. **Motstrid:** tre klokker for mørket. **Forslag:** behold 19:00 i koden (stjernehimmelen og lyset er stilt etter den), og la nattas faste innslag aldri starte før 20:00, så den første timen er overgang og jobb.
 
 **Tre faste ting går igjen og omtales ikke hver natt:**
 - Morgenen kl. 08: én historielinje alene, så MORNING SLIP (N: UFOHistorie30 05, «Morgenen»).
