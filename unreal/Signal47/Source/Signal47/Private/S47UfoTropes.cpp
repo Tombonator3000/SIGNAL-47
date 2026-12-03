@@ -623,7 +623,10 @@ namespace S47UfoTropesLocal
     const FVector Span=P.Lights[0]-P.Lights[P.N-1];
     FS47CraftBody::FFrame Bf;Bf.CentreUE=S47Three::ToUE(Mid);
     Bf.ForwardUE=S47Three::DirToUE(FVector(Span.X,0,Span.Z).Size()>1.?FVector(Span.X,0,Span.Z):P.Fwd);
-    Bf.SizeM=FVector(Span.X,0,Span.Z).Size()+(P.bNear?7.:10.);Bf.LiftK=.45;Bf.Seconds=P.Age;Bf.Lamp=FLinearColor(1.f,.42f,.16f);
+    Bf.SizeM=FVector(Span.X,0,Span.Z).Size()+(P.bNear?7.:10.);Bf.Seconds=P.Age;Bf.Lamp=FLinearColor(1.f,.42f,.16f);
+    // each light (its glow's half size) under the belly or outside the footprint, the fourth too when it flies
+    for(int32 I=0;I<P.N;++I)Bf.Lights.Add(FVector4(S47Three::ToUE(P.Lights[I]),(P.bNear?1.1:2.6)*50.));
+    if(bFourth)Bf.Lights.Add(FVector4(S47Three::ToUE(P.Lights[3]),(P.bNear?1.1:2.6)*40.));
     Bf.Opacity=Slots[0].Show;Bf.BankDeg=4.*FMath::Sin(P.Age*.35);
     P.Body->Show(M->Web.Get(),uint32(P.Seed),Bf);
    }

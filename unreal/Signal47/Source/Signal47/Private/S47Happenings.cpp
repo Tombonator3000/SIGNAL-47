@@ -2774,7 +2774,10 @@ namespace S47HapCraft
   if(!P.Craft)P.Craft=MakeShared<FS47CraftBody>();
   FS47CraftBody::FFrame F;
   F.CentreUE=S47Three::ToUE(P.Foot);F.ForwardUE=S47Three::DirToUE(S47Three::Euler(0,P.Yaw,0).RotateVector(FVector(0,0,-1)));
-  F.SizeM=26;F.LiftK=.5;F.LiftM=2.5;F.Seconds=Seconds;F.Lamp=FLinearColor(1.f,.78f,.5f);
+  F.SizeM=26;F.Seconds=Seconds;F.Lamp=FLinearColor(1.f,.78f,.5f);
+  // its three glow balls as posed (their size with the twinkle's): each under the belly by ClearM or outside the footprint
+  for(const auto& Pt:P.Parts)if(Pt.Glow)if(const UStaticMeshComponent* C=Pt.C.Get())F.Lights.Add(FVector4(C->GetComponentLocation(),C->GetComponentScale().GetMax()*50.));
+  if(F.Lights.IsEmpty()){F.LiftK=.5;F.LiftM=8;}
   P.Craft->Show(W,P.CraftSeed,F);
  }
 }

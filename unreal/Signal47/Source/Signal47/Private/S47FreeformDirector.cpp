@@ -1573,7 +1573,10 @@ void FS47FreeformDirector::Draw()
   {
    const double Side=Event==TEXT("response_lights")?0:Age*5.;
    FS47CraftBody::FFrame Bf;Bf.CentreUE=S47Three::ToUE(Anchor+FVector(Side,FMath::Sin(Age*.2)*.6,0));Bf.ForwardUE=FVector(1,0,0);
-   Bf.SizeM=17;Bf.LiftK=.45;Bf.Seconds=Age;Bf.Lamp=S47Three::Hex(0xff4936);Bf.BankDeg=3.*FMath::Sin(Age*.2);
+   Bf.SizeM=17;Bf.Seconds=Age;Bf.Lamp=S47Three::Hex(0xff4936);Bf.BankDeg=3.*FMath::Sin(Age*.2);
+   // the three lamps where they were just placed (Parts 1..3), with their glow: under the belly or outside the footprint
+   for(int32 I=1;I<4&&I<Effects->Parts.Num();++I)if(const UStaticMeshComponent* C=Effects->Parts[I].Get())Bf.Lights.Add(FVector4(C->GetComponentLocation(),FMath::Max(40.,C->GetComponentScale().GetMax()*50.)));
+   if(Bf.Lights.IsEmpty())Bf.LiftK=.6;
    Bf.Opacity=FMath::Clamp(Age/2.,0.,1.);
    Effects->FlyBody.Show(M->Web.Get(),uint32(Seed0)+(Event==TEXT("flyover")?7u:3u),Bf);
   }

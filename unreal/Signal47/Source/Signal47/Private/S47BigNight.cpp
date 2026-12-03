@@ -1040,8 +1040,21 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
    if(!B.Body)B.Body=MakeShared<FS47CraftBody>();
    FS47CraftBody::FFrame Bf;Bf.SizeM=40;Bf.Seconds=M->T;Bf.Lamp=Var==2?S47Three::Hex(0xfff0d2):S47Three::Hex(0xdfe8ff);
    FVector Fwd(1,0,0);
-   if(Var==1){Bf.CentreUE=S47Three::ToUE(Ground+Head->At);Bf.LiftK=.6;if(!Head->Axis.IsNearlyZero())Fwd=-Head->Axis;else for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Trail){Fwd=-S.Axis;break;}Bf.BankDeg=8;}
-   else{Bf.CentreUE=S47Three::ToUE(Ground+L.UpAt+FVector(0,30,0));Bf.LiftK=0;}
+   // (the lights it must keep clear of: the head's bright 30 m core, or every rising point at its sprite's half width; the faint
+   // 130 m tint round the head is air, not a light)
+   if(Var==1)
+   {
+    Bf.CentreUE=S47Three::ToUE(Ground+Head->At);
+    if(!Head->Axis.IsNearlyZero())Fwd=-Head->Axis;else for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Trail){Fwd=-S.Axis;break;}
+    Bf.BankDeg=8;
+    for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Head&&S.W<=60)Bf.Lights.Add(FVector4(S47Three::ToUE(Ground+S.At),FMath::Max(S.W,S.H)*50.));
+   }
+   else
+   {
+    Bf.CentreUE=S47Three::ToUE(Ground+L.UpAt);
+    for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Point)Bf.Lights.Add(FVector4(S47Three::ToUE(Ground+S.At),FMath::Max(S.W,S.H)*50.));
+   }
+   Bf.ClearM=1.;
    Bf.ForwardUE=S47Three::DirToUE(Fwd);
    B.Body->Show(W,uint32(BigVar*7919+BigNight*31+BigSerial),Bf);
   }
