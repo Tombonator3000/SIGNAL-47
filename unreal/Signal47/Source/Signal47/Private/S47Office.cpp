@@ -13,6 +13,7 @@
 #include "S47OfficePapers.h"
 #include "S47Props.h"
 #include "SS47Dev.h"
+#include "SS47DevMenu.h"
 #include "S47OfficeTv.h"
 #include "S47OfficeWindow.h"
 #include "S47Sky.h"
@@ -1190,5 +1191,6 @@ bool FS47Office::SelfTest(TArray<FString>& Lines)
  Check(SharedRoom.DepartureReleased(),TEXT("Story retains an explicitly released departure"));
  Ok &= FS47OfficeTv::SelfTest(Lines);
  Ok &= SS47Dev::SelfTest(Lines); // FIX10-6: where a group stands in the F10 screen, and what a search finds
+ Ok &= SS47DevMenu::SelfTest(Lines); // DEV-MENU-20261203: the F10 panel's categories, settings and search
  return Ok;
 }
