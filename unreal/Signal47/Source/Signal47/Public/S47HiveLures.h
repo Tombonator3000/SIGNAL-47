@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Hive.h"
+#include "S47Json.h"
 
 class US47Main;
 class FS47FreeformSession;
@@ -20,15 +21,19 @@ class FS47FreeformSession;
 //     TruckWakes   weeks 3-4, from 22:00, with the player at SARO and the truck parked there: the headlights come on by themselves and
 //                  beat once a second (the lure's own key: too regular), the CB's switch clicks in the cab. Tell: that beat. Going: at
 //                  the truck or in it while it beats (the lure taken: Caught, its hook comes as a planned beat would, by its own gates).
-//                  Staying: the lamps burn out their time and the battery is low: the next key turn stalls once (US47World::bKeyStall).
+//                  Staying: the lamps burn out their time and the battery is low: the next key turn stalls once (US47World::bKeyStall,
+//                  armed by this module's own owed flag only at the truck with nothing else on, never over another owner's; it lapses
+//                  at 08:00). Never with the truck idling, its lamps on, the player in or near it, or the truck away from SARO.
 //     OpenChannel  from 22:00, the player in the SARO building with the walkie on channel 1 (in hand, or on the desk near): the channel
 //                  opens three times on nobody (FS47FieldRadio::EmptyHiss), exactly OpenGapS apart, with no two-tone call before it.
-//                  Tell: no call first, and the gaps never vary. Going: out of the building while its window is open (Caught).
+//                  Tell: no call first, and the gaps never vary. Going: walking out of the building through a door into the yard
+//                  while its window is open (on foot, the same area, no jump: not the roof, a load or a taking) counts Caught.
+//                  Never with a panel open or the set already busy (another hiss, a message).
 //                  Staying: let go (Ignored: the retreat debt the next night, S47HiveDebt).
 //   Never     an abduction forced: only the hook's chance moves, within BoostMax / DangerMax; FS47Taken::Gate, Tom's 22:00 / night-5 rule
 //             (HookLure, HookAct), SARO safer and the cinema's night 29 are untouched. No new spoken line: the faces have no voice.
-// Logged "S47: lures: ...", journal "t":"lure", F10 "Tonight (N)" one line (TonightLine). Not saved: a Continue plans the face again
-// from the seed (the face itself is not shown twice: Step keeps it for the night).
+// Logged "S47: lures: ...", journal "t":"lure", F10 "Tonight (N)" one line (TonightLine). Saved (FState): a Continue neither shows a face
+// again nor loses what came of it; a lure already let go (Ignored) is never made Caught by a face.
 // 0: exactly as before (the planner's numbers, the OPS line, nothing in the world).
 namespace S47HiveLures
 {
@@ -54,8 +59,29 @@ namespace S47HiveLures
 	// ---- the game ----
 	SIGNAL47_API void OnPlan(int32 Night);           // after S47HiveAuthor::OnPlan: tonight's face (logged)
 	SIGNAL47_API EVariant Tonight(int32 Night);       // Carrier when off or none planned
-	// CROSSTALK's OPS line for an emission (S47Crosstalk): the report instead of the dry line. False: as before.
-	SIGNAL47_API bool ReportFor(const FS47HiveEmission& E, int32 Night, FString& OutLine, double& OutStamp);
+	// CROSSTALK's OPS line for an emission (S47Crosstalk): the report's words instead of the dry line's, with the bearing and distance the
+	// line would have carried (HiveMark's week four: the player's own). Only the text: the mark's stage, stamp and NoteShown stay the
+	// caller's. False: as before.
+	SIGNAL47_API bool ReportFor(const FS47HiveEmission& E, int32 Night, bool bBearing, double Deg, double Metres, FString& OutLine);
+	// The report's display stamp: the act's due minute (seconds 44, never a 47), ahead of the clock; ActClock 0 or less: Fallback.
+	SIGNAL47_API double ReportStamp(double ActClock, double Fallback);
+	// ---- saved (in the Hive author's block as "lures"; an older save has none: a fresh night) ----
+	struct FState
+	{
+		int32 Night = 0;          // the face's night
+		uint8 Variant = 0;        // EVariant
+		bool bStarted = false, bDone = false, bWent = false, bReported = false;
+		int32 Opens = 0;
+		double StartClock = 0;
+		FString Status;
+		int32 StallNight = 0;     // the truck's low battery owed on this night (0: none); it lapses at 08:00
+	};
+	SIGNAL47_API S47J::FObj SaveState(const FState& S); // null: nothing to keep
+	SIGNAL47_API FState LoadState(const S47J::FObj& O);
+	SIGNAL47_API S47J::FObj Save();
+	SIGNAL47_API void Load(const S47J::FObj& O);
+	// The stall is armed only while nothing else is on: no loud act, happening, visit, taking or near contact (pure)
+	SIGNAL47_API bool StallMay(bool bBusy, bool bDriving, bool bInCab, bool bAtSaro, double TruckM, bool bKeyStallSet);
 	SIGNAL47_API void Step(US47Main* M, FS47FreeformSession& S, double Dt);
 	SIGNAL47_API void Stop();
 	SIGNAL47_API FString TonightLine(int32 Night);    // F10: "lure: report (tell: ...) shown / went / stayed"; empty: none

@@ -490,6 +490,7 @@ void S47HiveAuthor::Begin(const S47J::FObj& Saved){StopGame();LoadBook(AuBook,Sa
  // LOUD-SLOTS-20261203 (review B): the night's loud budget and the cryptids' yields come back with a Continue (null: a new game)
  const S47J::FObj Loud=Saved.IsValid()?S47J::Obj(Saved,TEXT("loud")):S47J::FObj();
  S47LoudSlots::Load(Loud);
+ S47HiveLures::Load(Saved.IsValid()?S47J::Obj(Saved,TEXT("lures")):S47J::FObj()); // LURES-20261203 (review 3): the face and what came of it (optional)
  if(Loud.IsValid())for(const double Y:S47J::Nums(Loud,TEXT("yields")))S47EarlyJN::Yield(ES47Jn(FMath::Clamp(int32(Y)/100,0,int32(ES47Jn::Num)-1)),S47Hive::GameSeed(),int32(Y)%100);
 } // (CRYPTID-QUIET-20261203: a new session's quiet from nothing)
 S47J::FObj S47HiveAuthor::Save()
@@ -500,6 +501,7 @@ S47J::FObj S47HiveAuthor::Save()
  const TArray<int32> Yields=S47EarlyJN::YieldsOf(S47Hive::GameSeed());
  if(!Yields.IsEmpty()){if(!Loud.IsValid())Loud=S47J::New();TArray<double> Ys;for(const int32 Y:Yields)Ys.Add(double(Y));S47J::Set(Loud,TEXT("yields"),Ys);}
  if(Loud.IsValid()){if(!O.IsValid())O=S47J::New();S47J::Set(O,TEXT("loud"),Loud);}
+ if(const S47J::FObj Lu=S47HiveLures::Save();Lu.IsValid()){if(!O.IsValid())O=S47J::New();S47J::Set(O,TEXT("lures"),Lu);} // LURES-20261203 (review 3)
  return O;
 }
 void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)

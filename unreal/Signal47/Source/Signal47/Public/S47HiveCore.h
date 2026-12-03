@@ -39,6 +39,7 @@ namespace S47HiveCore
  // why the plan is what it is (FPlan::Why, a mask; the game's side has the words)
  enum : uint32 { YHidesLit=1,YKeeps=2,YAway=4,YHome=8,YNoticed=16,YPhotographed=32,YProvoked=64,YQuiet=128,YYield=256,YForeshadow=512,
   YRest=1024,YAnswers=2048,YLearned=4096,YInvestigates=8192,YCallsDale=16384,YReplan=32768,YLureSignal=65536,YListens=131072,YMoreLure=262144 };
+ inline constexpr uint32 YAll=YMoreLure*2u-1u; // every Y bit (a save's mask is read back within it; LURES-20261203 review)
 
  // ---- the knobs (Tom tunes these; HIVE.md lists them) ----
  inline constexpr float BoostBeat=2.f,BoostHint=1.6f,BoostQuiet=1.3f; // a planned act's chance tonight, times this

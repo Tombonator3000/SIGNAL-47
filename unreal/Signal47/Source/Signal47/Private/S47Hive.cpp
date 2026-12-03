@@ -358,7 +358,7 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
   FPlan Pl;
   Pl.Night=FMath::Clamp(S47J::Int(P,TEXT("night")),0,1000000);Pl.Phase=uint8(FMath::Clamp(S47J::Int(P,TEXT("phase")),0,PhaseGone));
   Pl.Mood=uint8(FMath::Clamp(S47J::Int(P,TEXT("mood")),0,2));Pl.Tactic=uint8(FMath::Clamp(S47J::Int(P,TEXT("tactic")),0,TacticN-1));
-  Pl.Replans=uint8(FMath::Clamp(S47J::Int(P,TEXT("replans")),0,MaxReplans));Pl.Why=uint32(FMath::Clamp(S47J::Num(P,TEXT("why")),0.,262143.));
+  Pl.Replans=uint8(FMath::Clamp(S47J::Int(P,TEXT("replans")),0,MaxReplans));{const double Wv=S47J::Num(P,TEXT("why"));Pl.Why=Wv>=0.&&Wv<=double(YAll)?uint32(Wv)&YAll:0u;} // (LURES-20261203 review: never clamped into every bit)
   Pl.bLure=S47J::Bool(P,TEXT("lure"));
   {const TArray<double> H=S47J::Nums(P,TEXT("heard"));for(int32 K=0;K<=MaxPlan&&K<H.Num();++K)Pl.EmitHeard[K]=uint8(FMath::Clamp(int32(H[K]),0,int32(EHIgnored)));}
   const int32 Ahead=Find(FName(*S47J::Str(P,TEXT("ahead"))));
