@@ -334,5 +334,52 @@ namespace S47HiveMark
  // none: the one with the most room for the Four. 0 with no cows.
  SIGNAL47_API int32 GroundTurn(TArrayView<const FVector2D> Four, TArrayView<const FVector2D> Rest, TArrayView<const FVector2D> Cows, int32 Turns, double ClearM);
 
+ // ---- GROUND-FX-20261203 (Tom 3 Dec: «Merker i bakken må være Niagara fx / Unreal shaders etc») ----
+ // s47.hive.GroundFx (1; on top of s47.hive.GroundReads, which lays the four): each of the four is a projected deferred decal that
+ // follows the ground, M_Fab1123_SurfaceDecal (the FAB pack's PBR decal: colour x Tint x AO, a tangent normal, roughness, a soft torn
+ // region) fed per mark with maps made here (a pressed bowl with a pushed-up rim in the normal; the darker wall and darkest core in
+ // the AO; matte roughness), and a second, wider decal for the dust pushed out (week 4: a char of the pack's cracked mud). Niagara:
+ // a little dust settling once when the lamp first falls on the night's marks (NS_S47_Smoke), and in week 4 a faint ember at the
+ // fourth (NS_S47_Glow, tiny and dim). 0: the GroundReads pieces (cylinders) exactly as before; the decal material missing: the same.
+ SIGNAL47_API bool GroundFxOn();
+ inline constexpr const TCHAR* GroundFxDecal = TEXT("/Game/Licensed/Fab20261123/Surfaces/M_Fab1123_SurfaceDecal.M_Fab1123_SurfaceDecal");
+ inline constexpr const TCHAR* GroundFxCharColor = TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_CrackedMud_BaseColor.T_Fab1123_CrackedMud_BaseColor");
+ inline constexpr const TCHAR* GroundFxCharNormal = TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_CrackedMud_Normal.T_Fab1123_CrackedMud_Normal");
+ inline constexpr const TCHAR* GroundFxCharOrh = TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_CrackedMud_ORH.T_Fab1123_CrackedMud_ORH");
+ /** The object's package is in this build (FPackageName::DoesPackageExist; false for an empty or malformed path). */
+ SIGNAL47_API bool GroundFxHas(const TCHAR* ObjectPath);
+ // Which pieces a Hive mark is drawn with: the old disc, GroundReads' cylinders, or GroundFx's decals. Pure.
+ enum class EGroundPath : uint8 { Old, Reads, Fx };
+ SIGNAL47_API EGroundPath GroundPath(bool bReadsOn, bool bFxOn, bool bLookReads, bool bDecalThere);
+ // Pure: the decals for a GroundLook at the site's scale K (1 open ground, .75 a street front). Radii in metres, in the mark's own
+ // frame (X along W). The imprint decal reaches to the pressed-up rim (RimK x W); the wall's edge and the core are fractions of it.
+ struct FGroundFx
+ {
+  double PrintRX = 0, PrintRY = 0;        // the rim's outer edge (the imprint decal's soft region)
+  double WallFrac = 1, CoreFrac = 0;      // the wall's edge and the core's, of the rim's radius
+  double HaloRX = 0, HaloRY = 0;          // the dust pushed out, or week 4's char
+  double PrintHalfM = 0, HaloHalfM = 0;   // each decal's box, half its side (it lies square to the world: the maps are turned instead)
+  double DepthCm = 35;                    // the box's half depth along the projection: the ground's rise and fall under it
+  float FadeScreen = .004f;               // the decal's fade screen size (a 1.3 m mark stays drawn far past 20 m)
+  double BowlM = 0, RimUpM = 0;           // the bowl's depth at the middle, the rim's rise (only the normal map shows them)
+  FLinearColor Tint = FLinearColor::White; // the rim's colour; the wall and core darker by the AO map
+  float WallAO = 1.f, CoreAO = 1.f;       // their colour over the rim's
+  float RoughRim = .92f, RoughPit = 1.f;  // matte (no hotspot sheen)
+  FLinearColor Halo = FLinearColor::Black; float HaloOpacity = 0.f; bool bScorch = false;
+  int32 MapSize = 128;                    // the imprint's normal and AO maps, texels a side
+ };
+ SIGNAL47_API FGroundFx GroundFxLook(const FGroundLook& L, double K);
+ // Pure: the imprint's height (m, < 0 pressed in, > 0 pushed up) at Lx, Ly metres from its middle in its own frame; 0 past the rim.
+ SIGNAL47_API double GroundFxHeight(const FGroundFx& F, double Lx, double Ly);
+ // Pure: the imprint's two maps, MapSize x MapSize, row-major, square to the world (U along world X, V along world Y; metres from the
+ // middle (U - .5) x 2 PrintHalfM), the mark turned by Turn (radians, its W axis from world X toward world Y). Normal: tangent RG (a
+ // decal's tangent frame at yaw 0 is world X, Y), B up; Orh: R the AO, G the roughness, B 0. Seed: the clods' noise.
+ SIGNAL47_API void GroundFxMaps(const FGroundFx& F, double Turn, uint32 Seed, TArray<FColor>& OutNormal, TArray<FColor>& OutOrh);
+ /** A decal's screen size (its box's bounding radius over the view's half height) at DistM with a vertical Fov in degrees. Pure. */
+ SIGNAL47_API double GroundFxScreen(const FGroundFx& F, double DistM, double FovDeg);
+ /** The lamp falls on a mark: lit, on foot, within GroundSeenM and the view within about 25 degrees of it. Pure. */
+ SIGNAL47_API bool GroundFxLit(bool bLamp, bool bOnFoot, double DistM, double CosToMark);
+ inline constexpr double GroundFxDustS = .55, GroundFxEmberM = 30.; // the dust: seconds at each mark; the ember drawn within this
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

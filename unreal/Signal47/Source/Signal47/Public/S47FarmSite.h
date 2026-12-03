@@ -17,6 +17,11 @@ class FS47FreeformSession;
 class UStaticMeshComponent;
 class UPrimitiveComponent;
 class ULocalFogVolumeComponent;
+class UDecalComponent;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UTexture2D;
+class UNiagaraComponent;
 struct FS47EventPlace;
 struct FS47Truck;
 enum class ES47Clip : uint8;
@@ -296,6 +301,18 @@ private:
  TArray<TWeakObjectPtr<UStaticMeshComponent>> GrCore,GrRim,GrHalo; bool bGrUsed[4]={}; bool bGrPainted[4]={};
  // the ring's turn (in its steps) chosen for the night's marks at GrTurnAt, kept for that night (saved "hmTurn", "hmTurnN"); -1 none yet
  int32 GrTurnK=-1,GrTurnNight=0; FVector GrTurnAt=FVector::ZeroVector;
+ // GROUND-FX-20261203 (s47.hive.GroundFx): the four as decals on the ground instead of GroundReads' pieces: each one's imprint and its
+ // dust (week 4 a char), their instances and the imprint's maps (remade when the mark's look or turn changes, FxKey); bFxUsed: that
+ // mark is drawn so (its cylinder and GroundReads' pieces hidden). The dust settling (once a night a place, when the lamp first falls on
+ // the marks) and week 4's ember at the fourth.
+ TArray<TWeakObjectPtr<UDecalComponent>> FxPrint,FxHalo; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FxPrintMid,FxHaloMid;
+ TWeakObjectPtr<UMaterialInterface> FxDecalMat; TWeakObjectPtr<UTexture2D> FxWhite,FxFlat,FxDustOrh; bool bFxChar=false;
+ uint32 FxKey[4]={}; bool bFxUsed[4]={}; bool bFxScorchLaid[4]={};
+ TWeakObjectPtr<UNiagaraComponent> FxDust,FxEmber; bool bFxNiagaraTried=false;
+ int32 FxDustNight=-1; FString FxDustPlace; double FxDustAge=-1; int32 FxDustMark=-1; double FxEmberClock=0;
+ void LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double FxA,const S47HiveMark::FGroundLook& FxGl,double FxK);
+ void StepGroundFx(double Dt);
+ void StopGroundFx();
  bool bHiveFresh=false; // HIVE-MARK3-20261203 (ArmFresh)
  TWeakObjectPtr<UStaticMeshComponent> EarTag; int32 EarNight=0; FString EarPlace; FVector EarAt=FVector::ZeroVector; // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag's piece; the one site it lay at (saved "hmEar", "hmEarPlace", "hmEarAt")
  bool EarHere() const;
