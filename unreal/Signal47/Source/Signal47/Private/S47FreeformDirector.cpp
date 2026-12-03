@@ -805,6 +805,20 @@ FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)con
   // the farm refused by the draw's own needs: say which
   const FS47EventPlace* YardFarm=Places->Find(TEXT("farm"));
   const int32 YardNight=M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0;
+  // ANCHOR-FIX3-20261203 (the coordinator's decision, run 2: refused only for "held by a mission or a recovery team tonight"): the lights
+  // never come down at the farm (the anchor holds them 320 m off toward the mesa), so the yard's own draw passes the farm's mission or
+  // recovery hold; every other need of the draw is asked here as Pick asks it (its traits, this ground, within 1600 m), and Eligible,
+  // the one light act a night, LoudSlots, the night's tally and the hours stay as they are.
+  if(YardFarm&&M&&M->Web&&YardFarm->HasAny(Yard.Any)&&FS47EventPlaces::AreaOf(*YardFarm)==M->Web->Area()&&Places->MissionHeld(YardNight).Contains(TEXT("farm")))
+  {
+   const double YardAway=Places->DistanceFromPlayer(*YardFarm);
+   if(YardAway>=0&&YardAway<=Yard.MaxM)
+   {
+    static int32 YardPastNight=-1; // (one line a night: this is asked every scheduler tick)
+    if(YardPastNight!=YardNight){YardPastNight=YardNight;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: anchor farm:mesa_light: the yard's own draw passes the farm's mission or recovery hold on night %d (the lights stand off toward the mesa, never at the farm)"),YardNight);}
+    return YardFarm->Id;
+   }
+  }
   S47MesaYardSay(FString::Printf(TEXT("the place draw refused the farm (on the list %d, its area '%s' vs the player's '%s', held by a mission or a recovery team tonight %d, %.0f m off)"),
    YardFarm?1:0,YardFarm?*FS47EventPlaces::AreaOf(*YardFarm):TEXT("-"),M&&M->Web?*M->Web->Area():TEXT("-"),Places->MissionHeld(YardNight).Contains(TEXT("farm"))?1:0,YardFarm?Places->DistanceFromPlayer(*YardFarm):-1.));
  }
