@@ -22,6 +22,7 @@ namespace S47FreeformOpsLog
   double Clock=0;           // the line's clock in the day (0..86400)
   TOptional<double> Shown;  // FS47LogLine::DisplayClock: its own stamp (no day); below 0, no stamp at all
   FString Text;
+  bool bStation=false;      // HORROR-CRIT3-20261203: one of Station's filled lines, never logged nor saved
  };
  inline constexpr int32 Kept=48,Most=4;
  inline constexpr const TCHAR* Title=TEXT("CONSOLE LOG");
@@ -39,6 +40,15 @@ namespace S47FreeformOpsLog
  // as Rows); when the real lines are fewer, the station's ordinary lines of the night (Station) fill up to PanelMost, the latest of them
  // before NowClock, each in its place in the night's order and in the exact row format. bFill false: Rows exactly.
  inline constexpr int32 PanelMost=4;
+ // The same as lines (bStation on the filled ones), in the night's order by OrderKey.
+ SIGNAL47_API TArray<FLine> PanelLines(const TArray<FLine>& Log,int32 Night,double NowClock,uint32 Seed,const FString& JobSource,double JobMhz);
+ // The night's order of a line by its own logged clock (the night, then 08:00 to 08:00): the one key the page sorts and is tested by.
+ SIGNAL47_API double OrderKey(const FLine& L);
+ // PanelRows with the switch as it stands (s47.hive.OpsLogInQueue): the session's path (FS47FreeformSession::OpsPanelRows).
+ SIGNAL47_API TArray<FString> PanelRowsNow(const TArray<FLine>& Log,int32 Night,double NowClock,uint32 Seed,const FString& JobSource,double JobMhz,bool& bOutCarries);
+ // The honest notice's target on the page: the index of the foreign row (CarryingRow's, the newest with the mark's dots) watched by
+ // itself, or INDEX_NONE for the whole panel as before (bInQueue false, or no row with the dots).
+ SIGNAL47_API int32 WatchedRow(bool bInQueue,const TArray<FString>& Rows);
  SIGNAL47_API TArray<FString> PanelRows(bool bFill,const TArray<FLine>& Log,int32 Night,double NowClock,uint32 Seed,const FString& JobSource,double JobMhz,bool& bOutCarries);
  // Pure: the station's ordinary console lines of Night up to NowClock (the clock in the day, in the night's order 08:00 to 08:00), from
  // the game's Seed and the night's job (its source and frequency: "" / 0 leave its lines out): the telex, the printer, the logon, the

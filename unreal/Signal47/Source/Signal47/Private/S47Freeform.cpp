@@ -2984,14 +2984,13 @@ void FS47FreeformSession::OpsConsoleAdd(double AtClock,TOptional<double> Shown,c
 }
 TArray<FString> FS47FreeformSession::OpsPanelRows(bool& bOutCarries)const
 {
- // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): the night's job is the first card of the day (else the one selected), so the
- // station's filled lines stay put while the player clicks through the queue; 0: S47FreeformOpsLog::Rows exactly
- const FJob* Job=nullptr;
- for(const FJob& W:Work)if(W.Day==DayNumber){Job=&W;break;}
- if(!Job)Job=CurrentJob();
+ // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): the night's job is the first card with the day's number, never the one selected, so
+ // the station's filled lines stay put while the player clicks through the queue; no card of the day: no job lines. Its source name is
+ // the card's own (Runs()[Source].Source, as the queue's row shows it). 0: S47FreeformOpsLog::Rows exactly
+ const FJob* Job=Work.FindByPredicate([this](const FJob& W){return W.Day==DayNumber;});
  FString JobSource;double JobMhz=0;
  if(Job&&FS47Observing::Runs().IsValidIndex(Job->Source)){JobSource=FS47Observing::Runs()[Job->Source].Source;JobMhz=EffectiveProfile(*Job).F;}
- return S47FreeformOpsLog::PanelRows(S47FreeformOpsLog::InQueueOn(),OpsConsoleLines,NightOf(WorldClock),FMath::Fmod(FMath::Max(0.,WorldClock),86400.),uint32(JobSeed),JobSource,JobMhz,bOutCarries);
+ return S47FreeformOpsLog::PanelRowsNow(OpsConsoleLines,NightOf(WorldClock),FMath::Fmod(FMath::Max(0.,WorldClock),86400.),uint32(JobSeed),JobSource,JobMhz,bOutCarries);
 }
 bool FS47FreeformSession::StationFileDue()const
 {
@@ -3202,7 +3201,7 @@ void FS47FreeformSession::OpenOperations()
      };
      // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): with the station's rows around it, the foreign row itself is what must stand in
      // view (the rows above and below are their own text); 0, or no row with the dots: the whole panel watched, as before
-     const int32 FreshAt=S47FreeformOpsLog::InQueueOn()&&!Fresh.IsEmpty()?LogRows.FindLast(Fresh):INDEX_NONE;
+     const int32 FreshAt=S47FreeformOpsLog::WatchedRow(S47FreeformOpsLog::InQueueOn(),LogRows);
      if(FreshAt==INDEX_NONE)LogPanel=S47FreeformOpsLog::Watched(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))),OnPainted);
      else
      {
