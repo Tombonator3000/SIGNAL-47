@@ -450,7 +450,7 @@ namespace S47LampLiftLocal
 			if (bLit) H.Peak = FMath::Max(H.Peak, L->Intensity);
 			const float K = bLit && H.Peak > 0.f ? L->Intensity / H.Peak : 0.f;
 			const float Dist = float(FVector::Dist(EyeUE, L->GetComponentLocation()));
-			const bool bShow = Share > 0.f && K > .002f && Night > .01f && Dist < Reach;
+			const bool bShow = Share > 0.f && K > .002f && Night > .01f && Dist < Reach && !FS47SaroLight::NoHalo(L); // (SARO-ENTRANCE-20261203: not the canopy's)
 			if (bShow)
 			{
 				// the lens's own glow is 1.5 times the feed in the light's colour (S47ExteriorLighting); the halo a share of it

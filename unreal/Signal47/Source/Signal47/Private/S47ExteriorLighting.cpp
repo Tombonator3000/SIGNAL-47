@@ -485,8 +485,10 @@ void AS47Web::UpdateExteriorLighting()
 				// SARO-HERO-20261126: the glass itself is the lamp. The feed's colour here is the pool's shader value, far under 1 (the bowl was
 				// lit at a few hundredths: a black dome under a lit ground); with the hero look the bowl takes the lamp's own colour at full.
 				const float HeroLens = (HeroSite >= 0 && P.Set == HeroSite) ? FS47SaroHero::HeadLens(L) : 1.f;
-				const float LensPeak = FMath::Max3(C.R, C.G, C.B);
-				const FLinearColor LensGlow = (HeroLens > 1.f && LensPeak > 1e-4f ? C * (FMath::Lerp(LensPeak, 1.f, FMath::Clamp(HeroLens - 1.f, 0.f, 1.f)) / LensPeak) : C) * ((P.bStreetHead ? 6.f : 1.5f) * K * HeroLens);
+				// SARO-ENTRANCE-20261203 (s47.look.SaroLightCanopy): the canopy's lens in the same warm-neutral as its light (C as before else)
+				const FLinearColor LensC = (HeroSite >= 0 && P.Set == HeroSite) ? FS47SaroLight::LensColour(L, C) : C;
+				const float LensPeak = FMath::Max3(LensC.R, LensC.G, LensC.B);
+				const FLinearColor LensGlow = (HeroLens > 1.f && LensPeak > 1e-4f ? LensC * (FMath::Lerp(LensPeak, 1.f, FMath::Clamp(HeroLens - 1.f, 0.f, 1.f)) / LensPeak) : LensC) * ((P.bStreetHead ? 6.f : 1.5f) * K * HeroLens);
 				// (the authored lens took no light from its EmissiveFactor in the pictures: a bowl of the game's own under it, which does)
 				if ((HeroSite >= 0 && P.Set == HeroSite) && P.bStreetHead) FS47SaroHero::Bowl(this, P.Fixture.Get(), L, C, bOn ? K : 0.f);
 				// LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): every other cobra head the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before; SARO's yard heads are Bowl's alone)

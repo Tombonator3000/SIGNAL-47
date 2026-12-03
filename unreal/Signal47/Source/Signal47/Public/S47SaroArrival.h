@@ -27,6 +27,11 @@ private:
  TWeakObjectPtr<UMaterialInstanceDynamic> WindowGlass;
  TArray<TWeakObjectPtr<URectLightComponent>> ArrivalLights;
  TArray<float> ArrivalLightLumens;
+ // SARO-ENTRANCE-20261203 (s47.look.SaroLight): the annex parking wall pack's light down its wall (its rotation as built, and down)
+ int32 ParkingLight=INDEX_NONE;
+ FQuat ParkingBuilt=FQuat::Identity,ParkingDown=FQuat::Identity;
+ // SARO-ENTRANCE-20261203: the export's square ramp handrails (g427), hidden under the entrance's own round rails
+ int32 OldRampRails=INDEX_NONE;
  TArray<S47ExteriorFixtures::FFixture> LightFixtures;
  int32 WalkMoved=0,DriveMoved=0,RemovedTriangles=0;
  bool bLastShown=false;
