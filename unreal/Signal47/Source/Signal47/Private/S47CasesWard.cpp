@@ -816,7 +816,8 @@ bool FS47FreeformSession::CaseHonestSelfTest(TArray<FString>& Lines)
   const FCaseStep Step=S.CaseStep(Land);
   const bool bHeld=L->bHive&&!L->bConcluded&&S.CasePieces(Land)>=FC::PiecesNeeded(Land)&&L->Truth==FC::LandUnaccounted&&S.HonestWaits(Land)&&S.Feedback.IsEmpty()
    &&Step.Step==ECaseStep::File&&Step.Task.Contains(TEXT("file your report"))&&!Step.Next.Contains(TEXT("BRING IN"));
-  FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));
+  // (Begin sets the day from the save's clock; this test moved DayNumber alone, as the other loaded sessions here are set back)
+  FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));R.Tutorial=0;R.DayNumber=10;
   const auto* RL=R.Cases.Get(Land);
   Check(bHeld&&RL&&RL->bHive&&!RL->bConcluded&&RL->Truth==FC::LandUnaccounted&&R.HonestWaits(Land),
    TEXT("a piece from the Hive's act: the land does not close itself on three pieces, says nothing then, its cause is held at not accounted for (not the seed's animals and weather), and it waits for the player's report, after Save and Continue too"));
