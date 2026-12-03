@@ -1008,8 +1008,8 @@ public:
  void StepCrosstalk(double Dt);
  void CrosstalkEar(double AudioFrom,double AudioTo,float Gain);
  bool CrosstalkTune(double& OutCloseness,bool& bOutLocked) const;
- // NUMBERS-STATION-20261203: the frequency of the CROSSTALK carrier on the air at the receiver (false: none)
- bool CrosstalkCarrierAt(double& OutMhz) const;
+ // NUMBERS-STATION-20261203: every CROSSTALK carrier on the air now for Card, MHz, into Out (at most Max); how many
+ int32 CrosstalkCarriersAt(const FS47Profile& Card,double* Out,int32 Max) const;
  bool CrosstalkTarget(const FS47HiveEmission& E,FVector2D& Out,FString& OutTarget) const;
  // TENSION-20261127 slice 2 (s47.tension.Promises): whether a circled CROSSTALK act (a night happening) is held for the player: its
  // circle's window open and the player not yet come into it, and not yet half an hour from the act's own end (OwnEndH, night hours,

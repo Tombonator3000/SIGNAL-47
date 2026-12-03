@@ -19,7 +19,8 @@ class FS47BiquadFilterNode;
 // noise, all through the receiver's own low-pass (the bandwidth dial, as the monitor's), then fades as the dial moves on. Staying on it
 // plays the clip through; the clip ending, or the receiver left, ends the break for the night. It never gives a task, never pays or
 // scores, never touches LoudSlots, NightTally, the hive or the card. Once heard a moment, one neutral station line goes in the console
-// log (LogLine). Nothing is saved: after a Continue the night's plan is the same, its breaks counted afresh.
+// log (LogLine; that log row is kept with the save as the console's other lines are). Nothing of the station itself is saved: after a
+// Continue the night's plan is the same and its breaks are counted afresh.
 //
 // The recordings are public-domain clips from Wikimedia Commons (Docs/Research/FREE_ASSET_CATALOG.md, "Tillegg 3. desember 2026"),
 // in Content/NumbersStation/Audio (Git LFS), staged as UFS (Config/DefaultGame.ini) and read at first use; absent, nothing plays.
@@ -71,7 +72,8 @@ public:
 		bool bOnCard = false;    // the dials pass the card (FS47Rx::Pass)
 		double DialMhz = 0, Bandwidth = 80;
 		double CardF = 0, NeighbourMhz = 0;
-		bool bXt = false; double XtMhz = 0; // a CROSSTALK carrier on the air, and where
+		static constexpr int32 MaxXt = 16;
+		int32 XtCount = 0; double XtMhz[MaxXt] = {}; // the CROSSTALK carriers on the air, MHz
 		uint32 Seed = 0; int32 Night = 0; double NightHour = 0;
 		bool bDuck = false;
 	};
@@ -91,13 +93,16 @@ public:
 	static bool GraphSelfTest(US47Audio* A, TArray<FString>& Lines);
 
 private:
-	bool Load(US47Audio* Audio);
+	bool LoadClip(US47Audio* Audio, int32 Clip); // one recording, read the first time it is picked
+	bool ClearOfAll(const FIn& In, double At) const;
 	void Start(US47Audio* Audio, int32 Clip);
 	void Release(US47Audio* Audio, double Fade);
 	TSharedPtr<FS47AudioBuffer> Clips[S47NumbersStation::ClipCount];
 	TSharedPtr<FS47AudioBuffer> NoiseBuf;
 	TWeakObjectPtr<US47Audio> Owner; // the context a running break plays on (let go with the object)
-	bool bTried = false, bTunedOnce = false;
+	bool bTried = false, bTunedOnce = false; // bTried: any recording was asked for (tests: UseClips)
+	bool bClipTried[S47NumbersStation::ClipCount] = {};
+	bool bUsedForTest = false; // UseClips: the files are never read
 	uint32 PlanSeed = 0; int32 PlanNight = -1;
 	S47NumbersStation::FPlan Tonight;
 	bool Done[S47NumbersStation::MaxBreaks] = {};

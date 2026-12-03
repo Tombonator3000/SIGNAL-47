@@ -18,36 +18,37 @@ namespace S47NumbersStationLocal
 	TAutoConsoleVariable<int32> CVarNumbers(TEXT("s47.rx.Numbers"), 1, TEXT("NUMBERS-STATION-20261203: 1 now and then (seeded, at most two a night, mostly after dark, none on night 1 before a card is tuned) a numbers station breaks in while the TUNE dial sweeps between channels at the array receiver, clear of the card, the neighbour and CROSSTALK; a neutral console line once heard. No task, no score. 0: exactly as before."));
 	int32 ForTest = -1;
 	const TCHAR* const Names[S47NumbersStation::ClipCount] = { TEXT("numbers_poacher"), TEXT("numbers_gong"), TEXT("numbers_g06"), TEXT("numbers_skylark"), TEXT("numbers_buzzer") };
-	uint32 Hash(uint32 V) { V ^= V >> 16; V *= 0x7feb352du; V ^= V >> 15; V *= 0x846ca68bu; return V ^ (V >> 16); }
-	double Unit(uint32 V) { return double(Hash(V) & 0xffffff) / double(0x1000000); }
-	uint32 Key(uint32 Seed, int32 Night, uint32 Salt) { return Hash(Seed * 0x9E3779B1u ^ Hash(uint32(Night) * 0x85EBCA77u + Salt) ^ 0x4E554D53u); }
+	uint32 NsHash(uint32 V) { V ^= V >> 16; V *= 0x7feb352du; V ^= V >> 15; V *= 0x846ca68bu; return V ^ (V >> 16); }
+	double NsUnit(uint32 V) { return double(NsHash(V) & 0xffffff) / double(0x1000000); }
+	uint32 NsKey(uint32 Seed, int32 Night, uint32 Salt) { return NsHash(Seed * 0x9E3779B1u ^ NsHash(uint32(Night) * 0x85EBCA77u + Salt) ^ 0x4E554D53u); }
 }
 
 bool S47NumbersStation::On()
 {
-	using namespace S47NumbersStationLocal;
-	return ForTest >= 0 ? ForTest != 0 : CVarNumbers.GetValueOnAnyThread() != 0;
+	const int32 Forced = S47NumbersStationLocal::ForTest;
+	return Forced >= 0 ? Forced != 0 : S47NumbersStationLocal::CVarNumbers.GetValueOnAnyThread() != 0;
 }
 void S47NumbersStation::SetOnForTest(int32 InOn) { S47NumbersStationLocal::ForTest = InOn; }
 
 S47NumbersStation::FPlan S47NumbersStation::Plan(uint32 Seed, int32 Night)
 {
-	using namespace S47NumbersStationLocal;
+	using S47NumbersStationLocal::NsHash; using S47NumbersStationLocal::NsUnit; using S47NumbersStationLocal::NsKey;
 	FPlan P;
 	if (Night <= 0) return P;
-	const double R = Unit(Key(Seed, Night, 1));
+	const double R = NsUnit(NsKey(Seed, Night, 1));
 	// night 1: one at most, half the time; later: none 30 %, one 50 %, two 20 % (under one a night on average)
 	P.Breaks = Night == 1 ? (R < .5 ? 1 : 0) : R < .30 ? 0 : R < .80 ? 1 : 2;
 	for (int32 K = 0; K < MaxBreaks; ++K)
 	{
-		const double U = Unit(Key(Seed, Night, 10 + K)), Dark = Unit(Key(Seed, Night, 20 + K));
+		const double U = NsUnit(NsKey(Seed, Night, 10 + K)), Dark = NsUnit(NsKey(Seed, Night, 20 + K));
 		// mostly after dark (19:15 to 03:45), now and then in the dusk before it (16:30 to 19:00)
 		P.StartH[K] = Dark < .85 ? 19.25 + 8.5 * U : 16.5 + 2.5 * U;
-		P.U[K] = Unit(Key(Seed, Night, 30 + K));
-		P.Clip[K] = int32(Hash(Key(Seed, Night, 40 + K)) % uint32(ClipCount));
+		P.U[K] = NsUnit(NsKey(Seed, Night, 30 + K));
+		P.Clip[K] = int32(NsHash(NsKey(Seed, Night, 40 + K)) % uint32(ClipCount));
 	}
-	if (P.StartH[1] < P.StartH[0]) Swap(P.StartH[0], P.StartH[1]);
-	if (P.StartH[1] < P.StartH[0] + WindowH + .25) P.StartH[1] = P.StartH[0] + WindowH + .25 + Unit(Key(Seed, Night, 50)) * 2.;
+	// two breaks: in clock order, apart (one break keeps its own first draw, so the lone one is not skewed early)
+	if (P.Breaks >= 2 && P.StartH[1] < P.StartH[0]) Swap(P.StartH[0], P.StartH[1]);
+	if (P.StartH[1] < P.StartH[0] + WindowH + .25) P.StartH[1] = P.StartH[0] + WindowH + .25 + NsUnit(NsKey(Seed, Night, 50)) * 2.;
 	if (P.Clip[1] == P.Clip[0]) P.Clip[1] = (P.Clip[0] + 1) % ClipCount;
 	return P;
 }
@@ -91,38 +92,42 @@ double S47NumbersStation::HeterodyneHz(double Dial, double At)
 
 double S47NumbersStation::Qsb(double T, uint32 Seed)
 {
-	using namespace S47NumbersStationLocal;
+	using S47NumbersStationLocal::NsUnit;
 	if (!FMath::IsFinite(T)) return 1.;
-	const double P1 = 2. * PI * Unit(Seed + 1), P2 = 2. * PI * Unit(Seed + 2), P3 = 2. * PI * Unit(Seed + 3);
+	const double P1 = 2. * PI * NsUnit(Seed + 1), P2 = 2. * PI * NsUnit(Seed + 2), P3 = 2. * PI * NsUnit(Seed + 3);
 	const double V = .55 + .30 * FMath::Sin(2. * PI * .07 * T + P1) + .20 * FMath::Sin(2. * PI * .19 * T + P2) + .10 * FMath::Sin(2. * PI * .43 * T + P3);
 	return FMath::Clamp(V, .08, 1.);
 }
 
 const TCHAR* S47NumbersStation::ClipName(int32 I) { return S47NumbersStationLocal::Names[FMath::Clamp(I, 0, ClipCount - 1)]; }
-FString S47NumbersStation::LogLine() { return TEXT("RX UNLISTED CARRIER — VOICE, NUMBERS"); }
+FString S47NumbersStation::LogLine() { return TEXT("RX UNLISTED CARRIER - VOICE, NUMBERS"); }
 
 // ---- the voice ----
 
-bool FS47NumbersStation::Load(US47Audio* Audio)
+bool FS47NumbersStation::LoadClip(US47Audio* Audio, int32 I)
 {
-	if (bTried) { for (const auto& C : Clips) if (C.IsValid()) return true; return false; }
-	if (!Audio || !Audio->Ctx.IsValid()) return false;
-	bTried = true;
-	const FString Folder = FPaths::ProjectContentDir() / TEXT("NumbersStation/Audio");
-	int32 Got = 0;
-	for (int32 I = 0; I < S47NumbersStation::ClipCount; ++I)
-	{
-		TArray<uint8> Bytes;
-		if (FFileHelper::LoadFileToArray(Bytes, *(Folder / FString(S47NumbersStation::ClipName(I)) + TEXT(".wav")), FILEREAD_Silent)) Clips[I] = S47Wa::DecodeWav(Bytes);
-		if (Clips[I].IsValid() && Clips[I]->Length() > 0) ++Got; else Clips[I].Reset();
-	}
-	UE_LOG(LogTemp, Display, TEXT("S47: numbers station: %d of %d recordings in Content/NumbersStation/Audio"), Got, int32(S47NumbersStation::ClipCount));
-	return Got > 0;
+	// one recording (3 MB at most), the first time it is picked: never the whole set on one frame
+	if (I < 0 || I >= S47NumbersStation::ClipCount) return false;
+	if (Clips[I].IsValid() || bClipTried[I] || bUsedForTest || !Audio || !Audio->Ctx.IsValid()) return Clips[I].IsValid();
+	bClipTried[I] = bTried = true;
+	TArray<uint8> Bytes;
+	const FString Path = FPaths::ProjectContentDir() / TEXT("NumbersStation/Audio") / FString(S47NumbersStation::ClipName(I)) + TEXT(".wav");
+	if (FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent)) Clips[I] = S47Wa::DecodeWav(Bytes);
+	if (Clips[I].IsValid() && Clips[I]->Length() <= 0) Clips[I].Reset();
+	UE_LOG(LogTemp, Display, TEXT("S47: numbers station: %s %s"), S47NumbersStation::ClipName(I), Clips[I].IsValid() ? TEXT("read from Content/NumbersStation/Audio") : TEXT("not there (left out)"));
+	return Clips[I].IsValid();
+}
+
+bool FS47NumbersStation::ClearOfAll(const FIn& In, double At) const
+{
+	if (!S47NumbersStation::Clear(At, In.CardF, In.NeighbourMhz, false, 0)) return false;
+	for (int32 I = 0; I < FMath::Min(In.XtCount, FIn::MaxXt); ++I) if (!S47NumbersStation::Clear(At, In.CardF, In.NeighbourMhz, true, In.XtMhz[I])) return false;
+	return true;
 }
 
 void FS47NumbersStation::UseClips(const TArray<TSharedPtr<FS47AudioBuffer>>& In)
 {
-	bTried = true;
+	bTried = bUsedForTest = true;
 	for (int32 I = 0; I < S47NumbersStation::ClipCount; ++I) Clips[I] = In.IsValidIndex(I) ? In[I] : nullptr;
 }
 
@@ -138,7 +143,7 @@ void FS47NumbersStation::Start(US47Audio* A, int32 Clip)
 		const int32 Len = int32(C.SampleRate);
 		NoiseBuf = C.CreateBuffer(1, Len, C.SampleRate);
 		float* D = NoiseBuf->GetChannelData(0);
-		for (int32 I = 0; I < Len; ++I) D[I] = float(S47NumbersStationLocal::Unit(uint32(I) * 2654435761u + 77u) * 2. - 1.);
+		for (int32 I = 0; I < Len; ++I) D[I] = float(S47NumbersStationLocal::NsUnit(uint32(I) * 2654435761u + 77u) * 2. - 1.);
 	}
 	FS47AudioContext::FBatch Batch(C);
 	const double T = C.CurrentTime();
@@ -177,8 +182,8 @@ FS47NumbersStation::~FS47NumbersStation() { if (Src.IsValid()) Release(Owner.Get
 uint32 FS47NumbersStation::Frame(US47Audio* A, const FIn& In, double Dt)
 {
 	using namespace S47NumbersStation;
-	if (!On()) { if (Break >= 0 || Src.IsValid()) Off(A); return 0; } // 0: exactly as before
-	if (!A || !A->Ctx.IsValid() || !A->SfxBus.IsValid()) return 0;
+	if (!On()) { if (Break >= 0 || Src.IsValid()) Off(A); return 0; } // 0: exactly as before (a running break let go)
+	if (!A || !A->Ctx.IsValid() || !A->SfxBus.IsValid()) { if (Break >= 0 || Src.IsValid()) Release(A, .05); return 0; }
 	const double Step = FMath::IsFinite(Dt) ? FMath::Clamp(Dt, 0., .25) : 0.;
 	if (In.bListen && In.bOnCard) bTunedOnce = true;
 	if (In.Night != PlanNight || In.Seed != PlanSeed)
@@ -203,10 +208,10 @@ uint32 FS47NumbersStation::Frame(US47Audio* A, const FIn& In, double Dt)
 		{
 			if (Done[K] || !OnAir(Tonight, K, In.NightHour)) continue;
 			const double At = StationMhz(Tonight.U[K], In.CardF, In.NeighbourMhz);
-			if (!Clear(At, In.CardF, In.NeighbourMhz, In.bXt, In.XtMhz) || Closeness(In.DialMhz, At) < StartNear) continue;
-			if (!Load(A)) return 0; // no recordings staged: nothing plays, nothing fails
+			if (!ClearOfAll(In, At) || Closeness(In.DialMhz, At) < StartNear) continue;
+			// the night's recording, read now if it has not been; one not staged gives way to the next (none: nothing plays, nothing fails)
 			int32 Clip = -1;
-			for (int32 I = 0; I < ClipCount && Clip < 0; ++I) if (Clips[(Tonight.Clip[K] + I) % ClipCount].IsValid()) Clip = (Tonight.Clip[K] + I) % ClipCount;
+			for (int32 I = 0; I < ClipCount && Clip < 0; ++I) if (LoadClip(A, (Tonight.Clip[K] + I) % ClipCount)) Clip = (Tonight.Clip[K] + I) % ClipCount;
 			if (Clip < 0) return 0;
 			Break = K; AtMhz = At; bHeard = false; NearFor = AwayFor = 0;
 			Start(A, Clip);
@@ -217,7 +222,7 @@ uint32 FS47NumbersStation::Frame(US47Audio* A, const FIn& In, double Dt)
 		}
 		if (Break < 0) return Ev;
 	}
-	const bool bClear = Clear(AtMhz, In.CardF, In.NeighbourMhz, In.bXt, In.XtMhz);
+	const bool bClear = ClearOfAll(In, AtMhz);
 	NearNow = In.bListen && !In.bOnCard && bClear ? Closeness(In.DialMhz, AtMhz) : 0.;
 	NearFor = NearNow >= HeardNear ? NearFor + Step : 0.;
 	if (!bHeard && NearFor >= HeardS) { bHeard = true; Ev |= EvHeard; }
@@ -245,7 +250,7 @@ uint32 FS47NumbersStation::Frame(US47Audio* A, const FIn& In, double Dt)
 void FS47FreeformSession::StepNumbers(bool bListen, const FS47Profile* Card, double Dt)
 {
 	// Stepped with the receiver's monitor every frame (bListen false away from the TUNE page: a running break fades and is let go).
-	if (!M || !IsValid(M->Audio)) return;
+	if (!M || !IsValid(M->Audio)) { if (NumbersRx.IsValid()) { NumbersRx->Off(nullptr); NumbersRx.Reset(); } return; }
 	if (!S47NumbersStation::On()) { if (NumbersRx.IsValid()) { NumbersRx->Off(M->Audio); NumbersRx.Reset(); } return; } // 0: as before
 	if (!bListen && !NumbersRx.IsValid()) return; // nothing heard yet: nothing made
 	if (!NumbersRx.IsValid()) NumbersRx = MakeShared<FS47NumbersStation>();
@@ -257,8 +262,8 @@ void FS47FreeformSession::StepNumbers(bool bListen, const FS47Profile* Card, dou
 		In.bOnCard = Rx.Pass(*Card);
 		In.DialMhz = Rx.Frequency; In.Bandwidth = Rx.Bandwidth;
 		In.CardF = Card->F; In.NeighbourMhz = S47SignalInstrument::NeighbourMhz(*Card);
+		In.XtCount = CrosstalkCarriersAt(*Card, In.XtMhz, FS47NumbersStation::FIn::MaxXt);
 	}
-	In.bXt = CrosstalkCarrierAt(In.XtMhz);
 	In.Seed = uint32(Seed()); In.Night = NightOf(Clock()); In.NightHour = FS47Happenings::NightHour(Clock());
 	In.bDuck = bAudioPlaying || M->Audio->PhonePlaying() || (M->FieldRadio.IsValid() && M->FieldRadio->DaleSpeaking());
 	const uint32 Ev = NumbersRx->Frame(M->Audio, In, Dt);
@@ -382,7 +387,7 @@ bool FS47NumbersStation::GraphSelfTest(US47Audio* A, TArray<FString>& Lines)
 	{
 		bool Never = true;
 		FIn Card = In; Card.bOnCard = true; FS47NumbersStation S1; S1.UseClips(Fake); Never &= !(Sweep(S1, Card, 30.) & FS47NumbersStation::EvStart) && S1.Voices() == 0;
-		FIn Xt = In; Xt.bXt = true; Xt.XtMhz = At + .01; FS47NumbersStation S2; S2.UseClips(Fake); Never &= !(Sweep(S2, Xt, 30.) & FS47NumbersStation::EvStart) && S2.Voices() == 0;
+		FIn Xt = In; Xt.XtCount = 2; Xt.XtMhz[0] = 1419.55; Xt.XtMhz[1] = At + .01; // the second carrier on the air is the near one FS47NumbersStation S2; S2.UseClips(Fake); Never &= !(Sweep(S2, Xt, 30.) & FS47NumbersStation::EvStart) && S2.Voices() == 0;
 		FIn Day = In; Day.NightHour = P.StartH[0] - .5; FS47NumbersStation S3; S3.UseClips(Fake); Never &= !(Sweep(S3, Day, 30.) & FS47NumbersStation::EvStart);
 		FIn Still = In; Still.DialMhz = At; FS47NumbersStation S4; S4.UseClips(Fake); for (int32 F = 0; F < 30; ++F) Never &= !(S4.Frame(A, Still, 1. / 30.) & FS47NumbersStation::EvStart);
 		FS47NumbersStation S5; S5.UseClips({}); Never &= !(Sweep(S5, In, 30.) & FS47NumbersStation::EvStart) && S5.Voices() == 0;
