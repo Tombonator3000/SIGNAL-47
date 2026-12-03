@@ -232,7 +232,7 @@ bool S47RoadAnchors::BeginGlimpse(US47Main* M, int32 Serial, double TruckX, doub
 	return true;
 }
 
-S47RoadAnchors::FGlimpseDo S47RoadAnchors::StepGlimpse(US47Main* M, double Dt, int32 Serial, bool bOnHwy, double TruckZ, double Dir, bool bStanding, const FVector& AtScene, double Head)
+S47RoadAnchors::FGlimpseDo S47RoadAnchors::StepGlimpse(US47Main* M, double Dt, int32 Serial, bool bOnHwy, double TruckZ, double DirNow, bool bStanding)
 {
 	using namespace S47RoadAnchorsLocal;
 	FGlimpseDo Do;
@@ -243,34 +243,60 @@ S47RoadAnchors::FGlimpseDo S47RoadAnchors::StepGlimpse(US47Main* M, double Dt, i
 	if (B.Phase == EPhase::Approach)
 	{
 		B.Wait += Dt;
-		const double Away = (B.StageZ - TruckZ) * (Dir < 0 ? -1. : 1.);
-		if (bOnHwy && Driving(M) && Away <= B.AheadM && Away > 0)
+		const bool bWheel = bOnHwy && Driving(M);
+		const double Away = (B.StageZ - TruckZ) * (DirNow < 0 ? -1. : 1.);
+		if (bWheel && Away <= B.AheadM && Away > 0)
 		{
 			B.Phase = EPhase::Cross;
 			B.Gaze.Begin(D.Id, TEXT("road"), TEXT("road"), NightNow(M));
+			Do.bShows = true;
 			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the truck %.0f m off the bend after %.1f s: it crosses"), D.Id, Away, B.Wait);
 			return Do;
 		}
-		if (!bOnHwy || !Driving(M) || Away <= 0 || B.Wait >= D.WaitS)
+		// Off the highway or out of the cab it keeps waiting, hidden (the truck may come back on); turned, past, or the wait over: back
+		// ahead of the truck (or the player) where it is now, by its heading now.
+		if ((bWheel && Away <= 0) || B.Wait >= D.WaitS)
 		{
 			B.Phase = EPhase::Done;
-			Do.bBack = bOnHwy;
-			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the crossing plays as before (%s after %.1f s)"), D.Id,
-				!bOnHwy || !Driving(M) ? TEXT("the truck left the highway") : Away <= 0 ? TEXT("the truck turned or passed the bend") : TEXT("the wait is over"), B.Wait);
+			Do.bBack = Do.bShows = true;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the crossing put back %.0f m ahead of the %s, by its heading now (%s after %.1f s)"), D.Id, B.AheadM,
+				bWheel ? TEXT("truck") : TEXT("player"), bWheel && Away <= 0 ? TEXT("the truck turned or passed the bend") : !bWheel ? TEXT("the wait is over, off the highway or out of the cab") : TEXT("the wait is over"), B.Wait);
 			return Do;
 		}
 		Do.bHold = Do.bHide = true;
 		return Do;
 	}
-	// Crossing: the driver's gaze on it, and the photograph's.
-	B.Gaze.Tick(Dt, Direct(M, AtScene, Head, 130.));
-	StandFor(M, D.Id, B.Gaze.Night, AtScene, Head, 130.);
+	// Crossing: its stop on the crown held for the driver's gaze (WatchGlimpse counts it).
 	if (bStanding && B.Gaze.Secs < S47Gaze::SeenSecs && B.StandHeld < BendStandMaxS)
 	{
 		B.StandHeld += Dt;
 		Do.bHold = true;
 	}
 	return Do;
+}
+
+void S47RoadAnchors::WatchGlimpse(US47Main* M, double Dt, int32 Serial, bool bShown, const FVector& AtScene, double Head, bool bLit)
+{
+	using namespace S47RoadAnchorsLocal;
+	FBend& B = Bend();
+	if (B.Serial != Serial || B.Phase != EPhase::Cross || !B.Gaze.bActive || !M || !M->Player || !M->Web) return;
+	if (!bShown) { B.Gaze.Tick(Dt, S47Gaze::FSight()); return; } // (not there to be seen: no time counted)
+	S47Gaze::FSight S = Direct(M, AtScene, Head, 130.);
+	S.bClear &= bLit; // the act's own light rule: the shade in the dark is not seen however it is looked at
+	B.Gaze.Tick(Dt, S);
+	StandFor(M, Def(EAnchor::CountyBend).Id, B.Gaze.Night, AtScene, Head, 130.);
+}
+
+bool S47RoadAnchors::GlimpseWaiting(int32 Serial)
+{
+	const S47RoadAnchorsLocal::FBend& B = S47RoadAnchorsLocal::Bend();
+	return B.Serial == Serial && B.Phase == S47RoadAnchorsLocal::EPhase::Approach;
+}
+
+bool S47RoadAnchors::GlimpseWatching(int32 Serial)
+{
+	const S47RoadAnchorsLocal::FBend& B = S47RoadAnchorsLocal::Bend();
+	return B.Serial == Serial && (B.Phase == S47RoadAnchorsLocal::EPhase::Approach || B.Phase == S47RoadAnchorsLocal::EPhase::Cross);
 }
 
 void S47RoadAnchors::EndGlimpse(int32 Serial)
@@ -280,6 +306,25 @@ void S47RoadAnchors::EndGlimpse(int32 Serial)
 	B.Phase = S47RoadAnchorsLocal::EPhase::Done;
 	B.Gaze.End();
 	UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the crossing is over (its stop held %.1f s for the gaze)"), Def(EAnchor::CountyBend).Id, B.StandHeld);
+}
+
+void S47RoadAnchors::CloseAct(const FString& Id)
+{
+	using namespace S47RoadAnchorsLocal;
+	FBend& B = Bend();
+	if ((Id.IsEmpty() || Id == TEXT("road_glimpse")) && (B.Phase == EPhase::Approach || B.Phase == EPhase::Cross))
+	{
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the act ended (%s) before its crossing was over"), Def(EAnchor::CountyBend).Id, B.Phase == EPhase::Approach ? TEXT("still waiting at the bend") : TEXT("crossing"));
+		B.Phase = EPhase::Done;
+		B.Gaze.End();
+	}
+	FMirror& R = Mirror();
+	if ((Id.IsEmpty() || Id == TEXT("hitchhiker")) && R.bHeld)
+	{
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the act ended while she was held (after %.1f s)"), Def(EAnchor::Rearview).Id, R.Wait);
+		R.bHeld = false; R.bDecided = true;
+		R.Gaze.End();
+	}
 }
 
 // ---------------------------------------------------------------- road:rearview

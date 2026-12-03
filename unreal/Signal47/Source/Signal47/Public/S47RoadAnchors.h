@@ -23,8 +23,11 @@ struct FS47DirectorMark;
 //                     is the crossing's own distance off, then it crosses as it always did. If it stood still on the crown (bLooks), it
 //                     keeps that stop until the driver has seen it (1 s within 15 degrees, S47Gaze) or BendStandMaxS; the truck comes on
 //                     regardless, and it is gone within 45 m as ever (S47RoadGlimpse::GoneWithinM). Not when forced (F10), at the cattle
-//                     guard's own crossing (its place is its own) or pacing. The truck off the highway, turned back, or not there
-//                     within WaitS: the crossing goes back to where it would have been, ahead of the truck now. One gaze line.
+//                     guard's own crossing (its place is its own) or pacing. Off the highway or out of the cab it keeps waiting, hidden;
+//                     the truck turned or past the bend, or WaitS over: the crossing is put back AheadM ahead of the truck (or the player)
+//                     where it is now, by its heading now, and plays as it always did. Its thought and its record's clock are the moment
+//                     it shows, not its start. One gaze line, counted only while it is shown and lit as the act's own "seen" asks
+//                     (FS47Happenings::SeenLit).
 //   road:rearview     the woman by the road, passed (FS47Happenings, hitchhiker, stage 4: "in the mirror a moment, and then not"): from
 //                     night 8, with the Jeep's mirrors live (S47Mirrors; none on another vehicle or with Settings > Vehicle mirrors off),
 //                     she stays on the shoulder behind, turned to the truck, while she is in the mirrors' field (MirrorConeDeg off the
@@ -101,13 +104,23 @@ namespace S47RoadAnchors
 	{
 		bool bHold = false; // its clock does not run this frame
 		bool bHide = false; // its body is not shown (on the approach)
-		bool bBack = false; // given up before it crossed: put it back AheadM ahead of the truck now, as it always was
+		bool bBack = false; // given up before it crossed: put it back AheadM ahead of the truck (or the player) now, by its heading now
+		bool bShows = false; // this frame it begins to show (it crosses at the bend, or was put back): its thought, its clock
 	};
-	// Once a frame while the glimpse runs (after its clock has moved): bOnHwy and TruckZ as OnHighway says, Dir its way, bStanding: in
-	// its stop on the crown now; AtScene its body's place last frame (the scene's terms), Head its height.
-	SIGNAL47_API FGlimpseDo StepGlimpse(US47Main* M, double Dt, int32 Serial, bool bOnHwy, double TruckZ, double Dir, bool bStanding, const FVector& AtScene, double Head);
+	// Once a frame while the glimpse runs (after its clock has moved): bOnHwy and TruckZ as OnHighway says (at the wheel), DirNow the
+	// truck's way along the highway now (+1 south, -1 north), bStanding: in its stop on the crown now.
+	SIGNAL47_API FGlimpseDo StepGlimpse(US47Main* M, double Dt, int32 Serial, bool bOnHwy, double TruckZ, double DirNow, bool bStanding);
+	// After its body is posed, once a frame while it crosses: bShown (its place here and its body shown this frame), AtScene its feet,
+	// Head its height, bLit: the act's own light rule says it can be seen now (SeenLit). The gaze and the photograph's stand only then.
+	SIGNAL47_API void WatchGlimpse(US47Main* M, double Dt, int32 Serial, bool bShown, const FVector& AtScene, double Head, bool bLit);
+	// Held at the bend, not yet shown (StartEvent then keeps its thought for bShows).
+	SIGNAL47_API bool GlimpseWaiting(int32 Serial);
+	// The bend takes this crossing now (approach or crossing): the caller asks the light rule every frame for the gaze.
+	SIGNAL47_API bool GlimpseWatching(int32 Serial);
 	// Its crossing is over (seen or not): the gaze line.
 	SIGNAL47_API void EndGlimpse(int32 Serial);
+	// Any end of an act (FS47HappeningsEndEvent, DevClear: empty Id closes both): the bend's or the mirror's hold dropped, its line written.
+	SIGNAL47_API void CloseAct(const FString& Id);
 
 	// ---- road:rearview ----
 	inline constexpr double MirrorHoldAge = 1.0; // her stage-4 clock held here: turned to the truck, shown (she turns at .4 s, is gone at 1.3 s)
