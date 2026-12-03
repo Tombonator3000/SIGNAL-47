@@ -31,6 +31,7 @@ namespace S47FarmAnchorsLocal
 	struct FCached { bool bHave = false; S47FarmAnchors::FAnchor A; };
 	FCached& MesaAnchor() { static FCached C; return C; }
 	const TCHAR* const MesaKey = TEXT("farm:mesa_light");
+	int32& YardIncident() { static int32 I = -1; return I; } // ANCHOR-YARD-20261203 (MesaFromYard)
 }
 
 bool S47FarmAnchors::On() { return S47FarmAnchorsLocal::CvAnchorFarm.GetValueOnGameThread() != 0; }
@@ -110,6 +111,24 @@ bool S47FarmAnchors::FMesaAct::Step(double Dt, double SeenSecs)
 	return bRise;
 }
 
+const S47FarmAnchors::FAnchor& S47FarmAnchors::MesaCached()
+{
+	S47FarmAnchorsLocal::FCached& C = S47FarmAnchorsLocal::MesaAnchor();
+	if (!C.bHave) { C.A = Get(EAnchor::MesaLight); C.bHave = true; }
+	return C.A;
+}
+
+bool S47FarmAnchors::MesaHoldTarget(US47Main* M, FVector& Out)
+{
+	if (!M || !M->Player || !M->Web) return false;
+	const FAnchor& A = MesaCached();
+	const FString Area = M->Web->Area();
+	Out = MesaStage(FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z), S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
+	return true;
+}
+
+void S47FarmAnchors::MesaFromYard(int32 Incident) { S47FarmAnchorsLocal::YardIncident() = Incident; }
+
 bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const FString& LightPlace, FVector& Anchor, double& FleeAge, double& Age, double AgeCap)
 {
 	using namespace S47FarmAnchorsLocal;
@@ -120,9 +139,7 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 	if ((S.bEngaged || S.bRose) && (S.Incident != Incident || S.Seed != Seed || S.Night != Night)) { S.Gaze.End(); S = FMesa(); }
 	if (S.bRose || FleeAge >= 0) return false;
 	if (!S.bEngaged && !On()) return false; // (off: not even the marks file is read)
-	FCached& C = MesaAnchor();
-	if (!C.bHave) { C.A = Get(EAnchor::MesaLight); C.bHave = true; }
-	const FAnchor& A = C.A;
+	const FAnchor& A = MesaCached();
 	const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
 	if (!S.bEngaged)
 	{
@@ -140,7 +157,7 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 		S.bEngaged = true; S.Area = Area; S.Act.Begin();
 		S.Target = MesaStage(Feet, S47OpenLand::FromRoad(Area, A.StageX, A.StageZ), MesaKeepM, A.StageUp);
 		// A long way off (over the place the tip named, the player come from the far side): put there at once, not a long slide in view.
-		if (FVector::Dist(Anchor, S.Target) > MesaSnapM) Anchor = S.Target;
+		if (FVector::Dist(Anchor, S.Target) > MesaSnapM || YardIncident() == Incident) Anchor = S.Target; // (ANCHOR-YARD-20261203: from the yard's draw, always)
 		S.Gaze.Begin(MesaKey, TEXT("lights"), LightPlace, Night);
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights over %s stand %.0f m off toward the mesa (%s), waiting up to %.0f s for the gaze once there"),
 			MesaKey, *LightPlace, MesaKeepM, A.bFromMarks ? TEXT("from the marks") : TEXT("the farm's own geometry"), MesaWaitS);
@@ -202,6 +219,7 @@ void S47FarmAnchors::ResetSession()
 	S.Gaze.End();
 	S = S47FarmAnchorsLocal::FMesa();
 	S47FarmAnchorsLocal::MesaAnchor() = S47FarmAnchorsLocal::FCached();
+	S47FarmAnchorsLocal::YardIncident() = -1;
 }
 
 FVector S47FarmAnchors::LampEdgeSpot(const FVector& PlayerFeet, const FVector& BodyAt, double EdgeM)
