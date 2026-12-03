@@ -11,6 +11,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "S47SaroLocks.h"
+#include "S47SaroAnchors.h"
 
 namespace
 {
@@ -140,7 +141,7 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
    UE_LOG(LogTemp,Display,TEXT("S47: small hint service_door_open: the service door is locked; its handle is tried"));
   }
   // TOM-LOCKS-20261117: by its item id (SetDoorById takes the door's own id, "east", and so never opened it)
-  else if(M->Web)M->Web->SetDoorOpen(ServiceDoor,true,false);
+  else if(M->Web){M->Web->SetDoorOpen(ServiceDoor,true,false);S47SaroAnchors::ServiceDoorOpened(M);} // ANCHOR-SARO-MORE-20261203: saro:hall_service_door watches it from the corridor
  }
  else if(Id==TEXT("antenna_creak"))
  {

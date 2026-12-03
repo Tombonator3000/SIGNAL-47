@@ -35,7 +35,20 @@ struct FS47DirectorMark;
 //                      gaze (or WaitS, or the player off the Seat or indoors); seen, ShowS more, then its own rules again (so one come
 //                      within 7 m sees it before it goes up). Its flight is not held. One gaze line.
 // Scenario A's visits (bAOrbsVisit) are never anchored.
-// The other eight are data only (Seat, Stage and rules for the acts that will use them, NETTENE).
+// ANCHOR-SARO-MORE-20261203: three more acts wired, each the act's own when and how often unchanged (only where it is watched from and a
+// wait of at most 20 s for the gaze):
+//   saro:ctrl_window   also the array's own moves, seen through the north glass: night 1's turn at 00:41 (FS47Happenings::TurnFirstArray's
+//                      live turn, S47FirstDay.cpp) and night 4's drives at 02:14 (FS47WeekCase::NudgeArray, S47WeekCase.cpp). With the
+//                      player in the control room on the Seat and the dishes out of the view (not within 35 degrees with a clear line),
+//                      the move waits (HoldDishAct) until the view comes to them, WaitS (20 s), or the player leaves the Seat; then it
+//                      plays as it always did (its GLANCE too). Watched for DishWatchS after it starts: one gaze line ("array turn" or
+//                      "drives"), and it stands for the camera (S47PhotoGaze) while watched. A fixed beat of the night: not refused by the
+//                      anchor's cap or rest (it is once a game), but it marks the anchor used.
+//   saro:hall_service_door the small hint service_door_open (S47SmallHints::Play opens the door out of sight, as always): from the week rule's
+//                      night 15, the first time that night the player stands in the corridor on the Seat with that door still open, the
+//                      door is watched up to WaitS (seen: ShowS more); one gaze line ("door open"), and it stands for the camera.
+//   The two dusk_orb anchors now stand for the camera as well (S47PhotoGaze::Stands) while they hold.
+// The other seven are data only (Seat, Stage and rules for the acts that will use them, NETTENE).
 // Cap and rest: by the game's seed, saved with the Director ("saroAnchors": the night each anchor was last used), so a Continue does not
 // give an anchor twice a night.
 // s47.anchor.Saro (1): as above. 0: the low lights exactly as before.
@@ -140,6 +153,23 @@ namespace S47SaroAnchors
 	SIGNAL47_API const TCHAR* HoldingNow();
 	// The ctrl_window Stage in the scene (its ground there, US47Night::SaroFloorAt). False without a world.
 	SIGNAL47_API bool StageScene(US47Main* M, EAnchor A, FVector& Out);
+
+	// ---- ANCHOR-SARO-MORE-20261203: the array's own moves (saro:ctrl_window) and the service door (saro:hall_service_door) ----
+	enum class EDishAct : uint8 { FirstTurn, Drives0214 };
+	SIGNAL47_API const TCHAR* DishActName(EDishAct A); // "array turn", "drives"
+	inline constexpr double DishWatchS = 12;  // watched this long after the move starts (night 1's lamps blink as one 12 s)
+	inline constexpr double DishRangeM = 150; // the dishes seen within this
+	// Asked the frame the move would start, and every frame after while it is held: true holds it this frame (ask again next frame);
+	// false: start it now (and from then on false for this act tonight). s47.anchor.Saro 0 (or TestOffDish): always false.
+	SIGNAL47_API bool HoldDishAct(US47Main* M, EDishAct Act);
+	// The game's frame (FS47WeekCase::Step): the held move's wait, its gaze watch and the camera's stand; the service door's watch.
+	SIGNAL47_API void StepFrame(US47Main* M, double Dt);
+	// S47SmallHints::Play opened the service door (service_door_open), tonight.
+	SIGNAL47_API void ServiceDoorOpened(US47Main* M);
+	// The tests written for the night-1 turn as it was (S47FirstHourTest) hold only these two moves off while they run.
+	SIGNAL47_API void TestOffDish(bool bOff);
+	// Pure: the hold's rule. bOnSeat, bLooking (the dishes within GlanceDeg, clear), Waited seconds so far: true keeps holding.
+	SIGNAL47_API bool DishHolds(bool bOnSeat, bool bLooking, double Waited, double WaitS);
 
 	// Lines "ok/FAIL saro anchors: ..." (the list, marks, the week rule, cap and rest, the wait, the window's line through a pane).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);

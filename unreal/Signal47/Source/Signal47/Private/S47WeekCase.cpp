@@ -24,6 +24,7 @@
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47Rhythm.h"
+#include "S47SaroAnchors.h"
 #include "S47Script.h"
 #include "S47ShedGlow.h"
 #include "S47ShedSound.h"
@@ -517,6 +518,8 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double Hour=FS47Happenings::NightHour(Clock);
  const bool bInSaro=FS47FieldRadio::InSaroBuilding(M);
+ // ANCHOR-SARO-MORE-20261203: the held drives run now (on night 4 only: a hold carried past it is dropped)
+ if(bDrivesHeld&&(Night!=S47SpineWeek1::LogNight||!S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::Drives0214))){bDrivesHeld=false;if(Night==S47SpineWeek1::LogNight)NudgeArray();}
  if(S47SpineWeek1::LogDue(true,P.bStorySchedule,P.Night,Night,Hour,S.bLogPrinted))
  {
   S.bLogPrinted=true;
@@ -524,7 +527,9 @@ void FS47WeekCase::StepArrayLog(const FPlan& P)
   if(S.bLogAtDesk&&M->Audio&&M->Web)M->Audio->Play(TEXT("printer"),.8f,M->Web->PropLocation(TEXT("printer")));
   // TOM-1127-22: the line says the drives ran three seconds by themselves: they do, a printed line late (after a sleep or a Continue
   // past 02:14) turns nothing, as nobody was there to see it run.
-  if(Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin)NudgeArray();
+  // ANCHOR-SARO-MORE-20261203 (s47.anchor.Saro): on the control room's Seat with the dishes out of view, the drives wait for the view
+  // (S47SaroAnchors::HoldDishAct, at most 20 s); then they run as before (below, while held)
+  if(Hour<S47SpineWeek1::LogHour+S47SpineWeek1::LogDeskWithin){if(S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::Drives0214))bDrivesHeld=true;else NudgeArray();}
   UE_LOG(LogS47WeekCase,Display,TEXT("S47: spine night 4: the 02:14 line printed at %s%s"),*S47Hap::ClockText(Clock),S.bLogAtDesk?TEXT(", the player at SARO"):TEXT(", nobody at the desk"));
   M->RequestAutosave();
  }
@@ -599,6 +604,7 @@ void FS47WeekCase::Step(double Dt)
  Paced+=Dt;
  const FPlan P=CurrentPlan();
  StepArrayLog(P); // TOM-1127-22 (s47.spine.Week1b): night 4's 02:14 line
+ S47SaroAnchors::StepFrame(M,Dt); // ANCHOR-SARO-MORE-20261203: the held move of the array, its gaze watch; the service door's watch
  if(S.Phase!=EPhase::Done)
  {
   const EPhase Was=S.Phase;
