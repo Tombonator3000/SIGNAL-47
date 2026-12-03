@@ -168,5 +168,17 @@ namespace S47HiveMark
  // The fourth lamp's light, .1 to 1: lit only on the motif's fourth beat (early: .62 of a step after the third, or first in week 3).
  SIGNAL47_API double FourthLampPulse(const FMark& Mk, double T, double Period);
 
+ // HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.2 and 8 items 4 and 11).
+ // s47.hive.LandOnFresh (1): the landing that follows the Hive's fresh marks (week 3) sets down on them (FS47Happenings::BeginLanding, the
+ // Director's landing_trace): the ring's middle the marks' middle, so the marks and the landing agree. 0: where the landing's own draw put it.
+ SIGNAL47_API bool LandOnFreshOn();
+ // Pure: a landing (not forced from F10, not the spine's night 6) sets down on fresh marks that stand in the area it comes in.
+ SIGNAL47_API bool LandsOnFresh(bool bOn, bool bFreshStand, bool bSameArea, bool bForced, bool bSpine);
+ // s47.hive.EarTag (1): week 2 (the fourth), once a game, the first site whose marks are laid as the mark has a small yellow ear tag (the
+ // missing Hereford's, ALDERETE 25) lying in the fourth mark: no text, no toast. 0: none.
+ SIGNAL47_API bool EarTagOn();
+ // Pure: the tag lies at this site: on, the site's marks shown as the mark in week 2, and the game's tag night none yet (0) or this one.
+ SIGNAL47_API bool EarTagFits(bool bOn, EStage S, bool bShown, int32 TagNight, int32 SiteNight);
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

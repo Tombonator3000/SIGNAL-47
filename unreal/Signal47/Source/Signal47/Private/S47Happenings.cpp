@@ -32,6 +32,7 @@
 #include "S47Visitors.h"
 #include "S47FarmLights.h"
 #include "S47FarmSite.h"
+#include "S47HiveMark.h"
 #include "S47FieldCamera.h"
 #include "S47FieldRadio.h"
 #include "S47Predecessor.h"
@@ -5611,6 +5612,20 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
  if(!Prop(TEXT("lander"))){Why=TEXT("nothing to draw it with");return false;}
  // On open ground a little off the place's own point, never on top of a building.
  LeaveLandingRing(S,F->Day(),Serial+1,F->Clock());
+ // HIVE-NEXT-20261203 (s47.hive.LandOnFresh): the Hive's fresh marks stand at this place (week 3, laid at the catch): it sets down on
+ // them, the ring's middle theirs, so the marks and the landing agree (its bearing from SARO keeps the error it was given)
+ {
+  FString FrPlace,FrArea;FVector FrMid=FVector::ZeroVector;double FrX=0,FrZ=0;
+  if(F->FarmSite&&F->FarmSite->FreshSpot(FrPlace,FrArea,FrMid)&&S47HiveMark::LandsOnFresh(S47HiveMark::LandOnFreshOn(),!S.Place.IsEmpty()&&FrPlace==S.Place,true,bForced,bSpine)
+   &&S47OpenLand::RoadOf(FrArea,FrMid.X,FrMid.Z,FrX,FrZ))
+  {
+   FSite& OnFresh=Sites.Last();
+   double FrSaroX=0,FrSaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,FrSaroX,FrSaroZ);
+   const double Turn=FS47Places::AzimuthOf(FrSaroX,FrSaroZ,FrX,FrZ)-FS47Places::AzimuthOf(FrSaroX,FrSaroZ,OnFresh.X,OnFresh.Z);
+   OnFresh.X=FrX;OnFresh.Z=FrZ;OnFresh.Az=S47Hap::Bearing(OnFresh.Az+Turn);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: happening landing at %s sets down on the Hive's fresh marks (%.0f, %.0f)"),*S.Place,FrX,FrZ);
+  }
+ }
  const FSite& Ring=Sites.Last();
  // Ten seconds of warning (StepLanding), then twenty coming down, a pulse, and out.
  Now=FActive();Now.Id=TEXT("landing");Now.Place=S.Place;Now.Title=S.Title;Now.X=Ring.X;Now.Z=Ring.Z;Now.Yaw=Ring.Az;Now.Len=S47Hap::LandingLen;Now.bForced=bForced;Now.Serial=Serial+1;Now.Clock=F->Clock();

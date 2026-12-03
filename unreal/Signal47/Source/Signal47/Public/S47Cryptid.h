@@ -2,6 +2,8 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class US47FieldCamera;
+class UWorld;
 struct FS47OmenSource;
 
 // CRYPTID-QUIET-20261203 (Tom 3 December: «Kanskje vi skal samle betegne disse som cryptids»; TOTAL-PAKKE 7.3-7.5 and 8 items 5, 6, 8,
@@ -58,6 +60,8 @@ namespace S47Cryptid
  SIGNAL47_API double QuietAtWith(const FVector& At,int32 Night,uint8 NeedFlags=FNone,uint8 SkipFlags=FSoft);
  // Where the bodies stand now (FBody holds), for the photograph.
  SIGNAL47_API int32 Bodies(TArray<FVector>& Out);
+ // HIVE-NEXT-20261203: the nearest hold whose quiet reaches At (the cattle turn their backs to it); false: none.
+ SIGNAL47_API bool Nearest(const FVector& At,FVector& Out);
 
  // At the player, as Frame left it: 0 to 1, and quiet or not (QuietFrom); Yields: the crew keeps off here.
  SIGNAL47_API double Here();
@@ -96,6 +100,13 @@ namespace S47Cryptid
  // The photograph's occlusion: the lens sees the figure's chest (UE units; nothing hit short of BodyClearCm of it). Null world: seen.
  inline constexpr double BodyClearCm=120;
  SIGNAL47_API bool LensSees(UWorld* World,const FVector& LensUE,const FVector& ChestUE);
+ // HIVE-NEXT-20261203: what the patch blacks out is not photographed. Covers (pure): a subject (three-space, its middle) stands within the
+ // patch of a body at Foot (CoverM round it, up to its height and a little over). PhotoHides: the camera's frame had a patch drawn over
+ // the subject (the same tests as the patch: s47.cryptid.Quiet, a body out, near enough, in front, the lens sees it); defined with the
+ // patch in S47FieldCamera.cpp.
+ inline constexpr double CoverM=2.5,CoverUpM=2.6;
+ SIGNAL47_API bool Covers(const FVector& Foot,const FVector& Subject);
+ SIGNAL47_API bool PhotoHides(const US47FieldCamera& Cam,UWorld* World,const FVector& Subject);
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 

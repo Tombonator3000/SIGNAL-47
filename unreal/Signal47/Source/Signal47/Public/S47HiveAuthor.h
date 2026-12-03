@@ -45,6 +45,15 @@ namespace S47HiveAuthor
  SIGNAL47_API bool LureOpsOn();
  SIGNAL47_API bool FakeJobOn();
  SIGNAL47_API bool WiredOn(); // HIVE-MARK-20261203 s47.hive.Wired: the plan reaches the tropes, the lamps' beat, the dead air (TOTAL-PAKKE.md W1, W2, W8)
+ // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet, TOTAL-PAKKE.md 7.3 and 7.5): the Hive keeps off a cryptid's night. On a night of weeks 2 and
+ // 3 when a cryptid's body is out on the land by its own night rule (Red Hill, the grade, the pump: S47EarlyJN and s47.cryptid.Arc), the
+ // Hive plans a quiet night (the calm night's cap, no lure), sends no craft, no job card and no answer's lure, and holds the five pointers;
+ // its places the quiet itself keeps (S47Cryptid::Refuses). Week 4 and after: the place only, as before. Needs s47.cryptid.Quiet. 0: as before.
+ SIGNAL47_API bool CryptidQuietOn();
+ inline constexpr int32 CryptidQuietLast=21;
+ // Pure of the switches: a cryptid's night by the scenarios' own rules (S47Hive::FixedOn), weeks 2-3 only; OutWho its catalog id.
+ SIGNAL47_API bool CryptidNightOf(int32 Seed,int32 Night,const TCHAR** OutWho=nullptr);
+ SIGNAL47_API bool CryptidNight(int32 Seed,int32 Night); // with the switches
 
  // ---- what the author keeps of a game ----
  enum : uint8 { PLand, PRoad, PTown, PlaceN };
