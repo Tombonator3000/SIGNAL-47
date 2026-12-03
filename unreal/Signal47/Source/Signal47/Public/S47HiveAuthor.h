@@ -81,7 +81,9 @@ namespace S47HiveAuthor
   // RETREAT-DEBT-20261203 (s47.hive.RetreatDebt): the hidden debt and what it was for (saved as "debt...", absent in an older save)
   float Debt=0;int32 DebtNight=0;uint8 DebtKind=0; // 0 to DebtCap, as of DebtNight; DebtKind: what was added on DebtNight (EDebt bits)
   int16 DebtAct=-1;double DebtDeg=0,DebtM=0;      // the act and the place avoided (DebtM 0: no place, the bearing unknown)
-  int32 DebtSpent=0;float DebtAmt=0;bool bDebtSaro=false; // the night it was spent on, how much, and whether at the station itself
+  int32 DebtSpent=0;float DebtAmt=0;bool bDebtSaro=false; // tonight's spend (cleared the next night): how much, at the station itself
+  double DebtSpentDeg=0,DebtSpentM=0;                      // ... and the place tonight's lure points at (kept while new debt moves the aim)
+  uint32 DebtSpends=0;                                     // bit n: spent on night n (kept only for yesterday and this week)
  };
  SIGNAL47_API void Reset(FBook& B);
 
@@ -217,49 +219,60 @@ namespace S47HiveAuthor
  // ---- RETREAT-DEBT-20261203 (NattForNatt/PLAN.md del 2 punkt 4; LAERDOM_ANDRE_SPILL.md «Valg og pris»: Shift at Midnight's late, summed
  // punishment). s47.hive.RetreatDebt (1; needs s47.hive.Author): what the player turns away from adds a hidden debt to the Hive's book,
  // and the Hive spends it the night after, so the price is felt then, not in the moment. S47HiveDebt.cpp.
- //   Added     (nights 8-26, never on the Hive's quiet cryptid night; one of each kind a night, at most DebtNightMax a night, never over
- //             DebtCap) a lure let go by the receiver (its slot "ignored" when the night ends: DebtIgnored, aimed at the lure's act and
- //             bearing); the player out on foot while something is on (a Hive act shown, a dread beat out on the land, the craft over a
- //             lure site, or S47NightTally::Busy) who leaves it while it is still on and is inside the station within DebtLeaveS
- //             (DebtLeft, aimed where they stood); a night watched from its start with an act planned away from SARO (or a lure) and
- //             under DebtHomeAwayS out of it, not taken (DebtHome, aimed at the planned act).
+ //   Added     (nights 8-26, never on the Hive's quiet cryptid night; one behaviour one kind; at most DebtNightMax a night, never over
+ //             DebtCap) a lure let go by the receiver (its slot "ignored" when the night ends, its hook never reached, nothing caught
+ //             or followed: DebtIgnored, aimed at the lure's act and bearing); or else a night watched from its start with an act out
+ //             away from SARO that was shown or announced (its carrier reached the player, or the lure's) and under DebtHomeAwayS out
+ //             of the station, not taken (DebtHome, aimed at that act); and the player on foot within DebtNearM of a Hive act's place
+ //             (or in its bearing cone when it has none; a dread beat out on the land or the craft over a lure site: where they stand)
+ //             while it is on, who leaves it while it is still on, does not drive toward it, and is inside the station within
+ //             DebtLeaveS (DebtLeft, aimed where it was).
  //   Decays    unspent it keeps in full the next night, then halves each night (DebtKeep); under DebtDrop it is gone.
- //   Spent     the next night of weeks 2-4 up to 27 the Hive plans (not a cryptid's quiet night, not an answer's or the job card's night)
- //             with at least DebtSpendFrom: tonight has a lure (the author's own, if the plan had none), its hook is the act avoided when
- //             it is one of the week's hooks and fits tonight, its bearing the place avoided; from DebtSaroFrom in weeks 3-4 the hook is
- //             the craft over the yard (close_pass, as AnswerBack's week 4): SARO safer, not safe. The hook comes even when the lure is
- //             let go again (HookBoost by the amount; danger never past DangerMax). Only when the hook keeps its loud slot
- //             (S47LoudSlots::May, and S47HiveAuthor::HookMay with S47NightTally as before): refused, the debt waits (and decays).
+ //   Spent     a night of weeks 2-4 up to 27 the Hive plans with at least DebtSpendFrom, never the night after a spend (debt may grow
+ //             then), at most DebtWeekMax a week, and never on a barred night (a cryptid's quiet night, an answer's or the job card's,
+ //             the rhythm's quiet night or a calm plan, a big night, a week case's, the post's, the church's, the field case's, the
+ //             story's own): tonight has a lure (the author's own, if the plan had none), its hook the act avoided when it is one of
+ //             the week's hooks and fits tonight, its bearing the place avoided; from DebtSaroFrom in weeks 3-4 the hook is the craft
+ //             over the yard (close_pass, as AnswerBack's week 4): SARO safer, not safe. The hook comes even when the lure is let go
+ //             again (HookBoost by the amount; danger never past DangerMax). Only when the hook keeps its loud slot (S47LoudSlots::May,
+ //             and S47HiveAuthor::HookMay with S47NightTally as before): refused, the debt waits (and decays).
  //             Tom's 22:00 / night-5 rule (HookLure, nights >= 9), no lures from 28 and the cinema's night 29 stay untouched.
+ //   Saved     only with the switch on and only while there is debt, tonight's spend or a spend that still counts this week.
  //   Logged    "S47: debt: night N +x (why) ..." when added, "S47: debt: night N spends x ..." when spent; journal "t":"debt".
  //   0: exactly as before (nothing read, nothing written).
  enum EDebt : uint8 { DebtIgnoredBit=1,DebtLeftBit=2,DebtHomeBit=4 };
- inline constexpr float DebtCap=3.f,DebtIgnored=1.f,DebtLeft=1.f,DebtHome=.75f,DebtNightMax=1.5f,DebtKeep=.5f,DebtDrop=.25f;
+ inline constexpr float DebtCap=3.f,DebtIgnored=1.f,DebtLeft=1.f,DebtHome=.75f,DebtNightMax=1.f,DebtKeep=.5f,DebtDrop=.25f;
  inline constexpr float DebtSpendFrom=.75f,DebtSaroFrom=2.f,DebtBoostK=.2f;
- inline constexpr int32 DebtFirstNight=8,DebtLastNight=26,DebtSpendLast=27;
+ inline constexpr int32 DebtFirstNight=8,DebtLastNight=26,DebtSpendLast=27,DebtWeekMax=3;
  inline constexpr double DebtLeaveS=3600.,DebtOnHoldS=900.,DebtHomeAwayS=600.; // game seconds (the clock runs about 16 a real one)
+ inline constexpr double DebtNearM=150.,DebtConeDeg=25.,DebtTowardM=75.;       // the field watch: near it, its cone, driving back toward it
  SIGNAL47_API bool RetreatDebtOn();
  SIGNAL47_API void SetDebtForTest(int32 On); // -1 gives the switch back
  // pure
  SIGNAL47_API const TCHAR* DebtWhy(uint8 Kind); // "lure ignored", "left the field", "stayed home"
+ SIGNAL47_API int32 DebtWeekStart(int32 Night);  // 1, 8, 15, 22
+ SIGNAL47_API int32 DebtSpendsInWeek(const FBook& B,int32 Night);
  SIGNAL47_API float DebtDue(const FBook& B,int32 Night); // the debt as it stands on Night (decayed; 0 under DebtDrop)
- SIGNAL47_API void DecayDebt(FBook& B,int32 Night);     // a new night: the book's debt as DebtDue says
+ SIGNAL47_API void DecayDebt(FBook& B,int32 Night);     // a new night: the debt as DebtDue says; last night's spend cleared
  // Adds one kind's debt on Night (Act -1 and Metres 0: the place unknown, the last known kept). Out: what was added (0: nothing).
  SIGNAL47_API float AddDebt(FBook& B,int32 Night,uint8 Kind,int32 Act,double Deg,double Metres);
- // What the night that ended says of retreat (EDebt bits): bOn, watched from its start, a cryptid's quiet night; OutAct the act avoided.
- SIGNAL47_API uint8 RetreatOf(const S47HiveCore::FMind& M,const S47HiveCore::FAct* A,int32 N,bool bLureNight,bool bWatched,bool bQuiet,int32& OutAct);
- // May the debt be spent on Night (Week its week, bBarred: a cryptid's quiet night, an answer's or the job card's): OutAmt, bOutSaro.
+ // What the night that ended says of retreat (one EDebt bit or 0): bHookShown the lure's hook act came; bWatched from its start; bQuiet
+ // a cryptid's quiet night; OutAct the act avoided.
+ SIGNAL47_API uint8 RetreatOf(const S47HiveCore::FMind& M,const S47HiveCore::FAct* A,int32 N,bool bLureNight,bool bHookShown,bool bWatched,bool bQuiet,int32& OutAct);
+ // May the debt be spent on Night (Week its week, bBarred: see Spent above): OutAmt, bOutSaro.
  SIGNAL47_API bool DebtSpend(const FBook& B,int32 Night,int32 Week,bool bBarred,float& OutAmt,bool& bOutSaro);
+ SIGNAL47_API void SpendDebt(FBook& B,int32 Night,float Amount,bool bSaro); // it is spent tonight
  // The hook's boost on the debt's night with its lure let go: 1 none.
  SIGNAL47_API float DebtBoost(float Amount,bool bDanger);
  SIGNAL47_API void LoadDebt(FBook& B,const S47J::FObj& Saved); // (LoadBook; absent keys: no debt)
- SIGNAL47_API void SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny);
+ SIGNAL47_API void SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny); // (SaveBook, only with the switch on)
  // the game
- SIGNAL47_API void DebtNightBegins(int32 Night);                 // PrepareNight: decay, the night watched from its start
+ SIGNAL47_API void DebtNightBegins(int32 Night,bool bBarred);    // PrepareNight: decay, the night watched from its start, barred or not
+ SIGNAL47_API bool DebtBarred(int32 Night);                      // ... what PrepareNight said of tonight
  SIGNAL47_API void DebtNightOver(const S47HiveCore::FMind& M);  // S47Hive's EndOf, before EndNight: the night that ended
- SIGNAL47_API void DebtNoteOn(FName Id);                         // a Hive act shown (NoteShownId) or a dread beat (NoteDreadBeat)
+ SIGNAL47_API void DebtNoteOn(FName Id);                         // a Hive act shown (NoteShownId; None: a dread beat out on the land)
  SIGNAL47_API void DebtStep(US47Main* M,FS47FreeformSession& S,int32 Night,double Clock,bool bPass); // StepGame: the field watch
  SIGNAL47_API void DebtStop();
- SIGNAL47_API void NoteDebtSpent(int32 Night,float Amount,bool bSaro,int32 Act); // OnPlan: logged and in the journal
+ SIGNAL47_API void NoteDebtSpent(int32 Night,float Amount,bool bSaro,int32 Act); // OnPlan: SpendDebt on the live book, logged, journal
  SIGNAL47_API bool DebtSelfTest(TArray<FString>& Lines);
 }

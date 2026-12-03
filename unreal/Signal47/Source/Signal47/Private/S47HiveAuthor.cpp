@@ -480,7 +480,7 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<5;++I){V.Add(Bk.CraftDone[I]);bSome|=Bk.CraftDone[I]>0;}if(bSome){S47J::Set(O,TEXT("craftDone"),V);bAny=true;}}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkNights;++I){V.Add(Bk.MarkShown[I]);bSome|=Bk.MarkShown[I]>0;}if(bSome){S47J::Set(O,TEXT("markShown"),V);bAny=true;}}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkChannels;++I){V.Add(Bk.MarkNoticed[I]);bSome|=Bk.MarkNoticed[I]>0;}if(bSome){S47J::Set(O,TEXT("markNoticed"),V);bAny=true;}}
- SaveDebt(Bk,O,bAny); // RETREAT-DEBT-20261203 (nothing written without a debt)
+ if(RetreatDebtOn())SaveDebt(Bk,O,bAny); // RETREAT-DEBT-20261203 (only with the switch on; nothing written without a debt)
  return bAny?O:S47J::FObj();
 }
 
@@ -549,7 +549,18 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
   bOwn|=S.WeekField&&S.WeekField->PlannedNight()==Night;
   S47LoudSlots::BeginNight(Night,bOwn);
  }
- DebtNightBegins(Night); // RETREAT-DEBT-20261203: the debt decays a night, and tonight is watched from its start
+ // RETREAT-DEBT-20261203: the debt decays a night, tonight is watched from its start, and the debt is never spent on a night the job card
+ // keeps off (the rhythm's quiet night, a big night, a week case's, the post's, the church's, the field case's, a cryptid's) nor the story's own
+ {
+  bool bDebtBarred=S.QuietNight(Night)||(S.Happenings&&S.Happenings->BigOwns(Night))||S47LoudSlots::StoryNight(Night);
+  bDebtBarred|=S.WeekCase&&S.WeekCase->CaseNight()==Night;
+  bDebtBarred|=S.WeekPost&&S.WeekPost->PostNow().Night==Night;
+  bDebtBarred|=S.WeekChurch&&S.WeekChurch->PlannedNight()==Night;
+  bDebtBarred|=S.WeekField&&S.WeekField->PlannedNight()==Night;
+  bDebtBarred|=FS47WeekCaseField::CrosstalkHook(S.WeekField.Get(),Night);
+  bDebtBarred|=CryptidNight(S47Hive::GameSeed(),Night);
+  DebtNightBegins(Night,bDebtBarred);
+ }
  (void)M;
 }
 
@@ -629,7 +640,7 @@ void S47HiveAuthor::OnPlan(int32 Night)
  if(bAnswer){AuBook.AnswerUsed=Night;AuBook.AnswerTonight=Night;}
  // RETREAT-DEBT-20261203 (s47.hive.RetreatDebt): what the player turned away from is spent tonight: a lure, its hook the act avoided
  float DebtAmt=0;bool bDebtSaro=false;
- const bool bDebt=RetreatDebtOn()&&Mind->Plan.Phase>=1&&Mind->Plan.Phase<PhaseGone&&DebtSpend(AuBook,Night,Week,bCryptidNight||bAnswer||bFake,DebtAmt,bDebtSaro);
+ const bool bDebt=RetreatDebtOn()&&Mind->Plan.Phase>=1&&Mind->Plan.Phase<PhaseGone&&DebtSpend(AuBook,Night,Week,bCryptidNight||bAnswer||bFake||DebtBarred(Night)||(Mind->Plan.Why&YQuiet)!=0,DebtAmt,bDebtSaro);
  if(!bCryptidNight&&(LureHookOn()||bAnswer||bFake||bDebt))AuBook.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,AuBook,Night,LureLearnOn(),bDebt?int32(AuBook.DebtAct):-1));
  if(bDebt&&bDebtSaro){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0&&Night>=5&&A[Pass].bCrew&&Night>=A[Pass].FromNight&&(A[Pass].ToNight<=0||Night<=A[Pass].ToNight))AuBook.HookAct=int16(Pass);else bDebtSaro=false;}
  // week four: the answer is answered at the station itself, the craft over the yard
@@ -659,8 +670,7 @@ void S47HiveAuthor::OnPlan(int32 Night)
  if(bDebt&&A.IsValidIndex(AuBook.HookAct))
  {
   AuBook.bHookForced=true;
-  AuBook.DebtSpent=Night;AuBook.DebtAmt=DebtAmt;AuBook.bDebtSaro=bDebtSaro;
-  NoteDebtSpent(Night,DebtAmt,bDebtSaro,AuBook.HookAct);
+  NoteDebtSpent(Night,DebtAmt,bDebtSaro,AuBook.HookAct); // (SpendDebt: the debt to 0, tonight's spend and aim kept, the cool-down)
  }
  // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out. HIVE-MARK-20261203 (W3): with
  // s47.ufo.CraftHiveWired 1 the craft comes only on the nights named here, so the author asks for the whole weekly quota (1, 2, 3 in weeks
@@ -759,10 +769,10 @@ void S47HiveAuthor::ShapeGame(TArray<FS47HiveEmission>& Out,const FMind& M,int32
    else if(AuBook.AnswerM>=S47Crosstalk::LeakMinM){X.BearingDeg=AuBook.AnswerDeg;X.DistanceM=FMath::Min(AuBook.AnswerM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("answer");X.bNoPlace=false;X.bBearing=Week>=2;}
   }
   // RETREAT-DEBT-20261203: the debt's lure points at the place the player turned away from; from DebtSaroFrom in weeks 3-4 the station itself
-  else if(RetreatDebtOn()&&AuBook.DebtSpent==Night&&AuBook.DebtAmt>0&&(AuBook.bDebtSaro||AuBook.DebtM>=S47Crosstalk::LeakMinM))
+  else if(RetreatDebtOn()&&AuBook.DebtSpent==Night&&AuBook.DebtAmt>0&&(AuBook.bDebtSaro||AuBook.DebtSpentM>=S47Crosstalk::LeakMinM))
   {
    if(AuBook.bDebtSaro){X.bAtSaro=true;X.bBearing=false;X.bNoPlace=false;X.PlaceId.Empty();X.DistanceM=0;}
-   else{X.BearingDeg=AuBook.DebtDeg;X.DistanceM=FMath::Min(AuBook.DebtM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("debt");X.bNoPlace=false;X.bBearing=Week>=2;}
+   else{X.BearingDeg=AuBook.DebtSpentDeg;X.DistanceM=FMath::Min(AuBook.DebtSpentM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("debt");X.bNoPlace=false;X.bBearing=Week>=2;}
   }
   // LureLearn: from week three it points where the player keeps standing
   else if(LureLearnOn()&&Week>=3&&AubHabit&&AuHabitNight==Night)
