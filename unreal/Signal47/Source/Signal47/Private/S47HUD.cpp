@@ -316,6 +316,7 @@
 #include "S47HiveLures.h"
 #include "S47LoudSlots.h"
 #include "S47NightTally.h"
+#include "S47NightBudget.h"
 #include "S47NightPage.h"
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
@@ -491,6 +492,8 @@ void AS47HUD::Start()
 		bOk &= S47LoudSlots::SelfTest(Lines); // LOUD-SLOTS-20261203: one loud budget a night (the table, the plan's holds, 240 seeds' months: no night over, musts and craft quota kept, week one not empty, the switch)
 		S47SelfTestStep(TEXT("S47NightTally::SelfTest"));
 		bOk &= S47NightTally::SelfTest(Lines); // NIGHT-TALLY-20261203: the spine counted (exempt, never refused), no stacking while a loud act is in progress, seeded draws the same for the same seed, night and salt (pure, bounded; the live path restored)
+		S47SelfTestStep(TEXT("S47NightBudget::SelfTest"));
+		bOk &= S47NightBudget::SelfTest(Lines); // NIGHT-BUDGET-20261203: the curve per night 1-30, the cost table and earliest nights (near: night 5 and 22:00), a night's points spent and saved, the plan's holds in points, the seeded order, switch 0 = the old choices for fixed seeds (pure, bounded)
 		S47SelfTestStep(TEXT("S47NightPage::SelfTest"));
 		bOk &= S47NightPage::SelfTest(Lines); // NIGHT-PAGE-20261203: F10 "Tonight (N)": clock order, claimed/exempt/refused, started/ended, gaze and photo joined, the header (pure)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));

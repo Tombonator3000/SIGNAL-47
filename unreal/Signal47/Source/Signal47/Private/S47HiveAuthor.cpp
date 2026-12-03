@@ -546,12 +546,18 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): tonight's one loud budget; a week case's, a big night's or the story's own night has its own
  // act counted first (it counts, it is never refused)
  {
-  bool bOwn=S47LoudSlots::StoryNight(Night)||(S.Happenings&&S.Happenings->BigOwns(Night));
-  bOwn|=S.WeekCase&&S.WeekCase->CaseNight()==Night;
-  bOwn|=S.WeekPost&&S.WeekPost->PostNow().Night==Night;
-  bOwn|=S.WeekChurch&&S.WeekChurch->PlannedNight()==Night;
-  bOwn|=S.WeekField&&S.WeekField->PlannedNight()==Night;
-  S47LoudSlots::BeginNight(Night,bOwn);
+  const auto OwnAct=[&S](int32 N)
+  {
+   bool bOwn=S47LoudSlots::StoryNight(N)||(S.Happenings&&S.Happenings->BigOwns(N));
+   bOwn|=S.WeekCase&&S.WeekCase->CaseNight()==N;
+   bOwn|=S.WeekPost&&S.WeekPost->PostNow().Night==N;
+   bOwn|=S.WeekChurch&&S.WeekChurch->PlannedNight()==N;
+   bOwn|=S.WeekField&&S.WeekField->PlannedNight()==N;
+   return bOwn;
+  };
+  // NIGHT-BUDGET-20261203 (s47.night.Budget): the rhythm's calm night has half the points; so has the night after one that had its own
+  // act (recorded in the loud book when that night ended, S47LoudSlots::FNight::bAfterOwn), unless tonight has its own or is the finale's
+  S47LoudSlots::BeginNight(Night,OwnAct(Night),S.QuietNight(Night));
  }
  // RETREAT-DEBT-20261203: the debt decays a night, tonight is watched from its start, and the debt is never spent on a night the job card
  // keeps off (the rhythm's quiet night, a big night, a week case's, the post's, the church's, the field case's, a cryptid's) nor the story's own
@@ -667,7 +673,7 @@ void S47HiveAuthor::OnPlan(int32 Night)
    // its hold counts near its planned hour only: its own hours' start, never before 22:15 (as HookLure times it), else 23:00
    const FAct& Hx=A[AuBook.HookAct];
    const double HookH=Hx.HourFrom>=0&&Hx.HourFrom<=26.5f?FMath::Max(22.25,double(Hx.HourFrom)+.25):23.;
-   S47LoudSlots::Expect(HookSys,Night,HookH);
+   S47LoudSlots::Expect(HookSys,Night,HookH,Hx.Id); // (NIGHT-BUDGET-20261203: its hold costs what the act costs)
   }
  }
  // RETREAT-DEBT-20261203: spent only when its hook kept the night's loud slot (refused: the debt waits, and decays)

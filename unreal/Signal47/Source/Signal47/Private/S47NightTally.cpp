@@ -133,6 +133,7 @@ void S47NightTally::Tick(double Clock)
  using namespace S47NightTallyLocal;
  if(!FMath::IsFinite(Clock))return;
  NtClock=Clock;
+ S47LoudSlots::Dawn(Clock); // NIGHT-BUDGET-20261203: the night's budget line at dawn
  if(NtLive.Count()==0)return;
  if(!OneTallyOn()){NtLive.Now.Reset();NtRefusedSaid.Reset();return;}
  TArray<FString> Gone;TArray<FActive> Acts;
