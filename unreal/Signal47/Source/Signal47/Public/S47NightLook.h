@@ -57,12 +57,19 @@ namespace S47NightLook
 	 *  (Level goes through DipWanted as LevelReal does) and with DipStep's ease: by the dark alone it cannot be told from a real one.
 	 *  Never during a real dip (nor its way back), a cryptid's quiet (S47Cryptid::Hush), INVASION, on night 29 in the cinema refuge, nor
 	 *  under SARO's roofs (out in the open or away from SARO only). The Omen, the breath and the sound never hear of it: it only adds
-	 *  to the want S47NightLook::Step gives FS47Sky::FloorDipNow, which only the moonlight's floor reads. 0: exactly as before. */
+	 *  to the want S47NightLook::Step gives FS47Sky::FloorDipNow, which only the moonlight's floor reads. 0: exactly as before.
+	 *  A window is not moved: one that falls while blocked (a real dip at its start, a quiet, a panel open or the game paused,
+	 *  FS47FreeformSession::Held) is skipped or shortened (a real dip at a window's start can take the whole window), so the count a night is the most, not a promise. */
 	struct FFalseDip { double FromHour = 0, Secs = 0, Level = 0; };
 	SIGNAL47_API int32 FalseDipCount(int32 Seed, int32 Night);
 	SIGNAL47_API void FalseDips(int32 Seed, int32 Night, TArray<FFalseDip>& Out);
 	/** The false dip's want now (pure): 0 with the switch off, outside Freeform, by day, before 22:00, out of a window, or bBlocked. */
 	SIGNAL47_API double FalseDipWanted(bool bLies, bool bFreeform, double Night, int32 Seed, int32 NightNo, double NightHour, bool bBlocked);
+	/** The same from a night's windows already drawn (FalseDips), so Step draws them once a night. */
+	SIGNAL47_API double FalseDipWantedIn(bool bLies, bool bFreeform, double Night, const TArray<FFalseDip>& Dips, double NightHour, bool bBlocked);
+	/** What holds a false dip off (pure): a real dip or its way back, a cryptid's quiet (S47Cryptid::Hush), INVASION, under SARO's
+	 *  roofs, night 29 in the cinema refuge. */
+	SIGNAL47_API bool FalseDipBlocked(bool bRealDip, bool bHush, bool bInvasion, bool bUnderSaro, bool bCinema29);
 
 	/** Every frame from the sky lighting (S47Atmos::StepHeatHaze, AS47Web::SetSkyLighting). */
 	SIGNAL47_API void Step(AS47Web* W, double Daylight);
