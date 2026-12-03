@@ -1005,6 +1005,15 @@ bool FS47FreeformSession::CrosstalkTune(double& OutCloseness, bool& bOutLocked) 
 	return OutCloseness > 0.;
 }
 
+bool FS47FreeformSession::CrosstalkCarrierAt(double& OutMhz) const
+{
+	using namespace S47CrosstalkLocal;
+	OutMhz = 0;
+	if (Ear.Session != this || Ear.Slot < 0 || !(Ear.Mhz > 0)) return false;
+	OutMhz = Ear.Mhz;
+	return true;
+}
+
 namespace S47CrosstalkMark2
 {
 	// HIVE-MARK2-20261203 (s47.hive.MarkWorld; TOTAL-PAKKE.md 2.4 G): the marks the carrier leaves lie as the Hive's mark by the week;

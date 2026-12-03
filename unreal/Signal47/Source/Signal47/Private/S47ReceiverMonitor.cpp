@@ -2,6 +2,7 @@
 #include "S47Rx.h"
 #include "S47ReceiverTexture.h"
 #include "S47RxSearch.h"
+#include "S47NumbersStation.h"
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
 #include "S47SignalKept.h"
@@ -142,6 +143,9 @@ bool US47Audio::ReceiverMonitorSelfTest(TArray<FString>& Lines)
  Check(Render()>.005,TEXT("inactive monitor does not mute the Story-owned carrier"));
  { // RX-SEARCH-SOUND-20261113: Tom's search layer, on a context of its own (the carrier above keeps playing on this one)
   auto* B=NewObject<US47Audio>();B->Unlock(false,false);Good&=FS47RxSearch::SelfTest(B,Lines);
+ }
+ { // NUMBERS-STATION-20261203: the numbers station's graph, on a context of its own
+  auto* B=NewObject<US47Audio>();B->Unlock(false,false);Good&=FS47NumbersStation::GraphSelfTest(B,Lines);
  }
  return Good;
 }

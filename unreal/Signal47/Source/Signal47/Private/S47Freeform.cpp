@@ -157,6 +157,7 @@
 #include "S47SignalBasis.h"
 #include "S47SignalInstrument.h"
 #include "S47SignalKept.h"
+#include "S47NumbersStation.h"
 
 namespace
 {
@@ -1317,6 +1318,8 @@ void FS47FreeformSession::Step(double Dt)
    M->Audio->MonitorReceiver(M->Story->Rx,RxCard,FString::Printf(TEXT("freeform-source-%d"),Job->Source),Heard);
   }
   else {M->Audio->ReceiverMonitorOff();S47SignalInstrument::Unheard();}
+  // NUMBERS-STATION-20261203 (S47NumbersStation.h; s47.rx.Numbers): between channels on the TUNE page, never on a take or a capture
+  StepNumbers(Listen&&ReceiverTab==1&&Job->Stage!=EJobStage::Integrating&&!(LiveCapture&&LiveCapture->Pending()),Listen?&CardOf(*Job):nullptr,D);
  }
  StepRxSearch(D); // RX-SEARCH-SOUND-20261113: Tom's search layer, heard where the monitor is (S47FreeformSky.cpp)
  // M7-HUD-20261109: the card gets the short line; the pause menu and the notebook keep the whole of it
