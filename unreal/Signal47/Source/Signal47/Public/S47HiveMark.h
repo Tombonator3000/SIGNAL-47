@@ -19,6 +19,8 @@
 //   s47.hive.Mark     1: the channels draw and play the mark. 0: no channel draws it, everything as before.
 //   s47.hive.MarkOnly <channel> (dev, -1 off): only that channel, every night, past the budget (pictures for Tom).
 //   s47.hive.MarkWorld 1: the channels out in the world (HIVE-MARK2-20261203, below); 0: those as before.
+namespace S47HiveAuthor { struct FBook; }
+
 namespace S47HiveMark
 {
  enum class EStage : uint8 { Three, Fourth, FourthFirst, FourthIsYou, Missing, Complete };
@@ -55,6 +57,30 @@ namespace S47HiveMark
  // what was shown tonight and how often the player noticed C given.
  SIGNAL47_API FMark ForWith(bool bOn, int32 Only, EChannel C, int32 Night, int32 Seed, bool bHiveAct, bool bLure, uint32 ShownTonight, int32 Noticed);
  SIGNAL47_API FMark For(EChannel C, int32 Night, int32 Seed, bool bHiveAct, bool bLure);
+ // MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror-critique3.md: "fourteen channels make the mark wallpaper"): s47.hive.MarkFewer 1 cuts
+ // the notebook (indent, margin, map), the dogs (the week-one three too), the truck's dash and the phone's ring: For refuses them (bShow
+ // false, the stage kept), so each does what it did without the mark. The printer had no early mark (nothing asks For for it before night
+ // 29); its night-29/30 sheet stays as it was, and the sheet's margin dots (any channel shown that night) now follow the kept channels
+ // only. Kept: TUNE zoom, waterfall, readout, OPS line, ground, lights, sound, photo, dishes. An explicit ask still shows a cut channel:
+ // s47.hive.MarkOnly or the picture tests' mask (Asked), so dev pictures keep working. 0: every channel as before. ForWith stays pure.
+ SIGNAL47_API bool FewerOn();                                    // s47.hive.MarkFewer
+ SIGNAL47_API bool CutWith(bool bFewer, EChannel C, int32 Night); // pure: the cut channels
+ SIGNAL47_API bool Cut(EChannel C, int32 Night);                  // CutWith(FewerOn(), ...)
+ SIGNAL47_API bool Asked(EChannel C);                             // s47.hive.MarkOnly is C, or C is in the picture tests' mask
+ SIGNAL47_API bool Refused(EChannel C, int32 Night);              // Cut and not Asked: what For refuses
+ // For the self tests: holds the switches (MarkFewer, Mark, MarkOnly; -1 the cvar's own) and the picture mask, and an empty author's
+ // book (nothing shown or noticed), and gives all of them back after.
+ class SIGNAL47_API FTestHold
+ {
+ public:
+  explicit FTestHold(int32 bFewer, int32 bOn = 1, int32 Only = -1, uint32 Mask = 0);
+  ~FTestHold();
+  FTestHold(const FTestHold&) = delete;
+  FTestHold& operator=(const FTestHold&) = delete;
+ private:
+  int32 WasFewer = -1, WasOn = -1, WasOnly = -2; uint32 WasMask = 0;
+  TUniquePtr<S47HiveAuthor::FBook> WasBook;
+ };
 
  // ---- the shape ----
  SIGNAL47_API void Points(EStage S, FVector2D (&Out)[4], int32& OutN); // (0,0),(1,0),(2,0),(2.62,-.5); mirrored in week 3; Missing: N 3, Out[3] the gap

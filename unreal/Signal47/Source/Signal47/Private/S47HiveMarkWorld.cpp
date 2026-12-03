@@ -48,6 +48,8 @@ void S47HiveMarkWorld::Step(US47Main* M, double Dt)
 	const double Now = F.Clock();
 	const int32 Night = FS47FreeformSession::NightOf(Now);
 	if (S47HiveMark::NoteForm(S47HiveMark::StageFor(Night)) != S47HiveMark::ENote::Map || FS47Happenings::NightHour(Now) < 23.) return;
+	// MARK-FEWER-20261203 (s47.hive.MarkFewer): the notebook is cut; done for this session, no place loop every 2 s
+	if (S47HiveMark::Refused(S47HiveMark::EChannel::Notebook, Night)) { bMapDone = true; return; }
 	// the fourth: tonight's lure place, else where the player stands now
 	FVector2D Fourth;
 	bool bFourth = false;
