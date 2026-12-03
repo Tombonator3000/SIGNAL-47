@@ -25,6 +25,8 @@
 #include "S47FieldRadio.h"
 #include "S47Predecessor.h"
 #include "S47FarmSite.h"
+#include "S47Cryptid.h"
+#include "S47HiveMark.h"
 #include "S47FarmScares.h"
 #include "S47FarmWorld.h"
 #include "S47FarmBuildings.h"
@@ -768,6 +770,22 @@ FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)con
 bool FS47FreeformDirector::PickTrace(FString& OutPlace,FVector& OutAt,bool bForced)const
 {
  const FS47EventPlaces* Places=PlacesOf(M);if(!Places||!M->Web)return false;
+ // HIVE-NEXT-20261203 (s47.hive.LandOnFresh): the Hive's fresh marks stand in this ground (week 3, within the trace's reach): the marked
+ // ground is theirs, at their middle, so the marks and what came down agree. Never F10's place nor a forced fixture.
+ // The trace's own needs hold: open ground (the draw's Open trait), within its reach, nothing standing round the marks, and never on the
+ // spine's night 6 (its landing is the windmill's).
+ if(NextPlace.IsEmpty()&&M->Freeform&&M->Freeform->FarmSite)
+ {
+  FString FrPlace,FrArea;FVector FrMid=FVector::ZeroVector;
+  if(M->Freeform->FarmSite->FreshSpot(FrPlace,FrArea,FrMid))
+  {
+   const FS47EventPlace* FrP=Places->Find(FrPlace);
+   const double FrAway=FrP?Places->DistanceFromPlayer(*FrP):-1.;
+   const bool bSpineNight=FS47FreeformSession::NightOf(M->Freeform->Clock())==6;
+   const bool bFits=FrP!=nullptr&&FrP->Has(ES47PlaceTrait::Open)&&FrAway>=0&&FrAway<=700.&&M->Freeform->FarmSite->FreshClear(4.);
+   if(S47HiveMark::LandsOnFresh(S47HiveMark::LandOnFreshOn(),bFits,FrArea==M->Web->Area(),bForced,bSpineNight)){OutPlace=FrPlace;OutAt=FrMid+FVector(0,.08,0);return true;}
+  }
+ }
  FString Want=NextPlace==DrawHere?FString():NextPlace;
  // A fixture started by Force alone keeps the east yard it was written for.
  if(Want.IsEmpty()&&bForced&&NextPlace.IsEmpty()&&M->Web->Area()==TEXT("saro"))Want=TEXT("saro_yard");
@@ -2617,6 +2635,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
    const FString Key=FString(FS47FreeformSession::NightTarget)+D.Kind;
    if(Shot.Targets.ContainsByPredicate([&Key](const TPair<FString,FVector2D>& T){return T.Key==Key;}))continue;
+   if(D.Box.IsValid&&S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),S47Three::ToThree(D.Box.GetCenter())))continue; // HIVE-NEXT-20261203: under the black patch, not on the frame
    bool bIn=BoxSight(D.Box,D.Parts,Centre,Bounds)>=.025;
    // A light reads by its glow, not its fitting: a lamp lit, in the frame, in the clear and no farther than LightSeenM (a lantern
    // or a flare is far under the size floor from any sensible distance; the TV's and the cinema's light have no body at all).
@@ -2703,6 +2722,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   // A single native body: Qualify sets the region of its bounds in TaggedRegion, read and cleared here for each.
   auto Body=[&](const FString& Group,const FString& Title,const FVector& At,double Height,const UPrimitiveComponent* C)
   {
+   if(S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),At))return; // HIVE-NEXT-20261203: the film took nothing there
    TaggedQuality=0;TaggedRegion=FBox2D(ForceInit);
    const double Q=C?Qualify(At,Height,C,SmallSubject):0.;
    CurAt=At;
@@ -2713,6 +2733,7 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
   // Boxes of drawn props (UE centimetres), any of whose parts may stand in the line (BoxSight).
   auto Boxed=[&](const FString& Group,const FString& Title,const FBox& Box,const TArray<const UPrimitiveComponent*>& Parts,bool bLamps,const FString& Extra=FString())
   {
+   if(Box.IsValid&&S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),S47Three::ToThree(Box.GetCenter())))return; // HIVE-NEXT-20261203
    FVector2D Centre(.5,.5);FBox2D Bounds(ForceInit);
    const double Size=BoxSight(Box,Parts,Centre,Bounds);
    if(Size<SmallSubject)return;
@@ -2966,7 +2987,7 @@ bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
  // a body: its middle At, Height metres tall (Qualify's measure)
  auto Body=[&](const FVector& At,double Height,const UPrimitiveComponent* C,bool bVisit=false)
  {
-  if(!C)return;
+  if(!C||S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),At))return; // HIVE-NEXT-20261203
   const auto P=Camera->Project(At),Top=Camera->Project(At+FVector(0,Height*.5,0)),Bottom=Camera->Project(At-FVector(0,Height*.5,0));
   if(!P.bFront||!Top.bFront||!Bottom.bFront||P.U<.06||P.U>.94||Top.V<.04||Bottom.V>.96)return;
   const double Size=FMath::Abs(Bottom.V-Top.V);
@@ -2977,7 +2998,7 @@ bool FS47FreeformDirector::LiveSubject(S47PhotoLoop::FGradeIn& Out) const
  // a drawn box (UE centimetres; BoxSight's measure)
  auto Boxed=[&](const FBox& Box,const TArray<const UPrimitiveComponent*>& Parts)
  {
-  if(!Box.IsValid)return;
+  if(!Box.IsValid||S47Cryptid::PhotoHides(*Camera,M->Web->GetWorld(),S47Three::ToThree(Box.GetCenter())))return; // HIVE-NEXT-20261203
   const double Height=FMath::Max(.1,Box.GetSize().Z*.01);
   const FVector At=S47Three::ToThree(Box.GetCenter())+FVector(0,FMath::Max(0.,.35-Height*.5),0);
   const auto P=Camera->Project(At),Top=Camera->Project(At+FVector(0,Height*.5,0)),Bottom=Camera->Project(At-FVector(0,Height*.5,0));

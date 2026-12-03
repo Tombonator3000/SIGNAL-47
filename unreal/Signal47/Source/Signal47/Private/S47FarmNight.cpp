@@ -5,6 +5,10 @@
 #include "CoreGlobals.h"
 #include "UObject/GarbageCollection.h"
 #include "S47Herd.h"
+#include "S47Cryptid.h"
+#include "S47Crosstalk.h"
+#include "S47Hive.h"
+#include "S47OpenLand.h"
 #include "S47Animals.h"
 #include "S47TownLayer.h"
 #include "S47FarmSite.h"
@@ -366,6 +370,25 @@ namespace
 
 bool FS47FarmNight::MooAt(US47Audio* A,const FVector& At,const FVector& Eye,bool bAfraid){return PlayMoo(A,At,Eye,bAfraid);}
 
+// HIVE-NEXT-20261203 (s47.herd.Face): the Hive's lure place tonight (three-space of Area) while its act is due within LureFaceS: a lure
+// first, else a planned act with a place out on the land. False: none ahead.
+bool FS47FarmNight::HiveLureAhead(const FString& Area,FVector& Out) const
+{
+ if(!M||!M->Freeform)return false;
+ constexpr double LureFaceS=900.;
+ const double Now=M->Freeform->Clock();
+ const int32 Night=FS47FreeformSession::NightOf(Now);
+ for(int32 Pass=0;Pass<2;++Pass)for(const FS47HiveEmission& E:S47Hive::TonightEmissions())
+ {
+  if(E.Night!=Night||!E.bBearing||E.bAtSaro||E.bNoPlace||(Pass==0)!=E.bLure||(!E.bLure&&E.ActId.IsNone()))continue;
+  if(!FMath::IsFinite(E.ActClock)||Now<E.ActClock-LureFaceS||Now>=E.ActClock)continue;
+  const FVector2D P=S47Crosstalk::PointAt(E.BearingDeg,FMath::Clamp(E.DistanceM,S47Crosstalk::LeakMinM,S47Crosstalk::LeakMaxM));
+  Out=S47OpenLand::FromRoad(Area,P.X,P.Y);
+  return true;
+ }
+ return false;
+}
+
 void FS47FarmNight::StepCattle(double Dt,const FString& Area)
 {
  if(!M->TownLayer||M->TownLayer->Herds.IsEmpty()||!M->Player||!M->Freeform)return;
@@ -394,6 +417,17 @@ void FS47FarmNight::StepCattle(double Dt,const FString& Area)
   double Best=1e18;
   for(int32 I=0;I<H->Count();++I){FVector P;if(I!=S47Herd::MISSING&&H->CowAt(I,P)){const double D=FVector::DistSquared(P,Site->Centre());if(D<Best){Best=D;StareCow=I;}}}
   bStare=StareCow>=0;
+ }
+ // HIVE-NEXT-20261203 (s47.herd.Face; TOTAL-PAKKE.md 7.2, 7.4): all of them with their backs to a cryptid's quiet near them, or all facing the
+ // Hive's lure place in the last minutes before its act (only on the herd's own ground; fright first)
+ {
+  FVector CqAt=FVector::ZeroVector,LureAt=FVector::ZeroVector;
+  const bool bOnGround=Area==TEXT("saro");
+  const bool bCq=bOnGround&&S47Cryptid::QuietAt(H->Middle())>=S47Cryptid::QuietFrom&&S47Cryptid::Nearest(H->Middle(),CqAt);
+  const bool bLure=bOnGround&&!bCq&&HiveLureAhead(Area,LureAt);
+  const int32 FaceMode=FS47Herd::FaceFor(FS47Herd::FaceOn(),Level,bCq,bLure);
+  if(FaceMode!=0)bStare=false;
+  H->SetFace(FaceMode,FaceMode<0?CqAt:LureAt);
  }
  H->SetStare(bStare?StareCow:-1,bStare?Site->Centre():FVector::ZeroVector);
  if(!bStare)StareCow=-1;

@@ -7,6 +7,7 @@
 #include "S47Audio.h"
 #include "S47Crosstalk.h"
 #include "S47Dread30.h"
+#include "S47EarlyJN.h"
 #include "S47DreadHaunt.h"
 #include "S47EventPlaces.h"
 #include "S47Flow.h"
@@ -54,6 +55,7 @@ namespace S47HiveAuthorLocal
  TAutoConsoleVariable<int32> AuCvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
  TAutoConsoleVariable<int32> AuCvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
  TAutoConsoleVariable<int32> AuCvWired(TEXT("s47.hive.Wired"),1,TEXT("HIVE-MARK-20261203 (TOTAL-PAKKE.md 4.2, W1, W2, W8): 1 the author's plan reaches the other branches' parts: tonight's trope is wanted at planning time and times itself (one of the five pointers a night, the others held back), the lure place is pinned where an answer pointed (the receiver's pencil line and the lure's circle the same place), the yard's lamps dying is a Hive beat of drawing out, working the land and testing, and the planned dead air comes half a minute to a minute and a half before a planned act. 0: as before."));
+ TAutoConsoleVariable<int32> AuCvCryptid(TEXT("s47.hive.CryptidQuiet"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.3, 7.5; with s47.cryptid.Quiet): 1 on a night of weeks 2-3 when a cryptid's body is out on the land by its own night rule (Red Hill, the grade, the pump), the Hive goes quiet: a calm night's plan, no lure, no close craft, no job card, no answer's lure, the five pointers held. Week 4 and after: it keeps off the cryptid's place only, as before. 0: as before."));
  int32 AuForce=-1; // the self-test's hold: every switch at this value
 
  FBook AuBook;
@@ -133,6 +135,27 @@ bool S47HiveAuthor::LureHook2On(){return AuSw(AuCvHook2)&&S47Hive::On();}
 bool S47HiveAuthor::AnswerBackOn(){return AuSw(AuCvAnswer)&&S47Hive::On();}
 bool S47HiveAuthor::LureOpsOn(){return AuSw(AuCvOps)&&S47Hive::On();}
 bool S47HiveAuthor::FakeJobOn(){return AuSw(AuCvFake)&&S47Hive::On();}
+bool S47HiveAuthor::CryptidQuietOn(){return AuSw(AuCvCryptid)&&S47Hive::On()&&S47Cryptid::On()&&S47Cryptid::ArcOn();} // (only with the Arc: its two nights)
+bool S47HiveAuthor::CryptidNightOf(int32 Seed,int32 Night,const TCHAR** OutWho)
+{
+ if(Night<8||Night>CryptidQuietLast)return false;
+ bool Fixed[MaxActs]={};
+ S47Hive::FixedOn(Seed,Night,Fixed);
+ for(const TCHAR* Who:{TEXT("redhill"),TEXT("grade"),TEXT("pump")})
+ {
+  const int32 I=S47Hive::Find(FName(Who));
+  if(I>=0&&I<MaxActs&&Fixed[I]){if(OutWho)*OutWho=Who;return true;}
+ }
+ return false;
+}
+bool S47HiveAuthor::CryptidNight(int32 Seed,int32 Night){return CryptidQuietOn()&&CryptidNightOf(Seed,Night);}
+int32 S47HiveAuthor::CryptidAhead(int32 Seed,int32 Night,int32 WeekEnd,bool bPure)
+{
+ if(!bPure&&!CryptidQuietOn())return 0;
+ int32 N=0;
+ for(int32 Ahead=Night+1;Ahead<=FMath::Min(WeekEnd,CryptidQuietLast);++Ahead)if(CryptidNightOf(Seed,Ahead))++N;
+ return N;
+}
 bool S47HiveAuthor::WiredOn(){return AuSw(AuCvWired)&&S47Hive::On();}
 
 void S47HiveAuthor::Reset(FBook& B)
@@ -465,6 +488,7 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
   bBarred|=S.WeekPost&&S.WeekPost->PostNow().Night==Night;
   bBarred|=S.WeekChurch&&S.WeekChurch->PlannedNight()==Night;
   bBarred|=FS47WeekCaseField::CrosstalkHook(S.WeekField.Get(),Night);
+  bBarred|=CryptidNight(S47Hive::GameSeed(),Night); // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet): never on a cryptid's night
   if(FakeJobMay(true,Night,false,FakeJobFirst(S.Seed()),bBarred)){AuBook.FakeNight=Night;++AuVer;UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d the lure goes out as a job card on OPS"),Night);}
  }
  // the player's habit spot out on the land (S47DreadHaunt's cells, read only), once a night
@@ -485,6 +509,8 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
    Best=I;AuHabit=FVector2D(Rx,Rz);AubHabit=true;
   }
  }
+ // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet): a cryptid's night of weeks 2-3: the Hive plans it quiet (S47Hive::Plan, OnPlan)
+ {const TCHAR* Who=nullptr;if(CryptidQuietOn()&&CryptidNightOf(S47Hive::GameSeed(),Night,&Who))UE_LOG(LogTemp,Display,TEXT("S47: hive author: night %d is %s's: the Hive keeps quiet tonight"),Night,Who?Who:TEXT("a cryptid"));}
  // HIVE-MARK-20261203 (W3): the quota counts the crafts that came, not those asked for: a planned craft that never came is owed still
  AuCameNight=Night;AuCame=-1;
 #if S47_HAS_UFOCLOSE
@@ -524,14 +550,14 @@ namespace S47HiveAuthorLocal
 #endif
  }
 }
-bool S47HiveAuthor::CraftQuotaNight(const FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night)
+bool S47HiveAuthor::CraftQuotaNight(const FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night,int32 BarredAhead)
 {
  const int32 Week=AuWeekOf(Night);
  if(P.Night!=Night||Night<5||Week<2||Week>4||P.Phase>=PhaseGone||Quota<=0||Done>=Quota)return false;
  const int32 WeekEnd=Week>=4?24:Week*7; // week 4: nights 22-24 (25 the big night, 26 the case, 27 authored, 28-30 the end)
  if(Night>WeekEnd)return false;
  if(bLure||P.Tactic==TDrawOut||P.Tactic==TWorkLand||P.Tactic==TTestOperator)return true;
- return WeekEnd-Night<=Quota-Done; // the week's last nights make up what it still owes, a night early (the last may be slept through)
+ return WeekEnd-Night-FMath::Max(0,BarredAhead)<=Quota-Done; // the week's last nights make up what it still owes, a night early (the last may be slept through; HIVE-NEXT-20261203: the Hive's quiet nights ahead not counted)
 }
 bool S47HiveAuthor::ListsOther(FName Beat,int32 Night)
 {
@@ -562,10 +588,12 @@ void S47HiveAuthor::OnPlan(int32 Night)
  const TArray<FAct>& A=S47Hive::Catalog();
  const int32 Week=AuWeekOf(Night);
  AuBook.HookNight=Night;AuBook.HookAct=-1;AuBook.bHookForced=false;
- const bool bAnswer=AnswerAims(AnswerBackOn(),Night,AuBook.AnswerNight,AuBook.AnswerUsed)&&Mind->Plan.Phase>=1;
- const bool bFake=FakeJobOn()&&AuBook.FakeNight==Night&&!AuBook.bFakeDone;
+ // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet): a cryptid's night: no answer's lure (it waits for the next night), no card, no hook, no craft
+ const bool bCryptidNight=CryptidNight(S47Hive::GameSeed(),Night);
+ const bool bAnswer=!bCryptidNight&&AnswerAims(AnswerBackOn(),Night,AuBook.AnswerNight,AuBook.AnswerUsed)&&Mind->Plan.Phase>=1;
+ const bool bFake=!bCryptidNight&&FakeJobOn()&&AuBook.FakeNight==Night&&!AuBook.bFakeDone;
  if(bAnswer){AuBook.AnswerUsed=Night;AuBook.AnswerTonight=Night;}
- if(LureHookOn()||bAnswer||bFake)AuBook.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,AuBook,Night,LureLearnOn()));
+ if(!bCryptidNight&&(LureHookOn()||bAnswer||bFake))AuBook.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,AuBook,Night,LureLearnOn()));
  // week four: the answer is answered at the station itself, the craft over the yard
  if(bAnswer&&Week>=4){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0)AuBook.HookAct=int16(Pass);}
  AuBook.bHookForced=(bAnswer||bFake)&&Night<28;
@@ -575,7 +603,10 @@ void S47HiveAuthor::OnPlan(int32 Night)
  const bool bWiredCraft=AuCraftWired();
  const bool bLureTonight=Mind->Plan.bLure||AuBook.bHookForced;
  const int32 Came=AuCameNight==Night&&AuCame>=0?AuCame:int32(AuBook.CraftDone[Week]);
- if(LureHookOn()&&Week>=2&&Week<=4&&AuBook.CraftPlanNight!=Night&&(bWiredCraft?CraftQuotaNight(Mind->Plan,bLureTonight,Came,AuCraftQuota(Night),Night):CraftNight(Mind->Plan,bLureTonight,AuBook.CraftWeeks,Night)))
+ // HIVE-NEXT-20261203: never on a cryptid's night, and the make-up counts only the nights ahead the Hive will act on (no week loses its craft)
+ const int32 CraftWeekEnd=Week>=4?(bWiredCraft?24:27):Week*7;
+ const int32 Barred=CryptidAhead(S47Hive::GameSeed(),Night,CraftWeekEnd);
+ if(!bCryptidNight&&LureHookOn()&&Week>=2&&Week<=4&&AuBook.CraftPlanNight!=Night&&(bWiredCraft?CraftQuotaNight(Mind->Plan,bLureTonight,Came,AuCraftQuota(Night),Night,Barred):CraftNight(Mind->Plan,bLureTonight,AuBook.CraftWeeks,Night,Barred)))
  {
   double Hour=CraftHour(Mind->Seed,Night);
   if(A.IsValidIndex(AuBook.HookAct))Hour=FMath::Max(Hour,22.25); // (never before 22:00)
@@ -584,7 +615,12 @@ void S47HiveAuthor::OnPlan(int32 Night)
  // MERGE POINT (claude/ufo-tropes-20261203): tonight's trope as bait or hook. HIVE-MARK-20261203 (W1, W2; s47.hive.Wired): only wanted
  // now (HiveSays 1: the trope times itself, its own start hour and Tom's gates); one pointer a night (the others held back tonight); an
  // answer's lure place pinned first, so the receiver's pencil line and the lure's circle point at one place.
- if(AuthorOn())
+ if(AuthorOn()&&bCryptidNight&&WiredOn())
+ {
+  AuBook.TropeNight=Night;AuBook.TropeKind=uint8(ETrope::None);AuTropeSaid=Night;
+  AuHoldPointers(ETrope::ShadowBand,Night); // (not a pointer: all five held back tonight)
+ }
+ else if(AuthorOn()&&!bCryptidNight)
  {
   const ETrope Tr=TropeFor(Mind->Plan,Mind->Seed,Night,bAnswer);
   if(WiredOn())
@@ -734,14 +770,14 @@ bool S47HiveAuthor::Opens(uint8 Draw,int32 Night)
 }
 void S47HiveAuthor::SetCloseCraft(FCloseCraft Fn){AuCloseCraft=Fn;}
 void S47HiveAuthor::SetTropes(FTropeCall Want,FTropeCall Start){AuTropeWant=Want;AuTropeStart=Start;AubTropesSet=true;}
-bool S47HiveAuthor::CraftNight(const FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night)
+bool S47HiveAuthor::CraftNight(const FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night,int32 BarredAhead)
 {
  const int32 Week=AuWeekOf(Night);
  if(P.Night!=Night||Night<5||Week<2||Week>4||P.Phase>=PhaseGone||(CraftWeeks&(1u<<(Week-1))))return false;
  if(bLure||P.Tactic==TDrawOut||P.Tactic==TWorkLand||P.Tactic==TTestOperator)return true;
  // the week must not pass without one: its last open nights take it whatever the tactic
  const int32 WeekEnd=Week>=4?27:Week*7;
- return Night>=WeekEnd-1;
+ return Night>=WeekEnd-1-FMath::Max(0,BarredAhead); // (HIVE-NEXT-20261203: earlier by the Hive's quiet nights ahead)
 }
 double S47HiveAuthor::CraftHour(int32 Seed,int32 Night){return 22.5+3.5*double(Roll(Seed,Night,0x43524654u));}
 const TCHAR* S47HiveAuthor::TropeName(ETrope T)
@@ -867,7 +903,8 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
  // (HIVE-MARK-20261203: said every step while it is tonight's: S47UfoClose clears its plans when a save is opened, perhaps after this step)
  if(AuBook.CraftPlanNight==Night&&(AuCraftSaid!=Night||AuCraftWired())){AuCraftSaid=Night;AuCallCraft(Night,AuBook.CraftPlanHour);}
  // HIVE-MARK-20261203 (W1): tonight's trope, the held pointers and the answer's pin said again after a Continue (the tropes keep no save)
- if(AuBook.TropeNight==Night&&AuTropeSaid!=Night&&WiredOn()&&AuthorOn())
+ if(AuTropeSaid!=Night&&WiredOn()&&AuthorOn()&&CryptidNight(S47Hive::GameSeed(),Night)){AuTropeSaid=Night;AuHoldPointers(ETrope::ShadowBand,Night);} // HIVE-NEXT-20261203: a cryptid's night, after a Continue
+ else if(AuBook.TropeNight==Night&&AuTropeSaid!=Night&&WiredOn()&&AuthorOn())
  {
   AuTropeSaid=Night;
   const ETrope Tr=ETrope(FMath::Clamp(int32(AuBook.TropeKind),0,9));
@@ -1135,6 +1172,44 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
    bClean&=!W.Contains(TEXT("BRG 047"));
   }
   Check(bClean,TEXT("the card and the log line are plain station words (and a bearing never reads 47)"));
+ }
+ // 11. HIVE-NEXT-20261203 (s47.hive.CryptidQuiet): a cryptid's night is one of weeks 2-3 with its body out by its own rule, planned calm
+ {
+  int32 Found=0;bool bRight=true;
+  {
+   const S47Cryptid::FTestHold CqArc(1,1);
+   for(int32 Seed=1;Seed<=40;++Seed)for(int32 Night=1;Night<=30;++Night)
+   {
+    const TCHAR* Who=nullptr;
+    if(!CryptidNightOf(Seed,Night,&Who))continue;
+    ++Found;bRight&=Night>=8&&Night<=CryptidQuietLast&&Who!=nullptr;
+   }
+   // the craft quota is made up on the nights the Hive acts on: every week 2-4 gets its whole quota, never on a cryptid's night
+   for(int32 Week=2;Week<=4;++Week)for(const uint8 Tac:{uint8(TWatchFar),uint8(TWorkStation),uint8(TDrawOut)})for(int32 Seed=1;Seed<=40;++Seed)
+   {
+    const int32 First=Week==2?8:Week==3?15:22,Last=Week==2?14:Week==3?21:27,Quota=Week-1,End=Week>=4?24:Week*7;
+    int32 Done=0;bool bAny=false;uint8 Weeks=0;
+    for(int32 Night=First;Night<=Last;++Night)
+    {
+     if(CryptidNightOf(Seed,Night))continue;
+     FMind Mk=Mind(Night,uint8(Week-1),Tac,MCurious);
+     const bool bLure=Roll(Seed,Night,0x51544c52u)<.3f;
+     if(CraftQuotaNight(Mk.Plan,bLure,Done,Quota,Night,CryptidAhead(Seed,Night,End,true)))++Done;
+     if(CraftNight(Mk.Plan,bLure,Weeks,Night,CryptidAhead(Seed,Night,Week>=4?27:Week*7,true))){Weeks|=uint8(1u<<(Week-1));bAny=true;}
+    }
+    bRight&=Done==Quota&&bAny;
+   }
+  }
+  const TArray<FAct>& CqActs=S47Hive::Catalog();
+  FMind CqFresh;S47HiveCore::Reset(CqFresh,4711);
+  bool bCalm=true;
+  for(int32 Night=8;Night<=21;++Night){FMind Cq=CqFresh;PlanNight(CqActs.GetData(),CqActs.Num(),Cq,Night,uint8((Night-1)/7),true,nullptr);bCalm&=!Cq.Plan.bLure&&Cq.Plan.Count<=MinPlan&&Cq.Plan.Count>=1;}
+  const int32 WasForce=AuForce;AuForce=0;
+  bool bOff=true;for(int32 Night=8;Night<=21;++Night)bOff&=!CryptidNight(7,Night);
+  AuForce=WasForce;
+  bool bNoQuiet=true;{const S47Cryptid::FTestHold Cq0(0,-1);for(int32 Night=8;Night<=21;++Night)bNoQuiet&=!CryptidNight(7,Night);}
+  bool bNoArc=true;{const S47Cryptid::FTestHold Cq1(1,0);for(int32 Night=8;Night<=21;++Night)bNoArc&=!CryptidNight(7,Night);}
+  Check(bRight&&bCalm&&bOff&&bNoQuiet&&bNoArc&&(Found>0||!S47EarlyJN::Early()),FString::Printf(TEXT("with s47.cryptid.Arc 1 a cryptid's night (%d in 40 games) is Red Hill's or the grade's in weeks 2-3; the Hive plans it calm (no lure, the least acts) and every week 2-4 still gets its whole craft quota on other nights (40 games, three tactics); Arc 0, s47.hive.CryptidQuiet 0 or s47.cryptid.Quiet 0: as before"),Found));
  }
  // 10. the save (on a book of its own: the live one is never touched)
  {

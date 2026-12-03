@@ -13,6 +13,8 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvOn(TEXT("s47.hive.Mark"),1,TEXT("HIVE-MARK-20261203 (Tom 2 Dec 23:13: the Hive's lure on TUNE needs a graphic identity that does not belong; TOTAL-PAKKE.md 2): 1 the Hive's one mark (three equal beats and a fourth too early, off the line) is drawn and keyed in its channels by the week: the TUNE zoom's sidebands, the waterfall, the TUNED figure, the OPS log's foreign line, the craft's lamps. Never explained, never paid, never 47, within a budget a night. 0: no channel draws it, everything as before."));
  TAutoConsoleVariable<int32> MkCvOnly(TEXT("s47.hive.MarkOnly"),-1,TEXT("HIVE-MARK-20261203 (dev, pictures for Tom): a channel number (0 the TUNE zoom, 1 the waterfall, 2 the TUNED figure, 3 the OPS line, 7 the lamps) is drawn every night on the Hive's acts past the budget, the others not at all. -1: off."));
  TAutoConsoleVariable<int32> MkCvWorld(TEXT("s47.hive.MarkWorld"),1,TEXT("HIVE-MARK2-20261203 (TOTAL-PAKKE.md 2.4 F-M, W4, W9; with s47.hive.Mark): 1 the mark out in the world by the week: the landing marks laid as it (week 4 the fourth under the truck or the player), the lights' formation and the pacer's fourth light, the dog wave's barks (week 4 the nearest whimpers), the extra frame's edge number nnA, the notebook (an indent, the margin, the map), the phone's ring, the dash's pulse, the fourth dish, the creatures' clicks, double pulse and inhale, the player's own sound as the fourth beat in week 4, and night 30's held line. Within the mark's budget, never explained. 0: those as before."));
+ TAutoConsoleVariable<int32> MkCvLand(TEXT("s47.hive.LandOnFresh"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 8 item 4; with s47.hive.MarkRest): 1 when the Hive's fresh marks stand at the lure's place (week 3), the landing that follows (the lights coming down, the waiting landing, the marked ground found by day) sets down on them: its ring is their middle, the marks and the landing agree. 0: where the landing's own draw put it."));
+ TAutoConsoleVariable<int32> MkCvEar(TEXT("s47.hive.EarTag"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.2 Hereford, 8 item 11; with s47.hive.MarkWorld): 1 in week 2, once a game, the first site whose marks are laid as the Hive's mark has the missing Hereford's yellow ear tag lying in the fourth mark (no text, no toast). 0: none."));
  TAutoConsoleVariable<int32> MkCvRest(TEXT("s47.hive.MarkRest"),1,TEXT("HIVE-MARK3-20261203 (TOTAL-PAKKE.md 8, with s47.hive.Mark and MarkWorld): 1 the fourth point on the player's own photographs of the lights (week 1 once, week 2 on a lure's night), the player noticing the ground's marks (6 m, lamp lit), a print looked at, the OPS line and the waterfall (the Hive leans on them as on TUNE), fresh marks at a week-3 lure's place at the catch, and the craft's fourth lamp from week 2. 0: those as before."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
@@ -352,6 +354,10 @@ FString S47HiveMark::HeldLine(){return FString(TEXT("HELD OVER ARRAY 47 SEC  -0 
 
 // ---------------------------------------------------------------- HIVE-MARK3-20261203: the rest of section 8
 bool S47HiveMark::RestOn(){return WorldOn()&&S47HiveMarkLocal::MkCvRest.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::LandOnFreshOn(){return RestOn()&&S47HiveMarkLocal::MkCvLand.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::LandsOnFresh(bool bOn,bool bFreshStand,bool bSameArea,bool bForced,bool bSpine){return bOn&&bFreshStand&&bSameArea&&!bForced&&!bSpine;}
+bool S47HiveMark::EarTagOn(){return WorldOn()&&S47HiveMarkLocal::MkCvEar.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::EarTagFits(bool bOn,EStage S,bool bShown,int32 TagNight,int32 SiteNight){return bOn&&bShown&&S==EStage::Fourth&&SiteNight>=8&&SiteNight<=14&&(TagNight<=0||TagNight==SiteNight);}
 bool S47HiveMark::PhotoStage(EStage S){return S==EStage::Three||S==EStage::Fourth;}
 bool S47HiveMark::PhotoFourth(EStage S,const TArray<FVector2D>& Lights,double Aspect,FVector2D& OutUv)
 {
@@ -640,6 +646,12 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   bool bFreshArm=FreshMayArm(false,false,false)&&!FreshMayArm(true,false,false)&&!FreshMayArm(false,true,false)&&!FreshMayArm(false,false,true);
   bFreshArm&=FreshKept(true,true,false,true)&&!FreshKept(false,true,false,true)&&!FreshKept(true,false,false,true)&&!FreshKept(true,true,true,true)&&!FreshKept(true,true,false,false);
   Check(bFreshArm,TEXT("fresh marks: never over a site that stands (armed, raked, a week case's or a landing's, a field visit); nothing comes to them; the landing on them keeps their layout at the same place, not raked"));
+  // HIVE-NEXT-20261203: the landing on the fresh marks (not F10's, not the spine's, only in their area); the ear tag in week 2, once a game
+  bool bLandEar=LandsOnFresh(true,true,true,false,false)&&!LandsOnFresh(false,true,true,false,false)&&!LandsOnFresh(true,false,true,false,false)
+   &&!LandsOnFresh(true,true,false,false,false)&&!LandsOnFresh(true,true,true,true,false)&&!LandsOnFresh(true,true,true,false,true);
+  bLandEar&=EarTagFits(true,EStage::Fourth,true,0,9)&&EarTagFits(true,EStage::Fourth,true,9,9)&&!EarTagFits(true,EStage::Fourth,true,9,11)&&!EarTagFits(false,EStage::Fourth,true,0,9)
+   &&!EarTagFits(true,EStage::Fourth,false,0,9)&&!EarTagFits(true,EStage::FourthFirst,true,0,16)&&!EarTagFits(true,EStage::Three,true,0,5)&&!EarTagFits(true,EStage::Fourth,true,0,15);
+  Check(bLandEar,TEXT("the landing sets down on the fresh marks where they stand in its area (never F10's or night 6's); the ear tag lies once a game, week 2 only, on a site laid as the mark"));
   // 4. the craft's fourth lamp: none in week 1 or 28-29; on past the third and inside in week 2; before the first in week 3; under the middle in week 4
   double St=0,Rk=0;
   bool bLamp=!LampSlot(EStage::Three,St,Rk)&&!LampSlot(EStage::Missing,St,Rk);

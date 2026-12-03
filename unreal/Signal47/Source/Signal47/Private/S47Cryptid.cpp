@@ -6,6 +6,8 @@
 #include "S47EarlyJN.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
+#include "S47Hive.h"
+#include "S47HiveCore.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47Omen.h"
@@ -104,6 +106,21 @@ int32 S47Cryptid::Bodies(TArray<FVector>& Out)
  if(!On())return 0;
  for(const FHeld& H:Held)if(Live(H)&&(H.Flags&FBody))Out.Add(H.At);
  return Out.Num();
+}
+
+bool S47Cryptid::Nearest(const FVector& At,FVector& Out)
+{
+ using namespace S47CryptidLocal;
+ if(!On()||At.ContainsNaN())return false;
+ const double Reach=QuietM*ReachK(NightNow);
+ double Best=-1;
+ for(const FHeld& H:Held)
+ {
+  if(!Live(H))continue;
+  const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(H.At.X,H.At.Z));
+  if(D<Reach&&(Best<0||D<Best)){Best=D;Out=H.At;}
+ }
+ return Best>=0;
 }
 
 double S47Cryptid::Here(){return On()?S47CryptidLocal::HereK:0.;}
@@ -213,6 +230,13 @@ bool S47Cryptid::LensSees(UWorld* World,const FVector& LensUE,const FVector& Che
  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47CryptidLens),true);
  if(!World->LineTraceSingleByChannel(Hit,LensUE,ChestUE,ECC_Visibility,Q))return true;
  return Hit.Distance>=Len-BodyClearCm; // (what it hit is the figure itself, or something at it)
+}
+
+bool S47Cryptid::Covers(const FVector& Foot,const FVector& Subject)
+{
+ if(Foot.ContainsNaN()||Subject.ContainsNaN())return false;
+ const double Up=Subject.Y-Foot.Y;
+ return FVector2D::Distance(FVector2D(Foot.X,Foot.Z),FVector2D(Subject.X,Subject.Z))<=CoverM&&Up>=-.5&&Up<=CoverUpM;
 }
 
 int32 S47Cryptid::HitchNight(int32 Seed)
@@ -376,6 +400,26 @@ bool S47Cryptid::SelfTest(TArray<FString>& Lines)
   const bool bSame=Out==Was;
   Check(bDrawn&&C0.R<24&&C0.R>2&&Dark>0&&Dark<W*H/5&&Mid>=4&&Mid<=W/3&&Px[0]==Was[0]&&!bOut&&bSame&&Changed<W*H/4,
    FString::Printf(TEXT("the photograph's one less: a near-black patch over the figure (%d px dark, %d across its middle, its middle %d), a little wider than it, soft at the edge, the rest untouched; nothing out of the frame"),Dark,Mid,int32(C0.R)));
+ }
+ // HIVE-NEXT-20261203: under the patch is not photographed (a subject at the body, not one beside it); the nearest hold for the cattle;
+ // with s47.cryptid.FigureShade the figure on foot and the woman by the road leave the Hive's notes (the catalog read again, the grade's
+ // nights with the Arc too)
+ {
+  bool bCover=Covers(FVector(0,0,0),FVector(.5,1.2,1))&&Covers(FVector(0,0,0),FVector(2,0,1))&&!Covers(FVector(0,0,0),FVector(4,1,0))&&!Covers(FVector(0,0,0),FVector(0,5,0))&&!Covers(FVector(0,0,0),FVector(0,-3,0));
+  {
+   const FTestHold T(1,0);
+   Held.Reset();PlayClock=200;NightNow=12;
+   Hold(TEXT("near"),FVector(30,0,0),FYield);Hold(TEXT("far"),FVector(200,0,0),FBody);
+   FVector Got=FVector::ZeroVector;
+   bCover&=Nearest(FVector(0,0,0),Got)&&Got.Equals(FVector(30,0,0))&&!Nearest(FVector(0,0,5000),Got);
+  }
+  bool bNotes=true;
+  const auto CqRow=[](const TCHAR* Id)->const S47HiveCore::FAct*{const int32 I=S47Hive::Find(FName(Id));const TArray<S47HiveCore::FAct>& A=S47Hive::Catalog();return A.IsValidIndex(I)?&A[I]:nullptr;};
+  {const FTestHold T(1,0,1);const S47HiveCore::FAct* Fn=CqRow(TEXT("figure_near"));const S47HiveCore::FAct* Hh=CqRow(TEXT("hitchhiker"));bNotes&=(!Fn||(!Fn->bCrew&&Fn->Intents==0&&!Fn->bPlannable))&&(!Hh||(!Hh->bCrew&&Hh->Intents==0&&!Hh->bPlannable));}
+  {const FTestHold T(1,0,0);const S47HiveCore::FAct* Fn=CqRow(TEXT("figure_near"));bNotes&=!Fn||(Fn->bCrew&&Fn->Intents!=0);}
+  {const FTestHold T(1,1,0);const S47HiveCore::FAct* Gr=CqRow(TEXT("grade"));bNotes&=!Gr||Gr->FromNight==ArcGradeFrom;}
+  {const FTestHold T(1,0,0);const S47HiveCore::FAct* Gr=CqRow(TEXT("grade"));bNotes&=!Gr||Gr->FromNight==8;}
+  Check(bCover&&bNotes,TEXT("the black patch takes its subject (within 2.5 m of the body, up to its height) and nothing beside it; the cattle turn from the nearest quiet; with FigureShade the figure on foot and the woman by the road are out of the Hive's notes, and the catalog follows the Arc's nights"));
  }
  Held=WasHeld;PlayClock=WasClock;HereK=WasHere;NightNow=WasNight;bYieldHere=WasYield;
  return bOk;
