@@ -169,6 +169,9 @@ void AS47Story::ConsoleLog(const FString& Text, TOptional<double> At, TOptional<
 	const int32 I = NS.Log.IndexOfByPredicate([&](const FS47LogLine& L) { return Night(L.Clock) > Night(C); });
 	FS47LogLine Line; Line.Clock = C; Line.Text = Text; Line.DisplayClock = DisplayClock;
 	NS.Log.Insert(MoveTemp(Line), I < 0 ? NS.Log.Num() : I);
+	// OPS-FREEFORM-20261203: in Freeform the line is kept by the session too, for its own OPS PC (OPS / DAILY WORK); Freeform never
+	// opens this console's SHOW LOG (its opsTerminal is FS47FreeformSession::Use -> OpenOperations)
+	if (US47Main* Mn = US47Main::Get(this); Mn && Mn->IsFreeform() && Mn->Freeform && Mn->Freeform->Active()) Mn->Freeform->OpsConsoleAdd(C, DisplayClock, Text);
 }
 
 bool AS47Story::RelayClack()

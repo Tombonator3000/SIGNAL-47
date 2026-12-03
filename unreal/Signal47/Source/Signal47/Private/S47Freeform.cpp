@@ -1,6 +1,7 @@
 #include "S47Freeform.h"
 #include "S47Crosstalk.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveMark.h"
 #include "S47CaseTokens.h"
 #include "S47PointOut.h"
 #include "S47Glance.h"
@@ -325,7 +326,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  AgSeenVisits=AgSeenSabs=-1;AgPullNight=0;bAgCue=false;AgTryT=0;AgLastClock=-1;S47AlienAgenda::SetKeptHere(0); // AGENDA-W3W4-20261125: read again from this game
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));
  bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;
- SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;
+ SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();
  ServiceGuide=GuideServiceBaseline=GuideSupplyBaseline=0;bGuideSupply=bGuideFocus=false;
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
@@ -377,6 +378,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
    for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(Seen.Contains(S47StationFiles::Get(I).Key))StationFilesSeen|=1u<<I;
   }
   else for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(S47StationFiles::Get(I).Day<DayNumber)StationFilesSeen|=1u<<I;
+  OpsConsoleLines=S47FreeformOpsLog::Load(S47J::Strs(Saved,TEXT("opsConsole"))); // OPS-FREEFORM-20261203
   ArrayJob=S47J::Str(Saved,TEXT("arrayJob")).Left(64);Settle=FMath::Clamp(SafeNum(Saved,TEXT("settle")),0.,1.);CrossPoint=FMath::Clamp(SafeInt(Saved,TEXT("cross")),0,4);
   CrossSample=FMath::Clamp(SafeNum(Saved,TEXT("crossSample")),0.,2.);bCrossRunning=S47J::Bool(Saved,TEXT("crossRunning"));
   for(const auto& V:S47J::Arr(Saved,TEXT("jobs")))
@@ -2976,6 +2978,10 @@ static TArray<FString> S47StationPages(const FString& Text,int32 Wide,int32 Budg
  }
  Flush();if(Pages.IsEmpty())Pages.Add(Text);return Pages;
 }
+void FS47FreeformSession::OpsConsoleAdd(double AtClock,TOptional<double> Shown,const FString& Text)
+{
+ if(bActive&&!Text.IsEmpty())S47FreeformOpsLog::Add(OpsConsoleLines,NightOf(WorldClock),AtClock,Shown,Text); // OPS-FREEFORM-20261203
+}
 bool FS47FreeformSession::StationFileDue()const
 {
  // A file released (this morning or before) and never opened marks RECORDS. FIX10-10: the opened set is saved.
@@ -3186,6 +3192,15 @@ void FS47FreeformSession::OpenOperations()
   Rows.Add(T::Columns({{.55f,Queue},{.45f,T::Panel(TEXT("SELECTED JOB"),S47Kit::Col(D))}}));
   Rows.Add(Actions());
   if(!Feedback.IsEmpty())Rows.Add(T::Small(Feedback));
+  // OPS-FREEFORM-20261203 (s47.hive.OpsFreeform): the console log under the work, the night's last lines in the page's small text,
+  // the Hive's among them as the system's own; on screen with the mark's dots it is the OPS line noticed (as SHOW LOG, AS47Story::OpsRan)
+  if(S47FreeformOpsLog::On())
+  {
+   const int32 LogNight=NightOf(WorldClock);bool bCarries=false;
+   const TArray<FString> LogRows=S47FreeformOpsLog::Rows(OpsConsoleLines,LogNight,bCarries);
+   if(!LogRows.IsEmpty())Rows.Add(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))));
+   if(bCarries&&S47HiveMark::RestOn())S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);
+  }
   OpenTerminal(3,TEXT("OPS / DAILY WORK"),OpsShell(1,S47Kit::Col(Rows)));
   return;
  }
@@ -7433,7 +7448,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
 TSet<FString>& FS47FreeformSession::KnownSaveKeys(){static TSet<FString> Known=ListedSaveKeys();return Known;}
 S47J::FObj FS47FreeformSession::Save()const
 {
- auto O=S47J::New();if(bStationLocked)S47J::Set(O,TEXT("stationLocked"),true);if(bMailboxStart)S47J::Set(O,TEXT("mailboxStart"),true);if(DriveCheckDay>0&&DriveCheckAt<0){auto Drive=S47J::New();S47J::Set(Drive,TEXT("day"),DriveCheckDay);S47J::Set(Drive,TEXT("tone"),DriveCheckTone);S47J::Set(Drive,TEXT("result"),DriveCheckResult);S47J::Set(O,TEXT("driveCheck"),Drive);}S47J::Set(O,TEXT("fieldFocus"),FieldFocus);S47J::Set(O,TEXT("tutorial"),Tutorial);S47J::Set(O,TEXT("tutorialJobId"),TutorialJobId);S47J::Set(O,TEXT("jobSeed"),JobSeed);if(S47AlienAgenda::On())S47J::Set(O,TEXT("agendaTrail"),FString(S47AlienAgenda::TrailName(S47AlienAgenda::TrailOf(JobSeed))));S47J::Set(O,TEXT("serviceGuide"),ServiceGuide);S47J::Set(O,TEXT("guideServiceBaseline"),GuideServiceBaseline);S47J::Set(O,TEXT("guideSupplyBaseline"),GuideSupplyBaseline);S47J::Set(O,TEXT("guideSupply"),bGuideSupply);S47J::Set(O,TEXT("guideFocus"),bGuideFocus);S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("clock"),WorldClock);if(WokenNight>0)S47J::Set(O,TEXT("wokenNight"),WokenNight);if(RousedNight>0)S47J::Set(O,TEXT("rousedNight"),RousedNight);if(FloorWokeNight>0)S47J::Set(O,TEXT("floorWokeNight"),FloorWokeNight);if(RulesLive()||ReviewWeek>0)S47J::Set(O,TEXT("reviewWeek"),ReviewWeek);if(Carried>0)S47J::Set(O,TEXT("carried"),Carried);if(StandbyTotal>0)S47J::Set(O,TEXT("standbyPaid"),StandbyTotal);if(SideWeek>0)S47J::Set(O,TEXT("sideWeek"),SideWeek);if(SidePaid>0)S47J::Set(O,TEXT("sidePaid"),SidePaid);if(OddDay>0)S47J::Set(O,TEXT("oddDay"),OddDay);if(OddPaid>0)S47J::Set(O,TEXT("oddPaid"),OddPaid);if(Repairs>0)S47J::Set(O,TEXT("repairs"),Repairs);if(TakenRep>0){S47J::Set(O,TEXT("takenRepairs"),TakenRep);S47J::Set(O,TEXT("takenRepairWhat"),TakenRepWhat);}S47J::Set(O,TEXT("cash"),Cash);S47J::Set(O,TEXT("loan"),Loan);S47J::Set(O,TEXT("lethal"),bDeadly);S47J::Set(O,TEXT("dead"),bDead);S47J::Set(O,TEXT("powerFault"),bPowerFault);if(bPowerFault&&SkyFaultUntil>0)S47J::Set(O,TEXT("skyFaultUntil"),SkyFaultUntil);{TArray<FString> Seen;for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(StationFilesSeen&(1u<<I))Seen.Add(S47StationFiles::Get(I).Key);S47J::Set(O,TEXT("stationFilesSeen"),Seen);}S47J::Set(O,TEXT("anomaly"),bAnomaly);S47J::Set(O,TEXT("phenomenon"),PhenomenonId);
+ auto O=S47J::New();if(bStationLocked)S47J::Set(O,TEXT("stationLocked"),true);if(bMailboxStart)S47J::Set(O,TEXT("mailboxStart"),true);if(DriveCheckDay>0&&DriveCheckAt<0){auto Drive=S47J::New();S47J::Set(Drive,TEXT("day"),DriveCheckDay);S47J::Set(Drive,TEXT("tone"),DriveCheckTone);S47J::Set(Drive,TEXT("result"),DriveCheckResult);S47J::Set(O,TEXT("driveCheck"),Drive);}S47J::Set(O,TEXT("fieldFocus"),FieldFocus);S47J::Set(O,TEXT("tutorial"),Tutorial);S47J::Set(O,TEXT("tutorialJobId"),TutorialJobId);S47J::Set(O,TEXT("jobSeed"),JobSeed);if(S47AlienAgenda::On())S47J::Set(O,TEXT("agendaTrail"),FString(S47AlienAgenda::TrailName(S47AlienAgenda::TrailOf(JobSeed))));S47J::Set(O,TEXT("serviceGuide"),ServiceGuide);S47J::Set(O,TEXT("guideServiceBaseline"),GuideServiceBaseline);S47J::Set(O,TEXT("guideSupplyBaseline"),GuideSupplyBaseline);S47J::Set(O,TEXT("guideSupply"),bGuideSupply);S47J::Set(O,TEXT("guideFocus"),bGuideFocus);S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("clock"),WorldClock);if(WokenNight>0)S47J::Set(O,TEXT("wokenNight"),WokenNight);if(RousedNight>0)S47J::Set(O,TEXT("rousedNight"),RousedNight);if(FloorWokeNight>0)S47J::Set(O,TEXT("floorWokeNight"),FloorWokeNight);if(RulesLive()||ReviewWeek>0)S47J::Set(O,TEXT("reviewWeek"),ReviewWeek);if(Carried>0)S47J::Set(O,TEXT("carried"),Carried);if(StandbyTotal>0)S47J::Set(O,TEXT("standbyPaid"),StandbyTotal);if(SideWeek>0)S47J::Set(O,TEXT("sideWeek"),SideWeek);if(SidePaid>0)S47J::Set(O,TEXT("sidePaid"),SidePaid);if(OddDay>0)S47J::Set(O,TEXT("oddDay"),OddDay);if(OddPaid>0)S47J::Set(O,TEXT("oddPaid"),OddPaid);if(Repairs>0)S47J::Set(O,TEXT("repairs"),Repairs);if(TakenRep>0){S47J::Set(O,TEXT("takenRepairs"),TakenRep);S47J::Set(O,TEXT("takenRepairWhat"),TakenRepWhat);}S47J::Set(O,TEXT("cash"),Cash);S47J::Set(O,TEXT("loan"),Loan);S47J::Set(O,TEXT("lethal"),bDeadly);S47J::Set(O,TEXT("dead"),bDead);S47J::Set(O,TEXT("powerFault"),bPowerFault);if(bPowerFault&&SkyFaultUntil>0)S47J::Set(O,TEXT("skyFaultUntil"),SkyFaultUntil);{TArray<FString> Seen;for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(StationFilesSeen&(1u<<I))Seen.Add(S47StationFiles::Get(I).Key);S47J::Set(O,TEXT("stationFilesSeen"),Seen);}if(!OpsConsoleLines.IsEmpty())S47J::Set(O,TEXT("opsConsole"),S47FreeformOpsLog::Save(OpsConsoleLines));S47J::Set(O,TEXT("anomaly"),bAnomaly);S47J::Set(O,TEXT("phenomenon"),PhenomenonId);
  S47J::Set(O,TEXT("journal"),Journal.Save());SaveNotePlan(O);S47J::Set(O,TEXT("economyRevision"),2);
  SaveBinder(O); // RECORDS-BINDER: "binderFiled", only when a packet has gone in
  SaveStanding(O); // STANDING-20261124: "standing", with the switch on or marks kept

@@ -3,6 +3,7 @@
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47FreeformOpsLog.h"
 #include "S47HUD.h"
 #include "S47Hive.h"
 #include "S47HiveCore.h"
@@ -28,8 +29,8 @@
 // left to fill, and the picture taken as the mark's fourth beat keys (week 1: as the carrier keys; night 28: on the third). Extras:
 // tune_w2_off.png (s47.hive.Mark 0, the reference), tune_w3_pre.png (week 3: the spike before the monitor keys), tune_w3_digit.png
 // (week 3, the dial on the carrier: the TUNED figure's false digit, a 0.07 s blink, best effort), tune_w4_dial.png (week 4: the carrier
-// stood on the player's own dial as TUNE opened). Then the OPS console (the west desk's command line, AS47HUD::OpenOps) with SHOW LOG:
-// ops_<tag>.png. Every picture has a "S47: tune shots: <file>" line; the run ends "S47: tune shots: done N pictures" and quits.
+// stood on the player's own dial as TUNE opened). Then the OPS log: ops_<tag>.png, Freeform's own OPS PC on DAILY WORK with its console
+// log (OPS-FREEFORM-20261203, s47.hive.OpsFreeform 1), or the west desk's command line with SHOW LOG (0; AS47HUD::OpenOps). Every picture has a "S47: tune shots: <file>" line; the run ends "S47: tune shots: done N pictures" and quits.
 // Nothing of normal play: the hooks refuse without this flag, the profile must be a /tmp UserDir.
 //   -S47Freeform -S47Relaunched -S47TuneShots=/tmp/s47-tune/shots -UserDir=/tmp/s47-tune -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440
 namespace S47TuneShotsLocal
@@ -206,7 +207,10 @@ void FS47FreeformTest::StepTuneShots(double Dt)
  {
   TsRun.bTrack=false;
   M->UI->Close(true);if(M->Hud->HasModal())M->Hud->CloseModal();
-  M->Hud->OpenOps(TEXT("SHOW LOG"));
+  // OPS-FREEFORM-20261203: the Freeform player's own OPS PC, on DAILY WORK, where the console log now stands (s47.hive.OpsFreeform 1);
+  // 0: Story's west-desk command line with SHOW LOG, as before
+  if(S47FreeformOpsLog::On()){if(!Check(F.Use(TEXT("opsTerminal")),FString::Printf(TEXT("the OPS PC opens (night %d)"),S.Night))){End(false,TEXT("the OPS PC"));return;}F.OpenOperationsAt(1);}
+  else M->Hud->OpenOps(TEXT("SHOW LOG"));
   Go(Base+41,1.5);return;
  }
  if(Sub==41)
@@ -220,6 +224,13 @@ void FS47FreeformTest::StepTuneShots(double Dt)
    UE_LOG(LogTemp,Display,TEXT("S47: tune shots: ops_%s: the foreign line \"%s\" (shown at %s)"),*Tag,*Ln.Text,Ln.DisplayClock.IsSet()?*FString::Printf(TEXT("%.0f"),Ln.DisplayClock.GetValue()):TEXT("its own stamp"));
   }
   UE_LOG(LogTemp,Display,TEXT("S47: tune shots: ops_%s: %d foreign line(s) of %d in the console log"),*Tag,Foreign,OpsLog.Num());
+  if(S47FreeformOpsLog::On())
+  {
+   bool bCarries=false;
+   const TArray<FString> OnPage=S47FreeformOpsLog::Rows(F.OpsConsole(),FS47FreeformSession::NightOf(F.Clock()),bCarries);
+   for(const FString& Row:OnPage)UE_LOG(LogTemp,Display,TEXT("S47: tune shots: ops_%s: on DAILY WORK: \"%s\""),*Tag,*Row);
+   UE_LOG(LogTemp,Display,TEXT("S47: tune shots: ops_%s: OPS / DAILY WORK open %d, %d console row(s), the mark's dots %d"),*Tag,F.OperationsSection()==1&&F.TerminalOnGlass()?1:0,OnPage.Num(),bCarries?1:0);
+  }
   Go(Base+42,1.);return;
  }
  if(Sub==42)

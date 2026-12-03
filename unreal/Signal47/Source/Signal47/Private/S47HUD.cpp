@@ -72,6 +72,7 @@
 #include "S47EastWing.h"
 #include "S47FreeformJourneyTest.h"
 #include "S47Freeform.h"
+#include "S47FreeformOpsLog.h"
 #include "S47LandPlaceFixes.h"
 #include "S47FreeformDirector.h"
 #include "S47CaseFieldTests.h"
@@ -466,6 +467,8 @@ void AS47HUD::Start()
 		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
 		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
+		S47SelfTestStep(TEXT("S47FreeformOpsLog::SelfTest"));
+		bOk &= S47FreeformOpsLog::SelfTest(Lines); // OPS-FREEFORM-20261203 (the console log on Freeform's OPS PC: order, stamps, the page's rows, the save; pure)
 		S47SelfTestStep(TEXT("S47HiveMarkWorld::SelfTest"));
 		bOk &= S47HiveMarkWorld::SelfTest(Lines); // HIVE-MARK2-20261203 (the map's three places and the fourth; pure)
 		// HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
