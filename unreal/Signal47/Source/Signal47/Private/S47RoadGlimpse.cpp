@@ -5,13 +5,17 @@
 #include "S47TripoNew.h"
 #include "S47Tripo5.h"
 #include "S47AlienKinds.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/PackageName.h"
 
 namespace S47RoadGlimpseLocal
 {
  // The stand-ins (Tom's TripoNPC figures, already in the game): the tall one in his Nordic's and Cosmic's place, the shade the
  // horizon's own, and the crawler on four.
  const TCHAR* const Tall=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_tall_one.SM_Tripo_tall_one");
- const TCHAR* const Shadow=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_shadow_man.SM_Tripo_shadow_man");
+ // SHADE-NEW-20261203: the shade is ShadePath() (Tom's V2 by s47.cryptid.NewShade, else this old one: OldShadePath).
+ TAutoConsoleVariable<int32> CvNewShade(TEXT("s47.cryptid.NewShade"),1,TEXT("SHADE-NEW-20261203: 1 (default) the shade (the Shadow Man's body: the shade prop, the figure on the rise and on foot, the shadow crossing the road) is Tom's V2 model, SM_Tripo_shadow_man_v2, matte charcoal of its own, when the build has it (else silently the old one); 0 exactly the old TripoNPC figure painted near black. The hairy one's stand-in keeps the old figure either way. Read when a figure is first made (a shade prop stays as it was made for the session): restart the game after changing it."),ECVF_Default);
+ bool ShadePackageHere(const TCHAR* Path){return Path&&*Path&&FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(FString(Path)));}
  const TCHAR* const Crawler=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_crawler.SM_Tripo_crawler");
  // Seconds across: the tall one in long strides, the low one at a run; the tall one's stop on the crown.
  constexpr double TallSeconds=3.,LowSeconds=1.8,LookSeconds=.8;
@@ -25,11 +29,25 @@ const TCHAR* S47RoadGlimpse::PathOf(const FString& Id)
  using namespace S47RoadGlimpseLocal;
  if(Id==TEXT("cosmic")||Id==TEXT("nordic")){const S47TripoNew::FModel* M=S47TripoNew::Find(Id);return M?M->Path:nullptr;}
  if(Id==TEXT("tall"))return Tall;
- if(Id==TEXT("shadow"))return Shadow;
+ if(Id==TEXT("shadow"))return ShadePath();
  if(Id==TEXT("crawler"))return Crawler;
  // TRIPO5-20261121: Tom's five figures of the encounter sheets (S47Tripo5), each the prop glimpse_<id>; asked for by name only.
  if(const S47Tripo5::FModel* T5=S47Tripo5::Find(Id))return T5->Path;
  return nullptr;
+}
+
+bool S47RoadGlimpse::NewShadeOn(){return S47RoadGlimpseLocal::CvNewShade.GetValueOnGameThread()!=0;}
+
+const TCHAR* S47RoadGlimpse::ShadePathFor(bool bWantNew,TFunctionRef<bool(const TCHAR*)> Have)
+{
+ return bWantNew&&Have(NewShadePath)?NewShadePath:OldShadePath;
+}
+
+const TCHAR* S47RoadGlimpse::ShadePath()
+{
+ // The package is in the build or not for the whole run: asked once (PlanFor's tests ask thousands of times).
+ static const bool bHaveNew=S47RoadGlimpseLocal::ShadePackageHere(NewShadePath);
+ return ShadePathFor(NewShadeOn(),[](const TCHAR*){return bHaveNew;});
 }
 
 S47RoadGlimpse::FPlan S47RoadGlimpse::PlanFor(int32 Seed,int32 Night,double TruckSpeed,TFunctionRef<bool(const TCHAR*)> Have,const FString& Want)
@@ -55,7 +73,9 @@ S47RoadGlimpse::FPlan S47RoadGlimpse::PlanFor(int32 Seed,int32 Night,double Truc
  if(Want==TEXT("crawler"))bLow=true;else if(Order.Num())bLow=false;
  if(bLow)Order.Add(TEXT("crawler"));
  if(bAway)Order.Add(TEXT("shadow"));else Order.Append(TallOrder);
- for(const FString& Id:Order)if(const TCHAR* Path=PathOf(Id);Path&&Have(Path)){P.Id=Id;break;}
+ // SHADE-NEW-20261203: the shade's body by the caller's Have (the old one when Have lacks the new), not by the build's cached package.
+ const auto BodyPath=[&Have](const FString& Id){return Id==TEXT("shadow")?ShadePathFor(NewShadeOn(),Have):PathOf(Id);};
+ for(const FString& Id:Order)if(const TCHAR* Path=BodyPath(Id);Path&&Have(Path)){P.Id=Id;break;}
  P.Body=P.Id==TEXT("crawler")?EBody::Low:EBody::Tall;
  P.Side=R(0x52474233u)<.5?1.:-1.;
  P.bTracks=R(0x52474234u)<.55;
@@ -285,6 +305,32 @@ bool S47RoadGlimpse::SelfTest(TArray<FString>& Lines)
   FPlan T;T.Side=-1;T.bLooks=true;FPlan L;L.Body=EBody::Low;
   const FString A=Record(T,TEXT("00:40")),B=Record(L,TEXT("01:15"));
   Check(A.Contains(TEXT("00:40"))&&A.Contains(TEXT("from the left"))&&A.Contains(TEXT("crown"))&&B.Contains(TEXT("four legs"))&&B.Contains(TEXT("from the right"))&&TracksRecord(true,TEXT("09:10"),true).Contains(TEXT("fours"))&&TracksRecord(false,TEXT("01:30"),false).Contains(TEXT("by the lamp")),TEXT("the record says when, from which side, and what it looked like"));
+ }
+ // SHADE-NEW-20261203: s47.cryptid.NewShade is there, 1 by default; the new body only when the build has it, else silently the old one;
+ // 0 always the old one; only the old one takes the near-black paint; PathOf("shadow") is the shade's choice.
+ {
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.cryptid.NewShade"));
+  Check(Cv&&FCString::Atoi(*Cv->GetDefaultValue())==1,TEXT("s47.cryptid.NewShade is there, 1 by default"));
+  const auto OnlyOld=[](const TCHAR* P){return FCString::Strcmp(P,OldShadePath)==0;};
+  Check(ShadePathFor(true,All)==NewShadePath&&ShadePathFor(true,OnlyOld)==OldShadePath&&ShadePathFor(true,None)==OldShadePath&&ShadePathFor(false,All)==OldShadePath,
+   TEXT("the shade: the new body when wanted and in the build, the old one when it is missing or the switch is 0"));
+  Check(IsOldShade(OldShadePath)&&!IsOldShade(NewShadePath)&&!IsOldShade(nullptr),TEXT("the shade: only the old body counts as the old one"));
+  // The crossing asks the caller's Have, not the build's: without the new body in Have the shade still crosses, on the old one.
+  const auto NoNew=[](const TCHAR* P){return FCString::Strcmp(P,NewShadePath)!=0;};
+  const auto NoShade=[](const TCHAR* P){return FCString::Strcmp(P,NewShadePath)!=0&&FCString::Strcmp(P,OldShadePath)!=0;};
+  Check(PlanFor(5,5,20,NoNew,TEXT("shadow")).Id==TEXT("shadow")&&PlanFor(5,5,20,OnlyOld,TEXT("shadow")).Id==TEXT("shadow")&&PlanFor(5,5,20,NoShade,TEXT("shadow")).Id!=TEXT("shadow"),
+   TEXT("the shadow crossing: on the old body when Have lacks the new one, none when Have has neither"));
+  // The switch: held at 0 the shade is the old figure whatever the build has; restored after.
+  if(Cv)
+  {
+   const FString Was=Cv->GetString();
+   Cv->Set(0,ECVF_SetByCode);
+   const bool bOff=!NewShadeOn()&&ShadePath()==OldShadePath&&FCString::Strcmp(PathOf(TEXT("shadow")),OldShadePath)==0&&ShadePathFor(NewShadeOn(),All)==OldShadePath;
+   Cv->Set(1,ECVF_SetByCode);
+   const bool bOn=NewShadeOn()&&ShadePathFor(NewShadeOn(),All)==NewShadePath&&ShadePathFor(NewShadeOn(),OnlyOld)==OldShadePath;
+   Cv->Set(*Was,ECVF_SetByCode);
+   Check(bOff&&bOn&&Cv->GetString()==Was,TEXT("s47.cryptid.NewShade 0 gives the old figure, 1 the new one where there is one; the value is restored"));
+  }
  }
  // D48-20261110: the visitors' tempers, the night's lean and their signatures (S47AlienKinds).
  OK&=S47AlienKinds::SelfTest(Lines);
