@@ -17,7 +17,7 @@ namespace
  bool Sane(const FS47CameraSnap& S)
  {
   const double Whole=S.In+S.Hold+S.Out;
-  return FMath::IsFinite(Whole)&&S.In>0&&S.Hold>=0&&S.Out>0&&Whole>=LeastSeconds&&Whole<=MostSeconds&&S.Fov>=FovMin&&S.Fov<=FovMax&&S.Shake>=0&&S.Shake<=1&&!S.At.ContainsNaN();
+  return FMath::IsFinite(Whole)&&S.In>0&&S.Hold>=0&&S.Out>0&&Whole>=LeastSeconds&&Whole<=MostSeconds&&S.Fov>=FovMin&&S.Fov<=FovMax&&S.Shake>=0&&S.Shake<=1&&S.Reach>0&&S.Reach<=1&&!S.At.ContainsNaN();
  }
 }
 
@@ -103,8 +103,9 @@ bool FS47CameraMoment::Frame(double Dt,double& Yaw,double& Pitch,float& FovK)
  {
   double ToYaw=Yaw,ToPitch=Pitch;
   LookAt(Eye,Snap.At,ToYaw,ToPitch);
-  Yaw=Yaw+Wrap(ToYaw-Yaw)*K;
-  Pitch=FMath::Lerp(Pitch,ToPitch,K);
+  const double KT=K*Snap.Reach; // FORCED-GLANCE-20261203: a share of the way only (1 as before)
+  Yaw=Yaw+Wrap(ToYaw-Yaw)*KT;
+  Pitch=FMath::Lerp(Pitch,ToPitch,KT);
  }
  FovK=float(FovAt(Fov0,Snap.Fov,K)/FMath::Max(1.,Fov0));
  // The shake as the snap lands, once (the walker leaves it out with head motion off).

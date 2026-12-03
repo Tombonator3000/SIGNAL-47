@@ -58,6 +58,7 @@
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
 #include "S47Gaze.h"
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
+#include "S47ForcedGlance.h" // FORCED-GLANCE-20261203
 #include "S47Visitors.h"
 #include "S47IdleLure.h"
 #include "S47NightTiers.h"
@@ -1739,6 +1740,11 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
      const int32 EdgeNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
      S47FarmAnchors::Use(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),EdgeNight);
      S47Gaze::Watch(TEXT("farm:lamp_edge"),TEXT("figure"),PlaceId(),EdgeNight);
+     // FORCED-GLANCE-20261203 (S47ForcedGlance.h, s47.gaze.ForcedGlance): at most once a week it sets one foot down audibly as it settles
+     // (the visit's own searching step, there), and the view is drawn part of the way toward it for under a second. Refused (the
+     // switch 0, this week's spent, the near-contact rule, the comfort options ...): no step, exactly as before.
+     if(S47ForcedGlance::Offer(M,TEXT("farm:lamp_edge"),BodyAt+FVector(0,.45,0),S47FarmAnchors::LampWaitS,true)&&M->Audio)
+      M->Audio->Sfx(S47Felt::StepSoundForWith(S47Felt::OffAxisOn(),FString(),int32(VisitAge)),FS47Sound{.Gain=.3f,.Rate=.6f,.At=BodyAt});
      UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one stands at the edge of the lamp's light, %.1f m off (%s, pool edge %.1f m, lamp %s), %.0f deg off the view, body %.0f deg off facing the player, still for %.0f s"),
       FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the pool's edge, out of view"),EdgeM,bEdgeLit?TEXT("lit"):TEXT("off"),EdgeOffNow,S47FarmAnchors::LampBodyOffDeg,S47FarmAnchors::LampWaitS);
     }
@@ -2192,6 +2198,7 @@ void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
 void FS47FarmSite::LampEdgeDrop()
 {
  if(bLampEdgeOn)S47Gaze::Close(TEXT("farm:lamp_edge"));
+ if(bLampEdgeOn)S47ForcedGlance::Cancel(TEXT("farm:lamp_edge")); // FORCED-GLANCE-20261203: gone from the edge: no glance toward where it was
  bLampEdge=bLampEdgeOn=false;
 }
 

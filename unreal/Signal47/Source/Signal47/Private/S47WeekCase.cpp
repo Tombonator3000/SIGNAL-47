@@ -24,6 +24,7 @@
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47Rhythm.h"
+#include "S47ForcedGlance.h"
 #include "S47SaroAnchors.h"
 #include "S47Script.h"
 #include "S47ShedGlow.h"
@@ -607,6 +608,7 @@ void FS47WeekCase::Step(double Dt)
  const FPlan P=CurrentPlan();
  StepArrayLog(P); // TOM-1127-22 (s47.spine.Week1b): night 4's 02:14 line
  S47SaroAnchors::StepFrame(M,Dt); // ANCHOR-SARO-MORE-20261203: the held move of the array, its gaze watch; the service door's watch
+ S47ForcedGlance::Step(M); // FORCED-GLANCE-20261203: a promised glance given when due (its refusals asked again)
  if(S.Phase!=EPhase::Done)
  {
   const EPhase Was=S.Phase;
