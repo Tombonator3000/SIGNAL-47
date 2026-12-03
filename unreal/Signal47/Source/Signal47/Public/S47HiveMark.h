@@ -351,8 +351,27 @@ namespace S47HiveMark
  // Which pieces a Hive mark is drawn with: the old disc, GroundReads' cylinders, or GroundFx's decals. Pure.
  enum class EGroundPath : uint8 { Old, Reads, Fx };
  SIGNAL47_API EGroundPath GroundPath(bool bReadsOn, bool bFxOn, bool bLookReads, bool bDecalThere);
+ // GROUND-FX2-20261203 (d247's stills: each mark a flat, uniformly dark ellipse, a hole in the picture; no rim, no wall, no dust):
+ // the imprint is the farm's own kind of dirt, not a flat colour. Its colour is a FAB soil scan (the gravel road's fine dirt, the most
+ // neutral of the pack's three: its mean linear colour below, measured off the prepared 2K PNG) tinted to the colour wanted, darkened
+ // only by the AO map made here (wall ~.45 of the rim, floor ~.55: no black), the bowl and a wider, higher, crumbly rim baked into the
+ // normal with the relief exaggerated for a grazing lamp (NormalGain). The dust is the same scan, lighter than the ground; week 4's
+ // char the cracked mud brought dark but not black. The soil scan missing: the plain maps, the same colours.
+ inline constexpr const TCHAR* GroundFxSoilColor = TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_BaseColor.T_Fab1123_GravelRoad_BaseColor");
+ inline constexpr const TCHAR* GroundFxSoilNormal = TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_Normal.T_Fab1123_GravelRoad_Normal");
+ inline constexpr const TCHAR* GroundFxSoilOrh = TEXT("/Game/Licensed/Fab20261123/Surfaces/T_Fab1123_GravelRoad_ORH.T_Fab1123_GravelRoad_ORH");
+ inline constexpr float GroundFxSoilMean[3] = {.189f, .154f, .126f}; // T_Fab1123_GravelRoad_BaseColor, linear
+ inline constexpr float GroundFxCharMean[3] = {.241f, .115f, .075f}; // T_Fab1123_CrackedMud_BaseColor, linear
+ inline constexpr double GroundFxSoilSpanM = 2.;                       // the scans' own size on the ground (the pack's span_m)
+ // the farm's flats under the lamp, linear luminance, about (d246: GroundReads' rim cylinders, .30, read the ground's own brightness)
+ inline constexpr float GroundFxGroundLum = .30f;
+ // Pure: the decal's Tint for a colour wanted over a scan of mean colour Mean (per channel Want / Mean; null Mean: the plain white
+ // map, Want itself). Clamped to 0..12.
+ SIGNAL47_API FLinearColor GroundFxTint(const FLinearColor& Want, const float* Mean);
  // Pure: the decals for a GroundLook at the site's scale K (1 open ground, .75 a street front). Radii in metres, in the mark's own
- // frame (X along W). The imprint decal reaches to the pressed-up rim (RimK x W); the wall's edge and the core are fractions of it.
+ // frame (X along W). The wall's edge is GroundLook's W x D; the imprint decal reaches past it to the pressed-up rim's outer edge,
+ // wider than GroundLook's RimK (GroundFxRimWiden), and the dust further (at least GroundFxHaloOver of the imprint).
+ inline constexpr double GroundFxRimWiden = 2.2, GroundFxHaloOver = 1.5, GroundFxNormalGain = 2.;
  struct FGroundFx
  {
   double PrintRX = 0, PrintRY = 0;        // the rim's outer edge (the imprint decal's soft region)
@@ -362,24 +381,31 @@ namespace S47HiveMark
   double DepthCm = 35;                    // the box's half depth along the projection: the ground's rise and fall under it
   float FadeScreen = .004f;               // the decal's fade screen size (a 1.3 m mark stays drawn far past 20 m)
   double BowlM = 0, RimUpM = 0;           // the bowl's depth at the middle, the rim's rise (only the normal map shows them)
-  FLinearColor Tint = FLinearColor::White; // the rim's colour; the wall and core darker by the AO map
-  float WallAO = 1.f, CoreAO = 1.f;       // their colour over the rim's
+  double NormalGain = 1;                  // the relief's slopes times this in the normal map (a grazing lamp reads 2x as true)
+  double FadeM = 0, TearM = 0;            // the imprint's soft edge (the rim's outer slope into the ground) and its torn, crumbly edge
+  FLinearColor Tint = FLinearColor::White; // the rim's colour wanted (linear albedo); the wall and floor darker by the AO map
+  float WallAO = 1.f, CoreAO = 1.f;       // the inner wall's colour and the floor's (the core) over the rim's
   float RoughRim = .92f, RoughPit = 1.f;  // matte (no hotspot sheen)
-  FLinearColor Halo = FLinearColor::Black; float HaloOpacity = 0.f; bool bScorch = false;
-  int32 MapSize = 128;                    // the imprint's normal and AO maps, texels a side
+  FLinearColor Halo = FLinearColor::Black; float HaloOpacity = 0.f; bool bScorch = false; // the dust's (or char's) colour wanted
+  float DustAlpha = .22f; FLinearColor Dust = FLinearColor(.58f, .50f, .38f); // the settling puffs (NS_S47_Smoke): lit dust, lighter than the ground
+  int32 MapSize = 256;                    // the imprint's normal and AO maps, texels a side (~7 mm a texel: the clods resolved)
  };
  SIGNAL47_API FGroundFx GroundFxLook(const FGroundLook& L, double K);
  // Pure: the imprint's height (m, < 0 pressed in, > 0 pushed up) at Lx, Ly metres from its middle in its own frame; 0 past the rim.
  SIGNAL47_API double GroundFxHeight(const FGroundFx& F, double Lx, double Ly);
  // Pure: the imprint's two maps, MapSize x MapSize, row-major, square to the world (U along world X, V along world Y; metres from the
  // middle (U - .5) x 2 PrintHalfM), the mark turned by Turn (radians, its W axis from world X toward world Y). Normal: tangent RG (a
- // decal's tangent frame at yaw 0 is world X, Y), B up; Orh: R the AO, G the roughness, B 0. Seed: the clods' noise.
+ // decal's tangent frame at yaw 0 is world X, Y: the engine's TransformTangentNormalToWorld for decals, local Z -> tangent X and
+ // local Y -> tangent Y, the box pitched -90 so local Z is world X), B up; the slopes times NormalGain. Orh: R the AO (the rim 1, the
+ // inner wall WallAO, the floor CoreAO, a clods' speckle over it), G the roughness, B 0. Seed: the clods' noise.
  SIGNAL47_API void GroundFxMaps(const FGroundFx& F, double Turn, uint32 Seed, TArray<FColor>& OutNormal, TArray<FColor>& OutOrh);
  /** A decal's screen size (its box's bounding radius over the view's half height) at DistM with a vertical Fov in degrees. Pure. */
  SIGNAL47_API double GroundFxScreen(const FGroundFx& F, double DistM, double FovDeg);
  /** The lamp falls on a mark: lit, on foot, within GroundSeenM and the view within about 25 degrees of it. Pure. */
  SIGNAL47_API bool GroundFxLit(bool bLamp, bool bOnFoot, double DistM, double CosToMark);
  inline constexpr double GroundFxDustS = .55, GroundFxEmberM = 30.; // the dust: seconds at each mark; the ember drawn within this
+ inline constexpr double GroundFxEmberBright = .06;
+ inline constexpr int32 GroundFxSortDust = 90; // the dust's (or char's) decal; the imprint's one over it: over every decal of the farm's ground                    // the ember's breath at its fullest (GROUND-FX2: .03 was not seen)
 
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

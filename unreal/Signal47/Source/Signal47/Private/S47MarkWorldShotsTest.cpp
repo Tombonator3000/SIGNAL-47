@@ -29,7 +29,8 @@
 // MARK-WORLD-SHOTS-20261203, -S47MarkWorldShots=<dir>: the Hive's mark out in the world, not on screens, shot unattended for the critic
 // (TuneShots has the receiver's channels; nobody had pictures of these). Two channels, the two most plainly seen by the eye, each only in
 // the weeks real play shows it, at 23:30 and later, under the night's own sky and fog:
-//   ground   weeks 2 and 4 (night 10, night 24): ground_w2.png, ground_w4.png. In real play the marks are asked by the carrier's catch,
+//   ground   weeks 2 and 4 (night 10, night 24): ground_w2.png, ground_w4.png (week 2 with the marks' dust settling, started 1.2 s
+//            before by FS47FarmSite::TestGroundDust, GROUND-FX2-20261203). In real play the marks are asked by the carrier's catch,
 //            S47CrosstalkMark2::Ground (S47Crosstalk.cpp:970, laid at S47Crosstalk.cpp:1194, :1202, :1242), through
 //            S47HiveMark::ForAct (S47HiveMark.cpp:275), which asks week 2 as a lure: S47HiveMark.cpp:126 lets week 2 through, :127
 //            week 3 (asked as an act) and week 4 on; week 1 never (S47HiveMark.cpp:123, and GroundSlot refuses the three at :280).
@@ -243,7 +244,16 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
   MwAim(P,C);
   Lamp(true);
   for(int32 I=0;I<4;++I)UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: ground mark %d at %.2f %.2f %.2f, %.1f m from the player"),I,Pt[I].X,Pt[I].Y,Pt[I].Z,FVector2D::Distance(FVector2D(Stand.X,Stand.Z),FVector2D(Pt[I].X,Pt[I].Z)));
-  Go(Base+2,3.);return; // (the eye's exposure settled on the dark and the lamp)
+  // (the eye's exposure settled on the dark and the lamp; GROUND-FX2-20261203: week 2 the marks' dust started 1.2 s before the picture)
+  if(FCString::Strcmp(S.Tag,TEXT("w2"))==0){Go(Base+3,1.8);return;}
+  Go(Base+2,3.);return;
+ }
+ // ---- 3 (week 2 only): the dust settling over the marks as the lamp's first fall starts it in play, caught mid-way in the picture ----
+ if(Sub==3)
+ {
+  const bool bDust=Site.TestGroundDust();
+  UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, the marks' dust %s"),Night,bDust?TEXT("settling now"):TEXT("not here (no decals or no NS_S47_Smoke)"));
+  Go(Base+2,1.2);return;
  }
  if(Sub==2)
  {

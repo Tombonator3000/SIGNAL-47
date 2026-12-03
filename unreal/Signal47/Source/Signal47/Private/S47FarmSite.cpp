@@ -122,16 +122,16 @@ namespace S47GroundFxLocal
   for(FColor& C:Px)C=FColor(uint8(FMath::RoundToInt(255.f*R.FRandRange(.82f,1.f))),247,0,255);
   return MakeMap(N,Px,false);
  }
- // The dust settling on the marks: a few slow puffs low over each in turn, the ground's own colour, faint
- S47FxPass::FSmoke Settle(S47FxPass::ETier T)
+ // The dust settling on the marks: a few slow puffs low over each in turn, lighter than the ground (lit by the lamp), faint but seen
+ // (GROUND-FX2: d247's .12 alpha, 16 cm puffs of the ground's own colour did not show in a still)
+ S47FxPass::FSmoke Settle(S47FxPass::ETier T,const S47HiveMark::FGroundFx& Gf)
  {
   S47FxPass::FSmoke S;
-  S.Rate=T==S47FxPass::ETier::Low?3.f:T==S47FxPass::ETier::Medium?4.f:5.f;
-  S.Velocity=FVector(0,0,-3);S.Rise=5;S.Spread=35;S.Size=16;S.Grow=60;S.Life=2.6f;S.Color=FLinearColor(.44f,.38f,.29f,.12f);
+  S.Rate=T==S47FxPass::ETier::Low?6.f:T==S47FxPass::ETier::Medium?9.f:12.f;
+  S.Velocity=FVector(0,0,-2);S.Rise=12;S.Spread=45;S.Size=22;S.Grow=90;S.Life=3.f;
+  S.Color=FLinearColor(Gf.Dust.R,Gf.Dust.G,Gf.Dust.B,Gf.DustAlpha);
   return S;
  }
- // (the char's cracked mud scan brought to week 4's dark: its tint over the dust's colour)
- constexpr float CharTint=3.3f;
  uint32 KeyOf(std::initializer_list<double> Vs){uint32 H=0x47u;for(const double V:Vs)H=HashCombine(H,GetTypeHash(int64(FMath::RoundToDouble(V*1000.))));return H|1u;}
 }
 
@@ -358,11 +358,21 @@ bool FS47FarmSite::Build()
   {
    Gfx.FxDecalMat.Reset(FxBase);Gfx.FxWhite.Reset(FxW1);Gfx.FxFlat.Reset(FxF1);Gfx.FxDustOrh.Reset(FxO1);
    Gfx.bFxChar=S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharColor)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharNormal)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxCharOrh);
+   // GROUND-FX2-20261203: the imprint's and the dust's colour a FAB soil scan (the gravel road's fine dirt), its normal and ORH the dust's
+   if(S47HiveMark::GroundFxHas(S47HiveMark::GroundFxSoilColor)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxSoilNormal)&&S47HiveMark::GroundFxHas(S47HiveMark::GroundFxSoilOrh))
+   {
+    UTexture* Sc=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxSoilColor,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    UTexture* Sn=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxSoilNormal,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    UTexture* So=LoadObject<UTexture>(nullptr,S47HiveMark::GroundFxSoilOrh,nullptr,LOAD_NoWarn|LOAD_Quiet);
+    if(Sc&&Sn&&So){Gfx.FxSoilColor.Reset(Sc);Gfx.FxSoilNormal.Reset(Sn);Gfx.FxSoilOrh.Reset(So);}
+   }
+   UTexture* FxSoilC=Gfx.Soil()?Cast<UTexture>(Gfx.FxSoilColor.Get()):nullptr;
    const auto FxDecal=[&](const FString& Name,int32 Sort,UMaterialInstanceDynamic*& OutMid)
    {
     OutMid=UMaterialInstanceDynamic::Create(FxBase,M->Web);
-    OutMid->SetTextureParameterValue(TEXT("BaseColor"),FxW1);OutMid->SetTextureParameterValue(TEXT("Normal"),FxF1);OutMid->SetTextureParameterValue(TEXT("ORH"),FxO1);
+    OutMid->SetTextureParameterValue(TEXT("BaseColor"),FxSoilC?FxSoilC:static_cast<UTexture*>(FxW1));OutMid->SetTextureParameterValue(TEXT("Normal"),FxF1);OutMid->SetTextureParameterValue(TEXT("ORH"),FxO1);
     OutMid->SetScalarParameterValue(TEXT("AOStrength"),1.f);OutMid->SetScalarParameterValue(TEXT("RoughnessScale"),1.f);OutMid->SetScalarParameterValue(TEXT("RoughnessAdd"),0.f);
+    if(FxSoilC)OutMid->SetForceMipLevelsToBeResident(true,true,-1.f); // (a scan's low mips read paler, S47Fab1123's lots)
     auto* D=NewObject<UDecalComponent>(M->Web,*Name);
     D->SetDecalMaterial(OutMid);D->SortOrder=Sort;D->SetFadeScreenSize(.004f);D->SetCanEverAffectNavigation(false);
     D->SetupAttachment(M->Web->GetRootComponent());D->RegisterComponent();D->SetVisibility(false);D->SetHiddenInGame(true);
@@ -371,11 +381,14 @@ bool FS47FarmSite::Build()
    for(int32 I=0;I<4;++I)
    {
     UMaterialInstanceDynamic* Pm=nullptr;UMaterialInstanceDynamic* Hm=nullptr;
-    UDecalComponent* Hd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxDust%d"),I),2,Hm);
-    UDecalComponent* Pd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxPrint%d"),I),3,Pm);
+    // (over every decal of the farm's own ground: its patches -20, its road, ruts and yard 0 and up, S47FarmWorld's 63; GROUND-FX2)
+    UDecalComponent* Hd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxDust%d"),I),S47HiveMark::GroundFxSortDust,Hm);
+    UDecalComponent* Pd=FxDecal(FString::Printf(TEXT("S47FarmMarkFxPrint%d"),I),S47HiveMark::GroundFxSortDust+1,Pm);
+    if(Hm&&Gfx.Soil()){Hm->SetTextureParameterValue(TEXT("Normal"),Cast<UTexture>(Gfx.FxSoilNormal.Get()));Hm->SetTextureParameterValue(TEXT("ORH"),Cast<UTexture>(Gfx.FxSoilOrh.Get()));}
     Gfx.AddMark(Pd,Pm,Hd,Hm);
    }
-   UE_LOG(LogTemp,Display,TEXT("S47: farm site: the Hive's ground marks as decals (%s; week 4's char %s)"),S47HiveMark::GroundFxDecal,Gfx.bFxChar?TEXT("of the cracked mud scan"):TEXT("plain"));
+   UE_LOG(LogTemp,Display,TEXT("S47: farm site: the Hive's ground marks as decals (%s; the soil %s; week 4's char %s)"),S47HiveMark::GroundFxDecal,
+    Gfx.Soil()?TEXT("of the gravel road's dirt scan"):TEXT("plain"),Gfx.bFxChar?TEXT("of the cracked mud scan"):TEXT("plain"));
   }
   else UE_LOG(LogTemp,Warning,TEXT("S47: farm site: %s is not a usable deferred decal here: the ground's marks keep GroundReads' pieces"),S47HiveMark::GroundFxDecal);
  }
@@ -552,9 +565,11 @@ void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double
  Pm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.PrintHalfM),float(FxM.Y-Gf.PrintHalfM),0.f,0.f));
  Pm->SetScalarParameterValue(TEXT("SpanM"),float(2.*Gf.PrintHalfM)); // (one tile of the maps over the box)
  Pm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(Gf.PrintHalfM),float(Gf.PrintHalfM),float(Gf.PrintRX),float(Gf.PrintRY)));
- Pm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Pm->SetScalarParameterValue(TEXT("Fade"),float(.12*PrMin));
- Pm->SetScalarParameterValue(TEXT("Tear"),float(.05*FxK));Pm->SetScalarParameterValue(TEXT("TearSpan"),1.f);
- Pm->SetVectorParameterValue(TEXT("Tint"),Gf.Tint);Pm->SetScalarParameterValue(TEXT("Opacity"),1.f);Pm->SetScalarParameterValue(TEXT("NormalStrength"),1.f);
+ // GROUND-FX2: the rim's outer slope feathers into the ground, its edge torn crumbly; the colour the soil scan tinted to the rim's
+ Pm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Pm->SetScalarParameterValue(TEXT("Fade"),float(FMath::Min(Gf.FadeM,.5*PrMin)));
+ Pm->SetScalarParameterValue(TEXT("Tear"),float(Gf.TearM));Pm->SetScalarParameterValue(TEXT("TearSpan"),1.f);
+ Pm->SetVectorParameterValue(TEXT("Tint"),S47HiveMark::GroundFxTint(Gf.Tint,Gfx.Soil()?S47HiveMark::GroundFxSoilMean:nullptr));
+ Pm->SetScalarParameterValue(TEXT("Opacity"),1.f);Pm->SetScalarParameterValue(TEXT("NormalStrength"),1.f);
  // the dust pushed out round it; week 4 a char of the pack's cracked mud, brought dark (when the pack's maps are in this build)
  const bool bFxCharNow=Gf.bScorch&&Gfx.bFxChar;
  if(bFxCharNow&&!Gfx.bFxScorchLaid[FxI])
@@ -572,7 +587,11 @@ void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double
  }
  else if(!bFxCharNow&&Gfx.bFxScorchLaid[FxI])
  {
-  Hm->SetTextureParameterValue(TEXT("BaseColor"),Cast<UTexture>(Gfx.FxWhite.Get()));Hm->SetTextureParameterValue(TEXT("Normal"),Cast<UTexture>(Gfx.FxFlat.Get()));Hm->SetTextureParameterValue(TEXT("ORH"),Cast<UTexture>(Gfx.FxDustOrh.Get()));
+  // back to the dust: the soil scan's maps (GROUND-FX2), or the plain ones
+  const bool bFxS=Gfx.Soil();
+  Hm->SetTextureParameterValue(TEXT("BaseColor"),Cast<UTexture>(bFxS?Gfx.FxSoilColor.Get():Gfx.FxWhite.Get()));
+  Hm->SetTextureParameterValue(TEXT("Normal"),Cast<UTexture>(bFxS?Gfx.FxSoilNormal.Get():Gfx.FxFlat.Get()));
+  Hm->SetTextureParameterValue(TEXT("ORH"),Cast<UTexture>(bFxS?Gfx.FxSoilOrh.Get():Gfx.FxDustOrh.Get()));
   Gfx.bFxScorchLaid[FxI]=false;
  }
  const double HaMin=FMath::Max(FMath::Min(Gf.HaloRX,Gf.HaloRY),.05);
@@ -581,16 +600,23 @@ void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double
   // the scan at its own grain on the world (1.1 m), its middle given in the world's metres
   Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(0.f,0.f,0.f,0.f));Hm->SetScalarParameterValue(TEXT("SpanM"),1.1f);
   Hm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(FxM.X),float(FxM.Y),float(Gf.HaloRX),float(Gf.HaloRY)));
-  Hm->SetVectorParameterValue(TEXT("Tint"),Gf.Halo*S47GroundFxLocal::CharTint);Hm->SetScalarParameterValue(TEXT("NormalStrength"),.9f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),.1f);
+  // (GROUND-FX2: the scan tinted to the char's colour, dark but not black; d247's flat x3.3 read as one lighter disc)
+  Hm->SetVectorParameterValue(TEXT("Tint"),S47HiveMark::GroundFxTint(Gf.Halo,S47HiveMark::GroundFxCharMean));
+  Hm->SetScalarParameterValue(TEXT("NormalStrength"),.9f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),.1f);Hm->SetScalarParameterValue(TEXT("AOStrength"),.8f);
  }
  else
  {
-  Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.HaloHalfM),float(FxM.Y-Gf.HaloHalfM),0.f,0.f));Hm->SetScalarParameterValue(TEXT("SpanM"),float(2.*Gf.HaloHalfM));
+  // the dust pushed out: the soil scan at its own size on the ground, lighter than the ground and rougher (or the plain maps, the same colour)
+  const bool bFxS=Gfx.Soil();
+  Hm->SetVectorParameterValue(TEXT("Origin"),FLinearColor(float(FxM.X-Gf.HaloHalfM),float(FxM.Y-Gf.HaloHalfM),0.f,0.f));
+  Hm->SetScalarParameterValue(TEXT("SpanM"),float(bFxS?S47HiveMark::GroundFxSoilSpanM:2.*Gf.HaloHalfM));
   Hm->SetVectorParameterValue(TEXT("Region"),FLinearColor(float(Gf.HaloHalfM),float(Gf.HaloHalfM),float(Gf.HaloRX),float(Gf.HaloRY)));
-  Hm->SetVectorParameterValue(TEXT("Tint"),Gf.Halo);Hm->SetScalarParameterValue(TEXT("NormalStrength"),0.f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),0.f);
+  Hm->SetVectorParameterValue(TEXT("Tint"),S47HiveMark::GroundFxTint(Gf.Halo,bFxS?S47HiveMark::GroundFxSoilMean:nullptr));
+  Hm->SetScalarParameterValue(TEXT("NormalStrength"),bFxS?.9f:0.f);Hm->SetScalarParameterValue(TEXT("RoughnessAdd"),bFxS?.06f:0.f);Hm->SetScalarParameterValue(TEXT("AOStrength"),bFxS?.5f:1.f);
  }
- Hm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Hm->SetScalarParameterValue(TEXT("Fade"),float(.45*HaMin));
- Hm->SetScalarParameterValue(TEXT("Tear"),float(.12*FxK));Hm->SetScalarParameterValue(TEXT("TearSpan"),1.f);Hm->SetScalarParameterValue(TEXT("Opacity"),Gf.HaloOpacity);
+ // (the dust strongest out to about two thirds of its reach, then thinning into the ground; its edge torn)
+ Hm->SetScalarParameterValue(TEXT("Turn"),float(FxTurn));Hm->SetScalarParameterValue(TEXT("Fade"),float(.35*HaMin));
+ Hm->SetScalarParameterValue(TEXT("Tear"),float(.1*HaMin));Hm->SetScalarParameterValue(TEXT("TearSpan"),1.f);Hm->SetScalarParameterValue(TEXT("Opacity"),Gf.HaloOpacity);
 }
 // GROUND-FX-20261203: the dust settling once a night a place when the lamp first falls on the marks (a few puffs low over each in turn,
 // NS_S47_Smoke), and week 4's ember at the fourth (NS_S47_Glow: a point a few centimetres across, dim, breathing; a mote now and then)
@@ -621,7 +647,12 @@ void FS47FarmSite::StepGroundFx(double Dt)
    const FVector FxP=S47Three::ToThree(FxAtUE),FxTo=FxP-FxCam.Pos;
    const double FxDist=FVector2D(M->Player->Pos.X-FxP.X,M->Player->Pos.Z-FxP.Z).Size();
    const double FxCos=FxTo.SizeSquared()>1e-6?FVector::DotProduct(FxCam.Forward.GetSafeNormal(),FxTo.GetSafeNormal()):-1.;
-   if(S47HiveMark::GroundFxLit(bFxLamp,!M->World->bDriving,FxDist,FxCos)){FxDustAge=0.;FxDustNight=FxNight;FxDustPlace=Place;FxDustMark=-1;break;}
+   if(S47HiveMark::GroundFxLit(bFxLamp,!M->World->bDriving,FxDist,FxCos))
+   {
+    FxDustAge=0.;FxDustNight=FxNight;FxDustPlace=Place;FxDustMark=-1;
+    UE_LOG(LogTemp,Display,TEXT("S47: farm site: the marks' dust settles (the lamp on mark %d, %.1f m, cos %.2f)"),Fi,FxDist,FxCos);
+    break;
+   }
   }
  }
  if(FxDustAge>=0.)
@@ -633,7 +664,7 @@ void FS47FarmSite::StepGroundFx(double Dt)
   {
    FxDustMark=FxStep;
    FVector FxAtUE;
-   S47FxPass::FSmoke Sm=S47GroundFxLocal::Settle(S47FxPass::Tier(M));
+   S47FxPass::FSmoke Sm=S47GroundFxLocal::Settle(S47FxPass::Tier(M),S47HiveMark::FGroundFx());
    if(FxStep<4&&Gfx.bFxUsed[FxStep]&&MarkUE(FxStep,FxAtUE)){Fd->SetWorldLocation(FxAtUE+FVector(0,0,6));if(!Fd->IsActive())Fd->Activate(true);}
    else Sm.Rate=0.f;
    S47FxPass::Apply(Fd,S47FxPass::SmokeFrame(Sm));
@@ -659,10 +690,18 @@ void FS47FarmSite::StepGroundFx(double Dt)
    bFxEmberSet=true;
    if(!Fe->IsActive())Fe->Activate(true);
   }
-  const double Br=.03*(.55+.45*FMath::Square(FMath::Sin(FxEmberClock*.9)))*(.85+.15*FMath::Sin(FxEmberClock*7.3+1.1));
+  const double Br=S47HiveMark::GroundFxEmberBright*(.55+.45*FMath::Square(FMath::Sin(FxEmberClock*.9)))*(.85+.15*FMath::Sin(FxEmberClock*7.3+1.1));
   Fe->SetVariableFloat(TEXT("User.Brightness"),float(Br));Fe->SetVariableFloat(TEXT("User.Phase"),float(FMath::Fmod(FxEmberClock,3600.)));
  }
  else if(Fe&&Fe->IsActive()){Fe->Deactivate();bFxEmberSet=false;}
+}
+// GROUND-FX2-20261203 (-S47MarkWorldShots only): the dust's settling started now, as the lamp's first fall on the marks starts it
+bool FS47FarmSite::TestGroundDust()
+{
+ if(!bShown||!Gfx.FxDust.IsValid()||!(Gfx.bFxUsed[0]||Gfx.bFxUsed[1]||Gfx.bFxUsed[2]||Gfx.bFxUsed[3]))return false;
+ FxDustAge=0.;FxDustNight=SiteNight();FxDustPlace=Place;FxDustMark=-1;
+ UE_LOG(LogTemp,Display,TEXT("S47: farm site: the marks' dust settles (asked by the test)"));
+ return true;
 }
 void FS47FarmSite::StopGroundFx()
 {
@@ -673,7 +712,7 @@ void FS47FarmSite::StopGroundFx()
 void FS47GroundFxParts::Reset()
 {
  FxPrint.Reset();FxHalo.Reset();FxPrintMid.Reset();FxHaloMid.Reset();
- FxDecalMat.Reset();FxWhite.Reset();FxFlat.Reset();FxDustOrh.Reset();bFxChar=false;
+ FxDecalMat.Reset();FxWhite.Reset();FxFlat.Reset();FxDustOrh.Reset();FxSoilColor.Reset();FxSoilNormal.Reset();FxSoilOrh.Reset();bFxChar=false;
  for(int32 I=0;I<4;++I){FxKey[I]=0;bFxUsed[I]=false;bFxScorchLaid[I]=false;}
  FxDust.Reset();FxEmber.Reset();bFxNiagaraTried=false;
 }
