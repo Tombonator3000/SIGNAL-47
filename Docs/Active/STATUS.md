@@ -6,6 +6,15 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 3. desember: 0.9.250 (d250)
+
+Installert 15:52 fra `0304367ac` (NATT-ANKER del 1, [plan](../Design/World/NattForNatt/PLAN.md)). Kandidat og installert røyktest ALL PASS, selvtest 9768 OK. Ikke spilt av Tom, ikke prøvd i naturlig natt. Tilbakeføring d249.
+
+- **Blikksjekk `s47.gaze.Log`:** én felles sjekk (15 grader, fri sikt til føtter, midje og hode, samme siktregler som stedshendelsene). Hver ting får én loggrad `S47: gaze <id> seen|glimpsed|missed`, en linje i Hive-journalen og «Gaze tonight» i F10 under Farm lights. Koblet til stedshendelsene og gårdsankrene; de andre siktsjekkene flyttes senere.
+- **Gårdsankre `s47.anchor.Farm`:** `farm:mesa_light`: når spilleren er på gårdstunet og lysene over gården kommer, står de 320 m unna mot mesaveggen ved gruva, venter inntil 20 s på blikket og går så rett opp. `farm:lamp_edge`: den bleke settes i lyktkanten og står stille; hodet snur seg bare når spilleren ikke ser, og bare mot det den selv vet. Merker i marks.json med notat `farm:mesa_light` eller `farm:lamp_edge` overstyrer stedet. Én gang per natt, så to netters hvile. Endrer bare hvor og hvordan, ikke når.
+- **Én teller `s47.night.OneTally`:** nattryggradens slag og kryptidscenene teller nå i LoudSlots som nattas eget innslag (én plass mer, aldri nektet). En høy hendelse kan ikke starte mens en annen pågår (`S47: tally`), og søvn og feltventing leser telleren.
+- **Frølåst trekning `s47.night.Seeded`:** lys over gården eller byen, tomme biler, nattens hendelser og kurvetegnet trekkes fra Hives lagrede frø, så Fortsett gir samme natt.
+
 ## Installert 3. desember: 0.9.249 (d249)
 
 Installert 12:02 fra `08fb2ffe7`. Kandidat og installert røyktest ALL PASS, selvtest 9743 OK. Ikke spilt av Tom. Tilbakeføring d248.
