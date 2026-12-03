@@ -129,7 +129,7 @@ namespace S47HiveAuthorLocal
 // (no file-scope using: the unity build puts other files' locals beside these; the author's own namespace sees them)
 namespace S47HiveAuthor { using namespace S47HiveAuthorLocal; }
 
-bool S47HiveAuthorLocal::AuForced(){return AuBook.bHookForced&&(S47HiveAuthor::AnswerBackOn()||S47HiveAuthor::FakeJobOn());}
+bool S47HiveAuthorLocal::AuForced(){return AuBook.bHookForced&&(S47HiveAuthor::AnswerBackOn()||S47HiveAuthor::FakeJobOn()||S47HiveAuthor::RetreatDebtOn());} // (RETREAT-DEBT-20261203: the debt's lure)
 
 bool S47HiveAuthor::AuthorOn(){return AuSw(AuCvAuthor)&&S47Hive::On();}
 bool S47HiveAuthor::LureHookOn(){return AuSw(AuCvHook)&&S47Hive::On();}
@@ -288,7 +288,7 @@ void S47HiveAuthor::NoteLure(FBook& B,uint8 Pattern,uint8 Place,float Score)
  R=T==0?S:R+LearnRate*(S-R);
  if(T<250)++T;
 }
-int32 S47HiveAuthor::HookAct(const FAct* A,int32 N,const FMind& M,const FBook& B,int32 Night,bool bLearn)
+int32 S47HiveAuthor::HookAct(const FAct* A,int32 N,const FMind& M,const FBook& B,int32 Night,bool bLearn,int32 Prefer)
 {
  const FPlan& P=M.Plan;
  if(!A||N<=0||P.Night!=Night||P.Phase<1||P.Phase>=PhaseGone)return -1;
@@ -305,6 +305,7 @@ int32 S47HiveAuthor::HookAct(const FAct* A,int32 N,const FMind& M,const FBook& B
   if(I<0)continue;
   const FAct& X=A[I];
   if(!X.bCrew||Night<X.FromNight||(X.ToNight>0&&Night>X.ToNight)||(X.Tier>=3&&Night<5)||!(X.Where&(WLand|WRoad)))continue;
+  if(Prefer>=0&&I==Prefer)return I; // RETREAT-DEBT-20261203: the act the player avoided, one of the week's and fitting tonight
   float W=List[K].W*(.6f+.8f*Roll(M.Seed,Night,0x484f4f4bu+uint32(I)*13u));
   if(bLearn)W*=LureWeight(B,PatternOf(X.Intents,P.Phase),PlaceOf(X.Where));
   W*=(X.Where&WRoad)?.7f+.6f*M.Mem.Away:.7f+.6f*(1.f-M.Mem.AtSaro*.5f); // where this player is more often out
@@ -426,6 +427,7 @@ void S47HiveAuthor::StopGame()
  AuthorWatches.Reset();AuShown.Reset();AuShownNight=0;AuClosedNight=0;AuClosedSaid=0;AubAnswerPending=false;AuHabitNight=0;AubHabit=false;AuCraftSaid=0;AuTropeSaid=0;AuCameNight=0;AuCame=-1;
  if(AuCraft)AuCraft->Hide();
  AuPassT=-1;
+ DebtStop(); // RETREAT-DEBT-20261203
 }
 void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
 {
@@ -457,6 +459,7 @@ void S47HiveAuthor::LoadBook(FBook& Bk,const S47J::FObj& Saved)
  Bk.TropeNight=N(TEXT("tropeNight"));Bk.TropeKind=uint8(FMath::Clamp(N(TEXT("tropeKind")),0,9));if(Bk.TropeKind==0)Bk.TropeNight=0;
  {const TArray<double> V=S47J::Nums(Saved,TEXT("markShown"));for(int32 I=0;I<MarkNights&&I<V.Num();++I)Bk.MarkShown[I]=uint16(FMath::Clamp(int32(V[I]),0,65535));}
  {const TArray<double> V=S47J::Nums(Saved,TEXT("markNoticed"));for(int32 I=0;I<MarkChannels&&I<V.Num();++I)Bk.MarkNoticed[I]=uint8(FMath::Clamp(int32(V[I]),0,250));}
+ LoadDebt(Bk,Saved); // RETREAT-DEBT-20261203 (optional: an older save has no debt)
 }
 S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
 {
@@ -477,6 +480,7 @@ S47J::FObj S47HiveAuthor::SaveBook(const FBook& Bk)
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<5;++I){V.Add(Bk.CraftDone[I]);bSome|=Bk.CraftDone[I]>0;}if(bSome){S47J::Set(O,TEXT("craftDone"),V);bAny=true;}}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkNights;++I){V.Add(Bk.MarkShown[I]);bSome|=Bk.MarkShown[I]>0;}if(bSome){S47J::Set(O,TEXT("markShown"),V);bAny=true;}}
  {TArray<double> V;bool bSome=false;for(int32 I=0;I<MarkChannels;++I){V.Add(Bk.MarkNoticed[I]);bSome|=Bk.MarkNoticed[I]>0;}if(bSome){S47J::Set(O,TEXT("markNoticed"),V);bAny=true;}}
+ SaveDebt(Bk,O,bAny); // RETREAT-DEBT-20261203 (nothing written without a debt)
  return bAny?O:S47J::FObj();
 }
 
@@ -545,6 +549,7 @@ void S47HiveAuthor::PrepareNight(US47Main* M,FS47FreeformSession& S,int32 Night)
   bOwn|=S.WeekField&&S.WeekField->PlannedNight()==Night;
   S47LoudSlots::BeginNight(Night,bOwn);
  }
+ DebtNightBegins(Night); // RETREAT-DEBT-20261203: the debt decays a night, and tonight is watched from its start
  (void)M;
 }
 
@@ -622,7 +627,11 @@ void S47HiveAuthor::OnPlan(int32 Night)
  const bool bAnswer=!bCryptidNight&&AnswerAims(AnswerBackOn(),Night,AuBook.AnswerNight,AuBook.AnswerUsed)&&Mind->Plan.Phase>=1;
  const bool bFake=!bCryptidNight&&FakeJobOn()&&AuBook.FakeNight==Night&&!AuBook.bFakeDone;
  if(bAnswer){AuBook.AnswerUsed=Night;AuBook.AnswerTonight=Night;}
- if(!bCryptidNight&&(LureHookOn()||bAnswer||bFake))AuBook.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,AuBook,Night,LureLearnOn()));
+ // RETREAT-DEBT-20261203 (s47.hive.RetreatDebt): what the player turned away from is spent tonight: a lure, its hook the act avoided
+ float DebtAmt=0;bool bDebtSaro=false;
+ const bool bDebt=RetreatDebtOn()&&Mind->Plan.Phase>=1&&Mind->Plan.Phase<PhaseGone&&DebtSpend(AuBook,Night,Week,bCryptidNight||bAnswer||bFake,DebtAmt,bDebtSaro);
+ if(!bCryptidNight&&(LureHookOn()||bAnswer||bFake||bDebt))AuBook.HookAct=int16(HookAct(A.GetData(),A.Num(),*Mind,AuBook,Night,LureLearnOn(),bDebt?int32(AuBook.DebtAct):-1));
+ if(bDebt&&bDebtSaro){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0&&Night>=5&&A[Pass].bCrew&&Night>=A[Pass].FromNight&&(A[Pass].ToNight<=0||Night<=A[Pass].ToNight))AuBook.HookAct=int16(Pass);else bDebtSaro=false;}
  // week four: the answer is answered at the station itself, the craft over the yard
  if(bAnswer&&Week>=4){const int32 Pass=AuFind(A,TEXT("close_pass"));if(Pass>=0)AuBook.HookAct=int16(Pass);}
  AuBook.bHookForced=(bAnswer||bFake)&&Night<28;
@@ -645,6 +654,13 @@ void S47HiveAuthor::OnPlan(int32 Night)
    const double HookH=Hx.HourFrom>=0&&Hx.HourFrom<=26.5f?FMath::Max(22.25,double(Hx.HourFrom)+.25):23.;
    S47LoudSlots::Expect(HookSys,Night,HookH);
   }
+ }
+ // RETREAT-DEBT-20261203: spent only when its hook kept the night's loud slot (refused: the debt waits, and decays)
+ if(bDebt&&A.IsValidIndex(AuBook.HookAct))
+ {
+  AuBook.bHookForced=true;
+  AuBook.DebtSpent=Night;AuBook.DebtAmt=DebtAmt;AuBook.bDebtSaro=bDebtSaro;
+  NoteDebtSpent(Night,DebtAmt,bDebtSaro,AuBook.HookAct);
  }
  // the week's close craft (S47UfoClose::PlanCraft), on the night the hive draws the operator out. HIVE-MARK-20261203 (W3): with
  // s47.ufo.CraftHiveWired 1 the craft comes only on the nights named here, so the author asks for the whole weekly quota (1, 2, 3 in weeks
@@ -742,6 +758,12 @@ void S47HiveAuthor::ShapeGame(TArray<FS47HiveEmission>& Out,const FMind& M,int32
    if(Week>=4){X.bAtSaro=true;X.bBearing=false;X.bNoPlace=false;X.PlaceId.Empty();X.DistanceM=0;}
    else if(AuBook.AnswerM>=S47Crosstalk::LeakMinM){X.BearingDeg=AuBook.AnswerDeg;X.DistanceM=FMath::Min(AuBook.AnswerM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("answer");X.bNoPlace=false;X.bBearing=Week>=2;}
   }
+  // RETREAT-DEBT-20261203: the debt's lure points at the place the player turned away from; from DebtSaroFrom in weeks 3-4 the station itself
+  else if(RetreatDebtOn()&&AuBook.DebtSpent==Night&&AuBook.DebtAmt>0&&(AuBook.bDebtSaro||AuBook.DebtM>=S47Crosstalk::LeakMinM))
+  {
+   if(AuBook.bDebtSaro){X.bAtSaro=true;X.bBearing=false;X.bNoPlace=false;X.PlaceId.Empty();X.DistanceM=0;}
+   else{X.BearingDeg=AuBook.DebtDeg;X.DistanceM=FMath::Min(AuBook.DebtM,S47Crosstalk::LeakMaxM);X.PlaceId=TEXT("debt");X.bNoPlace=false;X.bBearing=Week>=2;}
+  }
   // LureLearn: from week three it points where the player keeps standing
   else if(LureLearnOn()&&Week>=3&&AubHabit&&AuHabitNight==Night)
   {
@@ -767,9 +789,11 @@ bool S47HiveAuthor::HookBoost(FName Id,int32 Night,float& Out)
  const TArray<FAct>& A=S47Hive::Catalog();
  if(!Mind||Mind->Plan.Night!=Night||!A.IsValidIndex(AuBook.HookAct)||FName(A[AuBook.HookAct].Id)!=Id)return false;
  const uint8 H=Mind->Plan.EmitHeard[MaxPlan];
- if(H!=EHCaught&&H!=EHFollowed)return false;
+ // RETREAT-DEBT-20261203: the debt's hook comes even with its lure let go again (the price is paid tonight), by the amount
+ const bool bHeard=H==EHCaught||H==EHFollowed,bDebtHook=RetreatDebtOn()&&AuBook.DebtSpent==Night&&AuBook.DebtAmt>0;
+ if(!bHeard&&!bDebtHook)return false;
  if(ShownTonight(Id,Night))return false;
- float B=BoostBeat*EmitCaughtK;
+ float B=bHeard?BoostBeat*EmitCaughtK:DebtBoost(AuBook.DebtAmt,A[AuBook.HookAct].Level==LDanger);
  if(A[AuBook.HookAct].Level==LDanger)B=Min2(B,DangerMax);
  Out=ClampF(B,BoostMin,BoostMax);
  return true;
@@ -798,7 +822,7 @@ void S47HiveAuthor::NoteHeard(const FS47HiveEmission& E,ES47HiveHeard Heard)
  const float Score=Heard==ES47HiveHeard::Followed?1.f:Heard==ES47HiveHeard::Caught?.7f:0.f;
  const TArray<FAct>& A=S47Hive::Catalog();
  const int32 I=E.ActId.IsNone()?-1:S47Hive::Find(E.ActId);
- const uint8 Place=E.PlaceId==TEXT("answer")||E.PlaceId==TEXT("habit")||!A.IsValidIndex(I)?uint8(PLand):PlaceOf(A[I].Where);
+ const uint8 Place=E.PlaceId==TEXT("answer")||E.PlaceId==TEXT("habit")||E.PlaceId==TEXT("debt")||!A.IsValidIndex(I)?uint8(PLand):PlaceOf(A[I].Where);
  if(LureLearnOn())
  {
   NoteLure(AuBook,uint8(E.Pattern),Place,Score);++AuVer;
@@ -820,6 +844,7 @@ void S47HiveAuthor::NoteShownId(FName Id,int32 Night)
 {
  if(AuShownNight!=Night){AuShown.Reset();AuShownNight=Night;}
  AuShown.Add(Id);
+ DebtNoteOn(Id); // RETREAT-DEBT-20261203: something is on (the field watch)
  // LOUD-SLOTS-20261203: the hook act came: its slot counts (a light act counts as the night's light act, S47LightAct::Note)
  if(Id==HookActName(Night)&&!S47LightAct::IsLight(Id.ToString()))S47LoudSlots::Took(S47LoudSlots::ESys::Hook,Night,false,Id.ToString());
 }
@@ -829,6 +854,7 @@ void S47HiveAuthor::NoteDreadBeat(FName Beat,int32 Night)
 {
  if(!AuthorOn()||Night<=0)return;
  const int32 Row=DreadRowOf(Beat);
+ if(Row>=0&&!DreadNotes[Row].bSaroWrong)DebtNoteOn(NAME_None); // RETREAT-DEBT-20261203: a beat out on the land is on (the field watch)
  if(Row<0||AuthorWatches.Num()>=16)return;
  FAuthorDreadWatch W;W.Row=Row;W.Night=Night;
  AuthorWatches.Add(W);
@@ -1007,6 +1033,7 @@ void S47HiveAuthor::StepGame(US47Main* M,FS47FreeformSession& S,double Dt)
   if(Tr!=ETrope::None&&AuTropeWant)AuTropeWant(TropeName(Tr),Night);
   AuHoldPointers(Tr,Night);
  }
+ DebtStep(M,S,Night,Clock,AuPassT>=0); // RETREAT-DEBT-20261203: the player left a field place while something was on
  if(!AuthorOn()){AuthorWatches.Reset();return;}
  // the dread beats: what the player did after each
  const bool bInside=S47SaroSave::InStation(M),bDriving=M->World&&M->World->bDriving,bLit=bInside&&S.HasPowerForReactiveLight();
