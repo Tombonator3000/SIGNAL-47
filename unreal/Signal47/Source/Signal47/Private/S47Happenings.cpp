@@ -1483,7 +1483,7 @@ void FS47Happenings::Begin(const S47J::FObj& Saved)
    if(A.Id==TEXT("horizon_figure"))
    {
     if(!A.Variant.IsEmpty()){const TCHAR* P=S47RoadGlimpse::PathOf(A.Variant);if(!P||!S47Hap::Exists(P))A.Variant.Reset();}
-    bBody=S47Hap::Exists(S47Hap::HairyStandIn)||!A.Variant.IsEmpty();
+    bBody=S47Hap::Exists(S47RoadGlimpse::ShadePath())||!A.Variant.IsEmpty(); // SHADE-NEW-20261203: the shade's body, new or old
    }
    if(Ids().Contains(A.Id)&&S47Hap::Resumable(A.Id,A.Variant)&&bFinite&&bBody){A.Age=FMath::Clamp(A.Age,0.,A.Len);Now=A;}
   }
@@ -2375,7 +2375,14 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  }
  else if(Kind==TEXT("dome"))Lamps.Add({FVector(0,0,0),0xffd9a0,900.f,260.f});
  else if(Kind==TEXT("strip")){Spec.Add({Cube,FVector(0,.008,0),FVector(.88,.016,.03),0,0,0,0xffe2b0,30.f,false});Lamps.Add({FVector(0,.05,.12),0xffd9a8,140.f,130.f});}
- else if(Kind==TEXT("shade")){if(!Exists(S47Hap::HairyStandIn))return nullptr;Spec.Add({S47Hap::HairyStandIn,FVector::ZeroVector,FVector(1),0,0,0,0x0c0c0eu,0,false});}
+ // SHADE-NEW-20261203 (s47.cryptid.NewShade): Tom's V2 Shadow Man in its own matte charcoal when the build has it; else the old figure
+ // painted near black, as before. The hairy one's stand-in above keeps the old figure.
+ else if(Kind==TEXT("shade"))
+ {
+  const TCHAR* Shade=S47RoadGlimpse::ShadePath();
+  if(!Exists(Shade))return nullptr;
+  Spec.Add({Shade,FVector::ZeroVector,FVector(1),0,0,0,S47RoadGlimpse::IsOldShade(Shade)?0x0c0c0eu:0u,0,false});
+ }
  // N1110 (N1110-3): the eyes at the window (eyes_window): two big dark glossy eyes with a faint wet glint each, in the suggestion of a
  // pale grey face, mostly dark. Local +z is the side turned to the player (PoseProp's yaw, as the figures'). The glints are faint
  // emissive specks and no lamp, as S47EyeGlint's dots: no light on anything round them (Tom, 6 November).
@@ -2490,7 +2497,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind.StartsWith(TEXT("glimpse_")))
  {
   const TCHAR* Body=S47RoadGlimpse::PathOf(Kind.Mid(8));if(!Body||!Exists(Body))return nullptr;
-  Spec.Add({Body,FVector::ZeroVector,FVector(1),0,0,0,Kind==TEXT("glimpse_shadow")?0x0c0c0eu:0u,0,false});
+  Spec.Add({Body,FVector::ZeroVector,FVector(1),0,0,0,Kind==TEXT("glimpse_shadow")&&S47RoadGlimpse::IsOldShade(Body)?0x0c0c0eu:0u,0,false}); // (SHADE-NEW-20261203: the new one its own)
  }
  else if(Kind==TEXT("roadtracks_low")||Kind==TEXT("roadtracks_tall"))Spec=S47Hap::RoadTrackParts(Kind==TEXT("roadtracks_low"));
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): a lamp carried low among the graves, a lamp in the line shack's window (as the lit
@@ -6294,7 +6301,7 @@ bool FS47Happenings::BeginFigure(const FString& Variant,bool bForced,FString& Wh
 {
  auto* F=M->Freeform.Get();
  if(!bForced&&(Driving()||!Outdoors())){Why=TEXT("not out on foot");return false;}
- if(!S47Hap::Exists(S47Hap::HairyStandIn)){Why=TEXT("no figure for it in this build");return false;}
+ if(!S47Hap::Exists(S47RoadGlimpse::ShadePath())){Why=TEXT("no figure for it in this build");return false;}
  if(!bForced&&!MayStart(TEXT("figure_near"))){Why=TEXT("the rhythm says not now");return false;}
  // Tom's Nordic or Cosmic some nights, when this build has them; the shade otherwise (S47RoadGlimpse::FigureFor, the seed's).
  // F10's Variant: one of them, or shade (F10-NORDIC-COSMIC-20261109).
@@ -6702,7 +6709,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // CHAIN-5B-20261109: or in SARO's control room looking out of a window (WindowLine): on the rise out through the glass, as far off.
   FVector Through=Fwd;const bool bPane=!bOut&&!bDrive&&WindowLine(M,Feet,Fwd,Through);
   if(!bOut&&!bPane&&!bForced)return No(TEXT("not out on foot or at a SARO window"));
-  if(!S47Hap::Exists(S47Hap::HairyStandIn))return No(TEXT("no figure for it in this build"));
+  if(!S47Hap::Exists(S47RoadGlimpse::ShadePath()))return No(TEXT("no figure for it in this build"));
   if(!Ask(TEXT("horizon_figure")))return No(TEXT("the rhythm says not now"));
   // Tom's Nordic or Cosmic on the rise some nights, when this build has them; the shade otherwise. F10's Variant: one of them, or shade.
   const FString Body=S47RoadGlimpse::FigureFor(F->Seed(),FS47FreeformSession::NightOf(Clock),0x484f525au,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
@@ -6746,7 +6753,7 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   // Out on foot with the lamp on: somebody at the far end of the beam, on ground there is; the night's body, as on the rise.
   const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn;
   if(!bForced&&!(bOut&&bLamp))return No(TEXT("not out on foot with the flashlight on"));
-  if(!S47Hap::Exists(S47Hap::HairyStandIn))return No(TEXT("no figure for it in this build"));
+  if(!S47Hap::Exists(S47RoadGlimpse::ShadePath()))return No(TEXT("no figure for it in this build"));
   if(!Ask(TEXT("beam_figure")))return No(TEXT("the rhythm says not now"));
   const FString Body=S47RoadGlimpse::FigureFor(F->Seed(),FS47FreeformSession::NightOf(Clock),0x4245414du,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
   if(!Prop(S47Hap::ShadeKind(Body)))return No(TEXT("nothing to draw it with"));
@@ -9445,6 +9452,9 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   Check(bRule&&(!bHumorOn||(InMonth==0&&Outside>0)),FString::Printf(TEXT("humour only in week one and after night 30 with s47.happen.HumorLate (%d drawn on nights 8-30, %d outside)"),InMonth,Outside));
  }
  OK&=S47RoadGlimpse::SelfTest(Lines);
+ // SHADE-NEW-20261203: the hairy one's stand-in is the old shade's figure whatever s47.cryptid.NewShade says; the new one is the shade's only.
+ Check(FCString::Strcmp(S47Hap::HairyStandIn,S47RoadGlimpse::OldShadePath)==0&&FCString::Strcmp(S47Hap::HairyStandIn,S47RoadGlimpse::NewShadePath)!=0,
+  TEXT("the hairy one's stand-in keeps the old figure; the new Shadow Man is the shade's alone"));
  OK&=S47FigureRig::SelfTest(Lines); // (RIG-NORDIC-COSMIC-20261122: the Nordic's and the Cosmic one's clips by name, the turn, the gait, the fallback)
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=S47FigureLife::SelfTest(Lines); // FIGURE-LIFE-20261122: J to N given life by code (s47.scen.Life)

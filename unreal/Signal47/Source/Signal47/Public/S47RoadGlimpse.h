@@ -41,6 +41,18 @@ namespace S47RoadGlimpse
  inline constexpr double BeamFarM=125,BeamFarDeg=14;
  // The asset of a body id; null for one that is not a body here.
  SIGNAL47_API const TCHAR* PathOf(const FString& Id);
+ // SHADE-NEW-20261203 (s47.cryptid.NewShade, 1 by default): the shade's body (the shade prop and the shadow crossing) is Tom's V2
+ // Shadow Man (Docs/Design/World/ShadowMan, Tools/shadenew), matte charcoal of its own; 0, or a build without it, the old TripoNPC
+ // figure painted near black as before. The hairy one's stand-in (S47Hap::HairyStandIn) keeps the old figure either way.
+ inline const TCHAR* const OldShadePath=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_shadow_man.SM_Tripo_shadow_man");
+ inline const TCHAR* const NewShadePath=TEXT("/Game/Licensed/TripoNPC/SM_Tripo_shadow_man_v2.SM_Tripo_shadow_man_v2");
+ SIGNAL47_API bool NewShadeOn();
+ // The pure choice: the new body when wanted and Have it, else the old one (whether or not Have it: the caller asks Have again).
+ SIGNAL47_API const TCHAR* ShadePathFor(bool bWantNew,TFunctionRef<bool(const TCHAR*)> Have);
+ // The shade's body in this build and by the cvar (PathOf("shadow")).
+ SIGNAL47_API const TCHAR* ShadePath();
+ // Whether a body path is the old painted one (it takes the near-black paint; the new one keeps its own material).
+ inline bool IsOldShade(const TCHAR* Path){return Path&&FCString::Strcmp(Path,OldShadePath)==0;}
  // From the seed and the night (and the truck's speed, so that it is off the road before the truck can come up): which body, from
  // which side, how far ahead. Want: "tall" or "low" or a body id (F10); empty: the seed's. Have: whether an asset is in this build.
  SIGNAL47_API FPlan PlanFor(int32 Seed,int32 Night,double TruckSpeed,TFunctionRef<bool(const TCHAR*)> Have,const FString& Want=FString());
