@@ -15,8 +15,10 @@ g=G.Geo()
 BLOCK,WING,DIRT,COP,GALV,RUST,CAB,CABG='M_Lived_BlockSaro','M_Lived_BlockWing','M_Lived_OutGrime','M_Lived_Coping','M_Lived_Downspout','M_Lived_RustSteel','M_Lived_CableBlack','M_Lived_CableGrey'
 OFF=.006
 SHELL='shell' in (sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+OPENINGS={} # (axis,at,face) -> the wall's openings (a0,a1,y0,y1): the grime bands leave them open (SARO-DOOR-20261203)
 def wall(axis,at,face,a0,a1,y0,y1,openings=(),mat=BLOCK):
     """axis 'z': wall on constant z, along x, facing +z (face 1) or -z. axis 'x': wall on constant x, along z, facing +x or -x."""
+    OPENINGS.setdefault((axis,at,face),[]).extend(openings)
     plane=at+face*OFF
     def Q(u0,u1,v0,v1):
         if u1-u0<.002 or v1-v0<.002:return
@@ -30,9 +32,10 @@ def wall(axis,at,face,a0,a1,y0,y1,openings=(),mat=BLOCK):
     for o0,o1,oy0,oy1 in sorted(openings):
         Q(at_,o0,y0,y1);Q(o0,o1,y0,oy0);Q(o0,o1,oy1,y1);at_=o1
     Q(at_,a1,y0,y1)
-def band(axis,at,face,a0,a1,y0,y1,which,off=.012,scale=3.):
+def band(axis,at,face,a0,a1,y0,y1,which,off=.012,scale=3.,u=None):
     """one of the grime bands, wrapping in U. which: 0 dust from the foot, 1 rain under a coping, 2 rust, 3 damp."""
-    plane=at+face*off;u=R.random()
+    plane=at+face*off
+    if u is None:u=R.random()
     r0,r1=[(0,512),(512,1024),(1024,1536),(1536,2048)][which]
     vt,vb=1-r0/2048,1-r1/2048   # the picture's row r0 is the band's top
     if which==0:vt,vb=vb,vt # dust: its strong end (row 511) sits at the ground
@@ -45,6 +48,20 @@ def band(axis,at,face,a0,a1,y0,y1,which,off=.012,scale=3.):
     if face<0:q=q[::-1];uv=uv[::-1]
     if which==0:uv=[(a,1-r0/2048 if abs(b-(1-r0/2048))>1e-6 else 1-r1/2048) for a,b in uv]
     g.quad(q,DIRT,uv)
+def wall_band(axis,at,face,a0,a1,y0,y1,which,off=.012,scale=3.):
+    """SARO-DOOR-20261203 (the owner: a speckled plane in front of every door, there with the door open): a band over a whole wall
+    ran across its doors and windows, a sheet of dust 1.4 cm before the opening. Split round every opening of the wall it lies on
+    that it overlaps in height, the texture running on across the gap (one random draw, as before: the rest of the skin unchanged)."""
+    u=R.random()
+    ops=sorted((max(o0,a0),min(o1,a1),oy0,oy1) for o0,o1,oy0,oy1 in OPENINGS.get((axis,at,face),()) if o1>a0 and o0<a1 and oy0<y1 and oy1>y0)
+    s0=a0
+    for c0,c1,oy0,oy1 in ops+[(a1,a1,y1,y1)]:
+        if c0-s0>.002:band(axis,at,face,s0,c0,y0,y1,which,off,scale,u+(s0-a0)/scale)
+        if c1-c0>.002:
+            # under a window's sill and over an opening's head the band goes on (as at Dale's window), never across the opening
+            if oy0-.04-y0>.05:band(axis,at,face,c0,c1,y0,oy0-.04,which,off,scale,u+(c0-a0)/scale)
+            if y1-(oy1+.04)>.05:band(axis,at,face,c0,c1,oy1+.04,y1,which,off,scale,u+(c0-a0)/scale)
+        s0=max(s0,c1)
 def coping(path,y,w=.34,t=.055,lip=.05):
     (x0,z0),(x1,z1)=path
     mx,mz=(x0+x1)/2,(z0+z1)/2;L=math.hypot(x1-x0,z1-z0);yaw=-math.atan2(z1-z0,x1-x0)
@@ -89,12 +106,12 @@ wall('x',20.6,-1,-5.5,5.5,-.6,3.6,(),WING);wall('x',38.6,1,-5.5,5.5,-.6,3.6,(),W
 band('z',10.8,1,DALE_WIN[0],DALE_WIN[1],-.5,DALE_WIN[2]-.04,0,.014)
 band('z',10.8,1,DALE_WIN[0],DALE_WIN[1],DALE_WIN[3]+.04,3.18,1,.016)
 for axis,at,face,a0,a1,top in(('z',-4.8,-1,-6.3,6.3,3.6),('x',-6.3,-1,-4.8,4.8,3.6),('x',6.3,1,-4.8,4.8,3.6),('z',4.8,1,2.3,6.3,3.6),('z',10.8,1,-6.3,DALE_WIN[0],3.2),('z',10.8,1,DALE_WIN[1],2.3,3.2),('x',-6.3,-1,4.8,10.8,3.2),('x',2.3,1,4.8,10.8,3.2),('z',1.,1,12.6,19.2,3.),('x',19.2,1,-6.,1.,3.),('z',-6.,-1,12.6,19.2,3.),('x',12.6,-1,-6.,1.,3.),('z',5.5,1,20.6,33.2,3.6),('z',5.5,1,37.6,38.6,3.6),('z',-5.5,-1,20.6,38.6,3.6),('x',20.6,-1,-5.5,5.5,3.6),('x',38.6,1,-5.5,5.5,3.6)):
-    band(axis,at,face,a0,a1,-.5,1.15,0,.014)
-    band(axis,at,face,a0,a1,top-1.0,top-.02,1,.016)
+    wall_band(axis,at,face,a0,a1,-.5,1.15,0,.014)
+    wall_band(axis,at,face,a0,a1,top-1.0,top-.02,1,.016)
     # rust below each fixing of the coping, patchy
     for k in range(int((a1-a0)/2.4)):
         u=a0+k*2.4+R.uniform(0,1.)
-        if R.random()<.55:band(axis,at,face,u,u+R.uniform(.25,.6),top-.8,top-.02,2,.018,.8)
+        if R.random()<.55:wall_band(axis,at,face,u,u+R.uniform(.25,.6),top-.8,top-.02,2,.018,.8)
 # ---- copings
 for p in(((-6.42,-4.92),(6.42,-4.92)),((-6.42,4.92),(6.42,4.92)) ,((-6.42,-4.92),(-6.42,4.92)),((6.42,-4.92),(6.42,4.92))):coping(p,3.6)
 for p in(((-6.42,10.92),(2.42,10.92)),((-6.42,4.92),(-6.42,10.92)),((2.42,4.92),(2.42,10.92))):coping(p,3.2)

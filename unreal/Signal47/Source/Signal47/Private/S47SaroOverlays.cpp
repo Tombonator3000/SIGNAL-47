@@ -164,7 +164,7 @@ UStaticMesh* PipeMesh(AS47Web* W,UStaticMesh* Source,UMaterialInterface* Materia
 {
  if(!Source||!Source->bAllowCPUAccess||!Source->GetRenderData())return nullptr;
  const auto& Old=*Source->GetRenderData();if(Old.LODResources.Num()!=3)return nullptr;
- auto Data=MakeUnique<FStaticMeshRenderData>();Data->AllocateLODResources(3);Data->NumInlinedLODs=3;FBox Bounds(ForceInit);int32 Moved=0;
+ auto Data=MakeUnique<FStaticMeshRenderData>();Data->AllocateLODResources(3);Data->NumInlinedLODs=3;FBox Bounds(ForceInit);int32 Moved=0,Doorway=0;
  for(int32 Level=0;Level<3;++Level)
  {
   const auto& O=Old.LODResources[Level];auto& L=Data->LODResources[Level];const uint32 Count=O.VertexBuffers.PositionVertexBuffer.GetNumVertices();
@@ -186,11 +186,22 @@ UStaticMesh* PipeMesh(AS47Web* W,UStaticMesh* Source,UMaterialInterface* Materia
    for(uint32 UV=0;UV<OT.GetNumTexCoords();++UV)T.SetVertexUV(I,UV,OT.GetVertexUV(I,UV));
    Colors.Add(O.VertexBuffers.ColorVertexBuffer.GetNumVertices()==Count?O.VertexBuffers.ColorVertexBuffer.VertexColor(I):FColor::White);
   }
-  L.VertexBuffers.ColorVertexBuffer.InitFromColorArray(Colors);TArray<uint32> Indices;O.IndexBuffer.GetCopy(Indices);L.IndexBuffer.TrySetAllowCPUAccess(true);L.IndexBuffer.SetIndices(Indices,EIndexBufferStride::Force32Bit);
+  L.VertexBuffers.ColorVertexBuffer.InitFromColorArray(Colors);TArray<uint32> Indices;O.IndexBuffer.GetCopy(Indices);
+  // SARO-DOOR-20261203 (the owner: a plane before the visitor entrance that stays with the door open): g455's stain card stood 1.7cm
+  // before the leaf, inside the opening (Three x -6.312, z 5.525..5.875, y 1.3..2.2). A triangle wholly on that wall plane, inside the
+  // opening's width (5.22..6.18) and reaching under its head (2.12) collapses to a point; the stains over the head and beside it stay.
+  // Same test as Tools/sarosite/prepare_stain_trim.py DOORWAYS; counts and sections are kept so every LOD check still holds.
+  for(int32 K=0;K+2<Indices.Num();K+=3)
+  {
+   bool In=true;float Low=1e9f;
+   for(int32 J=0;J<3;++J){const FVector3f& P=L.VertexBuffers.PositionVertexBuffer.VertexPosition(Indices[K+J]);In&=FMath::Abs(P.X+631.2f)<.02f&&P.Y>=521.9f&&P.Y<=618.1f;Low=FMath::Min(Low,P.Z);}
+   if(In&&Low<211.9f){Indices[K+1]=Indices[K+2]=Indices[K];++Doorway;}
+  }
+  L.IndexBuffer.TrySetAllowCPUAccess(true);L.IndexBuffer.SetIndices(Indices,EIndexBufferStride::Force32Bit);
   L.Sections=O.Sections;for(auto& S:L.Sections){S.bCastShadow=false;S.bEnableCollision=false;}L.bHasColorVertexData=true;L.bBuffersInlined=true;L.bIsOptionalLOD=false;L.SourceMeshBounds=FBoxSphereBounds(LocalBounds);L.MaxDeviation=O.MaxDeviation;
  }
  if(Moved==0)return nullptr;
- UE_LOG(LogTemp,Display,TEXT("S47: downpipe wet marks seated on wall, %d vertices across three LODs"),Moved);
+ UE_LOG(LogTemp,Display,TEXT("S47: downpipe wet marks seated on wall, %d vertices across three LODs; %d entrance doorway stain triangles removed"),Moved,Doorway);
  return Finish(W,TEXT("SaroOverlayStablePipes"),MoveTemp(Data),Material,Bounds);
 }
 }

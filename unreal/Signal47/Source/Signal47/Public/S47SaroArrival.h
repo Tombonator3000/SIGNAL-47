@@ -5,6 +5,7 @@ class AS47Web;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class URectLightComponent;
 
 // Native visitor arrival dressing; story/vehicle ownership stays with World/Evening.
@@ -32,6 +33,10 @@ private:
  FQuat ParkingBuilt=FQuat::Identity,ParkingDown=FQuat::Identity;
  // SARO-ENTRANCE-20261203: the export's square ramp handrails (g427), hidden under the entrance's own round rails
  int32 OldRampRails=INDEX_NONE;
+ // SARO-DOOR-20261203 (s47.look.SaroLightDoorPaint): the entrance leaf (g404 under annex.exitHinge), its export material and the painted one
+ TWeakObjectPtr<UStaticMeshComponent> DoorLeaf;
+ TWeakObjectPtr<UMaterialInterface> LeafWas;
+ TWeakObjectPtr<UMaterialInstanceDynamic> LeafPaint;
  TArray<S47ExteriorFixtures::FFixture> LightFixtures;
  int32 WalkMoved=0,DriveMoved=0,RemovedTriangles=0;
  bool bLastShown=false;

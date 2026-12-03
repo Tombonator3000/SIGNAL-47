@@ -120,8 +120,10 @@ TSharedPtr<FS47SaroSite> FS47SaroSite::Build(AS47Web* W)
  UStaticMeshComponent* Stains=nullptr;const int32 DressingGroup=W->Handle(TEXT("world.grounds.dressing.group"));
  for(int32 I=0;I<W->PartCount();++I)if(const auto* N=W->Node(I))if(N->Geo==455&&N->Parent==DressingGroup)
  {if(Stains)return {};Stains=Cast<UStaticMeshComponent>(N->Comp.Get());}
- if(!Stains||!Stains->GetStaticMesh()||Stains->GetStaticMesh()->GetNumTriangles(0)!=1712||!Stains->GetMaterial(0)||!StainTrim||StainTrim->GetNumLODs()!=1||StainTrim->GetNumTriangles(0)!=1224||StainTrim->GetStaticMaterials().Num()!=1)
- {UE_LOG(LogS47SaroSite,Warning,TEXT("S47: SARO site preserved original: exact g455 stain composition1712 to1224 unavailable"));return {};}
+ if(!Stains||!Stains->GetStaticMesh()||Stains->GetStaticMesh()->GetNumTriangles(0)!=1712||!Stains->GetMaterial(0)||!StainTrim||StainTrim->GetNumLODs()!=1||(StainTrim->GetNumTriangles(0)!=1222&&StainTrim->GetNumTriangles(0)!=1224)||StainTrim->GetStaticMaterials().Num()!=1)
+ {UE_LOG(LogS47SaroSite,Warning,TEXT("S47: SARO site preserved original: exact g455 stain composition1712 to1222/1224 unavailable"));return {};}
+ // SARO-DOOR-20261203: 1222 = the re-prepared trim without the entrance doorway card (prepare_stain_trim.py DOORWAYS); 1224 = the trim before it
+ UE_LOG(LogS47SaroSite,Display,TEXT("S47: SARO site g455 stain trim %d triangles (%s)"),StainTrim->GetNumTriangles(0),StainTrim->GetNumTriangles(0)==1222?TEXT("entrance doorway card removed"):TEXT("older trim, entrance doorway card still in"));
  const auto& Drive=W->DriveData();const TSharedPtr<FJsonObject>* Legs=nullptr,*Leg=nullptr;const TArray<TSharedPtr<FJsonValue>>* Obs=nullptr;
  if(!Drive.IsValid()||!Drive->TryGetObjectField(TEXT("legs"),Legs)||!(*Legs)->TryGetObjectField(TEXT("saro"),Leg)||!(*Leg)->TryGetArrayField(TEXT("obstacles"),Obs))return {};
  int32 Walk=0,Driving=0;
@@ -239,7 +241,7 @@ bool FS47SaroSite::Audit(TArray<FString>& Lines)const
  for(int32 I=0;I<W->PartCount();++I)if(const auto* N=W->Node(I))if(N->Geo==454)
   if(auto* C=Cast<UStaticMeshComponent>(N->Comp.Get()))ComposedWindows=C->GetStaticMesh()&&(C->GetStaticMesh()->GetName()==TEXT("SM_SaroPark_ForecourtTrim")||C->GetStaticMesh()->GetPathName()==TEXT("/Game/EastWing/Access/SM_EW_AccessDressing.SM_EW_AccessDressing"))&&C->GetStaticMesh()->GetNumTriangles(0)==10328;
  OK&=ComposedWindows;Lines.Add(FString::Printf(TEXT("SARO_SITE old fake windows=16 removed1872 triangles, composed dressing10328 incl230 forecourt brush+144 wheel remnants removed; %s"),ComposedWindows?TEXT("PASS"):TEXT("FAIL")));
- auto* OldStains=Stains.Get();const bool StainsOK=OldStains&&OldStains->GetStaticMesh()&&(OldStains->GetStaticMesh()->GetPathName()==TEXT("/Game/SaroSite/Trim/StaticMeshes/g455.g455")||OldStains->GetStaticMesh()->GetPathName()==TEXT("/Game/EastWing/Access/SM_EW_AccessStains.SM_EW_AccessStains"))&&OldStains->GetStaticMesh()->GetNumTriangles(0)==1224&&OldStains->GetMaterial(0)==StainAtlas.Get();
+ auto* OldStains=Stains.Get();const bool StainsOK=OldStains&&OldStains->GetStaticMesh()&&(OldStains->GetStaticMesh()->GetPathName()==TEXT("/Game/SaroSite/Trim/StaticMeshes/g455.g455")||OldStains->GetStaticMesh()->GetPathName()==TEXT("/Game/EastWing/Access/SM_EW_AccessStains.SM_EW_AccessStains"))&&(OldStains->GetStaticMesh()->GetNumTriangles(0)==1222||OldStains->GetStaticMesh()->GetNumTriangles(0)==1224)&&OldStains->GetMaterial(0)==StainAtlas.Get();
  OK&=StainsOK;Lines.Add(FString::Printf(TEXT("SARO_SITE old window grime488 triangles removed,1224 unrelated stains retain original atlas; %s"),StainsOK?TEXT("PASS"):TEXT("FAIL")));
  const float WashPower=bShown?SignPower(W):0.f;bool WashOK=SignWash.Num()==2;
  for(int32 I=0;I<SignWash.Num();++I){const auto* L=SignWash[I].Get();const FVector At=SignFixtures.IsValidIndex(I)&&SignFixtures[I]?SignFixtures[I].Aperture:SignWashAt[I];WashOK&=L&&L->GetComponentLocation().Equals(S47Three::ToUE(At),.01)&&L->CastShadows&&L->IsVisible()==(WashPower>.0001f)&&FMath::IsNearlyEqual(L->Intensity,1200.f*WashPower,.1f);}

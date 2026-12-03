@@ -889,7 +889,7 @@ void AS47Web::UpdateNativeLighting()
 		LightingPost->Settings.AutoExposureBias = ExposureOffset + Look.ExposureEV;
 	}
 	for (FExteriorLight& P : ExteriorLights) if (ULightComponent* L = P.Light.Get())
-		L->SetVolumetricScatteringIntensity(S47Atmos::LampScatterFor(L, Look.ExteriorScattering)); // ATMOS: 0 with the night haze on, or a chosen beam
+		L->SetVolumetricScatteringIntensity(FS47SaroLight::Haze(L, S47Atmos::LampScatterFor(L, Look.ExteriorScattering))); // ATMOS: 0 with the night haze on, or a chosen beam (SARO-DOOR-20261203: SARO's packs and canopy keep a night-air glow)
 	// Lumen's direct-light surface-cache pass applies each light's IndirectLightingScale.
 	// PostProcess.IndirectLightingIntensity only scales precomputed GI in this UE version.
 	// Lower bounce at night without dimming the actual lamp, screen or flashlight pools;
