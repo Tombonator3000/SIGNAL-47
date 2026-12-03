@@ -727,3 +727,12 @@ Tom: «Legg til en tall one står der så man bare ser vagt omrisset og det hvit
 
 #### Kutt, Tom 3. des ca. 00:45
 Tom: «Flytt humorscener i uke 2–4 til etter 30dagers spillet. Kutt overlappende lyshendelser. Kutt uinspilt crosstalk fra Dale.» Brytere: `s47.happen.HumorLate`, `s47.lights.NoOverlap`, `s47.crosstalk.NoDaleLines` (alle på). De andre foreslåtte kuttene er ikke besvart og er ikke gjort. Kryptidfamilien (`s47.cryptid.Quiet`) er på; nattbuen for kryptidene (`s47.cryptid.Arc`) og Skyggemannens kropp på figure_near (`s47.cryptid.FigureShade`) står av til Tom sier ja.
+
+#### Svar på de åpne spørsmålene, Tom 3. des ca. 08:45
+- Kryptidnettene i buen (`s47.cryptid.Arc`): «ikke ennå». Står av. Tilfluktsstedet natt 29 finnes bare bak denne bryteren og har i dag ingen grunn spilleren merker.
+- Mørket lyver: «ja». `s47.night.FloorDipLies` (på): nattgulvet senkes også noen ganger uten fiende, fra uke 2 og etter 22:00, uten annet som røper det.
+- Halvparten av merkekanalene kuttes: «ja». `s47.hive.MarkFewer` (på): notatboka, skriveren før natt 29, hundene, dashbordet og telefonringen bærer ikke lenger merket. TUNE, fossefallet, OPS, bakken, lysene, fotoet og lyden beholdes.
+- Den nye Skyggemannen (V2, `s47.cryptid.NewShade`): «ser bra ut». Motiv-WAV-ene og slaget som avslutter den døde lufta: «fungerer».
+
+#### Det som skjer må merkes, Tom 3. des ca. 08:45
+Tom: «Et stort problem hittil er at "mye skjer" på papiret men ikke synlig eller merkbart for spiller.» Skrekk vurderes etter hva spilleren faktisk ser og hører i installert bygg (bilder, blinde spilleprøver), ikke etter design. Et tilfluktssted må ha en grunn spilleren merker for å søke det.
