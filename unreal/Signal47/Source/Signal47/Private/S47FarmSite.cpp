@@ -78,6 +78,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47PlasterCast.h"
 #include "S47WeekCasePost.h"
+#include "S47Herd.h" // GROUND-SEEN-20261203 (the herd standing at the marks)
+#include "S47TownLayer.h"
 
 namespace
 {
@@ -281,6 +283,25 @@ bool FS47FarmSite::Build()
   return C;
  };
  for(int32 I=0;I<MarkCount;++I)Marks.Add(Piece(FString::Printf(TEXT("S47FarmMark%d"),I)));
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): each of the first four's core and rim (the same plain disc) and its dust, a see-through
+ // disc; hidden until a Hive mark is laid with the switch on (Layout)
+ {
+  auto* TransBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Trans.M_Web_Lit_Trans"));
+  for(int32 I=0;I<4;++I)
+  {
+   UStaticMeshComponent* Gc=Piece(FString::Printf(TEXT("S47FarmMarkCore%d"),I));UStaticMeshComponent* Gr=Piece(FString::Printf(TEXT("S47FarmMarkRim%d"),I));
+   Gc->SetVisibility(false);Gc->SetHiddenInGame(true);Gr->SetVisibility(false);Gr->SetHiddenInGame(true);
+   GrCore.Add(Gc);GrRim.Add(Gr);
+   UStaticMeshComponent* Gh=nullptr;
+   if(TransBase)
+   {
+    auto* HMat=UMaterialInstanceDynamic::Create(TransBase,M->Web);HMat->SetScalarParameterValue(TEXT("NativeLighting"),1);HMat->SetScalarParameterValue(TEXT("Roughness"),1.f);HMat->SetScalarParameterValue(TEXT("Specular"),.05f);
+    Gh=NewObject<UStaticMeshComponent>(M->Web,*FString::Printf(TEXT("S47FarmMarkDust%d"),I));Gh->SetMobility(EComponentMobility::Movable);Gh->SetupAttachment(M->Web->GetRootComponent());Gh->SetStaticMesh(Disc);Gh->SetMaterial(0,HMat);
+    Gh->SetCollisionEnabled(ECollisionEnabled::NoCollision);Gh->SetCastShadow(false);Gh->RegisterComponent();Gh->SetVisibility(false);Gh->SetHiddenInGame(true);
+   }
+   GrHalo.Add(Gh);
+  }
+ }
  // HIVE-NEXT-20261203 (s47.hive.EarTag): the missing Hereford's ear tag, a small yellow plastic tab (the engine's plain cube, tinted)
  if(auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")))
  {
@@ -311,16 +332,73 @@ void FS47FarmSite::Layout()
  // Wide on open ground, as in a pasture; tighter where the open ground is a street front.
  const bool bWide=OpenGround();const double Ring=bWide?4.5:2.4,K=bWide?1.:.6;
  const bool bHiveMk=CurMk.bShow&&S47HiveMark::WorldOn();
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): the Hive's four as pressed imprints in the mark's own straight line, its middle on the
+ // ring's chord over the first four places, the fourth toward the ring's middle; the whole ring turned (in its own steps) clear of
+ // the herd standing here. 0, or not the Hive's mark: Gl is the old disc and nothing moves.
+ const S47HiveMark::FGroundLook Gl=S47HiveMark::GroundLook(bHiveMk&&S47HiveMark::GroundReadsOn(),CurMk.Stage);
+ const bool bGrLine=Gl.bReads&&Gl.StepM>0.;
+ const double GrK=bWide?1.:.75,GrStep=Gl.StepM*GrK,GrMidR=.55*Ring,GrA0=2*PI*1.5/MarkCount;
+ const bool bGrOwn=CurMk.bOnPlayer&&bCurOwn&&FVector2D(CurOwn.X-Middle.X,CurOwn.Z-Middle.Z).Size()<60.; // (week 4: the fourth at the truck or the player)
+ const auto GrAt=[&](int32 I,double Turn,FVector2D& Out,bool& bGap)
+ {
+  FVector2D Lp;
+  if(!S47HiveMark::GroundLine(CurMk.Stage,I,Lp,bGap))return false;
+  const double Ac=GrA0+Turn;const FVector2D Rh(FMath::Cos(Ac),FMath::Sin(Ac)),Tg(-FMath::Sin(Ac),FMath::Cos(Ac));
+  Out=Rh*GrMidR+Tg*(Lp.X*GrStep)+Rh*(Lp.Y*GrStep);
+  return true;
+ };
+ double GrTurn=0;
+ if(bGrLine&&M&&M->TownLayer)
+ {
+  TArray<FVector2D> GrMarks,GrCows;
+  for(int32 I=0;I<4;++I){FVector2D O;bool bGap=false;if(GrAt(I,0.,O,bGap)&&!bGap&&!(I==3&&bGrOwn))GrMarks.Add(O);}
+  for(const auto& H:M->TownLayer->Herds)if(H&&H->Area==AreaId)for(int32 Cw=0;Cw<H->Count();++Cw)
+  {
+   FVector At;if(H->CowAt(Cw,At))GrCows.Add(FVector2D(At.X-Middle.X,At.Z-Middle.Z));
+  }
+  GrTurn=2*PI*S47HiveMark::GroundTurn(GrMarks,GrCows,MarkCount,S47HiveMark::GroundCowClearM)/MarkCount;
+ }
  for(int32 I=0;I<Marks.Num();++I)if(auto* C=Marks[I].Get())
  {
   // HIVE-MARK2-20261203 (2.4 G): the first four as the Hive's mark; week 4 the fourth at the truck or the player when near
   double HmSteps=I,HmRadK=1.;bool bHmGap=false;
   const bool bHmShaped=bHiveMk&&S47HiveMark::GroundSlot(CurMk.Stage,I,MarkCount,HmSteps,HmRadK,bHmGap);
-  const double A=2*PI*HmSteps/MarkCount;
+  double A=2*PI*HmSteps/MarkCount+GrTurn;
   double X=Middle.X+FMath::Cos(A)*Ring*HmRadK,Z=Middle.Z+FMath::Sin(A)*Ring*HmRadK;
-  if(bHmShaped&&I==3&&CurMk.bOnPlayer&&bCurOwn&&FVector2D(CurOwn.X-Middle.X,CurOwn.Z-Middle.Z).Size()<60.){X=CurOwn.X;Z=CurOwn.Z;}
-  C->SetWorldLocation(S47Three::ToUE(FVector(X,GroundAt(X,Middle.Y,Z)+.015,Z)));C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A),0));
-  C->SetWorldScale3D(bHmGap?FVector(.001):Size(1.5*K,.02,.8*K)); // (the gap: the fourth's place with nothing in it)
+  FVector2D GrO;bool bGrGap=false;
+  const bool bGrShaped=bGrLine&&bHmShaped&&GrAt(I,GrTurn,GrO,bGrGap);
+  if(bGrShaped){X=Middle.X+GrO.X;Z=Middle.Z+GrO.Y;A=GrA0+GrTurn;bHmGap=bGrGap;}
+  if(bHmShaped&&I==3&&bGrOwn){X=CurOwn.X;Z=CurOwn.Z;}
+  const double Gy=GroundAt(X,Middle.Y,Z);
+  C->SetWorldLocation(S47Three::ToUE(FVector(X,Gy+.015,Z)));C->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A),0));
+  if(bGrShaped)C->SetWorldScale3D(bHmGap?FVector(.001):Size(Gl.W*GrK,.02,Gl.D*GrK));
+  else C->SetWorldScale3D(bHmGap?FVector(.001):Size(1.5*K,.02,.8*K)); // (the gap: the fourth's place with nothing in it)
+  if(I<4)
+  {
+   // GROUND-SEEN-20261203: the wall matte and dark when it reads; put back to the old disc's material when it no longer does
+   UMaterialInstanceDynamic* GrWall=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0));
+   if(GrWall&&bGrShaped){GrWall->SetVectorParameterValue(TEXT("Color"),Gl.Wall);GrWall->SetScalarParameterValue(TEXT("Roughness"),Gl.WallRough);GrWall->SetScalarParameterValue(TEXT("Specular"),Gl.WallSpec);bGrPainted[I]=true;}
+   else if(GrWall&&bGrPainted[I]){GrWall->ClearParameterValues();GrWall->SetVectorParameterValue(TEXT("Color"),FLinearColor(.035,.028,.02));GrWall->SetScalarParameterValue(TEXT("Roughness"),.95);GrWall->SetScalarParameterValue(TEXT("NativeLighting"),1);bGrPainted[I]=false;}
+   // the core a little above the wall, the rim a little below it (showing round it), the dust lowest and widest
+   bGrUsed[I]=bGrShaped&&!bHmGap;
+   const FRotator Gr(0,-FMath::RadiansToDegrees(A),0);
+   const auto Lay=[&](UStaticMeshComponent* P,double K2,double Lift,double Thk,const FLinearColor& Col,float Rough,float Spec,float Opacity)
+   {
+    if(!P)return;
+    const bool bOn=bGrUsed[I]&&K2>0.;
+    P->SetVisibility(bOn&&bShown);P->SetHiddenInGame(!(bOn&&bShown));
+    if(!bOn)return;
+    P->SetWorldLocation(S47Three::ToUE(FVector(X,Gy+Lift,Z)));P->SetWorldRotation(Gr);P->SetWorldScale3D(Size(Gl.W*K2*GrK,Thk,Gl.D*K2*GrK));
+    if(UMaterialInstanceDynamic* GrMat=Cast<UMaterialInstanceDynamic>(P->GetMaterial(0)))
+    {
+     GrMat->SetVectorParameterValue(TEXT("Color"),Col);GrMat->SetScalarParameterValue(TEXT("Roughness"),Rough);GrMat->SetScalarParameterValue(TEXT("Specular"),Spec);
+     if(Opacity>=0.f)GrMat->SetScalarParameterValue(TEXT("Opacity"),Opacity);
+    }
+   };
+   if(GrCore.IsValidIndex(I))Lay(GrCore[I].Get(),Gl.CoreK,.018,.02,Gl.Core,1.f,.02f,-1.f);   // top .028 over the ground
+   if(GrRim.IsValidIndex(I))Lay(GrRim[I].Get(),Gl.RimK,.011,.02,Gl.Rim,.9f,.1f,-1.f);       // top .021
+   if(GrHalo.IsValidIndex(I))Lay(GrHalo[I].Get(),Gl.HaloK,.01,.01,Gl.Halo,1.f,.05f,Gl.HaloOpacity); // top .015, see-through
+  }
   // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag lies in the fourth mark, a little in from its middle, turned as it fell
   if(I==3&&bHmShaped)if(auto* T=EarTag.Get())
   {
@@ -341,6 +419,8 @@ void FS47FarmSite::Show(bool bShow)
 {
  bShown=bShow;
  for(const auto& C:Marks)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);}
+ // GROUND-SEEN-20261203 (s47.hive.GroundReads): the core, rim and dust only with a mark that reads (Layout)
+ for(const TArray<TWeakObjectPtr<UStaticMeshComponent>>* Gs:{&GrCore,&GrRim,&GrHalo})for(int32 I=0;I<Gs->Num();++I)if(UStaticMeshComponent* Gp=(*Gs)[I].Get()){const bool bGrOn=bShow&&I<4&&bGrUsed[I];Gp->SetVisibility(bGrOn);Gp->SetHiddenInGame(!bGrOn);}
  if(auto* T=EarTag.Get()){const bool bTag=bShow&&EarHere();T->SetVisibility(bTag);T->SetHiddenInGame(!bTag);} // HIVE-NEXT-20261203
  for(const auto& C:Spots)if(C.IsValid()){C->SetVisibility(bShow);C->SetHiddenInGame(!bShow);C->SetCollisionEnabled(bShow?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);}
  if(auto* F=Haze.Get()){F->SetVisibility(bShow);F->SetHiddenInGame(!bShow);}
@@ -360,7 +440,7 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  FieldMisses=Saved.IsValid()?FMath::Clamp(S47J::Int(Saved,TEXT("fieldMisses")),0,20):0;
  ChaseNight=Saved.IsValid()?FMath::Max(0,S47J::Int(Saved,TEXT("chaseNight"))):0; // FIELD-CHASE-20261114: one chase a night, also across a Continue
  if(!M||!IsValid(M->Web))return;
- if(Scene.Get()!=M->Web){bBuilt=false;bBound=false;Marks.Reset();Spots.Reset();Haze.Reset();EarTag.Reset();VisitBody.Reset();CrabBody.Reset();TallBody.Reset();bBodyOut=false;SpotSaro={};SpotRoad={};}
+ if(Scene.Get()!=M->Web){bBuilt=false;bBound=false;Marks.Reset();Spots.Reset();Haze.Reset();EarTag.Reset();GrCore.Reset();GrRim.Reset();GrHalo.Reset();for(int32 I=0;I<4;++I){bGrUsed[I]=bGrPainted[I]=false;}VisitBody.Reset();CrabBody.Reset();TallBody.Reset();bBodyOut=false;SpotSaro={};SpotRoad={};}
  Scene=M->Web;Life=MakeShared<uint8>(0);bActive=true;bBound=false;
  ClearAt=Saved.IsValid()?S47J::Num(Saved,TEXT("clearAt")):0;SoundIn=20;
  Visit=Saved.IsValid()&&Saved->HasField(TEXT("visit"))?S47J::Int(Saved,TEXT("visit")):4;VisitAge=VisitDwell=0;bNudged=S47J::Bool(Saved,TEXT("nudged"));bFalseCall=S47J::Bool(Saved,TEXT("falseCall"));EmptyTipNight=Saved.IsValid()?FMath::Max(0,S47J::Int(Saved,TEXT("emptyTip"))):0;bStallSet=false;HushIn=0;
