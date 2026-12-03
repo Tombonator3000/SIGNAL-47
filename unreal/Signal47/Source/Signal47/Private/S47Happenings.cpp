@@ -6577,6 +6577,32 @@ bool FS47Happenings::BeginFigureBack()
  return false;
 }
 
+// SHADE-SHOTS-20261203 (-S47ShadeShots=<dir>, S47ShadeShotsTest.cpp): the body stood and turned as StepFigure stands it, for its pictures.
+bool FS47Happenings::DevShadeAt(const FVector& Foot,const FVector& Face,bool bOld,FString& OutMesh,double& OutHeightM)
+{
+ OutMesh.Reset();OutHeightM=0;
+ FString ShotsDir;
+ if(!FParse::Value(FCommandLine::Get(),TEXT("S47ShadeShots="),ShotsDir)||!M||!IsValid(M->Web.Get()))return false;
+ const FString Want=bOld?FString(TEXT("glimpse_shadow")):FString(TEXT("shade")),Other=bOld?FString(TEXT("shade")):FString(TEXT("glimpse_shadow"));
+ FProp* P=Prop(Want);if(!P)return false;
+ if(FProp* O=FindProp(Other))ShowProp(*O,false);
+ const FVector To=Face-Foot;
+ PoseProp(*P,Foot,FMath::Atan2(To.X,To.Z)); // (as StepFigure turns it to the player: its front to them)
+ ShowProp(*P,true);
+ FBox Box(ForceInit);
+ for(const FProp::FPart& Pt:P->Parts)if(UStaticMeshComponent* C=Pt.C.Get())
+ {
+  C->UpdateBounds();Box+=C->Bounds.GetBox();
+  if(OutMesh.IsEmpty()&&C->GetStaticMesh())OutMesh=C->GetStaticMesh()->GetPathName();
+ }
+ OutHeightM=Box.IsValid?Box.GetSize().Z/100.:0.;
+ return P->bShown;
+}
+void FS47Happenings::DevShadeHide()
+{
+ for(const TCHAR* K:{TEXT("shade"),TEXT("glimpse_shadow")})if(FProp* P=FindProp(FString(K)))ShowProp(*P,false);
+}
+
 // ---------------------------------------------------------------- the rest of NATTHENDELSER-31
 // 2 dogs, 6 a phone in an empty building, 10 a carcass, 12 a lit window in an empty house, 14 a figure on the rise, 15 the cinema,
 // 16 room 6, 17 Caliche's lights, 18 the array's burst, 19 the caller on 1420, 20 the warm hood, 21 tracks round the truck,
