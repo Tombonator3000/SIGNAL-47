@@ -1,4 +1,5 @@
 #include "S47FarmLights.h"
+#include "S47PassCurve.h"
 
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
@@ -428,6 +429,7 @@ namespace S47FarmLights
    const bool bStruck=YardOn(Hour)&&Clock>=S.YardFrom;
    double K=bStruck?.12+.88*FMath::SmoothStep(0.,1.,Cold):0.;
    if(K>0&&S.YardNear>.15)K*=1-.3*FMath::Clamp((S.YardNear-.15)/.3,0.,1.)*(.5+.5*Noise(S.T*9.1,31));
+   K*=S47PassCurve::LampFactor(S47Three::ToUE(At)); // PASS-CURVE-20261203 (s47.night.PassCurve): a passing craft's curve on the lamp, its head and lens with it (exactly 1 else)
    S.YardK=K;
    const FLinearColor Colour=FMath::Lerp(MercuryCold,Mercury,float(Cold));
    const bool bNear=Away(At)<500;

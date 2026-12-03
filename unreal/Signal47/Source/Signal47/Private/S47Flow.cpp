@@ -245,6 +245,7 @@ static TAutoConsoleVariable<int32> CVarPauseListsStory(TEXT("s47.save.PauseLists
 #include "RHIGPUReadback.h"
 #include "RHICommandList.h"
 #include "RenderingThread.h"
+#include "S47PassCurve.h"
 #include "TextureResource.h"
 #include <atomic>
 
@@ -1987,6 +1988,7 @@ void US47Flow::StartGame(const FStart& O)
  { M->UI->Toast(TEXT("This Freeform save version cannot be opened safely."),5); return; }
  if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
+ S47PassCurve::Release(M); // PASS-CURVE-20261203: a pass under way when a game is started or continued: its lamps and crickets given back
  // MISSION-LIGHT-20261116: lines still queued from before a load (Alderete's «You leave the barn behind») do not show in the game loaded.
  if (M->UI) M->UI->ClearToasts();
  if (M->World) M->World->ResetCabSwitches(); // TRUCK-SWITCHES-20261118: the truck's CB on again in a new game or a Continue
@@ -2221,6 +2223,7 @@ void US47Flow::LeavePlay()
 {
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
+	S47PassCurve::Release(M); // PASS-CURVE-20261203: the lamps and the crickets given back
  if (M->RoomLights) M->RoomLights->Stop();
 	M->UI->Fade(true, FString());
 	// (fcam.raise(false): the field camera is chapter one's)
@@ -2254,6 +2257,7 @@ void US47Flow::ToTitle()
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
+	S47PassCurve::Release(M); // PASS-CURVE-20261203: the lamps and the crickets given back
 	Opening->Dismiss();
 	if (M->Audio) M->Audio->Silence(false);
 	M->Mode = EMode::Title;

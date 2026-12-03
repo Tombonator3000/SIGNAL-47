@@ -23,6 +23,7 @@
 #include "S47SaroPower.h"
 #include "S47Audio.h"
 #include "S47Ambience.h"
+#include "S47PassCurve.h"
 #include "S47FarmHouse.h"
 #include "S47FarmWorld.h"
 #include "S47Drive.h"
@@ -574,7 +575,9 @@ void FS47FarmNight::StepSound(double Dt,bool bNight,const FString& Area)
   {TEXT("owl"),150,262,.85f,.92f,1.05f,true},
   {TEXT("dog0"),30,160,.6f,.85f,1.f,true},
   {TEXT("crickets"),70,225,.38f,.95f,1.05f,true}};
- TArray<const FNoise*> Pick;for(const auto& N:Noises)if(bNight||!N.bNightOnly)Pick.Add(&N);
+ // PASS-CURVE-20261203: no cricket while a craft's pass has the insects down (s47.night.PassCurve; 0: as before)
+ const bool bPassQuiet=S47PassCurve::CurrentK()>.05;
+ TArray<const FNoise*> Pick;for(const auto& N:Noises)if((bNight||!N.bNightOnly)&&!(bPassQuiet&&FCString::Strcmp(N.Name,TEXT("crickets"))==0))Pick.Add(&N);
  const FNoise& N=*Pick[FMath::RandRange(0,Pick.Num()-1)];
  const FVector At=S47FarmWorld::RoadToArea(TEXT("saro"),FVector(N.RoadX,S47FarmWorld::FloorRoad(N.RoadX,N.RoadZ)+1.5,N.RoadZ));
  const float Rate=FMath::FRandRange(N.RateLow,N.RateHigh);

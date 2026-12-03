@@ -9,6 +9,7 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Omen.h"
+#include "S47PassCurve.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmLightsDev, Log, All);
 
@@ -99,6 +100,24 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
   {
    if (M->Omen) M->Omen->DevPresence(Barn(14, -14, 1), .85, 30, true);
   });
+ });
+
+ // PASS-CURVE-20261203 (s47.night.PassCurve): a made-up craft passes over the yard; the yard lamp and the near heads dim and the crickets
+ // stop on one curve, then both come back together. The log has the pass's line ("S47: pass curve dev:pass ... peak K").
+ E.AddFreeform(Group, TEXT("Yard: a craft passes, lamps and crickets on one curve"), TEXT("23:00 in the yard; a made-up craft passes overhead in about 50 s: the lamps go down to a fifth with a brownout, the crickets to nothing, both back together"), [this, View, Barn, YardLamp]
+ {
+  View(23, [Barn] { return Barn(4, -26, 0); }, YardLamp, TEXT("PASS-CURVE: a craft over the yard"), [this]
+  {
+   S47PassCurve::DevPass(M);
+   After(25, [this] { const FString Now = S47PassCurve::DevState(); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
+   After(55, [this] { const FString Now = S47PassCurve::DevState(); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
+  });
+ });
+ E.AddFreeform(Group, TEXT("Pass curve: now"), TEXT("the pass curve's state: K, the lamps held, the crickets' level, the last pass"), [this]
+ {
+  const FString Now = S47PassCurve::DevState();
+  UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
+  Tell(true, Now, 12);
  });
 
  // ---- the old house ----

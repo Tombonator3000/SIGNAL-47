@@ -11,6 +11,7 @@
 #include "S47ExteriorFixtures.h"
 #include "S47SaroArrival.h"
 #include "S47StreetLamps.h"
+#include "S47PassCurve.h"
 
 namespace
 {
@@ -374,6 +375,8 @@ void AS47Web::UpdateExteriorLighting()
 	{
 		USpotLightComponent* L = P.Light.Get();
 		if (!L) continue;
+		// PASS-CURVE-20261203 (s47.night.PassCurve): a passing craft's curve on this lamp, its light, lens, bowl and glint together (exactly 1 else)
+		const float PassF = S47PassCurve::LampFactor(L->GetComponentLocation());
 		const float DayMask = ExteriorDaylightMask(P.Set, P.Slot);
 		float K = FMath::Max(0.f, FloodPos(P.Set, P.Slot).A * FloodScaleOf(P.Set) / P.Reference);
 		// SARO-FAR-20261201 (s47.look.SaroFar): a SARO street head's feed as it would be with the station shown (its node hidden only by
@@ -383,7 +386,7 @@ void AS47Web::UpdateExteriorLighting()
 		if (!ObjAt(P.Node).Shown()) K = 0;
 		if (FS47GlowPoints* G = Glow(P.GlowNode); G && G->Pos.IsValidIndex(P.Glow) && G->Col.IsValidIndex(P.Glow))
 		{
-			G->SetOutputScale(P.Glow, DayMask * (P.bStreetHead ? StreetGlintGain * (((HeroSite >= 0 && P.Set == HeroSite) || FS47SaroHero::BowlShown(P.Fixture.Get())) ? FS47SaroHero::HeadGlint() : 1.f) : 1.f)); // (SARO-HERO: no point of light pasted in a lit bowl; LAMPS-ALL-20261201: nor in another head's bowl while StreetHead shows it)
+			G->SetOutputScale(P.Glow, PassF * DayMask * (P.bStreetHead ? StreetGlintGain * (((HeroSite >= 0 && P.Set == HeroSite) || FS47SaroHero::BowlShown(P.Fixture.Get())) ? FS47SaroHero::HeadGlint() : 1.f) : 1.f)); // (SARO-HERO: no point of light pasted in a lit bowl; LAMPS-ALL-20261201: nor in another head's bowl while StreetHead shows it)
 			const FLinearColor C = G->Col[P.Glow];
 			const float GlowK = FMath::Max3(C.R, C.G, C.B) / P.GlowReference;
 			if (NodeWorldThree(G->Node).TransformPosition(G->Pos[P.Glow]).Y < -900) { K = 0; FarK = 0; }
@@ -407,6 +410,7 @@ void AS47Web::UpdateExteriorLighting()
 		FarK *= DayMask;
 		// LIGHT-ROOMS-20261203 (s47.lamps.ApproachDie, S47NightLights): while the yard's lamps die toward the player, this one's share (1 else)
 		K *= NightLampK(int32(&P - ExteriorLights.GetData()));
+		K *= PassF; FarK *= PassF;
 		if (UMaterialInstanceDynamic* D = P.Diffuser.Get(); D && !P.bAuthoredLens) Emission.FindOrAdd(D) = FMath::Max(Emission.FindRef(D), K);
 		// STREETLAMP-GLOW: the pool on the ground fades in from 300 m to 150 m (it came on at once at 200 m); the lamp's own bowl
 		// and halo glow at any distance (S47StreetLamps::Shine, below, from K alone).
