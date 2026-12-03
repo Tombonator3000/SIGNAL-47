@@ -891,7 +891,7 @@ bool FS47Predecessor::TaskOpen(double Clock)
  if(M&&M->Player&&M->Web&&S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RoadX,RoadZ)&&FVector2D::Distance(FVector2D(RoadX,RoadZ),FVector2D(Asked.X,Asked.Z))<=Asked.Radius)
  {
   Asked.bReached=true;
-  S47NightShape::Arrived(S47NightTally::NightOfClock(Clock),Clock,FString::Printf(TEXT("Dale's task %s at %s"),*Asked.Kind,*Asked.Place)); // NIGHT-SHAPE-20261203
+  {const FVector2D Place(Asked.X,Asked.Z);S47NightShape::Arrived(S47NightTally::NightOfClock(Clock),Clock,FString::Printf(TEXT("Dale's task %s at %s"),*Asked.Kind,*Asked.Place),&Place);} // NIGHT-SHAPE-20261203
   UE_LOG(LogTemp,Display,TEXT("S47: events wait: the player reached Dale's task %s at %s (clock %.0f): the next call-through may come"),*Asked.Kind,*Asked.Place,Clock);
   return false;
  }

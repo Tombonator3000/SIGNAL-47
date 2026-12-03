@@ -44,6 +44,7 @@
 #include "S47Crosstalk.h"
 #include "S47Cryptid.h"
 #include "S47HiveAuthor.h"
+#include "S47NightShape.h"
 #include "S47Hive.h"
 #include "S47Flow.h"
 #include "S47FreeformWorld.h"
@@ -4050,7 +4051,7 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  // and with s47.cryptid.Arc the woman by the road only on her one night of week three. Never the spine's lead, a big night or a promise kept.
  if(!bForced&&!bSpine&&S47Cryptid::Refuses(Id,F->Seed(),Night,S47Cryptid::Yields()?1.:S47Cryptid::Here(),Why))return false;
  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots, review A): the Hive's hook act only with room in the night's loud budget (counted when shown)
- if(!bForced&&!bSpine&&!S47HiveAuthor::HookMay(Id,Night,NightHour(F->Clock()))){Why=TEXT("no loud slot left tonight");return false;}
+ if(!bForced&&!bSpine&&!S47HiveAuthor::HookMay(Id,Night,NightHour(F->Clock()))){Why=S47NightShape::Holds(S47LoudSlots::ESys::Hook,Night,NightHour(F->Clock()),false,Id)?TEXT("waiting for the night's peak"):TEXT("no loud slot left tonight");return false;} // (NIGHT-SHAPE-20261203)
  const bool bGround=!S47Hap::Background(Id);
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.

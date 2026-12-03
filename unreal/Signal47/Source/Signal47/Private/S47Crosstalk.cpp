@@ -1288,7 +1288,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			const bool bWasHere = (Ear.Arrived & B) != 0; // FELT-0212
 			const bool bInCircle = FVector2D::Distance(Player, To) <= S47Crosstalk::FollowM;
 			if (bInCircle) Ear.Arrived |= B;
-			if (bInCircle) S47NightShape::Arrived(Night, Now, Target); // NIGHT-SHAPE-20261203: the player reached tonight's place (the Peak may begin)
+			if (bInCircle) S47NightShape::Arrived(Night, Now, Target, &To); // NIGHT-SHAPE-20261203: the player reached tonight's place (the Peak may begin)
 			// (a lure: the drawing out is the act itself; HOOK-WAITS-20261203: a lure with a hook act has come only when its hook was shown)
 			bool bShown = false;
 			const int32 Act = E.ActId.IsNone() ? -1 : S47Hive::Find(E.ActId);

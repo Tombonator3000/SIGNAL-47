@@ -408,6 +408,7 @@ void S47LoudSlots::Dawn(double Clock)
  if(LsLive.Night>0&&!LsLive.bSaid&&FMath::IsFinite(Clock)&&Clock>=double(LsLive.Night)*86400.+6.*3600.)LsSay();
 }
 const S47LoudSlots::FNight& S47LoudSlots::Tonight(){return S47LoudSlotsLocal::LsLive;}
+S47LoudSlots::FNight S47LoudSlots::SwapForTest(const FNight& In){const FNight Old=S47LoudSlotsLocal::LsLive;S47LoudSlotsLocal::LsLive=In;return Old;}
 FString S47LoudSlots::Readout()
 {
  using namespace S47LoudSlotsLocal;
