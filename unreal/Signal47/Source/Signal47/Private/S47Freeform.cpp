@@ -2982,6 +2982,17 @@ void FS47FreeformSession::OpsConsoleAdd(double AtClock,TOptional<double> Shown,c
 {
  if(bActive&&!Text.IsEmpty())S47FreeformOpsLog::Add(OpsConsoleLines,NightOf(WorldClock),AtClock,Shown,Text); // OPS-FREEFORM-20261203
 }
+TArray<FString> FS47FreeformSession::OpsPanelRows(bool& bOutCarries)const
+{
+ // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): the night's job is the first card of the day (else the one selected), so the
+ // station's filled lines stay put while the player clicks through the queue; 0: S47FreeformOpsLog::Rows exactly
+ const FJob* Job=nullptr;
+ for(const FJob& W:Work)if(W.Day==DayNumber){Job=&W;break;}
+ if(!Job)Job=CurrentJob();
+ FString JobSource;double JobMhz=0;
+ if(Job&&FS47Observing::Runs().IsValidIndex(Job->Source)){JobSource=FS47Observing::Runs()[Job->Source].Source;JobMhz=EffectiveProfile(*Job).F;}
+ return S47FreeformOpsLog::PanelRows(S47FreeformOpsLog::InQueueOn(),OpsConsoleLines,NightOf(WorldClock),FMath::Fmod(FMath::Max(0.,WorldClock),86400.),uint32(JobSeed),JobSource,JobMhz,bOutCarries);
+}
 bool FS47FreeformSession::StationFileDue()const
 {
  // A file released (this morning or before) and never opened marks RECORDS. FIX10-10: the opened set is saved.
@@ -3175,7 +3186,7 @@ void FS47FreeformSession::OpenOperations()
   if(S47FreeformOpsLog::On())
   {
    const int32 LogNight=NightOf(WorldClock);bool bCarries=false;
-   const TArray<FString> LogRows=S47FreeformOpsLog::Rows(OpsConsoleLines,LogNight,bCarries);
+   const TArray<FString> LogRows=OpsPanelRows(bCarries); // (HORROR-CRIT3-20261203, s47.hive.OpsLogInQueue: among the station's own rows)
    // HORROR-CRIT3-20261203 (s47.hive.HonestNotice, horror critique 3 change 4): noticed only when a line with the dots not counted before
    // has stood in view (where it stands: not scrolled away or below the fold) for 3 s with the page open on the glass; 0: drawn is noticed
    if(S47HiveMark::HonestNoticeOn())
@@ -3183,12 +3194,25 @@ void FS47FreeformSession::OpenOperations()
     if(!LogRows.IsEmpty())
     {
      const FString Fresh=S47FreeformOpsLog::CarryingRow(LogRows);
-     LogPanel=S47FreeformOpsLog::Watched(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))),[this,Fresh,LogNight](double InView,double PaintedAt)
+     const auto OnPainted=[this,Fresh,LogNight](double InView,double PaintedAt)
      {
       // (the clock, the row watched and the seconds are the session's: a rebuilt page goes on counting)
       const bool bOpen=TerminalOnGlass()&&ActiveTerminal==3&&S47HiveMark::RestOn();
       if(S47FreeformOpsLog::SeenStep(OpsSeenAcc,OpsSeenPaint,OpsSeenRow,Fresh,OpsCountedRow,InView,bOpen,PaintedAt,S47HiveMark::OpsSeenS)){OpsCountedRow=Fresh;S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);}
-     });
+     };
+     // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): with the station's rows around it, the foreign row itself is what must stand in
+     // view (the rows above and below are their own text); 0, or no row with the dots: the whole panel watched, as before
+     const int32 FreshAt=S47FreeformOpsLog::InQueueOn()&&!Fresh.IsEmpty()?LogRows.FindLast(Fresh):INDEX_NONE;
+     if(FreshAt==INDEX_NONE)LogPanel=S47FreeformOpsLog::Watched(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))),OnPainted);
+     else
+     {
+      const TArray<FString> Above(LogRows.GetData(),FreshAt),Below(LogRows.GetData()+FreshAt+1,LogRows.Num()-FreshAt-1);
+      TArray<S47Kit::FW> LogParts;
+      if(!Above.IsEmpty())LogParts.Add(T::Small(FString::Join(Above,TEXT("\n"))));
+      LogParts.Add(S47FreeformOpsLog::Watched(T::Small(Fresh),OnPainted));
+      if(!Below.IsEmpty())LogParts.Add(T::Small(FString::Join(Below,TEXT("\n"))));
+      LogPanel=T::Panel(S47FreeformOpsLog::Title,S47Kit::Col(LogParts,0.f));
+     }
     }
    }
    else

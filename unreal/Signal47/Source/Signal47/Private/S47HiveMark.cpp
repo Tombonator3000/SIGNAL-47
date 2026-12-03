@@ -19,6 +19,7 @@ namespace S47HiveMarkLocal
  // HORROR-CRIT3-20261203 (horror-critique3.md, changes 2, 4, 5, 8)
  TAutoConsoleVariable<int32> MkCvBig(TEXT("s47.hive.MarkBigOnce"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 2): 1 the first lure night the Hive's mark shows on the TUNE zoom its spurs are plain (6 px wide, .55 of the carrier, no GAIN needed); later nights as subtle as before; the week-3 false digit holds 0.3 s a cycle. 0: as before (2.4 px, .32, 0.07 s)."));
  TAutoConsoleVariable<int32> MkCvPlain(TEXT("s47.hive.MarkPlain"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: week 2 looked as with the mark off): 1 the Hive's carrier on the TUNE zoom is a clear narrow peak while it is in the window (half its keyed height between keys), and from week 2 its spurs are narrow peaks .42 of it on their beat (.4 of that between, the fourth .8), twice that the first lure night; the waterfall's mark short bright traces three times the old dots. Week 1 and week 3's flat noise as before. 0: the old sizes."));
+ TAutoConsoleVariable<int32> MkCvRising(TEXT("s47.hive.MarkRising"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures d241: week 4's spurs were tiny beside its tall keyed carrier, weaker than week 2): 1 week 4's spurs on the TUNE zoom are never smaller than week 2's plain-once night for the same carrier (.84 of it on the beat, half that between, the fourth on the player's dial .92 and wide enough to show either side of the amber TUNED line). 0: week 4 with week 2's ordinary plain sizes, as before."));
  TAutoConsoleVariable<int32> MkCvHonest(TEXT("s47.hive.HonestNotice"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 4): 1 the Hive counts the mark as noticed only when it was really looked at: a new foreign line in OPS / DAILY WORK's console log in view (not scrolled away) for 3 s with the page open, the TUNE zoom open with the mark drawn on it for 2 s. 0: as before (the page drawn with the line; 3 s listening near the carrier)."));
  TAutoConsoleVariable<int32> MkCvWander(TEXT("s47.hive.RangeWander"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 5): 1 the OPS line's distance in light years is no countdown: it wanders per game from night to night (weeks 2-3 between -14 and -30, once in to -2..-6 for one night and far again the next), closes in only in week 4 (-1..-12, still not in order), -0 only on night 30, never 47. 0: as before (-31 on night 8 creeping to -0)."));
  TAutoConsoleVariable<int32> MkCvFirst(TEXT("s47.hive.FirstFourth"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 8; with s47.hive.MarkRest): 1 the week-1 fourth comes: the first sky print taken on night 6 or 7, with the low lights in it or none, carries the fourth point (once in the week; more frames that night too). 0: only the low lights photographed on the week's one night."));
@@ -495,6 +496,16 @@ S47HiveMark::FCarrierLook S47HiveMark::CarrierLook(bool bPlainStage,double Level
  C.Full=(55.+70.*Level)*H/200.;C.bDraw=bLive;C.Amp=bKeyed?C.Full:bLive?C.Full*CarrierRest:0.;C.Sigma=CarrierPx;
  return C;
 }
+bool S47HiveMark::RisingOn(){return S47HiveMarkLocal::MkCvRising.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::RisingStage(bool bRising,bool bPlainStage,const FMark& Mk)
+{
+ return bRising&&bPlainStage&&Mk.bShow&&Mk.Stage==EStage::FourthIsYou;
+}
+double S47HiveMark::SpurHeightRising(bool bRising,bool bPlain,bool bBig,bool bFourth,bool bOnBeat)
+{
+ if(bRising)return PlainSpurH*RisingK*(bFourth?RisingFourthK:1.)*(bOnBeat?1.:RisingOff);
+ return SpurHeight(bPlain,bBig,bFourth,bOnBeat);
+}
 double S47HiveMark::SpurHeight(bool bPlain,bool bBig,bool bFourth,bool bOnBeat)
 {
  if(bPlain)return PlainSpurH*(bBig?2.:1.)*(bFourth?PlainFourthK:1.)*(bOnBeat?1.:PlainSpurOff);
@@ -796,6 +807,28 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    FMark Off=Sm;Off.Stage=EStage::Fourth;Off.bShow=false;
    bStages&=!PlainStage(true,Off)&&!PlainStage(true,FMark());
    Check(bStages,TEXT("the plain sizes only on weeks 2 and 4 with the mark shown (week 4 as strong as week 2); week 1, week 3's too-clean stage, nights 28-30 and the mark off keep the old sizes"));
+  }
+  // the mark rises (s47.hive.MarkRising): week 4's spurs at least week 2's for the same carrier (its plain-once night included), every
+  // beat and the fourth; the fourth taller than the three on its beat; only week 4 with the plain sizes; 0: SpurHeight exactly
+  {
+   bool bUp=true,bSame=true;
+   for(const bool bF:{false,true})for(const bool bOn:{false,true})
+   {
+    const double W4=SpurHeightRising(true,true,false,bF,bOn);
+    bUp&=W4>=SpurHeight(true,true,bF,bOn)-1e-9&&W4>=SpurHeight(true,false,bF,bOn)-1e-9&&W4<1.;
+    for(const bool bP:{false,true})for(const bool bB:{false,true})bSame&=SpurHeightRising(false,bP,bB,bF,bOn)==SpurHeight(bP,bB,bF,bOn);
+   }
+   // the same inputs on the glass: one carrier level and plot, week 2 (plain once and later lure nights) against week 4, keyed full
+   for(const double Lv:{.25,.5,.9})
+   {
+    const double Full=CarrierLook(true,Lv,150.,true,true,28.).Full;
+    for(const bool bF:{false,true})for(const bool bOn:{false,true})
+     bUp&=Full*SpurHeightRising(true,true,false,bF,bOn)>=Full*SpurHeight(true,true,bF,bOn)-1e-9;
+   }
+   bUp&=SpurHeightRising(true,true,false,true,true)>SpurHeightRising(true,true,false,false,false)*1.5&&RisingFourthPx>=PlainSpurPx&&RisingSpurPx>=PlainSpurPx;
+   FMark W4;W4.bShow=true;W4.Stage=StageFor(24);FMark W2=W4;W2.Stage=StageFor(10);FMark Hid=W4;Hid.bShow=false;
+   const bool bWho=RisingStage(true,true,W4)&&!RisingStage(true,true,W2)&&!RisingStage(false,true,W4)&&!RisingStage(true,false,W4)&&!RisingStage(true,true,Hid);
+   Check(bUp&&bSame&&bWho&&CvIs1(TEXT("s47.hive.MarkRising")),TEXT("the mark rises: week 4's spurs never under week 2's (its plain-once night too) for the same carrier, the fourth on the dial taller than the three; only week 4 with the plain sizes; s47.hive.MarkRising default 1 (0 SpurHeight exactly)"));
   }
   // 4. seen for: grows while seen, back to 0 when not, true once at the threshold
   double Acc=0;bool bFire=false;int32 Fires=0;

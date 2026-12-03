@@ -211,6 +211,17 @@ namespace S47HiveMark
  // Pure: the Hive carrier on the TUNE zoom: its keyed height (Full), and this frame's height and width; bDraw false: not drawn.
  struct FCarrierLook { double Full = 0, Amp = 0, Sigma = 0; bool bDraw = false; };
  SIGNAL47_API FCarrierLook CarrierLook(bool bPlainStage, double Level, double H, bool bLive, bool bKeyed, double KeySigma);
+ // s47.hive.MarkRising (1; HORROR-CRIT3-20261203, TuneShots pictures d241: week 4 read weaker than week 2): the mark rises week by week, so
+ // week 4's spurs (FourthIsYou, with the plain sizes) are never smaller than week 2's on its plain-once night for the same carrier: RisingK
+ // times the plain spur (as the plain once), RisingOff of that between beats, and the fourth on the player's dial RisingFourthK, taller
+ // than the three; RisingSpurPx wide, the fourth RisingFourthPx so its flanks show either side of the amber TUNED line drawn over it.
+ // 0: week 4 with week 2's ordinary plain sizes, as before.
+ SIGNAL47_API bool RisingOn();
+ inline constexpr double RisingK = 2., RisingOff = .5, RisingFourthK = 1.1, RisingSpurPx = 6., RisingFourthPx = 5.;
+ // Pure: Mk gets the rising sizes: the switch, a plain stage (PlainStage) and week 4 (FourthIsYou).
+ SIGNAL47_API bool RisingStage(bool bRising, bool bPlainStage, const FMark& Mk);
+ // Pure: a spur's height over the carrier's keyed height with the rising week-4 sizes when bRising, else SpurHeight exactly.
+ SIGNAL47_API double SpurHeightRising(bool bRising, bool bPlain, bool bBig, bool bFourth, bool bOnBeat);
  // 4. s47.hive.HonestNotice (1): the Hive leans only where the player really looked: the OPS log's new foreign line on screen for
  //    OpsSeenS with the page open (the panel in view, not scrolled away), the TUNE zoom open with the mark drawn on it for TuneSeenS.
  //    0: as before (the page drawn with the line on it; 3 s listening near the carrier).

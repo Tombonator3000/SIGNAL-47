@@ -34,6 +34,16 @@ namespace S47FreeformOpsLog
  // The rows the page shows on Night: lines of that night and the one before, the last Most of them, the latest foreign line kept in
  // when later lines would push it out. bOutCarries: a row ends in the mark's dots.
  SIGNAL47_API TArray<FString> Rows(const TArray<FLine>& Log,int32 Night,bool& bOutCarries);
+ // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue 1; TuneShots pictures d241: the panel showed the foreign line alone): the page's rows
+ // with the foreign line among the station's own. The last PanelMost lines of Night and the night before (the latest foreign one kept in,
+ // as Rows); when the real lines are fewer, the station's ordinary lines of the night (Station) fill up to PanelMost, the latest of them
+ // before NowClock, each in its place in the night's order and in the exact row format. bFill false: Rows exactly.
+ inline constexpr int32 PanelMost=4;
+ SIGNAL47_API TArray<FString> PanelRows(bool bFill,const TArray<FLine>& Log,int32 Night,double NowClock,uint32 Seed,const FString& JobSource,double JobMhz,bool& bOutCarries);
+ // Pure: the station's ordinary console lines of Night up to NowClock (the clock in the day, in the night's order 08:00 to 08:00), from
+ // the game's Seed and the night's job (its source and frequency: "" / 0 leave its lines out): the telex, the printer, the logon, the
+ // receiver set to the job, the line power. The same for the same inputs, frame after frame; never foreign, never the mark's dots.
+ SIGNAL47_API TArray<FLine> Station(int32 Night,double NowClock,uint32 Seed,const FString& JobSource,double JobMhz);
  // HORROR-CRIT3-20261203 (s47.hive.HonestNotice, horror critique 3 change 4): the newest of Rows that ends in the mark's dots ("": none).
  // The page counts it noticed only when it is a line not counted before and it has stood in view for S47HiveMark::OpsSeenS.
  SIGNAL47_API FString CarryingRow(const TArray<FString>& Rows);
