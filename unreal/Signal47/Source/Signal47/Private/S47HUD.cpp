@@ -72,6 +72,7 @@
 #include "S47EastWing.h"
 #include "S47FreeformJourneyTest.h"
 #include "S47Freeform.h"
+#include "S47FreeformOpsLog.h"
 #include "S47LandPlaceFixes.h"
 #include "S47FreeformDirector.h"
 #include "S47CaseFieldTests.h"
@@ -466,6 +467,8 @@ void AS47HUD::Start()
 		bOk &= S47HiveAuthor::SelfTest(Lines); // HIVE-AUTHOR-20261203 (see below)
 		S47SelfTestStep(TEXT("S47HiveMark::SelfTest"));
 		bOk &= S47HiveMark::SelfTest(Lines); // HIVE-MARK-20261203 (the one mark: shape, beats, stages, whose, the budget a night, never 47; pure)
+		S47SelfTestStep(TEXT("S47FreeformOpsLog::SelfTest"));
+		bOk &= S47FreeformOpsLog::SelfTest(Lines); // OPS-FREEFORM-20261203 (the console log on Freeform's OPS PC: order, stamps, the page's rows, the save; pure)
 		S47SelfTestStep(TEXT("S47HiveMarkWorld::SelfTest"));
 		bOk &= S47HiveMarkWorld::SelfTest(Lines); // HIVE-MARK2-20261203 (the map's three places and the fourth; pure)
 		// HIVE-AUTHOR-20261203: the plan decides the ledger's beats, the draws, the lure by week, the mask, the bait learned, the job card, the answer (pure)
@@ -1707,7 +1710,7 @@ void AS47HUD::OpenConsole()
 	UE_LOG(LogS47HUD, Display, TEXT("S47: console opened"));
 }
 
-void AS47HUD::OpenOps()
+void AS47HUD::OpenOps(const FString& RunFirst)
 {
 	TWeakObjectPtr<AS47HUD> Self = this;
 	// on the west desk's CRT (screen 3), the command line taking the keys (E is typed there)
@@ -1716,6 +1719,7 @@ void AS47HUD::OpenOps()
 	const TSharedRef<SS47Ops> O = SNew(SS47Ops).Story(Story.Get()).OnClose([W] { if (const TSharedPtr<SS47ScreenView> P = W.Pin()) P->Leave(); });
 	V->SetScreen(O, O->Line());
 	SetModal(V, nullptr);
+	if (!RunFirst.IsEmpty()) O->RunCommand(RunFirst);
 	UE_LOG(LogS47HUD, Display, TEXT("S47: ops terminal opened"));
 }
 

@@ -15,6 +15,7 @@
 #include "S47PlasterCast.h"
 #include "S47GreyErrand.h"
 #include "S47Feedback.h"
+#include "S47FreeformOpsLog.h"
 class US47Main;
 class FS47FreeformDirector;
 class FS47FreeformWorld;
@@ -194,6 +195,11 @@ public:
  bool TerminalWindowRendered() const;
  int32 ActiveTerminalScreen() const { return ActiveTerminal; }
  int32 OperationsSection() const { return OpsSection; }
+ // OPS-FREEFORM-20261203 (s47.hive.OpsFreeform): the station's console lines kept by night (AS47Story::ConsoleLog hands them on in
+ // Freeform), listed on OPS / DAILY WORK under the work queue; saved with the game. Section 1 opens DAILY WORK (the picture test).
+ void OpsConsoleAdd(double AtClock,TOptional<double> Shown,const FString& Text);
+ const TArray<S47FreeformOpsLog::FLine>& OpsConsole() const { return OpsConsoleLines; }
+ void OpenOperationsAt(int32 Section){OpsSection=Section;OpenOperations();}
  bool DriveCheckRunning() const { return DriveCheckAt>=0; }
  const FString& DriveCheckText() const { return DriveCheckResult; }
  bool DriveCheckedToday() const { return DriveCheckAt<0&&DriveCheckDay==DayNumber; }
@@ -1880,6 +1886,7 @@ private:
  void IngestObservations();
  int32 IngestedObservations=0;
  int32 OpsSection=0,ReceiverTab=0;
+ TArray<S47FreeformOpsLog::FLine> OpsConsoleLines; // OPS-FREEFORM-20261203
  // RX-ACQUIRE-SKY-20261113: the job the chart's search is for, the job and state the receiver last chose its page for (a tab picked
  // by hand stays), when the page goes over to TUNE after a lock (real seconds; -1 none), and the sounds read once. None of it saved.
  bool bTestSky=false,bSkySoundsTried=false;FString SkyFixJob,SkyTabKey;double SkyHandAt=-1;

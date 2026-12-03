@@ -1,6 +1,8 @@
 // HIVE-MARK-20261203: see the header.
 #include "S47HiveMark.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47HiveAuthor.h"
 #include <limits>
 
@@ -23,10 +25,16 @@ namespace S47HiveMarkLocal
  int32 NoticedNight=0;uint32 NoticedTonight=0;
  int32 SaidNight=0;uint32 SaidTonight=0;
  uint32 SessionN=1;
+ uint32 MkTestMask=0; // TUNE-SHOTS-20261203 (SetTestChannels)
 }
 
 bool S47HiveMark::On(){return S47HiveMarkLocal::MkCvOn.GetValueOnAnyThread()!=0;}
 int32 S47HiveMark::OnlyChannel(){const int32 V=S47HiveMarkLocal::MkCvOnly.GetValueOnAnyThread();return V>=0&&V<int32(EChannel::Count)?V:-1;}
+void S47HiveMark::SetTestChannels(uint32 Mask)
+{
+ FString TuneShotsDir;
+ S47HiveMarkLocal::MkTestMask=FParse::Value(FCommandLine::Get(),TEXT("S47TuneShots="),TuneShotsDir)?Mask&((1u<<int32(EChannel::Count))-1u):0u;
+}
 S47HiveMark::EStage S47HiveMark::StageFor(int32 Night)
 {
  if(Night>=30)return EStage::Complete;
@@ -121,7 +129,9 @@ S47HiveMark::FMark S47HiveMark::ForWith(bool bOn,int32 Only,EChannel C,int32 Nig
 S47HiveMark::FMark S47HiveMark::For(EChannel C,int32 Night,int32 Seed,bool bHiveAct,bool bLure)
 {
  // HIVE-MARK3-20261203 (s47.hive.MarkRest): what is one thing to the player is noticed as one (the TUNE zoom and its waterfall)
- return ForWith(On(),OnlyChannel(),C,Night,Seed,bHiveAct,bLure,ShownTonight(Night),RestOn()?NoticedGroup(C):Noticed(C));
+ // TUNE-SHOTS-20261203: the picture test's channels, every night past the budget (SetTestChannels)
+ const int32 OnlyC=int32(C)<int32(EChannel::Count)&&(S47HiveMarkLocal::MkTestMask&(1u<<int32(C)))?int32(C):OnlyChannel();
+ return ForWith(On(),OnlyC,C,Night,Seed,bHiveAct,bLure,ShownTonight(Night),RestOn()?NoticedGroup(C):Noticed(C));
 }
 
 // ---------------------------------------------------------------- the shape

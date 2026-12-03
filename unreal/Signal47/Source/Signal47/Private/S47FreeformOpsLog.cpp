@@ -1,0 +1,123 @@
+// OPS-FREEFORM-20261203: the console log on Freeform's OPS PC (S47FreeformOpsLog.h).
+#include "S47FreeformOpsLog.h"
+#include "HAL/IConsoleManager.h"
+#include "S47HiveAuthor.h"
+#include "S47HiveMark.h"
+
+namespace S47FreeformOpsLogLocal
+{
+ TAutoConsoleVariable<int32> OflCvOn(TEXT("s47.hive.OpsFreeform"),1,TEXT("OPS-FREEFORM-20261203 (the owner asked for an unknown line in the OPS log; Freeform never opens Story's west-desk SHOW LOG): 1 Freeform's OPS / DAILY WORK lists the night's console log under the work queue (the printer, the logon, the Hive's foreign lines), in the page's own small text; the page on screen with the mark's dots counts as the OPS line noticed. 0: the page as before."));
+ constexpr double OflDay=86400.,OflMorning=8*3600.;
+ double OflWrap(double V){return FMath::Fmod(FMath::Fmod(V,OflDay)+OflDay,OflDay);}
+ double OflOrder(double Clock){return OflWrap(Clock-OflMorning);} // the night's order: 08:00 first, 07:59 last
+ FString OflClock(double V){const int32 S=FMath::Clamp(int32(FMath::FloorToDouble(OflWrap(V))),0,86399);return FString::Printf(TEXT("%02d:%02d:%02d"),S/3600,S/60%60,S%60);}
+}
+
+bool S47FreeformOpsLog::On(){return S47FreeformOpsLogLocal::OflCvOn.GetValueOnAnyThread()!=0;}
+
+void S47FreeformOpsLog::Add(TArray<FLine>& Log,int32 Night,double Clock,TOptional<double> Shown,const FString& Text)
+{
+ using namespace S47FreeformOpsLogLocal;
+ FLine L;L.Night=FMath::Max(1,Night);L.Clock=OflWrap(FMath::FloorToDouble(Clock+.5));L.Shown=Shown;L.Text=Text;
+ const double Ord=OflOrder(L.Clock);
+ const int32 At=Log.IndexOfByPredicate([&L,Ord](const FLine& O){return O.Night>L.Night||(O.Night==L.Night&&OflOrder(O.Clock)>Ord);});
+ Log.Insert(MoveTemp(L),At<0?Log.Num():At);
+ if(Log.Num()>Kept)Log.RemoveAt(0,Log.Num()-Kept);
+}
+
+FString S47FreeformOpsLog::Row(const FLine& L)
+{
+ using namespace S47FreeformOpsLogLocal;
+ FString Stamp;
+ if(L.Shown.IsSet())Stamp=L.Shown.GetValue()<0?FString():OflClock(L.Shown.GetValue()); // (not the station's: no day)
+ else Stamp=FString::Printf(TEXT("DAY %02d %s"),L.Night+(OflWrap(L.Clock)<OflMorning?1:0),*OflClock(L.Clock));
+ return Stamp.RightPad(17)+L.Text;
+}
+
+bool S47FreeformOpsLog::Foreign(const FLine& L)
+{
+ return L.Shown.IsSet()||S47HiveMark::OpsCarries(L.Text)||L.Text.StartsWith(TEXT("RX UNSCHED"));
+}
+
+TArray<FString> S47FreeformOpsLog::Rows(const TArray<FLine>& Log,int32 Night,bool& bOutCarries)
+{
+ bOutCarries=false;
+ TArray<int32> Pick;
+ for(int32 I=0;I<Log.Num();++I)if(Log[I].Night==Night||Log[I].Night==Night-1)Pick.Add(I);
+ int32 LastForeign=INDEX_NONE;
+ for(const int32 I:Pick)if(Foreign(Log[I]))LastForeign=I;
+ if(Pick.Num()>Most)
+ {
+  TArray<int32> Tail(Pick.GetData()+Pick.Num()-Most,Most);
+  if(LastForeign!=INDEX_NONE&&!Tail.Contains(LastForeign)){Tail.RemoveAt(0);Tail.Insert(LastForeign,0);} // (it is older than the rest)
+  Pick=MoveTemp(Tail);
+ }
+ TArray<FString> Out;
+ for(const int32 I:Pick){Out.Add(Row(Log[I]));bOutCarries|=S47HiveMark::OpsCarries(Log[I].Text);}
+ return Out;
+}
+
+TArray<FString> S47FreeformOpsLog::Save(const TArray<FLine>& Log)
+{
+ TArray<FString> Out;
+ for(const FLine& L:Log)Out.Add(FString::Printf(TEXT("%d\t%.0f\t%s\t%s"),L.Night,L.Clock,L.Shown.IsSet()?*FString::Printf(TEXT("%.0f"),L.Shown.GetValue()):TEXT(""),*L.Text.Replace(TEXT("\t"),TEXT(" "))));
+ return Out;
+}
+
+TArray<S47FreeformOpsLog::FLine> S47FreeformOpsLog::Load(const TArray<FString>& Saved)
+{
+ TArray<FLine> Out;
+ for(const FString& S:Saved)
+ {
+  TArray<FString> P;S.ParseIntoArray(P,TEXT("\t"),false);
+  if(P.Num()<4||P[3].IsEmpty())continue;
+  FLine L;L.Night=FMath::Clamp(FCString::Atoi(*P[0]),1,9999);L.Clock=FMath::Clamp(FCString::Atod(*P[1]),0.,86399.);
+  if(!P[2].IsEmpty()){const double V=FCString::Atod(*P[2]);L.Shown=FMath::IsFinite(V)?FMath::Clamp(V,-1.,86399.):-1.;}
+  L.Text=P[3].Left(160);Out.Add(MoveTemp(L));
+ }
+ if(Out.Num()>Kept)Out.RemoveAt(0,Out.Num()-Kept);
+ return Out;
+}
+
+bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
+{
+ bool bOk=true;
+ const auto Check=[&](bool b,const FString& What){Lines.Add(FString::Printf(TEXT("%s ops freeform log: %s"),b?TEXT("ok"):TEXT("FAIL"),*What));bOk&=b;};
+ Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.OpsFreeform"))!=nullptr&&S47FreeformOpsLogLocal::OflCvOn.GetValueOnAnyThread()==1,TEXT("s47.hive.OpsFreeform exists, default 1"));
+ // the night's order: the evening before midnight first, the morning after it; nights apart
+ TArray<FLine> Log;
+ Add(Log,12,2*3600.+15*60+40,{},TEXT("PRINTER  OUT 1 PAGE"));
+ Add(Log,12,23*3600.,{},TEXT("OPERATOR LOGON  CONSOLE 1"));
+ Add(Log,11,22*3600.,{},TEXT("TELEX RECEIVED  HONDO VALLEY"));
+ Check(Log.Num()==3&&Log[0].Night==11&&Log[1].Text.StartsWith(TEXT("OPERATOR"))&&Log[2].Text.StartsWith(TEXT("PRINTER")),TEXT("in the night's order, 23:00 before 02:15, night 11 before night 12"));
+ // the stamp: the station's with its day (02:15 of night 12 is day 13), a foreign one with no day, or none
+ const FString Station=Row(Log[2]);
+ Check(Station==TEXT("DAY 13 02:15:40  PRINTER  OUT 1 PAGE"),TEXT("the station's row: ")+Station);
+ FLine Own;Own.Night=12;Own.Clock=3600;Own.Shown=2*3600.+47;Own.Text=S47HiveAuthor::OpsLine(1420.371,true,212.);
+ FLine None=Own;None.Shown=-1.;None.Text=S47HiveMark::HeldLine();
+ Check(Row(Own).StartsWith(TEXT("02:00:47         RX UNSCHED"))&&!Row(Own).Contains(TEXT("DAY"))&&Row(None)==FString::ChrN(17,TEXT(' '))+S47HiveMark::HeldLine(),TEXT("a foreign stamp has no day, or none at all; the text column stays at 17"));
+ Check(Foreign(Own)&&Foreign(None)&&!Foreign(Log[2])&&!Foreign(Log[1]),TEXT("foreign: its own stamp, the mark's dots, the unscheduled carrier; the printer and the logon are the station's"));
+ // the page: tonight and last night only, the last four, the latest foreign line kept in
+ bool bCarries=true;
+ TArray<FString> R=Rows(Log,14,bCarries);
+ Check(R.IsEmpty()&&!bCarries,TEXT("nothing from two nights ago"));
+ R=Rows(Log,12,bCarries);
+ Check(R.Num()==3&&R[0].Contains(TEXT("HONDO"))&&!bCarries,TEXT("night 12's page has last night's telex, its logon and its printer"));
+ Add(Log,12,23*3600.+40*60,{},S47HiveMark::HeldLine());
+ for(int32 I=0;I<5;++I)Add(Log,12,3*3600.+I*60,{},TEXT("PRINTER  FORM FEED"));
+ R=Rows(Log,12,bCarries);
+ Check(R.Num()==Most&&R[0].EndsWith(S47HiveMark::HeldLine())&&R[Most-1].Contains(TEXT("03:04:00"))&&bCarries,TEXT("five later lines do not push the foreign line off the page; it ends in the mark's dots"));
+ // the cap and the save
+ for(int32 I=0;I<Kept+5;++I)Add(Log,13,20*3600.+I,{},TEXT("PRINTER  FORM FEED"));
+ Check(Log.Num()==Kept&&Log[0].Night==13,TEXT("at most 48 lines kept, the oldest go"));
+ TArray<FLine> Mix;Add(Mix,9,1800,-1.,S47HiveMark::HeldLine());Add(Mix,9,20*3600.,7200.,Own.Text);Add(Mix,9,21*3600.,{},TEXT("PRINTER  OUT 1 PAGE"));
+ const TArray<FLine> Back=Load(Save(Mix));
+ bool bSame=Back.Num()==Mix.Num();
+ for(int32 I=0;bSame&&I<Mix.Num();++I)bSame=Back[I].Night==Mix[I].Night&&Back[I].Clock==Mix[I].Clock&&Back[I].Text==Mix[I].Text&&Back[I].Shown.IsSet()==Mix[I].Shown.IsSet()&&(!Mix[I].Shown.IsSet()||Back[I].Shown.GetValue()==Mix[I].Shown.GetValue());
+ Check(bSame&&Load({TEXT("x"),TEXT("1\t2\t\t")}).IsEmpty(),TEXT("saved and read back the same, stamps kept; a torn entry is skipped"));
+ // the page's own words
+ bool bClean=true;
+ for(const TCHAR* W:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos")})bClean&=!FString(Title).Contains(W);
+ Check(bClean,TEXT("the panel's title says nothing it should not"));
+ return bOk;
+}
