@@ -1,15 +1,20 @@
 #include "S47EyeGlint.h"
 #include "S47StrangeLight.h"
+#include "S47RoadGlimpse.h"
 #include "Components/SkinnedMeshComponent.h"
 #include "Engine/SkinnedAsset.h"
 #include "Components/LightComponentBase.h"
+#include "Components/LocalLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
 #include "Misc/Parse.h"
+#include "UObject/UObjectIterator.h"
 
 namespace S47EyeGlint
 {
@@ -22,6 +27,7 @@ bool S47StrangeSeenOn(){return S47StrangeLook::SeenOn();}
 namespace S47EyeGlint::Detail
 {
  TAutoConsoleVariable<int32> CVarEyeGlint(TEXT("s47.EyeGlint"),1,TEXT("The faint dot in the aliens' eyes: 1 on, 0 off (S47EyeGlint)."));
+ TAutoConsoleVariable<int32> CVarShadeGlint(TEXT("s47.cryptid.ShadeGlint"),1,TEXT("SHADE-GLINT-20261203: 1 (default) the new Shadow Man (SM_Tripo_shadow_man_v2, s47.cryptid.NewShade 1) has a thin, dim grey glint in each eye, only within 15 m in the dark at the edge of the flashlight's cone or under a distant yard light; 0 no glint on him, exactly as before. Read when the figure is made (and 0 hides dots already made)."),ECVF_Default);
 
  // Measured with Tools/triponpcs/measure_eyes.py on the prepared .blend of each body, 9 November: the centre of the black as seen
  // from in front, 1.5 mm out from the surface there. FaceYaw: the old Pale's head looks 40 degrees to its right at rest.
@@ -41,7 +47,7 @@ namespace S47EyeGlint::Detail
  // forward in the component (the Tripo skins' root bone carries the file's unit, scale 100, and every bone under it with it: a
  // unit vector of the bone's frame is a metre, and the drift of 9 November threw the dots up to 40 cm out of the head). A seed
  // shared by both eyes of one body, so that they drift and blink together.
- struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; FLinearColor Tint=FLinearColor::White; double SizeM=0; };
+ struct FRest { FVector Base,Side,Up,Fwd; uint32 Seed=0; bool bSeen=false; FLinearColor Tint=FLinearColor::White; double SizeM=0; bool bFaint=false; };
  // The dot's rest in the frame of Head (component space, any scale and turn) from the eye's offset in component centimetres.
  FRest MakeRest(const FTransform& Head,const FVector& FaceFwd,const FVector& Eye)
  {
@@ -79,6 +85,19 @@ namespace S47EyeGlint::Detail
  double SizeAt(double Metres,double K=1.){return FMath::Max(MinSize*K,Metres*PerMetre*K);}
  double SinkAt(double Metres,double K=1.){return (SizeAt(Metres,K)-MinSize*K)*50.;}
  bool SeenBody(const FString& Asset){return Asset==TEXT("SK_Tripo_PaleOne")||Asset==TEXT("SK_Tripo_TallOne");}
+
+ // SHADE-GLINT-20261203: the faint dot of the Shadow Man V2, much weaker than the aliens': a sliver (FaintThin across and deep, FaintTall
+ // high, of FaintSizeK times the aliens' size at that distance), dim grey (FaintGrey times FaintGlow at full: an emissive of about .2
+ // against the aliens' 3, 7 when Seen), no blink, no drift. YardShare: its level under a distant yard light only, against the beam's edge.
+ // A lamp counts as near (and he is then lit by it, not "only by a distant yard light") inside YardNearM metres.
+ constexpr double FaintSizeK=.8,FaintThin=.45,FaintTall=1.8,FaintGlow=.45,YardShare=.55,YardNearM=8.,YardEveryS=.5;
+ const FLinearColor FaintGrey(.42f,.42f,.44f);
+ // The flashlight (SetLamp), and the last look for yard lights round a faint dot (at most every YardEveryS, per place within 50 cm).
+ TWeakObjectPtr<const USpotLightComponent> ShadeLamp;
+ TWeakObjectPtr<const UWorld> ShadeYardWorld;
+ FVector ShadeYardAt=FVector(1e12);
+ double ShadeYardT=-1e9;
+ bool bShadeYardLit=false;
 
  // A repeatable 0..1 number from a seed and a slot.
  double Rand01(uint32 Seed,int64 Slot,uint32 Salt){return double((HashCombineFast(HashCombineFast(Seed,GetTypeHash(Slot)),Salt*2654435761u)>>8)&0xFFFFu)/65536.;}
@@ -141,9 +160,19 @@ namespace S47EyeGlint::Detail
  // dot_world as (100x, -100y, 100z), the picture checked by eye. Only Zet has the big black eyes: the Nordic's are a man's, blue,
  // and the Cosmic one has no eyes at all, a glowing head; neither gets a dot until Tom says otherwise.
  // The head's box and middle as the skinned bodies', in the mesh's centimetres (Zet: its one-bone head at (.94, .81, 115.84)).
- struct FStaticBody { const TCHAR* Asset; S47EyeGlint::FEyes Eyes; FVector HeadLo,HeadHi; double MidX; };
+ struct FStaticBody { const TCHAR* Asset; S47EyeGlint::FEyes Eyes; FVector HeadLo,HeadHi; double MidX; bool bFaint=false; };
+ // SHADE-GLINT-20261203: the Shadow Man V2 (SM_Tripo_shadow_man_v2: 196 cm, foot pivot, face +Y, the left of the body +X). Found on the
+ // import's .blend (/home/tom/scratch-bm/shade-new-20261203, ray cast from in front, 3 December): the head from its chin at about 168 cm
+ // to its crown at 196, 19.2 wide, its face's front 17.5 forward; the two big dark ovals of the eyes in the baked colour about x 2.5 to
+ // 7.5 either side and 178 to 186 high (centre 5.0 out, 181.75 up), the face's surface over their upper part 15.6 forward. The glint
+ // itself is ESTIMATED, not measured with measure_eyes.py: in the upper part of each oval (ShadeGlintUp above its centre), where a lamp
+ // held below the face catches the rim, 1.5 mm out from the surface; the left eye ShadeEyeTilt higher than the right (the design's
+ // asymmetry, README: "det ene øyet litt høyere"; the texture's own ovals are level within half a centimetre). Tune here.
+ constexpr double ShadeEyeX=5.0,ShadeEyeZ=181.75,ShadeGlintUp=1.75,ShadeEyeTilt=1.0,ShadeEyeY=15.6+.15;
  const FStaticBody StaticBodies[]={
-  {TEXT("SM_Tripo_Zet"),{FVector(7.04,12.27,121.77),FVector(-6.03,12.19,121.61)},FVector(-14.54,-13.03,113.54),FVector(15.44,18.10,140.00),.45},
+  {TEXT("SM_Tripo_Zet"),{FVector(7.04,12.27,121.77),FVector(-6.03,12.19,121.61)},FVector(-14.54,-13.03,113.54),FVector(15.44,18.10,140.00),.45,false},
+  {TEXT("SM_Tripo_shadow_man_v2"),{FVector(ShadeEyeX,ShadeEyeY,ShadeEyeZ+ShadeGlintUp+ShadeEyeTilt/2),FVector(-ShadeEyeX,ShadeEyeY,ShadeEyeZ+ShadeGlintUp-ShadeEyeTilt/2)},
+   FVector(-9.6,-6.3,165.),FVector(9.6,17.8,196.),0.,true},
  };
 
  // Two dots under Parent (at Socket): Head is the frame the eyes are given in, in Parent's own space; FaceFwd the face's forward in it.
@@ -157,9 +186,88 @@ const S47EyeGlint::FEyes* S47EyeGlint::ForStatic(const FString& AssetName)
  return nullptr;
 }
 
+bool S47EyeGlint::IsFaint(const FString& AssetName)
+{
+ for(const FStaticBody& B:StaticBodies)if(AssetName==B.Asset)return B.bFaint;
+ return false;
+}
+
+bool S47EyeGlint::ShadeGlintOn()
+{
+ return CVarShadeGlint.GetValueOnGameThread()!=0&&S47RoadGlimpse::NewShadeOn();
+}
+
+void S47EyeGlint::SetLamp(const USpotLightComponent* Lamp)
+{
+ ShadeLamp=Lamp;
+}
+
+double S47EyeGlint::EdgeK(double OffAxisDeg,double OuterDeg)
+{
+ if(!FMath::IsFinite(OffAxisDeg)||!FMath::IsFinite(OuterDeg)||OuterDeg<=0.)return 0.;
+ const double X=FMath::Abs(OffAxisDeg)/OuterDeg;
+ return FMath::Clamp(FMath::SmoothStep(EdgeFrom,EdgeTo,X)*(1.-FMath::SmoothStep(EdgeOutFrom,EdgeGoneAt,X)),0.,1.);
+}
+
+double S47EyeGlint::FaintLevel(double Daylight,double Metres,double Facing,double Light)
+{
+ if(!FMath::IsFinite(Daylight)||!FMath::IsFinite(Metres)||!FMath::IsFinite(Facing)||!FMath::IsFinite(Light)||Metres>=FaintGoneAt)return 0.;
+ const double Dark=1.-FMath::SmoothStep(.02,.25,Daylight);
+ const double Near=1.-FMath::SmoothStep(FaintFadeFrom,FaintGoneAt,Metres);
+ const double Turned=FMath::SmoothStep(-.15,.35,Facing);
+ return FMath::Clamp(Dark*Near*Turned*FMath::Clamp(Light,0.,1.),0.,1.);
+}
+
+namespace S47EyeGlint::Detail
+{
+ // SHADE-GLINT-20261203: a lamp other than the flashlight that is lit and reaches At (inside its radius, and its cone for a spot):
+ // true when one reaches it from YardNearM or farther and none from nearer (lit only by a distant yard light). Looked for at most every
+ // YardEveryS for one place, and only for a faint dot in the dark within 15 m (the Shadow Man near the player).
+ bool ShadeYardLit(const UWorld* World,const FVector& At,double T)
+ {
+  if(ShadeYardWorld.Get()==World&&T-ShadeYardT>=0.&&T-ShadeYardT<YardEveryS&&FVector::DistSquared(At,ShadeYardAt)<2500.)return bShadeYardLit;
+  ShadeYardWorld=World;ShadeYardAt=At;ShadeYardT=T;
+  bool bFar=false,bNear=false;
+  const USpotLightComponent* Own=ShadeLamp.Get();
+  for(TObjectIterator<ULocalLightComponent> It;It;++It)
+  {
+   const ULocalLightComponent* L=*It;
+   if(!L||L==Own||L->GetWorld()!=World||L->IsTemplate()||!L->IsRegistered()||!L->IsVisible()||L->Intensity<=0.f)continue;
+   const FVector From=L->GetComponentLocation();
+   const double Cm=FVector::Dist(From,At);
+   if(Cm>L->AttenuationRadius)continue;
+   if(const USpotLightComponent* S=Cast<USpotLightComponent>(L))
+    if(Cm>1.&&FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(S->GetForwardVector(),(At-From)/Cm),-1.,1.)))>S->OuterConeAngle)continue;
+   (Cm<YardNearM*100.?bNear:bFar)=true;
+   if(bNear)break;
+  }
+  bShadeYardLit=bFar&&!bNear;
+  return bShadeYardLit;
+ }
+ // The light a faint dot at At has: the flashlight's edge (EdgeK) when its beam reaches it, none when the beam's centre is on him;
+ // else YardShare under a distant yard light only; else none.
+ double ShadeLight(const UWorld* World,const FVector& At,double T)
+ {
+  if(const USpotLightComponent* L=ShadeLamp.Get())
+   if(L->GetWorld()==World&&L->IsVisible()&&L->Intensity>0.f)
+   {
+    const FVector From=L->GetComponentLocation();
+    const double Cm=FVector::Dist(From,At);
+    if(Cm>1.&&Cm<L->AttenuationRadius)
+    {
+     const double Off=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(L->GetForwardVector(),(At-From)/Cm),-1.,1.)));
+     if(Off<L->OuterConeAngle*EdgeGoneAt)return S47EyeGlint::EdgeK(Off,L->OuterConeAngle);
+    }
+   }
+  return ShadeYardLit(World,At,T)?YardShare:0.;
+ }
+}
+
 void S47EyeGlint::AddStatic(UObject* Outer,UStaticMeshComponent* Mesh,const FEyes& Eyes,TArray<TWeakObjectPtr<UStaticMeshComponent>>& Out)
 {
  if(!Outer||!Mesh)return;
+ // SHADE-GLINT-20261203: the Shadow Man's dots only with s47.cryptid.ShadeGlint 1 and the new shade on (no dot made otherwise, as before)
+ if(const UStaticMesh* Asset=Mesh->GetStaticMesh())if(IsFaint(Asset->GetName())&&!ShadeGlintOn())return;
  MakeDots(Outer,Mesh,NAME_None,FTransform::Identity,FVector(0,1,0),Eyes,Out);
 }
 
@@ -168,6 +276,7 @@ bool S47EyeGlint::AddStaticIfKnown(UObject* Outer,UStaticMeshComponent* Mesh,TAr
  const UStaticMesh* Asset=Mesh?Mesh->GetStaticMesh():nullptr;
  const FEyes* Eyes=Asset?ForStatic(Asset->GetName()):nullptr;
  if(!Eyes)return false;
+ if(IsFaint(Asset->GetName())&&!ShadeGlintOn())return false; // SHADE-GLINT-20261203
  AddStatic(Outer,Mesh,*Eyes,Out);
  return true;
 }
@@ -211,6 +320,9 @@ void S47EyeGlint::Detail::MakeDots(UObject* Outer,USceneComponent* Mesh,FName Bo
   G->RegisterComponent();
   FRest R=MakeRest(Head,FaceFwd,I?Eyes.Right:Eyes.Left);R.Seed=Seed;
   if(const USkinnedMeshComponent* Skin=Cast<USkinnedMeshComponent>(Mesh))if(const USkinnedAsset* Asset=Skin->GetSkinnedAsset())R.bSeen=SeenBody(Asset->GetName());
+  // SHADE-GLINT-20261203: the Shadow Man V2's dots are the faint kind, dim grey
+  if(const UStaticMeshComponent* Body=Cast<UStaticMeshComponent>(Mesh))if(const UStaticMesh* BodyMesh=Body->GetStaticMesh())R.bFaint=S47EyeGlint::IsFaint(BodyMesh->GetName());
+  if(R.bFaint)R.Tint=FaintGrey;
   G->SetRelativeLocation(R.Base);
   G->SetWorldScale3D(FVector(MinSize));
   Out.Add(G);All.Add(G);
@@ -245,7 +357,7 @@ void S47EyeGlint::Step(const FVector& PlayerEyeUE,double Daylight)
   USceneComponent* Parent=G->GetAttachParent();
   // The body hidden (the dot inherits its visible flag), or no rest to place it by: nothing to draw. Not IsVisible(): in a game world
   // it is false while hidden in game, and a dot hidden for the dark would never come back.
-  if(!R||!Parent||!G->GetVisibleFlag()||!bOn){if(!G->bHiddenInGame)G->SetHiddenInGame(true);continue;}
+  if(!R||!Parent||!G->GetVisibleFlag()||!bOn||(R->bFaint&&!ShadeGlintOn())){if(!G->bHiddenInGame)G->SetHiddenInGame(true);continue;}
   const FTransform Bone=Parent->GetSocketTransform(G->GetAttachSocketName());
   const FVector At=Bone.TransformPosition(R->Base);
   const double Metres=FVector::Dist(EyeUE,At)/100.;
@@ -253,6 +365,22 @@ void S47EyeGlint::Step(const FVector& PlayerEyeUE,double Daylight)
   const FVector Face=Bone.TransformVector(R->Fwd).GetSafeNormal();
   const double Facing=FVector::DotProduct(Face,(EyeUE-At).GetSafeNormal());
   const double T=G->GetWorld()?G->GetWorld()->GetTimeSeconds():0.;
+  // SHADE-GLINT-20261203: the Shadow Man's faint dot: only within 15 m, by the beam's edge or a distant yard light; no blink, no drift.
+  if(R->bFaint)
+  {
+   const double BeamLight=bTestAlways?1.:(Metres<FaintGoneAt&&Daylight<.25?ShadeLight(G->GetWorld(),At,T):0.);
+   const double FaintLit=bTestAlways?(Metres<FaintGoneAt?FMath::SmoothStep(-.15,.35,Facing):0.):S47EyeGlint::FaintLevel(Daylight,Metres,Facing,BeamLight);
+   const bool bFaintShow=FaintLit>.01;
+   if(G->bHiddenInGame==bFaintShow)G->SetHiddenInGame(!bFaintShow);
+   if(!bFaintShow)continue;
+   const double SliverSize=SizeAt(Metres,FaintSizeK);
+   const FVector FaintPlace=Bone.InverseTransformPosition(PlaceWorld(Bone,*R,FVector2D::ZeroVector,SinkAt(Metres,FaintSizeK)*FaintThin));
+   if(!FaintPlace.Equals(G->GetRelativeLocation(),1e-5))G->SetRelativeLocation(FaintPlace);
+   // A sliver up the rim: thin across and deep, tall (in the body's own frame: the dot is not turned against it).
+   G->SetWorldScale3D(FVector(SliverSize*FaintThin,SliverSize*FaintThin,SliverSize*FaintTall));
+   if(auto* Mat=Cast<UMaterialInstanceDynamic>(G->GetMaterial(0)))Mat->SetVectorParameterValue(TEXT("Emissive"),R->Tint*float(FaintGlow*FaintLit));
+   continue;
+  }
   // Held on for a test or a look, a face turned away still hides its dots (Tom, 9 November).
   double Lit=bTestAlways?(Metres<GoneAt?FMath::SmoothStep(-.15,.35,Facing):0.):S47EyeGlint::Level(Daylight,Metres,Facing);
   if(!bTestStill)Lit*=Blink(R->Seed,T);
@@ -391,5 +519,34 @@ bool S47EyeGlint::SelfTest(TArray<FString>& Lines)
  }
  double Most=0;for(double T=0;T<200;T+=.05)Most=FMath::Max(Most,Drift(7919u,T).GetAbsMax());
  Check(Most>.5&&Most<=1.0001,TEXT("eye glint: the drift stays inside its reach"));
+ // SHADE-GLINT-20261203: the Shadow Man V2's faint glint
+ {
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.cryptid.ShadeGlint"));
+  Check(Cv&&FCString::Atoi(*Cv->GetDefaultValue())==1,TEXT("shade glint: s47.cryptid.ShadeGlint is there, 1 by default"));
+  const FString NewName=FPackageName::ObjectPathToObjectName(FString(S47RoadGlimpse::NewShadePath));
+  const FString OldName=FPackageName::ObjectPathToObjectName(FString(S47RoadGlimpse::OldShadePath));
+  const FEyes* E=ForStatic(NewName);
+  Check(NewName==TEXT("SM_Tripo_shadow_man_v2")&&E&&IsFaint(NewName)&&!ForStatic(OldName)&&!IsFaint(OldName)&&!IsFaint(TEXT("SM_Tripo_Zet"))&&!For(NewName),
+   TEXT("shade glint: a row for the V2 Shadow Man only, the faint kind (none on the old shade, Zet keeps the aliens' dot)"));
+  Check(E&&E->Left.X>3.&&E->Right.X<-3.&&FMath::IsNearlyEqual(E->Left.Z-E->Right.Z,ShadeEyeTilt,.01)&&E->Left.Z>170.&&E->Left.Z<196.-5.,
+   TEXT("shade glint: the eyes either side of his face, high in the head, the left one higher than the right"));
+  // Weaker than the aliens' in every way: dimmer (grey, not white), smaller, and never shown where theirs would not be, and gone at 15 m.
+  bool bWeaker=FaintGlow*FaintGrey.GetMax()<Glow*.2&&FaintGrey.GetMax()<.6f&&FaintSizeK<1.&&FaintThin<1.&&SizeAt(10.,FaintSizeK)*FaintTall<SizeAt(10.)*2.;
+  for(double M=0;M<60;M+=.5)for(double D:{0.,.05,.15,.3,1.})for(double F:{-1.,.1,.5,1.})for(double L:{0.,.5,1.})bWeaker&=FaintLevel(D,M,F,L)<=Level(D,M,F)+1e-9;
+  bWeaker&=FaintLevel(0,FaintGoneAt,1,1)==0.&&FaintLevel(0,20,1,1)==0.&&FaintLevel(0,5,1,1)==1.&&FaintLevel(0,5,1,0)==0.&&FaintLevel(1,5,1,1)==0.;
+  Check(bWeaker,TEXT("shade glint: weaker than the aliens' (grey, a fifth of their glow at most, smaller), none past 15 m, none unlit or by day"));
+  // The edge only, as a pure function of the angle off the lamp's axis: none in the centre, full at the edge, none past it.
+  bool bEdge=true;
+  for(double Outer:{12.,22.9,35.})
+  {
+   bEdge&=EdgeK(0,Outer)==0.&&EdgeK(.3*Outer,Outer)==0.&&EdgeK(.6*Outer,Outer)==0.&&EdgeK(-.5*Outer,Outer)==0.;
+   bEdge&=EdgeK(.85*Outer,Outer)==1.&&EdgeK(.9*Outer,Outer)==1.&&EdgeK(-.9*Outer,Outer)==1.;
+   bEdge&=EdgeK(.7*Outer,Outer)>0.&&EdgeK(.7*Outer,Outer)<1.&&EdgeK(1.05*Outer,Outer)>0.&&EdgeK(1.05*Outer,Outer)<1.;
+   bEdge&=EdgeK(1.12*Outer,Outer)==0.&&EdgeK(1.5*Outer,Outer)==0.&&EdgeK(90.,Outer)==0.;
+   double Was=0;for(double X=0;X<=EdgeTo;X+=.01){const double K=EdgeK(X*Outer,Outer);bEdge&=K>=Was-1e-12;Was=K;}
+  }
+  bEdge&=EdgeK(5,0)==0.&&EdgeK(FMath::Sqrt(-1.),20)==0.;
+  Check(bEdge,TEXT("shade glint: only the edge of the flashlight's cone lights it, never its centre or outside the beam"));
+ }
  return OK;
 }
