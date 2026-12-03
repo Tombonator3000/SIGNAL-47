@@ -85,7 +85,7 @@ namespace S47Gaze
 
 		void Begin(const FString& InId, const FString& InKind, const FString& InPlace, int32 InNight);
 		void Tick(double Dt, const FSight& S);
-		EVerdict Verdict() const { return VerdictOf(Secs, bGlance); }
+		EVerdict Verdict() const; // VerdictOf(Secs, bGlance), or seen when a photograph showed it that night (PhotoSeen)
 		FRecord Record() const;
 		// The end: with s47.gaze.Log 1 the log line, the night's list and the journal. Not active: nothing. Returns the verdict.
 		EVerdict End();
@@ -98,6 +98,13 @@ namespace S47Gaze
 	SIGNAL47_API FWatcher* Find(const FString& Key);
 	SIGNAL47_API bool Close(const FString& Key);
 	SIGNAL47_API void ClosePrefix(const TCHAR* Prefix, bool bQuiet = false);
+
+	// PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): a photograph showed Id on Night (in its frame, with a clear line from the
+	// lens). The watcher of that id and night says seen from now (Verdict), and a line of it already in the night's list is made seen. Kept
+	// for the session only (the last 32). PhotoLine: "S47: gaze <id> photo seen" (the caller writes it).
+	SIGNAL47_API void PhotoSeen(const FString& Id, int32 Night);
+	SIGNAL47_API bool PhotoSeenOn(const FString& Id, int32 Night);
+	SIGNAL47_API FString PhotoLine(const FString& Id);
 
 	// The night's list (the last 64), newest last; Readout: the latest night's, for F10 ("night N: ...").
 	SIGNAL47_API void Note(const FRecord& R);

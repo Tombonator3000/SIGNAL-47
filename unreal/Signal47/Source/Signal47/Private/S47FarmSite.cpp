@@ -57,6 +57,7 @@
 #include "S47OpenLand.h"
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
 #include "S47Gaze.h"
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47Visitors.h"
 #include "S47IdleLure.h"
 #include "S47NightTiers.h"
@@ -1169,8 +1170,13 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
   S47Gaze::FSight EdgeSight=S47Gaze::Sees(EdgeEye,EdgeFwd,EdgePts,S47Gaze::GlanceDeg,6000.,
    [EdgeWeb,&EdgeIgnore](const FVector& GFrom,const FVector& GTo){return S47Gaze::ClearTo(EdgeWeb,GFrom,GTo,EdgeIgnore,40.);});
   EdgeSight.Dist/=100.; // the log's metres
-  if(S47FarmAnchors::PlayerIndoors(M))EdgeSight.bClear=false; // (ANCHOR-FIX4: an outdoor anchor: not seen from indoors)
-  if(S47Gaze::FWatcher* EdgeGaze=S47Gaze::Find(TEXT("farm:lamp_edge")))EdgeGaze->Tick(Dt,EdgeSight);
+  const bool bEdgeIndoors=S47FarmAnchors::PlayerIndoors(M);
+  if(bEdgeIndoors)EdgeSight.bClear=false; // (ANCHOR-FIX4: an outdoor anchor: not seen from indoors)
+  if(S47Gaze::FWatcher* EdgeGaze=S47Gaze::Find(TEXT("farm:lamp_edge")))
+  {
+   EdgeGaze->Tick(Dt,EdgeSight);
+   S47PhotoGaze::Stands(EdgeGaze->Id,EdgeGaze->Night,EdgePts,6000.,40.,EdgeIgnore,bEdgeIndoors); // PHOTO-GAZE-20261203: it stands for the camera too
+  }
   // What it perceives, as its face would follow it (FaceAt's rule above, without its last resort, the player's true feet)
   const TOptional<FVector> EdgeSense=bHeldNow?TOptional<FVector>(Attention.LookAt()):PaleOwned()&&PaleKnow.bHas?TOptional<FVector>(PaleKnow.At):ChaseGoal;
   S47FarmAnchors::FLampIn EdgeIn;

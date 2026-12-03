@@ -10,6 +10,7 @@
 #include "S47Handling.h"
 #include "S47Office.h"
 #include "S47PhotoLoop.h"
+#include "S47PhotoGaze.h"
 #include "S47RoomDecor.h"
 #include "S47SaroSave.h"
 #include "S47FieldCamera.h"
@@ -144,6 +145,7 @@ FString FS47DarkroomWall::LookLine(const FS47AlbumShot& S)
  FString L=S.Place.IsEmpty()?FString(TEXT("SARO")):S.Place;
  if(FMath::IsFinite(S.Clock))L+=TEXT(", ")+S47Text::ClockText(S.Clock,false);
  if(S.Grade>=0&&S47PhotoLoop::Grade())if(const FString W=S47PhotoLoop::GradeWord(S.Grade);!W.IsEmpty())L+=TEXT(" / ")+W;
+ L+=S47PhotoGaze::BackTail(S.GazeSeen); // PHOTO-GAZE-20261203: " / SEEN"
  return L;
 }
 
@@ -571,6 +573,7 @@ void FS47DarkroomWall::Look(int32 I)
   Rows.Add(S47Kit::Small(LookLine(*S)));
   if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
   if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
+  if(const FString Gz=S47PhotoGaze::SeenBackLine(S->GazeSeen);!Gz.IsEmpty())Rows.Add(S47Kit::Text(Gz)); // PHOTO-GAZE-20261203
  }
  const TWeakPtr<uint8> Guard=Life;
  TArray<S47Kit::FW> Keys{S47Kit::Button(TEXT("X  TAKE IT DOWN"),[this,Guard,Id]{if(!Guard.IsValid()||!M||!M->UI)return;M->UI->Close();TakeDown(Id);})};

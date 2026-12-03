@@ -320,6 +320,7 @@
 #include "S47PassCurve.h"
 #include "S47LightAct.h"
 #include "S47Gaze.h"
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47Cryptid.h"
 #include "S47FarmAnchors.h"
 #include "S47Ladders.h"
@@ -672,6 +673,8 @@ void AS47HUD::Start()
 		bOk &= S47LightAct::SelfTest(Lines); // LIGHTS-ONE-20261203: one light act a night, the Hive picks which (s47.lights.NoOverlap)
 		S47SelfTestStep(TEXT("S47Gaze::SelfTest & S47FarmAnchors::SelfTest"));
 		bOk &= S47Gaze::SelfTest(Lines) & S47FarmAnchors::SelfTest(Lines); // GAZE-20261203, ANCHOR-FARM-20261203: the shared gaze check, the farm's two anchors
+		S47SelfTestStep(TEXT("S47PhotoGaze::SelfTest"));
+		bOk &= S47PhotoGaze::SelfTest(Lines); // PHOTO-GAZE-20261203: a photograph proves the gaze (in the lens's frame and clear: seen; else not)
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));

@@ -15,6 +15,8 @@ namespace S47GazeLocal
 	TArray<S47Gaze::FRecord> Kept;
 	TMap<FString, S47Gaze::FWatcher> Keyed;
 	constexpr int32 MaxKept = 64;
+	TArray<TPair<FString, int32>> PhotoShown; // PHOTO-GAZE-20261203: id and night shown on a photograph (the last MaxPhotoShown)
+	constexpr int32 MaxPhotoShown = 32;
 }
 
 bool S47Gaze::LogOn() { return S47GazeLocal::CvGazeLog.GetValueOnGameThread() != 0; }
@@ -151,6 +153,28 @@ void S47Gaze::FWatcher::Tick(double Dt, const FSight& S)
 	bLookingNow = true; bGlance = true;
 	if (S.OffDeg <= SeenDeg) Secs += Dt;
 }
+
+S47Gaze::EVerdict S47Gaze::FWatcher::Verdict() const
+{
+	return PhotoSeenOn(Id, Night) ? EVerdict::Seen : VerdictOf(Secs, bGlance);
+}
+
+void S47Gaze::PhotoSeen(const FString& Id, int32 Night)
+{
+	if (Id.IsEmpty()) return;
+	TArray<TPair<FString, int32>>& P = S47GazeLocal::PhotoShown;
+	P.AddUnique(TPair<FString, int32>(Id, Night));
+	if (P.Num() > S47GazeLocal::MaxPhotoShown) P.RemoveAt(0, P.Num() - S47GazeLocal::MaxPhotoShown);
+	for (FRecord& R : S47GazeLocal::Kept) if (R.Id == Id && R.Night == Night) R.Verdict = EVerdict::Seen; // (its line was written before)
+}
+
+bool S47Gaze::PhotoSeenOn(const FString& Id, int32 Night)
+{
+	if (S47GazeLocal::PhotoShown.IsEmpty() || Id.IsEmpty()) return false;
+	return S47GazeLocal::PhotoShown.Contains(TPair<FString, int32>(Id, Night));
+}
+
+FString S47Gaze::PhotoLine(const FString& Id) { return FString::Printf(TEXT("S47: gaze %s photo seen"), *Id); }
 
 S47Gaze::FRecord S47Gaze::FWatcher::Record() const
 {

@@ -2,6 +2,7 @@
 #include "S47Album.h"
 #include "S47PhotoOwn.h"
 #include "S47PhotoLoop.h"
+#include "S47PhotoGaze.h"
 
 #include "CollisionQueryParams.h"
 #include "Components/PrimitiveComponent.h"
@@ -237,7 +238,16 @@ FS47AlbumShot FS47Album::Expose()
 				break;
 			}
 		}
+	// PHOTO-GAZE-20261203 (s47.photo.GazeProof): a watched thing standing in the lens's own frame with a clear line: a seen photograph
+	// (its gaze verdict tonight seen, the line in the log), and its grade one step up once the Director has graded it (below)
+	if (F && D.Web && Snap.bRendered && !bFace) Shot.GazeSeen = S47PhotoGaze::Seen(D.Web, *F);
 	if (D.Tag && Snap.bRendered) D.Tag(Shot);
+	if (!Shot.GazeSeen.IsEmpty())
+	{
+		const int32 Was = Shot.Grade;
+		Shot.Grade = S47PhotoGaze::Lift(Shot.Grade, true);
+		if (Shot.Grade != Was) UE_LOG(LogTemp, Display, TEXT("S47: photo gaze %s: %s graded %s for %s"), *Shot.GazeSeen, *Shot.Id, *S47PhotoLoop::GradeWord(Shot.Grade), *S47PhotoLoop::GradeWord(Was));
+	}
 	Data.Shots.Add(Shot);
 	// The saves have room for so many negatives: the oldest give theirs up.
 	{
@@ -511,6 +521,7 @@ void FS47Album::Restore(const S47J::FObj& V)
 			S.bTownDev = S.LabStage == 3 && S47J::Bool(*O, TEXT("townDev")); // LOOP-LEDGER-20261120 (optional)
 			S.bExtraFrame = S47J::Bool(*O, TEXT("extraFrame")); // HORROR-IDEAS-20261106-10 (optional)
 			S.HiveMark = FMath::Clamp(S47J::Int(*O, TEXT("hm"), 0), 0, 30); // HIVE-MARK3-20261203 (optional)
+			S.GazeSeen = S47J::Str(*O, TEXT("gz")).Left(64); // PHOTO-GAZE-20261203 (optional)
 			if ((*O)->HasField(TEXT("grade"))) S.Grade = FMath::Clamp(S47J::Int(*O, TEXT("grade"), -1), -1, 3); // PHOTO-GRADE-20261124 (optional)
 			if (const S47J::FObj T = S47J::Obj(*O, TEXT("targets")))
 			{
@@ -554,6 +565,7 @@ S47J::FObj FS47Album::SaveData() const
 		if (S.bExtraFrame) S47J::Set(J, TEXT("extraFrame"), true); // HORROR-IDEAS-20261106-10 (optional)
 		if (S.Grade >= 0) S47J::Set(J, TEXT("grade"), S.Grade); // PHOTO-GRADE-20261124 (optional)
 		if (S.HiveMark > 0) S47J::Set(J, TEXT("hm"), S.HiveMark); // HIVE-MARK3-20261203 (optional)
+		if (!S.GazeSeen.IsEmpty()) S47J::Set(J, TEXT("gz"), S.GazeSeen); // PHOTO-GAZE-20261203 (optional)
 		if (S.Targets.Num())
 		{
 			const S47J::FObj T = S47J::New();
@@ -683,7 +695,7 @@ FS47AlbumView FS47Album::View(double Clock)
 			continue;
 		}
 		// PHOTO-GRADE-20261124: the grade on the back of a developed print, after its place and time ("Baca lease, 01:12 / CLEAR")
-		const FString Back = S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString();
+		const FString Back = (S.Grade >= 0 && S47PhotoLoop::Grade() ? TEXT(" / ") + S47PhotoLoop::GradeWord(S.Grade) : FString()) + S47PhotoGaze::BackTail(S.GazeSeen); // PHOTO-GAZE-20261203: " / SEEN"
 		V.Shots.Add({ S.Id, S.Url, Dv < 1 && (S47PhotoOwn::LateTitle() || S.Id == Face || S.Targets.ContainsByPredicate([](const auto& T){return T.Key==TEXT("anomaly:n02trace")||T.Key==TEXT("anomaly:printshadow");})) ? FString() : S.Text, FString::Printf(TEXT("%s, %s"), *S.Place, *S47Text::ClockText(S.Clock, false)) + Back, Dv, S.bOdd });
 	}
 	V.Look = [this](const FString& Id) { Looked(Id); };

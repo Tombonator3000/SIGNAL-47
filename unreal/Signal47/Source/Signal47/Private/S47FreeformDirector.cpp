@@ -98,6 +98,7 @@
 #include "UObject/GarbageCollection.h"
 #include "S47SaroLocks.h"
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
+#include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
 
@@ -2172,6 +2173,13 @@ void FS47FreeformDirector::Step(double Dt)
   // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): over the Alderete place, with the player on its yard, the lights stand low in
   // front of the mesa at a fixed distance, wait up to 20 s for the gaze and then go up (OrbFleeAge, below). Their own gates are unchanged.
   const bool bMesaHeld=Event==TEXT("farm_lights")&&!bAOrbsVisit&&S47FarmAnchors::StepMesaLight(M,Dt*TestPace,IncidentSerial,LightPlace,Anchor,OrbFleeAge,Age,FMath::Max(14.,FMath::Min(Def->Duration,240.)-25.));
+  // PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): held by the anchor, the lights stand for the camera too (their middle and
+  // the two ends of their line, as the anchor's own gaze reads them); a frame that shows them is a seen one
+  if(bMesaHeld&&SameScene()&&S47PhotoGaze::On()&&M->Freeform)
+  {
+   const FVector MesaPts[]={S47Three::ToUE(Anchor),S47Three::ToUE(Anchor+FVector(-22,0,0)),S47Three::ToUE(Anchor+FVector(22,0,0))};
+   S47PhotoGaze::Stands(TEXT("farm:mesa_light"),FS47FreeformSession::NightOf(M->Freeform->Clock()),MesaPts,S47FarmAnchors::MesaKeepM*200.,500.,TArrayView<UPrimitiveComponent* const>(),S47FarmAnchors::PlayerIndoors(M));
+  }
   if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,S47FarmAnchors::MesaSeenOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
   // Seen first: however close the tip finds the player, the lights have time to come up.
   else if(!bMesaHeld&&Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)
