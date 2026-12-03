@@ -1011,6 +1011,10 @@ public:
  bool CrosstalkActPlace(FName Act,int32 Night,FString& OutPlace,double& OutX,double& OutZ,bool& bOutNoPlace) const;
  bool CrosstalkLeakFor(int32 Night,FName& OutAct,int32& OutSlot,FString& OutPlace,double& OutX,double& OutZ) const;
  void CrosstalkLeakTracked(const FString& SourceId);
+ // HOOK-WAITS-20261203 (S47Crosstalk.h, s47.hive.HookWaits): tonight's lure as the rest of the night sees it, when it was caught or
+ // circled wide uncaught: its hook act (None: none), the event place it points at (empty: a point on the land only), whether caught at
+ // the receiver, and whether it still waits for the player (its window open, not yet followed). False: none, or the switch off.
+ bool CrosstalkLureTonight(int32 Night,FName& OutHook,FString& OutPlace,bool& bOutCaught,bool& bOutOpen) const;
  // The route the next FilePacket takes (1 send up, 2 keep); reset after it. 0: as before.
  int32 RouteNext=0;bool bRouteAskDue=false;
  // AGENDA-W3W4-20261125 (not saved: the jobs carry their own state): the visits and sabotages seen (-1 not yet read), the last night

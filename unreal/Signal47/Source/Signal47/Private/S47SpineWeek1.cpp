@@ -153,6 +153,10 @@ bool S47SpineWeek1::BigHolds(int32 Night,int32 PlannedBig,int32 CameOn)
 {
  return Night>0&&(Night==PlannedBig||Night==CameOn);
 }
+bool S47SpineWeek1::YieldsToLure(bool bOn,const FRow* R,bool bLureCaught,bool bStarted)
+{
+ return bOn&&R&&!R->bWeek1b&&bLureCaught&&!bStarted;
+}
 bool S47SpineWeek1::HeldForOthers(const FHeldBy& H){return H.bScenario||H.bBig||H.bMission||H.bCase||H.bOtherOn;}
 bool S47SpineWeek1::MissionTakes(const FRow& R,const TArray<FString>& MissionPlaces){return R.Place&&*R.Place&&MissionPlaces.Contains(FString(R.Place));}
 bool S47SpineWeek1::OpenNow(const FRow& R,double NightHour,bool bStarted,const FHeldBy& H)
@@ -413,6 +417,17 @@ bool S47SpineWeek1::SelfTest(TArray<FString>& Lines)
   const TCHAR EmDash=TCHAR(0x2014);
   for(const FString& T:All)bClean&=!T.IsEmpty()&&S47Hap::Clean(T)&&!T.Contains(FString(1,&EmDash))&&!T.Contains(TEXT("47"));
   Check(bClean,TEXT("its words are clean: nothing of the far side, no em dash, no 47"));
+ }
+ {
+  // HOOK-WAITS-20261203 (s47.hive.HookWaits): night 10's mine (and any weeks-two-to-four row) yields to a lure caught on its night, before
+  // it has begun; skipped, as the spine has no later night for it. Night 2's week-1b row never; no lure, begun already, or 0: as before.
+  bool bYield=YieldsToLure(true,RowOf(10),true,false)&&YieldsToLure(true,RowOf(8),true,false)&&YieldsToLure(true,RowOf(14),true,false);
+  bYield&=!YieldsToLure(true,RowOf(10),false,false)&&!YieldsToLure(true,RowOf(10),true,true)&&!YieldsToLure(true,RowOf(2),true,false)&&!YieldsToLure(true,nullptr,true,false);
+  for(const int32 N:{2,8,10,14,19,21,22})for(const bool bCaught:{false,true})for(const bool bBegun:{false,true})bYield&=!YieldsToLure(false,RowOf(N),bCaught,bBegun);
+  // no later night to move it to: each row's night is its own (one row a night), and night 14's row is the shack, not the mine
+  bYield&=FCString::Strcmp(RowOf(14)->Happening,TEXT("mine_knock"))!=0;
+  for(const FRow& RA:S47SpineRows::Rows)for(const FRow& RB:S47SpineRows::Rows)bYield&=&RA==&RB||RA.Night!=RB.Night;
+  Check(bYield,TEXT("hook waits: a night's row yields to a lure caught that night before it has begun (skipped: one row a night, no later night free); week 1b's night 2 never; 0: never"));
  }
  return OK;
 }

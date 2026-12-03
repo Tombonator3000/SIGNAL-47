@@ -9,6 +9,7 @@ struct FS47EventPlace;
 class FS47FreeformSession;
 class US47Main;
 class FS47Attention;
+class FS47FarmSite;
 
 // CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
 // "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
@@ -65,6 +66,41 @@ namespace S47Crosstalk
 	// on the pad as the needle kicks (FS47Tape). 0: as before.
 	SIGNAL47_API bool ArrivalQuietOn();
 	SIGNAL47_API FString TraceRecord(const FString& Clock, bool bMarks, bool bQuiet); // the field record of the wait; empty: none
+
+	// ---- HOOK-WAITS-20261203 (Docs/Design/World/Spillerreise_SARO/SPILLERREISE.md 4.1 «Én natt, ett sted, og kroken venter»; DECISIONS
+	// 26 Nov «events wait for the player») ----
+	// s47.hive.HookWaits (1): one night, one place, and the lure's hook waits for the player.
+	//  - A lure with a hook act has come only when its hook act has really been shown tonight (S47HiveAuthor::ShownTonight, the plan's
+	//    shown), not because it drew the player out: its promise holds the act until the player arrives (PlayPromised as for any circled
+	//    act), and an act that never comes leaves the trace, the Hive's mark laid at the hook's place (MarkNext, then Arm). A lure with no
+	//    hook act is as before (the drawing out is the act itself). Followed is noted when its act came or its trace was left.
+	//  - A lure that goes by uncaught (week two on, a bearing, its dry line on the OPS log) still gives tonight's place: a wide circle on
+	//    the map from the OPS line's bearing (WideSpread), and its hook waits there as a caught one's does.
+	//  - The lights over a place (farm_lights / town_lights) as tonight's hook come over the lure's place and wait there for the player
+	//    as for Dale's task (S47EventsWait::LightsWait), and their marks are laid as the Hive's mark.
+	//  - OUT ON THE LAND (S47PointOut) points at tonight's lure place first and holds it; a night spine row (S47SpineWeek1) yields to a
+	//    caught lure; the corner note shows the lure's place while the player is out (NoteOut).
+	// Nothing new is saved: what the hive heard is the plan's, the circle the map's, a yielded spine row the spine's own lapse.
+	// 0: exactly as before.
+	SIGNAL47_API bool HookWaitsOn();
+	SIGNAL47_API void SetHookWaitsForTest(int32 On); // -1 gives it back to the switch
+	// The came-rule. Off: a lure has come by drawing the player out (as before), another act when shown. On: a lure with a hook act only
+	// when its hook was shown (bShown), a lure with none as before. Pure.
+	SIGNAL47_API bool LureCame(bool bHookWaits, bool bLure, bool bHasHook, bool bShown);
+	// Followed: arrived and its act came; on, a lure whose trace was left (its act never came) is followed too. Pure.
+	SIGNAL47_API bool LureFollowed(bool bHookWaits, bool bLure, bool bArrived, bool bCame, bool bTraced);
+	// An uncaught lure gives its wide circle: on, the lure from week two with a bearing out on the land, gone by uncaught (None or Ignored),
+	// its OPS line logged. Pure.
+	SIGNAL47_API bool WideCircle(bool bHookWaits, bool bLure, int32 Week, bool bBearing, bool bAtSaro, ES47HiveHeard Heard, bool bOpsLogged);
+	inline constexpr double WideMinDeg = 30.;
+	SIGNAL47_API double WideSpread(double CaughtSpread); // wider than a catch's: at least WideMinDeg, the map's 40 at most
+	// The lights over a place wait for the lure: on, the lure caught or circled wide tonight (bLureLive), the lights are its hook, over its
+	// place. Pure.
+	SIGNAL47_API bool LureHoldsLights(bool bHookWaits, bool bLureLive, FName Hook, const FString& Event, const FString& LurePlace, const FString& LightPlace);
+	// The corner note out on the land while the lure's place waits: "<TITLE>, TONIGHT // Where the carrier pointed."
+	SIGNAL47_API FString NoteOut(const FString& Title);
+	// The Hive's mark under the next Arm of the site (s47.hive.MarkWorld), as the carrier's trace lays it.
+	SIGNAL47_API void GroundMark(US47Main* M, FS47FarmSite* Site, int32 Night, int32 Seed);
 
 	// The week, 1 to 4, as the hive's phase has it (S47AlienAgenda::Phase); 0 once the crew is gone.
 	SIGNAL47_API int32 WeekOf(int32 Night);

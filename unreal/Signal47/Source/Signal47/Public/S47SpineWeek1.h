@@ -106,6 +106,11 @@ namespace S47SpineWeek1
  SIGNAL47_API bool HeldForOthers(const FHeldBy& H);
  SIGNAL47_API bool MissionTakes(const FRow& R,const TArray<FString>& MissionPlaces);
  SIGNAL47_API bool OpenNow(const FRow& R,double NightHour,bool bStarted,const FHeldBy& H);
+ // HOOK-WAITS-20261203 (S47Crosstalk.h, s47.hive.HookWaits; SPILLERREISE.md 2 «Ett sted per natt»): a night's row yields to a lure
+ // caught on that night, before the row has begun. The spine has no later night to move a row to (one row a night, each with its own
+ // night's happening and place; 14 has the shack), so the row is skipped: given up as a row held by others all its hours is (no pencil,
+ // no slip, its happening not due). Week 1b's night 2 never yields (week one's lure gives no bearing). bOn false: never. Pure.
+ SIGNAL47_API bool YieldsToLure(bool bOn,const FRow* R,bool bLureCaught,bool bStarted);
  // director.json's from_day does not hold back a scheduled row's own happening on its night (carcass is from day 22, its row night 8).
  SIGNAL47_API bool FromDayWaived(bool bWeeks24,const FString& Id,int32 Night);
  SIGNAL47_API FString RowText(const FRow& R,const FString& Title);

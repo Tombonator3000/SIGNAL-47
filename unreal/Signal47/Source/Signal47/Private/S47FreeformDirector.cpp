@@ -41,6 +41,7 @@
 #include "S47UfoPresentation.h"
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
+#include "S47Crosstalk.h"
 #include "S47HiveAuthor.h"
 #include "S47Attention.h"
 #include "S47AlienAgenda.h"
@@ -755,6 +756,15 @@ FString FS47FreeformDirector::LightPlaceTitle(const FString& Place)const
  if(Place==TEXT("farm"))return TEXT("the Alderete place");
  return TEXT("town");
 }
+// HOOK-WAITS-20261203 (s47.hive.HookWaits): the lights on now are tonight's lure's hook over the place it pointed at, the lure caught or
+// circled wide (they wait as for Dale's task: until the player comes near, at most LightsCapS or dawn). Never for a forced start.
+bool FS47FreeformDirector::LureHoldsHere()const
+{
+ if(bForcedEvent||!M||!M->Freeform||!S47Crosstalk::HookWaitsOn())return false;
+ FName Hook;FString Place;bool bCaught=false,bOpen=false;
+ if(!M->Freeform->CrosstalkLureTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),Hook,Place,bCaught,bOpen))return false;
+ return S47Crosstalk::LureHoldsLights(true,true,Hook,Event,Place,LightPlace);
+}
 FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)const
 {
  const FS47EventPlaces* Places=PlacesOf(M);if(!Places)return FString();
@@ -1027,6 +1037,18 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   // F10 (ForceAt) and the night draw from the whole list.
   const bool bFixture=Forced&&NextPlace.IsEmpty()&&NextLightPlace.IsEmpty();
   const bool bFarmFixture=bFixture&&Id==TEXT("farm_lights")&&M->Web->Area()==TEXT("saro");
+  // HOOK-WAITS-20261203 (s47.hive.HookWaits): the lights as tonight's lure's hook come over the place the lure pointed at, caught or
+  // circled wide (one night, one place); a forced start (F10, a fixture) and a place that cannot hold them go as before
+  if(!Forced&&NextLightPlace.IsEmpty()&&M->Freeform&&S47Crosstalk::HookWaitsOn())
+  {
+   FName LureHook;FString LurePlace;bool bLureCaught=false,bLureOpen=false;
+   if(M->Freeform->CrosstalkLureTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),LureHook,LurePlace,bLureCaught,bLureOpen)&&bLureOpen
+    &&S47Crosstalk::LureHoldsLights(true,true,LureHook,Id,LurePlace,LurePlace)&&!LightPlacePoint(LurePlace).IsZero())
+   {
+    NextLightPlace=LurePlace;
+    UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: hook waits: %s come over %s, where tonight's lure pointed"),*Id,*LurePlace);
+   }
+  }
   LightPlace=!NextLightPlace.IsEmpty()?NextLightPlace:bFarmFixture?FString(TEXT("farm")):PickLightPlace(Id,bFixture);NextLightPlace.Empty();PlaceId=LightPlace;ReportWitnessed.Empty();
   const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
   Anchor=LightPlacePoint(LightPlace)+FVector(0,P?P->Up:28,0);
@@ -2203,10 +2225,12 @@ void FS47FreeformDirector::Step(double Dt)
    const FS47Predecessor* Dale=M->Freeform->Predecessor.Get();
    const double Clock=M->Freeform->Clock();
    const bool bTold=Dale&&Dale->Ask().Kind==TEXT("lights")&&Dale->Ask().Place==LightPlace&&FS47Predecessor::TaskOpenAt(Dale->Ask(),Clock);
-   if(S47EventsWait::LightsWait(S47EventsWait::On(),bForcedEvent,OrbFleeAge>=0,bTold,LightsBegan,Clock))
+   // HOOK-WAITS-20261203 (s47.hive.HookWaits): a caught signal holds them as Dale's task does: they are tonight's lure's hook over its place
+   const bool bLureHeld=!bTold&&LureHoldsHere();
+   if(S47EventsWait::LightsWait(S47EventsWait::On(),bForcedEvent,OrbFleeAge>=0,bTold||bLureHeld,LightsBegan,Clock))
    {
     Age-=FMath::Min(2*UE_DOUBLE_PI/.05,HoldFrom-20.);
-    if(!LightsHeldSaid){LightsHeldSaid=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: events wait: %s over %s wait for the player (Dale's task is out), 2.5 game hours at most"),*Event,*LightPlace);}
+    if(!LightsHeldSaid){LightsHeldSaid=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: events wait: %s over %s wait for the player (%s), 2.5 game hours at most"),*Event,*LightPlace,bLureHeld?TEXT("the lure's hook, its signal caught or circled"):TEXT("Dale's task is out"));}
    }
   }
  }
@@ -2297,7 +2321,12 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
   const FS47EventPlaces* Places=PlacesOf(M);const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
   // LOOP-R10B: the barn already heard: the farm's marks are by its door, and something waits there
   if(BarnHeardAt>=0&&LightPlace==TEXT("farm"))ArmBarn();
-  else M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),P?FS47EventPlaces::AreaOf(*P):Scene,LightPlacePoint(LightPlace));
+  else
+  {
+   // HOOK-WAITS-20261203 (s47.hive.HookWaits): the lure's hook over its place leaves the Hive's mark there (MarkNext, as the carrier's trace)
+   if(LureHoldsHere())S47Crosstalk::GroundMark(M,M->Freeform->FarmSite.Get(),FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->Seed());
+   M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),P?FS47EventPlaces::AreaOf(*P):Scene,LightPlacePoint(LightPlace));
+  }
  }
  // After the first photograph a visit pays nothing more: what it gives is what it leaves at the antenna it was over (M7).
  if(Event==TEXT("dusk_orb")&&DuskOrb.VisitAfterPhoto()&&M&&M->Freeform)

@@ -377,6 +377,8 @@ private:
  // Lights seen from here (farm_lights) or heard of (town_lights): one draw from the list for either (Tom, 8 November).
  // bFixture: started by Force alone, as the older tests are: on the ground the player is on, where they can be seen.
  FString PickLightPlace(const FString& Id,bool bFixture=false) const;
+ // HOOK-WAITS-20261203 (S47Crosstalk.h, s47.hive.HookWaits): the lights on now are tonight's lure's hook over the place it pointed at.
+ bool LureHoldsHere() const;
  // Marked ground and a fragment: open ground within reach, in the area the player is in. False: none.
  bool PickTrace(FString& OutPlace,FVector& OutAt,bool bForced=false) const;
  bool bTracePlaced=false;
