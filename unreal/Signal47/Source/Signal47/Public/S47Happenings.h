@@ -1425,6 +1425,8 @@ private:
  // ---- what is drawn ----
  FProp* Prop(const FString& Kind);
  FProp* FindProp(const FString& Kind) const;
+ // PHOTO-GAZE-20261203: the drawn parts of a prop (for a sight line that passes the thing itself); appended to Out.
+ void PropParts(const FProp* P,TArray<UPrimitiveComponent*,TInlineAllocator<16>>& Out) const;
  // Tilt: laid on the slope it stands on (the ring), identity for what stands upright.
  void PoseProp(FProp& P,const FVector& Foot,double Yaw,const FQuat& Tilt=FQuat::Identity);
  // FIGURE-LIFE-20261122: a figure body with its life (S47FigureLife: the breath as Scale, the sway and lean in Tilt), posed every time it

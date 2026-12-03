@@ -72,6 +72,7 @@ namespace S47Gaze
 		int32 Night = 0;
 		EVerdict Verdict = EVerdict::Missed;
 		double Secs = 0, Dist = -1;
+		double EndedAt = -1; // PHOTO-GAZE-20261203: FPlatformTime::Seconds() at its end (a photograph just after may still make it seen)
 	};
 	SIGNAL47_API FString LogLine(const FRecord& R); // "S47: gaze <id> <verdict> <secs>s dist <m>m"
 
@@ -86,10 +87,13 @@ namespace S47Gaze
 		bool bGlance = false;   // any moment within GlanceDeg, clear
 		bool bLookingNow = false; // this frame within GlanceDeg and clear
 		double Dist = -1;       // the distance when last looked at (or last measured, never looked at)
+		double BeganAt = -1, EndedAt = -1; // PHOTO-GAZE-20261203: FPlatformTime::Seconds() at Begin and End (-1 not yet)
 
 		void Begin(const FString& InId, const FString& InKind, const FString& InPlace, int32 InNight);
 		void Tick(double Dt, const FSight& S);
-		EVerdict Verdict() const { return VerdictOf(Secs, bGlance); }
+		// VerdictOf(Secs, bGlance), or seen when a photograph showed it that night while it was open or within PhotoAfterS of its end
+		// (PhotoSeen; only with s47.photo.GazeProof 1)
+		EVerdict Verdict() const;
 		FRecord Record() const;
 		// The end: with s47.gaze.Log 1 the log line, the night's list and the journal. Not active: nothing. Returns the verdict.
 		EVerdict End();
@@ -102,6 +106,23 @@ namespace S47Gaze
 	SIGNAL47_API FWatcher* Find(const FString& Key);
 	SIGNAL47_API bool Close(const FString& Key);
 	SIGNAL47_API void ClosePrefix(const TCHAR* Prefix, bool bQuiet = false);
+
+	// PHOTO-GAZE-20261203 (S47PhotoGaze.h, s47.photo.GazeProof): a photograph showed Id on Night (in its frame, with a clear line from the
+	// lens). The open watcher of that id and night says seen from now (Verdict). A watcher already closed is made seen only when the
+	// photograph came within PhotoAfterS of its end (the lights going up after their wait): its line in the night's list is made seen,
+	// and that is said with its own log line ("S47: gaze <id> photo seen (after)") and a Hive journal entry, so the two agree. Returns how
+	// many closed lines were made seen. Kept for the session only (the last 32). PhotoLine: "S47: gaze <id> photo seen" (the caller's).
+	// Nothing with s47.photo.GazeProof 0 (PhotoSeenDuring false: every verdict exactly as before).
+	inline constexpr double PhotoAfterS = 10.;
+	SIGNAL47_API int32 PhotoSeen(const FString& Id, int32 Night);
+	// A photograph of Id on Night at a time in [From, To] (FPlatformTime seconds).
+	SIGNAL47_API bool PhotoSeenDuring(const FString& Id, int32 Night, double From, double To);
+	// Pure: a closed line (ended at EndedAt) is made seen by a photograph at PhotoAt.
+	inline bool UpgradesAfter(double EndedAt, double PhotoAt) { return EndedAt >= 0 && PhotoAt >= EndedAt && PhotoAt - EndedAt <= PhotoAfterS; }
+	SIGNAL47_API FString PhotoLine(const FString& Id);
+	SIGNAL47_API FString PhotoAfterLine(const FString& Id); // "S47: gaze <id> photo seen (after)"
+	// The self test only: the photographs kept so far forgotten (before and after its own, so it is the same every run).
+	SIGNAL47_API void ForgetPhotoSeenForTest();
 
 	// The night's list (the last 64), newest last; Readout: the latest night's, for F10 ("night N: ...").
 	SIGNAL47_API void Note(const FRecord& R);
