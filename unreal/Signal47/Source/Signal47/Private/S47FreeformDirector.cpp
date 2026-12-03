@@ -771,13 +771,26 @@ bool FS47FreeformDirector::LureHoldsHere()const
 // ANCHOR-YARD-20261203 (s47.anchor.Farm; S47FarmAnchors.h farm:mesa_light): the player on the farm anchor's Seat with the anchor free
 // tonight. The lights' draw keeps 250 m to the place, so from the yard it could never pick a place of the farm's and the mesa light never
 // came by itself; here it may pick the farm place itself (the anchor puts them 320 m off toward the mesa anyway). 0: never.
-static bool S47MesaYardSky(const US47Main* M)
+// Why not, in words for the log (nullptr: it holds). ANCHOR-FIX2-20261203: a run on the yard drew "array" with no word why.
+static const TCHAR* S47MesaYardWhyNot(const US47Main* M)
 {
- if(!S47FarmAnchors::On()||!M||!M->Freeform||!M->Player||!M->Web)return false;
+ if(!S47FarmAnchors::On())return TEXT("s47.anchor.Farm is 0");
+ if(!M||!M->Freeform||!M->Player||!M->Web)return TEXT("no player or world");
  double Rx=0,Rz=0;
- if(!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz))return false;
- if(!S47FarmAnchors::OnSeat(S47FarmAnchors::MesaCached(),Rx,Rz))return false; // (the cached anchor: asked from Eligible every tick)
- return S47FarmAnchors::Free(S47FarmAnchors::EAnchor::MesaLight,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ if(!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,Rx,Rz))return TEXT("the player's area has no road terms");
+ if(!S47FarmAnchors::OnSeat(S47FarmAnchors::MesaCached(),Rx,Rz))return TEXT("the player is not on the Seat"); // (the cached anchor, resolved on first use: asked from Eligible every tick)
+ if(!S47FarmAnchors::Free(S47FarmAnchors::EAnchor::MesaLight,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock())))return TEXT("the anchor is not free tonight (used, or its two nights' rest)");
+ return nullptr;
+}
+static bool S47MesaYardSky(const US47Main* M){return S47MesaYardWhyNot(M)==nullptr;}
+// One line each time the reason changes, and at most once in ten minutes for the same one (PickLightPlace is asked every scheduler tick).
+static void S47MesaYardSay(const FString& Why)
+{
+ static FString Last;static double LastAt=-1e9;
+ const double Now=FPlatformTime::Seconds();
+ if(Why==Last&&Now-LastAt<600.)return;
+ Last=Why;LastAt=Now;
+ UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: anchor farm:mesa_light: the yard's own sky not drawn: %s"),*Why);
 }
 FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)const
 {
@@ -789,7 +802,13 @@ FString FS47FreeformDirector::PickLightPlace(const FString& Id,bool bFixture)con
   Yard.MinM=0;Yard.MaxM=1600;Yard.FarShare=0;Yard.bSameArea=true;Yard.Only.Add(TEXT("farm"));
   const FString YardPick=Places->Pick(Yard,uint32(IncidentSerial)).Id;
   if(YardPick==TEXT("farm"))return YardPick;
+  // the farm refused by the draw's own needs: say which
+  const FS47EventPlace* YardFarm=Places->Find(TEXT("farm"));
+  const int32 YardNight=M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):0;
+  S47MesaYardSay(FString::Printf(TEXT("the place draw refused the farm (on the list %d, its area '%s' vs the player's '%s', held by a mission or a recovery team tonight %d, %.0f m off)"),
+   YardFarm?1:0,YardFarm?*FS47EventPlaces::AreaOf(*YardFarm):TEXT("-"),M&&M->Web?*M->Web->Area():TEXT("-"),Places->MissionHeld(YardNight).Contains(TEXT("farm"))?1:0,YardFarm?Places->DistanceFromPlayer(*YardFarm):-1.));
  }
+ else if(Id==TEXT("farm_lights")&&!bFixture&&S47FarmAnchors::On()){const TCHAR* YardWhy=S47MesaYardWhyNot(M);if(YardWhy)S47MesaYardSay(YardWhy);}
  // Seen from here (farm_lights): a few hundred metres off, across the ground the player is on. Heard of (town_lights): somewhere
  // off that ground, a drive away, and now and then a long way off. From the game's own seed, the night and the incident count (all saved): loading again before
  // they come gives the same place, not a new throw (GAME_BIBLE: "Områdebytte eller gjeninnlasting skal ikke produsere nye kast").
