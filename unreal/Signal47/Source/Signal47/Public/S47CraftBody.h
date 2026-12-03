@@ -89,7 +89,7 @@ private:
 	// UFO-BODIES2: a soft glow on each of its lamps (one billboard a lamp, at the mesh's lamp sockets; one material for the amber, one for the white)
 	TArray<TWeakObjectPtr<UMaterialBillboardComponent>> Halos;
 	TArray<float> HaloSize;
-	TWeakObjectPtr<UMaterialInstanceDynamic> HaloMids[2];
+	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> HaloMids; // UFO-BODIES3: one a lamp (each its own strength, pulse and lapses)
 	TWeakObjectPtr<UPointLightComponent> Under, Side;
 	TStrongObjectPtr<UStaticMesh> HiMesh, LoMesh; // both detail levels held while the body lives
 	S47CraftBody::EKind Picked = S47CraftBody::EKind::Disc;
