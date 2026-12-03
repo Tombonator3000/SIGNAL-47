@@ -45,6 +45,10 @@ namespace S47M1{SIGNAL47_API bool Reach();SIGNAL47_API bool Room6Seen();SIGNAL47
  // true when the set is on now (it was, or it woke). Nothing when there is no radio in the cab.
  SIGNAL47_API bool WakeCarRadio(US47Main* Main,double Secs);} // Room6Seen: M1-ROOM6SEEN-20261122 (cvar s47.m1.Room6Seen, default 1: the lit window of room 6 a blue additive glow card seen from the road, counted as seen only within 700 m, 0 = as d168); SoftGlow: M1-SOFTGLOW-20261122 (cvar s47.m1.SoftGlow, default 1: the town's glow a soft additive dome, 0 = the old ball); FarShade: cvar s47.m1.FarShade, default 1 (the far tall shade's cold fill, 0 = as d166); WhereIAm: M1-WHEREIAM-20261122 (cvar s47.m1.WhereIAm, default 1); Lull: M1-LULL-20261122; PowerFelt: M1-POWERFELT-20261122 (cvar s47.m1.PowerFelt, default 1)
 
+// HUMOR-LATE-20261203 (Tom 3 Dec approved TOTAL-PAKKE.md 5, cut 8): s47.happen.HumorLate 1: the humorous ones only in week one (to night 7)
+// and after the thirty nights (31 on); never on nights 8 to 30, nor on the week's case's night (its old exception gone). 0: as before.
+namespace S47HumorLate{inline constexpr int32 WeekOneLast=7,MonthLast=30;SIGNAL47_API bool On();SIGNAL47_API bool AllowedWith(bool bOn,int32 Night);SIGNAL47_API bool Allowed(int32 Night);}
+
 // Freeform only (Tom, 8 November: NIGHT31 proposals 1 to 8, and GEIGER). What can happen out in the night, each a real event in the
 // night's rhythm (Content/Director/director.json, system "night"): asked of FS47Rhythm before it starts, counted when it does, with
 // the rest after a danger. Each leaves something: a record, money, a bearing on the map, or a lead to a place.

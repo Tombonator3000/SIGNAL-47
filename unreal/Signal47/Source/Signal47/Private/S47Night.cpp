@@ -11,6 +11,10 @@
 #include "S47SaroYardReadable.h"
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
+#include "S47Hive.h"
+#include "S47HiveMark.h"
+#include "S47SkyVisitors.h"
+#include "S47Three.h"
 #include "S47FreeformWorld.h"
 #include "S47Openings.h"
 #include "S47FreeformDirector.h"
@@ -291,6 +295,26 @@ void US47Night::Init(US47Main* InM)
 		if (Place.StartsWith(TEXT("The "), ESearchCase::CaseSensitive)) Place = TEXT("the ") + Place.Mid(4);
 		Self->M->Story->Note(FString::Printf(TEXT("%s, %s. %s"), *S47Text::ClockText(Shot.Clock, false), *Place, FS47Album::FACE_LINE));
 		Self->RequestAutosave();
+	};
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, K): the lights a free frame may catch, for the fourth point the film keeps:
+	// week 1 any of the low lights on the week's one night, week 2 the lights on a night the Hive lures; never a row already laid as the mark
+	A.MarkLights = [Self](TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)
+	{
+		if (!Self.IsValid() || !S47HiveMark::RestOn() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->SkyVisitors || !Self->M->FieldCamera) return false;
+		FS47FreeformSession* Fs = Self->M->Freeform.Get();
+		const FS47SkyVisitors& Sky = *Self->M->SkyVisitors;
+		if (!Fs->RulesLive() || Sky.FormationData().MarkStage >= 0) return false;
+		const int32 MkNight = FS47FreeformSession::NightOf(Fs->Clock());
+		const S47HiveMark::EStage MkStage = S47HiveMark::StageFor(MkNight);
+		if (!S47HiveMark::PhotoStage(MkStage)) return false;
+		bool bHiveNight = MkStage == S47HiveMark::EStage::Three, bLureNight = false;
+		if (S47Hive::On()) for (const FS47HiveEmission& E : S47Hive::TonightEmissions()) if (E.Night == MkNight) { bHiveNight = true; bLureNight |= E.bLure; }
+		OutMk = S47HiveMark::For(S47HiveMark::EChannel::Photo, MkNight, Fs->Seed(), bHiveNight, bLureNight);
+		if (!OutMk.bShow) return false;
+		const FVector Eye = S47Three::ToThree(Self->M->FieldCamera->PhotoLoc);
+		for (const FVector& Pt : Sky.ShownPoints()) if (Sky.ClearLine(Eye, Pt)) OutLights.Add(Pt);
+		OutNight = MkNight;
+		return OutLights.Num() > 0;
 	};
 	Album = MakeShared<FS47Album>(MoveTemp(A));
 	{

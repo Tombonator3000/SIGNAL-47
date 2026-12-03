@@ -43,6 +43,13 @@ public:
  // the fourth first, 28-29 the fourth's place empty; week 4 (bOnPlayer) the fourth at Own (under the parked truck or where the player
  // stood) when it is near. Used by that Arm only; any other Arm lies as before.
  void MarkNext(const S47HiveMark::FMark& Mk,const FVector& Own,bool bOwn){NextMk=Mk;NextOwn=Own;bNextOwn=bOwn;bNextMk=true;}
+ // HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 G, 8.4): the Hive's own fresh marks at a week-3 lure's place, laid at the
+ // catch before anything lands: armed as Arm does, but with nothing coming to them and no second report (the act is what comes). Only
+ // on a site with nothing standing (S47HiveMark::FreshMayArm: not armed, raked, a week case's or a landing's, nor a field visit). A later
+ // Arm at the same place (the landing) keeps their layout (S47HiveMark::FreshKept). Saved ("hmFresh"). False: not laid.
+ bool ArmFresh(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
+ // The fresh marks stand at this place (the arrival reads them as the marks it found).
+ bool FreshAt(const FString& InPlace) const;
  bool Use();
  FString Label() const;
  bool Armed() const{return ClearAt>0;}
@@ -279,6 +286,7 @@ private:
  TWeakObjectPtr<AS47Web> Scene;
  TSharedPtr<uint8> Life;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Marks,Spots;
+ bool bHiveFresh=false; // HIVE-MARK3-20261203 (ArmFresh)
  S47HiveMark::FMark NextMk,CurMk; FVector NextOwn=FVector::ZeroVector,CurOwn=FVector::ZeroVector; bool bNextOwn=false,bCurOwn=false,bNextMk=false; // HIVE-MARK2-20261203
  TWeakObjectPtr<ULocalFogVolumeComponent> Haze;
  FS47Obj SpotSaro,SpotRoad;

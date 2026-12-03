@@ -41,6 +41,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Crosstalk.h"
+#include "S47Cryptid.h"
 #include "S47Hive.h"
 #include "S47Flow.h"
 #include "S47FreeformWorld.h"
@@ -3218,6 +3219,10 @@ void FS47Happenings::PlanTonight(int32 Night)
  PlanUnease(Night);
  PlanCues(Night);
 }
+static TAutoConsoleVariable<int32> CVarS47HumorLate(TEXT("s47.happen.HumorLate"),1,TEXT("HUMOR-LATE-20261203 (TOTAL-PAKKE.md 5, cut 8): 1 the humorous ones (the pink convertible, the singer, something tall and hairy, the small man at the pump) only in week one and after the thirty nights: never on nights 8 to 30, and never on the week's case's night. 0: as before (from night 7, once a week, the case's night excepted)."),ECVF_Default);
+bool S47HumorLate::On(){return CVarS47HumorLate.GetValueOnGameThread()!=0;}
+bool S47HumorLate::AllowedWith(bool bOn,int32 Night){return !bOn||Night<=WeekOneLast||Night>MonthLast;}
+bool S47HumorLate::Allowed(int32 Night){return AllowedWith(On(),Night);}
 void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool bCalm,bool bNoLanding,TMap<FString,double>& Out)
 {
  // The night's chance from director.json (per_night, times this week's worth of its level) and its hours (draw.at), so that they can
@@ -3235,6 +3240,8 @@ void FS47Happenings::DrawPlain(const FS47Rhythm* R,int32 Seed,int32 Night,bool b
  // M1-REACH-20261121 (audit gap 6): most weeks' humour comes in the evening instead, 22:30 to 01:30, for the singer or the car where the
  // player stands by one (BeginHumor holds the others to five); the rest still at the end of the night.
  if(S47M1::Reach())if(double* HumorAt=Out.Find(TEXT("humor")))if(FS47NightRhythm::Roll(Seed,Night,0x4d314855u)<.65f)*HumorAt=22.5+3.*FS47NightRhythm::Roll(Seed,Night,0x4d314856u);
+ // HUMOR-LATE-20261203 (s47.happen.HumorLate): none on nights 8 to 30 (the dice above are rolled as before, so the rest are not moved)
+ if(!S47HumorLate::Allowed(Night))Out.Remove(TEXT("humor"));
  Draw(TEXT("dogs_hush"),0x444f4753u,1,.3f,20.5,5.);
  Draw(TEXT("phone_empty"),0x50484f4eu,2,.2f,21.,4.);
  Draw(TEXT("animals_flee"),0x414e494du,1,.25f,21.,5.);
@@ -3634,7 +3641,11 @@ bool FS47Happenings::PlayPromised(const FString& Id,FString& Why)
  const TCHAR* No=S47Tension::PlayRefusal(bOn,!bOn&&Last&&*Last==F->Day(),IsDanger(Id),Plan.Contains(Id),!bOn&&Now.bDanger&&!Now.Id.IsEmpty(),true);
  if(!No&&!bOn&&!MayStart(Id))No=S47Tension::PlayRefusal(false,false,false,false,false,false);
  if(No){Why=No;return false;}
- return bOn||StartEvent(Id,FString(),false,Why);
+ if(bOn)return true;
+ S47Cryptid::ExemptNext(true); // CRYPTID-QUIET-20261203: a circled promise is kept whatever the quiet
+ const bool bPlayed=StartEvent(Id,FString(),false,Why);
+ S47Cryptid::ExemptNext(false);
+ return bPlayed;
 }
 double FS47Happenings::MustFeelBetween(double From,double To,FString& OutId) const
 {
@@ -3976,11 +3987,15 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  const TCHAR* SpineLead=SpineLeadOf(Night);
  const bool bSpine=!bForced&&SpineLead&&Id==SpineLead;
  if(bSpine&&!Due(Id)){Why=TEXT("outside the lead's window or already played");return false;}
+ // CRYPTID-QUIET-20261203 (S47Cryptid): in a cryptid's quiet none of the crew's things start (the Hive keeps off; no clock runs ahead),
+ // and with s47.cryptid.Arc the woman by the road only on her one night of week three. Never the spine's lead, a big night or a promise kept.
+ if(!bForced&&!bSpine&&S47Cryptid::Refuses(Id,F->Seed(),Night,S47Cryptid::Yields()?1.:S47Cryptid::Here(),Why))return false;
  const bool bGround=!S47Hap::Background(Id);
  if(bGround&&!Now.Id.IsEmpty()){Why=FString::Printf(TEXT("%s is on"),*Now.Id);return false;}
  // CRIT9-20261109: from ten to two the night is the week's case's (FS47WeekCase::HoldsFarm): nothing on the ground but the humor.
  const bool bRoadToCase=bSpine&&Night==7&&F->WeekCase&&!F->WeekCase->HoldsGround();
- if(!bForced&&bGround&&Id!=TEXT("humor")&&((!bRoadToCase&&FS47WeekCase::HoldsFarm(M))||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
+ // HUMOR-LATE-20261203 (s47.happen.HumorLate): the humour's exception is gone; the week's case holds its night from it too
+ if(!bForced&&bGround&&(Id!=TEXT("humor")||S47HumorLate::On())&&((!bRoadToCase&&FS47WeekCase::HoldsFarm(M))||FS47WeekCasePost::HoldsPlace(M))){Why=TEXT("the week's case has the night");return false;}
  // D46-20261110 (D46-11): the event's script may hold it back by its gates (Content/Director/Events/<id>.json); never an F10 start.
  if(!bForced&&!S47EventScript::Allows(M,Id,Why))return false;
  // N1110 (ANIMALS-20261108): out on foot, the animals go first (a covey up all at once, a coyote stopped and staring) and the event follows
@@ -6081,6 +6096,7 @@ bool FS47Happenings::BeginHumor(const FString& Variant,bool bForced,FString& Why
 {
  auto* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ if(!bForced&&!S47HumorLate::Allowed(Night)){Why=TEXT("not in weeks two to four");return false;} // HUMOR-LATE-20261203
  if(!bForced&&Night-HumorNight<7){Why=TEXT("once a week at most");return false;}
  if(!bForced&&F->Director&&F->Director->DangerTonight()>0){Why=TEXT("not on a night with a danger");return false;}
  if(!bForced&&MetTotal<=0&&F->TimesTaken()<=0){Why=TEXT("nothing real has come yet");return false;}
@@ -6263,7 +6279,9 @@ bool FS47Happenings::BeginFigure(const FString& Variant,bool bForced,FString& Wh
  if(!bForced&&!MayStart(TEXT("figure_near"))){Why=TEXT("the rhythm says not now");return false;}
  // Tom's Nordic or Cosmic some nights, when this build has them; the shade otherwise (S47RoadGlimpse::FigureFor, the seed's).
  // F10's Variant: one of them, or shade (F10-NORDIC-COSMIC-20261109).
- const FString Body=S47RoadGlimpse::FigureFor(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),0x46494731u,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Quiet, TOTAL-PAKKE 8 item 5): out in the county it is the Shadow Man's body (the shade, black;
+ // never the humor's brown one), unless F10 asks for one by name.
+ const FString Body=S47Cryptid::NearIsShade(Variant)?FString():S47RoadGlimpse::FigureFor(F->Seed(),FS47FreeformSession::NightOf(F->Clock()),0x46494731u,[](const TCHAR* Path){return S47Hap::Exists(Path);},Variant);
  if(!Prop(S47Hap::ShadeKind(Body))||!Prop(TEXT("lander"))){Why=TEXT("nothing to draw it with");return false;}
  const FS47Cam Cam=FS47Cam::Of(M->Player);
  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
@@ -9392,6 +9410,21 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
   const bool bPart=Short(5,20,TEXT("x")).Contains(TEXT("$5 of the $20"))&&ReportFound(5,TEXT("the wash")).Contains(TEXT("$5"))&&RigPaid(5).Contains(TEXT("$5"))&&JarFound(4,TEXT("the ring")).Contains(TEXT("$4"));
   Check(bFull&&bNone&&bPart,TEXT("CRIT6: the pickup's reward, the geiger jar and the stuck rig say what they paid, and past the week's cap say so with no dollar promised"));
  }
+ // HUMOR-LATE-20261203 (s47.happen.HumorLate): the humorous ones only in week one and after night 30; never drawn on nights 8 to 30
+ {
+  bool bRule=true;
+  for(int32 Night=1;Night<=45;++Night)bRule&=S47HumorLate::AllowedWith(true,Night)==(Night<=7||Night>30)&&S47HumorLate::AllowedWith(false,Night);
+  const bool bHumorOn=S47HumorLate::On();
+  int32 InMonth=0,Outside=0;
+  for(int32 HumorSeed=1;HumorSeed<=60;++HumorSeed)for(int32 Night=1;Night<=40;++Night)
+  {
+   TMap<FString,double> HumorPlan;
+   DrawPlain(nullptr,HumorSeed,Night,false,false,HumorPlan);
+   if(!HumorPlan.Contains(TEXT("humor")))continue;
+   if(Night>=8&&Night<=30)++InMonth;else ++Outside;
+  }
+  Check(bRule&&(!bHumorOn||(InMonth==0&&Outside>0)),FString::Printf(TEXT("humour only in week one and after night 30 with s47.happen.HumorLate (%d drawn on nights 8-30, %d outside)"),InMonth,Outside));
+ }
  OK&=S47RoadGlimpse::SelfTest(Lines);
  OK&=S47FigureRig::SelfTest(Lines); // (RIG-NORDIC-COSMIC-20261122: the Nordic's and the Cosmic one's clips by name, the turn, the gait, the fallback)
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
@@ -9407,6 +9440,7 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  OK&=FS47Exposed::SelfTest(Lines); // SCEN-CE5-20261121
  OK&=FS47RedHill::SelfTest(Lines); // SCEN-REDHILL-20261122
  OK&=S47EarlyJN::SelfTest(Lines); // SCEN-JN-EARLY-20261122: J to N woven into weeks two to four (s47.scen.EarlyJN)
+ OK&=S47Cryptid::SelfTest(Lines); // CRYPTID-QUIET-20261203: the cryptids' quiet, the photograph's one less, s47.cryptid.Arc
  // M7: the first big night's plan, its save and its words (S47BigNight.cpp).
  OK&=BigSelfTest(Lines);
  // D46-20261110 (D46-3): the first day's script (S47FirstDay.cpp).

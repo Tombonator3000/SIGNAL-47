@@ -1,4 +1,5 @@
 #include "S47ShadowMan.h"
+#include "S47Cryptid.h"
 #include "S47NightRhythm.h"
 #include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
@@ -27,6 +28,8 @@ FString FS47ShadowMan::PlaceFor(int32 Seed){(void)Seed;return TEXT("cinema");}
 bool FS47ShadowMan::HisNight(int32 Seed,int32 Night)
 {
  if(!NightOpen(Night))return false;
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Arc): nights 22 to 27 by his draw, 29 always (standing only), not 28 nor 30
+ if(bool bArcHis=false;S47Cryptid::ShadowArcNight(Night,bArcHis))return bArcHis;
  const int32 First=FirstNight+FMath::Min(2,int32(FS47NightRhythm::Roll(Seed,1,S47ShadowManLocal::SaltFirst)*3.f));
  return Night==First||FS47NightRhythm::Roll(Seed,Night,S47ShadowManLocal::SaltNight)<S47AlienAgenda::CryptidShare(NightShare,Night); // (AGENDA2-20261124: raised in the gap)
 }
@@ -67,8 +70,13 @@ void FS47ShadowMan::Down(FOut& O,EGone Why)
  P=DoneN==StepNight&&StepNight>0?EPhase::Done:EPhase::Omen;
 }
 
-FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& In)
+FS47ShadowMan::FOut FS47ShadowMan::Step(double Dt,const FIn& InGiven)
 {
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Arc): night 29 he only stands, from 03:00: no chase, no lost time (the Plaza is the one place
+ // the crew will not come that night, and he is in it). The forced test night as before.
+ FIn InArc=InGiven;
+ if(!InArc.bForced&&S47Cryptid::ShadowStandOnly(InArc.Night)){InArc.bDangerOk=false;InArc.bTakeOk=false;if(InArc.Hour<S47Cryptid::StandFromHour)InArc.Hour=0;}
+ const FIn& In=InArc;
  FOut O;
  if(In.Night!=StepNight)
  {

@@ -1,5 +1,6 @@
 #include "S47Story.h"
 #include "S47DreadPrinter.h"
+#include "S47HiveMark.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Evening.h"
@@ -454,6 +455,11 @@ void AS47Story::OpsRan(const FString& Cmd, const FString& Result)
 	OpsLines.Append(Lines);
 	if (OpsLines.Num() > 9) OpsLines.RemoveAt(0, OpsLines.Num() - 9);
 	if (Audio.IsValid()) Audio->Play(TEXT("beep_1400_short"), 0.2f);
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest): the log listed with the line that does not belong on it, its dots at the end: the operator
+	// has had it on the screen (the Hive leans on the log)
+	if (S47HiveMark::RestOn())
+		if (US47Main* Mn = US47Main::Get(this); Mn && Mn->IsFreeform() && Mn->Freeform)
+			for (const FString& Ln : Lines) if (S47HiveMark::OpsCarries(Ln)) { S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine, FS47FreeformSession::NightOf(Mn->Freeform->Clock())); break; }
 	// openOps onCommand: if (this.phase === 'ch5') this.ch5.terminalCommand(c) (the terminal hands it on upper case)
 }
 

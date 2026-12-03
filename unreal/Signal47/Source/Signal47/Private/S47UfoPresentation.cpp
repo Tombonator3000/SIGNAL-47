@@ -42,6 +42,8 @@ struct FS47UfoPresentation::FVisual
 	TWeakObjectPtr<UStaticMeshComponent> Hull;
 	TWeakObjectPtr<UStaticMeshComponent> Lamps[3], Halos[3], Core, CoreHalo;
 	TWeakObjectPtr<UMaterialInstanceDynamic> LampMids[3], HaloMids[3], CoreMid, CoreHaloMid;
+	TWeakObjectPtr<UStaticMeshComponent> Lamp4, Halo4; // HIVE-MARK3-20261203: the fourth lamp
+	TWeakObjectPtr<UMaterialInstanceDynamic> Lamp4Mid, Halo4Mid;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Dust, Haze;
 	TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> DustMids, HazeMids;
 	TArray<TWeakObjectPtr<UStaticMeshComponent>> Meshes;
@@ -85,6 +87,7 @@ struct FS47UfoPresentation::FVisual
 		Meshes.Reset(); Dust.Reset(); DustMids.Reset(); Haze.Reset(); HazeMids.Reset();
 		Hull.Reset(); Core.Reset(); CoreHalo.Reset(); CoreMid.Reset(); CoreHaloMid.Reset();
 		for (int32 I = 0; I < 3; ++I) { Lamps[I].Reset(); Halos[I].Reset(); LampMids[I].Reset(); HaloMids[I].Reset(); }
+		Lamp4.Reset(); Halo4.Reset(); Lamp4Mid.Reset(); Halo4Mid.Reset();
 		Beam.Reset(); RimLight.Reset(); NearLight.Reset(); bReady = false;
 		Lift.Reset(); // (its components go with it; on teardown with the web)
 	}
@@ -157,6 +160,12 @@ bool FS47UfoPresentation::Prepare()
 		auto* H = V.Material(Glow, Red, true); V.HaloMids[I] = H;
 		V.Halos[I] = V.Mesh(TEXT("S47UfoHalo"), Plane, H);
 	}
+	{
+		auto* M4 = V.Material(Lit, Red, false); V.Lamp4Mid = M4;
+		V.Lamp4 = V.Mesh(TEXT("S47UfoLamp4"), Sphere, M4);
+		auto* H4 = V.Material(Glow, Red, true); V.Halo4Mid = H4;
+		V.Halo4 = V.Mesh(TEXT("S47UfoHalo4"), Plane, H4);
+	}
 	auto* CoreM = V.Material(Lit, NearWhite, false); V.CoreMid = CoreM;
 	V.Core = V.Mesh(TEXT("S47UfoUndersideCore"), Sphere, CoreM);
 	auto* CoreH = V.Material(Glow, NearWhite, true); V.CoreHaloMid = CoreH;
@@ -221,8 +230,10 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	for (int32 I = 0; I < 3; ++I)
 	{
 		const FVector At = S47Three::ToUE(F.Position + Offsets[I] - FVector(0, Drop, 0));
-		double Pulse = F.bCalm ? 1. : .89 + .11 * FMath::Sin(F.Seconds * .8 + I * 2.1);
-		const FLinearColor Base = I == 1 ? FMath::Lerp(Red, WarmWhite, .3f) : Red;
+		// (HIVE-MARK3-20261203: with a fourth on the ring the three are equal: one colour, one pulse, one glint)
+		const int32 Own = F.bFourth ? 0 : I;
+		double Pulse = F.bCalm ? 1. : .89 + .11 * FMath::Sin(F.Seconds * .8 + Own * 2.1);
+		const FLinearColor Base = Own == 1 ? FMath::Lerp(Red, WarmWhite, .3f) : Red;
 		FLinearColor Color = FMath::Lerp(Base, NearWhite, float(F.NearWhite));
 		// UFO-TWINKLE-20261110: the sky lights' own glint (FS47SkyGlint, 9 Nov) at a quarter of its pace, per lamp: bigger core and halo,
 		// slow size and colour drift. Calm flashes damp it to a fifth; F10's plain comparison draws the old lamps.
@@ -230,7 +241,7 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 		if (!FS47SkyGlint::Plain())
 		{
 			double Swell = 1.;
-			const FVector Gain = FS47SkyGlint::Gains(F.Seconds * .25, 100 + I, FMath::DegreesToRadians(20.), &Swell);
+			const FVector Gain = FS47SkyGlint::Gains(F.Seconds * .25, 100 + Own, FMath::DegreesToRadians(20.), &Swell);
 			const double Damp = F.bCalm ? .2 : 1., Mean = (Gain.X + Gain.Y + Gain.Z) / 3.;
 			Pulse *= 1. + Damp * (Mean - 1.);
 			Color.R *= float(1. + Damp * (Gain.X / Mean - 1.)); Color.G *= float(1. + Damp * (Gain.Y / Mean - 1.)); Color.B *= float(1. + Damp * (Gain.Z / Mean - 1.));
@@ -243,6 +254,35 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 		V.Billboard(V.Halos[I].Get(), At, F.Width * (.19 + .09 * F.NearWhite) * HaloK, EyeUE);
 		V.HaloMids[I]->SetVectorParameterValue(TEXT("Color"), Color);
 		V.HaloMids[I]->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse * (.65 + F.NearWhite)));
+	}
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest): the fourth lamp, off the ring's step (too near the middle, on past the third or before the
+	// first, or under the middle) and lit only on the motif's early beat; the three stand equal
+	if (V.Lamp4.IsValid() && V.Halo4.IsValid() && V.Lamp4Mid.IsValid() && V.Halo4Mid.IsValid())
+	{
+		if (F.bFourth)
+		{
+			const double LampR[3] = { -.31, .31, 0. }, LampF[3] = { .16, .16, -.32 };
+			const double Steps4 = Bounded(F.FourthSteps, -3., 6., 2.62);
+			const int32 Step0 = FMath::FloorToInt(Steps4);
+			const double Part4 = Steps4 - double(Step0);
+			const int32 IdxA = ((Step0 % 3) + 3) % 3, IdxB = (IdxA + 1) % 3;
+			const double AngA = FMath::Atan2(LampF[IdxA], LampR[IdxA]), AngB = FMath::Atan2(LampF[IdxB], LampR[IdxB]);
+			const double Ang4 = AngA + Part4 * FMath::UnwindRadians(AngB - AngA);
+			double RingK = 0.;
+			for (int32 I = 0; I < 3; ++I) RingK += FMath::Sqrt(LampR[I] * LampR[I] + LampF[I] * LampF[I]) / 3.;
+			const double Rad4 = F.Width * RingK * Bounded(F.FourthRadiusK, 0., 1.5, 1.);
+			const FVector At4 = S47Three::ToUE(F.Position + Right * (FMath::Cos(Ang4) * Rad4) + F.Forward * (FMath::Sin(Ang4) * Rad4) - FVector(0, Drop, 0));
+			const double Pulse4 = F.bCalm ? FMath::Max(.5, Bounded(F.FourthPulse, 0., 1., 0.)) : Bounded(F.FourthPulse, 0., 1., 0.);
+			const FLinearColor Color4 = FMath::Lerp(Red, NearWhite, float(F.NearWhite));
+			const double Size4 = FS47SkyGlint::Plain() ? 1. : FS47SkyGlint::SizeScale;
+			V.Lamp4->SetWorldLocation(At4); V.Lamp4->SetWorldScale3D(FVector(F.Width * .035 * Size4)); V.Lamp4->SetVisibility(true);
+			V.Lamp4Mid->SetVectorParameterValue(TEXT("Color"), Color4);
+			V.Lamp4Mid->SetScalarParameterValue(TEXT("EmissivePower"), float(F.Opacity * Pulse4 * (7 + 7 * F.NearWhite)));
+			V.Billboard(V.Halo4.Get(), At4, F.Width * (.19 + .09 * F.NearWhite) * Size4 * 1.25, EyeUE);
+			V.Halo4Mid->SetVectorParameterValue(TEXT("Color"), Color4);
+			V.Halo4Mid->SetScalarParameterValue(TEXT("Brightness"), float(F.Opacity * Pulse4 * (.65 + F.NearWhite)));
+		}
+		else { V.Lamp4->SetVisibility(false); V.Halo4->SetVisibility(false); }
 	}
 	const FVector CoreAt = PositionUE - FVector(0, 0, (Drop + .08) * 100);
 	const double CoreK = F.Opacity * FMath::Max(F.Beam, F.NearWhite);
@@ -346,6 +386,7 @@ TArray<UStaticMeshComponent*> FS47UfoPresentation::PhotoParts() const
 	};
 	Add(Visual->Hull.Get());
 	for (const auto& L : Visual->Lamps) Add(L.Get());
+	Add(Visual->Lamp4.Get()); // HIVE-MARK3-20261203 (only while it is lit and shown)
 	return Out;
 }
 S47J::FObj FS47UfoPresentation::Readback() const

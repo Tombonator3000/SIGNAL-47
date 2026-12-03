@@ -105,7 +105,7 @@ namespace
 	// HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 B): and the Hive's carrier's key in each row (X where it stood, Y how bright),
 	// drawn by its beats themselves: the fourth keyed below the carrier stands early and to the side; the burn is what the phosphor holds
 	// in week 4 after the carrier has gone (BurnAt: when it went)
-	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; FVector2f Xt[S47RxLFallMost]; FVector2f Burn[S47RxLFallMost]; double BurnAt = -1e9; bool bXtWas = false, bBurnWeek = false; uint32 MarkSession = 0; };
+	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; FVector2f Xt[S47RxLFallMost]; FVector2f Burn[S47RxLFallMost]; double BurnAt = -1e9; bool bXtWas = false, bBurnWeek = false; uint32 MarkSession = 0; double MarkSeenS = 0, MarkSeenAt = -1e9; };
 	// What the monitor heard as a row is written: the beats' kick over the row (the line brighter on a beat, fainter between) and the
 	// neighbour's key. Null: the rows as before.
 	struct FS47RxLFallHeard { float Kick = 1.f, KeyAt = -1.f, KeyDown = 0.f, XtAt = -1.f, XtDown = 0.f; };
@@ -346,7 +346,7 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 	// HIVE-MARK-20261203 (s47.hive.Mark): the Hive's carrier keyed into the rows. Its pattern's key at the carrier (week 1 the survey's
 	// three); its mark's beats from week 2, the fourth half a kHz below (drawn at least a dot's width aside, or the hook would not read);
 	// week 3 the mark shows 0.6 s before it is heard (the newest row has the fourth before the beat)
-	if (Fall.MarkSession != S47HiveMark::Session()) { Fall.MarkSession = S47HiveMark::Session(); Fall.BurnAt = -1e9; Fall.bXtWas = Fall.bBurnWeek = false; } // (a new game or a load: no burn carried over)
+	if (Fall.MarkSession != S47HiveMark::Session()) { Fall.MarkSession = S47HiveMark::Session(); Fall.BurnAt = -1e9; Fall.bXtWas = Fall.bBurnWeek = false; Fall.MarkSeenS = 0; Fall.MarkSeenAt = -1e9; } // (a new game or a load: no burn carried over)
 	S47Crosstalk::FLive Xt;
 	const bool bXt = !Now.bCalm && S47Crosstalk::LiveNow(Xt) && Xt.bHive && Xt.Mark.bShow;
 	if (bXt)
@@ -365,6 +365,14 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 			Heard.XtDown = bFourth ? .7f : .95f;
 		}
 		else if (Xt.bKeyed) { Heard.XtAt = Here; Heard.XtDown = Xt.Mark.Stage == S47HiveMark::EStage::Three ? .45f : .3f; }
+	}
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest): the mark keyed into the rows while the waterfall is on the screen, a few seconds of it: the
+	// operator has seen it there (the Hive leans on the receiver)
+	if (bXt && Xt.Mark.Stage != S47HiveMark::EStage::Three && Xt.Night > 0 && S47HiveMark::RestOn())
+	{
+		const double SeenStep = T - Fall.MarkSeenAt; Fall.MarkSeenAt = T;
+		if (SeenStep > 0. && SeenStep < .5) Fall.MarkSeenS += SeenStep;
+		if (Fall.MarkSeenS >= S47HiveMark::FallSeenS) { Fall.MarkSeenS = 0; S47HiveMark::NoteNoticed(S47HiveMark::EChannel::Waterfall, Xt.Night); }
 	}
 	S47RxLFallStep(Fall, Now, T, bHeard || bXt ? &Heard : nullptr);
 	// week 4: the phosphor holds the mark for 90 s after the carrier has gone, faint green, as if burnt in

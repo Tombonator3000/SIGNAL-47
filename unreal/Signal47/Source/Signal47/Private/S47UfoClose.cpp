@@ -14,6 +14,7 @@
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
 #include "S47IndoorDread.h"
+#include "S47LightAct.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
@@ -46,6 +47,18 @@ namespace S47UfoCloseLocal
 		const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::Lights, Night, M->Freeform->Seed(), true, false);
 		if (Mk.bShow) S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights, Night);
 		return S47HiveMark::LampPulse(Mk, T, Period, Fallback);
+	}
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, 8.7): the Hive's craft carries a fourth lamp off its ring of three,
+	// lit early in the pulse (week 3 first, week 4 under the middle, over the player); none in week 1 or 28-29. Asked as MarkPulse asks
+	// (an act, not a lure), so the fourth and the three equal lamps come and go together (week 2: the mark is on lures only, so neither)
+	void FourthLamp(const US47Main* M, int32 Night, double T, double Period, FS47UfoPresentation::FFrame& Fr)
+	{
+		if (!M || !M->Freeform || !S47HiveMark::RestOn()) return;
+		const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::Lights, Night, M->Freeform->Seed(), true, false);
+		double Steps = 0, RadK = 1;
+		if (!Mk.bShow || !S47HiveMark::LampSlot(Mk.Stage, Steps, RadK)) return;
+		Fr.bFourth = true; Fr.FourthSteps = Steps; Fr.FourthRadiusK = RadK; Fr.FourthPulse = S47HiveMark::FourthLampPulse(Mk, T, Period);
+		S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights, Night);
 	}
 	TAutoConsoleVariable<int32> CvStays(TEXT("s47.ufo.LandingStays"), 1, TEXT("UFO-CLOSE-20261203 (2): from night 15 a landing waits on the ground (lamps low, the gear and the animals near it disturbed) until the player is within 150 m, holds while looked at, and lifts straight up, fast and silent; close, a field record. 0: as before."));
 	TAutoConsoleVariable<int32> CvCar(TEXT("s47.ufo.CarDiesCraft"), 1, TEXT("UFO-CLOSE-20261203 (3): from night 8 and 22:00, about half of car_dies: the craft hangs silent over the truck 2 to 4 s (light down through the windshield, the compass spins, the radio a bare carrier, the engine dies), then gone and the engine catches. Never with the truck pulse or a scripted stall. 0: as before."));
@@ -257,6 +270,7 @@ namespace S47UfoCloseLocal
 			const double Pulse = MarkPulse(M, P.Night, P.T, .55, .5 + .5 * FMath::Sin(P.T * 2.4));
 			Fr.Beam = .15 + .35 * Near * Pulse; Fr.NearWhite = .25 + .45 * Near * Pulse;
 			Fr.bCalm = M->Flow && M->Flow->bCalmFlash;
+			FourthLamp(M, P.Night, P.T, .55, Fr);
 			U->Show(Fr);
 		}
 		// felt in the chest while it is over: long, low, soft (RUMBLE Low)
@@ -319,6 +333,14 @@ namespace S47UfoCloseLocal
 		// its hour: drawn by the seed between 22:30 and 03:00
 		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
 		if (M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || Held(M) || S.P.bOn || M->Freeform->PowerFault()) return;
+		// LIGHTS-ONE-20261203 (s47.lights.NoOverlap): once a game, and only as the night's one light act (the Hive's pick holds the night);
+		// asked only once its night, hour and place have come (the findings are read back at most once a frame then)
+		if (S47LightAct::NoOverlap())
+		{
+			bool bHadBefore = S.SaroDoneNight > 0 && S.SaroDoneNight != Night;
+			for (int32 Before = S47UfoClose::SaroFromNight; Before < Night && !bHadBefore; ++Before) bHadBefore |= SaroHad(M, Before);
+			if (!S47LightAct::WindowsWith(true, bHadBefore) || !S47LightAct::May(TEXT("saro_windows"), Night, Hour)) return;
+		}
 		const FVector Chest(M->Player->Pos.X, M->Player->FloorY + 1.25, M->Player->Pos.Z);
 		// from above the north glass first (S47WindowWarn's plane and panes), else any window that reaches the player
 		FVector From;
@@ -332,6 +354,7 @@ namespace S47UfoCloseLocal
 			Pane = FS47WindowWarn::PaneAt(Chest + (From - Chest) * K);
 		}
 		S.SaroDoneNight = Night;
+		S47LightAct::Note(TEXT("saro_windows"), Night);
 		S.W = FSaro(); S.W.bOn = true; S.W.bWay = true; S.W.From = From; S.W.Night = Night; S.W.Clock = M->Freeform->Clock(); S.W.Pane = Pane;
 		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: light at SARO's windows from above, night %d %s (north pane %d)"), Night, *Hm(S.W.Clock), Pane);
 	}
@@ -575,6 +598,7 @@ bool S47UfoClose::CarCraftStep(US47Main* M, double Age, const FVector& TruckAt, 
 		Fr.Seconds = Age; Fr.Width = 12; Fr.Opacity = 1. - FMath::Clamp(Out, 0., 1.);
 		Fr.Beam = bOver ? 1. : .3; Fr.NearWhite = bOver ? .9 : .4; Fr.bSlowBeam = bOver;
 		Fr.bCalm = M->Flow && M->Flow->bCalmFlash;
+		S47UfoCloseLocal::FourthLamp(M, C.Night, Age, .3, Fr);
 		U->Show(Fr);
 	}
 	if (Tr) { Tr->LightFromAbove(bOver ? .85 + .15 * (2. * S47UfoCloseLocal::MarkPulse(M, C.Night, Age, .3, .5 + .5 * FMath::Sin(Age * 9.)) - 1.) : 0.); C.bLit = true; } // the light pours in through the windshield

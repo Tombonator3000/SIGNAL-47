@@ -118,7 +118,10 @@ bool FS47FreeformDirector::StartArrayOrbsFlat(bool bOwed)
  const bool bDue=bAOrbsTest||bOwed||DuskOrb.Ready(Clock)||((bTestOrbNight||(M->Flow&&!M->Flow->bDevRun&&!M->Freeform->QuietNight(M->Freeform->Day())))&&DuskOrb.ReadyNight(Clock));
  if(!bDue)return false;
  NextLightPlace=TEXT("land:flat_north");
- if(!Start(TEXT("farm_lights"),bAOrbsTest)){NextLightPlace.Empty();return false;} // (refused, before dark or on a held night: the visit comes at the array)
+ bSpineLight=true; // LIGHTS-ONE-20261203: the scenario's own visit is authored: never refused for the night's light act (it takes it)
+ const bool bFlatStarted=Start(TEXT("farm_lights"),bAOrbsTest);
+ bSpineLight=false;
+ if(!bFlatStarted){NextLightPlace.Empty();return false;} // (refused, before dark or on a held night: the visit comes at the array)
  DuskOrb.Started(Clock); // the visit's opportunity is spent, as the dusk orb's own would be
  if(!bAOrbsVisit)ArrayOrbsTake(TEXT("farm_lights"));
  Changed();

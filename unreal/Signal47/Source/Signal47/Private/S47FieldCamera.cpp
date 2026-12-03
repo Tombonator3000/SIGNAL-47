@@ -13,6 +13,7 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "S47CameraKit.h"
 #include "S47Canvas.h"
+#include "S47Cryptid.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47HUD.h"
@@ -25,6 +26,7 @@
 #include "SS47Widgets.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FieldCamera, Log, All);
+namespace S47FieldCameraCryptid { void OneLess(const US47FieldCamera& Cam, UWorld* World, TArray<FColor>& Px, int32 W, int32 H); } // CRYPTID-QUIET-20261203 (end of file)
 
 // ---------- Photo ----------
 
@@ -283,6 +285,7 @@ bool US47FieldCamera::Expose(const FS47ExposeOptions& O, TArray<FColor>& OutPrin
 		Raw.Init(FColor(0, 0, 0, 255), PHOTO_W * PHOTO_H);
 	}
 	if (O.Post) O.Post(Raw, PHOTO_W, PHOTO_H);
+	S47FieldCameraCryptid::OneLess(*this, M && M->Web ? M->Web->GetWorld() : nullptr, Raw, PHOTO_W, PHOTO_H); // CRYPTID-QUIET-20261203
 	MakePrint(Raw, O.Caption, O.Time, O.Seed, OutPrint);
 	return bOk;
 }
@@ -318,6 +321,7 @@ FS47Snap US47FieldCamera::Snap(const FS47SnapOptions& O)
 		if (!bOk || S.Px.Num() != S.W * S.H) S.Px.Init(FColor(0, 0, 0, 255), S.W * S.H);
 		if (O.Post) O.Post(S.Px, S.W, S.H);
 	}
+	{ UWorld* const CryWorld = M && M->Web ? M->Web->GetWorld() : nullptr; S47FieldCameraCryptid::OneLess(*this, CryWorld, S.Px, S.W, S.H); S47FieldCameraCryptid::OneLess(*this, CryWorld, S.Neg, S.NegW, S.NegH); } // CRYPTID-QUIET-20261203
 	S.Mean = FilmLook(S.Px, S.W, S.H, O.Seed);
 	return S;
 }
@@ -625,4 +629,28 @@ bool US47FieldCamera::SelfTest(TArray<FString>& Lines)
 		Check(F->InFrame(FVector(9.5, 9.0, -42), 0.22, 0.78, 0.23, 0.78) && !F->InFrame(FVector(9.5, 9.0, -42), 0.36, 0.62, 0.30, 0.65), TEXT("inFrame with Unity's y from the bottom"));
 	}
 	return bOk;
+}
+
+// CRYPTID-QUIET-20261203 (S47Cryptid, TOTAL-PAKKE 7.4 point 5 and 8 item 10): the photograph's one less. Where a cryptid's body stands in the
+// frame (S47Cryptid::Bodies, the lens's own projection) the film took nothing: a black, unexposed patch a little wider than the figure, soft
+// and a touch uneven at the edge as a fault in the film is, under the film look's grain (and in the negative, so the enlarger finds it too).
+// The frame's number and its data back are as they are. s47.cryptid.Quiet 0, or nothing of theirs out: nothing.
+namespace S47FieldCameraCryptid
+{
+	void OneLess(const US47FieldCamera& Cam, UWorld* World, TArray<FColor>& Px, int32 W, int32 H)
+	{
+		if (W <= 0 || H <= 0 || Px.Num() != W * H || !S47Cryptid::On()) return;
+		TArray<FVector> Feet;
+		if (S47Cryptid::Bodies(Feet) <= 0) return;
+		const FVector Lens = S47Three::ToThree(Cam.PhotoLoc);
+		for (const FVector& Foot : Feet)
+		{
+			if (FVector::Distance(Foot, Lens) > S47Cryptid::PhotoM) continue;
+			const FS47Projection Low = Cam.Project(Foot), High = Cam.Project(Foot + FVector(0, 1.9, 0));
+			if (!Low.bFront || !High.bFront) continue;
+			// a figure behind a wall or a hill leaves the wall as it is (the lens must see its chest)
+			if (!S47Cryptid::LensSees(World, Cam.PhotoLoc, S47Three::ToUE(Foot + FVector(0, 1.2, 0)))) continue;
+			S47Cryptid::Gap(Px, W, H, (Low.U + High.U) * 0.5, High.V, Low.V, uint32(FMath::RoundToInt(Foot.X * 7.0 + Foot.Z * 13.0)) ^ 0x4f4e454cu);
+		}
+	}
 }
