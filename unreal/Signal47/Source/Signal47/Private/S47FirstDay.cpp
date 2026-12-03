@@ -44,6 +44,7 @@
 #include "HAL/IConsoleManager.h"
 #include "S47PlaylogFixes.h"
 #include "S47SkyVisitors.h"
+#include "S47SaroAnchors.h"
 #include "S47Taken.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
@@ -442,7 +443,9 @@ void FS47Happenings::StepFirstDay()
   }
   const EFirstTurn Fate=BigOwns(1)?EFirstTurn::Never:FirstTurnFate(Hour,bAtSaro,F->HasPowerForReactiveLight(),FirstDay.bMissed,bBusy);
   if(Fate==EFirstTurn::Never){FirstDay.Done.Add(TEXT("array_turn"));UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: the array's turn was never looked at by the evening after"));}
-  else if(Fate!=EFirstTurn::Wait)TurnFirstArray(Fate==EFirstTurn::Found);
+  // ANCHOR-SARO-MORE-20261203 (s47.anchor.Saro): the live turn, with the player on the control room's Seat and the dishes out of view,
+  // waits for the view (S47SaroAnchors::HoldDishAct, at most 20 s); found later, or anywhere else, exactly as before
+  else if(Fate!=EFirstTurn::Wait&&!(Fate==EFirstTurn::Live&&S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::FirstTurn)))TurnFirstArray(Fate==EFirstTurn::Found);
  }
  const TArray<FFirstBeat>& Beats=bNight1?FirstBeats():FirstBeatsFor(false); // (FIRSTHOUR-20261122: with the first hour, its schedule)
  FFirstTick T;T.Hour=Hour;T.Paced=Paced;T.LastBeatAt=FirstDay.LastBeatAt;T.BusyFor=FirstDay.BusySince<0?0.:Paced-FirstDay.BusySince;

@@ -46,6 +46,7 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 #include "UnrealClient.h"
+#include "S47SaroAnchors.h"
 
 namespace S47FirstHourLocal
 {
@@ -167,6 +168,7 @@ namespace S47FirstHourLocal
  void Finish(US47Main* M,const FString& Why)
  {
   if(S.bDone)return;S.bDone=true;
+  S47SaroAnchors::TestOffDish(false); // ANCHOR-SARO-MORE-20261203: the night-1 turn's anchor let go again
   if(M&&M->Player)M->Player->TestMove.Reset();
   if(!Why.IsEmpty()){++S.Total;S.Results.Add(TEXT("S47 First Hour FAIL: ")+Why);UE_LOG(LogTemp,Display,TEXT("S47 First Hour FAIL: %s"),*Why);}
   // The pass rule: the heard and seen beats from noon to the night's last word, and from 08:00 to the morning's last, each stretch at most
@@ -567,6 +569,7 @@ namespace S47FirstHourTest
    {Finish(M,TEXT("needs -S47Freeform, a developer run of case 0 and a UserDir under /tmp"));return;}
    if(!FS47Missions::FarmReady()){Finish(M,TEXT("the farm's buildings are not in (S47FarmBuildings): the mission lies dormant"));return;}
    for(const TCHAR* Cv:{TEXT("s47.loop.Night1"),TEXT("s47.loop.FirstHour")})if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Cv))V->Set(1,ECVF_SetByCode);
+   S47SaroAnchors::TestOffDish(true); // ANCHOR-SARO-MORE-20261203: the 00:41 turn as this test was written for (only the array's moves held off; Finish lets go)
    S.Catch=new FCatch();if(GLog)GLog->AddOutputDevice(S.Catch);
    S.Stage=0;S.At=Now;return;
   }

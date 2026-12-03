@@ -9,6 +9,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47OpenLand.h"
+#include "S47PhotoGaze.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -19,7 +20,7 @@
 namespace S47SaroAnchorsLocal
 {
 	using namespace S47SaroAnchors;
-	TAutoConsoleVariable<int32> CvAnchorSaro(TEXT("s47.anchor.Saro"), 1, TEXT("ANCHOR-SARO-20261203 (NattForNatt PLAN item 8): 1 the station's anchors: saro:ctrl_window (a visit of the low lights at the station's own first spot with the player in the control room: the drawn lights lifted a few metres, out of view, so the first hangs over the dishes outside the north glass, its flight held there up to 20 s for the gaze or until the player leaves the Seat, then it plays on) and saro:yard_lamp_edge (the light over the truck in the yard, from night 8 and 22:00: the visit holds and nothing startles until the player out on the yard has looked, or 20 s); each once a night at most, then its rest; marks with the anchor's id as their note place them, else the station's own geometry. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvAnchorSaro(TEXT("s47.anchor.Saro"), 1, TEXT("ANCHOR-SARO-20261203 (NattForNatt PLAN item 8): 1 the station's anchors: saro:ctrl_window (a visit of the low lights at the station's own first spot with the player in the control room: the drawn lights lifted a few metres, out of view, so the first hangs over the dishes outside the north glass, its flight held there up to 20 s for the gaze or until the player leaves the Seat, then it plays on) and saro:yard_lamp_edge (the light over the truck in the yard, from night 8 and 22:00: the visit holds and nothing startles until the player out on the yard has looked, or 20 s); each once a night at most, then its rest; marks with the anchor's id as their note place them, else the station's own geometry. ANCHOR-SARO-MORE-20261203: also saro:ctrl_window for the array's own moves (night 1's turn at 00:41, night 4's drives at 02:14: with the player in the control room on its Seat and the dishes out of view, the move waits up to 20 s for the view to come to them, then plays as before; watched 12 s) and saro:hall_service_door (from night 15, the service door the small hint opened, watched up to 20 s from the corridor); every wired anchor stands for the camera while it holds. 0: exactly as before."));
 
 	// ANKERPUNKTER 3.1, in its order. Scene metres (x east, y up, z south). See the header for where each number comes from.
 	const FDef Defs[] = {
@@ -49,7 +50,7 @@ namespace S47SaroAnchorsLocal
 			-2.4, 5.6, 2.5, true,              // the corridor by the control room's door (S47AudioMixer's corridor point)
 			9, 1, 0, 6, 16,                    // the service door at the corridor's east end (S47SmallHints: service_door_open)
 			15, 0, 3, 20,
-			TEXT("into the control room, its door shut"), TEXT("the control room's door"), TEXT("15 the door open, 23 the crab in the lamp's cone"), false },
+			TEXT("into the control room, its door shut"), TEXT("the control room's door"), TEXT("15 the door open, 23 the crab in the lamp's cone"), true },
 		{ EAnchor::ArchiveWindow, TEXT("saro:archive_window"), EType::Window,
 			-3.7, 8.3, 2.5, true,              // the archive table (S47Hide: ff:hide:annex)
 			-6, 9, -70, 30, 90,                // the array's middle (S47ArrayShot::TARGET); the archive's line to it not measured in the scene
@@ -78,7 +79,9 @@ namespace S47SaroAnchorsLocal
 	};
 	static_assert(UE_ARRAY_COUNT(Defs) == int32(EAnchor::Num), "one row per anchor, in order");
 
-	struct FUse { int32 Seed = 0; int32 Night[int32(EAnchor::Num)] = {}; };
+	// Night: the night each anchor was last used (its rest follows). Tonight (ANCHOR-SARO-MORE-20261203): a fixed beat's use, that night
+	// only (no rest after it; not saved: the dish beats are once a game and come after the dusk_orb hours).
+	struct FUse { int32 Seed = 0; int32 Night[int32(EAnchor::Num)] = {}; int32 Tonight[int32(EAnchor::Num)] = {}; };
 	FUse& Uses() { static FUse U; return U; }
 	struct FCache { bool bHave[int32(EAnchor::Num)] = {}; FAnchor A[int32(EAnchor::Num)]; };
 	FCache& Cache() { static FCache C; return C; }
@@ -99,6 +102,33 @@ namespace S47SaroAnchorsLocal
 	};
 	FHold& Hold() { static FHold H; return H; }
 	bool& TestOffFlag() { static bool b = false; return b; }
+
+	// ANCHOR-SARO-MORE-20261203: one of the array's own moves held for the gaze from the control room, then watched. One a night at a time.
+	struct FDish
+	{
+		enum EPhase : uint8 { Idle, Waiting, Released, Watching, Done };
+		int32 Act = -1, Seed = 0, Night = 0;
+		EPhase Phase = Idle;
+		double Waited = 0, Watched = 0;
+		int32 Unasked = 0;         // game frames (not held: no pause, no modal) since it was last asked: a move no longer asked for is let go
+		FString Id;                // its gaze line's and the camera's id: the anchor's, or IdDish while a dusk_orb hold owns the anchor
+		S47Gaze::FWatcher Gaze;
+	};
+	FDish& Dish() { static FDish D; return D; }
+	bool& TestOffDishFlag() { static bool b = false; return b; }
+	// The service door the small hint opened tonight, watched once from the corridor.
+	struct FDoor
+	{
+		int32 Seed = 0, Night = 0;
+		bool bOpened = false, bWatching = false, bDone = false;
+		FWait Act;
+		S47Gaze::FWatcher Gaze;
+	};
+	FDoor& Door() { static FDoor D; return D; }
+	const TCHAR* const ServiceDoorItem = TEXT("doorEast"); // (S47SmallHints' own)
+	constexpr double DishUpM = 6;        // the dishes' faces over their ground
+	constexpr int32 StaleAskFrames = 3;  // not asked for this many unheld frames: the move is let go
+	const TCHAR* const IdDish = TEXT("saro:ctrl_window:dish");
 	// The first light's first hop (FS47DuskOrb::Flight), once an incident: the anchor takes the visit only before it.
 	struct FFirstHop { int32 Incident = -1, Seed = 0; double Visit = 0, At = 0; };
 	double FirstHopAt(int32 Incident, int32 Seed, double Visit)
@@ -293,6 +323,7 @@ bool S47SaroAnchors::OpenOn(const FDef& D, int32 Night, double HourOfDay)
 bool S47SaroAnchors::Free(EAnchor A, int32 Seed, int32 Night)
 {
 	const S47SaroAnchorsLocal::FUse& U = S47SaroAnchorsLocal::Uses();
+	if (U.Seed == Seed && U.Tonight[int32(A)] == Night && Night > 0) return false; // (a fixed beat had it tonight)
 	return FreeOn(Night, U.Seed == Seed ? U.Night[int32(A)] : 0, Def(A).RestNights);
 }
 
@@ -301,6 +332,17 @@ void S47SaroAnchors::Use(EAnchor A, int32 Seed, int32 Night)
 	S47SaroAnchorsLocal::FUse& U = S47SaroAnchorsLocal::Uses();
 	if (U.Seed != Seed) { U = S47SaroAnchorsLocal::FUse(); U.Seed = Seed; }
 	U.Night[int32(A)] = Night;
+}
+
+namespace S47SaroAnchorsLocal
+{
+	// ANCHOR-SARO-MORE-20261203: a fixed beat used the anchor tonight: no other act takes it tonight, and no rest follows.
+	void UseTonight(EAnchor A, int32 Seed, int32 Night)
+	{
+		FUse& U = Uses();
+		if (U.Seed != Seed) { U = FUse(); U.Seed = Seed; }
+		U.Tonight[int32(A)] = Night;
+	}
 }
 
 bool S47SaroAnchors::FWait::Step(double Dt, double SeenSecs, double WaitS, double HoldS)
@@ -358,6 +400,12 @@ bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, co
 	// The gaze, measured whatever s47.gaze.Log says (the act waits on it); only its line, list and journal are the switch's.
 	// The window's line goes through the glass (S47Gaze::ClearTo looks through glass); the yard's only out of doors.
 	S.Gaze.Tick(Dt, SightOf(M, At, bCtrl ? 150. : 100., !bCtrl));
+	// ANCHOR-SARO-MORE-20261203: it stands for the camera while it holds (the window's through the glass: not an outdoor-only thing)
+	{
+		const FVector Pts[] = { S47Three::ToUE(At), S47Three::ToUE(At + FVector(0, .5, 0)), S47Three::ToUE(At - FVector(0, .5, 0)) };
+		S47PhotoGaze::Stands(Def(S.Kind).Id, Night, Pts, (bCtrl ? 150. : 100.) * 100., 150., TArrayView<UPrimitiveComponent* const>(),
+			!bCtrl && (FS47FieldRadio::InSaroBuilding(M) || S47FarmAnchors::PlayerIndoors(M)));
+	}
 	if (S.Act.Step(Dt, S.Gaze.Secs, Def(S.Kind).WaitS, ShowS))
 	{
 		Release(S, Age, S.Act.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"));
@@ -395,6 +443,11 @@ void S47SaroAnchors::ResetSession()
 	S.Gaze.End();
 	S = S47SaroAnchorsLocal::FHold();
 	S47SaroAnchorsLocal::Cache() = S47SaroAnchorsLocal::FCache();
+	// ANCHOR-SARO-MORE-20261203: a held move is let go (its caller starts it on its next ask); the door's watch dropped, its line written
+	S47SaroAnchorsLocal::Dish().Gaze.End();
+	S47SaroAnchorsLocal::Dish() = S47SaroAnchorsLocal::FDish();
+	S47SaroAnchorsLocal::Door().Gaze.End();
+	S47SaroAnchorsLocal::Door() = S47SaroAnchorsLocal::FDoor();
 }
 
 S47J::FObj S47SaroAnchors::Save()
@@ -417,6 +470,192 @@ void S47SaroAnchors::Load(const S47J::FObj& O)
 	if (!O.IsValid()) return;
 	U.Seed = S47J::Int(O, TEXT("seed"));
 	for (int32 I = 0; I < int32(EAnchor::Num); ++I) U.Night[I] = FMath::Max(0, S47J::Int(O, Def(EAnchor(I)).Id));
+}
+
+// ---------------------------------------------------------------- ANCHOR-SARO-MORE-20261203
+namespace S47SaroAnchorsLocal
+{
+	// Three of the dishes (the first, the middle, the last), their faces DishUpM over their ground, in Unreal's terms.
+	int32 DishPoints(US47Main* M, FVector (&Out)[3])
+	{
+		const AS47Web* W = M->Web;
+		const int32 C = W ? W->DishCount() : 0;
+		if (C <= 0) return 0;
+		const int32 Pick[3] = { 0, C / 2, C - 1 };
+		int32 N = 0;
+		for (int32 K = 0; K < 3; ++K)
+		{
+			if (K > 0 && Pick[K] == Pick[K - 1]) continue;
+			const double X = W->DishX(Pick[K]), Z = W->DishZ(Pick[K]);
+			Out[N++] = S47Three::ToUE(FVector(X, US47Night::SaroFloorAt(W, X, Z) + DishUpM, Z));
+		}
+		return N;
+	}
+	// The best sight of some points (Unreal's terms) within GlanceDeg and RangeM; a hit within SlackUE of a point is the thing itself.
+	S47Gaze::FSight SightOfPts(US47Main* M, TArrayView<const FVector> PtsUE, double RangeM, double SlackUE)
+	{
+		const AS47Web* Web = M->Web;
+		S47Gaze::FSight S = S47Gaze::Sees(M->Player->EyeUE(), M->Player->ForwardUE(), PtsUE, S47Gaze::GlanceDeg, RangeM * 100.,
+			[Web, SlackUE](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, TArrayView<UPrimitiveComponent* const>(), SlackUE); });
+		S.Dist /= 100.;
+		return S;
+	}
+	bool AtStation(US47Main* M) { return M->Web->Area() == TEXT("saro") && !(M->World && M->World->bDriving); }
+	bool OnHallSeat(US47Main* M)
+	{
+		const AS47Walker* P = M->Player;
+		return FS47FieldRadio::InSaroBuilding(M) && OnSeat(Get(EAnchor::HallServiceDoor), P->Pos.X, P->Pos.Z);
+	}
+	void BeginDishWatch(FDish& D, int32 Night)
+	{
+		D.Phase = FDish::Watching; D.Watched = 0;
+		// (a dusk_orb hold on the same anchor now has its own watcher: this one gets its own id)
+		D.Id = Hold().bEngaged && Hold().Kind == EAnchor::CtrlWindow ? FString(IdDish) : FString(Def(EAnchor::CtrlWindow).Id);
+		D.Gaze.Begin(D.Id, DishActName(EDishAct(D.Act)), TEXT("saro"), Night);
+	}
+}
+
+const TCHAR* S47SaroAnchors::DishActName(EDishAct A) { return A == EDishAct::FirstTurn ? TEXT("array turn") : TEXT("drives"); }
+void S47SaroAnchors::TestOffDish(bool bOff) { S47SaroAnchorsLocal::TestOffDishFlag() = bOff; }
+bool S47SaroAnchors::DishHolds(bool bOnSeat, bool bLooking, double Waited, double WaitS) { return bOnSeat && !bLooking && Waited < WaitS; }
+
+bool S47SaroAnchors::HoldDishAct(US47Main* M, EDishAct Act)
+{
+	using namespace S47SaroAnchorsLocal;
+	FDish& D = Dish();
+	if (!M || !M->Freeform || !M->Player || !M->Web) return false;
+	const int32 Seed = M->Freeform->Seed(), Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
+	if (D.Act == int32(Act) && D.Seed == Seed && D.Night == Night && D.Phase != FDish::Idle)
+	{
+		D.Unasked = 0;
+		if (D.Phase == FDish::Waiting) return true;
+		if (D.Phase == FDish::Released)
+		{
+			BeginDishWatch(D, Night);
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %s plays now (after %.1f s), watched %.0f s"), Def(EAnchor::CtrlWindow).Id, DishActName(Act), D.Waited, DishWatchS);
+		}
+		return false;
+	}
+	// another act's or night's: dropped (its line written, if it was being watched)
+	D.Gaze.End();
+	D = FDish();
+	if (!On() || TestOffDishFlag()) return false; // (off: exactly as before, not even the marks file is read)
+	if (!AtStation(M) || !OnCtrlSeat(M) || !OpenOn(Def(EAnchor::CtrlWindow), Night, HourOf(M->Freeform->Clock()))) return false;
+	FVector Pts[3];
+	const int32 N = DishPoints(M, Pts);
+	if (N <= 0) return false;
+	D.Act = int32(Act); D.Seed = Seed; D.Night = Night; D.Unasked = 0;
+	// A fixed beat of the night (once a game): the cap and rest do not refuse it; the anchor is taken for tonight only (no rest after).
+	UseTonight(EAnchor::CtrlWindow, Seed, Night);
+	const S47Gaze::FSight Now = SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400.);
+	if (Now.bClear && Now.bInCone)
+	{
+		BeginDishWatch(D, Night);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %s plays at once, the dishes already in view through the glass (%.0f deg off), watched %.0f s"),
+			Def(EAnchor::CtrlWindow).Id, DishActName(Act), Now.OffDeg, DishWatchS);
+		return false;
+	}
+	D.Phase = FDish::Waiting;
+	UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %s waits for the view to come to the dishes (%.0f deg off, %s), up to %.0f s"),
+		Def(EAnchor::CtrlWindow).Id, DishActName(Act), Now.OffDeg, Get(EAnchor::CtrlWindow).bFromMarks ? TEXT("the Seat from the marks") : TEXT("the station's own geometry"), Def(EAnchor::CtrlWindow).WaitS);
+	return true;
+}
+
+void S47SaroAnchors::ServiceDoorOpened(US47Main* M)
+{
+	using namespace S47SaroAnchorsLocal;
+	if (!On() || !M || !M->Freeform) return;
+	FDoor& R = Door();
+	R.Gaze.End();
+	R = FDoor();
+	R.Seed = M->Freeform->Seed(); R.Night = FS47FreeformSession::NightOf(M->Freeform->Clock()); R.bOpened = true;
+}
+
+void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
+{
+	using namespace S47SaroAnchorsLocal;
+	FDish& D = Dish();
+	FDoor& R = Door();
+	// (nothing held or watched: nothing to do this frame)
+	if (D.Phase != FDish::Waiting && D.Phase != FDish::Watching && !(R.bOpened && !R.bDone)) return;
+	if (!M || !M->Freeform || !M->Player || !M->Web || !FMath::IsFinite(Dt) || Dt < 0) return;
+	// A pause, a menu or a modal (the night held): nothing counts, the wait and the watch go on after it (its caller is not asked then either).
+	if (M->Freeform->Held() || M->ModalOpen()) return;
+	const int32 Seed = M->Freeform->Seed(), Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
+	const bool bHere = AtStation(M);
+	// ---- the array's own move ----
+	if (D.Phase == FDish::Waiting || D.Phase == FDish::Watching)
+	{
+		FVector Pts[3];
+		const int32 N = DishPoints(M, Pts);
+		const bool bGone = D.Seed != Seed || D.Night != Night || N <= 0;
+		if (D.Phase == FDish::Waiting)
+		{
+			D.Waited += Dt;
+			const S47Gaze::FSight S = N > 0 && bHere ? SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400.) : S47Gaze::FSight();
+			const bool bSeat = bHere && OnCtrlSeat(M), bLooking = S.bClear && S.bInCone;
+			const bool bStale = ++D.Unasked > StaleAskFrames;
+			if (bGone || bStale || !DishHolds(bSeat, bLooking, D.Waited, Def(EAnchor::CtrlWindow).WaitS))
+			{
+				D.Phase = FDish::Released;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %s is let go (%s after %.1f s)"), Def(EAnchor::CtrlWindow).Id, DishActName(EDishAct(D.Act)),
+					bGone ? TEXT("another night") : bStale ? TEXT("no longer asked for") : bLooking ? TEXT("the view came to the dishes") : !bSeat ? TEXT("the player left the Seat") : TEXT("the wait is over"), D.Waited);
+			}
+		}
+		else if (bGone || !bHere)
+		{
+			D.Gaze.End(); D.Phase = FDish::Done;
+		}
+		else
+		{
+			const TArrayView<const FVector> P(Pts, N);
+			D.Gaze.Tick(Dt, SightOfPts(M, P, DishRangeM, 400.));
+			S47PhotoGaze::Stands(D.Id, Night, P, DishRangeM * 100., 400., TArrayView<UPrimitiveComponent* const>(), false);
+			D.Watched += Dt;
+			if (D.Watched >= DishWatchS) { D.Gaze.End(); D.Phase = FDish::Done; }
+		}
+	}
+	// ---- the service door the small hint opened ----
+	if (R.bOpened && !R.bDone)
+	{
+		const FDef& Df = Def(EAnchor::HallServiceDoor);
+		if (R.Seed != Seed || R.Night != Night) { R.Gaze.End(); R = FDoor(); }
+		else if (!bHere) { if (R.bWatching) { R.Gaze.End(); R.bDone = true; } }
+		else if (!M->Web->IsDoorOpen(ServiceDoorItem))
+		{
+			// shut again before it was watched (or while): nothing left to see
+			if (R.bWatching) UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the door was shut while watched (%.1f s)"), Df.Id, R.Act.Wait);
+			R.Gaze.End(); R.bDone = true;
+		}
+		else
+		{
+			FVector Base;
+			const bool bStage = StageScene(M, EAnchor::HallServiceDoor, Base);
+			const FVector Pts[] = { S47Three::ToUE(Base + FVector(0, -.7, 0)), S47Three::ToUE(Base), S47Three::ToUE(Base + FVector(0, .8, 0)) };
+			if (!R.bWatching)
+			{
+				if (On() && bStage && OnHallSeat(M) && OpenOn(Df, Night, HourOf(M->Freeform->Clock())) && Free(EAnchor::HallServiceDoor, Seed, Night))
+				{
+					Use(EAnchor::HallServiceDoor, Seed, Night);
+					R.bWatching = true; R.Act.Begin();
+					R.Gaze.Begin(Df.Id, TEXT("door open"), TEXT("saro"), Night);
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the service door stands open %.0f m down the corridor (%s), watched up to %.0f s"),
+						Df.Id, FVector::Dist(Base, FVector(M->Player->Pos.X, Base.Y, M->Player->Pos.Z)), Get(EAnchor::HallServiceDoor).bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry"), Df.WaitS);
+				}
+			}
+			else
+			{
+				const bool bSeat = OnHallSeat(M);
+				R.Gaze.Tick(Dt, SightOfPts(M, Pts, Df.SeeMax + Df.SeatM, 60.));
+				S47PhotoGaze::Stands(Df.Id, Night, Pts, (Df.SeeMax + Df.SeatM) * 100., 60., TArrayView<UPrimitiveComponent* const>(), false);
+				if (!bSeat || R.Act.Step(Dt, R.Gaze.Secs, Df.WaitS, ShowS))
+				{
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the watch ends (%s after %.1f s)"), Df.Id, !bSeat ? TEXT("the player left the Seat") : R.Act.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"), R.Act.Wait);
+					R.Gaze.End(); R.bDone = true;
+				}
+			}
+		}
+	}
 }
 
 bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
@@ -444,8 +683,9 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 		const FDef& Y = Def(EAnchor::YardLampEdge);
 		int32 Wired = 0;
 		for (const FDef& D : All()) Wired += D.bWired ? 1 : 0;
-		Check(W.bWired && Y.bWired && Wired == 2 && W.Type == EType::Window && Y.Type == EType::LampEdge && Def(EAnchor::DeskHide).Type == EType::Hide && Def(EAnchor::PhoneHall).Type == EType::Sound,
-			TEXT("two wired (ctrl_window, yard_lamp_edge), the rest data; the types as the table has them"));
+		Check(W.bWired && Y.bWired && Def(EAnchor::HallServiceDoor).bWired && Wired == 3 && W.Type == EType::Window && Y.Type == EType::LampEdge && Def(EAnchor::HallServiceDoor).Type == EType::Doorway
+			&& Def(EAnchor::DeskHide).Type == EType::Hide && Def(EAnchor::PhoneHall).Type == EType::Sound,
+			TEXT("three wired (ctrl_window, yard_lamp_edge, hall_service_door), the rest data; the types as the table has them"));
 		// the window's line: from its Seat's eye over the desk, through a pane of the north glass, to the Stage over the dishes (ground 0)
 		const FVector Eye(W.SeatX, FS47ArrayShot::WINDOW_EYE0.Y, W.SeatZ), Stage(W.StageX, W.StageUp, W.StageZ);
 		const TOptional<FVector> OnGlass = FS47WindowWarn::OnGlass(Eye, Stage);
@@ -493,6 +733,12 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 			&& S47FarmAnchors::Free(S47FarmAnchors::EAnchor::MesaLight, 4711, 9);
 		S47SaroAnchorsLocal::Uses() = Was;
 		Check(bCap, TEXT("each anchor its own cap, for its own game; the farm's caps untouched"));
+		// ANCHOR-SARO-MORE-20261203: a fixed beat takes the anchor for its night only
+		S47SaroAnchorsLocal::Uses() = S47SaroAnchorsLocal::FUse();
+		S47SaroAnchorsLocal::UseTonight(EAnchor::CtrlWindow, 4711, 4);
+		const bool bTonight = !Free(EAnchor::CtrlWindow, 4711, 4) && Free(EAnchor::CtrlWindow, 4711, 5) && Free(EAnchor::CtrlWindow, 4711, 6) && !Save().IsValid();
+		S47SaroAnchorsLocal::Uses() = Was;
+		Check(bTonight, TEXT("a fixed beat (the array's moves) takes ctrl_window for its own night only: no rest after it, nothing saved"));
 	}
 	// the wait
 	{
@@ -553,6 +799,18 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 		const bool bBack = !Free(EAnchor::YardLampEdge, 777, 19) && Free(EAnchor::CtrlWindow, 777, 19);
 		S47SaroAnchorsLocal::Uses() = Was;
 		Check(bEmpty && bCleared && bBack, TEXT("the nights used are saved and read back (a Continue gives no anchor twice a night); none used, nothing saved"));
+	}
+	// ANCHOR-SARO-MORE-20261203: the array's moves and the door
+	{
+		const FDef& W = Def(EAnchor::CtrlWindow);
+		Check(DishHolds(true, false, 0, W.WaitS) && DishHolds(true, false, W.WaitS - .1, W.WaitS) && !DishHolds(true, false, W.WaitS, W.WaitS)
+			&& !DishHolds(true, true, 0, W.WaitS) && !DishHolds(false, false, 0, W.WaitS) && W.WaitS <= 20 && DishWatchS > 0,
+			TEXT("a move of the array waits only on the Seat with the dishes out of view, and never past 20 s"));
+		Check(!HoldDishAct(nullptr, EDishAct::FirstTurn) && FString(DishActName(EDishAct::FirstTurn)) == TEXT("array turn") && FString(DishActName(EDishAct::Drives0214)) == TEXT("drives"),
+			TEXT("no game, no hold; the gaze lines' kinds"));
+		const FDef& H = Def(EAnchor::HallServiceDoor);
+		Check(FVector(H.StageX, H.StageUp, H.StageZ).Equals(FVector(9, 1, 0)) && H.bSeatIndoors && H.FromNight == 15 && H.WaitS <= 20,
+			TEXT("hall_service_door: the Stage at S47SmallHints' service door, the Seat in the corridor, from week 3, waits at most 20 s"));
 	}
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Saro"));
