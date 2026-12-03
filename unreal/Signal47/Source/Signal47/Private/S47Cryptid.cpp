@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47NightTally.h"
+#include "S47NightShape.h"
 #include "S47LoudSlots.h"
 #include "S47Omen.h"
 #include "S47Three.h"
@@ -182,6 +183,7 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
  using namespace S47CryptidLocal;
  // NIGHT-TALLY-20261203: the world clock for the night's tally (what is in progress lapses by it), whatever the quiet's switch
  if(M&&M->IsFreeform()&&M->Freeform.IsValid())S47NightTally::Tick(M->Freeform->Clock());
+ S47NightShape::Frame(M); // NIGHT-SHAPE-20261203: the night's phase follows the clock and the player (s47.night.Shape)
  const bool bPlay=On()&&M&&M->IsFreeform()&&M->Freeform.IsValid()&&M->Player&&M->Web;
  if(!bPlay){Held.Reset();HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;}
  else

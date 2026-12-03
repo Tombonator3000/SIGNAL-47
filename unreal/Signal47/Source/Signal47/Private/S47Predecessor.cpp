@@ -4,6 +4,8 @@
 #include "S47AlienAgenda.h"
 #include "S47Tension.h"
 #include "S47EventsWait.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
 #include "S47WalkieNoise.h"
 #include "S47Dread30.h"
 #include "S47DreadEcho.h"
@@ -863,6 +865,7 @@ void FS47Predecessor::NoteAsk(US47Main* InMain,const FDaleAsk& A)
  D->Asked=A;D->Asked.bSaid=false;D->Asked.Until=NoonAfter(InMain->Freeform->Clock());
  D->Asked.bReached=D->Asked.bLapsed=false;D->Asked.DueBy=S47EventsWait::On()?S47EventsWait::TaskDueBy(InMain->Freeform->Clock()):0; // EVENTS-WAIT-20261127
  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale sent the player to check %s at %s (%.0f %.0f, %.0f m), until clock %.0f"),*A.Kind,*A.Place,A.X,A.Z,A.Radius,D->Asked.Until);
+ S47NightShape::Drawn(InMain->Freeform->Clock(),FString::Printf(TEXT("Dale's task %s at %s"),*A.Kind,*A.Place)); // NIGHT-SHAPE-20261203: the Journey
 }
 TFunction<void()> FS47Predecessor::WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then)
 {
@@ -888,6 +891,7 @@ bool FS47Predecessor::TaskOpen(double Clock)
  if(M&&M->Player&&M->Web&&S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RoadX,RoadZ)&&FVector2D::Distance(FVector2D(RoadX,RoadZ),FVector2D(Asked.X,Asked.Z))<=Asked.Radius)
  {
   Asked.bReached=true;
+  S47NightShape::Arrived(S47NightTally::NightOfClock(Clock),Clock,FString::Printf(TEXT("Dale's task %s at %s"),*Asked.Kind,*Asked.Place)); // NIGHT-SHAPE-20261203
   UE_LOG(LogTemp,Display,TEXT("S47: events wait: the player reached Dale's task %s at %s (clock %.0f): the next call-through may come"),*Asked.Kind,*Asked.Place,Clock);
   return false;
  }

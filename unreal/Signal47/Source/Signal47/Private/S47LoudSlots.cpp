@@ -7,6 +7,7 @@
 #include "S47NightTally.h"
 #include "S47NightBudget.h"
 #include "S47Cryptid.h"
+#include "S47NightShape.h"
 
 namespace S47LoudSlotsLocal
 {
@@ -253,7 +254,7 @@ bool S47LoudSlots::On()
  return (LsForce>=0?LsForce!=0:LsCvOn.GetValueOnGameThread()!=0)&&S47Hive::On();
 }
 void S47LoudSlots::SetForTest(int32 OnNow){S47LoudSlotsLocal::LsForce=OnNow<0?-1:(OnNow!=0?1:0);}
-void S47LoudSlots::Reset(){S47LoudSlotsLocal::LsLive=FNight();S47NightTally::Reset();}
+void S47LoudSlots::Reset(){S47LoudSlotsLocal::LsLive=FNight();S47NightTally::Reset();S47NightShape::Reset();} // (NIGHT-SHAPE-20261203)
 void S47LoudSlots::BeginNight(int32 Night,bool bOwnAct,bool bQuiet)
 {
  using namespace S47LoudSlotsLocal;
@@ -312,6 +313,7 @@ void S47LoudSlots::TookOwn(ESys S,int32 Night,const FString& What)
  if(S!=ESys::Cryptid&&LsLive.Had(ESys::Cryptid,What))Untake(ESys::Cryptid,Night,What);
  const bool bExtra=!LsLive.Granted.Contains(TEXT("own"));
  LsLive.TookOwn(S,What);
+ S47NightShape::NoteTook(S,Night,What,true); // NIGHT-SHAPE-20261203: the night's own act defines the Peak
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s is the night's own act (%s; %d of %d)"),Night,SysName(S),*What,bExtra?TEXT("counted, exempt, one slot more"):TEXT("shares the night's own claim"),LsLive.Used,LsLive.SlotsN);
 }
 bool S47LoudSlots::TookShared(ESys S,int32 Night,const FString& What)
@@ -321,14 +323,21 @@ bool S47LoudSlots::TookShared(ESys S,int32 Night,const FString& What)
  LsEnsure(Night);
  if(LsLive.Had(S,What))return true;
  if(!LsLive.TookShared(S,What))return false;
+ S47NightShape::NoteTook(S,Night,What,true); // NIGHT-SHAPE-20261203
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s shares the night's own claim (%d of %d)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN);
  return true;
 }
-S47J::FObj S47LoudSlots::Save(){return S47LoudSlotsLocal::LsLive.Save();}
+S47J::FObj S47LoudSlots::Save()
+{
+ S47J::FObj O=S47LoudSlotsLocal::LsLive.Save();
+ if(O.IsValid()){const S47J::FObj Shape=S47NightShape::Save();if(Shape.IsValid())S47J::Set(O,TEXT("shape"),Shape);} // NIGHT-SHAPE-20261203 (switch 0: none, the book as before)
+ return O;
+}
 void S47LoudSlots::Load(const S47J::FObj& O)
 {
  S47NightTally::Reset(); // NIGHT-TALLY-20261203 (review 4): a Continue (or a new game) has nothing in progress
  S47LoudSlotsLocal::LsLive.Load(O);
+ S47NightShape::Load(S47J::Obj(O,TEXT("shape"))); // NIGHT-SHAPE-20261203: the phase a Continue resumes in (an older save: the night's shape begins again from its clock)
  if(!S47NightBudget::On())S47LoudSlotsLocal::LsLive.bPoints=false; // NIGHT-BUDGET-20261203 (review): the switch 0 on a Continue: the slots
  if(S47LoudSlotsLocal::LsLive.Night>0)UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d resumed from the save (%d of %d used)"),S47LoudSlotsLocal::LsLive.Night,S47LoudSlotsLocal::LsLive.Used,S47LoudSlotsLocal::LsLive.SlotsN);
 }
@@ -345,6 +354,9 @@ bool S47LoudSlots::May(ESys S,int32 Night,double NightHour,bool bExempt,const FS
  if(!On()||Night<=0)return true;
  LsEnsure(Night);
  if(LsArc(S,What,Night))bExempt=true; // NIGHT-BUDGET-20261203 (review): the Arc's scene on its night never gives way
+ // NIGHT-SHAPE-20261203 (s47.night.Shape): tonight's phase refuses a live ask out of its place (Quiet, signs only before the Peak, nothing
+ // loud on the way home but the Peak's chase, the Afterglow's one small sign); exempt acts and a plan's ask (no hour) never (logged there)
+ if(!LsLive.Had(S,What)&&S47NightShape::Refuses(S,Night,NightHour,bExempt,What))return false;
  // NIGHT-TALLY-20261203 (s47.night.OneTally): another loud act in progress refuses a live ask (not itself, not an exempt one; logged there)
  if(!LsLive.Had(S,What)&&S47NightTally::Stacks(S,Night,NightHour,bExempt,What))return false;
  if(LsLive.May(S,What,NightHour,bExempt))return true;
@@ -381,6 +393,7 @@ void S47LoudSlots::Took(ESys S,int32 Night,bool bExempt,const FString& What)
  const bool bArc=LsArc(S,What,Night); // NIGHT-BUDGET-20261203 (review): exempt, its cost only written down
  if(bArc)bExempt=true;
  LsLive.Took(S,What,bExempt,bArc);
+ S47NightShape::NoteTook(S,Night,What,bExempt); // NIGHT-SHAPE-20261203: the Peak's act came (an exempt one begins the Peak)
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s claims a slot (%d of %d%s)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN,bExempt?TEXT(", exempt: never refused"):TEXT(""));
  if(LsLive.bPoints){UE_LOG(LogTemp,Display,TEXT("S47: night budget %d: %s %s spends %d (%d of %d)"),Night,SysName(S),*What,S47NightBudget::CostOf(S,What).Points,LsLive.Spent,LsLive.Budget);} // NIGHT-BUDGET-20261203
  // NIGHT-TALLY-20261203 (s47.night.OneTally): it has begun, it is in progress for its system's usual length. Not the cryptids (the Hive
