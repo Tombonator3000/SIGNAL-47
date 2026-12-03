@@ -45,6 +45,7 @@
 #include "S47PhotoLabDetail.h"
 #include "S47SubstationDetail.h"
 #include "S47RouteNature.h"
+#include "S47VramProbe.h"
 
 #include "Components/BillboardComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -988,6 +989,7 @@ void AS47Web::BeginPlay()
 	S47BeginTownRemodelTest(this); // TOWN-REMODEL-20261118: -S47TownRemodelTest
 	S47Startup::Mark(TEXT("Web:880 S47BeginTownRemodelTest(this)")); // LAG-STARTUP-20261126 (log only)
 	S47Neon::BeginViews(this); // NEON-20261119: -S47NeonViews
+	S47VramProbe::Begin(this); // GRAPHICS-MAX-20261203: -S47VramProbe=<out.json> (nothing without the flag)
 	S47Startup::Mark(TEXT("Web:881 S47Neon::BeginViews(this)")); // LAG-STARTUP-20261126 (log only)
 	// STORY-OUT-20261123 (slice 4): the ENV02/ENV04/HUM01 contracts (-S47CalicheHomesContract, -S47FarmAccessContract,
 	// -S47RadioWomanContract) are gone; each needed the Story evening (-S47Evening=commute) and no script or gate ran them.

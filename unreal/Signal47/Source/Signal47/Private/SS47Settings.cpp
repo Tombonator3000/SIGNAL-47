@@ -477,7 +477,7 @@ void SS47Settings::BuildRows()
 				Defaults.*Field - Min, Says(Label), Says(Help + TEXT("\n\nApplies immediately and saves automatically. R restores this setting to High's default.")));
 		};
 		{
-			const TArray<FString> Ids = { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra") };
+			const TArray<FString> Ids = { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra"), TEXT("max") }; // GRAPHICS-MAX-20261203: MAX after Ultra
 			FRow R; R.Kind = FRow::EKind::Choice; R.Label = TEXT("Graphics preset");
 			// VRAM-GUARD-20261124: the row says what runs when the guard holds the choice lighter ("ULTRA, RUNS AS HIGH"; s47.display.VramSessionReserve 0: the choice alone)
 			R.Value = [P]
@@ -490,12 +490,13 @@ void SS47Settings::BuildRows()
 				const int32 I = Ids.IndexOfByKey(P->Graphics.PresetId());
 				const int32 Next = I == INDEX_NONE ? (Dir < 0 ? Ids.Num() - 1 : 0) : (I + Dir + Ids.Num()) % Ids.Num();
 				FS47GraphicsSettings NextG = FS47GraphicsSettings::ForPreset(Ids[Next]); NextG.Look86 = P->Graphics.Look86; // the film look stays as chosen
+				NextG.bMegaLights = P->Graphics.bMegaLights; // GRAPHICS-MAX-20261203: and so does the MegaLights switch
 				SetGraphics(NextG);
 			};
 			R.Activate = [Step = R.Step] { Step(1); };
-			R.Default = [Defaults, SetGraphics, P] { FS47GraphicsSettings G = Defaults; G.Look86 = P->Graphics.Look86; SetGraphics(G); };
+			R.Default = [Defaults, SetGraphics, P] { FS47GraphicsSettings G = Defaults; G.Look86 = P->Graphics.Look86; G.bMegaLights = P->Graphics.bMegaLights; SetGraphics(G); };
 			R.Title = Says(TEXT("Choose a starting point"));
-			R.Text = Says(TEXT("Very Low reduces the most expensive rendering for weaker computers. Low and Medium keep simpler lighting; High is the game's normal balance. Ultra spends more on sharpness and lighting. Changing one of the controls below shows Custom.\n\nChanges apply immediately and save automatically. Display size, frame limit and V-sync are on Picture. A preset does not change those or your film/tape look."));
+			R.Text = Says(TEXT("Very Low reduces the most expensive rendering for weaker computers. Low and Medium keep simpler lighting; High is the game's normal balance. Ultra spends more on sharpness and lighting. MAX goes further for the most realistic light and shadow: soft, accurate shadows, shafts of light in the night air, finer bounced light and reflections. It costs a lot of frame rate and needs a powerful graphics card; if the card's memory cannot hold it, it runs as Ultra or lower and says so here. Changing one of the controls below shows Custom.\n\nChanges apply immediately and save automatically. Display size, frame limit and V-sync are on Picture. A preset does not change those or your film/tape look."));
 			Push(MoveTemp(R));
 		}
 		{
@@ -512,24 +513,30 @@ void SS47Settings::BuildRows()
 		}
 		AddSep(TEXT("LIGHTING"));
 		GraphicsChoice(TEXT("Shadows"), &FS47GraphicsSettings::Shadows, 0,
-			{ TEXT("OFF"), TEXT("LOW"), TEXT("HIGH"), TEXT("ULTRA") },
-			TEXT("Lower settings simplify dynamic shadows and reduce GPU work. Off removes dynamic shadows, so objects can look flatter. Lights still illuminate the scene."));
+			{ TEXT("OFF"), TEXT("LOW"), TEXT("HIGH"), TEXT("ULTRA"), TEXT("MAX") },
+			TEXT("Lower settings simplify dynamic shadows and reduce GPU work. Off removes dynamic shadows, so objects can look flatter. Lights still illuminate the scene.\n\nMax draws lamp shadows at a finer resolution with softer, more accurate edges, and uses a finer volume in the night air so lamp, headlight and flashlight beams show shafts where something blocks them. It costs a lot of frame rate and video memory."));
 		GraphicsChoice(TEXT("Indirect lighting"), &FS47GraphicsSettings::IndirectLighting, 0,
-			{ TEXT("OFF"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA") },
-			TEXT("Lumen adds light bouncing from nearby surfaces. It can be expensive, especially indoors with many lights. Off keeps direct lights and a simpler ambient fill; rooms can look less natural."));
+			{ TEXT("OFF"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA"), TEXT("LUMEN MAX") },
+			TEXT("Lumen adds light bouncing from nearby surfaces. It can be expensive, especially indoors with many lights. Off keeps direct lights and a simpler ambient fill; rooms can look less natural.\n\nLumen Max gathers bounced light more finely, includes small objects and reaches twice as far, for less noise and steadier dark corners. It costs a lot of frame rate."));
 		GraphicsChoice(TEXT("Reflections"), &FS47GraphicsSettings::Reflections, 0,
-			{ TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA") },
-			TEXT("Screen Space reflects what is already on screen and costs less than Lumen, but reflections can disappear at the edges. Lumen can include surfaces outside the view. Off removes these dynamic reflections.\n\nWith Indirect lighting Off, a Lumen choice uses Screen Space instead. Your Lumen preference is kept and returns automatically when indirect lighting is enabled."));
+			{ TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA"), TEXT("LUMEN MAX") },
+			TEXT("Screen Space reflects what is already on screen and costs less than Lumen, but reflections can disappear at the edges. Lumen can include surfaces outside the view. Off removes these dynamic reflections. Lumen Max traces rougher surfaces too and reflects them at full resolution; it costs frame rate.\n\nWith Indirect lighting Off, a Lumen choice uses Screen Space instead. Your Lumen preference is kept and returns automatically when indirect lighting is enabled."));
 		Rows.Last().Value = [P]
 		{
 			if (P->Graphics.IndirectLighting == 0 && P->Graphics.Reflections >= 2) return FString(TEXT("SSR (GI OFF)"));
-			const TCHAR* Names[] = { TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA") };
-			return FString(Names[FMath::Clamp(P->Graphics.Reflections, 0, 3)]);
+			const TCHAR* Names[] = { TEXT("OFF"), TEXT("SCREEN SPACE"), TEXT("LUMEN HIGH"), TEXT("LUMEN ULTRA"), TEXT("LUMEN MAX") };
+			return FString(Names[FMath::Clamp(P->Graphics.Reflections, 0, 4)]);
 		};
 		{
 			AddChoice(TEXT("Lumen tracing"), { TEXT("SOFTWARE"), TEXT("HARDWARE IF AVAILABLE") }, [P] { return P->Graphics.bHardwareRayTracing ? 1 : 0; },
 				[P, SetGraphics](int32 I) { FS47GraphicsSettings G = P->Graphics; G.bHardwareRayTracing = I == 1; SetGraphics(G); }, Defaults.bHardwareRayTracing ? 1 : 0,
 				Says(TEXT("Lumen tracing")), Says(TEXT("Hardware uses ray-tracing support when the GPU and driver provide it; otherwise Lumen uses its software path. Software can suit older cards, but which runs faster depends on the scene and GPU.\n\nThis affects Lumen lighting and reflections only. It has no effect when neither lighting nor reflections uses Lumen. Changes apply immediately and save automatically.")));
+		}
+		{
+			// GRAPHICS-MAX-20261203: the engine's experimental MegaLights, off by default and in every preset; a preset keeps it as chosen
+			AddChoice(TEXT("MegaLights"), { TEXT("OFF"), TEXT("ON (EXPERIMENTAL)") }, [P] { return P->Graphics.bMegaLights ? 1 : 0; },
+				[P, SetGraphics](int32 I) { FS47GraphicsSettings G = P->Graphics; G.bMegaLights = I == 1; SetGraphics(G); }, 0,
+				Says(TEXT("MegaLights (experimental)")), Says(TEXT("An experimental renderer feature that lets many lamps cast shadows at once, with ray-traced soft shadows. It needs a graphics card with ray tracing and may show noise, flicker or missing shadows; it can cost frame rate and some video memory. Where the card or driver cannot run it, lighting stays as before.\n\nOff by default; a preset does not change it. Changes apply immediately and save automatically.")));
 		}
 		AddSep(TEXT("SCENE DETAIL"));
 		GraphicsChoice(TEXT("Streamed textures"), &FS47GraphicsSettings::Textures, 0,

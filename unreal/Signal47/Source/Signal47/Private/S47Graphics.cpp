@@ -35,10 +35,12 @@ FS47GraphicsSettings FS47GraphicsSettings::ForPreset(const FString& Value)
 		// Keep image resolution while reducing indirect lighting and texture pressure first.
 		S.IndirectLighting = 0; S.Reflections = 1; S.Textures = 1; S.Effects = 0; S.bHardwareRayTracing = false;
 	}
-	else if (Id == TEXT("ultra"))
+	else if (Id == TEXT("ultra") || Id == TEXT("max"))
 	{
 		S.RenderScale = 100; S.Shadows = 3; S.IndirectLighting = 2; S.Reflections = 3;
 		S.AntiAliasing = 3; S.Fog = 2; S.Clouds = 2; S.Detail = 2; S.Mirrors = 2;
+		// GRAPHICS-MAX-20261203: Ultra with the MAX tiers of shadows, indirect lighting and reflections (S47Lighting); only chosen by name
+		if (Id == TEXT("max")) { S.Shadows = 4; S.IndirectLighting = 3; S.Reflections = 4; }
 	}
 	return S;
 }
@@ -46,8 +48,8 @@ FS47GraphicsSettings FS47GraphicsSettings::ForPreset(const FString& Value)
 void FS47GraphicsSettings::Normalize()
 {
 	RenderScale = FMath::Clamp(RenderScale, 50, 100);
-	Shadows = FMath::Clamp(Shadows, 0, 3); IndirectLighting = FMath::Clamp(IndirectLighting, 0, 2);
-	Reflections = FMath::Clamp(Reflections, 0, 3); Textures = FMath::Clamp(Textures, 0, 3);
+	Shadows = FMath::Clamp(Shadows, 0, 4); IndirectLighting = FMath::Clamp(IndirectLighting, 0, 3);
+	Reflections = FMath::Clamp(Reflections, 0, 4); Textures = FMath::Clamp(Textures, 0, 3);
 	AntiAliasing = FMath::Clamp(AntiAliasing, 1, 3); Fog = FMath::Clamp(Fog, 0, 2);
 	Clouds = FMath::Clamp(Clouds, 0, 2); Effects = FMath::Clamp(Effects, 0, 1); Detail = FMath::Clamp(Detail, 0, 2);
 	Mirrors = FMath::Clamp(Mirrors, 0, 2);
@@ -59,9 +61,10 @@ FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject
 	FS47GraphicsSettings S = ForPreset(LegacyQuality);
 	if (!O.IsValid() || ReadInt(O, TEXT("version"), -1, 1, 1) != 1) return S;
 	S.RenderScale = ReadInt(O, TEXT("renderScale"), S.RenderScale, 50, 100);
-	S.Shadows = ReadInt(O, TEXT("shadows"), S.Shadows, 0, 3);
-	S.IndirectLighting = ReadInt(O, TEXT("indirectLighting"), S.IndirectLighting, 0, 2);
-	S.Reflections = ReadInt(O, TEXT("reflections"), S.Reflections, 0, 3);
+	// GRAPHICS-MAX-20261203: 4, 3 and 4 are MAX; a file from before MAX holds at most Ultra's 3, 2 and 3 and loads as it was
+	S.Shadows = ReadInt(O, TEXT("shadows"), S.Shadows, 0, 4);
+	S.IndirectLighting = ReadInt(O, TEXT("indirectLighting"), S.IndirectLighting, 0, 3);
+	S.Reflections = ReadInt(O, TEXT("reflections"), S.Reflections, 0, 4);
 	S.Textures = ReadInt(O, TEXT("textures"), S.Textures, 0, 3);
 	S.AntiAliasing = ReadInt(O, TEXT("antiAliasing"), S.AntiAliasing, 1, 3);
 	S.Fog = ReadInt(O, TEXT("fog"), S.Fog, 0, 2);
@@ -76,6 +79,10 @@ FS47GraphicsSettings FS47GraphicsSettings::FromJson(const TSharedPtr<FJsonObject
 	bool Hardware = S.bHardwareRayTracing;
 	const TSharedPtr<FJsonValue> HardwareField = O->TryGetField(TEXT("hardwareRayTracing"));
 	if (HardwareField.IsValid() && HardwareField->Type == EJson::Boolean && HardwareField->TryGetBool(Hardware)) S.bHardwareRayTracing = Hardware;
+	// GRAPHICS-MAX-20261203: no key (a file from before the option) or a wrong type: off
+	bool Mega = false;
+	const TSharedPtr<FJsonValue> MegaField = O->TryGetField(TEXT("megaLights"));
+	S.bMegaLights = MegaField.IsValid() && MegaField->Type == EJson::Boolean && MegaField->TryGetBool(Mega) && Mega;
 	return S;
 }
 
@@ -92,6 +99,7 @@ TSharedPtr<FJsonObject> FS47GraphicsSettings::ToJson() const
 	S47J::Set(O, TEXT("mirrors"), S.Mirrors);
 	S47J::Set(O, TEXT("look86"), S.Look86);
 	S47J::Set(O, TEXT("hardwareRayTracing"), S.bHardwareRayTracing);
+	S47J::Set(O, TEXT("megaLights"), S.bMegaLights);
 	return O;
 }
 
@@ -99,14 +107,14 @@ bool FS47GraphicsSettings::operator==(const FS47GraphicsSettings& O) const
 {
 	return RenderScale == O.RenderScale && Shadows == O.Shadows && IndirectLighting == O.IndirectLighting &&
 		Reflections == O.Reflections && Textures == O.Textures && AntiAliasing == O.AntiAliasing && Fog == O.Fog &&
-		Clouds == O.Clouds && Effects == O.Effects && Detail == O.Detail && Mirrors == O.Mirrors && Look86 == O.Look86 && bHardwareRayTracing == O.bHardwareRayTracing;
+		Clouds == O.Clouds && Effects == O.Effects && Detail == O.Detail && Mirrors == O.Mirrors && Look86 == O.Look86 && bHardwareRayTracing == O.bHardwareRayTracing && bMegaLights == O.bMegaLights;
 }
 
 FString FS47GraphicsSettings::PresetId() const
 {
-	for (const TCHAR* Id : { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra") })
-	{ // the film look is a taste, not a cost: it never makes a preset Custom
-		FS47GraphicsSettings P = ForPreset(Id); P.Look86 = Look86;
+	for (const TCHAR* Id : { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra"), TEXT("max") })
+	{ // the film look is a taste, not a cost: it never makes a preset Custom (nor the experimental MegaLights switch, GRAPHICS-MAX-20261203)
+		FS47GraphicsSettings P = ForPreset(Id); P.Look86 = Look86; P.bMegaLights = bMegaLights;
 		if (*this == P) return Id;
 	}
 	return TEXT("custom");
@@ -126,7 +134,7 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 {
 	bool Ok = true;
 	auto Check = [&](bool Pass, const TCHAR* Name) { Ok &= Pass; Out.Add(FString(Pass ? TEXT("ok  graphics: ") : TEXT("FAIL graphics: ")) + Name); };
-	for (const TCHAR* Id : { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra") })
+	for (const TCHAR* Id : { TEXT("verylow"), TEXT("low"), TEXT("medium"), TEXT("high"), TEXT("ultra"), TEXT("max") })
 	{
 		const FS47GraphicsSettings S = ForPreset(Id);
 		Check(S.PresetId() == Id && FromJson(S47J::Read(S47J::Write(S.ToJson())), TEXT("high")) == S, *FString::Printf(TEXT("%s actual JSON serialization round trip and preset identity"), Id));
@@ -143,7 +151,24 @@ bool FS47GraphicsSettings::SelfTest(TArray<FString>& Out)
 	S47J::Set(Broken, TEXT("version"), 2);
 	Check(FromJson(Broken, TEXT("low")) == Low, TEXT("unknown schema versions preserve legacy fallback"));
 	auto Limits = High; Limits.RenderScale = 999; Limits.Shadows = -1; Limits.Reflections = 9; Limits.AntiAliasing = 0; Limits.Normalize();
-	Check(Limits.RenderScale == 100 && Limits.Shadows == 0 && Limits.Reflections == 3 && Limits.AntiAliasing == 1, TEXT("runtime values normalize before application"));
+	Check(Limits.RenderScale == 100 && Limits.Shadows == 0 && Limits.Reflections == 4 && Limits.AntiAliasing == 1, TEXT("runtime values normalize before application"));
+	{ // GRAPHICS-MAX-20261203
+		const auto Max = ForPreset(TEXT("MAX"));
+		auto Same = Max; Same.Shadows = Ultra.Shadows; Same.IndirectLighting = Ultra.IndirectLighting; Same.Reflections = Ultra.Reflections;
+		Check(Max.Shadows == 4 && Max.IndirectLighting == 3 && Max.Reflections == 4 && Max.Detail == 2 && Same == Ultra && Max.PresetId() == TEXT("max") && !Max.bMegaLights,
+			TEXT("max: Ultra with shadows 4, indirect lighting 3, reflections 4 and full scenery detail; MegaLights stays off"));
+		const auto UltraFile = FromJson(S47J::Read(S47J::Write(Ultra.ToJson())), TEXT("ultra")), OldUltra = FromJson(S47J::Read(TEXT("{\"version\":1,\"shadows\":3,\"indirectLighting\":2,\"reflections\":3}")), TEXT("ultra"));
+		Check(UltraFile == Ultra && UltraFile.PresetId() == TEXT("ultra") && OldUltra.Shadows == 3 && OldUltra.IndirectLighting == 2 && OldUltra.Reflections == 3 && FromJson(nullptr, TEXT("ultra")) == Ultra && High == FS47GraphicsSettings(),
+			TEXT("max: an old Ultra file and the legacy quality 'ultra' stay Ultra (never MAX); High stays the default"));
+		auto Over = S47J::Read(TEXT("{\"version\":1,\"shadows\":5,\"indirectLighting\":4,\"reflections\":5}"));
+		const auto OverLoaded = FromJson(Over, TEXT("high"));
+		Check(OverLoaded.Shadows == High.Shadows && OverLoaded.IndirectLighting == High.IndirectLighting && OverLoaded.Reflections == High.Reflections,
+			TEXT("max: values past MAX fall back field by field"));
+		auto Mega = High; Mega.bMegaLights = true;
+		auto NoMega = High.ToJson(); NoMega->RemoveField(TEXT("megaLights"));
+		Check(Mega.PresetId() == TEXT("high") && Mega != High && FromJson(S47J::Read(S47J::Write(Mega.ToJson())), TEXT("high")) == Mega && !FromJson(NoMega, TEXT("high")).bMegaLights,
+			TEXT("megaLights: saved, absent key loads OFF, never makes a preset Custom"));
+	}
 	Check(Low.LegacyQuality() == TEXT("low") && High.LegacyQuality() == TEXT("high") && Ultra.LegacyQuality() == TEXT("ultra"), TEXT("legacy detail consumers retain existing tiers"));
 	auto ReflectionFallback = High; ReflectionFallback.IndirectLighting = 0;
 	Check(ReflectionFallback.Reflections == 2 && ReflectionFallback.ResolvedReflections() == 1, TEXT("GI off resolves selected Lumen reflections to portable screen space"));

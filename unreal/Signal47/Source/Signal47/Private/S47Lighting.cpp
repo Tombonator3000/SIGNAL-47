@@ -99,6 +99,16 @@ namespace
 		}
 		else UE_LOG(LogTemp, Warning, TEXT("S47: graphics CVar missing: %s"), Name);
 	}
+	// GRAPHICS-MAX-20261203: the same for a fractional value (the MAX tier's -0.5 local shadow resolution bias)
+	void CvarF(const TCHAR* Name, float Value)
+	{
+		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			if (!FMath::IsNearlyEqual(V->GetFloat(), Value) || (V->GetFlags() & ECVF_SetByMask) < ECVF_SetByGameOverride)
+				V->Set(*FString::SanitizeFloat(Value), ECVF_SetByGameOverride);
+		}
+		else UE_LOG(LogTemp, Warning, TEXT("S47: graphics CVar missing: %s"), Name);
+	}
 	float NightBase() { return FMath::Max(0.f, CvNightBase.GetValueOnGameThread()) * float(FMath::Clamp(FS47Sky::InvasionLift, 1.0, 12.0)); } // INVASION-20261116
 	// INVASION-HUD-20261116: Freeform's milder night minimum on the moon's lights only (FS47Sky::FreeformLift); INVASION's lift rules while it runs
 	float MoonFloor() { return FS47Sky::InvasionLift > 1.0 ? 1.f : float(FMath::Clamp(FS47Sky::FreeformLift, 1.0, FS47Sky::FreeMostLift)); }
@@ -416,7 +426,14 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 		TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal"), TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"),
 		TEXT("r.Shadow.Virtual.MarkPixelPagesMipModeLocal"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"),
 		TEXT("r.SSR.Quality"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.MaterialQualityLevel"),
-		TEXT("r.PSOPrecache.Components"), TEXT("r.PSOPrecache.GlobalShaders") })
+		TEXT("r.PSOPrecache.Components"), TEXT("r.PSOPrecache.GlobalShaders"),
+		// GRAPHICS-MAX-20261203: what the MAX tiers move (some through the engine's cinematic groups)
+		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocalMoving"),
+		TEXT("r.VolumetricFog.HistoryMissSupersampleCount"),
+		TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"), TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution"),
+		TEXT("r.Lumen.ScreenProbeGather.RadianceCache.NumProbesToTraceBudget"), TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO.DownsampleFactor"),
+		TEXT("r.Lumen.HardwareRayTracing.HitLighting.Allowed"), TEXT("r.Lumen.Reflections.DownsampleFactor"),
+		TEXT("r.MegaLights.EnableForProject"), TEXT("r.MegaLights.Allowed") })
 		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) O->SetNumberField(Name, V->GetFloat());
 	if (const FPostProcessSettings* P = GetGraphicsPostProcess())
 	{
@@ -428,6 +445,11 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 		O->SetNumberField(TEXT("lumenRayLightingMode"), int32(P->LumenRayLightingMode));
 		O->SetNumberField(TEXT("aoIntensity"), P->AmbientOcclusionIntensity);
 		O->SetNumberField(TEXT("ssrQuality"), P->ScreenSpaceReflectionQuality);
+		O->SetNumberField(TEXT("lumenSceneDetail"), P->LumenSceneDetail);
+		O->SetNumberField(TEXT("lumenSceneViewDistance"), P->LumenSceneViewDistance);
+		O->SetNumberField(TEXT("lumenMaxTraceDistance"), P->LumenMaxTraceDistance);
+		O->SetNumberField(TEXT("lumenMaxRoughnessToTraceReflections"), P->LumenMaxRoughnessToTraceReflections);
+		O->SetBoolField(TEXT("megaLights"), P->bOverride_bMegaLights && P->bMegaLights);
 	}
 	O->SetNumberField(TEXT("requestedReflectionTier"), Graphics.Reflections);
 	O->SetNumberField(TEXT("resolvedReflectionTier"), Graphics.ResolvedReflections());
@@ -468,16 +490,20 @@ TSharedPtr<FJsonObject> AS47Web::GraphicsReadback() const
 void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 {
 	Graphics = Settings; Graphics.Normalize();
-	S47TexCap::SetUltra(Graphics.PresetId() == TEXT("ultra")); // D203-20261126 (s47.perf.Tex8kBias): 8192 imports at 4096 below Ultra
+	S47TexCap::SetUltra(Graphics.PresetId() == TEXT("ultra") || Graphics.PresetId() == TEXT("max")); // D203-20261126 (s47.perf.Tex8kBias): 8192 imports at 4096 below Ultra (MAX as Ultra)
 	LightingQuality = Graphics.Detail; // Existing local-lamp/decorative budgets keep their meaning.
 	const int32 Shadow = Graphics.Shadows, GI = Graphics.IndirectLighting, Reflection = Graphics.ResolvedReflections();
 	// Broad scalability groups come first: shadows also write volumetric-fog variables.
 	// Independent controls below then restore the requested combinations. Effects/material
 	// scalability and the project's PSO policy are deliberately never changed here.
+	// GRAPHICS-MAX-20261203: the MAX tiers take the engine's cinematic groups (sg 4: shadows 4, indirect lighting 3) and the Epic
+	// reflection group (sg 3: full-resolution Lumen reflections, finer screen-space reconstruction); the lower tiers are as they were.
+	// What those groups set at scalability priority goes back by itself when the group steps down; what is set here below by Cvar
+	// (game-override priority) is set for every tier.
 	Cvar(TEXT("sg.ShadowQuality"), Shadow);
 	Cvar(TEXT("sg.AntiAliasingQuality"), Graphics.AntiAliasing);
 	Cvar(TEXT("sg.GlobalIlluminationQuality"), GI + 1);
-	Cvar(TEXT("sg.ReflectionQuality"), FMath::Min(Reflection, 2));
+	Cvar(TEXT("sg.ReflectionQuality"), Reflection >= 4 ? 3 : FMath::Min(Reflection, 2));
 	// The engine gives Low only 512 pages, which overflowed at full scale in SARO (55 unserved pages in
 	// a real session) and rebuilds the pool on every step. Low and High share one pool; Ultra keeps its own.
 	// VRAM-GUARD-20261123: the level's memory caps (S47VramGuard). The 0.9.185 values (2048 and 4096 pages, the
@@ -487,12 +513,15 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	Cvar(TEXT("r.Shadow.Virtual.MaxPhysicalPages"), Vram.ShadowPages);
 	Cvar(TEXT("r.Shadow.Virtual.OnePassProjection.MaxLightsPerPixel"), 32);
 	Cvar(TEXT("r.ScreenPercentage"), Graphics.RenderScale);
-	Cvar(TEXT("r.Shadow.Virtual.MarkPixelPagesMipModeLocal"), Shadow == 3 ? 0 : 2);
-	Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal"), Shadow == 3 ? 8 : Shadow == 2 ? 4 : 2);
-	Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), Shadow == 3 ? 8 : Shadow == 2 ? 4 : 2);
-	Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal"), Shadow == 3 ? 4 : 2);
-	Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), Shadow == 3 ? 4 : 2);
-	Cvar(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), Shadow == 3 ? 0 : 1);
+	// (GRAPHICS-MAX-20261203, shadows MAX: the cinematic group's 16 rays of 8 samples for a soft, correct penumbra; local lights' pages
+	// half a level finer than full resolution, moving or not (the group's LocalMoving 0); the directional light keeps the engine's
+	// -1.5 from the group, already finer than full resolution)
+	Cvar(TEXT("r.Shadow.Virtual.MarkPixelPagesMipModeLocal"), Shadow >= 3 ? 0 : 2);
+	Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal"), Shadow == 4 ? 16 : Shadow == 3 ? 8 : Shadow == 2 ? 4 : 2);
+	Cvar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), Shadow == 4 ? 16 : Shadow == 3 ? 8 : Shadow == 2 ? 4 : 2);
+	Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal"), Shadow == 4 ? 8 : Shadow == 3 ? 4 : 2);
+	Cvar(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), Shadow == 4 ? 8 : Shadow == 3 ? 4 : 2);
+	CvarF(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), Shadow == 4 ? -.5f : Shadow == 3 ? 0.f : 1.f);
 	Cvar(TEXT("r.ContactShadows"), Shadow >= 2);
 	Cvar(TEXT("r.Lumen.ScreenProbeGather.ShortRangeAO"), GI > 0);
 	Cvar(TEXT("r.Lumen.HardwareRayTracing"), Graphics.bHardwareRayTracing ? 1 : 0);
@@ -516,8 +545,10 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 	Cvar(TEXT("r.TSR.History.ScreenPercentage"), Vram.TsrHistoryPercent);
 	UE_LOG(LogTemp, Display, TEXT("S47: graphics memory %s: %s"), Vram.bLegacy ? TEXT("as 0.9.185") : Vram.Caps ? TEXT("capped by the vram guard") : TEXT("planned, no cap needed"), *Vram.CapText());
 	Cvar(TEXT("r.VolumetricFog"), Graphics.Fog > 0);
-	Cvar(TEXT("r.VolumetricFog.GridPixelSize"), Graphics.Fog == 2 ? 8 : 16);
-	Cvar(TEXT("r.VolumetricFog.GridSizeZ"), Graphics.Fog == 2 ? 96 : 64);
+	// GRAPHICS-MAX-20261203: shadows MAX makes the fog volume finer (the shadow shafts in the lamp, headlight and flashlight cones come from
+	// it; those lights already cast volumetric shadows); the fog's density and the sky are not touched. S47VramGuard counts the same grid.
+	Cvar(TEXT("r.VolumetricFog.GridPixelSize"), Graphics.Fog == 2 ? (Shadow == 4 ? 6 : 8) : (Shadow == 4 ? 12 : 16));
+	Cvar(TEXT("r.VolumetricFog.GridSizeZ"), Graphics.Fog == 2 ? (Shadow == 4 ? 128 : 96) : (Shadow == 4 ? 96 : 64));
 	// Avoid the engine's low texture preset (bias16 and a fixed small pool). Keep the
 	// current pool policy, allowing modest per-texture reductions under memory pressure.
 	static const int32 TextureBias[] = { 2, 1, 0, 0 }, Anisotropy[] = { 2, 4, 4, 8 };
@@ -528,8 +559,13 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 		FPostProcessSettings& P = LightingPost->Settings;
 		P.bOverride_DynamicGlobalIlluminationMethod = true;
 		P.DynamicGlobalIlluminationMethod = GI == 0 ? EDynamicGlobalIlluminationMethod::None : EDynamicGlobalIlluminationMethod::Lumen;
-		P.bOverride_LumenSceneLightingQuality = true; P.LumenSceneLightingQuality = GI == 2 ? 1.f : 0.5f;
-		P.bOverride_LumenFinalGatherQuality = true; P.LumenFinalGatherQuality = GI == 2 ? 1.f : 0.5f;
+		// (GRAPHICS-MAX-20261203, indirect lighting MAX: twice Ultra's scene lighting and final gather quality, small objects in the
+		// Lumen scene, and twice the engine's 200 m of scene and traces for the open desert; below MAX the engine's defaults as before)
+		P.bOverride_LumenSceneLightingQuality = true; P.LumenSceneLightingQuality = GI == 3 ? 2.f : GI == 2 ? 1.f : 0.5f;
+		P.bOverride_LumenFinalGatherQuality = true; P.LumenFinalGatherQuality = GI == 3 ? 2.f : GI == 2 ? 1.f : 0.5f;
+		P.bOverride_LumenSceneDetail = true; P.LumenSceneDetail = GI == 3 ? 2.f : 1.f;
+		P.bOverride_LumenSceneViewDistance = true; P.LumenSceneViewDistance = GI == 3 ? 40000.f : 20000.f;
+		P.bOverride_LumenMaxTraceDistance = true; P.LumenMaxTraceDistance = GI == 3 ? 40000.f : 20000.f;
 		P.bOverride_LumenAmbientOcclusionIntensity = true; P.LumenAmbientOcclusionIntensity = 0.7f;
 		P.bOverride_LumenSkylightLeaking = true; P.LumenSkylightLeaking = 0.f;
 		P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = GI == 0 ? 0.55f : 0.f;
@@ -539,11 +575,15 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 		P.bOverride_AmbientOcclusionQuality = true; P.AmbientOcclusionQuality = 40.f;
 		P.bOverride_ReflectionMethod = true;
 		P.ReflectionMethod = Reflection == 0 ? EReflectionMethod::None : Reflection == 1 ? EReflectionMethod::ScreenSpace : EReflectionMethod::Lumen;
-		P.bOverride_LumenReflectionQuality = true; P.LumenReflectionQuality = Reflection == 3 ? 1.f : 0.5f;
+		// (GRAPHICS-MAX-20261203, reflections MAX: twice Ultra's quality, rough surfaces up to 0.6 traced rather than taken from the GI)
+		P.bOverride_LumenReflectionQuality = true; P.LumenReflectionQuality = Reflection == 4 ? 2.f : Reflection == 3 ? 1.f : 0.5f;
 		P.bOverride_LumenReflectionsScreenTraces = true; P.LumenReflectionsScreenTraces = true;
 		P.bOverride_LumenMaxReflectionBounces = true; P.LumenMaxReflectionBounces = 1;
-		P.bOverride_LumenMaxRoughnessToTraceReflections = true; P.LumenMaxRoughnessToTraceReflections = 0.35f;
-		P.bOverride_LumenRayLightingMode = true; P.LumenRayLightingMode = Reflection == 3 ? ELumenRayLightingModeOverride::HitLightingForReflections : ELumenRayLightingModeOverride::SurfaceCache;
+		P.bOverride_LumenMaxRoughnessToTraceReflections = true; P.LumenMaxRoughnessToTraceReflections = Reflection == 4 ? 0.6f : 0.35f;
+		P.bOverride_LumenRayLightingMode = true; P.LumenRayLightingMode = Reflection >= 3 ? ELumenRayLightingModeOverride::HitLightingForReflections : ELumenRayLightingModeOverride::SurfaceCache;
+		// GRAPHICS-MAX-20261203: the experimental MegaLights switch (Options, off by default): every shadowed lamp sampled stochastically
+		// with ray-traced shadows (needs SM6 and ray tracing; the engine leaves it off where it cannot run)
+		P.bOverride_bMegaLights = true; P.bMegaLights = Graphics.bMegaLights;
 	}
 	ApplyCloudQuality();
 	UpdateNativeFog(); // Apply the Fog Off/Low gate before the menu's immediate readback.
@@ -563,6 +603,15 @@ void AS47Web::ApplyGraphicsSettings(const FS47GraphicsSettings& Settings)
 		Readback->GetNumberField(TEXT("r.Lumen.HardwareRayTracing")), Readback->GetNumberField(TEXT("r.VolumetricFog")),
 		Readback->GetNumberField(TEXT("r.Streaming.MipBias")), Readback->GetNumberField(TEXT("r.MaxAnisotropy")),
 		Readback->GetBoolField(TEXT("cloudVisible")), Readback->GetNumberField(TEXT("cloudSamples")));
+	// GRAPHICS-MAX-20261203: the values the MAX tiers move, as the engine holds them
+	if (Shadow == 4 || GI == 3 || Reflection == 4 || Graphics.bMegaLights)
+		UE_LOG(LogTemp, Display, TEXT("S47: graphics MAX tiers actual: shadows %d (sg %.0f, SMRT %.0f x %.0f, local bias %.1f, fog grid %.0f/%.0f), indirect %d (sg %.0f, probes 1/%.0f, octahedron %.0f), reflections %d (sg %.0f, hit lighting %.0f), MegaLights %d"),
+			Shadow, Readback->GetNumberField(TEXT("sg.ShadowQuality")), Readback->GetNumberField(TEXT("r.Shadow.Virtual.SMRT.RayCountLocal")),
+			Readback->GetNumberField(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayLocal")), Readback->GetNumberField(TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal")),
+			Readback->GetNumberField(TEXT("r.VolumetricFog.GridPixelSize")), Readback->GetNumberField(TEXT("r.VolumetricFog.GridSizeZ")),
+			GI, Readback->GetNumberField(TEXT("sg.GlobalIlluminationQuality")), Readback->GetNumberField(TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor")),
+			Readback->GetNumberField(TEXT("r.Lumen.ScreenProbeGather.TracingOctahedronResolution")), Reflection, Readback->GetNumberField(TEXT("sg.ReflectionQuality")),
+			Readback->GetNumberField(TEXT("r.Lumen.HardwareRayTracing.HitLighting.Allowed")), Graphics.bMegaLights ? 1 : 0);
 }
 
 void AS47Web::UpdateFinaleSkyCapture()

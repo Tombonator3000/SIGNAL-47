@@ -100,22 +100,32 @@ namespace
 		R.Scene = SceneMB;
 		R.Textures = TextureTerm(G, OutputSize, P.TexturePoolMB);
 		// the ray-tracing geometry: the referenced set is resident whatever the pool; with no hardware tracing the pool still keeps up to 400 MB
-		R.Rays = HardwareRays(G) ? FMath::Max(P.RayGeometryPoolMB, RayGeometryReferencedMB) + (Reflection == 3 ? HitLightingMB : 0) : 400.;
+		R.Rays = HardwareRays(G) ? FMath::Max(P.RayGeometryPoolMB, RayGeometryReferencedMB) + (Reflection >= 3 ? HitLightingMB : 0) : 400.;
 		R.Shadows = G.Shadows > 0 ? P.ShadowPages * ShadowPageMB : 0.;
 		// the surface cache's layers, about 19 bytes a texel (3584: about 240 MB in the dump), the radiance cache (probe 16: 20 MiB,
 		// probe 32: 72 MiB) and the rest of the Lumen scene
-		R.Lumen = G.IndirectLighting > 0 ? MB(double(P.LumenAtlas) * P.LumenAtlas, 19.) + (G.IndirectLighting == 2 ? 72. : 20.) + 60. : 0.;
-		R.Reflections = Reflection >= 2 ? MB(In, 8. * 3. * (Reflection == 3 ? 1. : .25)) : Reflection == 1 ? MB(In, 16.) : 0.;
+		R.Lumen = G.IndirectLighting > 0 ? MB(double(P.LumenAtlas) * P.LumenAtlas, 19.) + (G.IndirectLighting >= 2 ? 72. : 20.) + 60. : 0.;
+		// GRAPHICS-MAX-20261203, indirect lighting MAX (the cinematic group): screen probes every 8 pixels with 16x16 octahedra (four times
+		// Epic's probes, each four times the texels: about 48 bytes an internal pixel for radiance, hit distance and history), a larger
+		// radiance cache budget, and the Lumen scene at detail 2 and 400 m (more cards and their pages): upper estimates
+		if (G.IndirectLighting >= 3) R.Lumen += MB(In, 48.) + 60. + 120.;
+		// (reflections MAX: full-resolution traces like Ultra, with rough surfaces traced as well and the Epic group's reconstruction)
+		R.Reflections = Reflection >= 2 ? MB(In, 8. * 3. * (Reflection == 4 ? 1.5 : Reflection == 3 ? 1. : .25)) : Reflection == 1 ? MB(In, 16.) : 0.;
 		// TSR's history is at the output size times its own percentage, about 20 bytes a pixel (230 + 60 MB at 200 % in the dump)
 		R.Tsr = MB(Out * (P.TsrHistoryPercent / 100.) * (P.TsrHistoryPercent / 100.), 20.);
 		R.Internal = MB(In, G.IndirectLighting > 0 ? 60. : 35.);
 		R.Output = MB(Out, 30.);
 		// RDG's transient heaps, 128 MB each: five at High 60 % (640 MB), about nine at Ultra 100 %
-		const double Transient = G.IndirectLighting > 0 ? 380. + MB(In, 190.) : 300. + MB(In, 150.);
+		// (GRAPHICS-MAX-20261203: the MAX tiers' finer probes, shadow and fog passes take about 40 bytes an internal pixel more; MegaLights,
+		// the experimental switch, its sample and resolve targets about 48)
+		const double Transient = (G.IndirectLighting > 0 ? 380. + MB(In, 190.) : 300. + MB(In, 150.))
+			+ (G.Shadows >= 4 || G.IndirectLighting >= 3 || Reflection >= 4 ? MB(In, 40.) : 0.) + (G.bMegaLights ? MB(In, 48.) : 0.);
 		R.Transient = FMath::CeilToDouble(Transient / 128.) * 128.;
 		if (G.Fog > 0)
 		{
-			const double Px = G.Fog == 2 ? 8. : 16., Z = G.Fog == 2 ? 96. : 64.;
+			// (GRAPHICS-MAX-20261203: shadows MAX makes the grid finer, as S47Lighting sets it: 6 px and 128 slices at High, 12 and 96 at Standard)
+			const bool bMax = G.Shadows >= 4;
+			const double Px = G.Fog == 2 ? (bMax ? 6. : 8.) : (bMax ? 12. : 16.), Z = G.Fog == 2 ? (bMax ? 128. : 96.) : (bMax ? 96. : 64.);
 			R.Fog = MB(FMath::CeilToDouble(OutputSize.X * Scale / Px) * FMath::CeilToDouble(OutputSize.Y * Scale / Px) * Z, 40.);
 		}
 		R.Clouds = G.Clouds > 0 ? 50. : 0.;
@@ -154,15 +164,19 @@ namespace
 		if (D.Plan.bFits) return D;
 		// the presets no heavier than the chosen level at its lightest, from the top down: the first that fits runs
 		const int32 Lightest = Plan(D.Chosen, Output, 1, nullptr).EstimateMB;
-		for (const TCHAR* Id : { TEXT("ultra"), TEXT("high"), TEXT("medium"), TEXT("low"), TEXT("verylow") })
+		// (GRAPHICS-MAX-20261203: MAX first, so a MAX that does not fit runs as Ultra where Ultra fits: "MAX, RUNS AS ULTRA"; the
+		// experimental MegaLights switch goes with the choice to the preset that runs, and the estimate counts it. The 1986 film look
+		// goes with it too: a taste, not a cost (it never makes a preset Custom); before, the lighter preset ran without it. Mirror
+		// quality is a cost the presets set, so the lighter preset's own runs.)
+		for (const TCHAR* Id : { TEXT("max"), TEXT("ultra"), TEXT("high"), TEXT("medium"), TEXT("low"), TEXT("verylow") })
 		{
-			const FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id);
+			FS47GraphicsSettings Next = FS47GraphicsSettings::ForPreset(Id); Next.bMegaLights = D.Chosen.bMegaLights; Next.Look86 = D.Chosen.Look86;
 			if (Next == D.Chosen || Plan(Next, Output, 1, nullptr).EstimateMB > Lightest) continue;
 			const FS47VramPlan P = Plan(Next, Output, Usable, Before, Reserve);
 			if (P.bFits) { D.Applied = Next; D.Plan = P; D.bClamped = true; return D; }
 		}
 		// nothing fits: the lightest preset with every cap, if it is lighter than the choice
-		const FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow"));
+		FS47GraphicsSettings VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow")); VeryLow.bMegaLights = D.Chosen.bMegaLights; VeryLow.Look86 = D.Chosen.Look86;
 		if (VeryLow != D.Chosen && Plan(VeryLow, Output, 1, nullptr).EstimateMB < Lightest)
 		{
 			D.Applied = VeryLow; D.Plan = Plan(VeryLow, Output, Usable, Before, Reserve); D.bClamped = true;
@@ -201,8 +215,10 @@ FS47VramPlan S47VramGuard::Legacy(const FS47GraphicsSettings& In, bool bWideRayP
 	FS47VramPlan P;
 	P.TexturePoolMB = TextureGroup <= 0 ? 400 : TextureGroup == 1 ? 600 : TextureGroup == 2 ? 800 : TextureGroup == 3 ? 1000 : 3000;
 	P.RayGeometryPoolMB = bWideRayPool ? 640 : 400;
-	P.ShadowPages = G.Shadows == 3 ? 4096 : 2048;
-	P.LumenAtlas = G.IndirectLighting == 2 ? 4096 : G.IndirectLighting == 1 ? 3584 : 2048;
+	// (GRAPHICS-MAX-20261203: shadows MAX 6144 pages, for local lights half a level finer than Ultra's; the cinematic group's own 8192
+	// would take 1.3 GB; indirect lighting MAX keeps Ultra's 4096 atlas)
+	P.ShadowPages = G.Shadows >= 4 ? 6144 : G.Shadows == 3 ? 4096 : 2048;
+	P.LumenAtlas = G.IndirectLighting >= 2 ? 4096 : G.IndirectLighting == 1 ? 3584 : 2048;
 	P.TsrHistoryPercent = G.AntiAliasing >= 3 ? 200 : 100;
 	P.bLegacy = true;
 	return P;
@@ -241,6 +257,7 @@ FS47VramPlan S47VramGuard::Plan(const FS47GraphicsSettings& In, FIntPoint Output
 	if (!P.bFits && P.RayGeometryPoolMB > 400) { P.RayGeometryPoolMB = 400; ++P.Caps; Measure(); }        // only unreferenced geometry goes
 	if (!P.bFits && P.TsrHistoryPercent > 150) { P.TsrHistoryPercent = 150; ++P.Caps; Measure(); }      // Ultra AA: 150 % of 200 %
 	if (!P.bFits && G.IndirectLighting > 0 && P.LumenAtlas > 3072) { P.LumenAtlas -= 512; ++P.Caps; Measure(); } // 4096 -> 3584, 3584 -> 3072
+	if (!P.bFits && G.Shadows > 0 && P.ShadowPages > 4096) { P.ShadowPages = 4096; ++P.Caps; Measure(); }  // GRAPHICS-MAX-20261203: MAX shadows 4096 of 6144 first
 	if (!P.bFits && G.Shadows > 0 && P.ShadowPages > 3072) { P.ShadowPages = 3072; ++P.Caps; Measure(); }  // Ultra shadows: 3072 of 4096
 	if (!P.bFits)
 	{
@@ -755,6 +772,7 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 	const FIntPoint Q(2560, 1440), Hd(1920, 1080);
 	const auto VeryLow = FS47GraphicsSettings::ForPreset(TEXT("verylow")), Low = FS47GraphicsSettings::ForPreset(TEXT("low")), Medium = FS47GraphicsSettings::ForPreset(TEXT("medium"));
 	const auto High = FS47GraphicsSettings::ForPreset(TEXT("high")), Ultra = FS47GraphicsSettings::ForPreset(TEXT("ultra"));
+	const auto Max = FS47GraphicsSettings::ForPreset(TEXT("max")); // GRAPHICS-MAX-20261203
 	auto TomCustom = High; TomCustom.Clouds = 2; // Tom's "custom" on 23 Nov: High with finer clouds
 	const int32 Tom = 6243;                      // the 3080's heap-0 budget at the crash (6334.7 MB at launch)
 	auto Est = [&](const FS47GraphicsSettings& G, const FS47VramPlan& P) { return EstimateMB(G, Q, P); };
@@ -773,7 +791,7 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 	Check(UsableMB(0) == 0 && UsableMB(Tom) == Tom - Tom * 7 / 100 && UsableMB(3000) == 2700, TEXT("usable is the budget less 7 %, at least 300 MB; no budget, nothing usable"));
 
 	// no budget known, or a big card: the levels exactly as they were
-	for (const auto& G : { VeryLow, Low, Medium, High, Ultra })
+	for (const auto& G : { VeryLow, Low, Medium, High, Ultra, Max })
 	{
 		const FS47VramPlan Unknown = Plan(G, Q, 0, nullptr), Big = Plan(G, Q, 20000, nullptr), Old = Legacy(G, G.Detail >= 1 && G.IndirectLighting > 0 && G.bHardwareRayTracing);
 		Check(Unknown.bLegacy && Unknown.bFits && !Big.bLegacy && Big.bFits && Big.Caps == 0 && Big.CapText() == Old.CapText() && Unknown.CapText() == Old.CapText(),
@@ -879,7 +897,7 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 	// caps only ever go down, and the texture pool never under its floor
 	bool bCapsDown = true;
 	for (const int32 Budget : { 3000, 4500, 5200, 6243, 7000, 8300, 9500 })
-		for (const auto& G : { VeryLow, Low, Medium, High, Ultra, TomCustom })
+		for (const auto& G : { VeryLow, Low, Medium, High, Ultra, Max, TomCustom })
 		{
 			const FS47VramPlan P = Plan(G, Q, UsableMB(Budget), nullptr), Old = Legacy(G, G.Detail >= 1 && G.IndirectLighting > 0 && G.bHardwareRayTracing);
 			if (P.TexturePoolMB > Old.TexturePoolMB || P.TexturePoolMB < FMath::Min(Old.TexturePoolMB, TextureFloor(G.Textures)) || P.ShadowPages > Old.ShadowPages || P.LumenAtlas > Old.LumenAtlas
@@ -889,7 +907,46 @@ bool S47VramGuard::SelfTest(TArray<FString>& Out)
 				Out.Add(FString::Printf(TEXT("     %s at a %d MB budget: %s"), *G.PresetId(), Budget, *P.CapText()));
 			}
 		}
-	Check(bCapsDown, TEXT("caps never rise above 0.9.185 nor the texture pool under its floor, at seven budgets and six levels"));
+	Check(bCapsDown, TEXT("caps never rise above 0.9.185 nor the texture pool under its floor, at seven budgets and seven levels"));
+
+	// GRAPHICS-MAX-20261203: MAX is planned heavier than Ultra (6144 shadow pages, the cinematic gather, the finer fog grid), takes the
+	// same caps and one more (shadow pages 6144 -> 4096 first), and where it does not fit runs as the first preset that does: Ultra
+	// where Ultra fits ("MAX, RUNS AS ULTRA"), else High (Tom's 10 GB card).
+	{
+		const int32 R = 800, Nov24 = 7115;
+		const FS47VramPlan MaxOld = Legacy(Max, true);
+		const int32 MaxMB = Est(Max, MaxOld);
+		Check(MaxOld.ShadowPages == 6144 && MaxOld.LumenAtlas == 4096 && MaxOld.TsrHistoryPercent == 200 && MaxMB > UltraMB + 500,
+			FString::Printf(TEXT("max: 6144 shadow pages, Ultra's atlas and TSR history; estimate %d MB at 2560x1440, over Ultra's %d"), MaxMB, UltraMB));
+		const FS47VramDecision OnTom = Decide(Max, Q, Nov24, nullptr, R), Huge = Decide(Max, Q, 20000, nullptr, R);
+		Check(OnTom.bClamped && OnTom.Chosen == Max && OnTom.Applied == High && AsBefore(OnTom.Plan) && LevelName(OnTom.Chosen) == TEXT("MAX"),
+			TEXT("max on Tom's card (7115 MB, reserve 800): runs as High with High's 0.9.185 values, as Ultra does there"));
+		Check(!Huge.bClamped && Huge.Applied == Max && Huge.Plan.Caps == 0, TEXT("max on a 20 GB budget: as chosen, no caps"));
+		int32 AsUltra = 0;
+		bool bOrder = true;
+		for (int32 Budget = 6000; Budget <= 16000; Budget += 100)
+		{
+			const FS47VramDecision AtMax = Decide(Max, Q, Budget, nullptr, R), AtUltra = Decide(Ultra, Q, Budget, nullptr, R);
+			if (AtMax.Applied == Ultra && AtMax.bClamped && !AsUltra) AsUltra = Budget;
+			// where Ultra fits MAX runs as MAX or Ultra; where Ultra itself is held lighter MAX runs as that same level
+			bOrder &= AtUltra.Applied == Ultra ? (AtMax.Applied == Max || AtMax.Applied == Ultra) : AtMax.Applied == AtUltra.Applied;
+		}
+		Check(AsUltra > 0 && Decide(Max, Q, AsUltra, nullptr, R).Plan.NeedMB() + R <= UsableMB(AsUltra) && QualityLine(Decide(Max, Q, AsUltra, nullptr, R), 12288).Contains(TEXT("MAX asked, ULTRA applied")),
+			FString::Printf(TEXT("max runs as Ultra where Ultra fits and MAX does not (first at a %d MB budget)"), AsUltra));
+		Check(bOrder, TEXT("max falls back no higher than Ultra would at the same budget (6 to 16 GB)"));
+		const FS47VramPlan Capped = Plan(Max, Q, UsableMB(AsUltra > 0 ? AsUltra : 8600), nullptr, R);
+		Check(Capped.ShadowPages <= 4096 && Capped.Caps >= 4, FString::Printf(TEXT("max short of memory gives up its extra shadow pages with the other caps (%s)"), *Capped.CapText()));
+		auto Mega = High; Mega.bMegaLights = true;
+		const FS47VramDecision MegaTom = Decide(Mega, Q, Nov24, nullptr, R);
+		// the film look survives the fallback: Ultra with it on Tom's card runs as High with it, and so does the last resort Very Low
+		auto Film = Ultra; Film.Look86 = 2; auto FilmLow = High; FilmLow.Look86 = 1;
+		const FS47VramDecision FilmTom = Decide(Film, Q, Nov24, nullptr, R), FilmShort = Decide(FilmLow, Q, 2000, nullptr, R);
+		auto HighFilm = High; HighFilm.Look86 = 2;
+		Check(FilmTom.bClamped && FilmTom.Applied == HighFilm && FilmTom.Applied.PresetId() == TEXT("high") && FilmShort.bClamped && FilmShort.Applied.Look86 == 1 && FilmShort.Applied.PresetId() == TEXT("verylow"),
+			TEXT("look86: the film look goes with the choice to the lighter level that runs (Ultra to High; High to Very Low on a 2 GB budget)"));
+		Check(Est(Mega, Legacy(Mega, true)) > HighMB && MegaTom.Applied.bMegaLights,
+			FString::Printf(TEXT("megaLights: counted in the estimate and carried to the level that runs (High with it on Tom's card runs as %s)"), *MegaTom.Applied.PresetId()));
+	}
 
 	// VRAM-GUARD-20261124: Tom's session on 0.9.198 (7115 MB budget of the 10 GB card, 2560x1440). As it ran, Ultra was kept with all
 	// five caps and the texture pool sized to what was left; with the session reserve it runs as High, High itself exactly as before.
