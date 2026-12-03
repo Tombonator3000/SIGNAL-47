@@ -22,8 +22,12 @@ namespace S47EarlyJN
  inline constexpr int32 EarlyMin=2,EarlyMax=3; // how many of its week's nights each has (the seed's), fewer only where the others hold them
  inline constexpr int32 ChainNights=4;      // the Alderete chain's missions (Esperanza, Saucer Rock) hold their places this many nights from their own first night
  inline constexpr double ClashM=350;       // two places this near (road metres, as planned in FS47EventPlaces) are one place to the rule
- inline int32 WeekFrom(ES47Jn S){return S==ES47Jn::Grade||S==ES47Jn::RedHill?8:S==ES47Jn::Pump?15:22;}
- inline int32 WeekTo(ES47Jn S){return S==ES47Jn::Grade||S==ES47Jn::RedHill?14:S==ES47Jn::Pump?21:30;}
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Arc 1, S47Cryptid.h): the grade's week is week three (night 21 first); the plan (EarlyMask) keeps one
+ // night each for Red Hill (10 first) and the grade, and none in the month for the pump, the siege and the haul road. 0: as before.
+ SIGNAL47_API bool ArcOn();
+ inline constexpr int32 ArcRedHill=10,ArcGrade=21,ArcGradeFrom=15;
+ inline int32 WeekFrom(ES47Jn S){return S==ES47Jn::Grade&&ArcOn()?ArcGradeFrom:S==ES47Jn::Grade||S==ES47Jn::RedHill?8:S==ES47Jn::Pump?15:22;}
+ inline int32 WeekTo(ES47Jn S){return S==ES47Jn::Grade&&ArcOn()?ArcGrade:S==ES47Jn::Grade||S==ES47Jn::RedHill?14:S==ES47Jn::Pump?21:30;}
  inline bool InWeek(ES47Jn S,int32 Night){return Night>=WeekFrom(S)&&Night<=WeekTo(S);}
  SIGNAL47_API bool Early(); // s47.scen.EarlyJN
  SIGNAL47_API bool Chain(); // s47.scen.EarlyJNChain
@@ -40,7 +44,7 @@ namespace S47EarlyJN
  SIGNAL47_API uint32 EarlyMask(ES47Jn S,int32 Seed);
  SIGNAL47_API int32 FirstEarly(ES47Jn S,int32 Seed);
  // The first night it can be on at all (the dossier's pacing): its week's first with the cvar, else its own first after the month.
- inline int32 FirstOpen(ES47Jn S,int32 LateFirst,bool bEarly){return bEarly?WeekFrom(S):LateFirst;}
+ inline int32 FirstOpen(ES47Jn S,int32 LateFirst,bool bEarly){return bEarly&&(S==ES47Jn::Grade||S==ES47Jn::RedHill||!ArcOn())?WeekFrom(S):LateFirst;} // (the Arc: K, L and N after the month)
  inline int32 FirstOpen(ES47Jn S,int32 LateFirst){return FirstOpen(S,LateFirst,Early());}
  // The rule itself: which of A to I is on this night at Place or near it (its letter), nullptr for none. And the nearness it uses.
  // D1, 22 Nov: and which of the Alderete chain's missions (Esperanza "Esp", Saucer Rock "Rock") holds a place within ClashM of Place

@@ -7,6 +7,7 @@
 #include "HAL/IConsoleManager.h"
 
 #include "S47Ambience.h"
+#include "S47Cryptid.h"
 #include "S47DogReal.h"
 #include "S47SignalVoice.h"
 #include "S47UiSound.h"
@@ -882,7 +883,9 @@ void US47Audio::VerbShapeWanted(double& Size, double& Bright) const
 void US47Audio::ApplyVerb(float Tau)
 {
 	// SOUND-SPACE-20261202: the louder of the east wing's sends and the room's
-	const float Want[2] = { FMath::Max(VerbWant[0], VerbRoom[0]), FMath::Max(VerbWant[1], VerbRoom[1]) };
+	// CRYPTID-QUIET-20261203 (S47Cryptid::Frame sets it again when it moves): near a cryptid the room's echo goes, the sound dies in the mouth
+	const float CryDry = float(1.0 - FMath::Clamp(S47Cryptid::Here(), 0.0, 1.0));
+	const float Want[2] = { FMath::Max(VerbWant[0], VerbRoom[0]) * CryDry, FMath::Max(VerbWant[1], VerbRoom[1]) * CryDry };
 	if (!VerbSend[0].IsValid() && Want[0] <= 0.f && Want[1] <= 0.f) return; // never built in the open air
 	FBatch Batch(*Ctx);
 	if (!VerbSend[0].IsValid()) BuildVerb();

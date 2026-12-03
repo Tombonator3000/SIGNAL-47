@@ -3,6 +3,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
+#include "S47Cryptid.h"
 #include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
@@ -128,6 +129,7 @@ bool FS47Omen::MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47O
 	// F10's made-up presence and being taken are felt by everything: one is a test, the other is everything at once. The week's case
 	// too (WEEKLY-CASE-20261109, "weekcase:shed"): the yard's lamp and the lantern flicker together, as its beat is written.
 	if (SourceId.IsEmpty() || SourceId == TEXT("dev") || SourceId == TEXT("taken") || SourceId.StartsWith(TEXT("weekcase:")) || Channel == ES47OmenChannel::Count) return false;
+	if (SourceId == S47Cryptid::HushId) return false; // CRYPTID-QUIET-20261203: the quiet near a cryptid is heard by every night sound
 	const uint32 Salt = FCrc::StrCrc32(*SourceId) ^ (uint32(Channel) + 1u) * 0x85ebca6bu;
 	return S47OmenLocal::Unit(S47OmenLocal::Key(Seed, Night, Salt)) < MissShare;
 }
@@ -217,6 +219,7 @@ bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out)
 double FS47Omen::Ordinary(ES47Ordinary Kind, double* OutBearing) const
 {
 	if (Kind == ES47Ordinary::None) return 0;
+	if (S47Cryptid::Quiet()) return 0; // CRYPTID-QUIET-20261203: near a cryptid not even the ordinary causes (no gust, no loose contact)
 	if (DevKindLeft > 0 && DevKind == Kind)
 	{
 		if (OutBearing) *OutBearing = Drawn.Bearing;
@@ -253,6 +256,7 @@ void FS47Omen::DevPresence(const FVector& Where, double Severity, double Seconds
 
 void FS47Omen::Reset()
 {
+	S47Cryptid::ResetSession(); // CRYPTID-QUIET-20261203
 	Now.Reset(); Sensed.Reset(); ReadIn = 0; LevelNow = 0; LevelRealNow = 0; LevelThreatNow = 0; OnsetAge = 1e9; DevLeft = 0; DevAge = 0; Posted.Reset();
 	for (double& Lv : LevelBy) Lv = 0;
 	Drawn = FS47OmenOrdinary(); DrawnSlot = -1; DevKind = ES47Ordinary::None; DevKindLeft = 0;
@@ -397,6 +401,7 @@ void FS47Omen::Felt(ES47OmenChannel Channel, const TCHAR* What, bool bReal, cons
 {
 	(void)Channel;
 	if (!M || !M->IsFreeform() || !M->Freeform) return;
+	if (S47Cryptid::Quiet()) return; // CRYPTID-QUIET-20261203: no text: nothing felt in the quiet is written down
 	++FeltCount; if (bReal) ++FeltRealCount;
 	if (bLog)
 	{
@@ -479,10 +484,12 @@ void FS47Omen::Step(double Dt)
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Player)
 	{
 		if (!Now.IsEmpty() || LevelNow > 0 || !FeltWhat.IsEmpty()) Reset();
+		S47Cryptid::Frame(M, 0); // CRYPTID-QUIET-20261203: nothing is near (the room's echo back)
 		return;
 	}
 	StepNote();
 	if (M->bPausedByMenu || M->ModalOpen() || !FMath::IsFinite(Dt) || Dt <= 0) return;
+	S47Cryptid::Frame(M, Dt); // CRYPTID-QUIET-20261203: what is out of the cryptids', and the quiet at the player (read below and by the radios, the dogs, the echo)
 	if (OnsetAge < 1e8) OnsetAge += Dt;
 	if (SinceFelt < 1e8) SinceFelt += Dt;
 	if (DevLeft > 0) { DevLeft = FMath::Max(0.0, DevLeft - Dt); DevAge += Dt; }
@@ -506,8 +513,9 @@ void FS47Omen::Step(double Dt)
 	ReadIn = 0.25;
 	TArray<FS47OmenSource> Fresh;
 	Gather(Fresh);
-	Now = MoveTemp(Fresh);
 	const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
+	S47Cryptid::Quieten(Fresh, Eye, S47Cryptid::Here()); // CRYPTID-QUIET-20261203: near a cryptid every reader reads nothing; the night's sounds hush
+	Now = MoveTemp(Fresh);
 	const double Was = LevelNow;
 	LevelNow = LevelAt(Eye, Now);
 	LevelRealNow = LevelRealAt(Eye, Now); // HORROR-LADDER-20261202

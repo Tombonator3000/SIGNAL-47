@@ -1,5 +1,6 @@
 // UFO-TROPES-20261203: nine film tropes as original 1986 takes, each behind its own switch, the Hive's to call (see the header).
 #include "S47UfoTropes.h"
+#include "S47Cryptid.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
@@ -677,6 +678,7 @@ namespace S47UfoTropesLocal
  {
   US47Audio* A=M->Audio.Get();
   if(!A||!A->Ctx.IsValid()||!L.bMe)return false;
+  if(S47Cryptid::Quiet())return false; // CRYPTID-QUIET-20261203: no wave of dogs in a cryptid's quiet
   const double Way=L.bAct?FS47Places::AzimuthOf(L.Px,L.Pz,L.ActX,L.ActZ):Roll(G.Seed,G.Night,0x444f4757u)*360.;
   TArray<FVector2D> Ats;TArray<double> Whens;
   // HIVE-MARK2-20261203 (s47.hive.MarkWorld, 2.4 I): the Hive's wave by the week: week 1 three yards one after another and then

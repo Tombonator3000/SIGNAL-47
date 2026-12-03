@@ -1,6 +1,7 @@
 #include "S47Happenings.h"
 #include "S47Attention.h"
 #include "S47Audio.h"
+#include "S47Cryptid.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
@@ -129,6 +130,15 @@ void FS47Happenings::StepShadowMan(double Dt)
   UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man phase %s -> %s, night %d %s, the player %.0f m from the Plaza%s"),FS47ShadowMan::PhaseName(Was),FS47ShadowMan::PhaseName(SMan.Phase()),Night,*S47Hap::ClockText(Clock),In.PlaceM,
    In.bPlace?TEXT(""):TEXT(" (not in the town)"));
  bFig=SMan.Up()&&ShadowFigure(FigAt); // (where he stands after this step: a step, the chase, the appearing)
+ // CRYPTID-QUIET-20261203 (S47Cryptid): from the projector's first run to his going, the quiet round the Plaza, and the crew keeps off it
+ {
+  const FS47ShadowMan::EPhase CqPh=SMan.Phase();
+  if(bStands&&In.bPlace&&CqPh!=FS47ShadowMan::EPhase::Off&&CqPh!=FS47ShadowMan::EPhase::Waiting&&CqPh!=FS47ShadowMan::EPhase::Done)
+   S47Cryptid::Hold(TEXT("shadow_man"),bFig?FigAt:ShadowWorld(Root,FVector2D(FS47ShadowMan::ScreenX+2.,0.)),bFig?uint8(S47Cryptid::FBody|S47Cryptid::FYield):uint8(S47Cryptid::FYield));
+  // (s47.cryptid.Arc) night 29: the Plaza is the refuge from one in the morning, before he stands in it at three
+  else if(bStands&&In.bPlace&&In.PlaceM<FS47ShadowMan::OmenM&&S47Cryptid::ShadowStandOnly(Night)&&FS47ShadowMan::HourOpen(H))
+   S47Cryptid::Hold(TEXT("plaza_refuge"),ShadowWorld(Root,FVector2D(FS47ShadowMan::ScreenX+2.,0.)),uint8(S47Cryptid::FYield));
+ }
  US47Audio* A=M->Audio?M->Audio.Get():nullptr;
  const FString Clk=S47Hap::ClockText(Clock);
  // ---- 1 the forewarning ----

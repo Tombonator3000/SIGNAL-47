@@ -1,4 +1,5 @@
 #include "S47Animals.h"
+#include "S47Cryptid.h"
 #include "S47AnimalWarn.h"
 
 #include "Animation/AnimSequence.h"
@@ -940,6 +941,13 @@ void FS47Animals::StepDogs(double Dt)
 		if (Away > DogHear || !bNight) { Dog.Left = 0; continue; }
 		Dog.Quiet = FMath::Max(0.0, Dog.Quiet - Dt);
 		const FVector Home = FromRoad(Dog.Home, 0.6);
+		// CRYPTID-QUIET-20261203 (S47Cryptid): near a cryptid the dog does not bark and does not whine; it is simply not heard
+		if (S47Cryptid::QuietAt(Home) >= S47Cryptid::QuietFrom)
+		{
+			if (Dog.Playing.IsValid()) Dog.Playing->Stop(Now0 + 0.04);
+			Dog.Left = 0; Dog.bFrantic = false; Dog.bStopped = true; Dog.Quiet = FMath::Max(Dog.Quiet, 8.0);
+			continue;
+		}
 		FVector Fright = FVector::ZeroVector;
 		const double Felt = M->Omen ? M->Omen->SenseAt(Home, DogWiden, &Fright, nullptr, ES47OmenChannel::Animals) : 0;
 		if (Felt > 0) Dog.Feared = Fright;

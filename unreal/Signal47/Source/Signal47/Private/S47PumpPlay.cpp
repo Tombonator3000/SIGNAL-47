@@ -23,6 +23,7 @@
 #include "S47OrbBuzz.h"
 #include "S47Places.h"
 #include "S47Pump.h"
+#include "S47Cryptid.h"
 #include "S47Rhythm.h"
 #include "S47Rumble.h"
 #include "S47Sneak.h"
@@ -447,6 +448,16 @@ void FS47Happenings::StepPump(double Dt)
  if(PumpS.Phase()==FS47Pump::EPhase::Coming&&S47EarlyJN::MayTake(Night)&&In.bGroundFree&&!In.bRoof&&FVector2D::Distance(In.Player,PumpS.Pos())<=FS47Pump::CaughtFor(In.SeenK)&&F->Taken)In.bTakeOk=F->Taken->Gate(false);
  const FS47Pump::EPhase Was=PumpS.Phase();
  const FS47Pump::FOut O=PumpS.Step(Dt,In);
+ // CRYPTID-QUIET-20261203 (S47Cryptid): from the hum on, the quiet round the water (its body where it stands, for the photograph)
+ {
+  const FS47Pump::EPhase CqPh=PumpS.Phase();
+  if(bWhere&&FVector2D::Distance(Player,Water)<600&&CqPh!=FS47Pump::EPhase::Off&&CqPh!=FS47Pump::EPhase::Waiting&&CqPh!=FS47Pump::EPhase::Done)
+  {
+   FVector CqAt;
+   if(PumpS.Up()&&WorldOf(PumpS.Pos().X,PumpS.Pos().Y,CqAt))S47Cryptid::Hold(TEXT("pump"),CqAt,uint8(S47Cryptid::FBody|S47Cryptid::FYield));
+   else if(WorldOf(Water.X,Water.Y,CqAt))S47Cryptid::Hold(TEXT("pump"),CqAt,uint8(S47Cryptid::FYield));
+  }
+ }
  if(PumpS.Phase()!=Was)
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump phase %s -> %s, night %d %s, at %s, the player %.0f m from the water%s%s"),FS47Pump::PhaseName(Was),FS47Pump::PhaseName(PumpS.Phase()),Night,*Clk(),*PlaceId,
    FVector2D::Distance(Player,Water),In.bGlimpse?(In.bFull?TEXT(" (tier full)"):TEXT(" (tier glimpse)")):TEXT(" (tier hint)"),In.bDangerOk?TEXT(""):TEXT(" (the night's danger spent)"));

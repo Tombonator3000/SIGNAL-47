@@ -1,4 +1,5 @@
 #include "S47Crosstalk.h"
+#include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "S47AlienAgenda.h"
 #include "S47Attention.h"
@@ -511,6 +512,7 @@ bool S47Crosstalk::TruckCarrier(const FS47FreeformSession& F, double Hx, double 
 {
 	OutTarget.Empty(); OutAz = OutMetres = 0; OutPattern = ES47HivePattern::Survey;
 	if (!CrossOn() || !F.Places || !FMath::IsFinite(Hx) || !FMath::IsFinite(Hz)) return false;
+	if (S47Cryptid::Quiet()) return false; // CRYPTID-QUIET-20261203: near a cryptid the band is clean and empty: no carrier for the truck's finder
 	const double Now = F.Clock();
 	double Best = TruckReachM;
 	for (const FS47HiveEmission& E : S47Hive::TonightEmissions())

@@ -1,4 +1,5 @@
 #include "S47AlienAgenda.h"
+#include "S47Cryptid.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Taken.h"
 #include "S47NightRhythm.h"
@@ -154,6 +155,9 @@ bool S47AlienAgenda::IsCryptid(const FString& Id)
  const FString L=Id.ToLower();
  if(L.IsEmpty())return false;
  for(const TCHAR* I:Ids)if(L.Contains(I))return true;
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Quiet, TOTAL-PAKKE 7.3): the figure that comes nearer on foot (the Shadow Man out in the county) and
+ // the woman by the road (a story told, not a measuring) are the cryptids' too; 0: the crew's as before
+ if(S47Cryptid::On()&&(L.Contains(TEXT("figure_near"))||L.Contains(TEXT("hitchhiker"))))return true;
  return false;
 }
 

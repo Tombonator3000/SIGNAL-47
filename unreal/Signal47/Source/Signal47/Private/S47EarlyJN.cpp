@@ -3,6 +3,7 @@
 #include "S47ArrayOrbs.h"
 #include "S47Arroyo.h"
 #include "S47Cairn.h"
+#include "S47Cryptid.h"
 #include "S47CattleGuard.h"
 #include "S47EventPlaces.h"
 #include "S47Exposed.h"
@@ -29,17 +30,37 @@ namespace S47EarlyJNLocal
  TAutoConsoleVariable<int32> CvAvoidBig(TEXT("s47.horror.JnAvoidBig"),1,TEXT("HORROR-MORE-20261130: 1 J to N are never planned on the fixed big nights (13, 16, 25, with s47.story.BigNightFixed 1), whose danger is the big night's own; their nights are drawn from the rest of their week. 0 = as before."),ECVF_Default);
  constexpr uint32 SaltOrder=0x454a4e4fu,SaltWant=0x454a4e57u,SaltPick=0x454a4e50u;
  constexpr int32 JnNum=int32(ES47Jn::Num);
- struct FPlan{int32 Seed=0;bool bValid=false,bAvoidBig=false;uint32 Mask[JnNum]={0,0,0,0,0};};
+ struct FPlan{int32 Seed=0;bool bValid=false,bAvoidBig=false,bArc=false;uint32 Mask[JnNum]={0,0,0,0,0};};
  FPlan Held; // the last seed's plan (the game asks one seed; a self-test walking seeds builds each in turn)
  // The places as planned (no world: as the event places' own self-test builds them), for the rule's distances.
  const FS47EventPlaces& Planned(){static const FS47EventPlaces P(nullptr);return P;}
  // Where else it is that night besides its place: the haul road's prints lead to the east wash.
  const TCHAR* AlsoAt(ES47Jn S){return S==ES47Jn::Haulroad?FS47Haulroad::Places[2]:nullptr;}
+ // CRYPTID-QUIET-20261203 (s47.cryptid.Arc): the one night the design gives it, then the nearest free one of its week (none: not this month)
+ int32 ArcFirst(ES47Jn S){return S==ES47Jn::RedHill?S47EarlyJN::ArcRedHill:S==ES47Jn::Grade?S47EarlyJN::ArcGrade:0;}
  void Build(int32 Seed,bool bAvoidBig,FPlan& Out)
  {
-  Out=FPlan();Out.Seed=Seed;Out.bValid=true;Out.bAvoidBig=bAvoidBig;
+  Out=FPlan();Out.Seed=Seed;Out.bValid=true;Out.bAvoidBig=bAvoidBig;Out.bArc=S47EarlyJN::ArcOn();
   const auto Pick=[Seed,bAvoidBig,&Out](ES47Jn S,uint32& Taken)
   {
+   if(Out.bArc)
+   {
+    const int32 Want0=ArcFirst(S);
+    if(Want0<=0)return;
+    const int32 WFrom=S47EarlyJN::WeekFrom(S),WTo=S47EarlyJN::WeekTo(S);
+    const FString ArcPlace=S47EarlyJN::PlaceOf(S,Seed);
+    const TCHAR* const ArcAlso=AlsoAt(S);
+    for(int32 Off=0;Off<=WTo-WFrom;++Off)for(const int32 Sgn:{1,-1})
+    {
+     if(Off==0&&Sgn<0)continue;
+     const int32 Night=Want0+Sgn*Off;
+     if(Night<WFrom||Night>WTo)continue; // (one night each, in weeks of their own: the week's shared mask is not asked)
+     if(bAvoidBig&&S47EarlyJN::BigNight(Night))continue;
+     if(S47EarlyJN::Clash(Seed,Night,ArcPlace)||(ArcAlso&&S47EarlyJN::Clash(Seed,Night,FString(ArcAlso))))continue;
+     Out.Mask[int32(S)]|=1u<<(Night-WFrom);return;
+    }
+    return;
+   }
    const int32 From=S47EarlyJN::WeekFrom(S),To=S47EarlyJN::WeekTo(S);
    const FString Place=S47EarlyJN::PlaceOf(S,Seed);
    const TCHAR* const Also=AlsoAt(S);
@@ -62,11 +83,12 @@ namespace S47EarlyJNLocal
   {uint32 Taken=0;Pick(ES47Jn::Pump,Taken);}
   {uint32 Taken=0;const bool bL=FS47NightRhythm::Roll(Seed,22,SaltOrder)<.5f;Pick(bL?ES47Jn::Siege:ES47Jn::Haulroad,Taken);Pick(bL?ES47Jn::Haulroad:ES47Jn::Siege,Taken);}
  }
- const FPlan& PlanOf(int32 Seed){const bool bAvoid=S47EarlyJN::AvoidBig();if(!Held.bValid||Held.Seed!=Seed||Held.bAvoidBig!=bAvoid)Build(Seed,bAvoid,Held);return Held;}
+ const FPlan& PlanOf(int32 Seed){const bool bAvoid=S47EarlyJN::AvoidBig();if(!Held.bValid||Held.Seed!=Seed||Held.bAvoidBig!=bAvoid||Held.bArc!=S47EarlyJN::ArcOn())Build(Seed,bAvoid,Held);return Held;}
  int32 Bits(uint32 V){int32 C=0;for(;V;V&=V-1)++C;return C;}
 }
 
 bool S47EarlyJN::Early(){return S47EarlyJNLocal::CvEarly.GetValueOnGameThread()!=0;}
+bool S47EarlyJN::ArcOn(){return S47Cryptid::ArcOn();}
 bool S47EarlyJN::Chain(){return S47EarlyJNLocal::CvChain.GetValueOnGameThread()!=0;}
 bool S47EarlyJN::AvoidBig(){return S47EarlyJNLocal::CvAvoidBig.GetValueOnAnyThread()!=0&&FS47Happenings::BigFixedOn();}
 bool S47EarlyJN::BigNight(int32 Night){for(int32 R=1;R<FS47Happenings::BigRounds;++R)if(Night==FS47Happenings::BigFixedNight(R))return true;return false;}
