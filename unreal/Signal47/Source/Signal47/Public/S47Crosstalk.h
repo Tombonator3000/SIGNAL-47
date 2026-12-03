@@ -8,6 +8,7 @@ struct FS47Profile;
 struct FS47EventPlace;
 class FS47FreeformSession;
 class US47Main;
+class FS47Attention;
 
 // CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
 // "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
@@ -104,6 +105,20 @@ namespace S47Crosstalk
 	SIGNAL47_API FString RecordText(const FS47HiveEmission& E, const FShape& S, double CaughtAt, double CarrierAt);
 	SIGNAL47_API FString CaughtToast(const FShape& S, double BearingDeg, bool bCircled);
 	SIGNAL47_API FString NowRow(const FString& Where); // the map circle's NOW row
+	// HORROR-CRIT3-20261203 (horror critique 3, change 3; s47.hive.QuietToasts, default 1): no quest voice. The on-air toast ("Bring a card
+	// up on TUNE"), the catch's toast ("circled on your map"), the tape's "Something on the tape. Play it at SARO." and the dish's thought
+	// are said at most once in a save (FS47Attention::FeltSayOnce, saved), then the key in the speaker, the pencil circle, the meter and the
+	// dish say it alone; the circle's NOW rows drop "Drive out and look.". 0: as before.
+	SIGNAL47_API bool QuietToastsOn();
+	// Whether a teaching toast under Key is said now: always with the switch off; else the first time in the save (none without A).
+	SIGNAL47_API bool SayOnce(FS47Attention* A, const TCHAR* Key);
+	SIGNAL47_API FString NowRowWith(const FString& Where, bool bQuiet);
+	SIGNAL47_API FString CrossRowWith(const FString& Where, bool bQuiet);
+	// HORROR-CRIT3-20261203 (change 4, s47.hive.HonestNotice): the TUNE zoom drew the Hive's mark in its window this frame (real seconds);
+	// MarkDrawnNow: within the last MarkDrawnSlack seconds.
+	SIGNAL47_API void NoteMarkDrawn();
+	SIGNAL47_API bool MarkDrawnNow();
+	inline constexpr double MarkDrawnSlack = .3;
 	SIGNAL47_API FString RecordId(int32 Night, int32 Slot);
 	// A record id's night (0: not CROSSTALK's).
 	SIGNAL47_API int32 NightOfRecord(const FString& Id);

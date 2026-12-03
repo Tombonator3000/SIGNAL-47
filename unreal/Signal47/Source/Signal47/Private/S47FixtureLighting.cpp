@@ -254,6 +254,7 @@ void AS47Web::UpdateFixtureLighting()
 	// how near danger is (Freeform: FS47Omen at the eye) and the player's calm-flashes setting
 	const float PoolNightK = S47NightLights::PoolNight(SkyDawn, S47NightLights::PoolsOn());
 	const bool TiredOn = S47NightLights::TiredOn();
+	const bool TubesLie = S47NightLights::TubesLieOn(); // HORROR-CRIT3-20261203
 	const double Danger = Main && Main->IsFreeform() && Main->Omen ? FMath::Clamp(Main->Omen->Level(), 0.0, 1.0) : 0.0;
 	const bool bCalmFlash = Main && Main->Flow && Main->Flow->bCalmFlash;
 	for (FFixtureLight& P : FixtureLights)
@@ -319,7 +320,9 @@ void AS47Web::UpdateFixtureLighting()
 			// near; its room's hum swells with it (FS47RoomLights). Calm flashes: a slow sag, never a blink. A broken tube is just dark.
 			if (P.bTired && TiredOn && !P.bBroken && !bSputter)
 			{
-				K = P.Tired.Apply(Now, RawK, K, uint32(P.Node) * 2654435761u ^ 0x71edu, Danger, bCalmFlash);
+				// HORROR-CRIT3-20261203 (s47.lamps.TubesLie): the tube's own spells, not the threat (0: FS47Omen as before)
+				const uint32 TubeSeed = uint32(P.Node) * 2654435761u ^ 0x71edu;
+				K = P.Tired.Apply(Now, RawK, K, TubeSeed, S47NightLights::TubeDanger(TubesLie, Now, TubeSeed, Danger), bCalmFlash);
 				if (Room) S47NightLights::NoteBuzz(Room, P.Tired.Buzz, Now);
 			}
 		}

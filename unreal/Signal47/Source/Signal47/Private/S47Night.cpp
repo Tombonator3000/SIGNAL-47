@@ -310,9 +310,23 @@ void US47Night::Init(US47Main* InM)
 		bool bHiveNight = MkStage == S47HiveMark::EStage::Three, bLureNight = false;
 		if (S47Hive::On()) for (const FS47HiveEmission& E : S47Hive::TonightEmissions()) if (E.Night == MkNight) { bHiveNight = true; bLureNight |= E.bLure; }
 		OutMk = S47HiveMark::For(S47HiveMark::EChannel::Photo, MkNight, Fs->Seed(), bHiveNight, bLureNight);
+		// HORROR-CRIT3-20261203 (s47.hive.FirstFourth, horror critique 3 change 8): week 1's fourth comes: on night 6 or 7 the first print
+		// of the sky carries it, the low lights in it or not (once in the week; more frames that same night too)
+		const bool bFirstFourth = MkStage == S47HiveMark::EStage::Three && S47HiveMark::On() && S47HiveMark::FirstFourthOn()
+			&& S47HiveMark::FirstFourthShows(true, MkNight, S47HiveMark::PhotoNightsWeekOne(MkNight));
+		if (bFirstFourth) OutMk.bShow = true;
+		else if (MkStage == S47HiveMark::EStage::Three && S47HiveMark::FirstFourthOn() && S47HiveMark::PhotoNightsWeekOne(MkNight) > 0) OutMk.bShow = false; // (the week's one)
 		if (!OutMk.bShow) return false;
 		const FVector Eye = S47Three::ToThree(Self->M->FieldCamera->PhotoLoc);
 		for (const FVector& Pt : Sky.ShownPoints()) if (Sky.ClearLine(Eye, Pt)) OutLights.Add(Pt);
+		if (bFirstFourth && OutLights.IsEmpty())
+		{
+			// no lights in it: aimed at open sky (nothing over the lens), an unseen point a few degrees off the middle, far out
+			const FVector Fwd = S47Three::ToThree(Self->M->FieldCamera->PhotoRot.Vector()).GetSafeNormal();
+			const FVector Far = Eye + Fwd * 400.;
+			if (S47HiveMark::SkyFrame(Fwd) && Sky.ClearLine(Eye, Far))
+				OutLights.Add(Eye + S47HiveMark::SkyPointDir(Fwd, Fs->Seed(), int32(FMath::FloorToDouble(Fs->Clock()))) * 400.);
+		}
 		OutNight = MkNight;
 		return OutLights.Num() > 0;
 	};

@@ -71,6 +71,10 @@ namespace S47CrosstalkLocal
 	// CROSSTALK-NODALE-20261203 (S47Crosstalk.h)
 	TAutoConsoleVariable<int32> CvNoDaleLines(TEXT("s47.crosstalk.NoDaleLines"), 1,
 		TEXT("CROSSTALK-NODALE-20261203 (TOTAL-PAKKE.md 5, cut 1): 1 Dale's four CROSSTALK lines (first catch, first bearing, the lure, followed) are never said: they have no recorded take. The lure's line (s47.signal.LureMask) with them. 0: as before (said as walkie text)."));
+	// HORROR-CRIT3-20261203 (S47Crosstalk.h, change 3)
+	TAutoConsoleVariable<int32> CvQuietToasts(TEXT("s47.hive.QuietToasts"), 1,
+		TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 3: the lure must not be a quest marker): 1 CROSSTALK's on-air toast (\"Bring a card up on TUNE\"), its catch toast (\"circled on your map\"), the tape's \"Something on the tape. Play it at SARO.\" and the first dish's thought are said at most once in a save, then silent (the key in the speaker, the pencil circle, the meter, the dish itself); the circle's NOW rows lose \"Drive out and look.\". 0: as before."));
+	double MarkDrawnAt = -1e9; // HORROR-CRIT3-20261203 (change 4): when the TUNE zoom last drew the mark (real seconds)
 	double EchoQuietFor = 0; // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet): game seconds at the receiver with nothing on the air
 	double SwingUntil = 0, SwingMhz = 0; // the receiver's needle pinned after a catch (real seconds)
 	// TUNE-SHOTS-20261203 (S47Crosstalk::ForceAirForTest): the picture test's carrier, in place of tonight's
@@ -110,6 +114,7 @@ namespace S47CrosstalkLocal
 		uint32 OpsLogged = 0, Hooked2 = 0; int32 OpsCount = 0; // HIVE-AUTHOR-20261203 (s47.hive.LureOps, s47.signal.LureHook2)
 		double DialAt[Slots] = {}; // HIVE-MARK-20261203 (week 4): the carrier put where the player's dial was when TUNE opened
 		bool bTuneWas = false;
+		double MarkSeen = 0; // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): seconds the zoom has drawn the mark without a break
 		S47HiveMark::FMark Mark;    // the mark of the one at the receiver (its key on the monitor: CrosstalkEar)
 		uint32 Wedged = 0; // FELT-0212 (s47.signal.CrosstalkCross): caught as a wedge to cross (its promise held longer: WedgeHoldS)
 		double ArriveAt[Slots] = {};
@@ -464,10 +469,20 @@ FString S47Crosstalk::CaughtToast(const FShape& S, double BearingDeg, bool bCirc
 		: FString::Printf(TEXT("CROSSTALK / On the monitor reel. Bearing %03d, in your notebook."), Whole(BearingDeg));
 }
 
-FString S47Crosstalk::NowRow(const FString& Where)
+FString S47Crosstalk::NowRow(const FString& Where) { return NowRowWith(Where, QuietToastsOn()); }
+FString S47Crosstalk::NowRowWith(const FString& Where, bool bQuiet)
 {
+	if (bQuiet) return FString::Printf(TEXT("CROSSTALK / An unscheduled carrier gave a bearing. Circled on your map, %s."), *Where); // HORROR-CRIT3-20261203
 	return FString::Printf(TEXT("CROSSTALK / An unscheduled carrier gave a bearing. Circled on your map, %s. Drive out and look."), *Where);
 }
+bool S47Crosstalk::QuietToastsOn() { return S47CrosstalkLocal::CvQuietToasts.GetValueOnAnyThread() != 0; }
+bool S47Crosstalk::SayOnce(FS47Attention* A, const TCHAR* Key)
+{
+	if (!QuietToastsOn()) return true;
+	return A && Key && A->FeltSayOnce(FString(TEXT("quiet:")) + Key);
+}
+void S47Crosstalk::NoteMarkDrawn() { S47CrosstalkLocal::MarkDrawnAt = FPlatformTime::Seconds(); }
+bool S47Crosstalk::MarkDrawnNow() { return FPlatformTime::Seconds() - S47CrosstalkLocal::MarkDrawnAt <= MarkDrawnSlack; }
 
 // ---------------------------------------------------------------- FELT-0212: crossing bearings (s47.signal.CrosstalkCross)
 
@@ -491,8 +506,10 @@ FString S47Crosstalk::WedgeRow(bool bCrossed)
 		: FString(TEXT("CROSSTALK / A carrier's line from SARO on your map, no circle. Cross it: drive out with the direction finder while it keys, or tear off EXT-05's telex when it comes."));
 }
 
-FString S47Crosstalk::CrossRow(const FString& Where)
+FString S47Crosstalk::CrossRow(const FString& Where) { return CrossRowWith(Where, QuietToastsOn()); }
+FString S47Crosstalk::CrossRowWith(const FString& Where, bool bQuiet)
 {
+	if (bQuiet) return FString::Printf(TEXT("CROSSTALK / Two bearings cross. Circled on your map, %s."), *Where); // HORROR-CRIT3-20261203
 	return FString::Printf(TEXT("CROSSTALK / Two bearings cross. Circled on your map, %s. Drive out and look."), *Where);
 }
 
@@ -1063,7 +1080,8 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		{
 			Ear.Told |= B;
 			const S47Crosstalk::FShape S = S47Crosstalk::Shape(E, Week);
-			M->UI->Toast(S47Crosstalk::OnAirToast(S, Job ? S47Crosstalk::CarrierMhz(EffectiveProfile(*Job), Night, E.Slot) : 0.), 7);
+			// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): once in a save, then only the key in the speaker
+			if (S47Crosstalk::SayOnce(Attention.Get(), TEXT("crosstalk_onair"))) M->UI->Toast(S47Crosstalk::OnAirToast(S, Job ? S47Crosstalk::CarrierMhz(EffectiveProfile(*Job), Night, E.Slot) : 0.), 7);
 			UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: on the air, night %d slot %d (%s, %s, strength %.2f, week %d%s)"), Night, E.Slot, E.ActId.IsNone() ? TEXT("lure") : *E.ActId.ToString(), S47Hive::PatternName(E.Pattern), E.Strength, Week, S.bBearing ? TEXT(", a bearing") : TEXT(", no bearing"));
 		}
 		// HIVE-AUTHOR-20261203 (s47.hive.LureOps): from week two a carrier on the air leaves a dry line in the OPS console log, caught or
@@ -1079,7 +1097,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				// week 3 stamped with its act's due time; week 4 the bearing is the player's own from SARO (at SARO none, and -0)
 				const S47HiveMark::FMark OpsMk = S47HiveMark::For(S47HiveMark::EChannel::OpsLine, Night, Seed(), true, E.bLure);
 				const bool bW4 = OpsMk.Stage == S47HiveMark::EStage::FourthIsYou;
-				bool bBrg = E.bBearing && !E.bAtSaro && Week >= 2; double Deg = E.BearingDeg; int32 Range = S47HiveMark::RangeLy(Night);
+				bool bBrg = E.bBearing && !E.bAtSaro && Week >= 2; double Deg = E.BearingDeg; int32 Range = S47HiveMark::RangeNow(Seed(), Night); // (HORROR-CRIT3-20261203: s47.hive.RangeWander)
 				if (bW4)
 				{
 					const bool bOut = bPlayer && !FS47FieldRadio::InSaroBuilding(M) && FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > 150.;
@@ -1298,7 +1316,13 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			if (L.bFalseDigit) S47HiveMark::NoteShown(S47HiveMark::EChannel::Readout, Night);
 		}
 		// the operator looked at it (TUNE open, its carrier near the dial for a few seconds): the Hive leans on this channel
-		if (bTune && Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three && Ear.Listened[K] >= 3.) S47HiveMark::NoteNoticed(S47HiveMark::EChannel::TuneZoom, Night);
+		// HORROR-CRIT3-20261203 (s47.hive.HonestNotice): only the zoom open with the mark drawn on it, 2 s without a break
+		if (S47HiveMark::HonestNoticeOn())
+		{
+			if (S47HiveMark::SeenFor(Ear.MarkSeen, bTune && Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three && S47Crosstalk::MarkDrawnNow(), Dt, S47HiveMark::TuneSeenS))
+				S47HiveMark::NoteNoticed(S47HiveMark::EChannel::TuneZoom, Night);
+		}
+		else if (bTune && Mk.bShow && Mk.Stage != S47HiveMark::EStage::Three && Ear.Listened[K] >= 3.) S47HiveMark::NoteNoticed(S47HiveMark::EChannel::TuneZoom, Night);
 		S47Crosstalk::SetLive(L);
 	}
 	if (!Ear.bLocked) return;
@@ -1359,7 +1383,11 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	if (M->UI)
 	{
 		const FString Said = StandingSaid(Marks, Counted);
-		M->UI->Toast((bWedged ? S47Crosstalk::WedgeToast(E.BearingDeg, S.SpreadDeg) : S47Crosstalk::CaughtToast(S, E.BearingDeg, bCircled)) + (Said.IsEmpty() ? FString() : TEXT(" ") + Said), 7);
+		// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): the catch's own toast once in a save, then the pencil circle says it (the standing
+		// mark, when there is one, is still said)
+		const bool bCatchSaid = bWedged || S47Crosstalk::SayOnce(Attention.Get(), TEXT("crosstalk_caught"));
+		if (bCatchSaid) M->UI->Toast((bWedged ? S47Crosstalk::WedgeToast(E.BearingDeg, S.SpreadDeg) : S47Crosstalk::CaughtToast(S, E.BearingDeg, bCircled)) + (Said.IsEmpty() ? FString() : TEXT(" ") + Said), 7);
+		else if (!Said.IsEmpty()) M->UI->Toast(Said, 6);
 	}
 	// FELT-0212 (s47.signal.CrosstalkCross): the catch felt at the receiver: the carrier keyed loud once, the needle pinned, a tick
 	if (S47Crosstalk::CrossOn())
@@ -1718,6 +1746,23 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			Known += Mem == TEXT("land:playa") ? 1 : 0; Before += Plain == TEXT("land:playa") ? 1 : 0; ++Draws;
 		}
 		Check(bSame && Known > Before && Known >= Draws / 3 && Known < Draws, *FString::Printf(TEXT("FELT place memory: a land act prefers a place the player has come back to on two earlier nights (%d of %d draws, %d before), the same for the seed; one earlier night or no ledger: as before"), Known, Draws, Before));
+	}
+	// HORROR-CRIT3-20261203 (change 3, s47.hive.QuietToasts): no quest voice
+	{
+		const IConsoleVariable* QtCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.QuietToasts"));
+		const FString QtNow = NowRowWith(TEXT("north of the windmill"), true), QtWas = NowRowWith(TEXT("north of the windmill"), false);
+		const FString QtCross = CrossRowWith(TEXT("north of the windmill"), true), QtCrossWas = CrossRowWith(TEXT("north of the windmill"), false);
+		const bool bQtRows = !QtNow.Contains(TEXT("Drive out")) && QtNow.Contains(TEXT("Circled on your map, north of the windmill.")) && QtWas.EndsWith(TEXT("Drive out and look."))
+			&& !QtCross.Contains(TEXT("Drive out")) && QtCrossWas.EndsWith(TEXT("Drive out and look.")) && NowRow(TEXT("x")) == NowRowWith(TEXT("x"), QuietToastsOn());
+		// with the switch on, nothing to remember it in: silent (never more than once)
+		const bool bQtOnce = !QuietToastsOn() || !SayOnce(nullptr, TEXT("crosstalk_onair"));
+		Check(QtCv && QtCv->GetInt() == 1 && bQtRows && bQtOnce, TEXT("quiet toasts: s47.hive.QuietToasts default 1; the circle's NOW rows say where, not \"Drive out and look.\" (0: as before); a teaching toast at most once in a save"));
+		// change 4: the zoom's mark is seen only while it is drawn
+		const double QtWasAt = MarkDrawnAt;
+		MarkDrawnAt = -1e9; const bool bNotDrawn = !MarkDrawnNow();
+		NoteMarkDrawn(); const bool bDrawn = MarkDrawnNow();
+		MarkDrawnAt = QtWasAt;
+		Check(bNotDrawn && bDrawn, TEXT("honest notice: the TUNE zoom's mark counts as on screen only while the zoom draws it"));
 	}
 	return bOk;
 }

@@ -184,5 +184,42 @@ namespace S47HiveMark
  // Pure: the tag lies at this site: on, the site's marks shown as the mark in week 2, and the game's tag night none yet (0) or this one.
  SIGNAL47_API bool EarTagFits(bool bOn, EStage S, bool bShown, int32 TagNight, int32 SiteNight);
 
+ // ---- HORROR-CRIT3-20261203 (scratch-bm/night-20261202/horror-critique3.md, changes 2, 4, 5, 8) ----
+ // 2. s47.hive.MarkBigOnce (1): the first lure night the mark shows on TUNE its spurs are plain (BigSpurPx wide, BigSpurH of the
+ //    carrier's height, readable without the GAIN); every later night as subtle as before. The false digit (week 3) holds FalseDigitS
+ //    (0.3 s) a cycle, long enough to be seen. 0: as before (2.4 px, .32, 0.07 s).
+ SIGNAL47_API bool BigOnceOn();
+ inline constexpr double SpurPx = 2.4, SpurH = .32, BigSpurPx = 6., BigSpurH = .55;
+ // The first night from night 8 on which C was shown in this game (0: none yet). Reads the author's book.
+ SIGNAL47_API int32 FirstShownFrom(EChannel C, int32 From);
+ // Pure: Mk, shown on Night, is the plain one: on, the week-2 stage, and no earlier night from 8 drew it (FirstNight 0 or Night).
+ SIGNAL47_API bool BigNight(bool bOn, const FMark& Mk, int32 Night, int32 FirstNight);
+ SIGNAL47_API double FalseDigitS(); // 0.3 with BigOnce, else 0.07
+ // 4. s47.hive.HonestNotice (1): the Hive leans only where the player really looked: the OPS log's new foreign line on screen for
+ //    OpsSeenS with the page open (the panel in view, not scrolled away), the TUNE zoom open with the mark drawn on it for TuneSeenS.
+ //    0: as before (the page drawn with the line on it; 3 s listening near the carrier).
+ SIGNAL47_API bool HonestNoticeOn();
+ inline constexpr double OpsSeenS = 3., TuneSeenS = 2.;
+ // Pure: Acc grows by Dt while bSeen and drops to 0 when not; true once, on the step it reaches Need.
+ SIGNAL47_API bool SeenFor(double& Acc, bool bSeen, double Dt, double Need);
+ // 5. s47.hive.RangeWander (1): the OPS line's light years are no countdown. Per game (Seed) the distance wanders from night to night
+ //    between -14 and -30 in weeks 2 and 3, once in those weeks comes in to -2..-6 for one night and the next night is far again; only
+ //    in week 4 does it close in (-1..-12, still not in order); -0 only on night 30. Never 47. 0: RangeLy (-31 creeping to -0).
+ SIGNAL47_API bool RangeWanderOn();
+ SIGNAL47_API int32 RangeLyFor(int32 Seed, int32 Night);
+ SIGNAL47_API int32 RangeNow(int32 Seed, int32 Night); // RangeLyFor with the switch, else RangeLy
+ // 8. s47.hive.FirstFourth (1): the week-1 fourth comes: the first sky print taken on night 6 or 7 (lights in it or not) carries the
+ //    fourth point, once in the week (and on more frames that same night). 0: only the low lights photographed on the week's one night.
+ SIGNAL47_API bool FirstFourthOn();
+ // Pure: on night 6 or 7, with no other night of week 1 already carrying the photo's fourth (ShownOther).
+ SIGNAL47_API bool FirstFourthShows(bool bOn, int32 Night, int32 ShownOther);
+ SIGNAL47_API int32 PhotoNightsWeekOne(int32 Except); // nights 1-7 but Except whose photo carried the fourth (the book)
+ // A frame aims at the sky: its forward (three.js, y up, normalised) at least SkyUp above the horizon.
+ inline constexpr double SkyUp = .1;
+ SIGNAL47_API bool SkyFrame(const FVector& Forward);
+ // Where an unseen point stands on a sky frame with no lights in it: a direction off Forward, a few degrees (seeded by Seed and Shot),
+ // never at the middle; the photo's fourth is laid .62 of a spacing on from it.
+ SIGNAL47_API FVector SkyPointDir(const FVector& Forward, int32 Seed, int32 Shot);
+
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

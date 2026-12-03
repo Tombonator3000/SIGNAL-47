@@ -326,7 +326,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  AgSeenVisits=AgSeenSabs=-1;AgPullNight=0;bAgCue=false;AgTryT=0;AgLastClock=-1;S47AlienAgenda::SetKeptHere(0); // AGENDA-W3W4-20261125: read again from this game
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));
  bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;
- SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();
+ SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();OpsCountedRow.Empty();OpsSeenAcc=0;
  ServiceGuide=GuideServiceBaseline=GuideSupplyBaseline=0;bGuideSupply=bGuideFocus=false;
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
@@ -3198,8 +3198,26 @@ void FS47FreeformSession::OpenOperations()
   {
    const int32 LogNight=NightOf(WorldClock);bool bCarries=false;
    const TArray<FString> LogRows=S47FreeformOpsLog::Rows(OpsConsoleLines,LogNight,bCarries);
-   if(!LogRows.IsEmpty())Rows.Add(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))));
-   if(bCarries&&S47HiveMark::RestOn())S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);
+   // HORROR-CRIT3-20261203 (s47.hive.HonestNotice, horror critique 3 change 4): noticed only when a line with the dots not counted before
+   // has stood in view (the panel not scrolled away or below the fold) for 3 s with the page open on the glass; 0: drawn is noticed
+   if(S47HiveMark::HonestNoticeOn())
+   {
+    if(!LogRows.IsEmpty())
+    {
+     const FString Fresh=S47FreeformOpsLog::CarryingRow(LogRows);
+     Rows.Add(S47FreeformOpsLog::Watched(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))),[this,Fresh,LogNight](double InView,double Gap)
+     {
+      if(Gap>.5)OpsSeenAcc=0; // (a break in the painting: the page was shut or hidden)
+      const bool bLooked=!Fresh.IsEmpty()&&Fresh!=OpsCountedRow&&InView>=.9&&TerminalOnGlass()&&ActiveTerminal==3&&S47HiveMark::RestOn();
+      if(S47HiveMark::SeenFor(OpsSeenAcc,bLooked,FMath::Min(Gap,.5),S47HiveMark::OpsSeenS)){OpsCountedRow=Fresh;S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);}
+     }));
+    }
+   }
+   else
+   {
+    if(!LogRows.IsEmpty())Rows.Add(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))));
+    if(bCarries&&S47HiveMark::RestOn())S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);
+   }
   }
   OpenTerminal(3,TEXT("OPS / DAILY WORK"),OpsShell(1,S47Kit::Col(Rows)));
   return;

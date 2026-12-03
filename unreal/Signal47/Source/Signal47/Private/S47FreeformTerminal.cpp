@@ -912,6 +912,10 @@ namespace S47FreeformTerminal
    const double XtAt=bXtLive?double(Fx(Xt.Mhz)):-1e9,Delta=FMath::Max(double(Fx(Lo+.0008)-Fx(Lo)),KeySigma*1.7);
    double MarkX[4]={-1e9,-1e9,-1e9,-1e9},MarkH[4]={0,0,0,0},GapX=-1e9;
    const bool bClean=bAhead;
+   // HORROR-CRIT3-20261203 (s47.hive.MarkBigOnce; horror critique 3, change 2): the first lure night it shows here, plain: wider and
+   // taller spurs that read on the glass without the GAIN; every later night as subtle as before
+   const bool bBigMk=bMk&&S47HiveMark::BigNight(S47HiveMark::BigOnceOn(),Mk,Xt.Night,S47HiveMark::FirstShownFrom(S47HiveMark::EChannel::TuneZoom,8));
+   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:S47HiveMark::SpurPx,SpurK=bBigMk?S47HiveMark::BigSpurH:S47HiveMark::SpurH;
    if(bMk)
    {
     const double Full=(25.+75.*double(Xt.Level))*H/200.;
@@ -927,11 +931,16 @@ namespace S47FreeformTerminal
      const bool bFourth=I==Fourth;
      MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
      if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.;
-     else MarkH[I]=Full*.32*(bFourth?.6:1.)*(Beat==I?1.:.35);
+     else MarkH[I]=Full*SpurK*(bFourth?.6:1.)*(Beat==I?1.:bBigMk?.6:.35);
     }
     if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;
    }
    if(GapX>X0&&GapX<X0+W)Rect(Out,L+1,G,FVector2f(float(GapX)-1.5f,Y0),FVector2f(3.f,H),Black,true); // (the empty place: a break in the grid)
+   // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): the mark really drawn in the window this frame (the Hive's noticing on TUNE)
+   {
+    bool bDrawnMk=false;for(int32 K=0;K<4;++K)bDrawnMk|=MarkH[K]>0&&MarkX[K]>X0&&MarkX[K]<X0+W;
+    if(bDrawnMk)S47Crosstalk::NoteMarkDrawn();
+   }
    TArray<FVector2f> Trace;Trace.Reserve(241);
    // TUNE-VARIETY-20261124: the kind's shape and the job's own figures. The highest point is always the target's: the lobe and the
    // spurs stay well under the locked peak and well away from the hold window, so finding the peak stays the same skill.
@@ -955,7 +964,7 @@ namespace S47FreeformTerminal
     }
     // HIVE-MARK-20261203: too clean around its carrier from week 3; its sidebands
     const double Clean=bClean?FMath::Clamp(1.-(FMath::Abs(X-XtAt)-2.5*Delta)/(.5*Delta),0.,1.):0.;
-    double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/2.4));
+    double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/SpurW));
     const double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/KeySigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
@@ -969,7 +978,7 @@ namespace S47FreeformTerminal
     // HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 C): week 3, the dial held on the Hive's carrier: once a cycle of its mark (7.5 s), for a
     // blink of a few frames (0.07 s), the last digit is a shape that is no digit (a, b, c, d lit, no g: a closed hook) and the point
     // stands one place early
-    if(bXtLive&&Xt.bFalseDigit&&FMath::Fmod(FMath::Max(0.,Xt.KeyT),S47HiveMark::CycleS)>=S47HiveMark::CycleS-.07)
+    if(bXtLive&&Xt.bFalseDigit&&FMath::Fmod(FMath::Max(0.,Xt.KeyT),S47HiveMark::CycleS)>=S47HiveMark::CycleS-S47HiveMark::FalseDigitS()) // (HORROR-CRIT3-20261203: 0.3 s with s47.hive.MarkBigOnce)
     {
      FString Fig=S47RxLook::Num(R.Frequency,3);
      const int32 Dot=Fig.Find(TEXT("."));

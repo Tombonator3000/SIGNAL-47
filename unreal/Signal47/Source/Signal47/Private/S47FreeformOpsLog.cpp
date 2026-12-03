@@ -3,6 +3,8 @@
 #include "HAL/IConsoleManager.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
+#include "HAL/PlatformTime.h"
+#include "Widgets/SCompoundWidget.h"
 
 namespace S47FreeformOpsLogLocal
 {
@@ -55,6 +57,41 @@ TArray<FString> S47FreeformOpsLog::Rows(const TArray<FLine>& Log,int32 Night,boo
  TArray<FString> Out;
  for(const int32 I:Pick){Out.Add(Row(Log[I]));bOutCarries|=S47HiveMark::OpsCarries(Log[I].Text);}
  return Out;
+}
+
+FString S47FreeformOpsLog::CarryingRow(const TArray<FString>& Rows)
+{
+ for(int32 I=Rows.Num()-1;I>=0;--I)if(S47HiveMark::OpsCarries(Rows[I]))return Rows[I];
+ return FString();
+}
+
+// HORROR-CRIT3-20261203: a box that says how much of it was painted in view
+class SS47OpsLogWatch:public SCompoundWidget
+{
+public:
+ SLATE_BEGIN_ARGS(SS47OpsLogWatch){} SLATE_DEFAULT_SLOT(FArguments,Content) SLATE_END_ARGS()
+ TFunction<void(double,double)> OnPainted;
+ void Construct(const FArguments& InArgs){ChildSlot[InArgs._Content.Widget];ForceVolatile(true);}
+ virtual int32 OnPaint(const FPaintArgs& Args,const FGeometry& Geo,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool bParentEnabled)const override
+ {
+  const double NowS=FPlatformTime::Seconds(),Gap=LastPaint<0.?1e3:NowS-LastPaint;
+  LastPaint=NowS;
+  const FSlateRect Mine=Geo.GetLayoutBoundingRect();
+  bool bOverlap=false;const FSlateRect In=Mine.IntersectionWith(Cull,bOverlap);
+  const double Area=double(Mine.Right-Mine.Left)*double(Mine.Bottom-Mine.Top);
+  const double InView=bOverlap&&Area>1.?FMath::Clamp(double(In.Right-In.Left)*double(In.Bottom-In.Top)/Area,0.,1.):0.;
+  if(OnPainted)OnPainted(InView,Gap);
+  return SCompoundWidget::OnPaint(Args,Geo,Cull,Out,Layer,Style,bParentEnabled);
+ }
+private:
+ mutable double LastPaint=-1.;
+};
+
+TSharedRef<SWidget> S47FreeformOpsLog::Watched(const TSharedRef<SWidget>& Inner,TFunction<void(double InView,double Dt)> OnPainted)
+{
+ const TSharedRef<SS47OpsLogWatch> W=SNew(SS47OpsLogWatch)[Inner];
+ W->OnPainted=MoveTemp(OnPainted);
+ return W;
 }
 
 TArray<FString> S47FreeformOpsLog::Save(const TArray<FLine>& Log)
@@ -119,5 +156,12 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
  bool bClean=true;
  for(const TCHAR* W:{TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos")})bClean&=!FString(Title).Contains(W);
  Check(bClean,TEXT("the panel's title says nothing it should not"));
+ // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): the newest row with the dots is the one to be seen; none, nothing
+ {
+  const TArray<FString> NoDots={TEXT("DAY 13 02:15:40  PRINTER  OUT 1 PAGE")};
+  TArray<FString> TwoDots=NoDots;TwoDots.Add(FString(TEXT("02:00:44         1420.37  212  -20 LY  "))+S47HiveMark::Text(S47HiveMark::EStage::Fourth));
+  TwoDots.Add(FString::ChrN(17,TEXT(' '))+S47HiveMark::HeldLine());TwoDots.Add(TEXT("DAY 13 03:00:00  PRINTER  FORM FEED"));
+  Check(CarryingRow(NoDots).IsEmpty()&&CarryingRow(TwoDots)==TwoDots[2],TEXT("the line to be seen is the newest that ends in the mark's dots"));
+ }
  return bOk;
 }

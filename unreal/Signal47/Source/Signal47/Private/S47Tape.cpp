@@ -401,7 +401,9 @@ void FS47Tape::Finish()
 		{
 			// FELT-0212 (s47.field.TapeFeel): the stop differs: something on the tape has its own line and its own sound
 			const bool bCaught = !Rec.Odd.IsEmpty();
-			if (M && M->UI) M->UI->Toast(StopLine(Rec.N, S47TapeLocal::Counter(Rec.Seconds), Top(), bCaught, S47Crosstalk::ArrivalQuietOn()), bCaught ? 6.f : 4.f);
+			// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): "Something on the tape. Play it at SARO." at most once in a save, then the quiet stop
+			const bool bTapeQuiet = S47Crosstalk::ArrivalQuietOn() || (bCaught && !S47Crosstalk::SayOnce(M && M->Freeform ? M->Freeform->Attention.Get() : nullptr, TEXT("tape_odd")));
+			if (M && M->UI) M->UI->Toast(StopLine(Rec.N, S47TapeLocal::Counter(Rec.Seconds), Top(), bCaught, bTapeQuiet), bCaught ? 6.f : 4.f);
 			if (bCaught && M && IsValid(M->Audio))
 			{
 				// the transport's thunk, then the low hum of the playback head as the tape stops on it

@@ -9,6 +9,8 @@
 #include "S47Audio.h"
 #include "S47Dread30.h"
 #include "S47HiveAuthor.h"
+#include "S47HiveMark.h"
+#include "HAL/IConsoleManager.h"
 #include "S47Sideband.h"
 #include "S47Happenings.h"
 #include "S47Stress.h"
@@ -403,6 +405,8 @@ void FS47Soundscape::Step(double Dt)
 namespace S47SoundscapeLocal
 {
 	uint32 DeadMix(uint32 H) { H ^= H >> 16; H *= 0x7feb352du; H ^= H >> 15; H *= 0x846ca68bu; H ^= H >> 16; return H; }
+	TAutoConsoleVariable<int32> CvDeadAirBeat(TEXT("s47.audio.DeadAirBeat"), 1,
+		TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 9): 1 from week 3 a dead air (s47.audio.DeadAir) that runs its course ends with one beat, the Hive's motif's fourth (a quarter tone low), a soft thud three metres behind the player, half a second before the world comes back; week 2 nothing after; broken off by anything real: nothing. So the Hive's silence differs from the crypt ids' quiet. 0: as before."));
 	double DeadU(int32 Seed, int32 Week, uint32 Salt) { return double(DeadMix(DeadMix(uint32(Seed) * 2654435761u ^ 0xdead41u) ^ (uint32(Week) * 40503u) ^ Salt) % 100000u) / 100000.0; }
 }
 
@@ -449,8 +453,17 @@ void FS47Soundscape::StepDeadAir(double Dt)
 		|| (M->Freeform->Taken && M->Freeform->Taken->Busy());
 	if (DeadAirLeft > 0)
 	{
+		const double LeftWas = DeadAirLeft;
 		DeadAirLeft -= Dt;
-		if (bDanger || bVoices || !US47Audio::DeadAirOn()) { DeadAirLeft = 0; A->EndDeadAir(0.15); }
+		if (bDanger || bVoices || !US47Audio::DeadAirOn()) { DeadAirLeft = 0; A->EndDeadAir(0.15); return; }
+		// HORROR-CRIT3-20261203 (s47.audio.DeadAirBeat): from week 3 the silence ends on one beat from behind
+		if (DeadAirBeatNow(DeadAirBeatOn(), DeadAirWk, LeftWas, DeadAirLeft) && M->Player)
+		{
+			FS47Sound Beat4; Beat4.Gain = .9f; Beat4.Rate = DeadAirBeatRate();
+			Beat4.At = BehindOf(S47Three::ToThree(M->Player->EyeUE()), S47Three::ToThree(M->Player->ForwardUE()), DeadAirBeatM);
+			A->Sfx(TEXT("thudSoft"), Beat4);
+			if (bLog) UE_LOG(LogS47Soundscape, Display, TEXT("S47: dead air ends on one beat behind the player (week %d)"), DeadAirWk);
+		}
 		return;
 	}
 	if (!US47Audio::DeadAirOn() || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
@@ -470,9 +483,29 @@ void FS47Soundscape::StepDeadAir(double Dt)
 	A->DeadAir(Slot->Seconds);
 	DeadAirLeft = FMath::Clamp(Slot->Seconds, US47Audio::DeadAirMin, US47Audio::DeadAirMax);
 	DeadAirHold = DeadAirLeft + DeadAirAfter;
+	DeadAirWk = S47Dread30::Week(In.Night);
 	++DeadAirCount;
 	if (S47Dread30::On()) S47Dread30::Live().Reserve(In.Night, Beat); // (the night's slot held: nothing lands in it or just after)
 	if (bLog) UE_LOG(LogS47Soundscape, Display, TEXT("S47: dead air night %d at %.2f for %.1f s"), In.Night, In.Hour, DeadAirLeft);
+}
+
+bool FS47Soundscape::DeadAirBeatOn() { return S47SoundscapeLocal::CvDeadAirBeat.GetValueOnGameThread() != 0; }
+bool FS47Soundscape::DeadAirBeatNow(bool bOn, int32 Week, double LeftBefore, double LeftAfter)
+{
+	return bOn && Week >= 3 && LeftBefore > DeadAirBeatLead && LeftAfter <= DeadAirBeatLead;
+}
+FVector FS47Soundscape::BehindOf(const FVector& Ear, const FVector& Forward, double Metres)
+{
+	FVector Flat(Forward.X, 0, Forward.Z);
+	if (!Flat.Normalize()) Flat = FVector(0, 0, -1); // (looking straight up or down: three.js's forward)
+	return Ear - Flat * Metres;
+}
+float FS47Soundscape::DeadAirBeatRate()
+{
+	double T[4]; float Cents[4], Len[4]; int32 N = 0;
+	S47HiveMark::Beats(S47HiveMark::EStage::Fourth, 1., T, Cents, Len, N);
+	const int32 Fourth = S47HiveMark::FourthOf(S47HiveMark::EStage::Fourth);
+	return S47HiveMark::RateOf(Fourth >= 0 && Fourth < N ? Cents[Fourth] : 0.f);
 }
 
 bool FS47Soundscape::DeadAirSelfTest(TArray<FString>& Lines)
@@ -508,6 +541,16 @@ bool FS47Soundscape::DeadAirSelfTest(TArray<FString>& Lines)
 		TSet<int32> Firsts;
 		for (int32 Seed = 1; Seed <= 200; ++Seed) Firsts.Add(DeadAirWeek(Seed, 2)[0].Night);
 		Check(bSame && Firsts.Num() >= 5, FString::Printf(TEXT("the plan is the seed's (a Continue finds the same nights), and seeds differ (%d first nights in week 2)"), Firsts.Num()));
+	}
+	{
+		// HORROR-CRIT3-20261203 (s47.audio.DeadAirBeat): one beat, at the end, from week 3 only; behind the player on the ground plane
+		int32 Beats = 0;
+		for (int32 Wk = 2; Wk <= 4; ++Wk) for (double L = 10.0; L > 0; L -= 1.0 / 60.0) Beats += DeadAirBeatNow(true, Wk, L, L - 1.0 / 60.0) ? Wk : 0;
+		const FVector Behind = BehindOf(FVector(10, 1.7, 5), FVector(0, .3, -1), DeadAirBeatM);
+		const IConsoleVariable* BeatCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.audio.DeadAirBeat"));
+		Check(Beats == 3 + 4 && !DeadAirBeatNow(false, 4, 1.0, 0.4) && !DeadAirBeatNow(true, 3, 0.4, 0.3) && FMath::IsNearlyEqual(Behind.Z, 5.0 + DeadAirBeatM) && Behind.Y == 1.7 && Behind.X == 10.0
+			&& DeadAirBeatRate() < 1.f && DeadAirBeatRate() > .95f && BeatCv && BeatCv->GetInt() == 1,
+			TEXT("the dead air's answer: from week 3 one beat as it ends (week 2 none, broken off none), the motif's fourth a quarter tone low, behind the player; s47.audio.DeadAirBeat default 1"));
 	}
 	S47Dread30::FIn In; In.Night = 25;
 	Check(S47Dread30::FLedger::Barred(In, 25, FName(TEXT("DeadAir"))) && !S47Dread30::FLedger::Barred(In, 12, FName(TEXT("DeadAir"))), TEXT("the ledger's barred nights bar it (authored night 25), an ordinary night does not"));
