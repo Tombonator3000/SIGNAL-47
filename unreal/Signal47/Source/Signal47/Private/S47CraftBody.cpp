@@ -252,8 +252,11 @@ namespace S47CraftBodyLocal
 				const uint32 V = uint32(O.P.Num());
 				for (const int32 K : { 0, 2, 1 })
 				{
+					// (copies first: an Add given an element of its own array asserts, as it may grow under it)
 					const uint32 Idx = Src[T + K];
-					O.P.Add(O.P[Idx] + O.N[Idx] * Thick); O.N.Add(-O.N[Idx]); O.UV.Add(O.UV[Idx]);
+					const FVector3f P = O.P[Idx], N = O.N[Idx];
+					const FVector2f UV = O.UV[Idx];
+					O.P.Add(P + N * Thick); O.N.Add(-N); O.UV.Add(UV);
 				}
 				O.I[4].Append({ V, V + 1, V + 2 });
 			}
