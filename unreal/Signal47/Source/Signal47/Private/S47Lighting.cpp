@@ -9,6 +9,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "S47Atmos.h"
 #include "S47LampLift.h"
+#include "S47SaroLight.h"
 #include "S47FxLift.h"
 #include "Components/PointLightComponent.h"
 #include "Components/RectLightComponent.h"
@@ -300,17 +301,26 @@ void AS47Web::UpdateArrayLighting()
 		FVector Spot, Aim;
 		const bool bHead = S47StreetLamps::FieldHead(this, P.At.X, P.At.Z, Spot, Aim);
 		const float Feed = bArea && K > 0.001f && (bGlow || bRed) ? K * (bRed ? 1.f : FMath::Max3(GlowColor.R, GlowColor.G, GlowColor.B)) : 0.f;
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): the field's posts colour-corrected mercury, each a little different (C / ColorGain and 1 with the switch 0)
+		const int32 Post = int32(&P - ArrayLights.GetData());
+		const FLinearColor PostColour = FS47SaroLight::ArrayColour(Post, C / ColorGain, bRed);
+		const float PostVary = bRed ? 1.f : FS47SaroLight::ArrayVary(Post);
+		FS47SaroLight::NoteFeed(bRed ? 0.f : Feed); // (the control room's window spill: the lamps, never the alarm's red flashes)
+		// (SARO-LIGHT-20261203: by budget, never more than built: on Medium/High within 80 m, none on Low, no volumetric shadow; as built with
+		// the switch 0; asked lit or not, so its kept values stay kept while the post is dark)
+		const bool bPostShadow = FS47SaroLight::ArrayShadow(L, Graphics.Shadows > 0 && (LightingQuality > 0 || Dist < 37.f) && (!bHead || (L->CastShadows ? Dist < 130.f : Dist < 110.f)),
+			bOn, Graphics.Shadows, Graphics.Detail, Dist);
 		if (!bOn)
 		{
-			if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, (C / ColorGain) * (6.f * Feed), L, Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
+			if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, PostColour * (6.f * Feed * PostVary), L, Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
 			continue;
 		}
 		L->SetWorldRotation(S47Three::DirToUE((bHead ? Aim : DishBowlTarget(*this, P.Dish)) - P.At).Rotation());
-		L->SetLightColor(C / ColorGain);
-		L->SetIntensity(480.f * K * ColorGain * (bRed ? 1.f : FMath::Max3(GlowColor.R, GlowColor.G, GlowColor.B)));
+		L->SetLightColor(PostColour);
+		L->SetIntensity(480.f * K * ColorGain * PostVary * (bRed ? 1.f : FMath::Max3(GlowColor.R, GlowColor.G, GlowColor.B)));
 		// (a head keeps the exterior lamps' shadow reach, critics round 8: drawn within 110 m, dropped past 130 m)
-		L->SetCastShadows(Graphics.Shadows > 0 && (LightingQuality > 0 || Dist < 37.f) && (!bHead || (L->CastShadows ? Dist < 130.f : Dist < 110.f)));
-		if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, (C / ColorGain) * (6.f * Feed), L, Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
+		L->SetCastShadows(bPostShadow);
+		if (bHead) S47StreetLamps::ShineField(this, P.At.X, P.At.Z, PostColour * (6.f * Feed * PostVary), L, Feed); // (LAMPS-ALL2: its feed for the bowl and cone)
 	}
 }
 
@@ -898,8 +908,8 @@ void AS47Web::UpdateNativeLighting()
 	}
 	for (FFixtureLight& P : FixtureLights) if (ULightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(P.bCeiling ? PoolIndirect : Indirect);
 	for (FScreenLight& P : ScreenLights) Bounce(P.Light.Get());
-	for (FArrayLight& P : ArrayLights) Bounce(P.Light.Get());
-	for (FExteriorLight& P : ExteriorLights) if (USpotLightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(Indirect * FS47SaroHero::Bounce(L)); // (SARO-HERO: SARO's lamps bounce more)
+	for (FArrayLight& P : ArrayLights) if (ULightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(Indirect * FS47SaroLight::FieldBounce()); // (SARO-LIGHT-20261203: 1 with the switch 0)
+	for (FExteriorLight& P : ExteriorLights) if (USpotLightComponent* L = P.Light.Get()) L->SetIndirectLightingIntensity(Indirect * FS47SaroHero::Bounce(L) * FS47SaroLight::Bounce(L)); // (SARO-HERO: SARO's lamps bounce more; SARO-LIGHT a little more again)
 	for (FLabLight& P : LabLights) Bounce(P.Light.Get());
 	if (NightSky) NightSky->SetIndirectLightingIntensity(Indirect);
 	Bounce(DawnSun);
@@ -1000,6 +1010,8 @@ void AS47Web::UpdateNativeLighting()
 			}
 		}
 	}
+	// SARO-LIGHT-20261203: every light it changed but did not touch this frame (the switch 0, SARO left) given back exactly
+	FS47SaroLight::Sweep();
 	// Keep nearby C6 geometry inside the existing 15km exclusion. Recapture remains throttled below.
 	UpdateFinaleSkyCapture();
 	const float CalicheSky = float(S47CalicheVisualWeight(HighwayMapEye(S47Three::ToThree(Eye))));

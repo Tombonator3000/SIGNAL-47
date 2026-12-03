@@ -7,6 +7,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "S47ConsoleKit.h"
 #include "S47Json.h"
+#include "S47SaroLight.h"
 #include "S47Three.h"
 #include "S47Yard.h"
 
@@ -172,7 +173,9 @@ void AS47Web::UpdateScreenLighting()
 			}
 		}
 		const bool bShown = ObjAt(S.Node).Shown() && M->IsVisible() && !M->bHiddenInGame;
-		const float Lumens = bShown && K > 0.02f ? S.Base * K : 0.f;
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): a CRT's glass lights the operator's desk (its reach and barn doors once; 1 and as built with the switch 0)
+		const float CrtK = FS47SaroLight::Crt(L, S.Screen);
+		const float Lumens = bShown && K > 0.02f ? S.Base * K * CrtK : 0.f;
 		L->SetIntensity(Lumens);
 		if (L->IsVisible() != (Lumens > 0.f)) L->SetVisibility(Lumens > 0.f);
 	}

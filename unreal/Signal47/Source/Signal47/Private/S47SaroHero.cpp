@@ -1,5 +1,6 @@
 // SARO-HERO-20261126: the station's yard as a 1986 photograph at dusk and at night (S47SaroHero.h).
 #include "S47SaroHero.h"
+#include "S47SaroLight.h"
 
 #include "Components/MeshComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -1160,7 +1161,11 @@ void FS47SaroHero::Exterior(USpotLightComponent* L, bool bSodium, float& Candela
 	{
 		if (!(On > 0)) return;
 		B = &SSH::Built.Add(L);
-		B->Reach = L->AttenuationRadius; B->Outer = L->OuterConeAngle; B->Inner = L->InnerConeAngle; B->Source = L->SourceRadius; B->Soft = L->SoftSourceRadius; B->Length = L->SourceLength;
+		// (SARO-LIGHT-20261203: the cone's inner angle and the source as built, not as s47.look.SaroLight has them, when the hero look comes on later)
+		B->Reach = L->AttenuationRadius; B->Outer = L->OuterConeAngle; B->Length = L->SourceLength;
+		B->Inner = FS47SaroLight::Built(L, FS47SaroLight::EBuilt::Inner, L->InnerConeAngle);
+		B->Source = FS47SaroLight::Built(L, FS47SaroLight::EBuilt::Source, L->SourceRadius);
+		B->Soft = FS47SaroLight::Built(L, FS47SaroLight::EBuilt::Soft, L->SoftSourceRadius);
 		B->Rot = L->GetComponentQuat();
 	}
 	const FTable& T = Table();

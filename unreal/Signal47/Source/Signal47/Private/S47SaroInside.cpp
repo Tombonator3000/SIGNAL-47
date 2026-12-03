@@ -1,5 +1,6 @@
 // SARO-INSIDE-20261201: the station's rooms as a 1986 photograph (S47SaroInside.h).
 #include "S47SaroInside.h"
+#include "S47SaroLight.h"
 
 #include "S47Main.h"
 #include "S47Sky.h"
@@ -298,7 +299,8 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 		if (!FMath::IsNearlyEqual(L->ContactShadowLength, Tb.LastContact) && !FMath::IsNearlyEqual(L->ContactShadowLength, Tb.Contact)) Tb.Contact = L->ContactShadowLength;
 		// (round 3: the long rooms only; in the restroom and the office the tube hangs close to a wall and the cut stood as a hard line)
 		const bool bBarn = bOn && T.BarnAngle > 0 && SSI::TubeRoom(L) <= 3;
-		const float Angle = bBarn ? T.BarnAngle : Tb.BarnAngle, Length = bBarn ? T.BarnLength : Tb.BarnLength;
+		// (SARO-LIGHT-20261203, s47.look.SaroLight: the control room's tubes' louvre at least 14 cm when this look leaves it as built; as built with it 0)
+		const float Angle = bBarn ? T.BarnAngle : Tb.BarnAngle, Length = bBarn ? T.BarnLength : FS47SaroLight::TubeLouvre(Tb.BarnLength, SSI::TubeRoom(L) == 1);
 		if (!FMath::IsNearlyEqual(L->BarnDoorAngle, Angle)) L->SetBarnDoorAngle(Angle);
 		if (!FMath::IsNearlyEqual(L->BarnDoorLength, Length)) L->SetBarnDoorLength(Length);
 		Tb.LastAngle = Angle; Tb.LastLength = Length;

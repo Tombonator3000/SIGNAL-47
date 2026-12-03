@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "S47SaroInside.h"
+#include "S47SaroLight.h"
 #include "S47Three.h"
 
 URectLightComponent* AS47Web::SurfaceLight(int32 NodeId, const FVector& FacingThree, float Lumens, float Reach)
@@ -341,7 +342,10 @@ void AS47Web::UpdateFixtureLighting()
 			}
 		// SARO-INSIDE-20261201 (s47.look.SaroInside): the room's tubes one 1986 colour and the room's gain, written here with the rest of
 		// the tube so every flicker and fade frame has them (the gain 1 and the colour its own when the look is off)
-		const float Gain = Room ? FS47SaroInside::TubeGain(Room, L->GetComponentLocation().X) : 1.f;
+		// SARO-LIGHT-20261203 (s47.look.SaroLight): the control room's desk lamps a tight pool, its tubes' louvres longer (darker corners); 1 with the switch 0
+		const bool bControlDesk = P.bDesk && P.Set < 0;
+		const float SaroGain = FS47SaroLight::Fixture(L, bControlDesk, Room && FCString::Strcmp(Room, TEXT("control")) == 0);
+		const float Gain = (Room ? FS47SaroInside::TubeGain(Room, L->GetComponentLocation().X) : 1.f) * SaroGain;
 		const FLinearColor Colour = Room ? FS47SaroInside::TubeColor(P.Color) : P.Color;
 		const bool bLook = !FMath::IsNearlyEqual(Gain, P.LastGain) || !Colour.Equals(P.LastColor);
 		if (!Colour.Equals(P.LastColor)) L->SetLightColor(Colour);

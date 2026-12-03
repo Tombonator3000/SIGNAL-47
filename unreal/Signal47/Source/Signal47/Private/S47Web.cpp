@@ -2,6 +2,7 @@
 #include "S47Gaze.h"
 #include "Async/Async.h"
 #include "S47PlaylogFixes.h"
+#include "S47SaroLight.h"
 #include "Misc/ScopeExit.h"
 #include "S47Atmos.h"
 #include "S47Relief.h"
@@ -986,6 +987,7 @@ void AS47Web::BeginPlay()
 	BeginProductionViews();
 	S47Startup::Mark(TEXT("Web:874 BeginProductionViews()")); // LAG-STARTUP-20261126 (log only)
 	S47BeginLook86Views(this); // LOOK86-20261117: -S47Look86Views
+	FS47SaroLight::BeginShots(this); // SARO-LIGHT-20261203: -S47SaroLightShots=<dir>
 	S47Startup::Mark(TEXT("Web:875 S47BeginLook86Views(this)")); // LAG-STARTUP-20261126 (log only)
 	S47Atmos::BeginViews(this); // ATMOS-20261119: -S47AtmosViews
 	S47Startup::Mark(TEXT("Web:876 S47Atmos::BeginViews(this)")); // LAG-STARTUP-20261126 (log only)
