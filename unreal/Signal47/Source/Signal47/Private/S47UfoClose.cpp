@@ -47,12 +47,13 @@ namespace S47UfoCloseLocal
 		if (Mk.bShow) S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights, Night);
 		return S47HiveMark::LampPulse(Mk, T, Period, Fallback);
 	}
-	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, 8.7): from week 2 the Hive's craft carries a fourth lamp off its ring of
-	// three, lit early in the pulse (week 3 first, week 4 under the middle, over the player); none in week 1 or 28-29
+	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, 8.7): the Hive's craft carries a fourth lamp off its ring of three,
+	// lit early in the pulse (week 3 first, week 4 under the middle, over the player); none in week 1 or 28-29. Asked as MarkPulse asks
+	// (an act, not a lure), so the fourth and the three equal lamps come and go together (week 2: the mark is on lures only, so neither)
 	void FourthLamp(const US47Main* M, int32 Night, double T, double Period, FS47UfoPresentation::FFrame& Fr)
 	{
 		if (!M || !M->Freeform || !S47HiveMark::RestOn()) return;
-		const S47HiveMark::FMark Mk = S47HiveMark::ForAct(S47HiveMark::EChannel::Lights, Night, M->Freeform->Seed(), true);
+		const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::Lights, Night, M->Freeform->Seed(), true, false);
 		double Steps = 0, RadK = 1;
 		if (!Mk.bShow || !S47HiveMark::LampSlot(Mk.Stage, Steps, RadK)) return;
 		Fr.bFourth = true; Fr.FourthSteps = Steps; Fr.FourthRadiusK = RadK; Fr.FourthPulse = S47HiveMark::FourthLampPulse(Mk, T, Period);

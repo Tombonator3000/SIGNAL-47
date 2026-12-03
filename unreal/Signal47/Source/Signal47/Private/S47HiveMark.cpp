@@ -2,6 +2,7 @@
 #include "S47HiveMark.h"
 #include "HAL/IConsoleManager.h"
 #include "S47HiveAuthor.h"
+#include <limits>
 
 namespace S47HiveMarkLocal
 {
@@ -415,6 +416,8 @@ int32 S47HiveMark::NoticedGroup(EChannel C)
  return N;
 }
 bool S47HiveMark::FreshBefore(EStage S,bool bLure,bool bPlace){return S==EStage::FourthFirst&&bLure&&bPlace;}
+bool S47HiveMark::FreshMayArm(bool bArmed,bool bField,bool bVisitOn){return !bArmed&&!bField&&!bVisitOn;}
+bool S47HiveMark::FreshKept(bool bFresh,bool bArmed,bool bRaked,bool bSamePlace){return bFresh&&bArmed&&!bRaked&&bSamePlace;}
 bool S47HiveMark::LampSlot(EStage S,double& OutSteps,double& OutRadiusK)
 {
  OutSteps=0.;OutRadiusK=1.;
@@ -622,6 +625,11 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   // 3. fresh marks before the act: week 3, a lure, a place on the land
   Check(FreshBefore(EStage::FourthFirst,true,true)&&!FreshBefore(EStage::FourthFirst,false,true)&&!FreshBefore(EStage::FourthFirst,true,false)&&!FreshBefore(EStage::Fourth,true,true)&&!FreshBefore(EStage::FourthIsYou,true,true),
    TEXT("fresh marks: only week 3's lures with a place on the land, at the catch"));
+  // 3A/3B: laid only where nothing stands (armed, raked, a week case's or a landing's are all armed; a field visit; a visit under way);
+  // the landing that comes after keeps their layout only at the same place while they stand; the arrival reads them as its marks
+  bool bFreshArm=FreshMayArm(false,false,false)&&!FreshMayArm(true,false,false)&&!FreshMayArm(false,true,false)&&!FreshMayArm(false,false,true);
+  bFreshArm&=FreshKept(true,true,false,true)&&!FreshKept(false,true,false,true)&&!FreshKept(true,false,false,true)&&!FreshKept(true,true,true,true)&&!FreshKept(true,true,false,false);
+  Check(bFreshArm,TEXT("fresh marks: never over a site that stands (armed, raked, a week case's or a landing's, a field visit); nothing comes to them; the landing on them keeps their layout at the same place, not raked"));
   // 4. the craft's fourth lamp: none in week 1 or 28-29; on past the third and inside in week 2; before the first in week 3; under the middle in week 4
   double St=0,Rk=0;
   bool bLamp=!LampSlot(EStage::Three,St,Rk)&&!LampSlot(EStage::Missing,St,Rk);

@@ -356,6 +356,7 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  Middle=At.Num()==3?FVector(At[0],At[1],At[2]):FarmCentre();
  // HIVE-MARK2-20261203: the marks lie as they were laid (optional: an older save's lie as before)
  bNextMk=bNextOwn=false;CurMk=S47HiveMark::FMark();bCurOwn=false;
+ bHiveFresh=ClearAt>0&&S47J::Bool(Saved,TEXT("hmFresh")); // HIVE-MARK3-20261203 (optional)
  if(Saved.IsValid()&&ClearAt>0&&Saved->HasField(TEXT("hiveMk")))
  {
   const int32 MkStage=S47J::Int(Saved,TEXT("hiveMk"));
@@ -409,6 +410,7 @@ S47J::FObj FS47FarmSite::Save() const
  if(ClearAt>0&&bCheckedEmpty)S47J::Set(O,TEXT("checkedEmpty"),true);
  if(ClearAt>0&&bYielded)S47J::Set(O,TEXT("yielded"),true);
  if(ClearAt>0&&MarksWho>=0){S47J::Set(O,TEXT("marksBy"),MarksWho);S47J::Set(O,TEXT("marksByNight"),MarksWhoNight);} // EVIDENCE-DOSSIER slice 2
+ if(ClearAt>0&&bHiveFresh&&!bField)S47J::Set(O,TEXT("hmFresh"),true); // HIVE-MARK3-20261203 (optional)
  if(ClearAt>0&&CurMk.bShow){S47J::Set(O,TEXT("hiveMk"),int32(CurMk.Stage));if(bCurOwn)S47J::Set(O,TEXT("hiveOwn"),TArray<double>{CurOwn.X,CurOwn.Y,CurOwn.Z});} // HIVE-MARK2-20261203 (optional)
  if(ClearAt>0){S47J::Set(O,TEXT("clearAt"),ClearAt);S47J::Set(O,TEXT("visit"),(bField?Home.Visit:Visit)==0?0:4);S47J::Set(O,TEXT("place"),bField?Home.Place:Place);S47J::Set(O,TEXT("title"),bField?Home.Title:Title);S47J::Set(O,TEXT("area"),bField?Home.Area:AreaId);S47J::Set(O,TEXT("at"),TArray<double>{SavedAt.X,SavedAt.Y,SavedAt.Z});S47J::Set(O,TEXT("nudged"),bNudged);}
  return O;
@@ -449,8 +451,13 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
 void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
 {
  bSiteForced=false; // NEAR-CONTACT-20261117: a new arming is not the forced one (F10 and the tests force after arming)
+ // HIVE-MARK3-20261203: the Hive's fresh marks already here: what lands on them keeps their layout (their middle and their mark)
+ const bool bOnFresh=S47HiveMark::FreshKept(bHiveFresh,ClearAt>0&&!bField,Raked(),InPlace==Place);
+ const FVector FreshMiddle=Middle;
+ bHiveFresh=false;
  // HIVE-MARK2-20261203: the mark asked for by the caller just before (MarkNext), this arming's only
- CurMk=bNextMk?NextMk:S47HiveMark::FMark();CurOwn=NextOwn;bCurOwn=bNextMk&&bNextOwn;bNextMk=bNextOwn=false;
+ if(bOnFresh)bNextMk=bNextOwn=false;
+ else{CurMk=bNextMk?NextMk:S47HiveMark::FMark();CurOwn=NextOwn;bCurOwn=bNextMk&&bNextOwn;bNextMk=bNextOwn=false;}
  PlanNow=FPlan();PlanEnd=0;bPlanBegan=bPlanHigh=false;PlanHighFor=0; // SCEN-ARROYO-20261121: a plan is for the marks it was made at
  // Gone by the next noon: time for the second look by daylight that the note asks for.
  static constexpr double Day=86400,Morning=12*3600;
@@ -483,10 +490,24 @@ void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitl
   }
   Middle=Point+Way*(1.2+FMath::Clamp(Best-3,0.,7.));
  }
+ if(bOnFresh)Middle=FreshMiddle;
  SoundIn=15;Layout();Show(true);
- UE_LOG(LogTemp,Display,TEXT("S47: lights site %s armed in %s at %.1f %.1f %.1f until clock %.0f"),*Place,*AreaId,Middle.X,Middle.Y,Middle.Z,ClearAt);
+ // HIVE-MARK3-20261203 (3C): the mark counts as shown when its marks are laid on the ground (the budget's own: never noticed by this)
+ if(CurMk.bShow&&S47HiveMark::WorldOn()&&M&&M->Freeform)S47HiveMark::NoteShown(S47HiveMark::EChannel::Ground,FS47FreeformSession::NightOf(Clock));
+ UE_LOG(LogTemp,Display,TEXT("S47: lights site %s armed in %s at %.1f %.1f %.1f until clock %.0f%s"),*Place,*AreaId,Middle.X,Middle.Y,Middle.Z,ClearAt,bOnFresh?TEXT(" (on the Hive's fresh marks, as they lie)"):TEXT(""));
  FS47EventPlaces::LogPick(TEXT("marks"),OnList,Visit==0?TEXT("something may come to them"):TEXT("nothing comes to them"));
 }
+
+bool FS47FarmSite::ArmFresh(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point)
+{
+ if(!S47HiveMark::FreshMayArm(ClearAt>0,bField,Visit>=1&&Visit<=3)){bNextMk=bNextOwn=false;return false;} // (the mark asked for is not carried to another arming)
+ Arm(Clock,InPlace,InTitle,InArea,Point);
+ // nothing waits at them and no second report: the act is what comes to them
+ Visit=4;VisitDwell=0;bFalseCall=false;bNudged=true;bHiveFresh=true;
+ UE_LOG(LogTemp,Display,TEXT("S47: lights site %s: the Hive's fresh marks, laid before the act, nothing waiting at them"),*Place);
+ return true;
+}
+bool FS47FarmSite::FreshAt(const FString& InPlace) const{return bHiveFresh&&ClearAt>0&&!bField&&!Raked()&&InPlace==Place;}
 
 bool FS47FarmSite::Plan(const FPlan& P)
 {

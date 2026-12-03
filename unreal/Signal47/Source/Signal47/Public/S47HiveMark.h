@@ -156,6 +156,11 @@ namespace S47HiveMark
  SIGNAL47_API int32 NoticedGroup(EChannel C);
  // 3. Week 3 (the fourth first): a caught lure whose place is on the land gets its marks there at the catch, before anything lands.
  SIGNAL47_API bool FreshBefore(EStage S, bool bLure, bool bPlace);
+ // Only on a site with nothing standing: not armed (which takes in raked, a week case's and a landing's marks), no field visit, no visit
+ // under way. Laid with nothing coming to them (FS47FarmSite::ArmFresh).
+ SIGNAL47_API bool FreshMayArm(bool bArmed, bool bField, bool bVisitOn);
+ // A later arming (the landing) on the fresh marks keeps their layout: they still stand (armed, not raked) at the same place.
+ SIGNAL47_API bool FreshKept(bool bFresh, bool bArmed, bool bRaked, bool bSamePlace);
  // 4. The craft's lamps: three equal in a ring and the fourth, from week 2: OutSteps in lamp steps round the ring (2.62: on past the
  // third; week 3 -.62: before the first), OutRadiusK of the ring's radius (.7 inside; week 4 0: under the middle, over the player).
  // False: no fourth lamp (week 1, 28-29).

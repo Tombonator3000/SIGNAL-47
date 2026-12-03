@@ -803,7 +803,7 @@ namespace S47HiveAuthorLocal
   if(M->Freeform&&S47HiveMark::RestOn())
   {
    const int32 PassNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
-   const S47HiveMark::FMark PassMk=S47HiveMark::ForAct(S47HiveMark::EChannel::Lights,PassNight,M->Freeform->Seed(),true);
+   const S47HiveMark::FMark PassMk=S47HiveMark::For(S47HiveMark::EChannel::Lights,PassNight,M->Freeform->Seed(),true,false); // (as the craft's pulse asks)
    double PassSteps=0,PassRadK=1;
    if(PassMk.bShow&&S47HiveMark::LampSlot(PassMk.Stage,PassSteps,PassRadK))
    {
