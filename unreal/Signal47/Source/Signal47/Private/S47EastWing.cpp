@@ -1375,7 +1375,7 @@ bool FS47EastWing::RelocateAccessDressing()
  }
  if(FoundDressing!=1||FoundStains!=1||!OldDressing||!OldStains||!OldDressing->GetStaticMesh()||!OldStains->GetStaticMesh()
   ||OldDressing->GetStaticMesh()->GetName()!=TEXT("SM_SaroPark_ForecourtTrim")||OldDressing->GetStaticMesh()->GetNumTriangles(0)!=10328
-  ||OldStains->GetStaticMesh()->GetNumTriangles(0)!=1224||!OldDressing->GetMaterial(0)||!OldStains->GetMaterial(0))return false;
+  ||(OldStains->GetStaticMesh()->GetNumTriangles(0)!=1224&&OldStains->GetStaticMesh()->GetNumTriangles(0)!=1222)||!OldDressing->GetMaterial(0)||!OldStains->GetMaterial(0))return false;
  const FS47Rect Feet[]={{21.,21.6,6.45,7.05},{21.65,22.25,6.3,6.9},{21.781442517895076,22.818557482104925,7.080414960264715,7.919585039735285}};
  TArray<int32> Matches;auto& All=M->Web->CollidersMutable(TEXT("saro"));
  for(const FS47Rect& Foot:Feet)

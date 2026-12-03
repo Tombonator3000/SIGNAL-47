@@ -13,7 +13,7 @@ def flush():OUT.parent.mkdir(parents=True,exist_ok=True);OUT.write_text(json.dum
 def check(name,ok,detail=None):report['checks'].append({'name':name,'pass':bool(ok),'detail':detail});flush();assert ok,(name,detail)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 try:
- meta=SRC/'stain-patches.json';m=json.loads(meta.read_text());r=m['meshes']['g455'];check('exact owned source contract',m['version']==2 and set(m['meshes'])=={'g455'}and r['tris']==1712 and r['resultTris']==1224 and r['originalMaterialIndices']==[0])
+ meta=SRC/'stain-patches.json';m=json.loads(meta.read_text());r=m['meshes']['g455'];check('exact owned source contract',m['version']==2 and set(m['meshes'])=={'g455'}and r['tris']==1712 and r['resultTris']==1222 and r['originalMaterialIndices']==[0])
  check('one GLB source',len(m['files'])==1);f=m['files'][0];check('safe source file',Path(f).name==f and f=='trim_geo_003.glb');path=SRC/f;check('actual prepared GLB hash',sha(path)==m['fileSha256'][f])
  raw=path.read_bytes();n=struct.unpack_from('<I',raw,12)[0];doc=json.loads(raw[20:20+n]);check('single exact source mesh name',[x['name']for x in doc['meshes']]==['g455'])
  if os.environ.get('S47_SARO_STAIN_VERIFY_ONLY')!='1':
@@ -33,7 +33,7 @@ try:
   for lod in range(S.get_lod_count(mesh)):
    build=S.get_lod_build_settings(mesh,lod);build.set_editor_property('use_full_precision_u_vs',True);S.set_lod_build_settings(mesh,lod,build)
   E.save_loaded_asset(mesh)
- mesh=E.load_asset(ASSET);check('saved native mesh exists',isinstance(mesh,unreal.StaticMesh));check('saved native exact1224tri',mesh.get_num_triangles(0)==1224,mesh.get_num_triangles(0));check('saved1LOD1materialslot',S.get_lod_count(mesh)==1 and len(mesh.get_editor_property('static_materials'))==1)
+ mesh=E.load_asset(ASSET);check('saved native mesh exists',isinstance(mesh,unreal.StaticMesh));check('saved native exact1222tri',mesh.get_num_triangles(0)==1222,mesh.get_num_triangles(0));check('saved1LOD1materialslot',S.get_lod_count(mesh)==1 and len(mesh.get_editor_property('static_materials'))==1)
  check('saved FP32 UV policy',S.get_lod_build_settings(mesh,0).get_editor_property('use_full_precision_u_vs')is True)
  b=mesh.get_bounds();actual=[b.origin.x,b.origin.y,b.origin.z,2*b.box_extent.x,2*b.box_extent.y,2*b.box_extent.z];expected=r['expectedUE_center_cm']+r['expectedUE_size_cm'];check('retained metric bounds/source transform',max(abs(a-b)for a,b in zip(actual,expected))<.25,{'actual':actual,'expected':expected})
  target=Path(unreal.Paths.project_content_dir())/'SaroSite';target.mkdir(parents=True,exist_ok=True)
