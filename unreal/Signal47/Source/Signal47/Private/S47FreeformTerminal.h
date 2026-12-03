@@ -13,7 +13,10 @@ namespace S47FreeformTerminal
  FW Text(TAttribute<FString> Value,TAttribute<int32> Tone);
  FW Paper(const FString& Value);
  FW Small(const FString& Value);
- FW SmallLive(TAttribute<FString> Value); // HORROR-CRIT4-20261203: Small with a text that changes as it is painted (the OPS row typing itself in)
+ // HORROR-CRIT4-20261203 (s47.hive.OpsType): Small showing the first Shown() characters of Whole (a cursor after them while it is not
+ // whole), over the whole text drawn clear, so the row has its full height from the first frame and nothing below it moves; the text
+ // is made again only when the count changes
+ FW SmallTyping(const FString& Whole,TFunction<int32()> Shown);
  // WHY-GREY-20261115 (Tom, d74 playtest: grey keys with no reason): Why, when given, is a small dimmed line under the key while it is
  // grey, saying why and what can be done now; the pad's focus can land on it (S47Kit::Why). T::Why wraps a key built otherwise.
  FW Button(const FString& Label,TFunction<void()> Action,bool Primary=false,TAttribute<bool> Enabled=true,TAttribute<FString> Why=TAttribute<FString>());

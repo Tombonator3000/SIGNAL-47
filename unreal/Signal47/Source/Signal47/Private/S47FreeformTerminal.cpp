@@ -164,7 +164,20 @@ namespace S47FreeformTerminal
  FW Text(const FString& Value,int32 Tone){return Text(TAttribute<FString>(Value),TAttribute<int32>(Tone));}
  FW Paper(const FString& Value){return Text(Value);}
  FW Small(const FString& Value){return SNew(STextBlock).Text(FText::FromString(Value)).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6));}
- FW SmallLive(TAttribute<FString> Value){return SNew(STextBlock).Text_Lambda([Value]{return FText::FromString(Value.Get());}).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6));}
+ FW SmallTyping(const FString& Whole,TFunction<int32()> Shown)
+ {
+  struct FTyped{int32 N=-1;FText Text;};
+  const TSharedRef<FTyped> Cache=MakeShared<FTyped>();
+  const auto Typed=[Whole,Shown,Cache]
+  {
+   const int32 N=Shown?FMath::Clamp(Shown(),0,Whole.Len()):Whole.Len();
+   if(N!=Cache->N){Cache->N=N;Cache->Text=FText::FromString(N>=Whole.Len()?Whole:N<=0?FString():Whole.Left(N)+TEXT("_"));}
+   return Cache->Text;
+  };
+  return SNew(SOverlay)
+   +SOverlay::Slot()[SNew(STextBlock).Text(FText::FromString(Whole)).Font(S47Style::Mono(20)).ColorAndOpacity(FLinearColor::Transparent).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6))]
+   +SOverlay::Slot()[SNew(STextBlock).Text_Lambda(Typed).Font(S47Style::Mono(20)).ColorAndOpacity(Green*.8f).AutoWrapText(true).AddMetaData(MakeShared<FS47WrapMark>()).Margin(FMargin(0,6))];
+ }
  // WHY-GREY-20261115: the reason line in the workstation's own look: the small mono size, amber frame on focus. R8A-20261117 (the
  // terminal critic: the reason under a grey key read as dim noise): it says what to do next, so it is the next action's amber.
  FW Why(FW Inner,TAttribute<bool> Enabled,TAttribute<FString> Reason){return S47Kit::WhyStyled(Inner,Enabled,Reason,S47Style::Mono(20),Amber,Amber);}
@@ -985,8 +998,10 @@ namespace S47FreeformTerminal
     double Spurs=0;for(int32 K=0;K<4;++K)if(MarkH[K]>0)Spurs+=MarkH[K]*FMath::Exp(-FMath::Square((X-MarkX[K])/MarkW[K]));
     double Y=Y0+H*.82-Noise*(1.-Clean)-Signal-Spurs-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
     // HORROR-CRIT4-20261203 (s47.hive.CleanReads): nights 28-29, where the fourth should stand the floor drops flat for one beat spacing:
-    // no noise, no spur, no carrier, only the card's own peak and the neighbour's key (the target still reads)
-    if(bMissPlain&&S47HiveMark::InGap(X,GapX,Delta))Y=Y0+H*(.82+S47HiveMark::GapDipK)-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma));
+    // no noise and no spur there, but the carrier's own term is kept whole (its flank runs into the gap), so the reading is a clean peak
+    // and a flat gap beside it; the card's own peak and the neighbour's key still draw. The gap begins two of the carrier's widths clear
+    // of it, so no step falls on the carrier's flank
+    if(bMissPlain&&S47HiveMark::InGap(X,GapX,Delta)&&FMath::Abs(X-XtAt)>=2.*XtSigma)Y=Y0+H*(.82+S47HiveMark::GapDipK)-Signal-KeyAmp*FMath::Exp(-FMath::Square((X-KeyX)/KeySigma))-XtAmp*FMath::Exp(-FMath::Square((X-XtX)/XtSigma));
     Trace.Add(FVector2f(float(X),FMath::Clamp(float(Y),Y0+2,Y0+H-2)));
    }
    Lines(Out,L+1,G,Trace,FLinearColor(.25f,.8f,.35f,.18f),4);Lines(Out,L+2,G,Trace,Green,1.6f);

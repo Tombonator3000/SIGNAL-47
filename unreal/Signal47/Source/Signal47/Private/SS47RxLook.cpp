@@ -427,12 +427,35 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 		const double Burnt = T - Fall.BurnAt;
 		// (HORROR-CRIT4-20261203, s47.hive.FallRising: a week-4 beat's burn keeps its size and stands longer; else a dot for 90 s as before)
 		const bool bBurnRise = KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.BurnRise[KeyRow];
-		const S47HiveMark::FFallSize Bz = S47HiveMark::FallSize(bBurnRise, bBurnRise, S47HiveMark::EStage::FourthIsYou);
-		if (Burnt >= 0. && Burnt < Bz.BurnS && KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Burn[KeyRow].Y > 0.f && Fall.Burn[KeyRow].X >= 0.f && Fall.Burn[KeyRow].X <= 1.f)
+		const S47HiveMark::FFallSize Bz = S47HiveMark::FallSize(false, false, S47HiveMark::EStage::FourthIsYou);
+		if (!bBurnRise && Burnt >= 0. && Burnt < Bz.BurnS && KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Burn[KeyRow].Y > 0.f && Fall.Burn[KeyRow].X >= 0.f && Fall.Burn[KeyRow].X <= 1.f)
 		{
 			const float Left = FMath::Max(0.f, Fall.Burn[KeyRow].X - Bz.BurnHalf), Right = FMath::Min(1.f, Fall.Burn[KeyRow].X + Bz.BurnHalf);
-			const float BurnTall = Bz.BurnRows > 1 ? FMath::Max(0.f, FMath::Min(float(Bz.BurnRows) * Ch, P0.Y + Plot.Y - Y)) : Ch;
-			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, BurnTall + .3f), S47RxLFade(S47RxLGreen, float(.45 * (1. - Burnt / Bz.BurnS)) * Fall.Burn[KeyRow].Y), 0);
+			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, Ch + .3f), S47RxLFade(S47RxLGreen, float(.45 * (1. - Burnt / Bz.BurnS)) * Fall.Burn[KeyRow].Y), 0);
+		}
+		// the rising burns that reach this row (each runs BurnRows rows down from its own): their spans merged and drawn once a row, so
+		// where the long traces overlap the phosphor stays at its one brightness (about .45) instead of stacking
+		const S47HiveMark::FFallSize Rz = S47HiveMark::FallSize(true, true, S47HiveMark::EStage::FourthIsYou);
+		if (Burnt >= 0. && Burnt < Rz.BurnS && KeyRow >= 0)
+		{
+			FVector2f Spans[S47HiveMark::FallRiseRows]; float Levels[S47HiveMark::FallRiseRows]; int32 NSpans = 0;
+			for (int32 K = 0; K < Rz.BurnRows && K < S47HiveMark::FallRiseRows && K <= R; ++K)
+			{
+				const int32 From = KeyRow + K; // (the row K above this one: it was written K steps later)
+				if (From >= S47RxLFallMost || !Fall.BurnRise[From] || !(Fall.Burn[From].Y > 0.f) || Fall.Burn[From].X < 0.f || Fall.Burn[From].X > 1.f) continue;
+				const float Left = FMath::Max(0.f, Fall.Burn[From].X - Rz.BurnHalf), Right = FMath::Min(1.f, Fall.Burn[From].X + Rz.BurnHalf);
+				if (Right <= Left) continue;
+				Spans[NSpans] = FVector2f(Left, Right); Levels[NSpans] = Fall.Burn[From].Y; ++NSpans;
+			}
+			// merge (at most four): sort by the left edge, join what overlaps, the brightest level of the joined
+			for (int32 A = 1; A < NSpans; ++A) for (int32 B = A; B > 0 && Spans[B].X < Spans[B - 1].X; --B) { Swap(Spans[B], Spans[B - 1]); Swap(Levels[B], Levels[B - 1]); }
+			for (int32 A = 0; A < NSpans;)
+			{
+				FVector2f Span = Spans[A]; float Level = Levels[A]; int32 B = A + 1;
+				for (; B < NSpans && Spans[B].X <= Span.Y; ++B) { Span.Y = FMath::Max(Span.Y, Spans[B].Y); Level = FMath::Max(Level, Levels[B]); }
+				Pen.Box(FVector2f(P0.X + Span.X * Plot.X, Y), FVector2f((Span.Y - Span.X) * Plot.X + .4f, Ch), S47RxLFade(S47RxLGreen, float(.45 * (1. - Burnt / Rz.BurnS)) * Level), 0);
+				A = B;
+			}
 		}
 		if (KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Key[KeyRow].Y > 0.f && Fall.Key[KeyRow].X >= 0.f && Fall.Key[KeyRow].X <= 1.f)
 		{

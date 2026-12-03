@@ -82,10 +82,12 @@ namespace S47FreeformOpsLog
  // Pure: how many of a row's Len characters stand SinceOpen seconds after the page opened on Night; bOn false, or not a typing night:
  // Len (the whole row, as before).
  SIGNAL47_API int32 TypedChars(bool bOn, int32 Night, double SinceOpen, int32 Len);
- // Pure, the session's side: one paint at PaintedAt of Fresh with the page open (bOpen) or not. OpenAt (when typing of Row began, below 0
- // none), Last (the last paint) and Row are the session's, kept across rebuilds; the page shut (a gap over GapS between paints, or not
- // open), or another row, starts it again. Returns how many of Fresh's characters stand now (bOn false: all of them).
- SIGNAL47_API int32 TypeStep(double& OpenAt, double& Last, FString& Row, const FString& Fresh, bool bOn, bool bOpen, double PaintedAt, int32 Night);
+ // Pure, the session's side: one paint at PaintedAt of Fresh with the page open on the glass (bOpen) or not. OpenAt (when typing of Row
+ // began, below 0 none), EpochWas (the page's opening it began in) and Row are the session's, kept across rebuilds. Typing starts again
+ // only when the page was really shut or opened again (Epoch: FS47FreeformSession::TerminalPageEpoch moves), the page is not open, or
+ // the row is another; a hitch, a slow frame or the row culled out of view for a while go on from the wall clock. Returns how many of
+ // Fresh's characters stand now (bOn false or not a typing night: all of them). (The honest notice keeps its own GapS rule, SeenStep.)
+ SIGNAL47_API int32 TypeStep(double& OpenAt, uint32& EpochWas, FString& Row, const FString& Fresh, bool bOn, bool bOpen, uint32 Epoch, double PaintedAt, int32 Night);
  SIGNAL47_API TArray<FString> Save(const TArray<FLine>& Log);
  SIGNAL47_API TArray<FLine> Load(const TArray<FString>& Saved);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
