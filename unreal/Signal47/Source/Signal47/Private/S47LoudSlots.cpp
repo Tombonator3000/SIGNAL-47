@@ -81,6 +81,7 @@ void S47LoudSlots::FNight::Begin(int32 InNight,int32 InSlots,const ESys* Order,b
   Granted.Reset();Refused.Reset();Said.Reset();ExemptKeys.Reset();
  }
  SlotsN=FMath::Max(0,InSlots);
+ if(Granted.Contains(OwnSpineKey))++SlotsN; // NIGHT-TALLY-20261203 (review 2): the spine's extra slot stays with a night begun again
  for(int32 I=0;I<SysN;++I)Rank[I]=uint8(I);
  if(Order)for(int32 I=0;I<SysN;++I)if(int32(Order[I])<SysN)Rank[int32(Order[I])]=uint8(I);
  if(bOwnAct&&!Granted.Contains(TEXT("own")))
@@ -131,6 +132,26 @@ void S47LoudSlots::FNight::Untake(ESys S,const FString& What)
  Used=FMath::Max(0,Used-1);
  if(ExemptKeys.Remove(K)>0)Exempt=FMath::Max(0,Exempt-1);
  Said.Add(FString::Printf(TEXT("%s %s given back"),SysName(S),*What));
+}
+void S47LoudSlots::FNight::TookOwn(ESys S,const FString& What)
+{
+ const FString K=S47LoudSlotsLocal::LsKey(S,What);
+ if(Granted.Contains(K))return;
+ if(TookShared(S,What))return;
+ Granted.Add(TEXT("own"));ExemptKeys.Add(TEXT("own"));++Used;++Exempt;
+ Granted.Add(OwnSpineKey);++SlotsN;
+ Granted.Add(K);Refused.Remove(K);
+ if(int32(S)<SysN)bExpect[int32(S)]=false;
+ Said.Add(FString::Printf(TEXT("%s %s (the night's own, exempt; one slot more)"),SysName(S),*What));
+}
+bool S47LoudSlots::FNight::TookShared(ESys S,const FString& What)
+{
+ const FString K=S47LoudSlotsLocal::LsKey(S,What);
+ if(Granted.Contains(K))return true;
+ if(!Granted.Contains(TEXT("own")))return false;
+ Granted.Add(K);Refused.Remove(K);
+ Said.Add(FString::Printf(TEXT("%s %s (shares the night's own)"),SysName(S),*What));
+ return true;
 }
 S47J::FObj S47LoudSlots::FNight::Save() const
 {
@@ -206,9 +227,32 @@ void S47LoudSlots::Untake(ESys S,int32 Night,const FString& What)
  LsLive.Untake(S,What);
  UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s gives its slot back (%d of %d)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN);
 }
+void S47LoudSlots::TookOwn(ESys S,int32 Night,const FString& What)
+{
+ using namespace S47LoudSlotsLocal;
+ if(!On()||Night<=0)return;
+ LsEnsure(Night);
+ if(LsLive.Had(S,What))return;
+ // (review 3: one act, one claim: the same act claimed as a cryptid scene first is given back)
+ if(S!=ESys::Cryptid&&LsLive.Had(ESys::Cryptid,What))Untake(ESys::Cryptid,Night,What);
+ const bool bExtra=!LsLive.Granted.Contains(TEXT("own"));
+ LsLive.TookOwn(S,What);
+ UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s is the night's own act (%s; %d of %d)"),Night,SysName(S),*What,bExtra?TEXT("counted, exempt, one slot more"):TEXT("shares the night's own claim"),LsLive.Used,LsLive.SlotsN);
+}
+bool S47LoudSlots::TookShared(ESys S,int32 Night,const FString& What)
+{
+ using namespace S47LoudSlotsLocal;
+ if(!On()||Night<=0)return false;
+ LsEnsure(Night);
+ if(LsLive.Had(S,What))return true;
+ if(!LsLive.TookShared(S,What))return false;
+ UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d %s %s shares the night's own claim (%d of %d)"),Night,SysName(S),*What,LsLive.Used,LsLive.SlotsN);
+ return true;
+}
 S47J::FObj S47LoudSlots::Save(){return S47LoudSlotsLocal::LsLive.Save();}
 void S47LoudSlots::Load(const S47J::FObj& O)
 {
+ S47NightTally::Reset(); // NIGHT-TALLY-20261203 (review 4): a Continue (or a new game) has nothing in progress
  S47LoudSlotsLocal::LsLive.Load(O);
  if(S47LoudSlotsLocal::LsLive.Night>0)UE_LOG(LogTemp,Display,TEXT("S47: loud slots: night %d resumed from the save (%d of %d used)"),S47LoudSlotsLocal::LsLive.Night,S47LoudSlotsLocal::LsLive.Used,S47LoudSlotsLocal::LsLive.SlotsN);
 }

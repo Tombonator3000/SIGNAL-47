@@ -59,7 +59,11 @@ namespace S47CryptidLocal
    if(H.Flags&S47Cryptid::FSoft)continue;
    const FString CqWhat=CqTallyWhat(H.Key);
    if(CqWhat.IsEmpty())continue;
-   S47LoudSlots::Took(S47LoudSlots::ESys::Cryptid,Night,true,CqWhat);
+   // (review 3: one act, one claim) the spine's own act already (its lead happening on the ground): kept in progress as the spine's
+   if(S47LoudSlots::Had(S47LoudSlots::ESys::Spine,Night,CqWhat)){S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,CqWhat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));continue;}
+   // ... on a story night (25, 27, 28-30) the scene is the night's own act (the Shadow Man on 29): it shares that claim; else counted, exempt
+   if(!(S47LoudSlots::StoryNight(Night)&&S47LoudSlots::TookShared(S47LoudSlots::ESys::Cryptid,Night,CqWhat)))
+    S47LoudSlots::Took(S47LoudSlots::ESys::Cryptid,Night,true,CqWhat);
    S47NightTally::Keep(S47LoudSlots::ESys::Cryptid,Night,CqWhat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Cryptid));
   }
  }

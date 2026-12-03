@@ -136,7 +136,8 @@ void FS47Happenings::StepSpineBeats(double Dt)
  using namespace S47SpineBeats;
  auto* F=M->Freeform.Get();
  // NIGHT-TALLY-20261203 (s47.night.OneTally): the spine's row tonight (its lead happening, S47SpineWeek1), begun and holding the ground,
- // is the night's fixed act: counted in the loud slots, exempt (never refused), and in progress while it holds the ground. Whatever
+ // is the night's own act: one counted claim and one slot more in the loud slots (S47LoudSlots::TookOwn), never refused, and in
+ // progress while it holds the ground. Whatever
  // s47.spine.Weeks24b says (the rows are s47.story.NightSpine's).
  if(!Now.Id.IsEmpty()&&!Now.bForced&&!Now.bDone&&S47NightTally::OneTallyOn())
  {
@@ -144,7 +145,7 @@ void FS47Happenings::StepSpineBeats(double Dt)
   const TCHAR* TallyLead=FS47FreeformSession::NightOf(Now.Clock)==TallyNight?SpineLeadOf(TallyNight):nullptr;
   if(TallyLead&&Now.Id==TallyLead)
   {
-   S47LoudSlots::Took(S47LoudSlots::ESys::Spine,TallyNight,true,TallyLead);
+   S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,TallyNight,TallyLead); // (review 2: the night's own act, one claim, one slot more)
    S47NightTally::Keep(S47LoudSlots::ESys::Spine,TallyNight,TallyLead,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
   }
  }
@@ -314,8 +315,8 @@ void FS47Happenings::StepSpineBeats(double Dt)
   }
  }
 
- // NIGHT-TALLY-20261203 (s47.night.OneTally): tonight's loud beats, once come, count in the loud slots as the night's fixed act (exempt,
- // never refused) and are in progress while the Director has their visit up (1420's drowning: its few seconds, from when it was heard).
+ // NIGHT-TALLY-20261203 (s47.night.OneTally): tonight's loud beats, once come, are the night's own act in the loud slots (one claim with
+ // its row, one slot more; never refused) and are in progress while the Director has their visit up (1420's drowning: its few seconds, from when it was heard).
  if(bBeatNight&&S47NightTally::OneTallyOn())
   for(const FBeat& B:All())
   {
@@ -324,7 +325,7 @@ void FS47Happenings::StepSpineBeats(double Dt)
    const bool bFirst=!S47LoudSlots::Had(S47LoudSlots::ESys::Spine,Night,TallyBeat);
    const TCHAR* Visit=S47SpineBeatsPlayLocal::TallyVisit(B.Beat);
    const bool bUp=Visit&&DirEvent==Visit&&(B.Beat!=EBeat::Flat21||(Dir&&Dir->EventPlace()==TEXT("saucer_rock")));
-   if(bFirst)S47LoudSlots::Took(S47LoudSlots::ESys::Spine,Night,true,TallyBeat);
+   if(bFirst)S47LoudSlots::TookOwn(S47LoudSlots::ESys::Spine,Night,TallyBeat); // (review 2: shares the night's own claim with its row)
    if(bUp||(bFirst&&B.Beat==EBeat::Drown19))S47NightTally::Keep(S47LoudSlots::ESys::Spine,Night,TallyBeat,true,S47NightTally::HoldS(S47LoudSlots::ESys::Spine));
   }
 

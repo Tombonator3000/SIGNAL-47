@@ -2056,8 +2056,7 @@ void FS47FreeformDirector::Step(double Dt)
   // The small things are spread over the dark, not spent in its first hours: a night should feel as if something is going on all through it.
   // A developer run's fixtures keep the fixed night they were written for: the same list, in the same order, spent as it comes.
   const bool bLiveNight=M->Freeform->RulesLive();
-  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,
-   S47NightTally::Draw(Day,S47NightTally::SaltOf(S47NightTally::SaltDirMinor,(MinorBudget-MinorLeft)*100+int32(FMath::Fmod(M->Freeform->Clock(),86400.)/900.)),M->Freeform->Seed())); // (NIGHT-TALLY-20261203, s47.night.Seeded: by the night, what is spent and the quarter hour; 0: FMath::FRand)
+  const bool bMinorDue=!bLiveNight||!bNight||S47SmallHints::PaceAllows(MinorBudget-MinorLeft,MinorBudget,FMath::Fmod(M->Freeform->Clock(),86400.)/3600.,FMath::FRand());
   // A calm night (FS47NightRhythm::Quiet) has no bodies, no lights and nothing that leads anywhere, but it is not an empty
   // one: the small deniable things still come (Tom, 7 November: "more must happen"; krit9 night 5 had none at all).
   for(const auto& D:Catalog())if(D.Id!=TEXT("dusk_orb")&&D.Id!=TEXT("farm_lights")&&D.Id!=TEXT("town_lights")&&D.Id!=TEXT("observer")&&D.Id!=TEXT("feeder_presence")&&D.Id!=TEXT("array_presence")&&D.Family!=TEXT("threat")&&D.Family!=TEXT("major")&&(!D.bNight||!bNight||!M->Freeform->QuietNight(Day)||S47SmallHints::Is(D.Id))&&(bLiveNight||!S47SmallHints::Is(D.Id))&&Eligible(D.Id,false))

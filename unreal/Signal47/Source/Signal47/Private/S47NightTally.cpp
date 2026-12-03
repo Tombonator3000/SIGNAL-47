@@ -167,6 +167,14 @@ bool S47NightTally::Stacks(S47LoudSlots::ESys S,int32 Night,double NightHour,boo
  }
  return true;
 }
+bool S47NightTally::Blocking(S47LoudSlots::ESys S,int32 Night,double NightHour,bool bExempt,const FString& What)
+{
+ using namespace S47NightTallyLocal;
+ if(!OneTallyOn()||bExempt||NightHour<0||Night<=0||NtLive.Count()==0)return false;
+ for(const FActive& A:NtLive.Now)
+  if(!(A.Sys==S&&A.What==What)&&A.Night==Night&&(NtClock<0||A.Until>=NtClock))return true;
+ return false;
+}
 int32 S47NightTally::Active(){return OneTallyOn()?S47NightTallyLocal::NtLive.Count():0;}
 bool S47NightTally::Busy(){return Active()>0;}
 FString S47NightTally::ActiveText()
@@ -193,11 +201,17 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
  {
   S47LoudSlots::FNight N;ESys Order[S47LoudSlots::SysN];S47LoudSlots::OrderFor(S47HiveCore::TWatchFar,Order);
   N.Begin(10,S47LoudSlots::Slots(10),Order,false);
-  const bool bSpine=N.Claim(ESys::Spine,TEXT("drone10"),20.5,true)&&N.Used==1&&N.Exempt==1&&N.Had(ESys::Spine,TEXT("drone10"));
-  const bool bOthersOut=!N.May(ESys::Trope,TEXT("pacer"),23.,false);
-  const bool bExemptStill=N.Claim(ESys::Cryptid,TEXT("M"),23.,true)&&N.Used==2;
+  N.TookOwn(ESys::Spine,TEXT("lead_row"));N.TookOwn(ESys::Spine,TEXT("drone10"));
+  const bool bSpine=N.Used==1&&N.Exempt==1&&N.SlotsN==2&&N.Had(ESys::Spine,TEXT("drone10"))&&N.Had(ESys::Spine,TEXT("lead_row"));
+  const bool bShared=N.TookShared(ESys::Cryptid,TEXT("figure_near"))&&N.Used==1; // (the same act as a cryptid scene: one claim)
+  const bool bHiveKeeps=N.Claim(ESys::Trope,TEXT("pacer"),23.,false)&&N.Used==2&&!N.May(ESys::Light,TEXT("farm_lights"),23.5,false);
+  const bool bOthersOut=bShared&&bHiveKeeps;
+  const bool bExemptStill=N.Claim(ESys::Cryptid,TEXT("M"),23.,true)&&N.Used==3;
+  N.Begin(10,S47LoudSlots::Slots(10),Order,false); // (the night begun again: the spine's extra slot stays)
   S47LoudSlots::FNight Back;Back.Load(N.Save());
-  const bool bSaved=Back.Had(ESys::Spine,TEXT("drone10"))&&Back.Used==2&&Back.Exempt==2;
+  const bool bSaved=N.SlotsN==2&&Back.Had(ESys::Spine,TEXT("drone10"))&&Back.Used==3&&Back.Exempt==2&&Back.SlotsN==2;
+  S47LoudSlots::FNight Case;Case.Begin(12,1,Order,true);Case.TookOwn(ESys::Spine,TEXT("lead_row"));
+  const bool bCaseShares=Case.Used==1&&Case.SlotsN==1&&Case.Had(ESys::Spine,TEXT("lead_row")); // (a week case's night: the spine shares its own)
   bool bNames=FCString::Strcmp(S47LoudSlots::SysName(ESys::Spine),TEXT("spine"))==0;
   // every order holds every system once, the spine among them
   for(uint8 T=0;T<8&&bNames;++T)
@@ -211,7 +225,7 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   {TArray<double> R8,P8;for(int32 I=0;I<8;++I){R8.Add(double(I));P8.Add(-1.);}S47J::Set(Old,TEXT("rank"),R8);S47J::Set(Old,TEXT("expect"),P8);}
   S47LoudSlots::FNight Older;Older.Load(Old);
   const bool bOlder=Older.Night==10&&Older.Rank[int32(ESys::Spine)]==uint8(ESys::Spine)&&!Older.bExpect[int32(ESys::Spine)];
-  Check(bSpine&&bOthersOut&&bExemptStill,TEXT("a spine beat claims as the night's fixed act: counted, exempt, never refused; it fills week two's one slot, an exempt cryptid night still comes"));
+  Check(bSpine&&bOthersOut&&bExemptStill&&bCaseShares,TEXT("the spine is the night's own act: all its claims one counted exempt claim and one slot more, so the Hive keeps its slot; the same act as a cryptid scene shares it; on a week case's night it shares the case's own"));
   Check(bSaved&&bNames&&bOlder,TEXT("the spine's claim survives a save; every order has all nine systems once; an older save's eight-system book loads"));
  }
  // 2. in progress: no stacking; exempt never refused; it ends or lapses, then the next may start
@@ -247,7 +261,7 @@ bool S47NightTally::SelfTest(TArray<FString>& Lines)
   Tick((Night-1)*86400.+23.*3600.);
   Keep(ESys::Trope,Night,TEXT("pacer"),false,HoldS(ESys::Trope));
   const bool bBusy=Busy()&&Active()==1;
-  const bool bStack=Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"));
+  const bool bStack=Blocking(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"))&&Stacks(ESys::Light,Night,23.1,false,TEXT("farm_lights_test"));
   const bool bPlanAsk=!Stacks(ESys::Light,Night,-1.,false,TEXT("farm_lights_test")); // (a plan's ask, no hour: never refused for it)
   const bool bExemptPass=!Stacks(ESys::Spine,Night,23.1,true,TEXT("drone_test"));
   SetForTest(0,-1);

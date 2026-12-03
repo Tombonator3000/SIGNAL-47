@@ -126,7 +126,10 @@ void FS47NightEvents::Update(double Dt, const FS47NightIn& S)
 	if (!CanNow.Num()) return;
 	// NIGHT-TALLY-20261203 (s47.night.Seeded): which one, from the Hive's seed, the night and the minute (a Continue gives the same); 0: FMath::FRand
 	const float Pick = S47NightTally::Draw(S47NightTally::NightOfClock(S.Clock), S47NightTally::SaltOf(S47NightTally::SaltNightEvent, int32(FMath::Fmod(FMath::Max(0.0, S.Clock), 86400.0) / 60.0)));
-	Start(CanNow[FMath::Min(CanNow.Num() - 1, int32(Pick * CanNow.Num()))], S);
+	const int32 First = FMath::Min(CanNow.Num() - 1, int32(Pick * CanNow.Num()));
+	if (!S47NightTally::SeededOn()) { Start(CanNow[First], S); return; } // (the old path exactly)
+	// (review 6: the seeded pick holds for the minute; one that cannot start now gives way to the next candidate, never the same each frame)
+	for (int32 K = 0; K < CanNow.Num(); ++K) if (Start(CanNow[(First + K) % CanNow.Num()], S)) break;
 }
 
 bool FS47NightEvents::Now(const FString& Id, const FS47NightIn& S)
