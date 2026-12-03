@@ -20,6 +20,11 @@
 #include "Misc/Parse.h"
 #include "S47TextFix.h"
 #include "S47PointOut.h"
+#include "S47FarmSite.h"
+#include "S47FieldPay.h"
+#include "S47HiveAuthor.h"
+#include "S47HiveMark.h"
+#include "S47PhotoLoop.h"
 
 // CASES-WARD-20261124 (Docs: the analysis of 24 November, sections 6 and 7, "Det jeg anbefaler" 2 and 3). Everything here sits behind
 // one of four switches; 0 is the game exactly as before. Nothing is taken from an older save: a case it carried half way under the
@@ -43,6 +48,8 @@ namespace
  // STORY-REST-20261201 (STORY_ANALYSE T3, T4; TEKST_KRITIKK 8): the rest of the story analyst's small structural fixes.
  TAutoConsoleVariable<int32> CVarRest1201(TEXT("s47.story.Rest1201"),1,
   TEXT("STORY-REST-20261201: 1 what was found of Reyes counts toward the month (wagon 23 found, the notebook with the deputy: a point each) and Dr. Ward says so in her Monday note and a closing letter; her line has three MERIDIAN topics once their traces are in hand (the contract, her office's telex ahead, all eight); Dale's plain evening reply on the walkie is never his \"The amber is normal\". 0 = as before."));
+ TAutoConsoleVariable<int32> CVarCaseHonest(TEXT("s47.case.Honest"),1,
+  TEXT("CASE-HONEST-20261203: 1 OUT ON THE LAND never closes itself on a piece from the Hive's act (its marks, its lights, the lure's place): its cause is held at Not accounted for, the player files the report on the OPS case board from the case's own answers, the morning telex says only FILED, NOT CHECKED., and Dr. Ward answers in her Monday note inside the week's cap; a CLEAR or CLOSE photograph weighs two pieces. 0 = as before."));
  IConsoleVariable* const* Vars()
  {
   static IConsoleVariable* const All[4]={CVarSimpleCases.AsVariable(),CVarCasesFromWeek2.AsVariable(),CVarWardLedger.AsVariable(),CVarOriginalsEarly.AsVariable()};
@@ -181,11 +188,24 @@ void FS47FreeformSession::FillOlderPieces()
   if(Added>0)UE_LOG(LogTemp,Display,TEXT("S47: case %d from an older save: %d kept traces counted as pieces"),Line+1,Added);
  }
 }
-bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand)
+bool FS47FreeformSession::BringPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,int32 Grade)
+{
+ return BringPieceFrom(Line,Id,Said,bLand,Grade,PieceFromHive(Line,Id));
+}
+bool FS47FreeformSession::BringPieceFrom(int32 Line,const FString& Id,const FString& Said,bool bLand,int32 Grade,bool bFromHive)
 {
  if(!SimpleCasesOn())return false;
  const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)return false;
- if(!Cases.AddPiece(Line,PieceKey(Id,DayNumber),Said,bLand))return false;
+ // CASE-HONEST-20261203 (s47.case.Honest): a CLEAR or CLOSE frame weighs one more; a piece from the Hive's act marks the land's question
+ const bool bHonest=S47CaseHonest::On();
+ if(!Cases.AddPiece(Line,PieceKey(Id,DayNumber),Said,bLand,bHonest&&Line==FS47FreeformCases::LandLine&&S47CaseHonest::Good(Grade)))return false;
+ const bool bHive=bHonest&&bFromHive&&Cases.MarkHive(Line);
+ if(bHive)
+ {
+  // kept without a word: what the player stands at is not answered for them (SPILLERREISE.md 4.2); the board has it
+  UE_LOG(LogTemp,Display,TEXT("S47: case %d piece from the Hive's act, kept for the player's filing (cause held at not accounted for: %s): %s"),Line+1,Cases.Get(Line)->Truth==FS47FreeformCases::LandUnaccounted?TEXT("yes"):TEXT("no, a kept control says otherwise"),*Id);
+  Changed();return true;
+ }
  // review 24 Nov: in week one the piece is kept and counted when the board opens (SettlePieces from day 8); the line says just that
  if(CasesHeld())
  {
@@ -205,6 +225,7 @@ void FS47FreeformSession::SettlePieces(int32 Line)
 {
  if(!SimpleCasesOn()||CasesHeld())return;
  const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded||Cases.PieceCount(Line)<FS47FreeformCases::PiecesNeeded(Line))return;
+ if(!S47CaseHonest::AutoCloses(S47CaseHonest::On(),C->bHive))return; // CASE-HONEST-20261203: the player files it (OpenSimpleCaseBoard)
  if(!ConcludeCase(Line,0,true))return;
  const auto& D=FS47FreeformCases::Def(Line);
  Feedback=FString(D.Title)+(D.Mystery?TEXT(": that is enough to close the question. The reply comes by telex in the morning."):TEXT(": that is enough to close the question. The records reply is at the telex."));
@@ -217,6 +238,15 @@ FS47FreeformSession::FCaseStep FS47FreeformSession::GatherStep(int32 Line) const
  const FString Title=FS47FreeformCases::Def(Line).Title;
  const int32 Need=FS47FreeformCases::PiecesNeeded(Line),Have=FMath::Min(Cases.PieceCount(Line),Need);
  S.Step=ECaseStep::Gather;
+ if(HonestWaits(Line))
+ {
+  S.Step=ECaseStep::File; // (the board's star: something to do there, CaseAwaitingChoice)
+  // CASE-HONEST-20261203: what was seen out there waits for the player's own report, not for more pieces
+  S.Next=FString::Printf(TEXT("OPS / CASE BOARD: %s. FILE YOUR REPORT: WHAT YOU THINK IT WAS."),*Title);
+  S.Card=FString::Printf(TEXT("CASE // %s: FILE YOUR REPORT."),*Title);S.Short=S.Card;
+  S.Task=FString::Printf(TEXT("CASE / %s: file your report on the OPS case board"),*Title);
+  return S;
+ }
  S.Next=FString::Printf(TEXT("OPS / CASE BOARD: %s, %d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),*Title,Have,Need);
  S.Card=FString::Printf(TEXT("CASE // %s: %d OF %d IN."),*Title,Have,Need);S.Short=S.Card;
  S.Task=FString::Printf(TEXT("CASE / %s: bring in what you find (%d of %d)"),*Title,Have,Need);
@@ -267,7 +297,8 @@ void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
   // TOM-1127-02 (s47.case.Endings): the closed question's conclusion first, in one line (a tested one's NEXT line says it already)
   if(C->bConcluded&&FS47WeekCase::EndingsOn()&&!CaseNextLine(Line).Contains(TEXT("CONCLUDED:")))
    Page+=S47CasesWard::ConcludedLine(C->Conclusion>=0&&C->Conclusion<FS47FreeformCases::CauseCount?FString(D.Causes[C->Conclusion]):FString())+TEXT("\n");
-  Page+=C->bConcluded?CaseNextLine(Line):FString::Printf(TEXT("%d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),FMath::Min(Have,Need),Need);
+  const bool bFiling=HonestWaits(Line); // CASE-HONEST-20261203: the player's own report, from the case's own answers
+  Page+=C->bConcluded?CaseNextLine(Line):bFiling?FString(TEXT("FILE YOUR REPORT: WHAT YOU THINK IT WAS. NOBODY CHECKS IT BEFORE IT GOES IN.")):FString::Printf(TEXT("%d OF %d IN. BRING IN WHAT YOU FIND FOR IT."),FMath::Min(Have,Need),Need);
   // PLAN-CHECK-5 / P3 (s47.case.PointOut): today's place, on the question's own card
   if(Line==FS47FreeformCases::LandLine&&!C->bConcluded)if(const FString Pointed=S47PointOut::PlannedLine(*this);!Pointed.IsEmpty())Page+=TEXT("\n\n")+Pointed;
   Right.Add(T::Paper(Page));
@@ -278,6 +309,13 @@ void FS47FreeformSession::OpenSimpleCaseBoard(int32 Line)
   for(int32 Test=0;Test<FS47FreeformCases::TestCount;++Test)if(C->Results[Test].bDone){Brought+=FString::Printf(TEXT("\n- Day %d, %s: %s"),C->Results[Test].Day,D.Tests[Test].Name,*FS47FreeformCases::TestResultText(Line,Test,C->Results[Test].bPresent));++Shown;}
   if(Shown==0)Brought+=TEXT("\nNothing yet. A recording, a photograph, a field record or a sample that fits it counts.");
   Right.Add(T::Small(Brought));
+ }
+ // CASE-HONEST-20261203: the filing, as the old board's assessment buttons (OpenCaseBoard): one per answer the records leave
+ if(HonestWaits(Line))
+ {
+  Left.Add(T::Small(TEXT("FILE YOUR REPORT / what you think it was; nobody checks it first")));
+  for(int32 I=0;I<FS47FreeformCases::CauseCount;++I)if(!Cases.Excluded(Line,I))
+   Left.Add(T::Button(FString(TEXT("File report: "))+D.Short[I],[this,Line,I]{Feedback.Empty();ConcludeCase(Line,I);OpenCaseBoard(Line);},false));
  }
  if(!Feedback.IsEmpty())Left.Add(T::Small(Feedback));
  Rows.Add(T::Columns({{.3f,S47Kit::Col(Left,6)},{.7f,S47Kit::Col(Right,4)}},14));
@@ -659,5 +697,201 @@ bool S47CasesWard::SelfTest(TArray<FString>& Lines)
 {
  bool bOk=FS47FreeformSession::CasesWardSelfTest(Lines);
  bOk&=FS47Predecessor::CasesWardSelfTest(Lines);
+ bOk&=FS47FreeformSession::CaseHonestSelfTest(Lines); // CASE-HONEST-20261203
  return bOk;
+}
+
+// ---------------------------------------------------------------- CASE-HONEST-20261203: the case does not lie (s47.case.Honest)
+bool S47CaseHonest::On(){return CVarCaseHonest.GetValueOnAnyThread()!=0&&!S47CasesWard::OldRulesRun();}
+bool S47CaseHonest::FromHive(int32 Line,const FString& Id,const FString& Site,bool bSiteHive,uint32 MarkShown,bool bHookShown)
+{
+ if(Line!=FS47FreeformCases::LandLine||Id.IsEmpty())return false;
+ // the marks' own records are keyed by their place (FS47FarmSite::FindingId, ArrivalKey; a repeat as RepeatKey's Base.dayN): that place
+ // and nothing that only begins like it
+ const auto AtMarks=[&Id](const FString& Where)
+ {
+  const FString Base=TEXT("lights_trace_")+Where;
+  return !Where.IsEmpty()&&(Id==Base||Id.StartsWith(Base+TEXT("_"),ESearchCase::CaseSensitive)||Id.StartsWith(Base+TEXT("."),ESearchCase::CaseSensitive));
+ };
+ if(AtMarks(TEXT("crosstalk")))return true;
+ using S47HiveMark::EChannel;
+ const bool bNight=(MarkShown&((1u<<uint32(EChannel::Ground))|(1u<<uint32(EChannel::Lights))))!=0||bHookShown;
+ return (bSiteHive||bNight)&&AtMarks(Site);
+}
+bool S47CaseHonest::Good(int32 Grade){return Grade>=S47PhotoLoop::GradeClear;}
+const TCHAR* S47CaseHonest::FiledTelex(){return TEXT("FILED, NOT CHECKED.");}
+FString S47CaseHonest::WardLine(int32 Filed,int32 Agree)
+{
+ if(Filed<=0)return FString();
+ const int32 Agreed=FMath::Clamp(Agree,0,Filed);
+ if(Filed==1)return Agreed>0?FString(TEXT("\n\nThe field report you filed agrees with the station's log.")):FString(TEXT("\n\nThe field report you filed does not agree with the station's log."));
+ return FString::Printf(TEXT("\n\n%d of your %d field reports agree with the station's log."),Agreed,Filed);
+}
+bool FS47FreeformSession::PieceFromHive(int32 Line,const FString& Id) const
+{
+ // (the Hive's book is the game's: a session without the game, as the self tests make, has no Hive act to read)
+ if(!M||!S47CaseHonest::On()||Line!=FS47FreeformCases::LandLine)return false;
+ // the marks standing now, and their own night's Hive mark and hook act (so the morning look at them still knows its night)
+ if(!FarmSite||!FarmSite->Armed()||FarmSite->FieldVisit()||FarmSite->Raked())return S47CaseHonest::FromHive(Line,Id,FString(),false,0,false);
+ const int32 HonNight=FarmSite->SiteNight();
+ const FName HonHook=S47HiveAuthor::HookActName(HonNight);
+ return S47CaseHonest::FromHive(Line,Id,FarmSite->PlaceId(),FarmSite->HiveMarked(),S47HiveMark::ShownTonight(HonNight),!HonHook.IsNone()&&S47HiveAuthor::ShownTonight(HonHook,HonNight));
+}
+bool FS47FreeformSession::HonestWaits(int32 Line) const
+{
+ const auto* C=Cases.Get(Line);
+ // (until enough is in, it gathers as any question; the filing then has as much behind it as a close on pieces, Supported)
+ return C&&C->bHive&&C->bOpen&&!C->bConcluded&&S47CaseHonest::On()&&SimpleCasesOn()&&!CasesHeld()&&Cases.PieceCount(Line)>=FS47FreeformCases::PiecesNeeded(Line);
+}
+FString FS47FreeformSession::HonestWardLine(int32 Today)
+{
+ if(!S47CaseHonest::On())return FString();
+ int32 HonFiled=0,HonAgree=0;
+ for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)
+ {
+  const auto* C=Cases.Get(Line);
+  if(!C||!C->bHive||!C->bConcluded||C->bWardSaid||C->ConcludeDay>=Today)continue;
+  // the station's log is what the Hive did there (the cause held at not accounted for, MarkHive), not the seed's draw
+  const bool bAgrees=C->Conclusion==C->Truth;const int32 HonWeek=FS47FieldPay::WeekOf(FMath::Max(1,Today-1)); // the week her note looks back on (its ledger's WeekMarks)
+  ++HonFiled;HonAgree+=bAgrees?1:0;Cases.MarkWardSaid(Line);
+  // inside the week's cap, as every mark is (AddStanding): an agreeing report never takes a week past StandingWeekCap
+  const int32 HonCounted=bAgrees&&EvidenceStanding()?AddStanding(HonWeek,S47CaseHonest::AgreeMarks):0;
+  UE_LOG(LogTemp,Display,TEXT("S47: Dr. Ward answers the field report on case %d filed day %d: %s, %d marks counted in week %d"),Line+1,C->ConcludeDay,bAgrees?TEXT("agrees"):TEXT("does not agree"),HonCounted,HonWeek);
+ }
+ return S47CaseHonest::WardLine(HonFiled,HonAgree);
+}
+bool FS47FreeformSession::CaseHonestSelfTest(TArray<FString>& Lines)
+{
+ bool OK=true;auto Check=[&](bool B,const FString& Name){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+TEXT("CASE-HONEST: ")+Name);};
+ using FC=FS47FreeformCases;
+ const int32 Land=FC::LandLine;
+ const S47CasesWard::FSwitches Simple(1);
+ const FSwitchScope Standing(TEXT("s47.econ.EvidenceStanding"),1);
+ // a seed whose own draw for the land is animals and weather: what the old rules filed while the player stood at the marks
+ int32 WindSeed=0;for(;WindSeed<256;++WindSeed){FC P;P.Reset(WindSeed);if(P.Get(Land)->Truth==0)break;}
+ const FString Marks=FS47FarmSite::ArrivalKey(TEXT("mesa"),10);
+ const auto Fresh=[WindSeed](FS47FreeformSession& S){S.Begin(nullptr);S.Tutorial=0;S.DayNumber=10;S.Cases.Reset(WindSeed);S.Cases.Open(FC::LandLine,10,22*3600.);};
+ const auto Night=[&Marks](FS47FreeformSession& S,bool bHive,int32 Grade)
+ {
+  S.BringPieceFrom(FC::LandLine,Marks,TEXT("A field record: nine dark patches in the dirt."),true,Grade,bHive);
+  S.BringPieceFrom(FC::LandLine,TEXT("road_tracks_d10"),TEXT("A field record: tracks off the county road."),true,-1,false);
+  S.BringPieceFrom(FC::LandLine,TEXT("place_trace_d10"),TEXT("A field record: the ground at the windmill is scorched."),true,-1,false);
+ };
+ // 1. which pieces are the Hive's (the session asks this of the game's own book and its marks, PieceFromHive)
+ {
+  using S47HiveMark::EChannel;
+  const uint32 Ground=1u<<uint32(EChannel::Ground),Lit=1u<<uint32(EChannel::Lights),Ops=1u<<uint32(EChannel::OpsLine);
+  const FString Lure=FS47FarmSite::ArrivalKey(TEXT("crosstalk"),10),Other=FS47FarmSite::ArrivalKey(TEXT("mesa2"),10);
+  const auto Hv=[](const FString& Id,const TCHAR* Site,bool bSiteHive,uint32 Mask,bool bHook){return S47CaseHonest::FromHive(FC::LandLine,Id,Site,bSiteHive,Mask,bHook);};
+  const FString Again=FS47FreeformSession::PieceKey(TEXT("lights_trace_mesa"),11),OtherAgain=FS47FreeformSession::PieceKey(TEXT("lights_trace_mesa2"),11);
+  Check(FC::LineForFinding(Marks)==Land&&FC::LineForFinding(Lure)==Land&&FC::LineForFinding(Again)==Land
+   &&Hv(Marks,TEXT("mesa"),true,0,false)&&!Hv(Marks,TEXT(""),true,0,false)&&!Hv(Marks,TEXT("mesa"),false,0,false)&&!Hv(Other,TEXT("mesa"),true,Ground,true)
+   &&Hv(Again,TEXT("mesa"),true,0,false)&&!Hv(OtherAgain,TEXT("mesa"),true,0,false)
+   &&Hv(Lure,TEXT(""),false,0,false)&&Hv(Marks,TEXT("mesa"),false,Ground,false)&&Hv(Marks,TEXT("mesa"),false,Lit,false)&&Hv(Marks,TEXT("mesa"),false,0,true)&&!Hv(Marks,TEXT("mesa"),false,Ops,false)
+   &&!Hv(TEXT("tripcam_d10"),TEXT("mesa"),true,Ground|Lit,true)&&!Hv(TEXT("road_tracks_d10"),TEXT("mesa"),true,Ground,true)&&!S47CaseHonest::FromHive(2,Marks,TEXT("mesa"),true,Ground,true),
+   TEXT("only a record of the marks themselves is the Hive's (its key, a suffix or RepeatKey's .dayN): where the carrier pointed, or at the standing marks when they are the Hive's or their night showed its mark on the ground or in the lights or its hook act came; another place's marks (mesa2), an OPS line alone, the trip camera or tracks that same night, or another question's piece are not"));
+ }
+ bool bOldClosed=false;FString OldCases;int32 OldConclusion=-1;
+ // 4 (first, as the reference). s47.case.Honest 0: the old rules, a piece from the Hive's act or not, a CLOSE frame or not
+ {
+  const FSwitchScope Off(TEXT("s47.case.Honest"),0);
+  FS47FreeformSession A(nullptr),B(nullptr);Fresh(A);Fresh(B);
+  Night(A,true,S47PhotoLoop::GradeClose);Night(B,false,-1);
+  const auto* L=A.Cases.Get(Land);
+  bOldClosed=L->bConcluded&&L->bByPieces&&!L->bHive&&L->GoodPieces==0&&A.Feedback.Contains(TEXT("enough to close"));OldConclusion=L->Conclusion;
+  OldCases=S47J::Write(A.Cases.Save());
+  const int32 Cash0=A.Budget();A.DayNumber=11;A.StepCaseReplies();
+  const auto* Y=FC::Def(Land).Mystery;
+  const bool bOldReply=Y&&A.FindingText(FString::Printf(TEXT("case%d-reply"),Land+1)).StartsWith(Y->Replies[0][0].Text)&&A.HonestWardLine(15).IsEmpty()&&A.Budget()==Cash0;
+  Check(bOldClosed&&OldConclusion==0&&OldCases==S47J::Write(B.Cases.Save())&&bOldReply,
+   TEXT("s47.case.Honest 0: exactly as before: the land closes itself on three pieces with the seed's own answer (animals and weather) whether a piece was the Hive's or a frame CLOSE, the case file saves the same, the morning reply is the county's, Dr. Ward says nothing"));
+  A.Stop();B.Stop();
+ }
+ const FSwitchScope On(TEXT("s47.case.Honest"),1);
+ // 2. no close on the night, no toast, the cause held, the player files from the case's own answers, the telex says only that it is filed
+ {
+  FS47FreeformSession S(nullptr);Fresh(S);S.Feedback.Empty();
+  Night(S,true,-1);S.SettlePieces(Land);
+  const auto* L=S.Cases.Get(Land);
+  const FCaseStep Step=S.CaseStep(Land);
+  const bool bHeld=L->bHive&&!L->bConcluded&&S.CasePieces(Land)>=FC::PiecesNeeded(Land)&&L->Truth==FC::LandUnaccounted&&S.HonestWaits(Land)&&S.Feedback.IsEmpty()
+   &&Step.Step==ECaseStep::File&&Step.Task.Contains(TEXT("file your report"))&&!Step.Next.Contains(TEXT("BRING IN"));
+  // (Begin sets the day from the save's clock; this test moved DayNumber alone, as the other loaded sessions here are set back)
+  FS47FreeformSession R(nullptr);R.Begin(S47J::Read(S47J::Write(S.Save())));R.Tutorial=0;R.DayNumber=10;
+  const auto* RL=R.Cases.Get(Land);
+  Check(bHeld&&RL&&RL->bHive&&!RL->bConcluded&&RL->Truth==FC::LandUnaccounted&&R.HonestWaits(Land),
+   TEXT("a piece from the Hive's act: the land does not close itself on three pieces, says nothing then, its cause is held at not accounted for (not the seed's animals and weather), and it waits for the player's report, after Save and Continue too"));
+  // a save made with the switch at 1, loaded with it at 0: the old rules (the seed's own answer, closed on its pieces)
+  {
+   const FSwitchScope Off(TEXT("s47.case.Honest"),0);
+   FS47FreeformSession Z(nullptr);Z.Begin(S47J::Read(S47J::Write(S.Save())));Z.Cases.Reset(WindSeed);Z.Cases.Load(S.Cases.Save(),WindSeed);Z.DayNumber=10;
+   const bool bOldTruth=Z.Cases.Get(Land)->bHive&&Z.Cases.Get(Land)->Truth==0&&!Z.HonestWaits(Land);
+   Z.SettlePieces(Land);
+   Check(bOldTruth&&Z.Cases.Get(Land)->bConcluded&&Z.Cases.Get(Land)->Conclusion==0&&Z.Feedback.Contains(TEXT("enough to close")),
+    TEXT("a save made with s47.case.Honest 1, played on with it at 0: the old rules (the seed's own answer, closed on its pieces), the kept mark ignored"));
+   Z.Stop();
+  }
+  // the player's own choice, even animals and weather, is filed as chosen; next morning: FILED, NOT CHECKED., and nothing done on it
+  S.DayNumber=11;const bool bFiled=S.ConcludeCase(Land,0)&&S.Cases.Get(Land)->Conclusion==0&&!S.HonestWaits(Land)&&S.CaseSupported(Land);
+  const int32 Cash0=S.Budget();S.DayNumber=12;S.StepCaseReplies();
+  const FString Reply=S.FindingText(FString::Printf(TEXT("case%d-reply"),Land+1));
+  Check(bFiled&&Reply==TEXT("FILED, NOT CHECKED.")&&S.Budget()==Cash0&&S.Cases.Get(Land)->bReplied,
+   TEXT("filed on a later visit from the case's own answers (animals and weather only if the player chooses it), and counted for Dr. Ward as carried through; the morning telex says only FILED, NOT CHECKED. and charges nothing (the county's reply to that filing would have charged a ride)"));
+  // 5. Dr. Ward on Monday: answered once, inside the week's cap
+  const FString Early=S.HonestWardLine(11),Monday=S.HonestWardLine(15),Again=S.HonestWardLine(22);
+  Check(Early.IsEmpty()&&Monday.Contains(TEXT("does not agree"))&&Again.IsEmpty()&&S.StandingCounted()==0,
+   TEXT("Dr. Ward answers the report in her Monday note, not before it is filed, once; a report that does not agree adds no marks"));
+  S.Stop();R.Stop();
+  FS47FreeformSession W(nullptr);Fresh(W);Night(W,true,-1);W.DayNumber=11;W.ConcludeCase(Land,FC::LandUnaccounted);
+  const int32 Week=FS47FieldPay::WeekOf(11);W.AddStanding(Week,FS47FreeformSession::StandingWeekCap-1);
+  FS47FreeformSession WR(nullptr);WR.Begin(S47J::Read(S47J::Write(W.Save())));
+  const int32 Before=WR.StandingCounted();const FString Agrees=WR.HonestWardLine(15);
+  FS47FreeformSession WA(nullptr);WA.Begin(S47J::Read(S47J::Write(WR.Save())));
+  const int32 Cap=int32(FS47FreeformSession::StandingWeekCap);
+  Check(Agrees.Contains(TEXT("agrees with the station's log"))&&!Agrees.Contains(TEXT("not"))&&Before==Cap-1&&WR.StandingMarksIn(Week)==Cap-1+S47CaseHonest::AgreeMarks&&WR.StandingCounted()==Cap
+   &&WA.HonestWardLine(22).IsEmpty()&&WA.StandingCounted()==Cap,
+   FString::Printf(TEXT("a report that agrees (not accounted for, the station's log after a Continue) offers %d marks, but a week at %d counts only up to its cap of %d, and it is answered once across a Save"),int32(S47CaseHonest::AgreeMarks),Cap-1,Cap));
+  W.Stop();WR.Stop();WA.Stop();
+  // the words: plain, none of the words the game keeps out of its text
+  TArray<FString> Said={S47CaseHonest::FiledTelex(),S47CaseHonest::WardLine(1,1),S47CaseHonest::WardLine(1,0),S47CaseHonest::WardLine(3,2),Step.Next,Step.Card,Step.Task};
+  FString Bad;
+  for(const FString& Txt:Said)
+  {
+   if(!S47Script::LintText(Txt).IsEmpty())Bad+=TEXT(" lint:")+Txt.Left(40);
+   for(const TCHAR* Word:{TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("cable"),TEXT("thermos"),TEXT("dale"),TEXT("grey"),TEXT("jeep"),TEXT("ford"),TEXT("colour"),TEXT("silhouette")})
+    if(Txt.Contains(Word,ESearchCase::IgnoreCase))Bad+=FString::Printf(TEXT(" %s:%s"),Word,*Txt.Left(40));
+  }
+  Check(Bad.IsEmpty()&&S47CaseHonest::WardLine(0,0).IsEmpty()&&S47CaseHonest::WardLine(3,2).Contains(TEXT("2 of your 3")),TEXT("the telex, Dr. Ward's line and the board's words pass the word checks")+(Bad.IsEmpty()?FString():TEXT(":")+Bad));
+ }
+ // 2b. the filing waits for enough: one piece from the Hive's act is one of three, gathered as any question, with no filing offered
+ {
+  FS47FreeformSession E(nullptr);Fresh(E);
+  E.BringPieceFrom(Land,Marks,TEXT("A field record: nine dark patches in the dirt."),true,-1,true);
+  const FCaseStep One=E.CaseStep(Land);
+  const bool bOne=E.Cases.Get(Land)->bHive&&!E.HonestWaits(Land)&&One.Step==ECaseStep::Gather&&One.Task.Contains(TEXT("1 of 3"))&&!One.Task.Contains(TEXT("file your report"));
+  E.BringPieceFrom(Land,TEXT("road_tracks_d10"),TEXT("A field record: tracks."),true,-1,false);
+  E.BringPieceFrom(Land,TEXT("place_trace_d10"),TEXT("A field record: scorched ground."),true,-1,false);
+  Check(bOne&&E.HonestWaits(Land)&&E.CaseStep(Land).Step==ECaseStep::File&&!E.Cases.Get(Land)->bConcluded,
+   TEXT("one piece from the Hive's act: 1 of 3 and no filing yet; at three the report is asked for (and the question still does not close itself)"));
+  E.Stop();
+ }
+ // 3. a good frame weighs more than a faint one on a question from the Hive's act, and nowhere else (the other questions' balance stands)
+ {
+  FS47FreeformSession G(nullptr),H(nullptr),N(nullptr),Q(nullptr);Fresh(G);Fresh(H);Fresh(N);Fresh(Q);
+  G.BringPieceFrom(Land,Marks,TEXT("A field record."),true,-1,true);G.BringPieceFrom(Land,TEXT("tripcam_d10"),TEXT("A photograph: a shape on the frame."),true,S47PhotoLoop::GradeClose,false);
+  H.BringPieceFrom(Land,Marks,TEXT("A field record."),true,-1,true);H.BringPieceFrom(Land,TEXT("tripcam_d10"),TEXT("A photograph: a shape on the frame."),true,S47PhotoLoop::GradeFaint,false);
+  // an ordinary land question: a CLOSE frame is one piece, as before
+  N.BringPieceFrom(Land,TEXT("tripcam_d10"),TEXT("A photograph: a shape on the frame."),true,S47PhotoLoop::GradeClose,false);
+  N.BringPieceFrom(Land,TEXT("road_tracks_d10"),TEXT("A field record: tracks."),true,-1,false);
+  // a two-place question: its one place in a CLOSE frame is one of two, as before
+  Q.Cases.Open(FC::MysteryLine,10,22*3600.);const FString Place=FC::Def(FC::MysteryLine).Mystery->Clues[0].Finding;
+  Q.BringPieceFrom(FC::MysteryLine,Place,TEXT("A photograph."),false,S47PhotoLoop::GradeClose,false);
+  FS47FreeformSession GR(nullptr);GR.Begin(S47J::Read(S47J::Write(G.Save()))); // the weight survives Save and Continue
+  Check(G.CasePieces(Land)==3&&G.HonestWaits(Land)&&H.CasePieces(Land)==2&&!H.HonestWaits(Land)&&GR.CasePieces(Land)==3
+   &&N.CasePieces(Land)==2&&!N.Cases.Get(Land)->bConcluded&&Q.CasePieces(FC::MysteryLine)==1&&!Q.Cases.Get(FC::MysteryLine)->bConcluded
+   &&S47CaseHonest::Good(S47PhotoLoop::GradeClear)&&!S47CaseHonest::Good(S47PhotoLoop::GradeFair)&&!S47CaseHonest::Good(S47PhotoLoop::GradeNone),
+   TEXT("on a question from the Hive's act a CLEAR or CLOSE frame weighs two (marks and a CLOSE frame ask for the report, marks and a FAINT one are two of three); an ordinary question and a two-place one count a CLOSE frame as one, as before"));
+  G.Stop();H.Stop();N.Stop();Q.Stop();GR.Stop();
+ }
+ return OK;
 }

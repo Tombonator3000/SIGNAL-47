@@ -93,6 +93,10 @@ public:
  // PLAN-CHECK-5 / P3 (S47PointOut.h, s47.case.PointOut): with the simple board, the place the question points out for the day
  // PointedDay. Saved as "pointed" and "pointedDay" only when set; an older save has none.
  FString Pointed;int32 PointedDay=0;
+ // CASE-HONEST-20261203 (s47.case.Honest, S47CasesWard.h): bHive, a piece came from the Hive's act (the land only; its cause is then held
+ // at LandUnaccounted while the kept records allow it, and it waits for the player's filing); bWardSaid, Dr. Ward has answered the filing
+ // in her Monday note; GoodPieces, pieces that weigh one more (a CLEAR or CLOSE frame). Saved only when set; never set with the switch at 0.
+ bool bHive=false,bWardSaid=false;int32 GoodPieces=0;
  };
  static const FCaseDef& Def(int32 Line);
  static int32 LineForFinding(const FString& FindingId);
@@ -169,7 +173,15 @@ public:
  static int32 PiecesNeeded(int32 Line){return Line!=LandLine&&Line>=0&&Line<CaseCount&&Def(Line).Mystery?ClueCount:PiecesToClose;}
  int32 PieceCount(int32 Line) const;
  // False: no open case, already closed, or the piece is already there. Said: one plain line, kept as it is.
- bool AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand);
+ // bGood (CASE-HONEST-20261203): the piece weighs one more in PieceCount.
+ bool AddPiece(int32 Line,const FString& Id,const FString& Said,bool bLand,bool bGood=false);
+ // CASE-HONEST-20261203: OUT ON THE LAND has a piece from the Hive's act: its cause follows to LandUnaccounted (FollowCause; with a
+ // control kept, only if every kept record agrees, FollowLand). False: not the land, not open, or already filed.
+ static constexpr int32 LandUnaccounted=2;
+ bool MarkHive(int32 Line);
+ // The Hive's rules hold for C: bHive, and s47.case.Honest on (a save made with it and loaded with it at 0 plays by the old rules).
+ static bool HiveRules(const FCase& C);
+ void MarkWardSaid(int32 Line){if(Cases.IsValidIndex(Line))Cases[Line].bWardSaid=true;}
  // Closes the question on what was brought: on the hidden cause (or the next one still possible), never refused for want of tests.
  bool ConcludeByPieces(int32 Line,int32 Day);
  // LOOP-WHOLE-20261109: the save loaded had fewer lines than now (from before OUT ON THE LAND): the session gives the land the records

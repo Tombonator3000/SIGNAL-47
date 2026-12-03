@@ -32,3 +32,30 @@ namespace S47CasesWard
  // TOM-1127-02 (s47.case.Endings, FS47WeekCase::EndingsOn): a closed question's one line on the OPS case board, what it concluded.
  FString ConcludedLine(const FString& Cause);
 }
+
+// CASE-HONEST-20261203 (Docs/Design/World/Spillerreise_SARO/SPILLERREISE.md 4.2, «Saken lyver ikke, og spilleren skriver rapporten»):
+// s47.case.Honest, 1 by default, 0 exactly as before. Under the simple board (s47.loop.SimpleCases):
+//  - a piece of OUT ON THE LAND that comes from the Hive's act (its marks on the ground, the lights it showed, the lure's place) holds the
+//    question's cause at "Not accounted for" (FS47FreeformCases::MarkHive, FollowCause), and the question never closes itself on it: the
+//    player files it at the OPS case board, choosing among the case's own three answers;
+//  - the morning telex for that filing says only FiledTelex; Dr. Ward answers in her Monday note (WardLine), an agreeing report adding
+//    AgreeMarks inside the week's cap (FS47FreeformSession::AddStanding, StandingWeekCap);
+//  - a CLEAR or CLOSE photograph (S47PhotoLoop's grades) weighs two pieces toward closing a question, a fainter one or a record one.
+// Not with the heavy tests written for the old rules (S47CasesWard::OldRulesRun).
+namespace S47CaseHonest
+{
+ bool On();
+ // Pure. A piece for Line (with Id its finding or observation key) comes from the Hive's act: only OUT ON THE LAND, and only a record of
+ // the marks themselves (lights_trace_<place>, its _suffixes and its RepeatKey .dayN): the marks where the carrier pointed (FS47FarmSite's
+ // "crosstalk" place), or the marks at Site (the place FS47FarmSite's marks stand at, empty: none) when they are the Hive's (bSiteHive),
+ // or their night's Hive mark was shown on the ground or in the lights (MarkShown: S47HiveMark::ShownTonight of the marks' night), or
+ // their night's hook act came (bHookShown). Anything else on such a night is not.
+ bool FromHive(int32 Line,const FString& Id,const FString& Site,bool bSiteHive,uint32 MarkShown,bool bHookShown);
+ bool Good(int32 Grade); // a CLEAR or CLOSE frame
+ inline constexpr int32 AgreeMarks=2;
+ // Whether a question with enough pieces closes itself: not one with a piece from the Hive's act while the switch is on.
+ inline bool AutoCloses(bool bHonest,bool bHive){return !(bHonest&&bHive);}
+ const TCHAR* FiledTelex(); // "FILED, NOT CHECKED."
+ // Dr. Ward's Monday words on the field reports filed since her last note (empty: none filed).
+ FString WardLine(int32 Filed,int32 Agree);
+}

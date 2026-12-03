@@ -5027,7 +5027,8 @@ void FS47FreeformSession::IngestObservations()
    if(!WasOpen){if(S47Feedback::TierOf(S47Feedback::EEvent::NewCase)==S47Feedback::ETier::Phase)TierSound(S47Feedback::ETier::Phase,true);Changed(CaseNewsLine(Line,TEXT("New case opened: ")+FString(FS47FreeformCases::Def(Line).Title)+TEXT(". Retained observations are leads, not yet one cause. See the OPS case board.")));} // FEEL-TIERS-20261117: the hint, a phase
    else Changed();
    // CASES-WARD-20261124: what was seen or heard out there, where, is a piece brought to the question
-   BringPiece(Line,O.Id,FString::Printf(TEXT("%s at %s, day %d."),!O.PhotoId.IsEmpty()?TEXT("A photograph"):O.bHeard?TEXT("Something heard"):TEXT("Something seen"),O.Place.IsEmpty()?TEXT("the station"):*O.Place,O.Day),PieceFromLand(Line,O.Id));
+   BringPiece(Line,O.Id,FString::Printf(TEXT("%s at %s, day %d."),!O.PhotoId.IsEmpty()?TEXT("A photograph"):O.bHeard?TEXT("Something heard"):TEXT("Something seen"),O.Place.IsEmpty()?TEXT("the station"):*O.Place,O.Day),PieceFromLand(Line,O.Id),
+    O.PhotoId.IsEmpty()?S47PhotoLoop::GradeNone:ShotGrade(O.PhotoId)); // CASE-HONEST-20261203: the frame's grade weighs it
   }
  }
 }
@@ -6556,8 +6557,10 @@ void FS47FreeformSession::StepCaseReplies()
   Cases.MarkReplied(Line);if(!Answer||!Y)continue;
   // CASE-TOKENS-20261202 (s47.case.Tokens): the reply says what the filing's access opens, and where
   const FString Token=FS47FreeformCases::Def(Line).Access?FString(FS47FreeformCases::Def(Line).Access):FString();
-  const FString TokenLine=S47CaseTokens::On()?S47CaseTokens::TelexLine(Token):FString();
-  const FString Page=TokenLine.IsEmpty()?FString(Answer->Text):FString(Answer->Text)+TEXT("\n\n")+TokenLine;
+  // CASE-HONEST-20261203 (s47.case.Honest): a report on what the Hive left is only received; nobody acts on it, Dr. Ward answers Monday
+  const bool bReceivedOnly=S47CaseHonest::On()&&Cases.Get(Line)->bHive;
+  const FString TokenLine=S47CaseTokens::On()&&!bReceivedOnly?S47CaseTokens::TelexLine(Token):FString();
+  const FString Page=bReceivedOnly?FString(S47CaseHonest::FiledTelex()):TokenLine.IsEmpty()?FString(Answer->Text):FString(Answer->Text)+TEXT("\n\n")+TokenLine;
   RecordEvidence(FString::Printf(TEXT("case%d-reply"),Line+1),Page);
   // TELEX-20261109: it prints on the telex, and is a paper only once it is torn off there (TearOffTelex). A full machine (or no room
   // for it) files it as before, so that nothing is lost.
@@ -6569,7 +6572,7 @@ void FS47FreeformSession::StepCaseReplies()
    Doc.Page=Page;Doc.Transcript=Page;M->Story->AddDoc(Doc);
   }
   FString Note=bOnMachine?FString(TEXT("The telex in the control room is printing: "))+Y->ReplyTitle+TEXT(". Tear it off at the machine."):FString(Y->ReplyTitle)+TEXT(" has come in on the telex. It is in the tray at OPS.");
-  switch(Answer->Effect)
+  switch(bReceivedOnly?FS47FreeformCases::EReply::None:Answer->Effect)
   {
    case FS47FreeformCases::EReply::Spare:AddItem(TEXT("fuse"),1);break;
    case FS47FreeformCases::EReply::CallOut:
@@ -6711,6 +6714,7 @@ FString FS47FreeformSession::TonightPlan()const
   const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)continue;const auto& D=FS47FreeformCases::Def(Line);
   // CASES-WARD-20261124: shut in week one; under SimpleCases one line, what is in and what it wants
   if(CasesHeld())continue;
+  if(HonestWaits(Line)){Out.Add(FString::Printf(TEXT("CASE / %s / FILE YOUR REPORT\nOn the OPS case board: what you think it was, from the case's own answers."),D.Title));continue;} // CASE-HONEST-20261203
   if(SimpleCasesOn()&&C->Planned<0){Out.Add(FString::Printf(TEXT("CASE / %s / %d OF %d IN\nBring in what you find for it: a recording, a photograph, a field record, a sample."),D.Title,Cases.PieceCount(Line),FS47FreeformCases::PiecesNeeded(Line)));continue;}
   if(C->Planned<0)
   {
