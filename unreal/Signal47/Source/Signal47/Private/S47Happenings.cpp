@@ -70,6 +70,7 @@
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47RoadGlimpse.h"
+#include "S47RoadAnchors.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
 #include "S47SoundExport.h"
@@ -4092,7 +4093,8 @@ bool FS47Happenings::StartEvent(const FString& Id,const FString& Variant,bool bF
  UE_LOG(LogS47Happen,Display,TEXT("S47: happening start %s%s day %d %s in %s at %s, %s%s"),*Id,Now.Id==Id&&!Now.Variant.IsEmpty()?*FString::Printf(TEXT(" (%s)"),*Now.Variant):TEXT(""),F->Day(),*S47Hap::ClockText(F->Clock()),*M->Web->Area(),*AtTitle,Away<0?TEXT("no distance"):*FString::Printf(TEXT("%.0f m from the player"),Away),bForced?TEXT(", F10"):TEXT(""));
  // D46-5-20261110: the player's own thought as it starts (S47Thoughts: its own pool, one in 90 real seconds, through the one queue).
  // PLAYTEST-D74-20261115 (Tom: the text came before anything was seen): the rabbits' thought comes once they have gone by (StepMore).
- if(Id!=TEXT("animals_flee"))S47Thoughts::Think(M,Id);
+ // ANCHOR-ROAD-20261203: a crossing the bend holds out of sight thinks when it shows (StepMore), not now.
+ if(Id!=TEXT("animals_flee")&&!(Id==TEXT("road_glimpse")&&Now.Id==Id&&S47RoadAnchors::GlimpseWaiting(Now.Serial)))S47Thoughts::Think(M,Id);
  M->RequestAutosave();
  return true;
 }
@@ -4112,6 +4114,7 @@ void FS47Happenings::EndEvent(bool bEvidence)
  // The voice is spent once it has been heard; unheard, it may still come.
  if(Id==TEXT("cb_echo")&&bMet)bEchoArmed=false;
  if(PlaceDef(Id))S47Gaze::ClosePrefix(TEXT("place:")); // GAZE-20261203: a place ended by any way: its gaze line (EndPlace's already closed it)
+ S47RoadAnchors::CloseAct(Id); // ANCHOR-ROAD-20261203: ended by any way: the bend's or the mirror's hold dropped, its gaze line written
  Now=FActive();
  // A danger nobody met is followed by the short rest, not the long one.
  if(M&&M->Rhythm)M->Rhythm->Ended(FName(*Id),!bDanger||bMet);
@@ -6089,6 +6092,9 @@ void FS47Happenings::StepHitcher(double Dt)
   }
   break;
  case 4: // gone in the mirror
+  // ANCHOR-ROAD-20261203 (S47RoadAnchors, road:rearview): from night 8, with the Jeep's mirrors live, she stays there turned to the truck
+  // while she is in its mirrors, until the driver has looked at her in one (or at most 20 s), then is gone as before.
+  if(S47RoadAnchors::StepRearview(M,Dt,Now.Serial,Now.bForced,bHere,Her))Now.Age=FMath::Min(Now.Age,S47RoadAnchors::MirrorHoldAge);
   if(P){PoseProp(*P,Her,Now.Yaw+(Now.Age>.4?UE_DOUBLE_PI:0.));ShowProp(*P,bHere&&Now.Age<1.3);}
   if(Now.Age>2.2)
   {
@@ -6877,6 +6883,9 @@ bool FS47Happenings::BeginMore(const FString& Id,const FString& Variant,bool bFo
   Arm(TEXT("road_glimpse"),S47RoadGlimpse::CrossSeconds(Way)+.5);
   Glimpse=Way;Now.Variant=Way.Id;Now.X=0;Now.Z=Hz+Dir*(Way.PaceM>0?Way.PaceM:Way.AheadM);Now.Yaw=Dir;Now.Title=TEXT("the highway");
   if(bGuardStart){Now.Place=CattleGuardPlace();UsedPlace(Now.Place,TEXT("road_glimpse"));} // (its place in the log, and weighted down for the draws)
+  // ANCHOR-ROAD-20261203 (S47RoadAnchors, road:county_bend): started with the truck on the approach to the county road turnoff, it
+  // crosses there (out of sight until the truck is its own distance off: StepMore). Not forced, not the cattle guard's, not pacing.
+  {double BendZ=0;if(S47RoadAnchors::BeginGlimpse(M,Now.Serial,Hx,Hz,Dir,Speed,Way.AheadM,bForced,bGuardStart||Way.PaceM>0,BendZ))Now.Z=BendZ;}
   WorldOf(Now.X,Now.Z,Now.At);
   return true;
  }
@@ -7297,6 +7306,34 @@ bool FS47Happenings::StepMore(double Dt)
   // road-local -z's way round: -Now.Yaw), and gone at the far side or once the truck is near, whichever comes first.
   const FString Kind=TEXT("glimpse_")+Now.Variant;
   FProp* P=Prop(Kind);
+  // ANCHOR-ROAD-20261203 (S47RoadAnchors, road:county_bend): on its approach to the bend out of sight with its clock still; in its
+  // stop on the crown held for the driver's gaze (at most BendStandMaxS; the truck comes on, and GoneWithin ends it as ever). Given
+  // up (the truck turned or past, or the wait over): put back AheadM ahead of the truck, or the player on foot, by the heading now.
+  S47RoadAnchors::FGlimpseDo BendDo;
+  const bool bBendWatch=S47RoadAnchors::GlimpseWatching(Now.Serial);
+  if(bBendWatch)
+  {
+   double Bx=0,Bz=0,Bv=0;const bool bHwy=OnHighway(Bx,Bz,Bv);
+   // The way along the highway the truck (or the player) faces now: +1 south, -1 north (as BeginMore measures it, ten metres on).
+   double DirNow=Now.Yaw;
+   {
+    const FS47DriveController* D=Driving()?M->World->CabDrive():nullptr;
+    FVector From=PlayerAt(),Ahead=FVector::ZeroVector;
+    if(D)Ahead=FVector(-FMath::Sin(D->Heading),0,-FMath::Cos(D->Heading));
+    else if(M->Player){const FVector E=M->Player->EyeUE();Ahead=S47Three::ToThree(E+M->Player->ForwardUE()*100.)-S47Three::ToThree(E);Ahead.Y=0;}
+    if(!Ahead.IsNearlyZero())
+    {
+     Ahead=Ahead.GetSafeNormal();DirNow=Ahead.Z<0?-1.:1.;
+     double Ax=0,Az=0,Px=0,Pz=0;if(RoadOfWorld(From,Px,Pz)&&RoadOfWorld(From+Ahead*10.,Ax,Az)&&!FMath::IsNearlyEqual(Az,Pz,.5))DirNow=Az<Pz?-1.:1.;
+    }
+   }
+   bool bOn0=false,bStand0=false;S47RoadGlimpse::CrossX(Glimpse,Now.Age,&bOn0,&bStand0);
+   BendDo=S47RoadAnchors::StepGlimpse(M,Dt,Now.Serial,bHwy,Bz,DirNow,bStand0);
+   if(BendDo.bHold)Now.Age=FMath::Max(0.,Now.Age-Dt);
+   if(BendDo.bBack){double Px=0,Pz=0;if(PlayerRoad(Px,Pz)){Now.Yaw=DirNow;Now.Z=Pz+DirNow*Glimpse.AheadM;}}
+   // Shown from now: its thought (held back at its start, StartEvent) and the clock its record keeps are this moment's.
+   if(BendDo.bShows){Now.Clock=F->Clock();S47Thoughts::Think(M,TEXT("road_glimpse"));}
+  }
   const double Right=-Now.Yaw;
   bool bOn=false,bStand=false;
   const double X=S47RoadGlimpse::CrossX(Glimpse,Now.Age,&bOn,&bStand)*Right;
@@ -7307,7 +7344,7 @@ bool FS47Happenings::StepMore(double Dt)
   if(bHere)Now.At=At;
   const double Away=bHere?AwayFrom(At):1e9;
   const double GoneWithin=Glimpse.PaceM>0?FS47CattleGuard::NearM:S47RoadGlimpse::GoneWithinM;
-  const bool bShow=bHere&&bOn&&Now.Stage==0&&Away>GoneWithin;
+  const bool bShow=bHere&&bOn&&Now.Stage==0&&Away>GoneWithin&&!BendDo.bHide;
   if(P&&bHere)
   {
    // Facing its way across; the tall one, in its stop on the crown, turned to the lights.
@@ -7353,14 +7390,19 @@ bool FS47Happenings::StepMore(double Dt)
   }
   // Seen: lit by that beam (the shade's near-black stays dark in it), glowing of itself (the Cosmic one), or against the sky, with
   // nothing between.
-  if(bShow&&!Now.bSeen)
+  // ANCHOR-ROAD-20261203: with the bend's gaze line open the light rule is asked every frame it is shown (the gaze counts only then).
+  bool bLitNow=false;
+  if(bShow&&(!Now.bSeen||bBendWatch))
   {
    const bool bOwn=(bBeam&&Now.Variant!=TEXT("shadow"))||Now.Variant==TEXT("cosmic");
-   if(SeenLit(At+FVector(0,Head,0),S47RoadGlimpse::BeamFarM+5,32,bOwn?LitOwn:(LitGround|LitSky),*Kind)){Now.bSeen=true;Noticed(TEXT("road_glimpse"),Away,TEXT("sight"));}
+   bLitNow=SeenLit(At+FVector(0,Head,0),S47RoadGlimpse::BeamFarM+5,32,bOwn?LitOwn:(LitGround|LitSky),*Kind);
+   if(bLitNow&&!Now.bSeen){Now.bSeen=true;Noticed(TEXT("road_glimpse"),Away,TEXT("sight"));}
   }
-  if(Now.Stage==0&&(!bOn||Away<=GoneWithin))
+  if(bBendWatch)S47RoadAnchors::WatchGlimpse(M,Dt,Now.Serial,bShow,At,Head,bLitNow);
+  if(Now.Stage==0&&!BendDo.bHide&&(!bOn||Away<=GoneWithin))
   {
    Now.Stage=1;Now.Len=FMath::Min(Now.Len,Now.Age+.1);
+   S47RoadAnchors::EndGlimpse(Now.Serial); // ANCHOR-ROAD-20261203: its gaze line, if the bend held it
    if(Now.bSeen)
    {
     F->RecordEvidence(FString::Printf(TEXT("road_glimpse_d%d"),F->Day()),S47RoadGlimpse::Record(Glimpse,S47Hap::ClockText(Now.Clock)));
@@ -8740,6 +8782,7 @@ bool FS47Happenings::LiveAt(FVector& Out) const
 void FS47Happenings::DevClear(bool bSites)
 {
  if(!Now.Id.IsEmpty())EndEvent(false);
+ S47RoadAnchors::CloseAct(FString()); // ANCHOR-ROAD-20261203: nothing of the road's anchors left holding
  if(bDimmed&&M&&M->World){M->World->Trouble.Dim=1;bDimmed=false;}
  Says.Reset();
  if(bSites)Sites.Reset();

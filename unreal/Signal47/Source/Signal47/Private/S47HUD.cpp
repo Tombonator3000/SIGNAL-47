@@ -325,6 +325,7 @@
 #include "S47Cryptid.h"
 #include "S47FarmAnchors.h"
 #include "S47SaroAnchors.h"
+#include "S47RoadAnchors.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
 
@@ -681,6 +682,8 @@ void AS47HUD::Start()
 		bOk &= S47PhotoGaze::SelfTest(Lines); // PHOTO-GAZE-20261203: a photograph proves the gaze (in the lens's frame and clear: seen; else not)
 		S47SelfTestStep(TEXT("S47SaroAnchors::SelfTest"));
 		bOk &= S47SaroAnchors::SelfTest(Lines); // ANCHOR-SARO-20261203: the station's ten anchors, two wired
+		S47SelfTestStep(TEXT("S47RoadAnchors::SelfTest"));
+		bOk &= S47RoadAnchors::SelfTest(Lines); // ANCHOR-ROAD-20261203: the road's six anchors, two wired
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));

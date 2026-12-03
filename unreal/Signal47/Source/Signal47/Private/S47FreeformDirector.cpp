@@ -100,6 +100,7 @@
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47SaroAnchors.h" // ANCHOR-SARO-20261203
+#include "S47RoadAnchors.h" // ANCHOR-ROAD-20261203
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
 
@@ -522,6 +523,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
 {
  S47FarmAnchors::ResetSession(); // ANCHOR-FARM-20261203: session start or Continue: the mesa light's act dropped (its gaze line written)
  S47SaroAnchors::ResetSession(); // ANCHOR-SARO-20261203: the same for the station's held visit
+ S47RoadAnchors::ResetSession(); // ANCHOR-ROAD-20261203: and the road's (the bend's crossing, the woman in the mirror)
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  S47SaroAnchors::Load(S47J::Obj(O,TEXT("saroAnchors"))); // ANCHOR-SARO-20261203 (optional: an older save has none)
