@@ -1,0 +1,476 @@
+#include "S47FreeformTest.h"
+#include "S47EventPlaces.h"
+#include "S47FarmAnchors.h"
+#include "S47FarmSite.h"
+#include "S47Flashlight.h"
+#include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Gaze.h"
+#include "S47HUD.h"
+#include "S47Main.h"
+#include "S47Night.h"
+#include "S47OpenLand.h"
+#include "S47Startup.h"
+#include "S47Three.h"
+#include "S47UI.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47World.h"
+#include "Components/PoseableMeshComponent.h"
+#include "HAL/CriticalSection.h"
+#include "HAL/FileManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/OutputDevice.h"
+#include "Misc/OutputDeviceRedirector.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
+#include "UObject/UObjectIterator.h"
+
+// ANCHOR-SHOTS-20261203, -S47AnchorShots=<dir>: the two farm anchors of d250 (S47FarmAnchors.h; NattForNatt PLAN.md items 1 and 2) proven
+// unattended, since a GUI playtest could not reach the farm. Freeform, night 8, at the Alderete place:
+//   A  farm:mesa_light. 22:30. The player on the yard's Seat (fallback geometry: 12 m off the house front toward the mesa; with marks:
+//      the marked Seat), facing away from the mesa. farm_lights by the director's own scheduler (TestLightsTonight, then its next tick:
+//      StartPendingNightChoice, Eligible unforced, the place draw, which on the Seat may pick the farm (ANCHOR-YARD-20261203), Start,
+//      Apply and its LoudSlots claim); town lights or nothing in 10 s: logged, and F10's path (ForceAt, "farm") labelled FORCED. Then: "the lights are in place" -> 8 s facing away -> a1_away.png (lights out of
+//      view) -> the view on the Stage, held 3 s -> a2_stage.png -> the rise -> a3_rise.png; expected "S47: gaze farm:mesa_light seen".
+//   B  farm:lamp_edge. 23:15 (the barn the lights armed has had its turn). The farm armed by its own ArmFarm, the player on foot 6 m
+//      from the marks with the lamp on (on the Seat), the kind set to the Pale One by TestRollWho(0) (through PickWho, as F10's "as in
+//      play" entry does; the director hushed, TestHush, so none of its own events shuts the visit's quiet gate); the visit then comes
+//      by its own gates (dark, quiet, their hours, 12 s dwell, the rhythm). Not come (the arm's dice, or a gate): F10's TestReadyVisit (FORCED), then TestVisit(1) (FORCED, the player counted noticed). At the lamp's edge:
+//      looked at 1.5 s -> b1_watched.png (it must stand still), looked away 4 s, looked back -> b2_lookback.png (its head turned: the
+//      crab rig's "head" bone measured in component space, best effort); then away until its gaze line.
+// <dir>/anchor-shots.txt: each step PASS/FAIL/SKIP (UNVERIFIED where the test cannot measure), distances, and every anchor/gaze line the
+// log carried. s47.anchor.Farm 0: SKIP, nothing started. s47.gaze.Log 0: the gaze steps SKIP. Ends "S47: anchor shots done" and quits.
+// Nothing of normal play: the hook needs this flag and a /tmp UserDir; no player-facing text.
+//   -S47Freeform -S47Relaunched -S47AnchorShots=/tmp/s47-anchor/shots -UserDir=/tmp/s47-anchor -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
+namespace S47AnchorShotsLocal
+{
+ constexpr int32 AsNight=8;
+ constexpr double AsHourA=22.5,AsHourB=23.25;
+ // The lines of the log this test reads back (the game writes them; the test only listens)
+ struct FAsTap final:public FOutputDevice
+ {
+  FCriticalSection Lock;
+  TArray<FString> Lines;
+  virtual void Serialize(const TCHAR* V,ELogVerbosity::Type,const FName&) override
+  {
+   if(!V||FCString::Strstr(V,TEXT("anchor shots")))return;
+   static const TCHAR* const Keep[]={TEXT("S47: anchor "),TEXT("S47: gaze "),TEXT("S47: Freeform event "),TEXT("S47: site visit begins"),TEXT("S47: event place farm_lights"),TEXT("S47: spine lights"),TEXT("S47: farm lights")};
+   for(const TCHAR* K:Keep)if(FCString::Strstr(V,K)){FScopeLock L(&Lock);Lines.Add(FString(V).Left(400));return;}
+  }
+  virtual bool CanBeUsedOnAnyThread() const override{return true;}
+  int32 Num(){FScopeLock L(&Lock);return Lines.Num();}
+  // The first line from index From on with Sub in it; empty: none yet
+  FString Find(const TCHAR* Sub,int32 From)
+  {
+   FScopeLock L(&Lock);
+   for(int32 I=FMath::Max(0,From);I<Lines.Num();++I)if(Lines[I].Contains(Sub))return Lines[I];
+   return FString();
+  }
+  TArray<FString> Copy(){FScopeLock L(&Lock);return Lines;}
+ };
+ struct FAsStep{FString Name,Verdict,Detail;};
+ struct FAsRun
+ {
+  FAsTap* Tap=nullptr; // (kept alive if the run never reaches its end: GLog may still hold it at exit)
+  TArray<FAsStep> Steps;
+  TArray<FString> Notes,Files;
+  FString ModeA=TEXT("not started"),ModeB=TEXT("not started");
+  bool bSkip=false,bGazeLog=true;
+  int32 TapFrom=0;
+  // A
+  FVector2D StandRoad=FVector2D::ZeroVector;
+  FVector StageScene=FVector::ZeroVector;
+  bool bInPlace=false,bRose=false;
+  // B
+  FVector EdgeFeet=FVector::ZeroVector;
+  FQuat Head0=FQuat::Identity;
+  bool bHead0=false;
+  int32 Tries=0;
+ };
+ FAsRun AsRun;
+ void AsStep(const FString& Name,const TCHAR* Verdict,const FString& Detail)
+ {
+  AsRun.Steps.Add({Name,Verdict,Detail});
+  UE_LOG(LogTemp,Display,TEXT("S47: anchor shots: %s %s: %s"),Verdict,*Name,*Detail);
+ }
+ void AsNote(const FString& Text){AsRun.Notes.Add(Text);UE_LOG(LogTemp,Display,TEXT("S47: anchor shots: %s"),*Text);}
+ // the player's view on a point (three-space)
+ void AsAim(AS47Walker* P,const FVector& Target)
+ {
+  const FVector D=Target-FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+  P->Yaw=FMath::Atan2(-D.X,-D.Z);P->Pitch=FMath::Atan2(D.Y,FVector2D(D.X,D.Z).Size());
+ }
+ double AsOff(AS47Walker* P,const FVector& Target){return S47Gaze::OffDeg(P->EyeUE(),P->ForwardUE(),S47Three::ToUE(Target));}
+ double AsFlat(const FVector& A,const FVector& B){return FVector2D::Distance(FVector2D(A.X,A.Z),FVector2D(B.X,B.Z));}
+ // The crab rig's "head" bone (S47CrabMotion.cpp) on the body standing at FeetUE, in component space: best effort, false when none is found
+ bool AsHead(const UWorld* W,const FVector& FeetUE,FQuat& Out)
+ {
+  for(TObjectIterator<UPoseableMeshComponent> It;It;++It)
+  {
+   UPoseableMeshComponent* C=*It;
+   if(!IsValid(C)||C->GetWorld()!=W||!C->IsVisible()||FVector::Dist(C->GetComponentLocation(),FeetUE)>400.)continue;
+   if(C->GetBoneIndex(FName(TEXT("head")))==INDEX_NONE)continue;
+   Out=C->GetBoneRotationByName(FName(TEXT("head")),EBoneSpaces::ComponentSpace).Quaternion();
+   return true;
+  }
+  return false;
+ }
+}
+
+void FS47FreeformTest::StepAnchorShots(double Dt)
+{
+ using namespace S47AnchorShotsLocal;
+ Age+=FMath::Min(Dt,.2);
+ // ---- the end: the summary file, the log tap let go, one verdict ----
+ const auto End=[&](const FString& Why)
+ {
+  bool bAll=true;int32 Passed=0;
+  FString Out=FString::Printf(TEXT("SIGNAL / 47 anchor shots (ANCHOR-SHOTS-20261203), night %d, s47.anchor.Farm %d, s47.gaze.Log %d\nA mesa light: %s\nB lamp edge: %s\n\n"),
+   AsNight,S47FarmAnchors::On()?1:0,S47Gaze::LogOn()?1:0,*AsRun.ModeA,*AsRun.ModeB);
+  for(const FAsStep& S:AsRun.Steps)
+  {
+   Out+=FString::Printf(TEXT("%-10s %s: %s\n"),*S.Verdict,*S.Name,*S.Detail);
+   bAll&=S.Verdict!=TEXT("FAIL");Passed+=S.Verdict==TEXT("PASS")?1:0;
+   ++Checks;auto O=S47J::New();S47J::Set(O,TEXT("check"),S.Name+TEXT(": ")+S.Detail);S47J::Set(O,TEXT("pass"),S.Verdict!=TEXT("FAIL"));S47J::Set(O,TEXT("verdict"),S.Verdict);Evidence.Add(MakeShared<FJsonValueObject>(O));
+  }
+  Out+=TEXT("\npictures:\n");for(const FString& F:AsRun.Files)Out+=FString::Printf(TEXT("  %s %lld bytes\n"),*F,(long long)IFileManager::Get().FileSize(*(Root/F)));
+  Out+=TEXT("\nnotes:\n");for(const FString& N:AsRun.Notes)Out+=TEXT("  ")+N+TEXT("\n");
+  Out+=TEXT("\nanchor and gaze lines in the log:\n");
+  if(AsRun.Tap)for(const FString& L:AsRun.Tap->Copy())Out+=TEXT("  ")+L+TEXT("\n");
+  Out+=FString::Printf(TEXT("\nresult: %s (%s)\n"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL"),*Why);
+  if(!Root.IsEmpty())FFileHelper::SaveStringToFile(Out,*(Root/TEXT("anchor-shots.txt")));
+  if(AsRun.Tap&&GLog){GLog->RemoveOutputDevice(AsRun.Tap);delete AsRun.Tap;AsRun.Tap=nullptr;}
+  if(M&&M->Player)M->Player->Pitch=0;
+  if(M&&M->Freeform&&M->Freeform->Director)M->Freeform->Director->TestHush(false);
+  UE_LOG(LogTemp,Display,TEXT("S47: anchor shots done (%d steps passed, %s)"),Passed,AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("PASS"):TEXT("FAIL"));
+  Finish(bAll,FString::Printf(TEXT("anchor shots: %s (%s)"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("every step held"):TEXT("a step failed"),*Why));
+  FPlatformMisc::RequestExit(false);
+ };
+ if(Age>480){AsStep(TEXT("time bound"),TEXT("FAIL"),FString::Printf(TEXT("480 s passed at stage %d"),Stage));End(TEXT("time bound"));return;}
+ if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Hud||!M->Freeform->FarmSite||!M->Freeform->Director)return;
+ if(Hold>0){Hold-=Dt;return;}
+ auto& F=*M->Freeform;
+ FS47FreeformDirector& D=*F.Director;
+ FS47FarmSite& Site=*F.FarmSite;
+ AS47Walker* P=M->Player;
+ const FVector Feet(P->Pos.X,P->FloorY,P->Pos.Z);
+ const auto Lamp=[&](bool bOn){if(M->Night&&M->Night->Flashlight){M->Night->Flashlight->bHave=true;M->Night->Flashlight->Refill();M->Night->Flashlight->bOn=bOn;}};
+ const auto Shoot=[&](const FString& Name,const FString& What)
+ {
+  Shot(Name);AsRun.Files.Add(Name+TEXT(".png"));
+  UE_LOG(LogTemp,Display,TEXT("S47: anchor shots: %s.png, %s -> %s/%s.png"),*Name,*What,*Root,*Name);
+ };
+ const auto Clear=[&](){M->UI->Close(true);if(M->Hud->HasModal())M->Hud->CloseModal();};
+ const auto ToClock=[&](double Hour)->bool
+ {
+  const double Want=double(AsNight-1)*86400.+Hour*3600.;
+  if(Want>F.Clock())F.TestAdvance(Want-F.Clock());
+  return FS47FreeformSession::NightOf(F.Clock())==AsNight;
+ };
+ const auto Heard=[&](const TCHAR* Sub){return AsRun.Tap?AsRun.Tap->Find(Sub,AsRun.TapFrom):FString();};
+ const auto Mark=[&](){AsRun.TapFrom=AsRun.Tap?AsRun.Tap->Num():0;};
+ const int32 Night=FS47FreeformSession::NightOf(F.Clock());
+ const double HourNow=FMath::Fmod(F.Clock(),86400.)/3600.;
+
+ // ---- 0: the folder, the switches, the log tap, the night ----
+ if(Stage==0)
+ {
+  if(Age<4)return;
+  FString Dir;FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShots="),Dir);
+  AsRun=FAsRun();
+  if(Dir.IsEmpty()){AsStep(TEXT("setup"),TEXT("FAIL"),TEXT("-S47AnchorShots=<dir> names a folder"));End(TEXT("no folder"));return;}
+  Root=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Root,true);
+  AsRun.Tap=new FAsTap();if(GLog)GLog->AddOutputDevice(AsRun.Tap);
+  UE_LOG(LogTemp,Display,TEXT("S47: anchor shots dir: %s"),*Root);
+  if(!S47FarmAnchors::On())
+  {
+   AsRun.bSkip=true;AsRun.ModeA=AsRun.ModeB=TEXT("SKIP (s47.anchor.Farm 0)");
+   AsStep(TEXT("A mesa light"),TEXT("SKIP"),TEXT("s47.anchor.Farm is 0: the anchors are off, nothing started"));
+   AsStep(TEXT("B lamp edge"),TEXT("SKIP"),TEXT("s47.anchor.Farm is 0: the anchors are off, nothing started"));
+   End(TEXT("s47.anchor.Farm 0"));return;
+  }
+  AsRun.bGazeLog=S47Gaze::LogOn();
+  if(!AsRun.bGazeLog)AsNote(TEXT("s47.gaze.Log is 0: no gaze lines will be written; the gaze steps are SKIP"));
+  Clear();Lamp(false);
+  if(M->World->bDriving)M->World->StopDriving();
+  if(M->World->Area!=TEXT("saro"))M->World->Enter(TEXT("saro"));
+  const bool bClock=ToClock(AsHourA);
+  AsNote(FString::Printf(TEXT("clock night %d %.2f h (wanted night %d %.2f h), seed %d, day %d"),FS47FreeformSession::NightOf(F.Clock()),FMath::Fmod(F.Clock(),86400.)/3600.,AsNight,AsHourA,F.Seed(),F.Day()));
+  if(!bClock){AsStep(TEXT("setup"),TEXT("FAIL"),TEXT("the clock did not reach night 8"));End(TEXT("the clock"));return;}
+  Go(10,1.);return;
+ }
+
+ // ======== A: farm:mesa_light ========
+ // ---- 10: the player on the Seat, facing away from the mesa ----
+ if(Stage==10)
+ {
+  Clear();
+  if(M->World->bDriving)M->World->StopDriving();
+  if(D.Busy()){AsNote(FString::Printf(TEXT("A: the director had %s under way; ended for the test (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
+  const S47FarmAnchors::FAnchor A=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::MesaLight);
+  const FVector2D SeatC(A.SeatX,A.SeatZ),StageR(A.StageX,A.StageZ);
+  const FVector2D Way=(StageR-SeatC).GetSafeNormal();
+  // the yard's own Seat (ANCHOR-YARD-20261203: the lights' draw may now pick the farm from here)
+  const double Out=A.bFromMarks?0.:12.; // (a few strides off the house front, out in the yard toward the mesa)
+  AsRun.StandRoad=SeatC+Way*Out;
+  const FVector Stand=S47OpenLand::FromRoad(M->Web->Area(),AsRun.StandRoad.X,AsRun.StandRoad.Y);
+  AsRun.StageScene=S47OpenLand::FromRoad(M->Web->Area(),A.StageX,A.StageZ);
+  P->Place(Stand.X,Stand.Z,P->Yaw);
+  const FVector Here(P->Pos.X,P->FloorY,P->Pos.Z);
+  AsAim(P,Here+FVector(Here.X-AsRun.StageScene.X,0,Here.Z-AsRun.StageScene.Z).GetSafeNormal()*50.+FVector(0,P->Eye,0)); // away from the mesa, level
+  double Rx=0,Rz=0;const bool bRoad=S47OpenLand::RoadOf(M->Web->Area(),P->Pos.X,P->Pos.Z,Rx,Rz);
+  const bool bSeat=bRoad&&S47FarmAnchors::OnSeat(A,Rx,Rz);
+  AsStep(TEXT("A0 on the Seat"),bSeat?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f, %.1f m from the Seat's middle (radius %.0f, %s), area %s, stage road %.0f %.0f, facing away from it (%.0f deg off)"),
+   Rx,Rz,FVector2D::Distance(FVector2D(Rx,Rz),SeatC),A.SeatM,A.bFromMarks?TEXT("from the marks"):TEXT("the farm's own geometry"),*M->Web->Area(),A.StageX,A.StageZ,AsOff(P,AsRun.StageScene)));
+  Go(11,1.);return;
+ }
+ // ---- 11: farm_lights, unforced first ----
+ if(Stage==11)
+ {
+  // the director's own scheduler: tonight a night for lights at its next tick (TestLightsTonight); it throws farm or town and draws
+  // the place itself (ANCHOR-YARD-20261203: from the yard's Seat the farm may be drawn); every gate of Eligible (unforced) holds
+  Mark();
+  if(D.Busy()){AsNote(FString::Printf(TEXT("A: the director had %s under way; ended for the test (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
+  D.TestLightsTonight();
+  AsNote(FString::Printf(TEXT("A: TestLightsTonight at %.2f h: the scheduler may start lights at its next tick (preview farm_lights place: '%s')"),HourNow,*D.PreviewPlace(TEXT("farm_lights"))));
+  Go(111,0);return;
+ }
+ if(Stage==111)
+ {
+  bool bStarted=false;
+  if(D.ActiveEvent()==TEXT("farm_lights"))
+  {
+   bStarted=true;
+   AsRun.ModeA=FString::Printf(TEXT("natural (the director's scheduler: StartPendingNightChoice, Eligible unforced, PickLightPlace, Start, Apply and LoudSlots; over %s)"),*D.EventPlace());
+  }
+  else if(!D.ActiveEvent().IsEmpty()||Age-At>10)
+  {
+   AsNote(FString::Printf(TEXT("A: the scheduler gave %s in %.1f s (busy %d, held %d, first shift %d, save block '%s', hour %.2f, lights drawn for night %d); FORCED follows"),
+    D.ActiveEvent().IsEmpty()?TEXT("nothing"):*D.ActiveEvent(),Age-At,D.Busy()?1:0,F.Held()?1:0,F.InTutorial()?1:0,*M->Flow->FreeformSaveBlock(),HourNow,D.LightsDrawnNight()));
+   if(D.Busy())D.CancelForTest();
+   bStarted=D.ForceAt(TEXT("farm_lights"),TEXT("farm"));
+   AsRun.ModeA=bStarted?FString(TEXT("FORCED (F10's ForceAt farm_lights at farm: Start forced; Apply and LoudSlots as in play)")):FString(TEXT("FORCED start refused too"));
+   AsNote(FString::Printf(TEXT("A: FORCED ForceAt(farm_lights, farm): %s"),bStarted?TEXT("started"):TEXT("refused")));
+  }
+  else return;
+  if(!bStarted||D.ActiveEvent()!=TEXT("farm_lights"))
+  {
+   AsStep(TEXT("A1 farm_lights started"),TEXT("FAIL"),FString::Printf(TEXT("%s; event now '%s'"),*AsRun.ModeA,*D.ActiveEvent()));
+   Go(30,.5);return;
+  }
+  AsStep(TEXT("A1 farm_lights started"),TEXT("PASS"),FString::Printf(TEXT("%s, over %s, its first place %.0f m off"),*AsRun.ModeA,*D.EventPlace(),AsFlat(D.EventAnchor(),Feet)));
+  if(AsRun.ModeA.StartsWith(TEXT("natural")))
+  {
+   const FString Yard=Heard(TEXT("the lights come to the yard's own sky"));
+   AsStep(TEXT("A1b the draw chose the yard's own sky"),!Yard.IsEmpty()&&D.EventPlace()==TEXT("farm")?TEXT("PASS"):TEXT("FAIL"),Yard.IsEmpty()?FString::Printf(TEXT("no yard line; place %s"),*D.EventPlace()):Yard.TrimStartAndEnd());
+  }
+  Go(12,0);return;
+ }
+ // ---- 12: until "the lights are in place" ----
+ if(Stage==12)
+ {
+  const FString Line=Heard(TEXT("the lights are in place"));
+  if(Line.IsEmpty())
+  {
+   if(D.ActiveEvent()!=TEXT("farm_lights")||Age-At>40)
+   {
+    AsStep(TEXT("A2 lights in place"),TEXT("FAIL"),FString::Printf(TEXT("no 'the lights are in place' in %.0f s (event '%s', lights %.0f m off, engaged line: %s)"),Age-At,*D.ActiveEvent(),AsFlat(D.EventAnchor(),Feet),
+     Heard(TEXT("toward the mesa")).IsEmpty()?TEXT("none"):TEXT("seen")));
+    if(D.ActiveEvent()==TEXT("farm_lights"))D.CancelForTest();
+    Go(30,.5);return;
+   }
+   return;
+  }
+  AsRun.bInPlace=true;
+  AsStep(TEXT("A2 lights in place"),TEXT("PASS"),FString::Printf(TEXT("%.1f m off flat, %.1f m up over the player's feet, after %.1f s"),AsFlat(D.EventAnchor(),Feet),D.EventAnchor().Y-Feet.Y,Age-At));
+  Go(13,8.);return; // (they fade in over 12 s of the act; still well inside its 20 s wait)
+ }
+ // ---- 13: a1_away, the lights behind the player ----
+ if(Stage==13)
+ {
+  const double Off=AsOff(P,D.EventAnchor());
+  const bool bOut=Off>S47Gaze::GlanceDeg;
+  Shoot(TEXT("a1_away"),FString::Printf(TEXT("lights %.0f deg off the view, %.0f m"),Off,AsFlat(D.EventAnchor(),Feet)));
+  AsStep(TEXT("A3 a1_away: lights out of view"),bOut?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.0f deg off the view (more than %.0f wanted), %.1f m off"),Off,S47Gaze::GlanceDeg,AsFlat(D.EventAnchor(),Feet)));
+  Go(14,.3);return;
+ }
+ // ---- 14, 15: the view on the Stage, held 3 s; a2_stage ----
+ if(Stage==14){AsAim(P,D.EventAnchor());Go(15,0);return;}
+ if(Stage==15)
+ {
+  if(Age-At<3.){AsAim(P,D.EventAnchor());return;}
+  const double Off=AsOff(P,D.EventAnchor());
+  Shoot(TEXT("a2_stage"),FString::Printf(TEXT("lights %.1f deg off the view, %.0f m"),Off,AsFlat(D.EventAnchor(),Feet)));
+  AsStep(TEXT("A4 a2_stage: looking at the lights 3 s"),Off<=S47Gaze::SeenDeg?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view, %.1f m off flat; risen already: %s"),Off,AsFlat(D.EventAnchor(),Feet),Heard(TEXT("the lights go up")).IsEmpty()?TEXT("no"):TEXT("yes")));
+  Go(16,.3);return;
+ }
+ // ---- 16: until they go up (the view kept on them) ----
+ if(Stage==16)
+ {
+  const FString Line=Heard(TEXT("the lights go up"));
+  if(Line.IsEmpty())
+  {
+   if(D.ActiveEvent()!=TEXT("farm_lights")||Age-At>25){AsStep(TEXT("A5 the rise"),TEXT("FAIL"),FString::Printf(TEXT("no 'the lights go up' in %.0f s (event '%s')"),Age-At,*D.ActiveEvent()));Go(19,0);return;}
+   AsAim(P,D.EventAnchor());return;
+  }
+  AsRun.bRose=true;
+  const bool bSeen=Line.Contains(TEXT("(seen"));
+  AsStep(TEXT("A5 the rise"),bSeen?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%s"),*Line.TrimStartAndEnd()));
+  Go(17,.5);return;
+ }
+ if(Stage==17){AsAim(P,D.EventAnchor()+FVector(0,18,0));Go(18,0);return;} // (half a second up: the lowest some 10 m over where they hung)
+ if(Stage==18){Shoot(TEXT("a3_rise"),TEXT("the lights going straight up"));Go(19,.5);return;}
+ // ---- 19: the gaze line and the act's end ----
+ if(Stage==19)
+ {
+  const FString Gz=Heard(TEXT("S47: gaze farm:mesa_light"));
+  if((Gz.IsEmpty()||D.ActiveEvent()==TEXT("farm_lights"))&&Age-At<10)return;
+  if(!AsRun.bGazeLog)AsStep(TEXT("A6 gaze line"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
+  else AsStep(TEXT("A6 gaze line 'S47: gaze farm:mesa_light seen'"),Gz.Contains(TEXT("S47: gaze farm:mesa_light seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line for farm:mesa_light")):Gz.TrimStartAndEnd());
+  AsNote(FString::Printf(TEXT("A: the act %s; event now '%s'"),D.ActiveEvent().IsEmpty()?TEXT("finished"):TEXT("still under way"),*D.ActiveEvent()));
+  Go(30,1.);return;
+ }
+
+ // ======== B: farm:lamp_edge ========
+ // ---- 30: the act gone, a later hour (the barn the lights armed has its turn first) ----
+ if(Stage==30)
+ {
+  Clear();
+  if(D.Busy()){AsNote(FString::Printf(TEXT("B: the director had %s under way; ended for the test (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
+  if(M->World->bDriving)M->World->StopDriving();
+  if(!ToClock(AsHourB)){AsStep(TEXT("B setup"),TEXT("FAIL"),TEXT("the clock left night 8"));End(TEXT("the clock"));return;}
+  D.TestHush(true); // (the director starts nothing of its own on top of the visit: its quiet gate; the visit's own gates are untouched)
+  AsNote(TEXT("B: the director hushed (TestHush) so that none of its own events closes the visit's quiet gate"));
+  Go(31,1.5);return;
+ }
+ // ---- 31: the farm armed by its own ArmFarm, the player 6 m from the marks with the lamp lit; the kind the Pale One ----
+ if(Stage==31)
+ {
+  Clear();
+  if(D.Busy()){AsNote(FString::Printf(TEXT("B: %s under way again; ended (CancelForTest)"),*D.ActiveEvent()));D.CancelForTest();}
+  Site.ArmFarm(F.Clock());
+  const FVector C=Site.Centre();
+  P->Place(C.X+6,C.Z+6,P->Yaw);
+  AsAim(P,C);Lamp(true);
+  const S47FarmAnchors::FAnchor E=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::LampEdge);
+  double Rx=0,Rz=0;const bool bRoad=S47OpenLand::RoadOf(M->Web->Area(),P->Pos.X,P->Pos.Z,Rx,Rz);
+  const bool bSeat=bRoad&&S47FarmAnchors::OnSeat(E,Rx,Rz);
+  AsStep(TEXT("B0 on the Seat, lamp on"),bSeat&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f, %.1f m from the Seat's middle (radius %.0f), %.1f m from the marks, place %s, night %d %.2f h, their hours %d"),
+   Rx,Rz,FVector2D::Distance(FVector2D(Rx,Rz),FVector2D(E.SeatX,E.SeatZ)),E.SeatM,AsFlat(C,FVector(P->Pos.X,P->FloorY,P->Pos.Z)),*Site.PlaceId(),Night,HourNow,F.TheirHoursNow(F.Clock(),F.AwayOutdoorsNow())?1:0));
+  Site.TestRollWho(0.f); // (the kind only: a roll of 0 is the Pale One at every place, FS47FarmSite::PickWho; F10's "as in play")
+  Mark();AsRun.Tries=0;
+  if(Site.VisitStage()==0)AsRun.ModeB=TEXT("natural (ArmFarm, then the visit's own gates: dark, quiet, their hours, 12 s dwell, the rhythm; kind by TestRollWho(0))");
+  else
+  {
+   AsNote(FString::Printf(TEXT("B: the arm's own dice left nothing to come (visit stage %d); FORCED: TestReadyVisit"),Site.VisitStage()));
+   Site.TestReadyVisit();AsRun.Tries=1;
+   AsRun.ModeB=TEXT("FORCED (F10's TestReadyVisit after ArmFarm: past the arm's dice and the near-contact refusals; the dwell and the rest as in play; kind by TestRollWho(0))");
+  }
+  Go(32,0);return;
+ }
+ // ---- 32: until the visit has begun ----
+ if(Stage==32)
+ {
+  if(Site.VisitStage()>=1&&Site.VisitStage()<=3)
+  {
+   AsStep(TEXT("B1 the visit"),Site.VisitKind()==1?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%s; kind %d (1 the Pale One), %s"),*AsRun.ModeB,Site.VisitKind(),*Heard(TEXT("site visit begins")).TrimStartAndEnd()));
+   if(Site.VisitKind()!=1){Go(50,.5);return;}
+   Go(33,0);return;
+  }
+  // the dwell is 12 s at most 55 m off: keep the player where they are, looking at the marks
+  if(Age-At<30)return;
+  if(AsRun.Tries==0)
+  {
+   AsNote(FString::Printf(TEXT("B: no visit in 30 s by its own gates (stage %d, director '%s', their hours %d, hushed %d); FORCED: TestReadyVisit"),Site.VisitStage(),*D.ActiveEvent(),F.TheirHoursNow(F.Clock(),F.AwayOutdoorsNow())?1:0,Site.VisitHushed()?1:0));
+   Site.TestRollWho(0.f);Site.TestReadyVisit();AsRun.Tries=1;
+   AsRun.ModeB=TEXT("FORCED (F10's TestReadyVisit: past the near-contact refusals; the dwell and the rest as in play; kind by TestRollWho(0))");
+   Go(32,0);return;
+  }
+  if(AsRun.Tries==1)
+  {
+   AsNote(FString::Printf(TEXT("B: still no visit (stage %d); FORCED: TestVisit(1)"),Site.VisitStage()));
+   Site.TestVisit(1);AsRun.Tries=2;
+   AsRun.ModeB=TEXT("FORCED (TestVisit(1): a visit now past the dice and the dwell, the player counted noticed)");
+   Go(32,0);return;
+  }
+  AsStep(TEXT("B1 the visit"),TEXT("FAIL"),FString::Printf(TEXT("no visit began, forced or not (stage %d)"),Site.VisitStage()));
+  Go(50,.2);return;
+ }
+ // ---- 33: until it stands at the lamp's edge ----
+ if(Stage==33)
+ {
+  const FString Line=Heard(TEXT("stands at the edge of the lamp"));
+  const FString Drop=Heard(TEXT("farm:lamp_edge: dropped"));
+  if(Line.IsEmpty())
+  {
+   if(!Drop.IsEmpty()||!(Site.VisitStage()>=1&&Site.VisitStage()<=3)||Age-At>45)
+   {
+    AsStep(TEXT("B2 at the lamp's edge"),TEXT("FAIL"),FString::Printf(TEXT("not begun in %.0f s (visit stage %d, body out %d, %s)"),Age-At,Site.VisitStage(),Site.VisitBodyEye().IsSet()?1:0,Drop.IsEmpty()?TEXT("no drop line"):*Drop.TrimStartAndEnd()));
+    Go(50,.2);return;
+   }
+   return;
+  }
+  AsRun.EdgeFeet=Site.BodyFeetNow();
+  AsStep(TEXT("B2 at the lamp's edge"),TEXT("PASS"),FString::Printf(TEXT("%.1f m from the player (LampEdgeM %.0f); %s"),AsFlat(AsRun.EdgeFeet,Feet),S47FarmAnchors::LampEdgeM,*Line.TrimStartAndEnd()));
+  AsAim(P,AsRun.EdgeFeet+FVector(0,.45,0));
+  Go(34,1.5);return; // (held on it: S47Gaze's "seen" is 1 s within 15 degrees)
+ }
+ // ---- 34: b1_watched; it must not have moved ----
+ if(Stage==34)
+ {
+  const FVector Now=Site.BodyFeetNow();
+  const double Moved=FVector::Dist(Now,AsRun.EdgeFeet);
+  const double Off=AsOff(P,Now+FVector(0,.45,0));
+  AsRun.bHead0=AsHead(M->Web->GetWorld(),S47Three::ToUE(Now),AsRun.Head0);
+  Shoot(TEXT("b1_watched"),FString::Printf(TEXT("the Pale One %.1f m off, %.1f deg off the view, moved %.3f m"),AsFlat(Now,Feet),Off,Moved));
+  AsStep(TEXT("B3 b1_watched: still while watched"),Moved<.05?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("moved %.3f m in 1.5 s looked at (%.1f deg off the view), %.1f m off"),Moved,Off,AsFlat(Now,Feet)));
+  AsRun.EdgeFeet=Now;
+  Go(35,.3);return;
+ }
+ // ---- 35, 36: looked away 4 s, then back ----
+ if(Stage==35){AsAim(P,Feet-(AsRun.EdgeFeet-Feet)+FVector(0,P->Eye,0));Go(36,4.);return;}
+ if(Stage==36)
+ {
+  const double Off=AsOff(P,AsRun.EdgeFeet+FVector(0,.45,0));
+  AsNote(FString::Printf(TEXT("B: looked away 4 s, the Pale One %.0f deg off the view; moved %.3f m meanwhile"),Off,FVector::Dist(Site.BodyFeetNow(),AsRun.EdgeFeet)));
+  AsAim(P,Site.BodyFeetNow()+FVector(0,.45,0));Go(37,0);return;
+ }
+ if(Stage==37)
+ {
+  const FVector Now=Site.BodyFeetNow();
+  Shoot(TEXT("b2_lookback"),FString::Printf(TEXT("looked back after 4 s away, the Pale One %.1f m off"),AsFlat(Now,Feet)));
+  Go(38,.3);return;
+ }
+ // ---- 38: the head, the watcher; then away until its gaze line ----
+ if(Stage==38)
+ {
+  const FVector Now=Site.BodyFeetNow();
+  FQuat Head1=FQuat::Identity;const bool bHead1=AsHead(M->Web->GetWorld(),S47Three::ToUE(Now),Head1);
+  if(AsRun.bHead0&&bHead1)
+  {
+   const double Turn=FMath::RadiansToDegrees(AsRun.Head0.AngularDistance(Head1));
+   AsStep(TEXT("B4 b2_lookback: head turned while unwatched"),Turn>=8.?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("the 'head' bone turned %.1f deg (component space) between b1 and b2; body moved %.3f m"),Turn,FVector::Dist(Now,AsRun.EdgeFeet)));
+  }
+  else AsStep(TEXT("B4 b2_lookback: head turned while unwatched"),TEXT("UNVERIFIED"),TEXT("no posed mesh with a 'head' bone found at the body: see the two pictures"));
+  if(const S47Gaze::FWatcher* W=S47Gaze::Find(TEXT("farm:lamp_edge")))
+   AsNote(FString::Printf(TEXT("B: watcher farm:lamp_edge now: %s, %.2f s within %.0f deg, glance %d, dist %.1f m, active %d"),S47Gaze::VerdictName(W->Verdict()),W->Secs,S47Gaze::SeenDeg,W->bGlance?1:0,W->Dist,W->bActive?1:0));
+  else AsNote(TEXT("B: no watcher farm:lamp_edge open"));
+  AsAim(P,Feet-(Now-Feet)+FVector(0,P->Eye,0)); // away again: it lets go only unwatched, after LampWaitS
+  Go(39,0);return;
+ }
+ if(Stage==39)
+ {
+  const FString Gz=Heard(TEXT("S47: gaze farm:lamp_edge"));
+  if(Gz.IsEmpty()&&Age-At<S47FarmAnchors::LampWaitS+8.&&Site.VisitStage()>=1&&Site.VisitStage()<=3)return;
+  if(!AsRun.bGazeLog)AsStep(TEXT("B5 gaze verdict"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
+  else AsStep(TEXT("B5 gaze verdict"),Gz.IsEmpty()?TEXT("FAIL"):TEXT("PASS"),Gz.IsEmpty()?FString::Printf(TEXT("no gaze line for farm:lamp_edge in %.0f s"),Age-At):Gz.TrimStartAndEnd());
+  const FString Left=Heard(TEXT("leaves the lamp's edge"));
+  if(!Left.IsEmpty())AsNote(TEXT("B: ")+Left.TrimStartAndEnd());
+  Go(50,.5);return;
+ }
+ if(Stage==50){Lamp(false);End(TEXT("both anchors run"));return;}
+}
