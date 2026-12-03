@@ -55,6 +55,7 @@
 #include "CoreGlobals.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "S47CraftBody.h" // UFO-BODIES-20261203
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47BigNight,Log,All);
 
@@ -445,6 +446,8 @@ struct FS47Happenings::FBigNow
  // FX-LIFT-SKY-20261125 (s47.fx.BigNightLift): NS_S47_Glow on its head, points, foot and flash, a hazed lamp at its foot when near,
  // and NS_S47_Smoke for the dust at its foot (made once, per web)
  TSharedPtr<FS47FxGlowPool> Lift;
+ // UFO-BODIES-20261203 (s47.craft.Bodies): the dark body at its head (the fall) or over the rising lights; made the first time it is drawn
+ TSharedPtr<FS47CraftBody> Body;
  TWeakObjectPtr<UNiagaraComponent> LiftDust;
  bool bLiftDustTried=false;
  bool bShown=false;
@@ -945,6 +948,7 @@ void FS47Happenings::HideBigLook()
  {
   if(BigNow->Lift)BigNow->Lift->Hide();
   if(UNiagaraComponent* D=BigNow->LiftDust.Get())if(D->IsActive())D->DeactivateImmediate();
+  if(BigNow->Body)BigNow->Body->Hide(); // UFO-BODIES-20261203
  }
  if(!BigNow->bShown)return;
  BigNow->bShown=false;
@@ -1025,6 +1029,24 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  const float FootLm=Var==1?120000000.f:Var==0?80000000.f:30000000.f;
  if(UPointLightComponent* Lc=B.FootLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+FVector(0,30,0)));Lc->SetLightColor(Col);Lc->SetIntensity(float(FootLm*FMath::Clamp(L.FootK,0.,1.5)*Flick2*LK));Lc->SetVisibility(L.FootK>.001);}
  if(UPointLightComponent* Lc=B.UpLight.Get()){Lc->SetWorldLocation(S47Three::ToUE(Ground+L.UpAt));Lc->SetLightColor(Col);Lc->SetIntensity(float(20000000.f*FMath::Clamp(L.UpK,0.,1.)*Flick2*LK));Lc->SetVisibility(L.UpK>.001);}
+ // UFO-BODIES-20261203 (s47.craft.Bodies 1): the fall's head (variant 1) leads with a dark body, its glow at the belly, along the way
+ // it comes; the rising lights (variant 2) go up under one, thirty metres over their middle. The shaft (variant 0) has none. The
+ // sprites, lamps, times and the eyes' wait are as before. 0: no body.
+ {
+  const S47BigLook::FSprite* Head=nullptr;bool bPoints=false;
+  for(const S47BigLook::FSprite& S:Spr){if(!Head&&S.Role==S47BigLook::Head)Head=&S;bPoints|=S.Role==S47BigLook::Point;}
+  if(S47CraftBody::On()&&K>0&&((Var==1&&Head)||(Var==2&&bPoints)))
+  {
+   if(!B.Body)B.Body=MakeShared<FS47CraftBody>();
+   FS47CraftBody::FFrame Bf;Bf.SizeM=40;Bf.Seconds=M->T;Bf.Lamp=Var==2?S47Three::Hex(0xfff0d2):S47Three::Hex(0xdfe8ff);
+   FVector Fwd(1,0,0);
+   if(Var==1){Bf.CentreUE=S47Three::ToUE(Ground+Head->At);Bf.LiftK=.6;if(!Head->Axis.IsNearlyZero())Fwd=-Head->Axis;else for(const S47BigLook::FSprite& S:Spr)if(S.Role==S47BigLook::Trail){Fwd=-S.Axis;break;}Bf.BankDeg=8;}
+   else{Bf.CentreUE=S47Three::ToUE(Ground+L.UpAt+FVector(0,30,0));Bf.LiftK=0;}
+   Bf.ForwardUE=S47Three::DirToUE(Fwd);
+   B.Body->Show(W,uint32(BigVar*7919+BigNight*31+BigSerial),Bf);
+  }
+  else if(B.Body)B.Body->Hide();
+ }
  // FX-LIFT-SKY-20261125 (s47.fx.BigNightLift; 0 exactly as before): the drone lights' look on its bright parts. Its soft planes stay (they
  // are the shaft and the glow over the horizon); a glow on each head, point, foot and flash (at most twelve), sized from the part; within
  // 300 m of its foot a lamp with volumetric scattering (the fog asked to reach it), within 900 m its dust (NS_S47_Smoke).

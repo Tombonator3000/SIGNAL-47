@@ -13,6 +13,7 @@
 #include "S47Tension.h"
 #include "S47ReadableFar.h"
 #include "S47TexCap.h"
+#include "S47CraftBody.h" // UFO-BODIES-20261203
 #include "S47ShopClear.h"
 #include "S47CasesWard.h"
 #include "S47EconFollow.h"
@@ -921,6 +922,8 @@ void AS47HUD::Start()
 		bOk &= US47Flow::ThumbReadbackSelfTest(Lines); // (SAVE-THUMB-20261125: an autosave's new picture read back over the next frames, s47.save.AsyncThumb)
 		S47SelfTestStep(TEXT("S47TexCap::SelfTest"));
 		bOk &= S47TexCap::SelfTest(Lines); // (D203-20261126: the 8192 imports at 4096 below Ultra, s47.perf.Tex8kBias)
+		S47SelfTestStep(TEXT("S47CraftBody::SelfTest"));
+		bOk &= S47CraftBody::SelfTest(Lines, Saro.Get()); // (UFO-BODIES-20261203: the four bodies build within their size, one per act, s47.craft.Bodies 0 makes none)
 		// Several modules prefix their failures ("props: FAIL ...") or put FAIL
 		// after the check name. Keep those diagnostics when the overall test fails.
 		for (const FString& L : Lines)
@@ -1373,6 +1376,7 @@ void AS47HUD::Start()
 		S47Startup::Mark(TEXT("HUD:1176 M->RedHillTest = MakeSharedFS47RedHillTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->UfoVisualTest = MakeShared<FS47UfoVisualTest>(M);
 		S47ReadableFar::StartShot(M); // READABLE-FAR-20261127: only with -S47ReadableFarShot=<dir>
+		S47CraftBody::StartLineup(M); // UFO-BODIES-20261203: only with -S47CraftLineup=<dir>
 		S47Startup::Mark(TEXT("HUD:1177 M->UfoVisualTest = MakeSharedFS47UfoVisualTest>(M)")); // LAG-STARTUP-20261126 (log only)
 		M->ArrayOrbsTest = MakeShared<FS47ArrayOrbsTest>(M);
 		S47Startup::Mark(TEXT("HUD:1178 M->ArrayOrbsTest = MakeSharedFS47ArrayOrbsTest>(M)")); // LAG-STARTUP-20261126 (log only)
