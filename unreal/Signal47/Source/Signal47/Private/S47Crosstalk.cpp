@@ -65,6 +65,9 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvArrivalQuiet(TEXT("s47.signal.ArrivalQuiet"), 1,
 		TEXT("HORROR-MEMORY-20261202 (horror critique 15): 1 the CROSSTALK arrival does not answer too soon: reaching the circle the carrier keys and the pad rolls, nothing said; an act that never came leaves its marks to be found with the lamp (no toast, no \"look closer\"); a tape that took something not heard stops with \"The meter jumped. Nothing I heard.\" and the needle's kick ticks on the pad. 0: as before (\"This is where the carrier pointed.\", the trace toast, \"Something on the tape.\")."));
 	int32 ForceArrivalQuiet = -1;
+	// CROSSTALK-NODALE-20261203 (S47Crosstalk.h)
+	TAutoConsoleVariable<int32> CvNoDaleLines(TEXT("s47.crosstalk.NoDaleLines"), 1,
+		TEXT("CROSSTALK-NODALE-20261203 (TOTAL-PAKKE.md 5, cut 1): 1 Dale's four CROSSTALK lines (first catch, first bearing, the lure, followed) are never said: they have no recorded take. The lure's line (s47.signal.LureMask) with them. 0: as before (said as walkie text)."));
 	double EchoQuietFor = 0; // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet): game seconds at the receiver with nothing on the air
 	double SwingUntil = 0, SwingMhz = 0; // the receiver's needle pinned after a catch (real seconds)
 
@@ -192,6 +195,13 @@ S47Crosstalk::EArrival S47Crosstalk::ArrivalDo(bool bOn, bool bIn, bool bWas, bo
 }
 FString S47Crosstalk::ArrivalToast() { return TEXT("CROSSTALK / This is where the carrier pointed."); }
 FString S47Crosstalk::TraceToast() { return TEXT("CROSSTALK / Nothing came. The ground here is pressed flat: look closer."); }
+bool S47Crosstalk::NoDaleLinesOn() { return S47CrosstalkLocal::CvNoDaleLines.GetValueOnGameThread() != 0; }
+int32 S47Crosstalk::DaleCatchLine(bool bNoDale, int32 CaughtBefore, bool bCircled, int32 BearingsBefore, bool bKeysAsLure, int32 LuresBefore)
+{
+	if (bNoDale) return -1;
+	return CaughtBefore == 0 ? 0 : bCircled && BearingsBefore == 0 ? 1 : bKeysAsLure && LuresBefore == 0 ? 2 : -1;
+}
+int32 S47Crosstalk::DaleFollowLine(bool bNoDale, bool bSaidBefore) { return bNoDale || bSaidBefore ? -1 : 3; }
 bool S47Crosstalk::ArrivalQuietOn() { using namespace S47CrosstalkLocal; return ForceArrivalQuiet >= 0 ? ForceArrivalQuiet != 0 : CvArrivalQuiet.GetValueOnGameThread() != 0; }
 FString S47Crosstalk::TraceRecord(const FString& Clock, bool bMarks, bool bQuiet)
 {
@@ -1170,7 +1180,8 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			{
 				S47Hive::NoteEmission(E.Slot, ES47HiveHeard::Followed);
 				if (M->UI && !(Ear.ArrivalSaid & B) && !S47Crosstalk::ArrivalQuietOn()) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6); // (FELT-0212: said at the arrival already; HORROR-MEMORY: never when quiet)
-				if (!Ear.bFollowSaid && M->FieldRadio && M->FieldRadio->HearsDaleNow()) { Ear.bFollowSaid = true; M->FieldRadio->Message(S47Crosstalk::DaleLine(3)); }
+				// CROSSTALK-NODALE-20261203: never with s47.crosstalk.NoDaleLines (no recorded take)
+				if (const int32 FollowLine = S47Crosstalk::DaleFollowLine(S47Crosstalk::NoDaleLinesOn(), Ear.bFollowSaid); FollowLine >= 0 && M->FieldRadio && M->FieldRadio->HearsDaleNow()) { Ear.bFollowSaid = true; M->FieldRadio->Message(S47Crosstalk::DaleLine(FollowLine)); }
 				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d followed out to %s"), Night, E.Slot, *Target);
 			}
 		}
@@ -1340,7 +1351,8 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	}
 	if (M->FieldRadio && M->FieldRadio->HearsDaleNow())
 	{
-		const int32 Line = All == 0 ? 0 : bCircled && Bearing == 0 ? 1 : S47HiveAuthor::KeysAsLure(E) && Lures == 0 ? 2 : -1;
+		// CROSSTALK-NODALE-20261203: none with s47.crosstalk.NoDaleLines (line 2 is the lure's, s47.signal.LureMask's keyed-as-lure path)
+		const int32 Line = S47Crosstalk::DaleCatchLine(S47Crosstalk::NoDaleLinesOn(), All, bCircled, Bearing, S47HiveAuthor::KeysAsLure(E), Lures);
 		if (Line >= 0) M->FieldRadio->Message(S47Crosstalk::DaleLine(Line));
 	}
 	UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: caught night %d slot %d at %.3f MHz (%s, week %d)%s; standing %d of %d"), Night, K, At, S47Hive::PatternName(E.Pattern), Week,
@@ -1424,6 +1436,16 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		bool bDale = true;
 		for (int32 I = 0; I < 4; ++I) { const FString L(DaleLine(I)); bDale &= L.StartsWith(TEXT("DALE: ")) && L.Len() < 140 && !L.Contains(TEXT("taken")); }
 		int32 Given = 0; for (int32 Before = 0; Before < 6; ++Before) Given += MarksFor(Before);
+		// CROSSTALK-NODALE-20261203: with s47.crosstalk.NoDaleLines no line is ever queued, whatever the catch; 0 as before
+		bool bNoDale = true, bOldDale = true;
+		for (int32 Caught = 0; Caught < 3; ++Caught) for (const bool bCirc : { false, true }) for (int32 Brg = 0; Brg < 2; ++Brg) for (const bool bLureKey : { false, true }) for (int32 Lu = 0; Lu < 2; ++Lu)
+		{
+			bNoDale &= DaleCatchLine(true, Caught, bCirc, Brg, bLureKey, Lu) == -1;
+			bOldDale &= DaleCatchLine(false, Caught, bCirc, Brg, bLureKey, Lu) == (Caught == 0 ? 0 : bCirc && Brg == 0 ? 1 : bLureKey && Lu == 0 ? 2 : -1);
+		}
+		bNoDale &= DaleFollowLine(true, false) == -1 && DaleFollowLine(true, true) == -1;
+		bOldDale &= DaleFollowLine(false, false) == 3 && DaleFollowLine(false, true) == -1;
+		Check(bNoDale && bOldDale, TEXT("s47.crosstalk.NoDaleLines: none of Dale's four unrecorded CROSSTALK lines is ever queued (the lure's line 2 too); 0: first catch, bearing, lure, followed as before"));
 		Check(bWords && bDale && Given == CapMarks && MarksFor(0) == 1 && MarksFor(CapMarks) == 0 && NightOfRecord(RecordId(17, 3)) == 17 && NightOfRecord(TEXT("crosstalkx")) == 0 && NightOfRecord(TEXT("carrier_saro")) == 0,
 			TEXT("the record in the station's words (no bearing in week one, never a 47); Dale's four short lines; one standing mark a catch, at most two a week; the record's id says its night"));
 		const FVector2D Far = PointAt(90, 1e9), Near = PointAt(0, 10);
