@@ -280,19 +280,28 @@ bool FS47NumbersStation::SelfTest(TArray<FString>& Lines)
 	auto Check = [&](bool Ok, const TCHAR* Name) { Good &= Ok; Lines.Add(FString::Printf(TEXT("%s NUMBERS-STATION-20261203: %s"), Ok ? TEXT("PASS") : TEXT("FAIL"), Name)); };
 	// the roll: rare, seeded, mostly after dark
 	{
-		bool Bounded = true, Same = true, Apart = true; int32 Nights = 0, Total = 0, Starts = 0, Dark = 0;
+		// (night 0 is no night: no breaks, and its empty plan has no windows to keep apart)
+		bool Same = true; int32 Nights = 0, Total = 0, Starts = 0, Dark = 0, MostNight = 0, MostFirst = 0, AtZero = 0, Close = 0, SameClip = 0;
+		double MinGap = 1e9;
 		for (uint32 Seed = 1; Seed <= 400; ++Seed)
 			for (int32 Night = 0; Night <= 30; ++Night)
 			{
 				const FPlan P = Plan(Seed * 7919u, Night), Q = Plan(Seed * 7919u, Night);
-				Bounded &= P.Breaks >= 0 && P.Breaks <= MaxBreaks && (Night > 1 || P.Breaks <= 1) && (Night > 0 || P.Breaks == 0);
 				Same &= P.Breaks == Q.Breaks && P.StartH[0] == Q.StartH[0] && P.StartH[1] == Q.StartH[1] && P.U[0] == Q.U[0] && P.Clip[1] == Q.Clip[1];
-				Apart &= P.StartH[1] >= P.StartH[0] + WindowH && P.Clip[0] != P.Clip[1];
-				if (Night >= 1) { ++Nights; Total += P.Breaks; }
+				if (Night <= 0) { AtZero = FMath::Max(AtZero, P.Breaks); continue; }
+				MostNight = FMath::Max(MostNight, P.Breaks);
+				if (Night == 1) MostFirst = FMath::Max(MostFirst, P.Breaks);
+				MinGap = FMath::Min(MinGap, P.StartH[1] - P.StartH[0]);
+				Close += P.StartH[1] < P.StartH[0] + WindowH ? 1 : 0;
+				SameClip += P.Clip[0] == P.Clip[1] ? 1 : 0;
+				++Nights; Total += P.Breaks;
 				for (int32 K = 0; K < P.Breaks; ++K) { ++Starts; Dark += P.StartH[K] >= 19. ? 1 : 0; }
 			}
-		const double Mean = double(Total) / FMath::Max(1, Nights);
-		Check(Bounded && Same && Apart && Mean > .5 && Mean < 1.2 && Dark >= Starts * 3 / 4, TEXT("the roll is rare and seeded: at most two a night (one on night 1), the same plan for the same seed and night, under about one a night, mostly after dark, its windows apart"));
+		const double Mean = double(Total) / FMath::Max(1, Nights), DarkShare = double(Dark) / FMath::Max(1, Starts);
+		const bool bBounded = MostNight <= MaxBreaks && MostFirst <= 1 && AtZero == 0, bRare = Mean > .5 && Mean < 1.2, bDark = DarkShare >= .75, bApart = Close == 0 && SameClip == 0;
+		const FString Why = FString::Printf(TEXT(" [most a night %d, night 1 %d, night 0 %d; mean %.3f a night; %.1f %% after 19:00 of %d; least gap %.2f h, %d windows overlapping, %d same clip; seeded %s]"),
+			MostNight, MostFirst, AtZero, Mean, 100. * DarkShare, Starts, MinGap, Close, SameClip, Same ? TEXT("yes") : TEXT("NO"));
+		Check(bBounded && Same && bRare && bDark && bApart, *(FString(TEXT("the roll is rare and seeded: at most two a night (one on night 1), the same plan for the same seed and night, under about one a night, mostly after dark, its windows apart")) + Why));
 	}
 	// never on the card, the neighbour or a CROSSTALK carrier
 	{
