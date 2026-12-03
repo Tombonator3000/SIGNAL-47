@@ -1,6 +1,6 @@
 # Plan: lærdommen inn i SIGNAL / 47
 
-**Status** · Under arbeid. Tom ga ja 3. desember 2026 kl. 14:45: «Ta all lærdom og inkorporer inn i SIGNAL 47, sett opp liste og plan, så iterering». **Gjelder** · Rekkefølgen for å bygge [ANKERPUNKTER](ANKERPUNKTER.md), [NETTENE](NETTENE.md) og [LAERDOM_ANDRE_SPILL](LAERDOM_ANDRE_SPILL.md) inn i spillet. **Sist kontrollert** · 3. desember 2026.
+**Status** · Under arbeid. Tom ga ja 3. desember 2026 kl. 14:45: «Ta all lærdom og inkorporer inn i SIGNAL 47, sett opp liste og plan, så iterering». **Gjelder** · Rekkefølgen for å bygge [ANKERPUNKTER](ANKERPUNKTER.md), [NETTENE](NETTENE.md) og [LAERDOM_ANDRE_SPILL](LAERDOM_ANDRE_SPILL.md) inn i spillet. **Sist kontrollert** · 4. desember 2026.
 
 Gjeldende vedtak i [DECISIONS](../../../Active/DECISIONS.md) går foran. Hver ny oppførsel ligger bak en cvar med standard 1, og 0 gir gammel oppførsel. Hver del får en uavhengig gjennomgang før flettegaten.
 
@@ -22,11 +22,11 @@ Gjeldende vedtak i [DECISIONS](../../../Active/DECISIONS.md) går foran. Hver ny
 
 ## Del 3: senere
 
-9. **Poengbudsjett per vesen** med tidligste natt, i stedet for et tak på antall.
-10. **Nattas faste form:** rolig start, tegn, reise, høydepunkt ved ankeret, hjem, ettervar.
-11. **Ett hendelsesformat og ett kommandovokabular** (på, av, flimre, lås).
-12. **F10-side over nattas hendelser** med seen, glimpsed og missed.
-13. **Tvunget blikk**, høyst ett sekund, etter en lyd, høyst én gang i uka.
+9. **Poengbudsjett per vesen** med tidligste natt, i stedet for et tak på antall. *Flettet natt til 4. desember, `s47.night.Budget`:* kostnad 1 (lys langt unna) til 4 (nær kontakt), budsjett 2 / 3 / 4–5 / 6–7 per uke, 6 natt 28–29, 3 natt 30. De gamle plassene er fortsatt tak på antall (uke 1–2 som før, deretter én til). Kryptidbuens netter går alltid foran.
+10. **Nattas faste form:** rolig start, tegn, reise, høydepunkt ved ankeret, hjem, ettervar. *Flettet natt til 4. desember, `s47.night.Shape`:* stille til 19:00, tegn fra mørket, høydepunktet når spilleren kommer fram til ankeret eller stedet (senest 22:00 ute, 23:00 på SARO). I uke 1–2 er nattas ene innslag selve høydepunktet. Fasen vises på F10-sida Tonight.
+11. **Ett hendelsesformat og ett kommandovokabular** (på, av, flimre, lås). *Første skive skrevet natt til 4. desember:* se [HENDELSESFORMAT](HENDELSESFORMAT.md). Bare hendelsesskriptene er flyttet over, uten endret oppførsel.
+12. **F10-side over nattas hendelser** med seen, glimpsed og missed. *Levert i d252 (Tonight).*
+13. **Tvunget blikk**, høyst ett sekund, etter en lyd, høyst én gang i uka. *Flettet natt til 4. desember, `s47.gaze.ForcedGlance`:* bare ved den bleke i lyktkanten på gården, etter ett fottrinn, ikke under kjøring eller når bevegelse er slått av i innstillingene.
 
 ## Arbeidsmåte
 
