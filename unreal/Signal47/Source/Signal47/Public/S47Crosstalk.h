@@ -10,6 +10,7 @@ class FS47FreeformSession;
 class US47Main;
 class FS47Attention;
 class FS47FarmSite;
+class FS47Places;
 
 // CROSSTALK-20261125 (Tom's name, 25 November night; Docs/Active/DECISIONS.md «the Hive og CROSSTALK», Docs/Design/World/HIVE.md
 // "Signaler"): the receiver's side of the hive's emissions. "The Hive plans, CROSSTALK leaks." No new mechanic: an emission on the air
@@ -73,27 +74,33 @@ namespace S47Crosstalk
 	//  - A lure with a hook act has come only when its hook act has really been shown tonight (S47HiveAuthor::ShownTonight, the plan's
 	//    shown), not because it drew the player out: its promise holds the act until the player arrives (PlayPromised as for any circled
 	//    act), and an act that never comes leaves the trace, the Hive's mark laid at the hook's place (MarkNext, then Arm). A lure with no
-	//    hook act is as before (the drawing out is the act itself). Followed is noted when its act came or its trace was left.
+	//    hook act is as before (the drawing out is the act itself). Followed is noted when its act came (as before), so its promise keeps
+	//    trying until its window ends; its act counts as come when shown tonight, or (after a Continue) when it came tonight as a
+	//    happening (LastDays) or as the night's light act. A Hive mark is never laid where tonight's marks already stand (MarksStand).
 	//  - A lure that goes by uncaught (week two on, a bearing, its dry line on the OPS log) still gives tonight's place: a wide circle on
 	//    the map from the OPS line's bearing (WideSpread), and its hook waits there as a caught one's does.
 	//  - The lights over a place (farm_lights / town_lights) as tonight's hook come over the lure's place and wait there for the player
 	//    as for Dale's task (S47EventsWait::LightsWait), and their marks are laid as the Hive's mark.
 	//  - OUT ON THE LAND (S47PointOut) points at tonight's lure place first and holds it; a night spine row (S47SpineWeek1) yields to a
 	//    caught lure; the corner note shows the lure's place while the player is out (NoteOut).
-	// Nothing new is saved: what the hive heard is the plan's, the circle the map's, a yielded spine row the spine's own lapse.
+	// After a Continue the lure is rebuilt from what is saved: a circle pencilled today toward its place as wide as WideSpread draws
+	// (WideOnMap) is the wide one, any other the caught one's; its OPS line counted as logged once it has been on the air. Saved besides:
+	// the director's "lureLights" (its lights came over the lure's place), a yielded spine row as the spine's own lapse.
 	// 0: exactly as before.
 	SIGNAL47_API bool HookWaitsOn();
 	SIGNAL47_API void SetHookWaitsForTest(int32 On); // -1 gives it back to the switch
 	// The came-rule. Off: a lure has come by drawing the player out (as before), another act when shown. On: a lure with a hook act only
 	// when its hook was shown (bShown), a lure with none as before. Pure.
 	SIGNAL47_API bool LureCame(bool bHookWaits, bool bLure, bool bHasHook, bool bShown);
-	// Followed: arrived and its act came; on, a lure whose trace was left (its act never came) is followed too. Pure.
-	SIGNAL47_API bool LureFollowed(bool bHookWaits, bool bLure, bool bArrived, bool bCame, bool bTraced);
 	// An uncaught lure gives its wide circle: on, the lure from week two with a bearing out on the land, gone by uncaught (None or Ignored),
 	// its OPS line logged. Pure.
 	SIGNAL47_API bool WideCircle(bool bHookWaits, bool bLure, int32 Week, bool bBearing, bool bAtSaro, ES47HiveHeard Heard, bool bOpsLogged);
 	inline constexpr double WideMinDeg = 30.;
 	SIGNAL47_API double WideSpread(double CaughtSpread); // wider than a catch's: at least WideMinDeg, the map's 40 at most
+	// A CROSSTALK circle pencilled on Day toward Target as wide as WideSpread draws it (no catch's circle is): the uncaught lure's. Null: none.
+	SIGNAL47_API bool WideOnMap(const FS47Places* P, int32 Day, const FString& Target);
+	// Tonight's marks already stand at Place (armed on Night there, raked or not): no second Hive mark is laid there. Pure.
+	SIGNAL47_API bool MarksStand(bool bArmed, int32 SiteNight, const FString& SitePlace, int32 Night, const FString& Place);
 	// The lights over a place wait for the lure: on, the lure caught or circled wide tonight (bLureLive), the lights are its hook, over its
 	// place. Pure.
 	SIGNAL47_API bool LureHoldsLights(bool bHookWaits, bool bLureLive, FName Hook, const FString& Event, const FString& LurePlace, const FString& LightPlace);

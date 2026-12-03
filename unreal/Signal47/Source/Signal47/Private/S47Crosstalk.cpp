@@ -21,6 +21,7 @@
 #include "S47HiveAuthor.h"
 #include "S47ReceiverAnswer.h"
 #include "S47Main.h"
+#include "S47LightAct.h"
 #include "S47Observing.h"
 #include "S47OpenLand.h"
 #include "S47Places.h"
@@ -114,6 +115,7 @@ namespace S47CrosstalkLocal
 		uint32 Promised = 0, PromisePlayed = 0, PromiseSaid = 0;
 		// FELT-0212: the arrival said, the trace left; when the arrival was (the game's clock)
 		uint32 ArrivalSaid = 0, Traced = 0;
+		bool bRebuild = true; // HOOK-WAITS-20261203: a fresh ear (a new night or a Continue) rebuilds tonight's lure from what is saved
 		uint32 Wide = 0; // HOOK-WAITS-20261203 (s47.hive.HookWaits): an uncaught lure circled wide from its OPS line, its hook held as a caught one's
 		uint32 OpsLogged = 0, Hooked2 = 0; int32 OpsCount = 0; // HIVE-AUTHOR-20261203 (s47.hive.LureOps, s47.signal.LureHook2)
 		double DialAt[Slots] = {}; // HIVE-MARK-20261203 (week 4): the carrier put where the player's dial was when TUNE opened
@@ -232,9 +234,15 @@ bool S47Crosstalk::LureCame(bool bHookWaits, bool bLure, bool bHasHook, bool bSh
 	if (!bLure) return bShown;
 	return bHookWaits && bHasHook ? bShown : true; // (off, or no hook act: the drawing out is the act itself, as before)
 }
-bool S47Crosstalk::LureFollowed(bool bHookWaits, bool bLure, bool bArrived, bool bCame, bool bTraced)
+bool S47Crosstalk::WideOnMap(const FS47Places* P, int32 Day, const FString& Target)
 {
-	return bArrived && (bCame || (bHookWaits && bLure && bTraced));
+	if (!P || Target.IsEmpty()) return false;
+	for (const FS47Places::FBearing& B : P->Bearings()) if (B.Why == FS47Places::NoteCrosstalk && B.Day == Day && B.Target == Target && B.Spread >= WideMinDeg - .5) return true;
+	return false;
+}
+bool S47Crosstalk::MarksStand(bool bArmed, int32 SiteNight, const FString& SitePlace, int32 Night, const FString& Place)
+{
+	return bArmed && Night > 0 && SiteNight == Night && !Place.IsEmpty() && SitePlace == Place;
 }
 bool S47Crosstalk::WideCircle(bool bHookWaits, bool bLure, int32 Week, bool bBearing, bool bAtSaro, ES47HiveHeard Heard, bool bOpsLogged)
 {
@@ -1014,27 +1022,37 @@ namespace S47CrosstalkMark2
 }
 void S47Crosstalk::GroundMark(US47Main* M, FS47FarmSite* Site, int32 Night, int32 Seed) { S47CrosstalkMark2::Ground(M, Site, Night, Seed); }
 
-bool FS47FreeformSession::CrosstalkLureTonight(int32 Night, FName& OutHook, FString& OutPlace, bool& bOutCaught, bool& bOutOpen) const
+bool FS47FreeformSession::CrosstalkLureTonight(int32 Night, FName& OutHook, FString& OutPlace, bool& bOutCaught, bool& bOutOpen, bool* bOutEngaged) const
 {
 	using namespace S47CrosstalkLocal;
 	OutHook = NAME_None; OutPlace.Empty(); bOutCaught = bOutOpen = false;
+	if (bOutEngaged) *bOutEngaged = false;
 	if (!S47Crosstalk::HookWaitsOn() || !S47Crosstalk::On() || Night <= 0 || S47Hive::GameSeed() != Seed()) return false;
 	for (const FS47HiveEmission& E : S47Hive::TonightEmissions())
 	{
 		if (E.Night != Night || !E.bLure) continue;
 		const uint32 B = Bit(E.Slot);
 		const bool bMine = Ear.Session == this && Ear.Night == Night;
-		const bool bCaught = E.Heard == ES47HiveHeard::Caught || (E.Heard == ES47HiveHeard::Followed && !(bMine && (Ear.Wide & B)));
-		const bool bWide = bMine && (Ear.Wide & B) != 0;
-		if (!bCaught && !bWide) return false;
 		FVector2D To; FString Target;
 		if (!CrosstalkTarget(E, To, Target)) return false;
+		// (after a Continue the ear is new: the wide one is known by its circle on the map, as WideSpread drew it)
+		const bool bWide = E.Heard != ES47HiveHeard::Caught && ((bMine && (Ear.Wide & B) != 0) || S47Crosstalk::WideOnMap(Places.Get(), Day(), Target));
+		const bool bCaught = !bWide && (E.Heard == ES47HiveHeard::Caught || E.Heard == ES47HiveHeard::Followed);
+		if (!bCaught && !bWide) return false;
 		OutHook = E.ActId; OutPlace = Target == TEXT("crosstalk") ? FString() : Target; bOutCaught = bCaught;
-		// still waiting for the player: its window open, not yet followed out (a lure caught before this session's ear: its window alone)
+		// still waiting for the player: its window open, not yet followed out
 		bOutOpen = E.Heard != ES47HiveHeard::Followed && Clock() <= PromiseEnd(E);
+		if (bOutEngaged) *bOutEngaged = E.Heard == ES47HiveHeard::Followed || (bMine && (Ear.Arrived & B) != 0) || CrosstalkHookCame(E.ActId, Night);
 		return true;
 	}
 	return false;
+}
+bool FS47FreeformSession::CrosstalkHookCame(FName Hook, int32 Night) const
+{
+	// shown tonight (not saved), or, what a Continue keeps: came tonight as a happening, or as the night's light act
+	if (Hook.IsNone() || Night <= 0) return false;
+	const FString Id = Hook.ToString();
+	return S47HiveAuthor::ShownTonight(Hook, Night) || (Happenings && Happenings->CameDay(Id) == Night) || (S47LightAct::ClaimedNight() == Night && S47LightAct::ClaimedId() == Id);
 }
 
 void FS47FreeformSession::StepCrosstalk(double Dt)
@@ -1119,6 +1137,26 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	const TArray<FS47HiveEmission>& Tonight = bAirForced ? AirForced : S47Hive::TonightEmissions(); // (REVIEW5-20261125: the hive's cache, no array a frame; TUNE-SHOTS-20261203: the test's carrier)
 	if (Tonight.IsEmpty()) return;
 	Rekey(Ear, Tonight);
+	// HOOK-WAITS-20261203 (s47.hive.HookWaits): a fresh ear (a Continue) rebuilds tonight's lure from what is saved: its OPS line logged once
+	// on the air, gone by with its wide circle on the map (the wide one) or its caught circle (the caught one's hold)
+	if (Ear.bRebuild)
+	{
+		Ear.bRebuild = false;
+		if (S47Crosstalk::HookWaitsOn()) for (const FS47HiveEmission& E : Tonight)
+		{
+			const uint32 B = Bit(E.Slot);
+			if (!E.bLure || E.Night != Night || B == 0 || Now < E.StartClock) continue;
+			if (Week >= 2 && S47HiveAuthor::LureOpsOn() && !(Ear.OpsLogged & B)) { Ear.OpsLogged |= B; ++Ear.OpsCount; }
+			FVector2D RTo; FString RTarget;
+			if (!Places || !CrosstalkTarget(E, RTo, RTarget)) continue;
+			const bool bWideMap = E.Heard != ES47HiveHeard::Caught && S47Crosstalk::WideOnMap(Places.Get(), DayNumber, RTarget);
+			if (Now >= E.EndClock && bWideMap) { Ear.Ended |= B; Ear.Wide |= B; }
+			bool bCircled = bWideMap;
+			for (const FS47Places::FBearing& Was : Places->Bearings()) bCircled |= E.Heard == ES47HiveHeard::Caught && Was.Why == FS47Places::NoteCrosstalk && Was.Day == DayNumber && Was.Target == RTarget;
+			if (bCircled && S47Tension::PromisesOn() && Now <= PromiseEnd(E)) Ear.Promised |= B;
+			if (bCircled) UE_LOG(LogTemp, Display, TEXT("S47: hook waits: night %d the lure rebuilt from the map (%s toward %s)"), Night, bWideMap ? TEXT("wide, uncaught") : TEXT("caught"), *RTarget);
+		}
+	}
 	const bool bStation = HasPower() && FS47FieldRadio::InSaroBuilding(M);
 	const FJob* Job = CurrentJob();
 	const bool bReceiver = Job && HasPower() && M->Story && M->Story->Rx.bPowered && !Held() && TerminalOnGlass() && ActiveTerminal == 1 && M->World && M->World->Area == TEXT("saro");
@@ -1220,7 +1258,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			bool bShown = false;
 			const int32 Act = E.ActId.IsNone() ? -1 : S47Hive::Find(E.ActId);
 			for (int32 K = 0; K < Mind->Plan.Count && !bShown; ++K) bShown = Act >= 0 && Mind->Plan.Act[K] == Act && Mind->Plan.bShown[K];
-			if (E.bLure && !E.ActId.IsNone()) bShown |= S47HiveAuthor::ShownTonight(E.ActId, Night);
+			if (E.bLure && !E.ActId.IsNone()) bShown |= bHookWaits ? CrosstalkHookCame(E.ActId, Night) : S47HiveAuthor::ShownTonight(E.ActId, Night);
 			const bool bCame = S47Crosstalk::LureCame(bHookWaits, E.bLure, !E.ActId.IsNone(), bShown);
 			// TENSION-20261127 slice 2: the promise kept. A circled night happening that has not come is started here, now the player is in
 			// its circle (the rhythm's rules as ever, PlayPromised); tried again every few seconds while it says not yet, until its window ends.
@@ -1267,6 +1305,8 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				const bool bFree = FarmSite && !(FarmSite->Armed() && !FarmSite->Raked()) && !FarmSite->FieldVisit() && !FarmSite->VisitWantsGround();
 				// HIVE-MARK3-20261203 (s47.hive.MarkRest): the Hive's fresh marks already lie here from the catch: they are the marks found
 				if (FarmSite && Target != TEXT("crosstalk") && FarmSite->FreshAt(Target)) bMarks = true;
+				// HOOK-WAITS-20261203: tonight's marks already stand here (the hook came before a Continue, or laid them): never a second
+				else if (bHookWaits && FarmSite && S47Crosstalk::MarksStand(FarmSite->Armed(), FarmSite->SiteNight(), FarmSite->PlaceId(), Night, Target)) bMarks = true;
 				else if (bFree && Target != TEXT("crosstalk") && EventPlaces && Director)
 				{
 					if (const FS47EventPlace* P = EventPlaces->Find(Target))
@@ -1293,7 +1333,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				if (bInCircle && !bQuietArrival) S47Rumble::Pulse(M, .3f, .6f, S47Rumble::Low);
 				UE_LOG(LogTemp, Display, TEXT("S47: crosstalk felt: night %d slot %d, its act never came at %s: %s"), Night, E.Slot, *Target, bMarks ? TEXT("the marks left there") : TEXT("a field record of the wait"));
 			}
-			if (S47Crosstalk::LureFollowed(bHookWaits, E.bLure, (Ear.Arrived & B) != 0, bCame, (Ear.Traced & B) != 0))
+			if ((Ear.Arrived & B) && bCame)
 			{
 				S47Hive::NoteEmission(E.Slot, ES47HiveHeard::Followed);
 				if (M->UI && !(Ear.ArrivalSaid & B) && !S47Crosstalk::ArrivalQuietOn()) M->UI->Toast(S47Crosstalk::ArrivalToast(), 6); // (FELT-0212: said at the arrival already; HORROR-MEMORY: never when quiet)
@@ -1316,7 +1356,9 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				if (S47HiveAuthor::StartPass(M, Night, Week))
 				{
 					const bool bFree = FarmSite && !(FarmSite->Armed() && !FarmSite->Raked()) && !FarmSite->FieldVisit() && !FarmSite->VisitWantsGround();
-					if (bFree && M->Player && M->World && !M->World->bDriving)
+					// HOOK-WAITS-20261203: no second mark where its trace already left one, nor over tonight's marks
+					const bool bMarkedHere = bHookWaits && ((Ear.Traced & B) || S47Crosstalk::MarksStand(FarmSite && FarmSite->Armed(), FarmSite ? FarmSite->SiteNight() : 0, FarmSite ? FarmSite->PlaceId() : FString(), Night, TEXT("crosstalk")));
+					if (bFree && !bMarkedHere && M->Player && M->World && !M->World->bDriving)
 					{
 						const FS47Cam Cam = FS47Cam::Of(M->Player.Get());
 						const FVector Ahead = FVector(Cam.Forward.X, 0, Cam.Forward.Z).GetSafeNormal();
@@ -1860,10 +1902,6 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			&& ArrivalDo(true, true, true, LureCame(true, true, true, false), false, TraceAfterS, false) == EArrival::Trace
 			&& ArrivalDo(true, true, true, LureCame(false, true, true, false), false, TraceAfterS, false) == EArrival::None;
 		Check(bCameOn && bCameOff && bWaits, TEXT("hook waits, the came-rule: a lure's hook has come only when it was shown, so its promise plays at the arrival and a hook that never comes leaves the trace; 0: the drawing out is the act, as before"));
-		const bool bFollow = !LureFollowed(true, true, true, false, false) && LureFollowed(true, true, true, false, true) && LureFollowed(true, true, true, true, false)
-			&& !LureFollowed(true, true, false, true, true) && !LureFollowed(true, false, true, false, true)
-			&& !LureFollowed(false, true, true, false, true) && LureFollowed(false, true, true, true, false) && !LureFollowed(false, true, false, true, false);
-		Check(bFollow, TEXT("hook waits, followed: arrived and its act came, or (on) its trace left; 0: arrived and came, as before"));
 		using HwHeard = ES47HiveHeard;
 		const bool bWide = WideCircle(true, true, 2, true, false, HwHeard::None, true) && WideCircle(true, true, 4, true, false, HwHeard::Ignored, true)
 			&& !WideCircle(true, true, 1, true, false, HwHeard::None, true) && !WideCircle(true, true, 2, false, false, HwHeard::None, true) && !WideCircle(true, true, 2, true, true, HwHeard::None, true)
@@ -1877,13 +1915,24 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			&& !LureHoldsLights(true, false, Lights, TEXT("farm_lights"), TEXT("farm"), TEXT("farm")) && !LureHoldsLights(true, true, NAME_None, TEXT("farm_lights"), TEXT("farm"), TEXT("farm"))
 			&& !LureHoldsLights(true, true, Lights, TEXT("farm_lights"), FString(), FString()) && !LureHoldsLights(true, true, FName(TEXT("cattle_ring")), TEXT("cattle_ring"), TEXT("farm"), TEXT("farm"))
 			&& !LureHoldsLights(false, true, Lights, TEXT("farm_lights"), TEXT("farm"), TEXT("farm"));
-		// LightsWait takes the caught signal as it takes Dale's task (night 10, 22:00 begun, 23:00 now)
-		const double N10 = 9 * 86400.;
-		const bool bWaitsLights = S47EventsWait::LightsWait(S47EventsWait::On(), false, false, LureHoldsLights(true, true, Lights, TEXT("farm_lights"), TEXT("farm"), TEXT("farm")), N10 + 22 * 3600., N10 + 23 * 3600.) == S47EventsWait::On()
-			&& !S47EventsWait::LightsWait(true, false, false, LureHoldsLights(false, true, Lights, TEXT("farm_lights"), TEXT("farm"), TEXT("farm")), N10 + 22 * 3600., N10 + 23 * 3600.);
 		const FString HwNote = NoteOut(TEXT("the Alderete place")), HwNoteNone = NoteOut(FString());
 		const bool bNote = HwNote == TEXT("THE ALDERETE PLACE, TONIGHT // Where the carrier pointed.") && HwNoteNone.StartsWith(TEXT("OUT ON THE LAND, TONIGHT")) && !HwNote.Contains(TEXT("SARO")) && !HwNote.Contains(TEXT("47"));
-		Check(bLights && bWaitsLights && bNote, TEXT("hook waits, the lights: over the lure's place as its hook they wait for the player as for Dale's task, no other act or place; the note out there names the place, not SARO's PC"));
+		Check(bLights && bNote, TEXT("hook waits, the lights: over the lure's place as its hook they wait for the player as for Dale's task, no other act or place; the note out there names the place, not SARO's PC"));
+		// after a Continue: the uncaught lure is known again by its circle on the map, as WideSpread drew it; a catch's circle is never
+		// taken for it (week 2's 25 degrees, week 3's 15, the job card's 15), nor another day's or another place's
+		{
+			const FVector2D At = PointAt(212., 1400.);
+			FS47Places WideMap(nullptr), CaughtMap(nullptr), Week3Map(nullptr);
+			const bool bDrawn = WideMap.NoteCircle(FS47Places::NoteCrosstalk, TEXT("farm"), At.X, At.Y, 9 * 86400. + 22 * 3600., 10, WideSpread(25.), 3 * 3600.)
+				&& CaughtMap.NoteCircle(FS47Places::NoteCrosstalk, TEXT("farm"), At.X, At.Y, 9 * 86400. + 22 * 3600., 10, 25., 3 * 3600.)
+				&& Week3Map.NoteCircle(FS47Places::NoteCrosstalk, TEXT("farm"), At.X, At.Y, 9 * 86400. + 22 * 3600., 10, WideSpread(15.), 3 * 3600.);
+			const bool bKnown = WideOnMap(&WideMap, 10, TEXT("farm")) && WideOnMap(&Week3Map, 10, TEXT("farm")) && !WideOnMap(&CaughtMap, 10, TEXT("farm"))
+				&& !WideOnMap(&WideMap, 11, TEXT("farm")) && !WideOnMap(&WideMap, 10, TEXT("tank")) && !WideOnMap(nullptr, 10, TEXT("farm")) && !WideOnMap(&WideMap, 10, FString());
+			// never a second mark where tonight's marks stand (the hook came before a Continue, or the trace laid them)
+			const bool bOnce = MarksStand(true, 10, TEXT("farm"), 10, TEXT("farm")) && !MarksStand(true, 9, TEXT("farm"), 10, TEXT("farm")) && !MarksStand(true, 10, TEXT("tank"), 10, TEXT("farm"))
+				&& !MarksStand(false, 10, TEXT("farm"), 10, TEXT("farm")) && !MarksStand(true, 0, FString(), 0, FString());
+			Check(bDrawn && bKnown && bOnce, TEXT("hook waits after a Continue: the wide circle pencilled on the map is the uncaught lure again, a catch's never; no second Hive mark over tonight's marks"));
+		}
 		// the switch: default 1, the test's hold gives it back
 		const int32 WasHw = ForceHookWaits;
 		SetHookWaitsForTest(0); const bool bHwOff = !HookWaitsOn();

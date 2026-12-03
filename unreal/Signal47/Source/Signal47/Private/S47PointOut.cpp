@@ -110,7 +110,7 @@ bool S47PointOut::LureFirst(bool bOn,bool bLure,const FString& LurePlace,double 
  if(!LurePlace.IsEmpty()&&bFits){OutPick.Place=LurePlace;OutPick.Why=EWhy::Tonight;OutPick.Az=FMath::IsFinite(Az)&&Az>=0&&Az<360?Az:-1.;}
  return true;
 }
-bool S47PointOut::Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePacked){return bOn&&bLureDecides&&Kept!=LurePacked;}
+bool S47PointOut::Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePlace){return bOn&&bLureDecides&&Unpack(Kept).Place!=LurePlace;}
 bool S47PointOut::LureNow(const FS47FreeformSession& F,FPick& OutPick)
 {
  OutPick=FPick();
@@ -174,7 +174,7 @@ void FS47FreeformSession::StepPointOut()
  {
   S47PointOut::FPick Lure;
   const bool bLure=S47PointOut::LureNow(*this,Lure);
-  if(!S47PointOut::Repoint(bLure,bLure,C->Pointed,S47PointOut::Pack(Lure)))return;
+  if(!S47PointOut::Repoint(bLure,bLure,C->Pointed,Lure.Place))return;
   UE_LOG(LogTemp,Display,TEXT("S47: hook waits: OUT ON THE LAND gives today's place over to tonight's lure (%s)"),Lure.Place.IsEmpty()?TEXT("none: its place cannot take the case"):*Lure.Place);
  }
  const S47PointOut::FPick P=S47PointOut::PickFor(*this);
@@ -236,10 +236,11 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
    bLure&=LureFirst(true,true,TEXT("tank"),-1.,true,HwN)&&HwN.Az<0&&HwN.Why==EWhy::Tonight;
    bLure&=LureFirst(true,true,TEXT("motel"),90.,false,HwBad)&&HwBad.Place.IsEmpty()&&LureFirst(true,true,FString(),90.,true,HwGone)&&HwGone.Place.IsEmpty();
    bLure&=!LureFirst(false,true,TEXT("tank"),212.,true,HwOff)&&HwOff.Place.IsEmpty()&&!LureFirst(true,false,TEXT("tank"),212.,true,HwOff);
-   // the kept pick is taken over once, then held: the lure's own pick is never taken again; no lure, or 0: never
+   // the kept pick is taken over once, then held by its place: the circle's degrees moving never takes it again; no lure, or 0: never
    const FString HwMorning=Pack(Choose({},{},{TEXT("shack")},TEXT("cow")));
-   bLure&=Repoint(true,true,HwMorning,Pack(HwL))&&!Repoint(true,true,Pack(HwL),Pack(HwL))&&Repoint(true,true,HwMorning,Pack(HwBad))&&!Repoint(true,true,FString(),Pack(HwBad))
-    &&!Repoint(false,false,HwMorning,Pack(HwL))&&!Repoint(true,false,HwMorning,Pack(HwL));
+   FPick HwMoved=HwL;HwMoved.Az=230.;
+   bLure&=Repoint(true,true,HwMorning,HwL.Place)&&!Repoint(true,true,Pack(HwL),HwL.Place)&&!Repoint(true,true,Pack(HwMoved),HwL.Place)
+    &&Repoint(true,true,HwMorning,HwBad.Place)&&!Repoint(true,true,FString(),HwBad.Place)&&!Repoint(false,false,HwMorning,HwL.Place)&&!Repoint(true,false,HwMorning,HwL.Place);
    // kept and read back as tonight's, its degrees never 47; an unknown why past it reads as heard of, as before
    FPick HwL47=HwL;HwL47.Az=47.;
    const FPick HwBack=Unpack(Pack(HwL)),HwBack47=Unpack(Pack(HwL47));

@@ -874,6 +874,10 @@ private:
  // LOOP-4-20261109: where something stood out there that has since gone, and its night (saved, "past"; an older save has none).
  TArray<FStir> Past;
  TMap<FString,int32> LastDays;
+public:
+ // HOOK-WAITS-20261203: the day a happening last came (LastDays, saved; 0 never)
+ int32 CameDay(const FString& Id) const{return LastDays.FindRef(Id);}
+private:
  TArray<FString> Deeds; // what the player did, in a voice's words, for one that repeats it
  int32 Serial=0,HumorNight=-100,EchoFrom=0,LateNight=0,PlanNight=0,AheadNight=0;
  double AheadSeconds=0;

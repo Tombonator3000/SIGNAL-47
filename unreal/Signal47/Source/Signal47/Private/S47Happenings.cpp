@@ -3602,13 +3602,14 @@ void FS47Happenings::StepSpineRows()
  auto* F=M->Freeform.Get();
  const double Clock=F->Clock();
  const int32 Tonight=FS47FreeformSession::NightOf(Clock);
- // HOOK-WAITS-20261203 (s47.hive.HookWaits): one night, one place: tonight's row, not yet begun, yields to a lure caught tonight (skipped,
+ // HOOK-WAITS-20261203 (s47.hive.HookWaits): one night, one place: tonight's row, not yet begun, yields to a lure caught tonight whose hook met the player (skipped,
  // the spine has no later night for it: given up as a row held by others is, no pencil, no slip; saved as such)
- if(S47Crosstalk::HookWaitsOn())if(const S47SpineWeek1::FRow* Y=SpineRowOf(Tonight);Y&&!SpineLeadStarted(Tonight))
+ // (review: only once the hook has met the player, and only with the rules live, as the lapse at dawn asks)
+ if(S47Crosstalk::HookWaitsOn()&&F->RulesLive()&&!F->InTutorial())if(const S47SpineWeek1::FRow* Y=SpineRowOf(Tonight);Y&&!SpineLeadStarted(Tonight))
  {
-  FName LureHook;FString LurePlace;bool bLureCaught=false,bLureOpen=false;
-  const bool bLure=F->CrosstalkLureTonight(Tonight,LureHook,LurePlace,bLureCaught,bLureOpen)&&bLureCaught;
-  if(S47SpineWeek1::YieldsToLure(true,Y,bLure,false))
+  FName LureHook;FString LurePlace;bool bLureCaught=false,bLureOpen=false,bLureMet=false;
+  const bool bLure=F->CrosstalkLureTonight(Tonight,LureHook,LurePlace,bLureCaught,bLureOpen,&bLureMet)&&bLureCaught;
+  if(S47SpineWeek1::YieldsToLure(true,Y,bLure,bLureMet,false))
   {
    SpineMissed.Add(Tonight,FString());SpineSlipsRead.Add(Tonight);
    UE_LOG(LogS47Happen,Display,TEXT("S47: spine night %d: %s yields to tonight's caught lure (%s): skipped, not missed"),Tonight,Y->Lead?Y->Lead:TEXT(""),LurePlace.IsEmpty()?TEXT("a point on the land"):*LurePlace);

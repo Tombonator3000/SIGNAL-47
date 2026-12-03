@@ -37,8 +37,9 @@ namespace S47PointOut
  // with the circle's degrees (Az, < 0 not known) when the control can be read there (bFits); a lure place that does not fit, or none,
  // and the case stands aside tonight (an empty pick) rather than point somewhere else. True when the lure decides (bOn: the switch). Pure.
  SIGNAL47_API bool LureFirst(bool bOn,bool bLure,const FString& LurePlace,double Az,bool bFits,FPick& OutPick);
- // Whether the day's kept pick (Kept, packed) is taken again now: the lure decides and its pick (LurePacked) is not the kept one. Pure.
- SIGNAL47_API bool Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePacked);
+ // Whether the day's kept pick (Kept, packed) is taken again now: the lure decides and its place (LurePlace; empty: the case stands
+ // aside) is not the kept one's place. By the place only: the circle's degrees moving never takes it again. Pure.
+ SIGNAL47_API bool Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePlace);
  // The session's: tonight's lure as the case sees it (false: it does not decide).
  SIGNAL47_API bool LureNow(const FS47FreeformSession& F,FPick& OutPick);
  // A drift of more than this many metres overnight is a thing moved.

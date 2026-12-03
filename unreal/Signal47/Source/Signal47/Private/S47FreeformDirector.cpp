@@ -519,7 +519,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
-bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
+bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=bLureLights=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;bSiteFeederOnly=false;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
@@ -558,7 +558,7 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bO
   }
   LightPlace=S47J::Str(O,TEXT("lightPlace"));ReportWitnessed=S47J::Str(O,TEXT("reportSeen")).Left(64);PlaceId=S47J::Str(O,TEXT("place")).Left(64);PhotoId=S47J::Str(O,TEXT("photo"));Scene=S47J::Str(O,TEXT("scene"),TEXT("saro"));Stage=FMath::Clamp(S47J::Int(O,TEXT("stage")),0,3);Variant=FMath::Clamp(S47J::Int(O,TEXT("variant")),0,2);
   // Older saves have none of these: no pot until the next day, no finding owed.
-  SkyLeft=FMath::Clamp(S47J::Int(O,TEXT("skyLeft")),0,1);bOwedArray=S47J::Bool(O,TEXT("owedArray"));bOwedFeeder=S47J::Bool(O,TEXT("owedFeeder"));bForcedEvent=S47J::Bool(O,TEXT("forced"));
+  SkyLeft=FMath::Clamp(S47J::Int(O,TEXT("skyLeft")),0,1);bOwedArray=S47J::Bool(O,TEXT("owedArray"));bOwedFeeder=S47J::Bool(O,TEXT("owedFeeder"));bLureLights=S47J::Bool(O,TEXT("lureLights"));bForcedEvent=S47J::Bool(O,TEXT("forced"));
   SeenDay=S47J::Int(O,TEXT("seenDay"));DangerNight=FMath::Max(0,S47J::Int(O,TEXT("dangerNight")));DangerCount=FMath::Max(0,S47J::Int(O,TEXT("danger")));SlotNight=FMath::Max(0,S47J::Int(O,TEXT("slotNight")));PeekNight=FMath::Max(0,S47J::Int(O,TEXT("peekNight")));PointNight=FMath::Max(0,S47J::Int(O,TEXT("pointNight")));PointCount=FMath::Clamp(S47J::Int(O,TEXT("pointOut")),0,9);MinorLeft=FMath::Clamp(S47J::Int(O,TEXT("minorLeft")),0,4);MinorBudget=FMath::Clamp(S47J::Int(O,TEXT("minorBudget"),MinorLeft),MinorLeft,4);InvestLeft=FMath::Clamp(S47J::Int(O,TEXT("investLeft")),0,2);ThreatRollDay=S47J::Int(O,TEXT("threatRollDay"));MajorRollDay=S47J::Int(O,TEXT("majorRollDay"));LastThreatDay=S47J::Int(O,TEXT("lastThreatDay"));LastMajorDay=S47J::Int(O,TEXT("lastMajorDay"),-3);
   // Old saves know that a roll was spent, but not whether an unavailable
   // event was chosen. Never reroll it or invent a pending event on migration.
@@ -644,7 +644,7 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  if(bCarLight){S47J::Set(O,TEXT("carLight"),true);if(CarLightClock>=0)S47J::Set(O,TEXT("carLightClock"),CarLightClock);}
  if(BarnHeardAt>=0){auto W=S47J::New();S47J::Set(W,TEXT("clock"),BarnHeardAt);S47J::Set(W,TEXT("at"),TArray<double>{BarnDoorAt.X,BarnDoorAt.Y,BarnDoorAt.Z});if(bBarnMet)S47J::Set(W,TEXT("met"),true);S47J::Set(O,TEXT("barnWatch"),W);} // LOOP-R10B
  if(ServiceDoorDay>0){S47J::Set(O,TEXT("serviceDoorDay"),ServiceDoorDay);S47J::Set(O,TEXT("serviceDoorPrev"),ServiceDoorPrev);}
- if(SkyLeft>0)S47J::Set(O,TEXT("skyLeft"),SkyLeft);if(bOwedArray)S47J::Set(O,TEXT("owedArray"),true);if(bOwedFeeder)S47J::Set(O,TEXT("owedFeeder"),true);if(bForcedEvent)S47J::Set(O,TEXT("forced"),true);
+ if(SkyLeft>0)S47J::Set(O,TEXT("skyLeft"),SkyLeft);if(bOwedArray)S47J::Set(O,TEXT("owedArray"),true);if(bOwedFeeder)S47J::Set(O,TEXT("owedFeeder"),true);if(bLureLights)S47J::Set(O,TEXT("lureLights"),true);if(bForcedEvent)S47J::Set(O,TEXT("forced"),true);
  if(MysteryRollDay>0)
  {
   auto Y=S47J::New();S47J::Set(Y,TEXT("rollDay"),MysteryRollDay);S47J::Set(Y,TEXT("pendingNight"),PendingMysteryNight);S47J::Set(Y,TEXT("seen"),MysterySeen);S47J::Set(Y,TEXT("clue"),MysteryClue);
@@ -760,7 +760,7 @@ FString FS47FreeformDirector::LightPlaceTitle(const FString& Place)const
 // circled wide (they wait as for Dale's task: until the player comes near, at most LightsCapS or dawn). Never for a forced start.
 bool FS47FreeformDirector::LureHoldsHere()const
 {
- if(bForcedEvent||!M||!M->Freeform||!S47Crosstalk::HookWaitsOn())return false;
+ if(!bLureLights||bForcedEvent||!M||!M->Freeform||!S47Crosstalk::HookWaitsOn())return false;
  FName Hook;FString Place;bool bCaught=false,bOpen=false;
  if(!M->Freeform->CrosstalkLureTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),Hook,Place,bCaught,bOpen))return false;
  return S47Crosstalk::LureHoldsLights(true,true,Hook,Event,Place,LightPlace);
@@ -1037,6 +1037,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   // F10 (ForceAt) and the night draw from the whole list.
   const bool bFixture=Forced&&NextPlace.IsEmpty()&&NextLightPlace.IsEmpty();
   const bool bFarmFixture=bFixture&&Id==TEXT("farm_lights")&&M->Web->Area()==TEXT("saro");
+  bLureLights=false; // HOOK-WAITS-20261203: only lights brought over the lure's place below
   // HOOK-WAITS-20261203 (s47.hive.HookWaits): the lights as tonight's lure's hook come over the place the lure pointed at, caught or
   // circled wide (one night, one place); a forced start (F10, a fixture) and a place that cannot hold them go as before
   if(!Forced&&NextLightPlace.IsEmpty()&&M->Freeform&&S47Crosstalk::HookWaitsOn())
@@ -1045,7 +1046,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
    if(M->Freeform->CrosstalkLureTonight(FS47FreeformSession::NightOf(M->Freeform->Clock()),LureHook,LurePlace,bLureCaught,bLureOpen)&&bLureOpen
     &&S47Crosstalk::LureHoldsLights(true,true,LureHook,Id,LurePlace,LurePlace)&&!LightPlacePoint(LurePlace).IsZero())
    {
-    NextLightPlace=LurePlace;
+    NextLightPlace=LurePlace;bLureLights=true;
     UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: hook waits: %s come over %s, where tonight's lure pointed"),*Id,*LurePlace);
    }
   }
@@ -1911,12 +1912,14 @@ bool FS47FreeformDirector::YieldYard(const TCHAR* Why)
  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: service_presence gives way: %s"),Why);
  return true;
 }
-void FS47FreeformDirector::ArmBarn()
+void FS47FreeformDirector::ArmBarn(bool bHiveMark)
 {
  if(!M||!M->Freeform||!M->Freeform->FarmSite||BarnHeardAt<0)return;
  FS47FarmSite& Site=*M->Freeform->FarmSite;
  // Only over the farm's own marks, or none: lights that left their marks somewhere else keep them there.
  if(Site.Armed()&&!Site.Raked()&&Site.PlaceId()!=TEXT("farm"))return;
+ // HOOK-WAITS-20261203: the Hive's mark only when the barn's marks will really be laid now (MarkNext is the next Arm's)
+ if(bHiveMark&&!Site.FieldVisit()&&!Site.VisitWantsGround())S47Crosstalk::GroundMark(M,&Site,FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->Seed());
  Site.ArmBarn(M->Freeform->Clock(),BarnDoorAt);
 }
 void FS47FreeformDirector::StepBarn()
@@ -2320,11 +2323,15 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
   // Their marks where they were, at whichever place that was: the farm's pasture as any other.
   const FS47EventPlaces* Places=PlacesOf(M);const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
   // LOOP-R10B: the barn already heard: the farm's marks are by its door, and something waits there
-  if(BarnHeardAt>=0&&LightPlace==TEXT("farm"))ArmBarn();
+  // HOOK-WAITS-20261203 (s47.hive.HookWaits): lights brought over the lure's place for it (bLureLights), the lure caught or circled wide,
+  // leave the Hive's mark there (MarkNext, as the carrier's trace), never over tonight's marks already standing there
+  const int32 FinNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+  const FS47FarmSite& FinSite=*M->Freeform->FarmSite;
+  const bool bHiveMark=LureHoldsHere()&&!S47Crosstalk::MarksStand(FinSite.Armed(),FinSite.SiteNight(),FinSite.PlaceId(),FinNight,LightPlace);
+  if(BarnHeardAt>=0&&LightPlace==TEXT("farm"))ArmBarn(bHiveMark);
   else
   {
-   // HOOK-WAITS-20261203 (s47.hive.HookWaits): the lure's hook over its place leaves the Hive's mark there (MarkNext, as the carrier's trace)
-   if(LureHoldsHere())S47Crosstalk::GroundMark(M,M->Freeform->FarmSite.Get(),FS47FreeformSession::NightOf(M->Freeform->Clock()),M->Freeform->Seed());
+   if(bHiveMark)S47Crosstalk::GroundMark(M,M->Freeform->FarmSite.Get(),FinNight,M->Freeform->Seed());
    M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),P?FS47EventPlaces::AreaOf(*P):Scene,LightPlacePoint(LightPlace));
   }
  }
