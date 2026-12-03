@@ -32,6 +32,7 @@ namespace S47HiveMarkLocal
  int32 SaidNight=0;uint32 SaidTonight=0;
  uint32 SessionN=1;
  uint32 MkTestMask=0; // TUNE-SHOTS-20261203 (SetTestChannels)
+ double Was0Full(double Level,double H){return (25.+75.*Level)*H/200.;} // HORROR-CRIT3-20261203: the old carrier height (the self test)
 }
 
 bool S47HiveMark::On(){return S47HiveMarkLocal::MkCvOn.GetValueOnAnyThread()!=0;}
@@ -478,6 +479,22 @@ bool S47HiveMark::BigNight(bool bOn,const FMark& Mk,int32 Night,int32 FirstNight
 }
 double S47HiveMark::FalseDigitS(){return BigOnceOn()?.3:.07;}
 bool S47HiveMark::PlainOn(){return S47HiveMarkLocal::MkCvPlain.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::PlainStage(bool bPlain,const FMark& Mk)
+{
+ return bPlain&&Mk.bShow&&(Mk.Stage==EStage::Fourth||Mk.Stage==EStage::FourthIsYou);
+}
+S47HiveMark::FCarrierLook S47HiveMark::CarrierLook(bool bPlainStage,double Level,double H,bool bLive,bool bKeyed,double KeySigma)
+{
+ FCarrierLook C;
+ if(!bPlainStage)
+ {
+  // as before: drawn only while it keys, (25 + 75 x level) of 200 of the plot, as wide as the neighbour's key
+  C.Full=(25.+75.*Level)*H/200.;C.bDraw=bKeyed;C.Amp=bKeyed?C.Full:0.;C.Sigma=KeySigma;
+  return C;
+ }
+ C.Full=(55.+70.*Level)*H/200.;C.bDraw=bLive;C.Amp=bKeyed?C.Full:bLive?C.Full*CarrierRest:0.;C.Sigma=CarrierPx;
+ return C;
+}
 double S47HiveMark::SpurHeight(bool bPlain,bool bBig,bool bFourth,bool bOnBeat)
 {
  if(bPlain)return PlainSpurH*(bBig?2.:1.)*(bFourth?PlainFourthK:1.)*(bOnBeat?1.:PlainSpurOff);
@@ -758,6 +775,28 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   Check(SpOn>=.35&&SpOn<=.5&&SpOff<SpOn*.5&&SpFourth<SpOn&&SpFourth>.25&&FMath::IsNearlyEqual(SpBig,2.*SpOn)&&SpBig<1.&&FMath::IsNearlyEqual(SpurHeight(false,false,false,true),SpurH)
    &&CarrierRest>.3&&CarrierRest<1.&&FallFourth>2.f*FallHalf&&CvIs1(TEXT("s47.hive.MarkPlain")),
    TEXT("the plain mark: the spurs .42 of the carrier on their beat, down between, the fourth lower, twice the first lure night; the waterfall's fourth stands clear of the three; s47.hive.MarkPlain default 1 (0 the old sizes)"));
+  // the switch 0 (or a stage not plain): the old expressions exactly
+  {
+   bool bOld=true;
+   for(const double Lv:{0.,.25,.7,1.})for(const bool bKey:{false,true})for(const bool bLive:{false,true})
+   {
+    const FCarrierLook Was=CarrierLook(false,Lv,150.,bLive,bKey,28.);
+    bOld&=Was.Full==(25.+75.*Lv)*150./200.&&Was.Amp==(bKey?(25.+75.*Lv)*150./200.:0.)&&Was.Sigma==28.&&Was.bDraw==bKey;
+   }
+   for(const bool bBig:{false,true})for(const bool bF:{false,true})for(const bool bOn:{false,true})
+    bOld&=SpurHeight(false,bBig,bF,bOn)==(bBig?.55:.32)*(bF?.6:1.)*(bOn?1.:bBig?.6:.35);
+   const FCarrierLook Plain=CarrierLook(true,.25,150.,true,false,28.),PlainKey=CarrierLook(true,.25,150.,true,true,28.);
+   Check(bOld&&Plain.bDraw&&Plain.Amp>0.&&Plain.Amp<PlainKey.Amp&&Plain.Sigma==CarrierPx&&PlainKey.Full>Was0Full(.25,150.),
+    TEXT("MarkPlain 0 (or not a plain stage): the carrier and the spurs are the old expressions exactly; plain: a narrow carrier that rests at half height between keys"));
+  }
+  // the stages: plain only weeks 2 and 4 with the mark shown; week 1, week 3 (too clean), 28-30 and the mark off as before
+  {
+   FMark Sm;Sm.bShow=true;bool bStages=true;
+   for(int32 Nt=1;Nt<=30;++Nt){Sm.Stage=StageFor(Nt);const bool bWant=(Nt>=8&&Nt<=14)||(Nt>=22&&Nt<=27);bStages&=PlainStage(true,Sm)==bWant&&!PlainStage(false,Sm);}
+   FMark Off=Sm;Off.Stage=EStage::Fourth;Off.bShow=false;
+   bStages&=!PlainStage(true,Off)&&!PlainStage(true,FMark());
+   Check(bStages,TEXT("the plain sizes only on weeks 2 and 4 with the mark shown (week 4 as strong as week 2); week 1, week 3's too-clean stage, nights 28-30 and the mark off keep the old sizes"));
+  }
   // 4. seen for: grows while seen, back to 0 when not, true once at the threshold
   double Acc=0;bool bFire=false;int32 Fires=0;
   for(int32 I=0;I<40;++I){bFire=SeenFor(Acc,true,.1,OpsSeenS);Fires+=bFire?1:0;}

@@ -908,18 +908,19 @@ namespace S47FreeformTerminal
    const bool bMk=Mk.bShow;
    const bool bAhead=bMk&&(Mk.Stage==EStage::FourthFirst||Mk.Stage==EStage::FourthIsYou);
    const bool bXt=bXtLive&&(bAhead?Xt.bKeyedSoon:Xt.bKeyed);
-   // HORROR-CRIT3-20261203 (s47.hive.MarkPlain): the carrier a clear narrow peak while it is in the window, half height between its keys
-   const bool bPlainMk=S47HiveMark::PlainOn();
-   const double XtFull=(bPlainMk?55.+70.*double(Xt.Level):25.+75.*double(Xt.Level))*H/200.;
-   const double XtX=bXt||(bPlainMk&&bXtLive)?Fx(Xt.Mhz):-1e9,XtAmp=bXt?XtFull:bPlainMk&&bXtLive?XtFull*S47HiveMark::CarrierRest:0.;
-   const double XtSigma=bPlainMk?S47HiveMark::CarrierPx:KeySigma;
+   // HORROR-CRIT3-20261203 (s47.hive.MarkPlain): with the mark shown in week 2 or 4 the carrier is a clear narrow peak while it is in the
+   // window, half height between its keys; week 1, week 3 (too clean), 28-30 and the mark off exactly as before
+   const bool bPlainMk=S47HiveMark::PlainStage(S47HiveMark::PlainOn(),Mk);
+   const S47HiveMark::FCarrierLook XtLook=S47HiveMark::CarrierLook(bPlainMk,double(Xt.Level),double(H),bXtLive,bXt,KeySigma);
+   const double XtFull=XtLook.Full;
+   const double XtX=XtLook.bDraw?Fx(Xt.Mhz):-1e9,XtAmp=XtLook.Amp,XtSigma=XtLook.Sigma;
    const double XtAt=bXtLive?double(Fx(Xt.Mhz)):-1e9,Delta=FMath::Max(double(Fx(Lo+.0008)-Fx(Lo)),KeySigma*1.7);
    double MarkX[4]={-1e9,-1e9,-1e9,-1e9},MarkH[4]={0,0,0,0},GapX=-1e9;
    const bool bClean=bAhead;
    // HORROR-CRIT3-20261203 (s47.hive.MarkBigOnce; horror critique 3, change 2): the first lure night it shows here, plain: wider and
    // taller spurs that read on the glass without the GAIN; every later night as subtle as before
    const bool bBigMk=bMk&&S47HiveMark::BigNight(S47HiveMark::BigOnceOn(),Mk,Xt.Night,S47HiveMark::FirstShownFrom(S47HiveMark::EChannel::TuneZoom,8));
-   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bPlainMk&&bMk&&Mk.Stage!=EStage::Three?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
+   const double SpurW=bBigMk?S47HiveMark::BigSpurPx:bPlainMk?S47HiveMark::PlainSpurPx:S47HiveMark::SpurPx;
    if(bMk)
    {
     const double Full=XtFull;
@@ -934,7 +935,7 @@ namespace S47FreeformTerminal
     {
      const bool bFourth=I==Fourth;
      MarkX[I]=bFourth?(Mk.bOnPlayer&&bTuneIn?double(Tune):XtAt-Side*.62*Delta):XtAt+Side*Delta*double(++Nth);
-     if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?(25.+75.*double(Xt.Level))*H/200.*.15:0.; // (week 1 as before: barely, with the GAIN)
+     if(Mk.Stage==EStage::Three)MarkH[I]=R.Gain>70?Full*.15:0.; // (week 1 as before: barely, with the GAIN; Full is the old height there)
      else MarkH[I]=Full*S47HiveMark::SpurHeight(bPlainMk,bBigMk,bFourth,Beat==I);
     }
     if(Mk.Stage==EStage::Missing)GapX=XtAt-Side*.62*Delta;

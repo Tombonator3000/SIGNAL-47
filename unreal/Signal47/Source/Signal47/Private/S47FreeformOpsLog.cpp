@@ -5,6 +5,7 @@
 #include "S47HiveMark.h"
 #include "HAL/PlatformTime.h"
 #include "Widgets/SCompoundWidget.h"
+#include "Widgets/Layout/SBox.h"
 
 namespace S47FreeformOpsLogLocal
 {
@@ -180,15 +181,28 @@ bool S47FreeformOpsLog::SelfTest(TArray<FString>& Lines)
   // in view against what can show: a panel taller than the screen still reaches 1; half scrolled off is half; off is 0
   Check(FMath::IsNearlyEqual(ShareInView(0.,2000.,100.,900.),1.)&&FMath::IsNearlyEqual(ShareInView(800.,1000.,0.,900.),.5)&&ShareInView(1000.,1200.,0.,900.)==0.&&FMath::IsNearlyEqual(ShareInView(100.,300.,0.,900.),1.),
    TEXT("in view: measured against the panel or the screen, whichever is smaller"));
-  // the session's clock: paints every frame through rebuilds count on; a gap over half a second or another line starts again
-  double SsAcc=0,SsLast=-1;FString SsRow;int32 SsFires=0;
-  for(int32 I=0;I<200;++I)SsFires+=SeenStep(SsAcc,SsLast,SsRow,TEXT("a"),FString(),1.,true,10.+I/60.,3.)?1:0;
-  const bool bRebuildKeeps=SsFires==1;
-  double SgAcc=0,SgLast=-1;FString SgRow;int32 SgFires=0;
-  for(int32 I=0;I<400;++I){const double At=10.+I/60.+(I>=100?1.:0.)+(I>=200?1.:0.)+(I>=300?1.:0.);SgFires+=SeenStep(SgAcc,SgLast,SgRow,TEXT("a"),FString(),1.,true,At,3.)?1:0;}
-  double ScAcc=0,ScLast=-1;FString ScRow;int32 ScFires=0;
-  for(int32 I=0;I<400;++I)ScFires+=SeenStep(ScAcc,ScLast,ScRow,TEXT("a"),TEXT("a"),1.,true,10.+I/60.,3.)+SeenStep(ScAcc,ScLast,ScRow,TEXT("b"),TEXT("a"),.5,true,10.+I/60.+.001,3.);
-  Check(bRebuildKeeps&&SgFires==0&&ScFires==0,TEXT("seen for 3 s once, through page rebuilds; breaks in the painting, a line counted before or a panel half out of view never count"));
+  // the session's clock (SeenStep), one row at a time: 60 paints a second
+  const auto Run=[](double& Acc,double& Last,FString& Watching,const FString& Counted,double InView,double From,int32 Frames)
+  {
+   int32 N=0;for(int32 I=0;I<Frames;++I)N+=SeenStep(Acc,Last,Watching,TEXT("a"),Counted,InView,true,From+I/60.,3.)?1:0;return N;
+  };
+  double AcA=0,LaA=-1;FString WaA;const int32 Whole=Run(AcA,LaA,WaA,FString(),1.,10.,200);
+  double AcB=0,LaB=-1;FString WaB;const int32 Half=Run(AcB,LaB,WaB,FString(),.5,10.,400);
+  double AcC=0,LaC=-1;FString WaC;const int32 Counted=Run(AcC,LaC,WaC,TEXT("a"),1.,10.,400);
+  // a gap over half a second (the page shut a second) starts again: 2 s, a gap, 2 s never reaches 3 s
+  double AcD=0,LaD=-1;FString WaD;const int32 Gapped=Run(AcD,LaD,WaD,FString(),1.,10.,120)+Run(AcD,LaD,WaD,FString(),1.,13.,120);
+  // a rebuild: a new widget, the same session state; 2 s, the page rebuilt (no gap), 1.5 s more: counts once
+  double AcE=0,LaE=-1;FString WaE;int32 Rebuilt=Run(AcE,LaE,WaE,FString(),1.,10.,120);
+  const double KeptS=AcE;
+  {
+   int32 PaintsSeen=0;
+   const TSharedRef<SWidget> Fresh2=Watched(SNew(SBox),[&PaintsSeen](double,double){++PaintsSeen;});
+   (void)Fresh2; // (never painted here: building it touches nothing of the session's)
+   Rebuilt+=PaintsSeen;
+  }
+  Rebuilt+=Run(AcE,LaE,WaE,FString(),1.,10.+120./60.,90);
+  Check(Whole==1&&Half==0&&Counted==0&&Gapped==0&&Rebuilt==1&&KeptS>1.9&&AcD<2.1,
+   FString::Printf(TEXT("seen for 3 s once (%d); half in view never (%d); a line counted before never again (%d); a gap over 0.5 s starts again (%d); a page rebuilt keeps the seconds (%d)"),Whole,Half,Counted,Gapped,Rebuilt));
  }
  return bOk;
 }

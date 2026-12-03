@@ -205,6 +205,12 @@ namespace S47HiveMark
  inline constexpr float FallHalf = .027f, FallFourth = .075f; inline constexpr int32 FallRowsTall = 3;
  // Pure: a spur's height over the carrier's keyed height (Full 1): bPlain the plain sizes, bBig twice the spur; else the old .32 / .55.
  SIGNAL47_API double SpurHeight(bool bPlain, bool bBig, bool bFourth, bool bOnBeat);
+ // Pure: the plain sizes are for Mk only with the switch, the mark shown, and the stages that are meant to read: week 2 (Fourth) and
+ // week 4 (FourthIsYou). Week 1, week 3's too-clean stage, 28-30 and the mark off keep the old sizes exactly.
+ SIGNAL47_API bool PlainStage(bool bPlain, const FMark& Mk);
+ // Pure: the Hive carrier on the TUNE zoom: its keyed height (Full), and this frame's height and width; bDraw false: not drawn.
+ struct FCarrierLook { double Full = 0, Amp = 0, Sigma = 0; bool bDraw = false; };
+ SIGNAL47_API FCarrierLook CarrierLook(bool bPlainStage, double Level, double H, bool bLive, bool bKeyed, double KeySigma);
  // 4. s47.hive.HonestNotice (1): the Hive leans only where the player really looked: the OPS log's new foreign line on screen for
  //    OpsSeenS with the page open (the panel in view, not scrolled away), the TUNE zoom open with the mark drawn on it for TuneSeenS.
  //    0: as before (the page drawn with the line on it; 3 s listening near the carrier).
