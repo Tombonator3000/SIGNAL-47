@@ -36,6 +36,7 @@ struct FS47GroundFxParts
 {
  TArray<TWeakObjectPtr<UDecalComponent>> FxPrint,FxHalo; TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FxPrintMid,FxHaloMid;
  TStrongObjectPtr<UObject> FxDecalMat,FxWhite,FxFlat,FxDustOrh; bool bFxChar=false; // (the maps are UTexture2D)
+ TStrongObjectPtr<UObject> FxSoilColor,FxSoilNormal,FxSoilOrh; // GROUND-FX2-20261203: the FAB soil scan (S47HiveMark::GroundFxSoilColor ..)
  uint32 FxKey[4]={}; bool bFxUsed[4]={}; bool bFxScorchLaid[4]={};
  TWeakObjectPtr<UNiagaraComponent> FxDust,FxEmber; bool bFxNiagaraTried=false;
  /** Back to nothing made (a new scene: the old one's pieces went with it). */
@@ -45,6 +46,8 @@ struct FS47GroundFxParts
  /** Exactly four of each: the decals can be drawn. */
  bool Whole() const;
  int32 Count() const { return FxPrint.Num() + FxHalo.Num() + FxPrintMid.Num() + FxHaloMid.Num(); }
+ /** The soil scan's three maps are held (the imprint and the dust are dirt, not a flat colour). */
+ bool Soil() const { return FxSoilColor.IsValid() && FxSoilNormal.IsValid() && FxSoilOrh.IsValid(); }
 };
 
 class FS47FarmSite
@@ -181,6 +184,9 @@ public:
  void YieldToDoors(){if(Visit>=1&&Visit<=3)EndVisit(true);}
  // After being taken, no new visit before this clock.
  void SetCalm(double Until){CalmUntil=Until;}
+ // GROUND-FX2-20261203 (-S47MarkWorldShots): the marks' dust settling started now, as the lamp's first fall on them starts it in play.
+ // False: no mark drawn as decals or no dust here.
+ bool TestGroundDust();
  // NEAR-CONTACT-20261117: a test's or F10's readied visit is forced: past the rhythm's two near-contact refusals (FS47Rhythm::May:
  // first_days, near_rare), on any night and hour; everything else still asks. Spent when a visit begins.
  void TestReadyVisit(){Visit=0;VisitDwell=0;bSiteForced=true;ForcedNight=-1;}
