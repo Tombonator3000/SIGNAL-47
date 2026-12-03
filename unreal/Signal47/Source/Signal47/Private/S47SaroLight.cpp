@@ -19,8 +19,10 @@ namespace S47SaroLightLocal
 		TEXT("SARO-LIGHT: each SARO lamp's brightness differs by up to this share (a hash of its name; its colour a little warmer or cooler with it). 0: all alike."));
 	TAutoConsoleVariable<int32> CvFlicker(TEXT("s47.look.SaroLightFlicker"), 1,
 		TEXT("SARO-LIGHT: 1 the annex's south wall pack (AnnexSouth) is failing: steady with a faint wobble, every 11 to 17 s a spell of dips (2.5 a second at most; calm flashes: a slow sag). 0: steady."));
-	TAutoConsoleVariable<float> CvMercury(TEXT("s47.look.SaroLightMercury"), 1.f,
-		TEXT("SARO-LIGHT: how far the dish field's six posts go from the feed's orange toward colour-corrected mercury (a green-white, not the alien light's cyan). 0: orange as before."));
+	// (0 by default: a new main colour needs Tom's yes, ART_BIBLE; -S47SaroLightShots shoots the dish field at 1 too, for his choice)
+	constexpr float DefaultMercury = 0.f;
+	TAutoConsoleVariable<float> CvMercury(TEXT("s47.look.SaroLightMercury"), DefaultMercury,
+		TEXT("SARO-LIGHT: how far the dish field's six posts go from the feed's orange toward colour-corrected mercury (a green-white, not the alien light's cyan). 0 (default, awaiting Tom's yes): orange as before."));
 	TAutoConsoleVariable<int32> CvAirKeyOnly(TEXT("s47.look.SaroLightAirKeyOnly"), 1,
 		TEXT("SARO-LIGHT: 1 of SARO's site lamps only the five key lamps are lifted into the air and get S47LampLift's fog pockets (the global fog untouched); 0: every lamp as LampLift chooses."));
 	TAutoConsoleVariable<float> CvBounce(TEXT("s47.look.SaroLightBounce"), 1.25f,
@@ -292,13 +294,19 @@ float FS47SaroLight::Bounce(const ULightComponent* L)
 
 float FS47SaroLight::FieldBounce() { return On() ? FMath::Clamp(SSL::CvBounce.GetValueOnGameThread(), 0.f, 4.f) : 1.f; }
 
+FLinearColor FS47SaroLight::ArrayColourFor(bool bOn, int32 Index, const FLinearColor& Colour, bool bRed, float Mercury, float Vary)
+{
+	const float Amount = FMath::Clamp(Mercury, 0.f, 1.f);
+	if (bRed || !bOn || Amount <= 0.f) return Colour;
+	const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
+	const float V = SSL::Signed(uint32(Index + 1) * 2654435761u) * FMath::Clamp(Vary, 0.f, .3f);
+	const FLinearColor Lamp = FLinearColor(SSL::Mercury.R * (1.f + .4f * V), SSL::Mercury.G, SSL::Mercury.B * (1.f - .6f * V)) * Peak;
+	return FMath::Lerp(Colour, Lamp, Amount);
+}
+
 FLinearColor FS47SaroLight::ArrayColour(int32 Index, const FLinearColor& Colour, bool bRed)
 {
-	if (bRed || !On()) return Colour;
-	const float Peak = FMath::Max3(Colour.R, Colour.G, Colour.B);
-	const float V = SSL::Signed(uint32(Index + 1) * 2654435761u) * FMath::Clamp(SSL::CvVary.GetValueOnGameThread(), 0.f, .3f);
-	const FLinearColor Lamp = FLinearColor(SSL::Mercury.R * (1.f + .4f * V), SSL::Mercury.G, SSL::Mercury.B * (1.f - .6f * V)) * Peak;
-	return FMath::Lerp(Colour, Lamp, FMath::Clamp(SSL::CvMercury.GetValueOnGameThread(), 0.f, 1.f));
+	return ArrayColourFor(On(), Index, Colour, bRed, SSL::CvMercury.GetValueOnGameThread(), SSL::CvVary.GetValueOnGameThread());
 }
 
 float FS47SaroLight::ArrayVary(int32 Index)
@@ -452,6 +460,14 @@ bool FS47SaroLight::SelfTest(TArray<FString>& Lines)
 			CalmMin = FMath::Min(CalmMin, C); CalmStep = FMath::Max(CalmStep, FMath::Abs(C - Prev)); Prev = C;
 		}
 		Check(Worst <= 3 && CalmMin > .4f && CalmStep < .02f, FString::Printf(TEXT("the failing pack dips at most %d a second (3 allowed); calm flashes a slow sag to %.2f"), Worst, CalmMin));
+	}
+	// the dish field stays orange by default (a new main colour needs Tom's yes); mercury only when asked, never on the alarm's red
+	{
+		const FLinearColor Orange = FLinearColor(1.f, .33f, .06f);
+		const FLinearColor Asked = ArrayColourFor(true, 2, Orange, false, 1.f, .07f);
+		Check(SSL::DefaultMercury == 0.f && ArrayColourFor(true, 2, Orange, false, SSL::DefaultMercury, .07f).Equals(Orange) && ArrayColourFor(false, 2, Orange, false, 1.f, .07f).Equals(Orange)
+			&& ArrayColourFor(true, 2, Orange, true, 1.f, .07f).Equals(Orange) && Asked.G > Asked.R * .9f && FMath::IsNearlyEqual(FMath::Max3(Asked.R, Asked.G, Asked.B), 1.f, .1f),
+			TEXT("the dish field's posts orange as today by default (s47.look.SaroLightMercury 0); mercury green-white at 1, its brightness kept; the alarm's red never tinted"));
 	}
 	Check(FMath::Abs(VaryOf(TEXT("Yard01"), .07f) - 1.f) <= .0701f && VaryOf(TEXT("Yard01"), 0.f) == 1.f && VaryOf(TEXT("Yard01"), .07f) != VaryOf(TEXT("Yard02"), .07f),
 		TEXT("each lamp a slightly different brightness (within the variation), all alike at 0"));

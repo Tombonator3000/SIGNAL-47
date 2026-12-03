@@ -24,7 +24,8 @@ class UStaticMeshComponent;
  *    one failing pack (AnnexSouth) that sags and stutters in spells (never more than 2.5 dips a second; with calm flashes a slow sag).
  *    The key fixtures' lenses count as emissive light sources for Lumen; SARO's lamps bounce a little more (warm walls and ground,
  *    no ambient lift).
- *  - the dish field (AS47Web::ArrayLights, the six field posts): colour-corrected mercury, a green-white (not the alien light's cyan),
+ *  - the dish field (AS47Web::ArrayLights, the six field posts): orange as today by default; s47.look.SaroLightMercury 1 makes them
+ *    colour-corrected mercury, a green-white (not the alien light's cyan), awaiting Tom's yes (ART_BIBLE: no new main colour without it);
  *    each post a little different; shadows on Medium/High within 80 m, no volumetric shadow.
  *  - the control room: the four CRTs light the operator's desk (more lumens, a longer reach, wider barn doors), the desk lamps a tighter
  *    pool with crisper shadows, the ceiling tubes' barn doors longer and a tenth dimmer (darker corners), and at night two of the six
@@ -32,7 +33,7 @@ class UStaticMeshComponent;
  *
  * s47.look.SaroLight 1 (default); 0: every one of these lights exactly as before (each value it changed is given back).
  * -S47SaroLightShots=<dir>: four fixed SARO views at 23:00 on High, each with the switch 0 then 1 (before_*.png / after_*.png), the GPU
- * milliseconds of each logged, then the game quits. Needs an isolated developer profile (-UserDir=).
+ * milliseconds of each logged; the dish field once more with s47.look.SaroLightMercury 1 (after_dishfield_mercury.png), then the game quits. Needs an isolated developer profile (-UserDir=).
  */
 struct SIGNAL47_API FS47SaroLight
 {
@@ -73,6 +74,7 @@ struct SIGNAL47_API FS47SaroLight
 	static float FieldBounce();
 	/** S47Lighting: a field post's colour (mercury), its candela's variation, its shadows; Index 0..5, bRed the alarm's red event */
 	static FLinearColor ArrayColour(int32 Index, const FLinearColor& Colour, bool bRed);
+	static FLinearColor ArrayColourFor(bool bOn, int32 Index, const FLinearColor& Colour, bool bRed, float Mercury, float Vary);
 	static float ArrayVary(int32 Index);
 	static bool ArrayShadow(USpotLightComponent* L, bool bOld, bool bLit, int32 Shadows, int32 Detail, float DistM);
 	/** the field's and the yard's feed this frame (for the window spill) */

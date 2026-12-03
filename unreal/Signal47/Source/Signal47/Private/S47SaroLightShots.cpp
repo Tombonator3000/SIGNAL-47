@@ -66,6 +66,8 @@ namespace S47SaroLightShotsLocal
 	struct FState
 	{
 		int32 Index = 0, Drift = 0, WasOn = 1;
+		float WasMercury = 0.f, MercuryMs = 0.f;
+		bool bMercury = false, bMercuryDone = false;
 		bool bAfter = false, bDone = false, bExit = true, bHadCinematic = false, bPrevCinematic = false, bHadGraphics = false;
 		EPhase Phase = EPhase::Place;
 		FString Dir, Pending;
@@ -78,6 +80,10 @@ namespace S47SaroLightShotsLocal
 	};
 	IConsoleVariable* Switch() { return IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLight")); }
 	void SetSwitch(int32 V) { if (IConsoleVariable* C = Switch()) C->Set(V, ECVF_SetByCode); }
+	// the dish field's mercury (0 by default, awaiting Tom's yes): shot once more at 1 so he can choose
+	IConsoleVariable* MercuryVar() { return IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.SaroLightMercury")); }
+	void SetMercury(float V) { if (IConsoleVariable* C = MercuryVar()) C->Set(V, ECVF_SetByCode); }
+	bool IsDishField(int32 Index) { return Index >= 0 && Index < ViewCount && FCString::Strcmp(Views[Index].Name, TEXT("dish-field")) == 0; }
 }
 namespace SLS = S47SaroLightShotsLocal;
 
@@ -89,6 +95,8 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 	State->Dir = Dir;
 	State->bExit = !FParse::Param(FCommandLine::Get(), TEXT("S47SaroLightShotsNoExit"));
 	State->WasOn = SLS::Switch() ? SLS::Switch()->GetInt() : 1;
+	State->WasMercury = SLS::MercuryVar() ? SLS::MercuryVar()->GetFloat() : 0.f;
+	SLS::SetMercury(0.f); // (before and after as the game ships)
 	const TWeakObjectPtr<AS47Web> Self = W;
 	W->GetWorldTimerManager().SetTimer(State->Timer, [Self, State]
 	{
@@ -101,6 +109,7 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 			State->bDone = true;
 			Web->GetWorldTimerManager().ClearTimer(State->Timer);
 			SLS::SetSwitch(State->WasOn);
+			SLS::SetMercury(State->WasMercury);
 			if (State->bHadGraphics) Web->ApplyGraphicsSettings(State->Graphics);
 			M->Story->SetPaused(false);
 			if (State->bHadCinematic) M->Story->SetCinematic(State->bPrevCinematic);
@@ -110,7 +119,7 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 				for (int32 I = 0; I < SLS::ViewCount; ++I)
 					Sum += FString::Printf(TEXT("%s%s %.2f -> %.2f ms (%+.0f%%)"), I ? TEXT("; ") : TEXT(""), SLS::Views[I].Name, State->Ms[I][0], State->Ms[I][1],
 						State->Ms[I][0] > 0 ? (State->Ms[I][1] / State->Ms[I][0] - 1) * 100 : 0.0);
-				UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light shots done, %d pictures in %s; GPU before -> after: %s"), SLS::ViewCount * 2, *State->Dir, *Sum);
+				UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light shots done, %d pictures in %s; GPU before -> after: %s; dish field with mercury %.2f ms"), SLS::ViewCount * 2 + 1, *State->Dir, *Sum, State->MercuryMs);
 			}
 			else UE_LOG(LogS47SaroLightShots, Error, TEXT("S47: saro light shots FAIL %s"), *Why);
 			if (State->bExit) { if (bPass) FPlatformMisc::RequestExit(false); else FPlatformMisc::RequestExitWithStatus(false, 1); }
@@ -123,8 +132,18 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 				UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light picture written %s"), *State->Pending);
 				State->Pending.Empty();
 				if (!State->bAfter) { State->bAfter = true; State->Phase = SLS::EPhase::Switch; State->Since = Now; State->SinceFrame = GFrameCounter; SLS::SetSwitch(1); }
-				else if (++State->Index >= SLS::ViewCount) Finish(true, TEXT("complete"));
-				else { State->bAfter = false; State->Phase = SLS::EPhase::Place; }
+				else if (SLS::IsDishField(State->Index) && !State->bMercuryDone)
+				{
+					// the dish field once more, the posts mercury (after_dishfield_mercury.png), for Tom's choice
+					State->bMercuryDone = true; State->bMercury = true; SLS::SetMercury(1.f);
+					State->Phase = SLS::EPhase::Switch; State->Since = Now; State->SinceFrame = GFrameCounter;
+				}
+				else
+				{
+					if (State->bMercury) { State->bMercury = false; SLS::SetMercury(0.f); }
+					if (++State->Index >= SLS::ViewCount) Finish(true, TEXT("complete"));
+					else { State->bAfter = false; State->Phase = SLS::EPhase::Place; }
+				}
 			}
 			else if (Now - State->RequestedAt > 15) Finish(false, TEXT("a requested PNG was not completely written within 15 seconds"));
 			return;
@@ -196,15 +215,16 @@ void FS47SaroLight::BeginShots(AS47Web* W)
 			const double Median = State->Gpu.Num() ? State->Gpu[State->Gpu.Num() / 2] : 0.0;
 			double Sum = 0; for (const double G : State->Gpu) Sum += G;
 			const double Mean = State->Gpu.Num() ? Sum / State->Gpu.Num() : 0.0;
-			State->Ms[State->Index][State->bAfter ? 1 : 0] = Median;
-			const FString Name = FString::Printf(TEXT("%s_%s.png"), State->bAfter ? TEXT("after") : TEXT("before"), V.Name);
+			if (State->bMercury) State->MercuryMs = float(Median);
+			else State->Ms[State->Index][State->bAfter ? 1 : 0] = Median;
+			const FString Name = State->bMercury ? FString(TEXT("after_dishfield_mercury.png")) : FString::Printf(TEXT("%s_%s.png"), State->bAfter ? TEXT("after") : TEXT("before"), V.Name);
 			const FString File = State->Dir / Name;
 			IFileManager::Get().MakeDirectory(*State->Dir, true);
 			if (IFileManager::Get().FileExists(*File)) { Finish(false, TEXT("refusing to overwrite a picture (give a new -S47SaroLightShots=<dir>)")); return; }
 			if (M->UI) M->UI->ClearToasts();
 			FScreenshotRequest::RequestScreenshot(File, true, false);
-			UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light picture %s view=%s switch=%d clock=%s preset=%s GPU median %.2f ms mean %.2f ms (%d samples) eye=%.2f,%.2f yaw=%.3f pitch=%.3f"),
-				*Name, V.Name, State->bAfter ? 1 : 0, *M->Story->ClockText(), *Web->GetGraphicsSettings().PresetId(), Median, Mean, State->Gpu.Num(),
+			UE_LOG(LogS47SaroLightShots, Display, TEXT("S47: saro light picture %s view=%s switch=%d (2: with mercury) clock=%s preset=%s GPU median %.2f ms mean %.2f ms (%d samples) eye=%.2f,%.2f yaw=%.3f pitch=%.3f"),
+				*Name, V.Name, State->bAfter ? (State->bMercury ? 2 : 1) : 0, *M->Story->ClockText(), *Web->GetGraphicsSettings().PresetId(), Median, Mean, State->Gpu.Num(),
 				M->Player->Pos.X, M->Player->Pos.Z, M->Player->Yaw, M->Player->Pitch);
 			State->Pending = File; State->RequestedAt = Now;
 			State->Phase = SLS::EPhase::Shot;
