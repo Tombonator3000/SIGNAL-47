@@ -2,7 +2,7 @@
 
 Blender, background, CPU only, no render:
 
-    blender -b -t 4 --python-exit-code 1 --python prepare.py -- [--source GLB] [--out DIR] [--tris 35000] [--height 2.05] [--uv bake|keep]
+    blender -b -t 4 --python-exit-code 1 --python prepare.py -- [--source GLB] [--out DIR] [--tris 35000] [--height 1.96] [--uv bake|keep]
 
 What it does, in the frame of Tools/triponpcs/prepare.py (the old SM_Tripo_shadow_man's recipe):
   * imports the GLB, joins its meshes, turns him to face Blender -Y (found from the toes, logged; --yaw overrides), scales him to
@@ -45,7 +45,9 @@ def args():
     p.add_argument('--source', default=str(DEFAULT_SOURCE))
     p.add_argument('--out', default=str(DEFAULT_OUT))
     p.add_argument('--tris', type=int, default=35000)
-    p.add_argument('--height', type=float, default=2.05, help='metres, crown to sole')
+    # The old SM_Tripo_shadow_man is 1.96 m (triponpcs/roles.json and its manifest's bounds); the game's framing (beam_figure,
+    # horizon_figure, shadeglow, the eye line) is set to it, so the new one stands as tall. (S47TripoNew's 2.45 is the Bigfoot's own.)
+    p.add_argument('--height', type=float, default=1.96, help='metres, crown to sole')
     p.add_argument('--size', type=int, default=2048)
     p.add_argument('--uv', choices=('bake', 'keep'), default='bake')
     p.add_argument('--yaw', type=float, default=None, help='degrees about Z instead of the toe-found facing')

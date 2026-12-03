@@ -310,6 +310,10 @@ bool Concluding(const FString& Text){const FString L=Text.ToLower();for(const TC
  // a model. Colour 0 keeps a model's own materials.
  struct FPiece{const TCHAR* Mesh;FVector At;FVector Size;double Yaw,Pitch,Roll;uint32 Colour;float Glow;bool bHit;};
  struct FLampDef{FVector At;uint32 Colour;float Lumens;float Radius;};
+ // SHADE-NEW-20261203: the shade's one part, for the shade prop and the shadow crossing alike (Prop): the old figure painted near
+ // black as before, Tom's V2 in its own matte charcoal (Colour 0 keeps the mesh's material).
+ constexpr uint32 OldShadePaint=0x0c0c0eu;
+ FPiece ShadePiece(const TCHAR* Path){return {Path,FVector::ZeroVector,FVector(1),0,0,0,S47RoadGlimpse::IsOldShade(Path)?OldShadePaint:0u,0,false};}
 
  // Seven head standing close in a ring, every one facing -z (the herd's own way round: S47Herd, yaw 0 faces -z).
  TArray<FPiece> CattleParts()
@@ -2381,7 +2385,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  {
   const TCHAR* Shade=S47RoadGlimpse::ShadePath();
   if(!Exists(Shade))return nullptr;
-  Spec.Add({Shade,FVector::ZeroVector,FVector(1),0,0,0,S47RoadGlimpse::IsOldShade(Shade)?0x0c0c0eu:0u,0,false});
+  Spec.Add(S47Hap::ShadePiece(Shade));
  }
  // N1110 (N1110-3): the eyes at the window (eyes_window): two big dark glossy eyes with a faint wet glint each, in the suggestion of a
  // pale grey face, mostly dark. Local +z is the side turned to the player (PoseProp's yaw, as the figures'). The glints are faint
@@ -2497,7 +2501,8 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  else if(Kind.StartsWith(TEXT("glimpse_")))
  {
   const TCHAR* Body=S47RoadGlimpse::PathOf(Kind.Mid(8));if(!Body||!Exists(Body))return nullptr;
-  Spec.Add({Body,FVector::ZeroVector,FVector(1),0,0,0,Kind==TEXT("glimpse_shadow")&&S47RoadGlimpse::IsOldShade(Body)?0x0c0c0eu:0u,0,false}); // (SHADE-NEW-20261203: the new one its own)
+  if(Kind==TEXT("glimpse_shadow"))Spec.Add(S47Hap::ShadePiece(Body)); // (SHADE-NEW-20261203: the old one painted, the new one its own)
+  else Spec.Add({Body,FVector::ZeroVector,FVector(1),0,0,0,0u,0,false});
  }
  else if(Kind==TEXT("roadtracks_low")||Kind==TEXT("roadtracks_tall"))Spec=S47Hap::RoadTrackParts(Kind==TEXT("roadtracks_low"));
  // NIGHT31-PLACES-20261114 (S47NightPlaces.cpp): a lamp carried low among the graves, a lamp in the line shack's window (as the lit
@@ -9455,6 +9460,14 @@ bool FS47Happenings::SelfTest(TArray<FString>& Lines)
  // SHADE-NEW-20261203: the hairy one's stand-in is the old shade's figure whatever s47.cryptid.NewShade says; the new one is the shade's only.
  Check(FCString::Strcmp(S47Hap::HairyStandIn,S47RoadGlimpse::OldShadePath)==0&&FCString::Strcmp(S47Hap::HairyStandIn,S47RoadGlimpse::NewShadePath)!=0,
   TEXT("the hairy one's stand-in keeps the old figure; the new Shadow Man is the shade's alone"));
+ // The shade's part as Prop builds it for "shade" and "glimpse_shadow": the old figure painted near black, the new one unpainted (its own
+ // charcoal material), both whole size at the prop's pivot.
+ {
+  const S47Hap::FPiece Old=S47Hap::ShadePiece(S47RoadGlimpse::OldShadePath),New=S47Hap::ShadePiece(S47RoadGlimpse::NewShadePath);
+  Check(Old.Mesh==S47RoadGlimpse::OldShadePath&&Old.Colour==0x0c0c0eu&&New.Mesh==S47RoadGlimpse::NewShadePath&&New.Colour==0u&&Old.Glow==0&&New.Glow==0
+   &&Old.Size==FVector(1)&&New.Size==FVector(1)&&!Old.bHit&&!New.bHit,
+   TEXT("the shade's part: the old figure painted 0c0c0e, the new one in its own material, neither glowing"));
+ }
  OK&=S47FigureRig::SelfTest(Lines); // (RIG-NORDIC-COSMIC-20261122: the Nordic's and the Cosmic one's clips by name, the turn, the gait, the fallback)
  OK&=FS47Grade::SelfTest(Lines); // SCEN-GRADE-20261122
  OK&=S47FigureLife::SelfTest(Lines); // FIGURE-LIFE-20261122: J to N given life by code (s47.scen.Life)

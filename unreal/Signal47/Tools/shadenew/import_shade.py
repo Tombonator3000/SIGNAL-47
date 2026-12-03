@@ -58,12 +58,18 @@ def main():
     height = bounds.max.z - bounds.min.z
     require('expected height', abs(height - row['height_m'] * 100) < .5, (height, row['height_m']))
     require('foot pivot', abs(bounds.min.z) < .5, bounds.min.z)
+    # The game frames the shade by the old figure's height: the new one within 3 percent of it, read from the old asset itself.
+    old_mesh = R.E.load_asset(OLD)
+    require('old figure to measure against', isinstance(old_mesh, unreal.StaticMesh), OLD)
+    old_box = old_mesh.get_bounding_box()
+    old_height = old_box.max.z - old_box.min.z
+    require('as tall as the old figure (3%)', abs(height - old_height) <= .03 * old_height, (height, old_height))
     # Blender -Y forward lands on UE +Y (the old figure's way). Only a hint: toes and face out in front of heels and back.
     if not bounds.max.y > -bounds.min.y:
         unreal.log_warning('SHADE NEW: more of him behind the pivot than in front; check that he faces +Y (%.1f, %.1f)' % (bounds.min.y, bounds.max.y))
     require('saved', R.E.save_loaded_asset(mesh, only_if_is_dirty=False))
     require('the old figure is untouched', R.E.does_asset_exist(OLD) == old_before)
-    result = {'mesh': mesh.get_path_name(), 'material': material.get_path_name(), 'height_cm': height,
+    result = {'mesh': mesh.get_path_name(), 'material': material.get_path_name(), 'height_cm': height, 'old_height_cm': old_height,
               'bounds_cm': [[bounds.min.x, bounds.min.y, bounds.min.z], [bounds.max.x, bounds.max.y, bounds.max.z]],
               'lods': R.S.get_lod_count(mesh), 'triangles_blender': row['triangles']}
     (ROOT / 'imported.json').write_text(json.dumps(result, indent=2) + '\n')
