@@ -2,6 +2,8 @@
 #include "S47ArrayShot.h"
 #include "S47FieldRadio.h"
 #include "S47SaroAnchors.h"
+#include "S47LoudSlots.h"
+#include "S47TownAnchors.h"
 #include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmAnchors.h"
@@ -74,6 +76,15 @@
 // Nothing of normal play: the hook needs this flag and a /tmp UserDir; no player-facing text.
 //   -S47Freeform -S47Relaunched -S47AnchorShots=/tmp/s47-anchor/shots -UserDir=/tmp/s47-anchor -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
 //   D alone: the same with -S47AnchorShotsD=only
+//   T  (optional, ANCHOR-TOWN-20261204: -S47AnchorShotsT after the rest, -S47AnchorShotsT=only alone) Caliche's six anchors (S47TownAnchors.h),
+//      each from its Seat on its own night at its own hour by the clock (TestAdvance, forward only): town:church_tower night 11 23:15,
+//      town:church_side_door 12 22:30, town:gas_forecourt 17 22:30, town:diner_window 17 23:00, town:room6_window 22 23:30, town:plaza_marquee
+//      29 23:00. In the anchor's area (road, diner, saro), the player put on the Seat and checked there (indoors as the Seat is), facing away
+//      from the Stage; the act by its own gates and the night's loud book (no "shows" line in 15 s: FORCED, the book switched off for that
+//      anchor, labelled); then tN_away.png, the view on what is shown held 3 s, tN_look.png, and its gaze line ("S47: gaze <id> seen"
+//      wanted). The church's two yield while the week-two case holds the church: UNVERIFIED, said so. On night 29 the refuge line too.
+//      s47.anchor.Town 0: T is SKIP.
+//   T alone: -S47AnchorShotsT=only
 namespace S47AnchorShotsLocal
 {
  constexpr int32 AsNight=8;
@@ -111,6 +122,9 @@ namespace S47AnchorShotsLocal
   FString ModeC=TEXT("not started");
   int32 DMode=0; // ANCHOR-SHOTS-D-20261203: 0 no part D, 1 after the rest, 2 D alone
   FString ModeD=TEXT("not started");
+  int32 TMode=0; // ANCHOR-TOWN-20261204: 0 no part T, 1 after the rest, 2 T alone
+  FString ModeT=TEXT("not started");
+  int32 TI=0;bool bTForced=false,bTEnter=false;
   bool bDForced=false,bDTurned=false; // FORCED: the test asks the hold itself; the dishes turned by it
   double DPastAt=-1,DHopAt=-1; // the age the clock passed 00:41 at; the last hop
   bool bSkip=false,bGazeLog=true;
@@ -127,6 +141,16 @@ namespace S47AnchorShotsLocal
  };
  FAsRun AsRun;
  constexpr double AsDHour=24.5;     // night 1, 00:30
+ // ANCHOR-TOWN-20261204: part T's six, in the clock's order (forward only): the anchor, its night, the hour of day, its area
+ struct FAsTownRow{S47TownAnchors::EAnchor K;int32 Night;double Hour;const TCHAR* Area;};
+ const FAsTownRow AsTown[]={
+  {S47TownAnchors::EAnchor::ChurchTower,11,23.25,TEXT("road")},
+  {S47TownAnchors::EAnchor::ChurchSideDoor,12,22.5,TEXT("road")},
+  {S47TownAnchors::EAnchor::GasForecourt,17,22.5,TEXT("road")},
+  {S47TownAnchors::EAnchor::DinerWindow,17,23.,TEXT("diner")},
+  {S47TownAnchors::EAnchor::Room6Window,22,23.5,TEXT("saro")},
+  {S47TownAnchors::EAnchor::PlazaMarquee,29,23.,TEXT("road")},
+ };
  constexpr double AsLumaMin=4.;     // a picture's mean luminance (0..255) under this is black
  // The mean luminance (Rec. 709, 0..255) of a PNG on disk, sampled over some 20000 pixels; false with Why when it cannot be read
  bool AsLuma(const FString& File,double& Out,FString& Why)
@@ -196,6 +220,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    AsNight,S47FarmAnchors::On()?1:0,S47Gaze::LogOn()?1:0,*AsRun.ModeA,*AsRun.ModeB);
   if(AsRun.CMode!=0)Out+=FString::Printf(TEXT("C control room window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeC);
   if(AsRun.DMode!=0)Out+=FString::Printf(TEXT("D night 1's turn at 00:41 from the window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeD);
+  if(AsRun.TMode!=0)Out+=FString::Printf(TEXT("T Caliche's six anchors (s47.anchor.Town %d): %s\n\n"),S47TownAnchors::On()?1:0,*AsRun.ModeT);
   for(const FAsStep& S:AsRun.Steps)
   {
    Out+=FString::Printf(TEXT("%-10s %s: %s\n"),*S.Verdict,*S.Name,*S.Detail);
@@ -215,7 +240,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Finish(bAll,FString::Printf(TEXT("anchor shots: %s (%s)"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("every step held"):TEXT("a step failed"),*Why));
   FPlatformMisc::RequestExit(false);
  };
- const double Bound=(AsRun.CMode==1?660.:480.)+(AsRun.DMode!=0?300.:0.); // (ANCHOR-SHOTS-D: a restart and the clock to 00:41)
+ const double Bound=(AsRun.CMode==1?660.:480.)+(AsRun.DMode!=0?300.:0.)+(AsRun.TMode!=0?540.:0.); // (ANCHOR-SHOTS-D: a restart and the clock to 00:41; T: six anchors)
  if(Age>Bound){AsStep(TEXT("time bound"),TEXT("FAIL"),FString::Printf(TEXT("%.0f s passed at stage %d"),Bound,Stage));End(TEXT("time bound"));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Hud||!M->Freeform->FarmSite||!M->Freeform->Director)return;
  if(Hold>0){Hold-=Dt;return;}
@@ -258,6 +283,16 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    AsRun.CMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsC="),CArg)&&CArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsC"))?1:0;
    FString DArg;
    AsRun.DMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsD="),DArg)&&DArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsD"))?1:0;
+   FString TArg;
+   AsRun.TMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsT="),TArg)&&TArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsT"))?1:0;
+  }
+  if(AsRun.TMode==2)
+  {
+   // ANCHOR-TOWN-20261204: T alone, A to D not run
+   AsRun.ModeA=AsRun.ModeB=TEXT("not run (-S47AnchorShotsT=only)");
+   if(AsRun.CMode!=0||AsRun.DMode!=0){AsRun.CMode=AsRun.DMode=0;AsNote(TEXT("-S47AnchorShotsT=only: parts C and D not run"));}
+   AsRun.bGazeLog=S47Gaze::LogOn();
+   Go(100,.5);return;
   }
   if(AsRun.DMode==2)
   {
@@ -614,7 +649,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(!Left.IsEmpty())AsNote(TEXT("B: ")+Left.TrimStartAndEnd());
   Go(50,.5);return;
  }
- if(Stage==50){Lamp(false);if(AsRun.CMode==1){Go(60,.5);return;}if(AsRun.DMode==1){Go(80,.5);return;}End(TEXT("both anchors run"));return;}
+ if(Stage==50){Lamp(false);if(AsRun.CMode==1){Go(60,.5);return;}if(AsRun.DMode==1){Go(80,.5);return;}if(AsRun.TMode==1){Go(100,.5);return;}End(TEXT("both anchors run"));return;}
 
  // ======== C: saro:ctrl_window (ANCHOR-SARO-20261203, optional) ========
  // ---- 60: the player in the control room on the window Seat, facing away from the glass ----
@@ -728,6 +763,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   else AsStep(TEXT("C6 gaze line 'S47: gaze saro:ctrl_window seen'"),Gz.Contains(TEXT("S47: gaze saro:ctrl_window seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line for saro:ctrl_window")):Gz.TrimStartAndEnd());
   if(D.ActiveEvent()==TEXT("dusk_orb"))D.CancelForTest();
   if(AsRun.DMode==1){Go(80,.5);return;}
+  if(AsRun.TMode==1){Go(100,.5);return;}
   End(AsRun.CMode==2?TEXT("the window anchor run"):TEXT("the three anchors run"));return;
  }
  // ======== D: saro:ctrl_window on night 1's turn at 00:41 (ANCHOR-SHOTS-D-20261203, optional) ========
@@ -900,6 +936,152 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
    FString V,Rest;L.Split(TEXT(" "),&V,&Rest);
    AsStep(TEXT("D6 not black"),V==TEXT("PASS")?TEXT("PASS"):V==TEXT("FAIL")?TEXT("FAIL"):TEXT("UNVERIFIED"),Rest);
   }
+  if(AsRun.TMode==1){Go(100,.5);return;}
   End(AsRun.DMode==2?TEXT("night 1's turn from the window run"):TEXT("the anchors and night 1's turn run"));return;
+ }
+ // ======== T: Caliche's anchors (ANCHOR-TOWN-20261204, optional) ========
+ if(Stage<100||Stage>=200)return;
+ // ---- 100: the switch ----
+ if(Stage==100)
+ {
+  Clear();Lamp(false);
+  if(!S47TownAnchors::On())
+  {
+   AsRun.ModeT=TEXT("SKIP (s47.anchor.Town 0)");
+   AsStep(TEXT("T the town's anchors"),TEXT("SKIP"),TEXT("s47.anchor.Town is 0: the town's anchors are off, nothing started"));
+   End(TEXT("s47.anchor.Town 0"));return;
+  }
+  AsRun.ModeT=TEXT("natural (each Seat on its night at its hour by the clock; the anchor's own gates and the night's loud book; only the view is turned by the test)");
+  AsRun.TI=0;AsRun.bTEnter=false;AsRun.bTForced=false;
+  Go(101,.5);return;
+ }
+ const int32 TCount=UE_ARRAY_COUNT(AsTown);
+ if(AsRun.TI>=TCount)
+ {
+  S47LoudSlots::SetForTest(-1);D.TestHush(false);
+  End(AsRun.TMode==2?TEXT("the town's anchors run"):TEXT("the anchors and the town's run"));return;
+ }
+ const FAsTownRow& TR=AsTown[AsRun.TI];
+ const S47TownAnchors::FDef& TD=S47TownAnchors::Def(TR.K);
+ const FString Tag=FString::Printf(TEXT("T%d %s"),AsRun.TI+1,TD.Id);
+ const auto TNext=[&](){if(AsRun.bTForced)S47LoudSlots::SetForTest(-1);AsRun.bTForced=false;AsRun.bTEnter=false;++AsRun.TI;Go(101,1.);};
+ const auto TLine=[&](const TCHAR* After)->FString{return Heard(*(FString(TEXT("S47: anchor "))+TD.Id+After));};
+ // what is shown now (else the Stage; else ahead)
+ const auto TStage=[&]()->FVector
+ {
+  FVector V;
+  if(S47TownAnchors::ShownAt(V))return V;
+  if(S47TownAnchors::StageScene(M,TR.K,V))return V;
+  return FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z-10);
+ };
+ const auto TAway=[&]()
+ {
+  const FVector St=TStage(),Eye(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z);
+  const FVector Flat=FVector(St.X-Eye.X,0,St.Z-Eye.Z).GetSafeNormal();
+  AsAim(P,Eye-(Flat.IsNearlyZero()?FVector(0,0,1):Flat)*10.);
+ };
+ // ---- 101: the area and the clock (forward only) ----
+ if(Stage==101)
+ {
+  Clear();Lamp(false);D.TestHush(true);F.TestLiveRules();F.TestEndFirstShift();
+  if(M->World->bDriving){M->World->StopDriving();return;}
+  if(M->World->bBusy){if(Age-At>40){AsStep(Tag+TEXT(" 0 its area"),TEXT("FAIL"),TEXT("the world stayed busy 40 s"));TNext();}return;}
+  if(M->World->Area!=TR.Area)
+  {
+   if(!AsRun.bTEnter){AsRun.bTEnter=true;M->World->Enter(TR.Area);return;}
+   if(Age-At>40){AsStep(Tag+TEXT(" 0 its area"),TEXT("FAIL"),FString::Printf(TEXT("not in %s in 40 s (in %s)"),TR.Area,*M->World->Area));TNext();}
+   return;
+  }
+  const double H=S47TownAnchors::NightHourOf(TR.Hour);
+  const double Want=double(TR.Night-1)*86400.+H*3600.;
+  if(F.Clock()<Want)F.TestAdvance(Want-F.Clock());
+  const int32 NightT=FS47FreeformSession::NightOf(F.Clock());
+  const double HourT=FMath::Fmod(F.Clock(),86400.)/3600.;
+  AsNote(FString::Printf(TEXT("%s: night %d %.2f h (wanted night %d %.2f h), in %s, seed %d"),*Tag,NightT,HourT,TR.Night,TR.Hour,*M->World->Area,F.Seed()));
+  if(NightT!=TR.Night||!S47TownAnchors::OpenOn(TD,NightT,HourT))
+  {
+   AsStep(Tag+TEXT(" 0 its night and hour"),TEXT("FAIL"),FString::Printf(TEXT("night %d %.2f h: not open (the clock went past it, or the table moved)"),NightT,HourT));
+   TNext();return;
+  }
+  Go(102,2.);return;
+ }
+ // ---- 102: on the Seat, facing away from the Stage ----
+ if(Stage==102)
+ {
+  Clear();
+  const S47TownAnchors::FAnchor& TA=S47TownAnchors::Get(TR.K);
+  const FVector Seat=S47OpenLand::FromRoad(M->Web->Area(),TA.SeatX,TA.SeatZ);
+  P->Place(Seat.X,Seat.Z,P->Yaw);
+  TAway();
+  double Rx=0,Rz=0;
+  const bool bOnRoad=S47OpenLand::RoadOf(M->Web->Area(),P->Pos.X,P->Pos.Z,Rx,Rz);
+  const bool bSeat=bOnRoad&&S47TownAnchors::OnSeat(TA,Rx,Rz);
+  const bool bIn=S47FarmAnchors::IndoorsAt(M,FVector(P->Pos.X,P->FloorY,P->Pos.Z));
+  const bool bFree=S47TownAnchors::Free(TR.K,F.Seed(),Night);
+  AsStep(Tag+TEXT(" 0 on its Seat"),bSeat&&bIn==TD.bSeatIndoors&&bFree?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("road %.1f %.1f (Seat %.1f %.1f r %.0f), indoors %d (wanted %d), free tonight %d, %s"),
+   Rx,Rz,TA.SeatX,TA.SeatZ,TA.SeatM,bIn?1:0,TD.bSeatIndoors?1:0,bFree?1:0,TA.bFromMarks?TEXT("from the marks"):TEXT("the table")));
+  if(!(bSeat&&bIn==TD.bSeatIndoors&&bFree)){TNext();return;}
+  Mark();Go(103,0);return;
+ }
+ // ---- 103: until it shows (looking away; the bell and the window show at once) ----
+ if(Stage==103)
+ {
+  TAway();
+  const FString Shows=TLine(TEXT(": shows"));
+  if(!Shows.IsEmpty())
+  {
+   AsStep(Tag+TEXT(" 1 it shows"),TEXT("PASS"),FString::Printf(TEXT("%s; %s"),*Shows.TrimStartAndEnd(),AsRun.bTForced?TEXT("FORCED: the loud book off"):TEXT("natural")));
+   Go(104,1.);return;
+  }
+  const FString Yield=TLine(TEXT(": yields"));
+  if(!Yield.IsEmpty()){AsStep(Tag+TEXT(" 1 it shows"),TEXT("UNVERIFIED"),Yield.TrimStartAndEnd());TNext();return;}
+  if(!AsRun.bTForced&&Age-At>15)
+  {
+   AsRun.bTForced=true;S47LoudSlots::SetForTest(0);
+   const FString Waits=TLine(TEXT(": waits"));
+   AsNote(FString::Printf(TEXT("%s: FORCED: no show in 15 s (%s); the night's loud book off for this anchor (S47LoudSlots::SetForTest 0)"),*Tag,Waits.IsEmpty()?TEXT("no line"):*Waits.TrimStartAndEnd()));
+  }
+  if(Age-At>30)
+  {
+   const FString Any=TLine(TEXT(":"));
+   AsStep(Tag+TEXT(" 1 it shows"),TEXT("FAIL"),FString::Printf(TEXT("no 'shows' line in 30 s; %s"),Any.IsEmpty()?TEXT("no line of this anchor"):*Any.TrimStartAndEnd()));
+   TNext();return;
+  }
+  return;
+ }
+ // ---- 104: tN_away ----
+ if(Stage==104)
+ {
+  TAway();
+  const double Off=AsOff(P,TStage());
+  Shoot(FString::Printf(TEXT("t%d_away"),AsRun.TI+1),FString::Printf(TEXT("%s, what it shows %.0f deg off the view"),TD.Id,Off));
+  Go(105,.3);return;
+ }
+ // ---- 105: the view on what is shown, held 3 s; tN_look ----
+ if(Stage==105)
+ {
+  AsAim(P,TStage());
+  if(Age-At<3.)return;
+  const double Off=AsOff(P,TStage());
+  Shoot(FString::Printf(TEXT("t%d_look"),AsRun.TI+1),FString::Printf(TEXT("%s, %.1f deg off the view"),TD.Id,Off));
+  AsStep(Tag+TEXT(" 2 looked at 3 s"),Off>=0&&Off<=S47Gaze::SeenDeg?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%.1f deg off the view (%.0f wanted), %s"),Off,S47Gaze::SeenDeg,S47TownAnchors::HoldingNow()?TEXT("still up"):TEXT("already over")));
+  Go(106,0);return;
+ }
+ // ---- 106: its gaze line, its end; on night 29 the refuge ----
+ if(Stage==106)
+ {
+  AsAim(P,TStage());
+  const FString Gz=Heard(*(FString(TEXT("S47: gaze "))+TD.Id));
+  const FString Over=TLine(TEXT(": over"));
+  if((Gz.IsEmpty()||Over.IsEmpty())&&Age-At<TD.WaitS+S47TownAnchors::GoS+10.)return;
+  if(!AsRun.bGazeLog)AsStep(Tag+TEXT(" 3 gaze line"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
+  else AsStep(Tag+TEXT(" 3 gaze line 'seen'"),Gz.Contains(TEXT(" seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line")):Gz.TrimStartAndEnd());
+  AsStep(Tag+TEXT(" 4 it is over"),Over.IsEmpty()?TEXT("FAIL"):TEXT("PASS"),Over.IsEmpty()?FString(TEXT("no 'over' line")):Over.TrimStartAndEnd());
+  if(TR.K==S47TownAnchors::EAnchor::PlazaMarquee&&TR.Night==S47TownAnchors::RefugeNight)
+  {
+   const FString Ref=TLine(TEXT(": night 29, the marquee's light is up"));
+   AsStep(Tag+TEXT(" 5 night 29's refuge light"),Ref.IsEmpty()?TEXT("FAIL"):TEXT("PASS"),Ref.IsEmpty()?FString(TEXT("no refuge line")):Ref.TrimStartAndEnd());
+  }
+  TNext();return;
  }
 }
