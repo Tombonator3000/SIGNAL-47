@@ -105,10 +105,10 @@ namespace
 	// HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 B): and the Hive's carrier's key in each row (X where it stood, Y how bright),
 	// drawn by its beats themselves: the fourth keyed below the carrier stands early and to the side; the burn is what the phosphor holds
 	// in week 4 after the carrier has gone (BurnAt: when it went)
-	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; FVector2f Xt[S47RxLFallMost]; FVector2f Burn[S47RxLFallMost]; double BurnAt = -1e9; bool bXtWas = false, bBurnWeek = false; uint32 MarkSession = 0; double MarkSeenS = 0, MarkSeenAt = -1e9; };
+	struct FS47RxLFall { TArray<S47RxLook::FFallRow> Rows; uint32 Next = 0; double At = -1e9, ElapsedWas = 0; FVector2f Key[S47RxLFallMost]; FVector2f Xt[S47RxLFallMost]; FVector2f Burn[S47RxLFallMost]; bool XtPlain[S47RxLFallMost] = {}; double BurnAt = -1e9; bool bXtWas = false, bBurnWeek = false; uint32 MarkSession = 0; double MarkSeenS = 0, MarkSeenAt = -1e9; };
 	// What the monitor heard as a row is written: the beats' kick over the row (the line brighter on a beat, fainter between) and the
 	// neighbour's key. Null: the rows as before.
-	struct FS47RxLFallHeard { float Kick = 1.f, KeyAt = -1.f, KeyDown = 0.f, XtAt = -1.f, XtDown = 0.f; };
+	struct FS47RxLFallHeard { float Kick = 1.f, KeyAt = -1.f, KeyDown = 0.f, XtAt = -1.f, XtDown = 0.f; bool bXtPlain = false; }; // (HORROR-CRIT3-20261203: the key is the mark's own beat, plain: s47.hive.MarkPlain)
 	FS47RxLFall& S47RxLFallState() { static FS47RxLFall S; return S; }
 	// How many rows a plot so high shows.
 	int32 S47RxLFallRows(float PlotHigh) { return FMath::Clamp(int32(PlotHigh / S47RxLFallRowHigh), 8, S47RxLFallMost); }
@@ -120,7 +120,7 @@ namespace
 		{
 			// first sight, or the terminal was away: the whole picture as the receiver is now
 			F.Rows.Reset();
-			for (int32 I = 0; I < S47RxLFallMost; ++I) { F.Rows.Add(S47RxLook::FallRow(Live.Scope, F.Next++, false)); F.Key[I] = F.Xt[I] = FVector2f(-1.f, 0.f); }
+			for (int32 I = 0; I < S47RxLFallMost; ++I) { F.Rows.Add(S47RxLook::FallRow(Live.Scope, F.Next++, false)); F.Key[I] = F.Xt[I] = FVector2f(-1.f, 0.f); F.XtPlain[I] = false; }
 			F.At = T; F.ElapsedWas = Live.Elapsed;
 			return;
 		}
@@ -133,9 +133,10 @@ namespace
 			S47RxLook::FFallRow Row = S47RxLook::FallRow(Live.Scope, F.Next++, bTick);
 			if (Heard) Row.Strength *= FMath::Clamp(Heard->Kick, 0.f, 1.f);
 			F.Rows.Add(Row);
-			for (int32 I = 0; I + 1 < S47RxLFallMost; ++I) { F.Key[I] = F.Key[I + 1]; F.Xt[I] = F.Xt[I + 1]; }
+			for (int32 I = 0; I + 1 < S47RxLFallMost; ++I) { F.Key[I] = F.Key[I + 1]; F.Xt[I] = F.Xt[I + 1]; F.XtPlain[I] = F.XtPlain[I + 1]; }
 			F.Key[S47RxLFallMost - 1] = Heard && Heard->KeyDown > 0.f ? FVector2f(Heard->KeyAt, Heard->KeyDown) : FVector2f(-1.f, 0.f);
 			F.Xt[S47RxLFallMost - 1] = Heard && Heard->XtDown > 0.f ? FVector2f(Heard->XtAt, Heard->XtDown) : FVector2f(-1.f, 0.f);
+			F.XtPlain[S47RxLFallMost - 1] = Heard && Heard->XtDown > 0.f && Heard->bXtPlain;
 			F.At += S47RxLFallSeconds;
 		}
 	}
@@ -361,8 +362,12 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 		S47HiveMark::BeatsIn(Xt.Mark, KeyAt - S47RxLFallSeconds, KeyAt, [&Beat, &bFourth](double, float, double, bool bIsFourth) { Beat = 1; bFourth = bIsFourth; });
 		if (Beat >= 0)
 		{
-			Heard.XtAt = bFourth ? Here - float(FMath::Max(.03, -S47HiveMark::FourthKHz() / 1000. / Span)) : Here;
+			// (HORROR-CRIT3-20261203, s47.hive.MarkPlain: weeks 2 and 4 the beats' traces are wider, so the fourth stands further aside to read
+			// as a hook; week 1, week 3 and the mark off as before)
+			const bool bPlainBeat = S47HiveMark::PlainStage(S47HiveMark::PlainOn(), Xt.Mark);
+			Heard.XtAt = bFourth ? Here - float(FMath::Max(bPlainBeat ? double(S47HiveMark::FallFourth) : .03, -S47HiveMark::FourthKHz() / 1000. / Span)) : Here;
 			Heard.XtDown = bFourth ? .7f : .95f;
+			Heard.bXtPlain = bPlainBeat;
 		}
 		else if (Xt.bKeyed) { Heard.XtAt = Here; Heard.XtDown = Xt.Mark.Stage == S47HiveMark::EStage::Three ? .45f : .3f; }
 	}
@@ -399,10 +404,16 @@ int32 SS47RxFall::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
 		// SIGNAL-EXT-05: the neighbour's key in this row, a short dash in the tick's amber where it stood
 		const int32 KeyRow = Fall.Rows.Num() - 1 - R;
 		// HIVE-MARK-20261203: the Hive's carrier's key in this row, a dot; and the week-4 burn, fading over 90 s
+		// HORROR-CRIT3-20261203 (s47.hive.MarkPlain): short bright traces three times the old dot, a few rows down, so the hook reads as a
+		// figure over a few seconds
+		// (only the mark's own beats in weeks 2 and 4, as written: XtPlain; every other key as before)
+		const bool bPlainFall = KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.XtPlain[KeyRow];
+		const float XtHalf = bPlainFall ? S47HiveMark::FallHalf : .009f;
+		const float XtTall = bPlainFall ? FMath::Max(0.f, FMath::Min(float(S47HiveMark::FallRowsTall) * Ch, P0.Y + Plot.Y - Y)) : Ch;
 		if (KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Xt[KeyRow].Y > 0.f && Fall.Xt[KeyRow].X >= 0.f && Fall.Xt[KeyRow].X <= 1.f)
 		{
-			const float Left = FMath::Max(0.f, Fall.Xt[KeyRow].X - .009f), Right = FMath::Min(1.f, Fall.Xt[KeyRow].X + .009f);
-			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, Ch + .3f), S47RxLFade(S47RxLHot, Fall.Xt[KeyRow].Y), 1);
+			const float Left = FMath::Max(0.f, Fall.Xt[KeyRow].X - XtHalf), Right = FMath::Min(1.f, Fall.Xt[KeyRow].X + XtHalf);
+			if (Right > Left) Pen.Box(FVector2f(P0.X + Left * Plot.X, Y), FVector2f((Right - Left) * Plot.X + .4f, XtTall + .3f), S47RxLFade(S47RxLHot, bPlainFall ? FMath::Min(1.f, Fall.Xt[KeyRow].Y * 1.25f + .1f) : Fall.Xt[KeyRow].Y), 1);
 		}
 		const double Burnt = T - Fall.BurnAt;
 		if (Burnt >= 0. && Burnt < 90. && KeyRow >= 0 && KeyRow < S47RxLFallMost && Fall.Burn[KeyRow].Y > 0.f && Fall.Burn[KeyRow].X >= 0.f && Fall.Burn[KeyRow].X <= 1.f)

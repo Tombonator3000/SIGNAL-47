@@ -16,6 +16,12 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvLand(TEXT("s47.hive.LandOnFresh"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 8 item 4; with s47.hive.MarkRest): 1 when the Hive's fresh marks stand at the lure's place (week 3), the landing that follows (the lights coming down, the waiting landing, the marked ground found by day) sets down on them: its ring is their middle, the marks and the landing agree. 0: where the landing's own draw put it."));
  TAutoConsoleVariable<int32> MkCvEar(TEXT("s47.hive.EarTag"),1,TEXT("HIVE-NEXT-20261203 (TOTAL-PAKKE.md 7.2 Hereford, 8 item 11; with s47.hive.MarkWorld): 1 in week 2, once a game, the first site whose marks are laid as the Hive's mark has the missing Hereford's yellow ear tag lying in the fourth mark (no text, no toast). 0: none."));
  TAutoConsoleVariable<int32> MkCvRest(TEXT("s47.hive.MarkRest"),1,TEXT("HIVE-MARK3-20261203 (TOTAL-PAKKE.md 8, with s47.hive.Mark and MarkWorld): 1 the fourth point on the player's own photographs of the lights (week 1 once, week 2 on a lure's night), the player noticing the ground's marks (6 m, lamp lit), a print looked at, the OPS line and the waterfall (the Hive leans on them as on TUNE), fresh marks at a week-3 lure's place at the catch, and the craft's fourth lamp from week 2. 0: those as before."));
+ // HORROR-CRIT3-20261203 (horror-critique3.md, changes 2, 4, 5, 8)
+ TAutoConsoleVariable<int32> MkCvBig(TEXT("s47.hive.MarkBigOnce"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 2): 1 the first lure night the Hive's mark shows on the TUNE zoom its spurs are plain (6 px wide, .55 of the carrier, no GAIN needed); later nights as subtle as before; the week-3 false digit holds 0.3 s a cycle. 0: as before (2.4 px, .32, 0.07 s)."));
+ TAutoConsoleVariable<int32> MkCvPlain(TEXT("s47.hive.MarkPlain"),1,TEXT("HORROR-CRIT3-20261203 (TuneShots pictures 3 Dec: week 2 looked as with the mark off): 1 the Hive's carrier on the TUNE zoom is a clear narrow peak while it is in the window (half its keyed height between keys), and from week 2 its spurs are narrow peaks .42 of it on their beat (.4 of that between, the fourth .8), twice that the first lure night; the waterfall's mark short bright traces three times the old dots. Week 1 and week 3's flat noise as before. 0: the old sizes."));
+ TAutoConsoleVariable<int32> MkCvHonest(TEXT("s47.hive.HonestNotice"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 4): 1 the Hive counts the mark as noticed only when it was really looked at: a new foreign line in OPS / DAILY WORK's console log in view (not scrolled away) for 3 s with the page open, the TUNE zoom open with the mark drawn on it for 2 s. 0: as before (the page drawn with the line; 3 s listening near the carrier)."));
+ TAutoConsoleVariable<int32> MkCvWander(TEXT("s47.hive.RangeWander"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 5): 1 the OPS line's distance in light years is no countdown: it wanders per game from night to night (weeks 2-3 between -14 and -30, once in to -2..-6 for one night and far again the next), closes in only in week 4 (-1..-12, still not in order), -0 only on night 30, never 47. 0: as before (-31 on night 8 creeping to -0)."));
+ TAutoConsoleVariable<int32> MkCvFirst(TEXT("s47.hive.FirstFourth"),1,TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 8; with s47.hive.MarkRest): 1 the week-1 fourth comes: the first sky print taken on night 6 or 7, with the low lights in it or none, carries the fourth point (once in the week; more frames that night too). 0: only the low lights photographed on the week's one night."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -26,6 +32,7 @@ namespace S47HiveMarkLocal
  int32 SaidNight=0;uint32 SaidTonight=0;
  uint32 SessionN=1;
  uint32 MkTestMask=0; // TUNE-SHOTS-20261203 (SetTestChannels)
+ double Was0Full(double Level,double H){return (25.+75.*Level)*H/200.;} // HORROR-CRIT3-20261203: the old carrier height (the self test)
 }
 
 bool S47HiveMark::On(){return S47HiveMarkLocal::MkCvOn.GetValueOnAnyThread()!=0;}
@@ -457,6 +464,96 @@ double S47HiveMark::FourthLampPulse(const FMark& Mk,double T,double Period)
  return .1+.9*(D>=0.?FMath::Exp(-D/(.35*Period*double(Len[Fourth]))):0.);
 }
 
+// ---------------------------------------------------------------- HORROR-CRIT3-20261203 (horror-critique3.md 2, 4, 5, 8)
+bool S47HiveMark::BigOnceOn(){return S47HiveMarkLocal::MkCvBig.GetValueOnAnyThread()!=0;}
+int32 S47HiveMark::FirstShownFrom(EChannel C,int32 From)
+{
+ if(int32(C)>=int32(EChannel::Count))return 0;
+ const S47HiveAuthor::FBook& B=S47HiveAuthor::Live();
+ for(int32 I=FMath::Max(1,From);I<S47HiveAuthor::MarkNights;++I)if(B.MarkShown[I]&(1u<<int32(C)))return I;
+ return 0;
+}
+bool S47HiveMark::BigNight(bool bOn,const FMark& Mk,int32 Night,int32 FirstNight)
+{
+ return bOn&&Mk.bShow&&Mk.Stage==EStage::Fourth&&Night>=8&&(FirstNight<=0||FirstNight==Night);
+}
+double S47HiveMark::FalseDigitS(){return BigOnceOn()?.3:.07;}
+bool S47HiveMark::PlainOn(){return S47HiveMarkLocal::MkCvPlain.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::PlainStage(bool bPlain,const FMark& Mk)
+{
+ return bPlain&&Mk.bShow&&(Mk.Stage==EStage::Fourth||Mk.Stage==EStage::FourthIsYou);
+}
+S47HiveMark::FCarrierLook S47HiveMark::CarrierLook(bool bPlainStage,double Level,double H,bool bLive,bool bKeyed,double KeySigma)
+{
+ FCarrierLook C;
+ if(!bPlainStage)
+ {
+  // as before: drawn only while it keys, (25 + 75 x level) of 200 of the plot, as wide as the neighbour's key
+  C.Full=(25.+75.*Level)*H/200.;C.bDraw=bKeyed;C.Amp=bKeyed?C.Full:0.;C.Sigma=KeySigma;
+  return C;
+ }
+ C.Full=(55.+70.*Level)*H/200.;C.bDraw=bLive;C.Amp=bKeyed?C.Full:bLive?C.Full*CarrierRest:0.;C.Sigma=CarrierPx;
+ return C;
+}
+double S47HiveMark::SpurHeight(bool bPlain,bool bBig,bool bFourth,bool bOnBeat)
+{
+ if(bPlain)return PlainSpurH*(bBig?2.:1.)*(bFourth?PlainFourthK:1.)*(bOnBeat?1.:PlainSpurOff);
+ return (bBig?BigSpurH:SpurH)*(bFourth?.6:1.)*(bOnBeat?1.:bBig?.6:.35);
+}
+bool S47HiveMark::HonestNoticeOn(){return S47HiveMarkLocal::MkCvHonest.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::SeenFor(double& Acc,bool bSeen,double Dt,double Need)
+{
+ if(!bSeen||!FMath::IsFinite(Acc)){Acc=0;return false;}
+ const double Was=Acc;
+ Acc+=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.5):0.;
+ return Was<Need&&Acc>=Need;
+}
+bool S47HiveMark::RangeWanderOn(){return S47HiveMarkLocal::MkCvWander.GetValueOnAnyThread()!=0;}
+int32 S47HiveMark::RangeLyFor(int32 Seed,int32 Night)
+{
+ using namespace S47HiveMarkLocal;
+ if(Night>=30)return 0;
+ const int32 N=FMath::Max(8,Night);
+ if(N>=22)
+ {
+  // week 4: it closes in, but not in order (the reach narrows night by night, the value inside it is the seed's)
+  const int32 Reach=FMath::Max(4,12-(N-22));
+  return -(1+FMath::Min(Reach-1,int32(MkRoll(Seed,N,0x52414e47u)*double(Reach))));
+ }
+ // weeks 2-3: far, wandering; one night near (10-19) and the next far again
+ const int32 Near=10+FMath::Min(9,int32(MkRoll(Seed,0,0x4e454152u)*10.));
+ if(N==Near)return -(2+FMath::Min(4,int32(MkRoll(Seed,N,0x4e523031u)*5.)));
+ if(N==Near+1)return -(24+FMath::Min(6,int32(MkRoll(Seed,N,0x46415231u)*7.)));
+ return -(14+FMath::Min(16,int32(MkRoll(Seed,N,0x57414e44u)*17.)));
+}
+int32 S47HiveMark::RangeNow(int32 Seed,int32 Night){return RangeWanderOn()?RangeLyFor(Seed,Night):RangeLy(Night);}
+bool S47HiveMark::FirstFourthOn(){return S47HiveMarkLocal::MkCvFirst.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::FirstFourthShows(bool bOn,int32 Night,int32 ShownOther){return bOn&&(Night==6||Night==7)&&ShownOther<=0;}
+int32 S47HiveMark::PhotoNightsWeekOne(int32 Except)
+{
+ int32 N=0;const S47HiveAuthor::FBook& B=S47HiveAuthor::Live();
+ for(int32 I=1;I<=7&&I<S47HiveAuthor::MarkNights;++I)if(I!=Except&&(B.MarkShown[I]&(1u<<int32(EChannel::Photo))))++N;
+ return N;
+}
+bool S47HiveMark::SkyFrame(const FVector& Forward)
+{
+ const FVector F=Forward.GetSafeNormal();
+ return !F.IsNearlyZero()&&F.Y>=SkyUp;
+}
+FVector S47HiveMark::SkyPointDir(const FVector& Forward,int32 Seed,int32 Shot)
+{
+ using namespace S47HiveMarkLocal;
+ const FVector F=Forward.GetSafeNormal();
+ if(F.IsNearlyZero())return F;
+ // a few degrees off the middle: 4 to 9 to a side, 2 to 6 up or down (a lens of 40 degrees or more keeps it well in the frame)
+ const double Side=(MkRoll(Seed,Shot,0x534b5931u)<.5?-1.:1.)*FMath::DegreesToRadians(4.+5.*MkRoll(Seed,Shot,0x534b5932u));
+ const double Up=(MkRoll(Seed,Shot,0x534b5933u)<.5?-1.:1.)*FMath::DegreesToRadians(2.+4.*MkRoll(Seed,Shot,0x534b5934u));
+ FVector Right=FVector::CrossProduct(F,FVector(0,1,0)).GetSafeNormal();
+ if(Right.IsNearlyZero())Right=FVector(1,0,0);
+ const FVector Upv=FVector::CrossProduct(Right,F).GetSafeNormal();
+ return (F+Right*FMath::Tan(Side)+Upv*FMath::Tan(Up)).GetSafeNormal();
+}
+
 // ---------------------------------------------------------------- self test (pure)
 bool S47HiveMark::SelfTest(TArray<FString>& Lines)
 {
@@ -662,6 +759,79 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
   bLamp&=FourthLampPulse(Lamp,2.62*.5,.5)>.95&&FourthLampPulse(Lamp,0.,.5)<.15&&FourthLampPulse(Lamp,.5,.5)<.15&&FourthLampPulse(First,0.,.5)>.95&&FourthLampPulse(Hidden,2.62*.5,.5)==0.
    &&FourthLampPulse(Lamp,std::numeric_limits<double>::quiet_NaN(),.5)==0.;
   Check(bLamp,TEXT("the craft's lamps: three and no fourth in week 1 and 28-29; the fourth on past the third and inside the ring in week 2, before the first in week 3, under the middle in week 4; lit only on the fourth beat, early"));
+ }
+ // 9. HORROR-CRIT3-20261203 (horror-critique3.md 2, 4, 5, 8)
+ {
+  const auto CvIs1=[](const TCHAR* Name){const IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(Name);return V&&V->GetInt()==1;};
+  Check(CvIs1(TEXT("s47.hive.MarkBigOnce"))&&CvIs1(TEXT("s47.hive.HonestNotice"))&&CvIs1(TEXT("s47.hive.RangeWander"))&&CvIs1(TEXT("s47.hive.FirstFourth")),
+   TEXT("s47.hive.MarkBigOnce, HonestNotice, RangeWander and FirstFourth exist, default 1"));
+  // 2. the plain one: the first week-2 night the zoom draws it, never again, never week 1 or 3, never with the switch off
+  FMark Lure;Lure.Stage=EStage::Fourth;Lure.bShow=true;FMark Unshown=Lure;Unshown.bShow=false;FMark Wk3=Lure;Wk3.Stage=EStage::FourthFirst;
+  Check(BigNight(true,Lure,9,0)&&BigNight(true,Lure,9,9)&&!BigNight(true,Lure,11,9)&&!BigNight(false,Lure,9,0)&&!BigNight(true,Unshown,9,0)&&!BigNight(true,Wk3,16,0)
+   &&BigSpurPx>=2.*SpurPx&&BigSpurH>SpurH*1.5&&BigSpurH<.8,
+   TEXT("the mark big once: the first week-2 night it shows on TUNE (wider, taller), never a later night, never another week, never off"));
+  // the plain sizes: a spur 35-50 % of the carrier on its beat and well down between, the fourth lower, the plain once about twice
+  const double SpOn=SpurHeight(true,false,false,true),SpOff=SpurHeight(true,false,false,false),SpFourth=SpurHeight(true,false,true,true),SpBig=SpurHeight(true,true,false,true);
+  Check(SpOn>=.35&&SpOn<=.5&&SpOff<SpOn*.5&&SpFourth<SpOn&&SpFourth>.25&&FMath::IsNearlyEqual(SpBig,2.*SpOn)&&SpBig<1.&&FMath::IsNearlyEqual(SpurHeight(false,false,false,true),SpurH)
+   &&CarrierRest>.3&&CarrierRest<1.&&FallFourth>2.f*FallHalf&&CvIs1(TEXT("s47.hive.MarkPlain")),
+   TEXT("the plain mark: the spurs .42 of the carrier on their beat, down between, the fourth lower, twice the first lure night; the waterfall's fourth stands clear of the three; s47.hive.MarkPlain default 1 (0 the old sizes)"));
+  // the switch 0 (or a stage not plain): the old expressions exactly
+  {
+   bool bOld=true;
+   for(const double Lv:{0.,.25,.7,1.})for(const bool bKey:{false,true})for(const bool bLive:{false,true})
+   {
+    const FCarrierLook Was=CarrierLook(false,Lv,150.,bLive,bKey,28.);
+    bOld&=Was.Full==(25.+75.*Lv)*150./200.&&Was.Amp==(bKey?(25.+75.*Lv)*150./200.:0.)&&Was.Sigma==28.&&Was.bDraw==bKey;
+   }
+   for(const bool bBig:{false,true})for(const bool bF:{false,true})for(const bool bOn:{false,true})
+    bOld&=SpurHeight(false,bBig,bF,bOn)==(bBig?.55:.32)*(bF?.6:1.)*(bOn?1.:bBig?.6:.35);
+   const FCarrierLook Plain=CarrierLook(true,.25,150.,true,false,28.),PlainKey=CarrierLook(true,.25,150.,true,true,28.);
+   Check(bOld&&Plain.bDraw&&Plain.Amp>0.&&Plain.Amp<PlainKey.Amp&&Plain.Sigma==CarrierPx&&PlainKey.Full>Was0Full(.25,150.),
+    TEXT("MarkPlain 0 (or not a plain stage): the carrier and the spurs are the old expressions exactly; plain: a narrow carrier that rests at half height between keys"));
+  }
+  // the stages: plain only weeks 2 and 4 with the mark shown; week 1, week 3 (too clean), 28-30 and the mark off as before
+  {
+   FMark Sm;Sm.bShow=true;bool bStages=true;
+   for(int32 Nt=1;Nt<=30;++Nt){Sm.Stage=StageFor(Nt);const bool bWant=(Nt>=8&&Nt<=14)||(Nt>=22&&Nt<=27);bStages&=PlainStage(true,Sm)==bWant&&!PlainStage(false,Sm);}
+   FMark Off=Sm;Off.Stage=EStage::Fourth;Off.bShow=false;
+   bStages&=!PlainStage(true,Off)&&!PlainStage(true,FMark());
+   Check(bStages,TEXT("the plain sizes only on weeks 2 and 4 with the mark shown (week 4 as strong as week 2); week 1, week 3's too-clean stage, nights 28-30 and the mark off keep the old sizes"));
+  }
+  // 4. seen for: grows while seen, back to 0 when not, true once at the threshold
+  double Acc=0;bool bFire=false;int32 Fires=0;
+  for(int32 I=0;I<40;++I){bFire=SeenFor(Acc,true,.1,OpsSeenS);Fires+=bFire?1:0;}
+  const bool bAfter=Acc>=OpsSeenS;
+  double Acc2=0;for(int32 I=0;I<25;++I)SeenFor(Acc2,true,.1,OpsSeenS);SeenFor(Acc2,false,.1,OpsSeenS);bool bBroke=Acc2==0.;
+  for(int32 I=0;I<25;++I)bBroke&=!SeenFor(Acc2,true,.1,OpsSeenS);
+  Check(Fires==1&&bAfter&&bBroke&&TuneSeenS<OpsSeenS,TEXT("noticing is real: seen without a break for 3 s (OPS) or 2 s (TUNE) counts once; looking away starts it again"));
+  // 5. the range: no countdown
+  bool bRange=true;int32 Rises=0,Falls=0,Seeds=0;
+  for(int32 Seed=1;Seed<=200;++Seed)
+  {
+   int32 Prev=0;bool bUp=false,bDown=false;double W23=0,W4=0;
+   for(int32 Night=8;Night<=30;++Night)
+   {
+    const int32 R=RangeLyFor(Seed,Night);
+    bRange&=R<=0&&R>=-31&&R!=-47&&(Night==30)==(R==0);
+    if(Night>8&&Night<=21){bUp|=R>Prev;bDown|=R<Prev;}
+    if(Night<=21)W23+=R;else if(Night<=29)W4+=R;
+    Prev=R;
+   }
+   Rises+=bUp?1:0;Falls+=bDown?1:0;Seeds+=(W4/8.)>(W23/14.)?1:0;
+   bRange&=RangeLyFor(Seed,12)==RangeLyFor(Seed,12);
+  }
+  bool bSeedsDiffer=false;for(int32 Night=8;Night<=21;++Night)bSeedsDiffer|=RangeLyFor(3,Night)!=RangeLyFor(4,Night);
+  Check(bRange&&Rises==200&&Falls==200&&Seeds==200&&bSeedsDiffer,TEXT("the range wanders: nearer and farther again in weeks 2-3 in every game, nearest on average in week 4, -0 only on night 30, never 47, the game's own"));
+  // 8. the first fourth: night 6 or 7, once in the week; a sky frame is one aimed up; its point off the middle and near it
+  bool bFirst=FirstFourthShows(true,6,0)&&FirstFourthShows(true,7,0)&&!FirstFourthShows(true,7,1)&&!FirstFourthShows(true,5,0)&&!FirstFourthShows(true,8,0)&&!FirstFourthShows(false,6,0);
+  bFirst&=SkyFrame(FVector(0,.3,-1))&&!SkyFrame(FVector(0,0,-1))&&!SkyFrame(FVector(0,-.4,-1))&&!SkyFrame(FVector::ZeroVector);
+  for(int32 Shot=0;Shot<40;++Shot)
+  {
+   const FVector Fw=FVector(.2,.35,-1).GetSafeNormal(),D=SkyPointDir(Fw,11,Shot);
+   const double Deg=FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Fw,D),-1.,1.)));
+   bFirst&=Deg>=4.&&Deg<=11.&&D.IsNormalized();
+  }
+  Check(bFirst,TEXT("the first fourth: any sky print on night 6 or 7, once in the week; a sky frame is aimed up; the unseen point a few degrees off the middle"));
  }
  return bOk;
 }

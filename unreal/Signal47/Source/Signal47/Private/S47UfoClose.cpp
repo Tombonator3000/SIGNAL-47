@@ -15,6 +15,7 @@
 #include "S47HiveMark.h"
 #include "S47IndoorDread.h"
 #include "S47LightAct.h"
+#include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
 #include "S47NightTiers.h"
@@ -353,6 +354,9 @@ namespace S47UfoCloseLocal
 			const double K = (FS47WindowWarn::GlassZ - Chest.Z) / (From.Z - Chest.Z);
 			Pane = FS47WindowWarn::PaneAt(Chest + (From - Chest) * K);
 		}
+		// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the flood needs the night's loud slot; refused, it may come on a later night (once a game)
+		if (!S47LoudSlots::May(S47LoudSlots::ESys::Flood, Night, Hour, false, TEXT("saro_windows"))) return;
+		S47LoudSlots::Took(S47LoudSlots::ESys::Flood, Night, false, TEXT("saro_windows")); // (nothing below stops it: it begins now)
 		S.SaroDoneNight = Night;
 		S47LightAct::Note(TEXT("saro_windows"), Night);
 		S.W = FSaro(); S.W.bOn = true; S.W.bWay = true; S.W.From = From; S.W.Night = Night; S.W.Clock = M->Freeform->Clock(); S.W.Pane = Pane;
@@ -551,7 +555,23 @@ void S47UfoClose::Step(US47Main* M, double Dt)
 	{
 		const double* Asked = S.Plans.Find(Night);
 		const double Due = Asked && *Asked >= 0 ? *Asked : CraftHour(M->Freeform->Seed(), Night);
-		if (Hour >= Due && !Indoors(M) && !Held(M)) StartPass(M, Night);
+		// LOUD-SLOTS-20261203: due with the player indoors, the craft cannot come to them now: its hold on the night's budget goes
+		if (Hour >= Due && Indoors(M)) S47LoudSlots::Release(S47LoudSlots::ESys::Craft, Night);
+		if (Hour >= Due && !Indoors(M) && !Held(M))
+		{
+			// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the night's loud slot first; refused, the week still owes it (the Hive asks again on a
+			// later night), and on the week's make-up night it is exempt (the weekly rise is kept)
+			int32 First = 0, Last = 0;
+			WeekSpan(Night, First, Last);
+			if (HiveWiredOn() && S47NightTiers::WeekOf(Night) >= 4) Last = FMath::Min(Last, 24);
+			const bool bMakeUp = S47LoudSlots::CraftMakeUp(Night, Last, WeeklyQuota(Night) - ShownThisWeek(M, Night));
+			if (S47LoudSlots::May(S47LoudSlots::ESys::Craft, Night, Hour, bMakeUp, TEXT("pass")))
+			{
+				StartPass(M, Night);
+				S47LoudSlots::Took(S47LoudSlots::ESys::Craft, Night, bMakeUp, TEXT("pass")); // (it has begun: it counts)
+			}
+			else S47LoudSlots::Release(S47LoudSlots::ESys::Craft, Night); // (refused tonight: its hold goes, the week owes it still)
+		}
 	}
 	// 4 the windows
 	TryStartSaro(M, Night, Hour);

@@ -49,6 +49,14 @@ namespace S47NightLights
 	// A tired tube's strike T seconds after it was switched on (1 when done). Len: how long it takes for this seed and danger.
 	SIGNAL47_API double IgniteSecs(uint32 Seed, double Danger);
 	SIGNAL47_API float IgniteLevel(double T, uint32 Seed, double Danger, bool bCalm);
+	// HORROR-CRIT3-20261203 (s47.lamps.TubesLie, default 1; horror critique 3 change 6): the tubes are no meter. The "danger" a tired tube
+	// stutters with is its own spell, not FS47Omen: in LieWindow-second windows (per tube), about one in four a bad spell (0.65 to 1, eased in
+	// and out), otherwise 0; so it stutters hard when nothing is there and may stand still when something is. 0: FS47Omen, as before.
+	SIGNAL47_API bool TubesLieOn();
+	constexpr double LieWindow = 40.0;
+	SIGNAL47_API double LieDanger(double T, uint32 Seed);
+	// What a tube's stutter is fed: Real (FS47Omen) as before, or its own spell with bLie (Real never read).
+	SIGNAL47_API double TubeDanger(bool bLie, double T, uint32 Seed, double Real);
 	struct SIGNAL47_API FTiredTube
 	{
 		// RawK: the tube's target level before the ordinary strike/die-off; ShownK: after it (FS47TubeFlicker). Returns the level shown.

@@ -1887,6 +1887,7 @@ private:
  int32 IngestedObservations=0;
  int32 OpsSection=0,ReceiverTab=0;
  TArray<S47FreeformOpsLog::FLine> OpsConsoleLines; // OPS-FREEFORM-20261203
+ FString OpsCountedRow, OpsSeenRow; double OpsSeenAcc = 0, OpsSeenPaint = -1; // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): the OPS log's foreign line last counted as seen, and how long the newest has stood in view
  // RX-ACQUIRE-SKY-20261113: the job the chart's search is for, the job and state the receiver last chose its page for (a tab picked
  // by hand stays), when the page goes over to TUNE after a lock (real seconds; -1 none), and the sounds read once. None of it saved.
  bool bTestSky=false,bSkySoundsTried=false;FString SkyFixJob,SkyTabKey;double SkyHandAt=-1;

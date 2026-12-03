@@ -352,6 +352,7 @@ void FS47SaveMeta::Write(const S47J::FObj& O) const
 	S47J::Set(O, TEXT("rev"), Rev);
 	S47J::Set(O, TEXT("build"), Build);
 	if (!Synopsis.IsEmpty()) S47J::Set(O, TEXT("synopsis"), Synopsis); // SAVE-VHS-20261122: optional; an older build ignores it
+	if (TakenNight > 0) S47J::Set(O, TEXT("taken"), TakenNight); // MENU-TALL-SAVE-20261203: optional; the title's tall one reads it
 }
 
 FString S47Saves::Synopsis(const FS47SynopsisIn& In)
@@ -397,6 +398,7 @@ FS47SaveMeta FS47SaveMeta::Read(const S47J::FObj& O)
 	M.Rev = S47J::Int(O, TEXT("rev"), 0);
 	M.Build = S47J::Str(O, TEXT("build"));
 	M.Synopsis = S47J::Str(O, TEXT("synopsis"));
+	M.TakenNight = FMath::Clamp(S47J::Int(O, TEXT("taken"), 0), 0, 10000);
 	return M;
 }
 
@@ -1173,7 +1175,7 @@ TOptional<FS47SaveMeta> FS47SaveStore::WriteRecord(int32 CaseId, const FString& 
 	}
 	Meta.Rev = S47Saves::FORMAT_REV; Meta.Build = S47Saves::BuildVersion();
 	Meta.CaseId = CaseId; Meta.Kind = Kind; Meta.Slot = Slot; Meta.SavedAt = Now();
-	Meta.Playtime = FMath::RoundHalfFromZero(Card.Playtime); Meta.Chapter = Card.Chapter; Meta.Place = Card.Place; Meta.Clock = Card.Clock; Meta.Thumb = Card.Thumb; Meta.Synopsis = Card.Synopsis;
+	Meta.Playtime = FMath::RoundHalfFromZero(Card.Playtime); Meta.Chapter = Card.Chapter; Meta.Place = Card.Place; Meta.Clock = Card.Clock; Meta.Thumb = Card.Thumb; Meta.Synopsis = Card.Synopsis; Meta.TakenNight = Card.TakenNight;
 	for (const FString& K : Keys) Meta.Photos.AddUnique(K);
 	const S47J::FObj Record = S47J::New();
 	Meta.Write(Record);

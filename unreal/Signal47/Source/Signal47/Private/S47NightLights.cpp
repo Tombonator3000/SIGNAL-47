@@ -32,6 +32,7 @@ namespace S47NightLightsLocal
 	TAutoConsoleVariable<int32> CvShadowFirst(TEXT("s47.alien.ShadowFirst"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 7): a pale body coming toward the player out of their view casts its shadow up to 0.75 m ahead of itself (a shadow-only twin on its own pose), so the shadow comes round a corner first; in view the body casts its own as before. 0: as before."));
 	TAutoConsoleVariable<int32> CvLampsDie(TEXT("s47.lamps.ApproachDie"), 1, TEXT("LIGHT-ROOMS-20261203 (light audit 10): a rare beat of the dread ledger (LampsDie, from night 12, 22:00-05:00): out in SARO's yard or at the field station, the lamps go out one by one toward the player, the farthest first; half a minute of nothing; then they strike again slowly as they were. Never the gas station, never a barred night. 0: as before (the ledger never plans it)."));
 
+	TAutoConsoleVariable<int32> CvTubesLie(TEXT("s47.lamps.TubesLie"), 1, TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 6): 1 a tired tube's stutter does not follow the threat (no rule to learn): each tube has its own bad spells, about one 40 s window in four, as hard as when something was near before, at any time; when something is near it may stand quite still. 0: as before (more often as something comes near, FS47Omen)."));
 	uint32 Mix(uint32 H)
 	{
 		H ^= H >> 16; H *= 0x85ebca6bu; H ^= H >> 13; H *= 0xc2b2ae35u; H ^= H >> 16;
@@ -93,6 +94,26 @@ float S47NightLights::StutterLevel(double T, uint32 Seed, double Danger, bool bC
 		if (U >= Start && U < Start + Len) return float(.12 + .38 * Unit(D, 16));
 	}
 	return 1.f;
+}
+
+bool S47NightLights::TubesLieOn() { return S47NightLightsLocal::CvTubesLie.GetValueOnGameThread() != 0; }
+
+double S47NightLights::LieDanger(double T, uint32 Seed)
+{
+	using namespace S47NightLightsLocal;
+	if (!FMath::IsFinite(T) || T < 0) return 0.0;
+	const int64 Win = int64(FMath::FloorToDouble(T / LieWindow));
+	const uint32 H = Mix(Seed * 0x27d4eb2du ^ Mix(uint32(Win) * 0x165667b1u + 0x4c1eu));
+	if (Unit(H, 0) >= .25) return 0.0;
+	// a spell: eased in over the window's first fifth, out over its last
+	const double U = (T - double(Win) * LieWindow) / LieWindow;
+	const double Env = Smooth(U / .2) * Smooth((1.0 - U) / .2);
+	return (.65 + .35 * Unit(H, 16)) * Env;
+}
+
+double S47NightLights::TubeDanger(bool bLie, double T, uint32 Seed, double Real)
+{
+	return bLie ? LieDanger(T, Seed) : FMath::Clamp(FMath::IsFinite(Real) ? Real : 0.0, 0.0, 1.0);
 }
 
 double S47NightLights::IgniteSecs(uint32 Seed, double Danger)
@@ -581,6 +602,21 @@ bool S47NightLights::SelfTest(TArray<FString>& Lines)
 			for (double T = 0; T <= Len; T += 1.0 / 60.0) { const float L = IgniteLevel(T, Seed, .5, true); bIgnCalm &= L >= Prev - 1e-4f; Prev = L; }
 		}
 		Check(bIgn && bIgnCalm, TEXT("a tired tube strikes slowly (1.4-3.8 s, dark then weak blinks then a dim warm-up); with calm flashes one smooth rise"));
+		// HORROR-CRIT3-20261203 (s47.lamps.TubesLie): the stutter is no meter: the same with the threat at 0 or 1; it has spells of its own
+		{
+			bool bDeaf = true; int32 Spell = 0, Still = 0, Steps = 0; float LieDips = 0, QuietDips = 0;
+			for (uint32 Seed : { 3u, 77u, 9001u })
+				for (double T = 0; T < 1800.0; T += 0.25)
+				{
+					const double D0 = TubeDanger(true, T, Seed, 0.0), D1 = TubeDanger(true, T, Seed, 1.0);
+					bDeaf &= D0 == D1 && D0 >= 0.0 && D0 <= 1.0;
+					Spell += D0 > .6 ? 1 : 0; Still += D0 == 0.0 ? 1 : 0; ++Steps;
+					LieDips += StutterLevel(T, Seed, D0, false) < .6f ? 1.f : 0.f; QuietDips += StutterLevel(T, Seed, 0.0, false) < .6f ? 1.f : 0.f;
+				}
+			const IConsoleVariable* LieCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.lamps.TubesLie"));
+			Check(bDeaf && Spell > Steps / 40 && Still > Steps / 2 && LieDips > QuietDips && TubeDanger(false, 5.0, 3u, .7) == .7 && LieCv && LieCv->GetInt() == 1,
+				FString::Printf(TEXT("tubes lie: the stutter never reads the threat (the same at 0 and 1); bad spells of its own (%d of %d steps), mostly still (%d); s47.lamps.TubesLie default 1, 0 the threat as before"), Spell, Steps, Still));
+		}
 		FTiredTube Tube;
 		const float First = Tube.Apply(10.0, 1.f, 1.f, 7u, 0.0, false);
 		Tube.Apply(11.0, 0.f, 0.f, 7u, 0.0, false);

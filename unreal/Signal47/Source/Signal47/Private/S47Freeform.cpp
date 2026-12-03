@@ -326,7 +326,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  AgSeenVisits=AgSeenSabs=-1;AgPullNight=0;bAgCue=false;AgTryT=0;AgLastClock=-1;S47AlienAgenda::SetKeptHere(0); // AGENDA-W3W4-20261125: read again from this game
  bOldCalendar=Saved.IsValid()&&!Saved->HasField(TEXT("calendar"));
  bActive=true;bDeadly=bLethal;bDead=bPowerFault=bAnomaly=bTelemetry=bAudioOpen=bAudioPlaying=bRecovering=false;
- SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();
+ SkySag=SkyOut=SkyDip=SkyDipAt=SkyDark=SkyFaultUntil=0;bSkyRode=false;SkyTold=0;StationFilesSeen=0;OpsConsoleLines.Reset();OpsCountedRow.Empty();OpsSeenRow.Empty();OpsSeenAcc=0;OpsSeenPaint=-1;
  ServiceGuide=GuideServiceBaseline=GuideSupplyBaseline=0;bGuideSupply=bGuideFocus=false;
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
@@ -3167,8 +3167,41 @@ void FS47FreeformSession::OpenOperations()
   Rows.Add(T::Small(QueueExplanation));
   if(!Work.ContainsByPredicate([this](const FJob& X){return X.Stage!=EJobStage::Filed&&!X.bDuplicateRejected&&!EveningGated(X);}))Rows.Add(T::Button(TEXT("Start an optional reference check / no payment"),[this]{StartReferenceCheck();OpenOperations();},true));
   if(FieldFocus>=0)Rows.Add(T::Panel(TEXT("ACTIVE FIELD TEST"),T::Banner(TAttribute<FString>::CreateLambda([this]{return FieldNextAction(FieldFocus).ToUpper();}),true)));
-  auto Queue=T::Panel(FString::Printf(TEXT("WORK QUEUE (DAY %02d)"),DayNumber),S47Kit::Col({T::Table({TEXT("ID"),TEXT("SOURCE"),TEXT("STATE")},{1.4f,1.3f,1.f},Rows4(true)),
-   T::Big(FString(bShowEarlierJobs?TEXT("HIDE EARLIER WORK"):TEXT("SHOW EARLIER WORK")),[this]{bShowEarlierJobs=!bShowEarlierJobs;OpenOperations();})}));
+  // OPS-FREEFORM-20261203 (s47.hive.OpsFreeform): the console log with the work, the night's last lines in the page's small text,
+  // the Hive's among them as the system's own; on screen with the mark's dots it is the OPS line noticed (as SHOW LOG, AS47Story::OpsRan).
+  // HORROR-CRIT3-20261203 (s47.hive.OpsLogInQueue): in the work queue's column under SHOW EARLIER WORK, on screen without scrolling
+  // (0: under the page, below the fold)
+  TSharedPtr<SWidget> LogPanel;
+  if(S47FreeformOpsLog::On())
+  {
+   const int32 LogNight=NightOf(WorldClock);bool bCarries=false;
+   const TArray<FString> LogRows=S47FreeformOpsLog::Rows(OpsConsoleLines,LogNight,bCarries);
+   // HORROR-CRIT3-20261203 (s47.hive.HonestNotice, horror critique 3 change 4): noticed only when a line with the dots not counted before
+   // has stood in view (where it stands: not scrolled away or below the fold) for 3 s with the page open on the glass; 0: drawn is noticed
+   if(S47HiveMark::HonestNoticeOn())
+   {
+    if(!LogRows.IsEmpty())
+    {
+     const FString Fresh=S47FreeformOpsLog::CarryingRow(LogRows);
+     LogPanel=S47FreeformOpsLog::Watched(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))),[this,Fresh,LogNight](double InView,double PaintedAt)
+     {
+      // (the clock, the row watched and the seconds are the session's: a rebuilt page goes on counting)
+      const bool bOpen=TerminalOnGlass()&&ActiveTerminal==3&&S47HiveMark::RestOn();
+      if(S47FreeformOpsLog::SeenStep(OpsSeenAcc,OpsSeenPaint,OpsSeenRow,Fresh,OpsCountedRow,InView,bOpen,PaintedAt,S47HiveMark::OpsSeenS)){OpsCountedRow=Fresh;S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);}
+     });
+    }
+   }
+   else
+   {
+    if(!LogRows.IsEmpty())LogPanel=T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n"))));
+    if(bCarries&&S47HiveMark::RestOn())S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);
+   }
+  }
+  const bool bLogInQueue=LogPanel.IsValid()&&S47FreeformOpsLog::InQueueOn();
+  TArray<S47Kit::FW> QueueCol={T::Table({TEXT("ID"),TEXT("SOURCE"),TEXT("STATE")},{1.4f,1.3f,1.f},Rows4(true)),
+   T::Big(FString(bShowEarlierJobs?TEXT("HIDE EARLIER WORK"):TEXT("SHOW EARLIER WORK")),[this]{bShowEarlierJobs=!bShowEarlierJobs;OpenOperations();})};
+  if(bLogInQueue)QueueCol.Add(LogPanel.ToSharedRef());
+  auto Queue=T::Panel(FString::Printf(TEXT("WORK QUEUE (DAY %02d)"),DayNumber),S47Kit::Col(QueueCol));
   TArray<S47Kit::FW> D;
   if(J)
   {
@@ -3192,15 +3225,7 @@ void FS47FreeformSession::OpenOperations()
   Rows.Add(T::Columns({{.55f,Queue},{.45f,T::Panel(TEXT("SELECTED JOB"),S47Kit::Col(D))}}));
   Rows.Add(Actions());
   if(!Feedback.IsEmpty())Rows.Add(T::Small(Feedback));
-  // OPS-FREEFORM-20261203 (s47.hive.OpsFreeform): the console log under the work, the night's last lines in the page's small text,
-  // the Hive's among them as the system's own; on screen with the mark's dots it is the OPS line noticed (as SHOW LOG, AS47Story::OpsRan)
-  if(S47FreeformOpsLog::On())
-  {
-   const int32 LogNight=NightOf(WorldClock);bool bCarries=false;
-   const TArray<FString> LogRows=S47FreeformOpsLog::Rows(OpsConsoleLines,LogNight,bCarries);
-   if(!LogRows.IsEmpty())Rows.Add(T::Panel(S47FreeformOpsLog::Title,T::Small(FString::Join(LogRows,TEXT("\n")))));
-   if(bCarries&&S47HiveMark::RestOn())S47HiveMark::NoteNoticed(S47HiveMark::EChannel::OpsLine,LogNight);
-  }
+  if(LogPanel.IsValid()&&!bLogInQueue)Rows.Add(LogPanel.ToSharedRef());
   OpenTerminal(3,TEXT("OPS / DAILY WORK"),OpsShell(1,S47Kit::Col(Rows)));
   return;
  }

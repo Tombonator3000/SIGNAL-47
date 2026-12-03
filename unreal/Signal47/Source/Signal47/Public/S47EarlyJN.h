@@ -41,6 +41,12 @@ namespace S47EarlyJN
  // Its own nights in its early week (the seed's, whatever the cvar: the callers ask Early() or pass it), as a mask (bit 0 = WeekFrom),
  // and the first of them (0: none this game).
  SIGNAL47_API bool EarlyNight(ES47Jn S,int32 Seed,int32 Night);
+ // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the Hive's night budget had no slot left for its early night: it gives that one night up
+ // (EarlyNight false for it from now, this game's seed only; its other nights stay). Only with s47.cryptid.Arc 1: without it the early
+ // nights are the owner's (22 Nov) and never yield. Saved in the Hive author's block. ClearYields: a new session.
+ SIGNAL47_API void Yield(ES47Jn S,int32 Seed,int32 Night);
+ SIGNAL47_API void ClearYields();
+ SIGNAL47_API TArray<int32> YieldsOf(int32 Seed); // scenario*100+night, for the Hive author's save (review B: a Continue keeps them)
  SIGNAL47_API uint32 EarlyMask(ES47Jn S,int32 Seed);
  SIGNAL47_API int32 FirstEarly(ES47Jn S,int32 Seed);
  // The first night it can be on at all (the dossier's pacing): its week's first with the cvar, else its own first after the month.

@@ -3,6 +3,7 @@
 #include "S47CreatureClips.h"
 #include "S47Freeform.h"
 #include "S47HiveAuthor.h"
+#include "S47LoudSlots.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
@@ -155,6 +156,8 @@ void FS47IndoorDread::StepScreenTall(double Dt)
   In.Hour=FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.;In.AtScreenFor=ScreenSitFor;In.bAtScreen=true;
   In.bQuiet=Quiet();In.bDanger=ScreenTallDanger();In.bBig=M->Freeform->Happenings&&M->Freeform->Happenings->BigOwns(Night);
   if(!ScreenTallMay(In)||!S47HiveAuthor::Opens(S47HiveAuthor::DScreenTall,Night))return; // (HIVE-AUTHOR-20261203: the hive's plan opens it)
+  // LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the big glimpse needs room in the night's loud budget (spent when it stands, ShowScreenTall)
+  if(!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse,Night,FS47Happenings::NightHour(Clock),false,TEXT("screen_tall")))return;
  }
  if(ScreenTallTries>=6)return; // (this sitting gave it nowhere to stand)
  if(ScreenTallRetry>0){ScreenTallRetry-=Dt;return;}
@@ -190,6 +193,7 @@ void FS47IndoorDread::ShowScreenTall()
  bScreenTall=true;
  const bool bDev=bScreenTallDev;bScreenTallDev=false;
  if(!bDev)ScreenTallNight=Night; // (the developer's does not spend the night's own)
+ if(!bDev)S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse,Night,false,TEXT("screen_tall")); // LOUD-SLOTS-20261203: it stands, it counts
  ScreenTallBody->Act=ES47Clip::Num;ScreenTallBody->Stand=ES47Clip::Idle;
  ScreenTallBody->Apply(true,ScreenTallFeet,ScreenTallYaw,ScreenTallYaw,0,0,0,FS47PaleBody::EPose::Walk);
  UE_LOG(LogTemp,Display,TEXT("S47: screen tall: stands at the left of screen %d, %.1f m from the glass, night %d%s"),M->Freeform->ActiveTerminalScreen(),
