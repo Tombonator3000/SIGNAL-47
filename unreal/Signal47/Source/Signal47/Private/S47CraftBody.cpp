@@ -52,6 +52,7 @@ namespace S47CraftBodyLocal
 		TArray<uint32> I[5];            // hull, seam, studs, glow, rim shell (UFO-BODIES2)
 		TArray<FVector3f> Sock, SockN;  // the lamps' sockets (centre, outward), for their halos
 		TArray<uint8> SockKind;         // 0 amber, 1 warm white
+		TArray<FVector4f> SockLook;     // UFO-BODIES3: strength 0..1, pulse period s (0 steady), phase, 1 if it now and then goes out
 	};
 	void Loft(FOut& O, const TArray<FVector2D>& Outline, const TArray<FRing>& Rings, const FTransform& X)
 	{
@@ -135,13 +136,13 @@ namespace S47CraftBodyLocal
 		return Rs;
 	}
 	enum : uint8 { Amber = 0, White = 1 };
-	void StudLamp(FOut& O, const FVector& At, double R, bool bLow, uint8 Kind = Amber, const FVector& Out = FVector(0, 0, -1))
+	void StudLamp(FOut& O, const FVector& At, double R, bool bLow, uint8 Kind = Amber, const FVector& Out = FVector(0, 0, -1), const FVector4f& Look = FVector4f(1, 0, 0, 0))
 	{
 		TArray<FRing> Rs = SphereRings(R, bLow ? 3 : 4, 2, false);
 		for (FRing& Rg : Rs) Rg.Slot = 2;
 		Loft(O, Circle(bLow ? 5 : 8), Rs, FTransform(At));
 		const FVector N = Out.GetSafeNormal();
-		O.Sock.Add(FVector3f(At + N * R)); O.SockN.Add(FVector3f(N)); O.SockKind.Add(Kind);
+		O.Sock.Add(FVector3f(At + N * R)); O.SockN.Add(FVector3f(N)); O.SockKind.Add(Kind); O.SockLook.Add(Look);
 	}
 
 	void BuildDisc(FOut& O, bool bLow)
@@ -153,18 +154,14 @@ namespace S47CraftBodyLocal
 			{ .5, -.008, 0, false }, { .48, -.016, 0, true }, { .36, -.034, 1, true }, { .355, -.036, 0, true },
 			{ .22, -.050, 1, false }, { .20, -.054, 3, false }, { .12, -.056, 0, false }, { 0, -.057, 0, false } };
 		Loft(O, Circle(bLow ? 16 : 48), Rings, FTransform::Identity);
-		// UFO-BODIES2: a ring of rim lamps, warm white and amber in turn, and four white ones under the belly
-		const int32 Studs = 10;
-		for (int32 I = 0; I < Studs; ++I)
-		{
-			const double A = 2 * PI * (I + .5) / Studs;
-			StudLamp(O, FVector(FMath::Cos(A) * .5, FMath::Sin(A) * .5, -.004), .022, bLow, I % 2 ? Amber : White, FVector(FMath::Cos(A), FMath::Sin(A), 0));
-		}
-		for (int32 I = 0; I < 4; ++I)
-		{
-			const double A = 2 * PI * I / 4 + PI / 4;
-			StudLamp(O, FVector(FMath::Cos(A) * .30, FMath::Sin(A) * .30, -.040), .016, bLow, White);
-		}
+		// UFO-BODIES3 (Tom's lineup 2: «Christmas lights»): five rim lamps, unevenly spaced, each its own strength and pace, one that lapses;
+		// one under the belly, off centre
+		struct FRim { double A; uint8 Kind; FVector4f Look; };
+		const FRim Rim[5] = { { .30, White, FVector4f(1.f, 0.f, 0.f, 0.f) }, { 1.45, Amber, FVector4f(.55f, 7.3f, 1.1f, 0.f) }, { 2.05, Amber, FVector4f(.7f, 3.4f, 2.7f, 1.f) },
+			{ 3.85, White, FVector4f(.8f, 0.f, 0.f, 0.f) }, { 5.20, Amber, FVector4f(.45f, 10.6f, .4f, 0.f) } };
+		for (const FRim& Rm : Rim)
+			StudLamp(O, FVector(FMath::Cos(Rm.A) * .5, FMath::Sin(Rm.A) * .5, -.004), .02, bLow, Rm.Kind, FVector(FMath::Cos(Rm.A), FMath::Sin(Rm.A), 0), Rm.Look);
+		StudLamp(O, FVector(FMath::Cos(2.6) * .17, FMath::Sin(2.6) * .17, -.058), .018, bLow, White, FVector(0, 0, -1), FVector4f(.85f, 8.9f, .9f, 0.f));
 	}
 	void BuildTriangle(FOut& O, bool bLow)
 	{
@@ -176,12 +173,9 @@ namespace S47CraftBodyLocal
 		for (int32 K = 0; K < 3; ++K)
 		{
 			const double Phi = 2 * PI * K / 3;
-			StudLamp(O, FVector(FMath::Cos(Phi) * .76, FMath::Sin(Phi) * .76, -.030), .045, bLow, White); // the corner lamps
-		}
-		for (int32 K = 0; K < 3; ++K)
-		{
-			const double Phi = 2 * PI * K / 3 + PI / 3;
-			StudLamp(O, FVector(FMath::Cos(Phi) * .45, FMath::Sin(Phi) * .45, -.030), .028, bLow, Amber, FVector(FMath::Cos(Phi), FMath::Sin(Phi), -1.5));
+			// the corner lamps (UFO-BODIES3: the third dimmer, slow, and now and then out)
+			const FVector4f Look = K == 2 ? FVector4f(.4f, 6.1f, 1.9f, 1.f) : K == 1 ? FVector4f(.9f, 0.f, 0.f, 0.f) : FVector4f(1.f, 0.f, 0.f, 0.f);
+			StudLamp(O, FVector(FMath::Cos(Phi) * .76, FMath::Sin(Phi) * .76, -.030), .04, bLow, White, FVector(0, 0, -1), Look);
 		}
 	}
 	void BuildCigar(FOut& O, bool bLow)
@@ -196,11 +190,9 @@ namespace S47CraftBodyLocal
 			{ .13, -.45, 1, true }, { .128, -.46, 0, true }, { .13, -.47, 0, true }, { .13, -.80, 1, false },
 			{ .128, -.85, 0, false }, { .115, -.91, 0, false }, { .09, -.96, 0, false }, { .05, -.99, 0, false }, { 0, -1.0, 0, false } };
 		Loft(O, Circle(bLow ? 8 : 18), Rings, X);
-		const int32 Studs = 4;
-		for (int32 I = 0; I < Studs; ++I)
-			StudLamp(O, FVector(-.66 + 1.32 * I / (Studs - 1), 0, -.128), .03, bLow, Amber);
-		StudLamp(O, FVector(1.0, 0, 0), .04, bLow, White, FVector(1, 0, 0));   // the lamp at each end
-		StudLamp(O, FVector(-1.0, 0, 0), .04, bLow, Amber, FVector(-1, 0, 0));
+		// UFO-BODIES3: a lamp at each end, nothing along it (the band round its middle is faint)
+		StudLamp(O, FVector(1.0, 0, 0), .035, bLow, White, FVector(1, 0, 0), FVector4f(1.f, 0.f, 0.f, 0.f));
+		StudLamp(O, FVector(-1.0, 0, 0), .035, bLow, Amber, FVector(-1, 0, 0), FVector4f(.6f, 5.2f, .7f, 1.f));
 	}
 	void BuildCluster(FOut& O, bool bLow)
 	{
@@ -211,22 +203,17 @@ namespace S47CraftBodyLocal
 			const FVector C(FMath::Cos(Phi) * .42, FMath::Sin(Phi) * .42, 0);
 			// UFO-BODIES2: each sphere's band at its equator glows; a white lamp under it, two amber on its outer side
 			Loft(O, Circle(Seg), SphereRings(.30, Bands, 3, true, 3), FTransform(C));
-			StudLamp(O, C + FVector(0, 0, -.30), .035, bLow, White);
-			for (const double D : { -.55, .55 })
-			{
-				const FVector Out(FMath::Cos(Phi + D), FMath::Sin(Phi + D), -.15);
-				StudLamp(O, C + Out.GetSafeNormal() * .30, .03, bLow, Amber, Out);
-			}
+			// UFO-BODIES3: one lamp a sphere, each at its own height on its outer side, each its own strength and pace
+			static const double Elev[3] = { -1.05, -.15, .45 };
+			static const FVector4f Looks[3] = { FVector4f(1.f, 0.f, 0.f, 0.f), FVector4f(.55f, 4.3f, 2.2f, 0.f), FVector4f(.45f, 9.7f, .3f, 1.f) };
+			const FVector Out(FMath::Cos(Phi + .3) * FMath::Cos(Elev[K]), FMath::Sin(Phi + .3) * FMath::Cos(Elev[K]), FMath::Sin(Elev[K]));
+			StudLamp(O, C + Out * .30, .03, bLow, K == 0 ? White : Amber, Out, Looks[K]);
 		}
 		// the hub that joins them: a low drum with a seam and the lamps between the spheres
 		const TArray<FRing> Hub = { { 0, .11, 0, false }, { .2, .10, 0, true }, { .26, .06, 1, false }, { .26, -.06, 0, true },
 			{ .2, -.10, 3, false }, { .1, -.105, 0, false }, { 0, -.11, 0, false } };
 		Loft(O, Circle(bLow ? 9 : 27), Hub, FTransform::Identity);
-		for (int32 K = 0; K < 3; ++K)
-		{
-			const double Phi = 2 * PI * K / 3 + PI / 3;
-			StudLamp(O, FVector(FMath::Cos(Phi) * .26, FMath::Sin(Phi) * .26, 0), .03, bLow, Amber, FVector(FMath::Cos(Phi), FMath::Sin(Phi), 0));
-		}
+		// (UFO-BODIES3: the hub has no lamps)
 	}
 
 	// Centre and scale to a longest horizontal extent of 100 uu (1 m at scale 1, so the component's scale is the size in metres).
@@ -328,7 +315,7 @@ namespace S47CraftBodyLocal
 		int32 N = 0; double X0 = 0, Y0 = 0, Cell = 1, MinZ = 0;
 		TArray<double> Z;
 		TArray<FVector3f> P; TArray<uint32> I;
-		TArray<FVector3f> Sock, SockN; TArray<uint8> SockKind; // the lamps' sockets (detailed mesh)
+		TArray<FVector3f> Sock, SockN; TArray<uint8> SockKind; TArray<FVector4f> SockLook; // the lamps' sockets (detailed mesh)
 		double At(double X, double Y) const
 		{
 			const int32 Ci = FMath::FloorToInt((X - X0) / Cell), Cj = FMath::FloorToInt((Y - Y0) / Cell);
@@ -356,7 +343,7 @@ namespace S47CraftBodyLocal
 		if (B.N) return B;
 		FOut O; BuildOut(K, false, O);
 		B.P = O.P; for (int32 S = 0; S < 5; ++S) B.I.Append(O.I[S]);
-		B.Sock = O.Sock; B.SockN = O.SockN; B.SockKind = O.SockKind;
+		B.Sock = O.Sock; B.SockN = O.SockN; B.SockKind = O.SockKind; B.SockLook = O.SockLook;
 		FBox3f Bx(ForceInit); for (const FVector3f& P : B.P) Bx += P;
 		B.MinZ = Bx.Min.Z;
 		B.N = 128;
@@ -570,18 +557,15 @@ bool FS47CraftBody::Build(AS47Web* W)
 	// UFO-BODIES2: a soft glow on each lamp (the studs alone are too small to read under the night's exposure past 40 m)
 	if (auto* Glow = LoadObject<UMaterialInterface>(nullptr, S47CraftBodyLocal::CraftGlowPath))
 	{
-		for (int32 K = 0; K < 2; ++K)
-		{
-			auto* D = UMaterialInstanceDynamic::Create(Glow, W);
-			D->SetVectorParameterValue(TEXT("Color"), K ? S47CraftBodyLocal::LampWhite : S47CraftBodyLocal::LampAmber);
-			D->SetScalarParameterValue(TEXT("Brightness"), 0.f); HaloMids[K] = D;
-		}
 		const S47CraftBodyLocal::FBelly& B = S47CraftBodyLocal::Belly(Picked);
 		for (int32 I = 0; I < B.Sock.Num(); ++I)
 		{
+			auto* D = UMaterialInstanceDynamic::Create(Glow, W);
+			D->SetVectorParameterValue(TEXT("Color"), B.SockKind[I] ? S47CraftBodyLocal::LampWhite : S47CraftBodyLocal::LampAmber);
+			D->SetScalarParameterValue(TEXT("Brightness"), 0.f); HaloMids.Add(D);
 			auto* H = NewObject<UMaterialBillboardComponent>(W, MakeUniqueObjectName(W, UMaterialBillboardComponent::StaticClass(), FName(TEXT("S47CraftBodyHalo"))));
 			H->SetupAttachment(W->GetRootComponent()); H->SetMobility(EComponentMobility::Movable);
-			H->AddElement(HaloMids[B.SockKind[I] ? 1 : 0].Get(), nullptr, false, 50, 50, nullptr);
+			H->AddElement(D, nullptr, false, 50, 30, nullptr);
 			H->SetCollisionEnabled(ECollisionEnabled::NoCollision); H->SetCastShadow(false);
 			H->SetVisibility(false); H->RegisterComponent();
 			Halos.Add(H); HaloSize.Add(50.f);
@@ -629,33 +613,47 @@ void FS47CraftBody::Show(AS47Web* W, uint32 Seed, const FFrame& F)
 	C->SetWorldLocationAndRotation(Centre, Rot); C->SetWorldScale3D(FVector(Size)); C->SetVisibility(true);
 	bShown = true;
 	const double Op = FMath::Clamp(F.Opacity, 0., 1.), Glow = FMath::Clamp(F.Glow, 0., 1.);
-	// UFO-BODIES2 (Tom's lineup 3 Dec: the lamps read only on the disc and the triangle, the cigar and the cluster black blobs): the studs
-	// bright enough to bloom under the night's exposure, a slow pulse (about 9 s) on the amber, the white steady; the belly's glow
-	// strong; the rim a faint pale edge.
-	const double Pulse = .55 + .45 * FMath::Sin(F.Seconds * .7);
+	// UFO-BODIES3 (Tom's lineup 2: «Christmas lights»; a horror game): few lamps, each its own strength; the white ones steady, the amber
+	// dimmer with slow pulses out of step (3 to 11 s); one on each body now and then goes out for about a second. The studs are only the
+	// lamps' lenses (dim); the halos are the light. The belly's glow stays strong (it gives the weight); on the cigar and the cluster the
+	// bands are faint. The rim a faint pale edge.
+	static const double GlowK[int32(S47CraftBody::EKind::Num)] = { 1., 1., .3, .35 };
 	const FLinearColor Amber = FMath::Lerp(S47CraftBodyLocal::LampAmber, F.Lamp, .5f);
 	const FLinearColor GlowColor = FMath::Lerp(F.Lamp, FLinearColor(1.f, .84f, .66f), .55f);
-	if (auto* M = Mids[2].Get()) { M->SetVectorParameterValue(TEXT("Color"), Amber); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * (14. + 16. * Pulse))); }
-	if (auto* M = Mids[3].Get()) { M->SetVectorParameterValue(TEXT("Color"), GlowColor); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * (9. + .8 * FMath::Sin(F.Seconds * .31)))); }
-	if (auto* M = Mids[4].Get()) M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * .35));
-	// The halos: at each lamp, a little out from it, never smaller than a few pixels at the distance (so a far craft still shows its lamps)
+	if (auto* M = Mids[2].Get()) { M->SetVectorParameterValue(TEXT("Color"), Amber); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * 4.)); }
+	if (auto* M = Mids[3].Get()) { M->SetVectorParameterValue(TEXT("Color"), GlowColor); M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * Glow * GlowK[FMath::Clamp(int32(Picked), 0, 3)] * (9. + .8 * FMath::Sin(F.Seconds * .31)))); }
+	if (auto* M = Mids[4].Get()) M->SetScalarParameterValue(TEXT("EmissivePower"), float(Op * .2));
+	// The halos: at each lamp, a little out from it, a soft oval (wider than tall), at least a couple of pixels at the distance so a far
+	// craft shows tight points, not blobs
 	{
 		const S47CraftBodyLocal::FBelly& B = S47CraftBodyLocal::Belly(Picked);
 		const FTransform X(Rot, Centre, FVector(Size));
-		if (auto* D = HaloMids[0].Get()) { D->SetVectorParameterValue(TEXT("Color"), Amber); D->SetScalarParameterValue(TEXT("Brightness"), float(Op * Glow * (.9 + .9 * Pulse))); }
-		if (auto* D = HaloMids[1].Get()) D->SetScalarParameterValue(TEXT("Brightness"), float(Op * Glow * 1.5));
 		for (int32 I = 0; I < Halos.Num() && I < B.Sock.Num(); ++I) if (UMaterialBillboardComponent* H = Halos[I].Get())
 		{
 			const bool bWhite = B.SockKind[I] != 0;
-			const double WorldCm = Size * (bWhite ? 11. : 8.);            // the lamp's own glow
-			const double FloorCm = Dist * (bWhite ? .5 : .4);           // about 4 to 5 pixels wide at any distance
+			const FVector4f Look = B.SockLook.IsValidIndex(I) ? B.SockLook[I] : FVector4f(1, 0, 0, 0);
+			double Lit = Look.X * (bWhite ? 1. : .7);
+			if (Look.Y > .5f) Lit *= .5 + .5 * FMath::Sin(2. * PI * F.Seconds / Look.Y + Look.Z); // its own slow pulse
+			if (Look.W > .5f)
+			{
+				// now and then out for about a second: an uneven draw by the second (about one in nine), never on a body's first seconds
+				const uint32 Sec = uint32(FMath::Max(0., F.Seconds + Look.Z * 7.)), Hsh = (Sec * 2654435761u) ^ (Seeded * 2246822519u) ^ uint32(I * 97);
+				if (F.Seconds > 3. && ((Hsh >> 7) % 9u) == 0u) Lit = 0.;
+			}
+			if (UMaterialInstanceDynamic* D = HaloMids.IsValidIndex(I) ? HaloMids[I].Get() : nullptr)
+			{
+				if (!bWhite) D->SetVectorParameterValue(TEXT("Color"), Amber);
+				D->SetScalarParameterValue(TEXT("Brightness"), float(Op * Glow * 1.4 * Lit));
+			}
+			const double WorldCm = Size * (bWhite ? 5.5 : 4.) * (.6 + .4 * Look.X); // the lamp's own glow, about half of before
+			const double FloorCm = Dist * (bWhite ? .24 : .2);                       // about two to three pixels wide at any distance
 			const float Half = float(FMath::Max(WorldCm, FloorCm) * .5);
-			H->SetWorldLocation(X.TransformPosition(FVector(B.Sock[I])) + Rot.RotateVector(FVector(B.SockN[I])) * (Half * .35));
+			H->SetWorldLocation(X.TransformPosition(FVector(B.Sock[I])) + Rot.RotateVector(FVector(B.SockN[I])) * (Half * .3));
 			if (!FMath::IsNearlyEqual(HaloSize[I], Half, Half * .04f) && H->Elements.Num())
 			{
-				HaloSize[I] = Half; H->Elements[0].BaseSizeX = H->Elements[0].BaseSizeY = Half * 2.f; H->MarkRenderStateDirty();
+				HaloSize[I] = Half; H->Elements[0].BaseSizeX = Half * 2.4f; H->Elements[0].BaseSizeY = Half * 1.5f; H->MarkRenderStateDirty();
 			}
-			H->SetVisibility(true);
+			H->SetVisibility(Lit > .01);
 		}
 	}
 	// Two small shadowless lamps light the hull from its own lights when near: one just under the belly (the hull's underside and the
@@ -667,7 +665,7 @@ void FS47CraftBody::Show(AS47Web* W, uint32 Seed, const FFrame& F)
 	FVector ToEye = bEye ? (Eye - Centre).GetSafeNormal() : -FVector::UpVector; if (ToEye.IsNearlyZero()) ToEye = -FVector::UpVector;
 	struct { UPointLightComponent* L; FVector At; double Cd; FLinearColor Col; double Reach; } Ls[2] = {
 		{ Under.Get(), Centre - FVector::UpVector * (HalfZ + 60.), 1.3 * Size * Size, GlowColor, FMath::Max(Size * 350., 3000.) },
-		{ Side.Get(), Centre + ToEye * (Size * 60.) + FVector::UpVector * (HalfZ * .3), .8 * Size * Size, FLinearColor(1.f, .86f, .72f), Size * 200. } };
+		{ Side.Get(), Centre + ToEye * (Size * 60.) + FVector::UpVector * (HalfZ * .3), .5 * Size * Size, FLinearColor(1.f, .86f, .72f), Size * 200. } }; // (UFO-BODIES3: the sheen a touch weaker)
 	for (int32 K = 0; K < 2; ++K)
 	{
 		auto& L = Ls[K];
@@ -702,7 +700,7 @@ void FS47CraftBody::Drop()
 	if (bHad) S47CraftBodyLocal::GLive = FMath::Max(0, S47CraftBodyLocal::GLive - 1);
 	Body.Reset(); Under.Reset(); Side.Reset(); Halos.Reset(); HaloSize.Reset();
 	for (auto& M : Mids) M.Reset();
-	for (auto& M : HaloMids) M.Reset();
+	HaloMids.Reset();
 	// (the strong holds go with the body; at engine exit they are let go without touching the objects' state)
 	if (!IsEngineExitRequested()) { HiMesh.Reset(); LoMesh.Reset(); }
 }
@@ -793,7 +791,9 @@ bool S47CraftBody::SelfTest(TArray<FString>& Lines, AS47Web* W)
 		{
 			const S47CraftBodyLocal::FBelly& Bl = S47CraftBodyLocal::Belly(EKind(K));
 			int32 Whites = 0; for (uint8 Kd : Bl.SockKind) Whites += Kd ? 1 : 0;
-			Check(Bl.Sock.Num() >= 6 && Whites >= 1 && Whites < Bl.Sock.Num() && Bl.Sock.Num() == Bl.SockN.Num(),
+			int32 Lapses = 0; for (const FVector4f& Lk : Bl.SockLook) Lapses += Lk.W > .5f ? 1 : 0;
+			// (UFO-BODIES3: two to six lamps, at least one warm white, one that lapses; a look for each)
+			Check(Bl.Sock.Num() >= 2 && Bl.Sock.Num() <= 6 && Whites >= 1 && Lapses == 1 && Bl.Sock.Num() == Bl.SockN.Num() && Bl.Sock.Num() == Bl.SockLook.Num(),
 				FString::Printf(TEXT("%s has %d lamps for halos (%d warm white, %d amber)"), Name(EKind(K)), Bl.Sock.Num(), Whites, Bl.Sock.Num() - Whites));
 		}
 		Check(Verts[1] > 0 && Verts[1] < Verts[0], FString::Printf(TEXT("%s low detail has fewer vertices (%d < %d)"), Name(EKind(K)), Verts[1], Verts[0]));
