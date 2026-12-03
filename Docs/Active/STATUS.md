@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 3. desember: 0.9.251 (d251)
+
+Installert 19:12 fra `b3751e4b7` (NATT-ANKER del 2). Kandidat og installert røyktest ALL PASS, selvtest 9810 OK. Ikke spilt av Tom. Tilbakeføring d250 (d249-kandidaten slettet etter Toms valg for diskreserven).
+
+- **Kryptidene følger designet** (`s47.cryptid.Arc` 1 som standard, Toms valg overlatt til Claude 16:30): Red Hill natt 10, veien natt 21, kvinna ved veien én gang i uke 3, Skyggemannen natt 22–27; viker for LoudSlots.
+- **Gjeld ved tilbaketrekking** (`s47.hive.RetreatDebt`): ignorert lokker, hjemme når noe var meldt ute, eller forlatt felt mens noe pågikk gir skjult gjeld; natta etter sikter et lokk mot stedet (høyst annenhver natt, tre per uke, aldri på rolige eller faste netter, natt 8–27).
+- **Nærhet som én verdi** (`s47.presence.OneNear`): nærmeste ekte trussel (kropp 20→3 m, fartøy 150→30 m, vektet etter alvor) styrer lyktflimmer, mottakerstøy og SIDEBAND; nær kryptid er lykt og radio rene.
+- **Lys og lyd på samme kurve** (`s47.night.PassCurve`): når et fartøy passerer, dimmes utelamper innen 150 m (med lampehoder) og sirissene stilner, så kommer begge tilbake.
+- **Gårdsankrene rettet:** den bleke settes i kanten av lyskjeglen (~10 m) utenfor synsfeltet og vrir hodet når du ser bort (bildeprøve PASS, `night-20261202/anchor-shots-2`). Lyset foran mesaen kan trekkes til tunet, ignorerer oppdragshold, holdes 30 m over bakken; blikksjekken stopper nå ved husvegger og ankrene virker ikke innendørs. Lyset foran mesaen er ennå ikke vist i bildeprøven (feil i prøven, rettes i batch 16).
+
 ## Installert 3. desember: 0.9.250 (d250)
 
 Installert 15:52 fra `0304367ac` (NATT-ANKER del 1, [plan](../Design/World/NattForNatt/PLAN.md)). Kandidat og installert røyktest ALL PASS, selvtest 9768 OK. Ikke spilt av Tom, ikke prøvd i naturlig natt. Tilbakeføring d249.
