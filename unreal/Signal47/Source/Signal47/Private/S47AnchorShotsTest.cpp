@@ -11,6 +11,7 @@
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Gaze.h"
+#include "S47Happenings.h"
 #include "S47HUD.h"
 #include "S47Main.h"
 #include "S47Night.h"
@@ -34,6 +35,9 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 #include "UObject/UObjectIterator.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+#include "Modules/ModuleManager.h"
 
 // ANCHOR-SHOTS-20261203, -S47AnchorShots=<dir>: the two farm anchors of d250 (S47FarmAnchors.h; NattForNatt PLAN.md items 1 and 2) proven
 // unattended, since a GUI playtest could not reach the farm. Freeform, night 8, at the Alderete place:
@@ -57,8 +61,19 @@
 //      normal path in play (the spine's own call, SpineVisit: SpineVisitRefusal, Eligible unforced, Start, Apply), else (refused, or a
 //      visit its seed put away from the first spot, which the anchor never takes) F10's ForceAt at "home" (FORCED, labelled). Then: the anchor's hold line -> c1_away.png (the light out of view) -> the view on it through the glass, held
 //      3 s -> c2_look.png -> "the lights play on (seen" -> "S47: gaze saro:ctrl_window seen". s47.anchor.Saro 0: C is SKIP.
+//   D  (optional, ANCHOR-SHOTS-D-20261203: -S47AnchorShotsD after the rest, -S47AnchorShotsD=only alone) saro:ctrl_window on night 1's
+//      live turn at 00:41 (S47SaroAnchors::HoldDishAct, ANCHOR-SARO-MORE). The game restarted from its own state at night 1 00:30 (as
+//      S47FirstHourTest does: the clock, no first shift, live rules, at SARO), the player on the control room's window Seat facing away
+//      from the dishes; the clock in hops of at most four minutes to 00:41, so FirstDay's own path (Fate Live, TurnFirstArray) reaches the
+//      turn. Refused (the turn already on record, busy, a big night, no hold line within 45 s past 00:41): FORCED, labelled: the test asks
+//      HoldDishAct itself each frame and, let go, turns the dishes on remote with PointDish. Then: "the array turn waits for the view" ->
+//      d1_away.png (the dishes out of view, still held) -> the view on the dishes, held 3 s -> d2_look.png (the dishes turning) -> "the
+//      array turn plays now" -> "S47: gaze saro:ctrl_window[:dish] seen". Each step checks the player is in the building, in the control
+//      room (indoors is right here); the two pictures' mean luminance read back from the files (not black: over AsLumaMin of 255).
+//      s47.anchor.Saro 0: D is SKIP.
 // Nothing of normal play: the hook needs this flag and a /tmp UserDir; no player-facing text.
 //   -S47Freeform -S47Relaunched -S47AnchorShots=/tmp/s47-anchor/shots -UserDir=/tmp/s47-anchor -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
+//   D alone: the same with -S47AnchorShotsD=only
 namespace S47AnchorShotsLocal
 {
  constexpr int32 AsNight=8;
@@ -71,7 +86,7 @@ namespace S47AnchorShotsLocal
   virtual void Serialize(const TCHAR* V,ELogVerbosity::Type,const FName&) override
   {
    if(!V||FCString::Strstr(V,TEXT("anchor shots")))return;
-   static const TCHAR* const Keep[]={TEXT("S47: anchor "),TEXT("S47: gaze "),TEXT("S47: Freeform event "),TEXT("S47: site visit begins"),TEXT("S47: event place farm_lights"),TEXT("S47: spine lights"),TEXT("S47: farm lights")};
+   static const TCHAR* const Keep[]={TEXT("S47: first day: "),TEXT("S47: anchor "),TEXT("S47: gaze "),TEXT("S47: Freeform event "),TEXT("S47: site visit begins"),TEXT("S47: event place farm_lights"),TEXT("S47: spine lights"),TEXT("S47: farm lights")};
    for(const TCHAR* K:Keep)if(FCString::Strstr(V,K)){FScopeLock L(&Lock);Lines.Add(FString(V).Left(400));return;}
   }
   virtual bool CanBeUsedOnAnyThread() const override{return true;}
@@ -94,6 +109,10 @@ namespace S47AnchorShotsLocal
   FString ModeA=TEXT("not started"),ModeB=TEXT("not started");
   int32 CMode=0; // ANCHOR-SARO-20261203: 0 no part C, 1 after B, 2 C alone
   FString ModeC=TEXT("not started");
+  int32 DMode=0; // ANCHOR-SHOTS-D-20261203: 0 no part D, 1 after the rest, 2 D alone
+  FString ModeD=TEXT("not started");
+  bool bDForced=false,bDTurned=false; // FORCED: the test asks the hold itself; the dishes turned by it
+  double DPastAt=-1,DHopAt=-1; // the age the clock passed 00:41 at; the last hop
   bool bSkip=false,bGazeLog=true;
   int32 TapFrom=0;
   // A
@@ -107,6 +126,23 @@ namespace S47AnchorShotsLocal
   int32 Tries=0;
  };
  FAsRun AsRun;
+ constexpr double AsDHour=24.5;     // night 1, 00:30
+ constexpr double AsLumaMin=4.;     // a picture's mean luminance (0..255) under this is black
+ // The mean luminance (Rec. 709, 0..255) of a PNG on disk, sampled over some 20000 pixels; false with Why when it cannot be read
+ bool AsLuma(const FString& File,double& Out,FString& Why)
+ {
+  TArray<uint8> Bytes;
+  if(!FFileHelper::LoadFileToArray(Bytes,*File,FILEREAD_Silent)){Why=TEXT("no file (yet)");return false;}
+  IImageWrapperModule& Mod=FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+  const TSharedPtr<IImageWrapper> Wr=Mod.CreateImageWrapper(EImageFormat::PNG);
+  TArray<uint8> Raw;
+  if(!Wr.IsValid()||!Wr->SetCompressed(Bytes.GetData(),Bytes.Num())||!Wr->GetRaw(ERGBFormat::BGRA,8,Raw)||Raw.Num()<4){Why=TEXT("not a PNG that decodes");return false;}
+  const int64 Px=Raw.Num()/4,Step=FMath::Max<int64>(1,Px/20000);
+  double Sum=0;int64 N=0;
+  for(int64 I=0;I<Px;I+=Step){const uint8* B=&Raw[I*4];Sum+=.0722*B[0]+.7152*B[1]+.2126*B[2];++N;}
+  Out=N>0?Sum/N:0.;
+  return true;
+ }
  void AsStep(const FString& Name,const TCHAR* Verdict,const FString& Detail)
  {
   AsRun.Steps.Add({Name,Verdict,Detail});
@@ -159,6 +195,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   FString Out=FString::Printf(TEXT("SIGNAL / 47 anchor shots (ANCHOR-SHOTS-20261203), night %d, s47.anchor.Farm %d, s47.gaze.Log %d\nA mesa light: %s\nB lamp edge: %s\n\n"),
    AsNight,S47FarmAnchors::On()?1:0,S47Gaze::LogOn()?1:0,*AsRun.ModeA,*AsRun.ModeB);
   if(AsRun.CMode!=0)Out+=FString::Printf(TEXT("C control room window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeC);
+  if(AsRun.DMode!=0)Out+=FString::Printf(TEXT("D night 1's turn at 00:41 from the window (s47.anchor.Saro %d): %s\n\n"),S47SaroAnchors::On()?1:0,*AsRun.ModeD);
   for(const FAsStep& S:AsRun.Steps)
   {
    Out+=FString::Printf(TEXT("%-10s %s: %s\n"),*S.Verdict,*S.Name,*S.Detail);
@@ -178,7 +215,8 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   Finish(bAll,FString::Printf(TEXT("anchor shots: %s (%s)"),AsRun.bSkip?TEXT("SKIP"):bAll?TEXT("every step held"):TEXT("a step failed"),*Why));
   FPlatformMisc::RequestExit(false);
  };
- if(Age>(AsRun.CMode==1?660.:480.)){AsStep(TEXT("time bound"),TEXT("FAIL"),FString::Printf(TEXT("480 s passed at stage %d"),Stage));End(TEXT("time bound"));return;}
+ const double Bound=(AsRun.CMode==1?660.:480.)+(AsRun.DMode!=0?300.:0.); // (ANCHOR-SHOTS-D: a restart and the clock to 00:41)
+ if(Age>Bound){AsStep(TEXT("time bound"),TEXT("FAIL"),FString::Printf(TEXT("%.0f s passed at stage %d"),Bound,Stage));End(TEXT("time bound"));return;}
  if(!M||!M->Flow||M->Flow->bStarting||S47Startup::Blocking()||!M->Freeform||!M->Freeform->Active()||!M->Web||!M->Web->IsLoaded()||!M->Player||!M->UI||!M->World||!M->Hud||!M->Freeform->FarmSite||!M->Freeform->Director)return;
  if(Hold>0){Hold-=Dt;return;}
  auto& F=*M->Freeform;
@@ -218,6 +256,16 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   {
    FString CArg;
    AsRun.CMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsC="),CArg)&&CArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsC"))?1:0;
+   FString DArg;
+   AsRun.DMode=FParse::Value(FCommandLine::Get(),TEXT("S47AnchorShotsD="),DArg)&&DArg==TEXT("only")?2:FParse::Param(FCommandLine::Get(),TEXT("S47AnchorShotsD"))?1:0;
+  }
+  if(AsRun.DMode==2)
+  {
+   // ANCHOR-SHOTS-D-20261203: D alone, A, B and C not run
+   AsRun.ModeA=AsRun.ModeB=TEXT("not run (-S47AnchorShotsD=only)");
+   if(AsRun.CMode!=0){AsRun.CMode=0;AsNote(TEXT("-S47AnchorShotsD=only: part C not run"));}
+   AsRun.bGazeLog=S47Gaze::LogOn();
+   Go(80,.5);return;
   }
   if(AsRun.CMode==2)
   {
@@ -566,7 +614,7 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(!Left.IsEmpty())AsNote(TEXT("B: ")+Left.TrimStartAndEnd());
   Go(50,.5);return;
  }
- if(Stage==50){Lamp(false);if(AsRun.CMode==1){Go(60,.5);return;}End(TEXT("both anchors run"));return;}
+ if(Stage==50){Lamp(false);if(AsRun.CMode==1){Go(60,.5);return;}if(AsRun.DMode==1){Go(80,.5);return;}End(TEXT("both anchors run"));return;}
 
  // ======== C: saro:ctrl_window (ANCHOR-SARO-20261203, optional) ========
  // ---- 60: the player in the control room on the window Seat, facing away from the glass ----
@@ -679,6 +727,180 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(!AsRun.bGazeLog)AsStep(TEXT("C6 gaze line"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
   else AsStep(TEXT("C6 gaze line 'S47: gaze saro:ctrl_window seen'"),Gz.Contains(TEXT("S47: gaze saro:ctrl_window seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line for saro:ctrl_window")):Gz.TrimStartAndEnd());
   if(D.ActiveEvent()==TEXT("dusk_orb"))D.CancelForTest();
+  if(AsRun.DMode==1){Go(80,.5);return;}
   End(AsRun.CMode==2?TEXT("the window anchor run"):TEXT("the three anchors run"));return;
+ }
+ // ======== D: saro:ctrl_window on night 1's turn at 00:41 (ANCHOR-SHOTS-D-20261203, optional) ========
+ const auto DishAt=[&](int32 I)->FVector
+ {
+  const double X=M->Web->DishX(I),Z=M->Web->DishZ(I);
+  return FVector(X,US47Night::SaroFloorAt(M->Web,X,Z)+6.,Z); // (the anchor's own: the dishes' faces 6 m over their ground)
+ };
+ // the nearest to the view of the first, the middle and the last dish (degrees; -1 none)
+ const auto DishOff=[&]()->double
+ {
+  const int32 C=M->Web->DishCount();double Best=-1;
+  for(const int32 I:{0,C/2,C-1}){if(I<0||I>=C)continue;const double O=AsOff(P,DishAt(I));if(O>=0&&(Best<0||O<Best))Best=O;}
+  return Best;
+ };
+ const auto InRoomNow=[&](bool& bIn,bool& bRoom){bIn=FS47FieldRadio::InSaroBuilding(M);bRoom=FS47ArrayShot::InControlRoom(P->Pos);return bIn&&bRoom;};
+ // FORCED: the test asks the hold itself each frame; let go, it turns the dishes on remote (as the live turn does, with PointDish)
+ if(Stage>=80&&AsRun.bDForced&&!AsRun.bDTurned&&!S47SaroAnchors::HoldDishAct(M,S47SaroAnchors::EDishAct::FirstTurn))
+ {
+  AsRun.bDTurned=true;int32 Turned=0;
+  for(int32 I=0;I<M->Web->DishCount();++I){if(!M->Web->DishRemoteAvailable(I))continue;if(M->Web->PointDish(I,FMath::Fmod(M->Web->DishAz(I)+120.,360.),4.,3.5))++Turned;}
+  AsNote(FString::Printf(TEXT("D: FORCED: the hold let go; the test turned %d dishes on remote (PointDish, 120 degrees, 4 up, 3.5 deg/s)"),Turned));
+ }
+ // ---- 80: the game restarted from its own state at night 1, 00:30, at SARO ----
+ if(Stage==80)
+ {
+  Clear();Lamp(false);D.TestHush(false);
+  if(!S47SaroAnchors::On())
+  {
+   AsRun.ModeD=TEXT("SKIP (s47.anchor.Saro 0)");
+   AsStep(TEXT("D night 1's turn"),TEXT("SKIP"),TEXT("s47.anchor.Saro is 0: the station's anchors are off, nothing started"));
+   End(TEXT("s47.anchor.Saro 0"));return;
+  }
+  if(D.Busy())D.CancelForTest();
+  S47J::FObj Save=M->Flow->GameState();
+  const S47J::FObj FO=S47J::Obj(Save,TEXT("freeform"));
+  if(!FO.IsValid()){AsStep(TEXT("D0 night 1 at 00:30"),TEXT("FAIL"),TEXT("no freeform in the game's state"));End(TEXT("D: no state"));return;}
+  S47J::Set(FO,TEXT("tutorial"),0);S47J::Set(FO,TEXT("clock"),AsDHour*3600.); // (hours from midnight before day 1: night 1 runs 8 to 32)
+  if(const S47J::FObj Dir=S47J::Obj(FO,TEXT("director")))Dir->RemoveField(TEXT("missions"));
+  S47J::Set(Save,TEXT("area"),TEXT("saro"));
+  FFileHelper::SaveStringToFile(S47J::Write(Save,true),*(Root/TEXT("fixture-night1-0030.json")));
+  US47Flow::FStart Start;Start.bDev=true;Start.State=Save;M->Flow->StartGame(Start);
+  AsNote(TEXT("D: the game restarted from its own state at night 1 00:30, at SARO, the first shift over (as S47FirstHourTest)"));
+  Go(81,3.);return;
+ }
+ // ---- 81: the player on the control room's window Seat, facing away from the dishes ----
+ if(Stage==81)
+ {
+  if(M->Mode!=US47Main::EMode::Play||M->World->bBusy){if(Age-At>40){AsStep(TEXT("D0 night 1 at 00:30"),TEXT("FAIL"),TEXT("the restarted game did not come into play in 40 s"));End(TEXT("D: no game"));}return;}
+  Clear();
+  if(M->World->bDriving)M->World->StopDriving();
+  if(M->World->Area!=TEXT("saro")){if(Age-At>40){AsStep(TEXT("D0 night 1 at 00:30"),TEXT("FAIL"),TEXT("not at SARO"));End(TEXT("D: not at SARO"));return;}M->World->Enter(TEXT("saro"));return;}
+  const double H=F.Clock()/3600.;
+  F.TestLiveRules();F.TestEndFirstShift();D.TestHush(true);
+  const S47SaroAnchors::FAnchor A=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
+  P->Place(A.SeatX,A.SeatZ,P->Yaw);
+  AsAim(P,FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z+10)); // away from the north glass and the dishes, level
+  bool bIn=false,bRoom=false;InRoomNow(bIn,bRoom);
+  const bool bSeat=S47SaroAnchors::OnSeat(A,P->Pos.X,P->Pos.Z),bClock=Night==1&&H<FS47Happenings::FirstTurnHour;
+  const bool bOnRecord=F.HasFinding(FS47Happenings::FirstTurnKey);
+  AsStep(TEXT("D0 on the window Seat, night 1 before 00:41"),bIn&&bRoom&&bSeat&&bClock?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("scene %.2f %.2f (Seat %.2f %.2f r %.1f), in the building %d, in the control room %d (expected: indoors is right here), night %d %.2f h, the turn on record already %d, dishes %d"),
+   P->Pos.X,P->Pos.Z,A.SeatX,A.SeatZ,A.SeatM,bIn?1:0,bRoom?1:0,Night,H,bOnRecord?1:0,M->Web->DishCount()));
+  if(!(bIn&&bRoom&&bSeat&&bClock)||M->Web->DishCount()<=0){End(TEXT("D: not on the Seat at night 1"));return;}
+  Mark();AsRun.DPastAt=-1;AsRun.DHopAt=Age;
+  if(bOnRecord)
+  {
+   AsRun.bDForced=true;
+   AsRun.ModeD=TEXT("FORCED (the turn already on record in this state: FirstDay never turns it again; the test asks HoldDishAct itself and turns the dishes)");
+   AsNote(TEXT("D: ")+AsRun.ModeD);
+  }
+  else AsRun.ModeD=TEXT("natural (FirstDay's own path: the clock to 00:41, Fate Live, the hold asked by TurnFirstArray's call site)");
+  Go(82,1.);return;
+ }
+ // ---- 82: the clock to 00:41 in hops of at most four minutes, until the hold line ----
+ if(Stage==82)
+ {
+  AsAim(P,FVector(P->Pos.X,P->FloorY+P->Eye,P->Pos.Z+10));
+  const FString HoldL=Heard(TEXT("the array turn waits for the view"));
+  if(!HoldL.IsEmpty())
+  {
+   bool bIn=false,bRoom=false;InRoomNow(bIn,bRoom);
+   AsStep(TEXT("D1 the turn waits for the view"),bIn&&bRoom?TEXT("PASS"):TEXT("FAIL"),FString::Printf(TEXT("%s; %s; in the building %d, in the control room %d"),*HoldL.TrimStartAndEnd(),*AsRun.ModeD,bIn?1:0,bRoom?1:0));
+   Go(84,2.);return;
+  }
+  const FString AtOnce=Heard(TEXT("the array turn plays at once")),Turned=Heard(TEXT("dishes on remote turn to"));
+  if(!AtOnce.IsEmpty()||(!Turned.IsEmpty()&&!AsRun.bDForced))
+  {
+   AsStep(TEXT("D1 the turn waits for the view"),TEXT("FAIL"),FString::Printf(TEXT("the turn came without a hold: %s (%.0f deg off the dishes)"),*(AtOnce.IsEmpty()?Turned:AtOnce).TrimStartAndEnd(),DishOff()));
+   End(TEXT("D: no hold"));return;
+  }
+  const double H=F.Clock()/3600.,Want=FS47Happenings::FirstTurnHour+1./60.;
+  if(H<Want)
+  {
+   if(Age-AsRun.DHopAt>=.5){F.TestAdvance((FMath::Min(Want,H+4./60.)-H)*3600.);AsRun.DHopAt=Age;} // (under FirstDay's half-hour jump: not "slept through")
+   return;
+  }
+  if(AsRun.DPastAt<0)AsRun.DPastAt=Age;
+  if(!AsRun.bDForced&&Age-AsRun.DPastAt>45)
+  {
+   AsRun.bDForced=true;
+   AsRun.ModeD=TEXT("FORCED (FirstDay's path did not reach the turn in 45 s past 00:41: busy, a big night or the fate; the test asks HoldDishAct itself and turns the dishes)");
+   AsNote(FString::Printf(TEXT("D: %s; the turn on record %d, %.2f h"),*AsRun.ModeD,F.HasFinding(FS47Happenings::FirstTurnKey)?1:0,H));
+   AsRun.DPastAt=Age;return;
+  }
+  if(AsRun.bDForced&&Age-AsRun.DPastAt>15)
+  {
+   AsStep(TEXT("D1 the turn waits for the view"),TEXT("FAIL"),FString::Printf(TEXT("no hold line, forced or not (%s; %.0f deg off the dishes)"),*AsRun.ModeD,DishOff()));
+   End(TEXT("D: no hold"));return;
+  }
+  return;
+ }
+ // ---- 84: d1_away, still held ----
+ if(Stage==84)
+ {
+  const double Off=DishOff();
+  bool bIn=false,bRoom=false;InRoomNow(bIn,bRoom);
+  const bool bHeld=Heard(TEXT("the array turn is let go")).IsEmpty()&&Heard(TEXT("the array turn plays now")).IsEmpty();
+  Shoot(TEXT("d1_away"),FString::Printf(TEXT("the dishes %.0f deg off the view, the turn held"),Off));
+  AsStep(TEXT("D2 d1_away: the dishes out of view, held"),Off>S47Gaze::GlanceDeg&&bHeld&&bIn&&bRoom?TEXT("PASS"):TEXT("FAIL"),
+   FString::Printf(TEXT("%.0f deg off the view (more than %.0f wanted), still held %d, dishes moving %d, in the control room %d"),Off,S47Gaze::GlanceDeg,bHeld?1:0,M->Web->DishesMoving()?1:0,bRoom?1:0));
+  Go(85,.3);return;
+ }
+ // ---- 85, 86: the view on the dishes through the glass, held 3 s; d2_look ----
+ if(Stage==85){AsAim(P,DishAt(M->Web->DishCount()/2));Go(86,0);return;}
+ if(Stage==86)
+ {
+  if(Age-At<3.){AsAim(P,DishAt(M->Web->DishCount()/2));return;}
+  const double Off=DishOff();
+  bool bIn=false,bRoom=false;InRoomNow(bIn,bRoom);
+  const bool bMoving=M->Web->DishesMoving();
+  Shoot(TEXT("d2_look"),FString::Printf(TEXT("the dishes %.1f deg off the view through the glass, turning %d"),Off,bMoving?1:0));
+  const FString Let=Heard(TEXT("the array turn is let go"));
+  AsStep(TEXT("D3 d2_look: looking at the dishes 3 s, turning"),Off>=0&&Off<=S47Gaze::SeenDeg&&bMoving&&bIn&&bRoom?TEXT("PASS"):TEXT("FAIL"),
+   FString::Printf(TEXT("%.1f deg off the view, dishes moving %d, in the control room %d; %s"),Off,bMoving?1:0,bRoom?1:0,Let.IsEmpty()?TEXT("no let-go line yet"):*Let.TrimStartAndEnd()));
+  Go(87,0);return;
+ }
+ // ---- 87: "plays now" ----
+ if(Stage==87)
+ {
+  AsAim(P,DishAt(M->Web->DishCount()/2));
+  const FString Line=Heard(TEXT("the array turn plays now"));
+  if(Line.IsEmpty()&&Age-At<8.)return;
+  AsStep(TEXT("D4 the turn plays now"),Line.IsEmpty()?TEXT("FAIL"):TEXT("PASS"),Line.IsEmpty()?FString(TEXT("no 'the array turn plays now' line in 8 s")):Line.TrimStartAndEnd());
+  Go(88,0);return;
+ }
+ // ---- 88: the gaze line (saro:ctrl_window, or saro:ctrl_window:dish while a low lights' hold had the anchor) ----
+ if(Stage==88)
+ {
+  AsAim(P,DishAt(M->Web->DishCount()/2));
+  const FString Gz=Heard(TEXT("S47: gaze saro:ctrl_window"));
+  if(Gz.IsEmpty()&&Age-At<S47SaroAnchors::DishWatchS+10.)return;
+  if(!AsRun.bGazeLog)AsStep(TEXT("D5 gaze line"),TEXT("SKIP"),TEXT("s47.gaze.Log 0"));
+  else AsStep(TEXT("D5 gaze line 'S47: gaze saro:ctrl_window[:dish] seen'"),Gz.Contains(TEXT(" seen"))?TEXT("PASS"):TEXT("FAIL"),Gz.IsEmpty()?FString(TEXT("no gaze line for saro:ctrl_window")):Gz.TrimStartAndEnd());
+  Go(89,1.);return;
+ }
+ // ---- 89: the two pictures not black (their mean luminance read back from the files) ----
+ if(Stage==89)
+ {
+  bool bWait=false;
+  TArray<FString> Lines;
+  for(const TCHAR* Name:{TEXT("d1_away"),TEXT("d2_look")})
+  {
+   double L=0;FString Why;
+   if(AsLuma(Root/(FString(Name)+TEXT(".png")),L,Why))Lines.Add(FString::Printf(TEXT("%s %s mean luminance %.1f of 255 (black under %.0f)"),L>AsLumaMin?TEXT("PASS"):TEXT("FAIL"),Name,L,AsLumaMin));
+   else if(Age-At<8.)bWait=true;
+   else Lines.Add(FString::Printf(TEXT("UNVERIFIED %s: %s"),Name,*Why));
+  }
+  if(bWait)return;
+  for(const FString& L:Lines)
+  {
+   FString V,Rest;L.Split(TEXT(" "),&V,&Rest);
+   AsStep(TEXT("D6 not black"),V==TEXT("PASS")?TEXT("PASS"):V==TEXT("FAIL")?TEXT("FAIL"):TEXT("UNVERIFIED"),Rest);
+  }
+  End(AsRun.DMode==2?TEXT("night 1's turn from the window run"):TEXT("the anchors and night 1's turn run"));return;
  }
 }
