@@ -40,6 +40,7 @@ namespace S47SaroLocksLocal
   FQuat TurnOpen = FQuat::Identity, TurnShut = FQuat::Identity;
   bool bTurnShown = false;
   double Unbuilt = 0; // seconds without a usable keyhole on it
+  bool bAuthoredKey = false; // SARO-ENTRANCE-20261203: the key goes in the door's own authored lock (the arrival's door hardware), none drawn here
  };
  struct FState
  {
@@ -180,6 +181,7 @@ namespace S47SaroLocksLocal
    {
     const bool bL = IsLocked(Specs[Di].Id);
     if (Part == EPart::ThumbTurn) return bL ? FString(TEXT("A thumb-turn over the handle. Across: locked.")) : FString(TEXT("A thumb-turn over the handle. Upright: open."));
+    if (State().Built[Di].bAuthoredKey) return bL ? FString(TEXT("A lock under the pull handle. Locked from this side with the station key.")) : FString(TEXT("A lock under the pull handle. The station key fits it."));
     return bL ? FString(TEXT("A brass lock over the handle. Locked from this side with the station key.")) : FString(TEXT("A brass lock over the handle. The station key fits it."));
    };
    M->Inter->Add(It);
@@ -230,14 +232,32 @@ namespace S47SaroLocksLocal
   UMaterialInterface* Dark = Flat(W, 0x161514, .6f, .2f);
   const FVector Up(0, 0, 1);
   const FString Base = FString(D.Id).Replace(TEXT(":"), TEXT("_"));
+  // SARO-ENTRANCE-20261203 (the owner: two keyholes on the entrance door): the arrival's door hardware (SM_Arrival_DoorDetails, on
+  // this hinge) has its own lock under the pull (build_entrance.py: key_escutcheon at (-.045..-.058, .85, .80) of the root
+  // (-6.27, 0, 5.22), its keyway at x -.059). There the key goes in: no second rose and cylinder drawn, the pick on that lock.
+  TOptional<FVector> AuthoredKey;
+  if (D.bWeb && FCString::Strcmp(D.Id, TEXT("exitDoor")) == 0)
+  {
+   TArray<USceneComponent*> Kids; Frame->GetChildrenComponents(true, Kids);
+   for (USceneComponent* K : Kids)
+   {
+    const UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(K);
+    const FS47WebNode* KN = SM ? W->Node(W->NodeOf(SM)) : nullptr;
+    if (KN && KN->Name == TEXT("arrival:entranceDoorDetails") && SM->GetStaticMesh())
+    { AuthoredKey = SM->GetComponentTransform().TransformPosition(S47Three::ToUE(FVector(-.059, .85, .80))); break; }
+   }
+  }
+  B.bAuthoredKey = AuthoredKey.IsSet();
   for (int32 Side = 0; Side < 2; ++Side)
   {
-   const FVector P = Side == 0 ? OutP : InP, N = Side == 0 ? OutN : InN;
+   const bool bOwnLock = Side == 0 && AuthoredKey.IsSet();
+   const FVector P = bOwnLock ? AuthoredKey.GetValue() : Side == 0 ? OutP : InP, N = Side == 0 ? OutN : InN;
    const FQuat Face = FRotationMatrix::MakeFromZX(N, Up).ToQuat(); // Z out of the leaf, X up
    const FString Name = Base + (Side == 0 ? TEXT("_out") : TEXT("_in"));
-   // The rose: a round plate, 56 mm across, a centimetre proud of the leaf.
-   Piece(W, Frame, FrameNode, Name + TEXT("_rose"), Cyl, Metal, P + N * .5, Face, FVector(.056, .056, .01), false);
-   if (Side == 0)
+   // The rose: a round plate, 56 mm across, a centimetre proud of the leaf (none outside where the door has its own lock).
+   if (!bOwnLock) Piece(W, Frame, FrameNode, Name + TEXT("_rose"), Cyl, Metal, P + N * .5, Face, FVector(.056, .056, .01), false);
+   if (bOwnLock) {} // (the authored escutcheon and keyway are the cylinder)
+   else if (Side == 0)
    {
     Piece(W, Frame, FrameNode, Name + TEXT("_cylinder"), Cyl, Brass, P + N * 1.2, Face, FVector(.026, .026, .006), false);
     Piece(W, Frame, FrameNode, Name + TEXT("_keyway"), Cube, Dark, P + N * 1.5, Face, FVector(.014, .0032, .002), false);
@@ -256,7 +276,8 @@ namespace S47SaroLocksLocal
   }
   AddItems(M, Di, B);
   B.bTurnShown = true; // built upright (open); the first update turns it across if the door is locked
-  UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: keyhole and thumb-turn on the %s (%s), %.0f cm up"), D.Name, D.Id, Local.Z - Box.Min.Z);
+  UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: keyhole and thumb-turn on the %s (%s), %.0f cm up%s"), D.Name, D.Id, Local.Z - Box.Min.Z,
+   AuthoredKey.IsSet() ? TEXT(" (outside: the key in the door's own lock under the pull, 85 cm up; none drawn)") : TEXT(""));
   return true;
  }
 }
@@ -312,7 +333,8 @@ bool RefuseHandle(US47Main* M, const FString& DoorId)
  if (D == INDEX_NONE || !LockedNow(M, DoorId)) return false; // LockHolds: the handle does not open it (HandleOpens)
  Rattle(M, D);
  const bool bOut = PlayerOutside(M, D);
- if (M->UI) M->UI->Toast(bOut ? FString(TEXT("Locked. The key goes in the lock above the handle.")) : FString(TEXT("Locked. The thumb-turn above the handle opens it.")), 3.f);
+ if (M->UI) M->UI->Toast(bOut ? FString(State().Built[D].bAuthoredKey ? TEXT("Locked. The key goes in the lock under the handle.") : TEXT("Locked. The key goes in the lock above the handle."))
+  : FString(TEXT("Locked. The thumb-turn above the handle opens it.")), 3.f);
  UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: the handle of the locked %s tried from %s"), Specs[D].Id, bOut ? TEXT("outside") : TEXT("inside"));
  return true;
 }
@@ -328,7 +350,9 @@ FString HandleLabel(const US47Main* M, const FString& DoorId)
 {
  const int32 D = Find(DoorId);
  if (D == INDEX_NONE || !LockedNow(M, DoorId)) return FString();
- return LockedHandleLabel(PlayerOutside(M, D));
+ const bool bOut = PlayerOutside(M, D);
+ if (bOut && State().Built[D].bAuthoredKey) return TEXT("Locked. The key goes in the lock under the handle"); // (SARO-ENTRANCE-20261203: the door's own lock)
+ return LockedHandleLabel(bOut);
 }
 void LoadState(const S47J::FObj& Saved) { State().Locked = Read(Saved); }
 void Load(const US47Main* M, const S47J::FObj& Saved)
@@ -438,7 +462,8 @@ bool SelfTest(TArray<FString>& Lines)
  const FString Bad = S47Dossier::LintWords({ PartLabel(EPart::ThumbTurn, false, false, true), PartLabel(EPart::ThumbTurn, true, false, true), PartLabel(EPart::Cylinder, false, false, true),
   LockedHandleLabel(true), LockedHandleLabel(false), TEXT("Locked. The key goes in the lock above the handle."), TEXT("Locked. The thumb-turn above the handle opens it."),
   TEXT("No key for this lock. The station's keys are in Dr. Ward's envelope, in the box at the road."), TEXT("A thumb-turn over the handle. Across: locked."),
-  TEXT("A thumb-turn over the handle. Upright: open."), TEXT("A brass lock over the handle. Locked from this side with the station key."), TEXT("A brass lock over the handle. The station key fits it.") });
+  TEXT("A thumb-turn over the handle. Upright: open."), TEXT("A brass lock over the handle. Locked from this side with the station key."), TEXT("A brass lock over the handle. The station key fits it."),
+  TEXT("Locked. The key goes in the lock under the handle."), TEXT("A lock under the pull handle. Locked from this side with the station key."), TEXT("A lock under the pull handle. The station key fits it.") });
  Check(Bad.IsEmpty(), *(FString(TEXT("the words on screen pass the design's word check")) + (Bad.IsEmpty() ? FString() : TEXT(": ") + Bad)));
  return bOk;
 }

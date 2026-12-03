@@ -2,6 +2,7 @@
 #include "S47SaroArrival.h"
 #include "S47Fab1116.h"
 #include "S47SaroSurfaces.h"
+#include "S47SaroLight.h"
 #include "S47Web.h"
 #include "S47Obj.h"
 #include "S47Three.h"
@@ -212,6 +213,16 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  const FVector EntryRoot(-6.27,0,5.22);
  S->Entrance=Authored(TEXT("rampEntrance"),EntranceMesh,EntryRoot,Parent);
  S->EntranceDoor=Authored(TEXT("entranceDoorDetails"),DoorMesh,EntryRoot,Hinge);
+ // SARO-ENTRANCE-20261203 (the owner: the ramp's railing doubled): the entrance's round rails (build_entrance.py's sleeves, posts at
+ // x -10.5/-9.1/-7.6/-6.45, z 5.05 and 6.35) stand 5 cm inside the export's square ones (g427 under world.crossing: z 4.98..5.025 and
+ // 6.38..6.425), two railings side by side. The square ones are hidden, their query collision kept (the walk's rails are the crossing's
+ // collider rects, z 4.7..5 and 6.4..6.7, and stay); BatchB's steel on them is moot hidden.
+ {
+  const int32 Crossing=W->Handle(TEXT("world.crossing.group"));
+  for(int32 I=0;Crossing>=0&&I<W->PartCount();++I)if(const FS47WebNode* N=W->Node(I);N&&N->Geo==427&&Under(I,Crossing)&&Cast<UStaticMeshComponent>(N->Comp.Get()))
+  {S->OldRampRails=I;W->SetVisible(I,false);break;}
+  if(S->OldRampRails<0)UE_LOG(LogS47SaroArrival,Warning,TEXT("S47: SARO arrival: the export's ramp handrails (g427) not found; both railings stay"));
+ }
  Box(TEXT("westKerb"),FVector(-18.25,-.57,15.5),FVector(.10,.18,10.10),Kerb);
  // Leave a real opening where the short visitor path meets the entrance ramp.
  for(const FVector& Span:{FVector(-18.3,-12.2,0),FVector(-11.0,-7.7,0)})
@@ -262,11 +273,23 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  }
  const auto ParkingFixture=S47ExteriorFixtures::Make(W,TEXT("AnnexParking"),S47ExteriorFixtures::EKind::WallPack,
   FVector(-6.30,2.50,8.5),S47Three::Euler(0,-UE_DOUBLE_PI/2,0),Parent);
- if(ParkingFixture)Lamp(ParkingFixture.Aperture,ParkingFixture.Aperture+ParkingFixture.Normal*8,350,ParkingFixture.Width,1800,ParkingFixture);
+ FVector ParkingAt,ParkingTarget;
+ if(ParkingFixture)Lamp(ParkingAt=ParkingFixture.Aperture,ParkingTarget=ParkingFixture.Aperture+ParkingFixture.Normal*8,350,ParkingFixture.Width,1800,ParkingFixture);
  else
  {
   Box(TEXT("annexParkingWallPack"),FVector(-6.14,2.50,8.5),FVector(.22,.28,.42),Metal);
-  Lamp(FVector(-6.28,2.42,8.5),FVector(-13,-.60,15.5),700,70,1800);
+  Lamp(ParkingAt=FVector(-6.28,2.42,8.5),ParkingTarget=FVector(-13,-.60,15.5),700,70,1800);
+ }
+ // SARO-ENTRANCE-20261203 (the owner's marks 5 and 6 at the entrance: a warm pool on the ground with no lamp over it, a wall pack that
+ // lights nothing of its wall, and 2, the canopy's north end lit edge-on): this pack's lens tilts 16.7 degrees under the horizontal and
+ // its light went out along it, to the lot 8 m off and across the canopy's end at its own height. With s47.look.SaroLight its light is
+ // the wall pack's downlight, as S47ExteriorLighting's packs have it (out .35, down 1): a scallop on its blocks, its pool at the wall's
+ // foot under it; the canopy's end above its barn doors. 0: as built.
+ if(S->ArrivalLights.Num())if(URectLightComponent* L=S->ArrivalLights.Last().Get())
+ {
+  const FVector Out=FVector(ParkingTarget.X-ParkingAt.X,0,ParkingTarget.Z-ParkingAt.Z).GetSafeNormal();
+  S->ParkingLight=S->ArrivalLights.Num()-1;S->ParkingBuilt=L->GetComponentQuat();
+  S->ParkingDown=S47Three::DirToUE((Out*.35+FVector(0,-1,0)).GetSafeNormal()).Rotation().Quaternion();
  }
  Lamp(FVector(-7.05,2.37,5.7),FVector(-7.5,0,5.7),60,45,600);
  // Existing glazing geometry keeps its exact aperture, with a restrained physically lit glass.
@@ -309,6 +332,12 @@ void FS47SaroArrival::Update()
   if(URectLightComponent* L=ArrivalLights[I].Get()){L->SetVisibility(Power>.0001f);L->SetIntensity(ArrivalLightLumens[I]*Power);}
   if(LightFixtures.IsValidIndex(I))LightFixtures[I].Update(Shown,Power,FLinearColor(1.f,.76f,.43f));
  }
+ // SARO-ENTRANCE-20261203 (s47.look.SaroLight): the parking pack's light down its wall, as built with the switch 0
+ if(URectLightComponent* L=ArrivalLights.IsValidIndex(ParkingLight)?ArrivalLights[ParkingLight].Get():nullptr)
+ {
+  const FQuat Want=FS47SaroLight::On()?ParkingDown:ParkingBuilt;
+  if(!L->GetComponentQuat().Equals(Want,1e-4f))L->SetWorldRotation(Want);
+ }
 
 }
 
@@ -334,6 +363,8 @@ bool FS47SaroArrival::Audit(TArray<FString>& Lines)const
  const auto* Walk=WalkPaving.Get();Check(Walk&&Walk->GetStaticMesh()&&Walk->GetStaticMesh()->GetNumTriangles(0)==16,TEXT("single 16-triangle concrete route, including highway connection"));
  Check(WindowGlass.IsValid(),TEXT("restrained lit transparent window, no opaque/emissive backing"));
  Check(Entrance.IsValid()&&EntranceDoor.IsValid(),TEXT("Blender entrance canopy, surround and live door hardware present"));
+ if(const AS47Web* W=Web.Get())if(const auto* N=W->Node(OldRampRails))if(const auto* Rails=Cast<UStaticMeshComponent>(N->Comp.Get()))
+  Check(!Rails->IsVisible()&&Rails->GetCollisionEnabled()!=ECollisionEnabled::NoCollision,TEXT("one railing a side: the export's square ramp rails hidden under the entrance's round ones, their collision kept"));
  Check(VisitorSigns.Num()==2,TEXT("two natural sized visitor signs replace three oversized boards"));
  for(const auto& Weak:VisitorSigns)if(const auto* Sign=Weak.Get())
   Check(Sign->GetStaticMesh()&&Sign->Bounds.BoxExtent.X<30&&Sign->GetCollisionEnabled()==ECollisionEnabled::NoCollision,TEXT("visitor sign less than 60cm wide; original movement authority retained"));

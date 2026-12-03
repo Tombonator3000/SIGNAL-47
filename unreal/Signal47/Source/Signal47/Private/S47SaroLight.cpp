@@ -39,6 +39,21 @@ namespace S47SaroLightLocal
 		TEXT("SARO-LIGHT: the control room's ceiling tubes' light times this (.9 in the first round read too dark down the right-hand walkway; their louvre keeps the corners darker)."));
 	TAutoConsoleVariable<float> CvSpill(TEXT("s47.look.SaroLightSpill"), 6.f,
 		TEXT("SARO-LIGHT: lumens of the field's and the yard's light through each of two control-room window panes at night, while those lamps burn. 0: none."));
+	// SARO-ENTRANCE-20261203 (the owner's marks at the entrance, 1: a soft ball of light floated half a metre under the canopy's lamp and
+	// its cone stood as a cold green-white column though the lens is warm): the canopy's light in its lens's own warm-neutral, no halo
+	// sprite under the roof (S47LampLift's wall-lamp halo hung 10 cm down its beam, 55 cm across, under a lens that faces the ground),
+	// no fog pocket in its cone (the door, the landing and the ramp's top lit; the air of the night fog only, as its scattering has it)
+	TAutoConsoleVariable<int32> CvCanopy(TEXT("s47.look.SaroLightCanopy"), 1,
+		TEXT("SARO-LIGHT: 1 the entrance canopy's tube (S47Exterior_FireExit) lights in its lens's warm-neutral colour, with no halo ball under the roof and no fog pocket (the door and the landing lit, not a column of air); 0: as the rest of s47.look.SaroLight has it (green-white, halo, pocket)."));
+	const FLinearColor CanopyWarm(1.f, .80f, .58f); // (a warm-white tube, about 3300 K: the lens and the light alike)
+	// SARO-ENTRANCE-20261203 (the owner's floating orb, the same pattern on every pack): S47LampLift's wall-lamp halo hung 10 cm down
+	// each pack's beam, 55 cm across; with FS47SaroHero's packs turned down their walls it sat under the housing as a ball of light
+	TAutoConsoleVariable<float> CvHaloLens(TEXT("s47.look.SaroLightHaloLens"), .18f,
+		TEXT("SARO-LIGHT: metres across a SARO wall pack's halo (WestSouth, WestNorth, LabDoor, WingWest, WingEast, AnnexSouth), drawn at its lens face, not down its beam; 0: as S47LampLift has it (55 cm, 10 cm down the beam)."));
+	// the B-12 comparison vane's reference lamp stood in the air 65 cm before the vane with only a glint: a small hooded lamp on a
+	// gooseneck from the vane's top (S47ExteriorLighting builds it)
+	TAutoConsoleVariable<int32> CvB12Fixture(TEXT("s47.look.SaroLightB12Fixture"), 1,
+		TEXT("SARO-LIGHT: 1 the B-12 vane's reference lamp has a fixture of its own (a hooded lamp on a gooseneck from the vane's top, its lens lit with the lamp, the glint small inside it); 0: the light in the air with its glint, as before."));
 	TAutoConsoleVariable<float> CvPathReach(TEXT("s47.look.SaroLightPathReach"), 60.f,
 		TEXT("SARO-LIGHT: metres from the eye within which a path lamp casts shadows (a key lamp keeps the built 110 m; field posts this plus 20)."));
 
@@ -83,7 +98,7 @@ namespace S47SaroLightLocal
 	float Signed(uint32 Seed) { return float((Seed >> 8) & 0xffff) / 32767.5f - 1.f; }
 
 	// what a light is, worked out from its name once (review 3 Dec: no string work per frame)
-	struct FInfo { FS47SaroLight::ERole Role = FS47SaroLight::ERole::None; bool bCover = false, bWall = false, bHighway = false, bFailing = false; uint32 Seed = 0; };
+	struct FInfo { FS47SaroLight::ERole Role = FS47SaroLight::ERole::None; bool bCover = false, bWall = false, bHighway = false, bFailing = false, bCanopy = false; uint32 Seed = 0; };
 	TMap<TWeakObjectPtr<ULightComponent>, FInfo>& Infos() { static TMap<TWeakObjectPtr<ULightComponent>, FInfo> M; return M; }
 	FInfo InfoOf(const ULightComponent* L)
 	{
@@ -98,6 +113,7 @@ namespace S47SaroLightLocal
 				I.bHighway = Rest.StartsWith(TEXT("Highway"));
 				I.bWall = !Lamp->bHead;
 				I.bFailing = Rest.Equals(Failing);
+				I.bCanopy = Rest.Equals(TEXT("FireExit"));
 				I.Seed = SeedOf(Rest);
 			}
 		return Infos().Add(Key, I);
@@ -327,6 +343,8 @@ void FS47SaroLight::Exterior(USpotLightComponent* L, UStaticMeshComponent* Fixtu
 		if (!K.bHaveEmissive) { K.Fixture = Fixture; K.bEmissive = Fixture->bEmissiveLightSource; K.bHaveEmissive = true; }
 		if (!Fixture->bEmissiveLightSource) { Fixture->bEmissiveLightSource = true; Fixture->MarkRenderStateDirty(); }
 	}
+	// SARO-ENTRANCE-20261203: the canopy's tube in its lens's warm-neutral (FS47SaroHero's door tint made it green-white under a warm lens)
+	if (Info.bCanopy && SLL::CvCanopy.GetValueOnGameThread() != 0) Colour = SLL::CanopyWarm * FMath::Max3(Colour.R, Colour.G, Colour.B);
 	// a little warmer or cooler with its brightness (an older lamp runs darker and redder)
 	const float V = SLL::Signed(Info.Seed) * FMath::Clamp(SLL::CvVary.GetValueOnGameThread(), 0.f, .3f);
 	Colour = FLinearColor(Colour.R * (1.f + .5f * V), Colour.G, Colour.B * (1.f - .8f * V), Colour.A);
@@ -354,9 +372,35 @@ float FS47SaroLight::Built(const ULightComponent* L, EBuilt Which, float Cur)
 
 bool FS47SaroLight::NoAir(const ULightComponent* L)
 {
-	if (!L || !On() || SLL::CvAirKeyOnly.GetValueOnGameThread() == 0) return false;
+	if (!L || !On()) return false;
+	if (SLL::InfoOf(L).bCanopy && SLL::CvCanopy.GetValueOnGameThread() != 0) return true; // (SARO-ENTRANCE-20261203: the canopy's cone no column of air)
+	if (SLL::CvAirKeyOnly.GetValueOnGameThread() == 0) return false;
 	const ERole Role = RoleOf(L);
 	return Role == ERole::Path || Role == ERole::Other;
+}
+
+bool FS47SaroLight::HaloAtLens(const ULightComponent* L, float& SizeM)
+{
+	if (!L || !On()) return false;
+	const float Size = SLL::CvHaloLens.GetValueOnGameThread();
+	if (Size <= 0.f) return false;
+	const SLL::FInfo& I = SLL::InfoOf(L);
+	if (I.Role == ERole::None || !I.bWall || I.bCanopy || I.Role == ERole::Other) return false; // (the six packs: not the canopy, not B-12's lamp)
+	SizeM = FMath::Clamp(Size, .05f, .55f);
+	return true;
+}
+
+bool FS47SaroLight::B12Fixture() { return On() && SLL::CvB12Fixture.GetValueOnGameThread() != 0; }
+
+bool FS47SaroLight::NoHalo(const ULightComponent* L)
+{
+	return L && On() && SLL::CvCanopy.GetValueOnGameThread() != 0 && SLL::InfoOf(L).bCanopy;
+}
+
+FLinearColor FS47SaroLight::LensColour(const ULightComponent* L, const FLinearColor& Colour)
+{
+	if (!NoHalo(L)) return Colour;
+	return SLL::CanopyWarm * FMath::Max3(Colour.R, Colour.G, Colour.B);
 }
 
 float FS47SaroLight::Bounce(const ULightComponent* L)
