@@ -11,6 +11,14 @@ namespace S47NightTallyLocal
  int32 NtForceTally=-1,NtForceSeeded=-1;
  S47NightTally::FBook NtLive;
  double NtClock=-1; // the world clock as last ticked (under 0: none yet)
+ TArray<S47NightTally::FEvent> NtEvents; // NIGHT-PAGE-20261203: tonight's acts with their clocks (dev page only; cleared on a new night and a Reset; not saved)
+ TArray<FString> NtPhotoSeen;            // ... the acts a photo has proved watched ("sys:what" or an id; S47NightTally::NotePhotoSeen)
+ void NtEnded(S47LoudSlots::ESys S,const FString& What,int32 Night,double Clock,const TCHAR* Why)
+ {
+  for(int32 I=NtEvents.Num()-1;I>=0;--I)
+   if(NtEvents[I].Sys==S&&NtEvents[I].What==What&&NtEvents[I].Night==Night&&NtEvents[I].End<0.)
+   {NtEvents[I].End=Clock;NtEvents[I].Why=Why?Why:TEXT("over");return;}
+ }
  TArray<FString> NtRefusedSaid; // "night:sys:what" a stacking refusal has been logged for, until what blocked it ends
  FString NtName(S47LoudSlots::ESys S,const FString& What){return FString::Printf(TEXT("%s %s"),S47LoudSlots::SysName(S),*What);}
  void NtLogEnded(const TArray<FString>& Gone,int32 Night,const TCHAR* Why)
@@ -80,13 +88,14 @@ bool S47NightTally::FBook::End(S47LoudSlots::ESys S,const FString& What)
 {
  return Now.RemoveAll([S,&What](const FActive& A){return A.Sys==S&&A.What==What;})>0;
 }
-void S47NightTally::FBook::Lapse(double Clock,int32 Night,TArray<FString>* Out)
+void S47NightTally::FBook::Lapse(double Clock,int32 Night,TArray<FString>* Out,TArray<FActive>* OutActs)
 {
  for(int32 I=Now.Num()-1;I>=0;--I)
  {
   const FActive& A=Now[I];
   if(A.Until>=Clock&&A.Night==Night)continue;
   if(Out)Out->Add(S47NightTallyLocal::NtName(A.Sys,A.What));
+  if(OutActs)OutActs->Add(A);
   Now.RemoveAt(I);
  }
 }
@@ -127,9 +136,10 @@ void S47NightTally::Tick(double Clock)
  NtClock=Clock;
  if(NtLive.Count()==0)return;
  if(!OneTallyOn()){NtLive.Now.Reset();NtRefusedSaid.Reset();return;}
- TArray<FString> Gone;
+ TArray<FString> Gone;TArray<FActive> Acts;
  const int32 Night=NightOfClock(Clock);
- NtLive.Lapse(Clock,Night,&Gone);
+ NtLive.Lapse(Clock,Night,&Gone,&Acts);
+ for(const FActive& A:Acts)NtEnded(A.Sys,A.What,A.Night,FMath::Min(A.Until,Clock),TEXT("its time is over"));
  NtLogEnded(Gone,Night,TEXT("its time is over"));
 }
 void S47NightTally::Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt,double HoldSeconds)
@@ -137,13 +147,18 @@ void S47NightTally::Keep(S47LoudSlots::ESys S,int32 Night,const FString& What,bo
  using namespace S47NightTallyLocal;
  if(!OneTallyOn()||Night<=0||NtClock<0||NightOfClock(NtClock)!=Night)return; // (no clock yet, or asked for another night: nothing is in progress)
  if(NtLive.Keep(S,Night,What,bExempt,NtClock,HoldSeconds))
+ {
+  if(NtEvents.Num()&&NtEvents[0].Night!=Night){NtEvents.Reset();NtPhotoSeen.Reset();} // (a new night: last night's list goes)
+  FEvent E;E.Sys=S;E.What=What;E.Night=Night;E.Start=NtClock;E.bExempt=bExempt;NtEvents.Add(E);
   UE_LOG(LogTemp,Display,TEXT("S47: tally: night %d start %s%s (%d in progress)"),Night,*NtName(S,What),bExempt?TEXT(", exempt"):TEXT(""),NtLive.Count());
+ }
 }
 void S47NightTally::Begin(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt){Keep(S,Night,What,bExempt,HoldS(S));}
 void S47NightTally::End(S47LoudSlots::ESys S,const FString& What,const TCHAR* Why)
 {
  using namespace S47NightTallyLocal;
  if(!NtLive.End(S,What))return;
+ NtEnded(S,What,NtClock>=0?NightOfClock(NtClock):0,NtClock,Why);
  TArray<FString> Gone;Gone.Add(NtName(S,What));
  NtLogEnded(Gone,NtClock>=0?NightOfClock(NtClock):0,Why?Why:TEXT("over"));
 }
@@ -153,8 +168,9 @@ bool S47NightTally::Stacks(S47LoudSlots::ESys S,int32 Night,double NightHour,boo
  if(!OneTallyOn()||bExempt||NightHour<0||Night<=0||NtLive.Count()==0)return false;
  if(NtClock>=0)
  {
-  TArray<FString> Gone;
-  NtLive.Lapse(NtClock,NightOfClock(NtClock),&Gone);
+  TArray<FString> Gone;TArray<FActive> Acts;
+  NtLive.Lapse(NtClock,NightOfClock(NtClock),&Gone,&Acts);
+  for(const FActive& A:Acts)NtEnded(A.Sys,A.What,A.Night,FMath::Min(A.Until,NtClock),TEXT("its time is over"));
   NtLogEnded(Gone,Night,TEXT("its time is over"));
  }
  const FActive* B=NtLive.Blocks(S,What,bExempt);
@@ -187,8 +203,12 @@ FString S47NightTally::ActiveText()
 void S47NightTally::Reset()
 {
  using namespace S47NightTallyLocal;
- NtLive=FBook();NtRefusedSaid.Reset();NtClock=-1;
+ NtLive=FBook();NtRefusedSaid.Reset();NtClock=-1;NtEvents.Reset();NtPhotoSeen.Reset();
 }
+const TArray<S47NightTally::FEvent>& S47NightTally::Events(){return S47NightTallyLocal::NtEvents;}
+double S47NightTally::Now(){return S47NightTallyLocal::NtClock;}
+void S47NightTally::NotePhotoSeen(const FString& Key){if(!Key.IsEmpty()&&!S47NightTallyLocal::NtPhotoSeen.Contains(Key))S47NightTallyLocal::NtPhotoSeen.Add(Key);}
+const TArray<FString>& S47NightTally::PhotoSeen(){return S47NightTallyLocal::NtPhotoSeen;}
 
 // ---------------------------------------------------------------- the self-test (pure, bounded)
 
