@@ -121,6 +121,7 @@ namespace S47HiveGameLocal
    S47Hive::Journal(S47Hive::JournalSkip(A,P.Act[K],P.Night,SkipWhy[K]));
    if(A.IsValidIndex(P.Act[K]))NightSaid.Add(FString::Printf(TEXT("%s: never came (%s)"),A[P.Act[K]].Id,SkipWhy[K].IsEmpty()?TEXT("never_came"):*SkipWhy[K]));
   }
+  S47HiveAuthor::DebtNightOver(Mind); // RETREAT-DEBT-20261203: a lure let go, or a night not gone out, adds to the debt (before tonight's count is cleared)
   EndNight(Mind,A.GetData(),A.Num());
   S47Hive::Journal(S47Hive::JournalNight(Mind,P.Night,P.Count,CameTonight));
   Recent.Add(FString::Printf(TEXT("night %d (%s): %s"),P.Night,P.Phase>=PhaseGone?TEXT("gone"):S47Hive::TacticName(P.Tactic),NightSaid.IsEmpty()?TEXT("nothing"):*FString::Join(NightSaid,TEXT(", "))));
