@@ -1,0 +1,223 @@
+// GAZE-20261203: one shared gaze check (S47Gaze.h).
+#include "S47Gaze.h"
+#include "S47Hive.h"
+#include "S47Json.h"
+#include "Engine/World.h"
+#include "Components/PrimitiveComponent.h"
+#include "CollisionQueryParams.h"
+#include "HAL/IConsoleManager.h"
+
+namespace S47GazeLocal
+{
+	TAutoConsoleVariable<int32> CvGazeLog(TEXT("s47.gaze.Log"), 1, TEXT("GAZE-20261203 (NattForNatt PLAN item 1): 1 the shared gaze check watches the lights over the Alderete place, the place happenings' lights and the farm anchors, and writes one line each (S47: gaze <id> seen/glimpsed/missed <secs>s dist <m>m), the night's list (F10 Hive: gaze tonight) and the Hive journal. 0: nothing watched or written, exactly as before."));
+	TArray<S47Gaze::FRecord> Kept;
+	TMap<FString, S47Gaze::FWatcher> Keyed;
+	constexpr int32 MaxKept = 64;
+}
+
+bool S47Gaze::LogOn() { return S47GazeLocal::CvGazeLog.GetValueOnGameThread() != 0; }
+
+const TCHAR* S47Gaze::VerdictName(EVerdict V)
+{
+	switch (V)
+	{
+	case EVerdict::Seen: return TEXT("seen");
+	case EVerdict::Glimpsed: return TEXT("glimpsed");
+	default: return TEXT("missed");
+	}
+}
+
+S47Gaze::EVerdict S47Gaze::VerdictOf(double SecsWithinSeen, bool bAnyGlance)
+{
+	if (SecsWithinSeen >= SeenSecs) return EVerdict::Seen;
+	if (SecsWithinSeen > 0 || bAnyGlance) return EVerdict::Glimpsed;
+	return EVerdict::Missed;
+}
+
+double S47Gaze::OffDeg(const FVector& Eye, const FVector& Forward, const FVector& At)
+{
+	const FVector To = At - Eye;
+	if (To.IsNearlyZero() || Forward.IsNearlyZero()) return -1;
+	const double Dot = FVector::DotProduct(To.GetSafeNormal(), Forward.GetSafeNormal());
+	return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1., 1.)));
+}
+
+S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArrayView<const FVector> Points, double ConeDeg, double Range, FClear Clear)
+{
+	FSight Best, Nearest;
+	for (int32 I = 0; I < Points.Num(); ++I)
+	{
+		const double Off = OffDeg(Eye, Forward, Points[I]);
+		if (Off < 0) continue;
+		const double Dist = FVector::Dist(Eye, Points[I]);
+		if (Nearest.Point == INDEX_NONE || Off < Nearest.OffDeg) { Nearest.OffDeg = Off; Nearest.Dist = Dist; Nearest.Point = I; Nearest.bInCone = Off <= ConeDeg && Dist <= Range; }
+		if (Off > ConeDeg || Dist > Range) continue;
+		if (Best.Point != INDEX_NONE && Off >= Best.OffDeg) continue;
+		if (!Clear(Eye, Points[I])) continue;
+		Best.OffDeg = Off; Best.Dist = Dist; Best.Point = I; Best.bInCone = true; Best.bClear = true;
+	}
+	return Best.Point != INDEX_NONE ? Best : Nearest;
+}
+
+bool S47Gaze::ClearTo(UWorld* World, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
+{
+	if (!World) return false;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GazeSight), true);
+	for (UPrimitiveComponent* C : Ignore) if (C) Q.AddIgnoredComponent(C);
+	FHitResult Hit;
+	if (!World->LineTraceSingleByChannel(Hit, EyeUE, AtUE, ECC_Visibility, Q)) return true;
+	return FVector::Dist(Hit.ImpactPoint, AtUE) <= SlackUE;
+}
+
+FString S47Gaze::LogLine(const FRecord& R)
+{
+	return FString::Printf(TEXT("S47: gaze %s %s %.1fs dist %.0fm"), *R.Id, VerdictName(R.Verdict), R.Secs, R.Dist);
+}
+
+void S47Gaze::FWatcher::Begin(const FString& InId, const FString& InKind, const FString& InPlace, int32 InNight)
+{
+	Id = InId; Kind = InKind; Place = InPlace; Night = InNight;
+	bActive = true; Secs = 0; bGlance = false; bLookingNow = false; Dist = -1;
+}
+
+void S47Gaze::FWatcher::Tick(double Dt, const FSight& S)
+{
+	bLookingNow = false;
+	if (!bActive || !FMath::IsFinite(Dt) || Dt < 0) return;
+	const bool bLooked = S.bClear && S.OffDeg >= 0 && S.OffDeg <= GlanceDeg;
+	if (bLooked || Dist < 0) Dist = S.Dist;
+	if (!bLooked) return;
+	bLookingNow = true; bGlance = true;
+	if (S.OffDeg <= SeenDeg) Secs += Dt;
+}
+
+S47Gaze::FRecord S47Gaze::FWatcher::Record() const
+{
+	FRecord R;
+	R.Id = Id; R.Kind = Kind; R.Place = Place; R.Night = Night; R.Verdict = Verdict(); R.Secs = Secs; R.Dist = Dist;
+	return R;
+}
+
+S47Gaze::EVerdict S47Gaze::FWatcher::End()
+{
+	const EVerdict V = Verdict();
+	if (!bActive) return V;
+	bActive = false; bLookingNow = false;
+	if (!LogOn()) return V;
+	const FRecord R = Record();
+	UE_LOG(LogTemp, Display, TEXT("%s"), *LogLine(R));
+	Note(R);
+	// The Hive's journal (S47Hive.h: one JSON object a line; dropped there when the journal is off). The Hive does not yet learn from
+	// it: TODO(GAZE, PLAN item 12) feed the verdict into the mind's outcome for the act that put the thing out (S47HiveGame's watch).
+	auto O = S47J::New();
+	S47J::Set(O, TEXT("t"), TEXT("gaze")); S47J::Set(O, TEXT("night"), R.Night); S47J::Set(O, TEXT("id"), R.Id); S47J::Set(O, TEXT("kind"), R.Kind);
+	if (!R.Place.IsEmpty()) S47J::Set(O, TEXT("place"), R.Place);
+	S47J::Set(O, TEXT("verdict"), VerdictName(R.Verdict)); S47J::Set(O, TEXT("secs"), FMath::RoundToDouble(R.Secs * 10.) / 10.); S47J::Set(O, TEXT("dist"), FMath::RoundToDouble(R.Dist));
+	S47Hive::Journal(S47J::Write(O));
+	return V;
+}
+
+S47Gaze::FWatcher& S47Gaze::Watch(const FString& Key, const FString& Kind, const FString& Place, int32 Night)
+{
+	FWatcher& W = S47GazeLocal::Keyed.FindOrAdd(Key);
+	if (!W.bActive) W.Begin(Key, Kind, Place, Night);
+	return W;
+}
+
+S47Gaze::FWatcher* S47Gaze::Find(const FString& Key)
+{
+	FWatcher* W = S47GazeLocal::Keyed.Find(Key);
+	return W && W->bActive ? W : nullptr;
+}
+
+bool S47Gaze::Close(const FString& Key)
+{
+	FWatcher* W = S47GazeLocal::Keyed.Find(Key);
+	if (!W || !W->bActive) return false;
+	W->End();
+	S47GazeLocal::Keyed.Remove(Key);
+	return true;
+}
+
+void S47Gaze::Note(const FRecord& R)
+{
+	TArray<FRecord>& K = S47GazeLocal::Kept;
+	K.Add(R);
+	if (K.Num() > S47GazeLocal::MaxKept) K.RemoveAt(0, K.Num() - S47GazeLocal::MaxKept);
+}
+
+const TArray<S47Gaze::FRecord>& S47Gaze::Records() { return S47GazeLocal::Kept; }
+
+FString S47Gaze::Readout()
+{
+	const TArray<FRecord>& K = S47GazeLocal::Kept;
+	if (!LogOn()) return TEXT("off (s47.gaze.Log 0)");
+	if (K.IsEmpty()) return TEXT("nothing watched yet in this session");
+	const int32 Night = K.Last().Night;
+	TArray<FString> Parts;
+	int32 N[3] = { 0, 0, 0 };
+	for (const FRecord& R : K)
+	{
+		if (R.Night != Night) continue;
+		++N[int32(R.Verdict)];
+		Parts.Add(FString::Printf(TEXT("%s %s %.1fs %.0fm"), *R.Id, VerdictName(R.Verdict), R.Secs, R.Dist));
+	}
+	while (Parts.Num() > 12) Parts.RemoveAt(0);
+	return FString::Printf(TEXT("night %d: seen %d, glimpsed %d, missed %d / %s"), Night, N[2], N[1], N[0], *FString::Join(Parts, TEXT("; ")));
+}
+
+bool S47Gaze::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s gaze: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	const FVector Eye(0, 0, 0), Fwd(1, 0, 0);
+	// angles
+	Check(FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(10, 0, 0)), 0., 1e-6) && FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(0, 10, 0)), 90., 1e-6)
+		&& FMath::IsNearlyEqual(OffDeg(Eye, Fwd, FVector(-10, 0, 0)), 180., 1e-6) && OffDeg(Eye, Fwd, Eye) < 0 && OffDeg(Eye, FVector::ZeroVector, FVector(1, 0, 0)) < 0,
+		TEXT("the angle off the view: 0 ahead, 90 beside, 180 behind, none for no line"));
+	const auto Ahead = [](double Deg, double Dist) { const double R = FMath::DegreesToRadians(Deg); return FVector(FMath::Cos(R) * Dist, FMath::Sin(R) * Dist, 0); };
+	const auto AllClear = [](const FVector&, const FVector&) { return true; };
+	const auto NoneClear = [](const FVector&, const FVector&) { return false; };
+	// cone and range bounds
+	{
+		const FVector In[] = { Ahead(14.9, 20) }, Edge[] = { Ahead(34.9, 20) }, Out[] = { Ahead(35.5, 20) }, Far[] = { Ahead(0, 301) };
+		const FSight A = Sees(Eye, Fwd, In, GlanceDeg, 300, AllClear), B = Sees(Eye, Fwd, Edge, GlanceDeg, 300, AllClear);
+		const FSight C = Sees(Eye, Fwd, Out, GlanceDeg, 300, AllClear), D = Sees(Eye, Fwd, Far, GlanceDeg, 300, AllClear);
+		Check(A.bClear && A.OffDeg <= SeenDeg && B.bClear && B.OffDeg > SeenDeg && !C.bClear && !C.bInCone && C.OffDeg > GlanceDeg && !D.bClear && !D.bInCone,
+			TEXT("inside 15 degrees, inside 35, past 35 and past the range are told apart"));
+	}
+	// blocked sight, and the three points: a blocked head still seen by its clear feet
+	{
+		const FVector Body[] = { Ahead(4, 20), Ahead(3, 20) + FVector(0, 0, 1), Ahead(2, 20) + FVector(0, 0, 2) };
+		int32 Asked = 0;
+		const FSight Blocked = Sees(Eye, Fwd, Body, GlanceDeg, 300, [&Asked](const FVector&, const FVector&) { ++Asked; return false; });
+		const FSight FeetOnly = Sees(Eye, Fwd, Body, GlanceDeg, 300, [&Body](const FVector&, const FVector& To) { return To.Equals(Body[0]); });
+		const FVector Behind[] = { Ahead(120, 20) };
+		int32 AskedBehind = 0;
+		Sees(Eye, Fwd, Behind, GlanceDeg, 300, [&AskedBehind](const FVector&, const FVector&) { ++AskedBehind; return true; });
+		Check(!Blocked.bClear && Asked == 3 && FeetOnly.bClear && FeetOnly.Point == 0 && AskedBehind == 0 && !Sees(Eye, Fwd, Body, GlanceDeg, 300, NoneClear).bClear,
+			TEXT("a blocked line is not sight; any one of feet, waist and head clear is; nothing out of the cone is traced"));
+	}
+	// verdict thresholds
+	{
+		const auto Run = [&](double Deg, double Secs, bool bClear)
+		{
+			FWatcher W; W.Begin(TEXT("test"), TEXT("test"), FString(), 1);
+			FSight S; S.OffDeg = Deg; S.Dist = 20; S.bInCone = Deg <= GlanceDeg; S.bClear = bClear && Deg <= GlanceDeg;
+			for (double T = 0; T < Secs - 1e-9; T += .1) W.Tick(.1, S);
+			return W.Verdict();
+		};
+		Check(Run(10, 1.2, true) == EVerdict::Seen && Run(10, .5, true) == EVerdict::Glimpsed && Run(25, 3, true) == EVerdict::Glimpsed
+			&& Run(50, 3, true) == EVerdict::Missed && Run(10, 3, false) == EVerdict::Missed && Run(10, 0, true) == EVerdict::Missed,
+			TEXT("seen at 1 s within 15 degrees; under that, or within 35, glimpsed; blocked or never looked at, missed"));
+		Check(VerdictOf(1., false) == EVerdict::Seen && VerdictOf(.99, false) == EVerdict::Glimpsed && VerdictOf(0, true) == EVerdict::Glimpsed && VerdictOf(0, false) == EVerdict::Missed,
+			TEXT("the verdict's bounds"));
+		FRecord R; R.Id = TEXT("farm:mesa_light"); R.Verdict = EVerdict::Seen; R.Secs = 2.42; R.Dist = 318.6;
+		Check(LogLine(R) == TEXT("S47: gaze farm:mesa_light seen 2.4s dist 319m"), TEXT("the log line's form"));
+	}
+	{
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.Log"));
+		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.gaze.Log is there, 1 by default"));
+	}
+	return bOk;
+}

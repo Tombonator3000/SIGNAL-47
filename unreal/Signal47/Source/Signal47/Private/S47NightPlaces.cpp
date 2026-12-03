@@ -17,7 +17,9 @@
 #include "S47Rhythm.h"
 #include "S47Script.h"
 #include "S47FieldRadio.h"
+#include "S47Gaze.h"
 #include "S47Predecessor.h"
+#include "S47Seen.h"
 #include "S47Places.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Walker.h"
@@ -371,6 +373,17 @@ bool FS47Happenings::StepPlace(double Dt)
   Now.bSeen=true;Noticed(Now.Id,Away,TEXT("sight"));
   if(!Now.bForced&&M->Rhythm)M->Rhythm->Began(FName(*Now.Id));
  }
+ // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): the shared gaze check measures it beside its own rule above (35 degrees to start, 22 to
+ // count as seen), which it does not change: seconds within 15 degrees with a clear, lit line, any moment within 35. Its line at EndPlace.
+ if(S47Gaze::LogOn()&&M->Night&&Now.Stage<2)
+ {
+  const FS47Cam GazeCam=M->Night->GlimpseIn(true).Cam;
+  const FVector GazeAt=At+FVector(0,.1,0);
+  S47Gaze::FSight Sg;Sg.OffDeg=S47Gaze::OffDeg(GazeCam.Pos,GazeCam.Forward,GazeAt);Sg.Dist=FVector::Dist(GazeCam.Pos,GazeAt);
+  Sg.bInCone=Sg.OffDeg>=0&&Sg.OffDeg<=S47Gaze::GlanceDeg;
+  Sg.bClear=Sg.bInCone&&SeenLit(GazeCam,GazeAt,bFlare?750.:bGraves?480.:1350.,S47Gaze::GlanceDeg,LitOwn,*Kind);
+  S47Gaze::Watch(TEXT("place:")+Now.Id,TEXT("place"),Now.Title,FS47FreeformSession::NightOf(Now.Clock)).Tick(Dt,Sg);
+ }
  if(Now.Stage<2)
  {
   if(bFlare)
@@ -406,6 +419,7 @@ void FS47Happenings::KeepPlace(int32 Outcome)
 }
 void FS47Happenings::EndPlace(int32 Outcome)
 {
+ S47Gaze::Close(TEXT("place:")+Now.Id); // GAZE-20261203: its one gaze line (a lit one watched in StepPlace; nothing for the rest)
  KeepPlace(Outcome);
  // One nobody noticed did not happen for the night: its day is given back, so that it may still come while its window lasts (the
  // rhythm was never told it began).

@@ -96,6 +96,7 @@
 #include "UObject/UObjectGlobals.h"
 #include "UObject/GarbageCollection.h"
 #include "S47SaroLocks.h"
+#include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
 
@@ -2099,9 +2100,12 @@ void FS47FreeformDirector::Step(double Dt)
  if((Event==TEXT("farm_lights")||Event==TEXT("town_lights"))&&M->Player)
  {
   const double FarmFleeRange=Event==TEXT("farm_lights")?130:70;static constexpr double FarmFleeSeconds=4;
-  if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
+  // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): over the Alderete place, with the player on its yard, the lights stand low in
+  // front of the mesa at a fixed distance, wait up to 20 s for the gaze and then go up (OrbFleeAge, below). Their own gates are unchanged.
+  const bool bMesaHeld=Event==TEXT("farm_lights")&&!bAOrbsVisit&&S47FarmAnchors::StepMesaLight(M,Dt*TestPace,IncidentSerial,LightPlace,Anchor,OrbFleeAge,Age,FMath::Max(14.,FMath::Min(Def->Duration,240.)-25.));
+  if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,S47FarmAnchors::MesaPlayedOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
   // Seen first: however close the tip finds the player, the lights have time to come up.
-  else if(Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)
+  else if(!bMesaHeld&&Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)
   {OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: farm lights left at %.1f s"),Age);}
  }
  if(Event==TEXT("dusk_orb")&&M->Player)
