@@ -710,3 +710,20 @@ Tom: «fortsett med SARO oppgradering før vi går videre til neste sted. kjør 
 
 #### SID-musikk til INVASION, Tom 26. nov ca. 23:30
 Tom: «Veldig bra sid musikk, men bare litt mer skummel action aktig», og etter versjon 2: «Godkjenner de sid der». INVASION får SID-temaet, boss-loopen og jinglene fra v2 (`~/scratch-bm/sid-invasion-20261126/out/v2/`, egen komposisjon og syntese). 8-bit-lydene fra Ultimate SFX (kjøpt, utenfor Git) brukes til skudd, treff, bølge og game over.
+
+## 2.–3. desember 2026: skrekk, Hive og den samlede pakken (Tom, nattskift)
+
+#### Mørket senkes ved fiender, Tom 2. des ca. 22:30
+Tom: «Ja senk mørket ved fiender». `s47.night.FloorDip` (på): nattgulvet blir mørkere nær ekte fiender; ellers gjelder det løftede nattgulvet fra 16. nov.
+
+#### Hive er hjernen, Tom 2. des ca. 22:42
+Tom: «Hive må være hjernen. Skal jo være ufo skrekk.» Hive-planleggeren bestemmer alle vesen- og UFO-opptredener og skrekkscenene (`s47.hive.Author`), med mer UFO-nærvær i CE1–CE5. Lokkesignalene ligger på TUNE som CROSSTALK, ikke som vanlige oppdrag; i tillegg ukjente linjer i OPS-loggen og én falsk jobb i uke 3–4 (`s47.hive.LureOps`, `s47.hive.FakeJob`).
+
+#### Én samlet pakke med Hives merke, Tom 2. des ca. 23:13
+Tom: lokkingen på TUNE trenger grafisk identitet som hinter at den ikke hører hjemme, og skrekk, signaler, UFOer, aliens og Hive skal knyttes til én helhet. Merket «den fjerde» går igjen i alle kanaler (`s47.hive.Mark`, `MarkWorld`, `MarkRest`). Design: `~/scratch-bm/night-20261202/TOTAL-PAKKE.md`.
+
+#### Den høye i startmenyen, Tom 2. des ca. 23:40
+Tom: «Legg til en tall one står der så man bare ser vagt omrisset og det hvite i øynene dens». Vindusbildet i menyen får den høye ved gjerdet (`s47.menu.TallWatch`).
+
+#### Kutt, Tom 3. des ca. 00:45
+Tom: «Flytt humorscener i uke 2–4 til etter 30dagers spillet. Kutt overlappende lyshendelser. Kutt uinspilt crosstalk fra Dale.» Brytere: `s47.happen.HumorLate`, `s47.lights.NoOverlap`, `s47.crosstalk.NoDaleLines` (alle på). De andre foreslåtte kuttene er ikke besvart og er ikke gjort. Kryptidfamilien (`s47.cryptid.Quiet`) er på; nattbuen for kryptidene (`s47.cryptid.Arc`) og Skyggemannens kropp på figure_near (`s47.cryptid.FigureShade`) står av til Tom sier ja.
