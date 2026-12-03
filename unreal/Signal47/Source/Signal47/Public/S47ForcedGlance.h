@@ -40,6 +40,10 @@ namespace S47ForcedGlance
 	inline constexpr double InViewDeg = 15, MaxTurnDeg = 90, ReachMin = .6, ReachMax = .8;
 	inline constexpr double MinSec = .3, MostSec = 1, DelayS = .3, MinStandS = 3, ChanceTonight = .65;
 	inline constexpr int32 CloseFromNight = 5, NightsAWeek = 7;
+	// A promised glance not given within StaleS of its due time (the game paused: Step is not called while it is held; or nothing stepped
+	// it) is dropped, never given late; a new Offer replaces a stale one. Pure:
+	inline constexpr double StaleS = .5;
+	inline bool Stale(double Due, double Now) { return Now - Due > StaleS; }
 	inline constexpr double CloseFromHour = 22;
 	inline constexpr uint32 SaltTonight = 0x46474c4eu, SaltReach = 0x4647524bu; // (this module's own: never reused)
 

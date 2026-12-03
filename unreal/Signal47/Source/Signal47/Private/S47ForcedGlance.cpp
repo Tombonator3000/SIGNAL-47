@@ -135,6 +135,8 @@ bool S47ForcedGlance::Offer(US47Main* M,const TCHAR* Anchor,const FVector& AtSce
  if(!On()||!M||AtScene.ContainsNaN())return false;
  FState& S=St();
  const TCHAR* Name=Anchor?Anchor:TEXT("?");
+ const double Now=FPlatformTime::Seconds();
+ if(S.Pend.bOn&&Stale(S.Pend.Due,Now))S.Pend=FPending(); // (a promise never stepped: dropped, never stuck)
  if(S.Pend.bOn)return false; // (one at a time; the first keeps its promise)
  const FIn In=Gather(M,AtScene,StandS,bClose);
  const TCHAR* Why=TEXT("");
@@ -143,7 +145,6 @@ bool S47ForcedGlance::Offer(US47Main* M,const TCHAR* Anchor,const FVector& AtSce
   UE_LOG(LogS47ForcedGlance,Display,TEXT("S47: forced glance %s: not given: %s"),Name,Why);
   return false;
  }
- const double Now=FPlatformTime::Seconds();
  S.Pend.bOn=true;S.Pend.Anchor=Name;S.Pend.At=AtScene;S.Pend.Due=Now+DelayS;S.Pend.StandUntil=Now+StandS;S.Pend.bClose=bClose;
  return true;
 }
@@ -164,6 +165,12 @@ void S47ForcedGlance::Step(US47Main* M)
  const FPending P=S.Pend;
  S.Pend=FPending();
  if(!M||!M->Player||!M->Freeform)return;
+ // (a pause or a hold between the cue and now: Step was not called, the wall clock ran on: dropped, never given on the way back)
+ if(Stale(P.Due,Now)||M->bPausedByMenu||M->Freeform->Held())
+ {
+  UE_LOG(LogS47ForcedGlance,Display,TEXT("S47: forced glance %s: not given: late (%.1f s past due: paused or held between)"),*P.Anchor,Now-P.Due);
+  return;
+ }
  const FIn In=Gather(M,P.At,P.StandUntil-Now,P.bClose);
  const TCHAR* Why=TEXT("");
  if(!StillFree(In,Why))
@@ -174,7 +181,15 @@ void S47ForcedGlance::Step(US47Main* M)
  FS47CameraSnap Snap;
  Snap.At=P.At;
  Shape(MaxSec(),Snap.In,Snap.Hold,Snap.Out);
- Snap.Fov=FMath::Clamp(double(M->Player->Fov),S47CameraMoment::FovMin,S47CameraMoment::FovMax); // (no push: the field of view stays the player's)
+ // The player's field of view exactly as it is (no push, never pulled in): one outside the camera moment's limits (the settings give
+ // 60-90; a stored value or a zoom may differ) is not clamped: no glance then.
+ const double PlayerFov=double(M->Player->Fov);
+ if(!(PlayerFov>=S47CameraMoment::FovMin&&PlayerFov<=S47CameraMoment::FovMax))
+ {
+  UE_LOG(LogS47ForcedGlance,Display,TEXT("S47: forced glance %s: not given: the field of view %.0f is outside the camera moment's %.0f-%.0f"),*P.Anchor,PlayerFov,S47CameraMoment::FovMin,S47CameraMoment::FovMax);
+  return;
+ }
+ Snap.Fov=PlayerFov;
  Snap.Reach=ReachFor(In.OffDeg,S.Reach);
  FString StartWhy;
  if(!S47EventScript::CameraSnap(M,Snap,StartWhy))
@@ -300,6 +315,8 @@ bool S47ForcedGlance::SelfTest(TArray<FString>& Lines)
   St()=Was;
   Check(bKept&&bCleared,TEXT("the week's use is saved and loaded (a Continue gives no second one that week); a save without it: none used"));
  }
+ // ---- a promise is given on time or not at all (a pause between: dropped, never on the way back) ----
+ Check(!Stale(100,100)&&!Stale(100,100+StaleS)&&Stale(100,100+StaleS+.01)&&Stale(100,160),TEXT("a glance past its due by more than half a second (a pause, nothing stepping it) is dropped"));
  // ---- tonight's draw: the same night and seed give the same ----
  {
   const float A=S47NightTally::DrawWith(42,9,SaltTonight),Bd=S47NightTally::DrawWith(42,9,SaltTonight),C=S47NightTally::DrawWith(42,9,SaltReach);
