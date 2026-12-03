@@ -42,11 +42,13 @@ namespace S47UfoCloseLocal
 	TAutoConsoleVariable<int32> CvWired(TEXT("s47.ufo.CraftHiveWired"), 1, TEXT("UFO-CLOSE-20261203, HIVE-MARK-20261203 (W3): 1 (default since the author asks for the whole weekly quota): the weekly craft comes only on the nights the Hive's author named (S47UfoClose::PlanCraft): the Hive chooses which nights, the count stays 1, 2, 3 in weeks 2, 3, 4 (week 4 nights 22-24). Needs s47.hive.LureHook (else as 0). 0: the week's quota by the seed, the Hive's plan read."));
 	// HIVE-MARK-20261203 (TOTAL-PAKKE.md 2.4 H, W3): the craft's lamps pulse in the Hive's mark (S47HiveMark::LampPulse); the fallback is
 	// the old pulse
-	double MarkPulse(const US47Main* M, int32 Night, double T, double Period, double Fallback)
+	double MarkPulse(const US47Main* M, int32 Night, double T, double Period, double Fallback, bool* bOutShown = nullptr)
 	{
+		if (bOutShown) *bOutShown = false;
 		if (!M || !M->Freeform) return Fallback;
 		const S47HiveMark::FMark Mk = S47HiveMark::For(S47HiveMark::EChannel::Lights, Night, M->Freeform->Seed(), true, false);
 		if (Mk.bShow) S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights, Night);
+		if (bOutShown) *bOutShown = Mk.bShow;
 		return S47HiveMark::LampPulse(Mk, T, Period, Fallback);
 	}
 	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, 8.7): the Hive's craft carries a fourth lamp off its ring of three,
@@ -61,6 +63,8 @@ namespace S47UfoCloseLocal
 		Fr.bFourth = true; Fr.FourthSteps = Steps; Fr.FourthRadiusK = RadK; Fr.FourthPulse = S47HiveMark::FourthLampPulse(Mk, T, Period);
 		S47HiveMark::NoteShown(S47HiveMark::EChannel::Lights, Night);
 	}
+	// MARK-WORLD-SHOTS-20261203: the night the weekly pass's own lamps last pulsed in the Hive's mark (PassMarkedNight), read only
+	int32 UcPassMarkedNight = 0;
 	TAutoConsoleVariable<int32> CvStays(TEXT("s47.ufo.LandingStays"), 1, TEXT("UFO-CLOSE-20261203 (2): from night 15 a landing waits on the ground (lamps low, the gear and the animals near it disturbed) until the player is within 150 m, holds while looked at, and lifts straight up, fast and silent; close, a field record. 0: as before."));
 	TAutoConsoleVariable<int32> CvCar(TEXT("s47.ufo.CarDiesCraft"), 1, TEXT("UFO-CLOSE-20261203 (3): from night 8 and 22:00, about half of car_dies: the craft hangs silent over the truck 2 to 4 s (light down through the windshield, the compass spins, the radio a bare carrier, the engine dies), then gone and the engine catches. Never with the truck pulse or a scripted stall. 0: as before."));
 	TAutoConsoleVariable<int32> CvSaro(TEXT("s47.ufo.SaroWindows"), 1, TEXT("UFO-CLOSE-20261203 (4): week 3 on, rarely, inside SARO from 22:00: light floods in at every window from above, the frames' shadows sweep the floor, the screens roll, the lamps go out, then dark and the lamps come back. No taking. 0: as before."));
@@ -268,7 +272,9 @@ namespace S47UfoCloseLocal
 			Fr.Forward = FVector(FMath::Sin(Turn), 0, FMath::Cos(Turn));
 			Fr.Seconds = P.T; Fr.Width = 14;
 			Fr.Opacity = S47UfoClose::PassOpacity(T);
-			const double Pulse = MarkPulse(M, P.Night, P.T, .55, .5 + .5 * FMath::Sin(P.T * 2.4));
+			bool bPassMarked = false;
+			const double Pulse = MarkPulse(M, P.Night, P.T, .55, .5 + .5 * FMath::Sin(P.T * 2.4), &bPassMarked);
+			if (bPassMarked) UcPassMarkedNight = P.Night;
 			Fr.Beam = .15 + .35 * Near * Pulse; Fr.NearWhite = .25 + .45 * Near * Pulse;
 			Fr.bCalm = M->Flow && M->Flow->bCalmFlash;
 			FourthLamp(M, P.Night, P.T, .55, Fr);
@@ -645,6 +651,7 @@ void S47UfoClose::CarCraftEnd(US47Main* M)
 	SpinCompass(M, 0, false);
 	Unpost(M, TEXT("ufo:car"));
 }
+int32 S47UfoClose::PassMarkedNight() { return S47UfoCloseLocal::UcPassMarkedNight; }
 bool S47UfoClose::CraftNow() { const auto& S = S47UfoCloseLocal::G(); return S.P.bOn || S.W.bOn; }
 FString S47UfoClose::PassKey(int32 Night) { return FString::Printf(TEXT("ufo_close_pass_d%d"), Night); }
 FString S47UfoClose::SaroKey(int32 Night) { return FString::Printf(TEXT("ufo_close_saro_d%d"), Night); }

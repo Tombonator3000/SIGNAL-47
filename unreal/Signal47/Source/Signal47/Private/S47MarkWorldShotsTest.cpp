@@ -48,7 +48,10 @@
 // and Lights only) passes the night's budget and quiet nights as TuneShots does, and S47LoudSlots::SetForTest(0) opens the night's loud
 // slot for the craft; the weeks are the game's own (above), and nothing is drawn by the test itself. The dishes are left out: they
 // carry the mark only from week 3 (S47HiveMark::DishCount) and wait on the dread ledger's faces beat with the player away from the window.
-// result.json PASS only when each channel noted itself shown for its night (S47HiveMark::Shown) and every PNG is on disk.
+// result.json PASS only when every PNG is on disk and, for each of its nights: the ground noted itself shown (S47HiveMark::Shown, which
+// only FS47FarmSite::Arm notes for Ground); the craft came, its own lamps pulsed in the mark (S47UfoClose::PassMarkedNight, set by the
+// pass alone), and no other light had carried the mark that night before it (so the pictures are of the craft's mark alone). A craft
+// gone before its frames: no lights_* picture under its name, and that week's lights checks fail.
 // Every picture has a "S47: mark world shots: <file>" line; the run ends "S47: mark world shots: done N pictures" and quits. Changed
 // switches are given back at the end. Nothing of normal play: the hooks refuse without this flag, the profile must be a /tmp UserDir.
 //   -S47Freeform -S47Relaunched -S47MarkWorldShots=/tmp/s47-markw/shots -UserDir=/tmp/s47-markw -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
@@ -132,6 +135,7 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
   UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: %s.png night %d (%s), %s, ground shown %d, lights shown %d, lamp %d -> %s/%s.png"),
    *Name,Night,S47HiveMark::StageName(S47HiveMark::StageFor(Night)),*What,S47HiveMark::Shown(EChannel::Ground,Night)?1:0,S47HiveMark::Shown(EChannel::Lights,Night)?1:0,
    M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn?1:0,*MwRun.Dir,*Name);
+  UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: %s.png: the craft's own lamps in the mark tonight %d, a craft now %d"),*Name,S47UfoClose::PassMarkedNight()==Night?1:0,S47UfoClose::CraftNow()?1:0);
  };
  const auto End=[&](bool bGood,const FString& Why)
  {
@@ -173,7 +177,8 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
    if(W.bGround)Note(MwRun.bGroundShown[I],FString::Printf(TEXT("ground: the marks noted themselves shown as the mark on night %d (%s)"),W.Night,W.Tag));
    if(!W.bLights)continue;
    Note(MwRun.bPassCame[I],FString::Printf(TEXT("lights: the weekly craft came over the player on night %d (%s)"),W.Night,W.Tag));
-   Note(MwRun.bLightsShown[I],FString::Printf(TEXT("lights: the craft's lamps noted themselves shown as the mark on night %d (%s; already shown by another light before the craft: %d)"),W.Night,W.Tag,MwRun.bLightsBefore[I]?1:0));
+   Note(!MwRun.bLightsBefore[I],FString::Printf(TEXT("lights: no other light carried the mark on night %d (%s) before the craft (it alone is in the pictures)"),W.Night,W.Tag));
+   Note(MwRun.bLightsShown[I],FString::Printf(TEXT("lights: the craft's own lamps pulsed in the mark on night %d (%s; S47UfoClose::PassMarkedNight)"),W.Night,W.Tag));
   }
   int32 Want=0;
   for(const FMwStage& W:MwStages)Want+=(W.bGround?1:0)+(W.bLights?2:0);
@@ -280,10 +285,10 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
  const double ThirdAt=BeatN>=3?Beats[Fourth==0?3:2]:2.*MwPeriod,FourthAt=Fourth>=0?Beats[Fourth]:2.62*MwPeriod;
  if(Sub==12)
  {
-  if(!S47UfoClose::CraftNow()){UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, the craft was gone before its pictures"),Night);Go(Base+100,.2);return;}
+  if(!S47UfoClose::CraftNow()){UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, the craft was gone before its pictures"),Night);MwRun.PassT=-1;MwRun.bPassCame[Index]=false;P->Pitch=0;Go(Base+100,.2);return;}
   if(MwRun.PassT<MwShootFrom)return;
   if(!MwOnBeat(MwRun.PassT,ThirdAt)&&MwRun.PassT<MwShootLast)return;
-  MwRun.bLightsShown[Index]|=S47HiveMark::Shown(EChannel::Lights,Night);
+  MwRun.bLightsShown[Index]|=S47UfoClose::PassMarkedNight()==Night;
   Shoot(FString(TEXT("lights_"))+Tag+TEXT("_beat"),Night,FString(TEXT("the third of the three, "))+Pulse());
   MwRun.BeatShotAt=MwRun.PassT;
   Go(Base+13,0);return;
@@ -291,15 +296,21 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
  if(Sub==13)
  {
   if(MwRun.PassT-MwRun.BeatShotAt<.1)return;
-  if(!MwOnBeat(MwRun.PassT,FourthAt)&&MwRun.PassT<MwShootLast+2.5&&S47UfoClose::CraftNow())return;
-  MwRun.bLightsShown[Index]|=S47HiveMark::Shown(EChannel::Lights,Night);
+  // no craft (gone, or its time run out): no picture under its name; the week's lights checks fail (bPassCame)
+  if(!S47UfoClose::CraftNow()||MwRun.PassT>=S47UfoClose::BeforeSeconds+S47UfoClose::PassSeconds)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: night %d, the craft was gone before its fourth: lights_%s not shot"),Night,*Tag);
+   MwRun.PassT=-1;MwRun.bPassCame[Index]=false;P->Pitch=0;Go(Base+100,.2);return;
+  }
+  if(!MwOnBeat(MwRun.PassT,FourthAt)&&MwRun.PassT<MwShootLast+2.5)return;
+  MwRun.bLightsShown[Index]|=S47UfoClose::PassMarkedNight()==Night;
   Shoot(FString(TEXT("lights_"))+Tag,Night,FString(TEXT("the early fourth, "))+Pulse());
   Go(Base+14,.5);return;
  }
  // ---- 14: the pass let run to its end before the next jump ----
  if(Sub==14)
  {
-  MwRun.bLightsShown[Index]|=S47HiveMark::Shown(EChannel::Lights,Night);
+  MwRun.bLightsShown[Index]|=S47UfoClose::PassMarkedNight()==Night;
   if(S47UfoClose::CraftNow()&&Age-At<12)return;
   MwRun.PassT=-1;
   P->Pitch=0;
