@@ -29,7 +29,14 @@ namespace S47SaroLightLocal
 	TAutoConsoleVariable<float> CvBounce(TEXT("s47.look.SaroLightBounce"), 1.25f,
 		TEXT("SARO-LIGHT: SARO's site lamps' and field posts' bounce (Lumen's indirect from them) times this, over FS47SaroHero's (warm walls and ground from the lit pools; no ambient lift)."));
 	TAutoConsoleVariable<float> CvCrt(TEXT("s47.look.SaroLightCrt"), 1.5f,
-		TEXT("SARO-LIGHT: the four CRTs' light on the desk times this (their reach times 1.35, barn doors opened to 78 degrees)."));
+		TEXT("SARO-LIGHT: the four CRTs' light on the desk times this (their reach and barn doors as built, the glass's light tilted down onto the desk)."));
+	// SARO-LIGHT-CRT-20261203 (the shots: the ceiling and the upper wall went green): a CRT lights the desk and the operator, not the ceiling
+	TAutoConsoleVariable<float> CvCrtTilt(TEXT("s47.look.SaroLightCrtTilt"), 20.f,
+		TEXT("SARO-LIGHT: degrees the CRTs' light is turned down from the glass's normal (its barn doors as built, so the upper side reaches less: the ceiling out of it). 0: as the glass faces."));
+	TAutoConsoleVariable<float> CvCrtWhite(TEXT("s47.look.SaroLightCrtWhite"), .3f,
+		TEXT("SARO-LIGHT: the CRTs' light this far from the phosphor's green toward white (what the desk and the face take; the glass itself is unchanged). 0: the phosphor's green."));
+	TAutoConsoleVariable<float> CvTubeGain(TEXT("s47.look.SaroLightTubeGain"), 1.f,
+		TEXT("SARO-LIGHT: the control room's ceiling tubes' light times this (.9 in the first round read too dark down the right-hand walkway; their louvre keeps the corners darker)."));
 	TAutoConsoleVariable<float> CvSpill(TEXT("s47.look.SaroLightSpill"), 6.f,
 		TEXT("SARO-LIGHT: lumens of the field's and the yard's light through each of two control-room window panes at night, while those lamps burn. 0: none."));
 	TAutoConsoleVariable<float> CvPathReach(TEXT("s47.look.SaroLightPathReach"), 60.f,
@@ -109,6 +116,9 @@ namespace S47SaroLightLocal
 		bool bInvSq = true, bHaveInvSq = false, bEmissive = false, bHaveEmissive = false, bVolShadowArray = true, bHaveVolArray = false;
 		TWeakObjectPtr<UStaticMeshComponent> Fixture;
 		uint64 Seen = 0;
+		// (a CRT's light: its aim and colour as built)
+		FQuat RotBase = FQuat::Identity, RotSet = FQuat::Identity; bool bHaveRot = false;
+		FLinearColor ColBase = FLinearColor::White, ColSet = FLinearColor::White; bool bHaveCol = false;
 	};
 	TMap<TWeakObjectPtr<ULightComponent>, FKept>& Kept() { static TMap<TWeakObjectPtr<ULightComponent>, FKept> M; return M; }
 	FKept& Keep(ULightComponent* L) { FKept& K = Kept().FindOrAdd(L); K.Seen = GFrameCounter; return K; }
@@ -144,6 +154,8 @@ namespace S47SaroLightLocal
 		if (K.Contact.Restore(L->ContactShadowLength)) { L->ContactShadowLength = K.Contact.Base; bDirty = true; }
 		if (K.ContactK.Restore(L->ContactShadowCastingIntensity)) { L->ContactShadowCastingIntensity = K.ContactK.Base; bDirty = true; }
 		if (K.bHaveVolArray && L->bCastVolumetricShadow != K.bVolShadowArray) L->SetCastVolumetricShadow(K.bVolShadowArray);
+		if (K.bHaveRot && L->GetComponentQuat().Equals(K.RotSet, 1e-4f)) L->SetWorldRotation(K.RotBase);
+		if (K.bHaveCol && L->GetLightColor().Equals(K.ColSet, .004f)) L->SetLightColor(K.ColBase);
 		if (bDirty) L->MarkRenderStateDirty();
 		if (UStaticMeshComponent* F = K.Fixture.Get(); F && K.bHaveEmissive && F->bEmissiveLightSource != K.bEmissive) { F->bEmissiveLightSource = K.bEmissive; F->MarkRenderStateDirty(); }
 		K = FKept();
@@ -402,19 +414,42 @@ float FS47SaroLight::Crt(URectLightComponent* L, int32 Screen)
 {
 	if (!L || Screen < 0 || !On()) return 1.f; // (with the switch 0 not kept: Sweep gives the shape back)
 	SLL::FKept& K = SLL::Keep(L);
-	// the glass a soft area light over the keyboard and the papers: further, wider, the barn doors short (they kept the green off
-	// the monitor's back; the desk in front is what it lights)
-	SLL::Write(K.Reach, L->AttenuationRadius, K.Reach.Track(L->AttenuationRadius) * 1.35f, [L](float V) { L->SetAttenuationRadius(V); });
-	SLL::Write(K.Barn, L->BarnDoorAngle, FMath::Max(K.Barn.Track(L->BarnDoorAngle), 78.f), [L](float V) { L->SetBarnDoorAngle(V); });
-	SLL::Write(K.BarnLen, L->BarnDoorLength, FMath::Min(K.BarnLen.Track(L->BarnDoorLength), 3.f), [L](float V) { L->SetBarnDoorLength(V); });
+	// SARO-LIGHT-CRT-20261203: the glass's light onto the keyboard, the papers and the operator, not the ceiling. Its reach and its barn
+	// doors stay as built (62 degrees, 6 cm: the first round's 78 degrees and 1.35 times the reach lit the ceiling and the upper wall
+	// green); its aim turned down from the glass's normal, so the doors' upper side cuts above the screen's own height; its colour the
+	// phosphor's green toward white (the desk and the face take a pale green, not a saturated one)
+	{
+		const FQuat Cur = L->GetComponentQuat();
+		if (!K.bHaveRot || !Cur.Equals(K.RotSet, 1e-4f)) { K.RotBase = Cur; K.bHaveRot = true; }
+		const FVector Fwd = K.RotBase.GetForwardVector(), Across = K.RotBase.GetRightVector();
+		FVector Up = FVector::UpVector - Fwd * FVector::DotProduct(FVector::UpVector, Fwd);
+		FQuat Want = K.RotBase;
+		const float Tilt = FMath::DegreesToRadians(FMath::Clamp(SLL::CvCrtTilt.GetValueOnGameThread(), 0.f, 45.f));
+		if (Tilt > 0.f && Up.Normalize())
+		{
+			const FVector Down = (Fwd * FMath::Cos(Tilt) - Up * FMath::Sin(Tilt)).GetSafeNormal();
+			Want = FRotationMatrix::MakeFromXY(Down, Across).ToQuat();
+		}
+		K.RotSet = Want;
+		if (!Cur.Equals(Want, 1e-4f)) L->SetWorldRotation(Want);
+	}
+	{
+		const FLinearColor Cur = L->GetLightColor();
+		if (!K.bHaveCol || !Cur.Equals(K.ColSet, .004f)) { K.ColBase = Cur; K.bHaveCol = true; }
+		const float Peak = FMath::Max3(K.ColBase.R, K.ColBase.G, K.ColBase.B);
+		const FLinearColor Want = FMath::Lerp(K.ColBase, FLinearColor(Peak, Peak, Peak), FMath::Clamp(SLL::CvCrtWhite.GetValueOnGameThread(), 0.f, 1.f));
+		// (stored as the light has it back: the component keeps an 8-bit sRGB colour)
+		if (!Cur.Equals(Want, .004f)) L->SetLightColor(Want);
+		K.ColSet = L->GetLightColor();
+	}
 	return FMath::Clamp(SLL::CvCrt.GetValueOnGameThread(), 0.f, 4.f);
 }
 
 float FS47SaroLight::Fixture(URectLightComponent* L, bool bDesk, bool bControlTube)
 {
 	if (!L || !On()) return 1.f;
-	// a ceiling tube: a tenth dimmer (its louvre is S47SaroInside's to write: TubeLouvre)
-	if (bControlTube && !bDesk) return .9f;
+	// a ceiling tube: its light times s47.look.SaroLightTubeGain (1: as built; its louvre is S47SaroInside's to write: TubeLouvre)
+	if (bControlTube && !bDesk) return FMath::Clamp(SLL::CvTubeGain.GetValueOnGameThread(), .5f, 1.5f);
 	if (!bDesk) return 1.f;
 	// a desk lamp, a bulb in a shade's mouth: a smaller source (crisper shadows of the pen and the notebook) and a tighter, brighter pool
 	// (the barn door's angle and the reach are LIGHT-ROOMS' at night: only the doors' length and the source here)
