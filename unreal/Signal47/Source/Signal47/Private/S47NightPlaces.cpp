@@ -17,7 +17,11 @@
 #include "S47Rhythm.h"
 #include "S47Script.h"
 #include "S47FieldRadio.h"
+#include "S47Gaze.h"
+#include "S47Glimpses.h"
 #include "S47Predecessor.h"
+#include "S47Seen.h"
+#include "S47Three.h"
 #include "S47Places.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Walker.h"
@@ -42,6 +46,13 @@ namespace S47Hap
 }
 namespace S47NightPlacesLocal
 {
+ // GAZE-20261203: the gaze watcher's key for the place holding the ground, made once per place, not each frame
+ const FString& GazeKey(const FString& Id)
+ {
+  static FString Key,For;
+  if(For!=Id||Key.IsEmpty()){For=Id;Key=TEXT("place:")+Id;}
+  return Key;
+ }
  // How each that is heard is heard: the recording (and the one it alternates with), how loud, how fast, how muffled, every how many
  // seconds, in bursts of how many and how far apart, how high over its place, and the band of distance it starts and is heard in.
  struct FHear{const TCHAR* Sound;const TCHAR* SoundB;float Gain,Rate,RateB,Lp;double Every;int32 Burst;double Gap,Up,MinM,MaxM,StopM,Len;};
@@ -371,6 +382,25 @@ bool FS47Happenings::StepPlace(double Dt)
   Now.bSeen=true;Noticed(Now.Id,Away,TEXT("sight"));
   if(!Now.bForced&&M->Rhythm)M->Rhythm->Began(FName(*Now.Id));
  }
+ // GAZE-20261203 (S47Gaze.h, s47.gaze.Log): the shared gaze check measures it beside its own rule above (35 degrees to start, 22 to
+ // count as seen), which it does not change: seconds within 15 degrees with a clear, lit line, any moment within 35. Its line at EndPlace.
+ if(S47Gaze::LogOn()&&M->Night&&M->Player&&Now.Stage<2)
+ {
+  const FVector GazeAt=At+FVector(0,.1,0);
+  // Cheap first, on foot: the walker's own eye (no GlimpseIn, which builds its ground function each call); near the cone, or at the
+  // wheel (the cab's view), the night's camera and SeenLit's lit, clear line.
+  S47Gaze::FSight Sg;
+  const bool bCab=Driving();
+  if(!bCab){const FVector WalkEye=S47Three::ToThree(M->Player->EyeUE());Sg.OffDeg=S47Gaze::OffDeg(WalkEye,S47Three::ToThree(M->Player->ForwardUE()),GazeAt);Sg.Dist=FVector::Dist(WalkEye,GazeAt);}
+  if(bCab||(Sg.OffDeg>=0&&Sg.OffDeg<=S47Gaze::GlanceDeg+5.))
+  {
+   const FS47Cam GazeCam=M->Night->GlimpseIn(true).Cam;
+   Sg.OffDeg=S47Gaze::OffDeg(GazeCam.Pos,GazeCam.Forward,GazeAt);Sg.Dist=FVector::Dist(GazeCam.Pos,GazeAt);
+   Sg.bInCone=Sg.OffDeg>=0&&Sg.OffDeg<=S47Gaze::GlanceDeg;
+   Sg.bClear=Sg.bInCone&&SeenLit(GazeCam,GazeAt,bFlare?750.:bGraves?480.:1350.,S47Gaze::GlanceDeg,LitOwn,*Kind);
+  }
+  S47Gaze::Watch(GazeKey(Now.Id),TEXT("place"),Now.Title,FS47FreeformSession::NightOf(Now.Clock)).Tick(Dt,Sg);
+ }
  if(Now.Stage<2)
  {
   if(bFlare)
@@ -406,6 +436,7 @@ void FS47Happenings::KeepPlace(int32 Outcome)
 }
 void FS47Happenings::EndPlace(int32 Outcome)
 {
+ S47Gaze::Close(S47NightPlacesLocal::GazeKey(Now.Id)); // GAZE-20261203: its one gaze line (a lit one watched in StepPlace; nothing for the rest)
  KeepPlace(Outcome);
  // One nobody noticed did not happen for the night: its day is given back, so that it may still come while its window lasts (the
  // rhythm was never told it began).

@@ -1,0 +1,105 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UWorld;
+class UPrimitiveComponent;
+class AS47Web;
+
+// GAZE-20261203 (Docs/Design/World/NattForNatt/PLAN.md, item 1; ANKERPUNKTER.md 2.3 and 5). One shared answer to "does the player see
+// this now?": within a cone of the view, within range, and a clear line from the eye to any of up to three points of the thing (a
+// figure's feet, waist and head; a light's middle and its two ends), not only its middle. A watcher counts, while one thing stands, the
+// seconds it was within SeenDeg of the view with a clear line, and notes whether it was ever within GlanceDeg; at its end the verdict:
+//   seen      at least SeenSecs (1.0 s) within 15 degrees, clear
+//   glimpsed  some time within 15 degrees but under SeenSecs, or any moment within 35 degrees, clear
+//   missed    otherwise
+// One log line per watched thing ("S47: gaze <id> <verdict> <secs>s dist <m>m"), a list per night (Readout: F10 "Farm lights (T)" > "Gaze tonight", S47FarmLightsDev.cpp),
+// and one line in the Hive's journal file ({"t":"gaze",...}, S47Hive::Journal). Nothing is saved: a Continue starts the list again.
+//
+// Wired first to: the lights over the Alderete place (farm_lights, S47FreeformDirector.cpp, through the farm anchor farm:mesa_light,
+// S47FarmAnchors.h), the place happenings' lit ones (FS47Happenings::StepPlace, S47NightPlaces.cpp: their own 35/22 degree rule is
+// unchanged, the watcher only measures beside it) and the Pale One at the lamp's edge (farm:lamp_edge, S47FarmSite.cpp).
+//
+// Later migration (not rewritten here; each still answers "was it seen?" its own way): S47FarmScares.cpp LookingAt, S47ScriptPlayer.cpp
+// (shot sight), S47PhotoOwn.cpp, S47LampLift.cpp (its field-of-view check), S47DreadArray.h, S47TownHumour.cpp, S47SaroMoved.cpp,
+// S47SpineBeats.cpp DroneSees and AttendantSees, S47Cryptid LensSees, S47UfoClose's "seen"/"not seen", S47FirstDay's "never in the
+// picture", FS47SeenLog (S47Seen.h) and the director's own bSeen (InView at 35 degrees).
+//
+// s47.gaze.Log (1): the watchers above write their line, the night's list and the journal. 0: nothing is watched, logged or written,
+// and every caller is exactly as before. The pure functions (Sees, VerdictOf) are always there for whoever asks (the farm anchors use
+// them under their own switch, s47.anchor.Farm).
+namespace S47Gaze
+{
+	SIGNAL47_API bool LogOn(); // s47.gaze.Log
+	inline constexpr double SeenDeg = 15., GlanceDeg = 35., SeenSecs = 1., MaxStep = .25;
+
+	enum class EVerdict : uint8 { Missed, Glimpsed, Seen };
+	SIGNAL47_API const TCHAR* VerdictName(EVerdict V);
+	SIGNAL47_API EVerdict VerdictOf(double SecsWithinSeen, bool bAnyGlance);
+
+	// Degrees between the view (Forward, need not be unit) and the line from Eye to At; -1 when either has no length.
+	SIGNAL47_API double OffDeg(const FVector& Eye, const FVector& Forward, const FVector& At);
+
+	// The best of the points: the clear one nearest the middle of the view within ConeDeg and Range. Clear(From, To) is asked only of the
+	// points within the cone and the range (a trace, or a test's answer). Without a clear one: the smallest angle, bClear false.
+	struct FSight
+	{
+		double OffDeg = -1; // degrees off the view of the point reported
+		double Dist = -1;   // from the eye, in the caller's units
+		bool bInCone = false, bClear = false;
+		int32 Point = INDEX_NONE;
+	};
+	using FClear = TFunctionRef<bool(const FVector& From, const FVector& To)>;
+	SIGNAL47_API FSight Sees(const FVector& Eye, const FVector& Forward, TArrayView<const FVector> Points, double ConeDeg, double Range, FClear Clear);
+	// Unreal terms: a clear line on Visibility from EyeUE to AtUE, Ignore left out, by the rules the night's own sight already has
+	// (FS47RoswellWorld::ClearSight and FS47Happenings::SeenLit/SightStop): additive and thin translucent stuff (glass, haze) looked
+	// through, a part of an area not shown (AS47Web::OutOfArea) looked past, a hidden helper box the point lies inside looked past. A hit
+	// within SlackUE (cm) of the point counts as clear (the thing itself, or the ground under its feet). At most 16 hits.
+	SIGNAL47_API bool ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE = 60.);
+
+	// What one watched thing came to.
+	struct FRecord
+	{
+		FString Id, Kind, Place;
+		int32 Night = 0;
+		EVerdict Verdict = EVerdict::Missed;
+		double Secs = 0, Dist = -1;
+	};
+	SIGNAL47_API FString LogLine(const FRecord& R); // "S47: gaze <id> <verdict> <secs>s dist <m>m"
+
+	// One thing watched while it stands. Begin, Tick once a frame with the best sight of it (Sees, cone GlanceDeg), End once.
+	// A step counts at most MaxStep seconds (a hitch or a pause never makes a glance into "seen").
+	struct SIGNAL47_API FWatcher
+	{
+		FString Id, Kind, Place;
+		int32 Night = 0;
+		bool bActive = false;
+		double Secs = 0;        // within SeenDeg, clear
+		bool bGlance = false;   // any moment within GlanceDeg, clear
+		bool bLookingNow = false; // this frame within GlanceDeg and clear
+		double Dist = -1;       // the distance when last looked at (or last measured, never looked at)
+
+		void Begin(const FString& InId, const FString& InKind, const FString& InPlace, int32 InNight);
+		void Tick(double Dt, const FSight& S);
+		EVerdict Verdict() const { return VerdictOf(Secs, bGlance); }
+		FRecord Record() const;
+		// The end: with s47.gaze.Log 1 the log line, the night's list and the journal. Not active: nothing. Returns the verdict.
+		EVerdict End();
+	};
+
+	// Watchers by key, for callers without a place of their own to keep one (begun once, ended by Close). Watch on an active key of
+	// another night ends that one first (its line) and begins again. ClosePrefix: every active key beginning so (bQuiet: dropped with
+	// no line, for a session torn down at exit).
+	SIGNAL47_API FWatcher& Watch(const FString& Key, const TCHAR* Kind, const FString& Place, int32 Night);
+	SIGNAL47_API FWatcher* Find(const FString& Key);
+	SIGNAL47_API bool Close(const FString& Key);
+	SIGNAL47_API void ClosePrefix(const TCHAR* Prefix, bool bQuiet = false);
+
+	// The night's list (the last 64), newest last; Readout: the latest night's, for F10 ("night N: ...").
+	SIGNAL47_API void Note(const FRecord& R);
+	SIGNAL47_API const TArray<FRecord>& Records();
+	SIGNAL47_API FString Readout();
+
+	// Lines "ok/FAIL gaze: ..." (angles, cone and range, blocked sight, the three points, verdict thresholds, the switch).
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

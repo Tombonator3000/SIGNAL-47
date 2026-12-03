@@ -55,6 +55,8 @@
 #include "S47Ambience.h"
 #include "S47Flow.h"
 #include "S47OpenLand.h"
+#include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
+#include "S47Gaze.h"
 #include "S47Visitors.h"
 #include "S47IdleLure.h"
 #include "S47NightTiers.h"
@@ -844,7 +846,7 @@ bool FS47FarmSite::ArmBarn(double Clock,const FVector& Door)
  Arm(Clock,TEXT("farm"),TEXT("the Alderete barn"),TEXT("saro"),Door);
  bBarnArmed=true; // LOOP-R13A (10)
  // Not the dice's: the barn was heard, so something is there (site_waiting), as long as a taking is not still fresh.
- if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;}
+ if(Clock>=CalmUntil){Visit=0;VisitDwell=0;bFalseCall=false;LampEdgeDrop();} // (ANCHOR-FARM-20261203)
  UE_LOG(LogTemp,Display,TEXT("S47: barn: the marks by the barn door, %s"),Visit==0?TEXT("a site visit waits there"):TEXT("calm after a taking: nothing waits"));
  return true;
 }
@@ -943,7 +945,7 @@ bool FS47FarmSite::Plan(const FPlan& P)
  if(!Armed()||bField||(Visit>=1&&Visit<=3)||P.Who<0||P.Who>2)return false;
  bPlanAtSpot=false; // (a plan at the marks: the body is put as for any site visit, by the plan's ways)
  PlanNow=P;PlanEnd=0;bPlanBegan=bPlanHigh=bPlanBroke=false;PlanHighFor=0;
- Visit=0;VisitDwell=0;bFalseCall=false;
+ Visit=0;VisitDwell=0;bFalseCall=false;LampEdgeDrop(); // (ANCHOR-FARM-20261203)
  UE_LOG(LogTemp,Display,TEXT("S47: site visit planned at %s: kind %d%s%s%s"),*Place,P.Who,P.bBreaksRule?TEXT(", breaks the rule"):TEXT(""),P.bStages?TEXT(", in stages"):TEXT(""),P.bHighSafe?TEXT(", not up high"):TEXT(""));
  return true;
 }
@@ -1147,8 +1149,47 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  const FVector FaceAt=bHeldNow?Attention.LookAt():LureFace?*LureFace:ChaseGoal?*ChaseGoal:Feet;
  if(bHeldNow)Speed=Attention.BackSpeed();
  const double Face=FMath::Atan2(FaceAt.Z-BodyAt.Z,FaceAt.X-BodyAt.X);
+ // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm, farm:lamp_edge): begun in StepVisit as the body came out, the Pale One stands
+ // at the edge of the lamp's light for LampWaitS, watched or not (Speed 0, its body unturned). Only its head turns, only while the player
+ // is not looking (S47Gaze: within 35 degrees, a clear line to its feet, back or head), and only toward what it perceives: the lamp held
+ // on it, its owner's reading, its chase's goal (the player only while it sees or hears them), never the player's true place. Then, in
+ // a moment it is not looked at, the visit goes on with its own pace (the head blends back, ApplyCrab below). The stillness rule's break
+ // ends it at once. Its one gaze line as it lets go (or LampEdgeDrop).
+ if(bLampEdgeOn&&(VisitWho!=1||RuleBreak.Active()))LampEdgeDrop();
+ if(bLampEdgeOn)
+ {
+  Speed=0;
+  LampEdgeT+=Dt;
+  const FVector EdgeEye=M->Player->EyeUE(),EdgeFwd=M->Player->ForwardUE();
+  const FVector EdgePts[]={S47Three::ToUE(BodyAt+FVector(0,.15,0)),S47Three::ToUE(BodyAt+FVector(0,.45,0)),S47Three::ToUE(BodyAt+FVector(0,.8,0))}; // its feet, its back, its head (low, on all fours)
+  TArray<UPrimitiveComponent*,TInlineAllocator<16>> EdgeIgnore;
+  for(const auto& EdgePart:VisitBody->All)if(UStaticMeshComponent* EdgeC=EdgePart.Get())EdgeIgnore.Add(EdgeC);
+  if(UPoseableMeshComponent* EdgeSkin=VisitBody->Creature.Mesh.Get())EdgeIgnore.Add(EdgeSkin);
+  const AS47Web* EdgeWeb=M->Web;
+  S47Gaze::FSight EdgeSight=S47Gaze::Sees(EdgeEye,EdgeFwd,EdgePts,S47Gaze::GlanceDeg,6000.,
+   [EdgeWeb,&EdgeIgnore](const FVector& GFrom,const FVector& GTo){return S47Gaze::ClearTo(EdgeWeb,GFrom,GTo,EdgeIgnore,40.);});
+  EdgeSight.Dist/=100.; // the log's metres
+  if(S47Gaze::FWatcher* EdgeGaze=S47Gaze::Find(TEXT("farm:lamp_edge")))EdgeGaze->Tick(Dt,EdgeSight);
+  // What it perceives, as its face would follow it (FaceAt's rule above, without its last resort, the player's true feet)
+  const TOptional<FVector> EdgeSense=bHeldNow?TOptional<FVector>(Attention.LookAt()):PaleOwned()&&PaleKnow.bHas?TOptional<FVector>(PaleKnow.At):ChaseGoal;
+  S47FarmAnchors::FLampIn EdgeIn;
+  EdgeIn.bWatched=EdgeSight.bClear&&EdgeSight.OffDeg<=S47Gaze::GlanceDeg;
+  EdgeIn.bPerceives=EdgeSense.IsSet();
+  const S47FarmAnchors::FLampDo EdgeDo=S47FarmAnchors::LampStep(EdgeIn);
+  Speed=EdgeDo.Speed;
+  if(EdgeDo.bHeadFollows&&EdgeSense)
+  {
+   const double EdgeTurn=S47FarmAnchors::LampHeadRate*Dt;
+   LampEdgeHead+=FMath::Clamp(FMath::UnwindRadians(FMath::Atan2(EdgeSense->Z-BodyAt.Z,EdgeSense->X-BodyAt.X)-LampEdgeHead),-EdgeTurn,EdgeTurn);
+  }
+  if(LampEdgeT>=S47FarmAnchors::LampWaitS&&!EdgeIn.bWatched)
+  {
+   UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one leaves the lamp's edge after %.0f s, %.0f m off: the visit goes on"),LampEdgeT,FVector::Dist(BodyAt,Feet));
+   LampEdgeDrop();LampEdgeBlend=S47FarmAnchors::LampHeadBlendS;
+  }
+ }
  // (ALIEN-OWNER-20261123: the Pale One listening keeps its body still and turns only its head, below)
- if(!((VisitWho==1||VisitWho==2)&&RuleBreak.Facing())&&!(PaleOwned()&&Pale.Listening()))BodyYaw+=FMath::UnwindRadians(Face-BodyYaw)*FMath::Min(1.,Dt*2.5); // (N1110-6: stopped, it faces away until it turns)
+ if(!((VisitWho==1||VisitWho==2)&&RuleBreak.Facing())&&!(PaleOwned()&&Pale.Listening())&&!bLampEdgeOn)BodyYaw+=FMath::UnwindRadians(Face-BodyYaw)*FMath::Min(1.,Dt*2.5); // (N1110-6: stopped, it faces away until it turns)
  // EVIDENCE-DOSSIER slice 2: what the lamp does to this one, once in the game, kept beside the two rules and tagged like them. Only
  // when it was seen in the lamp (the attention's Watch, rendered): stopped dead in the first of the light.
  const auto TallFrozeRecord=[this]
@@ -1237,7 +1278,15 @@ void FS47FarmSite::StepBody(double Dt,double Speed)
  // SCEN-ARROYO-20261121: lowered before each sprint, plainly (FS47Arroyo::StageLow)
  const double Crouch=PlanNow.bStages&&bPlanBegan&&VisitWho==1&&BodyClock>=1.6?FS47Arroyo::StageLow(BodyClock-1.6)*FS47Arroyo::CrouchM:0.;
  // ALIEN-OWNER-20261123 (S47PaleOne.h): listening, its head turns one way and the other off its still body (FS47PaleOne::FBodyDo::HeadOff)
- if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt-FVector(0,Crouch,0),BodyYaw,PaleOwned()&&Pale.Listening()?BodyYaw+PaleDo.HeadOff:Face,BodyClock,BodyClock/1.6,Speed>2.);
+ // (ANCHOR-FARM-20261203: at the lamp's edge its head is LampEdgeHead; let go, it blends back to its usual head over LampHeadBlendS)
+ double CrabHead=PaleOwned()&&Pale.Listening()?BodyYaw+PaleDo.HeadOff:Face;
+ if(bLampEdgeOn)CrabHead=LampEdgeHead;
+ else if(LampEdgeBlend>0)
+ {
+  LampEdgeBlend=FMath::Max(0.,LampEdgeBlend-Dt);
+  CrabHead=LampEdgeHead+FMath::UnwindRadians(CrabHead-LampEdgeHead)*(1.-LampEdgeBlend/S47FarmAnchors::LampHeadBlendS);
+ }
+ if(VisitWho==1)VisitBody->ApplyCrab(true,BodyAt-FVector(0,Crouch,0),BodyYaw,CrabHead,BodyClock,BodyClock/1.6,Speed>2.);
  else VisitBody->Apply(true,BodyAt,BodyYaw,Face,Speed>0?.85:0.,BodyClock*3,BodyClock,FS47PaleBody::EPose::Walk);
  {const bool bSeenBefore=bVisitSeen;bVisitSeen|=VisitBody->Rendered();if(!bSeenBefore&&bVisitSeen&&!bTestNoticed)FS47Happenings::TellOther(M,TEXT("visit"),Place);} // M1-MEASURE-20261113
 }
@@ -1312,6 +1361,21 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // Tall One is, to where the player stands as the visit begins (what the visit was told)
   bPaleOwned=VisitWho==1&&FS47PaleOne::On();Pale.BeginVisit();PaleKnow=FS47PaleOne::FKnow();PaleDo=FS47PaleOne::FBodyDo();PaleDrawn=Feet;bPaleSaidListen=false;
   if(VisitWho==1)UE_LOG(LogTemp,Display,TEXT("S47: site visit: the pale one's decisions are %s"),bPaleOwned?TEXT("its owner's (FS47PaleOne)"):TEXT("the site's old reads (s47.alien.PaleOwner 0)"));
+  // ANCHOR-FARM-20261203 (S47FarmAnchors.h, s47.anchor.Farm): farm:lamp_edge for this visit's Pale One: a visit already let through by
+  // its own gates, at a place of the farm's, the player on the anchor's Seat, not a planned visit, the anchor free tonight (StepBody)
+  LampEdgeDrop();bLampEdgeStage=false;LampEdgeT=0;LampEdgeBlend=0;
+  if(VisitWho==1&&!(bPlanBegan&&PlanNow.Who>=0)&&S47FarmAnchors::On()&&M->Freeform->EventPlaces&&M->Web)
+  {
+   const FS47EventPlace* EdgePlace=M->Freeform->EventPlaces->Find(PlaceId());
+   const S47FarmAnchors::FAnchor EdgeA=S47FarmAnchors::Get(S47FarmAnchors::EAnchor::LampEdge);
+   double EdgeRx=0,EdgeRz=0;
+   if(EdgePlace&&EdgePlace->Region==TEXT("farm")&&S47OpenLand::RoadOf(M->Web->Area(),Feet.X,Feet.Z,EdgeRx,EdgeRz)&&S47FarmAnchors::OnSeat(EdgeA,EdgeRx,EdgeRz)
+    &&S47FarmAnchors::Free(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),FS47FreeformSession::NightOf(M->Freeform->Clock())))
+   {
+    bLampEdge=true;
+    if(EdgeA.bStage){bLampEdgeStage=true;const FVector EdgeSt=S47OpenLand::FromRoad(M->Web->Area(),EdgeA.StageX,EdgeA.StageZ);LampEdgeStage=FVector(EdgeSt.X,GroundAt(EdgeSt.X,Feet.Y,EdgeSt.Z),EdgeSt.Z);}
+   }
+  }
   // ALIEN-PROFILE-20261123 (S47AlienProfile.h): the figure's card, as it is read this visit: its goal, its signature, its leans, its numbers
   if(VisitWho>=0&&VisitWho<=2)UE_LOG(LogTemp,Display,TEXT("S47: site visit: %s"),*S47AlienProfile::Describe(S47AlienProfile::OfVisit(VisitWho)));
   VisitRounds=0;VisitHunt=0;VisitPatience=120;HuntFelt=0;HuntFeltWait=0;HuntHushDue=-1;bHuntedVisit=false;RuleBreak.Reset();StillHeld=0;LetAttentionGo();Attention.Reset();EndLure();Lure.Reset();LureNoiseIn=0;bAttentionFeet=false;bWasDriving=bDriving;bWasRunning=false;bSawTurn=false;bSawSetTurn=false;
@@ -1634,6 +1698,32 @@ void FS47FarmSite::StepVisit(double Dt,double Dist)
   // ALIEN-OWNER-20261123 (S47PaleOne.h): the Pale One's own holds, last before its legs move: still while it listens or a flash holds it
   // (never over the stillness rule's break: the named exception keeps its own pace)
   if(PaleOwned()&&!RuleBreak.Active())Speed=Pale.Pace(Speed);
+  // ANCHOR-FARM-20261203 (farm:lamp_edge, chosen as the visit began): begun only as the body comes out; late (out more than LampLateS,
+  // so mid-chase) or with the stillness rule's break on, dropped instead. Put at the lamp's edge on the line to where it came out (out of
+  // view as it was), or on its marked Stage unless that is in view now; facing where the player was as it came out (what it was told).
+  if(bLampEdge&&!bLampEdgeOn&&bBodyOut&&VisitWho==1)
+  {
+   if(RuleBreak.Active()||BodyClock>S47FarmAnchors::LampLateS){bLampEdge=false;UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: dropped (%s)"),RuleBreak.Active()?TEXT("the stillness rule's break"):TEXT("the body out too long"));}
+   else
+   {
+    FVector EdgeAt=S47FarmAnchors::LampEdgeSpot(Feet,BodyAt,S47FarmAnchors::LampEdgeM);
+    bool bEdgeOnStage=false;
+    if(bLampEdgeStage)
+    {
+     const FVector EdgeEyeUE=M->Player->EyeUE(),EdgeStUE=S47Three::ToUE(LampEdgeStage+FVector(0,.45,0));
+     const double EdgeOff=S47Gaze::OffDeg(EdgeEyeUE,M->Player->ForwardUE(),EdgeStUE);
+     if(EdgeOff<0||EdgeOff>S47Gaze::GlanceDeg+10.||!S47Gaze::ClearTo(M->Web,EdgeEyeUE,EdgeStUE,TArrayView<UPrimitiveComponent* const>(),40.)){EdgeAt=LampEdgeStage;bEdgeOnStage=true;}
+    }
+    EdgeAt.Y=GroundAt(EdgeAt.X,Feet.Y,EdgeAt.Z);
+    BodyAt=EdgeAt;BodyYaw=FMath::Atan2(PaleDrawn.Z-BodyAt.Z,PaleDrawn.X-BodyAt.X);
+    bLampEdge=false;bLampEdgeOn=true;LampEdgeT=0;LampEdgeHead=BodyYaw;LampEdgeBlend=0;
+    const int32 EdgeNight=FS47FreeformSession::NightOf(M->Freeform->Clock());
+    S47FarmAnchors::Use(S47FarmAnchors::EAnchor::LampEdge,M->Freeform->Seed(),EdgeNight);
+    S47Gaze::Watch(TEXT("farm:lamp_edge"),TEXT("figure"),PlaceId(),EdgeNight);
+    UE_LOG(LogTemp,Display,TEXT("S47: anchor farm:lamp_edge: the pale one stands at the edge of the lamp's light, %.0f m off (%s), still for %.0f s"),
+     FVector::Dist(BodyAt,Feet),bEdgeOnStage?TEXT("its Stage from the marks"):TEXT("the lamp's edge from the player"),S47FarmAnchors::LampWaitS);
+   }
+  }
   StepBody(Dt,Speed);
   // ALIEN-OWNER-20261123 (theatrical, s47.alien.TallOwnerSay): sitting, unaware of the player nearer than it would let them come (low,
   // dark and quiet, out of its eye): once a visit the player sees that it stays down. The site's own reading, for the player's thought.
@@ -2078,9 +2168,17 @@ void FS47FarmSite::StepAttention(double Dt,bool bDriving,bool& bNothingToGoOn)
  if(RadioIn>0&&M->FieldRadio&&M->FieldRadio->Owned()){RadioIn-=Dt;if(RadioIn<=0)M->FieldRadio->Message(TEXT("A voice on the set, too broken to make out."));}
 }
 
+// ANCHOR-FARM-20261203 (farm:lamp_edge): the hold let go and the choice dropped; its gaze line if it was holding.
+void FS47FarmSite::LampEdgeDrop()
+{
+ if(bLampEdgeOn)S47Gaze::Close(TEXT("farm:lamp_edge"));
+ bLampEdge=bLampEdgeOn=false;
+}
+
 void FS47FarmSite::EndVisit(bool bTaken)
 {
  ClearForced(); // NEAR-CONTACT-20261117
+ LampEdgeDrop(); // ANCHOR-FARM-20261203: its gaze line, the visit over while it stood at the lamp's edge
  if(bPlanBegan&&PlanNow.Who>=0){PlanEnd=bTaken?2:bPlanHigh?3:Visit>=2?1:4;PlanNow=FPlan();} // SCEN-ARROYO-20261121: how the planned visit ended (4: before it showed)
  if(M&&M->Rhythm)M->Rhythm->Ended(bField?TEXT("field_visit"):TEXT("site_visit"));
  const bool bWas=Visit>=2;
