@@ -55,7 +55,10 @@ namespace S47SaroLightLocal
 	// SARO-DOOR-20261203: with the fog pockets on the key lamps only (s47.look.SaroLightAirKeyOnly) and the night haze taking the lamps'
 	// own scattering to .4 of it, the packs had no air round them at all. Each pack and the canopy scatters at least this in the global
 	// fog (no pocket, no volumetric shadow beyond the key lamps: a night-air glow, not a column; the fog itself untouched)
-	TAutoConsoleVariable<float> CvHaze(TEXT("s47.look.SaroLightHaze"), 1.2f,
+	// SARO-HAZE-20261203 (the owner on saro-light-5: «haze around the wall packs barely visible»): 1.2 in the thin night fog read as
+	// nothing. 3 gives each pack a soft cone of air glow under and round its lens, brightest at the lens (inverse square), like a sodium
+	// pack in light desert haze. It costs nothing: no pocket, no volumetric shadow beyond the key lamps (no shafts, no columns).
+	TAutoConsoleVariable<float> CvHaze(TEXT("s47.look.SaroLightHaze"), 3.f,
 		TEXT("SARO-LIGHT: the least volumetric scattering of each SARO wall pack and the entrance canopy (the night air's glow round them; the global fog, the pockets and the volumetric shadows as they are); 0: as the lift and the haze give it."));
 	// the B-12 comparison vane's reference lamp stood in the air 65 cm before the vane with only a glint: a small hooded lamp on a
 	// gooseneck from the vane's top (S47ExteriorLighting builds it)
@@ -65,6 +68,12 @@ namespace S47SaroLightLocal
 	// Lumen's reflections as speckles. Painted steel is a dielectric: metalness 0, roughness .7, the same colour.
 	TAutoConsoleVariable<int32> CvDoorPaint(TEXT("s47.look.SaroLightDoorPaint"), 1,
 		TEXT("SARO-LIGHT: 1 the visitor entrance's leaf is painted steel (metalness 0, roughness .7: the canopy tube lights it as a wash from above, no tinted highlight, no speckled reflection of the lit landing); 0: the export's 40 % metal at roughness .5."));
+	// SARO-HAZE-20261203 (the owner: the canopy's 40 cm halo still reads as a ball hanging under the lens): a camera-facing round sprite
+	// is a ball from every side. A lens is a flat face: its glare is seen as the lens is, an ellipse flattened by the angle between the
+	// eye and the lens's normal (the light's forward), wide along the tube for the canopy, faded out as the eye reaches the lens's plane
+	// and none from behind it.
+	TAutoConsoleVariable<int32> CvHaloFace(TEXT("s47.look.SaroLightHaloFace"), 1,
+		TEXT("SARO-LIGHT: 1 a SARO wall pack's and the canopy's lens halo is a flat glow on the lens face (flattened and dimmed by the view angle to the lens, none from the side or behind; the canopy's wider, as its tube); 0: a round camera-facing sprite (SaroLightHaloLens as it was)."));
 	TAutoConsoleVariable<int32> CvB12Fixture(TEXT("s47.look.SaroLightB12Fixture"), 1,
 		TEXT("SARO-LIGHT: 1 the B-12 vane's reference lamp has a fixture of its own (a hooded lamp on a gooseneck from the vane's top, its lens lit with the lamp, the glint small inside it); 0: the light in the air with its glint, as before."));
 	TAutoConsoleVariable<float> CvPathReach(TEXT("s47.look.SaroLightPathReach"), 60.f,
@@ -412,6 +421,17 @@ bool FS47SaroLight::HaloAtLens(const ULightComponent* L, float& SizeM)
 	return true;
 }
 
+bool FS47SaroLight::HaloFace(const ULightComponent* L, const FVector& EyeUE, float SizeM, float& SizeX, float& SizeY, float& Bright)
+{
+	if (!L || !On() || SLL::CvHaloFace.GetValueOnGameThread() == 0) return false;
+	const FVector ToEye = (EyeUE - L->GetComponentLocation()).GetSafeNormal();
+	const float Facing = float(FVector::DotProduct(L->GetForwardVector(), ToEye)); // (1 square on, 0 in the lens's plane, <0 behind)
+	Bright = FMath::SmoothStep(.04f, .45f, Facing);
+	SizeX = SizeM * (SLL::InfoOf(L).bCanopy ? 1.7f : 1.f);
+	SizeY = SizeM * FMath::Clamp(Facing, .1f, 1.f);
+	return true;
+}
+
 bool FS47SaroLight::B12Fixture() { return On() && SLL::CvB12Fixture.GetValueOnGameThread() != 0; }
 bool FS47SaroLight::DoorPaint() { return On() && SLL::CvDoorPaint.GetValueOnGameThread() != 0; }
 
@@ -428,7 +448,10 @@ float FS47SaroLight::Haze(const ULightComponent* L, float Scatter)
 	if (Least <= 0.f) return Scatter;
 	const SLL::FInfo& I = SLL::InfoOf(L);
 	if (I.Role == ERole::None || !I.bWall || I.Role == ERole::Other) return Scatter;
-	return FMath::Max(Scatter, FMath::Min(Least, 4.f));
+	// (SARO-HAZE-20261203: the canopy's tube shines straight down onto the landing; its air stays at the earlier 1.2 so the raised pack
+	// glow never stands under it as a column, s47.look.SaroLightCanopy)
+	const float Cap = I.bCanopy && SLL::CvCanopy.GetValueOnGameThread() != 0 ? 1.2f : 4.f;
+	return FMath::Max(Scatter, FMath::Min(Least, Cap));
 }
 
 FLinearColor FS47SaroLight::LensColour(const ULightComponent* L, const FLinearColor& Colour)

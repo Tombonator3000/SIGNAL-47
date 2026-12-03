@@ -87,6 +87,9 @@ struct SIGNAL47_API FS47SaroLight
 	static float Haze(const ULightComponent* L, float Scatter);
 	/** S47LampLift: a SARO wall pack's halo at its lens face (no offset down the beam), SizeM across (s47.look.SaroLightHaloLens) */
 	static bool HaloAtLens(const ULightComponent* L, float& SizeM);
+	/** S47LampLift: a lens halo seen as the lens is, a flat glow on its face: SizeX across the screen, SizeY up it (thinner as the eye
+	 *  drops to the lens's plane), Bright 0..1 (none from beside or behind it). False when s47.look.SaroLightHaloFace is 0 (a round sprite). */
+	static bool HaloFace(const ULightComponent* L, const FVector& EyeUE, float SizeM, float& SizeX, float& SizeY, float& Bright);
 	/** S47ExteriorLighting: the B-12 vane's reference lamp shows its own small fixture (s47.look.SaroLightB12Fixture) */
 	static bool B12Fixture();
 	/** S47SaroArrival: the visitor entrance's leaf in painted steel's finish, not the export's part metal (s47.look.SaroLightDoorPaint) */
