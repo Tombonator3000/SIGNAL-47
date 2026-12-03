@@ -345,7 +345,7 @@ namespace S47LampLiftLocal
 	{
 		TWeakObjectPtr<UMaterialBillboardComponent> B;
 		TWeakObjectPtr<UMaterialInstanceDynamic> Mid;
-		float Peak = 0.f, Size = 0.f;
+		float Peak = 0.f, Size = 0.f, SizeY = 0.f;
 	};
 	struct FLift { float Orig = 0.f, Set = 0.f; S47LampLift::EKind Kind = S47LampLift::EKind::None; float Dist = 0.f, K = 0.f; bool bPoint = false, bFarm = false; };
 	// what a lifted lamp is lifted to (TOMTEST-20261125: the farm's lamps no higher than s47.look.LampLiftFarm, never under what they had)
@@ -424,7 +424,7 @@ namespace S47LampLiftLocal
 		B->SetRelativeLocation(FVector(10.f, 0.f, 0.f));
 		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, Owner);
 		D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); D->SetScalarParameterValue(TEXT("Brightness"), 1.f);
-		H.Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
+		H.Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread()); H.SizeY = H.Size;
 		B->AddElement(D, nullptr, false, H.Size * 50.f, H.Size * 50.f, nullptr);
 		B->SetCollisionEnabled(ECollisionEnabled::NoCollision); B->SetCastShadow(false);
 		B->bVisibleInRayTracing = false; B->bVisibleInReflectionCaptures = false; B->bVisibleInRealTimeSkyCaptures = false;
@@ -450,22 +450,29 @@ namespace S47LampLiftLocal
 			if (bLit) H.Peak = FMath::Max(H.Peak, L->Intensity);
 			const float K = bLit && H.Peak > 0.f ? L->Intensity / H.Peak : 0.f;
 			const float Dist = float(FVector::Dist(EyeUE, L->GetComponentLocation()));
-			const bool bShow = Share > 0.f && K > .002f && Night > .01f && Dist < Reach && !FS47SaroLight::NoHalo(L); // (SARO-ENTRANCE-20261203: not the canopy's)
+			bool bShow = Share > 0.f && K > .002f && Night > .01f && Dist < Reach && !FS47SaroLight::NoHalo(L); // (SARO-ENTRANCE-20261203: not the canopy's)
 			// SARO-ENTRANCE-20261203 (s47.look.SaroLightHaloLens): a SARO wall pack's halo flush at its lens (the light stands 2.5 cm off the
 			// lens's centre), small; any other lamp's a hand out along its beam, as made
 			float LensSize = 0.f;
 			const bool bLens = FS47SaroLight::HaloAtLens(L, LensSize);
+			// SARO-HAZE-20261203 (s47.look.SaroLightHaloFace): at a lens, the glow is the lens's flat face as the eye sees it, not a ball
+			float FaceX = 0.f, FaceY = 0.f, FaceK = 1.f;
+			const bool bFace = bLens && FS47SaroLight::HaloFace(L, EyeUE, LensSize, FaceX, FaceY, FaceK);
+			if (bFace && FaceK <= .01f) bShow = false;
 			const FVector Rel = bLens ? FVector::ZeroVector : FVector(10.f, 0.f, 0.f);
 			if (!B->GetRelativeLocation().Equals(Rel, .1f)) B->SetRelativeLocation(Rel);
 			if (bShow)
 			{
 				// the lens's own glow is 1.5 times the feed in the light's colour (S47ExteriorLighting); the halo a share of it
-				const FLinearColor C = L->GetLightColor() * (1.5f * K * Share * Night);
+				const FLinearColor C = L->GetLightColor() * (1.5f * K * Share * Night * (bFace ? FaceK : 1.f));
 				if (UMaterialInstanceDynamic* D = H.Mid.Get())
 					if (!D->K2_GetVectorParameterValue(TEXT("Color")).Equals(C, .0005f)) D->SetVectorParameterValue(TEXT("Color"), FLinearColor(C.R, C.G, C.B, 1.f));
 				float Size = FMath::Max(.05f, CvWallHaloSize.GetValueOnGameThread());
 				if (bLens) Size = FMath::Min(Size, LensSize);
-				if (B->Elements.Num() && !FMath::IsNearlyEqual(Size, H.Size, .01f)) { B->Elements[0].BaseSizeX = B->Elements[0].BaseSizeY = Size * 50.f; H.Size = Size; B->UpdateBounds(); B->MarkRenderStateDirty(); }
+				float SizeY = Size;
+				if (bFace) { Size = FaceX; SizeY = FaceY; }
+				if (B->Elements.Num() && (!FMath::IsNearlyEqual(Size, H.Size, .01f) || !FMath::IsNearlyEqual(SizeY, H.SizeY, .015f)))
+				{ B->Elements[0].BaseSizeX = Size * 50.f; B->Elements[0].BaseSizeY = SizeY * 50.f; H.Size = Size; H.SizeY = SizeY; B->UpdateBounds(); B->MarkRenderStateDirty(); }
 				++HalosNow;
 			}
 			if (B->GetVisibleFlag() != bShow) B->SetVisibility(bShow);
