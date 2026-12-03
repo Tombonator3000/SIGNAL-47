@@ -45,6 +45,17 @@ namespace S47HiveAuthor
  SIGNAL47_API bool LureOpsOn();
  SIGNAL47_API bool FakeJobOn();
  SIGNAL47_API bool WiredOn(); // HIVE-MARK-20261203 s47.hive.Wired: the plan reaches the tropes, the lamps' beat, the dead air (TOTAL-PAKKE.md W1, W2, W8)
+ // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet, TOTAL-PAKKE.md 7.3 and 7.5): the Hive keeps off a cryptid's night, only with s47.cryptid.Arc 1
+ // (then Red Hill's night 10 and the grade's 21, or the nights near them the Arc gave). On such a night of weeks 2 and 3 the
+ // Hive plans a quiet night (the calm night's cap, no lure), sends no craft, no job card and no answer's lure, and holds the five pointers;
+ // its places the quiet itself keeps (S47Cryptid::Refuses). Week 4 and after: the place only, as before. Needs s47.cryptid.Quiet. 0: as before.
+ SIGNAL47_API bool CryptidQuietOn();
+ inline constexpr int32 CryptidQuietLast=21;
+ // Pure of the switches: a cryptid's night by the scenarios' own rules (S47Hive::FixedOn), weeks 2-3 only; OutWho its catalog id.
+ SIGNAL47_API bool CryptidNightOf(int32 Seed,int32 Night,const TCHAR** OutWho=nullptr);
+ SIGNAL47_API bool CryptidNight(int32 Seed,int32 Night); // with the switches
+ // How many of the nights after Night up to WeekEnd are cryptid nights (CryptidNight; bPure: CryptidNightOf, the switches not asked).
+ SIGNAL47_API int32 CryptidAhead(int32 Seed,int32 Night,int32 WeekEnd,bool bPure=false);
 
  // ---- what the author keeps of a game ----
  enum : uint8 { PLand, PRoad, PTown, PlaceN };
@@ -166,12 +177,13 @@ namespace S47HiveAuthor
  // night the hive draws the operator out (a lure, or the tactic draw out / work the land / test), at the hour the lure's act is due.
  // Wired by itself when S47UfoClose.h is in the build (__has_include in S47HiveAuthor.cpp); SetCloseCraft overrides it (tests, merge).
  using FCloseCraft=bool(*)(int32 Night,double NightHour);
- SIGNAL47_API bool CraftNight(const S47HiveCore::FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night); // pure
+ // BarredAhead (HIVE-NEXT-20261203): the week's nights after this one the Hive keeps quiet (CryptidNight): the make-up comes earlier.
+ SIGNAL47_API bool CraftNight(const S47HiveCore::FPlan& P,bool bLure,uint8 CraftWeeks,int32 Night,int32 BarredAhead=0); // pure
  SIGNAL47_API double CraftHour(int32 Seed,int32 Night); // 22.5 to 26 (night hours: 24 and over past midnight)
  // HIVE-MARK-20261203 (W3, with s47.ufo.CraftHiveWired 1): one quota with S47UfoClose. Tonight is a craft night while the week owes one
  // (Done of Quota), on a lure night or the tactics that draw out, work the land or test, else the week's last nights make it up; week 4
  // only nights 22-24. Pure.
- SIGNAL47_API bool CraftQuotaNight(const S47HiveCore::FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night);
+ SIGNAL47_API bool CraftQuotaNight(const S47HiveCore::FPlan& P,bool bLure,int32 Done,int32 Quota,int32 Night,int32 BarredAhead=0);
  // HIVE-MARK-20261203 (W8, s47.hive.Wired): a dread beat outside the plan's table the Hive still owns: the yard's lamps dying (LampsDie)
  // only on the nights it draws out, works the land or tests. True for every other beat, and when off.
  SIGNAL47_API bool ListsOther(FName Beat,int32 Night);

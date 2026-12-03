@@ -37,6 +37,7 @@ private:
  bool bHazeNear=false;
  void HazeNear(bool bNear);
  void StepCattle(double Dt,const FString& Area);
+ bool HiveLureAhead(const FString& Area,FVector& Out) const; // HIVE-NEXT-20261203 (s47.herd.Face)
  double MooIn=9;
  int32 StareCow=-1;
  int32 Moos=0;

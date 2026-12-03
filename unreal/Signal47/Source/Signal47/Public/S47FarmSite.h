@@ -50,6 +50,11 @@ public:
  bool ArmFresh(double Clock,const FString& InPlace,const FString& InTitle,const FString& InArea,const FVector& Point);
  // The fresh marks stand at this place (the arrival reads them as the marks it found).
  bool FreshAt(const FString& InPlace) const;
+ // HIVE-NEXT-20261203 (s47.hive.LandOnFresh): where the fresh marks stand now (their place, area and middle, three-space); false: none.
+ bool FreshSpot(FString& OutPlace,FString& OutArea,FVector& OutMiddle) const;
+ // ... and nothing stands within NeedM of their middle (walls, props: the arming's own open-ground traces, in the area shown; another
+ // area's ground is not loaded and is taken as it was laid).
+ bool FreshClear(double NeedM) const;
  bool Use();
  FString Label() const;
  bool Armed() const{return ClearAt>0;}
@@ -287,6 +292,8 @@ private:
  TSharedPtr<uint8> Life;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Marks,Spots;
  bool bHiveFresh=false; // HIVE-MARK3-20261203 (ArmFresh)
+ TWeakObjectPtr<UStaticMeshComponent> EarTag; int32 EarNight=0; FString EarPlace; FVector EarAt=FVector::ZeroVector; // HIVE-NEXT-20261203 (s47.hive.EarTag): the tag's piece; the one site it lay at (saved "hmEar", "hmEarPlace", "hmEarAt")
+ bool EarHere() const;
  S47HiveMark::FMark NextMk,CurMk; FVector NextOwn=FVector::ZeroVector,CurOwn=FVector::ZeroVector; bool bNextOwn=false,bCurOwn=false,bNextMk=false; // HIVE-MARK2-20261203
  TWeakObjectPtr<ULocalFogVolumeComponent> Haze;
  FS47Obj SpotSaro,SpotRoad;

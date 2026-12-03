@@ -3,6 +3,7 @@
 #include "Misc/Paths.h"
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "S47AlienAgenda.h"
+#include "S47Cryptid.h"
 #include "S47ArrayOrbs.h"
 #include "S47Arroyo.h"
 #include "S47Cairn.h"
@@ -86,6 +87,10 @@ namespace S47HiveLocal
    if(C.Acts.Num()>=MaxActs-int32(UE_ARRAY_COUNT(Scens)))break;
    C.Ids.Add(E.Id.ToString());
    C.Acts.Add(ActOf(RawOf(E,*C.Ids.Last())));
+   // HIVE-NEXT-20261203 (s47.cryptid.FigureShade, TOTAL-PAKKE.md 7.3): the figure that comes nearer on foot and the woman by the road are
+   // the cryptids' with it: out of the hive's notes (no intents, never planned, not the crew's), catalogued as the world's own. 0: as before.
+   if(S47Cryptid::ShadeOn()&&(C.Ids.Last()==TEXT("figure_near")||C.Ids.Last()==TEXT("hitchhiker")))
+   {FAct& Out=C.Acts.Last();Out.Intents=0;Out.bCrew=false;Out.bPlannable=false;}
   }
   // the scenarios and the rest: the nights from each one's own header, the crew's or not from the agenda
   for(const FScen& S:Scens)
@@ -114,7 +119,26 @@ namespace S47HiveLocal
   for(int32 I=0;I<C.Acts.Num();++I)C.ByName.Add(FName(C.Acts[I].Id),I);
   return C;
  }
- const FCat& Cat(){static const FCat C=Build();return C;}
+ // HIVE-NEXT-20261203: the catalog is built again when what it reads of the cryptids changes (s47.cryptid.FigureShade: the notes' rows;
+ // s47.cryptid.Arc: the grade's nights), in place: the same rows in the same order (the minds' arrays are by row), their ids kept.
+ // (s47.scen.EarlyJN too: the scenarios' fixed nights read it.) The key is set only once the new rows are in, and a call made while one is
+ // being built (Build reads the agenda and the rhythm) gets the rows as they were.
+ uint32 CatKeyNow(){return (S47Cryptid::ShadeOn()?1u:0u)|(S47Cryptid::ArcOn()?2u:0u)|(S47EarlyJN::Early()?4u:0u);}
+ FCat CatHeld;uint32 CatHeldKey=~0u;bool bCatBuilding=false;
+ const FCat& Cat()
+ {
+  const uint32 Key=CatKeyNow();
+  if(Key==CatHeldKey||bCatBuilding)return CatHeld;
+  bCatBuilding=true;
+  FCat Next=Build();
+  bCatBuilding=false;
+  const bool bFirst=CatHeldKey==~0u;
+  if(bFirst||Next.Acts.Num()!=CatHeld.Acts.Num())CatHeld=MoveTemp(Next);
+  else for(int32 I=0;I<CatHeld.Acts.Num();++I){const TCHAR* const KeepId=CatHeld.Acts[I].Id;CatHeld.Acts[I]=Next.Acts[I];CatHeld.Acts[I].Id=KeepId;}
+  CatHeldKey=Key;
+  if(!bFirst)UE_LOG(LogTemp,Display,TEXT("S47: hive: catalog read again (figure shade %d, cryptid arc %d, early J-N %d)"),int32(Key&1u),int32((Key>>1)&1u),int32((Key>>2)&1u));
+  return CatHeld;
+ }
 
  // the live mind
  FMind Live;bool bLive=false;int32 LiveGameSeed=0;
@@ -452,7 +476,8 @@ bool S47Hive::Plan(int32 Night,bool bReplan,uint32 Why)
  bool Fixed[MaxActs]={};
  FixedOn(LiveGameSeed,Night,Fixed);
  const uint8 Phase=uint8(S47AlienAgenda::Phase(Night));
- const bool bQuiet=FS47NightRhythm::Quiet(LiveGameSeed,Night);
+ // HIVE-NEXT-20261203 (s47.hive.CryptidQuiet): a cryptid's night of weeks 2-3 is planned as a calm one (the cap, no lure)
+ const bool bQuiet=FS47NightRhythm::Quiet(LiveGameSeed,Night)||S47HiveAuthor::CryptidNight(LiveGameSeed,Night);
  Live.bLearn=ForceLearn>=0?ForceLearn!=0:CvLearn.GetValueOnGameThread()!=0;
  // HIVE-AUTHOR-20261203: a lure of the author's own keeps what the player made of it through a replan (the planner's own lure does)
  const uint8 LureHeard=Live.Plan.Night==Night?Live.Plan.EmitHeard[MaxPlan]:uint8(EHNone);

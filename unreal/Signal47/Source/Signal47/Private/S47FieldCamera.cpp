@@ -637,20 +637,40 @@ bool US47FieldCamera::SelfTest(TArray<FString>& Lines)
 // The frame's number and its data back are as they are. s47.cryptid.Quiet 0, or nothing of theirs out: nothing.
 namespace S47FieldCameraCryptid
 {
+	// a body the frame blacks out: near enough, in front of the lens, and the lens sees its chest (a figure behind a wall or a hill leaves
+	// the wall as it is)
+	bool Patched(const US47FieldCamera& Cam, UWorld* World, const FVector& Foot, FS47Projection& Low, FS47Projection& High)
+	{
+		const FVector Lens = S47Three::ToThree(Cam.PhotoLoc);
+		if (FVector::Distance(Foot, Lens) > S47Cryptid::PhotoM) return false;
+		Low = Cam.Project(Foot); High = Cam.Project(Foot + FVector(0, 1.9, 0));
+		if (!Low.bFront || !High.bFront) return false;
+		return S47Cryptid::LensSees(World, Cam.PhotoLoc, S47Three::ToUE(Foot + FVector(0, 1.2, 0)));
+	}
 	void OneLess(const US47FieldCamera& Cam, UWorld* World, TArray<FColor>& Px, int32 W, int32 H)
 	{
 		if (W <= 0 || H <= 0 || Px.Num() != W * H || !S47Cryptid::On()) return;
 		TArray<FVector> Feet;
 		if (S47Cryptid::Bodies(Feet) <= 0) return;
-		const FVector Lens = S47Three::ToThree(Cam.PhotoLoc);
 		for (const FVector& Foot : Feet)
 		{
-			if (FVector::Distance(Foot, Lens) > S47Cryptid::PhotoM) continue;
-			const FS47Projection Low = Cam.Project(Foot), High = Cam.Project(Foot + FVector(0, 1.9, 0));
-			if (!Low.bFront || !High.bFront) continue;
-			// a figure behind a wall or a hill leaves the wall as it is (the lens must see its chest)
-			if (!S47Cryptid::LensSees(World, Cam.PhotoLoc, S47Three::ToUE(Foot + FVector(0, 1.2, 0)))) continue;
+			FS47Projection Low, High;
+			if (!Patched(Cam, World, Foot, Low, High)) continue;
 			S47Cryptid::Gap(Px, W, H, (Low.U + High.U) * 0.5, High.V, Low.V, uint32(FMath::RoundToInt(Foot.X * 7.0 + Foot.Z * 13.0)) ^ 0x4f4e454cu);
 		}
 	}
+}
+// HIVE-NEXT-20261203 (S47Cryptid.h): the frame's patch over a subject: it is not photographed (no claim, no night's tag, no grade)
+bool S47Cryptid::PhotoHides(const US47FieldCamera& Cam, UWorld* World, const FVector& Subject)
+{
+	if (!On()) return false;
+	TArray<FVector> Feet;
+	if (Bodies(Feet) <= 0) return false;
+	for (const FVector& Foot : Feet)
+	{
+		if (!Covers(Foot, Subject)) continue;
+		FS47Projection Low, High;
+		if (S47FieldCameraCryptid::Patched(Cam, World, Foot, Low, High)) return true;
+	}
+	return false;
 }
