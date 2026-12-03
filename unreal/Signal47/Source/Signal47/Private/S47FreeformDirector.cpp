@@ -772,6 +772,8 @@ bool FS47FreeformDirector::PickTrace(FString& OutPlace,FVector& OutAt,bool bForc
  const FS47EventPlaces* Places=PlacesOf(M);if(!Places||!M->Web)return false;
  // HIVE-NEXT-20261203 (s47.hive.LandOnFresh): the Hive's fresh marks stand in this ground (week 3, within the trace's reach): the marked
  // ground is theirs, at their middle, so the marks and what came down agree. Never F10's place nor a forced fixture.
+ // The trace's own needs hold: open ground (the draw's Open trait), within its reach, nothing standing round the marks, and never on the
+ // spine's night 6 (its landing is the windmill's).
  if(NextPlace.IsEmpty()&&M->Freeform&&M->Freeform->FarmSite)
  {
   FString FrPlace,FrArea;FVector FrMid=FVector::ZeroVector;
@@ -779,7 +781,9 @@ bool FS47FreeformDirector::PickTrace(FString& OutPlace,FVector& OutAt,bool bForc
   {
    const FS47EventPlace* FrP=Places->Find(FrPlace);
    const double FrAway=FrP?Places->DistanceFromPlayer(*FrP):-1.;
-   if(S47HiveMark::LandsOnFresh(S47HiveMark::LandOnFreshOn(),FrP!=nullptr&&FrAway>=0&&FrAway<=700.,FrArea==M->Web->Area(),bForced,false)){OutPlace=FrPlace;OutAt=FrMid+FVector(0,.08,0);return true;}
+   const bool bSpineNight=FS47FreeformSession::NightOf(M->Freeform->Clock())==6;
+   const bool bFits=FrP!=nullptr&&FrP->Has(ES47PlaceTrait::Open)&&FrAway>=0&&FrAway<=700.&&M->Freeform->FarmSite->FreshClear(4.);
+   if(S47HiveMark::LandsOnFresh(S47HiveMark::LandOnFreshOn(),bFits,FrArea==M->Web->Area(),bForced,bSpineNight)){OutPlace=FrPlace;OutAt=FrMid+FVector(0,.08,0);return true;}
   }
  }
  FString Want=NextPlace==DrawHere?FString():NextPlace;

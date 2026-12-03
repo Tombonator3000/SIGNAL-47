@@ -121,18 +121,22 @@ namespace S47HiveLocal
  }
  // HIVE-NEXT-20261203: the catalog is built again when what it reads of the cryptids changes (s47.cryptid.FigureShade: the notes' rows;
  // s47.cryptid.Arc: the grade's nights), in place: the same rows in the same order (the minds' arrays are by row), their ids kept.
- uint32 CatKeyNow(){return (S47Cryptid::ShadeOn()?1u:0u)|(S47Cryptid::ArcOn()?2u:0u);}
- FCat CatHeld;uint32 CatHeldKey=~0u;
+ // (s47.scen.EarlyJN too: the scenarios' fixed nights read it.) The key is set only once the new rows are in, and a call made while one is
+ // being built (Build reads the agenda and the rhythm) gets the rows as they were.
+ uint32 CatKeyNow(){return (S47Cryptid::ShadeOn()?1u:0u)|(S47Cryptid::ArcOn()?2u:0u)|(S47EarlyJN::Early()?4u:0u);}
+ FCat CatHeld;uint32 CatHeldKey=~0u;bool bCatBuilding=false;
  const FCat& Cat()
  {
   const uint32 Key=CatKeyNow();
-  if(Key==CatHeldKey)return CatHeld;
-  const bool bFirst=CatHeldKey==~0u;
-  CatHeldKey=Key;
+  if(Key==CatHeldKey||bCatBuilding)return CatHeld;
+  bCatBuilding=true;
   FCat Next=Build();
-  if(bFirst||Next.Acts.Num()!=CatHeld.Acts.Num()){CatHeld=MoveTemp(Next);return CatHeld;}
-  for(int32 I=0;I<CatHeld.Acts.Num();++I){const TCHAR* const KeepId=CatHeld.Acts[I].Id;CatHeld.Acts[I]=Next.Acts[I];CatHeld.Acts[I].Id=KeepId;}
-  UE_LOG(LogTemp,Display,TEXT("S47: hive: catalog read again (figure shade %d, cryptid arc %d)"),int32(Key&1u),int32((Key>>1)&1u));
+  bCatBuilding=false;
+  const bool bFirst=CatHeldKey==~0u;
+  if(bFirst||Next.Acts.Num()!=CatHeld.Acts.Num())CatHeld=MoveTemp(Next);
+  else for(int32 I=0;I<CatHeld.Acts.Num();++I){const TCHAR* const KeepId=CatHeld.Acts[I].Id;CatHeld.Acts[I]=Next.Acts[I];CatHeld.Acts[I].Id=KeepId;}
+  CatHeldKey=Key;
+  if(!bFirst)UE_LOG(LogTemp,Display,TEXT("S47: hive: catalog read again (figure shade %d, cryptid arc %d, early J-N %d)"),int32(Key&1u),int32((Key>>1)&1u),int32((Key>>2)&1u));
   return CatHeld;
  }
 

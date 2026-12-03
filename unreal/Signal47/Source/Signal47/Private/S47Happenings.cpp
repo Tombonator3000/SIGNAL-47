@@ -230,6 +230,7 @@ namespace S47Hap
    :Id==TEXT("cairn_stones")?TEXT("cairnring"):Id==TEXT("trough_birds")?TEXT("deadbirds"):TEXT("");
  }
  // A bearing in whole degrees, 0 to 359, that never reads as Story's number (47, 147 ...): a degree on is as good a bearing.
+ inline constexpr double FreshClearM=4.; // HIVE-NEXT-20261203: a landing sets down on the fresh marks only with this much clear round them
  double Bearing(double Az)
  {
   int32 D=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Az,360.)+360.,360.))%360;
@@ -5617,7 +5618,7 @@ bool FS47Happenings::BeginLanding(bool bForced,FString& Why)
  {
   FString FrPlace,FrArea;FVector FrMid=FVector::ZeroVector;double FrX=0,FrZ=0;
   if(F->FarmSite&&F->FarmSite->FreshSpot(FrPlace,FrArea,FrMid)&&S47HiveMark::LandsOnFresh(S47HiveMark::LandOnFreshOn(),!S.Place.IsEmpty()&&FrPlace==S.Place,true,bForced,bSpine)
-   &&S47OpenLand::RoadOf(FrArea,FrMid.X,FrMid.Z,FrX,FrZ))
+   &&S47OpenLand::RoadOf(FrArea,FrMid.X,FrMid.Z,FrX,FrZ)&&S47OpenLand::InRim(FrX,FrZ,50)&&F->FarmSite->FreshClear(S47Hap::FreshClearM)) // (open ground, nothing standing round it)
   {
    FSite& OnFresh=Sites.Last();
    double FrSaroX=0,FrSaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,FrSaroX,FrSaroZ);

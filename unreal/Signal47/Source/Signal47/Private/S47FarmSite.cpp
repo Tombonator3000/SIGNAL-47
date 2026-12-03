@@ -284,7 +284,9 @@ bool FS47FarmSite::Build()
  // HIVE-NEXT-20261203 (s47.hive.EarTag): the missing Hereford's ear tag, a small yellow plastic tab (the engine's plain cube, tinted)
  if(auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")))
  {
-  auto* TagMat=UMaterialInstanceDynamic::Create(Base,M->Web);TagMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.62,.46,.04));TagMat->SetScalarParameterValue(TEXT("Roughness"),.55);TagMat->SetScalarParameterValue(TEXT("NativeLighting"),1);
+  // dull, matte, weathered plastic: lit only by what lights the ground (no glow of its own)
+  auto* TagMat=UMaterialInstanceDynamic::Create(Base,M->Web);TagMat->SetVectorParameterValue(TEXT("Color"),FLinearColor(.36,.27,.045));TagMat->SetScalarParameterValue(TEXT("Roughness"),.9);TagMat->SetScalarParameterValue(TEXT("NativeLighting"),1);
+  TagMat->SetScalarParameterValue(TEXT("Emissive"),0.f);TagMat->SetScalarParameterValue(TEXT("Metallic"),0.f);
   auto* T=NewObject<UStaticMeshComponent>(M->Web,TEXT("S47FarmEarTag"));T->SetMobility(EComponentMobility::Movable);T->SetupAttachment(M->Web->GetRootComponent());T->SetStaticMesh(Cube);T->SetMaterial(0,TagMat);
   T->SetCollisionEnabled(ECollisionEnabled::NoCollision);T->SetCastShadow(false);T->RegisterComponent();T->SetVisibility(false);T->SetHiddenInGame(true);
   EarTag=T;
@@ -323,8 +325,9 @@ void FS47FarmSite::Layout()
   if(I==3&&bHmShaped)if(auto* T=EarTag.Get())
   {
    const double Tx=X-FMath::Cos(A)*.25,Tz=Z-FMath::Sin(A)*.25;
-   T->SetWorldLocation(S47Three::ToUE(FVector(Tx,GroundAt(Tx,Middle.Y,Tz)+.012,Tz)));T->SetWorldRotation(FRotator(0,-FMath::RadiansToDegrees(A)+37.,0));
-   T->SetWorldScale3D(Size(.065,.006,.055));
+   // on top of the mark's pressed disc (its top is .025 over the ground), a flat tab about 4 x 3.5 x .3 cm, tipped a little as it fell
+   T->SetWorldLocation(S47Three::ToUE(FVector(Tx,GroundAt(Tx,Middle.Y,Tz)+.034,Tz)));T->SetWorldRotation(FRotator(4.,-FMath::RadiansToDegrees(A)+37.,-7.));
+   T->SetWorldScale3D(Size(.04,.003,.035));
   }
  }
  for(const auto& S:Spots)if(auto* C=S.Get())
@@ -374,6 +377,8 @@ void FS47FarmSite::Begin(const S47J::FObj& Saved)
  bNextMk=bNextOwn=false;CurMk=S47HiveMark::FMark();bCurOwn=false;
  bHiveFresh=ClearAt>0&&S47J::Bool(Saved,TEXT("hmFresh")); // HIVE-MARK3-20261203 (optional)
  EarNight=Saved.IsValid()?FMath::Clamp(S47J::Int(Saved,TEXT("hmEar")),0,99):0; // HIVE-NEXT-20261203 (optional; a new game: none)
+ EarPlace=Saved.IsValid()?S47J::Str(Saved,TEXT("hmEarPlace")):FString();
+ {const TArray<double> Ea=Saved.IsValid()?S47J::Nums(Saved,TEXT("hmEarAt")):TArray<double>();EarAt=Ea.Num()==3?FVector(Ea[0],Ea[1],Ea[2]):FVector::ZeroVector;}
  if(Saved.IsValid()&&ClearAt>0&&Saved->HasField(TEXT("hiveMk")))
  {
   const int32 MkStage=S47J::Int(Saved,TEXT("hiveMk"));
@@ -428,7 +433,7 @@ S47J::FObj FS47FarmSite::Save() const
  if(ClearAt>0&&bYielded)S47J::Set(O,TEXT("yielded"),true);
  if(ClearAt>0&&MarksWho>=0){S47J::Set(O,TEXT("marksBy"),MarksWho);S47J::Set(O,TEXT("marksByNight"),MarksWhoNight);} // EVIDENCE-DOSSIER slice 2
  if(ClearAt>0&&bHiveFresh&&!bField)S47J::Set(O,TEXT("hmFresh"),true); // HIVE-MARK3-20261203 (optional)
- if(EarNight>0)S47J::Set(O,TEXT("hmEar"),EarNight); // HIVE-NEXT-20261203 (optional: the game's one tag)
+ if(EarNight>0){S47J::Set(O,TEXT("hmEar"),EarNight);S47J::Set(O,TEXT("hmEarPlace"),EarPlace);S47J::Set(O,TEXT("hmEarAt"),TArray<double>{EarAt.X,EarAt.Y,EarAt.Z});} // HIVE-NEXT-20261203 (optional: the game's one tag)
  if(ClearAt>0&&CurMk.bShow){S47J::Set(O,TEXT("hiveMk"),int32(CurMk.Stage));if(bCurOwn)S47J::Set(O,TEXT("hiveOwn"),TArray<double>{CurOwn.X,CurOwn.Y,CurOwn.Z});} // HIVE-MARK2-20261203 (optional)
  if(ClearAt>0){S47J::Set(O,TEXT("clearAt"),ClearAt);S47J::Set(O,TEXT("visit"),(bField?Home.Visit:Visit)==0?0:4);S47J::Set(O,TEXT("place"),bField?Home.Place:Place);S47J::Set(O,TEXT("title"),bField?Home.Title:Title);S47J::Set(O,TEXT("area"),bField?Home.Area:AreaId);S47J::Set(O,TEXT("at"),TArray<double>{SavedAt.X,SavedAt.Y,SavedAt.Z});S47J::Set(O,TEXT("nudged"),bNudged);}
  return O;
@@ -511,7 +516,7 @@ void FS47FarmSite::Arm(double Clock,const FString& InPlace,const FString& InTitl
  if(bOnFresh)Middle=FreshMiddle;
  // HIVE-NEXT-20261203 (s47.hive.EarTag): week 2, the first site laid as the mark has the tag; the game's one
  if(!bField&&EarNight<=0&&S47HiveMark::EarTagFits(S47HiveMark::EarTagOn(),CurMk.Stage,CurMk.bShow,EarNight,SiteNight()))
- {EarNight=SiteNight();UE_LOG(LogTemp,Display,TEXT("S47: lights site %s: the missing Hereford's ear tag lies in the fourth mark (night %d)"),*Place,EarNight);}
+ {EarNight=SiteNight();EarPlace=Place;EarAt=Middle;UE_LOG(LogTemp,Display,TEXT("S47: lights site %s: the missing Hereford's ear tag lies in the fourth mark (night %d)"),*Place,EarNight);}
  SoundIn=15;Layout();Show(true);
  // HIVE-MARK3-20261203 (3C): the mark counts as shown when its marks are laid on the ground (the budget's own: never noticed by this)
  if(CurMk.bShow&&S47HiveMark::WorldOn()&&M&&M->Freeform)S47HiveMark::NoteShown(S47HiveMark::EChannel::Ground,FS47FreeformSession::NightOf(Clock));
@@ -533,7 +538,25 @@ bool FS47FarmSite::FreshSpot(FString& OutPlace,FString& OutArea,FVector& OutMidd
  if(!bHiveFresh||ClearAt<=0||bField||Raked())return false;
  OutPlace=Place;OutArea=AreaId;OutMiddle=Middle;return true;
 }
-bool FS47FarmSite::EarHere() const{return !bField&&EarNight>0&&S47HiveMark::EarTagFits(S47HiveMark::EarTagOn(),CurMk.Stage,CurMk.bShow,EarNight,SiteNight());}
+bool FS47FarmSite::EarHere() const
+{
+ // the one site of the game: its night, its place and its middle (a second site the same night has none)
+ return !bField&&EarNight>0&&Place==EarPlace&&FVector2D::Distance(FVector2D(Middle.X,Middle.Z),FVector2D(EarAt.X,EarAt.Z))<.5
+  &&S47HiveMark::EarTagFits(S47HiveMark::EarTagOn(),CurMk.Stage,CurMk.bShow,EarNight,SiteNight());
+}
+bool FS47FarmSite::FreshClear(double NeedM) const
+{
+ if(!bHiveFresh||ClearAt<=0)return false;
+ if(!M||!M->Web||!M->Web->GetWorld()||M->Web->Area()!=AreaId)return true;
+ const FVector From=Middle+FVector(0,.3,0);
+ for(int32 I=0;I<12;++I)
+ {
+  const double Ang=2*PI*I/12;const FVector Dir(FMath::Cos(Ang),0,FMath::Sin(Ang));FHitResult Hit;
+  FCollisionQueryParams Query(TEXT("S47FarmSiteOpen"),true);
+  if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(From),S47Three::ToUE(From+Dir*NeedM),ECC_Visibility,Query))return false;
+ }
+ return true;
+}
 bool FS47FarmSite::FreshAt(const FString& InPlace) const{return bHiveFresh&&ClearAt>0&&!bField&&!Raked()&&InPlace==Place;}
 
 bool FS47FarmSite::Plan(const FPlan& P)
