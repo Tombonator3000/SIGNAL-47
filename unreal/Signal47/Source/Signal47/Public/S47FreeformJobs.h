@@ -22,8 +22,32 @@ public:
  // from 08:00 to about 17:00 around the early cards (DaySurveyOpens), each open until the evening's close (23:30) and then the next day, as any card, so a
  // late sleeper finds them waiting, never failed. DAY-PAY-20261125 (Tom: «Full pay, small extras»): the three cards pay as before
  // and a day survey a flat SurveyPay, at most SurveyWeekCap a week (FS47FreeformSession::SurveyPayFor).
- static constexpr int32 MaxDaily=7;
+ // DAY-WORK-WEEKS-20261203: MaxDaily rose from 7 (OldMaxDaily, s47.loop.DayWorkWeeks 0) to 9 (week three on, DayWorkWeeks 1).
+ static constexpr int32 MaxDaily=9,OldMaxDaily=7;
  static bool DayWorkMore();
+ // DAY-WORK-WEEKS-20261203 (Tom's playtest 3 Dec: «too few array tasks by day: I finished day 1 before 13:00. Need more day
+ // measurements over the weeks, and more sources than HI»; s47.loop.DayWorkWeeks, 1 on, 0 exactly as before): with DayWorkMore the day's
+ // day surveys open at set hours through the working day (WeeksPlan: day 1 from about 11:00 to about 15:45, after the first shift's
+ // morning; from day 2 from 08:30 evenly through the hours before the first of the two early cards opens by day, at the latest 16:30 in
+ // week one, 17:00 in week two, 17:30 from week three; those cards then carry the day into the late afternoon), so they cannot all be done by
+ // noon; the count grows by the week (WeeksCount: day 1 and week one 5-6 cards, week two 6-8, week three on 7-9), and so do the kinds
+ // (EDayKind: week one the hydrogen strip and the receiver baseline, week two adds the band watch and a late pointing recheck on 3C 286,
+ // week three a second pulsar epoch and a Virgo A flux check). Each kind is one of the four known sources and its own control
+ // (FSourceRule::Control): the screens and the reel deck as ever. A kind with a place in the sky opens only once its source is up
+ // (SourceUp), and a recheck an hour after its source's own card. Pay as DAY-PAY, the week's cap SurveyWeekCapNow ($12 with the switch).
+ // TestWeeks: the self-test's override (-1 the switch, 0 off, 1 on).
+ static bool DayWorkWeeks();
+ static int32 TestWeeks;
+ enum class EDayKind : uint8 { HiDrift, Baseline, BandWatch, PointingRecheck, PulsarEpoch, VirgoFlux, Count };
+ static int32 KindSource(EDayKind Kind);
+ static int32 KindWeek(EDayKind Kind); // the week (0 the first) it is first issued
+ static bool KindSky(EDayKind Kind){return KindSource(Kind)!=2;}
+ static const TCHAR* KindName(EDayKind Kind);
+ static int32 WeeksCount(int32 Seed,int32 Day);
+ static void WeeksPlan(int32 Seed,int32 Day,TArray<double>& Opens,TArray<EDayKind>& Kinds);
+ static EDayKind DayKind(int32 Seed,int32 Day,int32 Slot); // a day survey's kind (HiDrift with the switch off)
+ static constexpr int32 SurveyWeekCapWeeks=12;
+ static int32 SurveyWeekCapNow(){return DayWorkWeeks()?SurveyWeekCapWeeks:SurveyWeekCap;}
  static int32 DayCountFor(int32 Seed,int32 Day,bool bMore);
  static int32 DayCount(int32 Seed,int32 Day){return DayCountFor(Seed,Day,DayWorkMore());}
  static bool DaySurveySlot(int32 Slot){return Slot>=DailyCount;}

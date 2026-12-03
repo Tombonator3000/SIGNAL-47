@@ -529,7 +529,7 @@ public:
  // (FS47FreeformJobs::DayWorkUp); the night watch, a case test and day 1 as before.
  static double EveningUp(const FJob& Job)
  {
-  if(Job.bGenerated&&Job.CaseTest<0&&Job.Day>=2&&!NightWatch(Job))return FS47FreeformJobs::OpensAt(Job.Card);
+  if(Job.bGenerated&&Job.CaseTest<0&&(Job.Day>=2||FS47FreeformJobs::DaySurvey(Job.Card))&&!NightWatch(Job))return FS47FreeformJobs::OpensAt(Job.Card); // DAY-WORK-WEEKS-20261203: day 1's surveys too
   return FMath::Max(EveningOpens,FS47FreeformJobs::ShiftClock(Job.Card.SuggestedClock)-EveningLead);
  }
  // When one not begun by then waits for the next evening (or night), on the shift's clock.
