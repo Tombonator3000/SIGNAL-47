@@ -41,7 +41,7 @@ struct SIGNAL47_API FS47SaroLight
 {
 	enum class ERole : uint8 { None, Key, Path, Other };
 	/** a value as built (before this module's change), for an owner that captures its own base: FS47SaroHero */
-	enum class EBuilt : uint8 { Inner, Source, Soft };
+	enum class EBuilt : uint8 { Inner, Source, Soft, Outer };
 
 	static bool On();
 	/** an exterior lamp's role by its component name (S47Exterior_<Name>); None for anything that is not one of SARO's site lamps */
@@ -87,6 +87,8 @@ struct SIGNAL47_API FS47SaroLight
 	static bool HaloAtLens(const ULightComponent* L, float& SizeM);
 	/** S47ExteriorLighting: the B-12 vane's reference lamp shows its own small fixture (s47.look.SaroLightB12Fixture) */
 	static bool B12Fixture();
+	/** S47SaroArrival: the visitor entrance's leaf in painted steel's finish, not the export's part metal (s47.look.SaroLightDoorPaint) */
+	static bool DoorPaint();
 	/** S47ExteriorLighting: an authored lens's glow colour (the canopy's in the same warm-neutral as its light; Colour else) */
 	static FLinearColor LensColour(const ULightComponent* L, const FLinearColor& Colour);
 	/** S47Lighting: a SARO lamp's bounce, times its indirect (1 else) */

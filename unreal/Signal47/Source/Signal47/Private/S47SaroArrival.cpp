@@ -213,6 +213,18 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  const FVector EntryRoot(-6.27,0,5.22);
  S->Entrance=Authored(TEXT("rampEntrance"),EntranceMesh,EntryRoot,Parent);
  S->EntranceDoor=Authored(TEXT("entranceDoorDetails"),DoorMesh,EntryRoot,Hinge);
+ // SARO-DOOR-20261203 (s47.look.SaroLightDoorPaint): the leaf's export paint as painted steel (a dielectric, roughness .7, its colour kept)
+ for(const int32 LeafI:W->Node(Hinge)->Children)if(const FS47WebNode* LeafN=W->Node(LeafI);LeafN&&LeafN->Geo==404)if(auto* Leaf=Cast<UStaticMeshComponent>(LeafN->Comp.Get()))
+  if(UMaterialInterface* Was=Leaf->GetMaterial(0))
+  {
+   UMaterialInstanceDynamic* LeafMid=UMaterialInstanceDynamic::Create(Was,W);
+   LeafMid->SetScalarParameterValue(TEXT("Metalness"),0.f);LeafMid->SetScalarParameterValue(TEXT("Roughness"),.7f);
+   float MetalK=-1.f,RoughK=-1.f;
+   const bool bParams=LeafMid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Metalness")),MetalK)&&LeafMid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Roughness")),RoughK);
+   S->DoorLeaf=Leaf;S->LeafWas=Was;S->LeafPaint=LeafMid;
+   UE_LOG(LogS47SaroArrival,Display,TEXT("S47: SARO entrance leaf paint: %s -> metalness %.2f roughness %.2f%s"),*Was->GetName(),MetalK,RoughK,bParams?TEXT(""):TEXT(" (its material has no such parameters: no change)"));
+   break;
+  }
  // SARO-ENTRANCE-20261203 (the owner: the ramp's railing doubled): the entrance's round rails (build_entrance.py's sleeves, posts at
  // x -10.5/-9.1/-7.6/-6.45, z 5.05 and 6.35) stand 5 cm inside the export's square ones (g427 under world.crossing: z 4.98..5.025 and
  // 6.38..6.425), two railings side by side. The square ones are hidden, their query collision kept (the walk's rails are the crossing's
@@ -331,6 +343,13 @@ void FS47SaroArrival::Update()
  {
   if(URectLightComponent* L=ArrivalLights[I].Get()){L->SetVisibility(Power>.0001f);L->SetIntensity(ArrivalLightLumens[I]*Power);}
   if(LightFixtures.IsValidIndex(I))LightFixtures[I].Update(Shown,Power,FLinearColor(1.f,.76f,.43f));
+ }
+ // SARO-DOOR-20261203 (s47.look.SaroLightDoorPaint): the entrance leaf painted steel, its export material with the switch 0 (only
+ // between these two: a material another owner set since is left alone)
+ if(UStaticMeshComponent* Leaf=DoorLeaf.Get())if(UMaterialInterface* Was=LeafWas.Get())if(UMaterialInstanceDynamic* Paint=LeafPaint.Get())
+ {
+  UMaterialInterface* Cur=Leaf->GetMaterial(0);UMaterialInterface* Want=FS47SaroLight::DoorPaint()?static_cast<UMaterialInterface*>(Paint):Was;
+  if(Cur!=Want&&(Cur==Was||Cur==Paint))Leaf->SetMaterial(0,Want);
  }
  // SARO-ENTRANCE-20261203 (s47.look.SaroLight): the parking pack's light down its wall, as built with the switch 0
  if(URectLightComponent* L=ArrivalLights.IsValidIndex(ParkingLight)?ArrivalLights[ParkingLight].Get():nullptr)
