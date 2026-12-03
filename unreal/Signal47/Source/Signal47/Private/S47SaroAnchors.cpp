@@ -19,7 +19,7 @@
 namespace S47SaroAnchorsLocal
 {
 	using namespace S47SaroAnchors;
-	TAutoConsoleVariable<int32> CvAnchorSaro(TEXT("s47.anchor.Saro"), 1, TEXT("ANCHOR-SARO-20261203 (NattForNatt PLAN item 8): 1 the station's anchors: saro:ctrl_window (a visit of the low lights with the player in the control room: the lights are put, out of view, so the first hangs over the dishes outside the north glass, and the visit waits there up to 20 s for the gaze, then plays on) and saro:yard_lamp_edge (the light over the truck in the yard, from night 8 and 22:00: the visit holds and nothing startles until the player out on the yard has looked, or 20 s); each once a night at most, then its rest; marks with the anchor's id as their note place them, else the station's own geometry. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvAnchorSaro(TEXT("s47.anchor.Saro"), 1, TEXT("ANCHOR-SARO-20261203 (NattForNatt PLAN item 8): 1 the station's anchors: saro:ctrl_window (a visit of the low lights at the station's own first spot with the player in the control room: the drawn lights lifted a few metres, out of view, so the first hangs over the dishes outside the north glass, its flight held there up to 20 s for the gaze or until the player leaves the Seat, then it plays on) and saro:yard_lamp_edge (the light over the truck in the yard, from night 8 and 22:00: the visit holds and nothing startles until the player out on the yard has looked, or 20 s); each once a night at most, then its rest; marks with the anchor's id as their note place them, else the station's own geometry. 0: exactly as before."));
 
 	// ANKERPUNKTER 3.1, in its order. Scene metres (x east, y up, z south). See the header for where each number comes from.
 	const FDef Defs[] = {
@@ -83,24 +83,44 @@ namespace S47SaroAnchorsLocal
 	struct FCache { bool bHave[int32(EAnchor::Num)] = {}; FAnchor A[int32(EAnchor::Num)]; };
 	FCache& Cache() { static FCache C; return C; }
 
-	// The visit held now: one anchor at a time, for one incident of dusk_orb in one game on one night.
+	// The visit held now: one anchor at a time, for one incident of dusk_orb in one game on one night. Kept after the hold for that
+	// incident (FlightAge's held seconds, the shift fading out) until the next incident.
 	struct FHold
 	{
 		int32 Incident = -1, Seed = 0, Night = 0;
 		EAnchor Kind = EAnchor::Num;
 		bool bEngaged = false, bDone = false;
-		double HoldAge = 0, T = 0;
-		FVector Base = FVector::ZeroVector;
+		double H = 0;              // the flight's age it is held at (saro:ctrl_window)
+		double HeldS = 0;          // seconds the flight was held
+		double ReleaseAge = -1;    // the visit's Age when it played on
+		FVector Shift = FVector::ZeroVector;
 		FWait Act;
 		S47Gaze::FWatcher Gaze;
 	};
 	FHold& Hold() { static FHold H; return H; }
+	bool& TestOffFlag() { static bool b = false; return b; }
+	// The first light's first hop (FS47DuskOrb::Flight), once an incident: the anchor takes the visit only before it.
+	struct FFirstHop { int32 Incident = -1, Seed = 0; double Visit = 0, At = 0; };
+	double FirstHopAt(int32 Incident, int32 Seed, double Visit)
+	{
+		static FFirstHop C;
+		if (C.Incident != Incident || C.Seed != Seed || C.Visit != Visit) { C.Incident = Incident; C.Seed = Seed; C.Visit = Visit; C.At = FS47DuskOrb::Flight(0, Seed, Visit).FirstHopAt; }
+		return C.At;
+	}
 
 	double HourOf(double Clock) { return FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.; }
 	FVector EyeThree(const AS47Walker* P) { return S47Three::ToThree(P->EyeUE()); }
 	FVector FwdThree(const AS47Walker* P) { const FVector E = P->EyeUE(); return S47Three::ToThree(E + P->ForwardUE() * 100.) - S47Three::ToThree(E); }
-	// A slow hover round where it is held (it is a thing under rotors, not a lamp on a pole).
+	// A slow hover (it is a thing under rotors, not a lamp on a pole), on the drawn place only.
 	FVector Bob(double T) { return FVector(.25 * FMath::Sin(T * .53), .18 * FMath::Sin(T * 1.1 + .6), .2 * FMath::Sin(T * .71 + 1.3)); }
+	// How much of the shift and hover is drawn now: all while held, fading out over ReturnS after.
+	double Weight(const FHold& S, double Age)
+	{
+		if (S.Kind != EAnchor::CtrlWindow) return 0;
+		if (S.bEngaged) return 1;
+		if (!S.bDone || S.ReleaseAge < 0) return 0;
+		return 1. - FMath::SmoothStep(0., ReturnS, Age - S.ReleaseAge);
+	}
 
 	S47Gaze::FSight SightOf(US47Main* M, const FVector& AtThree, double RangeM, bool bOutdoorOnly)
 	{
@@ -114,20 +134,35 @@ namespace S47SaroAnchorsLocal
 		return S;
 	}
 
-	bool TryCtrl(US47Main* M, const FOrbFrame& In, int32 Seed, int32 Night, double Hour, FVector& Anchor, double Age, FHold& S)
+	// The player where each anchor wants them now.
+	bool OnCtrlSeat(US47Main* M)
+	{
+		const AS47Walker* P = M->Player;
+		return FS47FieldRadio::InSaroBuilding(M) && FS47ArrayShot::InControlRoom(P->Pos) && OnSeat(Get(EAnchor::CtrlWindow), P->Pos.X, P->Pos.Z);
+	}
+	bool OnYardSeat(US47Main* M)
+	{
+		const AS47Walker* P = M->Player;
+		return !FS47FieldRadio::InSaroBuilding(M) && !S47FarmAnchors::PlayerIndoors(M) && OnSeat(Get(EAnchor::YardLampEdge), P->Pos.X, P->Pos.Z);
+	}
+
+	bool TryCtrl(US47Main* M, const FOrbFrame& In, int32 Seed, int32 Night, double Hour, const FVector& Anchor, double Age, FHold& S)
 	{
 		const EAnchor K = EAnchor::CtrlWindow;
 		const FDef& D = Def(K);
 		AS47Walker* P = M->Player;
-		if (!FS47FieldRadio::InSaroBuilding(M) || !FS47ArrayShot::InControlRoom(P->Pos)) return false;
-		const FAnchor& A = Get(K);
-		if (!OnSeat(A, P->Pos.X, P->Pos.Z) || !OpenOn(D, Night, Hour) || Age > In.Visit - LateS) return false;
+		// Only the station's own first spot: never a visit its seed or a scenario put elsewhere.
+		if (FVector2D::Distance(FVector2D(Anchor.X, Anchor.Z), FVector2D(FS47DuskOrb::HomeX, FS47DuskOrb::HomeZ)) > HomeNearM) return false;
+		if (!OnCtrlSeat(M) || !OpenOn(D, Night, Hour) || Age > In.Visit - LateS) return false;
+		// Only while the first light is still on its first leg, a second before its first hop.
+		const double H = FMath::Max(Age, HoldFromS);
+		if (H > FirstHopAt(In.Incident, In.Seed, In.Visit) - 1.) return false;
 		if (!Free(K, Seed, Night)) return false;
 		FVector Stage;
 		if (!StageScene(M, K, Stage)) return false;
-		const double HoldAge = FMath::Max(Age, HoldFromS);
-		const FVector Shift = Stage - FS47DuskOrb::Position(Anchor, HoldAge, 0, In.Seed);
-		// Moved only out of view: every light shown now, where it is and where it will be, and the Stage (unless the first has not yet
+		const FVector Shift = Stage - FS47DuskOrb::Position(Anchor, H, 0, In.Seed);
+		if (Shift.Size() > ShiftMaxM) return false; // (a Stage marked elsewhere: not relocated, the visit plays as it always did)
+		// Lifted only out of view: every light shown now, where it is and where it will be, and the Stage (unless the first has not yet
 		// faded in, so it comes up there in front of the player as a visit always begins).
 		const FVector Eye = EyeThree(P), Fwd = FwdThree(P);
 		for (int32 I = 0; I < FMath::Clamp(In.Lights, 1, FS47DuskOrb::Count); ++I)
@@ -140,10 +175,9 @@ namespace S47SaroAnchorsLocal
 		const double OffStage = S47Gaze::OffDeg(Eye, Fwd, Stage);
 		if (FS47DuskOrb::Presence(Age, 0, In.Seed, In.Visit) > .05 && OffStage >= 0 && OffStage < HiddenDeg) return false;
 		Use(K, Seed, Night);
-		Anchor += Shift;
-		S.Kind = K; S.HoldAge = HoldAge; S.Base = Anchor;
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the low lights hold over the dishes, %.0f m out from the control room's glass (%s), waiting up to %.0f s for the gaze"),
-			D.Id, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(Stage.X, Stage.Z)), A.bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry"), D.WaitS);
+		S.Kind = K; S.H = H; S.Shift = Shift;
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the low lights hold over the dishes, %.0f m out from the control room's glass, lifted %.1f m (%s), waiting up to %.0f s for the gaze"),
+			D.Id, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(Stage.X, Stage.Z)), Shift.Size(), Get(K).bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry"), D.WaitS);
 		return true;
 	}
 
@@ -153,20 +187,26 @@ namespace S47SaroAnchorsLocal
 		const FDef& D = Def(K);
 		AS47Walker* P = M->Player;
 		if (!In.bTruck || !OpenOn(D, Night, Hour) || Age > In.Visit - LateS) return false;
-		if (FS47FieldRadio::InSaroBuilding(M) || S47FarmAnchors::PlayerIndoors(M)) return false;
-		const FAnchor& A = Get(K);
-		if (!OnSeat(A, P->Pos.X, P->Pos.Z)) return false;
+		if (!OnYardSeat(M)) return false;
 		if (FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(In.TruckAt.X, In.TruckAt.Z)) > YardSeeMaxM) return false;
 		if (!Free(K, Seed, Night)) return false;
 		Use(K, Seed, Night);
-		S.Kind = K; S.HoldAge = FMath::Max(Age, HoldFromS); S.Base = In.TruckAt;
+		S.Kind = K;
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the light over the truck holds, %.0f m from the player in the yard (%s), waiting up to %.0f s for the gaze"),
-			D.Id, FVector::Dist(In.TruckAt, FVector(P->Pos.X, P->FloorY, P->Pos.Z)), A.bFromMarks ? TEXT("the Seat from the marks") : TEXT("the station's own geometry"), D.WaitS);
+			D.Id, FVector::Dist(In.TruckAt, FVector(P->Pos.X, P->FloorY, P->Pos.Z)), Get(K).bFromMarks ? TEXT("the Seat from the marks") : TEXT("the station's own geometry"), D.WaitS);
 		return true;
+	}
+
+	void Release(FHold& S, double Age, const TCHAR* Why)
+	{
+		S.bEngaged = false; S.bDone = true; S.ReleaseAge = Age;
+		S.Gaze.End();
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights play on (%s after %.1f s)"), Def(S.Kind).Id, Why, S.Act.Wait);
 	}
 }
 
-bool S47SaroAnchors::On() { return S47SaroAnchorsLocal::CvAnchorSaro.GetValueOnGameThread() != 0; }
+bool S47SaroAnchors::On() { return !S47SaroAnchorsLocal::TestOffFlag() && S47SaroAnchorsLocal::CvAnchorSaro.GetValueOnGameThread() != 0; }
+void S47SaroAnchors::TestOff(bool bOff) { S47SaroAnchorsLocal::TestOffFlag() = bOff; }
 
 const TCHAR* S47SaroAnchors::TypeName(EType T)
 {
@@ -287,7 +327,7 @@ const TCHAR* S47SaroAnchors::HoldingNow()
 	return S.bEngaged ? Def(S.Kind).Id : nullptr;
 }
 
-bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, FVector& Anchor, double& Age)
+bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, const FVector& Anchor, double Age)
 {
 	using namespace S47SaroAnchorsLocal;
 	FHold& S = Hold();
@@ -295,46 +335,51 @@ bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, FV
 	const int32 Seed = M->Freeform->Seed(), Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
 	// Another visit's (another incident, game or night): dropped, its line written if it never was.
 	if ((S.bEngaged || S.bDone) && (S.Incident != In.Incident || S.Seed != Seed || S.Night != Night)) { S.Gaze.End(); S = FHold(); }
-	if (S.bDone) return false;
+	if (S.bDone || In.bScenario) return false;
 	const bool bHere = M->Web->Area() == TEXT("saro") && !(M->World && M->World->bDriving);
 	if (!S.bEngaged)
 	{
 		if (!On() || !bHere) return false; // (off: not even the marks file is read)
 		const double Hour = HourOf(M->Freeform->Clock());
-		S.Incident = In.Incident; S.Seed = Seed; S.Night = Night; S.T = 0;
+		S.Incident = In.Incident; S.Seed = Seed; S.Night = Night;
 		if (!TryCtrl(M, In, Seed, Night, Hour, Anchor, Age, S) && !TryYard(M, In, Seed, Night, Hour, Age, S)) { S = FHold(); return false; }
 		S.bEngaged = true; S.Act.Begin();
 		S.Gaze.Begin(Def(S.Kind).Id, TEXT("lights"), TEXT("saro"), Night);
 	}
-	// Away from the station (driving off, another area): the act plays on at once.
-	if (!bHere)
+	const bool bCtrl = S.Kind == EAnchor::CtrlWindow;
+	if (bCtrl) S.HeldS = FMath::Max(0., Age - S.H); // (the flight held at H; everything else of the visit runs on)
+	// Off the Seat (out of the control room, indoors from the yard), or away from the station: it plays on at once.
+	if (!bHere || !(bCtrl ? OnCtrlSeat(M) : OnYardSeat(M)))
 	{
-		S.bEngaged = false; S.bDone = true; S.Gaze.End();
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the player left the station; the lights play on"), Def(S.Kind).Id);
+		Release(S, Age, bHere ? TEXT("the player left the Seat") : TEXT("the player left the station"));
 		return false;
 	}
-	// Held: the visit's clock no further than the hold (it still fades in to it), the first light hovering at the Stage.
-	Age = FMath::Min(Age, S.HoldAge);
-	S.T += Dt;
-	FVector At;
-	if (S.Kind == EAnchor::CtrlWindow)
-	{
-		Anchor = S.Base + Bob(S.T);
-		At = FS47DuskOrb::Position(Anchor, Age, 0, In.Seed);
-	}
-	else At = In.bTruck ? In.TruckAt : S.Base;
+	const FVector At = bCtrl ? OrbDrawn(In.Incident, Anchor, Age, 0, In.Seed) : In.TruckAt;
 	// The gaze, measured whatever s47.gaze.Log says (the act waits on it); only its line, list and journal are the switch's.
 	// The window's line goes through the glass (S47Gaze::ClearTo looks through glass); the yard's only out of doors.
-	S.Gaze.Tick(Dt, SightOf(M, At, S.Kind == EAnchor::CtrlWindow ? 150. : 100., S.Kind == EAnchor::YardLampEdge));
+	S.Gaze.Tick(Dt, SightOf(M, At, bCtrl ? 150. : 100., !bCtrl));
 	if (S.Act.Step(Dt, S.Gaze.Secs, Def(S.Kind).WaitS, ShowS))
 	{
-		const bool bSeen = S.Act.Shown >= 0;
-		S.bEngaged = false; S.bDone = true;
-		S.Gaze.End();
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights play on (%s after %.1f s)"), Def(S.Kind).Id, bSeen ? TEXT("seen") : TEXT("the wait is over"), S.Act.Wait);
+		Release(S, Age, S.Act.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"));
 		return false;
 	}
 	return true;
+}
+
+double S47SaroAnchors::FlightAge(int32 Incident, double Age)
+{
+	const S47SaroAnchorsLocal::FHold& S = S47SaroAnchorsLocal::Hold();
+	if (S.Incident != Incident || S.Kind != EAnchor::CtrlWindow || !(S.bEngaged || S.bDone)) return Age;
+	return S.bEngaged ? FMath::Min(Age, S.H) : Age - S.HeldS;
+}
+
+FVector S47SaroAnchors::OrbDrawn(int32 Incident, const FVector& Anchor, double Age, int32 Index, int32 Seed)
+{
+	const S47SaroAnchorsLocal::FHold& S = S47SaroAnchorsLocal::Hold();
+	const FVector At = FS47DuskOrb::Position(Anchor, FlightAge(Incident, Age), Index, Seed);
+	if (S.Incident != Incident) return At;
+	const double W = S47SaroAnchorsLocal::Weight(S, Age);
+	return W > 0 ? At + (S.Shift + S47SaroAnchorsLocal::Bob(Age)) * W : At;
 }
 
 void S47SaroAnchors::EndDuskOrb()
@@ -350,6 +395,28 @@ void S47SaroAnchors::ResetSession()
 	S.Gaze.End();
 	S = S47SaroAnchorsLocal::FHold();
 	S47SaroAnchorsLocal::Cache() = S47SaroAnchorsLocal::FCache();
+}
+
+S47J::FObj S47SaroAnchors::Save()
+{
+	const S47SaroAnchorsLocal::FUse& U = S47SaroAnchorsLocal::Uses();
+	S47J::FObj O;
+	for (int32 I = 0; I < int32(EAnchor::Num); ++I)
+	{
+		if (U.Night[I] <= 0) continue;
+		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
+		S47J::Set(O, Def(EAnchor(I)).Id, U.Night[I]);
+	}
+	return O;
+}
+
+void S47SaroAnchors::Load(const S47J::FObj& O)
+{
+	S47SaroAnchorsLocal::FUse& U = S47SaroAnchorsLocal::Uses();
+	U = S47SaroAnchorsLocal::FUse();
+	if (!O.IsValid()) return;
+	U.Seed = S47J::Int(O, TEXT("seed"));
+	for (int32 I = 0; I < int32(EAnchor::Num); ++I) U.Night[I] = FMath::Max(0, S47J::Int(O, Def(EAnchor(I)).Id));
 }
 
 bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
@@ -449,6 +516,43 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bOnStage && FS47DuskOrb::Visibility(HoldFromS) >= 1. && HiddenDeg > S47Gaze::GlanceDeg,
 			TEXT("held, the first light hangs on the Stage, faded in; moved only while out of the picture"));
+		// a home visit's first light on its first leg is a few metres under the Stage: the lift stays small (never a relocation)
+		bool bSmall = true;
+		const FDef& W = Def(EAnchor::CtrlWindow);
+		for (int32 Sd = 0; Sd < 10; ++Sd)
+		{
+			const FVector Home(FS47DuskOrb::HomeX, FS47DuskOrb::HomeUp, FS47DuskOrb::HomeZ), Stage(W.StageX, W.StageUp, W.StageZ);
+			bSmall &= (Stage - FS47DuskOrb::Position(Home, HoldFromS, 0, Sd)).Size() <= ShiftMaxM;
+		}
+		Check(bSmall, TEXT("ctrl_window: from the station's own first spot the first light is lifted at most ShiftMaxM to the Stage"));
+		// held and played on, the flight goes on from where it was held (no jump)
+		{
+			const S47SaroAnchorsLocal::FHold Was = S47SaroAnchorsLocal::Hold();
+			S47SaroAnchorsLocal::FHold& Hd = S47SaroAnchorsLocal::Hold();
+			Hd = S47SaroAnchorsLocal::FHold(); Hd.Incident = 99001; Hd.Kind = EAnchor::CtrlWindow; Hd.bEngaged = true; Hd.H = 4; Hd.Shift = FVector(0, 2.8, 0);
+			const double HeldAt = FlightAge(99001, 9), Other = FlightAge(99002, 9);
+			Hd.HeldS = 9 - 4; Hd.bEngaged = false; Hd.bDone = true; Hd.ReleaseAge = 9;
+			const double After = FlightAge(99001, 9), Later = FlightAge(99001, 12);
+			const FVector A0 = OrbDrawn(99001, FVector::ZeroVector, 9, 0, 3), A1 = OrbDrawn(99001, FVector::ZeroVector, 9 + ReturnS + .01, 0, 3);
+			const bool bBack = FVector::Dist(A1, FS47DuskOrb::Position(FVector::ZeroVector, 9 + ReturnS + .01 - 5, 0, 3)) < 1e-9 && FVector::Dist(A0, FS47DuskOrb::Position(FVector::ZeroVector, 4, 0, 3)) > 2;
+			Hd = Was;
+			Check(HeldAt == 4 && Other == 9 && After == 4 && Later == 7 && bBack,
+				TEXT("held, only the flight waits (its own incident); played on, it goes on from there and the lift fades out over ReturnS"));
+		}
+	}
+	// the save
+	{
+		const S47SaroAnchorsLocal::FUse Was = S47SaroAnchorsLocal::Uses();
+		S47SaroAnchorsLocal::Uses() = S47SaroAnchorsLocal::FUse();
+		const bool bEmpty = !Save().IsValid();
+		Use(EAnchor::YardLampEdge, 777, 19);
+		const S47J::FObj O = S47J::Read(S47J::Write(Save()));
+		Load(nullptr);
+		const bool bCleared = Free(EAnchor::YardLampEdge, 777, 19);
+		Load(O);
+		const bool bBack = !Free(EAnchor::YardLampEdge, 777, 19) && Free(EAnchor::CtrlWindow, 777, 19);
+		S47SaroAnchorsLocal::Uses() = Was;
+		Check(bEmpty && bCleared && bBack, TEXT("the nights used are saved and read back (a Continue gives no anchor twice a night); none used, nothing saved"));
 	}
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Saro"));

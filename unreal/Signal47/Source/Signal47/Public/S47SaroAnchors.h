@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "S47Gaze.h"
+#include "S47Json.h"
 
 class US47Main;
 struct FS47DirectorMark;
@@ -17,18 +18,26 @@ struct FS47DirectorMark;
 //
 // Wired in play (both through the Director's low lights, dusk_orb, S47FreeformDirector.cpp; its own schedule, gates and LoudSlots/
 // NightTally claims unchanged; the anchor changes where and how the visit plays, never when or how often):
-//   saro:ctrl_window   the player in the building, in the control room, on its Seat as a visit of the low lights is up: while every light
-//                      of it and the Stage are out of view (or before the first has faded in), the lights are moved together so the
-//                      first hangs at the Stage over the dishes outside the north glass (30-60 m), and the visit's clock is held there
-//                      (a slow hover) until the gaze: seen (1 s within 15 degrees, S47Gaze, the line through the glass) it hangs ShowS
-//                      more, then plays on as it always did; not seen within WaitS (20 s), it plays on all the same. One gaze line.
-//   saro:yard_lamp_edge the light over the truck in the yard (scenario A's third evening and night 19's spine visit, the only exterior
-//                      station act that stands at a fixed place in the yard; the fence figures are AI bodies whose place their brain
-//                      owns): the player outdoors on the yard's Seat, from night 8 and 22:00 (the lamp edge's week rule): the visit's
-//                      clock is held and nothing of it startles until the gaze (or WaitS); seen, ShowS more, then its own rules again
-//                      (so one come within 7 m sees it before it goes up). One gaze line.
+//   saro:ctrl_window   only a visit at the station's own first spot (FS47DuskOrb::HomeX/HomeZ: not one the visit's seed or scenario A
+//                      put elsewhere, OrbSite/ArrayOrbsSite), the player in the building, in the control room, on its Seat, and the
+//                      first light still on its first leg (before its first hop) within ShiftMaxM of the Stage: while every light
+//                      shown and the Stage are out of view (or before the first has faded in), the drawn lights are lifted by that
+//                      small shift so the first hangs at the Stage over the dishes outside the north glass (30-60 m), and only its
+//                      flight is held there (FlightAge; its flicker, phase, drone, presence and the visit's own clock run on) with a
+//                      slow hover added to the drawn place (OrbDrawn), never to the Director's Anchor (EventAnchor, OrbPair, LogPick
+//                      and WatchFirstHour stay as they were: the shift is a few metres, mostly up, over the same spot). Seen (1 s
+//                      within 15 degrees, S47Gaze, the line through the glass) it hangs ShowS more; not seen within WaitS (20 s), or
+//                      the player off the Seat or out of the control room, it plays on all the same: the flight goes on from where it
+//                      was held and the shift and hover fade out over ReturnS, so every later stop is over its own equipment. One gaze line.
+//   saro:yard_lamp_edge the light over the truck in the yard on night 19's spine visit (the only exterior station act that stands at a
+//                      fixed place in the yard; the fence figures are AI bodies whose place their brain owns): the player outdoors on
+//                      the yard's Seat, from night 8 and 22:00 (the lamp edge's week rule): nothing of the visit startles until the
+//                      gaze (or WaitS, or the player off the Seat or indoors); seen, ShowS more, then its own rules again (so one come
+//                      within 7 m sees it before it goes up). Its flight is not held. One gaze line.
+// Scenario A's visits (bAOrbsVisit) are never anchored.
 // The other eight are data only (Seat, Stage and rules for the acts that will use them, NETTENE).
-// Cap and rest live in memory for the game being played (its seed), as the farm's; nothing is saved.
+// Cap and rest: by the game's seed, saved with the Director ("saroAnchors": the night each anchor was last used), so a Continue does not
+// give an anchor twice a night.
 // s47.anchor.Saro (1): as above. 0: the low lights exactly as before.
 namespace S47SaroAnchors
 {
@@ -89,6 +98,9 @@ namespace S47SaroAnchors
 	inline constexpr double LateS = 40;       // not engaged in the visit's last seconds
 	inline constexpr double HiddenDeg = 55;   // moved only while this far off the view (as the farm's lamp edge)
 	inline constexpr double YardSeeMaxM = 45; // the yard: the light over the truck no further than this from the player
+	inline constexpr double HomeNearM = .5;   // a visit at the station's own first spot: its Anchor this close to FS47DuskOrb's home
+	inline constexpr double ShiftMaxM = 5;    // the most the drawn lights are lifted toward the Stage
+	inline constexpr double ReturnS = 3;      // after the hold, the shift and the hover fade out over this
 	// The wait: the gaze's seconds so far within 15 degrees; true the frame it plays on (seen, then ShowS; or WaitS unseen).
 	struct SIGNAL47_API FWait
 	{
@@ -104,12 +116,22 @@ namespace S47SaroAnchors
 		int32 Incident = -1;      // the Director's IncidentSerial
 		double Visit = 300;       // the visit's length (FS47DuskOrb::VisitSeconds)
 		int32 Lights = 1, Seed = 0;
+		bool bScenario = false;   // scenario A's visit (bAOrbsVisit): never anchored
 		bool bTruck = false;      // the light over the truck is shown now
 		FVector TruckAt = FVector::ZeroVector; // where (scene)
 	};
-	// Once a frame while the visit is up and nothing has startled it (OrbFleeAge < 0). May move Anchor (saro:ctrl_window) and holds Age
-	// while an anchor waits. True while held: the Director then skips its startle checks for this frame.
-	SIGNAL47_API bool StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, FVector& Anchor, double& Age);
+	// Once a frame while the visit is up and nothing has startled it (OrbFleeAge < 0). Never changes the Director's Anchor or Age.
+	// True while held: the Director then skips its startle checks for this frame.
+	SIGNAL47_API bool StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, const FVector& Anchor, double Age);
+	// The flight's own age for this incident: Age, less the seconds saro:ctrl_window held it (Age itself, for any other incident).
+	SIGNAL47_API double FlightAge(int32 Incident, double Age);
+	// Where one light of this incident is drawn: FS47DuskOrb::Position at FlightAge, plus the held shift and hover (fading out after).
+	SIGNAL47_API FVector OrbDrawn(int32 Incident, const FVector& Anchor, double Age, int32 Index, int32 Seed);
+	// Tests written for the low lights as they were (S47DuskOrbTest, S47ArrayOrbsTest) hold the anchors off while they run: as 0.
+	SIGNAL47_API void TestOff(bool bOff);
+	// The night each anchor was last used, for the game's seed (nullptr: none used); Load(nullptr): none.
+	SIGNAL47_API S47J::FObj Save();
+	SIGNAL47_API void Load(const S47J::FObj& O);
 	// The visit is over (Finish): the open gaze line, if any.
 	SIGNAL47_API void EndDuskOrb();
 	// Session start and Continue (FS47FreeformDirector::Begin): the held act dropped (its line written), the marks read again.

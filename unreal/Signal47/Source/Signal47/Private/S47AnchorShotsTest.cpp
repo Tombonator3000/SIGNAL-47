@@ -2,6 +2,7 @@
 #include "S47ArrayShot.h"
 #include "S47FieldRadio.h"
 #include "S47SaroAnchors.h"
+#include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmAnchors.h"
 #include "S47FarmSite.h"
@@ -53,8 +54,8 @@
 // log carried. s47.anchor.Farm 0: SKIP, nothing started. s47.gaze.Log 0: the gaze steps SKIP. Ends "S47: anchor shots done" and quits.
 //   C  (optional, ANCHOR-SARO-20261203: -S47AnchorShotsC after B, -S47AnchorShotsC=only alone) saro:ctrl_window (S47SaroAnchors.h). Night 8,
 //      the player on the control room's window Seat in the building, facing away from the glass; the low lights' visit through its
-//      normal path in play (the spine's own call, SpineVisit: SpineVisitRefusal, Eligible unforced, Start, Apply), else F10's ForceAt
-//      (FORCED, labelled). Then: the anchor's hold line -> c1_away.png (the light out of view) -> the view on it through the glass, held
+//      normal path in play (the spine's own call, SpineVisit: SpineVisitRefusal, Eligible unforced, Start, Apply), else (refused, or a
+//      visit its seed put away from the first spot, which the anchor never takes) F10's ForceAt at "home" (FORCED, labelled). Then: the anchor's hold line -> c1_away.png (the light out of view) -> the view on it through the glass, held
 //      3 s -> c2_look.png -> "the lights play on (seen" -> "S47: gaze saro:ctrl_window seen". s47.anchor.Saro 0: C is SKIP.
 // Nothing of normal play: the hook needs this flag and a /tmp UserDir; no player-facing text.
 //   -S47Freeform -S47Relaunched -S47AnchorShots=/tmp/s47-anchor/shots -UserDir=/tmp/s47-anchor -unattended -NoCrashDialog -windowed -ResX=2560 -ResY=1440 -log
@@ -576,13 +577,16 @@ void FS47FreeformTest::StepAnchorShots(double Dt)
   if(D.Busy())D.CancelForTest();
   const TCHAR* Why=D.SpineVisitRefusal(TEXT("dusk_orb"),FString());
   bool bStarted=!Why&&D.SpineVisit(TEXT("dusk_orb"),FString());
-  if(bStarted)AsRun.ModeC=TEXT("natural (SpineVisit, the spine's own call: SpineVisitRefusal none, Eligible unforced, Start, Apply as in play)");
+  // the window anchor takes only a visit at the station's own first spot (S47SaroAnchors HomeNearM); the visit's seed may put it elsewhere
+  const bool bHomeVisit=bStarted&&FVector2D::Distance(FVector2D(D.EventAnchor().X,D.EventAnchor().Z),FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ))<=S47SaroAnchors::HomeNearM;
+  if(bStarted&&bHomeVisit)AsRun.ModeC=TEXT("natural (SpineVisit, the spine's own call: SpineVisitRefusal none, Eligible unforced, Start, Apply as in play; at the first spot)");
   else
   {
-   AsNote(FString::Printf(TEXT("C: SpineVisit(dusk_orb) refused (%s); FORCED follows"),Why?Why:TEXT("Eligible or Start")));
+   if(bStarted)AsNote(FString::Printf(TEXT("C: SpineVisit(dusk_orb) started a visit away from the first spot (%s), which the anchor does not take; ended, FORCED follows"),*D.EventAnchor().ToString()));
+   else AsNote(FString::Printf(TEXT("C: SpineVisit(dusk_orb) refused (%s); FORCED follows"),Why?Why:TEXT("Eligible or Start")));
    if(D.Busy())D.CancelForTest();
-   bStarted=D.ForceAt(TEXT("dusk_orb"),FString());
-   AsRun.ModeC=bStarted?FString(TEXT("FORCED (F10's ForceAt dusk_orb: Start forced; Apply and the anchor as in play)")):FString(TEXT("FORCED start refused too"));
+   bStarted=D.ForceAt(TEXT("dusk_orb"),TEXT("home"));
+   AsRun.ModeC=bStarted?FString(TEXT("FORCED (F10's ForceAt dusk_orb at home, the first spot: Start forced; Apply and the anchor as in play)")):FString(TEXT("FORCED start refused too"));
   }
   if(!bStarted||D.ActiveEvent()!=TEXT("dusk_orb"))
   {

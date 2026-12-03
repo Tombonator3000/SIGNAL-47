@@ -35,6 +35,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
+#include "S47SaroAnchors.h"
 
 namespace
 {
@@ -55,6 +56,7 @@ namespace
 // physical lab callbacks and real disk/Flow restoration are not substituted.
 void FS47FreeformTest::StepDuskOrb(double Dt)
 {
+ S47SaroAnchors::TestOff(true); // ANCHOR-SARO-20261203: the low lights as this test was written for (s47.anchor.Saro held at 0 while it runs; Finish lets go)
  auto& F=*M->Freeform;
  auto NativeButtons=[&](const FString& Label)
  {
