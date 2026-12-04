@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.263 (d263)
+
+Installert 18:52. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Toms nye logo i hovedmenyen (hvit på natt, `s47.menu.Logo` 0 gir teksttittelen, `s47.menu.LogoWidth` .40; kilder og SVG i `unreal/ArtSource/UI/Logo/`). Bensintakets lampeløft dempes fra ×5 til ×2 når bakketåka kommer (`s47.fog.GroundNight.GasTame`, `GasLiftMul`). Tilbakeføring d262.
+
 ## Installert 4. desember: 0.9.262 (d262)
 
 Installert 18:04. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. SAROs veggpakker og parkeringspakken mister lysspredningsløftet gradvis når bakketåka kommer (`s47.fog.GroundNight.LampTame`), så inngangen ikke vaskes hvit; gatedisen ved bensinstasjonen holdes lav (falloff etter radius mens masken er på). Tilbakeføring d261.

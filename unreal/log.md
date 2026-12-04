@@ -2530,3 +2530,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 17:16 Claude: d261 installert 17:14 (0.9.261), full gate PASS, ALL PASS, selvtest 10127. Tåke tynnes ved sterke lamper; øvrige tåkevolumer tegnes med styrke .35. Bildeprøve kjører.
 
 4. desember 18:06 Claude: d262 installert 18:04 (0.9.262), full gate PASS, ALL PASS, selvtest 10127. LampTame ved SARO, lav gatedis ved bensinstasjonen. Bildeprøve kjører; logo til menyen (claude/menu-logo-20261204) venter på import.
+
+4. desember 18:54 Claude: d263 installert 18:52 (0.9.263), full gate PASS, ALL PASS, selvtest 10127. Ny menylogo, bensintakets lampeløft dempet i bakketåka. Bildeprøve av meny og bensinstasjon kjører.
