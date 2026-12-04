@@ -31,24 +31,31 @@ struct FS47DirectorMark;
 //   Near contact stays as Tom ruled: nothing of a body before 22:00 or before night 5 (OpenOn; the figures' hours start at 22), and no
 //   body ever nearer the Seat than its SeeMin; no touch, no chase, no taking; nothing counted as met.
 //
-//   town:gas_forecourt  night 17 (and 18, 21), 22:00-02:00: a pale light hangs low over the gas station's pump canopy, seen from the diner's
-//                       lot across the street (Seat), still, breathing; seen, it hangs ShowS more and goes straight up and out.
-//   town:diner_window   night 17, 22:00-02:00, the player inside the diner by the front windows (the booths): a light comes down the street
-//                       and holds on the lot outside the glass, its lamp lighting the lot and the room through the windows; seen, it
-//                       slides on south toward the gas station and up.
-//   town:church_side_door nights 11 and 12, 22:00-03:00, the player inside the nave near the front: the tall one stands just inside the
-//                       back door at the far end of the nave, facing the player, still; seen a moment, it is gone the first frame the
-//                       player looks away (or after GoS). Not while the week-two case holds the church (FS47WeekCaseChurch).
+//   town:gas_forecourt  night 17 (and 18, 21), 22:00-02:00: a small dark craft hangs low over the gas station's pump canopy (the game's own
+//                       procedural body, S47CraftBody, 9 m, its dim lamps and underside glow; without s47.craft.Bodies a small dark body
+//                       of shapes with four dim lamps), seen from the diner's lot across the street; seen, it hangs ShowS more and goes
+//                       straight up and out.
+//   town:diner_window   night 17, 22:00-02:00, the player inside the diner by the front windows (the booths): a cold light holds 11 m out
+//                       on the lot at the Seat's eye height through the glass, its lamp lighting the lot and the room; seen, it slides on
+//                       south toward the gas station and up.
+//   town:church_side_door nights 11 and 12, 22:00-03:00, the player in the nave's aisle by the altar: the tall one stands in the front
+//                       door's arch behind them (the back door is behind the altar screen, not seen from the nave), black against the
+//                       arch lit low and warm behind it, facing the player, still; seen a moment, it is gone the first frame the player
+//                       looks away (or after GoS). The way out is the sacristy's back door. Not while the week-two case holds the church.
 //   town:church_tower   night 11, 23:00-02:00, the player on the street before the church: the bell under the gable, three uneven strokes
-//                       (the case's own Toll: metalTap pitched down), again every BellEveryS while it waits, and a small dark shape sits in
-//                       the opening under the gable; seen, it drops out of sight. Not while the week-two case holds the church.
-//   town:plaza_marquee  nights 22, 24 and 29, 22:00-04:00, the player on Main Street before the Plaza: three small lights go round the cinema
+//                       (the case's own Toll: metalTap pitched down), again every BellEveryS while it waits, and a small dark shape (1.4 m)
+//                       sits in the opening under the gable, just in front of the bell, backlit cold; seen, it drops out of sight. Not
+//                       while the week-two case holds the church.
+//   town:plaza_marquee  nights 22, 24 and 29, 22:00-04:00, the player on Main Street before the Plaza: three small dark bodies with a few dim
+//                       lamps each go round the cinema
 //                       in a slow arc at the edge of its marquee's light, behind it, never within RefugeM of the marquee nor of the player
 //                       standing in its light; seen, they finish the arc and rise. On night 29 (the cinema is the refuge) the marquee's
 //                       own warm light is up from that moment to the night's end, and the lights keep RefugeM off it: nothing comes in.
 //   town:room6_window   night 22, 23:00-04:00, the player on the highway before the motel: a shadow too tall for the window glides across
-//                       room 6's window (its head out of the frame), once, when the player looks that way (or half the wait gone).
-// The window's face is measured in the world when it shows (a trace from the eye toward the Stage); the table's point otherwise.
+//                       room 6's window (its head out of the frame), once, when the player looks that way (or half the wait gone); the
+//                       room is lit behind it while it stands (US47Motel::SetRoom6Light, its glow raised), then left as it was.
+// Room 6's window is found in the world by its own material (world.motel.m.room6Window); else measured by a trace from the eye toward the
+// Stage; else the table's point.
 //
 // Cap and rest: once a night each, then RestNights; by the game's seed, saved with the Director ("townAnchors"), so a Continue does not
 // give an anchor twice a night. The act in progress is not saved: after a Continue it may come again that night only if it never showed.

@@ -1,6 +1,7 @@
 // ANCHOR-TOWN-20261204: Caliche's anchors (S47TownAnchors.h).
 #include "S47TownAnchors.h"
 #include "S47Audio.h"
+#include "S47CraftBody.h"
 #include "S47DirectorMarks.h"
 #include "S47FarmAnchors.h"
 #include "S47Figures.h"
@@ -8,6 +9,7 @@
 #include "S47Happenings.h"
 #include "S47LoudSlots.h"
 #include "S47Main.h"
+#include "S47Motel.h"
 #include "S47OpenLand.h"
 #include "S47PhotoGaze.h"
 #include "S47Three.h"
@@ -15,6 +17,7 @@
 #include "S47Web.h"
 #include "S47WeekCaseChurch.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -34,15 +37,18 @@ namespace S47TownAnchorsLocal
 			TEXT("17 the light over the pumps, the man under it; 18 the pale one raking under the canopy; 21 the man at pump 2 with the watch") },
 		{ EAnchor::DinerWindow, TEXT("town:diner_window"), EType::Window, EAct::LightSweep,
 			-20.45, 2004.6, 3, true,           // in the diner's front aisle by the first window booths (S47MesaDinerV2 plan 4.35, 2.4)
-			-4, 6, 2006, 8, 40,                // low over the lot outside the front windows (plan x 1.30-7.40), toward the street
+			-9, 2.6, 2005, 8, 40,              // ROUND2: low over the lot 11 m out, on the Seat's straight line through the first window
+			                                   // (plan x 1.30-7.40, head 2.35: a light higher than about 3 m over the lot is above the glass)
 			17, { 17, 0, 0, 0 }, 22, 26, 2, 20, 4, 1, false,
 			TEXT("back from the glass to the counter and the kitchen door"), TEXT("the booths' backs; the counter"),
 			TEXT("17 the witness: Marlene in the diner window while the light stands over the pumps") },
 		{ EAnchor::ChurchSideDoor, TEXT("town:church_side_door"), EType::Doorway, EAct::DoorFigure,
-			25, 2095.5, 3, true,               // in the nave, 4 m in from the front door (S47ChurchCase: the front door at 21, 2095.5)
-			35.4, 0, 2095.5, 6, 16,            // just inside the back door (church metres 15, 0) at the far end of the nave
+			28.2, 2095.5, 2, true,             // ROUND2 (shots T1: the back door is behind the altar screen, church_convent.json: the screen at
+			                                   // x 10.5-10.8, z +-1.5, the sacristy past the altar wall at 12): the nave's aisle by the altar
+			                                   // (church metres 7.2, 0), turned to the altar
+			21.6, 0, 2095.5, 6, 16,            // the one doorway seen from the nave: the front door's arch (church metres .6, 0, just inside it)
 			11, { 11, 12, 0, 0 }, 22, 27, 0, 20, 1.2, 2, true,
-			TEXT("the front door behind the player, out to the street"), TEXT("the pews; the forecourt wall outside"),
+			TEXT("the sacristy's back door past the altar screen, out to the cemetery gate"), TEXT("the altar and its screen; the pews"),
 			TEXT("11 the side door unlocked; 12 the tall one in the side door a moment while the others stand heads down") },
 		{ EAnchor::ChurchTower, TEXT("town:church_tower"), EType::Sound, EAct::Bell,
 			6, 2095.5, 16, false,              // the street before the church (its street front 14, 2095.5)
@@ -88,6 +94,11 @@ namespace S47TownAnchorsLocal
 		TArray<UMaterialInstanceDynamic*> Glows;
 		TWeakObjectPtr<UPointLightComponent> Lamp;
 		FS47Node* Body = nullptr;
+		// ROUND2
+		TUniquePtr<FS47CraftBody> Craft;             // the gas forecourt's body (s47.craft.Bodies), its own lamps
+		TWeakObjectPtr<UPointLightComponent> Rim;    // the light behind a figure, so its edge reads
+		TWeakObjectPtr<US47Motel> Motel; bool bRoom6Lit = false, bRoom6Was = false; // room 6's window lit while the shadow stands
+		double GlideHalf = GlideM, ShadowH = 1.25;   // room 6's window measured: half its width, its height
 	};
 	FAct& Act() { static FAct A; return A; }
 	struct FSession
@@ -207,6 +218,31 @@ namespace S47TownAnchorsLocal
 		A.Lights.Add(N);
 		return N;
 	}
+	// ROUND2 (Tom 3 Dec: no light without a body): a small dark body, a flattened disc and a low dome, a few dim lamps round its rim and a
+	// faint glow under it; R its half width. Spun by the caller.
+	FS47Node* SmallCraft(FS47Group& G, FAct& A, double R, const FLinearColor& LampC)
+	{
+		UMaterialInstanceDynamic* Black = G.Basic(FLinearColor(.006f, .006f, .008f));
+		FS47Node* N = G.Group(&G.Root());
+		G.Sphere(N, R, Black, FVector::ZeroVector, FVector(1, .26, 1));
+		G.Sphere(N, R * .42, Black, FVector(0, R * .14, 0), FVector(1, .7, 1));
+		if (UMaterialInstanceDynamic* Gl = Glow(G, LampC, 0.))
+		{
+			A.Glows.Add(Gl);
+			for (int32 K = 0; K < 4; ++K)
+			{
+				const double An = K * UE_DOUBLE_HALF_PI + .4;
+				if (FS47Node* S = G.Sprite(N, Gl, FVector(FMath::Cos(An) * R * 1.02, -R * .04, FMath::Sin(An) * R * 1.02))) G.SpriteSize(S, R * .35, R * .35);
+			}
+		}
+		if (UMaterialInstanceDynamic* Gu = Glow(G, FLinearColor(.75f, .82f, 1.f), 0.))
+		{
+			A.Glows.Add(Gu);
+			if (FS47Node* S = G.Sprite(N, Gu, FVector(0, -R * .32, 0))) G.SpriteSize(S, R * .9, R * .9);
+		}
+		A.Lights.Add(N);
+		return N;
+	}
 	UPointLightComponent* MakeLamp(US47Main* M, const FLinearColor& C, double Lumens, double ReachM)
 	{
 		AS47Web* W = M ? M->Web.Get() : nullptr;
@@ -233,6 +269,9 @@ namespace S47TownAnchorsLocal
 	{
 		A.Gaze.End();
 		Drop(A.Lamp);
+		Drop(A.Rim);
+		if (A.Craft) { A.Craft->Drop(); A.Craft.Reset(); }
+		if (A.bRoom6Lit) { if (US47Motel* Mo = A.Motel.Get()) Mo->SetRoom6Light(A.bRoom6Was); A.bRoom6Lit = false; }
 		A.Lights.Reset(); A.Glows.Reset(); A.Body = nullptr;
 		A.G.Reset();
 		A.Phase = EPhase::None;
@@ -309,6 +348,39 @@ namespace S47TownAnchorsLocal
 		}
 	}
 
+	// ROUND2 (shots T1: the shadow could not be seen at 17 m): room 6's window found in the world by its own live material (the one
+	// US47Motel::SetRoom6Light lights, world.motel.m.room6Window): its middle, its face toward the Seat, its width and height.
+	bool FindRoom6Window(US47Main* M, FAct& A)
+	{
+		AS47Web* W = M ? M->Web.Get() : nullptr;
+		if (!W) return false;
+		const FS47Mat Mat = W->Material(TEXT("world.motel.m.room6Window"));
+		UMaterialInstanceDynamic* Mid = Mat ? W->SharedMid(Mat.Id) : nullptr;
+		if (!Mid) return false;
+		TArray<UStaticMeshComponent*> Cs;
+		W->GetComponents<UStaticMeshComponent>(Cs);
+		for (UStaticMeshComponent* C : Cs)
+		{
+			if (!C || !C->IsVisible()) continue;
+			bool bIt = false;
+			for (int32 I = 0; I < C->GetNumMaterials() && !bIt; ++I) bIt = C->GetMaterial(I) == Mid;
+			if (!bIt) continue;
+			const FBox B = C->Bounds.GetBox();
+			const FVector Ext = B.GetExtent();
+			const FVector Mid3 = S47Three::ToThree(B.GetCenter());
+			FVector N = Ext.X < Ext.Y ? FVector(1, 0, 0) : FVector(0, 0, 1); // (UE x is three's x, UE y three's z)
+			if (FVector::DotProduct(N, A.Seat - Mid3) < 0) N = -N;
+			A.Normal = N;
+			A.Stage = FVector(Mid3.X, Mid3.Y, Mid3.Z) + N * .04;
+			A.GlideHalf = FMath::Clamp(FMath::Max(Ext.X, Ext.Y) / 100., .4, 1.2);
+			A.ShadowH = FMath::Clamp(Ext.Z / 100. * 2. * 1.05, .8, 1.8);
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: room 6's window found by its material, %.1f by %.1f m, %.1f m from the table's point"), Def(A.Kind).Id, A.GlideHalf * 2., Ext.Z / 50.,
+				FVector2D::Distance(FVector2D(Mid3.X, Mid3.Z), FVector2D(A.Drawn.X, A.Drawn.Z)));
+			return true;
+		}
+		return false;
+	}
+
 	// ---- one act ----
 	bool Build(US47Main* M, FAct& A)
 	{
@@ -319,15 +391,23 @@ namespace S47TownAnchorsLocal
 		switch (D.Act)
 		{
 		case EAct::LightOver:
-			Orb(G, A, .45, 7., Pale);
-			if (UPointLightComponent* L = MakeLamp(M, Pale, 9000., 45.)) A.Lamp = L;
+			// ROUND2: a body, not a disc of light: the game's own craft body (its lamps, its underside glow, its near lights), small;
+			// without s47.craft.Bodies a small dark body of shapes with dim lamps and one shadowed lamp under it
+			if (S47CraftBody::On()) A.Craft = MakeUnique<FS47CraftBody>();
+			else
+			{
+				SmallCraft(G, A, 2.4, FLinearColor(1.f, .55f, .22f));
+				if (UPointLightComponent* L = MakeLamp(M, Pale, 2500., 30.)) { L->SetCastShadows(true); A.Lamp = L; }
+			}
 			break;
 		case EAct::LightSweep:
-			Orb(G, A, .3, 5., Cold);
-			if (UPointLightComponent* L = MakeLamp(M, Cold, 5000., 26.)) A.Lamp = L;
+			// ROUND2: brighter and cold, at the Seat's eye height through the glass
+			Orb(G, A, .35, 6.5, Cold);
+			if (UPointLightComponent* L = MakeLamp(M, Cold, 9000., 24.)) A.Lamp = L;
 			break;
 		case EAct::MarqueeRound:
-			for (int32 I = 0; I < 3; ++I) Orb(G, A, .22, 3.5, I == 0 ? Pale : Cold);
+			// ROUND2: small dark bodies with a few dim lamps, not glowing balls
+			for (int32 I = 0; I < 3; ++I) SmallCraft(G, A, I == 0 ? 1.1 : .8, I == 0 ? FLinearColor(1.f, .55f, .22f) : Cold);
 			// (review: on night 29 the cinema is the refuge: the ring is only its glowing dots, no lamp that could reach inside; on the
 			// other nights its lamp casts shadows, so it never lights a room through a wall)
 			if (A.Night != RefugeNight)
@@ -335,17 +415,22 @@ namespace S47TownAnchorsLocal
 			break;
 		case EAct::DoorFigure:
 			A.Body = Figure(G, A, 1.08); // (2.35 m: the tall one)
+			// ROUND2: the arch behind it lit low and warm (the door's own lamp's colour), so it stands black against the lit wood
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .76f, .5f), 160., 2.6)) { L->SetCastShadows(true); A.Rim = L; }
 			break;
 		case EAct::Bell:
-			A.Body = Figure(G, A, .4);   // (a small shape, under a metre, in the opening)
+			A.Body = Figure(G, A, .62);  // (ROUND2: a small shape, about 1.4 m, in the opening; was .4 and hardly seen)
+			// backlit: a cold light just behind it in the opening (moonlight through the gable), so its edge reads against the bell
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.7f, .8f, 1.f), 420., 3.)) A.Rim = L;
 			break;
 		case EAct::WindowShadow:
 		{
 			UMaterialInstanceDynamic* Black = G.Basic(FLinearColor(.003f, .003f, .004f));
 			A.Body = G.Group(&G.Root());
 			// the shoulders and the body, filling the window's height; the head out of the frame above it (too tall for it)
-			G.Plane(A.Body, .52, 1.25, Black, FVector(0, -.05, 0));
-			G.Plane(A.Body, .62, .22, Black, FVector(0, .5, 0));
+			// (ROUND2: as high as the window measured, its head still out of the frame)
+			G.Plane(A.Body, .52, A.ShadowH, Black, FVector(0, -.05 * A.ShadowH, 0));
+			G.Plane(A.Body, .64, .22, Black, FVector(0, A.ShadowH * .4, 0));
 			break;
 		}
 		}
@@ -371,9 +456,18 @@ namespace S47TownAnchorsLocal
 			if (A.Phase == EPhase::Going)
 				At += D.Act == EAct::LightOver ? FVector(0, 12. * A.GoAge * A.GoAge, 0) : FVector(0, 4. * A.GoAge, 10. * A.GoAge);
 			A.Drawn = At;
-			G.Root().Position = At; G.Root().Apply();
-			SetBright(A, 2.2 * Breath * In * Out);
-			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At)); L->SetIntensity(float((D.Act == EAct::LightOver ? 9000. : 5000.) * Breath * In * Out)); }
+			G.Root().Position = At;
+			if (D.Act == EAct::LightOver && A.Lights.Num()) { A.Lights[0]->Rotation = FVector(0, A.Age * .35, 0); A.Lights[0]->Apply(); }
+			G.Root().Apply();
+			if (A.Craft)
+			{
+				FS47CraftBody::FFrame Bf;
+				Bf.CentreUE = S47Three::ToUE(At); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = 9; Bf.Seconds = A.Age;
+				Bf.Opacity = In * Out; Bf.Glow = .55 * Breath; Bf.BankDeg = 2. * FMath::Sin(A.Age * .3); Bf.LiftK = .3;
+				A.Craft->Show(M->Web.Get(), uint32(A.Night) * 7919u + 17u, Bf);
+			}
+			SetBright(A, (D.Act == EAct::LightOver ? 1.2 : 4.) * Breath * In * Out);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At - FVector(0, D.Act == EAct::LightOver ? 1. : 0., 0))); L->SetIntensity(float((D.Act == EAct::LightOver ? 2500. : 9000.) * Breath * In * Out)); }
 			break;
 		}
 		case EAct::MarqueeRound:
@@ -394,30 +488,38 @@ namespace S47TownAnchorsLocal
 			{
 				FVector At = RingAt(A.Stage, A.Seat, A.ArcDeg, I, A.Lights.Num(), Radius, UpY + .4 * FMath::Sin(A.Age * .9 + I));
 				if (A.Phase == EPhase::Going) At.Y += 8. * A.GoAge * A.GoAge;
-				A.Lights[I]->Position = At; A.Lights[I]->Apply();
+				A.Lights[I]->Position = At; A.Lights[I]->Rotation = FVector(0, A.Age * .5 + I, 0); A.Lights[I]->Apply();
 				if (I == 0) A.Drawn = At;
 			}
-			SetBright(A, 1.6 * Breath * In * Out);
-			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Drawn)); L->SetIntensity(float(1800. * Breath * In * Out)); }
+			SetBright(A, 1.1 * Breath * In * Out);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Drawn - FVector(0, .6, 0))); L->SetIntensity(float(1800. * Breath * In * Out)); }
 			break;
 		}
 		case EAct::DoorFigure:
 		case EAct::Bell:
 		{
-			FVector At = D.Act == EAct::Bell ? A.Stage - FVector(0, .55, 0) : A.Stage;
-			if (D.Act == EAct::Bell && A.Phase == EPhase::Going) At.Y -= FMath::Min(1., A.GoAge * 2.);
+			const FVector ToSeat = FVector(A.Seat.X - A.Stage.X, 0, A.Seat.Z - A.Stage.Z).GetSafeNormal();
+			// (ROUND2: the bell's shape a little in front of the bell, toward the street, so the bell does not hide it)
+			FVector At = D.Act == EAct::Bell ? A.Stage - FVector(0, .75, 0) + ToSeat * .35 : A.Stage;
+			if (D.Act == EAct::Bell && A.Phase == EPhase::Going) At.Y -= FMath::Min(1.5, A.GoAge * 2.5);
 			A.Drawn = At;
+			if (UPointLightComponent* L = A.Rim.Get())
+			{
+				const bool bBell = D.Act == EAct::Bell;
+				L->SetWorldLocation(S47Three::ToUE(At - ToSeat * (bBell ? .55 : .45) + FVector(0, bBell ? .9 : 1.9, 0)));
+				L->SetVisibility(A.G->Visible());
+			}
 			G.Root().Position = At;
 			G.Root().Rotation = FVector(0, FMath::Atan2(-(Feet.X - At.X), -(Feet.Z - At.Z)), 0); // (turned to the player)
 			G.Root().Apply();
-			SetBright(A, .9);
+			SetBright(A, D.Act == EAct::Bell ? 1.8 : 1.1);
 			break;
 		}
 		case EAct::WindowShadow:
 		{
 			const FVector Along(A.Normal.Z, 0, -A.Normal.X);
 			const double K = A.Glide < 0 ? -1. : FMath::Clamp(A.Glide / GlideS, 0., 1.);
-			const double S = FMath::Lerp(-GlideM, GlideM, FMath::Max(0., K));
+			const double S = FMath::Lerp(-A.GlideHalf, A.GlideHalf, FMath::Max(0., K));
 			A.Drawn = A.Stage + Along * S;
 			G.Root().Position = A.Drawn;
 			G.Root().Rotation = FVector(0, FMath::Atan2(A.Normal.X, A.Normal.Z), 0);
@@ -631,6 +733,9 @@ bool S47TownAnchors::ShownAt(FVector& Out)
 	const S47TownAnchorsLocal::FAct& A = S47TownAnchorsLocal::Act();
 	if (A.Phase != S47TownAnchorsLocal::EPhase::Shown && A.Phase != S47TownAnchorsLocal::EPhase::Going) return false;
 	Out = A.Drawn;
+	const EAct K = Def(A.Kind).Act;
+	if (K == EAct::DoorFigure) Out.Y += 1.25; // (its middle, not its feet)
+	else if (K == EAct::Bell) Out.Y += .45;
 	return true;
 }
 
@@ -729,9 +834,11 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 			if (!StagePoint(M, K, A.Stage)) { A = FAct(); return; }
 			A.Drawn = A.Stage;
 			A.ArcDeg = -70; A.ArcDir = 1;
-			if (D.Act == EAct::WindowShadow) FitWindow(M, A);
+			if (D.Act == EAct::WindowShadow && !FindRoom6Window(M, A)) FitWindow(M, A);
 			Build(M, A);
 			A.G->SetVisible(false);
+			if (UPointLightComponent* L = A.Lamp.Get()) L->SetVisibility(false); // (ROUND2: nothing lit before it shows)
+			if (UPointLightComponent* L = A.Rim.Get()) L->SetVisibility(false);
 			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the player is on the Seat (%s), night %d %02d:%02d; its %s waits to show out of view (%s)"), D.Id, TypeName(D.Type), Night,
 				int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)), ActName(D.Act), An.bFromMarks ? TEXT("from the marks") : TEXT("the town's own geometry"));
 			break;
@@ -770,6 +877,15 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		A.W.Begin();
 		A.Gaze.Begin(D.Id, KindOf(D.Act), A.Kind == EAnchor::Room6Window ? TEXT("motel") : TEXT("town"), Night);
 		if (D.Act != EAct::WindowShadow) A.G->SetVisible(true);
+		if (UPointLightComponent* L = A.Lamp.Get()) L->SetVisibility(true);
+		if (D.Act == EAct::WindowShadow && M->Motel)
+		{
+			// ROUND2: room 6 lit from inside while the shadow stands (the lit picture, its glow and the light on the walk), brighter than
+			// its own; the motel's own state back after
+			A.Motel = M->Motel; A.bRoom6Was = M->Motel->bRoom6LightOn; A.bRoom6Lit = true;
+			M->Motel->SetRoom6Light(true);
+			if (const FS47Mat Win = M->Web->Material(TEXT("world.motel.m.room6Window"))) Win.SetEmissive(FLinearColor(.85f, .59f, .26f), 1.4f);
+		}
 		if (D.Act == EAct::Bell) { A.BellLeft = BellSets - 1; A.BellIn = BellEveryS; for (int32 I = 0; I < 3; ++I) Toll(M, A.Stage, I + Night, float(I == 0 ? 0. : I == 1 ? 2.8 : 7.1)); }
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: shows (%s, %.0f deg off the view%s), %.0f m from the player, waiting up to %.0f s for the gaze"), D.Id, ActName(D.Act),
 			Hid.OffDeg, bOut ? TEXT(", out of it") : TEXT(", coming up slowly"), FVector::Dist(S47Three::ToThree(M->Player->EyeUE()), A.Stage), D.WaitS);
