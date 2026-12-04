@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.264 (d264)
+
+Installert 19:45. Full gate PASS, installert røyktest ALL PASS, selvtest 10142 OK. Logoen lavere i menyen (dekket VHS-merket PLAY). Plan natt for natt punkt 5 og 6: én nærhetsverdi teller også lys over et sted og ankrenes skikkelser (`s47.near.One`), og lamper og siriss følger den (`s47.near.LampsCrickets`; bare ekte passeringer demper lampene, lampene står rolig i kryptidens stillhet). Punkt 4: gjelden etter tilbaketrekking merkes (`s47.hive.LureDebt`): også en natt der alt ute ble «missed» gir halv gjeld, lokket kommer nærmere SARO i samme peiling, OPS-linja RETURNED og en setning i CROSSTALK-opptaket. Tilbakeføring d263.
+
 ## Installert 4. desember: 0.9.263 (d263)
 
 Installert 18:52. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Toms nye logo i hovedmenyen (hvit på natt, `s47.menu.Logo` 0 gir teksttittelen, `s47.menu.LogoWidth` .40; kilder og SVG i `unreal/ArtSource/UI/Logo/`). Bensintakets lampeløft dempes fra ×5 til ×2 når bakketåka kommer (`s47.fog.GroundNight.GasTame`, `GasLiftMul`). Tilbakeføring d262.
