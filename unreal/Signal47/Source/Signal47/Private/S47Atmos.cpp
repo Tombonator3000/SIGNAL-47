@@ -149,7 +149,7 @@ namespace S47AtmosLocal
 	bool bHorrorSaid = false;
 
 	// ---- FOG-MORE-20261204: the night's ground fog (S47Atmos::StepGroundNight) ----
-	// Local fog volumes in height mode only (no radial part: a low blanket, never a column), lit through the volumetric fog. The density
+	// Local fog volumes in height mode, with a radial part only as the mask the engine multiplies it by (FOG-MORE4; it adds no fog of its own: a low blanket, never a column), lit through the volumetric fog. The density
 	// below a volume's centre grows as exp(depth / Depth), so each volume's floor is the LOWEST ground sampled under it: the fog is thickest
 	// there (the hollows, the arroyos) and thins on the rises. Deeper ground missed by the rays is bounded in the volumetric fog by
 	// r.LocalFogVolume.MaxDensityIntoVolumetricFog (1 per metre). The trailer court's mist (.044 per metre at its ground) is the reference.
@@ -168,6 +168,13 @@ namespace S47AtmosLocal
 		TEXT("Ground fog: how many pools besides, in the lowest hollows 80-150 m out (0-4; 0: the blanket alone)."));
 	TAutoConsoleVariable<float> CvGroundHollowGain(TEXT("s47.fog.GroundNight.HollowGain"), 1.4f,
 		TEXT("Ground fog: a hollow pool's density, times the blanket's."));
+	// FOG-MORE4-20261204 (d258: the volume in every tile, visible, 0.1/m, and nothing drawn): UE 5.8 combines a local fog volume's two
+	// modes as coverages MULTIPLIED, 1 - T = (1 - T_radial)(1 - T_height) (LocalFogVolumeCommon.ush:271-273; VolumetricFog.usf:264-266,
+	// "Sigma_T = -log(A - A*B + B)"), so with the radial extinction 0 (T_radial 1) the height fog is multiplied by 0 and nothing at all is
+	// drawn, however dense. The radial part is the volume's mask: dense enough that its own transmittance is about 0 over the blanket
+	// (then 1 - T is the height fog's alone), thinning to 0 at the sphere's edge, which softens the blanket's rim.
+	TAutoConsoleVariable<float> CvGroundRadial(TEXT("s47.fog.GroundNight.Radial"), 6.f,
+		TEXT("FOG-MORE4: the ground fog volumes' radial extinction, the mask the engine multiplies the height fog by (0: NOTHING is drawn; 4-8: the height fog whole, a soft rim at the edge)."));
 	TAutoConsoleVariable<float> CvGroundGlow(TEXT("s47.fog.GroundNight.Glow"), 1.f,
 		TEXT("FOG-MORE2: the ground fog's own faint moonlit glow, times (.006, .007, .010) (the farm site's night mist has .012, .014, .018). 0: lit only by the lights through the volumetric fog."));
 	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
@@ -958,6 +965,9 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		if (!FMath::IsNearlyEqual(F->HeightFogFalloff, Falloff, 1.f)) F->SetHeightFogFalloff(Falloff);
 		if (!FMath::IsNearlyEqual(F->FogPhaseG, Phase, .005f)) F->SetFogPhaseG(Phase);
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0002f)) F->SetHeightFogExtinction(Ht);
+		// (FOG-MORE4: the mask; without it the engine draws nothing, see CvGroundRadial)
+		const float Rd = FMath::Clamp(CvGroundRadial.GetValueOnGameThread(), 0.f, 50.f);
+		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .001f)) F->SetRadialFogExtinction(Rd);
 		// (the glow is a radiance, the fog's own when thick: it follows the fade, not the density)
 		const FLinearColor Em = FLinearColor(.006f, .007f, .010f) * (Glow * GroundK * G.K);
 		if (!F->FogEmissive.Equals(Em, .0003f)) F->SetFogEmissive(Em);
@@ -972,11 +982,11 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 			DiagAt = Now; ++DiagN;
 			const ULocalFogVolumeComponent* F = GroundFogs.Num() ? GroundFogs[0].Fog.Get() : nullptr;
 			static IConsoleVariable* StartCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
-			UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog now: K %.2f, eye z %.1f m, ground under the eye %s, floor %.2f m under the eye (wants %.2f), samples %d of %d hit, lowest %.1f m under the eye; blanket %s visible %d at z %.1f m, scale %.1f, height extinction %.3f, falloff %.0f, emissive %.4f; start distance %.0f cm; %d volumes"),
+			UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog now: K %.2f, eye z %.1f m, ground under the eye %s, floor %.2f m under the eye (wants %.2f), samples %d of %d hit, lowest %.1f m under the eye; blanket %s visible %d at z %.1f m, scale %.1f, height extinction %.3f, radial %.2f, falloff %.0f, emissive %.4f; start distance %.0f cm; %d volumes"),
 				GroundK, EyeUE.Z / 100.0, bLastEyeGround ? *FString::Printf(TEXT("%.2f m under"), (EyeUE.Z - LastEyeGround) / 100.0) : TEXT("not hit"),
 				(EyeUE.Z - GroundFloor) / 100.0, (EyeUE.Z - GroundFloorWant) / 100.0, LastSample.Hits, LastSample.Rays, (EyeUE.Z - LastSample.Low) / 100.0,
 				F ? TEXT("made") : TEXT("missing"), F ? int32(F->IsVisible()) : -1, F ? F->GetComponentLocation().Z / 100.0 : 0.0, F ? F->GetComponentScale().X : 0.0,
-				F ? F->HeightFogExtinction : 0.f, F ? F->HeightFogFalloff : 0.f, F ? F->FogEmissive.B : 0.f, StartCv ? StartCv->GetFloat() : -1.f, GroundFogs.Num());
+				F ? F->HeightFogExtinction : 0.f, F ? F->RadialFogExtinction : 0.f, F ? F->HeightFogFalloff : 0.f, F ? F->FogEmissive.B : 0.f, StartCv ? StartCv->GetFloat() : -1.f, GroundFogs.Num());
 		}
 	}
 	if (!bGroundSaid && GroundK > .5f)
