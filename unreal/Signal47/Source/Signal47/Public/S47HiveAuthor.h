@@ -275,4 +275,33 @@ namespace S47HiveAuthor
  SIGNAL47_API void DebtStop();
  SIGNAL47_API void NoteDebtSpent(int32 Night,float Amount,bool bSaro,int32 Act); // OnPlan: SpendDebt on the live book, logged, journal
  SIGNAL47_API bool DebtSelfTest(TArray<FString>& Lines);
+
+ // LURE-DEBT-20261204 (s47.hive.LureDebt, NattForNatt/PLAN.md 4; needs s47.hive.RetreatDebt): the debt made felt. 1:
+ //   Missed    a night watched from its start where an act out on the land came or was announced, and the gaze log has lines for
+ //             tonight's things away from the station but every one "missed" (none seen or glimpsed): DebtMissed (only when RetreatOf
+ //             found no other kind; at most 1 a night as ever; two such nights running reach a spend).
+ //   Aimed     a stayed-home or missed night takes the bearing and distance of the act avoided from tonight's emissions (before: no
+ //             place, the last aim kept), so the next lure points where the player did not go.
+ //   Nearer    the debt's lure (a place, not the yard) points DebtPullM in: 1 - DebtPullK x the amount of what it was, at least
+ //             DebtPullMinF of it, never nearer than DebtPullFloorM (or the old distance, if that was nearer). The circle, the arrival
+ //             and its trace are there. Every hook rule as before: the act's own hours, 22:00 and night 5, the loud slots, no lure from 28.
+ //   Told      the debt's lure on the air leaves one more dry OPS console line: "RX UNSCHED  BRG 140  RETURNED  2.1 KM, WAS 3.4"
+ //             (the yard: "RX UNSCHED  BRG ---  RETURNED  OVERHEAD"), and its CROSSTALK record says it came back on the bearing not
+ //             answered, nearer (or overhead).
+ //   Logged    "S47: hive debt: ..." lines; journal "t":"debt" with "pulled".
+ // 0: exactly as RetreatDebt alone (no missed kind, no aim from the emissions, the old distance, no extra line or words).
+ inline constexpr uint8 DebtMissedBit=8;
+ inline constexpr float DebtMissed=.5f,DebtPullK=.25f,DebtPullMinF=.35f;
+ inline constexpr double DebtPullFloorM=600.;
+ SIGNAL47_API bool LureDebtOn();
+ SIGNAL47_API void SetLureDebtForTest(int32 On); // -1 gives the switch back
+ // pure: the missed kind (bOn the switch; Kind what RetreatOf said; Act the land act it found; Seen and Missed tonight's gaze lines away from SARO)
+ SIGNAL47_API uint8 MissedOf(bool bOn,uint8 Kind,int32 Act,bool bWatched,int32 Seen,int32 Missed);
+ // pure: where the debt's lure points (Metres the place avoided; Amount the debt spent); bOn false: Metres as it was
+ SIGNAL47_API double DebtPullM(bool bOn,float Amount,double Metres);
+ // pure: the OPS console line (bSaro the yard) and the record's words for the debt's lure (never a 47 in them)
+ SIGNAL47_API FString DebtOpsLine(bool bSaro,double Deg,double NowM,double WasM);
+ SIGNAL47_API FString DebtRecordWords(bool bSaro);
+ // the game: E is tonight's debt lure as the receiver has it: its line and its words; false otherwise (and with the switch 0)
+ SIGNAL47_API bool DebtToldFor(const FS47HiveEmission& E,int32 Night,FString* OutOps,FString* OutWords);
 }
