@@ -36,6 +36,8 @@ namespace S47GateLightLocal
 	using namespace S47GateLight;
 	TAutoConsoleVariable<int32> CvGateLight(TEXT("s47.night.GateLight"), 1, TEXT("GATE-LIGHT-20261205 (RANKING-2 N-16): 1 on two or three of nights 9-14 (the seed's; never 12 or 13), from 22:00, a light follows the truck home 150-250 m behind and above it and turns at SARO's gate (stands 3-5 s, goes straight up); night 15 it does not turn: it goes over the gate and the fence and stands outside the control room's glass until seen from the console desk, then goes out. A line in the night's sheet only when seen. 0: none of it."));
 
+	TAutoConsoleVariable<int32> CvGateGlass(TEXT("s47.night.GateLightGlass"), 1, TEXT("N-49 (d269 picture): 1 night 15's gate light stands 8 m outside the control room's north glass, centred in the console desk's view, at the desk's eye height (its lamp lights the ground under it and the room through the glass; its body a little smaller, so it sits over the light, not on the ground). 0: it stands at saro:ctrl_window's Stage, 43 m out over the dishes and 5 m up, as before."));
+
 	enum class EPhase : uint8 { None, Follow, Halt, Hold, Rise, Cross, Stand, Out };
 	const TCHAR* PhaseText(EPhase P)
 	{
@@ -195,7 +197,9 @@ namespace S47GateLightLocal
 		if (A.Craft)
 		{
 			FS47CraftBody::FFrame Bf;
-			Bf.CentreUE = S47Three::ToUE(S); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = 8; Bf.Seconds = A.Age;
+			// (N-49: at the glass the body is the smallest the craft has, so it hangs over the light at the window, not down on the ground)
+			const bool bAtGlass = GlassOn() && A.Form == EForm::Break && (A.Phase == EPhase::Stand || A.Phase == EPhase::Out || (A.Phase == EPhase::Cross && A.PhaseAge / CrossS > .7));
+			Bf.CentreUE = S47Three::ToUE(S); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = bAtGlass ? 6 : 8; Bf.Seconds = A.Age;
 			Bf.Opacity = K; Bf.Glow = .6 * Breath * K; Bf.BankDeg = 2. * FMath::Sin(A.Age * .3);
 			Bf.Lights.Add(FVector4(S47Three::ToUE(S), 110.));
 			A.Craft->Show(M->Web.Get(), uint32(A.Night) * 7919u + 1105u, Bf);
@@ -207,7 +211,7 @@ namespace S47GateLightLocal
 			if (A.Phase == EPhase::Cross) Near = FMath::Clamp((A.PhaseAge / CrossS - .55) / .35, 0., 1.);
 			else if (A.Phase == EPhase::Stand || A.Phase == EPhase::Out) Near = 1;
 			Lp->SetVisibility(Near * K > .01);
-			Lp->SetWorldLocation(S47Three::ToUE(S - FVector(0, 1.5, 0)));
+			Lp->SetWorldLocation(S47Three::ToUE(S - FVector(0, GlassOn() ? 1. : 1.5, 0))); // (N-49: at eye height, a metre under it: the ground round it lit, not the floor of the light)
 			Lp->SetIntensity(float(3200. * Near * K * Breath));
 		}
 	}
@@ -316,10 +320,11 @@ namespace S47GateLightLocal
 	void BeginCross(FAct& A, const FString& Area)
 	{
 		const FVector2D Gate = GateRoad();
-		const S47SaroAnchors::FAnchor& W = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
 		A.CrossFrom = A.L;
 		A.CrossMid = FVector(Gate.X, GroundY(Area, Gate.X, Gate.Y) + 45., Gate.Y);
-		A.Stage = FVector(W.StageX + S47Geo::SARO_IN_ROAD.X, S47Legs::SaroFloorAt(W.StageX, W.StageZ) + W.StageUp, W.StageZ + S47Geo::SARO_IN_ROAD.Z);
+		// (N-49: StandScene, the same for the night's own drive home and for F10)
+		const FVector St = StandScene();
+		A.Stage = FVector(St.X + S47Geo::SARO_IN_ROAD.X, St.Y, St.Z + S47Geo::SARO_IN_ROAD.Z);
 	}
 
 	void Begin(US47Main* M, EForm Form, int32 Seed, int32 Night, bool bForced, bool bDrive, const FVector2D& Truck, const FVector2D& Dir, const FString& Area, double RefY)
@@ -363,6 +368,19 @@ namespace S47GateLightLocal
 using namespace S47GateLightLocal;
 
 bool S47GateLight::On() { return CvGateLight.GetValueOnGameThread() != 0; }
+bool S47GateLight::GlassOn() { return CvGateGlass.GetValueOnGameThread() != 0; }
+
+FVector S47GateLight::StandAt(bool bGlass, double SeatX, double StageX, double StageUp, double StageZ)
+{
+	if (bGlass) { const double Z = GlassZ - StandOutM; return FVector(SeatX, S47Legs::SaroFloorAt(SeatX, Z) + StandEyeM, Z); }
+	return FVector(StageX, S47Legs::SaroFloorAt(StageX, StageZ) + StageUp, StageZ);
+}
+
+FVector S47GateLight::StandScene()
+{
+	const S47SaroAnchors::FAnchor& W = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
+	return StandAt(GlassOn(), W.SeatX, W.StageX, W.StageUp, W.StageZ);
+}
 
 const TCHAR* S47GateLight::FormName(EForm F)
 {
@@ -769,6 +787,23 @@ bool S47GateLight::SelfTest(TArray<FString>& Lines)
 	{
 		Check(!StandOver(-1, 24.) && !StandOver(1., 25.) && StandOver(ShowS, 25.) && StandOver(-1, UntilHour) && !StandOver(-1, 28.9),
 			TEXT("night 15 stands at the window until seen from the desk (then 3 s and out) or until 05:30 unseen"));
+	}
+	// 5b. N-49: night 15 stands outside the north glass, at the desk's eye height, in the middle of the desk's view (the old Stage kept for 0)
+	{
+		const S47SaroAnchors::FAnchor& W = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
+		const FVector Eye(W.SeatX, S47Legs::SaroFloorAt(W.SeatX, W.SeatZ) + StandEyeM, W.SeatZ);
+		const FVector G = StandAt(true, W.SeatX, W.StageX, W.StageUp, W.StageZ);
+		const FVector D = G - Eye;
+		const double Flat = FVector2D(D.X, D.Z).Size();
+		const double YawOff = FMath::RadiansToDegrees(FMath::Atan2(FMath::Abs(D.X), -D.Z)), Pitch = FMath::RadiansToDegrees(FMath::Atan2(D.Y, Flat));
+		const bool bOutside = G.Z < GlassZ - 1. && D.Z < 0, bNear = Flat >= 4. && Flat <= 15.;
+		Check(bOutside && bNear && YawOff <= 3. && FMath::Abs(Pitch) <= 3.,
+			FString::Printf(TEXT("N-49: night 15 stands %.1f m out from the desk's eye, %.1f m beyond the north glass, %.1f deg off the desk's view, %.1f deg up or down (in the middle of the window)"), Flat, GlassZ - G.Z, YawOff, Pitch));
+		const FVector Old = StandAt(false, W.SeatX, W.StageX, W.StageUp, W.StageZ);
+		Check(FVector::Dist(Old, FVector(W.StageX, S47Legs::SaroFloorAt(W.StageX, W.StageZ) + W.StageUp, W.StageZ)) < 1e-6,
+			TEXT("N-49: s47.night.GateLightGlass 0 stands at saro:ctrl_window's Stage over the dishes, as before"));
+		IConsoleVariable* Cg = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.night.GateLightGlass"));
+		Check(Cg && FCString::Atoi(*Cg->GetDefaultValue()) == 1, TEXT("N-49: s47.night.GateLightGlass is there, 1 by default"));
 	}
 	// 6b. the night's shape lets both keys through on the way home (Home), whatever the Peak was, and they never make the night a chase
 	{
