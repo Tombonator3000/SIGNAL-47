@@ -267,6 +267,8 @@ namespace S47HiveAuthor
  SIGNAL47_API float DebtBoost(float Amount,bool bDanger);
  SIGNAL47_API void LoadDebt(FBook& B,const S47J::FObj& Saved); // (LoadBook; absent keys: no debt)
  SIGNAL47_API void SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny); // (SaveBook, only with the switch on)
+ // LURE-DEBT-20261204: the same, with the kinds behind the debt written or not (bWhy; SaveDebt: LureDebtOn()). Pure.
+ SIGNAL47_API void SaveDebtWith(const FBook& B,const S47J::FObj& O,bool& bAny,bool bWhy);
  // the game
  SIGNAL47_API void DebtNightBegins(int32 Night,bool bBarred);    // PrepareNight: decay, the night watched from its start, barred or not
  SIGNAL47_API bool DebtBarred(int32 Night);                      // ... what PrepareNight said of tonight

@@ -174,7 +174,8 @@ void S47HiveAuthor::LoadDebt(FBook& B,const S47J::FObj& Saved)
  B.DebtSpends=uint32(Fin(S47J::Num(Saved,TEXT("debtSpends")),0.,2147483647.));
  B.DebtWhyAll=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtWhy")),0,15));B.DebtSpentWhy=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtSpentWhy")),0,15)); // LURE-DEBT-20261204 (absent: 0)
 }
-void S47HiveAuthor::SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny)
+void S47HiveAuthor::SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny){SaveDebtWith(B,O,bAny,LureDebtOn());}
+void S47HiveAuthor::SaveDebtWith(const FBook& B,const S47J::FObj& O,bool& bAny,bool bWhy)
 {
  // only live debt, tonight's spend, or the spend nights that still count (cleared within a week): never written forever
  if(!O.IsValid()||!(B.Debt>0.f||B.DebtSpent>0||B.DebtSpends!=0))return;
@@ -192,7 +193,7 @@ void S47HiveAuthor::SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny)
   if(B.DebtSpentM>0){S47J::Set(O,TEXT("debtSpentDeg"),B.DebtSpentDeg);S47J::Set(O,TEXT("debtSpentM"),B.DebtSpentM);}
  }
  if(B.DebtSpends!=0)S47J::Set(O,TEXT("debtSpends"),double(B.DebtSpends));
- if(LureDebtOn()) // LURE-DEBT-20261204 (only with its switch: 0 writes exactly what RetreatDebt wrote)
+ if(bWhy) // LURE-DEBT-20261204 (only with its switch: 0 writes exactly what RetreatDebt wrote)
  {
   if(B.Debt>0.f&&B.DebtWhyAll)S47J::Set(O,TEXT("debtWhy"),int32(B.DebtWhyAll));
   if(B.DebtSpent>0&&B.DebtSpentWhy)S47J::Set(O,TEXT("debtSpentWhy"),int32(B.DebtSpentWhy));
@@ -549,8 +550,11 @@ bool S47HiveAuthor::DebtSelfTest(TArray<FString>& Lines)
   const bool bTwoSpends=DebtSpend(Two,12,2,false,Amt,bSaro)&&Amt>=DebtSpendFrom&&!bSaro;
   FBook OnTop;Reset(OnTop);AddDebt(OnTop,10,DebtLeftBit,-1,0.,0.);
   const bool bCapped=AddDebt(OnTop,10,DebtMissedBit,-1,0.,0.)==0.f&&Near(OnTop.Debt,1.f);
-  S47J::FObj O=S47J::New();bool bAny=false;SaveDebt(One,O,bAny);FBook Back;LoadBook(Back,O);
-  const bool bKept=Back.DebtKind==DebtMissedBit&&Near(Back.Debt,DebtMissed)&&FString(DebtWhy(DebtMissedBit))==TEXT("all missed")&&Back.DebtWhyAll==DebtMissedBit;
+  // (the save itself pure: SaveDebt asks LureDebtOn, which needs the Hive and its author on; a self-test before a game may have them off)
+  S47J::FObj O=S47J::New();bool bAny=false;SaveDebtWith(One,O,bAny,true);FBook Back;LoadBook(Back,O);
+  S47J::FObj ONo=S47J::New();bool bAnyNo=false;SaveDebtWith(One,ONo,bAnyNo,false);FBook BackNo;LoadBook(BackNo,ONo);
+  const bool bKept=bAny&&Back.DebtKind==DebtMissedBit&&Near(Back.Debt,DebtMissed)&&FString(DebtWhy(DebtMissedBit))==TEXT("all missed")&&Back.DebtWhyAll==DebtMissedBit
+   &&BackNo.DebtWhyAll==0&&!ONo->HasField(TEXT("debtWhy"));
   // what made a spend is kept for its record: a let-go lure and a missed night, spent, say both; the next night it is gone
   FBook Why;Reset(Why);AddDebt(Why,10,DebtIgnoredBit,-1,0.,0.);AddDebt(Why,11,DebtMissedBit,-1,0.,0.);SpendDebt(Why,12,1.f,false);
   const bool bWhy=Why.DebtSpentWhy==(DebtIgnoredBit|DebtMissedBit)&&Why.DebtWhyAll==0;
@@ -560,7 +564,12 @@ bool S47HiveAuthor::DebtSelfTest(TArray<FString>& Lines)
   FBook Off;Reset(Off);
   const bool bOffNone=AddDebt(Off,10,DebtMissedBit,-1,0.,0.)==0.f&&Off.Debt==0.f;
   SetLureDebtForTest(WasLure);
-  Check(bMiss&&bOneWaits&&bTwoSpends&&bCapped&&bKept&&bWhy&&bWhyGone&&bOffNone,TEXT("missed: only a night watched, gone out, a land act, every gaze line away from SARO missed and no other kind; half a debt (none with s47.hive.LureDebt 0), two nights running reach a spend, saved and loaded; what made a spend kept for its night"));
+  Check(bMiss,TEXT("missed: only a night watched, gone out, a land act, every gaze line away from SARO missed and no other kind"));
+  Check(bOneWaits&&bTwoSpends,FString::Printf(TEXT("missed: half a debt (%.2f), one night alone not spent, two nights running reach a spend"),Add1));
+  Check(bCapped,TEXT("missed: never on top of a field left the same night"));
+  Check(bOffNone,TEXT("missed: nothing with s47.hive.LureDebt 0"));
+  Check(bKept,TEXT("missed: saved and loaded with the kinds behind the debt (debtWhy only with the switch)"));
+  Check(bWhy&&bWhyGone,TEXT("missed: what made a spend kept for its night, gone the next"));
   // the pull: nearer by the amount, never past its floor, the switch 0 as before
   const bool bOff=DebtPullM(false,3.f,4000.)==4000.&&DebtPullM(true,0.f,4000.)==4000.;
   const bool bOneAmt=FMath::IsNearlyEqual(DebtPullM(true,1.f,2000.),1500.)&&FMath::IsNearlyEqual(DebtPullM(true,3.f,4000.),4000.*DebtPullMinF);
