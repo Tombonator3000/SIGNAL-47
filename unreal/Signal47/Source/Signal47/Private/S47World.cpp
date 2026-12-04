@@ -1630,6 +1630,12 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	// Freeform's open land: the highway's fences and the pasture's (SARO's list, from site z 100 south) are stepped through, as the road's are.
 	const bool bFencesOpen = S47OpenLand::Live() && A == TEXT("saro");
 	for (const FS47Box2& B : L->Out) if (!(bFencesOpen && S47PlaylogFix::SiteFenceOpen() && S47PlaylogFix::IsRanchFenceBox(B.MinX, B.MaxX, B.MinZ, B.MaxZ))) if (!(bFencesOpen && B.MinZ >= 100 && (B.MinX == B.MaxX || B.MinZ == B.MaxZ))) if (!(Farm&&A==TEXT("saro")&&B.MinX==-3&&B.MaxX==-3&&FMath::Abs(Z-(S47RoadTerrain::RanchZ(21)+300))<3.0)) if (X > B.MinX - K && X < B.MaxX + K && Z > B.MinZ - K && Z < B.MaxZ + K) return false;
+	// CRIT-D254 (s47.drive.SiteFenceWalk): SARO's ranch fence holds the walker as it holds the truck, whatever the lists above did
+	if (bFencesOpen && !S47PlaylogFix::SiteFenceOpen() && S47PlaylogFix::SiteFenceWalk())
+	{
+		if (X > -18.6 - K && X < 46.5 + K && Z > 34.5 - K && Z < 34.5 + K) return false;
+		if (X > 46.5 - K && X < 46.5 + K && Z > -19.9 - K && Z < 34.5 + K) return false;
+	}
 	if (L->Closed && L->Closed(X, Z)) return false;
 	// Freeform's hills stop where they turn steep (S47Relief, table from build_range.py; SARO's and the station's walks have none in them).
 	// One who already stands inside one, an old save on what was open land, walks out.
