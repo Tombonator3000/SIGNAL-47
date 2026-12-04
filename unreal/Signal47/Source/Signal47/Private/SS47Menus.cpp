@@ -15,7 +15,10 @@
 #include "S47InvasionArenas.h"
 #include "Styling/CoreStyle.h"
 #include "Rendering/DrawElements.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Engine/Texture2D.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
@@ -37,6 +40,12 @@ static bool S47MenuSaroLine() { return CVarS47MenuSaroLine.GetValueOnAnyThread()
 // start, INVASION on its own screen, a thin marker in the left column, quiet scanlines over the words, ESC BACK only where it goes back.
 static TAutoConsoleVariable<int32> CVarMenuV2(TEXT("s47.ui.MenuV2"), 1, TEXT("Main menu: 1 the shorter V2 menu (Tom 27 Nov: CONTINUE/LOAD CASE only with a save, INVASION on its own screen, DEVELOPER only in development builds, thin marker, the menu's own sky lift), 0 the menu exactly as before. Read as the title is built."), ECVF_Default);
 static TAutoConsoleVariable<float> CVarMenuLogoScale(TEXT("s47.ui.MenuLogoScale"), .85f, TEXT("Main menu V2: the size of SIGNAL / 47 against the old one (Tom 27 Nov: about 15 percent smaller), 0.6..1.3. Read as the title is built."), ECVF_Default);
+
+// LOGO-20261204 (Tom 4 Dec: his new logo on the main menu; white on dark backgrounds, black on light): the menu V2's title is the logo
+// picture (/Game/Signal47/UI/Logo, ArtSource/UI/Logo), SIGNAL over 47 with the Tall One in the A; s47.menu.Logo 0 (or the texture
+// missing) gives the old SIGNAL / 47 words. The title camera is always night, so the menu takes the white one.
+static TAutoConsoleVariable<int32> CVarMenuLogo(TEXT("s47.menu.Logo"), 1, TEXT("Main menu V2: 1 Tom's logo picture (4 Dec) as the title, 0 the old SIGNAL / 47 words. Read as the title is built."), ECVF_Default);
+static TAutoConsoleVariable<float> CVarMenuLogoWidth(TEXT("s47.menu.LogoWidth"), .4f, TEXT("Main menu V2 with s47.menu.Logo 1: the logo's width as a share of a 16:9 screen's width, 0.3..0.55 (its height follows the picture). Read as the title is built."), ECVF_Default);
 
 bool SS47Title::V2()
 {
@@ -91,6 +100,41 @@ namespace S47MenusLocal
 					return FSlateRenderTransform(FScale2D(S.Scale.X,S.Scale.Y),FVector2D(S.Offset.X,S.Offset.Y));
 				})
 			];
+	}
+
+	// LOGO-20261204: the logo picture, white (dark backgrounds) or black (light); null until the import has made it
+	UTexture2D* LogoTexture(bool bLight)
+	{
+		static TStrongObjectPtr<UTexture2D> Tex[2];
+		static bool bTried[2] = { false, false };
+		const int32 I = bLight ? 1 : 0;
+		if (!bTried[I])
+		{
+			bTried[I] = true;
+			const TCHAR* Path = bLight ? TEXT("/Game/Signal47/UI/Logo/T_S47Logo_Black.T_S47Logo_Black") : TEXT("/Game/Signal47/UI/Logo/T_S47Logo_White.T_S47Logo_White");
+			if (UTexture2D* T = LoadObject<UTexture2D>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet)) Tex[I].Reset(T);
+		}
+		return Tex[I].Get();
+	}
+
+	// the picture's rows: SIGNAL above, 47 below, with an empty band between them at 441..449 of the 685 rows; the split in its middle
+	constexpr float LOGO_SPLIT = 445.f / 685.f;
+
+	// one part of the logo (bTop: SIGNAL, else 47) as a brush; the brushes live as long as the game (the texture is held above)
+	const FSlateBrush* LogoBrush(bool bLight, bool bTop)
+	{
+		static FSlateBrush B[2][2];
+		UTexture2D* T = LogoTexture(bLight);
+		FSlateBrush& R = B[bLight ? 1 : 0][bTop ? 1 : 0];
+		if (T && R.GetResourceObject() != T)
+		{
+			R.SetResourceObject(T);
+			R.DrawAs = ESlateBrushDrawType::Image;
+			R.Tiling = ESlateBrushTileType::NoTile;
+			R.ImageSize = FVector2D(T->GetSurfaceWidth(), T->GetSurfaceHeight() * (bTop ? LOGO_SPLIT : 1.f - LOGO_SPLIT));
+			R.SetUVRegion(bTop ? FBox2f(FVector2f(0.f, 0.f), FVector2f(1.f, LOGO_SPLIT)) : FBox2f(FVector2f(0.f, LOGO_SPLIT), FVector2f(1.f, 1.f)));
+		}
+		return &R;
 	}
 
 	// the night's clock on the title: from 23:41:07, in real seconds
@@ -314,7 +358,9 @@ void SS47Title::BuildV2()
 	// the layout in the mockup's units (S47Theme::U each): one left edge for the logo, the tagline, the menu's rule and the keys
 	constexpr float Left = 76.f;
 	const bool bTight = Items.Num() > 5;
-	const float RowPx = bTight ? 36.f : 40.f, MenuTop = bTight ? 318.f : 346.f;
+	const float RowPx = bTight ? 36.f : 40.f, MenuTopWords = bTight ? 318.f : 346.f;
+	// LOGO-20261204: Tom's logo picture (white: the title camera is night) when s47.menu.Logo is 1 and the import has made it
+	UTexture2D* const LogoTex = CVarMenuLogo.GetValueOnGameThread() != 0 ? S47MenusLocal::LogoTexture(false) : nullptr;
 	const FMargin RowPad(52, 5, 18, 5); // (the rule at 0, the triangle at 20..33, the words from 55)
 
 	FString ContMeta = O.Cont, ContTape;
@@ -377,9 +423,15 @@ void SS47Title::BuildV2()
 	// TOM-0112-20261201 (s47.ui.TitleSaro): SARO a line of its own under the logo (its letters 10 below the logo's, the box set higher
 	// as the logo's is), and the tag line moved down for it; with the switch 0 the old places
 	const FString SaroLine = S47MenuSaroLine() ? S47Theme::TitleSub() : FString();
-	const float SubPx = LogoPx * .26f, SubLetters = 116.f + LogoPx * 0.86f + 10.f;
+	// LOGO-20261204: the picture s47.menu.LogoWidth of the 16:9 width (0.4: 640 of the mockup's 1600, about 1024 px at 1440p), its
+	// height from the picture (no stretching), its top higher than the words' were; the SARO line, the tag line and the menu follow it down
+	const float PicW = 1600.f * FMath::Clamp(CVarMenuLogoWidth.GetValueOnGameThread(), .3f, .55f);
+	const float PicH = LogoTex ? PicW * LogoTex->GetSurfaceHeight() / FMath::Max(1.f, LogoTex->GetSurfaceWidth()) : 0.f, PicTop = 52.f;
+	const float TitleBottom = LogoTex ? PicTop + PicH - 2.f : 116.f + LogoPx * 0.86f; // (the picture has no empty border; -2 meets the words' gap)
+	const float SubPx = LogoPx * .26f, SubLetters = TitleBottom + 10.f;
 	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
-	const float TagTop = SaroLine.IsEmpty() ? 116.f + LogoPx * 0.86f + 16.f : SubLetters + SubPx * 0.86f + 14.f;
+	const float TagTop = SaroLine.IsEmpty() ? TitleBottom + 16.f : SubLetters + SubPx * 0.86f + 14.f;
+	const float MenuTop = LogoTex ? TagTop + (bTight ? 62.f : 80.f) : MenuTopWords;
 	auto NumberAlpha = [this] { return Number47Opacity(); };
 	auto NumberSample = [this] { auto Sample = SampleErase47(EraseT, O.bCalm); Sample.Offset *= S47Theme::U; return Sample; };
 	auto LogoV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
@@ -395,6 +447,29 @@ void SS47Title::BuildV2()
 				.ColorAndOpacity_Lambda([NumberAlpha, Word] { auto C = Word; C.A *= NumberAlpha(); return C; })
 				.RenderTransform_Lambda([NumberSample] { const auto S = NumberSample(); return FSlateRenderTransform(FScale2D(S.Scale.X, S.Scale.Y), FVector2D(S.Offset.X, S.Offset.Y)); })
 			];
+	};
+	// LOGO-20261204: the picture in two parts, SIGNAL and the 47 under it, so the 47 still fades and slips as the words' did (Erase47)
+	auto PicV2 = [&](const FLinearColor& Tint) -> TSharedRef<SWidget>
+	{
+		const float TopH = PicH * S47MenusLocal::LOGO_SPLIT, NumH = PicH - TopH;
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).WidthOverride(PicW * U).HeightOverride(TopH * U)[SNew(SImage).Image(S47MenusLocal::LogoBrush(false, true)).ColorAndOpacity(Tint)]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).WidthOverride(PicW * U).HeightOverride(NumH * U)
+				[
+					SNew(SImage).Image(S47MenusLocal::LogoBrush(false, false))
+					.ColorAndOpacity_Lambda([NumberAlpha, Tint] { auto C = Tint; C.A *= NumberAlpha(); return FSlateColor(C); })
+					.RenderTransform_Lambda([NumberSample] { const auto S = NumberSample(); return FSlateRenderTransform(FScale2D(S.Scale.X, S.Scale.Y), FVector2D(S.Offset.X, S.Offset.Y)); })
+				]
+			];
+	};
+	auto TitleV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
+	{
+		return LogoTex ? PicV2(Edge.Get(FLinearColor::White)) : LogoV2(Edge);
 	};
 	// the keys: on the root no ESC BACK (there is nothing to go back to); on INVASION's screen ESC (B) goes back
 	const TSharedRef<SWidget> RootKeys = S47MenusLocal::InputHints(
@@ -414,12 +489,12 @@ void SS47Title::BuildV2()
 		[
 			SNew(SS47Osd).Px(30).Text_Lambda([this] { FString D, Clock; return Stamp(S47MenusLocal::TITLE_CLOCK + T).Split(TEXT("  "), &D, &Clock) ? Clock : FString(); })
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left, LogoTop, 0, 0))
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left, LogoTex ? PicTop : LogoTop, 0, 0))
 		[
 			SNew(SOverlay).Visibility(EVisibility::HitTestInvisible)
-			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(1.5f * U, 0)))[LogoV2(FLinearColor(1.f, 0.06f, 0.045f, 0.14f))]]
-			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(-1.5f * U, 0)))[LogoV2(FLinearColor(0.06f, 0.52f, 1.f, 0.12f))]]
-			+ SOverlay::Slot()[LogoV2(TOptional<FLinearColor>())]
+			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(1.5f * U, 0)))[TitleV2(FLinearColor(1.f, 0.06f, 0.045f, 0.14f))]]
+			+ SOverlay::Slot()[SNew(SBox).RenderTransform(FSlateRenderTransform(FVector2f(-1.5f * U, 0)))[TitleV2(FLinearColor(0.06f, 0.52f, 1.f, 0.12f))]]
+			+ SOverlay::Slot()[TitleV2(TOptional<FLinearColor>())]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Pad(Left + 2.f, SubTop, 0, 0))
 		[
