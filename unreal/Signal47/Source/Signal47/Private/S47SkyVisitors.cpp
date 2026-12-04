@@ -46,6 +46,7 @@
 #include "S47Web.h"
 #include "S47FieldRadio.h"
 #include "S47Glance.h"
+#include "S47DreadArray.h"
 #include "S47Tension.h"
 #include "S47World.h"
 #include "Components/MaterialBillboardComponent.h"
@@ -1460,6 +1461,7 @@ void FS47SkyVisitors::StepFormation(double Dt)
      // FINALE-20261201: the climax: the power goes and the array turns by itself toward the bearing they leave on (night 1's turn again);
      // with s47.tension.Finale47 the gathered line hangs 47 s before it goes. Nothing saved of the beat itself; the feeder is the
      // ordinary fault, mended as ever.
+     S47DreadArray::FinaleNow(M); // N-10: the dishes the month left, at once if not yet put
      Formation.ShowHold = S47Tension::FinaleHold(true, S47Tension::Finale47On());
      const bool bCut = !Session->PowerFault();
      Session->SetPowerFault(true);

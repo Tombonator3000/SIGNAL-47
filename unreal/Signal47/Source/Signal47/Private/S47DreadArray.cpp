@@ -57,11 +57,13 @@ namespace S47DreadArrayLocal
 		S47DreadArray::FState S;
 		TArray<FString> GiveBack; // aimed in a game before a load: back on remote
 		double Away = 0, Indoor = 0, NoticeWait = 0, AskWait = 0;
+		double FinaleWait = 0, FinaleWaited = 0; // N-10: the retry throttle; the seconds night 30 has waited for the dishes
 		int32 ThoughtNight = 0; // REVIEW-20261202 (5): the "aimed at" thought at most once a night
 		FPulse P;
 		FString PrevStage;
 	};
 	FLive G;
+	constexpr double FinaleRetry = .5, FinaleForceAfter = 600; // N-10
 	constexpr double AskEvery = 1, LiveUntilHour = 26; // REVIEW-20261202 (8) the ledger asked once a second; (6) the live turn waits until 02:00
 	bool Alive(const US47Main* M) { return !IsEngineExitRequested() && IsValid(M) && !M->HasAnyFlags(RF_BeginDestroyed | RF_FinishDestroyed); }
 
@@ -184,7 +186,7 @@ TArray<FString> S47DreadArray::AlarmDown(const TArray<FString>& Down, TFunctionR
 }
 S47J::FObj S47DreadArray::FState::Save() const
 {
-	if (Faced.IsEmpty() && !bTaught && !bLiveDone && NoticedBeats.IsEmpty() && !bFinaleRead) return S47J::FObj();
+	if (Faced.IsEmpty() && !bTaught && !bLiveDone && NoticedBeats.IsEmpty() && !bFinaleRead && FinalePlaced == 0) return S47J::FObj();
 	S47J::FObj O = S47J::New();
 	TArray<FString> L;
 	for (const FFaced& F : Faced)
@@ -198,11 +200,12 @@ S47J::FObj S47DreadArray::FState::Save() const
 	S47J::Set(O, TEXT("liveDone"), bLiveDone);
 	if (!NoticedBeats.IsEmpty()) { TArray<double> Ns; for (const int32 N : NoticedBeats) Ns.Add(N); S47J::Set(O, TEXT("noticedBeats"), Ns); } // N-10 (optional)
 	if (bFinaleRead) S47J::Set(O, TEXT("finaleRead"), true);
+	if (FinalePlaced > 0) S47J::Set(O, TEXT("finalePlaced"), FinalePlaced);
 	return O;
 }
 void S47DreadArray::FState::Load(const S47J::FObj& O)
 {
-	Faced.Reset(); bTaught = bLiveDone = false; NoticedBeats.Reset(); bFinaleRead = false;
+	Faced.Reset(); bTaught = bLiveDone = false; NoticedBeats.Reset(); bFinaleRead = false; FinalePlaced = 0;
 	if (!O.IsValid()) return;
 	for (const FString& S : S47J::Strs(O, TEXT("faced")))
 	{
@@ -223,6 +226,7 @@ void S47DreadArray::FState::Load(const S47J::FObj& O)
 	for (const double N : S47J::Nums(O, TEXT("noticedBeats"))) if (FMath::IsFinite(N)) Notice(FMath::Clamp(int32(N), 1, 36500));
 	for (const FFaced& F : Faced) if (F.bNoticed) Notice(F.Night);
 	bFinaleRead = S47J::Bool(O, TEXT("finaleRead"));
+	FinalePlaced = FMath::Clamp(S47J::Int(O, TEXT("finalePlaced")), 0, 3);
 }
 
 // ---------- the truck pulse (pure) ----------
@@ -321,6 +325,56 @@ namespace S47DreadArrayLocal
 		return true;
 	}
 
+	// N-10: how many dishes the finale wants now (-1: not to be done)
+	int32 FinaleWanted(const FS47FreeformSession& F)
+	{
+		return S47Tension::FinaleReadsCount(S47Tension::FinaleReadsOn() && FacesOn(), FS47FreeformSession::NightOf(F.Clock()), G.S.Noticed());
+	}
+	// N-10: puts the dishes still missing (what is wanted less what is placed): out of the player's view, or all at once with bForce (the
+	// finale show is starting, or it has waited long enough). A partial pick is topped up on a later try; bFinaleRead only when all stand.
+	void PlaceFinale(US47Main* M, const FS47FreeformSession& F, const FWorldIn* In, bool bForce, bool bLooking, const FVector& Eye, const FVector& Fwd)
+	{
+		AS47Web* W = M->Web;
+		const int32 NightF = FS47FreeformSession::NightOf(F.Clock());
+		const int32 Want = FinaleWanted(F);
+		if (Want < 0 || G.S.bFinaleRead) return;
+		const int32 Need = S47DreadArray::FinaleTopUp(Want, G.S.FinalePlaced);
+		TArray<int32> Picked;
+		if (Need > 0)
+		{
+			TArray<FCand> C;
+			for (int32 I = 0; I < W->DishCount(); ++I)
+			{
+				FCand X; X.Index = I; X.Id = W->DishId(I); X.X = W->DishX(I); X.Z = W->DishZ(I);
+				X.bBusy = CaseDish(X.Id) || (In && In->Busy && In->Busy(X.Id));
+				X.bInView = !bForce && bLooking && InView(Eye, Fwd, DishPoint(W, I));
+				X.bMoving = !bForce && W->DishMoving(I);
+				X.bTaken = G.S.Find(X.Id) != nullptr || !W->DishRemoteAvailable(I);
+				X.Group = GroupOf(X.Id);
+				C.Add(X);
+			}
+			const FVector Target = WindowPoint();
+			Picked = Pick(C, FVector2D(Target.X, Target.Z), Need, uint32(F.Seed()) * 31u + uint32(NightF) * 7919u + 47u);
+		}
+		for (const int32 I : Picked)
+		{
+			const FS47Dish D = DishOf(W, I);
+			const FVector2D A = AimFor(D, WindowPoint());
+			W->SetDishRemoteAvailable(I, false);
+			W->SnapDish(I, A.X, A.Y); // (put there in one frame)
+			FFaced Fd; Fd.Id = D.Id; Fd.Az = A.X; Fd.El = A.Y; Fd.Night = NightF; Fd.At = EAt::Window; Fd.bNoticed = true; Fd.SeenNight = NightF; // (no camera pull: the finale's own)
+			G.S.Faced.Add(Fd);
+			++G.S.FinalePlaced;
+		}
+		if (G.S.FinalePlaced >= Want || bForce)
+		{
+			G.S.bFinaleRead = true; // (a forced try that found fewer free dishes than wanted is the last: the show is on)
+			UE_LOG(LogTemp, Display, TEXT("S47: finale: %d dishes stand on SARO (seen %d)%s"), G.S.FinalePlaced, G.S.Noticed(), bForce ? TEXT(", at once") : TEXT(""));
+			M->RequestAutosave();
+		}
+		else if (!Picked.IsEmpty()) UE_LOG(LogTemp, Display, TEXT("S47: finale: %d of %d dishes stand on SARO so far (seen %d)"), G.S.FinalePlaced, Want, G.S.Noticed());
+	}
+
 	void StepFaces(US47Main* M, double Dt, const FWorldIn& In)
 	{
 		AS47Web* W = M->Web;
@@ -407,46 +461,17 @@ namespace S47DreadArrayLocal
 				break;
 			}
 
-		// ---- N-10 (s47.tension.FinaleReads): night 30's array stands as the month left it, before the player goes out ----
-		if (!G.S.bFinaleRead && bSaro)
+		// ---- N-10 (s47.tension.FinaleReads): night 30's array stands as the month left it, by the time the finale show starts ----
+		// (put while out of the player's view, tried twice a second; after FinaleForceAfter seconds, or as the show starts: FinaleNow, at once)
+		if (!G.S.bFinaleRead && FinaleWanted(F) >= 0)
 		{
-			const int32 NightF = FS47FreeformSession::NightOf(F.Clock());
-			const int32 Want = S47Tension::FinaleReadsCount(S47Tension::FinaleReadsOn(), NightF, G.S.Noticed());
-			if (Want >= 0)
+			G.FinaleWaited += Dt;
+			G.FinaleWait = FMath::Max(0., G.FinaleWait - Dt);
+			const bool bForce = G.FinaleWaited >= FinaleForceAfter;
+			if ((bSaro && G.FinaleWait <= 0) || bForce)
 			{
-				TArray<int32> Picked;
-				if (Want > 0)
-				{
-					TArray<FCand> C;
-					for (int32 I = 0; I < W->DishCount(); ++I)
-					{
-						FCand X; X.Index = I; X.Id = W->DishId(I); X.X = W->DishX(I); X.Z = W->DishZ(I);
-						X.bBusy = CaseDish(X.Id) || (In.Busy && In.Busy(X.Id));
-						X.bInView = bLooking && InView(Eye, Fwd, DishPoint(W, I));
-						X.bMoving = W->DishMoving(I);
-						X.bTaken = G.S.Find(X.Id) != nullptr || !W->DishRemoteAvailable(I);
-						X.Group = GroupOf(X.Id);
-						C.Add(X);
-					}
-					const FVector Target = WindowPoint();
-					Picked = Pick(C, FVector2D(Target.X, Target.Z), Want, uint32(F.Seed()) * 31u + uint32(NightF) * 7919u + 47u);
-				}
-				// (none free yet, every free dish in the player's view: later; the dishes already aimed by this month's beats count as standing)
-				if (Want == 0 || !Picked.IsEmpty())
-				{
-					for (const int32 I : Picked)
-					{
-						const FS47Dish D = DishOf(W, I);
-						const FVector2D A = AimFor(D, WindowPoint());
-						W->SetDishRemoteAvailable(I, false);
-						W->SnapDish(I, A.X, A.Y); // (put there in one frame, out of the player's view)
-						FFaced Fd; Fd.Id = D.Id; Fd.Az = A.X; Fd.El = A.Y; Fd.Night = NightF; Fd.At = EAt::Window; Fd.bNoticed = true; Fd.SeenNight = NightF; // (no camera pull: the finale's own)
-						G.S.Faced.Add(Fd);
-					}
-					G.S.bFinaleRead = true;
-					UE_LOG(LogTemp, Display, TEXT("S47: finale: %d dishes stand on SARO (seen %d)"), Picked.Num(), G.S.Noticed());
-					M->RequestAutosave();
-				}
+				G.FinaleWait = FinaleRetry;
+				PlaceFinale(M, F, &In, bForce, bLooking, Eye, Fwd);
 			}
 		}
 
@@ -722,11 +747,18 @@ void S47DreadArray::Hide(US47Main* M)
 	EndPulse(M, false);
 	GiveBackAll(M, G.S.Faced, nullptr);
 }
+int32 S47DreadArray::FinaleTopUp(int32 Want, int32 Placed) { return FMath::Max(0, Want - FMath::Max(0, Placed)); }
+void S47DreadArray::FinaleNow(US47Main* M)
+{
+	using namespace S47DreadArrayLocal;
+	if (!Alive(M) || !FacesOn() || !M->Web || !M->Player || !M->Freeform || !M->Freeform->Active() || G.S.bFinaleRead) return;
+	PlaceFinale(M, *M->Freeform, nullptr, true, false, FVector::ZeroVector, FVector::ForwardVector);
+}
 int32 S47DreadArray::NoticedBeats() { return S47DreadArrayLocal::G.S.Noticed(); }
 void S47DreadArray::SetNoticedForTest(int32 Count)
 {
 	FState& S = S47DreadArrayLocal::G.S;
-	S.NoticedBeats.Reset(); S.bFinaleRead = false;
+	S.NoticedBeats.Reset(); S.bFinaleRead = false; S.FinalePlaced = 0; S47DreadArrayLocal::G.FinaleWaited = 0;
 	for (int32 I = 0; I < FMath::Clamp(Count, 0, 3); ++I) S.Notice(1000 + I); // (nights no beat ever has)
 }
 S47J::FObj S47DreadArray::Save() { return S47DreadArrayLocal::G.S.Save(); }
@@ -736,6 +768,7 @@ void S47DreadArray::Load(const S47J::FObj& O)
 	for (const FFaced& F : G.S.Faced) G.GiveBack.AddUnique(F.Id);
 	G.S.Load(O);
 	G.Away = G.Indoor = G.NoticeWait = G.AskWait = 0;
+	G.FinaleWait = G.FinaleWaited = 0;
 	G.ThoughtNight = 0;
 	G.PrevStage.Empty();
 	G.P = FPulse(); // (a pulse under way is not saved: the session that held the key is gone with it)
@@ -884,6 +917,10 @@ bool S47DreadArray::SelfTest(TArray<FString>& Lines)
 			bDone &= N30 == Want && Pick(C, FVector2D(0, 0), N30, 4).Num() == Want;
 		}
 		Check(bDone, TEXT("FINALE READS: Done 0, 1 and 3 put 0, 1 and 3 free dishes"));
+		Check(FinaleTopUp(3, 0) == 3 && FinaleTopUp(3, 1) == 2 && FinaleTopUp(3, 3) == 0 && FinaleTopUp(0, 0) == 0 && FinaleTopUp(1, 2) == 0, TEXT("FINALE READS: a partial pick is topped up later with what is missing"));
+		FState P; P.FinalePlaced = 2;
+		FState PL; PL.Load(S47J::Read(S47J::Write(P.Save())));
+		Check(PL.FinalePlaced == 2 && !PL.bFinaleRead, TEXT("FINALE READS: how many are placed is saved and loaded; not done until all stand"));
 	}
 	return bOk;
 }

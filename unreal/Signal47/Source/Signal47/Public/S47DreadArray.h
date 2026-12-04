@@ -84,6 +84,7 @@ namespace S47DreadArray
 		// themselves let go after a few nights), and whether night 30's dishes have been put
 		TArray<int32> NoticedBeats;
 		bool bFinaleRead = false;
+		int32 FinalePlaced = 0; // night 30's dishes put so far (a partial pick is topped up)
 		void Notice(int32 BeatNight) { if (BeatNight > 0 && NoticedBeats.Num() < 64) NoticedBeats.AddUnique(BeatNight); }
 		int32 Noticed() const { return NoticedBeats.Num(); }
 		const FFaced* Find(const FString& Id) const;
@@ -120,6 +121,9 @@ namespace S47DreadArray
 	SIGNAL47_API void Step(US47Main* M, double Dt, const FWorldIn& In);
 	SIGNAL47_API bool Faced(const FString& Dish); // reads SKEWED now (switch on, aimed)
 	// N-10: the ArrayFaces beats the player noticed so far (0 when none); F10's test setter (replaces the count, lets night 30's dishes be put again)
+	SIGNAL47_API int32 FinaleTopUp(int32 Want, int32 Placed); // pure: the dishes still missing
+	// N-10: the finale show is starting: any dishes still missing are put at once (instant snap), seen or not
+	SIGNAL47_API void FinaleNow(US47Main* M);
 	SIGNAL47_API int32 NoticedBeats();
 	SIGNAL47_API void SetNoticedForTest(int32 Count);
 	SIGNAL47_API FString Label(const FString& Dish); // the cabinet's line for an aimed dish; empty for any other

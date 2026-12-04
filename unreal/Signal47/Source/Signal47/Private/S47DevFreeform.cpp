@@ -1784,7 +1784,7 @@ void FS47DevFreeform::AddRunNight(FS47DevEvents& E)
  // 20:00 of night 30 as above (only forward; from a later clock the count is set all the same), the dishes are put when the player is out of their sight
  for(const int32 K:{0,2,3})
  {
-  E.AddFreeform(G,FString::Printf(TEXT("Night 30, month seen %d"),K),TEXT("sets the number of array beats the player noticed, jumps to 20:00 of night 30 (only forward); the finale puts that many dishes toward the window; log: S47: finale"),[this,K]
+  E.AddFreeform(G,FString::Printf(TEXT("Night 30, month seen %d"),K),TEXT("sets the number of array beats the player noticed, jumps to 20:00 of night 30 (only forward); the dishes are put toward the window out of your sight, at the latest as the finale show starts; log: S47: finale"),[this,K]
   {
    auto* F=Session();
    if(!F)return;
@@ -1796,7 +1796,7 @@ void FS47DevFreeform::AddRunNight(FS47DevEvents& E)
     if(!bNatural){SetNatural(true);if(Menu)Menu->Relabel(TEXT("Natural rhythm: off"),TEXT("Natural rhythm: ON"));}
    }
    UE_LOG(LogS47DevFreeform,Display,TEXT("S47: tension night 30: F10 set the month's count to %d, clock %s"),K,*ClockText(F->Clock()));
-   Tell(true,FString::Printf(TEXT("Month seen %d. Night 30, %s: look away from the array until the log says S47: finale."),K,*ClockText(F->Clock())),5);
+   Tell(true,FString::Printf(TEXT("Month seen %d. Night 30, %s: look away from the array; the log says S47: finale."),K,*ClockText(F->Clock())),5);
   });
  }
  E.AddFreeform(G,TEXT("Copy the panel to the log"),TEXT("every line, why and all; S47: rhythm panel"),[this]{if(M->Rhythm){M->Rhythm->LogPanel();Tell(true,TEXT("The panel is in the log."),3);}});

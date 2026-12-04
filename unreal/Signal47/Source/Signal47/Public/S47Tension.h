@@ -212,8 +212,8 @@ namespace S47Tension
  SIGNAL47_API double FinalePowerBack(double Clock);
  // The seconds the gathered line hangs: FinaleHoldS with both switches, else 0 (the show's own hang).
  SIGNAL47_API double FinaleHold(bool bOn,bool b47);
- // N-10 (s47.tension.FinaleReads, 1; night 4-5 Dec RANKING): night 30's finale shows what the player saw. As the player goes out the
- // array already stands as the month left it: this many dishes face SARO's control room window, put there without being seen to move
+ // N-10 (s47.tension.FinaleReads, 1; night 4-5 Dec RANKING): night 30's finale shows what the player saw. By the time the finale show starts the
+ // array already stands as the month left it, put out of the player's sight (at the latest at once as the show starts): this many dishes face SARO's control room window, put there without being seen to move
  // (S47DreadArray, SnapDish), as many as the ArrayFaces beats the player noticed (0 to 3). The telex of night 29 and 30 (S47DreadPrinter)
  // gets one row for the last thing the player saw. Does not touch Finale47. 0: as before (no dishes put, no row).
  SIGNAL47_API bool FinaleReadsOn();

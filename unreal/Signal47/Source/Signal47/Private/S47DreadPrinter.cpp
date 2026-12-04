@@ -192,6 +192,7 @@ FString S47DreadPrinter::SeenTagOfGaze(const FString& Kind)
 	if (Kind == TEXT("figure") || Kind == TEXT("cryptid")) return TEXT("FRAME +1");
 	if (Kind == TEXT("moved")) return TEXT("CONSOLE 1");
 	if (Kind == TEXT("door") || Kind == TEXT("set") || Kind == TEXT("lamp")) return TEXT("YARD LIGHTING");
+	if (Kind == TEXT("heard")) return TEXT("AUDIO 1");
 	return TEXT("HORIZON 1"); // lights over the farm, place lights, the Peak
 }
 
@@ -326,6 +327,9 @@ void S47DreadPrinter::Load(const S47J::FObj& From, int32 Seed)
 	bool bHadSeen = false;
 	GPrinterState = PrinterLoadState(From, GPrinterAheadAt, bHadSeen);
 	if (!bHadSeen) GPrinterState.Seen = 0;
+	// N-10: the gaze records of an earlier session are not new: take the newest as already read
+	GLastGazeEnd = -1;
+	for (const S47Gaze::FRecord& R : S47Gaze::Records()) GLastGazeEnd = FMath::Max(GLastGazeEnd, R.EndedAt);
 	// what the ledger has that this never saw (an older save, or the switch was off): its rows at a time drawn from the seed
 	const S47Dread30::FLedger& L = S47Dread30::Live();
 	TArray<int32> Nights; TArray<FName> Beats;
@@ -421,7 +425,7 @@ bool S47DreadPrinter::SelfTest(TArray<FString>& Lines)
 		FState St; St.LastSeen = Sn; St.LastSeen.Night = 4;
 		S47J::FObj O = S47J::New(); PrinterSaveState(St, -1, O);
 		double Ah = 0; bool bH = false; const FState Back = PrinterLoadState(S47J::Read(S47J::Write(O)), Ah, bH);
-		Check(Back.LastSeen.Tag == TEXT("HORIZON 1") && FMath::IsNearlyEqual(Back.LastSeen.Clock, Sn.Clock) && Back.LastSeen.Night == 4 && FState().LastSeen.Clock < 0 && SeenTagOfGaze(TEXT("figure")) == TEXT("FRAME +1"),
+		Check(Back.LastSeen.Tag == TEXT("HORIZON 1") && FMath::IsNearlyEqual(Back.LastSeen.Clock, Sn.Clock) && Back.LastSeen.Night == 4 && FState().LastSeen.Clock < 0 && SeenTagOfGaze(TEXT("figure")) == TEXT("FRAME +1") && SeenTagOfGaze(TEXT("heard")) == TEXT("AUDIO 1"),
 			TEXT("FINALE READS: the last seen thing is saved and loaded"));
 	}
 	return bOk;
