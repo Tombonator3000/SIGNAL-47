@@ -327,6 +327,13 @@ void FS47FarmNight::Step(double Dt)
   {
    if(S&&bLit){const float Want=L.Candela*F;if(S->Intensity!=Want)S->SetIntensity(Want);}
    if(L.Glow)S47StreetLamps::Shine(L.Glow,L.GlowOn*F);
+   // the box head (no cobra model) and the sign lamp's head: their own emissive (SetOn's), scaled too and given back at F 1; the
+   // cobra head's lens is Glow's (above) and its bowl StreetHead's (below)
+   if(UMaterialInstanceDynamic* Mat=L.Head.Get();Mat&&bLit)
+   {
+    Mat->SetScalarParameterValue(TEXT("EmissivePower"),F);
+    Mat->SetVectorParameterValue(TEXT("EmissiveFactor"),L.GlowOn*F);
+   }
    L.bPassDim=F<1.f;
   }
   // STREETLAMP-GLOW: the halo keeps its width and brightness for the eye's distance (the lens's value is not set again)

@@ -389,7 +389,7 @@ namespace S47FarmLights
    }
    for(UStaticMeshComponent* C:{S.Cord.Get(),S.Shade.Get(),S.Bulb.Get()})Show(C,bNear);
    S.BarnK=BarnOn(Hour)?Flicker(S.BarnNear,S.T):0.;
-   S.BarnK*=S47PassCurve::FarmLampFactor(S47Three::ToUE(Pivot)); // FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets): a passing craft's curve on the bulb, its glow with it (exactly 1 else)
+   if(S.BarnK>0)S.BarnK*=S47PassCurve::FarmLampFactor(S47Three::ToUE(Pivot)); // FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets): a passing craft's curve on the bulb, its glow with it (exactly 1 else; asked, and counted, only while lit)
    if(auto* D=S.BulbMat.Get())
    {
     D->SetScalarParameterValue(TEXT("EmissivePower"),float(3.*S.BarnK));
@@ -476,7 +476,7 @@ namespace S47FarmLights
    S.HouseWhy=bEvent?TEXT("the night's light in an empty house"):bTimer?TEXT("the timer, dusk to 22:30"):bOutTonight?TEXT("out since one came up to it tonight"):TEXT("off");
    double K=bTimer||bEvent?Flicker(S.HouseNear,S.T+17.):0.;
    if(S.HouseNear>.75)K=0; // the bulb goes with something that close
-   K*=S47PassCurve::FarmLampFactor(S47Three::ToUE(Lamp)); // FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets): the room's lamp, its bowl and the window's glow on the curve (exactly 1 else)
+   if(K>0)K*=S47PassCurve::FarmLampFactor(S47Three::ToUE(Lamp)); // FARM-PASS-LAMPS-20261204 (only while lit, so the pass's count is honest) (s47.near.LampsCrickets): the room's lamp, its bowl and the window's glow on the curve (exactly 1 else)
    S.HouseK=K;
    const double Far=Away(Lamp);
    Show(S.Bowl.Get(),Far<200);
