@@ -147,8 +147,9 @@ namespace S47HiveAuthor
  SIGNAL47_API FString OpsMarkLine(const S47HiveMark::FMark& Mk,double Mhz,bool bBearing,double Deg,int32 RangeLy);
  SIGNAL47_API double OpsStamp(const S47HiveMark::FMark& Mk,double Now,double DueClock,bool bTheMinute);
  // N-43 (s47.hive.OpsYou, default 1): week 4 (the mark's FourthIsYou) the OPS line's bearing is from SARO to where the player stood on
- // the row's own hour (a small ring, one place per hour of the clock, kept per night), whole degrees, 000 at SARO, never 47 (as AuWhole).
+ // the row's own hour if that hour has passed, otherwise where the player is now (a small ring, one place per hour of the clock, kept per night), whole degrees, 000 at SARO, never 47 (as AuWhole).
  // 0: as before (the bearing only while the player is out, else ---).
+ SIGNAL47_API int32 OpsYouWhole(double Deg); // the bearing as written (never 47)
  SIGNAL47_API bool OpsYouOn();
  SIGNAL47_API void OpsYouNote(int32 Night,double Clock,double X,double Z);                        // the player's place now
  SIGNAL47_API bool OpsYouAt(int32 Night,double Clock,double& OutX,double& OutZ);                  // the place on that hour of that night

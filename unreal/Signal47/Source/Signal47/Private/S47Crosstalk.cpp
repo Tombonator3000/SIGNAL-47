@@ -1404,7 +1404,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					const bool bOut = bPlayer && !FS47FieldRadio::InSaroBuilding(M) && FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > 150.;
 					if (bOut) { bBrg = true; Deg = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Player.X, Player.Y); Metres = FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)); }
 					else { bBrg = false; Range = 0; }
-					// N-43 (s47.hive.OpsYou): the bearing is where the player stood on the row's own hour (else here, else ---); at SARO 000
+					// N-43 (s47.hive.OpsYou): the bearing is where the player stood on the row's own hour if it has passed, else where the player is now, else ---; at SARO 000
 					if (S47HiveAuthor::OpsYouOn())
 					{
 						double Yx = Player.X, Yz = Player.Y, Dg = 0., Mt = 0.;
@@ -1412,7 +1412,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 						if ((bAt || bPlayer) && S47HiveAuthor::OpsYouBearing(true, Yx, Yz, Dg, Mt))
 						{
 							bBrg = true; Deg = Dg; Metres = Mt; Range = S47HiveMark::RangeNow(Seed(), Night);
-							UE_LOG(LogTemp, Display, TEXT("S47: ops: the fourth's bearing is the player's at %02d:%02d (%03d, %.1f km)"), int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 3600, int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 60 % 60, int32(Deg + .5) % 360, Mt / 1000.);
+							UE_LOG(LogTemp, Display, TEXT("S47: ops: the fourth's bearing is the player's at %02d:%02d (%03d, %.1f km)"), int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 3600, int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 60 % 60, S47HiveAuthor::OpsYouWhole(Deg), Mt / 1000.);
 						}
 					}
 				}
