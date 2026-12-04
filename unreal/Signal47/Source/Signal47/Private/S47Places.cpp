@@ -1111,13 +1111,14 @@ void FS47Places::StepNeedle(double Dt)
     // CheckedBy); the needle keeps looking into it until the fix is taken, its cause settled or its place found
     if(const bool bChecked=Checked(B))
     {
+     const bool bOpenSwitch=S47FieldQuestions::NeedleInCircleOn()&&S47FieldQuestions::NeedleFixOn(); // (no fix to take: dropped as before)
      bool bUnvisited=true,bDone=true;
-     if(S47FieldQuestions::NeedleInCircleOn()&&B.bVisited)
+     if(bOpenSwitch&&B.bVisited)
      {
       FBearing V=B;V.bVisited=false;bUnvisited=Checked(V);
       bDone=F.FieldPay.Has(Ref,TEXT("needle"))||F.HasFinding((TEXT("needle-fix.")+Ref).Left(80))||S47SlipSettled(M,B)||(Def(B.Target)&&bHasFound(B.Target));
      }
-     if(!S47NeedleInstrument::CircleOpen(bChecked,bUnvisited,B.bVisited,bDone,S47FieldQuestions::NeedleInCircleOn()))continue;
+     if(!S47NeedleInstrument::CircleOpen(bChecked,bUnvisited,B.bVisited,bDone,bOpenSwitch))continue;
     }
     double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
     if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
