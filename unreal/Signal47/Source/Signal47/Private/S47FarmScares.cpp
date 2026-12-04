@@ -308,6 +308,8 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
  FString LampWhy=TEXT("off (s47.farm.ScareReadable 0)");
  const auto Took=[&](const TCHAR* Where)
  {
+  static double LastTook=-1e9;const double NowS=FPlatformTime::Seconds();
+  if(NowS-LastTook<30.)return;LastTook=NowS; // a fit that waits on another gate is found again each frame: at most one line per 30 s
   if(ScareReadableOn())UE_LOG(LogS47FarmScares,Display,TEXT("S47 farm scares: the tall one not in the yard lamp's pool (%s); it stands %s"),*LampWhy,Where);
  };
  // NIGHT1-VISIBLE-20261204 s47.farm.ScareReadable: first in the yard lamp's pool while it burns (dusk to dawn), where it stands lit
