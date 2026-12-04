@@ -11,6 +11,19 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47FieldRadio.h"
+#include "S47Flashlight.h"
+#include "S47Gaze.h"
+#include "S47HeldView.h"
+#include "S47Night.h"
+#include "S47SaroLocks.h"
+#include "S47Seen.h"
+#include "S47DoorLoop.h"
+#include "S47Hide.h"
+#include "S47Stress.h"
+#include "S47Taken.h"
+#include "S47World.h"
+#include "Components/PointLightComponent.h"
 #include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Felt, Log, All);
@@ -23,6 +36,15 @@ namespace S47FeltLocal
 		TEXT("steps over the player, louder, dust from the roof, the nearest lamp swings (indoors the room's light jumps); the lamp cutting out puts ")
 		TEXT("the near room or yard lamp out for a few seconds; the crickets stopping is a total silence of 20 s; observer: a figure at the edge of a ")
 		TEXT("yard lamp's light 40-60 m off, never near before night 5 and 22:00. 0: exactly as before."));
+
+	TAutoConsoleVariable<int32> CvFeltOut(TEXT("s47.events.FeltOut"), 1,
+		TEXT("FELT-OUT-20261204 (N-04, the d255 critic: the small outdoor events fired unnoticed): the service door opens only within 60 m ")
+		TEXT("or in sight (120 m), with a creak; the radio crackle on the carried set holds the set up in the picture with its receive lamp lit, ")
+		TEXT("louder and twice; the crickets stop only on foot outdoors, to nothing at once for 20 s; the lamp cutting out with no yard lamp near ")
+		TEXT("puts the flashlight out for 1.6 s. Each watched (S47Gaze, felt:<id>). 0: exactly as before."));
+
+	enum class EOut : uint8 { Door, Walkie, Torch };
+	struct FOutWatch { FString Id, How; EOut Kind = EOut::Door; double Start = 0; FVector At = FVector::ZeroVector; bool bCab = false; };
 
 	enum class EFx : uint8 { Out, Swing };
 	struct FLampFx { FVector At = FVector::ZeroVector; double Start = 0, Secs = 0, Deg = 0; EFx Kind = EFx::Out; };
@@ -38,6 +60,11 @@ namespace S47FeltLocal
 		TArray<FLampFx> Lamps;
 		TArray<FPass> Pass;
 		TArray<FRoomFx> Rooms;
+		// FELT-OUT-20261204
+		TArray<FOutWatch> Watches;
+		double TorchStart = -1, WalkieStart = -1;
+		bool bHushOut = false; // HushUntil is night_hush's (PlayOut), not the omen's
+		TWeakObjectPtr<UPointLightComponent> WalkieLamp;
 		bool Any() const { return Lamps.Num() > 0 || Pass.Num() > 0 || Rooms.Num() > 0; }
 	};
 	FState& G() { static FState S; return S; }
@@ -47,6 +74,242 @@ namespace S47FeltLocal
 }
 
 bool S47FeltEvents::On() { return S47FeltLocal::CvFelt.GetValueOnGameThread() != 0; }
+bool S47FeltEvents::OutOn() { return S47FeltLocal::CvFeltOut.GetValueOnGameThread() != 0; }
+
+// ---------- FELT-OUT: the pure rules ----------
+
+bool S47FeltEvents::DoorMayOpen(bool bShut, double DistM, bool bInView)
+{
+	if (!bShut || !FMath::IsFinite(DistM) || DistM < 0) return false;
+	return DistM <= DoorHeardM || (bInView && DistM <= DoorSeenM);
+}
+
+bool S47FeltEvents::CrackleMay(bool bNearRack, bool bCarried, bool bDriving) { return bNearRack || (bCarried && !bDriving); }
+
+bool S47FeltEvents::TorchOutFair(bool bHunted, bool bChased, bool bHidden) { return !bHunted && !bChased && !bHidden; }
+
+bool S47FeltEvents::HushHeard(bool bOutdoors, bool bDriving) { return bOutdoors && !bDriving; }
+
+float S47FeltEvents::WalkieLampLevel(double T, double Secs, bool bCalm)
+{
+	if (!FMath::IsFinite(T) || T < 0 || Secs <= 0 || T >= Secs) return 0.f;
+	const double Fade = FMath::Clamp((Secs - T) / .5, 0., 1.);
+	if (bCalm) return float(.8 * Fade);
+	// the two crackles (at 0 and 0.9 s): the lamp stutters with each for a third of a second, then holds
+	const auto Stutter = [](double U) { return U >= 0 && U < .35 ? (FMath::Fmod(U, .09) < .05 ? 1. : .35) : -1.; };
+	double K = Stutter(T);
+	if (K < 0) K = Stutter(T - .9);
+	if (K < 0) K = .85;
+	return float(K * Fade);
+}
+
+namespace S47FeltLocal
+{
+	bool OutdoorsNow(US47Main* M) { return M && M->Freeform && M->Freeform->Taken && !M->Freeform->Taken->Indoors(); }
+	bool DrivingNow(US47Main* M) { return M && M->World && M->World->bDriving; }
+	// REVIEW N-04: no unfair darkness: something hunting (the carried set's own reading), the door loop's chase, a taking under way,
+	// or the player hidden (SARO's places, or the farm's: the strain's hidden share)
+	bool TorchFairNow(US47Main* M)
+	{
+		if (!M) return false;
+		const FS47FreeformSession* F = M->Freeform.Get();
+		const bool bHunted = M->FieldRadio.IsValid() && M->FieldRadio->PresenceHunting();
+		const bool bChased = F && ((F->DoorLoop.IsValid() && F->DoorLoop->Chasing()) || (F->Taken.IsValid() && F->Taken->Busy()));
+		const bool bHidden = (F && F->Hide.IsValid() && F->Hide->Hidden()) || (M->Stress.IsValid() && M->Stress->Hidden() >= .5);
+		return S47FeltEvents::TorchOutFair(bHunted, bChased, bHidden);
+	}
+	int32 NightNow(US47Main* M) { return M && M->Freeform ? FS47FreeformSession::NightOf(M->Freeform->Clock()) : 0; }
+	FString PlaceNow(US47Main* M) { return M && M->Web ? M->Web->Area() : FString(); }
+	const TCHAR* const ServiceDoorId = TEXT("doorEast");
+	FVector DoorAt(US47Main* M, const FVector& Fallback)
+	{
+		if (M && M->Web) if (const FS47WebItem* D = M->Web->Item(ServiceDoorId)) return M->Web->ObjAt(D->Node).WorldPosition();
+		return Fallback;
+	}
+	bool CarriedSetAway(US47Main* M, const FVector& PlayerAt, const FVector& Rack)
+	{
+		return M && M->FieldRadio && M->FieldRadio->Owned() && !M->FieldRadio->LeftOut() && Level2D(PlayerAt, Rack) > 22;
+	}
+	void BeginWatch(US47Main* M, EOut Kind, const FString& Id, const FString& How, const FVector& At)
+	{
+		FState& S = G();
+		S.Watches.RemoveAll([&](const FOutWatch& W) { return W.Id == Id; });
+		FOutWatch W; W.Id = Id; W.How = How; W.Kind = Kind; W.Start = S.Now; W.At = At; W.bCab = DrivingNow(M);
+		S.Watches.Add(W);
+		S47Gaze::Watch(TEXT("felt:") + Id, Kind == EOut::Door ? TEXT("door") : Kind == EOut::Walkie ? TEXT("set") : TEXT("lamp"), PlaceNow(M), NightNow(M));
+	}
+	S47Gaze::FSight SightOf(US47Main* M, const FOutWatch& W)
+	{
+		S47Gaze::FSight Sg;
+		if (!M || !M->Player) return Sg;
+		if (W.Kind == EOut::Door)
+		{
+			const FVector Ue = S47Three::ToUE(W.At);
+			const AS47Web* Web = M->Web;
+			Sg = S47Gaze::Sees(M->Player->EyeUE(), M->Player->ForwardUE(), TArrayView<const FVector>(&Ue, 1), S47Gaze::GlanceDeg, S47FeltEvents::DoorSeenM * 100.,
+				[Web](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, TArrayView<UPrimitiveComponent* const>(), 120.); });
+			Sg.Dist /= 100.;
+			return Sg;
+		}
+		if (W.Kind == EOut::Walkie)
+		{
+			// the set held up on the left of the picture: what the eye has of it is where it is drawn, and only while it is drawn
+			const bool bShown = M->FieldRadio && M->FieldRadio->UpInView() && S47HeldView::Resolve(S47HeldView::Gather(M)).bWalkie;
+			const FS47Cam Cam = FS47Cam::Of(M->Player);
+			const FVector At = S47HeldView::At(Cam, S47HeldView::EGear::Walkie, S47HeldView::ESlot::Left);
+			Sg.OffDeg = S47Gaze::OffDeg(Cam.Pos, Cam.Forward, At); Sg.Dist = FVector::Dist(Cam.Pos, At);
+			Sg.bInCone = bShown && Sg.OffDeg >= 0 && Sg.OffDeg <= S47Gaze::GlanceDeg; Sg.bClear = Sg.bInCone;
+			return Sg;
+		}
+		// the flashlight: its beam is the middle of the picture while it is lit in the hand
+		const bool bLit = M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->bOn && !DrivingNow(M);
+		Sg.OffDeg = bLit ? 0. : -1.; Sg.Dist = bLit ? 3. : -1.; Sg.bInCone = Sg.bClear = bLit;
+		return Sg;
+	}
+	void EndWatch(const FOutWatch& W)
+	{
+		const FString Key = TEXT("felt:") + W.Id;
+		const S47Gaze::FWatcher* Wt = S47Gaze::Find(Key);
+		const S47Gaze::EVerdict V = Wt ? Wt->Verdict() : S47Gaze::EVerdict::Missed;
+		const double Secs = Wt ? Wt->Secs : 0.;
+		UE_LOG(LogS47Felt, Display, TEXT("S47: felt %s out: %s, %s (%s %.1fs)"), *W.Id, *W.How, W.Kind == EOut::Torch ? TEXT("in the hand") : TEXT("heard"), S47Gaze::VerdictName(V), Secs);
+		S47Gaze::Close(Key);
+	}
+	void ReleaseFelt(US47Main* M);
+	void ReleaseOut(US47Main* M, bool bQuiet = false)
+	{
+		FState& S = G();
+		if (S.TorchStart >= 0 && M && M->Night && M->Night->Flashlight.IsValid()) M->Night->Flashlight->Sag(0, TEXT("felt_out"));
+		S.TorchStart = -1;
+		if (UPointLightComponent* L = S.WalkieLamp.Get()) { L->SetIntensity(0.f); L->SetVisibility(false); }
+		S.WalkieStart = -1;
+		if (S.bHushOut)
+		{
+			if (S.HushUntil > S.Now && M && IsValid(M->Audio) && M->Audio->Night.IsValid()) M->Audio->Night->Hush(0, 1, .3, .3);
+			S.HushUntil = -1; S.bHushOut = false;
+		}
+		for (const FOutWatch& W : S.Watches) { if (bQuiet) S47Gaze::ClosePrefix(*(FString(TEXT("felt:")) + W.Id), true); else EndWatch(W); }
+		S.Watches.Reset();
+	}
+	void WalkieLampHide()
+	{
+		FState& S = G();
+		if (UPointLightComponent* L = S.WalkieLamp.Get()) { L->SetIntensity(0.f); L->SetVisibility(false); }
+		S.WalkieStart = -1;
+	}
+	void StepOut(US47Main* M, double Dt)
+	{
+		FState& S = G();
+		if (S.bHushOut && S.HushUntil <= S.Now) { S.bHushOut = false; S.HushUntil = -1; }
+		// the walkie's receive lamp, at the held set while it is drawn
+		if (S.WalkieStart >= 0)
+		{
+			const double T = S.Now - S.WalkieStart;
+			const float K = S47FeltEvents::WalkieLampLevel(T, S47FeltEvents::CrackleHoldSecs, S.bCalm);
+			const bool bShown = M && M->Player && M->FieldRadio && M->FieldRadio->UpInView() && S47HeldView::Resolve(S47HeldView::Gather(M)).bWalkie;
+			if (T >= S47FeltEvents::CrackleHoldSecs) WalkieLampHide();
+			else if (UPointLightComponent* L = S.WalkieLamp.Get())
+			{
+				if (bShown)
+				{
+					const FS47Cam Cam = FS47Cam::Of(M->Player);
+					// at the set's top, a little toward the eye: the lamp sits by the antenna
+					const FVector At = S47HeldView::At(Cam, S47HeldView::EGear::Walkie, S47HeldView::ESlot::Left) + Cam.Up * .09 - Cam.Forward * .03;
+					L->SetWorldLocation(S47Three::ToUE(At));
+				}
+				L->SetVisibility(bShown && K > 0);
+				L->SetIntensity(6.f * K);
+			}
+		}
+		// the flashlight out in the hand: down the way a lamp goes out, back with a slow strike (reduced flashes: a dip to 0.4)
+		if (S.TorchStart >= 0)
+		{
+			const double T = S.Now - S.TorchStart;
+			FS47Flashlight* Torch = M && M->Night ? M->Night->Flashlight.Get() : nullptr;
+			if (T >= S47FeltEvents::TorchOutSecs || !Torch || !TorchFairNow(M)) { if (Torch) Torch->Sag(0, TEXT("felt_out")); S.TorchStart = -1; }
+			else Torch->Sag((S.bCalm ? .6 : 1.) * (1. - S47FeltEvents::OutLevel(T, S47FeltEvents::TorchOutSecs, S.bCalm)), TEXT("felt_out"));
+		}
+		// the watchers: a frame each, closed with their line after their seconds
+		for (int32 I = S.Watches.Num() - 1; I >= 0; --I)
+		{
+			const FOutWatch W = S.Watches[I];
+			if (S47Gaze::FWatcher* Wt = S47Gaze::Find(TEXT("felt:") + W.Id)) if (Wt->bActive) Wt->Tick(Dt, SightOf(M, W));
+			if (S.Now - W.Start >= S47FeltEvents::OutWatchSecs) { EndWatch(W); S.Watches.RemoveAt(I); }
+		}
+	}
+}
+
+TOptional<bool> S47FeltEvents::FitsOut(US47Main* M, const FString& Id, const FVector& PlayerAt, const FVector& Anchor, TFunctionRef<bool(const FVector&)> InView)
+{
+	using namespace S47FeltLocal;
+	if (!OutOn() || !M || !M->Web) return {};
+	if (Id == TEXT("service_door_open"))
+	{
+		const FVector At = DoorAt(M, Anchor);
+		return DoorMayOpen(!M->Web->IsDoorOpen(ServiceDoorId), Level2D(PlayerAt, At), InView(At));
+	}
+	if (Id == TEXT("night_hush")) return HushHeard(OutdoorsNow(M), DrivingNow(M));
+	if (Id == TEXT("radio_crackle")) return CrackleMay(Level2D(PlayerAt, Anchor) <= 22, M->FieldRadio && M->FieldRadio->Owned() && !M->FieldRadio->LeftOut(), DrivingNow(M));
+	return {};
+}
+
+bool S47FeltEvents::PlayOut(US47Main* M, const FString& Id, const FVector& Anchor)
+{
+	using namespace S47FeltLocal;
+	if (!OutOn() || !M || !M->Audio || !M->Player) return false;
+	FState& S = G();
+	US47Audio& A = *M->Audio;
+	if (Id == TEXT("service_door_open"))
+	{
+		// the old play opens it (or tries its handle when it is locked); here only the creak with it, and the watch
+		const FVector At = DoorAt(M, Anchor);
+		const bool bOpens = S47SaroLocks::VisitorMayOpen(S47SaroLocks::LockedNow(M, ServiceDoorId));
+		if (bOpens) { FS47Sound O; O.At = At; O.Gain = .55f; O.Rate = .7f; O.Lp = 2200; A.Sfx(TEXT("doorCreak1"), O); }
+		BeginWatch(M, EOut::Door, Id, FString::Printf(TEXT("%s %.0f m off"), bOpens ? TEXT("the door creaks open") : TEXT("the handle tried"), Level2D(M->Player->Pos, At)), At);
+		return false;
+	}
+	if (Id == TEXT("radio_crackle"))
+	{
+		if (!CarriedSetAway(M, M->Player->Pos, Anchor)) return false; // at the rack: the old crackle from the rack
+		const bool bCab = DrivingNow(M);
+		FS47Sound O; O.Gain = .6f; O.Dest = TEXT("radio");
+		A.Sfx(A.Or(TEXT("radio_crackle_short"), TEXT("alienRadio")), O);
+		O.Gain = .45f; O.When = .9f; A.Sfx(A.Or(TEXT("radio_crackle_short"), TEXT("alienRadio")), O);
+		if (!bCab)
+		{
+			M->FieldRadio->DevHoldUp(CrackleHoldSecs);
+			if (!S.WalkieLamp.IsValid() && M->Web)
+			{
+				UPointLightComponent* L = NewObject<UPointLightComponent>(M->Web, NAME_None);
+				L->SetupAttachment(M->Web->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
+				L->SetIntensityUnits(ELightUnits::Candelas); L->SetLightColor(FLinearColor(1.f, .16f, .06f));
+				L->SetAttenuationRadius(45.f); L->SetSourceRadius(.4f); L->SetCastShadows(false); L->SetIntensity(0.f); L->SetVisibility(false);
+				M->Web->AddInstanceComponent(L); L->RegisterComponent();
+				S.WalkieLamp = L;
+			}
+			S.WalkieStart = S.Now;
+		}
+		BeginWatch(M, EOut::Walkie, Id, bCab ? TEXT("the set on the seat, in the cab") : TEXT("walkie lamp"), Anchor);
+		return true;
+	}
+	if (Id == TEXT("night_hush"))
+	{
+		if (!M->Audio->Night.IsValid()) return false;
+		// to nothing at once and held, as the crickets stopping for something real (OnOmen's): not a slow sag to a twentieth
+		M->Audio->Night->Hush(HushSecs, 0.0, .03, 3.0);
+		S.HushAt = S.Now; S.HushUntil = S.Now + HushSecs; S.bHushOut = true;
+		const bool bHeard = HushHeard(OutdoorsNow(M), DrivingNow(M));
+		UE_LOG(LogS47Felt, Display, TEXT("S47: felt night_hush out: the night's bed to nothing for %.0f s, %s"), HushSecs, bHeard ? TEXT("heard (on foot, out of doors)") : TEXT("not heard (indoors or at the wheel)"));
+		if (S47Gaze::LogOn())
+		{
+			S47Gaze::FRecord R; R.Id = Id; R.Kind = TEXT("heard"); R.Place = PlaceNow(M); R.Night = NightNow(M);
+			R.Verdict = bHeard ? S47Gaze::EVerdict::Seen : S47Gaze::EVerdict::Missed; R.Secs = bHeard ? HushSecs : 0.; R.Dist = 0; R.EndedAt = FPlatformTime::Seconds();
+			S47Gaze::Note(R);
+		}
+		return true;
+	}
+	return false;
+}
 
 // ---------- the pure rules ----------
 
@@ -293,6 +556,13 @@ void S47FeltEvents::OnOmen(US47Main* M, ES47OmenChannel Channel, const TCHAR* Wh
 			LampOut(Lit[I], LampOutSecs);
 			UE_LOG(LogS47Felt, Display, TEXT("S47: felt lamp: the yard lamp at %.1f %.1f (%.0f m off) out for %.1f s with the flashlight (%s)"), Lit[I].X, Lit[I].Z, Level2D(Eye, Lit[I]), LampOutSecs, bReal ? TEXT("something real") : TEXT("ordinary"));
 		}
+		// FELT-OUT-20261204 (s47.events.FeltOut; d255: «the lamp cut out, near the line shack», a fifth of a second nobody saw): out on the
+		// land with no yard lamp near, the flashlight in the hand is the lamp, and it goes out properly for TorchOutSecs
+		else if (OutOn() && M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->bOn && !DrivingNow(M) && TorchFairNow(M))
+		{
+			S.LampAt = S.Now; S.TorchStart = S.Now;
+			BeginWatch(M, EOut::Torch, TEXT("lamp"), FString::Printf(TEXT("the flashlight out for %.1f s, no yard lamp near (%s)"), TorchOutSecs, bReal ? TEXT("something real") : TEXT("ordinary")), Eye);
+		}
 		return;
 	}
 	if (Channel == ES47OmenChannel::Hush && Said.StartsWith(TEXT("the crickets stopped")) && S.Now - S.HushAt >= HushGap && M->Audio && M->Audio->Night.IsValid())
@@ -301,7 +571,7 @@ void S47FeltEvents::OnOmen(US47Main* M, ES47OmenChannel Channel, const TCHAR* Wh
 		const int32 NightNo = M->Freeform ? FS47FreeformSession::NightOf(M->Freeform->Clock()) : 0;
 		if (!bReal && S.GustHushNight == NightNo) return;
 		if (!bReal) S.GustHushNight = NightNo;
-		S.HushAt = S.Now; S.HushUntil = S.Now + HushSecs;
+		S.HushAt = S.Now; S.HushUntil = S.Now + HushSecs; S.bHushOut = false;
 		FS47Ambience& Night = *M->Audio->Night;
 		// at once and to nothing, held HushSecs, then back over a few seconds; an ordinary gust leaves the indoor bed alone, as the soundscape does
 		if (bReal) Night.Hush(HushSecs, 0.0, .03, 3.0);
@@ -314,9 +584,16 @@ void S47FeltEvents::Step(US47Main* M, double Dt)
 {
 	using namespace S47FeltLocal;
 	FState& S = G();
-	if (!On()) { if (S.Any() || S.HushUntil > S.Now) Release(M); return; }
-	if (FMath::IsFinite(Dt) && Dt > 0) S.Now += FMath::Min(Dt, .25);
+	const double StepDt = FMath::IsFinite(Dt) && Dt > 0 ? FMath::Min(Dt, .25) : 0.;
+	S.Now += StepDt;
 	S.bCalm = M && M->Flow && M->Flow->bCalmFlash;
+	// FELT-OUT-20261204 (its own switch): the set's lamp, the flashlight out, the held hush, the watchers; all given back at once with it 0
+	if (S.WalkieStart >= 0 || S.TorchStart >= 0 || S.Watches.Num() > 0 || S.bHushOut)
+	{
+		if (OutOn()) StepOut(M, StepDt);
+		else ReleaseOut(M);
+	}
+	if (!On()) { if (S.Any() || (S.HushUntil > S.Now && !S.bHushOut)) ReleaseFelt(M); return; }
 	S.Pass.RemoveAll([&](const FPass& O) { return O.Until < S.Now; });
 	S.Lamps.RemoveAll([&](const FLampFx& L) { return S.Now - L.Start >= L.Secs; });
 	for (int32 I = S.Rooms.Num() - 1; I >= 0; --I)
@@ -334,14 +611,20 @@ void S47FeltEvents::Step(US47Main* M, double Dt)
 
 void S47FeltEvents::Release(US47Main* M)
 {
-	using namespace S47FeltLocal;
+	S47FeltLocal::ReleaseOut(M);
+	S47FeltLocal::ReleaseFelt(M);
+}
+
+void S47FeltLocal::ReleaseFelt(US47Main* M)
+{
 	FState& S = G();
 	// rooms relit only where the darkness is still ours (REVIEW F4)
 	for (const FRoomFx& R : S.Rooms) if (R.bDark && M && M->RoomLights && M->RoomLights->DarkSerialOf(R.Room) == R.Serial) M->RoomLights->SetDark(R.Room, false);
 	S.Rooms.Reset(); S.Lamps.Reset(); S.Pass.Reset();
 	// a held silence let go (REVIEW F6): the night's bed back at once
-	if (S.HushUntil > S.Now && M && IsValid(M->Audio) && M->Audio->Night.IsValid()) M->Audio->Night->Hush(0, 1, .3, .3);
-	S.HushUntil = -1; S.GustHushNight = MIN_int32;
+	if (S.HushUntil > S.Now && !S.bHushOut && M && IsValid(M->Audio) && M->Audio->Night.IsValid()) M->Audio->Night->Hush(0, 1, .3, .3);
+	if (!S.bHushOut) S.HushUntil = -1;
+	S.GustHushNight = MIN_int32;
 	// the Director's far figure hidden and its felt state let go (REVIEW F3)
 	if (M && M->Freeform && M->Freeform->Director) M->Freeform->Director->ResetFelt();
 }
@@ -427,5 +710,41 @@ bool S47FeltEvents::SelfTest(TArray<FString>& Lines)
 	G() = Keep;
 	Check(Var && KOn == 0.f && KOther == 1.f && !SwOn.IsNearlyZero() && KOff == 1.f && SwOff.IsNearlyZero(),
 		TEXT("s47.events.Felt 0: a lamp put out and swung stays exactly as its owner has it (factor 1, no swing); 1: out, and only that lamp"));
+
+	// FELT-OUT-20261204, in named parts
+	// (a) the service door: d255 opened it 500 m off; now only heard (60 m) or seen (120 m), and only when shut
+	Check(DoorMayOpen(true, 30, false) && DoorMayOpen(true, 59.9, false) && !DoorMayOpen(true, 61, false) && DoorMayOpen(true, 110, true)
+		&& !DoorMayOpen(true, 130, true) && !DoorMayOpen(true, 500, false) && !DoorMayOpen(false, 10, true) && !DoorMayOpen(true, -1, true),
+		TEXT("felt out (a) service door: heard within 60 m or in sight within 120 m, shut; never 500 m off (d255), never when already open"));
+	// (b) the crickets: on foot out of doors only
+	Check(HushHeard(true, false) && !HushHeard(true, true) && !HushHeard(false, false),
+		TEXT("felt out (b) night_hush: heard on foot out of doors; not at the wheel, not indoors"));
+	Check(CrackleMay(true, false, false) && CrackleMay(true, true, true) && CrackleMay(false, true, false) && !CrackleMay(false, true, true) && !CrackleMay(false, false, false),
+		TEXT("felt out (b2) radio_crackle: at the rack as before; on the carried set on foot; it waits at the wheel"));
+	Check(TorchOutFair(false, false, false) && !TorchOutFair(true, false, false) && !TorchOutFair(false, true, false) && !TorchOutFair(false, false, true),
+		TEXT("felt out (e) the flashlight is never put out while something hunts or chases the player, nor while they are hidden"));
+	// (c) the walkie's lamp: lit through the hold, stutters with the crackles, out after
+	bool bLampIn = true; int32 Dims = 0; bool bWasDim = false;
+	for (double T = 0; T < CrackleHoldSecs; T += .01)
+	{
+		const float K = WalkieLampLevel(T, CrackleHoldSecs, false);
+		bLampIn &= K >= 0.f && K <= 1.f;
+		const bool bDim = K < .5f && T < 1.4;
+		if (bDim && !bWasDim) ++Dims;
+		bWasDim = bDim;
+	}
+	Check(bLampIn && Dims >= 4 && WalkieLampLevel(2.5, CrackleHoldSecs, false) > .8f && WalkieLampLevel(CrackleHoldSecs, CrackleHoldSecs, false) == 0.f
+		&& WalkieLampLevel(-.1, CrackleHoldSecs, false) == 0.f && WalkieLampLevel(1.5, CrackleHoldSecs, true) > .7f && WalkieLampLevel(.05, CrackleHoldSecs, true) == WalkieLampLevel(.1, CrackleHoldSecs, true),
+		FString::Printf(TEXT("felt out (c) walkie lamp: %d stutters with the two crackles, lit through the hold, out after; calm flashes steady"), Dims));
+	// (d) the switch: 0 gives the old rule (unset) and the old play (false) for each of the four
+	IConsoleVariable* OutVar = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.events.FeltOut"));
+	const int32 OutWas = OutVar ? OutVar->GetInt() : 1;
+	if (OutVar) OutVar->Set(0, ECVF_SetByCode);
+	bool bOffOld = true;
+	if (!OutOn())
+		for (const TCHAR* Id : { TEXT("service_door_open"), TEXT("night_hush"), TEXT("radio_crackle"), TEXT("rack_click") })
+			bOffOld &= !FitsOut(nullptr, Id, FVector::ZeroVector, FVector::ZeroVector, [](const FVector&) { return true; }).IsSet() && !PlayOut(nullptr, Id, FVector::ZeroVector);
+	if (OutVar) OutVar->Set(OutWas, ECVF_SetByCode);
+	Check(OutVar && bOffOld, TEXT("felt out (d) s47.events.FeltOut 0: every small hint keeps its old rule and its old play"));
 	return bOk;
 }
