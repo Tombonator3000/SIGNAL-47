@@ -628,7 +628,7 @@ bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Grou
  ContourArea=Mn->Web->Area();
  ContourKm=BC::Flat(Mid-Feet).Size()/1000.;
  Contour=BC::FAct();Contour.Phase=BC::EPhase::Hold;
- ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);
+ ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);ContourSight.Reset(); // (GAZE-RATE-20261205: drawn afresh)
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation shows over %s (%s), %.1f km off, %.0f m over the eye (raised %.0f m for the outline), %.0f degrees off the view"),
   *ContourId,*ContourName,ContourKm,ContourAt[BC::Lights/2].Y-Cam.Pos.Y,Raise,BC::OffView(Feet,Cam.Forward,Mid));
  return true;

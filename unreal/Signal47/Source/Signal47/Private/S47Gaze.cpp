@@ -605,12 +605,12 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 			}
 			return -1.;
 		};
-		bool bCross = true; FString Worst;
+		bool bCross = true; FString Worst; double WorstGap = -1;
 		for (const double Need : { SeenSecs, 5. }) for (const double From : { .02, .51, 1.234, 2.95 })
 		{
 			const double A = Cross(false, Need, From), B = Cross(true, Need, From);
 			bCross &= A > 0 && B > 0 && B >= A - 1e-6 && B - A <= SampleEvery + 1. / 60. + 1e-6;
-			if (Worst.IsEmpty() || B - A > 0.05) Worst = FString::Printf(TEXT("%.0f s from %.2f: %.3f against %.3f"), Need, From, A, B);
+			if (B - A > WorstGap) { WorstGap = B - A; Worst = FString::Printf(TEXT("largest gap %.3f s: %.0f s from %.2f, %.3f against %.3f"), WorstGap, Need, From, A, B); }
 		}
 		Check(bCross, FString::Printf(TEXT("rate part 3: 1 s and 5 s of looking are reached at most one draw later than counted every frame (%s)"), *Worst));
 		// part 4: the switch, and the first draw at once

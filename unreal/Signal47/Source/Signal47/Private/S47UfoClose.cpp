@@ -257,19 +257,16 @@ namespace S47UfoCloseLocal
 		const S47SaroAnchors::FAnchor& West = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::RoofWest);
 		Out.Add({ FVector(West.StageX, 0, West.StageZ), TEXT("saro:roof_west"), TEXT("the land west of the station") });
 	}
-	// GAZE-RATE-20261205 (s47.perf.GazeRate): kept while the craft and every part of it stand (built again for another craft or a part
-	// gone); with 0 built every call, as before
+	// GAZE-RATE-20261205 (s47.perf.GazeRate): asked every call (PhotoParts' filter: shown, visible, Lamp4 lit, the hull's frame), so
+	// always the very list of 0; with 1 the result goes into one kept array (asked only at the 10 Hz draws and the outline's rise)
 	TArrayView<UPrimitiveComponent* const> CraftParts()
 	{
-		static S47Gaze::FParts Kept;
+		static TArray<UPrimitiveComponent*> Kept;
 		FS47UfoPresentation* U = G().Ufo.Get();
-		if (!Kept.Fresh(U))
-		{
-			TArray<UPrimitiveComponent*> Out;
-			if (U) for (UStaticMeshComponent* C : U->PhotoParts()) Out.Add(C);
-			Kept.Set(U, Out);
-		}
-		return Kept.View();
+		if (!U) Kept.Reset();
+		else if (S47Gaze::RateOn()) U->PhotoPartsInto(Kept);
+		else { Kept.Reset(); for (UStaticMeshComponent* C : U->PhotoParts()) Kept.Add(C); }
+		return TArrayView<UPrimitiveComponent* const>(Kept);
 	}
 	bool ClearLine(US47Main* M, const FVector& From, const FVector& To, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
 	{
