@@ -25,6 +25,7 @@
 #include "S47Places.h"
 #include "S47Rhythm.h"
 #include "S47ForcedGlance.h"
+#include "S47TruckVisited.h"
 #include "S47SaroAnchors.h"
 #include "S47AnchorActs.h"
 #include "S47TownAnchors.h"
@@ -613,6 +614,7 @@ void FS47WeekCase::Step(double Dt)
  S47TownAnchors::StepFrame(M,Dt); // ANCHOR-TOWN-20261204: Caliche's Seats, the act up, night 29's refuge light
  S47AnchorActs::StepFrame(M,Dt); // ANCHOR-ACTS-20261204: the acts of SARO's and the road's anchors that were data only
  S47ForcedGlance::Step(M); // FORCED-GLANCE-20261203: a promised glance given when due (its refusals asked again)
+ S47TruckVisited::Step(M); // TRUCK-VISITED-20261205 (N-20, s47.dread.TruckVisited): the parked truck found lit, on a carrier, turned
  if(S.Phase!=EPhase::Done)
  {
   const EPhase Was=S.Phase;

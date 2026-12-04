@@ -143,6 +143,7 @@
 #include "S47CameraMoment.h"
 #include "S47Glance.h"
 #include "S47ForcedGlance.h"
+#include "S47TruckVisited.h"
 #include "S47Shot.h"
 #include "S47DirectorCam.h"
 #include "S47ShotStills.h"
@@ -867,6 +868,8 @@ void AS47HUD::Start()
 		bOk &= S47Glance::SelfTest(Lines); // (GLANCE-20261130: the glance's budget, cooldown, teach-then-cue and refusals)
 		S47SelfTestStep(TEXT("S47ForcedGlance::SelfTest"));
 		bOk &= S47ForcedGlance::SelfTest(Lines); // (FORCED-GLANCE-20261203: the ease and its clamps, the reach, once a week, near contact)
+		S47SelfTestStep(TEXT("S47TruckVisited::SelfTest"));
+		bOk &= S47TruckVisited::SelfTest(Lines); // (TRUCK-VISITED-20261205: the gates, the unseen time, the heading, the turn's clearance, the second turn catches)
 		S47SelfTestStep(TEXT("S47Shot::SelfTest"));
 		bOk &= S47Shot::SelfTest(Lines); // (SHOT-BEAT-01: the director shot's pose, weight, reduced motion and limits)
 		S47SelfTestStep(TEXT("S47DirectorCam::SelfTest"));

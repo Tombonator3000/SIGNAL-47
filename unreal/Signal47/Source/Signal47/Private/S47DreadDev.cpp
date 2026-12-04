@@ -5,6 +5,7 @@
 #include "S47FieldRadio.h"
 #include "S47Main.h"
 #include "S47DreadBlink.h"
+#include "S47TruckVisited.h"
 
 // F10 "Dread sound (T)" (DREAD-20261110, Tom: Horror Ambience as the ground under a scary meeting, Horror Screamers cut in the
 // moment something is seen). Each line plays one part by itself, whatever was heard last, so that the levels in
@@ -38,5 +39,12 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   const bool bOk=B&&FS47DreadBlink::On();
   if(bOk)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Forced);
   Tell(bOk,bOk?FString(TEXT("the black moment comes a second after the menu is shut")):FString(TEXT("no Freeform game, or s47.dread.Blink is 0")));
+ });
+ // TRUCK-VISITED-20261205 (N-20, s47.dread.TruckVisited): forced for pictures (the night, the hour, the draw, the distance and the unseen time aside)
+ E.AddFreeform(Group,TEXT("Dread: the truck has had a visit"),TEXT("the parked truck now: headlights on, the radio on a carrier, turned toward tonight's Hive place if clear; the first key turn fails; log 'S47: truck visited'"),[this]
+ {
+  FString Out;
+  const bool bOk=S47TruckVisited::Force(M,Out);
+  Tell(bOk,bOk?FString::Printf(TEXT("FORCED: %s"),*Out):Out);
  });
 }
