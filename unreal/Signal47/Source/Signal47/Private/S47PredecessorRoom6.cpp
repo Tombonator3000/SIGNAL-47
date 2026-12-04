@@ -41,6 +41,9 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "S47Figures.h"
 #include "TextureResource.h"
 
 namespace S47Room6Reyes
@@ -292,7 +295,7 @@ FString FS47Predecessor::Room6WindowRecord(const FString& Clock,bool bOpened)
 void FS47Predecessor::StepRoom6(double Dt)
 {
  if(!M||!M->Freeform)return;
- if(!Room6On()){if(bRoom6Dressed)UndressRoom6();return;}
+ if(!Room6On()){WallFigEnd();if(bRoom6Dressed)UndressRoom6();return;}
  auto& F=*M->Freeform;
  BindRoom6();
  // The morning after night 21: his postcard, by post (or into the OPS tray where a game has no post), once, and not to a player who
@@ -312,7 +315,7 @@ void FS47Predecessor::StepRoom6(double Dt)
  const bool bIn=M->World&&M->World->Area==R6::RoomArea();
  if(bIn!=bInRoom6){bInRoom6=bIn;if(bIn)Room6Entered();else Room6Left();}
  // N-55: the cards read, the paper shut, and the shadow; then the handle
- if(!bIn){bWallRead=bWallModalWas=false;if(bWallShadowed&&!bWallTried)bWallShadowed=false;return;} // (out of the room: the wait starts over; it is once a visit)
+ if(!bIn){WallFigEnd();bWallRead=bWallModalWas=false;if(bWallShadowed&&!bWallTried)bWallShadowed=false;return;} // (out of the room: the wait starts over; it is once a visit)
  const bool bModal=M->ModalOpen();
  const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
  const int32 Night=F.NightOf(F.Clock()-3600);
@@ -320,9 +323,11 @@ void FS47Predecessor::StepRoom6(double Dt)
  {
   bWallRead=false;bWallShadowed=true;bWallTried=false;WallSince=0;WallBack=-1;
   if(M->Room6)M->Room6->WallSweep(WallSweepS);
+  WallFigStart();
   UE_LOG(LogTemp,Display,TEXT("S47: room 6: a shadow over the wall by the door after the cards were read (night %d)"),Night);
  }
  bWallModalWas=bModal;
+ WallFigStep(Dt);
  if(bWallShadowed&&!bWallTried&&!bModal&&!F.Held())WallSince+=Dt;
  if(WallHandleDue(Room6WallOn(),bWallShadowed,bWallTried,bIn,WallSince))
  {
@@ -337,6 +342,54 @@ void FS47Predecessor::StepRoom6(double Dt)
   FVector At=FVector::ZeroVector;if(M->Room6)if(const FS47Obj Door=M->Room6->Proxy(TEXT("door")))At=Door.WorldPosition();
   FS47MotelNight::PlayHandle(M,At); // (all the way one way, and all the way back)
  }
+}
+
+// ---------- N-55: the body outside the window ----------
+void FS47Predecessor::WallFigStart()
+{
+ WallFigEnd();
+ US47Room6* Room=M?M->Room6.Get():nullptr;AS47Web* W=M?M->Web.Get():nullptr;
+ if(!Room||!W||!M->Player)return;
+ const FS47Obj Win=Room->Proxy(TEXT("window")),Door=Room->Proxy(TEXT("door"));
+ if(!Win||!Door)return;
+ const FVector Wp=Win.WorldPosition(),Inside(M->Player->Pos.X,Wp.Y,M->Player->Pos.Z);
+ FVector Out,Lamp;FS47Predecessor::WallFigPath(Wp,Door.WorldPosition(),Inside,WallFrom,WallTo,Out,Lamp);
+ // a tall person in dark boxes (the town window act's build), too tall for the window: 2.3 m
+ WallFig=MakeShared<FS47Group>(W,TEXT("S47Room6WallShadow"));
+ UMaterialInstanceDynamic* Black=WallFig->Basic(FLinearColor(.003f,.003f,.004f));
+ FS47Node* Body=WallFig->Group(&WallFig->Root());
+ const double Sc=2.3/1.26;
+ const auto Bx=[&](double Wd,double Ht,double X,double Y,double Roll){WallFig->Box(Body,Wd*Sc,Ht*Sc,.05,Black,FVector(X*Sc,(Y+.3)*Sc,0),FVector(0,0,Roll));};
+ Bx(.42,.5,0,-.08,0);Bx(.34,.42,.01,-.5,.02);Bx(.27,.09,-.19,.13,.42);Bx(.27,.09,.19,.12,-.40);Bx(.085,.66,-.29,-.22,.07);Bx(.08,.62,.285,-.25,-.05);Bx(.1,.12,0,.26,.03);Bx(.2,.27,.01,.44,.08);
+ WallFig->AddToScene();
+ WallFig->Root().Position=WallFrom;WallFig->Root().Rotation=FVector(0,FMath::Atan2(Out.X,Out.Z),0);WallFig->Root().Apply();
+ // never seen, only its shadow
+ if(USceneComponent* Rc=WallFig->Root().C.Get())
+ {
+  TArray<USceneComponent*> Cs;Rc->GetChildrenComponents(true,Cs);Cs.Add(Rc);
+  for(USceneComponent* C:Cs)if(UPrimitiveComponent* Pc=Cast<UPrimitiveComponent>(C)){Pc->SetCastShadow(true);Pc->bCastHiddenShadow=true;Pc->SetHiddenInGame(true);}
+ }
+ // the neon's flood is a material, not a light: a lamp out there casts the shadow, lit only for the sweep
+ UPointLightComponent* L=NewObject<UPointLightComponent>(W);
+ L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
+ L->SetWorldLocation(S47Three::ToUE(Lamp));L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(4000.f);
+ L->SetLightColor(FLinearColor(1.f,.45f,.6f));L->SetAttenuationRadius(900.f);L->SetSourceRadius(6.f);L->SetCastShadows(true);
+ L->RegisterComponent();WallLamp=L;WallFigT=0;
+}
+void FS47Predecessor::WallFigStep(double Dt)
+{
+ if(WallFigT<0)return;
+ if(!Room6WallOn()){WallFigEnd();return;}
+ WallFigT+=Dt;
+ if(WallFigT>=WallSweepS){WallFigEnd();return;}
+ if(WallFig.IsValid()){WallFig->Root().Position=WallFigAt(WallFrom,WallTo,WallFigT/WallSweepS);WallFig->Root().Apply();}
+}
+void FS47Predecessor::WallFigEnd()
+{
+ WallFigT=-1;
+ if(UPointLightComponent* L=WallLamp.Get())L->DestroyComponent();
+ WallLamp.Reset();
+ if(WallFig.IsValid()){WallFig->RemoveFromScene();WallFig.Reset();}
 }
 
 // ---------- the dressing ----------
@@ -637,6 +690,11 @@ bool FS47Predecessor::Room6SelfTest(TArray<FString>& Lines)
  Check(!WallHandleDue(true,true,false,true,59.9)&&!WallHandleDue(true,true,false,true,60.)&&WallHandleDue(true,true,false,true,60.1)&&!WallHandleDue(true,false,false,true,90)
   &&!WallHandleDue(true,true,true,true,90)&&!WallHandleDue(true,true,false,false,90)&&!WallHandleDue(false,true,false,true,90)&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.motel.Room6Wall"))!=nullptr,
   TEXT("the wall's handle: after 60 s in the room and never before, once, and s47.motel.Room6Wall is there"));
+ {
+  FVector Fr,To,Out,Lamp;WallFigPath(FVector(0,1,0),FVector(2,1,0),FVector(0,1,-3),Fr,To,Out,Lamp);
+  Check(Out.Equals(FVector(0,0,1),1e-6)&&Fr.X<0&&To.X>0&&Fr.Z>0&&To.Z>0&&Lamp.Z>Fr.Z&&WallFigAt(Fr,To,0).Equals(Fr)&&WallFigAt(Fr,To,1).Equals(To)&&WallFigAt(Fr,To,.5).X>Fr.X&&WallFigAt(Fr,To,.5).X<To.X,
+   TEXT("the wall's body crosses outside the window toward the door, its lamp farther out"));
+ }
  Check(US47Room6::SweepNeon(0)>.99&&US47Room6::SweepNeon(.5)<.21&&US47Room6::SweepNeon(1)>.99,TEXT("the neon's sweep dims to a fifth at the middle and is whole at both ends"));
  // The papers: each has its words, and the cards point at a real place (the rest of the far side is FS47Predecessor::SelfTest's).
  bool bDocs=true;

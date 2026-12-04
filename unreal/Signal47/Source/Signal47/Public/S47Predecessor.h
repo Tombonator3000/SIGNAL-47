@@ -4,6 +4,8 @@
 #include "S47DaleLights.h"
 #include "S47Obj.h"
 #include "Widgets/SWidget.h"
+class FS47Group;
+class UPointLightComponent;
 class US47Main;
 class AS47Web;
 class USceneComponent;
@@ -347,6 +349,15 @@ public:
  static constexpr double WallHour=23.,WallSweepS=1.5,WallHandleS=60.;
  // Pure: Hour is the clock's hour 0..24 (23 to 05 is a night's late hours). Only on the edge from a paper open to closed.
  static bool WallShadowDue(bool bOn,int32 Night,double Hour,bool bReadWall,bool bModalNow,bool bModalWas){return bOn&&Night==WallNight&&(Hour>=WallHour||Hour<5.)&&bReadWall&&bModalWas&&!bModalNow;}
+ // Pure: where the body passes, in three's terms (metres, y up): along the wall outside the window, from the far side of it to the door's
+ // side; Out points from the room through the window; Lamp is the lamp's place, farther out and at the window's height.
+ static void WallFigPath(const FVector& Win,const FVector& Door,const FVector& Inside,FVector& From,FVector& To,FVector& Out,FVector& Lamp)
+ {
+  Out=FVector(Win.X-Inside.X,0,Win.Z-Inside.Z).GetSafeNormal();if(Out.IsNearlyZero())Out=FVector(1,0,0);
+  FVector T(-Out.Z,0,Out.X);if(FVector::DotProduct(T,Door-Win)<0)T=-T;
+  From=Win+Out*.55-T*1.8;To=Win+Out*.55+T*1.8;Lamp=Win+Out*2.8+FVector(0,.3,0);
+ }
+ static FVector WallFigAt(const FVector& From,const FVector& To,double Phase){return FMath::Lerp(From,To,FMath::Clamp(Phase,0.,1.));}
  // Pure: more than 60 s after the shadow, still in the room, not tried yet.
  static bool WallHandleDue(bool bOn,bool bShadowed,bool bTried,bool bInRoom,double SinceS){return bOn&&bShadowed&&!bTried&&bInRoom&&SinceS>WallHandleS;}
  static constexpr int32 Room6Day=22; // the morning after night 21: week three is over (the session's day turns at 08:00)
@@ -476,6 +487,12 @@ private:
  // wall and drawn, the snapshot drawn, the thermos made) is done once for each scene (Room6Web), never once a frame.
  void StepRoom6(double Dt=0);
  bool bWallRead=false,bWallModalWas=false,bWallShadowed=false,bWallTried=false;double WallSince=0,WallBack=-1;
+ // N-55 (Tom: felt, not a flicker): a body outside the window, hidden in game but casting its shadow (bCastHiddenShadow), and a lamp
+ // out there lit only for the sweep; it crosses the opening toward the door in WallSweepS, then both are gone (also on leaving the area).
+ TSharedPtr<class FS47Group> WallFig;TWeakObjectPtr<class UPointLightComponent> WallLamp;FVector WallFrom=FVector::ZeroVector,WallTo=FVector::ZeroVector;double WallFigT=-1;
+ void WallFigStart();
+ void WallFigStep(double Dt);
+ void WallFigEnd();
  void BindRoom6();
  void DressRoom6(bool bFull);
  void UndressRoom6();
