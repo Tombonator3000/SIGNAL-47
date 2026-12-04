@@ -44,6 +44,17 @@ namespace
 {
 	FS47Sky* SkyOf(US47Main* M) { return M && M->Life ? M->Life->Sky.Get() : nullptr; }
 
+	// N51-CLOUD-NIGHT-20261205, F10 "Night clouds (T)": the night's clouds as now (the three switches 1) and as before (all 0). Given back
+	// (to 1) when another line starts, if a line here set them.
+	bool bNightCloudsSet = false;
+	void NightClouds(bool bNow)
+	{
+		for (const TCHAR* Name : { TEXT("s47.sky.NightSunFix"), TEXT("s47.clouds.NightGlowFix"), TEXT("s47.clouds.MoonNight") })
+			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(bNow ? 1 : 0, ECVF_SetByConsole);
+		bNightCloudsSet = !bNow;
+		UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches %s (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight)"), bNow ? TEXT("1: now") : TEXT("0: before"));
+	}
+
 	// FAB 23 Nov's stock tank line: the mud there is the winch's (S47EconFollow), so s47.econ.FollowWinch is 1 while that line runs, and
 	// what it was after. bForLine false gives it back, true when there was something to give back.
 	int32 Fab23WinchWas = -1;
@@ -143,6 +154,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 	WorldFixesClear = [this]
 	{
 		FS47Sky::DevMoon = FS47Sky::FDevMoon();
+		if (bNightCloudsSet) NightClouds(true);
 		if (FS47RouteNature* R = FS47RouteNature::Live()) { R->DevBefore(false); R->DevRayTracing(true); }
 		S47TerrainOwned::DevBefore(false);
 		S47Fab1123::DevBefore(false);
@@ -281,6 +293,58 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 			});
 		});
 	});
+
+	// ---- N51-CLOUD-NIGHT-20261205: the night's clouds, now and before (clouds-ref-20261205/PLAN.md) ----
+	// SARO's yard, looking up to the west-southwest (22:30, where the old false sunset lit the clouds orange) or at the moon (01:00, full;
+	// and with no moon, where it would have been). Each picture twice: <name>-now (the three switches 1) and <name>-before (all 0). The
+	// cover is held at .15, the most a night has without the evening's deck (-S47CloudCover=.3 on the command line thickens only the clouds'
+	// own material, for a fuller picture). In a sweep: -S47DevSweep=<dir> "-S47DevSweepGroup=Night clouds (T)".
+	{
+		static const TCHAR* const CloudGroup = TEXT("Night clouds (T)");
+		struct FCloudLine { const TCHAR* Name; const TCHAR* Label; double Hour; bool bMoon; double Az, El, Lit; };
+		static const FCloudLine CloudLines[] = {
+			{ TEXT("night-clouds-2230"), TEXT("Night clouds: 22:30, the old false sunset"), 22.5, false, 0, 0, 0 },
+			{ TEXT("night-clouds-0100-full"), TEXT("Night clouds: 01:00, full moon high in the south-southwest"), 1.0, true, 200, 45, 1. },
+			{ TEXT("night-clouds-0100-nomoon"), TEXT("Night clouds: 01:00, no moon (dark masses against the stars)"), 1.0, true, 200, -20, .02 },
+		};
+		for (const FCloudLine& L : CloudLines)
+		{
+			E.AddFreeform(CloudGroup, L.Label, TEXT("SARO's yard, looking up at the clouds: now, then as before (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight 0)"), [this, L, Steps]
+			{
+				FStage S; S.From = L.Hour; S.To = L.Hour + .5; S.Area = TEXT("saro"); S.Where = [] { return FVector2D(7, 19); };
+				Go(S, [this, L, Steps]
+				{
+					if (!SkyOf(M) || !M->Player) { Tell(false, TEXT("no sky here")); return; }
+					if (L.bMoon) { FS47Sky::DevMoon.bOn = true; FS47Sky::DevMoon.Az = L.Az; FS47Sky::DevMoon.El = L.El; FS47Sky::DevMoon.Lit = L.Lit; FS47Sky::DevMoon.bOld = false; }
+					FS47Sky::DevMoon.CloudCover = .15;
+					NightClouds(true);
+					const auto Aim = [this, L]
+					{
+						if (!M || !M->Player) return;
+						// the moon's place (or where it would be), else 20 degrees up to the west-southwest; on the sky's own frame, near enough
+						const double Az = L.bMoon ? L.Az : 250, El = L.bMoon ? FMath::Max(L.El, 30.0) : 20;
+						M->Player->Yaw = -FMath::DegreesToRadians(Az); M->Player->Pitch = FMath::DegreesToRadians(El);
+						FVector At;
+						if (L.bMoon && L.El > 0) if (FS47Sky* S2 = SkyOf(M); S2 && S2->MoonWorld(At)) AimAt(S47Three::ToThree(At));
+						if (M->Player->Pitch > FMath::DegreesToRadians(35.0)) M->Player->Pitch -= FMath::DegreesToRadians(12.0); // the moon high in the frame, the clouds round it
+					};
+					const FString Name = L.Name;
+					After(.3, [this, Name, Aim, Steps]
+					{
+						Aim();
+						Steps({
+							{ Name + TEXT("-now"), Aim },
+							{ Name + TEXT("-before"), [Aim] { NightClouds(false); Aim(); } },
+							{ FString(), [] { NightClouds(true); } },
+						}, [this, Name]
+						{
+							Tell(true, FString::Printf(TEXT("%s: now and before taken (S47: night clouds lines in the log)"), *Name), 8);
+						});
+					});
+				});
+			});
+		}
+	}
 
 	// ---- PT-ROCKS: each composed group by the road, from the road and from behind ----
 	E.AddFreeform(Group, TEXT("Rocks: what was measured"), TEXT("which families are turned or sunk (Tools/routenature/cut_faces.py), and where each big rock stands"), [this]
