@@ -389,8 +389,34 @@ namespace S47HiveMark
   FLinearColor Halo = FLinearColor::Black; float HaloOpacity = 0.f; bool bScorch = false; // the dust's (or char's) colour wanted
   float DustAlpha = .22f; FLinearColor Dust = FLinearColor(.58f, .50f, .38f); // the settling puffs (NS_S47_Smoke): lit dust, lighter than the ground
   int32 MapSize = 256;                    // the imprint's normal and AO maps, texels a side (~7 mm a texel: the clods resolved)
+ // GROUND-FX3-20261204 (s47.hive.GroundFx3): the round-3 shape and maps (false: exactly GROUND-FX2's). Fractions of the rim's radius.
+ bool bFx3 = false;
+ double WallBand = 0;                    // the wall's steep band just inside its edge (the crisp dark line round the floor)
+ double LipFrac = 0;                     // the scorched lip just outside the edge (pale, AO 1), then the rim's outer slope at RimAO
+ float RimAO = 1.f;                      // the rim's outer slope over the lip's colour (about the ground's own brightness)
+ double GrooveM = 0, GrooveW = 0;        // the floor's two pressed rings: depth (m) and half width (of the rim's radius)
+ int32 Pebbles = 0; double PebbleRM = 0; // small stones shoved out onto the rim (count, the largest radius in m)
  };
  SIGNAL47_API FGroundFx GroundFxLook(const FGroundLook& L, double K);
+ // GROUND-FX3-20261204 (d249: «utseendet er ikke vurdert»; d247/d249 stills: the four read as flat dark puddles; N-12): s47.hive.GroundFx3
+ // (1; under s47.hive.GroundFx): each imprint reads as a deliberate print pressed and burnt into the desert soil, and the four stay apart
+ // so the hook reads in the lamp's cone at 5 m: the rim narrower (GroundFx3RimWiden) and the dust a thin skirt (GroundFx3HaloOver, lower
+ // opacity), so plain ground shows between the prints; the floor about the ground's own brightness and smoother (pressed: roughness
+ // .68, week 4 glazed .55, darker by the burn), a steep wall band with a crisp dark line, a pale scorched lip just outside it (the
+ // decal's Tint), the rim's outer slope back near the ground, two faint pressed rings in the floor, and pebbles shoved out onto the rim
+ // (with contact shadows); the relief's slopes GroundFx3Gain for the grazing lamp. 0: GROUND-FX2's look exactly.
+ SIGNAL47_API bool GroundFx3On();
+ // PHOTO-DECAL-MARKS-20261204 (N-12 follow-up): s47.hive.PhotoDecalMarks (1): a photo's "marks in the ground" claim counts the Hive's four
+ // also while they are drawn as decals (GroundFx hides their walls, so FS47FarmSite::PhotoMarks missed them and the claim needed the
+ // ring's other marks in frame). 0: as before (the visible pieces only).
+ SIGNAL47_API bool PhotoDecalMarksOn();
+ // Pure: a mark drawn as a decal counts in the claim (the switch, the site shown, this mark drawn so).
+ SIGNAL47_API bool PhotoDecalCounts(bool bOn, bool bShown, bool bDrawnAsDecal);
+ // Pure: the claim's box for one such mark: AtUE its middle on the ground (engine cm), HalfCm the print's half width; 2 cm high.
+ SIGNAL47_API FBox PhotoDecalBox(const FVector& AtUE, double HalfCm);
+ inline constexpr double GroundFx3RimWiden = 1.2, GroundFx3HaloOver = 1.15, GroundFx3Gain = 2.4;
+ // Pure: bRound3 false is GroundFxLook(L, K) exactly.
+ SIGNAL47_API FGroundFx GroundFxLook(const FGroundLook& L, double K, bool bRound3);
  // Pure: the imprint's height (m, < 0 pressed in, > 0 pushed up) at Lx, Ly metres from its middle in its own frame; 0 past the rim.
  SIGNAL47_API double GroundFxHeight(const FGroundFx& F, double Lx, double Ly);
  // Pure: the imprint's two maps, MapSize x MapSize, row-major, square to the world (U along world X, V along world Y; metres from the

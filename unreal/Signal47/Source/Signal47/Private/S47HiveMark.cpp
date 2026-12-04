@@ -31,6 +31,8 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvFewer(TEXT("s47.hive.MarkFewer"),1,TEXT("MARK-FEWER-20261203 (Tom 3 Dec 08:45; horror critique 3: fourteen channels make the mark wallpaper): 1 the Hive's mark leaves the notebook (indent, margin, map), the dogs (their three too), the truck's dash pulse and the phone's ring; those do what they did without the mark. The printer had no early mark; its night-29/30 sheet stays, and the sheet's margin dots now follow the kept channels only. Kept: TUNE and its waterfall and readout, the OPS line, the ground, the lights, the sound, the photographs, the dishes. s47.hive.MarkOnly and the picture tests still show a cut channel when they ask for it. 0: every channel as before."));
  TAutoConsoleVariable<int32> MkCvGroundReads(TEXT("s47.hive.GroundReads"),1,TEXT("GROUND-SEEN-20261203 (markworld shots d245: from 5 m with the lamp on them the ground's marks were one faint ring in the dirt; with s47.hive.MarkWorld): 1 the four marks laid as the Hive's mark read as pressed imprints about a metre across (a darker wall, a darkest core, a lighter rim of pressed-up soil, dust pushed out; week 4 fresher and darker with a faint scorch), matte under the lamp's hotspot, laid in the mark's straight line (three 1.85 m apart, the fourth .62 of a step on and half a step inside) and turned round the ring clear of the herd. The ring's other marks as before. 0: exactly as before."));
  TAutoConsoleVariable<int32> MkCvGroundFx(TEXT("s47.hive.GroundFx"),1,TEXT("GROUND-FX-20261203 (Tom 3 Dec: the ground's marks must be real ground effects, not flat cylinders; with s47.hive.GroundReads): 1 each of the four is a deferred decal on the ground itself (M_Fab1123_SurfaceDecal: a FAB soil scan's dirt pressed into a bowl with a raised, lighter, crumbly rim, the inner wall darkest and the floor only a little darker than the ground, by maps made here; GROUND-FX2), a wider decal of lighter dust pushed out (week 4 a char of cracked mud), a little dust settling once when the lamp first falls on them, and in week 4 a faint ember at the fourth. 0, or the decal material not in this build: GroundReads' pieces as before."));
+ TAutoConsoleVariable<int32> MkCvGroundFx3(TEXT("s47.hive.GroundFx3"),1,TEXT("GROUND-FX3-20261204 (N-12; d247/d249 stills: the four read as flat dark puddles; under s47.hive.GroundFx): 1 each imprint reads as a deliberate print pressed and burnt into the soil, and the four stay apart so the hook reads in the lamp's cone at 5 m: a narrower rim and a thin, fainter dust skirt (plain ground between the prints), the floor near the ground's own brightness and smoother (pressed; week 4 glazed and darker by the burn), a steep wall with a crisp dark line, a pale scorched lip outside it, two faint pressed rings in the floor and pebbles shoved out onto the rim. 0: GROUND-FX2's look exactly."));
+ TAutoConsoleVariable<int32> MkCvPhotoDecal(TEXT("s47.hive.PhotoDecalMarks"),1,TEXT("PHOTO-DECAL-MARKS-20261204 (N-12 follow-up): 1 a photo's \"marks in the ground\" claim counts the Hive's four also while they are drawn as decals (s47.hive.GroundFx hides their walls). 0: as before, the visible pieces only (the Hive's decal marks counted only with the ring's other marks in frame)."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -757,12 +759,70 @@ S47HiveMark::FGroundFx S47HiveMark::GroundFxLook(const FGroundLook& L,double K)
  else{X.Halo=Hue(L.Halo,G*1.45f);X.HaloOpacity=float(FMath::Lerp(.40,.48,F));} // the dust pushed out: lighter, rougher
  return X;
 }
+// GROUND-FX3-20261204 (N-12): the round-3 look over GROUND-FX2's (S47HiveMark.h)
+bool S47HiveMark::PhotoDecalMarksOn(){return S47HiveMarkLocal::MkCvPhotoDecal.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::PhotoDecalCounts(bool bOn,bool bShown,bool bDrawnAsDecal){return bOn&&bShown&&bDrawnAsDecal;}
+FBox S47HiveMark::PhotoDecalBox(const FVector& AtUE,double HalfCm)
+{
+ const double H=FMath::Max(HalfCm,1.);
+ return FBox(AtUE-FVector(H,H,1.),AtUE+FVector(H,H,1.));
+}
+bool S47HiveMark::GroundFx3On(){return S47HiveMarkLocal::MkCvGroundFx3.GetValueOnAnyThread()!=0;}
+S47HiveMark::FGroundFx S47HiveMark::GroundFxLook(const FGroundLook& L,double K,bool bRound3)
+{
+ FGroundFx X=GroundFxLook(L,K);
+ if(!bRound3||X.PrintRX<=0.||X.PrintRY<=0.)return X;
+ const double Kk=FMath::Clamp(K,.1,2.),Wr=L.W*.5*Kk,Dr=L.D*.5*Kk,F=FMath::Clamp(L.Fresh,0.,1.);
+ X.bFx3=true;
+ // the rim narrower than GROUND-FX2's and the dust a thin skirt: plain ground between the four (the hook, not one dark smear)
+ const double Pk=1.+GroundFx3RimWiden*(L.RimK-1.);
+ X.PrintRX=Pk*Wr;X.PrintRY=Pk*Dr;
+ X.WallFrac=1./Pk;X.CoreFrac=FMath::Clamp(L.CoreK,0.,1.)/Pk;
+ const double Hk=Pk*GroundFx3HaloOver;
+ X.HaloRX=Hk*Wr;X.HaloRY=Hk*Dr;
+ X.PrintHalfM=FMath::Max(X.PrintRX,X.PrintRY)*1.15+.05;X.HaloHalfM=FMath::Max(X.HaloRX,X.HaloRY)*1.15+.05;
+ // pressed 5.5-9 cm, the lip 2-3 cm up; the slopes for a lamp held at the hip (a grazing light)
+ X.BowlM=(.055+.035*F)*Kk;X.RimUpM=(.02+.012*F)*Kk;X.NormalGain=GroundFx3Gain;
+ const double Rmin=FMath::Min(X.PrintRX,X.PrintRY),Band=Rmin*(1.-X.WallFrac);
+ X.FadeM=.45*Band;X.TearM=.22*Band;
+ X.WallBand=FMath::Clamp(.06*Kk/Rmin,.03,.2); // about 6 cm of steep wall
+ X.LipFrac=.38*(1.-X.WallFrac);              // the pale lip about 4-6 cm wide
+ X.GrooveM=.006*Kk;X.GrooveW=FMath::Max(.014*Kk/Rmin,.005);
+ X.Pebbles=L.bScorch?16:24;X.PebbleRM=.03*Kk;
+ // colours against the ground's brightness: the lip pale (week 4 ash-pale), the rim's slope back near the ground, the floor about the
+ // ground (a little darker the fresher; week 4 burnt darker), only a narrow line at the wall dark; nothing black
+ const float G=GroundFxGroundLum;
+ const auto Hue=[](const FLinearColor& C,float Lum){const float L0=GroundLum(C);return L0>1e-5f?FLinearColor(C.R*Lum/L0,C.G*Lum/L0,C.B*Lum/L0,1.f):FLinearColor(Lum,Lum,Lum,1.f);};
+ const FLinearColor LipC=L.bScorch?FLinearColor::LerpUsingHSV(L.Rim,FLinearColor(.62f,.60f,.56f),.55f):L.Rim;
+ const float LipLum=G*(L.bScorch?1.72f:float(FMath::Lerp(1.50,1.60,F)));
+ X.Tint=Hue(LipC,LipLum);
+ X.RimAO=FMath::Clamp(G*1.08f/LipLum,.3f,1.f);
+ X.CoreAO=FMath::Clamp(G*(L.bScorch?.6f:float(FMath::Lerp(1.,.9,F)))/LipLum,.2f,1.f);
+ X.WallAO=FMath::Clamp(G*(L.bScorch?.3f:.4f)/LipLum,.12f,1.f);
+ X.RoughPit=L.bScorch?.55f:.68f;X.RoughRim=.95f;
+ X.HaloOpacity=L.bScorch?.5f:float(FMath::Lerp(.28,.34,F));
+ return X;
+}
 double S47HiveMark::GroundFxHeight(const FGroundFx& F,double Lx,double Ly)
 {
  if(F.PrintRX<=0.||F.PrintRY<=0.)return 0.;
  const double S=FMath::Sqrt(FMath::Square(Lx/F.PrintRX)+FMath::Square(Ly/F.PrintRY)); // 1 at the rim's outer edge
  if(S>=1.)return 0.;
  const double Wf=FMath::Clamp(F.WallFrac,.3,.97);
+ if(F.bFx3)
+ {
+  // GROUND-FX3: a flat pressed floor (a slight dish, two faint rings), a steep wall over WallBand, a lip steep inside and long outside
+  const double Wb=FMath::Clamp(F.WallBand,.01,.5*Wf);
+  if(S<Wf)
+  {
+   const double T=FMath::SmoothStep(Wf-Wb,Wf,S),Fl=FMath::Min(S/FMath::Max(Wf-Wb,.05),1.);
+   double H=-F.BowlM*(1.-T)*(1.+.12*(1.-Fl*Fl));
+   for(const double Rk:{.36,.68})H-=F.GrooveM*(1.-T)*FMath::Exp(-FMath::Square((S-Rk*(Wf-Wb))/FMath::Max(F.GrooveW,1e-3)));
+   return H;
+  }
+  const double R=(S-Wf)/(1.-Wf),Rc=.3;
+  return F.RimUpM*(R<Rc?FMath::Sin(.5*PI*R/Rc):FMath::Pow(1.-(R-Rc)/(1.-Rc),1.6));
+ }
  if(S<Wf)
  {
   // a floor nearly flat, the wall steepest at its edge (as a hoof or a foot leaves it), the core a little deeper still
@@ -795,12 +855,39 @@ void S47HiveMark::GroundFxMaps(const FGroundFx& F,double Turn,uint32 Seed,TArray
  TArray<double> H;H.SetNumUninitialized(N*N);
  TArray<double> Hc;Hc.SetNumUninitialized(N*N);
  TArray<double> Sv;Sv.SetNumUninitialized(N*N);
+ // GROUND-FX3: pebbles shoved out onto the rim (in the map's world-square metres), their tops pale and their feet shadowed
+ struct FPebble{double X,Y,R;};
+ TArray<FPebble> Pebs;TArray<float> PebTop,PebFoot;
+ if(F.bFx3&&F.Pebbles>0&&F.PebbleRM>0.)
+ {
+  FRandomStream Rs(int32(Seed^0x50ebb1e5u));
+  for(int32 P=0;P<F.Pebbles;++P)
+  {
+   const double Ang=Rs.FRandRange(0.f,2.f*PI),Sp=FMath::Lerp(Wf+.4*(1.-Wf),.96,FMath::Pow(double(Rs.FRand()),1.5)); // (most just past the lip, on the outer slope)
+   const double Lx=FMath::Cos(Ang)*Sp*F.PrintRX,Ly=FMath::Sin(Ang)*Sp*F.PrintRY;
+   Pebs.Add({Lx*Ct-Ly*St,Lx*St+Ly*Ct,F.PebbleRM*double(Rs.FRandRange(.45f,1.f))});
+  }
+  PebTop.Init(0.f,N*N);PebFoot.Init(0.f,N*N);
+ }
  for(int32 J=0;J<N;++J)for(int32 I=0;I<N;++I)
  {
   const double Wx=((I+.5)/N-.5)*Span,Wy=((J+.5)/N-.5)*Span;
   const double Lx=Wx*Ct+Wy*St,Ly=-Wx*St+Wy*Ct;
   const double S=F.PrintRX>0.&&F.PrintRY>0.?FMath::Sqrt(FMath::Square(Lx/F.PrintRX)+FMath::Square(Ly/F.PrintRY)):9.;
   H[J*N+I]=GroundFxHeight(F,Lx,Ly);Hc[J*N+I]=ClodM(S)*2.*Clod(Wx,Wy);Sv[J*N+I]=S;
+  if(F.bFx3)
+  {
+   if(S<Wf)Hc[J*N+I]*=.5; // (the floor pressed smooth)
+   double PbH=0.;float Top=0.f,Foot=0.f;
+   for(const FPebble& Pb:Pebs)
+   {
+    const double D=FMath::Sqrt(FMath::Square(Wx-Pb.X)+FMath::Square(Wy-Pb.Y));
+    if(D>=1.5*Pb.R)continue;
+    if(D<Pb.R){const double U=D/Pb.R;PbH=FMath::Max(PbH,.6*Pb.R*FMath::Sqrt(1.-U*U));Top=FMath::Max(Top,float(FMath::Min(1.,3.*(1.-U*U*U))));}
+    else Foot=FMath::Max(Foot,float(1.-(D-Pb.R)/(.5*Pb.R)));
+   }
+   if(Pebs.Num()){Hc[J*N+I]+=PbH;PebTop[J*N+I]=Top;PebFoot[J*N+I]=Foot;}
+  }
  }
  for(int32 J=0;J<N;++J)for(int32 I=0;I<N;++I)
  {
@@ -810,11 +897,39 @@ void S47HiveMark::GroundFxMaps(const FGroundFx& F,double Turn,uint32 Seed,TArray
   OutNormal[J*N+I]=FColor(uint8(FMath::Clamp(FMath::RoundToInt((Nn.X*.5+.5)*255.),0,255)),uint8(FMath::Clamp(FMath::RoundToInt((Nn.Y*.5+.5)*255.),0,255)),uint8(FMath::Clamp(FMath::RoundToInt(Nn.Z*255.),0,255)),255);
   // the colour: the rim's (AO 1), the inner wall darkest, the floor between; a speckle of the clods in it (crumbs and their gaps)
   const double S=Sv[J*N+I],Q=S/Wf;
-  const double WallW=FMath::SmoothStep(.62,.88,Q),RimW=FMath::SmoothStep(Wf*.97,Wf*1.06,S);
-  const double Pit=FMath::Lerp(double(F.CoreAO),double(F.WallAO),WallW);
   const double Wx=((I+.5)/N-.5)*Span,Wy=((J+.5)/N-.5)*Span;
-  const double Ao=FMath::Clamp(FMath::Lerp(Pit,1.,RimW)*(1.+.18*Clod(Wx*1.7+3.1,Wy*1.7-1.3)),0.,1.);
-  const double Ro=FMath::Lerp(double(F.RoughPit),double(F.RoughRim),RimW);
+  double Ao,Ro;
+  if(F.bFx3)
+  {
+   // GROUND-FX3: the floor near the ground (two faint rings darker), a narrow dark line down the wall, the pale lip, the rim's slope
+   const double Wb=FMath::Clamp(F.WallBand,.01,.5*Wf),Lp=FMath::Max(F.LipFrac,.01);
+   if(S<Wf)
+   {
+    const double Line=FMath::SmoothStep(Wf-1.2*Wb,Wf-.15*Wb,S);
+    double Gr=0.;for(const double Rk:{.36,.68})Gr=FMath::Max(Gr,FMath::Exp(-FMath::Square((S-Rk*(Wf-Wb))/FMath::Max(F.GrooveW,1e-3))));
+    Ao=FMath::Lerp(double(F.CoreAO),double(F.WallAO),Line)*(1.-.22*Gr*(1.-Line));
+    Ro=FMath::Lerp(double(F.RoughPit),1.,Line);
+   }
+   else
+   {
+    const double Up=FMath::SmoothStep(Wf,Wf+.2*Lp,S),Dn=FMath::SmoothStep(Wf+.7*Lp,Wf+1.5*Lp,S);
+    Ao=FMath::Lerp(double(F.WallAO),FMath::Lerp(1.,double(F.RimAO),Dn),Up);
+    Ro=FMath::Lerp(1.,FMath::Lerp(.93,double(F.RoughRim),Dn),Up);
+   }
+   Ao=FMath::Clamp(Ao*(1.+.14*Clod(Wx*1.7+3.1,Wy*1.7-1.3)),0.,1.);
+   if(PebTop.Num())
+   {
+    Ao*=1.-.45*PebFoot[J*N+I];
+    Ao=FMath::Lerp(Ao,.95,double(PebTop[J*N+I]));Ro=FMath::Lerp(Ro,.78,double(PebTop[J*N+I]));
+   }
+  }
+  else
+  {
+   const double WallW=FMath::SmoothStep(.62,.88,Q),RimW=FMath::SmoothStep(Wf*.97,Wf*1.06,S);
+   const double Pit=FMath::Lerp(double(F.CoreAO),double(F.WallAO),WallW);
+   Ao=FMath::Clamp(FMath::Lerp(Pit,1.,RimW)*(1.+.18*Clod(Wx*1.7+3.1,Wy*1.7-1.3)),0.,1.);
+   Ro=FMath::Lerp(double(F.RoughPit),double(F.RoughRim),RimW);
+  }
   OutOrh[J*N+I]=FColor(uint8(FMath::Clamp(FMath::RoundToInt(Ao*255.),0,255)),uint8(FMath::Clamp(FMath::RoundToInt(Ro*255.),0,255)),0,255);
  }
 }
@@ -1351,6 +1466,80 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    Check(bFxFirst&&bFxClear&&FxParts.Whole()&&FxParts.Count()==16&&!FxTwice.Whole()&&FxTwice.Count()==32,
     FString::Printf(TEXT("GroundFx: a scene change resets the site's decal parts (%d left) and Build lays exactly four of each again (%d); without the reset it would be %d and fall back"),bFxClear?0:-1,FxParts.Count(),FxTwice.Count()));
   }
+ }
+ // 12. GROUND-FX3-20261204 (s47.hive.GroundFx3, N-12): the prints apart (the hook), pressed not a puddle, a pale lip, a crisp wall
+ {
+  const IConsoleVariable* F3Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.GroundFx3"));
+  Check(F3Cv&&F3Cv->GetInt()==1&&GroundFx3On(),TEXT("s47.hive.GroundFx3 exists, default 1"));
+  // 12a. off: GROUND-FX2's look exactly
+  bool bF3Off=true;
+  for(const EStage F3St:{EStage::Fourth,EStage::FourthFirst,EStage::Missing,EStage::FourthIsYou})for(const double F3K:{1.,.75})
+  {
+   const FGroundLook F3L=GroundLook(true,F3St);const FGroundFx A=GroundFxLook(F3L,F3K),B=GroundFxLook(F3L,F3K,false);
+   bF3Off&=!B.bFx3&&A.PrintRX==B.PrintRX&&A.PrintRY==B.PrintRY&&A.HaloRX==B.HaloRX&&A.WallFrac==B.WallFrac&&A.BowlM==B.BowlM&&A.RimUpM==B.RimUpM&&A.NormalGain==B.NormalGain
+    &&A.Tint==B.Tint&&A.WallAO==B.WallAO&&A.CoreAO==B.CoreAO&&A.RoughPit==B.RoughPit&&A.HaloOpacity==B.HaloOpacity&&A.FadeM==B.FadeM&&A.TearM==B.TearM&&B.Pebbles==0;
+  }
+  // (the maps follow from the look: with bFx3 false GroundFxHeight and GroundFxMaps take GROUND-FX2's unchanged branches)
+  Check(bF3Off,TEXT("GroundFx3: 0 (bRound3 false) gives GROUND-FX2's look exactly (sizes, colours, relief, roughness, dust; no round-3 fields)"));
+  // 12b. the hook: every two of the four (in the mark's own line, GroundStepM a step) have plain ground between their prints
+  double F3Gap=1e9,F3OldGap=1e9;
+  for(const EStage F3St:{EStage::Fourth,EStage::FourthFirst,EStage::Missing,EStage::FourthIsYou})
+  {
+   const FGroundLook F3L=GroundLook(true,F3St);const FGroundFx X3=GroundFxLook(F3L,1.,true),X2=GroundFxLook(F3L,1.);
+   FVector2D P[4];bool bGap[4]={};int32 Got=0;
+   for(int32 Ix=0;Ix<4;++Ix)if(GroundLine(F3St,Ix,P[Ix],bGap[Ix]))++Got;
+   if(Got<4){F3Gap=-1.;continue;}
+   const auto Reach=[](const FGroundFx& X,const FVector2D& Dir){const double C=Dir.X,Sn=Dir.Y;return 1./FMath::Sqrt(FMath::Square(C/X.PrintRX)+FMath::Square(Sn/X.PrintRY));};
+   for(int32 Ia=0;Ia<4;++Ia)for(int32 Ib=Ia+1;Ib<4;++Ib)
+   {
+    if(bGap[Ia]||bGap[Ib])continue;
+    const FVector2D D=(P[Ib]-P[Ia])*GroundStepM;const double Len=D.Size();const FVector2D U=Len>1e-6?D/Len:FVector2D(1,0);
+    F3Gap=FMath::Min(F3Gap,Len-2.*Reach(X3,U));F3OldGap=FMath::Min(F3OldGap,Len-2.*Reach(X2,U));
+   }
+  }
+  Check(F3Gap>=.08,FString::Printf(TEXT("GroundFx3: the four's prints stand apart, plain ground between every two (at least %.2f m; GROUND-FX2's %.2f m): the hook reads, not one smear"),F3Gap,F3OldGap));
+  // 12c. week 2 along its long axis: the floor about the ground, the wall a narrow dark line, the lip pale, the floor smoother
+  {
+   FGroundFx X=GroundFxLook(GroundLook(true,EStage::Fourth),1.,true);X.Pebbles=0;
+   TArray<FColor> Nm,Om;GroundFxMaps(X,0.,7u,Nm,Om);
+   const int32 Nn=X.MapSize;const double Span=2.*X.PrintHalfM;
+   const auto Tx=[&](double Lx){return FMath::Clamp(int32((Lx/Span+.5)*Nn),0,Nn-1)+(Nn/2)*Nn;};
+   const float TintL=GroundLum(X.Tint);const double Wm=X.WallFrac*X.PrintRX,Bm=X.WallBand*X.PrintRX,Lm=X.LipFrac*X.PrintRX;
+   // (an average over a few texels each way: the clods' speckle)
+   const auto Lum=[&](double Lx){double Sum=0;for(int32 Dx=-2;Dx<=2;++Dx)Sum+=Om[FMath::Clamp(Tx(Lx)+Dx,0,Nn*Nn-1)].R/255.;return float(Sum/5.)*TintL;};
+   const float Floor=Lum(.12*Wm),Wall=Lum(Wm-.35*Bm),Lip=Lum(Wm+.45*Lm),G0=GroundFxGroundLum;
+   const int32 RfFloor=Om[Tx(.12*Wm)].G,RfLip=Om[Tx(Wm+.45*Lm)].G;
+   const int32 NWall=Nm[Tx(Wm-.5*Bm)].R,NOut=Nm[Tx(Wm+.6*(X.PrintRX-Wm))].R;
+   Check(Floor>G0*.85f&&Floor<G0*1.15f&&Wall<G0*.6f&&Lip>G0*1.35f&&RfLip-RfFloor>=45&&NWall<90&&NOut>128&&X.HaloRX<GroundFxLook(GroundLook(true,EStage::Fourth),1.).HaloRX,
+    FString::Printf(TEXT("GroundFx3: week 2 pressed, not a puddle (ground %.2f): floor %.3f, wall line %.3f, lip %.3f; roughness floor %d against lip %d; the wall's normal R %d (leans in), the rim's outer slope R %d"),
+     G0,Floor,Wall,Lip,RfFloor,RfLip,NWall,NOut));
+  }
+  // 12d. pebbles: drawn only on the rim, outside the wall's edge; week 4 the floor burnt darker and glazed
+  {
+   const FGroundFx X=GroundFxLook(GroundLook(true,EStage::FourthIsYou),1.,true);FGroundFx Xn=X;Xn.Pebbles=0;
+   TArray<FColor> Na,Oa,Nb,Ob;GroundFxMaps(X,.7,11u,Na,Oa);GroundFxMaps(Xn,.7,11u,Nb,Ob);
+   const int32 Nn=X.MapSize;const double Span=2.*X.PrintHalfM,Ct=FMath::Cos(.7),St=FMath::Sin(.7);
+   int32 Diff=0,Inside=0;
+   for(int32 J=0;J<Nn;++J)for(int32 I=0;I<Nn;++I)if(Oa[J*Nn+I]!=Ob[J*Nn+I]||Na[J*Nn+I]!=Nb[J*Nn+I])
+   {
+    ++Diff;const double Wx=((I+.5)/Nn-.5)*Span,Wy=((J+.5)/Nn-.5)*Span,Lx=Wx*Ct+Wy*St,Ly=-Wx*St+Wy*Ct;
+    if(FMath::Sqrt(FMath::Square(Lx/X.PrintRX)+FMath::Square(Ly/X.PrintRY))<X.WallFrac*.98)++Inside;
+   }
+   const FGroundFx X2=GroundFxLook(GroundLook(true,EStage::Fourth),1.,true);
+   Check(X.Pebbles>0&&Diff>Nn*Nn/400&&Inside==0&&X.CoreAO*GroundLum(X.Tint)<X2.CoreAO*GroundLum(X2.Tint)&&X.RoughPit<X2.RoughPit,
+    FString::Printf(TEXT("GroundFx3: %d pebbles on week 4's rim (%d texels, %d inside the wall); its floor burnt darker (%.3f against week 2's %.3f) and glazed (roughness %.2f)"),
+     X.Pebbles,Diff,Inside,X.CoreAO*GroundLum(X.Tint),X2.CoreAO*GroundLum(X2.Tint),X.RoughPit));
+  }
+ }
+ // 13. PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's decal marks count in a photo's "marks in the ground" claim
+ {
+  const IConsoleVariable* PdCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.PhotoDecalMarks"));
+  const bool bPdRule=PhotoDecalCounts(true,true,true)&&!PhotoDecalCounts(false,true,true)&&!PhotoDecalCounts(true,false,true)&&!PhotoDecalCounts(true,true,false);
+  const FBox PdBox=PhotoDecalBox(FVector(100.,-50.,20.),80.);
+  const bool bPdBox=PdBox.IsValid&&PdBox.GetCenter().Equals(FVector(100.,-50.,20.))&&FMath::IsNearlyEqual(PdBox.GetSize().X,160.)&&FMath::IsNearlyEqual(PdBox.GetSize().Y,160.)
+   &&FMath::IsNearlyEqual(PdBox.GetSize().Z,2.)&&PhotoDecalBox(FVector::ZeroVector,0.).GetSize().X>0.;
+  Check(PdCv&&PdCv->GetInt()==1&&PhotoDecalMarksOn()&&bPdRule&&bPdBox,FString::Printf(TEXT("PhotoDecalMarks: a Hive mark drawn as a decal counts in the marks claim only with the switch on and the site shown; its box %.0f x %.0f x %.0f cm round its middle (0: the visible pieces only, as before)"),
+   PdBox.GetSize().X,PdBox.GetSize().Y,PdBox.GetSize().Z));
  }
  return bOk;
 }

@@ -553,7 +553,7 @@ void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double
  UMaterialInstanceDynamic* Pm=Gfx.FxPrintMid.IsValidIndex(FxI)?Gfx.FxPrintMid[FxI].Get():nullptr;
  UMaterialInstanceDynamic* Hm=Gfx.FxHaloMid.IsValidIndex(FxI)?Gfx.FxHaloMid[FxI].Get():nullptr;
  if(!Gfx.bFxUsed[FxI]||!Fp||!Fh||!Pm||!Hm)return;
- const S47HiveMark::FGroundFx Gf=S47HiveMark::GroundFxLook(FxGl,FxK);
+ const S47HiveMark::FGroundFx Gf=S47HiveMark::GroundFxLook(FxGl,FxK,S47HiveMark::GroundFx3On()); // (GROUND-FX3-20261204: s47.hive.GroundFx3 0: GROUND-FX2's look)
  const double FxTurn=-FxA; // (the engine's yaw of the old cylinder: its W axis from world X toward world Y)
  const FVector FxAt=S47Three::ToUE(FVector(FxX,FxY,FxZ));
  const FVector2D FxM(FxAt.X*.01,FxAt.Y*.01); // the engine's world X, Y in metres: what the decal material reads
@@ -562,7 +562,7 @@ void FS47FarmSite::LayGroundFx(int32 FxI,double FxX,double FxY,double FxZ,double
  Fh->DecalSize=FVector(Gf.DepthCm,Gf.HaloHalfM*100.,Gf.HaloHalfM*100.);
  for(UDecalComponent* Fd:{Fp,Fh}){Fd->SetFadeScreenSize(Gf.FadeScreen);Fd->SetWorldLocationAndRotation(FxAt,FRotator(-90.,0.,0.));Fd->MarkRenderStateDirty();}
  // the imprint: the bowl, the rim and the dark of the wall and core in its own maps, remade only when its look or its turn changes
- const uint32 FxKeyNow=S47GroundFxLocal::KeyOf({double(FxI),Gf.PrintRX,Gf.PrintRY,Gf.WallFrac,Gf.CoreFrac,Gf.BowlM,Gf.RimUpM,double(Gf.WallAO),double(Gf.CoreAO),FxTurn});
+ const uint32 FxKeyNow=S47GroundFxLocal::KeyOf({double(FxI),Gf.PrintRX,Gf.PrintRY,Gf.WallFrac,Gf.CoreFrac,Gf.BowlM,Gf.RimUpM,double(Gf.WallAO),double(Gf.CoreAO),FxTurn,Gf.bFx3?1.:0.,double(Gf.Pebbles)});
  if(FxKeyNow!=Gfx.FxKey[FxI])
  {
   TArray<FColor> FxNrm,FxOrh;
@@ -1076,6 +1076,26 @@ UPrimitiveComponent* FS47FarmSite::VisitPhotoBody() const
  // D48-20261110: the crab or the tall one, only while it is out and actually drawn (the small ones are the glimpses' own bodies).
  if(!bBodyOut||!VisitBody||!VisitBody->Rendered())return nullptr;
  return VisitBody->Creature.Mesh.Get();
+}
+bool FS47FarmSite::HiveMarkAt(int32 I,FVector& OutThree) const
+{
+ if(I<0||I>=4||!bGrUsed[I]||!Marks.IsValidIndex(I))return false;
+ const UStaticMeshComponent* C=Marks[I].Get();
+ if(!C||!C->IsRegistered())return false;
+ OutThree=S47Three::ToThree(C->GetComponentLocation());
+ return true;
+}
+void FS47FarmSite::PhotoDecalMarks(TArray<FBox>& OutBoxes,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ const bool bOn=S47HiveMark::PhotoDecalMarksOn();
+ for(int32 I=0;I<4;++I)
+ {
+  if(!S47HiveMark::PhotoDecalCounts(bOn,bShown,Gfx.bFxUsed[I])||!Marks.IsValidIndex(I)||!Gfx.FxPrint.IsValidIndex(I))continue;
+  const UStaticMeshComponent* C=Marks[I].Get();const UDecalComponent* D=Gfx.FxPrint[I].Get();
+  if(!C||!D||!D->IsRegistered()||!D->IsVisible())continue;
+  OutBoxes.Add(S47HiveMark::PhotoDecalBox(C->GetComponentLocation(),D->DecalSize.Y*.85)); // (the print's rim, inside the decal's box)
+  OutParts.Add(C); // (its hidden wall: the decal is no primitive; the sight line may end on it)
+ }
 }
 TArray<UPrimitiveComponent*> FS47FarmSite::PhotoMarks() const
 {

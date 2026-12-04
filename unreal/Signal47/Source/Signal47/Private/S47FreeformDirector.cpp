@@ -3089,7 +3089,23 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    const TArray<UPrimitiveComponent*> Marks=M->Freeform->FarmSite->PhotoMarks();
    FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;
    for(const UPrimitiveComponent* C:Marks){Box+=C->Bounds.GetBox();Parts.Add(C);}
-   if(Parts.Num())Boxed(TEXT("marks"),TEXT("marks in the ground"),Box,Parts,false);
+   // PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's four drawn as decals (their walls hidden) count too, each on its
+   // own (BoxSight's one sight line goes to a box's middle: a union with the ring's marks could put it between them); the claim is made
+   // once, on whichever reads largest, the ring's marks together or one decal mark. 0: none of them (the ring's marks as before).
+   TArray<FBox> DecalBoxes;TArray<const UPrimitiveComponent*> DecalParts;M->Freeform->FarmSite->PhotoDecalMarks(DecalBoxes,DecalParts);
+   FBox BestBox=Box;TArray<const UPrimitiveComponent*> BestParts=Parts;
+   if(DecalBoxes.Num())
+   {
+    FVector2D SightC;FBox2D SightB(ForceInit);
+    double Best=Parts.Num()?BoxSight(Box,Parts,SightC,SightB):0.;
+    for(int32 Di=0;Di<DecalBoxes.Num()&&Di<DecalParts.Num();++Di)
+    {
+     const TArray<const UPrimitiveComponent*> One={DecalParts[Di]};
+     const double Sz=BoxSight(DecalBoxes[Di],One,SightC,SightB);
+     if(Sz>Best){Best=Sz;BestBox=DecalBoxes[Di];BestParts=One;}
+    }
+   }
+   if(BestParts.Num())Boxed(TEXT("marks"),TEXT("marks in the ground"),BestBox,BestParts,false);
   }
   // The lights in the high sky (a formation, the lone track): the points drawn, each in the clear of roofs and mesas; three in the
   // frame make a formation, fewer a track.
