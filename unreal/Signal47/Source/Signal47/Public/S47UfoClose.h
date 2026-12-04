@@ -71,18 +71,25 @@ namespace S47UfoClose
 
 	// ---------- 1b the craft from the horizon (pure; CRAFT-HORIZON-20261204, RANKING N-03, KRITIKK 9.4 and threshold 2.3 «awe») ----------
 	// s47.ufo.CraftHorizon (1): on foot, the weekly craft no longer begins out of sight to one side. It first shows low over a known outline
-	// (the mesa south-west of the Alderete place, farm:mesa_light; the dish row, the array's middle; the land west of the station,
-	// saro:roof_west) HorizonMinM to HorizonMaxM off and within HorizonConeDeg of the player's view (the one nearest the middle of the view),
-	// else straight ahead HorizonFallbackM off, raised until the line from the eye clears the ground's edge, HorizonUpM over it. There it
+	// (the mesa south-west of the Alderete place, farm:mesa_light; the land west of the station, saro:roof_west; not the dish row, only
+	// 70 m from the building) HorizonMinM to HorizonMaxM off and within HorizonConeDeg of the player's view (the one nearest the middle of
+	// the view), raised until the line from the eye clears the ground's edge, HorizonUpM over it; with no outline there, no ground met or
+	// no clear line, straight ahead HorizonFallbackM off the same way, else HorizonSkyDeg over the eye (clearly over the skyline). Far off
+	// it is drawn larger (HorizonWidth: about HorizonPx at 1080p, its lights a 14 m craft's), its own 14 m again as it comes in. There it
 	// stands, gliding a little sideways, until the player has looked at it HorizonSeenS (within S47Gaze::SeenDeg, a clear line, counted as
 	// S47Gaze counts), then comes in over ApproachSeconds to where the pass begins (a coming source on the omen: the pass curve dims the
 	// lamps and stops the crickets as it nears, S47OneNear's Pass rises with it) and passes over the player exactly as before (nearest under
 	// 150 m), only without fading in. Not looked at for HorizonWaitS, or the player at the wheel: it goes, and the pass comes as before.
+	// Broken off before it came in (the player left the area, the session ended): not counted as shown or seen, no record; it may come
+	// again that night. The record's first sentence (it stood over the outline) only when it was seen there and the pass went over.
 	// One log line when it comes in or gives up ("S47: ufo close: horizon over <anchor>, gaze seen 3.4s, then over") and a gaze line
 	// ("ufo:horizon"). 0: exactly as before.
 	SIGNAL47_API bool CraftHorizonOn(); // s47.ufo.CraftHorizon
 	constexpr double HorizonMinM = 700., HorizonMaxM = 2600., HorizonConeDeg = 60., HorizonFallbackM = 1500., HorizonUpM = 30.;
 	constexpr double HorizonSeenS = 3., HorizonWaitS = 90., ApproachSeconds = 9., HorizonGlideM = 30., HorizonGlideRate = .1;
+	constexpr double HorizonPx = 32., PxPerRadian = 771., HorizonWidthMax = 120., HorizonSkyDeg = 7.; // 1080p, 70 degrees high: 540 / tan 35
+	SIGNAL47_API double HorizonWidth(double DistM); // the drawn width: 14 m, or HorizonPx on the screen when that is larger (to HorizonWidthMax)
+	SIGNAL47_API double HorizonSkyY(double EyeY);   // the last fallback's height: HorizonSkyDeg over the eye at HorizonFallbackM
 	struct FHorizonCand { FVector At = FVector::ZeroVector; const TCHAR* Id = nullptr; const TCHAR* Name = nullptr; };
 	// The candidate the craft shows over: within the distances and the cone of the flat view, nearest the middle of it. INDEX_NONE: none.
 	SIGNAL47_API int32 HorizonPick(const FVector& Feet, const FVector& ViewForward, TArrayView<const FHorizonCand> Cands);

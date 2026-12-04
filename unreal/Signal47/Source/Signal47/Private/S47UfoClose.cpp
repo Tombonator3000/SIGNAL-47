@@ -78,7 +78,7 @@ namespace S47UfoCloseLocal
 
 	const TCHAR* const CraftActs[] = { TEXT("close_pass"), TEXT("highway_ufo"), TEXT("car_light"), TEXT("landing"), TEXT("flyover") };
 
-	TAutoConsoleVariable<int32> CvHorizon(TEXT("s47.ufo.CraftHorizon"), 1, TEXT("CRAFT-HORIZON-20261204 (RANKING N-03): 1 on foot the weekly craft first shows low over a known outline (the mesa, the dish row, the land west of the station; else straight ahead) 0.7 to 2.6 km off in front of the view, stands there gliding until the player has looked at it 3 s (or 90 s pass), then comes in (the lamps dim and the crickets stop as it nears) and passes over as before. Not looked at in 90 s, or at the wheel: it passes as before. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvHorizon(TEXT("s47.ufo.CraftHorizon"), 1, TEXT("CRAFT-HORIZON-20261204 (RANKING N-03): 1 on foot the weekly craft first shows low over a known outline (the mesa, the land west of the station; else straight ahead) 0.7 to 2.6 km off in front of the view, stands there gliding until the player has looked at it 3 s (or 90 s pass), then comes in (the lamps dim and the crickets stop as it nears) and passes over as before. Not looked at in 90 s, or at the wheel: it passes as before. 0: exactly as before."));
 
 	struct FPass
 	{
@@ -228,8 +228,9 @@ namespace S47UfoCloseLocal
 	}
 	// CRAFT-HORIZON-20261204: the ground's height under a point of the scene (as S47FarmAnchors' own: a trace straight down, the first
 	// visible part of the area shown); FallbackY when nothing is met
-	double GroundUnder(US47Main* M, double X, double Z, double FallbackY)
+	double GroundUnder(US47Main* M, double X, double Z, double FallbackY, bool* bOutHit = nullptr)
 	{
+		if (bOutHit) *bOutHit = false;
 		UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
 		if (!World) return FallbackY;
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47UfoHorizonGround), true);
@@ -239,20 +240,19 @@ namespace S47UfoCloseLocal
 			FHitResult Hit;
 			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) return FallbackY;
 			UPrimitiveComponent* C = Hit.GetComponent();
-			if (!C || (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C))) return S47Three::ToThree(Hit.ImpactPoint).Y;
+			if (!C || (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C))) { if (bOutHit) *bOutHit = true; return S47Three::ToThree(Hit.ImpactPoint).Y; }
 			Q.AddIgnoredComponent(C);
 		}
 		return FallbackY;
 	}
-	// the known outlines of the area (the scene's terms; only the station's land has them: the farm's mesa, the dish row, the land west)
+	// the known outlines of the area (the scene's terms; only the station's land has them: the farm's mesa and the land west of the
+	// station. Not the dish row: its middle is only 70 m from the building, no horizon)
 	void HorizonCands(US47Main* M, TArray<S47UfoClose::FHorizonCand>& Out)
 	{
 		const FString Area = M->Web->Area();
 		if (Area != TEXT("saro")) return;
 		const S47FarmAnchors::FAnchor& Mesa = S47FarmAnchors::MesaCached();
 		if (Mesa.bStage) Out.Add({ S47OpenLand::FromRoad(Area, Mesa.StageX, Mesa.StageZ), TEXT("farm:mesa_light"), TEXT("the mesa") });
-		const S47SaroAnchors::FAnchor& Arr = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::ArchiveWindow); // its Stage: the array's middle
-		Out.Add({ FVector(Arr.StageX, 0, Arr.StageZ), TEXT("saro:array"), TEXT("the dish row") });
 		const S47SaroAnchors::FAnchor& West = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::RoofWest);
 		Out.Add({ FVector(West.StageX, 0, West.StageZ), TEXT("saro:roof_west"), TEXT("the land west of the station") });
 	}
@@ -266,13 +266,17 @@ namespace S47UfoCloseLocal
 	{
 		return S47Gaze::ClearTo(M->Web.Get(), S47Three::ToUE(From), S47Three::ToUE(To), Ignore, SlackUE);
 	}
-	// over the outline: from just over the ground there, raised until the eye's line to it clears the ground's edge, then HorizonUpM more
-	double OverOutline(US47Main* M, const FVector& Eye, const FVector& At, double FeetY)
+	// over the outline: from just over the ground there, raised until the eye's line to it clears the ground's edge, then HorizonUpM more.
+	// False (OutY untouched): no ground met there, or no clear line within 300 m of rise (it would hang hidden behind the outline)
+	bool OverOutline(US47Main* M, const FVector& Eye, const FVector& At, double FeetY, double& OutY)
 	{
-		double Y = GroundUnder(M, At.X, At.Z, FeetY) + 5.;
+		bool bHit = false;
+		double Y = GroundUnder(M, At.X, At.Z, FeetY, &bHit) + 5.;
+		if (!bHit) return false;
 		const TArray<UPrimitiveComponent*> Ignore = CraftParts();
-		for (int32 K = 0; K < 20 && !ClearLine(M, Eye, FVector(At.X, Y, At.Z), Ignore, 2000.); ++K) Y += 15.;
-		return FMath::Max(Y, Eye.Y) + S47UfoClose::HorizonUpM;
+		for (int32 K = 0; K <= 20; ++K, Y += 15.)
+			if (ClearLine(M, Eye, FVector(At.X, Y, At.Z), Ignore, 2000.)) { OutY = FMath::Max(Y, Eye.Y) + S47UfoClose::HorizonUpM; return true; }
+		return false;
 	}
 	bool BeginHorizon(US47Main* M, FPass& P)
 	{
@@ -283,10 +287,16 @@ namespace S47UfoCloseLocal
 		HorizonCands(M, Cands);
 		const int32 I = S47UfoClose::HorizonPick(Me, Cam.Forward, Cands);
 		FVector At = I != INDEX_NONE ? Cands[I].At : S47UfoClose::HorizonAhead(Me, Cam.Forward);
-		At.Y = OverOutline(M, Cam.Pos, At, Me.Y);
+		bool bOutline = I != INDEX_NONE && OverOutline(M, Cam.Pos, At, Me.Y, At.Y);
+		if (!bOutline)
+		{
+			// no outline in front, or it would hang hidden behind it: straight ahead, over the ground there, or clearly over the skyline
+			At = S47UfoClose::HorizonAhead(Me, Cam.Forward);
+			if (!OverOutline(M, Cam.Pos, At, Me.Y, At.Y)) At.Y = S47UfoClose::HorizonSkyY(Cam.Pos.Y);
+		}
 		P.bHorizon = true; P.H = S47UfoClose::FHorizon(); P.HorizonAt = At; P.Now = At;
-		P.HorizonId = I != INDEX_NONE ? Cands[I].Id : TEXT("ahead");
-		P.HorizonName = I != INDEX_NONE ? Cands[I].Name : TEXT("the land ahead");
+		P.HorizonId = bOutline ? Cands[I].Id : TEXT("ahead");
+		P.HorizonName = bOutline ? Cands[I].Name : TEXT("the land ahead");
 		P.Gaze.Begin(TEXT("ufo:horizon"), TEXT("craft"), P.HorizonId, P.Night);
 		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the craft shows on the horizon over %s, %.0f m off, %.0f m over the player's feet"),
 			*P.HorizonId, FVector2D(At.X - Me.X, At.Z - Me.Z).Size(), At.Y - Me.Y);
@@ -303,7 +313,9 @@ namespace S47UfoCloseLocal
 		Fr.GroundTarget = FVector(P.Now.X, P.Now.Y - 40., P.Now.Z);
 		const double Turn = Age * .55;
 		Fr.Forward = FVector(FMath::Sin(Turn), 0, FMath::Cos(Turn));
-		Fr.Seconds = Age; Fr.Width = 14; Fr.Opacity = Opacity;
+		Fr.Seconds = Age; Fr.Opacity = Opacity;
+		// far off it keeps 25 to 40 px on the screen (HorizonWidth), back to its own 14 m as it comes in; its lights stay a 14 m craft's
+		Fr.Width = S47UfoClose::HorizonWidth(FVector::Dist(FS47Cam::Of(M->Player).Pos, P.Now)); Fr.LightWidth = 14;
 		bool bPassMarked = false;
 		const double Pulse = MarkPulse(M, P.Night, Age, .55, .5 + .5 * FMath::Sin(Age * 2.4), &bPassMarked);
 		if (bPassMarked) UcPassMarkedNight = P.Night;
@@ -326,11 +338,13 @@ namespace S47UfoCloseLocal
 			const FVector Pts[] = { P.Now };
 			const S47Gaze::FSight Sight = S47Gaze::Sees(Cam.Pos, Cam.Forward, Pts, S47Gaze::GlanceDeg, S47UfoClose::HorizonMaxM + 800.,
 				[M, &Ignore](const FVector& A, const FVector& B) { return ClearLine(M, A, B, Ignore, 1500.); });
-			P.Gaze.Tick(Dt, Sight);
-			bLooking = !Indoors(M) && Sight.bClear && Sight.OffDeg >= 0 && Sight.OffDeg <= S47Gaze::SeenDeg;
+			// indoors nothing counts (not through the glass either): the gaze line and the coming-in agree
+			const bool bIn = Indoors(M);
+			P.Gaze.Tick(Dt, bIn ? S47Gaze::FSight() : Sight);
+			bLooking = !bIn && Sight.bClear && Sight.OffDeg >= 0 && Sight.OffDeg <= S47Gaze::SeenDeg;
 		}
 		S47UfoClose::HorizonStep(P.H, Dt, bLooking, M->World && M->World->bDriving);
-		if (!P.bHorizonSeen && P.H.Seen >= S47Gaze::SeenSecs) P.bHorizonSeen = P.bSeen = true;
+		if (!P.bHorizonSeen && P.H.Seen >= S47Gaze::SeenSecs) P.bHorizonSeen = true; // (seen as a pass only by the pass's own look)
 		const double Off = FVector2D(P.Now.X - FeetNow.X, P.Now.Z - FeetNow.Z).Size();
 		if (P.H.Phase == S47UfoClose::EHorizon::GiveUp)
 		{
@@ -379,12 +393,21 @@ namespace S47UfoCloseLocal
 		if (S.Ufo) S.Ufo->Hide();
 		Unpost(M, TEXT("ufo:craft"));
 		if (P.Gaze.bActive) P.Gaze.End(); // CRAFT-HORIZON-20261204: its gaze line, if it still held on the horizon
+		if (P.bHorizon)
+		{
+			// broken off on the horizon or coming in (the player left, the session ended): not shown, not seen, no record; the night's
+			// craft may come again (its slot stays taken: the same act asks again)
+			S.Shown.Remove(P.Night);
+			if (S.PassDoneNight == P.Night) S.PassDoneNight = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the craft on the horizon over %s is gone (%s) before it came in, night %d: not counted, it may come again"), *P.HorizonId, Why, P.Night);
+			return;
+		}
 		// what is on paper after: the dry voice, no thought now (round-2 critique). Not seen: only what the gear and the night did, kept
 		// quietly (it counts toward the week's craft through Continue)
 		if (Alive(M) && P.bSeen)
 			M->Freeform->RecordEvidence(FString::Printf(TEXT("lights_trace_craft_d%d"), P.Night),
 				FString::Printf(TEXT("%sSomething went over low at %s, slow, %d feet up or less. No sound at all. Lamps under it turning. The lamp and the radio went while it was over. About %d seconds."),
-					P.bHorizonSeen ? *FString::Printf(TEXT("It stood low over %s first, a long way off, and came in once I had looked at it. "), *P.HorizonName) : TEXT(""),
+					P.bHorizonSeen && P.bFromHorizon && P.T - S47UfoClose::BeforeSeconds >= S47UfoClose::PassSeconds * .5 ? *FString::Printf(TEXT("It stood low over %s first, a long way off, and came in once I had looked at it. "), *P.HorizonName) : TEXT(""),
 					*Hm(P.Clock), int32(FMath::RoundToDouble(P.Alt * 3.28 / 50.) * 50.), int32(S47UfoClose::PassSeconds)));
 		else if (Alive(M) && P.T >= S47UfoClose::BeforeSeconds)
 			M->Freeform->RecordEvidence(S47UfoClose::PassKey(P.Night),
@@ -660,6 +683,8 @@ FVector S47UfoClose::ApproachAt(const FVector& From, const FVector& To, double T
 	const double K = FMath::Clamp(T / ApproachSeconds, 0., 1.);
 	return FMath::Lerp(From, To, K * K * (3. - 2. * K));
 }
+double S47UfoClose::HorizonWidth(double DistM) { return FMath::Clamp(DistM * HorizonPx / PxPerRadian, 14., HorizonWidthMax); }
+double S47UfoClose::HorizonSkyY(double EyeY) { return EyeY + HorizonFallbackM * FMath::Tan(FMath::DegreesToRadians(HorizonSkyDeg)); }
 double S47UfoClose::HorizonPassOpacity(double T) { return FMath::Clamp((PassSeconds - T) / 1.5, 0., 1.); }
 bool S47UfoClose::DevHorizon(US47Main* M)
 {
@@ -1091,6 +1116,9 @@ bool S47UfoClose::SelfTest(TArray<FString>& Lines)
 			bOver &= Nearest < NearM && ApproachAt(A, Start, 0).Equals(A, .01) && ApproachAt(A, Start, ApproachSeconds).Equals(Start, .01) && bCloser
 				&& FVector::Dist(Start, A) < FVector::Dist(A, Feet); // it begins on the horizon's side
 		}
+		const auto Px = [](double D) { return HorizonWidth(D) / D * PxPerRadian; };
+		Check(Px(1500) >= 25 && Px(1500) <= 40 && Px(2600) >= 25 && Px(2600) <= 40 && HorizonWidth(300) == 14 && HorizonWidth(200) == 14 && HorizonWidth(1e5) == HorizonWidthMax
+			&& HorizonSkyY(2) - 2 > 100, TEXT("horizon size: 25 to 40 px at 1080p from 1.5 to 2.6 km, its own 14 m within about 340 m; the skyline fallback well up"));
 		Check(bOver && HorizonPassOpacity(0) == 1 && HorizonPassOpacity(PassSeconds * .5) == 1 && HorizonPassOpacity(PassSeconds) == 0,
 			TEXT("horizon to overhead: comes in all the way to the pass's start, then straight over the player (nearest under 150 m), no fade-in"));
 	}

@@ -20,6 +20,8 @@ public:
 		FVector Forward = FVector(0, 0, -1);
 		double Seconds = 0;
 		double Width = 8;
+		// CRAFT-HORIZON-20261204: the width its lights (the beam's patch, the rim and the fill's reach) are sized by; 0: Width (as before)
+		double LightWidth = 0;
 		double Opacity = 1;
 		double Beam = 0;
 		double NearWhite = 0;
