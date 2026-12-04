@@ -1,6 +1,7 @@
 #include "S47Omen.h"
 
 #include "Misc/CommandLine.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/Crc.h"
 #include "Misc/Parse.h"
 #include "S47Cryptid.h"
@@ -33,6 +34,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Omen, Log, All);
 
 namespace S47OmenLocal
 {
+	// N-22 (Tom, NETTENE week 1 «learn the signs»): 1 nights 1-7 the signs tell the truth: a real source is read by every reader (no miss),
+	// and the ordinary false signs come at most once a night (one half hour of the 22 night ones, drawn from the seed). From night 8 as before.
+	// 0 exactly as before. Pure hashes of the seed, night and slot: no random stream is used or shifted, so a Continue draws the same night.
+	TAutoConsoleVariable<int32> CvWeekOneTrue(TEXT("s47.omen.WeekOneTrue"), 1, TEXT("N-22: 1 (default) nights 1-7 the warning signs are honest: every reader feels a real source (no misses) and an ordinary false sign (gust, loose contact, skip, traffic, shy animal) comes at most once a night. From night 8 as before (about one real source in five missed, about one half hour in two at night with an ordinary sign). 0 as before on every night."));
+	constexpr int32 WeekOneLast = 7;
+	bool WeekOneOn(int32 WeekOne) { return WeekOne < 0 ? CvWeekOneTrue.GetValueOnAnyThread() != 0 : WeekOne != 0; }
 	// Beyond this from the player a source is taken to be in some other area's terms (a site left on other ground), not near.
 	constexpr double FarCut = 1500;
 	// Only something at least this dangerous is an onset: the small things on a roof do not hush a whole night.
@@ -126,8 +133,9 @@ double FS47Omen::SenseFrom(const FVector& Where, const TArray<FS47OmenSource>& I
 	return Best;
 }
 
-bool FS47Omen::MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel)
+bool FS47Omen::MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel, int32 WeekOne)
 {
+	if (Night <= S47OmenLocal::WeekOneLast && S47OmenLocal::WeekOneOn(WeekOne)) return false; // N-22: the first week the signs do not lie by missing
 	// F10's made-up presence and being taken are felt by everything: one is a test, the other is everything at once. The week's case
 	// too (WEEKLY-CASE-20261109, "weekcase:shed"): the yard's lamp and the lantern flicker together, as its beat is written.
 	if (SourceId.IsEmpty() || SourceId == TEXT("dev") || SourceId == TEXT("taken") || SourceId.StartsWith(TEXT("weekcase:")) || Channel == ES47OmenChannel::Count) return false;
@@ -182,7 +190,7 @@ double FS47Omen::BearingOf(const FVector2D& From, const FVector2D& To)
 	return S47OmenLocal::Around(FMath::Atan2(East, North));
 }
 
-bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out)
+bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out, int32 WeekOne)
 {
 	Out = FS47OmenOrdinary();
 	if (!FMath::IsFinite(Clock) || Clock < 0) return false;
@@ -192,7 +200,19 @@ bool FS47Omen::OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out)
 	const double Hour = FMath::Fmod(SlotStart, 86400.0) / 3600.0;
 	const bool bNight = Hour >= 19.0 || Hour < 6.0;
 	// About one half hour in two at night has something ordinary in it, one in eight by day.
-	if (Unit(Key(Seed, Slot, 0x0d1aau)) >= (bNight ? 0.5 : 0.12)) return false;
+	bool bOnly = false;
+	if (bNight && WeekOneOn(WeekOne))
+	{
+		// N-22: nights 1-7 one of the night's 22 half hours (19:00 to 06:00, the night turning over at 08:00) may carry a false sign, the rest none.
+		const int32 Night = FS47FreeformSession::NightOf(SlotStart);
+		if (Night <= WeekOneLast)
+		{
+			const int64 First = int64(Night - 1) * 48 + 16 + 22; // slot of 19:00 on this night
+			if (Slot - First != int64(Key(Seed, Night, 0x22a1u) % 22u)) return false;
+			bOnly = true;
+		}
+	}
+	if (!bOnly && Unit(Key(Seed, Slot, 0x0d1aau)) >= (bNight ? 0.5 : 0.12)) return false;
 	const double Pick = Unit(Key(Seed, Slot, 0x6b1du));
 	ES47Ordinary Kind;
 	if (bNight) Kind = Pick < 0.3 ? ES47Ordinary::Gust : Pick < 0.5 ? ES47Ordinary::Contact : Pick < 0.7 ? ES47Ordinary::Skip : Pick < 0.85 ? ES47Ordinary::Traffic : ES47Ordinary::Shy;
@@ -613,9 +633,9 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 				int32 Here = 0;
 				for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
 				{
-					const bool bMiss = MissesFor(470047, Nt, Id, ES47OmenChannel(Ch));
-					bSteady &= bMiss == MissesFor(470047, Nt, Id, ES47OmenChannel(Ch));
-					bVaries |= bMiss != MissesFor(470047, Nt + 1, Id, ES47OmenChannel(Ch));
+					const bool bMiss = MissesFor(470047, Nt, Id, ES47OmenChannel(Ch), 0);
+					bSteady &= bMiss == MissesFor(470047, Nt, Id, ES47OmenChannel(Ch), 0);
+					bVaries |= bMiss != MissesFor(470047, Nt + 1, Id, ES47OmenChannel(Ch), 0);
 					Missed += bMiss ? 1 : 0; Here += bMiss ? 1 : 0; ++Total;
 				}
 				AllMissed += Here == int32(ES47OmenChannel::Count) ? 1 : 0;
@@ -625,6 +645,53 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 		Check(AllMissed <= 2, TEXT("a real source almost always shows on something"));
 		Check(!MissesFor(470047, 3, TEXT("dev"), ES47OmenChannel::Lamp) && !MissesFor(470047, 3, TEXT("taken"), ES47OmenChannel::Hush) && !MissesFor(1, 1, TEXT("visit"), ES47OmenChannel::Count),
 			TEXT("F10's presence and being taken are felt by everything"));
+		// N-22: nights 1-7 no miss and at most one ordinary sign a night, over many seeds; night 8 on as before; 0 as before; deterministic.
+		{
+			bool bNoMiss = true, bAtMostOne = true, bOneHappens = false, bSame = true, bOld = true;
+			int32 Missed8 = 0, Total8 = 0, Slots8 = 0, Night8Signs = 0;
+			for (int32 Seed = 1; Seed <= 200; ++Seed)
+			{
+				for (int32 Nt = 1; Nt <= 7; ++Nt)
+				{
+					for (const TCHAR* Id : Ids)
+						for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
+							bNoMiss &= !MissesFor(Seed, Nt, Id, ES47OmenChannel(Ch), 1);
+					int32 Signs = 0;
+					for (int32 K = 0; K < 48; ++K)
+					{
+						const double At = (double(Nt - 1) * 86400.0 + 8 * 3600.0) + K * SlotSeconds + 5; // from 08:00, the night's own day
+						FS47OmenOrdinary A, B;
+						const bool bAny = OrdinaryAt(Seed, At, A, 1);
+						bSame &= bAny == OrdinaryAt(Seed, At, B, 1) && A.Kind == B.Kind && A.From == B.From;
+						const double Hour = FMath::Fmod(FMath::Floor(At / SlotSeconds) * SlotSeconds, 86400.0) / 3600.0;
+						if (bAny && (Hour >= 19.0 || Hour < 6.0)) ++Signs;
+					}
+					bAtMostOne &= Signs <= 1;
+					bOneHappens |= Signs == 1;
+				}
+				for (const TCHAR* Id : Ids)
+					for (int32 Ch = 0; Ch < int32(ES47OmenChannel::Count); ++Ch)
+					{
+						const bool bOld8 = MissesFor(Seed, 8, Id, ES47OmenChannel(Ch), 0);
+						bOld &= bOld8 == MissesFor(Seed, 8, Id, ES47OmenChannel(Ch), 1) && bOld8 == MissesFor(Seed, 8, Id, ES47OmenChannel(Ch));
+						Missed8 += bOld8 ? 1 : 0; ++Total8;
+					}
+				for (int32 K = 0; K < 48; ++K)
+				{
+					const double At = 7.0 * 86400.0 + 8 * 3600.0 + K * SlotSeconds + 5; // night 8
+					FS47OmenOrdinary A, B;
+					const bool bAny = OrdinaryAt(Seed, At, A, 1);
+					bOld &= bAny == OrdinaryAt(Seed, At, B, 0) && A.Kind == B.Kind && A.From == B.From && A.Len == B.Len && A.Strength == B.Strength;
+					const double Hour = FMath::Fmod(FMath::Floor(At / SlotSeconds) * SlotSeconds, 86400.0) / 3600.0;
+					if (Hour >= 19.0 || Hour < 6.0) { ++Slots8; Night8Signs += bAny ? 1 : 0; }
+				}
+			}
+			const double Share8 = double(Missed8) / FMath::Max(1, Total8);
+			const double Rate8 = double(Night8Signs) / FMath::Max(1, Slots8);
+			Check(bNoMiss, TEXT("week one true: nights 1 to 7 no reader misses a real source, over 200 seeds"));
+			Check(bAtMostOne && bOneHappens && bSame, TEXT("week one true: at most one ordinary sign a night on nights 1 to 7 (it does happen, and is drawn the same every time)"));
+			Check(bOld && Share8 > 0.13 && Share8 < 0.27 && Rate8 > 0.4 && Rate8 < 0.6, TEXT("week one true: night 8 on is as before (about one in five missed, about one half hour in two ordinary)"));
+		}
 	}
 	// ---- the ordinary causes: drawn from the seed, as often as the real ones, more at night ----
 	{
@@ -634,8 +701,8 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 		{
 			FS47OmenOrdinary A, B;
 			const double At = Slot * SlotSeconds + 7;
-			const bool bAny = OrdinaryAt(470047, At, A);
-			bSame &= bAny == OrdinaryAt(470047, At, B) && A.Kind == B.Kind && A.From == B.From;
+			const bool bAny = OrdinaryAt(470047, At, A, 0);
+			bSame &= bAny == OrdinaryAt(470047, At, B, 0) && A.Kind == B.Kind && A.From == B.From;
 			if (!bAny) continue;
 			const double Hour = FMath::Fmod(Slot * SlotSeconds, 86400.0) / 3600.0;
 			(Hour >= 19 || Hour < 6 ? NightCount : DayCount)++;
@@ -656,7 +723,7 @@ bool FS47Omen::SelfTest(TArray<FString>& Lines)
 		for (int64 Slot = 0; Slot < 48 * 10; ++Slot)
 		{
 			FS47OmenOrdinary A;
-			if (!OrdinaryAt(91, Slot * SlotSeconds + 3, A) || A.Kind != ES47Ordinary::Gust) continue;
+			if (!OrdinaryAt(91, Slot * SlotSeconds + 3, A, 0) || A.Kind != ES47Ordinary::Gust) continue;
 			++GustN;
 			const double Wind = WindFrom(91, int32(Slot / 48) + 1);
 			FromWind += FMath::Abs(FMath::UnwindRadians(A.Bearing - Wind)) < 0.5 ? 1 : 0;
