@@ -1078,7 +1078,8 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	const S47Weather::FLive& L = S47Weather::Live();
 	SSH::WetK = FMath::Max(L.bOn ? float(FMath::Clamp(L.Wet, 0.0, 1.0)) : 0.f, ForcedWet());
 	// the yard's air from close by while the pockets are drawn (the engine's 10 m would keep the pocket one stands in away)
-	if (IConsoleVariable* Start = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")))
+	static IConsoleVariable* StartCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // (FOG-MORE3: looked up once; it was every frame, 500 lookups in a tour)
+	if (IConsoleVariable* Start = StartCv)
 	{
 		const bool bHold = On > 0 && SSH::NightK > .01f && SSH::NearK > 0 && Table().Pocket > 0;
 		if (bHold)
