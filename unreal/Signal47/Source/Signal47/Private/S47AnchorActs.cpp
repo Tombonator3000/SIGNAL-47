@@ -833,6 +833,13 @@ bool S47AnchorActs::ShownAt(FVector& Out)
 	return true;
 }
 
+bool S47AnchorActs::ShownAct(EAct& OutAct, FVector& OutAt)
+{
+	if (!ShownAt(OutAt)) return false;
+	OutAct = S47AnchorActsLocal::Act().Kind;
+	return true;
+}
+
 void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 {
 	using namespace S47AnchorActsLocal;
