@@ -488,6 +488,12 @@ namespace S47BigContour
   for(int32 I=0;I<C.Num();++I){const double O=OffView(Feet,Fwd,C[I].At);if(O<BestOff){Best=I;BestOff=O;}}
   return Best;
  }
+ // BIGNIGHT-CONTOUR-FIRST-20261205: the preferred candidate (the night's place, whose bearing Dale gives) when it lies within the cone, else the old pick.
+ int32 PickPrefer(const FVector& Feet,const FVector& Fwd,TArrayView<const FCand> C,int32 Prefer)
+ {
+  if(C.IsValidIndex(Prefer)&&OffView(Feet,Fwd,C[Prefer].At)<=ConeDeg)return Prefer;
+  return Pick(Feet,Fwd,C);
+ }
  FVector Ahead(const FVector& Feet,const FVector& Fwd){FVector F=Flat(Fwd).GetSafeNormal();if(F.IsNearlyZero())F=FVector(0,0,-1);return Feet+F*AheadM;}
  // Over the outline as the eye sees it: the steepest line from the eye over the land (Ground: distance along the line, height there;
  // nearer and farther than the light both), carried to Dist, and UpM more. No land: the eye's height and UpM.
@@ -591,7 +597,8 @@ bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Grou
  FVector MesaAt;
  if(Mesa.bStage&&H.WorldOf(Mesa.StageX,Mesa.StageZ,MesaAt))C.Add({MesaAt,TEXT("mesa"),TEXT("the mesa")});
  C.Add({Ground,TEXT("place"),H.BigSpoken()});
- const int32 I=BC::Pick(Feet,Cam.Forward,C);
+ // Round 0 (the first big night): Dale gives the place's bearing, so the lights go there when it is in view (else the old pick).
+ const int32 I=H.BigRound==0?BC::PickPrefer(Feet,Cam.Forward,C,C.Num()-1):BC::Pick(Feet,Cam.Forward,C);
  const FVector Far=I!=INDEX_NONE?C[I].At:BC::Ahead(Feet,Cam.Forward);
  const FVector Mid=BC::Keep(Feet,Far);
  const FVector Dir=BC::Flat(Mid-Feet).GetSafeNormal();
@@ -2173,8 +2180,14 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
  {
   // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): the formation over the outline, in named parts
    Check(BC::Applies(1,1)&&BC::Applies(1,2)&&!BC::Applies(1,0)&&!BC::Applies(1,3)&&BC::Applies(1,0,1)&&!BC::Applies(1,0,0)&&!BC::Applies(1,3,1)&&!BC::Applies(0,0,1)&&BC::Applies(1,1,0)&&!BC::Applies(0,1)&&!BC::Applies(0,2)&&BC::Applies(2,0)&&BC::Applies(2,3)&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&!BC::Up(BC::FAct()),
-   TEXT("BIGNIGHT-CONTOUR rounds: 1 on rounds 1 and 2 (nights 13 and 16), not rounds 0 or 3; 2 every round; 0 none (the wait for the eyes as before)"));
+   TEXT("BIGNIGHT-CONTOUR rounds: 1 on rounds 1 and 2 (nights 13 and 16), round 0 only with ContourFirst 1, not round 3; 2 every round; 0 none (the wait for the eyes as before)"));
   const FVector Feet(100,5,200);
+  {
+   const TArray<BC::FCand> Cs={{Feet+FVector(0,0,-1500),TEXT("a"),TEXT("a")},{Feet+FVector(1500,0,0),TEXT("b"),TEXT("b")}};
+   const FVector Fwd(0,0,-1); // the first is dead ahead, the second 90 degrees off
+   Check(BC::PickPrefer(Feet,Fwd,Cs,1)==BC::Pick(Feet,Fwd,Cs)&&BC::PickPrefer(Feet,Fwd,Cs,1)==0&&BC::PickPrefer(Feet,FVector(1,0,-1),Cs,1)==1&&BC::PickPrefer(Feet,FVector(1,0,-1),Cs,0)==0,
+    TEXT("BIGNIGHT-CONTOUR-FIRST pick: round 0 prefers the night's place when in the cone, else the old pick"));
+  }
   const FVector Near=BC::Keep(Feet,Feet+FVector(400,0,0)),Far=BC::Keep(Feet,Feet+FVector(0,0,-5000)),Mid=BC::Keep(Feet,Feet+FVector(900,0,1200));
   Check(FMath::IsNearlyEqual(BC::Flat(Near-Feet).Size(),BC::MinM,.01)&&FMath::IsNearlyEqual(BC::Flat(Far-Feet).Size(),BC::MaxM,.01)&&FMath::IsNearlyEqual(BC::Flat(Mid-Feet).Size(),1500.,.01)&&Near.X>Feet.X&&Far.Z<Feet.Z,
    TEXT("BIGNIGHT-CONTOUR distance: put 1 to 2 km from the player on the line to the outline, its way kept"));
