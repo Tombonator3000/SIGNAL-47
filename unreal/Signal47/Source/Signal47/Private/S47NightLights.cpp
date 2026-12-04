@@ -304,6 +304,14 @@ void AS47Web::UpdateNightLights()
 	S.LastNow = Now;
 }
 
+void AS47Web::LitSaroLamps(TArray<FVector>& Out) const
+{
+	Out.Reset();
+	const int32 Site = FloodSet(TEXT("site")), Field = FloodSet(TEXT("field"));
+	for (const FExteriorLight& P : ExteriorLights)
+		if (P.Set >= 0 && (P.Set == Site || P.Set == Field) && P.bWasOn && P.LastK >= .05f && P.Light.IsValid()) Out.Add(P.At);
+}
+
 float AS47Web::NightLampK(int32 ExteriorIndex) const
 {
 	return NightLightsState && NightLightsState->K.IsValidIndex(ExteriorIndex) ? NightLightsState->K[ExteriorIndex] : 1.f;

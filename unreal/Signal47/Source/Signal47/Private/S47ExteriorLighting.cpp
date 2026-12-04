@@ -17,6 +17,7 @@
 #include "S47SaroArrival.h"
 #include "S47StreetLamps.h"
 #include "S47PassCurve.h"
+#include "S47FeltEvents.h"
 
 namespace
 {
@@ -441,13 +442,25 @@ void AS47Web::UpdateExteriorLighting()
 	if (!bSaroTell && HeroSite >= 0 && FS47SaroLight::On())
 		for (int32 I = 0; I < ExteriorLights.Num() && !bSaroTell; ++I)
 			if (ExteriorLights[I].Set == HeroSite && ExteriorLights[I].Light.IsValid())
-				bSaroTell = NightLampK(I) < .999f || S47PassCurve::LampFactor(ExteriorLights[I].Light->GetComponentLocation()) < .999f;
+				bSaroTell = NightLampK(I) < .999f || S47PassCurve::LampFactor(ExteriorLights[I].Light->GetComponentLocation()) < .999f
+					|| S47FeltEvents::LampFactor(ExteriorLights[I].Light->GetComponentLocation()) < .999f; // FELT-EVENTS-20261204
 	for (FExteriorLight& P : ExteriorLights)
 	{
 		USpotLightComponent* L = P.Light.Get();
 		if (!L) continue;
 		// PASS-CURVE-20261203 (s47.night.PassCurve): a passing craft's curve on this lamp, its light, lens, bowl and glint together (exactly 1 else)
-		const float PassF = S47PassCurve::LampFactor(L->GetComponentLocation());
+		// FELT-EVENTS-20261204 (s47.events.Felt, S47FeltEvents): a low light passing, the lamp cut out with the flashlight: the same way down (exactly 1 else)
+		const float PassF = S47PassCurve::LampFactor(L->GetComponentLocation()) * S47FeltEvents::LampFactor(L->GetComponentLocation());
+		// FELT-EVENTS-20261204: the steps on the roof shake the lamp: its cone swings and settles, then is put back exactly as it was
+		{
+			static TMap<TWeakObjectPtr<USpotLightComponent>, FRotator> SwayBase;
+			// REVIEW F5: entries of lights gone (a rebuilt web) dropped
+			if (SwayBase.Num() > 0) for (auto It = SwayBase.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+			const FRotator Sway = S47FeltEvents::LampSway(L->GetComponentLocation());
+			FRotator* Base = SwayBase.Find(L);
+			if (!Sway.IsNearlyZero(1e-3f)) { if (!Base) Base = &SwayBase.Add(L, L->GetComponentRotation()); L->SetWorldRotation(*Base + Sway); }
+			else if (Base) { L->SetWorldRotation(*Base); SwayBase.Remove(L); }
+		}
 		const float DayMask = ExteriorDaylightMask(P.Set, P.Slot);
 		float K = FMath::Max(0.f, FloodPos(P.Set, P.Slot).A * FloodScaleOf(P.Set) / P.Reference);
 		// SARO-FAR-20261201 (s47.look.SaroFar): a SARO street head's feed as it would be with the station shown (its node hidden only by

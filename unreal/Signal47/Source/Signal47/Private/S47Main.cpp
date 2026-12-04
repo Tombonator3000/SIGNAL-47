@@ -104,6 +104,7 @@
 #include "S47World.h"
 #include "S47WorldLife.h"
 #include "S47PassCurve.h"
+#include "S47FeltEvents.h"
 #include "S47TownCars.h"
 #include "S47TownHumour.h"
 #include "S47WildLife.h"
@@ -242,6 +243,7 @@ void US47Main::Step(double Dt)
 	S47UfoClose::Step(this, Dt); // UFO-CLOSE-20261203: the craft up close (its sources are on the omen from the next frame)
 	Gear->Step(Dt);
 	Soundscape->Step(Dt);
+	S47FeltEvents::Step(this, Dt); // FELT-EVENTS-20261204 (s47.events.Felt): the lamps and rooms the scene events put out or shake, given back on time
 	S47PassCurve::Step(this, Dt); // PASS-CURVE-20261203 (s47.night.PassCurve): a passing craft takes the near lamps and the crickets down on one curve
 	Animals->Step(Dt);
 	// WORLD-LIFE-20261114 (s47.world.Life): the land's small animals by the hour, and Caliche's cars with their people (Freeform only)

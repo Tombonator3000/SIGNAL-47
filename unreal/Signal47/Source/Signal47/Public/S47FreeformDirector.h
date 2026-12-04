@@ -86,7 +86,12 @@ public:
  // The low lights' visits in the dark. A developer run keeps to the dusk unless a test asks, as with the dice above.
  void TestOrbNight(bool bOn){bTestOrbNight=bOn;}
  // Where one low light is on this visit's flight, and the stop it is holding at (-1 between them).
- FVector OrbAt(int32 Index=0)const{return S47SaroAnchors::OrbDrawn(IncidentSerial,Anchor,Age,Index,DuskOrb.VisitSeed());} // (ANCHOR-SARO-20261203: FS47DuskOrb::Position unless saro:ctrl_window holds this visit)
+ // FELT-EVENTS-20261204 (REVIEW F3): the far figure hidden and the felt state let go (Stop, S47FeltEvents::Release)
+ void ResetFelt();
+ // FELT-EVENTS-20261204 (s47.events.Felt): the observer kept far (before night 5): 2 its figure stands (Out: its feet), 1 not
+ // yet (Out: the anchor), 0 not so (the old visit, a body may come near)
+ int32 FeltObserver(FVector& Out)const{if(Felt.Event!=TEXT("observer")||Event!=TEXT("observer")||!Felt.bFar)return 0;Out=Felt.FigAge>=0?Felt.FigAt:Anchor;return Felt.FigAge>=0?2:1;}
+ FVector OrbAt(int32 Index=0)const{return FeltOrb(S47SaroAnchors::OrbDrawn(IncidentSerial,Anchor,Age,Index,DuskOrb.VisitSeed()),Index);} // (FELT-EVENTS-20261204: FeltOrb, nearer and in the view band with s47.events.Felt) // (ANCHOR-SARO-20261203: FS47DuskOrb::Position unless saro:ctrl_window holds this visit)
  int32 OrbStopNow(int32 Index=0)const{return FS47DuskOrb::StopAt(S47SaroAnchors::FlightAge(IncidentSerial,Age),Index,DuskOrb.VisitSeed());}
  const FS47DuskOrb& DuskOrbState()const{return DuskOrb;}
  // Test: 0 as played; 1 the effect hidden, so that only the lights' own effect on the world shows; 2 that with the lights out.
@@ -458,6 +463,24 @@ private:
  void RollTonight(int32 Day);
  bool SameScene() const;
  double OrbFleeAge=-1; // running, not saved: a Continue finds the lights where their route puts them
+ // FELT-EVENTS-20261204 (s47.events.Felt, S47FeltEvents.h): what makes the station's scene events noticed. Running, not saved: a Continue
+ // takes the player's place again for the lights and shows the figure again from the start.
+ struct FFelt
+ {
+  FString Event;                                  // the event this belongs to (cleared when another starts)
+  FVector OrbEye=FVector::ZeroVector;bool bOrbEye=false,bOrbHeld=false,bOrbLogged=false; // dusk_orb: where the player's eyes were when the lights came
+  int32 Steps=0;bool bRoofLogged=false;           // roof_steps: steps heard so far
+  double FigAge=-1,FigSeen=0;bool bFigTried=false,bFigLamp=false,bFigLogged=false,bFar=false;FVector FigAt=FVector::ZeroVector; // observer
+ };
+ FFelt Felt;
+ TSharedPtr<class FS47CardSilhouette> FeltFigure; // the observer's far figure (made once per web)
+ TWeakObjectPtr<class AS47Web> FeltFigureWeb;     // the web it was made under (a rebuilt web: made again)
+ FVector FeltOrb(const FVector& Drawn,int32 Index)const;
+ void StepFelt(double Dt);
+ void FeltRoofStep(FVector& StepAt,float& Gain,float& Lp);
+ // The observer's far figure: true while it has the event this frame (the old Stage 0 waits); bOutFinish: done, finish now.
+ bool StepFeltObserver(double Dt,bool& bOutFinish);
+ void HideFeltFigure();
  double OrbSeenCheck=0; // DALE-ORBHINT-20261124: the next look whether the lights are in sight, for Dale (every half second)
  bool bTestOrbNight=false;
  int32 OrbLightProbe=0;

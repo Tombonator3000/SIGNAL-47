@@ -155,6 +155,8 @@ public:
 
 	// ---------- story lamp state (kit.ts floodSet / setFlood) ----------
 	int32 FloodSet(const FString& Key) const;         // 'site', 'annex', ...; -1 when unknown
+	// FELT-EVENTS-20261204 (S47FeltEvents): SARO's lit yard lamps (the site's and the field station's), where they stand (three-space)
+	void LitSaroLamps(TArray<FVector>& Out) const;
 	void SetFlood(int32 Set, int32 Index, float Width); // setFlood(i, intensity, set)
 	void SetFloodColor(int32 Set, int32 Index, const FLinearColor& C);
 	void SetFloodScale(int32 Set, float Scale);

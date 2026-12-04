@@ -326,6 +326,7 @@
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
 #include "S47PassCurve.h"
+#include "S47FeltEvents.h"
 #include "S47LightAct.h"
 #include "S47Gaze.h"
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
@@ -690,6 +691,8 @@ void AS47HUD::Start()
 		bOk &= S47UfoClose::SelfTest(Lines); // UFO-CLOSE-20261203: the craft up close, its gates by night, hour and week
 		S47SelfTestStep(TEXT("S47PassCurve::SelfTest"));
 		bOk &= S47PassCurve::SelfTest(Lines); // PASS-CURVE-20261203: the lamps and the crickets on one curve as a craft passes
+		S47SelfTestStep(TEXT("S47FeltEvents::SelfTest"));
+		bOk &= S47FeltEvents::SelfTest(Lines); // FELT-EVENTS-20261204: the scene events noticed (orb in the band, the figure far, the lamps, the switch 0)
 		S47SelfTestStep(TEXT("S47LightAct::SelfTest"));
 		bOk &= S47LightAct::SelfTest(Lines); // LIGHTS-ONE-20261203: one light act a night, the Hive picks which (s47.lights.NoOverlap)
 		S47SelfTestStep(TEXT("S47Gaze::SelfTest & S47FarmAnchors::SelfTest"));
