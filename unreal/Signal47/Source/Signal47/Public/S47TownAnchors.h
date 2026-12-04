@@ -36,14 +36,15 @@ struct FS47DirectorMark;
 //                       of shapes with four dim lamps), seen from the diner's lot across the street; seen, it hangs ShowS more and goes
 //                       straight up and out.
 //   town:diner_window   night 17, 22:00-02:00, the player inside the diner by the front windows (the booths): a cold light holds 11 m out
-//                       on the lot at the Seat's eye height through the glass, its lamp lighting the lot and the room; seen, it slides on
+//                       on the lot at the Seat's eye height through the glass, a small dark body with dim cold lamps and one dim lamp under it
+//                       (no bloom); seen, it slides on
 //                       south toward the gas station and up.
 //   town:church_side_door nights 11 and 12, 22:00-03:00, the player in the nave's aisle by the altar: the tall one stands in the front
 //                       door's arch behind them (the back door is behind the altar screen, not seen from the nave), black against the
 //                       arch lit low and warm behind it, facing the player, still; seen a moment, it is gone the first frame the player
 //                       looks away (or after GoS). The way out is the sacristy's back door. Not while the week-two case holds the church.
 //   town:church_tower   night 11, 23:00-02:00, the player on the street before the church: the bell under the gable, three uneven strokes
-//                       (the case's own Toll: metalTap pitched down), again every BellEveryS while it waits, and a small dark shape (1.4 m)
+//                       (the case's own Toll: metalTap pitched down), again every BellEveryS while it waits, and a small dark shape (1.8 m)
 //                       sits in the opening under the gable, just in front of the bell, backlit cold; seen, it drops out of sight. Not
 //                       while the week-two case holds the church.
 //   town:plaza_marquee  nights 22, 24 and 29, 22:00-04:00, the player on Main Street before the Plaza: three small dark bodies with a few dim
@@ -52,7 +53,8 @@ struct FS47DirectorMark;
 //                       standing in its light; seen, they finish the arc and rise. On night 29 (the cinema is the refuge) the marquee's
 //                       own warm light is up from that moment to the night's end, and the lights keep RefugeM off it: nothing comes in.
 //   town:room6_window   night 22, 23:00-04:00, the player on the highway before the motel: a shadow too tall for the window glides across
-//                       room 6's window (its head out of the frame), once, when the player looks that way (or half the wait gone); the
+//                       room 6's window (its head out of the frame): from when the player looks that way (or half the wait gone) it
+//                       stands over the lit window ShadowStandS, then glides on past its edge; the
 //                       room is lit behind it while it stands (US47Motel::SetRoom6Light, its glow raised), then left as it was.
 // Room 6's window is found in the world by its own material (world.motel.m.room6Window); else measured by a trace from the eye toward the
 // Stage; else the table's point.
@@ -133,6 +135,7 @@ namespace S47TownAnchors
 	inline constexpr double BellEveryS = 9;   // the bell again while it waits
 	inline constexpr int32 BellSets = 3;
 	inline constexpr double GlideS = 2.8;     // the shadow across the window
+	inline constexpr double ShadowStandS = 3.5; // ROUND3: the shadow stands over the window this long from the look, then glides
 	inline constexpr double GlideM = .9;      // from this far one side of the window's middle to as far the other
 	inline constexpr double RingM = 26;       // the marquee's lights go round this far from it
 	inline constexpr double RingUpM = 14;     // this high over the ground there (over the Plaza's roof)
