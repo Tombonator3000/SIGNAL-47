@@ -865,7 +865,8 @@ void US47Night::FlashlightStep(double Dt)
 		Flashlight->Grade = F && F->HasKit(TEXT("lamp_6v")) ? 1 : 0;
 		Flashlight->bPack = Flashlight->Grade >= 1 && F && F->Field.IsValid() && F->Field->Workshop().IsBuilt(TEXT("lamp_pack"));
 	}
-	if (Flashlight->bDrains && Flashlight->bHave && !Flashlight->bOn && M->Mode == EMode::Play && !M->bPausedByMenu && !Modal()
+	if (!Flashlight->bOn) Flashlight->bChargeLit = false;
+	if (Flashlight->bDrains && Flashlight->bHave && (!Flashlight->bOn || Flashlight->bChargeLit) && M->Mode == EMode::Play && !M->bPausedByMenu && !Modal()
 		&& M->Space == TEXT("room") && Area() == TEXT("saro") && Flashlight->BatteryLevel() < 1 && (!M->Freeform || M->Freeform->HasPowerForReactiveLight()))
 		Flashlight->Charge(Dt / FS47Flashlight::ChargeSeconds);
 	// (held: the pause menu or a panel open; the battery is not used then, as the charger above does not charge)
