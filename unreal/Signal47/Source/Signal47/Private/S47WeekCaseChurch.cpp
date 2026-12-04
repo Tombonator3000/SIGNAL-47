@@ -675,7 +675,7 @@ void FS47WeekCaseChurch::StepLooks(double Dt)
   UE_LOG(LogS47WeekChurch,Display,TEXT("S47: week two case: look %d at %s: the player %s%s, %s"),NextLook,Looked<0?TEXT("the nave"):S47ChurchCase::Hides()[Looked].Id,
    bInside?TEXT("inside"):TEXT("outside"),InHide>=0?*(FString(TEXT(" in "))+S47ChurchCase::Hides()[InHide].Id):TEXT(""),bFound?TEXT("found"):TEXT("not found"));
   if(bFound){SeenFor=0;bDoorNowSaid=false;if(M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtSeen()),4.5f);S47ShedSound::Play(M,S47ShedSound::EKind::Heavy,At,1.f,1.f,Var,0.f);return;}
-  if(Looked>=0&&Looked==InHide)S47CaseShot::Offer(M,S47CaseShot::EKind::Light,At,S.CaseNight,TEXT("church")); // CASE-SHOT-20261204 (N-11): its light over the place the player is in
+  if(Looked>=0&&Looked==InHide)S47CaseShot::Offer(M,S47CaseShot::EKind::Light,ChurchAt(6.,1.,0.),S.CaseNight,TEXT("church")); // CASE-SHOT-20261204 (N-11): its light over the place the player is in
   if(Looked>=0&&Looked==InHide&&M->UI)M->UI->Thought(S47SetsQuiet::Say(S47ChurchCase::ThoughtPassed()),4.f);
  }
  if(NextLook>=Order.Num()&&S.Age>=S47ChurchCase::GiveUpTime())
