@@ -35,7 +35,8 @@ enum class ES47OmenChannel : uint8;
 //                      player is at the wheel (the set is not drawn there); F10's forced one in the cab is heard only.
 //   night_hush         only on foot out of doors (in the cab the engine covers the crickets); then the full silence at once for HushSecs.
 //   the lamp cut out   (s47.events.Felt's lamp, with no SARO yard lamp within LampNearM) the flashlight itself goes out for TorchOutSecs
-//                      (Sag "felt_out", OutLevel), not a blink of a fifth of a second.
+//                      (Sag "felt_out", OutLevel), not a blink of a fifth of a second; never during a hunt,
+//                      a chase, a taking or while hidden (TorchOutFair).
 // Each is watched (S47Gaze, key "felt:<id>", the night's list) and ends with "S47: felt <id> out: <how>, <heard|...> (<verdict> <s>s)".
 namespace S47FeltEvents
 {
@@ -50,6 +51,8 @@ namespace S47FeltEvents
 	SIGNAL47_API bool HushHeard(bool bOutdoors, bool bDriving);
 	/** The crackle may come: at the rack (bNearRack, the old way), or on the carried set when on foot (at the wheel it is not drawn: it waits). */
 	SIGNAL47_API bool CrackleMay(bool bNearRack, bool bCarried, bool bDriving);
+	/** The flashlight may be put out (REVIEW N-04): never while something hunts or chases the player, nor while they are hidden. */
+	SIGNAL47_API bool TorchOutFair(bool bHunted, bool bChased, bool bHidden);
 	/** The held set's receive lamp T seconds into Secs, 0..1 (stutters with the two crackles, a steady glow, out over the last half second). */
 	SIGNAL47_API float WalkieLampLevel(double T, double Secs, bool bCalm);
 	/** For S47SmallHints::Fits: unset with the switch 0 or for an id not ours (the old rule then); else the answer. */
