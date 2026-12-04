@@ -82,7 +82,8 @@ public:
  static EOutcome OutcomeOf(const FString& Name);
  FTally Count() const;
 
- void Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today);
+ // Clock (N-29): the world clock the game is loaded at; a saved task of Dale's past its time is dropped (below 0: not known, kept).
+ void Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today,double Clock=-1);
  void Stop();
  void Step(double Dt);
  S47J::FObj Save() const;
@@ -296,6 +297,9 @@ public:
  // Pure: noon after a world clock (a clock before 08:00 belongs to the night before: that same day's noon).
  static double NoonAfter(double Clock);
  // Pure: the ask still holds at this clock and is not yet had; and the player (road-local) is inside its radius.
+ // N-29 (s47.save.DaleTask): the task in a save ("daleAsk") and back; false: none, malformed, or past its Until at Clock (>=0).
+ static S47J::FObj AskSave(const FDaleAsk& A);
+ static bool AskLoad(const S47J::FObj& O,double Clock,FDaleAsk& Out);
  static bool AskHolds(const FDaleAsk& A,double Clock);
  static bool AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Player);
  // Remember it now: Dale has said it (the latest replaces the one before). Nothing without a Freeform game or with an empty ask.
