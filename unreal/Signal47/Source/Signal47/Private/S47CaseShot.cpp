@@ -67,6 +67,7 @@ namespace S47CaseShotLocal
  struct FState
  {
   TWeakObjectPtr<US47Main> Main;
+  TWeakObjectPtr<AS47Walker> Walker;
   TSharedPtr<FS47CameraMoment> Moment;
   S47CaseShot::FBook Book;
   S47CaseShot::EKind Kind=S47CaseShot::EKind::Door;
@@ -106,10 +107,27 @@ namespace S47CaseShotLocal
   if(!(Snap.Fov>=S47CameraMoment::FovMin&&Snap.Fov<=S47CameraMoment::FovMax)){Why=TEXT("the field of view is outside the camera moment's limits");return false;}
   if(!S.Moment.IsValid()||S.Main.Get()!=M){if(S.Moment.IsValid())S.Moment->Stop();S.Moment=MakeShared<FS47CameraMoment>(M);S.Main=M;}
   if(!S.Moment->Start(Snap,Why))return false;
-  S.Kind=K;S.Yaw0=W->Yaw;S.Pitch0=W->Pitch;S.X0=W->Pos.X;S.Z0=W->Pos.Z;S.bBroken=false;
+  S.Walker=W;S.Kind=K;S.Yaw0=W->Yaw;S.Pitch0=W->Pitch;S.X0=W->Pos.X;S.Z0=W->Pos.Z;S.bBroken=false;
   UE_LOG(LogS47CaseShot,Display,TEXT("S47: case shot %s %.1fs"),S47CaseShot::KindName(K),Snap.In+Snap.Hold+Snap.Out);
   return true;
  }
+}
+
+// A moment left live for a walker that is gone or changed (a new world, a load) must not block later grabs: it is let go.
+static void DropStale(US47Main* M)
+{
+ using namespace S47CaseShotLocal;
+ FState& S=St();
+ if(!S.Moment.IsValid())return;
+ AS47Walker* W=M?M->Player.Get():nullptr;
+ if(!M||!W||S.Main.Get()!=M||S.Walker.Get()!=W){S.Moment->Stop();S.Moment.Reset();S.Walker.Reset();S.Main.Reset();}
+}
+
+void S47CaseShot::ResetSession()
+{
+ S47CaseShotLocal::FState& S=S47CaseShotLocal::St();
+ if(S.Moment.IsValid())S.Moment->Stop();
+ S.Moment.Reset();S.Walker.Reset();S.Main.Reset();S.Book=FBook();S.bBroken=false;
 }
 
 bool S47CaseShot::Live(){const S47CaseShotLocal::FState& S=S47CaseShotLocal::St();return S.Moment.IsValid()&&S.Moment->Live();}
@@ -119,6 +137,7 @@ bool S47CaseShot::Offer(US47Main* M,EKind K,const FVector& At,int32 Night,const 
  using namespace S47CaseShotLocal;
  if(!On()||!M)return false;
  FState& S=St();
+ DropStale(M);
  if(!FreeFor(S.Book,K,Night,Tag)||Live())return false; // (once a case; one at a time, said nowhere: the other is simply not given)
  const TCHAR* Why=TEXT("");
  if(!Decide(Gather(M,At),Why)){UE_LOG(LogS47CaseShot,Display,TEXT("S47: case shot %s: not given: %s"),KindName(K),Why);return false;}
@@ -132,6 +151,7 @@ bool S47CaseShot::Force(US47Main* M,EKind K,const FVector& At,FString& Why)
 {
  using namespace S47CaseShotLocal;
  if(!M){Why=TEXT("no game");return false;}
+ DropStale(M);
  if(Live()){Why=TEXT("a grab is under way");return false;}
  FIn In=Gather(M,At);In.bOn=true;In.DistM=0;
  const TCHAR* W=TEXT("");
@@ -143,6 +163,7 @@ void S47CaseShot::Step(US47Main* M)
 {
  using namespace S47CaseShotLocal;
  FState& S=St();
+ DropStale(M);
  if(!S.Moment.IsValid()||!S.Moment->Live()||S.bBroken||!M||S.Main.Get()!=M)return;
  AS47Walker* W=M->Player.Get();
  if(!W)return;

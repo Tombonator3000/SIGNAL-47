@@ -103,6 +103,7 @@
 #include "S47FarmAnchors.h" // ANCHOR-FARM-20261203
 #include "S47PhotoGaze.h" // PHOTO-GAZE-20261203
 #include "S47ForcedGlance.h"
+#include "S47CaseShot.h"
 #include "S47SaroAnchors.h" // ANCHOR-SARO-20261203
 #include "S47RoadAnchors.h" // ANCHOR-ROAD-20261203
 #include "S47AnchorActs.h"
@@ -541,6 +542,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47RoadAnchors::ResetSession(); // ANCHOR-ROAD-20261203: and the road's (the bend's crossing, the woman in the mirror)
  S47TownAnchors::ResetSession(); // ANCHOR-TOWN-20261204: and the town's (the act up dropped, its gaze line written)
  S47AnchorActs::ResetSession(); // ANCHOR-ACTS-20261204: and the station's and the road's new acts
+ S47CaseShot::ResetSession(); // CASE-SHOT-20261204: a new game or a load: the case's grabs given are forgotten and a grab under way is let go
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
  S47SaroAnchors::Load(S47J::Obj(O,TEXT("saroAnchors"))); // ANCHOR-SARO-20261203 (optional: an older save has none)

@@ -63,6 +63,8 @@ namespace S47CaseShot
 	SIGNAL47_API bool Force(US47Main* M, EKind K, const FVector& At, FString& Why);
 	SIGNAL47_API void Step(US47Main* M);
 	SIGNAL47_API bool Live();
+	// A new game or a load: the book emptied and a grab under way let go (the view the player's again).
+	SIGNAL47_API void ResetSession();
 
 	// Lines "PASS/FAIL case shot: ..." (-S47SelfTest).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
