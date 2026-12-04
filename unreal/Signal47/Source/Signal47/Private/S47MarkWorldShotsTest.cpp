@@ -233,16 +233,34 @@ void FS47FreeformTest::StepMarkWorldShots(double Dt)
   const FVector Mid=Site.Centre();
   FVector Pt[4],Sum=FVector::ZeroVector;
   for(int32 I=0;I<4;++I){Pt[I]=S47Three::ToThree(Marks[I]->GetComponentLocation());Sum+=Pt[I];}
-  if(!MwRun.bFarmKnown){MwRun.bFarmKnown=true;MwRun.FarmMid=Mid;MwRun.FarmStep=Pt[1];}
-  const FVector C=Sum/4.;
+  // GROUND-FX3-20261204 (N-12): the Hive's own four where they are laid. Drawn as decals (s47.hive.GroundFx) their walls are hidden, so
+  // PhotoMarks gave the ring's other marks and the lamp fell between them (d247-d249's pictures); now the lamp is on the mark itself,
+  // the one of the four nearest their middle, from about five metres. None laid so (GroundReads 0): as before.
+  FVector Hv[4];int32 HvN=0;
+  for(int32 I=0;I<4;++I){FVector HvAt;if(Site.HiveMarkAt(I,HvAt))Hv[HvN++]=HvAt;}
+  FVector Aim=FVector::ZeroVector;int32 AimI=-1;
+  if(HvN>=3)
+  {
+   Sum=FVector::ZeroVector;for(int32 I=0;I<HvN;++I)Sum+=Hv[I];
+   const FVector Hc=Sum/double(HvN);
+   for(int32 I=0;I<HvN;++I)if(AimI<0||FVector::DistSquared(Hv[I],Hc)<FVector::DistSquared(Hv[AimI],Hc))AimI=I;
+   Aim=Hv[AimI];
+  }
+  if(!MwRun.bFarmKnown){MwRun.bFarmKnown=true;MwRun.FarmMid=Mid;MwRun.FarmStep=HvN>=3?Hv[1]:Pt[1];}
+  const FVector C=HvN>=3?Sum/double(HvN):Sum/4.;
   FVector Out=FVector(C.X-Mid.X,0,C.Z-Mid.Z);
   if(Out.Size()<.3)Out=FVector(Pt[1].X-Mid.X,0,Pt[1].Z-Mid.Z);
   Out=Out.GetSafeNormal();
   if(Out.IsNearlyZero())Out=FVector(1,0,0);
-  const FVector Stand=C+Out*MwStandM;
+  const FVector Look=AimI>=0?Aim:C;
+  const FVector Stand=Look+Out*MwStandM;
   P->Place(Stand.X,Stand.Z,P->Yaw);
-  MwAim(P,C);
+  MwAim(P,Look);
   Lamp(true);
+  if(AimI>=0){UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: the lamp on the Hive's mark %d of %d at %.2f %.2f %.2f, %.1f m from the player (GroundFx %d, GroundFx3 %d)"),
+   AimI,HvN,Aim.X,Aim.Y,Aim.Z,FVector2D::Distance(FVector2D(Stand.X,Stand.Z),FVector2D(Aim.X,Aim.Z)),S47HiveMark::GroundFxOn()?1:0,S47HiveMark::GroundFx3On()?1:0);}
+  else{UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: the Hive's four not laid in their line here: the lamp on the marks' middle as before"));}
+  for(int32 I=0;I<HvN;++I)UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: the Hive's mark %d at %.2f %.2f %.2f, %.1f m from the player"),I,Hv[I].X,Hv[I].Y,Hv[I].Z,FVector2D::Distance(FVector2D(Stand.X,Stand.Z),FVector2D(Hv[I].X,Hv[I].Z)));
   for(int32 I=0;I<4;++I)UE_LOG(LogTemp,Display,TEXT("S47: mark world shots: ground mark %d at %.2f %.2f %.2f, %.1f m from the player"),I,Pt[I].X,Pt[I].Y,Pt[I].Z,FVector2D::Distance(FVector2D(Stand.X,Stand.Z),FVector2D(Pt[I].X,Pt[I].Z)));
   // (the eye's exposure settled on the dark and the lamp; GROUND-FX2-20261203: week 2 the marks' dust started 1.2 s before the picture)
   if(FCString::Strcmp(S.Tag,TEXT("w2"))==0){Go(Base+3,1.8);return;}

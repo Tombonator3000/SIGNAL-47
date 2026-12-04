@@ -52,6 +52,8 @@ public:
  bool Start(const FS47CameraSnap& S,FString& Why);
  // The view the player's again at once.
  void Stop();
+ // CASE-SHOT-20261204: the player's input breaks a moment: from where its share stands it eases back over OutSecs (never a cut).
+ void Release(double OutSecs);
  bool Live() const{return bLive;}
  double Age() const{return T;}
 private:

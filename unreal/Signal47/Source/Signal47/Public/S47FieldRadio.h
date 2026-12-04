@@ -147,6 +147,9 @@ public:
  static constexpr double HeldUpAfterTouch=4.,HeldUpAfterLine=5.;
  // F10 (Visible gear): held up for this long, as if just touched.
  void DevHoldUp(double Seconds){HoldUp=FMath::Max(0.,Seconds);}
+ // OUT-AIRS-20261204 (s47.signal.OutAirs, S47Crosstalk::OutAir): something keys across the carried set for Seconds: its squelch held
+ // open (the tail at the end), the set up in view. The keying itself is the caller's (on the effects bus, as Pattern's). False: not carried.
+ bool OpenBurst(double Seconds);
  // Signal strength for the HUD's wave while the line is up for its own reason, 0 to 1: what the set is hearing, distance from the
  // mast and low ground as much as anything near, and never steady, so that it cannot be read as a meter.
  double Strength() const { return StrengthNow; }

@@ -26,6 +26,9 @@ namespace S47FieldQuestionsLocal
  TAutoConsoleVariable<int32> CvTapeFeel(TEXT("s47.field.TapeFeel"),1,TEXT("FELT-0212: the field recorder shows REC, turning reels and a level needle while it runs (the needle kicks when the tape takes what you did not hear), and the stop says whether something is on the tape. 1 on, 0 as before. Read live."));
  TAutoConsoleVariable<int32> CvCastFeel(TEXT("s47.field.CastFeel"),1,TEXT("FELT-0212: plaster pours, settles and lifts with sounds, its surface dries from wet grey to white over the twenty minutes, and the lifted cast lies by the print a while showing how deep it was. 1 on, 0 as before. Read live."));
 
+ TAutoConsoleVariable<int32> CvNeedleInCircle(TEXT("s47.field.NeedleInCircle"),1,TEXT("FELT-GAPS-20261205: inside a pencilled circle (CROSSTALK, crossing, note, call, an event's or a source's) the magnetometer still finds what it points at after the circle is ticked as looked at, so the three-second fix can be taken, until it is fixed, its cause settled or its place found. 1 on, 0 as before (the needle drops the circle the moment the player stands in it). Read live."));
+ TAutoConsoleVariable<int32> CvCountAtSource(TEXT("s47.field.CountAtSource"),1,TEXT("FELT-GAPS-20261205: a needle fix in a circle without a source of its own is tied to the night's source at the circle's place (its WHERE), and a plaster cast is tied to its source when lifted (its TOUCHED), not only when shelved, so both count for that source's outcome (DOCUMENTED and Earl on 1420). Pay is unchanged. 1 on, 0 as before. Read live."));
+
  void Chime(US47Main* M,int32 N)
  {
   // its own two (three) notes, a slip of paper under them: not the pay stamp, not a milestone's card
@@ -42,6 +45,8 @@ bool S47FieldQuestions::NeedleFixOn(){return S47FieldQuestionsLocal::CvNeedleFix
 bool S47FieldQuestions::NeedleOn(){return S47FieldQuestionsLocal::CvNeedle.GetValueOnAnyThread()!=0;}
 bool S47FieldQuestions::TapeFeel(){return S47FieldQuestionsLocal::CvTapeFeel.GetValueOnAnyThread()!=0;}
 bool S47FieldQuestions::CastFeel(){return S47FieldQuestionsLocal::CvCastFeel.GetValueOnAnyThread()!=0;}
+bool S47FieldQuestions::NeedleInCircleOn(){return S47FieldQuestionsLocal::CvNeedleInCircle.GetValueOnAnyThread()!=0;}
+bool S47FieldQuestions::CountAtSourceOn(){return S47FieldQuestionsLocal::CvCountAtSource.GetValueOnAnyThread()!=0;}
 
 bool S47FieldQuestions::InstrumentsLive(const US47Main* M)
 {
@@ -151,6 +156,13 @@ int32 S47FieldQuestions::Tie(FS47FreeformSession& F,US47Main* M,const FString& S
  if(!F.FieldPay.Note(R,Type,TEXT("question"),0,0,FS47FieldPay::WeekOf(F.Day()),F.Clock()))return 0;
  return Settle(F,M,Src,Before);
 }
+bool S47FieldQuestions::TieAtSource(FS47FreeformSession& F,US47Main* M,const FString& Src,const FString& Ref,const FString& Type)
+{
+ if(!CountAtSourceOn()||!On()||Src.IsEmpty()||Src==Ref||!F.SourcesLive()||!F.FieldSources.Find(Src)||QuestionOf(Type)==None)return false;
+ if(F.FieldPay.Has(Src,Type)||F.FieldPay.Has(TieRef(Src),Type))return false;
+ Tie(F,M,Src,Type);
+ return F.FieldPay.Has(TieRef(Src),Type);
+}
 
 // ---------------------------------------------------------------- the magnetometer as an instrument
 namespace S47NeedleInstrumentLocal
@@ -173,6 +185,8 @@ namespace S47NeedleInstrumentLocal
   FS47FreeformSession::EFieldPay Why=FS47FreeformSession::EFieldPay::Paid;
   const int32 Paid=F.EarnFieldFor(S47FieldQuestions::NeedlePay,TEXT("needle fix"),T.Ref,TEXT("needle"),&Why,F.Clock());
   F.RecordEvidence((TEXT("needle-fix.")+T.Ref).Left(80),FixRecord(T.Day));
+  // FELT-GAPS-20261205 (s47.field.CountAtSource): a fix under its own key is the WHERE of the night's source at that place too
+  if(S47FieldQuestions::TieAtSource(F,M,T.Src,T.Ref,TEXT("needle")))UE_LOG(LogTemp,Display,TEXT("S47: magnetometer fix tied to source %s: its WHERE counts for its outcome"),*T.Src);
   // an x in pencil on the map where the player stood (the player's own marks; not twice in one spot)
   bool bPencilled=false;
   if(F.Places)
@@ -277,6 +291,12 @@ void S47NeedleInstrument::Step(US47Main* M,double Dt,TFunctionRef<void(FTarget&)
  N.bFine=Edge>0;N.bWander=bWander;N.bFixed=T.bCircle&&(S.Fixed.Contains(T.Ref)||F->FieldPay.Has(T.Ref,TEXT("needle")));
  S47FieldInstruments::Needle(N);
 }
+bool S47NeedleInstrument::CircleOpen(bool bChecked,bool bCheckedUnvisited,bool bVisited,bool bDone,bool bSwitch)
+{
+ if(!bChecked)return true;
+ // only a circle ticked by standing in it (nothing else done there) stays open to the needle, until the fix or the find
+ return bSwitch&&bVisited&&!bCheckedUnvisited&&!bDone;
+}
 bool S47NeedleInstrument::SelfTest(TArray<FString>& Lines)
 {
  bool bOk=true;
@@ -291,6 +311,12 @@ bool S47NeedleInstrument::SelfTest(TArray<FString>& Lines)
  Last=Was;
  Check(b1&&!b1b&&b3&&!b2&&b3b&&!b0&&b1c,TEXT("with the dial up the ticker speaks only when the pull rises; nothing pulling resets it"));
  Check(OwnRef(TEXT("saucer_rock"),3)==TEXT("needle.saucer_rock.d3")&&FS47FieldPay::Sound(OwnRef(TEXT("saucer_rock"),3),TEXT("needle")),TEXT("a fix without a source registers under its own once-only key"));
+ // FELT-GAPS-20261205 (s47.field.NeedleInCircle)
+ Check(CircleOpen(false,false,false,false,true)&&CircleOpen(false,false,false,false,false)&&CircleOpen(true,false,true,false,true),
+  TEXT("gap 1a: a pencilled circle the player stands in (ticked by that alone) stays open to the needle"));
+ Check(!CircleOpen(true,false,true,true,true)&&!CircleOpen(true,true,true,false,true)&&!CircleOpen(true,false,false,false,true),
+  TEXT("gap 1b: closed once fixed, settled or found, or checked by something other than standing in it"));
+ Check(!CircleOpen(true,false,true,false,false),TEXT("gap 1c: s47.field.NeedleInCircle 0: a checked circle is dropped at once, as before"));
  return bOk;
 }
 
@@ -352,6 +378,32 @@ bool S47FieldQuestions::SelfTest(TArray<FString>& Lines)
    TEXT("a place's 2nd and 3rd question pay once each outside the allowance; the 4th (a tape tied to it) is said and not paid; nothing twice, also after a Continue"));
   Check(!FS47FreeformSession::EvidenceStanding()||New.Marks==FMath::Min(Old.Marks+2*int32(Marks),int32(FS47FreeformSession::StandingWeekCap)),TEXT("two standing marks at each paid threshold"));
   Check(Old.Rows==3&&Old.Ties==0&&Old.Mask==(What|Where|Touched),TEXT("s47.field.Questions 0: EarnFieldFor pays and keeps exactly as before, no tie rows"));
+ }
+ // FELT-GAPS-20261205 gap 2 (s47.field.CountAtSource): a fix under its own key and a cast lifted at a source count for that source
+ {
+  struct FGap{uint8 Mask=0;bool bNeedle=false,bCast=false,bAgain=true;int32 Cash=0;};
+  const auto Run=[](int32 Switch)
+  {
+   const FS47FreeformSession::FSwitchScope Q(TEXT("s47.field.CountAtSource"),Switch);
+   const FS47FreeformSession::FSwitchScope Leads(TEXT("s47.econ.EvidenceLeads"),0);
+   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();
+   const FString Src=S.FieldSources.Ensure(3,TEXT("felt_gap"),TEXT("the gap place"),300,400);
+   const FString Own=S47NeedleInstrument::OwnRef(TEXT("gap_place"),3);
+   S.EarnFieldFor(20,TEXT("photo credit"),Src,TEXT("photo"));
+   S.EarnFieldFor(S47FieldQuestions::NeedlePay,TEXT("needle fix"),Own,TEXT("needle"));
+   const int32 Cash0=S.Budget();
+   FGap G;G.bNeedle=S47FieldQuestions::TieAtSource(S,nullptr,Src,Own,TEXT("needle"));
+   G.bCast=S47FieldQuestions::TieAtSource(S,nullptr,Src,TEXT("cast.1"),TEXT("cast"));
+   G.bAgain=S47FieldQuestions::TieAtSource(S,nullptr,Src,Own,TEXT("needle"))||S47FieldQuestions::TieAtSource(S,nullptr,Src,Src,TEXT("cast"));
+   G.Cash=S.Budget()-Cash0;G.Mask=S47FieldQuestions::Answered(S.FieldPay.All(),Src);
+   S.Stop();
+   return G;
+  };
+  const FGap On1=Run(1),Off=Run(0);
+  Check(On1.bNeedle&&On1.bCast&&!On1.bAgain&&On1.Mask==(What|Where|Touched)&&Count(On1.Mask)>=2,
+   TEXT("gap 2a: a needle fix under its own key and a lifted cast count for their source (WHAT, WHERE, TOUCHED), once each"));
+  Check(On1.Cash==PayTwo+PayThree,TEXT("gap 2b: tying them pays the 2nd and 3rd question's moment, nothing for the fix again"));
+  Check(!Off.bNeedle&&!Off.bCast&&Off.Mask==What&&Off.Cash==0,TEXT("gap 2c: s47.field.CountAtSource 0: the fix stays under its own key, the cast counts only on the shelf, as before"));
  }
  return bOk;
 }

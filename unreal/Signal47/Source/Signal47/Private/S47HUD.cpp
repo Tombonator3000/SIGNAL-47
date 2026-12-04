@@ -326,6 +326,7 @@
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
 #include "S47PassCurve.h"
+#include "S47SaroBeacon.h"
 #include "S47FeltEvents.h"
 #include "S47LightAct.h"
 #include "S47Gaze.h"
@@ -335,6 +336,7 @@
 #include "S47SaroAnchors.h"
 #include "S47RoadAnchors.h"
 #include "S47AnchorActs.h"
+#include "S47GateLight.h"
 #include "S47TownAnchors.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
@@ -693,6 +695,8 @@ void AS47HUD::Start()
 		bOk &= S47UfoClose::SelfTest(Lines); // UFO-CLOSE-20261203: the craft up close, its gates by night, hour and week
 		S47SelfTestStep(TEXT("S47PassCurve::SelfTest"));
 		bOk &= S47PassCurve::SelfTest(Lines); // PASS-CURVE-20261203: the lamps and the crickets on one curve as a craft passes
+		S47SelfTestStep(TEXT("S47SaroBeacon::SelfTest"));
+		bOk &= S47SaroBeacon::SelfTest(Lines); // SARO-BEACON-20261204: the red lamps' flash, the drop for a pass and the way back out of step
 		S47SelfTestStep(TEXT("S47FeltEvents::SelfTest"));
 		bOk &= S47FeltEvents::SelfTest(Lines); // FELT-EVENTS-20261204: the scene events noticed (orb in the band, the figure far, the lamps, the switch 0)
 		S47SelfTestStep(TEXT("S47LightAct::SelfTest"));
@@ -711,6 +715,8 @@ void AS47HUD::Start()
 		bOk &= S47TownAnchors::SelfTest(Lines); // ANCHOR-TOWN-20261204: Caliche's six anchors, each with its own act
 		S47SelfTestStep(TEXT("S47AnchorActs::SelfTest"));
 		bOk &= S47AnchorActs::SelfTest(Lines); // ANCHOR-ACTS-20261204: the acts of SARO's seven and the road's four anchors that were data only
+		S47SelfTestStep(TEXT("S47GateLight::SelfTest"));
+		bOk &= S47GateLight::SelfTest(Lines); // GATE-LIGHT-20261205: the light that turns at the gate on 9-14, and not on 15
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));

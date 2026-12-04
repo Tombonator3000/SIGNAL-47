@@ -4,6 +4,10 @@
 #include "S47CB.h"
 #include "S47Drive.h"
 #include "S47FarmSite.h"
+#include "S47FarmAnchors.h"
+#include "S47Gaze.h"
+#include "S47Glimpses.h"
+#include "S47Seen.h"
 #include "S47EventPlaces.h"
 #include "S47FieldRadio.h"
 #include "S47ArrayShot.h"
@@ -317,7 +321,7 @@ namespace S47BigLook
 {
  TAutoConsoleVariable<float> CvGlow(TEXT("s47.bignight.Glow"),1.f,TEXT("The big night's glow: brightness of every soft part, times this. 0 hides them (the lights stay)."));
  TAutoConsoleVariable<float> CvLamp(TEXT("s47.bignight.Lamp"),1.f,TEXT("The big night's glow: strength of the lights on the ground under it, times this."));
- enum ERole:uint8{Horizon=1,Sky,Shaft,Foot,Point,Trail,Head,Flash};
+ enum ERole:uint8{Horizon=1,Sky,Shaft,Foot,Point,Trail,Head,Flash,Contour}; // Contour: BIGNIGHT-CONTOUR-20261204, the formation over the outline
  struct FSprite{FVector At=FVector::ZeroVector,Axis=FVector::ZeroVector;double W=1,H=1,Bright=0;FLinearColor Colour=FLinearColor::White;int32 Id=0;uint8 Role=0;};
  struct FLamps{double FootK=0,UpK=0;FVector UpAt=FVector::ZeroVector;};
  constexpr int32 MostSprites=40,RisePoints=9;
@@ -433,6 +437,105 @@ namespace S47BigLook
  FVector HorizonOffset(int32 Var){TArray<FSprite> S;FLamps L;Layout(Var,.5,1,0,FVector(0,0,-1),S,L);for(const FSprite& P:S)if(P.Role==Horizon)return P.At;return FVector(1e9);}
 }
 
+// BIGNIGHT-CONTOUR-20261204 (RANKING N-08; KRITIKK 3 and threshold 2.3: no awe in weeks one and two, the big night "far"). On the big
+// night's rounds 1 and 2 (nights 13 and 16, s47.story.BigNightFixed: neither the nights nor the hours are touched), once its height would
+// come (HoldAt), the formation first lays itself low along a known outline in front of the player: Lights small lights in a line along
+// the skyline, MinM to MaxM off where the player stands, within ConeDeg of the view (the mesa south-west of the Alderete place,
+// S47FarmAnchors::MesaCached, or the land out past the night's own place, the one nearest the middle of the view; else straight ahead
+// AheadM off), each light UpM over the outline as the eye sees it (the land's height along the line from the eye, and past it, then a
+// trace for what the land's sum does not know: the mesa faces). It comes up slowly in view (the far light's rule, S47AnchorActs
+// FarLightS: InS), glides a little along the line, a pulse running down it, and holds there until the player has looked at it SeenS
+// (S47Gaze: within 15 degrees with a clear line, counted as the watcher counts) or WaitS have gone; then it withdraws: gathers, rises
+// and goes toward the night's place over OutS, fading, and the night's own shape comes there as before. One gaze line
+// ("bignight:contour") and one log line ("S47: big night: formation over mesa 1.4 km, gaze seen 6.0s"). At the wheel, or with no ground
+// in the area shown: as before. s47.bignight.Contour 1: rounds 1 and 2; 2: every round (F10's pictures); 0: exactly as before.
+namespace S47BigContour
+{
+ TAutoConsoleVariable<int32> CvContour(TEXT("s47.bignight.Contour"),1,TEXT("BIGNIGHT-CONTOUR-20261204 (RANKING N-08): 1 on the big night's rounds 1 and 2 (nights 13 and 16) the formation first lies low along a known outline (the mesa, the land out past the night's place, else straight ahead) 1 to 2 km off in front of the player, comes up slowly, and holds until looked at 5 s (S47Gaze) or 40 s pass; then it withdraws toward the place and the shape comes there as before. 2: every round (F10 pictures). 0: exactly as before."));
+ constexpr double MinM=1000,MaxM=2000,AheadM=1500,ConeDeg=60,UpM=22,SeenS=5,WaitS=40,InS=3,OutS=6;
+ constexpr double SpacingM=24,DriftM=12,CoreM=11,HaloM=38,RiseM=150,SlackM=25,NearBlockM=300,RaiseStepM=10,PastM=400;
+ constexpr int32 Lights=7,Samples=48,RaiseSteps=25;
+ constexpr double GazeBright=.3; // the gaze is counted only once the middle light is this bright
+ enum class EPhase:uint8{None,Hold,Out,Done};
+ struct FAct{EPhase Phase=EPhase::None;double Held=0,Out=0,Seen=0;};
+ struct FCand{FVector At=FVector::ZeroVector;FString Id,Name;};
+ bool On(){return CvContour.GetValueOnAnyThread()>0;}
+ // This round has it: 1 rounds 1 and 2 (nights 13 and 16 with the fixed nights); 2 every round; 0 none.
+ bool Applies(int32 Cv,int32 Round){return Cv>=2||(Cv==1&&(Round==1||Round==2));}
+ bool Up(const FAct& A){return A.Phase==EPhase::Hold||A.Phase==EPhase::Out;}
+ FVector Flat(const FVector& V){return FVector(V.X,0,V.Z);}
+ // On the line from the feet toward At, MinM to MaxM off (flat); At's own height kept.
+ FVector Keep(const FVector& Feet,const FVector& At)
+ {
+  const FVector D=Flat(At-Feet);const double L=D.Size();
+  if(L<1)return FVector(Feet.X,At.Y,Feet.Z-MinM);
+  const double K=FMath::Clamp(L,MinM,MaxM);
+  return FVector(Feet.X+D.X/L*K,At.Y,Feet.Z+D.Z/L*K);
+ }
+ // Degrees between the flat view and the flat line from the feet to At (180 when either has no length).
+ double OffView(const FVector& Feet,const FVector& Fwd,const FVector& At)
+ {
+  const FVector F=Flat(Fwd).GetSafeNormal(),D=Flat(At-Feet).GetSafeNormal();
+  if(F.IsNearlyZero()||D.IsNearlyZero())return 180;
+  return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(F,D),-1.,1.)));
+ }
+ // The candidate within ConeDeg of the flat view nearest its middle (the first of equals); INDEX_NONE: none.
+ int32 Pick(const FVector& Feet,const FVector& Fwd,TArrayView<const FCand> C)
+ {
+  int32 Best=INDEX_NONE;double BestOff=ConeDeg+1e-6;
+  for(int32 I=0;I<C.Num();++I){const double O=OffView(Feet,Fwd,C[I].At);if(O<BestOff){Best=I;BestOff=O;}}
+  return Best;
+ }
+ FVector Ahead(const FVector& Feet,const FVector& Fwd){FVector F=Flat(Fwd).GetSafeNormal();if(F.IsNearlyZero())F=FVector(0,0,-1);return Feet+F*AheadM;}
+ // Over the outline as the eye sees it: the steepest line from the eye over the land (Ground: distance along the line, height there;
+ // nearer and farther than the light both), carried to Dist, and UpM more. No land: the eye's height and UpM.
+ double SkyY(double EyeY,double Dist,TArrayView<const FVector2D> Ground)
+ {
+  double Slope=-1e9;
+  for(const FVector2D& G:Ground)if(G.X>=1)Slope=FMath::Max(Slope,(G.Y-EyeY)/G.X);
+  return (Slope>-1e8?EyeY+Slope*Dist:EyeY)+UpM;
+ }
+ // The act's clock: holding, it counts Held and takes the gaze's seconds; seen SeenS (and held as long) or WaitS gone: out; out OutS: done.
+ void Step(FAct& A,double Dt,double SeenSecs)
+ {
+  if(A.Phase==EPhase::Hold){A.Held+=Dt;A.Seen=SeenSecs;if((A.Seen>=SeenS&&A.Held>=SeenS)||A.Held>=WaitS)A.Phase=EPhase::Out;}
+  else if(A.Phase==EPhase::Out){A.Out+=Dt;if(A.Out>=OutS)A.Phase=EPhase::Done;}
+ }
+ // Light I of Base (each one's own place over the outline) at Time: where, and how bright (0 to 1). Along: flat, along the line; To:
+ // where it withdraws to. Holding: up slowly over InS, gliding along, a pulse down the line. Out: gathers to the middle, rises, goes
+ // toward To, fading. Done or none: 0.
+ void Light(const FAct& A,int32 I,TArrayView<const FVector> Base,const FVector& Along,const FVector& To,double Time,FVector& Out,double& Bright)
+ {
+  Out=Base.IsValidIndex(I)?Base[I]:FVector::ZeroVector;Bright=0;
+  if(!Up(A)||!Base.IsValidIndex(I))return;
+  const FVector Mid=Base[Base.Num()/2];
+  const double Drift=FMath::Sin(Time*.21)*DriftM;
+  Out+=Along*Drift+FVector(0,FMath::Sin(Time*.9+I*1.3)*1.5,0);
+  Bright=S47Big::Smooth(0,InS,A.Held)*(.72+.28*FMath::Max(0.,FMath::Sin(Time*2.2-I*.9)));
+  if(A.Phase==EPhase::Out)
+  {
+   const double U=S47Big::Smooth(0,OutS,A.Out);
+   Out=FMath::Lerp(Out,Mid+Along*Drift,.75*U)+(To-Mid)*(U*U)+FVector(0,RiseM*U,0);
+   Bright*=1-U;
+  }
+ }
+ // Its soft parts, appended to Out (their places from Ground, as the shape's own): a small bright core and a wide soft glow a light.
+ void Sprites(const FAct& A,TArrayView<const FVector> Base,const FVector& Along,const FVector& To,double Time,const FVector& Ground,TArray<S47BigLook::FSprite>& Out)
+ {
+  const FLinearColor White(1.f,1.f,1.f),Warm(1.f,.93f,.80f),Pale(.80f,.87f,1.f);
+  for(int32 I=0;I<Base.Num();++I)
+  {
+   FVector P;double B=0;Light(A,I,Base,Along,To,Time,P,B);
+   if(B<=1e-3)continue;
+   Out.Add(S47BigLook::Face(S47BigLook::Contour,P-Ground,CoreM,CoreM,1.6*B,I%3?Warm:White,400+I));
+   Out.Add(S47BigLook::Face(S47BigLook::Contour,P-Ground,HaloM,HaloM*.7,.16*B,Pale,420+I));
+  }
+ }
+ // A core (not a halo): the parts the Niagara lift puts its glow on.
+ bool Core(const S47BigLook::FSprite& S){return S.Role==S47BigLook::Contour&&S.W<=CoreM+.5;}
+}
+namespace BC=S47BigContour;
+
 // The big night's own state while it is on and just after, not saved: the wait for the eyes, the words to come, what is drawn.
 struct FS47Happenings::FBigNow
 {
@@ -458,7 +561,103 @@ struct FS47Happenings::FBigNow
  FVector ShaftFrom=FVector::ZeroVector,ShaftFoundAt=FVector::ZeroVector;
  bool bShaftWay=false,bShaftIn=false;
  double ShaftFind=0,ShaftInAt=-1; // ShaftInAt: when bShaftIn (S47SaroSave::InStation) was last asked, twice a second at most
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): the formation over the outline, its gaze, where its lights stand (the scene of
+ // ContourArea), the line along, its candidate's id and name and how far off it was put
+ S47BigContour::FAct Contour;
+ S47Gaze::FWatcher ContourGaze;
+ TArray<FVector> ContourAt;
+ FVector ContourAlong=FVector(1,0,0);
+ FString ContourId,ContourName,ContourArea;
+ double ContourKm=0;
+ bool bContourTried=false;
+ // Puts it over the outline in front of the player (false: no ground or no player; the night goes on as before)
+ bool ContourBegin(FS47Happenings& H,const FVector& Ground);
+ void ContourEnd(const TCHAR* Why);
 };
+
+// BIGNIGHT-CONTOUR-20261204: over the outline in front of the player (S47BigContour above). The mesa's Stage and the night's own place
+// are read only (S47FarmAnchors::MesaCached, WorldOf); each light's height from the land along the line from the eye (S47RoadTerrain's
+// sum through WorldOf), then raised by a trace (S47Gaze::ClearToWhy) while something past NearBlockM from the eye hides the middle one.
+bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Ground)
+{
+ US47Main* Mn=H.M;
+ if(!Mn||!Mn->Night||!Mn->Web||!Mn->Player)return false;
+ const FS47Cam Cam=Mn->Night->GlimpseIn(true).Cam;
+ const FVector Feet(Mn->Player->Pos.X,Mn->Player->FloorY,Mn->Player->Pos.Z);
+ TArray<BC::FCand> C;
+ const S47FarmAnchors::FAnchor& Mesa=S47FarmAnchors::MesaCached();
+ FVector MesaAt;
+ if(Mesa.bStage&&H.WorldOf(Mesa.StageX,Mesa.StageZ,MesaAt))C.Add({MesaAt,TEXT("mesa"),TEXT("the mesa")});
+ C.Add({Ground,TEXT("place"),H.BigSpoken()});
+ const int32 I=BC::Pick(Feet,Cam.Forward,C);
+ const FVector Far=I!=INDEX_NONE?C[I].At:BC::Ahead(Feet,Cam.Forward);
+ const FVector Mid=BC::Keep(Feet,Far);
+ const FVector Dir=BC::Flat(Mid-Feet).GetSafeNormal();
+ if(Dir.IsNearlyZero())return false;
+ ContourId=I!=INDEX_NONE?C[I].Id:FString(TEXT("ahead"));
+ ContourName=I!=INDEX_NONE?C[I].Name:FString(TEXT("the land ahead"));
+ ContourAlong=FVector(-Dir.Z,0,Dir.X);
+ const double Reach=FMath::Max(BC::Flat(Far-Feet).Size(),BC::Flat(Mid-Feet).Size())+BC::PastM;
+ ContourAt.Reset();
+ for(int32 K=0;K<BC::Lights;++K)
+ {
+  const FVector P=Mid+ContourAlong*((K-(BC::Lights-1)*.5)*BC::SpacingM);
+  const FVector Line=BC::Flat(P-Cam.Pos);
+  const FVector U=Line.GetSafeNormal();
+  TArray<FVector2D,TInlineAllocator<BC::Samples>> Land;
+  for(int32 J=1;J<=BC::Samples;++J)
+  {
+   const double S=Reach*J/BC::Samples;
+   double Rx=0,Rz=0;FVector W;
+   // (the land only: what is nearer than NearBlockM is the yard, its roofs and the player's own floor, never the outline)
+   if(S>=BC::NearBlockM&&H.RoadOfWorld(Cam.Pos+U*S,Rx,Rz)&&H.WorldOf(Rx,Rz,W))Land.Add(FVector2D(S,W.Y));
+  }
+  ContourAt.Add(FVector(P.X,BC::SkyY(Cam.Pos.Y,Line.Size(),Land),P.Z));
+ }
+ // What the land's sum does not know (a mesa's face, a hill made as a mesh): raised while it hides the middle light from the eye.
+ // Never cleared in RaiseSteps (something that is not land, all the way up): left where the land put it.
+ double Raise=0;bool bCleared=false;
+ for(int32 K=0;K<=BC::RaiseSteps&&!bCleared;++K)
+ {
+  S47Gaze::FBlock Why;
+  const FVector At=ContourAt[BC::Lights/2]+FVector(0,K*BC::RaiseStepM,0);
+  if(S47Gaze::ClearToWhy(Mn->Web.Get(),S47Three::ToUE(Cam.Pos),S47Three::ToUE(At),TArrayView<UPrimitiveComponent* const>(),BC::SlackM*100.,&Why)||!Why.bBlocked||Why.FromEyeM<BC::NearBlockM){bCleared=true;Raise=K*BC::RaiseStepM;}
+ }
+ for(FVector& P:ContourAt)P.Y+=Raise;
+ ContourArea=Mn->Web->Area();
+ ContourKm=BC::Flat(Mid-Feet).Size()/1000.;
+ Contour=BC::FAct();Contour.Phase=BC::EPhase::Hold;
+ ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);
+ UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation shows over %s (%s), %.1f km off, %.0f m over the eye (raised %.0f m for the outline), %.0f degrees off the view"),
+  *ContourId,*ContourName,ContourKm,ContourAt[BC::Lights/2].Y-Cam.Pos.Y,Raise,BC::OffView(Feet,Cam.Forward,Mid));
+ return true;
+}
+void FS47Happenings::FBigNow::ContourEnd(const TCHAR* Why)
+{
+ if(ContourGaze.bActive)ContourGaze.End();
+ if(S47BigContour::Up(Contour))
+ {
+  Contour.Phase=S47BigContour::EPhase::Done;
+  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation over %s put away (%s)"),*ContourId,Why);
+ }
+}
+bool FS47Happenings::BigContourAt(FVector& Out) const
+{
+ if(!BigNow||!S47BigContour::Up(BigNow->Contour)||BigNow->ContourAt.Num()==0)return false;
+ Out=BigNow->ContourAt[BigNow->ContourAt.Num()/2];
+ return true;
+}
+FString FS47Happenings::BigContourState() const
+{
+ const int32 Cv=S47BigContour::CvContour.GetValueOnGameThread();
+ if(!BigNow||!BigNow->bContourTried)return FString::Printf(TEXT("contour: not tried (s47.bignight.Contour %d, round %d)"),Cv,BigRound);
+ const FBigNow& B=*BigNow;
+ using S47BigContour::EPhase;
+ const TCHAR* Ph=B.Contour.Phase==EPhase::Hold?TEXT("holding"):B.Contour.Phase==EPhase::Out?TEXT("withdrawing"):B.Contour.Phase==EPhase::Done?TEXT("done"):TEXT("none (no ground)");
+ const double Secs=B.ContourGaze.Secs;
+ return FString::Printf(TEXT("contour: over %s %.1f km, %s, gaze %s %.1fs, held %.1fs (s47.bignight.Contour %d, round %d)"),*B.ContourId,B.ContourKm,Ph,
+  Secs>=S47BigContour::SeenS?TEXT("seen"):TEXT("short of"),Secs,B.Contour.Held,Cv,BigRound);
+}
 
 // ---------------------------------------------------------------- the plan
 FS47Happenings::FBigPlan FS47Happenings::BigPlanFor(int32 Seed)
@@ -569,7 +768,8 @@ void FS47Happenings::ResetBig()
 {
  BigNight=0;BigVar=-1;BigSerial=0;BigDaleAt=0;BigClock=0;BigAz=0;BigEl=3;BigX=BigZ=0;BigTry=BigFollowTry=BigFlick=BigDaleIn=0;
  BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();BigFixedAsked=BigFixedLate=-1;
- if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;}
+ if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;
+  BigNow->Contour=S47BigContour::FAct();BigNow->ContourGaze=S47Gaze::FWatcher();BigNow->bContourTried=false;BigNow->ContourAt.Reset();BigNow->ContourKm=0;} // BIGNIGHT-CONTOUR-20261204 (dropped quietly)
  bBigSawNight=false;bBigPower=false;bBigMotors=false;bBigDimmed=false;bBigToneOn=false;bBigDevNatural=false;bBigSlept=false;BigSoon=-1;BigLastClock=-1;
 }
 void FS47Happenings::LoadBig(const S47J::FObj& O)
@@ -685,7 +885,8 @@ bool FS47Happenings::BeginBig(const FString& Variant,bool bForced,FString& Why)
  S47HapOmen::Forewarn(M,TEXT("happen:big_night"),Eye(),bHere?&Ground:nullptr,180,.55,40);
  // BIGNIGHT-SEEN-20261109: what stands out there is soft light drawn where the player is (DrawBig), not a prop built per area; its
  // wait for the eyes and its words start afresh.
- {FBigNow& B=BigState();B.Hold=S47Big::FHold();B.LastAge=0;B.bSee=B.bNudge=B.bCb=B.bRadio=B.bAfter=B.bUp=false;B.Says.Reset();B.FreeAt=0;}
+ {FBigNow& B=BigState();B.Hold=S47Big::FHold();B.LastAge=0;B.bSee=B.bNudge=B.bCb=B.bRadio=B.bAfter=B.bUp=false;B.Says.Reset();B.FreeAt=0;
+  B.ContourEnd(TEXT("a new night"));B.Contour=S47BigContour::FAct();B.bContourTried=false;B.ContourAt.Reset();B.ContourKm=0;} // BIGNIGHT-CONTOUR-20261204
  if(US47Audio* A=M->Audio.Get())
  {
   A->HoldRoomTone(.25f,.6f);bBigToneOn=true;
@@ -745,6 +946,7 @@ void FS47Happenings::EndBigEffects()
  if(bBigDimmed&&IsValid(M->World))M->World->Trouble.Dim=1;
  if(bBigToneOn&&IsValid(M->Audio)){M->Audio->HoldRoomTone(1.f,.8f);M->Audio->Stop(TEXT("hapBigTone"),.3f);}
  bBigPower=bBigMotors=bBigDimmed=bBigToneOn=false;
+ if(BigNow)BigNow->ContourEnd(TEXT("the night's end")); // BIGNIGHT-CONTOUR-20261204: its gaze line, if it still held
  if(IsValid(M->Web.Get())&&!IsGarbageCollecting())
  {
   HideBigLook();
@@ -768,7 +970,49 @@ void FS47Happenings::StepBig(double Dt)
  const FVector Over=Ground+FVector(0,160,0);
  const bool bLooking=bHere&&!B.Hold.bReleased&&B.LastAge>=Flick&&SeenLit(Over,16000,GazeDeg,LitOwn,nullptr);
  const bool bWasHeld=!B.Hold.bReleased;
- const double Age=StepHold(B.Hold,Now.Age,Dt,bLooking),Was=B.LastAge;
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): on rounds 1 and 2, as its height would come, the formation lies over the outline in
+ // front of the player first; the night's own age waits at HoldAt (as for the eyes) until it has been looked at SeenS or WaitS went,
+ // and has withdrawn; then its height comes. Away from the area, or none put there: the wait for the eyes as before. Not begun once the
+ // wait for the eyes has already run HoldMost (a late arrival: its height comes as before, never a second long wait on top).
+ if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound))
+ {
+  B.bContourTried=true;
+  if(!B.ContourBegin(*this,Ground))UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: no formation over an outline (no player or ground), the wait for the eyes as before"));
+ }
+ if(S47BigContour::Up(B.Contour)&&(!bHere||Area!=B.ContourArea))B.ContourEnd(TEXT("the player left the area"));
+ double ContourAge=-1;
+ if(S47BigContour::Up(B.Contour))
+ {
+  using S47BigContour::EPhase;
+  // Into the truck while it holds: the hold ends there and it withdraws (never a fixed light paced by the cab)
+  if(B.Contour.Phase==EPhase::Hold&&bDrive)B.Contour.Phase=EPhase::Out;
+  if(B.Contour.Phase==EPhase::Hold&&M->Night)
+  {
+   const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+   TArray<FVector,TInlineAllocator<3>> Pts;
+   double MidBright=0;
+   for(const int32 K:{S47BigContour::Lights/2,0,S47BigContour::Lights-1}){FVector P;double Br=0;S47BigContour::Light(B.Contour,K,B.ContourAt,B.ContourAlong,Over,M->T,P,Br);Pts.Add(P);if(K==S47BigContour::Lights/2)MidBright=Br;}
+   const AS47Web* Wb=M->Web.Get();
+   // (counted only once it is bright enough to be seen: the slow coming up is not looked at)
+   if(MidBright>S47BigContour::GazeBright){
+   const S47Gaze::FSight CSight=S47Gaze::Sees(Cam.Pos,Cam.Forward,Pts,S47Gaze::GlanceDeg,S47BigContour::MaxM+S47BigContour::PastM+500.,
+    [Wb](const FVector& From,const FVector& To){return S47Gaze::ClearTo(Wb,S47Three::ToUE(From),S47Three::ToUE(To),TArrayView<UPrimitiveComponent* const>(),S47BigContour::SlackM*100.);});
+   B.ContourGaze.Tick(Dt,CSight);
+   }
+  }
+  S47BigContour::Step(B.Contour,Dt,B.ContourGaze.Secs);
+  if(B.ContourGaze.bActive&&B.Contour.Phase==EPhase::Out)
+  {
+   const double Secs=B.ContourGaze.Secs;
+   B.ContourGaze.End();
+   UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation over %s %.1f km, gaze %s %.1fs, held %.1fs%s: withdraws toward %s"),*B.ContourId,B.ContourKm,
+    Secs>=S47BigContour::SeenS?TEXT("seen"):TEXT("not seen"),Secs,B.Contour.Held,bDrive?TEXT(", into the truck"):TEXT(""),*BigTitle);
+  }
+  ContourAge=Now.Age-B.Hold.Held;
+  if(ContourAge>HoldAt){B.Hold.Held+=ContourAge-HoldAt;ContourAge=HoldAt;}
+  if(B.Contour.Phase==EPhase::Done)B.Hold.bReleased=true;
+ }
+ const double Age=ContourAge>=0?ContourAge:StepHold(B.Hold,Now.Age,Dt,bLooking),Was=B.LastAge;
  B.LastAge=Age;
  Now.Len=S47Big::Len+B.Hold.Held;
  if(bWasHeld&&B.Hold.bReleased)UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: its height comes, %s after %.1f s of waiting (looked at it %.1f s)"),B.Hold.Held>=HoldMost?TEXT("unlooked for"):TEXT("looked for"),B.Hold.Held,B.Hold.Gaze);
@@ -836,7 +1080,7 @@ void FS47Happenings::StepBig(double Dt)
  if(bBigMotors&&Age>Turn+3&&M->Web&&!M->Web->DishesMoving()){if(A)A->StopMotors(TEXT("bigNight"));bBigMotors=false;}
  // Dale, as the array turns: where to look. Then, while it waits for the eyes and nobody looks, once more.
  if(Crossed(Turn+2.5)&&!B.bSee){B.bSee=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DSee),Place,BigAz))},FString(),0,25);}
- if(!B.Hold.bReleased&&!B.bNudge&&B.Hold.Held>=14&&!bLooking){B.bNudge=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DNudge),Place,BigAz,S47Hap::Compass(BigAz)))},FString(),0,20);}
+ if(!B.Hold.bReleased&&!B.bNudge&&B.Hold.Held>=14&&!bLooking&&B.Contour.Phase==S47BigContour::EPhase::None){B.bNudge=true;QueueBig(0,{Dale(Fill(DaleFor(BigRound,DNudge),Place,BigAz,S47Hap::Compass(BigAz)))},FString(),0,20);}
  if(Crossed(Climax))
  {
   B.bUp=true;
@@ -971,6 +1215,8 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
  const int32 Var=FMath::Clamp(BigVar,0,2);
  TArray<S47BigLook::FSprite> Spr;S47BigLook::FLamps L;
  S47BigLook::Layout(Var,T,Pre,M->T,S47Big::Level(Ground-EyeAt),Spr,L);
+ // BIGNIGHT-CONTOUR-20261204: the formation over the outline, while it holds and withdraws (none otherwise: as before)
+ if(S47BigContour::Up(B.Contour))S47BigContour::Sprites(B.Contour,B.ContourAt,B.ContourAlong,Ground+FVector(0,160,0),M->T,Ground,Spr);
  const int32 Want=FMath::Min(Spr.Num(),S47BigLook::MostSprites);
  if(B.Planes.Num()<Want)
  {
@@ -1075,13 +1321,13 @@ void FS47Happenings::DrawBig(double Age,const FVector& Ground,bool bHere)
    for(const S47BigLook::FSprite& S:Spr)
    {
     if(Slot>=B.Lift->Num())break;
-    if(S.Bright<=1e-3||(S.Role!=S47BigLook::Head&&S.Role!=S47BigLook::Point&&S.Role!=S47BigLook::Foot&&S.Role!=S47BigLook::Flash))continue;
+    if(S.Bright<=1e-3||(S.Role!=S47BigLook::Head&&S.Role!=S47BigLook::Point&&S.Role!=S47BigLook::Foot&&S.Role!=S47BigLook::Flash&&!S47BigContour::Core(S)))continue;
     const FVector AtUE=S47Three::ToUE(Ground+S.At);
     const double Dist=FVector::Dist(AtUE,EyeUE)/100.;
     S47FxLift::FGlow G;
     G.SizeCm=FMath::Min(S.W,S.H)*100.*.45;
     G.Brightness=FMath::Clamp(S.Bright*K*.6,0.,1.6);
-    G.Rays=S.Role==S47BigLook::Head||S.Role==S47BigLook::Point?3.:0.;
+    G.Rays=S.Role==S47BigLook::Head||S.Role==S47BigLook::Point||S47BigContour::Core(S)?3.:0.;
     G.Motes=Dist<S47FxLift::MotesM?8.:0.;
     // the foot's lamp: one, by the ground it lights (its candela many times a sky light's: this is the massive light)
     const double LampK=!bLamp&&S.Role==S47BigLook::Foot?20.*S47FxLift::NearK(FootDist)*FMath::Clamp(L.FootK,0.,1.):0.;
@@ -1921,6 +2167,48 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
   bool bSaid=AzWords(175)==TEXT("one-seven-five")&&AzWords(8)==TEXT("zero-zero-eight")&&Miles(1500)==TEXT("about a mile")&&Miles(2018)==TEXT("a mile and a half")&&Miles(3300)==TEXT("about two miles");
   for(int32 Az=0;Az<360;++Az)bSaid&=!AzWords(S47Hap::Bearing(Az)).Contains(TEXT("four-seven"));
   Check(bSaid,TEXT("BIGNIGHT-SEEN: the bearing is said digit by digit (175: one-seven-five), never as Story's number, and the distance in miles"));
+ }
+ {
+  // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): the formation over the outline, in named parts
+   Check(BC::Applies(1,1)&&BC::Applies(1,2)&&!BC::Applies(1,0)&&!BC::Applies(1,3)&&!BC::Applies(0,1)&&!BC::Applies(0,2)&&BC::Applies(2,0)&&BC::Applies(2,3)&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&!BC::Up(BC::FAct()),
+   TEXT("BIGNIGHT-CONTOUR rounds: 1 on rounds 1 and 2 (nights 13 and 16), not rounds 0 or 3; 2 every round; 0 none (the wait for the eyes as before)"));
+  const FVector Feet(100,5,200);
+  const FVector Near=BC::Keep(Feet,Feet+FVector(400,0,0)),Far=BC::Keep(Feet,Feet+FVector(0,0,-5000)),Mid=BC::Keep(Feet,Feet+FVector(900,0,1200));
+  Check(FMath::IsNearlyEqual(BC::Flat(Near-Feet).Size(),BC::MinM,.01)&&FMath::IsNearlyEqual(BC::Flat(Far-Feet).Size(),BC::MaxM,.01)&&FMath::IsNearlyEqual(BC::Flat(Mid-Feet).Size(),1500.,.01)&&Near.X>Feet.X&&Far.Z<Feet.Z,
+   TEXT("BIGNIGHT-CONTOUR distance: put 1 to 2 km from the player on the line to the outline, its way kept"));
+  const FVector Fwd(0,0,-1);
+  TArray<BC::FCand> C;C.Add({Feet+FVector(0,0,1500),TEXT("behind"),FString()});C.Add({Feet+FVector(1200,0,-1200),TEXT("side"),FString()});C.Add({Feet+FVector(-300,0,-1800),TEXT("front"),FString()});
+  TArray<BC::FCand> Back;Back.Add(C[0]);
+  Check(BC::Pick(Feet,Fwd,C)==2&&BC::Pick(Feet,Fwd,Back)==INDEX_NONE&&BC::Pick(Feet,FVector(1,0,-1),C)==1&&FMath::IsNearlyEqual(BC::Flat(BC::Ahead(Feet,Fwd)-Feet).Size(),BC::AheadM,.01)&&BC::OffView(Feet,Fwd,BC::Ahead(Feet,Fwd))<.01,
+   TEXT("BIGNIGHT-CONTOUR pick: the outline nearest the middle of the view within 60 degrees, never one behind; none: straight ahead 1.5 km"));
+  TArray<FVector2D> Flatland;for(int32 J=1;J<=40;++J)Flatland.Add(FVector2D(J*50.,0));
+  TArray<FVector2D> Ridge=Flatland;Ridge[15].Y=60; // 800 m off, 60 m up
+  const double YF=BC::SkyY(1.7,1500,Flatland),YR=BC::SkyY(1.7,1500,Ridge),OverRidge=1.7+(60-1.7)/800.*1500.;
+  Check(YF>=BC::UpM&&YF<BC::UpM+2&&FMath::IsNearlyEqual(YR,OverRidge+BC::UpM,.01)&&FMath::IsNearlyEqual(BC::SkyY(1.7,1500,TArray<FVector2D>()),1.7+BC::UpM,1e-6),
+   FString::Printf(TEXT("BIGNIGHT-CONTOUR height: %.0f m over the outline as the eye sees it: over flat land just over the ground (%.1f m), behind a ridge over the ridge's line (%.1f m)"),BC::UpM,YF,YR));
+  const auto Run=[](double LookFrom,double& OutAt,double& DoneAt)
+  {
+   BC::FAct A;A.Phase=BC::EPhase::Hold;double T=0,Seen=0;OutAt=DoneAt=-1;
+   for(int32 I=0;I<2000&&DoneAt<0;++I){T+=.1;if(T>=LookFrom)Seen+=.1;const BC::EPhase W=A.Phase;BC::Step(A,.1,Seen);if(W==BC::EPhase::Hold&&A.Phase==BC::EPhase::Out)OutAt=T;if(A.Phase==BC::EPhase::Done)DoneAt=T;}
+  };
+  double O1=0,D1=0,O2=0,D2=0,O3=0,D3=0;Run(0,O1,D1);Run(1e9,O2,D2);Run(12,O3,D3);
+  Check(O1>=BC::SeenS-.05&&O1<BC::SeenS+.35&&O3>=12+BC::SeenS-.05&&O3<12+BC::SeenS+.35&&FMath::Abs(O2-BC::WaitS)<.25&&FMath::Abs(D1-O1-BC::OutS)<.25&&D2>O2&&D3>O3,
+   FString::Printf(TEXT("BIGNIGHT-CONTOUR hold: looked at from the start it holds %.0f s and withdraws (at %.1f s); looked at from 12 s, %.0f s after (at %.1f s); never: %.0f s (%.1f); withdrawing %.0f s"),BC::SeenS,O1,BC::SeenS,O3,BC::WaitS,O2,BC::OutS));
+  TArray<FVector> Base;for(int32 K=0;K<BC::Lights;++K)Base.Add(FVector(1000+(K-BC::Lights/2)*BC::SpacingM,40,-1500));
+  const FVector Along(1,0,0),To(3000,160,-3000),Ground(3000,0,-3000);
+  BC::FAct A;A.Phase=BC::EPhase::Hold;
+  TArray<S47BigLook::FSprite> S0,S1,S2,S3,S4;
+  BC::Sprites(A,Base,Along,To,0,Ground,S0);
+  A.Held=BC::InS;BC::Sprites(A,Base,Along,To,0,Ground,S1);
+  A.Phase=BC::EPhase::Out;A.Out=BC::OutS*.5;BC::Sprites(A,Base,Along,To,0,Ground,S2);
+  A.Out=BC::OutS;BC::Sprites(A,Base,Along,To,0,Ground,S3);
+  A.Phase=BC::EPhase::Done;BC::Sprites(A,Base,Along,To,0,Ground,S4);
+  bool bLine=S1.Num()==2*BC::Lights,bGoes=S2.Num()==2*BC::Lights;double MinX=1e9,MaxX=-1e9;int32 Cores=0;
+  for(const S47BigLook::FSprite& S:S1){const FVector P=S.At+Ground;bLine&=FMath::Abs(P.Y-40)<2.5&&FMath::Abs(P.Z+1500)<1e-6&&S.Role==S47BigLook::Contour&&S.Bright>0;MinX=FMath::Min(MinX,P.X);MaxX=FMath::Max(MaxX,P.X);Cores+=BC::Core(S);}
+  for(const S47BigLook::FSprite& S:S2)bGoes&=(S.At+Ground).Y>40+BC::RiseM*.3;
+  const double Wide=FMath::RadiansToDegrees(FMath::Atan2((BC::Lights-1)*BC::SpacingM,BC::MaxM)),Dot=FMath::RadiansToDegrees(FMath::Atan2(BC::CoreM,BC::MaxM)),Halo=FMath::RadiansToDegrees(FMath::Atan2(BC::HaloM,BC::MaxM));
+  Check(S0.Num()==0&&bLine&&Cores==BC::Lights&&MaxX-MinX>=(BC::Lights-1)*BC::SpacingM-1&&bGoes&&S3.Num()==0&&S4.Num()==0&&Wide>=3.&&Dot>=.25&&2*BC::Lights+2<=S47BigLook::MostSprites&&BC::Lights<=S47FxLift::MaxGlows,
+   FString::Printf(TEXT("BIGNIGHT-CONTOUR look: %d lights in a line along the outline, %.1f degrees wide at 2 km (each core %.2f, its glow %.2f degrees); up slowly in view (the far light's rule), rising and going as it withdraws, gone after"),BC::Lights,Wide,Dot,Halo));
  }
  return OK;
 }

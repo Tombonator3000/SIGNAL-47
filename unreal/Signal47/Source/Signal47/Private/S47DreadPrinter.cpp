@@ -6,6 +6,8 @@
 #include "S47GameStyle.h"
 #include "S47Happenings.h"
 #include "S47HiveMark.h"
+#include "S47Gaze.h"
+#include "S47Tension.h"
 #include "S47Main.h"
 #include "S47Rumble.h"
 #include "S47Audio.h"
@@ -23,6 +25,7 @@ namespace S47DreadPrinterLocal
 	TAutoConsoleVariable<int32> CvPrinterMonth(TEXT("s47.dread.PrinterMonth"), 1,
 		TEXT("DREAD-SETS-20261202 (horror critique 2, missing 4): 1 on night 29 and night 30 the control room's printer runs by itself once the player is near it after 22:00: a page in the predecessors' exceptions format (DATE TIME RANGE INPUT ERROR) listing this player's month, each signature beat the ledger had at its minute; night 30 has one row more, later the same night, not come yet. The rows also on the OPS terminal's SHOW EXCEPTIONS. Nothing explains it. 0: none (as before)."));
 	S47DreadPrinter::FState GPrinterState;
+	double GLastGazeEnd = -1; // N-10: the newest gaze record already taken as seen
 	double GPrinterAheadAt = -1; // night 30's row ahead (the game's clock); kept in the save as "pAhead"
 	constexpr double PrinterDay = 86400.0;
 	const TCHAR* const PrinterMon[12] = { TEXT("JAN"), TEXT("FEB"), TEXT("MAR"), TEXT("APR"), TEXT("MAY"), TEXT("JUN"), TEXT("JUL"), TEXT("AUG"), TEXT("SEP"), TEXT("OCT"), TEXT("NOV"), TEXT("DEC") };
@@ -37,6 +40,7 @@ namespace S47DreadPrinterLocal
 		if (S.Printed) S47J::Set(O, TEXT("pPrinted"), S.Printed);
 		if (S.bSheet) { S47J::Set(O, TEXT("pSheet"), true); S47J::Set(O, TEXT("pSheetNight"), S.SheetNight); S47J::Set(O, TEXT("pSheetClock"), S.SheetClock); }
 		if (Ahead >= 0) S47J::Set(O, TEXT("pAhead"), Ahead);
+		if (S.LastSeen.Clock >= 0) { S47J::Set(O, TEXT("pSeenTag"), S.LastSeen.Tag); S47J::Set(O, TEXT("pSeenClock"), S.LastSeen.Clock); S47J::Set(O, TEXT("pSeenNight"), S.LastSeen.Night); }
 	}
 	S47DreadPrinter::FState PrinterLoadState(const S47J::FObj& O, double& OutAhead, bool& bOutHadSeen)
 	{
@@ -56,6 +60,8 @@ namespace S47DreadPrinterLocal
 		S.bSheet = S47J::Bool(O, TEXT("pSheet"));
 		S.SheetNight = S47J::Int(O, TEXT("pSheetNight"));
 		S.SheetClock = S47J::Num(O, TEXT("pSheetClock"));
+		if (S47J::Has(O, TEXT("pSeenClock")) && FMath::IsFinite(S47J::Num(O, TEXT("pSeenClock"))) && S47J::Num(O, TEXT("pSeenClock")) >= 0)
+		{ S.LastSeen.Tag = S47J::Str(O, TEXT("pSeenTag")).Left(40); S.LastSeen.Clock = S47J::Num(O, TEXT("pSeenClock")); S.LastSeen.Night = FMath::Clamp(S47J::Int(O, TEXT("pSeenNight")), 0, 36500); }
 		OutAhead = S47J::Has(O, TEXT("pAhead")) ? S47J::Num(O, TEXT("pAhead"), -1) : -1;
 		return S;
 	}
@@ -78,6 +84,7 @@ namespace S47DreadPrinterLocal
 		const FDateTime Day1 = F ? F->DateOfDay(1) : S47Game::GameDate(true, 1, 0);
 		TArray<S47DreadPrinter::FEntry> Upto;
 		for (const S47DreadPrinter::FEntry& E : S.Log) if (E.Clock <= S.SheetClock + 1) Upto.Add(E);
+		Upto = S47DreadPrinter::WithSeen(Upto, S.LastSeen, S.SheetClock + 1, S47Tension::FinaleReadsOn());
 		const bool bAhead = S.SheetNight >= S47DreadPrinter::LastNight && GPrinterAheadAt >= 0;
 		D.Id = FString::Printf(TEXT("dread-month-%d"), S.SheetNight);
 		D.Title = TEXT("Direction solve exceptions");
@@ -172,6 +179,24 @@ FString S47DreadPrinter::MarkedSheet(const TArray<FEntry>& Log, const FDateTime&
 	return Page;
 }
 
+TArray<S47DreadPrinter::FEntry> S47DreadPrinter::WithSeen(const TArray<FEntry>& Log, const FEntry& LastSeen, double UpTo, bool bOn)
+{
+	TArray<FEntry> Out = Log;
+	if (!bOn || LastSeen.Tag.IsEmpty() || !FMath::IsFinite(LastSeen.Clock) || LastSeen.Clock < 0 || LastSeen.Clock > UpTo) return Out;
+	FEntry E = LastSeen; E.Tag = LastSeen.Tag + TEXT("  OBSERVED");
+	Out.Add(E);
+	return Out;
+}
+
+FString S47DreadPrinter::SeenTagOfGaze(const FString& Kind)
+{
+	if (Kind == TEXT("figure") || Kind == TEXT("cryptid")) return TEXT("FRAME +1");
+	if (Kind == TEXT("moved")) return TEXT("CONSOLE 1");
+	if (Kind == TEXT("door") || Kind == TEXT("set") || Kind == TEXT("lamp")) return TEXT("YARD LIGHTING");
+	if (Kind == TEXT("heard")) return TEXT("AUDIO 1");
+	return TEXT("HORIZON 1"); // lights over the farm, place lights, the Peak
+}
+
 FString S47DreadPrinter::SheetText(const TArray<FString>& Rows)
 {
 	using namespace S47DreadPrinterLocal;
@@ -209,12 +234,32 @@ void S47DreadPrinter::Note(US47Main* M, const TCHAR* Tag)
 	GPrinterState.Log.Add(E);
 }
 
+void S47DreadPrinter::NoteSeen(US47Main* M, const TCHAR* Tag)
+{
+	using namespace S47DreadPrinterLocal;
+	FS47FreeformSession* F = PrinterSession(M);
+	if (!On() || !F || !Tag) return;
+	FEntry& L = GPrinterState.LastSeen;
+	L.Clock = F->Clock(); L.Night = FS47FreeformSession::NightOf(L.Clock); L.Tag = Tag;
+}
+
 void S47DreadPrinter::Step(US47Main* M, double Dt)
 {
 	using namespace S47DreadPrinterLocal;
 	FS47FreeformSession* F = PrinterSession(M);
 	if (!On() || !F) return;
 	FState& S = GPrinterState;
+	// N-10: a watched thing the gaze check judged seen since last time is the last thing the player saw
+	{
+		const TArray<S47Gaze::FRecord>& Rs = S47Gaze::Records();
+		for (int32 I = Rs.Num() - 1; I >= 0; --I)
+			if (Rs[I].Verdict == S47Gaze::EVerdict::Seen && Rs[I].EndedAt > GLastGazeEnd)
+			{
+				GLastGazeEnd = Rs[I].EndedAt;
+				NoteSeen(M, *SeenTagOfGaze(Rs[I].Kind));
+				break;
+			}
+	}
 	{
 		const S47Dread30::FLedger& L = S47Dread30::Live(); // read only
 		if (L.Done.Num() != S.Seen)
@@ -248,6 +293,7 @@ TArray<FString> S47DreadPrinter::ExceptionRows(US47Main* M)
 	FS47FreeformSession* F = PrinterSession(M);
 	const double Upto = GPrinterState.SheetClock + 1;
 	TArray<FEntry> L; for (const FEntry& E : GPrinterState.Log) if (E.Clock <= Upto) L.Add(E);
+	L = WithSeen(L, GPrinterState.LastSeen, Upto, S47Tension::FinaleReadsOn());
 	return Rows(L, F ? F->DateOfDay(1) : S47Game::GameDate(true, 1, 0), GPrinterAheadAt >= 0, GPrinterAheadAt);
 }
 
@@ -272,7 +318,7 @@ void S47DreadPrinter::Save(S47J::FObj& Into)
 {
 	using namespace S47DreadPrinterLocal;
 	if (!Into.IsValid()) return;
-	if (GPrinterState.Log.IsEmpty() && GPrinterState.Seen == 0 && !GPrinterState.Printed && !GPrinterState.bSheet) return;
+	if (GPrinterState.Log.IsEmpty() && GPrinterState.Seen == 0 && !GPrinterState.Printed && !GPrinterState.bSheet && GPrinterState.LastSeen.Clock < 0) return;
 	PrinterSaveState(GPrinterState, GPrinterAheadAt, Into);
 }
 
@@ -282,6 +328,9 @@ void S47DreadPrinter::Load(const S47J::FObj& From, int32 Seed)
 	bool bHadSeen = false;
 	GPrinterState = PrinterLoadState(From, GPrinterAheadAt, bHadSeen);
 	if (!bHadSeen) GPrinterState.Seen = 0;
+	// N-10: the gaze records of an earlier session are not new: take the newest as already read
+	GLastGazeEnd = -1;
+	for (const S47Gaze::FRecord& R : S47Gaze::Records()) GLastGazeEnd = FMath::Max(GLastGazeEnd, R.EndedAt);
 	// what the ledger has that this never saw (an older save, or the switch was off): its rows at a time drawn from the seed
 	const S47Dread30::FLedger& L = S47Dread30::Live();
 	TArray<int32> Nights; TArray<FName> Beats;
@@ -363,6 +412,22 @@ bool S47DreadPrinter::SelfTest(TArray<FString>& Lines)
 		double Ahead2 = 0; bool bSeen2 = true;
 		const FState None = PrinterLoadState(S47J::FObj(), Ahead2, bSeen2);
 		Check(bSame && None.Log.IsEmpty() && !bSeen2 && Ahead2 < 0 && !None.bSheet, TEXT("saved and loaded the same; an older save (no object) starts empty"));
+	}
+	{
+		// N-10: the last thing the player saw as a row of its own (after the ledger's rows, at the minute it was seen), only with the switch on and when it falls within the sheet
+		TArray<FEntry> Lg; FEntry A; A.Night = 3; A.Clock = 2 * PrinterDay + 23 * 3600.; A.Tag = TEXT("ARRAY AZ"); Lg.Add(A);
+		FEntry Sn; Sn.Night = 4; Sn.Clock = 3 * PrinterDay + 23.5 * 3600.; Sn.Tag = TEXT("HORIZON 1");
+		const FDateTime D1(1986, 11, 9);
+		const TArray<FEntry> W = WithSeen(Lg, Sn, Sn.Clock + 1, true);
+		const TArray<FString> R = Rows(W, D1, false, -1);
+		FEntry None; None.Clock = -1;
+		Check(W.Num() == 2 && R.Num() == 2 && R[1].Contains(TEXT("HORIZON 1  OBSERVED")) && WithSeen(Lg, Sn, Sn.Clock + 1, false).Num() == 1 && WithSeen(Lg, Sn, Sn.Clock - 10, true).Num() == 1 && WithSeen(Lg, None, 1e9, true).Num() == 1,
+			TEXT("FINALE READS: the sheet gets one row for the last thing the player saw; none with the switch off, before it, or when nothing was seen"));
+		FState St; St.LastSeen = Sn; St.LastSeen.Night = 4;
+		S47J::FObj O = S47J::New(); PrinterSaveState(St, -1, O);
+		double Ah = 0; bool bH = false; const FState Back = PrinterLoadState(S47J::Read(S47J::Write(O)), Ah, bH);
+		Check(Back.LastSeen.Tag == TEXT("HORIZON 1") && FMath::IsNearlyEqual(Back.LastSeen.Clock, Sn.Clock) && Back.LastSeen.Night == 4 && FState().LastSeen.Clock < 0 && SeenTagOfGaze(TEXT("figure")) == TEXT("FRAME +1") && SeenTagOfGaze(TEXT("heard")) == TEXT("AUDIO 1"),
+			TEXT("FINALE READS: the last seen thing is saved and loaded"));
 	}
 	return bOk;
 }

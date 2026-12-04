@@ -47,6 +47,9 @@ public:
  static constexpr double IdleNearM=110,IdleSeconds=20;        // the engine running this near the place, this long, after it crossed
  static constexpr double AfterHours=1.5;                      // what it left is watched for this long after the crossing
  static constexpr double TapeSeconds=3;                       // the recorder running this long while the beat plays
+ // SNEAK-REST-20261204 (s47.scen.SneakRest; FIn::SeenK): out of the cab by the idling truck, crouched with the lamp off at a creep, the
+ // beat swells after IdleSeconds over the share (S47Sneak::ScenNoticeDt: about 33 s, not 20). A share of 1: IdleSeconds to the bit.
+ static double SwellAfter(double SeenK);
  static const TCHAR* const Places[3];
  // The game's place for it (the seed's: the cattle guard in about three of five games), and the road-local side (+1 east, -1 west)
  // it comes from. Fixed for the game, so that the dead coyote and the cattle are where it comes.
@@ -75,6 +78,8 @@ public:
   bool bGroundFree=true;             // nothing else holds the ground (the crossing is one of the happenings)
   bool bIdleNear=false;              // the engine running, the truck stopped within IdleNearM of the place (in it or out of it)
   bool bRecording=false;             // the field recorder running in the cab or near the truck
+  double SeenK=1;                    // SNEAK-REST-20261204: how plainly it makes out the person by the idling truck (S47Sneak::RestSeen;
+                                     // 1 in the cab, standing, lit, faster than a creep, or s47.scen.SneakRest 0: as before)
  };
  // What to do now; each one-shot true once.
  struct FOut
@@ -87,6 +92,7 @@ public:
   bool bSwell=false;   // once: the beat swells (the engine running near the place after)
   int32 Attention=0;   // once: points to add (the low one's)
   bool bTape=false;    // once: the beat is on the tape
+  double LateS=0;      // with bSwell: the real seconds it took, when a body low and dark made it come later (0: as before)
  };
  FOut Step(double Dt,const FIn& In,float Roll);
  // The crossing ended (FS47Happenings road_glimpse) at this hour of the night: seen or not. Seen, the scenario is done for the
@@ -123,6 +129,6 @@ public:
 private:
  EPhase P=EPhase::Off;
  int32 StepNight=0,DoneNight=0,CallerNight=0,CrossedNight=0;
- double CrossedAt=-1,IdleFor=0,TapeFor=0;
+ double CrossedAt=-1,IdleFor=0,TapeFor=0,IdleReal=0;
  bool bCoyotes=false,bDipped=false,bCrossAsked=false,bIdled=false,bTaped=false,bCoyotesSeen=false,bSwelled=false;
 };

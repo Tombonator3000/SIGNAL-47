@@ -86,6 +86,7 @@ public:
 	void ClockSeconds(const FString& Text) { SecondsText = Text; }
 	struct FViewfinder { bool bOn = false; FSlateRect Rect; FString Frame, Status, Free, Hint; bool bOk = false, bFreeOk = false; FS47LiveFinder Live; };
 	void Viewfinder(const FViewfinder& V) { Vf = V; }
+	const FViewfinder& ViewfinderNow() const { return Vf; } // FELT-SHOTS-20261204 (-S47FeltShots): what the finder draws now, read only
 	// FELT-0212 (s47.photo.ShutterFeel): Kind 1 a frame that caught something, 2 a hot one: a longer hold that goes white; 0 the black
 	// third of a second as before
 	void ShutterFlash(int32 Kind = 0) { FlashKind = Kind; FlashDur = Kind > 0 ? (Kind > 1 ? 0.5f : 0.42f) : 0.28f; FlashT = FlashDur; }

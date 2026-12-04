@@ -663,6 +663,16 @@ bool S47Sneak::SelfTest(TArray<FString>& Lines)
 			&& ScenNoticeDt(0.1, 1.0) == 0.1 && ScenNoticeDt(0.1, Low) < 0.1 && ScenNoticeDt(0.1, Low) > 0.0,
 			TEXT("SCEN-SNEAK: a share of 1 leaves a scenario's distance and time to the bit; low and dark it notices nearer and later"));
 	}
+	// SNEAK-REST-20261204: s47.scen.SneakRest (A, B, D) ships on, and the feet's pace it reads is the player's own
+	{
+		FFeetPace F;
+		F.Step(FVector2D(0, 0), 0.1, true);
+		for (int32 I = 1; I <= 30; ++I) F.Step(FVector2D(0.095 * I, 0), 0.1, true);
+		const double Creep = F.Mps;
+		const double Gone = F.Step(FVector2D(5, 5), 0.1, false);
+		Check(RestOn() && FMath::Abs(Creep - 0.95) < 0.05 && ScenSeen(1, false, Creep, true) < 0.7 && FMath::IsFinite(Gone) && F.Was.X > 1e8,
+			*FString::Printf(TEXT("SNEAK-REST: s47.scen.SneakRest is 1 as shipped; a creep measures %.2f m/s, so a crouched dark player at it is made out at %.2f"), Creep, ScenSeen(1, false, Creep, true)));
+	}
 	Check(EyeDrop > 0.4 && EyeDrop < 0.8 && Pace > 0.3 && Pace < 0.8 && StepGain > 0.1 && StepGain < 0.6 && StepEvery < 0.8,
 		TEXT("low: the eye about sixty centimetres down, half pace, softer and shorter steps"));
 	return bOk;

@@ -2,6 +2,7 @@
 #include "S47NightShape.h"
 #include "HAL/IConsoleManager.h"
 #include "S47FarmAnchors.h"
+#include "S47GateLight.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47NightBudget.h"
@@ -194,7 +195,9 @@ bool S47NightShape::Permits(bool bOn,EPhase P,S47LoudSlots::ESys S,const FString
  case EPhase::Quiet:return false;
  case EPhase::Signs:case EPhase::Journey:return C.bSingle||(Sign(S,What)&&C.bRoom); // (one act a night: that act is the Peak)
  case EPhase::Peak:return true;
- case EPhase::Home:return C.bChase&&Chase(S,What);
+ // GATE-LIGHT-20261205 (S47GateLight): the light that follows the truck home is the way home's own act (it comes only on the drive home),
+ // so Home lets it through whatever the Peak was; it never makes the night a chase (NoteTook)
+ case EPhase::Home:return (C.bChase&&Chase(S,What))||(S==S47LoudSlots::ESys::Glimpse&&S47GateLight::IsKey(What));
  case EPhase::Afterglow:return !C.bAfterUsed&&C.bAtSaro&&AfterSign(S,What);
  default:return true;
  }
@@ -298,7 +301,7 @@ bool S47NightShape::FShape::NoteTook(S47LoudSlots::ESys S,const FString& What,bo
  if(Phase==EPhase::Peak)
  {
   bPeakSpent=true;LastLoud=In.Clock;
-  if(Chase(S,What))bChase=true;
+  if(Chase(S,What)&&!(S==S47LoudSlots::ESys::Glimpse&&S47GateLight::IsKey(What)))bChase=true;
  }
  else if(Phase==EPhase::Afterglow&&!bExempt&&In.bAtSaro&&AfterSign(S,What))bAfterUsed=true;
  return bChanged;

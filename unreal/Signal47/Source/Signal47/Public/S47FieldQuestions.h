@@ -26,6 +26,12 @@ class FS47FreeformSession;
 //                        speed up near; 0 the old five-second text ticker.
 //   s47.field.TapeFeel   1 the recorder shows REC, its reels and level needle; the stop line says whether something got on the tape.
 //   s47.field.CastFeel   1 plaster pours, settles and lifts with sounds; the setting is seen; the lifted cast shows its print's depth.
+//   s47.field.NeedleInCircle  (FELT-GAPS-20261205) 1 a pencilled circle (CROSSTALK, crossing, note, call, an event's or a source's) counts
+//                        as looked at the moment the player stands in it, but the needle still finds what it points at, and the fix
+//                        can be taken, until it is fixed, its cause settled or its place found; 0 as before (the needle drops it at once).
+//   s47.field.CountAtSource   (FELT-GAPS-20261205) 1 a needle fix in a circle without a source of its own is tied to the night's source
+//                        at the circle's place, and a cast lifted at a source is tied to it (TOUCHED) when lifted, not only on the
+//                        shelf: both count for that source's outcome (S47FieldOutcome); 0 as before.
 namespace S47FieldQuestions
 {
  enum : uint8 { None=0, What=1, Where=2, When=4, Touched=8, All=15 };
@@ -36,6 +42,8 @@ namespace S47FieldQuestions
  SIGNAL47_API bool NeedleOn();
  SIGNAL47_API bool TapeFeel();
  SIGNAL47_API bool CastFeel();
+ SIGNAL47_API bool NeedleInCircleOn(); // FELT-GAPS-20261205
+ SIGNAL47_API bool CountAtSourceOn();  // FELT-GAPS-20261205
  // The held instruments (dial, recorder) only in Freeform's live play: never in INVASION, a cinematic, a menu or a held night.
  SIGNAL47_API bool InstrumentsLive(const US47Main* M);
  // ---- pure ----
@@ -60,6 +68,9 @@ namespace S47FieldQuestions
  SIGNAL47_API int32 Settle(FS47FreeformSession& F,US47Main* M,const FString& Ref,uint8 Before);
  // A piece of evidence paid under its own key, tied to the source it was got at (Type "tape"): a row of no money, then Settle.
  SIGNAL47_API int32 Tie(FS47FreeformSession& F,US47Main* M,const FString& Src,const FString& Type);
+ // FELT-GAPS-20261205 (s47.field.CountAtSource): evidence registered under Ref (its own key) that was got at source Src counts for it:
+ // Tie(Src,Type) when the switch is on, Src known and not Ref itself. True when a tie row was written now.
+ SIGNAL47_API bool TieAtSource(FS47FreeformSession& F,US47Main* M,const FString& Src,const FString& Ref,const FString& Type);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
 
@@ -72,6 +83,7 @@ namespace S47NeedleInstrument
   bool bAny=false;double Best=1e9;FVector Toward=FVector::ZeroVector;FString What;double AtX=0,AtZ=0; // AtX, AtZ: what pulls, road-local
   // a live bearing circle the player stands in, and what the fix registers against (its source, or its own key)
   bool bCircle=false;double CircleBest=1e9,ToX=0,ToZ=0;FString Ref,Target;int32 Day=0;
+  FString Src; // FELT-GAPS-20261205 (s47.field.CountAtSource): with Ref its own key, the night's source at the circle's place (may be empty)
   double Wander=0; // Tafoya Flat: the needle will not settle
  };
  inline constexpr double Range=90,FixM=10,FixHoldS=3,StillM=1.2;
@@ -86,5 +98,8 @@ namespace S47NeedleInstrument
  SIGNAL47_API void Rest(US47Main* M);
  // The five-second ticker's words with the dial up: only when the pull's strength rises (1 small lean .. 3 hard over), 0 resets.
  SIGNAL47_API bool Rose(int32 Strength);
+ // FELT-GAPS-20261205 (s47.field.NeedleInCircle), pure: whether the needle still looks into a circle. bChecked: as the map has it;
+ // bCheckedUnvisited: the same with standing in it not counted; bDone: fixed, its cause settled or its place found. Switch off: !bChecked.
+ SIGNAL47_API bool CircleOpen(bool bChecked,bool bCheckedUnvisited,bool bVisited,bool bDone,bool bSwitch);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

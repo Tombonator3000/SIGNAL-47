@@ -2,6 +2,7 @@
 #include "S47AlienKinds.h"
 #include "S47Arroyo.h"
 #include "S47NightRhythm.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 
 // SCEN-SCHOOLYARD-20261121: the pure part of scenario D (S47SchoolYard.h). The world's part is S47SchoolYardPlay.cpp.
@@ -88,14 +89,19 @@ FS47SchoolYard::FOut FS47SchoolYard::Step(double Dt,const FIn& In)
   if(SwingAge<0)
   {
    SwingGap-=Dtc;
-   if(SwingGap<=0&&RunsTonight<SwingRuns&&In.SwingM>SwingStopM&&!In.bLampOnSwing){SwingAge=0;++RunsTonight;O.bSwingStart=true;}
+   if(SwingGap<=0&&RunsTonight<SwingRuns&&In.SwingM>SwingStopAt(In.SeenK)&&!In.bLampOnSwing){SwingAge=0;++RunsTonight;O.bSwingStart=true;}
   }
   else
   {
    SwingAge+=Dtc;
-   if(In.SwingM<=SwingStopM||In.bLampOnSwing){O.bSwingCut=true;CutNight=In.Night;SwingAge=-1;SwingGap=SwingGapSeconds;}
+   // SNEAK-REST-20261204: a step nearer for a body low and dark (SwingStopAt; a share of 1: SwingStopM)
+   if(In.SwingM<=SwingStopAt(In.SeenK)||In.bLampOnSwing){O.bSwingCut=true;CutNight=In.Night;SwingAge=-1;SwingGap=SwingGapSeconds;}
    else if(SwingAge>=SwingRunSeconds){SwingAge=-1;SwingGap=SwingGapSeconds;}
-   else{O.Swing=SwingEnvelope(SwingAge,SwingRunSeconds);bSound=true;}
+   else
+   {
+    O.Swing=SwingEnvelope(SwingAge,SwingRunSeconds);bSound=true;
+    if(In.SwingM<=SwingStopM&&LateNight!=In.Night){LateNight=In.Night;O.bSeenLate=true;}
+   }
   }
  }
  else if(SwingAge>=0){SwingAge=-1;SwingGap=SwingGapSeconds;} // the wind came, the player went, or the visit began: it hangs still
@@ -214,6 +220,8 @@ bool FS47SchoolYard::Plain(const FString& Text)
  return true;
 }
 
+double FS47SchoolYard::SwingStopAt(double SeenK){return S47Sneak::ScenNearM(SwingStopM,SeenK);}
+
 bool FS47SchoolYard::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -294,6 +302,26 @@ bool FS47SchoolYard::SelfTest(TArray<FString>& Lines)
   }
   FS47SchoolYard C2;In=Near(7,SmallN,22.);In.SwingM=SwingStopM-1;int32 Cut2=0;for(int32 I=0;I<400;++I)Cut2+=C2.Step(.1,In).bSwingCut;
   Check(Cuts==1&&bStill&&C.Cut()&&Cut2<=1,TEXT("the lamp on the swing, or a step too near, stops it dead once for the night"));
+  // SNEAK-REST-20261204 (s47.scen.SneakRest): crouched with the lamp off at a creep (FIn::SeenK) the swing goes on at 6 m, where it stops
+  // for a player standing, and stops only a step nearer; a share of 1 (standing, lit, or the rule off) as before to the bit.
+  {
+   const double Low=S47Sneak::ScenSeen(1,false,.95,true),Off=S47Sneak::ScenSeen(1,false,.95,false);
+   // the swing running, then the player at AtM for 3 s: whether it stopped, and whether its late line came
+   const auto CutAt=[&](double SeenK,double AtM,bool* OutLate)->bool
+   {
+    FS47SchoolYard Y;FIn Q=Near(7,SmallN,22.);Q.SeenK=SeenK;bool bRun=false;
+    for(int32 I=0;I<2000&&!bRun;++I)bRun=Y.Step(.1,Q).Swing>0;
+    if(!bRun)return false;
+    Q.SwingM=AtM;bool bCut=false,bLate=false;
+    for(int32 I=0;I<30;++I){const FOut Z=Y.Step(.1,Q);bCut|=Z.bSwingCut;bLate|=Z.bSeenLate;}
+    if(OutLate)*OutLate=bLate;
+    return bCut;
+   };
+   bool bLateUp=true,bLateLow=false,bLateNear=false;
+   const bool bCutUp=CutAt(1.,6.,&bLateUp),bCutLow=CutAt(Low,6.,&bLateLow),bCutNear=CutAt(Low,4.,&bLateNear);
+   Check(SwingStopAt(1.)==SwingStopM&&SwingStopAt(Off)==SwingStopM&&SwingStopAt(Low)<SwingStopM-2.&&bCutUp&&!bLateUp&&!bCutLow&&bLateLow&&bCutNear,
+    FString::Printf(TEXT("SNEAK-REST: scen D seen late (low, dark): the swing stops for a step within %.1f m standing, %.1f m crouched with the lamp off (s47.scen.SneakRest 0: as standing)"),SwingStopAt(1.),SwingStopAt(Low)));
+  }
   // The bell: three taps at their times, a burst, a pause, again; none before 22:00; at most three bursts.
   FS47SchoolYard B;In=Near(7,SmallN,21.8);int32 Early=0;for(int32 I=0;I<1500;++I)Early+=B.Step(.1,In).bBell;
   In.Hour=22.5;int32 Taps=0;double FirstAt=-1,SecondAt=-1,Clock2=0;

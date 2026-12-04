@@ -557,6 +557,16 @@ void FS47FieldRadio::Carrier(const FString& OnBand)
  if(M&&M->UI)M->UI->Toast(Head(2)+TEXT(": ")+OnBand,8);
  SinceTouch=0;
 }
+bool FS47FieldRadio::OpenBurst(double Seconds)
+{
+ // OUT-AIRS-20261204: the squelch breaks open on whatever channel it is on, held for the burst, and closes on its tail; the set comes
+ // up into view as if just touched (S47Crosstalk::OutAir keys the motif in it)
+ if(!M||!bOwned||bLeftOut||!FMath::IsFinite(Seconds)||Seconds<=0)return false;
+ const double S=FMath::Clamp(Seconds,.5,8.);
+ if(M->Audio){S47FieldRadioSet::Squelch(M->Audio,0,S,.08);S47FieldRadioSet::Squelch(M->Audio,S,.3,.1,true);}
+ SinceLoud=0;SinceTouch=0;HoldUp=FMath::Max(HoldUp,S+HeldUpAfterTouch);
+ return true;
+}
 // ---------- what else is on channels 2 and 3 (WALKIE-CHANNELS-20261118) ----------
 namespace
 {
