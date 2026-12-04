@@ -1105,12 +1105,28 @@ void FS47Places::StepNeedle(double Dt)
    const double Now=F.Clock();
    if(S47FieldMap::Me(M,Px,Pz,Facing,Area,bWheel))for(const FBearing& B:Fixes)
    {
-    if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B)||Checked(B))continue;
+    if(B.bCar||!B.bRing||!B.bTo||B.bResolved||!Live(B,Now)||Followed(B))continue;
+    const FString Ref=B.SourceId.IsEmpty()?S47NeedleInstrument::OwnRef(B.Target,B.Day):B.SourceId;
+    // FELT-GAPS-20261205 (s47.field.NeedleInCircle): a pencilled circle is ticked within half a second of standing in it (StepSlips,
+    // CheckedBy); the needle keeps looking into it until the fix is taken, its cause settled or its place found
+    if(const bool bChecked=Checked(B))
+    {
+     const bool bOpenSwitch=S47FieldQuestions::NeedleInCircleOn()&&S47FieldQuestions::NeedleFixOn(); // (no fix to take: dropped as before)
+     bool bUnvisited=true,bDone=true;
+     if(bOpenSwitch&&B.bVisited)
+     {
+      FBearing V=B;V.bVisited=false;bUnvisited=Checked(V);
+      bDone=F.FieldPay.Has(Ref,TEXT("needle"))||F.HasFinding((TEXT("needle-fix.")+Ref).Left(80))||S47SlipSettled(M,B)||(Def(B.Target)&&bHasFound(B.Target));
+     }
+     if(!S47NeedleInstrument::CircleOpen(bChecked,bUnvisited,B.bVisited,bDone,bOpenSwitch))continue;
+    }
     double Cx=0,Cz=0,Cr=0;FS47PlacesLocalEdgeRing(M,B,Cx,Cz,Cr);
     if(FVector2D::Distance(FVector2D(Px,Pz),FVector2D(Cx,Cz))>=Cr)continue;
     const double In=FVector2D::Distance(FVector2D(Px,Pz),FVector2D(B.ToX,B.ToZ));
     T.bCircle=true;T.CircleBest=In;T.ToX=B.ToX;T.ToZ=B.ToZ;T.Target=B.Target;T.Day=B.Day;
-    T.Ref=B.SourceId.IsEmpty()?S47NeedleInstrument::OwnRef(B.Target,B.Day):B.SourceId;
+    T.Ref=Ref;
+    // FELT-GAPS-20261205 (s47.field.CountAtSource): a circle without a source of its own: the night's source at its place, if any
+    if(B.SourceId.IsEmpty()&&S47FieldQuestions::CountAtSourceOn())T.Src=F.SourceNear(B.ToX,B.ToZ,B.Clock>=0?B.Clock:Now);
     if(S47CircleFeedback::On()){Best=In;Toward=FVector(Road.X+B.ToX,Foot.Y,Road.Z+B.ToZ);What=TEXT("circle");}
     break;
    }

@@ -13,6 +13,7 @@
 #include "S47Places.h"
 #include "S47PointOut.h"
 #include "S47RadioTips.h"
+#include "S47RoadShape.h"
 #include "S47Rumble.h"
 #include "S47Three.h"
 #include "S47Townsfolk.h"
@@ -35,6 +36,7 @@
 namespace S47FieldOutcomeLocal
 {
  TAutoConsoleVariable<int32> CvOutcomes(TEXT("s47.field.Outcomes"),1,TEXT("FELT-0212: a field source's night closes into DOCUMENTED, THIN, EXPLAINED, MISSED or TAKEN, and the night's best one leaves one world change on the next return to SARO or Caliche (Earl reads it on 1420, a witness revises their statement, an owner's gate opened and a place pencilled, or the marks raked over at the place), with a notebook record of what caused it; the week cases' ways out A to E each leave one too. 1 on, 0 as before. Read live."));
+ TAutoConsoleVariable<int32> CvAwayOnRoad(TEXT("s47.field.AwayOnRoad"),1,TEXT("FELT-GAPS-20261205: the road leg's open land is walked as the diner's area, which counted all of it as home (Caliche), so a field place and the truck both on the road leg were never away and no outcome landed. 1: on that land the player is home only within 300 m of the diner itself or near the town's places; farther out is away. 0 as before. Read live."));
  TAutoConsoleVariable<int32> CvTells(TEXT("s47.field.StandingTells"),1,TEXT("FELT-0212 (audit item 12): town trust rising is felt on the next arrival in Caliche (a lifted hand, a line in their talk) and Dr. Ward's standing rising at SARO (a telex chatter and a stamp: acknowledged, stamped and filed). No numbers. 1 on, 0 silent as before. Read live."));
 
  using namespace S47FieldOutcome;
@@ -61,6 +63,12 @@ namespace S47FieldOutcomeLocal
  uint32 Salt(const FString& Id){return FCrc::StrCrc32(*Id);}
  FString Fill(const TCHAR* Text,const FString& Place){return FString(Text).Replace(TEXT("{place}"),*Place);}
  FString PlaceTitle(const FS47FreeformSession& F,const FString& Id){return F.EventPlaces?F.EventPlaces->TitleOf(Id):FString(TEXT("somewhere out there"));}
+ // FELT-GAPS-20261205: within DinerHomeM of the diner building (road-local)
+ // (pure) on the diner's area: home as before with the switch off or the player's place unknown, else only near the diner
+ bool DinerLandHome(bool bSwitch,bool bKnown,double X,double Z)
+ {
+  return !bSwitch||!bKnown||FVector2D::Distance(FVector2D(X,Z),FVector2D(S47RoadShape::DINER().X,S47RoadShape::DINER().Z))<=DinerHomeM;
+ }
  // The player's road-local place on the land they are in (false: not known).
  bool PlayerRoad(const US47Main* M,double& OutX,double& OutZ,FVector& OutPos)
  {
@@ -72,8 +80,13 @@ namespace S47FieldOutcomeLocal
  bool InTown(const US47Main* M,const FS47FreeformSession& F)
  {
   if(!M||!IsValid(M->Web.Get()))return false;
-  if(M->Web->Area()==TEXT("diner"))return true;
   double X=0,Z=0;FVector P;
+  if(M->Web->Area()==TEXT("diner"))
+  {
+   // FELT-GAPS-20261205 (s47.field.AwayOnRoad): the road leg's land is the diner's area too; home only near the diner itself
+   const bool bSwitch=CvAwayOnRoad.GetValueOnAnyThread()!=0;
+   if(DinerLandHome(bSwitch,bSwitch&&PlayerRoad(M,X,Z,P),X,Z))return true; // (farther out: home only near the town's places, below)
+  }
   return F.EventPlaces&&PlayerRoad(M,X,Z,P)&&F.EventPlaces->NearestTo(FVector2D(X,Z),TownM,ES47PlaceTrait::Town)!=nullptr;
  }
  // The first of Caliche's people who is about (not gone), turned by Turn.
@@ -726,6 +739,13 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   for(const int32 I:{1,4,5})bCases&=CaseConsequence(I)==ECq::Witness&&!CaseTownLine(I,TEXT("x")).IsEmpty();
   Check(bNames&&bCases,TEXT("the words saved read back; each week case's way out A to E has one world change and a reason"));
   Check(!Due(100,50,true)&&!Due(100,150,false)&&Due(100,150,true)&&!Due(-1,150,true),TEXT("a consequence lands on the next return home, having been away since it was decided"));
+  { // FELT-GAPS-20261205 gap 3 (s47.field.AwayOnRoad)
+   const double Dx=S47RoadShape::DINER().X,Dz=S47RoadShape::DINER().Z;
+   Check(DinerLandHome(true,true,Dx,Dz)&&DinerLandHome(true,true,Dx+40,Dz+250)&&!DinerLandHome(true,true,Dx,Dz-DinerHomeM-50)&&!DinerLandHome(true,true,Dx+900,Dz),
+    TEXT("gap 3a: on the road leg's land the player is home only within 300 m of the diner; a place out on the road leg is away"));
+   Check(DinerLandHome(false,true,Dx,Dz-2000)&&DinerLandHome(true,false,Dx,Dz-2000),TEXT("gap 3b: s47.field.AwayOnRoad 0 (or the player's place unknown): the whole area is home, as before"));
+   Check(!Due(100,50,DinerLandHome(true,true,Dx,Dz-1500))&&Due(100,150,DinerLandHome(true,true,Dx,Dz)),TEXT("gap 3c: away out on the road leg after it was decided, it lands back at the diner"));
+  }
  }
  {
   // the save: optional keys on the source and the cases; an older save has none and writes none
