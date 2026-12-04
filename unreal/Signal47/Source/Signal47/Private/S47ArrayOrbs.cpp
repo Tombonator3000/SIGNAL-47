@@ -1,5 +1,7 @@
 #include "S47ArrayOrbs.h"
 #include "S47NightRhythm.h"
+#include "S47DuskOrb.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 #include <limits>
 
@@ -189,6 +191,8 @@ FString FS47ArrayOrbs::ScorchRecord()
  return TEXT("At S-03 in daylight: the porcelain insulators on its feed are scorched brown on the side toward S-02, and the head of one bolt on the mount has a green sheen on it, like old copper, though it is steel and was bright last week.");
 }
 
+double FS47ArrayOrbs::FleeAt(double SeenK){return S47Sneak::ScenNearM(FS47DuskOrb::FleeRange,SeenK);}
+
 bool FS47ArrayOrbs::SelfTest(TArray<FString>& Lines)
 {
  bool OK=true;
@@ -306,6 +310,15 @@ bool FS47ArrayOrbs::SelfTest(TArray<FString>& Lines)
   const FString All=CallerLine()+SeenRecord(TEXT("20:12"),PlaceWords(Places[0]),4,true)+CloseRecord(TEXT("20:20"))+TapeRecord(TEXT("20:30"),5,TEXT("the Alderete place"))+LogRecord(TEXT("21:05"),TEXT("21:40"),6)+ScorchRecord();
   Check(S47ArrayOrbsLocal::Plain(All)&&SeenRecord(TEXT("20:12"),PlaceWords(Places[1]),2,false).Contains(TEXT("yard"))&&SeenRecord(TEXT("20:12"),PlaceWords(Places[0]),4,true).Contains(TEXT("truck"))&&CallerLine().Contains(TEXT("dishes"))&&TapeRecord(TEXT("20:30"),5,TEXT("the windmill")).Contains(TEXT("windmill")),
    TEXT("the records say when, where and what was there; they name nothing"));
+ }
+ // SNEAK-REST-20261204 (s47.scen.SneakRest): crouched with the lamp off at a creep the lights go up from a person nearer; a share of 1
+ // (standing, lit, faster than a creep, or the rule off) as before to the bit.
+ {
+  const double Low=S47Sneak::ScenSeen(1,false,.95,true),Off=S47Sneak::ScenSeen(1,false,.95,false),Lit=S47Sneak::ScenSeen(1,true,.95,true);
+  const double Up=FleeAt(1.),Down=FleeAt(Low);
+  Check(Up==FS47DuskOrb::FleeRange&&FleeAt(Off)==FS47DuskOrb::FleeRange&&FleeAt(Lit)==FS47DuskOrb::FleeRange&&FleeAt(std::numeric_limits<double>::quiet_NaN())==FS47DuskOrb::FleeRange
+   &&Down<Up-2.&&Down>=FS47DuskOrb::FleeRange*S47Sneak::ScenHeardMin,
+   FString::Printf(TEXT("SNEAK-REST: scen A seen late (low, dark): the lights go up from a person at %.1f m standing, %.1f m crouched with the lamp off (lit or s47.scen.SneakRest 0: as standing)"),Up,Down));
  }
  return OK;
 }

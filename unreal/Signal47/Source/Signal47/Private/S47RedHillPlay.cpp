@@ -496,6 +496,7 @@ void FS47Happenings::StepRedHill(double Dt)
   S47Felt::DangerThought(M,TEXT("Its light went over me and on. It didn't see me."));
   S47Rumble::Pulse(M,.4f,.6f,S47Rumble::Heartbeat);
   UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: its look passed over the low, dark player at %.0f m (share %.2f, reach %.0f m)"),In.FigureM,In.SeenK,FS47RedHill::ColourFor(In.SeenK));
+  UE_LOG(LogS47RedHill,Display,TEXT("S47: scen M seen late (low, dark): share %.2f (s47.scen.SneakStaged)"),In.SeenK); // SNEAK-REST-20261204: the shared line for N-14's test
  }
  if(O.bShapeClose){F->RecordEvidence(S47RedHillPlayLocal::Key(TEXT("collar"),Night),FS47RedHill::CollarRecord(Clk));S47RedHillPlayLocal::DossierTag(F,S47RedHillPlayLocal::Key(TEXT("collar"),Night),S47Dossier::EType::Shape,Night);Deed(TEXT("You looked at it close through the camera, in the mist."));UE_LOG(LogS47RedHill,Display,TEXT("S47: red hill: the collar through the finder at %.0f m (SHAPE)"),In.FigureM);}
  if(O.bFogIn)

@@ -1,6 +1,7 @@
 #include "S47CattleGuard.h"
 #include "S47NightRhythm.h"
 #include "S47RoadGlimpse.h"
+#include "S47Sneak.h"
 #include "HAL/IConsoleManager.h"
 
 // SCEN-CATTLEGUARD-20261121: the pure part of scenario B (S47CattleGuard.h). The world's part is S47CattleGuardPlay.cpp.
@@ -71,7 +72,7 @@ FS47CattleGuard::FOut FS47CattleGuard::Step(double Dt,const FIn& In,float Roll)
  if(In.Night!=StepNight)
  {
   // A new night: what was done once a night may come again (not the caller, not the scenario once it was seen).
-  StepNight=In.Night;bCoyotes=bDipped=bCrossAsked=bSwelled=false;IdleFor=TapeFor=0;
+  StepNight=In.Night;bCoyotes=bDipped=bCrossAsked=bSwelled=false;IdleFor=TapeFor=IdleReal=0;
  }
  if(!Enabled()||!In.bLive||!NightOpen(In.Night)){P=EPhase::Off;return O;}
  // Seen on an earlier night: over for the game (what it left stands by its own site, the prints until the next evening).
@@ -85,11 +86,16 @@ FS47CattleGuard::FOut FS47CattleGuard::Step(double Dt,const FIn& In,float Roll)
   P=EPhase::After;
   if(In.bIdleNear)
   {
-   IdleFor+=Dtc;
+   IdleFor+=S47Sneak::ScenNoticeDt(Dtc,In.SeenK); // SNEAK-REST-20261204: later for a body low and dark by the truck (1: Dtc to the bit)
+   IdleReal+=Dtc;
    O.Beat=bSwelled?1.:FMath::Clamp(.35+.5*IdleFor/IdleSeconds,.35,.85);
-   if(!bSwelled&&IdleFor>=IdleSeconds){bSwelled=bIdled=true;O.bSwell=true;O.Attention=AttentionFor(In.Night,Roll);}
+   if(!bSwelled&&IdleFor>=IdleSeconds)
+   {
+    bSwelled=bIdled=true;O.bSwell=true;O.Attention=AttentionFor(In.Night,Roll);
+    if(IdleReal>IdleSeconds+.25)O.LateS=IdleReal;
+   }
   }
-  else IdleFor=FMath::Max(0.,IdleFor-Dtc*.5);
+  else{IdleFor=FMath::Max(0.,IdleFor-Dtc*.5);IdleReal=FMath::Max(0.,IdleReal-Dtc*.5);}
  }
  else if(!HourOpen(In.Hour)){P=O.bSigns?EPhase::Signs:EPhase::Waiting;return O;}
  else if(bCrossAsked){P=EPhase::Crossing;O.Beat=1;}
@@ -177,6 +183,8 @@ FString FS47CattleGuard::TapeRecord(const FString& Clock)
 {
  return FString::Printf(TEXT("At %s, the field recorder running in the truck: under the hiss of the radio a slow double beat like a heart, and once, close to the microphone, breath that rasps."),*Clock);
 }
+
+double FS47CattleGuard::SwellAfter(double SeenK){return IdleSeconds/S47Sneak::ScenNoticeDt(1.,SeenK);}
 
 bool FS47CattleGuard::SelfTest(TArray<FString>& Lines)
 {
@@ -298,6 +306,22 @@ bool FS47CattleGuard::SelfTest(TArray<FString>& Lines)
   FS47CattleGuard G;FIn In;In.Night=4;In.Hour=24.5;In.bLive=false;In.bDriving=true;In.Speed=22;In.AheadM=100;
   const FOut O=G.Step(.05,In,.5f);
   Check(!O.bCross&&!O.bSigns&&O.Beat==0&&G.Phase()==EPhase::Off,TEXT("nothing outside a live game (and with s47.scen.CattleGuard 0)"));
+ }
+ // SNEAK-REST-20261204 (s47.scen.SneakRest): out by the idling truck, crouched with the lamp off at a creep (FIn::SeenK), the beat swells
+ // later; a share of 1 (the cab, standing, lit, or the rule off) as before to the bit.
+ {
+  const double Low=S47Sneak::ScenSeen(1,false,.95,true),Off=S47Sneak::ScenSeen(1,false,.95,false);
+  const auto SwellIn=[&](double SeenK,double* OutLate)->double
+  {
+   FS47CattleGuard G;G.Crossed(true,4,24.2);FIn In;In.Night=4;In.Hour=24.3;In.bLive=true;In.bIdleNear=true;In.SeenK=SeenK;double T=0;
+   for(int32 I=0;I<1200;++I){const FOut O=G.Step(.05,In,.5f);T+=.05;if(O.bSwell){if(OutLate)*OutLate=O.LateS;return T;}}
+   return -1;
+  };
+  double LateUp=-1,LateLow=-1;
+  const double Up=SwellIn(1.,&LateUp),Down=SwellIn(Low,&LateLow);
+  Check(SwellAfter(1.)==IdleSeconds&&SwellAfter(Off)==IdleSeconds&&Up>0&&FMath::Abs(Up-IdleSeconds)<.11&&LateUp==0
+   &&Down>Up+8.&&FMath::Abs(Down-SwellAfter(Low))<.2&&LateLow>IdleSeconds,
+   FString::Printf(TEXT("SNEAK-REST: scen B seen late (low, dark): the beat swells after %.1f s standing, %.1f s crouched with the lamp off (s47.scen.SneakRest 0: as standing)"),Up,Down));
  }
  return OK;
 }

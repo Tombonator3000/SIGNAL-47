@@ -109,5 +109,27 @@ namespace S47Sneak
 	 *  its look that drains the colour, and the middle's count), I the Shadow Man's chase (FS47ShadowMan: hidden low and dark among the rows
 	 *  long enough, he loses the player and steps back into the dark; his look rule unchanged). 0: those scenes exactly as before. */
 	SIGNAL47_API bool StagedOn(); // s47.scen.SneakStaged (defined in S47Observe.cpp, beside the owners' table)
+
+	/** SNEAK-REST-20261204 (N-14; TODO «Sniking for alle skapningsmøter», FELT-0212: hiding must work everywhere). s47.scen.SneakRest (1, with
+	 *  s47.scen.Sneak): the last three scenes take ScenSeen's share where they notice the player: A the lights over the dishes (FS47ArrayOrbs::FleeAt:
+	 *  they go up from a person nearer, 7 m standing), B the cattle guard (FS47CattleGuard: the beat swells later for a body out by the idling truck),
+	 *  D the schoolyard (FS47SchoolYard::SwingStopAt: the swing stops for a step nearer, 8 m standing). Each logs «S47: scen <X> seen late (low, dark)»
+	 *  once when it matters. 0: those scenes exactly as before. (K, M and I already have theirs under s47.scen.SneakStaged.) */
+	SIGNAL47_API bool RestOn(); // s47.scen.SneakRest (defined in S47Observe.cpp)
+	/** The share for those three: ScenSeen under both switches. */
+	inline double RestSeen(double Lowness, bool bLitNow, double FeetSpeed) { return ScenSeen(Lowness, bLitNow, FeetSpeed, ScenOn() && RestOn()); }
+	/** The player's own feet over the ground, smoothed (m/s), as the pump and the red light measure them: faster than a creep and the share is 1. */
+	struct FFeetPace
+	{
+		FVector2D Was = FVector2D(1e9, 1e9);
+		double Mps = 0;
+		double Step(const FVector2D& Now, double Dt, bool bHave)
+		{
+			if (bHave && Was.X < 1e8 && Dt > 0 && FMath::IsFinite(Dt)) Mps += (FVector2D::Distance(Now, Was) / Dt - Mps) * FMath::Min(1.0, Dt * 6.0);
+			Was = bHave ? Now : FVector2D(1e9, 1e9);
+			if (!FMath::IsFinite(Mps)) Mps = 0;
+			return Mps;
+		}
+	};
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

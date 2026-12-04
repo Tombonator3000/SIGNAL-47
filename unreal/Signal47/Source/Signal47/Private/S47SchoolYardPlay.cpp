@@ -16,6 +16,7 @@
 #include "S47Radio.h"
 #include "S47RoswellGroup.h"
 #include "S47SchoolYard.h"
+#include "S47Sneak.h"
 #include "S47Story.h"
 #include "S47Tape.h"
 #include "S47Three.h"
@@ -24,6 +25,7 @@
 #include "S47Weather.h"
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
+#include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
 
@@ -149,6 +151,12 @@ void FS47Happenings::StepSchoolYard(double Dt)
  {
   const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
   In.bLampOnSwing=bSwingW&&Lamp&&Lamp->bOn&&!Lamp->Dead()&&!Driving()&&Seen(SwingW+FVector(0,.5,0),FS47SchoolYard::SwingLampM,9);
+  // SNEAK-REST-20261204 (s47.scen.SneakRest with s47.scen.Sneak): on foot, how plainly the yard makes the player out (crouched, lamp
+  // off, at a creep: less, and the swing stops only a step nearer; in the truck, standing or lit: 1, as before)
+  static S47Sneak::FFeetPace Feet; // (one player, one game: kept here, not saved)
+  const bool bFoot=bWhere&&!Driving()&&M->Player;
+  const double FeetMps=Feet.Step(bFoot?FVector2D(M->Player->Pos.X,M->Player->Pos.Z):FVector2D::ZeroVector,Dt,bFoot);
+  In.SeenK=bFoot?S47Sneak::RestSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps):1.;
  }
  const bool bOurs=Site&&Site->Armed()&&Site->PlaceId()==PlaceId;
  In.bVisitOn=bOurs&&Site->PlanBegun()&&Site->PlanEnded()==0;
@@ -182,6 +190,7 @@ void FS47Happenings::StepSchoolYard(double Dt)
   if(F->HasFinding(K))F->AppendFinding(K,FS47SchoolYard::SwingRecord(Clk,true).Mid(FS47SchoolYard::SwingRecord(Clk,false).Len()));
   UE_LOG(LogS47SchoolYard,Display,TEXT("S47: school yard: the swing stopped dead (%s)"),In.bLampOnSwing?TEXT("the lamp on it"):TEXT("a step too near"));
  }
+ if(O.bSeenLate)UE_LOG(LogS47SchoolYard,Display,TEXT("S47: scen D seen late (low, dark): the swing goes on with the player %.1f m off (stops at %.1f m standing, %.1f m now, share %.2f)"),In.SwingM,FS47SchoolYard::SwingStopM,FS47SchoolYard::SwingStopAt(In.SeenK),In.SeenK);
  if(O.bTape)
  {
   F->RecordEvidence(Key(TEXT("tape"),Night),FS47SchoolYard::TapeRecord(S47Hap::ClockText(Clock)));
