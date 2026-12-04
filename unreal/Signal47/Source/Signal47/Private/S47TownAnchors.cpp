@@ -1,0 +1,999 @@
+// ANCHOR-TOWN-20261204: Caliche's anchors (S47TownAnchors.h).
+#include "S47TownAnchors.h"
+#include "S47Audio.h"
+#include "S47DirectorMarks.h"
+#include "S47FarmAnchors.h"
+#include "S47Figures.h"
+#include "S47Freeform.h"
+#include "S47Happenings.h"
+#include "S47LoudSlots.h"
+#include "S47Main.h"
+#include "S47OpenLand.h"
+#include "S47PhotoGaze.h"
+#include "S47Three.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47WeekCaseChurch.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace S47TownAnchorsLocal
+{
+	using namespace S47TownAnchors;
+	TAutoConsoleVariable<int32> CvAnchorTown(TEXT("s47.anchor.Town"), 1, TEXT("ANCHOR-TOWN-20261204 (NattForNatt ANKERPUNKTER 3.4): 1 Caliche's six anchors, each with its own small act made in code, waiting for the player on its Seat on its nights and hours: town:gas_forecourt (17, 18, 21: a light low over the pump canopy, seen from the diner's lot), town:diner_window (17: a light holds on the lot outside the diner's front windows), town:church_side_door (11, 12: the tall one just inside the back door, seen from the nave), town:church_tower (11: the bell under the gable, three strokes, a small shape in the opening), town:plaza_marquee (22, 24, 29: small lights go round the cinema at the edge of its marquee's light, never in it; on 29 the marquee's warm light stays up), town:room6_window (22: a shadow too tall for room 6's window glides across it, seen from the highway); each waits up to 20 s for the gaze, once a night, then its rest; counted in the night's loud book. 0: none of this."));
+
+	// ANKERPUNKTER 3.4, in its order. Road-local metres (x east, z south); Up over what is under the Stage.
+	const FDef TownDefs[] = {
+		{ EAnchor::GasForecourt, TEXT("town:gas_forecourt"), EType::Horizon, EAct::LightOver,
+			-6, 2008, 12, false,               // the diner's lot by the street (S47EventPlaces diner, -6, 2004), across from the gas station
+			-10, 16, 2068, 30, 140,            // over the pump canopy between the shop (front x 7983.5, S47FabFactory) and the street (gas, -4)
+			17, { 17, 18, 21, 0 }, 22, 26, 0, 20, 4, 1, false,
+			TEXT("back to the diner's door, or along the street to the truck"), TEXT("the diner's porch; the parked cars"),
+			TEXT("17 the light over the pumps, the man under it; 18 the pale one raking under the canopy; 21 the man at pump 2 with the watch") },
+		{ EAnchor::DinerWindow, TEXT("town:diner_window"), EType::Window, EAct::LightSweep,
+			-20.45, 2004.6, 3, true,           // in the diner's front aisle by the first window booths (S47MesaDinerV2 plan 4.35, 2.4)
+			-4, 6, 2006, 8, 40,                // low over the lot outside the front windows (plan x 1.30-7.40), toward the street
+			17, { 17, 0, 0, 0 }, 22, 26, 2, 20, 4, 1, false,
+			TEXT("back from the glass to the counter and the kitchen door"), TEXT("the booths' backs; the counter"),
+			TEXT("17 the witness: Marlene in the diner window while the light stands over the pumps") },
+		{ EAnchor::ChurchSideDoor, TEXT("town:church_side_door"), EType::Doorway, EAct::DoorFigure,
+			25, 2095.5, 3, true,               // in the nave, 4 m in from the front door (S47ChurchCase: the front door at 21, 2095.5)
+			35.4, 0, 2095.5, 6, 16,            // just inside the back door (church metres 15, 0) at the far end of the nave
+			11, { 11, 12, 0, 0 }, 22, 27, 0, 20, 1.2, 2, true,
+			TEXT("the front door behind the player, out to the street"), TEXT("the pews; the forecourt wall outside"),
+			TEXT("11 the side door unlocked; 12 the tall one in the side door a moment while the others stand heads down") },
+		{ EAnchor::ChurchTower, TEXT("town:church_tower"), EType::Sound, EAct::Bell,
+			6, 2095.5, 16, false,              // the street before the church (its street front 14, 2095.5)
+			21.02, 5.65, 2095.5, 8, 60,        // the bell under the gable over the front door (FS47WeekCaseChurch::Toll, church metres .02, 5.65, 0)
+			11, { 11, 0, 0, 0 }, 23, 26, 2, 20, 2, 1, false,
+			TEXT("back along the street, or into the truck"), TEXT("the forecourt wall; the houses across the street"),
+			TEXT("11 the bell at 23:00, the rope moving behind a locked window, a small shape in the opening") },
+		{ EAnchor::PlazaMarquee, TEXT("town:plaza_marquee"), EType::LampEdge, EAct::MarqueeRound,
+			6, 2164.5, 14, false,              // Main Street before the Plaza (S47EventPlaces cinema, -9, 2164; its door -15, 2164.6)
+			-15.5, 4, 2164.6, 10, 80,          // the marquee over the cinema's door
+			22, { 22, 24, 29, 0 }, 22, 28, 1, 20, 3, 1, false,
+			TEXT("into the cinema under the marquee, or back along the street"), TEXT("the cinema's lobby; the parked cars"),
+			TEXT("22 and 24 the lights go round the Plaza (learnt without words); 29 the cinema is the refuge, the one building with light") },
+		{ EAnchor::Room6Window, TEXT("town:room6_window"), EType::Window, EAct::WindowShadow,
+			-2, 406, 10, false,                // the highway before the motel (SARO's core: the motel's area)
+			-18.95, 1.45, 407.3, 8, 45,        // room 6's window beside its door (SARO -43.15, 705: road -19.15, 405), on the walk's face
+			22, { 22, 0, 0, 0 }, 23, 28, 2, 20, 2, 2, true,
+			TEXT("on along the highway, or back to the truck on the lot"), TEXT("the truck; the office's corner"),
+			TEXT("22 room 6: a shadow too tall glides over the window's edge while the player reads (from the road)") },
+	};
+	static_assert(UE_ARRAY_COUNT(TownDefs) == int32(EAnchor::Num), "one row per anchor, in order");
+
+	struct FUse { int32 Seed = 0; int32 Night[int32(EAnchor::Num)] = {}; };
+	FUse& Uses() { static FUse U; return U; }
+	struct FCache { bool bHave[int32(EAnchor::Num)] = {}; FAnchor A[int32(EAnchor::Num)]; };
+	FCache& Cache() { static FCache C; return C; }
+	bool& TestOffFlag() { static bool b = false; return b; }
+
+	enum class EPhase : uint8 { None, Pending, Shown, Going };
+	struct FAct
+	{
+		EAnchor Kind = EAnchor::GasForecourt;
+		EPhase Phase = EPhase::None;
+		int32 Night = 0;
+		double Age = 0, OnSeatFor = 0, GoAge = 0, Glide = -1, ArcDeg = 0, ArcDir = 1, BellIn = 0, RingR = -1;
+		int32 BellLeft = 0;
+		FVector Stage = FVector::ZeroVector, Seat = FVector::ZeroVector, Normal = FVector(0, 0, 1);
+		FVector Drawn = FVector::ZeroVector; // where its body or light is now
+		FWait W;
+		S47Gaze::FWatcher Gaze;
+		TUniquePtr<FS47Group> G;
+		TArray<FS47Node*> Lights;
+		TArray<UMaterialInstanceDynamic*> Glows;
+		TWeakObjectPtr<UPointLightComponent> Lamp;
+		FS47Node* Body = nullptr;
+	};
+	FAct& Act() { static FAct A; return A; }
+	struct FSession
+	{
+		bool bSaid[int32(EAnchor::Num)] = {};
+		int32 RefusedNight[int32(EAnchor::Num)] = {};
+		int32 YieldNight[int32(EAnchor::Num)] = {};
+		TWeakObjectPtr<UPointLightComponent> Refuge;
+		double IndoorsAt = -1e9; bool bIndoors = false; // (review: the trace up asked at most once a second)
+	};
+	FSession& Session() { static FSession S; return S; }
+	bool IndoorsNow(US47Main* M)
+	{
+		FSession& S = Session();
+		const double Now = FPlatformTime::Seconds();
+		if (Now - S.IndoorsAt >= 1.) { S.IndoorsAt = Now; S.bIndoors = M && M->Player && S47FarmAnchors::IndoorsAt(M, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z)); }
+		return S.bIndoors;
+	}
+	// (review) never shown with the player nearer its Stage than SeeMin (road-local, flat)
+	bool FarEnough(const FAnchor& A, const FDef& D, double Rx, double Rz) { return FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(A.StageX, A.StageZ)) >= D.SeeMin; }
+	bool ChurchAnchor(EAnchor K) { return K == EAnchor::ChurchSideDoor || K == EAnchor::ChurchTower; }
+
+	double HourOf(double Clock) { return FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.; }
+	int32 NightNow(US47Main* M) { return FS47FreeformSession::NightOf(M->Freeform->Clock()); }
+	FString LegOf(EAnchor A, US47Main* M)
+	{
+		const FString Area = M && M->Web ? M->Web->Area() : FString();
+		if (A == EAnchor::Room6Window) return TEXT("saro");
+		return Area == TEXT("diner") ? FString(TEXT("diner")) : FString(TEXT("road"));
+	}
+	// (review: the marquee's Stage over the ground before its door, not over the cinema's roof)
+	bool LowStage(EAct A) { return A != EAct::LightOver; }
+
+	// The height of what is under (X, Z): a trace straight down from FromY to 80 m under it, the first visible part shown in this area;
+	// FallbackY when nothing is met (bHit false).
+	double GroundAt(US47Main* M, double X, double Z, double FromY, double FallbackY, bool& bHit)
+	{
+		bHit = false;
+		UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
+		if (!World) return FallbackY;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47TownAnchorGround), true);
+		if (M->Player) Q.AddIgnoredActor(M->Player);
+		const FVector From = S47Three::ToUE(FVector(X, FromY, Z)), To = S47Three::ToUE(FVector(X, FromY - 80., Z));
+		for (int32 K = 0; K < 8; ++K)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) return FallbackY;
+			UPrimitiveComponent* C = Hit.GetComponent();
+			if (!C || (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C))) { bHit = true; return S47Three::ToThree(Hit.ImpactPoint).Y; }
+			Q.AddIgnoredComponent(C);
+		}
+		return FallbackY;
+	}
+	// The Stage in the area shown: a light's Up over what is under it from high (a roof, the canopy); the rest over the floor or ground
+	// a metre toward the Seat (a wall's foot, a doorway's sill), measured from just over the player's own floor.
+	bool StagePoint(US47Main* M, EAnchor K, FVector& Out, bool* bOutGround = nullptr)
+	{
+		if (!M || !M->Web || !M->Player) return false;
+		const FDef& D = Def(K);
+		const FAnchor& A = Get(K);
+		const FString Leg = LegOf(K, M);
+		const FVector S = S47OpenLand::FromRoad(Leg, A.StageX, A.StageZ), Seat = S47OpenLand::FromRoad(Leg, A.SeatX, A.SeatZ);
+		const double Floor = M->Player->FloorY;
+		bool bHit = false;
+		double Y = Floor;
+		if (LowStage(D.Act))
+		{
+			FVector2D Probe(S.X, S.Z);
+			const FVector2D Toward = FVector2D(Seat.X - S.X, Seat.Z - S.Z).GetSafeNormal();
+			Probe += Toward;
+			Y = GroundAt(M, Probe.X, Probe.Y, Floor + 2.2, Floor, bHit);
+		}
+		else Y = GroundAt(M, S.X, S.Z, Floor + 60., Floor, bHit);
+		Out = FVector(S.X, Y + A.StageUp, S.Z);
+		if (bOutGround) *bOutGround = bHit;
+		return true;
+	}
+
+	// ---- the pieces, made in code (FS47Group: the engine's basic shapes, the web world's unlit masters) ----
+	UMaterialInstanceDynamic* Glow(FS47Group& G, const FLinearColor& C, double Bright)
+	{
+		UMaterialInstanceDynamic* Mi = G.Basic(C, TEXT("M_WebGlow"));
+		if (Mi) Mi->SetScalarParameterValue(TEXT("Brightness"), float(Bright));
+		return Mi;
+	}
+	// A dark one, built facing -z from the feet (as FS47JacketWalker): long legs, a narrow body, long arms, a small head; two glints.
+	FS47Node* Figure(FS47Group& G, FAct& A, double Scale)
+	{
+		UMaterialInstanceDynamic* Black = G.Basic(FLinearColor(.004f, .004f, .005f));
+		FS47Node* B = G.Group(&G.Root(), FVector::ZeroVector, FVector::ZeroVector, FVector(Scale));
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const double Sd = K ? 1 : -1;
+			G.Box(B, .11, 1.1, .12, Black, FVector(Sd * .09, .55, 0));
+			G.Box(B, .07, .95, .08, Black, FVector(Sd * .25, 1.32, .02), FVector(0, 0, Sd * .06));
+		}
+		G.Capsule(B, .16, .55, Black, FVector(0, 1.45, 0));
+		G.Box(B, .06, .18, .06, Black, FVector(0, 1.98, 0));
+		G.Sphere(B, .12, Black, FVector(0, 2.17, -.01), FVector(.9, 1.25, 1));
+		if (UMaterialInstanceDynamic* Gl = Glow(G, FLinearColor(1.f, .98f, .95f), 0.))
+		{
+			A.Glows.Add(Gl);
+			for (int32 K = 0; K < 2; ++K)
+				if (FS47Node* S = G.Sprite(B, Gl, FVector(K ? .045 : -.045, 2.19, -.12))) G.SpriteSize(S, .035, .035);
+		}
+		return B;
+	}
+	FS47Node* Orb(FS47Group& G, FAct& A, double CoreR, double HaloM, const FLinearColor& C)
+	{
+		FS47Node* N = G.Group(&G.Root());
+		G.Sphere(N, CoreR, G.Basic(C * 6.f), FVector::ZeroVector);
+		if (UMaterialInstanceDynamic* Gl = Glow(G, C, 0.))
+		{
+			A.Glows.Add(Gl);
+			if (FS47Node* S = G.Sprite(N, Gl, FVector::ZeroVector)) G.SpriteSize(S, HaloM, HaloM);
+		}
+		A.Lights.Add(N);
+		return N;
+	}
+	UPointLightComponent* MakeLamp(US47Main* M, const FLinearColor& C, double Lumens, double ReachM)
+	{
+		AS47Web* W = M ? M->Web.Get() : nullptr;
+		if (!W) return nullptr;
+		UPointLightComponent* L = NewObject<UPointLightComponent>(W);
+		L->SetupAttachment(W->GetRootComponent());
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(float(Lumens));
+		L->SetLightColor(C);
+		L->SetAttenuationRadius(float(ReachM * 100.));
+		L->SetCastShadows(false);
+		L->SetSourceRadius(20.f);
+		L->RegisterComponent();
+		return L;
+	}
+	void Drop(TWeakObjectPtr<UPointLightComponent>& L) { if (UPointLightComponent* C = L.Get()) C->DestroyComponent(); L.Reset(); }
+	void SetBright(FAct& A, double K)
+	{
+		for (UMaterialInstanceDynamic* Gl : A.Glows) if (Gl) Gl->SetScalarParameterValue(TEXT("Brightness"), float(FMath::Max(0., K)));
+	}
+	// The act's look torn down (its line written by the caller).
+	void Clear(FAct& A)
+	{
+		A.Gaze.End();
+		Drop(A.Lamp);
+		A.Lights.Reset(); A.Glows.Reset(); A.Body = nullptr;
+		A.G.Reset();
+		A.Phase = EPhase::None;
+	}
+	void Toll(US47Main* M, const FVector& At, int32 Var, float When)
+	{
+		if (!M || !M->Audio) return;
+		// (FS47WeekCaseChurch::Toll: a struck iron tone low, and its ring an octave up)
+		FS47Sound B; B.Gain = .95f; B.Rate = .42f + .02f * float(Var % 3); B.Lp = 2600.f; B.At = At; B.When = When;
+		M->Audio->Sfx(M->Audio->Or(TEXT("metalTap"), TEXT("thudSoft")), B);
+		B.Gain = .4f; B.Rate = .84f; B.When = When + .04f;
+		M->Audio->Sfx(M->Audio->Or(TEXT("metalTap"), TEXT("thudSoft")), B);
+	}
+
+	// The gaze points of what is up now (the scene's terms): a body's feet, waist and head; a light's middle and above and below it.
+	int32 Points(const FAct& A, FVector (&Out)[3])
+	{
+		const FDef& D = Def(A.Kind);
+		switch (D.Act)
+		{
+		case EAct::DoorFigure: Out[0] = A.Drawn + FVector(0, .2, 0); Out[1] = A.Drawn + FVector(0, 1.2, 0); Out[2] = A.Drawn + FVector(0, 2.15, 0); return 3;
+		case EAct::Bell: Out[0] = A.Stage; Out[1] = A.Stage + FVector(0, .45, 0); Out[2] = A.Drawn + FVector(0, .7, 0); return 3;
+		default: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .5, 0); Out[2] = A.Drawn - FVector(0, .5, 0); return 3;
+		}
+	}
+	S47Gaze::FSight SightOf(US47Main* M, const FVector (&Pts)[3], int32 N, double ConeDeg, double RangeM, bool bNow)
+	{
+		const AS47Web* Web = M->Web;
+		FVector Ue[3];
+		for (int32 I = 0; I < N; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
+		const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE();
+		(void)bNow;
+		S47Gaze::FSight S = S47Gaze::Sees(Eye, Fwd, TArrayView<const FVector>(Ue, N), ConeDeg, RangeM * 100.,
+			[Web](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, TArrayView<UPrimitiveComponent* const>(), 80.); });
+		S.Dist /= 100.;
+		return S;
+	}
+	const TCHAR* KindOf(EAct A)
+	{
+		switch (A)
+		{
+		case EAct::DoorFigure: return TEXT("figure");
+		case EAct::Bell: return TEXT("sound");
+		case EAct::WindowShadow: return TEXT("shadow");
+		default: return TEXT("light");
+		}
+	}
+	// Room 6's window measured in the world: a trace from the eye toward the Stage, a face hit within 4 m of it (its point and normal).
+	void FitWindow(US47Main* M, FAct& A)
+	{
+		A.Normal = FVector(A.Seat.X - A.Stage.X, 0, A.Seat.Z - A.Stage.Z).GetSafeNormal();
+		if (A.Normal.IsNearlyZero()) A.Normal = FVector(1, 0, 0);
+		UWorld* World = M->Web ? M->Web->GetWorld() : nullptr;
+		if (!World || !M->Player) return;
+		const FVector Eye = S47Three::ToThree(M->Player->EyeUE());
+		const FVector Dir = (A.Stage - Eye).GetSafeNormal();
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47TownAnchorWindow), true);
+		Q.AddIgnoredActor(M->Player);
+		for (int32 K = 0; K < 6; ++K)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, S47Three::ToUE(Eye), S47Three::ToUE(A.Stage + Dir * 3.), ECC_Visibility, Q)) return;
+			UPrimitiveComponent* C = Hit.GetComponent();
+			if (C && (!C->IsVisible() || C->bHiddenInGame || M->Web->OutOfArea(C))) { Q.AddIgnoredComponent(C); continue; }
+			const FVector At = S47Three::ToThree(Hit.ImpactPoint);
+			if (FVector::Dist(At, A.Stage) > 4.) return;
+			const FVector N = S47Three::ToThree(Hit.ImpactPoint + Hit.ImpactNormal * 100.) - At;
+			const FVector Flat = FVector(N.X, 0, N.Z).GetSafeNormal();
+			if (Flat.IsNearlyZero()) return;
+			A.Normal = Flat;
+			A.Stage = FVector(At.X, A.Stage.Y, At.Z) + Flat * .03;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the window's face measured %.1f m from the table's point"), Def(A.Kind).Id, FVector2D::Distance(FVector2D(At.X, At.Z), FVector2D(A.Drawn.X, A.Drawn.Z)));
+			return;
+		}
+	}
+
+	// ---- one act ----
+	bool Build(US47Main* M, FAct& A)
+	{
+		const FDef& D = Def(A.Kind);
+		A.G = MakeUnique<FS47Group>(M->Web.Get(), FString::Printf(TEXT("S47TownAnchor_%s"), D.Id + 5));
+		FS47Group& G = *A.G;
+		const FLinearColor Pale(1.f, .93f, .82f), Cold(.82f, .9f, 1.f);
+		switch (D.Act)
+		{
+		case EAct::LightOver:
+			Orb(G, A, .45, 7., Pale);
+			if (UPointLightComponent* L = MakeLamp(M, Pale, 9000., 45.)) A.Lamp = L;
+			break;
+		case EAct::LightSweep:
+			Orb(G, A, .3, 5., Cold);
+			if (UPointLightComponent* L = MakeLamp(M, Cold, 5000., 26.)) A.Lamp = L;
+			break;
+		case EAct::MarqueeRound:
+			for (int32 I = 0; I < 3; ++I) Orb(G, A, .22, 3.5, I == 0 ? Pale : Cold);
+			// (review: on night 29 the cinema is the refuge: the ring is only its glowing dots, no lamp that could reach inside; on the
+			// other nights its lamp casts shadows, so it never lights a room through a wall)
+			if (A.Night != RefugeNight)
+				if (UPointLightComponent* L = MakeLamp(M, Pale, 1800., 18.)) { L->SetCastShadows(true); A.Lamp = L; }
+			break;
+		case EAct::DoorFigure:
+			A.Body = Figure(G, A, 1.08); // (2.35 m: the tall one)
+			break;
+		case EAct::Bell:
+			A.Body = Figure(G, A, .4);   // (a small shape, under a metre, in the opening)
+			break;
+		case EAct::WindowShadow:
+		{
+			UMaterialInstanceDynamic* Black = G.Basic(FLinearColor(.003f, .003f, .004f));
+			A.Body = G.Group(&G.Root());
+			// the shoulders and the body, filling the window's height; the head out of the frame above it (too tall for it)
+			G.Plane(A.Body, .52, 1.25, Black, FVector(0, -.05, 0));
+			G.Plane(A.Body, .62, .22, Black, FVector(0, .5, 0));
+			break;
+		}
+		}
+		G.AddToScene();
+		return true;
+	}
+
+	void Pose(US47Main* M, FAct& A, double Dt)
+	{
+		if (!A.G) return;
+		const FDef& D = Def(A.Kind);
+		FS47Group& G = *A.G;
+		const double Breath = .85 + .15 * FMath::Sin(A.Age * 1.7) * FMath::Sin(A.Age * .43 + 1.);
+		const double In = FMath::Clamp(A.Age / 2., 0., 1.);           // lights come up over two seconds
+		const double Out = A.Phase == EPhase::Going ? FMath::Clamp(1. - A.GoAge / GoS, 0., 1.) : 1.;
+		const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+		switch (D.Act)
+		{
+		case EAct::LightOver:
+		case EAct::LightSweep:
+		{
+			FVector At = A.Stage + FVector(0, .35 * FMath::Sin(A.Age * .6), 0);
+			if (A.Phase == EPhase::Going)
+				At += D.Act == EAct::LightOver ? FVector(0, 12. * A.GoAge * A.GoAge, 0) : FVector(0, 4. * A.GoAge, 10. * A.GoAge);
+			A.Drawn = At;
+			G.Root().Position = At; G.Root().Apply();
+			SetBright(A, 2.2 * Breath * In * Out);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At)); L->SetIntensity(float((D.Act == EAct::LightOver ? 9000. : 5000.) * Breath * In * Out)); }
+			break;
+		}
+		case EAct::MarqueeRound:
+		{
+			// round behind the marquee at the edge of its light, ping-pong over the far side; never nearer than RefugeM to it, nor to a
+			// player standing in its light (the ring widens)
+			A.ArcDeg += A.ArcDir * ArcDegPerS * Dt;
+			if (A.ArcDeg > 70) { A.ArcDeg = 70; A.ArcDir = -1; }
+			if (A.ArcDeg < -70) { A.ArcDeg = -70; A.ArcDir = 1; }
+			const double ToPlayer = FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(A.Stage.X, A.Stage.Z));
+			const double Want = ToPlayer <= RefugeLightM ? FMath::Max(RingM, ToPlayer + RefugeM + 1.) : RingM;
+			// (review: eased, never a jump; outward quicker than back in)
+			if (A.RingR < 0) A.RingR = Want;
+			A.RingR += (Want - A.RingR) * FMath::Min(1., Dt * (Want > A.RingR ? 3. : 1.));
+			const double Radius = A.RingR;
+			const double UpY = A.Stage.Y - Def(A.Kind).StageUp + RingUpM;
+			for (int32 I = 0; I < A.Lights.Num(); ++I)
+			{
+				FVector At = RingAt(A.Stage, A.Seat, A.ArcDeg, I, A.Lights.Num(), Radius, UpY + .4 * FMath::Sin(A.Age * .9 + I));
+				if (A.Phase == EPhase::Going) At.Y += 8. * A.GoAge * A.GoAge;
+				A.Lights[I]->Position = At; A.Lights[I]->Apply();
+				if (I == 0) A.Drawn = At;
+			}
+			SetBright(A, 1.6 * Breath * In * Out);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Drawn)); L->SetIntensity(float(1800. * Breath * In * Out)); }
+			break;
+		}
+		case EAct::DoorFigure:
+		case EAct::Bell:
+		{
+			FVector At = D.Act == EAct::Bell ? A.Stage - FVector(0, .55, 0) : A.Stage;
+			if (D.Act == EAct::Bell && A.Phase == EPhase::Going) At.Y -= FMath::Min(1., A.GoAge * 2.);
+			A.Drawn = At;
+			G.Root().Position = At;
+			G.Root().Rotation = FVector(0, FMath::Atan2(-(Feet.X - At.X), -(Feet.Z - At.Z)), 0); // (turned to the player)
+			G.Root().Apply();
+			SetBright(A, .9);
+			break;
+		}
+		case EAct::WindowShadow:
+		{
+			const FVector Along(A.Normal.Z, 0, -A.Normal.X);
+			const double K = A.Glide < 0 ? -1. : FMath::Clamp(A.Glide / GlideS, 0., 1.);
+			const double S = FMath::Lerp(-GlideM, GlideM, FMath::Max(0., K));
+			A.Drawn = A.Stage + Along * S;
+			G.Root().Position = A.Drawn;
+			G.Root().Rotation = FVector(0, FMath::Atan2(A.Normal.X, A.Normal.Z), 0);
+			G.Root().Apply();
+			G.SetVisible(K >= 0 && K < 1);
+			break;
+		}
+		}
+	}
+
+	FS47FreeformSession* Live(US47Main* M)
+	{
+		return M && M->IsFreeform() && M->Freeform.IsValid() && M->Freeform->Active() && M->Web && M->Web->IsLoaded() && M->Player ? M->Freeform.Get() : nullptr;
+	}
+	bool PlayerRoad(US47Main* M, double& Rx, double& Rz)
+	{
+		return M && M->Web && M->Player && S47OpenLand::RoadOf(M->Web->Area(), M->Player->Pos.X, M->Player->Pos.Z, Rx, Rz);
+	}
+	bool ChurchHeld(US47Main* M) { return FS47WeekCaseChurch::Holds(M) || FS47WeekCaseChurch::HoldsPlace(M); }
+	void SayResolve(US47Main* M, EAnchor K)
+	{
+		FSession& S = Session();
+		if (S.bSaid[int32(K)]) return;
+		S.bSaid[int32(K)] = true;
+		const FDef& D = Def(K);
+		const FAnchor& A = Get(K);
+		FVector St;
+		bool bGround = false;
+		StagePoint(M, K, St, &bGround);
+		const FVector Se = S47OpenLand::FromRoad(LegOf(K, M), A.SeatX, A.SeatZ);
+		bool bSeatGround = false;
+		const double SeatY = GroundAt(M, Se.X, Se.Z, M->Player->FloorY + (D.bSeatIndoors ? 2.2 : 60.), M->Player->FloorY, bSeatGround);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: Seat road %.1f %.1f r %.0f (%s, ground %s %.2f), Stage road %.1f %.1f, %.2f up (%s %s), %.0f m apart (%s)"),
+			D.Id, A.SeatX, A.SeatZ, A.SeatM, D.bSeatIndoors ? TEXT("indoors") : TEXT("out of doors"), bSeatGround ? TEXT("found") : TEXT("MISSING"), SeatY,
+			A.StageX, A.StageZ, St.Y, LowStage(D.Act) ? TEXT("floor") : TEXT("under it"), bGround ? TEXT("found") : TEXT("MISSING"),
+			FVector2D::Distance(FVector2D(A.SeatX, A.SeatZ), FVector2D(A.StageX, A.StageZ)), A.bFromMarks ? TEXT("from the marks") : TEXT("the town's own geometry"));
+	}
+
+	// The act is over: its line, its look gone.
+	void End(US47Main* M, FAct& A, const TCHAR* Why)
+	{
+		if (A.Phase == EPhase::None) return;
+		const FDef& D = Def(A.Kind);
+		const bool bShown = A.Phase != EPhase::Pending;
+		const S47Gaze::EVerdict V = A.Gaze.bActive ? A.Gaze.Verdict() : S47Gaze::EVerdict::Missed;
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: over (%s; %s after %.1f s%s)"), D.Id, Why, bShown ? S47Gaze::VerdictName(V) : TEXT("never shown"), A.Age,
+			A.Kind == EAnchor::PlazaMarquee && A.Night == RefugeNight ? TEXT("; the marquee's light stays up") : TEXT(""));
+		(void)M;
+		Clear(A);
+	}
+}
+
+bool S47TownAnchors::On() { return !S47TownAnchorsLocal::TestOffFlag() && S47TownAnchorsLocal::CvAnchorTown.GetValueOnGameThread() != 0; }
+void S47TownAnchors::TestOff(bool bOff) { S47TownAnchorsLocal::TestOffFlag() = bOff; }
+
+const TCHAR* S47TownAnchors::TypeName(EType T)
+{
+	switch (T)
+	{
+	case EType::Horizon: return TEXT("horizon");
+	case EType::Window: return TEXT("window");
+	case EType::Doorway: return TEXT("doorway");
+	case EType::Sound: return TEXT("sound");
+	case EType::LampEdge: return TEXT("lamp edge");
+	default: return TEXT("?");
+	}
+}
+const TCHAR* S47TownAnchors::ActName(EAct A)
+{
+	switch (A)
+	{
+	case EAct::LightOver: return TEXT("light over");
+	case EAct::LightSweep: return TEXT("light outside the glass");
+	case EAct::DoorFigure: return TEXT("figure in the doorway");
+	case EAct::Bell: return TEXT("bell");
+	case EAct::MarqueeRound: return TEXT("lights round the marquee");
+	case EAct::WindowShadow: return TEXT("shadow over the window");
+	default: return TEXT("?");
+	}
+}
+
+TArrayView<const S47TownAnchors::FDef> S47TownAnchors::All() { return TArrayView<const FDef>(S47TownAnchorsLocal::TownDefs, int32(EAnchor::Num)); }
+const S47TownAnchors::FDef& S47TownAnchors::Def(EAnchor A) { return S47TownAnchorsLocal::TownDefs[FMath::Clamp(int32(A), 0, int32(EAnchor::Num) - 1)]; }
+const S47TownAnchors::FDef* S47TownAnchors::Find(const FString& Id)
+{
+	for (const FDef& D : All()) if (Id == D.Id) return &D;
+	return nullptr;
+}
+bool S47TownAnchors::InArea(EAnchor A, const FString& Area)
+{
+	if (A == EAnchor::Room6Window) return Area == TEXT("saro") || Area == TEXT("motel");
+	return Area == TEXT("road") || Area == TEXT("diner");
+}
+
+S47TownAnchors::FAnchor S47TownAnchors::Resolve(EAnchor A, TArrayView<const FS47DirectorMark> Marks)
+{
+	const FDef& D = Def(A);
+	FAnchor Out;
+	Out.Kind = A;
+	Out.SeatX = D.SeatX; Out.SeatZ = D.SeatZ; Out.SeatM = D.SeatM;
+	Out.StageX = D.StageX; Out.StageUp = D.StageUp; Out.StageZ = D.StageZ;
+	const FString Id = D.Id;
+	for (const FS47DirectorMark& K : Marks)
+	{
+		const FString Note = K.Note.TrimStartAndEnd();
+		if (!Note.StartsWith(Id)) continue;
+		const FString Rest = Note.Mid(Id.Len());
+		if (!Rest.IsEmpty() && (FChar::IsAlnum(Rest[0]) || Rest[0] == TEXT('_'))) continue; // (a longer id is not this one)
+		if (K.Kind == TEXT("place"))
+		{
+			const FS47ScriptPoint& Pt = K.Look.bSet ? K.Look : K.Cam;
+			if (!Pt.bSet) continue;
+			Out.StageX = Pt.X; Out.StageZ = Pt.Z; Out.StageUp = Pt.Up;
+			Out.bFromMarks = true;
+		}
+		else if (K.Kind == TEXT("view"))
+		{
+			if (!K.Cam.bSet) continue;
+			Out.SeatX = K.Cam.X; Out.SeatZ = K.Cam.Z; Out.SeatM = D.bSeatIndoors ? MarkSeatInM : MarkSeatOutM;
+			Out.bFromMarks = true;
+		}
+	}
+	return Out;
+}
+
+const S47TownAnchors::FAnchor& S47TownAnchors::Get(EAnchor A)
+{
+	S47TownAnchorsLocal::FCache& C = S47TownAnchorsLocal::Cache();
+	const int32 I = FMath::Clamp(int32(A), 0, int32(EAnchor::Num) - 1);
+	if (!C.bHave[I]) { C.A[I] = Resolve(EAnchor(I), S47DirectorMarks::Known()); C.bHave[I] = true; }
+	return C.A[I];
+}
+
+bool S47TownAnchors::OnSeat(const FAnchor& A, double RoadX, double RoadZ)
+{
+	return FVector2D::Distance(FVector2D(RoadX, RoadZ), FVector2D(A.SeatX, A.SeatZ)) <= A.SeatM;
+}
+
+double S47TownAnchors::NightHourOf(double HourOfDay) { return HourOfDay < 8 ? HourOfDay + 24 : HourOfDay; }
+
+bool S47TownAnchors::ItsNight(const FDef& D, int32 Night)
+{
+	if (Night < D.FromNight) return false;
+	for (int32 I = 0; I < MaxNights && D.Nights[I] > 0; ++I) if (D.Nights[I] == Night) return true;
+	return false;
+}
+
+bool S47TownAnchors::OpenOn(const FDef& D, int32 Night, double HourOfDay)
+{
+	if (!ItsNight(D, Night)) return false;
+	const double H = NightHourOf(HourOfDay);
+	if (H < D.FromHour || H >= D.UntilHour) return false;
+	if (D.bFigure && (Night < 5 || H < 22)) return false; // (Tom 17 and 22 Nov: near contact never before night 5 nor 22:00)
+	return true;
+}
+
+bool S47TownAnchors::Free(EAnchor A, int32 Seed, int32 Night)
+{
+	const S47TownAnchorsLocal::FUse& U = S47TownAnchorsLocal::Uses();
+	return FreeOn(Night, U.Seed == Seed ? U.Night[int32(A)] : 0, Def(A).RestNights);
+}
+
+void S47TownAnchors::Use(EAnchor A, int32 Seed, int32 Night)
+{
+	S47TownAnchorsLocal::FUse& U = S47TownAnchorsLocal::Uses();
+	if (U.Seed != Seed) { U = S47TownAnchorsLocal::FUse(); U.Seed = Seed; }
+	U.Night[int32(A)] = Night;
+}
+
+bool S47TownAnchors::CostFor(const FString& What, int32& OutPoints, int32& OutEarliest)
+{
+	if (!What.StartsWith(TEXT("town:"))) return false;
+	const FDef* D = Find(What);
+	if (!D) return false;
+	OutPoints = D->Cost;
+	OutEarliest = D->FromNight;
+	return true;
+}
+
+bool S47TownAnchors::FWait::Step(double Dt, double SeenSecs, double WaitS, double ShowS)
+{
+	if (!bOn || bDone) return false;
+	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
+	Wait += Dt;
+	if (Shown < 0 && SeenSecs >= S47Gaze::SeenSecs) Shown = 0;
+	else if (Shown >= 0) Shown += Dt;
+	if ((Shown >= 0 && Shown >= ShowS) || (Shown < 0 && Wait >= WaitS)) { bDone = true; return true; }
+	return false;
+}
+
+FVector S47TownAnchors::RingAt(const FVector& Centre, const FVector& Away, double ArcDeg, int32 Index, int32 Count, double RadiusM, double UpY)
+{
+	// the side away from the Seat: the bearing from the Seat through the marquee, then the arc round it; the lights a few degrees apart
+	const FVector2D Dir = FVector2D(Centre.X - Away.X, Centre.Z - Away.Z).GetSafeNormal();
+	const double Base = Dir.IsNearlyZero() ? 0. : FMath::Atan2(Dir.Y, Dir.X);
+	const double Spread = Count > 1 ? (double(Index) - (Count - 1) * .5) * 9. : 0.;
+	const double A = Base + FMath::DegreesToRadians(ArcDeg + Spread);
+	return FVector(Centre.X + FMath::Cos(A) * RadiusM, UpY, Centre.Z + FMath::Sin(A) * RadiusM);
+}
+
+bool S47TownAnchors::KeepsRefuge(const FVector& At, const FVector& Marquee, const FVector& PlayerFeet, double RefugeMetres, double LightMetres)
+{
+	const auto Flat = [](const FVector& A, const FVector& B) { return FVector2D::Distance(FVector2D(A.X, A.Z), FVector2D(B.X, B.Z)); };
+	if (Flat(At, Marquee) < RefugeMetres) return false;
+	if (Flat(PlayerFeet, Marquee) <= LightMetres && Flat(At, PlayerFeet) < RefugeMetres) return false;
+	return true;
+}
+
+bool S47TownAnchors::ShownAt(FVector& Out)
+{
+	const S47TownAnchorsLocal::FAct& A = S47TownAnchorsLocal::Act();
+	if (A.Phase != S47TownAnchorsLocal::EPhase::Shown && A.Phase != S47TownAnchorsLocal::EPhase::Going) return false;
+	Out = A.Drawn;
+	return true;
+}
+
+bool S47TownAnchors::MayArrive(US47Main* M, EAnchor K, int32 Night, double HourOfDay, double RoadX, double RoadZ)
+{
+	using namespace S47TownAnchorsLocal;
+	const FDef& D = Def(K);
+	if (!M || !OpenOn(D, Night, HourOfDay) || !OnSeat(Get(K), RoadX, RoadZ) || !FarEnough(Get(K), D, RoadX, RoadZ)) return false;
+	if (IndoorsNow(M) != D.bSeatIndoors) return false;
+	if (ChurchAnchor(K) && ChurchHeld(M)) return false;
+	// the night's book alone (its slots or points, not the shape's phase, which this arrival is what moves): would it grant
+	const S47LoudSlots::FNight& B = S47LoudSlots::Tonight();
+	return !S47LoudSlots::On() || B.Night != Night || B.May(S47LoudSlots::ESys::Glimpse, D.Id, NightHourOf(HourOfDay), false);
+}
+
+bool S47TownAnchors::StageScene(US47Main* M, EAnchor A, FVector& Out)
+{
+	if (!M || !M->Web || !InArea(A, M->Web->Area())) return false;
+	return S47TownAnchorsLocal::StagePoint(M, A, Out);
+}
+
+const TCHAR* S47TownAnchors::HoldingNow()
+{
+	const S47TownAnchorsLocal::FAct& A = S47TownAnchorsLocal::Act();
+	return A.Phase == S47TownAnchorsLocal::EPhase::None ? nullptr : Def(A.Kind).Id;
+}
+
+void S47TownAnchors::StepFrame(US47Main* M, double Dt)
+{
+	using namespace S47TownAnchorsLocal;
+	FAct& A = Act();
+	FSession& Ss = Session();
+	FS47FreeformSession* F = Live(M);
+	if (!On() || !F)
+	{
+		if (A.Phase != EPhase::None) End(M, A, !On() ? TEXT("s47.anchor.Town 0") : TEXT("not in play"));
+		Drop(Ss.Refuge);
+		return;
+	}
+	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
+	if (F->Held() || M->ModalOpen()) Dt = 0; // (a pause, a menu or a paper stops its clocks; it never lets an act go)
+	const int32 Night = NightNow(M), Seed = F->Seed();
+	const double Hour = HourOf(F->Clock());
+	const FString Area = M->Web->Area();
+	double Rx = 0, Rz = 0;
+	const bool bRoad = PlayerRoad(M, Rx, Rz);
+	const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+
+	// night 29's refuge: the marquee's warm light, from the moment its act showed to the night's end (also after a Continue)
+	{
+		const bool bRefuge = Night == RefugeNight && Uses().Seed == Seed && Uses().Night[int32(EAnchor::PlazaMarquee)] == RefugeNight && InArea(EAnchor::PlazaMarquee, Area);
+		if (bRefuge && !Ss.Refuge.IsValid())
+		{
+			FVector St;
+			if (StagePoint(M, EAnchor::PlazaMarquee, St))
+				if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .78f, .52f), 3000., 11.))
+				{
+					L->SetCastShadows(true); // (review: the marquee's light on the walk and the street, not through the walls)
+					const FVector Toward = FVector(Get(EAnchor::PlazaMarquee).SeatX - Get(EAnchor::PlazaMarquee).StageX, 0, Get(EAnchor::PlazaMarquee).SeatZ - Get(EAnchor::PlazaMarquee).StageZ).GetSafeNormal();
+					L->SetWorldLocation(S47Three::ToUE(St + Toward * 3. - FVector(0, .8, 0)));
+					Ss.Refuge = L;
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor town:plaza_marquee: night %d, the marquee's light is up for the rest of the night (the refuge)"), Night);
+				}
+		}
+		else if (!bRefuge && Ss.Refuge.IsValid()) Drop(Ss.Refuge);
+	}
+
+	// the Seats and the Stages said once a session, the first time the player is in their area
+	for (const FDef& D : All()) if (InArea(D.Kind, Area)) SayResolve(M, D.Kind);
+
+	// ---- no act up: the Seats ----
+	if (A.Phase == EPhase::None)
+	{
+		if (!bRoad) return;
+		for (const FDef& D : All())
+		{
+			const EAnchor K = D.Kind;
+			if (!InArea(K, Area) || !OpenOn(D, Night, Hour) || !Free(K, Seed, Night) || !OnSeat(Get(K), Rx, Rz)) continue;
+			if (IndoorsNow(M) != D.bSeatIndoors || !FarEnough(Get(K), D, Rx, Rz)) continue;
+			if (ChurchAnchor(K) && ChurchHeld(M))
+			{
+				if (Ss.YieldNight[int32(K)] != Night) { Ss.YieldNight[int32(K)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: yields, the week-two case holds the church tonight"), D.Id); }
+				continue;
+			}
+			if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, FS47Happenings::NightHour(F->Clock()), false, D.Id))
+			{
+				if (Ss.RefusedNight[int32(K)] != Night) { Ss.RefusedNight[int32(K)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: waits on its Seat, the night's loud book says not now (%s)"), D.Id, *S47LoudSlots::Readout()); }
+				continue;
+			}
+			// begun: placed, not yet shown
+			A = FAct();
+			A.Kind = K; A.Phase = EPhase::Pending; A.Night = Night;
+			const FAnchor& An = Get(K);
+			const FVector Se = S47OpenLand::FromRoad(LegOf(K, M), An.SeatX, An.SeatZ);
+			A.Seat = FVector(Se.X, Feet.Y, Se.Z);
+			if (!StagePoint(M, K, A.Stage)) { A = FAct(); return; }
+			A.Drawn = A.Stage;
+			A.ArcDeg = -70; A.ArcDir = 1;
+			if (D.Act == EAct::WindowShadow) FitWindow(M, A);
+			Build(M, A);
+			A.G->SetVisible(false);
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the player is on the Seat (%s), night %d %02d:%02d; its %s waits to show out of view (%s)"), D.Id, TypeName(D.Type), Night,
+				int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)), ActName(D.Act), An.bFromMarks ? TEXT("from the marks") : TEXT("the town's own geometry"));
+			break;
+		}
+		if (A.Phase == EPhase::None) return;
+	}
+
+	const FDef& D = Def(A.Kind);
+	const FAnchor& An = Get(A.Kind);
+	const bool bOnSeat = bRoad && FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(An.SeatX, An.SeatZ)) <= An.SeatM + (A.Phase == EPhase::Pending ? 0. : LeaveM);
+	if (!InArea(A.Kind, Area) || !bOnSeat)
+	{
+		End(M, A, A.Phase == EPhase::Pending ? TEXT("the player left the Seat before it showed; nothing spent") : TEXT("the player left the Seat"));
+		return;
+	}
+	if (A.Night != Night) { End(M, A, TEXT("the night is over")); return; }
+	if (ChurchAnchor(A.Kind) && ChurchHeld(M) && A.Phase != EPhase::Going) { End(M, A, TEXT("the week-two case took the church")); return; }
+
+	FVector Pts[3];
+	// ---- pending: shown only out of view (a light also after 6 s looked at, coming up slowly; the bell and the window at once) ----
+	if (A.Phase == EPhase::Pending)
+	{
+		if (!OpenOn(D, Night, Hour)) { End(M, A, TEXT("its hours are over before it showed; nothing spent")); return; }
+		A.OnSeatFor += Dt;
+		if (!FarEnough(An, D, Rx, Rz)) return; // (too near its Stage: it waits for the player to step back)
+		Points(A, Pts);
+		const S47Gaze::FSight Hid = SightOf(M, Pts, 3, HiddenDeg, D.SeeMax * 1.6, true);
+		const bool bOut = !(Hid.bInCone && Hid.bClear);
+		const bool bLight = D.Act == EAct::LightOver || D.Act == EAct::LightSweep || D.Act == EAct::MarqueeRound;
+		const bool bNow = D.Act == EAct::Bell || D.Act == EAct::WindowShadow || bOut || (bLight && A.OnSeatFor >= 6.);
+		if (!bNow) return;
+		if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, FS47Happenings::NightHour(F->Clock()), false, D.Id)) return; // (asked again: the book may have changed)
+		S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, D.Id);
+		Use(A.Kind, Seed, Night);
+		A.Phase = EPhase::Shown; A.Age = 0;
+		A.W.Begin();
+		A.Gaze.Begin(D.Id, KindOf(D.Act), A.Kind == EAnchor::Room6Window ? TEXT("motel") : TEXT("town"), Night);
+		if (D.Act != EAct::WindowShadow) A.G->SetVisible(true);
+		if (D.Act == EAct::Bell) { A.BellLeft = BellSets - 1; A.BellIn = BellEveryS; for (int32 I = 0; I < 3; ++I) Toll(M, A.Stage, I + Night, float(I == 0 ? 0. : I == 1 ? 2.8 : 7.1)); }
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: shows (%s, %.0f deg off the view%s), %.0f m from the player, waiting up to %.0f s for the gaze"), D.Id, ActName(D.Act),
+			Hid.OffDeg, bOut ? TEXT(", out of it") : TEXT(", coming up slowly"), FVector::Dist(S47Three::ToThree(M->Player->EyeUE()), A.Stage), D.WaitS);
+	}
+
+	// ---- shown, going ----
+	A.Age += Dt;
+	if (A.Phase == EPhase::Going) A.GoAge += Dt;
+	if (D.Act == EAct::WindowShadow && A.Glide >= 0) A.Glide += Dt;
+	Pose(M, A, Dt);
+	Points(A, Pts);
+	const S47Gaze::FSight S = SightOf(M, Pts, 3, S47Gaze::GlanceDeg, D.SeeMax * 1.6, true);
+	const bool bVisible = D.Act != EAct::WindowShadow || (A.Glide >= 0 && A.Glide < GlideS);
+	A.Gaze.Tick(Dt, bVisible ? S : S47Gaze::FSight());
+	if (bVisible && A.Phase != EPhase::Going)
+	{
+		FVector Ue[3];
+		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
+		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), D.SeeMax * 160., 80., TArrayView<UPrimitiveComponent* const>(), IndoorsNow(M) && !D.bSeatIndoors);
+	}
+	if (A.Phase == EPhase::Shown && !FarEnough(An, D, Rx, Rz))
+	{
+		A.Phase = EPhase::Going; A.GoAge = 0; A.Glide = FMath::Max(A.Glide, GlideS);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came nearer than %.0f m)"), D.Id, D.SeeMin);
+		return;
+	}
+	if (A.Phase == EPhase::Shown)
+	{
+		if (D.Act == EAct::Bell && A.BellLeft > 0 && A.Gaze.Secs < S47Gaze::SeenSecs)
+		{
+			A.BellIn -= Dt;
+			if (A.BellIn <= 0) { --A.BellLeft; A.BellIn = BellEveryS; Toll(M, A.Stage, A.BellLeft, 0.f); Toll(M, A.Stage, A.BellLeft + 1, 3.3f); }
+		}
+		if (D.Act == EAct::WindowShadow)
+		{
+			A.W.Wait += Dt;
+			if (A.Glide < 0 && ((S.bInCone && S.bClear) || A.W.Wait >= D.WaitS * .5))
+			{
+				A.Glide = 0;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the shadow glides across the window (%s, after %.1f s)"), D.Id, S.bInCone && S.bClear ? TEXT("looked at") : TEXT("half the wait gone"), A.W.Wait);
+			}
+			if (A.Glide >= GlideS) { A.Phase = EPhase::Going; A.GoAge = 0; }
+		}
+		else if (A.W.Step(Dt, A.Gaze.Secs, D.WaitS, D.ShowS))
+		{
+			A.Phase = EPhase::Going; A.GoAge = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (%s after %.1f s)"), D.Id, A.W.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"), A.W.Wait);
+		}
+		return;
+	}
+	// going
+	bool bGone = A.GoAge >= GoS;
+	if (D.Act == EAct::DoorFigure) bGone |= !(S.bInCone && S.bClear); // (gone the first frame it is not looked at)
+	if (D.Act == EAct::Bell) bGone |= A.GoAge >= .6;
+	if (D.Act == EAct::WindowShadow) bGone = true;
+	if (bGone) End(M, A, TEXT("gone"));
+}
+
+void S47TownAnchors::ResetSession()
+{
+	using namespace S47TownAnchorsLocal;
+	End(nullptr, Act(), TEXT("session start or Continue"));
+	Act() = FAct();
+	Drop(Session().Refuge);
+	Session() = FSession();
+	Cache() = FCache();
+}
+
+S47J::FObj S47TownAnchors::Save()
+{
+	const S47TownAnchorsLocal::FUse& U = S47TownAnchorsLocal::Uses();
+	S47J::FObj O;
+	for (int32 I = 0; I < int32(EAnchor::Num); ++I)
+	{
+		if (U.Night[I] <= 0) continue;
+		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
+		S47J::Set(O, Def(EAnchor(I)).Id, U.Night[I]);
+	}
+	return O;
+}
+
+void S47TownAnchors::Load(const S47J::FObj& O)
+{
+	S47TownAnchorsLocal::FUse& U = S47TownAnchorsLocal::Uses();
+	U = S47TownAnchorsLocal::FUse();
+	if (!O.IsValid()) return;
+	U.Seed = S47J::Int(O, TEXT("seed"));
+	for (int32 I = 0; I < int32(EAnchor::Num); ++I) U.Night[I] = FMath::Max(0, S47J::Int(O, Def(EAnchor(I)).Id));
+}
+
+bool S47TownAnchors::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s town anchors: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// the list
+	{
+		bool bIds = true, bRanges = true, bOrder = true, bNear = true;
+		TSet<FString> Seen;
+		for (int32 I = 0; I < All().Num(); ++I)
+		{
+			const FDef& D = All()[I];
+			const FString Id = D.Id;
+			bIds &= Id.StartsWith(TEXT("town:")) && !Seen.Contains(Id) && Find(Id) == &D;
+			Seen.Add(Id);
+			bOrder &= int32(D.Kind) == I;
+			const double Flat = FVector2D::Distance(FVector2D(D.SeatX, D.SeatZ), FVector2D(D.StageX, D.StageZ));
+			bRanges &= D.SeatM > 0 && D.SeeMin < D.SeeMax && D.RestNights >= 0 && D.WaitS > 0 && D.WaitS <= 20 && D.ShowS > 0 && D.FromNight >= 1 && D.Exit && D.Cover && D.NightsText
+				&& D.Nights[0] >= D.FromNight && D.FromHour >= 19 && D.UntilHour > D.FromHour && D.UntilHour <= 32 && D.Cost >= 1 && D.Cost <= 4
+				&& Flat >= D.SeeMin - D.SeatM && Flat <= D.SeeMax;
+			// a body: never before 22:00, never before night 5, and its Stage never nearer its Seat's middle than SeeMin
+			if (D.bFigure) bNear &= D.FromHour >= 22 && D.FromNight >= 5 && Flat >= D.SeeMin && D.Cost >= 2;
+		}
+		Check(All().Num() == 6 && bIds && bOrder && bRanges && Find(TEXT("town:none")) == nullptr,
+			TEXT("six anchors of ANKERPUNKTER 3.4 in order, ids unique, each Stage within seeing distance of its Seat, its nights, its hours, a rest, a wait of at most 20 s, a way out and cover"));
+		Check(bNear, TEXT("the bodies (the side door, room 6's shadow) from 22:00 and night 5 at the earliest, never nearer their Seat than SeeMin, priced as a glimpse"));
+		Check(Def(EAnchor::GasForecourt).Type == EType::Horizon && Def(EAnchor::DinerWindow).Type == EType::Window && Def(EAnchor::ChurchSideDoor).Type == EType::Doorway
+			&& Def(EAnchor::ChurchTower).Type == EType::Sound && Def(EAnchor::PlazaMarquee).Type == EType::LampEdge && Def(EAnchor::Room6Window).Type == EType::Window
+			&& Def(EAnchor::DinerWindow).bSeatIndoors && Def(EAnchor::ChurchSideDoor).bSeatIndoors && !Def(EAnchor::GasForecourt).bSeatIndoors && !Def(EAnchor::Room6Window).bSeatIndoors,
+			TEXT("the types as the table has them; the diner's and the nave's Seats indoors, the rest out of doors"));
+		Check(InArea(EAnchor::Room6Window, TEXT("saro")) && !InArea(EAnchor::Room6Window, TEXT("road")) && InArea(EAnchor::GasForecourt, TEXT("road")) && InArea(EAnchor::DinerWindow, TEXT("diner"))
+			&& !InArea(EAnchor::ChurchTower, TEXT("saro")),
+			TEXT("room 6 in SARO's area (the motel's court), the rest in the town's (road, diner)"));
+	}
+	// the nights and the hours
+	{
+		const FDef& G = Def(EAnchor::GasForecourt);
+		const FDef& T = Def(EAnchor::ChurchTower);
+		const FDef& Sd = Def(EAnchor::ChurchSideDoor);
+		const FDef& P = Def(EAnchor::PlazaMarquee);
+		const FDef& R = Def(EAnchor::Room6Window);
+		const FDef& Dw = Def(EAnchor::DinerWindow);
+		Check(OpenOn(G, 17, 22.5) && OpenOn(G, 17, 1.5) && !OpenOn(G, 17, 21.9) && !OpenOn(G, 17, 2.5) && OpenOn(G, 18, 23) && OpenOn(G, 21, 23) && !OpenOn(G, 19, 23) && !OpenOn(G, 16, 23),
+			TEXT("gas_forecourt on nights 17, 18 and 21, 22:00 to 02:00 only"));
+		Check(OpenOn(Dw, 17, 22) && !OpenOn(Dw, 18, 22) && !OpenOn(Dw, 17, 21.5), TEXT("diner_window on night 17 from 22:00"));
+		Check(OpenOn(Sd, 11, 22) && OpenOn(Sd, 12, 2.5) && !OpenOn(Sd, 12, 3.5) && !OpenOn(Sd, 12, 21.9) && !OpenOn(Sd, 10, 23) && !OpenOn(Sd, 13, 23),
+			TEXT("church_side_door on nights 11 and 12, 22:00 to 03:00"));
+		Check(OpenOn(T, 11, 23) && !OpenOn(T, 11, 22.9) && OpenOn(T, 11, 1.9) && !OpenOn(T, 12, 23), TEXT("church_tower on night 11, 23:00 to 02:00"));
+		Check(OpenOn(P, 22, 22) && OpenOn(P, 24, 3.5) && OpenOn(P, 29, 23) && !OpenOn(P, 23, 23) && !OpenOn(P, 29, 4.5) && !OpenOn(P, 21, 23),
+			TEXT("plaza_marquee on nights 22, 24 and 29, 22:00 to 04:00"));
+		Check(OpenOn(R, 22, 23) && OpenOn(R, 22, 3.9) && !OpenOn(R, 22, 22.9) && !OpenOn(R, 23, 23), TEXT("room6_window on night 22, 23:00 to 04:00 (the TV's hours)"));
+		FDef Early = Sd; Early.FromNight = 1; Early.Nights[0] = 3; Early.Nights[1] = 0; Early.FromHour = 20;
+		Check(!OpenOn(Early, 3, 23) && !ItsNight(Early, 4) && ItsNight(Early, 3), TEXT("a body is never open before night 5 nor 22:00, whatever its row says"));
+		FDef Late = Sd; Late.Nights[0] = 12; Late.Nights[1] = 0; Late.FromHour = 20;
+		Check(!OpenOn(Late, 12, 21.5) && OpenOn(Late, 12, 22.1), TEXT("... and not before 22:00 on its night"));
+	}
+	// marks
+	{
+		const FAnchor Fb = Resolve(EAnchor::ChurchTower, TArrayView<const FS47DirectorMark>());
+		TArray<FS47DirectorMark> Marks;
+		FS47DirectorMark Stage; Stage.Kind = TEXT("place"); Stage.Note = TEXT("town:church_tower the opening"); Stage.Look.bSet = true; Stage.Look.X = 22; Stage.Look.Z = 2096; Stage.Look.Up = 6;
+		FS47DirectorMark Seat; Seat.Kind = TEXT("view"); Seat.Note = TEXT("town:church_tower"); Seat.Cam.bSet = true; Seat.Cam.X = 4; Seat.Cam.Z = 2090;
+		FS47DirectorMark Longer; Longer.Kind = TEXT("place"); Longer.Note = TEXT("town:church_tower_far"); Longer.Look.bSet = true; Longer.Look.X = 5; Longer.Look.Z = 5;
+		FS47DirectorMark Inside; Inside.Kind = TEXT("view"); Inside.Note = TEXT("town:diner_window"); Inside.Cam.bSet = true; Inside.Cam.X = -20; Inside.Cam.Z = 2003;
+		Marks.Add(Stage); Marks.Add(Seat); Marks.Add(Longer); Marks.Add(Inside);
+		const FAnchor Mk = Resolve(EAnchor::ChurchTower, Marks);
+		const FAnchor Dn = Resolve(EAnchor::DinerWindow, Marks);
+		const FAnchor Gs = Resolve(EAnchor::GasForecourt, Marks);
+		Check(!Fb.bFromMarks && Fb.StageX == 21.02 && Fb.StageUp == 5.65 && Mk.bFromMarks && Mk.StageX == 22 && Mk.StageZ == 2096 && Mk.StageUp == 6 && Mk.SeatX == 4 && Mk.SeatZ == 2090
+			&& Mk.SeatM == MarkSeatOutM && Dn.bFromMarks && Dn.SeatM == MarkSeatInM && Dn.StageX == Def(EAnchor::DinerWindow).StageX && !Gs.bFromMarks,
+			TEXT("marks with the id as their note place the Stage and the Seat (road-local; an indoor Seat 3 m, out of doors 10 m); a longer id is not its own; no mark: the table"));
+		Check(OnSeat(Fb, 6, 2095.5) && OnSeat(Fb, 6, 2110) && !OnSeat(Fb, 6, 2113) && !OnSeat(Fb, 30, 2095.5), TEXT("on the Seat: within its radius"));
+	}
+	// cap and rest, the cost
+	{
+		Check(FreeOn(5, 0, 0) && !FreeOn(5, 5, 0) && FreeOn(6, 5, 0) && !FreeOn(7, 5, 2) && FreeOn(8, 5, 2), TEXT("once a night, then its rest"));
+		const S47TownAnchorsLocal::FUse Was = S47TownAnchorsLocal::Uses();
+		Use(EAnchor::GasForecourt, 4711, 17);
+		const bool bCap = !Free(EAnchor::GasForecourt, 4711, 17) && Free(EAnchor::GasForecourt, 4711, 18) && Free(EAnchor::DinerWindow, 4711, 17) && Free(EAnchor::GasForecourt, 4712, 17);
+		Use(EAnchor::ChurchTower, 4711, 11);
+		const bool bRest = !Free(EAnchor::ChurchTower, 4711, 11) && !Free(EAnchor::ChurchTower, 4711, 13) && Free(EAnchor::ChurchTower, 4711, 14);
+		// save and load: the nights by the seed, and nothing from an older save
+		const S47J::FObj O = Save();
+		S47TownAnchorsLocal::Uses() = S47TownAnchorsLocal::FUse();
+		const bool bEmpty = !Save().IsValid();
+		Load(O);
+		const bool bBack = !Free(EAnchor::GasForecourt, 4711, 17) && !Free(EAnchor::ChurchTower, 4711, 12) && Free(EAnchor::Room6Window, 4711, 22) && S47TownAnchorsLocal::Uses().Seed == 4711;
+		Load(S47J::FObj());
+		const bool bOld = Free(EAnchor::GasForecourt, 4711, 17) && Free(EAnchor::ChurchTower, 4711, 11);
+		S47TownAnchorsLocal::Uses() = Was;
+		Check(bCap && bRest, TEXT("each anchor its own cap and rest, for its own game"));
+		Check(O.IsValid() && bEmpty && bBack && bOld, TEXT("saved as the nights each was used by the game's seed; loaded back; an older save (none) frees them all"));
+		int32 Pts = 0, Earliest = 0;
+		const bool bCost = CostFor(TEXT("town:church_side_door"), Pts, Earliest) && Pts == 2 && Earliest == 11 && CostFor(TEXT("town:church_tower"), Pts, Earliest) && Pts == 1
+			&& !CostFor(TEXT("screen_tall"), Pts, Earliest) && !CostFor(TEXT("town:none"), Pts, Earliest);
+		Check(bCost, TEXT("their cost in the night's budget: a sound, a light far off 1, a body or its shadow 2; earliest their first night"));
+	}
+	// the wait
+	{
+		FWait W; W.Begin();
+		bool bGo = false;
+		for (int32 I = 0; I < 30 && !bGo; ++I) bGo = W.Step(.5, I >= 4 ? 1.2 : 0., 20, 4);
+		const bool bSeen = bGo && W.Shown >= 4 && W.Wait < 10;
+		FWait U; U.Begin();
+		bool bOut = false;
+		for (int32 I = 0; I < 50 && !bOut; ++I) bOut = U.Step(.5, .3, 20, 4);
+		const bool bTimed = bOut && U.Shown < 0 && FMath::IsNearlyEqual(U.Wait, 20.);
+		FWait P; P.Begin();
+		const bool bPause = !P.Step(0, 0, 20, 4) && P.Wait == 0;
+		Check(bSeen && bTimed && bPause, TEXT("seen: ShowS more then it goes; not seen: it goes at WaitS; a paused frame does not count"));
+	}
+	// the marquee's ring, the refuge
+	{
+		const FVector Marquee(7984.5, 4, 2164.6), Seat(8006, 0, 2164.5);
+		bool bBehind = true, bKeeps = true;
+		for (double Arc = -70; Arc <= 70; Arc += 10)
+			for (int32 I = 0; I < 3; ++I)
+			{
+				const FVector At = RingAt(Marquee, Seat, Arc, I, 3, RingM, 18);
+				bBehind &= At.X < Marquee.X + 1. && FMath::IsNearlyEqual(At.Y, 18.);
+				bKeeps &= KeepsRefuge(At, Marquee, Seat, RefugeM, RefugeLightM);
+			}
+		const FVector InLight(7990, 0, 2164.6);
+		const double Wider = FMath::Max(RingM, FVector2D::Distance(FVector2D(InLight.X, InLight.Z), FVector2D(Marquee.X, Marquee.Z)) + RefugeM + 1.);
+		bool bWide = true;
+		for (double Arc = -70; Arc <= 70; Arc += 10) bWide &= KeepsRefuge(RingAt(Marquee, InLight, Arc, 0, 3, Wider, 18), Marquee, InLight, RefugeM, RefugeLightM);
+		Check(bBehind && bKeeps && bWide && !KeepsRefuge(Marquee + FVector(5, 0, 0), Marquee, Seat, RefugeM, RefugeLightM) && RingM > RefugeM,
+			TEXT("the marquee's lights go round behind it, never within RefugeM of it nor of the player standing in its light (the ring widens)"));
+	}
+	{
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.anchor.Town"));
+		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.anchor.Town is there, 1 by default"));
+		const bool bWas = S47TownAnchorsLocal::TestOffFlag();
+		TestOff(true); const bool bHeldOff = !On(); TestOff(bWas);
+		Check(bHeldOff, TEXT("a test holds the town's anchors off"));
+	}
+	return bOk;
+}

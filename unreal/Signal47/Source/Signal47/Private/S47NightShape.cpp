@@ -9,6 +9,7 @@
 #include "S47OpenLand.h"
 #include "S47RoadAnchors.h"
 #include "S47SaroAnchors.h"
+#include "S47TownAnchors.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -116,6 +117,15 @@ namespace S47NightShapeLocal
    {
     if(!D.bWired||D.Type==S47RoadAnchors::EType::Mirror)continue;
     if(S47RoadAnchors::OpenOn(D,Night,H)&&S47RoadAnchors::Free(D.Kind,Seed,Night)&&S47RoadAnchors::OnSeat(S47RoadAnchors::Get(D.Kind),Rx,Rz)){S47NightShape::Arrived(Night,In.Clock,D.Id);return;}
+   }
+  // ANCHOR-TOWN-20261204: Caliche's anchors (and room 6's, from the highway), each on one of its own nights and in its hours, free tonight,
+  // the player on its Seat (indoors or out as the Seat is): that is tonight's place reached
+  if(bRoad&&S47TownAnchors::On())
+   for(const S47TownAnchors::FDef& D:S47TownAnchors::All())
+   {
+    if(!S47TownAnchors::InArea(D.Kind,In.Area)||!S47TownAnchors::Free(D.Kind,Seed,Night))continue;
+    if(!S47TownAnchors::MayArrive(M,D.Kind,Night,H,Rx,Rz))continue; // (review: only where it could show: the church free, the book willing)
+    S47NightShape::Arrived(Night,In.Clock,D.Id);return;
    }
   // SARO's own anchors only with an act the Hive planned near this hour (else every evening at the desk would be the Peak)
   if(In.Area==TEXT("saro")&&S47SaroAnchors::On()&&ShPlanNear(Night,H))

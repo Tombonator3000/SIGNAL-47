@@ -333,6 +333,7 @@
 #include "S47FarmAnchors.h"
 #include "S47SaroAnchors.h"
 #include "S47RoadAnchors.h"
+#include "S47TownAnchors.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
 
@@ -701,6 +702,8 @@ void AS47HUD::Start()
 		bOk &= S47SaroAnchors::SelfTest(Lines); // ANCHOR-SARO-20261203: the station's ten anchors, two wired
 		S47SelfTestStep(TEXT("S47RoadAnchors::SelfTest"));
 		bOk &= S47RoadAnchors::SelfTest(Lines); // ANCHOR-ROAD-20261203: the road's six anchors, two wired
+		S47SelfTestStep(TEXT("S47TownAnchors::SelfTest"));
+		bOk &= S47TownAnchors::SelfTest(Lines); // ANCHOR-TOWN-20261204: Caliche's six anchors, each with its own act
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));

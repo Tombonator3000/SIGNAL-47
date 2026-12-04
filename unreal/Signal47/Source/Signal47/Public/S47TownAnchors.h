@@ -1,0 +1,171 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "S47Gaze.h"
+#include "S47Json.h"
+
+class US47Main;
+struct FS47DirectorMark;
+
+// ANCHOR-TOWN-20261204 (Docs/Design/World/NattForNatt/PLAN.md item 8, the last part; ANKERPUNKTER.md 2.1-2.4 and 3.4; NETTENE.md nights 11,
+// 12, 17, 18, 21, 22, 24 and 29). Caliche's six anchors beside the farm's (S47FarmAnchors.h), the station's (S47SaroAnchors.h) and the
+// road's (S47RoadAnchors.h), as data: id, type, Seat (where the player must be to see it), Stage (where it shows), the distance it is seen
+// at, the nights it plays on, its hours, its rest after use, its longest wait for the gaze, its way out and its cover.
+// Positions are road-local metres (x east, z south: S47OpenLand; the town is shown in the "road" and "diner" areas, x + 8000; the motel in
+// SARO's, x - 24, z + 300), taken from the town's own geometry in the code: the event places (S47EventPlaces.cpp: the diner, the gas
+// station, the church, the Plaza cinema), the gas station's frame (S47FabFactory.cpp, its origin 7983.34, 2064.91; the shop's front x 7983.5),
+// the diner's plan (S47MesaDinerV2.h: the root 7979.95, 1999.95, the front windows at plan x 1.30-7.40, sill .90, head 2.35), the church's
+// own metres (S47WeekCaseChurch.h: the front door at 21, 2095.5, the back door 15 m east of it; the bell under the gable 5.65 m up, its
+// Toll), and the motel's walk (S47MotelV2RouteTest.cpp: room 6's door at SARO's -43.15, 705; the walk x -41.9). Director marks (marks.json)
+// whose note begins with the anchor's id move them, as the others': a "place" mark its Stage, a "view" mark its Seat.
+//
+// None of NETTENE's town acts existed in the code, so each anchor brings its own small act, a placeholder made in code from engine shapes
+// (FS47Group, as S47Figures; Tom 3 Dec: procedural placeholders) and the game's own lamps and sounds; no asset is new. Every act:
+//   waits for the player (Tom 26 Nov): it begins only with the player on its Seat (indoors or out as the Seat is), on one of its nights,
+//   in its hours, free of its rest, and with the night's loud book saying yes (S47LoudSlots::May, ESys::Glimpse, its own key the id: the
+//   cost S47NightBudget::CostOf reads from this list; the night shape's Peak begins when the player reaches the Seat, S47NightShape.cpp);
+//   shows only on a frame its Stage is out of the view (HiddenDeg off, or no clear line), so nothing pops in where the player looks, and is
+//   counted then (S47LoudSlots::Took); waits up to WaitS for the gaze (S47Gaze: 1 s within 15 degrees, clear); seen, ShowS more; then
+//   goes as its kind goes (GoS); leaving the Seat by more than LeaveM ends it. One gaze line ("S47: gaze <id> seen|glimpsed|missed"),
+//   and it stands for the camera (S47PhotoGaze::Stands) while shown. Logged "S47: anchor <id>: ...".
+//   Near contact stays as Tom ruled: nothing of a body before 22:00 or before night 5 (OpenOn; the figures' hours start at 22), and no
+//   body ever nearer the Seat than its SeeMin; no touch, no chase, no taking; nothing counted as met.
+//
+//   town:gas_forecourt  night 17 (and 18, 21), 22:00-02:00: a pale light hangs low over the gas station's pump canopy, seen from the diner's
+//                       lot across the street (Seat), still, breathing; seen, it hangs ShowS more and goes straight up and out.
+//   town:diner_window   night 17, 22:00-02:00, the player inside the diner by the front windows (the booths): a light comes down the street
+//                       and holds on the lot outside the glass, its lamp lighting the lot and the room through the windows; seen, it
+//                       slides on south toward the gas station and up.
+//   town:church_side_door nights 11 and 12, 22:00-03:00, the player inside the nave near the front: the tall one stands just inside the
+//                       back door at the far end of the nave, facing the player, still; seen a moment, it is gone the first frame the
+//                       player looks away (or after GoS). Not while the week-two case holds the church (FS47WeekCaseChurch).
+//   town:church_tower   night 11, 23:00-02:00, the player on the street before the church: the bell under the gable, three uneven strokes
+//                       (the case's own Toll: metalTap pitched down), again every BellEveryS while it waits, and a small dark shape sits in
+//                       the opening under the gable; seen, it drops out of sight. Not while the week-two case holds the church.
+//   town:plaza_marquee  nights 22, 24 and 29, 22:00-04:00, the player on Main Street before the Plaza: three small lights go round the cinema
+//                       in a slow arc at the edge of its marquee's light, behind it, never within RefugeM of the marquee nor of the player
+//                       standing in its light; seen, they finish the arc and rise. On night 29 (the cinema is the refuge) the marquee's
+//                       own warm light is up from that moment to the night's end, and the lights keep RefugeM off it: nothing comes in.
+//   town:room6_window   night 22, 23:00-04:00, the player on the highway before the motel: a shadow too tall for the window glides across
+//                       room 6's window (its head out of the frame), once, when the player looks that way (or half the wait gone).
+// The window's face is measured in the world when it shows (a trace from the eye toward the Stage); the table's point otherwise.
+//
+// Cap and rest: once a night each, then RestNights; by the game's seed, saved with the Director ("townAnchors"), so a Continue does not
+// give an anchor twice a night. The act in progress is not saved: after a Continue it may come again that night only if it never showed.
+// s47.anchor.Town (1): as above. 0: nothing of this (the town exactly as before).
+namespace S47TownAnchors
+{
+	SIGNAL47_API bool On(); // s47.anchor.Town (and not held off by a test)
+	SIGNAL47_API void TestOff(bool bOff);
+
+	enum class EAnchor : uint8 { GasForecourt, DinerWindow, ChurchSideDoor, ChurchTower, PlazaMarquee, Room6Window, Num };
+	enum class EType : uint8 { Horizon, Window, Doorway, Sound, LampEdge };
+	enum class EAct : uint8 { LightOver, LightSweep, DoorFigure, Bell, MarqueeRound, WindowShadow };
+	SIGNAL47_API const TCHAR* TypeName(EType T);
+	SIGNAL47_API const TCHAR* ActName(EAct A);
+
+	inline constexpr int32 MaxNights = 4;
+	// ---- the list (ANKERPUNKTER 3.4) ----
+	struct FDef
+	{
+		EAnchor Kind;
+		const TCHAR* Id;
+		EType Type;
+		EAct Act;
+		double SeatX, SeatZ, SeatM;       // road-local; the Seat's radius
+		bool bSeatIndoors;                // the Seat is in a building (else out of doors)
+		double StageX, StageUp, StageZ;   // road-local; Up over what is under it there (the ground, a roof, a floor)
+		double SeeMin, SeeMax;            // from the Seat to the Stage
+		int32 FromNight;                  // the week rule (ANKERPUNKTER 2.4)
+		int32 Nights[MaxNights];          // the nights it plays on (NETTENE), 0 ends the list
+		double FromHour, UntilHour;       // night hours (00-08 counted 24-32): from, until
+		int32 RestNights;                 // nights without after a night it was used
+		double WaitS;                     // the longest it waits for the gaze
+		double ShowS;                     // held after it was seen
+		int32 Cost;                       // its points in the night's budget (S47NightBudget::CostOf)
+		bool bFigure;                     // a body: near contact's rule (never before 22:00 nor night 5)
+		const TCHAR* Exit;                // the way out from the Seat (never across the Stage)
+		const TCHAR* Cover;               // the nearest break of the line of sight
+		const TCHAR* NightsText;          // who uses it (NETTENE)
+	};
+	SIGNAL47_API TArrayView<const FDef> All();
+	SIGNAL47_API const FDef& Def(EAnchor A);
+	SIGNAL47_API const FDef* Find(const FString& Id);
+	// The area the anchor is shown in: room 6's in SARO's ("saro", the motel's court is kept there), the rest in the town's ("road", "diner").
+	SIGNAL47_API bool InArea(EAnchor A, const FString& Area);
+
+	// ---- one anchor, as placed ----
+	struct FAnchor
+	{
+		EAnchor Kind = EAnchor::GasForecourt;
+		bool bFromMarks = false;
+		double SeatX = 0, SeatZ = 0, SeatM = 0;
+		double StageX = 0, StageUp = 0, StageZ = 0;
+	};
+	// From marks first (the note begins with the id, the next character not a letter, digit or '_'; the last of each kind wins), else the
+	// list. Pure.
+	SIGNAL47_API FAnchor Resolve(EAnchor A, TArrayView<const FS47DirectorMark> Marks);
+	SIGNAL47_API const FAnchor& Get(EAnchor A); // from the marks file, read once a session
+	SIGNAL47_API bool OnSeat(const FAnchor& A, double RoadX, double RoadZ);
+	inline constexpr double MarkSeatInM = 3, MarkSeatOutM = 10; // a Seat a mark has placed: this radius indoors, out of doors
+
+	// ---- rules (pure) ----
+	SIGNAL47_API double NightHourOf(double HourOfDay); // 00-08 as 24-32
+	SIGNAL47_API bool ItsNight(const FDef& D, int32 Night);
+	// One of its nights (and FromNight), in its hours; a figure never before 22:00 nor night 5.
+	SIGNAL47_API bool OpenOn(const FDef& D, int32 Night, double HourOfDay);
+	inline bool FreeOn(int32 Night, int32 LastNight, int32 Rest) { return LastNight <= 0 || Night - LastNight > Rest; }
+	SIGNAL47_API bool Free(EAnchor A, int32 Seed, int32 Night);
+	SIGNAL47_API void Use(EAnchor A, int32 Seed, int32 Night);
+	// The cost the night's budget reads (S47NightBudget::CostOf, ESys::Glimpse with the id as its key); false: not a town anchor's key.
+	SIGNAL47_API bool CostFor(const FString& What, int32& OutPoints, int32& OutEarliest);
+
+	inline constexpr double HiddenDeg = 55;   // shown only on a frame its Stage is this far off the view (or not in a clear line)
+	inline constexpr double LeaveM = 12;      // off the Seat by more than this ends a shown act
+	inline constexpr double GoS = 3;          // how long its going takes
+	inline constexpr double BellEveryS = 9;   // the bell again while it waits
+	inline constexpr int32 BellSets = 3;
+	inline constexpr double GlideS = 2.8;     // the shadow across the window
+	inline constexpr double GlideM = .9;      // from this far one side of the window's middle to as far the other
+	inline constexpr double RingM = 26;       // the marquee's lights go round this far from it
+	inline constexpr double RingUpM = 14;     // this high over the ground there (over the Plaza's roof)
+	inline constexpr double RefugeM = 18;     // never nearer the marquee than this, nor the player in its light
+	inline constexpr double RefugeLightM = 10;// the player within this of the marquee is in its light
+	inline constexpr double ArcDegPerS = 7;   // how fast the marquee's lights go round
+	inline constexpr int32 RefugeNight = 29;
+
+	// The wait (pure): the gaze's seconds within 15 degrees so far; true the frame it should go (seen, then ShowS; or WaitS unseen).
+	struct SIGNAL47_API FWait
+	{
+		bool bOn = false, bDone = false;
+		double Wait = 0, Shown = -1;
+		void Begin() { bOn = true; bDone = false; Wait = 0; Shown = -1; }
+		bool Step(double Dt, double SeenSecs, double WaitS, double ShowS);
+	};
+	// Where the marquee's lights are (pure): Index of Count, Angle the arc's progress (degrees), round Centre (the marquee) RingM off,
+	// on the side away from Away (the Seat), at UpY. The arc runs from AwayDeg - 70 to AwayDeg + 70 behind the marquee.
+	SIGNAL47_API FVector RingAt(const FVector& Centre, const FVector& Away, double ArcDeg, int32 Index, int32 Count, double RadiusM, double UpY);
+	// True when a point keeps RefugeM off the marquee, and off the player when the player stands in its light. Pure.
+	SIGNAL47_API bool KeepsRefuge(const FVector& At, const FVector& Marquee, const FVector& PlayerFeet, double RefugeMetres, double LightMetres);
+
+	// ---- play ----
+	// Once a frame of Freeform play (FS47WeekCase::Step, as S47SaroAnchors::StepFrame): the Seats, the act in progress, the refuge light.
+	SIGNAL47_API void StepFrame(US47Main* M, double Dt);
+	// The night shape's arrival (S47NightShape.cpp): its night and hours, the player on its Seat (indoors as it is) and not nearer its
+	// Stage than SeeMin, the church's two not while the week-two case holds the church, and the night's book would grant it.
+	SIGNAL47_API bool MayArrive(US47Main* M, EAnchor A, int32 Night, double HourOfDay, double RoadX, double RoadZ);
+	// The id of the anchor whose act is up now (nullptr: none), for tests and F10.
+	SIGNAL47_API const TCHAR* HoldingNow();
+	// Where the act up now is drawn (its body's feet, its light, the marquee's first light, the shadow's middle), once it has shown.
+	SIGNAL47_API bool ShownAt(FVector& Out);
+	// The Stage in the area shown, its ground measured (false without a world or out of the anchor's area).
+	SIGNAL47_API bool StageScene(US47Main* M, EAnchor A, FVector& Out);
+	// Session start and Continue (FS47FreeformDirector::Begin): the act dropped (its line written), the marks read again.
+	SIGNAL47_API void ResetSession();
+	// The night each anchor was last used, for the game's seed (nullptr: none used); Load(nullptr): none.
+	SIGNAL47_API S47J::FObj Save();
+	SIGNAL47_API void Load(const S47J::FObj& O);
+
+	// Lines "ok/FAIL town anchors: ..." (the list, marks, the nights and hours, near contact, cap and rest, the wait, the ring, save and load).
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}
