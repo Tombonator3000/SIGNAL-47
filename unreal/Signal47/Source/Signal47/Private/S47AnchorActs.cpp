@@ -74,11 +74,29 @@ namespace S47AnchorActsLocal
 	};
 	static_assert(UE_ARRAY_COUNT(Defs) == int32(EAct::Num), "one row per act, in order");
 
-	struct FUse { int32 Seed = 0; int32 Night[int32(EAct::Num)] = {}; };
+	// (N-41) Hid: the times the tall one has stood at each hide for the player (the desk, the nook), this game's
+	struct FUse { int32 Seed = 0; int32 Night[int32(EAct::Num)] = {}; int32 Hid[HideSlots] = {}; };
 	FUse& Uses() { static FUse U; return U; }
 	bool& TestOffFlag() { static bool b = false; return b; }
+	bool& PrimeFlag() { static bool b = false; return b; } // (N-41, s47.hide.CheckedPrime: the next hide act counts as the second)
 
-	enum class EPhase : uint8 { None, Pending, Shown, Going };
+	TAutoConsoleVariable<int32> CvChecked(TEXT("s47.hide.Checked"), 1,
+		TEXT("N-41: 1 the second time (and after) the tall one stands at the same hide (saro:desk_hide, saro:records_nook), it comes 1.2 m into the room toward it, lowers itself and stands 2 s facing it, then goes; 0 it stays in the way in as before."));
+	FAutoConsoleCommand CmdCheckedPrime(TEXT("s47.hide.CheckedPrime"),
+		TEXT("N-41 (testing): the next hide act (desk or nook) counts as the second time at that hide, so s47.hide.Checked shows on it."),
+		FConsoleCommandDelegate::CreateLambda([] { PrimeFlag() = true; UE_LOG(LogTemp, Display, TEXT("S47: anchor hides: the next hide act counts as the second time (s47.hide.CheckedPrime)")); }));
+
+	constexpr double HideFigureScale = 1.06; // the tall one at the hides (Build), its fold read against it (Pose)
+	constexpr double CheckLean = .26;        // radians forward while lowered (with the fold, its head CheckLowM down)
+	constexpr double FigureTop = 2.29;       // Figure's head top over its feet, before its scale
+	// Its height's fold at Low (0 to 1): with the lean, the head CheckLowM lower at 1, the feet where they stand.
+	double FoldAt(double Low)
+	{
+		const double Full = (1. - CheckLowM / (FigureTop * HideFigureScale)) / FMath::Cos(CheckLean);
+		return 1. - (1. - Full) * FMath::Clamp(Low, 0., 1.);
+	}
+
+	enum class EPhase : uint8 { None, Pending, Shown, Checks, Going };
 	struct FAct
 	{
 		EAct Kind = EAct::Handprint;
@@ -97,6 +115,9 @@ namespace S47AnchorActsLocal
 		TArray<UMaterialInstanceDynamic*> Glows;
 		TWeakObjectPtr<UPointLightComponent> Lamp, Rim;
 		FS47Node* Body = nullptr;
+		bool bChecks = false;               // (N-41) this time it comes in to check the hide
+		int32 CheckTimes = 0;               // the time at this hide this is (2: the second)
+		double CheckAge = 0, CheckInM = 0, StepIn = 0, Low = 0;
 	};
 	FAct& Act() { static FAct A; return A; }
 	struct FSession
@@ -365,7 +386,7 @@ namespace S47AnchorActsLocal
 		}
 		case EAct::DoorStand:
 		case EAct::NookPass:
-			A.Body = Figure(G, A, 1.06, Black, true);
+			A.Body = Figure(G, A, HideFigureScale, Black, true);
 			// the corridor's dim light behind it, so its edge reads against the doorway
 			if (UPointLightComponent* L = MakeLamp(M, Warm, 140., 2.6, true)) A.Rim = L;
 			break;
@@ -516,13 +537,44 @@ namespace S47AnchorActsLocal
 		{
 			FVector At = A.Ground;
 			double Yaw = D.Act == EAct::DoorStand ? YawTo(At, Feet) : FMath::Atan2(-Along.X, -Along.Z);
-			if (A.Phase == EPhase::Going)
+			A.Low = 0;
+			if (A.CheckInM > 0 && (A.Phase == EPhase::Checks || A.Phase == EPhase::Going))
+			{
+				// N-41: in toward the hide, turned to it, lowered; going, out the way it came (backing, still facing the hide), rising
+				const FVector Inside = A.Ground + ToSeat * A.CheckInM;
+				const double Face = YawTo(Inside, A.Seat);
+				if (A.Phase == EPhase::Checks)
+				{
+					At = FMath::Lerp(A.Ground, Inside, FMath::SmoothStep(0., CheckWalkS, A.CheckAge));
+					Yaw += FMath::FindDeltaAngleRadians(Yaw, Face) * FMath::Clamp(A.CheckAge / .6, 0., 1.);
+					A.Low = FMath::SmoothStep(CheckWalkS, CheckWalkS + CheckLowS, A.CheckAge);
+				}
+				else
+				{
+					const double BackS = A.CheckInM / 1.2;
+					At = Inside - ToSeat * FMath::Min(A.CheckInM + (D.Act == EAct::DoorStand ? 1.4 : 0.), A.GoAge * 1.2);
+					Yaw = Face;
+					if (D.Act == EAct::NookPass && A.GoAge > BackS) { At += Along * ((A.GoAge - BackS) * 1.1); Yaw = FMath::Atan2(-Along.X, -Along.Z); }
+					A.Low = 1. - FMath::Clamp(A.GoAge / .5, 0., 1.);
+				}
+			}
+			else if (A.Phase == EPhase::Going)
 				At += D.Act == EAct::DoorStand ? -ToSeat * FMath::Min(1.4, A.GoAge * 1.2) : Along * (A.GoAge * 1.1);
 			A.Drawn = At;
 			G.Root().Position = At;
 			G.Root().Rotation = FVector(0, Yaw, 0);
 			G.Root().Apply();
-			if (UPointLightComponent* L = A.Rim.Get()) L->SetWorldLocation(S47Three::ToUE(At - ToSeat * .6 + FVector(0, 1.9, 0)));
+			if (A.Body && A.CheckInM > 0)
+			{
+				// bent forward and folded, the feet on the floor: its head CheckLowM lower (2.43 m tall: fold .822, lean .26 rad)
+				const double Fold = FoldAt(A.Low);
+				A.Body->Rotation = FVector(-CheckLean * A.Low, 0, 0); // (built facing -z: forward is the top toward -z)
+				A.Body->Scale = FVector(HideFigureScale, HideFigureScale * Fold, HideFigureScale);
+				A.Body->Apply();
+			}
+			// the corridor's light behind it: once it comes in, the light stays in the doorway, so it stands edged against it
+			const FVector LightAt = A.CheckInM > 0 && A.Phase != EPhase::Shown ? A.Ground : At;
+			if (UPointLightComponent* L = A.Rim.Get()) L->SetWorldLocation(S47Three::ToUE(LightAt - ToSeat * .6 + FVector(0, 1.9, 0)));
 			SetBright(A, .9);
 			break;
 		}
@@ -626,7 +678,7 @@ namespace S47AnchorActsLocal
 		const FDef& D = Def(A.Kind);
 		if (D.bFigure && D.Act != EAct::CrabCross)
 		{
-			const double H = D.Act == EAct::RiseFigure ? 2.5 : 2.3;
+			const double H = (D.Act == EAct::RiseFigure ? 2.5 : 2.3) - CheckLowM * A.Low; // (N-41: lowered)
 			Out[0] = A.Drawn + FVector(0, .2, 0); Out[1] = A.Drawn + FVector(0, H * .52, 0); Out[2] = A.Drawn + FVector(0, H * .93, 0);
 			return;
 		}
@@ -658,6 +710,39 @@ namespace S47AnchorActsLocal
 	bool FarLight(EAct K) { return K == EAct::MarkInSky || K == EAct::GlowBehind || K == EAct::WagonSearch || K == EAct::LightRises; }
 	// Gone the first frame it is not looked at, once going (as the town's figure in the doorway).
 	bool GoesUnseen(EAct K) { return K == EAct::DoorStand || K == EAct::WagonLights || K == EAct::RiseFigure; }
+
+	// N-41: how far in it may come: CheckInOf by the table, then short of what the room has in the way (knee and chest height,
+	// visible parts in the area shown, as GroundAt reads them), keeping CheckBodyM off it.
+	double RoomIn(US47Main* M, const FAct& A, FString& OutWhy)
+	{
+		double In = CheckInOf(FVector2D(A.Ground.X, A.Ground.Z), FVector2D(A.Seat.X, A.Seat.Z));
+		OutWhy = TEXT("the table");
+		UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
+		if (In <= 0 || !World) return FMath::Max(0., In);
+		const FVector ToSeat = Flat(A.Seat - A.Ground);
+		for (const double H : { .35, 1.3 })
+		{
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(S47AnchorActCheck), true);
+			if (M->Player) Q.AddIgnoredActor(M->Player);
+			const FVector From = S47Three::ToUE(A.Ground + FVector(0, H, 0)), To = S47Three::ToUE(A.Ground + ToSeat * (In + CheckBodyM) + FVector(0, H, 0));
+			for (int32 K = 0; K < 8; ++K)
+			{
+				FHitResult Hit;
+				if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) break;
+				UPrimitiveComponent* C = Hit.GetComponent();
+				if (!C || (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C)))
+				{
+					const double Was = In;
+					In = FMath::Min(In, Hit.Distance / 100. - CheckBodyM);
+					if (In < Was) OutWhy = FString::Printf(TEXT("short of %s at %.1f m high"), C ? *C->GetName() : TEXT("something"), H);
+					break;
+				}
+				Q.AddIgnoredComponent(C);
+			}
+		}
+		return FMath::Max(0., In);
+	}
+	const TCHAR* Nth(int32 N) { return N == 1 ? TEXT("st") : N == 2 ? TEXT("nd") : N == 3 ? TEXT("rd") : TEXT("th"); }
 
 	void SayResolve(US47Main* M, const FDef& D)
 	{
@@ -827,7 +912,7 @@ const TCHAR* S47AnchorActs::HoldingNow()
 bool S47AnchorActs::ShownAt(FVector& Out)
 {
 	const S47AnchorActsLocal::FAct& A = S47AnchorActsLocal::Act();
-	if (A.Phase != S47AnchorActsLocal::EPhase::Shown && A.Phase != S47AnchorActsLocal::EPhase::Going) return false;
+	if (A.Phase != S47AnchorActsLocal::EPhase::Shown && A.Phase != S47AnchorActsLocal::EPhase::Checks && A.Phase != S47AnchorActsLocal::EPhase::Going) return false;
 	Out = A.Drawn;
 	if (Def(A.Kind).bFigure && A.Kind != EAct::CrabCross) Out.Y += 1.25;
 	return true;
@@ -928,6 +1013,19 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, D.Key)) return; // (asked again: the book may have changed)
 		S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, D.Key);
 		Use(A.Kind, Seed, Night);
+		// N-41: the hide counted (this game's, saved with the acts); the second time at the same hide it will come in
+		if (const int32 Slot = HideSlot(A.Kind); Slot >= 0)
+		{
+			FUse& U = Uses();
+			int32 Before[HideSlots];
+			for (int32 I = 0; I < HideSlots; ++I) Before[I] = U.Hid[I];
+			if (PrimeFlag()) { Before[Slot] = FMath::Max(1, Before[Slot]); PrimeFlag() = false; }
+			A.CheckTimes = Before[Slot] + 1;
+			A.bChecks = CheckedOn() && ChecksHide(TArrayView<const int32>(Before, HideSlots), Slot, Night);
+			U.Hid[Slot] = FMath::Min(Before[Slot] + 1, 99);
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %d%s time the tall one stands at this hide%s"), D.Id, A.CheckTimes, Nth(A.CheckTimes),
+				A.bChecks ? TEXT("; it will come in to it") : CheckedOn() ? TEXT("") : TEXT(" (s47.hide.Checked 0)"));
+		}
 		A.Phase = EPhase::Shown; A.Age = 0;
 		A.W.Begin();
 		A.Gaze.Begin(D.Id, KindOf(D), D.bRoad ? TEXT("road") : TEXT("saro"), Night);
@@ -946,11 +1044,36 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	Points(A, Pts);
 	const S47Gaze::FSight S = SightOf(M, Pts, S47Gaze::GlanceDeg, SeeMax * 1.6);
 	A.Gaze.Tick(Dt, S);
-	if (A.Phase == EPhase::Shown)
+	if (A.Phase == EPhase::Shown || A.Phase == EPhase::Checks)
 	{
 		FVector Ue[3];
 		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
 		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), SeeMax * 160., 120., TArrayView<UPrimitiveComponent* const>(), !D.bRoad && !bIn && IndoorsNow(M));
+	}
+	if (A.Phase == EPhase::Checks)
+	{
+		// N-41: in toward the hide, lowered, standing; out of hiding, it goes as before
+		A.CheckAge += Dt;
+		if (A.CheckAge < CheckWalkS)
+		{
+			A.StepIn -= Dt;
+			if (A.StepIn <= 0) { A.StepIn = .85; StepSound(M, A.Drawn, .5f); }
+		}
+		if (!Hidden(M))
+		{
+			A.Phase = EPhase::Going; A.GoAge = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came out of hiding while it came in, %.1f s)"), D.Id, A.CheckAge);
+			return;
+		}
+		if (A.CheckAge >= CheckWalkS + CheckLowS + CheckHoldS)
+		{
+			A.Phase = EPhase::Going; A.GoAge = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (it has looked at the hide %.1f s)"), D.Id, CheckHoldS);
+		}
+		return;
+	}
+	if (A.Phase == EPhase::Shown)
+	{
 		if (D.Act == EAct::Handset && A.W.Shown < 0)
 		{
 			A.HissIn -= Dt;
@@ -970,6 +1093,20 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		}
 		if (A.W.Step(Dt, A.Gaze.Secs, D.WaitS, D.ShowS))
 		{
+			if (A.bChecks)
+			{
+				FString Why;
+				A.CheckInM = RoomIn(M, A, Why);
+				if (A.CheckInM >= .3)
+				{
+					A.Phase = EPhase::Checks; A.CheckAge = 0; A.StepIn = 0;
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the tall one comes in to the hide it found before (%d%s time, %.1f m in, %.1f s)%s"), D.Id, A.CheckTimes, Nth(A.CheckTimes),
+						A.CheckInM, CheckHoldS, A.CheckInM < CheckInM - .01 ? *FString::Printf(TEXT(" (%s)"), *Why) : TEXT(""));
+					return;
+				}
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: no room to come in to the hide (%.2f m, %s); it goes as before"), D.Id, A.CheckInM, *Why);
+				A.CheckInM = 0;
+			}
 			A.Phase = EPhase::Going; A.GoAge = 0;
 			if (D.Act == EAct::NookPass) StepSound(M, A.Drawn, .6f);
 			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (%s after %.1f s)"), D.Id, A.W.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"), A.W.Wait);
@@ -1005,6 +1142,14 @@ S47J::FObj S47AnchorActs::Save()
 		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
 		S47J::Set(O, Def(EAct(I)).Key, U.Night[I]);
 	}
+	// N-41: the hides' counts, by the act's key ("hid:saro:desk_hide")
+	for (int32 I = 0; I < int32(EAct::Num); ++I)
+	{
+		const int32 Slot = HideSlot(EAct(I));
+		if (Slot < 0 || U.Hid[Slot] <= 0) continue;
+		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
+		S47J::Set(O, *(FString(TEXT("hid:")) + Def(EAct(I)).Key), U.Hid[Slot]);
+	}
 	return O;
 }
 
@@ -1015,7 +1160,21 @@ void S47AnchorActs::Load(const S47J::FObj& O)
 	if (!O.IsValid()) return;
 	U.Seed = S47J::Int(O, TEXT("seed"));
 	for (int32 I = 0; I < int32(EAct::Num); ++I) U.Night[I] = FMath::Max(0, S47J::Int(O, Def(EAct(I)).Key));
+	for (int32 I = 0; I < int32(EAct::Num); ++I)
+		if (const int32 Slot = HideSlot(EAct(I)); Slot >= 0) U.Hid[Slot] = FMath::Clamp(S47J::Int(O, *(FString(TEXT("hid:")) + Def(EAct(I)).Key)), 0, 99);
 }
+
+bool S47AnchorActs::CheckedOn() { return S47AnchorActsLocal::CvChecked.GetValueOnGameThread() != 0; }
+int32 S47AnchorActs::HideSlot(EAct A) { return A == EAct::DoorStand ? 0 : A == EAct::NookPass ? 1 : -1; }
+bool S47AnchorActs::ChecksHide(TArrayView<const int32> UsedBefore, int32 SpotNow, int32 Night)
+{
+	return Night >= 17 && UsedBefore.IsValidIndex(SpotNow) && UsedBefore[SpotNow] >= 1; // (the hides' nights are 17-26; its hours are OpenOn's, 23:00 on)
+}
+double S47AnchorActs::CheckInOf(const FVector2D& Stage, const FVector2D& Seat)
+{
+	return FMath::Clamp(FVector2D::Distance(Stage, Seat) - CheckClearM, 0., CheckInM);
+}
+int32 S47AnchorActs::HidCount(int32 Slot) { return Slot >= 0 && Slot < HideSlots ? S47AnchorActsLocal::Uses().Hid[Slot] : 0; }
 
 bool S47AnchorActs::SelfTest(TArray<FString>& Lines)
 {
@@ -1103,6 +1262,40 @@ bool S47AnchorActs::SelfTest(TArray<FString>& Lines)
 		bool bSwing = true;
 		for (double T = 0; T < 30; T += .25) bSwing &= FMath::Abs(SwingAt(T)) <= .4;
 		Check(bWalk && bSwing && FMath::Abs(SwingAt(.7)) > .1, TEXT("the tall one walks from the side into the headlights and stops there; the handset swings at most 23 degrees"));
+	}
+	// N-41: the hide that saved the player is checked the second time (s47.hide.Checked)
+	{
+		const int32 None[HideSlots] = { 0, 0 }, Desk1[HideSlots] = { 1, 0 }, Nook2[HideSlots] = { 0, 2 };
+		const auto V = [](const int32 (&C)[HideSlots]) { return TArrayView<const int32>(C, HideSlots); };
+		Check(!ChecksHide(V(None), 0, 21) && ChecksHide(V(Desk1), 0, 21) && !ChecksHide(V(Desk1), 1, 22) && ChecksHide(V(Nook2), 1, 26) && !ChecksHide(V(Desk1), -1, 21),
+			TEXT("checked: the first time at a hide never, the second time at the same hide yes, the other hide no (its own count)"));
+		Check(!ChecksHide(V(Desk1), 0, 16) && !ChecksHide(V(Nook2), 1, 4) && OpenOn(Def(EAct::DoorStand), 21, 23.5) && !OpenOn(Def(EAct::DoorStand), 21, 22.5),
+			TEXT("checked: never before night 17, and only in the hide acts' own hours (23:00 on)"));
+		Check(HideSlot(EAct::DoorStand) == 0 && HideSlot(EAct::NookPass) == 1 && HideSlot(EAct::Handset) == -1 && Def(EAct::DoorStand).bHide && Def(EAct::NookPass).bHide,
+			TEXT("checked: the desk and the nook counted apart, nothing else counted"));
+		const S47SaroAnchors::FAnchor& Dk = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::DeskHide);
+		const S47SaroAnchors::FAnchor& Nk = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::RecordsNook);
+		const double DkIn = CheckInOf(FVector2D(Dk.StageX, Dk.StageZ), FVector2D(Dk.SeatX, Dk.SeatZ)), NkIn = CheckInOf(FVector2D(Nk.StageX, Nk.StageZ), FVector2D(Nk.SeatX, Nk.SeatZ));
+		Check(FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 5)), CheckInM) && FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 1.8)), .8)
+			&& CheckInOf(FVector2D(0, 0), FVector2D(0, .5)) == 0 && DkIn >= .9 && NkIn >= .9,
+			FString::Printf(TEXT("checked: 1.2 m in, never nearer the hide than 1 m (desk %.2f m in, nook %.2f m in, by the tables)"), DkIn, NkIn));
+		// save and load keep the counts (Continue)
+		const S47AnchorActsLocal::FUse Was = S47AnchorActsLocal::Uses();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		S47AnchorActsLocal::Uses().Seed = 4711; S47AnchorActsLocal::Uses().Night[int32(EAct::DoorStand)] = 17; S47AnchorActsLocal::Uses().Hid[0] = 1;
+		const S47J::FObj O = Save();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		Load(O);
+		const bool bBack = HidCount(0) == 1 && HidCount(1) == 0 && S47AnchorActsLocal::Uses().Seed == 4711;
+		Load(S47J::FObj());
+		const bool bOld = HidCount(0) == 0;
+		S47AnchorActsLocal::Uses() = Was;
+		Check(bBack && bOld, TEXT("checked: the hides' counts are saved with the acts and loaded back (an older save: none)"));
+		// the fold: its head CheckLowM lower at full
+		const double Top = S47AnchorActsLocal::FigureTop * S47AnchorActsLocal::HideFigureScale;
+		const double Head = Top * S47AnchorActsLocal::FoldAt(1.) * FMath::Cos(S47AnchorActsLocal::CheckLean);
+		Check(FMath::IsNearlyEqual(Top - Head, CheckLowM, .001) && S47AnchorActsLocal::FoldAt(0.) == 1. && S47AnchorActsLocal::FoldAt(1.) > .7,
+			FString::Printf(TEXT("checked: lowered, its head %.2f m down (folded to %.2f, leaning), the feet on the floor"), Top - Head, S47AnchorActsLocal::FoldAt(1.)));
 	}
 	{
 		const bool bWas = S47AnchorActsLocal::TestOffFlag();

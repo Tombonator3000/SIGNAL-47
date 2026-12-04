@@ -24,7 +24,7 @@ class US47Main;
 //   stands for the camera (S47PhotoGaze::Stands) while shown. Logged "S47: anchor <id>: ...".
 //   Near contact as Tom ruled: no body before 22:00 nor before night 5 (OpenOn), none nearer its Seat than the anchor's SeeMin; no touch,
 //   no chase, no taking. SARO is safer, not safe: the two hide acts stand inside the building, in the doorway of the room the player hides
-//   in, and go; they never come nearer than that doorway, never touch, never take.
+//   in, and go; they never come nearer than that doorway (N-41: but CheckInM past it at a hide used before), never touch, never take.
 //
 //   saro:ctrl_glass_high  night 14, 05:30-08:00 (the morning): a handprint high on the outside of the control room's north glass, in the
 //                         dew; seen, it dries away.
@@ -36,6 +36,14 @@ class US47Main;
 //                         room's doorway, turned in; seen a moment, it steps back and is gone the first frame the player looks away.
 //   saro:records_nook     nights 18, 22 and 26, 23:00-04:00, the player hidden behind the card index: the tall one stands in the
 //                         records room's way in, turned along the corridor; seen, it walks on past.
+//   N-41 (s47.hide.Checked, 1): the hide that saved the player is checked. The second time (and after) the tall one stands at the same
+//                         hide (desk or nook, counted apart, saved with the acts), it does not only stand in the way in: once its
+//                         time there is over it comes CheckInM into the room toward the hide (never nearer the hide than CheckClearM,
+//                         short of what the room's collision says), lowers itself (its head CheckLowM down: it bends and folds, the
+//                         feet stay on the floor, the doorway's light behind it), and stands CheckHoldS facing the hide; then it goes
+//                         as before (out the way it came; GoesUnseen still for the desk). No text; the lamp in the hand sags through
+//                         S47OneNear/FS47GearFlicker, which read where it is drawn. Out of hiding while it comes: it goes as before.
+//                         The other hide's count is its own: the player who changes hides gets the old act. No touch, no taking.
 //   saro:array_gap        nights 16 and 26, 22:00-03:00, the player out in the array: a work lamp on a stand flickers between the
 //                         dishes, and at the edge of its light the pale one stands; seen, the lamp gutters out and it is gone.
 //   saro:phone_hall       nights 19 and 27, 03:00-04:30, the player in the corridor: the wall phone's handset hangs off its hook,
@@ -122,9 +130,22 @@ namespace S47AnchorActs
 	SIGNAL47_API bool ShownAct(EAct& OutAct, FVector& OutAt); // the same, and which row it is (NEAR-ONE-20261204: S47OneNear reads it)
 	SIGNAL47_API bool StageScene(US47Main* M, EAct A, FVector& Out); // its Stage in the area shown (false without a world or out of it)
 	SIGNAL47_API void ResetSession();
+	// N-41 (s47.hide.Checked): the hides counted apart (the desk 0, the nook 1; -1 not a hide act), and whether the tall one comes in to
+	// check the hide (pure): only from night 17, only where it has stood for the player before (UsedBefore[SpotNow] at least 1).
+	inline constexpr int32 HideSlots = 2;
+	inline constexpr double CheckInM = 1.2;    // into the room toward the hide
+	inline constexpr double CheckClearM = 1.0; // never nearer the hide's Seat than this (the desk, the card index)
+	inline constexpr double CheckBodyM = .35;  // kept off what the room's collision has in the way
+	inline constexpr double CheckLowM = .5;    // its head this far down
+	inline constexpr double CheckWalkS = 2.6, CheckLowS = .9, CheckHoldS = 2.0; // coming in, lowering, standing
+	SIGNAL47_API bool CheckedOn();             // s47.hide.Checked
+	SIGNAL47_API int32 HideSlot(EAct A);
+	SIGNAL47_API bool ChecksHide(TArrayView<const int32> UsedBefore, int32 SpotNow, int32 Night);
+	SIGNAL47_API double CheckInOf(const FVector2D& Stage, const FVector2D& Seat); // how far in, by the anchor's table alone
+	SIGNAL47_API int32 HidCount(int32 Slot);    // the times the tall one has stood at this hide in this game
 	SIGNAL47_API S47J::FObj Save();
 	SIGNAL47_API void Load(const S47J::FObj& O);
 
-	// Lines "ok/FAIL anchor acts: ..." (the list, the nights and hours, near contact, cap and rest, cost, the walk, the swing, save/load).
+	// Lines "ok/FAIL anchor acts: ..." (the list, the nights and hours, near contact, cap and rest, cost, the walk, the swing, save/load, N-41's check).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }
