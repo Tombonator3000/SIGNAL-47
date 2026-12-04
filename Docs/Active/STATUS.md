@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.261 (d261)
+
+Installert 17:14. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Bakketåka tynnes ved sterke lamper (`s47.fog.GroundNight.LampFade`, 15 m, ref 500 cd, ned til .3); de øvrige tåkevolumene (støvvirvel, glørøyk, toalett, inne på SARO, gatedis i Caliche, gårdsdis, flomlysrom) tegnes nå med maske og styrke .35 (`s47.fog.PocketMask.Gain`, `s47.look.FarmHaze`). Tilbakeføring d260.
+
 ## Installert 4. desember: 0.9.260 (d260)
 
 Installert 16:37. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Hurtigretting av d259: SARO-tunet ble en oransje tåkevegg om natta. SAROs heltelommer, dotter og bakkedis har gamle verdier (`s47.fog.PocketMask.Hero` 0), andre maskerte lommer ×.35 (`s47.fog.PocketMask.Gain`), bakketåke .05. Tilbakeføring d258 (ikke d259).
