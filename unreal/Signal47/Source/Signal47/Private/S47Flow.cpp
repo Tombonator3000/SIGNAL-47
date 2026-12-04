@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "HAL/IConsoleManager.h"
 #include "S47DreadHaunt.h"
 #include "S47TextFix.h"
 #include "S47TextCritic.h"
@@ -3777,6 +3778,15 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				case FS47FreeformSession::EJobStage::Recorded: Why = FS47FreeformSession::PlainAnomaly(J) ? (J.bAudioReviewed ? TEXT("The take is checked on tape. Confirm the anomaly at OPS; the packet prints for the binder.") : FS47FreeformSession::RetainWaits(J) ? TEXT("The take is on tape. Retain it on the receiver's RECORD tab; its 8-second station reference records with it.") : TEXT("The take is retained. At the reel deck play it and its reference, mark the extra ticks, then press RETAIN.")) : J.bAnomaly ? TEXT("The original is already retained. Complete the independent comparison requested by this work order.") : TEXT("The original is already retained. A routine result needs no comparison; register it for payment."); break;
 				case FS47FreeformSession::EJobStage::Registered: Why = TEXT("Registration is complete. Collect the labeled paper packet before filing it."); break;
 				default: Why = TEXT("The packet is already collected. Place it in the records-room binder to finish this order."); break;
+				}
+				// ENTRANCE-USABLE-20261204 (critic d255: DO THIS NOW said "Control room." while the card's hint sent the player to TRACKING
+				// and its place read "TRACKING / right PC"): before the first shift's first card is accepted, a new card's hint and place are
+				// the step the slip and the HUD give, OPS in the control room; TRACKING comes after it. s47.ff.SlipSteady 0: as before.
+				static IConsoleVariable* const SlipSteadyCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ff.SlipSteady"));
+				if (F->TutorialStep() == 1 && J.Stage == FS47FreeformSession::EJobStage::New && (!SlipSteadyCv || SlipSteadyCv->GetInt() != 0))
+				{
+					W.Location = TEXT("CONTROL ROOM / OPS (corner PC)");
+					Why = TEXT("Accept the job at OPS first: the corner PC in the control room, DAILY WORK. TRACKING (right PC) comes after that.");
 				}
 				W.Hints = { Why, TEXT("Find this station: ") + W.Location, W.NextAction };
 			}

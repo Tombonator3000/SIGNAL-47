@@ -113,6 +113,22 @@ bool US47Inter::PassOver(bool bSolidSight, bool bStartInside)
 	return bStartInside || !bSolidSight;
 }
 
+// ENTRANCE-USABLE-20261204 (S47Inter.h): the hall dresser's small things answer a ball along the ray; the eye in a door's use box
+static TAutoConsoleVariable<int32> CVarSmallAim(TEXT("s47.inter.SmallAim"), 1,
+	TEXT("ENTRANCE-USABLE-20261204: 1 the spare key, the field radio and the recorder on the hall dresser answer a crosshair a few centimetres off them, and come before the flashlight charger beside them. 0 = as before (only an exact hit; the charger takes the aim)."), ECVF_Default);
+static TAutoConsoleVariable<int32> CVarDoorInside(TEXT("s47.inter.DoorInside"), 1,
+	TEXT("ENTRANCE-USABLE-20261204: 1 standing inside a door's own use box (the visitor entrance's reaches into the hall) no longer offers that door whatever way you look; its leaf still does. 0 = as before."), ECVF_Default);
+
+bool US47Inter::SmallThing(const FString& Id)
+{
+	return Id == TEXT("office:key") || Id == TEXT("saroFieldRadio") || Id == TEXT("ff:tape:desk");
+}
+
+bool US47Inter::LowPick(const FString& Id)
+{
+	return Id == TEXT("ff:charger");
+}
+
 US47Inter::EJudge US47Inter::Judge(bool bUsable, bool bInReach, bool bOffers, bool bSolidSight, bool bStartInside, bool bInSight)
 {
 	// Not a thing to use, out of its reach or with nothing to offer now: seen and solid it is in the way (as before); an invisible
@@ -343,6 +359,8 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 				const FString Rear = TruckRearCargo(EyeUE, Dir);
 				if (!Rear.IsEmpty()) return Rear;
 			}
+			// ENTRANCE-USABLE-20261204 (s47.inter.DoorInside): a web door's box the eye stands in is looked past (its leaf still answers)
+			if (bUsable && PassDoorInside(CVarDoorInside.GetValueOnGameThread() != 0, H.bStartPenetrating, Web->IsDoor(Id))) { Q.AddIgnoredComponent(Hc); continue; }
 			const bool bOffers = bInReach && !LabelOf(Id).IsEmpty();
 			// in reach and with something to offer: only if the eye sees it (no wall between)
 			const bool bInSight = !bOffers || H.bStartPenetrating || !Occluded(EyeUE, H.ImpactPoint, SightSlackCm, Hc);
@@ -368,11 +386,22 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 					}
 				}
 			}
+			// ENTRANCE-USABLE-20261204 (s47.inter.SmallAim): the charger gives way to the small things beside it
+			if (J == EJudge::Take && LowPick(Id) && CVarSmallAim.GetValueOnGameThread() != 0)
+			{
+				const FString Small = PickSmallNear(EyeUE, Dir);
+				if (!Small.IsEmpty()) return Small;
+			}
 			if (J == EJudge::Take) return Id;
 			if (J == EJudge::Pass) { Q.AddIgnoredComponent(Hc); continue; }
 			bStop = true; break;
 		}
 		if (bStop) break;
+	}
+	if (CVarSmallAim.GetValueOnGameThread() != 0)
+	{
+		const FString Small = PickSmallNear(EyeUE, Dir);
+		if (!Small.IsEmpty()) return Small;
 	}
 	const FString Door = PickDoorNear(EyeUE, Dir);
 	return Door.IsEmpty() ? PickTruckNear(EyeUE, Dir) : Door;
@@ -400,6 +429,36 @@ FString US47Inter::PickDoorNear(const FVector& EyeUE, const FVector& DirUE) cons
 			const double R = RangeOf(Id);
 			if (H.Distance / 100.0 > (R > 0 ? R : 2.4) || LabelOf(Id).IsEmpty()) continue;
 			if (Occluded(EyeUE, H.ImpactPoint, DoorSlackCm, H.GetComponent())) continue;
+			return Id;
+		}
+	}
+	return FString();
+}
+
+FString US47Inter::PickSmallNear(const FVector& EyeUE, const FVector& DirUE) const
+{
+	// ENTRANCE-USABLE-20261204: as PickDoorNear, for the hall dresser's small things: a ball SmallAimCm wide along the ray finds one in
+	// its reach, with something to offer and in sight. Putting the recorder back is not offered this way (only an exact aim).
+	UWorld* World = Web ? Web->GetWorld() : nullptr;
+	if (!World) return FString();
+	TArray<FHitResult> Hits;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PickSmall), false);
+	for (int32 Pass = 0; Pass < 6; ++Pass)
+	{
+		Hits.Reset();
+		World->SweepMultiByChannel(Hits, EyeUE, EyeUE + DirUE.GetSafeNormal() * 280.0, FQuat::Identity, ECC_GameTraceChannel1, FCollisionShape::MakeSphere(SmallAimCm), Q);
+		if (Hits.IsEmpty()) return FString();
+		for (const FHitResult& H : Hits)
+		{
+			Q.AddIgnoredComponent(H.GetComponent());
+			if (H.bStartPenetrating) continue;
+			const FString Id = Web->UsableAt(H.GetComponent());
+			if (Id.IsEmpty() || IsLook(Id) || !SmallThing(Id)) continue;
+			const double R = RangeOf(Id);
+			if (H.Distance / 100.0 > (R > 0 ? R : 2.4)) continue;
+			const FString Label = LabelOf(Id);
+			if (Label.IsEmpty() || Label.StartsWith(TEXT("Put "))) continue;
+			if (Occluded(EyeUE, H.ImpactPoint, SightSlackCm, H.GetComponent())) continue;
 			return Id;
 		}
 	}
@@ -463,6 +522,12 @@ bool US47Inter::SelfTest(TArray<FString>& Lines)
 	Check(DoorLike(TEXT("labDoor"), true) && DoorLike(TEXT("eastwing:personnel-door"), false) && DoorLike(TEXT("fieldGate"), false)
 		&& DoorLike(TEXT("truck"), false) && !DoorLike(TEXT("lock:eastwing:personnel-door:out"), false) && !DoorLike(TEXT("ff:doormark"), false) && !DoorLike(TEXT("printer"), false),
 		TEXT("the photo lab door and the east wing door answer a crosshair a hand's breadth off them; a keyhole, a mark and the printer do not"));
+	// ENTRANCE-USABLE-20261204
+	Check(SmallThing(TEXT("office:key")) && SmallThing(TEXT("saroFieldRadio")) && SmallThing(TEXT("ff:tape:desk")) && !SmallThing(TEXT("ff:charger")) && !SmallThing(TEXT("exitDoor"))
+		&& LowPick(TEXT("ff:charger")) && !LowPick(TEXT("office:key")) && SmallAimCm > 5 && SmallAimCm < DoorAimCm,
+		TEXT("the spare key, the field radio and the recorder answer a ball a few cm wide and come before the charger; doors keep their own"));
+	Check(PassDoorInside(true, true, true) && !PassDoorInside(false, true, true) && !PassDoorInside(true, false, true) && !PassDoorInside(true, true, false),
+		TEXT("the eye inside a web door's use box no longer offers the door; off, a ray that hits it, or a truck's boarding box: as before"));
 	Check(DoorAimCm >= 10 && DoorAimCm <= 15 && DoorSlackCm > SightSlackCm && NearCm < 36,
 		TEXT("the door's aim ball is a hand's breadth, its jamb allowed for, and the reach round a target stays inside a SARO wall's thickness (36 cm)"));
 	// The parked truck's footprint (1.05 x 2.75 m half sizes), heading 0 and turned a quarter: 1 m beside it looking at it, 4 m off, looking away.

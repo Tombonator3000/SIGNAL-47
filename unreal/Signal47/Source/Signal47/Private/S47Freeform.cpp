@@ -331,7 +331,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
  ServiceGuide=GuideServiceBaseline=GuideSupplyBaseline=0;bGuideSupply=bGuideFocus=false;
  // A new Freeform game opens with the first-shift tutorial; dev/test runs opt in with -S47FreeformTutorial.
  Tutorial=!Saved&&M&&M->Flow&&(!M->Flow->bDevRun||FParse::Param(FCommandLine::Get(),TEXT("S47FreeformTutorial")))?1:0;
- DriveCheckAt=-1;DriveCheckDay=DriveCheckDish=DriveCheckTone=0;DriveCheckResult.Reset();TutorialJobId.Empty();FieldFocus=-1;bMailboxStart=false;bStationLocked=bDarkTold=false;
+ DriveCheckAt=-1;DriveCheckDay=DriveCheckDish=DriveCheckTone=0;DriveCheckResult.Reset();TutorialJobId.Empty();FieldFocus=-1;bMailboxStart=false;bStationLocked=bDarkTold=false;bFirstShiftInside=false;
  DayNumber=1;WorldClock=8*3600;Cash=StartCash;BillWarnedDay=0;Loan=0;Selected=AudioSourceIndex=SelectedDish=0;WokenNight=RousedNight=FloorWokeNight=0;WakeClock=0;ReviewWeek=Carried=StandbyTotal=0;LastPay=20;SideWeek=SidePaid=Repairs=0;OddDay=OddPaid=0;CloseTail=0;TakenRep=0;TakenRepWhat.Empty();
  Settle=CrossSample=AudioCursor=AutosaveAt=IntegrationPulse=0;CrossPoint=0;bCrossRunning=false;ArrayJob.Empty();
  SkyFix.Reset();SkyFixJob.Empty();SkyTabKey.Empty();SkyHandAt=-1; // RX-ACQUIRE-SKY-20261113: no chart, page or hand-over carried from another game
@@ -7203,14 +7203,21 @@ FString FS47FreeformSession::TutorialObjective()const
  const FString Next=J->Stage==EJobStage::Packet?JobNextAction(*J)+TEXT(". UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."):JobNextAction(*J);
  return FirstShiftLine(Tutorial,Next,0);
 }
+// ENTRANCE-USABLE-20261204 (critic d255: the slip said "Control room." in the hall and jumped back to "Visitor entrance, then the
+// control room." as soon as the player stepped out again): once the player has been inside the station, outdoors at SARO the first
+// step's card says the control room, as it does in the hall. 0 = as before (outdoors it is always the way in).
+static TAutoConsoleVariable<int32> CVarSlipSteady(TEXT("s47.ff.SlipSteady"),1,TEXT("ENTRANCE-USABLE-20261204: 1 once the player has been inside SARO, the first shift's card outdoors says the control room (as in the hall) instead of going back to the visitor entrance. 0 = as before."),ECVF_Default);
 int32 FS47FreeformSession::FirstShiftWhere()const
 {
  if(!M||!M->World||!M->Player||!M->Web||M->World->Area!=TEXT("saro"))return 0;
  const FVector P=M->Player->Pos;
  const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
- if(!Room.bValid||Room.Contains(P))return 0;
- if(M->Web->Rect(TEXT("annex.zone.corridor")).Contains(P)||M->Web->Rect(TEXT("annex.zone.southDoor")).Contains(P))return 2;
- return M->World->Indoors(P)?0:1;
+ if(!Room.bValid||Room.Contains(P)){if(Room.bValid)bFirstShiftInside=true;return 0;}
+ if(M->Web->Rect(TEXT("annex.zone.corridor")).Contains(P)||M->Web->Rect(TEXT("annex.zone.southDoor")).Contains(P)){bFirstShiftInside=true;return 2;}
+ if(M->World->Indoors(P)){bFirstShiftInside=true;return 0;}
+ // outdoors: the way in, until the player has been in (or carries the walkie from the hall dresser)
+ const bool bBeenIn=bFirstShiftInside||(M->FieldRadio&&M->FieldRadio->Owned());
+ return CVarSlipSteady.GetValueOnGameThread()!=0&&bBeenIn?2:1;
 }
 FString FS47FreeformSession::FirstShiftLine(int32 Step,const FString& Next,int32 Where)
 {

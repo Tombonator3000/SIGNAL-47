@@ -87,6 +87,18 @@ public:
 	// the edge of the face it lies on. A use ray that meets a person's talk box there (npc:*) first asks what is behind it (Pick).
 	static bool NearBoxEdge(const FVector& Local, const FVector& Half, double Margin);
 	static constexpr double NpcEdgeCm = 10.;
+	// ENTRANCE-USABLE-20261204 (critic d255: the spare key, the walkie and the recorder on the hall dresser took twenty tries, the
+	// charger beside them took the aim): s47.inter.SmallAim 1 (default) lets these small things answer a ball SmallAimCm wide along
+	// the ray when nothing else is picked, and before the charger when the ray meets the charger. SmallThing: the ones that do;
+	// LowPick: what gives way to them. 0 = as before.
+	static constexpr double SmallAimCm = 9;
+	static bool SmallThing(const FString& Id);
+	static bool LowPick(const FString& Id);
+	// ENTRANCE-USABLE-20261204 (critic d255: "OPEN VISITOR ENTRANCE" stood on the screen while looking down the corridor): the eye
+	// inside a door's own use box (the visitor entrance's stands 30-50 cm into the hall) offered that door whatever way it looked.
+	// s47.inter.DoorInside 1 (default): a web door's box the ray starts inside is looked past; its leaf (and the ball beside the ray)
+	// still answer. 0 = as before.
+	static bool PassDoorInside(bool bOn, bool bStartInside, bool bWebDoor) { return bOn && bStartInside && bWebDoor; }
 	static bool SelfTest(TArray<FString>& Lines);
 
 private:
@@ -97,6 +109,7 @@ private:
 	bool IsLook(const FString& Id) const;
 	bool Occluded(const FVector& EyeUE, const FVector& AtUE, double SlackCm, const UPrimitiveComponent* Target) const;
 	FString PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const;
+	FString PickSmallNear(const FVector& EyeUE, const FVector& DirUE) const;
 	FString PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const;
 	FString TruckRearCargo(const FVector& EyeUE, const FVector& DirUE, const double* NearLocalZ = nullptr) const;
 };

@@ -137,6 +137,13 @@ public:
 	// what FS47Obj and FS47Mat use
 	TArray<class UMaterialInstanceDynamic*> NodeMids(int32 Node);
 	class UMaterialInstanceDynamic* SharedMid(int32 MatId);
+	// ENTRANCE-USABLE-20261204: a dynamic instance made elsewhere of a web material (its asset as parent, its values copied over) is
+	// kept with the web and takes that material's fake floodlight as the web's own instances do.
+	void AdoptFloodMid(class UMaterialInstanceDynamic* Mid, int32 MatId);
+	// ENTRANCE-USABLE-20261204 (s47.saro.EntranceInward): an open leaf's walk rect mirrored over its hinge's plane (x = HingeX), and
+	// a door's open turn the other way about the same axis. Pure.
+	static FS47Rect MirrorLeafX(const FS47Rect& R, double HingeX);
+	static FQuat SwingTurned(const FQuat& Shut, const FQuat& Open);
 	ULightComponent* LightByUuid(const FString& Uuid) const;
 	FTransform NodeWorldThree(int32 Node) const;        // three.js world matrix of a node, as a transform in metres
 	// A thing the player can use: its node and everything under it answer the use trace.
@@ -665,6 +672,7 @@ private:
 	TArray<FDoor> Doors;
 	double DoorT = 0;
 	void ApplyDoor(FDoor& D, double K);
+	static bool InwardDoor(const FDoor& D); // ENTRANCE-USABLE-20261204: SARO's visitor entrance with s47.saro.EntranceInward on
 	void SetDoor(FDoor& D, bool bOpen, bool bInstant);
 	void DoorwayPick(FDoor& D);
 	FDoor* DoorByItem(const FString& ItemId);

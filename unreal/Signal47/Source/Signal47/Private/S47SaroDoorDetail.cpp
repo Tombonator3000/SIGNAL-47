@@ -404,14 +404,17 @@ namespace
  struct FWebFitDoor { FWebFit Spec; int32 Leaf = -1, Parent = -1; FVector P0, S0; FQuat Q0; FVector FitP, FitS; TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts; };
  TMap<TWeakObjectPtr<AS47Web>, TArray<FWebFitDoor>> WebFitInstalled;
  bool WebFitOn() { static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit")); return !Cv || Cv->GetInt() != 0; }
+ // ENTRANCE-USABLE-20261204 (s47.saro.EntranceInward, S47Web.cpp): the visitor entrance swings into the hall, through where its stop
+ // stood on the inside of the opening (a stop is on the side a leaf shuts toward); its three stop pieces are not drawn then
+ bool EntranceInwardOn() { static IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.saro.EntranceInward")); return Cv && Cv->GetInt() != 0; }
  void ApplyWebFit()
  {
-  const bool bOn = WebFitOn();
+  const bool bOn = WebFitOn(), bInward = EntranceInwardOn();
   for (auto& KV : WebFitInstalled) if (AS47Web* W = KV.Key.Get())
    for (FWebFitDoor& D : KV.Value)
    {
     W->SetLocal(D.Leaf, bOn ? D.FitP : D.P0, D.Q0, bOn ? D.FitS : D.S0);
-    for (const auto& P : D.Parts) if (UStaticMeshComponent* C = P.Get()) C->SetHiddenInGame(!bOn);
+    for (int32 Pi = 0; Pi < D.Parts.Num(); ++Pi) if (UStaticMeshComponent* C = D.Parts[Pi].Get()) C->SetHiddenInGame(!bOn || (D.Spec.bArrival && bInward && Pi < 3));
    }
  }
 }
@@ -485,6 +488,10 @@ bool BuildFit(AS47Web* W)
  if (!bHooked)
   if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.look.DoorFit")))
   { bHooked = true; Cv->OnChangedDelegate().AddLambda([](IConsoleVariable*) { ApplyWebFit(); }); }
+ static bool bHookedInward = false; // ENTRANCE-USABLE-20261204
+ if (!bHookedInward)
+  if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.saro.EntranceInward")))
+  { bHookedInward = true; Cv->OnChangedDelegate().AddLambda([](IConsoleVariable*) { ApplyWebFit(); }); }
  ApplyWebFit();
  UE_LOG(LogTemp, Display, TEXT("S47 door fit: %d of %d export doors fitted (the visitor entrance, the service door); s47.look.DoorFit %d"), WebFitInstalled[W].Num(), int32(UE_ARRAY_COUNT(WebFits)), int32(WebFitOn()));
  return true;
