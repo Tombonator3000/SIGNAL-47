@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.258 (d258)
+
+Installert 15:03. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Ikke spilt av Tom. Tilbakeføring d257.
+
+- **Fotoet beviser høydepunktet** (`s47.photo.GazeProof`): lysene fra «Peak comes» står for kameraet; lysene over SARO kan bevises gjennom vinduet; 30 s ekstra etter blikkvinduet.
+- **Ankre på SARO og veien** (`s47.anchor.Saro`, `s47.anchor.Road`): de 11 ankrene som bare var data, har fått hver sin hendelse (håndavtrykk i duggen, tre lys i vest fra taket, den lave mellom parabolene, den høye i døråpningen ved gjemmestedene, arbeidslampa i feltet, telefonrøret, skjær bak vindmølla, fartøy og frontlys ved vogn 23, lys foran mesaen, skikkelse på varden). Skikkelser aldri før 22:00 og natt 5.
+- **Bakketåka synlig:** gulvet følger bakken under spilleren (lå under terrenget før), tetthet .10, svak glød, vises fra 2 m (`s47.fog.GroundNight.*`); FSSS .06/.09.
+
 ## Installert 4. desember: 0.9.257 (d257)
 
 Installert 11:02. Full gate PASS (alle fem prøver), installert røyktest ALL PASS, selvtest 10109 OK. Ikke spilt av Tom. Tilbakeføring d256.
