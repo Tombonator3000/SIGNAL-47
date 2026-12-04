@@ -83,6 +83,8 @@
 #include "S47AlienKinds.h"
 #include "S47ScriptPlayer.h"
 #include "S47Aftermath.h"
+#include "S47SaroDisturbed.h"
+#include "S47NightTally.h"
 #include "S47FarmNight.h"
 #include "S47IndoorDread.h"
 #include "S47FarmHouse.h"
@@ -5235,7 +5237,20 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(IndoorDread)IndoorDread->Slept(WorldClock-SleptFrom); // HORROR-IDEAS-20261106-10: what a taking left may come in the sleep (FS47TakenGlimpse)
  // PT160-DARK-20261121 (playtest d160: the lamp died at 22:43 on night 1 and was still dead in night 2's cut, after hours of rest at the
  // station): a rest of half an hour or more at the station with current leaves the lamp off and full, from the hall dresser's charger
- if(RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->BatteryLevel()<1)
+  // N-33 (s47.dread.LampUsed): from week 2, the night of a visit or a taking or the next: someone had it in the night
+ bool bLampUsed=false;
+ if(S47SaroDisturbed::LampUsedOn()&&RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->bDrains)
+ {
+  const int32 RestNight=NightOf(SleptFrom);
+  const int32 VisitN=FMath::Max(Attention.IsValid()?Attention->LastVisitNightOf():0,Aftermath.IsValid()?Aftermath->TakenOn():0);
+  bLampUsed=S47SaroDisturbed::LampUsedDue(S47NightTally::Seed(JobSeed),RestNight,VisitN,LampUsedLast,int32(SleptFrom/1800.));
+  if(bLampUsed)
+  {
+   FS47Flashlight& Lamp=*M->Night->Flashlight;Lamp.SetBattery(S47SaroDisturbed::LampUsedLevel);Lamp.bOn=true;LampUsedLast=RestNight;
+   UE_LOG(LogTemp,Display,TEXT("S47: dread: lamp used in the sleep (on, %.2f)"),S47SaroDisturbed::LampUsedLevel);
+  }
+ }
+ if(!bLampUsed&&RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->BatteryLevel()<1)
  {
   FS47Flashlight& Lamp=*M->Night->Flashlight;Lamp.bOn=false;Lamp.Charge(1);
   UE_LOG(LogTemp,Display,TEXT("S47: flashlight charged on the station's charger through a rest of %.0f min"),(WorldClock-SleptFrom)/60.);

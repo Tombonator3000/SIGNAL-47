@@ -187,6 +187,8 @@ public:
  int32 Warnings() const{return WarnCount;}
  int32 Sabotages() const{return SabCount;}
  int32 Visits() const{return VisitCount;}
+ // N-33: the night of the last visit's start (0: none yet)
+ int32 LastVisitNightOf() const{return VisitNight;}
  // AGENDA-W3W4-20261125: how the last visit at SARO ended (not saved: Gone before any this session)
  EOutcome LastVisitOutcome() const{return LastOutcome;}
  FString Status() const;
