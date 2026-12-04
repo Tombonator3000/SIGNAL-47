@@ -324,7 +324,14 @@ namespace S47UfoCloseLocal
 		Fr.Forward = FVector(FMath::Sin(Turn), 0, FMath::Cos(Turn));
 		Fr.Seconds = Age; Fr.Opacity = Opacity;
 		// far off it keeps 25 to 40 px on the screen (HorizonWidth), back to its own 14 m as it comes in; its lights stay a 14 m craft's
-		Fr.Width = S47UfoClose::HorizonWidth(FVector::Dist(FS47Cam::Of(M->Player).Pos, P.Now)); Fr.LightWidth = S47UfoClose::HorizonLightWidth(Fr.Width);
+		Fr.Width = S47UfoClose::HorizonWidth(FVector::Dist(FS47Cam::Of(M->Player).Pos, P.Now));
+		// N-50: the last second of the approach settles on the pass's own 14 m, so the size does not pop when the pass takes over
+		if (S47UfoClose::HorizonGlowOn() && P.H.Phase == S47UfoClose::EHorizon::Approach)
+		{
+			const double Tail = FMath::Clamp((P.H.In - (S47UfoClose::ApproachSeconds - 1.)) / 1., 0., 1.);
+			Fr.Width = FMath::Lerp(Fr.Width, 14., Tail * Tail * (3. - 2. * Tail));
+		}
+		Fr.LightWidth = S47UfoClose::HorizonLightWidth(Fr.Width);
 		bool bPassMarked = false;
 		const double Pulse = MarkPulse(M, P.Night, Age, .55, .5 + .5 * FMath::Sin(Age * 2.4), &bPassMarked);
 		if (bPassMarked) UcPassMarkedNight = P.Night;

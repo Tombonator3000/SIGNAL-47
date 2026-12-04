@@ -217,7 +217,7 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
    // N-50: the pass line was shot from here with nothing of the pass in view (the made-up craft has no body). Now a real craft shows low
    // over the outline ahead (the same F10 craft as "Craft horizon (T)"), the made-up pass starts a second later, and the picture is
    // taken 8 s in: the red lamps dark under the craft's glow. s47.ufo.CraftHorizon 0: the lamps alone, as before.
-   if (bPass) { After(1, [this] { S47UfoClose::DevHorizon(M); }); After(2, [] { S47SaroBeacon::DevPass(); }); }
+   if (bPass) { After(1, [this] { if (!S47UfoClose::DevHorizon(M)) Tell(false, TEXT("s47.ufo.CraftHorizon 0 or at the wheel: no craft, the lamps alone")); }); After(2, [] { S47SaroBeacon::DevPass(); }); }
    After(bPass ? 8. : 2., [this, What] { const FString Now = What + TEXT(": ") + S47SaroBeacon::DevState(); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
   });
  };

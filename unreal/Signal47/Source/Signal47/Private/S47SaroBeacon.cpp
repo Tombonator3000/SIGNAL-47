@@ -113,15 +113,17 @@ namespace S47SaroBeaconLocal
 		if (Which == 1 && S.Dish[1] == S.Dish[0]) return D.BeaconAt(I) + FVector(0, .6 * Sc, 0);
 		return D.RimTopAt(I) + FVector(0, .25 * Sc, 0);
 	}
-	UStaticMeshComponent* MakeLamp(AS47Web* W, int32 I, TWeakObjectPtr<UMaterialInstanceDynamic>& Mid)
+	// bAdd: the additive unlit material (the halos: they only add light, nothing behind them is hidden, so no star is covered); else opaque
+	UStaticMeshComponent* MakeLamp(AS47Web* W, int32 I, TWeakObjectPtr<UMaterialInstanceDynamic>& Mid, bool bAdd = false)
 	{
 		UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, bAdd ? TEXT("/Game/Web/Base/M_Web_Unlit_Add.M_Web_Unlit_Add") : TEXT("/Game/Web/Base/M_Web_Unlit_Opaque.M_Web_Unlit_Opaque"));
 		if (!Ball || !Base || !W->GetRootComponent()) return nullptr;
 		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Base, W);
 		// unlit, as the title's red lamps (S47Flow MENU-SHOTS): its colour is its light
 		D->SetVectorParameterValue(TEXT("Color"), FLinearColor::Black); D->SetScalarParameterValue(TEXT("UseMap"), 0.f);
 		D->SetScalarParameterValue(TEXT("UseInstanceColor"), 0.f); D->SetScalarParameterValue(TEXT("Untonemapped"), 0.f);
+		if (bAdd) D->SetScalarParameterValue(TEXT("Opacity"), 1.f); // (M_Web_Unlit_Add reads "Color" as its light, as S47Sky's moon and the dish haze set it)
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W, *FString::Printf(TEXT("S47SaroBeacon%d"), I));
 		C->SetupAttachment(W->GetRootComponent()); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(Ball); C->SetMaterial(0, D);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCollisionResponseToAllChannels(ECR_Ignore); C->SetGenerateOverlapEvents(false); C->SetCanEverAffectNavigation(false);
@@ -327,7 +329,7 @@ void S47SaroBeacon::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 			S.Lamp[I] = SSB::MakeLamp(W, I, S.Mid[I]);
 			if (!S.Lamp[I].IsValid()) { S.bMissing = true; UE_LOG(LogS47SaroBeacon, Warning, TEXT("S47: SARO beacons: the sphere or the unlit material did not load")); }
 		}
-		if (!S.Halo[I].IsValid() && S.Lamp[I].IsValid() && HaloOn()) S.Halo[I] = SSB::MakeLamp(W, I + 2, S.HaloMid[I]);
+		if (!S.Halo[I].IsValid() && S.Lamp[I].IsValid() && HaloOn()) S.Halo[I] = SSB::MakeLamp(W, I + 2, S.HaloMid[I], true);
 		UStaticMeshComponent* C = S.Lamp[I].Get();
 		UStaticMeshComponent* Ha = S.Halo[I].Get();
 		const FVector AtUE = S47Three::ToUE(At[I]);
