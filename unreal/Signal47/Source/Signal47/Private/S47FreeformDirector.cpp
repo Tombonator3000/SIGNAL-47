@@ -1107,7 +1107,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  if(Id==TEXT("service_presence"))ServiceDoorSpent(); // LOOP-R10B: it has come; the door that drew it has nothing to give back
  IncidentSerial=FMath::Min(1000000000,IncidentSerial+1);IncidentId=FString::Printf(TEXT("%s.day%d.%d"),*Id,M->Freeform->Day(),IncidentSerial);TaggedShot.Empty();TaggedQuality=0;
  for(int32& Logged:OrbStopLogged)Logged=-1;
- bForcedEvent=Forced;bPeakAct=bPeakLights=false;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
+ bForcedEvent=Forced;bFeltForced=Forced;bPeakAct=bPeakLights=false;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
  bCarTaken=false;CarStage=0;CarLightClock=-1;
  // FIX-20261110 (Tom, point 2: the generator's use, tied to what happens here): what crosses over SARO takes the mains first. The
  // event waits out the sag (Step), which is the operator's time to get to the standby generator; then it comes, in the dark or not.
@@ -4040,7 +4040,8 @@ void FS47FreeformDirector::StepFelt(double Dt)
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt dusk_orb: the lights drawn toward the player's place %.0f %.0f (28-42 m off, in the view band, x%.1f size)"),Felt.OrbEye.X,Felt.OrbEye.Z,S47FeltEvents::OrbSizeK);
  }
  // the watcher (REVIEW F1): before night 5, at any hour, kept far: the far figure is the whole visit; from night 5 the old visit, untouched
- if(Event==TEXT("observer")&&!Felt.bFigTried&&!Felt.bFar)Felt.bFar=S47FeltEvents::ObserverKeptFar(FS47FreeformSession::NightOf(M->Freeform->Clock()));
+ // (natural starts only: a forced start, F10, a developer's or the regression's controlled encounter (TestBegin), keeps the old visit and its body)
+ if(Event==TEXT("observer")&&!Felt.bFigTried&&!Felt.bFar&&!bFeltForced)Felt.bFar=S47FeltEvents::ObserverKeptFar(FS47FreeformSession::NightOf(M->Freeform->Clock()));
 }
 
 void FS47FreeformDirector::FeltRoofStep(FVector& StepAt,float& Gain,float& Lp)
