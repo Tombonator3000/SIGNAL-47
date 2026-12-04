@@ -84,6 +84,7 @@ namespace S47HiveAuthor
   int32 DebtSpent=0;float DebtAmt=0;bool bDebtSaro=false; // tonight's spend (cleared the next night): how much, at the station itself
   double DebtSpentDeg=0,DebtSpentM=0;                      // ... and the place tonight's lure points at (kept while new debt moves the aim)
   uint32 DebtSpends=0;                                     // bit n: spent on night n (kept only for yesterday and this week)
+  uint8 DebtWhyAll=0,DebtSpentWhy=0;                       // LURE-DEBT-20261204: the kinds behind the live debt, and behind tonight's spend (saved only with s47.hive.LureDebt)
  };
  SIGNAL47_API void Reset(FBook& B);
 
@@ -285,23 +286,28 @@ namespace S47HiveAuthor
  //   Nearer    the debt's lure (a place, not the yard) points DebtPullM in: 1 - DebtPullK x the amount of what it was, at least
  //             DebtPullMinF of it, never nearer than DebtPullFloorM (or the old distance, if that was nearer). The circle, the arrival
  //             and its trace are there. Every hook rule as before: the act's own hours, 22:00 and night 5, the loud slots, no lure from 28.
+ //             The pulled point must still be a leak's place (S47Crosstalk::LeakFits), else the old distance.
  //   Told      the debt's lure on the air leaves one more dry OPS console line: "RX UNSCHED  BRG 140  RETURNED  2.1 KM, WAS 3.4"
- //             (the yard: "RX UNSCHED  BRG ---  RETURNED  OVERHEAD"), and its CROSSTALK record says it came back on the bearing not
- //             answered, nearer (or overhead).
+ //             (no WAS when it was not brought DebtPulledM nearer; the yard: "RX UNSCHED  BRG ---  RETURNED  OVERHEAD"), and its CROSSTALK
+ //             record says it came back, by what made the debt (a lure let go, a field turned back from, a place never gone to), and
+ //             "nearer" only when it was pulled. Both read only the emission's own stamp (FS47HiveEmission::DebtWhy), never the live book.
  //   Logged    "S47: hive debt: ..." lines; journal "t":"debt" with "pulled".
  // 0: exactly as RetreatDebt alone (no missed kind, no aim from the emissions, the old distance, no extra line or words).
  inline constexpr uint8 DebtMissedBit=8;
  inline constexpr float DebtMissed=.5f,DebtPullK=.25f,DebtPullMinF=.35f;
- inline constexpr double DebtPullFloorM=600.;
+ inline constexpr double DebtPullFloorM=600.,DebtPulledM=100.;
  SIGNAL47_API bool LureDebtOn();
  SIGNAL47_API void SetLureDebtForTest(int32 On); // -1 gives the switch back
  // pure: the missed kind (bOn the switch; Kind what RetreatOf said; Act the land act it found; Seen and Missed tonight's gaze lines away from SARO)
  SIGNAL47_API uint8 MissedOf(bool bOn,uint8 Kind,int32 Act,bool bWatched,int32 Seen,int32 Missed);
  // pure: where the debt's lure points (Metres the place avoided; Amount the debt spent); bOn false: Metres as it was
  SIGNAL47_API double DebtPullM(bool bOn,float Amount,double Metres);
- // pure: the OPS console line (bSaro the yard) and the record's words for the debt's lure (never a 47 in them)
- SIGNAL47_API FString DebtOpsLine(bool bSaro,double Deg,double NowM,double WasM);
- SIGNAL47_API FString DebtRecordWords(bool bSaro);
- // the game: E is tonight's debt lure as the receiver has it: its line and its words; false otherwise (and with the switch 0)
- SIGNAL47_API bool DebtToldFor(const FS47HiveEmission& E,int32 Night,FString* OutOps,FString* OutWords);
+ // ... and as the game points it: the pulled point a leak's place (LeakFits), else Metres
+ SIGNAL47_API double DebtAimM(bool bOn,float Amount,double Deg,double Metres);
+ SIGNAL47_API bool DebtPulled(double NowM,double WasM); // brought at least DebtPulledM nearer
+ // pure: the OPS console line (bSaro the yard; bPulled: with WAS) and the record's words (Why: EDebt bits) for the debt's lure
+ SIGNAL47_API FString DebtOpsLine(bool bSaro,double Deg,double NowM,double WasM,bool bPulled);
+ SIGNAL47_API FString DebtRecordWords(bool bSaro,uint8 Why,bool bPulled);
+ // pure: E is the debt's lure (its stamp): its line and its words; false otherwise (never stamped with the switch 0)
+ SIGNAL47_API bool DebtToldFor(const FS47HiveEmission& E,FString* OutOps,FString* OutWords);
 }

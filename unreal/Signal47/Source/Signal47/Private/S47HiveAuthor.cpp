@@ -784,7 +784,9 @@ void S47HiveAuthor::ShapeGame(TArray<FS47HiveEmission>& Out,const FMind& M,int32
   else if(RetreatDebtOn()&&AuBook.DebtSpent==Night&&AuBook.DebtAmt>0&&(AuBook.bDebtSaro||AuBook.DebtSpentM>=S47Crosstalk::LeakMinM))
   {
    if(AuBook.bDebtSaro){X.bAtSaro=true;X.bBearing=false;X.bNoPlace=false;X.PlaceId.Empty();X.DistanceM=0;}
-   else{X.BearingDeg=AuBook.DebtSpentDeg;X.DistanceM=DebtPullM(LureDebtOn(),AuBook.DebtAmt,FMath::Min(AuBook.DebtSpentM,S47Crosstalk::LeakMaxM));X.PlaceId=TEXT("debt");X.bNoPlace=false;X.bBearing=Week>=2;} // (LURE-DEBT-20261204: nearer by the amount)
+   else{const double WasM=FMath::Min(AuBook.DebtSpentM,S47Crosstalk::LeakMaxM);X.BearingDeg=AuBook.DebtSpentDeg;X.DistanceM=DebtAimM(LureDebtOn(),AuBook.DebtAmt,AuBook.DebtSpentDeg,WasM);X.PlaceId=TEXT("debt");X.bNoPlace=false;X.bBearing=Week>=2;X.DebtWasM=WasM;X.bDebtPulled=DebtPulled(X.DistanceM,WasM);} // (LURE-DEBT-20261204: nearer by the amount)
+   // LURE-DEBT-20261204: stamped as the debt's (what made it; an older save's spend: a place not gone to), so the OPS line and record agree
+   if(LureDebtOn())X.DebtWhy=AuBook.DebtSpentWhy?AuBook.DebtSpentWhy:uint8(DebtHomeBit);
   }
   // LureLearn: from week three it points where the player keeps standing
   else if(LureLearnOn()&&Week>=3&&AubHabit&&AuHabitNight==Night)
