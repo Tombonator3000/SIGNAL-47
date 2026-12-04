@@ -135,7 +135,7 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
   After(2, [Moment] { Moment(TEXT("before")); });
   After(3, [this] { S47PassCurve::DevPass(M); });
   After(28, [Moment] { Moment(TEXT("peak")); });
-  After(58, [Moment] { Moment(TEXT("after")); });
+  After(56, [Moment] { Moment(TEXT("after")); }); // (56, not 58: the last After must not share a frame with the sweep's own picture)
  };
  E.AddFreeform(PassGroup, TEXT("Yard: a pass, before, peak and after"), TEXT("23:00 in the yard with the lamps on, looking at the yard lamp and the barn: pictures before, at the peak and after a made-up pass (about a minute)"), [View, Barn, YardLamp, PassRun]
  {
