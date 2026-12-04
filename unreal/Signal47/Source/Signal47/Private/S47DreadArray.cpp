@@ -37,6 +37,7 @@ namespace S47DreadArrayLocal
 {
 	TAutoConsoleVariable<int32> CvFaces(TEXT("s47.dread.ArrayFaces"), 1, TEXT("DREAD-ARRAY-20261202 (FELT-0212 C, beat 3): from night 8, on a ledger night, when the player comes back to SARO a dish stands aimed at the control room window (week 3: three to five; week 4: the dishes by the parked truck aimed at it), with no command in any log; never seen moving but once, about night 26, when one turns onto the player out in the field. The first noticed takes the view, later ones a cue. An aimed dish reads SKEWED, is off remote and its sector is not heard until the player resets its drive relay by hand at its cabinet. Drawn through s47.dread.Ledger. 0: as before (and every aimed dish back on remote)."));
 	TAutoConsoleVariable<int32> CvPulse(TEXT("s47.dread.TruckPulse"), 1, TEXT("DREAD-ARRAY-20261202 (FELT-0212 C, beat 9): from week 2, a failed turn of the key with something real near (or a Hive act due near): the dash and the headlights pulse at the period of the last unusual card recorded, a relay ticking and the pad beating with them; the key does nothing until it ends. Sat through, a field record (a lights trace). Drawn through s47.dread.Ledger. 0: as before."));
+	TAutoConsoleVariable<int32> CvFinaleBlind(TEXT("s47.tension.FinaleBlind"), 1, TEXT("N-48: 1 night 30's dishes do not snap into place by the timer (FinaleForceAfter) while the player can see the array; only the finale show's own start puts them at once. 0: as before, the timer forces them seen or not."));
 	const TCHAR* const CaseDishes[] = { TEXT("S-02"), TEXT("S-03"), TEXT("S-04"), TEXT("S-05"), TEXT("S-08") }; // the week-four field case's and the array lights'
 	const TCHAR* const SourceNames[S47SignalBasis::Count] = { TEXT("3C 286"), TEXT("PSR B1133+16"), TEXT("HI strip 12"), TEXT("Virgo A") };
 	constexpr double AwayLeast = 45, IndoorLeast = 75, TruckAway = 40, LiveNight = 24, LiveNear = 18, LiveFar = 90, NoticeFar = 350, NoticeCos = .55, LiveCos = .7;
@@ -467,7 +468,7 @@ namespace S47DreadArrayLocal
 		{
 			G.FinaleWaited += Dt;
 			G.FinaleWait = FMath::Max(0., G.FinaleWait - Dt);
-			const bool bForce = G.FinaleWaited >= FinaleForceAfter;
+			const bool bForce = S47DreadArray::FinaleForce(G.FinaleWaited, FinaleForceAfter, bLooking, S47DreadArray::FinaleBlindOn()); // (N-48: not while the array can be seen)
 			if ((bSaro && G.FinaleWait <= 0) || bForce)
 			{
 				G.FinaleWait = FinaleRetry;
@@ -747,6 +748,11 @@ void S47DreadArray::Hide(US47Main* M)
 	EndPulse(M, false);
 	GiveBackAll(M, G.S.Faced, nullptr);
 }
+bool S47DreadArray::FinaleBlindOn() { return S47DreadArrayLocal::CvFinaleBlind.GetValueOnAnyThread() != 0; }
+bool S47DreadArray::FinaleForce(double Waited, double After, bool bLooking, bool bBlind)
+{
+	return FMath::IsFinite(Waited) && Waited >= After && !(bBlind && bLooking);
+}
 int32 S47DreadArray::FinaleTopUp(int32 Want, int32 Placed) { return FMath::Max(0, Want - FMath::Max(0, Placed)); }
 void S47DreadArray::FinaleNow(US47Main* M)
 {
@@ -917,6 +923,11 @@ bool S47DreadArray::SelfTest(TArray<FString>& Lines)
 			bDone &= N30 == Want && Pick(C, FVector2D(0, 0), N30, 4).Num() == Want;
 		}
 		Check(bDone, TEXT("FINALE READS: Done 0, 1 and 3 put 0, 1 and 3 free dishes"));
+		{
+			IConsoleVariable* FbCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.tension.FinaleBlind"));
+			Check(FbCv && FbCv->GetInt() == 1 && FinaleForce(600., 600., false, true) && !FinaleForce(599., 600., false, true) && !FinaleForce(900., 600., true, true) && FinaleForce(900., 600., true, false)
+				&& !FinaleForce(std::numeric_limits<double>::quiet_NaN(), 600., false, true), TEXT("N-48 FINALE BLIND: the timer forces night 30's dishes only when the player cannot see the array (s47.tension.FinaleBlind 1); 0 forces them as before"));
+		}
 		Check(FinaleTopUp(3, 0) == 3 && FinaleTopUp(3, 1) == 2 && FinaleTopUp(3, 3) == 0 && FinaleTopUp(0, 0) == 0 && FinaleTopUp(1, 2) == 0, TEXT("FINALE READS: a partial pick is topped up later with what is missing"));
 		FState P; P.FinalePlaced = 2;
 		FState PL; PL.Load(S47J::Read(S47J::Write(P.Save())));

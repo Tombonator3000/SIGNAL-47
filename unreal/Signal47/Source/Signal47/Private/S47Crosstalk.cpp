@@ -157,6 +157,7 @@ namespace S47CrosstalkLocal
 		S47HiveMark::FMark Mark;    // the mark of the one at the receiver (its key on the monitor: CrosstalkEar)
 		uint32 Wedged = 0; // FELT-0212 (s47.signal.CrosstalkCross): caught as a wedge to cross (its promise held longer: WedgeHoldS)
 		uint32 OutHeard = 0; int32 OutCount = 0; // OUT-AIRS-20261204 (s47.signal.OutAirs): caught out there on the truck's radio or the walkie
+		TArray<FString> CapActs; TArray<double> CapStarts; bool bCapBits = false; // N-48 (s47.save.NightCaps): the OutHeard slots a Continue brought back, put on their slots after Rekey
 		double ArriveAt[Slots] = {};
 		double PromiseTry[Slots] = {};
 		FString PromiseWhy[Slots];
@@ -174,6 +175,10 @@ namespace S47CrosstalkLocal
 		double KeyStart[Slots] = {};
 	};
 	FEar Ear;
+	// N-48 (s47.save.NightCaps): tonight's out-there allowance as the save had it, until the ear of its night takes it
+	struct FCaps { bool bPending = false; int32 Seed = 0, Night = 0, Count = 0; TArray<FString> Acts; TArray<double> Starts; };
+	FCaps Caps;
+	TAutoConsoleVariable<int32> CvNightCaps(TEXT("s47.save.NightCaps"), 1, TEXT("N-48: 1 the night's allowances survive Continue (CROSSTALK's out-there bursts heard so far tonight, the gate light's nights given); 0 as before: a Continue gives them again."));
 	uint32 Bit(int32 Slot) { return Slot >= 0 && Slot < Slots ? 1u << uint32(Slot) : 0u; }
 
 	// TENSION-20261127 slice 2: a night happening the hive's catalog has out on the land or the road (S47HiveCore::FAct::Where), one
@@ -233,6 +238,43 @@ bool S47Crosstalk::On()
 {
 	using namespace S47CrosstalkLocal;
 	return (ForceOn >= 0 ? ForceOn != 0 : CvOn.GetValueOnGameThread() != 0) && S47Hive::On();
+}
+
+// N-48 (s47.save.NightCaps): see S47Crosstalk.h
+bool S47Crosstalk::NightCapsOn() { return S47CrosstalkLocal::CvNightCaps.GetValueOnAnyThread() != 0; }
+int32 S47Crosstalk::NightCapsKept(bool bOn, int32 SavedSeed, int32 SavedNight, int32 SavedCount, int32 Seed, int32 Night)
+{
+	return bOn && SavedSeed == Seed && SavedNight == Night ? FMath::Clamp(SavedCount, 0, OutPerNight) : 0;
+}
+S47J::FObj S47Crosstalk::NightCapsSave()
+{
+	using namespace S47CrosstalkLocal;
+	if (!NightCapsOn()) return S47J::FObj();
+	int32 Seed = 0, Night = 0, Count = 0; TArray<FString> Acts; TArray<double> Starts;
+	if (Ear.Session && Ear.Night > 0)
+	{
+		Seed = Ear.Seed; Night = Ear.Night; Count = Ear.OutCount;
+		for (int32 S = 0; S < Slots; ++S) if ((Ear.OutHeard & Bit(S)) && Ear.bKey[S]) { Acts.Add(Ear.KeyAct[S].ToString()); Starts.Add(Ear.KeyStart[S]); }
+		if (Ear.bCapBits) { Acts.Append(Ear.CapActs); Starts.Append(Ear.CapStarts); }
+	}
+	else if (Caps.bPending) { Seed = Caps.Seed; Night = Caps.Night; Count = Caps.Count; Acts = Caps.Acts; Starts = Caps.Starts; }
+	if (Count <= 0 && Acts.IsEmpty()) return S47J::FObj();
+	S47J::FObj O = S47J::New();
+	S47J::Set(O, TEXT("seed"), Seed); S47J::Set(O, TEXT("night"), Night); S47J::Set(O, TEXT("outCount"), Count);
+	S47J::Set(O, TEXT("acts"), Acts);
+	TArray<TSharedPtr<FJsonValue>> St; for (const double D : Starts) St.Add(MakeShared<FJsonValueNumber>(D));
+	O->SetArrayField(TEXT("starts"), St);
+	return O;
+}
+void S47Crosstalk::NightCapsLoad(const S47J::FObj& O)
+{
+	using namespace S47CrosstalkLocal;
+	Caps = FCaps();
+	if (!NightCapsOn() || !O.IsValid() || !S47J::Has(O, TEXT("night"))) return; // (an older save has none: as before)
+	Caps.bPending = true; Caps.Seed = S47J::Int(O, TEXT("seed")); Caps.Night = S47J::Int(O, TEXT("night")); Caps.Count = FMath::Clamp(S47J::Int(O, TEXT("outCount")), 0, OutPerNight);
+	Caps.Acts = S47J::Strs(O, TEXT("acts")); Caps.Starts = S47J::Nums(O, TEXT("starts"));
+	const int32 N = FMath::Min(Caps.Acts.Num(), Caps.Starts.Num()); Caps.Acts.SetNum(N); Caps.Starts.SetNum(N);
+	Ear = FEar(); // (the ear of the loaded game is built afresh, from this)
 }
 
 // FELT-0212 (s47.signal.ArrivalFelt): see S47Crosstalk.h
@@ -1289,7 +1331,17 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		}
 	}
 	if (Week <= 0) return;
-	if (Ear.Session != this || Ear.Seed != Seed() || Ear.Night != Night) { Ear = FEar(); Ear.Session = this; Ear.Seed = Seed(); Ear.Night = Night; }
+	if (Ear.Session != this || Ear.Seed != Seed() || Ear.Night != Night)
+	{
+		Ear = FEar(); Ear.Session = this; Ear.Seed = Seed(); Ear.Night = Night;
+		if (Caps.bPending) // N-48 (s47.save.NightCaps): a Continue: tonight's allowance as the save had it (the slots follow after Rekey)
+		{
+			Ear.OutCount = S47Crosstalk::NightCapsKept(S47Crosstalk::NightCapsOn(), Caps.Seed, Caps.Night, Caps.Count, Seed(), Night);
+			if (Ear.OutCount > 0 || !Caps.Acts.IsEmpty()) { Ear.CapActs = Caps.Acts; Ear.CapStarts = Caps.Starts; Ear.bCapBits = Caps.Night == Night && Caps.Seed == Seed(); }
+			if (Ear.OutCount > 0) UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: cap kept over Continue (%d of %d)"), Ear.OutCount, S47Crosstalk::OutPerNight);
+			Caps = FCaps();
+		}
+	}
 	// FELT-0212 (s47.signal.CrosstalkCross): the morning after an uncrossed wedge, EXT-05's telex with its own bearing on the carrier
 	S47Crosstalk::StepExt05(*this);
 	// FELT-0212 (s47.hive.LearnEcho; audit 14): what the hive learned of the player comes back on the monitor, in the station, rarely
@@ -1333,6 +1385,14 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	const TArray<FS47HiveEmission>& Tonight = bAirForced ? AirForced : S47Hive::TonightEmissions(); // (REVIEW5-20261125: the hive's cache, no array a frame; TUNE-SHOTS-20261203: the test's carrier)
 	if (Tonight.IsEmpty()) return;
 	Rekey(Ear, Tonight);
+	if (Ear.bCapBits) // N-48: the slots heard before the save, by act and start (a replan since leaves them unheard; the count still holds)
+	{
+		Ear.bCapBits = false;
+		for (const FS47HiveEmission& X : Tonight)
+			for (int32 K = 0; K < Ear.CapActs.Num(); ++K)
+				if (X.Slot >= 0 && X.Slot < Slots && X.ActId.ToString() == Ear.CapActs[K] && FMath::IsNearlyEqual(X.StartClock, Ear.CapStarts[K], .5)) Ear.OutHeard |= Bit(X.Slot);
+		Ear.CapActs.Empty(); Ear.CapStarts.Empty();
+	}
 	// HOOK-WAITS-20261203 (s47.hive.HookWaits): a fresh ear (a Continue) rebuilds tonight's lure from what is saved: its OPS line logged once
 	// on the air, gone by with its wide circle on the map (the wide one) or its caught circle (the caught one's hold)
 	if (Ear.bRebuild)
@@ -2214,6 +2274,25 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		SetOutAirsForTest(-1); const bool bOaBack = ForceOutAirs == -1;
 		ForceOutAirs = WasOa;
 		Check(OaCv && OaCv->GetInt() == 1 && bOaOff && bOaBack, TEXT("out airs, e: s47.signal.OutAirs default 1; 0 nothing heard out there, as before"));
+		// f. N-48: the night's allowance over Continue (the pure keep rule; the save and load round trip; the switch)
+		const bool bKeep = NightCapsKept(true, 7, 12, 2, 7, 12) == 2 && NightCapsKept(true, 7, 12, 2, 7, 13) == 0 && NightCapsKept(true, 7, 12, 2, 8, 12) == 0
+			&& NightCapsKept(false, 7, 12, 2, 7, 12) == 0 && NightCapsKept(true, 7, 12, 9, 7, 12) == OutPerNight && NightCapsKept(true, 7, 12, -3, 7, 12) == 0;
+		Check(bKeep, TEXT("night caps, a: the out-there count is kept for the same game and night only, never past the night's allowance, 0 with the switch off"));
+		const FCaps CapsWas = Caps; const FEar EarWas = Ear;
+		Ear = FEar(); Caps = FCaps();
+		const S47J::FObj Fresh = NightCapsSave();
+		Ear.Session = reinterpret_cast<const FS47FreeformSession*>(&Ear); Ear.Seed = 7; Ear.Night = 12; Ear.OutCount = 2; Ear.bKey[1] = true; Ear.KeyAct[1] = FName(TEXT("n48_test")); Ear.KeyStart[1] = 123.; Ear.OutHeard = 2u;
+		const S47J::FObj Saved = NightCapsSave();
+		Ear = FEar(); Caps = FCaps();
+		NightCapsLoad(Saved);
+		const bool bRound = !Fresh.IsValid() && Saved.IsValid() && Caps.bPending && Caps.Seed == 7 && Caps.Night == 12 && Caps.Count == 2 && Caps.Acts.Num() == 1 && Caps.Acts[0] == TEXT("n48_test") && FMath::IsNearlyEqual(Caps.Starts[0], 123.);
+		const S47J::FObj Again = NightCapsSave(); // (before the ear is rebuilt, the load is saved as it came)
+		NightCapsLoad(S47J::FObj());
+		const bool bOld = !Caps.bPending && !NightCapsSave().IsValid();
+		Check(bRound && Again.IsValid() && S47J::Int(Again, TEXT("outCount")) == 2 && bOld, TEXT("night caps, b: a night's out-count 2 saves and loads as 2 (and again before the ear is built); a save without the key loads as none"));
+		Caps = CapsWas; Ear = EarWas;
+		IConsoleVariable* NcCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.NightCaps"));
+		Check(NcCv && NcCv->GetInt() == 1, TEXT("night caps, c: s47.save.NightCaps default 1"));
 	}
 	return bOk;
 }

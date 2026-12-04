@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Hive.h"
+#include "S47Json.h"
 #include "S47HiveMark.h"
 #include "S47SignalBasis.h"
 
@@ -303,6 +304,12 @@ namespace S47Crosstalk
 	SIGNAL47_API void SetOutAirsForTest(int32 On); // -1 gives it back to the switch
 	inline constexpr double OutMinM = 250., OutMinS = 2., OutMaxS = 4.;
 	inline constexpr int32 OutPerNight = 2;
+	// N-48 (s47.save.NightCaps, 1): tonight's out-there bursts heard (OutCount and which slots) are saved with the game and given back by a
+	// Continue the same night, so it cannot give two more and the same OPS line again. 0: as before (nothing saved, nothing kept).
+	SIGNAL47_API bool NightCapsOn();
+	SIGNAL47_API int32 NightCapsKept(bool bOn, int32 SavedSeed, int32 SavedNight, int32 SavedCount, int32 Seed, int32 Night); // pure: the count tonight starts with
+	SIGNAL47_API S47J::FObj NightCapsSave(); // invalid when there is nothing to keep (or the switch is off)
+	SIGNAL47_API void NightCapsLoad(const S47J::FObj& O); // invalid / no key: as before
 	enum class EOutVia : uint8 { None, Wait, Truck, Walkie };
 	// Whether a burst on the air is caught out there, and by what. bHeld: a week case holds the ground, a director's script runs or the
 	// set is busy (a programme line being said, Dale, a hail): Wait (try again next frame while it is on the air). Pure.
