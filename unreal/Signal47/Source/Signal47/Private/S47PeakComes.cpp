@@ -16,6 +16,7 @@
 #include "S47NightBudget.h"
 #include "S47NightTally.h"
 #include "S47OpenLand.h"
+#include "S47PhotoGaze.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
 #include "S47Three.h"
@@ -89,6 +90,18 @@ namespace S47PeakComesLocal
 	TArray<FVector> PcPointsOf(const FVector& Mid)
 	{
 		return { Mid, Mid + FVector(22, 0, 0), Mid - FVector(22, 0, 0) };
+	}
+	// PHOTO-GAZE-PEAK-20261204: the act's points in Unreal's terms (three's metres to centimetres)
+	TArray<FVector> PcPointsUE(TArrayView<const FVector> PointsThree)
+	{
+		TArray<FVector> Out;
+		for (const FVector& P : PointsThree) Out.Add(S47Three::ToUE(P));
+		return Out;
+	}
+	void PcStands(US47Main* M, int32 Night)
+	{
+		const TArray<FVector> Ue = PcPointsUE(PcPoints);
+		S47PhotoGaze::Stands(PcKey, Night, Ue, (S47PeakComes::MaxM + 400.) * 100., 300., TArrayView<UPrimitiveComponent* const>(), FS47FieldRadio::InSaroBuilding(M));
 	}
 	// One delivery (bFollow: the follow-up, with the coyotes from that way). True: it started (and is watched).
 	bool PcDeliver(US47Main* M, int32 Night, double Clock, bool bFollow, const FString& Why)
@@ -167,6 +180,10 @@ namespace S47PeakComesLocal
 		const FS47Cam Cam = FS47Cam::Of(M->Player.Get(), 5000);
 		const S47Gaze::FSight Sg = S47Gaze::Sees(Cam.Pos, Cam.Forward, PcPoints, S47Gaze::GlanceDeg, MaxM + 400., [M](const FVector& From, const FVector& To) { return PcClear(M, From, To); });
 		W->Tick(Dt, Sg);
+		// PHOTO-GAZE-PEAK-20261204 (NattForNatt PLAN item 7, s47.photo.GazeProof): while watched, the Peak's act stands for the camera too
+		// (its three points, the watcher's key as its id): a legible frame with it in the lens's frame and a clear line makes the verdict
+		// seen (S47Gaze::PhotoSeen, "S47: gaze peak:N photo seen") and the print SEEN. Indoors at SARO an outdoor act is never shown.
+		if (S47PhotoGaze::On()) PcStands(M, Night);
 		PcWatched += Dt;
 		if (PcWatched < GazeS && W->Verdict() != S47Gaze::EVerdict::Seen) return;
 		const S47Gaze::EVerdict V = W->Verdict();
@@ -431,6 +448,22 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 		const bool bOff = Next(true, Old, EPhase::Home, -1, Clk(1, Eh) + 1, true, false) == EStep::Wait;
 		Check(bWindow && bLate && bBefore && bHome && bAfter && bBusy && bPast && bOnce && bOff,
 			FString::Printf(TEXT("a seen act's echo (s47.night.SecondSign): 23:00 to 02:00, an hour after it at the soonest (night 1, the act at 20:42: %.2f h), once, on the way home and not in the Afterglow, not over a loud act, not past 02:00; without it nothing"), Eh));
+	}
+	// PHOTO-GAZE-PEAK-20261204: the act's points as the camera gets them: 300 m ahead and 25 m up, a lens straight at them shows them
+	// (in the frame, clear); turned 90 degrees away, not; blocked, not
+	{
+		const TArray<FVector> Three = S47PeakComesLocal::PcPointsOf(FVector(0, 25, -300));
+		const TArray<FVector> Ue = S47PeakComesLocal::PcPointsUE(Three);
+		const FVector Eye = S47Three::ToUE(FVector(0, 1.7, 0));
+		const FRotator At = (Ue[0] - Eye).Rotation(), Away = At + FRotator(0, 90, 0);
+		const double Asp = 1.5, VFov = 40, Range = (MaxM + 400.) * 100.;
+		const auto Clear = [](const FVector&, const FVector&) { return true; };
+		const auto Block = [](const FVector&, const FVector&) { return false; };
+		const bool bShown = S47PhotoGaze::Proves(Eye, At, VFov, Asp, Ue, Range, Clear).bClear;
+		const bool bAway = !S47PhotoGaze::Proves(Eye, Away, VFov, Asp, Ue, Range, Clear).bClear;
+		const bool bBlocked = !S47PhotoGaze::Proves(Eye, At, VFov, Asp, Ue, Range, Block).bClear;
+		Check(Ue.Num() == 3 && FMath::IsNearlyEqual(Ue[0].Y, -30000., 1.) && FMath::IsNearlyEqual(Ue[0].Z, 2500., 1.) && bShown && bAway && bBlocked,
+			TEXT("a photo of the Peak's act (s47.photo.GazeProof): its points 300 m ahead in the frame and clear are shown; turned away or blocked, not"));
 	}
 	return bOk;
 }
