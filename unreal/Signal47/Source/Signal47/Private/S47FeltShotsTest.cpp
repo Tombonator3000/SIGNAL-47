@@ -28,6 +28,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
+#include "SS47Widgets.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -146,6 +147,7 @@ void FS47FreeformTest::StepFeltShots(double Dt)
   if(Age<4)return;
   FString Dir;FParse::Value(FCommandLine::Get(),TEXT("S47FeltShots="),Dir);
   if(Dir.IsEmpty()){End(false,TEXT("-S47FeltShots=<dir> names a folder for the pictures"));return;}
+  if(!Check(M->Flow->bDevRun&&M->Flow->CaseId==0&&M->IsFreeform(),TEXT("temporary developer case 0 required"))){End(false,TEXT("not a developer case 0 run"));return;}
   Root=FPaths::ConvertRelativePathToFull(Dir);IFileManager::Get().MakeDirectory(*Root,true);FsRun=FFsRun();FsRun.Dir=Root;
   Quiet();
   if(M->World->bDriving)M->World->StopDriving();
@@ -297,8 +299,13 @@ void FS47FreeformTest::StepFeltShots(double Dt)
   FsRun.bSubject=F.Director&&F.Director->LiveSubject(FsRun.Live);
   const int32 Band=FsRun.bSubject?S47PhotoLoop::BandOf(FsRun.Live):0;
   const bool bUp=M->FieldCamera&&M->FieldCamera->bRaised;
-  Shoot(TEXT("felt3_viewfinder"),bUp&&S47PhotoLoop::LiveFocus()&&FsRun.bSubject,FString::Printf(TEXT("camera raised %d, LiveFocus %d, subject %d at %.1f m (band %d, size %.3f), frames left %d"),
-   bUp?1:0,S47PhotoLoop::LiveFocus()?1:0,FsRun.bSubject?1:0,FsRun.Live.DistM,Band,FsRun.Live.Size,M->Night&&M->Night->Album?M->Night->Album->Left():-1));
+  // what the finder draws now (SS47Hud's viewfinder, as the photo lab handed it this frame): on, live, its subject, STEADY, the meter
+  const SS47Hud* Hw=M->Hud->HudWidget();
+  const bool bDrawn=Hw&&Hw->ViewfinderNow().bOn;
+  const FS47LiveFinder Lf=Hw?Hw->ViewfinderNow().Live:FS47LiveFinder();
+  const bool bMeter=Lf.bOn&&Lf.Price>.01f;
+  Shoot(TEXT("felt3_viewfinder"),bUp&&bDrawn&&Lf.bOn&&Lf.bSubject&&Lf.bSteady&&bMeter,FString::Printf(TEXT("camera raised %d, finder drawn %d, live %d, subject %d (director %d at %.1f m, band %d, size %.3f), drawn band %d split %.2f, STEADY %d (needle %.2f), light meter %.2f, frames left %d"),
+   bUp?1:0,bDrawn?1:0,Lf.bOn?1:0,Lf.bSubject?1:0,FsRun.bSubject?1:0,FsRun.Live.DistM,Band,FsRun.Live.Size,Lf.Band,Lf.Split,Lf.bSteady?1:0,Lf.Steady,Lf.Price,M->Night&&M->Night->Album?M->Night->Album->Left():-1));
   Go(42,.5);return;
  }
  if(Stage==42)
@@ -322,7 +329,7 @@ void FS47FreeformTest::StepFeltShots(double Dt)
   const FString Ref=S47NeedleInstrument::OwnRef(FsRun.P,F.Day());
   FsRun.bFix=F.FieldPay.Has(Ref,TEXT("needle"))||F.HasFinding((TEXT("needle-fix.")+Ref).Left(80));
   if(!FsRun.bFix&&Age-At<25)return; // (the fix needs about three seconds of real standing; a hitch starts it again)
-  Go(52,.35);return; // (the lock and its toast on screen)
+  Go(52,.8);return; // (the lock and its toast on screen)
  }
  if(Stage==52)
  {
@@ -383,7 +390,9 @@ void FS47FreeformTest::StepFeltShots(double Dt)
  if(Stage==61){M->UI->NotebookAt(TEXT("map"));M->Flow->OpenNotebook();Go(62,1.2);return;}
  if(Stage==62)
  {
-  Shoot(TEXT("felt6_crossing_map"),FsRun.bCrossed,FString::Printf(TEXT("SARO's wedge toward %s day %d (%d), the truck's line day %d: %s, label \"%s\""),*FsRun.P,FsRun.WedgeDay,FsRun.bWedge?1:0,F.Day(),
+  const TSharedPtr<SWidget> Open=M->Hud->ModalWidget();
+  const bool bMap=Open.IsValid()&&Open->GetType()==FName(TEXT("SS47Notebook"))&&M->UI->NbTab==TEXT("map");
+  Shoot(TEXT("felt6_crossing_map"),FsRun.bCrossed&&bMap,FString::Printf(TEXT("notebook map open %d, SARO's wedge toward %s day %d (%d), the truck's line day %d: %s, label \"%s\""),bMap?1:0,*FsRun.P,FsRun.WedgeDay,FsRun.bWedge?1:0,F.Day(),
    FsRun.bCrossed?TEXT("crossed"):TEXT("not crossed"),*FS47Places::CrossLabel(FsRun.WedgeDay,F.Day())));
   Go(63,.5);return;
  }
@@ -406,11 +415,11 @@ void FS47FreeformTest::StepFeltShots(double Dt)
  }
  if(Stage==65)
  {
-  bool bAny=false;
-  for(const FS47FieldSources::FSource& S:F.FieldSources.All())bAny|=S.CqState==S47FieldOutcome::StateLanded||S.CqState==S47FieldOutcome::StateWithEarl;
-  for(const FS47FieldSources::FCaseOut& C:F.FieldSources.CaseOuts())bAny|=C.CqState==S47FieldOutcome::StateLanded||C.CqState==S47FieldOutcome::StateWithEarl;
-  FsRun.bLanded=bAny;
-  if(!bAny&&Age-At<15)return;
+  // this source's own consequence: from waiting (below 2) to landed (2) or with Earl (3)
+  const FS47FieldSources::FSource* S=FsRun.CastSrc.IsEmpty()?nullptr:F.FieldSources.Find(FsRun.CastSrc);
+  const int32 Now=S?S->CqState:-1;
+  FsRun.bLanded=FsRun.CqStateWas>=0&&FsRun.CqStateWas<S47FieldOutcome::StateLanded&&(Now==S47FieldOutcome::StateLanded||Now==S47FieldOutcome::StateWithEarl);
+  if(!FsRun.bLanded&&Age-At<15)return;
   Go(66,.6);return;
  }
  if(Stage==66)
