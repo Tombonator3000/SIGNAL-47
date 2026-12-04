@@ -535,7 +535,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47TownAnchors::Load(S47J::Obj(O,TEXT("townAnchors"))); // ANCHOR-TOWN-20261204 (optional: an older save has none)
  S47ForcedGlance::Load(S47J::Obj(O,TEXT("forcedGlance"))); // FORCED-GLANCE-20261203: the week it was given (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
-bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=bLureLights=false;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
+bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bOwedFeeder=bLureLights=false;bPeakAct=bPeakLights=bPeakNext=false;PeakGround=FVector::ZeroVector;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;bSiteFeederOnly=false;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
@@ -611,6 +611,7 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bO
   // An older v1 save with elapsed time has already applied its one-shot effects.
   bEffectsApplied=S47J::Bool(O,TEXT("effectsApplied"),Age>0||Stage>0);
   bSeen=S47J::Bool(O,TEXT("seen"));bPhoto=S47J::Bool(O,TEXT("photographed"));bControlled=S47J::Bool(O,TEXT("controlled"));bCompared=S47J::Bool(O,TEXT("compared"));Anchor=ReadVector(O,TEXT("anchor"));
+  bPeakAct=S47J::Bool(O,TEXT("peak"));bPeakLights=bPeakAct&&S47J::Bool(O,TEXT("peakLights"));PeakGround=ReadVector(O,TEXT("peakGround")); // PEAK-COMES-20261204 (optional: an older save has none)
   Random.Initialize(S47J::Int(O,TEXT("random"),4701986));
   if(const auto H=S47J::Obj(O,TEXT("history")))for(const auto& Pair:H->Values)
   {
@@ -673,6 +674,7 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  if(const S47J::FObj TownUse=S47TownAnchors::Save();TownUse.IsValid())S47J::Set(O,TEXT("townAnchors"),TownUse); // ANCHOR-TOWN-20261204: the nights each town anchor was used
  if(const S47J::FObj Forced=S47ForcedGlance::Save();Forced.IsValid())S47J::Set(O,TEXT("forcedGlance"),Forced); // FORCED-GLANCE-20261203: this week's glance given
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
+ if(bPeakAct){S47J::Set(O,TEXT("peak"),true);if(bPeakLights){S47J::Set(O,TEXT("peakLights"),true);S47J::Set(O,TEXT("peakGround"),TArray<double>{PeakGround.X,PeakGround.Y,PeakGround.Z});}} // PEAK-COMES-20261204
  S47J::Set(O,TEXT("incidentSerial"),IncidentSerial);S47J::Set(O,TEXT("incidentId"),IncidentId);
  if(!SpineIncident.IsEmpty()){S47J::Set(O,TEXT("spineIncident"),SpineIncident);if(bSpineOverTruck)S47J::Set(O,TEXT("spineTruck"),true);} // TOM-1127-22 (s47.spine.Weeks24b)
  TArray<TSharedPtr<FJsonValue>> PaidPhotos;
@@ -961,6 +963,23 @@ bool FS47FreeformDirector::ForceAt(const FString& Id,const FString& Place)
  NextPlace.Empty();NextLightPlace.Empty();
  return bGood;
 }
+// PEAK-COMES-20261204 (S47PeakComes.h): a start of the night's own in any run, past the draw and its dice (Start's Forced: the lock of the
+// night's light act and the cooldowns are the loud book's to say, asked by S47PeakComes before this); everything that holds the ground
+// (a visit, a taking, the week's case, the director's camera, another event) still stops it.
+bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,double Lift,const FString& Place,FString& Why)
+{
+ if(!M||!M->Freeform||!M->Web){Why=TEXT("no session");return false;}
+ if(!Event.IsEmpty()){Why=FString::Printf(TEXT("the director's %s is under way"),*Event);return false;}
+ const bool bLights=Id==TEXT("town_lights");
+ if(!bLights&&Id!=TEXT("response_lights")){Why=TEXT("not a Peak act");return false;}
+ if(bLights&&(!Ground||!FMath::IsFinite(Ground->X)||!FMath::IsFinite(Ground->Y)||!FMath::IsFinite(Ground->Z)||Place.IsEmpty()||LightPlacePoint(Place).IsZero())){Why=TEXT("no place to name the lights after");return false;}
+ if(bLights){NextLightPlace=Place;bPeakNext=true;PeakNextGround=*Ground;PeakNextLift=FMath::Clamp(Lift,8.,80.);}
+ const bool bGood=Start(Id,true);
+ bPeakNext=false;NextLightPlace.Empty();
+ if(!bGood){Why=TEXT("not eligible now (a visit, a taking, the week's case, the area, the director held)");return false;}
+ bPeakAct=true;Changed();
+ return true;
+}
 bool FS47FreeformDirector::Eligible(const FString& Id,bool Forced,double At)const
 {
  if(M&&M->HighwayUfo&&M->HighwayUfo->Busy())return false;
@@ -1076,7 +1095,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  if(Id==TEXT("service_presence"))ServiceDoorSpent(); // LOOP-R10B: it has come; the door that drew it has nothing to give back
  IncidentSerial=FMath::Min(1000000000,IncidentSerial+1);IncidentId=FString::Printf(TEXT("%s.day%d.%d"),*Id,M->Freeform->Day(),IncidentSerial);TaggedShot.Empty();TaggedQuality=0;
  for(int32& Logged:OrbStopLogged)Logged=-1;
- bForcedEvent=Forced;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
+ bForcedEvent=Forced;bPeakAct=bPeakLights=false;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
  bCarTaken=false;CarStage=0;CarLightClock=-1;
  // FIX-20261110 (Tom, point 2: the generator's use, tied to what happens here): what crosses over SARO takes the mains first. The
  // event waits out the sag (Step), which is the operator's time to get to the standby generator; then it comes, in the dark or not.
@@ -1134,6 +1153,8 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
   if(!SameScene())Age=-170;
   else if(Away>700)Age=-FMath::Min(170.,(Away-700)/5.);
   if(Places&&P){Places->Used(LightPlace,Id);FS47EventPlaces::LogPick(Id,P,FString::Printf(TEXT("%.0f m from the player, %s"),Away,SameScene()?TEXT("on this ground"):TEXT("a drive away")));}
+  // PEAK-COMES-20261204 (S47PeakComes.h): the Peak's lights, held over the ground ahead of the player on this ground (named after the place)
+  if(bPeakNext){bPeakLights=true;PeakGround=PeakNextGround;Anchor=PeakNextGround+FVector(0,PeakNextLift,0);Scene=M->Web->Area();Age=0;}
   // ANCHOR-YARD-20261203: drawn to the yard's own sky, they are never drawn over the yard: put on the anchor's hold point and the anchor
   // engaged now (Dt 0), so the first frame Apply and Draw show is already there; the engagement snaps for this incident whatever the distance
   if(bYardSky)
@@ -1320,7 +1341,8 @@ void FS47FreeformDirector::Apply()
    const FString Caller=bMotel?TEXT("The night clerk at the Sierra Motor Court"):Region==TEXT("caliche")||Region==TEXT("diner")?TEXT("Somebody in town"):Region==TEXT("saro")?TEXT("A trucker on the highway"):Region==TEXT("farm")?TEXT("A caller on the county road"):TEXT("A rancher on the county road");
    const FString Tip=LightsTip((M->Freeform->Day()-1)/7,Caller,bMotel?FString(TEXT("the lot")):LightPlaceTitle(LightPlace));
    // TOM-1127-22 (s47.spine.Weeks24b): not for the spine's own visit: the player is standing there, and a spoken tip of a new place needs a take
-   if(SpineIncident.IsEmpty()||SpineIncident!=IncidentId)
+   // PEAK-COMES-20261204: nor for the Peak's lights, which the player has in front of him
+   if(!bPeakLights&&(SpineIncident.IsEmpty()||SpineIncident!=IncidentId))
     FS47FieldRadio::Report(M,Tip,FS47Predecessor::WillAsk(M,FS47Predecessor::AskAt(M,TEXT("lights"),LightPlace))); // CB-WALKIE-20261108 (DALEHINT-20261117: his word there)
    LightsBegan=M->Freeform->Clock();LightsHeldSaid=false; // EVENTS-WAIT-20261127
   }
@@ -1493,7 +1515,7 @@ void FS47FreeformDirector::Draw()
  const bool Farm=Event==TEXT("farm_lights")||Event==TEXT("town_lights");
  const bool Sky=Event==TEXT("response_lights")||Event==TEXT("flyover")||(Farm&&SameScene());
  // Sized for how they are seen: half a kilometre off at the farm, a street or two away in town.
- const double FarmScale=Event==TEXT("farm_lights")?3.5:1.1;
+ const double FarmScale=Event==TEXT("farm_lights")||bPeakLights?3.5:1.1; // (PEAK-COMES-20261204: the Peak's at the farm's size, a few hundred metres off)
  // Eight lights, wide enough to read as many from half a kilometre. They drift, never answer the viewer.
  // Once someone comes close they go straight up, staggered, and are out of sight within seconds.
  auto FarmAt=[&](int32 I){const double T=Age*.05+I*1.7;const double Up=OrbFleeAge>=0?FMath::Square(FMath::Max(0.,OrbFleeAge-I*.1))*40:0;return Anchor+FVector(0,Up,0)+FVector((I<3?(I-1)*22.:(I-5)*11.)+FMath::Sin(T)*8,(I%3)*5.-8+FMath::Sin(Age*.13+I)*4,FMath::Cos(T*.7)*14);};
@@ -2449,7 +2471,7 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
  ArrayOrbsEnded();
  // M1-MEASURE-20261113: the director's own events in the night's summary, when the player saw it (its bSeen: in view, heard near
  // for the steps, or photographed); an F10 one is not counted, as the happenings' own are not.
- if(bSeen&&!bForcedEvent)FS47Happenings::TellOther(M,*Event,FString::Printf(TEXT("day %d"),M&&M->Freeform?M->Freeform->Day():0));
+ if(bSeen&&(!bForcedEvent||bPeakAct))FS47Happenings::TellOther(M,*Event,FString::Printf(TEXT("day %d"),M&&M->Freeform?M->Freeform->Day():0));
  if((Event==TEXT("farm_lights")||Event==TEXT("town_lights"))&&!bScenarioFlat&&M&&M->Freeform&&M->Freeform->FarmSite)
  {
   // TOM-REPORTED-20261117: seen there (come near enough that they went up, OrbFleeAge: in the scene and in range; or photographed):
@@ -2467,7 +2489,8 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
   else
   {
    if(bHiveMark)S47Crosstalk::GroundMark(M,M->Freeform->FarmSite.Get(),FinNight,M->Freeform->Seed());
-   M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),P?FS47EventPlaces::AreaOf(*P):Scene,LightPlacePoint(LightPlace));
+   // PEAK-COMES-20261204: the Peak's lights leave theirs where they hung, on this ground
+   M->Freeform->FarmSite->Arm(M->Freeform->Clock(),LightPlace,LightPlaceTitle(LightPlace),bPeakLights?Scene:P?FS47EventPlaces::AreaOf(*P):Scene,bPeakLights?PeakGround:LightPlacePoint(LightPlace));
   }
  }
  // After the first photograph a visit pays nothing more: what it gives is what it leaves at the antenna it was over (M7).

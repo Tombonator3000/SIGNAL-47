@@ -173,6 +173,12 @@ public:
  bool ForceLights(const FString& Place); // town lights at one named place, same conditions as Force
  // F10: this event at this place from the list (S47EventPlaces), same conditions as Force. Place empty: the draw, as in play.
  bool ForceAt(const FString& Id,const FString& Place);
+ // PEAK-COMES-20261204 (S47PeakComes.h, s47.night.PeakComes): the night's Peak act brought to the player, in any run (not F10's). Id
+ // "town_lights": the lights over the land held over Ground (three's metres, on the ground) Lift metres up, drawn at the farm's size (read
+ // from half a kilometre), named after Place (S47EventPlaces); their marks are left under them at the end, and no radio tip goes out (the
+ // player is looking at them). Id "response_lights": SARO's own over the station. Why: what stopped it. False: nothing started.
+ bool PeakStart(const FString& Id,const FVector* Ground,double Lift,const FString& Place,FString& Why);
+ bool PeakActUp() const{return bPeakAct&&!Event.IsEmpty();}
  // The place from the list the event under way was given; empty for one that has none (the station's own).
  const FString& EventPlace() const{return PlaceId;}
  // Where the draw would put this event now, without starting it: for F10 and its panel. Empty: nowhere fits.
@@ -460,6 +466,8 @@ private:
  double SkyPrelude=0,SkyCutSag=45,SkyCutAfter=75;bool bSkyCut=false,bSkyCutNext=false; // not saved: see FS47FreeformSession::SkyCutBegin
  bool bSpineLight=false; // LIGHTS-ONE-20261203: an authored visit starting (the spine's, the array orbs' flat): Eligible lets it past the night's light act; not saved
  FVector Anchor=FVector::ZeroVector;
+ // PEAK-COMES-20261204: the event under way is the Peak's (bPeakAct; bPeakLights: the lights held over PeakGround; saved "peak", "peakGround")
+ bool bPeakAct=false,bPeakLights=false,bPeakNext=false;FVector PeakGround=FVector::ZeroVector,PeakNextGround=FVector::ZeroVector;double PeakNextLift=25;
  FRandomStream Random;
  TMap<FString,int32> LastDays;
  S47J::FObj GroupRestore;

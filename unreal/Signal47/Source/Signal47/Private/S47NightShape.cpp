@@ -7,6 +7,7 @@
 #include "S47NightBudget.h"
 #include "S47NightTally.h"
 #include "S47OpenLand.h"
+#include "S47PeakComes.h"
 #include "S47RoadAnchors.h"
 #include "S47SaroAnchors.h"
 #include "S47TownAnchors.h"
@@ -355,6 +356,7 @@ void S47NightShape::Frame(US47Main* M)
  for(const S47NightTally::FEvent& E:S47NightTally::Events())if(E.Night==Night&&E.End<0){In.bLoudOn=true;if(E.bExempt)In.bExemptOn=true;} // (review 6: never lost)
  ShFeed(In);
  if(++ShScan>=20){ShScan=0;ShAnchors(M,ShIn,Scene);}
+ S47PeakComes::Frame(M); // PEAK-COMES-20261204: the Peak's act brought to the player when none came (s47.night.PeakComes)
 }
 void S47NightShape::Arrived(int32 Night,double Clock,const FString& Where,const FVector2D* PlacePos)
 {
@@ -416,6 +418,7 @@ void S47NightShape::NoteTook(S47LoudSlots::ESys S,int32 Night,const FString& Wha
  if(ShLive.NoteTook(S,What,bExempt,In,&Changes))ShLog(Night,Changes);
 }
 S47NightShape::EPhase S47NightShape::Now(){return S47NightShapeLocal::ShLive.Phase;}
+const S47NightShape::FShape& S47NightShape::Live(){return S47NightShapeLocal::ShLive;}
 FString S47NightShape::Line()
 {
  using namespace S47NightShapeLocal;
@@ -437,6 +440,7 @@ void S47NightShape::Load(const S47J::FObj& O)
 {
  using namespace S47NightShapeLocal;
  ShLive=FShape();ShSaid.Reset();ShSaidNight=0;bShIn=false;ShIn=FIn();ShPending.Reset();bShRebuild=false;
+ S47PeakComes::Reset(); // PEAK-COMES-20261204 (not saved: the shape and the book say whether its act came)
  if(!On())return;
  if(!O.IsValid()){bShRebuild=true;return;}
  ShLive.Load(O);
@@ -446,6 +450,7 @@ void S47NightShape::Reset()
 {
  using namespace S47NightShapeLocal;
  ShLive=FShape();ShSaid.Reset();ShSaidNight=0;bShIn=false;ShIn=FIn();ShPending.Reset();bShRebuild=false;
+ S47PeakComes::Reset(); // PEAK-COMES-20261204
 }
 
 // ---------------------------------------------------------------- the self-test (bounded; the live state restored)
@@ -685,5 +690,6 @@ bool S47NightShape::SelfTest(TArray<FString>& Lines)
   }
   SetForTest(-1);S47LoudSlots::SetForTest(-1);S47NightBudget::SetForTest(-1);S47NightTally::SetForTest(-1,-1);
  }
+ bOk&=S47PeakComes::SelfTest(Lines); // PEAK-COMES-20261204: the Peak's act brought to the player
  return bOk;
 }
