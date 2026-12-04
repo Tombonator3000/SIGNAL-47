@@ -426,12 +426,12 @@ void SS47Title::BuildV2()
 	// LOGO-20261204: the picture s47.menu.LogoWidth of the 16:9 width (0.4: 640 of the mockup's 1600, about 1024 px at 1440p), its
 	// height from the picture (no stretching), its top higher than the words' were; the SARO line, the tag line and the menu follow it down
 	const float PicW = 1600.f * FMath::Clamp(CVarMenuLogoWidth.GetValueOnGameThread(), .3f, .55f);
-	const float PicH = LogoTex ? PicW * LogoTex->GetSurfaceHeight() / FMath::Max(1.f, LogoTex->GetSurfaceWidth()) : 0.f, PicTop = 52.f;
+	const float PicH = LogoTex ? PicW * LogoTex->GetSurfaceHeight() / FMath::Max(1.f, LogoTex->GetSurfaceWidth()) : 0.f, PicTop = 100.f; // (d263: 52 put the S over the VHS PLAY mark top left)
 	const float TitleBottom = LogoTex ? PicTop + PicH - 2.f : 116.f + LogoPx * 0.86f; // (the picture has no empty border; -2 meets the words' gap)
 	const float SubPx = LogoPx * .26f, SubLetters = TitleBottom + 10.f;
 	const float SubTop = SubLetters - (SubPx * 1.482f - SubPx * 0.86f) / 2.f;
 	const float TagTop = SaroLine.IsEmpty() ? TitleBottom + 16.f : SubLetters + SubPx * 0.86f + 14.f;
-	const float MenuTop = LogoTex ? TagTop + (bTight ? 62.f : 80.f) : MenuTopWords;
+	const float MenuTop = LogoTex ? TagTop + (bTight ? 50.f : 66.f) : MenuTopWords;
 	auto NumberAlpha = [this] { return Number47Opacity(); };
 	auto NumberSample = [this] { auto Sample = SampleErase47(EraseT, O.bCalm); Sample.Offset *= S47Theme::U; return Sample; };
 	auto LogoV2 = [&](const TOptional<FLinearColor>& Edge) -> TSharedRef<SWidget>
