@@ -96,7 +96,7 @@ public:
 	static bool LowPick(const FString& Id);
 	// ENTRANCE-USABLE-20261204 (critic d255: "OPEN VISITOR ENTRANCE" stood on the screen while looking down the corridor): the eye
 	// inside a door's own use box (the visitor entrance's stands 30-50 cm into the hall) offered that door whatever way it looked.
-	// s47.inter.DoorInside 1 (default): a web door's box the ray starts inside is looked past; its leaf (and the ball beside the ray)
+	// s47.inter.DoorInside 1 (default): the visitor entrance's box (exitDoor only) the ray starts inside is looked past; its leaf (and the ball beside the ray)
 	// still answer. 0 = as before.
 	static bool PassDoorInside(bool bOn, bool bStartInside, bool bWebDoor) { return bOn && bStartInside && bWebDoor; }
 	static bool SelfTest(TArray<FString>& Lines);

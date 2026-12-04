@@ -359,8 +359,9 @@ FString US47Inter::Pick(const FVector& EyeUE, const FVector& DirUE, double MaxDi
 				const FString Rear = TruckRearCargo(EyeUE, Dir);
 				if (!Rear.IsEmpty()) return Rear;
 			}
-			// ENTRANCE-USABLE-20261204 (s47.inter.DoorInside): a web door's box the eye stands in is looked past (its leaf still answers)
-			if (bUsable && PassDoorInside(CVarDoorInside.GetValueOnGameThread() != 0, H.bStartPenetrating, Web->IsDoor(Id))) { Q.AddIgnoredComponent(Hc); continue; }
+			// ENTRANCE-USABLE-20261204 (s47.inter.DoorInside): the visitor entrance's box the eye stands in is looked past (its leaf still answers);
+			// only that door: the narrow inner doors keep their boxes, so they can still be closed from the doorway
+			if (bUsable && PassDoorInside(CVarDoorInside.GetValueOnGameThread() != 0, H.bStartPenetrating, Id == TEXT("exitDoor") && Web->IsDoor(Id))) { Q.AddIgnoredComponent(Hc); continue; }
 			const bool bOffers = bInReach && !LabelOf(Id).IsEmpty();
 			// in reach and with something to offer: only if the eye sees it (no wall between)
 			const bool bInSight = !bOffers || H.bStartPenetrating || !Occluded(EyeUE, H.ImpactPoint, SightSlackCm, Hc);

@@ -421,7 +421,9 @@ void Update(US47Main* M, double Dt)
  {
   S.AltFor = M;
   const TWeakObjectPtr<US47Main> Weak = M;
-  M->OnAction(TEXT("alt"), [Weak]
+  // first in the list (before the takeaway's food menu and the cab's choices, registered earlier): it takes Q only while the prompt
+  // beside it says "Lock the door", and passes it on otherwise
+  M->Keys.Insert(US47Main::FKeyHandler{ FKey(), [Weak]
   {
    US47Main* Mm = Weak.Get();
    if (!Mm || !Mm->Player || !LockSafeOn()) return false;
@@ -431,7 +433,7 @@ void Update(US47Main* M, double Dt)
    Toggle(Mm, Di, PlayerOutside(Mm, Di) ? EPart::Cylinder : EPart::ThumbTurn);
    if (Mm->UI && IsLocked(Specs[Di].Id)) Mm->UI->Toast(TEXT("Locked. Use the door to unlock it."), 3.f);
    return true;
-  });
+  }, false, FName(TEXT("alt")) }, 0);
  }
  if (S.Scene.Get() != M->Web.Get())
  {
