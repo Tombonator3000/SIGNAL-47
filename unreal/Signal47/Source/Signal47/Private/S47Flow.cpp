@@ -822,7 +822,18 @@ void US47Flow::Boot()
  {
   FString User; FParse::Value(FCommandLine::Get(),TEXT("UserDir="),User);
   // D76-MENU: also a DEVELOPER line's relaunch (-S47Relaunched: case 0, never saved), or its Freeform test run came up as Story
-  if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched"))) { FStart S; S.bDev=true; S.bFreeform=true; StartGame(S); return; }
+  if (User.StartsWith(TEXT("/tmp/")) || FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched")))
+  {
+   // PEAK-COMES-20261204 (blind critic d254): a -S47Freeform run under a /tmp profile is a developer night (case 0, never saved), and a
+   // developer night has no rules (FS47FreeformSession::RulesLive false: no Hive plan, no loud book or budget, no first shift), so the
+   // critic's night was not the game's. -S47PlayCase=N (1 to CASES, under /tmp, not a relaunch) starts a real new Freeform game in that
+   // case of the /tmp profile, as the title's NEW GAME does (its saves there, any earlier ones archived at the first save).
+   FStart S; S.bFreeform=true; int32 PlayCase=0;
+   if (User.StartsWith(TEXT("/tmp/")) && !FParse::Param(FCommandLine::Get(),TEXT("S47Relaunched")) && FParse::Value(FCommandLine::Get(),TEXT("S47PlayCase="),PlayCase) && PlayCase>=1 && PlayCase<=S47Saves::CASES)
+   { S.CaseId=PlayCase; S.bReplaceCase=true; UE_LOG(LogS47Flow, Display, TEXT("S47: -S47PlayCase=%d: a real Freeform game in case %d of this /tmp profile (the night's rules live)"), PlayCase, PlayCase); }
+   else S.bDev=true;
+   StartGame(S); return;
+  }
   // STORY-OUT-20261123 (slice 3): refused here, a test run goes on below into the old Story prologue; said, so that a self check asked to
   // run on Freeform (-S47SelfTest -S47Freeform, AS47HUD::FinishSmokeTest's session line) is not read as one. GATE-FREEFORM-20261124: the
   // gate's self check (-S47SelfTest -S47SmokeTest) is asked to run on Freeform without -S47Freeform too (SelfCheckOnFreeform); the gate

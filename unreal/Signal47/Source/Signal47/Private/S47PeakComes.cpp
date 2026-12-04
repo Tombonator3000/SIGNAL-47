@@ -1,0 +1,389 @@
+// PEAK-COMES-20261204: the night's Peak act brought to the player (see the header).
+#include "S47PeakComes.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "S47Ambience.h"
+#include "S47Audio.h"
+#include "S47EventPlaces.h"
+#include "S47FieldRadio.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
+#include "S47Gaze.h"
+#include "S47Happenings.h"
+#include "S47Legs.h"
+#include "S47LoudSlots.h"
+#include "S47Main.h"
+#include "S47NightBudget.h"
+#include "S47NightTally.h"
+#include "S47OpenLand.h"
+#include "S47RoadTerrain.h"
+#include "S47Seen.h"
+#include "S47Three.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
+
+namespace S47PeakComesLocal
+{
+	TAutoConsoleVariable<int32> PcCvOn(TEXT("s47.night.PeakComes"), 1, TEXT("PEAK-COMES-20261204 (blind critic d254: the Peak at 22:11 sent nothing, 20:08 to 04:24 empty): 1 when the night shape's Peak has begun (the clock or an arrival) and 20 game minutes have gone with no act granted and nothing loud in progress, the director brings the night's act to the player: out, the lights over the land held 200 to 450 m ahead within 8 degrees of the view (the director's town_lights, at the farm's size, named after the nearest place, their marks left under them); in SARO's building (or by the seed in its yard) SARO's response_lights. The Hive's per-night seed chooses which, how far and how high; the loud book is asked as for any light act (a distant light 1 point, over SARO 2; never near contact). The gaze watches it up to 20 s ('S47: gaze peak:N ...'); missed, one follow-up 10 to 15 minutes later (the coyotes from that way and the lights again). Logged 'S47: peak comes <act> at <place> <dist> m'. 0: the Peak only opens the gate, as before."));
+	int32 PcForce = -1;
+	S47PeakComes::FState PcLive;
+	// The act under the gaze: its key, its points (three's metres) and the real seconds watched
+	bool bPcWatching = false;
+	FString PcKey, PcAct, PcPlace;
+	TArray<FVector> PcPoints;
+	double PcWatched = 0, PcDist = 0;
+	bool bPcFollowWatch = false;
+	S47PeakComes::EAct PcLastAct = S47PeakComes::EAct::None; // the act the last delivery started
+	TSet<FString> PcSaid; int32 PcSaidNight = 0;
+
+	FString PcClock(double Clock)
+	{
+		if (!FMath::IsFinite(Clock) || Clock < 0) return TEXT("--:--");
+		const int32 Mn = int32(FMath::Fmod(Clock, 86400.) / 60. + 1e-6);
+		return FString::Printf(TEXT("%02d:%02d"), (Mn / 60) % 24, Mn % 60);
+	}
+	// Once a night per reason (a start that could not be made is tried again every RetryS)
+	void PcSayOnce(int32 Night, const FString& Line)
+	{
+		if (PcSaidNight != Night) { PcSaid.Reset(); PcSaidNight = Night; }
+		if (PcSaid.Contains(Line)) return;
+		PcSaid.Add(Line);
+		UE_LOG(LogTemp, Display, TEXT("S47: peak comes: night %d %s"), Night, *Line);
+	}
+	// The ground under a road-local point of this area, as the happenings seat what they draw there (FS47Happenings::WorldOf)
+	bool PcGround(const US47Main* M, const FString& Leg, double Rx, double Rz, FVector& Out)
+	{
+		if (Leg.IsEmpty() || Leg == TEXT("roswell")) return false;
+		Out = S47OpenLand::FromRoad(Leg, Rx, Rz);
+		double Y = S47Legs::ORIGINS(TEXT("road")).Y + S47RoadTerrain::SurfaceY(Rx, Rz);
+		if ((Leg == TEXT("saro") || Leg == TEXT("motel")) && S47OpenLand::InSaroCore(Rx, Rz)) Y = S47Legs::SaroFloorAt(Out.X, Out.Z);
+		if (M && M->Player && M->Player->Floor && FVector2D::Distance(FVector2D(Out.X, Out.Z), FVector2D(M->Player->Pos.X, M->Player->Pos.Z)) < 350)
+		{
+			const double Fl = M->Player->Floor(Out.X, Out.Z);
+			if (FMath::IsFinite(Fl)) Y = Fl;
+		}
+		// (review 4) beyond the walker's reach the road's terrain table knows no mesa: the world's own ground under the point, traced down
+		// from high over it (the first blocking hit on Visibility), when this world has it there
+		if (M && M->Web && FMath::IsFinite(Y))
+			if (UWorld* W = M->Web->GetWorld())
+			{
+				FHitResult Hit;
+				FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PeakGround), false);
+				if (W->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(Out.X, Y + 600., Out.Z)), S47Three::ToUE(FVector(Out.X, Y - 300., Out.Z)), ECC_Visibility, Q) && Hit.bBlockingHit)
+				{
+					const double TY = S47Three::ToThree(Hit.ImpactPoint).Y;
+					if (FMath::IsFinite(TY)) Y = TY;
+				}
+			}
+		Out.Y = Y;
+		return FMath::IsFinite(Y);
+	}
+	bool PcClear(const US47Main* M, const FVector& Eye, const FVector& At)
+	{
+		return M && M->Web && S47Gaze::ClearTo(M->Web, S47Three::ToUE(Eye), S47Three::ToUE(At), TArrayView<UPrimitiveComponent* const>(), 300.);
+	}
+	// The act's points under the gaze: the lights' middle and the two ends of their spread (FS47FreeformDirector's FarmAt: about 22 m)
+	TArray<FVector> PcPointsOf(const FVector& Mid)
+	{
+		return { Mid, Mid + FVector(22, 0, 0), Mid - FVector(22, 0, 0) };
+	}
+	// One delivery (bFollow: the follow-up, with the coyotes from that way). True: it started (and is watched).
+	bool PcDeliver(US47Main* M, int32 Night, double Clock, bool bFollow, const FString& Why)
+	{
+		using namespace S47PeakComes;
+		FS47FreeformSession* F = M->Freeform.Get();
+		if (!F || !F->Director || !M->Player || !M->Web) { PcSayOnce(Night, TEXT("not now: no director or player")); return false; }
+		const int32 Seed = S47NightTally::Seed(F->Seed());
+		const FString Area = M->Web->Area();
+		const FVector2D Scene(M->Player->Pos.X, M->Player->Pos.Z);
+		const bool bAtSaro = Area == TEXT("saro") && Scene.Size() < S47NightShape::SaroM;
+		const bool bIndoors = FS47FieldRadio::InSaroBuilding(M);
+		// (review 5) the follow-up is the first act's, wherever the player is now
+		const EAct Act = bFollow && PcLive.Act != EAct::None ? PcLive.Act : ActFor(bAtSaro, bIndoors, Seed, Night);
+		const FString Id = ActId(Act);
+		const double H = S47NightShape::HourOf(Clock);
+		// The loud book as for any light act (the budget, the count, another act in progress, the shape; near contact never: these are lights
+		// far off or over SARO). The follow-up is the same act's (the book has it already, it is not paid twice).
+		if (!S47LoudSlots::May(S47LoudSlots::ESys::Light, Night, H, false, Id)) { PcSayOnce(Night, FString::Printf(TEXT("%s refused by the loud book (see its line)"), *Id)); return false; }
+		const FS47Cam Cam = FS47Cam::Of(M->Player.Get(), 5000);
+		FString Place, Title, Fail;
+		FVector Ground = FVector::ZeroVector, Mid = FVector::ZeroVector;
+		double Dist = 0, Off = 0;
+		bool bGood = false;
+		if (Act == EAct::Lights)
+		{
+			FVector2D Fwd(Cam.Forward.X, Cam.Forward.Z);
+			if (Fwd.IsNearlyZero()) Fwd = FVector2D(-FMath::Sin(M->Player->Yaw), -FMath::Cos(M->Player->Yaw));
+			Fwd.Normalize();
+			const double Lift = LiftFor(Seed, Night);
+			const FVector2D Eye2(Cam.Pos.X, Cam.Pos.Z);
+			// The seed's point, or (a mesa or a wall in the way) up to three more of its draws; (review 4) none clear: not now, tried again
+			bool bHave = false;
+			for (uint32 Salt = bFollow ? 8u : 0u; Salt < (bFollow ? 12u : 4u); ++Salt)
+			{
+				double D = 0, O = 0;
+				const FVector2D P = PlaceInView(Eye2, Fwd, Seed, Night, Salt, &D, &O);
+				double Rx = 0, Rz = 0;
+				FVector G;
+				if (!S47OpenLand::RoadOf(Area, P.X, P.Y, Rx, Rz) || !PcGround(M, Area, Rx, Rz, G)) continue;
+				const FS47EventPlace* Near = F->EventPlaces ? F->EventPlaces->NearestTo(FVector2D(Rx, Rz), 20000.) : nullptr;
+				if (!Near) continue;
+				if (!PcClear(M, Cam.Pos, G + FVector(0, Lift, 0))) continue;
+				bHave = true; Ground = G; Dist = D; Off = O; Place = Near->Id; Title = Near->Title;
+				Mid = G + FVector(0, Lift, 0);
+				break;
+			}
+			if (!bHave) { PcSayOnce(Night, FString::Printf(TEXT("not now: no clear ground ahead in %s to hang the lights over (a mesa, a wall)"), *Area)); return false; }
+			bGood = F->Director->PeakStart(Id, &Ground, Lift, Place, Fail);
+		}
+		else
+		{
+			bGood = F->Director->PeakStart(Id, nullptr, 0, FString(), Fail);
+			if (bGood) { Mid = F->Director->EventAnchor(); Dist = FVector::Dist(Cam.Pos, Mid); Title = TEXT("SARO"); Place = TEXT("saro"); }
+		}
+		if (!bGood) { PcSayOnce(Night, FString::Printf(TEXT("%s not started: %s"), *Id, *Fail)); return false; }
+		PcLastAct = Act;
+		S47LoudSlots::Took(S47LoudSlots::ESys::Light, Night, false, Id); // (the director's S47LightAct::Note says it too: the same claim)
+		if (bFollow && M->Audio && M->Audio->Night) M->Audio->Night->CoyotesFrom(Cam.Pos, Ground.IsZero() ? Mid : Ground + FVector(0, 1, 0));
+		const FString Where = FString::Printf(TEXT("%s toward %s"), *Area, *Title);
+		UE_LOG(LogTemp, Display, TEXT("S47: peak comes %s%s at %s %.0f m (night %d %s, %.1f degrees off the view, %s)"), *Id, bFollow ? TEXT(" (follow-up, with the coyotes)") : TEXT(""), *Where, Dist, Night, *PcClock(Clock), Off, *Why);
+		// the gaze: up to GazeS real seconds
+		S47Gaze::Close(PcKey);
+		PcKey = FString::Printf(TEXT("peak:%d%s"), Night, bFollow ? TEXT(":follow") : TEXT(""));
+		PcAct = Id; PcPlace = Where; PcPoints = PcPointsOf(Mid); PcWatched = 0; PcDist = Dist; bPcWatching = true; bPcFollowWatch = bFollow;
+		S47Gaze::Watch(PcKey, TEXT("peak"), Where, Night);
+		return true;
+	}
+	void PcWatch(US47Main* M, int32 Night, double Clock)
+	{
+		using namespace S47PeakComes;
+		if (!bPcWatching) return;
+		const double Dt = FMath::Clamp(FApp::GetDeltaTime(), 0., .25);
+		S47Gaze::FWatcher* W = S47Gaze::Find(PcKey);
+		if (!W || !M->Player) { bPcWatching = false; return; }
+		const FS47Cam Cam = FS47Cam::Of(M->Player.Get(), 5000);
+		const S47Gaze::FSight Sg = S47Gaze::Sees(Cam.Pos, Cam.Forward, PcPoints, S47Gaze::GlanceDeg, MaxM + 400., [M](const FVector& From, const FVector& To) { return PcClear(M, From, To); });
+		W->Tick(Dt, Sg);
+		PcWatched += Dt;
+		if (PcWatched < GazeS && W->Verdict() != S47Gaze::EVerdict::Seen) return;
+		const S47Gaze::EVerdict V = W->Verdict();
+		const double Secs = W->Secs;
+		S47Gaze::Close(PcKey);
+		bPcWatching = false;
+		UE_LOG(LogTemp, Display, TEXT("S47: peak comes %s %s after %.1f s watched (%.1f s within %.0f degrees, %.0f m)"), *PcAct, S47Gaze::VerdictName(V), PcWatched, Secs, S47Gaze::SeenDeg, PcDist);
+		if (V == S47Gaze::EVerdict::Missed && !bPcFollowWatch && !PcLive.bFollowed)
+		{
+			PcLive.bMissed = true;
+			PcLive.FollowAt = Clock + FollowDelay(S47NightTally::Seed(M->Freeform ? M->Freeform->Seed() : 0), Night);
+			UE_LOG(LogTemp, Display, TEXT("S47: peak comes: missed; one follow-up at %s (sound and light)"), *PcClock(PcLive.FollowAt));
+		}
+	}
+}
+
+bool S47PeakComes::On()
+{
+	using namespace S47PeakComesLocal;
+	return (PcForce >= 0 ? PcForce != 0 : PcCvOn.GetValueOnGameThread() != 0) && S47NightShape::On();
+}
+void S47PeakComes::SetForTest(int32 InOn) { S47PeakComesLocal::PcForce = InOn < 0 ? -1 : (InOn != 0 ? 1 : 0); }
+const TCHAR* S47PeakComes::ActId(EAct A)
+{
+	switch (A)
+	{
+	case EAct::Lights: return TEXT("town_lights");
+	case EAct::SaroLights: return TEXT("response_lights");
+	default: return TEXT("none");
+	}
+}
+
+// ---------------------------------------------------------------- pure
+
+S47PeakComes::EStep S47PeakComes::Next(bool bOn, const FState& S, S47NightShape::EPhase Phase, double PeakSince, double Clock, bool bPeakSpent, bool bLoudOn)
+{
+	using S47NightShape::EPhase;
+	if (!bOn || !FMath::IsFinite(Clock) || bLoudOn) return EStep::Wait;
+	if (!S.bDelivered)
+	{
+		if (Phase != EPhase::Peak || bPeakSpent || PeakSince < 0 || Clock - PeakSince < WaitS) return EStep::Wait;
+		if (S.NextTry >= 0 && Clock < S.NextTry) return EStep::Wait;
+		return EStep::Deliver;
+	}
+	// one follow-up after a missed one, while the night is still the Peak's or on the way home
+	if (S.bMissed && !S.bFollowed && S.FollowAt >= 0 && Clock >= S.FollowAt && (Phase == EPhase::Peak || Phase == EPhase::Home))
+	{
+		if (S.NextTry >= 0 && Clock < S.NextTry) return EStep::Wait;
+		return EStep::FollowUp;
+	}
+	return EStep::Wait;
+}
+double S47PeakComes::FollowDelay(int32 Seed, int32 Night)
+{
+	return FollowMinS + (FollowMaxS - FollowMinS) * double(S47NightTally::DrawWith(Seed, Night, 0x50434631u));
+}
+FVector2D S47PeakComes::PlaceInView(const FVector2D& Eye, const FVector2D& Fwd, int32 Seed, int32 Night, uint32 Salt, double* OutDist, double* OutOffDeg)
+{
+	const double D = FMath::Clamp(NearM + (FarM - NearM) * double(S47NightTally::DrawWith(Seed, Night, 0x50434430u + Salt * 2u)), MinM, MaxM);
+	const double O = (2. * double(S47NightTally::DrawWith(Seed, Night, 0x50434431u + Salt * 2u)) - 1.) * ConeDeg;
+	FVector2D Dir = Fwd.IsNearlyZero() ? FVector2D(0, -1) : Fwd.GetSafeNormal();
+	const double R = FMath::DegreesToRadians(O), C = FMath::Cos(R), Sn = FMath::Sin(R);
+	Dir = FVector2D(Dir.X * C - Dir.Y * Sn, Dir.X * Sn + Dir.Y * C);
+	if (OutDist) *OutDist = D;
+	if (OutOffDeg) *OutOffDeg = O;
+	return Eye + Dir * D;
+}
+double S47PeakComes::LiftFor(int32 Seed, int32 Night) { return 18. + 14. * double(S47NightTally::DrawWith(Seed, Night, 0x5043484cu)); }
+S47PeakComes::EAct S47PeakComes::ActFor(bool bAtSaro, bool bIndoors, int32 Seed, int32 Night)
+{
+	// in SARO's building the lights over the land would be behind a wall: SARO's own over the station; in its yard the seed's
+	if (bAtSaro && bIndoors) return EAct::SaroLights;
+	if (bAtSaro && S47NightTally::DrawWith(Seed, Night, 0x50435341u) < .5f) return EAct::SaroLights;
+	return EAct::Lights;
+}
+
+// ---------------------------------------------------------------- the game
+
+void S47PeakComes::Frame(US47Main* M)
+{
+	using namespace S47PeakComesLocal;
+	if (!On() || !M || !M->IsFreeform() || !M->Freeform.IsValid() || !M->Player) return;
+	FS47FreeformSession* F = M->Freeform.Get();
+	// (review 3) only with the night's rules live: a developer night has no Hive, no book and no budget to answer to
+	if (!F->Active() || F->InTutorial() || !F->RulesLive()) return;
+	const double Clock = F->Clock();
+	if (!FMath::IsFinite(Clock)) return;
+	const S47NightShape::FShape& Sh = S47NightShape::Live();
+	const int32 Night = Sh.Night;
+	if (Night <= 0) return;
+	if (PcLive.Night != Night) { if (bPcWatching) S47Gaze::Close(PcKey); bPcWatching = false; PcLive = FState(); PcLive.Night = Night; }
+	PcWatch(M, Night, Clock);
+	const bool bLoud = S47NightTally::Active() > 0 || (F->Happenings && !F->Happenings->Ground().IsEmpty()) || (F->Director && F->Director->PeakActUp());
+	const double Since = Sh.Phase == S47NightShape::EPhase::Peak ? Sh.Since : -1.;
+	const EStep St = Next(true, PcLive, Sh.Phase, Since, Clock, Sh.bPeakSpent, bLoud || bPcWatching);
+	if (St == EStep::Wait) return;
+	const bool bFollow = St == EStep::FollowUp;
+	const FString Why = bFollow ? FString(TEXT("the first was missed")) : FString::Printf(TEXT("the Peak since %s (%s), nothing granted for %.0f min"), *PcClock(Sh.Since), *Sh.Why, (Clock - Sh.Since) / 60.);
+	if (PcDeliver(M, Night, Clock, bFollow, Why))
+	{
+		if (bFollow) PcLive.bFollowed = true;
+		else { PcLive.bDelivered = true; PcLive.DeliveredAt = Clock; PcLive.Act = PcLastAct; }
+		PcLive.NextTry = -1;
+	}
+	else PcLive.NextTry = Clock + RetryS;
+}
+FString S47PeakComes::Line()
+{
+	using namespace S47PeakComesLocal;
+	if (!On()) return TEXT("peak comes off (s47.night.PeakComes 0)");
+	if (PcLive.Night <= 0) return TEXT("peak comes: no night yet");
+	if (!PcLive.bDelivered) return FString::Printf(TEXT("peak comes: night %d, nothing brought yet"), PcLive.Night);
+	return FString::Printf(TEXT("peak comes: night %d, brought at %s%s%s"), PcLive.Night, *PcClock(PcLive.DeliveredAt), PcLive.bMissed ? TEXT(", missed") : TEXT(""), PcLive.bFollowed ? TEXT(", followed up") : TEXT(""));
+}
+void S47PeakComes::Reset()
+{
+	using namespace S47PeakComesLocal;
+	if (bPcWatching) S47Gaze::ClosePrefix(TEXT("peak:"), true);
+	PcLive = FState(); bPcWatching = false; PcKey.Empty(); PcPoints.Reset(); PcWatched = 0; bPcFollowWatch = false; PcSaid.Reset(); PcSaidNight = 0;
+}
+
+// ---------------------------------------------------------------- the self-test (pure; the live state untouched)
+
+bool S47PeakComes::SelfTest(TArray<FString>& Lines)
+{
+	using S47NightShape::EPhase;
+	using S47NightShape::FShape;
+	using S47NightShape::FIn;
+	bool bOk = true;
+	const auto Check = [&](bool b, const FString& What) { Lines.Add(FString::Printf(TEXT("%s peak comes: %s"), b ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= b; };
+	const auto Clk = [](int32 N, double Hour) { return double(N - 1) * 86400. + Hour * 3600.; };
+	// 1. a clock Peak with the player out and nothing granted: one act within the window (20 min on, one minute's step), a missed one
+	// followed up once 10 to 15 minutes later; nothing more that night. The switch 0: nothing.
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		const bool bOnNow = Pass == 0;
+		FShape S; FState St; St.Night = 1;
+		int32 Delivered = 0, Follows = 0; double At = -1, FollowedAt = -1; bool bPeakAt22 = false, bWas2159 = true;
+		const int32 Seed = 4711;
+		for (int32 Mn = 18 * 60; Mn <= 28 * 60; ++Mn)
+		{
+			const double Hour = Mn / 60.;
+			// (review 10) the player stands out on the road all evening, never drawn, never arriving: Journey from dusk, the clock's Peak at 22:00
+			FIn In; In.Clock = Clk(1, Hour); In.bPlayer = true; In.bAtSaro = false; In.Area = TEXT("road"); In.Pos = FVector2D(0, 900);
+			In.Cap = 1; In.Used = Delivered > 0 ? 1 : 0;
+			S.Step(In);
+			if (Mn == 22 * 60) bPeakAt22 = S.Phase == EPhase::Peak && FMath::IsNearlyEqual(S.Since, Clk(1, 22.), 1e-6) && S.Why.Contains(TEXT("22:00")) && !S.bArrived && !S.bDrawn;
+			if (Mn == 22 * 60 - 1) bWas2159 = S.Phase == EPhase::Journey;
+			const EStep Step = Next(bOnNow, St, S.Phase, S.Phase == EPhase::Peak ? S.Since : -1., In.Clock, S.bPeakSpent, false);
+			if (Step == EStep::Deliver)
+			{
+				++Delivered; At = In.Clock; St.bDelivered = true; St.DeliveredAt = In.Clock;
+				S.NoteTook(S47LoudSlots::ESys::Light, TEXT("town_lights"), false, In); // (the book's Took: the Peak's act came)
+				St.bMissed = true; St.FollowAt = In.Clock + FollowDelay(Seed, 1); // (the gaze: missed)
+			}
+			else if (Step == EStep::FollowUp) { ++Follows; FollowedAt = In.Clock; St.bFollowed = true; }
+		}
+		const double PeakAt = Clk(1, 22.);
+		if (bOnNow)
+		{
+			Check(bPeakAt22 && bWas2159, TEXT("the test's night: still the Journey at 21:59, the clock's Peak exactly at 22:00 out (no arrival, not drawn)"));
+			Check(Delivered == 1 && At >= PeakAt + WaitS - 1. && At <= PeakAt + WaitS + 61., FString::Printf(TEXT("a clock Peak at 22:00 with the player out and nothing granted brings one act at 22:20 (%d at %s)"), Delivered, *S47PeakComesLocal::PcClock(At)));
+			Check(Follows == 1 && FollowedAt - At >= FollowMinS - 1. && FollowedAt - At <= FollowMaxS + 61., FString::Printf(TEXT("missed, one follow-up 10 to 15 minutes later and never a second (%d, %.1f min after)"), Follows, (FollowedAt - At) / 60.));
+		}
+		else Check(Delivered == 0 && Follows == 0, TEXT("s47.night.PeakComes 0: nothing is brought, the Peak only opens the gate"));
+	}
+	// 2. no act when one came, while one is in progress, before 20 minutes, outside the Peak
+	{
+		FState St; St.Night = 3;
+		const double P = Clk(3, 22.);
+		const bool bSpent = Next(true, St, EPhase::Peak, P, P + WaitS + 5, true, false) == EStep::Wait;
+		const bool bBusy = Next(true, St, EPhase::Peak, P, P + WaitS + 5, false, true) == EStep::Wait;
+		const bool bEarly = Next(true, St, EPhase::Peak, P, P + WaitS - 60, false, false) == EStep::Wait;
+		const bool bSigns = Next(true, St, EPhase::Journey, -1, P + WaitS + 5, false, false) == EStep::Wait && Next(true, St, EPhase::Home, P, P + WaitS + 5, false, false) == EStep::Wait;
+		FState Retry = St; Retry.NextTry = P + WaitS + 60;
+		const bool bRetry = Next(true, Retry, EPhase::Peak, P, P + WaitS + 5, false, false) == EStep::Wait && Next(true, Retry, EPhase::Peak, P, P + WaitS + 60, false, false) == EStep::Deliver;
+		Check(bSpent && bBusy && bEarly && bSigns && bRetry, TEXT("nothing when the Peak's act came, while a loud act is on, before 20 minutes, outside the Peak; a start that could not be made is tried again a minute on"));
+	}
+	// 3. visible: placed within the band and the cone, ahead, for any seed and night
+	{
+		bool bBand = true, bCone = true, bAhead = true;
+		for (int32 Sd = 1; Sd <= 40; ++Sd) for (int32 N = 1; N <= 30; N += 3) for (uint32 Salt = 0; Salt < 4; ++Salt)
+		{
+			const FVector2D Eye(100. * Sd, -50. * N), Fwd = FVector2D(FMath::Cos(Sd * .7), FMath::Sin(Sd * .7));
+			double D = 0, O = 0;
+			const FVector2D P = PlaceInView(Eye, Fwd, Sd * 7919, N, Salt, &D, &O);
+			const FVector2D To = P - Eye;
+			const double Real = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector2D::DotProduct(To.GetSafeNormal(), Fwd.GetSafeNormal()), -1., 1.)));
+			bBand &= To.Size() >= MinM && To.Size() <= MaxM && FMath::IsNearlyEqual(To.Size(), D, 1e-3);
+			bCone &= Real <= ConeDeg + 1e-3 && Real <= S47Gaze::SeenDeg && FMath::IsNearlyEqual(Real, FMath::Abs(O), 1e-3);
+			bAhead &= FVector2D::DotProduct(To, Fwd) > 0;
+		}
+		bool bLift = true;
+		for (int32 N = 1; N <= 30; ++N) { const double L = LiftFor(N * 31, N); bLift &= L >= 18. && L <= 32.; }
+		Check(bBand && bCone && bAhead && bLift, TEXT("the act is placed 150 to 600 m ahead (200 to 450 drawn), within 8 degrees of the view's middle (the gaze's 15), 18 to 32 m up"));
+	}
+	// 4. the budget and the near-contact rule: these are light acts far off (1) or over SARO (2), from night 1, never near; the book refuses
+	// them when the night's count is spent; SARO's building has SARO's own; follow-up 10 to 15 minutes
+	{
+		const S47NightBudget::FCost Far = S47NightBudget::CostOf(S47LoudSlots::ESys::Light, ActId(EAct::Lights));
+		const S47NightBudget::FCost Over = S47NightBudget::CostOf(S47LoudSlots::ESys::Light, ActId(EAct::SaroLights));
+		const bool bCost = Far.Points == 1 && Over.Points == 2 && !S47NightBudget::Near(Far) && !S47NightBudget::Near(Over) && Far.Earliest <= 1 && Over.Earliest <= 1
+			&& !S47NightBudget::TooEarly(Far, 1, 20.5) && !S47NightBudget::TooEarly(Over, 1, 20.5) && MinM >= 150.;
+		// (review 10) both books set explicitly: the slots (bPoints off) and the points (night 1's budget, bPoints on)
+		bool bBook = true;
+		for (int32 Points = 0; Points < 2; ++Points)
+		{
+			S47LoudSlots::FNight Fresh; Fresh.Begin(1, S47LoudSlots::Slots(1), nullptr, false);
+			S47LoudSlots::FNight Spent; Spent.Begin(1, S47LoudSlots::Slots(1), nullptr, false);
+			if (Points) { Fresh.UseBudget(S47NightBudget::BudgetFor(1, false)); Spent.UseBudget(S47NightBudget::BudgetFor(1, false)); }
+			else { Fresh.bPoints = false; Spent.bPoints = false; }
+			for (int32 I = 0; I < 4; ++I) Spent.Took(S47LoudSlots::ESys::Trope, FString::Printf(TEXT("x%d"), I), false);
+			bBook &= Fresh.bPoints == (Points != 0) && Fresh.May(S47LoudSlots::ESys::Light, ActId(EAct::Lights), 22.4, false) && !Spent.May(S47LoudSlots::ESys::Light, ActId(EAct::Lights), 22.4, false);
+		}
+		const bool bWhich = ActFor(true, true, 5, 1) == EAct::SaroLights && ActFor(false, false, 5, 1) == EAct::Lights && ActFor(false, true, 5, 1) == EAct::Lights;
+		bool bDelay = true;
+		for (int32 N = 1; N <= 30; ++N) { const double D = FollowDelay(N * 13, N); bDelay &= D >= FollowMinS && D <= FollowMaxS; }
+		Check(bCost && bBook && bWhich && bDelay, TEXT("a distant light 1 point (over SARO 2) from night 1, never near contact and never nearer than 150 m; a night whose count or points are spent refuses it (slots and points books); in SARO's building SARO's own; the follow-up 10 to 15 minutes on"));
+	}
+	return bOk;
+}

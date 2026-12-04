@@ -120,6 +120,7 @@ namespace S47NightShape
  SIGNAL47_API bool Holds(S47LoudSlots::ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
  SIGNAL47_API void NoteTook(S47LoudSlots::ESys S,int32 Night,const FString& What,bool bExempt);
  SIGNAL47_API EPhase Now();
+ SIGNAL47_API const FShape& Live(); // PEAK-COMES-20261204 (S47PeakComes.h): the live shape, read only
  SIGNAL47_API FString Line(); // "night shape: Peak since 23:10 (the player reached crosstalk)"
  SIGNAL47_API S47J::FObj Save(); // null: nothing to keep
  SIGNAL47_API void Load(const S47J::FObj& O); // null (an older save): rebuilt at the first step from the clock and the book
