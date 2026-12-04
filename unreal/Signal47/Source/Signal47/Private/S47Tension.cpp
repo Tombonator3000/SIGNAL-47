@@ -324,6 +324,9 @@ static TAutoConsoleVariable<int32> CVarTensionFinale(TEXT("s47.tension.Finale"),
 static TAutoConsoleVariable<int32> CVarTensionFinale47(TEXT("s47.tension.Finale47"),0,TEXT("FINALE-20261201 (FORSLAG 3.4 and 6, question 5; TOM-1127-01): 1 with s47.tension.Finale the gathered line hangs 47 seconds over the array before it goes. 0 (Tom decides) = the show's own short hang."),ECVF_Default);
 bool S47Tension::FinaleOn(){return CVarTensionFinale.GetValueOnAnyThread()!=0;}
 bool S47Tension::Finale47On(){return CVarTensionFinale47.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarTensionFinaleReads(TEXT("s47.tension.FinaleReads"),1,TEXT("N-10 (night 4-5 Dec RANKING): 1 night 30's finale shows what the player saw: by the time the finale show starts on night 30 as many dishes already face SARO's control room window as the player noticed ArrayFaces beats (0 to 3), put there without being seen to move; the telex of nights 29 and 30 gets a row for the last thing the player saw. Does not touch s47.tension.Finale47. 0 = as before."),ECVF_Default);
+bool S47Tension::FinaleReadsOn(){return CVarTensionFinaleReads.GetValueOnAnyThread()!=0;}
+int32 S47Tension::FinaleReadsCount(bool bOn,int32 Night,int32 Noticed){return bOn&&Night==30?FMath::Clamp(Noticed,0,FinaleReadsMax):-1;}
 bool S47Tension::FinaleMayStart(bool bOn,double H,bool bAtSaroOut)
 {
  return !bOn||bAtSaroOut||H>=FinaleLatestH;
@@ -559,6 +562,8 @@ bool S47Tension::SelfTest(TArray<FString>& Lines)
  Check(TriggerConds().Num()==6&&TriggerCond(TEXT("lamp_off"))&&TriggerCond(TEXT("door_shut_behind"))&&!TriggerCond(TEXT("on_foot"))
   &&OfferUntil(true,true,25.5,29.)==29.&&OfferUntil(true,true,29.5,29.)==29.5&&OfferUntil(false,true,25.5,29.)==25.5&&OfferUntil(true,false,25.5,29.)==25.5,
   TEXT("TRIGGERS: six new conditions; a draw turned away for its place waits as an offer to 05:00 (never shorter than its own window); off or not turned away: its own window"));
+ Check(FinaleReadsCount(true,30,0)==0&&FinaleReadsCount(true,30,1)==1&&FinaleReadsCount(true,30,3)==3&&FinaleReadsCount(true,30,9)==3&&FinaleReadsCount(true,30,-2)==0
+  &&FinaleReadsCount(true,29,2)==-1&&FinaleReadsCount(true,63,2)==-1&&FinaleReadsCount(false,30,2)==-1,TEXT("FINALE READS: night 30 puts as many dishes as ArrayFaces noticed (Done 0, 1, 3; never over 3); other nights and the switch off put none"));
  // FINALE-20261201 (slice 7): the leaving waits for the player at SARO until 04:00; Dale silent 23:00 to dawn on the leaving night only
  Check(!FinaleMayStart(true,25.5,false)&&FinaleMayStart(true,25.5,true)&&FinaleMayStart(true,28.,false)&&FinaleMayStart(false,25.5,false)
   &&FinaleSilent(true,true,30,false,23.)&&FinaleSilent(true,true,30,false,27.)&&!FinaleSilent(true,true,30,false,22.9)&&!FinaleSilent(true,true,30,false,30.)&&!FinaleSilent(true,false,30,false,25.)

@@ -31,6 +31,7 @@
 #include "S47WeekCase.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
+#include "S47DreadArray.h"
 #include "S47SaroDisturbed.h"
 #include "S47SaroMoved.h"
 #include "S47Inter.h"
@@ -1777,6 +1778,25 @@ void FS47DevFreeform::AddRunNight(FS47DevEvents& E)
    }
    UE_LOG(LogS47DevFreeform,Display,TEXT("S47: tension night %d: jumped to %s by F10 (natural rhythm, nothing forced)"),N,*ClockText(F->Clock()));
    Tell(true,FString::Printf(TEXT("Night %d, day %d, %s: natural rhythm."),N,F->Day(),*ClockText(F->Clock())),4);
+  });
+ }
+ // N-10 (s47.tension.FinaleReads): night 30 with the month's count set (what the finale reads), for a picture from the yard: the clock on to
+ // 20:00 of night 30 as above (only forward; from a later clock the count is set all the same), the dishes are put when the player is out of their sight
+ for(const int32 K:{0,2,3})
+ {
+  E.AddFreeform(G,FString::Printf(TEXT("Night 30, month seen %d"),K),TEXT("sets the number of array beats the player noticed, jumps to 20:00 of night 30 (only forward); the dishes are put toward the window out of your sight, at the latest as the finale show starts; log: S47: finale"),[this,K]
+  {
+   auto* F=Session();
+   if(!F)return;
+   S47DreadArray::SetNoticedForTest(K);
+   const double At=S47Tension::JumpClock(30,F->Clock());
+   if(At>=0)
+   {
+    F->TestAdvance(At-F->Clock());
+    if(!bNatural){SetNatural(true);if(Menu)Menu->Relabel(TEXT("Natural rhythm: off"),TEXT("Natural rhythm: ON"));}
+   }
+   UE_LOG(LogS47DevFreeform,Display,TEXT("S47: tension night 30: F10 set the month's count to %d, clock %s"),K,*ClockText(F->Clock()));
+   Tell(true,FString::Printf(TEXT("Month seen %d. Night 30, %s: look away from the array; the log says S47: finale."),K,*ClockText(F->Clock())),5);
   });
  }
  E.AddFreeform(G,TEXT("Copy the panel to the log"),TEXT("every line, why and all; S47: rhythm panel"),[this]{if(M->Rhythm){M->Rhythm->LogPanel();Tell(true,TEXT("The panel is in the log."),3);}});
