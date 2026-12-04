@@ -71,6 +71,7 @@ public:
  // its eyes' glint read), and holds TallLampHold seconds in the lamp before it turns and goes.
  static constexpr double TallNearSeen=25,TallFarSeen=32,TallLampHold=1.3;
  static bool TallSeenOn();
+ static bool TallKeptFarOn(int32 Night,double Hour); // N-01: 40 to 48 m before night 5 and before 22:00 (s47.farm.TallKeptFar)
  static double TallNearNow(){return TallSeenOn()?TallNearSeen:TallNear;}
  static double TallFarNow(){return TallSeenOn()?TallFarSeen:TallFar;}
  // NIGHT1-VISIBLE-20261204 (blind critic d255: "the tall one stands 28 m off (dark)" three times, unseen without a lamp). s47.farm.ScareReadable 1:
