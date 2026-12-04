@@ -77,6 +77,10 @@ namespace S47Atmos
 	/** The same for a radial-designed volume (height extinction 0): with the switch on, the height extinction and falloff that make the
 	 *  height mode an even mask over the whole sphere (so its coverage is its radial fog's); with it 0, OldExt and OldFalloff exactly. */
 	SIGNAL47_API void PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind, bool bHero = false);
+	/** FOG-TUNE2-20261204 s47.fog.GroundNight.LampTame (1): a lamp's volumetric scattering lifted over its base (S47SaroLight's
+	 *  s47.look.SaroLightHaze 3 on SARO's wall packs, tuned for air with almost no fog) eased back to its base as the ground fog comes in;
+	 *  in that fog the lift washed SARO's entrance warm white (d261). Lifted unchanged with the switch 0 or no ground fog. */
+	SIGNAL47_API float GroundLampTame(float Lifted, float Base);
 	/** The ground fog's strength now (0 to 1) and how many of its volumes are drawn (logs and tests). */
 	SIGNAL47_API float GroundNightNow(int32* OutShown = nullptr);
 	/** How many pockets are drawn now, and the strongest of them (0 to 1) (logs and tests). */
