@@ -217,16 +217,31 @@ namespace S47PeakComesLocal
 		const TCHAR* Why = TEXT("");
 		if (!GlanceMay(In, Why)) return;
 		bPcGlanceTried = true;
-		// ForcedGlance's Decide (the camera rules, the week, tonight's draw) logs its own refusal
-		if (!S47ForcedGlance::Offer(M, TEXT("peak"), Mid, GlanceStandS(PcWatched), false)) return;
-		PcLive.bGlanced = true;
-		// the cue: a far relay's dull clack from that way (an existing sound), GlanceCueM out along the line to the lights
-		const FVector Feet = M->Player->Pos;
-		FVector2D Dir(Mid.X - Feet.X, Mid.Z - Feet.Z);
-		Dir = Dir.IsNearlyZero() ? FVector2D(0, -1) : Dir.GetSafeNormal();
-		const FVector CueAt(Feet.X + Dir.X * GlanceCueM, Feet.Y + 1., Feet.Z + Dir.Y * GlanceCueM);
-		if (M->Audio) M->Audio->RelayClack(CueAt, true);
-		UE_LOG(LogTemp, Display, TEXT("S47: peak comes: glance offered toward %s %s on night %d, %.0f deg off, %.1f s into the watch (a far relay from that way; s47.gaze.GlancePeak)"), *PcAct, *PcPlace, Night, In.OffDeg, PcWatched);
+		// ForcedGlance's Decide (the camera rules, the week, tonight's draw: nights 1-2 exempt from the draw) logs its own refusal. The cue
+		// and the night's mark come only when the glance really starts (OnGiven: the camera moment began, the week's book used); a promise
+		// Step drops (a menu, the view come round, late) plays nothing and leaves the night free for the follow-up's watch.
+		const bool bNoDraw = Night <= GlanceNoDrawLastNight;
+		const FString Act = PcAct, Place = PcPlace;
+		const double OffNow = In.OffDeg, WatchedNow = PcWatched;
+		const bool bOffered = S47ForcedGlance::Offer(M, TEXT("peak"), Mid, GlanceStandS(PcWatched), false, bNoDraw, [Mid, Night, Act, Place, OffNow, WatchedNow](US47Main* Mg)
+		{
+			if (!Mg || !Mg->Player || PcLive.Night != Night) return;
+			PcLive.bGlanced = true;
+			const FVector Feet = Mg->Player->Pos;
+			FVector2D Dir(Mid.X - Feet.X, Mid.Z - Feet.Z);
+			Dir = Dir.IsNearlyZero() ? FVector2D(0, -1) : Dir.GetSafeNormal();
+			const FVector CueAt(Feet.X + Dir.X * GlanceCueM, Feet.Y + 1., Feet.Z + Dir.Y * GlanceCueM);
+			// the cue (existing sounds): at SARO the rack's relay through a wall; out on the land a distant metal knock from that way (the
+			// "metalTap" the director's lights leave their marks with: a windmill's or a fence's iron), dulled by distance
+			const bool bAtSaro = Mg->Web && Mg->Web->Area() == TEXT("saro") && FVector2D(Feet.X, Feet.Z).Size() < S47NightShape::SaroM;
+			if (Mg->Audio)
+			{
+				if (bAtSaro) Mg->Audio->RelayClack(CueAt, true);
+				else Mg->Audio->Sfx(TEXT("metalTap"), FS47Sound{ .Gain = .5f, .Rate = .75f, .At = CueAt, .Lp = 1500.f });
+			}
+			UE_LOG(LogTemp, Display, TEXT("S47: peak comes: glance given toward %s %s on night %d, %.0f deg off, %.1f s into the watch (%s from that way; s47.gaze.GlancePeak)"), *Act, *Place, Night, OffNow, WatchedNow, bAtSaro ? TEXT("SARO's relay") : TEXT("a far metal knock"));
+		});
+		if (bOffered) UE_LOG(LogTemp, Display, TEXT("S47: peak comes: glance offered toward %s on night %d, %.0f deg off%s"), *PcAct, Night, In.OffDeg, bNoDraw ? TEXT(" (no draw: nights 1-2)") : TEXT(""));
 	}
 	void PcWatch(US47Main* M, int32 Night, double Clock)
 	{
@@ -605,6 +620,19 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 			for (const int32 N : { 2, 3, 4 }) { X.Night = N; bOk1 &= !S47ForcedGlance::Decide(X, B, Why); }
 			X.Night = 8; bOk1 &= S47ForcedGlance::Decide(X, B, Why);
 			Check(bOk1, TEXT("glance peak: ForcedGlance's rules hold (driving, reduced motion, a held camera, a menu: none; far lights at 20:40 on night 1 allowed) and one a week: given night 2, none on 3 and 4"));
+		}
+		// f: nights 1-2 are exempt from ForcedGlance's tonight draw for "peak" (bNoDraw): night 1 with a draw of 0.9 is given with it and
+		// refused without it; the book still holds (used this week: refused even with bNoDraw)
+		{
+			S47ForcedGlance::FIn F; F.Night = 1; F.HourOfDay = 20.7; F.OffDeg = 40; F.StandS = GlanceStandS(5); F.Tonight = .9; F.Seed = 77;
+			S47ForcedGlance::FBook B;
+			const bool bWithout = !S47ForcedGlance::Decide(F, B, Why);
+			F.bNoDraw = 1 <= GlanceNoDrawLastNight;
+			const bool bWith = S47ForcedGlance::Decide(F, B, Why);
+			S47ForcedGlance::Use(B, F.Seed, 1);
+			const bool bBook = !S47ForcedGlance::Decide(F, B, Why);
+			S47ForcedGlance::FIn X = F; X.bDriving = true; const bool bRules = !S47ForcedGlance::Decide(X, S47ForcedGlance::FBook(), Why);
+			Check(bWithout && bWith && bBook && bRules && GlanceNoDrawLastNight == 2, TEXT("glance peak: night 1 with tonight's draw 0.9 is given with bNoDraw (nights 1-2) and refused without it; the week's book and driving still refuse it"));
 		}
 		// e: one a night: a whole watch of frames, the player looking 40 degrees off throughout, gives one ask; the follow-up's watch none
 		{

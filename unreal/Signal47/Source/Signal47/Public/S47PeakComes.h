@@ -55,16 +55,18 @@ namespace S47PeakComes
 	// (S47ForcedGlance: farm:lamp_edge, close contact from night 5, is its only other anchor) is offered by the Peak's own act on nights 1 to
 	// GlanceLastNight: while the gaze watches the lights the director brought (the far lights, town_lights over the land or SARO's
 	// response_lights; their middle, PcPoints[0]) and the player looks more than S47ForcedGlance::InViewDeg off them, at least GlanceLeadS
-	// into the watch and with MinStandS of it left, S47ForcedGlance::Offer(M, "peak", ..., bClose false) is asked once for that watch. Given,
-	// a far relay's dull clack (US47Audio::RelayClack through a wall's low-pass: an existing sound) sounds from that way GlanceCueM out, and
-	// the view is drawn 60-80% of the way toward them for under a second. ForcedGlance's own Decide keeps the camera rules (Camera moments,
+	// into the watch and with MinStandS of it left, S47ForcedGlance::Offer(M, "peak", ..., bClose false) is asked once for that watch (on
+	// nights 1-2 without tonight's draw: bNoDraw). Only when the glance really starts (OnGiven) is the night marked and the cue played from
+	// that way GlanceCueM out (existing sounds: at SARO the rack's relay, US47Audio::RelayClack through a wall; out on the land a distant
+	// "metalTap" knock, low-passed), as the view is drawn 60-80% of the way toward them for under a second. ForcedGlance's own Decide keeps the camera rules (Camera moments,
 	// Head motion off = reduced motion, driving, menus, a held or layered camera such as the case shot, the lens) and the once-a-week book:
 	// whichever comes first spends it. Here also never during a chase (the door loop's, the farm's field chase, a taking, the set hunting)
 	// or while hidden; at most one given a night (FState::bGlanced). Log "S47: peak comes: glance offered ...", then ForcedGlance's
-	// "S47: forced glance peak <deg> deg <s> s" and the gaze's "S47: gaze peak:N ...". F10 Tonight: Line() under the shape.
+	// "S47: forced glance peak <deg> deg <s> s", "S47: peak comes: glance given ..." and the gaze's "S47: gaze peak:N ...". F10 Tonight: Line() under the shape.
 	// s47.gaze.GlancePeak 1 (default); 0: nothing offered, as before.
 	SIGNAL47_API bool GlancePeakOn();
 	inline constexpr int32 GlanceLastNight = 4;
+	inline constexpr int32 GlanceNoDrawLastNight = 2; // nights 1-2: ForcedGlance's tonight draw is skipped (the book and camera rules hold)
 	inline constexpr double GlanceLeadS = 1.5;  // real seconds into the watch before the offer (the lights up and lit)
 	inline constexpr double GlanceCueM = 30.;   // the relay's clack this far out along the line to the lights
 	struct FGlanceIn
