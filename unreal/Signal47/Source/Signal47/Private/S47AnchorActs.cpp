@@ -715,7 +715,9 @@ namespace S47AnchorActsLocal
 	// visible parts in the area shown, as GroundAt reads them), keeping CheckBodyM off it.
 	double RoomIn(US47Main* M, const FAct& A, FString& OutWhy)
 	{
-		double In = CheckInOf(FVector2D(A.Ground.X, A.Ground.Z), FVector2D(A.Seat.X, A.Seat.Z));
+		double SeeMin = 0, SeeMax = 0; int32 Rest = 0; bool bIn = false;
+		AnchorNumbers(Def(A.Kind), SeeMin, SeeMax, Rest, bIn);
+		double In = CheckInOf(FVector2D(A.Ground.X, A.Ground.Z), FVector2D(A.Seat.X, A.Seat.Z), SeeMin);
 		OutWhy = TEXT("the table");
 		UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
 		if (In <= 0 || !World) return FMath::Max(0., In);
@@ -742,7 +744,11 @@ namespace S47AnchorActsLocal
 		}
 		return FMath::Max(0., In);
 	}
-	const TCHAR* Nth(int32 N) { return N == 1 ? TEXT("st") : N == 2 ? TEXT("nd") : N == 3 ? TEXT("rd") : TEXT("th"); }
+	const TCHAR* Nth(int32 N)
+	{
+		if (N % 100 >= 11 && N % 100 <= 13) return TEXT("th");
+		return N % 10 == 1 ? TEXT("st") : N % 10 == 2 ? TEXT("nd") : N % 10 == 3 ? TEXT("rd") : TEXT("th");
+	}
 
 	void SayResolve(US47Main* M, const FDef& D)
 	{
@@ -1019,10 +1025,14 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 			FUse& U = Uses();
 			int32 Before[HideSlots];
 			for (int32 I = 0; I < HideSlots; ++I) Before[I] = U.Hid[I];
-			if (PrimeFlag()) { Before[Slot] = FMath::Max(1, Before[Slot]); PrimeFlag() = false; }
+			// (review) s47.hide.Checked 0: nothing counted and a prime kept; the prime never goes into the saved count
+			if (CheckedOn())
+			{
+				if (PrimeFlag()) { Before[Slot] = FMath::Max(1, Before[Slot]); PrimeFlag() = false; }
+				U.Hid[Slot] = FMath::Min(U.Hid[Slot] + 1, 99);
+			}
 			A.CheckTimes = Before[Slot] + 1;
 			A.bChecks = CheckedOn() && ChecksHide(TArrayView<const int32>(Before, HideSlots), Slot, Night);
-			U.Hid[Slot] = FMath::Min(Before[Slot] + 1, 99);
 			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the %d%s time the tall one stands at this hide%s"), D.Id, A.CheckTimes, Nth(A.CheckTimes),
 				A.bChecks ? TEXT("; it will come in to it") : CheckedOn() ? TEXT("") : TEXT(" (s47.hide.Checked 0)"));
 		}
@@ -1130,6 +1140,7 @@ void S47AnchorActs::ResetSession()
 	End(Act(), TEXT("session start or Continue"));
 	Act() = FAct();
 	Session() = FSession();
+	PrimeFlag() = false; // (N-41: a prime is for the game it was given in)
 }
 
 S47J::FObj S47AnchorActs::Save()
@@ -1170,9 +1181,9 @@ bool S47AnchorActs::ChecksHide(TArrayView<const int32> UsedBefore, int32 SpotNow
 {
 	return Night >= 17 && UsedBefore.IsValidIndex(SpotNow) && UsedBefore[SpotNow] >= 1; // (the hides' nights are 17-26; its hours are OpenOn's, 23:00 on)
 }
-double S47AnchorActs::CheckInOf(const FVector2D& Stage, const FVector2D& Seat)
+double S47AnchorActs::CheckInOf(const FVector2D& Stage, const FVector2D& Seat, double SeeMin)
 {
-	return FMath::Clamp(FVector2D::Distance(Stage, Seat) - CheckClearM, 0., CheckInM);
+	return FMath::Clamp(FVector2D::Distance(Stage, Seat) - FMath::Max(CheckClearM, FMath::IsFinite(SeeMin) ? SeeMin : CheckClearM), 0., CheckInM);
 }
 int32 S47AnchorActs::HidCount(int32 Slot) { return Slot >= 0 && Slot < HideSlots ? S47AnchorActsLocal::Uses().Hid[Slot] : 0; }
 
@@ -1275,10 +1286,14 @@ bool S47AnchorActs::SelfTest(TArray<FString>& Lines)
 			TEXT("checked: the desk and the nook counted apart, nothing else counted"));
 		const S47SaroAnchors::FAnchor& Dk = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::DeskHide);
 		const S47SaroAnchors::FAnchor& Nk = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::RecordsNook);
-		const double DkIn = CheckInOf(FVector2D(Dk.StageX, Dk.StageZ), FVector2D(Dk.SeatX, Dk.SeatZ)), NkIn = CheckInOf(FVector2D(Nk.StageX, Nk.StageZ), FVector2D(Nk.SeatX, Nk.SeatZ));
-		Check(FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 5)), CheckInM) && FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 1.8)), .8)
-			&& CheckInOf(FVector2D(0, 0), FVector2D(0, .5)) == 0 && DkIn >= .9 && NkIn >= .9,
-			FString::Printf(TEXT("checked: 1.2 m in, never nearer the hide than 1 m (desk %.2f m in, nook %.2f m in, by the tables)"), DkIn, NkIn));
+		const double DkMin = S47SaroAnchors::Def(S47SaroAnchors::EAnchor::DeskHide).SeeMin, NkMin = S47SaroAnchors::Def(S47SaroAnchors::EAnchor::RecordsNook).SeeMin;
+		const double DkIn = CheckInOf(FVector2D(Dk.StageX, Dk.StageZ), FVector2D(Dk.SeatX, Dk.SeatZ), DkMin), NkIn = CheckInOf(FVector2D(Nk.StageX, Nk.StageZ), FVector2D(Nk.SeatX, Nk.SeatZ), NkMin);
+		Check(FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 5), 0), CheckInM) && FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 1.8), 0), .8)
+			&& CheckInOf(FVector2D(0, 0), FVector2D(0, .5), 0) == 0 && FMath::IsNearlyEqual(CheckInOf(FVector2D(0, 0), FVector2D(0, 2.5), 2), .5) && DkIn >= .9 && NkIn >= .9,
+			FString::Printf(TEXT("checked: 1.2 m in, never nearer the hide than 1 m nor the anchor's SeeMin (desk %.2f m in, nook %.2f m in, by the tables)"), DkIn, NkIn));
+		Check(FCString::Strcmp(S47AnchorActsLocal::Nth(2), TEXT("nd")) == 0 && FCString::Strcmp(S47AnchorActsLocal::Nth(11), TEXT("th")) == 0 && FCString::Strcmp(S47AnchorActsLocal::Nth(21), TEXT("st")) == 0
+			&& FCString::Strcmp(S47AnchorActsLocal::Nth(22), TEXT("nd")) == 0 && FCString::Strcmp(S47AnchorActsLocal::Nth(23), TEXT("rd")) == 0 && FCString::Strcmp(S47AnchorActsLocal::Nth(13), TEXT("th")) == 0,
+			TEXT("checked: the log's ordinals (2nd, 11th, 13th, 21st, 22nd, 23rd)"));
 		// save and load keep the counts (Continue)
 		const S47AnchorActsLocal::FUse Was = S47AnchorActsLocal::Uses();
 		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();

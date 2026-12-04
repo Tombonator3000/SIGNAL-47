@@ -39,7 +39,7 @@ class US47Main;
 //   N-41 (s47.hide.Checked, 1): the hide that saved the player is checked. The second time (and after) the tall one stands at the same
 //                         hide (desk or nook, counted apart, saved with the acts), it does not only stand in the way in: once its
 //                         time there is over it comes CheckInM into the room toward the hide (never nearer the hide than CheckClearM,
-//                         short of what the room's collision says), lowers itself (its head CheckLowM down: it bends and folds, the
+//                         short of what the room's collision says; and never nearer than the anchor's SeeMin), lowers itself (its head CheckLowM down: it bends and folds, the
 //                         feet stay on the floor, the doorway's light behind it), and stands CheckHoldS facing the hide; then it goes
 //                         as before (out the way it came; GoesUnseen still for the desk). No text; the lamp in the hand sags through
 //                         S47OneNear/FS47GearFlicker, which read where it is drawn. Out of hiding while it comes: it goes as before.
@@ -141,7 +141,7 @@ namespace S47AnchorActs
 	SIGNAL47_API bool CheckedOn();             // s47.hide.Checked
 	SIGNAL47_API int32 HideSlot(EAct A);
 	SIGNAL47_API bool ChecksHide(TArrayView<const int32> UsedBefore, int32 SpotNow, int32 Night);
-	SIGNAL47_API double CheckInOf(const FVector2D& Stage, const FVector2D& Seat); // how far in, by the anchor's table alone
+	SIGNAL47_API double CheckInOf(const FVector2D& Stage, const FVector2D& Seat, double SeeMin); // how far in, by the table alone: kept Max(CheckClearM, SeeMin) off the hide
 	SIGNAL47_API int32 HidCount(int32 Slot);    // the times the tall one has stood at this hide in this game
 	SIGNAL47_API S47J::FObj Save();
 	SIGNAL47_API void Load(const S47J::FObj& O);
