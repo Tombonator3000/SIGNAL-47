@@ -3,6 +3,7 @@
 #include "S47Animals.h"
 #include "S47FieldLife.h"
 #include "S47FieldRadio.h"
+#include "S47Figures.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Inter.h"
@@ -30,6 +31,8 @@ namespace S47TrailCameraLocal
  const TCHAR* const FilmItem=TEXT("trail_film");
  const TCHAR* const UseId=TEXT("ff:trailcam");
  TAutoConsoleVariable<int32> CvTrailWord(TEXT("s47.photo.TrailWord"),1,TEXT("Trail camera (PHOTO-SNEAK-20261130): 1 when one of them sets it off (not a coyote, not a light), Dale says so on the walkie the next morning, naming the camera's place and the hour; once a night. 0 as before."));
+ // TRAIL-BEHIND-20261205 (N-21)
+ TAutoConsoleVariable<int32> CvTrailBehind(TEXT("s47.photo.TrailBehind"),1,TEXT("Trail camera (N-21): 1 once in a game, from night 15 after 22:00, it takes a frame of the player standing in front of it, and in that frame only the painted outline stands a few metres behind him; the roll has one more frame than its counter, and the next night it lies knocked over. 0 as before."));
  // The way the lens looks (three's terms): the player's yaw, three's -Z at yaw 0.
  FVector Facing(double Yaw){return FVector(-FMath::Sin(Yaw),0,-FMath::Cos(Yaw));}
  // In front of it, within its cone (an infrared trip sees a wedge, not a ring).
@@ -61,6 +64,16 @@ void FS47TrailCamera::Begin(const S47J::FObj& Saved)
  Stop();Life=MakeShared<uint8>(0);
  bOut=false;bKnocked=false;Area.Empty();Title.Empty();At=FVector::ZeroVector;Yaw=0;SetClock=0;LastFrame=-1e9;KnockClock=-1;LookIn=0;Taken.Reset();Fired.Reset();
  WordClock=-1;WordTry=0;WordNight=0;WordPlace.Empty();
+ BehindClock=-1;BehindNight=0;BehindId.Empty();bBehindKnocked=false; // TRAIL-BEHIND-20261205 (N-21)
+ if(Saved.IsValid())
+ {
+  const double Bc=S47J::Num(Saved,TEXT("behindClock"),-1);
+  if(FMath::IsFinite(Bc)&&Bc>=0)
+  {
+   BehindClock=Bc;const double Bn=S47J::Num(Saved,TEXT("behindNight"),0);BehindNight=FMath::IsFinite(Bn)?FMath::Clamp(int32(Bn),0,100000):0;
+   BehindId=S47J::Str(Saved,TEXT("behindId")).Left(96);bBehindKnocked=S47J::Bool(Saved,TEXT("behindKnocked"));
+  }
+ }
  // PHOTO-SNEAK-20261130 (6): Dale's word still due (kept whether the camera is out or not; an older save has none)
  if(Saved.IsValid())
  {
@@ -91,6 +104,11 @@ S47J::FObj FS47TrailCamera::Save() const
  auto O=S47J::New();
  if(WordClock>=0){S47J::Set(O,TEXT("wordClock"),WordClock);S47J::Set(O,TEXT("wordPlace"),WordPlace);} // PHOTO-SNEAK-20261130 (6)
  if(WordNight>0)S47J::Set(O,TEXT("wordNight"),double(WordNight));
+ if(BehindClock>=0) // TRAIL-BEHIND-20261205 (N-21): once in a game, kept whether the camera is out or not
+ {
+  S47J::Set(O,TEXT("behindClock"),BehindClock);S47J::Set(O,TEXT("behindNight"),double(BehindNight));S47J::Set(O,TEXT("behindId"),BehindId);
+  if(bBehindKnocked)S47J::Set(O,TEXT("behindKnocked"),true);
+ }
  if(!bOut)return O;
  S47J::Set(O,TEXT("out"),true);S47J::Set(O,TEXT("area"),Area);S47J::Set(O,TEXT("title"),Title);S47J::Set(O,TEXT("clock"),SetClock);
  S47J::Set(O,TEXT("at"),TArray<double>{At.X,At.Y,At.Z});if(Yaw!=0)S47J::Set(O,TEXT("yaw"),Yaw);
@@ -133,7 +151,7 @@ bool FS47TrailCamera::Build()
  I.Label=[this,Guard]
  {
   if(!Guard.IsValid()||!bOut)return FString();
-  return bKnocked?FString::Printf(TEXT("Trail camera, knocked over / counter at %d / take it down"),Taken.Num()):FString::Printf(TEXT("Trail camera / counter at %d of %d / take down the roll"),Taken.Num(),Roll);
+  return bKnocked?FString::Printf(TEXT("Trail camera, knocked over / counter at %d / take it down"),Counter()):FString::Printf(TEXT("Trail camera / counter at %d of %d / take down the roll"),Counter(),Roll);
  };
  I.Use=[this,Guard]{if(Guard.IsValid())Collect();};I.Examine=I.Label;
  M->Inter->Add(I);
@@ -208,7 +226,7 @@ bool FS47TrailCamera::KnockRoll(int32 Seed,int32 Night,double SetAt)
 {
  return FS47NightRhythm::Roll(Seed,Night,0x4b4e4f43u^uint32(int64(FMath::FloorToDouble(FMath::Max(0.,SetAt)))&0xffffff))<.34f;
 }
-FString FS47TrailCamera::CollectText(const FString& Place,int32 Count,bool bDown,double DownAt,bool bFlat)
+FString FS47TrailCamera::CollectText(const FString& Place,int32 Count,bool bDown,double DownAt,bool bFlat,int32 OnRoll)
 {
  FString T=FString::Printf(TEXT("Trail camera at %s. The counter reads %d of %d."),*Place,Count,Roll);
  if(bDown)
@@ -217,7 +235,7 @@ FString FS47TrailCamera::CollectText(const FString& Place,int32 Count,bool bDown
   T+=FString::Printf(TEXT(" It was lying on its side in the dirt, the strap torn loose from the post. Its clock stopped at %02d:%02d; nothing on the roll after that."),Secs/3600,(Secs/60)%60);
  }
  else if(bFlat)T+=TEXT(" The cells are flat.");
- if(Count<=0)T+=TEXT(" Nothing came by that set it off.");
+ if(Count<=0&&OnRoll<=0)T+=TEXT(" Nothing came by that set it off."); // (N-21: a frame on the roll it did not count is still film to develop)
  else T+=TEXT(" The roll is out of it: develop it at the wet bench at SARO, or leave it at the film counter in Caliche Drug.");
  return T;
 }
@@ -227,7 +245,7 @@ bool FS47TrailCamera::Collect()
  const double Now=M->Freeform->Clock();
  const bool bFlat=Now-SetClock>BatteryNights*86400.;
  const int32 Released=Album()?Album()->TakeFromTrail(Taken):0;
- const FString Page=CollectText(Title,Taken.Num(),bKnocked,KnockClock,bFlat);
+ const FString Page=CollectText(Title,Counter(),bKnocked,KnockClock,bFlat,Taken.Num());
  UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s taken down: %d frames on the roll, %d released, knocked %d"),*Title,Taken.Num(),Released,bKnocked);
  bOut=false;bKnocked=false;Taken.Reset();Fired.Reset();LastFrame=-1e9;KnockClock=-1;Layout();
  if(M->UI)M->UI->Open(S47Kit::Shell(M->UI,TEXT("TRAIL CAMERA"),S47Kit::Col({S47Kit::Text(Page),S47Kit::Small(FString::Printf(TEXT("Back in your kit. A fresh roll of trail film sets it again (CALICHE FEED & SEED, $%d)."),FilmPrice))}),760));
@@ -302,11 +320,115 @@ void FS47TrailCamera::Watch()
   }
   else LastFrame=Now; // nothing rendered: wait as after a frame, not a try every tick
  }
+ // TRAIL-BEHIND-20261205 (N-21): nothing else in front of it this time: the player himself, once in a game
+ if(What.IsEmpty())TakeBehind(false);
  if(!What.IsEmpty()||bKnocked)
  {
   if(bKnocked&&KnockClock==Now){Layout();UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s knocked over at %.0f"),*Title,Now);}
   M->RequestAutosave();
  }
+}
+// ---------------------------------------------------------------- TRAIL-BEHIND-20261205 (N-21): the frame of the player
+bool FS47TrailCamera::TrailBehind(){return S47TrailCameraLocal::CvTrailBehind.GetValueOnGameThread()!=0;}
+int32 FS47TrailCamera::Counter() const{return Taken.Num()-(TrailBehind()&&!BehindId.IsEmpty()&&Taken.Contains(BehindId)?1:0);}
+bool FS47TrailCamera::BehindMay(bool bRule,bool bDoneBefore,int32 Night,double Clock,double Previous,bool bOtherNow)
+{
+ if(!bRule||bDoneBefore||bOtherNow||Night<BehindFromNight||!FMath::IsFinite(Clock)||Clock-Previous<60)return false;
+ const double Hour=FMath::Fmod(Clock,86400.)/3600.;
+ return Hour>=BehindFromHour||Hour<FS47NightRhythm::EndHour;
+}
+bool FS47TrailCamera::BehindKnockDue(bool bRule,int32 FrameNight,int32 Night,double Clock,bool bRollIn,bool bDown,bool bDoneBefore)
+{
+ if(!bRule||FrameNight<=0||bDoneBefore||!bRollIn||bDown||Night<=FrameNight||!FMath::IsFinite(Clock))return false;
+ const double Hour=FMath::Fmod(Clock,86400.)/3600.;
+ return Hour>=19||Hour<FS47NightRhythm::EndHour;
+}
+FVector FS47TrailCamera::BehindSpot(const FVector& Lens,const FVector& Feet,double D,double Side)
+{
+ FVector Way(Feet.X-Lens.X,0,Feet.Z-Lens.Z);
+ if(!Way.Normalize())Way=FVector(0,0,-1);
+ const FVector Right(-Way.Z,0,Way.X); // (three: y up; the lens looking along Way, this is to its right)
+ return FVector(Feet.X,Feet.Y,Feet.Z)+Way*D+Right*Side;
+}
+bool FS47TrailCamera::TakeBehind(bool bForced)
+{
+ using namespace S47TrailCameraLocal;
+ if(!bOut||!TrailBehind()||!M||!M->Freeform||!M->Web||!M->Player||!M->Web->GetWorld())return false;
+ if(M->World&&M->World->bDriving)return false;
+ FString Here=M->Web->Area();if(Here==TEXT("diner"))Here=TEXT("road");
+ if(Here!=Area)return false;
+ auto& F=*M->Freeform;const double Now=F.Clock();const int32 Night=FS47FreeformSession::NightOf(Now);
+ if(bKnocked||Taken.Num()>=Roll)return false;
+ if(!bForced&&(!Watching(Now,SetClock,Taken.Num(),bKnocked)||!BehindMay(true,BehindClock>=0,Night,Now,LastFrame,false)))return false;
+ const FVector Lens=LensAt();
+ const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
+ const FVector Chest=Feet+FVector(0,1.25,0);
+ const double Dist=FVector2D::Distance(FVector2D(Feet.X,Feet.Z),FVector2D(Lens.X,Lens.Z));
+ if(Dist<.8)return false; // (even forced: a way from the lens to him)
+ if(!bForced&&(Dist<BehindMinM||Dist>BehindMaxM||!InCone(Lens,Yaw,Feet)||!Sees(Lens,Chest)))return false;
+ // where it stands: on the ground, in the lens's clear sight, BehindNear to BehindFar on past him, a little to one side (the seed's)
+ UWorld* World=M->Web->GetWorld();
+ FCollisionQueryParams Q(SCENE_QUERY_STAT(S47TrailBehind),true);Q.AddIgnoredActor(M->Player);
+ for(const FProp* Pr:{&Saro,&Road})for(const UStaticMeshComponent* C:{Pr->Post.Get(),Pr->Body.Get(),Pr->Lens.Get()})if(C)Q.AddIgnoredComponent(C);
+ const double Hand=FS47NightRhythm::Roll(F.Seed(),Night,0x42484e44u)<.5f?1.:-1.;
+ TOptional<FVector> Spot;double SpotD=0,SpotSide=0;
+ for(const double D:{.5*(BehindNear+BehindFar),BehindNear,BehindFar})for(const double S:{Hand,-Hand})
+ {
+  if(Spot)break;
+  FVector P=BehindSpot(Lens,Feet,D,S*BehindSide);
+  FHitResult Down;
+  if(!World->LineTraceSingleByChannel(Down,S47Three::ToUE(P+FVector(0,2.5,0)),S47Three::ToUE(P-FVector(0,3,0)),ECC_Visibility,Q))continue;
+  P.Y=S47Three::ToThree(Down.ImpactPoint).Y;
+  if(FMath::Abs(P.Y-Feet.Y)>1.2||!Sees(Lens,P+FVector(0,1.6,0)))continue;
+  Spot=P;SpotD=D;SpotSide=S*BehindSide;
+ }
+ if(!Spot)
+ {
+  if(bForced)UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: no ground in clear sight behind the player for the outline"),*Title);
+  return false;
+ }
+ // put up for the one render: the outline (its head tipped, the flash on its edge, about two metres) and him in his jacket
+ FS47CardSilhouette Fig(M->Web.Get(),TEXT("trail:behind"),0x141923u,FS47CardSilhouette::EPose::Bent);
+ if(!Fig.Painted()||!Fig.G)
+ {
+  UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: the painted outline is not in this build; no frame of the player"),*Title);
+  BehindClock=Now;BehindNight=Night;BehindId.Empty();bBehindKnocked=true; // (once in a game all the same: never tried every tick)
+  return false;
+ }
+ Fig.Rim(0x5a5248u); // half lit: the flash's warm grey along it, the rest of it dark
+ Fig.G->Root().Position=*Spot;Fig.G->Root().Scale=FVector(1.5);Fig.G->Root().Apply();
+ Fig.G->RenderOrder(1);Fig.G->AddToScene();Fig.G->SetVisible(true);Fig.Face(Lens);
+ FS47JacketWalker Self(M->Web.Get(),TEXT("trail:self"));
+ if(Self.G)
+ {
+  Self.G->Root().Position=Feet;Self.G->Root().Rotation=FVector(0,FMath::IsFinite(M->Player->Yaw)?M->Player->Yaw:0.,0);Self.G->Root().Apply();
+  Self.Stand();Self.G->AddToScene();Self.G->SetVisible(true);Self.Shine(1.);
+ }
+ FString Id;
+ const bool bTook=Album()&&Album()->ExposeTrail(Lens,Chest,FString::Printf(TEXT("Trail camera, %s. Something set it off."),*Title),Title,true,Id);
+ // taken down in the same frame: nothing of it stands there in the world
+ Fig.G->SetVisible(false);Fig.G->RemoveFromScene();
+ if(Self.G){Self.G->SetVisible(false);Self.G->RemoveFromScene();}
+ LastFrame=Now;
+ if(!bTook)return false;
+ Taken.Add(Id);Fired.Add(FiredKey(TEXT("player"),Night));
+ BehindClock=Now;BehindNight=Night;BehindId=Id;bBehindKnocked=false;
+ UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s took %s of the player (one more than fired)%s; the outline %.1f m behind him, %.1f m to the side, %.1f m from the lens"),
+  *Title,*Id,bForced?TEXT(" (F10, now)"):TEXT(""),SpotD,SpotSide,Dist+SpotD);
+ M->RequestAutosave();
+ return true;
+}
+void FS47TrailCamera::StepBehindKnock()
+{
+ if(BehindClock<0||bBehindKnocked||!bOut||!M||!M->Freeform)return;
+ const double Now=M->Freeform->Clock();
+ if(!BehindKnockDue(TrailBehind(),BehindNight,FS47FreeformSession::NightOf(Now),Now,Taken.Contains(BehindId),bKnocked,bBehindKnocked))return;
+ // never while he watches it: away in another world, or out of the way
+ FString Here=M->Web?M->Web->Area():FString();if(Here==TEXT("diner"))Here=TEXT("road");
+ if(Here==Area&&M->Player&&FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(At.X,At.Z))<BehindUnseenM)return;
+ bKnocked=true;KnockClock=Now;bBehindKnocked=true;Layout();
+ UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s knocked over at %.0f, the night after it took the player (%s)"),*Title,Now,*BehindId);
+ M->RequestAutosave();
 }
 bool FS47TrailCamera::TrailWord(){return S47TrailCameraLocal::CvTrailWord.GetValueOnGameThread()!=0;}
 bool FS47TrailCamera::WordDue(double Now,double FrameClock)
@@ -343,6 +465,7 @@ void FS47TrailCamera::Step(double Dt)
  if(!bOut)if(FS47Album* A=Album();A&&A->InTrail()>0)A->TakeFromTrail({});
  LookIn-=Dt;if(LookIn>0)return;LookIn=.25;
  Watch();
+ StepBehindKnock(); // TRAIL-BEHIND-20261205 (N-21)
 }
 
 bool FS47TrailCamera::SelfTest(TArray<FString>& Lines)
@@ -411,6 +534,44 @@ bool FS47TrailCamera::SelfTest(TArray<FString>& Lines)
   FS47Album C{FS47AlbumDeps()};C.Restore(Old);Check(C.InTrail()==0,TEXT("an older save's frames are not in any camera"));
   Check(B.TakeFromTrail({In.Id})==1&&B.TakeFromTrail({In.Id})==0&&B.InTrail()==0&&B.Shots()[0].LabStage==0&&!B.Shots()[0].IsDeveloped()&&B.TownLabReadyToSend()==2,
    TEXT("collected once, its frames are exposed film to develop (OPS pays only a developed print), and nothing comes out twice"));
+ }
+ // TRAIL-BEHIND-20261205 (N-21): the frame of the player, once in a game, and the camera knocked over the night after
+ {
+  const double D15=14*86400.+8*3600.; // night 15 begins (08:00 of its day)
+  const double At2230=14*86400.+22.5*3600.,At0300=15*86400.+3*3600.,At2130=14*86400.+21.5*3600.;
+  Check(TrailBehind(),TEXT("TRAIL-BEHIND (N-21): s47.photo.TrailBehind is 1 as shipped"));
+  Check(FS47FreeformSession::NightOf(At2230)==15&&FS47FreeformSession::NightOf(At0300)==15&&D15>0,TEXT("TRAIL-BEHIND (N-21) part 1: 22:30 and 03:00 after it are both night 15"));
+  Check(BehindMay(true,false,15,At2230,-1e9,false)&&BehindMay(true,false,15,At0300,-1e9,false)&&BehindMay(true,false,22,22*86400.+23*3600.,-1e9,false),
+   TEXT("TRAIL-BEHIND (N-21) part 2: from night 15, 22:00 to the night's end"));
+  Check(!BehindMay(true,false,14,13*86400.+23*3600.,-1e9,false)&&!BehindMay(true,false,15,At2130,-1e9,false)&&!BehindMay(true,false,15,14*86400.+12*3600.,-1e9,false),
+   TEXT("TRAIL-BEHIND (N-21) part 3: never before night 15, before 22:00 or by day"));
+  Check(!BehindMay(true,true,15,At2230,-1e9,false)&&!BehindMay(false,false,15,At2230,-1e9,false),TEXT("TRAIL-BEHIND (N-21) part 4: once in a game; the rule off never"));
+  Check(!BehindMay(true,false,15,At2230,At2230-30,false)&&!BehindMay(true,false,15,At2230,-1e9,true)&&BehindMay(true,false,15,At2230,At2230-61,false),
+   TEXT("TRAIL-BEHIND (N-21) part 5: not when a body (or anything) fired the same minute, nor in the same look as another frame"));
+  Check(BehindKnockDue(true,15,16,15*86400.+19.5*3600.,true,false,false)&&BehindKnockDue(true,15,16,16*86400.+2*3600.,true,false,false)
+   &&!BehindKnockDue(true,15,15,15*86400.+2*3600.,true,false,false)&&!BehindKnockDue(true,15,16,15*86400.+12*3600.,true,false,false),
+   TEXT("TRAIL-BEHIND (N-21) part 6: knocked over the night after, after dusk; not the same night, not by day"));
+  Check(!BehindKnockDue(true,15,16,15*86400.+20*3600.,false,false,false)&&!BehindKnockDue(true,15,16,15*86400.+20*3600.,true,true,false)
+   &&!BehindKnockDue(true,15,16,15*86400.+20*3600.,true,false,true)&&!BehindKnockDue(false,15,16,15*86400.+20*3600.,true,false,false)&&!BehindKnockDue(true,0,16,15*86400.+20*3600.,true,false,false),
+   TEXT("TRAIL-BEHIND (N-21) part 7: only with that roll still in it, not already down, once, never with the rule off or without the frame"));
+  const FVector Lens(0,.95,0),Feet(0,0,-5);
+  const FVector B=BehindSpot(Lens,Feet,3,.7),B2=BehindSpot(FVector(10,1,10),FVector(13,0,14),2.5,-.7);
+  const double Back=FVector2D::Distance(FVector2D(B.X,B.Z),FVector2D(Feet.X,Feet.Z));
+  Check(B.Z<Feet.Z-2.9&&FMath::IsNearlyEqual(FMath::Abs(B.X),.7,1e-6)&&Back>2.5&&Back<3.5&&FMath::IsNearlyEqual(FVector2D::Distance(FVector2D(B2.X,B2.Z),FVector2D(13,14)),FMath::Sqrt(2.5*2.5+.49),1e-6)
+   &&FVector2D::Distance(FVector2D(B2.X,B2.Z),FVector2D(10,10))>5,
+   TEXT("TRAIL-BEHIND (N-21) part 8: the outline stands 2.5 to 3.5 m on past him from the lens, a little to one side"));
+  // saved, and the counter one short of the roll
+  FS47TrailCamera Was(nullptr);Was.Begin(nullptr);Was.bOut=true;Was.Area=TEXT("saro");Was.Title=TEXT("the mine");Was.SetClock=At2230-3600;
+  Was.Taken={TEXT("trail2@300000"),TEXT("trail3@301250")};Was.BehindClock=At2230;Was.BehindNight=15;Was.BehindId=TEXT("trail3@301250");
+  FS47TrailCamera Re(nullptr);Re.Begin(S47J::Read(S47J::Write(Was.Save())));
+  Check(Re.Out()&&FMath::IsNearlyEqual(Re.BehindClock,At2230)&&Re.BehindNight==15&&Re.BehindId==Was.BehindId&&!Re.bBehindKnocked&&Re.Frames()==2&&Re.Counter()==1,
+   TEXT("TRAIL-BEHIND (N-21) part 9: the frame of the player survives a Continue, and the counter shows one frame fewer than the roll"));
+  Re.bBehindKnocked=true;Re.bOut=false;Re.Taken.Reset();
+  FS47TrailCamera Re2(nullptr);Re2.Begin(S47J::Read(S47J::Write(Re.Save())));
+  Check(!Re2.Out()&&Re2.BehindClock>=0&&Re2.bBehindKnocked&&Re2.Counter()==0,TEXT("TRAIL-BEHIND (N-21) part 10: once is once, with the camera taken down too"));
+  const FString T0=CollectText(TEXT("the mine"),0,true,At2230+7200,false,1),T1=CollectText(TEXT("the mine"),0,false,-1,false);
+  Check(T0.Contains(TEXT("0 of 12"))&&T0.Contains(TEXT("develop"))&&!T0.Contains(TEXT("Nothing came by"))&&T1.Contains(TEXT("Nothing came by"))&&!T0.ToLower().Contains(TEXT("silhouette")),
+   TEXT("TRAIL-BEHIND (N-21) part 11: a roll whose counter reads 0 with the frame on it is still film to develop, and says nothing of it"));
  }
  return OK;
 }

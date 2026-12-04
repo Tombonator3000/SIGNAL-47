@@ -3,7 +3,9 @@
 #include "S47DevEvents.h"
 #include "S47EncounterSound.h"
 #include "S47FieldRadio.h"
+#include "S47Freeform.h"
 #include "S47Main.h"
+#include "S47TrailCamera.h"
 #include "S47DreadBlink.h"
 
 // F10 "Dread sound (T)" (DREAD-20261110, Tom: Horror Ambience as the ground under a scary meeting, Horror Screamers cut in the
@@ -31,6 +33,13 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
  E.AddFreeform(Group,TEXT("Dread: hit, hunted"),TEXT("the hard hit when one comes for you; three recordings in turn"),[Hit]{Hit(1,TEXT("the hit at a hunt"));});
  E.AddFreeform(Group,TEXT("Dread: a light near"),TEXT("the braam when a landing or the big night is first seen close"),[Hit]{Hit(2,TEXT("the braam for a light near"));});
  E.AddFreeform(Group,TEXT("Dread: a light far off"),TEXT("the swell when a light or a figure is first seen at a distance"),[Hit]{Hit(3,TEXT("the swell for a light far off"));});
+ // TRAIL-BEHIND-20261205 (N-21, s47.photo.TrailBehind): the trail camera's frame of the player, now (any night or hour, its once aside)
+ E.AddFreeform(Group,TEXT("Dread: the trail camera takes you now"),TEXT("stand in front of your trail camera, out of the truck: one frame of you, the outline behind you in it only; collect, develop; the next night after dusk it lies knocked over; log 'took ... of the player'"),[this]
+ {
+  FS47TrailCamera* T=M->Freeform?M->Freeform->TrailCamera.Get():nullptr;
+  const bool bOk=T&&FS47TrailCamera::TrailBehind()&&T->TakeBehindNow();
+  Tell(bOk,bOk?FString(TEXT("one frame of you on its roll, the counter unchanged")):FString(TEXT("no trail camera out here, it is down or full, s47.photo.TrailBehind is 0, or no clear ground behind you")));
+ });
  // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
  E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]
  {
