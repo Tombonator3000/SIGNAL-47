@@ -5,6 +5,7 @@
 #include "S47FieldCamera.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
+#include "S47FxPass.h"
 #include "S47Gamepad.h"
 #include "S47Json.h"
 #include "S47Night.h"
@@ -26,6 +27,7 @@
 #include "S47Web.h"
 #include "S47World.h"
 #include "CollisionShape.h"
+#include "NiagaraComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -50,6 +52,8 @@ namespace
 	const FLinearColor GearFlameTint(1.f, 1.4f, 2.f); // the lighter's flame catching: yellower than the coal's own orange (its map)
 	// SMOKE-EMBER-20261122
 	TAutoConsoleVariable<int32> CvPauseSmoke(TEXT("s47.pause.Smoke"), 1, TEXT("The cigarette's ember (Freeform): 1 at night a small orange light at the coal that flickers and flares at each draw, and outdoors in the dark a little of their attention from week two; 0 neither, as before. The smoke break's pause is the coffee's either way."));
+	// N-36
+	TAutoConsoleVariable<int32> CvDreadMugPoured(TEXT("s47.dread.MugPoured"), 1, TEXT("N-36: at SARO, out of sight and found later, your own mug stands full on the console desk with the coffee still hot (steam), set there while you were away. A hot mug at rest steams. 1 on, 0 the old behaviour (no such moving, no steam)."));
 	const FS47Handling::FKindDef HandKinds[] = {
 		// a stone the size of a fist, a coffee can, a cardboard carton, a slatted crate
 		{ TEXT("stone"), TEXT("stone"), 0.45, FVector(5.5, 4.5, 3.8), 0x857868, .92f, .30, .45, 1.0, false },
@@ -895,6 +899,7 @@ void FS47Handling::Stop()
 	Held = -1; bDown = false;
 	PocketItems.Reset(); bPocketPos = false;
 	bLit = false; PauseStill = 0;
+	if (UNiagaraComponent* St = MugSteam.Get()) St->DeactivateImmediate();
 	if (!Live()) { bHidMug = false; return; }
 	if (UPointLightComponent* L = Ember.Get()) L->SetVisibility(false); // SMOKE-EMBER-20261122
 	for (FItem& It : Items)
@@ -1471,6 +1476,7 @@ void FS47Handling::Step(double Dt)
 	// VISIBLE-GEAR-20261114
 	if (M->Web->Area() == TEXT("saro")) HideWebMug();
 	PollMug(Dt);
+	StepMugSteam();
 	StepSmoke(Dt);
 	StepPause(Dt);
 }
@@ -1502,6 +1508,63 @@ void FS47Handling::ShowStubs()
 	for (int32 S = 0; S < HandTrayShown && TrayStub0 >= 0; ++S) Set(TrayStub0 + S, bShown && S < Stubs);
 	Set(TrayAsh, bShown && Stubs > 0);
 	Set(TrayPack, bShown && bPack);
+}
+
+bool FS47Handling::MugPouredOn() { return CvDreadMugPoured.GetValueOnAnyThread() != 0; }
+
+bool FS47Handling::MugWhere(FVector& Home, FVector& NowAt) const
+{
+	if (!Live() || !Items.IsValidIndex(CupIndex) || Held == CupIndex) return false;
+	const FItem& It = Items[CupIndex];
+	Home = S47Three::ToThree(It.HomeLoc - FVector(0, 0, HalfUp(It)));
+	NowAt = S47Three::ToThree(It.Loc);
+	return true;
+}
+
+bool FS47Handling::MugUnseen(const FVector& Bottom, double Yaw)
+{
+	if (!MugPouredOn() || !Live() || !Items.IsValidIndex(CupIndex) || Held == CupIndex || !M->Freeform || !M->Freeform->Fatigue || Bottom.ContainsNaN() || !FMath::IsFinite(Yaw)) return false;
+	FItem& It = Items[CupIndex];
+	Place(It, Bottom, Yaw);
+	M->Freeform->Fatigue->FillMug();
+	// full and hot, the heat clock held until it is found (a day ahead: ColdNow is false until MugWarm)
+	MugSeen = 1; bSpilled = bSpillReset = bColdSaid = false; MugPoll = .25;
+	MugPoured = Now() + 86400.;
+	ShowCoffee();
+	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the mug set down full and hot at (%.2f %.2f %.2f) while the player was away"), Bottom.X, Bottom.Y, Bottom.Z);
+	return true;
+}
+
+void FS47Handling::MugWarm()
+{
+	if (MugPoured > Now()) MugPoured = Now();
+}
+
+void FS47Handling::StepMugSteam()
+{
+	// a hot mug at rest at SARO steams (s47.dread.MugPoured); the project's own smoke system, a thin white rising thread
+	bool bWant = false; FVector Top = FVector::ZeroVector;
+	if (Items.IsValidIndex(CupIndex) && M && M->Web && M->Web->Area() == TEXT("saro"))
+	{
+		const FItem& It = Items[CupIndex];
+		const UStaticMeshComponent* C = It.Comp.Get();
+		bWant = C && C->IsVisible() && It.State == EState::Rest && Held != CupIndex && MugSteams(MugPouredOn(), true, Coffee() > 0, ColdNow(MugPoured, Now()));
+		Top = It.Loc + FVector(0, 0, HalfUp(It) + 2);
+	}
+	UNiagaraComponent* N = MugSteam.Get();
+	if (!N)
+	{
+		if (!bWant || !M->Web) return;
+		N = S47FxPass::Make(M->Web.Get(), M->Web->GetRootComponent(), S47FxPass::Smoke, TEXT("S47MugSteam"));
+		if (!N) return;
+		MugSteam = N;
+	}
+	if (!bWant) { if (N->IsActive()) N->Deactivate(); return; }
+	S47FxPass::FSmoke Sm;
+	Sm.Rate = float(5 * S47FxPass::Share(S47FxPass::Tier(M))); Sm.Velocity = FVector(0, 0, 16); Sm.Rise = 14; Sm.Spread = 2; Sm.Size = 2.5f; Sm.Grow = 14; Sm.Life = 1.8f; Sm.Color = FLinearColor(1, 1, 1, .16f);
+	N->SetWorldLocation(Top);
+	S47FxPass::Apply(N, S47FxPass::SmokeFrame(Sm));
+	if (!N->IsActive()) N->Activate(true);
 }
 
 void FS47Handling::PollMug(double Dt)
@@ -1907,6 +1970,8 @@ bool FS47Handling::SelfTest(TArray<FString>& Lines)
 		Check(!Spills(1.9, 1.9, false) && !Spills(0, 1.9, false) && Spills(3.0, 1.9, false) && Spills(0, 1.9, true) && !Spills(std::numeric_limits<double>::quiet_NaN(), 1.9, false),
 			TEXT("mug: walking with it is fine; running or jumping, the coffee goes"));
 		Check(!ColdNow(100, 100 + 599) && ColdNow(100, 100 + 600) && !ColdNow(-1, 1e6) && ColdAfter == 600, TEXT("mug: the coffee is cold ten minutes of the clock after it was poured"));
+		Check(MugSteams(true, true, true, false) && !MugSteams(false, true, true, false) && !MugSteams(true, false, true, false) && !MugSteams(true, true, false, false) && !MugSteams(true, true, true, true) && !ColdNow(1000 + 86400., 1000),
+			TEXT("mug (N-36): a hot full mug at rest steams; off, held, empty or cold it does not; a mug poured ahead of the clock is not cold"));
 		Check(SmokeFor == 180 && SmokeFor > 4 * PauseAfter && Burnt(0, 0) == 0 && FMath::IsNearlyEqual(Burnt(0, 90), .5) && Burnt(0, 180) == 1 && Burnt(-1, 5) == 1,
 			TEXT("cigarette: some three minutes of real time from lit to its end, long enough for the twenty-second pause while it burns"));
 		Check(CoalGlow(.1, 0) > .2 && CoalGlow(.1, .75) > CoalGlow(.1, 0) + .3 && CoalGlow(1, 0) == 0 && CoalGlow(.9, 0) < CoalGlow(.1, 0) && CoalGlow(.5, 0) <= 1,
