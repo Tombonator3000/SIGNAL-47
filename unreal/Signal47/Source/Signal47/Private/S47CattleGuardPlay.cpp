@@ -199,10 +199,11 @@ void FS47Happenings::StepCattleGuard(double Dt)
  }
  In.bGroundFree=Now.Id.IsEmpty()&&!FS47WeekCase::HoldsFarm(M)&&!FS47WeekCasePost::HoldsPlace(M);
  // The engine running and the truck standing near the place: in the cab stopped, or left idling with the player out of it.
+ FVector IdleTruckAt=FVector::ZeroVector;bool bIdleTruck=false; // (SNEAK-REST-20261204: the idling truck, left with the player out of it)
  {
   FVector TruckAt=FVector::ZeroVector;bool bRun=false;
   if(Driving()){if(const FS47DriveController* D=M->World->CabDrive()){bRun=D->bEngine&&FMath::Abs(D->Speed)<.5;TruckAt=D->Pos;}}
-  else if(const FS47Truck* T=M->World->IdleTruckNow()){bRun=true;TruckAt=T->Position;}
+  else if(const FS47Truck* T=M->World->IdleTruckNow()){bRun=true;TruckAt=T->Position;IdleTruckAt=TruckAt;bIdleTruck=true;}
   double Tx=0,Tz=0;
   In.bIdleNear=bRun&&RoadOfWorld(TruckAt,Tx,Tz)&&FVector2D::Distance(FVector2D(Tx,Tz),FVector2D(Pl->X,Pl->Z))<=FS47CattleGuard::IdleNearM;
  }
@@ -213,7 +214,10 @@ void FS47Happenings::StepCattleGuard(double Dt)
   const bool bFoot=!Driving()&&M->Player;
   const double FeetMps=Feet.Step(bFoot?FVector2D(M->Player->Pos.X,M->Player->Pos.Z):FVector2D::ZeroVector,Dt,bFoot);
   const FS47Flashlight* Lamp=M->Night&&M->Night->Flashlight?M->Night->Flashlight.Get():nullptr;
-  In.SeenK=bFoot&&In.bIdleNear?S47Sneak::RestSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps):1.;
+  // only for a person on foot by the idling truck (within ByTruckM of it), not anywhere on foot near the place
+  constexpr double ByTruckM=25.;
+  const bool bByTruck=bFoot&&bIdleTruck&&FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),FVector2D(IdleTruckAt.X,IdleTruckAt.Z))<=ByTruckM;
+  In.SeenK=bByTruck&&In.bIdleNear?S47Sneak::RestSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps):1.;
  }
  In.bRecording=F->Tape&&F->Tape->Recording()&&(Driving()||In.bIdleNear);
  const FS47CattleGuard::EPhase Was=CGuard.Phase();
