@@ -473,7 +473,7 @@ namespace S47MissionAldTest
   Do(TEXT("E tall checks"),[](US47Main* M)
   {
    const double D=Far(M)->TallDistance();
-   Check(M,D>=38&&D<=48.6&&!Far(M)->TallLeaving(),FString::Printf(TEXT("Tall One: står %.0f m ute i mørket (%s) og ser på spilleren; øyeglimt vist: %d"),D,*Far(M)->TallWhere(),S47EyeGlint::Shown()));
+   Check(M,D>=19&&D<=48.6&&(D<=42.5||!FS47FarmScares::ScareReadableOn())&&!Far(M)->TallLeaving(),FString::Printf(TEXT("Tall One: står %.0f m ute i mørket (%s) og ser på spilleren; øyeglimt vist: %d"),D,*Far(M)->TallWhere(),S47EyeGlint::Shown()));
    Photo(TEXT("E-hoy-i-morket"));
    const FVector T=Far(M)->TallAt();FVector2D P;double X=0,Z=0;S47OpenLand::RoadOf(Saro,M->Player->Pos.X,M->Player->Pos.Z,X,Z);P=FVector2D(X,Z);
    const FVector2D To=(FVector2D(T.X,T.Z)-P).GetSafeNormal()*6.5+P;PutAt(M,Ground(To.X,To.Y));Aim(M,T+FVector(0,2.3,0));

@@ -677,13 +677,15 @@ void FS47FarmScares::Scene(double Dt)
 bool FS47FarmScares::BuildBodies(bool bTall)
 {
  AS47Web* W=M->Web.Get();if(!IsValid(W)||!W->IsLoaded())return false;
- if(Look->Web.Get()!=W){Look->Web=W;for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();Look->bBuilt=false;}
+ if(Look->Web.Get()!=W){Look->Web=W;for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();Look->bBuilt=false;Look->bTallReadable=false;}
  // The game's own bodies: the Pale One's and the Tall One's Tripo meshes with their clips and their eyes' glint (S47EyeGlint, by the
  // body's asset), as the site visits build them (FS47FarmSite::PutBody); without those, SC02's pale parts.
  if(bTall)
  {
-  if(!Look->Tall){Look->Tall=MakeShared<FS47PaleBody>();Look->Tall->CreatureAsset=S47KindBody::Tall;Look->Tall->Style=ES47PaleStyle::Tall;}
-  return Look->Tall->bBuilt||Look->Tall->Build(W,TEXT("#root"),TEXT("FarmScareTall"));
+  if(!Look->Tall){Look->bTallReadable=false;Look->Tall=MakeShared<FS47PaleBody>();Look->Tall->CreatureAsset=S47KindBody::Tall;Look->Tall->Style=ES47PaleStyle::Tall;}
+  if(Look->Tall->bBuilt)return true;
+  Look->bTallReadable=false; // NIGHT1-VISIBLE (review): a body (re)built has its own channels and glints: the rim and glint set again
+  return Look->Tall->Build(W,TEXT("#root"),TEXT("FarmScareTall"));
  }
  bool bAny=false;
  for(int32 I=0;I<3;++I)
@@ -789,7 +791,7 @@ void FS47FarmScares::Build()
 {
  if(!M||!IsValid(M->Web.Get())||!M->Web->IsLoaded()||!M->Inter||!Ready())return;
  AS47Web* W=M->Web.Get();if(Look->bBuilt&&Look->Web.Get()==W)return;
- if(Look->Web.Get()!=W){for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();}
+ if(Look->Web.Get()!=W){for(auto& P:Look->Pale)P.Reset();Look->Tall.Reset();Look->bTallReadable=false;}
  Look->Web=W;Look->bBuilt=true;
  const int32 Root=W->Handle(TEXT("ext.group"));
  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));

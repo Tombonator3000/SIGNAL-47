@@ -677,7 +677,9 @@ public:
  // try now, in order (the first that goes is the tick's beat); Over: those whose window has closed.
  // WAKE-FOR-BEAT-20261127: bWokeForBeat, a rest this night was broken for the array's turn (FS47Tension::BeatWakeAt): night 1's array log
  // is not let go to a second sleep then, but comes late, until the evening after (FirstFoundUntil).
- struct FFirstTick{double Hour=8,Paced=0,LastBeatAt=-1e9,BusyFor=0;bool bNight1=true,bTutorial=false,bBusy=false,bHardBusy=false,bJumped=false,bWokeForBeat=false;};
+ struct FFirstTick{double Hour=8,Paced=0,LastBeatAt=-1e9,BusyFor=0;bool bNight1=true,bTutorial=false,bBusy=false,bHardBusy=false,bJumped=false,bWokeForBeat=false,bSleepLate=false;};
+ // NIGHT1-VISIBLE-20261204 (s47.dale.SleepLineLate, FFirstTick::bSleepLate): the night's last word, held for the Afterglow, may come until 04:30
+ static constexpr double SleepLateUntil=28.5;
  static constexpr double BusyWaitFor=90;
  static void FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FString>& Done,const FFirstTick& T,TArray<int32>& Try,TArray<int32>& Over);
  // The first tick after a start or a Continue (bLoaded): the script's beats whose window has opened are passed; a lesson is done when
