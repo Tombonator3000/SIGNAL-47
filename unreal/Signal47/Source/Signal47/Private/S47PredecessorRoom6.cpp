@@ -315,7 +315,7 @@ void FS47Predecessor::StepRoom6(double Dt)
  const bool bIn=M->World&&M->World->Area==R6::RoomArea();
  if(bIn!=bInRoom6){bInRoom6=bIn;if(bIn)Room6Entered();else Room6Left();}
  // N-55: the cards read, the paper shut, and the shadow; then the handle
- if(!bIn){WallFigEnd();bWallRead=bWallModalWas=false;if(bWallShadowed&&!bWallTried)bWallShadowed=false;return;} // (out of the room: the wait starts over; it is once a visit)
+ if(!bIn){WallFigEnd();WallBack=-1;bWallRead=bWallModalWas=false;if(bWallShadowed&&!bWallTried)bWallShadowed=false;return;} // (out of the room: the wait starts over; it is once a visit)
  const bool bModal=M->ModalOpen();
  const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
  const int32 Night=F.NightOf(F.Clock()-3600);
@@ -326,6 +326,7 @@ void FS47Predecessor::StepRoom6(double Dt)
   WallFigStart();
   UE_LOG(LogTemp,Display,TEXT("S47: room 6: a shadow over the wall by the door after the cards were read (night %d)"),Night);
  }
+ if(bWallModalWas&&!bModal)bWallRead=false; // (every paper shut spends the reading, due or not)
  bWallModalWas=bModal;
  WallFigStep(Dt);
  if(bWallShadowed&&!bWallTried&&!bModal&&!F.Held())WallSince+=Dt;
@@ -354,6 +355,7 @@ void FS47Predecessor::WallFigStart()
  if(!Win||!Door)return;
  const FVector Wp=Win.WorldPosition(),Inside(M->Player->Pos.X,Wp.Y,M->Player->Pos.Z);
  FVector Out,Lamp;FS47Predecessor::WallFigPath(Wp,Door.WorldPosition(),Inside,WallFrom,WallTo,Out,Lamp);
+ WallFrom.Y=WallTo.Y=M->Player->FloorY+.75; // its lowest box at the ground under the window, not centred on the glass
  // a tall person in dark boxes (the town window act's build), too tall for the window: 2.3 m
  WallFig=MakeShared<FS47Group>(W,TEXT("S47Room6WallShadow"));
  UMaterialInstanceDynamic* Black=WallFig->Basic(FLinearColor(.003f,.003f,.004f));

@@ -265,6 +265,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today,
  Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;CreditsDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
  DaleAnswered=DaleAnsweredDay=DaleMisses=DaleMissDay=DaleHoursTold=0;DaleLastClock=-1e9;DaleRetryClock=0;bDaleMissed=false;Asked=FDaleAsk();
  Order=FOrder();OrdersDone=0;OrderLook=0; // LOOP-R4A-20261117
+ WallFigEnd();bWallShadowed=bWallTried=bWallRead=bWallModalWas=false;WallSince=0;WallBack=-1; // N-55
  S47Dread30::Load(S47J::Obj(Saved,TEXT("dread"))); // DREAD-LEDGER-20261202 (optional: an older save starts with an empty ledger)
  S47DreadHaunt::Load(M,S47J::Obj(Saved,TEXT("haunt"))); // DREAD-SETS-20261202 (optional; after the ledger: the printer reads its rows)
  if(Saved.IsValid())
