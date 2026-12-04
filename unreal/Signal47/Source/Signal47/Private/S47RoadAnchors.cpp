@@ -1,23 +1,36 @@
 // ANCHOR-ROAD-20261203: the road's anchors (S47RoadAnchors.h).
 #include "S47RoadAnchors.h"
+#include "S47AnchorActs.h"
+#include "S47Away.h"
 #include "S47DirectorMarks.h"
 #include "S47Drive.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47Mirrors.h"
+#include "S47OneNear.h"
 #include "S47OpenLand.h"
+#include "S47PaleBody.h"
 #include "S47PhotoGaze.h"
 #include "S47Three.h"
 #include "S47Truck.h"
+#include "S47Taken.h"
+#include "S47TripoCreature.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47WeekCase.h"
 #include "S47World.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "HAL/IConsoleManager.h"
 
 namespace S47RoadAnchorsLocal
 {
 	using namespace S47RoadAnchors;
 	TAutoConsoleVariable<int32> CvAnchorRoad(TEXT("s47.anchor.Road"), 1, TEXT("ANCHOR-ROAD-20261203 (NattForNatt ANKERPUNKTER 3.3): 1 the road's anchors: road:county_bend (the road glimpse, started with the truck on the approach to the county road turnoff, crosses at the turnoff: out of sight until the truck is its own distance off, its stop on the crown kept for the driver's gaze up to 4 s; gone within 45 m as ever) and road:rearview (the woman by the road, passed, from night 8 with the truck's mirrors live: she stays on the shoulder behind until looked at in a mirror, up to 20 s, then is gone as before); each once a night at most, then its rest; marks with the anchor's id as their note place them. 0: exactly as before."));
+
+	TAutoConsoleVariable<int32> CvMirrorStart(TEXT("s47.road.MirrorStart"), 1, TEXT("N-42 (RANKING-5; NETTENE night 10, the price): 1 from night 10 after 22:00, on a night the player has been near (a figure seen or glimpsed within 40 m, or the nearness band close), the first engine start after it puts the Pale One 6-9 m behind the truck in the mirrors, lit by the tail lights; only in the mirror: gone when the view turns to it, the truck has gone 15 m, or after it was seen; once a game (given back if never looked at). Needs s47.anchor.Road. 0: exactly as before."));
+	TAutoConsoleVariable<float> CvMirrorStartLm(TEXT("s47.road.MirrorStartLm"), 1400.f, TEXT("N-42: the tail lights' red glow on the Pale One behind the truck at the start, lumens, on its body alone (lighting channel 1). 0: none."));
 
 	// ANKERPUNKTER 3.3, in its order. Road-local metres (x across the highway, east; z along it, south); Up over the ground.
 	const FDef Defs[] = {
@@ -57,6 +70,12 @@ namespace S47RoadAnchorsLocal
 			8, 0, 3, 20,
 			TEXT("on along the highway"), TEXT("the cab; not looking"),
 			TEXT("24 the light over the road behind; weeks 2-4 the woman by the road, passed"), true },
+		{ EAnchor::StartMirror, TEXT("road:start_mirror"), EType::Mirror,
+			0, 900, 3300,                      // wherever the truck stands when its engine starts (the Seat is not asked)
+			0, 0, 7.5, StartBackMinM, StartBackMaxM, // behind the truck, in its mirrors (seeded within this)
+			10, 22, 30, 20,                    // night 10, after 22:00; once a game
+			TEXT("drive on, or turn round"), TEXT("the cab; not turning round"),
+			TEXT("10 the price: the pale one in the mirror when the engine starts"), true },
 	};
 	static_assert(UE_ARRAY_COUNT(Defs) == int32(EAnchor::Num), "one row per anchor, in order");
 
@@ -87,6 +106,25 @@ namespace S47RoadAnchorsLocal
 		S47Gaze::FWatcher Gaze;
 	};
 	FMirror& Mirror() { static FMirror R; return R; }
+
+	// road:start_mirror (N-42)
+	struct FStart
+	{
+		int32 Seed = 0; bool bSeeded = false;
+		int32 NearNight = 0;         // the last night the nearness band was close
+		bool bWasRun = false;        // last frame: at the wheel with the engine running
+		bool bForced = false;        // F10: the next start brings it
+		bool bHeld = false, bWasForced = false;
+		double Wait = 0, Shown = -1;
+		FVector Feet = FVector::ZeroVector, TruckAt = FVector::ZeroVector;
+		double Yaw = 0, Back = 0;
+		S47Gaze::FWatcher Gaze;
+		TSharedPtr<FS47PaleBody> Body;
+		TWeakObjectPtr<AS47Web> Web;
+		TWeakObjectPtr<UPointLightComponent> Glow;
+	};
+	FStart& Start() { static FStart S; return S; }
+	bool& StartTestOff() { static bool b = false; return b; }
 
 	double HourOf(double Clock) { return FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.; }
 	FVector EyeThree(const AS47Walker* P) { return S47Three::ToThree(P->EyeUE()); }
@@ -405,11 +443,288 @@ bool S47RoadAnchors::StepRearview(US47Main* M, double Dt, int32 Serial, bool bFo
 	return true;
 }
 
+// ---------------------------------------------------------------- road:start_mirror (N-42)
+
+bool S47RoadAnchors::StartMirrorOn()
+{
+	return On() && !S47RoadAnchorsLocal::StartTestOff() && S47RoadAnchorsLocal::CvMirrorStart.GetValueOnGameThread() != 0;
+}
+
+bool S47RoadAnchors::StartMirrorDue(int32 Night, double HourOfDay, bool bNear, int32 LastNight)
+{
+	return LastNight <= 0 && bNear && OpenOn(Def(EAnchor::StartMirror), Night, HourOfDay);
+}
+
+bool S47RoadAnchors::NearRecord(const S47Gaze::FRecord& R, int32 Night)
+{
+	return R.Night == Night && R.Kind == TEXT("figure") && (R.Verdict == S47Gaze::EVerdict::Seen || R.Verdict == S47Gaze::EVerdict::Glimpsed)
+		&& R.Dist >= 0 && R.Dist <= StartNearGazeM;
+}
+
+void S47RoadAnchors::StartMirrorSpot(int32 Seed, double& OutBack, double& OutSide)
+{
+	FRandomStream Rs(int32(uint32(Seed) * 2654435761u ^ 0x4E42u));
+	OutBack = Rs.FRandRange(float(StartBackMinM), float(StartBackMaxM));
+	OutSide = Rs.FRandRange(-.8f, .8f);
+}
+
+namespace S47RoadAnchorsLocal
+{
+	const TCHAR* StartId() { return Def(EAnchor::StartMirror).Id; }
+	void StartChannel(FS47PaleBody& B, bool bOwn)
+	{
+		if (UPoseableMeshComponent* Skin = B.Creature.Mesh.Get()) if (Skin->LightingChannels.bChannel1 != bOwn) Skin->SetLightingChannels(Skin->LightingChannels.bChannel0, bOwn, Skin->LightingChannels.bChannel2);
+		for (const auto& C : B.All) if (UStaticMeshComponent* P = C.Get()) if (P->LightingChannels.bChannel1 != bOwn) P->SetLightingChannels(P->LightingChannels.bChannel0, bOwn, P->LightingChannels.bChannel2);
+	}
+	void StartHide(FStart& S)
+	{
+		if (S.Body && S.Body->bBuilt) { S.Body->Apply(false, FVector::ZeroVector, 0, 0, 0, 0, 0, FS47PaleBody::EPose::Walk); StartChannel(*S.Body, false); }
+		if (UPointLightComponent* L = S.Glow.Get()) if (L->IsVisible()) L->SetVisibility(false);
+	}
+	void StartEnd(FStart& S, const TCHAR* Why)
+	{
+		if (!S.bHeld) return;
+		S.bHeld = false;
+		const bool bLooked = S.Gaze.bGlance || S.Gaze.Secs > 0;
+		S.Gaze.End();
+		StartHide(S);
+		// Events wait for the player: never looked at in a mirror at all, the game's one time is given back (F10's never took it).
+		bool bBack = false;
+		if (!bLooked && !S.bWasForced)
+		{
+			FUse& U = Uses();
+			if (U.Seed == S.Seed && U.Night[int32(EAnchor::StartMirror)] > 0) { U.Night[int32(EAnchor::StartMirror)] = 0; bBack = true; }
+		}
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: gone (%s after %.1f s)%s"), StartId(), Why, S.Wait, bBack ? TEXT("; never looked at in a mirror: it may come again") : TEXT(""));
+	}
+	// Why it cannot stand there now (nullptr: it can).
+	const TCHAR* StartRefused(US47Main* M)
+	{
+		if (M->World->bCommuteVehicle) return TEXT("another vehicle");
+		if (M->World->Trouble.Kind() != ES47Trouble::None) return TEXT("the truck in trouble");
+		if (FS47WeekCase::Holds(M)) return TEXT("the week's case holds the ground");
+		if ((M->Freeform->Taken && M->Freeform->Taken->Busy()) || (M->Away && M->Away->Abduction && M->Away->Abduction->Busy())) return TEXT("being taken");
+		if (S47AnchorActs::HoldingNow() || HoldingNow()) return TEXT("another anchor's act is up");
+		return nullptr;
+	}
+	FVector StartGlowAt(const FS47Truck& T) { return T.LocalToWorld(FVector(0, .9, 3.3)); } // (the tail lights, about the tailgate)
+	bool StartBegin(US47Main* M, FStart& S, bool bForced, int32 Night)
+	{
+		FS47Truck* T = M->World->CabTruck();
+		FS47DriveController* Dr = M->World->CabDrive();
+		const FS47Mirrors* Mi = T ? T->Mirrors() : nullptr;
+		if (!T || !Dr || !Mi || !Mi->Live() || !M->Web || !M->Web->IsLoaded() || !M->Player)
+		{
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: due at the start, but no mirrors (another vehicle, or Settings > Vehicle mirrors off)"), StartId());
+			return false;
+		}
+		if (const TCHAR* Why = StartRefused(M)) { UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: due at the start, not now (%s)"), StartId(), Why); return false; }
+		const FVector BackDir = T->LocalToWorld(FVector(0, 0, 1)) - T->LocalToWorld(FVector::ZeroVector), From = T->LocalToWorld(Glass[2]);
+		double Back = 0, Side = 0;
+		StartMirrorSpot(S.Seed, Back, Side);
+		const double Tries[][2] = { { Back, Side }, { StartBackMinM, 0 }, { StartBackMaxM, -Side } };
+		bool bFound = false;
+		FVector Feet = FVector::ZeroVector;
+		for (const auto& Tr : Tries)
+		{
+			FVector P = T->LocalToWorld(FVector(Tr[1], 0, Glass[2].Z + Tr[0]));
+			P.Y = Dr->Area && Dr->Area->HasHeight() ? Dr->Area->Height(P.X, P.Z) : T->Position.Y;
+			if (!InMirror(BackDir, From, P, MirrorConeDeg, StartTooNearM, StartBackMaxM + 1.5)) continue;
+			if (!S47Gaze::ClearTo(M->Web, S47Three::ToUE(T->LocalToWorld(TailOut)), S47Three::ToUE(P + FVector(0, 1.2, 0)), TArrayView<UPrimitiveComponent* const>(), 150.)) continue;
+			Feet = P; Back = Tr[0]; bFound = true;
+			break;
+		}
+		if (!bFound) { UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: due at the start, but nothing clear behind the truck in the mirrors"), StartId()); return false; }
+		AS47Web* W = M->Web.Get();
+		if (S.Web.Get() != W) { S.Body.Reset(); S.Glow.Reset(); S.Web = W; }
+		if (!S.Body) { S.Body = MakeShared<FS47PaleBody>(); S.Body->CreatureAsset = S47KindBody::Pale; }
+		if (!S.Body->bBuilt && !S.Body->Build(W, TEXT("#root"), TEXT("RoadStartMirrorPale"))) { UE_LOG(LogTemp, Warning, TEXT("S47: anchor %s: the Pale One's body could not be built"), StartId()); return false; }
+		S.bHeld = true; S.bWasForced = bForced; S.Wait = 0; S.Shown = -1;
+		S.Feet = Feet; S.TruckAt = T->Position; S.Back = Back;
+		const FVector To = From;
+		S.Yaw = FMath::Atan2(To.Z - Feet.Z, To.X - Feet.X); // (as the farm's bodies are turned: S47FarmScares YawTo)
+		if (!bForced) Use(EAnchor::StartMirror, S.Seed, Night);
+		S.Gaze.Begin(StartId(), TEXT("figure"), TEXT("road"), Night);
+		StartChannel(*S.Body, true);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the engine started; the pale one stands %.1f m behind, turned to the truck, in the mirrors%s"), StartId(), Back, bForced ? TEXT(" (F10)") : TEXT(""));
+		return true;
+	}
+	void StartPose(US47Main* M, FStart& S, const FS47Truck& T)
+	{
+		S.Body->Act = ES47Clip::Num; S.Body->Stand = ES47Clip::Listen;
+		S.Body->Apply(true, S.Feet, S.Yaw, S.Yaw, 0, 0, S.Wait, FS47PaleBody::EPose::Listen);
+		const float Lm = FMath::Max(0.f, CvMirrorStartLm.GetValueOnGameThread());
+		AS47Web* W = M->Web.Get();
+		UPointLightComponent* L = S.Glow.Get();
+		if (Lm > 0 && W && (!L || L->GetOwner() != W))
+		{
+			L = NewObject<UPointLightComponent>(W, MakeUniqueObjectName(W, UPointLightComponent::StaticClass(), TEXT("S47RoadStartMirrorGlow")));
+			L->SetupAttachment(W->GetRootComponent()); L->SetMobility(EComponentMobility::Movable);
+			L->SetIntensityUnits(ELightUnits::Lumens); L->SetLightColor(FLinearColor(1.f, .09f, .05f));
+			L->SetAttenuationRadius(1400.f); L->SetSourceRadius(20.f); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(0);
+			L->SetIndirectLightingIntensity(0.f);
+			L->SetLightingChannels(false, true, false); // (its body alone: nothing else round it is lit)
+			L->RegisterComponent();
+			S.Glow = L;
+		}
+		if (L)
+		{
+			L->SetWorldLocation(S47Three::ToUE(StartGlowAt(T)));
+			L->SetIntensity(Lm);
+			if (L->IsVisible() != (Lm > 0)) L->SetVisibility(Lm > 0);
+		}
+	}
+}
+
+void S47RoadAnchors::StepStartMirror(US47Main* M, double Dt)
+{
+	using namespace S47RoadAnchorsLocal;
+	FStart& S = Start();
+	FS47FreeformSession* F = M && M->IsFreeform() && M->Freeform.IsValid() && M->Freeform->Active() && M->World && M->Web && M->Player ? M->Freeform.Get() : nullptr;
+	if (!F || !StartMirrorOn())
+	{
+		StartEnd(S, !F ? TEXT("not in play") : TEXT("s47.road.MirrorStart 0"));
+		S.bWasRun = false; S.bForced = false;
+		return;
+	}
+	const int32 Seed = F->Seed(), Night = NightNow(M);
+	if (!S.bSeeded || S.Seed != Seed) { StartEnd(S, TEXT("another game (seed)")); const auto Body = S.Body; const auto Web = S.Web; const auto Glow = S.Glow; S = FStart(); S.Body = Body; S.Web = Web; S.Glow = Glow; S.Seed = Seed; S.bSeeded = true; }
+	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
+	if (F->Held() || M->ModalOpen()) Dt = 0;
+	// tonight near: the nearness band close (S47OneNear), or a figure's gaze line (seen or glimpsed within StartNearGazeM)
+	if (S47OneNear::Band() >= 3) S.NearNight = Night;
+	FS47DriveController* Dr = Driving(M) ? M->World->CabDrive() : nullptr;
+	const bool bRun = Dr && Dr->bEngine;
+	const bool bEdge = bRun && !S.bWasRun;
+	S.bWasRun = bRun;
+	if (bEdge && !S.bHeld)
+	{
+		bool bNear = S.NearNight == Night;
+		if (!bNear) for (const S47Gaze::FRecord& R : S47Gaze::Records()) if (NearRecord(R, Night)) { bNear = true; break; }
+		const FUse& U = Uses();
+		const int32 Last = U.Seed == Seed ? U.Night[int32(EAnchor::StartMirror)] : 0;
+		const bool bForced = S.bForced;
+		S.bForced = false;
+		if (bForced || StartMirrorDue(Night, HourOf(F->Clock()), bNear, Last)) StartBegin(M, S, bForced, Night);
+	}
+	if (!S.bHeld) return;
+	FS47Truck* T = Driving(M) ? M->World->CabTruck() : nullptr;
+	if (!T || !S.Body || !S.Body->bBuilt) { StartEnd(S, TEXT("the driver left the cab")); return; }
+	S.Wait += Dt;
+	const FVector Eye = EyeThree(M->Player), Fwd = FwdThree(M->Player);
+	const FVector Chest = S.Feet + FVector(0, 1.0, 0);
+	const double Straight = S47Gaze::OffDeg(Eye, Fwd, Chest);
+	const double Moved = FVector2D::Distance(FVector2D(T->Position.X, T->Position.Z), FVector2D(S.TruckAt.X, S.TruckAt.Z));
+	const TCHAR* Why = Straight >= 0 && Straight <= StartTurnDeg ? TEXT("the driver turned round") : Moved >= StartGoneM ? TEXT("the truck drove on") : S.Wait >= Def(EAnchor::StartMirror).WaitS ? TEXT("the wait is over") : nullptr;
+	if (!Why)
+	{
+		// In a mirror: the view on one of the glasses, the line from the tailgate to it clear (as road:rearview).
+		double Off = -1;
+		for (const FVector& G : Glass)
+		{
+			const double O = S47Gaze::OffDeg(Eye, Fwd, T->LocalToWorld(G));
+			if (O >= 0 && (Off < 0 || O < Off)) Off = O;
+		}
+		S47Gaze::FSight Si;
+		Si.OffDeg = Off;
+		Si.Dist = FVector2D::Distance(FVector2D(Eye.X, Eye.Z), FVector2D(S.Feet.X, S.Feet.Z));
+		Si.bInCone = Off >= 0 && Off <= S47Gaze::GlanceDeg;
+		Si.bClear = Si.bInCone && S47Gaze::ClearTo(M->Web, S47Three::ToUE(T->LocalToWorld(TailOut)), S47Three::ToUE(Chest + FVector(0, .2, 0)), TArrayView<UPrimitiveComponent* const>(), 150.);
+		S.Gaze.Tick(Dt, Si);
+		StandFor(M, StartId(), S.Gaze.Night, S.Feet, 1.6, 30.);
+		if (S.Shown < 0 && S.Gaze.Secs >= S47Gaze::SeenSecs)
+		{
+			S.Shown = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: in the mirror at the start (%.1f m behind, seen %.1fs)"), StartId(), Si.Dist, S.Gaze.Secs);
+		}
+		else if (S.Shown >= 0) S.Shown += Dt;
+		if (S.Shown >= MirrorShowS && !S.Gaze.bLookingNow) Why = TEXT("seen in the mirror, the view off the glass");
+	}
+	if (Why) { StartEnd(S, Why); return; }
+	StartPose(M, S, *T);
+}
+
+bool S47RoadAnchors::DevStartMirror(US47Main* M, FString& OutWhy)
+{
+	if (!StartMirrorOn()) { OutWhy = TEXT("s47.road.MirrorStart or s47.anchor.Road is 0"); return false; }
+	if (!M || !M->IsFreeform() || !M->Freeform.IsValid() || !M->Freeform->Active()) { OutWhy = TEXT("no Freeform game"); return false; }
+	S47RoadAnchorsLocal::Start().bForced = true;
+	UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: F10 arms it for the next engine start"), S47RoadAnchorsLocal::StartId());
+	return true;
+}
+
+bool S47RoadAnchors::StartMirrorSelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s start mirror: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// part 1: the week rule
+	Check(!StartMirrorDue(9, 23, true, 0) && !StartMirrorDue(10, 21.5, true, 0) && !StartMirrorDue(10, 19, true, 0) && !StartMirrorDue(10, 12, true, 0)
+		&& StartMirrorDue(10, 22.5, true, 0) && StartMirrorDue(11, 2, true, 0) && StartMirrorDue(20, 23, true, 0),
+		TEXT("never before night 10 nor before 22:00 (nor by day); from 22:00 to the night's end"));
+	// part 2: nearness
+	{
+		S47Gaze::FRecord R; R.Night = 11; R.Kind = TEXT("figure"); R.Verdict = S47Gaze::EVerdict::Seen; R.Dist = 25;
+		S47Gaze::FRecord Far = R; Far.Dist = 55;
+		S47Gaze::FRecord Missed = R; Missed.Verdict = S47Gaze::EVerdict::Missed;
+		S47Gaze::FRecord Light = R; Light.Kind = TEXT("light");
+		S47Gaze::FRecord Glimpsed = R; Glimpsed.Verdict = S47Gaze::EVerdict::Glimpsed; Glimpsed.Dist = 40;
+		Check(!StartMirrorDue(11, 23, false, 0) && NearRecord(R, 11) && NearRecord(Glimpsed, 11) && !NearRecord(R, 10) && !NearRecord(Far, 11) && !NearRecord(Missed, 11) && !NearRecord(Light, 11),
+			TEXT("never without nearness: a figure seen or glimpsed within 40 m that night, not farther, missed, another night or a light"));
+	}
+	// part 3: once a game
+	{
+		Check(!StartMirrorDue(12, 23, true, 11) && !StartMirrorDue(29, 23, true, 10) && Def(EAnchor::StartMirror).RestNights >= 30 - Def(EAnchor::StartMirror).FromNight,
+			TEXT("once a game: used, never again (its rest outlasts the month)"));
+		const S47RoadAnchorsLocal::FUse Was = S47RoadAnchorsLocal::Uses();
+		Use(EAnchor::StartMirror, 4711, 10);
+		const bool bCap = !Free(EAnchor::StartMirror, 4711, 30) && Free(EAnchor::StartMirror, 4712, 12) && Free(EAnchor::Rearview, 4711, 10);
+		S47RoadAnchorsLocal::Uses() = Was;
+		Check(bCap, TEXT("its cap by the game's seed, apart from the woman in the mirror"));
+	}
+	// part 4: the spot in the mirrors' cone
+	{
+		const FVector Back(0, 0, 1), From(0, 1.9, 0);
+		bool bSpots = true, bVaries = false;
+		double B0 = 0, S0 = 0;
+		StartMirrorSpot(1, B0, S0);
+		for (int32 Seed = 1; Seed <= 64; ++Seed)
+		{
+			double B = 0, Sd = 0;
+			StartMirrorSpot(Seed, B, Sd);
+			double B2 = 0, Sd2 = 0;
+			StartMirrorSpot(Seed, B2, Sd2);
+			bSpots &= B >= StartBackMinM && B <= StartBackMaxM && FMath::Abs(Sd) <= .8 && B == B2 && Sd == Sd2
+				&& InMirror(Back, From, FVector(Sd, 0, B), MirrorConeDeg, StartTooNearM, StartBackMaxM + 1.5);
+			bVaries |= FMath::Abs(B - B0) > .3;
+		}
+		Check(bSpots && bVaries && InMirror(Back, From, FVector(0, 0, 6), MirrorConeDeg, StartTooNearM, StartBackMaxM + 1.5) && InMirror(Back, From, FVector(.5, 0, 9), MirrorConeDeg, StartTooNearM, StartBackMaxM + 1.5)
+			&& !InMirror(Back, From, FVector(0, 0, 3), MirrorConeDeg, StartTooNearM, StartBackMaxM + 1.5) && !InMirror(Back, From, FVector(0, 0, -7), MirrorConeDeg, StartTooNearM, StartBackMaxM + 1.5),
+			TEXT("6 to 9 m behind by the seed (the same each time), inside the mirrors' cone; 3 m (too near) and ahead are not"));
+		// turning round: the body straight behind is far off the view ahead and at a side mirror, within StartTurnDeg when turned to it
+		const FVector Eye(0, 1.6, 0), Body(0, 1.0, 7.5);
+		Check(S47Gaze::OffDeg(Eye, FVector(0, 0, -1), Body) > 150 && S47Gaze::OffDeg(Eye, FVector(-.6, 0, -.8), Body) > StartTurnDeg
+			&& S47Gaze::OffDeg(Eye, FVector(0, 0, 1), Body) <= StartTurnDeg && StartTurnDeg > S47Gaze::GlanceDeg && StartGoneM >= 10,
+			TEXT("only in the mirror: ahead or at a side mirror it is out of sight; turned round to it, it is gone"));
+	}
+	// part 5: the row and the switch
+	{
+		const FDef& D = Def(EAnchor::StartMirror);
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.road.MirrorStart"));
+		Check(FString(D.Id) == TEXT("road:start_mirror") && D.Type == EType::Mirror && D.bWired && D.FromNight == 10 && D.NotBeforeHour == 22 && D.WaitS <= 20
+			&& Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("its row (road:start_mirror, a mirror's, night 10 from 22:00) and s47.road.MirrorStart there, 1 by default"));
+		const bool bWas = S47RoadAnchorsLocal::StartTestOff();
+		S47RoadAnchorsLocal::StartTestOff() = true; const bool bHeldOff = !StartMirrorOn(); S47RoadAnchorsLocal::StartTestOff() = bWas;
+		Check(bHeldOff, TEXT("held off, nothing of it"));
+	}
+	return bOk;
+}
+
 void S47RoadAnchors::ResetSession()
 {
 	using namespace S47RoadAnchorsLocal;
 	Bend().Gaze.End(); Bend() = FBend();
 	Mirror().Gaze.End(); Mirror() = FMirror();
+	StartEnd(Start(), TEXT("session start or Continue")); Start().bWasRun = false; Start().bForced = false; // (its cap stays with the seed)
 	Cache() = FCache();
 }
 
@@ -417,6 +732,7 @@ const TCHAR* S47RoadAnchors::HoldingNow()
 {
 	using namespace S47RoadAnchorsLocal;
 	if (Mirror().bHeld) return Def(EAnchor::Rearview).Id;
+	if (Start().bHeld) return Def(EAnchor::StartMirror).Id;
 	if (Bend().Phase == EPhase::Approach || Bend().Phase == EPhase::Cross) return Def(EAnchor::CountyBend).Id;
 	return nullptr;
 }
@@ -427,7 +743,7 @@ bool S47RoadAnchors::SelfTest(TArray<FString>& Lines)
 	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s road anchors: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
 	// the list
 	{
-		bool bRows = All().Num() == 6, bIds = true, bRanges = true, bOrder = true;
+		bool bRows = All().Num() == 7, bIds = true, bRanges = true, bOrder = true;
 		TSet<FString> Seen;
 		int32 Wired = 0;
 		for (int32 I = 0; I < All().Num(); ++I)
@@ -443,10 +759,10 @@ bool S47RoadAnchors::SelfTest(TArray<FString>& Lines)
 				&& FMath::Abs(D.SeatX) <= HwyHalfM && (D.Type == EType::Mirror || (Flat >= D.SeeMin - D.SeatM && Flat <= D.SeeMax + D.SeatM));
 		}
 		Check(bRows && bIds && bOrder && bRanges && Find(TEXT("road:none")) == nullptr,
-			TEXT("six anchors of ANKERPUNKTER 3.3, ids unique, each Seat on the highway, its Stage within seeing distance, a rest, a wait of at most 20 s, a way out and cover"));
-		Check(Wired == 2 && Def(EAnchor::CountyBend).bWired && Def(EAnchor::Rearview).bWired && Def(EAnchor::CountyBend).Type == EType::Roadside && Def(EAnchor::Rearview).Type == EType::Mirror
+			TEXT("six anchors of ANKERPUNKTER 3.3 and N-42's start mirror, ids unique, each Seat on the highway, its Stage within seeing distance, a rest, a wait of at most 20 s, a way out and cover"));
+		Check(Wired == 3 && Def(EAnchor::CountyBend).bWired && Def(EAnchor::Rearview).bWired && Def(EAnchor::StartMirror).bWired && Def(EAnchor::CountyBend).Type == EType::Roadside && Def(EAnchor::Rearview).Type == EType::Mirror
 			&& Def(EAnchor::WindmillView).Type == EType::Horizon && Def(EAnchor::Wagon23).Type == EType::Roadside,
-			TEXT("two wired (county_bend, rearview), the rest data; the types as the table has them"));
+			TEXT("three wired (county_bend, rearview, start_mirror), the rest data; the types as the table has them"));
 		Check(Def(EAnchor::CountyBend).FromNight <= 7 && Def(EAnchor::Rearview).FromNight >= 8 && Def(EAnchor::Wagon23).FromNight >= 22 && Def(EAnchor::CairnRise).FromNight >= 22,
 			TEXT("the bend open for night 7's crossing; the mirror from week 2; the wagon and the rise in week 4"));
 	}
