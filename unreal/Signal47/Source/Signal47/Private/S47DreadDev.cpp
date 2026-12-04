@@ -4,6 +4,7 @@
 #include "S47EncounterSound.h"
 #include "S47FieldRadio.h"
 #include "S47Main.h"
+#include "S47DreadBlink.h"
 
 // F10 "Dread sound (T)" (DREAD-20261110, Tom: Horror Ambience as the ground under a scary meeting, Horror Screamers cut in the
 // moment something is seen). Each line plays one part by itself, whatever was heard last, so that the levels in
@@ -30,4 +31,12 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
  E.AddFreeform(Group,TEXT("Dread: hit, hunted"),TEXT("the hard hit when one comes for you; three recordings in turn"),[Hit]{Hit(1,TEXT("the hit at a hunt"));});
  E.AddFreeform(Group,TEXT("Dread: a light near"),TEXT("the braam when a landing or the big night is first seen close"),[Hit]{Hit(2,TEXT("the braam for a light near"));});
  E.AddFreeform(Group,TEXT("Dread: a light far off"),TEXT("the swell when a light or a figure is first seen at a distance"),[Hit]{Hit(3,TEXT("the swell for a light far off"));});
+ // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
+ E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]
+ {
+  FS47DreadBlink* B=FS47DreadBlink::Of(M);
+  const bool bOk=B&&FS47DreadBlink::On();
+  if(bOk)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Forced);
+  Tell(bOk,bOk?FString(TEXT("the black moment comes a second after the menu is shut")):FString(TEXT("no Freeform game, or s47.dread.Blink is 0")));
+ });
 }
