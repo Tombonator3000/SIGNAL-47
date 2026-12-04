@@ -293,7 +293,7 @@ namespace S47TownAnchorsLocal
 		switch (D.Act)
 		{
 		case EAct::DoorFigure: Out[0] = A.Drawn + FVector(0, .2, 0); Out[1] = A.Drawn + FVector(0, 1.2, 0); Out[2] = A.Drawn + FVector(0, 2.15, 0); return 3;
-		case EAct::Bell: Out[0] = A.Stage; Out[1] = A.Stage + FVector(0, .45, 0); Out[2] = A.Drawn + FVector(0, .7, 0); return 3;
+		case EAct::Bell: Out[0] = A.Stage; Out[1] = A.Stage + FVector(0, .45, 0); Out[2] = A.Drawn + FVector(0, 1.1, 0); return 3;
 		default: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .5, 0); Out[2] = A.Drawn - FVector(0, .5, 0); return 3;
 		}
 	}
@@ -401,9 +401,10 @@ namespace S47TownAnchorsLocal
 			}
 			break;
 		case EAct::LightSweep:
-			// ROUND2: brighter and cold, at the Seat's eye height through the glass
-			Orb(G, A, .35, 6.5, Cold);
-			if (UPointLightComponent* L = MakeLamp(M, Cold, 9000., 24.)) A.Lamp = L;
+			// ROUND3 (shots T2: a white blob that blew out the window): a small dark body on the lot with dim cold lamps, and one dim cold
+			// lamp under it (shadowed), so it reads as a thing out there at the Seat's eye height through the glass
+			SmallCraft(G, A, 1.2, Cold);
+			if (UPointLightComponent* L = MakeLamp(M, Cold, 1200., 14.)) { L->SetCastShadows(true); A.Lamp = L; }
 			break;
 		case EAct::MarqueeRound:
 			// ROUND2: small dark bodies with a few dim lamps, not glowing balls
@@ -419,9 +420,9 @@ namespace S47TownAnchorsLocal
 			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .76f, .5f), 160., 2.6)) { L->SetCastShadows(true); A.Rim = L; }
 			break;
 		case EAct::Bell:
-			A.Body = Figure(G, A, .62);  // (ROUND2: a small shape, about 1.4 m, in the opening; was .4 and hardly seen)
+			A.Body = Figure(G, A, .78);  // (ROUND3: about 1.8 m in the opening; .4 was hardly seen, .62 read but small)
 			// backlit: a cold light just behind it in the opening (moonlight through the gable), so its edge reads against the bell
-			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.7f, .8f, 1.f), 420., 3.)) A.Rim = L;
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.7f, .8f, 1.f), 700., 3.6)) A.Rim = L;
 			break;
 		case EAct::WindowShadow:
 		{
@@ -429,8 +430,9 @@ namespace S47TownAnchorsLocal
 			A.Body = G.Group(&G.Root());
 			// the shoulders and the body, filling the window's height; the head out of the frame above it (too tall for it)
 			// (ROUND2: as high as the window measured, its head still out of the frame)
-			G.Plane(A.Body, .52, A.ShadowH, Black, FVector(0, -.05 * A.ShadowH, 0));
-			G.Plane(A.Body, .64, .22, Black, FVector(0, A.ShadowH * .4, 0));
+			// (ROUND3: thin boxes, seen from either side, and broader: the body .7 m, the shoulders .9 m)
+			G.Box(A.Body, .7, A.ShadowH, .02, Black, FVector(0, -.05 * A.ShadowH, 0));
+			G.Box(A.Body, .9, .26, .02, Black, FVector(0, A.ShadowH * .38, 0));
 			break;
 		}
 		}
@@ -457,7 +459,7 @@ namespace S47TownAnchorsLocal
 				At += D.Act == EAct::LightOver ? FVector(0, 12. * A.GoAge * A.GoAge, 0) : FVector(0, 4. * A.GoAge, 10. * A.GoAge);
 			A.Drawn = At;
 			G.Root().Position = At;
-			if (D.Act == EAct::LightOver && A.Lights.Num()) { A.Lights[0]->Rotation = FVector(0, A.Age * .35, 0); A.Lights[0]->Apply(); }
+			if (A.Lights.Num()) { A.Lights[0]->Rotation = FVector(0, A.Age * .35, 0); A.Lights[0]->Apply(); }
 			G.Root().Apply();
 			if (A.Craft)
 			{
@@ -466,8 +468,8 @@ namespace S47TownAnchorsLocal
 				Bf.Opacity = In * Out; Bf.Glow = .55 * Breath; Bf.BankDeg = 2. * FMath::Sin(A.Age * .3); Bf.LiftK = .3;
 				A.Craft->Show(M->Web.Get(), uint32(A.Night) * 7919u + 17u, Bf);
 			}
-			SetBright(A, (D.Act == EAct::LightOver ? 1.2 : 4.) * Breath * In * Out);
-			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At - FVector(0, D.Act == EAct::LightOver ? 1. : 0., 0))); L->SetIntensity(float((D.Act == EAct::LightOver ? 2500. : 9000.) * Breath * In * Out)); }
+			SetBright(A, (D.Act == EAct::LightOver ? 1.2 : .9) * Breath * In * Out);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At - FVector(0, 1., 0))); L->SetIntensity(float((D.Act == EAct::LightOver ? 2500. : 1200.) * Breath * In * Out)); }
 			break;
 		}
 		case EAct::MarqueeRound:
@@ -500,7 +502,7 @@ namespace S47TownAnchorsLocal
 		{
 			const FVector ToSeat = FVector(A.Seat.X - A.Stage.X, 0, A.Seat.Z - A.Stage.Z).GetSafeNormal();
 			// (ROUND2: the bell's shape a little in front of the bell, toward the street, so the bell does not hide it)
-			FVector At = D.Act == EAct::Bell ? A.Stage - FVector(0, .75, 0) + ToSeat * .35 : A.Stage;
+			FVector At = D.Act == EAct::Bell ? A.Stage - FVector(0, .95, 0) + ToSeat * .35 : A.Stage;
 			if (D.Act == EAct::Bell && A.Phase == EPhase::Going) At.Y -= FMath::Min(1.5, A.GoAge * 2.5);
 			A.Drawn = At;
 			if (UPointLightComponent* L = A.Rim.Get())
@@ -518,8 +520,11 @@ namespace S47TownAnchorsLocal
 		case EAct::WindowShadow:
 		{
 			const FVector Along(A.Normal.Z, 0, -A.Normal.X);
-			const double K = A.Glide < 0 ? -1. : FMath::Clamp(A.Glide / GlideS, 0., 1.);
-			const double S = FMath::Lerp(-A.GlideHalf, A.GlideHalf, FMath::Max(0., K));
+			// ROUND3 (shots T2: it had glided by before the picture): from the look it stands over the lit window ShadowStandS, a little
+			// left of its middle, then glides on across and out past its edge
+			const double Hold = -.15 * A.GlideHalf;
+			const double K = A.Glide < 0 ? -1. : A.Glide < ShadowStandS ? 0. : FMath::Clamp((A.Glide - ShadowStandS) / GlideS, 0., 1.);
+			const double S = A.Glide < ShadowStandS ? Hold : FMath::Lerp(Hold, A.GlideHalf + .45, K);
 			A.Drawn = A.Stage + Along * S;
 			G.Root().Position = A.Drawn;
 			G.Root().Rotation = FVector(0, FMath::Atan2(A.Normal.X, A.Normal.Z), 0);
@@ -898,7 +903,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	Pose(M, A, Dt);
 	Points(A, Pts);
 	const S47Gaze::FSight S = SightOf(M, Pts, 3, S47Gaze::GlanceDeg, D.SeeMax * 1.6, true);
-	const bool bVisible = D.Act != EAct::WindowShadow || (A.Glide >= 0 && A.Glide < GlideS);
+	const bool bVisible = D.Act != EAct::WindowShadow || (A.Glide >= 0 && A.Glide < ShadowStandS + GlideS);
 	A.Gaze.Tick(Dt, bVisible ? S : S47Gaze::FSight());
 	if (bVisible && A.Phase != EPhase::Going)
 	{
@@ -908,7 +913,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 	}
 	if (A.Phase == EPhase::Shown && !FarEnough(An, D, Rx, Rz))
 	{
-		A.Phase = EPhase::Going; A.GoAge = 0; A.Glide = FMath::Max(A.Glide, GlideS);
+		A.Phase = EPhase::Going; A.GoAge = 0; A.Glide = FMath::Max(A.Glide, ShadowStandS + GlideS);
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came nearer than %.0f m)"), D.Id, D.SeeMin);
 		return;
 	}
@@ -927,7 +932,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 				A.Glide = 0;
 				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the shadow glides across the window (%s, after %.1f s)"), D.Id, S.bInCone && S.bClear ? TEXT("looked at") : TEXT("half the wait gone"), A.W.Wait);
 			}
-			if (A.Glide >= GlideS) { A.Phase = EPhase::Going; A.GoAge = 0; }
+			if (A.Glide >= ShadowStandS + GlideS) { A.Phase = EPhase::Going; A.GoAge = 0; }
 		}
 		else if (A.W.Step(Dt, A.Gaze.Secs, D.WaitS, D.ShowS))
 		{
