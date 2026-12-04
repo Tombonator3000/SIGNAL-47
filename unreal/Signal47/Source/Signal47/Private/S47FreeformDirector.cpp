@@ -114,6 +114,13 @@
 // the feeder's substation stands where the land is the diner's area, not the road's (the play log: "diner (7885 526)"), and the trail's
 // find and the feeder's presence asked for the road's alone. 1: the road's or the diner's, as everything else on the land has it; 0 = old.
 static TAutoConsoleVariable<int32> CVarS47FixTownLightsOnce(TEXT("s47.fix.TownLightsOnce"),1,TEXT("PLAY-1127-D: 1 = the director's own draw never starts farm/town lights twice the same day, whatever the rhythm cooldown says (also after time jumps); 0 = old. F10 forces are untouched."),ECVF_Default);
+// LIGHTS-WITHDRAW-20261204 (blind critic d256: the Peak's echo at 00:41 stood over the land for an hour of the clock, "a wall"; static
+// hanging lights kill the scare): the low lights over a place (farm_lights, town_lights, the Peak's) have a bounded life on the player's
+// ground. Up there and not held for the player (Dale's task or the lure's hook, EVENTS-WAIT-20261127, keep them as before; nor the mesa
+// anchor's or scenario A's flat, which have their own), after s47.lights.WithdrawGameMin game minutes (and 20 s at least, the gaze's
+// window) they go straight up, staggered, as when the player comes near, and are gone; the marks are left under them as before.
+static TAutoConsoleVariable<int32> CVarS47LightsWithdraw(TEXT("s47.lights.Withdraw"),1,TEXT("LIGHTS-WITHDRAW-20261204 (critic d256): 1 the low lights over a place (farm/town lights, the Peak's) seen on the player's ground and not held for him go straight up and out after s47.lights.WithdrawGameMin game minutes (20 s at least); 0 = as before: they hang their whole visit."),ECVF_Default);
+static TAutoConsoleVariable<float> CVarS47LightsWithdrawGameMin(TEXT("s47.lights.WithdrawGameMin"),8.f,TEXT("LIGHTS-WITHDRAW-20261204: the game minutes the low lights stand on the player's ground before they go up (s47.lights.Withdraw 1)."),ECVF_Default);
 static TAutoConsoleVariable<int32> CVarS47PlaceFeederArrival(TEXT("s47.place.FeederArrival"),1,TEXT("TOMTEST-20261125: 1 the remote feeder's find (WORTH A LOOK) and its presence work in the diner's area too, where the substation stands; 0 = old: the road's area only."),ECVF_Default);
 static bool S47FeederLand(const FString& Area){return Area==TEXT("road")||(CVarS47PlaceFeederArrival.GetValueOnGameThread()!=0&&Area==TEXT("diner"));}
 
@@ -1107,7 +1114,7 @@ bool FS47FreeformDirector::Start(const FString& Id,bool Forced)
  if(Id==TEXT("service_presence"))ServiceDoorSpent(); // LOOP-R10B: it has come; the door that drew it has nothing to give back
  IncidentSerial=FMath::Min(1000000000,IncidentSerial+1);IncidentId=FString::Printf(TEXT("%s.day%d.%d"),*Id,M->Freeform->Day(),IncidentSerial);TaggedShot.Empty();TaggedQuality=0;
  for(int32& Logged:OrbStopLogged)Logged=-1;
- bForcedEvent=Forced;bFeltForced=Forced;bPeakAct=bPeakLights=false;OrbFleeAge=-1;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
+ bForcedEvent=Forced;bFeltForced=Forced;bPeakAct=bPeakLights=false;OrbFleeAge=-1;LightsShownClock=-1;bLightsWithdrew=false;Event=Id;Age=SoundAt=0;Stage=0;Variant=Random.RandRange(0,2);bSeen=bPhoto=bControlled=bCompared=false;PhotoId.Empty();bApplied=bEffectsApplied=bChoiceStored=false;Scene=M->Web->Area();
  bCarTaken=false;CarStage=0;CarLightClock=-1;
  // FIX-20261110 (Tom, point 2: the generator's use, tied to what happens here): what crosses over SARO takes the mains first. The
  // event waits out the sag (Step), which is the operator's time to get to the standby generator; then it comes, in the dark or not.
@@ -2262,7 +2269,21 @@ void FS47FreeformDirector::Step(double Dt)
     S47PhotoGaze::Stands(TEXT("farm:mesa_light"),FS47FreeformSession::NightOf(M->Freeform->Clock()),MesaPts,S47FarmAnchors::MesaKeepM*200.+RiseGoneM*100.,500.,TArrayView<UPrimitiveComponent* const>(),S47FarmAnchors::PlayerIndoors(M));
    }
   }
-  if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,S47FarmAnchors::MesaSeenOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
+  // LIGHTS-WITHDRAW-20261204 (s47.lights.Withdraw): a bounded life on the player's ground, then up and out (see the cvar)
+  if(CVarS47LightsWithdraw.GetValueOnGameThread()!=0&&OrbFleeAge<0&&!bMesaHeld&&!bAOrbsVisit&&SameScene()&&M->Freeform)
+  {
+   const double WClock=M->Freeform->Clock();
+   const FS47Predecessor* WDale=M->Freeform->Predecessor.Get();
+   const bool bWTold=WDale&&WDale->Ask().Kind==TEXT("lights")&&WDale->Ask().Place==LightPlace&&FS47Predecessor::TaskOpenAt(WDale->Ask(),WClock);
+   if(bWTold||LureHoldsHere())LightsShownClock=-1; // held for the player (EVENTS-WAIT-20261127, HOOK-WAITS-20261203): as before
+   else if(LightsShownClock<0||WClock<LightsShownClock)LightsShownClock=WClock;
+   else if(Age>=20&&WClock-LightsShownClock>=FMath::Max(1.f,CVarS47LightsWithdrawGameMin.GetValueOnGameThread())*60.)
+   {
+    OrbFleeAge=0;bLightsWithdrew=true;
+    UE_LOG(LogTemp,Display,TEXT("S47: lights withdraw: %s over %s went up after %.1f game min on the player's ground (%.1f s; s47.lights.Withdraw)"),*Event,*LightPlace,(WClock-LightsShownClock)/60.,Age);
+   }
+  }
+  if(OrbFleeAge>=0){OrbFleeAge+=Dt;if(OrbFleeAge>=FarmFleeSeconds){Finish(bPhoto,bLightsWithdrew?FString::Printf(TEXT("Several lights hung low over %s, then went straight up and were gone."),*LightPlaceTitle(LightPlace)):S47FarmAnchors::MesaSeenOut(IncidentSerial)?FString::Printf(TEXT("Several lights hung low in front of the mesa beyond %s, then went straight up while I watched."),*LightPlaceTitle(LightPlace)):FString::Printf(TEXT("Several lights hung low over %s, then went straight up as I came near."),*LightPlaceTitle(LightPlace)));return;}}
   // Seen first: however close the tip finds the player, the lights have time to come up.
   else if(!bMesaHeld&&Age>=14&&SameScene()&&FVector2D(M->Player->Pos.X-Anchor.X,M->Player->Pos.Z-Anchor.Z).Size()<FarmFleeRange)
   {OrbFleeAge=0;UE_LOG(LogTemp,Display,TEXT("S47: farm lights left at %.1f s"),Age);}
@@ -2511,7 +2532,7 @@ void FS47FreeformDirector::Finish(bool Evidence,const FString& Text)
  {
   // TOM-REPORTED-20261117: seen there (come near enough that they went up, OrbFleeAge: in the scene and in range; or photographed):
   // the report is done (ReportDone). Lights seen far off from somewhere else do not count.
-  if(bPhoto||OrbFleeAge>=0)ReportWitnessed=LightPlace;
+  if(bPhoto||(OrbFleeAge>=0&&!bLightsWithdrew))ReportWitnessed=LightPlace; // (LIGHTS-WITHDRAW-20261204: gone up for their time is not come near)
   // Their marks where they were, at whichever place that was: the farm's pasture as any other.
   const FS47EventPlaces* Places=PlacesOf(M);const FS47EventPlace* P=Places?Places->Find(LightPlace):nullptr;
   // LOOP-R10B: the barn already heard: the farm's marks are by its door, and something waits there

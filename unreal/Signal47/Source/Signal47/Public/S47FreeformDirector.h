@@ -381,6 +381,9 @@ private:
  void StepOwed();
  void StepBarn(); // LOOP-R4C
  double LightsBegan=-1;bool LightsHeldSaid=false; // EVENTS-WAIT-20261127: the clock the low lights were rung in (not saved: a Continue lets them go at their time)
+ // LIGHTS-WITHDRAW-20261204 (s47.lights.Withdraw): the game clock the low lights were first up on the player's ground and not held for him
+ // (-1 none yet), and whether they went up for their time, not for the player coming near (not saved: a Continue counts again)
+ double LightsShownClock=-1;bool bLightsWithdrew=false;
  double BarnFrom=-1; // LOOP-R4C: the clock farm_lights began, until the barn has been heard (not saved: a reload lets it go)
  // LOOP-R10B: the barn heard (its clock, -1 none), where its door is (SARO), and whether the player went to it; saved ("barnWatch").
  double BarnHeardAt=-1;FVector BarnDoorAt=FVector::ZeroVector;bool bBarnMet=false;
