@@ -80,6 +80,9 @@ static TAutoConsoleVariable<int32> CVarS47WardRulesDay2(TEXT("s47.ward.RulesDay2
 // TOMTEST-20261125 (Tom, 0.9.208: the control room phone rang, and said so, while he was at the Alderete barn, ~500 m off): a ring is
 // heard and toasted only within this many metres of the control room phone (positional); away from it, it rings unheard. 0 = old.
 static TAutoConsoleVariable<float> CVarS47PhoneRingEarshot(TEXT("s47.phone.RingEarshot"),40.f,TEXT("TOMTEST-20261125: metres from the control room phone within which its ring is heard and told (positional); away it rings unheard. 0 = old: heard anywhere in SARO's area, not placed"),ECVF_Default);
+static TAutoConsoleVariable<int32> CVarS47SaveDaleTask(TEXT("s47.save.DaleTask"),1,TEXT("N-29 (RANKING-3): 1 Dale's open task (where he sent the player, until when, said, reached, lapsed) is saved and kept over Continue, so his word still comes at the place, reaching it still counts and the next call-through still waits for it; a task past its noon is dropped at the load. No line is said again. 0: as before (not saved, gone after Continue)."),ECVF_Default);
+static int32 ForceDaleTask=-1; // N-29: the self-test's hold
+static bool DaleTaskOn(){return ForceDaleTask>=0?ForceDaleTask!=0:CVarS47SaveDaleTask.GetValueOnGameThread()!=0;}
 
 static_assert(FS47Predecessor::CarriedWarn==S47PredecessorText::CarriedWarn,"Ward names the carried line's limit from the same sum");
 static_assert(FS47Predecessor::TakenTooOften==3,"WeekNote's words for three stretches of lost time follow TakenTooOften");
@@ -256,7 +259,7 @@ int32 FS47Predecessor::Known() const
 }
 
 // ---------- a game's life ----------
-void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
+void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today,double Clock)
 {
  Stop();Life=MakeShared<uint8>(0);
  Seen.Reset();HeardOf.Reset();Tray.Reset();Outcome=EOutcome::None;bLeft=bPayReturned=bLetterTold=bRinging=bRingHeard=bRingToasted=bClosed=bStowed=bSawTutorial=bLegacyReprieve=bLegacyRead=false;CloseDay=0;LeftDay=0;LeftClock=0;NewsIn=8;TakenAtReprieve=GoneNoticed=KeptDay=0;bOutcomeRead=false;ReadDay=0;CreditsDay=0;Salute.Reset();SaluteTime=0;SaluteStage=0;RingLeft=0;NoraNext=0;RadioOffDay=-1;NoraState=0;DaleDay=0;bBound=bBoundLand=false;
@@ -295,6 +298,10 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today)
   // LOOP-R12A-20261117: the day the letter was read; a save from before, read already, counts its assessment day
   ReadDay=FMath::Clamp(S47J::Int(Saved,TEXT("readDay")),0,36500);if(ReadDay<=0&&bOutcomeRead)ReadDay=AssessDay;if(!bOutcomeRead)ReadDay=0;
   CreditsDay=FMath::Clamp(S47J::Int(Saved,TEXT("creditsDay")),0,36500); // TOM-1127-23 (optional; an older save's seen credits: StepAfterAssess)
+  // N-29 (s47.save.DaleTask; optional: an older save has none and starts with no task, as before): his open task, the state only
+  if(DaleTaskOn()&&AskLoad(S47J::Obj(Saved,TEXT("daleAsk")),Clock,Asked))
+   UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's task kept over Continue (check %s at %s, until clock %.0f%s)"),*Asked.Kind,*Asked.Place,Asked.Until,
+    Asked.bSaid||Asked.bReached||Asked.bLapsed?TEXT(", already over"):TEXT(""));
   // A "Not yet" from before M7 moved only the day (critic round 5): the times taken it gave the nights back at are taken on the first
   // Step, so that it is not undone the next morning.
   bLegacyReprieve=!Saved->HasField(TEXT("reprieve"))&&Outcome==EOutcome::None&&AssessDay>FirstAssessDay();
@@ -368,6 +375,7 @@ S47J::FObj FS47Predecessor::Save() const
  // LOOP-R4A-20261117 (optional: an older save has neither)
  if(Order.Kind>=0){auto W=S47J::New();S47J::Set(W,TEXT("week"),Order.Week);S47J::Set(W,TEXT("kind"),Order.Kind);S47J::Set(W,TEXT("base"),Order.Base);S47J::Set(W,TEXT("due"),Order.Due);S47J::Set(W,TEXT("done"),Order.bDone);S47J::Set(O,TEXT("order"),W);}
  if(OrdersDone>0)S47J::Set(O,TEXT("ordersKept"),OrdersDone);
+ if(DaleTaskOn()&&Asked.IsSet())S47J::Set(O,TEXT("daleAsk"),AskSave(Asked)); // N-29 (optional)
  if(!S47Dread30::Live().Done.IsEmpty()||S47Dread30::Live().PlanNight>0)S47J::Set(O,TEXT("dread"),S47Dread30::Save()); // DREAD-LEDGER-20261202 (optional; kept as loaded with s47.dread.Ledger 0, so switching it on never repeats a variant)
  if(const S47J::FObj Haunt=S47DreadHaunt::Save();Haunt.IsValid())S47J::Set(O,TEXT("haunt"),Haunt); // DREAD-SETS-20261202 (optional: only when there is something)
  return O;
@@ -851,6 +859,31 @@ FS47Predecessor::FDaleAsk FS47Predecessor::AskAt(const US47Main* InMain,const TC
 double FS47Predecessor::NoonAfter(double Clock)
 {
  return (FMath::FloorToDouble((Clock-8*3600.)/86400.)+1)*86400.+12*3600.;
+}
+// N-29: his task in a save, and back (dropped once its noon has passed at the clock loaded; a clock below 0: not known, kept)
+S47J::FObj FS47Predecessor::AskSave(const FDaleAsk& A)
+{
+ auto O=S47J::New();
+ S47J::Set(O,TEXT("kind"),A.Kind);S47J::Set(O,TEXT("place"),A.Place);if(!A.Region.IsEmpty())S47J::Set(O,TEXT("region"),A.Region);
+ S47J::Set(O,TEXT("x"),A.X);S47J::Set(O,TEXT("z"),A.Z);S47J::Set(O,TEXT("radius"),A.Radius);S47J::Set(O,TEXT("until"),A.Until);
+ if(A.DueBy>0)S47J::Set(O,TEXT("dueBy"),A.DueBy);
+ if(A.bSaid)S47J::Set(O,TEXT("said"),true);if(A.bReached)S47J::Set(O,TEXT("reached"),true);if(A.bLapsed)S47J::Set(O,TEXT("lapsed"),true);
+ return O;
+}
+bool FS47Predecessor::AskLoad(const S47J::FObj& O,double Clock,FDaleAsk& Out)
+{
+ if(!O.IsValid())return false;
+ FDaleAsk A;
+ A.Kind=S47J::Str(O,TEXT("kind"));A.Place=S47J::Str(O,TEXT("place"));A.Region=S47J::Str(O,TEXT("region"));
+ A.X=S47J::Num(O,TEXT("x"));A.Z=S47J::Num(O,TEXT("z"));A.Radius=S47J::Num(O,TEXT("radius"),45);A.Until=S47J::Num(O,TEXT("until"));A.DueBy=S47J::Num(O,TEXT("dueBy"));
+ A.bSaid=S47J::Bool(O,TEXT("said"));A.bReached=S47J::Bool(O,TEXT("reached"));A.bLapsed=S47J::Bool(O,TEXT("lapsed"));
+ if(!A.IsSet()||A.Place.IsEmpty()||!FMath::IsFinite(A.X)||!FMath::IsFinite(A.Z)||!FMath::IsFinite(A.Radius)||A.Radius<=0||!FMath::IsFinite(A.Until)||A.Until<=0||!FMath::IsFinite(A.DueBy))return false;
+ if(FMath::IsFinite(Clock)&&Clock>=0&&Clock>=A.Until)
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: predecessor: Dale's task %s at %s was past its time at the load (until clock %.0f, clock %.0f): dropped"),*A.Kind,*A.Place,A.Until,Clock);
+  return false;
+ }
+ Out=A;return true;
 }
 bool FS47Predecessor::AskHolds(const FDaleAsk& A,double Clock){return A.IsSet()&&!A.bSaid&&FMath::IsFinite(Clock)&&Clock<A.Until;}
 bool FS47Predecessor::AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Player)
@@ -2470,6 +2503,30 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
    FS47Predecessor::NoteAsk(nullptr,A);
    Mem.Begin(nullptr,false,1);
    Check(bFirst&&bLatest&&!Mem.Ask().IsSet(),TEXT("DALEHINT: the ask is remembered, the latest replaces the one before, and a game's start clears it"));
+   // N-29 (s47.save.DaleTask): the open task over a Save and a Begin (a Continue), its noon dropping it; an older save has none
+   {
+    IConsoleVariable* DtCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.DaleTask"));
+    const int32 WasForce=ForceDaleTask;ForceDaleTask=1;
+    FS47Predecessor Out(nullptr);Out.Begin(nullptr,false,3);FDaleAsk Mill=A;Mill.Kind=TEXT("mill");Mill.Place=TEXT("windmill");Mill.Region=TEXT("alderete");Mill.Radius=40;Mill.DueBy=Said+5400;
+    Out.TestAsk(Mill,Said);
+    const S47J::FObj Kept=S47J::Read(S47J::Write(Out.Save()));
+    FS47Predecessor Back(nullptr);Back.Begin(Kept,false,3,Said+1200);
+    const FDaleAsk& R=Back.Ask();
+    const bool bRound=S47J::Obj(Kept,TEXT("daleAsk")).IsValid()&&R.Kind==TEXT("mill")&&R.Place==TEXT("windmill")&&R.Region==TEXT("alderete")&&R.X==Mill.X&&R.Z==Mill.Z&&R.Radius==40
+     &&R.Until==Mill.Until&&R.DueBy==Mill.DueBy&&!R.bSaid&&!R.bReached&&!R.bLapsed&&TaskOpenAt(R,Said+1200);
+    FS47Predecessor Late(nullptr);Late.Begin(Kept,false,4,Mill.Until+1);
+    FS47Predecessor Unknown(nullptr);Unknown.Begin(Kept,false,3);
+    auto OldJ=S47J::Read(S47J::Write(Out.Save()));OldJ->RemoveField(TEXT("daleAsk"));FS47Predecessor Older(nullptr);Older.Begin(OldJ,false,3,Said+60);
+    FS47Predecessor None(nullptr);None.Begin(nullptr,false,3);
+    const bool bDrop=!Late.Ask().IsSet()&&Unknown.Ask().IsSet()&&!Older.Ask().IsSet()&&!None.Save()->HasField(TEXT("daleAsk"));
+    ForceDaleTask=0;
+    FS47Predecessor Off(nullptr);Off.Begin(Kept,false,3,Said+1200);
+    const bool bOff=!Off.Ask().IsSet()&&!Out.Save()->HasField(TEXT("daleAsk"));
+    ForceDaleTask=WasForce;
+    Check(bRound,TEXT("N-29, a: Dale's open task survives a Save and a Begin (place, radius, noon, due-by, still open), nothing said again"));
+    Check(bDrop,TEXT("N-29, b: a task past its noon at the load is dropped; an older save without the key, or none, starts with no task"));
+    Check(bOff&&DtCv&&DtCv->GetInt()==1,TEXT("N-29, c: s47.save.DaleTask default 1; 0 neither saves nor restores it, as before"));
+   }
    Check(!AskAt(nullptr,TEXT("lights"),TEXT("saucer_rock"),true,1,2).IsSet()&&!AskAt(nullptr,TEXT("lights"),TEXT("farm")).IsSet()
     &&AskAt(nullptr,TEXT("carcass"),TEXT("farm"),true,1,2).Radius==45&&AskAt(nullptr,TEXT("mill"),TEXT("windmill"),true,1,2,40).Radius==40
     &&!WillAsk(nullptr,FDaleAsk())&&static_cast<bool>(WillAsk(nullptr,AskAt(nullptr,TEXT("shack"),TEXT("shack"),true,1,2))),
