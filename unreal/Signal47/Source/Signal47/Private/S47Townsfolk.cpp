@@ -14,6 +14,7 @@
 #include "S47Places.h"
 #include "S47RadioTips.h"
 #include "S47Script.h"
+#include "S47TownAnchors.h"
 #include "S47TownDay.h"
 #include "S47TownUse.h"
 #include "S47Town.h"
@@ -148,6 +149,8 @@ namespace S47TownsfolkLocal
 		TEXT("The cook is working the counter and the grill both. \"She's not in. Don't ask me.\""),
 		TEXT("The substation is locked and the patrol car is gone. A note on the door: CALL SOCORRO."),
 		TEXT("A girl from the high school is minding the register. \"He hasn't been in. He left the lights on.\"") };
+	// N-17 (s47.town.Witness17): the attendant taken under the light on night 17: nobody at the counter, the till left open, a note.
+	const TCHAR* const WitnessNoteText = TEXT("Nobody behind the counter. The lights are on and the till is open. A note taped to the door, in pencil: GONE OUT. LEAVE IT ON THE COUNTER.");
 	FFour GonePost = {
 		TEXT("The night window is shut. A card in it: BACK SOON. Under it, in another hand: SINCE {b}."),
 		TEXT("The cook is working the counter as well as the grill. \"She's not in. Don't ask me.\""),
@@ -258,6 +261,7 @@ void FS47Townsfolk::Begin(const S47J::FObj& Saved)
 				const auto X = V->AsObject(); FGone G;
 				G.Who = S47J::Str(X, TEXT("who")); G.Place = S47J::Str(X, TEXT("place")).Left(64);
 				G.Day = FMath::Clamp(S47J::Int(X, TEXT("day")), 0, 1000000); G.Back = FMath::Clamp(S47J::Int(X, TEXT("back")), 0, 1000000);
+				G.bLight = S47J::Bool(X, TEXT("light"));
 				if (People().Contains(G.Who) && G.Day > 0) Out.Add(G);
 			}
 		};
@@ -314,7 +318,7 @@ S47J::FObj FS47Townsfolk::Save() const
 	{
 		if (List.IsEmpty()) return;
 		TArray<TSharedPtr<FJsonValue>> A;
-		for (const FGone& G : List) { auto X = S47J::New(); S47J::Set(X, TEXT("who"), G.Who); if (!G.Place.IsEmpty()) S47J::Set(X, TEXT("place"), G.Place); S47J::Set(X, TEXT("day"), G.Day); S47J::Set(X, TEXT("back"), G.Back); A.Add(MakeShared<FJsonValueObject>(X)); }
+		for (const FGone& G : List) { auto X = S47J::New(); S47J::Set(X, TEXT("who"), G.Who); if (!G.Place.IsEmpty()) S47J::Set(X, TEXT("place"), G.Place); S47J::Set(X, TEXT("day"), G.Day); S47J::Set(X, TEXT("back"), G.Back); if (G.bLight) S47J::Set(X, TEXT("light"), true); A.Add(MakeShared<FJsonValueObject>(X)); }
 		O->SetArrayField(Key, A);
 	};
 	WriteList(TEXT("gone"), Gone); WriteList(TEXT("returned"), Returned);
@@ -349,12 +353,13 @@ bool FS47Townsfolk::Has(const FString& Key) const
 	return Returned.ContainsByPredicate([&](const FGone& G) { return G.Who == Who && Today <= G.Back + 3; });
 }
 
-bool FS47Townsfolk::Vanish(const FString& Who, const FString& Place)
+bool FS47Townsfolk::Vanish(const FString& Who, const FString& Place, int32 BackDay, int32 OnDay, bool bUnderLight)
 {
 	if (!People().Contains(Who) || !Gone.IsEmpty() || !M || !M->Freeform) return false;
 	FS47FreeformSession& F = *M->Freeform;
 	// After 08:00 it counts from the day it was noticed; before, from the day the night belongs to.
-	FGone G; G.Who = Who; G.Place = Place.Left(64); G.Day = F.Day(); G.Back = G.Day + DaysAway(F.Seed(), Who, G.Day);
+	FGone G; G.Who = Who; G.Place = Place.Left(64); G.Day = OnDay > 0 ? OnDay : F.Day(); G.Back = BackDay > G.Day ? BackDay : G.Day + DaysAway(F.Seed(), Who, G.Day);
+	G.bLight = bUnderLight;
 	Returned.RemoveAll([&Who](const FGone& R) { return R.Who == Who; });
 	Gone.Add(G);
 	LastVanishDay = G.Day;
@@ -626,9 +631,16 @@ FString FS47Townsfolk::CounterLine(const FString& Who)
 {
 	const int32 I = S47TownsfolkLocal::Index(Who);
 	if (I < 0) return FString();
-	if (Away(Who)) return S47TownsfolkLocal::GoneMinding[I];
+	if (Away(Who))
+	{
+		// N-17 (s47.town.Witness17 0: the minding line as before)
+		const FGone* G = Gone.FindByPredicate([&Who](const FGone& X) { return X.Who == Who; });
+		if (G && G->bLight && Who == TEXT("attendant") && S47TownAnchors::Witness17On()) return WitnessNote();
+		return S47TownsfolkLocal::GoneMinding[I];
+	}
 	return Gossip(Who);
 }
+const TCHAR* FS47Townsfolk::WitnessNote() { return S47TownsfolkLocal::WitnessNoteText; }
 
 bool FS47Townsfolk::ShowAway(const FString& Who)
 {
@@ -818,6 +830,23 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 			TEXT("who is gone, who came back and what was said survive a Continue, and the town's figures know who is gone"));
 		B.Stop();
 		Check(!AwayNow(TEXT("deputy")), TEXT("out of Freeform nobody is kept away"));
+		// N-17: taken under the light: kept over a Continue; the counter has nobody and a note on the door (with the cvar), else the minding line
+		{
+			FS47Townsfolk W(nullptr);
+			FGone A; A.Who = TEXT("attendant"); A.Place = TEXT("gas"); A.Day = 17; A.Back = 19; A.bLight = true; W.Gone.Add(A);
+			FS47Townsfolk Wb(nullptr); Wb.Begin(S47J::Read(S47J::Write(W.Save())));
+			const bool bKept = Wb.Gone.Num() == 1 && Wb.Gone[0].bLight && Wb.Gone[0].Back == 19 && Wb.Gone[0].Day == 17;
+			const bool bOn = S47TownAnchors::Witness17On();
+			const FString Line = Wb.CounterLine(TEXT("attendant"));
+			const bool bNote = bOn ? Line == WitnessNote() : Line == FString(GoneMinding[0]);
+			W.Gone[0].bLight = false;
+			const TArray<TSharedPtr<FJsonValue>> Plain = S47J::Arr(W.Save(), TEXT("gone"));
+			const bool bPlain = W.CounterLine(TEXT("attendant")) == FString(GoneMinding[0]) && Plain.Num() == 1 && Plain[0] && Plain[0]->Type == EJson::Object
+				&& !Plain[0]->AsObject()->HasField(TEXT("light"));
+			Wb.Stop();
+			Check(bKept && bNote && bPlain && !AwayNow(TEXT("attendant")),
+				TEXT("N-17 witness17: the attendant taken under the light on day 17, back day 19, kept over a Continue; his counter's line the note on the door (s47.town.Witness17), the minding line otherwise"));
+		}
 		FS47Townsfolk None(nullptr); None.Begin(nullptr);
 		Check(None.Save()->Values.Num() == 0 && !None.Vanish(TEXT("nobody"), FString()), TEXT("an older save has nobody gone and writes nothing; only the four can go"));
 	}
@@ -828,7 +857,7 @@ bool FS47Townsfolk::SelfTest(TArray<FString>& Lines)
 		for (const auto* Set : { &GoneLines, &SelfBackLines, &BackLines, &RumorLines, &DoorRumorLines, &FigureRumorLines, &StockRumorLines, &TipLines, &FoundLines, &HelpLines, &TakenLines, &SheriffCarLines, &HearLines, &SpacemanLines, &LureLines, &TourLines, &PrintLines, &GoneMinding, &GonePost })
 			for (int32 I = 0; I < 4; ++I) All.Add((*Set)[I]);
 		for (int32 I = 0; I < 4; ++I) { All.Add(Chatter[I][0]); All.Add(Chatter[I][1]); }
-		All.Add(GraveLine); All.Add(GraveSeenLine);
+		All.Add(GraveLine); All.Add(GraveSeenLine); All.Add(WitnessNoteText);
 		for (const TCHAR* Said : All)
 		{
 			FString Word;

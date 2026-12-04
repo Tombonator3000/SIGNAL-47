@@ -11,6 +11,8 @@
 #include "S47DoorVisit.h"
 #include "S47EventPlaces.h"
 #include "S47OpenLand.h"
+#include "S47TownAnchors.h"
+#include "S47TownDay.h"
 #include "S47Omen.h"
 #include "S47Soundscape.h"
 #include "S47FarmHouse.h"
@@ -883,6 +885,20 @@ void FS47DevFreeform::AddHighway(FS47DevEvents& E)
 void FS47DevFreeform::AddTaken(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Taken: every way");
+ // N-17 (s47.town.Witness17): night 17, 22:30, on the diner's lot looking across at the pumps: the attendant walks out under the light
+ // and, looked at 2 s, is taken (back on day 19). The night's own act decides (once a night, its loud book); for pictures and the log.
+ E.AddFreeform(G,TEXT("Witness: the attendant under the light (night 17)"),TEXT("night 17, 22:30, the diner's lot; look at the pumps 2 s"),[this]
+ {
+  FStage Stage;Stage.Day=S47TownAnchors::WitnessNight;Stage.From=22.5;Stage.To=23;Stage.Area=TEXT("diner");
+  Stage.Where=[]{const S47TownAnchors::FAnchor& A=S47TownAnchors::Get(S47TownAnchors::EAnchor::GasForecourt);const FVector P=S47OpenLand::FromRoad(TEXT("diner"),A.SeatX,A.SeatZ);return FVector2D(P.X,P.Z);};
+  Go(Stage,[this]
+  {
+   if(!M->Player)return;
+   if(const S47TownDay::FSpot* Pumps=S47TownDay::Spot(TEXT("gas.pumps")))AimAt(FVector(Pumps->X,M->Player->FloorY+3.,Pumps->Z));
+   const bool bOn=S47TownAnchors::Witness17On()&&S47TownAnchors::On();
+   Tell(bOn,bOn?TEXT("Night 17 from the diner's lot. The light comes over the pumps and the attendant walks out under it. Look at it for 2 seconds."):TEXT("s47.town.Witness17 or s47.anchor.Town is 0: only the light, or nothing"),9);
+  });
+ });
  for(int32 Who=0;Who<3;++Who)
  {
   const FString Name=TakerNames[Who];

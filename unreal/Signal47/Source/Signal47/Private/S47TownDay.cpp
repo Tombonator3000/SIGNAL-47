@@ -348,6 +348,7 @@ namespace S47TownDayLocal
  TWeakObjectPtr<US47Main> Main;
  bool bActive = false;
  TMap<FString, FWalker> Walkers;
+ TMap<FString, FString> Holds; // N-17: day key -> the spot it is held at (S47TownDay::HoldAt)
  TMap<FString, TArray<S47TownDay::FRow>> Plans;
  int32 PlanDay = -1, PlanSeed = 0; double PlanAge = 0, LastClock = -1, Hour = 0;
  TWeakObjectPtr<UStaticMeshComponent> LunchBox; bool bLunchBuilt = false, bLunchOn = false;
@@ -1006,7 +1007,7 @@ void S47TownDay::Stop()
  }
  for (const auto& Pair : Lamp) S47CalicheAccess::SetRoomLamp(Pair.Key, 1);
  if (auto* C = LunchBox.Get()) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
- bActive = false; bLunchOn = false; Walkers.Reset(); Plans.Reset(); Lamp.Reset(); BodyShown.Reset(); PlanDay = -1; LastClock = -1;
+ bActive = false; bLunchOn = false; Walkers.Reset(); Plans.Reset(); Lamp.Reset(); BodyShown.Reset(); Holds.Reset(); PlanDay = -1; LastClock = -1;
 }
 
 void S47TownDay::Step(US47Main* M, double Dt)
@@ -1062,7 +1063,8 @@ void S47TownDay::Step(US47Main* M, double Dt)
    W.Age += Dt;
    continue;
   }
-  const FString Want = SpotIn(Plans.FindRef(Who), Hour);
+  const FString* Held = Holds.Find(Who);
+  const FString Want = Held && SpotOf(*Held) ? *Held : SpotIn(Plans.FindRef(Who), Hour);
   const FSpot* To = SpotOf(Want);
   if (!To) continue;
   if (To->Kind == FSpot::Anchor && !W.bAnchor) continue; // not stood anywhere yet: next frame
@@ -1239,6 +1241,21 @@ bool S47TownDay::HoldForTalk(const FString& Role, bool bHold, double FaceX, doub
  W->bTalk = bHold; W->TalkFor = 0; W->TalkAt = FVector2D(FaceX, FaceZ);
  return true;
 }
+void S47TownDay::HoldAt(const FString& Role, const FString& SpotId)
+{
+ using namespace S47TownDayLocal;
+ const FString Key = DayKey(Role);
+ if (SpotId.IsEmpty()) Holds.Remove(Key); else Holds.Add(Key, SpotId);
+}
+FString S47TownDay::HeldAt(const FString& Role) { return S47TownDayLocal::Holds.FindRef(S47TownDayLocal::DayKey(Role)); }
+bool S47TownDay::StandsAt(const FString& Role, const FString& SpotId, FVector2D* OutAt)
+{
+ using namespace S47TownDayLocal;
+ const FWalker* W = bActive ? Walkers.Find(DayKey(Role)) : nullptr;
+ if (!W || !W->bPlaced || W->bHidden || W->Arrived != SpotId || W->Target != SpotId || W->Path.Num() > 0 || FS47Townsfolk::AwayNow(FolkOf(DayKey(Role)))) return false;
+ if (OutAt) *OutAt = W->At;
+ return true;
+}
 bool S47TownDay::OnTheWay(const FString& Role)
 {
  using namespace S47TownDayLocal;
@@ -1372,6 +1389,18 @@ bool S47TownDay::SelfTest(TArray<FString>& Lines)
   for (double H = 0; H < 24; H += .5) bGas &= PlaceOf(SpotIn(G, H)) == TEXT("gas");
  }
  Check(bCover, TEXT("every plan covers the whole day with known spots, no gaps"));
+ {
+  // N-17 (s47.town.Witness17): the attendant held at the pumps, his day waiting; let go, his day again
+  const TMap<FString, FString> Was = Holds;
+  HoldAt(TEXT("attendant"), TEXT("gas.pumps"));
+  const bool bHeld = HeldAt(TEXT("attendant")) == TEXT("gas.pumps");
+  HoldAt(TEXT("attendant"), FString());
+  const bool bFree = HeldAt(TEXT("attendant")).IsEmpty();
+  Holds = Was;
+  const FSpot* Pumps = Spot(TEXT("gas.pumps"));
+  Check(bHeld && bFree && Pumps && Pumps->Kind == FSpot::Stand && PlaceOf(TEXT("gas.pumps")) == TEXT("gas"),
+   TEXT("N-17 witness17: the attendant can be held standing at the pumps (gas.pumps, out of doors at the station) and let go to his day"));
+ }
  Check(bOffice10, TEXT("the sheriff is at the substation at 10:00 on a weekday") + (Why.IsEmpty() ? FString() : TEXT(" (") + Why + TEXT(")")));
  Check(bHome23 && bEvening && bNight, TEXT("and at home at 20:00, 23:00 and 02:00 (no round)"));
  Check(bLunch, TEXT("at the Mesa Diner at 12:18 on a weekday"));
