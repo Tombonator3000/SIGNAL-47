@@ -62,6 +62,20 @@ namespace
 	// spread exponentially over the reach, so 1200 m gives slices 4 to 9 m thick right by the eye (FILMLOOK_OPPSKRIFT.md); past the
 	// reach the analytic height fog draws the air.
 	TAutoConsoleVariable<float> CvCalicheVolReach(TEXT("s47.fog.CalicheVolReach"), 1200.f, TEXT("FOG4: the volumetric fog's reach in Caliche in metres (1200: as approved; at least 140, SARO's)."));
+	// FOG-MORE-20261204 (Tom 4 Dec: «hvis FSSS koster lite, bruk mer av det, ikke bare på Epic/Cinematic»): Fog Screen Space Scattering
+	// everywhere at dusk and night, not only at SARO on High. What it costs (UE 5.8.4 FogSeparateComposition.cpp, HeightFogPixelShader.usf):
+	// on or off, never by its amount. With it on the height fog, the volumetric fog and the local fog volumes are drawn into their own
+	// full-resolution RGBA16F + RG16F pair (the half-resolution path is "not fully implemented" there), a mip chain is built from mip 1
+	// down (about a third of the screen's pixels in all), a 9-tap blur runs over each mip and is blended back, and one full-screen pass
+	// composes it over the scene: about two to three full-screen RGBA16F passes, some 0.1-0.25 ms at 1080p internal on a desktop GPU
+	// (0.3-0.5 at 4K). It has no resolution cvar of its own; r.Fog.ScreenSpaceScattering 0 turns it off for every view (scalability),
+	// r.Fog.ScreenSpaceScattering.MaxExposedLuminance (10) bounds what bright points feed the blur. Only opaque scene colour is blurred:
+	// the stars are additive translucency drawn after it, so they are not touched; the opaque sky dome gets at most pow(coverage*amount,1.5)
+	// of its own blur, about 1 % at the horizon at .05 and nothing overhead. The log line "S47: fog FSSS" names the settings per area.
+	TAutoConsoleVariable<int32> CvScatterWide(TEXT("s47.fog.ScatterWide"), 1,
+		TEXT("FOG-MORE-20261204: 1 (default) Fog Screen Space Scattering at every place at dusk and night with the graphics menu's Fog Standard or High (SARO's authored High value kept where it applies); 0 only SARO on High, as before. Fog Off: never."));
+	TAutoConsoleVariable<float> CvScatterWideStd(TEXT("s47.fog.ScatterWide.Standard"), .045f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog Standard (.04-.07)."));
+	TAutoConsoleVariable<float> CvScatterWideHigh(TEXT("s47.fog.ScatterWide.High"), .065f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog High (.04-.07)."));
 	TAutoConsoleVariable<float> CvNightBase(TEXT("s47.night.Base"), 1.f, TEXT("Night: the moon and sky fill out in the land, times the approved 0.055. 1: as approved 7 November."));
 	// The glow's colour with the sun's depth under the horizon: peach and rose at sunset, mauve at 4-6 degrees, violet-blue at the end of civil twilight.
 	FLinearColor DuskGlowColor(float Depth)
@@ -749,14 +763,70 @@ void AS47Web::UpdateNativeFog()
 	// approximation near the two authored locations. Low and Off never enable it.
 	const bool bDiagnostic = FParse::Param(FCommandLine::Get(), TEXT("S47FogScattering"));
 	const bool bAuthored = bLookdevEnvironment && LookdevEnvironmentWeight() > 0 && Look.Fsss > .001f && Graphics.Fog == 2;
-	const bool bScattering = (bDiagnostic || bAuthored) &&
-		Graphics.Fog > 0 && CurrentArea == TEXT("saro") && SkyDawn < .65f;
-	const float ScatteringAmount = bDiagnostic ? .07f : Look.Fsss;
-	if (LightingFog->bEnableFSSS != bScattering || !FMath::IsNearlyEqual(LightingFog->FSSSSceneColorScatteringAmountScale, ScatteringAmount, .0001f))
+	// FOG-MORE-20261204: with s47.fog.ScatterWide the dusk gate has hysteresis (on under .62, off over .68), so a sky that hovers at
+	// the edge does not switch it each frame; 0: the old .65 edge
+	static bool bFsssDusk = false;
+	const bool bWideOn = CvScatterWide.GetValueOnGameThread() != 0;
+	if (SkyDawn < .62f) bFsssDusk = true; else if (SkyDawn > .68f) bFsssDusk = false;
+	const bool bDuskGate = bWideOn ? bFsssDusk : SkyDawn < .65f;
+	const bool bSaroScattering = (bDiagnostic || bAuthored) &&
+		Graphics.Fog > 0 && CurrentArea == TEXT("saro") && bDuskGate;
+	// FOG-MORE-20261204 (s47.fog.ScatterWide): the same dusk and night gate everywhere but the finale's sky, Fog Standard or High; a
+	// small amount on Standard, more on High. SARO's authored value (or the diagnostic's) stays where it applies.
+	const bool bWide = bWideOn && Graphics.Fog > 0 && CurrentArea != TEXT("roswell") && bDuskGate;
+	const bool bScattering = bSaroScattering || bWide;
+	const float WideAmount = FMath::Clamp(Graphics.Fog >= 2 ? CvScatterWideHigh.GetValueOnGameThread() : CvScatterWideStd.GetValueOnGameThread(), 0.f, .2f);
+	const float ScatteringAmount = bSaroScattering ? (bDiagnostic ? .07f : Look.Fsss) : bWide ? WideAmount : Look.Fsss;
+	if (!bWideOn)
 	{
-		LightingFog->bEnableFSSS = bScattering;
-		LightingFog->FSSSSceneColorScatteringAmountScale = ScatteringAmount;
-		LightingFog->MarkRenderStateDirty();
+		// as before: set at once
+		if (LightingFog->bEnableFSSS != bScattering || !FMath::IsNearlyEqual(LightingFog->FSSSSceneColorScatteringAmountScale, ScatteringAmount, .0001f))
+		{
+			LightingFog->bEnableFSSS = bScattering;
+			LightingFog->FSSSSceneColorScatteringAmountScale = ScatteringAmount;
+			LightingFog->MarkRenderStateDirty();
+		}
+	}
+	else
+	{
+		// FOG-MORE-20261204: the amount ramps (about .025 a second: on or off in some 2-3 s, no pop); the pass is on while any is left.
+		// The engine has no setter for the FSSS fields, so a change needs the fog's render state rebuilt: at a flip at once, otherwise
+		// at most four times a second (and once more when the ramp arrives).
+		static float FsssNow = 0.f; static double FsssLast = -1, FsssDirtyAt = -100;
+		const double T = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+		const double Dt = FsssLast < 0 || T < FsssLast ? 10.0 : FMath::Min(T - FsssLast, 1.0);
+		FsssLast = T;
+		const float Target = bScattering ? ScatteringAmount : 0.f;
+		FsssNow = FMath::FInterpConstantTo(FsssNow, Target, float(Dt), .025f);
+		const bool bEnable = bScattering || FsssNow > .0005f;
+		if (LightingFog->bEnableFSSS != bEnable)
+		{
+			LightingFog->bEnableFSSS = bEnable;
+			LightingFog->FSSSSceneColorScatteringAmountScale = FsssNow;
+			LightingFog->MarkRenderStateDirty();
+			FsssDirtyAt = T;
+		}
+		else if (bEnable && !FMath::IsNearlyEqual(LightingFog->FSSSSceneColorScatteringAmountScale, FsssNow, .0001f)
+			&& (T - FsssDirtyAt >= .25 || T < FsssDirtyAt || FMath::IsNearlyEqual(FsssNow, Target, .0001f)))
+		{
+			LightingFog->FSSSSceneColorScatteringAmountScale = FsssNow;
+			LightingFog->MarkRenderStateDirty();
+			FsssDirtyAt = T;
+		}
+	}
+	{
+		// one line per area (and when it turns on or off): what is drawn, so the owner can read its cost with stat GPU / ProfileGPU
+		// (the passes "Fog::RenderSeparateCompositionTextures", "FSSS::GenerateMipChain", "Fog::UpsampleFogSeparateCompositionTexture")
+		static FString FsssSaidArea; static int32 FsssSaidOn = -1;
+		if (FsssSaidArea != CurrentArea || FsssSaidOn != int32(bScattering))
+		{
+			FsssSaidArea = CurrentArea; FsssSaidOn = int32(bScattering);
+			static IConsoleVariable* FsssCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Fog.ScreenSpaceScattering"));
+			UE_LOG(LogTemp, Display, TEXT("S47: fog FSSS area=%s on=%d source=%s amount=%.3f power=%.2f spread=%.2f blur=%.2f fogTier=%d daylight=%.2f r.Fog.ScreenSpaceScattering=%d (s47.fog.ScatterWide %d)"),
+				*CurrentArea, bScattering ? 1 : 0, bSaroScattering ? (bDiagnostic ? TEXT("diagnostic") : TEXT("saro-authored")) : bWide ? TEXT("wide") : TEXT("off"),
+				bScattering ? ScatteringAmount : 0.f, LightingFog->FSSSSceneColorScatteringAmountPower, LightingFog->FSSSSpreadScale, LightingFog->FSSSBlurControl,
+				Graphics.Fog, SkyDawn, FsssCv ? FsssCv->GetInt() : -1, CvScatterWide.GetValueOnGameThread());
+		}
 	}
 	// The massive light (S47OutsideLight.h) holds these while it lasts.
 	LightingFog->SetVolumetricFogScatteringDistribution(GS47FloodFogPhase >= 0.f ? GS47FloodFogPhase : S47Atmos::NightHazePhase(Look.Scattering));
@@ -796,6 +866,8 @@ void AS47Web::UpdateNativeFog()
 	S47Atmos::StepBeams(GetWorld(), Eye); // ATMOS2: only the beams scatter in it
 	// NIGHTHAZE3: the local fog pockets at the lamps (the same gate as the haze; the global fog is not touched)
 	S47Atmos::StepPockets(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
+	// FOG-MORE-20261204 (s47.fog.GroundNight): the night's low ground fog round the player and in the hollows near by (local fog volumes; the global fog untouched)
+	S47Atmos::StepGroundNight(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
 	// LAMP-LIFT-20261125: the practical lamps near the eye scatter in the night air and get their halos (the global fog untouched; s47.look.LampLift 0: as before)
 	S47LampLift::Step(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell"), Graphics.Effects);
 	// FX-LIFT-SKY-20261125 (S47FxLift::AskFogReach): a lifted light near the eye (a craft's cone, a near sky light, the big night's foot)
