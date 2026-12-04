@@ -98,7 +98,7 @@ void FS47TrailCamera::Begin(const S47J::FObj& Saved)
  if(M&&IsValid(M->Web.Get()))Build();
  Layout();
 }
-void FS47TrailCamera::Stop(){Life.Reset();}
+void FS47TrailCamera::Stop(){Life.Reset();DropBehindStaged();}
 S47J::FObj FS47TrailCamera::Save() const
 {
  auto O=S47J::New();
@@ -384,31 +384,44 @@ bool FS47TrailCamera::TakeBehind(bool bForced)
  }
  if(!Spot)
  {
-  if(bForced)UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: no ground in clear sight behind the player for the outline"),*Title);
+  if(bForced){UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: no ground in clear sight behind the player for the outline"),*Title);}
+  else LastFrame=Now; // (review: back off a minute, BehindMay's gap, instead of six traces every look)
+  DropBehindStaged();
   return false;
  }
- // put up for the one render: the outline (its head tipped, the flash on its edge, about two metres) and him in his jacket
- FS47CardSilhouette Fig(M->Web.Get(),TEXT("trail:behind"),0x141923u,FS47CardSilhouette::EPose::Bent);
- if(!Fig.Painted()||!Fig.G)
+ // Made one look ahead of the render (review): the card's texture uploaded and both proxies in the scene, hidden, before the capture; the
+ // render comes at the next look (0.25 s on), the conditions asked again then. The outline: its head tipped, the flash on its edge, about
+ // two metres; him in his jacket.
+ if(!BehindFig.IsValid()||!BehindFig->G||BehindStagedWeb.Get()!=M->Web.Get())
  {
-  UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: the painted outline is not in this build; no frame of the player"),*Title);
-  BehindClock=Now;BehindNight=Night;BehindId.Empty();bBehindKnocked=true; // (once in a game all the same: never tried every tick)
+  DropBehindStaged();
+  BehindFig=MakeShared<FS47CardSilhouette>(M->Web.Get(),TEXT("trail:behind"),0x141923u,FS47CardSilhouette::EPose::Bent);
+  if(!BehindFig->Painted()||!BehindFig->G)
+  {
+   UE_LOG(LogS47TrailCamera,Display,TEXT("S47: trail camera at %s: the painted outline is not in this build; no frame of the player"),*Title);
+   DropBehindStaged();
+   BehindClock=Now;BehindNight=Night;BehindId.Empty();bBehindKnocked=true; // (once in a game all the same: never tried every tick)
+   return false;
+  }
+  BehindFig->Rim(0x5a5248u); // half lit: the flash's warm grey along it, the rest of it dark
+  BehindFig->G->RenderOrder(1);BehindFig->G->SetVisible(false);BehindFig->G->AddToScene();
+  BehindSelf=MakeShared<FS47JacketWalker>(M->Web.Get(),TEXT("trail:self"));
+  if(BehindSelf->G){BehindSelf->Stand();BehindSelf->G->SetVisible(false);BehindSelf->G->AddToScene();}
+  BehindStagedWeb=M->Web.Get();BehindStagedFor=0;bBehindForcePending=bForced;
   return false;
  }
- Fig.Rim(0x5a5248u); // half lit: the flash's warm grey along it, the rest of it dark
- Fig.G->Root().Position=*Spot;Fig.G->Root().Scale=FVector(1.5);Fig.G->Root().Apply();
- Fig.G->RenderOrder(1);Fig.G->AddToScene();Fig.G->SetVisible(true);Fig.Face(Lens);
- FS47JacketWalker Self(M->Web.Get(),TEXT("trail:self"));
- if(Self.G)
+ bBehindForcePending=false;
+ BehindFig->G->Root().Position=*Spot;BehindFig->G->Root().Scale=FVector(1.5);BehindFig->G->Root().Apply();
+ BehindFig->G->SetVisible(true);BehindFig->Face(Lens);
+ if(BehindSelf.IsValid()&&BehindSelf->G)
  {
-  Self.G->Root().Position=Feet;Self.G->Root().Rotation=FVector(0,FMath::IsFinite(M->Player->Yaw)?M->Player->Yaw:0.,0);Self.G->Root().Apply();
-  Self.Stand();Self.G->AddToScene();Self.G->SetVisible(true);Self.Shine(1.);
+  BehindSelf->G->Root().Position=Feet;BehindSelf->G->Root().Rotation=FVector(0,FMath::IsFinite(M->Player->Yaw)?M->Player->Yaw:0.,0);BehindSelf->G->Root().Apply();
+  BehindSelf->G->SetVisible(true);BehindSelf->Shine(1.);
  }
  FString Id;
  const bool bTook=Album()&&Album()->ExposeTrail(Lens,Chest,FString::Printf(TEXT("Trail camera, %s. Something set it off."),*Title),Title,true,Id);
  // taken down in the same frame: nothing of it stands there in the world
- Fig.G->SetVisible(false);Fig.G->RemoveFromScene();
- if(Self.G){Self.G->SetVisible(false);Self.G->RemoveFromScene();}
+ DropBehindStaged();
  LastFrame=Now;
  if(!bTook)return false;
  Taken.Add(Id);Fired.Add(FiredKey(TEXT("player"),Night));
@@ -418,9 +431,15 @@ bool FS47TrailCamera::TakeBehind(bool bForced)
  M->RequestAutosave();
  return true;
 }
+void FS47TrailCamera::DropBehindStaged()
+{
+ if(BehindFig.IsValid()&&BehindFig->G&&BehindStagedWeb.IsValid()){BehindFig->G->SetVisible(false);BehindFig->G->RemoveFromScene();}
+ if(BehindSelf.IsValid()&&BehindSelf->G&&BehindStagedWeb.IsValid()){BehindSelf->G->SetVisible(false);BehindSelf->G->RemoveFromScene();}
+ BehindFig.Reset();BehindSelf.Reset();BehindStagedWeb.Reset();BehindStagedFor=0;bBehindForcePending=false;
+}
 void FS47TrailCamera::StepBehindKnock()
 {
- if(BehindClock<0||bBehindKnocked||!bOut||!M||!M->Freeform)return;
+ if(BehindClock<0||bBehindKnocked||!bOut||!M||!M->Freeform||!M->Freeform->RulesLive()||M->Freeform->Held())return;
  const double Now=M->Freeform->Clock();
  if(!BehindKnockDue(TrailBehind(),BehindNight,FS47FreeformSession::NightOf(Now),Now,Taken.Contains(BehindId),bKnocked,bBehindKnocked))return;
  // never while he watches it: away in another world, or out of the way
@@ -463,6 +482,9 @@ void FS47TrailCamera::Step(double Dt)
  StepWord(Dt); // PHOTO-SNEAK-20261130 (6)
  // A camera that is not out holds no film: anything still marked as in it (a save edited, a lost record) comes out, never lost.
  if(!bOut)if(FS47Album* A=Album();A&&A->InTrail()>0)A->TakeFromTrail({});
+ // TRAIL-BEHIND (N-21): the figures made for a render that did not come (he moved off, the night changed) go after two seconds;
+ // an F10 frame is rendered at the next step, once they are made
+ if(BehindFig.IsValid()){BehindStagedFor+=Dt;if(bBehindForcePending&&BehindStagedFor<=2)TakeBehind(true);else if(BehindStagedFor>2)DropBehindStaged();}
  LookIn-=Dt;if(LookIn>0)return;LookIn=.25;
  Watch();
  StepBehindKnock(); // TRAIL-BEHIND-20261205 (N-21)

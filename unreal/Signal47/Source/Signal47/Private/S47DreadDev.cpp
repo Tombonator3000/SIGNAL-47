@@ -38,7 +38,7 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
  {
   FS47TrailCamera* T=M->Freeform?M->Freeform->TrailCamera.Get():nullptr;
   const bool bOk=T&&FS47TrailCamera::TrailBehind()&&T->TakeBehindNow();
-  Tell(bOk,bOk?FString(TEXT("one frame of you on its roll, the counter unchanged")):FString(TEXT("no trail camera out here, it is down or full, s47.photo.TrailBehind is 0, or no clear ground behind you")));
+  Tell(bOk,bOk?FString(TEXT("one frame of you on its roll at the next step (shut the menu), the counter unchanged")):FString(TEXT("no trail camera out here, it is down or full, s47.photo.TrailBehind is 0, or no clear ground behind you")));
  });
  // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
  E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]

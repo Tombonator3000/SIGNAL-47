@@ -80,7 +80,8 @@ public:
  // to one side of it (+ right as the lens looks).
  static FVector BehindSpot(const FVector& Lens,const FVector& Feet,double D,double Side);
  // F10: the frame of the player now, wherever he stands and whatever the night (the camera out, the player in its world, out of the truck).
- bool TakeBehindNow(){return TakeBehind(true);}
+ // The figures are made at this call and the frame is rendered at the next step: true when it was made or taken.
+ bool TakeBehindNow(){const int32 Was=Frames();const bool bTook=TakeBehind(true);return bTook||bBehindForcePending||Frames()>Was;}
  // The counter on the camera: its frames less the one it did not log.
  int32 Counter() const;
  static bool SelfTest(TArray<FString>& Lines);
@@ -96,6 +97,10 @@ private:
  void StepWord(double Dt);
  double BehindClock=-1; int32 BehindNight=0; FString BehindId; bool bBehindKnocked=false; // TRAIL-BEHIND-20261205 (N-21)
  bool TakeBehind(bool bForced);
+ // Made one look before the render and taken down in it (review: the card's texture and proxies ready for the capture).
+ TSharedPtr<class FS47CardSilhouette> BehindFig; TSharedPtr<class FS47JacketWalker> BehindSelf; TWeakObjectPtr<AS47Web> BehindStagedWeb;
+ double BehindStagedFor=0; bool bBehindForcePending=false;
+ void DropBehindStaged();
  void StepBehindKnock();
  struct FProp { TWeakObjectPtr<UStaticMeshComponent> Post,Body,Lens; FS47Obj Obj; };
  FProp Saro,Road;
