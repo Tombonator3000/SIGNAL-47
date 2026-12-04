@@ -202,6 +202,13 @@ namespace S47AtmosLocal
 	// with s47.look.SaroLightHaze 0, the wall packs' scattering lift of 3, tuned for air with almost no fog)
 	TAutoConsoleVariable<int32> CvGroundLampTame(TEXT("s47.fog.GroundNight.LampTame"), 1,
 		TEXT("FOG-TUNE2: 1 (default) a lamp's lifted volumetric scattering (SARO's wall packs, s47.look.SaroLightHaze) eases back to its base as the ground fog comes in; 0 as before."));
+	// FOG-GAS-20261204 (installed d262, town-gas-night 22:30, mean of the off/on shots: as is 63.9/67.5, ground fog off 49.4/56.2,
+	// s47.look.LampLift 0 46.9/44.1, LampLiftGasMul 1 48.1/43.7, GasMul 2 53.0/54.0 (soft, not milky), TownRemodelHaze 0, PocketMask 0
+	// and ScatterWide 0 no change, LampLiftAir 0 60.1/65.2): the canopy's lamps lifted ×5 in a fog that now draws
+	TAutoConsoleVariable<int32> CvGroundGasTame(TEXT("s47.fog.GroundNight.GasTame"), 1,
+		TEXT("FOG-GAS: 1 (default) the gas canopy's lamp lift (s47.look.LampLiftGasMul) eases to s47.fog.GroundNight.GasLiftMul as the ground fog comes in; 0 as before."));
+	TAutoConsoleVariable<float> CvGroundGasLiftMul(TEXT("s47.fog.GroundNight.GasLiftMul"), 2.f,
+		TEXT("FOG-GAS: the gas canopy lamps' scattering multiplier in the full ground fog (2: soft air under the canopy; 1: no lift)."));
 	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
 		TEXT("FOG-MORE2: r.LocalFogVolume.GlobalStartDistance in cm while the ground fog is out (the engine's 1000 keeps every local fog 10 m from the eye, so none shows in the flashlight's near cone; a volume's own start distance can only be further). Lowered only, never raised; given back 1000 when it goes if it is still ours. 0: not touched."));
 	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
@@ -1112,6 +1119,14 @@ float S47Atmos::GroundLampTame(float Lifted, float Base)
 	using namespace S47AtmosLocal;
 	if (CvGroundLampTame.GetValueOnGameThread() == 0 || Lifted <= Base) return Lifted;
 	return FMath::Lerp(Lifted, Base, FMath::Clamp(GroundK, 0.f, 1.f));
+}
+
+float S47Atmos::GroundGasLiftMul(float Mul)
+{
+	using namespace S47AtmosLocal;
+	if (CvGroundGasTame.GetValueOnGameThread() == 0) return Mul;
+	const float Fog = FMath::Min(Mul, FMath::Max(1.f, CvGroundGasLiftMul.GetValueOnGameThread()));
+	return FMath::Lerp(Mul, Fog, FMath::Clamp(GroundK, 0.f, 1.f));
 }
 
 float S47Atmos::GroundNightNow(int32* OutShown)
