@@ -41,6 +41,7 @@ namespace S47MissedPrintsLocal
   TSet<FString> Done;                     // "id|night" read from the gaze's list
   FOne One[S47MissedPrints::MaxTrails];
   double Next=0;
+  double Since=-1; // FPlatformTime at ResetSession: gaze lines ended before it (an earlier run of this night) are not read
  };
  FState& State(){static FState S;return S;}
  FS47FreeformSession* Session(US47Main* M){return M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;}
@@ -98,7 +99,8 @@ namespace S47MissedPrintsLocal
   };
   {
    S47AnchorActs::EAct A=S47AnchorActs::EAct::Num;FVector At;
-   if(S47AnchorActs::ShownAct(A,At)&&ActFigureId(S47AnchorActs::Def(A).Id))Note(S47AnchorActs::Def(A).Id,At);
+   // the row itself (road:wagon23's craft shares the id with its headlights' figure: only the body is followed)
+   if(S47AnchorActs::ShownAct(A,At)){const S47AnchorActs::FDef& D=S47AnchorActs::Def(A);if(D.bFigure&&(A==S47AnchorActs::EAct::RiseFigure||A==S47AnchorActs::EAct::WagonLights))Note(D.Id,At);}
   }
   {
    const TCHAR* Id=S47TownAnchors::HoldingNow();FVector At;
@@ -117,7 +119,8 @@ namespace S47MissedPrintsLocal
    if((R.Night!=Night&&R.Night!=Night-1)||!S47MissedPrints::Tracked(R.Id))continue;
    const FString Key=FString::Printf(TEXT("%s|%d"),*R.Id,R.Night);
    if(St.Done.Contains(Key))continue;
-   if(R.EndedAt<0||Now-R.EndedAt<S47MissedPrints::SettleS)continue; // (a photograph just after may still make it seen)
+   if(R.EndedAt<0||R.EndedAt<St.Since)continue; // (before this session's start: a reload earlier the same night replays its act)
+   if(Now-R.EndedAt<S47MissedPrints::SettleS)continue; // (a photograph just after may still make it seen)
    St.Done.Add(Key);
    if(!S47MissedPrints::Leaves(R.Id,R.Kind,R.Verdict))
    {
@@ -159,20 +162,24 @@ namespace S47MissedPrintsLocal
    FVector Centre=S47OpenLand::FromRoad(Area,Front.X,Front.Y);
    const double Fl=Floor(Centre.X,Centre.Z);
    Centre.Y=FMath::IsFinite(Fl)?Fl:M->Player->FloorY;
-   const FString Key=FString::Printf(TEXT("missed/%s/%s/%d/%.2f/%.2f/%.2f/%.2f/%d"),*Area,*T.Id,T.Night,T.Stage.X,T.Stage.Y,T.Seat.X,T.Seat.Y,Kept.Num());
-   One.Cards->SetPrints(Kept);
-   One.Cards->Show(M->Web.Get(),Key,Centre,Yaw,T.Seed,Floor,true);
-   One.Id=T.Id;One.Night=T.Night;
-   // where they lie, as Show lays them (the plaster is offered the nearest)
-   One.At.Reset();
+   // where they lie, as Show lays them: a print with no ground found is skipped there, so the count of grounded ones is in the key
+   // (laid again as the ground comes in, never frozen on a first look without it)
    const FQuat Turn=S47Three::Euler(0,Yaw,0);
+   TArray<FVector> Grounded;
    for(const S47HoofPrints::FHoof& H:Kept)
    {
     FVector At=Centre+Turn.RotateVector(FVector(H.At.X,0,H.At.Y));
     const double Fa=Floor(At.X,At.Z);
     if(!FMath::IsFinite(Fa))continue;
-    At.Y=Fa;One.At.Add(At);
+    At.Y=Fa;Grounded.Add(At);
    }
+   const FString Key=FString::Printf(TEXT("missed/%s/%s/%d/%.2f/%.2f/%.2f/%.2f/%d/%d"),*Area,*T.Id,T.Night,T.Stage.X,T.Stage.Y,T.Seat.X,T.Seat.Y,Kept.Num(),Grounded.Num());
+   One.Cards->SetPrints(Kept);
+   One.Cards->Show(M->Web.Get(),Key,Centre,Yaw,T.Seed,Floor,true);
+   One.Id=T.Id;One.Night=T.Night;
+   // the plaster is offered only prints drawn now (Show lays the grounded ones in order, as many as it has cards for)
+   Grounded.SetNum(FMath::Min(Grounded.Num(),One.Cards->Shown()));
+   One.At=MoveTemp(Grounded);
    if(One.Said!=Key&&One.Cards->Shown()>0)
    {
     One.Said=Key;
@@ -324,9 +331,15 @@ void S47MissedPrints::ResetSession()
 {
  using namespace S47MissedPrintsLocal;
  FState& St=State();
- HideCards(St);St.Trails.Reset();St.Follow.Reset();St.Done.Reset();St.Next=0;
+ HideCards(St);St.Trails.Reset();St.Follow.Reset();St.Done.Reset();St.Next=0;St.Since=FPlatformTime::Seconds();
 }
-S47J::FObj S47MissedPrints::Save(){return On()?SaveList(S47MissedPrintsLocal::State().Trails):S47J::FObj();}
+S47J::FObj S47MissedPrints::Save()
+{
+ if(!On())return S47J::FObj();
+ TArray<FTrail> L=S47MissedPrintsLocal::State().Trails;
+ L.RemoveAll([](const FTrail& T){return T.Id==S47MissedPrintsLocal::DevId;}); // (F10's trail is for pictures only, never saved)
+ return SaveList(L);
+}
 void S47MissedPrints::Load(const S47J::FObj& O)
 {
  S47MissedPrintsLocal::FState& St=S47MissedPrintsLocal::State();
@@ -440,10 +453,13 @@ bool S47MissedPrints::SelfTest(TArray<FString>& Lines)
  // they survive a save and a Continue (the Director's "missedPrints"), and nothing is saved without one
  {
   FState& St=State();
-  const TArray<FTrail> WasTrails=St.Trails;const TMap<FString,FFollow> WasFollow=St.Follow;const TSet<FString> WasDone=St.Done;
+  const TArray<FTrail> WasTrails=St.Trails;const TMap<FString,FFollow> WasFollow=St.Follow;const TSet<FString> WasDone=St.Done;const double WasSince=St.Since;
   TArray<FTrail> L;
   FTrail A;A.Id=TEXT("road:cairn_rise");A.Night=28;A.Stage=FVector2D(310.25,520.5);A.Seat=FVector2D(282,556);A.Seed=12345;AddTo(L,A);
   FTrail B=A;B.Id=FarmId;B.Night=27;B.Seed=77;AddTo(L,B);
+  FTrail Dev=A;Dev.Id=DevId;
+  St.Trails=L;St.Trails.Add(Dev);
+  const bool bNoDev=!On()||LoadList(Save()).Num()==2; // (F10's trail is never saved)
   St.Trails=L;
   const S47J::FObj Saved=S47J::Read(S47J::Write(SaveList(St.Trails))); // (as Save, whatever the switch says now)
   ResetSession();
@@ -452,8 +468,8 @@ bool S47MissedPrints::SelfTest(TArray<FString>& Lines)
   bool bSame=St.Trails.Num()==2&&St.Done.Contains(TEXT("road:cairn_rise|28"));
   for(int32 I=0;bSame&&I<2;++I)bSame&=St.Trails[I].Id==L[I].Id&&St.Trails[I].Night==L[I].Night&&St.Trails[I].Seed==L[I].Seed&&St.Trails[I].Stage.Equals(L[I].Stage,1e-9)&&St.Trails[I].Seat.Equals(L[I].Seat,1e-9);
   const bool bEmpty=!SaveList(TArray<FTrail>()).IsValid()&&LoadList(S47J::FObj()).IsEmpty();
-  St.Trails=WasTrails;St.Follow=WasFollow;St.Done=WasDone;
-  Check(bGone&&bSame&&bEmpty,TEXT("kept through a save and a Continue (id, night, seed, both points); an older save has none"));
+  St.Trails=WasTrails;St.Follow=WasFollow;St.Done=WasDone;St.Since=WasSince;
+  Check(bGone&&bSame&&bEmpty&&bNoDev,TEXT("kept through a save and a Continue (id, night, seed, both points); an older save has none; F10's test trail never saved"));
  }
  // the cast and the words, the map, and without a game nothing
  {
