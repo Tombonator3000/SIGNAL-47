@@ -220,25 +220,39 @@ namespace S47TownAnchorsLocal
 	}
 	// ROUND2 (Tom 3 Dec: no light without a body): a small dark body, a flattened disc and a low dome, a few dim lamps round its rim and a
 	// faint glow under it; R its half width. Spun by the caller.
-	FS47Node* SmallCraft(FS47Group& G, FAct& A, double R, const FLinearColor& LampC)
+	// ROUND4 bQuiet (the diner's, seen 11 m off through glass): darker, uneven (the dome off its middle, a fin, a sagging lip, a slight
+	// tilt), its lamps small dim points of two colours unevenly spaced, one of them out, and only a faint glow under it.
+	FS47Node* SmallCraft(FS47Group& G, FAct& A, double R, const FLinearColor& LampC, bool bQuiet = false)
 	{
-		UMaterialInstanceDynamic* Black = G.Basic(FLinearColor(.006f, .006f, .008f));
+		UMaterialInstanceDynamic* Black = G.Basic(bQuiet ? FLinearColor(.002f, .002f, .0025f) : FLinearColor(.006f, .006f, .008f));
 		FS47Node* N = G.Group(&G.Root());
-		G.Sphere(N, R, Black, FVector::ZeroVector, FVector(1, .26, 1));
-		G.Sphere(N, R * .42, Black, FVector(0, R * .14, 0), FVector(1, .7, 1));
+		FS47Node* Hull = bQuiet ? G.Group(N, FVector::ZeroVector, FVector(.07, 0, -.05)) : N;
+		G.Sphere(Hull, R, Black, FVector::ZeroVector, FVector(1, .26, bQuiet ? .86 : 1));
+		G.Sphere(Hull, R * .42, Black, FVector(bQuiet ? R * .22 : 0, R * .14, bQuiet ? -R * .1 : 0), FVector(1, .7, bQuiet ? .8 : 1));
+		if (bQuiet)
+		{
+			G.Box(Hull, R * .5, R * .12, .05, Black, FVector(-R * .55, R * .12, R * .2), FVector(0, .5, .2)); // a fin
+			G.Sphere(Hull, R * .3, Black, FVector(-R * .62, -R * .08, -R * .35), FVector(1.4, .5, 1));        // a sagging lip
+		}
 		if (UMaterialInstanceDynamic* Gl = Glow(G, LampC, 0.))
 		{
 			A.Glows.Add(Gl);
-			for (int32 K = 0; K < 4; ++K)
+			UMaterialInstanceDynamic* Warm = bQuiet ? Glow(G, FLinearColor(1.f, .6f, .3f), 0.) : nullptr;
+			if (Warm) A.Glows.Add(Warm);
+			static const double Uneven[] = { .3, 1.5, 2.2, 4.1, 5.3 };
+			const int32 Count = bQuiet ? 5 : 4;
+			for (int32 K = 0; K < Count; ++K)
 			{
-				const double An = K * UE_DOUBLE_HALF_PI + .4;
-				if (FS47Node* S = G.Sprite(N, Gl, FVector(FMath::Cos(An) * R * 1.02, -R * .04, FMath::Sin(An) * R * 1.02))) G.SpriteSize(S, R * .35, R * .35);
+				if (bQuiet && K == 2) continue; // (one out)
+				const double An = bQuiet ? Uneven[K] : K * UE_DOUBLE_HALF_PI + .4;
+				const double Size = bQuiet ? R * (K % 2 ? .07 : .1) : R * .35;
+				if (FS47Node* S = G.Sprite(Hull, bQuiet && K % 2 ? Warm : Gl, FVector(FMath::Cos(An) * R * 1.01, -R * .05, FMath::Sin(An) * R * 1.01))) G.SpriteSize(S, Size, Size);
 			}
 		}
 		if (UMaterialInstanceDynamic* Gu = Glow(G, FLinearColor(.75f, .82f, 1.f), 0.))
 		{
 			A.Glows.Add(Gu);
-			if (FS47Node* S = G.Sprite(N, Gu, FVector(0, -R * .32, 0))) G.SpriteSize(S, R * .9, R * .9);
+			if (FS47Node* S = G.Sprite(Hull, Gu, FVector(0, -R * .32, 0))) G.SpriteSize(S, R * (bQuiet ? .5 : .9), R * (bQuiet ? .5 : .9));
 		}
 		A.Lights.Add(N);
 		return N;
@@ -403,7 +417,7 @@ namespace S47TownAnchorsLocal
 		case EAct::LightSweep:
 			// ROUND3 (shots T2: a white blob that blew out the window): a small dark body on the lot with dim cold lamps, and one dim cold
 			// lamp under it (shadowed), so it reads as a thing out there at the Seat's eye height through the glass
-			SmallCraft(G, A, 1.2, Cold);
+			SmallCraft(G, A, 1.2, Cold, true); // (ROUND4: darker, uneven, its lamps small dim points, not a toy saucer)
 			if (UPointLightComponent* L = MakeLamp(M, Cold, 1200., 14.)) { L->SetCastShadows(true); A.Lamp = L; }
 			break;
 		case EAct::MarqueeRound:
@@ -431,8 +445,22 @@ namespace S47TownAnchorsLocal
 			// the shoulders and the body, filling the window's height; the head out of the frame above it (too tall for it)
 			// (ROUND2: as high as the window measured, its head still out of the frame)
 			// (ROUND3: thin boxes, seen from either side, and broader: the body .7 m, the shoulders .9 m)
-			G.Box(A.Body, .7, A.ShadowH, .02, Black, FVector(0, -.05 * A.ShadowH, 0));
-			G.Box(A.Body, .9, .26, .02, Black, FVector(0, A.ShadowH * .38, 0));
+			// (ROUND4, shots T3: a blocky T): a tall person in thin boxes, scaled to the window: a narrow chest tapering to the waist, sloping
+			// shoulders, long thin arms a little off true, a neck and a head tipped a little, its crown at the window's top edge (too tall
+			// for it); a few small pieces break the edges
+			const double Sc = A.ShadowH / 1.26;
+			const auto Bx = [&](double W, double H, double X, double Y, double Roll) { G.Box(A.Body, W * Sc, H * Sc, .02, Black, FVector(X * Sc, Y * Sc, 0), FVector(0, 0, Roll)); };
+			Bx(.42, .5, 0, -.08, 0);          // chest
+			Bx(.34, .42, .01, -.5, .02);      // waist and hips, a little off true
+			Bx(.27, .09, -.19, .13, .42);     // the shoulders, sloping
+			Bx(.27, .09, .19, .12, -.40);
+			Bx(.085, .66, -.29, -.22, .07);   // the arms, long, hanging
+			Bx(.08, .62, .285, -.25, -.05);
+			Bx(.1, .12, 0, .26, .03);         // the neck
+			Bx(.2, .27, .01, .44, .08);       // the head, tipped
+			Bx(.06, .1, -.11, .5, .3);        // its edges uneven: the back of the head, a shoulder, a hand
+			Bx(.05, .08, .23, .1, -.6);
+			Bx(.07, .1, -.32, -.58, .2);
 			break;
 		}
 		}
