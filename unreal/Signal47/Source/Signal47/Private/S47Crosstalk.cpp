@@ -503,8 +503,10 @@ FString S47Crosstalk::RecordText(const FS47HiveEmission& E, const FShape& S, dou
 		: E.bAtSaro && S.Week >= 2 ? FString(TEXT("No bearing: it comes from straight overhead."))
 		: E.bNoPlace && S.Week >= 2 ? FString(TEXT("No bearing: it swings all round the dial as I listen, as if it came from no one place.")) // HIVE-PLACES-20261201
 		: FString(TEXT("No bearing: too faint to take one."));
-	return FString::Printf(TEXT("CROSSTALK, %s MST. An unscheduled carrier at %.3f MHz, on no card and no schedule, keyed in %s. Level %s. %s%s On the monitor reel."),
-		*ClockWords(CaughtAt), CarrierAt, PatternWords(E.Pattern), LevelWords(S.Level), *Bearing, S47HiveAuthor::KeysAsLure(E) ? TEXT(" Too regular for anything natural.") : TEXT("")); // (HIVE-AUTHOR: a masked lure no longer says so)
+	FString Returned; // LURE-DEBT-20261204 (s47.hive.LureDebt): the debt's lure says it came back, nearer (or overhead)
+	S47HiveAuthor::DebtToldFor(E, nullptr, &Returned); // (the emission's own stamp: the same whenever the record is written)
+	return FString::Printf(TEXT("CROSSTALK, %s MST. An unscheduled carrier at %.3f MHz, on no card and no schedule, keyed in %s. Level %s. %s%s%s On the monitor reel."),
+		*ClockWords(CaughtAt), CarrierAt, PatternWords(E.Pattern), LevelWords(S.Level), *Bearing, S47HiveAuthor::KeysAsLure(E) ? TEXT(" Too regular for anything natural.") : TEXT(""), *Returned); // (HIVE-AUTHOR: a masked lure no longer says so)
 }
 
 FString S47Crosstalk::CaughtToast(const FShape& S, double BearingDeg, bool bCircled)
@@ -1244,6 +1246,13 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 				M->Story->ConsoleLog(LureReport, FMath::Fmod(FMath::Max(0., Now), 86400.), S47HiveLures::ReportStamp(E.ActClock, Now));
 			else M->Story->ConsoleLog(S47HiveAuthor::OpsLine(Mhz, E.bBearing && !E.bAtSaro && Week >= 2, E.BearingDeg), FMath::Fmod(FMath::Max(0., Now), 86400.));
 			UE_LOG(LogTemp, Display, TEXT("S47: crosstalk: night %d slot %d logged on the OPS console (%.3f MHz)"), Night, E.Slot, Mhz);
+			// LURE-DEBT-20261204 (s47.hive.LureDebt): the debt's lure leaves one more dry line: it came back, and how near
+			FString DebtOps;
+			if (S47HiveAuthor::DebtToldFor(E, &DebtOps, nullptr))
+			{
+				M->Story->ConsoleLog(DebtOps, FMath::Fmod(FMath::Max(0., Now), 86400.));
+				UE_LOG(LogTemp, Display, TEXT("S47: hive debt: night %d the lure's return on the OPS console: %s"), Night, *DebtOps);
+			}
 		}
 		// gone by, never caught, while the player was in the station to hear it: let pass
 		if (Now >= E.EndClock && !(Ear.Ended & B))

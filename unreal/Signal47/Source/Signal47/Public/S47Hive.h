@@ -61,6 +61,11 @@ struct FS47HiveEmission
  // HIVE-AUTHOR-20261203 (s47.signal.LureMask): the lure keyed like the act it leads to (week 3 on), or a real act keyed as a lure (once
  // in week 4). S47HiveAuthor::KeysAsLure says which one keys the regular beat. Never with the switch off.
  bool bMasked=false,bMaskLie=false;
+ // LURE-DEBT-20261204 (s47.hive.LureDebt): the debt's lure, stamped when it is shaped (S47HiveAuthor::ShapeGame), so its OPS line and its
+ // record say the same whenever they are written: DebtWhy the kinds that made the debt (S47HiveAuthor::EDebt bits; 0 not the debt's),
+ // DebtWasM where it pointed before the pull (bDebtPulled: brought at least DebtPulledM nearer). DebtWhy is never set with the switch
+ // off (then nothing is told).
+ uint8 DebtWhy=0;bool bDebtPulled=false;double DebtWasM=0;
 };
 
 namespace S47Hive
