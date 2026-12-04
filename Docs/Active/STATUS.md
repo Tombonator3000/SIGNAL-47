@@ -6,6 +6,17 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.256 (d256)
+
+Installert 05:49. Full gate PASS (første forsøk stoppet i regresjonen på observatøren, rettet: tvungne starter går som før), installert røyktest ALL PASS, selvtest 10108 OK. Ikke spilt av Tom. Tilbakeføring d255.
+
+- **Inngangen brukbar:** døra slår innover (`s47.saro.EntranceInward`), én E låser opp og åpner, låsing bare med Q senere (`s47.saro.LockSafe`), sjakkbrett-tekstur på innsiden borte, reservenøkkelen på kommoden kan tas, lettere å treffe nøkkel, walkie og opptaker (`s47.inter.SmallAim`), lapp og hint sier det samme.
+- **Hendelser som merkes** (`s47.events.Felt`): lyskula nærmere og større med flimrende tunlamper og hint om kameraet, skritt på taket med støv og svingende lampe, lampa som slukker synlig, sirissene stilner helt i 20 s, observatøren som skikkelse 40–60 m unna før natt 5 (før kom kroppen 6 m unna natt 1).
+- **Natt 1 synlig:** gårdsskikkelsen i lyset fra tunlampa med kantlys (`s47.farm.ScareReadable`), Dales «Go get some sleep» venter til ettervaret (`s47.dale.SleepLineLate`), ett gjentatt tegn 23–02 ute (`s47.night.SecondSign`), lommelykta 9,5 timer med tydelig flimring som varsel.
+- **Caliche-ankre puss** og kartnotater som ikke går ut over kanten.
+
+Blind kritikertest d255 (ekte nytt spill): frykt 4, klarhet 5, dagarbeid 4, nattrytme 4 (d254: 3, 6, 7, 2). Rapport i `~/scratch-bm/crit-playtest-20261203/RAPPORT-d255.md`.
+
 ## Installert 4. desember: 0.9.255 (d255)
 
 Installert 03:01. Full gate før pakking PASS, installert røyktest ALL PASS, selvtest 10090 OK. Ikke spilt av Tom. Tilbakeføring d254.
