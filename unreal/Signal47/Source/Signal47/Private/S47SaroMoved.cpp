@@ -508,6 +508,7 @@ void FS47SaroMoved::Undo()
  using namespace S47SaroMovedLocal;
  if(Kind==EKind::Chair&&bChairsOk&&M&&M->Web)M->Web->ObjAt(ChairNodes[Chair]).SetQuaternion(ChairBase);
  if(Kind==EKind::Prints)ShowCards(false);
+ if(Kind==EKind::Mug&&!bSeen&&M&&M->Freeform&&M->Freeform->Handling)M->Freeform->Handling->MugCool(); // never found: the coffee went cold
  // N-36: the mug is the player's own and is not put back; it stays where it stands (only the record of it goes)
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: the %s of night %d put back (%s)"),KindId(Kind),Night,bSeen?TEXT("it was seen"):TEXT("never seen"));
  S47Gaze::Close(S47SaroMovedLocal::GazeKey(Kind)); // GAZE-MORE-20261204: its one gaze line ("S47: gaze saro:moved:<kind> ...")

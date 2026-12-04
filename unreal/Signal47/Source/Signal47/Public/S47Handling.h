@@ -152,6 +152,8 @@ public:
 	bool MugUnseen(const FVector& Bottom, double Yaw);
 	/** The player found it: the coffee is hot from now (ColdAfter). */
 	void MugWarm();
+	/** The mug was never found before the night turned: its coffee has gone cold (the heat clock set well back). */
+	void MugCool();
 	/** Whether a mug at rest shows steam: the cvar on, coffee in it, not gone cold. */
 	static bool MugSteams(bool bOn, bool bAtRest, bool bCoffee, bool bCold) { return bOn && bAtRest && bCoffee && !bCold; }
 
@@ -282,6 +284,7 @@ private:
 	void StepSmoke(double Dt);
 	void StepMugSteam();
 	TWeakObjectPtr<UNiagaraComponent> MugSteam;
+	bool bMugSteamTried = false;
 	void StepPause(double Dt);
 	void ShowStubs();
 	bool Drink();

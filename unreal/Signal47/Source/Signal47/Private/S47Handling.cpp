@@ -1526,9 +1526,9 @@ bool FS47Handling::MugUnseen(const FVector& Bottom, double Yaw)
 	if (!MugPouredOn() || !Live() || !Items.IsValidIndex(CupIndex) || Held == CupIndex || !M->Freeform || !M->Freeform->Fatigue || Bottom.ContainsNaN() || !FMath::IsFinite(Yaw)) return false;
 	FItem& It = Items[CupIndex];
 	Place(It, Bottom, Yaw);
-	M->Freeform->Fatigue->FillMug();
+	if (M->Freeform->Fatigue->MugLevel() == 0) M->Freeform->Fatigue->FillMug();
 	// full and hot, the heat clock held until it is found (a day ahead: ColdNow is false until MugWarm)
-	MugSeen = 1; bSpilled = bSpillReset = bColdSaid = false; MugPoll = .25;
+	MugSeen = FMath::Clamp(M->Freeform->Fatigue->MugLevel(), 0, 2); bSpilled = bSpillReset = bColdSaid = false; MugPoll = .25;
 	MugPoured = Now() + 86400.;
 	ShowCoffee();
 	UE_LOG(LogS47Handling, Display, TEXT("S47: handling: the mug set down full and hot at (%.2f %.2f %.2f) while the player was away"), Bottom.X, Bottom.Y, Bottom.Z);
@@ -1538,6 +1538,11 @@ bool FS47Handling::MugUnseen(const FVector& Bottom, double Yaw)
 void FS47Handling::MugWarm()
 {
 	if (MugPoured > Now()) MugPoured = Now();
+}
+
+void FS47Handling::MugCool()
+{
+	if (MugPoured > Now() - ColdAfter) MugPoured = Now() - ColdAfter - 1.;
 }
 
 void FS47Handling::StepMugSteam()
@@ -1554,7 +1559,8 @@ void FS47Handling::StepMugSteam()
 	UNiagaraComponent* N = MugSteam.Get();
 	if (!N)
 	{
-		if (!bWant || !M->Web) return;
+		if (!bWant || !M->Web || bMugSteamTried) return;
+		bMugSteamTried = true; // one try: a missing system is not asked for every frame
 		N = S47FxPass::Make(M->Web.Get(), M->Web->GetRootComponent(), S47FxPass::Smoke, TEXT("S47MugSteam"));
 		if (!N) return;
 		MugSteam = N;
