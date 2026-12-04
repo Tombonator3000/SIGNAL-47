@@ -44,15 +44,30 @@ namespace
 {
 	FS47Sky* SkyOf(US47Main* M) { return M && M->Life ? M->Life->Sky.Get() : nullptr; }
 
-	// N51-CLOUD-NIGHT-20261205, F10 "Night clouds (T)": the night's clouds as now (the three switches 1) and as before (all 0). Given back
-	// (to 1) when another line starts, if a line here set them.
-	bool bNightCloudsSet = false;
+	// N51-CLOUD-NIGHT-20261205, F10 "Night clouds (T)": the night's clouds as now (the three switches 1) and as before (all 0). What they were
+	// (value and who set it) is kept when a line first touches them and given back after its pictures, or when another line starts.
+	struct FNightCloudsWas { IConsoleVariable* C; FString Value; uint32 SetBy; };
+	TArray<FNightCloudsWas> NightCloudsWas;
 	void NightClouds(bool bNow)
 	{
 		for (const TCHAR* Name : { TEXT("s47.sky.NightSunFix"), TEXT("s47.clouds.NightGlowFix"), TEXT("s47.clouds.MoonNight") })
-			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(bNow ? 1 : 0, ECVF_SetByConsole);
-		bNightCloudsSet = !bNow;
+			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name))
+			{
+				if (!NightCloudsWas.ContainsByPredicate([C](const FNightCloudsWas& W) { return W.C == C; }))
+					NightCloudsWas.Add({ C, C->GetString(), uint32(C->GetFlags()) & uint32(ECVF_SetByMask) });
+				C->Set(bNow ? 1 : 0, ECVF_SetByConsole);
+			}
 		UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches %s (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight)"), bNow ? TEXT("1: now") : TEXT("0: before"));
+	}
+	void NightCloudsGiveBack()
+	{
+		for (const FNightCloudsWas& W : NightCloudsWas)
+		{
+			W.C->Set(*W.Value, ECVF_SetByConsole);
+			W.C->SetFlags(EConsoleVariableFlags((uint32(W.C->GetFlags()) & ~uint32(ECVF_SetByMask)) | W.SetBy));
+		}
+		if (NightCloudsWas.Num()) UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches given back as they were"));
+		NightCloudsWas.Reset();
 	}
 
 	// FAB 23 Nov's stock tank line: the mud there is the winch's (S47EconFollow), so s47.econ.FollowWinch is 1 while that line runs, and
@@ -154,7 +169,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 	WorldFixesClear = [this]
 	{
 		FS47Sky::DevMoon = FS47Sky::FDevMoon();
-		if (bNightCloudsSet) NightClouds(true);
+		NightCloudsGiveBack();
 		if (FS47RouteNature* R = FS47RouteNature::Live()) { R->DevBefore(false); R->DevRayTracing(true); }
 		S47TerrainOwned::DevBefore(false);
 		S47Fab1123::DevBefore(false);
@@ -296,7 +311,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 
 	// ---- N51-CLOUD-NIGHT-20261205: the night's clouds, now and before (clouds-ref-20261205/PLAN.md) ----
 	// SARO's yard, looking up to the west-southwest (22:30, where the old false sunset lit the clouds orange) or at the moon (01:00, full;
-	// and with no moon, where it would have been). Each picture twice: <name>-now (the three switches 1) and <name>-before (all 0). The
+	// and with no moon, where it would have been). Each picture twice: <name>-now (the three switches 1) and <name>-before (all 0); then the switches as they were. The
 	// cover is held at .15, the most a night has without the evening's deck (-S47CloudCover=.3 on the command line thickens only the clouds'
 	// own material, for a fuller picture). In a sweep: -S47DevSweep=<dir> "-S47DevSweepGroup=Night clouds (T)".
 	{
@@ -335,7 +350,7 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 						Steps({
 							{ Name + TEXT("-now"), Aim },
 							{ Name + TEXT("-before"), [Aim] { NightClouds(false); Aim(); } },
-							{ FString(), [] { NightClouds(true); } },
+							{ FString(), [] { NightCloudsGiveBack(); } },
 						}, [this, Name]
 						{
 							Tell(true, FString::Printf(TEXT("%s: now and before taken (S47: night clouds lines in the log)"), *Name), 8);

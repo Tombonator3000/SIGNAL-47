@@ -41,11 +41,11 @@ namespace
 	TAutoConsoleVariable<int32> CvNightGlowFix(TEXT("s47.clouds.NightGlowFix"), 1, TEXT("N51-CLOUD-NIGHT-20261205: no set-sun glow on the clouds at night (no daylight, evening or sun; no orange clouds round 22:30). 0: as before."));
 	// N51-CLOUD-NIGHT-20261205 (PLAN.md step E, C++ only): at full night the cloud moon light (0.3 whatever the moon) follows the moon: a
 	// half moon as before, a full one up to s47.clouds.MoonNightMax as strong, a thin crescent weaker and none with the moon down or new
-	// (the clouds dark masses against the stars); the moon also gives the clouds' shadow side a faint blue-grey (s47.clouds.MoonAmb of its
-	// light, in the Ambient the material has). The evening's deck keeps s47.look.DuskSky's own moon. 0: as before.
+	// (the clouds dark masses against the stars); the moon also gives the clouds' shadow side a faint blue-grey (at most s47.clouds.MoonAmb
+	// times the night's own ambient, in the Ambient the material has). The evening's deck keeps s47.look.DuskSky's own moon. 0: as before.
 	TAutoConsoleVariable<int32> CvMoonNight(TEXT("s47.clouds.MoonNight"), 1, TEXT("N51-CLOUD-NIGHT-20261205: the clouds' moon light at full night follows the moon's phase and height (none with no moon) and gives the shadow side a faint blue-grey. 0: as before (0.3 always, no moon ambient)."));
 	TAutoConsoleVariable<float> CvMoonNightMax(TEXT("s47.clouds.MoonNightMax"), 1.3f, TEXT("N51-CLOUD-NIGHT-20261205: the full moon's cloud light against the half moon's (with s47.clouds.MoonNight 1)."));
-	TAutoConsoleVariable<float> CvMoonAmb(TEXT("s47.clouds.MoonAmb"), .05f, TEXT("N51-CLOUD-NIGHT-20261205: the moon's blue-grey on the clouds' shadow side, of the cloud moon light (with s47.clouds.MoonNight 1)."));
+	TAutoConsoleVariable<float> CvMoonAmb(TEXT("s47.clouds.MoonAmb"), 1.5f, TEXT("N51-CLOUD-NIGHT-20261205: the moon's blue-grey on the clouds' shadow side at a full moon high, times the night's own cloud ambient (with s47.clouds.MoonNight 1; a half moon its share, no moon none)."));
 }
 
 // N51-CLOUD-NIGHT-20261205: the set (or rising) sun's glow on the clouds, 0..1 (UpdateCloudLight; the self test reads it). bNightGate
@@ -64,15 +64,24 @@ float S47CloudGlowAt(const FVector& SunDirection, float Daylight, float Evening,
 	return Glow;
 }
 
-// N51-CLOUD-NIGHT-20261205: the cloud moon light at full night against the old 0.3, from the moon's light on the land (SkyMoon: 1 a half
-// moon, 2.2 and up a full one high, its floor .2 with the moon down or new). 1 at a half moon, 0 with no moon. Only from 19:07 (no
-// evening): the dusk is exactly as before; at dawn it gives way to 1 as the daylight comes (Daylight .2, where the moon light is gone).
+namespace
+{
+	// N51-CLOUD-NIGHT-20261205: the moon's own strength on the clouds from its light on the land (S47Weather::MoonLight: .4 with the moon
+	// down or new, 1 a half moon, 2.4 a full one high): 0, 1 and s47.clouds.MoonNightMax, straight between.
+	float CloudMoonRaw(float SkyMoon)
+	{
+		const float Max = FMath::Max(1.f, CvMoonNightMax.GetValueOnAnyThread());
+		return SkyMoon <= 1.f ? FMath::Clamp((SkyMoon - .4f) / .6f, 0.f, 1.f) : FMath::Lerp(1.f, Max, FMath::Clamp((SkyMoon - 1.f) / 1.4f, 0.f, 1.f));
+	}
+}
+
+// N51-CLOUD-NIGHT-20261205: the cloud moon light at night against the old 0.3 (CloudMoonRaw), given over to 1 as the daylight comes
+// (dusk or dawn; Daylight .2, where the cloud moon light itself is gone), so there is no step at 19:07 with s47.look.DuskSky 0 either.
+// (Evening is kept for the callers; in the evening Daylight is the Evening, so the same ramp covers it.)
 float S47CloudMoonPhase(float SkyMoon, float Daylight, float Evening, bool bOn)
 {
-	if (!bOn || Evening > 0.f) return 1.f;
-	const float Max = FMath::Max(1.f, CvMoonNightMax.GetValueOnAnyThread());
-	const float Phase = FMath::SmoothStep(.2f, .45f, SkyMoon) * FMath::Sqrt(FMath::Clamp(SkyMoon, .2f, Max * Max));
-	return FMath::Lerp(Phase, 1.f, FMath::Clamp(Daylight / 0.2f, 0.f, 1.f));
+	if (!bOn) return 1.f;
+	return FMath::Lerp(CloudMoonRaw(SkyMoon), 1.f, FMath::Clamp(FMath::Max(Daylight, Evening) / 0.2f, 0.f, 1.f));
 }
 
 bool S47CloudsQualityOn() { return CvCloudQuality.GetValueOnGameThread() != 0; }
@@ -303,13 +312,15 @@ void AS47Web::SetClouds(float Cover, float Cirrus, const FVector4& Clear0, const
 	// lasts (the land's own curve), so they are lit through and the glow on their edges reads as colour, not a cut. s47.dusk.CloudAmb, 0 as before.
 	// (w2r3: with 0 the bodies were still teal-grey; .20 .14 .19 only lifted that grey. Red and blue with little green turns them lilac.)
 	Amb += FLinearColor(.22f, .05f, .20f) * (FMath::Clamp(SkyTwilight, 0.f, 1.f) * FMath::Max(0.f, CvDuskCloudAmb.GetValueOnGameThread()));
-	// N51-CLOUD-NIGHT-20261205 (s47.clouds.MoonNight, PLAN.md step E): the moon's faint blue-grey on the shadow side at night, s47.clouds.MoonAmb of
-	// the cloud moon light (as UpdateCloudLight has it, off the evening's deck); none with no moon, nothing by day or on the deck
-	if (CvMoonNight.GetValueOnGameThread() != 0 && SkyEvening <= 0.f)
+	// N51-CLOUD-NIGHT-20261205 (s47.clouds.MoonNight, PLAN.md step E): the moon's faint blue-grey on the shadow side at night: the night's own
+	// ambient again, s47.clouds.MoonAmb times at a full moon high (1.5), a half moon's share of that, none with no moon; fading out as the
+	// daylight comes (as the cloud moon light does) and off the evening's deck
+	if (CvMoonNight.GetValueOnGameThread() != 0)
 	{
 		const float NightK = 1.f - FMath::Clamp(D / 0.2f, 0.f, 1.f);
-		const float MoonOnClouds = 0.3f * NightK * S47CloudMoonPhase(SkyMoon, D, SkyEvening, true) * (1.f - DuskDeck(CloudCover));
-		Amb += FLinearColor(.69f, .80f, 1.f) * (MoonOnClouds * FMath::Max(0.f, CvMoonAmb.GetValueOnGameThread()));
+		const float Full = FMath::Max(1.f, CvMoonNightMax.GetValueOnGameThread());
+		const float MoonK = NightK * (CloudMoonRaw(SkyMoon) / Full) * (1.f - DuskDeck(CloudCover)) * FMath::Max(0.f, CvMoonAmb.GetValueOnGameThread());
+		Amb += FLinearColor(.0035f, .0045f, .008f) * MoonK;
 	}
 	CloudMid->SetVectorParameterValue(TEXT("Ambient"), Amb * AmbScale);
 	CloudMid->SetScalarParameterValue(TEXT("Cover"), Cover);
