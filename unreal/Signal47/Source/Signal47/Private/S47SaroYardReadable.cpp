@@ -1,6 +1,7 @@
 // YARD-READABLE-20261121: the truck pad's ways down, railing openings, painted edges and small lights (S47SaroYardReadable.h).
 #include "S47SaroYardReadable.h"
 #include "S47ExteriorFixtures.h"
+#include "S47SaroBatchB.h"
 #include "S47Main.h"
 #include "S47Story.h"
 #include "S47Three.h"
@@ -17,6 +18,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47SaroYard, Log, All);
 static TAutoConsoleVariable<int32> CVarYardReadable(TEXT("s47.saro.YardReadable"), 1,
  TEXT("YARD-READABLE-20261121: 1 (default) the truck pad's three flights down, railing openings, yellow edges and small lights; 0 the yard as it was ")
  TEXT("(the railing cut itself is chosen when SARO is built)."));
+static TAutoConsoleVariable<int32> CVarDockConcrete(TEXT("s47.look.DockConcrete"), 1,
+ TEXT("DOCK-CONCRETE-20261204: 1 (default) the truck pad's outer faces and the yard's steps in the FAB concrete slab (the kerbs' material, metre-true UVs); ")
+ TEXT("0 the flat brown faces and flat step colour as before."));
 static TAutoConsoleVariable<float> CVarYardBattery(TEXT("s47.saro.YardBattery"), .35f,
  TEXT("PT160-DARK-20261121: the yard's step lights and post caps on their battery in a power cut: this share of their light at night whatever SARO's power (0: dark with SARO, as before)."));
 
@@ -56,7 +60,7 @@ namespace
   bool bBuilt = false, bRailsCut = false, bSides = false, bLastOn = true, bLastShown = true;
   float LastPower = -1;
   int32 Parent = INDEX_NONE;
-  TArray<TWeakObjectPtr<UPrimitiveComponent>> Parts, Rails, Fill;
+  TArray<TWeakObjectPtr<UPrimitiveComponent>> Parts, Rails, Fill, OldTreads, Dock;
   TArray<TWeakObjectPtr<UPointLightComponent>> Lights; TArray<float> Lumens;
   TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Lenses;
   TArray<FString> ZoneIds;
@@ -110,6 +114,12 @@ namespace
   /** A box by its Three centre and size (metres). */
   UStaticMeshComponent* Box(const FVector& At, const FVector& Size, UMaterialInterface* Mat, const TCHAR* Name, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Into) const
   { return Piece(Cube, Mat, At, FRotator::ZeroRotator, S47Three::DirToUE(Size), Name, Into); }
+  /** A box in the FAB concrete slab (metre-true UVs) by its Three centre and size; nullptr (nothing built) when the slab asset is missing. */
+  UStaticMeshComponent* Skin(const FVector& At, const FVector& Size, const TCHAR* Name, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Into) const
+  {
+   UStaticMesh* Mesh = S47SaroBatchB::ConcreteBox(W, S47Three::DirToUE(Size) * 50.);
+   return Mesh ? Piece(Mesh, Mesh->GetMaterial(0), At, FRotator::ZeroRotator, FVector::OneVector, Name, Into) : nullptr;
+  }
   void Post(double X, double Z, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Into) const
   { Piece(Cylinder, Steel, FVector(X, PadTop + RailH * .5, Z), FRotator::ZeroRotator, FVector(PostR * 2, PostR * 2, RailH), TEXT("YardRailPost"), Into); }
   /** The two rods of a railing along Z at x, from z0 to z1. */
@@ -169,8 +179,11 @@ namespace
    {
     const double Top = PadTop - Rise * (K + 1), Mid = F.Edge + F.Dir * (Tread * K + Tread * .5), Nose = F.Edge + F.Dir * (Tread * (K + 1) - .025);
     const double Across = (F.A0 + F.A1) * .5, Wide = F.A1 - F.A0, H = Top - SlabBottom;
-    Box(F.bAlongX ? FVector(Mid, SlabBottom + H * .5, Across) : FVector(Across, SlabBottom + H * .5, Mid),
-     F.bAlongX ? FVector(Tread, H, Wide) : FVector(Wide, H, Tread), Concrete, TEXT("YardStepTread"), S->Parts);
+    const FVector TreadAt = F.bAlongX ? FVector(Mid, SlabBottom + H * .5, Across) : FVector(Across, SlabBottom + H * .5, Mid);
+    const FVector TreadSize = F.bAlongX ? FVector(Tread, H, Wide) : FVector(Wide, H, Tread);
+    // (DOCK-CONCRETE-20261204: the slab's concrete for the tread; the flat one stays under s47.look.DockConcrete 0)
+    Box(TreadAt, TreadSize, Concrete, TEXT("YardStepTread"), S->OldTreads);
+    Skin(TreadAt, TreadSize, TEXT("YardStepTreadSlab"), S->Dock);
     Box(F.bAlongX ? FVector(Nose, Top + .002, Across) : FVector(Across, Top + .002, Nose),
      F.bAlongX ? FVector(.05, .004, Wide - .04) : FVector(Wide - .04, .004, .05), Paint, TEXT("YardStepNosing"), S->Parts);
    }
@@ -291,6 +304,14 @@ void Build(AS47Web* W)
   }
   K.Box(FVector(L.X - In * .004, PadTop - .05, (From + L.Z1) * .5), FVector(.008, .10, L.Z1 - From), K.Paint, TEXT("YardEdgeBand"), S.Parts);
  }
+ // DOCK-CONCRETE-20261204: the pad's outer faces (west, east, north) were the export's flat brown box; a 3 mm skin of the slab over them,
+ // from the ground (-0.6) to the top, under the yellow band (which stands 8 mm out). Collision untouched (the pieces have none).
+ {
+  const double X0 = 6.6, X1 = 13.0, Z0 = 3.4, Skin = .003, Drop = -Ground, MidY = PadTop + Ground * .5;
+  K.Skin(FVector(X0 - Skin * .5, MidY, (Z0 + 12.4) * .5), FVector(Skin, Drop, 12.4 - Z0), TEXT("YardPadFaceW"), S.Dock);
+  K.Skin(FVector(X1 + Skin * .5, MidY, (Z0 + 12.4) * .5), FVector(Skin, Drop, 12.4 - Z0), TEXT("YardPadFaceE"), S.Dock);
+  K.Skin(FVector((X0 + X1) * .5, MidY, Z0 - Skin * .5), FVector(X1 - X0, Drop, Skin), TEXT("YardPadFaceN"), S.Dock);
+ }
  AddZones(W, S, false);
  BuildSides(W, S);
  S.LastPower = -1;
@@ -306,6 +327,9 @@ void Update(AS47Web* W)
  const float Power = bOn && bShown ? LightLevel(NightFactor(W), S47ExteriorFixtures::SaroPower(W), CVarYardBattery.GetValueOnGameThread()) : 0.f;
  // (every frame, as FS47SaroArrival::Update: an area's own visibility pass must not bring back what the cvar put away)
  for (const auto& P : S->Parts) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown && bOn, false);
+ const bool bDock = CVarDockConcrete.GetValueOnGameThread() != 0;
+ for (const auto& P : S->Dock) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown && bOn && bDock, false);
+ for (const auto& P : S->OldTreads) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown && bOn && !(bDock && S->Dock.Num() > 0), false);
  for (const auto& P : S->Rails) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown, false);
  // the rods across the openings and the paint behind the flights: with the cvar off, or while the side flights wait for the cut
  for (const auto& P : S->Fill) if (UPrimitiveComponent* C = P.Get()) C->SetVisibility(bShown && (!bOn || !S->bSides), false);
