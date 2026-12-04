@@ -23,11 +23,12 @@ class US47Main;
 //   (S47Gaze: 1 s within 15 degrees, clear); seen, ShowS more; then goes as its kind goes. One gaze line ("S47: gaze <id> ..."), and it
 //   stands for the camera (S47PhotoGaze::Stands) while shown. Logged "S47: anchor <id>: ...".
 //   Near contact as Tom ruled: no body before 22:00 nor before night 5 (OpenOn), none nearer its Seat than the anchor's SeeMin; no touch,
-//   no chase, no taking. SARO is safer, not safe: the bodies at SARO stand in a doorway while the player hides, and go; none comes in.
+//   no chase, no taking. SARO is safer, not safe: the two hide acts stand inside the building, in the doorway of the room the player hides
+//   in, and go; they never come nearer than that doorway, never touch, never take.
 //
 //   saro:ctrl_glass_high  night 14, 05:30-08:00 (the morning): a handprint high on the outside of the control room's north glass, in the
 //                         dew; seen, it dries away.
-//   saro:roof_west        nights 2 and 13, 22:00-03:00, the player on the roof: three small lights stand low in the west past the
+//   saro:roof_west        nights 2 and 13, 22:00-03:00, the player on the roof (AS47Walker::OnRoof): three small lights stand low in the west past the
 //                         windmill, a triangle; seen, the third falls and the others go out.
 //   saro:archive_window   night 23, 01:00-04:00, the player at the archive table: a low dark thing with many legs crosses between the
 //                         dish pedestals 80 m out, under a dim lamp; seen, it stops, then goes on and down out of sight.
@@ -39,6 +40,8 @@ class US47Main;
 //                         dishes, and at the edge of its light the pale one stands; seen, the lamp gutters out and it is gone.
 //   saro:phone_hall       nights 19 and 27, 03:00-04:30, the player in the corridor: the wall phone's handset hangs off its hook,
 //                         swinging, a faint hiss from it; seen, it stops swinging, the hiss stops, and it is drawn up onto its hook.
+//                         Not a second phone: the room's own wall phone model is stood in for (hidden while a dim body of its size
+//                         and the hanging handset are up), swapped only out of view both ways.
 //   road:windmill_view    nights 2 and 6, 22:00-03:00, the player on the highway past the Baca lease: a cold glow rises from the land
 //                         behind the windmill, so the windmill stands black against it; seen, the glow dies down.
 //   road:wagon23          night 25, 23:00-03:00: a small dark craft circles low over wagon 23, a lamp under it searching the ground
@@ -96,6 +99,7 @@ namespace S47AnchorActs
 	inline constexpr double LeaveSaroM = 12;  // off the Seat by more than this ends a shown act at SARO
 	inline constexpr double LeaveRoadM = 300; // on the road (the truck is quick)
 	inline constexpr double HideNearM = 1.5;  // hidden this near a hide's Seat counts as hidden there
+	inline constexpr double DebounceS = 2;    // on the Seat this long before an act is built; off it this long before a pending one is dropped
 	inline constexpr double FarLightS = 6;    // a far light comes up slowly after this long on the Seat even in view
 	inline constexpr double CrabSpeed = .55;  // m/s across the line from the Seat
 	inline constexpr double CrabHalfM = 7;    // it starts this far to one side of the Stage

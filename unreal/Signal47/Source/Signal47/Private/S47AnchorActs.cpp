@@ -85,6 +85,9 @@ namespace S47AnchorActsLocal
 		EPhase Phase = EPhase::None;
 		int32 Night = 0;
 		double Age = 0, OnSeatFor = 0, GoAge = 0, Walk = 0, HissIn = 0, Swing = 0;
+		double OffSeatFor = 0;              // (review: the Seat's edge debounced, DebounceS)
+		FVector Hook = FVector(0, 0, 0); // the handset's hook, from the Stage (on the real phone's foot when it was found)
+		FS47Obj RealPhone; bool bRealHidden = false; // (review: the records room's own wall phone, hidden while its stand-in hangs)
 		FVector Stage = FVector::ZeroVector, Seat = FVector::ZeroVector, Ground = FVector::ZeroVector;
 		FVector Drawn = FVector::ZeroVector; // where its body or light is now
 		S47TownAnchors::FWait W;
@@ -100,6 +103,7 @@ namespace S47AnchorActsLocal
 	{
 		bool bSaid[int32(EAct::Num)] = {};
 		int32 RefusedNight[int32(EAct::Num)] = {};
+		double SeatFor[int32(EAct::Num)] = {}; // (review: on the Seat this long, all its rules met, before it is built)
 		double IndoorsAt = -1e9; bool bIndoors = false;
 	};
 	FSession& Session() { static FSession S; return S; }
@@ -169,6 +173,7 @@ namespace S47AnchorActsLocal
 		AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
 		if (IndoorsNow(M) != bIn) return false;
 		if (D.Act == EAct::Handprint && !FS47ArrayShot::InControlRoom(M->Player->Pos)) return false;
+		if (D.Act == EAct::MarkInSky && !M->Player->OnRoof()) return false; // (review: on the roof itself, not in the yard under it)
 		return true;
 	}
 	bool FarEnough(US47Main* M, const FDef& D)
@@ -303,6 +308,8 @@ namespace S47AnchorActsLocal
 		A.Gaze.End();
 		Drop(A.Lamp);
 		Drop(A.Rim);
+		if (A.bRealHidden && A.RealPhone) A.RealPhone.SetVisible(true);
+		A.bRealHidden = false; A.RealPhone = FS47Obj();
 		A.Parts.Reset(); A.Glows.Reset(); A.Body = nullptr;
 		A.G.Reset();
 		A.Phase = EPhase::None;
@@ -384,7 +391,27 @@ namespace S47AnchorActsLocal
 		{
 			// the handset hanging off its hook on its cord, swinging; dark
 			UMaterialInstanceDynamic* Bk = G.Basic(FLinearColor(.02f, .02f, .02f));
-			FS47Node* Pivot = G.Group(&G.Root());
+			// (review) not a second phone: the records room's own wall phone (annex.objs.recPhoneModel, one model with its handset) is
+			// stood in for while the act is up: a dim body of its own size over it (hidden until the act shows, then the real one is
+			// hidden), the cord from its foot on the side toward the Seat. Not found: the handset alone at the table's point.
+			A.Hook = FVector(0, 0, 0);
+			if (FS47Obj Real = M->Web->Obj(TEXT("annex.objs.recPhoneModel")))
+			{
+				const FBox B = Real.WorldBox();
+				if (B.IsValid && B.GetSize().GetMax() < 1.)
+				{
+					A.RealPhone = Real;
+					A.Stage = B.GetCenter();
+					const FVector Sz = B.GetSize();
+					G.Box(&G.Root(), Sz.X, Sz.Y, Sz.Z, G.Basic(FLinearColor(.06f, .055f, .045f)), FVector::ZeroVector);
+					const FVector To = Flat(A.Seat - A.Stage);
+					A.Hook = FVector(0, -Sz.Y * .5, 0) + FVector(To.X * Sz.X * .5, 0, To.Z * Sz.Z * .5);
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the wall phone found (%.2f x %.2f x %.2f m), stood in for while the handset hangs"), D.Id, Sz.X, Sz.Y, Sz.Z);
+				}
+			}
+			if (!A.RealPhone) UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the wall phone not found by name; the handset alone at the table's point"), D.Id);
+			FS47Node* Pivot = G.Group(&G.Root(), A.Hook);
+			A.Drawn = A.Stage + A.Hook + FVector(0, -.62, 0); // (the out-of-view rule asks where it will hang)
 			G.Box(Pivot, .008, .55, .008, Bk, FVector(0, -.275, 0));
 			FS47Node* Hs = G.Group(Pivot, FVector(0, -.62, 0));
 			G.Box(Hs, .05, .2, .045, Bk, FVector::ZeroVector);
@@ -520,9 +547,9 @@ namespace S47AnchorActsLocal
 		{
 			if (!bSeen && A.Phase != EPhase::Going) A.Swing = SwingAt(A.Age);
 			else A.Swing *= FMath::Max(0., 1. - Dt * 3.);
-			A.Drawn = A.Stage + FVector(0, -.62, 0);
+			A.Drawn = A.Stage + A.Hook + FVector(0, -.62, 0);
 			G.Root().Position = A.Stage;
-			G.Root().Rotation = FVector(0, FMath::Atan2(ToSeat.X, ToSeat.Z), 0);
+			G.Root().Rotation = A.RealPhone ? FVector::ZeroVector : FVector(0, FMath::Atan2(ToSeat.X, ToSeat.Z), 0); // (the stand-in as the real one stands)
 			G.Root().Apply();
 			if (A.Parts.Num())
 			{
@@ -607,7 +634,7 @@ namespace S47AnchorActsLocal
 		{
 		case EAct::Handprint: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .08, 0); Out[2] = A.Drawn - FVector(0, .05, 0); return;
 		case EAct::CrabCross: Out[0] = A.Drawn + FVector(0, .3, 0); Out[1] = A.Drawn + FVector(0, .8, 0); Out[2] = A.Drawn + FVector(0, 1.1, 0); return;
-		case EAct::Handset: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .3, 0); Out[2] = A.Stage; return;
+		case EAct::Handset: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .3, 0); Out[2] = A.Stage + A.Hook; return;
 		case EAct::GlowBehind: Out[0] = A.Stage; Out[1] = A.Stage - FVector(0, 6, 0); Out[2] = A.Stage + FVector(0, 4, 0); return;
 		default: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .6, 0); Out[2] = A.Drawn - FVector(0, .6, 0); return;
 		}
@@ -832,13 +859,18 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 			double Px = 0, Pz = 0;
 			if (!PlayerAt(M, D, Px, Pz)) continue;
 			SayResolve(M, D);
-			if (!OpenOn(D, Night, Hour) || !Free(D.Act, Seed, Night) || !OnItsSeat(M, D, 0) || !FarEnough(M, D)) continue;
+			FSession& Sd = Session();
+			if (!OpenOn(D, Night, Hour) || !Free(D.Act, Seed, Night) || !OnItsSeat(M, D, 0) || !FarEnough(M, D)) { Sd.SeatFor[int32(D.Act)] = 0; continue; }
+			// (review) on the Seat DebounceS before anything is built: no build and teardown at its edge
+			Sd.SeatFor[int32(D.Act)] += FMath::Max(Dt, 0.);
+			if (Sd.SeatFor[int32(D.Act)] < DebounceS) continue;
 			if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, D.Key))
 			{
 				FSession& Ss = Session();
 				if (Ss.RefusedNight[int32(D.Act)] != Night) { Ss.RefusedNight[int32(D.Act)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: waits on its Seat, the night's loud book says not now (%s)"), D.Id, *S47LoudSlots::Readout()); }
 				continue;
 			}
+			Sd.SeatFor[int32(D.Act)] = 0;
 			A = FAct();
 			A.Kind = D.Act; A.Phase = EPhase::Pending; A.Night = Night;
 			const FPlace P = PlaceOf(D);
@@ -861,6 +893,13 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
 	const bool bPending = A.Phase == EPhase::Pending;
 	const bool bOnSeat = OnItsSeat(M, D, bPending ? 0. : D.bRoad ? LeaveRoadM : LeaveSaroM);
+	// (review) off the Seat a moment before it showed: kept DebounceS, nothing drawn, before it is dropped
+	if (bPending && !bOnSeat)
+	{
+		A.OffSeatFor += FMath::Max(Dt, 0.);
+		if (A.OffSeatFor < DebounceS) return;
+	}
+	if (bOnSeat) A.OffSeatFor = 0;
 	if (!bOnSeat)
 	{
 		End(A, bPending ? TEXT("the player left the Seat before it showed; nothing spent") : TEXT("the player left the Seat"));
@@ -877,7 +916,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		Points(A, Pts);
 		const S47Gaze::FSight Hid = SightOf(M, Pts, HiddenDeg, SeeMax * 1.6);
 		const bool bOut = !(Hid.bInCone && Hid.bClear);
-		const bool bNow = D.Act == EAct::Handset || bOut || (FarLight(D.Act) && A.OnSeatFor >= FarLightS);
+		const bool bNow = bOut || (FarLight(D.Act) && A.OnSeatFor >= FarLightS);
 		if (!bNow) return;
 		if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, D.Key)) return; // (asked again: the book may have changed)
 		S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, D.Key);
@@ -887,6 +926,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		A.Gaze.Begin(D.Id, KindOf(D), D.bRoad ? TEXT("road") : TEXT("saro"), Night);
 		A.G->SetVisible(true);
 		Lit(A, true);
+		if (A.RealPhone && !A.bRealHidden) { A.RealPhone.SetVisible(false); A.bRealHidden = true; } // (its stand-in takes its place, out of view)
 		if (D.Act == EAct::DoorStand || D.Act == EAct::NookPass) StepSound(M, A.Ground, .55f);
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: shows (%s, %.0f deg off the view%s), %.0f m from the player, waiting up to %.0f s for the gaze"), D.Id, ActName(D.Act),
 			Hid.OffDeg, bOut ? TEXT(", out of it") : TEXT(", coming up slowly"), FVector::Dist(S47Three::ToThree(M->Player->EyeUE()), A.Stage), D.WaitS);
@@ -931,6 +971,12 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	}
 	bool bGone = A.GoAge >= D.GoS;
 	if (GoesUnseen(D.Act)) bGone |= !(S.bInCone && S.bClear);
+	// (review) the phone's stand-in gives the real phone back only out of view, as it came
+	if (bGone && D.Act == EAct::Handset)
+	{
+		const S47Gaze::FSight Hid = SightOf(M, Pts, HiddenDeg, SeeMax * 1.6);
+		bGone = !(Hid.bInCone && Hid.bClear);
+	}
 	if (bGone) End(A, TEXT("gone"));
 }
 
