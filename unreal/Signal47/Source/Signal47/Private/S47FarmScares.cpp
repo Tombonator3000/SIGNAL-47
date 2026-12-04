@@ -311,6 +311,11 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
  const double ClockH=M->Freeform?FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.:0.;
  const bool bKept=TallKeptFarOn(Visit(),ClockH);
  const bool bSeen=TallSeenOn()&&!bKept;
+ // N-01: kept far, the lamp's pool counts from 36 to 48 m (a 3 m window at 39 to 42 left the lamp spot almost never used); if nothing has fitted for 20 s the dark path may stand as near as 36 m
+ static double KeptWaitSince=-1,KeptLastCall=-1;
+ {const double NowK=FPlatformTime::Seconds();if(!bKept||NowK-KeptLastCall>3.)KeptWaitSince=bKept?NowK:-1;KeptLastCall=NowK;}
+ const bool bKeptLate=bKept&&KeptWaitSince>=0&&FPlatformTime::Seconds()-KeptWaitSince>20.;
+ const double LampFar=bKept?48.:ReadableLampFar;
  const double NearN=bSeen?TallNearSeen:TallNear,FarN=bSeen?TallFarSeen:TallFar;
  const auto KeptLog=[&](double Dm)
  {
@@ -334,16 +339,16 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   const FVector LampHead=S47FarmLights::YardMount()+S47FarmLights::YardOut()*1.2;
   const FVector2D Pool(LampHead.X,LampHead.Z),Out2=FVector2D(S47FarmLights::YardOut().X,S47FarmLights::YardOut().Z).GetSafeNormal();
   const FVector2D ToMe=(P-Pool).GetSafeNormal(),Side(-ToMe.Y,ToMe.X);
-  const double NearD=bAgain&&!bKept?16.:NearN-1;
+  const double NearD=bKept?35.:bAgain?16.:NearN-1;
   for(const double OutM:{2.5,4.,1.5,5.5})for(const double Lat:{0.,1.8,-1.8,3.2,-3.2})
   {
    const FVector2D R=Pool+Out2*OutM+Side*Lat;
-   const TCHAR* No=FitsWhy(R,NearD,ReadableLampFar,true);
-   if(!No){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("yard lamp");KeptLog(FVector2D::Distance(P,R));return true;}
+   const TCHAR* No=FitsWhy(R,NearD,LampFar,true);
+   if(!No){KeptWaitSince=-1;OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("yard lamp");KeptLog(FVector2D::Distance(P,R));return true;}
    Why.FindOrAdd(No)++;const double D=FVector2D::Distance(P,R);Least=FMath::Min(Least,D);Most=FMath::Max(Most,D);
   }
   TArray<FString> Parts;for(const auto& Kv:Why)Parts.Add(FString::Printf(TEXT("%s x%d"),*Kv.Key,Kv.Value));
-  LampWhy=FString::Printf(TEXT("%d spots %.0f to %.0f m off, wanted %.0f to %.0f: %s"),20,Least,Most,NearD,ReadableLampFar,*FString::Join(Parts,TEXT(", ")));
+  LampWhy=FString::Printf(TEXT("%d spots %.0f to %.0f m off, wanted %.0f to %.0f: %s"),20,Least,Most,NearD,LampFar,*FString::Join(Parts,TEXT(", ")));
  }
  if(bAgain&&!bKept) // N-01: kept far, the second one skips the truck and the fence (3 to 22 m) and takes the dark path at 40 to 48 m
  {
@@ -369,12 +374,12 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   }
  }
  const double Yaw=M->Player->Yaw;
- const TArray<double> Dists=bSeen?TArray<double>{28.,30.,26.,31.}:TArray<double>{46.,43.,40.,47.5};
+ const TArray<double> Dists=bSeen?TArray<double>{28.,30.,26.,31.}:bKept?TArray<double>{46.,43.,40.,47.5,38.,36.}:TArray<double>{46.,43.,40.,47.5};
  for(const double D:Dists)for(const double Turn:{double(UE_DOUBLE_PI),2.4,-2.4,1.9,-1.9,2.8,-2.8})
  {
   const double Y=Yaw+Turn;const FVector A=E+FVector(-FMath::Sin(Y)*D,0,-FMath::Cos(Y)*D);
   double X=0,Z=0;if(!S47OpenLand::RoadOf(Saro,A.X,A.Z,X,Z))continue;
-  if(Fits(FVector2D(X,Z),bAgain&&!bKept?FMath::Min(30.,NearN-1):NearN-1,FarN,true)){OutRoad=Ground(X,Z);OutWhere=TEXT("dark");Took(TEXT("dark"));KeptLog(D);return true;}
+  if(Fits(FVector2D(X,Z),bAgain&&!bKept?FMath::Min(30.,NearN-1):bKeptLate?35.:NearN-1,FarN,true)){KeptWaitSince=-1;OutRoad=Ground(X,Z);OutWhere=TEXT("dark");Took(TEXT("dark"));KeptLog(D);return true;}
  }
  return false;
 }
