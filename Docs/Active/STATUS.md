@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.257 (d257)
+
+Installert 11:02. Full gate PASS (alle fem prøver), installert røyktest ALL PASS, selvtest 10109 OK. Ikke spilt av Tom. Tilbakeføring d256.
+
+- **Gårdsskikkelsen synlig i mørket** (`s47.farm.ScareReadable`, `ScareRimLm` 1600, `ScareKeyLm` 450): kantlys og frontlys bare på skikkelsen (lyskanal 1), øyeglimt 5 px; logglinje om hvorfor plassen ved tunlampa ble valgt bort.
+- **Himmellys trekker seg** (`s47.lights.Withdraw`, `WithdrawGameMin` 22): lys over spillerens sted stiger rett opp og forsvinner 22 spillminutter etter at de er sett. Lys som venter på spilleren (Dale-oppdrag, lokkemiddel) er unntatt.
+- **Døra merket CONTROL** i lapp og notatbok.
+- **Skumringshimmel** (`s47.look.DuskSky`, `DuskSkyMoon` .25, `DuskSkyThin` .6): skylaget etter skumringen får månelys etter månefasen og tynnes; stjerner, tåke og eksponering urørt.
+- **Mer tåke:** FSSS på alle steder i skumring og natt fra Medium (`s47.fog.ScatterWide`, tones inn), bakketåke om natta som følger terrenget (`s47.fog.GroundNight`), varmedis 11–17 og av på Low (`s47.fog.HeatHaze`).
+
 ## Installert 4. desember: 0.9.256 (d256)
 
 Installert 05:49. Full gate PASS (første forsøk stoppet i regresjonen på observatøren, rettet: tvungne starter går som før), installert røyktest ALL PASS, selvtest 10108 OK. Ikke spilt av Tom. Tilbakeføring d255.

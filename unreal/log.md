@@ -2518,3 +2518,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 07:05 Claude: kritikertest d256 4/6/6/4 (inngangen virker). Flettet etter d256: gårdsskikkelsen synlig i mørket (tall-readable2, rask gate PASS), ikke pakket. Nattskiftet avsluttet.
 
 4. desember 07:40 Claude: flettet static-lights (himmellys trekker seg etter 22 spillminutter, s47.lights.Withdraw; lapp peker på døra merket CONTROL). Rask gate PASS. Venter på d257.
+
+4. desember 11:05 Claude: d257 installert 11:02 (0.9.257), full gate PASS, ALL PASS, selvtest 10109. Med: gårdsskikkelse synlig, himmellys trekker seg, CONTROL-døra, skumringshimmel, FSSS bredt, bakketåke, varmedis. Disk: wt-bfix og wt-jeep fjernet (unike filer i ~/Arkiv/wt-bfix-20261204), Dig/Sam Max ryddet; 179 GB ledig.
