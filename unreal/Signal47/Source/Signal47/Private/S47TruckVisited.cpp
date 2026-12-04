@@ -131,9 +131,9 @@ namespace S47TruckVisitedLocal
 		if (S.Stage == EStage::Staged && W && S.Truck && !W->bDriving)
 		{
 			FString Frame;
-			if (ParkedTruck(W, Frame) == S.Truck) { S.Truck->SetHeadlights(false); }
+			if (ParkedTruck(W, Frame) == S.Truck) { S.Truck->SetLightLevel(1.); S.Truck->SetHeadlights(false); } // (as it was: the level the truck keeps, dark)
 		}
-		if (S.bArmed && W && W->bKeyStall && !W->bDriving) W->bKeyStall = false;
+		if (S.bArmed && W && W->bKeyStall) W->bKeyStall = false; // (ours and not yet taken by a trip: disarmed, driving or not)
 		if (M && M->CarRadio.IsValid() && S.Stage == EStage::Staged) M->CarRadio->Carrier(0);
 		if (S.Stage == EStage::Staged || S.Stage == EStage::InCab) UE_LOG(LogTemp, Display, TEXT("S47: truck visited: put back (%s)"), Why);
 		S.Stage = EStage::Done; S.Truck = nullptr; S.bArmed = false; S.Status = FString::Printf(TEXT("put back (%s)"), Why);
@@ -158,6 +158,7 @@ namespace S47TruckVisitedLocal
 		IS47DriveArea* Area = W->LegArea(TEXT("saro"));
 		const TCHAR* Why = nullptr;
 		if (Frame != TEXT("saro") || T != W->SaroTruck()) Why = TEXT("not on SARO's land");
+		else if (W->TruckAt != TEXT("saro")) Why = TEXT("parked at the motel (MoveParked would call it SARO's)");
 		else if (!Area) Why = TEXT("no drive area");
 		else if (FMath::Abs(T->Rotation.X) > S47TruckVisited::LevelRad || FMath::Abs(T->Rotation.Z) > S47TruckVisited::LevelRad) Why = TEXT("parked on a slope");
 		else if (!HivePlace(M, Night, To, What)) Why = TEXT("no Hive place tonight");
@@ -230,7 +231,8 @@ double S47TruckVisited::AzimuthOfHeading(double Heading)
 int32 S47TruckVisited::SaidBearing(double Az)
 {
 	int32 D = FMath::IsFinite(Az) ? int32(FMath::RoundToDouble(FMath::Fmod(FMath::Fmod(Az, 360.) + 360., 360.))) % 360 : 0;
-	if (D == 47) D = 48;
+	// (written %03d: never with 47 in it, 047, 147, 247, 347)
+	for (int32 I = 0; I < 3 && FString::Printf(TEXT("%03d"), D).Contains(TEXT("47")); ++I) D = (D + 1) % 360;
 	return D;
 }
 
@@ -300,6 +302,8 @@ void S47TruckVisited::Step(US47Main* M)
 			UE_LOG(LogTemp, Display, TEXT("S47: truck visited: in the cab, %s"), S.bCaughtSet ? TEXT("the stall catches on the second turn") : TEXT("no stall could be set"));
 			return;
 		}
+		// the night is over: the lamps do not burn on into the day (a forced one only at the night's change)
+		if (Night != S.Night || (!S.bForced && FS47Happenings::NightHour(Clock) >= UntilHour)) { Undo(M, TEXT("the night ended unfound")); return; }
 		FString Frame;
 		if (ParkedTruck(W, Frame) != S.Truck) { Undo(M, TEXT("the truck moved")); return; }
 		if (S.Truck->Beam() <= 0 && !S.Truck->Blinking()) { Undo(M, TEXT("its lamps were put out (a load, or another system)")); return; }
@@ -400,7 +404,7 @@ bool S47TruckVisited::SelfTest(TArray<FString>& Lines)
 		X = In; X.Tonight = .9f; const bool bDraw = !Gate(X, Why);
 		X = In; X.bOn = false; const bool bOff = !Gate(X, Why);
 		Check(bYes && bEarlyNight && bEarlyHour && bDawn && b25 && b27 && bBig && bWeek && bGame && bBusy && bCab && bLit && bKey && bDraw && bOff,
-			FString::Printf(TEXT("gates: night 16 23:00 yes (%d); never before night 15 (%d) or 22:00 (%d), from 05:00 (%d), nights 25/27 (%d/%d), big nights (%d), twice a week (%d) or three times a game (%d), in a hunt or taking (%d), in the truck (%d), lit (%d), another stall (%d), off the draw (%d), off (%d)"),
+			FString::Printf(TEXT("gates: night 16 23:00 yes (%d); never before night 15 (%d) or 22:00 (%d), from 05:00 (%d), nights 25/27 (%d/%d), big nights (%d), more than once a week (%d) or twice a game (%d), in a hunt or taking (%d), in the truck (%d), lit (%d), another stall (%d), off the draw (%d), off (%d)"),
 				bYes, bEarlyNight, bEarlyHour, bDawn, b25, b27, bBig, bWeek, bGame, bBusy, bCab, bLit, bKey, bDraw, bOff));
 	}
 	// the unseen time: only away and out of view
@@ -420,8 +424,8 @@ bool S47TruckVisited::SelfTest(TArray<FString>& Lines)
 		const bool bEast = FMath::IsNearlyEqual(AzimuthOfHeading(HeadingAlong(1, 0)), 90., .01);
 		const bool bSouth = FMath::IsNearlyEqual(AzimuthOfHeading(HeadingAlong(0, 1)), 180., .01);
 		const bool bZero = FMath::IsNearlyEqual(HeadingAlong(0, -1), 0., 1e-9);
-		const bool b47 = SaidBearing(47.2) == 48 && SaidBearing(-148) == 212 && SaidBearing(359.7) == 0;
-		Check(bNorth && bEast && bSouth && bZero && b47, FString::Printf(TEXT("heading: north %d, east %d, south %d, heading 0 faces -z %d, the written bearing never 47 (%d)"), bNorth, bEast, bSouth, bZero, b47));
+		const bool b47 = SaidBearing(47.2) == 48 && SaidBearing(147) == 148 && SaidBearing(246.6) == 248 && SaidBearing(347.4) == 348 && SaidBearing(-148) == 212 && SaidBearing(359.7) == 0;
+		Check(bNorth && bEast && bSouth && bZero && b47, FString::Printf(TEXT("heading: north %d, east %d, south %d, heading 0 faces -z %d, the written bearing never has 47 in it: 47, 147, 247, 347 written one on (%d)"), bNorth, bEast, bSouth, bZero, b47));
 	}
 	// the turn's clearance
 	{

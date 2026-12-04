@@ -20,10 +20,11 @@ struct FS47Obstacle;
 // abduction (FS47Taken, FS47Abduction), the truck taken or on B (FS47TruckTaken, FS47TruckOnB), a loud act on (S47NightTally::Busy), with
 // the player in the truck or driving, an idling truck, lamps already lit, or another key stall waiting. Tonight's draw must allow it
 // (S47NightTally::Draw with this module's own salt, ChanceTonight).
-// The turn: only the truck on SARO's land (TruckAt saro or motel; US47World::MoveParked keeps the collider and the walker's box with it),
+// The turn: only the truck on SARO's land (TruckAt saro; at the motel lights and radio only, as MoveParked would relabel it saro; US47World::MoveParked keeps the collider and the walker's box with it),
 // standing level (pitch and roll under LevelRad), the sweep from the old heading to the new one free of the leg's obstacles
 // (S47FarmWorld::TruckHits, the pattern of S47FarmWorld.cpp's parked-truck check), the new footprint grown by FootGrowM off Blocked and
 // TooSteep ground, its corners within MaxStepM of the ground under the middle, and at least MinClearM clear all round. Otherwise no turn.
+// A visit not found by 05:00 (or by the night's change; a forced one only then) is put back: lamps off, carrier released, its stall disarmed.
 // Not saved: the lamps and the carrier are not saved in the game (the truck's yaw is, by US47World::TruckSave). The week's and the game's
 // use are read back from the notes' lines after a Continue (and kept for the session by the seed).
 // Log: "S47: truck visited: lights on, radio on a carrier, turned to 212 (cleared 4.1 m)" (or "not turned (<why>)"), "S47: truck visited:
@@ -62,7 +63,7 @@ namespace S47TruckVisited
 	// The truck's heading (rotation.y, 0 faces -Z) that points its nose along (Dx, Dz), and the map azimuth (north 0, east 90) of one.
 	SIGNAL47_API double HeadingAlong(double Dx, double Dz);
 	SIGNAL47_API double AzimuthOfHeading(double Heading);
-	// The bearing as written for the player: 0..359, never 47.
+	// The bearing as written for the player (%03d): 0..359, never with 47 in it (047, 147, 247, 347 go one on).
 	SIGNAL47_API int32 SaidBearing(double Az);
 	// The turn in place from Old to New at (X, Z): the metres clear round the new footprint (MinClearM..MostClearM), or under 0 with Why
 	// when it may not be done. Blocked: where the truck may not stand (Blocked or TooSteep); Height: the ground (null: flat).
