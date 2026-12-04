@@ -175,6 +175,12 @@ namespace S47AtmosLocal
 	// (then 1 - T is the height fog's alone), thinning to 0 at the sphere's edge, which softens the blanket's rim.
 	TAutoConsoleVariable<float> CvGroundRadial(TEXT("s47.fog.GroundNight.Radial"), 6.f,
 		TEXT("FOG-MORE4: the ground fog volumes' radial extinction, the mask the engine multiplies the height fog by (0: NOTHING is drawn; 4-8: the height fog whole, a soft rim at the edge)."));
+	TAutoConsoleVariable<int32> CvPocketMask(TEXT("s47.fog.PocketMask"), 1,
+		TEXT("FOG-MORE4: 1 (default) the night's pockets (NIGHTHAZE3, SARO's hero yard pockets, wisps and ground mist, the trailer court's mist, the horror pocket) get the mask the engine multiplies their fog by, so they are drawn as designed (their own density and height); 0 exactly the old values (most of them drew nothing or a few percent)."));
+	TAutoConsoleVariable<float> CvPocketMaskRadial(TEXT("s47.fog.PocketMask.Radial"), 6.f,
+		TEXT("FOG-MORE4: the radial extinction given as the mask to height-designed pockets (4-8: their height fog whole, a soft rim)."));
+	TAutoConsoleVariable<float> CvPocketMaskHeight(TEXT("s47.fog.PocketMask.Height"), 6.f,
+		TEXT("FOG-MORE4: the height extinction (with falloff 1: even over the sphere) given as the mask to radial-designed volumes."));
 	TAutoConsoleVariable<float> CvGroundGlow(TEXT("s47.fog.GroundNight.Glow"), 1.f,
 		TEXT("FOG-MORE2: the ground fog's own faint moonlit glow, times (.006, .007, .010) (the farm site's night mist has .012, .014, .018). 0: lit only by the lights through the volumetric fog."));
 	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
@@ -630,7 +636,7 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		F->SetWorldScale3D(FVector(Size / 5.f));
 		F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / FMath::Max(P.H, 1.f) * (HeroK > 0 ? FS47SaroHero::PocketFalloff(*P.Spec) : 1.f)); // (SARO-HERO round 9: the yard's pockets thin less toward the lamp)
 		F->SetFogPhaseG(FMath::Clamp(CvPocketPhase.GetValueOnGameThread(), 0.f, .95f));
-		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f), Rd = P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
+		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f), Rd = PocketRadialMask(P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), P.bOwn ? TEXT("trailer court mist") : HeroK > 0 ? TEXT("SARO hero yard pockets") : TEXT("NIGHTHAZE3 pockets"));
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
 		if (!F->IsVisible()) F->SetVisibility(true);
@@ -708,7 +714,7 @@ void S47Atmos::StepHorrorPocket(UWorld* World, double Night, double Outdoors, bo
 	F->SetWorldScale3D(FVector(Size / 5.f));
 	F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / HorrorTopM);
 	F->SetFogPhaseG(FMath::Clamp(CvHorrorPhase.GetValueOnGameThread(), -.9f, .9f));
-	const float Ht = HorrorK * FMath::Clamp(CvHorrorDensity.GetValueOnGameThread(), 0.f, 1.f), Rd = HorrorK * .25f * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread());
+	const float Ht = HorrorK * FMath::Clamp(CvHorrorDensity.GetValueOnGameThread(), 0.f, 1.f), Rd = PocketRadialMask(HorrorK * .25f * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), TEXT("horror pocket"));
 	if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 	if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
 	if (!F->IsVisible()) F->SetVisibility(true);
@@ -826,6 +832,36 @@ namespace S47AtmosLocal
 		G.Fog = F;
 		return F;
 	}
+}
+
+namespace S47AtmosLocal
+{
+	void SayMask(const TCHAR* Kind, const TCHAR* What, float Value)
+	{
+		static TSet<FString> Said;
+		const FString Key = FString(Kind) + What;
+		if (Said.Contains(Key)) return;
+		Said.Add(Key);
+		UE_LOG(LogS47Atmos, Display, TEXT("S47: fog mask %s: %s %.2f (s47.fog.PocketMask 1; the engine multiplies the radial and height coverages)"), Kind, What, Value);
+	}
+}
+
+float S47Atmos::PocketRadialMask(float Old, const TCHAR* Kind)
+{
+	using namespace S47AtmosLocal;
+	if (CvPocketMask.GetValueOnGameThread() == 0) return Old;
+	const float R = FMath::Max(Old, FMath::Clamp(CvPocketMaskRadial.GetValueOnGameThread(), 0.f, 50.f));
+	SayMask(Kind, TEXT("radial"), R);
+	return R;
+}
+
+void S47Atmos::PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind)
+{
+	using namespace S47AtmosLocal;
+	if (CvPocketMask.GetValueOnGameThread() == 0) { OutExt = OldExt; OutFalloff = OldFalloff; return; }
+	OutExt = FMath::Max(OldExt, FMath::Clamp(CvPocketMaskHeight.GetValueOnGameThread(), 0.f, 50.f));
+	OutFalloff = 1.f; // (the engine's least: about 1 % thinner over the sphere's radius)
+	SayMask(Kind, TEXT("height"), OutExt);
 }
 
 void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed)
@@ -966,7 +1002,7 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		if (!FMath::IsNearlyEqual(F->FogPhaseG, Phase, .005f)) F->SetFogPhaseG(Phase);
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0002f)) F->SetHeightFogExtinction(Ht);
 		// (FOG-MORE4: the mask; without it the engine draws nothing, see CvGroundRadial)
-		const float Rd = FMath::Clamp(CvGroundRadial.GetValueOnGameThread(), 0.f, 50.f);
+		const float Rd = FMath::Clamp(CvGroundRadial.GetValueOnGameThread(), 0.f, 50.f); // (its own switch, s47.fog.GroundNight.Radial)
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .001f)) F->SetRadialFogExtinction(Rd);
 		// (the glow is a radiance, the fog's own when thick: it follows the fade, not the density)
 		const FLinearColor Em = FLinearColor(.006f, .007f, .010f) * (Glow * GroundK * G.K);

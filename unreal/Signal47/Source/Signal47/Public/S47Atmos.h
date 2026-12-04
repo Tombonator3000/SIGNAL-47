@@ -65,6 +65,14 @@ namespace S47Atmos
 	 *  headlights), no glow of its own; in after dusk and out before dawn (as the pockets), outside only, Fog Standard/High only; its
 	 *  height falloff keeps it metres deep, so the sky and the stars are left as they are. Each frame from UpdateNativeFog. */
 	SIGNAL47_API void StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	/** FOG-MORE4 s47.fog.PocketMask (1, default): UE 5.8 multiplies a local fog volume's radial and height coverages
+	 *  (LocalFogVolumeCommon.ush:271-273, VolumetricFog.usf:264-266), so a volume with one mode at 0 (or very thin) draws nothing (or a few
+	 *  percent of what was designed). With the switch on, a height-designed volume gets this radial extinction as its mask (its coverage
+	 *  is then its height fog's, with a soft rim); with it 0 the old value Old is given back exactly. Kind: the log's name (once each). */
+	SIGNAL47_API float PocketRadialMask(float Old, const TCHAR* Kind);
+	/** The same for a radial-designed volume (height extinction 0): with the switch on, the height extinction and falloff that make the
+	 *  height mode an even mask over the whole sphere (so its coverage is its radial fog's); with it 0, OldExt and OldFalloff exactly. */
+	SIGNAL47_API void PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind);
 	/** The ground fog's strength now (0 to 1) and how many of its volumes are drawn (logs and tests). */
 	SIGNAL47_API float GroundNightNow(int32* OutShown = nullptr);
 	/** How many pockets are drawn now, and the strongest of them (0 to 1) (logs and tests). */
