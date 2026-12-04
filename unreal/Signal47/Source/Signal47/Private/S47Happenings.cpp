@@ -3614,6 +3614,7 @@ void FS47Happenings::MissSpineRow(const S47SpineWeek1::FRow& R,int32 Night)
   FSite P;P.Kind=S47Hap::SpineMissKind;P.Variant=R.Pin?R.Pin:TEXT("lead");P.Place=E->Id;P.Title=E->Title;P.Night=Night;P.Serial=++Serial;P.X=E->X;P.Z=E->Z;
   P.MissedAt=Clock;P.bDone=true;P.Until=Clock+S47EventsWait::MissedKeepS;
   Sites.Add(P);
+  S47HiveAuthor::DebtNoteSpineMissed(Night,E->X,E->Z); // SPINE-DEBT-20261205 (s47.hive.SpineDebt): the place never gone to comes back
  }
  SpineMissed.Add(Night,Title);
  // A row of what it leaves (the cow) that never came down: nothing lies out there, so no slip says it does.

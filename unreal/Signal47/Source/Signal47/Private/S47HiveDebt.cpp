@@ -18,12 +18,15 @@ namespace S47HiveDebtLocal
  TAutoConsoleVariable<int32> DbCvLure(TEXT("s47.hive.LureDebt"),1,TEXT("LURE-DEBT-20261204 (NattForNatt/PLAN.md 4, needs s47.hive.RetreatDebt): 1 the debt is felt: a night out where everything shown away from SARO was missed in the gaze log adds a small debt; a stayed-home or missed night aims the debt at the act avoided; the debt's lure points nearer to SARO by the amount (never under 600 m), and leaves an OPS line (RETURNED, the distance now and before) and a CROSSTALK record that says it came back. 0: as RetreatDebt alone."));
  int32 DbLureForce=-1;
  bool DbLureSwitch(){return DbLureForce>=0?DbLureForce!=0:DbCvLure.GetValueOnGameThread()!=0;} // (the switch alone; LureDebtOn adds RetreatDebt)
+ TAutoConsoleVariable<int32> DbCvSpine(TEXT("s47.hive.SpineDebt"),1,TEXT("SPINE-DEBT-20261205 (RANKING-3 N-25, needs s47.hive.LureDebt): 1 a spine row or spine beat never met (pencilled missed at its place, nights 8-26) adds .75 to the Hive's debt, aimed at that place's bearing and distance from SARO; the debt's lure then comes back nearer on that bearing (OPS RETURNED). A place nearer SARO than 300 m or no place adds nothing, at most 1 a night with every other kind, and a debt carrying a spine miss is never spent over SARO's yard. 0: as LureDebt alone."));
+ int32 DbSpineForce=-1;
+ bool DbSpineSwitch(){return DbSpineForce>=0?DbSpineForce!=0:DbCvSpine.GetValueOnGameThread()!=0;} // (the switch alone; SpineDebtOn adds LureDebt)
  int32 DbWatched=0,DbBarredNight=0;     // the night watched from its start (PrepareNight: a Continue mid-night is not), and a barred night
  // the field watch: what is on, where, until when; armed (on foot near it), left (gone while it was on)
  bool bDbOnPend=false,bDbOnCone=false;FName DbOnId;double DbOnUntil=-1,DbOnDeg=0;FVector2D DbOnAt=FVector2D::ZeroVector;
  bool bDbArmed=false,bDbLeft=false;int32 DbArmNight=0,DbDoneNight=0;double DbLeftUntil=-1,DbLeftFar=0;FVector2D DbAt=FVector2D::ZeroVector;
- float DbAmountOf(uint8 Kind){return Kind==S47HiveAuthor::DebtIgnoredBit?S47HiveAuthor::DebtIgnored:Kind==S47HiveAuthor::DebtLeftBit?S47HiveAuthor::DebtLeft:Kind==S47HiveAuthor::DebtHomeBit?S47HiveAuthor::DebtHome:Kind==S47HiveAuthor::DebtMissedBit?(DbLureSwitch()?S47HiveAuthor::DebtMissed:0.f):0.f;}
- float DbTonight(uint8 Kinds){float T=0;for(const uint8 K:{uint8(S47HiveAuthor::DebtIgnoredBit),uint8(S47HiveAuthor::DebtLeftBit),uint8(S47HiveAuthor::DebtHomeBit),S47HiveAuthor::DebtMissedBit})if(Kinds&K)T+=DbAmountOf(K);return T;}
+ float DbAmountOf(uint8 Kind){return Kind==S47HiveAuthor::DebtIgnoredBit?S47HiveAuthor::DebtIgnored:Kind==S47HiveAuthor::DebtLeftBit?S47HiveAuthor::DebtLeft:Kind==S47HiveAuthor::DebtHomeBit?S47HiveAuthor::DebtHome:Kind==S47HiveAuthor::DebtMissedBit?(DbLureSwitch()?S47HiveAuthor::DebtMissed:0.f):Kind==S47HiveAuthor::DebtSpineBit?(DbLureSwitch()&&DbSpineSwitch()?S47HiveAuthor::DebtSpine:0.f):0.f;}
+ float DbTonight(uint8 Kinds){float T=0;for(const uint8 K:{uint8(S47HiveAuthor::DebtIgnoredBit),uint8(S47HiveAuthor::DebtLeftBit),uint8(S47HiveAuthor::DebtHomeBit),S47HiveAuthor::DebtMissedBit,S47HiveAuthor::DebtSpineBit})if(Kinds&K)T+=DbAmountOf(K);return T;}
  const TCHAR* DbActName(int32 Act){const TArray<FAct>& A=S47Hive::Catalog();return A.IsValidIndex(Act)?A[Act].Id:TEXT("none");}
  int32 DbWeekOf(int32 Night){return Night<=0||Night>30?0:Night>=22?4:(Night-1)/7+1;}
  // the game's add: logged and in the journal
@@ -56,12 +59,14 @@ bool S47HiveAuthor::RetreatDebtOn(){return (DbForce>=0?DbForce!=0:DbCvDebt.GetVa
 void S47HiveAuthor::SetDebtForTest(int32 On){DbForce=On;}
 bool S47HiveAuthor::LureDebtOn(){return DbLureSwitch()&&RetreatDebtOn();}
 void S47HiveAuthor::SetLureDebtForTest(int32 On){DbLureForce=On;}
+bool S47HiveAuthor::SpineDebtOn(){return DbSpineSwitch()&&LureDebtOn();}
+void S47HiveAuthor::SetSpineDebtForTest(int32 On){DbSpineForce=On;}
 
 // ---------------------------------------------------------------- pure
 
 const TCHAR* S47HiveAuthor::DebtWhy(uint8 Kind)
 {
- return Kind==DebtIgnoredBit?TEXT("lure ignored"):Kind==DebtLeftBit?TEXT("left the field"):Kind==DebtHomeBit?TEXT("stayed home"):Kind==DebtMissedBit?TEXT("all missed"):TEXT("?");
+ return Kind==DebtIgnoredBit?TEXT("lure ignored"):Kind==DebtLeftBit?TEXT("left the field"):Kind==DebtHomeBit?TEXT("stayed home"):Kind==DebtMissedBit?TEXT("all missed"):Kind==DebtSpineBit?TEXT("a place never gone to"):TEXT("?");
 }
 int32 S47HiveAuthor::DebtWeekStart(int32 Night){return Night>=22?22:Night<=1?1:((Night-1)/7)*7+1;}
 int32 S47HiveAuthor::DebtSpendsInWeek(const FBook& B,int32 Night)
@@ -140,6 +145,9 @@ bool S47HiveAuthor::DebtSpend(const FBook& B,int32 Night,int32 Week,bool bBarred
  if(Due<DebtSpendFrom)return false;
  OutAmt=Due;
  bOutSaro=Week>=3&&Due>=DebtSaroFrom; // (weeks 3-4 only: nights 15 on, past Tom's night 5)
+ // SPINE-DEBT-20261205: a debt that carries a spine miss comes on the missed place's bearing (pulled in, never under 600 m), never
+ // to the yard: a stacked lure debt and spine debt never bring the craft to SARO's door
+ if(bOutSaro&&DbSpineSwitch()&&(B.DebtWhyAll&DebtSpineBit))bOutSaro=false;
  return true;
 }
 void S47HiveAuthor::SpendDebt(FBook& B,int32 Night,float Amount,bool bSaro)
@@ -163,7 +171,7 @@ void S47HiveAuthor::LoadDebt(FBook& B,const S47J::FObj& Saved)
  const auto Fin=[](double V,double Lo,double Hi){return FMath::IsFinite(V)?FMath::Clamp(V,Lo,Hi):0.;};
  B.Debt=float(Fin(S47J::Num(Saved,TEXT("debt")),0.,double(DebtCap)));
  B.DebtNight=FMath::Clamp(S47J::Int(Saved,TEXT("debtNight")),0,100000);
- B.DebtKind=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtKind")),0,15)); // (LURE-DEBT-20261204: 8 the missed kind; an older save never has more than 7)
+ B.DebtKind=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtKind")),0,31)); // (LURE-DEBT-20261204: 8 the missed kind; SPINE-DEBT-20261205: 16 the spine's; an older save never has more than 7)
  const FString Act=S47J::Str(Saved,TEXT("debtAct"));
  B.DebtAct=int16(Act.IsEmpty()?-1:S47Hive::Find(FName(*Act)));
  B.DebtDeg=Fin(S47J::Num(Saved,TEXT("debtDeg")),0.,359.999);B.DebtM=Fin(S47J::Num(Saved,TEXT("debtM")),0.,20000.);
@@ -172,7 +180,7 @@ void S47HiveAuthor::LoadDebt(FBook& B,const S47J::FObj& Saved)
  B.bDebtSaro=S47J::Bool(Saved,TEXT("debtSaro"));
  B.DebtSpentDeg=Fin(S47J::Num(Saved,TEXT("debtSpentDeg")),0.,359.999);B.DebtSpentM=Fin(S47J::Num(Saved,TEXT("debtSpentM")),0.,20000.);
  B.DebtSpends=uint32(Fin(S47J::Num(Saved,TEXT("debtSpends")),0.,2147483647.));
- B.DebtWhyAll=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtWhy")),0,15));B.DebtSpentWhy=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtSpentWhy")),0,15)); // LURE-DEBT-20261204 (absent: 0)
+ B.DebtWhyAll=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtWhy")),0,31));B.DebtSpentWhy=uint8(FMath::Clamp(S47J::Int(Saved,TEXT("debtSpentWhy")),0,31)); // LURE-DEBT-20261204 (absent: 0)
 }
 void S47HiveAuthor::SaveDebt(const FBook& B,const S47J::FObj& O,bool& bAny){SaveDebtWith(B,O,bAny,LureDebtOn());}
 void S47HiveAuthor::SaveDebtWith(const FBook& B,const S47J::FObj& O,bool& bAny,bool bWhy)
@@ -389,6 +397,26 @@ bool S47HiveAuthor::DebtToldFor(const FS47HiveEmission& E,FString* OutOps,FStrin
  return true;
 }
 
+// ---------------------------------------------------------------- SPINE-DEBT-20261205: a place never gone to
+
+float S47HiveAuthor::AddSpineDebt(FBook& B,int32 Night,double X,double Z)
+{
+ double Deg=0,Metres=0;
+ if(!DbSpineSwitch()||!DbLureSwitch()||!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!DbBearing(FVector2D(X,Z),Deg,Metres)||Metres<S47Crosstalk::LeakMinM)return 0.f;
+ return AddDebt(B,Night,DebtSpineBit,-1,Deg,Metres);
+}
+void S47HiveAuthor::DebtNoteSpineMissed(int32 Night,double X,double Z)
+{
+ if(!SpineDebtOn()||Night<DebtFirstNight||Night>DebtLastNight)return;
+ double Deg=0,Metres=0;
+ if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!DbBearing(FVector2D(X,Z),Deg,Metres)||Metres<S47Crosstalk::LeakMinM)
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: hive debt: night %d spine miss %.0f m from SARO: too near the station to come back, no debt"),Night,Metres);
+  return;
+ }
+ DbAdd(Night,DebtSpineBit,-1,Deg,Metres); // (logged "S47: debt: night N +0.75 (a place never gone to): ..., aimed at none, BRG M m from SARO")
+}
+
 // ---------------------------------------------------------------- the self-test (pure; the live book untouched)
 
 bool S47HiveAuthor::DebtSelfTest(TArray<FString>& Lines)
@@ -596,6 +624,57 @@ bool S47HiveAuthor::DebtSelfTest(TArray<FString>& Lines)
   E.DebtWhy=DebtHomeBit;E.bDebtPulled=true;E.DebtWasM=2000.;
   const bool bTold=DebtToldFor(E,&Ops,&Words)&&Ops==L2&&Words==DebtRecordWords(false,DebtHomeBit,true);
   Check(bClean&&bSilent&&bTold,TEXT("the OPS line and the record's words: RETURNED with the distance (WAS only when pulled 100 m or more, or overhead), worded by what made the debt, nearer only when pulled, never a word off the list; read from the emission's stamp alone"));
+ }
+ // 8. SPINE-DEBT-20261205 (s47.hive.SpineDebt): a spine miss is a place never gone to
+ {
+  const int32 WasLure=DbLureForce,WasSpine=DbSpineForce;
+  SetLureDebtForTest(1);SetSpineDebtForTest(1);
+  // the mine (N-25's example): 064, 2900 m from SARO (road-local, as DbBearing reads it)
+  const double MineX=S47StrikeField::SaroX+FMath::Sin(FMath::DegreesToRadians(64.))*2900.,MineZ=S47StrikeField::SaroZ-FMath::Cos(FMath::DegreesToRadians(64.))*2900.;
+  FBook B;Reset(B);
+  const float Add10=AddSpineDebt(B,10,MineX,MineZ);
+  const bool bAimed=Near(Add10,DebtSpine)&&Near(B.Debt,DebtSpine)&&B.DebtAct==-1&&FMath::Abs(B.DebtDeg-64.)<.01&&FMath::Abs(B.DebtM-2900.)<.5&&(B.DebtKind&DebtSpineBit)&&(B.DebtWhyAll&DebtSpineBit);
+  FBook W1;Reset(W1);
+  const bool bWeek1=AddSpineDebt(W1,3,MineX,MineZ)==0.f&&W1.Debt==0.f&&AddSpineDebt(W1,27,MineX,MineZ)==0.f;
+  FBook Yard;Reset(Yard);
+  const bool bNear=AddSpineDebt(Yard,10,S47StrikeField::SaroX+20.,S47StrikeField::SaroZ-150.)==0.f&&Yard.Debt==0.f;
+  // with an ordinary retreat the same night: the night's cap is one
+  FBook Both;Reset(Both);AddDebt(Both,10,DebtHomeBit,-1,0.,0.);const float BothAdd=AddSpineDebt(Both,10,MineX,MineZ);
+  const bool bOne=Near(BothAdd,DebtNightMax-DebtHome)&&Near(Both.Debt,DebtNightMax)&&FMath::Abs(Both.DebtDeg-64.)<.01&&AddSpineDebt(Both,10,MineX,MineZ)==0.f;
+  Check(bAimed,FString::Printf(TEXT("spine: a miss on night 10 adds %.2f aimed at the mine (%03.0f, %.0f m), the act none"),Add10,B.DebtDeg,B.DebtM));
+  Check(bWeek1&&bNear,TEXT("spine: nothing in week 1 or after 26, nothing for a place within 300 m of SARO"));
+  Check(bOne,TEXT("spine: with a stayed-home retreat the same night the night's cap is one, the aim the missed place"));
+  // spent the next night on the mine's bearing, pulled in, RETURNED
+  float Amt=0;bool bSaro=false;
+  DecayDebt(B,11);
+  const bool bSpend=DebtSpend(B,11,2,false,Amt,bSaro)&&!bSaro&&Near(Amt,DebtSpine);
+  SpendDebt(B,11,Amt,false);
+  const double Now=DebtPullM(true,Amt,B.DebtSpentM);
+  FS47HiveEmission E;E.bLure=true;E.Night=11;E.PlaceId=TEXT("debt");E.bBearing=true;E.BearingDeg=B.DebtSpentDeg;E.DistanceM=Now;E.DebtWasM=B.DebtSpentM;E.bDebtPulled=DebtPulled(Now,B.DebtSpentM);E.DebtWhy=B.DebtSpentWhy;
+  FString Ops,Words;
+  const bool bTold=DebtToldFor(E,&Ops,&Words)&&Ops.StartsWith(TEXT("RX UNSCHED  BRG 064  RETURNED  "))&&Ops.Contains(TEXT("WAS 2.9"))&&Words.Contains(TEXT("never went to"))&&Words.Contains(TEXT("nearer"))
+   &&Now<B.DebtSpentM&&Now>=DebtPullFloorM&&FString(DebtWhy(DebtSpineBit))==TEXT("a place never gone to");
+  Check(bSpend&&bTold,FString::Printf(TEXT("spine: spent the next night on the missed place's bearing, nearer (%s)"),*Ops));
+  // stacked: a let-go lure, a spine miss and a night home reach the yard's amount in week 3; with the spine in it, never the yard
+  FBook H;Reset(H);AddDebt(H,16,DebtIgnoredBit,-1,0.,0.);AddSpineDebt(H,17,MineX,MineZ);AddDebt(H,17,DebtHomeBit,-1,0.,0.);
+  const bool bStackOn=DebtSpend(H,18,3,false,Amt,bSaro)&&Amt>=DebtSaroFrom&&!bSaro;
+  const double Pulled=DebtPullM(true,DebtCap,H.DebtM);
+  FBook HL;Reset(HL);AddDebt(HL,16,DebtIgnoredBit,-1,0.,0.);AddDebt(HL,17,DebtIgnoredBit,-1,0.,0.);
+  const bool bLureYard=DebtSpend(HL,18,3,false,Amt,bSaro)&&bSaro; // (lure debt alone: the yard as before)
+  SetSpineDebtForTest(0);
+  const bool bOffYard=DebtSpend(H,18,3,false,Amt,bSaro)&&bSaro; // (the switch 0: exactly the old rule)
+  Check(bStackOn&&bLureYard&&bOffYard&&Pulled>=DebtPullFloorM,FString::Printf(TEXT("spine: stacked debts (%.2f) never bring the lure to SARO's yard while a spine miss is in them (pulled at most to %.0f m); lure debt alone as before"),Amt,Pulled));
+  // the switches 0, and the kind kept over a save
+  FBook Off;Reset(Off);
+  const bool bOffNone=AddSpineDebt(Off,10,MineX,MineZ)==0.f;
+  SetSpineDebtForTest(1);SetLureDebtForTest(0);
+  const bool bLureOff=AddSpineDebt(Off,10,MineX,MineZ)==0.f&&Off.Debt==0.f;
+  SetLureDebtForTest(1);
+  FBook S;Reset(S);AddSpineDebt(S,12,MineX,MineZ);
+  S47J::FObj O=S47J::New();bool bAny=false;SaveDebtWith(S,O,bAny,true);FBook Back;LoadBook(Back,O);
+  const bool bKept=bAny&&(Back.DebtKind&DebtSpineBit)&&(Back.DebtWhyAll&DebtSpineBit)&&Near(Back.Debt,DebtSpine)&&FMath::Abs(Back.DebtDeg-64.)<.01;
+  SetLureDebtForTest(WasLure);SetSpineDebtForTest(WasSpine);
+  Check(bOffNone&&bLureOff&&bKept,TEXT("spine: nothing with s47.hive.SpineDebt 0 or s47.hive.LureDebt 0; the kind and its aim kept over a save"));
  }
  return bOk;
 }
