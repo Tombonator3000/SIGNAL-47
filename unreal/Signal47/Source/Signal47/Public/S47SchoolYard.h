@@ -47,6 +47,9 @@ public:
  static constexpr double ChalkSeenM=14,PrintsFoundM=4.5;      // the drawings read from this far (lamp), the prints are found this near
  static constexpr double OmenM=140,ArmM=95;                   // the swing and the bell start with the player this near the place; the visit is armed this near
  static constexpr double SwingStopM=8,SwingLampM=40;          // the swing stops dead for a player within SwingStopM, or the lamp on it from SwingLampM
+ // SNEAK-REST-20261204 (s47.scen.SneakRest with s47.scen.Sneak; FIn::SeenK): the swing stops for a step this near, by how plainly
+ // the yard makes the player out (S47Sneak::ScenNearM; crouched with the lamp off at a creep 0.6 of SwingStopM, 4.8 m; 1: SwingStopM to the bit).
+ static double SwingStopAt(double SeenK);
  static constexpr double SwingRunSeconds=48,SwingGapSeconds=60,SwingRampIn=3.5,SwingRampOut=7;
  static constexpr int32 SwingRuns=3;                          // at most this many runs a night
  static constexpr double SwingPeriod=2.76;                    // the pendulum of a chain 1.9 m long
@@ -102,6 +105,7 @@ public:
   bool bLampOnSwing=false;             // the lit lamp on the swing, within SwingLampM
   bool bVisitOn=false;                 // the planned visit is under way (begun, not ended)
   bool bRecording=false;               // the field recorder running
+  double SeenK=1;                      // SNEAK-REST-20261204: how plainly the yard makes the player out (S47Sneak::RestSeen; 1 as before)
  };
  struct FOut
  {
@@ -114,6 +118,7 @@ public:
   bool bBell=false;        // each tap: the clapper strikes now
   bool bArm=false;         // once: arm the marks and plan the visit
   bool bTape=false;        // once a night: the swing's creak or the bell is on the tape
+  bool bSeenLate=false;    // once a night: SNEAK-REST, the swing goes on with the player low and dark within SwingStopM
  };
  FOut Step(double Dt,const FIn& In);
  // The world armed the marks and planned the visit (bArm was asked), or could not: asked again after ArmCoolSeconds.
@@ -155,7 +160,7 @@ public:
  static bool SelfTest(TArray<FString>& Lines);
 private:
  EPhase P=EPhase::Off;
- int32 StepNight=0,CallerNight=0,ArmedNight=0,VisitNight=0,VisitOutcome=0,CutNight=0,TapedNight=0,RunsTonight=0,BellsTonight=0,BurstTap=BellTaps;
+ int32 LateNight=0,StepNight=0,CallerNight=0,ArmedNight=0,VisitNight=0,VisitOutcome=0,CutNight=0,TapedNight=0,RunsTonight=0,BellsTonight=0,BurstTap=BellTaps;
  double SwingAge=-1,SwingGap=0,BellClock=0,BellBurst=-1,TapeFor=0,ArmCool=0,ArmAfter=0;
  bool bArmAsked=false,bVisitSeen=false,bBellWaiting=true;
 };

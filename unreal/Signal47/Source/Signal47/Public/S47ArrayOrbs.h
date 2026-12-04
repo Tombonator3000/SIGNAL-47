@@ -65,6 +65,10 @@ public:
  static FVector TruckOffset(double Age){return FVector(.15*FMath::Sin(Age*.7),TruckUp+.12*FMath::Sin(Age*1.9),.15*FMath::Cos(Age*.6));}
  // The tape's bearing: toward the Alderete place or the windmill, by the seed.
  static FString NextTarget(int32 Seed);
+ // SNEAK-REST-20261204 (s47.scen.SneakRest with s47.scen.Sneak): how near a person comes before the scenario's lights go up, by how
+ // plainly they make the person out (S47Sneak::RestSeen; crouched with the lamp off at a creep: 0.6 of FS47DuskOrb::FleeRange, 4.2 m, so
+ // a photograph from under them; 1: FleeRange to the bit). The Director's own dusk visits keep FleeRange.
+ static double FleeAt(double SeenK);
  static int32 AttentionFor(int32 Night,float Roll){return Night<AttentionFrom?0:FMath::Clamp(2+int32(FMath::Clamp(Roll,0.f,.999f)*3.f),2,4);}
 
  enum class EPhase : uint8 { Off, Waiting, Forewarning, Visit, After, Done };

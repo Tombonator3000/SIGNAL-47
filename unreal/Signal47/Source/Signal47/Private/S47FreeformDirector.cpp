@@ -71,6 +71,8 @@
 #include "S47Inter.h"
 #include "S47LandPlaceFixes.h"
 #include "S47Walker.h"
+#include "S47Sneak.h"
+#include "S47Flashlight.h"
 #include "S47Story.h"
 #include "S47Album.h"
 #include "S47Witness.h"
@@ -2342,16 +2344,36 @@ void FS47FreeformDirector::Step(double Dt)
    }
    break;
   }
+  // SNEAK-REST-20261204 (s47.scen.SneakRest with s47.scen.Sneak): scenario A's lights make out a person crouched with the lamp off at a
+  // creep less plainly, and go up from them nearer (FS47ArrayOrbs::FleeAt); the Director's own visits, or a share of 1: FleeRange as before.
+  const double FleeM=[&]{
+   static S47Sneak::FFeetPace Feet; // (one player, one game: kept here, not saved)
+   const bool bFoot=bAOrbsVisit&&M->Player&&!(M->World&&M->World->bDriving);
+   const double FeetMps=Feet.Step(bFoot?FVector2D(M->Player->Pos.X,M->Player->Pos.Z):FVector2D::ZeroVector,Dt,bFoot);
+   if(!bFoot)return FS47DuskOrb::FleeRange;
+   const FS47Flashlight* Lamp=M->Night&&M->Night->Flashlight?M->Night->Flashlight.Get():nullptr;
+   const double SeenK=S47Sneak::RestSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps);
+   const double At=FS47ArrayOrbs::FleeAt(SeenK);
+   // once a visit, the first time a person stands within the standing reach and they have not gone up: the log for the test
+   static int32 LateSerial=-1;
+   if(At<FS47DuskOrb::FleeRange&&OrbFleeAge<0&&!bSaroHeld&&LateSerial!=IncidentSerial)for(int32 I=0;I<DuskOrb.VisitLights();++I)
+   {
+    if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())<=.5)continue;
+    const double D=FVector::Dist(M->Player->Pos,OrbAt(I));
+    if(D<FS47DuskOrb::FleeRange&&D>=At){LateSerial=IncidentSerial;UE_LOG(LogTemp,Display,TEXT("S47: scen A seen late (low, dark): light %d %.1f m off has not gone up (%.1f m standing, %.1f m now, share %.2f)"),I,D,FS47DuskOrb::FleeRange,At,SeenK);break;}
+   }
+   return At;
+  }();
   if(OrbFleeAge>=0)
   {
    OrbFleeAge+=Dt;
    if(OrbFleeAge>=FS47DuskOrb::FleeSeconds+.3){Finish(bPhoto,TEXT("The lights rose straight up the moment I came close."));return;}
   }
   else if(bSaroHeld){} // ANCHOR-SARO-20261203: held for the gaze, nothing startles it yet
-  // SCEN-ARRAYORBS-20261121: the one over the truck keeps its distance as the others do (they go together).
-  else if(FVector TruckOrb;[&]{double Show=0;return ArrayOrbsTruck(TruckOrb,Show)&&Show>.5;}()&&FVector::Dist(M->Player->Pos,TruckOrb)<FS47DuskOrb::FleeRange)
+  // SCEN-ARRAYORBS-20261121: the one over the truck keeps its distance as the others do (they go together; SNEAK-REST: FleeM above).
+  else if(FVector TruckOrb;[&]{double Show=0;return ArrayOrbsTruck(TruckOrb,Show)&&Show>.5;}()&&FVector::Dist(M->Player->Pos,TruckOrb)<FleeM)
   {OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb over the truck startled at %.1f s"),Age);}
-  else for(int32 I=0;I<DuskOrb.VisitLights();++I)if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())>.5&&FVector::Dist(M->Player->Pos,OrbAt(I))<FS47DuskOrb::FleeRange
+  else for(int32 I=0;I<DuskOrb.VisitLights();++I)if(FS47DuskOrb::Presence(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())>.5&&FVector::Dist(M->Player->Pos,OrbAt(I))<FleeM
    &&(!FS47OrbAscent::On()||FS47DuskOrb::LeaveAge(Age,I,DuskOrb.VisitSeed(),DuskOrb.VisitSeconds())<0)) // ORB-ASCENT-20261124: not one already climbing out
   {
    OrbFleeAge=0;OrbSawPlayer();UE_LOG(LogTemp,Display,TEXT("S47: dusk orb %d startled at %.1f s"),I,Age);

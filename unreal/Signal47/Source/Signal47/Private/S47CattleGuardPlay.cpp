@@ -5,10 +5,13 @@
 #include "S47Dossier.h"
 #include "S47Drive.h"
 #include "S47EventPlaces.h"
+#include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47Main.h"
+#include "S47Night.h"
 #include "S47NightRhythm.h"
 #include "S47Radio.h"
+#include "S47Sneak.h"
 #include "S47RoadGlimpse.h"
 #include "S47Story.h"
 #include "S47Tape.h"
@@ -17,6 +20,7 @@
 #include "S47WeekCase.h"
 #include "S47WeekCasePost.h"
 #include "S47Web.h"
+#include "S47Walker.h"
 #include "S47World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47CattleGuard,Log,All);
@@ -202,6 +206,15 @@ void FS47Happenings::StepCattleGuard(double Dt)
   double Tx=0,Tz=0;
   In.bIdleNear=bRun&&RoadOfWorld(TruckAt,Tx,Tz)&&FVector2D::Distance(FVector2D(Tx,Tz),FVector2D(Pl->X,Pl->Z))<=FS47CattleGuard::IdleNearM;
  }
+ // SNEAK-REST-20261204 (s47.scen.SneakRest with s47.scen.Sneak): out of the cab by the idling truck, how plainly it makes the person out
+ // (crouched, lamp off, at a creep: less; in the cab: 1, as before)
+ {
+  static S47Sneak::FFeetPace Feet; // (one player, one game: kept here, not saved)
+  const bool bFoot=!Driving()&&M->Player;
+  const double FeetMps=Feet.Step(bFoot?FVector2D(M->Player->Pos.X,M->Player->Pos.Z):FVector2D::ZeroVector,Dt,bFoot);
+  const FS47Flashlight* Lamp=M->Night&&M->Night->Flashlight?M->Night->Flashlight.Get():nullptr;
+  In.SeenK=bFoot&&In.bIdleNear?S47Sneak::RestSeen(M->Player->Sneak(),Lamp&&Lamp->bOn&&!Lamp->Dead(),FeetMps):1.;
+ }
  In.bRecording=F->Tape&&F->Tape->Recording()&&(Driving()||In.bIdleNear);
  const FS47CattleGuard::EPhase Was=CGuard.Phase();
  const FS47CattleGuard::FOut O=CGuard.Step(Dt,In,FS47NightRhythm::Roll(F->Seed(),Night,0x43474154u));
@@ -267,6 +280,7 @@ void FS47Happenings::StepCattleGuard(double Dt)
   if(O.Attention>0&&F->Attention)F->Attention->Add(O.Attention,TEXT("the engine left running at the cattle guard"),FS47Attention::EKind::Low);
   Deed(FString::Printf(TEXT("You sat with the engine running at %s."),*FS47CattleGuard::PlaceWords(PlaceId)));
   UE_LOG(LogS47CattleGuard,Display,TEXT("S47: cattle guard idle: the beat swells, attention +%d (night %d)"),O.Attention,Night);
+  if(O.LateS>0)UE_LOG(LogS47CattleGuard,Display,TEXT("S47: scen B seen late (low, dark): the beat swelled after %.1f s by the idling truck, not %.0f (share %.2f)"),O.LateS,FS47CattleGuard::IdleSeconds,In.SeenK);
   M->RequestAutosave();
  }
  if(O.bTape)

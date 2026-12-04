@@ -255,6 +255,7 @@ void FS47Happenings::StepShadowMan(double Dt)
   S47Felt::DangerThought(M,TEXT("He stopped where I was. He can't see me down here."));
   S47Rumble::Pulse(M,.35f,.7f,S47Rumble::Low);
   UE_LOG(LogS47ShadowMan,Display,TEXT("S47: shadow man: lost the player hidden low and dark among the rows, %.1f m off; he steps back into the dark"),(SMan.Pos()-In.Player).Size());
+  UE_LOG(LogS47ShadowMan,Display,TEXT("S47: scen I seen late (low, dark): lost in the chase (s47.scen.SneakStaged)")); // SNEAK-REST-20261204: the shared line for N-14's test
  }
  if(O.bCaught)
  {
