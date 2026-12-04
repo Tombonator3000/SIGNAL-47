@@ -872,9 +872,12 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 			TEXT("saro:grounds turns the lights toward the view by 40 degrees at most, at the same distance; already in view: not moved; range 150 m"));
 		{
 			// N-56: the truck's light over the grounds obeys the yard anchor's gate and rest; the flight variant and the switch as before
+			const S47SaroAnchorsLocal::FUse WasN56 = S47SaroAnchorsLocal::Uses();
+			S47SaroAnchorsLocal::Uses() = S47SaroAnchorsLocal::FUse();
 			const bool bFreeBefore = Free(EAnchor::YardLampEdge, 8801, 8);
 			Use(EAnchor::YardLampEdge, 8801, 8);
 			const bool bRests = !Free(EAnchor::YardLampEdge, 8801, 9) && !Free(EAnchor::YardLampEdge, 8801, 10) && Free(EAnchor::YardLampEdge, 8801, 11);
+			S47SaroAnchorsLocal::Uses() = WasN56;
 			Check(bFreeBefore && bRests && !GroundsMay(true, true, true, false) && GroundsMay(true, true, true, true) && !GroundsMay(true, true, false, true)
 				&& GroundsMay(true, false, false, false) && !GroundsMay(false, true, true, true),
 				TEXT("N-56: a grounds hold at the truck uses the yard anchor, which rests the next two nights; the truck's light needs the gate open and the anchor free; the flight variant is not gated"));
