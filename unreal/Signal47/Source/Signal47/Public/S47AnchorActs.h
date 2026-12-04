@@ -119,6 +119,7 @@ namespace S47AnchorActs
 	SIGNAL47_API bool MayArrive(US47Main* M, EAct A, int32 Night, double HourOfDay);
 	SIGNAL47_API const TCHAR* HoldingNow();                // the id of the act up now (nullptr: none)
 	SIGNAL47_API bool ShownAt(FVector& Out);                // where the act up now is drawn (scene), once it has shown
+	SIGNAL47_API bool ShownAct(EAct& OutAct, FVector& OutAt); // the same, and which row it is (NEAR-ONE-20261204: S47OneNear reads it)
 	SIGNAL47_API bool StageScene(US47Main* M, EAct A, FVector& Out); // its Stage in the area shown (false without a world or out of it)
 	SIGNAL47_API void ResetSession();
 	SIGNAL47_API S47J::FObj Save();

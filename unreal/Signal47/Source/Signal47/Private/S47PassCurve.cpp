@@ -5,6 +5,7 @@
 #include "S47LampLift.h"
 #include "S47Main.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "Components/LocalLightComponent.h"
@@ -25,7 +26,7 @@ namespace S47PassCurveLocal
 
 	struct FState
 	{
-		double K = 0, T = 0, Age = 0, Peak = 0, Scale = 1, LowestScale = 1, InsectMin = 1, LastGain = 1, DevT = -1;
+		double K = 0, KIns = 0, T = 0, Age = 0, Peak = 0, Scale = 1, LowestScale = 1, InsectMin = 1, LastGain = 1, DevT = -1;
 		bool bActive = false, bLampsOn = false, bInsectTouched = false, bScanned = false, bHeadsLogged = false;
 		uint64 StepFrame = 0; // GFrameCounter when Step last ran with a pass on
 		FString Id, LastLine;
@@ -70,7 +71,7 @@ namespace S47PassCurveLocal
 		}
 		GiveBackLamps();
 		GiveBackInsects();
-		S.bActive = false; S.bLampsOn = false; S.K = 0; S.Scale = 1; S.Known.Reset(); S.bScanned = false;
+		S.bActive = false; S.bLampsOn = false; S.K = 0; S.KIns = 0; S.Scale = 1; S.Known.Reset(); S.bScanned = false;
 	}
 
 	// The curve's step ran this frame or the last: the lamps may follow it (else they are given back).
@@ -238,7 +239,7 @@ void S47PassCurve::Release(US47Main*)
 	S47PassCurveLocal::G().DevT = -1;
 }
 
-double S47PassCurve::CurrentK() { return On() ? S47PassCurveLocal::G().K : 0.; }
+double S47PassCurve::CurrentK() { return On() ? FMath::Max(S47PassCurveLocal::G().K, S47PassCurveLocal::G().KIns) : 0.; }
 
 void S47PassCurve::DevPass(US47Main*) { S47PassCurveLocal::G().DevT = 0; }
 
@@ -256,14 +257,27 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
 	const FVector EyeUE = M->Player->EyeUE();
 	const FVector Eye = S47Three::ToThree(EyeUE);
-	double Target = 0;
+	double Target = 0, TargetIns = -1; // (the insects' own target only from the one provider; else the lamps')
 	FString Best;
-	for (const FS47OmenSource& Src : M->Omen->Sources())
+	if (S47OneNear::LampsCrickets() && S47OneNear::Live())
 	{
-		if (!IsCraftSource(Src.Id)) continue;
-		const double Flat = FVector2D(Src.At.X - Eye.X, Src.At.Z - Eye.Z).Size();
-		const double Tk = TargetFor(Flat);
-		if (Tk > Target || (Best.IsEmpty() && Tk >= Target)) { Target = Tk; Best = Src.Id; }
+		// NEAR-ONE-20261204 (s47.near.LampsCrickets): the one nearness value's provider, not a look of our own: a craft passing over a
+		// place on our 400 m to 60 m (a coming one too), or what is near, the larger: for the lamps as the gear reads it (steady in a
+		// cryptid's quiet), for the crickets as it is; our own easing and lamps' scale as before
+		const double PassNow = S47OneNear::Pass(), NearNow = S47OneNear::Value(), GearNow = S47OneNear::Gear();
+		Target = S47OneNear::LampsTarget(PassNow, GearNow);
+		TargetIns = S47OneNear::LampsTarget(PassNow, NearNow);
+		if (TargetIns > 0) Best = PassNow >= NearNow ? S47OneNear::PassSource() : S47OneNear::Source();
+	}
+	else
+	{
+		for (const FS47OmenSource& Src : M->Omen->Sources())
+		{
+			if (!IsCraftSource(Src.Id)) continue;
+			const double Flat = FVector2D(Src.At.X - Eye.X, Src.At.Z - Eye.Z).Size();
+			const double Tk = TargetFor(Flat);
+			if (Tk > Target || (Best.IsEmpty() && Tk >= Target)) { Target = Tk; Best = Src.Id; }
+		}
 	}
 	if (S.DevT >= 0)
 	{
@@ -274,32 +288,34 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 			const double Along = DevSpeed * (S.DevT - DevHalf);
 			const double Tk = TargetFor(FMath::Sqrt(DevSide * DevSide + Along * Along));
 			if (Tk >= Target) { Target = Tk; Best = TEXT("dev:pass"); }
+			if (TargetIns >= 0) TargetIns = FMath::Max(TargetIns, Tk);
 		}
 	}
-	const double NewK = NextK(true, S.K, Target, Dt);
-	if (!S.bActive && NewK > 0)
+	if (TargetIns < 0) TargetIns = Target;
+	const double NewK = NextK(true, S.K, Target, Dt), NewKIns = NextK(true, S.KIns, TargetIns, Dt);
+	if (!S.bActive && (NewK > 0 || NewKIns > 0))
 	{
 		S.bActive = true; S.Id = Best; S.Age = 0; S.Peak = 0; S.LampsMax = 0; S.LowestScale = 1; S.InsectMin = 1;
 		S.Held.Reset(); S.Known.Reset(); S.bScanned = false;
 		if (!S.Hook.IsValid()) S.Hook = FWorldDelegates::OnWorldPostActorTick.AddStatic(&ApplyLamps);
 	}
-	S.K = NewK;
+	S.K = NewK; S.KIns = NewKIns;
 	S.T += Dt;
 	if (!S.bActive) return;
 	S.Age += Dt;
-	if (NewK > S.Peak) { S.Peak = NewK; if (!Best.IsEmpty()) S.Id = Best; }
-	if (S.K <= 0) { EndPass(false); return; }
+	if (FMath::Max(NewK, NewKIns) > S.Peak) { S.Peak = FMath::Max(NewK, NewKIns); if (!Best.IsEmpty()) S.Id = Best; }
+	if (S.K <= 0 && S.KIns <= 0) { EndPass(false); return; }
 	// (a): the lamps, applied after every actor's tick (ApplyLamps)
 	S.Scale = LampScale(S.K, S.T);
 	S.LowestScale = FMath::Min(S.LowestScale, S.Scale);
 	S.EyeUE = EyeUE; S.World = M->Player->GetWorld(); S.bLampsOn = true; S.StepFrame = GFrameCounter;
-	// (b): the insects, on the same K
+	// (b): the insects, on the same K (NEAR-ONE: their own, KIns, the same as K unless a cryptid's quiet holds the lamps)
 	if (M->Audio && M->Audio->Night.IsValid())
 	{
 		const TSharedPtr<FS47Ambience> Was = S.Amb.Pin();
 		if (Was.IsValid() && Was != M->Audio->Night) { Was->SetInsects(1., 0.); S.bInsectTouched = false; S.LastGain = 1; }
 		S.Amb = M->Audio->Night;
-		const double Gain = InsectGain(S.K);
+		const double Gain = InsectGain(S.KIns);
 		if (!S.bInsectTouched || FMath::Abs(Gain - S.LastGain) > .002 || (Gain <= 0 && S.LastGain > 0))
 		{
 			M->Audio->Night->SetInsects(Gain, .05);

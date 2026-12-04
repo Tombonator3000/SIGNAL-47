@@ -25,6 +25,18 @@ struct FS47OmenSource;
 //   FS47Sideband     the drive's Presence (BROKEN and the stems' tension under the tier's caps), from Sideband(): the bodies as Near,
 //                    a craft only past CraftSideband (within about 100 m), so a light 140 m off does not raise the music
 // s47.presence.OneNear 1; 0: exactly as before (Value() and Gear() are 0, nothing is combined).
+//
+// NEAR-ONE-20261204 (PLAN items 5 and 6 together; both switches 1, each 0 exactly as before at its sites, and both need OneNear on):
+//   s47.near.One            the same value hears more of what is near: the craft's lights over a place (the Director's farm, town and
+//                           response lights, the flyover, the dusk orbs: a craft, 150 m to 30 m) and the anchors' acts while shown (the
+//                           station's and road's, S47AnchorActs, and Caliche's, S47TownAnchors: a figure as a body, a light as a craft,
+//                           a mark, a bell or a handset as nothing). One line "S47: nearness <band> ..." each time Near changes band
+//                           (none, faint, near, close; with a margin, BandOf).
+//   s47.near.LampsCrickets  the lamps and the crickets (S47PassCurve) read this provider instead of their own look at the omen: their
+//                           curve's target is the larger of Pass() (the strongest craft passing over a place, PassesOver, by its
+//                           horizontal distance on S47PassCurve's own 400 m to 60 m, a coming one too, as the curve had it) and what is
+//                           near: Gear() for the lamps (steady in a cryptid's quiet), Value() for the crickets.
+//                           S47PassCurve keeps its own shaping (up in 1 s, down in 3 s, the 20 % floor, the brownout, the taper).
 namespace S47OneNear
 {
 	enum class EKind : uint8 { None, Body, Craft };
@@ -40,6 +52,24 @@ namespace S47OneNear
 	inline constexpr double LogUp = .5, LogDown = .45, LogGap = 3;
 
 	SIGNAL47_API bool On(); // s47.presence.OneNear
+	SIGNAL47_API bool Wide();          // NEAR-ONE: s47.near.One (and On())
+	SIGNAL47_API bool LampsCrickets(); // NEAR-ONE: s47.near.LampsCrickets (and On())
+	// NEAR-ONE: the bands of the log line (a band is left only past its edge by BandMargin, so no chatter at an edge).
+	inline constexpr double BandFaint = .05, BandNear = .3, BandClose = .7, BandMargin = .03;
+	SIGNAL47_API int32 BandOf(int32 Was, double V); // pure: 0 none, 1 faint, 2 near, 3 close
+	SIGNAL47_API const TCHAR* BandName(int32 Band);
+	// NEAR-ONE (pure): KindOf, and with s47.near.One the craft's lights over a place too (farm_lights, town_lights, response_lights,
+	// flyover, orb:N).
+	SIGNAL47_API EKind KindOfWide(const FString& OmenId);
+	// NEAR-ONE (pure): what an anchor's act up now counts as: a figure a body, a light a craft, else nothing.
+	SIGNAL47_API EKind AnchorKind(bool bFigure, bool bLight);
+	// NEAR-ONE (pure): the lamps' and crickets' target from the two readings (the larger, 0 to 1). The lamps are given Gear()
+	// (steady in a cryptid's quiet), the crickets Value().
+	SIGNAL47_API double LampsTarget(double Pass, double Near);
+	// NEAR-ONE (pure): an omen id that is a craft really passing over a place, the only ones Pass() hears: S47PassCurve::IsCraftSource's
+	// four and the Director's farm_lights, town_lights and flyover (not the dusk orbs, a landing, the window flood, the car's light, the
+	// dying car, the big night, being taken, the mission's craft nor the response lights). The anchors' lights are marked so by their act.
+	SIGNAL47_API bool PassesOver(const FString& OmenId);
 	// Pure: what kind of threat an omen source's id is (None: not a body nor a craft, never read).
 	SIGNAL47_API EKind KindOf(const FString& OmenId);
 	SIGNAL47_API const TCHAR* KindName(EKind Kind);
@@ -52,8 +82,13 @@ namespace S47OneNear
 	// Pure: the next eased value (up in AttackTau, down in ReleaseTau).
 	SIGNAL47_API double Ease(double Was, double Want, double Dt);
 	// What counts of the omen's sources and the cryptids' bodies (pure), classified once per omen reading.
-	struct FCandidate { FString Id; FVector At = FVector::ZeroVector; EKind Kind = EKind::None; double Weight = 0; };
-	SIGNAL47_API void Classify(const TArray<FS47OmenSource>& Sources, const TArray<FVector>& Cryptids, TArray<FCandidate>& Out);
+	// bPassOnly (NEAR-ONE): a passing craft only coming (its first sign), kept for Pass() and never for Near. bPasses: Pass() hears it.
+	struct FCandidate { FString Id; FVector At = FVector::ZeroVector; EKind Kind = EKind::None; double Weight = 0; bool bPassOnly = false, bPasses = false; };
+	// bWide: KindOfWide for KindOf; bPass: a coming craft is kept as bPassOnly. Both false: exactly as before.
+	SIGNAL47_API void Classify(const TArray<FS47OmenSource>& Sources, const TArray<FVector>& Cryptids, TArray<FCandidate>& Out, bool bWide = false, bool bPass = false);
+	// NEAR-ONE (pure): the strongest passing craft (bPasses) among the candidates by its horizontal distance from the eye, on
+	// S47PassCurve::TargetFor (unweighted, as the curve had it), and which (INDEX_NONE: none).
+	SIGNAL47_API double PassOf(const FVector& Eye, const TArray<FCandidate>& Cands, int32& OutIndex);
 	// Pure: the strongest weighted mapping at the eyes (three-space metres); SIDEBAND's share of the strongest (OutSideband), which
 	// candidate (INDEX_NONE: none) and how far.
 	SIGNAL47_API double Best(const FVector& Eye, const TArray<FCandidate>& Cands, double& OutSideband, int32& OutIndex, double& OutMetres);
@@ -69,6 +104,14 @@ namespace S47OneNear
 	SIGNAL47_API double Value();
 	// SIDEBAND's share (the same, with a far craft left out).
 	SIGNAL47_API double Sideband();
+	// NEAR-ONE: the last Frame saw Freeform play with the switch on (else the lamps' curve looks for itself, as before).
+	SIGNAL47_API bool Live();
+	// NEAR-ONE: the craft's pass reading (PassOf, unsmoothed: S47PassCurve eases it) and what it comes from; 0 and empty unless
+	// LampsCrickets() and Live().
+	SIGNAL47_API double Pass();
+	SIGNAL47_API FString PassSource();
+	// NEAR-ONE: the band Near is in now (BandOf; 0 unless Wide() and Live()).
+	SIGNAL47_API int32 Band();
 	// Near as the gear may read it: less the cryptids' quiet at the player (S47Cryptid::Here), so the lamp stays steady and the radio
 	// clean in it, as before. 0 with the switch off.
 	SIGNAL47_API double Gear();
