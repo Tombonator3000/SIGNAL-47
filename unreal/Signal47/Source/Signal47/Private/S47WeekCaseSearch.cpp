@@ -1,6 +1,7 @@
 #include "S47WeekCase.h"
 #include "S47DreadHaunt.h" // DREAD-SETS-20261202 (s47.horror.SetsQuiet)
 #include "S47FarmHides.h"
+#include "S47CaseShot.h"
 #include "S47FieldChase.h"
 #include "S47VisitAttention.h"
 #include "S47PaleBody.h"
@@ -352,6 +353,8 @@ void FS47WeekCase::StepSearch(double Dt)
   Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtSeen()),3.5f);
   if(M->Audio){M->Audio->Beep(34.f,1.4f,.24f,0,TEXT("sine"));M->Audio->Beep(51.f,.6f,.1f,.2f,TEXT("sine"));}
  }
+ // CASE-SHOT-20261204 (N-11, s47.week.CaseShot): its light sweeps over the place the player is in and finds nothing: the view onto it, 1 s
+ if(O.bLooked&&O.Hide>=0&&O.Hide==R.InHide&&!bSeen)S47CaseShot::Offer(M,S47CaseShot::EKind::Light,R.Points[O.Hide]+FVector(0,.9,0),S.CaseNight,TEXT("shed"));
  if(O.bLooked&&O.Hide>=0&&O.Hide==R.InHide&&!bSeen&&R.PassedSaid<2){++R.PassedSaid;Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtPassed()),4.f,.6);}
  if(O.bGaveUp){Think(*S47SetsQuiet::Say(S47FarmHides::ThoughtGaveUp()),4.f,1.);S47SetsQuiet::AllClear(M,R.At,false,false);} // DREAD-SETS: its steps going off, the crickets back
  if(O.bTake&&F->Taken)

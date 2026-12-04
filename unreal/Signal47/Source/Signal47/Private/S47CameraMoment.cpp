@@ -89,6 +89,20 @@ void FS47CameraMoment::Stop()
  bLive=false;
 }
 
+void FS47CameraMoment::Release(double OutSecs)
+{
+ using namespace S47CameraMoment;
+ if(!bLive)return;
+ const double K=Curve(T,Snap.In,Snap.Hold,Snap.Out);
+ if(K<=.01){Stop();return;}
+ const double O=FMath::Max(.1,OutSecs);
+ // The ease back, started where the share stands now: the time into the out phase whose share is K (it falls: found by halving).
+ double Lo=0,Hi=O;
+ for(int32 I=0;I<24;++I){const double Mid=(Lo+Hi)*.5;if(Curve(Snap.In+Snap.Hold+Mid,Snap.In,Snap.Hold,O)>K)Lo=Mid;else Hi=Mid;}
+ Snap.Out=O;
+ T=Snap.In+Snap.Hold+(Lo+Hi)*.5;
+}
+
 bool FS47CameraMoment::Frame(double Dt,double& Yaw,double& Pitch,float& FovK)
 {
  using namespace S47CameraMoment;
