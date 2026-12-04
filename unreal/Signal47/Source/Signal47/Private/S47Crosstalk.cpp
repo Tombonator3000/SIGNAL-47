@@ -1361,6 +1361,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	const double AudioNow = M->Audio && M->Audio->Ctx.IsValid() ? M->Audio->Ctx->CurrentTime() : 0.;
 	FVector2D Player = FVector2D::ZeroVector;
 	const bool bPlayer = EventPlaces && EventPlaces->PlayerRoad(Player);
+	if (bPlayer && S47HiveAuthor::OpsYouOn()) S47HiveAuthor::OpsYouNote(Night, Now, Player.X, Player.Y); // N-43
 
 	int32 Best = -1;
 	const bool bHookWaits = S47Crosstalk::HookWaitsOn(); // HOOK-WAITS-20261203
@@ -1403,6 +1404,17 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 					const bool bOut = bPlayer && !FS47FieldRadio::InSaroBuilding(M) && FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > 150.;
 					if (bOut) { bBrg = true; Deg = FS47Places::AzimuthOf(S47StrikeField::SaroX, S47StrikeField::SaroZ, Player.X, Player.Y); Metres = FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)); }
 					else { bBrg = false; Range = 0; }
+					// N-43 (s47.hive.OpsYou): the bearing is where the player stood on the row's own hour (else here, else ---); at SARO 000
+					if (S47HiveAuthor::OpsYouOn())
+					{
+						double Yx = Player.X, Yz = Player.Y, Dg = 0., Mt = 0.;
+						const bool bAt = S47HiveAuthor::OpsYouAt(Night, S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false), Yx, Yz);
+						if ((bAt || bPlayer) && S47HiveAuthor::OpsYouBearing(true, Yx, Yz, Dg, Mt))
+						{
+							bBrg = true; Deg = Dg; Metres = Mt; Range = S47HiveMark::RangeNow(Seed(), Night);
+							UE_LOG(LogTemp, Display, TEXT("S47: ops: the fourth's bearing is the player's at %02d:%02d (%03d, %.1f km)"), int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 3600, int32(S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, false)) / 60 % 60, int32(Deg + .5) % 360, Mt / 1000.);
+						}
+					}
 				}
 				const bool bMinute = bW4 && Night >= 22 + int32(S47HiveCore::Roll(Seed(), 0, 0x30323134u) * 3.f) % 3 && Attention && Attention->FeltSayOnce(TEXT("hivemark:minute"));
 				const double MarkStamp = S47HiveAuthor::OpsStamp(OpsMk, Now, E.ActClock, bMinute);

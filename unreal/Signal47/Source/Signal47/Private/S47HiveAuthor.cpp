@@ -16,6 +16,7 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47OpenLand.h"
+#include "S47Places.h"
 #include "S47OrbAscent.h"
 #include "S47Rumble.h"
 #include "S47SaroSave.h"
@@ -57,6 +58,7 @@ namespace S47HiveAuthorLocal
  TAutoConsoleVariable<int32> AuCvLearn(TEXT("s47.hive.LureLearn"),1,TEXT("HIVE-AUTHOR-20261203 (E4.4): 1 the hive learns which bait bites per pattern and per place (land, road, town) and chooses the lure's act by it; from week 3 the lure points at the player's habit spot when one is known (S47DreadHaunt's cells, read only). 0: as before."));
  TAutoConsoleVariable<int32> AuCvHook2(TEXT("s47.signal.LureHook2"),1,TEXT("HIVE-AUTHOR-20261203 (E4.5): 1 in weeks 3-4, arrived where a lure pointed and its act has not come after 3 to 6 minutes of the clock: the night hushes and a craft passes over the place, silent, then the whoosh and the boom (CE1, no danger), and its marks are left; at most once a week. 0: as before."));
  TAutoConsoleVariable<int32> AuCvAnswer(TEXT("s47.hive.AnswerBack"),1,TEXT("HIVE-AUTHOR-20261203 (D3, E4.6): 1 a CE5 answer (the take sent back out, the lamp or the walkie on channel 3 at their lights) brings the next lure, within a week, to the bearing the player answered from; in week 4 to SARO itself (the craft over the yard). 0: as before (the answer only moves the hive's numbers)."));
+ TAutoConsoleVariable<int32> AuCvYou(TEXT("s47.hive.OpsYou"),1,TEXT("N-43: 1 in week 4 the foreign OPS line's bearing is from SARO to where the player stood at the row's own hour (000 at SARO, never 47), not ---. 0: as before (the bearing only while the player is out, else ---)."));
  TAutoConsoleVariable<int32> AuCvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
  TAutoConsoleVariable<int32> AuCvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
  TAutoConsoleVariable<int32> AuCvWired(TEXT("s47.hive.Wired"),1,TEXT("HIVE-MARK-20261203 (TOTAL-PAKKE.md 4.2, W1, W2, W8): 1 the author's plan reaches the other branches' parts: tonight's trope is wanted at planning time and times itself (one of the five pointers a night, the others held back), the lure place is pinned where an answer pointed (the receiver's pencil line and the lure's circle the same place), the yard's lamps dying is a Hive beat of drawing out, working the land and testing, and the planned dead air comes half a minute to a minute and a half before a planned act. 0: as before."));
@@ -363,6 +365,33 @@ FString S47HiveAuthor::FakeJobId(int32 Day,int32 Cards){return FString::Printf(T
 namespace S47HiveAuthorLocal
 {
  int32 AuWhole(double Deg){int32 W=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;if(W%100==47)W=(W+1)%360;return W;} // (as CROSSTALK writes a bearing)
+}
+bool S47HiveAuthor::OpsYouOn(){return AuSw(AuCvYou)&&S47Hive::On();}
+namespace S47HiveAuthorLocal
+{
+ struct FYouSlot{int32 Night=-1;double X=0,Z=0;};
+ FYouSlot YouRing[24];
+}
+void S47HiveAuthor::OpsYouNote(int32 Night,double Clock,double X,double Z)
+{
+ if(!FMath::IsFinite(Clock)||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return;
+ S47HiveAuthorLocal::FYouSlot& S=S47HiveAuthorLocal::YouRing[FMath::Clamp(int32(FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.),0,23)];
+ S.Night=Night;S.X=X;S.Z=Z;
+}
+bool S47HiveAuthor::OpsYouAt(int32 Night,double Clock,double& OutX,double& OutZ)
+{
+ if(!FMath::IsFinite(Clock))return false;
+ const S47HiveAuthorLocal::FYouSlot& S=S47HiveAuthorLocal::YouRing[FMath::Clamp(int32(FMath::Fmod(FMath::Max(0.,Clock),86400.)/3600.),0,23)];
+ if(S.Night!=Night)return false;
+ OutX=S.X;OutZ=S.Z;return true;
+}
+bool S47HiveAuthor::OpsYouBearing(bool bOn,double X,double Z,double& OutDeg,double& OutMetres)
+{
+ if(!bOn||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return false;
+ const double Dx=X-S47StrikeField::SaroX,Dz=Z-S47StrikeField::SaroZ;
+ OutMetres=FMath::Sqrt(Dx*Dx+Dz*Dz);
+ OutDeg=OutMetres<150.?0.:FS47Places::AzimuthOf(S47StrikeField::SaroX,S47StrikeField::SaroZ,X,Z); // (at SARO: 000)
+ return true;
 }
 FString S47HiveAuthor::FakeJobSource(double BearingDeg,double Metres)
 {
@@ -1309,6 +1338,25 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   Check(L2==TEXT("1420.37  212  -31 LY  .  .  . .")&&L3==TEXT("1420.37  212  -20 LY  . .  .  .")&&L4==TEXT("1420.37  ---  -0 LY  .  .  . .")&&!LOff.Contains(TEXT("47"))&&LOff.EndsWith(TEXT("LY"))
    &&!L2.Contains(TEXT("RX"))&&!L2.Contains(TEXT("CARRIER"))&&S2==23*3600+41*60+7&&S3==23*3600+41*60+44&&S4==2*3600+14*60+44&&int32(SNo)/60%60!=47,
    TEXT("the line that does not belong: no sender, a frequency, a bearing or ---, light years, the mark when shown (mirrored in week 3); its stamp now in week 2, the act's due time with 44 seconds from week 3, once 02:14:44; never 47"));
+ }
+ // N-43 (s47.hive.OpsYou): week 4's bearing is the player's own, 900 m east of SARO 090, at SARO 000, never 47; off, ---
+ {
+  S47HiveMark::FMark M4;M4.Stage=S47HiveMark::EStage::FourthIsYou;M4.bShow=true;
+  double Deg=0,M=0;
+  const bool bEast=OpsYouBearing(true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Deg,M);
+  const FString LEast=OpsMarkLine(M4,1420.371,bEast,Deg,0);
+  const bool bHome=OpsYouBearing(true,S47StrikeField::SaroX+20.,S47StrikeField::SaroZ-10.,Deg,M);
+  const FString LHome=OpsMarkLine(M4,1420.371,bHome,Deg,0);
+  const double R=FMath::DegreesToRadians(147.);
+  const bool bBad=OpsYouBearing(true,S47StrikeField::SaroX+1000.*FMath::Sin(R),S47StrikeField::SaroZ-1000.*FMath::Cos(R),Deg,M);
+  const FString L47=OpsMarkLine(M4,1420.371,bBad,Deg,0);
+  const bool bOff=!OpsYouBearing(false,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Deg,M);
+  const FString LOffYou=OpsMarkLine(M4,1420.371,!bOff,0.,0);
+  OpsYouNote(77,2*3600.+14*60,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ);
+  double Rx=0,Rz=0;
+  const bool bRing=OpsYouAt(77,2*3600.+50*60,Rx,Rz)&&FMath::IsNearlyEqual(Rx,S47StrikeField::SaroX+900.)&&!OpsYouAt(78,2*3600.,Rx,Rz)&&!OpsYouAt(77,5*3600.,Rx,Rz);
+  Check(LEast.StartsWith(TEXT("1420.37  090  "))&&LHome.StartsWith(TEXT("1420.37  000  "))&&L47.StartsWith(TEXT("1420.37  148  "))&&!L47.Contains(TEXT("047"))&&bOff&&LOffYou.StartsWith(TEXT("1420.37  ---  "))&&bRing,
+   TEXT("s47.hive.OpsYou: week 4's bearing is where the player stood (900 m east 090, at SARO 000, 147 reads 148); off, ---; the ring keeps one place per hour per night"));
  }
  // 9. the words: no forbidden ones in what the player can read
  {
