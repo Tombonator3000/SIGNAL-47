@@ -22,6 +22,10 @@ namespace S47PassCurveLocal
 	TAutoConsoleVariable<int32> CvPassCurve(TEXT("s47.night.PassCurve"), 1,
 		TEXT("PASS-CURVE-20261203 (NattForNatt PLAN item 6, «Lys og lyd på samme kurve»): 1 as a real craft passes (the weekly pass, the close pass over the station, the highway's craft, the craft over the dying truck), one curve K from its horizontal distance to the player (0 at 400 m, 1 at 60 m, up in 1 s, down in 3 s) takes the exterior lamps near the player (full within 120 m, none past 180 m) down to about 20 % (a slight brownout flicker above K 0.7) and the crickets down to silence together, and gives both back exactly. One log line per pass. 0: exactly as before. Read each frame."));
 
+	TAutoConsoleVariable<float> CvPassFloor(TEXT("s47.near.PassFloor"), .06f,
+		TEXT("PASS-FLOOR-20261204 (Tom: theatrical enough to notice): while s47.near.LampsCrickets is 1, the share of their light the lamps keep at a pass's peak ")
+		TEXT("(0.06; 0.2 the old floor; clamped to 0.02..1), the brownout dipping at most 30 % under it, never to black. With s47.near.LampsCrickets 0 the old 0.2. Read each frame."), ECVF_Default);
+
 	constexpr double DevSide = 30., DevSpeed = 18., DevHalf = 25.; // the F10 pass: 30 m to the side at 18 m/s, 450 m out at its start
 
 	struct FState
@@ -169,11 +173,20 @@ double S47PassCurve::NextK(bool bOn, double K, double Target, double Dt)
 	return FMath::Clamp(K, 0., 1.);
 }
 
-double S47PassCurve::LampScale(double K, double T)
+double S47PassCurve::FloorFor(bool bLampsCrickets, double Wanted)
 {
+	if (!bLampsCrickets) return LampFloor;
+	return FMath::Clamp(FMath::IsFinite(Wanted) ? Wanted : LampFloor, MinFloor, 1.);
+}
+
+double S47PassCurve::Floor() { return FloorFor(S47OneNear::LampsCrickets(), S47PassCurveLocal::CvPassFloor.GetValueOnGameThread()); }
+
+double S47PassCurve::LampScale(double K, double T, double Floor)
+{
+	Floor = FMath::Clamp(FMath::IsFinite(Floor) ? Floor : LampFloor, MinFloor, 1.);
 	if (!(K > 0)) return 1;
 	K = FMath::Min(K, 1.);
-	const double Level = 1. - (1. - LampFloor) * K;
+	const double Level = 1. - (1. - Floor) * K;
 	// the brownout: the supply sags in short irregular dips, the same for every lamp on the line
 	const double X = FMath::Clamp((K - FlickerFrom) / (1. - FlickerFrom), 0., 1.);
 	const double Depth = FlickerDepth * X * X * (3. - 2. * X);
@@ -317,7 +330,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	if (FMath::Max(NewK, NewKIns) > S.Peak) { S.Peak = FMath::Max(NewK, NewKIns); if (!Best.IsEmpty()) S.Id = Best; }
 	if (S.K <= 0 && S.KIns <= 0) { EndPass(false); return; }
 	// (a): the lamps, applied after every actor's tick (ApplyLamps)
-	S.Scale = LampScale(S.K, S.T);
+	S.Scale = LampScale(S.K, S.T, Floor()); // PASS-FLOOR-20261204
 	S.LowestScale = FMath::Min(S.LowestScale, S.Scale);
 	S.EyeUE = EyeUE; S.World = M->Player->GetWorld(); S.bLampsOn = true; S.StepFrame = GFrameCounter;
 	// (b): the insects, on the same K (NEAR-ONE: their own, KIns, the same as K unless a cryptid's quiet holds the lamps)
@@ -373,6 +386,17 @@ bool S47PassCurve::SelfTest(TArray<FString>& Lines)
 			bFloor &= Lo <= LampFloor + 1e-9 && Lo >= LampFloor * (1 - FlickerDepth) - 1e-9;
 			bSteady &= LampScale(.6, T) == LampScale(.6, 0);
 		}
+		// PASS-FLOOR-20261204: the new floor (0.06) the same way, never black; the switch 0 keeps the old 0.2; the cvar clamped
+		bool bNew = true, bLight = true;
+		for (double T = 0; T < 20; T += .013)
+		{
+			const double Lo = LampScale(1, T, .06);
+			bNew &= Lo <= .06 + 1e-9 && Lo >= .06 * (1 - FlickerDepth) - 1e-9 && LampScale(0, T, .06) == 1;
+			bLight &= LampScale(1, T, MinFloor) >= MinFloor * (1 - FlickerDepth) - 1e-12 && LampScale(1, T, MinFloor) > 0 && LampScale(1, T, 0) > 0;
+		}
+		Check(bNew && bLight && FloorFor(false, .06) == LampFloor && FloorFor(false, .5) == LampFloor && FloorFor(true, .06) == .06 && FloorFor(true, 0) == MinFloor
+			&& FloorFor(true, 3) == 1 && FloorFor(true, std::numeric_limits<double>::quiet_NaN()) == LampFloor && FMath::IsNearlyEqual(LampScale(.5, 3.3, .06), 1 - .94 * .5, 1e-12),
+			TEXT("s47.near.PassFloor: about 6 % at K 1 with the brownout under it but never black (0.02 at the least); s47.near.LampsCrickets 0: the old 20 %"));
 		Check(bOne && bFloor && bSteady && FMath::IsNearlyEqual(LampScale(.5, 3.3), 1 - (1 - LampFloor) * .5, 1e-12),
 			TEXT("lamps: exactly as set at K 0, about 20 % at K 1 with a slight brownout, steady below K 0.7"));
 		Check(InsectGain(0) == 1 && InsectGain(1) == 0 && FMath::IsNearlyEqual(InsectGain(.25), .75, 1e-12), TEXT("insects: full at K 0, silent at K 1, on the same K"));

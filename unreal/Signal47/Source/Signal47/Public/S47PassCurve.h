@@ -33,7 +33,12 @@ namespace S47PassCurve
 	// ---------- the pure rules (self-tested) ----------
 	SIGNAL47_API double TargetFor(double HorizontalM);                       // 0 at FarM and beyond, 1 at NearM and within, smoothstep between
 	SIGNAL47_API double NextK(bool bOn, double K, double Target, double Dt); // up at 1/AttackS a second, down at 1/ReleaseS; off: 0
-	SIGNAL47_API double LampScale(double K, double T);                       // 1 at K 0 exactly; 1 - (1 - LampFloor) K, the brownout above FlickerFrom
+	SIGNAL47_API double LampScale(double K, double T, double Floor = LampFloor); // 1 at K 0 exactly; 1 - (1 - Floor) K, the brownout above FlickerFrom (never under Floor * (1 - FlickerDepth))
+	// PASS-FLOOR-20261204 (Tom: effects theatrical enough to notice): the floor the lamps go down to. s47.near.PassFloor (0.06; 0.2 the old
+	// floor), clamped to MinFloor..1, while s47.near.LampsCrickets is on; LampFloor (0.2) exactly with it 0. Above 0, so a lamp keeps its light.
+	constexpr double MinFloor = .02;
+	SIGNAL47_API double FloorFor(bool bLampsCrickets, double Wanted); // pure
+	SIGNAL47_API double Floor();
 	SIGNAL47_API double InsectGain(double K);                                // 1 - K
 	SIGNAL47_API bool IsCraftSource(const FString& OmenId);
 	// A lamp's share of the curve at DistM from the eye: Scale within TaperFromM, 1 at TaperToM and beyond, smoothstep between.
