@@ -92,6 +92,7 @@
 #include "Math/RandomStream.h"
 #include "Materials/Material.h"
 #include "NiagaraComponent.h"
+#include "S47Atmos.h"
 
 namespace
 {
@@ -416,7 +417,8 @@ bool FS47FarmSite::Build()
  Target(TEXT("ff:farmsite"),Saro,SpotSaro);Target(TEXT("ff:farmsite:road"),Road,SpotRoad);
  auto* Fog=NewObject<ULocalFogVolumeComponent>(M->Web,TEXT("S47FarmHaze"));Fog->SetupAttachment(M->Web->GetRootComponent());Fog->RegisterComponent();
  Fog->SetWorldScale3D(FVector(12,12,1)); // Unit radius is 5 m: low, sixty metres across.
- Fog->SetRadialFogExtinction(.06f);Fog->SetHeightFogExtinction(.2f);Fog->SetHeightFogFalloff(400.f);Fog->SetFogAlbedo(FLinearColor(.5f,.55f,.62f));Fog->SetFogEmissive(FLinearColor(.012f,.014f,.018f)); // Readable at night without any lamp on it.
+ Fog->SetRadialFogExtinction(S47Atmos::PocketRadialMask(.06f,TEXT("farm haze")));Fog->SetHeightFogExtinction(.2f); // (FOG-MORE5 s47.fog.PocketMask: .06 * .2 of the two coverages drew about a percent; the radial mode is now an even mask, the height fog's .2 sets it)
+ Fog->SetHeightFogExtinction(.2f);Fog->SetHeightFogFalloff(400.f);Fog->SetFogAlbedo(FLinearColor(.5f,.55f,.62f));Fog->SetFogEmissive(FLinearColor(.012f,.014f,.018f)); // Readable at night without any lamp on it.
  Haze=Fog;
  bBuilt=true;return true;
 }

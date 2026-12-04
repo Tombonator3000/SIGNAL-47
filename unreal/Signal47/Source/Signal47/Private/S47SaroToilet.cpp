@@ -55,6 +55,7 @@
 #include "RenderUtils.h"
 #include "StaticMeshResources.h"
 #include "UnrealClient.h"
+#include "S47Atmos.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroToilet, Log, All);
 
@@ -914,7 +915,10 @@ namespace S47SaroToiletLocal
    ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, TEXT("S47SaroToiletHaze"));
    F->SetupAttachment(In->Comp.Get()); F->RegisterComponent(); W->AddInstanceComponent(F);
    F->SetWorldLocation(S47Three::ToUE(FVector(3.31, 1.30, 5.84))); F->SetWorldScale3D(FVector(.23));
-   F->SetRadialFogExtinction(0.f); F->SetHeightFogExtinction(0.f); F->SetFogAlbedo(FLinearColor(.85f, .82f, .74f)); F->SetFogPhaseG(.55f);
+   F->SetRadialFogExtinction(0.f); F->SetFogAlbedo(FLinearColor(.85f, .82f, .74f));
+   // FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
+   { float He, Fo; S47Atmos::PocketHeightMask(0.f, 1000.f, He, Fo, TEXT("toilet dust haze")); F->SetHeightFogExtinction(He); F->SetHeightFogFalloff(Fo); }
+   F->SetFogAlbedo(FLinearColor(.85f, .82f, .74f)); F->SetFogPhaseG(.55f);
    F->SetFogEmissive(FLinearColor::Black); F->SetVisibility(false); St.Haze = F;
   }
   // ---- the switch by the door, on the west wall's tiles ----

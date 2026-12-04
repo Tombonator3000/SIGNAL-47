@@ -131,6 +131,7 @@
 #include "S47Gaze.h" // GAZE-20261203
 #include "S47CraftBody.h" // UFO-BODIES-20261203
 #include "Components/MaterialBillboardComponent.h"
+#include "S47Atmos.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Happen,Log,All);
 
@@ -2677,7 +2678,9 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  {
   auto* F=NewObject<ULocalFogVolumeComponent>(W,MakeUniqueObjectName(W,ULocalFogVolumeComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapAir_%s_%s"),*Kind,*Here))));
   F->SetupAttachment(W->GetRootComponent());F->SetMobility(EComponentMobility::Movable);
-  F->SetRadialFogExtinction(1.1f-.15f*I);F->SetHeightFogExtinction(0.f);F->SetFogPhaseG(.35f);
+  F->SetRadialFogExtinction(1.1f-.15f*I);F->SetFogPhaseG(.35f);
+ // FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
+ {float He,Fo;S47Atmos::PocketHeightMask(0.f,1000.f,He,Fo,TEXT("dust devil"));F->SetHeightFogExtinction(He);F->SetHeightFogFalloff(Fo);}
   F->SetFogAlbedo(FLinearColor(.56f,.47f,.35f));F->SetFogEmissive(FLinearColor(.006f,.005f,.0035f));
   F->SetVisibility(false);F->RegisterComponent();P.Air.Add(F);
  }
@@ -2700,7 +2703,9 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
   {
    auto* Fog=NewObject<ULocalFogVolumeComponent>(W,MakeUniqueObjectName(W,ULocalFogVolumeComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapWisp_%s"),*Here))));
    Fog->SetupAttachment(W->GetRootComponent());Fog->SetMobility(EComponentMobility::Movable);
-   Fog->SetRadialFogExtinction(0.f);Fog->SetHeightFogExtinction(0.f);Fog->SetFogPhaseG(.45f);
+   Fog->SetRadialFogExtinction(0.f);Fog->SetFogPhaseG(.45f);
+   // FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
+   {float He,Fo;S47Atmos::PocketHeightMask(0.f,1000.f,He,Fo,TEXT("ember smoke wisps"));Fog->SetHeightFogExtinction(He);Fog->SetHeightFogFalloff(Fo);}
    Fog->SetFogAlbedo(FLinearColor(.5f,.49f,.47f));Fog->SetFogEmissive(FLinearColor::Black);
    Fog->SetVisibility(false);Fog->RegisterComponent();P.Air.Add(Fog);
   }

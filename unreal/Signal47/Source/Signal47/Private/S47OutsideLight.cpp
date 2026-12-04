@@ -21,6 +21,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/UObjectIterator.h"
+#include "S47Atmos.h"
 
 float GS47FloodFogDistance=-1.f;
 float GS47FloodFogPhase=-1.f;
@@ -399,7 +400,10 @@ void FS47OutsideLight::SetAir(double K,const FVector& At,const FLinearColor& Alb
  F->SetWorldScale3D(bRoom?FVector(2.4,2.4,.72):FVector(1.5,1.5,.5));
  const bool bOwnHaze=M->Web->Area()==TEXT("saro");
  F->SetRadialFogExtinction(float(K*(!bRoom?1.1f:bOwnHaze?CvAirRadial.GetValueOnGameThread():CvAirTown.GetValueOnGameThread())));
- F->SetHeightFogExtinction(float(K*(bRoom?CvAirHeight.GetValueOnGameThread():.7f)));
+ float HeExt=float(K*(bRoom?CvAirHeight.GetValueOnGameThread():.7f)),HeFall=320.f;
+ // FOG-MORE5 (s47.fog.PocketMask): a room's .15 radial * .03 height of the two coverages was a few thousandths; its height mode is now an even mask, the radial air sets it
+ if(bRoom)S47Atmos::PocketHeightMask(HeExt,320.f,HeExt,HeFall,TEXT("room air under the flood"));
+ F->SetHeightFogExtinction(HeExt);if(!FMath::IsNearlyEqual(F->HeightFogFalloff,HeFall,.5f))F->SetHeightFogFalloff(HeFall);
  F->SetFogAlbedo(Albedo);
  F->SetVisibility(K>.002);
 }

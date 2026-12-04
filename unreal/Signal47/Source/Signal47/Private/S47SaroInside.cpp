@@ -18,6 +18,7 @@
 #include "Misc/CoreDelegates.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/Package.h"
+#include "S47Atmos.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroInside, Log, All);
 
@@ -160,7 +161,9 @@ namespace S47SaroInsideLocal
 			F->SetupAttachment(W->GetRootComponent()); F->RegisterComponent();
 			// (a unit volume is 500 cm across its radius; three's x, z, y are Unreal's X, Y, Z)
 			F->SetWorldLocation(S47Three::ToUE(H.At)); F->SetWorldScale3D(FVector(H.Half.X, H.Half.Z, H.Half.Y) / 5.0);
-			F->SetRadialFogExtinction(0.f); F->SetHeightFogExtinction(0.f); F->SetFogPhaseG(.6f);
+			F->SetRadialFogExtinction(0.f); F->SetFogPhaseG(.6f);
+			// FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
+			{ float He, Fo; S47Atmos::PocketHeightMask(0.f, 1000.f, He, Fo, TEXT("SARO inside haze")); F->SetHeightFogExtinction(He); F->SetHeightFogFalloff(Fo); }
 			F->SetFogEmissive(FLinearColor::Black); F->SetVisibility(false);
 			S.Fogs.Add(F);
 		}
