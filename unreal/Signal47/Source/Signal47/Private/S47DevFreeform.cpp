@@ -895,8 +895,14 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
   {
    if(!M->Player)return;
    if(const S47TownDay::FSpot* Pumps=S47TownDay::Spot(TEXT("gas.pumps")))AimAt(FVector(Pumps->X,M->Player->FloorY+3.,Pumps->Z));
+   auto* F=Session();
    const bool bOn=S47TownAnchors::Witness17On()&&S47TownAnchors::On();
-   Tell(bOn,bOn?TEXT("Night 17 from the diner's lot. The light comes over the pumps and the attendant walks out under it. Look at it for 2 seconds."):TEXT("s47.town.Witness17 or s47.anchor.Town is 0: only the light, or nothing"),9);
+   const bool bTonight=F&&FS47FreeformSession::NightOf(F->Clock())==S47TownAnchors::WitnessNight;
+   const bool bFree=F&&S47TownAnchors::Free(S47TownAnchors::EAnchor::GasForecourt,F->Seed(),S47TownAnchors::WitnessNight);
+   if(!bOn){Tell(false,TEXT("s47.town.Witness17 or s47.anchor.Town is 0: only the light, or nothing"));return;}
+   if(!bTonight){Tell(false,TEXT("This game is past night 17: the witness plays only on night 17"));return;}
+   if(!bFree){Tell(false,TEXT("The light over the pumps has already come tonight; it comes once a night, so nothing more tonight"));return;}
+   Tell(true,TEXT("Night 17 from the diner's lot. Wait here: once tonight the light comes over the pumps and the attendant walks out under it. Look at it for 2 seconds."),9);
   });
  });
  for(int32 Who=0;Who<3;++Who)

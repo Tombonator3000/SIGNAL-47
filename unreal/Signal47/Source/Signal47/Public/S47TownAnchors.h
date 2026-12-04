@@ -5,6 +5,7 @@
 #include "S47Json.h"
 
 class US47Main;
+class FS47FreeformSession;
 struct FS47DirectorMark;
 
 // ANCHOR-TOWN-20261204 (Docs/Design/World/NattForNatt/PLAN.md item 8, the last part; ANKERPUNKTER.md 2.1-2.4 and 3.4; NETTENE.md nights 11,
@@ -168,10 +169,13 @@ namespace S47TownAnchors
 	// day (Tom 22 Nov: no forced disappearance). Vanish refuses while anyone else in town is gone: then only the light (logged why).
 	// No text, no voice. The day after, his counter's line is a note on the door (FS47Townsfolk::WitnessNote). 0: the act as before.
 	SIGNAL47_API bool Witness17On();
-	enum class EWitness : uint8 { Off, NotTonight, HeGone, OtherGone, Ready };
+	enum class EWitness : uint8 { Off, NotTonight, HeGone, OtherGone, NoCase, Ready };
 	SIGNAL47_API const TCHAR* WitnessName(EWitness W);
-	// Pure: whether the act tonight is the witness (Ready), else why not.
-	SIGNAL47_API EWitness WitnessFor(bool bOn, EAnchor A, int32 Night, bool bHeGone, bool bOtherGone);
+	// Pure: whether the act tonight is the witness (Ready), else why not. BigNight: week three's big night (FS47WeekCasePost's own reading
+	// of FS47Happenings); NoCase when gone day 17 and back day 19 would leave the week-three case no night (PlanNight 0: the big night on 18).
+	SIGNAL47_API EWitness WitnessFor(bool bOn, EAnchor A, int32 Night, bool bHeGone, bool bOtherGone, int32 BigNight = 0);
+	// Week three's big night as FS47WeekCasePost::BigWeekThree reads it (0: none known).
+	SIGNAL47_API int32 BigWeekThreeOf(const FS47FreeformSession& F);
 	inline constexpr int32 WitnessNight = 17, WitnessBack = 19;
 	inline constexpr double WitnessSeenS = 2;      // looked at this long before it takes him
 	inline constexpr double WitnessUpM = 10;       // the light this far over the pump canopy (the act's own 16 m is over the canopy)

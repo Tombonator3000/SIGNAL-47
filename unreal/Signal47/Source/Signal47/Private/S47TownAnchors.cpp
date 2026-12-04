@@ -504,12 +504,14 @@ namespace S47TownAnchorsLocal
 		if (F.Townsfolk.IsValid())
 			for (const FString& Who : FS47Townsfolk::People())
 				if (F.Townsfolk->Away(Who)) { if (Who == TEXT("attendant")) bHe = true; else if (Other.IsEmpty()) Other = Who; }
-		const EWitness W = WitnessFor(Witness17On() && F.Townsfolk.IsValid(), A.Kind, A.Night, bHe, !Other.IsEmpty());
+		const int32 Big = BigWeekThreeOf(F);
+		const EWitness W = WitnessFor(Witness17On() && F.Townsfolk.IsValid(), A.Kind, A.Night, bHe, !Other.IsEmpty(), Big);
 		if (W == EWitness::Off || W == EWitness::NotTonight) return;
 		if (W != EWitness::Ready)
 		{
 			UE_LOG(LogTemp, Display, TEXT("S47: town anchor gas_forecourt: witness17: only the light (%s)"),
-				W == EWitness::HeGone ? TEXT("the attendant is already gone") : *FString::Printf(TEXT("%s is already gone in town; Vanish refuses a second"), *Other));
+				W == EWitness::HeGone ? TEXT("the attendant is already gone") : W == EWitness::NoCase ? *FString::Printf(TEXT("week three's big night is %d: gone day 17, back day 19 would leave the week-three case no night"), Big)
+				: *FString::Printf(TEXT("%s is already gone in town; Vanish refuses a second"), *Other));
 			return;
 		}
 		const S47TownDay::FSpot* Pumps = S47TownDay::Spot(TEXT("gas.pumps"));
@@ -700,6 +702,13 @@ namespace S47TownAnchorsLocal
 		const FDef& D = Def(A.Kind);
 		const bool bShown = A.Phase != EPhase::Pending;
 		const S47Gaze::EVerdict V = A.Gaze.bActive ? A.Gaze.Verdict() : S47Gaze::EVerdict::Missed;
+		// N-17: a taking begun (seen, the sink started) is finished even if the act is cut short (another area, the night's end): he is gone
+		if (A.bWitness && A.TakeAge >= 0 && !A.bTaken && M && M->Freeform.IsValid() && M->Freeform->Townsfolk.IsValid())
+		{
+			A.bTaken = true;
+			if (M->Freeform->Townsfolk->Vanish(TEXT("attendant"), TEXT("gas"), WitnessBack, WitnessNight, true))
+			{ UE_LOG(LogTemp, Display, TEXT("S47: town anchor gas_forecourt: the attendant under the light, taken as it was cut short (seen %.1fs from the diner's lot)"), A.SeenAtTake); }
+		}
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: over (%s; %s after %.1f s%s)"), D.Id, Why, bShown ? S47Gaze::VerdictName(V) : TEXT("never shown"), A.Age,
 			A.Kind == EAnchor::PlazaMarquee && A.Night == RefugeNight ? TEXT("; the marquee's light stays up") : TEXT(""));
 		(void)M;
@@ -719,17 +728,29 @@ const TCHAR* S47TownAnchors::WitnessName(EWitness W)
 	case EWitness::NotTonight: return TEXT("not tonight");
 	case EWitness::HeGone: return TEXT("he is already gone");
 	case EWitness::OtherGone: return TEXT("somebody else is gone");
+	case EWitness::NoCase: return TEXT("week three's big night is on 18: the week-three case would have no night");
 	case EWitness::Ready: return TEXT("ready");
 	default: return TEXT("?");
 	}
 }
-S47TownAnchors::EWitness S47TownAnchors::WitnessFor(bool bOn, EAnchor A, int32 Night, bool bHeGone, bool bOtherGone)
+S47TownAnchors::EWitness S47TownAnchors::WitnessFor(bool bOn, EAnchor A, int32 Night, bool bHeGone, bool bOtherGone, int32 BigNight)
 {
 	if (!bOn) return EWitness::Off;
 	if (A != EAnchor::GasForecourt || Night != WitnessNight) return EWitness::NotTonight;
 	if (bHeGone) return EWitness::HeGone;
 	if (bOtherGone) return EWitness::OtherGone; // (FS47Townsfolk::Vanish refuses while anyone is gone)
+	// (review: never gone with no case to follow; the seed only picks among nights, and gone 17 back 19 leaves at most night 18)
+	if (FS47WeekCasePost::PlanNight(0, WitnessNight, WitnessBack, BigNight) <= 0) return EWitness::NoCase;
 	return EWitness::Ready;
+}
+int32 S47TownAnchors::BigWeekThreeOf(const FS47FreeformSession& F)
+{
+	// (as FS47WeekCasePost::BigWeekThree: still to come, its planned night; come and not yet put by, the night it came)
+	const FS47Happenings* H = F.Happenings.Get();
+	if (!H) return 0;
+	if (H->BigAhead() == FS47WeekCasePost::BigRound) return H->BigPlan().Night;
+	if (H->BigAhead() == FS47WeekCasePost::BigRound + 1 && H->BigLatest() > 0) return H->BigLatest();
+	return 0;
 }
 double S47TownAnchors::WitnessBeam(double T)
 {
@@ -1014,7 +1035,9 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 
 	const FDef& D = Def(A.Kind);
 	const FAnchor& An = Get(A.Kind);
-	const bool bOnSeat = bRoad && FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(An.SeatX, An.SeatZ)) <= An.SeatM + (A.Phase == EPhase::Pending ? 0. : LeaveM);
+	// (N-17: the taking, once begun, finishes wherever the player goes in the town's area)
+	const bool bTaking = A.TakeAge >= 0 && A.Phase == EPhase::Shown;
+	const bool bOnSeat = bTaking || (bRoad && FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(An.SeatX, An.SeatZ)) <= An.SeatM + (A.Phase == EPhase::Pending ? 0. : LeaveM));
 	if (!InArea(A.Kind, Area) || !bOnSeat)
 	{
 		End(M, A, A.Phase == EPhase::Pending ? TEXT("the player left the Seat before it showed; nothing spent") : TEXT("the player left the Seat"));
@@ -1072,7 +1095,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
 		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), D.SeeMax * 160., 80., TArrayView<UPrimitiveComponent* const>(), IndoorsNow(M) && !D.bSeatIndoors);
 	}
-	if (A.Phase == EPhase::Shown && !FarEnough(An, D, Rx, Rz))
+	if (A.Phase == EPhase::Shown && A.TakeAge < 0 && !FarEnough(An, D, Rx, Rz)) // (N-17: once the sink has begun it finishes, however near)
 	{
 		A.Phase = EPhase::Going; A.GoAge = 0; A.Glide = FMath::Max(A.Glide, ShadowStandS + GlideS);
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came nearer than %.0f m)"), D.Id, D.SeeMin);
@@ -1280,6 +1303,10 @@ bool S47TownAnchors::SelfTest(TArray<FString>& Lines)
 		Check(bWhen, TEXT("N-17 witness17 (night): the attendant under the light only on night 17 at the gas forecourt; nights 18 and 21 the light as before; 0: never"));
 		const bool bRefuse = WitnessFor(true, Gas, 17, false, true) == EWitness::OtherGone && WitnessFor(true, Gas, 17, true, false) == EWitness::HeGone;
 		Check(bRefuse, TEXT("N-17 witness17 (refused): with somebody else gone in town only the light (Vanish refuses a second), likewise with him already gone"));
+		const bool bBig = WitnessFor(true, Gas, 17, false, false, 18) == EWitness::NoCase && WitnessFor(true, Gas, 17, false, false, 17) == EWitness::Ready
+			&& WitnessFor(true, Gas, 17, false, false, 19) == EWitness::Ready && WitnessFor(true, Gas, 17, false, false, 21) == EWitness::Ready
+			&& FS47WeekCasePost::PlanNight(4711, WitnessNight, WitnessBack, 18) == 0;
+		Check(bBig, TEXT("N-17 witness17 (big night 18): with week three's big night on 18 the case would have no night, so only the light (NoCase); big nights 17, 19, 21 leave night 18"));
 		bool bCase = FS47WeekCasePost::Counts(WitnessNight) && WitnessBack == 19 && WitnessNight == 17;
 		for (const int32 Seed : { 1, 47, 4711, -9 }) bCase &= FS47WeekCasePost::PlanNight(Seed, WitnessNight, WitnessBack, 0) == 18 && FS47WeekCasePost::PlanNight(Seed, WitnessNight, WitnessBack, 21) == 18;
 		Check(bCase, TEXT("N-17 witness17 (case): gone on day 17, back on day 19: the week-three case's night is 18 (PlanNight), and he is back before the spine's beat on night 21"));
