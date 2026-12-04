@@ -3,6 +3,7 @@
 #include "S47Drive.h"
 #include "S47DinerArcade.h"
 #include "S47EventPlaces.h"
+#include "S47FarmAnchors.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
@@ -25,6 +26,7 @@
 #include "S47FieldRadio.h"
 #include "S47Keys.h"
 #include "S47FxLift.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
@@ -837,6 +839,56 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
    After(75,[this,Haps,Report,Left,Held]{FS47Happenings* Hr=Haps();const double W=Hr?Hr->BigHeldFor():0;Tell(Left({TEXT("array"),TEXT("seen")})&&W>8&&W<20,Report(TEXT("rise from SARO"))+Held(),6);});
   });
  });
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour, RANKING N-08): the formation low over a known outline 1 to 2 km off, from the yard at
+ // SARO and from the Alderete farm's yard (toward the mesa). The switch is put to 2 (every round) for the run, so any game shows it, and
+ // back after 80 s (or when it fails). The view is put on the place's glow (the yard) or the mesa (the farm) before its height would
+ // come; on the formation once it shows (the gaze counts it), then on the shape. Pictures in a sweep: bignight-contour-<yard|farm>-hold,
+ // -withdraw and -climax; the log has "S47: big night: formation over mesa 1.6 km, gaze seen 5.0s, held 5.1s: withdraws toward ...".
+ for(int32 Where=0;Where<2;++Where)
+ {
+  E.AddFreeform(B,Where==0?TEXT("Big night contour: from the yard at SARO (s47.bignight.Contour)"):TEXT("Big night contour: from the farm yard, toward the mesa (s47.bignight.Contour)"),
+   TEXT("02:30; the rise with the contour on this round (the switch at 2 for the run): the formation low over an outline 1 to 2 km off, looked at until it withdraws, then the shape out at its place"),[this,Haps,Shot,Report,Left,Where]
+  {
+   IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.bignight.Contour"));
+   const int32 Was=Cv?Cv->GetInt():1;
+   if(Cv)Cv->Set(2,ECVF_SetByConsole);
+   const auto Restore=[Cv,Was]{if(Cv)Cv->Set(Was,ECVF_SetByConsole);};
+   FStage Stage;Stage.From=2.5;Stage.To=4.5;Stage.Area=TEXT("saro");Stage.Yaw=UE_DOUBLE_PI;
+   if(Where==0)Stage.Where=[]{return S47HapDev::Yard();};
+   else Stage.Where=[]{const FVector P=S47OpenLand::FromRoad(TEXT("saro"),S47FarmAnchors::FarmSeatX,S47FarmAnchors::FarmSeatZ);return FVector2D(P.X,P.Z);};
+   Go(Stage,[this,Haps,Shot,Report,Left,Where,Restore]
+   {
+    FS47Happenings* H=Haps();FString Why;
+    if(!H||!H->DevStart(TEXT("big_night"),TEXT("rise"),Why)){Restore();Tell(false,Why.IsEmpty()?FString(TEXT("Freeform only")):Why);return;}
+    const FString Tag=Where==0?TEXT("yard"):TEXT("farm");
+    const auto Face=[this,Haps,Where]
+    {
+     if(Where==1&&M->Player){const FVector P=S47OpenLand::FromRoad(TEXT("saro"),S47FarmAnchors::MesaX,S47FarmAnchors::MesaZ);AimAt(FVector(P.X,M->Player->FloorY+60.,P.Z));return;}
+     FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,160,0));
+    };
+    After(1,Face);After(20,Face);
+    const auto OnIt=[this,Haps]{FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->BigContourAt(At))AimAt(At);};
+    WaitFor([Haps]{FVector At;FS47Happenings* Hw=Haps();return Hw&&Hw->BigContourAt(At);},60,[this,Haps,Shot,Tag,OnIt]
+    {
+     OnIt();After(.5,OnIt);After(2,OnIt);
+     After(3.5,[Haps,Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-hold"));FS47Happenings* Ha=Haps();UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night contour from the %s, holding: %s"),*Tag,Ha?*Ha->BigContourState():TEXT("Freeform only"));});
+     After(7,[Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-withdraw"));});
+     WaitFor([Haps]{FS47Happenings* Hw=Haps();return Hw&&Hw->BigCameUp();},60,[this,Haps,Shot,Tag]
+     {
+      FVector At;FS47Happenings* Ha=Haps();if(Ha&&Ha->LiveAt(At))AimAt(At+FVector(0,250,0));
+      After(3,[Shot,Tag]{Shot(TEXT("contour-")+Tag+TEXT("-climax"));});
+     },[this]{Tell(false,TEXT("its height never came"));});
+    },[this,Haps,Restore]{Restore();FS47Happenings* Hn=Haps();Tell(false,TEXT("no formation over an outline: ")+(Hn?Hn->BigContourState():FString()));});
+    After(80,[this,Haps,Report,Left,Tag,Restore]
+    {
+     Restore();
+     FS47Happenings* Hr=Haps();const FString St=Hr?Hr->BigContourState():FString();
+     UE_LOG(LogS47HappenDev,Display,TEXT("S47: F10 big night contour from the %s: %s"),*Tag,*St);
+     Tell(Left({TEXT("seen|felt")})&&St.Contains(TEXT(", gaze seen ")),Report(TEXT("contour from the ")+Tag)+TEXT("; ")+St,8);
+    });
+   });
+  });
+ }
  E.AddFreeform(B,TEXT("Big night: rise while driving"),TEXT("02:30, at the wheel north-bound, never looking: the lamps blink, the radio breaks up, and its height comes at the latest"),[this,Road,Haps,Shot,Report,Left,Held]
  {
   Road(2.5,4.5,true,[this,Haps,Shot,Report,Left,Held]
