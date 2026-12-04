@@ -7204,6 +7204,8 @@ FString FS47FreeformSession::TutorialObjective()const
  const FString Next=J->Stage==EJobStage::Packet?JobNextAction(*J)+TEXT(". UNUSUAL RESULTS GO IN THE BINDER; THIS ONE IS PRACTICE."):JobNextAction(*J);
  return FirstShiftLine(Tutorial,Next,0);
 }
+// CONTROL-DOOR-20261204 (critic d256: the OPS key on the dresser opens the small Operations office, and the player took it for the control
+// room): the first step's card names the door the player must go through, the one marked CONTROL, never "control room" alone.
 // ENTRANCE-USABLE-20261204 (critic d255: the slip said "Control room." in the hall and jumped back to "Visitor entrance, then the
 // control room." as soon as the player stepped out again): once the player has been inside the station, outdoors at SARO the first
 // step's card says the control room, as it does in the hall. 0 = as before (outdoors it is always the way in).
@@ -7215,7 +7217,7 @@ int32 FS47FreeformSession::FirstShiftWhere()const
  const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
  if(!Room.bValid||Room.Contains(P)){if(Room.bValid)bFirstShiftInside=true;return 0;}
  if(M->Web->Rect(TEXT("annex.zone.corridor")).Contains(P)||M->Web->Rect(TEXT("annex.zone.southDoor")).Contains(P)){bFirstShiftInside=true;return 2;}
- if(M->World->Indoors(P)){bFirstShiftInside=true;return 0;}
+ if(M->World->Indoors(P)){bFirstShiftInside=true;return CVarSlipSteady.GetValueOnGameThread()!=0?2:0;} // CONTROL-DOOR-20261204 (critic d256: in the Operations office the card said OPS and nothing more): elsewhere in the building it names the door
  // outdoors: the way in, until the player has been in (or carries the walkie from the hall dresser)
  const bool bBeenIn=bFirstShiftInside||(M->FieldRadio&&M->FieldRadio->Owned());
  return CVarSlipSteady.GetValueOnGameThread()!=0&&bBeenIn?2:1;
@@ -7224,7 +7226,7 @@ FString FS47FreeformSession::FirstShiftLine(int32 Step,const FString& Next,int32
 {
  // R8D-20261117 (first-hour critic 2): one count from the first step to the last; (6) the way in, in the letter's words, at the first step
  const int32 At=FMath::Clamp(Step,1,FirstShiftSteps);
- const TCHAR* const Way=At!=1?TEXT(""):Where==1?TEXT("VISITOR ENTRANCE, THEN CONTROL ROOM: "):Where==2?TEXT("CONTROL ROOM: "):TEXT("");
+ const TCHAR* const Way=At!=1?TEXT(""):Where==1?TEXT("VISITOR ENTRANCE, THEN THE DOOR MARKED CONTROL: "):Where==2?TEXT("THE DOOR MARKED CONTROL: "):TEXT(""); // CONTROL-DOOR-20261204
  return FString::Printf(TEXT("FIRST SHIFT %d/%d (by 19:00) / %s%s"),At,FirstShiftSteps,Way,*Next);
 }
 FString FS47FreeformSession::FirstShiftCard(const FString& Full,int32 Step,int32 Where,bool bWalkieInHall)
@@ -7233,8 +7235,8 @@ FString FS47FreeformSession::FirstShiftCard(const FString& Full,int32 Step,int32
  // on the dresser comes after it, as the day's card says it once the shift is done (WorkActivities)
  const TCHAR* const Walkie=TEXT(" WALKIE: ON THE HALL DRESSER.");
  const FString Tail=Where==2&&bWalkieInHall?FString(Walkie):FString();
- if(FMath::Clamp(Step,1,FirstShiftSteps)==1&&Where==1)return FString::Printf(TEXT("OPS 1/%d (by 19:00) // VISITOR ENTRANCE, THEN THE CONTROL ROOM."),FirstShiftSteps);
- if(FMath::Clamp(Step,1,FirstShiftSteps)==1&&Where==2)return S47HudGauges::CardWith(FString::Printf(TEXT("OPS 1/%d (by 19:00) // CONTROL ROOM."),FirstShiftSteps),{Tail});
+ if(FMath::Clamp(Step,1,FirstShiftSteps)==1&&Where==1)return FString::Printf(TEXT("OPS 1/%d (by 19:00) // VISITOR ENTRANCE, THEN THE CONTROL DOOR."),FirstShiftSteps);
+ if(FMath::Clamp(Step,1,FirstShiftSteps)==1&&Where==2)return S47HudGauges::CardWith(FString::Printf(TEXT("OPS 1/%d (by 19:00) // THE CONTROL DOOR."),FirstShiftSteps),{Tail});
  return S47HudGauges::CardWith(Full,{Tail});
 }
 FString FS47FreeformSession::SlewLine(bool bOnTarget,double ErrorDeg,bool bThenAcquire)
@@ -8169,14 +8171,14 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
    Check(bJob&&bCount,TEXT("R8D 2: the first shift counts to 5 from its first step to its last, an older save's packet steps too (never 5/5 then 6/6)"));
    const FString Out=FirstShiftLine(1,First,1),Hall=FirstShiftLine(1,First,2);
    const FString OutCard=FirstShiftCard(Out,1,1,true),HallCard=FirstShiftCard(Hall,1,2,true),RoomCard=FirstShiftCard(Tut,1,0,true);
-   Check(Out==TEXT("FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: ")+First&&FirstShiftLine(1,First,0)==Tut&&!FirstShiftLine(2,TEXT("TRACKING (right PC): POINT"),1).Contains(TEXT("VISITOR"))
-    &&OutCard.Contains(TEXT("VISITOR ENTRANCE, THEN THE CONTROL ROOM"))&&OutCard.StartsWith(TEXT("OPS 1/5"))&&OutCard.Len()<=S47HudGauges::CardMost&&RoomCard==S47HudGauges::CardLine(Tut),
+   Check(Out==TEXT("FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN THE DOOR MARKED CONTROL: ")+First&&FirstShiftLine(1,First,0)==Tut&&!FirstShiftLine(2,TEXT("TRACKING (right PC): POINT"),1).Contains(TEXT("VISITOR"))
+    &&OutCard.Contains(TEXT("VISITOR ENTRANCE, THEN THE CONTROL DOOR"))&&OutCard.StartsWith(TEXT("OPS 1/5"))&&OutCard.Len()<=S47HudGauges::CardMost&&RoomCard==S47HudGauges::CardLine(Tut),
     TEXT("R8D 6: out at SARO the first step says the visitor entrance, then the control room (the letter's words); in the control room as before"));
    const FString StepTwo=FirstShiftLine(2,TEXT("TRACKING (right PC): POINT THE ARRAY AT 3C 286"),2);
    // The walkie line comes after the step only where the card has room for it (CardWith); a long step keeps its own words whole.
    const FString TwoCard=FirstShiftCard(StepTwo,2,2,true),TwoBare=S47HudGauges::CardLine(StepTwo);
    const bool bTwoFits=TwoBare.Len()+FCString::Strlen(TEXT(" WALKIE: ON THE HALL DRESSER."))<=S47HudGauges::CardMost;
-   Check(HallCard.Contains(TEXT("CONTROL ROOM"))&&HallCard.EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER."))&&HallCard.Len()<=S47HudGauges::CardMost
+   Check(HallCard.Contains(TEXT("THE CONTROL DOOR"))&&HallCard.EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER."))&&HallCard.Len()<=S47HudGauges::CardMost
     &&(bTwoFits?TwoCard.EndsWith(TEXT(" WALKIE: ON THE HALL DRESSER.")):TwoCard==TwoBare)&&TwoCard.Len()<=S47HudGauges::CardMost&&!FirstShiftCard(StepTwo,2,0,true).Contains(TEXT("WALKIE"))&&!FirstShiftCard(StepTwo,2,2,false).Contains(TEXT("WALKIE"))
     &&!FirstShiftCard(Out,1,1,true).Contains(TEXT("WALKIE")),
     TEXT("R8D 3: in the hall during the first shift the card says WALKIE: ON THE HALL DRESSER. (only there, only while it lies there)"));

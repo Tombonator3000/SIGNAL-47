@@ -3789,8 +3789,8 @@ FS47NbExtras US47Flow::NotebookExtras() const
 				static IConsoleVariable* const SlipSteadyCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.ff.SlipSteady"));
 				if (F->TutorialStep() == 1 && J.Stage == FS47FreeformSession::EJobStage::New && (!SlipSteadyCv || SlipSteadyCv->GetInt() != 0))
 				{
-					W.Location = TEXT("CONTROL ROOM / OPS (corner PC)");
-					Why = TEXT("Accept the job at OPS first: the corner PC in the control room, DAILY WORK. TRACKING (right PC) comes after that.");
+					W.Location = TEXT("CONTROL ROOM (the door marked CONTROL) / OPS (corner PC)"); // CONTROL-DOOR-20261204
+					Why = TEXT("Accept the job at OPS first: the corner PC in the control room, through the door marked CONTROL (the Operations office is another room), DAILY WORK. TRACKING (right PC) comes after that.");
 				}
 				W.Hints = { Why, TEXT("Find this station: ") + W.Location, W.NextAction };
 			}

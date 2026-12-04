@@ -1792,7 +1792,7 @@ private:
  mutable bool bFirstShiftInside=false; // ENTRANCE-USABLE-20261204 (s47.ff.SlipSteady): the player has been inside SARO this session
  // The first shift's steps, one count from the first step to the last (an older save's packet steps count as the last).
  static constexpr int32 FirstShiftSteps=5;
- // "FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: OPS (corner PC): ..." and its HUD card (the walkie on the hall
+ // "FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN THE DOOR MARKED CONTROL: OPS (corner PC): ..." and its HUD card (the walkie on the hall
  // dresser after it while the player is in the hall and the line has room). Pure.
  static FString FirstShiftLine(int32 Step,const FString& Next,int32 Where);
  static FString FirstShiftCard(const FString& Full,int32 Step,int32 Where,bool bWalkieInHall);
