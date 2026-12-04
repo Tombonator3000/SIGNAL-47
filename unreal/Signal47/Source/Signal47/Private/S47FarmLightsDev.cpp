@@ -10,6 +10,7 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47PassCurve.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmLightsDev, Log, All);
 
@@ -109,10 +110,46 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
   View(23, [Barn] { return Barn(4, -26, 0); }, YardLamp, TEXT("PASS-CURVE: a craft over the yard"), [this]
   {
    S47PassCurve::DevPass(M);
-   After(25, [this] { const FString Now = S47PassCurve::DevState(); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
-   After(55, [this] { const FString Now = S47PassCurve::DevState(); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
+   // PASS-EXPOSURE-20261204: the farm's lamps as they are at that moment too (the line at the start is from before the pass)
+   After(25, [this] { const FString Now = S47PassCurve::DevState() + TEXT("; ") + S47FarmLights::DevState(M); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
+   After(55, [this] { const FString Now = S47PassCurve::DevState() + TEXT("; ") + S47FarmLights::DevState(M); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
   });
  });
+ // PASS-EXPOSURE-20261204: a clean before / peak / after of a pass at the farm, in a group of its own so no line before it put a lamp
+ // out (the mercury lamp's restrike): "-S47DevSweepGroup=Farm pass (T)". Each line takes its own three pictures in a sweep
+ // (pass-<where>-before, -peak, -after.png: 2 s in, at the curve's peak 25 s after the made-up pass starts, and 4 s after it is over)
+ // and writes the farm's lamps and the curve at each.
+ static const TCHAR* const PassGroup = TEXT("Farm pass (T)");
+ const auto PassRun = [this](const FString& Where)
+ {
+  if (M->Omen) M->Omen->DevClear();
+  S47PassCurve::Release(M);
+  const FString Dir = SweepDir;
+  const auto Moment = [this, Dir, Where](const TCHAR* When)
+  {
+   const FString Now = FString::Printf(TEXT("PASS %s %s: %s; %s"), *Where, When, *S47PassCurve::DevState(), *S47FarmLights::DevState(M));
+   UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
+   Tell(true, Now, 9);
+   if (!Dir.IsEmpty()) FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("pass-%s-%s.png"), *Where, When), false, false);
+  };
+  After(2, [Moment] { Moment(TEXT("before")); });
+  After(3, [this] { S47PassCurve::DevPass(M); });
+  After(28, [Moment] { Moment(TEXT("peak")); });
+  After(58, [Moment] { Moment(TEXT("after")); });
+ };
+ E.AddFreeform(PassGroup, TEXT("Yard: a pass, before, peak and after"), TEXT("23:00 in the yard with the lamps on, looking at the yard lamp and the barn: pictures before, at the peak and after a made-up pass (about a minute)"), [View, Barn, YardLamp, PassRun]
+ {
+  View(23, [Barn] { return Barn(4, -26, 0); }, YardLamp, TEXT("PASS-EXPOSURE: the yard, a pass"), [PassRun] { PassRun(TEXT("yard")); });
+ });
+ E.AddFreeform(PassGroup, TEXT("Barn: a pass, before, peak and after"), TEXT("23:00, 18 m out from the barn's big door looking in at the bulb: pictures before, at the peak and after a made-up pass"), [View, Barn, Bulb, PassRun]
+ {
+  View(23, [Barn] { return Barn(1.8, -23.5, 0); }, Bulb, TEXT("PASS-EXPOSURE: the barn, a pass"), [PassRun] { PassRun(TEXT("barn")); });
+ });
+ E.AddFreeform(PassGroup, TEXT("House: a pass, before, peak and after"), TEXT("21:00 (the timer's lamp on), 25 m out from the sitting room's window: pictures before, at the peak and after a made-up pass"), [View, Plan, Window, PassRun]
+ {
+  View(21, [Plan] { return Plan(37, 6.85, 0); }, Window, TEXT("PASS-EXPOSURE: the house, a pass"), [PassRun] { PassRun(TEXT("house")); });
+ });
+
  E.AddFreeform(Group, TEXT("Pass curve: now"), TEXT("the pass curve's state: K, the lamps held, the crickets' level, the last pass"), [this]
  {
   const FString Now = S47PassCurve::DevState();

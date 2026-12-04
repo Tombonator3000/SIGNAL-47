@@ -1,5 +1,6 @@
 #include "S47FarmLights.h"
 #include "S47PassCurve.h"
+#include "S47OneNear.h"
 
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
@@ -507,8 +508,10 @@ namespace S47FarmLights
  {
   const FState* S=StateOf(M);
   if(!S||!S->bBuilt)return TEXT("farm lights: not built (Freeform, at the farm, with its buildings)");
-  return FString::Printf(TEXT("farm lights: barn %.2f (swing %.1f deg, near %.2f), yard %.2f (near %.2f), house %.2f: %s (near %.2f), window glows %d"),
-   S->BarnK,FMath::RadiansToDegrees(FMath::Sqrt(S->Swing.A*S->Swing.A+S->Swing.B*S->Swing.B)),S->BarnNear,S->YardK,S->YardNear,S->HouseK,*S->HouseWhy,S->HouseNear,S->Glows.Num());
+  // (PASS-EXPOSURE-20261204: the levels are as drawn now, the pass curve's factor in them; its K said beside them)
+  return FString::Printf(TEXT("farm lights: barn %.2f (swing %.1f deg, near %.2f), yard %.2f (near %.2f), house %.2f: %s (near %.2f), window glows %d; pass curve K %.2f%s"),
+   S->BarnK,FMath::RadiansToDegrees(FMath::Sqrt(S->Swing.A*S->Swing.A+S->Swing.B*S->Swing.B)),S->BarnNear,S->YardK,S->YardNear,S->HouseK,*S->HouseWhy,S->HouseNear,S->Glows.Num(),
+   S47PassCurve::CurrentK(),!S47OneNear::LampsCrickets()?TEXT(" (s47.near.LampsCrickets 0: barn and house not on it)"):TEXT(""));
  }
 
  bool SelfTest(TArray<FString>& Lines)
