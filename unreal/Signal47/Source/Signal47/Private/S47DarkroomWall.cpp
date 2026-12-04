@@ -13,6 +13,7 @@
 #include "S47PhotoGaze.h"
 #include "S47RoomDecor.h"
 #include "S47SaroSave.h"
+#include "S47TakenPrint.h"
 #include "S47FieldCamera.h"
 #include "S47Gamepad.h"
 #include "S47Image.h"
@@ -58,6 +59,11 @@ namespace S47DarkroomWallLocal
  constexpr double WlOff=.004,WlLayer=.00035;
  // PHOTO-WALL-FIX-20261124: the back of a print (no pixels to show): photographic paper's white, a little warm
  const FLinearColor WlPaper(.86,.83,.76);
+ // PRINT-TAKEN-20261205: where a print hung, the paint the light never reached: paler than the wall round it, a little larger than the
+ // print; and the pin left in it (a brass drawing pin)
+ // (REVIEW-20261205: the wall's own paint, PatchLighter lighter, read where it hung; this guess for an off-white wall when it cannot be)
+ const FLinearColor WlPaintGuess(.72,.7,.64),WlPinBrass(.42,.33,.15);
+ constexpr double WlPatchGrow=.012,WlPinSize=.011;
  uint32 WlHash(uint32 X){X^=X>>16;X*=0x7feb352dU;X^=X>>15;X*=0x846ca68bU;X^=X>>16;return X;}
 }
 using namespace S47DarkroomWallLocal;
@@ -206,6 +212,11 @@ void FS47DarkroomWall::Begin(const S47J::FObj& Saved)
  bActive=true;Wall=ReadPins(Saved);Held.Empty();Serial=Wall.Num();bDirty=true;bToldWhere=false;
  Seen.Reset();ToldNoPixels.Reset();bRestoreTold=Wall.Num()==0;bAimOk=false;ShowBits=0;
  for(FSlot& S:Slots){S.Shown.Empty();S.Pin=-1;}Ghost.Shown.Empty();
+ // PRINT-TAKEN-20261205 (optional keys: an older save has neither)
+ Patches=ReadPins(S47J::Obj(Saved,TEXT("patches")));
+ for(FSlot& S:PatchSlots)S.Pin=-1;
+ if(!Taker)Taker=MakeShared<FS47TakenPrint>(M,this);
+ Taker->Begin(S47J::Obj(Saved,TEXT("taken")));
  if(!bKeys&&M)
  {
   bKeys=true;
@@ -220,12 +231,45 @@ void FS47DarkroomWall::Begin(const S47J::FObj& Saved)
   M->Keys.Insert(US47Main::FKeyHandler{EKeys::X,[this,Guard]{if(!Guard.IsValid()||!bLooking||!M->UI)return false;const FString Id=LookId;M->UI->Close();TakeDown(Id);return true;},true,NAME_None},0);
  }
 }
-S47J::FObj FS47DarkroomWall::Save() const{return SavePins(Wall);}
+S47J::FObj FS47DarkroomWall::Save() const
+{
+ S47J::FObj O=SavePins(Wall);
+ // PRINT-TAKEN-20261205: the pale squares and the taking, only when there are any (an untouched game saves as before)
+ const S47J::FObj P=SavePins(Patches),T=Taker?Taker->Save():S47J::FObj();
+ if((P.IsValid()||T.IsValid())&&!O.IsValid())O=S47J::New();
+ if(P.IsValid())S47J::Set(O,TEXT("patches"),P);
+ if(T.IsValid())S47J::Set(O,TEXT("taken"),T);
+ return O;
+}
+bool FS47DarkroomWall::TakeOff(const FString& Id)
+{
+ const int32 I=Wall.IndexOfByPredicate([&Id](const FPin& P){return P.Id==Id;});
+ if(!Wall.IsValidIndex(I)||IsPoster(Id))return false;
+ FPin P=Wall[I];
+ if(P.Group.IsEmpty()&&M)P.Group=GroupOf(P); // (the patch stays with the room it was in)
+ Wall.RemoveAt(I);
+ Patches.RemoveAll([&P](const FPin& X){return FVector::Dist(X.At,P.At)<.01;});
+ AddPin(Patches,P);
+ bDirty=true;
+ return true;
+}
+FLinearColor FS47DarkroomWall::PatchTone(const FLinearColor& Paint,bool bRead)
+{
+ const FLinearColor B=bRead?Paint:WlPaintGuess;
+ return FLinearColor(FMath::Min(1.f,B.R*PatchLighter),FMath::Min(1.f,B.G*PatchLighter),FMath::Min(1.f,B.B*PatchLighter),1.f);
+}
+bool FS47DarkroomWall::PinInLab(const FPin& P) const
+{
+ if(!P.Group.IsEmpty())return P.Group==WlParent;
+ return P.At.X>=WallMinX-WlRoomMargin&&P.At.X<=WallMaxX+WlRoomMargin&&P.At.Z>=WallMinZ-WlRoomMargin&&P.At.Z<=WallMaxZ+WlRoomMargin;
+}
 void FS47DarkroomWall::Stop()
 {
  bActive=false;Held.Empty();
+ if(Taker)Taker->Stop(); // PRINT-TAKEN-20261205
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M))return;
  for(FSlot& S:Slots)Put(S,FPin(),0,false,false);
+ for(FSlot& S:PatchSlots)PutPatch(S,FPin(),false);
  Put(Ghost,FPin(),0,false,false);
 }
 bool FS47DarkroomWall::HavePoster(const FString& Id) const
@@ -244,6 +288,7 @@ bool FS47DarkroomWall::CanPin(const FString& ShotId) const
  // SARO-WALLS-20261127 (s47.saro.WallFinds): a poster had pins as a print does
  if(IsPoster(ShotId))return On()&&FS47RoomDecor::Finds()&&M&&M->IsFreeform()&&HavePoster(ShotId)&&FS47RoomDecor::PosterTexture(ShotId.Mid(FCString::Strlen(FS47RoomDecor::PosterTag)))!=nullptr;
  if(!On()||!M||!M->IsFreeform()||!M->Night||!M->Night->Album||ShotId.IsEmpty())return false;
+ if(Taker&&Taker->Away(ShotId))return false; // PRINT-TAKEN-20261205: it is out at the rock, not in hand
  const FS47AlbumShot* S=M->Night->Album->Shots().FindByPredicate([&ShotId](const FS47AlbumShot& X){return X.Id==ShotId;});
  return S&&S->IsDeveloped()&&!S->bUnavailable&&!S->Url.IsEmpty();
 }
@@ -574,6 +619,7 @@ void FS47DarkroomWall::Look(int32 I)
   if(!S->Text.IsEmpty())Rows.Add(S47Kit::Text(S->Text));
   if(S->Grade>=0&&S47PhotoLoop::Grade())Rows.Add(S47Kit::Text(S47PhotoLoop::GradeBackLine(S->Grade)));
   if(const FString Gz=S47PhotoGaze::SeenBackLine(S->GazeSeen);!Gz.IsEmpty())Rows.Add(S47Kit::Text(Gz)); // PHOTO-GAZE-20261203
+  if(const FString Fd=Taker&&FS47TakenPrint::On()?Taker->FoundLineFor(Id):FString();!Fd.IsEmpty())Rows.Add(S47Kit::Text(Fd)); // PRINT-TAKEN-20261205
  }
  const TWeakPtr<uint8> Guard=Life;
  TArray<S47Kit::FW> Keys{S47Kit::Button(TEXT("X  TAKE IT DOWN"),[this,Guard,Id]{if(!Guard.IsValid()||!M||!M->UI)return;M->UI->Close();TakeDown(Id);})};
@@ -762,6 +808,94 @@ void FS47DarkroomWall::Refresh()
   Slots[Free].Pin=I;
  }
  for(FSlot& S:Slots)Put(S,Wall.IsValidIndex(S.Pin)?Wall[S.Pin]:FPin(),FMath::Max(S.Pin,0),Wall.IsValidIndex(S.Pin),true);
+ // PRINT-TAKEN-20261205 (s47.dread.PrintTaken): the pale squares, each under its room's group as a pin is; none with the switch at 0
+ for(FSlot& S:PatchSlots)S.Pin=-1;
+ if(bArea&&FS47TakenPrint::On())for(int32 I=0;I<Patches.Num();++I)
+ {
+  if(!Anywhere()&&GroupOf(Patches[I])!=WlParent)continue;
+  const FString Path=Resolve(GroupOf(Patches[I]));
+  if(Path.IsEmpty()||!ParentUp(Path))continue;
+  int32 Free=PatchSlots.IndexOfByPredicate([&Path](const FSlot& S){return S.Pin<0&&S.Parent==Path;});
+  if(Free==INDEX_NONE)
+  {
+   FSlot S;if(!MakePatch(S,FString::Printf(TEXT("DarkroomWallPatch%d"),PatchSlots.Num()),Path))continue;
+   Free=PatchSlots.Add(S);
+  }
+  PatchSlots[Free].Pin=I;
+ }
+ for(FSlot& S:PatchSlots)PutPatch(S,Patches.IsValidIndex(S.Pin)?Patches[S.Pin]:FPin(),Patches.IsValidIndex(S.Pin));
+}
+bool FS47DarkroomWall::MakePatch(FSlot& S,const FString& Name,const FString& ParentPath)
+{
+ // PRINT-TAKEN-20261205: a paler square of paint (the plane the prints use, the room's material, no picture) and the pin (a small box)
+ const FString Path=Resolve(ParentPath);
+ if(Path.IsEmpty())return false;
+ const FS47Obj Parent=M->Web->Obj(Path);
+ const FS47WebNode* Node=Parent?M->Web->Node(Parent.I):nullptr;
+ if(!Node||!Node->Comp.IsValid())return false;
+ UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,WlCube);
+ UStaticMesh* Plane=LoadObject<UStaticMesh>(nullptr,WlPlane,nullptr,LOAD_NoWarn|LOAD_Quiet);
+ UMaterialInterface* Base=LoadObject<UMaterialInterface>(nullptr,WlBase);
+ if(!Cube||!Base)return false;
+ auto Make=[&](const FString& N,UStaticMesh* Mesh,const FLinearColor& Col,float Rough)
+ {
+  auto* C=NewObject<UStaticMeshComponent>(M->Web,MakeUniqueObjectName(M->Web,UStaticMeshComponent::StaticClass(),FName(*N)));
+  C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(Node->Comp.Get());C->SetStaticMesh(Mesh);C->SetCastShadow(false);
+  C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetVisibility(false);C->RegisterComponent();
+  auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web);
+  Mat->SetVectorParameterValue(ParamColor,Col);Mat->SetScalarParameterValue(TEXT("Roughness"),Rough);Mat->SetScalarParameterValue(ParamUseMap,0.f);Mat->SetScalarParameterValue(ParamUseEmissiveMap,0.f);
+  C->SetMaterial(0,Mat);
+  return TPair<UStaticMeshComponent*,UMaterialInstanceDynamic*>(C,Mat);
+ };
+ const auto Pic=Make(Name,Plane?Plane:Cube,PatchTone(WlPaintGuess,false),.8f);
+ const auto Tack=Make(Name+TEXT("Pin"),Cube,WlPinBrass,.35f);
+ S.Pic=Pic.Key;S.Mat=Pic.Value;S.Proxy=Tack.Key;S.Parent=Path;S.Pin=-1;S.Shown.Empty();S.bPhoto=false;
+ return true;
+}
+void FS47DarkroomWall::PutPatch(FSlot& S,const FPin& P,bool bShow)
+{
+ UStaticMeshComponent* Pic=S.Pic.Get();UStaticMeshComponent* Tack=S.Proxy.Get();
+ if(!bShow){if(Pic)Pic->SetVisibility(false);if(Tack)Tack->SetVisibility(false);return;}
+ if(!Pic)return;
+ const FVector NU=S47Three::DirToUE(P.N).GetSafeNormal();
+ const FQuat Tilt(NU,FMath::DegreesToRadians(P.Tilt));
+ const FVector Down=Tilt.RotateVector(FVector(0,0,-1)),Right=FVector::CrossProduct(Down,NU);
+ const double W=PrintW+WlPatchGrow,H=PrintH+WlPatchGrow;
+ // (under any print pinned over it later: half the first print's offset)
+ const FVector At=S47Three::ToUE(P.At+P.N*(WlOff*.5));
+ const bool bPlane=Pic->GetStaticMesh()&&Pic->GetStaticMesh()->GetName()==TEXT("SM_CinemaPosterPlane");
+ if(bPlane){Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXY(Right,Down).ToQuat());Pic->SetWorldScale3D(FVector(W,H,1));}
+ else{Pic->SetWorldLocationAndRotation(At,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Pic->SetWorldScale3D(FVector(.002,W,H));}
+ // REVIEW-20261205: the paint where it hung, read off the wall behind it (its material's Color, when it has no picture map), a little
+ // lighter; a weaker light of its own than a print's plain back, red under the lab's safelight
+ FLinearColor Paint=WlPaintGuess;bool bRead=false;
+ if(M&&M->Web&&M->Web->GetWorld())
+ {
+  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47DarkroomWallPaint),true);
+  if(M->Player)Q.AddIgnoredActor(M->Player);
+  for(const TArray<FSlot>* L:{&Slots,&PatchSlots})for(const FSlot& X:*L){if(X.Pic.IsValid())Q.AddIgnoredComponent(X.Pic.Get());if(X.Proxy.IsValid())Q.AddIgnoredComponent(X.Proxy.Get());}
+  if(M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(P.At+P.N*.3),S47Three::ToUE(P.At-P.N*.1),ECC_Visibility,Q))
+   if(const UPrimitiveComponent* Hc=Hit.GetComponent())if(const UMaterialInterface* Mi=Hc->GetMaterial(0))
+   {
+    FLinearColor C;float UseMap=0;
+    const bool bMap=Mi->GetScalarParameterValue(FMaterialParameterInfo(FName(ParamUseMap)),UseMap)&&UseMap>.5f;
+    if(!bMap&&Mi->GetVectorParameterValue(FMaterialParameterInfo(FName(ParamColor)),C)&&C.GetLuminance()>.05f&&C.GetLuminance()<.95f){Paint=C;bRead=true;}
+   }
+ }
+ const bool bLab=GroupOf(P)==WlParent;
+ if(UMaterialInstanceDynamic* Mat=S.Mat.Get())
+ {
+  Mat->SetVectorParameterValue(ParamColor,PatchTone(Paint,bRead));
+  Mat->SetVectorParameterValue(ParamEmissive,GlowFor(false,SafeNow()&&bLab)*.5f);
+ }
+ Pic->SetVisibility(true);
+ if(Tack)
+ {
+  // the pin where the print's top edge was pinned: a little below the top, in the middle
+  const FVector PinAt=S47Three::ToUE(P.At+P.N*(WlOff+WlPinSize*.5))+(-Down)*(H*.5-.022)*100.;
+  Tack->SetWorldLocationAndRotation(PinAt,FRotationMatrix::MakeFromXZ(NU,-Down).ToQuat());Tack->SetWorldScale3D(FVector(WlPinSize,WlPinSize,WlPinSize)*.9);
+  Tack->SetVisibility(true);
+ }
 }
 void FS47DarkroomWall::Step(double /*Dt*/)
 {
@@ -932,6 +1066,36 @@ bool FS47DarkroomWall::SelfTest(TArray<FString>& Lines)
   const int32 Had=U.Pins().Num();
   Check(Had==Cap&&U.Unpin(TEXT("poster:p3"))&&U.Pins().Num()==Had-1&&!U.Unpin(TEXT("poster:p3"))&&!U.CanPin(TEXT("poster:halley")),TEXT("a poster hung in a frame comes off the wall, once; without a game no poster can be pinned"));
   U.Stop();
+ }
+ // ---------- PRINT-TAKEN-20261205 (s47.dread.PrintTaken) ----------
+ {
+  FS47DarkroomWall T(nullptr);T.Begin(SavePins(Two));
+  const bool bOff=T.TakeOff(TEXT("free3@900"))&&!T.TakeOff(TEXT("free3@900"))&&!T.TakeOff(TEXT("poster:roadmap"))&&T.Pins().Num()==1&&T.Patched().Num()==1&&T.Patched()[0].At.Equals(East,1e-6)
+   &&FMath::IsNearlyEqual(T.Patched()[0].Tilt,-4.5);
+  Check(bOff,TEXT("PRINT-TAKEN: a print taken off the wall leaves its pale square and pin where it hung, at its tilt; once; never a poster"));
+  bool bKept=false,bFound=false;
+  if(FS47TakenPrint* Tk=T.Taken())
+  {
+   FS47TakenPrint::FState& S=Tk->StateMutable();S.Id=TEXT("free3@900");S.Night=23;S.FindNight=24;S.LayFrom=FS47TakenPrint::LayClock(24);
+   FS47DarkroomWall T2(nullptr);T2.Begin(S47J::Read(S47J::Write(T.Save())));
+   const FS47TakenPrint* K=T2.Taken();
+   bKept=K&&T2.Pins().Num()==1&&!T2.IsPinned(TEXT("free3@900"))&&T2.Patched().Num()==1&&T2.Patched()[0].At.Equals(East,1e-6)&&K->Away(TEXT("free3@900"))&&!K->Away(TEXT("enl1@900"))&&K->FoundLineFor(TEXT("free3@900")).IsEmpty();
+   if(FS47TakenPrint* K2=T2.Taken())
+   {
+    K2->StateMutable().FoundNight=24;bFound=!K2->Away(TEXT("free3@900"))&&K2->FoundLineFor(TEXT("free3@900")).Contains(TEXT("night 24"))&&K2->FoundLineFor(TEXT("enl1@900")).IsEmpty();
+    K2->StateMutable().bReleased=true;bFound&=!K2->Away(TEXT("free3@900"))&&K2->FoundLineFor(TEXT("free3@900")).IsEmpty(); // REVIEW: released, no found line
+   }
+   T2.Stop();
+  }
+  Check(bKept,TEXT("PRINT-TAKEN: over Continue the pin stays down, the pale square stays, the print is away (not pinned again by itself)"));
+  Check(bFound,TEXT("PRINT-TAKEN: picked up at the rock it is no longer away, and its back says where it was found"));
+  {
+   const FLinearColor A=PatchTone(FLinearColor(.5f,.4f,.3f),true),G=PatchTone(FLinearColor::Black,false),Top=PatchTone(FLinearColor(.95f,.95f,.95f),true);
+   Check(FMath::IsNearlyEqual(A.R,.56f,1e-4f)&&FMath::IsNearlyEqual(A.B,.336f,1e-4f)&&G.R>.75f&&G.R<.85f&&Top.R<=1.f,
+    TEXT("PRINT-TAKEN: the pale square is the wall's own paint about 12% lighter (a plain guess when the paint cannot be read), never past white"));
+  }
+  T.Stop();
+  OK&=FS47TakenPrint::SelfTest(Lines);
  }
  FS47DarkroomWall W(nullptr);W.Begin(S47J::FObj());
  Check(!W.CanPin(TEXT("free1@1"))&&!W.Hold(TEXT("free1@1"))&&!W.Holding()&&!W.Save().IsValid(),TEXT("without a game nothing can be pinned"));

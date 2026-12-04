@@ -27,6 +27,7 @@
 #include "S47Tape.h"
 #include "S47Thoughts.h"
 #include "S47TakenGlimpse.h"
+#include "S47TakenPrint.h"
 #include "CoreGlobals.h"
 #include "HAL/IConsoleManager.h"
 #include "UObject/GarbageCollection.h"
@@ -226,6 +227,7 @@ void FS47Aftermath::Step(double Dt)
  StepAhead(Clock); // DREAD-HOLE-20261202 (s47.dread.AheadNote)
  StepNearGap(Clock); // DREAD-QUIET-20261202 (s47.dread.NearGap)
  if(Blink.IsValid())Blink->Step(Dt); // BLACK-MOMENT-20261204 (s47.dread.Blink)
+ FS47TakenPrint::StepFor(M,Dt); // PRINT-TAKEN-20261205 (s47.dread.PrintTaken)
  if(FS47TakenGlimpse* G=FS47TakenGlimpse::Of(M))G->StepChair(Dt); // DREAD-HOLE-20261202 (s47.dread.EmptyChair)
 }
 

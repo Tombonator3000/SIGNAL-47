@@ -8,6 +8,7 @@
 #include "S47TrailCamera.h"
 #include "S47DreadBlink.h"
 #include "S47TruckVisited.h"
+#include "S47TakenPrint.h"
 #include "S47GateLight.h"
 #include "S47Legs.h"
 #include "S47SaroAnchors.h"
@@ -58,6 +59,14 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   FString Out;
   const bool bOk=S47TruckVisited::Force(M,Out);
   Tell(bOk,bOk?FString::Printf(TEXT("FORCED: %s"),*Out):Out);
+ });
+ // PRINT-TAKEN-20261205 (s47.dread.PrintTaken): forced for pictures (any night or hour, away or not); it lies at the rock at once
+ E.AddFreeform(Group,TEXT("Dread: a print off the wall now"),TEXT("one pinned print (SEEN first) comes down, a pale square and its pin left; it lies face down in the ring at Saucer Rock at once; log 'S47: print taken'"),[this]
+ {
+  FS47TakenPrint* T=FS47TakenPrint::Of(M);
+  const bool bOk=T&&T->Force();
+  Tell(bOk,bOk?FString::Printf(TEXT("%s is off the wall and lies at Saucer Rock now"),*T->State().Id)
+   :FString(TEXT("no Freeform game, s47.dread.PrintTaken is 0, a print was taken already this game, or no print is pinned up")));
  });
  // GATE-LIGHT-20261205 (s47.night.GateLight; RANKING-2 N-16): the two forms for pictures, whatever the night's book says. On foot at SARO
  // the light comes up the highway from the south as if behind a truck coming home; driving home, it takes its place behind the truck.
