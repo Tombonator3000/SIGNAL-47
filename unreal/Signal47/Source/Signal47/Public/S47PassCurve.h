@@ -56,6 +56,11 @@ namespace S47PassCurve
 	// For the lamps' owners: the factor on a lamp at LampUE (Unreal) this frame; exactly 1 with the switch 0, with no pass on, or when the
 	// curve's step has not run this frame or the last (a pause, a menu, the session gone).
 	SIGNAL47_API float LampFactor(const FVector& LampUE);
+	// FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets, PLAN item 6 «the farm lamps dim when the craft passes»): the same factor for the
+	// farm's own lamps, each owner writing its own light (one owner per light per frame): the barn's bulb and the old house's lamp
+	// (S47FarmLights) and the pole lamps at the turn-off, the trafo and the sign (S47FarmNight). Exactly 1 with s47.near.LampsCrickets 0
+	// (as before: the curve left them alone). Each lamp it takes below 1 is counted in the pass's line.
+	SIGNAL47_API float FarmLampFactor(const FVector& LampUE);
 
 	// ---------- the game ----------
 	SIGNAL47_API void Step(US47Main* M, double Dt); // every frame, after the night's sounds (S47Main)

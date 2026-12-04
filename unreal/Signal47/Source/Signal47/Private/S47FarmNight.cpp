@@ -265,7 +265,8 @@ void FS47FarmNight::SetOn(bool bNow,const FString& Area)
   const bool bShown=L.bRoadLocal?(bRoadSide||Area==TEXT("saro")):bRoadSide;
   if(auto* S=L.Light.Get()){S->SetIntensity(bNow&&bShown?L.Candela:0);S->SetVisibility(bNow&&bShown);}
   // a cobra head: its lens on every LOD and its halo, as bright as the highway's (S47ExteriorLighting: six times the feed)
-  if(L.Glow)S47StreetLamps::Shine(L.Glow,bNow&&bShown?S47StreetLamps::Sodium()*6.f:FLinearColor::Black);
+  L.GlowOn=bNow&&bShown?S47StreetLamps::Sodium()*6.f:FLinearColor::Black;L.bPassDim=false; // FARM-PASS-LAMPS-20261204
+  if(L.Glow)S47StreetLamps::Shine(L.Glow,L.GlowOn);
   if(auto* Mat=L.Head.Get())
   {
    Mat->SetVectorParameterValue(TEXT("Emissive"),bNow?FLinearColor(1,.68,.34)*40.f:FLinearColor::Black);Mat->SetScalarParameterValue(TEXT("EmissivePower"),bNow?1.f:0.f);
@@ -283,6 +284,7 @@ void FS47FarmNight::Stop()
  {
   for(const auto& C:L.Parts)if(C.IsValid()){C->SetVisibility(false);C->SetHiddenInGame(true);}
   if(auto* S=L.Light.Get()){S->SetIntensity(0);S->SetVisibility(false);}
+  L.GlowOn=FLinearColor::Black;L.bPassDim=false; // FARM-PASS-LAMPS-20261204
   if(L.Glow)S47StreetLamps::Shine(L.Glow,FLinearColor::Black);
   if(bLive&&IsValid(M->Web))if(UStaticMeshComponent* H=L.Glow.Head.Get())FS47SaroHero::StreetHead(M->Web,H,L.Light.Get(),S47StreetLamps::Sodium(),0.f); // (LAMPS-ALL-20261201: out with the lamp)
  }
@@ -314,10 +316,31 @@ void FS47FarmNight::Step(double Dt)
  const bool bAreaChanged=Area!=LastArea;
  if(bAreaChanged){Place(Area);LastArea=Area;}
  if(bAreaChanged||bNight!=bOn)SetOn(bNight,Area);
- // STREETLAMP-GLOW: the halo keeps its width and brightness for the eye's distance (the lens's value is not set again)
- for(FLamp& L:Lamps)if(L.Glow)S47StreetLamps::Shine(L.Glow,L.Glow.Emissive);
- // LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): the road lamps' cobra heads the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
- for(FLamp& L:Lamps)if(UStaticMeshComponent* H=L.Glow.Head.Get()){const USpotLightComponent* S=L.Light.Get();FS47SaroHero::StreetHead(M->Web,H,S,S47StreetLamps::Sodium(),S&&S->IsVisible()&&S->Intensity>0.f?1.f:0.f);}
+ // FARM-PASS-LAMPS-20261204 (s47.near.LampsCrickets): a passing craft's curve (S47PassCurve::FarmLampFactor, exactly 1 with the switch 0) on
+ // each lit lamp's light, lens, halo and head together, written here only (this module owns these lights); given back when it is over
+ for(FLamp& L:Lamps)
+ {
+  USpotLightComponent* S=L.Light.Get();
+  const bool bLit=S&&S->IsVisible()&&S->Intensity>0.f&&L.Candela>0.f;
+  const float F=bLit?S47PassCurve::FarmLampFactor(S->GetComponentLocation()):1.f;
+  if(F<1.f||L.bPassDim)
+  {
+   if(S&&bLit){const float Want=L.Candela*F;if(S->Intensity!=Want)S->SetIntensity(Want);}
+   if(L.Glow)S47StreetLamps::Shine(L.Glow,L.GlowOn*F);
+   // the box head (no cobra model) and the sign lamp's head: their own emissive (SetOn's), scaled too and given back at F 1; the
+   // cobra head's lens is Glow's (above) and its bowl StreetHead's (below)
+   if(UMaterialInstanceDynamic* Mat=L.Head.Get();Mat&&bLit)
+   {
+    Mat->SetScalarParameterValue(TEXT("EmissivePower"),F);
+    Mat->SetVectorParameterValue(TEXT("EmissiveFactor"),L.GlowOn*F);
+   }
+   L.bPassDim=F<1.f;
+  }
+  // STREETLAMP-GLOW: the halo keeps its width and brightness for the eye's distance (the lens's value is not set again)
+  else if(L.Glow)S47StreetLamps::Shine(L.Glow,L.Glow.Emissive);
+  // LAMPS-ALL-20261201 (Tom 1 Dec: «la ALLE gatelys gi samme look som ved SARO»): the road lamps' cobra heads the yard heads' bowl and cone of glows (s47.look.LampsAll; 0 as before)
+  if(UStaticMeshComponent* H=L.Glow.Head.Get())FS47SaroHero::StreetHead(M->Web,H,S,S47StreetLamps::Sodium(),S&&S->IsVisible()&&S->Intensity>0.f?F:0.f);
+ }
  BuildHaze();
  StepHaze(Dt,bNight);
  // A menu or a panel holds them: nothing starts in a paused sound context, to all come at once on the way out.

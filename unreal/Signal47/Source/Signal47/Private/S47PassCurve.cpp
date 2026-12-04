@@ -31,6 +31,7 @@ namespace S47PassCurveLocal
 		uint64 StepFrame = 0; // GFrameCounter when Step last ran with a pass on
 		FString Id, LastLine;
 		int32 LampsMax = 0, Passes = 0;
+		TSet<FIntVector> OwnerDimmed; // FARM-PASS-LAMPS-20261204: the lamps their owners dimmed by LampFactor this pass (by place, half a metre)
 		FVector EyeUE = FVector::ZeroVector;
 		TWeakObjectPtr<UWorld> World;
 		TWeakPtr<FS47Ambience> Amb;
@@ -65,12 +66,15 @@ namespace S47PassCurveLocal
 		if (S.bActive)
 		{
 			++S.Passes;
-			S.LastLine = FString::Printf(TEXT("%s peak K %.2f, %.1f s, %d lamps within %.0f m (lowest %.0f %%), insects down to %.0f %%%s"),
-				S.Id.IsEmpty() ? TEXT("?") : *S.Id, S.Peak, S.Age, S.LampsMax, S47PassCurve::LampReachM, 100. * S.LowestScale, 100. * S.InsectMin, bCut ? TEXT(", cut short") : TEXT(""));
+			// FARM-PASS-LAMPS-20261204: the count is every lamp the curve took down within its reach: those held by their light (at most at once)
+			// and those their owners dimmed (the exterior lamps, the farm's); it said "0 lamps" while the owners' lamps were dimmed
+			S.LastLine = FString::Printf(TEXT("%s peak K %.2f, %.1f s, %d lamps dimmed within %.0f m (%d held by their light, %d by their owners; lowest %.0f %%), insects down to %.0f %%%s"),
+				S.Id.IsEmpty() ? TEXT("?") : *S.Id, S.Peak, S.Age, S.LampsMax + S.OwnerDimmed.Num(), S47PassCurve::TaperToM, S.LampsMax, S.OwnerDimmed.Num(), 100. * S.LowestScale, 100. * S.InsectMin, bCut ? TEXT(", cut short") : TEXT(""));
 			UE_LOG(LogS47PassCurve, Display, TEXT("S47: pass curve %s"), *S.LastLine);
 		}
 		GiveBackLamps();
 		GiveBackInsects();
+		S.OwnerDimmed.Reset();
 		S.bActive = false; S.bLampsOn = false; S.K = 0; S.KIns = 0; S.Scale = 1; S.Known.Reset(); S.bScanned = false;
 	}
 
@@ -111,7 +115,7 @@ namespace S47PassCurveLocal
 			if (!S.bHeadsLogged && NoHead.Num())
 			{
 				S.bHeadsLogged = true;
-				UE_LOG(LogS47PassCurve, Display, TEXT("S47: pass curve: %d lamps held by their light only, their fittings' glow left as it is: %s"), NoHead.Num(), *FString::Join(NoHead, TEXT(", ")));
+				UE_LOG(LogS47PassCurve, Display, TEXT("S47: pass curve: %d lamps it may hold by their light only (when within %.0f m), their fittings' glow left as it is: %s"), NoHead.Num(), S47PassCurve::TaperToM, *FString::Join(NoHead, TEXT(", ")));
 			}
 		}
 		const bool bFlicker = S.K > S47PassCurve::FlickerFrom;
@@ -227,8 +231,15 @@ float S47PassCurve::Drive(FHeld& H, bool bFirst, float Current, double Factor, b
 float S47PassCurve::LampFactor(const FVector& LampUE)
 {
 	if (!S47PassCurveLocal::Live()) return 1.f;
-	const S47PassCurveLocal::FState& S = S47PassCurveLocal::G();
-	return float(FactorAt(S.Scale, FVector::Dist(LampUE, S.EyeUE) / 100.));
+	S47PassCurveLocal::FState& S = S47PassCurveLocal::G();
+	const float F = float(FactorAt(S.Scale, FVector::Dist(LampUE, S.EyeUE) / 100.));
+	if (F < .999f && S.bActive) S.OwnerDimmed.Add(FIntVector(FMath::RoundToInt(LampUE.X / 50.), FMath::RoundToInt(LampUE.Y / 50.), FMath::RoundToInt(LampUE.Z / 50.)));
+	return F;
+}
+
+float S47PassCurve::FarmLampFactor(const FVector& LampUE)
+{
+	return S47OneNear::LampsCrickets() ? LampFactor(LampUE) : 1.f;
 }
 
 float S47PassCurve::GiveBack(const FHeld& H, float Current) { return Current == H.Written ? H.Base : Current; }
@@ -295,7 +306,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	const double NewK = NextK(true, S.K, Target, Dt), NewKIns = NextK(true, S.KIns, TargetIns, Dt);
 	if (!S.bActive && (NewK > 0 || NewKIns > 0))
 	{
-		S.bActive = true; S.Id = Best; S.Age = 0; S.Peak = 0; S.LampsMax = 0; S.LowestScale = 1; S.InsectMin = 1;
+		S.bActive = true; S.Id = Best; S.Age = 0; S.Peak = 0; S.LampsMax = 0; S.LowestScale = 1; S.InsectMin = 1; S.OwnerDimmed.Reset();
 		S.Held.Reset(); S.Known.Reset(); S.bScanned = false;
 		if (!S.Hook.IsValid()) S.Hook = FWorldDelegates::OnWorldPostActorTick.AddStatic(&ApplyLamps);
 	}

@@ -22,7 +22,7 @@ public:
  static FVector SignLampWorld();
  static FVector SignWorld();
 private:
- struct FLamp{TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;TArray<FVector> Offsets;TWeakObjectPtr<UMaterialInstanceDynamic> Head;TWeakObjectPtr<USpotLightComponent> Light;bool bRoadLocal=false;FVector At=FVector::ZeroVector,Aim=FVector::ZeroVector;float Candela=0;S47StreetLamps::FGlow Glow;bool bOnPole=false;FVector PoleFoot=FVector::ZeroVector;}; // PoleFoot: road-local foot of the line pole it hangs on (POLE-FIX-20261124); Glow: a cobra head's lens and halo (STREETLAMP-GLOW)
+ struct FLamp{TArray<TWeakObjectPtr<UStaticMeshComponent>> Parts;TArray<FVector> Offsets;TWeakObjectPtr<UMaterialInstanceDynamic> Head;TWeakObjectPtr<USpotLightComponent> Light;bool bRoadLocal=false;FVector At=FVector::ZeroVector,Aim=FVector::ZeroVector;float Candela=0;S47StreetLamps::FGlow Glow;bool bOnPole=false;FVector PoleFoot=FVector::ZeroVector;FLinearColor GlowOn=FLinearColor::Black;bool bPassDim=false;}; // GlowOn, bPassDim: FARM-PASS-LAMPS-20261204 (the lens as SetOn lit it; dimmed by the pass curve last frame) // PoleFoot: road-local foot of the line pole it hangs on (POLE-FIX-20261124); Glow: a cobra head's lens and halo (STREETLAMP-GLOW)
  US47Main* M=nullptr;
  TWeakObjectPtr<AS47Web> Scene;
  TArray<FLamp> Lamps;
