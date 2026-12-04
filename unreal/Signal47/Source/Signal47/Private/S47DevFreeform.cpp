@@ -904,7 +904,7 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    WaitFor([this]{FVector L,Feet;double T=-1;if(!S47TownAnchors::WitnessView(L,Feet,T))return false;AimAt(FMath::Lerp(Feet,L,.6));return T>=0;},60.,
     [this]
     {
-     WaitFor([]{FVector L,Feet;double T=-1;return S47TownAnchors::WitnessView(L,Feet,T)&&T>=S47TownAnchors::WitnessSinkS-.3;},4., // (the beam full, .3 s before he is gone)
+     WaitFor([]{FVector L,Feet;double T=-1;return S47TownAnchors::WitnessView(L,Feet,T)&&T>=S47TownAnchors::WitnessPictureS;},4., // (the beam near full, .45 s before he is gone)
       [this]{Tell(true,TEXT("Night 17 from the diner's lot: the attendant walked out to the pumps under the light; looked at, it sinks over him and its beam comes down."),9);},
       [this]{Tell(false,TEXT("the light began to sink but the moment did not come"),9);});
     },

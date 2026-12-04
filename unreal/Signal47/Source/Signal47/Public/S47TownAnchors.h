@@ -191,6 +191,12 @@ namespace S47TownAnchors
 	// before) lies round the man under the canopy, WitnessPoolUpM over his feet. 0: the look as before.
 	SIGNAL47_API bool Witness17LitOn();
 	inline constexpr double WitnessCraftM = 13, WitnessHoldBeam = .5, WitnessPoolUpM = 2.6, WitnessPoolReachM = 9, WitnessPoolLm = 16000, WitnessBellyLm = 6000;
+	inline constexpr double WitnessBellyReachM = 6;  // the belly light: a spot straight up at the hull, this short (never down into the canopy or the shop)
+	inline constexpr double WitnessLitRiseS = .8;    // lit: the beam goes from its hold to full this fast once the taking begins
+	inline constexpr double WitnessPictureS = .85;   // F10's picture this far into the taking (the beam near full, .45 s before he is gone)
+	// Pure, lit: the beam's strength (the cone and the pool): WitnessHoldBeam before the taking (TakeAge < 0), up to full by WitnessLitRiseS
+	// (never under WitnessBeam), then WitnessBeam's own fall to 0 at WitnessTakeS.
+	SIGNAL47_API double WitnessLitBeam(double TakeAge);
 	// The craft body's seed for the witness: the first from the night's own that picks the disc (S47CraftBody::Pick).
 	SIGNAL47_API uint32 WitnessCraftSeed(uint32 Night);
 	// N-49, F10 only ("Witness: the attendant under the light (night 17)"): on night 17 in its hours, the night's own act becomes F10's if it is

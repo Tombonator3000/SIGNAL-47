@@ -198,8 +198,14 @@ namespace S47GateLightLocal
 		{
 			FS47CraftBody::FFrame Bf;
 			// (N-49: at the glass the body is the smallest the craft has, so it hangs over the light at the window, not down on the ground)
-			const bool bAtGlass = GlassOn() && A.Form == EForm::Break && (A.Phase == EPhase::Stand || A.Phase == EPhase::Out || (A.Phase == EPhase::Cross && A.PhaseAge / CrossS > .7));
-			Bf.CentreUE = S47Three::ToUE(S); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = bAtGlass ? 6 : 8; Bf.Seconds = A.Age;
+			// (review: eased from 8 to 6 m over the last 30 % of the way over, never a jump)
+			double GlassK = 0;
+			if (GlassOn() && A.Form == EForm::Break)
+			{
+				if (A.Phase == EPhase::Stand || A.Phase == EPhase::Out) GlassK = 1;
+				else if (A.Phase == EPhase::Cross) GlassK = FMath::SmoothStep(.7, 1., A.PhaseAge / CrossS);
+			}
+			Bf.CentreUE = S47Three::ToUE(S); Bf.ForwardUE = FVector(1, 0, 0); Bf.SizeM = FMath::Lerp(8., 6., GlassK); Bf.Seconds = A.Age;
 			Bf.Opacity = K; Bf.Glow = .6 * Breath * K; Bf.BankDeg = 2. * FMath::Sin(A.Age * .3);
 			Bf.Lights.Add(FVector4(S47Three::ToUE(S), 110.));
 			A.Craft->Show(M->Web.Get(), uint32(A.Night) * 7919u + 1105u, Bf);
