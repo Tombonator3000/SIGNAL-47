@@ -11,6 +11,7 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47PassCurve.h"
+#include "S47SaroBeacon.h"
 #include "S47UfoClose.h"
 #include "UnrealClient.h"
 
@@ -198,6 +199,32 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
   const FString Now = S47PassCurve::DevState();
   UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
   Tell(true, Now, 12);
+ });
+
+ // SARO-BEACON-20261204 (s47.look.SaroBeacon, N-06): SARO's red obstruction lamps from the highway 2 km south at 23:00, looking north at
+ // the station: two red points over the horizon (the flasher about 33 a minute, the steady lamp). The second line sends a made-up craft
+ // over SARO: the lamps dim, drop dark ("S47: beacon dark for pass") and come back out of step. A sweep takes its picture at the end.
+ const auto BeaconRoad = [this](const FString& What, bool bPass)
+ {
+  FStage S; S.From = 23; S.To = 23.4; S.Area = TEXT("road");
+  S.Where = [] { const FVector P = S47FarmWorld::RoadToArea(TEXT("road"), FVector(1.8, 0, 1700)); return FVector2D(P.X, P.Z); };
+  Go(S, [this, What, bPass]
+  {
+   if (!M->Player) { Tell(false, TEXT("no player")); return; }
+   FVector At = S47SaroBeacon::FlasherAt(TEXT("road"));
+   if (At.IsZero()) At = S47FarmWorld::RoadToArea(TEXT("road"), FVector(24, 18, -300)); // (not placed yet: SARO's place)
+   AimAt(At);
+   if (bPass) After(2, [] { S47SaroBeacon::DevPass(); });
+   After(bPass ? 6. : 2., [this, What] { const FString Now = What + TEXT(": ") + S47SaroBeacon::DevState(); UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now); Tell(true, Now, 9); });
+  });
+ };
+ E.AddFreeform(Group, TEXT("SARO beacons from the road, 2 km south (23:00)"), TEXT("23:00 on the highway 2 km south of SARO, looking north: the red flasher and the steady red lamp over the array as a landmark"), [BeaconRoad]
+ {
+  BeaconRoad(TEXT("SARO-BEACON: from the road 2 km south"), false);
+ });
+ E.AddFreeform(Group, TEXT("SARO beacons: a craft passes over SARO"), TEXT("as above; a made-up craft passes over SARO: the red lamps die, then come back out of step for a few minutes"), [BeaconRoad]
+ {
+  BeaconRoad(TEXT("SARO-BEACON: a pass over SARO, seen from the road"), true);
  });
 
  // ---- the old house ----
