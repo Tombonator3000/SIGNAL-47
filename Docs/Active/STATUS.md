@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.265 (d265)
+
+Installert 20:26. Full gate PASS, installert røyktest ALL PASS, selvtest 10142 OK. Gårdens lamper følger passeringskurven (plan punkt 6): låvepæra, huslampa med vindusgløden og de tre stolpelampene dempes til ca. 20 % med flimring og kommer tilbake (`S47PassCurve::FarmLampFactor`, under `s47.near.LampsCrickets`). Passlinja i loggen teller lamper dempet av eierne. Tilbakeføring d264.
+
 ## Installert 4. desember: 0.9.264 (d264)
 
 Installert 19:45. Full gate PASS, installert røyktest ALL PASS, selvtest 10142 OK. Logoen lavere i menyen (dekket VHS-merket PLAY). Plan natt for natt punkt 5 og 6: én nærhetsverdi teller også lys over et sted og ankrenes skikkelser (`s47.near.One`), og lamper og siriss følger den (`s47.near.LampsCrickets`; bare ekte passeringer demper lampene, lampene står rolig i kryptidens stillhet). Punkt 4: gjelden etter tilbaketrekking merkes (`s47.hive.LureDebt`): også en natt der alt ute ble «missed» gir halv gjeld, lokket kommer nærmere SARO i samme peiling, OPS-linja RETURNED og en setning i CROSSTALK-opptaket. Tilbakeføring d263.

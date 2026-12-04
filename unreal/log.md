@@ -2534,3 +2534,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 18:54 Claude: d263 installert 18:52 (0.9.263), full gate PASS, ALL PASS, selvtest 10127. Ny menylogo, bensintakets lampeløft dempet i bakketåka. Bildeprøve av meny og bensinstasjon kjører.
 
 4. desember 19:47 Claude: d264 installert 19:45 (0.9.264), full gate PASS, ALL PASS, selvtest 10142. Logo lavere, nærhet styrer lamper og siriss (plan 5, 6), gjeld etter tilbaketrekking merkes (plan 4). Bildeprøve av menyen kjører.
+
+4. desember 20:28 Claude: d265 installert 20:26 (0.9.265), full gate PASS, ALL PASS, selvtest 10142. Gårdslampene på passeringskurven. Bildeprøve kjører.
