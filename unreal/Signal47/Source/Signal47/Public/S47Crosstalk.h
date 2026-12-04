@@ -291,5 +291,33 @@ namespace S47Crosstalk
 	// a CROSSTALK is, its place circled on the map and held for the player (the promise), the card kept in the records. M: the session's.
 	SIGNAL47_API void FakeJobTaken(FS47FreeformSession& F, US47Main* M);
 
+	// ---- OUT-AIRS-20261204 (N-07, KRITIKK: «nothing on the road carries the signal before week 3») ----
+	// s47.signal.OutAirs (1): from week two, a CROSSTALK burst on the air while the player is out (off SARO's buildings, OutMinM from
+	// SARO) is caught for OutMinS to OutMaxS by what the player has: in the truck its radio (woken by itself if off; never over a
+	// programme line being said, never in a week case's hold or a director's script), on foot the carried walkie (held up into view,
+	// never over Dale or a hail). What it plays is the Hive's motif only (the night's stage of S47HiveMark's beats, or the emission's
+	// own key with s47.hive.Mark 0), under an open carrier: no voice. In the truck it is louder and longer the more the truck's nose
+	// points at the source, and the truck's direction finder pencils a line toward it on the map (FS47Places::AddCarFix). Either way the
+	// OPS log at SARO prints OutOpsLine. At most OutPerNight a night. 0: none of it, as before.
+	SIGNAL47_API bool OutAirsOn();
+	SIGNAL47_API void SetOutAirsForTest(int32 On); // -1 gives it back to the switch
+	inline constexpr double OutMinM = 250., OutMinS = 2., OutMaxS = 4.;
+	inline constexpr int32 OutPerNight = 2;
+	enum class EOutVia : uint8 { None, Wait, Truck, Walkie };
+	// Whether a burst on the air is caught out there, and by what. bHeld: a week case holds the ground, a director's script runs or the
+	// set is busy (a programme line being said, Dale, a hail): Wait (try again next frame while it is on the air). Pure.
+	SIGNAL47_API EOutVia OutVia(bool bOn, int32 Week, bool bAir, bool bOut, bool bDriving, bool bWalkie, bool bHeld, bool bDone, int32 HeardTonight);
+	// How strongly the truck's set takes it, .3 (the nose away) to 1 (straight at it), from the nose's and the source's degrees. Pure.
+	SIGNAL47_API double NoseGain(double NoseAz, double SourceAz);
+	SIGNAL47_API double OutSecs(double Gain); // OutMinS to OutMaxS
+	SIGNAL47_API FString OutOpsLine();        // "BURST HEARD OFF SITE. BEARING NOT TAKEN."
+	// The fragment's beats, seconds from its start (a lead, then the motif again until Secs): onset, cents, length, whether the fourth.
+	SIGNAL47_API void OutBeats(int32 Night, double Secs, TFunctionRef<void(double, float, double, bool)> Out);
+	// Plays it now (bForced: F10, any night and hour). False with Why: nothing was played.
+	SIGNAL47_API bool OutAir(US47Main* M, FS47FreeformSession& F, const FS47HiveEmission& E, bool bForced, FString& OutWhy);
+	// F10: a burst out now, on tonight's first emission with a bearing (or a made one toward a seeded bearing).
+	SIGNAL47_API FString ForceOutAir(US47Main* M);
+	SIGNAL47_API void AddOutDevLine(US47Main* M);
+
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

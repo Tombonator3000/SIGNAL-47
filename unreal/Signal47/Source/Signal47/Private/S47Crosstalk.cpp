@@ -45,6 +45,11 @@
 #include "S47WeekCaseField.h"
 #include "S47WebAudio.h"
 #include "S47World.h"
+#include "S47Drive.h"
+#include "S47DevEvents.h"
+#include "S47Radio.h"
+#include "S47ScriptPlayer.h"
+#include "S47Web.h"
 
 // CROSSTALK-20261125: see S47Crosstalk.h. The pure rules first, then the session's part (FS47FreeformSession::StepCrosstalk and its
 // two frame hooks), then the self-test.
@@ -80,6 +85,11 @@ namespace S47CrosstalkLocal
 	// HORROR-CRIT3-20261203 (S47Crosstalk.h, change 3)
 	TAutoConsoleVariable<int32> CvQuietToasts(TEXT("s47.hive.QuietToasts"), 1,
 		TEXT("HORROR-CRIT3-20261203 (horror critique 3, change 3: the lure must not be a quest marker): 1 CROSSTALK's on-air toast (\"Bring a card up on TUNE\"), its catch toast (\"circled on your map\"), the tape's \"Something on the tape. Play it at SARO.\" and the first dish's thought are said at most once in a save, then silent (the key in the speaker, the pencil circle, the meter, the dish itself); the circle's NOW rows lose \"Drive out and look.\". 0: as before."));
+	// OUT-AIRS-20261204 (N-07, S47Crosstalk.h)
+	TAutoConsoleVariable<int32> CvOutAirs(TEXT("s47.signal.OutAirs"), 1,
+		TEXT("OUT-AIRS-20261204 (N-07): 1 from week two a CROSSTALK burst on the air while the player is out is caught for 2 to 4 s: in the truck by its radio (it wakes by itself; louder and longer the more the nose points at the source; the direction finder pencils a line toward it on the map), on foot by the carried walkie (held up). Only the Hive's motif under an open carrier, no voice; never over a programme line, Dale, a hail, a week case's hold or a director's script; two a night at most. The OPS log prints BURST HEARD OFF SITE. BEARING NOT TAKEN. 0: none of it, as before."));
+	int32 ForceOutAirs = -1;
+	const FS47DevEvents* OutDevFor = nullptr; // the F10 line added to this one
 	double MarkDrawnAt = -1e9; // HORROR-CRIT3-20261203 (change 4): when the TUNE zoom last drew the mark (real seconds)
 	double EchoQuietFor = 0; // HORROR-MEMORY-20261202 (s47.hive.EchoQuiet): game seconds at the receiver with nothing on the air
 	double SwingUntil = 0, SwingMhz = 0; // the receiver's needle pinned after a catch (real seconds)
@@ -125,6 +135,7 @@ namespace S47CrosstalkLocal
 		double MarkSeen = 0; // HORROR-CRIT3-20261203 (s47.hive.HonestNotice): seconds the zoom has drawn the mark without a break
 		S47HiveMark::FMark Mark;    // the mark of the one at the receiver (its key on the monitor: CrosstalkEar)
 		uint32 Wedged = 0; // FELT-0212 (s47.signal.CrosstalkCross): caught as a wedge to cross (its promise held longer: WedgeHoldS)
+		uint32 OutHeard = 0; int32 OutCount = 0; // OUT-AIRS-20261204 (s47.signal.OutAirs): caught out there on the truck's radio or the walkie
 		double ArriveAt[Slots] = {};
 		double PromiseTry[Slots] = {};
 		FString PromiseWhy[Slots];
@@ -177,7 +188,7 @@ namespace S47CrosstalkLocal
 		}
 		if (bSame) return;
 		const FEar Was = E;
-		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced, &FEar::Wedged, &FEar::OpsLogged, &FEar::Hooked2, &FEar::Wide };
+		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced, &FEar::Wedged, &FEar::OpsLogged, &FEar::Hooked2, &FEar::Wide, &FEar::OutHeard };
 		for (const auto Mk : Masks) E.*Mk = 0;
 		for (int32 S = 0; S < Slots; ++S) { E.Hold[S] = E.Listened[S] = E.PromiseTry[S] = E.ArriveAt[S] = E.DialAt[S] = 0; E.PromiseWhy[S].Empty(); E.bKey[S] = false; E.KeyAct[S] = NAME_None; E.KeyStart[S] = 0; }
 		for (const FS47HiveEmission& X : Tonight)
@@ -776,6 +787,149 @@ const TCHAR* S47Crosstalk::DaleLine(int32 Which)
 	}
 }
 
+// ---------------------------------------------------------------- OUT-AIRS-20261204 (N-07, S47Crosstalk.h)
+
+bool S47Crosstalk::OutAirsOn()
+{
+	using namespace S47CrosstalkLocal;
+	return (ForceOutAirs >= 0 ? ForceOutAirs != 0 : CvOutAirs.GetValueOnGameThread() != 0) && On();
+}
+void S47Crosstalk::SetOutAirsForTest(int32 InOn) { S47CrosstalkLocal::ForceOutAirs = InOn < 0 ? -1 : InOn != 0 ? 1 : 0; }
+
+S47Crosstalk::EOutVia S47Crosstalk::OutVia(bool bOn, int32 Week, bool bAir, bool bOut, bool bDriving, bool bWalkie, bool bHeld, bool bDone, int32 HeardTonight)
+{
+	if (!bOn || Week < 2 || !bAir || !bOut || bDone || HeardTonight >= OutPerNight || (!bDriving && !bWalkie)) return EOutVia::None;
+	if (bHeld) return EOutVia::Wait;
+	return bDriving ? EOutVia::Truck : EOutVia::Walkie;
+}
+
+double S47Crosstalk::NoseGain(double NoseAz, double SourceAz)
+{
+	if (!FMath::IsFinite(NoseAz) || !FMath::IsFinite(SourceAz)) return .5;
+	const double K = .5 * (1. + FMath::Cos(FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(NoseAz, SourceAz))));
+	return .3 + .7 * K * K;
+}
+double S47Crosstalk::OutSecs(double Gain)
+{
+	const double K = FMath::IsFinite(Gain) ? FMath::Clamp((Gain - .3) / .7, 0., 1.) : 0.;
+	return FMath::Lerp(OutMinS, OutMaxS, K);
+}
+FString S47Crosstalk::OutOpsLine() { return TEXT("BURST HEARD OFF SITE. BEARING NOT TAKEN."); }
+
+void S47Crosstalk::OutBeats(int32 Night, double Secs, TFunctionRef<void(double, float, double, bool)> Out)
+{
+	// the night's stage of the mark (week one, forced: the three), a beat every BeatS, the motif again every 1.7 s, after a short lead
+	constexpr double Lead = .3, Cycle = 1.7;
+	S47HiveMark::FMark Mk; Mk.Stage = S47HiveMark::StageFor(FMath::Max(1, Night)); Mk.bShow = true; Mk.Strength = 1.f;
+	const double To = FMath::Clamp(Secs, OutMinS, OutMaxS) - Lead - .35;
+	S47HiveMark::BeatsInP(Mk, S47HiveMark::BeatS, Cycle, -1e-3, To, true, [&Out](double At, float Cents, double Len, bool bFourth) { Out(At + Lead, Cents, Len, bFourth); });
+}
+
+bool S47Crosstalk::OutAir(US47Main* M, FS47FreeformSession& F, const FS47HiveEmission& E, bool bForced, FString& OutWhy)
+{
+	OutWhy.Empty();
+	if (!M || !M->Audio) { OutWhy = TEXT("no audio"); return false; }
+	const double Now = F.Clock();
+	const int32 Night = FS47FreeformSession::NightOf(Now);
+	FS47DriveController* D = M->World && M->World->bDriving ? M->World->CabDrive() : nullptr;
+	const bool bDriving = D != nullptr;
+	const bool bWalkie = M->FieldRadio.IsValid() && M->FieldRadio->Owned() && !M->FieldRadio->LeftOut();
+	if (!bDriving && !bWalkie) { OutWhy = TEXT("not in the truck and no walkie carried"); return false; }
+	// where it is from the player (road-local), and where the truck's nose points
+	FVector2D Player = FVector2D::ZeroVector, To = FVector2D::ZeroVector; FString Target;
+	const bool bPlayer = F.EventPlaces && F.EventPlaces->PlayerRoad(Player);
+	const bool bTo = F.CrosstalkTarget(E, To, Target) && bPlayer && FVector2D::Distance(Player, To) > 30.;
+	const double SrcAz = bTo ? FS47Places::AzimuthOf(Player.X, Player.Y, To.X, To.Y) : -1.;
+	double NoseAz = -1., Gain = bDriving ? .5 : .6;
+	if (bDriving && bTo && M->Web)
+	{
+		const FVector Ahead(-FMath::Sin(D->Heading), 0., -FMath::Cos(D->Heading)); // (0 faces north, -Z)
+		double Ax = 0, Az = 0, Bx = 0, Bz = 0;
+		const FString Area = M->Web->Area();
+		if (S47OpenLand::RoadOf(Area, D->Pos.X, D->Pos.Z, Ax, Az) && S47OpenLand::RoadOf(Area, D->Pos.X + Ahead.X * 20., D->Pos.Z + Ahead.Z * 20., Bx, Bz))
+		{
+			NoseAz = FS47Places::AzimuthOf(Ax, Az, Bx, Bz);
+			Gain = NoseGain(NoseAz, SrcAz);
+		}
+	}
+	const double Secs = bDriving ? OutSecs(Gain) : .5 * (OutMinS + OutMaxS);
+	// the set: the truck's radio wakes by itself and takes a carrier; the walkie's squelch breaks open and it comes up into view
+	TSharedPtr<FS47AudioNode> Dest;
+	if (bDriving)
+	{
+		S47M1::WakeCarRadio(M, Secs + 1.5);
+		if (M->CarRadio.IsValid()) M->CarRadio->Carrier(Secs);
+		Dest = M->Audio->RadioIn(); // (null until the cab's speaker is built: the effects bus, as Beep does)
+		S47Rumble::Pulse(M, float(.15 + .2 * Gain), .15f, S47Rumble::Tick);
+	}
+	else M->FieldRadio->OpenBurst(Secs);
+	// the motif under an open carrier, no voice
+	US47Audio* A = M->Audio.Get();
+	A->Beep(1020.f, float(Secs - .1), float((bDriving ? .018 : .010) * Gain), .05f, TEXT("sine"), Dest);
+	const float G = float((bDriving ? .09 : .07) * Gain);
+	int32 Beats = 0;
+	if (S47HiveMark::On())
+		OutBeats(Night, Secs, [A, G, Dest, &Beats](double At, float Cents, double Len, bool bFourth) { A->Beep(700.f * S47HiveMark::RateOf(Cents), float(Len), bFourth ? G * .8f : G, float(At), TEXT("square"), Dest); ++Beats; });
+	else
+		Marks(E.Pattern, BasePeriod(E.Pattern), 1.f, 1e-3, Secs - .4, [A, G, Dest, &Beats](const S47SignalBasis::FSound& X) { A->Beep(X.Hz, X.Len, G, float(X.At), X.Wave, Dest); ++Beats; });
+	// the truck's direction finder: a line toward it from here on the map (a loop's null is a few degrees wide; without the bought
+	// finder the set's own ferrite is cruder)
+	bool bLine = false; double LineAz = SrcAz;
+	if (bDriving && bTo && F.Places)
+	{
+		const double Noise = F.HasKit(TEXT("rdf")) ? 3. : 8.;
+		LineAz = FMath::Fmod(SrcAz + FMath::FRandRange(-Noise, Noise) + 360., 360.);
+		F.Places->AddCarFix(Player.X, Player.Y, LineAz, Target, Now, F.Day());
+		for (const FS47Places::FBearing& Bg : F.Places->Bearings()) bLine |= Bg.bCar && Bg.Target == Target.Left(64) && Bg.Clock == FMath::Max(0., Now);
+	}
+	// SARO's log: it went by while nobody was at the receiver
+	if (M->Story) M->Story->ConsoleLog(OutOpsLine(), FMath::Fmod(FMath::Max(0., Now), 86400.));
+	// said once in a save, then the sound and the pencil line alone (HORROR-CRIT3-20261203: no quest voice)
+	if (M->UI && SayOnce(F.Attention.Get(), TEXT("crosstalk_out")))
+		M->UI->Toast(bDriving ? FString(TEXT("Something keys across the radio between stations, and is gone.")) + (bLine ? TEXT(" Its line is pencilled in from here on your map.") : TEXT(""))
+			: FString(TEXT("Something keys across the walkie, on no channel, and is gone.")), 6);
+	UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: %s, bearing %s %s (nose %s, gain %.2f, %.1f s, %d beats, night %d slot %d%s)"),
+		bDriving ? TEXT("truck radio") : TEXT("walkie"), bTo ? *FString::Printf(TEXT("%03.0f"), bLine ? LineAz : SrcAz) : TEXT("none"), bLine ? TEXT("wedge") : TEXT("no wedge"),
+		NoseAz >= 0 ? *FString::Printf(TEXT("%03.0f"), NoseAz) : TEXT("-"), Gain, Secs, Beats, Night, E.Slot, bForced ? TEXT(", forced") : TEXT(""));
+	return true;
+}
+
+FString S47Crosstalk::ForceOutAir(US47Main* M)
+{
+	using namespace S47CrosstalkLocal;
+	if (!M || !M->Freeform) return TEXT("refused: not in Freeform");
+	if (ForceOutAirs >= 0 ? ForceOutAirs == 0 : CvOutAirs.GetValueOnGameThread() == 0) return TEXT("refused: s47.signal.OutAirs is 0");
+	FS47FreeformSession& F = *M->Freeform;
+	FS47HiveEmission E; bool bFound = false;
+	for (const FS47HiveEmission& X : S47Hive::TonightEmissions()) if (X.bBearing && !X.bAtSaro) { E = X; bFound = true; break; }
+	if (!bFound)
+	{
+		// a made one, toward a seeded bearing 1.8 km from SARO (the hive is off, or nothing with a bearing tonight)
+		const int32 Night = FS47FreeformSession::NightOf(F.Clock());
+		E.Night = Night; E.Slot = 0; E.Pattern = ES47HivePattern::Lure; E.bLure = true; E.Strength = .6f;
+		E.bBearing = true; E.BearingDeg = FMath::Fmod(30. + 300. * Unit(uint32(F.Seed()) ^ uint32(Night) * 2654435761u ^ 0x4f555441u), 360.); E.DistanceM = 1800.;
+		E.StartClock = F.Clock(); E.EndClock = F.Clock() + 60.;
+	}
+	FString Why;
+	return OutAir(M, F, E, true, Why) ? FString::Printf(TEXT("a burst out, %s (night %d slot %d)"), bFound ? TEXT("tonight's emission") : TEXT("a made one"), E.Night, E.Slot) : TEXT("refused: ") + Why;
+}
+
+void S47Crosstalk::AddOutDevLine(US47Main* M)
+{
+	using namespace S47CrosstalkLocal;
+	if (!M || !M->DevEvents.IsValid()) return;
+	OutDevFor = M->DevEvents.Get();
+	static const TCHAR* const Group = TEXT("Hive journal (HIVE-20261125)");
+	static const TCHAR* const Label = TEXT("CROSSTALK: a burst out now (truck radio / walkie)");
+	const FString Name(Label);
+	if (M->DevEvents->Events().ContainsByPredicate([&Name](const FS47DevEvents::FEvent& X) { return X.Group == Group && X.Label == Name; })) return;
+	const TWeakObjectPtr<US47Main> Weak(M);
+	M->DevEvents->AddFreeform(Group, Label, TEXT("s47.signal.OutAirs: in the truck its radio (stronger with the nose toward it, a line on the map), on foot the walkie; the OPS log's line"), [Weak]
+	{
+		if (US47Main* Live = Weak.Get()) UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: F10: %s"), *S47Crosstalk::ForceOutAir(Live));
+	});
+}
+
 // ---------------------------------------------------------------- the session's part
 
 bool FS47FreeformSession::CrosstalkTarget(const FS47HiveEmission& E, FVector2D& Out, FString& OutTarget) const
@@ -1096,6 +1250,7 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	{
 		S47Crosstalk::FLive L; L.bSet = true; L.Mhz = M->Story->Rx.Frequency; L.Level = Tape->EchoLevel(); L.bKeyed = L.Level > .6f; S47Crosstalk::SetLive(L);
 	}
+	if (M && M->DevEvents.IsValid() && OutDevFor != M->DevEvents.Get()) S47Crosstalk::AddOutDevLine(M); // OUT-AIRS-20261204: the F10 line
 	if (!S47Crosstalk::On() || !M || !(RulesLive() || bAirForced) || InTutorial() || !FMath::IsFinite(Dt) || Dt <= 0) return; // (TUNE-SHOTS-20261203: the picture test's carrier with the developer's rules)
 	const S47HiveCore::FMind* Mind = S47Hive::LiveMind();
 	if (!Mind || S47Hive::GameSeed() != Seed()) return;
@@ -1252,6 +1407,28 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 			{
 				M->Story->ConsoleLog(DebtOps, FMath::Fmod(FMath::Max(0., Now), 86400.));
 				UE_LOG(LogTemp, Display, TEXT("S47: hive debt: night %d the lure's return on the OPS console: %s"), Night, *DebtOps);
+			}
+		}
+		// OUT-AIRS-20261204 (s47.signal.OutAirs): on the air with the player out: the truck's radio or the carried walkie catches it
+		if (bAir && !(Ear.OutHeard & B) && Ear.OutCount < S47Crosstalk::OutPerNight && S47Crosstalk::OutAirsOn())
+		{
+			const bool bOut = bPlayer && !FS47FieldRadio::InSaroBuilding(M) && FVector2D::Distance(Player, FVector2D(S47StrikeField::SaroX, S47StrikeField::SaroZ)) > S47Crosstalk::OutMinM;
+			const bool bDriving = M->World && M->World->bDriving && M->World->CabDrive();
+			const bool bWalkie = M->FieldRadio.IsValid() && M->FieldRadio->Owned() && !M->FieldRadio->LeftOut();
+			bool bHeld = FS47WeekCase::Holds(M) || FS47WeekCase::HoldsFarm(M) || FS47ScriptPlayer::Busy(M) || S47Cryptid::Quiet();
+			if (bDriving && M->CarRadio.IsValid() && M->CarRadio->bOn && M->Radio.IsValid())
+			{
+				// never over the truck radio's own programme mid-sentence: a host's or a caller's line being said
+				const TSharedPtr<FS47Station>* St = M->Radio->Stations.Find(M->CarRadio->Station);
+				if (St && St->IsValid() && (*St)->Queue.Num() > 0 && (*St)->Seg().Kind == TEXT("talk") && ((*St)->HostStatus().bPlaying || (*St)->CallerStatus().bPlaying)) bHeld = true;
+			}
+			if (!bDriving && bWalkie && (M->FieldRadio->DaleSpeaking() || M->FieldRadio->Hailing() || M->FieldRadio->Transmitting())) bHeld = true;
+			const S47Crosstalk::EOutVia Via = S47Crosstalk::OutVia(true, Week, bAir, bOut, bDriving, bWalkie, bHeld, false, Ear.OutCount);
+			if (Via == S47Crosstalk::EOutVia::Truck || Via == S47Crosstalk::EOutVia::Walkie)
+			{
+				FString Why;
+				Ear.OutHeard |= B; ++Ear.OutCount;
+				if (!S47Crosstalk::OutAir(M, *this, E, false, Why)) UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: night %d slot %d not heard (%s)"), Night, E.Slot, *Why);
 			}
 		}
 		// gone by, never caught, while the player was in the station to hear it: let pass
@@ -1984,6 +2161,42 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		SetHookWaitsForTest(-1); const bool bBack = ForceHookWaits == -1;
 		ForceHookWaits = WasHw;
 		Check(HwCv && HwCv->GetInt() == 1 && bHwOff && bHwOnNow && bBack, TEXT("hook waits: s47.hive.HookWaits default 1; 0 is the switch off for every rule above"));
+	}
+	// OUT-AIRS-20261204 (N-07, s47.signal.OutAirs): the burst heard out there, in named parts
+	{
+		using EV = EOutVia;
+		// a. who catches it: the truck when driving, else the carried walkie; never week one, at SARO, off the air, or past the night's two
+		const bool bWho = OutVia(true, 2, true, true, true, true, false, false, 0) == EV::Truck && OutVia(true, 3, true, true, false, true, false, false, 1) == EV::Walkie
+			&& OutVia(true, 1, true, true, true, true, false, false, 0) == EV::None && OutVia(true, 2, true, false, true, true, false, false, 0) == EV::None
+			&& OutVia(true, 2, false, true, true, true, false, false, 0) == EV::None && OutVia(true, 2, true, true, false, false, false, false, 0) == EV::None
+			&& OutVia(true, 4, true, true, true, false, false, false, OutPerNight) == EV::None && OutVia(true, 2, true, true, true, false, false, true, 0) == EV::None
+			&& OutVia(false, 4, true, true, true, true, false, false, 0) == EV::None;
+		Check(bWho, TEXT("out airs, a: from week two, out and on the air, the truck's radio when driving, else the carried walkie; nothing at SARO, in week one, with nothing to hear it on, or past two a night; the switch off nothing"));
+		// b. held: a week case, a script, a programme line being said, Dale on the walkie: it waits (still on the air), never plays over them
+		const bool bHeld = OutVia(true, 2, true, true, true, true, true, false, 0) == EV::Wait && OutVia(true, 3, true, true, false, true, true, false, 0) == EV::Wait
+			&& OutVia(true, 2, true, false, true, true, true, false, 0) == EV::None;
+		Check(bHeld, TEXT("out airs, b: a week case's hold, a script, the truck radio mid-line or Dale on the set make it wait, never play over them"));
+		// c. the nose: straight at it loudest and longest, away the least, either side the same
+		const double G0 = NoseGain(212., 212.), G90 = NoseGain(122., 212.), G90b = NoseGain(302., 212.), G180 = NoseGain(32., 212.), GWrap = NoseGain(355., 5.);
+		const bool bNose = FMath::IsNearlyEqual(G0, 1., 1e-6) && FMath::IsNearlyEqual(G180, .3, 1e-6) && G90 > G180 && G90 < G0 && FMath::IsNearlyEqual(G90, G90b, 1e-6) && GWrap > .95
+			&& FMath::IsNearlyEqual(OutSecs(G0), OutMaxS, 1e-6) && FMath::IsNearlyEqual(OutSecs(G180), OutMinS, 1e-6) && OutSecs(G90) > OutMinS && OutSecs(G90) < OutMaxS
+			&& NoseGain(std::numeric_limits<double>::quiet_NaN(), 10.) == .5;
+		Check(bNose, TEXT("out airs, c: stronger and longer (2 to 4 s) the more the truck's nose points at the source, the same either side, across north"));
+		// d. the motif: inside the fragment, the night's stage (week 2 the fourth late and low, week 3 first), and the OPS line's words
+		bool bInside = true; int32 N2 = 0, N3 = 0, Fourth2 = 0; double First3 = 1e9; float Cents3 = 0.f;
+		OutBeats(10, OutMaxS, [&](double At, float Cents, double Len, bool bFourth) { ++N2; Fourth2 += bFourth ? 1 : 0; bInside &= At >= 0. && At + Len <= OutMaxS && (bFourth ? Cents < 0.f : Cents == 0.f); });
+		OutBeats(17, OutMinS, [&](double At, float Cents, double Len, bool) { ++N3; if (At < First3) { First3 = At; Cents3 = Cents; } bInside &= At >= 0. && At + Len <= OutMinS; });
+		const FString Ops = OutOpsLine();
+		const bool bMotif = bInside && N2 >= 6 && Fourth2 >= 2 && N3 >= 3 && Cents3 < 0.f
+			&& Ops == TEXT("BURST HEARD OFF SITE. BEARING NOT TAKEN.") && !Ops.Contains(TEXT("47"));
+		Check(bMotif, TEXT("out airs, d: the fragment is the Hive's motif of the night's stage inside 2 to 4 s (the fourth late and low in week 2, first in week 3); the OPS line BURST HEARD OFF SITE. BEARING NOT TAKEN."));
+		// e. the switch: default 1, the test's hold gives it back
+		IConsoleVariable* OaCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.signal.OutAirs"));
+		const int32 WasOa = ForceOutAirs;
+		SetOutAirsForTest(0); const bool bOaOff = !OutAirsOn();
+		SetOutAirsForTest(-1); const bool bOaBack = ForceOutAirs == -1;
+		ForceOutAirs = WasOa;
+		Check(OaCv && OaCv->GetInt() == 1 && bOaOff && bOaBack, TEXT("out airs, e: s47.signal.OutAirs default 1; 0 nothing heard out there, as before"));
 	}
 	return bOk;
 }
