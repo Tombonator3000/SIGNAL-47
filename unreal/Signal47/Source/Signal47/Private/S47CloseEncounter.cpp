@@ -94,6 +94,8 @@ EKind OfRecord(const FString& Id)
  // FS47FarmSite's records: a body that came to the lights' marks (the visit, the dent in the idling truck) was seen with them; the
  // marks themselves (pressed ground, haze) are their physical traces. A door tried at SARO in the small hours: someone at it.
  if(Id.EndsWith(TEXT("_visit"))||Id.EndsWith(TEXT("_dent"))||Id.StartsWith(TEXT("door-visit-")))return EKind::CE3;
+ // ROCK-LANDING-20261205 (S47RockLanding): the craft at the rock with three in its light: someone was seen with it
+ if(Id.StartsWith(TEXT("lights_trace_rock_d")))return EKind::CE3;
  if(Id==TEXT("farm_trace")||Id.StartsWith(TEXT("lights_trace_"))||Id.StartsWith(TEXT("field_night")))return EKind::CE2;
  // SCEN-ARRAYORBS-20261121: the lights over the dishes photographed from the ground among them (S47ArrayOrbs.h): seen close, nothing left
  if(Id.StartsWith(TEXT("array_orbs_seen_d")))return EKind::CE1;

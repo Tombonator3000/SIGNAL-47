@@ -325,6 +325,7 @@
 #include "S47Crosstalk.h"
 #include "S47Rumble.h"
 #include "S47UfoClose.h"
+#include "S47RockLanding.h"
 #include "S47PassCurve.h"
 #include "S47SaroBeacon.h"
 #include "S47FeltEvents.h"
@@ -693,6 +694,8 @@ void AS47HUD::Start()
 		bOk &= S47Rumble::SelfTest(Lines); // FELT-0212: the rumble's shapes, the danger cue, the visit's and attention's steps, CROSSTALK's arrival, the hidden tells
 		S47SelfTestStep(TEXT("S47UfoClose::SelfTest"));
 		bOk &= S47UfoClose::SelfTest(Lines); // UFO-CLOSE-20261203: the craft up close, its gates by night, hour and week
+		S47SelfTestStep(TEXT("S47RockLanding::SelfTest"));
+		bOk &= S47RockLanding::SelfTest(Lines); // ROCK-LANDING-20261205 (N-45): night 9 at the rock, its gate, its layout, its shadows, gone under 50 m
 		S47SelfTestStep(TEXT("S47PassCurve::SelfTest"));
 		bOk &= S47PassCurve::SelfTest(Lines); // PASS-CURVE-20261203: the lamps and the crickets on one curve as a craft passes
 		S47SelfTestStep(TEXT("S47SaroBeacon::SelfTest"));
