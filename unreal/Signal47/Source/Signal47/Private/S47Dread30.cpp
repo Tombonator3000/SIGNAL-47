@@ -426,6 +426,7 @@ bool S47Dread30::BeatOn(FName Beat)
 }
 bool S47Dread30::BeatOnSlow(FName Beat)
 {
+	if (Beat == FName(TEXT("LampsDie"))) return S47NightLights::LampsDieOn();
 	const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*(FString(TEXT("s47.dread.")) + Beat.ToString()));
 	return V && V->GetInt() > 0;
 }
@@ -903,10 +904,12 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.dread.Blink")))
 			{
 				const int32 Was = Cv->GetInt();
+				const EConsoleVariableFlags WasBy = EConsoleVariableFlags(Cv->GetFlags() & ECVF_SetByMask); // (SetByConsole wins over any lower priority)
 				BeatOn(FName(TEXT("Blink"))); // (kept now)
-				Cv->Set(0, ECVF_SetByCode); bFollows &= !BeatOn(FName(TEXT("Blink"))) && !BeatOnSlow(FName(TEXT("Blink")));
-				Cv->Set(1, ECVF_SetByCode); bFollows &= BeatOn(FName(TEXT("Blink"))) && BeatOnSlow(FName(TEXT("Blink")));
-				Cv->Set(Was, ECVF_SetByCode);
+				Cv->Set(0, ECVF_SetByConsole); bFollows &= !BeatOn(FName(TEXT("Blink"))) && !BeatOnSlow(FName(TEXT("Blink")));
+				Cv->Set(1, ECVF_SetByConsole); bFollows &= BeatOn(FName(TEXT("Blink"))) && BeatOnSlow(FName(TEXT("Blink")));
+				Cv->Set(Was, ECVF_SetByConsole);
+				if (WasBy > ECVF_SetByConsole) Cv->Set(Was, WasBy);
 			}
 			Check(bFollows, TEXT("N-39: a change to a dread cvar counts at once through the kept pointer (the pointer is kept, not the value)"));
 		}
