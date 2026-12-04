@@ -34,8 +34,13 @@ namespace
 	// still met the ground; and the edge was hard because the whole cone was lit alike. Now a reflector torch's own profile: a bright core
 	// that falls off gradually, a faint ring from the reflector, a dim wide spill and a little unevenness round it, with a reach long enough
 	// for the ground far out to fade by distance alone. The peak is the axis's; 420 cd lit the whole old cone, so the core is set higher.
-	TAutoConsoleVariable<float> CvLampHours(TEXT("s47.gear.LampHours"), 9.f,
-		TEXT("CRIT-D254: a full flashlight cell lasts this many game hours lit (9: from dusk to about 04:00; the old cell was 5.5 hours and the ground went black at 00:36), with a flicker and a toast about one game hour before it is empty. 0 as before."));
+	TAutoConsoleVariable<float> CvLampHours(TEXT("s47.gear.LampHours"), 9.5f,
+		TEXT("CRIT-D254: a full flashlight cell lasts this many game hours lit (9.5: from dusk at 19:00 to about 04:30; d255 had 9, the old cell was 5.5 hours and the ground went black at 00:36), with a flicker and a toast about one game hour before it is empty. 0 as before."));
+	// NIGHT1-VISIBLE-20261204 (blind critic d255: "flickering, about an hour left" showed only as the red battery stroke, no flicker in the picture):
+	// the one-hour mark gives a long, plain stutter of the beam (WarnFlickerSeconds, deep cuts), and it stutters again now and then through the last hour.
+	TAutoConsoleVariable<int32> CvLampWarnFlicker(TEXT("s47.gear.LampWarnFlicker"), 1,
+		TEXT("NIGHT1-VISIBLE-20261204: 1 (default) at about an hour of light left the beam stutters plainly for about 3 s (cut out, back, cut out), and again every 40 lit seconds or so until it is empty. ")
+		TEXT("0 as before: one 0.9 s sputter of three short dips. Read live."));
 	TAutoConsoleVariable<int32> CvFlashProfile(TEXT("s47.flash.Profile"), 1, TEXT("Flashlight: 1 the reflector's profile (core, ring, spill), 0 the even cone with a soft edge."));
 	// ATMOS-20261119 (CinematicFog/OPPSKRIFT.md): the beam in the haze, 0, .4 or .8 (as before); the surface light is not touched. If it
 	// streaks as the player turns (the volumetric fog's temporal reprojection), compare .4 and 0.
@@ -283,6 +288,18 @@ double FS47Flashlight::WarmShare(double Full)
 	return FMath::Clamp(1.0 - Full / LowLevel, 0.0, 1.0);
 }
 
+bool FS47Flashlight::WarnFlickerOn() { return CvLampWarnFlicker.GetValueOnAnyThread() != 0; }
+
+double FS47Flashlight::WarnFlickerGain(double Seconds)
+{
+	// a contact giving up: two real cut-outs, a brownout and quick dips between, over about 3 s; 1 outside it
+	static constexpr double Cuts[][3] = { { 0.00, 0.10, 0.10 }, { 0.22, 0.55, 0.0 }, { 0.70, 0.78, 0.15 }, { 0.95, 1.40, 0.0 }, { 1.60, 1.68, 0.12 },
+		{ 1.85, 2.40, 0.35 }, { 2.55, 2.62, 0.08 }, { 2.75, 2.82, 0.10 } };
+	if (!FMath::IsFinite(Seconds) || Seconds < 0 || Seconds >= WarnFlickerSeconds) return 1;
+	for (const auto& C : Cuts) if (Seconds >= C[0] && Seconds < C[1]) return C[2];
+	return 1;
+}
+
 double FS47Flashlight::SputterGain(double Seconds)
 {
 	// dips at 0.00-0.06, 0.24-0.29 and 0.46-0.49 (a tired stutter), then steady
@@ -375,7 +392,17 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		Battery = FMath::Max(0.0, Battery - Dt / RunNow()); // FLASHLIGHT-20261124: the six-volt lamp and its pack burn longer (RunSeconds with the switch off)
 		if (Was >= LowLevel && Battery < LowLevel && Battery > 0) SputterT = SputterSeconds; // N1110: one short sputter as it goes weak
 		const double Warn = WarnLevel(); // CRIT-D254: about an hour of light left: a longer flicker and a toast (TakeNotice 3)
-		if (Warn > 0 && Was >= Warn && Battery < Warn && Battery > 0) { SputterT = SputterSeconds; bWarnPending = true; }
+		if (Warn > 0 && Was >= Warn && Battery < Warn && Battery > 0)
+		{
+			SputterT = SputterSeconds; bWarnPending = true;
+			// NIGHT1-VISIBLE-20261204 s47.gear.LampWarnFlicker: the warning is a plain stutter, not three dips under half a second
+			if (WarnFlickerOn()) { SputterT = 0; WarnFlickT = WarnFlickerSeconds; WarnAgainT = WarnAgainSeconds; }
+		}
+		// and again now and then through the last hour (lit time only), so a player who missed the first sees it
+		else if (Warn > 0 && Battery < Warn && Battery > 0 && WarnFlickerOn() && WarnFlickT <= 0 && (WarnAgainT -= Dt) <= 0)
+		{
+			WarnFlickT = WarnFlickerSeconds * 0.6; WarnAgainT = WarnAgainSeconds;
+		}
 		if (Battery <= 0) bOn = false;
 	}
 	// N1110: the cell is being changed: the clock runs only while the game is not held
@@ -411,6 +438,14 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		SputterElapsed = SputterT > 0 ? SputterSeconds - SputterT : -1;
 	}
 	if (SputterElapsed >= 0) K *= bCalm ? FMath::Lerp(1.0, 0.6, SputterGain(SputterElapsed) < 1 ? 1.0 : 0.0) : SputterGain(SputterElapsed);
+	// NIGHT1-VISIBLE-20261204: the one-hour warning's stutter, with the game running only; reduced flicker makes its cuts soft dips
+	if (WarnFlickT > 0)
+	{
+		const double Elapsed = WarnFlickerSeconds - WarnFlickT;
+		if (!bHeld && FMath::IsFinite(Dt) && Dt > 0) WarnFlickT -= Dt;
+		const double G = WarnFlickerGain(Elapsed);
+		K *= bCalm ? (G < 1 ? 0.6 : 1.0) : G;
+	}
 	// a weak battery: the beam thins, and near the end the contact stutters
 	if (bDrains && Battery < LowLevel)
 	{
@@ -716,6 +751,31 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 			Q.bHave = true; Q.bDrains = true; Q.Toggle(); Q.SetBattery(0.1);
 			Q.Update(5.0, 0, Cam, false);
 			Check(!Q.Sputtering(), TEXT("a lamp already weak does not sputter again (N1110)"));
+		}
+		// NIGHT1-VISIBLE-20261204 s47.gear.LampWarnFlicker: the one-hour mark is a plain stutter (cut out to nothing), and it comes again
+		{
+			int32 NCut = 0; bool bWas = false;
+			for (int32 I = 0; I < 3100; ++I) { const bool bCut = FS47Flashlight::WarnFlickerGain(I / 1000.0) < .2; if (bCut && !bWas) ++NCut; bWas = bCut; }
+			Check(NCut >= 4 && FS47Flashlight::WarnFlickerGain(.3) == 0 && FS47Flashlight::WarnFlickerGain(3.1) == 1 && FS47Flashlight::WarnFlickerGain(-1) == 1,
+				TEXT("the warning stutter cuts the beam out several times over about 3 s, then steady (NIGHT1-VISIBLE)"));
+			FS47Flashlight Wn(nullptr);
+			Wn.bHave = true; Wn.bDrains = true; Wn.Toggle();
+			const double Mark = Wn.WarnLevel();
+			if (Mark > 0 && FS47Flashlight::WarnFlickerOn())
+			{
+				Wn.SetBattery(Mark + 0.1 / Wn.RunNow());
+				for (int32 I = 0; I < 30; ++I) Wn.Update(1.0 / 60, I / 60.0, Cam, false);
+				double Least = 1e9;
+				for (int32 I = 30; I < 240; ++I) { Wn.Update(1.0 / 60, I / 60.0, Cam, false); Least = FMath::Min(Least, Wn.Intensity()); }
+				const bool bFirst = Wn.TakeNotice() == 3 && Least < 6;
+				for (int32 I = 240; I < 600; ++I) Wn.Update(1.0 / 60, I / 60.0, Cam, false);
+				const bool bQuiet = !Wn.WarnFlickering();
+				bool bAgain = false;
+				for (int32 I = 600; I < 600 + 60 * int32(FS47Flashlight::WarnAgainSeconds + 5) && !bAgain; ++I) { Wn.Update(1.0 / 60, I / 60.0, Cam, false); bAgain = Wn.WarnFlickering(); }
+				Check(bFirst && bQuiet && bAgain, FString::Printf(TEXT("about an hour left: the toast, the beam cut to %.1f (of 64) in a plain stutter, then steady, and it stutters again within %.0f lit seconds (NIGHT1-VISIBLE)"), Least, FS47Flashlight::WarnAgainSeconds));
+			}
+			// s47.gear.LampHours: a full cell from dusk (19:00) lasts to about 04:30 lit (the night: 11 game hours in 2700 s)
+			if (LampScale() > 1.0) Check(FS47Flashlight::RunFor(true, 0, false) * LampScale() / (2700.0 / 11.0) >= 9.4, FString::Printf(TEXT("a full flashlight cell lasts %.1f game hours lit, 19:00 to past 04:20 (CRIT-D255)"), FS47Flashlight::RunFor(true, 0, false) * LampScale() / (2700.0 / 11.0)));
 		}
 		Check(FS47Flashlight::BatteryGain(1) == 1 && FS47Flashlight::BatteryGain(0.2) == 1 && FS47Flashlight::BatteryGain(0) == 0
 			&& FS47Flashlight::BatteryGain(0.1) < 1 && FS47Flashlight::BatteryGain(0.1) > FS47Flashlight::BatteryGain(0.05), TEXT("the beam thins steadily below the low mark"));

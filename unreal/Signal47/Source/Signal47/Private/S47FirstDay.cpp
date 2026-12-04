@@ -46,6 +46,7 @@
 #include "S47SkyVisitors.h"
 #include "S47SaroAnchors.h"
 #include "S47Taken.h"
+#include "S47NightShape.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FirstDay,Log,All);
 
@@ -81,6 +82,13 @@ namespace
  bool FdLate(const TCHAR* Id){return FCString::Strcmp(Id,TEXT("late_stir"))==0;}
  const TCHAR* const FdNightOver=TEXT("DALE: That's the night, near as I can tell. Nothing due till the morning cards. Go get some sleep.");
  const TCHAR* const FdNightOverOps=TEXT("OPS / NIGHT LOG: Nothing scheduled before 08:00. The night is quiet from here. REST UNTIL MORNING at OPS.");
+ // NIGHT1-VISIBLE-20261204 (blind critic d255: Dale's 02:00 "Go get some sleep" on the walkie, out in the dark, called the night off while
+ // its shape still ran; no new Dale lines). 1: the walkie line waits for the night's Afterglow (S47NightShape: the player home on SARO's
+ // ground after the Peak, or 04:00) and is never said out on the land before it; in the building the OPS line says the same as before.
+ TAutoConsoleVariable<int32> CvSleepLineLate(TEXT("s47.dale.SleepLineLate"),1,
+  TEXT("NIGHT1-VISIBLE-20261204: 1 (default) Dale's first-night walkie line \"That's the night ... Go get some sleep\" (02:00-02:20) is said only once the night's shape is in its Afterglow ")
+  TEXT("(S47NightShape on); before that, out on the land it is left unsaid and in the SARO building the OPS night-log line says it instead. 0 as before. Read live."));
+ bool SleepLineLateOn(){return CvSleepLineLate.GetValueOnGameThread()!=0&&S47NightShape::On();}
  const TCHAR* const FdWhistle=TEXT("Breaker one-nine. Anybody else catch that whistle on the channel just now? Loud as a kettle, and then gone. Must be those big dishes acting up again.");
 }
 
@@ -373,7 +381,9 @@ void FS47Happenings::FirstPick(const TArray<FFirstBeat>& Beats,const TSet<FStrin
   if(FCString::Strcmp(B.Id,TEXT("array_turn"))==0||Done.Contains(B.Id)||T.Hour<B.From)continue;
   // WAKE-FOR-BEAT-20261127: woken for the turn, the array's log is not let go to a second sleep: it prints late, until the evening after
   const bool bLate=T.bWokeForBeat&&FCString::Strcmp(B.Id,TEXT("n1_array_log"))==0&&T.Hour<FirstFoundUntil;
-  if(T.Hour>=B.Until&&!bLate){Over.Add(I);continue;}
+  // NIGHT1-VISIBLE-20261204 (s47.dale.SleepLineLate): the night's last word held for the Afterglow keeps its window to 04:30
+  const double Until=T.bSleepLate&&FCString::Strcmp(B.Id,TEXT("night_over"))==0?FMath::Max(B.Until,SleepLateUntil):B.Until;
+  if(T.Hour>=Until&&!bLate){Over.Add(I);continue;}
   const bool bLesson=T.bNight1&&FString(B.Id).StartsWith(TEXT("n1_"));
   // something else on: the script waits; a sure lesson only so long, and never through anything dangerous
   if(T.bBusy&&!(bLesson&&B.bSure&&!T.bHardBusy&&T.BusyFor>=BusyWaitFor))continue;
@@ -450,6 +460,7 @@ void FS47Happenings::StepFirstDay()
  const TArray<FFirstBeat>& Beats=bNight1?FirstBeats():FirstBeatsFor(false); // (FIRSTHOUR-20261122: with the first hour, its schedule)
  FFirstTick T;T.Hour=Hour;T.Paced=Paced;T.LastBeatAt=FirstDay.LastBeatAt;T.BusyFor=FirstDay.BusySince<0?0.:Paced-FirstDay.BusySince;
  T.bNight1=bNight1;T.bTutorial=F->InTutorial();T.bBusy=bBusy;T.bHardBusy=bHardBusy;T.bJumped=bJumped;T.bWokeForBeat=FirstDay.bWokeForBeat&&S47Tension::WakeForBeatOn();
+ T.bSleepLate=SleepLineLateOn();
  TArray<int32> Try,Over;FirstPick(Beats,FirstDay.Done,T,Try,Over);
  for(const int32 I:Over){FirstDay.Done.Add(Beats[I].Id);UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %s not met (window over)"),Beats[I].Id);}
  for(const int32 I:Try)
@@ -519,7 +530,20 @@ bool FS47Happenings::FirstBeat(const FString& Id)
  if(Id==TEXT("night_over"))
  {
   // LOOP-R7B-20261116: the night's last word. Dale on the walkie when it is in hand on his channel; else the OPS line in the building.
-  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&!M->FieldRadio->DaleSpeaking()&&!M->FieldRadio->Hailing()&&M->FieldRadio->Message(FdNightOver)){Night1Note(Id,FString());return true;}
+  // NIGHT1-VISIBLE-20261204 s47.dale.SleepLineLate: not on the walkie while the night's shape still runs (before its Afterglow)
+  // (review) the window runs to 04:30 then (FirstPick, SleepLateUntil); past the old one (02:20) it is said only on SARO's ground or in the
+  // building: the player has come home and the night is over
+  const bool bSleepLate=SleepLineLateOn();
+  const bool bSleepWaits=bSleepLate&&S47NightShape::Now()!=S47NightShape::EPhase::Afterglow;
+  const bool bPastOld=bSleepLate&&F&&S47NightShape::HourOf(F->Clock())>=26.33;
+  const bool bOnSaroGround=bAtSaro&&M->Player&&FVector2D(M->Player->Pos.X,M->Player->Pos.Z).Size()<S47NightShape::SaroM;
+  if((bSleepWaits||(bPastOld&&!bOnSaroGround))&&!bInside)
+  {
+   static double LoggedAt=-1e9; // (once a game hour, not each frame it is asked)
+   if(F&&FMath::Abs(F->Clock()-LoggedAt)>=3600.){LoggedAt=F->Clock();UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: night_over held off the walkie until the Afterglow on SARO's ground (s47.dale.SleepLineLate): %s"),*S47NightShape::Line());}
+   return false;
+  }
+  if(!bSleepWaits&&M->FieldRadio&&M->FieldRadio->HearsDale()&&!M->FieldRadio->DaleSpeaking()&&!M->FieldRadio->Hailing()&&M->FieldRadio->Message(FdNightOver)){Night1Note(Id,FString());return true;}
   if(!bInside)return false;
   // FIRSTHOUR-20261122: the printer's two square beeps first, as every OPS line of the first night
   if(FirstHourOn()){A->Beep(1320.f,.08f,.02f,0.f,TEXT("square"));A->Beep(1320.f,.08f,.02f,.18f,TEXT("square"));}else FhHow=EFirstHow::Text;
