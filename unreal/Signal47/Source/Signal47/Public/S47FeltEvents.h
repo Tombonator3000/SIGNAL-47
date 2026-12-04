@@ -21,7 +21,7 @@ enum class ES47OmenChannel : uint8;
 //   crickets   (FS47Omen::Felt "the crickets stopped all at once") the night's bed drops to nothing at once and stays gone HushSecs,
 //              then comes back (FS47Ambience::Hush, level 0): every time something real stills them, an ordinary gust only once a night
 //              (not every yard gust). At most once per HushGap seconds; Release lets a held one go.
-//   observer   (S47FreeformDirector) before night 5 only (ObserverKeptFar, any hour): a figure (the painted card, FS47CardSilhouette)
+//   observer   (S47FreeformDirector) before night 5 only (ObserverKeptFar, any hour), natural starts only (a forced one: the old visit): a figure (the painted card, FS47CardSilhouette)
 //              stands 40-60 m off in the view band for a few seconds, at the edge of a yard lamp's light when one is there with a clear
 //              line, on ground found by a trace, never while the player is indoors and counted seen only with a clear line; that is the
 //              whole visit, no body comes near. From night 5 the old visit exactly. With no body near the strain's red edge stays faint.

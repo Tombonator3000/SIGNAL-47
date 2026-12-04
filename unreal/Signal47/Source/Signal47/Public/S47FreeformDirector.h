@@ -375,6 +375,7 @@ private:
  bool bEnabled=false,bApplied=false,bEffectsApplied=false,bChoiceStored=false,bSeen=false,bPhoto=false,bControlled=false,bCompared=false;
  // Started by Force: a test fixture, which keeps the older life of an event across a change of area. Never in a real game.
  bool bForcedEvent=false,bTestSaveFails=false;
+ bool bFeltForced=false; // FELT-EVENTS-20261204: the event under way was started forced (Start(Id, true), also TestBegin, which clears bForcedEvent); saved "feltForced" (old saves: false)
  // A fault lives in the equipment, not in Event. Its finding is written when the equipment says it is mended.
  bool bOwedArray=false,bOwedFeeder=false;
  void StepOwed();
