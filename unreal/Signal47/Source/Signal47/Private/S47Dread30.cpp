@@ -41,7 +41,8 @@ namespace S47Dread30Local
 		{ TEXT("NearGap"), 15, 2, 1, 0, false },                   // 12 DREAD-QUIET: a hunt got away from leaves minutes missing (S47Aftermath); twice a game at most
 		{ TEXT("LampsDie"), 12, 2, 1, 0, false },                  // 13 LIGHT-ROOMS-20261203: the yard's lamps die toward the player (S47NightLights; its switch is s47.lamps.ApproachDie); twice a game at most
 		{ TEXT("Blink"), 15, 2, 1, 0, false },                     // 14 BLACK-MOMENT-20261204: the black moment at a near moment (S47DreadBlink); twice a game at most, a candidate only with In.bBlink
-		{ TEXT("SleepTape"), 15, 2, 1, 0, false },                 // 15 SLEEP-TAPE-20261205 (N-35): the hall recorder ran while the player slept (FS47Tape::AfterSleep, asked on the sleep's night and hour); its own gate: once a game, twice with the rhythm
+		{ TEXT("MarkMoved"), 1, 2, 1, 0, false, true },            // 15 N-34: at the second taking and after, the player's own pencil mark nearest the place is carried to where they were taken (S47Taken, s47.dread.MarkMoved); a consequence, as the gap tape
+		{ TEXT("SleepTape"), 15, 2, 1, 0, false },                 // 16 SLEEP-TAPE-20261205 (N-35): the hall recorder ran while the player slept (FS47Tape::AfterSleep, asked on the sleep's night and hour); its own gate: once a game, twice with the rhythm
 	};
 	uint32 Mix(uint32 H)
 	{
