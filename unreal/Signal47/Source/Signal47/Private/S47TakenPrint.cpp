@@ -81,7 +81,21 @@ int32 FS47TakenPrint::Pick(const TArray<FCand>& Cands)
 }
 FString FS47TakenPrint::FoundLine(int32 FoundNight)
 {
-	return FoundNight > 0 ? FString::Printf(TEXT("Found face down in the ring of stones, night %d."), FoundNight) : FString();
+	return FoundNight > 0 ? FString::Printf(TEXT("Found face down in the ring of stones, night %d."), FoundNight == 47 ? 48 : FoundNight) : FString();
+}
+bool FS47TakenPrint::ReleaseDue(int32 Night, int32 FindNight, double FailedFor)
+{
+	return (FindNight > 0 && Night >= FindNight + ReleaseNights) || FailedFor >= FailSecs;
+}
+void FS47TakenPrint::Release(const TCHAR* Why)
+{
+	if (!St.Away()) return;
+	St.FoundNight = M && M->Freeform ? FMath::Max(1, FS47FreeformSession::NightOf(M->Freeform->Clock())) : FMath::Max(1, St.FindNight);
+	St.bReleased = true;
+	FailFrom = -1;
+	Show(false);
+	UE_LOG(LogTemp, Display, TEXT("S47: print taken: %s released quietly (%s); it may be pinned again"), *St.Id, Why);
+	if (M) M->RequestAutosave();
 }
 S47J::FObj FS47TakenPrint::SaveState(const FState& S)
 {
@@ -92,6 +106,7 @@ S47J::FObj FS47TakenPrint::SaveState(const FState& S)
 	S47J::Set(O, TEXT("find"), S.FindNight);
 	S47J::Set(O, TEXT("lay"), S.LayFrom);
 	if (S.FoundNight > 0) S47J::Set(O, TEXT("found"), S.FoundNight);
+	if (S.bReleased) S47J::Set(O, TEXT("released"), true);
 	return O;
 }
 FS47TakenPrint::FState FS47TakenPrint::ReadState(const S47J::FObj& O)
@@ -104,6 +119,7 @@ FS47TakenPrint::FState FS47TakenPrint::ReadState(const S47J::FObj& O)
 	S.LayFrom = S47J::Num(O, TEXT("lay"), -1);
 	if (!FMath::IsFinite(S.LayFrom)) S.LayFrom = -1;
 	S.FoundNight = FMath::Clamp(S47J::Int(O, TEXT("found")), 0, 1000);
+	S.bReleased = S47J::Bool(O, TEXT("released"), false) && S.FoundNight > 0;
 	return S;
 }
 
@@ -138,7 +154,7 @@ TArray<FS47TakenPrint::FCand> FS47TakenPrint::Candidates() const
 	const TArray<FS47AlbumShot>& Shots = M->Night->Album->Shots();
 	for (const FS47DarkroomWall::FPin& P : Wall->Pins())
 	{
-		if (FS47DarkroomWall::IsPoster(P.Id)) continue;
+		if (FS47DarkroomWall::IsPoster(P.Id) || !Wall->ShownPin(P)) continue; // (REVIEW: only one the player can see is up)
 		const FS47AlbumShot* S = Shots.FindByPredicate([&P](const FS47AlbumShot& X) { return X.Id == P.Id; });
 		if (!S || !S->IsDeveloped()) continue; // (only the player's own prints, as the album has them)
 		FCand C; C.Id = P.Id; C.bSeen = !S->GazeSeen.IsEmpty(); C.bLab = Wall->PinInLab(P);
@@ -172,7 +188,16 @@ void FS47TakenPrint::Step(double /*Dt*/)
 		}
 		return;
 	}
-	Show(Lying() && Clock >= St.LayFrom);
+	if (!St.Away()) { Show(false); FailFrom = -1; return; }
+	const bool bWant = Clock >= St.LayFrom;
+	Show(bWant);
+	// REVIEW-20261205: the safety release (ReleaseDue): it should lie there, the player is out on the land, and it has not shown
+	const double Now = FPlatformTime::Seconds();
+	if (bWant && !bShown && M->Web && M->Web->Area() == TEXT("road")) { if (FailFrom < 0) FailFrom = Now; }
+	else FailFrom = -1;
+	const int32 Night = FS47FreeformSession::NightOf(Clock);
+	if (ReleaseDue(Night, St.FindNight, FailFrom < 0 ? 0. : Now - FailFrom))
+		Release(FailFrom >= 0 && Now - FailFrom >= FailSecs ? TEXT("it could not be laid at the rock") : TEXT("not picked up in three nights"));
 }
 bool FS47TakenPrint::Take(bool bForced)
 {
@@ -185,7 +210,8 @@ bool FS47TakenPrint::Take(bool bForced)
 	St.Night = FS47FreeformSession::NightOf(Clock);
 	St.FindNight = bForced ? St.Night : FindNightFor(St.Night);
 	St.LayFrom = bForced ? Clock : LayClock(St.FindNight);
-	St.FoundNight = 0;
+	St.FoundNight = 0; St.bReleased = false;
+	S47Dread30::Record(St.Night, LedgerBeat, 0); // REVIEW-20261205: the night's slot is spent (nothing with s47.dread.Ledger 0)
 	UE_LOG(LogTemp, Display, TEXT("S47: print taken: %s off the %s wall (%s), laid at %s for night %d%s"), *St.Id, Cands[I].bLab ? TEXT("darkroom") : TEXT("SARO"),
 		Cands[I].bSeen ? TEXT("seen back") : TEXT("plain back"), Place, St.FindNight, bForced ? TEXT(" (F10, now)") : TEXT(""));
 	M->RequestAutosave();
@@ -214,7 +240,7 @@ bool FS47TakenPrint::Build()
 	C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(M->Web->GetRootComponent()); C->SetStaticMesh(Mesh); C->SetCastShadow(false);
 	auto* Mi = UMaterialInstanceDynamic::Create(Mat, M->Web.Get());
 	Mi->SetVectorParameterValue(TEXT("Color"), TpPaper); Mi->SetScalarParameterValue(TEXT("Roughness"), .6f); Mi->SetScalarParameterValue(TEXT("NativeLighting"), 1);
-	Mi->SetVectorParameterValue(TEXT("Emissive"), FLinearColor(.035f, .034f, .031f));
+	Mi->SetVectorParameterValue(TEXT("Emissive"), FLinearColor(.12f, .115f, .105f)); // REVIEW: theatrical enough to be found in the lamp
 	C->SetMaterial(0, Mi);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetHiddenInGame(true); C->RegisterComponent();
 	M->Web->AdoptNode(C, Root, TEXT("S47TakenPrint"));
@@ -261,11 +287,12 @@ bool FS47TakenPrint::PlaceIt()
 			if (FMath::Abs(Y - Rock.Y) < .8) At.Y = Y;
 		}
 	}
-	// Flat, its long side a little off square (the same each time), a few millimetres over the sand
+	// Its long side a little off square (the same each time), tipped about ten degrees with one corner lifted off the sand (REVIEW-20261205:
+	// larger than a print really is, 30 x 22 cm, so it reads in the lamp)
 	const double Yaw = 23. + double(GetTypeHash(St.Id) % 40u);
-	const FRotator R(0, Yaw, 0);
-	C->SetWorldLocationAndRotation(S47Three::ToUE(At + FVector(0, .006, 0)), R);
-	C->SetWorldScale3D(FVector(.24, .15, .003));
+	const FRotator R(7., Yaw, 7.);
+	C->SetWorldLocationAndRotation(S47Three::ToUE(At + FVector(0, .032, 0)), R);
+	C->SetWorldScale3D(FVector(.30, .22, .003));
 	B->SetWorldLocationAndRotation(S47Three::ToUE(At + FVector(0, .1, 0)), R);
 	B->SetWorldScale3D(FVector(.5, .4, .2));
 	return true;
@@ -322,6 +349,16 @@ bool FS47TakenPrint::SelfTest(TArray<FString>& Lines)
 		Check(bTaking && bScene, TEXT("never the night of or after a taking, never with a SARO scene from the ledger the same night"));
 		Check(IsSaroBeat(TEXT("NightOperator")) && IsSaroBeat(TEXT("EmptyChair")) && IsSaroBeat(TEXT("wrongcall")) && !IsSaroBeat(TEXT("Blink")) && !IsSaroBeat(TEXT("TruckPulse")),
 			TEXT("the ledger's SARO scenes are the night operator, the empty chair, the lights, the lamps and the wrong call"));
+	}
+	// REVIEW-20261205: the safety release, and never the digits 47 on its back
+	{
+		Check(!ReleaseDue(24, 24, 0) && !ReleaseDue(26, 24, 0) && ReleaseDue(27, 24, 0) && !ReleaseDue(24, 24, FailSecs - .1) && ReleaseDue(24, 24, FailSecs) && !ReleaseDue(3, 0, 0),
+			TEXT("given back quietly three nights after its find night, or when it should lie at the rock and has not shown for 30 s out on the land"));
+		FState S; S.Id = TEXT("free2@2"); S.Night = 23; S.FindNight = 24; S.LayFrom = LayClock(24); S.FoundNight = 27; S.bReleased = true;
+		const FState B = ReadState(S47J::Read(S47J::Write(SaveState(S))));
+		Check(B.bReleased && !B.Away() && B.Taken() && !ReadState(S47J::Read(TEXT("{\"id\":\"x\",\"released\":true}"))).bReleased,
+			TEXT("a release survives Continue and the print is no longer away (the album's PIN offered again)"));
+		Check(!FoundLine(47).Contains(TEXT("47")) && FoundLine(47).Contains(TEXT("48")), TEXT("its back never says 47 (48, as the clocks)"));
 	}
 	// where and when it lies
 	{

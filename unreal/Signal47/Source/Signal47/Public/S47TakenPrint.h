@@ -50,6 +50,7 @@ public:
 		int32 FindNight = 0;
 		double LayFrom = -1; // the clock from which it lies at the rock
 		int32 FoundNight = 0; // 0: not picked up
+		bool bReleased = false; // REVIEW: given back quietly (ReleaseDue), not found: no line on its back
 		bool Taken() const { return !Id.IsEmpty(); }
 		bool Away() const { return Taken() && FoundNight <= 0; }
 	};
@@ -68,7 +69,16 @@ public:
 	// SEEN first, then the darkroom's, then the newest (the last in the list); INDEX_NONE for none.
 	static int32 Pick(const TArray<FCand>& Cands);
 	// The line on its back once found (empty: not found).
+	// (never the digits 47: as S47Text::ClockText, a 47 is written 48)
 	static FString FoundLine(int32 FoundNight);
+	// REVIEW-20261205: the safety release. While it is away, from the night ReleaseNights after its find night, or once it should lie at
+	// the rock and has not shown for FailSecs seconds with the player out on the land, it is given back quietly: FoundNight set (Away
+	// false, the album's PIN offered again), bReleased, no found line. Logged.
+	static constexpr int32 ReleaseNights = 3;
+	static constexpr double FailSecs = 30.;
+	static bool ReleaseDue(int32 Night, int32 FindNight, double FailedFor);
+	// REVIEW-20261205: the taking is recorded in the dread ledger as this beat, so the night's slot is spent (no SARO scene after it)
+	static constexpr const TCHAR* LedgerBeat = TEXT("PrintTaken");
 	static S47J::FObj SaveState(const FState& S);
 	static FState ReadState(const S47J::FObj& O);
 	static bool SelfTest(TArray<FString>& Lines);
@@ -79,7 +89,7 @@ public:
 	const FState& State() const { return St; }
 	FState& StateMutable() { return St; }
 	bool Away(const FString& Id) const { return On() && St.Away() && St.Id == Id; }
-	FString FoundLineFor(const FString& Id) const { return St.Taken() && St.Id == Id ? FoundLine(St.FoundNight) : FString(); }
+	FString FoundLineFor(const FString& Id) const { return St.Taken() && St.Id == Id && !St.bReleased ? FoundLine(St.FoundNight) : FString(); }
 	void Step(double Dt);
 	void Stop();
 	// F10: take one now and lay it at the rock at once (false: off, already taken, or nothing on the wall).
@@ -94,7 +104,8 @@ private:
 	FS47DarkroomWall* Wall = nullptr;
 	TSharedPtr<uint8> Life = MakeShared<uint8>(0);
 	FState St;
-	double AwaySince = -1, PlacedAt = -1;
+	double AwaySince = -1, PlacedAt = -1, FailFrom = -1;
+	void Release(const TCHAR* Why);
 	bool bItem = false, bShown = false;
 	TWeakObjectPtr<UStaticMeshComponent> Paper, Box;
 	bool Take(bool bForced);

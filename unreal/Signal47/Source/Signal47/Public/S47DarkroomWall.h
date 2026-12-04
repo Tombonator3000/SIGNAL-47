@@ -79,6 +79,10 @@ public:
  bool TakeOff(const FString& Id);
  const TArray<FPin>& Patched() const { return Patches; }
  bool PinInLab(const FPin& P) const;
+ bool ShownPin(const FPin& P) const { return PinShown(P); }
+ // REVIEW-20261205: the pale square's paint: the wall's own (bRead), PatchLighter lighter; a plain wall guess when it could not be read
+ static constexpr float PatchLighter=1.12f;
+ static FLinearColor PatchTone(const FLinearColor& Paint,bool bRead);
  FS47TakenPrint* Taken() const { return Taker.Get(); }
 
  // ---------- the pure rules (tested) ----------
