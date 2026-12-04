@@ -158,7 +158,9 @@ bool FS47SaroPower::Dim(double Level)
 		DimCeil.SetNum(Ceiling.Num()); DimLamps.SetNum(Lamps.Num()); DimGlass.SetNum(Screens.Num());
 		bDimHeld = true;
 	}
-	auto Light = [&](S47PassCurve::FHeld& H, const FS47Light& L) { const float Now = L.Intensity(); const float Want = S47PassCurve::Drive(H, bFirst, Now, Level, true); if (Want != Now) L.SetIntensity(Want); };
+	auto Light = [&](S47PassCurve::FHeld& H, const FS47Light& L) { const float Now = L.Intensity(); const float Want = S47PassCurve::Drive(H, bFirst, Now, Level, true);
+		// (a point light stores V * 1.5 and reads back / 1.5: not exact; what is held as written is what reads back, or the lamp's own write looks like somebody else's)
+		if (Want != Now) { L.SetIntensity(Want); H.Written = L.Intensity(); } };
 	for (int32 I = 0; I < Ceiling.Num(); ++I) Light(DimCeil[I], Ceiling[I]);
 	for (int32 I = 0; I < Lamps.Num(); ++I) Light(DimLamps[I], Lamps[I]);
 	if (Crt) Light(DimCrt, Crt);
@@ -168,14 +170,14 @@ bool FS47SaroPower::Dim(double Level)
 	{
 		if (Set < 0) return;
 		const float Now = W->FloodScaleOf(Set), Want = S47PassCurve::Drive(H, bFirst, Now, Level, true);
-		if (Want != Now) W->SetFloodScale(Set, Want);
+		if (Want != Now) { W->SetFloodScale(Set, Want); H.Written = W->FloodScaleOf(Set); }
 	};
 	Flood(DimLab, LabSet);
 	Flood(DimAnnex, AnnexSet);
 	for (int32 I = 0; I < Screens.Num(); ++I)
 	{
 		const FLinearColor Now = MatColor(Screens[I]), Want = DriveColor(DimGlass[I], bFirst, Now, 0.01 + 0.99 * Level);
-		if (!(Want == Now)) Screens[I].SetColor(Want);
+		if (!(Want == Now)) { Screens[I].SetColor(Want); DimGlass[I].Written = MatColor(Screens[I]); }
 	}
 	return true;
 }

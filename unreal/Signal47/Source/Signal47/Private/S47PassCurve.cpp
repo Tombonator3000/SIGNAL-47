@@ -530,6 +530,24 @@ bool S47PassCurve::SelfTest(TArray<FString>& Lines)
 		const bool bSurvives = GiveBack(L, Lamp) == 777.f;
 		FHeld U; float Quiet = Drive(U, true, 800.f, .4, true);
 		const bool bExact = GiveBack(U, Quiet) == 800.f;
+		// a point light's real round trip (SetIntensity stores V * 1.5, Intensity() reads / 1.5: not exact for about one value in seven): 120 frames at
+		// levels .245 to .35, the held value taken from the read-back as FS47SaroPower::Dim does; it must end at level * base and give back the base exactly
+		bool bRound = true;
+		for (int32 N = 1; N <= 400; ++N)
+		{
+			float Store = (37.3f + N * 1.37f) * 1.5f;
+			const auto Read = [&Store] { return Store / 1.5f; };
+			const float Base0 = Read();
+			FHeld R; double Level = .35;
+			for (int32 F = 0; F < 120; ++F)
+			{
+				Level = .245 + .105 * (.5 + .5 * FMath::Sin(F * .9));
+				const float Now = Read(), Want = Drive(R, F == 0, Now, Level, true);
+				if (Want != Now) { Store = Want * 1.5f; R.Written = Read(); }
+			}
+			bRound &= R.Base == Base0 && FMath::Abs(double(Read()) - Level * Base0) <= 1e-5 * Base0 && GiveBack(R, Read()) == Base0;
+		}
+		Check(bRound, TEXT("inside SARO: a lamp whose write reads back inexactly (point light x 1.5) does not ratchet down over 120 frames, ends at level * base, and gives back the base exactly"));
 		FS47SaroPower::FHeldColor G; FLinearColor Glass(.5f, .4f, .3f, 1.f);
 		Glass = FS47SaroPower::DriveColor(G, true, Glass, .5);
 		const bool bGlassDim = Glass == FLinearColor(.25f, .2f, .15f, 1.f);
