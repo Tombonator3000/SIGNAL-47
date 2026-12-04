@@ -2514,3 +2514,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 03:10 Claude: d255 installert 03:01 (0.9.255), full gate PASS, ALL PASS, selvtest 10090. Med: høydepunktet når spilleren, Caliche-ankre runde 1–3, hendelsesformat, kritikerrettinger. Etter: Caliche-puss runde 4 (rask gate PASS). Blind kritikertest d255 med -S47PlayCase=1 startet.
 
 4. desember 05:55 Claude: d256 installert 05:49 (0.9.256), full gate PASS etter retting av observatøren i regresjonen, ALL PASS, selvtest 10108. Med: inngangen brukbar, hendelser som merkes, natt 1 synlig, Caliche-puss, kartnotat.
+
+4. desember 07:05 Claude: kritikertest d256 4/6/6/4 (inngangen virker). Flettet etter d256: gårdsskikkelsen synlig i mørket (tall-readable2, rask gate PASS), ikke pakket. Nattskiftet avsluttet.
