@@ -5,6 +5,7 @@
 #include "S47Json.h"
 
 class US47Main;
+class FS47FreeformSession;
 struct FS47DirectorMark;
 
 // ANCHOR-TOWN-20261204 (Docs/Design/World/NattForNatt/PLAN.md item 8, the last part; ANKERPUNKTER.md 2.1-2.4 and 3.4; NETTENE.md nights 11,
@@ -157,6 +158,33 @@ namespace S47TownAnchors
 	SIGNAL47_API FVector RingAt(const FVector& Centre, const FVector& Away, double ArcDeg, int32 Index, int32 Count, double RadiusM, double UpY);
 	// True when a point keeps RefugeM off the marquee, and off the player when the player stands in its light. Pure.
 	SIGNAL47_API bool KeepsRefuge(const FVector& At, const FVector& Marquee, const FVector& PlayerFeet, double RefugeMetres, double LightMetres);
+
+	// ---- N-17, the witness on night 17 (s47.town.Witness17) ----
+	// On night 17, while town:gas_forecourt's act is up, the attendant walks out from his counter and stands at the pumps (S47TownDay
+	// gas.pumps), and the light hangs over him (its Stage moved over his spot, lower). Once the player has looked at it WitnessSeenS from
+	// the diner's lot and he stands there, it is taken in front of them: the audio's vacuum (US47Audio::Vacuum), the light sinks, the
+	// craft's beam (FS47FxUfoLift, the craft's own cone, dust and kick) comes down on him, and he is hidden the frame the beam is full
+	// (FS47Townsfolk::Vanish, gone day 17, back on day 19: the week-three case picks the empty post for night 18 by itself, and he is at
+	// pump 2 for the spine's beat on night 21); then it goes straight up. Not seen: only the light, as before, and he walks back to his
+	// day (Tom 22 Nov: no forced disappearance). Vanish refuses while anyone else in town is gone: then only the light (logged why).
+	// No text, no voice. The day after, his counter's line is a note on the door (FS47Townsfolk::WitnessNote). 0: the act as before.
+	SIGNAL47_API bool Witness17On();
+	enum class EWitness : uint8 { Off, NotTonight, HeGone, OtherGone, NoCase, Ready };
+	SIGNAL47_API const TCHAR* WitnessName(EWitness W);
+	// Pure: whether the act tonight is the witness (Ready), else why not. BigNight: week three's big night (FS47WeekCasePost's own reading
+	// of FS47Happenings); NoCase when gone day 17 and back day 19 would leave the week-three case no night (PlanNight 0: the big night on 18).
+	SIGNAL47_API EWitness WitnessFor(bool bOn, EAnchor A, int32 Night, bool bHeGone, bool bOtherGone, int32 BigNight = 0);
+	// Week three's big night as FS47WeekCasePost::BigWeekThree reads it (0: none known).
+	SIGNAL47_API int32 BigWeekThreeOf(const FS47FreeformSession& F);
+	inline constexpr int32 WitnessNight = 17, WitnessBack = 19;
+	inline constexpr double WitnessSeenS = 2;      // looked at this long before it takes him
+	inline constexpr double WitnessUpM = 10;       // the light this far over the pump canopy (the act's own 16 m is over the canopy)
+	inline constexpr double WitnessSinkS = 1.3;    // the light sinks this long; the beam is full and he is gone at its end
+	inline constexpr double WitnessSinkM = 5;      // this far down
+	inline constexpr double WitnessTakeS = 2.4;    // then the beam is off and it goes straight up
+	inline constexpr double WitnessWalkS = 30;     // seen, it waits this much longer than WaitS for him to reach the pumps
+	// Pure: the beam's strength over the taking (0 until the sink is half way, up to full at WitnessSinkS - .3, full to WitnessSinkS + .5, 0 at WitnessTakeS).
+	SIGNAL47_API double WitnessBeam(double TakeAge);
 
 	// ---- play ----
 	// Once a frame of Freeform play (FS47WeekCase::Step, as S47SaroAnchors::StepFrame): the Seats, the act in progress, the refuge light.

@@ -118,6 +118,11 @@ namespace S47TownDay
  // turns into a walk. bHold false lets it go on with its plan. A hold lets go by itself after HoldTalkMax real seconds. False: no day
  // runs for it now.
  SIGNAL47_API bool HoldForTalk(const FString& Role, bool bHold, double FaceX = 0, double FaceZ = 0);
+ // N-17 (S47TownAnchors, s47.town.Witness17): Role's day waits while it is held at SpotId (walked there as any change of spot); an
+ // empty SpotId lets it go back to its day. StandsAt: Role stands at SpotId now (there, not walking, drawn); OutAt its feet (x, z).
+ SIGNAL47_API void HoldAt(const FString& Role, const FString& SpotId);
+ SIGNAL47_API FString HeldAt(const FString& Role);
+ SIGNAL47_API bool StandsAt(const FString& Role, const FString& SpotId, FVector2D* OutAt = nullptr);
  constexpr double HoldTalkMax = 180;
  // Whether Role's body is on its way somewhere now (a path still to walk, or not yet at its plan's spot).
  SIGNAL47_API bool OnTheWay(const FString& Role);
