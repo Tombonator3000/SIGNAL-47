@@ -65,10 +65,10 @@ public:
 	/** True once, when the swap has run its time; the caller then spends the spare and calls Refill. */
 	bool TakeSwapDone() { const bool bDone = bSwapDone; bSwapDone = false; return bDone; }
 	/** A fresh dry cell. */
-	void Refill() { Battery = 1; SputterT = 0; bSaidLow = bSaidDead = false; }
+	void Refill() { Battery = 1; SputterT = 0; bSaidLow = bSaidDead = bWarnPending = false; }
 	/** SARO's charger: K is a share of a full charge. */
 	void Charge(double K) { Battery = FMath::Clamp(Battery + K, 0.0, 1.0); if (Battery >= LowLevel) bSaidLow = false; if (Battery > 0) bSaidDead = false; }
-	void SetBattery(double Full) { Battery = FMath::Clamp(Full, 0.0, 1.0); SputterT = 0; bSaidLow = Battery < LowLevel; bSaidDead = Battery <= 0; }
+	void SetBattery(double Full) { Battery = FMath::Clamp(Full, 0.0, 1.0); SputterT = 0; bWarnPending = false; bSaidLow = Battery < LowLevel; bSaidDead = Battery <= 0; }
 	/** A weak cell (Freeform, M2): now and then the bulb drops out for a moment, oftener the lower it is, like a loose contact or
 	 *  something near (FS47GearFlicker). Times a second; 0 for a good cell. */
 	static double CellDropRate(double Full);
@@ -111,7 +111,11 @@ public:
 	/** Lit seconds from full to empty for this lamp (RunSeconds with the switch off, or for the two-cell flashlight). */
 	static constexpr double SixVoltRunK = 1.6, PackRunK = .5;
 	static double RunFor(bool bFlashlight, int32 Which, bool bWithPack);
-	double RunNow() const { return RunFor(FlashlightOn(), Grade, bPack); }
+	/** CRIT-D254 s47.gear.LampHours: a full cell lasts this many game hours lit (0: RunFor as before). Night runs 11 game hours in 2700 s. */
+	static double LampScale();
+	double RunNow() const { return RunFor(FlashlightOn(), Grade, bPack) * LampScale(); }
+	/** The level where about one game hour of light is left (0 when LampHours is off or the cell is too short to give an hour). */
+	double WarnLevel() const;
 	/** The beam for this lamp: candelas on the axis, reach in metres, the spill's half angle in degrees; with the switch off the s47.flash.* settings. */
 	static void BeamFor(bool bFlashlight, int32 Which, float& Cd, float& Range, float& Cone);
 
@@ -160,7 +164,7 @@ private:
 	int32 Cuts = 0;
 	double SwapT = 0;
 	bool bSwapDone = false;
-	bool bSaidLow = false, bSaidDead = false;
+	bool bSaidLow = false, bSaidDead = false, bWarnPending = false;
 	// VISIBLE-GEAR-20261114: the lamp in the picture (body, head, lens), made the first time it is wanted. GEAR-MODELS-20261115: or the
 	// Gear20261122 lantern (s47.gear.Models), one part, its globe and bulb glowing with the beam (Lens, Bulb); GlowSet the glow last set.
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> Lamp;

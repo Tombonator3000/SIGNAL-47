@@ -16,6 +16,11 @@ namespace S47PlaylogFix
 {
  inline constexpr double StopHintMoved=5.,StopHintGap=30.;
  bool StopHintOnce();
+ // CRIT-D254 s47.ui.StopHintClears: the stop hint and the cab's get-out prompt go as soon as the truck moves, a cinematic starts or the cab is left (0: as before)
+ bool StopHintClears();
+ // CRIT-D254 s47.drive.SiteFenceOpen: in Freeform's open land SARO's ranch fence (south line z 34.5 and east line x 46.5) holds neither the walker nor the truck (it held only the truck: obstacle 600 in the d254 log); 0 as before
+ bool SiteFenceOpen();
+ bool IsRanchFenceBox(double MinX,double MaxX,double MinZ,double MaxZ);
  // Pure: whether the stop hint may be said again, the truck having moved Moved metres since and SinceSaid seconds gone (bOnce off: yes)
  bool StopHintRearm(bool bOnce,double Moved,double SinceSaid);
  // Pure: what a first-day chore's held pay says about the slip, at a world clock (seconds): from 08:00 on the slip is tomorrow's

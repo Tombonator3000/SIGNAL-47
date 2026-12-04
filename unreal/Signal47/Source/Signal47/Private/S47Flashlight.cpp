@@ -34,6 +34,8 @@ namespace
 	// still met the ground; and the edge was hard because the whole cone was lit alike. Now a reflector torch's own profile: a bright core
 	// that falls off gradually, a faint ring from the reflector, a dim wide spill and a little unevenness round it, with a reach long enough
 	// for the ground far out to fade by distance alone. The peak is the axis's; 420 cd lit the whole old cone, so the core is set higher.
+	TAutoConsoleVariable<float> CvLampHours(TEXT("s47.gear.LampHours"), 9.f,
+		TEXT("CRIT-D254: a full flashlight cell lasts this many game hours lit (9: from dusk to about 04:00; the old cell was 5.5 hours and the ground went black at 00:36), with a flicker and a toast about one game hour before it is empty. 0 as before."));
 	TAutoConsoleVariable<int32> CvFlashProfile(TEXT("s47.flash.Profile"), 1, TEXT("Flashlight: 1 the reflector's profile (core, ring, spill), 0 the even cone with a soft edge."));
 	// ATMOS-20261119 (CinematicFog/OPPSKRIFT.md): the beam in the haze, 0, .4 or .8 (as before); the surface light is not touched. If it
 	// streaks as the player turns (the volumetric fog's temporal reprojection), compare .4 and 0.
@@ -185,6 +187,20 @@ FS47Flashlight::FS47Flashlight(AActor* Owner)
 	ApplyBeam();
 }
 
+double FS47Flashlight::LampScale()
+{
+	const double H = CvLampHours.GetValueOnAnyThread();
+	if (!FMath::IsFinite(H) || H <= 0) return 1.0;
+	return FMath::Clamp(H, 1.0, 24.0) * 2700.0 / 11.0 / RunSeconds; // night: 11 game hours in 2700 s
+}
+
+double FS47Flashlight::WarnLevel() const
+{
+	if (LampScale() == 1.0) return 0.0;
+	const double W = (2700.0 / 11.0) / RunNow(); // one game hour of light, as a share of the cell
+	return W < LowLevel ? W : 0.0;
+}
+
 bool FS47Flashlight::FlashlightOn() { return CvLightFlashlight.GetValueOnAnyThread() != 0; }
 
 double FS47Flashlight::RunFor(bool bFlashlight, int32 Which, bool bWithPack)
@@ -280,6 +296,7 @@ int32 FS47Flashlight::TakeNotice()
 {
 	if (!bDrains) return 0;
 	if (Battery <= 0 && !bSaidDead) { bSaidDead = bSaidLow = true; return 2; }
+	if (bWarnPending && Battery > 0) { bWarnPending = false; return 3; }
 	if (Battery < LowLevel && Battery > 0 && !bSaidLow) { bSaidLow = true; return 1; }
 	return 0;
 }
@@ -357,6 +374,8 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		const double Was = Battery;
 		Battery = FMath::Max(0.0, Battery - Dt / RunNow()); // FLASHLIGHT-20261124: the six-volt lamp and its pack burn longer (RunSeconds with the switch off)
 		if (Was >= LowLevel && Battery < LowLevel && Battery > 0) SputterT = SputterSeconds; // N1110: one short sputter as it goes weak
+		const double Warn = WarnLevel(); // CRIT-D254: about an hour of light left: a longer flicker and a toast (TakeNotice 3)
+		if (Warn > 0 && Was >= Warn && Battery < Warn && Battery > 0) { SputterT = SputterSeconds; bWarnPending = true; }
 		if (Battery <= 0) bOn = false;
 	}
 	// N1110: the cell is being changed: the clock runs only while the game is not held
@@ -613,7 +632,7 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		for (int32 I = 0; I < 3000; ++I) B.Update(1.0, I, Cam, false);
 		Check(B.BatteryLevel() == 1 && B.bOn && !B.Dead(), TEXT("Story: the lamp has no battery and never runs down"));
 		B.bDrains = true;
-		for (int32 I = 0; I < int32(FS47Flashlight::RunSeconds / 2); ++I) B.Update(1.0, I, Cam, false);
+		for (int32 I = 0, N = int32(B.RunNow() / 2); I < N; ++I) B.Update(1.0, I, Cam, false);
 		Check(FMath::IsNearlyEqual(B.BatteryLevel(), 0.5, 0.001) && B.Intensity() > 60, TEXT("Freeform: half the lit time takes half the battery, the beam still full"));
 		B.Update(1.0, 0, Cam, true);
 		const double Held = B.BatteryLevel();
@@ -626,7 +645,7 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 		B.SetBattery(0.1);
 		Check(B.TakeNotice() == 0 && B.Low(), TEXT("a set battery level does not announce itself"));
 		B.SetBattery(0.5); B.Update(1.0, 0, Cam, false);
-		for (int32 I = 0; I < 1400; ++I) B.Update(1.0, I, Cam, false);
+		for (int32 I = 0, N = int32(B.RunNow() * 0.5) + 50; I < N; ++I) B.Update(1.0, I, Cam, false);
 		Check(B.Dead() && !B.bOn && B.Intensity() == 0 && B.BatteryLevel() == 0, TEXT("an empty battery puts the lamp out"));
 		Check(B.TakeNotice() == 2 && B.TakeNotice() == 0, TEXT("the empty lamp says so once"));
 		B.bOn = false; B.Refill();
