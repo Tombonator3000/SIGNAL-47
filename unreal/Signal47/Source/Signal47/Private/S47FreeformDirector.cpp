@@ -645,6 +645,7 @@ bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bOwedArray=bO
 void FS47FreeformDirector::Stop()
 {
  bEnabled=bApplied=false;GroupRestore.Reset();
+ ResetFelt(); // FELT-EVENTS-20261204 (REVIEW F3)
  if(IsEngineExitRequested()||IsGarbageCollecting()||!IsValid(M)||M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed))return;
  if(IsValid(M)&&M->SkyVisitors)M->SkyVisitors->StopFreeform();
  if(Missions)Missions->Stop();
@@ -4016,8 +4017,14 @@ bool FS47FreeformDirector::SelfTest(TArray<FString>& Lines)
 
 void FS47FreeformDirector::HideFeltFigure()
 {
- if(FeltFigure&&FeltFigure->G&&FeltFigure->G->InScene()){FeltFigure->G->SetVisible(false);FeltFigure->G->RemoveFromScene();}
+ // (the group's components belong to its web: only touched while that web lives)
+ if(FeltFigure&&FeltFigure->G&&FeltFigureWeb.IsValid()&&FeltFigure->G->InScene()){FeltFigure->G->SetVisible(false);FeltFigure->G->RemoveFromScene();}
  Felt.FigAge=-1;
+}
+
+void FS47FreeformDirector::ResetFelt()
+{
+ HideFeltFigure();Felt=FFelt();Felt.Event=Event;
 }
 
 void FS47FreeformDirector::StepFelt(double Dt)
@@ -4032,13 +4039,8 @@ void FS47FreeformDirector::StepFelt(double Dt)
   Felt.OrbEye=FVector(M->Player->Pos.X,M->Player->FloorY+M->Player->Eye,M->Player->Pos.Z);Felt.bOrbEye=true;
   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt dusk_orb: the lights drawn toward the player's place %.0f %.0f (28-42 m off, in the view band, x%.1f size)"),Felt.OrbEye.X,Felt.OrbEye.Z,S47FeltEvents::OrbSizeK);
  }
- // the watcher: kept far before near contact is allowed (night 5, 22:00), decided as it starts
- if(Event==TEXT("observer")&&!Felt.bFigTried&&!Felt.bFar&&!Felt.bFigNear)
- {
-  const double Clock=M->Freeform->Clock();
-  Felt.bFigNear=S47FeltEvents::NearContactAllowed(FS47FreeformSession::NightOf(Clock),FS47Happenings::NightHour(Clock));
-  Felt.bFar=!Felt.bFigNear;
- }
+ // the watcher (REVIEW F1): before night 5, at any hour, kept far: the far figure is the whole visit; from night 5 the old visit, untouched
+ if(Event==TEXT("observer")&&!Felt.bFigTried&&!Felt.bFar)Felt.bFar=S47FeltEvents::ObserverKeptFar(FS47FreeformSession::NightOf(M->Freeform->Clock()));
 }
 
 void FS47FreeformDirector::FeltRoofStep(FVector& StepAt,float& Gain,float& Lp)
@@ -4082,46 +4084,70 @@ void FS47FreeformDirector::FeltRoofStep(FVector& StepAt,float& Gain,float& Lp)
 bool FS47FreeformDirector::StepFeltObserver(double Dt,bool& bOutFinish)
 {
  bOutFinish=false;
- if(!S47FeltEvents::On()||Event!=TEXT("observer")||!M||!M->Player||!M->Web||!M->Night||!M->Freeform||Stage!=0||Age<6)return false;
- if(Felt.FigAge<-1.5)return false; // (shown and gone, near contact allowed: the old visit goes on)
+ // REVIEW F1: only the kept-far visit (before night 5) is this file's; from night 5 the old path exactly
+ if(!S47FeltEvents::On()||Event!=TEXT("observer")||!Felt.bFar||!M||!M->Player||!M->Web||!M->Night||!M->Freeform||Stage!=0||Age<6)return false;
+ UWorld* World=M->Web->GetWorld();
+ if(!World)return false;
+ FCollisionQueryParams Query(SCENE_QUERY_STAT(S47FeltObserver),true);if(M->Player)Query.AddIgnoredActor(M->Player);
+ // a clear line from the eye to the figure's head (nothing seen through a wall, REVIEW F2)
+ auto Clear=[&](const FVector& Eye3,const FVector& Head3){FHitResult Hit;return !World->LineTraceSingleByChannel(Hit,S47Three::ToUE(Eye3),S47Three::ToUE(Head3),ECC_Visibility,Query);};
+ constexpr double FigScale=1.45,HeadUp=1.1*FigScale;
+ if(Felt.FigAge<-1.5){bOutFinish=true;return false;} // (shown and gone)
  if(!Felt.bFigTried)
  {
-  // somewhere to stand only out of the truck in the event's own area; kept far, it waits up to 40 s for one, then the visit is over
-  const bool bCan=M->Web->Area()==Scene&&!(M->World&&M->World->bDriving);
-  if(!bCan){if(Felt.bFar){if(Age>40){bOutFinish=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: nowhere to show the figure in 40 s (not on foot here); kept far, nothing comes near"));}return !bOutFinish;}return false;}
+  // out on foot in the event's own area, not indoors (REVIEW F2); kept far, it waits up to 40 s for that, then the visit is over
+  const bool bIndoors=PlayerIndoors(M)||FS47FieldRadio::InSaroBuilding(M)||!S47FeltEvents::RoomHere(M).IsEmpty();
+  const bool bCan=M->Web->Area()==Scene&&!(M->World&&M->World->bDriving)&&!bIndoors;
+  if(!bCan)
+  {
+   if(Age>40){bOutFinish=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: not out on foot here in 40 s (%s); kept far, nothing comes near"),bIndoors?TEXT("indoors"):TEXT("driving or elsewhere"));return false;}
+   return true;
+  }
   Felt.bFigTried=true;
+  // the figure is made under the web as it is now (a rebuilt web: made again, REVIEW F3)
+  if(FeltFigure.IsValid()&&FeltFigureWeb.Get()!=M->Web.Get())FeltFigure.Reset();
+  if(!FeltFigure.IsValid()){FeltFigure=MakeShared<FS47CardSilhouette>(M->Web.Get(),TEXT("felt:observer"),0x141923u,FS47CardSilhouette::EPose::Far);FeltFigureWeb=M->Web.Get();}
   const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
   TArray<FVector> Lit;S47FeltEvents::Lamps(M,Lit);
-  FVector Spot;bool bLamp=false;
-  if(!FeltFigure.IsValid()&&M->Web)FeltFigure=MakeShared<FS47CardSilhouette>(M->Web.Get(),TEXT("felt:observer"),0x141923u,FS47CardSilhouette::EPose::Far);
-  if(!S47FeltEvents::FigureSpot(Cam.Pos,Cam.Forward,Lit,Spot,&bLamp)||!FeltFigure.IsValid()||!FeltFigure->Painted()||!FeltFigure->G)
+  TArray<FVector> Spots;TArray<bool> AtLamp;S47FeltEvents::FigureSpots(Cam.Pos,Cam.Forward,Lit,Spots,AtLamp);
+  int32 Pick=INDEX_NONE;
+  if(FeltFigure->Painted()&&FeltFigure->G)for(int32 I=0;I<Spots.Num()&&Pick==INDEX_NONE;++I)
   {
-   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: no figure to show (%s)%s"),FeltFigure.IsValid()&&FeltFigure->Painted()?TEXT("no spot"):TEXT("the painted card is missing"),Felt.bFar?TEXT("; kept far, nothing comes near"):TEXT(""));
-   bOutFinish=Felt.bFar;return false;
+   // the ground from a trace down at the spot, then a clear line from the eye to the head
+   FHitResult Down;
+   const FVector Top=FVector(Spots[I].X,Cam.Pos.Y+30,Spots[I].Z),Bottom=FVector(Spots[I].X,Cam.Pos.Y-60,Spots[I].Z);
+   if(!World->LineTraceSingleByChannel(Down,S47Three::ToUE(Top),S47Three::ToUE(Bottom),ECC_Visibility,Query))continue;
+   Spots[I].Y=S47Three::ToThree(Down.ImpactPoint).Y;
+   if(Clear(Cam.Pos,Spots[I]+FVector(0,HeadUp,0)))Pick=I;
   }
-  const double Fl=M->Player->Floor?M->Player->Floor(Spot.X,Spot.Z):std::numeric_limits<double>::quiet_NaN();
-  Spot.Y=FMath::IsFinite(Fl)?Fl:M->Player->FloorY;
+  if(Pick==INDEX_NONE)
+  {
+   bOutFinish=true;
+   UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: no figure to show (%s); kept far, nothing comes near"),FeltFigure->Painted()?TEXT("no spot with ground and a clear line"):TEXT("the painted card is missing"));
+   return false;
+  }
+  const FVector Spot=Spots[Pick];const bool bLamp=AtLamp[Pick];
   FeltFigure->Pose(FS47CardSilhouette::EPose::Far);
   FeltFigure->Rim(bLamp?0x8c6a3cu:0x141923u); // its edge in the lamp's light behind it
-  FeltFigure->G->Root().Position=Spot;FeltFigure->G->Root().Scale=FVector(1.45);FeltFigure->G->Root().Apply();
+  FeltFigure->G->Root().Position=Spot;FeltFigure->G->Root().Scale=FVector(FigScale);FeltFigure->G->Root().Apply();
   FeltFigure->G->SetVisible(true);FeltFigure->G->AddToScene();FeltFigure->G->RenderOrder(1);
   Felt.FigAt=Spot;Felt.FigAge=0;Felt.FigSeen=0;Felt.bFigLamp=bLamp;
-  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: a figure at %.0f m, %.0f deg off the view, %s; %s"),FVector2D::Distance(FVector2D(Cam.Pos.X,Cam.Pos.Z),FVector2D(Spot.X,Spot.Z)),
+  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: a figure at %.0f m, %.0f deg off the view, %s (spot %d of %d); kept far (before night 5): no body comes near"),FVector2D::Distance(FVector2D(Cam.Pos.X,Cam.Pos.Z),FVector2D(Spot.X,Spot.Z)),
    FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector2D::DotProduct(FVector2D(Cam.Forward.X,Cam.Forward.Z).GetSafeNormal(),FVector2D(Spot.X-Cam.Pos.X,Spot.Z-Cam.Pos.Z).GetSafeNormal()),-1.,1.))),
-   bLamp?TEXT("at the edge of a yard lamp's light"):TEXT("straight ahead (no lamp in the band)"),Felt.bFar?TEXT("kept far (before night 5 and 22:00): no body comes near"):TEXT("then the visit as before"));
+   bLamp?TEXT("at the edge of a yard lamp's light"):TEXT("out in the dark (no lamp in the band with a clear line)"),Pick+1,Spots.Num());
  }
  if(Felt.FigAge<0)return false;
  Felt.FigAge+=Dt;
- const FVector Eye=S47Three::ToThree(M->Player->EyeUE());
- FeltFigure->Face(Eye);
- const FVector Head=Felt.FigAt+FVector(0,1.1*1.45,0);
- if(InView(Head,80)){Felt.FigSeen+=Dt;bSeen=true;ObserveVisitor(Head);if(!Felt.bFigLogged){Felt.bFigLogged=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: the figure in view at %.1f s"),Felt.FigAge);}}
+ const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
+ FeltFigure->Face(Cam.Pos);
+ const FVector Head=Felt.FigAt+FVector(0,HeadUp,0);
+ // seen only in view and with a clear line from the eye (REVIEW F2)
+ if(InView(Head,80)&&Clear(Cam.Pos,Head)){Felt.FigSeen+=Dt;bSeen=true;ObserveVisitor(Head);if(!Felt.bFigLogged){Felt.bFigLogged=true;UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: the figure in view at %.1f s"),Felt.FigAge);}}
  // a few seconds looked at (or fourteen unseen) and nobody is there
  if(Felt.FigSeen<4.5&&Felt.FigAge<14)return true;
  UE_LOG(LogS47FreeformDirector,Display,TEXT("S47: felt observer: the figure gone after %.1f s (%.1f s in view)"),Felt.FigAge,Felt.FigSeen);
  HideFeltFigure();Felt.FigAge=-2;
- if(Felt.bFar){bOutFinish=true;return false;}
- return false;
+ bOutFinish=true;return false;
 }
 
 FVector FS47FreeformDirector::FeltOrb(const FVector& Drawn,int32 Index)const

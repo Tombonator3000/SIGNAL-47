@@ -3,6 +3,8 @@
 #include "S47Ambience.h"
 #include "S47Audio.h"
 #include "S47Flow.h"
+#include "S47Freeform.h"
+#include "S47FreeformDirector.h"
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47RoomLights.h"
@@ -26,10 +28,12 @@ namespace S47FeltLocal
 	struct FLampFx { FVector At = FVector::ZeroVector; double Start = 0, Secs = 0, Deg = 0; EFx Kind = EFx::Out; };
 	struct FPass { FVector At = FVector::ZeroVector, BornAt = FVector::ZeroVector; double Until = 0, Born = 0; };
 	constexpr double PassFlickerSecs = 8, PassMoveM = 15; // a light flickers the lamps for its first seconds near them, again once it has moved on
-	struct FRoomFx { FString Room; double Start = 0, Secs = 0; bool bJump = false, bDark = false; };
+	struct FRoomFx { FString Room; double Start = 0, Secs = 0; bool bJump = false, bDark = false; int32 Serial = -1; }; // Serial: the room's SetDark count after our last call
 	struct FState
 	{
 		double Now = 0, LampAt = -1e9, HushAt = -1e9;
+		double HushUntil = -1; // our held silence ends (S.Now): Release lets it go
+		int32 GustHushNight = MIN_int32; // the night an ordinary gust last got the full silence (once a night)
 		bool bCalm = false;
 		TArray<FLampFx> Lamps;
 		TArray<FPass> Pass;
@@ -64,6 +68,38 @@ FVector S47FeltEvents::OrbPull(const FVector& Drawn, const FVector& Eye, double 
 bool S47FeltEvents::NearContactAllowed(int32 Night, double NightHour)
 {
 	return Night >= 5 && NightHour >= 22.0;
+}
+
+bool S47FeltEvents::ObserverKeptFar(int32 Night) { return Night < 5; }
+
+void S47FeltEvents::FigureSpots(const FVector& Eye, const FVector& Fwd, const TArray<FVector>& Lamps, TArray<FVector>& Out, TArray<bool>& OutAtLamp)
+{
+	Out.Reset(); OutAtLamp.Reset();
+	const FVector2D F2(Fwd.X, Fwd.Z);
+	if (F2.SizeSquared() < 1e-8) return;
+	const FVector2D F = F2.GetSafeNormal(), E(Eye.X, Eye.Z);
+	TArray<TPair<double, int32>> ByCos;
+	for (int32 I = 0; I < Lamps.Num(); ++I)
+	{
+		const FVector2D T = FVector2D(Lamps[I].X, Lamps[I].Z) - E;
+		const double D = T.Size();
+		if (D < FigNearM + FigLampBack || D > FigFarM + FigLampBack) continue;
+		const double C = FVector2D::DotProduct(F, T / D);
+		if (C >= FMath::Cos(FMath::DegreesToRadians(FigHalfDeg - 4))) ByCos.Add({ C, I });
+	}
+	ByCos.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key > B.Key; });
+	for (const TPair<double, int32>& L : ByCos)
+	{
+		const FVector2D T = FVector2D(Lamps[L.Value].X, Lamps[L.Value].Z) - E;
+		const FVector2D P = E + T.GetSafeNormal() * (T.Size() - FigLampBack);
+		Out.Add(FVector(P.X, Eye.Y - 1.6, P.Y)); OutAtLamp.Add(true);
+	}
+	for (const double Deg : { 0., 12., -12., 24., -24. })
+	{
+		const FVector2D Dir = F.GetRotated(Deg);
+		const FVector2D P = E + Dir * ((FigNearM + FigFarM) * .5);
+		Out.Add(FVector(P.X, Eye.Y - 1.6, P.Y)); OutAtLamp.Add(false);
+	}
 }
 
 bool S47FeltEvents::InViewBand(const FVector& Eye, const FVector& Fwd, const FVector& At, double HalfDeg)
@@ -215,10 +251,11 @@ FString S47FeltEvents::RoomHere(US47Main* M)
 bool S47FeltEvents::RoomOut(US47Main* M, const FString& Room, double Secs, bool bJump)
 {
 	using namespace S47FeltLocal;
-	if (!M || !M->RoomLights || Room.IsEmpty() || !M->RoomLights->RoomEnabled(Room)) return false;
+	// only a room that is lit and not already put out by another (the night operator's lights failing, a world command): REVIEW F4
+	if (!M || !M->RoomLights || Room.IsEmpty() || !M->RoomLights->RoomEnabled(Room) || M->RoomLights->IsDark(Room)) return false;
 	FState& S = G();
 	if (S.Rooms.ContainsByPredicate([&](const FRoomFx& R) { return R.Room == Room; })) return false;
-	FRoomFx R; R.Room = Room; R.Start = S.Now; R.Secs = bJump ? .45 : Secs; R.bJump = bJump;
+	FRoomFx R; R.Room = Room; R.Start = S.Now; R.Secs = bJump ? .45 : Secs; R.bJump = bJump; R.Serial = M->RoomLights->DarkSerialOf(Room);
 	S.Rooms.Add(R);
 	return true;
 }
@@ -260,7 +297,11 @@ void S47FeltEvents::OnOmen(US47Main* M, ES47OmenChannel Channel, const TCHAR* Wh
 	}
 	if (Channel == ES47OmenChannel::Hush && Said.StartsWith(TEXT("the crickets stopped")) && S.Now - S.HushAt >= HushGap && M->Audio && M->Audio->Night.IsValid())
 	{
-		S.HushAt = S.Now;
+		// REVIEW F6: the full silence follows the crickets really stopping for something; an ordinary yard gust gets it once a night, not every time
+		const int32 NightNo = M->Freeform ? FS47FreeformSession::NightOf(M->Freeform->Clock()) : 0;
+		if (!bReal && S.GustHushNight == NightNo) return;
+		if (!bReal) S.GustHushNight = NightNo;
+		S.HushAt = S.Now; S.HushUntil = S.Now + HushSecs;
 		FS47Ambience& Night = *M->Audio->Night;
 		// at once and to nothing, held HushSecs, then back over a few seconds; an ordinary gust leaves the indoor bed alone, as the soundscape does
 		if (bReal) Night.Hush(HushSecs, 0.0, .03, 3.0);
@@ -273,7 +314,7 @@ void S47FeltEvents::Step(US47Main* M, double Dt)
 {
 	using namespace S47FeltLocal;
 	FState& S = G();
-	if (!On()) { if (S.Any()) Release(M); return; }
+	if (!On()) { if (S.Any() || S.HushUntil > S.Now) Release(M); return; }
 	if (FMath::IsFinite(Dt) && Dt > 0) S.Now += FMath::Min(Dt, .25);
 	S.bCalm = M && M->Flow && M->Flow->bCalmFlash;
 	S.Pass.RemoveAll([&](const FPass& O) { return O.Until < S.Now; });
@@ -282,10 +323,12 @@ void S47FeltEvents::Step(US47Main* M, double Dt)
 	{
 		FRoomFx& R = S.Rooms[I];
 		const double T = S.Now - R.Start;
+		// REVIEW F4: another (the night operator, a world command) has put the room out or lit it since our last call: it is theirs now
+		if (!M || !M->RoomLights || M->RoomLights->DarkSerialOf(R.Room) != R.Serial) { S.Rooms.RemoveAt(I); continue; }
 		// out: dark for its seconds; a jump: dark .12 s, lit .2 s, dark .1 s, lit
 		const bool bDark = T < R.Secs && (!R.bJump || T < .12 || (T >= .32 && T < .42));
-		if (bDark != R.bDark && M && M->RoomLights) { M->RoomLights->SetDark(R.Room, bDark); R.bDark = bDark; }
-		if (T >= R.Secs) { if (R.bDark && M && M->RoomLights) M->RoomLights->SetDark(R.Room, false); S.Rooms.RemoveAt(I); }
+		if (bDark != R.bDark) { M->RoomLights->SetDark(R.Room, bDark); R.bDark = bDark; R.Serial = M->RoomLights->DarkSerialOf(R.Room); }
+		if (T >= R.Secs) { if (R.bDark) M->RoomLights->SetDark(R.Room, false); S.Rooms.RemoveAt(I); }
 	}
 }
 
@@ -293,8 +336,14 @@ void S47FeltEvents::Release(US47Main* M)
 {
 	using namespace S47FeltLocal;
 	FState& S = G();
-	for (const FRoomFx& R : S.Rooms) if (R.bDark && M && M->RoomLights) M->RoomLights->SetDark(R.Room, false);
+	// rooms relit only where the darkness is still ours (REVIEW F4)
+	for (const FRoomFx& R : S.Rooms) if (R.bDark && M && M->RoomLights && M->RoomLights->DarkSerialOf(R.Room) == R.Serial) M->RoomLights->SetDark(R.Room, false);
 	S.Rooms.Reset(); S.Lamps.Reset(); S.Pass.Reset();
+	// a held silence let go (REVIEW F6): the night's bed back at once
+	if (S.HushUntil > S.Now && M && IsValid(M->Audio) && M->Audio->Night.IsValid()) M->Audio->Night->Hush(0, 1, .3, .3);
+	S.HushUntil = -1; S.GustHushNight = MIN_int32;
+	// the Director's far figure hidden and its felt state let go (REVIEW F3)
+	if (M && M->Freeform && M->Freeform->Director) M->Freeform->Director->ResetFelt();
 }
 
 // ---------- self test ----------
@@ -332,6 +381,12 @@ bool S47FeltEvents::SelfTest(TArray<FString>& Lines)
 	const bool bSpot = FigureSpot(Eye, Fwd, Lit, Spot, &bLamp);
 	Check(bSpot && bLamp && Dist(Spot) >= FigNearM && Dist(Spot) <= FigFarM && InViewBand(Eye, Fwd, Spot, FigHalfDeg) && Level2D(Spot, Lit[0]) < FigLampBack + .01,
 		TEXT("observer: in front of the lamp 55 m ahead, at the edge of its light, 40-60 m off and in the view band (not the one behind nor the one off to the side)"));
+	TArray<FVector> Spots; TArray<bool> AtLamp;
+	FigureSpots(Eye, Fwd, Lit, Spots, AtLamp);
+	bool bSpotsOk = Spots.Num() == 6 && AtLamp.Num() == 6 && AtLamp[0] && !AtLamp[1];
+	for (const FVector& P : Spots) bSpotsOk &= Dist(P) >= FigNearM && Dist(P) <= FigFarM && InViewBand(Eye, Fwd, P, FigHalfDeg);
+	Check(bSpotsOk && ObserverKeptFar(1) && ObserverKeptFar(4) && !ObserverKeptFar(5),
+		TEXT("observer: the places to try, the lamp's first then five out in the dark, all 40-60 m and in the band; kept far before night 5 only"));
 	TArray<FVector> None;
 	const bool bAhead = FigureSpot(Eye, Fwd, None, Spot, &bLamp);
 	Check(bAhead && !bLamp && FMath::Abs(Dist(Spot) - 50) < .01 && InViewBand(Eye, Fwd, Spot, 1) && !FigureSpot(Eye, FVector(0, 1, 0), None, Spot),
@@ -358,15 +413,19 @@ bool S47FeltEvents::SelfTest(TArray<FString>& Lines)
 	const FVector LampThree(5, 4, -9);
 	LampOut(LampThree, 3.5); LampSwing(LampThree, 4, 7);
 	G().Now += 1.5;
-	const float KOn = LampFactor(S47Three::ToUE(LampThree)), KOther = LampFactor(S47Three::ToUE(FVector(40, 4, -9)));
+	// the on half with the switch forced on (REVIEW F8), the off half with it 0, then it is put back as it was
 	const int32 Was = Var ? Var->GetInt() : 1;
+	if (Var) Var->Set(1, ECVF_SetByCode);
+	const bool bOnTaken = On();
+	const float KOn = bOnTaken ? LampFactor(S47Three::ToUE(LampThree)) : 0.f, KOther = bOnTaken ? LampFactor(S47Three::ToUE(FVector(40, 4, -9))) : 1.f;
+	const FRotator SwOn = bOnTaken ? LampSway(S47Three::ToUE(LampThree)) : FRotator(1, 0, 0);
 	if (Var) Var->Set(0, ECVF_SetByCode);
 	const bool bOffTaken = !On(); // (a console setting outranks the code's: then the off half is not asked)
 	const float KOff = bOffTaken ? LampFactor(S47Three::ToUE(LampThree)) : 1.f;
 	const FRotator SwOff = bOffTaken ? LampSway(S47Three::ToUE(LampThree)) : FRotator::ZeroRotator;
 	if (Var) Var->Set(Was, ECVF_SetByCode);
 	G() = Keep;
-	Check(Var && KOn == 0.f && KOther == 1.f && KOff == 1.f && SwOff.IsNearlyZero(),
+	Check(Var && KOn == 0.f && KOther == 1.f && !SwOn.IsNearlyZero() && KOff == 1.f && SwOff.IsNearlyZero(),
 		TEXT("s47.events.Felt 0: a lamp put out and swung stays exactly as its owner has it (factor 1, no swing); 1: out, and only that lamp"));
 	return bOk;
 }

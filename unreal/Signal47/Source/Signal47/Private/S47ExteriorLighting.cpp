@@ -454,6 +454,8 @@ void AS47Web::UpdateExteriorLighting()
 		// FELT-EVENTS-20261204: the steps on the roof shake the lamp: its cone swings and settles, then is put back exactly as it was
 		{
 			static TMap<TWeakObjectPtr<USpotLightComponent>, FRotator> SwayBase;
+			// REVIEW F5: entries of lights gone (a rebuilt web) dropped
+			if (SwayBase.Num() > 0) for (auto It = SwayBase.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 			const FRotator Sway = S47FeltEvents::LampSway(L->GetComponentLocation());
 			FRotator* Base = SwayBase.Find(L);
 			if (!Sway.IsNearlyZero(1e-3f)) { if (!Base) Base = &SwayBase.Add(L, L->GetComponentRotation()); L->SetWorldRotation(*Base + Sway); }

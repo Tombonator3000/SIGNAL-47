@@ -82,9 +82,11 @@ bool FS47RoomLights::SetDark(const FString& Room,bool bDark)
 {
  const int32 I=IndexOf(Room);
  if(!bActive||I<0)return false;
- Darkened[I]=bDark;Apply();
+ Darkened[I]=bDark;++DarkSerial[I];Apply();
  return true;
 }
+int32 FS47RoomLights::DarkSerialOf(const FString& Room) const{const int32 I=IndexOf(Room);return I<0?-1:DarkSerial[I];}
+bool FS47RoomLights::IsDark(const FString& Room) const{const int32 I=IndexOf(Room);return I>=0&&Darkened[I];}
 bool FS47RoomLights::ManualEnabled(const FString& Room) const
 {const int32 I=IndexOf(Room);return I<0||Enabled[I];}
 bool FS47RoomLights::EventLightMatches(const FString& Room,int32 Serial) const

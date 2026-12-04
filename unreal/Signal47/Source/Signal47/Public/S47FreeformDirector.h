@@ -86,7 +86,9 @@ public:
  // The low lights' visits in the dark. A developer run keeps to the dusk unless a test asks, as with the dice above.
  void TestOrbNight(bool bOn){bTestOrbNight=bOn;}
  // Where one low light is on this visit's flight, and the stop it is holding at (-1 between them).
- // FELT-EVENTS-20261204 (s47.events.Felt): the observer kept far (before near contact is allowed): 2 its figure stands (Out: its feet), 1 not
+ // FELT-EVENTS-20261204 (REVIEW F3): the far figure hidden and the felt state let go (Stop, S47FeltEvents::Release)
+ void ResetFelt();
+ // FELT-EVENTS-20261204 (s47.events.Felt): the observer kept far (before night 5): 2 its figure stands (Out: its feet), 1 not
  // yet (Out: the anchor), 0 not so (the old visit, a body may come near)
  int32 FeltObserver(FVector& Out)const{if(Felt.Event!=TEXT("observer")||Event!=TEXT("observer")||!Felt.bFar)return 0;Out=Felt.FigAge>=0?Felt.FigAt:Anchor;return Felt.FigAge>=0?2:1;}
  FVector OrbAt(int32 Index=0)const{return FeltOrb(S47SaroAnchors::OrbDrawn(IncidentSerial,Anchor,Age,Index,DuskOrb.VisitSeed()),Index);} // (FELT-EVENTS-20261204: FeltOrb, nearer and in the view band with s47.events.Felt) // (ANCHOR-SARO-20261203: FS47DuskOrb::Position unless saro:ctrl_window holds this visit)
@@ -468,10 +470,11 @@ private:
   FString Event;                                  // the event this belongs to (cleared when another starts)
   FVector OrbEye=FVector::ZeroVector;bool bOrbEye=false,bOrbHeld=false,bOrbLogged=false; // dusk_orb: where the player's eyes were when the lights came
   int32 Steps=0;bool bRoofLogged=false;           // roof_steps: steps heard so far
-  double FigAge=-1,FigSeen=0;bool bFigTried=false,bFigLamp=false,bFigNear=false,bFigLogged=false,bFar=false;FVector FigAt=FVector::ZeroVector; // observer
+  double FigAge=-1,FigSeen=0;bool bFigTried=false,bFigLamp=false,bFigLogged=false,bFar=false;FVector FigAt=FVector::ZeroVector; // observer
  };
  FFelt Felt;
- TSharedPtr<class FS47CardSilhouette> FeltFigure; // the observer's far figure (made once)
+ TSharedPtr<class FS47CardSilhouette> FeltFigure; // the observer's far figure (made once per web)
+ TWeakObjectPtr<class AS47Web> FeltFigureWeb;     // the web it was made under (a rebuilt web: made again)
  FVector FeltOrb(const FVector& Drawn,int32 Index)const;
  void StepFelt(double Dt);
  void FeltRoofStep(FVector& StepAt,float& Gain,float& Lp);
