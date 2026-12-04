@@ -393,8 +393,18 @@ void FS47SaroArrival::Update()
   // raise (a fog pocket or the lamp lift).
   // (FOG-TUNE2: eased back to the built .15 as the ground fog comes in, S47Atmos::GroundLampTame; what it set itself it may lower again)
   const float Haze=S47Atmos::GroundLampTame(FS47SaroLight::PackHaze(.15f),.15f);
-  if(Haze>.15f){if(ParkingHazeSet<0.f?L->VolumetricScatteringIntensity<Haze-.002f:FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,ParkingHazeSet,.002f)&&!FMath::IsNearlyEqual(Haze,ParkingHazeSet,.002f))L->SetVolumetricScatteringIntensity(Haze);if(L->bCastVolumetricShadow)L->SetCastVolumetricShadow(false);ParkingHazeSet=Haze;}
-  else if(ParkingHazeSet>=0.f){if(FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,ParkingHazeSet,.002f))L->SetVolumetricScatteringIntensity(.15f);if(!L->bCastVolumetricShadow)L->SetCastVolumetricShadow(true);ParkingHazeSet=-1.f;}
+  // (ParkingHazeSet: the value this code last WROTE, -1 when it holds nothing. It is ours while the light still has exactly that; then it
+  // follows the wanted value. Not ours: it is raised only, never lowered from under another owner; a value changed by someone else is theirs.)
+  const float Cur=L->VolumetricScatteringIntensity;
+  const bool bOurs=ParkingHazeSet>=0.f&&FMath::IsNearlyEqual(Cur,ParkingHazeSet,.002f);
+  if(ParkingHazeSet>=0.f&&!bOurs)ParkingHazeSet=-1.f; // (another owner took it)
+  if(Haze>.15f)
+  {
+   const bool bWrite=bOurs?!FMath::IsNearlyEqual(Cur,Haze,.0005f):Cur<Haze-.002f;
+   if(bWrite){L->SetVolumetricScatteringIntensity(Haze);ParkingHazeSet=Haze;}
+   if(ParkingHazeSet>=0.f&&L->bCastVolumetricShadow)L->SetCastVolumetricShadow(false);
+  }
+  else if(bOurs){L->SetVolumetricScatteringIntensity(.15f);if(!L->bCastVolumetricShadow)L->SetCastVolumetricShadow(true);ParkingHazeSet=-1.f;}
  }
  // SARO-PACK-20261203: the parking pack's lens halo, as the other packs' (S47LampLift's share of the lens's glow, s47.look.LampLiftWallHalo;
  // flat on the lens face and gone near its plane, FS47SaroLight::HaloFaceAt; BaseSizeX is the sprite's height, BaseSizeY its width)
