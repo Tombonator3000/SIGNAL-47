@@ -1625,13 +1625,21 @@ int32 SS47FieldMap::OnPaint(const FPaintArgs& Args, const FGeometry& G, const FS
 			const FVector2f Size = FPen::Measure(Job.Text, Pencil(26));
 			static const FVector2f Offsets[] = { FVector2f(34, -30), FVector2f(34, 30), FVector2f(-34, -30), FVector2f(-34, 30), FVector2f(34, -64), FVector2f(-34, -64), FVector2f(34, 64), FVector2f(-34, 64), FVector2f(60, -100), FVector2f(-60, 100) };
 			FVector2f Corner = Spot + Offsets[0]; bool bLeft = false;
-			for (const FVector2f& Off : Offsets)
+			// The words stay inside the sheet: a side that would cross an edge is skipped (flipped to the other side of the mark); only if
+			// none fits clear of the other words is the first one that fits the sheet taken, and the words may then overlap.
+			auto InSheet = [&Size](const FVector2f& TopLeft) { return S47FieldMapLocal::InFrame(FVector2D(TopLeft.X, TopLeft.Y - 2.f), 2) && S47FieldMapLocal::InFrame(FVector2D(TopLeft.X + Size.X, TopLeft.Y + Size.Y + 2.f), 2); };
+			bool bPlaced = false; int32 Fallback = INDEX_NONE;
+			for (int32 Oi = 0; Oi < UE_ARRAY_COUNT(Offsets) && !bPlaced; ++Oi)
 			{
+				const FVector2f& Off = Offsets[Oi];
 				const bool bL = Off.X < 0;
 				const FVector2f TopLeft = Spot + Off - FVector2f(bL ? Size.X : 0.f, Size.Y * .5f);
+				if (!InSheet(TopLeft)) continue;
 				const FBox2f Want(TopLeft - FVector2f(4, 2), TopLeft + Size + FVector2f(4, 2));
-				if (!Written.ContainsByPredicate([&Want](const FBox2f& Had) { return Had.Intersect(Want); })) { Corner = Spot + Off; bLeft = bL; Written.Add(Want); break; }
+				if (!Written.ContainsByPredicate([&Want](const FBox2f& Had) { return Had.Intersect(Want); })) { Corner = Spot + Off; bLeft = bL; Written.Add(Want); bPlaced = true; }
+				else if (Fallback == INDEX_NONE) Fallback = Oi;
 			}
+			if (!bPlaced && Fallback != INDEX_NONE) { Corner = Spot + Offsets[Fallback]; bLeft = Offsets[Fallback].X < 0; }
 			Pen.Lines(Pen.Circle(Spot, 5, 16), Blue, 1.8f, LPencil);
 			const FVector2f From = Corner + FVector2f(bLeft ? 4.f : -4.f, 0);
 			Pen.Lines({ From, Spot + (From - Spot).GetSafeNormal() * 7.f }, Blue, 1.6f, LPencil);
