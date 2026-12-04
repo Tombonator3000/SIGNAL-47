@@ -29,7 +29,7 @@ class US47Main;
 // Waits for the player (it begins only on the drive home; night 15 stands until seen). Not on a night something big holds: a week's case's
 // night (FS47WeekCase::WeekCaseNightHolds), the big night's (FS47Happenings::BigOwns), an event on the ground (EventOn), nor while another
 // loud act is in progress or the night's book says no (S47LoudSlots::May, ESys::Glimpse, its key Key/KeyBreak: CostFor 1 a light far off,
-// 2 the one over SARO). Logged "S47: gate light: ...", and one gaze line ("night:gate_light").
+// 2 the one over SARO; the night shape lets both through in its Home phase). Logged "S47: gate light: ...", and one gaze line (Key).
 // What it has done lives in memory for the game being played (by its seed), as the road anchors' rests: a Continue may give a night's
 // light again (not night 15's window once it was used: that rest is saved with the Director).
 // s47.night.GateLight (1): as above. 0: nothing of it.
@@ -55,8 +55,10 @@ namespace S47GateLight
 	inline constexpr double HiddenDeg = 55;              // it takes its place only this far off the view (or after ShowAnywayS)
 	inline constexpr double ShowAnywayS = 20;
 	inline constexpr double LostAfterS = 45;             // the truck stopped this long away from the gate: it goes up
-	inline const TCHAR* const Key = TEXT("night:gate_light");
-	inline const TCHAR* const KeyBreak = TEXT("night:gate_light_15");
+	// (the keys say "follow": S47NightShape::Chase; and S47NightShape::Permits lets them through on the way home, IsKey)
+	inline const TCHAR* const Key = TEXT("night:gate_light_follow");
+	inline const TCHAR* const KeyBreak = TEXT("night:gate_light_follow_break");
+	SIGNAL47_API bool IsKey(const FString& What);
 
 	// ---- the pure rules ----
 	// The learning nights for a game's seed: two or three of 9, 10, 11 and 14, ascending, at least one no later than LearnedBy.

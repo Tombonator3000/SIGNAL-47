@@ -13,6 +13,9 @@
 #include "S47Mirrors.h"
 #include "S47NightLog.h"
 #include "S47NightPage.h"
+#include "S47NightBudget.h"
+#include "S47NightShape.h"
+#include "S47NightTally.h"
 #include "S47OpenLand.h"
 #include "S47PhotoGaze.h"
 #include "S47RoadAnchors.h"
@@ -82,6 +85,8 @@ namespace S47GateLightLocal
 		bool bLast = false;
 		FString Area;
 		EForm Forced = EForm::None;
+		int32 FormNight = 0;
+		EForm FormTonight = EForm::None;
 	};
 	FRun& Run() { static FRun R; return R; }
 
@@ -156,7 +161,7 @@ namespace S47GateLightLocal
 		A.Glow = G.Basic(Pale, TEXT("M_WebGlow"));
 		if (A.Glow) { A.Glow->SetScalarParameterValue(TEXT("Brightness"), 0.f); A.Halo = G.Sprite(&G.Root(), A.Glow, FVector::ZeroVector); }
 		if (S47CraftBody::On()) A.Craft = MakeUnique<FS47CraftBody>();
-		A.Lamp = MakeLamp(M);
+		if (A.Form == EForm::Break) A.Lamp = MakeLamp(M); // (only night 15 comes down near SARO)
 		G.AddToScene();
 		G.SetVisible(false);
 	}
@@ -240,6 +245,23 @@ namespace S47GateLightLocal
 		return Best;
 	}
 
+	// Why the night's book said no, as it decides: the night's shape (its phase), another loud act in progress, or the points and the count.
+	FString RefusalCause(EForm Form, const TCHAR* What)
+	{
+		using S47NightShape::EPhase;
+		if (S47NightShape::On())
+		{
+			const EPhase P = S47NightShape::Now();
+			if (P == EPhase::Quiet || P == EPhase::Afterglow) return FString::Printf(TEXT("the night's shape is in %s"), S47NightShape::PhaseName(P));
+			if (P == EPhase::Signs || P == EPhase::Journey)
+				return FString::Printf(TEXT("the night's shape is in %s (%s)"), S47NightShape::PhaseName(P), Form == EForm::Break ? TEXT("signs only, and this one costs 2") : TEXT("signs only while the Peak's act is kept"));
+		}
+		if (S47NightTally::Busy()) return TEXT("another loud act is in progress");
+		const S47LoudSlots::FNight& B = S47LoudSlots::Tonight();
+		const S47NightBudget::FCost C = S47NightBudget::CostOf(S47LoudSlots::ESys::Glimpse, What);
+		return FString::Printf(TEXT("the night's book: it costs %d, %d of %d spent, %d of %d acts"), C.Points, B.Spent, B.Budget, B.Used, S47NightShape::CapOf(B));
+	}
+
 	void Note(US47Main* M, const FString& Line)
 	{
 		FS47FreeformSession* F = M ? M->Freeform.Get() : nullptr;
@@ -305,6 +327,8 @@ namespace S47GateLightLocal
 			const FVector2D T = TrailAt(Truck, Dir, A.Back, A.Side);
 			A.L = FVector(T.X, RefY + A.Up, T.Y);
 			A.Phase = EPhase::Follow;
+			// (review: the window is taken now, so nothing else takes it on the way home and the gate finds it gone)
+			if (Form == EForm::Break) S47SaroAnchors::Use(S47SaroAnchors::EAnchor::CtrlWindow, Seed, Night);
 			UE_LOG(LogTemp, Display, TEXT("S47: gate light: night %d, %s: the truck is on its way home, %.0f m from the gate; a light takes its place behind it%s"), Night, FormName(Form),
 				FVector2D::Distance(Truck, GateRoad()), bForced ? TEXT(" (F10)") : TEXT(""));
 		}
@@ -400,6 +424,8 @@ const TCHAR* S47GateLight::WhyNot(const FAsk& A)
 
 bool S47GateLight::StandOver(double SeenFor, double NightHour) { return (SeenFor >= 0 && SeenFor >= ShowS) || NightHour >= UntilHour; }
 
+bool S47GateLight::IsKey(const FString& What) { return What == Key || What == KeyBreak; }
+
 bool S47GateLight::CostFor(const FString& What, int32& OutPoints, int32& OutEarliest)
 {
 	if (What == KeyBreak) { OutPoints = 2; OutEarliest = BreakNight; return true; }
@@ -434,7 +460,11 @@ void S47GateLight::StepFrame(US47Main* M, double Dt)
 	const double Clock = F->Clock();
 	const int32 Seed = F->Seed(), Night = FS47FreeformSession::NightOf(Clock);
 	const double NightHour = FS47Happenings::NightHour(Clock);
-	if (!R.bSeeded || R.Seed != Seed) { R = FRun(); R.Seed = Seed; R.bSeeded = true; }
+	if (!R.bSeeded || R.Seed != Seed)
+	{
+		if (A.Phase != EPhase::None) End(M, A, TEXT("another game (seed)"));
+		R = FRun(); R.Seed = Seed; R.bSeeded = true;
+	}
 	// (a Continue, or a load: the clock went back; whatever stood is dropped)
 	if (R.LastClock >= 0 && Clock < R.LastClock - 1.) { if (A.Phase != EPhase::None) End(M, A, TEXT("the clock went back (Continue)")); R.bLast = false; R.ApproachFor = 0; }
 	R.LastClock = Clock;
@@ -488,8 +518,10 @@ void S47GateLight::StepFrame(US47Main* M, double Dt)
 		}
 		else
 		{
+			if (Night < FirstNight || Night > BreakNight || !bDrive || !HourOpen(NightHour)) return; // (the cheap refusals first, nothing made)
+			if (R.FormNight != Night) { R.FormNight = Night; R.FormTonight = FormFor(Seed, Night); }
 			FAsk Ask;
-			Ask.Form = FormFor(Seed, Night); Ask.bDoneTonight = R.Done.Contains(Night); Ask.NightHour = NightHour;
+			Ask.Form = R.FormTonight; Ask.bDoneTonight = R.Done.Contains(Night); Ask.NightHour = NightHour;
 			Ask.bDriving = bDrive; Ask.Speed = Speed; Ask.GateM = GateM; Ask.ApproachFor = R.ApproachFor;
 			if (Ask.Form == EForm::None || Ask.bDoneTonight || !HourOpen(NightHour) || !bDrive) return; // (the cheap refusals, quietly)
 			Ask.bWeekCase = FS47WeekCase::WeekCaseNightHolds(M);
@@ -509,7 +541,7 @@ void S47GateLight::StepFrame(US47Main* M, double Dt)
 			const TCHAR* What = Ask.Form == EForm::Break ? KeyBreak : Key;
 			if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, NightHour, false, What))
 			{
-				if (R.RefusedNight != Night) { R.RefusedNight = Night; UE_LOG(LogTemp, Display, TEXT("S47: gate light: night %d, on the way home, the night's loud book says not now (%s)"), Night, *S47LoudSlots::Readout()); }
+				if (R.RefusedNight != Night) { R.RefusedNight = Night; UE_LOG(LogTemp, Display, TEXT("S47: gate light: night %d, on the way home, refused: %s (%s)"), Night, *RefusalCause(Ask.Form, What), *S47LoudSlots::Readout()); }
 				return;
 			}
 			Begin(M, Ask.Form, Seed, Night, false, true, Truck, R.Dir, Area, RefY);
@@ -553,7 +585,6 @@ void S47GateLight::StepFrame(US47Main* M, double Dt)
 			A.HaltDir = R.Dir.GetSafeNormal();
 			if (A.Form == EForm::Break)
 			{
-				S47SaroAnchors::Use(S47SaroAnchors::EAnchor::CtrlWindow, Seed, A.Night);
 				BeginCross(A, Area);
 				Go(EPhase::Cross);
 				UE_LOG(LogTemp, Display, TEXT("S47: gate light: night %d, the truck at the gate; the light does not stop (%.1f km followed)"), A.Night, A.Followed / 1000.);
@@ -717,6 +748,18 @@ bool S47GateLight::SelfTest(TArray<FString>& Lines)
 	{
 		Check(!StandOver(-1, 24.) && !StandOver(1., 25.) && StandOver(ShowS, 25.) && StandOver(-1, UntilHour) && !StandOver(-1, 28.9),
 			TEXT("night 15 stands at the window until seen from the desk (then 3 s and out) or until 05:30 unseen"));
+	}
+	// 6b. the night's shape lets both keys through on the way home (Home), whatever the Peak was, and they never make the night a chase
+	{
+		using S47NightShape::EPhase;
+		S47NightShape::FCtx Cx; // (bChase false: the Peak's act was not a chase)
+		const auto Lets = [&Cx](EPhase P, const TCHAR* What) { return S47NightShape::Permits(true, P, S47LoudSlots::ESys::Glimpse, What, false, Cx); };
+		const bool bHome = Lets(EPhase::Home, Key) && Lets(EPhase::Home, KeyBreak);
+		const bool bPeak = Lets(EPhase::Peak, Key) && Lets(EPhase::Peak, KeyBreak);
+		const bool bQuiet = !Lets(EPhase::Quiet, Key) && !Lets(EPhase::Afterglow, KeyBreak);
+		const bool bOthers = !Lets(EPhase::Home, TEXT("town:gas_forecourt")) && !Lets(EPhase::Home, TEXT("night:gate_light_other"));
+		Check(bHome && bPeak && bQuiet && bOthers && S47NightShape::Chase(S47LoudSlots::ESys::Glimpse, Key) && IsKey(KeyBreak) && !IsKey(TEXT("night:gate_light")),
+			FString::Printf(TEXT("the night's shape lets %s and %s through in Home (and the Peak), not in Quiet or the Afterglow; no other glimpse in Home"), Key, KeyBreak));
 	}
 	// 6. its cost in the night's book: 1 far off, 2 over SARO
 	{
