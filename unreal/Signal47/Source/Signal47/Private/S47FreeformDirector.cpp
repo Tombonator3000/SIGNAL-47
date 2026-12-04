@@ -970,6 +970,14 @@ bool FS47FreeformDirector::PeakStart(const FString& Id,const FVector* Ground,dou
 {
  if(!M||!M->Freeform||!M->Web){Why=TEXT("no session");return false;}
  if(!Event.IsEmpty()){Why=FString::Printf(TEXT("the director's %s is under way"),*Event);return false;}
+ // (review 1) Start(Forced) passes the guards a night's own start keeps: asked here, and the caller tries again later. At the wheel (or
+ // anywhere no save can be written) it waits until the player is out of the truck; the director's rest after an event and a test's hush.
+ if(!M->Flow||!M->Flow->FreeformSaveBlock().IsEmpty()){Why=TEXT("no save now (at the wheel): it waits until the player is out of the truck");return false;}
+ if(ActiveTime<RestUntil||bTestHush){Why=TEXT("the director rests after its last event");return false;}
+ // (review 2) and the holds: the week's case on the farm or at its place, a planned mission's scene, the dark
+ if(FS47WeekCase::HoldsFarm(M)||FS47WeekCasePost::HoldsPlace(M)||FS47WeekCase::Holds(M)){Why=TEXT("the week's case holds the night");return false;}
+ if(Missions&&Missions->HoldsSlot()){Why=TEXT("a planned mission's scene holds the event place");return false;}
+ {const double Hd=FMath::Fmod(FMath::Max(0.,M->Freeform->Clock()),86400.)/3600.;if(!(Hd>=19||Hd<6)){Why=TEXT("not in the dark");return false;}}
  const bool bLights=Id==TEXT("town_lights");
  if(!bLights&&Id!=TEXT("response_lights")){Why=TEXT("not a Peak act");return false;}
  if(bLights&&(!Ground||!FMath::IsFinite(Ground->X)||!FMath::IsFinite(Ground->Y)||!FMath::IsFinite(Ground->Z)||Place.IsEmpty()||LightPlacePoint(Place).IsZero())){Why=TEXT("no place to name the lights after");return false;}

@@ -21,6 +21,8 @@
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
 
 namespace S47PeakComesLocal
 {
@@ -33,6 +35,7 @@ namespace S47PeakComesLocal
 	TArray<FVector> PcPoints;
 	double PcWatched = 0, PcDist = 0;
 	bool bPcFollowWatch = false;
+	S47PeakComes::EAct PcLastAct = S47PeakComes::EAct::None; // the act the last delivery started
 	TSet<FString> PcSaid; int32 PcSaidNight = 0;
 
 	FString PcClock(double Clock)
@@ -61,6 +64,19 @@ namespace S47PeakComesLocal
 			const double Fl = M->Player->Floor(Out.X, Out.Z);
 			if (FMath::IsFinite(Fl)) Y = Fl;
 		}
+		// (review 4) beyond the walker's reach the road's terrain table knows no mesa: the world's own ground under the point, traced down
+		// from high over it (the first blocking hit on Visibility), when this world has it there
+		if (M && M->Web && FMath::IsFinite(Y))
+			if (UWorld* W = M->Web->GetWorld())
+			{
+				FHitResult Hit;
+				FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PeakGround), false);
+				if (W->LineTraceSingleByChannel(Hit, S47Three::ToUE(FVector(Out.X, Y + 600., Out.Z)), S47Three::ToUE(FVector(Out.X, Y - 300., Out.Z)), ECC_Visibility, Q) && Hit.bBlockingHit)
+				{
+					const double TY = S47Three::ToThree(Hit.ImpactPoint).Y;
+					if (FMath::IsFinite(TY)) Y = TY;
+				}
+			}
 		Out.Y = Y;
 		return FMath::IsFinite(Y);
 	}
@@ -84,7 +100,8 @@ namespace S47PeakComesLocal
 		const FVector2D Scene(M->Player->Pos.X, M->Player->Pos.Z);
 		const bool bAtSaro = Area == TEXT("saro") && Scene.Size() < S47NightShape::SaroM;
 		const bool bIndoors = FS47FieldRadio::InSaroBuilding(M);
-		const EAct Act = ActFor(bAtSaro, bIndoors, Seed, Night);
+		// (review 5) the follow-up is the first act's, wherever the player is now
+		const EAct Act = bFollow && PcLive.Act != EAct::None ? PcLive.Act : ActFor(bAtSaro, bIndoors, Seed, Night);
 		const FString Id = ActId(Act);
 		const double H = S47NightShape::HourOf(Clock);
 		// The loud book as for any light act (the budget, the count, another act in progress, the shape; near contact never: these are lights
@@ -102,7 +119,7 @@ namespace S47PeakComesLocal
 			Fwd.Normalize();
 			const double Lift = LiftFor(Seed, Night);
 			const FVector2D Eye2(Cam.Pos.X, Cam.Pos.Z);
-			// The seed's point, or (a mesa or a wall in the way) up to three more of its draws; the first is kept when none is clear
+			// The seed's point, or (a mesa or a wall in the way) up to three more of its draws; (review 4) none clear: not now, tried again
 			bool bHave = false;
 			for (uint32 Salt = bFollow ? 8u : 0u; Salt < (bFollow ? 12u : 4u); ++Salt)
 			{
@@ -113,15 +130,12 @@ namespace S47PeakComesLocal
 				if (!S47OpenLand::RoadOf(Area, P.X, P.Y, Rx, Rz) || !PcGround(M, Area, Rx, Rz, G)) continue;
 				const FS47EventPlace* Near = F->EventPlaces ? F->EventPlaces->NearestTo(FVector2D(Rx, Rz), 20000.) : nullptr;
 				if (!Near) continue;
-				const bool bClear = PcClear(M, Cam.Pos, G + FVector(0, Lift, 0));
-				if (!bHave || bClear)
-				{
-					bHave = true; Ground = G; Dist = D; Off = O; Place = Near->Id; Title = Near->Title;
-					Mid = G + FVector(0, Lift, 0);
-				}
-				if (bClear) break;
+				if (!PcClear(M, Cam.Pos, G + FVector(0, Lift, 0))) continue;
+				bHave = true; Ground = G; Dist = D; Off = O; Place = Near->Id; Title = Near->Title;
+				Mid = G + FVector(0, Lift, 0);
+				break;
 			}
-			if (!bHave) { PcSayOnce(Night, FString::Printf(TEXT("not now: no ground ahead in %s to hang the lights over"), *Area)); return false; }
+			if (!bHave) { PcSayOnce(Night, FString::Printf(TEXT("not now: no clear ground ahead in %s to hang the lights over (a mesa, a wall)"), *Area)); return false; }
 			bGood = F->Director->PeakStart(Id, &Ground, Lift, Place, Fail);
 		}
 		else
@@ -130,6 +144,7 @@ namespace S47PeakComesLocal
 			if (bGood) { Mid = F->Director->EventAnchor(); Dist = FVector::Dist(Cam.Pos, Mid); Title = TEXT("SARO"); Place = TEXT("saro"); }
 		}
 		if (!bGood) { PcSayOnce(Night, FString::Printf(TEXT("%s not started: %s"), *Id, *Fail)); return false; }
+		PcLastAct = Act;
 		S47LoudSlots::Took(S47LoudSlots::ESys::Light, Night, false, Id); // (the director's S47LightAct::Note says it too: the same claim)
 		if (bFollow && M->Audio && M->Audio->Night) M->Audio->Night->CoyotesFrom(Cam.Pos, Ground.IsZero() ? Mid : Ground + FVector(0, 1, 0));
 		const FString Where = FString::Printf(TEXT("%s toward %s"), *Area, *Title);
@@ -234,7 +249,8 @@ void S47PeakComes::Frame(US47Main* M)
 	using namespace S47PeakComesLocal;
 	if (!On() || !M || !M->IsFreeform() || !M->Freeform.IsValid() || !M->Player) return;
 	FS47FreeformSession* F = M->Freeform.Get();
-	if (!F->Active() || F->InTutorial()) return;
+	// (review 3) only with the night's rules live: a developer night has no Hive, no book and no budget to answer to
+	if (!F->Active() || F->InTutorial() || !F->RulesLive()) return;
 	const double Clock = F->Clock();
 	if (!FMath::IsFinite(Clock)) return;
 	const S47NightShape::FShape& Sh = S47NightShape::Live();
@@ -251,7 +267,7 @@ void S47PeakComes::Frame(US47Main* M)
 	if (PcDeliver(M, Night, Clock, bFollow, Why))
 	{
 		if (bFollow) PcLive.bFollowed = true;
-		else { PcLive.bDelivered = true; PcLive.DeliveredAt = Clock; }
+		else { PcLive.bDelivered = true; PcLive.DeliveredAt = Clock; PcLive.Act = PcLastAct; }
 		PcLive.NextTry = -1;
 	}
 	else PcLive.NextTry = Clock + RetryS;
@@ -287,14 +303,17 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 	{
 		const bool bOnNow = Pass == 0;
 		FShape S; FState St; St.Night = 1;
-		int32 Delivered = 0, Follows = 0; double At = -1, FollowedAt = -1;
+		int32 Delivered = 0, Follows = 0; double At = -1, FollowedAt = -1; bool bPeakAt22 = false, bWas2159 = true;
 		const int32 Seed = 4711;
 		for (int32 Mn = 18 * 60; Mn <= 28 * 60; ++Mn)
 		{
 			const double Hour = Mn / 60.;
-			FIn In; In.Clock = Clk(1, Hour); In.bPlayer = true; In.bAtSaro = Hour < 21.; In.Area = In.bAtSaro ? TEXT("saro") : TEXT("road"); In.Pos = FVector2D(0, 300 * (Hour - 21.));
+			// (review 10) the player stands out on the road all evening, never drawn, never arriving: Journey from dusk, the clock's Peak at 22:00
+			FIn In; In.Clock = Clk(1, Hour); In.bPlayer = true; In.bAtSaro = false; In.Area = TEXT("road"); In.Pos = FVector2D(0, 900);
 			In.Cap = 1; In.Used = Delivered > 0 ? 1 : 0;
 			S.Step(In);
+			if (Mn == 22 * 60) bPeakAt22 = S.Phase == EPhase::Peak && FMath::IsNearlyEqual(S.Since, Clk(1, 22.), 1e-6) && S.Why.Contains(TEXT("22:00")) && !S.bArrived && !S.bDrawn;
+			if (Mn == 22 * 60 - 1) bWas2159 = S.Phase == EPhase::Journey;
 			const EStep Step = Next(bOnNow, St, S.Phase, S.Phase == EPhase::Peak ? S.Since : -1., In.Clock, S.bPeakSpent, false);
 			if (Step == EStep::Deliver)
 			{
@@ -307,6 +326,7 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 		const double PeakAt = Clk(1, 22.);
 		if (bOnNow)
 		{
+			Check(bPeakAt22 && bWas2159, TEXT("the test's night: still the Journey at 21:59, the clock's Peak exactly at 22:00 out (no arrival, not drawn)"));
 			Check(Delivered == 1 && At >= PeakAt + WaitS - 1. && At <= PeakAt + WaitS + 61., FString::Printf(TEXT("a clock Peak at 22:00 with the player out and nothing granted brings one act at 22:20 (%d at %s)"), Delivered, *S47PeakComesLocal::PcClock(At)));
 			Check(Follows == 1 && FollowedAt - At >= FollowMinS - 1. && FollowedAt - At <= FollowMaxS + 61., FString::Printf(TEXT("missed, one follow-up 10 to 15 minutes later and never a second (%d, %.1f min after)"), Follows, (FollowedAt - At) / 60.));
 		}
@@ -349,14 +369,21 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 		const S47NightBudget::FCost Over = S47NightBudget::CostOf(S47LoudSlots::ESys::Light, ActId(EAct::SaroLights));
 		const bool bCost = Far.Points == 1 && Over.Points == 2 && !S47NightBudget::Near(Far) && !S47NightBudget::Near(Over) && Far.Earliest <= 1 && Over.Earliest <= 1
 			&& !S47NightBudget::TooEarly(Far, 1, 20.5) && !S47NightBudget::TooEarly(Over, 1, 20.5) && MinM >= 150.;
-		S47LoudSlots::FNight Fresh; Fresh.Begin(1, S47LoudSlots::Slots(1), nullptr, false);
-		S47LoudSlots::FNight Spent; Spent.Begin(1, S47LoudSlots::Slots(1), nullptr, false);
-		for (int32 I = 0; I < 4; ++I) Spent.Took(S47LoudSlots::ESys::Trope, FString::Printf(TEXT("x%d"), I), false);
-		const bool bBook = Fresh.May(S47LoudSlots::ESys::Light, ActId(EAct::Lights), 22.4, false) && !Spent.May(S47LoudSlots::ESys::Light, ActId(EAct::Lights), 22.4, false);
+		// (review 10) both books set explicitly: the slots (bPoints off) and the points (night 1's budget, bPoints on)
+		bool bBook = true;
+		for (int32 Points = 0; Points < 2; ++Points)
+		{
+			S47LoudSlots::FNight Fresh; Fresh.Begin(1, S47LoudSlots::Slots(1), nullptr, false);
+			S47LoudSlots::FNight Spent; Spent.Begin(1, S47LoudSlots::Slots(1), nullptr, false);
+			if (Points) { Fresh.UseBudget(S47NightBudget::BudgetFor(1, false)); Spent.UseBudget(S47NightBudget::BudgetFor(1, false)); }
+			else { Fresh.bPoints = false; Spent.bPoints = false; }
+			for (int32 I = 0; I < 4; ++I) Spent.Took(S47LoudSlots::ESys::Trope, FString::Printf(TEXT("x%d"), I), false);
+			bBook &= Fresh.bPoints == (Points != 0) && Fresh.May(S47LoudSlots::ESys::Light, ActId(EAct::Lights), 22.4, false) && !Spent.May(S47LoudSlots::ESys::Light, ActId(EAct::Lights), 22.4, false);
+		}
 		const bool bWhich = ActFor(true, true, 5, 1) == EAct::SaroLights && ActFor(false, false, 5, 1) == EAct::Lights && ActFor(false, true, 5, 1) == EAct::Lights;
 		bool bDelay = true;
 		for (int32 N = 1; N <= 30; ++N) { const double D = FollowDelay(N * 13, N); bDelay &= D >= FollowMinS && D <= FollowMaxS; }
-		Check(bCost && bBook && bWhich && bDelay, TEXT("a distant light 1 point (over SARO 2) from night 1, never near contact and never nearer than 150 m; a night whose count is spent refuses it; in SARO's building SARO's own; the follow-up 10 to 15 minutes on"));
+		Check(bCost && bBook && bWhich && bDelay, TEXT("a distant light 1 point (over SARO 2) from night 1, never near contact and never nearer than 150 m; a night whose count or points are spent refuses it (slots and points books); in SARO's building SARO's own; the follow-up 10 to 15 minutes on"));
 	}
 	return bOk;
 }

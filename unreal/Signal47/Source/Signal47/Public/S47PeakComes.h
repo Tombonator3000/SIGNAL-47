@@ -44,6 +44,7 @@ namespace S47PeakComes
 		int32 Night = 0;
 		bool bDelivered = false, bMissed = false, bFollowed = false;
 		double DeliveredAt = -1, FollowAt = -1, NextTry = -1;
+		EAct Act = EAct::None; // (review 5) the first act's: the follow-up is the same act
 	};
 
 	// ---- pure ----
@@ -56,7 +57,7 @@ namespace S47PeakComes
 	SIGNAL47_API EAct ActFor(bool bAtSaro, bool bIndoors, int32 Seed, int32 Night);
 
 	// ---- the game ----
-	SIGNAL47_API void Frame(US47Main* M); // each frame of Freeform play (S47NightShape::Frame, after the shape's step)
+	SIGNAL47_API void Frame(US47Main* M); // each frame of Freeform play with the night's rules live (S47NightShape::Frame; not a developer night)
 	SIGNAL47_API FString Line();          // F10 / tests: tonight's state in words
 	SIGNAL47_API void Reset();
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
