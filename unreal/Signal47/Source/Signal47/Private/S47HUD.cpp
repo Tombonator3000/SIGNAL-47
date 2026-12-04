@@ -337,6 +337,7 @@
 #include "S47RoadAnchors.h"
 #include "S47AnchorActs.h"
 #include "S47GateLight.h"
+#include "S47MissedPrints.h" // MISSED-PRINTS-20261205
 #include "S47TownAnchors.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
@@ -717,6 +718,8 @@ void AS47HUD::Start()
 		bOk &= S47AnchorActs::SelfTest(Lines); // ANCHOR-ACTS-20261204: the acts of SARO's seven and the road's four anchors that were data only
 		S47SelfTestStep(TEXT("S47GateLight::SelfTest"));
 		bOk &= S47GateLight::SelfTest(Lines); // GATE-LIGHT-20261205: the light that turns at the gate on 9-14, and not on 15
+		S47SelfTestStep(TEXT("S47MissedPrints::SelfTest"));
+		bOk &= S47MissedPrints::SelfTest(Lines); // MISSED-PRINTS-20261205 (N-46): a missed figure's prints, on its line, at most four, saved
 		S47SelfTestStep(TEXT("FS47Ladders::SelfTest"));
 		bOk &= FS47Ladders::SelfTest(Lines); // LADDERS-20261126: the barn's and SARO's ladders, their decks, the climb, the aim, the save point
 		S47SelfTestStep(TEXT("S47AimDot::SelfTest"));

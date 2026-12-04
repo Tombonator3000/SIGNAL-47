@@ -32,7 +32,9 @@ namespace S47HoofPrints
  // COW-TRACKS-20261122 (PLASTER-CAST-20261114 «Mangler: kuspor å støpe i»). Three looks for the cards: Herd, the cattle ring's milling
  // prints (Layout); Claw, the d163 trail of clawed prints up out of the arroyo (ClawTrail); Trail, an ordinary cow's walking line
  // (HoofTrail: S47CowTracks lays them by the herd and at the two waters). Each layout's first print is the one a cast is poured in.
- enum class ELook : uint8 { Herd=0, Claw, Trail };
+ // MISSED-PRINTS-20261205 (N-46, S47MissedPrints.h): Bare, long bare prints in a walking line (BareTrail), laid only from the list
+ // the caller gives (FS47HoofPrintCards::SetPrints); the map is S47GreyErrand's bare print drawn long. Never the photographed sheets.
+ enum class ELook : uint8 { Herd=0, Claw, Trail, Bare };
  SIGNAL47_API TArray<FHoof> ClawTrail();
  // A cow's walk toward -z ending at the origin (the front print, the clearest), the left and right feet a track's width apart, a step
  // about a third of a metre, the hind foot now and then set down on the front one's print. bBack: at the front she stopped, milled
@@ -40,6 +42,11 @@ namespace S47HoofPrints
  SIGNAL47_API TArray<FHoof> HoofTrail(int32 Seed,bool bBack);
  SIGNAL47_API TArray<FHoof> PrintsOf(ELook Look,int32 Seed,bool bBack=false);
  inline constexpr double TrailStepM=.34,TrailHalfWidthM=.15,TrailBackOffM=.7;
+ // MISSED-PRINTS-20261205: Count bare prints walking toward -z, the front one (the clearest) at the origin, left and right feet
+ // BareHalfWidthM off the line, a long stride; each about BareLongM long. The same every time for a Seed.
+ inline constexpr double BareStepM=.92,BareHalfWidthM=.12,BareLongM=.34,BareFootOfCard=.82;
+ SIGNAL47_API TArray<FHoof> BareTrail(int32 Count,int32 Seed);
+ SIGNAL47_API FColor BareTexel(double U,double V); // S47GreyErrand::BarePrintTexel on the square card (the print's own shape, long)
 
  // CODEX-TRACKS-20261122: Codex' photographed tracks (Tools/codexart/import_rows.json: the hoof sheet and the claw sheet, three prints
  // each in pale caliche, seen from above), drawn one print to a card by cropping the sheet (the web material's MapU and MapV) with a
@@ -80,7 +87,11 @@ public:
  int32 Shown() const{return bVisible?Used:0;}
  bool PhotoShown() const{return bVisible&&bLaidPhoto;}
  S47HoofPrints::ELook LookOf() const{return Look;}
+ // MISSED-PRINTS-20261205: the Bare look's prints (its own layout; Show lays these, and skips a print where Floor finds no ground).
+ // The caller makes Key change when the list does.
+ void SetPrints(const TArray<S47HoofPrints::FHoof>& In){Own=In;}
 private:
+ TArray<S47HoofPrints::FHoof> Own;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Cards;
  TWeakObjectPtr<UTexture2D> Map,Mask;
  TWeakObjectPtr<AActor> For;

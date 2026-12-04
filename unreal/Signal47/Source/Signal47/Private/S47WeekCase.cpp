@@ -28,6 +28,7 @@
 #include "S47CaseShot.h"
 #include "S47SaroAnchors.h"
 #include "S47AnchorActs.h"
+#include "S47MissedPrints.h" // MISSED-PRINTS-20261205
 #include "S47GateLight.h"
 #include "S47TownAnchors.h"
 #include "S47Script.h"
@@ -614,6 +615,7 @@ void FS47WeekCase::Step(double Dt)
  S47SaroAnchors::StepFrame(M,Dt); // ANCHOR-SARO-MORE-20261203: the held move of the array, its gaze watch; the service door's watch
  S47TownAnchors::StepFrame(M,Dt); // ANCHOR-TOWN-20261204: Caliche's Seats, the act up, night 29's refuge light
  S47AnchorActs::StepFrame(M,Dt); // ANCHOR-ACTS-20261204: the acts of SARO's and the road's anchors that were data only
+ S47MissedPrints::Step(M,Dt); // MISSED-PRINTS-20261205 (N-46, s47.anchor.MissedPrints): a missed body's prints, after the acts' ends
  S47GateLight::StepFrame(M,Dt); // GATE-LIGHT-20261205 (s47.night.GateLight): the light that follows the truck home and turns at the gate; night 15 it does not
  S47ForcedGlance::Step(M); // FORCED-GLANCE-20261203: a promised glance given when due (its refusals asked again)
  S47CaseShot::Step(M); // CASE-SHOT-20261204 (N-11): the case's camera grab, broken by the player's input
