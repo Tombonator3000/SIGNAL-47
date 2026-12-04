@@ -1,5 +1,6 @@
 // Native SARO visitor lot, small Blender-authored signs and the ramp entrance.
 #include "S47SaroArrival.h"
+#include "S47Atmos.h"
 #include "S47Fab1116.h"
 #include "S47SaroSurfaces.h"
 #include "S47SaroLight.h"
@@ -390,8 +391,9 @@ void FS47SaroArrival::Update()
   // the night fog; it takes the other packs' night-air glow (s47.look.SaroLightHaze), with no volumetric shadow of its own (no shafts
   // from its housing: a soft cone, as the other packs); the switch off gives back what it was built with. Never lowers another owner's
   // raise (a fog pocket or the lamp lift).
-  const float Haze=FS47SaroLight::PackHaze(.15f);
-  if(Haze>.15f){if(L->VolumetricScatteringIntensity<Haze-.002f)L->SetVolumetricScatteringIntensity(Haze);if(L->bCastVolumetricShadow)L->SetCastVolumetricShadow(false);ParkingHazeSet=Haze;}
+  // (FOG-TUNE2: eased back to the built .15 as the ground fog comes in, S47Atmos::GroundLampTame; what it set itself it may lower again)
+  const float Haze=S47Atmos::GroundLampTame(FS47SaroLight::PackHaze(.15f),.15f);
+  if(Haze>.15f){if(ParkingHazeSet<0.f?L->VolumetricScatteringIntensity<Haze-.002f:FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,ParkingHazeSet,.002f)&&!FMath::IsNearlyEqual(Haze,ParkingHazeSet,.002f))L->SetVolumetricScatteringIntensity(Haze);if(L->bCastVolumetricShadow)L->SetCastVolumetricShadow(false);ParkingHazeSet=Haze;}
   else if(ParkingHazeSet>=0.f){if(FMath::IsNearlyEqual(L->VolumetricScatteringIntensity,ParkingHazeSet,.002f))L->SetVolumetricScatteringIntensity(.15f);if(!L->bCastVolumetricShadow)L->SetCastVolumetricShadow(true);ParkingHazeSet=-1.f;}
  }
  // SARO-PACK-20261203: the parking pack's lens halo, as the other packs' (S47LampLift's share of the lens's glow, s47.look.LampLiftWallHalo;

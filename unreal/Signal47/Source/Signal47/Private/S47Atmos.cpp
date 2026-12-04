@@ -198,6 +198,10 @@ namespace S47AtmosLocal
 	TAutoConsoleVariable<float> CvGroundLampFadeRange(TEXT("s47.fog.GroundNight.LampFadeRange"), 15.f, TEXT("FOG-TUNE: metres from a lamp within which the ground fog thins (linearly, whole at the lamp)."));
 	TAutoConsoleVariable<float> CvGroundLampFadeRef(TEXT("s47.fog.GroundNight.LampFadeRef"), 500.f, // (SARO's yard heads are 500-600 cd)
 		TEXT("FOG-TUNE: a lamp's luminous intensity in candela (converted from the lamp's own unit) counted as a strong lamp: a dimmer one thins the fog in proportion (a street's small lamps hardly at all)."));
+	// FOG-TUNE2-20261204 (d261 tests, /tmp/s47-fogdbg: SARO's entrance stayed washed with Start 0, Glow 0 and LampFadeTo .1; it cleared
+	// with s47.look.SaroLightHaze 0, the wall packs' scattering lift of 3, tuned for air with almost no fog)
+	TAutoConsoleVariable<int32> CvGroundLampTame(TEXT("s47.fog.GroundNight.LampTame"), 1,
+		TEXT("FOG-TUNE2: 1 (default) a lamp's lifted volumetric scattering (SARO's wall packs, s47.look.SaroLightHaze) eases back to its base as the ground fog comes in; 0 as before."));
 	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
 		TEXT("FOG-MORE2: r.LocalFogVolume.GlobalStartDistance in cm while the ground fog is out (the engine's 1000 keeps every local fog 10 m from the eye, so none shows in the flashlight's near cone; a volume's own start distance can only be further). Lowered only, never raised; given back 1000 when it goes if it is still ours. 0: not touched."));
 	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
@@ -1101,6 +1105,13 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog on: density %.3f per metre at the floor, a third left %.1f m up, glow %.2f, blanket %.0f m round with its floor %.1f m under the eye, %d volumes (hollow pools up to %d), r.LocalFogVolume.GlobalStartDistance %.0f, r.VolumetricFog %d: measure 'stat gpu' LocalFogVolume and VolumetricFog against s47.fog.GroundNight 0"),
 			Density, Depth, Glow, Radius / 100.0, (EyeUE.Z - GroundFloor) / 100.0, Shown, MaxHollows, StartCv ? StartCv->GetFloat() : -1.f, VolCv ? VolCv->GetInt() : -1);
 	}
+}
+
+float S47Atmos::GroundLampTame(float Lifted, float Base)
+{
+	using namespace S47AtmosLocal;
+	if (CvGroundLampTame.GetValueOnGameThread() == 0 || Lifted <= Base) return Lifted;
+	return FMath::Lerp(Lifted, Base, FMath::Clamp(GroundK, 0.f, 1.f));
 }
 
 float S47Atmos::GroundNightNow(int32* OutShown)

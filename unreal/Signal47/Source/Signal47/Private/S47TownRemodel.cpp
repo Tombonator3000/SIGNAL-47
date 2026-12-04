@@ -1864,6 +1864,11 @@ namespace
     {
      // FOG-MORE5 (s47.fog.PocketMask): .03 * .1 of the two coverages was a haze of a few thousandths; the radial mode is now an even mask, the height fog's .1 sets it
      F->SetRadialFogExtinction(S47Atmos::PocketRadialMask(float(.03 * K), TEXT("town remodel haze"))); F->SetHeightFogExtinction(float(.1 * K * S47Atmos::PocketMaskGain())); // (Gain: s47.fog.PocketMask.Gain, 1 when the mask is off)
+     // FOG-TUNE2-20261204 (d261: the gas station's milky haze went only with s47.TownRemodelHaze 0): the engine draws the volume as a
+     // sphere of its LARGEST axis (the .7 Z scale meant to keep it 3.5 m low is ignored), and falloff 400 left a third of it ~R/4 up
+     // (5 m and more round a building). Masked, it lies low as designed: a third left 1 m over its floor (falloff 100 * radius / 1 m).
+     const float HazeFall = S47Atmos::PocketMaskOn() ? FMath::Clamp(100.f * float(F->GetComponentScale().GetMax()) * 5.f, 1.f, 20000.f) : 400.f;
+     if (!FMath::IsNearlyEqual(F->HeightFogFalloff, HazeFall, 1.f)) F->SetHeightFogFalloff(HazeFall);
     }
    }
    for (FFx2Rt& X : B.Fx2)
