@@ -22,6 +22,7 @@
 #include "S47WorldLife.h"
 #include "Engine/Texture2D.h"
 #include "HAL/IConsoleManager.h"
+#include "S47DreadBlink.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 static TAutoConsoleVariable<int32> CVarHorrorWindowWarn(TEXT("s47.horror.WindowWarn"),1,TEXT("FELT-WEEK1-REST-20261114 (7): in SARO's lit control room at night, when one of the game's bodies really stands behind the player (in the room, in clear sight, within 10 m, out of view) and he faces the north glass, its pale shape shows faintly in the pane where its reflection would be and a board gives behind him; at most twice a night, 40 game minutes apart. 1 on, 0 as before."),ECVF_Default);
@@ -249,6 +250,7 @@ void FS47WindowWarn::Step(double Dt,const FVector* ScreenTallChest,const FVector
   // a board gives under its weight, behind him, where it stands
   if(M->Audio)M->Audio->Play(TEXT("thud_soft"),.22f,S47Three::ToUE(FVector(Head.X,M->Player->FloorY,Head.Z)),.8f);
   UE_LOG(LogTemp,Display,TEXT("S47: window warn: a shape in pane %d, %.1f m behind him (night %d, %d tonight)"),PaneAt(*P),FVector::Dist(WwLevel(Eye),WwLevel(Head)),Night,NightCount);
+  FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Window); // BLACK-MOMENT-20261204 (s47.dread.Blink): a glance at the glass with something really behind
   return;
  }
 }

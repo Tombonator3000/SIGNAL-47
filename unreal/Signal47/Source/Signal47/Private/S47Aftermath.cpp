@@ -21,6 +21,7 @@
 #include "S47GameStyle.h"
 #include "S47Hive.h"
 #include "S47Dread30.h"
+#include "S47DreadBlink.h"
 #include "S47FarmSite.h"
 #include "S47TakenWake.h"
 #include "S47Tape.h"
@@ -122,6 +123,8 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  }
  bExact47=S47J::Bool(Saved,TEXT("exact47"));
  NearGaps=FMath::Clamp(S47J::Int(Saved,TEXT("nearGaps")),0,NearGapMost);bNearArmedWas=false; // DREAD-QUIET-20261202 (optional)
+ Blinks=FMath::Clamp(S47J::Int(Saved,TEXT("blinks")),0,FS47DreadBlink::Most); // BLACK-MOMENT-20261204 (optional)
+ if(!Blink.IsValid())Blink=MakeShared<FS47DreadBlink>(M);
  Ahead=FAhead();AheadTry=0;AheadWeek=FMath::Max(0,S47J::Int(Saved,TEXT("aheadWeek")));
  if(const S47J::FObj A=S47J::Obj(Saved,TEXT("ahead")))
  {
@@ -138,6 +141,7 @@ void FS47Aftermath::Stop()
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed)&&IsValid(M->TownLayer.Get());
  if(bLive)for(const auto& H:M->TownLayer->Herds)if(H)H->SetAway(-1);
  Lift.Stop();
+ if(Blink.IsValid())Blink->Stop(); // BLACK-MOMENT-20261204
 }
 
 S47J::FObj FS47Aftermath::Save() const
@@ -166,6 +170,7 @@ S47J::FObj FS47Aftermath::Save() const
  }
  if(bExact47)S47J::Set(O,TEXT("exact47"),true);
  if(NearGaps>0)S47J::Set(O,TEXT("nearGaps"),NearGaps);
+ if(Blinks>0)S47J::Set(O,TEXT("blinks"),Blinks); // BLACK-MOMENT-20261204
  if(AheadWeek>0)S47J::Set(O,TEXT("aheadWeek"),AheadWeek);
  if(Ahead.Night>0){const auto A=S47J::New();S47J::Set(A,TEXT("night"),Ahead.Night);S47J::Set(A,TEXT("act"),Ahead.Act);S47J::Set(A,TEXT("place"),Ahead.PlaceId);S47J::Set(A,TEXT("title"),Ahead.Title);S47J::Set(O,TEXT("ahead"),A);}
  {const auto L=Lift.Save();if(L->Values.Num()>0)S47J::Set(O,TEXT("lift"),L);}
@@ -220,6 +225,7 @@ void FS47Aftermath::Step(double Dt)
  StepTape();       // DREAD-HOLE-20261202 (s47.dread.GapTape)
  StepAhead(Clock); // DREAD-HOLE-20261202 (s47.dread.AheadNote)
  StepNearGap(Clock); // DREAD-QUIET-20261202 (s47.dread.NearGap)
+ if(Blink.IsValid())Blink->Step(Dt); // BLACK-MOMENT-20261204 (s47.dread.Blink)
  if(FS47TakenGlimpse* G=FS47TakenGlimpse::Of(M))G->StepChair(Dt); // DREAD-HOLE-20261202 (s47.dread.EmptyChair)
 }
 
@@ -401,7 +407,9 @@ bool FS47Aftermath::Measure(int32 Index,EMeasure How,double Shown)
  G.bMeasured=true;
  if(F->HasFinding(Key))return false;
  // DREAD-WIRE-20261202: the ledger had the quiet gap at the taking (S47Taken.cpp, Record); written only now, by what the player set side by side
- F->RecordEvidence(Key,G.bNear?NearLine(G.Wake,Shown>0?Shown:G.Safe):MeasuredLine(How,G.Place,G.Safe,G.Wake,Shown));
+ // BLACK-MOMENT-20261204: a black moment's hole has its own line (its place words mark it)
+ const bool bBlink=G.bNear&&G.Place==FS47DreadBlink::Place;
+ F->RecordEvidence(Key,bBlink?FS47DreadBlink::Line(G.Wake,Shown>0?Shown:G.Safe,Min):G.bNear?NearLine(G.Wake,Shown>0?Shown:G.Safe):MeasuredLine(How,G.Place,G.Safe,G.Wake,Shown));
  if(!G.Record.IsEmpty())F->AppendFinding(G.Record,FString::Printf(TEXT(" Measured since: %d minutes."),Min));
  // DREAD-QUIET-20261202 (s47.dread.Quiet): horror never pays, and the clocks side by side say it themselves: no toast
  const bool bQuiet=S47Dread30::Quiet();
@@ -517,6 +525,14 @@ void FS47Aftermath::StepAhead(double Clock)
  if(!S47Dread30::Quiet())S47Thoughts::ThinkLine(M,TEXT("There is a line in my notebook in my own hand. I don't remember writing it."),TEXT("ahead")); // DREAD-QUIET: found when read
  UE_LOG(LogTemp,Display,TEXT("S47: dread: the note ahead: %s (act %s, night %d)"),*Text,*Ems[I].ActId.ToString(),Night);
  M->RequestAutosave();
+}
+
+void FS47Aftermath::KeepBlink(double Safe,double Wake)
+{
+ // BLACK-MOMENT-20261204 (S47DreadBlink.h): as the near gap's (StepNearGap), with its own place words
+ if(!FMath::IsFinite(Safe)||!FMath::IsFinite(Wake)||Wake<=Safe)return;
+ PcAt=FMath::Max(0.,Safe);PcUntil=Wake+PcDays*AftermathDay;LogOn=0;
+ FGap G;G.Safe=PcAt;G.Wake=Wake;G.bNear=true;G.Place=FS47DreadBlink::Place;KeepGap(G);
 }
 
 void FS47Aftermath::StepNearGap(double Clock)
@@ -676,6 +692,20 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   for(int32 I=0;I<MostGaps+5;++I){FGap Ng;Ng.Safe=Safe+I*3600.;Ng.Wake=Ng.Safe+180.;Ng.bNear=true;K.KeepGap(Ng);}
   int32 Takings=0;for(const FGap& X:K.Gaps())Takings+=X.bNear?0:1;
   Check(K.Gaps().Num()==MostGaps&&Takings==1&&K.Gaps().Last().bNear&&FMath::IsNearlyEqual(K.Gaps().Last().Safe,Safe+(MostGaps+4)*3600.),TEXT("REVIEW-QUIET: a near gap is dropped first (the oldest), never a taking's unmeasured one"));
+ }
+ // BLACK-MOMENT-20261204 (s47.dread.Blink): the black moment's hole and its count survive a Continue; an older save has neither
+ {
+  const double Safe=17*AftermathDay+23*3600.+12*60.,Wake=Safe+2*60.;
+  FS47Aftermath A(nullptr);A.Begin(S47J::FObj());
+  A.KeepBlink(Safe,Wake);A.NoteBlink();
+  FS47Aftermath B(nullptr);B.Begin(S47J::Read(S47J::Write(A.Save())));
+  Check(A.PcStuck()&&FMath::IsNearlyEqual(A.PcShown(),Safe)&&B.Gaps().Num()==1&&B.Gaps()[0].bNear&&B.Gaps()[0].Place==FS47DreadBlink::Place&&B.BlinksHad()==1&&B.PcStuck()&&S47J::Write(A.Save())==S47J::Write(B.Save()),
+   TEXT("BLACK-MOMENT: the black moment stands the OPS clock, keeps its hole as a near gap with its own words, and both and the count survive a Continue"));
+  FS47Aftermath Old(nullptr);Old.Begin(S47J::FObj());
+  Check(Old.BlinksHad()==0&&Old.Save()->Values.Num()==0,TEXT("BLACK-MOMENT: an older save has no black moment and saves nothing new"));
+  A.KeepBlink(Safe,Safe);
+  Check(A.Gaps().Num()==1,TEXT("BLACK-MOMENT: a hole of no length is never kept"));
+  OK&=FS47DreadBlink::SelfTest(Lines);
  }
  return OK;
 }

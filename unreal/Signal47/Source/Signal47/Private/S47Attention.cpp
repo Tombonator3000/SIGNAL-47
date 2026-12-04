@@ -41,6 +41,7 @@
 #include "S47Rumble.h"
 #include "S47Script.h"
 #include "S47Stress.h"
+#include "S47DreadBlink.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeExit.h"
 
@@ -677,6 +678,7 @@ void FS47Attention::StepFelt(double Dt,int32 Night,double Hour)
 // the animals), the breath (FS47Stress), the pad, the view. "script:" so the stare does not count the answer as a source.
 void FS47Attention::FeltTell(int32 Step)
 {
+ if(Step==3)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Ladder); // BLACK-MOMENT-20261204 (s47.dread.Blink): the ladder's last step is a near moment
  const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
  const FVector Feet(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
  FVector Ahead=FVector(Cam.Forward.X,0,Cam.Forward.Z).GetSafeNormal();if(Ahead.IsNearlyZero())Ahead=FVector(0,0,-1);

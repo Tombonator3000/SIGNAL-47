@@ -27,7 +27,8 @@ class FS47FreeformSession;
 //      It happened (on the night last asked). Spends the variant, counts the night's budget and the week's cap, and is saved.
 //   S47Dread30::Week(Night)  1..4 (nights 22-30 are all week 4).
 // The beats' names (FName, case does not matter): WrongCall, GapTape, ArrayFaces, QuietGap, NightOperator, LightsFail, EmptyChair,
-// WalkieEcho, TruckPulse, FalseRelief, AheadNote, NearGap, LampsDie (LIGHT-ROOMS-20261203: switch s47.lamps.ApproachDie, S47NightLights).
+// WalkieEcho, TruckPulse, FalseRelief, AheadNote, NearGap, LampsDie (LIGHT-ROOMS-20261203: switch s47.lamps.ApproachDie, S47NightLights),
+// Blink (BLACK-MOMENT-20261204: S47DreadBlink, s47.dread.Blink; in play only with FIn::bBlink).
 // A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
 // DREAD-WIRE-20261202: every beat keeps its own gates (week, night, place) and ANDs them with Want (S47Dread30::Allow); with
 // s47.dread.Ledger 0 the own gates alone decide, as before the ledger. Week-bound beats (NightOperator: logon w2, take w3, window w4;
@@ -110,6 +111,8 @@ namespace S47Dread30
 		TFunction<bool(FName)> Available; // unset: every beat in Defs
 		// DREAD-QUIET-20261202: the three switches (all false: as before), and the game's big nights (week cases, big-night rounds)
 		bool bQuiet = false, bRhythm = false, bBig = false;
+		// BLACK-MOMENT-20261204 (s47.dread.Blink, S47DreadBlink.h): the black moment is a candidate only with this (false: as before)
+		bool bBlink = false;
 		TFunction<bool(int32)> BigNight;
 		// HIVE-AUTHOR-20261203 (s47.hive.Author; S47HiveAuthor): the hive's list tonight (unset: every beat, as before), each beat's rank
 		// in it (higher first, after what the week is written for; unset: the seed's order, as before), and a key that moves when the

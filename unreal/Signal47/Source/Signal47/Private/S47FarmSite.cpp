@@ -93,6 +93,7 @@
 #include "Materials/Material.h"
 #include "NiagaraComponent.h"
 #include "S47Atmos.h"
+#include "S47DreadBlink.h"
 
 namespace
 {
@@ -1849,6 +1850,7 @@ void FS47FarmSite::StepHuntFelt(double Dt,double Interest,const FVector& From,co
 
 void FS47FarmSite::HuntFeltTell(int32 Step,const FVector& From,const FVector& Feet)
 {
+ if(Step==3)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Ladder); // BLACK-MOMENT-20261204 (s47.dread.Blink): the visit's last step is a near moment
  const int32 Night=M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):1;
  const S47Felt::FPlan Plan=S47Felt::FeltPlanWith(S47Felt::WeekShapeOn(),Night);
  const bool bOff=S47Felt::OffAxisOn();

@@ -40,6 +40,7 @@ namespace S47Dread30Local
 		{ TEXT("AheadNote"), 8, 3, 1, W4, false },                 // 11: once a week from week 2 (after a taking); written for week 4
 		{ TEXT("NearGap"), 15, 2, 1, 0, false },                   // 12 DREAD-QUIET: a hunt got away from leaves minutes missing (S47Aftermath); twice a game at most
 		{ TEXT("LampsDie"), 12, 2, 1, 0, false },                  // 13 LIGHT-ROOMS-20261203: the yard's lamps die toward the player (S47NightLights; its switch is s47.lamps.ApproachDie); twice a game at most
+		{ TEXT("Blink"), 15, 2, 1, 0, false },                     // 14 BLACK-MOMENT-20261204: the black moment at a near moment (S47DreadBlink); twice a game at most, a candidate only with In.bBlink
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -83,6 +84,8 @@ uint8 S47Dread30::MustMask(const FDef& D, bool bRhythm)
 int32 S47Dread30::CapFor(const FIn& In, int32 Night) { return In.bRhythm ? 1 : Cap(Night); }
 bool S47Dread30::InPlay(const FIn& In, FName Beat)
 {
+	// BLACK-MOMENT-20261204: the black moment only when the game says its switch is on (In.bBlink): every month drawn without it is as before
+	if (Beat == FName(TEXT("Blink"))) return In.bBlink;
 	// REVIEW-QUIET-20261202 (2): the near gap is this change's own beat: with all three switches at 0 the ledger is exactly as before
 	return Beat != FName(TEXT("NearGap")) || In.bQuiet || In.bRhythm || In.bBig;
 }
@@ -418,6 +421,7 @@ S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
 	In.Hour = FS47Happenings::NightHour(F.Clock());
 	In.TakenOn = F.Aftermath ? F.Aftermath->TakenOn() : 0;
 	In.Available = [](FName B) { return BeatOn(B); };
+	In.bBlink = BeatOn(FName(TEXT("Blink"))); // BLACK-MOMENT-20261204 (s47.dread.Blink)
 	// DREAD-QUIET-20261202: the switches, and the game's own big nights: the week cases' nights and the big night's rounds after the
 	// first (the first, night 2 or 3, is before the ledger's beats but for the empty ring, which keeps its night)
 	In.bQuiet = Quiet(); In.bRhythm = Rhythm(); In.bBig = BigNights();
@@ -816,6 +820,55 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			Check(bNoNear, TEXT("REVIEW-QUIET: with the switches at 0 no month draws a near gap"));
 		}
 		Check(bCapAF, TEXT("DREAD-QUIET: the dishes at most three times a game"));
+		// BLACK-MOMENT-20261204 (s47.dread.Blink): no month draws it without In.bBlink; with it, never before night 15 or 22:00, never on a
+		// taking's night or the next, a big night or the finale, at most once a week and twice a game
+		{
+			const FName Bk(TEXT("Blink"));
+			FIn Old; Old.Seed = 3; Old.Night = 17; Old.Hour = 25.5;
+			FIn New = Old; New.bBlink = true;
+			bool bNone = true;
+			for (int32 Seed = 1; Seed <= 12; ++Seed) bNone &= Run(Seed * 7919, 0, true, {}).CountOf(Bk) == 0 && RunW(Seed * 7919, 0, true, {}, true).CountOf(Bk) == 0;
+			Check(!InPlay(Old, Bk) && InPlay(New, Bk) && bNone, TEXT("BLACK-MOMENT: the black moment is in the ledger only with its switch (every month drawn without it is as before)"));
+			bool bGatesB = true; int32 Drawn = 0;
+			for (int32 Seed = 1; Seed <= 40; ++Seed)
+			{
+				const int32 Taken = Seed % 3 == 0 ? 15 + Seed % 7 : 0;
+				FLedger L;
+				for (int32 Night = 1; Night <= 30; ++Night)
+					for (double Hour = 20; Hour < 30; Hour += .25)
+					{
+						const bool bTakenNow = Taken > 0 && (Night > Taken || (Night == Taken && Hour >= 26));
+						for (const FDef& D : Defs())
+						{
+							FIn In; In.Seed = Seed * 104729; In.Night = Night; In.Hour = Hour; In.TakenOn = bTakenNow ? Taken : 0;
+							In.bQuiet = In.bRhythm = In.bBig = In.bBlink = true; In.BigNight = BigModel;
+							int32 V = -1; bool bLie = false;
+							if (L.Want(In, FName(D.Beat), V, &bLie))
+							{
+								if (FName(D.Beat) == Bk) bGatesB &= Night >= 15 && Hour >= LateHour && !(Taken > 0 && (Night == Taken || Night == Taken + 1)) && !BigModel(Night) && Night < FinaleFrom && !bLie;
+								L.Did(Night, FName(D.Beat), V, bLie);
+							}
+						}
+					}
+				for (int32 W = 1; W <= 4; ++W) bGatesB &= L.DoneInWeek(Bk, W) <= 1;
+				bGatesB &= L.CountOf(Bk) <= 2;
+				Drawn += L.CountOf(Bk);
+			}
+			// alone in the build, on an open week-3 night after 22:00, some seed's ledger gives it (and never before 22:00 or night 15)
+			bool bCan = false, bNever = true;
+			for (int32 Seed = 1; Seed <= 400 && !bCan; ++Seed)
+			{
+				FLedger L1; FIn In; In.Seed = Seed; In.Night = 17; In.Hour = 22.5; In.bBlink = true; In.Available = [Bk](FName B) { return B == Bk; };
+				int32 V = -1;
+				FIn Early = In; Early.Hour = 21.5;
+				FIn Before = In; Before.Night = 14;
+				FLedger L2, L3;
+				bNever &= !L2.Want(Early, Bk, V) && !L3.Want(Before, Bk, V);
+				bCan = L1.Want(In, Bk, V) && V >= 0 && V < 2;
+			}
+			Check(bCan && bNever, TEXT("BLACK-MOMENT: alone in the build the ledger gives the black moment on an open night 17 after 22:00, never at 21:30 or on night 14"));
+			Check(bGatesB, FString::Printf(TEXT("BLACK-MOMENT: with its switch the black moment comes from night 15 after 22:00, never on a taking's night or the next, a big night or the finale, once a week and twice a game at most (%d over forty months)"), Drawn));
+		}
 		// s47.dread.Rhythm 0: the old rule (never two nights running in weeks 1-2)
 		{
 			const FLedger Was = Run(4711, 0, true, {});
