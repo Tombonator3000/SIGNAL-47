@@ -33,8 +33,9 @@ struct FS47OmenSource;
 //                           a mark, a bell or a handset as nothing). One line "S47: nearness <band> ..." each time Near changes band
 //                           (none, faint, near, close; with a margin, BandOf).
 //   s47.near.LampsCrickets  the lamps and the crickets (S47PassCurve) read this provider instead of their own look at the omen: their
-//                           curve's target is the larger of Pass() (the strongest craft by its horizontal distance on S47PassCurve's own
-//                           400 m to 60 m, a coming craft too, as the curve had it) and Value() (a body near takes them down as well).
+//                           curve's target is the larger of Pass() (the strongest craft passing over a place, PassesOver, by its
+//                           horizontal distance on S47PassCurve's own 400 m to 60 m, a coming one too, as the curve had it) and what is
+//                           near: Gear() for the lamps (steady in a cryptid's quiet), Value() for the crickets.
 //                           S47PassCurve keeps its own shaping (up in 1 s, down in 3 s, the 20 % floor, the brownout, the taper).
 namespace S47OneNear
 {
@@ -62,8 +63,13 @@ namespace S47OneNear
 	SIGNAL47_API EKind KindOfWide(const FString& OmenId);
 	// NEAR-ONE (pure): what an anchor's act up now counts as: a figure a body, a light a craft, else nothing.
 	SIGNAL47_API EKind AnchorKind(bool bFigure, bool bLight);
-	// NEAR-ONE (pure): the lamps' and crickets' target from the two readings (the larger, 0 to 1).
+	// NEAR-ONE (pure): the lamps' and crickets' target from the two readings (the larger, 0 to 1). The lamps are given Gear()
+	// (steady in a cryptid's quiet), the crickets Value().
 	SIGNAL47_API double LampsTarget(double Pass, double Near);
+	// NEAR-ONE (pure): an omen id that is a craft really passing over a place, the only ones Pass() hears: S47PassCurve::IsCraftSource's
+	// four and the Director's farm_lights, town_lights and flyover (not the dusk orbs, a landing, the window flood, the car's light, the
+	// dying car, the big night, being taken, the mission's craft nor the response lights). The anchors' lights are marked so by their act.
+	SIGNAL47_API bool PassesOver(const FString& OmenId);
 	// Pure: what kind of threat an omen source's id is (None: not a body nor a craft, never read).
 	SIGNAL47_API EKind KindOf(const FString& OmenId);
 	SIGNAL47_API const TCHAR* KindName(EKind Kind);
@@ -76,12 +82,12 @@ namespace S47OneNear
 	// Pure: the next eased value (up in AttackTau, down in ReleaseTau).
 	SIGNAL47_API double Ease(double Was, double Want, double Dt);
 	// What counts of the omen's sources and the cryptids' bodies (pure), classified once per omen reading.
-	// bPassOnly (NEAR-ONE): a craft only coming (its first sign), kept for Pass() and never for Near.
-	struct FCandidate { FString Id; FVector At = FVector::ZeroVector; EKind Kind = EKind::None; double Weight = 0; bool bPassOnly = false; };
+	// bPassOnly (NEAR-ONE): a passing craft only coming (its first sign), kept for Pass() and never for Near. bPasses: Pass() hears it.
+	struct FCandidate { FString Id; FVector At = FVector::ZeroVector; EKind Kind = EKind::None; double Weight = 0; bool bPassOnly = false, bPasses = false; };
 	// bWide: KindOfWide for KindOf; bPass: a coming craft is kept as bPassOnly. Both false: exactly as before.
 	SIGNAL47_API void Classify(const TArray<FS47OmenSource>& Sources, const TArray<FVector>& Cryptids, TArray<FCandidate>& Out, bool bWide = false, bool bPass = false);
-	// NEAR-ONE (pure): the strongest craft among the candidates by its horizontal distance from the eye, on S47PassCurve::TargetFor
-	// (unweighted, as the curve had it), and which (INDEX_NONE: none).
+	// NEAR-ONE (pure): the strongest passing craft (bPasses) among the candidates by its horizontal distance from the eye, on
+	// S47PassCurve::TargetFor (unweighted, as the curve had it), and which (INDEX_NONE: none).
 	SIGNAL47_API double PassOf(const FVector& Eye, const TArray<FCandidate>& Cands, int32& OutIndex);
 	// Pure: the strongest weighted mapping at the eyes (three-space metres); SIDEBAND's share of the strongest (OutSideband), which
 	// candidate (INDEX_NONE: none) and how far.

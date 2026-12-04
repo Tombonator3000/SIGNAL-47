@@ -109,6 +109,11 @@ double S47OneNear::LampsTarget(double Pass, double Near)
 	return FMath::Max(Pass, Near);
 }
 
+bool S47OneNear::PassesOver(const FString& OmenId)
+{
+	return S47PassCurve::IsCraftSource(OmenId) || OmenId == TEXT("director:farm_lights") || OmenId == TEXT("director:town_lights") || OmenId == TEXT("director:flyover");
+}
+
 double S47OneNear::PassOf(const FVector& Eye, const TArray<FCandidate>& Candidates, int32& OutIndex)
 {
 	double Top = 0;
@@ -117,7 +122,7 @@ double S47OneNear::PassOf(const FVector& Eye, const TArray<FCandidate>& Candidat
 	for (int32 I = 0; I < Candidates.Num(); ++I)
 	{
 		const FCandidate& C = Candidates[I];
-		if (C.Kind != EKind::Craft) continue;
+		if (C.Kind != EKind::Craft || !C.bPasses) continue;
 		const double Got = S47PassCurve::TargetFor(FVector2D(C.At.X - Eye.X, C.At.Z - Eye.Z).Size());
 		if (Got > Top) { Top = Got; OutIndex = I; }
 	}
@@ -187,11 +192,11 @@ void S47OneNear::Classify(const TArray<FS47OmenSource>& Sources, const TArray<FV
 		if (Src.bResidual || Src.bHushOnly || Src.Severity <= 0 || Src.At.ContainsNaN()) continue;
 		const EKind SrcKind = bWide ? KindOfWide(Src.Id) : KindOf(Src.Id);
 		if (SrcKind == EKind::None) continue;
-		// NEAR-ONE: a craft only coming still takes the lamps' curve (as S47PassCurve read it), never Near
-		const bool bPassOnly = Src.bComing;
-		if (bPassOnly && !(bPass && SrcKind == EKind::Craft)) continue;
+		// NEAR-ONE: a passing craft only coming still takes the lamps' curve (as S47PassCurve read it), never Near
+		const bool bPassOnly = Src.bComing, bPasses = SrcKind == EKind::Craft && PassesOver(Src.Id);
+		if (bPassOnly && !(bPass && bPasses)) continue;
 		FCandidate& C = Out.AddDefaulted_GetRef();
-		C.Id = Src.Id; C.At = Src.At; C.Kind = SrcKind; C.Weight = Weight(Src.Severity); C.bPassOnly = bPassOnly;
+		C.Id = Src.Id; C.At = Src.At; C.Kind = SrcKind; C.Weight = Weight(Src.Severity); C.bPassOnly = bPassOnly; C.bPasses = bPasses;
 	}
 	for (const FVector& Body : Cryptids)
 	{
@@ -278,7 +283,7 @@ void S47OneNear::Frame(US47Main* M, double Dt)
 				const EKind AnchorK = AnchorKind(bFigure, bLight);
 				if (AnchorK == EKind::None || At.ContainsNaN()) return;
 				FCandidate& C = Cands.AddDefaulted_GetRef();
-				C.Id = Id; C.At = At; C.Kind = AnchorK; C.Weight = Weight(bFigure ? .65 : .6);
+				C.Id = Id; C.At = At; C.Kind = AnchorK; C.Weight = Weight(bFigure ? .65 : .6); C.bPasses = AnchorK == EKind::Craft; // (an anchor's light passes over its place)
 			};
 			S47AnchorActs::EAct Act = S47AnchorActs::EAct::Handprint;
 			FVector At = FVector::ZeroVector;
@@ -373,7 +378,7 @@ FString S47OneNear::Describe()
 		FS47GearFlicker::LampFlicker(Gear()), FS47GearFlicker::RadioBreak(Gear()), Sideband());
 	// NEAR-ONE: the band and the lamps' and crickets' share
 	const FString Band = Wide() ? FString::Printf(TEXT("; band %s"), BandName(St.Band)) : FString(TEXT("; s47.near.One 0"));
-	const FString Lamps = LampsCrickets() ? FString::Printf(TEXT("; lamps and crickets target %.2f (pass %.2f from %s, %.0f m)"), LampsTarget(St.Pass, St.Now), St.Pass,
+	const FString Lamps = LampsCrickets() ? FString::Printf(TEXT("; lamps target %.2f, crickets %.2f (pass %.2f from %s, %.0f m)"), LampsTarget(St.Pass, Gear()), LampsTarget(St.Pass, St.Now), St.Pass,
 		St.PassFrom.IsEmpty() ? TEXT("nothing") : *St.PassFrom, St.PassMetres) : FString(TEXT("; s47.near.LampsCrickets 0 (the curve looks itself)"));
 	return Base + Band + Lamps;
 }
@@ -472,7 +477,8 @@ bool S47OneNear::SelfTest(TArray<FString>& Lines)
 		for (double Flat : { 30.0, 60.0, 150.0, 230.0, 399.0, 650.0 })
 		{
 			const TArray<FS47OmenSource> Crafts = { Src(TEXT("ufo:craft"), Eye + FVector(Flat, 120, 0), false), Src(TEXT("highway"), Eye + FVector(0, 30, Flat + 90), false),
-				Src(TEXT("director:close_pass"), Eye + FVector(-Flat - 40, 80, 0), true), Src(TEXT("body:1"), Eye + FVector(Flat * .1, 0, 0), false) };
+				Src(TEXT("director:close_pass"), Eye + FVector(-Flat - 40, 80, 0), true), Src(TEXT("body:1"), Eye + FVector(Flat * .1, 0, 0), false),
+				Src(TEXT("night:landing"), Eye + FVector(Flat * .2, 10, 0), false), Src(TEXT("ufo:landing"), Eye + FVector(0, 20, Flat * .2), true), Src(TEXT("orb:1"), Eye + FVector(Flat * .1, 5, 0), false) };
 			double OldT = 0;
 			for (const FS47OmenSource& C : Crafts) if (S47PassCurve::IsCraftSource(C.Id)) OldT = FMath::Max(OldT, S47PassCurve::TargetFor(FVector2D(C.At.X - Eye.X, C.At.Z - Eye.Z).Size()));
 			TArray<FCandidate> Got;
@@ -482,6 +488,27 @@ bool S47OneNear::SelfTest(TArray<FString>& Lines)
 		}
 		Check(bSame && LampsTarget(.3, .8) == .8 && LampsTarget(.9, .2) == .9 && LampsTarget(std::numeric_limits<double>::quiet_NaN(), 2) == 1,
 			TEXT("the lamps' pass from the one provider is the curve's own target for the crafts it read; a body near takes it up too (the larger)"));
+		// only a craft really passing over a place dims the lamps: not a far light, a landing, the window flood, an orb, the car's, being taken
+		{
+			bool bNone = true;
+			for (const TCHAR* Id : { TEXT("director:response_lights"), TEXT("night:landing"), TEXT("ufo:landing"), TEXT("ufo:saro"), TEXT("orb:1"), TEXT("night:car_light"),
+				TEXT("night:car_dies"), TEXT("night:big_night"), TEXT("taken"), TEXT("mission:saucer"), TEXT("lure:pacer") })
+			{
+				TArray<FCandidate> Got;
+				Classify({ Src(Id, Eye + FVector(10, 30, 0), false), Src(Id, Eye + FVector(0, 30, 15), true) }, NoCryptids, Got, true, true);
+				int32 GotIx = INDEX_NONE;
+				bNone &= PassOf(Eye, Got, GotIx) == 0 && GotIx == INDEX_NONE && !PassesOver(Id);
+			}
+			bool bSome = true;
+			for (const TCHAR* Id : { TEXT("director:farm_lights"), TEXT("director:town_lights"), TEXT("director:flyover"), TEXT("ufo:craft"), TEXT("ufo:car"), TEXT("highway") })
+			{
+				TArray<FCandidate> Got;
+				Classify({ Src(Id, Eye + FVector(10, 80, 0), false) }, NoCryptids, Got, true, true);
+				int32 GotIx = INDEX_NONE;
+				bSome &= PassOf(Eye, Got, GotIx) == 1 && GotIx == 0;
+			}
+			Check(bNone && bSome, TEXT("the lamps and crickets: a far light, a landing, the window flood, an orb, the car's light, being taken: never; the lights over a place and the passes: yes"));
+		}
 		// the bands, with a margin both ways
 		Check(BandOf(0, 0) == 0 && BandOf(0, .06) == 0 && BandOf(0, .09) == 1 && BandOf(1, .03) == 1 && BandOf(1, .01) == 0 && BandOf(1, .32) == 1 && BandOf(1, .34) == 2
 			&& BandOf(0, .95) == 3 && BandOf(3, .68) == 3 && BandOf(3, .6) == 2 && BandOf(3, 0) == 0 && BandOf(2, std::numeric_limits<double>::quiet_NaN()) == 0
