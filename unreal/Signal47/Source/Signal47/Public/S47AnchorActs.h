@@ -1,0 +1,129 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "S47Gaze.h"
+#include "S47Json.h"
+
+class US47Main;
+
+// ANCHOR-ACTS-20261204 (Docs/Design/World/NattForNatt/PLAN.md item 8; ANKERPUNKTER.md 3.1 and 3.3; NETTENE.md nights 2, 6, 10, 13, 14,
+// 16-19, 21-23, 25-29). The station's and the road's anchors that were data only (S47SaroAnchors.h: seven of ten; S47RoadAnchors.h: four
+// of six) each get their own small act, made as Caliche's were (S47TownAnchors.h): a placeholder built in code from engine shapes
+// (FS47Group; Tom 3 Dec: procedural placeholders) and the game's own lamps and sounds; no asset is new. The anchor's Seat and Stage stay
+// the anchor's own (S47SaroAnchors::Get, S47RoadAnchors::Get: the table, or marks with its id); this list adds only the act: its nights,
+// its hours, its wait, its cost, and whether it is a body.
+//
+// Every act (as the town's):
+//   waits for the player (Tom 26 Nov): it begins only with the player on its Seat (indoors or out as the Seat is; the hides only while
+//   hidden there, S47Hide; the road's from the highway, in the truck or on foot), on one of its nights, in its hours, the anchor free of
+//   its rest (the anchor's own cap: S47SaroAnchors::Free/Use, S47RoadAnchors::Free/Use) and the night's loud book saying yes
+//   (S47LoudSlots::May, ESys::Glimpse, its Key: the cost S47NightBudget::CostOf reads from this list; S47NightShape's Peak begins when the
+//   player reaches the Seat); shows only on a frame its Stage is out of the view (HiddenDeg, or no clear line; a far light also after 6 s
+//   on the Seat, coming up slowly; the phone's sound at once), and is counted then (S47LoudSlots::Took); waits up to WaitS for the gaze
+//   (S47Gaze: 1 s within 15 degrees, clear); seen, ShowS more; then goes as its kind goes. One gaze line ("S47: gaze <id> ..."), and it
+//   stands for the camera (S47PhotoGaze::Stands) while shown. Logged "S47: anchor <id>: ...".
+//   Near contact as Tom ruled: no body before 22:00 nor before night 5 (OpenOn), none nearer its Seat than the anchor's SeeMin; no touch,
+//   no chase, no taking. SARO is safer, not safe: the two hide acts stand inside the building, in the doorway of the room the player hides
+//   in, and go; they never come nearer than that doorway, never touch, never take.
+//
+//   saro:ctrl_glass_high  night 14, 05:30-08:00 (the morning): a handprint high on the outside of the control room's north glass, in the
+//                         dew; seen, it dries away.
+//   saro:roof_west        nights 2 and 13, 22:00-03:00, the player on the roof (AS47Walker::OnRoof): three small lights stand low in the west past the
+//                         windmill, a triangle; seen, the third falls and the others go out.
+//   saro:archive_window   night 23, 01:00-04:00, the player at the archive table: a low dark thing with many legs crosses between the
+//                         dish pedestals 80 m out, under a dim lamp; seen, it stops, then goes on and down out of sight.
+//   saro:desk_hide        nights 17, 21 and 25, 23:00-04:00, the player hidden under the desk: the tall one stands in the control
+//                         room's doorway, turned in; seen a moment, it steps back and is gone the first frame the player looks away.
+//   saro:records_nook     nights 18, 22 and 26, 23:00-04:00, the player hidden behind the card index: the tall one stands in the
+//                         records room's way in, turned along the corridor; seen, it walks on past.
+//   saro:array_gap        nights 16 and 26, 22:00-03:00, the player out in the array: a work lamp on a stand flickers between the
+//                         dishes, and at the edge of its light the pale one stands; seen, the lamp gutters out and it is gone.
+//   saro:phone_hall       nights 19 and 27, 03:00-04:30, the player in the corridor: the wall phone's handset hangs off its hook,
+//                         swinging, a faint hiss from it; seen, it stops swinging, the hiss stops, and it is drawn up onto its hook.
+//                         Not a second phone: the room's own wall phone model is stood in for (hidden while a dim body of its size
+//                         and the hanging handset are up), swapped only out of view both ways.
+//   road:windmill_view    nights 2 and 6, 22:00-03:00, the player on the highway past the Baca lease: a cold glow rises from the land
+//                         behind the windmill, so the windmill stands black against it; seen, the glow dies down.
+//   road:wagon23          night 25, 23:00-03:00: a small dark craft circles low over wagon 23, a lamp under it searching the ground
+//                         round the wagon; seen, it rises away. Night 29, 23:00-04:00 (Key road:wagon23:lights): two headlights come
+//                         on at the wagon by themselves, and the tall one walks out of the dark into them; seen, the lights go out with
+//                         it the first frame the player looks away.
+//   road:mesa_notch       night 10, 22:00-02:00: a light rises from behind the land toward the notch in the west mesa, holds low
+//                         (under 30 degrees), and once seen, slides west and sinks.
+//   road:cairn_rise       night 28, 02:00-05:00: the tall pale one stands on the rise by the cairn, turned away, edged by a cold light
+//                         behind it; gone the first frame the player looks away after seeing it.
+//
+// Cap and rest: once a night each row, the anchor's own rest after; by the game's seed, saved with the Director ("anchorActs"). The act
+// in progress is not saved: after a Continue it may come again that night only if it never showed.
+// s47.anchor.Saro (1) gates the station's rows, s47.anchor.Road (1) the road's: 0 gives nothing of this (exactly as before).
+namespace S47AnchorActs
+{
+	enum class EAct : uint8 { Handprint, MarkInSky, CrabCross, DoorStand, NookPass, WorkLamp, Handset, GlowBehind, WagonSearch, WagonLights, LightRises, RiseFigure, Num };
+	SIGNAL47_API const TCHAR* ActName(EAct A);
+
+	inline constexpr int32 MaxNights = 3;
+	struct FDef
+	{
+		EAct Act;
+		const TCHAR* Id;          // the anchor's id (its gaze line, the camera)
+		const TCHAR* Key;         // its key in the night's loud book and budget (the id, or the id and a suffix)
+		bool bRoad;               // a road anchor (S47RoadAnchors), else the station's (S47SaroAnchors)
+		int32 Anchor;             // the anchor's EAnchor, as an int
+		int32 Nights[MaxNights];  // the nights it plays on (NETTENE), 0 ends the list
+		double FromHour, UntilHour; // night hours (00-08 counted 24-32)
+		double WaitS, ShowS, GoS; // the longest wait for the gaze; held after it was seen; its going
+		int32 Cost;               // its points in the night's budget
+		bool bFigure;             // a body: never before 22:00 nor night 5
+		bool bHide;               // begins only with the player hidden at the Seat (S47Hide)
+		double Up;                // its Stage's height over what is under it (<0: the anchor's own StageUp)
+		const TCHAR* Text;        // what it is (NETTENE)
+	};
+	SIGNAL47_API TArrayView<const FDef> All();
+	SIGNAL47_API const FDef& Def(EAct A);
+	SIGNAL47_API const FDef* FindKey(const FString& Key);
+
+	SIGNAL47_API bool On(const FDef& D); // s47.anchor.Saro or s47.anchor.Road (and not held off by a test)
+	SIGNAL47_API void TestOff(bool bOff);
+
+	// ---- rules (pure) ----
+	SIGNAL47_API double NightHourOf(double HourOfDay); // 00-08 as 24-32
+	SIGNAL47_API bool ItsNight(const FDef& D, int32 Night);
+	SIGNAL47_API bool OpenOn(const FDef& D, int32 Night, double HourOfDay); // its night, its hours; a body never before 22:00 nor night 5
+	SIGNAL47_API bool Free(EAct A, int32 Seed, int32 Night);   // this row once a night, and the anchor's own cap and rest
+	SIGNAL47_API void Use(EAct A, int32 Seed, int32 Night);    // this row's, and the anchor's
+	SIGNAL47_API bool CostFor(const FString& What, int32& OutPoints, int32& OutEarliest);
+	// The anchor's own numbers (S47SaroAnchors / S47RoadAnchors): SeeMin, SeeMax, RestNights, whether the Seat is indoors.
+	SIGNAL47_API void AnchorNumbers(const FDef& D, double& OutSeeMin, double& OutSeeMax, int32& OutRest, bool& bOutIndoors);
+
+	inline constexpr double HiddenDeg = 55;   // shown only on a frame its Stage is this far off the view (or not in a clear line)
+	inline constexpr double LeaveSaroM = 12;  // off the Seat by more than this ends a shown act at SARO
+	inline constexpr double LeaveRoadM = 300; // on the road (the truck is quick)
+	inline constexpr double HideNearM = 1.5;  // hidden this near a hide's Seat counts as hidden there
+	inline constexpr double DebounceS = 2;    // on the Seat this long before an act is built; off it this long before a pending one is dropped
+	inline constexpr double FarLightS = 6;    // a far light comes up slowly after this long on the Seat even in view
+	inline constexpr double CrabSpeed = .55;  // m/s across the line from the Seat
+	inline constexpr double CrabHalfM = 7;    // it starts this far to one side of the Stage
+	inline constexpr double LampEdgeM = 5;    // the pale one stands this much farther than the work lamp
+	inline constexpr double GlowBehindM = 80; // the glow this far past the windmill, on the line from the Seat
+	inline constexpr double CircleM = 10, CircleUpM = 18; // the craft round wagon 23
+	inline constexpr double RiseS = 8;        // the light over the mesa rises over this long
+
+	// The wagon's walker (pure): where the tall one is T seconds after it begins, from Side metres to the side of Front into Front.
+	SIGNAL47_API FVector WalkIn(const FVector& Front, const FVector& Along, double SideM, double T, double WalkS);
+	// The handset's swing (pure): its angle (radians, about the hook) T seconds after it shows.
+	SIGNAL47_API double SwingAt(double T);
+
+	// ---- play ----
+	SIGNAL47_API void StepFrame(US47Main* M, double Dt);   // once a frame of Freeform play (FS47WeekCase::Step)
+	// The night shape's arrival (S47NightShape.cpp): the player on its Seat as it wants, its night and hours, the anchor free, the book willing.
+	SIGNAL47_API bool MayArrive(US47Main* M, EAct A, int32 Night, double HourOfDay);
+	SIGNAL47_API const TCHAR* HoldingNow();                // the id of the act up now (nullptr: none)
+	SIGNAL47_API bool ShownAt(FVector& Out);                // where the act up now is drawn (scene), once it has shown
+	SIGNAL47_API bool StageScene(US47Main* M, EAct A, FVector& Out); // its Stage in the area shown (false without a world or out of it)
+	SIGNAL47_API void ResetSession();
+	SIGNAL47_API S47J::FObj Save();
+	SIGNAL47_API void Load(const S47J::FObj& O);
+
+	// Lines "ok/FAIL anchor acts: ..." (the list, the nights and hours, near contact, cap and rest, cost, the walk, the swing, save/load).
+	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+}

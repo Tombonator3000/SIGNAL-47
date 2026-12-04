@@ -50,7 +50,7 @@ struct FS47DirectorMark;
 //                      night 15, the first time that night the player stands in the corridor on the Seat with that door still open, the
 //                      door is watched up to WaitS (seen: ShowS more); one gaze line ("door open"), and it stands for the camera.
 //   The two dusk_orb anchors now stand for the camera as well (S47PhotoGaze::Stands) while they hold.
-// The other seven are data only (Seat, Stage and rules for the acts that will use them, NETTENE).
+// The other seven are data here (Seat, Stage and rules); ANCHOR-ACTS-20261204 gives each its own act on its nights (S47AnchorActs.h).
 // Cap and rest: by the game's seed, saved with the Director ("saroAnchors": the night each anchor was last used), so a Continue does not
 // give an anchor twice a night.
 // s47.anchor.Saro (1): as above. 0: the low lights exactly as before.
