@@ -164,7 +164,7 @@ void US47Night::Init(US47Main* InM)
 			Self->Flashlight->bHave = true;
 			// which button switches it, the first time on this device
 			// D45-20261110 (Tom: where is the charger?): in Freeform, once, the first time it is taken: how long it runs and where it charges
-			const FString Battery = Self->M->IsFreeform() ? TEXT(" It runs about half a night lit. ") + S47NightFlashlight::Help(Self->M) : FString();
+			const FString Battery = Self->M->IsFreeform() ? (FS47Flashlight::LampScale() > 1.0 ? TEXT(" A cell lasts most of a night lit. ") : TEXT(" It runs about half a night lit. ")) + S47NightFlashlight::Help(Self->M) : FString();
 			Self->M->UI->Toast(FString(TEXT("You take the flashlight off the passenger seat.")) + (!FirstTime(TEXT("flashlight")) ? FString() : FString::Printf(TEXT(" %s switches it on."), *S47Keys::Said(TEXT("light")))) + Battery, Battery.IsEmpty() ? 4.5f : 8.f);
 		};
 	}
@@ -889,6 +889,7 @@ void US47Night::FlashlightStep(double Dt)
 		const int32 Notice = Flashlight->TakeNotice();
 		// D45-20261110: each says where it charges and where cells are sold
 		if (Notice == 1) M->UI->Toast(TEXT("The flashlight is getting weak. ") + S47NightFlashlight::Help(M), 5);
+		else if (Notice == 3) M->UI->Toast(TEXT("The flashlight is flickering: about an hour of light left. ") + S47NightFlashlight::Help(M), 6); // CRIT-D254
 		else if (Notice == 2) M->UI->Toast(TEXT("The flashlight battery is dead. ") + S47NightFlashlight::Help(M), 5);
 	}
 }

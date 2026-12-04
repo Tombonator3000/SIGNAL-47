@@ -8,6 +8,12 @@ namespace
 {
  TAutoConsoleVariable<int32> CVarStopHintOnce(TEXT("s47.ui.StopHintOnce"),1,
   TEXT("PLAYLOG-20261124: the truck's \"Stopped. E: get out. K: turn the key\" hint is said again only after the truck has moved 5 m and 30 s have passed (1), or each time its speed reads over 2 m/s for a frame (0, as before)."));
+ TAutoConsoleVariable<int32> CVarStopHintClears(TEXT("s47.ui.StopHintClears"),1,
+  TEXT("CRIT-D254: the \"Stopped. E: get out\" line is taken off the screen as soon as the truck is driven on or left (it was left over the wheel until its time ran out), and the cab's key prompt is cleared when the cab frame stops setting it. 1 on, 0 as before."));
+ TAutoConsoleVariable<int32> CVarSiteFenceOpen(TEXT("s47.drive.SiteFenceOpen"),0,
+  TEXT("CRIT-D254: in Freeform's open land SARO's ranch fence (the south line at site z 34.5 and the east line at x 46.5) holds neither the walker nor the truck. Fences must hold, so this is off (0, as before); 1 is an experiment."));
+ TAutoConsoleVariable<int32> CVarSiteFenceWalk(TEXT("s47.drive.SiteFenceWalk"),1,
+  TEXT("CRIT-D254: in Freeform's open land SARO's ranch fence (south line z 34.5 from x -18.6 to 46.5, east line x 46.5) always holds the walker, by its own check in US47World::OnLand besides the land's out-of-bounds list. 1 on, 0 as before."));
  TAutoConsoleVariable<int32> CVarResumeProbe(TEXT("s47.pause.ResumeProbe"),1,
   TEXT("PLAYLOG-20261124: after the pause menu closes, time its resume steps and the first frames after it and log them when one was slow (1), or nothing (0, as before). Logging only."));
  TAutoConsoleVariable<float> CVarResumeCap(TEXT("s47.pause.ResumeCap"),1.f,
@@ -27,6 +33,14 @@ namespace
 }
 
 bool S47PlaylogFix::StopHintOnce(){return CVarStopHintOnce.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::StopHintClears(){return CVarStopHintClears.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::SiteFenceWalk(){return CVarSiteFenceWalk.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::SiteFenceOpen(){return CVarSiteFenceOpen.GetValueOnGameThread()!=0;}
+bool S47PlaylogFix::IsRanchFenceBox(double MinX,double MaxX,double MinZ,double MaxZ)
+{
+ const auto Is=[](double A,double B){return FMath::Abs(A-B)<.01;};
+ return (Is(MinX,-18.6)&&Is(MaxX,46.5)&&Is(MinZ,34.5)&&Is(MaxZ,34.5))||(Is(MinX,46.5)&&Is(MaxX,46.5)&&Is(MinZ,-19.9)&&Is(MaxZ,34.5));
+}
 bool S47PlaylogFix::StopHintRearm(bool bOnce,double Moved,double SinceSaid)
 {
  if(!bOnce)return true;

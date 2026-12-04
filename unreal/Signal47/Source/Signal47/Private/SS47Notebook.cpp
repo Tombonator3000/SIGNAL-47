@@ -29,6 +29,7 @@
 #include "S47Main.h"
 #include "SS47AreaMap.h"
 #include "SS47FieldMap.h"
+namespace S47NbNewFix { bool Pending(const FS47NbExtras& Ex); void MarkSeen(const FS47NbExtras& Ex); } // CRIT-D254
 #include "SS47Widgets.h"
 #include "Styling/CoreStyle.h"
 #include "TextureResource.h"
@@ -1370,7 +1371,30 @@ void SS47Notebook::Construct(const FArguments& InArgs)
 	// something new is on it
 	const FString Last = UI.IsValid() && (Order.Contains(UI->NbTab) || (UI->NbTab == TEXT("events") && X.bEvents) || UI->NbTab == TEXT("notes") || (UI->NbTab == TEXT("talks") && X.Talks.Num()) || UI->NbTab == TEXT("people") || UI->NbTab == TEXT("photos") || UI->NbTab == TEXT("controls")) ? UI->NbTab : FString(TEXT("tasks"));
 	const bool bPlain = S47TonightNote::Seen().bPlain; S47TonightNote::Seen().bPlain = false;
-	Show(bPlain ? OpenOn(X, Last) : Last);
+	// CRIT-D254 (s47.ui.NotebookOnFix): a bearing or fix that has come in and not been looked at on the map opens the book on MAP
+	FString Open = bPlain ? OpenOn(X, Last) : Last;
+	if (S47NbNewFix::Pending(X) && Order.Contains(TEXT("map"))) Open = TEXT("map");
+	Show(Open);
+}
+
+namespace S47NbNewFix
+{
+	TAutoConsoleVariable<int32> CvOnFix(TEXT("s47.ui.NotebookOnFix"), 1,
+		TEXT("CRIT-D254: the notebook opens on MAP when a new bearing or fix (SARO LOG: \"the fix points on to ...\", a burst circle) has arrived and not yet been seen on the map; otherwise on the tab used last. 0 as before."));
+	TSet<FString>& Seen() { static TSet<FString> S; return S; }
+	bool Fresh(const S47FieldMap::FSlipCircle& C) { return !C.bChecked && !C.bEmpty && !C.bMissed && (C.Label.StartsWith(TEXT("Fix")) || S47FieldMap::IsBurstCircle(C)); }
+	FString Key(const S47FieldMap::FSlipCircle& C) { return FString::Printf(TEXT("%s@%.0f,%.0f"), *C.Label, C.X, C.Z); }
+	bool Pending(const FS47NbExtras& Ex)
+	{
+		if (CvOnFix.GetValueOnGameThread() == 0 || !Ex.Map.IsSet()) return false;
+		for (const S47FieldMap::FSlipCircle& C : S47FieldMap::SlipCircles(*Ex.Map)) if (Fresh(C) && !Seen().Contains(Key(C))) return true;
+		return false;
+	}
+	void MarkSeen(const FS47NbExtras& Ex)
+	{
+		if (!Ex.Map.IsSet()) return;
+		for (const S47FieldMap::FSlipCircle& C : S47FieldMap::SlipCircles(*Ex.Map)) if (Fresh(C)) Seen().Add(Key(C));
+	}
 }
 
 FString SS47Notebook::OpenOn(const FS47NbExtras& Ex, const FString& Last)
@@ -3094,6 +3118,7 @@ void SS47Notebook::Show(const FString& T)
 {
 	// show(t): a page turned stops what was being read
 	if (UI.IsValid()) UI->StopSpeech();
+	if (T == TEXT("map")) S47NbNewFix::MarkSeen(X); // CRIT-D254
 	if (T == TEXT("map") && Tab != T) ++S47TonightNote::MapLooks(); // TASKS-TEN-20261113 (change 7): what Dale's "put it on your map" waits for
 	if (T != Tab) bEvForm = false; // NOTEBOOK-R2-20261119: EVENTS opens on its log
 	Tab = T;

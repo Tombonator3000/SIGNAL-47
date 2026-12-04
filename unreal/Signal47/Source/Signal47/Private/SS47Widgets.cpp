@@ -10,6 +10,7 @@
 #include "S47FieldCamera.h"
 #include "S47CameraKit.h"
 #include "S47World.h"
+#include "S47PlaylogFixes.h"
 #include "S47Walker.h"
 #include "S47Gamepad.h"
 
@@ -564,6 +565,9 @@ void SS47Hud::Toast(const FString& Text, float Secs, TFunction<double()> Clock, 
 		Valid = [] { US47Main* Mn = Main(); return !Mn || !Mn->IsFreeform() || FS47FieldRadio::CbAtHand(Mn); };
 	else if (Head.StartsWith(TEXT("WALKIE")))
 		Valid = [] { const US47Main* Mn = Main(); return !Mn || !Mn->FieldRadio.IsValid() || (Mn->FieldRadio->Owned() && !Mn->FieldRadio->LeftOut()); };
+	// CRIT-D254 (s47.ui.StopHintClears): the truck's "Stopped. E: get out" line goes when the truck is driven on or left
+	else if (Text.StartsWith(TEXT("Stopped. ")) && S47PlaylogFix::StopHintClears())
+		Valid = [] { const US47Main* Mn = Main(); return !Mn || !Mn->World || (Mn->World->bDriving && FMath::Abs(Mn->World->DrivingSpeed()) < 1.5); };
 	Queue.Push(Text, Secs, P, MoveTemp(Clock), MoveTemp(Valid), bOnce);
 	if (Queue.Step(Now, 0.)) SyncToasts();
 }

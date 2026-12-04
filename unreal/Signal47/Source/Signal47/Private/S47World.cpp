@@ -1629,7 +1629,13 @@ bool US47World::OnLand(double X, double Z, const FString& InArea)
 	const double K = R + LAND_KEEP;
 	// Freeform's open land: the highway's fences and the pasture's (SARO's list, from site z 100 south) are stepped through, as the road's are.
 	const bool bFencesOpen = S47OpenLand::Live() && A == TEXT("saro");
-	for (const FS47Box2& B : L->Out) if (!(bFencesOpen && B.MinZ >= 100 && (B.MinX == B.MaxX || B.MinZ == B.MaxZ))) if (!(Farm&&A==TEXT("saro")&&B.MinX==-3&&B.MaxX==-3&&FMath::Abs(Z-(S47RoadTerrain::RanchZ(21)+300))<3.0)) if (X > B.MinX - K && X < B.MaxX + K && Z > B.MinZ - K && Z < B.MaxZ + K) return false;
+	for (const FS47Box2& B : L->Out) if (!(bFencesOpen && S47PlaylogFix::SiteFenceOpen() && S47PlaylogFix::IsRanchFenceBox(B.MinX, B.MaxX, B.MinZ, B.MaxZ))) if (!(bFencesOpen && B.MinZ >= 100 && (B.MinX == B.MaxX || B.MinZ == B.MaxZ))) if (!(Farm&&A==TEXT("saro")&&B.MinX==-3&&B.MaxX==-3&&FMath::Abs(Z-(S47RoadTerrain::RanchZ(21)+300))<3.0)) if (X > B.MinX - K && X < B.MaxX + K && Z > B.MinZ - K && Z < B.MaxZ + K) return false;
+	// CRIT-D254 (s47.drive.SiteFenceWalk): SARO's ranch fence holds the walker as it holds the truck, whatever the lists above did
+	if (bFencesOpen && !S47PlaylogFix::SiteFenceOpen() && S47PlaylogFix::SiteFenceWalk())
+	{
+		if (X > -18.6 - K && X < 46.5 + K && Z > 34.5 - K && Z < 34.5 + K) return false;
+		if (X > 46.5 - K && X < 46.5 + K && Z > -19.9 - K && Z < 34.5 + K) return false;
+	}
 	if (L->Closed && L->Closed(X, Z)) return false;
 	// Freeform's hills stop where they turn steep (S47Relief, table from build_range.py; SARO's and the station's walks have none in them).
 	// One who already stands inside one, an old save on what was open land, walks out.
@@ -2473,6 +2479,8 @@ bool US47World::Frame(double Dt, const FVector2D& Move, const FVector2D& LookIn,
 	if (FS47Mirrors* Mirrors = N->Truck->Mirrors()) Mirrors->Step(*N->Truck, bDriving, Out.Eye, S47Three::Euler(Out.Pitch, Out.Yaw, Out.Roll, TEXT("YXZ")));
 	const bool bView = bDriving || bCamera;
 	if (bView) { LastView = Out; bHaveView = true; }
+	// CRIT-D254 (s47.ui.StopHintClears): in the cab but with no prompt set this frame (a cinematic): nothing is left up from the last one
+	if (bDriving && M->UI && M->Story && M->Story->IsCinematic() && S47PlaylogFix::StopHintClears()) M->UI->Prompt(FString(), FString());
 	// main.ts: in the cab the prompt is the key, the radio or the way out
 	if (bDriving && M->UI && !(M->Story && M->Story->IsCinematic()))
 	{
@@ -2805,7 +2813,10 @@ void US47World::ReconcileFarm(bool bEnabled)
      // foot is held by the ramp's two in nothing (OnLand: S47OpenLand::TruckRampSide), they were the invisible wall Tom met at x 6.87.
      for(const FS47Box2& Wall:TArray<FS47Box2>{{-6.7,6.7,-5.9,5.9},{-6.6,2.6,5.8,11.1},{-7.75,-6.0,4.75,6.65},{12.6,19.2,-6.0,1.0},{6.3,11.0,-.6,3.4},{8.0,11.0,-19.6,-.6},{11.0,12.6,-13.4,-8.6},{11.0,12.6,-1.9,-.6},
       {-80,-28.6,-20,-20},{-19.4,60,-20,-20},{-18.6,46.5,34.5,34.5},{46.5,46.5,-19.9,34.5},{6.6,6.6,3.4,12.4},{6.6,6.6,12.4,16.6},{13,13,3.4,12.4},{13,13,12.4,16.6},{6.6,13,3.4,3.4}})
+     {
+      if(S47PlaylogFix::SiteFenceOpen()&&S47PlaylogFix::IsRanchFenceBox(Wall.MinX,Wall.MaxX,Wall.MinZ,Wall.MaxZ))continue; // CRIT-D254: the walker steps through it, so the truck is not held by it either
       Solid(Wall.MinX,Wall.MaxX,Wall.MinZ,Wall.MaxZ);
+     }
     }
    }
   }
