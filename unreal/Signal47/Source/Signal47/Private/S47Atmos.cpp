@@ -157,7 +157,7 @@ namespace S47AtmosLocal
 		TEXT("FOG-MORE-20261204: 1 (default) a thin ground fog at night (1-3 m deep, local fog volumes round the player and in the nearest hollows; in after dusk, out before dawn; outdoors; Fog Standard/High only; the global fog untouched); 0 none, as before."));
 	TAutoConsoleVariable<float> CvGroundDensity(TEXT("s47.fog.GroundNight.Density"), .03f,
 		TEXT("Ground fog: extinction per metre at a blanket's floor (the lowest ground under it). The trailer court's mist is .044, a lamp pocket .22-.66."));
-	TAutoConsoleVariable<float> CvGroundDepth(TEXT("s47.fog.GroundNight.Depth"), 1.1f,
+	TAutoConsoleVariable<float> CvGroundDepth(TEXT("s47.fog.GroundNight.Depth"), .9f,
 		TEXT("Ground fog: metres over the floor where it has thinned to a third (1/e); about three times this is all there is of it."));
 	TAutoConsoleVariable<float> CvGroundRadius(TEXT("s47.fog.GroundNight.Radius"), 60.f,
 		TEXT("Ground fog: the blanket round the player, metres (it follows the player; its floor the lowest ground within it)."));
@@ -170,7 +170,7 @@ namespace S47AtmosLocal
 	struct FGroundFog
 	{
 		FVector Centre = FVector::ZeroVector; // the floor under it (Unreal cm); XY its middle
-		float R = 30.f, K = 0.f, Want = 0.f, Gain = 1.f;
+		float R = 30.f, K = 0.f, Want = 0.f; // (Want: a hollow pool's; the blanket is always wanted)
 		bool bPlayer = false;
 		TWeakObjectPtr<ULocalFogVolumeComponent> Fog;
 	};
@@ -180,6 +180,7 @@ namespace S47AtmosLocal
 	double GroundFloorWant = 0, GroundFloor = 0; bool bGroundFloor = false;
 	float GroundK = 0.f;
 	bool bGroundSaid = false; int32 GroundHollowSaid = 0;
+	TWeakObjectPtr<AActor> GroundOwner; double GroundOwnerTried = -100; // the web the volumes hang on, looked up at most every 2 s
 
 	// ---- heat haze ----
 	TAutoConsoleVariable<float> CvHeat(TEXT("s47.heathaze"), 1.f,
@@ -733,12 +734,37 @@ namespace S47AtmosLocal
 		OutZ = Low;
 		return bAny;
 	}
+	// A hollow pool's spot is kept out of the buildings: nothing over it within 30 m (a roof, a canopy) and no wall within 15 m at 2.5 m
+	// over its floor (eight rays; an arroyo's banks are lower than that). There is no building-box test this side of the game (the
+	// indoor tests need US47Main), so this is the ray's word for it.
+	bool ClearOfBuildings(UWorld* World, const FVector& Floor)
+	{
+		static const FName TraceTag(TEXT("S47GroundFogClear"));
+		FCollisionQueryParams Q(TraceTag, false);
+		FHitResult Hit;
+		const FVector Up = Floor + FVector(0, 0, 250.0);
+		if (World->LineTraceSingleByChannel(Hit, Floor + FVector(0, 0, 50.0), Floor + FVector(0, 0, 3000.0), ECC_Visibility, Q)) return false;
+		for (int32 D = 0; D < 8; ++D)
+		{
+			const double A = D * UE_TWO_PI / 8;
+			if (World->LineTraceSingleByChannel(Hit, Up, Up + FVector(FMath::Cos(A), FMath::Sin(A), 0.0) * 1500.0, ECC_Visibility, Q)) return false;
+		}
+		return true;
+	}
 	ULocalFogVolumeComponent* GroundFogVolume(UWorld* World, FGroundFog& G)
 	{
 		if (ULocalFogVolumeComponent* F = G.Fog.Get()) return F;
-		AActor* Owner = nullptr;
-		if (TActorIterator<AS47Web> It(World); It) Owner = *It;
-		if (!Owner) return nullptr;
+		AActor* Owner = GroundOwner.Get();
+		if (Owner && Owner->GetWorld() != World) Owner = nullptr;
+		if (!Owner)
+		{
+			const double Now = World->GetTimeSeconds();
+			if (Now - GroundOwnerTried < 2.0 && Now >= GroundOwnerTried) return nullptr;
+			GroundOwnerTried = Now;
+			if (TActorIterator<AS47Web> It(World); It) Owner = *It;
+			GroundOwner = Owner;
+			if (!Owner) return nullptr;
+		}
 		ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(Owner, MakeUniqueObjectName(Owner, ULocalFogVolumeComponent::StaticClass(), FName(G.bPlayer ? TEXT("S47GroundFog") : TEXT("S47GroundFogHollow"))));
 		F->SetupAttachment(Owner->GetRootComponent());
 		F->RegisterComponent();
@@ -775,8 +801,9 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	const double Now = World->GetTimeSeconds();
 	const double Dt = GroundLast < 0 || Now < GroundLast ? 1.0 : FMath::Min(Now - GroundLast, 1.0);
 	GroundLast = Now;
-	// (the switch to 0, or Fog Off: out at once; the night's own fade is already slow)
-	GroundK = !bOn || FogTier <= 0 ? 0.f : GroundK + (Want - GroundK) * float(1.0 - FMath::Exp(-Dt / 1.5));
+	// (the switch to 0, or Fog Off: out at once; the night's own fade is already slow). Going in at a door (Outdoors falling) it goes in
+	// about a second, so the blanket is not seen standing in the room; it comes back over a second and a half outside.
+	GroundK = !bOn || FogTier <= 0 ? 0.f : GroundK + (Want - GroundK) * float(1.0 - FMath::Exp(-Dt / (Want < GroundK ? .3 : 1.5)));
 	const double Radius = FMath::Clamp(CvGroundRadius.GetValueOnGameThread(), 15.f, 200.f) * 100.0;
 	if (GroundFogs.IsEmpty()) { FGroundFog P; P.bPlayer = true; GroundFogs.Add(P); }
 	FGroundFog& Blanket = GroundFogs[0];
@@ -795,7 +822,6 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		GroundFloor = FMath::Clamp(GroundFloorWant, GroundFloor - Step, GroundFloor + Step);
 	}
 	Blanket.Centre = FVector(EyeUE.X, EyeUE.Y, GroundFloor);
-	Blanket.Want = 1.f; Blanket.Gain = 1.f;
 	// the hollows: every 3 s, two rings (85 and 140 m, 16 rays each); a point lower than its ring neighbours and at least a metre under
 	// the blanket's floor is a hollow; the lowest new ones fill the free pools (a pool kept while it is within 170 m and still low)
 	const int32 MaxHollows = FMath::Clamp(CvGroundHollows.GetValueOnGameThread(), 0, 4);
@@ -837,6 +863,7 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 				// its floor: the lowest ground within its 30 m (33 rays), so nothing much under it is missed
 				FVector Spot = C.Value; double Low;
 				if (LowestWithin(World, FVector2D(Spot), Spot.Z, 3000.0, 8, Low)) Spot.Z = FMath::Min(Spot.Z, Low);
+				if (!ClearOfBuildings(World, Spot)) continue;
 				// a pool faded out is used again before a new one is made
 				FGroundFog* Slot = nullptr;
 				for (int32 I = 1; I < GroundFogs.Num() && !Slot; ++I) if (GroundFogs[I].Want <= 0.f && GroundFogs[I].K <= .005f) Slot = &GroundFogs[I];

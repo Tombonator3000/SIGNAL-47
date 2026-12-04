@@ -763,19 +763,56 @@ void AS47Web::UpdateNativeFog()
 	// approximation near the two authored locations. Low and Off never enable it.
 	const bool bDiagnostic = FParse::Param(FCommandLine::Get(), TEXT("S47FogScattering"));
 	const bool bAuthored = bLookdevEnvironment && LookdevEnvironmentWeight() > 0 && Look.Fsss > .001f && Graphics.Fog == 2;
+	// FOG-MORE-20261204: with s47.fog.ScatterWide the dusk gate has hysteresis (on under .62, off over .68), so a sky that hovers at
+	// the edge does not switch it each frame; 0: the old .65 edge
+	static bool bFsssDusk = false;
+	const bool bWideOn = CvScatterWide.GetValueOnGameThread() != 0;
+	if (SkyDawn < .62f) bFsssDusk = true; else if (SkyDawn > .68f) bFsssDusk = false;
+	const bool bDuskGate = bWideOn ? bFsssDusk : SkyDawn < .65f;
 	const bool bSaroScattering = (bDiagnostic || bAuthored) &&
-		Graphics.Fog > 0 && CurrentArea == TEXT("saro") && SkyDawn < .65f;
+		Graphics.Fog > 0 && CurrentArea == TEXT("saro") && bDuskGate;
 	// FOG-MORE-20261204 (s47.fog.ScatterWide): the same dusk and night gate everywhere but the finale's sky, Fog Standard or High; a
 	// small amount on Standard, more on High. SARO's authored value (or the diagnostic's) stays where it applies.
-	const bool bWide = CvScatterWide.GetValueOnGameThread() != 0 && Graphics.Fog > 0 && CurrentArea != TEXT("roswell") && SkyDawn < .65f;
+	const bool bWide = bWideOn && Graphics.Fog > 0 && CurrentArea != TEXT("roswell") && bDuskGate;
 	const bool bScattering = bSaroScattering || bWide;
 	const float WideAmount = FMath::Clamp(Graphics.Fog >= 2 ? CvScatterWideHigh.GetValueOnGameThread() : CvScatterWideStd.GetValueOnGameThread(), 0.f, .2f);
 	const float ScatteringAmount = bSaroScattering ? (bDiagnostic ? .07f : Look.Fsss) : bWide ? WideAmount : Look.Fsss;
-	if (LightingFog->bEnableFSSS != bScattering || !FMath::IsNearlyEqual(LightingFog->FSSSSceneColorScatteringAmountScale, ScatteringAmount, .0001f))
+	if (!bWideOn)
 	{
-		LightingFog->bEnableFSSS = bScattering;
-		LightingFog->FSSSSceneColorScatteringAmountScale = ScatteringAmount;
-		LightingFog->MarkRenderStateDirty();
+		// as before: set at once
+		if (LightingFog->bEnableFSSS != bScattering || !FMath::IsNearlyEqual(LightingFog->FSSSSceneColorScatteringAmountScale, ScatteringAmount, .0001f))
+		{
+			LightingFog->bEnableFSSS = bScattering;
+			LightingFog->FSSSSceneColorScatteringAmountScale = ScatteringAmount;
+			LightingFog->MarkRenderStateDirty();
+		}
+	}
+	else
+	{
+		// FOG-MORE-20261204: the amount ramps (about .025 a second: on or off in some 2-3 s, no pop); the pass is on while any is left.
+		// The engine has no setter for the FSSS fields, so a change needs the fog's render state rebuilt: at a flip at once, otherwise
+		// at most four times a second (and once more when the ramp arrives).
+		static float FsssNow = 0.f; static double FsssLast = -1, FsssDirtyAt = -100;
+		const double T = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+		const double Dt = FsssLast < 0 || T < FsssLast ? 10.0 : FMath::Min(T - FsssLast, 1.0);
+		FsssLast = T;
+		const float Target = bScattering ? ScatteringAmount : 0.f;
+		FsssNow = FMath::FInterpConstantTo(FsssNow, Target, float(Dt), .025f);
+		const bool bEnable = bScattering || FsssNow > .0005f;
+		if (LightingFog->bEnableFSSS != bEnable)
+		{
+			LightingFog->bEnableFSSS = bEnable;
+			LightingFog->FSSSSceneColorScatteringAmountScale = FsssNow;
+			LightingFog->MarkRenderStateDirty();
+			FsssDirtyAt = T;
+		}
+		else if (bEnable && !FMath::IsNearlyEqual(LightingFog->FSSSSceneColorScatteringAmountScale, FsssNow, .0001f)
+			&& (T - FsssDirtyAt >= .25 || T < FsssDirtyAt || FMath::IsNearlyEqual(FsssNow, Target, .0001f)))
+		{
+			LightingFog->FSSSSceneColorScatteringAmountScale = FsssNow;
+			LightingFog->MarkRenderStateDirty();
+			FsssDirtyAt = T;
+		}
 	}
 	{
 		// one line per area (and when it turns on or off): what is drawn, so the owner can read its cost with stat GPU / ProfileGPU
