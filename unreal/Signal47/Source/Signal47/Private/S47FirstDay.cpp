@@ -665,7 +665,7 @@ void FS47Happenings::StepTurnAgain()
  for(int32 I=0;I<W->DishCount();++I)
  {
   FirstDay.AgainAz.Add(W->DishAz(I));FirstDay.AgainEl.Add(W->DishEl(I));
-  if(W->DishRemoteAvailable(I)){W->PointDish(I,FMath::Fmod(Az+AgainSwingDeg+720.,360.),El,6.);++N;}
+  if(W->DishRemoteAvailable(I)){W->PointDish(I,W->DishAz(I)+AgainSwingDeg,W->DishEl(I),6.); /* fra egen retning, uten wrap: Web slewer lineært, så +20 er alltid kort vei */++N;}
  }
  FirstDay.bAgainOut=N>0;FirstDay.AgainReturnAt=Paced+4.;
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: again 00:38, %d dishes swing %.0f and back (seen %.1fs)"),N,AgainSwingDeg,FirstDay.AgainSeenS);
