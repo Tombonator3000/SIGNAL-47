@@ -36,9 +36,11 @@ namespace S47RockLanding
 	constexpr double GapMinM = 1.1, GapMaxM = 1.6, ShadowMaxM = 16.;
 
 	// ---------- pure ----------
-	// Tonight it may be set: night 9 to 11, 22:00 to 05:00, never set before in this game, the night free (no other event, no craft
-	// pass tonight, the week's case, a taking).
-	SIGNAL47_API bool RockDue(int32 Night, double NightHour, bool bHadBefore, bool bNightFree);
+	// Tonight it may be set: night 9 to 11, 22:00 to 05:00, never set before in this game, the week still owing its craft (QuotaLeft:
+	// S47UfoClose::WeeklyQuota less CameThisWeek, more than 0: week 2 never gets two), the night free (no other event, no craft pass
+	// tonight, the massive light, the week's case, a taking). Not free on night 9: night 10, then 11; then it lapses. The night's loud slot
+	// (S47LoudSlots Craft) is asked and taken by the game when it is set.
+	SIGNAL47_API bool RockDue(int32 Night, double NightHour, bool bHadBefore, int32 QuotaLeft, bool bNightFree);
 	// The player DistM from the rock, the rock OffDeg off his view: set now (ShowMinM to ShowMaxM, and out of view or ShowFarM on).
 	SIGNAL47_API bool SetsFrom(double DistM, double OffDeg);
 	// Where it stands, by the player's place when it is set (road-local x, z): the craft CraftPastRockM past the rock, turned CraftTurnDeg
@@ -51,7 +53,7 @@ namespace S47RockLanding
 	enum class EPhase : uint8 { Idle, Shown, Dark, Lift, Gone };
 	struct FRun { EPhase Phase = EPhase::Idle; double Wait = 0, PhaseAge = 0; bool bSeen = false, bNear = false, bMissed = false; };
 	// One step while it is out: DistM the player's flat distance to the nearest of it, SeenSecs the watcher's seen seconds, bLooking he
-	// glances at it now (clear, in the glance cone). Shown: nearer than NearM: Gone (bNear) at once; SeenSecs SeenS: Dark (bSeen); within
+	// glances at it now (clear, in the glance cone). Shown: nearer than NearM: Gone (bNear: he came near with its light up) at once; SeenSecs SeenS: Dark (bSeen); within
 	// WaitStageM and not looking, Wait on: WaitS, Dark (bMissed). Dark: DarkS, Lift (nearer than NearM: Gone). Lift: LiftS, Gone.
 	SIGNAL47_API void RunStep(FRun& R, double Dt, double DistM, double SeenSecs, bool bLooking);
 	// What is drawn in a phase: the three and their shadows (Shown only), the craft (Shown, Dark, Lift), the beam (Shown only).
@@ -65,7 +67,6 @@ namespace S47RockLanding
 	SIGNAL47_API bool HadNight(const US47Main* M, int32 Night); // it was set that night (its record or its quiet mark)
 	SIGNAL47_API FString FieldKey(int32 Night);     // "lights_trace_rock_d<n>"
 	SIGNAL47_API FString QuietKey(int32 Night);     // "ufo_close_rock_d<n>"
-	SIGNAL47_API void Hide(US47Main* M);
 	// F10 ("Craft horizon (T)"): set it now from where the player stands (no night, hour or once asked; the switch as in play). bHold: the
 	// gaze does not end it for HoldS seconds (pictures); nearer than NearM still does.
 	constexpr double HoldS = 30.;

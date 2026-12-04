@@ -12,7 +12,9 @@
 #include "S47Image.h"
 #include "S47Main.h"
 #include "S47NightRhythm.h"
+#include "S47LoudSlots.h"
 #include "S47Omen.h"
+#include "S47OutsideLight.h"
 #include "S47OpenLand.h"
 #include "S47PhotoGaze.h"
 #include "S47Places.h"
@@ -126,7 +128,7 @@ namespace S47RockLandingLocal
 		if (F.Taken && F.Taken->Busy()) return false;
 		if (M->HighwayUfo && M->HighwayUfo->Busy()) return false;
 		if (FS47ScriptPlayer::Busy(M) || FS47WeekCase::Holds(M)) return false;
-		if (S47UfoClose::CraftNow()) return false;
+		if (S47UfoClose::CraftNow() || FS47OutsideLight::AnyShown()) return false;
 		// one craft a night: not on a night the weekly pass came (its record or its quiet mark)
 		return !F.HasFinding(FString::Printf(TEXT("lights_trace_craft_d%d"), Night)) && !F.HasFinding(S47UfoClose::PassKey(Night));
 	}
@@ -346,9 +348,10 @@ bool S47RockLanding::On() { return S47RockLandingLocal::CvRock.GetValueOnGameThr
 FString S47RockLanding::FieldKey(int32 Night) { return FString::Printf(TEXT("lights_trace_rock_d%d"), Night); }
 FString S47RockLanding::QuietKey(int32 Night) { return FString::Printf(TEXT("ufo_close_rock_d%d"), Night); }
 
-bool S47RockLanding::RockDue(int32 Night, double NightHour, bool bHadBefore, bool bNightFree)
+bool S47RockLanding::RockDue(int32 Night, double NightHour, bool bHadBefore, int32 QuotaLeft, bool bNightFree)
 {
-	return Night >= FirstNight && Night <= LastNight && S47UfoClose::HoursOk(Night, NightHour) && NightHour >= FromHour && NightHour < UntilHour && !bHadBefore && bNightFree;
+	return Night >= FirstNight && Night <= LastNight && S47UfoClose::HoursOk(Night, NightHour) && NightHour >= FromHour && NightHour < UntilHour && !bHadBefore
+		&& QuotaLeft > 0 && bNightFree;
 }
 bool S47RockLanding::SetsFrom(double DistM, double OffDeg)
 {
@@ -388,7 +391,7 @@ void S47RockLanding::RunStep(FRun& R, double Dt, double DistM, double SeenSecs, 
 {
 	if (R.Phase == EPhase::Idle || R.Phase == EPhase::Gone) return;
 	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
-	if (DistM < NearM) { R.Phase = EPhase::Gone; R.bNear = true; R.PhaseAge = 0; return; }
+	if (DistM < NearM) { R.bNear = R.Phase == EPhase::Shown; R.Phase = EPhase::Gone; R.PhaseAge = 0; return; } // (near after the light went out: gone, not "near")
 	R.PhaseAge += Dt;
 	if (R.Phase == EPhase::Shown)
 	{
@@ -411,13 +414,6 @@ bool S47RockLanding::HadNight(const US47Main* M, int32 Night)
 	if (!On() || !M || !M->Freeform || Night < FirstNight || Night > LastNight) return false; // (0: nothing of it, the week's count as before)
 	return M->Freeform->HasFinding(FieldKey(Night)) || M->Freeform->HasFinding(QuietKey(Night)) || (Busy() && S47RockLandingLocal::G().Night == Night);
 }
-void S47RockLanding::Hide(US47Main* M)
-{
-	using namespace S47RockLandingLocal;
-	FState& S = G();
-	if (Busy()) Finish(M, S, TEXT("the session ends"));
-	else Drop(S);
-}
 void S47RockLanding::Step(US47Main* M, double Dt)
 {
 	using namespace S47RockLandingLocal;
@@ -434,6 +430,7 @@ void S47RockLanding::Step(US47Main* M, double Dt)
 		if (S.Session != Ses || S.SessionSeed != Ses->Seed() || Clock < S.LastClock - 1.)
 		{
 			if (Busy()) { S.R.Phase = EPhase::Idle; if (S.Gaze.bActive) S.Gaze.End(); Drop(S); }
+			if (M->Omen) { FS47OmenSource Src; Src.Id = TEXT("ufo:rock"); M->Omen->Post(Src, 0); } // (its source off the omen too)
 			S.Session = Ses; S.SessionSeed = Ses->Seed(); S.CheckIn = 0; S.HadNightCached = -1;
 		}
 		S.LastClock = Clock;
@@ -449,13 +446,18 @@ void S47RockLanding::Step(US47Main* M, double Dt)
 		if (Night < FirstNight || Night > LastNight || Hour < FromHour || Hour >= UntilHour) return;
 		if (M->Web->Area() != TEXT("road")) return;
 		if (S.HadNightCached != Night) { S.bHadCached = HadBefore(M); S.HadNightCached = Night; }
-		if (!RockDue(Night, Hour, S.bHadCached, NightFree(M, Night))) return;
+		const int32 QuotaLeft = S47UfoClose::WeeklyQuota(Night) - S47UfoClose::CameThisWeek(M, Night);
+		if (!RockDue(Night, Hour, S.bHadCached, QuotaLeft, NightFree(M, Night))) return;
 		const FVector Me = Feet(M);
-		const FVector Rock = RockThree(M);
+		// the very point the layout is made round (the road's numbers), on the rock's ground
+		FVector Rock = S47OpenLand::FromRoad(TEXT("road"), RockRoad.X, RockRoad.Y);
+		Rock.Y = RockThree(M).Y;
 		const double Dist = FVector2D::Distance(FVector2D(Me.X, Me.Z), FVector2D(Rock.X, Rock.Z));
 		const FS47Cam Cam = FS47Cam::Of(M->Player);
 		if (!SetsFrom(Dist, S47Gaze::OffDeg(Cam.Pos, Cam.Forward, Rock + FVector(0, 2, 0)))) return;
-		if (Set(M, S, Night, false, false)) S.HadNightCached = -1;
+		// LOUD-SLOTS-20261203 (s47.hive.LoudSlots): the night's craft slot; refused, a later night (up to 11), then it lapses
+		if (!S47LoudSlots::May(S47LoudSlots::ESys::Craft, Night, Hour, false, TEXT("rock_landing"))) { S.CheckIn = 5.; return; }
+		if (Set(M, S, Night, false, false)) { S.HadNightCached = -1; S47LoudSlots::Took(S47LoudSlots::ESys::Craft, Night, false, TEXT("rock_landing")); }
 		else S.CheckIn = 2.;
 		return;
 	}
@@ -559,11 +561,14 @@ bool S47RockLanding::SelfTest(TArray<FString>& Lines)
 		for (int32 N = 1; N <= 30; ++N) for (double H : { 21.9, 22., 23.5, 26., 28.9, 29., 30. })
 		{
 			const bool bWant = N >= 9 && N <= 11 && H >= 22. && H < 29.;
-			bNights &= RockDue(N, H, false, true) == bWant;
+			bNights &= RockDue(N, H, false, 1, true) == bWant;
 		}
 		Check(bNights, TEXT("1a the gate: nights 9 to 11 only, 22:00 to 05:00, never before 22:00 or night 5"));
-		Check(!RockDue(9, 23, true, true) && !RockDue(10, 23, true, true) && !RockDue(9, 23, false, false) && RockDue(10, 23, false, true) && RockDue(11, 1 + 24, false, true),
-			TEXT("1b once a game: set before, never again; a held night waits; night 10 and 11 at a miss"));
+		Check(!RockDue(9, 23, true, 1, true) && !RockDue(10, 23, true, 1, true) && !RockDue(9, 23, false, 1, false) && RockDue(10, 23, false, 1, true) && RockDue(11, 1 + 24, false, 1, true)
+			&& !RockDue(12, 23, false, 1, true),
+			TEXT("1b once a game: set before, never again; a held night waits; night 10 and 11 at a miss, then it lapses"));
+		Check(!RockDue(9, 23, false, 0, true) && !RockDue(10, 23, false, 0, true) && !RockDue(11, 23, false, -1, true),
+			TEXT("1d week 2 already had its craft: no landing (never two crafts in week 2)"));
 		Check(S47UfoClose::WeeklyQuota(9) == 1 && S47UfoClose::WeeklyQuota(10) == 1 && S47UfoClose::WeeklyQuota(11) == 1,
 			TEXT("1c the week's quota is its own: week 2 still owes one craft (a rock never set leaves it unchanged)"));
 	}
@@ -610,7 +615,7 @@ bool S47RockLanding::SelfTest(TArray<FString>& Lines)
 		RunStep(N, .1, 49.9, 0, true);
 		FRun Nd; Nd.Phase = EPhase::Dark;
 		RunStep(Nd, .1, 30, 0, false);
-		Check(N.Phase == EPhase::Gone && N.bNear && !CraftDrawn(N.Phase) && !FiguresDrawn(N.Phase) && !BeamDrawn(N.Phase) && Nd.Phase == EPhase::Gone,
+		Check(N.Phase == EPhase::Gone && N.bNear && !CraftDrawn(N.Phase) && !FiguresDrawn(N.Phase) && !BeamDrawn(N.Phase) && Nd.Phase == EPhase::Gone && !Nd.bNear,
 			TEXT("5b under 50 m: everything gone at once, in the same step (shown or going); it never comes nearer"));
 		FRun W; W.Phase = EPhase::Shown;
 		for (int32 I = 0; I < 400; ++I) RunStep(W, .1, 500, 0, false); // far: it waits

@@ -872,7 +872,8 @@ void S47UfoClose::Step(US47Main* M, double Dt)
 	const int32 Night = NightNow(M);
 	const double Hour = NightHourNow(M);
 	// 1 the weekly craft: due from its hour, waits for the player out in the open until 05:00
-	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && !PassHad(M, Night) && Planned(M, Night))
+	// (ROCK-LANDING-20261205: never on the night the craft was set down at the rock)
+	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && !PassHad(M, Night) && !S47RockLanding::HadNight(M, Night) && Planned(M, Night))
 	{
 		const double* Asked = S.Plans.Find(Night);
 		const double Due = Asked && *Asked >= 0 ? *Asked : CraftHour(M->Freeform->Seed(), Night);
