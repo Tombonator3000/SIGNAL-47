@@ -148,6 +148,39 @@ namespace S47AtmosLocal
 	float HorrorK = 0.f;
 	bool bHorrorSaid = false;
 
+	// ---- FOG-MORE-20261204: the night's ground fog (S47Atmos::StepGroundNight) ----
+	// Local fog volumes in height mode only (no radial part: a low blanket, never a column), lit through the volumetric fog. The density
+	// below a volume's centre grows as exp(depth / Depth), so each volume's floor is the LOWEST ground sampled under it: the fog is thickest
+	// there (the hollows, the arroyos) and thins on the rises. Deeper ground missed by the rays is bounded in the volumetric fog by
+	// r.LocalFogVolume.MaxDensityIntoVolumetricFog (1 per metre). The trailer court's mist (.044 per metre at its ground) is the reference.
+	TAutoConsoleVariable<int32> CvGroundNight(TEXT("s47.fog.GroundNight"), 1,
+		TEXT("FOG-MORE-20261204: 1 (default) a thin ground fog at night (1-3 m deep, local fog volumes round the player and in the nearest hollows; in after dusk, out before dawn; outdoors; Fog Standard/High only; the global fog untouched); 0 none, as before."));
+	TAutoConsoleVariable<float> CvGroundDensity(TEXT("s47.fog.GroundNight.Density"), .03f,
+		TEXT("Ground fog: extinction per metre at a blanket's floor (the lowest ground under it). The trailer court's mist is .044, a lamp pocket .22-.66."));
+	TAutoConsoleVariable<float> CvGroundDepth(TEXT("s47.fog.GroundNight.Depth"), 1.1f,
+		TEXT("Ground fog: metres over the floor where it has thinned to a third (1/e); about three times this is all there is of it."));
+	TAutoConsoleVariable<float> CvGroundRadius(TEXT("s47.fog.GroundNight.Radius"), 60.f,
+		TEXT("Ground fog: the blanket round the player, metres (it follows the player; its floor the lowest ground within it)."));
+	TAutoConsoleVariable<int32> CvGroundHollows(TEXT("s47.fog.GroundNight.Hollows"), 2,
+		TEXT("Ground fog: how many pools besides, in the lowest hollows 80-150 m out (0-4; 0: the blanket alone)."));
+	TAutoConsoleVariable<float> CvGroundHollowGain(TEXT("s47.fog.GroundNight.HollowGain"), 1.4f,
+		TEXT("Ground fog: a hollow pool's density, times the blanket's."));
+	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
+		TEXT("Ground fog: phase g (low: the flashlight's beam going away still reads; the headlights' glow forward)."));
+	struct FGroundFog
+	{
+		FVector Centre = FVector::ZeroVector; // the floor under it (Unreal cm); XY its middle
+		float R = 30.f, K = 0.f, Want = 0.f, Gain = 1.f;
+		bool bPlayer = false;
+		TWeakObjectPtr<ULocalFogVolumeComponent> Fog;
+	};
+	TArray<FGroundFog> GroundFogs; // [0]: the player's blanket, once made
+	TWeakObjectPtr<UWorld> GroundWorld;
+	double GroundSampledAt = -100, GroundHollowsAt = -100, GroundLast = -1;
+	double GroundFloorWant = 0, GroundFloor = 0; bool bGroundFloor = false;
+	float GroundK = 0.f;
+	bool bGroundSaid = false; int32 GroundHollowSaid = 0;
+
 	// ---- heat haze ----
 	TAutoConsoleVariable<float> CvHeat(TEXT("s47.heathaze"), 1.f,
 		TEXT("ATMOS-20261119 heat haze: strength of the shimmer near the ground at distance on a hot afternoon. 0: none."));
@@ -155,6 +188,8 @@ namespace S47AtmosLocal
 		TEXT("Heat haze: the afternoon's heat held at this value (0 to 1) for pictures; negative: the day's own."));
 	TAutoConsoleVariable<float> CvHeatPixels(TEXT("s47.heathaze.Pixels"), 1.6f,
 		TEXT("Heat haze: the shimmer's largest displacement in pixels at 1080 lines (scaled with the view)."));
+	TAutoConsoleVariable<int32> CvHeatTiers(TEXT("s47.fog.HeatHaze"), 1,
+		TEXT("FOG-MORE-20261204: 1 (default) the heat shimmer in Tom's hours (from 11:00, strongest 13:00-15:00, gone by 17:00) and never with the graphics menu's Fog Off (Low); 0 as before (11:30-18:15, every tier)."));
 
 	// ---- the longer dusk ----
 	TAutoConsoleVariable<float> CvStretch(TEXT("s47.dusk.Stretch"), 0.f,
@@ -205,7 +240,9 @@ double S47Atmos::HeatAt(int32 HighF, double Clock, double Cloud, double Rain, do
 	const double H = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0) / 3600.0;
 	// A 72 F day has none, an 86 F day all of it; the ground is hottest from early afternoon, gone as the sun gets low (sunset 18:27).
 	const double Warm = Smooth(72.0, 86.0, double(HighF));
-	const double Hour = Smooth(11.5, 13.5, H) * (1.0 - Smooth(16.75, 18.25, H));
+	// FOG-MORE-20261204 (s47.fog.HeatHaze): Tom's hours, from 11, whole 13 to 15, gone by 17; 0: as before
+	const double Hour = CvHeatTiers.GetValueOnAnyThread() != 0 ? Smooth(11.0, 13.0, H) * (1.0 - Smooth(15.0, 17.0, H))
+		: Smooth(11.5, 13.5, H) * (1.0 - Smooth(16.75, 18.25, H));
 	return FMath::Clamp(Warm * Hour * (1.0 - .7 * FMath::Clamp(Cloud, 0.0, 1.0)) * (1.0 - FMath::Clamp(Rain, 0.0, 1.0)) * (1.0 - .6 * FMath::Clamp(Dust, 0.0, 1.0)), 0.0, 1.0);
 }
 
@@ -669,6 +706,200 @@ bool S47Atmos::HorrorPocketSelfTest(TArray<FString>& Lines)
 	return bOk;
 }
 
+namespace S47AtmosLocal
+{
+	// The ground at XY: the first hit of a ray down from well over the eye (a roof or a tree counts: the lowest of many is what is used).
+	bool GroundZ(UWorld* World, const FVector2D& XY, double FromZ, double& OutZ)
+	{
+		static const FName TraceTag(TEXT("S47GroundFog"));
+		FCollisionQueryParams Q(TraceTag, false);
+		FHitResult Hit;
+		if (!World->LineTraceSingleByChannel(Hit, FVector(XY, FromZ + 4000.0), FVector(XY, FromZ - 8000.0), ECC_Visibility, Q)) return false;
+		OutZ = Hit.ImpactPoint.Z;
+		return true;
+	}
+	// The lowest ground within Radius (cm) of XY: the middle and rings at a quarter, half, three quarters and all of it, Dirs rays each.
+	bool LowestWithin(UWorld* World, const FVector2D& XY, double FromZ, double Radius, int32 Dirs, double& OutZ)
+	{
+		bool bAny = false; double Low = 0;
+		auto Take = [&](const FVector2D& P) { double Z; if (GroundZ(World, P, FromZ, Z)) { Low = bAny ? FMath::Min(Low, Z) : Z; bAny = true; } };
+		Take(XY);
+		for (int32 Ring = 1; Ring <= 4; ++Ring)
+			for (int32 D = 0; D < Dirs; ++D)
+			{
+				const double A = (D + .5 * (Ring & 1)) * UE_TWO_PI / Dirs;
+				Take(XY + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Radius * Ring / 4.0);
+			}
+		OutZ = Low;
+		return bAny;
+	}
+	ULocalFogVolumeComponent* GroundFogVolume(UWorld* World, FGroundFog& G)
+	{
+		if (ULocalFogVolumeComponent* F = G.Fog.Get()) return F;
+		AActor* Owner = nullptr;
+		if (TActorIterator<AS47Web> It(World); It) Owner = *It;
+		if (!Owner) return nullptr;
+		ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(Owner, MakeUniqueObjectName(Owner, ULocalFogVolumeComponent::StaticClass(), FName(G.bPlayer ? TEXT("S47GroundFog") : TEXT("S47GroundFogHollow"))));
+		F->SetupAttachment(Owner->GetRootComponent());
+		F->RegisterComponent();
+		// (as the pockets: no glow of its own, lit by the moon, the lamps, the flashlight and the headlights through the volumetric fog)
+		F->SetFogEmissive(FLinearColor::Black);
+		F->SetFogAlbedo(FLinearColor(.70f, .71f, .75f));
+		F->SetHeightFogOffset(0.f);
+		F->SetRadialFogExtinction(0.f);
+		F->SetHeightFogExtinction(0.f);
+		G.Fog = F;
+		return F;
+	}
+}
+
+void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed)
+{
+	using namespace S47AtmosLocal;
+	if (!World) return;
+	if (GroundWorld.Get() != World)
+	{
+		// (a new world: the old volumes went with it)
+		GroundFogs.Reset(); GroundWorld = World; GroundSampledAt = GroundHollowsAt = -100; GroundLast = -1; bGroundFloor = false; GroundK = 0.f;
+	}
+	const bool bOn = CvGroundNight.GetValueOnGameThread() != 0;
+	// the same night as the pockets (in as the dusk deepens, whole by full dark, out before the dawn), outside only, Fog Standard/High only
+	const float Night = 1.f - float(Smooth(.05, .45, FMath::Clamp(double(Daylight), 0.0, 1.0)));
+	const float Want = bOn && bAllowed && FogTier > 0 ? Night * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0)) : 0.f;
+	if (Want <= .001f && GroundK <= .001f)
+	{
+		GroundK = 0.f;
+		for (FGroundFog& G : GroundFogs) { G.K = 0.f; if (ULocalFogVolumeComponent* F = G.Fog.Get(); F && F->IsVisible()) F->SetVisibility(false); }
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	const double Dt = GroundLast < 0 || Now < GroundLast ? 1.0 : FMath::Min(Now - GroundLast, 1.0);
+	GroundLast = Now;
+	// (the switch to 0, or Fog Off: out at once; the night's own fade is already slow)
+	GroundK = !bOn || FogTier <= 0 ? 0.f : GroundK + (Want - GroundK) * float(1.0 - FMath::Exp(-Dt / 1.5));
+	const double Radius = FMath::Clamp(CvGroundRadius.GetValueOnGameThread(), 15.f, 200.f) * 100.0;
+	if (GroundFogs.IsEmpty()) { FGroundFog P; P.bPlayer = true; GroundFogs.Add(P); }
+	FGroundFog& Blanket = GroundFogs[0];
+	Blanket.R = float(Radius / 100.0);
+	// the blanket's floor: the lowest ground within it, sampled every second (49 rays); a sudden drop (a teleport, a new area) is taken at once
+	if (Now - GroundSampledAt > 1.0 || Now < GroundSampledAt)
+	{
+		GroundSampledAt = Now;
+		double Low;
+		if (LowestWithin(World, FVector2D(EyeUE), EyeUE.Z, Radius, 12, Low)) { GroundFloorWant = Low; if (!bGroundFloor || FMath::Abs(Low - GroundFloor) > 3000.0) { GroundFloor = Low; bGroundFloor = true; } }
+	}
+	if (!bGroundFloor) return;
+	// down quickly (a floor over the ground would make the fog under it grow fast), up slowly (no pop as a hollow drops behind)
+	{
+		const double Step = (GroundFloorWant < GroundFloor ? 400.0 : 50.0) * Dt;
+		GroundFloor = FMath::Clamp(GroundFloorWant, GroundFloor - Step, GroundFloor + Step);
+	}
+	Blanket.Centre = FVector(EyeUE.X, EyeUE.Y, GroundFloor);
+	Blanket.Want = 1.f; Blanket.Gain = 1.f;
+	// the hollows: every 3 s, two rings (85 and 140 m, 16 rays each); a point lower than its ring neighbours and at least a metre under
+	// the blanket's floor is a hollow; the lowest new ones fill the free pools (a pool kept while it is within 170 m and still low)
+	const int32 MaxHollows = FMath::Clamp(CvGroundHollows.GetValueOnGameThread(), 0, 4);
+	if (Now - GroundHollowsAt > 3.0 || Now < GroundHollowsAt)
+	{
+		GroundHollowsAt = Now;
+		for (int32 I = 1; I < GroundFogs.Num(); ++I)
+			GroundFogs[I].Want = MaxHollows > 0 && FVector::Dist2D(GroundFogs[I].Centre, EyeUE) < 17000.0 && GroundFogs[I].Centre.Z < GroundFloor - 50.0 ? 1.f : 0.f;
+		int32 Kept = 0; for (int32 I = 1; I < GroundFogs.Num(); ++I) Kept += GroundFogs[I].Want > 0.f ? 1 : 0;
+		if (Kept < MaxHollows)
+		{
+			constexpr int32 Dirs = 16;
+			const double Rings[2] = { 8500.0, 14000.0 };
+			TArray<TPair<double, FVector>> Found; // depth under the floor, the place
+			for (const double Ring : Rings)
+			{
+				double Z[Dirs]; bool bHit[Dirs];
+				for (int32 D = 0; D < Dirs; ++D)
+				{
+					const double A = D * UE_TWO_PI / Dirs;
+					bHit[D] = GroundZ(World, FVector2D(EyeUE) + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Ring, EyeUE.Z, Z[D]);
+				}
+				for (int32 D = 0; D < Dirs; ++D)
+				{
+					const int32 L = (D + Dirs - 1) % Dirs, Rt = (D + 1) % Dirs;
+					if (!bHit[D] || Z[D] > GroundFloor - 100.0) continue;
+					if ((bHit[L] && Z[L] < Z[D]) || (bHit[Rt] && Z[Rt] < Z[D])) continue;
+					const double A = D * UE_TWO_PI / Dirs;
+					Found.Emplace(GroundFloor - Z[D], FVector(FVector2D(EyeUE) + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Ring, Z[D]));
+				}
+			}
+			Found.Sort([](const TPair<double, FVector>& A, const TPair<double, FVector>& B) { return A.Key > B.Key; });
+			for (const TPair<double, FVector>& C : Found)
+			{
+				if (Kept >= MaxHollows) break;
+				bool bNear = false;
+				for (int32 I = 1; I < GroundFogs.Num(); ++I) bNear |= GroundFogs[I].Want > 0.f && FVector::Dist2D(GroundFogs[I].Centre, C.Value) < 4500.0;
+				if (bNear) continue;
+				// its floor: the lowest ground within its 30 m (33 rays), so nothing much under it is missed
+				FVector Spot = C.Value; double Low;
+				if (LowestWithin(World, FVector2D(Spot), Spot.Z, 3000.0, 8, Low)) Spot.Z = FMath::Min(Spot.Z, Low);
+				// a pool faded out is used again before a new one is made
+				FGroundFog* Slot = nullptr;
+				for (int32 I = 1; I < GroundFogs.Num() && !Slot; ++I) if (GroundFogs[I].Want <= 0.f && GroundFogs[I].K <= .005f) Slot = &GroundFogs[I];
+				if (!Slot) { Slot = &GroundFogs.AddDefaulted_GetRef(); }
+				Slot->Centre = Spot; Slot->R = 30.f; Slot->Want = 1.f; Slot->K = 0.f; Slot->bPlayer = false;
+				++Kept;
+				if (GroundHollowSaid < 12)
+				{
+					++GroundHollowSaid;
+					const FVector T = S47Three::ToThree(Spot);
+					UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog pool in a hollow at (%.1f, %.1f, %.1f) three, %.1f m under the blanket's floor, %.0f m from the eye"),
+						T.X, T.Y, T.Z, (GroundFloor - Spot.Z) / 100.0, FVector::Dist2D(Spot, EyeUE) / 100.0);
+				}
+			}
+		}
+	}
+	// every volume: eased in and out (4 s), the strength the night's, a sphere scaled alike (FOG4), its height falloff from its radius
+	const float Density = FMath::Clamp(CvGroundDensity.GetValueOnGameThread(), 0.f, .5f);
+	const float Depth = FMath::Clamp(CvGroundDepth.GetValueOnGameThread(), .3f, 5.f);
+	const float HollowGain = FMath::Clamp(CvGroundHollowGain.GetValueOnGameThread(), 0.f, 4.f);
+	const float Phase = FMath::Clamp(CvGroundPhase.GetValueOnGameThread(), 0.f, .95f); // (Unreal keeps g in 0 to .999)
+	for (int32 I = 0; I < GroundFogs.Num(); ++I)
+	{
+		FGroundFog& G = GroundFogs[I];
+		G.K = G.bPlayer ? 1.f : G.K + (G.Want - G.K) * float(1.0 - FMath::Exp(-Dt / 4.0));
+		const float Ht = GroundK * G.K * Density * (G.bPlayer ? 1.f : HollowGain);
+		ULocalFogVolumeComponent* F = G.Fog.Get();
+		if (Ht <= .0002f) { if (F && F->IsVisible()) F->SetVisibility(false); continue; }
+		if (!F) F = GroundFogVolume(World, G);
+		if (!F) continue;
+		// (moved only when it has gone 2 m, or its floor 5 cm: the blanket's height field is the same wherever its middle is)
+		const FVector At = F->GetComponentLocation();
+		if (FVector::Dist2D(At, G.Centre) > 200.0 || FMath::Abs(At.Z - G.Centre.Z) > 5.0) F->SetWorldLocation(G.Centre);
+		const float Scale = G.R / 5.f;
+		if (!FMath::IsNearlyEqual(float(F->GetComponentScale().X), Scale, .01f)) F->SetWorldScale3D(FVector(Scale));
+		// Unreal's falloff is per unit-sphere radius in hundredths: a third left Depth metres up is 100 * R / Depth
+		const float Falloff = FMath::Clamp(100.f * G.R / Depth, 1.f, 20000.f);
+		if (!FMath::IsNearlyEqual(F->HeightFogFalloff, Falloff, 1.f)) F->SetHeightFogFalloff(Falloff);
+		if (!FMath::IsNearlyEqual(F->FogPhaseG, Phase, .005f)) F->SetFogPhaseG(Phase);
+		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0002f)) F->SetHeightFogExtinction(Ht);
+		if (!F->IsVisible()) F->SetVisibility(true);
+	}
+	if (!bGroundSaid && GroundK > .5f)
+	{
+		bGroundSaid = true;
+		int32 Shown = 0; GroundNightNow(&Shown);
+		UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog on: density %.3f per metre at the floor, a third left %.1f m up, blanket %.0f m round with its floor %.1f m under the eye, %d volumes (hollow pools up to %d): measure 'stat gpu' LocalFogVolume and VolumetricFog against s47.fog.GroundNight 0"),
+			Density, Depth, Radius / 100.0, (EyeUE.Z - GroundFloor) / 100.0, Shown, MaxHollows);
+	}
+}
+
+float S47Atmos::GroundNightNow(int32* OutShown)
+{
+	using namespace S47AtmosLocal;
+	if (OutShown)
+	{
+		int32 N = 0;
+		for (const FGroundFog& G : GroundFogs) if (const ULocalFogVolumeComponent* F = G.Fog.Get(); F && F->IsVisible()) ++N;
+		*OutShown = N;
+	}
+	return GroundK;
+}
+
 void S47Atmos::LogLights(UWorld* World, const FVector& EyeUE, float RadiusM, const FString& Label)
 {
 	using namespace S47AtmosLocal;
@@ -700,7 +931,9 @@ void S47Atmos::StepHeatHaze(AS47Web* W, float Daylight)
 	const float Force = CvHeatForce.GetValueOnGameThread();
 	const double Heat = Force >= 0.f ? FMath::Clamp(double(Force), 0.0, 1.0) : GState.Heat;
 	// by day, out in the open: none at night or in the morning (HeatAt's hours), none under a roof, none in the finale's sky
-	const float K = W->Area() == TEXT("roswell") ? 0.f : FMath::Max(0.f, CvHeat.GetValueOnGameThread()) * float(Heat) * float(Smooth(.6, .95, double(Daylight))) * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0));
+	// FOG-MORE-20261204 (s47.fog.HeatHaze): never with Fog Off (the Low preset); Standard and High keep it (one full-screen pass)
+	const bool bTierOff = CvHeatTiers.GetValueOnGameThread() != 0 && W->GetGraphicsSettings().Fog <= 0;
+	const float K = W->Area() == TEXT("roswell") || bTierOff ? 0.f : FMath::Max(0.f, CvHeat.GetValueOnGameThread()) * float(Heat) * float(Smooth(.6, .95, double(Daylight))) * float(FMath::Clamp(GState.Outdoors, 0.0, 1.0));
 	HeatNow = K;
 	APostProcessVolume* V = HeatVolume.Get();
 	if (V && V->GetWorld() != World) V = nullptr;
@@ -806,6 +1039,10 @@ bool S47Atmos::SelfTest(TArray<FString>& Lines)
 		&& S47Atmos::HeatAt(70, 15 * 3600, 0, 0, 0) == 0 && S47Atmos::HeatAt(80, 15 * 3600, .5, 0, 0) < S47Atmos::HeatAt(80, 15 * 3600, 0, 0, 0)
 		&& S47Atmos::HeatAt(90, 15 * 3600, 0, 1, 0) == 0,
 		TEXT("heat: a hot afternoon only (none in the morning, at night, on a cool day or in the rain; less under cloud)"));
+	if (S47AtmosLocal::CvHeatTiers.GetValueOnGameThread() != 0)
+		Check(S47Atmos::HeatAt(90, 14 * 3600, 0, 0, 0) == 1 && S47Atmos::HeatAt(90, 10.9 * 3600, 0, 0, 0) == 0 && S47Atmos::HeatAt(90, 17 * 3600, 0, 0, 0) == 0
+			&& S47Atmos::HeatAt(90, 12 * 3600, 0, 0, 0) > 0 && S47Atmos::HeatAt(90, 12 * 3600, 0, 0, 0) < 1,
+			TEXT("heat (s47.fog.HeatHaze): from 11:00, whole 13:00-15:00, gone by 17:00 (FOG-MORE-20261204)"));
 	// LIGHT-EYE-20261203: the eyes' adaptation, the night grain and the horror pockets' gating (S47NightLook, S47EyeAdapt)
 	bOk &= S47NightLook::SelfTest(Lines);
 	return bOk;

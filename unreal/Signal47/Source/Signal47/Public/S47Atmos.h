@@ -58,6 +58,15 @@ namespace S47Atmos
 	 *  In after dusk (Daylight .45 to .05) and out before dawn, outside only, Fog Low/High only, within s47.nighthaze.PocketReach.
 	 *  s47.nighthaze.Pockets 0: none (and every light given back what it had). Each frame from UpdateNativeFog, after StepBeams. */
 	SIGNAL47_API void StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	/** FOG-MORE-20261204 s47.fog.GroundNight (Tom 4 Dec: «mer tåke/dis langs bakken, lokal tåke om natten»): a thin ground fog at night,
+	 *  1 to 3 m deep, in local fog volumes only (the global fog is never touched): one blanket round the player, its floor the lowest ground
+	 *  near by (so it pools in the hollows and arroyos and thins on the rises, at the farm, the array field and the town's edges as anywhere),
+	 *  and a few more in the lowest hollows within some 150 m. Lit only through the volumetric fog (the moon, the lamps, the flashlight, the
+	 *  headlights), no glow of its own; in after dusk and out before dawn (as the pockets), outside only, Fog Standard/High only; its
+	 *  height falloff keeps it metres deep, so the sky and the stars are left as they are. Each frame from UpdateNativeFog. */
+	SIGNAL47_API void StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	/** The ground fog's strength now (0 to 1) and how many of its volumes are drawn (logs and tests). */
+	SIGNAL47_API float GroundNightNow(int32* OutShown = nullptr);
 	/** How many pockets are drawn now, and the strongest of them (0 to 1) (logs and tests). */
 	SIGNAL47_API int32 PocketsShown(float* OutStrongest = nullptr);
 	/** Logs every lit light within RadiusM of the eye: its name, owner, distance, intensity and scattering (and what it had). */
