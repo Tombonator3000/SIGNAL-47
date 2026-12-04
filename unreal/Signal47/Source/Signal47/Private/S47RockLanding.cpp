@@ -353,6 +353,12 @@ bool S47RockLanding::RockDue(int32 Night, double NightHour, bool bHadBefore, int
 	return Night >= FirstNight && Night <= LastNight && S47UfoClose::HoursOk(Night, NightHour) && NightHour >= FromHour && NightHour < UntilHour && !bHadBefore
 		&& QuotaLeft > 0 && bNightFree;
 }
+bool S47RockLanding::PendingWith(bool bOn, int32 Night, bool bHadBefore) { return bOn && !bHadBefore && Night >= PendFromNight && Night <= LastNight; }
+bool S47RockLanding::Pending(const US47Main* M, int32 Night)
+{
+	if (!On() || !M || !M->Freeform || Night < PendFromNight || Night > LastNight) return false; // (plain numbers first: no findings read)
+	return PendingWith(true, Night, S47RockLandingLocal::HadBefore(M));
+}
 bool S47RockLanding::SetsFrom(double DistM, double OffDeg)
 {
 	if (!FMath::IsFinite(DistM) || DistM < ShowMinM || DistM > ShowMaxM) return false;
@@ -571,6 +577,17 @@ bool S47RockLanding::SelfTest(TArray<FString>& Lines)
 			TEXT("1d week 2 already had its craft: no landing (never two crafts in week 2)"));
 		Check(S47UfoClose::WeeklyQuota(9) == 1 && S47UfoClose::WeeklyQuota(10) == 1 && S47UfoClose::WeeklyQuota(11) == 1,
 			TEXT("1c the week's quota is its own: week 2 still owes one craft (a rock never set leaves it unchanged)"));
+	}
+	// 1e week 2's craft kept for it: no pass on nights 8 to 11 while it is due; set (or off): as before; lapsed (12 on): the pass free
+	{
+		bool bPend = true;
+		for (int32 N = 1; N <= 30; ++N)
+		{
+			bPend &= PendingWith(true, N, false) == (N >= 8 && N <= 11);
+			bPend &= !PendingWith(true, N, true) && !PendingWith(false, N, false);
+		}
+		Check(bPend && S47UfoClose::WeeklyQuota(12) == 1 && S47UfoClose::WeeklyQuota(14) == 1,
+			TEXT("1e while it is due the weekly pass waits on nights 8 to 11; once set, switched off, or from night 12 (lapsed: week 2 still owes its one craft) the pass is free"));
 	}
 	// 2 set from afar, out of view or far
 	{

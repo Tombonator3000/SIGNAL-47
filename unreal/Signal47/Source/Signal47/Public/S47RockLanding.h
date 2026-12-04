@@ -43,6 +43,12 @@ namespace S47RockLanding
 	SIGNAL47_API bool RockDue(int32 Night, double NightHour, bool bHadBefore, int32 QuotaLeft, bool bNightFree);
 	// The player DistM from the rock, the rock OffDeg off his view: set now (ShowMinM to ShowMaxM, and out of view or ShowFarM on).
 	SIGNAL47_API bool SetsFrom(double DistM, double OffDeg);
+	// Week 2's craft is kept for it: while it is still due (on, never set this game), the weekly pass does not start on nights PendFromNight
+	// to LastNight (the Hive's or the seed's); from night 12 (it lapsed) the pass is free again, so week 2 still has exactly one craft.
+	constexpr int32 PendFromNight = 8;
+	SIGNAL47_API bool PendingWith(bool bOn, int32 Night, bool bHadBefore);
+	// Pure; the game's: s47.ufo.RockLanding and this game's findings (S47UfoClose's weekly pass asks it)
+	SIGNAL47_API bool Pending(const US47Main* M, int32 Night);
 	// Where it stands, by the player's place when it is set (road-local x, z): the craft CraftPastRockM past the rock, turned CraftTurnDeg
 	// off the line (the seed's side) so the rock does not hide it; the three FiguresFromCraftM toward him from it, GapMinM to GapMaxM apart.
 	struct FLayout { FVector2D Craft = FVector2D::ZeroVector; FVector2D Fig[3]; double Scale[3] = { 1, 1, 1 }; };
