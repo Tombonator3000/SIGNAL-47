@@ -12,6 +12,7 @@
 #include "S47World.h"
 #include "S47SaroLocks.h"
 #include "S47SaroAnchors.h"
+#include "S47FeltEvents.h"
 
 namespace
 {
@@ -64,6 +65,8 @@ bool S47SmallHints::Fits(US47Main* M,const FString& Id,const FVector& PlayerAt,T
 {
  if(!M||!M->Web)return false;
  const FVector A=AnchorOf(M,Id);
+ // FELT-OUT-20261204 (s47.events.FeltOut): the service door and the crickets wait for where they are noticed (unset: the rules below)
+ {const TOptional<bool> Out=S47FeltEvents::FitsOut(M,Id,PlayerAt,A,InView);if(Out.IsSet())return Out.GetValue();}
  if(Id==TEXT("phone_one_ring"))return Near(PlayerAt,A,45);
  if(Id==TEXT("printer_line")||Id==TEXT("rack_click"))return Near(PlayerAt,A,22);
  if(Id==TEXT("radio_crackle"))return Near(PlayerAt,A,22)||(M->FieldRadio&&M->FieldRadio->Owned());
@@ -105,6 +108,8 @@ void S47SmallHints::Play(US47Main* M,const FString& Id,const FVector& Anchor)
 {
  if(!M||!M->Audio)return;
  US47Audio& A=*M->Audio;
+ // FELT-OUT-20261204 (s47.events.FeltOut): the carried set's crackle and the crickets played noticeably there (true); the door's creak added
+ if(S47FeltEvents::PlayOut(M,Id,Anchor))return;
  if(Id==TEXT("phone_one_ring"))
  {
   // As Story's own (FS47NightEvents): one ring, cut off.

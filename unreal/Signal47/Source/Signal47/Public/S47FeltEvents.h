@@ -25,9 +25,37 @@ enum class ES47OmenChannel : uint8;
 //              stands 40-60 m off in the view band for a few seconds, at the edge of a yard lamp's light when one is there with a clear
 //              line, on ground found by a trace, never while the player is indoors and counted seen only with a clear line; that is the
 //              whole visit, no body comes near. From night 5 the old visit exactly. With no body near the strain's red edge stays faint.
+//
+// FELT-OUT-20261204 (night item N-04; the d255 critic: service_door_open, radio_crackle, night_hush and «the lamp cut out» fired out in the
+// county and nobody noticed them). One switch, s47.events.FeltOut (1 default; 0: the four exactly as before, FitsOut unset, PlayOut false):
+//   service_door_open  waits until the door can be noticed: shut, and the player within DoorHeardM of it (heard), or within the Director's
+//                      sight test (InView, 120 m) of it; then a slow creak with it. Never 500 m off across the land any more.
+//   radio_crackle      the carried set (away from the rack): held up into the picture (FS47FieldRadio::DevHoldUp) with its receive lamp
+//                      lit (a small red point light at the held set, WalkieLampLevel), the crackle louder and twice; it waits while the
+//                      player is at the wheel (the set is not drawn there); F10's forced one in the cab is heard only.
+//   night_hush         only on foot out of doors (in the cab the engine covers the crickets); then the full silence at once for HushSecs.
+//   the lamp cut out   (s47.events.Felt's lamp, with no SARO yard lamp within LampNearM) the flashlight itself goes out for TorchOutSecs
+//                      (Sag "felt_out", OutLevel), not a blink of a fifth of a second.
+// Each is watched (S47Gaze, key "felt:<id>", the night's list) and ends with "S47: felt <id> out: <how>, <heard|...> (<verdict> <s>s)".
 namespace S47FeltEvents
 {
 	SIGNAL47_API bool On(); // s47.events.Felt
+	SIGNAL47_API bool OutOn(); // s47.events.FeltOut
+
+	// ---------- FELT-OUT: the pure rules (self-tested) ----------
+	constexpr double DoorHeardM = 60, DoorSeenM = 120, CrackleHoldSecs = 4.0, TorchOutSecs = 1.6, OutWatchSecs = 8;
+	/** The service door may come open now: shut, and heard (within DoorHeardM) or seen (bInView, within DoorSeenM). */
+	SIGNAL47_API bool DoorMayOpen(bool bShut, double DistM, bool bInView);
+	/** The crickets' stopping is heard: out of doors and not at the wheel. */
+	SIGNAL47_API bool HushHeard(bool bOutdoors, bool bDriving);
+	/** The crackle may come: at the rack (bNearRack, the old way), or on the carried set when on foot (at the wheel it is not drawn: it waits). */
+	SIGNAL47_API bool CrackleMay(bool bNearRack, bool bCarried, bool bDriving);
+	/** The held set's receive lamp T seconds into Secs, 0..1 (stutters with the two crackles, a steady glow, out over the last half second). */
+	SIGNAL47_API float WalkieLampLevel(double T, double Secs, bool bCalm);
+	/** For S47SmallHints::Fits: unset with the switch 0 or for an id not ours (the old rule then); else the answer. */
+	SIGNAL47_API TOptional<bool> FitsOut(US47Main* M, const FString& Id, const FVector& PlayerAt, const FVector& Anchor, TFunctionRef<bool(const FVector&)> InView);
+	/** For S47SmallHints::Play, first: true when it has played the whole event itself (the old play then skipped). */
+	SIGNAL47_API bool PlayOut(US47Main* M, const FString& Id, const FVector& Anchor);
 
 	// ---------- the pure rules (self-tested) ----------
 	constexpr double OrbNearM = 28, OrbFarM = 42, OrbPullShare = .6, OrbLiftTan = .16, OrbDriftM = 3.5;
