@@ -452,6 +452,7 @@ namespace S47BigLook
 namespace S47BigContour
 {
  TAutoConsoleVariable<int32> CvContour(TEXT("s47.bignight.Contour"),1,TEXT("BIGNIGHT-CONTOUR-20261204 (RANKING N-08): 1 on the big night's rounds 1 and 2 (nights 13 and 16) the formation first lies low along a known outline (the mesa, the land out past the night's place, else straight ahead) 1 to 2 km off in front of the player, comes up slowly, and holds until looked at 5 s (S47Gaze) or 40 s pass; then it withdraws toward the place and the shape comes there as before. 2: every round (F10 pictures). 0: exactly as before."));
+ TAutoConsoleVariable<int32> CvFirst(TEXT("s47.bignight.ContourFirst"),1,TEXT("BIGNIGHT-CONTOUR-FIRST-20261205 (RANKING N-23): 1 the week-one big night (round 0, night 2 or 3, 02:06 to 03:36) also gets the formation over the outline (s47.bignight.Contour must be 1 or more); it stays 1 to 2 km off, never near contact. 0: round 0 as before (rounds 1 and 2 unchanged)."));
  constexpr double MinM=1000,MaxM=2000,AheadM=1500,ConeDeg=60,UpM=22,SeenS=5,WaitS=40,InS=3,OutS=6;
  constexpr double SpacingM=24,DriftM=12,CoreM=11,HaloM=38,RiseM=150,SlackM=25,NearBlockM=300,RaiseStepM=10,PastM=400;
  constexpr int32 Lights=7,Samples=48,RaiseSteps=25;
@@ -461,7 +462,8 @@ namespace S47BigContour
  struct FCand{FVector At=FVector::ZeroVector;FString Id,Name;};
  bool On(){return CvContour.GetValueOnAnyThread()>0;}
  // This round has it: 1 rounds 1 and 2 (nights 13 and 16 with the fixed nights); 2 every round; 0 none.
- bool Applies(int32 Cv,int32 Round){return Cv>=2||(Cv==1&&(Round==1||Round==2));}
+ // BIGNIGHT-CONTOUR-FIRST-20261205: First (s47.bignight.ContourFirst) adds round 0, the week-one big night, with Contour 1.
+ bool Applies(int32 Cv,int32 Round,int32 First=0){return Cv>=2||(Cv==1&&(Round==1||Round==2||(Round==0&&First>0)));}
  bool Up(const FAct& A){return A.Phase==EPhase::Hold||A.Phase==EPhase::Out;}
  FVector Flat(const FVector& V){return FVector(V.X,0,V.Z);}
  // On the line from the feet toward At, MinM to MaxM off (flat); At's own height kept.
@@ -974,7 +976,7 @@ void FS47Happenings::StepBig(double Dt)
  // front of the player first; the night's own age waits at HoldAt (as for the eyes) until it has been looked at SeenS or WaitS went,
  // and has withdrawn; then its height comes. Away from the area, or none put there: the wait for the eyes as before. Not begun once the
  // wait for the eyes has already run HoldMost (a late arrival: its height comes as before, never a second long wait on top).
- if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound))
+ if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound,S47BigContour::CvFirst.GetValueOnGameThread()))
  {
   B.bContourTried=true;
   if(!B.ContourBegin(*this,Ground))UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: no formation over an outline (no player or ground), the wait for the eyes as before"));
@@ -2170,7 +2172,7 @@ bool FS47Happenings::BigSelfTest(TArray<FString>& Lines)
  }
  {
   // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): the formation over the outline, in named parts
-   Check(BC::Applies(1,1)&&BC::Applies(1,2)&&!BC::Applies(1,0)&&!BC::Applies(1,3)&&!BC::Applies(0,1)&&!BC::Applies(0,2)&&BC::Applies(2,0)&&BC::Applies(2,3)&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&!BC::Up(BC::FAct()),
+   Check(BC::Applies(1,1)&&BC::Applies(1,2)&&!BC::Applies(1,0)&&!BC::Applies(1,3)&&BC::Applies(1,0,1)&&!BC::Applies(1,0,0)&&!BC::Applies(1,3,1)&&!BC::Applies(0,0,1)&&BC::Applies(1,1,0)&&!BC::Applies(0,1)&&!BC::Applies(0,2)&&BC::Applies(2,0)&&BC::Applies(2,3)&&BigFixedNight(1)==13&&BigFixedNight(2)==16&&!BC::Up(BC::FAct()),
    TEXT("BIGNIGHT-CONTOUR rounds: 1 on rounds 1 and 2 (nights 13 and 16), not rounds 0 or 3; 2 every round; 0 none (the wait for the eyes as before)"));
   const FVector Feet(100,5,200);
   const FVector Near=BC::Keep(Feet,Feet+FVector(400,0,0)),Far=BC::Keep(Feet,Feet+FVector(0,0,-5000)),Mid=BC::Keep(Feet,Feet+FVector(900,0,1200));
