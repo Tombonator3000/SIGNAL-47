@@ -371,6 +371,7 @@ void FS47Happenings::EndFirstDay()
 {
  if(FirstDay.bMotors&&IsValid(M)&&IsValid(M->Audio)&&!IsEngineExitRequested())M->Audio->StopMotors(TEXT("firstDay"));
  FirstDay.bMotors=false;FirstDay.Later.Reset();
+ if(!IsEngineExitRequested())ReturnAgain(); // FOUND-QUIET-20261205
  if(!IsEngineExitRequested())FirstHourBeaconsBack(); // FIRSTHOUR-20261122
 }
 
@@ -424,6 +425,7 @@ void FS47Happenings::StepFirstDay()
  StepFirstHourWatch(); // FIRSTHOUR-20261122 (review): a Seen beat once it is in the picture
  StepFirstMorning(); // FIRSTHOUR-20261122: 08:00 on day 2
  StepTurnAgain(); // FOUND-QUIET-20261205 (N-15): night 2 at 00:38 (before the return below: that is day 2's night)
+ if(FirstDay.bFoundWait&&!F->HasFinding(FirstTurnKey))StepFoundQuiet(); // (also before the 43:00 edge: it must end by then)
  if(Hour>=FirstFoundUntil+1.)return;
  // The clock went on a long way at once (a rest, a wait, a trip): what it passed was slept through.
  const bool bJumped=FirstDay.LastHour>=0&&Hour-FirstDay.LastHour>.5;
@@ -443,7 +445,6 @@ void FS47Happenings::StepFirstDay()
  const bool bNight1=Night1On();
  if(bNight1)StepNight1Chores(); // NIGHT1-PACE-20261120: a chore done is paid whatever else goes on
  // The cliffhanger: its record is its once-flag.
- if(FirstDay.bFoundWait&&!F->HasFinding(FirstTurnKey))StepFoundQuiet(); // FOUND-QUIET-20261205: the dishes found turned wait for the look
  if(!F->HasFinding(FirstTurnKey)&&!FirstDay.Done.Contains(TEXT("array_turn"))&&!FirstDay.bFoundWait)
  {
   const bool bAtSaro=M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&M->Web->DishCount()>0;
@@ -604,33 +605,69 @@ void FS47Happenings::StepFoundQuiet()
 {
  auto* F=M->Freeform.Get();
  const bool bAtSaro=M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&M->Web->DishCount()>0;
+ const double Hour=F->Clock()/3600.;
+ // the edges as before: no quiet wait from 42:00 (the old Never); the finding is kept silently so the key is not left missing
+ if(Hour>=FirstFoundUntil){FirstDay.bFoundWait=false;SilentFound();return;}
+ // after a load the dishes are on their own bearing again: put them back on the line (idempotent)
+ if(FirstDay.FoundStamp<0&&bAtSaro)
+ {
+  const double Az0=FirstBearing();
+  if(Az0>=0)for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I))M->Web->SnapDish(I,Az0,4.);
+ }
  const double Dt=FqDt(Paced,FirstDay.FoundStamp);
  if(bAtSaro&&DishesInSight())FirstDay.FoundSeenS+=Dt;
- if(FoundQuietHolds(true,F->Clock()/3600.,FirstDay.FoundSeenS)||!bAtSaro)return;
+ if(FoundQuietHolds(true,Hour,FirstDay.FoundSeenS)||!bAtSaro)return;
  const double Seen=FirstDay.FoundSeenS;
  FirstDay.bFoundWait=false;
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: dishes found in view from the yard (seen %.1fs), strip waiting at the printer"),Seen);
  TurnFirstArray(true,true);
 }
+void FS47Happenings::SilentFound()
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F||F->HasFinding(FirstTurnKey))return;
+ FirstDay.Done.Add(TEXT("array_turn"));
+ const double Az=FirstBearing();
+ F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and 4 up, and stayed there. Nothing on the command log. I found it that way; I did not see it move."),*FdClock(FirstTurnHour*3600.),FMath::Max(Az,0.)));
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: the turn found, never looked at: recorded silently"));
+}
+// Each dish back on its own bearing from before the swing (never left out: StepTurnAgain, EndFirstDay).
+void FS47Happenings::ReturnAgain()
+{
+ if(!FirstDay.bAgainOut)return;
+ FirstDay.bAgainOut=false;
+ AS47Web* W=M?M->Web.Get():nullptr;
+ if(!W)return;
+ for(int32 I=0;I<W->DishCount()&&I<FirstDay.AgainAz.Num();++I)if(W->DishRemoteAvailable(I))W->PointDish(I,FirstDay.AgainAz[I],FirstDay.AgainEl[I],6.);
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: again 00:38, the dishes back on their own bearings"));
+}
 // FOUND-QUIET-20261205 (N-15): night 2, 00:38: the turn that was found and not seen comes again where the player stands to see it.
 void FS47Happenings::StepTurnAgain()
 {
  auto* F=M?M->Freeform.Get():nullptr;
+ if(FirstDay.bAgainOut){if(Paced>=FirstDay.AgainReturnAt||!F)ReturnAgain();return;}
  if(FirstDay.Again!=1||!F||!M->Web||!F->RulesLive())return;
  const double Hour=F->Clock()/3600.;
  if(!TurnAgainOn()||Hour<AgainHour)return;
  const bool bBig=BigOwns(2);
  if(bBig||Hour>=AgainUntil){FirstDay.Again=2;UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: again 00:38 lapsed (%s)"),bBig?TEXT("the night is a big one's"):TEXT("not in view by 01:10"));return;}
  const double Dt=FqDt(Paced,FirstDay.AgainStamp);
+ // held off (the look does not count either) while something else has the dishes: a danger or another beat, an array job or alarm, dishes moving
+ const bool bBusy=M->OneAtATime()||!Now.Id.IsEmpty()||Uneasy.I>=0||BigLive()||(F->Field&&(F->Field->HasArrayFault()||F->Field->AlarmLive()))||M->Web->DishesMoving();
+ if(bBusy)return;
  if(M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&DishesInSight())FirstDay.AgainSeenS+=Dt;
  if(!AgainDue(true,FirstDay.Again,Hour,bBig,FirstDay.AgainSeenS))return;
  const double Az=FirstBearing(),El=4.;
  FirstDay.Again=2;
  if(Az<0)return;
  AS47Web* W=M->Web.Get();int32 N=0;
- const TWeakPtr<uint8> Guard=Alive;
- for(int32 I=0;I<W->DishCount();++I)if(W->DishRemoteAvailable(I)){W->PointDish(I,Az+AgainSwingDeg,El,6.);++N;}
- FirstDay.Later.Emplace(Paced+4.,[this,Guard,Az,El]{if(!Guard.IsValid()||!M||!M->Web)return;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I))M->Web->PointDish(I,Az,El,6.);});
+ FirstDay.AgainAz.Reset();FirstDay.AgainEl.Reset();
+ for(int32 I=0;I<W->DishCount();++I)
+ {
+  FirstDay.AgainAz.Add(W->DishAz(I));FirstDay.AgainEl.Add(W->DishEl(I));
+  if(W->DishRemoteAvailable(I)){W->PointDish(I,FMath::Fmod(Az+AgainSwingDeg+720.,360.),El,6.);++N;}
+ }
+ FirstDay.bAgainOut=N>0;FirstDay.AgainReturnAt=Paced+4.;
  UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: again 00:38, %d dishes swing %.0f and back (seen %.1fs)"),N,AgainSwingDeg,FirstDay.AgainSeenS);
  M->RequestAutosave();
 }
@@ -1423,7 +1460,8 @@ void FS47Happenings::LoadFirstHour(const S47J::FObj& Saved)
  if(!Saved.IsValid())return;
  for(const FString& B:S47J::Strs(Saved,TEXT("fhHeld")))if(const FFn1Lesson* L=Fn1Find(B);L&&L->Chore&&L->Pay>0)FhHeld.AddUnique(B);
  FhMorning=FMath::Clamp(S47J::Int(Saved,TEXT("fhMorning")),0,FhMorningSlip|FhMorningTelex|FhMorningCase);
- FirstDay.Again=FMath::Clamp(S47J::Int(Saved,TEXT("fhAgain")),0,2); // FOUND-QUIET-20261205 (optional: an older save has none)
+ FirstDay.Again=FMath::Clamp(S47J::Int(Saved,TEXT("fhAgain")),0,2);
+ FirstDay.bFoundWait=S47J::Int(Saved,TEXT("fhFoundWait"))!=0; // (the wait goes on after a Continue; the live show is not replayed) // FOUND-QUIET-20261205 (optional: an older save has none)
 }
 void FS47Happenings::SaveFirstHour(const S47J::FObj& O) const
 {
@@ -1431,6 +1469,7 @@ void FS47Happenings::SaveFirstHour(const S47J::FObj& O) const
  if(!FhHeld.IsEmpty())S47J::Set(O,TEXT("fhHeld"),FhHeld);
  if(FhMorning>0)S47J::Set(O,TEXT("fhMorning"),FhMorning);
  if(FirstDay.Again>0)S47J::Set(O,TEXT("fhAgain"),FirstDay.Again);
+ if(FirstDay.bFoundWait)S47J::Set(O,TEXT("fhFoundWait"),1);
 }
 bool FS47Happenings::FirstHourInView(const US47Main* Main,const FVector& AtUE)
 {

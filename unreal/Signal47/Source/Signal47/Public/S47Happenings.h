@@ -760,6 +760,7 @@ public:
  // clock (TestAdvance) would have been at x1, so that the lessons' spacing and the Later timers keep their real pace.
  int32 FirstHourClacks() const{return FhClacks;}
  bool FirstHourBeaconsHeld() const{return FhBlinkN>0;}
+ void DevOweAgain(){FirstDay.Again=1;FirstDay.AgainSeenS=0;FirstDay.AgainStamp=-1;} // F10 (N-15): night 2's swing owed
  void TestPaced(double Seconds){if(FMath::IsFinite(Seconds)&&Seconds>0)Paced+=Seconds;}
  // (Review, 22 Nov.) The schedule with the first hour (FirstBeats when it is on): the paced night and one printer line between 19:25 and
  // 19:50 (n1_watch: the night watch opens, the dishes on remote, where a burst would print), in the hour the 19:45 opening used to fill.
@@ -1546,6 +1547,7 @@ private:
  // given or lapsed (saved as "fhAgain"), the look's seconds toward it and its Paced stamp.
   bool bFoundWait=false;double FoundSeenS=0,FoundStamp=-1;
   int32 Again=0;double AgainSeenS=0,AgainStamp=-1;
+  bool bAgainOut=false;double AgainReturnAt=0;TArray<double> AgainAz,AgainEl; // the swing out: each dish's own bearing before, and when they are sent back (EndFirstDay too)
  };
  FFirstDayNow FirstDay;
  TSharedPtr<FS47AnimalWarn> AnimalWarn; // N1110 (ANIMALS-20261108): the animals a few seconds before some events (S47AnimalWarn.cpp)
@@ -1574,6 +1576,8 @@ private:
  bool DishesInSight() const;
  void StepFoundQuiet();
  void StepTurnAgain();
+ void ReturnAgain();
+ void SilentFound();
  // FIRSTHOUR-20261122 (S47FirstDay.cpp): the beats so far (reserved in Begin, cleared when night 1 is planned), how the beat now being
  // said is perceived (set by Night1Tell and the printer), the beacons held at the 00:41 turn (which dish, its blink before; 32 at most),
  // the relays heard and the figure shown. The morning is once a game (its steps FhMorning, its record "firsthour-morning" once the case is open).
