@@ -44,7 +44,9 @@ namespace S47PassCurve
 	// brownout's flicker (calm-flash settings: none). Dimmed only (FS47SaroPower::Dim): never cut, never while a real power cut owns the lights
 	// (s47.dread.LightsFail's and the big night's cut). Given back exactly (FS47SaroPower::Undim) when the pass is over, the player steps out, the
 	// switch goes to 0, a game is continued or a cut comes first. The global fog and the star sky are never touched.
-	constexpr double InsideFloor = .35;
+	// Only a real craft's pass (S47OneNear::Pass(), the craft sources), never Gear nearness. Its brownout dips at most 2.5 a second (S47SkyFlicker's
+	// rule: never more than three flashes in any second), none with calm flashes.
+	constexpr double InsideFloor = .35, InsideFlickerHz = 2.5;
 	SIGNAL47_API bool InsideOn(); // s47.saro.PassInside
 	SIGNAL47_API double InsideScale(double K, bool bInside, bool bOut, double T, bool bCalm = false); // pure: 1 at K 0, outside, and while a cut holds the lights
 	SIGNAL47_API double InsectGain(double K);                                // 1 - K

@@ -85,8 +85,8 @@ void FS47SaroPower::SetGlowCol(const FGlowSnap& G, int32 I, const FLinearColor& 
 
 void FS47SaroPower::Cut()
 {
-	// PASS-INSIDE-20261205: a dim holding the snapshot is given back first, or the dimmed level would become the normal
-	if (Snap && bDim) Restore();
+	// PASS-INSIDE-20261205: the dim's channels back first (only those it still holds as it wrote them), so the snapshot below is the real normal
+	Undim();
 	// FELT-0212 slice A (s47.dread.LightsFail, S47NightOperator.h): tubes the failing lights have out come back first, so the snapshot
 	// below keeps them as they were (nothing happens unless that beat is under way, which it never is with the switch at 0).
 	S47NightOperator::BeforePowerCut();
@@ -98,7 +98,6 @@ void FS47SaroPower::Cut()
 void FS47SaroPower::Set(double InInner, double InSodium)
 {
 	if (!Snap) return;
-	bDim = false; // (whoever sets levels owns the snapshot now; Out() is true from here)
 	FSnap& S = *Snap;
 	Sodium = InSodium;
 	S.bTinted |= HasTint();
@@ -136,33 +135,76 @@ void FS47SaroPower::Set(double InInner, double InSodium)
 	W->FlushFlood(SiteSet);
 }
 
+FLinearColor FS47SaroPower::DriveColor(FHeldColor& H, bool bFirst, const FLinearColor& Current, double Factor)
+{
+	if (bFirst || !(Current == H.Written)) H.Base = Current;
+	H.Written = Factor >= 1. ? H.Base : Times(H.Base, FMath::Max(0., Factor));
+	return H.Written;
+}
+
+FLinearColor FS47SaroPower::GiveBackColor(const FHeldColor& H, const FLinearColor& Current)
+{
+	return Current == H.Written ? H.Base : Current;
+}
+
 bool FS47SaroPower::Dim(double Level)
 {
-	if (Snap && !bDim) return false;
+	if (Out()) return false;
 	Find();
-	if (!Snap) { Snap = Take(); bDim = true; }
-	DimTo(Level);
+	Level = FMath::Clamp(FMath::IsFinite(Level) ? Level : 1., 0., 1.);
+	const bool bFirst = !bDimHeld;
+	if (bFirst)
+	{
+		DimCeil.SetNum(Ceiling.Num()); DimLamps.SetNum(Lamps.Num()); DimGlass.SetNum(Screens.Num());
+		bDimHeld = true;
+	}
+	auto Light = [&](S47PassCurve::FHeld& H, const FS47Light& L) { const float Now = L.Intensity(); const float Want = S47PassCurve::Drive(H, bFirst, Now, Level, true); if (Want != Now) L.SetIntensity(Want); };
+	for (int32 I = 0; I < Ceiling.Num(); ++I) Light(DimCeil[I], Ceiling[I]);
+	for (int32 I = 0; I < Lamps.Num(); ++I) Light(DimLamps[I], Lamps[I]);
+	if (Crt) Light(DimCrt, Crt);
+	AS47Web* W = P.Web.Get();
+	if (!W) return true;
+	auto Flood = [&](S47PassCurve::FHeld& H, int32 Set)
+	{
+		if (Set < 0) return;
+		const float Now = W->FloodScaleOf(Set), Want = S47PassCurve::Drive(H, bFirst, Now, Level, true);
+		if (Want != Now) W->SetFloodScale(Set, Want);
+	};
+	Flood(DimLab, LabSet);
+	Flood(DimAnnex, AnnexSet);
+	for (int32 I = 0; I < Screens.Num(); ++I)
+	{
+		const FLinearColor Now = MatColor(Screens[I]), Want = DriveColor(DimGlass[I], bFirst, Now, 0.01 + 0.99 * Level);
+		if (!(Want == Now)) Screens[I].SetColor(Want);
+	}
 	return true;
 }
 
 void FS47SaroPower::Undim()
 {
-	if (Snap && bDim) Restore();
-}
-
-void FS47SaroPower::DimTo(double Level)
-{
-	if (!Snap || !bDim) return;
-	Level = FMath::Clamp(FMath::IsFinite(Level) ? Level : 1., 0., 1.);
-	const FSnap& S = *Snap;
-	AS47Web* W = P.Web.Get();
-	if (!W) return;
-	for (int32 I = 0; I < Ceiling.Num() && I < S.Ceiling.Num(); ++I) Ceiling[I].SetIntensity(float(S.Ceiling[I] * Level));
-	for (int32 I = 0; I < Lamps.Num() && I < S.Lamps.Num(); ++I) Lamps[I].SetIntensity(float(S.Lamps[I] * Level));
-	if (Crt) Crt.SetIntensity(float(S.Crt * Level));
-	if (LabSet >= 0) W->SetFloodScale(LabSet, float(S.Lab * Level));
-	if (AnnexSet >= 0) W->SetFloodScale(AnnexSet, float(S.Annex * Level));
-	for (int32 I = 0; I < Screens.Num() && I < S.Glass.Num(); ++I) Screens[I].SetColor(Times(S.Glass[I], 0.01 + 0.99 * Level));
+	if (!bDimHeld) return;
+	bDimHeld = false;
+	auto Light = [](const S47PassCurve::FHeld& H, const FS47Light& L) { const float Now = L.Intensity(), Was = S47PassCurve::GiveBack(H, Now); if (Was != Now) L.SetIntensity(Was); };
+	for (int32 I = 0; I < Ceiling.Num() && I < DimCeil.Num(); ++I) Light(DimCeil[I], Ceiling[I]);
+	for (int32 I = 0; I < Lamps.Num() && I < DimLamps.Num(); ++I) Light(DimLamps[I], Lamps[I]);
+	if (Crt) Light(DimCrt, Crt);
+	if (AS47Web* W = P.Web.Get())
+	{
+		auto Flood = [W](const S47PassCurve::FHeld& H, int32 Set)
+		{
+			if (Set < 0) return;
+			const float Now = W->FloodScaleOf(Set), Was = S47PassCurve::GiveBack(H, Now);
+			if (Was != Now) W->SetFloodScale(Set, Was);
+		};
+		Flood(DimLab, LabSet);
+		Flood(DimAnnex, AnnexSet);
+		for (int32 I = 0; I < Screens.Num() && I < DimGlass.Num(); ++I)
+		{
+			const FLinearColor Now = MatColor(Screens[I]), Was = GiveBackColor(DimGlass[I], Now);
+			if (!(Was == Now)) Screens[I].SetColor(Was);
+		}
+	}
+	DimCeil.Reset(); DimLamps.Reset(); DimGlass.Reset(); DimCrt = DimLab = DimAnnex = S47PassCurve::FHeld();
 }
 
 void FS47SaroPower::Settle()
@@ -220,7 +262,6 @@ void FS47SaroPower::Restore()
 	Settle();
 	Set(1, 1);
 	Snap.Reset();
-	bDim = false;
 	Inner = Sodium = 1;
 }
 
