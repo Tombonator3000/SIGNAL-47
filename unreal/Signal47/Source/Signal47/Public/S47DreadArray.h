@@ -80,6 +80,12 @@ namespace S47DreadArray
 		TArray<FFaced> Faced;
 		bool bTaught = false;   // the first noticed took the view (later ones are cued)
 		bool bLiveDone = false; // the one live turn
+		// N-10 (s47.tension.FinaleReads): the nights of the ArrayFaces beats the player noticed (one number each, kept for the game: the dishes
+		// themselves let go after a few nights), and whether night 30's dishes have been put
+		TArray<int32> NoticedBeats;
+		bool bFinaleRead = false;
+		void Notice(int32 BeatNight) { if (BeatNight > 0 && NoticedBeats.Num() < 64) NoticedBeats.AddUnique(BeatNight); }
+		int32 Noticed() const { return NoticedBeats.Num(); }
 		const FFaced* Find(const FString& Id) const;
 		FFaced* Find(const FString& Id);
 		// It reads SKEWED (and is lost to its sector): aimed, with the switch on.
@@ -113,6 +119,9 @@ namespace S47DreadArray
 	};
 	SIGNAL47_API void Step(US47Main* M, double Dt, const FWorldIn& In);
 	SIGNAL47_API bool Faced(const FString& Dish); // reads SKEWED now (switch on, aimed)
+	// N-10: the ArrayFaces beats the player noticed so far (0 when none); F10's test setter (replaces the count, lets night 30's dishes be put again)
+	SIGNAL47_API int32 NoticedBeats();
+	SIGNAL47_API void SetNoticedForTest(int32 Count);
 	SIGNAL47_API FString Label(const FString& Dish); // the cabinet's line for an aimed dish; empty for any other
 	SIGNAL47_API bool Use(US47Main* M, const FString& Dish, const FVector2D& Aim); // E at its cabinet: the relay reset by hand
 	SIGNAL47_API void Hide(US47Main* M); // the session ends: every aimed dish back on remote where it stands, the pulse stopped

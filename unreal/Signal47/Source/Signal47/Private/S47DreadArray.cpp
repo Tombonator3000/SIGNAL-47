@@ -9,6 +9,8 @@
 #include "S47DishArray.h"
 #include "S47DishesFollow.h"
 #include "S47Dread30.h"
+#include "S47DreadPrinter.h"
+#include "S47Tension.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47Glance.h"
@@ -182,7 +184,7 @@ TArray<FString> S47DreadArray::AlarmDown(const TArray<FString>& Down, TFunctionR
 }
 S47J::FObj S47DreadArray::FState::Save() const
 {
-	if (Faced.IsEmpty() && !bTaught && !bLiveDone) return S47J::FObj();
+	if (Faced.IsEmpty() && !bTaught && !bLiveDone && NoticedBeats.IsEmpty() && !bFinaleRead) return S47J::FObj();
 	S47J::FObj O = S47J::New();
 	TArray<FString> L;
 	for (const FFaced& F : Faced)
@@ -194,11 +196,13 @@ S47J::FObj S47DreadArray::FState::Save() const
 	S47J::Set(O, TEXT("faced"), L);
 	S47J::Set(O, TEXT("taught"), bTaught);
 	S47J::Set(O, TEXT("liveDone"), bLiveDone);
+	if (!NoticedBeats.IsEmpty()) { TArray<double> Ns; for (const int32 N : NoticedBeats) Ns.Add(N); S47J::Set(O, TEXT("noticedBeats"), Ns); } // N-10 (optional)
+	if (bFinaleRead) S47J::Set(O, TEXT("finaleRead"), true);
 	return O;
 }
 void S47DreadArray::FState::Load(const S47J::FObj& O)
 {
-	Faced.Reset(); bTaught = bLiveDone = false;
+	Faced.Reset(); bTaught = bLiveDone = false; NoticedBeats.Reset(); bFinaleRead = false;
 	if (!O.IsValid()) return;
 	for (const FString& S : S47J::Strs(O, TEXT("faced")))
 	{
@@ -215,6 +219,10 @@ void S47DreadArray::FState::Load(const S47J::FObj& O)
 	}
 	bTaught = S47J::Bool(O, TEXT("taught"));
 	bLiveDone = S47J::Bool(O, TEXT("liveDone"));
+	// N-10: an older save has no list: its noticed dishes count (one per beat night)
+	for (const double N : S47J::Nums(O, TEXT("noticedBeats"))) if (FMath::IsFinite(N)) Notice(FMath::Clamp(int32(N), 1, 36500));
+	for (const FFaced& F : Faced) if (F.bNoticed) Notice(F.Night);
+	bFinaleRead = S47J::Bool(O, TEXT("finaleRead"));
 }
 
 // ---------- the truck pulse (pure) ----------
@@ -303,6 +311,7 @@ namespace S47DreadArrayLocal
 		G.S.Faced.Add(Fd);
 		G.S.bLiveDone = true;
 		G.S.Faced.Last().SeenNight = Night; // (watched as it turned)
+		G.S.Notice(Night); S47DreadPrinter::NoteSeen(M, TEXT("ARRAY AZ")); // N-10
 		// DREAD-QUIET-20261202: the player is already looking at it; the camera is never pulled
 		const ES47GlanceDo Did = S47Dread30::Quiet() ? ES47GlanceDo::None : FS47Glance::Of(M).Request(DishPoint(W, Best), ES47GlanceKind::DishFaces, TEXT("a dish turns onto the player"), true, false, G.S.bTaught);
 		if (Did == ES47GlanceDo::Take) G.S.bTaught = true;
@@ -374,6 +383,7 @@ namespace S47DreadArrayLocal
 				if (S47Dread30::Quiet())
 				{
 					Fd.bNoticed = true; Fd.SeenNight = NightNow;
+					G.S.Notice(Fd.Night); S47DreadPrinter::NoteSeen(M, TEXT("ARRAY AZ")); // N-10
 					UE_LOG(LogTemp, Display, TEXT("S47: dread array: %s seen (aimed at the %s), nothing said"), *Fd.Id, AtName(Fd.At));
 					break;
 				}
@@ -385,6 +395,7 @@ namespace S47DreadArrayLocal
 				const ES47GlanceDo Did = Rd == ES47GlanceReady::Free ? FS47Glance::Of(M).Request(P, ES47GlanceKind::DishFaces, TEXT("a dish aimed at the station"), true, false, G.S.bTaught) : ES47GlanceDo::None;
 				if (Did == ES47GlanceDo::None && Rd == ES47GlanceReady::Free) { G.NoticeWait = 2; break; }
 				Fd.bNoticed = true; Fd.SeenNight = NightNow;
+				G.S.Notice(Fd.Night); S47DreadPrinter::NoteSeen(M, TEXT("ARRAY AZ")); // N-10
 				// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): the thought at most once in a save (asked last: only spent when it would be said)
 				const bool bThought = !G.S.bTaught && G.ThoughtNight != NightNow && M->UI && S47Crosstalk::SayOnce(M->Freeform ? M->Freeform->Attention.Get() : nullptr, TEXT("dish_thought"));
 				if (bThought) G.ThoughtNight = NightNow;
@@ -395,6 +406,49 @@ namespace S47DreadArrayLocal
 				UE_LOG(LogTemp, Display, TEXT("S47: dread array: %s noticed (aimed at the %s), glance %s"), *Fd.Id, AtName(Fd.At), S47Glance::DoName(Did));
 				break;
 			}
+
+		// ---- N-10 (s47.tension.FinaleReads): night 30's array stands as the month left it, before the player goes out ----
+		if (!G.S.bFinaleRead && bSaro)
+		{
+			const int32 NightF = FS47FreeformSession::NightOf(F.Clock());
+			const int32 Want = S47Tension::FinaleReadsCount(S47Tension::FinaleReadsOn(), NightF, G.S.Noticed());
+			if (Want >= 0)
+			{
+				TArray<int32> Picked;
+				if (Want > 0)
+				{
+					TArray<FCand> C;
+					for (int32 I = 0; I < W->DishCount(); ++I)
+					{
+						FCand X; X.Index = I; X.Id = W->DishId(I); X.X = W->DishX(I); X.Z = W->DishZ(I);
+						X.bBusy = CaseDish(X.Id) || (In.Busy && In.Busy(X.Id));
+						X.bInView = bLooking && InView(Eye, Fwd, DishPoint(W, I));
+						X.bMoving = W->DishMoving(I);
+						X.bTaken = G.S.Find(X.Id) != nullptr || !W->DishRemoteAvailable(I);
+						X.Group = GroupOf(X.Id);
+						C.Add(X);
+					}
+					const FVector Target = WindowPoint();
+					Picked = Pick(C, FVector2D(Target.X, Target.Z), Want, uint32(F.Seed()) * 31u + uint32(NightF) * 7919u + 47u);
+				}
+				// (none free yet, every free dish in the player's view: later; the dishes already aimed by this month's beats count as standing)
+				if (Want == 0 || !Picked.IsEmpty())
+				{
+					for (const int32 I : Picked)
+					{
+						const FS47Dish D = DishOf(W, I);
+						const FVector2D A = AimFor(D, WindowPoint());
+						W->SetDishRemoteAvailable(I, false);
+						W->SnapDish(I, A.X, A.Y); // (put there in one frame, out of the player's view)
+						FFaced Fd; Fd.Id = D.Id; Fd.Az = A.X; Fd.El = A.Y; Fd.Night = NightF; Fd.At = EAt::Window; Fd.bNoticed = true; Fd.SeenNight = NightF; // (no camera pull: the finale's own)
+						G.S.Faced.Add(Fd);
+					}
+					G.S.bFinaleRead = true;
+					UE_LOG(LogTemp, Display, TEXT("S47: finale: %d dishes stand on SARO (seen %d)"), Picked.Num(), G.S.Noticed());
+					M->RequestAutosave();
+				}
+			}
+		}
 
 		// ---- the beat: while the player is away ----
 		if (!bSaro) G.Away += Dt;
@@ -668,6 +722,13 @@ void S47DreadArray::Hide(US47Main* M)
 	EndPulse(M, false);
 	GiveBackAll(M, G.S.Faced, nullptr);
 }
+int32 S47DreadArray::NoticedBeats() { return S47DreadArrayLocal::G.S.Noticed(); }
+void S47DreadArray::SetNoticedForTest(int32 Count)
+{
+	FState& S = S47DreadArrayLocal::G.S;
+	S.NoticedBeats.Reset(); S.bFinaleRead = false;
+	for (int32 I = 0; I < FMath::Clamp(Count, 0, 3); ++I) S.Notice(1000 + I); // (nights no beat ever has)
+}
 S47J::FObj S47DreadArray::Save() { return S47DreadArrayLocal::G.S.Save(); }
 void S47DreadArray::Load(const S47J::FObj& O)
 {
@@ -801,6 +862,28 @@ bool S47DreadArray::SelfTest(TArray<FString>& Lines)
 		C[2].bTaken = true; // already aimed
 		const TArray<int32> Got = Pick(C, FVector2D(0, 0), 3, 5);
 		Check(Got.Num() == 1, FString::Printf(TEXT("a group always keeps one dish hearing (two free, one aimed: one more taken, got %d)"), Got.Num()));
+	}
+	// ---- N-10: night 30 reads the month ----
+	{
+		FState S;
+		S.Notice(8); S.Notice(8); S.Notice(14);
+		Check(S.Noticed() == 2, TEXT("FINALE READS: each noticed beat counts once (two dishes of one beat are one)"));
+		S.Notice(21); S.bFinaleRead = true;
+		FState L; L.Load(S47J::Read(S47J::Write(S.Save())));
+		Check(L.Noticed() == 3 && L.bFinaleRead && L.NoticedBeats.Contains(14), TEXT("FINALE READS: the count and the put-down flag are saved and loaded"));
+		FState Old; FFaced N; N.Id = TEXT("S-11"); N.Night = 9; N.bNoticed = true; Old.Faced = { N };
+		FState OL; OL.Load(S47J::Read(S47J::Write(Old.Save())));
+		Check(OL.Noticed() == 1 && !OL.bFinaleRead, TEXT("FINALE READS: a save with only a noticed dish counts it"));
+		// Done 0, 1 and 3: the dishes put, each free, aimed at the window, from the nearest to it
+		bool bDone = true;
+		for (const int32 Want : { 0, 1, 3 })
+		{
+			const int32 N30 = S47Tension::FinaleReadsCount(true, 30, Want);
+			TArray<FCand> C;
+			for (int32 I = 0; I < 12; ++I) { FCand K; K.Index = I; K.Id = FString::Printf(TEXT("Y-%d"), I); K.X = 10 + 3 * I; K.Z = -40 - I; K.Group = I < 6 ? TEXT("east") : TEXT("west"); C.Add(K); }
+			bDone &= N30 == Want && Pick(C, FVector2D(0, 0), N30, 4).Num() == Want;
+		}
+		Check(bDone, TEXT("FINALE READS: Done 0, 1 and 3 put 0, 1 and 3 free dishes"));
 	}
 	return bOk;
 }
