@@ -69,10 +69,14 @@ namespace S47Atmos
 	 *  (LocalFogVolumeCommon.ush:271-273, VolumetricFog.usf:264-266), so a volume with one mode at 0 (or very thin) draws nothing (or a few
 	 *  percent of what was designed). With the switch on, a height-designed volume gets this radial extinction as its mask (its coverage
 	 *  is then its height fog's, with a soft rim); with it 0 the old value Old is given back exactly. Kind: the log's name (once each). */
-	SIGNAL47_API float PocketRadialMask(float Old, const TCHAR* Kind);
+	SIGNAL47_API float PocketRadialMask(float Old, const TCHAR* Kind, bool bHero = false);
+	/** FOG-HOTFIX-20261204: whether a pocket is masked now (bHero: SARO's hero yard pockets, wisps and ground mist, which also need
+	 *  s47.fog.PocketMask.Hero 1), and the density factor for it then (s47.fog.PocketMask.Gain; 1 when not masked). */
+	SIGNAL47_API bool PocketMaskOn(bool bHero = false);
+	SIGNAL47_API float PocketMaskGain(bool bHero = false);
 	/** The same for a radial-designed volume (height extinction 0): with the switch on, the height extinction and falloff that make the
 	 *  height mode an even mask over the whole sphere (so its coverage is its radial fog's); with it 0, OldExt and OldFalloff exactly. */
-	SIGNAL47_API void PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind);
+	SIGNAL47_API void PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind, bool bHero = false);
 	/** The ground fog's strength now (0 to 1) and how many of its volumes are drawn (logs and tests). */
 	SIGNAL47_API float GroundNightNow(int32* OutShown = nullptr);
 	/** How many pockets are drawn now, and the strongest of them (0 to 1) (logs and tests). */
