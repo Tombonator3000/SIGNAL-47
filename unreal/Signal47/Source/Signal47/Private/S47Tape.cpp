@@ -115,10 +115,10 @@ int32 FS47Tape::OddHeardCount() const
 FString FS47Tape::StopLine(int32 N, const FString& Counter, const FString& Top, bool bCaught, bool bQuiet)
 {
 	// HORROR-MEMORY-20261202 (s47.signal.ArrivalQuiet): the stop does not answer for the tape; the player finds it at SARO
-	if (bCaught && bQuiet) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped. Nothing I heard."), N, *Counter);
+	if (bCaught && bQuiet) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped. Nothing I heard."), S47TapeLocal::ShownTape(N), *Counter);
 	// FELT-0212: the stop says what the meter showed: a kick nobody heard is something on the tape
-	if (bCaught) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped on its own out here. Something on the tape. Play it at SARO."), N, *Counter);
-	return FString::Printf(TEXT("Tape %d stopped at %s. Only what you heard yourself, as far as the meter showed. Play it back on the %s at SARO."), N, *Counter, *Top);
+	if (bCaught) return FString::Printf(TEXT("Tape %d stopped at %s. The meter jumped on its own out here. Something on the tape. Play it at SARO."), S47TapeLocal::ShownTape(N), *Counter);
+	return FString::Printf(TEXT("Tape %d stopped at %s. Only what you heard yourself, as far as the meter showed. Play it back on the %s at SARO."), S47TapeLocal::ShownTape(N), *Counter, *Top);
 }
 
 // ---------- a game's life ----------
@@ -338,7 +338,7 @@ bool FS47Tape::ToggleRecord()
 	const TWeakPtr<uint8> Guard = Life;
 	M->Audio->Tap = [this, Guard](const FString& Name, const FS47Sound& O) { if (Guard.IsValid()) Heard(Name, O); };
 	M->Audio->Play(TEXT("click"), .45f);
-	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Recording. Tape %d. %s stops it."), Rec.N, *S47Keys::Said(TEXT("tape"))), 3.5f);
+	if (M->UI) M->UI->Toast(FString::Printf(TEXT("Recording. Tape %d. %s stops it."), S47TapeLocal::ShownTape(Rec.N), *S47Keys::Said(TEXT("tape"))), 3.5f);
 	UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d recording at %s, %s"), Rec.N, *Rec.Where, Rec.bOutdoors ? TEXT("outdoors") : TEXT("indoors"));
 	return true;
 }
@@ -426,7 +426,7 @@ void FS47Tape::Finish()
 				M->Audio->Beep(110.f, .5f, .05f, .15f, TEXT("sine")); M->Audio->Beep(165.f, .35f, .03f, .3f, TEXT("sine"));
 			}
 		}
-		else if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d stopped at %s. Play it back on the %s at SARO."), Rec.N, *S47TapeLocal::Counter(Rec.Seconds), Top()), 4);
+		else if (M && M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d stopped at %s. Play it back on the %s at SARO."), S47TapeLocal::ShownTape(Rec.N), *S47TapeLocal::Counter(Rec.Seconds), Top()), 4);
 		UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d stopped: %.0f s, %d sounds, %s"), Rec.N, Rec.Seconds, Rec.Sounds.Num(), Rec.Odd.IsEmpty() ? TEXT("nothing else") : *FString::Printf(TEXT("%s at %.1f s (sense %.2f, %s)"), *Rec.Odd, Rec.OddAt, BestSense, *BestSource));
 		if (M) M->RequestAutosave();
 	}
@@ -597,7 +597,7 @@ void FS47Tape::Step(double Dt)
 			// LOOP-R1-20261116 (Tom: a cassette with something on it never paid): field work, once a tape (type "logger"), under the cap
 			{
 				const FString Pay = M->Freeform->PayRecording(Key, TEXT("cassette"), FS47FreeformSession::TapePay);
-				if (M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d: it is on the tape, in the records. %s"), Tk.N, *Pay), 5);
+				if (M->UI) M->UI->Toast(FString::Printf(TEXT("Tape %d: it is on the tape, in the records. %s"), S47TapeLocal::ShownTape(Tk.N), *Pay), 5);
 				// FELT-0212 (s47.field.Questions): the tape is the WHEN of the source it was taped by
 				if (Tk.bPlaced) S47FieldQuestions::Tie(*M->Freeform, M, M->Freeform->FieldSources.Near(FS47FreeformSession::NightOf(Tk.Clock), Tk.RoadX, Tk.RoadZ), TEXT("tape"));
 			}
