@@ -120,7 +120,7 @@ static TAutoConsoleVariable<int32> CVarS47FixTownLightsOnce(TEXT("s47.fix.TownLi
 // anchor's or scenario A's flat, which have their own), after s47.lights.WithdrawGameMin game minutes (and 20 s at least, the gaze's
 // window) they go straight up, staggered, as when the player comes near, and are gone; the marks are left under them as before.
 static TAutoConsoleVariable<int32> CVarS47LightsWithdraw(TEXT("s47.lights.Withdraw"),1,TEXT("LIGHTS-WITHDRAW-20261204 (critic d256): 1 the low lights over a place (farm/town lights, the Peak's) seen on the player's ground and not held for him go straight up and out after s47.lights.WithdrawGameMin game minutes (20 s at least); 0 = as before: they hang their whole visit."),ECVF_Default);
-static TAutoConsoleVariable<float> CVarS47LightsWithdrawGameMin(TEXT("s47.lights.WithdrawGameMin"),8.f,TEXT("LIGHTS-WITHDRAW-20261204: the game minutes the low lights stand on the player's ground before they go up (s47.lights.Withdraw 1)."),ECVF_Default);
+static TAutoConsoleVariable<float> CVarS47LightsWithdrawGameMin(TEXT("s47.lights.WithdrawGameMin"),22.f,TEXT("LIGHTS-WITHDRAW-20261204: the game minutes (about 80 real s at night) the low lights stand on the player's ground, counted from when they are first in view, before they go up (s47.lights.Withdraw 1)."),ECVF_Default);
 static TAutoConsoleVariable<int32> CVarS47PlaceFeederArrival(TEXT("s47.place.FeederArrival"),1,TEXT("TOMTEST-20261125: 1 the remote feeder's find (WORTH A LOOK) and its presence work in the diner's area too, where the substation stands; 0 = old: the road's area only."),ECVF_Default);
 static bool S47FeederLand(const FString& Area){return Area==TEXT("road")||(CVarS47PlaceFeederArrival.GetValueOnGameThread()!=0&&Area==TEXT("diner"));}
 
@@ -545,7 +545,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47TownAnchors::Load(S47J::Obj(O,TEXT("townAnchors"))); // ANCHOR-TOWN-20261204 (optional: an older save has none)
  S47ForcedGlance::Load(S47J::Obj(O,TEXT("forcedGlance"))); // FORCED-GLANCE-20261203: the week it was given (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
-bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;bForcedEvent=bFeltForced=bOwedArray=bOwedFeeder=bLureLights=false;bPeakAct=bPeakLights=bPeakNext=false;PeakGround=FVector::ZeroVector;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
+bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;LightsShownClock=-1;bLightsWithdrew=false;bForcedEvent=bFeltForced=bOwedArray=bOwedFeeder=bLureLights=false;bPeakAct=bPeakLights=bPeakNext=false;PeakGround=FVector::ZeroVector;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
  MysteryRollDay=PendingMysteryNight=MysterySeen=0;MysteryClue=-1;MysteryAfter=MysteryClearAt=MysteryAge=0;
  BarnHeardAt=-1;BarnDoorAt=FVector::ZeroVector;bBarnMet=false;ServiceDoorDay=0;ServiceDoorPrev=-1; // LOOP-R10B
  PendingThreatNight=PendingMajorNight=LightRollDay=PendingLightNight=0;LightAfter=0;bLightOwed=false;ObserverRollDay=PendingObserverNight=SiteRollDay=PendingSiteNight=0;bSiteFeederOnly=false;SiteCheckAt=0;IncidentSerial=0;IncidentId.Empty();TaggedShot.Empty();TaggedQuality=0;Claims.Reset();DarkShots.Reset();PhotoControlFocus.Empty();FieldObservations.Reset();
@@ -2270,13 +2270,14 @@ void FS47FreeformDirector::Step(double Dt)
    }
   }
   // LIGHTS-WITHDRAW-20261204 (s47.lights.Withdraw): a bounded life on the player's ground, then up and out (see the cvar)
-  if(CVarS47LightsWithdraw.GetValueOnGameThread()!=0&&OrbFleeAge<0&&!bMesaHeld&&!bAOrbsVisit&&SameScene()&&M->Freeform)
+  if(!SameScene())LightsShownClock=-1; // (review: time away from their ground does not count)
+  else if(CVarS47LightsWithdraw.GetValueOnGameThread()!=0&&OrbFleeAge<0&&!bMesaHeld&&!bAOrbsVisit&&M->Freeform)
   {
    const double WClock=M->Freeform->Clock();
    const FS47Predecessor* WDale=M->Freeform->Predecessor.Get();
    const bool bWTold=WDale&&WDale->Ask().Kind==TEXT("lights")&&WDale->Ask().Place==LightPlace&&FS47Predecessor::TaskOpenAt(WDale->Ask(),WClock);
    if(bWTold||LureHoldsHere())LightsShownClock=-1; // held for the player (EVENTS-WAIT-20261127, HOOK-WAITS-20261203): as before
-   else if(LightsShownClock<0||WClock<LightsShownClock)LightsShownClock=WClock;
+   else if(LightsShownClock<0||WClock<LightsShownClock){if(InView(Anchor,1500))LightsShownClock=WClock;} // the clock starts once they are in view
    else if(Age>=20&&WClock-LightsShownClock>=FMath::Max(1.f,CVarS47LightsWithdrawGameMin.GetValueOnGameThread())*60.)
    {
     OrbFleeAge=0;bLightsWithdrew=true;
