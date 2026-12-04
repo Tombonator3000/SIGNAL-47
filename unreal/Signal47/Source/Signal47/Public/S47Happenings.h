@@ -764,6 +764,7 @@ public:
  // clock (TestAdvance) would have been at x1, so that the lessons' spacing and the Later timers keep their real pace.
  int32 FirstHourClacks() const{return FhClacks;}
  bool FirstHourBeaconsHeld() const{return FhBlinkN>0;}
+ void DevOweAgain(){FirstDay.Again=1;FirstDay.AgainSeenS=0;FirstDay.AgainStamp=-1;} // F10 (N-15): night 2's swing owed
  void TestPaced(double Seconds){if(FMath::IsFinite(Seconds)&&Seconds>0)Paced+=Seconds;}
  // (Review, 22 Nov.) The schedule with the first hour (FirstBeats when it is on): the paced night and one printer line between 19:25 and
  // 19:50 (n1_watch: the night watch opens, the dishes on remote, where a burst would print), in the hour the 19:45 opening used to fill.
@@ -1545,6 +1546,12 @@ private:
   double LastBeatAt=-1e9; // NIGHT1-PACE-20261120: Paced at the last beat, so that lessons queued behind a long first shift come apart
   int32 ShotsAt=-1;        // NIGHT1-PACE-20261120: the album's frames when the camera lesson was said (-1: not counted yet)
   double BusySince=-1;     // PT159-NIGHT1-FIX-20261121: Paced when something else began holding the ground (-1: nothing)
+ // FOUND-QUIET-20261205 (N-15): the dishes were found turned and wait for the look (s47.loop.FoundQuiet), the look's seconds so far and
+ // the Paced of the last count; and night 2's swing (s47.loop.TurnAgain): Again 0 not owed, 1 owed (night 1 was found, not seen), 2
+ // given or lapsed (saved as "fhAgain"), the look's seconds toward it and its Paced stamp.
+  bool bFoundWait=false;double FoundSeenS=0,FoundStamp=-1;
+  int32 Again=0;double AgainSeenS=0,AgainStamp=-1;
+  bool bAgainOut=false;double AgainReturnAt=0;TArray<double> AgainAz,AgainEl; // the swing out: each dish's own bearing before, and when they are sent back (EndFirstDay too)
  };
  FFirstDayNow FirstDay;
  TSharedPtr<FS47AnimalWarn> AnimalWarn; // N1110 (ANIMALS-20261108): the animals a few seconds before some events (S47AnimalWarn.cpp)
@@ -1559,7 +1566,22 @@ private:
  bool Night1Ahead(const FString& Beat);     // the lesson's chore (or its subject) is in hand already: said shorter, or the other way
  bool Night1ChoreDone(const FString& Beat); // the lesson's chore is done now
  double FirstBearing() const;
- void TurnFirstArray(bool bFound);
+ void TurnFirstArray(bool bFound,bool bSeenNow=false);
+ // FOUND-QUIET-20261205 (N-15, S47FirstDay.cpp): s47.loop.FoundQuiet (1) a turn found after the fact is shown by the look at the dishes, not by a
+ // toast anywhere in the SARO area; s47.loop.TurnAgain (1) night 2 at 00:38 the dishes swing out and back once while they are in view.
+ // 0 each: exactly as before. The pure rules are for the self test.
+ static bool FoundQuietOn();
+ static bool TurnAgainOn();
+ static constexpr double FoundSeenNeed=1.,FoundQuietUntil=24.+7.5,AgainHour=48.+38./60.,AgainUntil=49.+10./60.,AgainSwingDeg=20.;
+ // Still waiting for the look? (Hour: the clock in hours; bSeen: the seconds counted reach FoundSeenNeed.) False: show it now (seen, or the morning's near).
+ static bool FoundQuietHolds(bool bOn,double Hour,double SeenS){return bOn&&Hour<FoundQuietUntil&&SeenS<FoundSeenNeed;}
+ // Is night 2's swing due: owed (Again==1), within 00:38 to 01:10 on night 2, the night not a big one's, and the look long enough.
+ static bool AgainDue(bool bOn,int32 Owed,double Hour,bool bBigNight,double SeenS){return bOn&&Owed==1&&!bBigNight&&Hour>=AgainHour&&Hour<AgainUntil&&SeenS>=FoundSeenNeed;}
+ bool DishesInSight() const;
+ void StepFoundQuiet();
+ void StepTurnAgain();
+ void ReturnAgain();
+ void SilentFound();
  // FIRSTHOUR-20261122 (S47FirstDay.cpp): the beats so far (reserved in Begin, cleared when night 1 is planned), how the beat now being
  // said is perceived (set by Night1Tell and the printer), the beacons held at the 00:41 turn (which dish, its blink before; 32 at most),
  // the relays heard and the figure shown. The morning is once a game (its steps FhMorning, its record "firsthour-morning" once the case is open).

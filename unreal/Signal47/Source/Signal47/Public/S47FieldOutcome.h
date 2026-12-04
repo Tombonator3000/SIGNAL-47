@@ -35,6 +35,9 @@ class FS47FreeformSession;
 //
 //   s47.field.Outcomes        1 the above; 0 nothing classified, nothing queued, the week cases as before. Read live.
 //   s47.field.StandingTells   1 trust and Ward felt; 0 silent as before. Read live.
+//   s47.field.AwayOnRoad      (FELT-GAPS-20261205) 1 on the road leg's land (walked as the diner's area) the player is home only within
+//                             DinerHomeM of the diner or near the town's places, so a place out on the road leg is away; 0 the whole
+//                             area is home, as before. Read live.
 namespace S47FieldOutcome
 {
  enum class EOut : uint8 { None, Documented, Thin, Explained, Missed, Taken };
@@ -45,6 +48,7 @@ namespace S47FieldOutcome
  inline constexpr int32 OldNights=2;        // a source closed more than this many nights ago (an older save) is classified quietly
  inline constexpr double EarlNoteAfter=3*3600.,WitnessAfter=36*3600.;
  inline constexpr double RakeDrawM=160.,RakeSeenM=16.,RakeSeenSecs=1.2,TownM=120.;
+ inline constexpr double DinerHomeM=300.; // FELT-GAPS-20261205 (s47.field.AwayOnRoad): the road leg's land counts as home only this near the diner
  inline constexpr const TCHAR* EarlPrefix=TEXT("fo:");
 
  SIGNAL47_API bool On();

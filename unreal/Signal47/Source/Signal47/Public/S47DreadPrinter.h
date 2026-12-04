@@ -30,7 +30,10 @@ namespace S47DreadPrinter
 		bool bSheet = false;   // a sheet waits in the printer
 		int32 SheetNight = 0;
 		double SheetClock = 0;
-		void Reset() { Log.Reset(); Seen = 0; Printed = 0; bSheet = false; SheetNight = 0; SheetClock = 0; }
+		// N-10 (s47.tension.FinaleReads): the last thing the player saw (Clock < 0: nothing yet); the sheets of nights 29 and 30 carry it as one row
+		FEntry LastSeen; // Tag: the machine's word for it
+		FState() { LastSeen.Clock = -1; }
+		void Reset() { Log.Reset(); Seen = 0; Printed = 0; bSheet = false; SheetNight = 0; SheetClock = 0; LastSeen = FEntry(); LastSeen.Clock = -1; }
 	};
 
 	SIGNAL47_API bool On(); // s47.dread.PrinterMonth
@@ -45,6 +48,10 @@ namespace S47DreadPrinter
 	// UNCLASSIFIED. Day1: the calendar date of the game's day 1 (FS47FreeformSession::DateOfDay(1)).
 	SIGNAL47_API TArray<FString> Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock);
 	SIGNAL47_API FString SheetText(const TArray<FString>& Rows);
+	// N-10: the log with the last seen thing as a row of its own (its tag and OBSERVED), at the minute the player saw it, when it falls
+	// within the sheet (Clock <= UpTo) and the switch is on. Pure.
+	SIGNAL47_API TArray<FEntry> WithSeen(const TArray<FEntry>& Log, const FEntry& LastSeen, double UpTo, bool bOn);
+	SIGNAL47_API FString SeenTagOfGaze(const FString& Kind); // the machine's word for a watched thing's kind
 	// HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 E, W5): the sheet with the mark in its left margin: a dot by the rows of the
 	// nights the mark was shown (Shown), the CLASS by the row's week (INPUT ERROR weeks 1-2, blank week 3, -------- week 4), and the last
 	// row ahead (-0 LY UNCLASSIFIED) with all four. The player's month reads as the predecessor's row. Pure.
@@ -55,6 +62,7 @@ namespace S47DreadPrinter
 
 	// ---------- the game ----------
 	SIGNAL47_API void Note(US47Main* M, const TCHAR* Tag);   // one of the haunts happened now (a row of its own)
+	SIGNAL47_API void NoteSeen(US47Main* M, const TCHAR* Tag); // N-10: the player saw this just now (the last one kept)
 	SIGNAL47_API void Step(US47Main* M, double Dt);          // from S47DreadHaunt::Step
 	SIGNAL47_API TArray<FString> ExceptionRows(US47Main* M); // for the OPS screen: the sheet's rows once one has printed
 	SIGNAL47_API FString Label();                            // the printer's word while a sheet waits ("" otherwise)

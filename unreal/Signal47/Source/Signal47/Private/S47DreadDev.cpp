@@ -3,9 +3,14 @@
 #include "S47DevEvents.h"
 #include "S47EncounterSound.h"
 #include "S47FieldRadio.h"
+#include "S47Freeform.h"
 #include "S47Main.h"
+#include "S47TrailCamera.h"
 #include "S47DreadBlink.h"
 #include "S47TruckVisited.h"
+#include "S47GateLight.h"
+#include "S47Legs.h"
+#include "S47SaroAnchors.h"
 
 // F10 "Dread sound (T)" (DREAD-20261110, Tom: Horror Ambience as the ground under a scary meeting, Horror Screamers cut in the
 // moment something is seen). Each line plays one part by itself, whatever was heard last, so that the levels in
@@ -32,6 +37,13 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
  E.AddFreeform(Group,TEXT("Dread: hit, hunted"),TEXT("the hard hit when one comes for you; three recordings in turn"),[Hit]{Hit(1,TEXT("the hit at a hunt"));});
  E.AddFreeform(Group,TEXT("Dread: a light near"),TEXT("the braam when a landing or the big night is first seen close"),[Hit]{Hit(2,TEXT("the braam for a light near"));});
  E.AddFreeform(Group,TEXT("Dread: a light far off"),TEXT("the swell when a light or a figure is first seen at a distance"),[Hit]{Hit(3,TEXT("the swell for a light far off"));});
+ // TRAIL-BEHIND-20261205 (N-21, s47.photo.TrailBehind): the trail camera's frame of the player, now (any night or hour, its once aside)
+ E.AddFreeform(Group,TEXT("Dread: the trail camera takes you now"),TEXT("stand in front of your trail camera, out of the truck: one frame of you, the outline behind you in it only; collect, develop; the next night after dusk it lies knocked over; log 'took ... of the player'"),[this]
+ {
+  FS47TrailCamera* T=M->Freeform?M->Freeform->TrailCamera.Get():nullptr;
+  const bool bOk=T&&FS47TrailCamera::TrailBehind()&&T->TakeBehindNow();
+  Tell(bOk,bOk?FString(TEXT("one frame of you on its roll at the next step (shut the menu), the counter unchanged")):FString(TEXT("no trail camera out here, it is down or full, s47.photo.TrailBehind is 0, or no clear ground behind you")));
+ });
  // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
  E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]
  {
@@ -46,5 +58,30 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   FString Out;
   const bool bOk=S47TruckVisited::Force(M,Out);
   Tell(bOk,bOk?FString::Printf(TEXT("FORCED: %s"),*Out):Out);
+ });
+ // GATE-LIGHT-20261205 (s47.night.GateLight; RANKING-2 N-16): the two forms for pictures, whatever the night's book says. On foot at SARO
+ // the light comes up the highway from the south as if behind a truck coming home; driving home, it takes its place behind the truck.
+ static const TCHAR* const GateGroup=TEXT("Gate light (N-16)");
+ const auto GateGo=[this](S47GateLight::EForm Form,int32 Night,const FVector2D& At,const FVector& Aim,const TCHAR* Say)
+ {
+  FStage Stage;Stage.Day=Night;Stage.From=23;Stage.To=23.5;Stage.Area=TEXT("saro");Stage.Where=[At]{return At;};
+  Go(Stage,[this,Form,Aim,Say]
+  {
+   AimAt(Aim);
+   FString Why;
+   const bool bOk=S47GateLight::DevForce(M,Form,Why);
+   Tell(bOk,bOk?FString(Say):Why,9);
+  });
+ };
+ E.AddFreeform(GateGroup,TEXT("Gate light: night 11, it turns at the gate"),TEXT("23:00 on the yard by the truck, looking down the service road: a light comes up the highway, stops over the road outside the gate 3-5 s and goes straight up; log 'S47: gate light'"),[GateGo]
+ {
+  const FVector Aim(S47GateLight::GateSiteX,S47Legs::SaroFloorAt(9.8,7.9)+28.,S47GateLight::GateSiteZ+S47GateLight::HaltOutM);
+  GateGo(S47GateLight::EForm::Learn,11,FVector2D(9.8,7.9),Aim,TEXT("a light comes up the highway behind you and stops over the gate"));
+ });
+ E.AddFreeform(GateGroup,TEXT("Gate light: night 15, it does not turn"),TEXT("23:00 at the control room desk, facing the north glass: the light comes over the gate and the fence and stands outside the glass until looked at from the desk, then goes out; log 'S47: gate light: night 15 did not turn'"),[GateGo]
+ {
+  const S47SaroAnchors::FAnchor& W=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
+  const FVector Aim(W.StageX,S47Legs::SaroFloorAt(W.StageX,W.StageZ)+W.StageUp,W.StageZ);
+  GateGo(S47GateLight::EForm::Break,15,FVector2D(W.SeatX,W.SeatZ),Aim,TEXT("the light comes over the gate; it stands outside the glass until it is looked at"));
  });
 }

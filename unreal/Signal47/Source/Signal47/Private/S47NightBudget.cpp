@@ -1,6 +1,7 @@
 // NIGHT-BUDGET-20261203: a point budget a night, a cost and an earliest night per kind (see the header).
 #include "S47NightBudget.h"
 #include "S47AnchorActs.h"
+#include "S47GateLight.h"
 #include "S47TownAnchors.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Hive.h"
@@ -51,6 +52,8 @@ S47NightBudget::FCost S47NightBudget::CostOf(S47LoudSlots::ESys S,const FString&
   if(S47TownAnchors::CostFor(What,TownPts,TownFirst))return Mk(TownPts,TownFirst);
   // ANCHOR-ACTS-20261204: the station's and the road's anchors' acts claim with their key (S47AnchorActs: 1 a light far off or a sound, 2 a body, 3 one at SARO while hiding)
   if(S47AnchorActs::CostFor(What,TownPts,TownFirst))return Mk(TownPts,TownFirst);
+  // GATE-LIGHT-20261205: the light behind the truck on the way home 1, the one that comes over SARO on night 15 2 (S47GateLight)
+  if(S47GateLight::CostFor(What,TownPts,TownFirst))return Mk(TownPts,TownFirst);
   return Mk(2,2);                                         // the tall one at the PC screen (S47ScreenTall: from night 2)
  }
  case ESys::Craft:return Mk(3,8);                         // the weekly close craft (from week 2)

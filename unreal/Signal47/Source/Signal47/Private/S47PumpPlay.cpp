@@ -658,6 +658,7 @@ void FS47Happenings::StepPump(double Dt)
   S47Felt::DangerThought(M,S47SetsQuiet::Say(TEXT("It's looking for me. Stay down, lamp off.")));
   S47Rumble::Pulse(M,.45f,.5f,S47Rumble::Heartbeat);
   UE_LOG(LogS47Pump,Display,TEXT("S47: pump: it comes at a player it cannot make out plainly (share %.2f)"),In.SeenK);
+  UE_LOG(LogS47Pump,Display,TEXT("S47: scen K seen late (low, dark): share %.2f (s47.scen.SneakStaged)"),In.SeenK); // SNEAK-REST-20261204: the shared line for N-14's test
  }
  if(O.bLostLow)
  {

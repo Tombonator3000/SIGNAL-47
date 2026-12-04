@@ -4,6 +4,7 @@
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47FarmShedDoor.h"
+#include "S47CaseShot.h"
 #include "S47ShedGlow.h"
 #include "S47WeekCase.h"
 #include "S47WeekCaseChurch.h"
@@ -40,6 +41,29 @@ void FS47DevFreeform::AddWeekCase(FS47DevEvents& E)
     [Say]{Say(false,TEXT("it did not begin at the shed (not within reach of the door?)"));});
   });
  });
+ // CASE-SHOT-20261204 (N-11, s47.week.CaseShot): each of the two camera grabs forced, with the player facing away from the place.
+ {
+  struct FShot{S47CaseShot::EKind K;const TCHAR* Name;const TCHAR* Help;};
+  static const FShot Shots[]=
+  {
+   {S47CaseShot::EKind::Door,TEXT("Case shot: the door"),TEXT("02:50 14 m from the feed shed, facing away: the view eased onto the door for 1.2 s, the field of view narrowed 15 % (log: S47: case shot door 1.2s); move or turn to break it")},
+   {S47CaseShot::EKind::Light,TEXT("Case shot: the light over the hiding place"),TEXT("02:50 14 m from the feed shed, facing away: the view eased onto the place the light sweeps, 1 s (log: S47: case shot light 1.0s)")},
+  };
+  for(const FShot& Sh:Shots)
+  {
+   E.AddFreeform(Group,Sh.Name,Sh.Help,[this,Sh,Say,AtShed]
+   {
+    FStage Stage;Stage.From=2+50/60.;Stage.To=3.5;Stage.Area=TEXT("saro");Stage.Where=AtShed;Stage.Yaw=UE_DOUBLE_PI;
+    Go(Stage,[this,Sh,Say]
+    {
+     FString Why;
+     const FVector At=FS47WeekCase::ShedDoor()+FVector(0,Sh.K==S47CaseShot::EKind::Door?1.2:.9,0);
+     if(!S47CaseShot::Force(M,Sh.K,At,Why)){Say(false,FString(TEXT("no grab: "))+Why);return;}
+     Say(true,FString::Printf(TEXT("the %s grab is on"),S47CaseShot::KindName(Sh.K)));
+    });
+   });
+  }
+ }
  E.AddFreeform(Group,TEXT("Week case: force A → morning"),TEXT("way out A (let be), then 09:00 the next morning in the control room: Dale on the walkie and a faint line in case 8"),[this,Case,Say]
  {
   FS47WeekCase* C=Case();FString Why;

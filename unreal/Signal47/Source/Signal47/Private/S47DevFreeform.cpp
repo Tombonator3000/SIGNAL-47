@@ -11,6 +11,8 @@
 #include "S47DoorVisit.h"
 #include "S47EventPlaces.h"
 #include "S47OpenLand.h"
+#include "S47TownAnchors.h"
+#include "S47TownDay.h"
 #include "S47Omen.h"
 #include "S47Soundscape.h"
 #include "S47FarmHouse.h"
@@ -31,6 +33,7 @@
 #include "S47WeekCase.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
+#include "S47DreadArray.h"
 #include "S47SaroDisturbed.h"
 #include "S47SaroMoved.h"
 #include "S47Inter.h"
@@ -403,6 +406,11 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   StartDirector(TEXT("dusk_orb"),Stage,true,Say);
  };
  AddDev(E,Orbs,TEXT("At dusk among the antennas"),TEXT("18:40, 18 m from S-02 and S-03, looking at them"),[Orb]{Orb(18.66,19.25,TEXT("One to three low lights among the antennas for up to five minutes. They flee at 7 m. The camera keeps a record."));});
+ AddDev(E,Orbs,TEXT("Dusk, out on the grounds, back to the lights"),TEXT("19:00, in the open 30 m from the antennas, turned away; s47.anchor.DuskYard: the first light waits for your gaze (log: anchor saro:grounds)"),[this]
+ {
+  FStage Stage;Stage.From=18.66;Stage.To=19.25;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(FS47DuskOrb::HomeX,FS47DuskOrb::HomeZ+30);};Stage.Yaw=180;
+  StartDirector(TEXT("dusk_orb"),Stage,false,TEXT("The low lights wait for your gaze from anywhere out of doors on the grounds (up to 20 s). Turn round."));
+ });
  AddDev(E,Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
  // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
  E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]
@@ -883,6 +891,26 @@ void FS47DevFreeform::AddHighway(FS47DevEvents& E)
 void FS47DevFreeform::AddTaken(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Taken: every way");
+ // N-17 (s47.town.Witness17): night 17, 22:30, on the diner's lot looking across at the pumps: the attendant walks out under the light
+ // and, looked at 2 s, is taken (back on day 19). The night's own act decides (once a night, its loud book); for pictures and the log.
+ E.AddFreeform(G,TEXT("Witness: the attendant under the light (night 17)"),TEXT("night 17, 22:30, the diner's lot; look at the pumps 2 s"),[this]
+ {
+  FStage Stage;Stage.Day=S47TownAnchors::WitnessNight;Stage.From=22.5;Stage.To=23;Stage.Area=TEXT("diner");
+  Stage.Where=[]{const S47TownAnchors::FAnchor& A=S47TownAnchors::Get(S47TownAnchors::EAnchor::GasForecourt);const FVector P=S47OpenLand::FromRoad(TEXT("diner"),A.SeatX,A.SeatZ);return FVector2D(P.X,P.Z);};
+  Go(Stage,[this]
+  {
+   if(!M->Player)return;
+   if(const S47TownDay::FSpot* Pumps=S47TownDay::Spot(TEXT("gas.pumps")))AimAt(FVector(Pumps->X,M->Player->FloorY+3.,Pumps->Z));
+   auto* F=Session();
+   const bool bOn=S47TownAnchors::Witness17On()&&S47TownAnchors::On();
+   const bool bTonight=F&&FS47FreeformSession::NightOf(F->Clock())==S47TownAnchors::WitnessNight;
+   const bool bFree=F&&S47TownAnchors::Free(S47TownAnchors::EAnchor::GasForecourt,F->Seed(),S47TownAnchors::WitnessNight);
+   if(!bOn){Tell(false,TEXT("s47.town.Witness17 or s47.anchor.Town is 0: only the light, or nothing"));return;}
+   if(!bTonight){Tell(false,TEXT("This game is past night 17: the witness plays only on night 17"));return;}
+   if(!bFree){Tell(false,TEXT("The light over the pumps has already come tonight; it comes once a night, so nothing more tonight"));return;}
+   Tell(true,TEXT("Night 17 from the diner's lot. Wait here: once tonight the light comes over the pumps and the attendant walks out under it. Look at it for 2 seconds."),9);
+  });
+ });
  for(int32 Who=0;Who<3;++Who)
  {
   const FString Name=TakerNames[Who];
@@ -1777,6 +1805,25 @@ void FS47DevFreeform::AddRunNight(FS47DevEvents& E)
    }
    UE_LOG(LogS47DevFreeform,Display,TEXT("S47: tension night %d: jumped to %s by F10 (natural rhythm, nothing forced)"),N,*ClockText(F->Clock()));
    Tell(true,FString::Printf(TEXT("Night %d, day %d, %s: natural rhythm."),N,F->Day(),*ClockText(F->Clock())),4);
+  });
+ }
+ // N-10 (s47.tension.FinaleReads): night 30 with the month's count set (what the finale reads), for a picture from the yard: the clock on to
+ // 20:00 of night 30 as above (only forward; from a later clock the count is set all the same), the dishes are put when the player is out of their sight
+ for(const int32 K:{0,2,3})
+ {
+  E.AddFreeform(G,FString::Printf(TEXT("Night 30, month seen %d"),K),TEXT("sets the number of array beats the player noticed, jumps to 20:00 of night 30 (only forward); the dishes are put toward the window out of your sight, at the latest as the finale show starts; log: S47: finale"),[this,K]
+  {
+   auto* F=Session();
+   if(!F)return;
+   S47DreadArray::SetNoticedForTest(K);
+   const double At=S47Tension::JumpClock(30,F->Clock());
+   if(At>=0)
+   {
+    F->TestAdvance(At-F->Clock());
+    if(!bNatural){SetNatural(true);if(Menu)Menu->Relabel(TEXT("Natural rhythm: off"),TEXT("Natural rhythm: ON"));}
+   }
+   UE_LOG(LogS47DevFreeform,Display,TEXT("S47: tension night 30: F10 set the month's count to %d, clock %s"),K,*ClockText(F->Clock()));
+   Tell(true,FString::Printf(TEXT("Month seen %d. Night 30, %s: look away from the array; the log says S47: finale."),K,*ClockText(F->Clock())),5);
   });
  }
  E.AddFreeform(G,TEXT("Copy the panel to the log"),TEXT("every line, why and all; S47: rhythm panel"),[this]{if(M->Rhythm){M->Rhythm->LogPanel();Tell(true,TEXT("The panel is in the log."),3);}});

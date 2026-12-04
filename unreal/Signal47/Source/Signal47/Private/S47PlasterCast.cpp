@@ -448,6 +448,13 @@ bool FS47FreeformSession::LiftCast(int32 N,FString& Words)
  }
  UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d lifted (%s, source %s)%s"),N,ShapeId(C->Shape),C->SourceId.IsEmpty()?TEXT("none"):*C->SourceId,
   Controls(C->Shape)?TEXT(", filed as ordinary livestock (a control)"):bFiledNow?TEXT(", its find filed with its unknown now"):TEXT(""));
+ // FELT-GAPS-20261205 (s47.field.CountAtSource): lifted at its source, the cast is that source's TOUCHED now, for its outcome (the night
+ // may close before it reaches the shelf); the shelf still pays it under the source as before, and answers nothing twice
+ if(!C->SourceId.IsEmpty()&&S47FieldQuestions::TieAtSource(*this,M,C->SourceId,Key,TEXT("cast")))
+ {
+  UE_LOG(LogS47PlasterCast,Display,TEXT("S47: plaster cast %d tied to source %s: its TOUCHED counts for its outcome"),N,*C->SourceId);
+  C=Casts.Find(N);if(!C)return false;
+ }
  Words=LiftedToast(N,C->Shape)+(Controls(C->Shape)?ControlNote():bFiledNow||(FilesUnknown(C->Shape)&&!C->TagKey.IsEmpty()&&Unknowns.HasTag(C->TagKey))?ClawFiledToast():FString());
  Changed();
  return true;
