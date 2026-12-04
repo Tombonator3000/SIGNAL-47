@@ -93,6 +93,7 @@ namespace S47UfoCloseLocal
 		FVector HorizonAt = FVector::ZeroVector, InFrom = FVector::ZeroVector, Now = FVector::ZeroVector;
 		FString HorizonId, HorizonName;
 		S47Gaze::FWatcher Gaze;
+		S47Gaze::FSampled Sight; // GAZE-RATE-20261205 (s47.perf.GazeRate): the horizon hold's sight (and indoors) drawn 10 times a second
 	};
 	struct FCar { bool bOn = false; int32 Serial = 0, Night = 0; double Hover = 3, NextRumble = 0; bool bStalled = false, bLit = false; };
 	struct FLand
@@ -256,11 +257,19 @@ namespace S47UfoCloseLocal
 		const S47SaroAnchors::FAnchor& West = S47SaroAnchors::Get(S47SaroAnchors::EAnchor::RoofWest);
 		Out.Add({ FVector(West.StageX, 0, West.StageZ), TEXT("saro:roof_west"), TEXT("the land west of the station") });
 	}
-	TArray<UPrimitiveComponent*> CraftParts()
+	// GAZE-RATE-20261205 (s47.perf.GazeRate): kept while the craft and every part of it stand (built again for another craft or a part
+	// gone); with 0 built every call, as before
+	TArrayView<UPrimitiveComponent* const> CraftParts()
 	{
-		TArray<UPrimitiveComponent*> Out;
-		if (FS47UfoPresentation* U = G().Ufo.Get()) for (UStaticMeshComponent* C : U->PhotoParts()) Out.Add(C);
-		return Out;
+		static S47Gaze::FParts Kept;
+		FS47UfoPresentation* U = G().Ufo.Get();
+		if (!Kept.Fresh(U))
+		{
+			TArray<UPrimitiveComponent*> Out;
+			if (U) for (UStaticMeshComponent* C : U->PhotoParts()) Out.Add(C);
+			Kept.Set(U, Out);
+		}
+		return Kept.View();
 	}
 	bool ClearLine(US47Main* M, const FVector& From, const FVector& To, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
 	{
@@ -273,7 +282,7 @@ namespace S47UfoCloseLocal
 		bool bHit = false;
 		double Y = GroundUnder(M, At.X, At.Z, FeetY, &bHit) + 5.;
 		if (!bHit) return false;
-		const TArray<UPrimitiveComponent*> Ignore = CraftParts();
+		const TArrayView<UPrimitiveComponent* const> Ignore = CraftParts();
 		for (int32 K = 0; K <= 20; ++K, Y += 15.)
 			if (ClearLine(M, Eye, FVector(At.X, Y, At.Z), Ignore, 2000.)) { OutY = FMath::Max(Y, Eye.Y) + S47UfoClose::HorizonUpM; return true; }
 		return false;
@@ -333,16 +342,22 @@ namespace S47UfoCloseLocal
 		if (Was == S47UfoClose::EHorizon::Hold)
 		{
 			P.Now = S47UfoClose::HorizonHold(P.HorizonAt, FeetNow, P.H.Held);
-			const FS47Cam Cam = FS47Cam::Of(M->Player);
-			const TArray<UPrimitiveComponent*> Ignore = CraftParts();
-			const FVector Pts[] = { P.Now };
-			const S47Gaze::FSight Sight = S47Gaze::Sees(Cam.Pos, Cam.Forward, Pts, S47Gaze::GlanceDeg, S47UfoClose::HorizonMaxM + 800.,
-				[M, &Ignore](const FVector& A, const FVector& B) { return ClearLine(M, A, B, Ignore, 1500.); });
-			// indoors nothing counts (not through the glass either): the gaze line and the coming-in agree
-			const bool bIn = Indoors(M);
-			P.Gaze.Tick(Dt, bIn ? S47Gaze::FSight() : Sight);
-			bLooking = !bIn && Sight.bClear && Sight.OffDeg >= 0 && Sight.OffDeg <= S47Gaze::SeenDeg;
+			// GAZE-RATE-20261205 (s47.perf.GazeRate): the trace and the roof check drawn 10 times a second, the last held between
+			if (P.Sight.Due(Dt))
+			{
+				const FS47Cam Cam = FS47Cam::Of(M->Player);
+				const TArrayView<UPrimitiveComponent* const> Ignore = CraftParts();
+				const FVector Pts[] = { P.Now };
+				const S47Gaze::FSight Sight = S47Gaze::Sees(Cam.Pos, Cam.Forward, Pts, S47Gaze::GlanceDeg, S47UfoClose::HorizonMaxM + 800.,
+					[M, Ignore](const FVector& A, const FVector& B) { return ClearLine(M, A, B, Ignore, 1500.); });
+				// indoors nothing counts (not through the glass either): the gaze line and the coming-in agree
+				P.Sight.Keep(Indoors(M) ? S47Gaze::FSight() : Sight);
+			}
+			const S47Gaze::FSight& Sight = P.Sight.Last;
+			P.Gaze.Tick(Dt, Sight);
+			bLooking = Sight.bClear && Sight.OffDeg >= 0 && Sight.OffDeg <= S47Gaze::SeenDeg;
 		}
+		else P.Sight.Reset();
 		S47UfoClose::HorizonStep(P.H, Dt, bLooking, M->World && M->World->bDriving);
 		if (!P.bHorizonSeen && P.H.Seen >= S47Gaze::SeenSecs) P.bHorizonSeen = true; // (seen as a pass only by the pass's own look)
 		const double Off = FVector2D(P.Now.X - FeetNow.X, P.Now.Z - FeetNow.Z).Size();

@@ -316,6 +316,71 @@ S47Gaze::EVerdict S47Gaze::FWatcher::End()
 	return V;
 }
 
+// GAZE-RATE-20261205 (N-38)
+namespace S47GazeLocal
+{
+	TAutoConsoleVariable<int32> CvGazeRate(TEXT("s47.perf.GazeRate"), 1, TEXT("GAZE-RATE-20261205 (RANKING-4 N-38): 1 the sight lines of the acts held over time (the mesa lights, the big night's outline, the array's and the service door's watch, the craft on the horizon) are traced 10 times a second, the last sight given to the gaze count between (seconds still counted every frame: a verdict within 0.1 s), and the dishes' and the craft's part lists kept instead of built each frame. Log: S47: gaze: sampled 10 Hz (<n> watchers). 0: traced every frame, the lists built every frame, as before."));
+	uint64 SampledFrame = 0;
+	int32 SampledNow = 0, SampledLogged = 0;
+	double SampledNextLog = 0;
+	void NoteSampled()
+	{
+		const uint64 F = GFrameCounter;
+		if (F != SampledFrame)
+		{
+			if (F > SampledFrame + 1) SampledLogged = 0; // (a gap with none: the next count is new)
+			else if (SampledNow > 0 && SampledNow != SampledLogged && FPlatformTime::Seconds() >= SampledNextLog)
+			{
+				UE_LOG(LogTemp, Display, TEXT("S47: gaze: sampled %.0f Hz (%d watchers)"), 1. / S47Gaze::SampleEvery, SampledNow);
+				SampledLogged = SampledNow; SampledNextLog = FPlatformTime::Seconds() + 1.;
+			}
+			SampledFrame = F; SampledNow = 0;
+		}
+		++SampledNow;
+	}
+}
+
+bool S47Gaze::RateOn() { return S47GazeLocal::CvGazeRate.GetValueOnGameThread() != 0; }
+
+bool S47Gaze::FSampled::DueWith(bool bOn, double Dt, double Every) const
+{
+	if (!bOn || !bHave) return true;
+	const double D = FMath::IsFinite(Dt) && Dt > 0 ? Dt : 0.;
+	return Since + D >= Every - 1e-6;
+}
+
+void S47Gaze::FSampled::Step(bool bDue, double Dt, double Every)
+{
+	const double D = FMath::IsFinite(Dt) && Dt > 0 ? Dt : 0.;
+	if (!bDue) { Since += D; return; }
+	// drawn: the remainder kept (draws on the 0.1 s marks, not drifting late by a frame each), from 0 for the first draw
+	const double S = Since + D;
+	Since = bHave && Every > 0 && S >= Every - 1e-6 ? FMath::Max(0., S - Every * FMath::FloorToDouble((S + 1e-6) / Every)) : 0.;
+}
+
+bool S47Gaze::FSampled::Due(double Dt, double Every)
+{
+	const bool bOn = RateOn();
+	const bool bDue = DueWith(bOn, Dt, Every);
+	Step(bDue, Dt, Every);
+	if (bOn) S47GazeLocal::NoteSampled();
+	return bDue;
+}
+
+bool S47Gaze::FParts::Fresh(const void* InOwner) const
+{
+	if (!bSet || Raw.Num() == 0 || InOwner != Owner || !RateOn()) return false; // (none yet: asked again, cheap)
+	for (const TWeakObjectPtr<UPrimitiveComponent>& W : Weak) if (!W.IsValid()) return false;
+	return true;
+}
+
+void S47Gaze::FParts::Set(const void* InOwner, TArrayView<UPrimitiveComponent* const> Parts)
+{
+	Reset();
+	Owner = InOwner; bSet = true;
+	for (UPrimitiveComponent* C : Parts) { Raw.Add(C); Weak.Add(C); }
+}
+
 S47Gaze::FWatcher& S47Gaze::Watch(const FString& Key, const TCHAR* Kind, const FString& Place, int32 Night)
 {
 	FWatcher& W = S47GazeLocal::Keyed.FindOrAdd(Key);
@@ -485,6 +550,74 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 		IConsoleVariable* CvF = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.FarLights"));
 		IConsoleVariable* CvM = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.More"));
 		Check(CvF && FCString::Atoi(*CvF->GetDefaultValue()) == 1 && CvM && FCString::Atoi(*CvM->GetDefaultValue()) == 1, TEXT("s47.gaze.FarLights and s47.gaze.More are there, 1 by default"));
+	}
+	// GAZE-RATE-20261205 (N-38): the same watcher fed every frame and drawn at 10 Hz (the last sight held between), in named parts
+	{
+		// an 8 s script: away, looked at (10 deg), blocked, a glance (25 deg), looked at again, beside (40 deg), away
+		const auto At = [](double T)
+		{
+			FSight S; S.Dist = 300;
+			const double Deg = T < .55 ? 60. : T < 1.73 ? 10. : T < 2.9 ? 8. : T < 3.37 ? 25. : T < 4.76 ? 5. : T < 6.2 ? 40. : 70.;
+			S.OffDeg = Deg; S.bInCone = Deg <= GlanceDeg; S.bClear = S.bInCone && !(T >= 1.73 && T < 2.9);
+			return S;
+		};
+		const auto Play = [&At](bool bSampled, double (*DtAt)(int32), double Until, double& OutSecs, int32& OutDraws)
+		{
+			FWatcher W; W.Begin(TEXT("test"), TEXT("test"), FString(), 1);
+			FSampled Smp; OutDraws = 0;
+			double T = 0;
+			for (int32 I = 0; T < Until - 1e-9 && I < 100000; ++I)
+			{
+				const double Dt = DtAt(I);
+				const bool bDue = Smp.DueWith(bSampled, Dt);
+				Smp.Step(bDue, Dt);
+				if (bDue) { Smp.Keep(At(T)); ++OutDraws; }
+				W.Tick(Dt, Smp.Last);
+				T += Dt;
+			}
+			OutSecs = W.Secs;
+			return W.Verdict();
+		};
+		double (*Even)(int32) = [](int32) { return 1. / 60.; };
+		double (*Rough)(int32) = [](int32 I) { return (I % 7 == 3 ? 3. : I % 3 == 0 ? .7 : 1.1) / 60.; }; // 20 to 85 frames a second
+		double S60 = 0, S10 = 0, R60 = 0, R10 = 0;
+		int32 D60 = 0, D10 = 0, DR60 = 0, DR10 = 0;
+		const EVerdict V60 = Play(false, Even, 8., S60, D60), V10 = Play(true, Even, 8., S10, D10);
+		const EVerdict VR60 = Play(false, Rough, 8., R60, DR60), VR10 = Play(true, Rough, 8., R10, DR10);
+		Check(V60 == V10 && V60 == EVerdict::Seen && FMath::Abs(S60 - S10) <= SampleEvery + 1e-6 && D60 >= 470 && D10 >= 70 && D10 <= 82,
+			FString::Printf(TEXT("rate part 1: an 8 s script at 60 frames a second, every frame against 10 a second: %s %.2f s (%d draws) and %s %.2f s (%d draws), within 0.1 s"),
+				VerdictName(V60), S60, D60, VerdictName(V10), S10, D10));
+		Check(VR60 == VR10 && FMath::Abs(R60 - R10) <= SampleEvery + 1e-6 && DR10 < DR60 / 3,
+			FString::Printf(TEXT("rate part 2: the same with uneven frames (20 to 85 a second): %.2f s against %.2f s (%d against %d draws)"), R60, R10, DR60, DR10));
+		// part 3: the thresholds (1 s seen, the 5 s outline hold): the sampled count crosses them within one draw of the every-frame count
+		const auto Cross = [](bool bSampled, double Need, double LookFrom)
+		{
+			FWatcher W; W.Begin(TEXT("test"), TEXT("test"), FString(), 1);
+			FSampled Smp; FSight Look; Look.OffDeg = 5; Look.Dist = 300; Look.bInCone = true; Look.bClear = true;
+			double T = 0;
+			for (int32 I = 0; I < 2000; ++I)
+			{
+				const double Dt = 1. / 60.;
+				const bool bDue = Smp.DueWith(bSampled, Dt); Smp.Step(bDue, Dt);
+				if (bDue) Smp.Keep(T >= LookFrom ? Look : FSight());
+				W.Tick(Dt, Smp.Last); T += Dt;
+				if (W.Secs >= Need - 1e-9) return T;
+			}
+			return -1.;
+		};
+		bool bCross = true; FString Worst;
+		for (const double Need : { SeenSecs, 5. }) for (const double From : { .02, .51, 1.234, 2.95 })
+		{
+			const double A = Cross(false, Need, From), B = Cross(true, Need, From);
+			bCross &= A > 0 && B > 0 && B >= A - 1e-6 && B - A <= SampleEvery + 1. / 60. + 1e-6;
+			if (Worst.IsEmpty() || B - A > 0.05) Worst = FString::Printf(TEXT("%.0f s from %.2f: %.3f against %.3f"), Need, From, A, B);
+		}
+		Check(bCross, FString::Printf(TEXT("rate part 3: 1 s and 5 s of looking are reached at most one draw later than counted every frame (%s)"), *Worst));
+		// part 4: the switch, and the first draw at once
+		FSampled Fresh; FSampled Kept; Kept.Keep(FSight()); Kept.Since = .05;
+		IConsoleVariable* CvR = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.perf.GazeRate"));
+		Check(Fresh.DueWith(true, 0.) && Kept.DueWith(false, .001) && !Kept.DueWith(true, .03) && Kept.DueWith(true, .05) && CvR && FCString::Atoi(*CvR->GetDefaultValue()) == 1,
+			TEXT("rate part 4: drawn at once when nothing is kept, every frame with s47.perf.GazeRate 0, else after 0.1 s (1 by default)"));
 	}
 	return bOk;
 }
