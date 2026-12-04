@@ -2510,3 +2510,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 3. desember 22:40 Claude: d253 installert 22:32 (0.9.253, `21b72f10e`), full gate PASS, ALL PASS, selvtest 9991. Kveldens grener med rask gate (Tom 19:55). Codex' tallstasjon-mp3 ble midlertidig flyttet under freeze og lagt tilbake (Tom: Codex' filer, uten opphavsrett).
 
 4. desember 00:30 Claude: d254 installert 00:16 (0.9.254, `d7de2173c`), full gate PASS, ALL PASS, selvtest 10043. Med: SARO-inngangen (dis, glorie, skilt, reimport av veggmodell og flekker), F10-meny, PLAN 9 poengbudsjett, PLAN 10 nattas form, PLAN 13 tvunget blikk. Etter: PLAN 11 hendelsesformat (rask gate PASS). Blind kritikertest stoppet på KDE-varsel om fjernstyring, venter på Tom.
+
+4. desember 03:10 Claude: d255 installert 03:01 (0.9.255), full gate PASS, ALL PASS, selvtest 10090. Med: høydepunktet når spilleren, Caliche-ankre runde 1–3, hendelsesformat, kritikerrettinger. Etter: Caliche-puss runde 4 (rask gate PASS). Blind kritikertest d255 med -S47PlayCase=1 startet.

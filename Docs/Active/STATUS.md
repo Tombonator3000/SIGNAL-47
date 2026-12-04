@@ -6,6 +6,16 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.255 (d255)
+
+Installert 03:01. Full gate før pakking PASS, installert røyktest ALL PASS, selvtest 10090 OK. Ikke spilt av Tom. Tilbakeføring d254.
+
+- **Høydepunktet når spilleren** (`s47.night.PeakComes`): kommer ingenting innen 20 spilleminutter etter at høydepunktet starter, sender regissøren drivende lys inn i blikket 200–450 m unna (ute) eller lys over stasjonen (SARO). Venter til spilleren er ute av bilen, respekterer ukesaken og fri sikt. Ett nytt tegn hvis det blir oversett.
+- **Ankre i Caliche** (PLAN 8, `s47.anchor.Town`): pumpetaket (fartøykropp), dinervinduet, kirkas inngangsdør (skikkelse), kirketårnet (klokke og form), kinoen (små kropper, natt 29 varmt lys som tilflukt), rom 6 (skygge mot tent vindu). Bildeprøve T: alle seks `seen`.
+- **Hendelsesformat** (PLAN 11, `S47WorldCmd`).
+- **Kritikerrettinger:** lommelykta varer 9 spilltimer og varsler en time før (`s47.gear.LampHours`), «Stopped»-teksten forsvinner, notatboka åpner på kartet ved ny peiling, gjerdet ved SARO holder bil og gående, betong på dokkrampen.
+- **Testverktøy:** `-S47PlayCase=N` starter et ekte nytt spill fra /tmp-profil. Kritikertesten d254 var en utviklernatt (Hive av); funnene der er derfor bare delvis gyldige.
+
 ## Installert 4. desember: 0.9.254 (d254)
 
 Installert 00:16 fra `d7de2173c`. Full gate før pakking PASS (bygg, selvtest, rx, bevis, regresjon), installert røyktest ALL PASS, selvtest 10043 OK. Ikke spilt av Tom. Tilbakeføring d253.
