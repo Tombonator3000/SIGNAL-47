@@ -155,9 +155,12 @@ namespace S47AtmosLocal
 	// r.LocalFogVolume.MaxDensityIntoVolumetricFog (1 per metre). The trailer court's mist (.044 per metre at its ground) is the reference.
 	TAutoConsoleVariable<int32> CvGroundNight(TEXT("s47.fog.GroundNight"), 1,
 		TEXT("FOG-MORE-20261204: 1 (default) a thin ground fog at night (1-3 m deep, local fog volumes round the player and in the nearest hollows; in after dusk, out before dawn; outdoors; Fog Standard/High only; the global fog untouched); 0 none, as before."));
-	TAutoConsoleVariable<float> CvGroundDensity(TEXT("s47.fog.GroundNight.Density"), .03f,
+	// FOG-MORE2-20261204 (d257 pictures: .03 / .9 m unlit was nowhere to be seen, not even in the flashlight): .10 per metre at the floor,
+	// a third left 1 m up (at a standing eye about .018 per metre: some 40 % over 30 m along the ground, the ground at 30-100 m milky),
+	// a faint glow of its own (half the farm site's mist) so the moon alone shows it, and the local fog's start distance brought to 2 m.
+	TAutoConsoleVariable<float> CvGroundDensity(TEXT("s47.fog.GroundNight.Density"), .10f,
 		TEXT("Ground fog: extinction per metre at a blanket's floor (the lowest ground under it). The trailer court's mist is .044, a lamp pocket .22-.66."));
-	TAutoConsoleVariable<float> CvGroundDepth(TEXT("s47.fog.GroundNight.Depth"), .9f,
+	TAutoConsoleVariable<float> CvGroundDepth(TEXT("s47.fog.GroundNight.Depth"), 1.0f,
 		TEXT("Ground fog: metres over the floor where it has thinned to a third (1/e); about three times this is all there is of it."));
 	TAutoConsoleVariable<float> CvGroundRadius(TEXT("s47.fog.GroundNight.Radius"), 60.f,
 		TEXT("Ground fog: the blanket round the player, metres (it follows the player; its floor the lowest ground within it)."));
@@ -165,6 +168,10 @@ namespace S47AtmosLocal
 		TEXT("Ground fog: how many pools besides, in the lowest hollows 80-150 m out (0-4; 0: the blanket alone)."));
 	TAutoConsoleVariable<float> CvGroundHollowGain(TEXT("s47.fog.GroundNight.HollowGain"), 1.4f,
 		TEXT("Ground fog: a hollow pool's density, times the blanket's."));
+	TAutoConsoleVariable<float> CvGroundGlow(TEXT("s47.fog.GroundNight.Glow"), 1.f,
+		TEXT("FOG-MORE2: the ground fog's own faint moonlit glow, times (.006, .007, .010) (the farm site's night mist has .012, .014, .018). 0: lit only by the lights through the volumetric fog."));
+	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
+		TEXT("FOG-MORE2: r.LocalFogVolume.GlobalStartDistance in cm while the ground fog is out (the engine's 1000 keeps every local fog 10 m from the eye, so none shows in the flashlight's near cone; a volume's own start distance can only be further). Lowered only, never raised; given back 1000 when it goes if it is still ours. 0: not touched."));
 	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
 		TEXT("Ground fog: phase g (low: the flashlight's beam going away still reads; the headlights' glow forward)."));
 	struct FGroundFog
@@ -180,6 +187,23 @@ namespace S47AtmosLocal
 	double GroundFloorWant = 0, GroundFloor = 0; bool bGroundFloor = false;
 	float GroundK = 0.f;
 	bool bGroundSaid = false; int32 GroundHollowSaid = 0;
+	float GroundHeldStart = -1.f; // the start distance the ground fog set (as S47SaroHero's yard: lowered only, given back if still ours)
+	void HoldGroundStart(bool bHold)
+	{
+		static IConsoleVariable* Start = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
+		if (!Start) return;
+		const float Want = CvGroundStart.GetValueOnGameThread();
+		if (bHold && Want > 0.f)
+		{
+			const float W = FMath::Max(50.f, Want);
+			if (Start->GetFloat() > W) { Start->Set(W, ECVF_SetByGameOverride); GroundHeldStart = W; }
+		}
+		else if (GroundHeldStart > 0.f)
+		{
+			if (FMath::IsNearlyEqual(Start->GetFloat(), GroundHeldStart)) Start->Set(1000.f, ECVF_SetByGameOverride);
+			GroundHeldStart = -1.f;
+		}
+	}
 	TWeakObjectPtr<AActor> GroundOwner; double GroundOwnerTried = -100; // the web the volumes hang on, looked up at most every 2 s
 
 	// ---- heat haze ----
@@ -796,6 +820,7 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	{
 		GroundK = 0.f;
 		for (FGroundFog& G : GroundFogs) { G.K = 0.f; if (ULocalFogVolumeComponent* F = G.Fog.Get(); F && F->IsVisible()) F->SetVisibility(false); }
+		HoldGroundStart(false);
 		return;
 	}
 	const double Now = World->GetTimeSeconds();
@@ -885,6 +910,8 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	const float Depth = FMath::Clamp(CvGroundDepth.GetValueOnGameThread(), .3f, 5.f);
 	const float HollowGain = FMath::Clamp(CvGroundHollowGain.GetValueOnGameThread(), 0.f, 4.f);
 	const float Phase = FMath::Clamp(CvGroundPhase.GetValueOnGameThread(), 0.f, .95f); // (Unreal keeps g in 0 to .999)
+	const float Glow = FMath::Clamp(CvGroundGlow.GetValueOnGameThread(), 0.f, 8.f);
+	HoldGroundStart(GroundK > .05f);
 	for (int32 I = 0; I < GroundFogs.Num(); ++I)
 	{
 		FGroundFog& G = GroundFogs[I];
@@ -904,14 +931,19 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		if (!FMath::IsNearlyEqual(F->HeightFogFalloff, Falloff, 1.f)) F->SetHeightFogFalloff(Falloff);
 		if (!FMath::IsNearlyEqual(F->FogPhaseG, Phase, .005f)) F->SetFogPhaseG(Phase);
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0002f)) F->SetHeightFogExtinction(Ht);
+		// (the glow is a radiance, the fog's own when thick: it follows the fade, not the density)
+		const FLinearColor Em = FLinearColor(.006f, .007f, .010f) * (Glow * GroundK * G.K);
+		if (!F->FogEmissive.Equals(Em, .0003f)) F->SetFogEmissive(Em);
 		if (!F->IsVisible()) F->SetVisibility(true);
 	}
 	if (!bGroundSaid && GroundK > .5f)
 	{
 		bGroundSaid = true;
 		int32 Shown = 0; GroundNightNow(&Shown);
-		UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog on: density %.3f per metre at the floor, a third left %.1f m up, blanket %.0f m round with its floor %.1f m under the eye, %d volumes (hollow pools up to %d): measure 'stat gpu' LocalFogVolume and VolumetricFog against s47.fog.GroundNight 0"),
-			Density, Depth, Radius / 100.0, (EyeUE.Z - GroundFloor) / 100.0, Shown, MaxHollows);
+		static IConsoleVariable* StartCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
+		static IConsoleVariable* VolCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"));
+		UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog on: density %.3f per metre at the floor, a third left %.1f m up, glow %.2f, blanket %.0f m round with its floor %.1f m under the eye, %d volumes (hollow pools up to %d), r.LocalFogVolume.GlobalStartDistance %.0f, r.VolumetricFog %d: measure 'stat gpu' LocalFogVolume and VolumetricFog against s47.fog.GroundNight 0"),
+			Density, Depth, Glow, Radius / 100.0, (EyeUE.Z - GroundFloor) / 100.0, Shown, MaxHollows, StartCv ? StartCv->GetFloat() : -1.f, VolCv ? VolCv->GetInt() : -1);
 	}
 }
 

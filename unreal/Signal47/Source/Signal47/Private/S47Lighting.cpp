@@ -74,8 +74,8 @@ namespace
 	// of its own blur, about 1 % at the horizon at .05 and nothing overhead. The log line "S47: fog FSSS" names the settings per area.
 	TAutoConsoleVariable<int32> CvScatterWide(TEXT("s47.fog.ScatterWide"), 1,
 		TEXT("FOG-MORE-20261204: 1 (default) Fog Screen Space Scattering at every place at dusk and night with the graphics menu's Fog Standard or High (SARO's authored High value kept where it applies); 0 only SARO on High, as before. Fog Off: never."));
-	TAutoConsoleVariable<float> CvScatterWideStd(TEXT("s47.fog.ScatterWide.Standard"), .045f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog Standard (.04-.07)."));
-	TAutoConsoleVariable<float> CvScatterWideHigh(TEXT("s47.fog.ScatterWide.High"), .065f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog High (.04-.07)."));
+	TAutoConsoleVariable<float> CvScatterWideStd(TEXT("s47.fog.ScatterWide.Standard"), .06f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog Standard (FOG-MORE2: .06; was .045)."));
+	TAutoConsoleVariable<float> CvScatterWideHigh(TEXT("s47.fog.ScatterWide.High"), .09f, TEXT("FOG-MORE-20261204: FSSS scene-colour scattering amount with Fog High (FOG-MORE2: .09; was .065)."));
 	TAutoConsoleVariable<float> CvNightBase(TEXT("s47.night.Base"), 1.f, TEXT("Night: the moon and sky fill out in the land, times the approved 0.055. 1: as approved 7 November."));
 	// The glow's colour with the sun's depth under the horizon: peach and rose at sunset, mauve at 4-6 degrees, violet-blue at the end of civil twilight.
 	FLinearColor DuskGlowColor(float Depth)
