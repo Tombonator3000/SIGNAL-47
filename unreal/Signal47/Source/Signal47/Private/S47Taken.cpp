@@ -530,7 +530,7 @@ void FS47Taken::Apply()
  {
   FS47Tape& Tape=*M->Freeform->Tape;
   GapTapeN=Tape.RecordingTake();
-  TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
+  TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())if(!Tk.bUnbidden)TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
   TapedNights.Add(Night);
   const IConsoleVariable* Learn=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.HiveLearn"));
   bTapeErased=FS47Aftermath::TapeErased(true,S47TakenWake::WeekOf(Night),S47Hive::On()&&(!Learn||Learn->GetInt()!=0),TapedNights.Num());

@@ -87,6 +87,7 @@ bool S47Dread30::InPlay(const FIn& In, FName Beat)
 {
 	// BLACK-MOMENT-20261204: the black moment only when the game says its switch is on (In.bBlink): every month drawn without it is as before
 	if (Beat == FName(TEXT("Blink"))) return In.bBlink;
+	if (Beat == FName(TEXT("SleepTape"))) return In.bSleep; // SLEEP-TAPE-20261205: only when the rest asks (FS47Tape::AfterSleep)
 	// REVIEW-QUIET-20261202 (2): the near gap is this change's own beat: with all three switches at 0 the ledger is exactly as before
 	return Beat != FName(TEXT("NearGap")) || In.bQuiet || In.bRhythm || In.bBig;
 }
@@ -413,13 +414,14 @@ bool S47Dread30::BeatOn(FName Beat)
 	return V && V->GetInt() > 0;
 }
 S47Dread30::FLedger& S47Dread30::Live() { return S47Dread30Local::GLive; }
-S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
+S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F, double AtClock)
 {
 	FIn In;
 	In.bOn = On() && F.Active() && !F.InTutorial();
 	In.Seed = F.Seed();
-	In.Night = FS47FreeformSession::NightOf(F.Clock());
-	In.Hour = FS47Happenings::NightHour(F.Clock());
+	const double Clock = AtClock >= 0 ? AtClock : F.Clock(); // SLEEP-TAPE-20261205
+	In.Night = FS47FreeformSession::NightOf(Clock);
+	In.Hour = FS47Happenings::NightHour(Clock);
 	In.TakenOn = F.Aftermath ? F.Aftermath->TakenOn() : 0;
 	In.Available = [](FName B) { return BeatOn(B); };
 	In.bBlink = BeatOn(FName(TEXT("Blink"))); // BLACK-MOMENT-20261204 (s47.dread.Blink)

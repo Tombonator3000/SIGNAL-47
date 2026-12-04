@@ -48,14 +48,18 @@ namespace S47TapeLocal
 	// REVIEW (dossier slice 2): the counter and the clock as the player reads them never print 47 (S47Script's shared rule)
 	FString Counter(double Seconds) { return S47Script::PlayerCounter(Seconds); }
 	FString ClockText(double Clock) { return S47Script::PlayerClock(Clock); }
+	// The cassette's number as the player reads it: counted past any that would read 47, so no two cassettes share a number.
+	int32 ShownTape(int32 N)
+	{
+		int32 Out = 0;
+		for (int32 K = 0; K < FMath::Clamp(N, 0, 5000); ++K) { ++Out; while (FString::FromInt(Out).Contains(TEXT("47"))) { ++Out; } }
+		return Out;
+	}
 	// The record of a take whose odd sound was heard through at the desk (and the self-test's sweep of it).
 	FString HeardText(int32 N, const FString& Where, int32 Day, double Clock, double OddAt, const FString& Words)
 	{
-		// (the cassette's number is counted past any that would read 47, so no two cassettes share a number)
-		int32 Shown=0;
-		for(int32 K=0;K<FMath::Clamp(N,0,5000);++K){++Shown;while(FString::FromInt(Shown).Contains(TEXT("47"))){++Shown;}}
 		return FString::Printf(TEXT("Cassette %d, recorded %s, day %d, %s. Played back at SARO: at %s on the counter you can hear %s. I did not hear it out there. It is on the tape."),
-			Shown, *Where, Day, *ClockText(Clock), *Counter(OddAt), *Words);
+			ShownTape(N), *Where, Day, *ClockText(Clock), *Counter(OddAt), *Words);
 	}
 }
 
@@ -294,7 +298,7 @@ void FS47Tape::OpenDesk()
 	for (int32 I = Kept.Num() - 1, Shown = 0; I >= 0 && Shown < 6; --I, ++Shown)
 	{
 		const FTake& Tk = Kept[I];
-		const FString Label = FString::Printf(TEXT("PLAY / Tape %d, day %d, %s, %s / %s"), Tk.N, Tk.Day, *ClockText(Tk.Clock), *Tk.Where, *Counter(Tk.Seconds));
+		const FString Label = FString::Printf(TEXT("PLAY / Tape %d, day %d, %s, %s / %s"), ShownTape(Tk.N), Tk.Day, *ClockText(Tk.Clock), *Tk.Where, *Counter(Tk.Seconds));
 		Offer.Add(S47Kit::Button(Label, [this, Guard, I] { if (Guard.IsValid()) { if (M && M->UI) M->UI->Close(); PlayTake(I); } }, I == Kept.Num() - 1));
 	}
 	Offer.Add(S47Kit::Button(TEXT("Take the recorder with you"), [this, Guard]
@@ -664,12 +668,13 @@ bool FS47Tape::AfterSleep(double From, double To)
 			// asked on the sleep's own night and hour; tonight's plan is left as it was (the ledger's plan is drawn once a night)
 			const FName Beat(TEXT("SleepTape")), Op(TEXT("NightOperator"));
 			S47Dread30::FLedger& L = S47Dread30::Live();
-			S47Dread30::FIn In = S47Dread30::InFor(F);
-			In.Night = Night; In.Hour = Hour;
+			S47Dread30::FIn In = S47Dread30::InFor(F, Mid); // the sleep's own night and hour (the hive's list for that night)
+			In.bSleep = true; // the row is a candidate only here: no night's own plan ever holds it
 			if (S47Dread30::FLedger::Barred(In, Night, Beat)) return false;
 			if (L.Done.ContainsByPredicate([Night, Op](const S47Dread30::FDone& D) { return D.Night == Night && D.Beat == Op; })) return false; // not the night of the take while away
 			const TArray<FName> KeepPlan = L.Plan; const int32 KeepPlanNight = L.PlanNight, KeepAsked = L.AskedNight; const uint32 KeepKey = L.PlanKey;
 			int32 V = -1;
+			L.PlanNight = 0; // drawn again for the sleep's night with the row in it; the plan as it was is put back below
 			const bool bWant = L.Want(In, Beat, V);
 			L.Plan = KeepPlan; L.PlanNight = KeepPlanNight; L.AskedNight = KeepAsked; L.PlanKey = KeepKey;
 			if (!bWant) return false;
@@ -824,7 +829,7 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 		for (int32 K = 0; K < MostTakes; ++K) { FTake Tk; Tk.N = K + 1; Tk.Seconds = 30; Full.Kept.Add(Tk); }
 		FS47Tape Busy(nullptr); Busy.Begin(nullptr); Busy.bRec = true; Busy.Rec.N = 1;
 		FS47Tape Ok(nullptr); Ok.Begin(nullptr); Ok.Next = 4;
-		const double Clock = 14 * 86400. + 3 * 3600. + 12 * 60.; // night 15 at 03:12
+		const double Clock = 15 * 86400. + 3 * 3600. + 12 * 60.; // 03:12 on day 16, still night 15 (a night runs to 08:00)
 		const bool bFull = Full.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall")), bBusy = Busy.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall"));
 		const bool bAdded = Ok.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall")), bShort = Ok.AddUnbidden(Clock, Block, 5.f, TEXT("the hall"));
 		Ok.Unbidden = 1;
