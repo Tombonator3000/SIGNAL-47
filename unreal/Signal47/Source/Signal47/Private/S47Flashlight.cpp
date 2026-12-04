@@ -707,7 +707,7 @@ bool FS47Flashlight::SelfTest(TArray<FString>& Lines)
 			for (int32 I = 0; I < 900; ++I) { const double G = FS47Flashlight::SputterGain(I / 1000.0); const bool bDip = G < 0.5; if (bDip && !bWas) ++Dips; bWas = bDip; Last = G; }
 			Check(Dips == 3 && Last == 1 && FS47Flashlight::SputterGain(0.95) == 1 && FS47Flashlight::SputterGain(-1) == 1, TEXT("the sputter is three quick dips then steady (N1110)"));
 			FS47Flashlight S(nullptr);
-			S.bHave = true; S.bDrains = true; S.Toggle(); S.SetBattery(0.2001);
+			S.bHave = true; S.bDrains = true; S.Toggle(); S.SetBattery(FS47Flashlight::LowLevel + 0.1 / S.RunNow()); // (half of the 0.2 s step above the mark, whatever s47.gear.LampHours makes a cell last)
 			S.Update(0.2, 0, Cam, false);
 			Check(S.BatteryLevel() < FS47Flashlight::LowLevel && S.Sputtering(), TEXT("it sputters once as it falls under the low mark (N1110)"));
 			S.Update(2.0, 1, Cam, false);
