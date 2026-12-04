@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.259 (d259)
+
+Installert 15:51. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Ikke spilt av Tom. Tilbakeføring d258.
+
+- **Lokale tåkevolumer tegnes:** UE 5.8 ganger radial og høydedekning, så et volum med én modus 0 tegnet ingenting (LocalFogVolumeCommon.ush:271-273, VolumetricFog.usf:264-266). Bakketåka fikk radial maske 6 (`s47.fog.GroundNight.Radial`); tåkelommene (NIGHTHAZE3, SARO-tunet, trailerparken, skrekk-lomma) og SAROs lampedotter fikk maske (`s47.fog.PocketMask`, 0 gir gamle verdier).
+
 ## Installert 4. desember: 0.9.258 (d258)
 
 Installert 15:03. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Ikke spilt av Tom. Tilbakeføring d257.

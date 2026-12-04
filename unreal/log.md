@@ -2522,3 +2522,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 11:05 Claude: d257 installert 11:02 (0.9.257), full gate PASS, ALL PASS, selvtest 10109. Med: gårdsskikkelse synlig, himmellys trekker seg, CONTROL-døra, skumringshimmel, FSSS bredt, bakketåke, varmedis. Disk: wt-bfix og wt-jeep fjernet (unike filer i ~/Arkiv/wt-bfix-20261204), Dig/Sam Max ryddet; 179 GB ledig.
 
 4. desember 15:05 Claude: d258 installert 15:03 (0.9.258), full gate PASS, ALL PASS, selvtest 10127. Med: foto beviser høydepunkt, 11 ankerhendelser SARO/vei, bakketåke-gulv rettet og sterkere, FSSS .06/.09.
+
+4. desember 15:55 Claude: d259 installert 15:51 (0.9.259), full gate PASS, ALL PASS, selvtest 10127. Rotårsak for usynlig tåke: UE 5.8 ganger radial og høydedekning; maske lagt på bakketåke og tåkelommer. Bildeprøve kjører.
