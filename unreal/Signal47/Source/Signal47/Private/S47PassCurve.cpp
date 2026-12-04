@@ -5,6 +5,7 @@
 #include "S47LampLift.h"
 #include "S47Main.h"
 #include "S47Omen.h"
+#include "S47OneNear.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "Components/LocalLightComponent.h"
@@ -258,12 +259,23 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	const FVector Eye = S47Three::ToThree(EyeUE);
 	double Target = 0;
 	FString Best;
-	for (const FS47OmenSource& Src : M->Omen->Sources())
+	if (S47OneNear::LampsCrickets() && S47OneNear::Live())
 	{
-		if (!IsCraftSource(Src.Id)) continue;
-		const double Flat = FVector2D(Src.At.X - Eye.X, Src.At.Z - Eye.Z).Size();
-		const double Tk = TargetFor(Flat);
-		if (Tk > Target || (Best.IsEmpty() && Tk >= Target)) { Target = Tk; Best = Src.Id; }
+		// NEAR-ONE-20261204 (s47.near.LampsCrickets): the one nearness value's provider, not a look of our own: the craft's pass on our
+		// 400 m to 60 m (a coming craft too) or whatever is near (Near), the larger; our own easing and lamps' scale as before
+		const double PassNow = S47OneNear::Pass(), NearNow = S47OneNear::Value();
+		Target = S47OneNear::LampsTarget(PassNow, NearNow);
+		if (Target > 0) Best = PassNow >= NearNow ? S47OneNear::PassSource() : S47OneNear::Source();
+	}
+	else
+	{
+		for (const FS47OmenSource& Src : M->Omen->Sources())
+		{
+			if (!IsCraftSource(Src.Id)) continue;
+			const double Flat = FVector2D(Src.At.X - Eye.X, Src.At.Z - Eye.Z).Size();
+			const double Tk = TargetFor(Flat);
+			if (Tk > Target || (Best.IsEmpty() && Tk >= Target)) { Target = Tk; Best = Src.Id; }
+		}
 	}
 	if (S.DevT >= 0)
 	{
