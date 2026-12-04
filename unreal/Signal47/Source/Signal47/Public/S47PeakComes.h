@@ -39,10 +39,24 @@ namespace S47PeakComes
 	SIGNAL47_API const TCHAR* ActId(EAct A); // "town_lights", "response_lights"
 	enum class EStep : uint8 { Wait, Deliver, FollowUp };
 
+	// NIGHT1-VISIBLE-20261204 (blind critic d255: the Peak's lights came at 20:41 and were glimpsed, then 21:06 to 04:00 was black desert with
+	// only toasts; night pacing 4/10). s47.night.SecondSign 1: an act that was seen or glimpsed (not missed) gets the same one follow-up as a
+	// missed one (the same act again, ahead in the view, with the coyotes from that way: the book has it already, it is not paid twice and
+	// takes no second slot), timed as an echo between EchoFrom and EchoUntil (23:00 to 02:00), at least EchoGapS after the first, while the
+	// night is the Peak's or on the way home (never in the Afterglow: the player back on SARO's ground has SARO's own small sign). The
+	// lights are 150 m and more off: never near contact. 0: a follow-up only after a missed one, as before.
+	SIGNAL47_API bool SecondSignOn();
+	inline constexpr double EchoFrom = 23., EchoUntil = 26., EchoGapS = 60 * 60., EchoSpreadH = .75; // night hours; game seconds; hours
+	// The echo's night hour for an act that came at DeliveredHour (night hours, 24 and over past midnight): EchoFrom or EchoGapS after it,
+	// whichever is later, plus up to EchoSpreadH from the seed; -1 when that is past EchoUntil - .25 (no echo tonight).
+	SIGNAL47_API double EchoHour(int32 Seed, int32 Night, double DeliveredHour);
+
 	struct FState
 	{
 		int32 Night = 0;
 		bool bDelivered = false, bMissed = false, bFollowed = false;
+		bool bEcho = false;      // NIGHT1-VISIBLE-20261204: the follow-up is the echo of a seen act (s47.night.SecondSign)
+		double EchoBy = -1;      // ... and the clock it must start by (EchoUntil)
 		double DeliveredAt = -1, FollowAt = -1, NextTry = -1;
 		EAct Act = EAct::None; // (review 5) the first act's: the follow-up is the same act
 	};

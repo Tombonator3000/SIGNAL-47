@@ -27,6 +27,7 @@
 namespace S47PeakComesLocal
 {
 	TAutoConsoleVariable<int32> PcCvOn(TEXT("s47.night.PeakComes"), 1, TEXT("PEAK-COMES-20261204 (blind critic d254: the Peak at 22:11 sent nothing, 20:08 to 04:24 empty): 1 when the night shape's Peak has begun (the clock or an arrival) and 20 game minutes have gone with no act granted and nothing loud in progress, the director brings the night's act to the player: out, the lights over the land held 200 to 450 m ahead within 8 degrees of the view (the director's town_lights, at the farm's size, named after the nearest place, their marks left under them); in SARO's building (or by the seed in its yard) SARO's response_lights. The Hive's per-night seed chooses which, how far and how high; the loud book is asked as for any light act (a distant light 1 point, over SARO 2; never near contact). The gaze watches it up to 20 s ('S47: gaze peak:N ...'); missed, one follow-up 10 to 15 minutes later (the coyotes from that way and the lights again). Logged 'S47: peak comes <act> at <place> <dist> m'. 0: the Peak only opens the gate, as before."));
+	TAutoConsoleVariable<int32> PcCvSecondSign(TEXT("s47.night.SecondSign"), 1, TEXT("NIGHT1-VISIBLE-20261204 (blind critic d255: after the Peak's lights at 20:41 the night was empty till 04:00): 1 (default) when the Peak's brought act was seen or glimpsed, it comes once more as an echo between 23:00 and 02:00 (an hour after it at the soonest, the seed's time), with the coyotes from that way, ahead in the view, while the player is still out (the Peak or the way home; never in the Afterglow). The same act: the loud book has it, no second slot or points; lights 150 m and more off, never near contact. 0: the follow-up only after a missed one, as before."));
 	int32 PcForce = -1;
 	S47PeakComes::FState PcLive;
 	// The act under the gaze: its key, its points (three's metres) and the real seconds watched
@@ -179,6 +180,19 @@ namespace S47PeakComesLocal
 			PcLive.FollowAt = Clock + FollowDelay(S47NightTally::Seed(M->Freeform ? M->Freeform->Seed() : 0), Night);
 			UE_LOG(LogTemp, Display, TEXT("S47: peak comes: missed; one follow-up at %s (sound and light)"), *PcClock(PcLive.FollowAt));
 		}
+		// NIGHT1-VISIBLE-20261204 s47.night.SecondSign: seen or glimpsed, the same act once more as the night's echo (23:00 to 02:00)
+		else if (V != S47Gaze::EVerdict::Missed && !bPcFollowWatch && !PcLive.bFollowed && SecondSignOn())
+		{
+			const double From = PcLive.DeliveredAt >= 0 ? PcLive.DeliveredAt : Clock;
+			const double Hd = S47NightShape::HourOf(From), Base = From - Hd * 3600.;
+			const double Eh = EchoHour(S47NightTally::Seed(M->Freeform ? M->Freeform->Seed() : 0), Night, Hd);
+			if (Eh > 0)
+			{
+				PcLive.bEcho = true; PcLive.FollowAt = Base + Eh * 3600.; PcLive.EchoBy = Base + EchoUntil * 3600.;
+				UE_LOG(LogTemp, Display, TEXT("S47: peak comes: %s; its echo at %s if the player is still out (s47.night.SecondSign)"), S47Gaze::VerdictName(V), *PcClock(PcLive.FollowAt));
+			}
+			else UE_LOG(LogTemp, Display, TEXT("S47: peak comes: %s; no echo tonight (it came too late for one before 02:00)"), S47Gaze::VerdictName(V));
+		}
 	}
 }
 
@@ -188,6 +202,13 @@ bool S47PeakComes::On()
 	return (PcForce >= 0 ? PcForce != 0 : PcCvOn.GetValueOnGameThread() != 0) && S47NightShape::On();
 }
 void S47PeakComes::SetForTest(int32 InOn) { S47PeakComesLocal::PcForce = InOn < 0 ? -1 : (InOn != 0 ? 1 : 0); }
+bool S47PeakComes::SecondSignOn() { return S47PeakComesLocal::PcCvSecondSign.GetValueOnAnyThread() != 0; }
+double S47PeakComes::EchoHour(int32 Seed, int32 Night, double DeliveredHour)
+{
+	if (!FMath::IsFinite(DeliveredHour)) return -1;
+	const double H = FMath::Max(EchoFrom, DeliveredHour + EchoGapS / 3600.) + EchoSpreadH * double(S47NightTally::DrawWith(Seed, Night, 0x50434543u));
+	return H <= EchoUntil - .25 ? H : -1;
+}
 const TCHAR* S47PeakComes::ActId(EAct A)
 {
 	switch (A)
@@ -210,8 +231,9 @@ S47PeakComes::EStep S47PeakComes::Next(bool bOn, const FState& S, S47NightShape:
 		if (S.NextTry >= 0 && Clock < S.NextTry) return EStep::Wait;
 		return EStep::Deliver;
 	}
-	// one follow-up after a missed one, while the night is still the Peak's or on the way home
-	if (S.bMissed && !S.bFollowed && S.FollowAt >= 0 && Clock >= S.FollowAt && (Phase == EPhase::Peak || Phase == EPhase::Home))
+	// one follow-up after a missed one, while the night is still the Peak's or on the way home; NIGHT1-VISIBLE-20261204: or the echo of a
+	// seen one, until its last start (EchoBy)
+	if ((S.bMissed || (S.bEcho && (S.EchoBy < 0 || Clock <= S.EchoBy))) && !S.bFollowed && S.FollowAt >= 0 && Clock >= S.FollowAt && (Phase == EPhase::Peak || Phase == EPhase::Home))
 	{
 		if (S.NextTry >= 0 && Clock < S.NextTry) return EStep::Wait;
 		return EStep::FollowUp;
@@ -263,7 +285,7 @@ void S47PeakComes::Frame(US47Main* M)
 	const EStep St = Next(true, PcLive, Sh.Phase, Since, Clock, Sh.bPeakSpent, bLoud || bPcWatching);
 	if (St == EStep::Wait) return;
 	const bool bFollow = St == EStep::FollowUp;
-	const FString Why = bFollow ? FString(TEXT("the first was missed")) : FString::Printf(TEXT("the Peak since %s (%s), nothing granted for %.0f min"), *PcClock(Sh.Since), *Sh.Why, (Clock - Sh.Since) / 60.);
+	const FString Why = bFollow ? FString(PcLive.bEcho && !PcLive.bMissed ? TEXT("the night's echo of the first (s47.night.SecondSign)") : TEXT("the first was missed")) : FString::Printf(TEXT("the Peak since %s (%s), nothing granted for %.0f min"), *PcClock(Sh.Since), *Sh.Why, (Clock - Sh.Since) / 60.);
 	if (PcDeliver(M, Night, Clock, bFollow, Why))
 	{
 		if (bFollow) PcLive.bFollowed = true;
@@ -384,6 +406,31 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 		bool bDelay = true;
 		for (int32 N = 1; N <= 30; ++N) { const double D = FollowDelay(N * 13, N); bDelay &= D >= FollowMinS && D <= FollowMaxS; }
 		Check(bCost && bBook && bWhich && bDelay, TEXT("a distant light 1 point (over SARO 2) from night 1, never near contact and never nearer than 150 m; a night whose count or points are spent refuses it (slots and points books); in SARO's building SARO's own; the follow-up 10 to 15 minutes on"));
+	}
+	// 5. NIGHT1-VISIBLE-20261204 s47.night.SecondSign: a seen act's echo between 23:00 and 02:00, an hour after it at the soonest, once, only
+	// on the Peak or the way home (not in the Afterglow), never after its last start; a late act has none
+	{
+		bool bWindow = true;
+		for (int32 N = 1; N <= 30; ++N) for (const double Hd : { 20.5, 21.7, 23.4, 24.6 })
+		{
+			const double Eh = EchoHour(N * 977, N, Hd);
+			bWindow &= Eh < 0 ? Hd + EchoGapS / 3600. > EchoUntil - .25 - EchoSpreadH - 1e-9 : (Eh >= EchoFrom && Eh >= Hd + EchoGapS / 3600. && Eh <= EchoUntil - .25);
+		}
+		const bool bLate = EchoHour(5, 1, 25.6) < 0 && EchoHour(5, 1, 20.7) >= EchoFrom;
+		FState St; St.Night = 1; St.bDelivered = true; St.DeliveredAt = Clk(1, 20.7);
+		const double Eh = EchoHour(5, 1, 20.7);
+		St.bEcho = true; St.FollowAt = Clk(1, Eh); St.EchoBy = Clk(1, EchoUntil);
+		const bool bBefore = Next(true, St, EPhase::Home, -1, Clk(1, Eh) - 60, true, false) == EStep::Wait;
+		const bool bHome = Next(true, St, EPhase::Home, -1, Clk(1, Eh) + 1, true, false) == EStep::FollowUp;
+		const bool bAfter = Next(true, St, EPhase::Afterglow, -1, Clk(1, Eh) + 1, true, false) == EStep::Wait;
+		const bool bBusy = Next(true, St, EPhase::Home, -1, Clk(1, Eh) + 1, true, true) == EStep::Wait;
+		const bool bPast = Next(true, St, EPhase::Home, -1, Clk(1, EchoUntil) + 60, true, false) == EStep::Wait;
+		FState Done = St; Done.bFollowed = true;
+		const bool bOnce = Next(true, Done, EPhase::Home, -1, Clk(1, Eh) + 1, true, false) == EStep::Wait;
+		FState Old = St; Old.bEcho = false;
+		const bool bOff = Next(true, Old, EPhase::Home, -1, Clk(1, Eh) + 1, true, false) == EStep::Wait;
+		Check(bWindow && bLate && bBefore && bHome && bAfter && bBusy && bPast && bOnce && bOff,
+			FString::Printf(TEXT("a seen act's echo (s47.night.SecondSign): 23:00 to 02:00, an hour after it at the soonest (night 1, the act at 20:42: %.2f h), once, on the way home and not in the Afterglow, not over a loud act, not past 02:00; without it nothing"), Eh));
 	}
 	return bOk;
 }

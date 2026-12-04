@@ -65,10 +65,10 @@ public:
 	/** True once, when the swap has run its time; the caller then spends the spare and calls Refill. */
 	bool TakeSwapDone() { const bool bDone = bSwapDone; bSwapDone = false; return bDone; }
 	/** A fresh dry cell. */
-	void Refill() { Battery = 1; SputterT = 0; bSaidLow = bSaidDead = bWarnPending = false; }
+	void Refill() { Battery = 1; SputterT = WarnFlickT = 0; bSaidLow = bSaidDead = bWarnPending = false; }
 	/** SARO's charger: K is a share of a full charge. */
 	void Charge(double K) { Battery = FMath::Clamp(Battery + K, 0.0, 1.0); if (Battery >= LowLevel) bSaidLow = false; if (Battery > 0) bSaidDead = false; }
-	void SetBattery(double Full) { Battery = FMath::Clamp(Full, 0.0, 1.0); SputterT = 0; bWarnPending = false; bSaidLow = Battery < LowLevel; bSaidDead = Battery <= 0; }
+	void SetBattery(double Full) { Battery = FMath::Clamp(Full, 0.0, 1.0); SputterT = WarnFlickT = 0; WarnAgainT = WarnAgainSeconds; bWarnPending = false; bSaidLow = Battery < LowLevel; bSaidDead = Battery <= 0; }
 	/** A weak cell (Freeform, M2): now and then the bulb drops out for a moment, oftener the lower it is, like a loose contact or
 	 *  something near (FS47GearFlicker). Times a second; 0 for a good cell. */
 	static double CellDropRate(double Full);
@@ -85,6 +85,13 @@ public:
 	static constexpr double SputterSeconds = 0.9;
 	static double SputterGain(double Seconds);
 	bool Sputtering() const { return SputterT > 0; }
+	/** NIGHT1-VISIBLE-20261204 s47.gear.LampWarnFlicker: the one-hour warning is a plain stutter of WarnFlickerSeconds (two real cut-outs, a
+	 *  brownout, quick dips), and a shorter one every WarnAgainSeconds of lit time after it until the cell is empty. Off: the 0.9 s sputter. */
+	static constexpr double WarnFlickerSeconds = 3.0, WarnAgainSeconds = 40.0;
+	static bool WarnFlickerOn();
+	/** The share of the beam kept that many seconds into the warning stutter (1 outside it). */
+	static double WarnFlickerGain(double Seconds);
+	bool WarnFlickering() const { return WarnFlickT > 0; }
 
 	/** VISIBLE-GEAR-20261114 (Tom: no hands, the things themselves show): Freeform tells the lamp each frame that it is held in the
 	 *  picture's lower left (S47HeldView), and whether it is drawn there (bShow: lit, and the walkie not in that hand). The beam then
@@ -161,6 +168,7 @@ private:
 	TMap<FString, double> Flicks, Sags;
 	double SagK = 0;
 	double Battery = 1, CellDark = 0, SputterT = 0, WarmNow = -1;
+	double WarnFlickT = 0, WarnAgainT = WarnAgainSeconds;   // NIGHT1-VISIBLE-20261204: the warning stutter's time left, and lit time to the next one
 	int32 Cuts = 0;
 	double SwapT = 0;
 	bool bSwapDone = false;

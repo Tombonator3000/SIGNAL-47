@@ -73,6 +73,12 @@ public:
  static bool TallSeenOn();
  static double TallNearNow(){return TallSeenOn()?TallNearSeen:TallNear;}
  static double TallFarNow(){return TallSeenOn()?TallFarSeen:TallFar;}
+ // NIGHT1-VISIBLE-20261204 (blind critic d255: "the tall one stands 28 m off (dark)" three times, unseen without a lamp). s47.farm.ScareReadable 1:
+ // the tall one is placed in the yard lamp's pool when it is lit and a spot there fits (out of view, ReadableLampFar at most), and wherever
+ // it stands it has a faint cold rim from behind on its own lighting channel and its eyes' glint a few pixels across, so it reads at 28 m
+ // in the dark without the flashlight. 0: as before.
+ static bool ScareReadableOn();
+ static constexpr double ReadableLampFar=42,ReadableEyePx=3,ReadableGlint=2.5;
  // Tests.
  void ResetForTest();
  void TestHold(bool bWant){bHold=bWant;}
@@ -124,6 +130,7 @@ private:
  bool FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) const;
  bool BuildBodies(bool bTall);
  void HideBodies();
+ void Readable(bool bShow,const FVector& FeetArea); // NIGHT1-VISIBLE-20261204: the rim and the glint on the tall one
  void StepVisit(double Dt);
  void Begun(const FString& Sc);
  void Ended(const FString& Sc,bool bWhole);

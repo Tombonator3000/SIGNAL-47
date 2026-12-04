@@ -31,6 +31,11 @@
 #include "S47Dossier.h"
 #include "HAL/IConsoleManager.h"
 #include "S47EyeGlint.h"
+#include "S47FarmLights.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "S47Taken.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -194,6 +199,8 @@ struct FS47FarmScares::FLook
  FS47StrangeLights SweepRig,BoardsRig;bool bSweepRig=false,bBoardsRig=false,bBuilt=false;
  FS47StrangeSound Hum{ES47StrangeKind::Low};
  TWeakObjectPtr<UStaticMeshComponent> Leaf,Spheres[3];
+ TWeakObjectPtr<UPointLightComponent> TallRim; // NIGHT1-VISIBLE-20261204 (s47.farm.ScareReadable)
+ bool bTallReadable=false;
  double Time=0;
  TSharedPtr<uint8> Life=MakeShared<uint8>(0);
 };
@@ -289,6 +296,20 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   const FVector Head=A+FVector(0,2.3,0);
   return !M->Web->GetWorld()->LineTraceSingleByChannel(Hit,S47Three::ToUE(E),S47Three::ToUE(Head),ECC_Visibility,Q);
  };
+ // NIGHT1-VISIBLE-20261204 s47.farm.ScareReadable: first in the yard lamp's pool while it burns (dusk to dawn), where it stands lit
+ // against the dark; still never popped in where the player is looking, and never nearer than the scene's own nearest
+ if(ScareReadableOn()&&Ready()&&M->Freeform&&S47FarmLights::YardOn(M->Freeform->Clock()/3600.)&&!FParse::Param(FCommandLine::Get(),TEXT("S47FarmLightsOff")))
+ {
+  const FVector LampHead=S47FarmLights::YardMount()+S47FarmLights::YardOut()*1.2;
+  const FVector2D Pool(LampHead.X,LampHead.Z),Out2=FVector2D(S47FarmLights::YardOut().X,S47FarmLights::YardOut().Z).GetSafeNormal();
+  const FVector2D ToMe=(P-Pool).GetSafeNormal(),Side(-ToMe.Y,ToMe.X);
+  const double NearD=bAgain?16.:TallNearNow()-1;
+  for(const double OutM:{2.5,4.,1.5,5.5})for(const double Lat:{0.,1.8,-1.8,3.2,-3.2})
+  {
+   const FVector2D R=Pool+Out2*OutM+Side*Lat;
+   if(Fits(R,NearD,ReadableLampFar,true)){OutRoad=Ground(R.X,R.Y);OutWhere=TEXT("yard lamp");return true;}
+  }
+ }
  if(bAgain)
  {
   // Behind the truck, on its far side from the player; or out by the pasture fence.
@@ -571,6 +592,7 @@ void FS47FarmScares::Scene(double Dt)
    const FVector Me(Pl->Pos.X,A.Y,Pl->Pos.Z);const double Y=YawTo(A,Me);
    B->Act=ES47Clip::Num;B->Stand=FMath::Fmod(T,26.)<17?ES47Clip::Observe:ES47Clip::Idle;
    B->Apply(true,A,Y,Y,0,0,T,FS47PaleBody::EPose::Walk);
+   Readable(true,A);
    const bool bCloser=Dist<TallStart-TallStep;
    const bool bLamp=M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bOn&&Dist<70&&LookingAt(TallFeet+FVector(0,2.2,0),.955,true);
    // PLAY-1126-07 (s47.farm.TallSeen): caught in the lamp it stands there TallLampHold seconds, looking back, before it goes
@@ -591,6 +613,7 @@ void FS47FarmScares::Scene(double Dt)
    Road+=FVector(Dir.X,0,Dir.Z)*1.5*Dt;Road.Y=S47FarmWorld::FloorRoad(Road.X,Road.Z);TallFeet=Road;
    B->Act=ES47Clip::Num;B->Stand=ES47Clip::Num;
    B->Apply(true,ToArea(TallFeet),Y,Y,.85,LeaveFor*3,T,FS47PaleBody::EPose::Walk);
+   Readable(true,ToArea(TallFeet));
    if((LeaveFor>.4&&!B->Rendered())||LeaveFor>2.8)EndWhole(Sc);
   }
   return;
@@ -676,7 +699,54 @@ void FS47FarmScares::HideBodies()
  if(!Look)return;
  for(auto& P:Look->Pale)if(P&&P->bBuilt)P->Apply(false,FVector::ZeroVector,0,0,0,0,0,FS47PaleBody::EPose::Walk);
  if(Look->Tall&&Look->Tall->bBuilt)Look->Tall->Apply(false,FVector::ZeroVector,0,0,0,0,0,FS47PaleBody::EPose::Walk);
+ Readable(false,FVector::ZeroVector);
  for(bool& G:bPaleGone)G=true;
+}
+void FS47FarmScares::Readable(bool bShow,const FVector& FeetArea)
+{
+ // NIGHT1-VISIBLE-20261204 s47.farm.ScareReadable (S47FarmScares.h): as the title's Tall One at the fence (MENU-TALL2, S47Flow): a faint
+ // cold light from behind and above on its own lighting channel, which only the body takes (its edge reads, its front stays dark, nothing
+ // round it is lit: no light without a source), and its eyes' glint a fixed few pixels across. Read live; 0 puts the body back as it was.
+ if(!Look||!Look->Tall||!Look->Tall->bBuilt)return;
+ FS47PaleBody& B=*Look->Tall;
+ const bool bWant=bShow&&ScareReadableOn()&&M&&M->Player&&IsValid(M->Web.Get());
+ const auto Channel=[&B](bool bOwn)
+ {
+  if(UPoseableMeshComponent* Skin=B.Creature.Mesh.Get())if(Skin->LightingChannels.bChannel1!=bOwn)Skin->SetLightingChannels(Skin->LightingChannels.bChannel0,bOwn,Skin->LightingChannels.bChannel2);
+  for(const auto& C:B.All)if(UStaticMeshComponent* P=C.Get())if(P->LightingChannels.bChannel1!=bOwn)P->SetLightingChannels(P->LightingChannels.bChannel0,bOwn,P->LightingChannels.bChannel2);
+ };
+ if(!bWant)
+ {
+  if(Look->bTallReadable)
+  {
+   Look->bTallReadable=false;Channel(false);
+   S47EyeGlint::SetTint(B.Creature.Glints,FLinearColor::White);S47EyeGlint::SetSize(B.Creature.Glints,0);
+  }
+  if(UPointLightComponent* Rim=Look->TallRim.Get())if(Rim->IsVisible())Rim->SetVisibility(false);
+  return;
+ }
+ AS47Web* W=M->Web.Get();
+ if(!Look->bTallReadable){Look->bTallReadable=true;Channel(true);}
+ UPointLightComponent* Rim=Look->TallRim.Get();
+ if(!Rim||Rim->GetOwner()!=W)
+ {
+  Rim=NewObject<UPointLightComponent>(W,MakeUniqueObjectName(W,UPointLightComponent::StaticClass(),TEXT("S47FarmScareTallRim")));
+  Rim->SetupAttachment(W->GetRootComponent());Rim->SetMobility(EComponentMobility::Movable);
+  Rim->SetIntensityUnits(ELightUnits::Lumens);Rim->SetLightColor(FLinearColor(.55f,.68f,1.f));
+  Rim->SetAttenuationRadius(500);Rim->SetSourceRadius(4);Rim->SetCastShadows(false);Rim->SetVolumetricScatteringIntensity(0);
+  Rim->SetLightingChannels(false,true,false);
+  Rim->RegisterComponent();
+  Look->TallRim=Rim;
+ }
+ const AS47Walker* Pl=M->Player.Get();
+ FVector Away=FeetArea-FVector(Pl->Pos.X,FeetArea.Y,Pl->Pos.Z);Away.Y=0;Away=Away.GetSafeNormal();
+ Rim->SetWorldLocation(S47Three::ToUE(FeetArea+Away*1.6+FVector(0,2.9,0)));
+ Rim->SetIntensity(140.f);
+ if(!Rim->IsVisible())Rim->SetVisibility(true);
+ // the glint: about ReadableEyePx pixels at 1440 lines (a 59 degree tall view), however far, its strength as the title's
+ const double Metres=FVector::Dist(S47Three::ToUE(FeetArea+FVector(0,2.2,0)),Pl->EyeUE())/100.;
+ S47EyeGlint::SetTint(B.Creature.Glints,FLinearColor(.82f,.92f,1.f)*float(ReadableGlint));
+ S47EyeGlint::SetSize(B.Creature.Glints,ReadableEyePx*.00078*Metres);
 }
 int32 FS47FarmScares::PalesShown() const{int32 N=0;if(St.Active==TEXT("barn_door"))for(int32 I=0;I<3;++I)N+=!bPaleGone[I]&&Look->Pale[I]&&Look->Pale[I]->bBuilt?1:0;return N;}
 bool FS47FarmScares::TallShown() const{return (St.Active==TEXT("tall")||St.Active==TEXT("tall_again"))&&Look->Tall&&Look->Tall->bBuilt;}
@@ -760,6 +830,9 @@ void FS47FarmScares::Build()
 // TOMTEST-20261125: the barn's two lights (barn_in) where they can be seen from its floor and its door; 0 = old (outside the back boards, on the loft)
 static TAutoConsoleVariable<int32> CvFarmTallSeen(TEXT("s47.farm.TallSeen"),1,TEXT("PLAY-1126-07: 1 the tall one at the farm stands 25 to 32 m off and holds 1.3 s in the lamp before it goes. 0: 40 to 48 m, gone as the lamp touches it."));
 bool FS47FarmScares::TallSeenOn(){return CvFarmTallSeen.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CvFarmScareReadable(TEXT("s47.farm.ScareReadable"),1,TEXT("NIGHT1-VISIBLE-20261204 (blind critic d255: the tall one 28 m off in the dark was never seen without a lamp): 1 (default) the tall one stands in the yard lamp's pool when it burns and a spot there fits, ")
+ TEXT("and wherever it stands it has a faint cold rim from behind on its own lighting channel (only the body is lit by it) and its eyes' glint a few pixels across. 0 as before. Read live."));
+bool FS47FarmScares::ScareReadableOn(){return CvFarmScareReadable.GetValueOnAnyThread()!=0;}
 static TAutoConsoleVariable<int32> CvFarmBarnLightLow(TEXT("s47.farm.BarnLightLow"),1,TEXT("TOMTEST-20261125: 1 the barn scare's two lights low against the back wall inside and hanging under the hay loft, seen from the floor and the door (the loft cannot be climbed); 0 = old: outside the back boards and up on the loft."),ECVF_Default);
 void FS47FarmScares::Draw(double Dt)
 {
@@ -830,6 +903,7 @@ bool FS47FarmScares::SelfTest(TArray<FString>& Lines)
  Check(FS47GearFlicker::CoughEvery(WarnSeverity)==0&&FS47GearFlicker::LampFlicker(WarnSeverity)>0&&FS47GearFlicker::RadioBreak(WarnSeverity)>.3,TEXT("the warning: the lamp flickers and the walkie breaks up, the engine never coughs (the truck always starts)"));
  Check(TallFar<=S47EyeGlint::GoneAt&&TallNear>=S47EyeGlint::FadeFrom&&TallStep>=4&&TallStep<=6,TEXT("the tall one stands where only its eyes' glint is seen (40 to 48 m, the glint gone at 50 m) and goes at 5 m nearer"));
  Check(TallNearSeen>=20&&TallFarSeen<=35&&TallNearSeen<TallFarSeen&&TallLampHold>=1&&TallLampHold<=1.5,TEXT("PLAY-1126-07 (s47.farm.TallSeen): the tall one stands 25 to 32 m off, inside the lamp's reach, and holds 1 to 1.5 s in its light before it goes"));
+ Check(ReadableLampFar>=TallFarSeen&&ReadableLampFar<S47EyeGlint::GoneAt&&ReadableEyePx>=2&&ReadableEyePx<=5&&ReadableGlint>1,TEXT("NIGHT1-VISIBLE (s47.farm.ScareReadable): in the yard lamp's pool it may stand to 42 m, inside the glint's 50 m; its glint a few pixels across, brighter than the game's own"));
  // A visit on the data: each scene once a visit, waiting for another dramatic event, again on the next visit.
  {
   FS47MissionState S;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=1;FString Want=TEXT("barn_door");
