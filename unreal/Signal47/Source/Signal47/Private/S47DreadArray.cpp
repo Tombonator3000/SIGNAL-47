@@ -9,6 +9,7 @@
 #include "S47DishArray.h"
 #include "S47DishesFollow.h"
 #include "S47Dread30.h"
+#include <limits>
 #include "S47DreadPrinter.h"
 #include "S47Tension.h"
 #include "S47FieldRadio.h"
