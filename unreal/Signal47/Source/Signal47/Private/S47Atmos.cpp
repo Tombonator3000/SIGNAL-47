@@ -195,7 +195,9 @@ namespace S47AtmosLocal
 	TAutoConsoleVariable<int32> CvGroundLampFade(TEXT("s47.fog.GroundNight.LampFade"), 1,
 		TEXT("FOG-TUNE: 1 (default) the ground fog thins to s47.fog.GroundNight.LampFadeTo when the eye is within s47.fog.GroundNight.LampFadeRange of a lit lamp that scatters (not the flashlight or the headlights); 0 as before."));
 	TAutoConsoleVariable<float> CvGroundLampFadeTo(TEXT("s47.fog.GroundNight.LampFadeTo"), .3f, TEXT("FOG-TUNE: the ground fog's density share right under a strong lamp."));
-	TAutoConsoleVariable<float> CvGroundLampFadeRange(TEXT("s47.fog.GroundNight.LampFadeRange"), 25.f, TEXT("FOG-TUNE: metres from a lamp within which the ground fog thins (linearly, whole at the lamp)."));
+	TAutoConsoleVariable<float> CvGroundLampFadeRange(TEXT("s47.fog.GroundNight.LampFadeRange"), 15.f, TEXT("FOG-TUNE: metres from a lamp within which the ground fog thins (linearly, whole at the lamp)."));
+	TAutoConsoleVariable<float> CvGroundLampFadeRef(TEXT("s47.fog.GroundNight.LampFadeRef"), 500.f, // (SARO's yard heads are 500-600 cd)
+		TEXT("FOG-TUNE: a lamp's luminous intensity in candela (converted from the lamp's own unit) counted as a strong lamp: a dimmer one thins the fog in proportion (a street's small lamps hardly at all)."));
 	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
 		TEXT("FOG-MORE2: r.LocalFogVolume.GlobalStartDistance in cm while the ground fog is out (the engine's 1000 keeps every local fog 10 m from the eye, so none shows in the flashlight's near cone; a volume's own start distance can only be further). Lowered only, never raised; given back 1000 when it goes if it is still ours. 0: not touched."));
 	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
@@ -246,7 +248,10 @@ namespace S47AtmosLocal
 			if (L->ComponentHasTag(S47Atmos::BeamTag)) continue;
 			const double D = FVector::Dist(L->GetComponentLocation(), EyeUE);
 			if (D >= Range) continue;
-			const float W = float(1.0 - D / Range) * FMath::Clamp(L->VolumetricScatteringIntensity, 0.f, 1.f);
+			// (its brightness against a strong lamp's, in candela whatever the lamp's own unit, so a dim porch light barely counts)
+			const float Cd = L->Intensity * ULocalLightComponent::GetUnitsConversionFactor(L->IntensityUnits, ELightUnits::Candelas);
+			const float Bright = FMath::Clamp(Cd / FMath::Max(1.f, CvGroundLampFadeRef.GetValueOnGameThread()), 0.f, 1.f);
+			const float W = float(1.0 - D / Range) * FMath::Clamp(L->VolumetricScatteringIntensity, 0.f, 1.f) * Bright;
 			if (W > Most) { Most = W; Near = L; }
 		}
 		if (OutNearest && Near) *OutNearest = Near->GetName();

@@ -350,7 +350,8 @@ void FS47SaroInside::Update(US47Main* M, double Dt)
 		if (F->IsVisible() != bAir) F->SetVisibility(bAir);
 		if (bAir)
 		{
-			if (!FMath::IsNearlyEqual(F->RadialFogExtinction, HazeNow, 1e-3f)) F->SetRadialFogExtinction(HazeNow);
+			const float HazeG = HazeNow * S47Atmos::PocketMaskGain(); // (FOG-TUNE review: tuned while the engine drew none of it; 1 with s47.fog.PocketMask 0)
+			if (!FMath::IsNearlyEqual(F->RadialFogExtinction, HazeG, 1e-3f)) F->SetRadialFogExtinction(HazeG);
 			const FLinearColor A(T.HazeAlbedo, T.HazeAlbedo * .97f, T.HazeAlbedo * .9f);
 			if (!F->FogAlbedo.Equals(A)) F->SetFogAlbedo(A);
 		}

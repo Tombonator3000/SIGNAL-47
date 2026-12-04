@@ -915,7 +915,7 @@ namespace S47SaroToiletLocal
    ULocalFogVolumeComponent* F = NewObject<ULocalFogVolumeComponent>(W, TEXT("S47SaroToiletHaze"));
    F->SetupAttachment(In->Comp.Get()); F->RegisterComponent(); W->AddInstanceComponent(F);
    F->SetWorldLocation(S47Three::ToUE(FVector(3.31, 1.30, 5.84))); F->SetWorldScale3D(FVector(.23));
-   F->SetRadialFogExtinction(0.f); F->SetFogAlbedo(FLinearColor(.85f, .82f, .74f));
+   F->SetRadialFogExtinction(0.f);
    // FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
    { float He, Fo; S47Atmos::PocketHeightMask(0.f, 1000.f, He, Fo, TEXT("toilet dust haze")); F->SetHeightFogExtinction(He); F->SetHeightFogFalloff(Fo); }
    F->SetFogAlbedo(FLinearColor(.85f, .82f, .74f)); F->SetFogPhaseG(.55f);
@@ -1202,7 +1202,8 @@ namespace S47SaroToiletLocal
   St.HazeK = !bWant ? 0. : Mode == 2 ? 1. : FMath::FInterpTo(St.HazeK, FMath::Clamp(TubeK, 0., 1.), Dt, 6.);
   const bool bShow = bWant && St.HazeK > .01;
   const float Rad = bShow ? FMath::Max(0.f, CVarToiletV2HazeDensity.GetValueOnGameThread()) * (Mode == 2 ? 1.f : float(St.HazeK)) : 0.f;
-  if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rad, .0005f)) F->SetRadialFogExtinction(Rad);
+  const float RadG = Rad * S47Atmos::PocketMaskGain(); // (FOG-TUNE review: tuned while the engine drew none of it; 1 with s47.fog.PocketMask 0)
+  if (!FMath::IsNearlyEqual(F->RadialFogExtinction, RadG, .0005f)) F->SetRadialFogExtinction(RadG);
   const FLinearColor AirGlow = bShow && Mode == 1 ? FLinearColor(.93f, .97f, 1.f) * (FMath::Max(0.f, CVarToiletV2HazeGlow.GetValueOnGameThread()) * float(St.HazeK)) : FLinearColor::Black;
   if (!F->FogEmissive.Equals(AirGlow, .0005f)) F->SetFogEmissive(AirGlow);
   if (F->IsVisible() != bShow) F->SetVisibility(bShow);
