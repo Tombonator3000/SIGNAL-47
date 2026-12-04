@@ -193,6 +193,9 @@ struct FS47Office::FVisual
  // KEY-DRESSER-20261125: the spare on the hall dresser (no cabinet, no drawer); placed from the dresser's bounds once the props are in.
  bool bKeyOnDresser = false, bKeyPlaced = false;
  double KeyRetry = 0;
+ // ENTRANCE-USABLE-20261204: the hidden pick box over the key and its tag on the dresser (answers the use ray as office:key)
+ FS47Obj KeyPick;
+ TWeakObjectPtr<UBoxComponent> KeyPickBox;
  TWeakObjectPtr<URectLightComponent> Light, TaskLight, DeskBounce, WindowLight;
  bool bRecoverLegacyPose = false, bRestoredCurrentLayout = false;
  bool bMigrationFailed = false;
@@ -355,6 +358,20 @@ void FS47Office::Init()
  FS47Obj KeyTag = Box(TEXT("office:keyTagPaper"), FVector(-.513 + CabinetDx, .8086, 6.215 + CabinetDz), FVector(.053, .001, .025), Paper);
  if (!bOnDresser) Visual->DrawerParts.Add({KeyTag, KeyTag.Position()});
  Visual->KeyParts.Add(KeyTag);
+ // ENTRANCE-USABLE-20261204 (critic d255: "the spare on the hall dresser cannot be taken: no prompt, E does nothing"): on the dresser
+ // the key's only use surface was the tag's paper, a 5 x 2.5 cm card 1 mm thick lying flat (in the drawer the drawer front took the
+ // key as well). A hidden box over the key and its tag, 26 x 14 x 7 cm, answers the use ray as office:key (PlaceKeyOnDresser puts
+ // it there, Apply lets it answer only while the key lies on the dresser).
+ if (bOnDresser)
+ {
+  UBoxComponent* Pick = NewObject<UBoxComponent>(W, TEXT("OperationsSparePick"));
+  Pick->SetMobility(EComponentMobility::Movable); Pick->SetupAttachment(Group); Pick->SetBoxExtent(FVector(13, 7, 3.5));
+  Pick->SetCollisionEnabled(ECollisionEnabled::QueryOnly); Pick->SetCollisionResponseToAllChannels(ECR_Ignore); Pick->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Block);
+  Pick->SetCanEverAffectNavigation(false); Pick->SetGenerateOverlapEvents(false); Pick->SetHiddenInGame(true); Pick->SetVisibility(false);
+  Pick->RegisterComponent(); Pick->SetWorldLocation(S47Three::ToUE(FVector(-.59 + CabinetDx, .82, 6.17 + CabinetDz)));
+  Visual->KeyPick = W->ObjAt(W->AdoptNode(Pick, Root, TEXT("office:sparePick")));
+  Visual->KeyPickBox = Pick;
+ }
  if (bHallBefore && !bOnDresser) Label(TEXT("office:drawerLabel"), TEXT("SERVICE / SPARE"), FVector(-.59 + CabinetDx, 1.14, 6.565 + CabinetDz), -90, 3.f);
  // The native desk's measured top is .790m. A 10mm height offset retains the
  // existing .800m work surface and all six independent document/use anchors.
@@ -540,6 +557,7 @@ void FS47Office::Init()
  // Replace the old inert officeDoor interaction, then give the physical leaf its new ID.
  Bind(TEXT("officeDoor"));
  for (const auto& Entry : Visual->Objects) if (Entry.Key != TEXT("officeDoor")) Bind(Entry.Key);
+ if (Visual->KeyPick) W->MarkUsable(Visual->KeyPick.I, TEXT("office:key")); // ENTRANCE-USABLE-20261204
  // All guards and all replacement geometry are prepared before touching the old source.
  for (const FPortalPatch& Patch : Patches)
  {
@@ -890,6 +908,7 @@ bool FS47Office::PlaceKeyOnDresser()
  const FVector KeyAt(C.X + .28, Top + .004, C.Z + .10), TagAt(C.X + .357, Top + .0076, C.Z + .145);
  Visual->KeyParts[0].SetPosition(Visual->Root.WorldToLocal(KeyAt));
  Visual->KeyParts[1].SetPosition(Visual->Root.WorldToLocal(TagAt));
+ if (Visual->KeyPick) Visual->KeyPick.SetPosition(Visual->Root.WorldToLocal(FVector(C.X + .32, Top + .025, C.Z + .12))); // ENTRANCE-USABLE-20261204: over key and tag
  Visual->bKeyPlaced = true; Apply();
  UE_LOG(LogS47Office, Display, TEXT("S47: office spare: on the hall dresser beside the walkie (%.2f %.2f %.2f)%s"), KeyAt.X, KeyAt.Y, KeyAt.Z, bKey ? TEXT(", already taken") : TEXT(""));
  return true;
@@ -966,6 +985,11 @@ void FS47Office::Apply()
  Visual->Leaf.SetRotation(FVector(0, -PI * .5 * DoorK, 0));
  for (auto& Part : Visual->DrawerParts) Part.Key.SetPosition(Part.Value + FVector(0, 0, -.24 * DrawerK));
  for (FS47Obj Part : Visual->KeyParts) Part.SetVisible(!bKey && (Visual->bKeyOnDresser ? Visual->bKeyPlaced : DrawerK >= .995));
+ if (UBoxComponent* Pick = Visual->KeyPickBox.Get()) // ENTRANCE-USABLE-20261204: the key's pick box answers while the key lies there
+ {
+  const ECollisionResponse Want = Visible && !bKey && Visual->bKeyOnDresser && Visual->bKeyPlaced ? ECR_Block : ECR_Ignore;
+  if (Pick->GetCollisionResponseToChannel(ECC_GameTraceChannel1) != Want) Pick->SetCollisionResponseToChannel(ECC_GameTraceChannel1, Want);
+ }
  for (const auto& Entry : Visual->Objects) if (const FS47WebNode* N = M->Web->Node(Entry.Value.I)) if (UPrimitiveComponent* C = Cast<UPrimitiveComponent>(N->Comp.Get()))
   C->SetCollisionResponseToChannel(ECC_GameTraceChannel1, Entry.Value.Shown() ? ECR_Block : ECR_Ignore);
  // bPowered belongs to RX bank 3, not the building lighting circuit. The office

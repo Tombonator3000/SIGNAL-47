@@ -15,6 +15,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47SaroLocks, Log, All);
 
@@ -29,6 +30,9 @@ namespace S47SaroLocksLocal
   {TEXT("eastwing:service-door"), TEXT("east wing service door"), true, 38.6, 1., false}
  };
  constexpr double Reach = 1.5;
+ // ENTRANCE-USABLE-20261204 (S47SaroLocks.h, LockSafeOn)
+ TAutoConsoleVariable<int32> CVarLockSafe(TEXT("s47.saro.LockSafe"), 1,
+  TEXT("ENTRANCE-USABLE-20261204: 1 SARO's outside doors are one thing to E (open, close, and on a locked door unlock and open in one go); the keyhole and the thumb-turn no longer take E, and locking is the second choice (Q) on the shut door, once the keys are out and the first OPS step is done. 0 = as before (E on the keyhole or the thumb-turn locks and unlocks; the handle of a locked door rattles)."));
  const TCHAR* const PartPrefix = TEXT("S47SaroLock_");
 
  FString PartId(int32 Di, EPart Part) { return FString::Printf(TEXT("lock:%s:%s"), Specs[Di].Id, Part == EPart::Cylinder ? TEXT("out") : TEXT("in")); }
@@ -48,6 +52,7 @@ namespace S47SaroLocksLocal
   TWeakObjectPtr<AS47Web> Scene;
   FBuilt Built[UE_ARRAY_COUNT(Specs)];
   double Retry = 0;
+  TWeakObjectPtr<US47Main> AltFor; // ENTRANCE-USABLE-20261204: the game Q (lock the door) is registered with
  };
  FState& State() { static FState S; return S; }
 
@@ -173,10 +178,10 @@ namespace S47SaroLocksLocal
    FS47Interactable It; It.Id = PartId(Di, Part); It.Object = W->ObjAt(Node); It.Range = Reach;
    It.Label = [M, Di, Part]() -> FString
    {
-    if (!Session(M) || M->Mode != US47Main::EMode::Play) return FString();
+    if (!Session(M) || M->Mode != US47Main::EMode::Play || LockSafeOn()) return FString(); // ENTRANCE-USABLE-20261204: the door's own E
     return PartLabel(Part, IsLocked(Specs[Di].Id), Part == EPart::ThumbTurn || HasKeys(M), Shut(M, Di));
    };
-   It.Use = [M, Di, Part] { if (Session(M) && M->Mode == US47Main::EMode::Play) Toggle(M, Di, Part); };
+   It.Use = [M, Di, Part] { if (Session(M) && M->Mode == US47Main::EMode::Play && !LockSafeOn()) Toggle(M, Di, Part); };
    It.Examine = [Di, Part]() -> FString
    {
     const bool bL = IsLocked(Specs[Di].Id);
@@ -306,6 +311,28 @@ FString LockedHandleLabel(bool bOutside)
 {
  return bOutside ? TEXT("Locked. The key goes in the lock above the handle") : TEXT("Locked. Turn the thumb-turn above the handle");
 }
+// ENTRANCE-USABLE-20261204 (S47SaroLocks.h)
+bool LockSafeOn() { return CVarLockSafe.GetValueOnGameThread() != 0; }
+bool LockOffered(bool bOn, bool bKeys, int32 Day, int32 TutorialStep, bool bShut, bool bLocked, bool bKeyhole)
+{
+ return bOn && bKeys && (Day > 1 || TutorialStep != 1) && bShut && !bLocked && bKeyhole;
+}
+FString SafeHandleLabel(bool bOutside, bool bKeys, const TCHAR* DoorName)
+{
+ if (bOutside && !bKeys) return TEXT("Locked. No key for it");
+ return FString::Printf(TEXT("Unlock and open the %s"), DoorName ? DoorName : TEXT("door"));
+}
+FString LockAltLabel() { return TEXT("Lock the door"); }
+FString AltLabel(const US47Main* M, const FString& FocusId)
+{
+ const FS47FreeformSession* F = Session(M);
+ if (!F || M->Mode != US47Main::EMode::Play || FocusId.IsEmpty()) return FString();
+ const int32 D = Find(FocusId);
+ if (D == INDEX_NONE) return FString();
+ const FBuilt& B = State().Built[D];
+ const bool bKeyhole = B.bBuilt && !B.bGaveUp && (B.Pick[0].IsValid() || B.Pick[1].IsValid());
+ return LockOffered(LockSafeOn(), HasKeys(M), F->Day(), F->TutorialStep(), Shut(M, D), IsLocked(Specs[D].Id), bKeyhole) ? LockAltLabel() : FString();
+}
 void Write(const TSet<FString>& Locked, const S47J::FObj& O)
 {
  TArray<FString> Ids;
@@ -331,8 +358,21 @@ bool RefuseHandle(US47Main* M, const FString& DoorId)
 {
  const int32 D = Find(DoorId);
  if (D == INDEX_NONE || !LockedNow(M, DoorId)) return false; // LockHolds: the handle does not open it (HandleOpens)
- Rattle(M, D);
  const bool bOut = PlayerOutside(M, D);
+ // ENTRANCE-USABLE-20261204 (s47.saro.LockSafe): the door's E unlocks it (the key outside, the thumb-turn inside) and it opens as an
+ // unlocked door does (false: the use goes on to the door)
+ if (LockSafeOn())
+ {
+  const EPart Part = bOut ? EPart::Cylinder : EPart::ThumbTurn;
+  if (MayTurn(Part, HasKeys(M), true))
+  {
+   State().Locked.Remove(Specs[D].Id);
+   Turned(M, D, Part, false);
+   UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: %s unlocked and opened by its handle from %s"), Specs[D].Id, bOut ? TEXT("outside, with the key") : TEXT("inside, by the thumb-turn"));
+   return false;
+  }
+ }
+ Rattle(M, D);
  if (M->UI) M->UI->Toast(bOut ? FString(State().Built[D].bAuthoredKey ? TEXT("Locked. The key goes in the lock under the handle.") : TEXT("Locked. The key goes in the lock above the handle."))
   : FString(TEXT("Locked. The thumb-turn above the handle opens it.")), 3.f);
  UE_LOG(LogS47SaroLocks, Display, TEXT("S47: saro locks: the handle of the locked %s tried from %s"), Specs[D].Id, bOut ? TEXT("outside") : TEXT("inside"));
@@ -359,6 +399,7 @@ FString HandleLabel(const US47Main* M, const FString& DoorId)
  const int32 D = Find(DoorId);
  if (D == INDEX_NONE || !LockedNow(M, DoorId)) return FString();
  const bool bOut = PlayerOutside(M, D);
+ if (LockSafeOn()) return SafeHandleLabel(bOut, HasKeys(M), Specs[D].Name); // ENTRANCE-USABLE-20261204
  if (bOut && State().Built[D].bAuthoredKey) return TEXT("Locked. The key goes in the lock under the handle"); // (SARO-ENTRANCE-20261203: the door's own lock)
  return LockedHandleLabel(bOut);
 }
@@ -375,6 +416,25 @@ void Update(US47Main* M, double Dt)
 {
  if (!M || !M->IsFreeform() || !M->Web || !M->Web->IsLoaded() || !M->Inter) return;
  FState& S = State();
+ // ENTRANCE-USABLE-20261204 (s47.saro.LockSafe): Q on a shut outside door locks it (AltLabel says so beside the prompt)
+ if (S.AltFor.Get() != M)
+ {
+  S.AltFor = M;
+  const TWeakObjectPtr<US47Main> Weak = M;
+  // first in the list (before the takeaway's food menu and the cab's choices, registered earlier): it takes Q only while the prompt
+  // beside it says "Lock the door", and passes it on otherwise
+  M->Keys.Insert(US47Main::FKeyHandler{ FKey(), [Weak]
+  {
+   US47Main* Mm = Weak.Get();
+   if (!Mm || !Mm->Player || !LockSafeOn()) return false;
+   const FString Focus = Mm->Player->FocusedId();
+   if (AltLabel(Mm, Focus).IsEmpty()) return false;
+   const int32 Di = Find(Focus);
+   Toggle(Mm, Di, PlayerOutside(Mm, Di) ? EPart::Cylinder : EPart::ThumbTurn);
+   if (Mm->UI && IsLocked(Specs[Di].Id)) Mm->UI->Toast(TEXT("Locked. Use the door to unlock it."), 3.f);
+   return true;
+  }, false, FName(TEXT("alt")) }, 0);
+ }
  if (S.Scene.Get() != M->Web.Get())
  {
   S.Scene = M->Web.Get();
@@ -455,6 +515,14 @@ bool SelfTest(TArray<FString>& Lines)
    TEXT("never a trap: a locked door with no keyhole (given up, or none after the grace) is unlocked; a working one is not"));
  }
  Check(!VisitorMayOpen(true) && VisitorMayOpen(false), TEXT("what comes to a door at night does not open a locked one (it may try the handle)"));
+ // ENTRANCE-USABLE-20261204 (s47.saro.LockSafe)
+ Check(LockOffered(true, true, 1, 0, true, false, true) && LockOffered(true, true, 2, 1, true, false, true) && !LockOffered(true, true, 1, 1, true, false, true)
+  && !LockOffered(true, false, 3, 0, true, false, true) && !LockOffered(false, true, 3, 0, true, false, true) && !LockOffered(true, true, 3, 0, false, false, true)
+  && !LockOffered(true, true, 3, 0, true, true, true) && !LockOffered(true, true, 3, 0, true, false, false),
+  TEXT("Q locks only a shut, unlocked door with a keyhole on it, with the keys out of the box, once the first OPS step is done or from day 2; never with the switch off"));
+ Check(SafeHandleLabel(true, true, TEXT("entrance door")) == TEXT("Unlock and open the entrance door") && SafeHandleLabel(false, false, TEXT("service door")) == TEXT("Unlock and open the service door")
+  && SafeHandleLabel(true, false, TEXT("entrance door")) == TEXT("Locked. No key for it") && LockAltLabel() == TEXT("Lock the door"),
+  TEXT("a locked door's prompt says E unlocks and opens it (inside always, outside with the keys); the lock is its own labelled choice"));
  {
   bool bSides = true;
   for (int32 I = 0; I < DoorCount(); ++I)
@@ -471,7 +539,8 @@ bool SelfTest(TArray<FString>& Lines)
   LockedHandleLabel(true), LockedHandleLabel(false), TEXT("Locked. The key goes in the lock above the handle."), TEXT("Locked. The thumb-turn above the handle opens it."),
   TEXT("No key for this lock. The station's keys are in Dr. Ward's envelope, in the box at the road."), TEXT("A thumb-turn over the handle. Across: locked."),
   TEXT("A thumb-turn over the handle. Upright: open."), TEXT("A brass lock over the handle. Locked from this side with the station key."), TEXT("A brass lock over the handle. The station key fits it."),
-  TEXT("Locked. The key goes in the lock under the handle."), TEXT("A lock under the pull handle. Locked from this side with the station key."), TEXT("A lock under the pull handle. The station key fits it.") });
+  TEXT("Locked. The key goes in the lock under the handle."), TEXT("A lock under the pull handle. Locked from this side with the station key."), TEXT("A lock under the pull handle. The station key fits it."),
+  SafeHandleLabel(true, true, TEXT("entrance door")), SafeHandleLabel(true, false, TEXT("entrance door")), LockAltLabel(), TEXT("Locked. Use the door to unlock it.") });
  Check(Bad.IsEmpty(), *(FString(TEXT("the words on screen pass the design's word check")) + (Bad.IsEmpty() ? FString() : TEXT(": ") + Bad)));
  return bOk;
 }

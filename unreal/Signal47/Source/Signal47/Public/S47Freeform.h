@@ -134,6 +134,8 @@ public:
  int32 ActiveServiceGuide() const { return ServiceGuide; }
  bool ServiceGuideFocused() const { return ServiceGuide==1&&bGuideFocus&&FieldFocus<0; }
  int32 Day() const { return DayNumber; }
+ // ENTRANCE-USABLE-20261204: the first shift's step (0 done or off, 1 accept a job at OPS, 2.. the job), for the notebook and the locks
+ int32 TutorialStep() const { return Tutorial; }
  // The shift's date. New games start on Monday 28 April 1986; a save from before that keeps the calendar it began on (OldCalendar),
  // so the date never moves under a game in progress. The field "calendar" says which: an older save does not have it.
  FDateTime Date() const { return DateOfDay(DayNumber); }
@@ -1787,6 +1789,7 @@ private:
  // R8D-20261117 (first-hour critic): where the player is, for the first shift's words: 0 the control room (or away from SARO, or no
  // rooms loaded), 1 outdoors at SARO, 2 the hall inside the visitor entrance (the dresser with the walkie).
  int32 FirstShiftWhere()const;
+ mutable bool bFirstShiftInside=false; // ENTRANCE-USABLE-20261204 (s47.ff.SlipSteady): the player has been inside SARO this session
  // The first shift's steps, one count from the first step to the last (an older save's packet steps count as the last).
  static constexpr int32 FirstShiftSteps=5;
  // "FIRST SHIFT 1/5 (by 19:00) / VISITOR ENTRANCE, THEN CONTROL ROOM: OPS (corner PC): ..." and its HUD card (the walkie on the hall

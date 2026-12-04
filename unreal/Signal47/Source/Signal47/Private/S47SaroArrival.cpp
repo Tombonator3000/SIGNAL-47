@@ -221,7 +221,14 @@ TSharedPtr<FS47SaroArrival> FS47SaroArrival::Build(AS47Web* W)
  for(const int32 LeafI:W->Node(Hinge)->Children)if(const FS47WebNode* LeafN=W->Node(LeafI);LeafN&&LeafN->Geo==404)if(auto* Leaf=Cast<UStaticMeshComponent>(LeafN->Comp.Get()))
   if(UMaterialInterface* Was=Leaf->GetMaterial(0))
   {
-   UMaterialInstanceDynamic* LeafMid=UMaterialInstanceDynamic::Create(Was,W);
+   // ENTRANCE-USABLE-20261204 (critic d255: the inside of the entrance door a grey checkerboard, l4/l6/l7): Was is the web's own dynamic
+   // instance (MID_MI_W279); a dynamic instance made of a dynamic instance draws the engine's default checker texture (S47Web's
+   // instanced parts met the same and make theirs from the asset with the values copied over). Made that way here, kept by the web
+   // with its fake floodlight, and put on every one of the leaf's six face slots (Update), not on slot 0 alone (+x, the inside face).
+   UMaterialInstanceDynamic* WasMid=Cast<UMaterialInstanceDynamic>(Was);
+   UMaterialInstanceDynamic* LeafMid=UMaterialInstanceDynamic::Create(WasMid&&WasMid->Parent?WasMid->Parent.Get():Was,W);
+   if(WasMid)LeafMid->CopyParameterOverrides(WasMid);
+   W->AdoptFloodMid(LeafMid,LeafN->Mats.Num()?LeafN->Mats[0]:-1);
    LeafMid->SetScalarParameterValue(TEXT("Metalness"),0.f);LeafMid->SetScalarParameterValue(TEXT("Roughness"),.7f);
    float MetalK=-1.f,RoughK=-1.f;
    const bool bParams=LeafMid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Metalness")),MetalK)&&LeafMid->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("Roughness")),RoughK);
@@ -366,8 +373,13 @@ void FS47SaroArrival::Update()
  // between these two: a material another owner set since is left alone)
  if(UStaticMeshComponent* Leaf=DoorLeaf.Get())if(UMaterialInterface* Was=LeafWas.Get())if(UMaterialInstanceDynamic* Paint=LeafPaint.Get())
  {
-  UMaterialInterface* Cur=Leaf->GetMaterial(0);UMaterialInterface* Want=FS47SaroLight::DoorPaint()?static_cast<UMaterialInterface*>(Paint):Was;
-  if(Cur!=Want&&(Cur==Was||Cur==Paint))Leaf->SetMaterial(0,Want);
+  UMaterialInterface* Want=FS47SaroLight::DoorPaint()?static_cast<UMaterialInterface*>(Paint):Was;
+  // ENTRANCE-USABLE-20261204: every face slot of the leaf's box, so both faces wear the same paint
+  for(int32 Slot=0;Slot<Leaf->GetNumMaterials();++Slot)
+  {
+   UMaterialInterface* Cur=Leaf->GetMaterial(Slot);
+   if(Cur!=Want&&(Cur==Was||Cur==Paint))Leaf->SetMaterial(Slot,Want);
+  }
  }
  // SARO-ENTRANCE-20261203 (s47.look.SaroLight): the parking pack's light down its wall, as built with the switch 0
  if(URectLightComponent* L=ArrivalLights.IsValidIndex(ParkingLight)?ArrivalLights[ParkingLight].Get():nullptr)

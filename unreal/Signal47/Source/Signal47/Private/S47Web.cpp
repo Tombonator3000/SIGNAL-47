@@ -1783,15 +1783,51 @@ FString AS47Web::DoorLabel(const FString& ItemId) const
 	return D ? FString::Printf(TEXT("%s %s"), D->bOpen ? TEXT("Close") : TEXT("Open"), *D->Name) : FString();
 }
 
+// ENTRANCE-USABLE-20261204 (critic d255, the first minutes of a new game: the visitor entrance swung out onto the ramp's landing, its
+// open leaf (x -7.3..-6.3, z 5.12..5.32) 12 cm from the south rail's collider (z 4.7..5.0), so from the landing's south corner and
+// along the wall there was no way past it into the doorway; only straight up the ramp). s47.saro.EntranceInward 1 (default): the
+// leaf swings into the hall instead (the export's own swing turned the other way about the same hinge, its walk rect mirrored over
+// the hinge's plane: x -6.24..-5.24 along the corridor's south side, which leaves the corridor more than a metre), and the landing is
+// clear. A leaf opened onto the player is not made a wall under them (it is when the door is next opened). 0 = as before.
+static TAutoConsoleVariable<int32> CVarEntranceInward(TEXT("s47.saro.EntranceInward"), 1,
+	TEXT("ENTRANCE-USABLE-20261204: 1 SARO's visitor entrance swings into the hall, so the ramp's landing stays clear. 0 = as before (it swings out onto the landing)."), ECVF_Default);
+
+bool AS47Web::InwardDoor(const FDoor& D)
+{
+	return CVarEntranceInward.GetValueOnGameThread() != 0 && D.Id == TEXT("exit") && D.Area == TEXT("saro") && D.Shut.Num() == 1 && D.Shut[0].Num() >= 16;
+}
+
+FS47Rect AS47Web::MirrorLeafX(const FS47Rect& R, double HingeX)
+{
+	FS47Rect M = R;
+	M.MinX = 2 * HingeX - R.MaxX; M.MaxX = 2 * HingeX - R.MinX;
+	return M;
+}
+
+FQuat AS47Web::SwingTurned(const FQuat& Shut, const FQuat& Open)
+{
+	// the same turn about the same axis, the other way: Shut * (Shut^-1 * Open)^-1
+	return (Shut * (Shut.Inverse() * Open).Inverse()).GetNormalized();
+}
+
+void AS47Web::AdoptFloodMid(UMaterialInstanceDynamic* Mid, int32 MatId)
+{
+	if (!Mid) return;
+	KeepMids.AddUnique(Mid);
+	if (const int32* Fs = MatFloodSet.Find(MatId)) FloodMids.FindOrAdd(*Fs).AddUnique(Mid);
+}
+
 void AS47Web::ApplyDoor(FDoor& D, double K)
 {
 	D.K = K;
+	const bool bInward = InwardDoor(D);
 	for (int32 m = 0; m < D.MovedNodes.Num(); ++m)
 	{
 		if (D.Shut[m].Num() < 16 || D.Open[m].Num() < 16) continue;
 		FVector P0, S0, P1, S1; FQuat Q0, Q1;
 		Decompose(D.Shut[m].GetData(), P0, Q0, S0);
 		Decompose(D.Open[m].GetData(), P1, Q1, S1);
+		if (bInward) Q1 = SwingTurned(Q0, Q1); // ENTRANCE-USABLE-20261204
 		SetLocal(D.MovedNodes[m], FMath::Lerp(P0, P1, K), FQuat::Slerp(Q0, Q1, K), FMath::Lerp(S0, S1, K));
 	}
 }
@@ -1804,8 +1840,22 @@ void AS47Web::SetDoor(FDoor& D, bool bOpen, bool bInstant)
 	for (int32 Z : D.Zones) if (W.Key.IsValidIndex(Z)) W.Key[Z].bEnabled = bOpen;
 	if (D.Leaf)
 	{
-		const int32 I = W.Value.IndexOfByPredicate([&](const FS47Rect& R) { return R.MinX == D.Leaf->MinX && R.MaxX == D.Leaf->MaxX && R.MinZ == D.Leaf->MinZ && R.MaxZ == D.Leaf->MaxZ; });
-		if (bOpen && I < 0) W.Value.Add(*D.Leaf);
+		// ENTRANCE-USABLE-20261204: the leaf's rect as it swings now (mirrored when inward); either one is taken away on closing
+		const bool bInward = InwardDoor(D);
+		const bool bMirror = D.Id == TEXT("exit") && D.Area == TEXT("saro") && D.Shut.Num() == 1 && D.Shut[0].Num() >= 16;
+		const FS47Rect Out = *D.Leaf, In = bMirror ? MirrorLeafX(Out, D.Shut[0][12]) : Out;
+		auto Find = [&W](const FS47Rect& L) { return W.Value.IndexOfByPredicate([&](const FS47Rect& R) { return R.MinX == L.MinX && R.MaxX == L.MaxX && R.MinZ == L.MinZ && R.MaxZ == L.MaxZ; }); };
+		const FS47Rect& Want = bInward ? In : Out;
+		if (bMirror) if (const int32 J = Find(bInward ? Out : In); J >= 0) W.Value.RemoveAt(J); // (the switch turned while it stood open)
+		const int32 I = Find(Want);
+		bool bOnPlayer = false;
+		if (bInward && bOpen && I < 0)
+		{
+			const FVector P = S47Three::ToThree(Eye);
+			constexpr double Radius = 0.27;
+			bOnPlayer = P.X + Radius > Want.MinX && P.X - Radius < Want.MaxX && P.Z + Radius > Want.MinZ && P.Z - Radius < Want.MaxZ;
+		}
+		if (bOpen && I < 0 && !bOnPlayer) W.Value.Add(Want);
 		if (!bOpen && I >= 0) W.Value.RemoveAt(I);
 	}
 	if (bInstant) { D.T0 = -1; ApplyDoor(D, bOpen ? 1 : 0); }
@@ -2071,7 +2121,12 @@ bool AS47Web::IsOpenDoorLeaf(const FS47Rect& R) const
 {
 	// (the very rect SetDoor added: the same four numbers)
 	for (const FDoor& D : Doors)
-		if (D.bOpen && D.Leaf && D.Area == CurrentArea && R.MinX == D.Leaf->MinX && R.MaxX == D.Leaf->MaxX && R.MinZ == D.Leaf->MinZ && R.MaxZ == D.Leaf->MaxZ) return true;
+	{
+		if (!D.bOpen || !D.Leaf || D.Area != CurrentArea) continue;
+		// ENTRANCE-USABLE-20261204: the inward-swinging entrance's rect is its leaf's mirrored over the hinge
+		const FS47Rect L = InwardDoor(D) ? MirrorLeafX(*D.Leaf, D.Shut[0][12]) : *D.Leaf;
+		if (R.MinX == L.MinX && R.MaxX == L.MaxX && R.MinZ == L.MinZ && R.MaxZ == L.MaxZ) return true;
+	}
 	return false;
 }
 

@@ -337,6 +337,7 @@
 #include "S47TownAnchors.h"
 #include "S47Ladders.h"
 #include "S47TownStairs.h"
+#include "S47SaroLocks.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47HUD, Log, All);
 
@@ -1955,6 +1956,8 @@ void AS47HUD::Tick(float DeltaSeconds)
 			const FString L = F.IsEmpty() || !M || !M->Inter || !bPlaying ? FString() : M->Inter->LabelOf(F);
 			PromptLabel = L;
 			PromptAlt.Reset();
+			// ENTRANCE-USABLE-20261204 (s47.saro.LockSafe): a shut outside door of SARO offers its lock as the second choice (Q)
+			if (!L.IsEmpty()) PromptAlt = S47SaroLocks::AltLabel(M, F);
 			bPromptOwn = false;
 		}
 		// (input.enabled: only in play; the title and the end card hold the player)

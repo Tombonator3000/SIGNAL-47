@@ -46,6 +46,18 @@ namespace S47SaroLocks
  SIGNAL47_API bool DropUnusable(bool bLocked,bool bGaveUp,double UnbuiltFor);
  SIGNAL47_API FString PartLabel(EPart Part,bool bLocked,bool bKeys,bool bShut);
  SIGNAL47_API FString LockedHandleLabel(bool bOutside);
+ // ENTRANCE-USABLE-20261204 (critic d255, the first minutes of a new game: E on the lock under the entrance's handle said "Lock the
+ // door" and locked it; the same E a hand's breadth higher opened it; locked out, the handle only rattled). s47.saro.LockSafe 1
+ // (default): the door is one thing to E, wherever on it the crosshair is: open, close, and on a locked door "Unlock and open"
+ // (the key from outside, the thumb-turn from inside, in one go). The keyhole and the thumb-turn no longer take E. Locking is its
+ // own key, the second choice (Q) on the shut door, labelled beside the prompt ("Lock the door"), and only once the keys are out of
+ // the box and the first shift's first step is done (or from day 2). 0 = as before. Pure: the rules the game and the test use.
+ SIGNAL47_API bool LockSafeOn();
+ SIGNAL47_API bool LockOffered(bool bOn,bool bKeys,int32 Day,int32 TutorialStep,bool bShut,bool bLocked,bool bKeyhole);
+ SIGNAL47_API FString SafeHandleLabel(bool bOutside,bool bKeys,const TCHAR* DoorName);
+ SIGNAL47_API FString LockAltLabel();
+ // The second choice beside the use prompt for the thing in focus (HUD), and Q on it (registered by Update): lock the shut door.
+ SIGNAL47_API FString AltLabel(const US47Main* M,const FString& FocusId);
  // The saved set: only known doors, sorted; Write leaves nothing when none is locked.
  SIGNAL47_API void Write(const TSet<FString>& Locked,const S47J::FObj& O);
  SIGNAL47_API TSet<FString> Read(const S47J::FObj& Saved);
