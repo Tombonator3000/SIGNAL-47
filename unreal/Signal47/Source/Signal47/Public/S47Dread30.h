@@ -168,6 +168,8 @@ namespace S47Dread30
 	// The game's ledger (one per process; Load/Reset at a game's start).
 	SIGNAL47_API FLedger& Live();
 	SIGNAL47_API FIn InFor(const FS47FreeformSession& F);
+	// The game's big nights (the week cases' nights, the big night's rounds; from night 5), whatever s47.dread.BigNights says.
+	SIGNAL47_API TArray<int32> BigNightsOf(const FS47FreeformSession& F);
 	SIGNAL47_API bool Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie = nullptr);
 	SIGNAL47_API void Did(FName Beat, int32 Variant, bool bLie = false);
 	// DREAD-WIRE-20261202: Want judged at another hour (Hour < 0: now) with another earliest hour: the night operator's logon and take

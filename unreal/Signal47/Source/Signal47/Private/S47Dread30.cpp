@@ -427,18 +427,7 @@ S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
 	In.bQuiet = Quiet(); In.bRhythm = Rhythm(); In.bBig = BigNights();
 	if (In.bBig)
 	{
-		TArray<int32> Big;
-		if (F.WeekCase) Big.Add(F.WeekCase->CaseNight());
-		if (F.WeekPost) Big.Add(F.WeekPost->PostNow().Night);
-		if (F.WeekChurch) Big.Add(F.WeekChurch->PlannedNight());
-		if (F.WeekField) Big.Add(F.WeekField->PlannedNight());
-		if (F.Happenings)
-		{
-			Big.Add(F.Happenings->BigLatest());
-			if (F.Happenings->BigAhead() >= 1) Big.Add(F.Happenings->BigPlan().Night);
-			if (FS47Happenings::BigFixedOn()) for (int32 R = 1; R < FS47Happenings::BigRounds; ++R) Big.Add(FS47Happenings::BigFixedNight(R));
-		}
-		Big.RemoveAll([](int32 N) { return N < FirstNight; });
+		const TArray<int32> Big = BigNightsOf(F);
 		In.BigNight = [Big](int32 N) { return Big.Contains(N); };
 	}
 	// HIVE-AUTHOR-20261203 (s47.hive.Author): only the beats tonight's plan lists, in its order; a beat not in the hive's table as before
@@ -454,6 +443,22 @@ S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
 		}
 	}
 	return In;
+}
+TArray<int32> S47Dread30::BigNightsOf(const FS47FreeformSession& F)
+{
+	TArray<int32> Big;
+	if (F.WeekCase) Big.Add(F.WeekCase->CaseNight());
+	if (F.WeekPost) Big.Add(F.WeekPost->PostNow().Night);
+	if (F.WeekChurch) Big.Add(F.WeekChurch->PlannedNight());
+	if (F.WeekField) Big.Add(F.WeekField->PlannedNight());
+	if (F.Happenings)
+	{
+		Big.Add(F.Happenings->BigLatest());
+		if (F.Happenings->BigAhead() >= 1) Big.Add(F.Happenings->BigPlan().Night);
+		if (FS47Happenings::BigFixedOn()) for (int32 R = 1; R < FS47Happenings::BigRounds; ++R) Big.Add(FS47Happenings::BigFixedNight(R));
+	}
+	Big.RemoveAll([](int32 N) { return N < FirstNight; });
+	return Big;
 }
 bool S47Dread30::CalmEve(int32 Night)
 {

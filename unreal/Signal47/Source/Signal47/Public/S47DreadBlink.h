@@ -17,7 +17,8 @@ class SS47AwayOverlay;
 //   * the OPS clock stands at the minute before the black until logged on, and the gap is kept as a near gap (FS47Aftermath::KeepBlink)
 //     so it is measured as the others are: set beside the watch, it is written in the notebook in its own line (Line),
 //   * the hand lamp is not as it was: lit, it comes back dark; dark, it comes back lit.
-// No text, no thought, no pay. Never while driving, behind a menu or pause, with the field camera raised, in a taking or the tutorial,
+// While a hunt is on (a farm visit's, the radio's presence hunting, the door loop's chase, a taking) the lamp only ever comes back lit,
+// never dark. No text, no thought, no pay. Never while driving, behind a menu or pause, with the field camera raised, in a taking or the tutorial,
 // with the OPS clock already standing, on the night of or after a taking, on the authored nights, a big night or the finale (the dread
 // ledger's Barred). Drawn through the dread ledger as the beat "Blink" (S47Dread30: its own row, from night 15, once a week, twice a
 // game); with s47.dread.Ledger 0 its own gates alone. The camera is never moved (no jerk for the head-motion setting); with
@@ -45,10 +46,19 @@ public:
 	static constexpr double FromHour = 22., BlackSecs = .3, Delay = .5, WindowDelay = 1., Expire = 8., ForcedExpire = 60., CalmRamp = .08;
 	static const TCHAR* const Place; // the near gap's place words (FS47Aftermath::FGap::Place) that mark a black moment
 	static constexpr double HushSecs = .9;
+	static const TCHAR* const HushId; // its own hush (S47Felt::HushAt), never the ladder's
 
 	// ---- pure (tested) ----
-	// Its own gates: the switch, week 3 on, 22:00 to 06:00 (NightHour 22 to 30), under the game's two, the OPS clock not standing.
-	static bool Due(bool bOn, int32 Night, double NightHour, int32 Had, bool bClockStuck);
+	// Its own gates: the switch, night 15 to 27 (never the finale's 28-30, FinaleFrom), not a big night (whatever s47.dread.BigNights
+	// says), from 22:00, and the jump of Mins minutes ending by LastHour (05:54: never past 06:00), under the game's two, the OPS clock
+	// not standing.
+	static bool Due(bool bOn, int32 Night, double NightHour, int32 Had, bool bClockStuck, bool bBigNight, double Mins);
+	static constexpr double LastHour = 29.9, MostMinutes = 3.;
+	// The clocks never show the digits 47 (Safe: the OPS clock's minute, starts as Now; Mins: the jump): a 47 at the OPS clock is shown a
+	// minute early (the jump then at most two minutes, so the gap stays one to three); a 47 at the waking moves the jump a minute (up if
+	// it stays within three, else down). The jump stays one to three minutes.
+	static void Avoid47(double Now, double& Safe, double& Mins);
+	static bool Shows47(double Clock);
 	// Not now: driving, a menu or pause, the field camera raised, a taking under way, the tutorial.
 	static bool Busy(bool bDriving, bool bModal, bool bPaused, bool bCameraRaised, bool bTaken, bool bTutorial);
 	// One to three minutes, the same for a seed, a night and a which (0 or 1).
@@ -73,4 +83,6 @@ private:
 	void Fire();
 	void EndBlack(bool bRemoveTicker);
 	bool BusyNow() const;
+	bool HuntOn() const;
+	bool BigNight(int32 Night) const;
 };
