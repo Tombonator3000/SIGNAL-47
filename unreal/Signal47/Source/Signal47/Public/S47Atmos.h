@@ -81,6 +81,10 @@ namespace S47Atmos
 	 *  s47.look.SaroLightHaze 3 on SARO's wall packs, tuned for air with almost no fog) eased back to its base as the ground fog comes in;
 	 *  in that fog the lift washed SARO's entrance warm white (d261). Lifted unchanged with the switch 0 or no ground fog. */
 	SIGNAL47_API float GroundLampTame(float Lifted, float Base);
+	/** FOG-GAS-20261204 s47.fog.GroundNight.GasTame (1): the gas canopy's lamp-lift multiplier (s47.look.LampLiftGasMul, 5) eased to
+	 *  s47.fog.GroundNight.GasLiftMul (2) as the ground fog comes in (d262: the ×5 scattering in the ground fog made the canopy milky).
+	 *  Mul unchanged with the switch 0 or no ground fog. */
+	SIGNAL47_API float GroundGasLiftMul(float Mul);
 	/** The ground fog's strength now (0 to 1) and how many of its volumes are drawn (logs and tests). */
 	SIGNAL47_API float GroundNightNow(int32* OutShown = nullptr);
 	/** How many pockets are drawn now, and the strongest of them (0 to 1) (logs and tests). */

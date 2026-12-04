@@ -577,7 +577,7 @@ float S47LampLift::TargetFor(EKind Kind, float Orig, bool bPoint)
 	{
 	case EKind::Street: T = CvStreet.GetValueOnGameThread(); break;
 	case EKind::Wall: T = CvWall.GetValueOnGameThread(); break;
-	case EKind::Gas: T = Orig * CvGasMul.GetValueOnGameThread(); break;
+	case EKind::Gas: T = Orig * S47Atmos::GroundGasLiftMul(CvGasMul.GetValueOnGameThread()); break; // (FOG-GAS: less in the ground fog)
 	case EKind::Bar: T = CvBar.GetValueOnGameThread() * (bPoint ? .5f : 1.f); break;
 	case EKind::Head: T = CvHead.GetValueOnGameThread(); break;
 	default: break;
