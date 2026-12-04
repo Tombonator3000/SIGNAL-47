@@ -1,5 +1,6 @@
 // SARO-HERO-20261126: the station's yard as a 1986 photograph at dusk and at night (S47SaroHero.h).
 #include "S47SaroHero.h"
+#include "S47Atmos.h"
 #include "S47SaroLight.h"
 
 #include "Components/MeshComponent.h"
@@ -581,6 +582,10 @@ namespace S47SaroHeroLocal
 				if (!F->GetComponentScale().Equals(Scale, 1e-3)) F->SetWorldScale3D(Scale);
 				const float Ext = Dense * Own;
 				if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .002f)) F->SetRadialFogExtinction(Ext);
+				// FOG-MORE4 (s47.fog.PocketMask): radial only, the engine multiplied it by a height coverage of 0 and drew nothing
+				float MaskExt, MaskFalloff; S47Atmos::PocketHeightMask(0.f, 1000.f, MaskExt, MaskFalloff, TEXT("SARO hero wisps"));
+				if (!FMath::IsNearlyEqual(F->HeightFogExtinction, MaskExt, .001f)) F->SetHeightFogExtinction(MaskExt);
+				if (!FMath::IsNearlyEqual(F->HeightFogFalloff, MaskFalloff, .5f)) F->SetHeightFogFalloff(MaskFalloff);
 			}
 		}
 		// the skirt: the lane's head alone
@@ -805,6 +810,10 @@ namespace S47SaroHeroLocal
 			if (!F->GetComponentScale().Equals(Scale, 1e-3)) F->SetWorldScale3D(Scale);
 			const float Ext = Dense * P.Share * (1.f + .15f * float(FMath::Sin(Now * .07 + I)));
 			if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .001f)) F->SetRadialFogExtinction(Ext);
+			// FOG-MORE4 (s47.fog.PocketMask): radial only, the engine multiplied it by a height coverage of 0 and drew nothing
+			float MaskExt, MaskFalloff; S47Atmos::PocketHeightMask(0.f, 1000.f, MaskExt, MaskFalloff, TEXT("SARO hero ground mist"));
+			if (!FMath::IsNearlyEqual(F->HeightFogExtinction, MaskExt, .001f)) F->SetHeightFogExtinction(MaskExt);
+			if (!FMath::IsNearlyEqual(F->HeightFogFalloff, MaskFalloff, .5f)) F->SetHeightFogFalloff(MaskFalloff);
 		}
 		if (!MistSt.bSaid && Want > 0) { MistSt.bSaid = true; UE_LOG(LogS47SaroHero, Display, TEXT("S47: SARO hero round 11 ground mist: %d flat fog volumes, density %.3f, %.1f m high"), MistSt.Vols.Num(), Dense, High); }
 	}
