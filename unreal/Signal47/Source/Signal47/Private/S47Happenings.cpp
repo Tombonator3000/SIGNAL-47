@@ -2678,7 +2678,7 @@ FS47Happenings::FProp* FS47Happenings::Prop(const FString& Kind)
  {
   auto* F=NewObject<ULocalFogVolumeComponent>(W,MakeUniqueObjectName(W,ULocalFogVolumeComponent::StaticClass(),FName(*FString::Printf(TEXT("S47HapAir_%s_%s"),*Kind,*Here))));
   F->SetupAttachment(W->GetRootComponent());F->SetMobility(EComponentMobility::Movable);
-  F->SetRadialFogExtinction(1.1f-.15f*I);F->SetFogPhaseG(.35f);
+  F->SetRadialFogExtinction((1.1f-.15f*I)*S47Atmos::PocketMaskGain());F->SetFogPhaseG(.35f);
  // FOG-MORE5 (s47.fog.PocketMask): a height mode of 0 made the engine's product of coverages 0 and the volume drew nothing; the height mode is now an even mask.
  {float He,Fo;S47Atmos::PocketHeightMask(0.f,1000.f,He,Fo,TEXT("dust devil"));F->SetHeightFogExtinction(He);F->SetHeightFogFalloff(Fo);}
   F->SetFogAlbedo(FLinearColor(.56f,.47f,.35f));F->SetFogEmissive(FLinearColor(.006f,.005f,.0035f));
@@ -5377,7 +5377,7 @@ void FS47Happenings::StepEmbers(FProp& P,double Hot,double SmokeK)
   Fog->SetVisibility(Wp.Ext>.01f);
   if(Wp.Ext<=.01f)continue;
   Fog->SetWorldLocation(S47Three::ToUE(P.Foot+Turn.RotateVector(Wp.At)));Fog->SetWorldScale3D(FVector(Wp.R/5.,Wp.R/5.,Wp.H/5.));
-  Fog->SetRadialFogExtinction(Wp.Ext);
+  Fog->SetRadialFogExtinction(Wp.Ext*S47Atmos::PocketMaskGain()); // (s47.fog.PocketMask.Gain: the wisps were designed for the product of coverages)
   // Lit a little from the coals under it, less as it rises.
   const float Warm=float(Hot*.012*FMath::Clamp(1.-(Wp.At.Y-.25)/2.4,0.,1.));
   Fog->SetFogEmissive(FLinearColor(Warm,Warm*.5f,Warm*.18f));

@@ -1863,7 +1863,7 @@ namespace
     if (K > .01)
     {
      // FOG-MORE5 (s47.fog.PocketMask): .03 * .1 of the two coverages was a haze of a few thousandths; the radial mode is now an even mask, the height fog's .1 sets it
-     F->SetRadialFogExtinction(S47Atmos::PocketRadialMask(float(.03 * K), TEXT("town remodel haze"))); F->SetHeightFogExtinction(float(.1 * K));
+     F->SetRadialFogExtinction(S47Atmos::PocketRadialMask(float(.03 * K), TEXT("town remodel haze"))); F->SetHeightFogExtinction(float(.1 * K * S47Atmos::PocketMaskGain())); // (Gain: s47.fog.PocketMask.Gain, 1 when the mask is off)
     }
    }
    for (FFx2Rt& X : B.Fx2)
