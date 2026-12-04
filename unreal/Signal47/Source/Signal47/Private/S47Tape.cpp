@@ -3,10 +3,13 @@
 #include "S47AlienKinds.h"
 #include "S47Audio.h"
 #include "S47Dossier.h"
+#include "S47Dread30.h"
 #include "S47EventPlaces.h"
 #include "S47FieldQuestions.h"
 #include "S47FieldSources.h"
 #include "S47FarmSite.h"
+#include "S47Happenings.h"
+#include "S47NightTally.h"
 #include "S47Freeform.h"
 #include "S47Inter.h"
 #include "S47Kit.h"
@@ -17,6 +20,7 @@
 #include "S47Rumble.h"
 #include "S47Crosstalk.h"
 #include "S47Script.h"
+#include "S47Taken.h"
 #include "S47Three.h"
 #include "S47UI.h"
 #include "S47Walker.h"
@@ -25,6 +29,7 @@
 #include "SS47FieldMap.h"
 #include "SS47FieldInstruments.h"
 #include "Components/StaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47Tape, Log, All);
 
@@ -33,6 +38,8 @@ namespace S47TapeLocal
 	const TCHAR* const DeskProp = TEXT("cassette");   // Config/Props/saro.json: the portable recorder by the array's PC
 	const TCHAR* const DeskUse = TEXT("ff:tape:desk");
 	const TCHAR* const HissKey = TEXT("tape-hiss"), * const BedKey = TEXT("tape-bed");
+	// SLEEP-TAPE-20261205 (N-35; S47Tape.h)
+	TAutoConsoleVariable<int32> CvSleepTape(TEXT("s47.dread.SleepTape"), 1, TEXT("SLEEP-TAPE-20261205 (N-35): from night 15, once a game (twice with s47.dread.Rhythm), a rest at the station with the field recorder on the hall dresser may leave one take more on the cassette than the player made: dated in the middle of the sleep, in the hall, slow breathing close to the microphone and then footsteps coming nearer. Through the dread ledger (row SleepTape) on the sleep's night; never paid as evidence. 0: nothing is added while the player sleeps, as before. Read each time."));
 	const TCHAR* const SigKey = TEXT("tape"); // EVIDENCE-DOSSIER slice 2: a known one's signature at the desk (S47AlienKinds::Follow)
 	// The odd-sound generator's kind for a take whose one is known, -1 for none.
 	int32 AlienOf(const FS47Tape::FTake& Tk) { return Tk.Odd.IsEmpty() ? -1 : S47Dossier::AlienKindOf(S47Dossier::KindOfId(Tk.OddKind)); }
@@ -116,12 +123,13 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 {
 	Stop();
 	Life = MakeShared<uint8>(0);
-	Kept.Reset(); Next = 1; bCarried = false;
+	Kept.Reset(); Next = 1; bCarried = false; Unbidden = 0; bForceSleep = false;
 	EchoIndex = INDEX_NONE; EchoNeedle = 0; // HORROR-MEMORY-20261202
 	if (Saved.IsValid())
 	{
 		bCarried = S47J::Bool(Saved, TEXT("carried"));
 		Next = FMath::Clamp(S47J::Int(Saved, TEXT("next"), 1), 1, 100000);
+		Unbidden = FMath::Clamp(S47J::Int(Saved, TEXT("slept"), 0), 0, 100); // SLEEP-TAPE-20261205 (optional)
 		for (const auto& V : S47J::Arr(Saved, TEXT("takes")))
 		{
 			const S47J::FObj* O = nullptr;
@@ -135,6 +143,7 @@ void FS47Tape::Begin(const S47J::FObj& Saved)
 			Tk.Odd = S47J::Str(*O, TEXT("odd")).Left(40); Tk.OddAt = float(S47J::Num(*O, TEXT("oddAt"), -1)); Tk.OddGain = FMath::Clamp(float(S47J::Num(*O, TEXT("oddGain"))), 0.f, 1.f);
 			{ const FString Kind = S47J::Str(*O, TEXT("oddKind")); if (!Tk.Odd.IsEmpty() && S47Dossier::KindOfId(Kind) != S47Dossier::EKind::None) Tk.OddKind = Kind; } // slice 2
 			Tk.bPlayed = S47J::Bool(*O, TEXT("played")); Tk.bOddHeard = S47J::Bool(*O, TEXT("oddHeard"));
+			Tk.bUnbidden = S47J::Bool(*O, TEXT("unbidden")); // SLEEP-TAPE-20261205 (optional)
 			// DREAD-HOLE-20261202: a blank span (optional)
 			if ((*O)->HasField(TEXT("blankFrom"))) { Tk.BlankFrom = float(S47J::Num(*O, TEXT("blankFrom"), -1)); Tk.BlankTo = float(S47J::Num(*O, TEXT("blankTo"), -1)); if (!(Tk.BlankFrom >= 0 && Tk.BlankTo > Tk.BlankFrom && Tk.BlankTo <= SideSeconds + 1)) Tk.BlankFrom = Tk.BlankTo = -1; }
 			for (const auto& Sv : S47J::Arr(*O, TEXT("sounds")))
@@ -171,6 +180,7 @@ S47J::FObj FS47Tape::Save() const
 	if (!bCarried && Kept.IsEmpty()) return O;
 	S47J::Set(O, TEXT("carried"), bCarried);
 	S47J::Set(O, TEXT("next"), Next);
+	if (Unbidden > 0) S47J::Set(O, TEXT("slept"), Unbidden); // SLEEP-TAPE-20261205
 	TArray<TSharedPtr<FJsonValue>> List;
 	for (const FTake& Tk : Kept)
 	{
@@ -180,6 +190,7 @@ S47J::FObj FS47Tape::Save() const
 		if (Tk.bPlaced) { S47J::Set(E, TEXT("x"), FMath::RoundToDouble(Tk.RoadX * 10) / 10); S47J::Set(E, TEXT("z"), FMath::RoundToDouble(Tk.RoadZ * 10) / 10); }
 		if (!Tk.Odd.IsEmpty()) { S47J::Set(E, TEXT("odd"), Tk.Odd); S47J::Set(E, TEXT("oddAt"), double(Tk.OddAt)); S47J::Set(E, TEXT("oddGain"), double(Tk.OddGain)); if (!Tk.OddKind.IsEmpty()) S47J::Set(E, TEXT("oddKind"), Tk.OddKind); }
 		S47J::Set(E, TEXT("played"), Tk.bPlayed); S47J::Set(E, TEXT("oddHeard"), Tk.bOddHeard);
+		if (Tk.bUnbidden) S47J::Set(E, TEXT("unbidden"), true); // SLEEP-TAPE-20261205
 		if (Tk.BlankFrom >= 0) { S47J::Set(E, TEXT("blankFrom"), double(Tk.BlankFrom)); S47J::Set(E, TEXT("blankTo"), double(Tk.BlankTo)); } // DREAD-HOLE-20261202
 		TArray<TSharedPtr<FJsonValue>> Snds;
 		for (const FSound& Clip : Tk.Sounds)
@@ -599,6 +610,90 @@ void FS47Tape::Step(double Dt)
 	}
 }
 
+// ---------- SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): the recorder ran while the player slept ----------
+
+bool FS47Tape::SleepTapeOn() { return S47TapeLocal::CvSleepTape.GetValueOnAnyThread() != 0; }
+
+double FS47Tape::SleepClock(double From, double To, float Draw)
+{
+	return From + FMath::Max(0., To - From) * (1. / 3. + FMath::Clamp(double(Draw), 0., 1.) / 3.);
+}
+
+bool FS47Tape::SleepTapeDue(int32 Night, double Hour, double Slept, int32 Had, bool bRhythm, float Draw)
+{
+	return Night >= SleepFromNight && Hour >= S47Dread30::LateHour && Hour < 30 && Slept >= SleepMin && Had < (bRhythm ? 2 : 1) && Draw < SleepChance;
+}
+
+bool FS47Tape::AddUnbidden(double Clock, const TArray<FSound>& Sounds, float Span, const FString& Where)
+{
+	// a running take is never touched (N-31 keeps partial ones), and nothing of the player's is taped over to make room
+	if (bRec || Kept.Num() >= MostTakes || Sounds.IsEmpty() || !(Span >= MinHole) || Span > SideSeconds || !FMath::IsFinite(Clock)) return false;
+	FTake Tk;
+	Tk.N = Next; Tk.Day = FS47FreeformSession::NightOf(Clock); Tk.Clock = Clock; Tk.Where = Where.Left(120); Tk.bOutdoors = false; Tk.Seconds = Span; Tk.bUnbidden = true;
+	for (const FSound& Clip : Sounds)
+	{
+		if (Tk.Sounds.Num() >= MostSounds) break;
+		if (Clip.Name.IsEmpty() || !(Clip.At >= 0) || Clip.At > Span) continue;
+		Tk.Sounds.Insert(Clip, SortedSlot(Tk.Sounds, Clip.At));
+	}
+	if (Tk.Sounds.IsEmpty()) return false;
+	Kept.Add(Tk); ++Next;
+	return true;
+}
+
+bool FS47Tape::AfterSleep(double From, double To)
+{
+	const bool bForce = bForceSleep;
+	bForceSleep = false;
+	if (!SleepTapeOn() || !M || !M->Freeform || !M->Freeform->Active() || M->Freeform->InTutorial()) return false;
+	// the recorder lies on the dresser with nothing running on it
+	if (bCarried || bRec || Playing() || Echoing()) return false;
+	FS47FreeformSession& F = *M->Freeform;
+	const int32 Seed = S47NightTally::Seed(F.Seed());
+	const double Mid = SleepClock(From, To, S47NightTally::DrawWith(Seed, FS47FreeformSession::NightOf(From), S47NightTally::SaltOf(SaltSleepTape, 1)));
+	const int32 Night = FS47FreeformSession::NightOf(Mid);
+	const double Hour = FS47Happenings::NightHour(Mid);
+	int32 Variant = Unbidden;
+	if (bForce) { if (To - From < 1800) return false; }
+	else
+	{
+		const float Roll = S47NightTally::DrawWith(Seed, Night, S47NightTally::SaltOf(SaltSleepTape, 2 + Unbidden));
+		if (!SleepTapeDue(Night, Hour, To - From, Unbidden, S47Dread30::Rhythm(), Roll)) return false;
+		if (S47Dread30::On())
+		{
+			// asked on the sleep's own night and hour; tonight's plan is left as it was (the ledger's plan is drawn once a night)
+			const FName Beat(TEXT("SleepTape")), Op(TEXT("NightOperator"));
+			S47Dread30::FLedger& L = S47Dread30::Live();
+			S47Dread30::FIn In = S47Dread30::InFor(F);
+			In.Night = Night; In.Hour = Hour;
+			if (S47Dread30::FLedger::Barred(In, Night, Beat)) return false;
+			if (L.Done.ContainsByPredicate([Night, Op](const S47Dread30::FDone& D) { return D.Night == Night && D.Beat == Op; })) return false; // not the night of the take while away
+			const TArray<FName> KeepPlan = L.Plan; const int32 KeepPlanNight = L.PlanNight, KeepAsked = L.AskedNight; const uint32 KeepKey = L.PlanKey;
+			int32 V = -1;
+			const bool bWant = L.Want(In, Beat, V);
+			L.Plan = KeepPlan; L.PlanNight = KeepPlanNight; L.AskedNight = KeepAsked; L.PlanKey = KeepKey;
+			if (!bWant) return false;
+			Variant = V;
+		}
+	}
+	TArray<FS47Taken::FTapeCue> Cues; FS47Taken::SleepTapeCues(Variant, Cues);
+	const float Span = FS47Taken::SleepTapeSpan(Cues);
+	TArray<FSound> Block;
+	for (const FS47Taken::FTapeCue& C : Cues) { FSound Clip; Clip.At = C.When; Clip.Name = C.Name; Clip.Gain = C.Gain; Clip.Rate = C.Rate; Clip.Lp = C.Lp; Block.Add(Clip); }
+	const FString Where = bHall ? TEXT("the hall") : TEXT("the control room");
+	if (!AddUnbidden(Mid, Block, Span, Where))
+	{
+		UE_LOG(LogS47Tape, Display, TEXT("S47: dread: the recorder could not take anything while the player slept (cassette full: %d takes)"), Kept.Num());
+		return false;
+	}
+	++Unbidden;
+	if (!bForce) S47Dread30::Record(Night, FName(TEXT("SleepTape")), Variant);
+	UE_LOG(LogTemp, Display, TEXT("S47: dread: the recorder took %.0f s in %s at %s while the player slept (tape %d, night %d, variant %d%s)"),
+		Span, *Where, *S47TapeLocal::ClockText(Mid), Kept.Last().N, Night, Variant, bForce ? TEXT(", forced") : TEXT(""));
+	M->RequestAutosave();
+	return true;
+}
+
 void FS47Tape::DevGive()
 {
 	bCarried = true; Show();
@@ -722,6 +817,30 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 			&& Back.Kept.Num() == 1 && FMath::IsNearlyEqual(Back.Kept[0].BlankFrom, 30.f) && FMath::IsNearlyEqual(Back.Kept[0].BlankTo, 56.f),
 			TEXT("DREAD-HOLE: a blank hole keeps nothing over its span, holds the take open to its end when stopped at once, and survives a Continue"));
 		FTake Old; Check(!Old.InBlank(0) && !Old.InBlank(50), TEXT("DREAD-HOLE: an older take has no blank span"));
+	}
+	{ // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape)
+		TArray<FSound> Block; for (int32 K = 0; K < 3; ++K) { FSound C; C.At = 9.f - K * 4.f; C.Name = TEXT("shedbreath0"); Block.Add(C); }
+		FS47Tape Full(nullptr); Full.Begin(nullptr);
+		for (int32 K = 0; K < MostTakes; ++K) { FTake Tk; Tk.N = K + 1; Tk.Seconds = 30; Full.Kept.Add(Tk); }
+		FS47Tape Busy(nullptr); Busy.Begin(nullptr); Busy.bRec = true; Busy.Rec.N = 1;
+		FS47Tape Ok(nullptr); Ok.Begin(nullptr); Ok.Next = 4;
+		const double Clock = 14 * 86400. + 3 * 3600. + 12 * 60.; // night 15 at 03:12
+		const bool bFull = Full.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall")), bBusy = Busy.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall"));
+		const bool bAdded = Ok.AddUnbidden(Clock, Block, 23.5f, TEXT("the hall")), bShort = Ok.AddUnbidden(Clock, Block, 5.f, TEXT("the hall"));
+		Ok.Unbidden = 1;
+		FS47Tape Back(nullptr); Back.Begin(S47J::Read(S47J::Write(Ok.Save())));
+		Check(!bFull && Full.Kept.Num() == MostTakes && !bBusy && Busy.Kept.IsEmpty() && Busy.Rec.Sounds.IsEmpty() && !bShort,
+			TEXT("SLEEP-TAPE: a take nobody made is refused on a full cassette, while a take is recording (the running one untouched) and when shorter than a hole"));
+		Check(bAdded && Ok.Kept.Num() == 1 && Ok.Next == 5 && Ok.Kept[0].N == 4 && Ok.Kept[0].Day == 15 && Ok.Kept[0].bUnbidden && Ok.Kept[0].Odd.IsEmpty() && !Ok.Kept[0].bOutdoors
+			&& Ok.Kept[0].Sounds.Num() == 3 && Ok.Kept[0].Sounds[0].At == 1.f && Ok.Kept[0].Sounds[2].At == 9.f
+			&& Back.Kept.Num() == 1 && Back.Kept[0].bUnbidden && Back.Kept[0].Where == TEXT("the hall") && FMath::IsNearlyEqual(Back.Kept[0].Clock, Clock) && Back.Kept[0].Sounds.Num() == 3 && Back.UnbiddenCount() == 1 && Back.Next == 5,
+			TEXT("SLEEP-TAPE: the take nobody made goes on after the last, in order, nothing odd on it (never paid), and survives a Continue with the game's count"));
+		bool bWindow = true;
+		const double From = 14 * 86400. + 23 * 3600., To = From + 8 * 3600.;
+		for (int32 K = 0; K <= 100; ++K) { const double At = SleepClock(From, To, K / 100.f); bWindow &= At >= From + (To - From) / 3. - 1e-6 && At <= From + 2. * (To - From) / 3. + 1e-6; }
+		Check(bWindow && SleepTapeDue(15, 26, 6 * 3600., 0, false, .1f) && !SleepTapeDue(14, 26, 6 * 3600., 0, false, .1f) && !SleepTapeDue(15, 21.5, 6 * 3600., 0, false, .1f) && !SleepTapeDue(15, 30.5, 6 * 3600., 0, false, .1f)
+			&& !SleepTapeDue(15, 26, 3600., 0, false, .1f) && !SleepTapeDue(15, 26, 6 * 3600., 1, false, .1f) && SleepTapeDue(20, 26, 6 * 3600., 1, true, .1f) && !SleepTapeDue(20, 26, 6 * 3600., 2, true, .1f) && !SleepTapeDue(15, 26, 6 * 3600., 0, false, .9f),
+			TEXT("SLEEP-TAPE: dated in the middle third of the sleep; only from night 15, between 22:00 and 06:00, after two hours' sleep, once a game (twice with the rhythm), on the draw"));
 	}
 	return bAll;
 }

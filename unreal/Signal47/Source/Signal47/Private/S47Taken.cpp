@@ -840,6 +840,23 @@ void FS47Taken::GapTapeCues(bool bIndoors,TArray<FTapeCue>& Out)
  for(int32 K=0;K<14;++K)Out.Add({31.f+K*.58f,bIndoors?(K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0")):(K%2?TEXT("stepGravel1"):TEXT("stepGravel2")),.8f,.92f+.02f*(K%3),0.f,true});
 }
 
+// SLEEP-TAPE-20261205 (N-35): the recorder on the hall dresser while the player slept (FS47Tape::AfterSleep). Only the hole's sounds.
+void FS47Taken::SleepTapeCues(int32 Variant,TArray<FTapeCue>& Out)
+{
+ Out.Reset();
+ // somebody breathing slowly, right at the microphone, as in sleep (the hole's breath: slowed, the top gone)
+ const auto Breath=[&Out](float From,float Gain){for(int32 K=0;K<4;++K)Out.Add({From+K*3.4f,K%2?TEXT("shedbreath1"):TEXT("shedbreath0"),Gain+.03f*K,.62f,1300.f,true});};
+ // footsteps on concrete coming nearer: faint and dull far off, full and clear at the microphone, and then they stop there
+ const auto Steps=[&Out](float From){for(int32 K=0;K<12;++K)Out.Add({From+K*.62f,K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0"),.12f+.07f*K,.92f+.02f*(K%3),K<11?700.f+K*280.f:0.f,true});};
+ if(Variant%2==0){Breath(1.f,.32f);Steps(14.5f);}
+ else{Steps(1.f);Breath(10.5f,.34f);}
+}
+
+float FS47Taken::SleepTapeSpan(const TArray<FTapeCue>& Cues)
+{
+ return Cues.IsEmpty()?0.f:Cues.Last().When+2.5f; // a little of the hall after the last of it, then the take ends
+}
+
 FString FS47Taken::QuietToast(const FString& Where,const FString& Bill)
 {
  return FString::Printf(TEXT("You come to %s.%s"),*Where,*Bill);
@@ -910,6 +927,27 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
    TEXT("DREAD-HOLE: the hole on tape is wind, a silence, a call, a held tone, slow breathing and footsteps where they stood, inside one side of the cassette"));
   const FString Q=QuietToast(TEXT("where you stood"),FString());
   Check(Q==TEXT("You come to where you stood.")&&!Q.Contains(TEXT(":"))&&!Q.Contains(TEXT("record")),TEXT("DREAD-HOLE: a quiet waking says where, never the clock or the records"));
+ }
+ // SLEEP-TAPE-20261205 (N-35): the sleep's take is the hole's own sounds, in order, inside one side, breath then steps (variant 1 the other way)
+ {
+  bool bOk=true;
+  for(int32 V=0;V<2;++V)
+  {
+   TArray<FTapeCue> Cs;SleepTapeCues(V,Cs);
+   const float Span=SleepTapeSpan(Cs);
+   bool bBreath=false,bSteps=false,bNear=true;float LastStep=-1;int32 FirstBreath=-1,FirstStep=-1;
+   bOk&=Cs.Num()==16&&Span>=FS47Tape::MinHole&&Span<FS47Tape::SideSeconds;
+   for(int32 I=0;I<Cs.Num();++I)
+   {
+    const FString N(Cs[I].Name);
+    bOk&=Cs[I].bAtFeet&&Cs[I].When>=0&&Cs[I].When<Span&&(I==0||Cs[I].When>=Cs[I-1].When);
+    if(N.StartsWith(TEXT("shedbreath"))){bBreath=true;if(FirstBreath<0)FirstBreath=I;}
+    else if(N.StartsWith(TEXT("stepConcrete"))){bSteps=true;if(FirstStep<0)FirstStep=I;bNear&=Cs[I].Gain>LastStep;LastStep=Cs[I].Gain;}
+    else bOk=false; // nothing but the hole's breath and the concrete steps
+   }
+   bOk&=bBreath&&bSteps&&bNear&&(V==0?FirstBreath<FirstStep:FirstStep<FirstBreath);
+  }
+  Check(bOk,TEXT("SLEEP-TAPE: the sleep's take is the hole's breathing at the microphone and steps on concrete coming nearer (the other way round the second time), inside one side"));
  }
  // PROOF-W4-20261125
  Check(AgePace(true,60.)==60.&&AgePace(true,1.)==1.&&AgePace(true,.2)==1.&&AgePace(true,500.)==60.&&AgePace(false,60.)==1.,TEXT("PROOF-W4: a taking ages at the natural run's pace, never under real seconds, never over x60; at the wheel (pace 1) and with s47.taken.AgeAtPace 0 by real seconds"));
