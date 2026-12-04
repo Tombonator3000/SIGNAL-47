@@ -92,9 +92,11 @@
 #include "Math/RandomStream.h"
 #include "Materials/Material.h"
 #include "NiagaraComponent.h"
+#include "S47Atmos.h"
 
 namespace
 {
+ TAutoConsoleVariable<float> CvFarmHaze(TEXT("s47.look.FarmHaze"),1.f,TEXT("FOG-MORE5: the farm's low night haze, times its designed height density (.2) and s47.fog.PocketMask.Gain while s47.fog.PocketMask is 1. 0: none."));
  // In the pasture, road-local so it rests on the same ground the player walks on.
  constexpr double CentreX=60,CentreZ=240;
  constexpr int32 MarkCount=9;
@@ -416,7 +418,8 @@ bool FS47FarmSite::Build()
  Target(TEXT("ff:farmsite"),Saro,SpotSaro);Target(TEXT("ff:farmsite:road"),Road,SpotRoad);
  auto* Fog=NewObject<ULocalFogVolumeComponent>(M->Web,TEXT("S47FarmHaze"));Fog->SetupAttachment(M->Web->GetRootComponent());Fog->RegisterComponent();
  Fog->SetWorldScale3D(FVector(12,12,1)); // Unit radius is 5 m: low, sixty metres across.
- Fog->SetRadialFogExtinction(.06f);Fog->SetHeightFogExtinction(.2f);Fog->SetHeightFogFalloff(400.f);Fog->SetFogAlbedo(FLinearColor(.5f,.55f,.62f));Fog->SetFogEmissive(FLinearColor(.012f,.014f,.018f)); // Readable at night without any lamp on it.
+ Fog->SetRadialFogExtinction(S47Atmos::PocketRadialMask(.06f,TEXT("farm haze")));Fog->SetHeightFogExtinction(.2f*(S47Atmos::PocketMaskOn()?S47Atmos::PocketMaskGain()*float(FMath::Max(0.,CvFarmHaze.GetValueOnGameThread())):1.f)); // (FOG-MORE5 s47.fog.PocketMask: .06 * .2 of the two coverages drew about a percent; the radial mode is now an even mask, the height fog's .2 sets it)
+ Fog->SetHeightFogFalloff(400.f);Fog->SetFogAlbedo(FLinearColor(.5f,.55f,.62f));Fog->SetFogEmissive(FLinearColor(.012f,.014f,.018f)); // Readable at night without any lamp on it.
  Haze=Fog;
  bBuilt=true;return true;
 }

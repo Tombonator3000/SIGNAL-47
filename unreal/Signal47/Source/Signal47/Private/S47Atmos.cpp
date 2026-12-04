@@ -190,6 +190,14 @@ namespace S47AtmosLocal
 		TEXT("FOG-MORE4: the height extinction (with falloff 1: even over the sphere) given as the mask to radial-designed volumes."));
 	TAutoConsoleVariable<float> CvGroundGlow(TEXT("s47.fog.GroundNight.Glow"), 1.f,
 		TEXT("FOG-MORE2: the ground fog's own faint moonlit glow, times (.006, .007, .010) (the farm site's night mist has .012, .014, .018). 0: lit only by the lights through the volumetric fog."));
+	// FOG-TUNE-20261204 (d260: SARO's entrance at 23:00, the wall lamp over the door bloomed in the ground fog and washed the wall and the
+	// ground warm white; the gas canopy a little thick): the ground fog thins round strong lamps near the eye
+	TAutoConsoleVariable<int32> CvGroundLampFade(TEXT("s47.fog.GroundNight.LampFade"), 1,
+		TEXT("FOG-TUNE: 1 (default) the ground fog thins to s47.fog.GroundNight.LampFadeTo when the eye is within s47.fog.GroundNight.LampFadeRange of a lit lamp that scatters (not the flashlight or the headlights); 0 as before."));
+	TAutoConsoleVariable<float> CvGroundLampFadeTo(TEXT("s47.fog.GroundNight.LampFadeTo"), .3f, TEXT("FOG-TUNE: the ground fog's density share right under a strong lamp."));
+	TAutoConsoleVariable<float> CvGroundLampFadeRange(TEXT("s47.fog.GroundNight.LampFadeRange"), 15.f, TEXT("FOG-TUNE: metres from a lamp within which the ground fog thins (linearly, whole at the lamp)."));
+	TAutoConsoleVariable<float> CvGroundLampFadeRef(TEXT("s47.fog.GroundNight.LampFadeRef"), 500.f, // (SARO's yard heads are 500-600 cd)
+		TEXT("FOG-TUNE: a lamp's luminous intensity in candela (converted from the lamp's own unit) counted as a strong lamp: a dimmer one thins the fog in proportion (a street's small lamps hardly at all)."));
 	TAutoConsoleVariable<float> CvGroundStart(TEXT("s47.fog.GroundNight.Start"), 200.f,
 		TEXT("FOG-MORE2: r.LocalFogVolume.GlobalStartDistance in cm while the ground fog is out (the engine's 1000 keeps every local fog 10 m from the eye, so none shows in the flashlight's near cone; a volume's own start distance can only be further). Lowered only, never raised; given back 1000 when it goes if it is still ours. 0: not touched."));
 	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
@@ -225,6 +233,30 @@ namespace S47AtmosLocal
 		}
 	}
 	TWeakObjectPtr<AActor> GroundOwner; double GroundOwnerTried = -100; // the web the volumes hang on, looked up at most every 2 s
+	double GroundLampAt = -100; float GroundLampWant = 1.f, GroundLampMul = 1.f; bool bGroundLampSaid = false; // FOG-TUNE: the lamp fade
+	// FOG-TUNE: the ground fog's share near the eye from the lit, scattering lamps round it (1: none near; LampFadeTo: right under one).
+	// Every local light in this world, once a second; the flashlight and the headlights (S47Beam) are what the fog is for, so not them.
+	float GroundLampShare(UWorld* World, const FVector& EyeUE, FString* OutNearest)
+	{
+		if (CvGroundLampFade.GetValueOnGameThread() == 0) return 1.f;
+		const double Range = FMath::Clamp(CvGroundLampFadeRange.GetValueOnGameThread(), 1.f, 200.f) * 100.0;
+		float Most = 0.f; const ULocalLightComponent* Near = nullptr;
+		for (TObjectIterator<ULocalLightComponent> It; It; ++It)
+		{
+			const ULocalLightComponent* L = *It;
+			if (!L || L->GetWorld() != World || !L->IsRegistered() || !L->IsVisible() || L->Intensity <= 0.f || L->VolumetricScatteringIntensity < .2f) continue;
+			if (L->ComponentHasTag(S47Atmos::BeamTag)) continue;
+			const double D = FVector::Dist(L->GetComponentLocation(), EyeUE);
+			if (D >= Range) continue;
+			// (its brightness against a strong lamp's, in candela whatever the lamp's own unit, so a dim porch light barely counts)
+			const float Cd = L->Intensity * ULocalLightComponent::GetUnitsConversionFactor(L->IntensityUnits, ELightUnits::Candelas);
+			const float Bright = FMath::Clamp(Cd / FMath::Max(1.f, CvGroundLampFadeRef.GetValueOnGameThread()), 0.f, 1.f);
+			const float W = float(1.0 - D / Range) * FMath::Clamp(L->VolumetricScatteringIntensity, 0.f, 1.f) * Bright;
+			if (W > Most) { Most = W; Near = L; }
+		}
+		if (OutNearest && Near) *OutNearest = Near->GetName();
+		return FMath::Lerp(1.f, FMath::Clamp(CvGroundLampFadeTo.GetValueOnGameThread(), 0.f, 1.f), FMath::Clamp(Most, 0.f, 1.f));
+	}
 
 	// ---- heat haze ----
 	TAutoConsoleVariable<float> CvHeat(TEXT("s47.heathaze"), 1.f,
@@ -1003,12 +1035,25 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	const float HollowGain = FMath::Clamp(CvGroundHollowGain.GetValueOnGameThread(), 0.f, 4.f);
 	const float Phase = FMath::Clamp(CvGroundPhase.GetValueOnGameThread(), 0.f, .95f); // (Unreal keeps g in 0 to .999)
 	const float Glow = FMath::Clamp(CvGroundGlow.GetValueOnGameThread(), 0.f, 8.f);
+	// FOG-TUNE: thinner round strong lamps near the eye (looked at once a second, eased over about a second and a half)
+	if (Now - GroundLampAt > 1.0 || Now < GroundLampAt)
+	{
+		GroundLampAt = Now;
+		FString Nearest;
+		GroundLampWant = GroundLampShare(World, EyeUE, &Nearest);
+		if (!bGroundLampSaid && GroundLampWant < .9f)
+		{
+			bGroundLampSaid = true;
+			UE_LOG(LogS47Atmos, Display, TEXT("S47: ground fog thins near a lamp: %.2f of its density (nearest strong lamp %s; s47.fog.GroundNight.LampFade)"), GroundLampWant, *Nearest);
+		}
+	}
+	GroundLampMul += (GroundLampWant - GroundLampMul) * float(1.0 - FMath::Exp(-Dt / 1.5));
 	HoldGroundStart(GroundK > .05f);
 	for (int32 I = 0; I < GroundFogs.Num(); ++I)
 	{
 		FGroundFog& G = GroundFogs[I];
 		G.K = G.bPlayer ? 1.f : G.K + (G.Want - G.K) * float(1.0 - FMath::Exp(-Dt / 4.0));
-		const float Ht = GroundK * G.K * Density * (G.bPlayer ? 1.f : HollowGain);
+		const float Ht = GroundK * G.K * Density * (G.bPlayer ? GroundLampMul : HollowGain);
 		ULocalFogVolumeComponent* F = G.Fog.Get();
 		if (Ht <= .0002f) { if (F && F->IsVisible()) F->SetVisibility(false); continue; }
 		if (!F) F = GroundFogVolume(World, G);
