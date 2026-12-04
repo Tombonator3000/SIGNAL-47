@@ -1,0 +1,1060 @@
+// ANCHOR-ACTS-20261204: the station's and the road's anchors' own acts (S47AnchorActs.h).
+#include "S47AnchorActs.h"
+#include "S47ArrayShot.h"
+#include "S47Audio.h"
+#include "S47Drive.h"
+#include "S47FarmAnchors.h"
+#include "S47FieldRadio.h"
+#include "S47Figures.h"
+#include "S47Freeform.h"
+#include "S47Happenings.h"
+#include "S47Hide.h"
+#include "S47LoudSlots.h"
+#include "S47Main.h"
+#include "S47Night.h"
+#include "S47OpenLand.h"
+#include "S47PhotoGaze.h"
+#include "S47RoadAnchors.h"
+#include "S47SaroAnchors.h"
+#include "S47Three.h"
+#include "S47TownAnchors.h"
+#include "S47Walker.h"
+#include "S47Web.h"
+#include "S47WindowWarn.h"
+#include "S47World.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace S47AnchorActsLocal
+{
+	using namespace S47AnchorActs;
+	using SA = S47SaroAnchors::EAnchor;
+	using RA = S47RoadAnchors::EAnchor;
+
+	// ANKERPUNKTER 3.1 and 3.3, the anchors that had no act; NETTENE's nights. Seats and Stages are the anchors' own.
+	const FDef Defs[] = {
+		{ EAct::Handprint, TEXT("saro:ctrl_glass_high"), TEXT("saro:ctrl_glass_high"), false, int32(SA::CtrlGlassHigh),
+			{ 14, 0, 0 }, 29.5, 32, 20, 4, 6, 1, false, false, -1,
+			TEXT("14 the handprint high on the control room's glass in the morning") },
+		{ EAct::MarkInSky, TEXT("saro:roof_west"), TEXT("saro:roof_west"), false, int32(SA::RoofWest),
+			{ 2, 13, 0 }, 22, 27, 20, 3, 5, 1, false, false, -1,
+			TEXT("2 second 0 and the column; 13 the mark in the sky: three lights and the fourth that falls") },
+		{ EAct::CrabCross, TEXT("saro:archive_window"), TEXT("saro:archive_window"), false, int32(SA::ArchiveWindow),
+			{ 23, 0, 0 }, 25, 28, 20, 3, 4, 2, true, false, 0,
+			TEXT("23 the crab: its legs at the edge of the light") },
+		{ EAct::DoorStand, TEXT("saro:desk_hide"), TEXT("saro:desk_hide"), false, int32(SA::DeskHide),
+			{ 17, 21, 25 }, 23, 28, 20, 1.5, 1.2, 3, true, true, 0,
+			TEXT("weeks 3-4: hidden under the desk, the tall one in the doorway") },
+		{ EAct::NookPass, TEXT("saro:records_nook"), TEXT("saro:records_nook"), false, int32(SA::RecordsNook),
+			{ 18, 22, 26 }, 23, 28, 20, 1.5, 2.5, 3, true, true, 0,
+			TEXT("weeks 3-4: hidden behind the card index, the tall one passing the way in") },
+		{ EAct::WorkLamp, TEXT("saro:array_gap"), TEXT("saro:array_gap"), false, int32(SA::ArrayGap),
+			{ 16, 26, 0 }, 22, 27, 20, 3, .8, 2, true, false, 0,
+			TEXT("16 the work lamp flickering under the antenna; 26 the dish that stands wrong") },
+		{ EAct::Handset, TEXT("saro:phone_hall"), TEXT("saro:phone_hall"), false, int32(SA::PhoneHall),
+			{ 19, 27, 0 }, 27, 28.5, 20, 2, 1.5, 1, false, false, -1,
+			TEXT("19 the phone at 03:10; 27 the handset in the dark and the hum") },
+		{ EAct::GlowBehind, TEXT("road:windmill_view"), TEXT("road:windmill_view"), true, int32(RA::WindmillView),
+			{ 2, 6, 0 }, 22, 27, 20, 4, 4, 1, false, false, -1,
+			TEXT("2 the windmill; 6 the windmill black against the glow, its blades stiff") },
+		{ EAct::WagonSearch, TEXT("road:wagon23"), TEXT("road:wagon23"), true, int32(RA::Wagon23),
+			{ 25, 0, 0 }, 23, 27, 20, 3, 3, 1, false, false, -1,
+			TEXT("25 the light searching round the wagon") },
+		{ EAct::WagonLights, TEXT("road:wagon23"), TEXT("road:wagon23:lights"), true, int32(RA::Wagon23),
+			{ 29, 0, 0 }, 23, 28, 20, 2, 1, 2, true, false, 0,
+			TEXT("29 the headlights on the wagon light by themselves, the tall one walks out of the dark") },
+		{ EAct::LightRises, TEXT("road:mesa_notch"), TEXT("road:mesa_notch"), true, int32(RA::MesaNotch),
+			{ 10, 0, 0 }, 22, 26, 20, 3, 5, 1, false, false, -1,
+			TEXT("10 the light that holds in front of the mesa") },
+		{ EAct::RiseFigure, TEXT("road:cairn_rise"), TEXT("road:cairn_rise"), true, int32(RA::CairnRise),
+			{ 28, 0, 0 }, 26, 29, 20, 2, 1.5, 2, true, false, 0,
+			TEXT("28 the tall pale one on the rise, nearer than ever, turned away") },
+	};
+	static_assert(UE_ARRAY_COUNT(Defs) == int32(EAct::Num), "one row per act, in order");
+
+	struct FUse { int32 Seed = 0; int32 Night[int32(EAct::Num)] = {}; };
+	FUse& Uses() { static FUse U; return U; }
+	bool& TestOffFlag() { static bool b = false; return b; }
+
+	enum class EPhase : uint8 { None, Pending, Shown, Going };
+	struct FAct
+	{
+		EAct Kind = EAct::Handprint;
+		EPhase Phase = EPhase::None;
+		int32 Night = 0;
+		double Age = 0, OnSeatFor = 0, GoAge = 0, Walk = 0, HissIn = 0, Swing = 0;
+		FVector Stage = FVector::ZeroVector, Seat = FVector::ZeroVector, Ground = FVector::ZeroVector;
+		FVector Drawn = FVector::ZeroVector; // where its body or light is now
+		S47TownAnchors::FWait W;
+		S47Gaze::FWatcher Gaze;
+		TUniquePtr<FS47Group> G;
+		TArray<FS47Node*> Parts;            // lights, legs, the handset's swing
+		TArray<UMaterialInstanceDynamic*> Glows;
+		TWeakObjectPtr<UPointLightComponent> Lamp, Rim;
+		FS47Node* Body = nullptr;
+	};
+	FAct& Act() { static FAct A; return A; }
+	struct FSession
+	{
+		bool bSaid[int32(EAct::Num)] = {};
+		int32 RefusedNight[int32(EAct::Num)] = {};
+		double IndoorsAt = -1e9; bool bIndoors = false;
+	};
+	FSession& Session() { static FSession S; return S; }
+
+	double HourOf(double Clock) { return FMath::Fmod(FMath::Max(0., Clock), 86400.) / 3600.; }
+	FS47FreeformSession* Live(US47Main* M)
+	{
+		return M && M->IsFreeform() && M->Freeform.IsValid() && M->Freeform->Active() && M->Web && M->Web->IsLoaded() && M->Player ? M->Freeform.Get() : nullptr;
+	}
+	bool Driving(US47Main* M) { return M && M->World && M->World->bDriving && M->World->CabDrive(); }
+	bool AtSaro(US47Main* M) { return M->Web->Area() == TEXT("saro") && !Driving(M); }
+
+	// The anchor as placed (its table or its marks): Seat and Stage in the anchor's own terms (SARO's scene, or road-local).
+	struct FPlace { double SeatX = 0, SeatZ = 0, SeatM = 0, StageX = 0, StageUp = 0, StageZ = 0; bool bFromMarks = false; };
+	FPlace PlaceOf(const FDef& D)
+	{
+		FPlace P;
+		if (D.bRoad)
+		{
+			const S47RoadAnchors::FAnchor& A = S47RoadAnchors::Get(RA(D.Anchor));
+			P.SeatX = A.SeatX; P.SeatZ = A.SeatZ; P.SeatM = A.SeatM; P.StageX = A.StageX; P.StageUp = A.StageUp; P.StageZ = A.StageZ; P.bFromMarks = A.bFromMarks;
+		}
+		else
+		{
+			const S47SaroAnchors::FAnchor& A = S47SaroAnchors::Get(SA(D.Anchor));
+			P.SeatX = A.SeatX; P.SeatZ = A.SeatZ; P.SeatM = A.SeatM; P.StageX = A.StageX; P.StageUp = A.StageUp; P.StageZ = A.StageZ; P.bFromMarks = A.bFromMarks;
+		}
+		if (D.Up >= 0) P.StageUp = D.Up;
+		return P;
+	}
+	// The player in the anchor's terms: SARO's scene (on foot at the station), or road-local (the truck's place while driving).
+	bool PlayerAt(US47Main* M, const FDef& D, double& X, double& Z)
+	{
+		if (!D.bRoad)
+		{
+			if (!AtSaro(M)) return false;
+			X = M->Player->Pos.X; Z = M->Player->Pos.Z;
+			return true;
+		}
+		const FS47DriveController* Dr = Driving(M) ? M->World->CabDrive() : nullptr;
+		const FVector P = Dr ? Dr->Pos : M->Player->Pos;
+		return S47OpenLand::RoadOf(M->Web->Area(), P.X, P.Z, X, Z) && FMath::Abs(X) < S47RoadAnchors::HwyHalfM;
+	}
+	FVector SceneOf(US47Main* M, const FDef& D, double X, double Z)
+	{
+		return D.bRoad ? S47OpenLand::FromRoad(M->Web->Area(), X, Z) : FVector(X, 0, Z);
+	}
+	bool IndoorsNow(US47Main* M)
+	{
+		FSession& S = Session();
+		const double Now = FPlatformTime::Seconds();
+		if (Now - S.IndoorsAt >= 1.) { S.IndoorsAt = Now; S.bIndoors = FS47FieldRadio::InSaroBuilding(M) || S47FarmAnchors::PlayerIndoors(M); }
+		return S.bIndoors;
+	}
+	bool Hidden(US47Main* M) { return M->Freeform && M->Freeform->Hide && M->Freeform->Hide->Hidden(); }
+	// The player where the act wants them: on the Seat (Grow more, once it has shown), indoors or out as the Seat is, hidden for a hide.
+	bool OnItsSeat(US47Main* M, const FDef& D, double Grow)
+	{
+		double X = 0, Z = 0;
+		if (!PlayerAt(M, D, X, Z)) return false;
+		const FPlace P = PlaceOf(D);
+		const double Off = FVector2D::Distance(FVector2D(X, Z), FVector2D(P.SeatX, P.SeatZ));
+		if (D.bHide) return Grow > 0 ? true : Hidden(M) && Off <= P.SeatM + HideNearM; // (a hidden player's place is the hide's own)
+		if (Off > P.SeatM + Grow) return false;
+		if (D.bRoad) return !FS47FieldRadio::InSaroBuilding(M);
+		double SeeMin = 0, SeeMax = 0; int32 Rest = 0; bool bIn = false;
+		AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
+		if (IndoorsNow(M) != bIn) return false;
+		if (D.Act == EAct::Handprint && !FS47ArrayShot::InControlRoom(M->Player->Pos)) return false;
+		return true;
+	}
+	bool FarEnough(US47Main* M, const FDef& D)
+	{
+		double X = 0, Z = 0;
+		if (!PlayerAt(M, D, X, Z)) return false;
+		double SeeMin = 0, SeeMax = 0; int32 Rest = 0; bool bIn = false;
+		AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
+		const FPlace P = PlaceOf(D);
+		return FVector2D::Distance(FVector2D(X, Z), FVector2D(P.StageX, P.StageZ)) >= SeeMin;
+	}
+
+	// The height of what is under (X, Z) in the area shown: a trace straight down, the first visible part (as the town's).
+	double GroundAt(US47Main* M, double X, double Z, double FromY, double FallbackY, bool& bHit)
+	{
+		bHit = false;
+		UWorld* World = M && M->Web ? M->Web->GetWorld() : nullptr;
+		if (!World) return FallbackY;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47AnchorActGround), true);
+		if (M->Player) Q.AddIgnoredActor(M->Player);
+		const FVector From = S47Three::ToUE(FVector(X, FromY, Z)), To = S47Three::ToUE(FVector(X, FromY - 200., Z));
+		for (int32 K = 0; K < 8; ++K)
+		{
+			FHitResult Hit;
+			if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Q)) return FallbackY;
+			UPrimitiveComponent* C = Hit.GetComponent();
+			if (!C || (C->IsVisible() && !C->bHiddenInGame && !M->Web->OutOfArea(C))) { bHit = true; return S47Three::ToThree(Hit.ImpactPoint).Y; }
+			Q.AddIgnoredComponent(C);
+		}
+		return FallbackY;
+	}
+	// The Stage in the scene: indoors over the player's own floor; SARO's yard and array over its ground (US47Night::SaroFloorAt); the
+	// road's over the land traced from high. Ground: what is under it.
+	bool StagePoint(US47Main* M, const FDef& D, FVector& Out, FVector& OutGround, bool* bOutFound = nullptr)
+	{
+		if (!M || !M->Web || !M->Player) return false;
+		const FPlace P = PlaceOf(D);
+		double SeeMin = 0, SeeMax = 0; int32 Rest = 0; bool bIn = false;
+		AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
+		const FVector S = SceneOf(M, D, P.StageX, P.StageZ);
+		bool bFound = true;
+		double Y = M->Player->FloorY;
+		const bool bIndoorStage = !D.bRoad && bIn && D.Act != EAct::CrabCross;
+		if (D.bRoad) Y = GroundAt(M, S.X, S.Z, M->Player->FloorY + 150., M->Player->FloorY, bFound);
+		else if (!bIndoorStage) Y = US47Night::SaroFloorAt(M->Web, S.X, S.Z);
+		double Z = S.Z;
+		// the print on the glass's outer face (the table's Stage is the peek spot outside it), its height over the room's floor
+		if (D.Act == EAct::Handprint && !P.bFromMarks) Z = FS47WindowWarn::GlassZ - .05;
+		OutGround = FVector(S.X, Y, Z);
+		Out = FVector(S.X, Y + P.StageUp, Z);
+		if (bOutFound) *bOutFound = bFound;
+		return true;
+	}
+
+	// ---- the pieces, made in code (FS47Group: the engine's basic shapes, the web world's unlit masters) ----
+	UMaterialInstanceDynamic* Glow(FS47Group& G, const FLinearColor& C)
+	{
+		UMaterialInstanceDynamic* Mi = G.Basic(C, TEXT("M_WebGlow"));
+		if (Mi) Mi->SetScalarParameterValue(TEXT("Brightness"), 0.f);
+		return Mi;
+	}
+	// A tall one, built facing -z from the feet (as the town's): long legs, a narrow body, long arms, a small head; two glints (bEyes).
+	FS47Node* Figure(FS47Group& G, FAct& A, double Scale, const FLinearColor& Skin, bool bEyes)
+	{
+		UMaterialInstanceDynamic* Body = G.Basic(Skin);
+		FS47Node* B = G.Group(&G.Root(), FVector::ZeroVector, FVector::ZeroVector, FVector(Scale));
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const double Sd = K ? 1 : -1;
+			G.Box(B, .11, 1.1, .12, Body, FVector(Sd * .09, .55, 0));
+			G.Box(B, .07, .95, .08, Body, FVector(Sd * .25, 1.32, .02), FVector(0, 0, Sd * .06));
+		}
+		G.Capsule(B, .16, .55, Body, FVector(0, 1.45, 0));
+		G.Box(B, .06, .18, .06, Body, FVector(0, 1.98, 0));
+		G.Sphere(B, .12, Body, FVector(0, 2.17, -.01), FVector(.9, 1.25, 1));
+		if (bEyes)
+			if (UMaterialInstanceDynamic* Gl = Glow(G, FLinearColor(1.f, .98f, .95f)))
+			{
+				A.Glows.Add(Gl);
+				for (int32 K = 0; K < 2; ++K)
+					if (FS47Node* S = G.Sprite(B, Gl, FVector(K ? .045 : -.045, 2.19, -.12))) G.SpriteSize(S, .035, .035);
+			}
+		return B;
+	}
+	// A small dark body with a few dim lamps round its rim and a faint glow under it, and (Halo > 0) a soft glow round it that reads far off.
+	FS47Node* SmallCraft(FS47Group& G, FAct& A, double R, const FLinearColor& LampC, double Halo)
+	{
+		UMaterialInstanceDynamic* Black = G.Basic(FLinearColor(.005f, .005f, .007f));
+		FS47Node* N = G.Group(&G.Root());
+		G.Sphere(N, R, Black, FVector::ZeroVector, FVector(1, .28, .92));
+		G.Sphere(N, R * .4, Black, FVector(R * .18, R * .15, -R * .08), FVector(1, .7, .85));
+		if (UMaterialInstanceDynamic* Gl = Glow(G, LampC))
+		{
+			A.Glows.Add(Gl);
+			static const double Uneven[] = { .3, 1.6, 2.4, 4.0, 5.2 };
+			for (int32 K = 0; K < 5; ++K)
+			{
+				if (K == 3) continue; // (one out)
+				if (FS47Node* S = G.Sprite(N, Gl, FVector(FMath::Cos(Uneven[K]) * R * 1.01, -R * .05, FMath::Sin(Uneven[K]) * R * 1.01))) G.SpriteSize(S, R * .3, R * .3);
+			}
+			if (Halo > 0)
+				if (FS47Node* S = G.Sprite(N, Gl, FVector(0, -R * .1, 0))) G.SpriteSize(S, Halo, Halo);
+		}
+		if (UMaterialInstanceDynamic* Gu = Glow(G, FLinearColor(.75f, .82f, 1.f)))
+		{
+			A.Glows.Add(Gu);
+			if (FS47Node* S = G.Sprite(N, Gu, FVector(0, -R * .32, 0))) G.SpriteSize(S, R * .8, R * .8);
+		}
+		A.Parts.Add(N);
+		return N;
+	}
+	UPointLightComponent* MakeLamp(US47Main* M, const FLinearColor& C, double Lumens, double ReachM, bool bShadows)
+	{
+		AS47Web* W = M ? M->Web.Get() : nullptr;
+		if (!W) return nullptr;
+		UPointLightComponent* L = NewObject<UPointLightComponent>(W);
+		L->SetupAttachment(W->GetRootComponent());
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(float(Lumens));
+		L->SetLightColor(C);
+		L->SetAttenuationRadius(float(ReachM * 100.));
+		L->SetCastShadows(bShadows);
+		L->SetSourceRadius(15.f);
+		L->RegisterComponent();
+		return L;
+	}
+	void Drop(TWeakObjectPtr<UPointLightComponent>& L) { if (UPointLightComponent* C = L.Get()) C->DestroyComponent(); L.Reset(); }
+	void SetBright(FAct& A, double K) { for (UMaterialInstanceDynamic* Gl : A.Glows) if (Gl) Gl->SetScalarParameterValue(TEXT("Brightness"), float(FMath::Max(0., K))); }
+	void Clear(FAct& A)
+	{
+		A.Gaze.End();
+		Drop(A.Lamp);
+		Drop(A.Rim);
+		A.Parts.Reset(); A.Glows.Reset(); A.Body = nullptr;
+		A.G.Reset();
+		A.Phase = EPhase::None;
+	}
+	void Lit(FAct& A, bool bOn)
+	{
+		if (UPointLightComponent* L = A.Lamp.Get()) L->SetVisibility(bOn);
+		if (UPointLightComponent* L = A.Rim.Get()) L->SetVisibility(bOn);
+	}
+	FVector Flat(const FVector& V) { return FVector(V.X, 0, V.Z).GetSafeNormal(); }
+	double YawTo(const FVector& From, const FVector& To) { return FMath::Atan2(-(To.X - From.X), -(To.Z - From.Z)); } // (a body built facing -z)
+
+	// ---- one act ----
+	void Build(US47Main* M, FAct& A)
+	{
+		const FDef& D = Def(A.Kind);
+		A.G = MakeUnique<FS47Group>(M->Web.Get(), FString::Printf(TEXT("S47AnchorAct_%d"), int32(A.Kind)));
+		FS47Group& G = *A.G;
+		const FLinearColor Cold(.82f, .9f, 1.f), Warm(1.f, .78f, .5f), Black(.004f, .004f, .005f), Pale(.42f, .43f, .45f);
+		switch (D.Act)
+		{
+		case EAct::Handprint:
+		{
+			// a hand flat on the glass from outside, high up, in the dew: a palm, four fingers a little apart, a thumb; pale on the dark pane
+			UMaterialInstanceDynamic* Dew = G.Basic(FLinearColor(.16f, .17f, .18f));
+			A.Body = G.Group(&G.Root());
+			const auto Bx = [&](double W, double H, double X, double Y, double Roll) { G.Box(A.Body, W, H, .004, Dew, FVector(X, Y, 0), FVector(0, 0, Roll)); };
+			Bx(.11, .12, 0, 0, .03);
+			Bx(.022, .085, -.042, .105, .08); Bx(.024, .1, -.014, .115, .02); Bx(.024, .095, .014, .112, -.03); Bx(.02, .075, .04, .098, -.1);
+			Bx(.024, .07, .072, -.005, -.7);
+			Bx(.02, .03, -.03, -.07, .2); // (the heel of the hand dragged a little)
+			break;
+		}
+		case EAct::MarkInSky:
+			for (int32 I = 0; I < 3; ++I) SmallCraft(G, A, 3.5, I == 2 ? FLinearColor(1.f, .55f, .22f) : Cold, 22.);
+			break;
+		case EAct::CrabCross:
+		{
+			// low and wide, many thin legs; a dim cold lamp over it (the dish's own work light) so its edge reads 80 m out
+			UMaterialInstanceDynamic* Dark = G.Basic(Black);
+			A.Body = G.Group(&G.Root());
+			G.Sphere(A.Body, .9, Dark, FVector(0, .75, 0), FVector(1.5, .45, 1));
+			G.Sphere(A.Body, .35, Dark, FVector(0, .85, -1.05), FVector(1.2, .6, .8));
+			for (int32 K = 0; K < 6; ++K)
+			{
+				const double Sd = K % 2 ? 1 : -1, Zk = (K / 2 - 1) * .6;
+				FS47Node* Leg = G.Group(A.Body, FVector(Sd * 1.1, .8, Zk), FVector(0, 0, -Sd * .9));
+				G.Box(Leg, .07, 1.3, .07, Dark, FVector(0, -.6, 0));
+				A.Parts.Add(Leg);
+			}
+			if (UPointLightComponent* L = MakeLamp(M, Cold, 2600., 14., true)) A.Lamp = L;
+			break;
+		}
+		case EAct::DoorStand:
+		case EAct::NookPass:
+			A.Body = Figure(G, A, 1.06, Black, true);
+			// the corridor's dim light behind it, so its edge reads against the doorway
+			if (UPointLightComponent* L = MakeLamp(M, Warm, 140., 2.6, true)) A.Rim = L;
+			break;
+		case EAct::WorkLamp:
+		{
+			// a work lamp on a stand (three legs, a pole, a box head), warm and flickering; the pale one at the edge of its light
+			UMaterialInstanceDynamic* Steel = G.Basic(FLinearColor(.05f, .05f, .05f));
+			FS47Node* Stand = G.Group(&G.Root());
+			for (int32 K = 0; K < 3; ++K) G.Box(Stand, .03, .9, .03, Steel, FVector(FMath::Cos(K * 2.1) * .25, .4, FMath::Sin(K * 2.1) * .25), FVector(FMath::Sin(K * 2.1) * .3, 0, -FMath::Cos(K * 2.1) * .3));
+			G.Box(Stand, .035, 1.3, .035, Steel, FVector(0, 1.4, 0));
+			G.Box(Stand, .3, .22, .18, Steel, FVector(0, 2.05, 0));
+			if (UMaterialInstanceDynamic* Gl = Glow(G, FLinearColor(1.f, .82f, .55f)))
+			{
+				A.Glows.Add(Gl);
+				if (FS47Node* S = G.Sprite(Stand, Gl, FVector(0, 2.02, -.1))) G.SpriteSize(S, .5, .4);
+			}
+			A.Parts.Add(Stand);
+			A.Body = Figure(G, A, 1.02, Pale, true);
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .84f, .6f), 3800., 11., true)) A.Lamp = L;
+			break;
+		}
+		case EAct::Handset:
+		{
+			// the handset hanging off its hook on its cord, swinging; dark
+			UMaterialInstanceDynamic* Bk = G.Basic(FLinearColor(.02f, .02f, .02f));
+			FS47Node* Pivot = G.Group(&G.Root());
+			G.Box(Pivot, .008, .55, .008, Bk, FVector(0, -.275, 0));
+			FS47Node* Hs = G.Group(Pivot, FVector(0, -.62, 0));
+			G.Box(Hs, .05, .2, .045, Bk, FVector::ZeroVector);
+			G.Box(Hs, .07, .055, .06, Bk, FVector(0, .1, -.02));
+			G.Box(Hs, .07, .055, .06, Bk, FVector(0, -.1, -.02));
+			A.Parts.Add(Pivot);
+			A.Body = Hs;
+			break;
+		}
+		case EAct::GlowBehind:
+			if (UMaterialInstanceDynamic* Gl = Glow(G, FLinearColor(.7f, .85f, 1.f)))
+			{
+				A.Glows.Add(Gl);
+				FS47Node* N = G.Group(&G.Root());
+				if (FS47Node* S = G.Sprite(N, Gl, FVector::ZeroVector)) G.SpriteSize(S, 70, 40);
+				if (FS47Node* S = G.Sprite(N, Gl, FVector(0, 6, 0))) G.SpriteSize(S, 30, 22);
+				A.Parts.Add(N);
+			}
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.72f, .86f, 1.f), 150000., 160., true)) A.Lamp = L;
+			break;
+		case EAct::WagonSearch:
+			SmallCraft(G, A, 2.4, FLinearColor(1.f, .55f, .22f), 8.);
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.86f, .92f, 1.f), 9000., 22., true)) A.Lamp = L;
+			break;
+		case EAct::WagonLights:
+		{
+			// two headlights at the wagon's end (warm, low), and the light they throw toward the road
+			if (UMaterialInstanceDynamic* Gl = Glow(G, FLinearColor(1.f, .86f, .62f)))
+			{
+				A.Glows.Add(Gl);
+				FS47Node* N = G.Group(&G.Root());
+				for (int32 K = 0; K < 2; ++K) if (FS47Node* S = G.Sprite(N, Gl, FVector(K ? .7 : -.7, 0, 0))) G.SpriteSize(S, 1.6, 1.2);
+				A.Parts.Add(N);
+			}
+			A.Body = Figure(G, A, 1.08, Black, true);
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .86f, .62f), 12000., 34., true)) A.Lamp = L;
+			break;
+		}
+		case EAct::LightRises:
+			SmallCraft(G, A, 4.5, FLinearColor(1.f, .93f, .82f), 26.);
+			break;
+		case EAct::RiseFigure:
+			A.Body = Figure(G, A, 1.15, Pale, false); // (turned away: no glints)
+			if (UPointLightComponent* L = MakeLamp(M, FLinearColor(.7f, .8f, 1.f), 5000., 9., false)) A.Rim = L;
+			break;
+		default: break;
+		}
+		G.AddToScene();
+	}
+
+	void Pose(US47Main* M, FAct& A, double Dt)
+	{
+		if (!A.G) return;
+		const FDef& D = Def(A.Kind);
+		FS47Group& G = *A.G;
+		const double In = FMath::Clamp(A.Age / 2., 0., 1.);
+		const double Out = A.Phase == EPhase::Going ? FMath::Clamp(1. - A.GoAge / FMath::Max(.1, D.GoS), 0., 1.) : 1.;
+		const double Breath = .85 + .15 * FMath::Sin(A.Age * 1.7) * FMath::Sin(A.Age * .43 + 1.);
+		const FVector ToSeat = Flat(A.Seat - A.Stage);
+		const FVector Along(ToSeat.Z, 0, -ToSeat.X);
+		const FVector Feet(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z);
+		const bool bSeen = A.W.Shown >= 0;
+		switch (D.Act)
+		{
+		case EAct::Handprint:
+			A.Drawn = A.Stage;
+			G.Root().Position = A.Stage;
+			G.Root().Rotation = FVector(0, FMath::Atan2(ToSeat.X, ToSeat.Z), 0);
+			G.Root().Scale = FVector(FMath::Max(.01, Out)); // (drying in from its edges)
+			G.Root().Apply();
+			break;
+		case EAct::MarkInSky:
+			for (int32 I = 0; I < A.Parts.Num(); ++I)
+			{
+				FVector At = A.Stage + Along * ((I - 1) * 28.) + FVector(0, I == 1 ? 22. : 0., 0) + FVector(0, .8 * FMath::Sin(A.Age * .5 + I), 0);
+				if (A.Phase == EPhase::Going && I == 2) At.Y -= 9. * A.GoAge * A.GoAge; // (the fourth that falls: the warm one)
+				A.Parts[I]->Position = At; A.Parts[I]->Rotation = FVector(0, A.Age * .3 + I, 0); A.Parts[I]->Apply();
+				if (I == 0) A.Drawn = At;
+			}
+			SetBright(A, 1.3 * Breath * In * (A.Phase == EPhase::Going ? FMath::Max(Out, .3) : 1.));
+			break;
+		case EAct::CrabCross:
+		{
+			if (!bSeen || A.Phase == EPhase::Going) A.Walk += Dt * CrabSpeed;
+			FVector At = A.Ground + Along * (A.Walk - CrabHalfM);
+			if (A.Phase == EPhase::Going) At.Y -= FMath::Min(2.2, A.GoAge * .8);
+			A.Drawn = At;
+			G.Root().Position = At;
+			G.Root().Rotation = FVector(0, FMath::Atan2(-Along.X, -Along.Z), 0);
+			G.Root().Apply();
+			for (int32 I = 0; I < A.Parts.Num(); ++I)
+			{
+				const double Sd = I % 2 ? 1 : -1;
+				const double Step = (!bSeen || A.Phase == EPhase::Going) ? .25 * FMath::Sin(A.Age * 5. + I * 1.3) : 0.;
+				A.Parts[I]->Rotation = FVector(Step, 0, -Sd * .9); A.Parts[I]->Apply();
+			}
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Ground + FVector(0, 7, 0) - ToSeat * 2.)); L->SetIntensity(float(2600. * In)); }
+			break;
+		}
+		case EAct::DoorStand:
+		case EAct::NookPass:
+		{
+			FVector At = A.Ground;
+			double Yaw = D.Act == EAct::DoorStand ? YawTo(At, Feet) : FMath::Atan2(-Along.X, -Along.Z);
+			if (A.Phase == EPhase::Going)
+				At += D.Act == EAct::DoorStand ? -ToSeat * FMath::Min(1.4, A.GoAge * 1.2) : Along * (A.GoAge * 1.1);
+			A.Drawn = At;
+			G.Root().Position = At;
+			G.Root().Rotation = FVector(0, Yaw, 0);
+			G.Root().Apply();
+			if (UPointLightComponent* L = A.Rim.Get()) L->SetWorldLocation(S47Three::ToUE(At - ToSeat * .6 + FVector(0, 1.9, 0)));
+			SetBright(A, .9);
+			break;
+		}
+		case EAct::WorkLamp:
+		{
+			// the lamp flickers: a steady flutter and now and then a dip; going, it gutters out
+			const double Flick = .78 + .14 * FMath::Sin(A.Age * 23.) * FMath::Sin(A.Age * 7.3) + (FMath::Fmod(A.Age, 4.7) < .12 ? -.5 : 0.);
+			const double K = A.Phase == EPhase::Going ? 0. : FMath::Max(0., Flick) * In;
+			// (the root stays at the scene's origin: the stand at the lamp's foot, the pale one LampEdgeM past it, turned to the player)
+			const FVector Edge = A.Ground - ToSeat * LampEdgeM;
+			A.Drawn = Edge;
+			if (A.Parts.Num()) { A.Parts[0]->Position = A.Ground; A.Parts[0]->Apply(); }
+			A.Body->Position = Edge;
+			A.Body->Rotation = FVector(0, YawTo(Edge, Feet), 0);
+			A.Body->Apply();
+			G.Root().Apply();
+			SetBright(A, 1.2 * K);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(A.Ground + FVector(0, 2., 0) - ToSeat * .25)); L->SetIntensity(float(3800. * K)); }
+			break;
+		}
+		case EAct::Handset:
+		{
+			if (!bSeen && A.Phase != EPhase::Going) A.Swing = SwingAt(A.Age);
+			else A.Swing *= FMath::Max(0., 1. - Dt * 3.);
+			A.Drawn = A.Stage + FVector(0, -.62, 0);
+			G.Root().Position = A.Stage;
+			G.Root().Rotation = FVector(0, FMath::Atan2(ToSeat.X, ToSeat.Z), 0);
+			G.Root().Apply();
+			if (A.Parts.Num())
+			{
+				A.Parts[0]->Rotation = FVector(0, 0, A.Swing);
+				A.Parts[0]->Scale = FVector(1, A.Phase == EPhase::Going ? FMath::Max(.05, Out) : 1., 1); // (drawn up onto its hook)
+				A.Parts[0]->Apply();
+			}
+			break;
+		}
+		case EAct::GlowBehind:
+		{
+			const FVector At = FVector(A.Ground.X, A.Ground.Y + 4., A.Ground.Z) - ToSeat * GlowBehindM;
+			A.Drawn = A.Stage;
+			if (A.Parts.Num()) { A.Parts[0]->Position = At; A.Parts[0]->Apply(); }
+			const double K = In * Out * (.8 + .2 * FMath::Sin(A.Age * .7));
+			SetBright(A, 1.1 * K);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(At + FVector(0, 6, 0))); L->SetIntensity(float(150000. * K)); }
+			break;
+		}
+		case EAct::WagonSearch:
+		{
+			const double An = A.Age * .35;
+			FVector At = A.Ground + FVector(FMath::Cos(An) * CircleM, CircleUpM, FMath::Sin(An) * CircleM);
+			if (A.Phase == EPhase::Going) At.Y += 10. * A.GoAge * A.GoAge;
+			A.Drawn = At;
+			if (A.Parts.Num()) { A.Parts[0]->Position = At; A.Parts[0]->Rotation = FVector(0, A.Age * .4, 0); A.Parts[0]->Apply(); }
+			SetBright(A, Breath * In);
+			// the lamp under it searching the ground round the wagon, a little inside the craft's circle
+			if (UPointLightComponent* L = A.Lamp.Get())
+			{
+				L->SetWorldLocation(S47Three::ToUE(A.Ground + FVector(FMath::Cos(An - .3) * CircleM * .6, 3., FMath::Sin(An - .3) * CircleM * .6)));
+				L->SetIntensity(float(9000. * In * Out));
+			}
+			break;
+		}
+		case EAct::WagonLights:
+		{
+			const FVector Front = A.Ground + ToSeat * 2.6;
+			if (A.Parts.Num()) { A.Parts[0]->Position = Front + FVector(0, .9, 0); A.Parts[0]->Rotation = FVector(0, FMath::Atan2(ToSeat.X, ToSeat.Z), 0); A.Parts[0]->Apply(); }
+			const FVector At = WalkIn(Front + ToSeat * 3., Along, 7., A.Age, 4.5);
+			A.Drawn = At;
+			A.Body->Position = At; A.Body->Rotation = FVector(0, YawTo(At, A.Seat), 0); A.Body->Apply();
+			G.Root().Apply();
+			SetBright(A, 1.4 * In);
+			if (UPointLightComponent* L = A.Lamp.Get()) { L->SetWorldLocation(S47Three::ToUE(Front + ToSeat * 1. + FVector(0, 1.1, 0))); L->SetIntensity(float(12000. * In)); }
+			break;
+		}
+		case EAct::LightRises:
+		{
+			const double Rise = FMath::SmoothStep(0., RiseS, A.Age);
+			FVector At = A.Ground + FVector(0, FMath::Lerp(4., A.Stage.Y - A.Ground.Y, Rise), 0);
+			if (A.Phase == EPhase::Going) At += FVector(-25. * A.GoAge, -6. * A.GoAge * A.GoAge, 0);
+			A.Drawn = At;
+			if (A.Parts.Num()) { A.Parts[0]->Position = At; A.Parts[0]->Rotation = FVector(0, A.Age * .25, 0); A.Parts[0]->Apply(); }
+			SetBright(A, 1.3 * Breath * In * Out);
+			break;
+		}
+		case EAct::RiseFigure:
+		{
+			A.Drawn = A.Ground;
+			G.Root().Position = A.Ground;
+			G.Root().Rotation = FVector(0, YawTo(A.Ground, A.Seat) + UE_DOUBLE_PI, 0); // (turned away from the road)
+			G.Root().Apply();
+			if (UPointLightComponent* L = A.Rim.Get()) L->SetWorldLocation(S47Three::ToUE(A.Ground - ToSeat * 1.4 + FVector(0, 2.2, 0)));
+			break;
+		}
+		default: break;
+		}
+	}
+
+	// The gaze points of what is up now (the scene's terms).
+	void Points(const FAct& A, FVector (&Out)[3])
+	{
+		const FDef& D = Def(A.Kind);
+		if (D.bFigure && D.Act != EAct::CrabCross)
+		{
+			const double H = D.Act == EAct::RiseFigure ? 2.5 : 2.3;
+			Out[0] = A.Drawn + FVector(0, .2, 0); Out[1] = A.Drawn + FVector(0, H * .52, 0); Out[2] = A.Drawn + FVector(0, H * .93, 0);
+			return;
+		}
+		switch (D.Act)
+		{
+		case EAct::Handprint: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .08, 0); Out[2] = A.Drawn - FVector(0, .05, 0); return;
+		case EAct::CrabCross: Out[0] = A.Drawn + FVector(0, .3, 0); Out[1] = A.Drawn + FVector(0, .8, 0); Out[2] = A.Drawn + FVector(0, 1.1, 0); return;
+		case EAct::Handset: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .3, 0); Out[2] = A.Stage; return;
+		case EAct::GlowBehind: Out[0] = A.Stage; Out[1] = A.Stage - FVector(0, 6, 0); Out[2] = A.Stage + FVector(0, 4, 0); return;
+		default: Out[0] = A.Drawn; Out[1] = A.Drawn + FVector(0, .6, 0); Out[2] = A.Drawn - FVector(0, .6, 0); return;
+		}
+	}
+	S47Gaze::FSight SightOf(US47Main* M, const FVector (&Pts)[3], double ConeDeg, double RangeM)
+	{
+		const AS47Web* Web = M->Web;
+		FVector Ue[3];
+		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
+		S47Gaze::FSight S = S47Gaze::Sees(M->Player->EyeUE(), M->Player->ForwardUE(), TArrayView<const FVector>(Ue, 3), ConeDeg, RangeM * 100.,
+			[Web](const FVector& From, const FVector& To) { return S47Gaze::ClearTo(Web, From, To, TArrayView<UPrimitiveComponent* const>(), 120.); });
+		S.Dist /= 100.;
+		return S;
+	}
+	const TCHAR* KindOf(const FDef& D)
+	{
+		if (D.Act == EAct::Handset) return TEXT("sound");
+		if (D.Act == EAct::Handprint) return TEXT("mark");
+		return D.bFigure ? TEXT("figure") : TEXT("light");
+	}
+	bool FarLight(EAct K) { return K == EAct::MarkInSky || K == EAct::GlowBehind || K == EAct::WagonSearch || K == EAct::LightRises; }
+	// Gone the first frame it is not looked at, once going (as the town's figure in the doorway).
+	bool GoesUnseen(EAct K) { return K == EAct::DoorStand || K == EAct::WagonLights || K == EAct::RiseFigure; }
+
+	void SayResolve(US47Main* M, const FDef& D)
+	{
+		FSession& S = Session();
+		const int32 I = int32(D.Act);
+		if (S.bSaid[I]) return;
+		S.bSaid[I] = true;
+		const FPlace P = PlaceOf(D);
+		FVector St, Gr;
+		bool bFound = false;
+		StagePoint(M, D, St, Gr, &bFound);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: act %s: Seat %.1f %.1f r %.0f, Stage %.1f %.1f, %.2f up (%s), %.0f m apart (%s)"), D.Id, ActName(D.Act), P.SeatX, P.SeatZ, P.SeatM,
+			P.StageX, P.StageZ, St.Y, bFound ? TEXT("ground found") : TEXT("ground MISSING"), FVector2D::Distance(FVector2D(P.SeatX, P.SeatZ), FVector2D(P.StageX, P.StageZ)),
+			P.bFromMarks ? TEXT("from the marks") : D.bRoad ? TEXT("road-local, the road's table") : TEXT("SARO's scene, the station's table"));
+	}
+
+	void End(FAct& A, const TCHAR* Why)
+	{
+		if (A.Phase == EPhase::None) return;
+		const FDef& D = Def(A.Kind);
+		const bool bShown = A.Phase != EPhase::Pending;
+		const S47Gaze::EVerdict V = A.Gaze.bActive ? A.Gaze.Verdict() : S47Gaze::EVerdict::Missed;
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: over (%s; %s after %.1f s)"), D.Id, Why, bShown ? S47Gaze::VerdictName(V) : TEXT("never shown"), A.Age);
+		Clear(A);
+	}
+
+	// The hiss from the handset: a short placed breath of the radio's noise, low, every few seconds while it swings.
+	void Hiss(US47Main* M, const FVector& At)
+	{
+		if (!M || !M->Audio) return;
+		FS47Sound O; O.Gain = .12f; O.Rate = .7f; O.Lp = 1500.f; O.At = At; O.Dur = 1.4f;
+		M->Audio->Sfx(TEXT("alienRadio"), O);
+	}
+	void StepSound(US47Main* M, const FVector& At, float Rate)
+	{
+		if (!M || !M->Audio) return;
+		FS47Sound O; O.Gain = .3f; O.Rate = Rate; O.At = At;
+		M->Audio->Sfx(TEXT("stepConcrete0"), O);
+	}
+}
+
+const TCHAR* S47AnchorActs::ActName(EAct A)
+{
+	switch (A)
+	{
+	case EAct::Handprint: return TEXT("handprint on the glass");
+	case EAct::MarkInSky: return TEXT("three lights low in the west");
+	case EAct::CrabCross: return TEXT("the low one crossing the array");
+	case EAct::DoorStand: return TEXT("figure in the doorway");
+	case EAct::NookPass: return TEXT("figure passing the way in");
+	case EAct::WorkLamp: return TEXT("work lamp and the pale one at its edge");
+	case EAct::Handset: return TEXT("handset off its hook");
+	case EAct::GlowBehind: return TEXT("glow behind the windmill");
+	case EAct::WagonSearch: return TEXT("light searching round the wagon");
+	case EAct::WagonLights: return TEXT("headlights on the wagon");
+	case EAct::LightRises: return TEXT("light rising before the mesa");
+	case EAct::RiseFigure: return TEXT("tall one on the rise");
+	default: return TEXT("?");
+	}
+}
+
+TArrayView<const S47AnchorActs::FDef> S47AnchorActs::All() { return TArrayView<const FDef>(S47AnchorActsLocal::Defs, int32(EAct::Num)); }
+const S47AnchorActs::FDef& S47AnchorActs::Def(EAct A) { return S47AnchorActsLocal::Defs[FMath::Clamp(int32(A), 0, int32(EAct::Num) - 1)]; }
+const S47AnchorActs::FDef* S47AnchorActs::FindKey(const FString& Key)
+{
+	for (const FDef& D : All()) if (Key == D.Key) return &D;
+	return nullptr;
+}
+
+bool S47AnchorActs::On(const FDef& D)
+{
+	if (S47AnchorActsLocal::TestOffFlag()) return false;
+	return D.bRoad ? S47RoadAnchors::On() : S47SaroAnchors::On();
+}
+void S47AnchorActs::TestOff(bool bOff) { S47AnchorActsLocal::TestOffFlag() = bOff; }
+
+void S47AnchorActs::AnchorNumbers(const FDef& D, double& OutSeeMin, double& OutSeeMax, int32& OutRest, bool& bOutIndoors)
+{
+	if (D.bRoad)
+	{
+		const S47RoadAnchors::FDef& R = S47RoadAnchors::Def(S47RoadAnchors::EAnchor(D.Anchor));
+		OutSeeMin = R.SeeMin; OutSeeMax = R.SeeMax; OutRest = R.RestNights; bOutIndoors = false;
+		return;
+	}
+	const S47SaroAnchors::FDef& S = S47SaroAnchors::Def(S47SaroAnchors::EAnchor(D.Anchor));
+	OutSeeMin = S.SeeMin; OutSeeMax = S.SeeMax; OutRest = S.RestNights; bOutIndoors = S.bSeatIndoors;
+}
+
+double S47AnchorActs::NightHourOf(double HourOfDay) { return HourOfDay < 8 ? HourOfDay + 24 : HourOfDay; }
+
+bool S47AnchorActs::ItsNight(const FDef& D, int32 Night)
+{
+	for (int32 I = 0; I < MaxNights && D.Nights[I] > 0; ++I) if (D.Nights[I] == Night) return true;
+	return false;
+}
+
+bool S47AnchorActs::OpenOn(const FDef& D, int32 Night, double HourOfDay)
+{
+	if (!ItsNight(D, Night)) return false;
+	const double H = NightHourOf(HourOfDay);
+	if (H < D.FromHour || H >= D.UntilHour) return false;
+	if (D.bFigure && (Night < 5 || H < 22)) return false; // (Tom 17 and 22 Nov: near contact never before night 5 nor 22:00)
+	return true;
+}
+
+bool S47AnchorActs::Free(EAct A, int32 Seed, int32 Night)
+{
+	const FDef& D = Def(A);
+	const S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	if (U.Seed == Seed && U.Night[int32(A)] == Night && Night > 0) return false;
+	return D.bRoad ? S47RoadAnchors::Free(S47RoadAnchors::EAnchor(D.Anchor), Seed, Night) : S47SaroAnchors::Free(S47SaroAnchors::EAnchor(D.Anchor), Seed, Night);
+}
+
+void S47AnchorActs::Use(EAct A, int32 Seed, int32 Night)
+{
+	const FDef& D = Def(A);
+	S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	if (U.Seed != Seed) { U = S47AnchorActsLocal::FUse(); U.Seed = Seed; }
+	U.Night[int32(A)] = Night;
+	if (D.bRoad) S47RoadAnchors::Use(S47RoadAnchors::EAnchor(D.Anchor), Seed, Night);
+	else S47SaroAnchors::Use(S47SaroAnchors::EAnchor(D.Anchor), Seed, Night);
+}
+
+bool S47AnchorActs::CostFor(const FString& What, int32& OutPoints, int32& OutEarliest)
+{
+	const FDef* D = FindKey(What);
+	if (!D) return false;
+	OutPoints = D->Cost;
+	OutEarliest = D->Nights[0];
+	return true;
+}
+
+FVector S47AnchorActs::WalkIn(const FVector& Front, const FVector& Along, double SideM, double T, double WalkS)
+{
+	const double K = FMath::SmoothStep(0., FMath::Max(.1, WalkS), T);
+	return Front + Along * (SideM * (1. - K));
+}
+
+double S47AnchorActs::SwingAt(double T) { return .32 * FMath::Sin(T * 2.3) + .05 * FMath::Sin(T * 5.1 + 1.); }
+
+bool S47AnchorActs::MayArrive(US47Main* M, EAct K, int32 Night, double HourOfDay)
+{
+	using namespace S47AnchorActsLocal;
+	const FDef& D = Def(K);
+	if (!M || !M->Freeform || !M->Player || !M->Web || !On(D) || !OpenOn(D, Night, HourOfDay) || !Free(K, M->Freeform->Seed(), Night)) return false;
+	if (!OnItsSeat(M, D, 0) || !FarEnough(M, D)) return false;
+	const S47LoudSlots::FNight& B = S47LoudSlots::Tonight();
+	return !S47LoudSlots::On() || B.Night != Night || B.May(S47LoudSlots::ESys::Glimpse, D.Key, NightHourOf(HourOfDay), false);
+}
+
+bool S47AnchorActs::StageScene(US47Main* M, EAct A, FVector& Out)
+{
+	using namespace S47AnchorActsLocal;
+	if (!M || !M->Web || !M->Player) return false;
+	const FDef& D = Def(A);
+	if (D.bRoad ? !S47OpenLand::RoadOf(M->Web->Area(), M->Player->Pos.X, M->Player->Pos.Z, Out.X, Out.Z) : M->Web->Area() != TEXT("saro")) return false;
+	FVector Ground;
+	return StagePoint(M, D, Out, Ground);
+}
+
+const TCHAR* S47AnchorActs::HoldingNow()
+{
+	const S47AnchorActsLocal::FAct& A = S47AnchorActsLocal::Act();
+	return A.Phase == S47AnchorActsLocal::EPhase::None ? nullptr : Def(A.Kind).Id;
+}
+
+bool S47AnchorActs::ShownAt(FVector& Out)
+{
+	const S47AnchorActsLocal::FAct& A = S47AnchorActsLocal::Act();
+	if (A.Phase != S47AnchorActsLocal::EPhase::Shown && A.Phase != S47AnchorActsLocal::EPhase::Going) return false;
+	Out = A.Drawn;
+	if (Def(A.Kind).bFigure && A.Kind != EAct::CrabCross) Out.Y += 1.25;
+	return true;
+}
+
+void S47AnchorActs::StepFrame(US47Main* M, double Dt)
+{
+	using namespace S47AnchorActsLocal;
+	FAct& A = Act();
+	FS47FreeformSession* F = Live(M);
+	if (!F)
+	{
+		if (A.Phase != EPhase::None) End(A, TEXT("not in play"));
+		return;
+	}
+	if (A.Phase != EPhase::None && !On(Def(A.Kind))) { End(A, Def(A.Kind).bRoad ? TEXT("s47.anchor.Road 0") : TEXT("s47.anchor.Saro 0")); return; }
+	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
+	if (F->Held() || M->ModalOpen()) Dt = 0; // (a pause, a menu or a paper stops its clocks; it never lets an act go)
+	const int32 Night = FS47FreeformSession::NightOf(F->Clock()), Seed = F->Seed();
+	const double Hour = HourOf(F->Clock());
+	const double LoudHour = FS47Happenings::NightHour(F->Clock());
+
+	// ---- no act up: the Seats ----
+	if (A.Phase == EPhase::None)
+	{
+		for (const FDef& D : All())
+		{
+			if (!On(D)) continue;
+			double Px = 0, Pz = 0;
+			if (!PlayerAt(M, D, Px, Pz)) continue;
+			SayResolve(M, D);
+			if (!OpenOn(D, Night, Hour) || !Free(D.Act, Seed, Night) || !OnItsSeat(M, D, 0) || !FarEnough(M, D)) continue;
+			if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, D.Key))
+			{
+				FSession& Ss = Session();
+				if (Ss.RefusedNight[int32(D.Act)] != Night) { Ss.RefusedNight[int32(D.Act)] = Night; UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: waits on its Seat, the night's loud book says not now (%s)"), D.Id, *S47LoudSlots::Readout()); }
+				continue;
+			}
+			A = FAct();
+			A.Kind = D.Act; A.Phase = EPhase::Pending; A.Night = Night;
+			const FPlace P = PlaceOf(D);
+			const FVector Se = SceneOf(M, D, P.SeatX, P.SeatZ);
+			A.Seat = FVector(Se.X, M->Player->FloorY, Se.Z);
+			if (!StagePoint(M, D, A.Stage, A.Ground)) { A = FAct(); return; }
+			A.Drawn = A.Stage;
+			Build(M, A);
+			A.G->SetVisible(false);
+			Lit(A, false); // (nothing lit before it shows)
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the player is on the Seat, night %d %02d:%02d; its %s waits to show out of view (%s)"), D.Id, Night,
+				int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)), ActName(D.Act), P.bFromMarks ? TEXT("from the marks") : TEXT("the anchor's own table"));
+			break;
+		}
+		if (A.Phase == EPhase::None) return;
+	}
+
+	const FDef& D = Def(A.Kind);
+	double SeeMin = 0, SeeMax = 0; int32 Rest = 0; bool bIn = false;
+	AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
+	const bool bPending = A.Phase == EPhase::Pending;
+	const bool bOnSeat = OnItsSeat(M, D, bPending ? 0. : D.bRoad ? LeaveRoadM : LeaveSaroM);
+	if (!bOnSeat)
+	{
+		End(A, bPending ? TEXT("the player left the Seat before it showed; nothing spent") : TEXT("the player left the Seat"));
+		return;
+	}
+	if (A.Night != Night) { End(A, TEXT("the night is over")); return; }
+
+	FVector Pts[3];
+	if (bPending)
+	{
+		if (!OpenOn(D, Night, Hour)) { End(A, TEXT("its hours are over before it showed; nothing spent")); return; }
+		A.OnSeatFor += Dt;
+		if (!FarEnough(M, D)) return;
+		Points(A, Pts);
+		const S47Gaze::FSight Hid = SightOf(M, Pts, HiddenDeg, SeeMax * 1.6);
+		const bool bOut = !(Hid.bInCone && Hid.bClear);
+		const bool bNow = D.Act == EAct::Handset || bOut || (FarLight(D.Act) && A.OnSeatFor >= FarLightS);
+		if (!bNow) return;
+		if (!S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, D.Key)) return; // (asked again: the book may have changed)
+		S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, D.Key);
+		Use(A.Kind, Seed, Night);
+		A.Phase = EPhase::Shown; A.Age = 0;
+		A.W.Begin();
+		A.Gaze.Begin(D.Id, KindOf(D), D.bRoad ? TEXT("road") : TEXT("saro"), Night);
+		A.G->SetVisible(true);
+		Lit(A, true);
+		if (D.Act == EAct::DoorStand || D.Act == EAct::NookPass) StepSound(M, A.Ground, .55f);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: shows (%s, %.0f deg off the view%s), %.0f m from the player, waiting up to %.0f s for the gaze"), D.Id, ActName(D.Act),
+			Hid.OffDeg, bOut ? TEXT(", out of it") : TEXT(", coming up slowly"), FVector::Dist(S47Three::ToThree(M->Player->EyeUE()), A.Stage), D.WaitS);
+	}
+
+	// ---- shown, going ----
+	A.Age += Dt;
+	if (A.Phase == EPhase::Going) A.GoAge += Dt;
+	Pose(M, A, Dt);
+	Points(A, Pts);
+	const S47Gaze::FSight S = SightOf(M, Pts, S47Gaze::GlanceDeg, SeeMax * 1.6);
+	A.Gaze.Tick(Dt, S);
+	if (A.Phase == EPhase::Shown)
+	{
+		FVector Ue[3];
+		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
+		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), SeeMax * 160., 120., TArrayView<UPrimitiveComponent* const>(), !D.bRoad && !bIn && IndoorsNow(M));
+		if (D.Act == EAct::Handset && A.W.Shown < 0)
+		{
+			A.HissIn -= Dt;
+			if (A.HissIn <= 0) { A.HissIn = 5.; Hiss(M, A.Drawn); }
+		}
+		if (D.bHide && !Hidden(M))
+		{
+			A.Phase = EPhase::Going; A.GoAge = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came out of hiding)"), D.Id);
+			return;
+		}
+		if (!FarEnough(M, D))
+		{
+			A.Phase = EPhase::Going; A.GoAge = 0;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came nearer than %.0f m)"), D.Id, SeeMin);
+			return;
+		}
+		if (A.W.Step(Dt, A.Gaze.Secs, D.WaitS, D.ShowS))
+		{
+			A.Phase = EPhase::Going; A.GoAge = 0;
+			if (D.Act == EAct::NookPass) StepSound(M, A.Drawn, .6f);
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (%s after %.1f s)"), D.Id, A.W.Shown >= 0 ? TEXT("seen") : TEXT("the wait is over"), A.W.Wait);
+		}
+		return;
+	}
+	bool bGone = A.GoAge >= D.GoS;
+	if (GoesUnseen(D.Act)) bGone |= !(S.bInCone && S.bClear);
+	if (bGone) End(A, TEXT("gone"));
+}
+
+void S47AnchorActs::ResetSession()
+{
+	using namespace S47AnchorActsLocal;
+	End(Act(), TEXT("session start or Continue"));
+	Act() = FAct();
+	Session() = FSession();
+}
+
+S47J::FObj S47AnchorActs::Save()
+{
+	const S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	S47J::FObj O;
+	for (int32 I = 0; I < int32(EAct::Num); ++I)
+	{
+		if (U.Night[I] <= 0) continue;
+		if (!O.IsValid()) { O = S47J::New(); S47J::Set(O, TEXT("seed"), U.Seed); }
+		S47J::Set(O, Def(EAct(I)).Key, U.Night[I]);
+	}
+	return O;
+}
+
+void S47AnchorActs::Load(const S47J::FObj& O)
+{
+	S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	U = S47AnchorActsLocal::FUse();
+	if (!O.IsValid()) return;
+	U.Seed = S47J::Int(O, TEXT("seed"));
+	for (int32 I = 0; I < int32(EAct::Num); ++I) U.Night[I] = FMath::Max(0, S47J::Int(O, Def(EAct(I)).Key));
+}
+
+bool S47AnchorActs::SelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s anchor acts: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// the list: every anchor that was data only has an act; keys unique; ranges
+	{
+		bool bKeys = true, bRanges = true, bOrder = true, bNear = true, bAnchor = true;
+		TSet<FString> Keys;
+		TSet<FString> Ids;
+		for (int32 I = 0; I < All().Num(); ++I)
+		{
+			const FDef& D = All()[I];
+			bOrder &= int32(D.Act) == I;
+			bKeys &= !Keys.Contains(D.Key) && FindKey(D.Key) == &D && FString(D.Key).StartsWith(D.Id);
+			Keys.Add(D.Key); Ids.Add(D.Id);
+			double SeeMin = 0, SeeMax = 0; int32 Rest = 0; bool bIn = false;
+			AnchorNumbers(D, SeeMin, SeeMax, Rest, bIn);
+			const TCHAR* AnchorId = D.bRoad ? S47RoadAnchors::Def(S47RoadAnchors::EAnchor(D.Anchor)).Id : S47SaroAnchors::Def(S47SaroAnchors::EAnchor(D.Anchor)).Id;
+			const int32 FromNight = D.bRoad ? S47RoadAnchors::Def(S47RoadAnchors::EAnchor(D.Anchor)).FromNight : S47SaroAnchors::Def(S47SaroAnchors::EAnchor(D.Anchor)).FromNight;
+			const bool bWired = D.bRoad ? S47RoadAnchors::Def(S47RoadAnchors::EAnchor(D.Anchor)).bWired : S47SaroAnchors::Def(S47SaroAnchors::EAnchor(D.Anchor)).bWired;
+			bAnchor &= FString(AnchorId) == D.Id && !bWired && D.Nights[0] >= FromNight;
+			bRanges &= D.Nights[0] >= 1 && D.FromHour >= 19 && D.UntilHour > D.FromHour && D.UntilHour <= 32 && D.WaitS > 0 && D.WaitS <= 20 && D.ShowS > 0 && D.GoS > 0
+				&& D.Cost >= 1 && D.Cost <= 4 && D.Text && SeeMin < SeeMax;
+			for (int32 N = 1; N < MaxNights && D.Nights[N] > 0; ++N) bRanges &= D.Nights[N] - D.Nights[N - 1] > Rest; // (its own nights never in its rest)
+			if (D.bFigure) bNear &= D.FromHour >= 22 && D.Nights[0] >= 5 && D.Cost >= 2;
+		}
+		Check(All().Num() == 12 && bOrder && bKeys && Ids.Num() == 11, TEXT("eleven anchors that were data only (seven of SARO's, four of the road's) each have an act, wagon 23 two; keys unique"));
+		Check(bAnchor, TEXT("each act on an anchor not wired before, from the anchor's own first night"));
+		Check(bRanges, TEXT("their nights, hours (19:00 to 08:00), a wait of at most 20 s, a cost 1-4; an anchor's nights never inside its own rest"));
+		Check(bNear, TEXT("the bodies from 22:00 and night 5 at the earliest, priced 2 or more"));
+		uint32 SaroN = 0, RoadN = 0;
+		for (const FDef& D : All()) (D.bRoad ? RoadN : SaroN) |= 1u << D.Anchor;
+		Check(SaroN == ((1u << int32(S47SaroAnchors::EAnchor::Num)) - 1) - (1u << int32(S47SaroAnchors::EAnchor::CtrlWindow)) - (1u << int32(S47SaroAnchors::EAnchor::YardLampEdge)) - (1u << int32(S47SaroAnchors::EAnchor::HallServiceDoor))
+			&& RoadN == ((1u << int32(S47RoadAnchors::EAnchor::Num)) - 1) - (1u << int32(S47RoadAnchors::EAnchor::CountyBend)) - (1u << int32(S47RoadAnchors::EAnchor::Rearview)),
+			TEXT("with the wired five, every one of SARO's ten and the road's six anchors plays"));
+	}
+	// the nights and the hours
+	{
+		const FDef& Hp = Def(EAct::Handprint);
+		const FDef& Dk = Def(EAct::DoorStand);
+		const FDef& Wl = Def(EAct::WagonLights);
+		const FDef& Ph = Def(EAct::Handset);
+		const FDef& Mk = Def(EAct::MarkInSky);
+		Check(OpenOn(Hp, 14, 6.) && !OpenOn(Hp, 14, 5.) && !OpenOn(Hp, 14, 23) && !OpenOn(Hp, 13, 6), TEXT("the handprint on night 14's morning, 05:30 to 08:00"));
+		Check(OpenOn(Dk, 17, 23.5) && OpenOn(Dk, 21, 3.5) && !OpenOn(Dk, 17, 22.5) && !OpenOn(Dk, 18, 23.5) && !OpenOn(Dk, 17, 4.5), TEXT("the desk's tall one on nights 17, 21, 25, 23:00 to 04:00"));
+		Check(OpenOn(Wl, 29, 23.2) && !OpenOn(Wl, 25, 23.2) && OpenOn(Def(EAct::WagonSearch), 25, 23.2) && !OpenOn(Def(EAct::WagonSearch), 29, 23.2),
+			TEXT("wagon 23: the light searching on 25, the headlights on 29"));
+		Check(OpenOn(Ph, 19, 3.2) && OpenOn(Ph, 27, 4.2) && !OpenOn(Ph, 19, 4.6) && !OpenOn(Ph, 19, 2.9), TEXT("the handset on nights 19 and 27, 03:00 to 04:30"));
+		Check(OpenOn(Mk, 2, 22.5) && OpenOn(Mk, 13, 2.5) && !OpenOn(Mk, 13, 3.5) && !OpenOn(Mk, 3, 23), TEXT("the three lights in the west on nights 2 and 13, 22:00 to 03:00"));
+		FDef Early = Dk; Early.Nights[0] = 3; Early.Nights[1] = 0; Early.FromHour = 20;
+		Check(!OpenOn(Early, 3, 23) && ItsNight(Early, 3), TEXT("a body is never open before night 5, whatever its row says"));
+		FDef Late = Dk; Late.FromHour = 20;
+		Check(!OpenOn(Late, 17, 21.5) && OpenOn(Late, 17, 22.1), TEXT("... nor before 22:00 on its night"));
+	}
+	// cap and rest (this row once a night, the anchor's own after), save and load
+	{
+		const S47AnchorActsLocal::FUse Was = S47AnchorActsLocal::Uses();
+		const S47J::FObj SaroWas = S47SaroAnchors::Save();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		S47SaroAnchors::Load(S47J::FObj());
+		Use(EAct::DoorStand, 4711, 17);
+		const bool bCap = !Free(EAct::DoorStand, 4711, 17) && !Free(EAct::DoorStand, 4711, 20) && Free(EAct::DoorStand, 4711, 21) && Free(EAct::NookPass, 4711, 17) && Free(EAct::DoorStand, 4712, 17);
+		const S47J::FObj O = Save();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		const bool bEmpty = !Save().IsValid();
+		Load(O);
+		const bool bBack = S47AnchorActsLocal::Uses().Seed == 4711 && S47AnchorActsLocal::Uses().Night[int32(EAct::DoorStand)] == 17;
+		Load(S47J::FObj());
+		const bool bOld = S47AnchorActsLocal::Uses().Night[int32(EAct::DoorStand)] == 0;
+		S47AnchorActsLocal::Uses() = Was;
+		S47SaroAnchors::Load(SaroWas);
+		Check(bCap, TEXT("once a night, then the anchor's own rest (shared with the anchor's other uses), for its own game"));
+		Check(O.IsValid() && bEmpty && bBack && bOld, TEXT("saved by key and the game's seed; loaded back; an older save (none) frees them"));
+		int32 Pts = 0, Earliest = 0;
+		Check(CostFor(TEXT("road:wagon23:lights"), Pts, Earliest) && Pts == 2 && Earliest == 29 && CostFor(TEXT("saro:roof_west"), Pts, Earliest) && Pts == 1 && Earliest == 2
+			&& !CostFor(TEXT("saro:ctrl_window"), Pts, Earliest) && !CostFor(TEXT("town:church_tower"), Pts, Earliest),
+			TEXT("their cost in the night's budget by key (a light far off or a sound 1, a body 2, a body at SARO while hiding 3); not the wired anchors' nor the town's"));
+	}
+	// the walk into the headlights, the handset's swing
+	{
+		const FVector Front(10, 0, 20), Along(1, 0, 0);
+		const bool bWalk = WalkIn(Front, Along, 7, 0, 4.5).Equals(FVector(17, 0, 20)) && WalkIn(Front, Along, 7, 4.5, 4.5).Equals(Front) && WalkIn(Front, Along, 7, 9, 4.5).Equals(Front)
+			&& FVector::Dist(WalkIn(Front, Along, 7, 2, 4.5), Front) < 7.;
+		bool bSwing = true;
+		for (double T = 0; T < 30; T += .25) bSwing &= FMath::Abs(SwingAt(T)) <= .4;
+		Check(bWalk && bSwing && FMath::Abs(SwingAt(.7)) > .1, TEXT("the tall one walks from the side into the headlights and stops there; the handset swings at most 23 degrees"));
+	}
+	{
+		const bool bWas = S47AnchorActsLocal::TestOffFlag();
+		TestOff(true); const bool bHeldOff = !On(Def(EAct::Handprint)) && !On(Def(EAct::GlowBehind)); TestOff(bWas);
+		Check(bHeldOff, TEXT("a test holds the acts off; s47.anchor.Saro and s47.anchor.Road switch them as their anchors"));
+	}
+	return bOk;
+}

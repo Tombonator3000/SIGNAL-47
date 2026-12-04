@@ -35,7 +35,7 @@ struct FS47DirectorMark;
 //                     15 degrees of a mirror's glass for 1 s, the line from the tailgate to her clear) or straight at her, then
 //                     MirrorShowS more, then she is gone as she always was. At most WaitS; the truck stopped near her, out of the cab,
 //                     or off the highway: gone at once. One gaze line.
-// The other four are data only (NETTENE's acts that will use them are not built yet, or move with the player: see the report).
+// The other four are data here; ANCHOR-ACTS-20261204 gives each its own act on its nights (S47AnchorActs.h).
 // Cap and rest live in memory for the game being played (by its seed), as the farm's: a Continue may give an anchor once more.
 // s47.anchor.Road (1): as above. 0: the road glimpse and the woman by the road exactly as before.
 namespace S47RoadAnchors

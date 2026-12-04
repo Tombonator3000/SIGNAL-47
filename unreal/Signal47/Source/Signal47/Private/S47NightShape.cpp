@@ -10,6 +10,7 @@
 #include "S47PeakComes.h"
 #include "S47RoadAnchors.h"
 #include "S47SaroAnchors.h"
+#include "S47AnchorActs.h"
 #include "S47TownAnchors.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -128,6 +129,10 @@ namespace S47NightShapeLocal
     if(!S47TownAnchors::MayArrive(M,D.Kind,Night,H,Rx,Rz))continue; // (review: only where it could show: the church free, the book willing)
     S47NightShape::Arrived(Night,In.Clock,D.Id);return;
    }
+  // ANCHOR-ACTS-20261204: the station's and the road's anchors' own acts, each on its own nights and hours, the player on its Seat as it
+  // wants (hidden for a hide, in the truck or on foot on the highway), free tonight and the book willing: tonight's place reached
+  for(const S47AnchorActs::FDef& D:S47AnchorActs::All())
+   if(S47AnchorActs::MayArrive(M,D.Act,Night,H)){S47NightShape::Arrived(Night,In.Clock,D.Id);return;}
   // SARO's own anchors only with an act the Hive planned near this hour (else every evening at the desk would be the Peak)
   if(In.Area==TEXT("saro")&&S47SaroAnchors::On()&&ShPlanNear(Night,H))
    for(const S47SaroAnchors::FDef& D:S47SaroAnchors::All())

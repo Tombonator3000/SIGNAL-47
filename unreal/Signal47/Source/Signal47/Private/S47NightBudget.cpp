@@ -1,5 +1,6 @@
 // NIGHT-BUDGET-20261203: a point budget a night, a cost and an earliest night per kind (see the header).
 #include "S47NightBudget.h"
+#include "S47AnchorActs.h"
 #include "S47TownAnchors.h"
 #include "HAL/IConsoleManager.h"
 #include "S47Hive.h"
@@ -48,6 +49,8 @@ S47NightBudget::FCost S47NightBudget::CostOf(S47LoudSlots::ESys S,const FString&
   // ANCHOR-TOWN-20261204: Caliche's anchors claim with their id (S47TownAnchors: a sound or a light far off 1, a body or its shadow 2)
   int32 TownPts=0,TownFirst=1;
   if(S47TownAnchors::CostFor(What,TownPts,TownFirst))return Mk(TownPts,TownFirst);
+  // ANCHOR-ACTS-20261204: the station's and the road's anchors' acts claim with their key (S47AnchorActs: 1 a light far off or a sound, 2 a body, 3 one at SARO while hiding)
+  if(S47AnchorActs::CostFor(What,TownPts,TownFirst))return Mk(TownPts,TownFirst);
   return Mk(2,2);                                         // the tall one at the PC screen (S47ScreenTall: from night 2)
  }
  case ESys::Craft:return Mk(3,8);                         // the weekly close craft (from week 2)
