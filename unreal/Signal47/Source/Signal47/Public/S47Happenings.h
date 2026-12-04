@@ -630,6 +630,10 @@ public:
  // BIGNIGHT-SEEN-20261109: how long its height has waited for the player's eyes (seconds of the night), and whether it has come.
  double BigHeldFor() const;
  bool BigCameUp() const;
+ // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour, S47BigNight.cpp): the middle of the formation over the outline while it holds or
+ // withdraws (false: none now), and its state in one line (F10)
+ bool BigContourAt(FVector& Out) const;
+ FString BigContourState() const;
  double BigBearing() const{return BigAz;}
  double BigElevation() const{return BigEl;}
  const FString& BigPlaceTitle() const{return BigTitle;}

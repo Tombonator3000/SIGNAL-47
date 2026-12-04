@@ -1,5 +1,6 @@
 #include "S47DevFreeform.h"
 #include "S47DevEvents.h"
+#include "S47FarmAnchors.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmHouse.h"
 #include "S47FarmLights.h"
@@ -11,6 +12,7 @@
 #include "S47Omen.h"
 #include "S47PassCurve.h"
 #include "S47SaroBeacon.h"
+#include "S47UfoClose.h"
 #include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogS47FarmLightsDev, Log, All);
@@ -149,6 +151,47 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
  E.AddFreeform(PassGroup, TEXT("House: a pass, before, peak and after"), TEXT("21:00 (the timer's lamp on), 25 m out from the sitting room's window: pictures before, at the peak and after a made-up pass"), [View, Plan, Window, PassRun]
  {
   View(21, [Plan] { return Plan(37, 6.85, 0); }, Window, TEXT("PASS-EXPOSURE: the house, a pass"), [PassRun] { PassRun(TEXT("house")); });
+ });
+
+ // CRAFT-HORIZON-20261204 (s47.ufo.CraftHorizon, RANKING N-03): the weekly craft from the horizon, in a group of its own:
+ // "-S47DevSweepGroup=Craft horizon (T)". From the yard at 22:30 looking toward the mesa: the craft shows low over the mesa, is looked
+ // at (the view is put on it), holds 3 s, comes in and passes over. Pictures in a sweep: horizon-hold.png (on the outline), -coming.png
+ // (half way in), -over.png (the view put on it overhead), -after.png; each moment's state in the log ("S47: HORIZON <when>: craft: ...")
+ // with the pass curve's. The log has "S47: ufo close: horizon over farm:mesa_light, gaze seen 3.0s, then over".
+ static const TCHAR* const HorizonGroup = TEXT("Craft horizon (T)");
+ E.AddFreeform(HorizonGroup, TEXT("Yard: the craft over the mesa, then overhead"), TEXT("22:30 in the yard looking toward the mesa: the weekly craft shows low over it, holds while looked at, comes in and passes over (about 40 s)"), [this, View, Barn, Saro]
+ {
+  const auto Mesa = [Saro]
+  {
+   const double X = S47FarmAnchors::MesaX, Z = S47FarmAnchors::MesaZ;
+   return Saro(FVector(X, S47FarmWorld::FloorRoad(S47FarmAnchors::FarmSeatX, S47FarmAnchors::FarmSeatZ) + 60, Z)); // (the yard's ground: the view first, the craft itself a second later)
+  };
+  View(22.5, [Barn] { return Barn(4, -26, 0); }, Mesa, TEXT("CRAFT-HORIZON: the yard, toward the mesa"), [this]
+  {
+   if (M->Omen) M->Omen->DevClear();
+   const FString Dir = SweepDir;
+   const auto Moment = [this, Dir](const TCHAR* When)
+   {
+    const FString Now = FString::Printf(TEXT("HORIZON %s: %s; %s"), When, *S47UfoClose::DevState(), *S47PassCurve::DevState());
+    UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
+    Tell(true, Now, 9);
+    if (!Dir.IsEmpty()) FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("horizon-%s.png"), When), false, false);
+   };
+   const auto Look = [this] { FVector At; if (S47UfoClose::DevCraftAt(At)) AimAt(At); };
+   After(1, [this, Look] { if (!S47UfoClose::DevHorizon(M)) Tell(false, TEXT("s47.ufo.CraftHorizon 0 or at the wheel: the pass as before")); Look(); });
+   After(2, Look);
+   After(3.5, [Moment] { Moment(TEXT("hold")); });
+   After(10, [Moment] { Moment(TEXT("coming")); });
+   After(21.5, Look);
+   After(22.5, [Moment] { Moment(TEXT("over")); });
+   After(44, [Moment] { Moment(TEXT("after")); });
+  });
+ });
+ E.AddFreeform(HorizonGroup, TEXT("Craft: now"), TEXT("the weekly craft's state: on the horizon (held, seen, coming in) or passing"), [this]
+ {
+  const FString Now = S47UfoClose::DevState() + TEXT("; ") + S47PassCurve::DevState();
+  UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
+  Tell(true, Now, 12);
  });
 
  E.AddFreeform(Group, TEXT("Pass curve: now"), TEXT("the pass curve's state: K, the lamps held, the crickets' level, the last pass"), [this]

@@ -4,6 +4,7 @@
 #include "S47Audio.h"
 #include "S47DreadHaunt.h"
 #include "S47EarlyJN.h"
+#include "S47Gaze.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Hive.h"
@@ -19,6 +20,7 @@
 #include "S47Web.h"
 #include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
+#include "CoreGlobals.h"
 
 namespace S47CryptidLocal
 {
@@ -36,6 +38,32 @@ namespace S47CryptidLocal
  constexpr uint32 SaltLoneFrom=0x4c4f4e46u,SaltLoneLen=0x4c4f4e4cu,SaltHitch=0x48495443u;
  bool Live(const FHeld& H){return PlayClock-H.Stamp<=S47Cryptid::HoldSeconds;}
  void Lapse(){Held.RemoveAll([](const FHeld& H){return !Live(H);});}
+ // GAZE-MORE-20261204 (S47Gaze.h, s47.gaze.More): each body out (an FBody hold) watched by the shared gaze check while it stands
+ // ("cryptid:<its hold>": its feet, waist and head, out to PhotoM), one line when it goes. Measured only: the quiet is as it was.
+ TSet<FString> CgWatched;
+ double CgT=0; // (every tenth of a second, as SaroMoved's: the time since the last look is what is counted)
+ void CgCloseAll(bool bQuiet){CgT=0;for(const FString& K:CgWatched){if(bQuiet)S47Gaze::ClosePrefix(*K,true);else S47Gaze::Close(K);}CgWatched.Reset();}
+ void CgWatch(US47Main* M,double Dt)
+ {
+  if(!S47Gaze::MoreOn()||!M||!M->Player||!M->Web){if(!CgWatched.IsEmpty())CgCloseAll(false);return;}
+  if(FMath::IsFinite(Dt)&&Dt>0)CgT+=Dt;
+  if(CgT<.1)return;
+  const double Step=FMath::Min(CgT,S47Gaze::MaxStep);CgT=0;
+  const FVector Eye=S47Three::ToThree(M->Player->EyeUE()),Fwd=S47Three::ToThree(M->Player->ForwardUE());
+  TSet<FString> Now;
+  for(const FHeld& H:Held)
+  {
+   if(!Live(H)||!(H.Flags&S47Cryptid::FBody))continue;
+   const FString Key=FString(TEXT("cryptid:"))+H.Key;
+   if(Now.Contains(Key))continue;
+   Now.Add(Key);
+   const FVector Pts[]={H.At+FVector(0,.1,0),H.At+FVector(0,1.,0),H.At+FVector(0,1.7,0)};
+   S47Gaze::Watch(Key,TEXT("cryptid"),M->Web->Area(),NightNow).Tick(Step,
+    S47Gaze::SeesScene(M->Web,Eye,Fwd,Pts,S47Gaze::GlanceDeg,S47Cryptid::PhotoM,S47Cryptid::BodyClearCm));
+  }
+  for(const FString& K:CgWatched)if(!Now.Contains(K))S47Gaze::Close(K); // (gone: its line)
+  CgWatched=MoveTemp(Now);
+ }
  uint32 Mix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;V^=V>>16;return V;}
  // NIGHT-TALLY-20261203 (s47.night.OneTally): a hold as the night's tally names it: an early night's scene by its letter (the same claim
  // the Hive author makes when it plans that night: never counted twice), the night's own ground by its event's id. Empty: not a scene
@@ -174,6 +202,7 @@ void S47Cryptid::ExemptNext(bool bOn){S47CryptidLocal::bExempt=bOn;}
 void S47Cryptid::ResetSession()
 {
  using namespace S47CryptidLocal;
+ CgCloseAll(IsEngineExitRequested()); // GAZE-MORE-20261204: a body still out as the session goes: its line (at exit, dropped)
  Held.Reset();PlayClock=0;NightNow=0;HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;bExempt=false;
  // (VerbAt is kept: the next Frame with the audio puts the room's echo back if it was taken)
 }
@@ -185,7 +214,7 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
  if(M&&M->IsFreeform()&&M->Freeform.IsValid())S47NightTally::Tick(M->Freeform->Clock());
  S47NightShape::Frame(M); // NIGHT-SHAPE-20261203: the night's phase follows the clock and the player (s47.night.Shape)
  const bool bPlay=On()&&M&&M->IsFreeform()&&M->Freeform.IsValid()&&M->Player&&M->Web;
- if(!bPlay){Held.Reset();HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;}
+ if(!bPlay){Held.Reset();HereK=0;bYieldHere=false;bQuietLatch=false;bSoftHere=false;if(!CgWatched.IsEmpty())CgCloseAll(IsEngineExitRequested()||GExitPurge);}
  else
  {
   if(FMath::IsFinite(Dt)&&Dt>0)PlayClock+=FMath::Min(Dt,.5);
@@ -207,6 +236,7 @@ void S47Cryptid::Frame(US47Main* M,double Dt)
     Hold(TEXT("hayloft"),S47Three::ToThree(Box.GetCenter()),FSoft);
   }
   Lapse();
+  CgWatch(M,Dt); // GAZE-MORE-20261204 (s47.gaze.More)
   CqTally(NightNow); // NIGHT-TALLY-20261203 (s47.night.OneTally)
   double K=QuietAtWith(Eye,NightNow);
   bool bYield=QuietAtWith(Eye,NightNow,FYield)>=QuietFrom;
@@ -265,6 +295,9 @@ bool S47Cryptid::LensSees(UWorld* World,const FVector& LensUE,const FVector& Che
  if(!World)return true;
  const double Len=FVector::Distance(LensUE,ChestUE);
  if(Len<=BodyClearCm)return true;
+ // GAZE-MORE-20261204 (s47.gaze.More): the shared sight line (glass and haze looked through, the hidden look proxies passed, the triangles,
+ // the simple shapes and the line back); what is hit within BodyClearCm of the chest is the figure. 0: the single trace as before.
+ if(S47Gaze::MoreOn())return S47Gaze::ClearInWorld(World,LensUE,ChestUE,TArrayView<UPrimitiveComponent* const>(),BodyClearCm);
  FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(S47CryptidLens),true);
  if(!World->LineTraceSingleByChannel(Hit,LensUE,ChestUE,ECC_Visibility,Q))return true;
  return Hit.Distance>=Len-BodyClearCm; // (what it hit is the figure itself, or something at it)

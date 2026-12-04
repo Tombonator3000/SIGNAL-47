@@ -28,9 +28,12 @@ public:
 	void ShowFrame(UTexture2D* T, double Alpha, bool bFadeBlack = false);
 	void HideFrame() { bFrame = false; Frame.Reset(); }
 	bool FrameShown() const { return bFrame; }
+	/** BLACK-MOMENT-20261204 (FS47DreadBlink): plain black over the view at this opacity (unset or 0: none), apart from the frame. */
+	void SetBlack(TOptional<double> K) { BlackK = K; }
 
 private:
 	TOptional<double> Light;
+	TOptional<double> BlackK;
 	bool bFrame = false;
 	bool bFrameFadeBlack = false; // Ending.flash group opacity; abduction keeps its opaque black
 	double Alpha = 1;

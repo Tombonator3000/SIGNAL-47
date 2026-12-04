@@ -4,6 +4,7 @@
 #include "S47Json.h"
 class US47Main;
 struct FS47HiveEmission;
+class FS47DreadBlink;
 
 // Freeform only: small things that are a little wrong after a night with them, and put themselves right. Nothing here
 // moves the clock, a job or a payment, and nothing here can hold anything up. Without one of these nights the save has no
@@ -112,6 +113,13 @@ public:
  // A dread beat's trace (S47Dread30::QuietTrace: dread_, gap-, gaptape-, ahead-) with s47.dread.Quiet: kept with no find sound
  // (FS47FreeformSession::RecordEvidence asks; S47Freeform.cpp does not include the ledger)
  static bool QuietFind(const FString& Id);
+ // ---- BLACK-MOMENT-20261204 (s47.dread.Blink, S47DreadBlink.h) ----
+ // The black moment's hole: the OPS clock stands at Safe until logged on, and the gap is kept as a near gap with the place words
+ // FS47DreadBlink::Place (measured, it is written in the black moment's own line). The game's count is saved ("blinks").
+ void KeepBlink(double Safe,double Wake);
+ int32 BlinksHad() const{return Blinks;}
+ void NoteBlink(){++Blinks;}
+ FS47DreadBlink* DreadBlink() const{return Blink.Get();}
  // ---- live ----
  void KeepGap(const FGap& Gap);
  // A clock set beside the watch: the OPS clock that showed Shown, a cassette (its N), a frame dated FrameClock. True: a gap was written.
@@ -132,6 +140,7 @@ private:
  void StepTape();
  void StepAhead(double Clock);
  int32 NearGaps=0;bool bNearArmedWas=false; // DREAD-QUIET-20261202
+ int32 Blinks=0;TSharedPtr<FS47DreadBlink> Blink; // BLACK-MOMENT-20261204
  void StepNearGap(double Clock);
 
  US47Main* M=nullptr;

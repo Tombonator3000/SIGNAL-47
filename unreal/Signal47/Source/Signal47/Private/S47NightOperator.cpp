@@ -7,6 +7,7 @@
 #include "S47Figures.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
+#include "S47Gaze.h"
 #include "S47FreeformDirector.h"
 #include "S47Happenings.h"
 #include "S47HighwayUfo.h"
@@ -341,7 +342,7 @@ void FS47NightOperator::Stop()
 {
  const bool bLive=!IsEngineExitRequested()&&!IsGarbageCollecting()&&IsValid(M)&&!M->HasAnyFlags(RF_BeginDestroyed|RF_FinishDestroyed);
  if(bLive&&LightsStage!=ELights::None)EndLights(false);else LightsStage=ELights::None;
- if(bLive)HideFigure();else bFigureUp=false;
+ if(bLive)HideFigure();else{bFigureUp=false;S47Gaze::ClosePrefix(TEXT("saro:operator_window"),true);}
  TakeCue=-1;FalseLeft=-1;
  GS47NightOpLightsDev=false; // DREAD-WIRE-20261202: no F10 failing carried into another game
 }
@@ -601,6 +602,7 @@ void FS47NightOperator::HideFigure()
 {
  if(bFigureUp)S47Dread30::Release(FName(TEXT("NightOperator"))); // DREAD-WIRE-20261202: gone unseen frees the slot (seen, Record has spent it)
  if(bFigureUp)UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the window is empty again"));
+ S47Gaze::Close(TEXT("saro:operator_window")); // GAZE-MORE-20261204: its one gaze line (nothing when it was never up)
  bFigureUp=false;FigureUpFor=0;
  if(G&&BuiltFor.IsValid()){if(Mat)S47Figures::SetOpacity(Mat,0);G->SetVisible(false);}
 }
@@ -657,6 +659,13 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  }
  FigureUpFor+=Dt;
  Card->Rotation=FVector(0,FMath::Atan2(Cam.Pos.X-Head.X,Cam.Pos.Z-Head.Z),0);Card->Apply();
+ // GAZE-MORE-20261204 (s47.gaze.More): the shared gaze check beside the window's own rule (bFacing, unchanged): the head, the chest and
+ // the seat through the glass, from the yard; counted only while the room is lit (a dark window shows nothing)
+ if(S47Gaze::MoreOn())
+ {
+  const FVector GzPts[]={Head,Head-FVector(0,.45,0),FVector(Floor.X,Floor.Y+.55,Floor.Z-.12)};
+  S47Gaze::Watch(TEXT("saro:operator_window"),TEXT("figure"),TEXT("saro"),N).Tick(Dt,bLit?S47Gaze::SeesScene(M->Web,Cam.Pos,Cam.Forward,GzPts,S47Gaze::GlanceDeg,S47NightOperator::FigureMaxM+20.,60.):S47Gaze::FSight());
+ }
  if(bFacing&&bLit)FigureSeenFor+=Dt;
  if(!bFigureSeen&&FigureSeenFor>=.6)
  {

@@ -66,5 +66,11 @@ int32 SS47AwayOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geo, con
 			FSlateDrawElement::MakeBox(Out, Layer + 2, Geo.ToPaintGeometry(FVector2f(W, H), FSlateLayoutTransform(FVector2f((S.X - W) / 2, (S.Y - H) / 2))), &FrameBrush, ESlateDrawEffect::None, FLinearColor(1, 1, 1, float(FMath::Clamp(Alpha, 0.0, 1.0))));
 		}
 	}
+	// BLACK-MOMENT-20261204: the black moment (FS47DreadBlink), over everything here
+	if (BlackK && *BlackK > 0)
+	{
+		FSlateDrawElement::MakeBox(Out, Layer + 3, Geo.ToPaintGeometry(), Black.Get(), ESlateDrawEffect::None, FLinearColor(0, 0, 0, float(FMath::Clamp(*BlackK, 0.0, 1.0))));
+		return Layer + 3;
+	}
 	return Layer + 2;
 }
