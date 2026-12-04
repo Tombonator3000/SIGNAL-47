@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.260 (d260)
+
+Installert 16:37. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Hurtigretting av d259: SARO-tunet ble en oransje tåkevegg om natta. SAROs heltelommer, dotter og bakkedis har gamle verdier (`s47.fog.PocketMask.Hero` 0), andre maskerte lommer ×.35 (`s47.fog.PocketMask.Gain`), bakketåke .05. Tilbakeføring d258 (ikke d259).
+
 ## Installert 4. desember: 0.9.259 (d259)
 
 Installert 15:51. Full gate PASS, installert røyktest ALL PASS, selvtest 10127 OK. Ikke spilt av Tom. Tilbakeføring d258.
