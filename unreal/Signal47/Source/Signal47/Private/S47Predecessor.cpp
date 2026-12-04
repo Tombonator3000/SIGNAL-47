@@ -450,7 +450,7 @@ void FS47Predecessor::Step(double Dt)
  StepClosing();
  StepKept(Dt);
  StepAfterAssess(); // LOOP-R12A-20261117
- StepRoom6(); // ROOM6-FREEFORM-20261122 (A9): also while held, so the walk in and out of room 6 (its fades hold the world) is seen
+ StepRoom6(Dt); // ROOM6-FREEFORM-20261122 (A9): also while held, so the walk in and out of room 6 (its fades hold the world) is seen
  if(F.Held())return;
  StepNews(Dt);
  StepLate(Dt);

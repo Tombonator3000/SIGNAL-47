@@ -2182,6 +2182,17 @@ void FS47DevFreeform::AddReyes(FS47DevEvents& E)
   if(!FS47Predecessor::Room6On()){Tell(false,TEXT("s47.motel.Room6 is 0: room 6 stays shut"));return;}
   if(auto* P=Pred()){P->TestRoom6Key();GoReyes(TEXT("room6"),TEXT("Room 6's door on the covered walk. E unlocks it with Reyes's key."));}
  });
+ // N-55 (s47.motel.Room6Wall): night 22 at 23:30 on the walk before room 6, with the key
+ E.AddFreeform(G,TEXT("Room 6: night 22, 23:30, the cards on the wall"),TEXT("unlock, read the cards on the wall and shut the paper: a shadow over the wall; stay 60 s and the handle is tried"),[this,Pred]
+ {
+  if(!FS47Predecessor::Room6On()||!FS47Predecessor::Room6WallOn()){Tell(false,TEXT("s47.motel.Room6 or s47.motel.Room6Wall is 0"));return;}
+  auto* P=Pred();if(!P)return;
+  P->TestRoom6Key();
+  FString Area;double X=0,Z=0;if(!P->WorldSpot(TEXT("room6"),Area,X,Z)){Tell(false,TEXT("room 6 is not in this scene yet"));return;}
+  FStage Stage;Stage.Area=Area;Stage.Day=FS47Predecessor::WallNight;Stage.From=23.5;Stage.To=23.9;Stage.Yaw=UE_DOUBLE_HALF_PI;
+  Stage.Where=[X,Z]{return FVector2D(X,Z);};
+  Go(Stage,[this]{Tell(true,TEXT("Room 6's door, night 22, 23:30. E unlocks it; read the cards over the bed, then shut the paper."),7);});
+ });
  for(const S47PredecessorText::FTagDef& D:S47PredecessorText::Tags())
  {
   const FString Doc=D.Doc,Place=D.Place;

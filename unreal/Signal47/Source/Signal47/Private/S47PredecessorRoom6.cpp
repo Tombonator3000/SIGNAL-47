@@ -25,6 +25,7 @@
 #include "S47Mail.h"
 #include "S47Main.h"
 #include "S47Motel.h"
+#include "S47MotelNight.h"
 #include "S47MotelV2.h"
 #include "S47PredecessorText.h"
 #include "S47Room6.h"
@@ -53,6 +54,10 @@ static TAutoConsoleVariable<int32> CVarMotelRoom6(TEXT("s47.motel.Room6"),S47Roo
  TEXT("with a place to hide under the table and the bathroom window out the back. 0: as before (room 6 shut in Freeform, its window lit from the road)."),ECVF_Default);
 
 bool FS47Predecessor::Room6On(){return CVarMotelRoom6.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarMotelRoom6Wall(TEXT("s47.motel.Room6Wall"),1,
+ TEXT("N-55: 1 (default) night 22 after 23:00, once the cards on room 6's wall are read and the paper shut, a shadow passes outside (the neon dims along a sweep, the television's snow jumps), ")
+ TEXT("and a player who stays on over 60 s hears the door handle tried once. 0: nothing, as before."),ECVF_Default);
+bool FS47Predecessor::Room6WallOn(){return CVarMotelRoom6Wall.GetValueOnAnyThread()!=0;}
 
 namespace S47Room6Reyes
 {
@@ -284,7 +289,7 @@ FString FS47Predecessor::Room6WindowRecord(const FString& Clock,bool bOpened)
 }
 
 // ---------- every frame ----------
-void FS47Predecessor::StepRoom6()
+void FS47Predecessor::StepRoom6(double Dt)
 {
  if(!M||!M->Freeform)return;
  if(!Room6On()){if(bRoom6Dressed)UndressRoom6();return;}
@@ -306,6 +311,32 @@ void FS47Predecessor::StepRoom6()
  // In and out of the room: US47World::GoRoom6, LeaveRoom6 and LeaveRoom6To change the area behind their fades.
  const bool bIn=M->World&&M->World->Area==R6::RoomArea();
  if(bIn!=bInRoom6){bInRoom6=bIn;if(bIn)Room6Entered();else Room6Left();}
+ // N-55: the cards read, the paper shut, and the shadow; then the handle
+ if(!bIn){bWallRead=bWallModalWas=false;if(bWallShadowed&&!bWallTried)bWallShadowed=false;return;} // (out of the room: the wait starts over; it is once a visit)
+ const bool bModal=M->ModalOpen();
+ const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
+ const int32 Night=F.NightOf(F.Clock()-3600);
+ if(WallShadowDue(Room6WallOn(),Night,Hour,bWallRead,bModal,bWallModalWas)&&!bWallShadowed)
+ {
+  bWallRead=false;bWallShadowed=true;bWallTried=false;WallSince=0;WallBack=-1;
+  if(M->Room6)M->Room6->WallSweep(WallSweepS);
+  UE_LOG(LogTemp,Display,TEXT("S47: room 6: a shadow over the wall by the door after the cards were read (night %d)"),Night);
+ }
+ bWallModalWas=bModal;
+ if(bWallShadowed&&!bWallTried&&!bModal&&!F.Held())WallSince+=Dt;
+ if(WallHandleDue(Room6WallOn(),bWallShadowed,bWallTried,bIn,WallSince))
+ {
+  bWallTried=true;WallBack=1.4;
+  FVector At=FVector::ZeroVector;if(M->Room6)if(const FS47Obj Door=M->Room6->Proxy(TEXT("door")))At=Door.WorldPosition();
+  FS47MotelNight::PlayHandle(M,At);
+  UE_LOG(LogTemp,Display,TEXT("S47: room 6: the door handle tried, %.0f s after the shadow"),WallSince);
+ }
+ else if(WallBack>0&&(WallBack-=Dt)<=0)
+ {
+  WallBack=-1;
+  FVector At=FVector::ZeroVector;if(M->Room6)if(const FS47Obj Door=M->Room6->Proxy(TEXT("door")))At=Door.WorldPosition();
+  FS47MotelNight::PlayHandle(M,At); // (all the way one way, and all the way back)
+ }
 }
 
 // ---------- the dressing ----------
@@ -485,7 +516,7 @@ void FS47Predecessor::BindRoom6()
  for(const R6::FTrace& T:R6::Traces)
  {
   const FString Doc=T.Doc,Thing=T.Thing;
-  Add(T.Id,Room->Proxy(T.Proxy),2.4,[this,Doc,Thing]{return Thing+(Seen.Contains(Doc)?FString(TEXT(" / Reyes's")):FString(TEXT(" / look closer")));},[this,Doc]{ReadDoc(Doc);},Say(T.Look));
+  Add(T.Id,Room->Proxy(T.Proxy),2.4,[this,Doc,Thing]{return Thing+(Seen.Contains(Doc)?FString(TEXT(" / Reyes's")):FString(TEXT(" / look closer")));},[this,Doc]{if(Doc==TEXT("r6_wall"))bWallRead=true;ReadDoc(Doc);},Say(T.Look));
  }
  Add(TEXT("r6ff:door"),Room->Proxy(TEXT("door")),2.6,[]{return FString(TEXT("Leave room 6 / out to the walk"));},[this]{if(M&&M->World)M->World->LeaveRoom6();},Say(R6::InDoorLook));
  Add(TEXT("r6ff:bath"),Room->Proxy(TEXT("bathroom")),2.4,[]{return R6::BackOpen()?FString(TEXT("The bathroom window / out the back")):FString();},
@@ -599,6 +630,14 @@ bool FS47Predecessor::Room6SelfTest(TArray<FString>& Lines)
  // After week three: night 21 is not enough, the morning after it is; never twice, never with the room off.
  Check(Room6Day==22&&!Room6KeyDue(true,1,false)&&!Room6KeyDue(true,21,false)&&Room6KeyDue(true,22,false)&&Room6KeyDue(true,45,false)&&!Room6KeyDue(true,22,true)&&!Room6KeyDue(false,30,false),
   TEXT("the key is the shop man's to give from the morning after night 21, once, and only with the room on"));
+ // N-55: the shadow comes on the edge from a paper open to shut, night 22 after 23:00, with the switch on; the handle after 60 s, never before.
+ Check(WallShadowDue(true,22,23.5,true,false,true)&&WallShadowDue(true,22,1.,true,false,true)&&!WallShadowDue(false,22,23.5,true,false,true)&&!WallShadowDue(true,21,23.5,true,false,true)
+  &&!WallShadowDue(true,23,23.5,true,false,true)&&!WallShadowDue(true,22,22.5,true,false,true)&&!WallShadowDue(true,22,23.5,false,false,true)&&!WallShadowDue(true,22,23.5,true,true,true)&&!WallShadowDue(true,22,23.5,true,false,false),
+  TEXT("the wall's shadow: night 22 after 23:00, on the shutting of the cards, and not with the switch at 0"));
+ Check(!WallHandleDue(true,true,false,true,59.9)&&!WallHandleDue(true,true,false,true,60.)&&WallHandleDue(true,true,false,true,60.1)&&!WallHandleDue(true,false,false,true,90)
+  &&!WallHandleDue(true,true,true,true,90)&&!WallHandleDue(true,true,false,false,90)&&!WallHandleDue(false,true,false,true,90)&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.motel.Room6Wall"))!=nullptr,
+  TEXT("the wall's handle: after 60 s in the room and never before, once, and s47.motel.Room6Wall is there"));
+ Check(US47Room6::SweepNeon(0)>.99&&US47Room6::SweepNeon(.5)<.21&&US47Room6::SweepNeon(1)>.99,TEXT("the neon's sweep dims to a fifth at the middle and is whole at both ends"));
  // The papers: each has its words, and the cards point at a real place (the rest of the far side is FS47Predecessor::SelfTest's).
  bool bDocs=true;
  for(const TCHAR* Id:R6::Docs){const S47PredecessorText::FDocDef* D=S47PredecessorText::Doc(Id);bDocs&=D&&FCString::Strlen(D->Page)>40&&FCString::Strlen(D->Summary)>20;}
