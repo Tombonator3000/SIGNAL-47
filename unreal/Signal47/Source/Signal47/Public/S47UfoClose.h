@@ -69,6 +69,49 @@ namespace S47UfoClose
 	SIGNAL47_API double PassOpacity(double T);
 	constexpr double NearM = 150.;
 
+	// ---------- 1b the craft from the horizon (pure; CRAFT-HORIZON-20261204, RANKING N-03, KRITIKK 9.4 and threshold 2.3 «awe») ----------
+	// s47.ufo.CraftHorizon (1): on foot, the weekly craft no longer begins out of sight to one side. It first shows low over a known outline
+	// (the mesa south-west of the Alderete place, farm:mesa_light; the land west of the station, saro:roof_west; not the dish row, only
+	// 70 m from the building) HorizonMinM to HorizonMaxM off and within HorizonConeDeg of the player's view (the one nearest the middle of
+	// the view), raised until the line from the eye clears the ground's edge, HorizonUpM over it; with no outline there, no ground met or
+	// no clear line, straight ahead HorizonFallbackM off the same way, else HorizonSkyDeg over the eye (clearly over the skyline). Far off
+	// it is drawn larger (HorizonWidth: about HorizonPx at 1080p, its lights a 14 m craft's), its own 14 m again as it comes in. There it
+	// stands, gliding a little sideways, until the player has looked at it HorizonSeenS (within S47Gaze::SeenDeg, a clear line, counted as
+	// S47Gaze counts), then comes in over ApproachSeconds to where the pass begins (a coming source on the omen: the pass curve dims the
+	// lamps and stops the crickets as it nears, S47OneNear's Pass rises with it) and passes over the player exactly as before (nearest under
+	// 150 m), only without fading in. Not looked at for HorizonWaitS, or the player at the wheel: it goes, and the pass comes as before.
+	// Broken off before it came in (the player left the area, the session ended): not counted as shown or seen, no record; it may come
+	// again that night. The record's first sentence (it stood over the outline) only when it was seen there and the pass went over.
+	// One log line when it comes in or gives up ("S47: ufo close: horizon over <anchor>, gaze seen 3.4s, then over") and a gaze line
+	// ("ufo:horizon"). 0: exactly as before.
+	SIGNAL47_API bool CraftHorizonOn(); // s47.ufo.CraftHorizon
+	constexpr double HorizonMinM = 700., HorizonMaxM = 2600., HorizonConeDeg = 60., HorizonFallbackM = 1500., HorizonUpM = 30.;
+	constexpr double HorizonSeenS = 3., HorizonWaitS = 90., ApproachSeconds = 9., HorizonGlideM = 30., HorizonGlideRate = .1;
+	constexpr double HorizonPx = 32., PxPerRadian = 771., HorizonWidthMax = 120., HorizonSkyDeg = 7.; // 1080p, 70 degrees high: 540 / tan 35
+	SIGNAL47_API double HorizonWidth(double DistM); // the drawn width: 14 m, or HorizonPx on the screen when that is larger (to HorizonWidthMax)
+	SIGNAL47_API double HorizonSkyY(double EyeY);   // the last fallback's height: HorizonSkyDeg over the eye at HorizonFallbackM
+	struct FHorizonCand { FVector At = FVector::ZeroVector; const TCHAR* Id = nullptr; const TCHAR* Name = nullptr; };
+	// The candidate the craft shows over: within the distances and the cone of the flat view, nearest the middle of it. INDEX_NONE: none.
+	SIGNAL47_API int32 HorizonPick(const FVector& Feet, const FVector& ViewForward, TArrayView<const FHorizonCand> Cands);
+	// Straight ahead on the flat view, HorizonFallbackM off (at the feet's height; the caller raises it over the ground)
+	SIGNAL47_API FVector HorizonAhead(const FVector& Feet, const FVector& ViewForward);
+	enum class EHorizon : uint8 { Hold, Approach, Over, GiveUp };
+	struct FHorizon { EHorizon Phase = EHorizon::Hold; double Held = 0, Seen = 0, In = 0; };
+	// Hold: Dt on, Seen on while bLooking (each step at most S47Gaze::MaxStep); seen HorizonSeenS: Approach; HorizonWaitS or bQuit: GiveUp.
+	// Approach: In on; after ApproachSeconds: Over (the pass runs). Over and GiveUp stay.
+	SIGNAL47_API void HorizonStep(FHorizon& H, double Dt, bool bLooking, bool bQuit);
+	// Where it stands while it holds: From, gliding sideways (across the line to Feet) and a slow lift and fall
+	SIGNAL47_API FVector HorizonHold(const FVector& From, const FVector& Feet, double Held);
+	// Coming in: From to To over ApproachSeconds (eased in and out; T past the end: To)
+	SIGNAL47_API FVector ApproachAt(const FVector& From, const FVector& To, double T);
+	// The pass's opacity once it came from the horizon: already there, faded out only at its end
+	SIGNAL47_API double HorizonPassOpacity(double T);
+	// F10 (S47FarmLightsDev.cpp, "Craft horizon (T)"): a weekly craft now, from the horizon (no night, hour or slot asked; the switch is
+	// read as in play); where it is now (false: none); its state in one line.
+	SIGNAL47_API bool DevHorizon(US47Main* M);
+	SIGNAL47_API bool DevCraftAt(FVector& Out);
+	SIGNAL47_API FString DevState();
+
 	// ---------- 2 the landing that waits (pure) ----------
 	constexpr int32 StaysFromNight = 15;
 	constexpr double WaitRadiusM = 150., HoldSeconds = 3.5, HoldGiveUp = 9., LiftSeconds = 2.5, StayMaxSeconds = 240.;

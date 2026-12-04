@@ -209,7 +209,8 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	if (!FiniteVector(Input.Position) || !FiniteVector(Input.GroundTarget) || !FiniteVector(Input.Forward)) { Hide(); return; }
 	V.Frame = Input;
 	auto& F = V.Frame;
-	F.Seconds = Bounded(F.Seconds, 0, 1e9, 0); F.Width = Bounded(F.Width, 2, 60, 8);
+	F.Seconds = Bounded(F.Seconds, 0, 1e9, 0); F.Width = Bounded(F.Width, 2, 120, 8); // (CRAFT-HORIZON-20261204: 120, the far craft drawn larger; every other caller 26 or less)
+	const double LightW = F.LightWidth > 0 ? FMath::Min(F.LightWidth, F.Width) : F.Width;
 	F.Opacity = Bounded(F.Opacity, 0, 1, 0); F.Beam = Bounded(F.Beam, 0, 1, 0); F.NearWhite = Bounded(F.NearWhite, 0, 1, 0);
 	F.Forward.Y = 0; F.Forward = F.Forward.GetSafeNormal(); if (F.Forward.IsNearlyZero()) F.Forward = FVector(0, 0, -1);
 	if (F.Opacity <= .001 || !Prepare()) { Hide(); return; }
@@ -294,7 +295,7 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	// The ground is lit by an actual shadowed source. The inverse-square compensation
 	// holds the requested patch readable at different altitudes, with a finite ceiling.
 	const double BeamDistance = FMath::Max(2., FVector::Distance(CoreAt, TargetUE) * .01);
-	const double Radius = F.Width * (.45 + .2 * F.NearWhite);
+	const double Radius = LightW * (.45 + .2 * F.NearWhite);
 	const float Outer = float(FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Radius, BeamDistance)), 4., 55.));
 	const FLinearColor BeamColor = FMath::Lerp(Red, NearWhite, float(F.NearWhite));
 	const FVector Aim = (TargetUE - CoreAt).GetSafeNormal();
@@ -306,11 +307,11 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	V.Beam->SetIntensity(float(V.AppliedBeam)); V.Beam->SetLightColor(BeamColor);
 	V.Beam->SetVolumetricScatteringIntensity(float(V.AppliedScatter)); V.Beam->SetVisibility(V.AppliedBeam > .001);
 	V.RimLight->SetWorldLocation(CoreAt); V.RimLight->SetLightColor(BeamColor);
-	V.RimLight->SetAttenuationRadius(float(F.Width * 180));
+	V.RimLight->SetAttenuationRadius(float(LightW * 180));
 	V.RimLight->SetIntensity(float(F.Opacity * (22 + 34 * F.NearWhite))); V.RimLight->SetVisibility(F.bHull);
 	// This fill stays at the physical source, never at the camera or behind cabin walls.
 	V.NearLight->SetWorldLocation(CoreAt); V.NearLight->SetLightColor(NearWhite);
-	V.NearLight->SetAttenuationRadius(float(F.Width * 280));
+	V.NearLight->SetAttenuationRadius(float(LightW * 280));
 	V.NearLight->SetIntensity(float(CoreK * 110)); V.NearLight->SetVisibility(CoreK > .001);
 	// FX-LIFT-SKY-20261125 (s47.fx.UfoLift; 0 exactly as before): Lumen bounces the shadowed ground light and the rim's (they were direct
 	// only), and the lift draws the craft in Niagara, its cone in the volumetric fog, its dust and its kick on arrival and leaving.
