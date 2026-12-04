@@ -60,7 +60,13 @@ public:
  bool Link(const FString& Id,const FString& What,const FString& Ref,double At,bool bRealised=true);
  const TArray<FSource>& All() const{return List;}
  bool IsEmpty() const{return List.IsEmpty()&&Cases.IsEmpty();}
- void Reset(){List.Reset();Cases.Reset();}
+ void Reset(){List.Reset();Cases.Reset();Tells=FTells();bTellsBound=false;}
+ // N-26 (s47.save.TellsOwed): the town's answer to the field work, still owed when saved (S47FieldOutcome's standing tells), kept over
+ // Continue. Trust, Ward the last told levels (-1: none kept); Turn the trust it rose to. Saved as "tells" only while one is owed and
+ // the cvar is on; an older save has none and behaves as before. bTellsBound: runtime, this session's tells state has been seeded.
+ struct FTells{int32 Trust=-1,Ward=-1,Turn=0;bool bTrustOwed=false,bWardOwed=false;};
+ FTells Tells;bool bTellsBound=false;
+ SIGNAL47_API static bool TellsKept();
  // Null when there is nothing (the save then has no "sources").
  S47J::FObj Save() const;
  // The "sources" object, or null (an older save): an empty register.

@@ -2,6 +2,10 @@
 #include "S47Freeform.h" // (the self-test: the cause the game uses, FS47FreeformSession::PulseCauseRule)
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CvTellsOwed(TEXT("s47.save.TellsOwed"),1,TEXT("N-26: the town's trust (and Dr. Ward's standing) that rose from field work and has not been felt yet is saved and comes back after Continue. 1 on, 0 as before (lost on a save). Read live."));
+bool FS47FieldSources::TellsKept(){return CvTellsOwed.GetValueOnAnyThread()!=0;}
 
 // FIELD-SOURCES-20261114 trinn 1: the register, its save and its pure tests. See S47FieldSources.h. Trinn 2: the extra pulse's causes.
 
@@ -178,8 +182,15 @@ bool FS47FieldSources::Link(const FString& Id,const FString& What,const FString&
 }
 S47J::FObj FS47FieldSources::Save() const
 {
- if(List.IsEmpty()&&Cases.IsEmpty())return S47J::FObj();
+ const bool bTells=TellsKept()&&Tells.Trust>=0&&(Tells.bTrustOwed||Tells.bWardOwed);
+ if(List.IsEmpty()&&Cases.IsEmpty()&&!bTells)return S47J::FObj();
  auto O=S47J::New();
+ if(bTells)
+ {
+  auto T=S47J::New();S47J::Set(T,TEXT("t"),Tells.Trust);S47J::Set(T,TEXT("w"),Tells.Ward);S47J::Set(T,TEXT("turn"),Tells.Turn);
+  S47J::Set(T,TEXT("to"),Tells.bTrustOwed);S47J::Set(T,TEXT("wo"),Tells.bWardOwed);
+  S47J::Set(O,TEXT("tells"),T);
+ }
  TArray<TSharedPtr<FJsonValue>> Out;
  for(const FSource& S:List)
  {
@@ -242,8 +253,15 @@ bool FS47FieldSources::AddCaseOut(const FCaseOut& In)
 }
 void FS47FieldSources::Begin(const S47J::FObj& Saved)
 {
- List.Reset();Cases.Reset();
+ List.Reset();Cases.Reset();Tells=FTells();bTellsBound=false;
  if(!Saved.IsValid())return;
+ if(TellsKept())if(const S47J::FObj T=S47J::Obj(Saved,TEXT("tells")))
+ {
+  // N-26 (optional)
+  FTells K;K.Trust=FMath::Clamp(S47J::Int(T,TEXT("t"),-1),-1,1000);K.Ward=FMath::Clamp(S47J::Int(T,TEXT("w"),-1),-1,1000);K.Turn=FMath::Clamp(S47J::Int(T,TEXT("turn")),0,1000);
+  K.bTrustOwed=S47J::Bool(T,TEXT("to"));K.bWardOwed=S47J::Bool(T,TEXT("wo"));
+  if(K.Trust>=0&&(K.bTrustOwed||K.bWardOwed))Tells=K;
+ }
  for(const auto& V:S47J::Arr(Saved,TEXT("cases")))
  {
   // FELT-0212 slice D (optional): the week cases' ways out and their world changes

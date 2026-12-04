@@ -378,6 +378,12 @@ namespace S47FieldOutcomeLocal
   default:SetState(F,E.Id,StateLanded);return false;
   }
  }
+ // N-26: what is owed, mirrored to the register that is saved (nothing kept: as before)
+ void KeepTells(FS47FreeformSession& F)
+ {
+  const FState& S=St();FS47FieldSources::FTells& K=F.FieldSources.Tells;
+  K.Trust=S.Trust;K.Ward=S.Ward;K.Turn=S.TrustTurn;K.bTrustOwed=S.bTrustOwed;K.bWardOwed=S.bWardOwed;
+ }
  void StepTells(US47Main* M,FS47FreeformSession& F,bool bSaro,bool bTown)
  {
   FState& S=St();
@@ -387,7 +393,9 @@ namespace S47FieldOutcomeLocal
   if(Trust>S.Trust){S.bTrustOwed=S.bTrustRose=true;S.TrustTurn=Trust;}
   if(Ward>S.Ward)S.bWardOwed=true;
   S.Trust=FMath::Max(S.Trust,Trust);S.Ward=FMath::Max(S.Ward,Ward);
-  if(!TellsOn()){S.bTrustOwed=S.bWardOwed=false;return;}
+  if(!TellsOn())S.bTrustOwed=S.bWardOwed=false;
+  KeepTells(F);
+  if(!TellsOn())return;
   if(S.bWardOwed&&bSaro)
   {
    S.bWardOwed=false;
@@ -395,6 +403,7 @@ namespace S47FieldOutcomeLocal
    Stamp(M);S47Rumble::Pulse(M,.3f,.15f,S47Rumble::Tick);
    UE_LOG(LogTemp,Display,TEXT("S47: standing tell: Dr. Ward's point %d acknowledged at SARO"),S.Ward);
    S.GapIn=6;
+   KeepTells(F);
    return;
   }
   if(S.bTrustOwed&&bTown)
@@ -405,6 +414,7 @@ namespace S47FieldOutcomeLocal
    Paper(M,.15f);
    UE_LOG(LogTemp,Display,TEXT("S47: standing tell: town trust %d felt in Caliche (%s)"),S.Trust,*Who);
    S.bTrustOwed=false;S.GapIn=6;
+   KeepTells(F);
   }
  }
 }
@@ -583,7 +593,21 @@ void S47FieldOutcome::Step(US47Main* M,double Dt)
 {
  FS47FreeformSession* F=M?M->Freeform.Get():nullptr;
  FState& S=St();
- if(S.Main.Get()!=M||S.Session!=F){Reset(S);S.Main=M;S.Session=F;}
+ if(S.Main.Get()!=M||S.Session!=F||(F&&!F->FieldSources.bTellsBound))
+ {
+  // (N-26: a session whose register has not been bound yet is a new one, a load or a new game, even at the same address)
+  Reset(S);S.Main=M;S.Session=F;
+  if(F)
+  {
+   F->FieldSources.bTellsBound=true;
+   const FS47FieldSources::FTells& K=F->FieldSources.Tells;
+   if(K.Trust>=0&&(K.bTrustOwed||K.bWardOwed))
+   {
+    S.Trust=K.Trust;S.Ward=K.Ward;S.bTrustOwed=K.bTrustOwed;S.bTrustRose=K.bTrustOwed;S.bWardOwed=K.bWardOwed;S.TrustTurn=K.Turn;
+    UE_LOG(LogTemp,Display,TEXT("S47: field outcome: town trust owed kept over Continue (turn %d)"),K.Turn);
+   }
+  }
+ }
  // (review S1: the tells have their own switch and run whatever s47.field.Outcomes says)
  if(!F||!F->RulesLive()||(!On()&&!TellsOn())){for(FRake& R:S.Rakes)DropRake(R);S.Rakes.Reset();return;}
  const bool bOutcomes=On()&&F->SourcesLive();
@@ -776,6 +800,24 @@ bool S47FieldOutcome::SelfTest(TArray<FString>& Lines)
   if(Cv)Cv->Set(Was,ECVF_SetByCode);
   Check(Cv&&OffClosed==0&&OffCases==0&&!OffSave.Contains(TEXT("\"cases\""))&&!OffSave.Contains(TEXT("\"out\""))&&OnCases==1&&OnSave.Contains(TEXT("\"cases\"")),
    TEXT("s47.field.Outcomes 0 on a session: no case queued, nothing classified, its save as before; 1 queues the case"));
+ }
+ {
+  // N-26: the town's trust owed survives a save and a load; a load of a save without the key, and a new register, forget it
+  FS47FieldSources A;A.Tells.Trust=3;A.Tells.Ward=1;A.Tells.Turn=3;A.Tells.bTrustOwed=true;A.bTellsBound=true;
+  const FString Text=S47J::Write(A.Save());
+  FS47FieldSources B;B.Begin(S47J::Read(Text));
+  const bool bKept=B.Tells.Trust==3&&B.Tells.Ward==1&&B.Tells.Turn==3&&B.Tells.bTrustOwed&&!B.Tells.bWardOwed&&!B.bTellsBound;
+  FS47FieldSources Told;Told.Tells.Trust=3;Told.Tells.Turn=3; // told already: nothing owed, nothing written
+  FS47FieldSources Old;Old.Ensure(4,TEXT("landing"),TEXT("wash_north"),1,1);
+  FS47FieldSources OldBack;OldBack.Begin(S47J::Read(S47J::Write(Old.Save())));
+  FS47FieldSources Loaded;Loaded.Tells.Trust=5;Loaded.Tells.bTrustOwed=true;Loaded.Begin(S47J::Obj(S47J::Read(S47J::Write(Old.Save())),TEXT("x")));
+  IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.TellsOwed"));
+  const int32 Was=Cv?Cv->GetInt():1;
+  if(Cv)Cv->Set(0,ECVF_SetByCode);
+  const bool bOffNone=!A.Save().IsValid();
+  if(Cv)Cv->Set(Was,ECVF_SetByCode);
+  Check(Cv&&bKept&&!Told.Save().IsValid()&&OldBack.Tells.Trust<0&&Loaded.Tells.Trust<0&&bOffNone,
+   TEXT("s47.save.TellsOwed: town trust owed is kept over Continue; an older save, a told one and a new game keep nothing; 0 saves nothing"));
  }
  return bOk;
 }
