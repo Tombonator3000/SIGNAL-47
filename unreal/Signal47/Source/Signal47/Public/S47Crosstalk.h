@@ -310,7 +310,7 @@ namespace S47Crosstalk
 	// How strongly the truck's set takes it, .3 (the nose away) to 1 (straight at it), from the nose's and the source's degrees. Pure.
 	SIGNAL47_API double NoseGain(double NoseAz, double SourceAz);
 	SIGNAL47_API double OutSecs(double Gain); // OutMinS to OutMaxS
-	SIGNAL47_API FString OutOpsLine();        // "BURST HEARD OFF SITE. BEARING NOT TAKEN."
+	SIGNAL47_API FString OutOpsLine(bool bTruckLine); // "BURST HEARD OFF SITE. BEARING TAKEN FROM THE TRUCK." / "... BEARING NOT TAKEN."
 	// The fragment's beats, seconds from its start (a lead, then the motif again until Secs): onset, cents, length, whether the fourth.
 	SIGNAL47_API void OutBeats(int32 Night, double Secs, TFunctionRef<void(double, float, double, bool)> Out);
 	// Plays it now (bForced: F10, any night and hour). False with Why: nothing was played.
