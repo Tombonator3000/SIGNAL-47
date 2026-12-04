@@ -25,6 +25,7 @@
 #include "S47Places.h"
 #include "S47Rhythm.h"
 #include "S47ForcedGlance.h"
+#include "S47CaseShot.h"
 #include "S47SaroAnchors.h"
 #include "S47AnchorActs.h"
 #include "S47TownAnchors.h"
@@ -613,6 +614,7 @@ void FS47WeekCase::Step(double Dt)
  S47TownAnchors::StepFrame(M,Dt); // ANCHOR-TOWN-20261204: Caliche's Seats, the act up, night 29's refuge light
  S47AnchorActs::StepFrame(M,Dt); // ANCHOR-ACTS-20261204: the acts of SARO's and the road's anchors that were data only
  S47ForcedGlance::Step(M); // FORCED-GLANCE-20261203: a promised glance given when due (its refusals asked again)
+ S47CaseShot::Step(M); // CASE-SHOT-20261204 (N-11): the case's camera grab, broken by the player's input
  if(S.Phase!=EPhase::Done)
  {
   const EPhase Was=S.Phase;
@@ -732,6 +734,8 @@ void FS47WeekCase::Apply(const FOut& O)
  // Patch 3: the truck was the last sound before the breach: it goes there first (the reserve, until patch 4).
  if(O.bBreach&&SinceTurn<60)SinceTurn=0;
  if(O.bBreach)UE_LOG(LogS47WeekCase,Display,TEXT("S47: week case: phase three, the breach, at %s"),*S47Hap::ClockText(F->Clock()));
+ // CASE-SHOT-20261204 (N-11, s47.week.CaseShot): the door bursts, and the view is taken onto it for 1.2 s (never in the truck, broken by input)
+ if(O.bBreach&&M->Web&&M->Web->Area()==TEXT("saro"))S47CaseShot::Offer(M,S47CaseShot::EKind::Door,ShedDoor()+FVector(0,1.2,0),S.CaseNight,TEXT("shed"));
  if(O.bOver)
  {
   Clean(TEXT("over"));
@@ -1476,6 +1480,7 @@ bool FS47WeekCase::SelfTest(TArray<FString>& Lines)
  OK&=FS47ShedGlow::SelfTest(Lines);
  OK&=S47ShedSound::SelfTest(Lines);
  OK&=FS47FarmSearcher::SelfTest(Lines); // PLAN-CHECK-1 (patch 4)
+ OK&=S47CaseShot::SelfTest(Lines); // CASE-SHOT-20261204 (N-11, s47.week.CaseShot)
  {
   // WEEKPATCH5-20261202 (patch 5, F10 «force B/C/D/E → morning»): a forced way out is the state a real one settles in (Out, settled,
   // the door broken), so its morning comes by the machine's own rule: B to E on coming back to SARO, A the next morning from half past
