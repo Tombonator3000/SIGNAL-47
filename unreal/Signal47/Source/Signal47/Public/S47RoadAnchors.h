@@ -45,7 +45,11 @@ struct FS47DirectorMark;
 //                     out of the cab, after MirrorShowS once seen in a mirror and the view off the glass, or after the row's WaitS. No text,
 //                     no sound but the engine. Once a game (by the seed); never looked at in a mirror at all, it is given back (events
 //                     wait for the player). Not with the mirrors off or another vehicle, the truck in trouble, the week's case holding the
-//                     ground, being taken, or another anchor's act up. One gaze line ("figure"); stands for the camera while shown.
+//                     ground, being taken, another anchor's act up (the road's, the station's,
+//                     the town's, the farm's mesa light, S47AnchorActs), a happening (FS47Happenings::EventOn) or an encounter
+//                     (S47AlienInPlay::Live) under way, anything real near (S47OneNear band faint or more: never two Pale Ones), or
+//                     the night's loud book saying no (S47LoudSlots::May, ESys::Glimpse, key road:start_mirror; Took when it stands).
+//                     While it stands its body is on lighting channel 1 alone (channel 0 back when it goes). One gaze line ("figure"); stands for the camera while shown.
 //                     s47.road.MirrorStart (1; and s47.anchor.Road): 0 gives nothing of it (exactly as before).
 // The other four are data here; ANCHOR-ACTS-20261204 gives each its own act on its nights (S47AnchorActs.h).
 // Cap and rest live in memory for the game being played (by its seed), as the farm's: a Continue may give an anchor once more.
@@ -161,6 +165,8 @@ namespace S47RoadAnchors
 	SIGNAL47_API void StartMirrorSpot(int32 Seed, double& OutBack, double& OutSide);
 	// Once a frame in Freeform (S47AnchorActs::StepFrame): the engine's start watched, the body held and let go.
 	SIGNAL47_API void StepStartMirror(US47Main* M, double Dt);
+	// Freeform stops (FS47FreeformSession::Stop: the game ends or goes back to the menu): the body and its light put away, its line written.
+	SIGNAL47_API void StopStartMirror(const TCHAR* Why = nullptr);
 	// F10: the next engine start brings it whatever the night, the hour, the nearness or the cap say (the mirror, the truck and the rest
 	// still as above). False and why when it cannot be armed.
 	SIGNAL47_API bool DevStartMirror(US47Main* M, FString& OutWhy);

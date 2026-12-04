@@ -1,17 +1,23 @@
 // ANCHOR-ROAD-20261203: the road's anchors (S47RoadAnchors.h).
 #include "S47RoadAnchors.h"
+#include "S47AlienInPlay.h"
 #include "S47AnchorActs.h"
 #include "S47Away.h"
 #include "S47DirectorMarks.h"
 #include "S47Drive.h"
+#include "S47FarmAnchors.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
+#include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Mirrors.h"
 #include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47PaleBody.h"
 #include "S47PhotoGaze.h"
+#include "S47SaroAnchors.h"
 #include "S47Three.h"
+#include "S47TownAnchors.h"
 #include "S47Truck.h"
 #include "S47Taken.h"
 #include "S47TripoCreature.h"
@@ -122,6 +128,7 @@ namespace S47RoadAnchorsLocal
 		TSharedPtr<FS47PaleBody> Body;
 		TWeakObjectPtr<AS47Web> Web;
 		TWeakObjectPtr<UPointLightComponent> Glow;
+		bool bOwnLight = false; // its body on lighting channel 1 alone (channel 0 dropped) while it stands
 	};
 	FStart& Start() { static FStart S; return S; }
 	bool& StartTestOff() { static bool b = false; return b; }
@@ -471,14 +478,25 @@ void S47RoadAnchors::StartMirrorSpot(int32 Seed, double& OutBack, double& OutSid
 namespace S47RoadAnchorsLocal
 {
 	const TCHAR* StartId() { return Def(EAnchor::StartMirror).Id; }
+	// bOwn: channel 1 alone (the tail lights' glow its only light; the moon, the yard lamps and the sky's light on channel 0 do not reach
+	// it); else channel 0 alone, as the body is built. (Its own body: no one else's pale is changed.)
 	void StartChannel(FS47PaleBody& B, bool bOwn)
 	{
-		if (UPoseableMeshComponent* Skin = B.Creature.Mesh.Get()) if (Skin->LightingChannels.bChannel1 != bOwn) Skin->SetLightingChannels(Skin->LightingChannels.bChannel0, bOwn, Skin->LightingChannels.bChannel2);
-		for (const auto& C : B.All) if (UStaticMeshComponent* P = C.Get()) if (P->LightingChannels.bChannel1 != bOwn) P->SetLightingChannels(P->LightingChannels.bChannel0, bOwn, P->LightingChannels.bChannel2);
+		const auto Set = [bOwn](UPrimitiveComponent* P)
+		{
+			if (P && (P->LightingChannels.bChannel0 == bOwn || P->LightingChannels.bChannel1 != bOwn)) P->SetLightingChannels(!bOwn, bOwn, P->LightingChannels.bChannel2);
+		};
+		Set(B.Creature.Mesh.Get());
+		for (const auto& C : B.All) Set(C.Get());
 	}
 	void StartHide(FStart& S)
 	{
-		if (S.Body && S.Body->bBuilt) { S.Body->Apply(false, FVector::ZeroVector, 0, 0, 0, 0, 0, FS47PaleBody::EPose::Walk); StartChannel(*S.Body, false); }
+		if (S.Body && S.Body->bBuilt)
+		{
+			S.Body->Apply(false, FVector::ZeroVector, 0, 0, 0, 0, 0, FS47PaleBody::EPose::Walk);
+			if (S.bOwnLight) StartChannel(*S.Body, false);
+		}
+		S.bOwnLight = false;
 		if (UPointLightComponent* L = S.Glow.Get()) if (L->IsVisible()) L->SetVisibility(false);
 	}
 	void StartEnd(FStart& S, const TCHAR* Why)
@@ -498,13 +516,19 @@ namespace S47RoadAnchorsLocal
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: gone (%s after %.1f s)%s"), StartId(), Why, S.Wait, bBack ? TEXT("; never looked at in a mirror: it may come again") : TEXT(""));
 	}
 	// Why it cannot stand there now (nullptr: it can).
-	const TCHAR* StartRefused(US47Main* M)
+	// Why it cannot stand there now (nullptr: it can). Never two Pale Ones at once: no anchor's act, happening, encounter or real body near.
+	const TCHAR* StartRefused(US47Main* M, int32 Night, double LoudHour, bool bForced)
 	{
 		if (M->World->bCommuteVehicle) return TEXT("another vehicle");
 		if (M->World->Trouble.Kind() != ES47Trouble::None) return TEXT("the truck in trouble");
 		if (FS47WeekCase::Holds(M)) return TEXT("the week's case holds the ground");
 		if ((M->Freeform->Taken && M->Freeform->Taken->Busy()) || (M->Away && M->Away->Abduction && M->Away->Abduction->Busy())) return TEXT("being taken");
-		if (S47AnchorActs::HoldingNow() || HoldingNow()) return TEXT("another anchor's act is up");
+		if (S47AnchorActs::HoldingNow() || HoldingNow() || S47SaroAnchors::HoldingNow() || S47TownAnchors::HoldingNow()) return TEXT("another anchor's act is up");
+		if (S47FarmAnchors::HoldingNow()) return TEXT("the farm's mesa light is up");
+		if (M->Freeform->Happenings && M->Freeform->Happenings->EventOn()) return TEXT("a happening is under way");
+		if (S47AlienInPlay::Live(M)) return TEXT("an encounter is under way");
+		if (S47OneNear::Band() >= 1) return TEXT("something real is near now");
+		if (!bForced && !S47LoudSlots::May(S47LoudSlots::ESys::Glimpse, Night, LoudHour, false, StartId())) return TEXT("the night's loud book says no");
 		return nullptr;
 	}
 	FVector StartGlowAt(const FS47Truck& T) { return T.LocalToWorld(FVector(0, .9, 3.3)); } // (the tail lights, about the tailgate)
@@ -518,7 +542,7 @@ namespace S47RoadAnchorsLocal
 			UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: due at the start, but no mirrors (another vehicle, or Settings > Vehicle mirrors off)"), StartId());
 			return false;
 		}
-		if (const TCHAR* Why = StartRefused(M)) { UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: due at the start, not now (%s)"), StartId(), Why); return false; }
+		if (const TCHAR* Why = StartRefused(M, Night, FS47Happenings::NightHour(M->Freeform->Clock()), bForced)) { UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: due at the start, not now (%s)"), StartId(), Why); return false; }
 		const FVector BackDir = T->LocalToWorld(FVector(0, 0, 1)) - T->LocalToWorld(FVector::ZeroVector), From = T->LocalToWorld(Glass[2]);
 		double Back = 0, Side = 0;
 		StartMirrorSpot(S.Seed, Back, Side);
@@ -543,9 +567,13 @@ namespace S47RoadAnchorsLocal
 		S.Feet = Feet; S.TruckAt = T->Position; S.Back = Back;
 		const FVector To = From;
 		S.Yaw = FMath::Atan2(To.Z - Feet.Z, To.X - Feet.X); // (as the farm's bodies are turned: S47FarmScares YawTo)
-		if (!bForced) Use(EAnchor::StartMirror, S.Seed, Night);
+		if (!bForced)
+		{
+			Use(EAnchor::StartMirror, S.Seed, Night);
+			S47LoudSlots::Took(S47LoudSlots::ESys::Glimpse, Night, false, StartId());
+		}
 		S.Gaze.Begin(StartId(), TEXT("figure"), TEXT("road"), Night);
-		StartChannel(*S.Body, true);
+		StartChannel(*S.Body, true); S.bOwnLight = true;
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the engine started; the pale one stands %.1f m behind, turned to the truck, in the mirrors%s"), StartId(), Back, bForced ? TEXT(" (F10)") : TEXT(""));
 		return true;
 	}
@@ -644,6 +672,14 @@ void S47RoadAnchors::StepStartMirror(US47Main* M, double Dt)
 	StartPose(M, S, *T);
 }
 
+void S47RoadAnchors::StopStartMirror(const TCHAR* Why)
+{
+	S47RoadAnchorsLocal::FStart& S = S47RoadAnchorsLocal::Start();
+	S47RoadAnchorsLocal::StartEnd(S, Why ? Why : TEXT("the game stopped"));
+	S47RoadAnchorsLocal::StartHide(S); // (nothing held: the light and the body put away all the same)
+	S.bWasRun = false; S.bForced = false;
+}
+
 bool S47RoadAnchors::DevStartMirror(US47Main* M, FString& OutWhy)
 {
 	if (!StartMirrorOn()) { OutWhy = TEXT("s47.road.MirrorStart or s47.anchor.Road is 0"); return false; }
@@ -724,7 +760,7 @@ void S47RoadAnchors::ResetSession()
 	using namespace S47RoadAnchorsLocal;
 	Bend().Gaze.End(); Bend() = FBend();
 	Mirror().Gaze.End(); Mirror() = FMirror();
-	StartEnd(Start(), TEXT("session start or Continue")); Start().bWasRun = false; Start().bForced = false; // (its cap stays with the seed)
+	StartEnd(Start(), TEXT("session start or Continue")); Start().bWasRun = false; Start().bForced = false; Start().NearNight = 0; // (its cap stays with the seed)
 	Cache() = FCache();
 }
 

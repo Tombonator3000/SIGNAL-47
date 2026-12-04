@@ -291,6 +291,7 @@ bool S47FarmAnchors::MesaSeenOut(int32 Incident)
 }
 
 void S47FarmAnchors::EndMesaLight() { S47FarmAnchorsLocal::Mesa().Gaze.End(); }
+const TCHAR* S47FarmAnchors::HoldingNow() { return S47FarmAnchorsLocal::Mesa().Gaze.bActive ? IdOf(EAnchor::MesaLight) : nullptr; }
 
 void S47FarmAnchors::ResetSession()
 {
