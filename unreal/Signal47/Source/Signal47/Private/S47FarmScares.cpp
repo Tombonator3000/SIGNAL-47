@@ -334,7 +334,7 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   const FVector LampHead=S47FarmLights::YardMount()+S47FarmLights::YardOut()*1.2;
   const FVector2D Pool(LampHead.X,LampHead.Z),Out2=FVector2D(S47FarmLights::YardOut().X,S47FarmLights::YardOut().Z).GetSafeNormal();
   const FVector2D ToMe=(P-Pool).GetSafeNormal(),Side(-ToMe.Y,ToMe.X);
-  const double NearD=bAgain?16.:NearN-1;
+  const double NearD=bAgain&&!bKept?16.:NearN-1;
   for(const double OutM:{2.5,4.,1.5,5.5})for(const double Lat:{0.,1.8,-1.8,3.2,-3.2})
   {
    const FVector2D R=Pool+Out2*OutM+Side*Lat;
@@ -345,7 +345,7 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
   TArray<FString> Parts;for(const auto& Kv:Why)Parts.Add(FString::Printf(TEXT("%s x%d"),*Kv.Key,Kv.Value));
   LampWhy=FString::Printf(TEXT("%d spots %.0f to %.0f m off, wanted %.0f to %.0f: %s"),20,Least,Most,NearD,ReadableLampFar,*FString::Join(Parts,TEXT(", ")));
  }
- if(bAgain)
+ if(bAgain&&!bKept) // N-01: kept far, the second one skips the truck and the fence (3 to 22 m) and takes the dark path at 40 to 48 m
  {
   // Behind the truck, on its far side from the player; or out by the pasture fence.
   if(FS47Truck* T=M->World?M->World->TruckHere():nullptr)
@@ -374,7 +374,7 @@ bool FS47FarmScares::FindTall(bool bAgain,FVector& OutRoad,FString& OutWhere) co
  {
   const double Y=Yaw+Turn;const FVector A=E+FVector(-FMath::Sin(Y)*D,0,-FMath::Cos(Y)*D);
   double X=0,Z=0;if(!S47OpenLand::RoadOf(Saro,A.X,A.Z,X,Z))continue;
-  if(Fits(FVector2D(X,Z),bAgain?FMath::Min(30.,NearN-1):NearN-1,FarN,true)){OutRoad=Ground(X,Z);OutWhere=TEXT("dark");Took(TEXT("dark"));KeptLog(D);return true;}
+  if(Fits(FVector2D(X,Z),bAgain&&!bKept?FMath::Min(30.,NearN-1):NearN-1,FarN,true)){OutRoad=Ground(X,Z);OutWhere=TEXT("dark");Took(TEXT("dark"));KeptLog(D);return true;}
  }
  return false;
 }
@@ -967,7 +967,7 @@ bool FS47FarmScares::SelfTest(TArray<FString>& Lines)
  Check(TallFar<=S47EyeGlint::GoneAt&&TallNear>=S47EyeGlint::FadeFrom&&TallStep>=4&&TallStep<=6,TEXT("the tall one stands where only its eyes' glint is seen (40 to 48 m, the glint gone at 50 m) and goes at 5 m nearer"));
  Check(TallNearSeen>=20&&TallFarSeen<=35&&TallNearSeen<TallFarSeen&&TallLampHold>=1&&TallLampHold<=1.5,TEXT("PLAY-1126-07 (s47.farm.TallSeen): the tall one stands 25 to 32 m off, inside the lamp's reach, and holds 1 to 1.5 s in its light before it goes"));
  Check(ReadableLampFar>=TallFarSeen&&ReadableLampFar<S47EyeGlint::GoneAt&&ReadableEyePx>=2&&ReadableEyePx<=5&&ReadableGlint>1,TEXT("NIGHT1-VISIBLE (s47.farm.ScareReadable): in the yard lamp's pool it may stand to 42 m, inside the glint's 50 m; its glint a few pixels across, brighter than the game's own"));
- Check(TallKeptFarOn(1,28.4)&&TallKeptFarOn(1,4.2)&&TallKeptFarOn(4,23)&&TallKeptFarOn(4,28)&&TallKeptFarOn(5,21.5)&&!TallKeptFarOn(5,22)&&!TallKeptFarOn(5,28.4)&&!TallKeptFarOn(8,23)&&!TallKeptFarOn(9,3),TEXT("N-01 (s47.farm.TallKeptFar): the tall one keeps 40 to 48 m on nights 1 and 4 at any hour and on night 5 before 22:00; from 22:00 on night 5 it may stand at the TallSeen distances"));
+ Check(TallKeptFarOn(1,28.4)&&TallKeptFarOn(1,4.2)&&TallKeptFarOn(4,23)&&TallKeptFarOn(4,28)&&TallKeptFarOn(5,21.5)&&!TallKeptFarOn(5,22)&&!TallKeptFarOn(5,28.4)&&!TallKeptFarOn(8,23)&&!TallKeptFarOn(9,3),TEXT("N-01 (s47.farm.TallKeptFar): the tall one and the second one (tall_again: no truck or fence spot while kept far) keep 40 to 48 m on nights 1 and 4 at any hour and on night 5 before 22:00; from 22:00 on night 5 it may stand at the TallSeen distances"));
  // A visit on the data: each scene once a visit, waiting for another dramatic event, again on the next visit.
  {
   FS47MissionState S;FS47MissionFacts F;F.bOpen=F.bNight=true;F.Night=1;FString Want=TEXT("barn_door");
