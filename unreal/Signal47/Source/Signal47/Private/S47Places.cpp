@@ -719,6 +719,19 @@ bool FS47Places::ToggleMark(double X,double Z,double Within)
  if(M)M->RequestAutosave();
  return true;
 }
+int32 FS47Places::NearestMark(double X,double Z) const
+{
+ int32 Near=INDEX_NONE;double Best=TNumericLimits<double>::Max();
+ for(int32 I=0;I<Marks.Num();++I){const double D=FVector2D::Distance(Marks[I],FVector2D(X,Z));if(D<Best){Best=D;Near=I;}}
+ return Near;
+}
+bool FS47Places::MoveMark(int32 Index,FVector2D Road)
+{
+ if(!Marks.IsValidIndex(Index)||!FMath::IsFinite(Road.X)||!FMath::IsFinite(Road.Y)||!S47OpenLand::InRim(Road.X,Road.Y))return false;
+ Marks[Index]=Road;UE_LOG(LogTemp,Display,TEXT("S47: map mark %d moved to %.0f %.0f"),Index+1,Road.X,Road.Y);
+ if(M)M->RequestAutosave();
+ return true;
+}
 void FS47Places::Hear(const FString& Id)
 {
  if(!Def(Id)||HeardOf.Contains(Id))return;
@@ -3104,6 +3117,15 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   const bool bOff=!Pencil.ToggleMark(99999,0,10);
   FS47Places Kept(nullptr);Kept.Begin(S47J::Read(S47J::Write(Pencil.Save())));
   Check(bDown&&bRubbed&&bOff&&Kept.MapMarks().Num()==1&&Kept.MapMarks()[0].Equals(FVector2D(-300,900),.11),TEXT("pencil marks go down, rub out where they are touched, stay on the land and survive a Continue"));
+  // N-34 (s47.dread.MarkMoved): the nearest mark is carried to where they were taken, keeps its number, a point off the land is refused, and it survives a Continue
+  FS47Places Hand(nullptr);Hand.Begin(nullptr);
+  const bool bThree=Hand.ToggleMark(120,640,10)&&Hand.ToggleMark(-300,900,10)&&Hand.ToggleMark(500,-200,10);
+  const int32 Nearest=Hand.NearestMark(-250,880);
+  const bool bMoved=bThree&&Nearest==1&&Hand.MoveMark(Nearest,FVector2D(400,-88))&&Hand.MapMarks().Num()==3&&Hand.MapMarks()[1].Equals(FVector2D(400,-88))&&Hand.MapMarks()[0].Equals(FVector2D(120,640))&&Hand.MapMarks()[2].Equals(FVector2D(500,-200));
+  const bool bRefused=!Hand.MoveMark(1,FVector2D(99999,0))&&!Hand.MoveMark(7,FVector2D(400,-88))&&!Hand.MoveMark(-1,FVector2D(400,-88))&&Hand.MapMarks()[1].Equals(FVector2D(400,-88))&&FS47Places(nullptr).NearestMark(0,0)==INDEX_NONE;
+  FS47Places Held(nullptr);Held.Begin(S47J::Read(S47J::Write(Hand.Save())));
+  Check(bMoved,TEXT("N-34 the mark nearest the place is carried there and keeps its number, the others stay"));
+  Check(bRefused&&Held.MapMarks().Num()==3&&Held.MapMarks()[1].Equals(FVector2D(400,-88),.11),TEXT("N-34 a point off the land or a bad number is refused, and the moved mark survives a Continue"));
  }
  {
   // D45-20261110 (D45-26): the first night's line. The windmill, on the land, never the cairn; one bearing to it for the noon slip and
