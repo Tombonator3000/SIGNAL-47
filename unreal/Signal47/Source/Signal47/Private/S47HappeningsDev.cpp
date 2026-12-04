@@ -849,10 +849,21 @@ void FS47DevFreeform::AddHappenings(FS47DevEvents& E)
   E.AddFreeform(B,Where==0?TEXT("Big night contour: from the yard at SARO (s47.bignight.Contour)"):TEXT("Big night contour: from the farm yard, toward the mesa (s47.bignight.Contour)"),
    TEXT("02:30; the rise with the contour on this round (the switch at 2 for the run): the formation low over an outline 1 to 2 km off, looked at until it withdraws, then the shape out at its place"),[this,Haps,Shot,Report,Left,Where]
   {
+   // One value kept for all runs (the player's own, taken by the first run while none is kept); each run restores it once, and only
+   // the latest run does (an earlier run's end or failure never puts it back in the middle of a later one, and none leaves it at 2).
+   static int32 KeptContour=-1,ContourRun=0;
    IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.bignight.Contour"));
-   const int32 Was=Cv?Cv->GetInt():1;
+   if(Cv&&KeptContour<0)KeptContour=Cv->GetInt();
    if(Cv)Cv->Set(2,ECVF_SetByConsole);
-   const auto Restore=[Cv,Was]{if(Cv)Cv->Set(Was,ECVF_SetByConsole);};
+   const int32 Run=++ContourRun;
+   const TSharedRef<bool> bRestored=MakeShared<bool>(false);
+   const auto Restore=[Cv,Run,bRestored]
+   {
+    if(*bRestored)return;
+    *bRestored=true;
+    if(Run!=ContourRun||!Cv||KeptContour<0)return;
+    Cv->Set(KeptContour,ECVF_SetByConsole);KeptContour=-1;
+   };
    FStage Stage;Stage.From=2.5;Stage.To=4.5;Stage.Area=TEXT("saro");Stage.Yaw=UE_DOUBLE_PI;
    if(Where==0)Stage.Where=[]{return S47HapDev::Yard();};
    else Stage.Where=[]{const FVector P=S47OpenLand::FromRoad(TEXT("saro"),S47FarmAnchors::FarmSeatX,S47FarmAnchors::FarmSeatZ);return FVector2D(P.X,P.Z);};

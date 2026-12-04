@@ -455,6 +455,7 @@ namespace S47BigContour
  constexpr double MinM=1000,MaxM=2000,AheadM=1500,ConeDeg=60,UpM=22,SeenS=5,WaitS=40,InS=3,OutS=6;
  constexpr double SpacingM=24,DriftM=12,CoreM=11,HaloM=38,RiseM=150,SlackM=25,NearBlockM=300,RaiseStepM=10,PastM=400;
  constexpr int32 Lights=7,Samples=48,RaiseSteps=25;
+ constexpr double GazeBright=.3; // the gaze is counted only once the middle light is this bright
  enum class EPhase:uint8{None,Hold,Out,Done};
  struct FAct{EPhase Phase=EPhase::None;double Held=0,Out=0,Seen=0;};
  struct FCand{FVector At=FVector::ZeroVector;FString Id,Name;};
@@ -767,7 +768,8 @@ void FS47Happenings::ResetBig()
 {
  BigNight=0;BigVar=-1;BigSerial=0;BigDaleAt=0;BigClock=0;BigAz=0;BigEl=3;BigX=BigZ=0;BigTry=BigFollowTry=BigFlick=BigDaleIn=0;
  BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();BigFixedAsked=BigFixedLate=-1;
- if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;}
+ if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;
+  BigNow->Contour=S47BigContour::FAct();BigNow->ContourGaze=S47Gaze::FWatcher();BigNow->bContourTried=false;BigNow->ContourAt.Reset();BigNow->ContourKm=0;} // BIGNIGHT-CONTOUR-20261204 (dropped quietly)
  bBigSawNight=false;bBigPower=false;bBigMotors=false;bBigDimmed=false;bBigToneOn=false;bBigDevNatural=false;bBigSlept=false;BigSoon=-1;BigLastClock=-1;
 }
 void FS47Happenings::LoadBig(const S47J::FObj& O)
@@ -970,8 +972,9 @@ void FS47Happenings::StepBig(double Dt)
  const bool bWasHeld=!B.Hold.bReleased;
  // BIGNIGHT-CONTOUR-20261204 (s47.bignight.Contour): on rounds 1 and 2, as its height would come, the formation lies over the outline in
  // front of the player first; the night's own age waits at HoldAt (as for the eyes) until it has been looked at SeenS or WaitS went,
- // and has withdrawn; then its height comes. Away from the area, or none put there: the wait for the eyes as before.
- if(!B.bContourTried&&bWasHeld&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound))
+ // and has withdrawn; then its height comes. Away from the area, or none put there: the wait for the eyes as before. Not begun once the
+ // wait for the eyes has already run HoldMost (a late arrival: its height comes as before, never a second long wait on top).
+ if(!B.bContourTried&&bWasHeld&&B.Hold.Held<HoldMost&&Now.Age-B.Hold.Held>=HoldAt&&bHere&&!bDrive&&S47BigContour::Applies(S47BigContour::CvContour.GetValueOnGameThread(),BigRound))
  {
   B.bContourTried=true;
   if(!B.ContourBegin(*this,Ground))UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: no formation over an outline (no player or ground), the wait for the eyes as before"));
@@ -981,24 +984,29 @@ void FS47Happenings::StepBig(double Dt)
  if(S47BigContour::Up(B.Contour))
  {
   using S47BigContour::EPhase;
+  // Into the truck while it holds: the hold ends there and it withdraws (never a fixed light paced by the cab)
+  if(B.Contour.Phase==EPhase::Hold&&bDrive)B.Contour.Phase=EPhase::Out;
   if(B.Contour.Phase==EPhase::Hold&&M->Night)
   {
    const FS47Cam Cam=M->Night->GlimpseIn(true).Cam;
    TArray<FVector,TInlineAllocator<3>> Pts;
-   for(const int32 K:{S47BigContour::Lights/2,0,S47BigContour::Lights-1}){FVector P;double Br=0;S47BigContour::Light(B.Contour,K,B.ContourAt,B.ContourAlong,Over,M->T,P,Br);Pts.Add(P);}
+   double MidBright=0;
+   for(const int32 K:{S47BigContour::Lights/2,0,S47BigContour::Lights-1}){FVector P;double Br=0;S47BigContour::Light(B.Contour,K,B.ContourAt,B.ContourAlong,Over,M->T,P,Br);Pts.Add(P);if(K==S47BigContour::Lights/2)MidBright=Br;}
    const AS47Web* Wb=M->Web.Get();
+   // (counted only once it is bright enough to be seen: the slow coming up is not looked at)
+   if(MidBright>S47BigContour::GazeBright){
    const S47Gaze::FSight CSight=S47Gaze::Sees(Cam.Pos,Cam.Forward,Pts,S47Gaze::GlanceDeg,S47BigContour::MaxM+S47BigContour::PastM+500.,
     [Wb](const FVector& From,const FVector& To){return S47Gaze::ClearTo(Wb,S47Three::ToUE(From),S47Three::ToUE(To),TArrayView<UPrimitiveComponent* const>(),S47BigContour::SlackM*100.);});
    B.ContourGaze.Tick(Dt,CSight);
+   }
   }
-  const EPhase WasPhase=B.Contour.Phase;
   S47BigContour::Step(B.Contour,Dt,B.ContourGaze.Secs);
-  if(WasPhase==EPhase::Hold&&B.Contour.Phase==EPhase::Out)
+  if(B.ContourGaze.bActive&&B.Contour.Phase==EPhase::Out)
   {
    const double Secs=B.ContourGaze.Secs;
    B.ContourGaze.End();
-   UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation over %s %.1f km, gaze %s %.1fs, held %.1fs: withdraws toward %s"),*B.ContourId,B.ContourKm,
-    Secs>=S47BigContour::SeenS?TEXT("seen"):TEXT("not seen"),Secs,B.Contour.Held,*BigTitle);
+   UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation over %s %.1f km, gaze %s %.1fs, held %.1fs%s: withdraws toward %s"),*B.ContourId,B.ContourKm,
+    Secs>=S47BigContour::SeenS?TEXT("seen"):TEXT("not seen"),Secs,B.Contour.Held,bDrive?TEXT(", into the truck"):TEXT(""),*BigTitle);
   }
   ContourAge=Now.Age-B.Hold.Held;
   if(ContourAge>HoldAt){B.Hold.Held+=ContourAge-HoldAt;ContourAge=HoldAt;}
