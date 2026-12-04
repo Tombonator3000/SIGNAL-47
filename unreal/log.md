@@ -2536,3 +2536,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 19:47 Claude: d264 installert 19:45 (0.9.264), full gate PASS, ALL PASS, selvtest 10142. Logo lavere, nærhet styrer lamper og siriss (plan 5, 6), gjeld etter tilbaketrekking merkes (plan 4). Bildeprøve av menyen kjører.
 
 4. desember 20:28 Claude: d265 installert 20:26 (0.9.265), full gate PASS, ALL PASS, selvtest 10142. Gårdslampene på passeringskurven. Bildeprøve kjører.
+
+4. desember 21:06 Claude: d266 installert (0.9.266), full gate PASS, ALL PASS, selvtest 10143. PassFloor .06 og sveipen Farm pass (T). Nattskift til 16:00 5. des startet; plan i ~/scratch-bm/night-20261204/PLAN.md, første levering N-01 til N-05 skrives.

@@ -6,6 +6,10 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Installert 4. desember: 0.9.266 (d266)
+
+Installert ca. 21:00. Full gate PASS, installert røyktest ALL PASS, selvtest 10143 OK. Lampene går ned til 6 % ved en passering (`s47.near.PassFloor`, .2 gir som før; gjelder alle lamper på kurven), ny F10-sveip «Farm pass (T)» med før-, topp- og etterbilder ved tunet, låven og huset, og F10-linja viser de dempede verdiene. Tilbakeføring d265.
+
 ## Installert 4. desember: 0.9.265 (d265)
 
 Installert 20:26. Full gate PASS, installert røyktest ALL PASS, selvtest 10142 OK. Gårdens lamper følger passeringskurven (plan punkt 6): låvepæra, huslampa med vindusgløden og de tre stolpelampene dempes til ca. 20 % med flimring og kommer tilbake (`S47PassCurve::FarmLampFactor`, under `s47.near.LampsCrickets`). Passlinja i loggen teller lamper dempet av eierne. Tilbakeføring d264.
