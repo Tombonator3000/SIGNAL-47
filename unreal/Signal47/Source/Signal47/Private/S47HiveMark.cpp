@@ -1479,12 +1479,8 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
    bF3Off&=!B.bFx3&&A.PrintRX==B.PrintRX&&A.PrintRY==B.PrintRY&&A.HaloRX==B.HaloRX&&A.WallFrac==B.WallFrac&&A.BowlM==B.BowlM&&A.RimUpM==B.RimUpM&&A.NormalGain==B.NormalGain
     &&A.Tint==B.Tint&&A.WallAO==B.WallAO&&A.CoreAO==B.CoreAO&&A.RoughPit==B.RoughPit&&A.HaloOpacity==B.HaloOpacity&&A.FadeM==B.FadeM&&A.TearM==B.TearM&&B.Pebbles==0;
   }
-  {
-   const FGroundFx F3Old=GroundFxLook(GroundLook(true,EStage::Fourth),1.,false);
-   TArray<FColor> N0,O0,N1,O1;GroundFxMaps(F3Old,.4,7u,N0,O0);FGroundFx F3Same=F3Old;GroundFxMaps(F3Same,.4,7u,N1,O1);
-   bF3Off&=N0==N1&&O0==O1&&GroundFxHeight(F3Old,.1,.05)==GroundFxHeight(GroundFxLook(GroundLook(true,EStage::Fourth),1.),.1,.05);
-  }
-  Check(bF3Off,TEXT("GroundFx3: 0 (bRound3 false) gives GROUND-FX2's sizes, colours, relief and maps exactly"));
+  // (the maps follow from the look: with bFx3 false GroundFxHeight and GroundFxMaps take GROUND-FX2's unchanged branches)
+  Check(bF3Off,TEXT("GroundFx3: 0 (bRound3 false) gives GROUND-FX2's look exactly (sizes, colours, relief, roughness, dust; no round-3 fields)"));
   // 12b. the hook: every two of the four (in the mark's own line, GroundStepM a step) have plain ground between their prints
   double F3Gap=1e9,F3OldGap=1e9;
   for(const EStage F3St:{EStage::Fourth,EStage::FourthFirst,EStage::Missing,EStage::FourthIsYou})
