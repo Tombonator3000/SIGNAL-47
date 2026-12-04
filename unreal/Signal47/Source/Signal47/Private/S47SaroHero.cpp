@@ -580,10 +580,10 @@ namespace S47SaroHeroLocal
 				// (the engine's fog sphere is 5 m round at scale 1)
 				const FVector Scale(Size / 5.f);
 				if (!F->GetComponentScale().Equals(Scale, 1e-3)) F->SetWorldScale3D(Scale);
-				const float Ext = Dense * Own;
+				const float Ext = Dense * Own * S47Atmos::PocketMaskGain(true); // (FOG-HOTFIX: 1 unless s47.fog.PocketMask.Hero 1)
 				if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .002f)) F->SetRadialFogExtinction(Ext);
 				// FOG-MORE4 (s47.fog.PocketMask): radial only, the engine multiplied it by a height coverage of 0 and drew nothing
-				float MaskExt, MaskFalloff; S47Atmos::PocketHeightMask(0.f, 1000.f, MaskExt, MaskFalloff, TEXT("SARO hero wisps"));
+				float MaskExt, MaskFalloff; S47Atmos::PocketHeightMask(0.f, 1000.f, MaskExt, MaskFalloff, TEXT("SARO hero wisps"), true);
 				if (!FMath::IsNearlyEqual(F->HeightFogExtinction, MaskExt, .001f)) F->SetHeightFogExtinction(MaskExt);
 				if (!FMath::IsNearlyEqual(F->HeightFogFalloff, MaskFalloff, .5f)) F->SetHeightFogFalloff(MaskFalloff);
 			}
@@ -808,10 +808,10 @@ namespace S47SaroHeroLocal
 			// (the engine's fog sphere is 5 m round at scale 1; Three x is the engine's X, Three z its Y)
 			const FVector Scale(P.Rx / 5., P.Rz / 5., High / 5.);
 			if (!F->GetComponentScale().Equals(Scale, 1e-3)) F->SetWorldScale3D(Scale);
-			const float Ext = Dense * P.Share * (1.f + .15f * float(FMath::Sin(Now * .07 + I)));
+			const float Ext = Dense * P.Share * (1.f + .15f * float(FMath::Sin(Now * .07 + I))) * S47Atmos::PocketMaskGain(true); // (FOG-HOTFIX)
 			if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .001f)) F->SetRadialFogExtinction(Ext);
 			// FOG-MORE4 (s47.fog.PocketMask): radial only, the engine multiplied it by a height coverage of 0 and drew nothing
-			float MaskExt, MaskFalloff; S47Atmos::PocketHeightMask(0.f, 1000.f, MaskExt, MaskFalloff, TEXT("SARO hero ground mist"));
+			float MaskExt, MaskFalloff; S47Atmos::PocketHeightMask(0.f, 1000.f, MaskExt, MaskFalloff, TEXT("SARO hero ground mist"), true);
 			if (!FMath::IsNearlyEqual(F->HeightFogExtinction, MaskExt, .001f)) F->SetHeightFogExtinction(MaskExt);
 			if (!FMath::IsNearlyEqual(F->HeightFogFalloff, MaskFalloff, .5f)) F->SetHeightFogFalloff(MaskFalloff);
 		}

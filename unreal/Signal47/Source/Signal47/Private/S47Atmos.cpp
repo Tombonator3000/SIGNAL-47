@@ -158,7 +158,7 @@ namespace S47AtmosLocal
 	// FOG-MORE2-20261204 (d257 pictures: .03 / .9 m unlit was nowhere to be seen, not even in the flashlight): .10 per metre at the floor,
 	// a third left 1 m up (at a standing eye about .018 per metre: some 40 % over 30 m along the ground, the ground at 30-100 m milky),
 	// a faint glow of its own (half the farm site's mist) so the moon alone shows it, and the local fog's start distance brought to 2 m.
-	TAutoConsoleVariable<float> CvGroundDensity(TEXT("s47.fog.GroundNight.Density"), .10f,
+	TAutoConsoleVariable<float> CvGroundDensity(TEXT("s47.fog.GroundNight.Density"), .05f, // (FOG-HOTFIX-20261204: .05, was .10)
 		TEXT("Ground fog: extinction per metre at a blanket's floor (the lowest ground under it). The trailer court's mist is .044, a lamp pocket .22-.66."));
 	TAutoConsoleVariable<float> CvGroundDepth(TEXT("s47.fog.GroundNight.Depth"), 1.0f,
 		TEXT("Ground fog: metres over the floor where it has thinned to a third (1/e); about three times this is all there is of it."));
@@ -177,6 +177,13 @@ namespace S47AtmosLocal
 		TEXT("FOG-MORE4: the ground fog volumes' radial extinction, the mask the engine multiplies the height fog by (0: NOTHING is drawn; 4-8: the height fog whole, a soft rim at the edge)."));
 	TAutoConsoleVariable<int32> CvPocketMask(TEXT("s47.fog.PocketMask"), 1,
 		TEXT("FOG-MORE4: 1 (default) the night's pockets (NIGHTHAZE3, SARO's hero yard pockets, wisps and ground mist, the trailer court's mist, the horror pocket) get the mask the engine multiplies their fog by, so they are drawn as designed (their own density and height); 0 exactly the old values (most of them drew nothing or a few percent)."));
+	// FOG-HOTFIX-20261204 (d259: SARO's yard at 23:30 an orange whiteout once its hero pockets, wisps and mist were drawn; the town's gas
+	// canopy and SARO's entrance too thick): SARO's hero volumes stay as they were unless .Hero is 1, and every masked pocket's density
+	// is scaled by .Gain (they were tuned while the engine drew almost none of it)
+	TAutoConsoleVariable<int32> CvPocketMaskHero(TEXT("s47.fog.PocketMask.Hero"), 0,
+		TEXT("FOG-HOTFIX: 1 masks SARO's hero yard pockets, wisps and ground mist too (d259: a whiteout); 0 (default) their old values, as before FOG-MORE4."));
+	TAutoConsoleVariable<float> CvPocketMaskGain(TEXT("s47.fog.PocketMask.Gain"), .35f,
+		TEXT("FOG-HOTFIX: a masked pocket's density times this (they were tuned while drawn at a few percent). 1: as designed."));
 	TAutoConsoleVariable<float> CvPocketMaskRadial(TEXT("s47.fog.PocketMask.Radial"), 6.f,
 		TEXT("FOG-MORE4: the radial extinction given as the mask to height-designed pockets (4-8: their height fog whole, a soft rim)."));
 	TAutoConsoleVariable<float> CvPocketMaskHeight(TEXT("s47.fog.PocketMask.Height"), 6.f,
@@ -636,7 +643,10 @@ void S47Atmos::StepPockets(UWorld* World, float Daylight, const FVector& EyeUE, 
 		F->SetWorldScale3D(FVector(Size / 5.f));
 		F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / FMath::Max(P.H, 1.f) * (HeroK > 0 ? FS47SaroHero::PocketFalloff(*P.Spec) : 1.f)); // (SARO-HERO round 9: the yard's pockets thin less toward the lamp)
 		F->SetFogPhaseG(FMath::Clamp(CvPocketPhase.GetValueOnGameThread(), 0.f, .95f));
-		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f), Rd = PocketRadialMask(P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), P.bOwn ? TEXT("trailer court mist") : HeroK > 0 ? TEXT("SARO hero yard pockets") : TEXT("NIGHTHAZE3 pockets"));
+		// (FOG-HOTFIX: a pocket SARO's hero look draws is a hero pocket: masked only with s47.fog.PocketMask.Hero 1)
+		const bool bHeroPocket = !P.bOwn && HeroK > 0;
+		const float Ht = P.K * P.Thick * FMath::Max(0.f, CvPocketDensity.GetValueOnGameThread()) * (P.bOwn ? FMath::Max(0.f, CvTrailerHazeDensity.GetValueOnGameThread()) : 1.f) * PocketMaskGain(bHeroPocket),
+			Rd = PocketRadialMask(P.K * P.Thick * P.Radial * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), P.bOwn ? TEXT("trailer court mist") : bHeroPocket ? TEXT("SARO hero yard pockets") : TEXT("NIGHTHAZE3 pockets"), bHeroPocket);
 		if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
 		if (!F->IsVisible()) F->SetVisibility(true);
@@ -714,7 +724,7 @@ void S47Atmos::StepHorrorPocket(UWorld* World, double Night, double Outdoors, bo
 	F->SetWorldScale3D(FVector(Size / 5.f));
 	F->SetHeightFogFalloff(FMath::Max(1.f, CvPocketFalloff.GetValueOnGameThread()) * Size / HorrorTopM);
 	F->SetFogPhaseG(FMath::Clamp(CvHorrorPhase.GetValueOnGameThread(), -.9f, .9f));
-	const float Ht = HorrorK * FMath::Clamp(CvHorrorDensity.GetValueOnGameThread(), 0.f, 1.f), Rd = PocketRadialMask(HorrorK * .25f * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), TEXT("horror pocket"));
+	const float Ht = HorrorK * FMath::Clamp(CvHorrorDensity.GetValueOnGameThread(), 0.f, 1.f) * PocketMaskGain(), Rd = PocketRadialMask(HorrorK * .25f * FMath::Max(0.f, CvPocketRadial.GetValueOnGameThread()), TEXT("horror pocket"));
 	if (!FMath::IsNearlyEqual(F->HeightFogExtinction, Ht, .0005f)) F->SetHeightFogExtinction(Ht);
 	if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Rd, .0005f)) F->SetRadialFogExtinction(Rd);
 	if (!F->IsVisible()) F->SetVisibility(true);
@@ -846,19 +856,31 @@ namespace S47AtmosLocal
 	}
 }
 
-float S47Atmos::PocketRadialMask(float Old, const TCHAR* Kind)
+bool S47Atmos::PocketMaskOn(bool bHero)
 {
 	using namespace S47AtmosLocal;
-	if (CvPocketMask.GetValueOnGameThread() == 0) return Old;
+	return CvPocketMask.GetValueOnGameThread() != 0 && (!bHero || CvPocketMaskHero.GetValueOnGameThread() != 0);
+}
+
+float S47Atmos::PocketMaskGain(bool bHero)
+{
+	using namespace S47AtmosLocal;
+	return PocketMaskOn(bHero) ? FMath::Clamp(CvPocketMaskGain.GetValueOnGameThread(), 0.f, 4.f) : 1.f;
+}
+
+float S47Atmos::PocketRadialMask(float Old, const TCHAR* Kind, bool bHero)
+{
+	using namespace S47AtmosLocal;
+	if (!PocketMaskOn(bHero)) return Old;
 	const float R = FMath::Max(Old, FMath::Clamp(CvPocketMaskRadial.GetValueOnGameThread(), 0.f, 50.f));
 	SayMask(Kind, TEXT("radial"), R);
 	return R;
 }
 
-void S47Atmos::PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind)
+void S47Atmos::PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, float& OutFalloff, const TCHAR* Kind, bool bHero)
 {
 	using namespace S47AtmosLocal;
-	if (CvPocketMask.GetValueOnGameThread() == 0) { OutExt = OldExt; OutFalloff = OldFalloff; return; }
+	if (!PocketMaskOn(bHero)) { OutExt = OldExt; OutFalloff = OldFalloff; return; }
 	OutExt = FMath::Max(OldExt, FMath::Clamp(CvPocketMaskHeight.GetValueOnGameThread(), 0.f, 50.f));
 	OutFalloff = 1.f; // (the engine's least: about 1 % thinner over the sphere's radius)
 	SayMask(Kind, TEXT("height"), OutExt);
