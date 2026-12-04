@@ -267,7 +267,8 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 		const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE();
 		const FVector Pts[] = { S47Three::ToUE(Anchor), S47Three::ToUE(Anchor + FVector(-22, 0, 0)), S47Three::ToUE(Anchor + FVector(22, 0, 0)) };
 		const AS47Web* Web = M->Web;
-		S47Gaze::FSight Sight = S47Gaze::Sees(Eye, Fwd, Pts, S47Gaze::GlanceDeg, MesaKeepM * 100. * 2.,
+		// GAZE-FAR-20261204 (s47.gaze.FarLights): 320 m off, judged by their size on the screen and seen within 25 degrees; 0 as before
+		S47Gaze::FSight Sight = S47Gaze::SeesLight(Eye, Fwd, Pts[0], 30., Pts, MesaKeepM * 100. * 2., 100.,
 			[Web](const FVector& From, const FVector& At) { return S47Gaze::ClearTo(Web, From, At, TArrayView<UPrimitiveComponent* const>(), 500.); });
 		Sight.Dist /= 100.; // the log's metres
 		if (PlayerIndoors(M)) Sight.bClear = false; // (ANCHOR-FIX4: indoors, the outdoor lights are not seen, whatever a trace says)

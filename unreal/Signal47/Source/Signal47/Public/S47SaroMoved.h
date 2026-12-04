@@ -174,6 +174,10 @@ private:
  bool TryPlace(int32 R,int32 Seed,int32 N,bool bUnseen=false); // bUnseen: the player asleep (no look to keep out of)
  void Place(EKind K,int32 R,int32 N);
  void StepSeen(double Dt);
+ // GAZE-MORE-20261204 (S47Gaze.h, s47.gaze.More): the shared gaze check watches what stands ("saro:moved:<kind>"), from its laying
+ // to its putting back, beside StepSeen's own rule (which is unchanged); one line when it is put back.
+ void StepGaze(double Dt);
+ double GazeT=0;
  void Noticed();
  void Undo();
  void Ensure();

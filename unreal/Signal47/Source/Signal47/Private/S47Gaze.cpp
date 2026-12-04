@@ -4,6 +4,7 @@
 #include "S47Json.h"
 #include "S47Web.h"
 #include "S47PhotoGaze.h"
+#include "S47Three.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
@@ -66,6 +67,54 @@ S47Gaze::FSight S47Gaze::Sees(const FVector& Eye, const FVector& Forward, TArray
 		Best.OffDeg = Off; Best.Dist = Dist; Best.Point = I; Best.bInCone = true; Best.bClear = true;
 	}
 	return Best.Point != INDEX_NONE ? Best : Nearest;
+}
+
+namespace S47GazeLocal
+{
+	TAutoConsoleVariable<int32> CvFarLights(TEXT("s47.gaze.FarLights"), 1, TEXT("GAZE-FAR-20261204 (N-02: d255/d256 saw the Peak's lights on their pictures, the log said glimpsed 0.0s): 1 a light 150 m or more off (the Peak's, the farm's mesa light) is judged by its size on the screen: its middle's angle off the view less its angular radius, a clear line to its middle or its ends, and its seen time counts within 25 degrees instead of 15 (still 1 s; the glance still 35). Nearer things (figures) exactly as before. 0: exactly as before."));
+	TAutoConsoleVariable<int32> CvMore(TEXT("s47.gaze.More"), 1, TEXT("GAZE-MORE-20261204 (N-02): 1 SARO's moved thing (saro:moved), the seated one in the control-room window (saro:operator_window) and each cryptid body out (cryptid:<hold>) are watched by the shared gaze check and write one line each (S47: gaze <id> ...), the night's list and the journal; what each of them does is unchanged. The photograph's cryptid patch asks the shared sight line (glass and haze looked through). 0 (or s47.gaze.Log 0): none of them watched, the patch's old trace."));
+}
+
+bool S47Gaze::FarLightsOn() { return S47GazeLocal::CvFarLights.GetValueOnAnyThread() != 0; }
+bool S47Gaze::MoreSwitchOn() { return S47GazeLocal::CvMore.GetValueOnAnyThread() != 0; }
+bool S47Gaze::MoreOn() { return MoreSwitchOn() && S47GazeLocal::CvGazeLog.GetValueOnAnyThread() != 0; }
+
+double S47Gaze::LightOffDeg(const FVector& Eye, const FVector& Forward, const FVector& Mid, double Radius)
+{
+	const double Off = OffDeg(Eye, Forward, Mid);
+	if (Off < 0) return -1;
+	const double D = FVector::Dist(Eye, Mid);
+	const double Ang = Radius > 0 && D > 0 ? FMath::RadiansToDegrees(FMath::Atan2(Radius, D)) : 0.;
+	return FMath::Max(0., Off - Ang);
+}
+
+S47Gaze::FSight S47Gaze::SeesLight(const FVector& Eye, const FVector& Forward, const FVector& Mid, double RadiusM, TArrayView<const FVector> Points, double Range, double UnitsPerM, FClear Clear)
+{
+	return SeesLightWith(FarLightsOn(), Eye, Forward, Mid, RadiusM, Points, Range, UnitsPerM, Clear);
+}
+
+S47Gaze::FSight S47Gaze::SeesLightWith(bool bFarOn, const FVector& Eye, const FVector& Forward, const FVector& Mid, double RadiusM, TArrayView<const FVector> Points, double Range, double UnitsPerM, FClear Clear)
+{
+	const double Units = UnitsPerM > 0 ? UnitsPerM : 1.;
+	const double DistMid = FVector::Dist(Eye, Mid);
+	const double Off = LightOffDeg(Eye, Forward, Mid, FMath::Max(0., RadiusM) * Units);
+	if (!bFarOn || DistMid / Units < FarLightM || Off < 0) return Sees(Eye, Forward, Points, GlanceDeg, Range, Clear);
+	FSight S;
+	S.OffDeg = Off; S.Dist = DistMid; S.SeenWithin = FarSeenDeg; S.Point = INDEX_NONE;
+	S.bInCone = Off <= GlanceDeg && DistMid <= Range;
+	if (!S.bInCone) return S;
+	// a clear line to its middle, or else to the nearest to the view's middle of its points (at most one trace each)
+	if (Clear(Eye, Mid)) { S.bClear = true; return S; }
+	TArray<int32, TInlineAllocator<8>> Order;
+	for (int32 I = 0; I < Points.Num(); ++I) if (OffDeg(Eye, Forward, Points[I]) >= 0 && !Points[I].Equals(Mid, 1e-3)) Order.Add(I);
+	Order.Sort([&](int32 A, int32 B) { return OffDeg(Eye, Forward, Points[A]) < OffDeg(Eye, Forward, Points[B]); });
+	for (const int32 I : Order)
+	{
+		if (FVector::Dist(Eye, Points[I]) > Range || !Clear(Eye, Points[I])) continue;
+		S.bClear = true; S.Point = I;
+		return S;
+	}
+	return S;
 }
 
 namespace S47GazeLocal
@@ -160,6 +209,21 @@ bool S47Gaze::ClearToWhy(const AS47Web* Web, const FVector& EyeUE, const FVector
 		&& S47GazeLocal::Pass(World, Web, AtUE, EyeUE, AtUE, Ignore, SlackUE, true, true, Why);
 }
 
+// GAZE-MORE-20261204
+bool S47Gaze::ClearInWorld(UWorld* World, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE)
+{
+	if (!World) return false;
+	return S47GazeLocal::Pass(World, nullptr, EyeUE, AtUE, AtUE, Ignore, SlackUE, true, false, nullptr)
+		&& S47GazeLocal::Pass(World, nullptr, EyeUE, AtUE, AtUE, Ignore, SlackUE, false, false, nullptr)
+		&& S47GazeLocal::Pass(World, nullptr, AtUE, EyeUE, AtUE, Ignore, SlackUE, true, true, nullptr);
+}
+
+S47Gaze::FSight S47Gaze::SeesScene(const AS47Web* Web, const FVector& EyeThree, const FVector& FwdThree, TArrayView<const FVector> PtsThree, double ConeDeg, double RangeM, double SlackUE, TArrayView<UPrimitiveComponent* const> Ignore)
+{
+	return Sees(EyeThree, FwdThree, PtsThree, ConeDeg, RangeM,
+		[Web, SlackUE, Ignore](const FVector& From, const FVector& To) { return ClearTo(Web, S47Three::ToUE(From), S47Three::ToUE(To), Ignore, SlackUE); });
+}
+
 FString S47Gaze::LogLine(const FRecord& R)
 {
 	return FString::Printf(TEXT("S47: gaze %s %s %.1fs dist %.0fm"), *R.Id, VerdictName(R.Verdict), R.Secs, R.Dist);
@@ -181,7 +245,7 @@ void S47Gaze::FWatcher::Tick(double Dt, const FSight& S)
 	if (bLooked || Dist < 0) Dist = S.Dist;
 	if (!bLooked) return;
 	bLookingNow = true; bGlance = true;
-	if (S.OffDeg <= SeenDeg) Secs += Dt;
+	if (S.OffDeg <= (S.SeenWithin > 0 ? S.SeenWithin : SeenDeg)) Secs += Dt; // GAZE-FAR-20261204: a far light's own cone (SeesLight)
 }
 
 S47Gaze::EVerdict S47Gaze::FWatcher::Verdict() const
@@ -380,6 +444,47 @@ bool S47Gaze::SelfTest(TArray<FString>& Lines)
 	{
 		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.Log"));
 		Check(Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1, TEXT("s47.gaze.Log is there, 1 by default"));
+	}
+	// GAZE-FAR-20261204 (N-02): the far lights, in named parts
+	{
+		const auto Lights = [&](double DegMid, double DistM, TArray<FVector>& Pts)
+		{
+			const FVector Mid = Ahead(DegMid, DistM) + FVector(0, 0, 25);
+			Pts = { Mid, Mid + FVector(0, 22, 0), Mid - FVector(0, 22, 0) };
+			return Mid;
+		};
+		const auto Watch2s = [](const FSight& S) { FWatcher W; W.Begin(TEXT("test"), TEXT("test"), FString(), 1); for (int32 I = 0; I < 20; ++I) W.Tick(.1, S); return W.Verdict(); };
+		// part 1: the Peak's case (313 m, its middle 28 degrees off the view, beside the middle on the screen)
+		TArray<FVector> Pts;
+		const FVector Mid = Lights(28, 313, Pts);
+		const FSight Far = SeesLightWith(true, Eye, Fwd, Mid, 30, Pts, 1000, 1, AllClear), Old = SeesLightWith(false, Eye, Fwd, Mid, 30, Pts, 1000, 1, AllClear);
+		Check(Far.bClear && Far.SeenWithin == FarSeenDeg && Far.OffDeg > SeenDeg && Far.OffDeg <= FarSeenDeg && FMath::IsNearlyEqual(Far.Dist, FVector::Dist(Eye, Mid), 1e-6)
+			&& Watch2s(Far) == EVerdict::Seen && Watch2s(Old) == EVerdict::Glimpsed && Old.SeenWithin < 0,
+			FString::Printf(TEXT("far lights part 1: lights 313 m off, 28 degrees beside the view, 2 s: seen with s47.gaze.FarLights 1 (%.1f degrees by their size), glimpsed with 0 (%.1f, as before)"), Far.OffDeg, Old.OffDeg));
+		// part 2: near things keep the old contract (a figure 20 m off: the very same sight as Sees, whatever the switch)
+		const FVector Body[] = { Ahead(20, 20), Ahead(20, 20) + FVector(0, 0, 1), Ahead(20, 20) + FVector(0, 0, 1.7) };
+		const FSight NearNew = SeesLightWith(true, Eye, Fwd, Body[1], 1, Body, 300, 1, AllClear), NearOld = Sees(Eye, Fwd, Body, GlanceDeg, 300, AllClear);
+		Check(NearNew.SeenWithin < 0 && NearNew.Point == NearOld.Point && NearNew.OffDeg == NearOld.OffDeg && NearNew.bClear == NearOld.bClear && Watch2s(NearNew) == EVerdict::Glimpsed,
+			TEXT("far lights part 2: under 150 m nothing changes (a figure 20 degrees off for 2 s is glimpsed, as before)"));
+		// part 3: bounds: out of the glance cone, past the range, blocked
+		TArray<FVector> PtsOut, PtsMid;
+		const FVector MidOut = Lights(50, 313, PtsOut), MidBlk = Lights(10, 313, PtsMid);
+		const FSight Out = SeesLightWith(true, Eye, Fwd, MidOut, 30, PtsOut, 1000, 1, AllClear), Past = SeesLightWith(true, Eye, Fwd, Mid, 30, Pts, 300, 1, AllClear);
+		const FSight Blocked = SeesLightWith(true, Eye, Fwd, MidBlk, 30, PtsMid, 1000, 1, NoneClear);
+		const FSight EndOnly = SeesLightWith(true, Eye, Fwd, MidBlk, 30, PtsMid, 1000, 1, [&PtsMid](const FVector&, const FVector& To) { return To.Equals(PtsMid[2]); });
+		Check(!Out.bInCone && !Out.bClear && Watch2s(Out) == EVerdict::Missed && !Past.bInCone && !Past.bClear && !Blocked.bClear && Watch2s(Blocked) == EVerdict::Missed
+			&& EndOnly.bClear && EndOnly.Point == 2 && Watch2s(EndOnly) == EVerdict::Seen,
+			TEXT("far lights part 3: 50 degrees off, past the range or behind a mesa: not seen; one clear end of the line is enough"));
+		// part 4: the size on the screen, and the centimetres of Unreal's callers
+		const FVector MidUE = Mid * 100.;
+		TArray<FVector> PtsUE; for (const FVector& P : Pts) PtsUE.Add(P * 100.);
+		const FSight Cm = SeesLightWith(true, Eye, Fwd, MidUE, 30, PtsUE, 100000, 100, AllClear);
+		Check(FMath::IsNearlyEqual(LightOffDeg(Eye, Fwd, Ahead(20, 100), 0), 20., 1e-6) && FMath::IsNearlyEqual(LightOffDeg(Eye, Fwd, Ahead(20, 100), 100), 0., 1e-6)
+			&& LightOffDeg(Eye, Fwd, Eye, 5) < 0 && FMath::IsNearlyEqual(Cm.OffDeg, Far.OffDeg, 1e-6) && Cm.bClear && Cm.SeenWithin == FarSeenDeg,
+			TEXT("far lights part 4: the angle less the angular radius (never under 0), the same in centimetres as in metres"));
+		IConsoleVariable* CvF = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.FarLights"));
+		IConsoleVariable* CvM = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.gaze.More"));
+		Check(CvF && FCString::Atoi(*CvF->GetDefaultValue()) == 1 && CvM && FCString::Atoi(*CvM->GetDefaultValue()) == 1, TEXT("s47.gaze.FarLights and s47.gaze.More are there, 1 by default"));
 	}
 	return bOk;
 }

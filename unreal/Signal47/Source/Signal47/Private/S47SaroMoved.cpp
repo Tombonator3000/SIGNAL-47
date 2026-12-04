@@ -4,6 +4,7 @@
 #include "S47CameraMoment.h"
 #include "S47EncounterSound.h"
 #include "S47FieldRadio.h"
+#include "S47Gaze.h"
 #include "S47Flashlight.h"
 #include "S47Freeform.h"
 #include "S47GreyErrand.h"
@@ -169,6 +170,7 @@ void FS47SaroMoved::Stop()
  if(bLive&&Kind==EKind::Chair&&bChairsOk&&Scene.IsValid()&&Scene.Get()==M->Web.Get())M->Web->ObjAt(ChairNodes[Chair]).SetQuaternion(ChairBase);
  if(bLive)ShowCards(false);else bCardsShown=false;
  if(bLive&&Snap)Snap->Stop();
+ S47Gaze::ClosePrefix(TEXT("saro:moved:"),!bLive); // GAZE-MORE-20261204: a session going: its line (at exit, dropped)
 }
 
 S47J::FObj FS47SaroMoved::Save() const
@@ -411,6 +413,23 @@ void FS47SaroMoved::StepSeen(double Dt)
  if(SeenFor>=.35)Noticed();
 }
 
+// GAZE-MORE-20261204: what stands, watched by the shared check (its feet, middle and end for the prints; the thing for a chair or the
+// drawer), every tenth of a second; in the dark (no room light, no lamp) nothing is counted. Measured only: StepSeen decides.
+namespace S47SaroMovedLocal { FString GazeKey(FS47SaroMoved::EKind K){return FString(TEXT("saro:moved:"))+FS47SaroMoved::KindId(K);} }
+void FS47SaroMoved::StepGaze(double Dt)
+{
+ if(!S47Gaze::MoreOn()||!M->Player)return;
+ GazeT+=Dt;if(GazeT<.1)return;
+ const double Step=FMath::Min(GazeT,S47Gaze::MaxStep);GazeT=0;
+ S47Gaze::FWatcher& W=S47Gaze::Watch(S47SaroMovedLocal::GazeKey(Kind),TEXT("moved"),TEXT("saro"),Night);
+ if(!S47SaroMovedLocal::AtSaro(M)||!Lit()){W.Tick(Step,S47Gaze::FSight());return;}
+ const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ TArray<FVector,TInlineAllocator<3>> Pts;
+ if(Kind==EKind::Prints){for(const int32 I:{0,Prints.Num()/2,Prints.Num()-1})if(Prints.IsValidIndex(I))Pts.Add(Prints[I].At+FVector(0,.03,0));}
+ else Pts.Add(PointOf());
+ W.Tick(Step,S47Gaze::SeesScene(M->Web,Cam.Pos,Cam.Forward,Pts,S47Gaze::GlanceDeg,40.,45.));
+}
+
 void FS47SaroMoved::Noticed()
 {
  using namespace S47SaroMovedLocal;
@@ -450,6 +469,7 @@ void FS47SaroMoved::Undo()
  if(Kind==EKind::Chair&&bChairsOk&&M&&M->Web)M->Web->ObjAt(ChairNodes[Chair]).SetQuaternion(ChairBase);
  if(Kind==EKind::Prints)ShowCards(false);
  UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: the %s of night %d put back (%s)"),KindId(Kind),Night,bSeen?TEXT("it was seen"):TEXT("never seen"));
+ S47Gaze::Close(S47SaroMovedLocal::GazeKey(Kind)); // GAZE-MORE-20261204: its one gaze line ("S47: gaze saro:moved:<kind> ...")
  Kind=EKind::None;Chair=-1;Prints.Reset();bSeen=false;SeenFor=0;bAfter=false;Until=0;
  if(M)M->RequestAutosave();
 }
@@ -559,6 +579,7 @@ void FS47SaroMoved::Step(double Dt,TFunctionRef<bool()> QuietNow,bool bBusy)
   }
  }
  if(Kind!=EKind::None&&!bSeen)StepSeen(Dt);
+ if(Kind!=EKind::None)StepGaze(Dt); // GAZE-MORE-20261204 (s47.gaze.More)
  if(S47SaroDisturbed::On())StepOwed(Dt,bBusy); // a visit at SARO owes one (S47SaroDisturbed)
  // one a night, never with something else of the night under way
  if(bBusy||Kind!=EKind::None||Done.Contains(N))return;
@@ -1263,6 +1284,9 @@ bool FS47SaroMoved::SelfTest(TArray<FString>& Lines)
   for(const TCHAR* No:{TEXT("alien"),TEXT("Roswell"),TEXT("grey"),TEXT("UFO")})bPlain&=!Note.Contains(No);
   Check(bPlain,TEXT("disturbed: the notebook line after a visit is named by what was found and never names a thing"));
  }
+ // GAZE-MORE-20261204: the gaze line's id names the thing, never more than it (the log reads "S47: gaze saro:moved:chair ...")
+ Check(S47SaroMovedLocal::GazeKey(EKind::Chair)==TEXT("saro:moved:chair")&&S47SaroMovedLocal::GazeKey(EKind::Prints)==TEXT("saro:moved:prints")&&S47SaroMovedLocal::GazeKey(EKind::Drawer)==TEXT("saro:moved:drawer"),
+  TEXT("gaze: what stands is watched as saro:moved:<chair|drawer|prints> (s47.gaze.More)"));
  OK&=S47SaroDisturbed::SelfTest(Lines);
  OK&=S47SaroVisited::SelfTest(Lines); // TOM-1127-10
  return OK;

@@ -48,9 +48,38 @@ namespace S47Gaze
 		double Dist = -1;   // from the eye, in the caller's units
 		bool bInCone = false, bClear = false;
 		int32 Point = INDEX_NONE;
+		double SeenWithin = -1; // GAZE-FAR-20261204: the cone FWatcher counts "seen" time within (-1: SeenDeg; SeesLight sets it for a far light)
 	};
 	using FClear = TFunctionRef<bool(const FVector& From, const FVector& To)>;
 	SIGNAL47_API FSight Sees(const FVector& Eye, const FVector& Forward, TArrayView<const FVector> Points, double ConeDeg, double Range, FClear Clear);
+
+	// GAZE-FAR-20261204 (night 4-5 Dec RANKING N-02; d255 and d256: the Peak's lights 313 to 434 m off on the critics' pictures, yet the log said
+	// "glimpsed 0.0s"). A light far off is a small thing in the sky, seen beside the middle of the view, not only in it: from FarLightM on, it
+	// is judged by its size on the screen (its middle's angle off the view less its angular radius, RadiusM at the distance), with a clear
+	// line to its middle or any of Points, and its seen time counts within FarSeenDeg (FSight::SeenWithin) instead of SeenDeg. The glance
+	// cone (GlanceDeg) and the one second are as before. Nearer than FarLightM, or s47.gaze.FarLights 0: exactly Sees(Eye, Forward, Points,
+	// GlanceDeg, Range, Clear) as before (a figure near by keeps its feet, waist and head). UnitsPerM: the caller's units in a metre (1 for
+	// the scene's metres, 100 for Unreal's centimetres); Dist is reported in the caller's units, from the middle.
+	inline constexpr double FarLightM = 150., FarSeenDeg = 25.;
+	SIGNAL47_API bool FarLightsOn(); // s47.gaze.FarLights
+	// Pure: the angle a light at Mid takes on the view, less its angular radius (never below 0); -1 when there is no line.
+	SIGNAL47_API double LightOffDeg(const FVector& Eye, const FVector& Forward, const FVector& Mid, double Radius);
+	SIGNAL47_API FSight SeesLight(const FVector& Eye, const FVector& Forward, const FVector& Mid, double RadiusM, TArrayView<const FVector> Points, double Range, double UnitsPerM, FClear Clear);
+	// The same with the switch given (the self test's).
+	SIGNAL47_API FSight SeesLightWith(bool bFarOn, const FVector& Eye, const FVector& Forward, const FVector& Mid, double RadiusM, TArrayView<const FVector> Points, double Range, double UnitsPerM, FClear Clear);
+
+	// GAZE-MORE-20261204 (N-02): three more of the night's systems are watched with the shared check and write one line each (their own
+	// rules for what they do are unchanged; the watcher measures beside them, as for the place happenings): SARO's moved thing
+	// (S47SaroMoved: "saro:moved", from its laying to its putting back), the seated one in the control-room window (S47NightOperator:
+	// "saro:operator_window", while it is up) and each cryptid body out (S47Cryptid: "cryptid:<its hold>", while it stands; the
+	// photograph's patch also asks ClearTo by LensSees). s47.gaze.More (1) and s47.gaze.Log (1); 0: none of the three watched, LensSees its
+	// old single trace.
+	SIGNAL47_API bool MoreOn(); // s47.gaze.More (and s47.gaze.Log)
+	SIGNAL47_API bool MoreSwitchOn(); // s47.gaze.More alone
+	// Sees in the scene's metres (three-space: Eye, Forward and Points), each point's line asked of ClearTo in Unreal's terms; Dist in metres.
+	SIGNAL47_API FSight SeesScene(const AS47Web* Web, const FVector& EyeThree, const FVector& FwdThree, TArrayView<const FVector> PtsThree, double ConeDeg, double RangeM, double SlackUE, TArrayView<UPrimitiveComponent* const> Ignore = TArrayView<UPrimitiveComponent* const>());
+	// ClearTo for a caller with a world but no web at hand (the photograph's patch): the same three passes, no area rule.
+	SIGNAL47_API bool ClearInWorld(UWorld* World, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE = 60.);
 	// Unreal terms: a clear line on Visibility from EyeUE to AtUE, Ignore left out, by the rules the night's own sight already has
 	// (FS47RoswellWorld::ClearSight and FS47Happenings::SeenLit/SightStop): additive and thin translucent stuff (glass, haze) looked
 	// through, a part of an area not shown (AS47Web::OutOfArea) looked past, a hidden helper box the point lies inside looked past. A hit
