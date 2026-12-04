@@ -8,6 +8,7 @@
 #include "S47GateLight.h"
 #include "S47MissedPrints.h"
 #include "S47Legs.h"
+#include "S47RoadAnchors.h"
 #include "S47SaroAnchors.h"
 
 // F10 "Dread sound (T)" (DREAD-20261110, Tom: Horror Ambience as the ground under a scary meeting, Horror Screamers cut in the
@@ -82,5 +83,17 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   const FString R=S47MissedPrints::Readout();
   UE_LOG(LogTemp,Display,TEXT("S47: %s"),*R);
   Tell(true,R,9);
+ });
+ // N-42 (s47.road.MirrorStart): for pictures, night 11 at 23:00 on the yard by the truck, armed for the next engine start whatever the
+ // night's nearness or the game's one time say (the mirrors, the truck and the rest as in play). Get in (that starts it), or turn the key.
+ E.AddFreeform(TEXT("Start mirror (N-42)"),TEXT("Start mirror: night 11, the pale one behind the truck"),TEXT("23:00 on the yard by the truck: get in (the engine starts) or turn the key, look in the mirror: the pale one stands 6-9 m behind, red in the tail lights; turn round and it is gone; log 'S47: anchor road:start_mirror'"),[this]
+ {
+  FStage Stage;Stage.Day=11;Stage.From=23;Stage.To=23.5;Stage.Area=TEXT("saro");Stage.Where=[]{return FVector2D(9.8,7.9);};
+  Go(Stage,[this]
+  {
+   FString Why;
+   const bool bOk=S47RoadAnchors::DevStartMirror(M,Why);
+   Tell(bOk,bOk?FString(TEXT("get in the truck (or turn the key) and look in the mirror")):Why,9);
+  });
  });
 }
