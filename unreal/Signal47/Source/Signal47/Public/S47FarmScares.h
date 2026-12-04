@@ -78,7 +78,7 @@ public:
  // it stands it has a faint cold rim from behind on its own lighting channel and its eyes' glint a few pixels across, so it reads at 28 m
  // in the dark without the flashlight. 0: as before.
  static bool ScareReadableOn();
- static constexpr double ReadableLampFar=42,ReadableEyePx=3,ReadableGlint=2.5;
+ static constexpr double ReadableLampFar=42,ReadableEyePx=5,ReadableGlint=4; // (TALL-READABLE2: 3 px and 2.5 were under the game's own seen size)
  // Tests.
  void ResetForTest();
  void TestHold(bool bWant){bHold=bWant;}
