@@ -51,6 +51,34 @@ namespace S47PeakComes
 	// whichever is later, plus up to EchoSpreadH from the seed; -1 when that is past EchoUntil - .25 (no echo tonight).
 	SIGNAL47_API double EchoHour(int32 Seed, int32 Night, double DeliveredHour);
 
+	// GLANCE-PEAK-20261205 (N-24; both blind critics logged the Peak's lights on night 1 as "glimpsed 0.0 s"). The week's one forced glance
+	// (S47ForcedGlance: farm:lamp_edge, close contact from night 5, is its only other anchor) is offered by the Peak's own act on nights 1 to
+	// GlanceLastNight: while the gaze watches the lights the director brought (the far lights, town_lights over the land or SARO's
+	// response_lights; their middle, PcPoints[0]) and the player looks more than S47ForcedGlance::InViewDeg off them, at least GlanceLeadS
+	// into the watch and with MinStandS of it left, S47ForcedGlance::Offer(M, "peak", ..., bClose false) is asked once for that watch. Given,
+	// a far relay's dull clack (US47Audio::RelayClack through a wall's low-pass: an existing sound) sounds from that way GlanceCueM out, and
+	// the view is drawn 60-80% of the way toward them for under a second. ForcedGlance's own Decide keeps the camera rules (Camera moments,
+	// Head motion off = reduced motion, driving, menus, a held or layered camera such as the case shot, the lens) and the once-a-week book:
+	// whichever comes first spends it. Here also never during a chase (the door loop's, the farm's field chase, a taking, the set hunting)
+	// or while hidden; at most one given a night (FState::bGlanced). Log "S47: peak comes: glance offered ...", then ForcedGlance's
+	// "S47: forced glance peak <deg> deg <s> s" and the gaze's "S47: gaze peak:N ...". F10 Tonight: Line() under the shape.
+	// s47.gaze.GlancePeak 1 (default); 0: nothing offered, as before.
+	SIGNAL47_API bool GlancePeakOn();
+	inline constexpr int32 GlanceLastNight = 4;
+	inline constexpr double GlanceLeadS = 1.5;  // real seconds into the watch before the offer (the lights up and lit)
+	inline constexpr double GlanceCueM = 30.;   // the relay's clack this far out along the line to the lights
+	struct FGlanceIn
+	{
+		bool bOn = true, bWatching = true, bActUp = true, bSeen = false, bDone = false, bTried = false;
+		bool bChase = false, bHidden = false;
+		int32 Night = 1;
+		double OffDeg = 90, Watched = 5;
+	};
+	// Pure: whether the Peak asks ForcedGlance now (Why: the reason it does not, static text).
+	SIGNAL47_API bool GlanceMay(const FGlanceIn& In, const TCHAR*& Why);
+	// Pure: how long the lights stand under the gaze from now (GazeS - Watched).
+	SIGNAL47_API double GlanceStandS(double Watched);
+
 	struct FState
 	{
 		int32 Night = 0;
@@ -59,6 +87,7 @@ namespace S47PeakComes
 		double EchoBy = -1;      // ... and the clock it must start by (EchoUntil)
 		double DeliveredAt = -1, FollowAt = -1, NextTry = -1;
 		EAct Act = EAct::None; // (review 5) the first act's: the follow-up is the same act
+		bool bGlanced = false;    // GLANCE-PEAK-20261205: the forced glance offered and promised tonight (one a night at most)
 	};
 
 	// ---- pure ----

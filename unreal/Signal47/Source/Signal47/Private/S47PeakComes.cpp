@@ -4,11 +4,16 @@
 #include "Misc/App.h"
 #include "S47Ambience.h"
 #include "S47Audio.h"
+#include "S47DoorLoop.h"
 #include "S47EventPlaces.h"
+#include "S47FarmSite.h"
+#include "S47FieldChase.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
+#include "S47ForcedGlance.h"
 #include "S47Gaze.h"
+#include "S47Hide.h"
 #include "S47Happenings.h"
 #include "S47Legs.h"
 #include "S47LoudSlots.h"
@@ -19,6 +24,8 @@
 #include "S47PhotoGaze.h"
 #include "S47RoadTerrain.h"
 #include "S47Seen.h"
+#include "S47Stress.h"
+#include "S47Taken.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -29,7 +36,9 @@ namespace S47PeakComesLocal
 {
 	TAutoConsoleVariable<int32> PcCvOn(TEXT("s47.night.PeakComes"), 1, TEXT("PEAK-COMES-20261204 (blind critic d254: the Peak at 22:11 sent nothing, 20:08 to 04:24 empty): 1 when the night shape's Peak has begun (the clock or an arrival) and 20 game minutes have gone with no act granted and nothing loud in progress, the director brings the night's act to the player: out, the lights over the land held 200 to 450 m ahead within 8 degrees of the view (the director's town_lights, at the farm's size, named after the nearest place, their marks left under them); in SARO's building (or by the seed in its yard) SARO's response_lights. The Hive's per-night seed chooses which, how far and how high; the loud book is asked as for any light act (a distant light 1 point, over SARO 2; never near contact). The gaze watches it up to 20 s ('S47: gaze peak:N ...'); missed, one follow-up 10 to 15 minutes later (the coyotes from that way and the lights again). Logged 'S47: peak comes <act> at <place> <dist> m'. 0: the Peak only opens the gate, as before."));
 	TAutoConsoleVariable<int32> PcCvSecondSign(TEXT("s47.night.SecondSign"), 1, TEXT("NIGHT1-VISIBLE-20261204 (blind critic d255: after the Peak's lights at 20:41 the night was empty till 04:00): 1 (default) when the Peak's brought act was seen or glimpsed, it comes once more as an echo between 23:00 and 02:00 (an hour after it at the soonest, the seed's time), with the coyotes from that way, ahead in the view, while the player is still out (the Peak or the way home; never in the Afterglow). The same act: the loud book has it, no second slot or points; lights 150 m and more off, never near contact. 0: the follow-up only after a missed one, as before."));
+	TAutoConsoleVariable<int32> PcCvGlancePeak(TEXT("s47.gaze.GlancePeak"), 1, TEXT("GLANCE-PEAK-20261205 (N-24; blind critics: the Peak's lights on night 1 'glimpsed 0.0 s'): 1 (default) on nights 1 to 4, while the gaze watches the lights the Peak brought and the player looks more than 15 degrees off them (1.5 s into the watch at the soonest, 3 s of it left at least), the week's one forced glance (s47.gaze.ForcedGlance) is offered to them, once a watch and given at most once a night: a far relay's dull clack from that way, then the view eased 60-80% toward them for under a second. Never during a chase or while hidden; ForcedGlance's own rules hold (Camera moments, Head motion, driving, menus, a held camera, once a week: whichever comes first). Logged 'S47: peak comes: glance offered ...'. 0: nothing offered, as before."));
 	int32 PcForce = -1;
+	bool bPcGlanceTried = false; // GLANCE-PEAK-20261205: ForcedGlance asked during this watch (once a watch: its refusals are logged)
 	S47PeakComes::FState PcLive;
 	// The act under the gaze: its key, its points (three's metres) and the real seconds watched
 	bool bPcWatching = false;
@@ -182,7 +191,42 @@ namespace S47PeakComesLocal
 		PcKey = FString::Printf(TEXT("peak:%d%s"), Night, bFollow ? TEXT(":follow") : TEXT(""));
 		PcAct = Id; PcPlace = Where; PcPoints = PcPointsOf(Mid); PcWatched = 0; PcDist = Dist; bPcWatching = true; bPcFollowWatch = bFollow;
 		S47Gaze::Watch(PcKey, TEXT("peak"), Where, Night);
+		bPcGlanceTried = false;
 		return true;
+	}
+	// GLANCE-PEAK-20261205 (s47.gaze.GlancePeak): the week's forced glance to the lights under the gaze (see the header)
+	void PcGlance(US47Main* M, int32 Night, S47Gaze::EVerdict V)
+	{
+		using namespace S47PeakComes;
+		if (!GlancePeakOn() || bPcGlanceTried || PcLive.bGlanced || PcPoints.IsEmpty() || !M || !M->Player || Night < 1 || Night > GlanceLastNight) return;
+		const FS47FreeformSession* F = M->Freeform.Get();
+		FGlanceIn In;
+		In.bWatching = bPcWatching;
+		In.bActUp = F && F->Director && F->Director->PeakActUp();
+		In.bSeen = V == S47Gaze::EVerdict::Seen;
+		In.bDone = PcLive.bGlanced; In.bTried = bPcGlanceTried;
+		// a chase (the door loop's, the farm's field chase, a taking, the carried set's hunting) or hidden (SARO's places, the farm's hides
+		// as the strain's hidden share): as N-04's fair-darkness rule reads them
+		In.bChase = (F && ((F->DoorLoop.IsValid() && F->DoorLoop->Chasing()) || (F->Taken.IsValid() && F->Taken->Busy()) || (F->FarmSite.IsValid() && F->FarmSite->FieldChase().Alert())))
+			|| (M->FieldRadio.IsValid() && M->FieldRadio->PresenceHunting());
+		In.bHidden = (F && F->Hide.IsValid() && F->Hide->Hidden()) || (M->Stress.IsValid() && M->Stress->Hidden() >= .5);
+		In.Night = Night;
+		const FVector Mid = PcPoints[0];
+		In.OffDeg = S47Gaze::OffDeg(M->Player->EyeUE(), M->Player->ForwardUE(), S47Three::ToUE(Mid));
+		In.Watched = PcWatched;
+		const TCHAR* Why = TEXT("");
+		if (!GlanceMay(In, Why)) return;
+		bPcGlanceTried = true;
+		// ForcedGlance's Decide (the camera rules, the week, tonight's draw) logs its own refusal
+		if (!S47ForcedGlance::Offer(M, TEXT("peak"), Mid, GlanceStandS(PcWatched), false)) return;
+		PcLive.bGlanced = true;
+		// the cue: a far relay's dull clack from that way (an existing sound), GlanceCueM out along the line to the lights
+		const FVector Feet = M->Player->Pos;
+		FVector2D Dir(Mid.X - Feet.X, Mid.Z - Feet.Z);
+		Dir = Dir.IsNearlyZero() ? FVector2D(0, -1) : Dir.GetSafeNormal();
+		const FVector CueAt(Feet.X + Dir.X * GlanceCueM, Feet.Y + 1., Feet.Z + Dir.Y * GlanceCueM);
+		if (M->Audio) M->Audio->RelayClack(CueAt, true);
+		UE_LOG(LogTemp, Display, TEXT("S47: peak comes: glance offered toward %s %s on night %d, %.0f deg off, %.1f s into the watch (a far relay from that way; s47.gaze.GlancePeak)"), *PcAct, *PcPlace, Night, In.OffDeg, PcWatched);
 	}
 	void PcWatch(US47Main* M, int32 Night, double Clock)
 	{
@@ -198,6 +242,7 @@ namespace S47PeakComesLocal
 		const S47Gaze::FSight Sg = PcPoints.IsEmpty() ? S47Gaze::Sees(Cam.Pos, Cam.Forward, PcPoints, S47Gaze::GlanceDeg, MaxM + 400., PcSees)
 			: S47Gaze::SeesLight(Cam.Pos, Cam.Forward, PcPoints[0], 30., PcPoints, MaxM + 400., 1., PcSees);
 		W->Tick(Dt, Sg);
+		PcGlance(M, Night, W->Verdict()); // GLANCE-PEAK-20261205
 		// PHOTO-GAZE-PEAK-20261204 (NattForNatt PLAN item 7, s47.photo.GazeProof): while watched, the Peak's act stands for the camera too
 		// (its three points, the watcher's key as its id): a legible frame with it in the lens's frame and a clear line makes the verdict
 		// seen (S47Gaze::PhotoSeen, "S47: gaze peak:N photo seen") and the print SEEN. Indoors at SARO an outdoor act is never shown.
@@ -236,6 +281,24 @@ bool S47PeakComes::On()
 {
 	using namespace S47PeakComesLocal;
 	return (PcForce >= 0 ? PcForce != 0 : PcCvOn.GetValueOnGameThread() != 0) && S47NightShape::On();
+}
+bool S47PeakComes::GlancePeakOn() { return S47PeakComesLocal::PcCvGlancePeak.GetValueOnAnyThread() != 0 && S47ForcedGlance::On(); }
+double S47PeakComes::GlanceStandS(double Watched) { return GazeS - (FMath::IsFinite(Watched) ? FMath::Max(0., Watched) : GazeS); }
+bool S47PeakComes::GlanceMay(const FGlanceIn& In, const TCHAR*& Why)
+{
+	Why = TEXT("");
+	if (!In.bOn) { Why = TEXT("s47.gaze.GlancePeak is 0"); return false; }
+	if (In.Night < 1 || In.Night > GlanceLastNight) { Why = TEXT("only nights 1 to 4"); return false; }
+	if (In.bDone) { Why = TEXT("given tonight already"); return false; }
+	if (In.bTried) { Why = TEXT("asked in this watch already"); return false; }
+	if (!In.bWatching || !In.bActUp) { Why = TEXT("no lights up under the gaze"); return false; }
+	if (In.bSeen) { Why = TEXT("seen already"); return false; }
+	if (In.bChase) { Why = TEXT("a chase"); return false; }
+	if (In.bHidden) { Why = TEXT("hidden"); return false; }
+	if (!FMath::IsFinite(In.Watched) || In.Watched < GlanceLeadS) { Why = TEXT("the lights only just up"); return false; }
+	if (!(GlanceStandS(In.Watched) >= S47ForcedGlance::MinStandS)) { Why = TEXT("the watch nearly over"); return false; }
+	if (!FMath::IsFinite(In.OffDeg) || In.OffDeg < 0 || In.OffDeg <= S47ForcedGlance::InViewDeg) { Why = TEXT("in view (or no line)"); return false; }
+	return true;
 }
 void S47PeakComes::SetForTest(int32 InOn) { S47PeakComesLocal::PcForce = InOn < 0 ? -1 : (InOn != 0 ? 1 : 0); }
 bool S47PeakComes::SecondSignOn() { return S47PeakComesLocal::PcCvSecondSign.GetValueOnAnyThread() != 0; }
@@ -314,7 +377,7 @@ void S47PeakComes::Frame(US47Main* M)
 	const S47NightShape::FShape& Sh = S47NightShape::Live();
 	const int32 Night = Sh.Night;
 	if (Night <= 0) return;
-	if (PcLive.Night != Night) { if (bPcWatching) S47Gaze::Close(PcKey); bPcWatching = false; PcStandUntil = -1; PcLive = FState(); PcLive.Night = Night; }
+	if (PcLive.Night != Night) { if (bPcWatching) S47Gaze::Close(PcKey); if (GlancePeakOn()) S47ForcedGlance::Cancel(TEXT("peak")); bPcGlanceTried = false; bPcWatching = false; PcStandUntil = -1; PcLive = FState(); PcLive.Night = Night; }
 	PcWatch(M, Night, Clock);
 	PcStandAfter(M, Night);
 	const bool bLoud = S47NightTally::Active() > 0 || (F->Happenings && !F->Happenings->Ground().IsEmpty()) || (F->Director && F->Director->PeakActUp());
@@ -337,12 +400,16 @@ FString S47PeakComes::Line()
 	if (!On()) return TEXT("peak comes off (s47.night.PeakComes 0)");
 	if (PcLive.Night <= 0) return TEXT("peak comes: no night yet");
 	if (!PcLive.bDelivered) return FString::Printf(TEXT("peak comes: night %d, nothing brought yet"), PcLive.Night);
-	return FString::Printf(TEXT("peak comes: night %d, brought at %s%s%s"), PcLive.Night, *PcClock(PcLive.DeliveredAt), PcLive.bMissed ? TEXT(", missed") : TEXT(""), PcLive.bFollowed ? TEXT(", followed up") : TEXT(""));
+	// GLANCE-PEAK-20261205: the week's glance to the lights, nights 1 to 4
+	const FString Glance = !GlancePeakOn() || PcLive.Night > GlanceLastNight ? FString() : FString(PcLive.bGlanced ? TEXT(", the glance offered to it") : TEXT(", no glance to it yet"));
+	return FString::Printf(TEXT("peak comes: night %d, brought at %s%s%s%s"), PcLive.Night, *PcClock(PcLive.DeliveredAt), PcLive.bMissed ? TEXT(", missed") : TEXT(""), PcLive.bFollowed ? TEXT(", followed up") : TEXT(""), *Glance);
 }
 void S47PeakComes::Reset()
 {
 	using namespace S47PeakComesLocal;
 	if (bPcWatching) S47Gaze::ClosePrefix(TEXT("peak:"), true);
+	S47ForcedGlance::Cancel(TEXT("peak")); // GLANCE-PEAK-20261205 (a promise to lights no longer there)
+	bPcGlanceTried = false;
 	PcLive = FState(); bPcWatching = false; PcStandUntil = -1; PcKey.Empty(); PcPoints.Reset(); PcWatched = 0; bPcFollowWatch = false; PcSaid.Reset(); PcSaidNight = 0;
 }
 
@@ -484,6 +551,75 @@ bool S47PeakComes::SelfTest(TArray<FString>& Lines)
 		const bool bBlocked = !S47PhotoGaze::Proves(Eye, At, VFov, Asp, Ue, Range, Block).bClear;
 		Check(Ue.Num() == 3 && FMath::IsNearlyEqual(Ue[0].Y, -30000., 1.) && FMath::IsNearlyEqual(Ue[0].Z, 2500., 1.) && bShown && bAway && bBlocked,
 			TEXT("a photo of the Peak's act (s47.photo.GazeProof): its points 300 m ahead in the frame and clear are shown; turned away or blocked, not"));
+	}
+	// GLANCE-PEAK-20261205 (s47.gaze.GlancePeak): the week's forced glance to the Peak's lights, in named parts
+	{
+		const TCHAR* Why = TEXT("");
+		FGlanceIn G; G.Night = 1; G.OffDeg = 40; G.Watched = 5;
+		// a: nights 1 to 4 only
+		{
+			bool bOk1 = GlanceMay(G, Why);
+			FGlanceIn X = G;
+			for (int32 N = 1; N <= GlanceLastNight; ++N) { X.Night = N; bOk1 &= GlanceMay(X, Why); }
+			for (const int32 N : { 0, 5, 6, 12, 30 }) { X.Night = N; bOk1 &= !GlanceMay(X, Why); }
+			Check(bOk1, TEXT("glance peak: offered on nights 1 to 4 (40 degrees off, 5 s into the watch), never on night 5 or later"));
+		}
+		// b: never in a chase, hidden, with the switch 0, nothing up, seen, or a second time tonight or this watch
+		{
+			bool bNone = true; FGlanceIn X;
+			X = G; X.bChase = true; bNone &= !GlanceMay(X, Why);
+			X = G; X.bHidden = true; bNone &= !GlanceMay(X, Why);
+			X = G; X.bOn = false; bNone &= !GlanceMay(X, Why);
+			X = G; X.bActUp = false; bNone &= !GlanceMay(X, Why);
+			X = G; X.bWatching = false; bNone &= !GlanceMay(X, Why);
+			X = G; X.bSeen = true; bNone &= !GlanceMay(X, Why);
+			X = G; X.bDone = true; bNone &= !GlanceMay(X, Why);
+			X = G; X.bTried = true; bNone &= !GlanceMay(X, Why);
+			Check(bNone, TEXT("glance peak: never in a chase or hidden, with s47.gaze.GlancePeak 0, without lights up under the gaze, once seen, nor twice a night or a watch"));
+		}
+		// c: only out of view (over ForcedGlance's 15 degrees), with the lights up a moment and standing long enough for ForcedGlance
+		{
+			FGlanceIn X = G;
+			X.OffDeg = S47ForcedGlance::InViewDeg; const bool bEdge = !GlanceMay(X, Why);
+			X.OffDeg = -1; const bool bNoLine = !GlanceMay(X, Why);
+			X.OffDeg = S47ForcedGlance::InViewDeg + 1; const bool bOut = GlanceMay(X, Why);
+			X = G; X.Watched = GlanceLeadS - .1; const bool bSoon = !GlanceMay(X, Why);
+			X.Watched = GazeS - S47ForcedGlance::MinStandS + .1; const bool bLate = !GlanceMay(X, Why);
+			X.Watched = GazeS - S47ForcedGlance::MinStandS; const bool bLast = GlanceMay(X, Why);
+			bool bStand = true;
+			for (double W = GlanceLeadS; W <= GazeS; W += .25) { X.Watched = W; if (GlanceMay(X, Why)) bStand &= GlanceStandS(W) >= S47ForcedGlance::MinStandS; }
+			Check(bEdge && bNoLine && bOut && bSoon && bLate && bLast && bStand, TEXT("glance peak: only more than 15 degrees off, 1.5 s into the watch at the soonest, with 3 s of the lights' watch left for ForcedGlance"));
+		}
+		// d: ForcedGlance still rules: never driving or with reduced motion, distant lights are not close contact (night 1 at 20:40 given),
+		// and one a week: given on night 2, refused on nights 3 and 4, again in week 2
+		{
+			S47ForcedGlance::FIn F; F.Night = 1; F.HourOfDay = 20.7; F.OffDeg = 40; F.StandS = GlanceStandS(5); F.Tonight = .1; F.Seed = 77; F.bClose = false;
+			S47ForcedGlance::FBook B;
+			bool bOk1 = S47ForcedGlance::Decide(F, B, Why);
+			S47ForcedGlance::FIn X = F; X.bDriving = true; bOk1 &= !S47ForcedGlance::Decide(X, B, Why);
+			X = F; X.bHeadMotion = false; bOk1 &= !S47ForcedGlance::Decide(X, B, Why);
+			X = F; X.bHeld = true; bOk1 &= !S47ForcedGlance::Decide(X, B, Why);
+			X = F; X.bMenu = true; bOk1 &= !S47ForcedGlance::Decide(X, B, Why);
+			X = F; X.Night = 2; bOk1 &= S47ForcedGlance::Decide(X, B, Why);
+			S47ForcedGlance::Use(B, X.Seed, 2);
+			for (const int32 N : { 2, 3, 4 }) { X.Night = N; bOk1 &= !S47ForcedGlance::Decide(X, B, Why); }
+			X.Night = 8; bOk1 &= S47ForcedGlance::Decide(X, B, Why);
+			Check(bOk1, TEXT("glance peak: ForcedGlance's rules hold (driving, reduced motion, a held camera, a menu: none; far lights at 20:40 on night 1 allowed) and one a week: given night 2, none on 3 and 4"));
+		}
+		// e: one a night: a whole watch of frames, the player looking 40 degrees off throughout, gives one ask; the follow-up's watch none
+		{
+			int32 Asks = 0; bool bDone = false;
+			for (int32 Watch = 0; Watch < 2; ++Watch)
+			{
+				bool bTried = false;
+				for (double W = 0; W <= GazeS; W += 1. / 60.)
+				{
+					FGlanceIn X = G; X.Watched = W; X.bTried = bTried; X.bDone = bDone;
+					if (GlanceMay(X, Why)) { ++Asks; bTried = true; bDone = true; }
+				}
+			}
+			Check(Asks == 1, FString::Printf(TEXT("glance peak: a night's two watches looking away all along ask once (%d)"), Asks));
+		}
 	}
 	return bOk;
 }
