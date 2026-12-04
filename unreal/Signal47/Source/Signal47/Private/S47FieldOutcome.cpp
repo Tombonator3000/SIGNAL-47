@@ -85,7 +85,8 @@ namespace S47FieldOutcomeLocal
   {
    // FELT-GAPS-20261205 (s47.field.AwayOnRoad): the road leg's land is the diner's area too; home only near the diner itself
    const bool bSwitch=CvAwayOnRoad.GetValueOnAnyThread()!=0;
-   if(DinerLandHome(bSwitch,bSwitch&&PlayerRoad(M,X,Z,P),X,Z))return true; // (farther out: home only near the town's places, below)
+   const bool bKnown=bSwitch&&PlayerRoad(M,X,Z,P); // (own statement: X and Z are read below, and argument order is unspecified)
+   if(DinerLandHome(bSwitch,bKnown,X,Z))return true; // (farther out: home only near the town's places, below)
   }
   return F.EventPlaces&&PlayerRoad(M,X,Z,P)&&F.EventPlaces->NearestTo(FVector2D(X,Z),TownM,ES47PlaceTrait::Town)!=nullptr;
  }

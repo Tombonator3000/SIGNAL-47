@@ -283,15 +283,18 @@ namespace S47SaroAnchorsLocal
 		return !FS47FieldRadio::InSaroBuilding(M) && !S47FarmAnchors::PlayerIndoors(M)
 			&& FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(At.X, At.Z)) <= GroundsRangeM;
 	}
-	bool TryGrounds(US47Main* M, const FOrbFrame& In, int32 Night, double Hour, const FVector& Anchor, double Age, FHold& S)
+	// N-56: the light over the truck is the yard anchor's own: its night gate and its rest apply (the flight variant has neither). Pure.
+	bool GroundsMay(bool bSwitch, bool bTruck, bool bOpen, bool bFree) { return bSwitch && (!bTruck || (bOpen && bFree)); }
+	bool TryGrounds(US47Main* M, const FOrbFrame& In, int32 Seed, int32 Night, double Hour, const FVector& Anchor, double Age, FHold& S)
 	{
 		if (CvDuskYard.GetValueOnGameThread() == 0 || Age > In.Visit - LateS) return false;
-		if (In.bTruck && !OpenOn(Def(EAnchor::YardLampEdge), Night, Hour)) return false; // (the light over the truck keeps the yard anchor's own gate)
+		if (In.bTruck && !GroundsMay(true, true, OpenOn(Def(EAnchor::YardLampEdge), Night, Hour), Free(EAnchor::YardLampEdge, Seed, Night))) return false; // (the light over the truck keeps the yard anchor's own gate and rest)
 		const double H = FMath::Max(Age, HoldFromS);
 		const FVector At = In.bTruck ? In.TruckAt : FS47DuskOrb::Position(Anchor, H, 0, In.Seed);
 		if (!OnGrounds(M, At)) return false;
 		AS47Walker* P = M->Player;
 		S.Kind = EAnchor::YardLampEdge; S.bGrounds = true;
+		if (In.bTruck) Use(EAnchor::YardLampEdge, Seed, Night); // (N-56: the truck's light is the yard anchor's: it rests the next two nights)
 		if (!In.bTruck)
 		{
 			S.H = H; S.bFlight = true;
@@ -464,7 +467,7 @@ bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, co
 		const double Hour = HourOf(M->Freeform->Clock());
 		S.Incident = In.Incident; S.Seed = Seed; S.Night = Night;
 		if (!TryCtrl(M, In, Seed, Night, Hour, Anchor, Age, S) && !TryYard(M, In, Seed, Night, Hour, Age, S)
-			&& !TryGrounds(M, In, Night, Hour, Anchor, Age, S)) { S = FHold(); return false; }
+			&& !TryGrounds(M, In, Seed, Night, Hour, Anchor, Age, S)) { S = FHold(); return false; }
 		S.bEngaged = true; S.Act.Begin();
 		S.Gaze.Begin(IdOf(S), TEXT("lights"), TEXT("saro"), Night);
 	}
@@ -867,6 +870,15 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 		Check(FMath::IsNearlyEqual(Off0 - Off1, GroundsTurnDeg, .5) && FMath::IsNearlyEqual(V0.Size(), V1.Size(), .5) && !Sn.IsNearlyZero()
 			&& GroundsShift(Eye, Fwd, Dead, GroundsTurnDeg).IsNearlyZero() && GroundsShift(Eye, Fwd, Far, GroundsTurnDeg).Y + Far.Y >= 3. && GroundsRangeM == 150,
 			TEXT("saro:grounds turns the lights toward the view by 40 degrees at most, at the same distance; already in view: not moved; range 150 m"));
+		{
+			// N-56: the truck's light over the grounds obeys the yard anchor's gate and rest; the flight variant and the switch as before
+			const bool bFreeBefore = Free(EAnchor::YardLampEdge, 8801, 8);
+			Use(EAnchor::YardLampEdge, 8801, 8);
+			const bool bRests = !Free(EAnchor::YardLampEdge, 8801, 9) && !Free(EAnchor::YardLampEdge, 8801, 10) && Free(EAnchor::YardLampEdge, 8801, 11);
+			Check(bFreeBefore && bRests && !GroundsMay(true, true, true, false) && GroundsMay(true, true, true, true) && !GroundsMay(true, true, false, true)
+				&& GroundsMay(true, false, false, false) && !GroundsMay(false, true, true, true),
+				TEXT("N-56: a grounds hold at the truck uses the yard anchor, which rests the next two nights; the truck's light needs the gate open and the anchor free; the flight variant is not gated"));
+		}
 		FHold G; G.bFlight = true; G.bEngaged = true; G.Kind = EAnchor::YardLampEdge; G.bGrounds = true;
 		FHold Y; Y.bEngaged = true; Y.Kind = EAnchor::YardLampEdge;
 		Check(Weight(G, 5.) == 1 && Weight(Y, 5.) == 0 && FString(IdOf(G)) == TEXT("saro:grounds") && FString(IdOf(Y)) == TEXT("saro:yard_lamp_edge"),
