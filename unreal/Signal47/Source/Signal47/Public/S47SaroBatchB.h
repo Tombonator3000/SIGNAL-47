@@ -15,8 +15,12 @@ class AS47Web;
 //    SM_CN_Grass_A/B, sage SM_CN_Sage_A, stones the FAB rock pile, each scaled to the card's height; the stain cards go.
 // s47.saro.BatchB 0 (or a sub-switch 0) puts that part back exactly as it was, live. Whatever is not imported keeps the old part.
 // The roof's AC unit (S2) is not here: the unit is part of the annex's metal batch (geo 314), which has no CPU data to cut from.
+class UStaticMesh;
 namespace S47SaroBatchB
 {
+ /** DOCK-CONCRETE-20261204: a box in the FAB concrete slab with metre-true UVs (the kerbs' own material and tile), half sizes in cm (UE axes);
+  *  nullptr when the slab asset is not there. Its material is the mesh's slot 0. */
+ UStaticMesh* ConcreteBox(AS47Web* W, const FVector& HalfCm);
  /** After S47SaroYard::Build (the arrival and the yard are there). Licensed assets are looked for, never assumed. */
  void Build(AS47Web* W);
  /** Per frame after S47SaroYard::Update: the cvars and the area; the railings and the flora are taken once they exist. */

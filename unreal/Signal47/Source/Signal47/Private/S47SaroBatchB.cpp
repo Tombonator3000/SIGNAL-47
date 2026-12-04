@@ -427,6 +427,11 @@ namespace SBB = S47SaroBatchBLocal;
 
 namespace S47SaroBatchB
 {
+UStaticMesh* ConcreteBox(AS47Web* W, const FVector& HalfCm)
+{
+ return SBB::MetreBox(W, SBB::LoadGuarded<UMaterialInterface>(SBB::SlabPath), HalfCm);
+}
+
 void Build(AS47Web* W)
 {
  if (!W || !W->IsLoaded()) return;
