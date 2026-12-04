@@ -1,4 +1,5 @@
 #include "S47Freeform.h"
+#include "S47NightTally.h"
 #include "S47Crosstalk.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveMark.h"
@@ -5096,6 +5097,31 @@ FString FS47FreeformSession::WaitConsequences(double Target,bool bStation) const
  if(CaseField&&CaseField->Prepared())Text+=TEXT("\nFIELD TEST / A skipped observation window is not measured. Roof listening or gate monitoring cannot be completed by waiting.");
  return Text;
 }
+// N-30 (N-30-WAKE-SEEDED-20261205): the wake draws on resting are the save's, not FMath's. The key is the game seed, the night, a salt per
+// draw and the clock the rest starts at (WorldClock is saved), so one save and one action give one result, while a later rest (the clock
+// has moved) draws anew. s47.rest.WakeSeeded 0: FMath::FRand as before.
+static TAutoConsoleVariable<int32> CVarRestWakeSeeded(TEXT("s47.rest.WakeSeeded"),1,TEXT("N-30: the wake draws on resting (the big night's motel wake, the cot's roust, the night's own wake) are seeded by the save, the night and the rest's start clock, so a save and rest again gives the same wake. Default 1; 0 = FMath::FRand."),ECVF_Default);
+namespace S47RestWake
+{
+ constexpr uint32 SaltBigMotel=0x4e333042u,SaltRoust=0x4e333052u,SaltOwn=0x4e33304fu;
+ static float Draw(bool bSeeded,int32 Seed,int32 Night,double StartClock,uint32 Salt)
+ {
+  if(!bSeeded)return FMath::FRand();
+  const int64 C=FMath::IsFinite(StartClock)?int64(StartClock):0;
+  const uint32 K=Salt^(uint32(C)*2654435761u)^(uint32(C>>32)*40503u);
+  return S47NightTally::DrawWith(Seed,Night,K);
+ }
+ static bool SelfTest(TArray<FString>& Lines)
+ {
+  bool OK=true;auto Check=[&](bool B,const TCHAR* Name){OK&=B;Lines.Add(FString(B?TEXT("PASS "):TEXT("FAIL "))+Name);};
+  const float A=Draw(true,470047,3,100000.,SaltOwn),B=Draw(true,470047,3,100000.,SaltOwn);
+  Check(A==B&&A>=0.f&&A<1.f,TEXT("N30 wake: same save, night and rest clock give the same draw"));
+  int32 Differ=0;for(int32 I=1;I<=8;++I){Differ+=Draw(true,470047,3,100000.+I*3600.,SaltOwn)!=A;Differ+=Draw(true,470047+I,3,100000.,SaltOwn)!=A;}
+  Check(Differ>=14,TEXT("N30 wake: a later rest, another seed give another draw"));
+  Check(Draw(true,470047,3,100000.,SaltRoust)!=A,TEXT("N30 wake: each draw has its own salt"));
+  return OK;
+ }
+}
 bool FS47FreeformSession::WakeBefore(double Target,double& Out)
 {
  bWokeForFloor=false;
@@ -5111,7 +5137,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
    const int32 Night=NightOf(Midnight);
    if(Night>=2&&Night!=WokenNight&&Happenings->BigWakes(Night))
    {
-    const double At=FS47MotelNight::BigWakeAt(Midnight,Happenings->BigPlan().Hour,WorldClock,Target,FMath::FRand());
+    const double At=FS47MotelNight::BigWakeAt(Midnight,Happenings->BigPlan().Hour,WorldClock,Target,S47RestWake::Draw(CVarRestWakeSeeded.GetValueOnGameThread()!=0,S47NightTally::Seed(JobSeed),Night,WorldClock,S47RestWake::SaltBigMotel));
     if(At>=0)
     {
      WokenNight=Night;RousedNight=Night;Out=At;
@@ -5168,7 +5194,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
     if(!S47NightTiers::NearEarlyNight(JobSeed,Night))FieldFrom=FMath::Max(Two,Midnight+(S47NightTiers::NearFreeHour-24.)*3600.);
    }
    // Marked spent only when it wakes: a rest that ends before it (now later, from 22:00) leaves the night's roust for the next rest.
-   const double Roust=FieldFrom+FMath::FRandRange(60.f,900.f);
+   const double Roust=FieldFrom+FMath::Lerp(60.f,900.f,S47RestWake::Draw(CVarRestWakeSeeded.GetValueOnGameThread()!=0,S47NightTally::Seed(JobSeed),Night,WorldClock,S47RestWake::SaltRoust));
    if(Roust>=Target){if(FloorWake())return true;continue;}
    WokenNight=Night;RousedNight=Night;Out=Roust;
    FarmSite->TestFieldRoll(0.f); // Whatever it was is still out here: the night's field draw is theirs.
@@ -5178,7 +5204,7 @@ bool FS47FreeformSession::WakeBefore(double Target,double& Out)
   WokenNight=Night;
   // Never two nights running: a night that always ends the same way is no longer a night.
   if(RousedNight>0&&Night-RousedNight<=1){if(FloorWake())return true;continue;}
-  const double Wake=Two+FMath::FRandRange(300.f,3600.f);
+  const double Wake=Two+FMath::Lerp(300.f,3600.f,S47RestWake::Draw(CVarRestWakeSeeded.GetValueOnGameThread()!=0,S47NightTally::Seed(JobSeed),Night,WorldClock,S47RestWake::SaltOwn));
   const bool bDue=Director->DrawForNight(Night,Wake)||FarmSite->WillStandAt(Two);
   if(!bDue){if(FloorWake())return true;continue;}
   Out=Wake;
@@ -7763,6 +7789,7 @@ bool FS47FreeformSession::SelfTest(TArray<FString>& Lines)
  OK&=S47SaroLocks::SelfTest(Lines); // TOM-LOCKS-20261117: the locks turn at the keyhole only, the key outside, the thumb-turn inside, saved per door
  OK&=FS47DoorLoop::SelfTest(Lines); // N1110 (N1110-6): the door loop's steps, cap, reset and words
  OK&=FS47SaroKnows::SelfTest(Lines); // SARO-KNOWS-20261114: the order, the gates, once, the save and the words
+ OK&=S47RestWake::SelfTest(Lines); // N-30: the rest's wake draws are the save's
  OK&=S47GoalLine::SelfTest(Lines); // N1110 (N1110-9): the three goal lines on NOW
  OK&=HorizonsSelfTest(Lines); // LOOP-R4A-20261117
  OK&=TempoSelfTest(Lines); // LOOP-R7B-20261116
