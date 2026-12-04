@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "S47Glow.h"
 #include "S47Obj.h"
+#include "S47PassCurve.h"
 
 class AS47Web;
 class FS47DishArray;
@@ -49,6 +50,21 @@ public:
 	double Sodium = 1;
 	/** The power is out, or coming back (anything but the state before the cut). */
 	bool Out() const { return Snap.IsSet(); }
+
+	/** PASS-INSIDE-20261205 (N-44, s47.saro.PassInside): the inside only dimmed, never cut, and not through the cut's snapshot. Its own multiplier on
+	 *  exactly these channels: the room's ceiling and desk lamps and the CRT light (intensity), the lab's and annex's flood scales, and the
+	 *  screens' glass colour. Each channel is held Drive()/GiveBack() style (S47PassCurve::FHeld): what is on it now, when it is not what the dim
+	 *  last wrote, is somebody else's write (the sky sag, the generator's flicker, LightsFail, a story flicker) and becomes the new base; the dim is
+	 *  laid over it again, and given back only where the channel still holds what the dim wrote. Level 1 is the base exactly. False (nothing done)
+	 *  while a cut holds the lights. Out() stays false; the tubes and screens stay powered. */
+	bool Dim(double Level);
+	/** Gives back only the channels the dim still holds as it wrote them; an outside write stays. Nothing held: nothing done. */
+	void Undim();
+	bool IsDimmed() const { return bDimHeld; }
+	/** A colour channel held the same way (pure, self-tested). */
+	struct FHeldColor { FLinearColor Base = FLinearColor::White, Written = FLinearColor::White; };
+	static FLinearColor DriveColor(FHeldColor& H, bool bFirst, const FLinearColor& Current, double Factor);
+	static FLinearColor GiveBackColor(const FHeldColor& H, const FLinearColor& Current);
 
 	/** The power goes: everything as it is now is kept, and all of it dark. */
 	void Cut();
@@ -103,6 +119,10 @@ private:
 		bool bSettled = false;
 	};
 	TOptional<FSnap> Snap;
+	bool bDimHeld = false;
+	TArray<S47PassCurve::FHeld> DimCeil, DimLamps;
+	S47PassCurve::FHeld DimCrt, DimLab, DimAnnex;
+	TArray<FHeldColor> DimGlass;
 	FLinearColor Tint = FLinearColor::White;
 	static FLinearColor Tinted(const FLinearColor& C, const FLinearColor& T) { return FLinearColor(C.R * T.R, C.G * T.G, C.B * T.B, 1.f); }
 	bool HasTint() const { return !Tint.Equals(FLinearColor::White, 1e-4f); }

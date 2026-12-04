@@ -154,6 +154,14 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
  {
   View(21, [Plan] { return Plan(37, 6.85, 0); }, Window, TEXT("PASS-EXPOSURE: the house, a pass"), [PassRun] { PassRun(TEXT("house")); });
  });
+ // PASS-INSIDE-20261205 (s47.saro.PassInside, RANKING N-44): 23:00 in SARO's control room; a made-up craft passes and the station's own lamps
+ // (tubes, desk lamps, screens) dim to about a third with the brownout's flicker, never out, and come back exactly: pictures before, at the
+ // peak and after (pass-saro-inside-before/peak/after.png), the log's "S47: pass curve dev:pass ... inside SARO dimmed to 0.3x".
+ E.AddFreeform(PassGroup, TEXT("SARO control room: a pass, before, peak and after"), TEXT("23:00 in the control room: pictures before, at the peak and after a made-up pass; the room's own lamps dim to a third with a flicker, never out, and come back"), [this, PassRun]
+ {
+  FStage St; St.From = 23; St.To = 24; St.Area = TEXT("saro"); St.Where = [] { return FVector2D(0, -1.2); }; St.Yaw = UE_DOUBLE_PI;
+  Go(St, [PassRun] { PassRun(TEXT("saro-inside")); });
+ });
 
  // CRAFT-HORIZON-20261204 (s47.ufo.CraftHorizon, RANKING N-03): the weekly craft from the horizon, in a group of its own:
  // "-S47DevSweepGroup=Craft horizon (T)". From the yard at 22:30 looking toward the mesa: the craft shows low over the mesa, is looked
