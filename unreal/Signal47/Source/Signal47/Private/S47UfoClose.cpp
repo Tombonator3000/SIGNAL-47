@@ -84,8 +84,19 @@ namespace S47UfoCloseLocal
 
 	TAutoConsoleVariable<int32> CvHorizonGlow(TEXT("s47.ufo.CraftHorizonGlow"), 1, TEXT("CRAFT-HORIZON-20261205 (N-50): 1 the craft holding on the horizon is drawn about 58 px wide at 1080p (was 32), its lamps sized to it, its ground beam and white fill stronger with a slow pulse (about 6 s), so it reads as a craft and not a red smudge; it comes in as before. 0: exactly as before."));
 
+	// N-47 (s47.perf.ActStart): the horizon's outline scan carried over frames (7 lines a frame), from the eye and feet of its first frame
+	struct FHScan
+	{
+		bool bPending = false, bInit = false;
+		int32 Stage = 0; // 0 over the picked outline, 1 straight ahead
+		FVector Eye = FVector::ZeroVector, Me = FVector::ZeroVector, Fwd = FVector(0, 0, 1), At = FVector::ZeroVector;
+		FString Id, Name;
+		S47UfoClose::FRiseScan R;
+		double Ms = 0;
+	};
 	struct FPass
 	{
+		FHScan Scan;
 		bool bOn = false, bSeen = false;
 		double T = 0, Side = 0, Alt = 0, NextRumble = 0, Nearest = 1e9, Clock = 0;
 		FVector Origin = FVector::ZeroVector, Dir = FVector(1, 0, 0), LastFeet = FVector::ZeroVector;
@@ -285,9 +296,51 @@ namespace S47UfoCloseLocal
 		double Y = GroundUnder(M, At.X, At.Z, FeetY, &bHit) + 5.;
 		if (!bHit) return false;
 		const TArrayView<UPrimitiveComponent* const> Ignore = CraftParts();
-		for (int32 K = 0; K <= 20; ++K, Y += 15.)
-			if (ClearLine(M, Eye, FVector(At.X, Y, At.Z), Ignore, 2000.)) { OutY = FMath::Max(Y, Eye.Y) + S47UfoClose::HorizonUpM; return true; }
-		return false;
+		S47UfoClose::FRiseScan R; R.Y = Y;
+		S47UfoClose::RiseStep(R, MAX_int32, [&](double Yy) { return ClearLine(M, Eye, FVector(At.X, Yy, At.Z), Ignore, 2000.); });
+		if (!R.bFound) return false;
+		OutY = FMath::Max(R.Y, Eye.Y) + S47UfoClose::HorizonUpM;
+		return true;
+	}
+	// the horizon is set up (both ways of scanning end here)
+	void SetHorizon(US47Main* M, FPass& P, const FVector& At, bool bOutline, const FString& Id, const FString& Name, const FVector& Me)
+	{
+		P.bHorizon = true; P.H = S47UfoClose::FHorizon(); P.HorizonAt = At; P.Now = At;
+		P.HorizonId = bOutline ? Id : FString(TEXT("ahead"));
+		P.HorizonName = bOutline ? Name : FString(TEXT("the land ahead"));
+		P.Gaze.Begin(TEXT("ufo:horizon"), TEXT("craft"), P.HorizonId, P.Night);
+		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the craft shows on the horizon over %s, %.0f m off, %.0f m over the player's feet"),
+			*P.HorizonId, FVector2D(At.X - Me.X, At.Z - Me.Z).Size(), At.Y - Me.Y);
+	}
+	// N-47: up to 7 lines of the scan (a third of the 21); true when it is over and the horizon is set (or given up: no horizon)
+	bool StepScan(US47Main* M, FPass& P)
+	{
+		FHScan& H = P.Scan;
+		if (!H.bPending) return false;
+		const double T0 = FPlatformTime::Seconds();
+		int32 Budget = 7;
+		const TArrayView<UPrimitiveComponent* const> Ignore = CraftParts();
+		bool bEnd = false, bOutline = false;
+		while (Budget > 0 && !bEnd)
+		{
+			if (!H.bInit)
+			{
+				bool bHit = false;
+				const double Y = GroundUnder(M, H.At.X, H.At.Z, H.Me.Y, &bHit) + 5.;
+				H.bInit = true; H.R = S47UfoClose::FRiseScan(); H.R.Y = Y; H.R.bDone = !bHit;
+			}
+			Budget -= S47UfoClose::RiseStep(H.R, Budget, [&](double Yy) { return ClearLine(M, H.Eye, FVector(H.At.X, Yy, H.At.Z), Ignore, 2000.); });
+			if (!H.R.bDone) break;
+			if (H.R.bFound) { H.At.Y = FMath::Max(H.R.Y, H.Eye.Y) + S47UfoClose::HorizonUpM; bOutline = H.Stage == 0; bEnd = true; }
+			else if (H.Stage == 0) { H.Stage = 1; H.At = S47UfoClose::HorizonAhead(H.Me, H.Fwd); H.bInit = false; }
+			else { H.At.Y = S47UfoClose::HorizonSkyY(H.Eye.Y); bEnd = true; }
+		}
+		H.Ms += (FPlatformTime::Seconds() - T0) * 1000.;
+		if (!bEnd) return false;
+		H.bPending = false;
+		SetHorizon(M, P, H.At, bOutline, H.Id, H.Name, H.Me);
+		S47Gaze::LogActStart(TEXT("ufoclose"), H.Ms);
+		return true;
 	}
 	bool BeginHorizon(US47Main* M, FPass& P)
 	{
@@ -298,6 +351,18 @@ namespace S47UfoCloseLocal
 		HorizonCands(M, Cands);
 		const int32 I = S47UfoClose::HorizonPick(Me, Cam.Forward, Cands);
 		FVector At = I != INDEX_NONE ? Cands[I].At : S47UfoClose::HorizonAhead(Me, Cam.Forward);
+		if (S47Gaze::ActStartOn())
+		{
+			// N-47: the same scan from this frame's eye and feet, carried over three frames (the craft shows up to two frames later)
+			FHScan& H = P.Scan;
+			H = FHScan();
+			H.bPending = true; H.Eye = Cam.Pos; H.Me = Me; H.Fwd = Cam.Forward;
+			H.Stage = I != INDEX_NONE ? 0 : 1;
+			H.At = I != INDEX_NONE ? Cands[I].At : S47UfoClose::HorizonAhead(Me, Cam.Forward);
+			if (I != INDEX_NONE) { H.Id = Cands[I].Id; H.Name = Cands[I].Name; }
+			StepScan(M, P);
+			return true;
+		}
 		bool bOutline = I != INDEX_NONE && OverOutline(M, Cam.Pos, At, Me.Y, At.Y);
 		if (!bOutline)
 		{
@@ -305,12 +370,7 @@ namespace S47UfoCloseLocal
 			At = S47UfoClose::HorizonAhead(Me, Cam.Forward);
 			if (!OverOutline(M, Cam.Pos, At, Me.Y, At.Y)) At.Y = S47UfoClose::HorizonSkyY(Cam.Pos.Y);
 		}
-		P.bHorizon = true; P.H = S47UfoClose::FHorizon(); P.HorizonAt = At; P.Now = At;
-		P.HorizonId = bOutline ? Cands[I].Id : TEXT("ahead");
-		P.HorizonName = bOutline ? Cands[I].Name : TEXT("the land ahead");
-		P.Gaze.Begin(TEXT("ufo:horizon"), TEXT("craft"), P.HorizonId, P.Night);
-		UE_LOG(LogTemp, Display, TEXT("S47: ufo close: the craft shows on the horizon over %s, %.0f m off, %.0f m over the player's feet"),
-			*P.HorizonId, FVector2D(At.X - Me.X, At.Z - Me.Z).Size(), At.Y - Me.Y);
+		SetHorizon(M, P, At, bOutline, bOutline ? Cands[I].Id : FString(), bOutline ? Cands[I].Name : FString(), Me);
 		return true;
 	}
 	// the craft's frame while it holds or comes in (the pass's own frame after)
@@ -416,7 +476,7 @@ namespace S47UfoCloseLocal
 		FState& S = G();
 		FPass& P = S.P;
 		if (!P.bOn) return;
-		P.bOn = false;
+		P.bOn = false; P.Scan.bPending = false;
 		if (S.Ufo) S.Ufo->Hide();
 		Unpost(M, TEXT("ufo:craft"));
 		if (P.Gaze.bActive) P.Gaze.End(); // CRAFT-HORIZON-20261204: its gaze line, if it still held on the horizon
@@ -465,6 +525,7 @@ namespace S47UfoCloseLocal
 		const FVector FeetNow = Feet(M);
 		if (M->World && M->World->bDriving) P.Origin += FVector(FeetNow.X - P.LastFeet.X, 0, FeetNow.Z - P.LastFeet.Z);
 		P.LastFeet = FeetNow;
+		if (P.Scan.bPending) { StepScan(M, P); return; } // N-47: the scan goes on (the pass waits, as it does while the horizon holds)
 		if (StepHorizon(M, P, Dt, FeetNow)) return; // CRAFT-HORIZON-20261204: it holds on the horizon or comes in
 		P.T += Dt;
 		const double T = P.T - S47UfoClose::BeforeSeconds;
@@ -660,6 +721,19 @@ void S47UfoClose::PassShape(int32 Seed, int32 Night, double& OutSide, double& Ou
 double S47UfoClose::PassOpacity(double T) { return FMath::Min(FMath::Clamp(T / 1.5, 0., 1.), FMath::Clamp((PassSeconds - T) / 1.5, 0., 1.)); }
 
 // CRAFT-HORIZON-20261204
+int32 S47UfoClose::RiseStep(FRiseScan& S, int32 Budget, TFunctionRef<bool(double)> Clear)
+{
+	int32 Used = 0;
+	while (!S.bDone && Used < Budget)
+	{
+		++Used;
+		if (Clear(S.Y)) { S.bFound = true; S.bDone = true; break; }
+		if (++S.K > 20) { S.bDone = true; break; }
+		S.Y += 15.;
+	}
+	return Used;
+}
+
 bool S47UfoClose::CraftHorizonOn() { return S47UfoCloseLocal::CvHorizon.GetValueOnGameThread() > 0; }
 int32 S47UfoClose::HorizonPick(const FVector& Feet, const FVector& ViewForward, TArrayView<const FHorizonCand> Cands)
 {
@@ -1231,5 +1305,23 @@ bool S47UfoClose::SelfTest(TArray<FString>& Lines)
 		Check(!PlannedWith(false, false, In) && !PlannedWith(false, true, In) && !StaysWith(false, 25, false, false) && !MayCarCraft(false, 25, 23, 0, false, false), TEXT("every switch 0: exactly as before"));
 	}
 	ClearPlans();
+	// N-47 (s47.perf.ActStart): the outline's rise scan spread over frames gives the very same answer as one go, for every budget and every
+	// first clear step (or none), and asks no line more than the one go does
+	{
+		bool bSame = true;
+		for (int32 Clear = -1; Clear <= 22; ++Clear)
+			for (int32 Budget = 1; Budget <= 8; ++Budget)
+			{
+				const auto Pred = [Clear](double Y) { return Clear >= 0 && Y >= 100. + 15. * Clear - 1e-9; };
+				FRiseScan One; One.Y = 100.;
+				const int32 UsedOne = RiseStep(One, MAX_int32, Pred);
+				FRiseScan Many; Many.Y = 100.;
+				int32 UsedMany = 0, Calls = 0;
+				while (!Many.bDone && Calls++ < 40) UsedMany += RiseStep(Many, Budget, Pred);
+				bSame &= One.bDone && Many.bDone && One.bFound == Many.bFound && FMath::IsNearlyEqual(One.Y, Many.Y) && UsedOne == UsedMany && UsedOne <= 21
+					&& One.bFound == (Clear >= 0 && Clear <= 20) && (!One.bFound || FMath::IsNearlyEqual(One.Y, 100. + 15. * Clear));
+			}
+		Check(bSame, TEXT("act start: the horizon's rise scan over frames (any budget) = one go: same found, same rise, at most 21 lines"));
+	}
 	return bOk;
 }

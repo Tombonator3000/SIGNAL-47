@@ -84,5 +84,8 @@ namespace S47PassCurve
 	// F10: a made-up craft passing straight over the player (30 m to the side, PassSpeed), so the curve can be seen without a craft night.
 	SIGNAL47_API void DevPass(US47Main* M);
 	SIGNAL47_API FString DevState();
+	// N-47 (s47.perf.ActStart): the lamp list kept for a world and area may stand in for the scan on a pass's first frame (pure)
+	constexpr double CacheMaxAgeS = 20.;
+	SIGNAL47_API bool CacheUsable(bool bSameWorld, bool bSameArea, double AgeS);
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

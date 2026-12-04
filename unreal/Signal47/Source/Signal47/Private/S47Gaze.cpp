@@ -164,8 +164,9 @@ namespace S47GazeLocal
 		{
 			if (!Why) return;
 			Why->bBlocked = true; Why->Pass = bComplex ? (bReverse ? TEXT("reverse") : TEXT("complex")) : TEXT("simple");
-			Why->What = C ? FString::Printf(TEXT("%s (%s, %s%s)"), *C->GetName(), C->GetOwner() ? *C->GetOwner()->GetName() : TEXT("no owner"), *C->GetClass()->GetName(), C->IsVisible() && !C->bHiddenInGame ? TEXT("") : TEXT(", hidden")) : FString(TEXT("no component"));
 			Why->FromEyeM = FVector::Dist(H.ImpactPoint, bReverse ? To : From) / 100.;
+			if (Why->bNoText) return;
+			Why->What = C ? FString::Printf(TEXT("%s (%s, %s%s)"), *C->GetName(), C->GetOwner() ? *C->GetOwner()->GetName() : TEXT("no owner"), *C->GetClass()->GetName(), C->IsVisible() && !C->bHiddenInGame ? TEXT("") : TEXT(", hidden")) : FString(TEXT("no component"));
 		};
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47GazeSight), bComplex);
 		Q.bReturnFaceIndex = bComplex;
@@ -200,7 +201,7 @@ bool S47Gaze::ClearTo(const AS47Web* Web, const FVector& EyeUE, const FVector& A
 
 bool S47Gaze::ClearToWhy(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, FBlock* Why)
 {
-	if (Why) *Why = FBlock();
+	if (Why) { const bool bNoText = Why->bNoText; *Why = FBlock(); Why->bNoText = bNoText; }
 	UWorld* World = Web ? Web->GetWorld() : nullptr;
 	if (!World) { if (Why) { Why->bBlocked = true; Why->Pass = TEXT("no world"); } return false; }
 	// GAZE-FIX4-20261203: clear only when the triangles, the simple shapes and the line back from the thing all let it through
@@ -338,6 +339,17 @@ namespace S47GazeLocal
 		}
 		++SampledNow;
 	}
+}
+
+namespace S47GazeLocal
+{
+	TAutoConsoleVariable<int32> CvActStart(TEXT("s47.perf.ActStart"), 1, TEXT("N-47 (RANKING-5): 1 the hitches when an act starts are taken out with the same result: the big night's outline trace without building the blocker's text, the craft's horizon scan spread over three frames (the craft shows up to two frames later), the pass curve's lamp list kept per area instead of an object scan on the first frame of a pass, its buffers reused. With -S47TimeLog one line per act: S47: perf: act start <act> <ms> ms. 0: as before."));
+}
+bool S47Gaze::ActStartOn() { return S47GazeLocal::CvActStart.GetValueOnGameThread() != 0; }
+void S47Gaze::LogActStart(const TCHAR* Act, double Ms)
+{
+	static const bool bLog = FParse::Param(FCommandLine::Get(), TEXT("S47TimeLog"));
+	if (bLog && ActStartOn()) UE_LOG(LogTemp, Display, TEXT("S47: perf: act start %s %.1f ms"), Act, Ms);
 }
 
 bool S47Gaze::RateOn() { return S47GazeLocal::CvGazeRate.GetValueOnGameThread() != 0; }

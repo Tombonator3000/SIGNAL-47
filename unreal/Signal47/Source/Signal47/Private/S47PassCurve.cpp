@@ -7,6 +7,7 @@
 #include "S47Omen.h"
 #include "S47OneNear.h"
 #include "S47FieldRadio.h"
+#include "S47Gaze.h"
 #include "S47Flow.h"
 #include "S47SaroNight.h"
 #include "S47SaroPower.h"
@@ -48,13 +49,36 @@ namespace S47PassCurveLocal
 		int32 LampsMax = 0, Passes = 0;
 		TSet<FIntVector> OwnerDimmed; // FARM-PASS-LAMPS-20261204: the lamps their owners dimmed by LampFactor this pass (by place, half a metre)
 		FVector EyeUE = FVector::ZeroVector;
+		FString PassArea; // the player's area this frame (N-47: what the lamp list is kept for)
 		TWeakObjectPtr<UWorld> World;
 		TWeakPtr<FS47Ambience> Amb;
 		TMap<TWeakObjectPtr<ULocalLightComponent>, S47PassCurve::FHeld> Held;
 		TArray<TWeakObjectPtr<ULocalLightComponent>> Known;
+		// N-47 (s47.perf.ActStart): the generic lamps of this world and area, scanned while no pass runs, and the buffers ApplyLamps reuses
+		TArray<TWeakObjectPtr<ULocalLightComponent>> Cache;
+		TArray<FString> CacheNames;
+		TWeakObjectPtr<UWorld> CacheWorld;
+		FString CacheArea;
+		double CacheT = -1e9;
+		TSet<TWeakObjectPtr<ULocalLightComponent>> HereBuf;
+		TArray<TWeakObjectPtr<ULocalLightComponent>> OutBuf;
 		FDelegateHandle Hook;
 	};
 	FState& G() { static FState S; return S; }
+
+	// the world's generic lamps (the object scan of the pass's first frame, N-47: also run alone while no pass is on)
+	void ScanLamps(UWorld* World, TArray<TWeakObjectPtr<ULocalLightComponent>>& Into, TArray<FString>& Names)
+	{
+		Into.Reset(); Names.Reset();
+		for (TObjectIterator<ULocalLightComponent> It; It; ++It)
+		{
+			if (It->GetWorld() != World || It->IsTemplate() || !It->IsRegistered()) continue;
+			const FString Name = It->GetName();
+			if (!S47PassCurve::IsGenericLamp(Name, It->ComponentTags, It->MaxDrawDistance > 0.f)) continue;
+			Into.Add(*It);
+			Names.Add(Name);
+		}
+	}
 
 	void GiveBackLamps()
 	{
@@ -129,14 +153,11 @@ namespace S47PassCurveLocal
 			S.bScanned = true;
 			S.Known.Reset();
 			TArray<FString> NoHead;
-			for (TObjectIterator<ULocalLightComponent> It; It; ++It)
-			{
-				if (It->GetWorld() != World || It->IsTemplate() || !It->IsRegistered()) continue;
-				const FString Name = It->GetName();
-				if (!S47PassCurve::IsGenericLamp(Name, It->ComponentTags, It->MaxDrawDistance > 0.f)) continue;
-				S.Known.Add(*It);
-				NoHead.Add(Name);
-			}
+			const double T0 = FPlatformTime::Seconds();
+			const bool bCached = S47Gaze::ActStartOn() && S47PassCurve::CacheUsable(S.CacheWorld.Get() == World, S.CacheArea == S.PassArea, S.T - S.CacheT);
+			if (bCached) { S.Known = S.Cache; NoHead = S.CacheNames; }
+			else ScanLamps(World, S.Known, NoHead);
+			if (S47Gaze::ActStartOn()) S47Gaze::LogActStart(bCached ? TEXT("passcurve (lamps from the area's list)") : TEXT("passcurve (lamps scanned)"), (FPlatformTime::Seconds() - T0) * 1000.);
 			// (their fittings' glow is their owners' and is not dimmed: said once)
 			if (!S.bHeadsLogged && NoHead.Num())
 			{
@@ -146,7 +167,8 @@ namespace S47PassCurveLocal
 		}
 		const bool bFlicker = S.K > S47PassCurve::FlickerFrom;
 		const double Reach = S47PassCurve::TaperToM * 100.;
-		TSet<TWeakObjectPtr<ULocalLightComponent>> Here;
+		TSet<TWeakObjectPtr<ULocalLightComponent>>& Here = S.HereBuf; // N-47: reused, not built each frame
+		Here.Reset();
 		for (const TWeakObjectPtr<ULocalLightComponent>& W : S.Known)
 		{
 			ULocalLightComponent* L = W.Get();
@@ -160,7 +182,8 @@ namespace S47PassCurveLocal
 			if (Want != L->Intensity) L->SetIntensity(Want);
 		}
 		// out of the reach (the player drove on) or gone: given back
-		TArray<TWeakObjectPtr<ULocalLightComponent>> Out;
+		TArray<TWeakObjectPtr<ULocalLightComponent>>& Out = S.OutBuf;
+		Out.Reset();
 		for (const TPair<TWeakObjectPtr<ULocalLightComponent>, S47PassCurve::FHeld>& Each : S.Held) if (!Here.Contains(Each.Key)) Out.Add(Each.Key);
 		for (const TWeakObjectPtr<ULocalLightComponent>& W : Out)
 		{
@@ -189,6 +212,11 @@ double S47PassCurve::InsideScale(double K, bool bInside, bool bOut, double T, bo
 	// one dip per positive half of a 2.5 Hz wave, some of them skipped by a slower one: never more than three in any second
 	const double Dip = FMath::Max(0., FMath::Sin(2. * UE_DOUBLE_PI * InsideFlickerHz * T)) * FMath::Max(0., FMath::Sin(2. * UE_DOUBLE_PI * .9 * T + 1.7));
 	return Level * (1. - Depth * Dip);
+}
+
+bool S47PassCurve::CacheUsable(bool bSameWorld, bool bSameArea, double AgeS)
+{
+	return bSameWorld && bSameArea && FMath::IsFinite(AgeS) && AgeS >= 0 && AgeS <= CacheMaxAgeS;
 }
 
 bool S47PassCurve::On() { return S47PassCurveLocal::CvPassCurve.GetValueOnGameThread() != 0; }
@@ -357,6 +385,17 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 		}
 	}
 	if (TargetIns < 0) TargetIns = Target;
+	// N-47 (s47.perf.ActStart): the lamp list scanned while the night is quiet (new area, or every 20 s), not on a pass's first frame
+	S.PassArea = M->Web ? M->Web->Area() : FString();
+	if (S47Gaze::ActStartOn() && !S.bActive && Target <= 0 && TargetIns <= 0)
+	{
+		UWorld* Wd = M->Player->GetWorld();
+		if (Wd && !S47PassCurve::CacheUsable(S.CacheWorld.Get() == Wd, S.CacheArea == S.PassArea, S.T - S.CacheT))
+		{
+			ScanLamps(Wd, S.Cache, S.CacheNames);
+			S.CacheWorld = Wd; S.CacheArea = S.PassArea; S.CacheT = S.T;
+		}
+	}
 	const double NewK = NextK(true, S.K, Target, Dt), NewKIns = NextK(true, S.KIns, TargetIns, Dt);
 	if (!S.bActive && (NewK > 0 || NewKIns > 0))
 	{
@@ -467,6 +506,9 @@ bool S47PassCurve::SelfTest(TArray<FString>& Lines)
 			TEXT("lamps: exactly as set at K 0, about 20 % at K 1 with a slight brownout, steady below K 0.7"));
 		Check(InsectGain(0) == 1 && InsectGain(1) == 0 && FMath::IsNearlyEqual(InsectGain(.25), .75, 1e-12), TEXT("insects: full at K 0, silent at K 1, on the same K"));
 	}
+	// N-47 (s47.perf.ActStart): the area's lamp list is used only for the same world and area, and not older than CacheMaxAgeS
+	Check(CacheUsable(true, true, 0) && CacheUsable(true, true, CacheMaxAgeS) && !CacheUsable(true, true, CacheMaxAgeS + .1) && !CacheUsable(false, true, 1) && !CacheUsable(true, false, 1)
+		&& !CacheUsable(true, true, -1) && !CacheUsable(true, true, std::numeric_limits<double>::quiet_NaN()), TEXT("act start: the cached lamp list is used for the same world and area within its age, else the scan is run"));
 	// the lamps held and given back exactly
 	{
 		FHeld H;
