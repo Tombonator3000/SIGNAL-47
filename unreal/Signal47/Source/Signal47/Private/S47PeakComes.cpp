@@ -192,7 +192,11 @@ namespace S47PeakComesLocal
 		S47Gaze::FWatcher* W = S47Gaze::Find(PcKey);
 		if (!W || !M->Player) { bPcWatching = false; return; }
 		const FS47Cam Cam = FS47Cam::Of(M->Player.Get(), 5000);
-		const S47Gaze::FSight Sg = S47Gaze::Sees(Cam.Pos, Cam.Forward, PcPoints, S47Gaze::GlanceDeg, MaxM + 400., [M](const FVector& From, const FVector& To) { return PcClear(M, From, To); });
+		// GAZE-FAR-20261204 (s47.gaze.FarLights): the lights judged by their size on the screen (their middle, about 30 m either way with the
+		// sway: FarmAt's 22 m and 8), seen within 25 degrees; 0: the three points within 15 as before
+		const auto PcSees = [M](const FVector& From, const FVector& To) { return PcClear(M, From, To); };
+		const S47Gaze::FSight Sg = PcPoints.IsEmpty() ? S47Gaze::Sees(Cam.Pos, Cam.Forward, PcPoints, S47Gaze::GlanceDeg, MaxM + 400., PcSees)
+			: S47Gaze::SeesLight(Cam.Pos, Cam.Forward, PcPoints[0], 30., PcPoints, MaxM + 400., 1., PcSees);
 		W->Tick(Dt, Sg);
 		// PHOTO-GAZE-PEAK-20261204 (NattForNatt PLAN item 7, s47.photo.GazeProof): while watched, the Peak's act stands for the camera too
 		// (its three points, the watcher's key as its id): a legible frame with it in the lens's frame and a clear line makes the verdict
