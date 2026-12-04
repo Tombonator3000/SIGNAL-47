@@ -48,7 +48,14 @@ public:
 	double Inner = 1;
 	double Sodium = 1;
 	/** The power is out, or coming back (anything but the state before the cut). */
-	bool Out() const { return Snap.IsSet(); }
+	bool Out() const { return Snap.IsSet() && !bDim; }
+	/** PASS-INSIDE-20261205 (N-44, s47.saro.PassInside): the inside only dimmed, never cut. Takes its own snapshot (no BeforePowerCut), keeps the
+	 *  tubes and screens powered and scales what the room's lamps, tubes' drivers, desk lamps, the CRT light, the lab's and the annex's floods and
+	 *  the screens' glass are at. Level 1 is the snapshot exactly. False (nothing done) while a real cut owns the snapshot. Out() stays false. */
+	bool Dim(double Level);
+	/** Everything given back exactly as it was at the snapshot; nothing happens unless it is a dim that holds the snapshot. */
+	void Undim();
+	bool IsDimmed() const { return Snap.IsSet() && bDim; }
 
 	/** The power goes: everything as it is now is kept, and all of it dark. */
 	void Cut();
@@ -103,6 +110,8 @@ private:
 		bool bSettled = false;
 	};
 	TOptional<FSnap> Snap;
+	bool bDim = false; // the snapshot is a dim's (Dim), not a cut's: Set, Cut and Restore take it over
+	void DimTo(double Level);
 	FLinearColor Tint = FLinearColor::White;
 	static FLinearColor Tinted(const FLinearColor& C, const FLinearColor& T) { return FLinearColor(C.R * T.R, C.G * T.G, C.B * T.B, 1.f); }
 	bool HasTint() const { return !Tint.Equals(FLinearColor::White, 1e-4f); }

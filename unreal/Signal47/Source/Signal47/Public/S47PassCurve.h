@@ -39,6 +39,14 @@ namespace S47PassCurve
 	constexpr double MinFloor = .02;
 	SIGNAL47_API double FloorFor(bool bLampsCrickets, double Wanted); // pure
 	SIGNAL47_API double Floor();
+	// PASS-INSIDE-20261205 (N-44, s47.saro.PassInside): with the player inside SARO's building a real pass dims the station's own lamps on the same
+	// K: the room's tubes, desk lamps, CRT light, the lab's and annex's floods and the screens' glass, down to InsideFloor at the peak with the
+	// brownout's flicker (calm-flash settings: none). Dimmed only (FS47SaroPower::Dim): never cut, never while a real power cut owns the lights
+	// (s47.dread.LightsFail's and the big night's cut). Given back exactly (FS47SaroPower::Undim) when the pass is over, the player steps out, the
+	// switch goes to 0, a game is continued or a cut comes first. The global fog and the star sky are never touched.
+	constexpr double InsideFloor = .35;
+	SIGNAL47_API bool InsideOn(); // s47.saro.PassInside
+	SIGNAL47_API double InsideScale(double K, bool bInside, bool bOut, double T, bool bCalm = false); // pure: 1 at K 0, outside, and while a cut holds the lights
 	SIGNAL47_API double InsectGain(double K);                                // 1 - K
 	SIGNAL47_API bool IsCraftSource(const FString& OmenId);
 	// A lamp's share of the curve at DistM from the eye: Scale within TaperFromM, 1 at TaperToM and beyond, smoothstep between.
