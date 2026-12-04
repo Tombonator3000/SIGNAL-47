@@ -32,6 +32,8 @@ namespace S47SaroBeaconLocal
 		TEXT("SARO-BEACON-20261204: the lamps' far size times this (1: about .09 degrees across, two or three pixels at 4 km). 0.25..4."));
 	TAutoConsoleVariable<float> CvLumens(TEXT("s47.look.SaroBeacon.Lumens"), 500.f,
 		TEXT("SARO-BEACON-20261204: the flasher's red point light at full near the array, lumens (the steady lamp's a third of it; 0: no lights)."));
+	TAutoConsoleVariable<int32> CvHalo(TEXT("s47.look.SaroBeacon.Halo"), 1,
+		TEXT("SARO-BEACON-20261205 (N-50): 1 each red lamp gets a dimmer, larger disc round it that grows with distance (none within 250 m, full from 1.5 km), so the lamps read as a slow red blink with a halo at 2 km; the same close up. 0: the bare point as before."));
 	FAutoConsoleCommand CmdPass(TEXT("s47.look.SaroBeaconPass"), TEXT("SARO-BEACON-20261204: a made-up craft passes straight over SARO's flasher (about 30 s): the red lamps dim, drop dark and come back out of step."),
 		FConsoleCommandDelegate::CreateLambda([] { S47SaroBeacon::DevPass(); }));
 
@@ -46,6 +48,9 @@ namespace S47SaroBeaconLocal
 		TWeakObjectPtr<AS47Web> Web;
 		TWeakObjectPtr<UStaticMeshComponent> Lamp[2];
 		TWeakObjectPtr<UMaterialInstanceDynamic> Mid[2];
+		TWeakObjectPtr<UStaticMeshComponent> Halo[2];
+		TWeakObjectPtr<UMaterialInstanceDynamic> HaloMid[2];
+		float HaloKey[2] = { -1.f, -1.f };
 		TWeakObjectPtr<UPointLightComponent> Light[2];
 		int32 Dish[2] = { -1, -1 };
 		FVector SaroAt[2] = { FVector::ZeroVector, FVector::ZeroVector }; // SARO's terms, three metres
@@ -62,6 +67,7 @@ namespace S47SaroBeaconLocal
 		for (int32 I = 0; I < 2; ++I)
 		{
 			if (UStaticMeshComponent* C = S.Lamp[I].Get()) if (C->IsVisible()) C->SetVisibility(false);
+			if (UStaticMeshComponent* H = S.Halo[I].Get()) if (H->IsVisible()) H->SetVisibility(false);
 			if (UPointLightComponent* L = S.Light[I].Get()) if (L->IsVisible()) L->SetVisibility(false);
 		}
 	}
@@ -71,6 +77,8 @@ namespace S47SaroBeaconLocal
 		{
 			if (UStaticMeshComponent* C = S.Lamp[I].Get()) C->DestroyComponent();
 			if (UPointLightComponent* L = S.Light[I].Get()) L->DestroyComponent();
+			if (UStaticMeshComponent* H = S.Halo[I].Get()) H->DestroyComponent();
+			S.Halo[I].Reset(); S.HaloMid[I].Reset(); S.HaloKey[I] = -1.f;
 			S.Lamp[I].Reset(); S.Mid[I].Reset(); S.Light[I].Reset(); S.Key[I] = -1.f; S.Dish[I] = -1;
 		}
 		S.bPlaced = false; S.bSaid = false;
@@ -137,6 +145,12 @@ namespace S47SaroBeaconLocal
 namespace SSB = S47SaroBeaconLocal;
 
 bool S47SaroBeacon::On() { return SSB::CvOn.GetValueOnGameThread() != 0; }
+bool S47SaroBeacon::HaloOn() { return SSB::CvHalo.GetValueOnGameThread() != 0; }
+double S47SaroBeacon::HaloAmount(double DistM)
+{
+	if (!HaloOn() || !FMath::IsFinite(DistM)) return 0.;
+	return SSB::Smooth(HaloNearM, HaloFarM, DistM);
+}
 
 double S47SaroBeacon::FlashShape(double P)
 {
@@ -313,7 +327,9 @@ void S47SaroBeacon::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 			S.Lamp[I] = SSB::MakeLamp(W, I, S.Mid[I]);
 			if (!S.Lamp[I].IsValid()) { S.bMissing = true; UE_LOG(LogS47SaroBeacon, Warning, TEXT("S47: SARO beacons: the sphere or the unlit material did not load")); }
 		}
+		if (!S.Halo[I].IsValid() && S.Lamp[I].IsValid() && HaloOn()) S.Halo[I] = SSB::MakeLamp(W, I + 2, S.HaloMid[I]);
 		UStaticMeshComponent* C = S.Lamp[I].Get();
+		UStaticMeshComponent* Ha = S.Halo[I].Get();
 		const FVector AtUE = S47Three::ToUE(At[I]);
 		const double DistM = FVector::Dist(Cam, AtUE) / 100.;
 		const bool bLit = Level[I] > .002 && Gain > 0;
@@ -327,6 +343,23 @@ void S47SaroBeacon::Step(AS47Web* W, double Daylight, const FVector& EyeUE)
 				const float Key = float(Level[I]) * Gain;
 				if (FMath::Abs(Key - S.Key[I]) > .002f)
 					if (UMaterialInstanceDynamic* Mid = S.Mid[I].Get()) { S.Key[I] = Key; Mid->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .07f, .035f) * Key); }
+			}
+		}
+		// N-50: the halo, a dimmer and larger disc on the same centre (the lamp is nearer the eye, so it draws over it); far off only
+		const double HaloA = bLit ? HaloAmount(DistM) : 0.;
+		if (Ha)
+		{
+			const bool bHalo = HaloA > .01;
+			if (Ha->IsVisible() != bHalo) Ha->SetVisibility(bHalo);
+			if (bHalo)
+			{
+				// (centred a halo-radius behind the lamp along the eye's line, so its near face is behind the lamp's: the lamp draws over it)
+				const double HS = FMath::Max(LensM, DistM * SizeK * Size) * HaloK * HaloA;
+				Ha->SetWorldLocation(AtUE + (AtUE - Cam).GetSafeNormal() * (50. * HS));
+				Ha->SetWorldScale3D(FVector(HS));
+				const float HKey = float(Level[I]) * Gain * float(HaloDim);
+				if (FMath::Abs(HKey - S.HaloKey[I]) > .002f)
+					if (UMaterialInstanceDynamic* HM = S.HaloMid[I].Get()) { S.HaloKey[I] = HKey; HM->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .07f, .035f) * HKey); }
 			}
 		}
 		// the near red light on the dish (SARO's area, the eye within LightReachM): two at most, no shadow, nothing in the air
@@ -408,6 +441,13 @@ bool S47SaroBeacon::SelfTest(TArray<FString>& Lines)
 		const FRun Again = Run(R, 0, 60);
 		Check(R.Since < 0 && PeriodAt(R) == PeriodS && Again.Flashes >= 30 && Again.Flashes <= 40 && Again.SteadyMin == 1 && Late.Flashes > 0,
 			FString::Printf(TEXT("in step again after %.0f s: %d flashes a minute, the steady lamp steady"), RecoverS, Again.Flashes));
+	}
+	// 6: the halo: none close up, full far off, smooth, nothing for a bad distance
+	{
+		const bool bHalo = HaloOn();
+		Check(!bHalo || (HaloAmount(100) == 0 && HaloAmount(HaloNearM) == 0 && HaloAmount(2000) == 1 && HaloAmount(900) > 0 && HaloAmount(900) < 1 && HaloAmount(std::numeric_limits<double>::quiet_NaN()) == 0),
+			TEXT("halo: none within 250 m, full from 1.5 km, smooth between, bad distance 0"));
+		Check(bHalo || HaloAmount(2000) == 0, TEXT("halo off (s47.look.SaroBeacon.Halo 0): no halo at any distance"));
 	}
 	// 5: bad numbers
 	{

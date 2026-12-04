@@ -25,6 +25,11 @@ namespace S47SaroBeacon
 
 	constexpr double PeriodS = 1.8, DropK = .35, FlashBackS = 1.2, SteadyBackS = 3.5, RecoverS = 180.;
 	constexpr double LensM = .45, SizeK = .0016, LightReachM = 400., SteadyApartM = 40.;
+	// s47.look.SaroBeacon.Halo (1, N-50): far off each lamp gets a dimmer, larger disc round it (HaloK times the lamp's size, HaloDim of its
+	// colour), full from HaloFarM, none within HaloNearM, so a lamp 2 km off reads as a red blink with a halo and the same close up. 0: none.
+	constexpr double HaloK = 7., HaloDim = .16, HaloNearM = 250., HaloFarM = 1500.;
+	SIGNAL47_API bool HaloOn();
+	SIGNAL47_API double HaloAmount(double DistM); // 0 within HaloNearM, 1 from HaloFarM, smooth between; 0 with the switch 0 or a bad distance
 
 	// ---------- the pure rules (self-tested) ----------
 	/** The flasher's shape over one period, P 0..1: a short rise, a third lit, a short fall, dark. */
