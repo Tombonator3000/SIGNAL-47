@@ -5,6 +5,7 @@
 #include "S47FieldRadio.h"
 #include "S47Main.h"
 #include "S47DreadBlink.h"
+#include "S47TakenPrint.h"
 
 // F10 "Dread sound (T)" (DREAD-20261110, Tom: Horror Ambience as the ground under a scary meeting, Horror Screamers cut in the
 // moment something is seen). Each line plays one part by itself, whatever was heard last, so that the levels in
@@ -38,5 +39,13 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   const bool bOk=B&&FS47DreadBlink::On();
   if(bOk)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Forced);
   Tell(bOk,bOk?FString(TEXT("the black moment comes a second after the menu is shut")):FString(TEXT("no Freeform game, or s47.dread.Blink is 0")));
+ });
+ // PRINT-TAKEN-20261205 (s47.dread.PrintTaken): forced for pictures (any night or hour, away or not); it lies at the rock at once
+ E.AddFreeform(Group,TEXT("Dread: a print off the wall now"),TEXT("one pinned print (SEEN first) comes down, a pale square and its pin left; it lies face down in the ring at Saucer Rock at once; log 'S47: print taken'"),[this]
+ {
+  FS47TakenPrint* T=FS47TakenPrint::Of(M);
+  const bool bOk=T&&T->Force();
+  Tell(bOk,bOk?FString::Printf(TEXT("%s is off the wall and lies at Saucer Rock now"),*T->State().Id)
+   :FString(TEXT("no Freeform game, s47.dread.PrintTaken is 0, a print was taken already this game, or no print is pinned up")));
  });
 }

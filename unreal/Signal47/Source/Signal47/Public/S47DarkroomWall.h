@@ -9,6 +9,7 @@ class UMaterialInstanceDynamic;
 class UTexture2D;
 class UTextRenderComponent;
 struct FS47AlbumShot;
+class FS47TakenPrint;
 
 // PHOTO-WALL-20261124 (Tom 24 November: «lime bildene jeg tar opp på veggene i mørkerommet hvor jeg vil, ikke i faste rammer, kaotisk men
 // gøy»). Any developed print can be stuck up on the photo lab's walls wherever the player aims. From the wet bench's result ("PIN TO THE
@@ -72,6 +73,13 @@ public:
  // already on the wall.
  bool TakeMigrated(const FPin& P);
  bool IsPinned(const FString& Id) const { return Wall.ContainsByPredicate([&Id](const FPin& X){return X.Id==Id;}); }
+ // PRINT-TAKEN-20261205 (s47.dread.PrintTaken, S47TakenPrint.h): a print taken off the wall leaves a pale square and its pin where it
+ // hung (Patches, saved as "patches"); TakeOff takes the pin down that way (false: not on the wall, or a poster). The print stays in the
+ // album. Taken(): the game's taking (its state saved as "taken"); PinInLab: the pin hangs in the darkroom.
+ bool TakeOff(const FString& Id);
+ const TArray<FPin>& Patched() const { return Patches; }
+ bool PinInLab(const FPin& P) const;
+ FS47TakenPrint* Taken() const { return Taker.Get(); }
 
  // ---------- the pure rules (tested) ----------
  // Whether a hit at P (three-space) with face normal N may take a print, the floor's height there FloorY; bDoor: the door was hit;
@@ -176,4 +184,10 @@ private:
  void Put(FSlot& S,const FPin& P,int32 Layer,bool bShow,bool bCollide);
  void Refresh();
  bool Shown() const;
+ // PRINT-TAKEN-20261205
+ TArray<FPin> Patches;
+ TArray<FSlot> PatchSlots;
+ TSharedPtr<FS47TakenPrint> Taker;
+ bool MakePatch(FSlot& S,const FString& Name,const FString& ParentPath);
+ void PutPatch(FSlot& S,const FPin& P,bool bShow);
 };
