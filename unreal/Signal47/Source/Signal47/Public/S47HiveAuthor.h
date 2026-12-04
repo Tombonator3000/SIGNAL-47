@@ -1,4 +1,5 @@
 #pragma once
+#include "S47Gaze.h"
 #include "CoreMinimal.h"
 #include "S47Json.h"
 #include "S47Hive.h"
@@ -151,6 +152,11 @@ namespace S47HiveAuthor
  // 0: as before (the bearing only while the player is out, else ---).
  SIGNAL47_API int32 OpsYouWhole(double Deg); // the bearing as written (never 47)
  SIGNAL47_API bool OpsYouOn();
+ // N-58 (s47.hive.LightReports, default 1): night 10's light at the mesa notch seen or glimpsed (S47Gaze record road:mesa_notch) leaves one
+ // foreign OPS row within 20 s: the light logging the player, "SUBJECT LOGGED  22:41  BRG 254  HELD" (the minute, the bearing from SARO to
+ // where the player stood; never 47). Missed: none. Pure: false for missed, other nights, non-finite input.
+ SIGNAL47_API bool LightReportOn();
+ SIGNAL47_API bool LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,double X,double Z,FString& OutLine);
  SIGNAL47_API void OpsYouNote(int32 Night,double Clock,double X,double Z);                        // the player's place now
  SIGNAL47_API bool OpsYouAt(int32 Night,double Clock,double& OutX,double& OutZ);                  // the place on that hour of that night
  SIGNAL47_API bool OpsYouBearing(bool bOn,double X,double Z,double& OutDeg,double& OutMetres);    // false with the switch off
