@@ -7,6 +7,7 @@
 #include "S47DuskOrb.h"
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
+#include "S47FeltEvents.h"
 #include "S47Freeform.h"
 #include "S47FreeformDirector.h"
 #include "S47GearFlicker.h"
@@ -288,6 +289,8 @@ void FS47Omen::Gather(TArray<FS47OmenSource>& Out) const
 			const int32 EvStage = Dr.EventStage();
 			// the figures: six seconds of nothing at the anchor, then a body (S47FreeformDirector Stage 0 to 1)
 			if (Ev == TEXT("service_presence")) Add(EvId, EvAt + FVector(0, 1, 0), 0.9, 70, EvStage == 0, false);
+			// FELT-EVENTS-20261204 (s47.events.Felt): the watcher's far figure is where the sign comes from, and at 40-60 m it is faint
+			else if (FVector FeltAt; Ev == TEXT("observer") && Dr.FeltObserver(FeltAt) > 0) { const bool bStands = Dr.FeltObserver(FeltAt) == 2; Add(EvId, FeltAt + FVector(0, 1, 0), 0.4, 55, !bStands, false); }
 			else if (Ev == TEXT("observer") || Ev == TEXT("feeder_presence") || Ev == TEXT("array_presence")) Add(EvId, EvAt + FVector(0, 1, 0), 0.65, 55, EvStage == 0, false);
 			// the craft low over the station: nearest at thirty seconds
 			else if (Ev == TEXT("close_pass")) Add(EvId, Dr.ClosePassNow(), 1.0, 260, Dr.EventAge() < 18, false);
@@ -420,6 +423,7 @@ void FS47Omen::Felt(ES47OmenChannel Channel, const TCHAR* What, bool bReal, cons
 	bFeltReal |= bReal;
 	if (bHasWay && !bFeltWay && !From.ContainsNaN()) { bFeltWay = true; FeltFrom = From; }
 	SinceFelt = 0;
+	S47FeltEvents::OnOmen(M, Channel, What, bReal); // FELT-EVENTS-20261204 (s47.events.Felt): the lamp near goes out with it, the crickets' silence is total
 }
 
 FString FS47Omen::NoteText(const TArray<FString>& What, const FString& Watch, const FString& Where, const FString& WayWord)

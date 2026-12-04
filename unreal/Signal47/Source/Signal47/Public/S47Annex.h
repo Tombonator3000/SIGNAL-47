@@ -76,6 +76,9 @@ public:
 	// motes, drawn with the rooms; each mote is gone when it reaches the floor, the pool hidden
 	// when all are.
 	void Sift(double X, double Z, int32 N = 56, double Spread = 0.12, double Delay = 2.2);
+	// FELT-EVENTS-20261204 (s47.events.Felt, the Freeform steps on the roof): the same motes from height Y (the control room's ceiling, the
+	// roof's edge outside), drawn wherever the player is (not only with the annex's rooms) and a little bigger, until the last is down.
+	void SiftOpen(double X, double Y, double Z, int32 N, double Spread, double Delay);
 
 	// The frost on the roof unit and on the lip at one corner (story/roofSteps.ts), or none ('').
 	void SetRoofFrost(const FString& Corner);
@@ -107,7 +110,7 @@ private:
 	int32 FloodSet = -1;
 
 	// the dust: positions in three.js terms, fall speeds, when each lets go, which are in the air
-	struct FDust { TArray<FVector> Pos; TArray<float> V, At; TArray<uint8> Live; double T = 0; int32 Next = 0; bool bVisible = false; };
+	struct FDust { TArray<FVector> Pos; TArray<float> V, At; TArray<uint8> Live; double T = 0; int32 Next = 0; bool bVisible = false; bool bOpen = false; };
 	TOptional<FDust> Dust;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DustMesh;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DustMat;
