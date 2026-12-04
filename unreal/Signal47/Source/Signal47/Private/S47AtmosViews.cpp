@@ -123,6 +123,11 @@ namespace S47AtmosViewsLocal
 		{ TEXT("saro-entrance-ls0"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, true, false, TEXT("s47.nighthaze.LampScatter 0") },
 		{ TEXT("saro-entrance-ls5"), TEXT("saro"), 23.0, -14, 8.2, 0, 0, true, -6.7, 1.25 - 1.62, 5.7, EKind::Walk, true, false, TEXT("s47.nighthaze.LampScatter 0.5") },
 		{ TEXT("saro-array-night"), TEXT("saro"), 23.0, -344, -200, 0, 0, true, -24, 6, -220, EKind::Walk, false, false, nullptr },
+		// SARO-BEACON-20261204 (-S47AtmosViewsOnly=f5-beacon): SARO's red obstruction lamps from the highway 2 km south (road-local 1.8, 1700),
+		// looking north at the station (road-local 24, -300): off = s47.look.SaroBeacon 0, on = 1; the pass view: lit, then a made-up craft
+		// over SARO (s47.look.SaroBeaconPass) and the lamps dark. The game as it is otherwise (f5-: an f4-1g view)
+		{ TEXT("f5-beacon-road-2km"), TEXT("road"), 23.0, 8001.8, 1700, 0, 0, true, 8024, 10.0, -300, EKind::Walk, false, false, TEXT("s47.look.SaroBeacon 0 || s47.look.SaroBeacon 1") },
+		{ TEXT("f5-beacon-road-2km-pass"), TEXT("road"), 23.0, 8001.8, 1700, 0, 0, true, 8024, 10.0, -300, EKind::Walk, false, false, TEXT("s47.look.SaroBeacon 1 || s47.look.SaroBeaconPass") },
 		{ TEXT("ew-yard-door"), TEXT("saro"), 23.0, 21.85, 10.5, 0, 0, true, 21.85, -0.1, 3.0, EKind::Walk, false, false, nullptr },
 		{ TEXT("ew-yard-door-flashlight"), TEXT("saro"), 23.0, 21.85, 10.5, 0, 0, true, 21.85, -0.4, 3.0, EKind::Walk, true, false, nullptr },
 		{ TEXT("ew-threshold-beam8"), TEXT("saro"), 23.0, 21.85, 4.9, 0, 0, true, 24.2, -0.35, -2.5, EKind::Walk, false, false, TEXT("s47.eastwing.Beam 1") },

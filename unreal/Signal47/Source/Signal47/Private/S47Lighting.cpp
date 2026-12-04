@@ -1,6 +1,7 @@
 #include "S47Web.h"
 #include "S47NightLights.h"
 #include "S47SaroHero.h"
+#include "S47SaroBeacon.h"
 #include "S47DevEvents.h"
 #include "S47OutsideLight.h"
 #include "S47TexCap.h"
@@ -669,6 +670,8 @@ void AS47Web::SetSkyLighting(float Daylight, const FVector& SunDirection, float 
 	FS47Photo86::Step(this, Daylight);
 	// SARO-HERO-20261126: SARO's yard at dusk and at night (on by default, s47.look.SaroHero); the sky and the exposure are not touched
 	FS47SaroHero::Step(this, Daylight, Eye);
+	// SARO-BEACON-20261204 (s47.look.SaroBeacon): the red obstruction lamps over the array, a landmark from the highway; dark while a craft is over SARO
+	S47SaroBeacon::Step(this, Daylight, Eye);
 	// ATMOS-20261119: the heat shimmer of a hot afternoon (S47Atmos.h; the sky is left as it came in)
 	S47Atmos::StepHeatHaze(this, Daylight);
 	const auto Look = LookdevEnvironmentNow();
