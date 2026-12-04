@@ -303,7 +303,7 @@ namespace S47UfoCloseLocal
 		return true;
 	}
 	// the horizon is set up (both ways of scanning end here)
-	void SetHorizon(US47Main* M, FPass& P, const FVector& At, bool bOutline, const FString& Id, const FString& Name, const FVector& Me)
+	void SetHorizon(FPass& P, const FVector& At, bool bOutline, const FString& Id, const FString& Name, const FVector& Me)
 	{
 		P.bHorizon = true; P.H = S47UfoClose::FHorizon(); P.HorizonAt = At; P.Now = At;
 		P.HorizonId = bOutline ? Id : FString(TEXT("ahead"));
@@ -338,7 +338,7 @@ namespace S47UfoCloseLocal
 		H.Ms += (FPlatformTime::Seconds() - T0) * 1000.;
 		if (!bEnd) return false;
 		H.bPending = false;
-		SetHorizon(M, P, H.At, bOutline, H.Id, H.Name, H.Me);
+		SetHorizon(P, H.At, bOutline, H.Id, H.Name, H.Me);
 		S47Gaze::LogActStart(TEXT("ufoclose"), H.Ms);
 		return true;
 	}
@@ -370,7 +370,7 @@ namespace S47UfoCloseLocal
 			At = S47UfoClose::HorizonAhead(Me, Cam.Forward);
 			if (!OverOutline(M, Cam.Pos, At, Me.Y, At.Y)) At.Y = S47UfoClose::HorizonSkyY(Cam.Pos.Y);
 		}
-		SetHorizon(M, P, At, bOutline, bOutline ? Cands[I].Id : FString(), bOutline ? Cands[I].Name : FString(), Me);
+		SetHorizon(P, At, bOutline, bOutline ? Cands[I].Id : FString(), bOutline ? Cands[I].Name : FString(), Me);
 		return true;
 	}
 	// the craft's frame while it holds or comes in (the pass's own frame after)
@@ -804,6 +804,7 @@ bool S47UfoClose::DevHorizon(US47Main* M)
 	if (!Alive(M) || !M->IsFreeform()) return false;
 	EndPass(M, TEXT("F10"));
 	StartPass(M, NightNow(M));
+	for (int32 Guard = 0; G().P.Scan.bPending && Guard < 8; ++Guard) StepScan(M, G().P); // N-47: the scan finished at once for the F10 lines
 	UE_LOG(LogTemp, Display, TEXT("S47: ufo close: F10 craft from the horizon (%s)"), G().P.bHorizon ? TEXT("on the horizon") : TEXT("s47.ufo.CraftHorizon 0 or at the wheel: the pass as before"));
 	return G().P.bHorizon;
 }
@@ -819,6 +820,7 @@ FString S47UfoClose::DevState()
 {
 	const auto& P = S47UfoCloseLocal::G().P;
 	if (!P.bOn) return TEXT("craft: none");
+	if (P.Scan.bPending) return TEXT("craft: horizon, looking for the outline (up to 2 frames)");
 	if (P.bHorizon)
 		return FString::Printf(TEXT("craft: horizon %s over %s (held %.1fs, seen %.1fs, coming in %.1fs)"), P.H.Phase == EHorizon::Hold ? TEXT("holding") : TEXT("coming in"),
 			*P.HorizonId, P.H.Held, P.H.Seen, P.H.In);
