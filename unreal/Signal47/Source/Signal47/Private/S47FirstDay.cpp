@@ -119,6 +119,8 @@ namespace
 {
  TAutoConsoleVariable<int32> CvFn1Night1(TEXT("s47.loop.Night1"),1,TEXT("Night 1 paced: 1 the first day's lessons between the script's beats (nothing longer than about four real minutes without something), a notebook line for every beat and small pay for the chores; 0 the first-day script as before."));
  // FIRSTHOUR-20261122 (Tom 22 Nov, «Ta nr 1»): night 1 as one line (FS47Happenings::FirstHourOn, S47Happenings.h). Needs s47.loop.Night1.
+ TAutoConsoleVariable<int32> CvFoundQuiet(TEXT("s47.loop.FoundQuiet"),1,TEXT("First night: 1 a turn of the dishes found after the fact (missed at 00:41) shows itself by the look at the dishes from the yard or the control room window (the red lamps, the strip in the printer), not by a toast the moment the player is anywhere at SARO; 0 the toast at once, as before."));
+ TAutoConsoleVariable<int32> CvTurnAgain(TEXT("s47.loop.TurnAgain"),1,TEXT("Night 2: 1 at 00:38, when night 1's turn was found and not seen, the dishes on remote swing 20 degrees out and back once, only while the player has them in view from the yard or the control room window (never text); 0 nothing."));
  TAutoConsoleVariable<int32> CvFirstHour(TEXT("s47.loop.FirstHour"),1,TEXT("Night 1 on one line: 1 the burst between 22:00 and 22:15 at the receiver or on the truck's radio points at the Alderete barn and opens the mission there, the radio wakes by the farm and the barn answers, a small figure only the enlarger finds, the 00:41 turn heard and seen from the control room, and at 08:00 the chores' pay slip, Ward's telex receipt and THE REPEATED INTERVAL; 0 night 1 exactly as before."));
  // the morning's record (a finding: the case is open, its NOW rows may show; FS47FreeformSession::FirstHourCaseRows). (Review:) kept once
  // the case has opened, no longer before the receipt and the case went (a Continue between lost both); the steps are FhMorning's
@@ -261,6 +263,8 @@ namespace
 }
 
 bool FS47Happenings::Night1On(){return CvFn1Night1.GetValueOnGameThread()!=0;}
+bool FS47Happenings::FoundQuietOn(){return CvFoundQuiet.GetValueOnGameThread()!=0;}
+bool FS47Happenings::TurnAgainOn(){return CvTurnAgain.GetValueOnGameThread()!=0;}
 bool FS47Happenings::FirstHourOn(){return CvFirstHour.GetValueOnGameThread()!=0&&Night1On();}
 const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeats(){return FirstHourOn()?FirstBeatsFirstHour():FirstBeatsFor(Night1On());}
 const TArray<FS47Happenings::FFirstBeat>& FS47Happenings::FirstBeatsFirstHour()
@@ -419,6 +423,7 @@ void FS47Happenings::StepFirstDay()
  if(FirstDay.bMotors&&Paced-FirstDay.MotorsAt>3&&!M->Web->DishesMoving()){if(M->Audio)M->Audio->StopMotors(TEXT("firstDay"));FirstDay.bMotors=false;}
  StepFirstHourWatch(); // FIRSTHOUR-20261122 (review): a Seen beat once it is in the picture
  StepFirstMorning(); // FIRSTHOUR-20261122: 08:00 on day 2
+ StepTurnAgain(); // FOUND-QUIET-20261205 (N-15): night 2 at 00:38 (before the return below: that is day 2's night)
  if(Hour>=FirstFoundUntil+1.)return;
  // The clock went on a long way at once (a rest, a wait, a trip): what it passed was slept through.
  const bool bJumped=FirstDay.LastHour>=0&&Hour-FirstDay.LastHour>.5;
@@ -438,7 +443,8 @@ void FS47Happenings::StepFirstDay()
  const bool bNight1=Night1On();
  if(bNight1)StepNight1Chores(); // NIGHT1-PACE-20261120: a chore done is paid whatever else goes on
  // The cliffhanger: its record is its once-flag.
- if(!F->HasFinding(FirstTurnKey)&&!FirstDay.Done.Contains(TEXT("array_turn")))
+ if(FirstDay.bFoundWait&&!F->HasFinding(FirstTurnKey))StepFoundQuiet(); // FOUND-QUIET-20261205: the dishes found turned wait for the look
+ if(!F->HasFinding(FirstTurnKey)&&!FirstDay.Done.Contains(TEXT("array_turn"))&&!FirstDay.bFoundWait)
  {
   const bool bAtSaro=M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&M->Web->DishCount()>0;
   if(Hour>=FirstTurnHour&&(!bAtSaro||bJumped))FirstDay.bMissed=true;
@@ -578,12 +584,78 @@ bool FS47Happenings::FirstBeat(const FString& Id)
  return false;
 }
 
-void FS47Happenings::TurnFirstArray(bool bFound)
+bool FS47Happenings::DishesInSight() const
+{
+ AS47Web* W=M?M->Web.Get():nullptr;
+ if(!W||!M->Player||W->Area()!=TEXT("saro")||W->DishCount()<=0)return false;
+ // from the yard, or in the building only at the control room's windows (no line through a wall)
+ if(FS47FieldRadio::InSaroBuilding(M)&&!FS47ArrayShot::InControlRoom(M->Player->Pos))return false;
+ for(int32 I=0;I<W->DishCount();++I)
+ {
+  if(!W->DishRemoteAvailable(I))continue;
+  if(FMath::Square(W->DishX(I)-M->Player->Pos.X)+FMath::Square(W->DishZ(I)-M->Player->Pos.Z)>450.*450.)continue; // (the array runs 40 to 421 m out)
+  if(FirstHourInView(M,S47Three::ToUE(FVector(W->DishX(I),9.,W->DishZ(I)))))return true;
+ }
+ return false;
+}
+// FOUND-QUIET-20261205 (N-15): the seconds the dishes were in view since the last call (one stamp for the two counters).
+static double FqDt(double Paced,double& Stamp){const double Dt=Stamp<0?0.:FMath::Clamp(Paced-Stamp,0.,.5);Stamp=Paced;return Dt;}
+void FS47Happenings::StepFoundQuiet()
+{
+ auto* F=M->Freeform.Get();
+ const bool bAtSaro=M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&M->Web->DishCount()>0;
+ const double Dt=FqDt(Paced,FirstDay.FoundStamp);
+ if(bAtSaro&&DishesInSight())FirstDay.FoundSeenS+=Dt;
+ if(FoundQuietHolds(true,F->Clock()/3600.,FirstDay.FoundSeenS)||!bAtSaro)return;
+ const double Seen=FirstDay.FoundSeenS;
+ FirstDay.bFoundWait=false;
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: dishes found in view from the yard (seen %.1fs), strip waiting at the printer"),Seen);
+ TurnFirstArray(true,true);
+}
+// FOUND-QUIET-20261205 (N-15): night 2, 00:38: the turn that was found and not seen comes again where the player stands to see it.
+void FS47Happenings::StepTurnAgain()
+{
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(FirstDay.Again!=1||!F||!M->Web||!F->RulesLive())return;
+ const double Hour=F->Clock()/3600.;
+ if(!TurnAgainOn()||Hour<AgainHour)return;
+ const bool bBig=BigOwns(2);
+ if(bBig||Hour>=AgainUntil){FirstDay.Again=2;UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: again 00:38 lapsed (%s)"),bBig?TEXT("the night is a big one's"):TEXT("not in view by 01:10"));return;}
+ const double Dt=FqDt(Paced,FirstDay.AgainStamp);
+ if(M->Web->Area()==TEXT("saro")&&M->Web->IsLoaded()&&DishesInSight())FirstDay.AgainSeenS+=Dt;
+ if(!AgainDue(true,FirstDay.Again,Hour,bBig,FirstDay.AgainSeenS))return;
+ const double Az=FirstBearing(),El=4.;
+ FirstDay.Again=2;
+ if(Az<0)return;
+ AS47Web* W=M->Web.Get();int32 N=0;
+ const TWeakPtr<uint8> Guard=Alive;
+ for(int32 I=0;I<W->DishCount();++I)if(W->DishRemoteAvailable(I)){W->PointDish(I,Az+AgainSwingDeg,El,6.);++N;}
+ FirstDay.Later.Emplace(Paced+4.,[this,Guard,Az,El]{if(!Guard.IsValid()||!M||!M->Web)return;for(int32 I=0;I<M->Web->DishCount();++I)if(M->Web->DishRemoteAvailable(I))M->Web->PointDish(I,Az,El,6.);});
+ UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: again 00:38, %d dishes swing %.0f and back (seen %.1fs)"),N,AgainSwingDeg,FirstDay.AgainSeenS);
+ M->RequestAutosave();
+}
+
+void FS47Happenings::TurnFirstArray(bool bFound,bool bSeenNow)
 {
  auto* F=M->Freeform.Get();
  AS47Web* W=M->Web.Get();
- FirstDay.Done.Add(TEXT("array_turn"));
  const double Az=FirstBearing(),El=4.;
+ // FOUND-QUIET-20261205 (N-15, s47.loop.FoundQuiet): found turned and nobody saw it: the dishes stand on the line (as before) and nothing
+ // is said; StepFoundQuiet shows it (lamps, strip, toast) when the look has been at the dishes, or at the morning's edge
+ if(bFound&&!bSeenNow&&FoundQuietOn()&&Az>=0&&W)
+ {
+  int32 N=0;
+  for(int32 I=0;I<W->DishCount();++I)if(W->DishRemoteAvailable(I)){W->SnapDish(I,Az,El);W->PointDish(I,Az,El,9.);++N;}
+  if(N>0)
+  {
+   FirstDay.bFoundWait=true;FirstDay.FoundSeenS=0;FirstDay.FoundStamp=-1;
+   if(FirstDay.Again==0&&TurnAgainOn())FirstDay.Again=1;
+   UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: %d dishes found turned, waiting for the look (no toast)"),N);
+   return;
+  }
+ }
+ FirstDay.Done.Add(TEXT("array_turn"));
+ if(bFound&&FirstDay.Again==0&&TurnAgainOn())FirstDay.Again=1;
  if(Az<0||!W){UE_LOG(LogS47FirstDay,Display,TEXT("S47: first day: no line for the array to turn to"));return;}
  int32 Turned=0;
  for(int32 I=0;I<W->DishCount();++I)
@@ -649,8 +721,12 @@ void FS47Happenings::TurnFirstArray(bool bFound)
    :FString::Printf(TEXT("ARRAY / The dish motors are running. Every antenna on remote is turning, all together, to about %03.0f and %.0f up. Nobody is at the console."),Az,El),.5,7);
   Say(FString::Printf(TEXT("PRINTER / One line by itself: %s"),*Strip),7.5,7);
  }
- else if(M->UI)M->UI->Toast(S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. On the printer's strip, one line by itself: %s"),Az,El,*Strip) // MANUS-20261129: the strip says it
+ else
+ {
+  if(bSeenNow&&FirstHourOn())FirstHourBeacons(Turned); // FOUND-QUIET-20261205: the red lamps blink as one (12 s) for the one who looks
+  if(M->UI)M->UI->Toast(S47Manus1On()?FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. On the printer's strip, one line by itself: %s"),Az,El,*Strip) // MANUS-20261129: the strip says it
   :FString::Printf(TEXT("ARRAY / Every antenna on remote is pointed at %03.0f, %.0f up, all the same way. Nobody commanded it. On the printer's strip, one line by itself: %s"),Az,El,*Strip),9);
+ }
  F->RecordEvidence(FirstTurnKey,FString::Printf(TEXT("At %s every antenna on remote turned by itself, all together, to about %03.0f degrees and %.0f up%s, and stayed there. Nothing on the command log. The printer ran one line by itself: %s.%s"),
   *At,Az,El,bBurst?TEXT(", the same bearing as the burst off the main beam"):TEXT(""),*Strip,bFound?TEXT(" I found it that way; I did not see it move."):TEXT("")));
  // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): what to do with it, said plainly.
@@ -1064,6 +1140,15 @@ bool FS47Happenings::FirstDaySelfTest(TArray<FString>& Lines)
   Check(Try.IsEmpty()&&Over.IsEmpty()&&HTry.IsEmpty(),TEXT("PT159 the script as before still waits for the first shift; no lesson is said through a danger, a big night or an encounter"));
  }
  Check(S47Hap::Clean(FdWhistle)&&!FString(FdWhistle).Contains(TEXT("47"))&&FString(FdWhistle).Len()<190,TEXT("the stranger's words name nobody and fit the CB line"));
+
+ // FOUND-QUIET-20261205 (N-15): the quiet find holds until the look (1 s) or the morning's edge; night 2's swing is due only when owed,
+ // in its window, on no big night, and seen; the clock is the game's (00:38 on night 2 is 48.63 h)
+ Check(S47Hap::ClockText(AgainHour*3600.)==TEXT("00:38")&&AgainHour>FirstFoundUntil&&AgainUntil>AgainHour,TEXT("N-15 night 2's swing opens at 00:38, after night 1's finding is over"));
+ Check(FoundQuietHolds(true,FirstTurnHour+.5,0.)&&FoundQuietHolds(true,FirstTurnHour+.5,.9)&&!FoundQuietHolds(true,FirstTurnHour+.5,FoundSeenNeed)
+  &&!FoundQuietHolds(true,FoundQuietUntil,0.)&&!FoundQuietHolds(false,FirstTurnHour+.5,0.),TEXT("N-15 away at 00:41: no toast before the look; seen 1 s shows it; the morning's edge and the switch off show it as before"));
+ Check(AgainDue(true,1,AgainHour+.01,false,1.2)&&!AgainDue(true,1,AgainHour+.01,false,.5)&&!AgainDue(true,1,AgainHour+.01,true,2.)&&!AgainDue(true,0,AgainHour+.01,false,2.)
+  &&!AgainDue(true,2,AgainHour+.01,false,2.)&&!AgainDue(true,1,AgainHour-.01,false,2.)&&!AgainDue(true,1,AgainUntil,false,2.)&&!AgainDue(false,1,AgainHour+.01,false,2.),
+  TEXT("N-15 night 2 at 00:38: the swing only when owed, in the window, not on a big night, with the dishes seen 1 s, never twice, and never with the switch off"));
  OK&=FirstHourSelfTest(Lines); // FIRSTHOUR-20261122
  return OK;
 }
@@ -1338,12 +1423,14 @@ void FS47Happenings::LoadFirstHour(const S47J::FObj& Saved)
  if(!Saved.IsValid())return;
  for(const FString& B:S47J::Strs(Saved,TEXT("fhHeld")))if(const FFn1Lesson* L=Fn1Find(B);L&&L->Chore&&L->Pay>0)FhHeld.AddUnique(B);
  FhMorning=FMath::Clamp(S47J::Int(Saved,TEXT("fhMorning")),0,FhMorningSlip|FhMorningTelex|FhMorningCase);
+ FirstDay.Again=FMath::Clamp(S47J::Int(Saved,TEXT("fhAgain")),0,2); // FOUND-QUIET-20261205 (optional: an older save has none)
 }
 void FS47Happenings::SaveFirstHour(const S47J::FObj& O) const
 {
  if(!O.IsValid())return;
  if(!FhHeld.IsEmpty())S47J::Set(O,TEXT("fhHeld"),FhHeld);
  if(FhMorning>0)S47J::Set(O,TEXT("fhMorning"),FhMorning);
+ if(FirstDay.Again>0)S47J::Set(O,TEXT("fhAgain"),FirstDay.Again);
 }
 bool FS47Happenings::FirstHourInView(const US47Main* Main,const FVector& AtUE)
 {

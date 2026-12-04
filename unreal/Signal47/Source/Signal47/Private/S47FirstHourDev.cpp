@@ -113,6 +113,14 @@ void FS47DevFreeform::AddFirstHour(FS47DevEvents& E)
   FStage S=Room(.65,1.4);
   Go(S,[this]{Tell(true,TEXT("At 00:41 every dish on remote turns to the night's line: listen for the rack's relays, look out at the dishes' red lamps."),8);});
  });
+ E.AddFreeform(G,TEXT("00:37 night 2: the dishes swing out and back (N-15)"),TEXT("the control room window: owed when night 1's turn was found; s47.loop.FoundQuiet and s47.loop.TurnAgain"),[this,Room]
+ {
+  auto* F=Session();
+  if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
+  const IConsoleVariable* Cv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.loop.TurnAgain"));
+  if(!Cv||Cv->GetInt()==0){Tell(false,TEXT("s47.loop.TurnAgain is 0: nothing swings"));return;}
+  Go(Room(37./60.,1.2),[this]{Tell(true,TEXT("00:38 night 2: look at the dishes from the window; if night 1's turn was found (not seen) they swing 20 degrees out and back once. Log: 'again 00:38'."),9);});
+ });
  E.AddFreeform(G,TEXT("08:00 the first morning"),TEXT("the control room on day 2: the slip, the telex, the case and NOW"),[this,Room,FirstNight]
  {
   if(!FirstNight(true))return;
