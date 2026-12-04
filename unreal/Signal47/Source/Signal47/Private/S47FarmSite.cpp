@@ -1085,6 +1085,18 @@ bool FS47FarmSite::HiveMarkAt(int32 I,FVector& OutThree) const
  OutThree=S47Three::ToThree(C->GetComponentLocation());
  return true;
 }
+void FS47FarmSite::PhotoDecalMarks(TArray<FBox>& OutBoxes,TArray<const UPrimitiveComponent*>& OutParts) const
+{
+ const bool bOn=S47HiveMark::PhotoDecalMarksOn();
+ for(int32 I=0;I<4;++I)
+ {
+  if(!S47HiveMark::PhotoDecalCounts(bOn,bShown,Gfx.bFxUsed[I])||!Marks.IsValidIndex(I)||!Gfx.FxPrint.IsValidIndex(I))continue;
+  const UStaticMeshComponent* C=Marks[I].Get();const UDecalComponent* D=Gfx.FxPrint[I].Get();
+  if(!C||!D||!D->IsRegistered()||!D->IsVisible())continue;
+  OutBoxes.Add(S47HiveMark::PhotoDecalBox(C->GetComponentLocation(),D->DecalSize.Y*.85)); // (the print's rim, inside the decal's box)
+  OutParts.Add(C); // (its hidden wall: the decal is no primitive; the sight line may end on it)
+ }
+}
 TArray<UPrimitiveComponent*> FS47FarmSite::PhotoMarks() const
 {
  TArray<UPrimitiveComponent*> Out;

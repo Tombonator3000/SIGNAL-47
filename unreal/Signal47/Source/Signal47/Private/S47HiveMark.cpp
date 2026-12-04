@@ -32,6 +32,7 @@ namespace S47HiveMarkLocal
  TAutoConsoleVariable<int32> MkCvGroundReads(TEXT("s47.hive.GroundReads"),1,TEXT("GROUND-SEEN-20261203 (markworld shots d245: from 5 m with the lamp on them the ground's marks were one faint ring in the dirt; with s47.hive.MarkWorld): 1 the four marks laid as the Hive's mark read as pressed imprints about a metre across (a darker wall, a darkest core, a lighter rim of pressed-up soil, dust pushed out; week 4 fresher and darker with a faint scorch), matte under the lamp's hotspot, laid in the mark's straight line (three 1.85 m apart, the fourth .62 of a step on and half a step inside) and turned round the ring clear of the herd. The ring's other marks as before. 0: exactly as before."));
  TAutoConsoleVariable<int32> MkCvGroundFx(TEXT("s47.hive.GroundFx"),1,TEXT("GROUND-FX-20261203 (Tom 3 Dec: the ground's marks must be real ground effects, not flat cylinders; with s47.hive.GroundReads): 1 each of the four is a deferred decal on the ground itself (M_Fab1123_SurfaceDecal: a FAB soil scan's dirt pressed into a bowl with a raised, lighter, crumbly rim, the inner wall darkest and the floor only a little darker than the ground, by maps made here; GROUND-FX2), a wider decal of lighter dust pushed out (week 4 a char of cracked mud), a little dust settling once when the lamp first falls on them, and in week 4 a faint ember at the fourth. 0, or the decal material not in this build: GroundReads' pieces as before."));
  TAutoConsoleVariable<int32> MkCvGroundFx3(TEXT("s47.hive.GroundFx3"),1,TEXT("GROUND-FX3-20261204 (N-12; d247/d249 stills: the four read as flat dark puddles; under s47.hive.GroundFx): 1 each imprint reads as a deliberate print pressed and burnt into the soil, and the four stay apart so the hook reads in the lamp's cone at 5 m: a narrower rim and a thin, fainter dust skirt (plain ground between the prints), the floor near the ground's own brightness and smoother (pressed; week 4 glazed and darker by the burn), a steep wall with a crisp dark line, a pale scorched lip outside it, two faint pressed rings in the floor and pebbles shoved out onto the rim. 0: GROUND-FX2's look exactly."));
+ TAutoConsoleVariable<int32> MkCvPhotoDecal(TEXT("s47.hive.PhotoDecalMarks"),1,TEXT("PHOTO-DECAL-MARKS-20261204 (N-12 follow-up): 1 a photo's \"marks in the ground\" claim counts the Hive's four also while they are drawn as decals (s47.hive.GroundFx hides their walls). 0: as before, the visible pieces only (the Hive's decal marks counted only with the ring's other marks in frame)."));
  uint32 MkMix(uint32 V){V^=V>>16;V*=0x7feb352du;V^=V>>15;V*=0x846ca68bu;return V^(V>>16);}
  double MkRoll(int32 Seed,int32 Night,uint32 Salt){return double(MkMix(uint32(Seed)*2654435761u^MkMix(uint32(Night)*40503u+0x4d41524bu)^Salt)%100000u)/100000.;}
  constexpr int32 ReceiverGroup=0;
@@ -759,6 +760,13 @@ S47HiveMark::FGroundFx S47HiveMark::GroundFxLook(const FGroundLook& L,double K)
  return X;
 }
 // GROUND-FX3-20261204 (N-12): the round-3 look over GROUND-FX2's (S47HiveMark.h)
+bool S47HiveMark::PhotoDecalMarksOn(){return S47HiveMarkLocal::MkCvPhotoDecal.GetValueOnAnyThread()!=0;}
+bool S47HiveMark::PhotoDecalCounts(bool bOn,bool bShown,bool bDrawnAsDecal){return bOn&&bShown&&bDrawnAsDecal;}
+FBox S47HiveMark::PhotoDecalBox(const FVector& AtUE,double HalfCm)
+{
+ const double H=FMath::Max(HalfCm,1.);
+ return FBox(AtUE-FVector(H,H,1.),AtUE+FVector(H,H,1.));
+}
 bool S47HiveMark::GroundFx3On(){return S47HiveMarkLocal::MkCvGroundFx3.GetValueOnAnyThread()!=0;}
 S47HiveMark::FGroundFx S47HiveMark::GroundFxLook(const FGroundLook& L,double K,bool bRound3)
 {
@@ -1526,6 +1534,16 @@ bool S47HiveMark::SelfTest(TArray<FString>& Lines)
     FString::Printf(TEXT("GroundFx3: %d pebbles on week 4's rim (%d texels, %d inside the wall); its floor burnt darker (%.3f against week 2's %.3f) and glazed (roughness %.2f)"),
      X.Pebbles,Diff,Inside,X.CoreAO*GroundLum(X.Tint),X2.CoreAO*GroundLum(X2.Tint),X.RoughPit));
   }
+ }
+ // 13. PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's decal marks count in a photo's "marks in the ground" claim
+ {
+  const IConsoleVariable* PdCv=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.hive.PhotoDecalMarks"));
+  const bool bPdRule=PhotoDecalCounts(true,true,true)&&!PhotoDecalCounts(false,true,true)&&!PhotoDecalCounts(true,false,true)&&!PhotoDecalCounts(true,true,false);
+  const FBox PdBox=PhotoDecalBox(FVector(100.,-50.,20.),80.);
+  const bool bPdBox=PdBox.IsValid&&PdBox.GetCenter().Equals(FVector(100.,-50.,20.))&&FMath::IsNearlyEqual(PdBox.GetSize().X,160.)&&FMath::IsNearlyEqual(PdBox.GetSize().Y,160.)
+   &&FMath::IsNearlyEqual(PdBox.GetSize().Z,2.)&&PhotoDecalBox(FVector::ZeroVector,0.).GetSize().X>0.;
+  Check(PdCv&&PdCv->GetInt()==1&&PhotoDecalMarksOn()&&bPdRule&&bPdBox,FString::Printf(TEXT("PhotoDecalMarks: a Hive mark drawn as a decal counts in the marks claim only with the switch on and the site shown; its box %.0f x %.0f x %.0f cm round its middle (0: the visible pieces only, as before)"),
+   PdBox.GetSize().X,PdBox.GetSize().Y,PdBox.GetSize().Z));
  }
  return bOk;
 }

@@ -177,6 +177,9 @@ public:
  // GROUND-FX3-20261204 (N-12; -S47MarkWorldShots): where the Hive's I'th (0..3) mark lies now, three-space on the ground, when it is laid
  // as the Hive's mark in its line (GroundReads) and is not the gap; also while it is drawn as decals (its wall hidden, so not in PhotoMarks).
  bool HiveMarkAt(int32 I,FVector& OutThree) const;
+ // PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's marks drawn as decals now (walls hidden): a box each (engine cm, the
+ // print's extent) and its hidden wall as the part. Nothing with the switch off, the site not shown, or no mark drawn so.
+ void PhotoDecalMarks(TArray<FBox>& OutBoxes,TArray<const UPrimitiveComponent*>& OutParts) const;
  TOptional<FVector> VisitBodyEye() const{return bBodyOut?TOptional<FVector>(BodyAt+FVector(0,VisitWho==1?.6:1.9,0)):TOptional<FVector>();}
  // D45-20261110: the body out now walks at the player and is near (13 m), not held back by a lamp: what the music calls being
  // come at (FS47FieldRadio). Standing off, sitting or walking up from far off is not.

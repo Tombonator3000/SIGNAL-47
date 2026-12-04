@@ -406,6 +406,14 @@ namespace S47HiveMark
  // decal's Tint), the rim's outer slope back near the ground, two faint pressed rings in the floor, and pebbles shoved out onto the rim
  // (with contact shadows); the relief's slopes GroundFx3Gain for the grazing lamp. 0: GROUND-FX2's look exactly.
  SIGNAL47_API bool GroundFx3On();
+ // PHOTO-DECAL-MARKS-20261204 (N-12 follow-up): s47.hive.PhotoDecalMarks (1): a photo's "marks in the ground" claim counts the Hive's four
+ // also while they are drawn as decals (GroundFx hides their walls, so FS47FarmSite::PhotoMarks missed them and the claim needed the
+ // ring's other marks in frame). 0: as before (the visible pieces only).
+ SIGNAL47_API bool PhotoDecalMarksOn();
+ // Pure: a mark drawn as a decal counts in the claim (the switch, the site shown, this mark drawn so).
+ SIGNAL47_API bool PhotoDecalCounts(bool bOn, bool bShown, bool bDrawnAsDecal);
+ // Pure: the claim's box for one such mark: AtUE its middle on the ground (engine cm), HalfCm the print's half width; 2 cm high.
+ SIGNAL47_API FBox PhotoDecalBox(const FVector& AtUE, double HalfCm);
  inline constexpr double GroundFx3RimWiden = 1.2, GroundFx3HaloOver = 1.15, GroundFx3Gain = 2.4;
  // Pure: bRound3 false is GroundFxLook(L, K) exactly.
  SIGNAL47_API FGroundFx GroundFxLook(const FGroundLook& L, double K, bool bRound3);

@@ -3065,6 +3065,8 @@ void FS47FreeformDirector::TagPhoto(FS47AlbumShot& Shot)
    const TArray<UPrimitiveComponent*> Marks=M->Freeform->FarmSite->PhotoMarks();
    FBox Box(ForceInit);TArray<const UPrimitiveComponent*> Parts;
    for(const UPrimitiveComponent* C:Marks){Box+=C->Bounds.GetBox();Parts.Add(C);}
+   // PHOTO-DECAL-MARKS-20261204 (s47.hive.PhotoDecalMarks): the Hive's four drawn as decals (their walls hidden) count too; 0: as before
+   {TArray<FBox> DecalBoxes;M->Freeform->FarmSite->PhotoDecalMarks(DecalBoxes,Parts);for(const FBox& Db:DecalBoxes)Box+=Db;}
    if(Parts.Num())Boxed(TEXT("marks"),TEXT("marks in the ground"),Box,Parts,false);
   }
   // The lights in the high sky (a formation, the lone track): the points drawn, each in the clear of roofs and mesas; three in the
