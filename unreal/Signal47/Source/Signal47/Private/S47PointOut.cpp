@@ -16,6 +16,7 @@
 namespace S47PointOutLocal
 {
  TAutoConsoleVariable<int32> CvPointOut(TEXT("s47.case.PointOut"),1,TEXT("PLAN-CHECK-5 / P3: OUT ON THE LAND points out one place a day (a thing moved there since yesterday, yesterday's bearing, a place heard of, else one nobody has named), pencilled on the map and said on the case board and NOW; out there the night watch is held (the tested board's magnetometer control is read there only). A 1420 caller's statement backed up by a registered photograph is confirmed by Earl in his next turn, with his recorded words only, and the town's trust is one up. 1 on, 0 exactly as before. Read live."));
+ TAutoConsoleVariable<int32> CvSpineFirst(TEXT("s47.case.SpineFirst"),1,TEXT("N-27: one pointer a night. On a night the spine holds a place, OUT ON THE LAND points at that place when its control can be read there (and no mission holds it), else it stands aside tonight; it never points somewhere else beside the spine's row. Tonight's lure still goes first. 1 on, 0 exactly as before. Read live."));
  const TCHAR* const Mark=TEXT("-AT-");
  // the event places' catalogue, as a pure table (no world): the titles a place is said by
  const FS47EventPlaces& Catalogue(){static const FS47EventPlaces C(nullptr);return C;}
@@ -123,11 +124,35 @@ bool S47PointOut::LureNow(const FS47FreeformSession& F,FPick& OutPick)
  return LureFirst(true,true,Place,Az,Fits(Place),OutPick);
 }
 
+bool S47PointOut::SpineOn(){return S47PointOutLocal::CvSpineFirst.GetValueOnGameThread()!=0;}
+bool S47PointOut::SpineFirst(bool bOn,const FString& SpinePlace,bool bFits,FPick& OutPick)
+{
+ OutPick=FPick();
+ if(!bOn||SpinePlace.IsEmpty())return false;
+ if(bFits){OutPick.Place=SpinePlace;OutPick.Why=EWhy::Tonight;}
+ return true;
+}
+bool S47PointOut::SpineNow(const FS47FreeformSession& F,FPick& OutPick)
+{
+ OutPick=FPick();
+ if(!SpineOn()||!F.Happenings)return false;
+ const int32 Today=F.Day();
+ TArray<FString> Missions;if(F.EventPlaces)Missions=F.EventPlaces->MissionHeld(Today);
+ // the spine's row (its first held place); the first that can take the case, else the first held (the case then stands aside)
+ const TArray<FString> Held=F.Happenings->SpineHeldPlaces(Today);
+ if(Held.Num()==0)return false; // no spine place tonight: the case points as before, so the night never has none
+ FString Use=Held[0];
+ for(const FString& H:Held)if(Fits(H)&&!Missions.Contains(H)){Use=H;break;}
+ return SpineFirst(true,Use,Fits(Use)&&!Missions.Contains(Use),OutPick);
+}
+
 S47PointOut::FPick S47PointOut::PickFor(const FS47FreeformSession& F)
 {
  if(!F.Places)return FPick();
  // HOOK-WAITS-20261203 (s47.hive.HookWaits): tonight's lure first, and it holds the pick (none when its place cannot take the case)
  if(FPick Lure;LureNow(F,Lure))return Lure;
+ // N-27 (s47.case.SpineFirst): then the spine's row; one pointer a night
+ if(FPick Spine;SpineNow(F,Spine))return Spine;
  const FS47Places& P=*F.Places;const int32 Today=F.Day();
  // never a place held tonight: a spine beat's, a recovery team's still to come, a planned mission's
  TArray<FString> Held;
@@ -174,8 +199,18 @@ void FS47FreeformSession::StepPointOut()
  {
   S47PointOut::FPick Lure;
   const bool bLure=S47PointOut::LureNow(*this,Lure);
-  if(!S47PointOut::Repoint(bLure,bLure,C->Pointed,Lure.Place))return;
-  UE_LOG(LogTemp,Display,TEXT("S47: hook waits: OUT ON THE LAND gives today's place over to tonight's lure (%s)"),Lure.Place.IsEmpty()?TEXT("none: its place cannot take the case"):*Lure.Place);
+  if(bLure)
+  {
+   if(!S47PointOut::Repoint(bLure,bLure,C->Pointed,Lure.Place))return;
+   UE_LOG(LogTemp,Display,TEXT("S47: hook waits: OUT ON THE LAND gives today's place over to tonight's lure (%s)"),Lure.Place.IsEmpty()?TEXT("none: its place cannot take the case"):*Lure.Place);
+  }
+  else
+  {
+   S47PointOut::FPick Spine;
+   const bool bSpine=S47PointOut::SpineNow(*this,Spine);
+   if(!S47PointOut::Repoint(bSpine,bSpine,C->Pointed,Spine.Place))return;
+   UE_LOG(LogTemp,Display,TEXT("S47: point out: OUT ON THE LAND gives today's place over to the night's row (%s)"),Spine.Place.IsEmpty()?TEXT("none: its place cannot take the case"):*Spine.Place);
+  }
  }
  const S47PointOut::FPick P=S47PointOut::PickFor(*this);
  Cases.SetPointed(Line,S47PointOut::Pack(P),DayNumber);
@@ -236,6 +271,14 @@ bool S47PointOut::SelfTest(TArray<FString>& Lines)
    bLure&=LureFirst(true,true,TEXT("tank"),-1.,true,HwN)&&HwN.Az<0&&HwN.Why==EWhy::Tonight;
    bLure&=LureFirst(true,true,TEXT("motel"),90.,false,HwBad)&&HwBad.Place.IsEmpty()&&LureFirst(true,true,FString(),90.,true,HwGone)&&HwGone.Place.IsEmpty();
    bLure&=!LureFirst(false,true,TEXT("tank"),212.,true,HwOff)&&HwOff.Place.IsEmpty()&&!LureFirst(true,false,TEXT("tank"),212.,true,HwOff);
+   // N-27: the spine's row first (after the lure); a place that cannot take the case, or an empty one, and the case stands aside
+   {
+    FPick SpL,SpBad,SpOff,SpNone;
+    bool bSp=SpineFirst(true,TEXT("tank"),true,SpL)&&SpL.Place==TEXT("tank")&&SpL.Why==EWhy::Tonight;
+    bSp&=SpineFirst(true,TEXT("saro"),false,SpBad)&&SpBad.Place.IsEmpty();
+    bSp&=!SpineFirst(false,TEXT("tank"),true,SpOff)&&SpOff.Place.IsEmpty()&&!SpineFirst(true,FString(),true,SpNone)&&SpNone.Place.IsEmpty();
+    Check(bSp,TEXT("N-27: on a spine night the case points at the spine's place when it fits, else stands aside; no spine place or 0: the plan's order"));
+   }
    // the kept pick is taken over once, then held by its place: the circle's degrees moving never takes it again; no lure, or 0: never
    const FString HwMorning=Pack(Choose({},{},{TEXT("shack")},TEXT("cow")));
    FPick HwMoved=HwL;HwMoved.Az=230.;
