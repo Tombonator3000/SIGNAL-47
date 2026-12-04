@@ -209,7 +209,7 @@ namespace S47PeakComesLocal
 		S47Gaze::Close(PcKey);
 		bPcWatching = false;
 		PcStandUntil = FPlatformTime::Seconds() + PcStandAfterS;
-		UE_LOG(LogTemp, Display, TEXT("S47: peak comes %s %s after %.1f s watched (%.1f s within %.0f degrees, %.0f m)"), *PcAct, S47Gaze::VerdictName(V), PcWatched, Secs, S47Gaze::SeenDeg, PcDist);
+		UE_LOG(LogTemp, Display, TEXT("S47: peak comes %s %s after %.1f s watched (%.1f s within %.0f degrees, %.0f m)"), *PcAct, S47Gaze::VerdictName(V), PcWatched, Secs, Sg.SeenWithin > 0 ? Sg.SeenWithin : S47Gaze::SeenDeg, PcDist); // (GAZE-FAR-20261204: the cone the seconds were counted in, 25 for a far light)
 		if (V == S47Gaze::EVerdict::Missed && !bPcFollowWatch && !PcLive.bFollowed)
 		{
 			PcLive.bMissed = true;

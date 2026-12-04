@@ -41,10 +41,14 @@ namespace S47CryptidLocal
  // GAZE-MORE-20261204 (S47Gaze.h, s47.gaze.More): each body out (an FBody hold) watched by the shared gaze check while it stands
  // ("cryptid:<its hold>": its feet, waist and head, out to PhotoM), one line when it goes. Measured only: the quiet is as it was.
  TSet<FString> CgWatched;
- void CgCloseAll(bool bQuiet){for(const FString& K:CgWatched){if(bQuiet)S47Gaze::ClosePrefix(*K,true);else S47Gaze::Close(K);}CgWatched.Reset();}
+ double CgT=0; // (every tenth of a second, as SaroMoved's: the time since the last look is what is counted)
+ void CgCloseAll(bool bQuiet){CgT=0;for(const FString& K:CgWatched){if(bQuiet)S47Gaze::ClosePrefix(*K,true);else S47Gaze::Close(K);}CgWatched.Reset();}
  void CgWatch(US47Main* M,double Dt)
  {
   if(!S47Gaze::MoreOn()||!M||!M->Player||!M->Web){if(!CgWatched.IsEmpty())CgCloseAll(false);return;}
+  if(FMath::IsFinite(Dt)&&Dt>0)CgT+=Dt;
+  if(CgT<.1)return;
+  const double Step=FMath::Min(CgT,S47Gaze::MaxStep);CgT=0;
   const FVector Eye=S47Three::ToThree(M->Player->EyeUE()),Fwd=S47Three::ToThree(M->Player->ForwardUE());
   TSet<FString> Now;
   for(const FHeld& H:Held)
@@ -54,7 +58,7 @@ namespace S47CryptidLocal
    if(Now.Contains(Key))continue;
    Now.Add(Key);
    const FVector Pts[]={H.At+FVector(0,.1,0),H.At+FVector(0,1.,0),H.At+FVector(0,1.7,0)};
-   S47Gaze::Watch(Key,TEXT("cryptid"),M->Web->Area(),NightNow).Tick(FMath::Clamp(Dt,0.,S47Gaze::MaxStep),
+   S47Gaze::Watch(Key,TEXT("cryptid"),M->Web->Area(),NightNow).Tick(Step,
     S47Gaze::SeesScene(M->Web,Eye,Fwd,Pts,S47Gaze::GlanceDeg,S47Cryptid::PhotoM,S47Cryptid::BodyClearCm));
   }
   for(const FString& K:CgWatched)if(!Now.Contains(K))S47Gaze::Close(K); // (gone: its line)
