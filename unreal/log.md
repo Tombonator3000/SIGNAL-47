@@ -2516,3 +2516,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 05:55 Claude: d256 installert 05:49 (0.9.256), full gate PASS etter retting av observatøren i regresjonen, ALL PASS, selvtest 10108. Med: inngangen brukbar, hendelser som merkes, natt 1 synlig, Caliche-puss, kartnotat.
 
 4. desember 07:05 Claude: kritikertest d256 4/6/6/4 (inngangen virker). Flettet etter d256: gårdsskikkelsen synlig i mørket (tall-readable2, rask gate PASS), ikke pakket. Nattskiftet avsluttet.
+
+4. desember 07:40 Claude: flettet static-lights (himmellys trekker seg etter 22 spillminutter, s47.lights.Withdraw; lapp peker på døra merket CONTROL). Rask gate PASS. Venter på d257.
