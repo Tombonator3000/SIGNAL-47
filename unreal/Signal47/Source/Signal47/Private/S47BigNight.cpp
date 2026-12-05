@@ -591,6 +591,7 @@ bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Grou
 {
  US47Main* Mn=H.M;
  if(!Mn||!Mn->Night||!Mn->Web||!Mn->Player)return false;
+ const double T0=FPlatformTime::Seconds(); // N-47 (s47.perf.ActStart): the cost of this start, logged with -S47TimeLog
  const FS47Cam Cam=Mn->Night->GlimpseIn(true).Cam;
  const FVector Feet(Mn->Player->Pos.X,Mn->Player->FloorY,Mn->Player->Pos.Z);
  TArray<BC::FCand> C;
@@ -630,6 +631,7 @@ bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Grou
  for(int32 K=0;K<=BC::RaiseSteps&&!bCleared;++K)
  {
   S47Gaze::FBlock Why;
+  Why.bNoText=S47Gaze::ActStartOn(); // (N-47: only bBlocked and FromEyeM are read here: the part's name is not built for each of up to 26 blocked lines)
   const FVector At=ContourAt[BC::Lights/2]+FVector(0,K*BC::RaiseStepM,0);
   if(S47Gaze::ClearToWhy(Mn->Web.Get(),S47Three::ToUE(Cam.Pos),S47Three::ToUE(At),TArrayView<UPrimitiveComponent* const>(),BC::SlackM*100.,&Why)||!Why.bBlocked||Why.FromEyeM<BC::NearBlockM){bCleared=true;Raise=K*BC::RaiseStepM;}
  }
@@ -638,6 +640,7 @@ bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Grou
  ContourKm=BC::Flat(Mid-Feet).Size()/1000.;
  Contour=BC::FAct();Contour.Phase=BC::EPhase::Hold;
  ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);ContourSight.Reset(); // (GAZE-RATE-20261205: drawn afresh)
+ S47Gaze::LogActStart(TEXT("bignight"),(FPlatformTime::Seconds()-T0)*1000.);
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation shows over %s (%s), %.1f km off, %.0f m over the eye (raised %.0f m for the outline), %.0f degrees off the view"),
   *ContourId,*ContourName,ContourKm,ContourAt[BC::Lights/2].Y-Cam.Pos.Y,Raise,BC::OffView(Feet,Cam.Forward,Mid));
  return true;
