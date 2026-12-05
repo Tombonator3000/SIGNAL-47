@@ -285,8 +285,13 @@ FS47AlbumShot FS47Album::Expose()
 			{ HmNight = HmAsked; HmGain = HmMk.Stage == S47HiveMark::EStage::Three ? .7f : .85f; }
 		}
 	}
-	if (bFace || !Imprint.IsEmpty() || HmNight > 0) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain](TArray<FColor>& Raw, int32 W, int32 H)
+	// N-90 FILM-FOG-20261205: the dose is read once; the pixels and the flag both follow it
+	const float FogDose = bDevVeil ? FogAt : (D.BodyRead ? D.BodyRead() : 0.f);
+	const bool bVeilNow = FogOn() && !bFace && (bDevVeil || VeilsAt(FogDose, true));
+	if (bFace || !Imprint.IsEmpty() || HmNight > 0 || bVeilNow) O.Post = [Seed, Side, bFace, Imprint, HmNight, HmUv, HmRef, HmGain, bVeilNow](TArray<FColor>& Raw, int32 W, int32 H)
 	{
+		// the veil: lifted blacks and flattened contrast over the whole frame, edges too, before the date stamp so that stays crisp
+		if (bVeilNow) for (FColor& C : Raw) { C.R = uint8(FMath::Clamp(FMath::RoundToInt(C.R * 0.7f + 63.f), 0, 255)); C.G = uint8(FMath::Clamp(FMath::RoundToInt(C.G * 0.7f + 63.f), 0, 255)); C.B = uint8(FMath::Clamp(FMath::RoundToInt(C.B * 0.7f + 63.f), 0, 255)); }
 		if (HmNight > 0) S47HiveMark::FilmPoint(Raw, W, H, HmUv, HmRef, HmGain);
 		if (bFace) S47FilmFace::FilmFace(Raw, W, H, Seed, Side);
 		if (!Imprint.IsEmpty()) US47FieldCamera::DataBack(Raw, W, H, Imprint);
@@ -374,9 +379,9 @@ FS47AlbumShot FS47Album::Expose()
 	}
 	// N-90 FILM-FOG-20261205 (s47.body.FilmFog): the body still reads over the background (N-64): the film is veiled all over, its grade one step down
 	// (the claim's pay and what Dr. Ward reads go with the grade). After the gaze proof's lift; a face frame and a failed render are left alone.
-	if (FogOn() && Snap.bRendered && !bFace && (bDevVeil || (D.BodyRead && VeilsAt(D.BodyRead(), true))))
+	if (bVeilNow && Snap.bRendered)
 	{
-		const float Dose = bDevVeil ? FogAt : D.BodyRead();
+		const float Dose = FogDose;
 		bDevVeil = false;
 		const int32 Was = Shot.Grade;
 		Shot.bVeiled = true;
@@ -1045,7 +1050,7 @@ bool FS47Album::SelfTest(TArray<FString>& Lines)
 			Check(FS47Album::VeilGrade(GradeClear, Under, false, true) == GradeClear && FS47Album::VeilGrade(GradeClear, 0.f, false, true) == GradeClear && !FS47Album::VeilsAt(NAN, true), TEXT("film fog: under the dose, nothing"));
 			Check(FS47Album::VeilGrade(GradeClear, Over, false, false) == GradeClear && !FS47Album::VeilsAt(Over, false), TEXT("film fog: s47.body.FilmFog 0 gives the same grade"));
 			// the dose itself: over the threshold the first night after a taking, under it once the body has gone quiet (N-64's own curve)
-			Check(S47Geiger::BodyReadAt(3600. * 5, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 36, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 60, true, true) < FS47Album::FogAt && S47Geiger::BodyReadAt(0., true, false) >= 0.f, TEXT("film fog: the body reads over the dose for about 38 hours after a taking, then not"));
+			Check(S47Geiger::BodyReadAt(3600. * 5, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 36, true, true) >= FS47Album::FogAt && S47Geiger::BodyReadAt(3600. * 60, true, true) < FS47Album::FogAt && S47Geiger::BodyReadAt(0., true, false) >= 0.f, TEXT("film fog: the body reads over the dose for about 39 hours after a taking, then not"));
 			Check(FS47Album::VeilTail(true).IsEmpty() == !FS47Album::FogOn() && FS47Album::VeilTail(false).IsEmpty() && FS47Album::VeilLine(false).IsEmpty() && (!FS47Album::FogOn() || (FS47Album::VeilLine(true).Contains(TEXT("whole frame")) && FS47Album::VeilTail(true).EndsWith(TEXT("FOGGED")))), TEXT("film fog: the veiled print says so on its back and the wall"));
 			// kept with the save, and written as it came
 			FS47AlbumShot Vs; Vs.Id = TEXT("v1"); Vs.Url = TEXT("u"); Vs.bVeiled = true; Vs.Grade = GradeFair;
