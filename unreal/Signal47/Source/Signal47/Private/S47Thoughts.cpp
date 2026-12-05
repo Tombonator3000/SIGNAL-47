@@ -4,6 +4,7 @@
 #include "S47FieldRadio.h"
 #include "S47LoopLedger.h"
 #include "S47Freeform.h"
+#include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47M1Follow.h"
 #include "S47UI.h"
@@ -11,6 +12,11 @@
 #include "S47World.h"
 
 // D46-5-20261110
+namespace
+{
+ TAutoConsoleVariable<int32> CvQuietReal(TEXT("s47.thought.QuietReal"),1,
+  TEXT("N-32: 1 the quiet-walkie thought needs 90 game minutes since his last line, no hail out and nothing queued; on the evening his bench is empty before the big night it comes after 25 minutes (own pool, no name). 0: after 20 game minutes, as before."));
+}
 namespace
 {
  using FPool=TArray<FString>;
@@ -81,6 +87,8 @@ namespace
    R.Add(TEXT("three"),{TEXT("Three o'clock. Just me and the hum."),TEXT("Nobody for miles. Just me."),TEXT("The whole valley's asleep but me.")});
    R.Add(TEXT("rain"),{TEXT("Rain. Out here. Would you believe it."),TEXT("Smell that? Rain on the dirt."),TEXT("The roads are going to be soup.")});
    R.Add(TEXT("walkie_quiet"),{TEXT("Dale's been quiet a long while."),TEXT("Nothing on the walkie. Not a word."),TEXT("Is this thing even on?")});
+   // N-32: the same quiet on the evening before the big night, when the other end is empty: no name
+   R.Add(TEXT("walkie_hush"),{TEXT("Nothing on the walkie. Not even a click."),TEXT("The other end is empty tonight."),TEXT("Just hiss. Nobody is picking up.")});
    // M1-FOLLOW-20261122: what a small sound at SARO (a tap, a ring, a creak, a hush) leaves in the player's head once it has been written down: no marks, a sound
    R.Add(TEXT("heard_small"),{TEXT("Noted. Whatever that was."),TEXT("Not the wind. Pencil it in."),TEXT("Nobody there. I'd still swear to it.")});
    R.Add(TEXT("trace_first"),{TEXT("Fresh. Those weren't here yesterday."),TEXT("Those marks are new. Real new."),TEXT("Something was here tonight.")});
@@ -200,8 +208,14 @@ namespace S47Thoughts
  }
  bool Ambient(const FString& Key)
  {
-  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("trace_first"),TEXT("heard_small")};
+  static const TSet<FString> A={TEXT("take_clean"),TEXT("take_odd"),TEXT("filed"),TEXT("back"),TEXT("three"),TEXT("rain"),TEXT("walkie_quiet"),TEXT("walkie_hush"),TEXT("trace_first"),TEXT("heard_small")};
   return A.Contains(Key);
+ }
+ bool QuietDue(double Since,bool bHush,bool bHailing,int32 Waiting,bool bReal)
+ {
+  if(!bReal)return Since>=WalkieQuiet;
+  if(bHailing||Waiting>0)return false;
+  return Since>=(bHush?WalkieQuietHush:WalkieQuietLong);
  }
  bool MayKind(bool bAmbient,double NowReal,double LastAny,double LastAmbient){return May(NowReal,LastAny)&&(!bAmbient||NowReal-LastAmbient>=AmbientGap);}
  const TCHAR* StageKey(uint8 Was,uint8 Now,bool bAnomaly)
@@ -372,6 +386,13 @@ namespace S47Thoughts
   // M1-FOLLOW-20261122: a small sound's thought is its own, a sound, and passes the same word check
   Check(Pool(TEXT("heard_small")).Num()>=3&&Ambient(TEXT("heard_small"))&&S47Dossier::LintWords(Pool(TEXT("heard_small"))).IsEmpty()&&!Pool(TEXT("heard_small")).ContainsByPredicate([](const FString& L){return Pool(TEXT("trace_first")).Contains(L)||L.Contains(TEXT("mark"));}),
    TEXT("M1-FOLLOW-20261122: a small sound has its own thought pool, no trace line, no marks"));
+  // N-32: the quiet walkie is felt only after a long silence; the hush evening is the one place it comes early; cvar 0 is the old 20 minutes
+  Check(!QuietDue(1200.,false,false,0)&&!QuietDue(3000.,false,false,0)&&QuietDue(5400.,false,false,0)&&!QuietDue(5400.,false,true,0)&&!QuietDue(5400.,false,false,1)
+   &&QuietDue(1500.,true,false,0)&&!QuietDue(1499.,true,false,0)&&!QuietDue(1500.,true,true,0)&&QuietDue(1200.,false,false,0,false)&&!QuietDue(1199.,false,false,0,false),
+   TEXT("N-32: QuietDue false at 20 and 50 min, true at 90 min with no hail and nothing queued; with the hush true at 25 min; cvar off the old 20 min"));
+  Check(Pool(TEXT("walkie_hush")).Num()>=3&&Ambient(TEXT("walkie_hush"))&&S47Dossier::LintWords(Pool(TEXT("walkie_hush"))).IsEmpty()
+   &&!Pool(TEXT("walkie_hush")).ContainsByPredicate([](const FString& L){return L.ToLower().Contains(TEXT("dale"))||L.Contains(TEXT("47"));}),
+   TEXT("N-32: the hush pool is its own, everyday, nameless and passes the word check"));
   bOk&=S47M1Follow::SelfTest(Lines);
   return bOk;
  }
@@ -420,11 +441,13 @@ namespace
   if(Sky.bOn&&Sky.Rain>=S47Thoughts::RainFrom&&Today!=T.RainDay){T.RainDay=Today;S47Thoughts::Later(TEXT("rain"),2.);}
   // the walkie carried on Dale's channel and nothing from him for a long while at night: once a night
   const double Hour=FMath::Fmod(Clock,86400.)/3600.;
-  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&(Hour>=21||Hour<5))
+  const bool bReal=CvQuietReal.GetValueOnGameThread()!=0;
+  const bool bHush=bReal&&M->Freeform&&M->Freeform->Happenings.IsValid()&&M->Freeform->Happenings->DaleHushedForBig();
+  if(M->FieldRadio&&M->FieldRadio->HearsDale()&&(Hour>=21||Hour<5||bHush))
   {
    const double Since=Clock-FMath::Max(M->FieldRadio->LastDaleAt(),T.StartClock);
    const int32 Night=FS47FreeformSession::NightOf(Clock);
-   if(Since>=S47Thoughts::WalkieQuiet&&Night!=T.WalkieNight){T.WalkieNight=Night;S47Thoughts::Later(TEXT("walkie_quiet"),1.);}
+   if(S47Thoughts::QuietDue(Since,bHush,M->FieldRadio->Hailing(),M->FieldRadio->TipsWaiting()+M->FieldRadio->CallsWaiting(),bReal)&&Night!=T.WalkieNight){T.WalkieNight=Night;S47Thoughts::Later(bHush?TEXT("walkie_hush"):TEXT("walkie_quiet"),1.);}
   }
  }
 }
