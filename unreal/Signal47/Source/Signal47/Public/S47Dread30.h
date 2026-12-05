@@ -28,7 +28,8 @@ class FS47FreeformSession;
 //   S47Dread30::Week(Night)  1..4 (nights 22-30 are all week 4).
 // The beats' names (FName, case does not matter): WrongCall, GapTape, ArrayFaces, QuietGap, NightOperator, LightsFail, EmptyChair,
 // WalkieEcho, TruckPulse, FalseRelief, AheadNote, NearGap, LampsDie (LIGHT-ROOMS-20261203: switch s47.lamps.ApproachDie, S47NightLights),
-// Blink (BLACK-MOMENT-20261204: S47DreadBlink, s47.dread.Blink; in play only with FIn::bBlink).
+// Blink (BLACK-MOMENT-20261204: S47DreadBlink, s47.dread.Blink; in play only with FIn::bBlink), SleepTape (SLEEP-TAPE-20261205, N-35:
+// FS47Tape::AfterSleep, s47.dread.SleepTape; in play only with FIn::bSleep, which only AfterSleep sets: never in a night's own plan).
 // A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
 // DREAD-WIRE-20261202: every beat keeps its own gates (week, night, place) and ANDs them with Want (S47Dread30::Allow); with
 // s47.dread.Ledger 0 the own gates alone decide, as before the ledger. Week-bound beats (NightOperator: logon w2, take w3, window w4;
@@ -113,6 +114,9 @@ namespace S47Dread30
 		bool bQuiet = false, bRhythm = false, bBig = false;
 		// BLACK-MOMENT-20261204 (s47.dread.Blink, S47DreadBlink.h): the black moment is a candidate only with this (false: as before)
 		bool bBlink = false;
+		// SLEEP-TAPE-20261205 (N-35, FS47Tape::AfterSleep): the sleep tape is a candidate only when asked from the rest (false: every other
+		// night's plan exactly as without the row)
+		bool bSleep = false;
 		TFunction<bool(int32)> BigNight;
 		// HIVE-AUTHOR-20261203 (s47.hive.Author; S47HiveAuthor): the hive's list tonight (unset: every beat, as before), each beat's rank
 		// in it (higher first, after what the week is written for; unset: the seed's order, as before), and a key that moves when the
@@ -167,7 +171,8 @@ namespace S47Dread30
 	SIGNAL47_API bool BeatOn(FName Beat);
 	// The game's ledger (one per process; Load/Reset at a game's start).
 	SIGNAL47_API FLedger& Live();
-	SIGNAL47_API FIn InFor(const FS47FreeformSession& F);
+	// AtClock < 0: now; else the night and hour of that clock (SLEEP-TAPE-20261205: a sleep's own night, asked at the waking)
+	SIGNAL47_API FIn InFor(const FS47FreeformSession& F, double AtClock = -1);
 	// The game's big nights (the week cases' nights, the big night's rounds; from night 5), whatever s47.dread.BigNights says.
 	SIGNAL47_API TArray<int32> BigNightsOf(const FS47FreeformSession& F);
 	SIGNAL47_API bool Want(const FS47FreeformSession& F, FName Beat, int32& OutVariant, bool* bOutLie = nullptr);

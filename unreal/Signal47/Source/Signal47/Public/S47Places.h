@@ -398,6 +398,10 @@ public:
  void FreezePencil(int32 Night,const FString& Act,const FString& Place){PencilNight=Night;PencilAct=Act;PencilPlace=Place;}
  // The player's newest pencil mark and the night it was made; false when none carries a night.
  bool LatestPencil(FVector2D& At,int32& Night) const;
+ // N-34 (s47.dread.MarkMoved): the mark nearest a point (INDEX_NONE with none), and one mark carried to another place on the land: it keeps its
+ // index (its number on the sheet); nothing is added or rubbed out. False for a bad index or a point off the land. Saved with the rest.
+ int32 NearestMark(double X,double Z) const;
+ bool MoveMark(int32 Index,FVector2D Road);
  static constexpr int32 MaxMarks=40;
  // PT-SAUCER-ROCK-20261109: what Saucer Rock shows by the hour. 0 day (and the hours before dawn, and to 18:30), 1 dusk 18:30 to
  // 19:30, 4 the rest of the evening to 24, 2 after midnight to 2, 3 after 2 to the night's end. The text for each (bMap: the player
