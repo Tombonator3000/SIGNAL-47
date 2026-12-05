@@ -262,6 +262,7 @@ public:
 
 	// ---------- interactable things ----------
 	const TArray<FS47WebItem>& Items() const { return ItemList; }
+	const TMap<int32, FString>& UsableNodes() const { return Usable; } // PERF-N37: node -> id of what MarkUsable marked
 	const FS47WebItem* Item(const FString& Id) const;
 	// The item a component belongs to (it, or a node above it), or null.
 	const FS47WebItem* ItemOf(const UPrimitiveComponent* C) const;
