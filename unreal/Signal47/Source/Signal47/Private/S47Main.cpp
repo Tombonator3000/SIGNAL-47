@@ -161,7 +161,7 @@ void US47Main::Step(double Dt)
 	else if (bMidnightTest) S47MidnightTest::Step(this, Dt);
 	if (const TSharedPtr<FS47MidnightShift> Shift = Midnight)
 	{
-		if (bPausedByMenu) return;
+		if (bPausedByMenu) { Shift->ClearFocus(); return; }
 		Shift->Step(Dt);
 		if (Midnight != Shift) return;
 		if (Life) Life->Step(Dt);
@@ -172,7 +172,7 @@ void US47Main::Step(double Dt)
 		if (!StationLook) StationLook = MakeShared<FS47StationLook>(this);
 		StationLook->Step();
 		if (Player && Audio) Audio->NightLife(ModalOpen() ? 0.f : float(Dt), Player->Pos, Story ? Story->Clock() : 0.);
-		if (Hud) Hud->SetPrompt(Shift->Prompt(), FString());
+		if (Hud) Hud->SetPrompt(Shift->UpdateFocus(), FString());
 		return;
 	}
 	if (SkyVisitors && SkyVisitors->StepFinaleTest()) return;

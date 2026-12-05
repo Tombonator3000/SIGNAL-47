@@ -92,3 +92,16 @@ Kildekontrollen fulgte dagstyringen, hendelsesvalget, kundegenereringen og butik
 ## Spillprøver i d287
 
 Åtte separate testprofiler dekket fysisk kundekontroll og oppgjør, riktig og feil kundeinngrep, skjul og fangst, to samtidige jegere, blikk og avledning samt strømstans og gjenåpning av PC. De automatiserte prøvene flyttet betjenten til spillbare standpunkter og brukte spillets interaksjon. De måler funksjon og konsekvens. Spillfølelse og tempo ved vanlig gjennomspilling gjenstår.
+
+## Spilleprøver for butikkgulvet
+
+På vakt fire kan betjenten svare på en telefon fra dyrekontrollen. Hver fangst må ut i innhegningen før den utløser betaling. Det er åtte plasser i buret. Vaktas ekstraoppdrag krever minst 17 leverte dyr innen 60 sekunder. En ufullført runde betaler bare for leverte dyr. Kundekøen fortsetter etterpå.
+
+To betjenter kan dele samme kasse. Verten godkjenner forbindelsen. En gjest som kommer inn under en handel skal se hvor kunden står, hva som alt ligger i posen og hvilket beløp som står på kassa. Første handel og fysisk varefokus kan prøves med egne tidskort fra repoet.
+
+```bash
+python3 unreal/Signal47/Scripts/caliche-shift-test.py first-sale
+python3 unreal/Signal47/Scripts/caliche-shift-test.py focus
+```
+
+Verktøyet skriver testprofil, bilder, motorlogg og resultat under en egen katalog i `/tmp`. Kjør `--help` for alternative vakter og for å velge editor eller et bestemt pakkebygg.

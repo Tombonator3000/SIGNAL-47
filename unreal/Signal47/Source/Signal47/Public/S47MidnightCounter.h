@@ -72,6 +72,7 @@ public:
 	static constexpr int32 MaxBasketSize = 3;
 	int32 BasketSize() const;
 	int32 ProductAtSlot(int32 Slot) const;
+	int32 ProductOnTicket(int32 Slot) const;
 	FString ProductNameAtSlot(int32 Slot) const;
 	bool ScanSlot(int32 Slot);
 	int32 BaggedCount() const { return Scanned; }

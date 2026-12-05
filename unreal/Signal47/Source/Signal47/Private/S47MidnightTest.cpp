@@ -1,5 +1,6 @@
 #include "S47MidnightShift.h"
 #include "S47MidnightPoster.h"
+#include "S47MidnightPests.h"
 #include "S47CaseFieldTest.h"
 #include "S47Flow.h"
 #include "S47Main.h"
@@ -55,6 +56,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static bool EarlyPaymentBlocked=false, SawConversation=false;
 	static const bool CountyInterview = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightInterviewTest"));
 	static bool WrongFileChecked = false;
+	static const bool Pests=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPestTest"));
+	static const bool ShortSweep=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPestTimeout"));
 	static const bool DinerNight = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDinerTest"));
 	static int32 DinerStep = 0, DinerTicket = INDEX_NONE;
 	static FString LocalStatement, AlienStatement, DisputedField, ExpectedField;
@@ -84,6 +87,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if (Finished || !M || !M->Flow || !M->UI) return;
 	const double Now = FPlatformTime::Seconds();
 	if (Now - Started > 360. || Now - LastProgress > 90.) { Fail(TEXT("Timed out awaiting next playable interaction")); return; }
+	if(Pests && Entered && M->Midnight && M->Midnight->Pests->WalkProbe(ShortSweep,Dt,M->Midnight->NetTill()))
+	{
+		LastProgress=Now;
+		return;
+	}
 	if (Now < Next) return;
 	Next = Now + .12;
 	if (!Entered)
@@ -95,6 +103,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(Pests && M->Midnight->Night!=4) { Fail(TEXT("Packrat sweep requires a shift-four timecard")); return; }
 		if(DinerNight && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
@@ -121,7 +130,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
 		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
-		if (M->Midnight->Night != (Roster ? 14 : DinerNight ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (M->Midnight->Night != (Roster ? 14 : Pests ? 5 : DinerNight ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
 		if (Till)
 		{
 			if (!EarlyPaymentBlocked || !SawConversation || !PaidAtRegister || WheelStep!=4 ||
@@ -191,6 +200,50 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	static const bool FocusRun=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightFocusTest"));
+	static int32 FocusStep=0;
+	if (FocusRun && FocusStep<10 && S->Stage==Stage::Serving && S->Station->AtCounter() && !S->Counter->Completed())
+	{
+		const bool Product=FocusStep>=4 && FocusStep<8;
+		const int32 Phase=FocusStep%4;
+		if(FocusStep==8)
+		{
+			StandAt(M,TEXT("CustomerTarget"));
+			M->Player->Yaw+=UE_PI;
+			++FocusStep; Next=Now+.5; return;
+		}
+		if(FocusStep==9)
+		{
+			if(!S->Station->FocusIsOnForTest(nullptr)) { Fail(TEXT("Turning away left the driver highlighted")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: real driver and single loose item, pixel pairs on/off and focus cleared on turn"));
+			++FocusStep; return;
+		}
+		if(Phase==0)
+		{
+			StandAt(M,Product ? TEXT("Merchandise") : TEXT("CustomerTarget"));
+			S->bSuppressFocusForTest=true;
+		}
+		else
+		{
+			UPrimitiveComponent* Target=nullptr;
+			const FString Prompt=S->Prompt(&Target);
+			const auto* Expected=Product ? S->Station->ProductMesh(0) : S->Station->DriverMesh();
+			if(!Target || Target!=Expected || !Prompt.StartsWith(Product ? TEXT("Scan and bag") : TEXT("Talk to driver")))
+			{ Fail(TEXT("Wrong world object under cashier's reticle")); return; }
+			if(Phase==1)
+			{
+				if(!S->Station->FocusIsOnForTest(nullptr)) { Fail(TEXT("Unexpected object lit in baseline")); return; }
+				Shot(Product ? TEXT("focus-item-before") : TEXT("focus-driver-before"));
+			}
+			else if(Phase==2) S->bSuppressFocusForTest=false;
+			else
+			{
+				if(!S->Station->FocusIsOnForTest(Expected)) { Fail(TEXT("Real focused object failed to enter the depth pass")); return; }
+				Shot(Product ? TEXT("focus-item-after") : TEXT("focus-driver-after"));
+			}
+		}
+		++FocusStep; Next=Now+.4; return;
+	}
 	if (DinerNight && S->Stage != Stage::Timecard && DinerStep < 2)
 	{
 		if (DinerStep == 0 && Use(TEXT("NoticeBoard"),TEXT("Read shift notices"))) ++DinerStep;
@@ -536,7 +589,12 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 					StandAt(M, TEXT("CustomerTarget")); LastMark = TEXT("CustomerTarget"); Next = Now + .55; break;
 				}
 				static bool HeldPhoto = false;
-				if (!HeldPhoto) { Shot(TEXT("armed-clerk")); HeldPhoto = true; Next = Now + .4; break; }
+				if (!HeldPhoto)
+				{
+					const int32 Loaded=S->Station->Rounds();
+					if(!S->SelectBelt(false) || S->Fire() || !S->Station->HasSidearm() || S->Station->Rounds()!=Loaded ||
+						!S->SelectBelt(true) || !S->Station->Armed() || S->Station->Rounds()!=Loaded) { Fail(TEXT("Belt change lost the sidearm, ammo or fired while stowed")); return; }
+					Shot(TEXT("armed-clerk")); HeldPhoto = true; Next = Now + .4; break; }
 				const int32 Before = S->Counter->Completed(), Rounds = S->Station->Rounds();
 				if (!S->Fire() || S->Counter->Completed() != Before + 1 || S->Station->Rounds() != Rounds - 1)
 				{ Fail(TEXT("The equipped sidearm did not resolve exactly one physical customer")); return; }
@@ -623,7 +681,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire || DinerNight) && CheckMapPacket()) break;
+			if ((Mind || Wire || DinerNight || Pests) && CheckMapPacket()) break;
 			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
@@ -645,7 +703,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer || Wire || DinerNight) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire || DinerNight || Pests) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -863,6 +921,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
 	case Stage::Report:
+		if(Pests)
+		{
+			const FString Receipt=S->Pests->Report();
+			if(!Receipt.Contains(ShortSweep ? TEXT("Total $20.00") : TEXT("$25 bonus posted"))
+				|| S->Pests->PayCents() < (ShortSweep ? 2000 : 11000))
+			{ Fail(TEXT("County receipt missing from the closing shift")); return; }
+		}
 		if ((Till || Signs || CountyInterview) && S->Station->RetailSalesForTest()==0)
 		{ Fail(TEXT("No shopper picked up merchandise from an actual display")); return; }
 		if (Till)
@@ -918,6 +983,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if (!M->UI->Modal() && M->Midnight == S && !BackAtTitle)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
+			if (Pests && S->Pests->OccupiesQueue()) break;
 			if ((Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
 			S->Step(.10);
 		}

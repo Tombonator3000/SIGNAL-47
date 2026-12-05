@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class UPrimitiveComponent;
 class FS47MidnightCounter;
 class FS47MidnightStation;
 class FS47MidnightPoster;
+class FS47MidnightPests;
 enum class ES47MidnightAction : uint8;
 enum class ES47CountyReply : uint8;
 
@@ -17,12 +19,17 @@ public:
 	explicit FS47MidnightShift(US47Main* Main);
 	~FS47MidnightShift();
 	void Begin();
+	void BeginCountyFloor();
+	bool IsCountyFloor() const { return bCountyFloor; }
 	void Step(double Dt);
 	void Stop();
 	void Use();
 	bool Fire();
 	bool Reload();
-	FString Prompt() const;
+	bool SelectBelt(bool bDraw);
+	FString Prompt(UPrimitiveComponent** Target=nullptr) const;
+	FString UpdateFocus();
+	void ClearFocus();
 
 private:
 	friend class FS47MidnightLink;
@@ -30,9 +37,12 @@ private:
 	friend void S47MidnightTest::Step(US47Main*, double);
 	enum class EStage : uint8 { Off, Timecard, BetweenVisits, Serving, Pump, Dispatch, Prepare, Hunt, Close, Report };
 	US47Main* M;
+	bool bCountyFloor=false;
 	TUniquePtr<FS47MidnightCounter> Counter;
 	TUniquePtr<FS47MidnightStation> Station;
 	TSharedPtr<FS47MidnightPoster> Poster;
+	TUniquePtr<FS47MidnightPests> Pests;
+	TUniquePtr<class FS47MidnightFuelCard> FuelCard;
 	EStage Stage = EStage::Off;
 	int32 Night = 1, Seed = 0;
 	double Remaining = 0, AwaySeconds = 0;
@@ -52,9 +62,12 @@ private:
 	void SetStage(EStage Next, int32 Minute);
 	void BeginNight();
 	void NextVisit();
-	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false, int32 ProductSlot = INDEX_NONE);
+	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false, int32 ProductSlot = INDEX_NONE, bool bCountyClerk = false);
 	void EndConversation();
 	void OpenLedger(bool bRunSheet = false, bool bFileQuestion = false);
+	#if !UE_BUILD_SHIPPING
+	bool bSuppressFocusForTest=false;
+#endif
 	bool bTalking = false, bRunSheetOpen = false;
 	FString SpokenLine;
 	void OpenTerminal();

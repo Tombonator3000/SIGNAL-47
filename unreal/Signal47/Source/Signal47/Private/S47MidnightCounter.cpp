@@ -256,10 +256,15 @@ int32 FS47MidnightCounter::BasketSize() const
 	return bAtCounter ? Tickets[TicketsClosed].Products.Num() : 0;
 }
 
+int32 FS47MidnightCounter::ProductOnTicket(int32 Slot) const
+{
+	return bAtCounter && Tickets[TicketsClosed].Products.IsValidIndex(Slot) ? Tickets[TicketsClosed].Products[Slot] : INDEX_NONE;
+}
+
 int32 FS47MidnightCounter::ProductAtSlot(int32 Slot) const
 {
 	if (!bAtCounter || !BaggedSlots.IsValidIndex(Slot) || BaggedSlots[Slot]) return INDEX_NONE;
-	return Tickets[TicketsClosed].Products[Slot];
+	return ProductOnTicket(Slot);
 }
 
 FString FS47MidnightCounter::ProductNameAtSlot(int32 Slot) const
