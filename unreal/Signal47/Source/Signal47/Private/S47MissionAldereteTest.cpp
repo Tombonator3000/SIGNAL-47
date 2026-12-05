@@ -660,8 +660,9 @@ namespace S47MissionAldTest
   if(Step==12)
   {
    if(!FileNight3Recording(M))return;
-   if(!F.DayThreeReference()||F.DayThreeReference()->Id!=DayId||F.DayThreeReference()->PaidAmount>0||F.Budget()!=ReferenceBudget)
-   {FinishNight3(false,TEXT("Daylight recording did not produce the unpaid reference"));return;}
+   const auto* Original=F.DayThreeReference();
+   if(!Original||Original->Id!=DayId||Original->PaidAmount>0||F.Budget()!=ReferenceBudget)
+   {FinishNight3(false,*FString::Printf(TEXT("Daylight filing: expected %s, got %s, pay %d, cash $%d -> $%d"),*DayId,Original?*Original->Id:TEXT("no original"),Original?Original->PaidAmount:-1,ReferenceBudget,F.Budget()));return;}
    FString Error;const auto Slot=M->Flow->WriteSave(TEXT("manual"),1,Error);
    if(!Slot){FinishNight3(false,*Error);return;}
    Step=14;M->Flow->OpenSave(*Slot);return;
