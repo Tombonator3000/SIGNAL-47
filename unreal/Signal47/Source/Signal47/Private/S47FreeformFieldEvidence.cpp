@@ -19,6 +19,7 @@
 #include "S47SaroSave.h"
 #include "S47Taken.h"
 #include "S47UI.h"
+#include "S47UfoTropes.h"
 #include "S47Witness.h"
 #include "S47World.h"
 #include "S47StrikeField.h"
@@ -212,7 +213,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  const bool bStock=Field&&Field->StockLive();
  bool bNoJar=false;
  const double Now=WorldClock;const int32 Night=NightOf(Now);
- struct FCand{ETrace Trace;FString Ref,Source,Place;double Away=0;};
+ struct FCand{ETrace Trace;FString Ref,Source,Place;double Away=0;bool bHair=false;};
  TArray<FCand> Cands;
  // The blood under the nose, for a few hours after being taken from the field (FS47Taken's record of it: "taken-<day>-<clock>").
  {
@@ -228,6 +229,24 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   {
    const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
    Cands.Add({ETrace::Taken,Best,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I came to")),-1});
+  }
+  // N-88 (s47.body.HairOut): the hair where the head lay, for HairFor after the taking: a candidate of its own, tried after every other
+  // (Away is huge), only the hair (the blood has its own, within BloodFor).
+  if(S47Samples::HairOn())
+  {
+   FString HairKey;double HairAt=-1;
+   for(const TPair<FString,FString>& Kept:Findings)
+   {
+    if(!Kept.Key.StartsWith(TEXT("taken-"))||!Kept.Value.Contains(S47FieldEvidenceLocal::BloodWords))continue;
+    FString Day,At;if(!Kept.Key.RightChop(6).Split(TEXT("-"),&Day,&At))continue;
+    const double Safe=FCString::Atod(*At);
+    if(HairFresh(Now-Safe)&&Safe>HairAt){HairKey=Kept.Key;HairAt=Safe;}
+   }
+   if(!HairKey.IsEmpty())
+   {
+    const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
+    FCand H{ETrace::Taken,HairKey,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I came to")),1e12};H.bHair=true;Cands.Add(H);
+   }
   }
   // N-73 (s47.body.Nosebleed): the nose bleeding again, for an hour (BleedFor). Its own jar, but the same blood in Dr. Ward's file:
   // WardReplies pays it under the taking's key (BloodPayRef), so a second jar of it never pays twice.
@@ -268,6 +287,7 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
  for(const FCand& C:Cands)for(const EKind K:KindsAt(C.Trace))
  {
   if(Samples.Has(C.Ref,K))continue;
+  if(C.Trace==ETrace::Taken&&(K==EKind::Hair)!=C.bHair)continue; // N-88: hair only from its own candidate, and it takes nothing else
   if(C.Trace==ETrace::Strike&&K==EKind::Soil&&!C.Ref.StartsWith(TEXT("fulg.")))continue; // a burn without glass in it: the brush only
   const bool bBag=bStock&&Baggable(K)&&Field->InventoryCount(TEXT("bags"))>0;
   if(bStock&&!bBag&&Field->InventoryCount(TEXT("jar"))<=0){bNoJar=true;continue;}
@@ -339,10 +359,20 @@ bool FS47FreeformSession::ReadJar(int32 Jar,FString& Words)
  FS47FieldSamples::FSample* S=Samples.Find(Jar);
  if(!S||!S->bIn||S->ReadAt>=0){Words=NoneToReadToast();return false;}
  S->ReadAt=WorldClock;S->WardDue=WardDue(WorldClock);
- RecordEvidence(FString::Printf(TEXT("sample-read.jar%d"),S->Jar),BenchText(S->Jar,S->Kind,S->Trace,S->Jar));
+ int32 Var=S->Jar;
+ if(S->Kind==EKind::Hair&&S->Trace==ETrace::Taken)
+ {
+  // N-88: the one measurement of the player a night can hold (N-74's gate): cut on a free night, which takes the night; else shed
+  const int32 ReadNight=NightOf(WorldClock);
+  S->bCut=HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight));
+  if(S->bCut)S47UfoTropes::NoteWatched(ReadNight,TEXT("hair"));
+  Var=S->bCut?1:0;
+  UE_LOG(LogTemp,Display,TEXT("S47: samples: hair from the operator (jar %d, %s)"),S->Jar,S->bCut?TEXT("cut"):TEXT("shed"));
+ }
+ RecordEvidence(FString::Printf(TEXT("sample-read.jar%d"),S->Jar),BenchText(S->Jar,S->Kind,S->Trace,Var));
  UE_LOG(LogTemp,Display,TEXT("S47: sample jar %d read at the TEST LAB; Dr. Ward's reply due at %.0f"),S->Jar,S->WardDue);
  // the bench's own short printout, then that it goes on (the whole reading is in the notebook's records)
- Words=FString::Printf(TEXT("TEST LAB / JAR %d / %s: %s %s"),S->Jar,*S47Samples::Label(S->Kind,S->Trace).ToUpper(),*BenchShort(S->Kind,S->Trace,S->Jar),*BenchToast(S->Jar));
+ Words=FString::Printf(TEXT("TEST LAB / JAR %d / %s: %s %s"),S->Jar,*S47Samples::Label(S->Kind,S->Trace).ToUpper(),*BenchShort(S->Kind,S->Trace,Var),*BenchToast(S->Jar));
  Changed();
  return true;
 }
@@ -362,7 +392,8 @@ int32 FS47FreeformSession::WardReplies()
   else{const int32 Paid=EarnFieldFor(WardPay,TEXT("sample to Dr. Ward"),Ref,Type,nullptr,S->At);S->Paid=Paid;Code=Paid>0?Paid:-2;}
   S->WardAt=WorldClock;
   const FString Standing=Code==-1?FString():StandingNow(); // STANDING-20261124 (s47.econ.EvidenceStanding): her file, under her reply
-  const FString Page=WardText(Jar,S->Kind,S->Trace,Jar,Code)+(Standing.IsEmpty()?FString():TEXT("\n")+Standing);
+  const int32 WardVar=S->Kind==EKind::Hair&&S->Trace==ETrace::Taken?(S->bCut?1:0):Jar; // N-88: the hair's reading, not the jar's number
+  const FString Page=WardText(Jar,S->Kind,S->Trace,WardVar,Code)+(Standing.IsEmpty()?FString():TEXT("\n")+Standing);
   QueueTelex(FString::Printf(TEXT("telex-sample-%d"),Jar),FString::Printf(TEXT("Dr. Ward's office: jar %d"),Jar),TEXT("TELEX / READ"),Page);
   RecordEvidence(FString::Printf(TEXT("sample-ward.jar%d"),Jar),Page);
   UE_LOG(LogTemp,Display,TEXT("S47: Dr. Ward's reply on jar %d (%s), paid %d"),Jar,*Ref,S->Paid);
@@ -565,6 +596,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
  }
  { // N-73 (s47.body.Nosebleed): the nose bleeding again is a sample for an hour, and the blood is paid once with the taking's
   const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
+  const FSwitchScope NoHair(TEXT("s47.body.HairOut"),0); // (N-88 has its own block below: here the taking gives blood only, as before)
   const double Now=Night3+23*3600.;
   FString Words;
   {
@@ -620,6 +652,48 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   O.RecordEvidence(S47Nosebleed::Key(3,Now-600),S47Nosebleed::Line());O.WorldClock=Now;
   {const FSwitchScope Off(TEXT("s47.body.Nosebleed"),0);Check(O.TakeSampleAt(0,0,Words)==0,TEXT("N-73: with s47.body.Nosebleed 0 the bleed is no sample"));}
   O.Stop();
+ }
+ { // N-88 (s47.body.HairOut): the hair where the head lay, for 60 h; cut or shed at the bench through N-74's one-per-night gate
+  const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
+  const FSwitchScope On(TEXT("s47.body.HairOut"),1);
+  const S47J::FObj KeepBook=S47UfoTropes::SaveRetrace();
+  const double Tk=Night3+23*3600.;
+  const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk));
+  FString Words;
+  FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=3;
+  S.WorldClock=Tk+3600.;
+  S.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+  const int32 Blood=S.TakeSampleAt(0,0,Words);
+  S.WorldClock=Tk+20*3600.; // the blood is gone from under the nose (8 h), the hair is not (60 h)
+  const int32 Hair=S.TakeSampleAt(0,0,Words),Again=S.TakeSampleAt(0,0,Words);
+  const FS47FieldSamples::FSample* HS=S.Samples.Find(Hair);
+  Check(Blood>0&&Hair>0&&Again==0&&HS&&HS->Kind==EKind::Hair&&HS->Trace==ETrace::Taken&&HS->Ref==TakenKey&&S.Samples.Find(Blood)->Kind==EKind::Blood,TEXT("N-88: after a taking the blood goes first, and after 8 h the hair is still a jar of its own, once"));
+  S.WorldClock=Tk+59*3600.;FS47FreeformSession Late(nullptr);Late.Begin(nullptr);Late.TestLiveRules();Late.DayNumber=5;Late.WorldClock=Tk+59*3600.;
+  Late.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+  const bool bIn59=Late.TakeSampleAt(0,0,Words)>0;
+  FS47FreeformSession Gone(nullptr);Gone.Begin(nullptr);Gone.TestLiveRules();Gone.DayNumber=6;Gone.WorldClock=Tk+61*3600.;
+  Gone.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+  Check(bIn59&&Gone.TakeSampleAt(0,0,Words)==0,TEXT("N-88: hair 59 h after the taking is a sample, 61 h after there is none"));
+  S.WorldClock=Tk+21*3600.;S.JarsForBench();
+  const int32 ReadNight=NightOf(S.WorldClock);
+  const bool bWantCut=HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight));
+  S.ReadJar(Hair,Words);
+  HS=S.Samples.Find(Hair);
+  Check(HS&&HS->bCut==bWantCut&&(!bWantCut||!S47UfoTropes::OneGateOn()||S47UfoTropes::StudyTaken(ReadNight))&&S.FindingText(FString::Printf(TEXT("sample-read.jar%d"),Hair)).Contains(bWantCut?TEXT("Cut, not fallen out"):TEXT("Shed at the root")),
+   TEXT("N-88: the bench reads the hair cut on a night free for a study and takes the night, else shed (the one-per-night gate)"));
+  // a night already had gives the usual reading, and the gate's own switch decides it: the bench never reads two cuts on one night
+  S47UfoTropes::NoteWatched(ReadNight,TEXT("self-test"));
+  FS47FieldSamples Two;const int32 T1=Two.Take(EKind::Hair,ETrace::Taken,TEXT("taken-3-9"),FString(),TEXT("x"),0,0,Tk,3);
+  FS47FreeformSession G(nullptr);G.Begin(nullptr);G.TestLiveRules();G.DayNumber=3;G.WorldClock=Tk+22*3600.;G.Samples=Two;G.JarsForBench();
+  G.ReadJar(T1,Words);
+  const FS47FieldSamples::FSample* GS=G.Samples.Find(T1);
+  Check(GS&&GS->bCut==HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight))&&(S47UfoTropes::OneGateOn()?!GS->bCut:true),TEXT("N-88: on a night already had (N-74) the hair reads shed"));
+  const int32 HairWakeNight=3;
+  Check(HairWakeDue(true,HairWakeNight,HairWakeNight+1,0,6*3600.)&&HairWakeDue(true,HairWakeNight,HairWakeNight+2,0,6*3600.)&&!HairWakeDue(true,HairWakeNight,HairWakeNight+3,0,6*3600.)&&!HairWakeDue(true,HairWakeNight,HairWakeNight,0,6*3600.)
+   &&!HairWakeDue(true,HairWakeNight,HairWakeNight+1,HairWakeNight,6*3600.)&&!HairWakeDue(true,HairWakeNight,HairWakeNight+1,0,600.)&&!HairWakeDue(false,HairWakeNight,HairWakeNight+1,0,6*3600.)&&!HairWakeDue(true,0,2,0,6*3600.),
+   TEXT("N-88: the wake line comes once per taking, after a real sleep, night +1 or +2, and not with the switch at 0"));
+  S47UfoTropes::LoadRetrace(KeepBook);
+  S.Stop();Late.Stop();Gone.Stop();G.Stop();
  }
  { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 16:00 (LOOP-R3A-20261116, was 18:00)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=15*3600.;

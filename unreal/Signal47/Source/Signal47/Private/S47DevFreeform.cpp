@@ -4,6 +4,8 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "S47Aftermath.h"
+#include "S47FieldSamples.h"
+#include "S47Nosebleed.h"
 #include "S47AlienAgenda.h"
 #include "S47UfoTropes.h"
 #include "S47Dossier.h"
@@ -1400,6 +1402,19 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
  {
   const bool bOk=S47UfoTropes::PlaceLeanNow(M);
   Tell(bOk,bOk?TEXT("The place is 1.5 km south-west for ten minutes. Hold the magnetometer, or drive: the needle leans there within 25 s."):TEXT("Nothing: the switch is 0, or no road place here"),8);
+ });
+ // N-88 (s47.body.HairOut): hair where the head lay; a jar of it; cut or shed at the bench; Dr. Ward's question
+ E.AddFreeform(G,TEXT("Body: hair where the head lay (N-88)"),TEXT("as if taken last night: the wake-up line now, a hair jar in the kit for 60 h, the bench reads it cut (night free for a study, N-74) or shed, and Dr. Ward asks who cut it. Use Taken: waking in town, then take a sample, put the jar on the TEST LAB bench"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath||!F->IndoorDread){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47Samples::HairOn()){Tell(false,TEXT("s47.body.HairOut is 0"));return;}
+  const double Clock=F->Clock();
+  if(F->Aftermath->TakenOn()<=0)F->Aftermath->AfterTaken(0,Clock-86400.);
+  const FString Key=FString::Printf(TEXT("taken-%d-%d"),F->Day(),int32(Clock-86400.)); // as if taken a day ago: its hair is still on the pillow and in the kit
+  if(!F->HasFinding(Key))F->RecordEvidence(Key,S47Nosebleed::Line());
+  F->IndoorDread->DevHairWake();
+  F->IndoorDread->Slept(6*3600.);
+  Tell(true,FString::Printf(TEXT("Taken %d nights ago. The sample kit now takes hair as well as blood (60 h). Bench: %s."),FMath::Max(0,FS47FreeformSession::NightOf(Clock)-F->Aftermath->TakenOn()),S47UfoTropes::StudyTaken(FS47FreeformSession::NightOf(Clock))?TEXT("shed (tonight is had)"):TEXT("cut (takes the night)")),8);
  });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
