@@ -2395,6 +2395,14 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			Check(bShown, TEXT("N-78 map dot: shown from 06:00 the morning after the night it was read, never before, never without a night"));
 			Check(bCount && bSpent && bSwitch && bNeeds, TEXT("N-78 map dot: two unvisited reads end the map reading, a visited mark does not reset the count, the hive's own dot is no read; s47.hive.MapDot 0 or ReadsMap 0 never ends it"));
 			Check(bHabitPlace && bSame && Junk.Num() == 1, TEXT("N-78 map dot: the habit spot gives a place as a mark does; the reads survive save and load (and bad numbers are dropped)"));
+			// the habit skips home: with the most used spot at SARO, the second is chosen; with none fitting, none
+			TArray<S47DreadHaunt::FSpot> Sp; S47DreadHaunt::FSpot Sa, Sb, Sc; Sa.Area = TEXT("a"); Sa.Secs = 900.; Sa.CX = 0; Sb.Area = TEXT("b"); Sb.Secs = 400.; Sb.CX = 1; Sc.Area = TEXT("c"); Sc.Secs = 50.; Sc.CX = 2;
+			Sp.Add(Sb); Sp.Add(Sa); Sp.Add(Sc);
+			FVector2D Pk = FVector2D::ZeroVector;
+			const bool bFirst = S47DreadHaunt::PickHabit(Sp, [](const S47DreadHaunt::FSpot& S, FVector2D& O) { O = FVector2D(S.CX, 0.); return true; }, Pk) && Pk.X == 0.;
+			const bool bSecond = S47DreadHaunt::PickHabit(Sp, [](const S47DreadHaunt::FSpot& S, FVector2D& O) { O = FVector2D(S.CX, 0.); return S.Area != TEXT("a"); }, Pk) && Pk.X == 1.; // (the one at SARO skipped: the next best)
+			const bool bNoneFit = !S47DreadHaunt::PickHabit(Sp, [](const S47DreadHaunt::FSpot&, FVector2D&) { return false; }, Pk); // (50 s is no habit either)
+			Check(bFirst && bSecond && bNoneFit, TEXT("N-78 map dot: the habit is the most used spot that is not SARO's or the station's core and is inside the rim; the second when the first is home"));
 			Check(bWords, TEXT("N-78 map dot: the map's line has no banned word and no 47"));
 		}
 	}

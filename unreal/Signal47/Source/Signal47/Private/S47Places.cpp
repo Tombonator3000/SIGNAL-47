@@ -625,7 +625,7 @@ S47J::FObj FS47Places::WriteFix(const FBearing& B)
 }
 void FS47Places::Begin(const S47J::FObj& Saved)
 {
- Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();MarkNights.Reset();PencilNight=0;PencilAct.Reset();PencilPlace.Reset();Reads.Reset();ReadsIn=0;
+ Stop();Life=MakeShared<uint8>(0);HeardOf.Reset();Fixes.Reset();LastFixDay=0;NeedleIn=0;Marks.Reset();MarkNights.Reset();PencilNight=0;PencilAct.Reset();PencilPlace.Reset();Reads.Reset();ReadsIn=0;SeenNight=0;
  bWideSaid=S47J::Bool(Saved,TEXT("wideSaid"));WideKey.Reset();WideIn=0; // PLAYTEST-20261115
  MissCount=FMath::Clamp(S47J::Int(Saved,TEXT("misses")),0,S47PhotoLoop::MostMisses); // PHOTO-LOOP-20261122 (an older save: none)
  bXCircled=S47J::Bool(Saved,TEXT("xcircled")); // FELT-0212 (an older save: from its bearings, below)
@@ -745,6 +745,7 @@ bool FS47Places::NoteRead(int32 Night,const FVector2D& At,bool bOwn)
  if(Night<1||!FMath::IsFinite(At.X)||!FMath::IsFinite(At.Y))return false;
  for(const FRead& R:Reads)if(R.Night==Night&&R.bOwn==bOwn)return false;
  FRead R;R.Night=Night;R.At=At;R.bOwn=bOwn;
+ if(!bOwn&&SeenNight==Night&&FVector2D::Distance(SeenAt,At)<1.)R.bVisited=true; // N-78: the visit came before the read was noted
  if(Reads.Num()>=MaxReads)Reads.RemoveAt(0);
  Reads.Add(R);
  if(M)M->RequestAutosave();
@@ -761,16 +762,21 @@ void FS47Places::MarkDots(TArray<FS47MapNote>& Notes,int32 Night,double Hour) co
 }
 void FS47Places::StepReads(double Dt)
 {
- // N-78: once a second, a read mark of tonight is visited when the player comes within VisitM of it, on foot or at the wheel
- ReadsIn-=Dt;if(ReadsIn>0||Reads.IsEmpty()||!M||!M->Freeform)return;ReadsIn=1.;
- const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
- double Px=0,Pz=0,Hd=0;FString Area;bool bWheel=false;bool bHave=false;
+ // N-78: once a second, from 19:00, the player within VisitM of a mark of tonight that is (or is to be) read: remembered as a visit, so one made before the read was noted counts
+ ReadsIn-=Dt;if(ReadsIn>0||!M||!M->Freeform||!S47Crosstalk::MapDotOn())return;ReadsIn=1.;
+ const double Clock=M->Freeform->Clock();const int32 Night=FS47FreeformSession::NightOf(Clock);
+ if(FS47Happenings::NightHour(Clock)<19.)return;
+ double Px=0,Pz=0,Hd=0;FString Area;bool bWheel=false;
+ if(!S47FieldMap::Me(M,Px,Pz,Hd,Area,bWheel))return;
+ const FVector2D Me(Px,Pz);
  for(FRead& R:Reads)
  {
   if(R.bOwn||R.bVisited||R.Night!=Night)continue;
-  if(!bHave){bHave=S47FieldMap::Me(M,Px,Pz,Hd,Area,bWheel);if(!bHave)return;}
-  if(FVector2D::Distance(FVector2D(Px,Pz),R.At)<=VisitM){R.bVisited=true;UE_LOG(LogTemp,Display,TEXT("S47: crosstalk: the player came within %.0f m of a read mark (night %d)"),VisitM,Night);M->RequestAutosave();}
+  if(FVector2D::Distance(Me,R.At)<=VisitM){R.bVisited=true;UE_LOG(LogTemp,Display,TEXT("S47: crosstalk: the player came within %.0f m of a read mark (night %d)"),VisitM,Night);M->RequestAutosave();}
  }
+ // a mark not yet read tonight: a visit before the read is noted is kept (Seen), applied by NoteRead
+ FVector2D Newest;int32 MarkNight=0;
+ if(LatestPencil(Newest,MarkNight)&&FVector2D::Distance(Me,Newest)<=VisitM){SeenNight=Night;SeenAt=Newest;}
 }
 bool FS47Places::LatestPencil(FVector2D& At,int32& Night) const
 {
@@ -786,6 +792,7 @@ int32 FS47Places::NearestMark(double X,double Z) const
 bool FS47Places::MoveMark(int32 Index,FVector2D Road)
 {
  if(!Marks.IsValidIndex(Index)||!FMath::IsFinite(Road.X)||!FMath::IsFinite(Road.Y)||!S47OpenLand::InRim(Road.X,Road.Y))return false;
+ for(FRead& R:Reads)if(!R.bOwn&&FVector2D::Distance(R.At,Marks[Index])<1.)R.At=Road; // N-78: the dot follows the mark that moved
  Marks[Index]=Road;if(MarkNights.IsValidIndex(Index))MarkNights[Index]=0; // N-67: a mark carried off is no longer the player's hand
  UE_LOG(LogTemp,Display,TEXT("S47: map mark %d moved to %.0f %.0f"),Index+1,Road.X,Road.Y);
  if(M)M->RequestAutosave();

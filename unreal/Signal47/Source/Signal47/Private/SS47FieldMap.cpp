@@ -888,10 +888,11 @@ TArray<FString> S47FieldMap::Description(const FS47MapView& V)
 	for (const FS47MapJob& Job : S47FieldMapLocal::DoneJobs(V)) Struck.Add(Job.Text);
 	if (Struck.Num()) Said.Add(TEXT("Struck through, done today: ") + FString::Join(Struck, TEXT("; ")) + TEXT("."));
 	{
-		int32 Own = 0; bool bDot = false;
-		for (const FS47MapNote& N : V.Notes) { Own += N.N > 0 ? 1 : 0; bDot |= N.bRead; }
+		int32 Own = 0; bool bDot = false, bOwnDot = false;
+		for (const FS47MapNote& N : V.Notes) { Own += N.N > 0 ? 1 : 0; bDot |= N.bRead && N.N > 0; bOwnDot |= N.bRead && N.N <= 0; }
 		if (Own) Said.Add(FString::Printf(TEXT("Your own marks: %d."), Own));
 		if (bDot) Said.Add(TEXT("One of them has a dot you did not make.")); // N-78
+		if (bOwnDot) Said.Add(TEXT("A dot where you did not mark anything."));
 	}
 	return Said;
 }

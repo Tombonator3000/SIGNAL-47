@@ -464,7 +464,7 @@ private:
  TArray<int32> MarkNights;
  int32 PencilNight=0;FString PencilAct,PencilPlace;
  TArray<FRead> Reads; // N-78
- double ReadsIn=0;
+ double ReadsIn=0;int32 SeenNight=0;FVector2D SeenAt=FVector2D::ZeroVector; // N-78 (not saved: a visit is looked for again each second)
  void StepReads(double Dt);
  TSharedPtr<uint8> Life;
  TWeakObjectPtr<AS47Web> Scene;
