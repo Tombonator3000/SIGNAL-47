@@ -2,6 +2,7 @@
 #include "S47FarmHouse.h"
 #include "S47FarmSite.h"
 #include "S47FarmWorld.h"
+#include "S47GreyErrand.h"
 #include "S47OpenLand.h"
 #include "S47RoadTerrain.h"
 #include "S47Three.h"
@@ -193,7 +194,34 @@ TArray<S47HoofPrints::FHoof> S47HoofPrints::HoofTrail(int32 Seed,bool bBack)
 
 TArray<S47HoofPrints::FHoof> S47HoofPrints::PrintsOf(ELook Look,int32 Seed,bool bBack)
 {
- return Look==ELook::Claw?ClawTrail():Look==ELook::Trail?HoofTrail(Seed,bBack):Layout(Seed);
+ return Look==ELook::Claw?ClawTrail():Look==ELook::Trail?HoofTrail(Seed,bBack):Look==ELook::Bare?BareTrail(8,Seed):Layout(Seed);
+}
+
+// ---------- MISSED-PRINTS-20261205 ----------
+TArray<S47HoofPrints::FHoof> S47HoofPrints::BareTrail(int32 Count,int32 Seed)
+{
+ TArray<FHoof> Out;
+ FRandomStream R(Seed);
+ const double Side0=R.FRand()<.5?-1.:1.;
+ for(int32 I=0;I<FMath::Clamp(Count,0,32);++I)
+ {
+  FHoof H;
+  const double Side=(I%2==0)?Side0:-Side0;
+  H.At=FVector2D(Side*BareHalfWidthM+R.FRandRange(-.025,.025),I*BareStepM+R.FRandRange(-.06,.06));
+  if(I==0)H.At=FVector2D(Side*BareHalfWidthM,0); // the front one exactly at its place (the one a cast is poured in)
+  H.Heading=Side*.05+R.FRandRange(-.07,.07); // the toes a little out, toward -z
+  H.Scale=BareLongM/(CardM*BareFootOfCard)*R.FRandRange(.97,1.03);
+  H.Fade=I==0?1.:FMath::Clamp(.95-.035*I+R.FRandRange(-.06,.06),.6,1.);
+  Out.Add(H);
+ }
+ return Out;
+}
+FColor S47HoofPrints::BareTexel(double U,double V)
+{
+ // the bare print's card is half as wide as it is long: drawn across the middle half of the square card, its length the card's
+ const double Ub=.5+(U-.5)*(S47GreyErrand::PrintCardLongM/S47GreyErrand::PrintCardWideM);
+ if(Ub<0||Ub>1)return FColor(255,255,255,0);
+ return S47GreyErrand::BarePrintTexel(Ub,V);
 }
 
 // ---------- CODEX-TRACKS-20261122 ----------
@@ -217,7 +245,7 @@ double S47HoofPrints::PhotoMask(double U,double V)
  return 1.-FMath::SmoothStep(.3,.47,R);
 }
 bool S47HoofPrints::CodexOn(){return S47HoofPrintsLocal::CvCodexTracks.GetValueOnGameThread()!=0;}
-bool S47HoofPrints::CodexWanted(ELook Look){return Look!=ELook::Herd&&CodexOn();}
+bool S47HoofPrints::CodexWanted(ELook Look){return (Look==ELook::Claw||Look==ELook::Trail)&&CodexOn();} // (MISSED-PRINTS: never Bare)
 UTexture2D* S47HoofPrints::CodexMap(bool bClaw)
 {
  S47HoofPrintsLocal::FSheet& S=S47HoofPrintsLocal::Sheet(bClaw);
@@ -241,7 +269,7 @@ UTexture2D* FS47HoofPrintCards::MapFor()
  for(int32 Yp=0;Yp<MapH;++Yp)for(int32 Xp=0;Xp<MapW;++Xp)
  {
   const double U=(Xp+.5)/MapW,V=(Yp+.5)/MapH;
-  Px[Yp*MapW+Xp]=Look==ELook::Claw?ClawTexel(U,V):Texel(U,V);
+  Px[Yp*MapW+Xp]=Look==ELook::Claw?ClawTexel(U,V):Look==ELook::Bare?BareTexel(U,V):Texel(U,V);
  }
  void* Data=T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE);
  FMemory::Memcpy(Data,Px.GetData(),Px.Num()*sizeof(FColor));
@@ -308,7 +336,7 @@ void FS47HoofPrintCards::Show(AActor* Owner,const FString& Key,const FVector& Ce
   return;
  }
  if(For.Get()!=Owner){Cards.Reset();Map.Reset();Mask.Reset();For=Owner;}
- const TArray<FHoof> All=PrintsOf(Look,Seed,bBack);
+ const TArray<FHoof> All=Look==ELook::Bare?Own:PrintsOf(Look,Seed,bBack);
  const FQuat Turn=S47Three::Euler(0,Yaw,0);
  // the desert's sand under the cows (S47GreyErrand's tone for SARO's yard sand)
  const FLinearColor Sand(.47f,.34f,.24f);
@@ -318,10 +346,11 @@ void FS47HoofPrintCards::Show(AActor* Owner,const FString& Key,const FVector& Ce
  Used=0;
  for(const FHoof& H:All)
  {
-  UStaticMeshComponent* C=Card(Owner,Used);
-  if(!C)break;
   FVector At=Center+Turn.RotateVector(FVector(H.At.X,0,H.At.Y));
   const double Fl=Floor?Floor(At.X,At.Z):NAN;
+  if(Look==ELook::Bare&&!FMath::IsFinite(Fl))continue; // MISSED-PRINTS-20261205: no ground under it, no print
+  UStaticMeshComponent* C=Card(Owner,Used);
+  if(!C)break;
   At.Y=(FMath::IsFinite(Fl)?Fl:Center.Y)+(bTrail?.012:.004);
   FVector Up=FVector::UpVector;
   if(bTrail&&Floor&&FMath::IsFinite(Fl))

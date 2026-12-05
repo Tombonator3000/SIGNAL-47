@@ -2,6 +2,7 @@
 #include "S47Rumble.h"
 #include "S47Arroyo.h"
 #include "S47CowTracks.h"
+#include "S47MissedPrints.h"
 #include "S47EventPlaces.h"
 #include "S47FarmSite.h"
 #include "S47FieldPay.h"
@@ -804,6 +805,7 @@ void S47PlasterCast::GroundHere(US47Main* M,TArray<S47Cast::FGround>& Out)
  if(F->FarmSite)F->FarmSite->CastGround(Out);
  // COW-TRACKS-20261122: the cows' trails by the herd and at the waters, and the claw trail up out of the arroyo
  S47CowTracks::CastGround(M,Out);
+ S47MissedPrints::CastGround(M,Out); // MISSED-PRINTS-20261205 (N-46): the prints of what the player did not see
  if(S47CowTracks::Enabled()&&F->Director&&F->Director->Mission())if(const FS47MissionArroyo* A=F->Director->Mission()->ArroyoMission())A->CastGround(Out);
  const FVector Me(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z);
  Out.RemoveAll([&Me](const S47Cast::FGround& G){return G.Ref.IsEmpty()||G.Shape==S47Cast::EShape::None||G.At.ContainsNaN()||FMath::Abs(G.At.Y-Me.Y)>2.;});
