@@ -42,6 +42,9 @@
 #include "UObject/UObjectIterator.h"
 
 #include "HAL/IConsoleManager.h"
+
+// N92-NIGHT-CLOUD-LIGHT-20261205 (S47Clouds.cpp): the way to the moon's disc as drawn, handed to the clouds' moon light each frame.
+void S47SetCloudMoonDir(const FVector& ToMoon, bool bUp);
 namespace S47WorldLifeMoon
 {
 	// MOON-20261108, for before-and-after pictures: 0 the night as it was before the moon (the same light every night, no disc).
@@ -416,6 +419,8 @@ void US47WorldLife::Step(double Dt)
 	// the painted horizon: the area's air, the land where it ends, the lit places' glow where they are from here
 	Backdrop->Update(*Sky, FogC, W->FogDensity, Area == TEXT("roswell"), Cam.Pos.Y - GroundUnder(Cam.Pos), SkyPlaces(), Cam.Pos, Yaw);
 	Sky->Draw(Cam.Pos, Yaw);
+	// N92-NIGHT-CLOUD-LIGHT-20261205 (s47.clouds.NightLit): the clouds' moon light from the disc as drawn (S47Clouds.cpp; used next frame)
+	{ FVector ToMoon = FVector::ZeroVector; const bool bDisc = Sky->MoonWorldDir(ToMoon); S47SetCloudMoonDir(ToMoon, bDisc); }
 	// ext.update, yard.update, annex.update ...: the glows' blink (glow.update(t)), on main.ts's t
 	W->UpdateGlows(T);
 	// room.updateOutside (the control room's windows on the ground, as bright as its ceiling), and the
@@ -847,6 +852,12 @@ void US47WorldLife::PassageStep(double Dt)
 // glow on the clouds, 0..1, held off at night with bNightGate (s47.clouds.NightGlowFix); the clouds' moon light at full night against the old 0.3.
 float S47CloudGlowAt(const FVector& SunDirection, float Daylight, float Evening, float Sun, bool bNightGate);
 float S47CloudMoonPhase(float SkyMoon, float Daylight, float Evening, bool bOn);
+// N92-NIGHT-CLOUD-LIGHT-20261205 (S47Clouds.cpp, s47.clouds.NightLit): how far into the night, the clouds' night floor and moon-lit body as
+// multiples of the night's own ambient, the way the moon's light travels from the way to its disc (S47SetCloudMoonDir: at the top).
+float S47NightCloudNightK(float Dawn);
+float S47NightCloudFloorK(float Dawn, bool bOn);
+float S47NightCloudMoonBodyK(float SkyMoon, float Dawn, float Deck, bool bOn);
+FVector S47NightCloudMoonTravel(const FVector& ToMoon);
 
 bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 {
@@ -995,6 +1006,34 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 			&& S47CloudMoonPhase(1.f, 0.f, 0.f, true) == 1.f && Ramp > .4f && Ramp < .6f
 			&& S47CloudMoonPhase(NoMoon, .25f, 0.f, true) == 1.f && S47CloudMoonPhase(NoMoon, .3f, .3f, true) == 1.f && S47CloudMoonPhase(NoMoon, 0.f, 0.f, false) == 1.f,
 			FString::Printf(TEXT("night clouds: the moon light follows the moon at night (none %.2f -> 0, full high %.2f -> %.2f, a half moon 1), ramped in from the dusk (%.2f at daylight .1), as before by day"), NoMoon, FullHigh, MoonMax, Ramp));
+		// N92-NIGHT-CLOUD-LIGHT-20261205 (s47.clouds.NightLit): the pure mapping, in named parts. The values are the cvars' (defaults: floor 10,
+		// body 6); each check holds for any non-negative setting.
+		{
+			const IConsoleVariable* FloorCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.clouds.NightFloor"));
+			const IConsoleVariable* BodyCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.clouds.NightMoonBody"));
+			const float FloorWant = FMath::Max(0.f, FloorCv ? FloorCv->GetFloat() : 10.f), BodyWant = FMath::Max(0.f, BodyCv ? BodyCv->GetFloat() : 6.f);
+			const float HalfHigh = S47Weather::MoonLight(S47Weather::FMoon{ 7.4, .5, 180, 60 }), Crescent = S47Weather::MoonLight(S47Weather::FMoon{ 3.7, .25, 180, 60 });
+			const float FullLow = S47Weather::MoonLight(S47Weather::FMoon{ 14.8, 1, 180, 5 });
+			// a: the floor: whole at full night, none from daylight .2, half way at .1, none with the switch off
+			Check(FMath::IsNearlyEqual(S47NightCloudFloorK(0.f, true), FloorWant, 1e-4f) && S47NightCloudFloorK(.2f, true) == 0.f && S47NightCloudFloorK(1.f, true) == 0.f
+				&& FMath::IsNearlyEqual(S47NightCloudFloorK(.1f, true), FloorWant * .5f, 1e-4f) && S47NightCloudFloorK(0.f, false) == 0.f,
+				FString::Printf(TEXT("night clouds lit a: the skyglow floor x%.1f at full night, %.1f at daylight .1, none by day or switched off"), S47NightCloudFloorK(0.f, true), S47NightCloudFloorK(.1f, true)));
+			// b: the moon-lit body by phase: none with no moon, rising crescent < half < full, the whole at a full moon high, none on the deck
+			const float BNone = S47NightCloudMoonBodyK(NoMoon, 0.f, 0.f, true), BCres = S47NightCloudMoonBodyK(Crescent, 0.f, 0.f, true);
+			const float BHalf = S47NightCloudMoonBodyK(HalfHigh, 0.f, 0.f, true), BFull = S47NightCloudMoonBodyK(FullHigh, 0.f, 0.f, true);
+			Check(BNone == 0.f && FMath::IsNearlyEqual(BFull, BodyWant, 1e-3f) && (BodyWant == 0.f || (BCres > 0.f && BCres < BHalf && BHalf < BFull))
+				&& FMath::IsNearlyEqual(BHalf, BodyWant / MoonMax, 1e-3f) && S47NightCloudMoonBodyK(FullHigh, 0.f, 1.f, true) == 0.f && S47NightCloudMoonBodyK(FullHigh, 0.f, 0.f, false) == 0.f,
+				FString::Printf(TEXT("night clouds lit b: the moon-lit body by phase: none %.2f, crescent %.2f, half %.2f, full high %.2f (want %.2f), none on the evening deck or switched off"), BNone, BCres, BHalf, BFull, BodyWant));
+			// c: by height: a full moon low gives less than high, below the horizon none; by day none
+			const float BLow = S47NightCloudMoonBodyK(FullLow, 0.f, 0.f, true), BDown = S47NightCloudMoonBodyK(S47Weather::MoonLight(S47Weather::FMoon{ 14.8, 1, 180, -10 }), 0.f, 0.f, true);
+			Check(BLow < BFull && BDown == 0.f && S47NightCloudMoonBodyK(FullHigh, .2f, 0.f, true) == 0.f,
+				FString::Printf(TEXT("night clouds lit c: the moon-lit body by height: full high %.2f, at 5 degrees %.2f, under the horizon %.2f, none by day"), BFull, BLow, BDown));
+			// d: the light travels from the disc: down and away from it when high, held at 2 degrees when low, nothing with no disc
+			const FVector High = S47NightCloudMoonTravel(FVector(0.f, .6f, .8f)), Low = S47NightCloudMoonTravel(FVector(1.f, 0.f, -.2f));
+			Check(High.Equals(FVector(0.f, -.6f, -.8f), 1e-4f) && FMath::IsNearlyEqual(float(Low.Z), -FMath::Sin(FMath::DegreesToRadians(2.f)), 1e-4f) && Low.X < -.99f
+				&& FMath::IsNearlyEqual(float(Low.Size()), 1.f, 1e-4f) && S47NightCloudMoonTravel(FVector::ZeroVector).IsZero() && S47NightCloudMoonTravel(FVector(0.f, 0.f, -1.f)).IsZero(),
+				FString::Printf(TEXT("night clouds lit d: the moon light travels from the disc (high %s, low %s, held at 2 degrees)"), *High.ToCompactString(), *Low.ToCompactString()));
+		}
 	}
 	{
 		// The land's light with the sun down: rising and falling without a jump, whole at dusk, and nothing at all by day or at night.
