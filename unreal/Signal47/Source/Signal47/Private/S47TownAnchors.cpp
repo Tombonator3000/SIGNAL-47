@@ -8,11 +8,13 @@
 #include "S47Freeform.h"
 #include "S47FxLift.h"
 #include "S47Happenings.h"
+#include "S47IndoorAudio.h"
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Motel.h"
 #include "S47OpenLand.h"
 #include "S47PhotoGaze.h"
+#include "S47RoomTone.h"
 #include "S47Three.h"
 #include "S47TownDay.h"
 #include "S47Townsfolk.h"
@@ -35,6 +37,8 @@ namespace S47TownAnchorsLocal
 	TAutoConsoleVariable<int32> CvWitness17(TEXT("s47.town.Witness17"), 1, TEXT("N-17 (NETTENE night 17, KRITIKK 3.3): 1 on night 17, while town:gas_forecourt's light is up, the attendant walks out to the pumps and stands under it; seen 2 s from the diner's lot, the light sinks, a beam, and he is gone (FS47Townsfolk::Vanish, back on day 19: the week-three case lands on night 18; his counter the day after a note on the door). Not seen: only the light. Refused while anyone else in town is gone (logged). 0: the act exactly as before."));
 
 	TAutoConsoleVariable<int32> CvWitness17Lit(TEXT("s47.town.Witness17Lit"), 1, TEXT("N-49 (d269 picture 05: dark spheres by a lamp post, no light on the ground, no man to be seen): 1 the night-17 witness is lit for the eye: the craft over the pumps is the disc body, larger, its lamps and underside full, a warm light under its belly lighting its hull and the canopy roof; from the moment it shows, its cone stands down onto the pumps at half strength and a cold pool of light lies on the ground round the attendant under the canopy (his shadow in it), full when it takes him. 0: the look as before (the beam only at the taking, no pool, the body as the seed picks it)."));
+
+	TAutoConsoleVariable<int32> CvRefuge29(TEXT("s47.town.Refuge29"), 1, TEXT("N-52 (NETTENE night 29, a refuge with a reason): 1 on night 29, while the marquee's light is up and the player is inside the Plaza cinema, nobody is taken (FS47Taken::Gate, CrewAwayRefuses) and the marquee's three lights hold outside its doors, slow and low, away from the player and never in the marquee's light; they linger before the doors on each pass, and as the player nears the glass they stop before the doors, come in, sink to eye height and brighten. Out before 04:00: normal rules at once, the ring closes 20 m in toward the doors, then rises. 0: the act and the gate exactly as before."));
 
 	// ANKERPUNKTER 3.4, in its order. Road-local metres (x east, z south); Up over what is under the Stage.
 	const FDef TownDefs[] = {
@@ -118,6 +122,10 @@ namespace S47TownAnchorsLocal
 		bool bForced = false;
 		TWeakObjectPtr<UPointLightComponent> Pool;
 		TWeakObjectPtr<USpotLightComponent> Belly; // (review: a short spot aimed up at the hull, never into the canopy or the shop)
+		// N-52 (s47.town.Refuge29): night 29's hold outside the cinema's doors, and the closing in once the player steps out
+		bool bHold = false, bClosing = false, bLeanSaid = false, bHeldLook = false; // (bHeldLook: once held, its look to the end, rising too)
+		double HoldBase = 0, HoldUp = -1, Lean = 0, CloseAge = 0;
+		FVector HoldAway = FVector::ZeroVector; // the player's feet inside (the ring keeps to the far side of the doors from them)
 	};
 	FAct& Act() { static FAct A; return A; }
 	struct FSession
@@ -137,6 +145,17 @@ namespace S47TownAnchorsLocal
 		const double Now = FPlatformTime::Seconds();
 		if (Now - S.IndoorsAt >= 1.) { S.IndoorsAt = Now; S.bIndoors = M && M->Player && S47FarmAnchors::IndoorsAt(M, FVector(M->Player->Pos.X, M->Player->FloorY, M->Player->Pos.Z)); }
 		return S.bIndoors;
+	}
+	// N-52: the player inside the Plaza cinema: its footprint or the room probe's Cinema, and a roof over them
+	bool InCinemaAt(US47Main* M, double Rx, double Rz)
+	{
+		if (!InCinemaBox(Rx, Rz) && S47RoomTone::ForRoom(S47IndoorAudio::LastProbe().Room) != S47RoomTone::EBuilding::Cinema) return false;
+		return IndoorsNow(M);
+	}
+	double BearingDeg(const FVector& From, const FVector& To)
+	{
+		const FVector2D D(To.X - From.X, To.Z - From.Z);
+		return D.IsNearlyZero() ? 0. : FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
 	}
 	// (review) never shown with the player nearer its Stage than SeeMin (road-local, flat)
 	bool FarEnough(const FAnchor& A, const FDef& D, double Rx, double Rz) { return FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(A.StageX, A.StageZ)) >= D.SeeMin; }
@@ -668,6 +687,42 @@ namespace S47TownAnchorsLocal
 		}
 		case EAct::MarqueeRound:
 		{
+			// N-52 (s47.town.Refuge29): held outside the cinema's doors while the player is inside; stepped out, closing in on the doors
+			if (A.bHeldLook)
+			{
+				const FVector2D FromAway(A.Stage.X - A.HoldAway.X, A.Stage.Z - A.HoldAway.Z);
+				const double Target = FromAway.Size() > .3 ? FMath::RadiansToDegrees(FMath::Atan2(FromAway.Y, FromAway.X)) : A.HoldBase;
+				const double Turn = FMath::FindDeltaAngleDegrees(A.HoldBase, Target);
+				A.HoldBase += FMath::Clamp(Turn, -HoldTurnDegPerS * Dt, HoldTurnDegPerS * Dt);
+				const bool bRound = FMath::Abs(Turn) > 30; // (still coming round the building: high, over its roof)
+				const double ToDoor = FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(A.Stage.X, A.Stage.Z));
+				const double LeanWant = A.bHold && !bRound ? RefugeLean(ToDoor) : 0.;
+				A.Lean += (LeanWant - A.Lean) * FMath::Min(1., Dt * (LeanWant > A.Lean ? 2.5 : 1.));
+				// the arc: slow, lingering in the band before the doors; attended, drawn to the doors' middle and still
+				const double Linger = .25 + .75 * FMath::SmoothStep(0., HoldLingerDeg, FMath::Abs(A.ArcDeg));
+				A.ArcDeg += A.ArcDir * HoldArcDegPerS * Linger * (1. - A.Lean) * Dt;
+				if (A.ArcDeg > HoldArcDeg) A.ArcDir = -1; // (turned back, never snapped: the round's arc is wider than the hold's)
+				if (A.ArcDeg < -HoldArcDeg) A.ArcDir = 1;
+				A.ArcDeg -= A.ArcDeg * FMath::Min(1., Dt * 1.2 * A.Lean);
+				const double Want = A.bClosing ? CloseRadius(HoldRadius(0.)) : HoldRadius(A.Lean);
+				if (A.RingR < 0) A.RingR = Want;
+				A.RingR += (Want - A.RingR) * FMath::Min(1., Dt * (Want > A.RingR ? 3. : A.bClosing ? .6 : 1.));
+				const double UpWant = bRound ? RingUpM : A.bClosing ? CloseUpM : FMath::Lerp(HoldUpM, HoldUpNearM, A.Lean);
+				if (A.HoldUp < 0) A.HoldUp = UpWant;
+				A.HoldUp += (UpWant - A.HoldUp) * FMath::Min(1., Dt * .8);
+				const double Ground = A.Stage.Y - Def(A.Kind).StageUp;
+				for (int32 I = 0; I < A.Lights.Num(); ++I)
+				{
+					FVector At = RingAtBearing(A.Stage, A.HoldBase, A.ArcDeg, I, A.Lights.Num(), A.RingR, Ground + A.HoldUp + .25 * (1. - A.Lean) * FMath::Sin(A.Age * .9 + I));
+					if (A.Phase == EPhase::Going) At.Y += 8. * A.GoAge * A.GoAge;
+					A.Lights[I]->Position = At; A.Lights[I]->Rotation = FVector(0, A.Age * .5 + I, 0); A.Lights[I]->Apply();
+					if (I == 0) A.Drawn = At;
+				}
+				// attended, brighter and steadier (the breath held); closing, bright
+				const double Lift = A.bClosing ? 1.6 : 1. + HoldBrightK * A.Lean;
+				SetBright(A, 1.1 * FMath::Lerp(Breath, 1., A.Lean) * Lift * In * Out);
+				break;
+			}
 			// round behind the marquee at the edge of its light, ping-pong over the far side; never nearer than RefugeM to it, nor to a
 			// player standing in its light (the ring widens)
 			A.ArcDeg += A.ArcDir * ArcDegPerS * Dt;
@@ -1037,6 +1092,68 @@ bool S47TownAnchors::KeepsRefuge(const FVector& At, const FVector& Marquee, cons
 	return true;
 }
 
+bool S47TownAnchors::Refuge29On() { return S47TownAnchorsLocal::CvRefuge29.GetValueOnGameThread() != 0; }
+
+bool S47TownAnchors::InCinemaBox(double RoadX, double RoadZ)
+{
+	return RoadX >= CinemaMinX && RoadX <= CinemaMaxX && RoadZ >= CinemaMinZ && RoadZ <= CinemaMaxZ;
+}
+
+double S47TownAnchors::RefugeLean(double ToDoorM)
+{
+	if (!FMath::IsFinite(ToDoorM)) return 0;
+	return FMath::SmoothStep(0., 1., FMath::Clamp((HoldNearM - ToDoorM) / (HoldNearM - HoldGlassM), 0., 1.));
+}
+
+double S47TownAnchors::HoldRadius(double Lean) { return FMath::Lerp(RingM, HoldNearRingM, FMath::Clamp(FMath::IsFinite(Lean) ? Lean : 0., 0., 1.)); }
+double S47TownAnchors::CloseRadius(double HeldRadius) { return FMath::Max(CloseMinM, HeldRadius - CloseInM); }
+
+FVector S47TownAnchors::RingAtBearing(const FVector& Centre, double BaseDeg, double ArcDeg, int32 Index, int32 Count, double RadiusM, double UpY)
+{
+	const double Spread = Count > 1 ? (double(Index) - (Count - 1) * .5) * 9. : 0.; // (as RingAt)
+	const double A = FMath::DegreesToRadians(BaseDeg + ArcDeg + Spread);
+	return FVector(Centre.X + FMath::Cos(A) * RadiusM, UpY, Centre.Z + FMath::Sin(A) * RadiusM);
+}
+
+bool S47TownAnchors::RefugeUp(US47Main* M)
+{
+	return S47TownAnchorsLocal::Live(M) && S47TownAnchorsLocal::Session().Refuge.IsValid();
+}
+
+bool S47TownAnchors::InRefuge(US47Main* M)
+{
+	double Rx = 0, Rz = 0;
+	return S47TownAnchorsLocal::Live(M) && S47TownAnchorsLocal::PlayerRoad(M, Rx, Rz) && S47TownAnchorsLocal::InCinemaAt(M, Rx, Rz);
+}
+
+bool S47TownAnchors::DevRefuge(US47Main* M, FString& OutWhy)
+{
+	using namespace S47TownAnchorsLocal;
+	FS47FreeformSession* F = Live(M);
+	if (!F) { OutWhy = TEXT("no Freeform game"); return false; }
+	if (!On() || !Refuge29On()) { OutWhy = TEXT("s47.town.Refuge29 or s47.anchor.Town is 0: the cinema as before"); return false; }
+	const int32 Night = NightNow(M);
+	if (Night != RefugeNight) { OutWhy = FString::Printf(TEXT("this game is on night %d: the refuge is night %d's"), Night, RefugeNight); return false; }
+	const FDef& D = Def(EAnchor::PlazaMarquee);
+	const double H = NightHourOf(HourOf(F->Clock()));
+	if (H < D.FromHour || H >= D.UntilHour) { OutWhy = TEXT("not its hours (22:00 to 04:00)"); return false; }
+	if (!InArea(EAnchor::PlazaMarquee, M->Web->Area())) { OutWhy = TEXT("not in town"); return false; }
+	FAct& A = Act();
+	if (A.Phase != EPhase::None && !(A.Kind == EAnchor::PlazaMarquee && A.Night == Night)) End(M, A, TEXT("F10 asks for the refuge"));
+	Use(EAnchor::PlazaMarquee, F->Seed(), Night);
+	UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: F10 counts the marquee's act as shown tonight (its light up); inside the cinema its lights hold outside the doors"), D.Id);
+	return true;
+}
+
+bool S47TownAnchors::RefugeView(FVector& OutLight, double& OutLean)
+{
+	const S47TownAnchorsLocal::FAct& A = S47TownAnchorsLocal::Act();
+	if (A.Phase != S47TownAnchorsLocal::EPhase::Shown || !A.bHold) return false;
+	OutLight = A.Drawn;
+	OutLean = A.Lean;
+	return true;
+}
+
 bool S47TownAnchors::ShownAt(FVector& Out)
 {
 	const S47TownAnchorsLocal::FAct& A = S47TownAnchorsLocal::Act();
@@ -1112,6 +1229,30 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		else if (!bRefuge && Ss.Refuge.IsValid()) Drop(Ss.Refuge);
 	}
 
+	// N-52 (s47.town.Refuge29): the player inside the cinema under the marquee's light, in its hours
+	const FDef& RefugeDef = Def(EAnchor::PlazaMarquee);
+	const bool bRefugeHours = NightHourOf(Hour) >= RefugeDef.FromHour && NightHourOf(Hour) < RefugeDef.UntilHour;
+	const bool bRefugeLive = Refuge29On() && Night == RefugeNight && bRefugeHours && Ss.Refuge.IsValid();
+	const bool bInRefuge = bRefugeLive && bRoad && InCinemaAt(M, Rx, Rz);
+	// the act over (or never begun this session) when the player goes in: it comes back for the hold (the same act: the book not asked)
+	if (A.Phase == EPhase::None && bInRefuge)
+	{
+		A = FAct();
+		A.Kind = EAnchor::PlazaMarquee; A.Phase = EPhase::Shown; A.Night = Night;
+		const FAnchor& Ra = Get(A.Kind);
+		const FVector Se = S47OpenLand::FromRoad(LegOf(A.Kind, M), Ra.SeatX, Ra.SeatZ);
+		A.Seat = FVector(Se.X, Feet.Y, Se.Z);
+		if (!StagePoint(M, A.Kind, A.Stage)) { A = FAct(); return; }
+		A.Drawn = A.Stage; A.ArcDeg = -HoldArcDeg; A.ArcDir = 1;
+		A.bHold = A.bHeldLook = true; A.HoldAway = Feet; A.HoldBase = BearingDeg(Feet, A.Stage);
+		Build(M, A);
+		A.G->SetVisible(true);
+		A.W.Begin();
+		A.Gaze.Begin(RefugeDef.Id, KindOf(RefugeDef.Act), TEXT("town"), Night);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the player is inside the cinema; its lights come back to hold outside the doors (night %d %02d:%02d)"), RefugeDef.Id, Night,
+			int32(Hour), int32(FMath::Fmod(Hour * 60., 60.)));
+	}
+
 	// the Seats and the Stages said once a session, the first time the player is in their area
 	for (const FDef& D : All()) if (InArea(D.Kind, Area)) SayResolve(M, D.Kind);
 
@@ -1162,9 +1303,39 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 
 	const FDef& D = Def(A.Kind);
 	const FAnchor& An = Get(A.Kind);
+	// N-52 (s47.town.Refuge29): the hold follows the player into the cinema and out of it
+	if (A.Kind == EAnchor::PlazaMarquee && A.Night == RefugeNight && A.Phase == EPhase::Shown)
+	{
+		if (bInRefuge)
+		{
+			if (!A.bHold)
+			{
+				if (!A.bClosing) { A.HoldBase = BearingDeg(A.Seat, A.Stage); A.HoldUp = RingUpM; } // (from the round behind the building, its bearing kept: it comes round)
+				A.bHold = A.bHeldLook = true; A.bClosing = false; A.CloseAge = 0;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the player is inside the cinema; the lights come round to hold outside its doors (night %d, nobody taken while they stay in)"), D.Id, Night);
+			}
+			A.HoldAway = Feet;
+		}
+		else if (A.bHold)
+		{
+			A.bHold = false; A.bLeanSaid = false;
+			if (bRefugeLive)
+			{
+				A.bClosing = true; A.CloseAge = 0;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the player stepped out before 04:00; the refuge is gone, the lights close %.0f m in toward the doors"), D.Id, CloseInM);
+			}
+			else
+			{
+				A.Phase = EPhase::Going; A.GoAge = 0;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the hold is over (%s); the lights rise"), D.Id, bRefugeHours ? TEXT("s47.town.Refuge29 0 or the light down") : TEXT("04:00"));
+			}
+		}
+	}
 	// (N-17: the taking, once begun, finishes wherever the player goes in the town's area)
 	const bool bTaking = A.TakeAge >= 0 && A.Phase == EPhase::Shown;
-	const bool bOnSeat = bTaking || (bRoad && FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(An.SeatX, An.SeatZ)) <= An.SeatM + (A.Phase == EPhase::Pending ? 0. : LeaveM));
+	const bool bHeld = A.bHold || (A.bHeldLook && A.Phase == EPhase::Going) // N-52 (rising from the hold, wherever the player is)
+		|| (A.bClosing && FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(A.Stage.X, A.Stage.Z)) < 40.);
+	const bool bOnSeat = bTaking || bHeld || (bRoad && FVector2D::Distance(FVector2D(Rx, Rz), FVector2D(An.SeatX, An.SeatZ)) <= An.SeatM + (A.Phase == EPhase::Pending ? 0. : LeaveM));
 	if (!InArea(A.Kind, Area) || !bOnSeat)
 	{
 		End(M, A, A.Phase == EPhase::Pending ? TEXT("the player left the Seat before it showed; nothing spent") : TEXT("the player left the Seat"));
@@ -1225,7 +1396,7 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 		for (int32 I = 0; I < 3; ++I) Ue[I] = S47Three::ToUE(Pts[I]);
 		S47PhotoGaze::Stands(D.Id, A.Night, TArrayView<const FVector>(Ue, 3), D.SeeMax * 160., 80., TArrayView<UPrimitiveComponent* const>(), IndoorsNow(M) && !D.bSeatIndoors);
 	}
-	if (A.Phase == EPhase::Shown && A.TakeAge < 0 && !FarEnough(An, D, Rx, Rz)) // (N-17: once the sink has begun it finishes, however near)
+	if (A.Phase == EPhase::Shown && A.TakeAge < 0 && !A.bHold && !A.bClosing && !FarEnough(An, D, Rx, Rz)) // (N-17: once the sink has begun it finishes, however near)
 	{
 		A.Phase = EPhase::Going; A.GoAge = 0; A.Glide = FMath::Max(A.Glide, ShadowStandS + GlideS);
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: goes (the player came nearer than %.0f m)"), D.Id, D.SeeMin);
@@ -1247,6 +1418,25 @@ void S47TownAnchors::StepFrame(US47Main* M, double Dt)
 				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the shadow glides across the window (%s, after %.1f s)"), D.Id, S.bInCone && S.bClear ? TEXT("looked at") : TEXT("half the wait gone"), A.W.Wait);
 			}
 			if (A.Glide >= ShadowStandS + GlideS) { A.Phase = EPhase::Going; A.GoAge = 0; }
+		}
+		else if (A.bHold) // N-52: held while the player is inside; said once each time they come to the glass
+		{
+			if (!A.bLeanSaid && A.Lean >= .8)
+			{
+				A.bLeanSaid = true;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: the lights stop before the doors and brighten, the player at the glass (%.1f m from the doors, %.0f m out)"), D.Id,
+					FVector2D::Distance(FVector2D(Feet.X, Feet.Z), FVector2D(A.Stage.X, A.Stage.Z)), A.RingR);
+			}
+			else if (A.bLeanSaid && A.Lean < .2) A.bLeanSaid = false;
+		}
+		else if (A.bClosing)
+		{
+			A.CloseAge += Dt;
+			if (A.CloseAge >= CloseS)
+			{
+				A.Phase = EPhase::Going; A.GoAge = 0;
+				UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: refuge29: closed in %.0f s at %.0f m from the doors; they rise"), D.Id, A.CloseAge, A.RingR);
+			}
 		}
 		else if (A.bWitness) StepWitness(M, *F, A, D, Dt);
 		else if (A.W.Step(Dt, A.Gaze.Secs, D.WaitS, D.ShowS))
@@ -1468,5 +1658,50 @@ bool S47TownAnchors::SelfTest(TArray<FString>& Lines)
 		TestOff(true); const bool bHeldOff = !On(); TestOff(bWas);
 		Check(bHeldOff, TEXT("a test holds the town's anchors off"));
 	}
+	return bOk;
+}
+
+bool S47TownAnchors::RefugeSelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	const auto Check = [&](bool B, const TCHAR* Why) { bOk &= B; Lines.Add(FString::Printf(TEXT("%s town refuge29: %s"), B ? TEXT("PASS") : TEXT("FAIL"), Why)); };
+	const FDef& D = Def(EAnchor::PlazaMarquee);
+	const FVector Door(D.StageX, 0, D.StageZ), Seat(D.SeatX, 0, D.SeatZ);
+	// the footprint: the lobby behind the doors inside, the walk and the street outside
+	Check(InCinemaBox(D.StageX - 3., D.StageZ) && InCinemaBox(-25., 2160.) && !InCinemaBox(D.StageX + 2., D.StageZ) && !InCinemaBox(D.SeatX, D.SeatZ) && !InCinemaBox(-20., 2140.),
+		TEXT("the cinema's footprint holds its lobby and hall, never the walk before its doors, the street or the laundromat"));
+	// the attention: none deep in the hall, full at the glass, rising as the player comes nearer
+	const double L0 = RefugeLean(14.), L1 = RefugeLean(6.), L2 = RefugeLean(HoldGlassM), L3 = RefugeLean(1.);
+	Check(L0 == 0. && L1 > 0. && L1 < 1. && L2 == 1. && L3 == 1. && RefugeLean(std::numeric_limits<double>::quiet_NaN()) == 0., TEXT("the lights attend as the player nears the glass (0 from 9 m back, full at 2.5 m)"));
+	// the held ring: never in the marquee's light (RefugeM), always on the far side of the doors from the player inside, nearer when attended
+	bool bOut = true, bAway = true;
+	for (double Lean = 0; Lean <= 1.0001; Lean += .25)
+		for (double Back = HoldGlassM; Back <= 12; Back += 2.75)
+		{
+			const FVector Inside(Door.X - Back, 0, Door.Z + (Back > 6 ? 3 : -1));
+			const double Base = FMath::RadiansToDegrees(FMath::Atan2(Door.Z - Inside.Z, Door.X - Inside.X));
+			for (double Arc = -HoldArcDeg; Arc <= HoldArcDeg; Arc += 11)
+				for (int32 I = 0; I < 3; ++I)
+				{
+					const FVector P = RingAtBearing(Door, Base, Arc, I, 3, HoldRadius(Lean), 3.);
+					bOut &= KeepsRefuge(P, Door, Inside, RefugeM, RefugeLightM) && P.X > Door.X; // (the street side: east of the doors)
+					bAway &= FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(Inside.X, Inside.Z)) > FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(Door.X, Door.Z));
+				}
+		}
+	Check(bOut && bAway && HoldRadius(0) == RingM && HoldRadius(1) == HoldNearRingM && HoldNearRingM > RefugeM + 1,
+		TEXT("held, the lights stay outside the doors on the street side, beyond the marquee's light and away from the player inside, closer (20 m) when attended"));
+	// stepping out: 20 m nearer the doors
+	Check(CloseRadius(HoldRadius(0)) == RingM - CloseInM && CloseRadius(HoldRadius(0)) < RefugeM && CloseRadius(3.) == CloseMinM,
+		TEXT("stepped out before 04:00, the ring closes 20 m in toward the doors, into the marquee's light"));
+	// the bearing ring as the round's own: the hold begins where the round is (no jump)
+	bool bSame = true;
+	for (double Arc = -70; Arc <= 70; Arc += 14)
+		for (int32 I = 0; I < 3; ++I)
+		{
+			const FVector P = RingAt(Door, Seat, Arc, I, 3, RingM, RingUpM), Q = RingAtBearing(Door, FMath::RadiansToDegrees(FMath::Atan2(Door.Z - Seat.Z, Door.X - Seat.X)), Arc, I, 3, RingM, RingUpM);
+			bSame &= P.Equals(Q, 1e-6);
+		}
+	Check(bSame, TEXT("the hold takes over from the round where its lights are (RingAtBearing from the Seat's bearing equals RingAt)"));
+	Check(ItsNight(D, RefugeNight), TEXT("the marquee's act plays on night 29"));
 	return bOk;
 }

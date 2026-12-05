@@ -37,6 +37,7 @@
 #include "S47WeekCaseField.h"
 #include "S47TakenWake.h"
 #include "S47TakenBill.h"
+#include "S47TownAnchors.h"
 #include "S47Predecessor.h"
 #include "S47Calm.h"
 #include "S47Truck.h"
@@ -146,8 +147,25 @@ bool FS47Taken::CaseTakeHere(const FS47FreeformSession* F) const
  // WEEK4-CASE-20261202 (s47.week.Case4): the week-four case's search, with the player out in the open at SARO (its roof rule would refuse it)
  return F&&FS47WeekCaseField::TakeHook(F->WeekField.Get());
 }
+bool FS47Taken::RefugeRefuses(bool bOn,int32 Night,bool bMarqueeUp,bool bInCinema){return bOn&&Night==S47TownAnchors::RefugeNight&&bMarqueeUp&&bInCinema;}
+bool FS47Taken::RefugeHere() const
+{
+ if(GateRefugeOverride.IsSet())return GateRefugeOverride.GetValue();
+ if(GateSession||!M||!M->Freeform||!M->Freeform->RulesLive()||!S47TownAnchors::Refuge29On())return false; // (a test's session: the town's refuge is the game's own)
+ const int32 Night=FS47FreeformSession::NightOf(M->Freeform->Clock());
+ if(Night!=S47TownAnchors::RefugeNight)return false; // (the live checks only on its night)
+ return RefugeRefuses(true,Night,S47TownAnchors::RefugeUp(M),S47TownAnchors::InRefuge(M));
+}
 bool FS47Taken::Gate(bool bForced)
 {
+ // N-52 (s47.town.Refuge29): night 29, inside the cinema under the marquee's light: nobody is taken (asked first: no other gate's line or relief)
+ if(!bForced&&RefugeHere())
+ {
+  ++GateAsked;++GateRefused;
+  const int32 Night=M&&M->Freeform?FS47FreeformSession::NightOf(M->Freeform->Clock()):S47TownAnchors::RefugeNight;
+  if(GateRefugeNight!=Night){GateRefugeNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the refuge (night %d, the marquee's light up); the meeting ends without it"),Night);}
+  return false;
+ }
  const bool bCase=!bForced&&CaseTakeHere(GateSession?GateSession:M?M->Freeform.Get():nullptr); // WEEKCASE-E-20261127
  // WEEK-CURVE-20261122 (s47.loop.WeekCurveGates, 1 by default): not under a roof or at SARO before night 15 (never an F10 or test start, nor the week case's own taking)
  if(!bForced&&!bCase&&S47WeekCurve::RoofRefuses(M,GateSession?GateSession:M?M->Freeform.Get():nullptr)){++GateAsked;++GateRefused;return false;}
@@ -192,8 +210,16 @@ bool FS47Taken::Gate(bool bForced)
 bool FS47Taken::CrewAwayRefuses(ES47Taker Who,bool bForced)
 {
  const FS47FreeformSession* F=GateSession?GateSession:M?M->Freeform.Get():nullptr;
- if(bForced||!F||!F->RulesLive()||S47AlienAgenda::IsCryptid(Who))return false;
+ if(bForced||!F||!F->RulesLive())return false;
  const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+ // N-52 (s47.town.Refuge29): nobody, crew or not, in the refuge (Gate asks first; this for a caller that asks only here)
+ if(RefugeHere())
+ {
+  ++GateRefused;
+  if(GateRefugeNight!=Night){GateRefugeNight=Night;UE_LOG(LogTemp,Display,TEXT("S47: taken: not in the refuge (night %d, the marquee's light up); the meeting ends without it"),Night);}
+  return true;
+ }
+ if(S47AlienAgenda::IsCryptid(Who))return false;
  // CRYPTID-QUIET-20261203 (S47Cryptid): where a cryptid holds the ground the crew keeps off it and takes nobody (the Plaza on night 29)
  if(S47Cryptid::Yields())
  {
@@ -854,6 +880,18 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
  Check(!RestRefuses(4,0,9)&&RestRefuses(4,14,14)&&RestRefuses(4,14,17)&&!RestRefuses(4,14,18)&&!RestRefuses(0,14,15)&&!RestRefuses(4,14,13),TEXT("PROOF-1: after a taking the gate rests four nights with s47.loop.TakenRest 4 (0 = no rest, as before)"));
  Check(RestRefuses(2,14,14)&&RestRefuses(2,14,15)&&!RestRefuses(2,14,16)&&!RestRefuses(2,14,13)&&!RestRefuses(2,0,1),
   TEXT("TOM-1127-23: by default (s47.loop.TakenRest 2) the gate rests two nights after a taking: shut on its night and the next, open the night after"));
+ // N-52 (s47.town.Refuge29): the cinema keeps the player on night 29
+ Check(RefugeRefuses(true,29,true,true),TEXT("N-52: night 29, the marquee's light up, inside the cinema: the refuge refuses the taking"));
+ Check(!RefugeRefuses(true,28,true,true)&&!RefugeRefuses(true,29,false,true)&&!RefugeRefuses(true,29,true,false)&&!RefugeRefuses(true,30,true,true),
+  TEXT("N-52: night 28 or 30, the marquee's light down, or outside the cinema: no refuge (the normal rules)"));
+ Check(!RefugeRefuses(false,29,true,true),TEXT("N-52: s47.town.Refuge29 0: never a refuge (as before)"));
+ {
+  FS47Taken Probe(nullptr);Probe.GateRefugeOverride=true;
+  const bool bShut=!Probe.Gate(false)&&Probe.GateRefused==1;
+  const bool bCrew=Probe.CrewAwayRefuses(ES47Taker::Roswell,false)==false; // (no session: CrewAway has nothing to refuse with; Gate is the one asked first)
+  const bool bForced=Probe.Gate(true)&&!Probe.CrewAwayRefuses(ES47Taker::Roswell,true);
+  Check(bShut&&bCrew&&bForced,TEXT("N-52: in the refuge the gate refuses, and a forced taking (F10, a test) still goes through"));
+ }
  Check(R.bLift&&!C.bLift&&T.bLift,TEXT("the crab takes in the dark, the others in the light"));
  Check(R.WakeMax==0&&!R.bHome&&C.WakeMin>=100&&!C.bHome&&T.bHome,TEXT("each comes to in its own place"));
  Check(R.Leaves==0&&C.Leaves==1&&T.Leaves==2,TEXT("the further off they wake, the more stays behind"));

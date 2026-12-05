@@ -69,6 +69,13 @@ public:
  TOptional<bool> GateCaseOverride;
  bool Gate(bool bForced=false);
  bool CrewAwayRefuses(ES47Taker Who,bool bForced); // ALIEN-AGENDA-20261124: the crew (not a cryptid) after night 30's leaving (S47AlienAgenda::CrewAway)
+ // N-52 (s47.town.Refuge29, S47TownAnchors.h): night 29, the marquee's light up and the player inside the Plaza cinema: nobody is taken
+ // (Gate and CrewAwayRefuses refuse, whoever the taker; a forced taking, F10 or a test, still goes). Pure: the switch, the night, the
+ // light, the player inside. RefugeHere: the game's own answer (GateRefugeOverride: a test's in place of it; never with a GateSession).
+ static bool RefugeRefuses(bool bOn,int32 Night,bool bMarqueeUp,bool bInCinema);
+ bool RefugeHere() const;
+ TOptional<bool> GateRefugeOverride;
+ int32 GateRefugeNight=-1; // the night whose refuge refusal is already logged
  const class FS47FreeformSession* GateSession=nullptr;
  int32 GateAsked=0,GateRefused=0;
  int32 GateOpenNight=-1; // the night whose open gate is already logged (Gate is asked every tick by some callers); reset when a taking begins
