@@ -42,6 +42,13 @@ namespace S47PointOut
  SIGNAL47_API bool Repoint(bool bOn,bool bLureDecides,const FString& Kept,const FString& LurePlace);
  // The session's: tonight's lure as the case sees it (false: it does not decide).
  SIGNAL47_API bool LureNow(const FS47FreeformSession& F,FPick& OutPick);
+ // N-27 (s47.case.SpineFirst): one pointer a night. On a night the beat table holds a place all night (SpinePlace; not the displayed row;
+ // empty: none, the plan's order), the
+ // case points at it as EWhy::Tonight when the control can be read there (bFits), else stands aside (an empty pick). True when the spine decides. Pure.
+ SIGNAL47_API bool SpineOn();
+ SIGNAL47_API bool SpineFirst(bool bOn,const FString& SpinePlace,bool bFits,FPick& OutPick);
+ // The session's: tonight's spine place as the case sees it (false: it does not decide).
+ SIGNAL47_API bool SpineNow(const FS47FreeformSession& F,FPick& OutPick);
  // A drift of more than this many metres overnight is a thing moved.
  inline constexpr double MovedM=1.;
  // Pure: a pick as it is kept ("tank;2;112": the place, why, and the bearing's degrees), and back (an unknown why: Heard).
