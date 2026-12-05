@@ -1,6 +1,6 @@
 # Caliche Night Shift
 
-**Status** Gjeldende. Levert i d286. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
+**Status** Gjeldende. Første versjon i d286. Utvidet i d287. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
 
 Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. På en vakt møter du seks kunder, betjener en bil ved pumpa og leverer skiftoppgjøret til avløseren. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
 
@@ -47,3 +47,7 @@ Kildekontrollen fulgte dagstyringen, hendelsesvalget, kundegenereringen og butik
 
 
 **Sceneinnhold med usikker tilgjengelighet.** Lykkehjulet står inaktivt i demoens flerspillergruppe. Koden kan bruke fem sjetonger og trekke en premie, men inngangen ble ikke bekreftet. De fem ventilobjektene starter også inaktive. En opplyst kontur alene åpner ingen ventil. En full eggoppgave ble heller ikke funnet i den aktive spillscenen. Caliches serviceluftinntak er et eget skjul laget for jegeren. Invitasjon, delt butikk og gjenoppliving av en medspiller har egne kjørbare flyter i demoen. Samspill mellom to maskiner er ikke prøvd.
+
+## Spillprøver i d287
+
+Åtte separate testprofiler dekket fysisk kundekontroll og oppgjør, riktig og feil kundeinngrep, skjul og fangst, to samtidige jegere, blikk og avledning samt strømstans og gjenåpning av PC. De automatiserte prøvene flyttet betjenten til spillbare standpunkter og brukte spillets interaksjon. De måler funksjon og konsekvens. Spillfølelse og tempo ved vanlig gjennomspilling gjenstår.

@@ -2546,3 +2546,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 5. desember kl. 17.34 Codex. D285 installert (`538aa4485`). Begge dag 3-rutene besto i Linux-pakken. Ward tok imot de fire merkene i begge forløp og kvitterte også for begge 3C 286-originalene når de var tatt. 10570 selvtestsjekker besto, og alle 328 lagringsfiler var byteidentiske. Tilbakeføring d284.
 
 5. desember kl. 18.39 Codex. Caliche Night Shift installert i d286 (`796903922`). Ren vakt, overlevd jakt og fangst med ny prøve besto i Linux-pakken. 10574 selvtestsjekker, 328 uendrede lagringsfiler. Tilbakeføring d285.
+
+5. desember kl. 19.33 Codex. D287 installert fra `947f612a3`. Caliches fysiske kunderegister, pistol, butikkøkonomi og alienjakter. Åtte pakkeprøver, 10578 selvtestsjekker, 328 uendrede filer under Saved. Tilbakeføring d286.

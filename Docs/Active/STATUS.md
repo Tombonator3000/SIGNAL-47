@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.287 (d287)
+
+Installert 5. desember kl. 19.33 fra `947f612a3` på `codex/ufo-historie-runde11-20261128`. Velg **CALICHE NIGHT SHIFT** i startmenyen. Kassa, den fysiske fylkes-PC-en og skiltet på bilen er egne arbeidssteder. Kundekort, portrett, messingbrikke og kjøreordre kan sammenholdes. En betjent som griper inn med stasjonspistolen kan stoppe en alien eller skyte en lokal. Da viser fylkesregisteret dødsfallet. [Forløp og sammenligning med demoen](../Design/World/CalicheNightShift/README.md).
+
+Åtte isolerte kjøringer i Linux-pakken dekket vaktoppgjør, riktig og feil inngrep ved disken, avstemming av bilregisteret, ren vakt, skjul og fangst ved første jakt, flere jegere, blikk og avledning samt gjenoppretting av skranke-PC etter strømutfall. Testene brukte normal meny og interaksjon med styrt plassering og kortere ventetid. Installert røyktest besto 10578 selvtestsjekker. Alle 328 filer under Saved beholdt innholdet. Tilbakeføringsbygg er d286.
+
 ## Caliche Night Shift i 0.9.286 (d286)
 
 Installert 5. desember kl. 18.39. Velg **CALICHE NIGHT SHIFT** i hovedmenyen. Betjenten tar imot seks kunder på bensinstasjonen, sammenholder legitimasjon, messingbrikke og muntlige svar med registeret, betjener pumpa og avstemmer kassa. En fremmed som kommer gjennom kan vende tilbake etter stengetid. Bonusskiftet har eget tidskort og brukes fra tittelmenyen. [Skiftets forløp](../Design/World/CalicheNightShift/README.md).

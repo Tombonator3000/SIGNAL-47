@@ -6,6 +6,8 @@
 
 Oppfølging av d286 på `codex/caliche-pc-og-kundevakt-1205` i hovedkopien. Terminalagenten eier PC og oppslag, møteagenten eier inngrep ved disken og AI-agenten eier jakten. Koordinator samler felles endepunkter, butikkøkonomi, mekanikkoversikt og motorprøver. Fire eksisterende arbeidskopier. Én motorjobb om gangen.
 
+D287 installert kl. 19.33 fra `947f612a3`. Åtte pakkeprøver og installert røyktest besto. Motorvinduet er frigitt. Den verifiserte pakkekopien av d284 er avviklet. D285, d286, d287 og kvitteringene er beholdt. D284 var 8,86 GB summert filstørrelse. Målt ledig plass etter avvikling var 116,46 GB.
+
 ## Bonusskift ved bensinstasjonen i Caliche, 5. desember
 
 Koordinator bruker hovedkopien på `codex/caliche-night-shift-1205` fra d285. Meny og isolasjon, kasse og kunderegister, og fysisk stasjon har hver sin eier. Koordinator eier skiftforløp, dokumentasjon og Unreal-kø. Fire registrerte arbeidskopier. Spilleprøven bruker eget brukerområde.
