@@ -58,6 +58,8 @@ public:
 	static double CoughEvery(double Level);
 	static double DriftEvery(double Level);
 	static double ClockJumpEvery(double Level);
+	/** N-71 (s47.body.SelfSource): how far the player's own hop moves this reading of a clock: 1, or 2 when 1 would show :47. */
+	static int32 SelfHopMinutes(const FString& Real);
 	/** How many minutes a clock jumps at this level (a few, up to forty). */
 	static int32 JumpMinutes(double Level, float Roll);
 	/** The share of a walkie line's words lost. */
@@ -87,6 +89,7 @@ private:
 	int32 LampCutsSeen = -1, RadioDropsSeen = -1;
 	double SinceCut = 1e9, FeetSpeed = 0, LampOrdinary = 0;
 	FVector LastFeet = FVector::ZeroVector;
+	bool bSelfHop = false; // N-71: the jump showing is the player's own hop (SelfHopMinutes per reading)
 	bool bScramble = false, bTouched = false, bLog = false, bLogChecked = false;
 	void Apply(double Dt);
 	void Release();

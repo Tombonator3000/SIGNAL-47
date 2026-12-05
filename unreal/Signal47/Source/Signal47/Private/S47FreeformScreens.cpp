@@ -3,6 +3,7 @@
 #include "S47FreeformWorld.h"
 #include "S47Freeform.h"
 #include "S47GearFlicker.h"
+#include "S47SelfSource.h"
 #include "S47FreeformDirector.h"
 #include "S47Aftermath.h"
 #include "S47FreeformTerminal.h"
@@ -98,7 +99,8 @@ namespace
   for(int32 K=0;K<7;++K){H=H*1664525u+1013904223u;A->Beep(900.f+float((H>>16)%1200),.014f,.030f,.028f*K,TEXT("square"));}
  }
 }
-float FS47FreeformSession::ScreenInterference()const{return FMath::Max(SkyLevel(),M&&M->Gear?float(FMath::Clamp(M->Gear->Level(),0.,1.)):0.f);}
+// N-71 (s47.body.SelfSource): the control room's monitors roll as the player passes them the nights after a taking (0 otherwise)
+float FS47FreeformSession::ScreenInterference()const{return FMath::Max3(SkyLevel(),M&&M->Gear?float(FMath::Clamp(M->Gear->Level(),0.,1.)):0.f,float(S47SelfSource::Screens()));}
 FS47FreeformSession::FTerminalIdle FS47FreeformSession::TerminalIdle(int32 Screen)const
 {
  FTerminalIdle I;if(!Active()||!M||!M->Story||!M->Web)return I;

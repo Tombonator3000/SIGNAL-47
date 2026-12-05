@@ -23,6 +23,8 @@ struct FS47StressIn
 	/** Outdoors in the dark (Darkness 0 at the edge of dusk to 1 in full night) with no lamp lit. */
 	bool bDark = false;
 	double Darkness = 1;
+	/** N-72 (s47.body.DarkAfter): the dark after a taking, 0 to 1 (ScarFor): the dark is no longer under the breathing. */
+	double DarkScar = 0;
 	/** Being taken now; and seconds since the last time (a large number: not lately). */
 	bool bTaken = false;
 	double SinceTaken = 1e9;
@@ -55,10 +57,12 @@ public:
 	/** A new night, the title, a save opened: calm again. */
 	void Reset();
 	/** A start, at once (a covey going up from under the feet in the dark, FS47Animals): at least this much, falling as usual. */
-	void Startle(double Jolt) { S = FMath::Max(S, FMath::Clamp(Jolt, 0.0, 1.0)); }
+	void Startle(double Jolt) { S = FMath::Max(S, FMath::Clamp(Jolt, 0.0, 1.0)); SPlain = FMath::Max(SPlain, FMath::Clamp(Jolt, 0.0, 1.0)); }
 
 	/** 0 to 1. */
 	double Level() const { return S; }
+	/** N-72: the strain without the dark after's scar (Level on a night with none): for what must not lose its quiet to the scar (dead air). */
+	double LevelWithoutScar() const { return FMath::Min(S, SPlain); }
 	/** How far off the player's breathing can be heard just now, metres: a few metres for a moment after each hard breath when
 	 *  near panic, 0 otherwise (for FS47RoswellBrain's ears, as the walkie's noise is). */
 	double HeardWithin() const { return FMath::Max(SinceBreath < 1.2 ? BreathReach(S) * (bFelt ? BreathMuffle(HideK) : 1.0) : 0.0, S47BreathHeard()); } // FELT-0212: muffled when hidden; SOUND-MOOD-20261203: a gasp
@@ -107,6 +111,10 @@ public:
 	static double BreathMuffle(double HideK);
 	static double HeartGap(double HideK, double Near, double Strain);
 	static bool FeltOn(); // s47.sneak.Felt
+	/** N-72 (s47.body.DarkAfter): the nights after a taking (the saved lastTaken, as N-71's SelfDue; three nights): 1, .6, .3 on the
+	 *  taking's night + 1, + 2, + 3; 0 on the taking's own night, after, and without a taking. Pure; ignores the switch. */
+	static double ScarFor(int32 TakenNight, int32 Night);
+	static bool DarkAfterOn(); // s47.body.DarkAfter
 	/** HORROR-LADDER-20261202 (s47.sneak.RealHeart 1, horror critique 6): no heartbeat without a real threat. The heartbeat's nearness
 	 *  is the walkie's presence and FS47Omen's level of what is really out there (LevelReal: not the felt ladders' own "script:"
 	 *  signs); 0: the whole level, as before. Pure. */
@@ -118,6 +126,8 @@ public:
 private:
 	US47Main* M = nullptr;
 	double S = 0, ReadIn = 0, BreathIn = 2, SinceTaken = 1e9, SinceBreath = 1e9;
+	int32 ScarLogged = 0;
+	double SPlain = 0;
 	bool bWasTaken = false, bLog = false, bLogChecked = false, bPauseLogged = false;
 	int32 BreathCount = 0;
 	FS47StressIn Inputs;
