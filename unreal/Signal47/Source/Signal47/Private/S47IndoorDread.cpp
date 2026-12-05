@@ -15,6 +15,8 @@
 #include "S47FarmSite.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47Aftermath.h"
+#include "S47FieldSamples.h"
 #include "S47FreeformDirector.h"
 #include "S47Glimpses.h"
 #include "S47Glance.h"
@@ -108,7 +110,7 @@ void FS47IndoorDread::Begin(const S47J::FObj& Saved)
  NightOperator->Begin(S47J::Obj(Saved,TEXT("nightOp"))); // FELT-0212 slice A (an older save: none)
  ScreenTallNight=S47J::Int(Saved,TEXT("screenTallNight"));bScreenTallDev=bWasAtScreen=false;ScreenSitFor=ScreenSitWait=0;
  // ROSWELL-TOWNPEEK-20261124: the night the last town peek came (a save from before it has none: 0, never yet)
- TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownDevWhy.Empty();TownFails.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
+ HairNight=FMath::Max(0,S47J::Int(Saved,TEXT("hairNight")));TownPeekNight=FMath::Max(0,S47J::Int(Saved,TEXT("townPeekNight")));TownWant.Empty();TownWhy.Empty();TownDevWhy.Empty();TownFails.Empty();TownAt.Reset();TownNearFor=TownRetry=TownWantLeft=TownHold=TownLook=0;TownTries=0;TownOrder.Reset();TownNext=0;TownWhyCode=255;
 }
 
 void FS47IndoorDread::Stop()
@@ -137,6 +139,7 @@ S47J::FObj FS47IndoorDread::Save() const
  if(bPeekTonight)S47J::Set(O,TEXT("peekTonight"),true);
  if(ScreenTallNight>0)S47J::Set(O,TEXT("screenTallNight"),ScreenTallNight);
  if(TownPeekNight>0)S47J::Set(O,TEXT("townPeekNight"),TownPeekNight); // ROSWELL-TOWNPEEK-20261124
+ if(HairNight>0)S47J::Set(O,TEXT("hairNight"),HairNight); // N-88
  if(!FloodArea.IsEmpty())
  {
   const auto R=S47J::New();
@@ -153,7 +156,22 @@ void FS47IndoorDread::AfterTaken()
  TakenGlimpse->Taken(); // HORROR-IDEAS-20261106-10
 }
 
-void FS47IndoorDread::Slept(double Seconds){TakenGlimpse->Slept(Seconds);MovedThings->Slept();} // HORROR-IDEAS-20261106-10; -11: what a visit owed, laid while the player slept (S47SaroDisturbed)
+void FS47IndoorDread::Slept(double Seconds)
+{
+ TakenGlimpse->Slept(Seconds);MovedThings->Slept();
+ // N-88 (s47.body.HairOut): the first real sleep on night +1 or +2 after a taking, in any bed: the hair is on the pillow, once per taking
+ if(M&&M->Freeform&&M->Freeform->Aftermath&&M->Freeform->RulesLive())
+ {
+  const int32 TakenN=M->Freeform->Aftermath->TakenOn();
+  if(S47Samples::HairWakeDue(S47Samples::HairOn(),TakenN,FS47FreeformSession::NightOf(M->Freeform->Clock()),HairNight,Seconds))
+  {
+   HairNight=TakenN;
+   UE_LOG(LogTemp,Display,TEXT("S47: body: hair where the head lay (taken night %d)"),TakenN);
+   S47Thoughts::ThinkLine(M,S47Samples::HairWakeLine(),TEXT("hair"));
+   M->RequestAutosave();
+  }
+ }
+} // HORROR-IDEAS-20261106-10; -11: what a visit owed, laid while the player slept (S47SaroDisturbed)
 
 void FS47IndoorDread::SurvivedFlood(const FVector& At,const FString& Area,int32 Who,const FString& Title)
 {
@@ -894,6 +912,13 @@ bool FS47IndoorDread::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const TCHAR* Why){OK&=B;Lines.Add(FString::Printf(TEXT("%s indoor dread: %s"),B?TEXT("PASS"):TEXT("FAIL"),Why));};
  FS47IndoorDread Old(nullptr);Old.Begin(nullptr);
  Check(!Old.HasFloodRoom()&&!Old.PeekActive()&&Old.Save()->Values.Num()==0,TEXT("an older case has no lit room and nothing to save"));
+ {
+  // N-88: the hair line is said once per taking and survives a save; an older save reads as none said
+  FS47IndoorDread Hair(nullptr);Hair.Begin(nullptr);Hair.HairNight=5;
+  const auto HairSaved=S47J::Read(S47J::Write(Hair.Save()));
+  FS47IndoorDread Back(nullptr);Back.Begin(HairSaved);
+  Check(Back.HairNightOf()==5&&Old.HairNightOf()==0&&!S47Samples::HairWakeDue(true,5,6,Back.HairNightOf(),6*3600.)&&S47Samples::HairWakeDue(true,6,7,Back.HairNightOf(),6*3600.),TEXT("N-88: the line about the hair is said once per taking and is kept in the save"));
+ }
  const auto Saved=S47J::New();const auto Room=S47J::New();
  S47J::Set(Room,TEXT("area"),TEXT("diner"));S47J::Set(Room,TEXT("title"),TEXT("the church"));S47J::Set(Room,TEXT("at"),TArray<double>{1.,2.,3.});
  S47J::Set(Room,TEXT("clock"),90000.);S47J::Set(Room,TEXT("who"),2);S47J::Set(Room,TEXT("rollDay"),3);S47J::Set(Room,TEXT("count"),1);
