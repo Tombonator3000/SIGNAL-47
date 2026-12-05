@@ -22,7 +22,8 @@ namespace S47DreadPrinter
 	constexpr int32 FirstNight = 29, LastNight = 30;
 	constexpr double FromHour = 22, NearPrinterM = 9;
 
-	struct FEntry { int32 Night = 0; double Clock = -1; FString Tag; bool bSubject = false; }; // bSubject (N-77): a study row, CLASS SUBJECT // Clock: the game's clock (FS47FreeformSession::Clock)
+	// Clock: the game's clock (FS47FreeformSession::Clock). bSubject (N-77): a row from the study log, printed with CLASS SUBJECT.
+	struct FEntry { int32 Night = 0; double Clock = -1; FString Tag; bool bSubject = false; };
 	struct FState
 	{
 		TArray<FEntry> Log;
@@ -58,7 +59,7 @@ namespace S47DreadPrinter
 	// The rows: the log by the clock, the range closing toward 0 (-38 at the first); with bAhead one more row at AheadClock, -0 LY,
 	// UNCLASSIFIED. Day1: the calendar date of the game's day 1 (FS47FreeformSession::DateOfDay(1)).
 	SIGNAL47_API TArray<FString> Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, bool bAheadSubject = false, bool bSkip47 = false);
-	SIGNAL47_API FString SheetText(const TArray<FString>& Rows);
+	SIGNAL47_API FString SheetText(const TArray<FString>& Rows, bool bSkip47 = false); // bSkip47 (N-77): a count of 47 prints 48
 	// N-10: the log with the last seen thing as a row of its own (its tag and OBSERVED), at the minute the player saw it, when it falls
 	// within the sheet (Clock <= UpTo) and the switch is on. Pure.
 	SIGNAL47_API TArray<FEntry> WithSeen(const TArray<FEntry>& Log, const FEntry& LastSeen, double UpTo, bool bOn);

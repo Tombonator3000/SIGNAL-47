@@ -119,7 +119,7 @@ namespace S47DreadPrinterLocal
 		D.Title = TEXT("Direction solve exceptions");
 		D.Kind = TEXT("printout");
 		D.Page = S47HiveMark::On() ? S47DreadPrinter::MarkedSheet(Upto, Day1, bAhead, GPrinterAheadAt, [](int32 Night) { return S47HiveMark::ShownTonight(Night) != 0; }, bAheadSubject, bSkip47)
-			: S47DreadPrinter::SheetText(S47DreadPrinter::Rows(Upto, Day1, bAhead, GPrinterAheadAt, bAheadSubject, bSkip47));
+			: S47DreadPrinter::SheetText(S47DreadPrinter::Rows(Upto, Day1, bAhead, GPrinterAheadAt, bAheadSubject, bSkip47), bSkip47);
 		D.Transcript = TEXT("Fan-fold paper, still warm, torn off below the perforation.");
 		return D;
 	}
@@ -185,8 +185,11 @@ TArray<FString> S47DreadPrinter::Rows(const TArray<FEntry>& Log, const FDateTime
 	{
 		// the range closes row by row: -38 at the first, toward -1 at the last
 		const int32 Range = FMath::Max(1, FMath::RoundToInt(38.0 * double(N - I) / double(N)));
-		if (L[I].bSubject) Out.Add(FString::Printf(TEXT("%s  %3d LY   SUBJECT      %s"), *When(L[I].Clock, true), -Range, *L[I].Tag)); // N-77: 13 wide, so a marked row stays within 70
-		else Out.Add(FString::Printf(TEXT("%s  %3d LY   INPUT ERROR   %s"), *When(L[I].Clock), -Range, *L[I].Tag));
+		// N-77 (review): with s47.dread.PrinterSubject every row's clock is 47-free (the ledger's INPUT ERROR and the OBSERVED row too);
+		// a study row always is (it only comes with the switch)
+		const FString At = When(L[I].Clock, bSkip47 || L[I].bSubject);
+		if (L[I].bSubject) Out.Add(FString::Printf(TEXT("%s  %3d LY   SUBJECT      %s"), *At, -Range, *L[I].Tag)); // N-77: 13 wide, so a marked row stays within 70
+		else Out.Add(FString::Printf(TEXT("%s  %3d LY   INPUT ERROR   %s"), *At, -Range, *L[I].Tag));
 	}
 	if (bAhead && FMath::IsFinite(AheadClock) && AheadClock >= 0) Out.Add(FString::Printf(TEXT("%s   -0 LY   %s"), *When(AheadClock, bSkip47), bAheadSubject ? TEXT("SUBJECT") : TEXT("UNCLASSIFIED")));
 	return Out;
@@ -209,7 +212,7 @@ FString S47DreadPrinter::MarkedSheet(const TArray<FEntry>& Log, const FDateTime&
 		}
 		else R[I] = S47HiveMark::Text(S47HiveMark::EStage::Complete).RightPad(10) + R[I];
 	}
-	FString Page = SheetText(R);
+	FString Page = SheetText(R, bSkip47);
 	Page.ReplaceInline(TEXT("\nDATE       TIME"), *(TEXT("\n") + Blank + TEXT("DATE       TIME")));
 	return Page;
 }
@@ -232,11 +235,12 @@ FString S47DreadPrinter::SeenTagOfGaze(const FString& Kind)
 	return TEXT("HORIZON 1"); // lights over the farm, place lights, the Peak
 }
 
-FString S47DreadPrinter::SheetText(const TArray<FString>& Rows)
+FString S47DreadPrinter::SheetText(const TArray<FString>& Rows, bool bSkip47)
 {
 	using namespace S47DreadPrinterLocal;
+	const int32 N = Rows.Num();
 	return FString::Printf(TEXT("SARO RX/DSP\nDIRECTION SOLVE - EXCEPTIONS\nOPERATOR  CONSOLE 1\n\nDATE       TIME      RANGE    CLASS\n%s\n\n%d entries."),
-		*FString::Join(Rows, TEXT("\n")), Rows.Num());
+		*FString::Join(Rows, TEXT("\n")), bSkip47 && N % 100 == 47 ? N + 1 : N); // N-77 (review): with s47.dread.PrinterSubject a count of 47 prints 48
 }
 
 bool S47DreadPrinter::PrintMay(bool bOn, int32 Night, double Hour, int32 Printed, bool bAtPrinter, bool bPower)
@@ -969,6 +973,18 @@ bool S47DreadPrinter::SubjectSelfTest(TArray<FString>& Lines)
 		const TArray<FString> Old = Rows(Log, Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60);
 		const TArray<FString> Off = Rows(WithSubject(Log, St, Upto, false), Day1, true, 29 * PrinterDay + 1 * 3600.0 + 3 * 60, SubjectAhead(false, S47Dossier::EStage::Habits), false);
 		Check(Old == Off && Old.Num() == 2 && Old[0].EndsWith(TEXT("INPUT ERROR   PHONE LINE 1")), TEXT("s47.dread.PrinterSubject 0: character for character the old sheet"));
+	}
+	{
+		// review: with the switch every row's clock is 47-free (the ledger's INPUT ERROR and the OBSERVED row too), and 47 entries print 48
+		TArray<FEntry> Lg; FEntry B; B.Night = 18; B.Clock = 17 * PrinterDay + 23 * 3600.0 + 47 * 60 + 47; B.Tag = TEXT("PHONE LINE 1"); Lg.Add(B);
+		FEntry Sn; Sn.Night = 19; Sn.Clock = 18 * PrinterDay + 22 * 3600.0 + 47 * 60 + 5; Sn.Tag = TEXT("HORIZON 1");
+		const TArray<FString> On47 = Rows(WithSeen(Lg, Sn, 1e9, true), Day1, false, 0, false, true), Off47 = Rows(WithSeen(Lg, Sn, 1e9, true), Day1, false, 0, false, false);
+		Check(On47.Num() == 2 && On47[0].Contains(TEXT("23:48:48")) && On47[0].Contains(TEXT("INPUT ERROR")) && On47[1].Contains(TEXT("22:48:05")) && On47[1].Contains(TEXT("OBSERVED")) && !On47[0].Contains(TEXT(":47")) && !On47[1].Contains(TEXT(":47"))
+			&& Off47.Num() == 2 && Off47[0].Contains(TEXT("23:47:47")) && Off47[1].Contains(TEXT("22:47:05")),
+			FString::Printf(TEXT("the ledger's and the OBSERVED row's clocks are 47-free with the switch, as before without (%s | %s)"), On47.Num() > 1 ? *On47[0] : TEXT(""), On47.Num() > 1 ? *On47[1] : TEXT("")));
+		TArray<FString> Many; for (int32 I = 0; I < 47; ++I) Many.Add(TEXT("x"));
+		Check(SheetText(Many, true).EndsWith(TEXT("48 entries.")) && SheetText(Many).EndsWith(TEXT("47 entries.")) && SheetText({ TEXT("x") }, true).EndsWith(TEXT("1 entries.")),
+			TEXT("the footer prints 48 for 47 entries with the switch, 47 without"));
 	}
 	return bOk;
 }
