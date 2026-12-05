@@ -1,4 +1,5 @@
 #include "S47GearFlicker.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 #include "S47Aftermath.h"
 
 #include "Misc/CommandLine.h"
@@ -145,6 +146,7 @@ FString FS47GearFlicker::ClockSays(const FString& Real, bool bWatch) const
 	const FString Seen = SlowShown(Real, Slow);
 	if (ClockLeft <= 0 || Seen.IsEmpty()) return Seen;
 	if (bScramble) return TEXT("88:88");
+	if (bSelfHop && Slow > 0 && S47Body::BudgetOn()) return Seen; // N-91 (s47.body.Budget): one clock lie a night: the slow watch is it, no hop on top
 	const FString Out = ShiftClock(Seen, bSelfHop ? SelfHopMinutes(Seen) : ClockShift); // N-71: per reading, so a minute turning over in it never shows :47
 	return Slow > 0 && Out.Len() >= 5 && Out.Mid(3, 2) == TEXT("47") ? ShiftClock(Out, -1) : Out;
 }

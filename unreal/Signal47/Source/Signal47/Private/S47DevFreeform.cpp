@@ -1255,6 +1255,12 @@ void FS47DevFreeform::StartFieldTest(int32 Test)
 void FS47DevFreeform::AddAfter(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Afterwards and leads");
+ // N-91 BODY-BUDGET-20261205 (s47.body.Budget): tonight's body budget after a taking
+ E.AddFreeform(G,TEXT("Body budget tonight (N-91)"),TEXT("the nights T+1 to T+3 after a taking: how many body beats were told tonight of the cap (2, 2, 1), which, whether a slot is kept for the echo, and which felt channels are on; log \"S47: body budget:\""),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  Tell(true,TEXT("Body budget: ")+F->Aftermath->BudgetReadout(),10);
+ });
  E.AddFreeform(G,TEXT("The ringing comes back (N-63)"),TEXT("Taken last night, dead air now: within 3 s the high ringing again, 4 s, softer; log \"S47: body: the ringing again\""),[this]
  {
   auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
@@ -1424,6 +1430,7 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   const FString Key=FString::Printf(TEXT("taken-%d-%d"),F->Day(),int32(Clock-86400.)); // as if taken a day ago: its hair is still on the pillow and in the kit
   if(!F->HasFinding(Key))F->RecordEvidence(Key,S47Nosebleed::Line());
   F->IndoorDread->DevHairWake();
+  S47Body::WakeBegin(F->Clock()); // N-91: a waking of its own (the night's count still holds: see "Body budget tonight")
   F->IndoorDread->Slept(6*3600.);
   Tell(true,FString::Printf(TEXT("Taken %d nights ago. The sample kit now takes hair as well as blood (60 h). Bench: %s."),FMath::Max(0,FS47FreeformSession::NightOf(Clock)-F->Aftermath->TakenOn()),S47UfoTropes::StudyTaken(FS47FreeformSession::NightOf(Clock))?TEXT("shed (tonight is had)"):TEXT("cut (takes the night)")),8);
  });

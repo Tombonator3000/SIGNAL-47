@@ -31,6 +31,10 @@ class FS47FreeformSession;
 // Blink (BLACK-MOMENT-20261204: S47DreadBlink, s47.dread.Blink; in play only with FIn::bBlink), SleepTape (SLEEP-TAPE-20261205, N-35:
 // FS47Tape::AfterSleep, s47.dread.SleepTape; in play only with FIn::bSleep, which only AfterSleep sets: never in a night's own plan).
 // PlaceGap (N-83: S47Aftermath, s47.dread.PlaceGap; a consequence of a taking, Record on its night in the three after it, never planned).
+// BodyWake, BodyWalk, BodyHair, BodyNose, BodyWatch, BodySleep, BodyGlimpse (N-91 BODY-BUDGET-20261205, s47.body.Budget, S47Body.h): a
+// body beat told on night T+1 to T+3 after a taking (the echo with N-82, N-86, N-88, N-73, N-87, N-84, the glimpse). Consequences, as
+// PlaceGap: Record only, never planned, saved; BodyOn counts them with PlaceGap (the body's budget). They fill the night for the free
+// signature beats; a beat the week is written for (Due) does not count them, so the week's press keeps its nights.
 // A new beat adds a row to Defs (S47Dread30.cpp) and its switch.
 // DREAD-WIRE-20261202: every beat keeps its own gates (week, night, place) and ANDs them with Want (S47Dread30::Allow); with
 // s47.dread.Ledger 0 the own gates alone decide, as before the ledger. Week-bound beats (NightOperator: logon w2, take w3, window w4;
@@ -97,6 +101,7 @@ namespace S47Dread30
 	// comes after a quiet night (S47Taken), unless week 3 is nearly out.
 	SIGNAL47_API bool CalmEve(int32 Night);
 	SIGNAL47_API const FDef* DefOf(FName Beat);
+	SIGNAL47_API bool IsBodyRow(FName Beat); // N-91: BodyWake .. BodyGlimpse (not PlaceGap)
 	SIGNAL47_API int32 Week(int32 Night);
 	SIGNAL47_API int32 Cap(int32 Night);
 
@@ -146,6 +151,10 @@ namespace S47Dread30
 		int32 DoneOn(int32 Night) const;
 		// Signature beats on Night (consequences not counted).
 		int32 SignatureOn(int32 Night) const;
+		// N-91: the body beats told on Night (the Body* rows and PlaceGap), and the Body* rows alone
+		int32 BodyOn(int32 Night) const;
+		int32 BodyRowsOn(int32 Night) const;
+		bool HadOn(int32 Night, FName Beat) const;
 		// Written for this week and not yet had in it (and still something left to give).
 		bool Due(const FDef& D, int32 Night, bool bRhythm = false) const;
 		int32 DoneInWeek(FName Beat, int32 Week) const;

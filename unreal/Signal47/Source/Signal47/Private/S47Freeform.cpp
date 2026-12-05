@@ -86,6 +86,7 @@
 #include "S47AlienKinds.h"
 #include "S47ScriptPlayer.h"
 #include "S47Aftermath.h"
+#include "S47Dread30.h" // N-91 (the body budget's count in the log)
 #include "S47SaroDisturbed.h"
 #include "S47NightTally.h"
 #include "S47FarmNight.h"
@@ -5276,7 +5277,14 @@ bool FS47FreeformSession::WaitUntil(double Target)
    const int32 Night=NightOf(Midnight+3*3600.);
    // (the F10 line: the same seeded minute, as if a taking had been the night before in week 2)
    const double At=bDevSleepWalk?S47SaroDisturbed::SleepWalkDue(S47NightTally::Seed(JobSeed),Night,Night-1,2,0):S47SaroDisturbed::SleepWalkDue(S47NightTally::Seed(JobSeed),Night,TakenN,FS47SaroMoved::WeekOf(Night),SleepWalkNight);
-   if(At>=0&&Midnight+At>=WorldClock+S47SaroDisturbed::SleepWalkMinAsleepS&&Midnight+At<EchoLim)WalkW=Midnight+At;
+   if(At>=0&&Midnight+At>=WorldClock+S47SaroDisturbed::SleepWalkMinAsleepS&&Midnight+At<EchoLim)
+   {
+    // N-91 (s47.body.Budget): no room in the body's budget that night: the walk waits for a later night of the three (on the last it
+    // comes whatever, without its words if need be)
+    if(!bDevSleepWalk&&Aftermath.IsValid()&&!Aftermath->BodyMay(S47Body::EBeat::Walk,Midnight+At)&&S47Body::CanWait(S47Body::EBeat::Walk,TakenN,Night))
+    {UE_LOG(LogTemp,Display,TEXT("S47: body budget: %s waits for a later night (night %d, %d told)"),S47Body::BeatName(S47Body::EBeat::Walk),Night,S47Dread30::Live().BodyOn(Night));}
+    else WalkW=Midnight+At;
+   }
   }
  }
  const double Lim=WalkW>=0?WalkW:EchoLim;
@@ -5293,11 +5301,23 @@ bool FS47FreeformSession::WaitUntil(double Target)
  const double SleptFrom=WorldClock;
  S47SaroWallWatch::Mark(M,TEXT("before rest")); // WORLD-04 (N1110)
  WorldClock=bWoken?WokenAt:Target;if(LastStandby>0&&LastStandbyClock<-1e8)LastStandbyClock=WorldClock;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
+ // N-91 (s47.body.Budget): one told body beat a waking, the highest first: the echo's minute (N-82), then the sleepwalk, then the hair,
+ // then the thin sleep's words, then the glimpse (each asks in that order, below)
+ S47Body::WakeBegin(WorldClock);
+ if(bForEcho&&Aftermath.IsValid())Aftermath->BodyTold(S47Body::EBeat::Wake,WorldClock,true);
  // FATIGUE-20261108: the rest was sleep, where it was had (a cot sleeps worst)
- if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station);
+ // (N-91: in the echo's or the sleepwalk's waking the fatigue says nothing: that waking has its own words)
+ // (N-91: with the budget after the hair, which ranks above the thin sleep's words, and before the glimpse, which ranks below them; the sums do not depend on the order)
+ const bool bBudgetWake=S47Body::BudgetOn();
+ const auto SleepFatigue=[&]{if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station,bBudgetWake&&(bForEcho||bForWalk));};
+ if(!bBudgetWake)SleepFatigue();
  // N-86: up and to the hall door before the room's owed things are laid (the prints are this night's one); nothing moved: a plain broken rest
  const bool bWalk=bForWalk&&M&&M->Player&&SleepWalkTo(FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z),WorldClock);
- if(IndoorDread)IndoorDread->Slept(WorldClock-SleptFrom); // HORROR-IDEAS-20261106-10: what a taking left may come in the sleep (FS47TakenGlimpse)
+ // N-91: the walk always happens once begun (the place, the lamp, the prints); its words only with room (on its last night it may lack it)
+ const bool bWalkSaid=!bWalk||!Aftermath.IsValid()||Aftermath->BodyTell(S47Body::EBeat::Walk,WorldClock,true);
+ if(IndoorDread)IndoorDread->Slept(WorldClock-SleptFrom,!bBudgetWake); // HORROR-IDEAS-20261106-10: what a taking left may come in the sleep (FS47TakenGlimpse)
+ // N-91 (above): with the budget the waking asks in the doc's order: the hair (rank 4, just above), the thin sleep's words (7), the glimpse (8)
+ if(bBudgetWake){SleepFatigue();if(IndoorDread)IndoorDread->SleptGlimpse(WorldClock-SleptFrom);}
  // PT160-DARK-20261121 (playtest d160: the lamp died at 22:43 on night 1 and was still dead in night 2's cut, after hours of rest at the
  // station): a rest of half an hour or more at the station with current leaves the lamp off and full, from the hall dresser's charger
   // N-33 (s47.dread.LampUsed): from week 2, the night of a visit or a taking or the next: someone had it in the night
@@ -5357,8 +5377,8 @@ bool FS47FreeformSession::WaitUntil(double Target)
   }
   if(bWalk)
   {
-   Feedback=TEXT("You are standing at the hall door. Your feet are cold, and you do not remember getting up.");
-   if(M&&M->UI)M->UI->Toast(Feedback,7);
+   Feedback=bWalkSaid?FString(TEXT("You are standing at the hall door. Your feet are cold, and you do not remember getting up.")):FString(); // N-91: without words
+   if(M&&M->UI&&bWalkSaid)M->UI->Toast(Feedback,7);
    Changed(Feedback);return true;
   }
   if(bForStory)

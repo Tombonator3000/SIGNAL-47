@@ -41,7 +41,9 @@ public:
  // smeared frame on the next film or a picture in the next sleep may be owed (FS47TakenGlimpse).
  void AfterTaken();
  // HORROR-IDEAS-20261106-10: a rest of Seconds was had (FS47FreeformSession::WaitUntil).
- void Slept(double Seconds); // (N-88: and the line about the hair where the head lay, once per taking, in S47FieldSamples.h HairWakeDue)
+ // N-91 (s47.body.Budget): bGlimpse false: the glimpse is left for SleptGlimpse (the waking asks the thin sleep's words between them)
+ void Slept(double Seconds,bool bGlimpse=true);
+ void SleptGlimpse(double Seconds); // (N-88: and the line about the hair where the head lay, once per taking, in S47FieldSamples.h HairWakeDue)
  int32 HairNightOf() const{return HairNight;}
  void DevHairWake(){HairNight=0;}
  // HORROR-IDEAS-20261106-11: what is not as the player left it in a SARO room (FS47SaroMoved), and -10: the glimpses after a taking

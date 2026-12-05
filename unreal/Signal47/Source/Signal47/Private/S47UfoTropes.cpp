@@ -1,5 +1,6 @@
 // UFO-TROPES-20261203: nine film tropes as original 1986 takes, each behind its own switch, the Hive's to call (see the header).
 #include "S47UfoTropes.h"
+#include "S47Body.h" // N-91 (s47.body.Budget)
 #include "S47Aftermath.h" // COMPASS-BACK-20261205 (N-89)
 #include "S47Cryptid.h"
 #include "Components/DecalComponent.h"
@@ -801,6 +802,7 @@ namespace S47UfoTropesLocal
   const double Dist=FVector2D::Distance(FVector2D(Px,Pz),At);
   const double K=PlacePull(true,Night,TakenOn,Dist);
   if(K<=0||Dist<1.)return false;
+  if(!L.bDev&&!S47Body::ChannelOn(S47Body::EChannel::Compass,TakenOn,Night))return false; // N-91 (s47.body.Budget): the compass is T+2's and T+3's channel
   if(M->T-L.Seen>1.5)L.Since=M->T;
   L.Seen=M->T;
   OutK=K*FMath::Clamp((M->T-L.Since)/PlaceLeanInS,0.,1.);

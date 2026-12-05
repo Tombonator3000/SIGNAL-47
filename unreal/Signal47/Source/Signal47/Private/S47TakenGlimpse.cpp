@@ -347,6 +347,9 @@ void FS47TakenGlimpse::Slept(double Seconds)
  FS47FreeformSession* F=M->Freeform.Get();
  if(!F->RulesLive()&&!Always())return;
  if(!DreamOnSleep(Way,OwedNight,FS47FreeformSession::NightOf(F->Clock()),Seconds))return;
+ // N-91 (s47.body.Budget): the glimpse ranks last in the body's budget: without room in this waking or tonight it stays owed for the
+ // next sleep (it always can: nothing ends what is owed)
+ if(F->Aftermath.IsValid()&&!F->Aftermath->BodyTell(S47Body::EBeat::Glimpse,F->Clock(),true,TEXT("waits for the next sleep")))return;
  UE_LOG(LogS47TakenGlimpse,Display,TEXT("S47: taken glimpse: in the sleep (%s, owed since night %d)"),Way==EWay::Film?TEXT("the film was never developed"):TEXT("a dream"),OwedNight);
  Way=EWay::None;OwedNight=0;++Given;
  Flash();

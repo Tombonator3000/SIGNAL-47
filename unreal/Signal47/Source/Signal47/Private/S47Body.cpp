@@ -11,6 +11,11 @@ namespace S47BodyLocal
 		TEXT("N-62 HANDS-REMEMBER-20261205: after a taking (the rest of that night and, smaller, the next) or a figure seen within 15 m (until the next sleep) the hands keep a tremor: the beam wavers, the viewfinder drifts, the STEADY needle is slower and lost now and then, the notebook's hand is unsteady. Coffee halves it for two hours; sleep takes it away. Saved with the aftermath. 0 = none, every place as before."));
 	double Live = 0;
 	constexpr double Day = 86400.;
+	// N-91 BODY-BUDGET-20261205 (S47Body.h)
+	TAutoConsoleVariable<int32> CvBudget(TEXT("s47.body.Budget"), 1,
+		TEXT("N-91 BODY-BUDGET-20261205: after a taking the body tells at most two beats a night on T+1 and T+2 and one on T+3, one a waking, highest first (the echo with the waking at the minute, the place's minutes, the sleepwalk, the hair, the nosebleed, the watch, the thin sleep, the glimpse); a beat that loses waits for the next sleep or night where it can, else only its words go. The felt ones spread: T+1 hands, eyes, ears; T+2 breath, gear, compass; T+3 compass, breath. One clock lie a night (the watch from T+2's evening, never on a place-gap night), one photo penalty a frame (the veil only with steady hands), the thin sleep's toast never in the echo's or the sleepwalk's waking, the nose's toast in fresh words. Counted in the dread ledger (saved). 0: every one exactly as before."));
+	double WakeAt = -1;
+	bool bWakeTold = false;
 
 	// The taking's part and the near meeting's part, apart (ShakeFloor takes the larger, Cause names it).
 	void Parts(double Taken, double Clock, double Near, double SleptAt, double& OutTaken, double& OutNear, bool& bOutNext)
@@ -87,6 +92,84 @@ FString S47Body::LogLine(double Floor, const FString& Why)
 	if (V.StartsWith(TEXT("0."))) V.RightChopInline(1);
 	return Floor > 0 ? FString::Printf(TEXT("S47: body: hands shaking %s (%s)"), *V, *Why) : FString::Printf(TEXT("S47: body: hands steady again (%s)"), *Why);
 }
+
+// ---- N-91 BODY-BUDGET-20261205 ----
+bool S47Body::BudgetOn() { return S47BodyLocal::CvBudget.GetValueOnAnyThread() != 0; }
+FName S47Body::BeatRow(EBeat B)
+{
+	static const FName Rows[] = { FName(TEXT("BodyWake")), FName(TEXT("PlaceGap")), FName(TEXT("BodyWalk")), FName(TEXT("BodyHair")),
+		FName(TEXT("BodyNose")), FName(TEXT("BodyWatch")), FName(TEXT("BodySleep")), FName(TEXT("BodyGlimpse")) };
+	const int32 I = int32(B) - 1;
+	return I >= 0 && I < UE_ARRAY_COUNT(Rows) ? Rows[I] : NAME_None;
+}
+const TCHAR* S47Body::BeatName(EBeat B)
+{
+	switch (B)
+	{
+	case EBeat::Wake: return TEXT("the echo (N-82)");
+	case EBeat::Place: return TEXT("the place's minutes (N-83)");
+	case EBeat::Walk: return TEXT("the sleepwalk (N-86)");
+	case EBeat::Hair: return TEXT("the hair (N-88)");
+	case EBeat::Nose: return TEXT("the nosebleed (N-73)");
+	case EBeat::Watch: return TEXT("the watch (N-87)");
+	case EBeat::Sleep: return TEXT("the thin sleep (N-84)");
+	case EBeat::Glimpse: return TEXT("the glimpse");
+	default: return TEXT("?");
+	}
+}
+int32 S47Body::BeatCap(int32 TakenOn, int32 Night)
+{
+	if (TakenOn <= 0) return 0;
+	const int32 D = Night - TakenOn;
+	return D == 1 || D == 2 ? 2 : D == 3 ? 1 : 0;
+}
+bool S47Body::BeatMay(bool bOn, EBeat Beat, int32 TakenOn, int32 Night, int32 ToldTonight, bool bWakeTaken, int32 HeldAbove)
+{
+	const int32 Cap = BeatCap(TakenOn, Night);
+	if (!bOn || Cap <= 0 || Beat == EBeat::Wake) return true; // (the echo is the anchor: never refused, its slot kept by HeldAbove)
+	if (bWakeTaken) return false;
+	// the last three never take the night's last slot: what is above them may still come
+	const int32 Need = FMath::Max(0, ToldTonight) + FMath::Max(0, HeldAbove) + (Beat >= EBeat::Watch ? 1 : 0);
+	return Need < Cap;
+}
+bool S47Body::CanWait(EBeat B, int32 TakenOn, int32 Night)
+{
+	if (TakenOn <= 0) return false;
+	const int32 D = Night - TakenOn;
+	switch (B)
+	{
+	case EBeat::Hair: return D <= 1;                 // (S47Samples::HairWakeDue: nights +1 and +2)
+	case EBeat::Glimpse: return true;                // (owed until a real sleep gives it: FS47TakenGlimpse::DreamOnSleep)
+	case EBeat::Place: case EBeat::Walk: return D <= 2; // (FS47Aftermath::PlaceNights, S47SaroDisturbed::SleepWalkDue: nights +1 to +3)
+	default: return false;
+	}
+}
+bool S47Body::ChannelOn(bool bOn, EChannel C, int32 TakenOn, int32 Night)
+{
+	if (!bOn || TakenOn <= 0) return true;
+	const int32 D = Night - TakenOn;
+	if (D < 1 || D > 3) return true;
+	switch (C)
+	{
+	case EChannel::Hands: return true;
+	case EChannel::Eyes: case EChannel::Ears: return D == 1;
+	case EChannel::Gear: return D == 2;
+	case EChannel::Breath: case EChannel::Compass: return D >= 2;
+	default: return true;
+	}
+}
+bool S47Body::ChannelOn(EChannel C, int32 TakenOn, int32 Night) { return ChannelOn(BudgetOn(), C, TakenOn, Night); }
+FString S47Body::ChannelsOn(int32 TakenOn, int32 Night)
+{
+	static const TPair<EChannel, const TCHAR*> All[] = { { EChannel::Hands, TEXT("hands") }, { EChannel::Eyes, TEXT("eyes") }, { EChannel::Ears, TEXT("ears") },
+		{ EChannel::Breath, TEXT("breath") }, { EChannel::Gear, TEXT("gear") }, { EChannel::Compass, TEXT("compass") } };
+	TArray<FString> On;
+	for (const auto& P : All) if (ChannelOn(P.Key, TakenOn, Night)) On.Add(P.Value);
+	return FString::Join(On, TEXT(" "));
+}
+void S47Body::WakeBegin(double Clock) { S47BodyLocal::WakeAt = Clock; S47BodyLocal::bWakeTold = false; }
+bool S47Body::WakeTaken(double Clock) { return S47BodyLocal::bWakeTold && FMath::Abs(Clock - S47BodyLocal::WakeAt) < 1.; }
+void S47Body::WakeTake(double Clock) { if (FMath::Abs(Clock - S47BodyLocal::WakeAt) >= 1.) S47BodyLocal::WakeAt = Clock; S47BodyLocal::bWakeTold = true; }
 
 bool S47Body::SelfTest(TArray<FString>& Lines)
 {
@@ -185,5 +268,49 @@ bool S47Body::SelfTest(TArray<FString>& Lines)
 			TEXT("the finder drifts with the floor at the standard lens and more through the long one, under a degree"));
 	}
 	Check(LogLine(.42, TEXT("taken night 12")) == TEXT("S47: body: hands shaking .42 (taken night 12)"), TEXT("the log line"));
+	// ---- N-91 BODY-BUDGET-20261205 ----
+	{
+		const int32 T = 17;
+		Check(BeatCap(T, 17) == 0 && BeatCap(T, 18) == 2 && BeatCap(T, 19) == 2 && BeatCap(T, 20) == 1 && BeatCap(T, 21) == 0 && BeatCap(0, 18) == 0,
+			TEXT("budget (a): two told beats on T+1 and T+2, one on T+3, no budget on the taking's own night, after T+3 or without a taking"));
+		// T+1 as the pacing doc's variant A: 14:00 the hair (the echo still due keeps its slot), the glimpse waits; the echo at 02:40
+		const bool bHair = BeatMay(true, EBeat::Hair, T, 18, 0, false, 1);
+		const bool bGlimpseWaits = !BeatMay(true, EBeat::Glimpse, T, 18, 0, true, 1) && !BeatMay(true, EBeat::Glimpse, T, 18, 1, false, 1) && CanWait(EBeat::Glimpse, T, 18);
+		const bool bEcho = BeatMay(true, EBeat::Wake, T, 18, 2, true, 0);
+		const bool bPlaceWaits = !BeatMay(true, EBeat::Place, T, 18, 1, false, 1) && CanWait(EBeat::Place, T, 18);
+		Check(bHair && bGlimpseWaits && bEcho && bPlaceWaits,
+			TEXT("budget (b): T+1: the hair at the first waking, the glimpse waits for the next sleep, the place's minutes wait while the echo is still due, the echo is never refused"));
+		// T+2: the glimpse at the waking, then one more (the place or the sleepwalk), the watch's words only with room to spare
+		const bool bT2 = BeatMay(true, EBeat::Glimpse, T, 19, 0, false) && !BeatMay(true, EBeat::Hair, T, 19, 0, true) && BeatMay(true, EBeat::Walk, T, 19, 1, false)
+			&& !BeatMay(true, EBeat::Watch, T, 19, 1, false) && BeatMay(true, EBeat::Watch, T, 19, 0, false) && !BeatMay(true, EBeat::Nose, T, 19, 2, false);
+		// T+3: one, and never one of the last three
+		const bool bT3 = BeatMay(true, EBeat::Nose, T, 20, 0, false) && !BeatMay(true, EBeat::Walk, T, 20, 1, false) && !BeatMay(true, EBeat::Sleep, T, 20, 0, false) && !BeatMay(true, EBeat::Glimpse, T, 20, 0, false);
+		Check(bT2 && bT3, TEXT("budget (c): one a waking; T+2 two, the watch's words only with a slot to spare; T+3 one, never the watch, the thin sleep or the glimpse"));
+		const bool bWaits = CanWait(EBeat::Hair, T, 18) && !CanWait(EBeat::Hair, T, 19) && CanWait(EBeat::Walk, T, 19) && !CanWait(EBeat::Walk, T, 20) && CanWait(EBeat::Place, T, 19) && !CanWait(EBeat::Place, T, 20)
+			&& !CanWait(EBeat::Nose, T, 18) && !CanWait(EBeat::Watch, T, 19) && !CanWait(EBeat::Sleep, T, 18) && CanWait(EBeat::Glimpse, T, 20);
+		Check(bWaits, TEXT("budget (d): the hair waits within its two nights, the place's minutes and the sleepwalk within their three, the glimpse always; the nose, the watch and the thin sleep lose only their words"));
+		bool bOff = true;
+		for (int32 N = 15; N <= 22; ++N) for (int32 B = 1; B <= 8; ++B) bOff &= BeatMay(false, EBeat(B), T, N, 5, true, 1) && BeatMay(true, EBeat(B), T, N == 18 ? 21 : N < 18 ? N : N + 4, 5, true, 1);
+		Check(bOff, TEXT("budget (e): the switch 0 (or a night off the three) never holds anything back"));
+		// the channels: three new a night
+		bool bThree = true;
+		for (int32 D = 1; D <= 2; ++D)
+		{
+			int32 N = 0;
+			for (int32 C = 0; C <= 5; ++C) N += ChannelOn(true, EChannel(C), T, T + D) && !(D == 2 && ChannelOn(true, EChannel(C), T, T + 1)) ? 1 : 0;
+			bThree &= N == 3;
+		}
+		Check(bThree && ChannelOn(true, EChannel::Hands, T, 18) && ChannelOn(true, EChannel::Eyes, T, 18) && ChannelOn(true, EChannel::Ears, T, 18) && !ChannelOn(true, EChannel::Breath, T, 18)
+			&& ChannelOn(true, EChannel::Breath, T, 19) && ChannelOn(true, EChannel::Gear, T, 19) && ChannelOn(true, EChannel::Compass, T, 19) && !ChannelOn(true, EChannel::Ears, T, 19)
+			&& ChannelOn(true, EChannel::Compass, T, 20) && ChannelOn(true, EChannel::Breath, T, 20) && !ChannelOn(true, EChannel::Gear, T, 20)
+			&& ChannelOn(true, EChannel::Eyes, T, 17) && ChannelOn(true, EChannel::Gear, T, 21) && ChannelOn(false, EChannel::Breath, T, 18) && ChannelOn(true, EChannel::Breath, 0, 18),
+			TEXT("budget (f): the felt channels, three new a night: T+1 hands, eyes, ears; T+2 breath, gear, compass; T+3 compass and breath; everything as before off the three nights or with the switch 0"));
+		const double WasAt = WakeAt; const bool bWasTold = bWakeTold;
+		WakeBegin(1000.); const bool bFree = !WakeTaken(1000.); WakeTake(1000.); const bool bTaken = WakeTaken(1000.) && !WakeTaken(5000.);
+		WakeAt = WasAt; bWakeTold = bWasTold;
+		IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.Budget"));
+		Check(bFree && bTaken && Cv && FCString::Atoi(*Cv->GetDefaultValue()) == 1 && BeatRow(EBeat::Place) == FName(TEXT("PlaceGap")) && BeatRow(EBeat::Glimpse) == FName(TEXT("BodyGlimpse")),
+			TEXT("budget (g): one told beat a waking (another waking is free again); s47.body.Budget is there, 1 by default; the rows' names"));
+	}
 	return bOk;
 }

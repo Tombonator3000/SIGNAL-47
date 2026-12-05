@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47Body.h"
 #include "S47CowLift.h"
 #include "S47Json.h"
 class US47Main;
@@ -133,6 +134,8 @@ public:
  // bOtherHeld: a near, black-moment or place gap holds the OPS clock (a taking's own clock does not count)
  static bool PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bOtherHeld,bool bHadTonight=false,bool bSaroCore=false);
  static bool RingEntered(int8 Was,bool bIn){return Was==0&&bIn;} // Was: -1 not yet known (a load, a new place), 0 outside, 1 inside
+ // N-91 (s47.body.Budget): an entry the body's budget deferred is kept: inside the ring on a later qualifying night it fires without a new step in
+ static bool PlaceRingFires(bool bEntered,bool bIn,bool bDeferred){return bEntered||(bDeferred&&bIn);}
  static bool EchoClose(double EchoDueAt,double Clock){return EchoDueAt>0&&Clock>=EchoDueAt-EchoWindow;} // the take's echo due within its window or waiting
  static double PlaceGapMinutes(int32 Seed,int32 Night);
  static FString PlaceLine(const FString& Place,double Wake,double Shown);
@@ -185,14 +188,30 @@ public:
  static constexpr double WatchToastHold=3.; // seconds the watch toast waits when the OPS log-on lands the same frame
  bool bOpsLoggedNow=false;int32 WatchPending=0;double WatchHold=0;
  static constexpr double WatchFromHour=18.;
- static int32 WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn=true);
+ // FromNight: the night after the taking it starts on (1; N-91's s47.body.Budget: 2, so the night of the echo has no slow watch)
+ static int32 WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn=true,int32 FromNight=1);
+ static int32 WatchFromNight(){return S47Body::BudgetOn()?2:1;}
+ // N-91: what the watch shows: on the night the place kept minutes (with the budget) no new loss, but what it had lost when the place
+ // jumped stays (Held) until it is set at OPS; else Raw
+ static int32 WatchShown(int32 Raw,bool bBudget,bool bPlaceNight,int32 Held){return bBudget&&bPlaceNight?FMath::Max(0,Held):Raw;}
  static FString WatchLine(int32 Slow);
  int32 WatchSlowNow() const;
  bool DevWatchSlow();
  FString WatchReadout() const;
+ // ---- N-91 BODY-BUDGET-20261205 (s47.body.Budget, S47Body.h) ----
+ // BodyMay: may the beat be told now (the ledger's count tonight, the echo's kept slot, the waking's one; bWake: asked in a waking)?
+ // Always true with the switch or the ledger off and off the three nights. BodyTold: it is told (the ledger's row on its night, the
+ // waking taken). BodyTell: both, with a log line when it is held back (Then: what happens instead, "waits" or "told without words").
+ bool BodyMay(S47Body::EBeat B,double Clock,bool bWake=false) const;
+ void BodyTold(S47Body::EBeat B,double Clock,bool bWake=false);
+ bool BodyTell(S47Body::EBeat B,double Clock,bool bWake=false,const TCHAR* Then=TEXT("told without words"));
+ bool BodyHad(S47Body::EBeat B,int32 Night) const;
+ FString BudgetReadout() const;
 private:
  double WatchSetAt=0,WatchSit=0;
  void StepWatch(double Dt,double Clock);
+ int32 WatchSlowAt(double Clock) const; // N-91: WatchShown for this clock
+ int32 WatchHeld=0; // N-91: the watch's loss when the place jumped (saved "watchHeld"), until set at OPS
  void WatchSayNow(int32 Slow,double Clock);
  double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0,GazeLoadAt=0; // N-62: the gaze records looked at so far, and the load (FPlatformTime)
  FString ShakeWhy;
@@ -212,7 +231,7 @@ private:
  int32 Blinks=0;TSharedPtr<FS47DreadBlink> Blink; // BLACK-MOMENT-20261204
  void StepNearGap(double Clock);
  // N-83 (s47.dread.PlaceGap)
- bool bHasPlace=false;double TakenRoadX=0,TakenRoadZ=0,PlaceTry=0;FString TakenWords;int32 TakenPlaceNight=0,PlaceGaps=0,PlaceGapNight=0;
+ bool bHasPlace=false;double TakenRoadX=0,TakenRoadZ=0,PlaceTry=0;FString TakenWords;int32 TakenPlaceNight=0,PlaceGaps=0,PlaceGapNight=0;bool bPlaceDeferred=false; // (N-91: saved "wait")
  void StepPlaceGap(double Clock);
  int8 RingWas=-1;
  double PlaceDistance() const;

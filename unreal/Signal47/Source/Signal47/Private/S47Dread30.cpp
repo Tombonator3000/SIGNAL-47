@@ -46,6 +46,14 @@ namespace S47Dread30Local
 		{ TEXT("MarkMoved"), 1, 2, 1, 0, false, true },            // 15 N-34: at the second taking and after, the player's own pencil mark nearest the place is carried to where they were taken (S47Taken, s47.dread.MarkMoved); a consequence, as the gap tape
 		{ TEXT("SleepTape"), 15, 2, 1, 0, false },                 // 16 SLEEP-TAPE-20261205 (N-35): the hall recorder ran while the player slept (FS47Tape::AfterSleep, asked on the sleep's night and hour); its own gate: once a game, twice with the rhythm
 		{ TEXT("PlaceGap"), 8, 2, 1, 0, false, true },             // 17 N-83: the place of a taking keeps minutes (S47Aftermath, s47.dread.PlaceGap); a consequence: Record on its night, never in a plan
+		// 18-24 N-91 BODY-BUDGET-20261205 (s47.body.Budget, S47Body.h): the body beats told on T+1 to T+3; consequences, Record only
+		{ TEXT("BodyWake"), 8, 3, 1, 0, false, true },
+		{ TEXT("BodyWalk"), 8, 3, 1, 0, false, true },
+		{ TEXT("BodyHair"), 8, 3, 1, 0, false, true },
+		{ TEXT("BodyNose"), 8, 3, 1, 0, false, true },
+		{ TEXT("BodyWatch"), 8, 3, 1, 0, false, true },
+		{ TEXT("BodySleep"), 8, 3, 1, 0, false, true },
+		{ TEXT("BodyGlimpse"), 8, 3, 1, 0, false, true },
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -71,6 +79,13 @@ const S47Dread30::FDef* S47Dread30::DefOf(FName Beat)
 {
 	for (const FDef& D : Defs()) if (FName(D.Beat) == Beat) return &D;
 	return nullptr;
+}
+bool S47Dread30::IsBodyRow(FName Beat)
+{
+	static const FName Rows[] = { FName(TEXT("BodyWake")), FName(TEXT("BodyWalk")), FName(TEXT("BodyHair")), FName(TEXT("BodyNose")),
+		FName(TEXT("BodyWatch")), FName(TEXT("BodySleep")), FName(TEXT("BodyGlimpse")) };
+	for (const FName& R : Rows) if (R == Beat) return true;
+	return false;
 }
 int32 S47Dread30::Week(int32 Night) { return FMath::Clamp((FMath::Max(1, Night) - 1) / 7 + 1, 1, 4); }
 int32 S47Dread30::Cap(int32 Night) { return Night >= 22 ? 2 : 1; }
@@ -180,6 +195,24 @@ int32 S47Dread30::FLedger::SignatureOn(int32 Night) const
 	int32 N = 0;
 	for (const FDone& D : Done) { const FDef* Def = DefOf(D.Beat); N += D.Night == Night && Def && !Def->bConsequence ? 1 : 0; }
 	return N;
+}
+int32 S47Dread30::FLedger::BodyRowsOn(int32 Night) const
+{
+	int32 N = 0;
+	for (const FDone& D : Done) N += D.Night == Night && IsBodyRow(D.Beat) ? 1 : 0;
+	return N;
+}
+int32 S47Dread30::FLedger::BodyOn(int32 Night) const
+{
+	const FName Pg(TEXT("PlaceGap"));
+	int32 N = 0;
+	for (const FDone& D : Done) N += D.Night == Night && (D.Beat == Pg || IsBodyRow(D.Beat)) ? 1 : 0;
+	return N;
+}
+bool S47Dread30::FLedger::HadOn(int32 Night, FName Beat) const
+{
+	for (const FDone& D : Done) if (D.Night == Night && D.Beat == Beat) return true;
+	return false;
 }
 bool S47Dread30::FLedger::Due(const FDef& D, int32 Night, bool bRhythm) const
 {
@@ -318,7 +351,11 @@ bool S47Dread30::FLedger::Want(const FIn& In, FName Beat, int32& OutVariant, boo
 	if (Rank == INDEX_NONE) return false;
 	if (Rank >= CapFor(In, In.Night) && In.Hour < SpareHour) return false; // a spare waits for the first choices until 01:00
 	// consequences on the night count (nothing after a taking's), and so does a slot another beat holds while it plays out
-	if (DoneOn(In.Night) + HeldOn(In.Night, Beat) >= CapFor(In, In.Night)) return false;
+	// N-91 (s47.body.Budget): a told body beat fills the night for the free beats, never for one the week is written for (no rows: as before)
+	int32 Filled = DoneOn(In.Night);
+	if (Filled > 0)
+		if (const int32 Body = BodyRowsOn(In.Night); Body > 0 && Due(*D, In.Night, In.bRhythm)) Filled -= Body;
+	if (Filled + HeldOn(In.Night, Beat) >= CapFor(In, In.Night)) return false;
 	for (const FDone& X : Done) if (X.Night == In.Night && X.Beat == Beat) return false;
 	// LIGHT-ROOMS-20261203: the lamps dying toward the player and the lights failing toward the player never share a night (had or under way)
 	{
@@ -914,6 +951,79 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			FLedger Rec; Rec.Did(18, Pg, Rec.CountOf(Pg)); Rec.Did(19, Pg, Rec.CountOf(Pg));
 			const bool bOwnVariants = Rec.Used(Pg, 0) && Rec.Used(Pg, 1) && Rec.CountOf(Pg) == 2 && Rec.SignatureOn(18) == 0 && Rec.DoneOn(18) == 1;
 			Check(PgDef && PgDef->bConsequence && bNeverAsked && bOwnVariants, TEXT("N-83: the place's minutes are a consequence: never in a night's plan or asked, recorded each with its own variant, filling its night without making it a signature night"));
+		}
+		// N-91 (s47.body.Budget): the body's told beats are consequences: counted apart, filling the night for the free beats only
+		{
+			const FName Hair(TEXT("BodyHair")), Walk(TEXT("BodyWalk")), Pg(TEXT("PlaceGap"));
+			FLedger Bl; Bl.Did(19, Hair, 0); Bl.Did(19, Pg, 0); Bl.Did(20, Walk, 0);
+			bool bRows = Bl.BodyOn(19) == 2 && Bl.BodyRowsOn(19) == 1 && Bl.BodyOn(20) == 1 && Bl.SignatureOn(19) == 0 && Bl.DoneOn(19) == 2 && Bl.HadOn(19, Hair) && !Bl.HadOn(20, Hair)
+				&& IsBodyRow(Hair) && !IsBodyRow(Pg) && !IsBodyRow(FName(TEXT("WrongCall")));
+			for (const TCHAR* B : { TEXT("BodyWake"), TEXT("BodyWalk"), TEXT("BodyHair"), TEXT("BodyNose"), TEXT("BodyWatch"), TEXT("BodySleep"), TEXT("BodyGlimpse") })
+			{
+				const FDef* Bd = DefOf(FName(B));
+				bRows &= Bd && Bd->bConsequence && Bd->MustWeeks == 0 && IsBodyRow(FName(B));
+			}
+			FLedger Saved; Saved.Load(S47J::Read(S47J::Write(Bl.Save())));
+			bRows &= Saved.BodyOn(19) == 2 && Saved.BodyOn(20) == 1;
+			Check(bRows, TEXT("N-91: the told body beats are consequence rows, counted with the place's minutes (BodyOn), never signature beats, kept through a save"));
+			// a beat the week is written for is not held back by them; a free one is
+			bool bDueKept = false, bFreeHeld = false;
+			for (int32 Seed = 1; Seed <= 400 && !(bDueKept && bFreeHeld); ++Seed)
+			{
+				FIn In; In.Seed = Seed; In.Night = 19; In.Hour = 22.5;
+				if (!bDueKept)
+				{
+					FLedger A; const TArray<FName> Plan = A.Tonight(In);
+					const FDef* P0 = Plan.Num() > 0 ? DefOf(Plan[0]) : nullptr;
+					int32 V = -1;
+					if (P0 && A.Due(*P0, 19) && A.Want(In, Plan[0], V)) { A.Did(19, Hair, 0); bDueKept = A.Want(In, Plan[0], V); }
+				}
+				if (!bFreeHeld)
+				{
+					FLedger A;
+					for (const FDef& Def : Defs()) if (MustMask(Def, false) & S47Dread30Local::W3) A.Did(15, FName(Def.Beat), 0);
+					const TArray<FName> Plan = A.Tonight(In);
+					const FDef* P0 = Plan.Num() > 0 ? DefOf(Plan[0]) : nullptr;
+					int32 V = -1;
+					if (P0 && !A.Due(*P0, 19) && A.Want(In, Plan[0], V)) { A.Did(19, Hair, 0); bFreeHeld = !A.Want(In, Plan[0], V); }
+				}
+			}
+			Check(bDueKept && bFreeHeld, TEXT("N-91: a told body beat keeps a free signature beat off its night, never one the week is written for"));
+			// week 3's press: a taking in week 3 with two told body beats on T+2 and one on T+3: every beat written for week 3 that lands
+			// without them lands with them (forty seeds, the game's switches)
+			bool bPressKept = true; int32 Pressed = 0; FString Lost;
+			for (int32 Seed = 1; Seed <= 40; ++Seed)
+			{
+				const int32 Taken = 15 + Seed % 4; // 15 to 18
+				FLedger Lw[2];
+				for (int32 K = 0; K < 2; ++K)
+				{
+					FLedger& L = Lw[K];
+					for (int32 Night = 1; Night <= 30; ++Night)
+						for (double Hour = 20; Hour < 30; Hour += .25)
+						{
+							const bool bTakenNow = Night > Taken || (Night == Taken && Hour >= 26);
+							if (Night == Taken && Hour == 26)
+								for (const FDef& D : Defs()) if (D.bConsequence && !IsBodyRow(FName(D.Beat)) && FName(D.Beat) != Pg) L.Did(Night, FName(D.Beat), Week(Night) == 3 ? 1 : 0);
+							if (K == 1 && Hour == 20 && Night == Taken + 2) { L.Did(Night, Hair, 0); L.Did(Night, FName(TEXT("BodyGlimpse")), 0); }
+							if (K == 1 && Hour == 20 && Night == Taken + 3) L.Did(Night, Walk, 0);
+							for (const FDef& D : Defs())
+							{
+								FIn In; In.Seed = Seed * 7919; In.Night = Night; In.Hour = Hour; In.TakenOn = bTakenNow ? Taken : 0;
+								In.bQuiet = In.bRhythm = In.bBig = true; In.BigNight = BigModel;
+								int32 V = -1; bool bLie = false;
+								if (L.Want(In, FName(D.Beat), V, &bLie)) L.Did(Night, FName(D.Beat), V, bLie);
+							}
+						}
+				}
+				for (const FDef& Def : Defs())
+					if ((MustMask(Def, true) & S47Dread30Local::W3) && Lw[0].DoneInWeek(FName(Def.Beat), 3) > 0)
+					{
+						++Pressed;
+						if (Lw[1].DoneInWeek(FName(Def.Beat), 3) == 0) { bPressKept = false; if (Lost.Len() < 160) Lost += FString::Printf(TEXT(" %s(seed %d, taken %d)"), Def.Beat, Seed, Taken); }
+					}
+			}
+			Check(bPressKept && Pressed > 0, FString::Printf(TEXT("N-91: week 3's pressed beats keep their nights with told body beats on T+2 and T+3 (%d landings over forty takings in week 3)"), Pressed) + Lost);
 		}
 		// N-39: the kept pointer answers as the lookup does, and follows a change made in the console
 		{

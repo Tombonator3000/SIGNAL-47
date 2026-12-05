@@ -144,6 +144,10 @@ FString S47DreadPrinter::TagOf(FName Beat)
 		{ FName(TEXT("MarkMoved")), TEXT("MAP TABLE") }, // N-34 s47.dread.MarkMoved
 		{ FName(TEXT("SleepTape")), TEXT("HALL RECORDER") }, // SLEEP-TAPE-20261205 (N-35)
 		{ FName(TEXT("PlaceGap")), TEXT("OPS CLOCK") }, // N-83 s47.dread.PlaceGap
+		// N-91 (s47.body.Budget): the body's told beats are the ledger's too, but never the printer's (Observe passes them by)
+		{ FName(TEXT("BodyWake")), TEXT("OPERATOR") }, { FName(TEXT("BodyWalk")), TEXT("OPERATOR") }, { FName(TEXT("BodyHair")), TEXT("OPERATOR") },
+		{ FName(TEXT("BodyNose")), TEXT("OPERATOR") }, { FName(TEXT("BodyWatch")), TEXT("OPERATOR") }, { FName(TEXT("BodySleep")), TEXT("OPERATOR") },
+		{ FName(TEXT("BodyGlimpse")), TEXT("OPERATOR") },
 	};
 	const TCHAR* const* W = Words.Find(Beat);
 	return W ? FString(*W) : FString(TEXT("UNLOGGED"));
@@ -258,6 +262,7 @@ void S47DreadPrinter::Observe(FState& S, TConstArrayView<int32> DoneNights, TCon
 	if (N < S.Seen) { S.Seen = N; return; } // the ledger began again (a new game): nothing of its old rows is ours
 	for (int32 I = S.Seen; I < N; ++I)
 	{
+		if (S47Dread30::IsBodyRow(DoneBeats[I])) continue; // N-91: the body's beats are not the station's exceptions
 		FEntry E; E.Night = DoneNights[I]; E.Tag = TagOf(DoneBeats[I]);
 		E.Clock = bGuess ? GuessClock(Seed, E.Night, I) : Now;
 		S.Log.Add(E);
