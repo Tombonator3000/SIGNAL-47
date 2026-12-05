@@ -85,6 +85,12 @@ namespace S47UfoClose
 	// One log line when it comes in or gives up ("S47: ufo close: horizon over <anchor>, gaze seen 3.4s, then over") and a gaze line
 	// ("ufo:horizon"). 0: exactly as before.
 	SIGNAL47_API bool CraftHorizonOn(); // s47.ufo.CraftHorizon
+	// s47.ufo.CraftHorizonGlow (1, N-50): the craft on the horizon reads: drawn about HorizonGlowPx wide (to HorizonGlowMax), lamps sized to it,
+	// a slow pulse in the ground beam and the white fill. 0: HorizonPx, a 14 m craft's lamps, no pulse (as before).
+	SIGNAL47_API bool HorizonGlowOn();
+	constexpr double HorizonGlowPx = 58., HorizonGlowMax = 200., HorizonGlowBeam = .55;
+	SIGNAL47_API double HorizonLightWidth(double WidthM); // the lamps' width for a drawn width: 14, up to half the width (60 at most) with the glow
+	SIGNAL47_API double HorizonPulse(double Age); // 1 +- .3 over about 6 s with the glow, 1 without
 	constexpr double HorizonMinM = 700., HorizonMaxM = 2600., HorizonConeDeg = 60., HorizonFallbackM = 1500., HorizonUpM = 30.;
 	constexpr double HorizonSeenS = 3., HorizonWaitS = 90., ApproachSeconds = 9., HorizonGlideM = 30., HorizonGlideRate = .1;
 	constexpr double HorizonPx = 32., PxPerRadian = 771., HorizonWidthMax = 120., HorizonSkyDeg = 7.; // 1080p, 70 degrees high: 540 / tan 35
