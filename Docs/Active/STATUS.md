@@ -1,10 +1,104 @@
 # Gjeldende status for SIGNAL / 47
 
-**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 3. desember 2026.
+**Status:** Gjeldende. **Gjelder:** Unreal-utgaven, UE 5.8.4 på Linux/Vulkan. **Sist kontrollert:** 5. desember 2026.
 
 Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DECISIONS](DECISIONS.md) fører beslutningene som styrer dem. Leveringsrapporter og testbevis dokumenterer et bestemt bygg, ikke automatisk dagens installasjon eller alle senere feil.
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
+
+## Flettet og i kø, ikke bygd: d274 til d283 (5. desember)
+
+Alle grener er flettet sekvensielt uten konflikt (kø-basen `dfa5ebbbe`, deretter batch-pq og batch-rst) og ligger i kø hos nattskiftets bygge- og gatekjøring. Ingenting her er installert, kjørt i spillet eller spilt av Tom; hver levering må ha gate, pakking og installert røyktest først. Linjene under sier hva spilleren skal merke, ikke at det er prøvd. Kilde: RANKING-5 til 9 og PLAN i nattskiftets arbeidsmappe (`night-20261204`, utenfor repoet).
+
+**d274, batch I** (etter d273)
+- N-34: det nærmeste blyantmerket ditt på kartet flytter seg til stedet du ble tatt (samme nummer, ingen tekst).
+- N-35: fra uke 3 har kassetten et opptak du ikke tok, midt i søvnen: pust og skritt som kommer nærmere.
+- N-36: kruset ditt står fylt på konsollen etter et SARO-besøk eller en bortføring, og er fortsatt varmt.
+
+**d275, batch J**
+- N-40: tre feilrettinger fra kveldens kode (besøk telt som netter, et kamerarykk i saken, uke 3s midtpunkt).
+- N-41: bytter du skjul etter at en skikkelse sto i døra, går den inn mot skjulet du brukte sist.
+- N-42: fra natt 10 står den bleke bak bilen i speilet første gang motoren startes.
+- N-43: i uke 4 peker OPS-peilingen dit du selv sto på klokkeslettet.
+- N-44: en passering over SARO dimmer stasjonens egne lys, også når du er inne.
+
+**d276, batch K 1**
+- N-20: fra natt 15 har bilen stått forlatt med lys og radio på og er snudd da du kommer tilbake.
+- N-49: rettinger etter bildeprøven: porten natt 15 og vitnet natt 17 med betjent og lyskjegle.
+- N-50: rettinger etter bildeprøven: fartøyet ved horisonten og skikkelsen er for små (1 px).
+- N-46: en uteakt du ikke så, setter lange bare fotavtrykk mot stedet der du sto.
+- N-48: kvoter og læringsnetter overlever Fortsett, og skålene snapper ikke mens du ser på dem natt 30.
+
+**d277, batch K 2 og skyer**
+- N-45: natt 9 står et fartøy landet ved Saucer Rock med tre skikkelser i motlyset, og løfter seg når du har sett det.
+- N-51: fast falsk solnedgang mellom 22:05 og 22:55 (`s47.sky.NightSunFix`); skyene lyses ikke lenger oransje om natta.
+- N-47: færre rykk når en akt starter.
+
+**d278, batch L og M 1**
+- N-56: gårdslyset hviler som det skal, og «én gang per natt» holder (rettelse av N-19).
+- N-55: natt 22 glir en høy skygge over veggen i rom 6 når du har lest kortene.
+- N-53: natt 25 står inspektørens bil ved vogn 23 med døra åpen, lys og radio på.
+- N-58: OPS skriver et eget minutt og peiling for lyset du så natt 10.
+- N-65: fra natt 15 har matriseskriveren skrevet av rapporttittelen din med blokkbokstaver.
+
+**d279, batch L og M 2**
+- N-52: natt 29 holder kinoen: lysene går rundt utenfor dørglasset og ingen tas.
+- N-60: natt 28 står den bleke sør for varden når du står der Reyes sto.
+- N-62: etter en bortføring eller et nært møte blir hånda skjelvende.
+- N-63: ørene ringer i stillheten de to nettene etter en bortføring.
+- N-64: telleren leser over bakgrunnen på kroppen din i tre netter, og på stolen ved OPS og sengekroken.
+
+**d280, batch N og reserver**
+- N-59: natt 13 ligger klørekker opp fra bekkefaret ved Saucer Rock, og vinden tar dem.
+- N-66: i mørkerommet står en liten skikkelse der du tok et bilde en tidligere natt.
+- N-67: Hive sender signalet dit du skrev blyantmerket ditt.
+- N-68: natta etter kjører et lavt lys ruta di fra i går og stopper like lenge der du stoppet.
+- N-69: nattarket fører deg som en sett observasjon (minutt, avstand, peiling).
+- N-71: etter en bortføring flimrer lykta, walkien suser og bilradioen knitrer rundt deg.
+- N-72: pusten din høres i mørket uten lykt de tre nettene etter.
+- N-61: opptak som går ved autolagring overlever Fortsett (samme kodevei som N-31 i d272).
+
+**d281, batch O**
+- N-73: neseblod i notatboka og som prøve i tre netter etter en bortføring.
+- N-70: steiner ligger på hvert punkt du målte med telleren, og tikker svakt.
+
+**d282, batch P og Q (samlegren `claude/batch-pq-20261205`)**
+- N-74: stasjonens binder har en mappe der saken er deg (UNKNOWN 0); én studielogg og én port for alle de åtte «du blir studert»-hendelsene.
+- N-75: Wards vurdering og ROUTING 7 skriver deg inn som kilde.
+- N-76: lampedisiplin: ute i mørket uten lykt blir du ikke ført i nattarket.
+- N-77: natt 29-arket er måneden der du var saken, med dine egne minutter.
+- N-78: lokkemerket på kartet får en prikk du ikke laget, og de lærer trikset.
+- N-79: natt 30 drar de ut langs peilingen der du ble fulgt mest.
+- N-80: på avreisen står noen på stedet du fotograferte fra.
+- N-81: målingen din ligger i steiner på SARO-grusen natt 22 og senere.
+
+**d283, batch R, S og T (`batch-rst`)**
+- N-82: du våkner på minuttet du ble tatt natta før (150 s forsprang), med hjertet i halsen.
+- N-83: der du ble tatt, forsvinner 3 til 6 minutter igjen, målt på OPS eller med bilde.
+- N-84: på SARO sover du tynt og må velge mellom stolen og motellet (penger og kjøretid).
+- N-85: øynene bruker tre ganger så lang tid på mørket etter en bortføring.
+- N-86: én gang våkner du ved ytterdøra med kalde føtter og egne spor i støvet.
+- N-87: uret ditt mister minutter og stilles ved OPS.
+- N-88: hår der hodet lå; prøven sier at det er klippet, og Ward spør hvem som gjorde det.
+- N-89: kompassnåla lener seg svakt mot stedet du ble tatt.
+- N-90: bilder tatt mens kroppen leser over bakgrunnen får et grått slør.
+
+Skrinlagt: N-09 (gren `claude/n09-anchor-move-20261204` beholdes uflettet) og N-54 (dekkes av N-30). Åpent spørsmål til Tom: skal avreisebildet med skikkelse (N-80) gi +10 hos 1420 som kantskikkelsen i N-66?
+
+## Under pakking: 0.9.273 (d273)
+
+Gate før pakking er kjørt og versjonen er satt (`712f9c00a`); pakking og installasjon pågår, så d273 er ikke installert ennå. Batch H: N-18 (bildet som er borte fra veggen, funnet i ringen), N-32 (stillheten på walkien måles i ekte tid, før store natt), N-33 (noen brukte lykta di mens du sov), N-37 (siktet for småting sveiper bare nær småting), N-38 (blikket måles ved 10 Hz, delelistene bygges én gang), N-39 (ledger og fartøy bygger ikke strenger hver ramme). Tilbakeføring d272.
+
+## Installert 5. desember: 0.9.267 til 0.9.272 (d267 til d272), ikke spilt av Tom
+
+Hver levering er installert etter gate og pakking; `installed.json` viser PASS for alle seks, og d271 hadde installert røyktest ALL PASS. Ingen av dem er spilt av Tom, og bare d269 har hatt bildeprøve (bakkemerker og port natt 11 ok; feil funnet og rettet i N-49 og N-50, se d276). Hver levering har tilbakeføring til forrige.
+
+- **d267** (21:58, N-01 til N-05): gårdsskikkelsen holder avstand før natt 5; blikket teller fjerne lys riktig og fire systemer til logger blikk; ukens fartøy kommer fra horisonten; utehendelser skjer der du ser og hører; det svarte øyeblikket.
+- **d268** (22:55, N-07 N-08 N-10 N-11 N-14): CROSSTALK høres på bilradio og walkie; store natt mot konturen; natt 30 leser måneden; ukesakens to kameragrep; sniking i scenene A, B, D, I, K og M.
+- **d269** (23:57, N-06 N-12 N-13 felt-gaps N-15 N-16 N-17): røde hindringslys på SARO-fyret; bakkemerket leses som et merke; bildeprøve for FELT-0212; skålene natt 1 blir funnet, ikke fortalt; lyset som følger bilen hjem snur ved porten; vitnet natt 17 under lyset ved pumpene. N-18 ble flyttet til d273 etter flettekonflikt.
+- **d270** (00:40, N-19 N-21): kveldslyset venter på blikket på hele SARO-tunet; viltkameraet tok et bilde av deg. N-20 gikk til d276.
+- **d271** (01:24, N-22 N-25 N-28 N-29): uke 1 lærer tegnene ærlig; en glipp i ryggraden blir gjeld; skjulet natt 5 venter ikke på lys andre steder; Dales åpne oppdrag lagres.
+- **d272** (02:24, N-23 N-24 N-26 N-27 N-30 N-31): første store natt legger seg mot konturen; ett tvunget blikk i uke 1 går til nattas lys; byens svar på feltarbeidet overlever Fortsett; én peker per natt; vekking med nattas frø; kassettopptak ved autolagring.
 
 ## Installert 4. desember: 0.9.266 (d266)
 
