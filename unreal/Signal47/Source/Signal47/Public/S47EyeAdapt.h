@@ -24,7 +24,7 @@ namespace S47EyeAdapt
 	 *  one 1, the third .5, TakenOn 0 never) and the hands' floor (S47Body, at most about .4; Floor / .4), the larger. */
 	SIGNAL47_API double ScarOf(int32 TakenOn, int32 Night, double HandsFloor);
 
-	/** The tune with the scar: DarkSecs times 1+2*Scar (up to 20), DarkEv and GlareEv + .5*Scar (up to 3 and 2). Scar 0 is the same tune. */
+	/** The tune with the scar: DarkSecs times 1+2*Scar (up to 20), DarkEv + 1.0*Scar, GlareEv + .7*Scar (up to 3 and 2). Scar 0 is the same tune. */
 	SIGNAL47_API FTune Scarred(const FTune& T, double Scar);
 
 	/** How dark it is for the eyes, 0 to 1: Night 0 by day to 1 in full dark (the lighting's daylight), Outdoors 0 under a roof to 1 in

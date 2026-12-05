@@ -23,8 +23,8 @@ S47EyeAdapt::FTune S47EyeAdapt::Scarred(const FTune& T, double Scar)
 	if (Scar <= 0) return T;
 	FTune R = T;
 	R.DarkSecs = FMath::Min(20.0, T.DarkSecs * (1 + 2 * Scar));
-	R.DarkEv = FMath::Min(3.0, T.DarkEv + .5 * Scar);
-	R.GlareEv = FMath::Min(2.0, T.GlareEv + .5 * Scar);
+	R.DarkEv = FMath::Min(3.0, T.DarkEv + 1.0 * Scar);
+	R.GlareEv = FMath::Min(2.0, T.GlareEv + .7 * Scar);
 	return R;
 }
 
@@ -104,8 +104,8 @@ bool S47EyeAdapt::SelfTest(TArray<FString>& Lines)
 	{
 		const FTune Same = Scarred(T, 0), Hurt = Scarred(T, 1);
 		Check(Same.DarkSecs == T.DarkSecs && Same.DarkEv == T.DarkEv && Same.GlareEv == T.GlareEv && Same.GlareSecs == T.GlareSecs
-			&& FMath::IsNearlyEqual(Hurt.DarkSecs, 18.0) && Hurt.DarkSecs <= 20 && Hurt.DarkEv <= 3 && Hurt.GlareEv <= 2 && Hurt.DarkEv > T.DarkEv && Hurt.GlareEv > T.GlareEv,
-			TEXT("scar 0 is the same tune, scar 1 gives 18 s inside the clamps (N-85)"));
+			&& FMath::IsNearlyEqual(Hurt.DarkSecs, 18.0) && FMath::IsNearlyEqual(Hurt.DarkEv, 2.5) && FMath::IsNearlyEqual(Hurt.GlareEv, 1.7) && Hurt.DarkSecs <= 20 && Hurt.DarkEv <= 3 && Hurt.GlareEv <= 2 && Hurt.DarkEv > T.DarkEv && Hurt.GlareEv > T.GlareEv,
+			TEXT("scar 0 is the same tune, scar 1 gives 18 s, 2.5 EV dark, 1.7 EV glare, inside the clamps (N-85)"));
 		const FTune Wide = Scarred(FTune{ 20, 1, 3, 2 }, 1);
 		Check(Wide.DarkSecs == 20 && Wide.DarkEv == 3 && Wide.GlareEv == 2, TEXT("the clamps hold at the top (N-85)"));
 		FEye A, B; Step(A, 0, 1.0 / 60, T); Step(B, 0, 1.0 / 60, Hurt);
