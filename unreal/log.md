@@ -2544,3 +2544,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 5. desember kl. 15.27 Codex. PROOF-1 på installert d284 fullførte alle 30 netter og besto alle åtte automatkontroller. Uke 4 falt fra 8,3 til 7,9 registrerte hendelser per natt. Finalen holdt 47,054 sekunder, og alle 328 filer under Saved var byteidentiske. Lokalt bevis i `~/scratch-bm/proof30-d284-20261205-xSjgh8`.
 
 5. desember kl. 17.34 Codex. D285 installert (`538aa4485`). Begge dag 3-rutene besto i Linux-pakken. Ward tok imot de fire merkene i begge forløp og kvitterte også for begge 3C 286-originalene når de var tatt. 10570 selvtestsjekker besto, og alle 328 lagringsfiler var byteidentiske. Tilbakeføring d284.
+
+5. desember kl. 18.39 Codex. Caliche Night Shift installert i d286 (`796903922`). Ren vakt, overlevd jakt og fangst med ny prøve besto i Linux-pakken. 10574 selvtestsjekker, 328 uendrede lagringsfiler. Tilbakeføring d285.

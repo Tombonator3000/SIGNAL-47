@@ -6,6 +6,14 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.286 (d286)
+
+Installert 5. desember kl. 18.39. Velg **CALICHE NIGHT SHIFT** i hovedmenyen. Betjenten tar imot seks kunder på bensinstasjonen, sammenholder legitimasjon, messingbrikke og muntlige svar med registeret, betjener pumpa og avstemmer kassa. En fremmed som kommer gjennom kan vende tilbake etter stengetid. Bonusskiftet har eget tidskort og brukes fra tittelmenyen. [Skiftets forløp](../Design/World/CalicheNightShift/README.md).
+
+Tre prøver gikk fra hovedmenyen i Linux-pakken med egne testprofiler. Ved korrekt kundekontroll kunne betjenten levere seks kundebilag og tre butikkjobber og åpne neste vakt. I jaktprøven slapp 2 fremmede gjennom. Betjenten sikret inngangene og overlevde bak reservedelsskapene. Ute på fortauet ble betjenten tatt og kunne prøve den samme vakta på nytt. Prøvene brukte kontrollerte spillerplasseringer og raskere venting. Den eksisterende testsaken beholdt samme innhold.
+
+Bygggrunnlag `796903922` på `codex/ufo-historie-runde11-20261128`. Bygg, selvtest og røyktest besto. Den installerte utgaven besto 10574 selvtestsjekker, og alle 328 filer under Saved var byteidentiske etter installasjon. Tilbakeføringsbygg er d285.
+
 ## Dag 3 og natt 3 i 0.9.285 (d285)
 
 Installert 5. desember kl. 17.34 fra `codex/ufo-historie-runde11-20261128` (`538aa4485`). Flettegaten besto bygg og selvtest. Begge rutene besto i isolerte profiler i Linux-pakken. Den installerte versjonen besto røyktesten med 10570 selvtestsjekker. Alle 328 filer under Saved var byteidentiske. Tilbakeføringsbygg er d284.

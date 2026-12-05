@@ -1,6 +1,6 @@
 # Caliche Night Shift
 
-**Status** Under arbeid. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
+**Status** Gjeldende. Levert i d286. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
 
 Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. Du kan møte seks kunder, betjene en bil ved pumpa og levere skiftoppgjøret til avløseren. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
 
@@ -13,7 +13,7 @@ Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen ha
 | Bil ved pumpa etter andre kunde | Går ut, kobler til slangen og setter tilbake munnstykket etter automatstoppen. | Pumpe, antall gallons og pris står på gjennomslaget. Drivstoffet føres på flåtekonto. |
 | Telefon etter fjerde kunde | Sammenligner sjåførens innmeldte tall med sitt eget gjennomslag. Bekrefter eller sender rettelse. | Riktig svar avstemmer kontoen. Feil svar koster $1,50 ved oppgjøret. |
 | Arbeid mellom besøkene | Bærer en kartong til hylla, tørker opp oljesøl og tar kopper til søppeldunken. | Hver ferdige jobb gir én dollar. Spilleren kan også fullføre arbeidet før utstempling. |
-| Siste kunde går | Etter en feilgodkjenning får spilleren ett minutt til å sikre inngangene og finne dekning. En fremmed kommer tilbake fra pumpeøya. | Dører, butikkinnredning og sikt påvirker forfølgelsen. En vakt kan ende med at betjenten blir tatt eller forlater området. |
+| Siste kunde går | Etter en feilgodkjenning får spilleren ett minutt til å sikre inngangene og finne dekning. En fremmed kommer tilbake fra pumpeøya. | Ståldørene på reservedelsskapene langs vestveggen i verkstedet bryter sikten. Begge ender av skaprekken har en vei ut. En vakt kan ende med at betjenten blir tatt eller forlater området. |
 | Skiftoppgjør | Leser utfallet for hver kunde og sammenholder nettoen med kveldens kassamål. | En overlevd vakt med nådd mål åpner neste vakt. Ved feil kan samme vakt prøves på nytt med samme kundeutvalg. |
 
 ## Beslutninger fra demogjennomgangen

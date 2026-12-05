@@ -6,6 +6,8 @@
 
 Koordinator bruker hovedkopien på `codex/caliche-night-shift-1205` fra d285. Meny og isolasjon, kasse og kunderegister, og fysisk stasjon har hver sin eier. Koordinator eier skiftforløp, dokumentasjon og Unreal-kø. Fire registrerte arbeidskopier. Spilleprøven bruker eget brukerområde.
 
+D286 installert kl. 18.39 etter tre beståtte bonusvakter i Linux-pakken på `796903922`. Motorvinduet er frigitt. Den verifiserte pakkekopien av d281 er avviklet. D284, d285, d286 og kvitteringene er beholdt. D281 utgjorde 8,86 GB summert filstørrelse. Målt ledig plass var 116,87 GB både før og etter.
+
 ## Dag 3 fra dagsmåling til rapport, 5. desember
 
 Koordinator bruker hovedkopien på `codex/dag3-referanse-1205` fra `d29a05e21` og eier byggkøen. Dagsarbeid og lagring ligger i Freeform, kveldens sammenligning og innsending i nattloggen, og begge rutene prøves i natt 3-testen. Fire eksisterende arbeidskopier. Felles bygg og spillprøver kjøres sekvensielt.
