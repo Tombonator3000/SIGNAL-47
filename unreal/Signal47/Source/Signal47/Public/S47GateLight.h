@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "S47Json.h"
 
 class US47Main;
 
@@ -37,6 +38,10 @@ class US47Main;
 namespace S47GateLight
 {
 	SIGNAL47_API bool On(); // s47.night.GateLight
+	// N-48 (s47.save.NightCaps): the nights the light was given are saved with the game and loaded by a Continue (so a learning night is not
+	// given twice). Save is invalid when nothing was given or the switch is off; Load without the key leaves things as they were.
+	SIGNAL47_API S47J::FObj Save();
+	SIGNAL47_API void Load(const S47J::FObj& O);
 
 	enum class EForm : uint8 { None, Learn, Break };
 	SIGNAL47_API const TCHAR* FormName(EForm F);
