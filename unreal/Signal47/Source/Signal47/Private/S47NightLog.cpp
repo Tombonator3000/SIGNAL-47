@@ -5,6 +5,9 @@
 #include "S47EventPlaces.h"
 #include "S47FieldLife.h"
 #include "S47Flashlight.h"
+#include "S47Geo.h"
+#include "S47UfoTropes.h"
+#include "SS47FieldMap.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
 #include "S47FreeformTerminal.h"
@@ -57,6 +60,9 @@ namespace S47NightLogLocal
 			if (Key.StartsWith(Kind)) return true;
 		return false;
 	}
+	// SEEN-OUTSIDE-20261205 (N-69): the switch, and the writing that never shows 47.
+	TAutoConsoleVariable<int32> CvSeen(TEXT("s47.log.SeenFromOutside"), 1, TEXT("N-69: 1 (default) from night 15 the 06:00 night log may have one more SEEN AND HEARD line: your lit flashlight as seen from outside (minute, distance, bearing from the station), and Dr. Ward's written remark on it. 0: no line, no remark, nothing saved."));
+	int32 NoFortySeven(int32 N) { return N % 100 == 47 ? N + 1 : N; }
 	const TCHAR* const DocPrefix = TEXT("nightlog-");
 }
 
@@ -107,9 +113,15 @@ FString FS47NightLog::Type(const FNight& Nt)
 	{
 		Page += FString(TEXT("\n")) + Head + TEXT("\n");
 		int32 Shown = 0, Rest = 0;
+		// SEEN-OUTSIDE-20261205: the sheet's own line about the player's light always prints, first, and counts against Most
+		bool bSelf = false;
+		if (Part == EPart::Seen)
+			for (const FLine& L : Nt.Lines)
+				if (L.Part == Part && SelfLine(L.Text)) { bSelf = true; Page += (L.At.IsEmpty() ? FString() : L.At + TEXT("  ")) + L.Text + TEXT("\n"); ++Shown; break; }
 		for (const FLine& L : Nt.Lines)
 		{
 			if (L.Part != Part) continue;
+			if (Part == EPart::Seen && SelfLine(L.Text)) continue; // (printed above)
 			if (Shown >= Most) { ++Rest; continue; }
 			Page += (L.At.IsEmpty() ? FString() : L.At + TEXT("  ")) + L.Text + TEXT("\n");
 			++Shown;
@@ -149,9 +161,13 @@ FString FS47NightLog::RemarkFor(const FNight& Nt)
 	for (const FString& Job : Nt.Work) bPoor |= Job.Contains(TEXT("will not read"));
 	if (bLost) return TEXT("There is time on this sheet nobody can account for. Check the station clock against WWVB at dusk, and again when you come in.");
 	if (bPoor) return TEXT("A recording that will not read is a night's work lost. Retune before you record, not after.");
+	// SEEN-OUTSIDE-20261205 (N-69): the sheet has the player's own light on it, at its minute: one dry written line (no voice); above the gear's
+	for (const FLine& L : Nt.Lines)
+		if (L.Part == EPart::Seen && L.At.Len() == 5 && SelfLine(L.Text)) return FString::Printf(TEXT("The light at %s was yours, I take it."), *L.At);
 	if (bGear) return TEXT("Whatever failed, put down what it was and the time it quit. Bring it to the CALIBRATION / REPAIR bench in the garage and test it there.");
 	if (bSeen)
 	{
+		// SEEN-OUTSIDE-20261205 (N-69): the sheet has the player's own light on it, at its minute: one dry written line (no voice)
 		if (!S47Manus1On()) return TEXT("This is what I want: what, where and when. Keep it that way.");
 		// MANUS-20261129 (left over): eight replies, by what was seen. The kind picks the column (light, figure, sound, marks) and the
 		// night's parity the row, so two nights in a row never get the same one, saved or not. Only the first two keep what, where, when.
@@ -190,6 +206,7 @@ void FS47NightLog::Begin(const S47J::FObj& Saved)
 	Night = 0; From = 0; CashFrom = CashIn = CashOut = 0; Flickers = Drifts = Coughs = Jumps = 0;
 	bPrimed = false; bDevLost = false; Known.Reset(); SaidKnown.Reset();
 	Side = 0; LastSideLeft = -1; OpenAtDusk.Reset(); bOpenKnown = false; // CHAIN-2-20261109
+	Best = FSeenStop(); bStand = bStandBest = bDevSeen = false;
 	if (!Saved.IsValid()) return;
 	for (const auto& V : S47J::Arr(Saved, TEXT("sheets")))
 	{
@@ -235,6 +252,13 @@ void FS47NightLog::Begin(const S47J::FObj& Saved)
 			L.Text = S47J::Str(*O, TEXT("text")).Left(200);
 			L.Place = S47J::Str(*O, TEXT("place")).Left(80); // D48-20261110
 			if (!L.Text.IsEmpty() && Lines.Num() < 60) Lines.Add(L);
+		}
+		if (const S47J::FObj Sn = S47J::Obj(Tn, TEXT("seen")); Sn.IsValid() && Night > 0)
+		{
+			Best.Clock = S47J::Num(Sn, TEXT("clock")); Best.Seconds = S47J::Num(Sn, TEXT("sec")); Best.DistM = S47J::Num(Sn, TEXT("dist")); Best.Deg = S47J::Num(Sn, TEXT("deg"));
+			Best.bDark = S47J::Int(Sn, TEXT("dark")) != 0; Best.Place = S47J::Str(Sn, TEXT("place")).Left(80);
+			Best.bHave = FMath::IsFinite(Best.Clock) && FMath::IsFinite(Best.Seconds) && FMath::IsFinite(Best.DistM) && FMath::IsFinite(Best.Deg) && Best.Seconds >= 0 && Best.DistM >= 0;
+			if (!Best.bHave) Best = FSeenStop();
 		}
 		if (Night <= 0) Lines.Reset();
 	}
@@ -289,6 +313,12 @@ S47J::FObj FS47NightLog::Save() const
 			List.Add(MakeShared<FJsonValueObject>(E));
 		}
 		Tn->SetArrayField(TEXT("lines"), List);
+		if (Best.bHave && !bDevSeen)
+		{
+			auto Sn = S47J::New();
+			S47J::Set(Sn, TEXT("clock"), Best.Clock); S47J::Set(Sn, TEXT("sec"), Best.Seconds); S47J::Set(Sn, TEXT("dist"), Best.DistM); S47J::Set(Sn, TEXT("deg"), Best.Deg); S47J::Set(Sn, TEXT("dark"), Best.bDark ? 1 : 0); S47J::Set(Sn, TEXT("place"), Best.Place);
+			S47J::Set(Tn, TEXT("seen"), Sn);
+		}
 		S47J::Set(O, TEXT("tonight"), Tn);
 	}
 	if (!Own.IsEmpty())
@@ -360,6 +390,7 @@ const TArray<FString>& FS47NightLog::EventPhrases()
 FString FS47NightLog::KindOf(const FString& Text)
 {
 	// by the line's own words, the first list that fits; the padding keeps a short word from matching inside a longer one
+	if (SelfLine(Text)) return TEXT("lights"); // SEEN-OUTSIDE-20261205: "went dark" here is the player's own light, not the mains
 	const FString T = TEXT(" ") + Text.ToLower() + TEXT(" ");
 	const auto Has = [&T](std::initializer_list<const TCHAR*> Words) { for (const TCHAR* W : Words) if (T.Contains(W)) return true; return false; };
 	if (Has({ TEXT("power"), TEXT("mains"), TEXT("generator"), TEXT("blackout"), TEXT("went dark"), TEXT("lights went out"), TEXT("feeder") })) return TEXT("power");
@@ -485,6 +516,8 @@ void FS47NightLog::Open(int32 Nt, double At)
 	Night = Nt; From = At; CashFrom = LastCash; CashIn = CashOut = 0; Flickers = Drifts = Coughs = Jumps = 0;
 	Lines.Reset();
 	Side = 0; OpenNow(OpenAtDusk); bOpenKnown = true; // CHAIN-2-20261109
+	if (!bDevSeen) Best = FSeenStop();
+	bStand = bStandBest = false;
 	UE_LOG(LogS47NightLog, Display, TEXT("S47: night log %d open from %s, $%d"), Nt, *S47NightLogLocal::ClockOf(At), CashFrom);
 }
 
@@ -554,6 +587,105 @@ void FS47NightLog::Watch(double ClockNow, bool& bOutLost)
 	const bool bArray = Fs.Field && Fs.Field->HasArrayFault();
 	if (bArray && !bArrayOut) Add(ClockNow, EPart::Gear, TEXT("Array drive fault."));
 	bArrayOut = bArray;
+	WatchOutside(ClockNow);
+}
+
+// ---------- SEEN-OUTSIDE-20261205 (N-69) ----------
+
+FString FS47NightLog::OutsideClock(double Clock)
+{
+	const double D = FMath::Fmod(FMath::Fmod(Clock, 86400.0) + 86400.0, 86400.0);
+	int32 Mm = int32(FMath::Fmod(D, 3600.0) / 60);
+	if (Mm == 47) Mm = 48;
+	return FString::Printf(TEXT("%02d:%02d"), int32(D / 3600) % 24, Mm);
+}
+
+FString FS47NightLog::OutsideLine(double Clock, int32 Minutes, double Km, double Deg, bool bWentDark)
+{
+	static_cast<void>(Clock);
+	const int32 Brg = S47NightLogLocal::NoFortySeven(FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg, 360.0) + 360.0, 360.0)) % 360);
+	const double K = FMath::Clamp(Km, 0.0, 99.0);
+	const FString Dist = K >= 10.0 ? FString::Printf(TEXT("%d"), S47NightLogLocal::NoFortySeven(FMath::RoundToInt(K))) : FString::Printf(TEXT("%.1f"), K);
+	return FString::Printf(TEXT("One white light low on the ground, %s km at %03d from the station. It moved, stopped %d minutes, then %s."), *Dist, Brg % 360,
+		S47NightLogLocal::NoFortySeven(FMath::Clamp(Minutes, 1, 600)), bWentDark ? TEXT("went dark") : TEXT("moved off toward the station"));
+}
+
+bool FS47NightLog::SelfLine(const FString& Text) { return Text.StartsWith(TEXT("One white light low on the ground")); }
+
+bool FS47NightLog::SeenOutsideOn() { return S47NightLogLocal::CvSeen.GetValueOnAnyThread() != 0; }
+
+bool FS47NightLog::OutsideDue(int32 Nt, int32 Seed, double StopMin, double DistM, bool bAtSaro)
+{
+	if (!SeenOutsideOn() || bAtSaro || Nt < 15 || StopMin < 3.0 || DistM < 800.0) return false;
+	if (Nt <= 21) return ((Nt + FMath::Abs(Seed)) & 1) == 0; // week 3: every other night
+	return true;
+}
+
+// Every step: the player in the open (not at the wheel) with the flashlight lit and standing still: one stand; the longest tonight is kept.
+void FS47NightLog::WatchOutside(double Now)
+{
+	if (Night <= 0 || !SeenOutsideOn() || !M || !M->Night || !M->Night->Flashlight) { bStand = bStandBest = false; return; }
+	double X = 0, Z = 0, H = 0; FString Area; bool bDrive = false;
+	const bool bMe = S47FieldMap::Me(M, X, Z, H, Area, bDrive);
+	const FS47Flashlight& Fl = *M->Night->Flashlight;
+	const bool bLit = Fl.bHave && Fl.bOn && !Fl.Dead();
+	if (bStand && (Now < StandLast || Now - StandLast > 120.0)) bStand = bStandBest = false; // a rest or a wait: no stand to keep
+	const bool bOutdoors = Area == TEXT("road") || Area == TEXT("saro") || Area == TEXT("diner") || Area == TEXT("station01"); // no stand inside a building
+	const bool bOk = bMe && !bDrive && bLit && bOutdoors;
+	const double Away = bStand && bMe ? FVector2D::Distance(FVector2D(X, Z), FVector2D(StandX, StandZ)) : 0.0;
+	if (bStand && (!bOk || Away > 10.0))
+	{
+		// over: the light went out where they stood (dark), or they walked or drove off with it lit
+		if (bStandBest && bMe && !bDrive && !bLit && Away <= 10.0) Best.bDark = true;
+		bStand = bStandBest = false;
+	}
+	if (!bOk) return;
+	if (!bStand) { bStand = true; bStandBest = false; StandX = X; StandZ = Z; StandSince = StandLast = Now; return; }
+	StandLast = Now;
+	const double Secs = StandLast - StandSince;
+	const double Dist = FVector2D::Distance(FVector2D(X, Z), FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z));
+	if (Secs >= 180.0 && Dist >= 800.0 && (!Best.bHave || Secs > Best.Seconds || bStandBest))
+	{
+		Best.bHave = true; Best.bDark = false; Best.Clock = StandSince; Best.Seconds = Secs; Best.DistM = Dist;
+		Best.Deg = FS47Places::AzimuthOf(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z, X, Z);
+		if (!bStandBest) Best.Place = PlaceNow();
+		bStandBest = true;
+	}
+}
+
+// At 06:00, before the sheet is gathered: the longest stand, when the night is due it and nothing else has watched the player tonight.
+void FS47NightLog::CloseSeen()
+{
+	const bool bDev = bDevSeen;
+	if (Best.bHave && SeenOutsideOn() && Night > 0 && M && M->Freeform)
+	{
+		const bool bDue = bDev || (OutsideDue(Night, M->Freeform->Seed(), Best.Seconds / 60.0, Best.DistM, false) && !S47UfoTropes::Watched(Night));
+		if (bDue)
+		{
+			const FString At = OutsideClock(Best.Clock);
+			const FString Text = OutsideLine(Best.Clock, FMath::RoundToInt(Best.Seconds / 60.0), Best.DistM / 1000.0, Best.Deg, Best.bDark);
+			if (S47Script::LintText(Text).IsEmpty())
+			{
+				// a full night keeps this one: the last line the night had is let go for it
+				if (Lines.Num() >= 60) { const int32 Drop = Lines.FindLastByPredicate([](const FLine& L) { return L.Part == EPart::Seen && !SelfLine(L.Text); }); Lines.RemoveAt(Drop != INDEX_NONE ? Drop : Lines.Num() - 1); }
+				Add(Best.Clock, EPart::Seen, Text, At);
+				if (Lines.Num() && SelfLine(Lines.Last().Text)) Lines.Last().Place = Best.Place.IsEmpty() ? FString(TEXT("place not noted")) : Best.Place;
+				if (!bDev) S47UfoTropes::NoteWatched(Night, TEXT("night log: seen from outside"));
+				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt(Best.Seconds / 60.0), Best.DistM / 1000.0,
+					S47NightLogLocal::NoFortySeven(FMath::RoundToInt(Best.Deg) % 360));
+			}
+		}
+	}
+	Best = FSeenStop(); bStand = bStandBest = bDevSeen = false;
+}
+
+bool FS47NightLog::DevTypeSeenOutside()
+{
+	if (!M || !M->Freeform) return false;
+	const int32 Nt = Night > 0 ? Night : FS47FreeformSession::NightOf(M->Freeform->Clock());
+	Best.bHave = true; Best.bDark = true; Best.Place = TEXT("near the highway"); Best.Clock = DuskOf(Nt) + (4 * 60 + 14) * 60.0; Best.Seconds = 660; Best.DistM = 3200; Best.Deg = 254;
+	bDevSeen = true;
+	return DevTypeNow();
 }
 
 void FS47NightLog::Step(double Dt)
@@ -647,6 +779,7 @@ FS47NightLog::FNight FS47NightLog::Gather() const
 void FS47NightLog::Close(double ClockNow)
 {
 	if (Night <= 0 || !M || !M->Freeform) return;
+	CloseSeen();
 	const FNight Done = Gather();
 	FSheet Sh;
 	Sh.Night = Night;
@@ -805,6 +938,64 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 		FString None;
 		const FString B = Lead(FString::ChrN(30, TEXT('a')) + TEXT(" ") + FString::ChrN(200, TEXT('b')), None);
 		Check(None.IsEmpty() && B.Len() <= 112 && B.EndsWith(TEXT("...")), TEXT("a long record is cut short"));
+	}
+	{
+		// SEEN-OUTSIDE-20261205 (N-69), in named parts
+		bool bClean = true, bNo47 = true, bBrg = true;
+		for (int32 Mi = 0; Mi < 60; ++Mi)
+			for (int32 Deg = 0; Deg < 360; ++Deg)
+			{
+				const FString T = OutsideLine(0, Mi + 3, 3.2 + Deg * .013, Deg, (Mi + Deg) & 1);
+				bClean &= S47Script::LintText(T).IsEmpty();
+				bNo47 &= !T.Contains(TEXT("47")) && !T.Contains(TEXT("\u2014"));
+			}
+		bNo47 &= !OutsideLine(0, 5, 47.2, 90, false).Contains(TEXT("47")) && !OutsideLine(0, 5, 46.9, 90, false).Contains(TEXT("47"));
+		for (int32 Mm = 0; Mm < 60; ++Mm) bNo47 &= !OutsideClock(23 * 3600. + Mm * 60. + 30).Contains(TEXT("47"));
+		bBrg &= OutsideLine(0, 11, 3.2, 47, true).Contains(TEXT("at 048 ")) && OutsideLine(0, 11, 3.2, 46.6, true).Contains(TEXT("at 047 ")) == false && OutsideLine(0, 11, 3.2, 147, true).Contains(TEXT("at 148 "));
+		Check(bClean && bNo47, TEXT("N-69 part 1: the line has no banned word, never 47 (minute, count, distance, bearing), no dash"));
+		Check(bBrg && OutsideClock(23 * 3600. + 47 * 60.) == TEXT("23:48") && OutsideLine(0, 47, 3.2, 90, false).Contains(TEXT("stopped 48 minutes")), TEXT("N-69 part 2: 47 is written 48 (bearing 047 as 048, 147 as 148, minute :47 as :48, 47 min as 48)"));
+		const FString Ex = OutsideLine(0, 11, 3.2, 254, true), Off = OutsideLine(0, 11, 3.2, 254, false);
+		Check(Ex == TEXT("One white light low on the ground, 3.2 km at 254 from the station. It moved, stopped 11 minutes, then went dark.") && Off.EndsWith(TEXT("then moved off toward the station.")) && OutsideClock(23 * 3600. + 14 * 60.) == TEXT("23:14"), TEXT("N-69 part 3: the line as the ranking has it, with the other ending when the light was lit as they left"));
+		bool bGate = true;
+		for (int32 N = 1; N <= 40; ++N)
+		{
+			bGate &= !OutsideDue(N, 470047, 11, 3200, true) && !OutsideDue(N, 470047, 2.9, 3200, false) && !OutsideDue(N, 470047, 11, 799, false);
+			if (N < 15) bGate &= !OutsideDue(N, 470047, 11, 3200, false);
+		}
+		int32 W3 = 0, W4 = 0;
+		for (int32 N = 15; N <= 21; ++N) W3 += OutsideDue(N, 470047, 11, 3200, false);
+		for (int32 N = 22; N <= 28; ++N) W4 += OutsideDue(N, 470047, 11, 3200, false);
+		Check(bGate && W3 >= 3 && W3 <= 4 && W4 == 7, TEXT("N-69 part 4: never before night 15, under 3 min, under 800 m or at SARO; every other night in week 3, every night in week 4"));
+		{
+			FNight Wn; Wn.Night = 16;
+			Wn.Lines.Add({ 0., EPart::Seen, TEXT("23:14"), Ex });
+			const FString R = RemarkFor(Wn);
+			{
+				FNight Full; Full.Night = 16;
+				for (int32 I = 0; I < 9; ++I) Full.Lines.Add({ 1000. + I, EPart::Seen, FString(), FString::Printf(TEXT("Thing %d."), I) });
+				Full.Lines.Add({ 99999., EPart::Seen, TEXT("23:14"), Ex }); Full.Lines.Add({ 5., EPart::Gear, TEXT("20:00"), TEXT("Flashlight battery ran flat.") });
+				const FString Pg = Type(Full);
+				int32 Typed = 0; for (int32 I = 0; I < 9; ++I) Typed += Pg.Contains(FString::Printf(TEXT("Thing %d."), I));
+				Check(Pg.Contains(TEXT("23:14  One white light")) && Typed == 5 && RemarkFor(Full).StartsWith(TEXT("The light at")) && KindOf(Ex) == TEXT("lights") && KindOf(Off) == TEXT("lights"), TEXT("N-69 part 5b: the self line always prints (first, counted in the six), Ward's line outranks the gear's, and it is a light, not the mains"));
+			}
+			Check(R == TEXT("The light at 23:14 was yours, I take it.") && S47Script::LintText(R).IsEmpty() && !R.Contains(TEXT("47")) && Type(Wn).Contains(TEXT("23:14  One white light low on the ground")), TEXT("N-69 part 5: the line is on the sheet at its minute and Ward's written remark names it"));
+		}
+		{
+			FS47NightLog A(nullptr), B(nullptr);
+			A.Night = 16; A.Best.bHave = true; A.Best.Clock = 1000; A.Best.Seconds = 660; A.Best.DistM = 3200; A.Best.Deg = 254; A.Best.bDark = true;
+			B.Begin(S47J::Read(S47J::Write(A.Save())));
+			const bool bKept = B.Best.bHave && B.Best.bDark && B.Best.Seconds == 660 && B.Best.DistM == 3200 && B.Best.Deg == 254 && B.Best.Clock == 1000;
+			A.bDevSeen = true;
+			FS47NightLog C(nullptr);
+			C.Begin(S47J::Read(S47J::Write(A.Save())));
+			A.Best = FSeenStop(); FS47NightLog D(nullptr); D.Begin(S47J::Read(S47J::Write(A.Save())));
+			Check(bKept && !C.Best.bHave && !D.Best.bHave, TEXT("N-69 part 6: the stand survives a Continue; a dev stand and an older save have none"));
+		}
+		const int32 Was = S47NightLogLocal::CvSeen.GetValueOnAnyThread();
+		S47NightLogLocal::CvSeen.AsVariable()->Set(0, ECVF_SetByCode);
+		const bool bOff = !OutsideDue(16, 470047, 11, 3200, false) && !OutsideDue(25, 470047, 11, 3200, false) && !SeenOutsideOn();
+		S47NightLogLocal::CvSeen.AsVariable()->Set(Was, ECVF_SetByCode);
+		Check(bOff && SeenOutsideOn(), TEXT("N-69 part 7: s47.log.SeenFromOutside 0 gives no line (the gate and the watcher are shut)"));
 	}
 	FNight Nt;
 	Nt.Night = 4; Nt.From = TEXT("THU MAY 1"); Nt.To = TEXT("FRI MAY 2"); Nt.CashFrom = 142; Nt.CashTo = 167; Nt.In = 40; Nt.Out = 15;

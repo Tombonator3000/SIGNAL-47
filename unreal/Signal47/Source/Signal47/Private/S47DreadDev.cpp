@@ -6,6 +6,7 @@
 #include "S47Freeform.h"
 #include "S47Main.h"
 #include "S47TrailCamera.h"
+#include "S47UfoTropes.h"
 #include "S47DreadBlink.h"
 #include "S47TruckVisited.h"
 #include "S47TakenPrint.h"
@@ -46,6 +47,12 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   FS47TrailCamera* T=M->Freeform?M->Freeform->TrailCamera.Get():nullptr;
   const bool bOk=T&&FS47TrailCamera::TrailBehind()&&T->TakeBehindNow();
   Tell(bOk,bOk?FString(TEXT("one frame of you on its roll at the next step (shut the menu), the counter unchanged")):FString(TEXT("no trail camera out here, it is down or full, s47.photo.TrailBehind is 0, or no clear ground behind you")));
+ });
+ // RETRACE-20261205 (N-68, s47.ufo.Retrace): the low light on last night's route now (else tonight's so far), any night or hour
+ E.AddFreeform(Group,TEXT("Dread: last night's route, now"),TEXT("one low light drives your route from last night (or tonight's so far), stands a quarter as long where you stood longest; never within 300 m of you; watch from the SARO roof; log 'S47: retrace: last night's route'"),[this]
+ {
+  const bool bOk=S47UfoTropes::RetraceNow(M);
+  Tell(bOk,bOk?FString(TEXT("the light is on the route now, from where it began")):FString(TEXT("no route of four points kept (drive at night from 19:00), another light is out, or s47.ufo.Retrace is 0")));
  });
  // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
  E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]

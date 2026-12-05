@@ -248,6 +248,8 @@ void FS47WardReport::Make(int32 Week)
 				// CASES-OPS-20261109: a case's own records are the station's business, not the week's report: nothing to leave out and
 				// nothing that makes "in order" a lie
 				if (FS47NightLog::CaseLine(L.Text)) continue;
+				// SEEN-OUTSIDE-20261205: the sheet's line about the player's own light is not a thing to leave out or lie about
+				if (FS47NightLog::SelfLine(L.Text)) continue;
 				FItem It; It.Cat = CatOf(L.Part); It.Night = Sh.Night; It.Clock = L.Clock; It.Text = L.Text;
 				if (PerCat[int32(It.Cat)]++ < MostItems) Rep.Items.Add(It);
 			}
@@ -278,7 +280,7 @@ bool FS47WardReport::Send(int32 Week)
 		const FS47NightLog::FSheet* Told = nullptr;
 		if (M->Freeform->NightLog)
 			for (const FS47NightLog::FSheet& Sh : M->Freeform->NightLog->Sheets())
-				if (Sh.Night >= Rep->First && Sh.Night <= Rep->Last && Sh.Sent >= 0 && Sh.Facts.ContainsByPredicate([Ct](const FS47NightLog::FLine& Ln) { return CatOf(Ln.Part) == Ct; })) { Told = &Sh; break; }
+				if (Sh.Night >= Rep->First && Sh.Night <= Rep->Last && Sh.Sent >= 0 && Sh.Facts.ContainsByPredicate([Ct](const FS47NightLog::FLine& Ln) { return CatOf(Ln.Part) == Ct && !FS47NightLog::SelfLine(Ln.Text); })) { Told = &Sh; break; }
 		if (Told) { L.CatchAt = ClockNow; L.Proof = FString::Printf(TEXT("Your night log of %s, which came in on the telex, says: \"%s\""), *DateOf(Told->Night), *What); }
 		else if (Ct == ECat::Money) { L.CatchAt = (M->Freeform->NextReviewDay() - 1) * 86400.0 + 9 * 3600.0; L.Proof = FString::Printf(TEXT("The county's statement for the station says: \"%s\""), *What); }
 		else if (Ct == ECat::Work && (What.Contains(TEXT("S-")) || What.Contains(TEXT("array")) || What.Contains(TEXT("feeder")))) { L.CatchAt = ClockNow; L.Proof = FString::Printf(TEXT("The array's own record for the week says: \"%s\""), *What); }

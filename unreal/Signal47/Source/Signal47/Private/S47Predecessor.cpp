@@ -8,6 +8,7 @@
 #include "S47NightTally.h"
 #include "S47WalkieNoise.h"
 #include "S47Dread30.h"
+#include "S47UfoTropes.h"
 #include "S47DreadEcho.h"
 #include "S47DalePlaces.h"
 #include "S47ScenLive.h"
@@ -268,6 +269,7 @@ void FS47Predecessor::Begin(const S47J::FObj& Saved,bool bOlderGame,int32 Today,
  WallFigEnd();bWallShadowed=bWallTried=bWallRead=bWallModalWas=false;WallSince=0;WallBack=-1; // N-55
  S47Dread30::Load(S47J::Obj(Saved,TEXT("dread"))); // DREAD-LEDGER-20261202 (optional: an older save starts with an empty ledger)
  S47DreadHaunt::Load(M,S47J::Obj(Saved,TEXT("haunt"))); // DREAD-SETS-20261202 (optional; after the ledger: the printer reads its rows)
+ if(M)S47UfoTropes::LoadRetrace(S47J::Obj(Saved,TEXT("retrace"))); // RETRACE-20261205 (N-68; optional: an older save has no route; a test's own predecessor (no M) leaves the game's book)
  if(Saved.IsValid())
  {
   OrdersDone=FMath::Clamp(S47J::Int(Saved,TEXT("ordersKept")),0,10);
@@ -379,6 +381,7 @@ S47J::FObj FS47Predecessor::Save() const
  if(DaleTaskOn()&&Asked.IsSet())S47J::Set(O,TEXT("daleAsk"),AskSave(Asked)); // N-29 (optional)
  if(!S47Dread30::Live().Done.IsEmpty()||S47Dread30::Live().PlanNight>0)S47J::Set(O,TEXT("dread"),S47Dread30::Save()); // DREAD-LEDGER-20261202 (optional; kept as loaded with s47.dread.Ledger 0, so switching it on never repeats a variant)
  if(const S47J::FObj Haunt=S47DreadHaunt::Save();Haunt.IsValid())S47J::Set(O,TEXT("haunt"),Haunt); // DREAD-SETS-20261202 (optional: only when there is something)
+ if(const S47J::FObj Route=S47UfoTropes::SaveRetrace();Route.IsValid())S47J::Set(O,TEXT("retrace"),Route); // RETRACE-20261205 (N-68; optional: only when there is something)
  return O;
 }
 bool FS47Predecessor::Live() const{return M&&M->Freeform&&(bTest||M->Freeform->RulesLive());}

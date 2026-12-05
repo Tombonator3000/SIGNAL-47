@@ -549,6 +549,18 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 			Tell(bOk, bOk ? TEXT("Tonight's night log, typed now") : TEXT("no night log in this run"));
 		});
 	});
+	// SEEN-OUTSIDE-20261205 (N-69, s47.log.SeenFromOutside)
+	E.AddFreeform(MapGroup, TEXT("Night log: your light seen from outside, typed now"), TEXT("a made-up stand (23:14, 11 min, 3.2 km at 254, went dark) goes on tonight's sheet under SEEN AND HEARD and Ward's remark names it; log 'S47: night log: the player on the sheet as a sighting'"), [this, Pictured]
+	{
+		FStage Stage; Stage.From = 23; Stage.To = 5.5;
+		Go(Stage, [this, Pictured]
+		{
+			FS47FreeformSession* Fs = Session();
+			const bool bOk = Fs && Fs->NightLog && FS47NightLog::SeenOutsideOn() && Fs->NightLog->DevTypeSeenOutside();
+			Pictured(TEXT("seenoutside"));
+			Tell(bOk, bOk ? TEXT("Tonight's sheet with your own light on it, typed now") : TEXT("no night log in this run, or s47.log.SeenFromOutside is 0"));
+		});
+	});
 	E.AddFreeform(MapGroup, TEXT("Night log: telex the last sheet to Dr. Ward, on to 08:40"), TEXT("sent from OPS, initialed by her office after it opens; the sheet with her line on it"), [this, Pictured]
 	{
 		FS47FreeformSession* Fs = Session();
