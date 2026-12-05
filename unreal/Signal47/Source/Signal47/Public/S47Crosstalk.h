@@ -217,7 +217,16 @@ namespace S47Crosstalk
 	// been at a place; of the places that fit, those at S47HiveCore::PlaceFromNights or more are preferred (PreferRemembered of the draws,
 	// the seed's): the hive lies in wait where the player keeps coming. Null: as before, exactly.
 	inline constexpr float PreferRemembered = .5f;
-	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr);
+	// N-67 (s47.hive.ReadsMap): the hive reads the player's pencil on the map. A land act's place is the fitting place nearest the
+	// player's newest pencil mark, within PencilM of it, when the mark was made tonight or last night and not before night PencilFromNight;
+	// in week 3 half the draws (the seed's), in week 4 always. The caller gives it to the first land act of the night only (at most one
+	// "you are read" thing a night). HitM is set to the distance when it chose.
+	inline constexpr double PencilM = 300.;
+	inline constexpr int32 PencilFromNight = 15;
+	struct FPencil { FVector2D At = FVector2D::ZeroVector; int32 MarkNight = 0; mutable double HitM = -1.; };
+	SIGNAL47_API bool ReadsMapOn(); // s47.hive.ReadsMap and On()
+	SIGNAL47_API FString PencilPlace(const TArray<const FS47EventPlace*>& Fit, const FVector2D& Mark, int32 MarkNight, int32 Night, int32 Seed, double* OutM = nullptr);
+	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr, const FPencil* Pencil = nullptr);
 
 	// The one-frame record the TUNE zoom draws (the session writes it each frame it is on the air at the receiver).
 	struct FLive

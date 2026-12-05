@@ -389,7 +389,11 @@ public:
  // The player's own pencil marks on the notebook's map (MAP-20261108): road-local, numbered in the order they were made. One within
  // Within metres of a mark already there rubs that one out instead. Saved; false when nothing changed.
  const TArray<FVector2D>& MapMarks() const{return Marks;}
- bool ToggleMark(double X,double Z,double Within);
+ // N-67 (s47.hive.ReadsMap): MarkNights runs parallel to Marks, the night each was made by the player (0: older save, or the hive's own hand).
+ // bHive: a mark the hive draws (S47HiveMarkWorld), never read back as the player's.
+ bool ToggleMark(double X,double Z,double Within,bool bHive=false);
+ // The player's newest pencil mark and the night it was made; false when none carries a night.
+ bool LatestPencil(FVector2D& At,int32& Night) const;
  static constexpr int32 MaxMarks=40;
  // PT-SAUCER-ROCK-20261109: what Saucer Rock shows by the hour. 0 day (and the hours before dawn, and to 18:30), 1 dusk 18:30 to
  // 19:30, 4 the rest of the evening to 24, 2 after midnight to 2, 3 after 2 to the night's end. The text for each (bMap: the player
@@ -428,6 +432,7 @@ private:
  static bool ReadFix(const S47J::FObj& O,FBearing& B);
  static S47J::FObj WriteFix(const FBearing& B);
  TArray<FVector2D> Marks;
+ TArray<int32> MarkNights;
  TSharedPtr<uint8> Life;
  TWeakObjectPtr<AS47Web> Scene;
  bool bBuilt=false;

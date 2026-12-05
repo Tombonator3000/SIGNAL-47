@@ -81,7 +81,7 @@ void S47HiveMarkWorld::Step(US47Main* M, double Dt)
 	{
 		bool bNear = false;
 		for (const FVector2D& Had : Pl.MapMarks()) bNear |= FVector2D::Distance(Had, At) < 40.;
-		if (!bNear && Pl.ToggleMark(At.X, At.Y, 1.)) ++Drawn;
+		if (!bNear && Pl.ToggleMark(At.X, At.Y, 1., true)) ++Drawn;
 	}
 	S47HiveMark::NoteShown(S47HiveMark::EChannel::Notebook, Night);
 	M->RequestAutosave();
