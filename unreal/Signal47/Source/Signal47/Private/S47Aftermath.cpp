@@ -26,6 +26,10 @@
 #include "S47TakenWake.h"
 #include "S47Tape.h"
 #include "S47Thoughts.h"
+#include "S47Body.h"
+#include "S47Fatigue.h"
+#include "S47Gaze.h"
+#include "HAL/PlatformTime.h"
 #include "S47TakenGlimpse.h"
 #include "CoreGlobals.h"
 #include "HAL/IConsoleManager.h"
@@ -131,6 +135,12 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
   Ahead.Night=FMath::Max(0,S47J::Int(A,TEXT("night")));Ahead.Act=S47J::Num(A,TEXT("act"));Ahead.PlaceId=S47J::Str(A,TEXT("place")).Left(64);Ahead.Title=S47J::Str(A,TEXT("title")).Left(80);
   if(Ahead.Night<=0||!FMath::IsFinite(Ahead.Act)||Ahead.Act<=0||Ahead.PlaceId.IsEmpty())Ahead=FAhead();
  }
+ // N-62 HANDS-REMEMBER-20261205 (all absent in an older save: steady hands)
+ NearShakeAt=FMath::Max(0.,S47J::Num(Saved,TEXT("nearShake")));CoffeeUntil=FMath::Max(0.,S47J::Num(Saved,TEXT("coffeeUntil")));SleptAt=FMath::Max(0.,S47J::Num(Saved,TEXT("sleptAt")));
+ if(!FMath::IsFinite(NearShakeAt))NearShakeAt=0;
+ if(!FMath::IsFinite(CoffeeUntil))CoffeeUntil=0;
+ if(!FMath::IsFinite(SleptAt))SleptAt=0;
+ LastAwake=LastCups=-1;GazeSeenTo=FPlatformTime::Seconds();ShakeWhy.Empty();S47Body::SetShake(0);
  // Only a lift that goes with a cow still planned: a lift under way without her plan is nothing.
  Lift.Begin(CowFrom>0&&!bCowOut?S47J::Obj(Saved,TEXT("lift")):S47J::FObj());
 }
@@ -142,6 +152,7 @@ void FS47Aftermath::Stop()
  if(bLive)for(const auto& H:M->TownLayer->Herds)if(H)H->SetAway(-1);
  Lift.Stop();
  if(Blink.IsValid())Blink->Stop(); // BLACK-MOMENT-20261204
+ S47Body::SetShake(0); // N-62
 }
 
 S47J::FObj FS47Aftermath::Save() const
@@ -171,6 +182,9 @@ S47J::FObj FS47Aftermath::Save() const
  if(bExact47)S47J::Set(O,TEXT("exact47"),true);
  if(NearGaps>0)S47J::Set(O,TEXT("nearGaps"),NearGaps);
  if(Blinks>0)S47J::Set(O,TEXT("blinks"),Blinks); // BLACK-MOMENT-20261204
+ if(NearShakeAt>0)S47J::Set(O,TEXT("nearShake"),NearShakeAt); // N-62 HANDS-REMEMBER-20261205
+ if(CoffeeUntil>0)S47J::Set(O,TEXT("coffeeUntil"),CoffeeUntil);
+ if(SleptAt>0)S47J::Set(O,TEXT("sleptAt"),SleptAt);
  if(AheadWeek>0)S47J::Set(O,TEXT("aheadWeek"),AheadWeek);
  if(Ahead.Night>0){const auto A=S47J::New();S47J::Set(A,TEXT("night"),Ahead.Night);S47J::Set(A,TEXT("act"),Ahead.Act);S47J::Set(A,TEXT("place"),Ahead.PlaceId);S47J::Set(A,TEXT("title"),Ahead.Title);S47J::Set(O,TEXT("ahead"),A);}
  {const auto L=Lift.Save();if(L->Values.Num()>0)S47J::Set(O,TEXT("lift"),L);}
@@ -202,8 +216,9 @@ void FS47Aftermath::AfterFarmVisit(double Clock)
 
 void FS47Aftermath::Step(double Dt)
 {
- if(!M||!M->Freeform||!M->Freeform->Active())return;
+ if(!M||!M->Freeform||!M->Freeform->Active()){S47Body::SetShake(0);return;}
  const double Clock=M->Freeform->Clock();
+ StepBody(Clock); // N-62 HANDS-REMEMBER-20261205 (s47.body.Aftershake)
  if(PcAt>=0)
  {
   // Logging on is what puts it right: being at OPS, seeing it wrong for a moment, and the small click as it corrects.
@@ -236,6 +251,61 @@ FString FS47Aftermath::EchoLine(double SafeClock)
 }
 
 int32 FS47Aftermath::TakenOn() const{return LastTaken>0?FS47FreeformSession::NightOf(LastTaken):0;}
+
+// ---- N-62 HANDS-REMEMBER-20261205 (S47Body.h) ----
+void FS47Aftermath::NoteNearMeeting(double Clock,const FString& Id,double DistM)
+{
+ if(!FMath::IsFinite(Clock)||Clock<=0)return;
+ NearShakeAt=Clock;
+ UE_LOG(LogTemp,Display,TEXT("S47: body: a figure seen at %.0f m (%s, night %d): the hands remember it until sleep"),DistM,*Id,FS47FreeformSession::NightOf(Clock));
+}
+
+double FS47Aftermath::BodyFloor() const
+{
+ if(!M||!M->Freeform)return 0.;
+ return S47Body::ShakeFloor(S47Body::On(),LastTaken,M->Freeform->Clock(),NearShakeAt,CoffeeUntil,SleptAt);
+}
+
+FString FS47Aftermath::BodyReadout() const
+{
+ if(!S47Body::On())return TEXT("off (s47.body.Aftershake 0)");
+ if(!M||!M->Freeform)return TEXT("Freeform only");
+ const double Clock=M->Freeform->Clock(),F=BodyFloor();
+ const FString Why=S47Body::Cause(LastTaken,Clock,NearShakeAt,SleptAt);
+ return FString::Printf(TEXT("hands %.2f%s%s; taken night %d, near %s, slept %s, coffee %s"),F,Why.IsEmpty()?TEXT(""):*(TEXT(" (")+Why+TEXT(")")),
+  Clock<CoffeeUntil?TEXT(", halved by coffee"):TEXT(""),TakenOn(),NearShakeAt>0?*DreadHm(NearShakeAt):TEXT("never"),SleptAt>0?*DreadHm(SleptAt):TEXT("never"),Clock<CoffeeUntil?*DreadHm(CoffeeUntil):TEXT("none"));
+}
+
+void FS47Aftermath::StepBody(double Clock)
+{
+ // a real sleep (the hours awake went down: FS47Fatigue::Slept, not a nap) and a cup (the day's cups went up), read off the fatigue
+ if(const FS47Fatigue* Fa=M->Freeform->Fatigue.Get())
+ {
+  const double Awake=Fa->AwakeHours(),Cups=Fa->CupsToday();
+  if(LastAwake>=0&&FMath::IsFinite(Awake)&&Awake<LastAwake-.25){SleptAt=Clock;}
+  if(LastCups>=0&&FMath::IsFinite(Cups)&&Cups>LastCups+.2)CoffeeUntil=Clock+S47Body::CoffeeHours*3600.;
+  LastAwake=FMath::IsFinite(Awake)?Awake:-1;LastCups=FMath::IsFinite(Cups)?Cups:-1;
+ }
+ // a figure or a cryptid body seen within 15 m (the gaze check's records ended since the last look)
+ double Newest=GazeSeenTo;
+ for(const S47Gaze::FRecord& R:S47Gaze::Records())
+ {
+  if(!(R.EndedAt>GazeSeenTo))continue;
+  Newest=FMath::Max(Newest,R.EndedAt);
+  if(S47Body::On()&&S47Body::NearMeeting(R.Kind,R.Verdict==S47Gaze::EVerdict::Seen,R.Dist))NoteNearMeeting(Clock,R.Id,R.Dist);
+ }
+ GazeSeenTo=Newest;
+ const double F=S47Body::ShakeFloor(S47Body::On(),LastTaken,Clock,NearShakeAt,CoffeeUntil,SleptAt);
+ S47Body::SetShake(F);
+ // one line as it begins, changes cause or is halved by a cup, and as it ends
+ FString Why=F>0?S47Body::Cause(LastTaken,Clock,NearShakeAt,SleptAt):FString();
+ if(F>0&&Clock<CoffeeUntil)Why+=TEXT(", coffee");
+ if(Why!=ShakeWhy)
+ {
+  UE_LOG(LogTemp,Display,TEXT("%s"),*S47Body::LogLine(F,F>0?Why:(SleptAt>0&&Clock-SleptAt<60.?FString(TEXT("slept")):FString(TEXT("it passed")))));
+  ShakeWhy=Why;
+ }
+}
 
 void FS47Aftermath::StepEcho(double Clock)
 {

@@ -129,7 +129,20 @@ public:
  void MarkExact47(){bExact47=true;}
  const TArray<FGap>& Gaps() const{return GapList;}
  int32 AheadNight() const{return Ahead.Night;}
+ // ---- N-62 HANDS-REMEMBER-20261205 (s47.body.Aftershake, S47Body.h) ----
+ // The hands' floor: from the last taking (LastTaken), a figure seen near (S47Gaze's records: S47Body::NearMeeting), a cup (the
+ // fatigue's cups going up) and a real sleep (its hours awake going down). Saved (nearShake, coffeeUntil, sleptAt); S47Body::SetShake
+ // each step for the beam, the finder, the photo hand and the notebook.
+ void NoteNearMeeting(double Clock,const FString& Id,double DistM);
+ double BodyFloor() const;
+ FString BodyReadout() const;
+ // F10: the clocks as a test sets them (negative: left as they are)
+ void BodyDevSet(double NearClock,double CoffeeTill,double Slept){if(NearClock>=0)NearShakeAt=NearClock;if(CoffeeTill>=0)CoffeeUntil=CoffeeTill;if(Slept>=0)SleptAt=Slept;}
+ double TakenClock() const{return LastTaken;}
 private:
+ double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0;
+ FString ShakeWhy;
+ void StepBody(double Clock);
  struct FAhead{int32 Night=0;double Act=0;FString PlaceId,Title;};
  TArray<FGap> GapList;
  bool bExact47=false;

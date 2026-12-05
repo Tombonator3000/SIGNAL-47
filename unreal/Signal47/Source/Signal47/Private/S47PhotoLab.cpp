@@ -1,6 +1,7 @@
 // REFACTOR-G1-20261119: the field camera and the photo lab's wet bench (S47PhotoLab.h). The Freeform
 // paths are US47Chapter1's, moved here unchanged (the Story session's went with chapter one, STORY-OUT-20261123).
 #include "S47PhotoLab.h"
+#include "S47Body.h"
 #include "S47Legs.h"
 #include "S47Ordinary.h"
 #include "S47Rumble.h"
@@ -310,7 +311,9 @@ void FS47PhotoLab::Update(double Dt)
 	{
 		const FVector Now = M->Player->Pos;
 		const double Step = HandAt ? FVector::Dist2D(FVector(Now.X, Now.Z, 0), FVector(HandAt->X, HandAt->Z, 0)) / Dt : 0.;
-		HandSmooth += (FMath::Min(Step, 20.) - HandSmooth) * FMath::Min(1., Dt / .33);
+		// N-62 (s47.body.Aftershake): the hands that remember a meeting shake in spells; STEADY waits for the calm between (0: as before)
+		const double Tremor = S47Body::HandTremor(S47Body::Shake(), M->GetWorld() ? M->GetWorld()->GetTimeSeconds() : 0.);
+		HandSmooth += (FMath::Min(Step, 20.) + Tremor - HandSmooth) * FMath::Min(1., Dt / .33);
 		HandAt = Now; S47PhotoLoop::NoteHand(HandSmooth);
 	}
 	else { HandAt.Reset(); HandSmooth = 0; }

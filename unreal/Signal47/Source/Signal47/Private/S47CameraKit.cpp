@@ -1,5 +1,6 @@
 // CAMERA-UPGRADES-20261116: the field camera's long lens and flash (S47CameraKit.h)
 #include "S47CameraKit.h"
+#include "S47Body.h"
 #include "S47WeekCase.h"
 
 #include "Engine/World.h"
@@ -57,14 +58,24 @@ double S47CameraKit::StepZoom(double Now, double& Set, bool bHeld, int32 Wheel, 
 
 double S47CameraKit::TurnScale(double Zoom) { return 1.0 / FMath::Pow(ClampZoom(Zoom, true), .75); }
 
-FVector2D S47CameraKit::Shake(double Zoom, double T)
+FVector2D S47CameraKit::Shake(double Zoom, double T) { return Shake(Zoom, T, S47Body::Shake()); }
+
+FVector2D S47CameraKit::Shake(double Zoom, double T, double Floor)
 {
 	// the breath and the pulse in the hands, as the long lens magnifies them: a slow sway with a little tremble on it
 	const double K = (ClampZoom(Zoom, true) - 1.0) / (MaxZoom - 1.0);
-	if (K <= 0 || !FMath::IsFinite(T)) return FVector2D::ZeroVector;
+	// N-62 (s47.body.Aftershake): the hands that remember a meeting: an uneven tremor, felt at the standard lens too
+	const double F = FMath::IsFinite(Floor) ? FMath::Clamp(Floor, 0.0, S47Body::MostFloor) : 0.0;
+	if ((K <= 0 && F <= 0) || !FMath::IsFinite(T)) return FVector2D::ZeroVector;
 	const double Yaw = .10 * FMath::Sin(T * 1.3) + .035 * FMath::Sin(T * 7.1 + 1.0);
 	const double Pitch = .08 * FMath::Sin(T * .9 + 2.0) + .03 * FMath::Sin(T * 8.3);
-	return FVector2D(Yaw, Pitch) * K;
+	FVector2D Out = FVector2D(Yaw, Pitch) * FMath::Max(K, 0.0);
+	if (F > 0)
+	{
+		const double A = F * (.9 + .6 * FMath::Max(K, 0.0));
+		Out += FVector2D(.6 * FMath::Sin(T * 4.1 + .7) + .4 * FMath::Sin(T * 9.3) * FMath::Sin(T * 1.7), .55 * FMath::Sin(T * 3.3 + 2.1) + .35 * FMath::Sin(T * 8.1 + .4)) * A;
+	}
+	return Out;
 }
 
 int32 S47CameraKit::FocalMm(double Zoom) { return FMath::RoundToInt(StandardMm * ClampZoom(Zoom, true)); }
@@ -342,7 +353,7 @@ bool S47CameraKit::SelfTest(TArray<FString>& Lines)
 		double NoSet = 2; const double NoLens = StepZoom(2, NoSet, true, 1, false, 1. / 60);
 		Check(Held == MaxZoom && Let == 1 && Wheeled > 1.2 && Wheeled < MaxZoom && Set == MaxZoom && NoLens == 1 && NoSet == 1,
 			FString::Printf(TEXT("held: full length; let go: back; the wheel steps (%.2f) up to 135 mm; no lens, no zoom"), Wheeled));
-		Check(TurnScale(1) == 1 && TurnScale(MaxZoom) < .5 && TurnScale(MaxZoom) > .3 && Shake(1, 3).IsZero() && Shake(MaxZoom, 3).Size() > 0 && Shake(MaxZoom, 3).Size() < .2,
+		Check(TurnScale(1) == 1 && TurnScale(MaxZoom) < .5 && TurnScale(MaxZoom) > .3 && Shake(1, 3, 0).IsZero() && Shake(MaxZoom, 3, 0).Size() > 0 && Shake(MaxZoom, 3, 0).Size() < .2,
 			TEXT("through the long lens the aim is slower and shakes a little (under a fifth of a degree)"));
 		Check(Reach(1) == 1 && FMath::IsNearlyEqual(Reach(MaxZoom), 2.7) && FMath::IsNearlyEqual(120 * Reach(MaxZoom), 324.), TEXT("the album names things up to 324 m off at full length (120 m without)"));
 		// grading: the Director's quality is the subject's height in the frame (FS47FreeformDirector::TagPhoto): a figure 1.2 m tall 60 m
