@@ -173,6 +173,7 @@ private:
  FVector Desk() const;
  FVector Ear() const;
  void Finish();
+ TArray<FTake> TakesToSave(int32& NextOut) const; // N-31 (s47.save.TapeTake)
  void OpenDesk();
  FString PlaceTitle() const;
 };
