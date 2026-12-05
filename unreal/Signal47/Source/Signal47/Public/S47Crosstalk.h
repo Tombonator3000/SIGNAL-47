@@ -224,6 +224,9 @@ namespace S47Crosstalk
 	inline constexpr double PencilM = 300.;
 	inline constexpr int32 PencilFromNight = 15;
 	struct FPencil { FVector2D At = FVector2D::ZeroVector; int32 MarkNight = 0; mutable double HitM = -1.; };
+	// The night's first land act among the emissions (by its time, then its slot): Land says which acts are land acts. The act that holds the
+	// night's lead place stays a candidate (its place is the lead's; it only hands nothing to the others). Index, or INDEX_NONE.
+	SIGNAL47_API int32 FirstLandEmission(const TArray<FS47HiveEmission>& E, int32 Night, TFunctionRef<bool(FName)> Land);
 	SIGNAL47_API bool ReadsMapOn(); // s47.hive.ReadsMap and On()
 	SIGNAL47_API FString PencilPlace(const TArray<const FS47EventPlace*>& Fit, const FVector2D& Mark, int32 MarkNight, int32 Night, int32 Seed, double* OutM = nullptr);
 	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr, const FPencil* Pencil = nullptr);

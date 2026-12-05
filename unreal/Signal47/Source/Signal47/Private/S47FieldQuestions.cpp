@@ -192,7 +192,7 @@ namespace S47NeedleInstrumentLocal
   if(F.Places)
   {
    bool bNear=false;for(const FVector2D& Mk:F.Places->MapMarks())bNear|=FVector2D::Distance(Mk,FVector2D(Px,Pz))<15.;
-   bPencilled=!bNear&&F.Places->ToggleMark(Px,Pz,1.);
+   bPencilled=!bNear&&F.Places->ToggleMark(Px,Pz,1.,true); // (N-67: the game's own x, night 0: the hive does not read it as the player's pencil)
   }
   if(M&&IsValid(M->Audio))
   {
