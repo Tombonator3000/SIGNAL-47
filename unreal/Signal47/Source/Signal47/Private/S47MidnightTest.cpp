@@ -1,4 +1,5 @@
 #include "S47MidnightShift.h"
+#include "S47MidnightPoster.h"
 #include "S47CaseFieldTest.h"
 #include "S47Flow.h"
 #include "S47Main.h"
@@ -7,6 +8,7 @@
 #include "S47MidnightStation.h"
 #include "S47UI.h"
 #include "S47Walker.h"
+#include "S47Three.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -17,7 +19,7 @@ namespace
 	bool StandAt(US47Main* M, FName Mark)
 	{
 		FVector Stand, Aim;
-		if (!FS47MidnightStation::Anchor(Mark, Stand, Aim)) return false;
+		if ((!FS47MidnightStation::Anchor(Mark, Stand, Aim) && !FS47MidnightPoster::Anchor(Mark, Stand, Aim))) return false;
 		M->Player->Place(Stand.X, Stand.Z, 0.);
 		if (Mark.ToString().StartsWith(TEXT("Token"))) Aim.Y = M->Player->GroundAt(Aim.X,Aim.Z,Aim.Y)+.025;
 		if (Mark == FName(TEXT("Spill"))) Aim.Y = M->Player->GroundAt(Aim.X, Aim.Z, Stand.Y) + .04;
@@ -47,8 +49,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static double LastUse = -10.;
 	static bool TookShopper = false, ScannedGoods = false, GotCase = false, ShotCustomer = false;
 	static int32 OrderStep = 0, PlateStep = 0, LastPacket = INDEX_NONE, PacketsChecked = 0, PacketsHeld = 0;
+	static const bool Signs=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPosterTest"));
+	static int32 PrintStep=0;
 	static const bool Till = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTillTest"));
 	static bool EarlyPaymentBlocked=false, SawConversation=false;
+	static const bool CountyInterview = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightInterviewTest"));
+	static bool WrongFileChecked = false;
+	static const bool DinerNight = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightDinerTest"));
+	static int32 DinerStep = 0, DinerTicket = INDEX_NONE;
+	static FString LocalStatement, AlienStatement, DisputedField, ExpectedField;
 	static int32 PaidAtRegister=0, WheelStep=0, TokenSpot=0, SavedWallet=0, SavedPins=0, Cleanup=0;
 	static bool TokenCamera=false;
 	static const bool Roster = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightRosterTest"));
@@ -63,10 +72,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static const bool Intervention = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDefenseTest"));
 	static const bool WrongCustomer = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightWrongCustomerTest"));
 	static double Started = FPlatformTime::Seconds(), Next = 0., LastProgress = Started;
+	static const bool Injury = FParse::Param(FCommandLine::Get(),TEXT("S47MidnightInjuryTest"));
 	static const bool Caught = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightCaughtTest"));
 	static const bool BuyAlarm = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	static const bool Duo = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDuoTest"));
-	static const bool Hunt = Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
+	static const bool Hunt = Injury || Caught || Mind || Duo || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightHuntTest"));
 	auto Fail = [&](const FString& Detail) {
 		UE_LOG(LogTemp, Error, TEXT("S47 Midnight FAIL: %s (stage %d, work %d, checkout step %d)"), *Detail, LastStage, WorkStep, ActionStep);
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 1);
@@ -85,6 +95,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(DinerNight && M->Midnight->Night!=2) { Fail(TEXT("Diner closure fixture requires shift two")); return; }
 		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
@@ -102,9 +113,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			BackAtTitle=false; LastMark=NAME_None;
 			return;
 		}
+		if(Signs)
+		{
+			const auto& Saved=M->Midnight->Poster->Mounted();
+			if(PrintStep!=5 || Saved.Board!=0 || Saved.Style!=2 || Saved.Message!=TEXT("Cold soda after dark")) { Fail(TEXT("Rehung print did not survive signed night")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: letterpress to crew rail, move to customer counter, signed poster survives title"));
+		}
 		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
 		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
-		if (M->Midnight->Night != (Roster ? 14 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (M->Midnight->Night != (Roster ? 14 : DinerNight ? 3 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
 		if (Till)
 		{
 			if (!EarlyPaymentBlocked || !SawConversation || !PaidAtRegister || WheelStep!=4 ||
@@ -164,6 +181,61 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (ShotDir.StartsWith(TEXT("/tmp/")) || ShotDir.StartsWith(FPlatformProcess::UserDir()))
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
+	if (DinerNight && S->Stage != Stage::Timecard && DinerStep < 2)
+	{
+		if (DinerStep == 0 && Use(TEXT("NoticeBoard"),TEXT("Read shift notices"))) ++DinerStep;
+		else if (DinerStep == 1)
+		{
+			if (!M->UI->Modal() || S->Counter->HasDinerEdition()) { Fail(TEXT("Shift orders alone credited the unread newspaper")); return; }
+			M->UI->Close(); ++DinerStep;
+		}
+		return;
+	}
+	if (DinerNight && S->Stage == Stage::Serving && S->Station->AtCounter() && S->Counter->DinerVisitor() && DinerStep < 11)
+	{
+		switch (DinerStep)
+		{
+		case 2:
+			if (Use(TEXT("CustomerTarget"),TEXT("Talk to driver"))) ++DinerStep;
+			break;
+		case 3:
+			DinerTicket = S->Counter->Completed();
+			if (DinerTicket < 2 || DinerTicket > 4 || !Click(TEXT("Ask about the Mesa Diner shift"))
+				|| !S->Counter->LatestDetail().Contains(TEXT("April tenth")) || Click(TEXT("Show the April 10 clipping"))
+				|| Click(TEXT("File the grill claim and refuse sale")) || !Click(TEXT("Step away")))
+			{ Fail(TEXT("A customer or clerk referred to a clipping the player had not read")); return; }
+			++DinerStep;
+			break;
+		case 4:
+			if (Use(TEXT("DinerEdition"),TEXT("Caliche Record")))
+			{
+				if (!M->UI->Modal() || !S->Counter->HasDinerEdition()) { Fail(TEXT("Physical evening edition failed to open")); return; }
+				Shot(TEXT("april-evening-edition")); Next = Now+.35; ++DinerStep;
+			}
+			break;
+		case 5:
+			if (Click(TEXT("Fold newspaper"))) ++DinerStep;
+			break;
+		case 6:
+			if (Use(TEXT("CustomerTarget"),TEXT("Talk to driver"))) ++DinerStep;
+			break;
+		case 7:
+			if (!Click(TEXT("Show the April 10 clipping")) || !S->Counter->LatestDetail().Contains(TEXT("I lit it myself")))
+			{ Fail(TEXT("The claimant did not respond when shown the notice")); return; }
+			Next = Now+.35; ++DinerStep;
+			break;
+		case 8:
+			Shot(TEXT("mesa-grill-claim")); Next=Now+.35; ++DinerStep;
+			break;
+		case 9:
+			if (!Click(TEXT("File the grill claim and refuse sale")) || S->Counter->Completed() != DinerTicket+1
+				|| !S->Counter->LatestDetail().Contains(TEXT("utility notice")) || S->Counter->WrongRefusals() != 0)
+			{ Fail(TEXT("The grounded diner refusal did not attach its evidence to a single visit")); return; }
+			DinerStep = 11; ActionStep = 0;
+			break;
+		}
+		return;
+	}
 	static const bool Power=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPowerTest"));
 	if(Wire && S->Night==12 && S->Stage!=Stage::Timecard && WireStep<3)
 	{
@@ -304,7 +376,86 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (OrderStep < 3) return;
 		break;
 	case Stage::Serving:
+		if(Signs && PrintStep<5)
+		{
+			if(PrintStep==0 && Use(TEXT("CrewSigns"),TEXT("Make a poster"))) ++PrintStep;
+			else if(PrintStep==1 && Click(TEXT("Print / County fair"))) ++PrintStep;
+			else if(PrintStep==2 && Use(TEXT("CrewSigns"),TEXT("Pin poster here")))
+			{
+				if(S->Poster->Mounted().Board!=1 || S->Poster->Mounted().Style!=1) { Fail(TEXT("Print missing from crew rail")); return; }
+				++PrintStep;
+			}
+			else if(PrintStep==3 && Use(TEXT("CrewSigns"),TEXT("Edit or move"))) ++PrintStep;
+			else if(PrintStep==4)
+			{
+				if(M->UI->Modal()) Click(TEXT("Print / Night radio"));
+				else if(Use(TEXT("CustomerSigns"),TEXT("Pin poster here")))
+				{
+					if(S->Poster->Mounted().Board!=0 || !S->Poster->Survey().Contains(TEXT("Cold soda"))) { Fail(TEXT("Sign did not change customer survey")); return; }
+					Shot(TEXT("customer-notice-rail")); ++PrintStep;
+				}
+			}
+			break;
+		}
+
 		if (!S->Station->AtCounter()) break;
+		if (CountyInterview && ActionStep >= 70 && ActionStep <= 78)
+		{
+			switch (ActionStep)
+			{
+			case 70:
+			{
+				const auto Accounts = FS47MidnightCounter::FindAccounts(TEXT(""));
+				const int32 Other = Accounts[0] == S->Counter->Appearance() ? Accounts[1] : Accounts[0];
+				if (!Click(TEXT("Search county index")) || !Click(FS47MidnightCounter::AccountLabel(Other))
+					|| !Click(TEXT("Show archive photograph")) || !S->bTalking || S->Counter->InterviewPhoto() != Other
+					|| !S->Counter->LatestDetail().Contains(S->Counter->CustomerName()) || Click(TEXT("Keep statement")))
+				{ Fail(TEXT("Selecting a different photograph failed to elicit a correction without filing a statement")); return; }
+				ActionStep = 77; Next = Now+.4;
+				break;
+			}
+			case 71:
+				if (!Click(TEXT("Return to county file")) || !Click(TEXT("Scan presented fuel card"))
+					|| !Click(TEXT("Ask about birth date")) || !S->bTalking || !S->Counter->LatestDetail().Contains(Card)
+					|| !Click(TEXT("Keep statement")))
+				{ Fail(TEXT("Matching local could not answer the printed birth date and retain it on their visit")); return; }
+				LocalStatement = S->Counter->RetainedStatement();
+				if (!LocalStatement.Contains(Card) || Click(TEXT("Keep statement")) || !Click(TEXT("Return to county file")))
+				{ Fail(TEXT("Confirmed carbon disappeared, duplicated or blocked record navigation")); return; }
+				WrongFileChecked = true; ActionStep = 2;
+				break;
+			case 74:
+				if (Use(TEXT("Terminal"),TEXT("terminal"))) ++ActionStep;
+				break;
+			case 75:
+				if (!Click(DisputedField) || !S->bTalking || !S->Counter->FileQuestion().Contains(ExpectedField)
+					|| S->Counter->LatestDetail().Contains(ExpectedField) || !Click(TEXT("Keep statement")))
+				{ Fail(TEXT("Disputed field did not yield two different, attributable values")); return; }
+				AlienStatement = S->Counter->RetainedStatement();
+				if (!AlienStatement.Contains(ExpectedField) || !AlienStatement.Contains(S->Counter->LatestDetail()))
+				{ Fail(TEXT("Wrong statement retained for the disputed visit")); return; }
+				ActionStep = 78; Next = Now+.4;
+				break;
+			case 77: case 78:
+			{
+				FVector Stand, Aim;
+				S->Station->Anchor(TEXT("CustomerTarget"),Stand,Aim);
+				const FVector TowardDriver = (S47Three::ToUE(Aim)-M->Player->EyeUE()).GetSafeNormal();
+				if (!S->bTalking || FVector::DotProduct(TowardDriver,M->Player->ForwardUE()) < .994)
+				{ Fail(TEXT("The rendered camera is not facing the responding customer after leaving the CRT")); return; }
+				const bool Wrong = ActionStep == 77;
+				Shot(Wrong ? TEXT("interview-different-person") : TEXT("interview-file-and-statement"));
+				ActionStep = Wrong ? 71 : 76; Next = Now+.4;
+				break;
+			}
+			case 76:
+				if (!Click(TEXT("Refuse sale with retained carbon")) || !S->Counter->LatestDetail().Contains(TEXT("retained statement")))
+				{ Fail(TEXT("Dispatch did not receive the clerk's refusal with its carbon")); return; }
+				ActionStep = 0;
+				break;
+			}
+			break;
+		}
 		if (Till && !EarlyPaymentBlocked)
 		{
 			if (Use(TEXT("CashRegister"),TEXT("Ring up sale")))
@@ -399,6 +550,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			break;
 		case 2:
+			if (CountyInterview && !WrongFileChecked) { ActionStep = 70; break; }
 			M->UI->Close();
 			ActionStep = (Till && !SawConversation) ? 25 : (Roster ? 20 : 3);
 			break;
@@ -473,6 +625,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			{
 				M->UI->Close(); ActionStep = 8;
 			}
+			else if (CountyInterview && Mismatch && AlienStatement.IsEmpty())
+			{
+				if (!File.Contains(Card)) { DisputedField = TEXT("Ask about birth date"); ExpectedField = Part(File,TEXT("DOB "),TEXT("   key tag")); }
+				else if (!S->Counter->LatestDetail().Contains(Order)) { DisputedField = TEXT("Ask about collection order"); ExpectedField = Order; }
+				else { DisputedField = TEXT("Ask about dispatch"); ExpectedField = Route; }
+				M->UI->Close(); ActionStep = 74;
+			}
 			else if (!Hunt && Mismatch) { if (ClickChoice(A::Refuse)) ActionStep = 0; }
 			else { M->UI->Close(); ActionStep=27; }
 			break;
@@ -531,7 +690,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			StandAt(M, TEXT("WatchPumps")); break;
 		}
-		if (Caught) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; }
+		if (Caught || Injury) { if (!StandAt(M, TEXT("ForecourtWatch"))) { Fail(TEXT("Missing forecourt approach")); return; } break; }
 		if (!Secured)
 		{
 			static int32 SensorStep=0;
@@ -552,6 +711,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Hunt:
+		if (Injury) { S->Station->ProbeInjuryForTest(); return; }
 		if (Duo)
 		{
 			static bool HasLeaperPicture=false;
@@ -656,7 +816,22 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		{
 			const TCHAR* Tasks[] = {TEXT("Carton"),TEXT("Shelf"),TEXT("Litter"),TEXT("Bin"),TEXT("Spill")};
 			const TCHAR* Labels[] = {TEXT("carton"),TEXT("shelf"),TEXT("cups"),TEXT("bin"),TEXT("oil")};
-			if (WorkStep < 5 && Use(Tasks[WorkStep], Labels[WorkStep])) { ++WorkStep; LastProgress = Now; }
+			if (WorkStep==2 && !S->Station->RetailShelfForTest().IsNone())
+			{
+				const FName Row=S->Station->RetailShelfForTest();
+				static bool CheckedWrongRow=false;
+				const int32 Before=S->Station->RetailRemainingForTest();
+				const bool bCheck= !CheckedWrongRow;
+				const FName Target=bCheck ? (Row==TEXT("ShelfCola") ? FName(TEXT("ShelfBatteries")) : FName(TEXT("ShelfCola"))) : Row;
+				if (Use(*Target.ToString(),TEXT("Place")))
+				{
+					const int32 Expected=bCheck ? Before : Before-1;
+					if (S->Station->RetailRemainingForTest()!=Expected || !S->Station->RetailVisibleForTest())
+					{ Fail(TEXT("Wrong row changed stock or visible shelf disagrees with carton")); return; }
+					CheckedWrongRow=true; LastProgress=Now;
+				}
+			}
+			else if (WorkStep < 5 && Use(Tasks[WorkStep], Labels[WorkStep])) { ++WorkStep; LastProgress = Now; }
 		}
 		else if (Roster && !bSawMorningRide)
 		{
@@ -681,6 +856,24 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
 	case Stage::Report:
+		if ((Till || Signs || CountyInterview) && S->Station->RetailSalesForTest()==0)
+		{ Fail(TEXT("No shopper picked up merchandise from an actual display")); return; }
+		if (Till)
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight shop stock: %d items picked up. %s"), S->Station->RetailSalesForTest(),*S->Station->EventsReport());
+		if (DinerNight)
+		{
+			if (DinerStep != 11 || !S->Counter->EndReport().Contains(TEXT("April 10 incident filed")) || S->Counter->EscapedAliens())
+			{ Fail(TEXT("Diner refusal failed to reach the closing sheet or admitted the visitor")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: shift two clipping read in person, Mesa grill claim challenged, dated refusal filed"));
+		}
+		if (CountyInterview)
+		{
+			const FString Report = S->Counter->EndReport();
+			if (!WrongFileChecked || LocalStatement.IsEmpty() || AlienStatement.IsEmpty() || LocalStatement == AlienStatement
+				|| !Report.Contains(LocalStatement) || !Report.Contains(AlienStatement) || S->Counter->WrongRefusals() != 0)
+			{ Fail(TEXT("Closing sheet lost a local or alien statement, or penalized the wrong-file check")); return; }
+			UE_LOG(LogTemp, Display, TEXT("S47 Midnight verified: wrong county file corrected, local served and disputed customer refused with individual statements on closing sheet"));
+		}
 		if (Duo) { Fail(TEXT("Two-creature probe ended the shift before the clerk escaped the intake")); return; }
 		if (WrongCustomer)
 		{
@@ -716,7 +909,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	if (!M->UI->Modal() && M->Midnight == S && !BackAtTitle)
 		for (int32 I = 0; I < 12 && !M->UI->Modal(); ++I)
 		{
-			if ((Mind || Duo) && S->Stage==Stage::Hunt) break;
+			if ((Injury || Mind || Duo) && S->Stage==Stage::Hunt) break;
 			S->Step(.10);
 		}
 #endif

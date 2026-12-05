@@ -14,7 +14,7 @@ public:
 	~FS47MidnightStation();
 	void Start();
 	void Stop();
-	void Arrive(int32 Appearance, int32 ObservedTagIndex, ES47MapPacket Packet);
+	void Arrive(int32 Appearance, int32 ObservedTagIndex, ES47MapPacket Packet, int32 ShelfRequest);
 	void RemoveMapPacket();
 	void ShowDriverTurn(bool bWrongWay);
 	void Depart(bool bShot = false);
@@ -31,6 +31,11 @@ public:
 	FString SensorReport() const;
 	bool SensorStoppedContact() const;
 #if !UE_BUILD_SHIPPING
+	void ProbeInjuryForTest();
+	FName RetailShelfForTest() const;
+	int32 RetailRemainingForTest() const;
+	int32 RetailSalesForTest() const;
+	bool RetailVisibleForTest() const;
 	bool DriverFacingForTest(bool bAwayFromDoor) const;
 	bool MorningRideRenderedForTest() const;
 	void ProbeMindForTest();
@@ -53,6 +58,7 @@ public:
 	FString ClubPrompt() const;
 	void UseServiceClub();
 	bool NoticeBoardInReach() const;
+	bool DinerEditionInReach() const;
 	FString NoticeText() const;
 	static FString RosterHeading(int32 Night);
 	static FString RosterResult(int32 Night, bool bPassed);
@@ -64,9 +70,10 @@ public:
 	FString ReliefBadge() const;
 	void DecideRelief(bool bAdmit);
 	FString EventsReport() const;
-	void ShowBasket(const FS47MidnightCounter& Counter);
+	void ShowBasket(FS47MidnightCounter& Counter);
 	int32 ProductSlotInReach() const;
 	bool RegisterInReach() const;
+	void SaleSound() const;
 	bool CardReaderInReach() const;
 	bool PumpVisitDone() const;
 	void Step(double Dt, bool bDriverInterview = false);
@@ -77,6 +84,7 @@ public:
 	void TripShopCircuit();
 	bool ShopPowerOut() const;
 	bool HuntActive() const;
+	FString HuntCondition() const;
 	bool WasCaught() const;
 	int32 WorkDone() const;
 	FString Condition() const;

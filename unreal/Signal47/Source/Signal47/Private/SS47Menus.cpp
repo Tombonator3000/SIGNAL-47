@@ -163,6 +163,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
 	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
+	if (O.OnJoinCounty) Items.Add({ TEXT("JOIN COUNTY DESK"), true, [this] { O.OnJoinCounty(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} }); // INVASION-UNLOCK-20261116
 	else if (O.OnDevWaves)
@@ -338,6 +339,7 @@ void SS47Title::BuildV2()
 	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
 	if (O.bCanLoad) Items.Add({ TEXT("LOAD CASE"), true, [this] { if (O.OnLoad) O.OnLoad(); } });
 	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
+	if (O.OnJoinCounty) Items.Add({ TEXT("JOIN COUNTY DESK"), true, [this] { O.OnJoinCounty(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} });
 	else if (O.OnDevWaves)

@@ -1,4 +1,5 @@
 #include "S47Flow.h"
+#include "S47MidnightLink.h"
 #include "S47Nosebleed.h"
 #include "HAL/IConsoleManager.h"
 #include "S47DreadHaunt.h"
@@ -1901,6 +1902,7 @@ void US47Flow::ShowTitle()
 	O.OnFlashPick = [this](bool bCalm) { bCalmFlash = bCalm; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), bCalm); };
  auto Leaving=[this](TFunction<void()> Fn)->TFunction<void()>{return [this,Fn=MoveTemp(Fn)]{RememberTitleErasure();if(Fn)Fn();};};
  O.OnMidnight=Leaving([this] { StartMidnight(); });
+	O.OnJoinCounty=[this] { FS47MidnightLink::OpenJoin(M); };
  O.OnContinue=Leaving(MoveTemp(O.OnContinue));
  O.OnFreeform=Leaving(MoveTemp(O.OnFreeform));O.OnLoad=Leaving(MoveTemp(O.OnLoad));
  O.OnSettings=Leaving(MoveTemp(O.OnSettings));O.OnDev=Leaving(MoveTemp(O.OnDev));O.OnDevWaves=Leaving(MoveTemp(O.OnDevWaves));O.OnQuit=Leaving(MoveTemp(O.OnQuit));
@@ -1998,6 +2000,13 @@ bool US47Flow::SelectMidnightFromTitleForTest()
 	if (M->Mode != EMode::Title || !TitleEl || M->UI->Modal()) return false;
 	const TSharedPtr<SS47Title> Title = StaticCastSharedPtr<SS47Title>(TitleEl);
 	return Title->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && M->Midnight.IsValid();
+}
+
+bool US47Flow::SelectCountyDeskFromTitleForTest()
+{
+	if(M->Mode!=EMode::Title || !TitleEl || M->UI->Modal()) return false;
+	const auto Title=StaticCastSharedPtr<SS47Title>(TitleEl);
+	return Title->ChooseLineForTest(TEXT("JOIN COUNTY DESK")) && M->UI->Modal();
 }
 
 void US47Flow::StartMidnight()

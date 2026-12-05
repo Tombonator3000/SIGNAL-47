@@ -5,10 +5,11 @@
 class US47Main;
 class FS47MidnightCounter;
 class FS47MidnightStation;
+class FS47MidnightPoster;
 enum class ES47MidnightAction : uint8;
 enum class ES47CountyReply : uint8;
 
-namespace S47MidnightTest { void Step(US47Main* Main, double Dt); }
+namespace S47MidnightTest { void Step(US47Main* Main, double Dt); void Walk(US47Main* Main,double Dt); }
 
 class FS47MidnightShift : public TSharedFromThis<FS47MidnightShift>
 {
@@ -24,11 +25,14 @@ public:
 	FString Prompt() const;
 
 private:
+	friend class FS47MidnightLink;
+	friend void S47MidnightTest::Walk(US47Main*,double);
 	friend void S47MidnightTest::Step(US47Main*, double);
 	enum class EStage : uint8 { Off, Timecard, BetweenVisits, Serving, Pump, Dispatch, Prepare, Hunt, Close, Report };
 	US47Main* M;
 	TUniquePtr<FS47MidnightCounter> Counter;
 	TUniquePtr<FS47MidnightStation> Station;
+	TSharedPtr<FS47MidnightPoster> Poster;
 	EStage Stage = EStage::Off;
 	int32 Night = 1, Seed = 0;
 	double Remaining = 0, AwaySeconds = 0;
@@ -50,7 +54,7 @@ private:
 	void NextVisit();
 	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false, int32 ProductSlot = INDEX_NONE);
 	void EndConversation();
-	void OpenLedger(bool bRunSheet = false);
+	void OpenLedger(bool bRunSheet = false, bool bFileQuestion = false);
 	bool bTalking = false, bRunSheetOpen = false;
 	FString SpokenLine;
 	void OpenTerminal();
@@ -65,6 +69,7 @@ private:
 	void OpenDispatch();
 	void OpenTimecard();
 	void OpenNoticeBoard();
+	void OpenDinerEdition();
 	void OpenCardReader(bool LampOn = false);
 	bool ScanPresentedCard();
 	void OpenStationBook();
