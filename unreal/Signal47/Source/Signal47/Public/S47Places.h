@@ -383,6 +383,7 @@ public:
  // It is told by StepSaroSurvey when the lamp finds it, and taken away the next evening out of sight; the counter ticks over it
  // (SurveyTick, sound only).
  bool LaySaroSurvey(double Clock,int32 Night);
+ static constexpr double SaroSurveyReachM=40.; // no stone farther than this from the door
  // The points that stand on clear ground (pure over the rectangles: Blocked): Pts moved by PlaceWalkAt, those inside any Block removed.
  static TArray<FVector2D> ClearPoints(const TArray<FVector2D>& RoadPts,TFunctionRef<bool(double,double)> Blocked);
  // FillMap with a clock: what is live, faded as it cools, the known places inside a sector marked, and where lines cross.

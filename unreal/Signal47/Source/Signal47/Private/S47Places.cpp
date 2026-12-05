@@ -8,6 +8,11 @@
 #include "S47SaroDisturbed.h"
 #include "S47Thoughts.h"
 #include "S47UfoTropes.h"
+#include "S47SaroSurfaces.h"
+#include "S47SaroNight.h"
+#include "S47DishArray.h"
+#include "S47DishesFollow.h"
+#include "S47Truck.h"
 #include "S47PlasterCast.h"
 #include "S47Rumble.h"
 #include "S47EventPlaces.h"
@@ -1782,7 +1787,7 @@ float FS47Places::SurveyTick(double RoadX,double RoadZ) const
  if(StonesSign==S47Hive::SignSurvey&&!StonesAt.IsEmpty()&&S47Hive::SurveyCopyOn())
   for(const FVector2D& P:StonesXZ)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
  // N-81: the stones laid on SARO's gravel (the hive's own record of them, road-local, while they stand)
- if(S47Hive::SaroSurveyOn()&&S47Hive::SaroSurveyNow().Night>0)
+ if(bSaroStonesUp&&S47Hive::SaroSurveyOn()&&S47Hive::SaroSurveyNow().Night>0) // (only once they are drawn: nothing ticks over a stone not yet there)
   for(const FVector2D& P:S47Hive::SaroSurveyNow().Pts)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
  return Best;
 }
@@ -1809,11 +1814,27 @@ bool FS47Places::LaySaroSurvey(double Clock,int32 Night)
  if(!S47OpenLand::RoadOf(TEXT("saro"),D.X+Out.X*1.6,D.Z+Out.Y*1.6,Rx,Rz))return false;
  const TArray<FVector2D> Moved=S47Hive::PlaceWalkAt(W->Pts,FVector2D(Rx,Rz));
  const TArray<FS47Rect>& Cols=M->Web->Colliders();
+ // the antenna field's zones (as FS47SaroNight keeps them), the truck's place and the asphalt: no stone on them
+ TArray<FS47Area> Field;
+ US47SaroNight* SN=M->SaroNight.Get();
+ if(SN&&SN->Dishes.IsValid())
+ {
+  TArray<FString> Ids={TEXT("fSpine")};
+  for(int32 R=1;R<=6;++R)Ids.Add(FString::Printf(TEXT("fRow%d"),R));
+  for(const FS47Dish& Dh:SN->Dishes->Dishes){Ids.Add(TEXT("fApron:")+Dh.Id);Ids.Add(TEXT("fSpur:")+Dh.Id);}
+  for(const FString& Id:Ids){const FS47Area A=M->Web->Rect(TEXT("world.field.zone.")+Id);if(A.bValid)Field.Add(A);}
+ }
+ const FS47Truck* Truck=M->World?M->World->SaroTruck():nullptr;
+ const FVector2D DoorAt(D.X,D.Z);
  const FS47Area Zones[]={Room,M->Web->Rect(TEXT("annex.zone.southDoor")),M->Web->Rect(TEXT("annex.zone.corridor")),M->Web->Rect(TEXT("annex.zone.recordsDoor")),M->Web->Rect(TEXT("annex.zone.records"))};
  const TArray<FVector2D> Clear=ClearPoints(Moved,[&](double X,double Z)
  {
   const FVector P=S47OpenLand::FromRoad(TEXT("saro"),X,Z);
+  if(FVector2D::Distance(FVector2D(P.X,P.Z),DoorAt)>SaroSurveyReachM)return true; // (within 40 m of the door)
   for(const FS47Area& A:Zones)if(A.Contains(P.X,P.Z,.8))return true;
+  if(S47SaroSurfaces::OnAsphalt(P.X,P.Z))return true;
+  if(Truck&&FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(Truck->Position.X,Truck->Position.Z))<6.)return true;
+  if(SN&&FS47DishesFollow::NearArray(Field,SN->Dishes.Get(),P.X,P.Z))return true;
   for(const FS47Rect& C:Cols)if(C.bEnabled&&P.X>=C.MinX-.5&&P.X<=C.MaxX+.5&&P.Z>=C.MinZ-.5&&P.Z<=C.MaxZ+.5)return true;
   return false;
  });
@@ -1846,9 +1867,11 @@ void FS47Places::StepSaroSurvey()
   if(!bLooked){UE_LOG(LogTemp,Display,TEXT("S47: hive: the stones on SARO's gravel are gone (night %d)"),R.Night);S47Hive::ClearSaroSurvey();Hide();M->RequestAutosave();return;}
  }
  if(!bHere){if(bSaroStonesUp)Hide();return;}
- // drawn: one small stone on each point, in SARO's own group
+ // drawn: one small stone on each point, in SARO's own group, and only on a frame where none of the ground they lie on is in the view
+ // (decided at the return, revealed behind the player: nobody sees them come)
  if(!bSaroStonesUp)
  {
+  for(const FVector2D& P:R.Pts){double Wx,Wz,Y;StoneAt(P,Wx,Wz,Y);if(S47Facing(Cam,FVector(Wx,Y+.1,Wz),140.,80.))return;}
   SaroStones.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& C){return !C.IsValid();});
   const int32 Root=M->Web->Handle(TEXT("ext.group"));
   auto* StoneMesh=LoadObject<UStaticMesh>(nullptr,Ball);

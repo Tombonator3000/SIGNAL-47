@@ -852,7 +852,7 @@ bool S47Hive::SaroSurveyFree(int32 Night){return ThemeFree(Night,TEXT("saro"));}
 void S47Hive::LaySaroSurvey(int32 Night,double Clock,const TArray<FVector2D>& Pts)
 {
  using namespace S47HiveLocal;
- if(!bLive||Night<=0||Pts.IsEmpty())return;
+ if(!bLive||!SaroSurveyOn()||Night<=0||Pts.IsEmpty())return;
  FSaroSurvey& R=Book.Saro;R.Night=Night;R.Week=(Night-1)/7+1;R.At=Clock;R.bSeen=false;R.Pts=Pts;
  if(R.Pts.Num()>S47Geiger::MaxWalkPts)R.Pts.SetNum(S47Geiger::MaxWalkPts);
  Book.ThemeNight=Night;Book.ThemeBy=TEXT("saro"); // the night's measured thing is this
@@ -1381,11 +1381,11 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
      Begin(4242,S47J::FObj());
      const bool bOnLive=SaroSurveyOn()&&SaroSurveyNow().Night==0&&SaroSurveyFree(23);
      LaySaroSurvey(23,23*86400.+82000.,At);
-     const bool bLaid=SaroSurveyNow().Night==23&&SaroSurveyNow().Week==4&&SaroSurveyNow().Pts.Num()==4&&!SaroSurveyNow().bSeen&&!SaroSurveyFree(23)&&SaroSurveyFree(24);
+     const bool bLaid=SaroSurveyNow().Night==23&&SaroSurveyNow().Week==4&&SaroSurveyNow().Pts.Num()==4&&!SaroSurveyNow().bSeen&&!ThemeFree(23,TEXT("other"))&&ThemeFree(24,TEXT("other"));
      NoteSaroSurveySeen();
      Begin(4242,Save()); // a Continue
      const FSaroSurvey& SaBack=SaroSurveyNow();
-     const bool bSaKept=SaBack.Night==23&&SaBack.Week==4&&SaBack.bSeen&&SaBack.Pts.Num()==4&&FMath::IsNearlyEqual(SaBack.Pts[3].X,At[3].X,1e-6)&&FMath::IsNearlyEqual(SaBack.Pts[3].Y,At[3].Y,1e-6)&&!SaroSurveyFree(23);
+     const bool bSaKept=SaBack.Night==23&&SaBack.Week==4&&SaBack.bSeen&&SaBack.Pts.Num()==4&&FMath::IsNearlyEqual(SaBack.Pts[3].X,At[3].X,1e-6)&&FMath::IsNearlyEqual(SaBack.Pts[3].Y,At[3].Y,1e-6)&&!ThemeFree(23,TEXT("other"));
      ClearSaroSurvey();
      const bool bGone=SaroSurveyNow().Night==0&&SaroSurveyNow().Week==4; // (taken away: the week stays, so not again)
      Begin(4242,Save());const bool bGoneKept=SaroSurveyNow().Night==0&&SaroSurveyNow().Week==4;

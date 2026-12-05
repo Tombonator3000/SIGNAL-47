@@ -8732,7 +8732,7 @@ void FS47Happenings::StepSurvey(double Dt)
    if(!Which.IsEmpty()&&!BodyLogged.Contains(Which))
    {
     BodyLogged+=Which+TEXT(";");
-    const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=Survey.StationCpm>0?Survey.StationCpm:S47Geiger::Cpm(.015f,Rng,20);
+    const int32 Read=S47Geiger::Cpm(FMath::Max(0.f,Dose-StoneTick()),Rng,20),Against=Survey.StationCpm>0?Survey.StationCpm:S47Geiger::Cpm(.015f,Rng,20);
     UE_LOG(LogS47Happen,Display,TEXT("S47: geiger: the %s at %s reads over the station (%d cpm against %d, +%.3f, %.0f h after)"),*Which,Which==TEXT("chair")?TEXT("OPS"):TEXT("the station"),Read,Against,Over,(Clk-Survey.SleeveFrom)/3600.);
    }
   }
