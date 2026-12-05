@@ -86,6 +86,7 @@ public:
   bool bMeasured=false;  // the gap is already written (the first taking's own note, or measured since)
   bool bTapeFiled=false; // its cassette has been played back and filed
   bool bNear=false;      // DREAD-QUIET-20261202: a near gap (a hunt got away from), not a taking
+  bool bPlace=false;     // N-83: the place of a taking took it (also bNear); measured, the near line with Place's words; never paid
  };
  static constexpr int32 MostGaps=8;
  // ---- pure (tested) ----
@@ -118,6 +119,28 @@ public:
  // A dread beat's trace (S47Dread30::QuietTrace: dread_, gap-, gaptape-, ahead-) with s47.dread.Quiet: kept with no find sound
  // (FS47FreeformSession::RecordEvidence asks; S47Freeform.cpp does not include the ledger)
  static bool QuietFind(const FString& Id);
+ // ---- N-83 (s47.dread.PlaceGap): the place keeps minutes ----
+ // In the PlaceNights after a taking, from 22:00, back within PlaceGapM of where they were taken (on foot or in the truck: the player's
+ // road position, S47OpenLand::RoadOf) the clock jumps three to six minutes with no fade and no word, and the OPS clock stands at the
+ // minute they came into the ring (as after a near gap). Written only when measured (MeasureOps, MeasureFrame), in the near gap's line
+ // with the taking's place words; never paid. PlaceGapMost a taking, once a night; drawn through the ledger ("PlaceGap"; the night after
+ // the taking, which the ledger keeps clear of every beat, it is recorded past it). 0 = none.
+ static bool PlaceGapOn();
+ static constexpr int32 PlaceGapMost=2,PlaceNights=3;
+ static constexpr double PlaceGapM=120.;
+ static bool PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bClockStuck,bool bHadTonight=false);
+ static double PlaceGapMinutes(int32 Seed,int32 Night);
+ static FString PlaceLine(const FString& Place,double Wake,double Shown);
+ // S47Taken, after AfterTaken: where the taking happened in road terms and its place words. Kept whatever the switch (N-87 and N-89 read
+ // it), saved ("takenAt"); a new taking forgets the last one's; an older save has none, and then nothing comes.
+ void NoteTakenPlace(double RoadX,double RoadZ,const FString& Words);
+ // The last taking's place (road terms, S47OpenLand::RoadOf) and its words: true when it left one and Night is one of the PlaceNights
+ // after it (Night<=0: any night since).
+ bool TakenPlace(int32 Night,FVector2D& OutRoad,FString* OutWords=nullptr) const;
+ int32 PlaceGapsHad() const{return PlaceGaps;}
+ // F10: as if taken here last night (when no taking's place is live), and the place takes its minutes now.
+ bool DevPlaceGap();
+ FString PlaceReadout() const;
  // ---- BLACK-MOMENT-20261204 (s47.dread.Blink, S47DreadBlink.h) ----
  // The black moment's hole: the OPS clock stands at Safe until logged on, and the gap is kept as a near gap with the place words
  // FS47DreadBlink::Place (measured, it is written in the black moment's own line). The game's count is saved ("blinks").
@@ -167,6 +190,11 @@ private:
  int32 NearGaps=0;bool bNearArmedWas=false; // DREAD-QUIET-20261202
  int32 Blinks=0;TSharedPtr<FS47DreadBlink> Blink; // BLACK-MOMENT-20261204
  void StepNearGap(double Clock);
+ // N-83 (s47.dread.PlaceGap)
+ bool bHasPlace=false;double TakenRoadX=0,TakenRoadZ=0,PlaceTry=0;FString TakenWords;int32 TakenPlaceNight=0,PlaceGaps=0,PlaceGapNight=0;
+ void StepPlaceGap(double Clock);
+ double PlaceDistance() const;
+ void PlaceJump(double Clock,double DistM,const TCHAR* Why);
  void StepRing(double Dt,double Clock);
  int32 RingNight=0,RingN=0;double RingQuiet=0,RingCool=0; // N-63 (the last two are not saved)
 
