@@ -321,6 +321,8 @@ public:
  bool DevBodyKeeps(double HoursAgo);
  // N-64: the clothes' reading Since seconds after coming to: the first hour everywhere, the rest only held still to the body.
  float BodyRead(double Since) const;
+ // N-64: of the dose now, the body's excess over the cvar at 0 (held-still sleeve past the hour, chair, cot): never in a survey, background or hotspot.
+ float BodyExcess(double Since) const;
  // N-64: the OPS chair and the cot over the station, the morning after a taking; Which is the place the foot is at (empty: none).
  float BodyPlaces(const FVector& Foot,FString& Which) const;
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.

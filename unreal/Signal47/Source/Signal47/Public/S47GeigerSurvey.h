@@ -47,6 +47,11 @@ namespace S47Geiger
  // N-64: the body, Since seconds after coming to: SleeveDose's start, halving every HalfLifeH, tapering to nothing at BodyFor
  // (about three nights). bOn false: exactly SleeveDose.
  SIGNAL47_API float BodyDose(double Since,bool bOn);
+ // N-64: the clothes' reading (the hour everywhere; the rest only bHeld still to the body), and what of a dose is the body's excess
+ // over what s47.geiger.BodyKeeps 0 would read (that excess plus Places: the chair and the cot). No survey point, station background
+ // or hotspot may hold it: they are read as Dose - Excess.
+ SIGNAL47_API float BodyReadAt(double Since,bool bHeld,bool bOn);
+ SIGNAL47_API float Excess(double Since,bool bHeld,bool bOn,float Places);
  SIGNAL47_API bool BodyKeeps(); // s47.geiger.BodyKeeps
  inline double BodyWindow(bool bOn){return bOn?BodyFor:SleeveFor;}
  // "about twice", "a little over", ... a reading against another, never a number of its own.

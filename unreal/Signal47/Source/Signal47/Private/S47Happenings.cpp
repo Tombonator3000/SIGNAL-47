@@ -8409,10 +8409,12 @@ FString FS47Happenings::GeigerBench(const US47Main* Main)
 }
 float FS47Happenings::BodyRead(double Since) const
 {
- const float Hour=S47Geiger::SleeveDose(Since);
- if(!S47Geiger::BodyKeeps())return Hour;
- const float Body=S47Geiger::BodyDose(Since,true);
- return Hour+(bBodyHeld?FMath::Max(0.f,Body-Hour):0.f);
+ return S47Geiger::BodyReadAt(Since,bBodyHeld,S47Geiger::BodyKeeps());
+}
+float FS47Happenings::BodyExcess(double Since) const
+{
+ FString Which;
+ return S47Geiger::Excess(Since,bBodyHeld,S47Geiger::BodyKeeps(),M&&M->Player?BodyPlaces(M->Player->Pos,Which):0.f);
 }
 float FS47Happenings::BodyPlaces(const FVector& Foot,FString& Which) const
 {
@@ -8540,8 +8542,8 @@ void FS47Happenings::StepGeiger(double Dt)
  // N-64: held up and still for a moment is held to the body (walking a survey is not)
  {
   const FVector P=M->Player->Pos;
-  BodyStill=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(BodyLast.X,BodyLast.Z))<Dt*.6?BodyStill+Dt:0.;
-  BodyLast=P;bBodyHeld=bGeigerHeld&&BodyStill>=1.;
+  BodyStill=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(BodyLast.X,BodyLast.Z))<Dt*.25?BodyStill+Dt:0.;
+  BodyLast=P;bBodyHeld=bGeigerHeld&&BodyStill>=1.5&&!Survey.Active(); // never while a survey is open
  }
  FString What;double NearM=0;
  Dose=DoseAt(M->Player->Pos,What,NearM);
@@ -8671,7 +8673,7 @@ void FS47Happenings::StepSurvey(double Dt)
   Survey.SleeveHeld+=Dt;
   if(Survey.SleeveHeld>=S47Geiger::SleeveHoldS)
   {
-   const float Ground=FMath::Max(.005f,Dose-BodyRead(Clk-Survey.SleeveFrom));
+   const float Ground=FMath::Max(.005f,Dose-S47Geiger::SleeveDose(Clk-Survey.SleeveFrom)-BodyExcess(Clk-Survey.SleeveFrom));
    const bool bStation=Survey.StationCpm>0;
    const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=bStation?Survey.StationCpm:S47Geiger::Cpm(Ground,Rng,20);
    Survey.SleeveKey=FString::Printf(TEXT("geiger-sleeve-%d-%d"),F->Day(),int32(Clk));Survey.SleeveAt=Clk;
@@ -8705,7 +8707,7 @@ void FS47Happenings::StepSurvey(double Dt)
    if(Survey.StationHeld>=S47Geiger::StationHoldS&&!F->HasFinding(Key))
    {
     // the yard's own, not the clothes the first hour after coming to
-    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?BodyRead(Clk-Survey.SleeveFrom):0.f));
+    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?S47Geiger::SleeveDose(Clk-Survey.SleeveFrom)+BodyExcess(Clk-Survey.SleeveFrom):0.f));
     const int32 Read=FMath::Max(1,S47Geiger::Cpm(Yard,Rng,60));
     Survey.StationCpm=Read;Survey.StationAt=Clk;
     F->RecordEvidence(Key,S47Geiger::StationLine(F->Day(),Clk,Read));
@@ -8725,7 +8727,7 @@ void FS47Happenings::StepSurvey(double Dt)
  const int32 Night=FS47FreeformSession::NightOf(Clk);
  if(Survey.Active()&&(Survey.Place()!=P->Id||Survey.Night()!=Night))EndSurvey();
  if(!Survey.Active())Survey.Start(P->Id,P->Title,P->X,P->Z,Night);
- if(Survey.Log(Road.X,Road.Y,S47Geiger::Cpm(Dose,Rng,15),Clk)&&Survey.Full())EndSurvey();
+ if(Survey.Log(Road.X,Road.Y,S47Geiger::Cpm(FMath::Max(0.f,Dose-(Survey.SleeveFrom>=0?BodyExcess(Clk-Survey.SleeveFrom):0.f)),Rng,15),Clk)&&Survey.Full())EndSurvey();
 }
 void FS47Happenings::EndSurvey()
 {
