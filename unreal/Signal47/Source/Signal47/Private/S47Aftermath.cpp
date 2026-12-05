@@ -158,9 +158,10 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  NearGaps=FMath::Clamp(S47J::Int(Saved,TEXT("nearGaps")),0,NearGapMost);bNearArmedWas=false; // DREAD-QUIET-20261202 (optional)
  Blinks=FMath::Clamp(S47J::Int(Saved,TEXT("blinks")),0,FS47DreadBlink::Most); // BLACK-MOMENT-20261204 (optional)
  WatchSetAt=FMath::Max(0.,S47J::Num(Saved,TEXT("watchSet")));WatchSit=0; // N-87 (optional)
+ WatchHeld=FMath::Clamp(S47J::Int(Saved,TEXT("watchHeld")),0,WatchMost); // N-91 (optional)
  RingNight=FMath::Max(0,S47J::Int(Saved,TEXT("ringNight")));RingN=FMath::Clamp(S47J::Int(Saved,TEXT("ringN")),0,S47TakenWake::RingBackMost);RingQuiet=RingCool=0; // N-63 (optional)
  // N-83 (s47.dread.PlaceGap): the last taking's place (absent in an older save: no place, nothing comes)
- bHasPlace=false;TakenRoadX=TakenRoadZ=0;TakenWords.Empty();TakenPlaceNight=PlaceGaps=PlaceGapNight=0;PlaceTry=0;RingWas=-1;
+ bHasPlace=false;TakenRoadX=TakenRoadZ=0;TakenWords.Empty();TakenPlaceNight=PlaceGaps=PlaceGapNight=0;PlaceTry=0;RingWas=-1;bPlaceDeferred=false;
  if(const S47J::FObj P=S47J::Obj(Saved,TEXT("takenAt")))
  {
   TakenRoadX=S47J::Num(P,TEXT("x"));TakenRoadZ=S47J::Num(P,TEXT("z"));TakenPlaceNight=S47J::Int(P,TEXT("night"));
@@ -169,6 +170,7 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
   {
    TakenWords=S47J::Str(P,TEXT("place")).Left(80);
    PlaceGaps=FMath::Clamp(S47J::Int(P,TEXT("n")),0,PlaceGapMost);PlaceGapNight=FMath::Max(0,S47J::Int(P,TEXT("last")));
+   bPlaceDeferred=S47J::Bool(P,TEXT("wait")); // N-91 (optional)
   }
   else{TakenRoadX=TakenRoadZ=0;TakenPlaceNight=0;}
  }
@@ -235,9 +237,11 @@ S47J::FObj FS47Aftermath::Save() const
  {
   const auto P=S47J::New();S47J::Set(P,TEXT("x"),TakenRoadX);S47J::Set(P,TEXT("z"),TakenRoadZ);S47J::Set(P,TEXT("night"),TakenPlaceNight);S47J::Set(P,TEXT("place"),TakenWords);
   if(PlaceGaps>0){S47J::Set(P,TEXT("n"),PlaceGaps);S47J::Set(P,TEXT("last"),PlaceGapNight);}
+  if(bPlaceDeferred)S47J::Set(P,TEXT("wait"),true); // N-91
   S47J::Set(O,TEXT("takenAt"),P);
  }
  if(WatchSetAt>0)S47J::Set(O,TEXT("watchSet"),WatchSetAt); // N-87
+ if(WatchHeld>0)S47J::Set(O,TEXT("watchHeld"),WatchHeld); // N-91
  if(NearShakeAt>0)S47J::Set(O,TEXT("nearShake"),NearShakeAt); // N-62 HANDS-REMEMBER-20261205
  if(CoffeeUntil>0)S47J::Set(O,TEXT("coffeeUntil"),CoffeeUntil);
  // (written beside a taking even as 0, so a load tells a new save from one made before N-62; an older save's stays as it came)
@@ -441,22 +445,25 @@ FString FS47Aftermath::WatchLine(int32 Slow)
 int32 FS47Aftermath::WatchSlowNow() const
 {
  if(!WatchSlowOn()||!M||!M->Freeform)return 0;
- const double Clock=M->Freeform->Clock();
- // N-91 (s47.body.Budget): one clock lie a night: not on a night the place kept minutes
- if(S47Body::BudgetOn()&&PlaceGapNight>0&&PlaceGapNight==FS47FreeformSession::NightOf(Clock))return 0;
- return WatchSlowMinutes(LastTaken,Clock,WatchSetAt,true,WatchFromNight());
+ return WatchSlowAt(M->Freeform->Clock());
+}
+
+int32 FS47Aftermath::WatchSlowAt(double Clock) const
+{
+ // N-91 (s47.body.Budget): one clock lie a night: no new loss on a night the place kept minutes, and no jump back either (WatchHeld)
+ const int32 Raw=WatchSlowMinutes(LastTaken,Clock,WatchSetAt,WatchSlowOn(),WatchFromNight());
+ return WatchShown(Raw,S47Body::BudgetOn(),PlaceGapNight>0&&PlaceGapNight==FS47FreeformSession::NightOf(Clock),WatchHeld);
 }
 
 void FS47Aftermath::StepWatch(double Dt,double Clock)
 {
  const bool bLogged=bOpsLoggedNow;bOpsLoggedNow=false;
  if(WatchPending>0&&(WatchHold-=Dt)<=0){WatchSayNow(WatchPending,Clock);WatchPending=0;}
- int32 Slow=WatchSlowMinutes(LastTaken,Clock,WatchSetAt,WatchSlowOn(),WatchFromNight());
- if(S47Body::BudgetOn()&&PlaceGapNight>0&&PlaceGapNight==FS47FreeformSession::NightOf(Clock))Slow=0; // N-91: one clock lie a night
+ const int32 Slow=WatchSlowOn()?WatchSlowAt(Clock):0; // (N-91: the place night's held loss included)
  if(Slow<=0||!M->Freeform->OpsOnGlass()||M->bPausedByMenu){WatchSit=0;return;} // its own count: it does not need the OPS clock to stand
  WatchSit+=Dt;
  if(WatchSit<LogOnSeconds)return;
- WatchSit=0;WatchSetAt=Clock;
+ WatchSit=0;WatchSetAt=Clock;WatchHeld=0;
  if(bLogged){WatchPending=Slow;WatchHold=WatchToastHold;return;} // N-87: the OPS log-on's own toast and click come first; ours about 3 s later
  WatchSayNow(Slow,Clock);
 }
@@ -936,7 +943,7 @@ void FS47Aftermath::NoteTakenPlace(double RoadX,double RoadZ,const FString& Word
 {
  const int32 Night=TakenOn();
  if(Night<=0||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return;
- bHasPlace=true;TakenRoadX=RoadX;TakenRoadZ=RoadZ;TakenWords=Words.Left(80);TakenPlaceNight=Night;PlaceGaps=PlaceGapNight=0;PlaceTry=0;RingWas=-1;
+ bHasPlace=true;TakenRoadX=RoadX;TakenRoadZ=RoadZ;TakenWords=Words.Left(80);TakenPlaceNight=Night;PlaceGaps=PlaceGapNight=0;PlaceTry=0;RingWas=-1;bPlaceDeferred=false;
  UE_LOG(LogTemp,Display,TEXT("S47: dread: the taking's place kept (road %.0f %.0f, %s, night %d)"),RoadX,RoadZ,*TakenWords,Night);
 }
 
@@ -983,6 +990,8 @@ void FS47Aftermath::PlaceJump(double Clock,double DistM,const TCHAR* Why)
  FS47FreeformSession* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double Minutes=PlaceGapMinutes(F->Seed(),Night);
+ // N-91 (s47.body.Budget): what the watch had lost stays until it is set at OPS (the place's night adds no loss of its own)
+ if(S47Body::BudgetOn()&&WatchSlowOn())WatchHeld=WatchSlowAt(Clock);
  F->SpendTime(Minutes*60.);
  const double Wake=F->Clock();
  const bool bTakingHeld=PcAt>=0;
@@ -1004,7 +1013,7 @@ void FS47Aftermath::StepPlaceGap(double Clock)
  const bool bIn=Dist>=0&&Dist<=PlaceGapM;
  const bool bEntered=RingEntered(RingWas,bIn);
  RingWas=bIn?1:0;
- if(!bEntered)return;
+ if(!PlaceRingFires(bEntered,bIn,bPlaceDeferred))return; // (N-91: a deferred entry fires once inside on a later qualifying night)
  FS47FreeformSession* F=M->Freeform.Get();
  if(!F->RulesLive()||F->InTutorial()||M->ModalOpen()||M->bPausedByMenu||(F->Taken&&F->Taken->Busy())||M->OneAtATime())return;
  if((F->Happenings&&F->Happenings->UneaseLive())||EchoClose(EchoAt,Clock))return;
@@ -1015,9 +1024,12 @@ void FS47Aftermath::StepPlaceGap(double Clock)
  // of the three; on the last they come whatever (the jump is the beat, and it is counted below as before)
  if(!BodyMay(S47Body::EBeat::Place,Clock)&&S47Body::CanWait(S47Body::EBeat::Place,Taken,Night))
  {
-  UE_LOG(LogTemp,Display,TEXT("S47: body budget: %s waits for a later night (night %d, %d told)"),S47Body::BeatName(S47Body::EBeat::Place),Night,S47Dread30::Live().BodyOn(Night));
+  // the entry is kept, not spent: still (or again) in the ring on a later night of the three, it fires there
+  if(!bPlaceDeferred){UE_LOG(LogTemp,Display,TEXT("S47: body budget: %s waits for a later night (night %d, %d told)"),S47Body::BeatName(S47Body::EBeat::Place),Night,S47Dread30::Live().BodyOn(Night));M->RequestAutosave();}
+  bPlaceDeferred=true;
   return;
  }
+ bPlaceDeferred=false;
  PlaceJump(Clock,Dist,TEXT(""));
  // a consequence of the taking: recorded on its night (it fills the night as the taking's own do), never asked of the plan; each one its own variant
  const FName Beat(TEXT("PlaceGap"));
@@ -1277,6 +1289,10 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
   Check(WatchSlowMinutes(Taken,Eve+5*3600,0,true,2)==0&&WatchSlowMinutes(Taken,Eve2-1,0,true,2)==0&&WatchSlowMinutes(Taken,Eve2+3600,0,true,2)==3&&WatchSlowMinutes(Taken,Eve2+4*3600,0,true,2)==WatchMost
    &&WatchSlowMinutes(Taken,(TN+2)*AftermathDay+8*3600.+60,0,true,2)==0&&WatchSlowMinutes(Taken,Eve+5*3600,0,true,1)==WatchSlowMinutes(Taken,Eve+5*3600,0),
    TEXT("N-91: with the budget the watch starts losing at 18:00 of night +2 (none on night +1, the echo's), 3 an hour, 12 at most, none after night +2"));
+  Check(WatchShown(9,true,true,9)==9&&WatchShown(12,true,true,9)==9&&WatchShown(9,true,true,0)==0&&WatchShown(9,true,false,0)==9&&WatchShown(9,false,true,0)==9,
+   TEXT("N-91: on the place's night the watch keeps what it had lost when the place jumped (no jump back, no new loss) until set at OPS; other nights and the switch 0 as before"));
+  Check(PlaceRingFires(true,true,false)&&!PlaceRingFires(false,true,false)&&PlaceRingFires(false,true,true)&&!PlaceRingFires(false,false,true),
+   TEXT("N-91: a ring entry deferred by the body's budget is kept: inside the ring later it fires without a new step in; outside it waits"));
   const FString L=WatchLine(9);bool bPlain=L==TEXT("Your watch is 9 minutes slow. You set it by the station clock.")&&WatchLine(1).Contains(TEXT("1 minute slow"));
   for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("taken"),TEXT("dale"),TEXT("47")})bPlain&=!L.ToLower().Contains(W);
   Check(bPlain,TEXT("N-87: the line"));
