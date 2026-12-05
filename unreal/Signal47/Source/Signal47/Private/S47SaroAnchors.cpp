@@ -141,6 +141,8 @@ namespace S47SaroAnchorsLocal
 		FString Id;                // its gaze line's and the camera's id: the anchor's, or IdDish while a dusk_orb hold owns the anchor
 		S47Gaze::FWatcher Gaze;
 		double NextSay = 0;        // DISH-SIGHT-20261203: the next time a stopped line may be logged (real seconds)
+		S47Gaze::FSampled Sight;   // GAZE-RATE-20261205 (s47.perf.GazeRate): the dishes' sight drawn 10 times a second, held between
+		S47Gaze::FParts Parts;     // GAZE-RATE-20261205: the array's own parts, kept while they stand (not built each frame)
 	};
 	FDish& Dish() { static FDish D; return D; }
 	bool& TestOffDishFlag() { static bool b = false; return b; }
@@ -152,6 +154,7 @@ namespace S47SaroAnchorsLocal
 		FWait Act;
 		S47Gaze::FWatcher Gaze;
 		double NextSay = 0;        // DISH-SIGHT-20261203: the next time a stopped line may be logged (real seconds)
+		S47Gaze::FSampled Sight;   // GAZE-RATE-20261205 (s47.perf.GazeRate): the door's sight drawn 10 times a second, held between
 	};
 	FDoor& Door() { static FDoor D; return D; }
 	const TCHAR* const ServiceDoorItem = TEXT("doorEast"); // (S47SmallHints' own)
@@ -595,14 +598,18 @@ namespace S47SaroAnchorsLocal
 		S.Dist /= 100.;
 		return S;
 	}
-	// The array's own parts (DISH-SIGHT-20261203).
-	TArray<UPrimitiveComponent*, TInlineAllocator<8>> DishParts(US47Main* M)
+	// The array's own parts (DISH-SIGHT-20261203). GAZE-RATE-20261205: kept in the watch's state while every part stands and the web is
+	// the same (built again when the area is built again); with s47.perf.GazeRate 0 built every call, as before.
+	TArrayView<UPrimitiveComponent* const> DishParts(US47Main* M, S47Gaze::FParts& Kept)
 	{
-		TArray<UPrimitiveComponent*> All;
-		if (M && M->Web) M->Web->DishComponents(All);
-		TArray<UPrimitiveComponent*, TInlineAllocator<8>> Out;
-		Out.Append(All);
-		return Out;
+		const AS47Web* W = M ? M->Web.Get() : nullptr;
+		if (!Kept.Fresh(W))
+		{
+			TArray<UPrimitiveComponent*> All;
+			if (W) W->DishComponents(All);
+			Kept.Set(W, All);
+		}
+		return Kept.View();
 	}
 	bool AtStation(US47Main* M) { return M->Web->Area() == TEXT("saro") && !(M->World && M->World->bDriving); }
 	bool OnHallSeat(US47Main* M)
@@ -613,6 +620,7 @@ namespace S47SaroAnchorsLocal
 	void BeginDishWatch(FDish& D, int32 Night)
 	{
 		D.Phase = FDish::Watching; D.Watched = 0;
+		D.Sight.Reset(); // (GAZE-RATE-20261205: drawn afresh for the watch)
 		// (a dusk_orb hold on the same anchor now has its own watcher: this one gets its own id)
 		D.Id = Hold().bEngaged && Hold().Kind == EAnchor::CtrlWindow ? FString(IdDish) : FString(Def(EAnchor::CtrlWindow).Id);
 		D.Gaze.Begin(D.Id, DishActName(EDishAct(D.Act)), TEXT("saro"), Night);
@@ -651,7 +659,7 @@ bool S47SaroAnchors::HoldDishAct(US47Main* M, EDishAct Act)
 	D.Act = int32(Act); D.Seed = Seed; D.Night = Night; D.Unasked = 0;
 	// A fixed beat of the night (once a game): the cap and rest do not refuse it; the anchor is taken for tonight only (no rest after).
 	UseTonight(EAnchor::CtrlWindow, Seed, Night);
-	const auto Parts = DishParts(M);
+	const auto Parts = DishParts(M, D.Parts); // (GAZE-RATE-20261205: built here, kept for the watch)
 	const S47Gaze::FSight Now = SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400., Parts);
 	if (Now.bClear && Now.bInCone)
 	{
@@ -697,8 +705,11 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 		if (D.Phase == FDish::Waiting)
 		{
 			D.Waited += Dt;
-			const auto Parts = DishParts(M);
-			const S47Gaze::FSight S = N > 0 && bHere ? SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400., Parts) : S47Gaze::FSight();
+			const auto Parts = DishParts(M, D.Parts);
+			// GAZE-RATE-20261205 (s47.perf.GazeRate): the traces drawn 10 times a second, the last sight held between
+			if (N > 0 && bHere) { if (D.Sight.Due(Dt)) D.Sight.Keep(SightOfPts(M, TArrayView<const FVector>(Pts, N), DishRangeM, 400., Parts)); }
+			else D.Sight.Reset();
+			const S47Gaze::FSight S = N > 0 && bHere ? D.Sight.Last : S47Gaze::FSight();
 			if (N > 0 && bHere) SayBlock(M, Def(EAnchor::CtrlWindow).Id, S, TArrayView<const FVector>(Pts, N), Parts, 400., D.NextSay);
 			const bool bSeat = bHere && OnCtrlSeat(M), bLooking = S.bClear && S.bInCone;
 			const bool bStale = ++D.Unasked > StaleAskFrames;
@@ -716,8 +727,9 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 		else
 		{
 			const TArrayView<const FVector> P(Pts, N);
-			const auto Parts = DishParts(M);
-			const S47Gaze::FSight S = SightOfPts(M, P, DishRangeM, 400., Parts);
+			const auto Parts = DishParts(M, D.Parts);
+			if (D.Sight.Due(Dt)) D.Sight.Keep(SightOfPts(M, P, DishRangeM, 400., Parts)); // GAZE-RATE-20261205: 10 times a second
+			const S47Gaze::FSight S = D.Sight.Last;
 			D.Gaze.Tick(Dt, S);
 			SayBlock(M, *D.Id, S, P, Parts, 400., D.NextSay);
 			S47PhotoGaze::Stands(D.Id, Night, P, DishRangeM * 100., 400., Parts, false);
@@ -756,7 +768,8 @@ void S47SaroAnchors::StepFrame(US47Main* M, double Dt)
 			else
 			{
 				const bool bSeat = OnHallSeat(M);
-				const S47Gaze::FSight S = SightOfPts(M, Pts, Df.SeeMax + Df.SeatM, 60.);
+				if (R.Sight.Due(Dt)) R.Sight.Keep(SightOfPts(M, Pts, Df.SeeMax + Df.SeatM, 60.)); // GAZE-RATE-20261205: 10 times a second
+				const S47Gaze::FSight S = R.Sight.Last;
 				R.Gaze.Tick(Dt, S);
 				SayBlock(M, Df.Id, S, Pts, TArrayView<UPrimitiveComponent* const>(), 60., R.NextSay);
 				S47PhotoGaze::Stands(Df.Id, Night, Pts, (Df.SeeMax + Df.SeatM) * 100., 60., TArrayView<UPrimitiveComponent* const>(), false);

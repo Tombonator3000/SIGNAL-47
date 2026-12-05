@@ -390,6 +390,19 @@ TArray<UStaticMeshComponent*> FS47UfoPresentation::PhotoParts() const
 	Add(Visual->Lamp4.Get()); // HIVE-MARK3-20261203 (only while it is lit and shown)
 	return Out;
 }
+void FS47UfoPresentation::PhotoPartsInto(TArray<UPrimitiveComponent*>& Out) const
+{
+	// (PhotoParts' own filter, line for line)
+	Out.Reset();
+	if (!Presented()) return;
+	auto Add = [&](UStaticMeshComponent* C)
+	{
+		if (IsValid(C) && C->IsRegistered() && C->IsVisible() && !C->bHiddenInGame) Out.Add(C);
+	};
+	Add(Visual->Hull.Get());
+	for (const auto& L : Visual->Lamps) Add(L.Get());
+	Add(Visual->Lamp4.Get());
+}
 S47J::FObj FS47UfoPresentation::Readback() const
 {
 	const auto& V = *Visual;

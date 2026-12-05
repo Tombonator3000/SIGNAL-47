@@ -573,6 +573,7 @@ struct FS47Happenings::FBigNow
  // ContourArea), the line along, its candidate's id and name and how far off it was put
  S47BigContour::FAct Contour;
  S47Gaze::FWatcher ContourGaze;
+ S47Gaze::FSampled ContourSight; // GAZE-RATE-20261205 (s47.perf.GazeRate): its sight drawn 10 times a second, held between
  TArray<FVector> ContourAt;
  FVector ContourAlong=FVector(1,0,0);
  FString ContourId,ContourName,ContourArea;
@@ -636,7 +637,7 @@ bool FS47Happenings::FBigNow::ContourBegin(FS47Happenings& H,const FVector& Grou
  ContourArea=Mn->Web->Area();
  ContourKm=BC::Flat(Mid-Feet).Size()/1000.;
  Contour=BC::FAct();Contour.Phase=BC::EPhase::Hold;
- ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);
+ ContourGaze.Begin(TEXT("bignight:contour"),TEXT("big_night"),ContourId,H.BigNight);ContourSight.Reset(); // (GAZE-RATE-20261205: drawn afresh)
  UE_LOG(LogS47BigNight,Display,TEXT("S47: big night: formation shows over %s (%s), %.1f km off, %.0f m over the eye (raised %.0f m for the outline), %.0f degrees off the view"),
   *ContourId,*ContourName,ContourKm,ContourAt[BC::Lights/2].Y-Cam.Pos.Y,Raise,BC::OffView(Feet,Cam.Forward,Mid));
  return true;
@@ -778,7 +779,7 @@ void FS47Happenings::ResetBig()
  BigNight=0;BigVar=-1;BigSerial=0;BigDaleAt=0;BigClock=0;BigAz=0;BigEl=3;BigX=BigZ=0;BigTry=BigFollowTry=BigFlick=BigDaleIn=0;
  BigPlace.Empty();BigTitle.Empty();BigFollow.Reset();BigDaleLines.Reset();BigRound=0;BigPast.Reset();BigFixedAsked=BigFixedLate=-1;
  if(BigNow){BigNow->Says.Reset();BigNow->Hold=S47Big::FHold();BigNow->LastAge=0;
-  BigNow->Contour=S47BigContour::FAct();BigNow->ContourGaze=S47Gaze::FWatcher();BigNow->bContourTried=false;BigNow->ContourAt.Reset();BigNow->ContourKm=0;} // BIGNIGHT-CONTOUR-20261204 (dropped quietly)
+  BigNow->Contour=S47BigContour::FAct();BigNow->ContourGaze=S47Gaze::FWatcher();BigNow->ContourSight.Reset();BigNow->bContourTried=false;BigNow->ContourAt.Reset();BigNow->ContourKm=0;} // BIGNIGHT-CONTOUR-20261204 (dropped quietly)
  bBigSawNight=false;bBigPower=false;bBigMotors=false;bBigDimmed=false;bBigToneOn=false;bBigDevNatural=false;bBigSlept=false;BigSoon=-1;BigLastClock=-1;
 }
 void FS47Happenings::LoadBig(const S47J::FObj& O)
@@ -1004,11 +1005,14 @@ void FS47Happenings::StepBig(double Dt)
    const AS47Web* Wb=M->Web.Get();
    // (counted only once it is bright enough to be seen: the slow coming up is not looked at)
    if(MidBright>S47BigContour::GazeBright){
-   const S47Gaze::FSight CSight=S47Gaze::Sees(Cam.Pos,Cam.Forward,Pts,S47Gaze::GlanceDeg,S47BigContour::MaxM+S47BigContour::PastM+500.,
-    [Wb](const FVector& From,const FVector& To){return S47Gaze::ClearTo(Wb,S47Three::ToUE(From),S47Three::ToUE(To),TArrayView<UPrimitiveComponent* const>(),S47BigContour::SlackM*100.);});
-   B.ContourGaze.Tick(Dt,CSight);
+   // GAZE-RATE-20261205 (s47.perf.GazeRate): the 2 km traces drawn 10 times a second, the seconds counted every frame
+   if(B.ContourSight.Due(Dt))B.ContourSight.Keep(S47Gaze::Sees(Cam.Pos,Cam.Forward,Pts,S47Gaze::GlanceDeg,S47BigContour::MaxM+S47BigContour::PastM+500.,
+    [Wb](const FVector& From,const FVector& To){return S47Gaze::ClearTo(Wb,S47Three::ToUE(From),S47Three::ToUE(To),TArrayView<UPrimitiveComponent* const>(),S47BigContour::SlackM*100.);}));
+   B.ContourGaze.Tick(Dt,B.ContourSight.Last);
    }
+   else B.ContourSight.Reset();
   }
+  else B.ContourSight.Reset();
   S47BigContour::Step(B.Contour,Dt,B.ContourGaze.Secs);
   if(B.ContourGaze.bActive&&B.Contour.Phase==EPhase::Out)
   {

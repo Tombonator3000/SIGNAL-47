@@ -31,6 +31,7 @@ namespace S47FarmAnchorsLocal
 		bool bEngaged = false, bArrived = false, bRose = false, bSeenRise = false;
 		S47FarmAnchors::FMesaAct Act;
 		S47Gaze::FWatcher Gaze;
+		S47Gaze::FSampled Sight;   // GAZE-RATE-20261205 (s47.perf.GazeRate): the lights' sight drawn 10 times a second, held between
 		FVector Target = FVector::ZeroVector;
 		FString Area;
 	};
@@ -264,16 +265,22 @@ bool S47FarmAnchors::StepMesaLight(US47Main* M, double Dt, int32 Incident, const
 	// Measured whatever s47.gaze.Log says (the act waits on it); only its line, list and journal are the switch's (FWatcher::End).
 	if (bHere)
 	{
-		const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE();
-		const FVector Pts[] = { S47Three::ToUE(Anchor), S47Three::ToUE(Anchor + FVector(-22, 0, 0)), S47Three::ToUE(Anchor + FVector(22, 0, 0)) };
-		const AS47Web* Web = M->Web;
-		// GAZE-FAR-20261204 (s47.gaze.FarLights): 320 m off, judged by their size on the screen and seen within 25 degrees; 0 as before
-		S47Gaze::FSight Sight = S47Gaze::SeesLight(Eye, Fwd, Pts[0], 30., Pts, MesaKeepM * 100. * 2., 100.,
-			[Web](const FVector& From, const FVector& At) { return S47Gaze::ClearTo(Web, From, At, TArrayView<UPrimitiveComponent* const>(), 500.); });
-		Sight.Dist /= 100.; // the log's metres
-		if (PlayerIndoors(M)) Sight.bClear = false; // (ANCHOR-FIX4: indoors, the outdoor lights are not seen, whatever a trace says)
-		S.Gaze.Tick(Dt, Sight);
+		// GAZE-RATE-20261205 (s47.perf.GazeRate): the traces and the roof check drawn 10 times a second; the seconds counted every frame
+		if (S.Sight.Due(Dt))
+		{
+			const FVector Eye = M->Player->EyeUE(), Fwd = M->Player->ForwardUE();
+			const FVector Pts[] = { S47Three::ToUE(Anchor), S47Three::ToUE(Anchor + FVector(-22, 0, 0)), S47Three::ToUE(Anchor + FVector(22, 0, 0)) };
+			const AS47Web* Web = M->Web;
+			// GAZE-FAR-20261204 (s47.gaze.FarLights): 320 m off, judged by their size on the screen and seen within 25 degrees; 0 as before
+			S47Gaze::FSight Sight = S47Gaze::SeesLight(Eye, Fwd, Pts[0], 30., Pts, MesaKeepM * 100. * 2., 100.,
+				[Web](const FVector& From, const FVector& At) { return S47Gaze::ClearTo(Web, From, At, TArrayView<UPrimitiveComponent* const>(), 500.); });
+			Sight.Dist /= 100.; // the log's metres
+			if (PlayerIndoors(M)) Sight.bClear = false; // (ANCHOR-FIX4: indoors, the outdoor lights are not seen, whatever a trace says)
+			S.Sight.Keep(Sight);
+		}
+		S.Gaze.Tick(Dt, S.Sight.Last);
 	}
+	else S.Sight.Reset(); // (out of the area: drawn afresh on the way back)
 	if (S.Act.Step(Dt, S.Gaze.Secs))
 	{
 		S.bRose = true; S.bSeenRise = S.Act.Shown >= 0; FleeAge = 0;
