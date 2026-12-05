@@ -146,6 +146,14 @@ namespace S47HiveAuthor
  // time with 44 for its seconds; once in week 4 02:14:44. Never 47 anywhere in it.
  SIGNAL47_API FString OpsMarkLine(const S47HiveMark::FMark& Mk,double Mhz,bool bBearing,double Deg,int32 RangeLy);
  SIGNAL47_API double OpsStamp(const S47HiveMark::FMark& Mk,double Now,double DueClock,bool bTheMinute);
+ // N-43 (s47.hive.OpsYou, default 1): week 4 (the mark's FourthIsYou) the OPS line's bearing is from SARO to where the player stood on
+ // the row's own hour if that hour has passed, otherwise where the player is now (a small ring, one place per hour of the clock, kept per night), whole degrees, 000 at SARO, never 47 (as AuWhole).
+ // 0: as before (the bearing only while the player is out, else ---).
+ SIGNAL47_API int32 OpsYouWhole(double Deg); // the bearing as written (never 47)
+ SIGNAL47_API bool OpsYouOn();
+ SIGNAL47_API void OpsYouNote(int32 Night,double Clock,double X,double Z);                        // the player's place now
+ SIGNAL47_API bool OpsYouAt(int32 Night,double Clock,double& OutX,double& OutZ);                  // the place on that hour of that night
+ SIGNAL47_API bool OpsYouBearing(bool bOn,double X,double Z,double& OutDeg,double& OutMetres);    // false with the switch off
  SIGNAL47_API double Hook2Wait(int32 Seed,int32 Night);              // 180 to 360 s of the clock
  // Due: weeks 3-4, not yet this week, its act not come, Wait seconds of the clock after both the arrival and the act's own due time
  // (ActClock), never before 22:00 (NightHour: 24 and over past midnight) nor after 05:00, and nothing else on (bBusy: a taking under
