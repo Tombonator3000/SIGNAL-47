@@ -34,6 +34,11 @@ namespace S47NbUnease { namespace Local
 	TAutoConsoleVariable<int32> CVarNbUneaseScares(TEXT("s47.notebook.UneaseScares"), -1,
 		TEXT("NOTEBOOK-NOW-20261122, for pictures: draw this many made-up scares tonight (0 to 4) in the margin instead of the night log's. -1: the night log's."));
 
+	// N-73: where a night's drops fall (page, centre, half-widths): left margin low, the left foot, the right foot; the spread of a set is within twice the widest half-width
+	struct FBleedSpot { bool bLeft; float X, Y, Wx, Wy; };
+	constexpr FBleedSpot BleedSpots[3] = { { true, 16.f, 650.f, 10.f, 46.f }, { true, 250.f, 708.f, 150.f, 8.f }, { false, 300.f, 708.f, 170.f, 8.f } };
+	constexpr float MostSpotWx = 170.f, MostSpotWy = 46.f;
+
 	// how unsteady the hand gets at the most (the shake 1, week 4): a line's tilt in degrees and its slant (a shear of x by y)
 	constexpr float MostTilt = .8f, MostSlant = .06f;
 	// the ring texture's ring sits at this part of its half-width: a ring of radius R is drawn in a square 2R / RingAt wide
@@ -714,9 +719,7 @@ FLook Make(int32 ShiftDay, int32 NightNow, uint32 Seed, const TArray<FS47NbScare
 		if (!S47Nosebleed::Shown(Bn, NightNow) || Done.Contains(Bn)) continue;
 		Done.Add(Bn);
 		const uint32 S = Seed ^ Mix(uint32(Bn) * 7919u + 13u);
-		struct FSpot { bool bLeft; float X, Y, Wx, Wy; };
-		static const FSpot BleedSpots[3] = { { true, 16.f, 650.f, 10.f, 46.f }, { true, 250.f, 708.f, 150.f, 8.f }, { false, 300.f, 708.f, 170.f, 8.f } };
-		const FSpot& Sp = BleedSpots[Mix(S ^ 0x3bu) % 3u];
+		const FBleedSpot& Sp = BleedSpots[Mix(S ^ 0x3bu) % 3u];
 		const int32 N = 3 + int32(Mix(S ^ 0x71u) % 4u);
 		for (int32 I = 0; I < N; ++I)
 		{
@@ -924,7 +927,7 @@ bool SelfTest(TArray<FString>& Lines)
 			bool bOneSpot = BBled.Drops.Num() >= 3 && BBled.Drops.Num() <= 6, bSized = true;
 			for (const FDrop& D : BBled.Drops)
 			{
-				bOneSpot &= D.bLeft == BBled.Drops[0].bLeft && FMath::Abs(D.At.X - BBled.Drops[0].At.X) <= 170.f && FMath::Abs(D.At.Y - BBled.Drops[0].At.Y) <= 100.f;
+				bOneSpot &= D.bLeft == BBled.Drops[0].bLeft && FMath::Abs(D.At.X - BBled.Drops[0].At.X) <= 2.f * MostSpotWx + .01f && FMath::Abs(D.At.Y - BBled.Drops[0].At.Y) <= 2.f * MostSpotWy + .01f;
 				bSized &= D.Size >= 6.f && D.Size <= 14.f && D.Alpha >= .35f && D.Alpha <= .5f && D.At.Y >= 0.f && D.At.Y <= 730.f && D.At.X >= 0.f && D.At.X <= 620.f;
 			}
 			bool bSame = BBled.Drops.Num() == BAgain.Drops.Num();

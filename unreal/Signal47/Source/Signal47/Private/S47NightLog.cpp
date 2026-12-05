@@ -1,4 +1,5 @@
 #include "S47NightLog.h"
+#include "S47Nosebleed.h"
 #include "S47Script.h"
 #include "S47Audio.h"
 #include "S47Docs.h"
@@ -44,8 +45,9 @@ namespace S47NightLogLocal
 	// writes (the sheet has the time instead).
 	bool Skipped(const FString& Key)
 	{
-		for (const TCHAR* Not : { TEXT("taken-"), TEXT("bleed-"), TEXT("recovery-"), TEXT("ward-"), TEXT("round-d"), TEXT("assessment"), TEXT("shiftlog"), TEXT("dev_") })
+		for (const TCHAR* Not : { TEXT("taken-"), TEXT("recovery-"), TEXT("ward-"), TEXT("round-d"), TEXT("assessment"), TEXT("shiftlog"), TEXT("dev_") })
 			if (Key.StartsWith(Not)) return true;
+		if (S47Nosebleed::On() && S47Nosebleed::IsKey(Key)) return true; // N-73 (s47.body.Nosebleed): the bleed is no seen record (0: as before)
 		// CASES-OPS-20261109: a case's own records ("case1-test2", its telexes) are not seen or heard; they go under WORK (Watch)
 		if (FS47FreeformCases::IsCaseRecord(Key)) return true;
 		return Key.EndsWith(TEXT("_needle"));
