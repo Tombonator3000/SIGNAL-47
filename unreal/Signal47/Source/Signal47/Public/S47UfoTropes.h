@@ -231,6 +231,11 @@ namespace S47UfoTropes
  // map's places within 400 m, by its name as the player knows it (S47DreadPrinter::NotesPlaceName). bTakes: NoteWatched as well.
  SIGNAL47_API void NoteStudy(int32 Night, S47Dossier::EStudy Kind, double Clock, const FVector2D* RoadAt = nullptr, int32 Num = 0, const FString& Place = FString(), bool bTakes = false);
  SIGNAL47_API const TArray<S47Dossier::FStudy>& Studies();
+ SIGNAL47_API bool Studied(int32 Night, S47Dossier::EStudy Kind); // that night has an entry of that kind
+ // N-67's pencil read with the gate: read at most every third night (none when the last two nights have a Mark entry; review: one mark a
+ // night must not crowd out the rest), and the night is taken only when its act's own clock has come (S47Crosstalk). Pure, and the game's.
+ SIGNAL47_API bool MarkMay(bool bGateOn, bool bLastNight, bool bNightBefore);
+ SIGNAL47_API bool MarkSpaced(int32 Night);
  // ---- STUDY-20261205 (N-74b, s47.dossier.YouFile) ----
  // From night 15, the first return to SARO after 20 game minutes and a mile away (the night operator's own threshold), from 22:00,
  // with the log at a stage (three entries from two nights): the binder in the records room has one file more, ahead of the player's

@@ -132,7 +132,7 @@ namespace S47UfoTropesLocal
  };
  struct FState
  {
-  const void* Session=nullptr;int32 SessionSeed=0;const US47Main* Main=nullptr;
+  const void* Session=nullptr;int32 SessionSeed=0;US47Main* Main=nullptr;
   int32 Night=0,Spent=0,PrevTakenOn=-1,SleepOwed=0;bool bDone[int32(EKind::Count)]={};bool bOdoPending=false;
   double Look=0,CompassFeltAt=-1e9;double CompassK=0;
   FPacer Pacer;FRadio Radio;FShadow Shadow;FSleep Sleep;
@@ -546,10 +546,14 @@ void S47UfoTropes::NoteStudy(int32 Night,S47Dossier::EStudy Kind,double Clock,co
  if(One.Place.IsEmpty()&&One.bAt)One.Place=StudyPlace(X,Z).Left(60);
  B.Study.Add(One);
  while(B.Study.Num()>S47Dossier::StudyMost)B.Study.RemoveAt(0);
+ if(US47Main* M=S().Main)if(M->Freeform)M->RequestAutosave(); // (kept at once: a Continue never loses an entry)
  UE_LOG(LogS47UfoTropes,Display,TEXT("S47: study: night %d, %s in the log (%d entries from %d nights; the file %s)%s"),Night,S47Dossier::StudyId(Kind),B.Study.Num(),S47Dossier::StudyNights(B.Study),
   S47Dossier::YouStage(B.Study)==S47Dossier::EStage::NoFile?TEXT("not yet"):S47Dossier::StageWord(S47Dossier::YouStage(B.Study)),bTakes?TEXT(", the night is had"):TEXT(""));
 }
 const TArray<S47Dossier::FStudy>& S47UfoTropes::Studies(){return Routes().Study;}
+bool S47UfoTropes::Studied(int32 Night,S47Dossier::EStudy Kind){return Night>0&&Routes().Study.ContainsByPredicate([Night,Kind](const S47Dossier::FStudy& One){return One.Night==Night&&One.Kind==Kind;});}
+bool S47UfoTropes::MarkMay(bool bGateOn,bool bLastNight,bool bNightBefore){return !bGateOn||!(bLastNight||bNightBefore);}
+bool S47UfoTropes::MarkSpaced(int32 Night){return MarkMay(OneGateOn(),Studied(Night-1,S47Dossier::EStudy::Mark),Studied(Night-2,S47Dossier::EStudy::Mark));}
 bool S47UfoTropes::YouOn(){using namespace S47UfoTropesLocal;return CvYouFile.GetValueOnGameThread()!=0;}
 bool S47UfoTropes::YouDue(bool bOn,int32 Night,double Hour,double Minutes,double Miles,const TArray<S47Dossier::FStudy>& Log,int32 YouNight)
 {
@@ -1842,31 +1846,36 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   NoteStudy(21,EStudy::Notes,20*86400.+23*3600.,nullptr,0,FString(),true);
   const bool bOff=Routes().Study.Num()==4&&!Watched(21)&&!StudyTaken(17)&&!YouShown()&&YouStageNow()==S47Dossier::EStage::NoFile&&!YouDue(YouOn(),16,23.,40.,3.,Log,0);
   Check(bOff,TEXT("study part 7: with s47.study.OneGate 0 nothing is logged and no night is asked or taken; with s47.dossier.YouFile 0 no file"));
-  // a month with the gate: the asking items each still come (their own rules; what the player does rolled, eight months)
+  // a month with the gate: the asking items each still come (their own rules; what the player does rolled, eight months), with the
+  // pencil read at its act's clock (after the route light and the printer, before the night sheet's 06:00), at most every third night;
+  // marks on a third of the nights, and on every night (review: a mark a night must not crowd out the rest)
+  for(const int32 MarkPct:{35,100})
   {
    int32 Sum[6]={},Most=0;bool bOnePerNight=true;
    for(uint32 Salt=1;Salt<=8;++Salt)
    {
     uint32 X=Salt;const auto Roll=[&X]{X=(X*1103515245u+12345u)&0x7fffffffu;return int32((X>>8)%100u);};
-    int32 Last=0,NotesWeek=0,StoodWeek=0,StoodN=0;TSet<int32> Had;
+    int32 Last=0,NotesWeek=0,StoodWeek=0,StoodN=0;TSet<int32> Had,Marks;
     for(int32 N=1;N<=30;++N)
     {
      const int32 Week=FMath::Min(4,(N-1)/7+1);int32 Tonight=0;
-     const auto Try=[&](int32 Which,bool bDue){if(!bDue||!GateFree(true,Had.Contains(N)))return false;Had.Add(N);++Sum[Which];++Tonight;return true;};
-     const bool bMark=Roll()<35,bDrove=Roll()<80,bPhoto=Roll()<40,bRecord=Roll()<60,bStones=Roll()<15,bStand=Roll()<50;
-     Try(0,N>=15&&bMark);                                                      // N-67, at the land act's plan
+     const auto Try=[&](int32 Which,bool bOk2){if(!bOk2||!GateFree(true,Had.Contains(N)))return false;Had.Add(N);++Sum[Which];++Tonight;return true;};
+     const bool bMark=Roll()<MarkPct,bDrove=Roll()<80,bPhoto=Roll()<40,bRecord=Roll()<60,bStones=Roll()<15,bStand=Roll()<50;
      if(Try(1,bDrove&&RetraceDue(N,Week,Last,25.)))Last=N;                    // N-68, from 21:30
-     if(bPhoto&&N>=8&&Week>=2&&!(StoodWeek==Week&&StoodN>=(Week>=4?2:1))&&Try(2,true)){StoodN=StoodWeek==Week?StoodN+1:1;StoodWeek=Week;} // N-66 (StoodPick's week rule)
      if(Try(3,S47DreadPrinter::NotesSheetDue(true,N,NotesWeek,bRecord)))NotesWeek=S47DreadPrinter::NotesWeekOf(N); // N-65, from 22:00
+     if(bPhoto&&N>=8&&Week>=2&&!(StoodWeek==Week&&StoodN>=(Week>=4?2:1))&&Try(2,true)){StoodN=StoodWeek==Week?StoodN+1:1;StoodWeek=Week;} // N-66 (StoodPick's week rule)
+     if(Try(0,N>=15&&bMark&&MarkMay(true,Marks.Contains(N-1),Marks.Contains(N-2))))Marks.Add(N); // N-67, at its act's clock
      Try(4,bStones&&N>=8);                                                     // N-70, when the stones are seen
      Try(5,bStand&&N>=15&&(N>21||(N&1)==0));                                  // N-69 at 06:00 (OutsideDue's rule, seed 0)
      bOnePerNight&=Tonight<=1;Most=FMath::Max(Most,Tonight);
     }
    }
-   bool bEach=true;for(const int32 C:Sum)bEach&=C>=8;
-   Check(bEach&&bOnePerNight,FString::Printf(TEXT("study part 8: eight months with one gate: one a night at most, and each still comes about once a month or more (pencil %d, route %d, film %d, printer %d, stones %d, night sheet %d)"),
-    Sum[0],Sum[1],Sum[2],Sum[3],Sum[4],Sum[5]));
+   const int32 Need=MarkPct>=100?4:8;
+   bool bEach=true;for(const int32 C:Sum)bEach&=C>=Need;
+   Check(bEach&&bOnePerNight,FString::Printf(TEXT("study part 8 (marks on %d%% of nights): eight months with one gate: one a night at most, and each still comes %d times or more (pencil %d, route %d, film %d, printer %d, stones %d, night sheet %d)"),
+    MarkPct,Need,Sum[0],Sum[1],Sum[2],Sum[3],Sum[4],Sum[5]));
   }
+  Check(MarkMay(true,false,false)&&!MarkMay(true,true,false)&&!MarkMay(true,false,true)&&MarkMay(false,true,true),TEXT("study part 9: the pencil read with the gate at most every third night (a Mark entry on either of the last two nights holds it), and as merged with the gate off"));
   G->Set(WasG,PriG);Y->Set(WasY,PriY);
   Routes()=Keep;
  }
