@@ -6,6 +6,11 @@
 #include "S47Main.h"
 #include "S47Omen.h"
 #include "S47OneNear.h"
+#include "S47FieldRadio.h"
+#include "S47Flow.h"
+#include "S47SaroNight.h"
+#include "S47SaroPower.h"
+#include "S47Web.h"
 #include "S47Three.h"
 #include "S47Walker.h"
 #include "Components/LocalLightComponent.h"
@@ -26,11 +31,17 @@ namespace S47PassCurveLocal
 		TEXT("PASS-FLOOR-20261204 (Tom: theatrical enough to notice): while s47.near.LampsCrickets is 1, the share of their light the lamps keep at a pass's peak ")
 		TEXT("(0.06; 0.2 the old floor; clamped to 0.02..1), the brownout dipping at most 30 % under it, never to black. With s47.near.LampsCrickets 0 the old 0.2. Read each frame."), ECVF_Default);
 
+	TAutoConsoleVariable<int32> CvPassInside(TEXT("s47.saro.PassInside"), 1,
+		TEXT("PASS-INSIDE-20261205 (N-44): 1 while the player is inside SARO's building and a real craft passes over, the station's own lamps (the room's tubes, desk lamps, CRT light, the lab's and annex's floods, the screens' glass) dim on the pass curve to about 35 % at the peak with the brownout's flicker (none with calm flashes), and come back exactly with the crickets. Dimmed only: the power is never cut (s47.dread.LightsFail owns that) and nothing is done while a cut holds the lights. 0: exactly as before. Read each frame."));
+
 	constexpr double DevSide = 30., DevSpeed = 18., DevHalf = 25.; // the F10 pass: 30 m to the side at 18 m/s, 450 m out at its start
 
 	struct FState
 	{
-		double K = 0, KIns = 0, T = 0, Age = 0, Peak = 0, Scale = 1, LowestScale = 1, InsectMin = 1, LastGain = 1, DevT = -1;
+		double K = 0, KPass = 0, KIns = 0, T = 0, Age = 0, Peak = 0, Scale = 1, LowestScale = 1, InsectMin = 1, LastGain = 1, DevT = -1;
+		double InsideLast = 1, InsideMin = 1;
+		bool bInsideDim = false;
+		TWeakPtr<FS47SaroPower> InsidePower;
 		bool bActive = false, bLampsOn = false, bInsectTouched = false, bScanned = false, bHeadsLogged = false;
 		uint64 StepFrame = 0; // GFrameCounter when Step last ran with a pass on
 		FString Id, LastLine;
@@ -64,6 +75,14 @@ namespace S47PassCurveLocal
 		S.bInsectTouched = false; S.LastGain = 1; S.Amb.Reset();
 	}
 
+	// PASS-INSIDE-20261205: the station's lamps back exactly (only if the dim still holds them: a real cut has taken them over otherwise)
+	void GiveBackInside()
+	{
+		FState& S = G();
+		if (const TSharedPtr<FS47SaroPower> P = S.InsidePower.Pin()) P->Undim();
+		S.InsidePower.Reset(); S.bInsideDim = false; S.InsideLast = 1;
+	}
+
 	void EndPass(bool bCut)
 	{
 		FState& S = G();
@@ -72,14 +91,17 @@ namespace S47PassCurveLocal
 			++S.Passes;
 			// FARM-PASS-LAMPS-20261204: the count is every lamp the curve took down within its reach: those held by their light (at most at once)
 			// and those their owners dimmed (the exterior lamps, the farm's); it said "0 lamps" while the owners' lamps were dimmed
-			S.LastLine = FString::Printf(TEXT("%s peak K %.2f, %.1f s, %d lamps dimmed within %.0f m (%d held by their light, %d by their owners; lowest %.0f %%), insects down to %.0f %%%s"),
-				S.Id.IsEmpty() ? TEXT("?") : *S.Id, S.Peak, S.Age, S.LampsMax + S.OwnerDimmed.Num(), S47PassCurve::TaperToM, S.LampsMax, S.OwnerDimmed.Num(), 100. * S.LowestScale, 100. * S.InsectMin, bCut ? TEXT(", cut short") : TEXT(""));
+			S.LastLine = FString::Printf(TEXT("%s peak K %.2f, %.1f s, %d lamps dimmed within %.0f m (%d held by their light, %d by their owners; lowest %.0f %%), insects down to %.0f %%%s%s"),
+				S.Id.IsEmpty() ? TEXT("?") : *S.Id, S.Peak, S.Age, S.LampsMax + S.OwnerDimmed.Num(), S47PassCurve::TaperToM, S.LampsMax, S.OwnerDimmed.Num(), 100. * S.LowestScale, 100. * S.InsectMin, bCut ? TEXT(", cut short") : TEXT(""),
+				S.InsideMin < 1. ? *FString::Printf(TEXT(", inside SARO dimmed to %.2f"), S.InsideMin) : TEXT(""));
 			UE_LOG(LogS47PassCurve, Display, TEXT("S47: pass curve %s"), *S.LastLine);
 		}
 		GiveBackLamps();
 		GiveBackInsects();
+		GiveBackInside();
+		S.InsideMin = 1;
 		S.OwnerDimmed.Reset();
-		S.bActive = false; S.bLampsOn = false; S.K = 0; S.KIns = 0; S.Scale = 1; S.Known.Reset(); S.bScanned = false;
+		S.bActive = false; S.bLampsOn = false; S.K = 0; S.KPass = 0; S.KIns = 0; S.Scale = 1; S.Known.Reset(); S.bScanned = false;
 	}
 
 	// The curve's step ran this frame or the last: the lamps may follow it (else they are given back).
@@ -151,6 +173,22 @@ namespace S47PassCurveLocal
 		}
 		S.LampsMax = FMath::Max(S.LampsMax, S.Held.Num());
 	}
+}
+
+bool S47PassCurve::InsideOn() { return S47PassCurveLocal::CvPassInside.GetValueOnGameThread() != 0; }
+
+double S47PassCurve::InsideScale(double K, bool bInside, bool bOut, double T, bool bCalm)
+{
+	if (!bInside || bOut || !(K > 0) || !FMath::IsFinite(K)) return 1;
+	K = FMath::Min(K, 1.);
+	const double Level = 1. - (1. - InsideFloor) * K;
+	if (bCalm) return Level;
+	const double X = FMath::Clamp((K - FlickerFrom) / (1. - FlickerFrom), 0., 1.);
+	const double Depth = FlickerDepth * X * X * (3. - 2. * X);
+	if (!FMath::IsFinite(T)) T = 0;
+	// one dip per positive half of a 2.5 Hz wave, some of them skipped by a slower one: never more than three in any second
+	const double Dip = FMath::Max(0., FMath::Sin(2. * UE_DOUBLE_PI * InsideFlickerHz * T)) * FMath::Max(0., FMath::Sin(2. * UE_DOUBLE_PI * .9 * T + 1.7));
+	return Level * (1. - Depth * Dip);
 }
 
 bool S47PassCurve::On() { return S47PassCurveLocal::CvPassCurve.GetValueOnGameThread() != 0; }
@@ -274,14 +312,14 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	if (!On() || !M || !M->IsFreeform() || !M->Player || !M->Omen)
 	{
 		// the switch 0 or out of Freeform: given back once if anything was taken, then nothing read and nothing written
-		if (S.bActive || S.Held.Num() || S.bInsectTouched) EndPass(true);
+		if (S.bActive || S.Held.Num() || S.bInsectTouched || S.bInsideDim) EndPass(true);
 		S.DevT = -1;
 		return;
 	}
 	if (!FMath::IsFinite(Dt) || Dt < 0) Dt = 0;
 	const FVector EyeUE = M->Player->EyeUE();
 	const FVector Eye = S47Three::ToThree(EyeUE);
-	double Target = 0, TargetIns = -1; // (the insects' own target only from the one provider; else the lamps')
+	double Target = 0, TargetIns = -1, TargetPass = 0; // (TargetPass: a real craft's pass only, for the station's own lamps) // (the insects' own target only from the one provider; else the lamps')
 	FString Best;
 	if (S47OneNear::LampsCrickets() && S47OneNear::Live())
 	{
@@ -291,6 +329,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 		const double PassNow = S47OneNear::Pass(), NearNow = S47OneNear::Value(), GearNow = S47OneNear::Gear();
 		Target = S47OneNear::LampsTarget(PassNow, GearNow);
 		TargetIns = S47OneNear::LampsTarget(PassNow, NearNow);
+		TargetPass = S47OneNear::LampsTarget(PassNow, 0.);
 		if (TargetIns > 0) Best = PassNow >= NearNow ? S47OneNear::PassSource() : S47OneNear::Source();
 	}
 	else
@@ -302,6 +341,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 			const double Tk = TargetFor(Flat);
 			if (Tk > Target || (Best.IsEmpty() && Tk >= Target)) { Target = Tk; Best = Src.Id; }
 		}
+		TargetPass = Target;
 	}
 	if (S.DevT >= 0)
 	{
@@ -311,6 +351,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 		{
 			const double Along = DevSpeed * (S.DevT - DevHalf);
 			const double Tk = TargetFor(FMath::Sqrt(DevSide * DevSide + Along * Along));
+			TargetPass = FMath::Max(TargetPass, Tk);
 			if (Tk >= Target) { Target = Tk; Best = TEXT("dev:pass"); }
 			if (TargetIns >= 0) TargetIns = FMath::Max(TargetIns, Tk);
 		}
@@ -323,7 +364,7 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 		S.Held.Reset(); S.Known.Reset(); S.bScanned = false;
 		if (!S.Hook.IsValid()) S.Hook = FWorldDelegates::OnWorldPostActorTick.AddStatic(&ApplyLamps);
 	}
-	S.K = NewK; S.KIns = NewKIns;
+	S.K = NewK; S.KIns = NewKIns; S.KPass = NextK(true, S.KPass, TargetPass, Dt);
 	S.T += Dt;
 	if (!S.bActive) return;
 	S.Age += Dt;
@@ -333,6 +374,30 @@ void S47PassCurve::Step(US47Main* M, double Dt)
 	S.Scale = LampScale(S.K, S.T, Floor()); // PASS-FLOOR-20261204
 	S.LowestScale = FMath::Min(S.LowestScale, S.Scale);
 	S.EyeUE = EyeUE; S.World = M->Player->GetWorld(); S.bLampsOn = true; S.StepFrame = GFrameCounter;
+	// (c): PASS-INSIDE-20261205 (s47.saro.PassInside): the station's own lamps, dimmed (never cut), while the player is inside its building
+	{
+		FS47SaroPower* Pw = IsValid(M->SaroNight) ? M->SaroNight->Power.Get() : nullptr;
+		const bool bInside = InsideOn() && Pw && FS47FieldRadio::InSaroBuilding(M);
+		const bool bOutNow = Pw && Pw->Out();
+		if (S.bInsideDim)
+		{
+			// a new world: the old power object's channels are given back (or are gone with it)
+			const TSharedPtr<FS47SaroPower> Was = S.InsidePower.Pin();
+			if (!Was.IsValid() || Was.Get() != Pw) { if (Was.IsValid()) Was->Undim(); S.InsidePower.Reset(); S.bInsideDim = false; S.InsideLast = 1; }
+		}
+		const bool bCalm = M->Flow && M->Flow->bCalmFlash;
+		const double Inner = InsideScale(S.KPass, bInside, bOutNow, S.T, bCalm);
+		if (Inner < 1.)
+		{
+			// every frame: an owner that writes the same lamp each frame (a flicker, the sky sag) is taken as the new base and dimmed again
+			if (Pw->Dim(Inner))
+			{
+				S.bInsideDim = true; S.InsidePower = M->SaroNight->Power; S.InsideLast = Inner;
+				S.InsideMin = FMath::Min(S.InsideMin, Inner);
+			}
+		}
+		else if (S.bInsideDim) GiveBackInside();
+	}
 	// (b): the insects, on the same K (NEAR-ONE: their own, KIns, the same as K unless a cryptid's quiet holds the lamps)
 	if (M->Audio && M->Audio->Night.IsValid())
 	{
@@ -354,6 +419,7 @@ FString S47PassCurve::DevState()
 	const S47PassCurveLocal::FState& S = S47PassCurveLocal::G();
 	FString Line = FString::Printf(TEXT("pass curve %s: K %.2f%s, lamps %d held at %.0f %%, insects %.0f %%, %d passes"), On() ? TEXT("on") : TEXT("off (s47.night.PassCurve 0)"),
 		S.K, S.bActive ? *FString::Printf(TEXT(" (%s, %.1f s, peak %.2f)"), *S.Id, S.Age, S.Peak) : TEXT(""), S.Held.Num(), 100. * S.Scale, 100. * S.LastGain, S.Passes);
+	if (S.bInsideDim) Line += FString::Printf(TEXT(", inside SARO dimmed to %.2f"), S.InsideLast);
 	if (!S.LastLine.IsEmpty()) Line += TEXT("; last: ") + S.LastLine;
 	return Line;
 }
@@ -434,6 +500,67 @@ bool S47PassCurve::SelfTest(TArray<FString>& Lines)
 			TEXT("full within 120 m, half way at 150 m, nothing from 180 m, smooth between"));
 		// with no pass on (or its step not run this frame or the last) the owners' factor is exactly 1
 		if (!S47PassCurveLocal::G().bLampsOn) Check(LampFactor(FVector::ZeroVector) == 1.f && LampFactor(FVector(1e5, 0, 0)) == 1.f, TEXT("no pass on: every lamp's factor exactly 1"));
+	}
+	// PASS-INSIDE-20261205 (N-44): the pure rules, the flicker rate, and each channel's own give-back (an outside write survives)
+	{
+		bool bOne = true, bPeak = true, bCalmSteady = true;
+		TArray<double> Dips; bool bIn = false;
+		for (double T = 0; T < 40; T += .002)
+		{
+			bOne &= InsideScale(0, true, false, T) == 1 && InsideScale(1, false, false, T) == 1 && InsideScale(1, true, true, T) == 1;
+			const double Lo = InsideScale(1, true, false, T);
+			bPeak &= Lo <= InsideFloor + 1e-9 && Lo >= InsideFloor * (1 - FlickerDepth) - 1e-9 && Lo > 0;
+			bCalmSteady &= InsideScale(1, true, false, T, true) == InsideFloor && InsideScale(.5, true, false, T, true) == InsideScale(.5, true, false, 0., true);
+			const bool bDip = Lo < InsideFloor - 1e-6;
+			if (bDip && !bIn) Dips.Add(T);
+			bIn = bDip;
+		}
+		bool bRate = Dips.Num() > 10;
+		for (int32 I = 0; I + 3 < Dips.Num(); ++I) bRate &= Dips[I + 3] - Dips[I] >= .99; // never more than three dips in any second (the .01 is the sampling)
+		Check(bOne && bPeak && bCalmSteady && bRate && FMath::IsNearlyEqual(InsideScale(.5, true, false, 3.3), 1 - (1 - InsideFloor) * .5, 1e-12) && InsideScale(std::numeric_limits<double>::quiet_NaN(), true, false, 0) == 1,
+			TEXT("inside SARO: exactly 1 at K 0, outside and while a cut holds the lights; about 35 % at the peak (25 % at the least in the brownout, never black); at most three brownout dips in any second; steady with calm flashes"));
+		// a light channel: dim, somebody else writes in the middle, undim: the outside write survives; untouched, the base comes back exactly
+		FHeld L; float Lamp = 800.f;
+		Lamp = Drive(L, true, Lamp, .4, true);
+		const bool bDimmed = Lamp == 320.f;
+		Lamp = 555.f; // (the sky sag, the generator's flicker or LightsFail writes mid-pass)
+		Lamp = Drive(L, false, Lamp, .4, true); // the dim is laid over the new base
+		const bool bBase = Lamp == 222.f;
+		Lamp = 777.f; // and writes again, and the pass ends before the dim has seen it
+		const bool bSurvives = GiveBack(L, Lamp) == 777.f;
+		FHeld U; float Quiet = Drive(U, true, 800.f, .4, true);
+		const bool bExact = GiveBack(U, Quiet) == 800.f;
+		// a point light's real round trip (SetIntensity stores V * 1.5, Intensity() reads / 1.5: not exact for about one value in seven): 120 frames at
+		// levels .245 to .35, the held value taken from the read-back as FS47SaroPower::Dim does; it must end at level * base and give back the base exactly
+		bool bRound = true;
+		for (int32 N = 1; N <= 400; ++N)
+		{
+			float Store = (37.3f + N * 1.37f) * 1.5f;
+			const auto Read = [&Store] { return Store / 1.5f; };
+			const float Base0 = Read();
+			FHeld R; double Level = .35;
+			for (int32 F = 0; F < 120; ++F)
+			{
+				Level = .245 + .105 * (.5 + .5 * FMath::Sin(F * .9));
+				const float Now = Read(), Want = Drive(R, F == 0, Now, Level, true);
+				if (Want != Now) { Store = Want * 1.5f; R.Written = Read(); }
+			}
+			bRound &= R.Base == Base0 && FMath::Abs(double(Read()) - Level * Base0) <= 1e-5 * Base0 && GiveBack(R, Read()) == Base0;
+		}
+		Check(bRound, TEXT("inside SARO: a lamp whose write reads back inexactly (point light x 1.5) does not ratchet down over 120 frames, ends at level * base, and gives back the base exactly"));
+		FS47SaroPower::FHeldColor G; FLinearColor Glass(.5f, .4f, .3f, 1.f);
+		Glass = FS47SaroPower::DriveColor(G, true, Glass, .5);
+		const bool bGlassDim = Glass == FLinearColor(.25f, .2f, .15f, 1.f);
+		const FLinearColor Theirs(.9f, .9f, .9f, 1.f);
+		const bool bGlassKeeps = FS47SaroPower::GiveBackColor(G, Theirs) == Theirs && FS47SaroPower::GiveBackColor(G, Glass) == FLinearColor(.5f, .4f, .3f, 1.f);
+		Check(bDimmed && bBase && bSurvives && bExact && bGlassDim && bGlassKeeps, TEXT("inside SARO: a dim on a channel, an outside write in the middle taken as the new base, and the outside write survives the give-back; untouched, the base comes back exactly"));
+		FS47SaroPower Pw{FS47PowerParts{}};
+		const bool bStart = !Pw.Out() && !Pw.IsDimmed();
+		const bool bDim = Pw.Dim(.5) && Pw.IsDimmed() && !Pw.Out() && Pw.Dim(.36) && Pw.IsDimmed() && !Pw.Out();
+		Pw.Undim();
+		const bool bBack = !Pw.IsDimmed() && !Pw.Out() && Pw.Inner == 1. && Pw.Sodium == 1.;
+		Pw.Undim(); // nothing held: nothing done
+		Check(bStart && bDim && bBack, TEXT("inside SARO: a dim is never a cut (Out stays false) and is given back by Undim; with nothing held Undim does nothing"));
 	}
 	// with nothing under way, a step without a session touches nothing (the switch 0 takes the same early way out)
 	{
