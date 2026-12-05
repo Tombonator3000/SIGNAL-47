@@ -81,6 +81,7 @@ public:
 	TSharedPtr<class FS47UfoVisualTest> UfoVisualTest;
 	TSharedPtr<class FS47ArrayOrbsTest> ArrayOrbsTest; // SCEN-ARRAYORBS-20261121: -S47ArrayOrbsTest
 	TSharedPtr<class FS47SiegeTest> SiegeTest; // SCEN-SIEGE-20261122: -S47SiegeTest
+	TSharedPtr<class FS47MidnightShift> Midnight;
 	ES47SessionMode SessionMode = ES47SessionMode::Story;
 	bool IsFreeform() const { return SessionMode == ES47SessionMode::Freeform; }
 	TSharedPtr<class FS47FieldRadio> FieldRadio; // carried SARO radio and shared encounter sound

@@ -588,6 +588,12 @@ void AS47Walker::Tick(float DeltaSeconds)
 
 	// Interaction.update: what the line of sight picks, within its range, with something to offer
 	if (!bInput || !Inter.IsValid()) return;
+	if (const US47Main* Main = US47Main::Get(this); Main && Main->Midnight)
+	{
+		if (PC && OnUse && (S47Keys::Pressed(PC, TEXT("use")) || PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
+			OnUse(TEXT("midnight:station"));
+		return;
+	}
 	Focused = Inter->Update(Camera->GetComponentLocation(), Camera->GetForwardVector());
 	// LADDERS-20261126: a ladder that leads somewhere, looked at within reach (its prompt and its Use through the interaction list)
 	if (bLadders && Ladders)

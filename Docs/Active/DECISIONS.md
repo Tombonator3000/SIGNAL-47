@@ -1,8 +1,12 @@
 # Gjeldende beslutninger
 
-**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 30. november 2026.
+**Status:** Gjeldende. **Gjelder:** Retning og arbeidsregler for SIGNAL / 47. **Sist kontrollert:** 5. desember 2026.
 
 Dette dokumentet samler beslutninger som ellers ligger spredt i historiske notater. Det dokumenterer føringer, ikke at funksjonene er ferdig implementert. Se [STATUS](STATUS.md) for levering og [TODO](TODO.md) for arbeidet som gjenstår.
+
+## Tom 5. desember om nattskiftet i Caliche
+
+Bensinstasjonen i Caliche får en egen bonusmodus på startmenyen. Butikkarbeidet, kundeundersøkelsen og følgene av en feilvurdering bygger på spillet til *Shift at Midnight*. Fremmede etterligner lokale kunder. [Bonusskiftets forløp](../Design/World/CalicheNightShift/README.md).
 
 ## Tom 3. desember: natt for natt, mørket og kryptidene
 

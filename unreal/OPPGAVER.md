@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Bonusskift ved bensinstasjonen i Caliche, 5. desember
+
+Koordinator bruker hovedkopien på `codex/caliche-night-shift-1205` fra d285. Meny og isolasjon, kasse og kunderegister, og fysisk stasjon har hver sin eier. Koordinator eier skiftforløp, dokumentasjon og Unreal-kø. Fire registrerte arbeidskopier. Spilleprøven bruker eget brukerområde.
+
 ## Dag 3 fra dagsmåling til rapport, 5. desember
 
 Koordinator bruker hovedkopien på `codex/dag3-referanse-1205` fra `d29a05e21` og eier byggkøen. Dagsarbeid og lagring ligger i Freeform, kveldens sammenligning og innsending i nattloggen, og begge rutene prøves i natt 3-testen. Fire eksisterende arbeidskopier. Felles bygg og spillprøver kjøres sekvensielt.

@@ -97,6 +97,9 @@ public:
 	void OpenSave(const FS47SaveMeta& Meta);
 	struct FStart { int32 CaseId = 0; double Playtime = 0; S47J::FObj State; FString Jump; bool bDev = false; bool bReplaceCase = false; bool bFreeform = false; bool bLethal = false; };
 	void StartGame(const FStart& O);
+	void StartMidnight();
+	bool SelectMidnightFromTitleForTest();
+	void StopMidnight();
 	void LeavePlay();
 	void ToTitle();
 	void OpenPause();

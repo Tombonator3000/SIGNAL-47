@@ -10,6 +10,7 @@
 #include "S47LandCairn.h"
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
+#include "S47MidnightShift.h"
 #include "S47AlienInPlay.h"
 #include "S47CarPaint.h"
 #include "S47TripoCreature.h"
@@ -148,6 +149,24 @@ void US47Main::Step(double Dt)
 	T += Dt;
 	if (Mode == EMode::Play) Playtime += Dt;
 	if (Flow) Flow->Step(Dt);
+	static const bool bMidnightTest = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTest"));
+	if (bMidnightTest) S47MidnightTest::Step(this, Dt);
+	if (const TSharedPtr<FS47MidnightShift> Shift = Midnight)
+	{
+		if (bPausedByMenu) return;
+		Shift->Step(Dt);
+		if (Midnight != Shift) return;
+		if (Life) Life->Step(Dt);
+		if (!TripoNpcs) TripoNpcs = MakeShared<FS47TripoNpcs>(this);
+		TripoNpcs->Step();
+		if (!StationDressing) StationDressing = MakeShared<FS47StationDressing>(this);
+		StationDressing->Step();
+		if (!StationLook) StationLook = MakeShared<FS47StationLook>(this);
+		StationLook->Step();
+		if (Player && Audio) Audio->NightLife(ModalOpen() ? 0.f : float(Dt), Player->Pos, Story ? Story->Clock() : 0.);
+		if (Hud) Hud->SetPrompt(Shift->Prompt(), FString());
+		return;
+	}
 	if (SkyVisitors && SkyVisitors->StepFinaleTest()) return;
 	if (Audio && Audio->TitleTextureOn())
 	{

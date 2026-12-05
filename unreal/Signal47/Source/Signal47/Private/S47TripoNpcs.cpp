@@ -346,7 +346,7 @@ void FS47TripoNpcs::Update()
     if (!Daily(Slot, At, Q, bArea)) Place(Slot, At, Q, DinerInterior.Shown());
    }
   }
-  else if (R == TEXT("attendant"))
+  else if (R == TEXT("attendant") && !M->Midnight)
   {
    const FS47Obj Window = W->Obj(TEXT("world.town.proxies.gasWindow"));
    const FS47Obj Door = W->Obj(TEXT("world.town.proxies.gasDoor"));

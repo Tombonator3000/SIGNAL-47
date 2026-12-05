@@ -263,6 +263,8 @@
 #include "S47Saves.h"
 #include "S47Keys.h"
 #include "S47DevWaves.h"
+#include "S47MidnightShift.h"
+#include "S47MidnightCounter.h"
 #include "S47Theme.h"
 #include "S47Startup.h"
 #include "S47Warmup.h"
@@ -489,6 +491,12 @@ void AS47HUD::Start()
 		const S47Cryptid::FTestHold ArcAsBefore(-1,0,-1);
 		S47SelfTestStep(TEXT("S47Docs::SelfTest"));
 		bool bOk = S47Docs::SelfTest(Lines);
+		S47SelfTestStep(TEXT("FS47MidnightCounter::SelfTest"));
+		FS47MidnightCounter::SelfTest([&](bool bPass, const FString& What)
+		{
+			Lines.Add((bPass ? FString(TEXT("ok   ")) : FString(TEXT("FAIL "))) + What);
+			bOk &= bPass;
+		});
 		S47SelfTestStep(TEXT("S47AlienAgenda::SelfTest"));
 		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
 		S47SelfTestStep(TEXT("S47Body::SelfTest"));
@@ -1558,6 +1566,12 @@ void AS47HUD::UseSwallowed(const FString& Target, double Gap)
 void AS47HUD::Use(const FString& Id)
 {
 	if (Modal.IsValid()) return;
+	if (US47Main* M = US47Main::Get(this); M && M->Midnight)
+	{
+		const TSharedPtr<FS47MidnightShift> Shift = M->Midnight;
+		Shift->Use();
+		return;
+	}
 	UE_LOG(LogS47HUD, Display, TEXT("S47: used %s"), *Id);
 	S47PlayLog::Use(US47Main::Get(this), Id); // PLAYLOG-20261115
 	if (US47Main* M = US47Main::Get(this); M && M->Inter) { if (!(M->IsFreeform() && M->Freeform && M->Freeform->Use(Id)) && !(M->Evening && M->Evening->Use(Id))) M->Inter->UseId(Id); }
@@ -1961,6 +1975,7 @@ void AS47HUD::Tick(float DeltaSeconds)
 		for (int32 Hi = 0; Hi < M->Keys.Num(); ++Hi)
 		{
 			const US47Main::FKeyHandler& K = M->Keys[Hi];
+			if (M->Midnight && K.Action != TEXT("pause")) continue;
 			if (Modal.IsValid() && !K.bEvenModal) continue;
 			// (an action's keys as S47Keys has them bound; the handler answers once a frame)
 			const TArray<FKey, TInlineAllocator<2>> Ks = K.Action.IsNone() ? TArray<FKey, TInlineAllocator<2>>{ K.Key } : S47Keys::KeysOf(K.Action);
@@ -2051,6 +2066,7 @@ void AS47HUD::FinishSmokeTest()
 
 void AS47HUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (US47Main* M = US47Main::Get(this); M && M->Hud == this && M->Flow && M->Midnight) M->Flow->StopMidnight();
 	S47Gamepad::Shutdown();
 	if (Renderer) { BeginCleanup(Renderer); Renderer = nullptr; }
 	if (GEngine && GEngine->GameViewport)

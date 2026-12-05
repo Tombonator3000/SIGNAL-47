@@ -415,7 +415,10 @@ void SS47Hud::Construct(const FArguments& InArgs)
 
 	// .read: V and what it reads (UI.ts descriptionButton; dimmed when there is no recording of the text)
 	const TSharedRef<SWidget> Read = SNew(SBorder).BorderImage(Box(FLinearColor::Transparent)).Padding(0)
-		.Visibility_Lambda([this, Vis, Invasion] { return DescButton.bShown && !Invasion() ? Vis() : EVisibility::Collapsed; })
+		.Visibility_Lambda([this, Vis, Invasion] {
+			const US47Main* M = Main();
+			return DescButton.bShown && !Invasion() && !(M && M->Midnight) ? Vis() : EVisibility::Collapsed;
+		})
 		.ColorAndOpacity_Lambda([this] { return FLinearColor(1, 1, 1, DescButton.bDisabled ? 0.5f : 1.f); })
 		[
 			SNew(SHorizontalBox)
@@ -920,7 +923,8 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 			HintStillAt = Here;
 			Facts.Still = HintStill;
 		}
-		const TArray<S47Feedback::EHint> Shown = S47Feedback::Hints(Facts);
+		const TArray<S47Feedback::EHint> Shown = M && M->Midnight
+			? TArray<S47Feedback::EHint>{S47Feedback::EHint::Pause} : S47Feedback::Hints(Facts);
 		FString Key = FString::Printf(TEXT("%d%u:"), Facts.bFlash, S47Keys::Changes());
 		for (const S47Feedback::EHint H : Shown) Key.AppendChar(TCHAR('a' + int32(H)));
 		if (Key != HintKey && HintRow.IsValid())
@@ -951,7 +955,7 @@ void SS47Hud::Tick(const FGeometry& G, const double InCurrentTime, const float D
 void SS47Hud::ReadGauges(float Dt)
 {
 	const US47Main* M = Main();
-	const bool bShow = M && M->Mode == US47Main::EMode::Play && !Vf.bOn && !ModalOpen() && !SS47ScreenView::AnyWorldScreenActive();
+	const bool bShow = M && !M->Midnight && M->Mode == US47Main::EMode::Play && !Vf.bOn && !ModalOpen() && !SS47ScreenView::AnyWorldScreenActive();
 	bool bBattery = false;
 	if (bShow && M->Night && M->Night->Flashlight.IsValid())
 	{

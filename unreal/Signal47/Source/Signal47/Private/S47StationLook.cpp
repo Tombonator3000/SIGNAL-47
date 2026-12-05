@@ -740,7 +740,7 @@ void FS47StationLook::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	const bool bFree = M->IsFreeform();
+	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSL::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetOn(bFree);

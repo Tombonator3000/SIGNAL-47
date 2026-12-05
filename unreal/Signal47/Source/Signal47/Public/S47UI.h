@@ -16,7 +16,7 @@ struct FS47Task;
 // UI.title
 struct FS47TitleOpts
 {
-	TFunction<void()> OnContinue, OnLoad, OnSettings, OnFreeform;
+	TFunction<void()> OnContinue, OnLoad, OnSettings, OnFreeform, OnMidnight;
 	FString Cont;                         // "chapter · place · clock · played"; empty: nothing to continue
 	bool bCanLoad = false;
 	bool bCalm = false;                   // flash: { calm, onPick }
@@ -37,7 +37,7 @@ struct FS47OpeningView { TFunction<void()> Close; TFunction<void(const FString&)
 // UI.pause (the settings shared by the pause menu and the title screen)
 struct FS47PauseOpts
 {
-	TFunction<void()> OnResume, OnTitle;
+	TFunction<void()> OnResume, OnTitle, OnRestartShift;
 	float Volume = 0.8f, Sens = 1.f, Music = 0.7f, Radio = 1.f;
 	FString NowPlaying; // MUSIC-20261113 (Tom: which piece is that?): "Floating Cities (Kevin MacLeod)", said under the Music slider's help; empty: none
 	TFunction<void(float)> OnVolume, OnSens, OnMusic, OnRadio; FString MusicReacts = TEXT("on"), Stingers = TEXT("full"); TFunction<void(const FString&)> OnMusicReacts, OnStingers; // SIDEBAND-20261113: on | soft | off, and full | soft | off
