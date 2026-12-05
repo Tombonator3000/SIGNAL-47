@@ -433,6 +433,7 @@ bool S47DreadHaunt::SelfTest(TArray<FString>& Out)
 	bool bOk = S47SetsQuiet::SelfTest(Out);
 	bOk &= S47DreadPrinter::SelfTest(Out);
 	bOk &= S47DreadPrinter::NotesSelfTest(Out); // N-65 (s47.dread.PrinterNotes): due, the copy, no banned word, no 47, the rows, the save
+	bOk &= S47DreadPrinter::SubjectSelfTest(Out); // N-77 (s47.dread.PrinterSubject): the study rows, SUBJECT, no 47, the cap, the switch
 	const auto Check = [&](bool bPass, const FString& Why) { Out.Add(FString::Printf(TEXT("%s dread haunt: %s"), bPass ? TEXT("ok") : TEXT("FAIL"), *Why)); bOk &= bPass; };
 	Check(WaitsOn() && UiLieOn(), TEXT("s47.dread.WaitsThere and s47.dread.UiLie are 1 as shipped"));
 	{
