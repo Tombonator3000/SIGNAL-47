@@ -431,6 +431,16 @@ void FS47DevFreeform::AddDirector(FS47DevEvents& E)
   Al->DevStoodAhead(15.);
   Tell(true,TEXT("Raise the camera over open ground and take a photograph: someone small stands 15 m ahead. Develop it at SARO."),8);
  });
+ // STOOD-FINALE-20261205 (N-80, s47.photo.StoodFinale): the last print of the month
+ AddDev(E,Orbs,TEXT("Photo: the last print, someone where you stood"),TEXT("the next free frame is the departure's print: the small figure 40 m ahead of the lens, facing it, whatever the night, hour and week's quota; the one print a night is kept; log: S47: album: the last print"),[this]
+ {
+  FS47Album* Al=M&&M->Night?M->Night->Album.Get():nullptr;
+  if(!Al||!M->FieldCamera){Tell(false,TEXT("Freeform only: no camera"));return;}
+  if(Al->Left()<=0){Tell(false,TEXT("no film left"));return;}
+  M->FieldCamera->bHave=true;M->FieldCamera->Sync();
+  Al->DevStoodAhead(40.);Al->bDevFinale=true;
+  Tell(true,TEXT("Raise the camera over open ground and take a photograph: someone small stands 40 m ahead. Develop it at SARO."),8);
+ });
  AddDev(E,Orbs,TEXT("In the dark among the antennas"),TEXT("21:00, the same event at night"),[Orb]{Orb(21,23.2,TEXT("The low lights in the dark. They flee at 7 m."));});
  // AGENDA2-EYES-AWAY-20261124: one of them away from the station, out on the land, now, where you are (FS47SkyVisitors::DevEyesAway)
  E.AddFreeform(Orbs,TEXT("Somewhere on the land, searching"),TEXT("now, where you are: one low light sweeping over the nearest place in sight, 120 to 1400 m off"),[this]
