@@ -205,6 +205,7 @@ namespace S47UfoTropes
   TArray<S47Dossier::FStudy> Study;     // STUDY-20261205 (N-74): the log of being studied, oldest first, StudyMost at most ("study")
   int32 YouNight=0;                     // STUDY-20261205: the night UNKNOWN 0 came into the binder (0 not yet; "you")
   bool bYouSeen=false,bYouThought=false; // its page read at the binder; the one thought had ("youSeen", "youThought")
+  TSet<int32> Dark;                     // DARK-NIGHT-20261205 (N-76): the nights that were dark ones (S47NightLog); saved, so Continue keeps it
   void Note(bool bOn, int32 InNight, double Hour, bool bDriving, bool bHavePos, double X, double Z, double Clock, double Dt);
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
@@ -215,6 +216,8 @@ namespace S47UfoTropes
  SIGNAL47_API bool RetracePlace(int32 Night, double& OutRoadX, double& OutRoadZ); // tonight's longest-stop lure place, when planned
  // The theme's density (RANKING-7): at most one "you are followed / measured" thing a night across N-43, N-58, N-65, N-68, N-69. Each
  // asks Watched(Night) before it begins and calls NoteWatched when it has. Saved with the route book (survives Continue).
+ SIGNAL47_API bool DarkNoted(int32 Night);  // N-76: that night was a dark one (see FS47NightLog::DarkBefore for the switch)
+ SIGNAL47_API void NoteDark(int32 Night);
  SIGNAL47_API bool Watched(int32 Night);
  SIGNAL47_API void NoteWatched(int32 Night, const TCHAR* What);
  // ---- STUDY-20261205 (N-74a, s47.study.OneGate; RANKING-8) ----
@@ -223,6 +226,7 @@ namespace S47UfoTropes
  // kept; saved in the route book, "study"; an older save has an empty log). N-65, N-66 and N-67 ask Watched(Night) first and take
  // the night when they happen; N-70's ThemeFree asks it too and its stones take it; N-68 and N-69 asked and took it already. N-43
  // (week 4's OPS row) and N-58 (night 10, once a game) are written in the log but neither asked nor take the night.
+ // N-76's dark night (s47.log.DarkNight) asks Watched and takes the night too, with no entry: a DarkNoted night is skipped by the log.
  // 0: no entry is written, nothing new asks or takes the night: each of the eight as it was merged.
  SIGNAL47_API bool OneGateOn();
  SIGNAL47_API bool GateFree(bool bGateOn, bool bWatched);  // pure: false only with the gate on and the night had

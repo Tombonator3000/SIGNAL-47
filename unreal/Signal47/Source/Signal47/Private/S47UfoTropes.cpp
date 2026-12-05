@@ -23,6 +23,7 @@
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
 #include "S47Legs.h"
+#include "S47NightLog.h"
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Omen.h"
@@ -460,6 +461,7 @@ S47J::FObj S47UfoTropes::FRouteBook::Save() const
   O->SetArrayField(TEXT("study"),List);
  }
  if(YouNight>0){S47J::Set(O,TEXT("you"),YouNight);if(bYouSeen)S47J::Set(O,TEXT("youSeen"),true);if(bYouThought)S47J::Set(O,TEXT("youThought"),true);}
+ if(Dark.Num()){TArray<double> W;for(const int32 N:Dark)W.Add(N);W.Sort();S47J::Set(O,TEXT("dark"),W);}
  return O;
 }
 void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
@@ -489,15 +491,18 @@ void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
   if(One.Kind!=S47Dossier::EStudy::None&&One.Night>0&&Study.Num()<S47Dossier::StudyMost)Study.Add(One);
  }
  YouNight=FMath::Clamp(S47J::Int(O,TEXT("you")),0,36500);bYouSeen=YouNight>0&&S47J::Bool(O,TEXT("youSeen"));bYouThought=YouNight>0&&S47J::Bool(O,TEXT("youThought"));
+ for(const double W:S47J::Nums(O,TEXT("dark")))if(W>=1&&W<=36500)Dark.Add(int32(W));
 }
 S47UfoTropes::FRouteBook& S47UfoTropes::Routes(){static FRouteBook B;return B;}
 S47J::FObj S47UfoTropes::SaveRetrace()
 {
  const FRouteBook& B=Routes();
- if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0&&B.Study.Num()==0&&B.YouNight<=0)return S47J::FObj(); // (STUDY-20261205: the log too)
+ if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0&&B.Study.Num()==0&&B.YouNight<=0&&B.Dark.Num()==0)return S47J::FObj(); // (STUDY-20261205: the log too; DARK-NIGHT-20261205: the dark nights)
  return B.Save();
 }
 void S47UfoTropes::LoadRetrace(const S47J::FObj& O){Routes().Load(O);}
+bool S47UfoTropes::DarkNoted(int32 Night){return Night>0&&Routes().Dark.Contains(Night);}
+void S47UfoTropes::NoteDark(int32 Night){if(Night>0)Routes().Dark.Add(Night);}
 bool S47UfoTropes::Watched(int32 Night){return Night>0&&Routes().Watched.Contains(Night);}
 void S47UfoTropes::NoteWatched(int32 Night,const TCHAR* What)
 {
@@ -534,6 +539,9 @@ namespace S47UfoTropesLocal
 void S47UfoTropes::NoteStudy(int32 Night,S47Dossier::EStudy Kind,double Clock,const FVector2D* RoadAt,int32 Num,const FString& Place,bool bTakes)
 {using namespace S47UfoTropesLocal;
  if(!OneGateOn()||Night<=0||Kind<=S47Dossier::EStudy::None||Kind>=S47Dossier::EStudy::Count)return;
+ // DARK-NIGHT-20261205 (N-76 with N-74): a dark night is one where they lost the player: it has taken the night already (Watched) and
+ // nothing is written in the log for it (no entry, no lamp)
+ if(FS47NightLog::DarkOn()&&DarkNoted(Night))return;
  FRouteBook& B=Routes();
  if(bTakes)NoteWatched(Night,S47Dossier::StudyId(Kind));
  if(B.Study.ContainsByPredicate([Night,Kind](const S47Dossier::FStudy& One){return One.Night==Night&&One.Kind==Kind;}))return; // (once a night each)
@@ -1257,6 +1265,7 @@ namespace S47UfoTropesLocal
  }
  bool BeginRetrace(US47Main* M,int32 Night,int32 Seed,const TArray<FRoutePt>& Route,bool bForced)
  {
+ if(!bForced&&FS47NightLog::DarkBefore(Night))return false; // N-76: no light on yesterday's route after a dark night
   FState& St=S();FRetrace& R=St.Retrace;
   if(!M||!M->Web||!M->Freeform||Route.Num()<4)return false;
   if(!R.Rig.IsValid())R.Rig=MakeShared<FS47StrangeLights>();
@@ -1271,7 +1280,7 @@ namespace S47UfoTropesLocal
   FVector2D Stop;double StopS=0;
   const bool bStop=LongestStop(Route,Stop,StopS);
   // (again at its start, only when no lure place is pinned tonight: a pin of the Hive's is never overwritten; F10 leaves it alone)
-  if(bStop&&!bForced&&!Book().Lure.Contains(Night))SetLurePlace(Night,Stop.X,Stop.Y);
+  if(bStop&&!bForced&&!Book().Lure.Contains(Night)&&!FS47NightLog::DarkBefore(Night))SetLurePlace(Night,Stop.X,Stop.Y);
   if(!bForced)
   {
    Routes().LastRetrace=Night;
@@ -1338,7 +1347,7 @@ namespace S47UfoTropesLocal
   if(!RetraceDue(G.Night,G.Week,B.LastRetrace,B.PrevDrove/60.)&&B.LastRetrace!=G.Night)return;
   St.bRetraceTonight=true;
   FVector2D Stop;double StopS=0;
-  if(LongestStop(B.Prev,Stop,StopS)&&!Book().Lure.Contains(G.Night)) // (never over a lure place the Hive pinned)
+  if(LongestStop(B.Prev,Stop,StopS)&&!Book().Lure.Contains(G.Night)&&!FS47NightLog::DarkBefore(G.Night)) // (never over a lure place the Hive pinned)
   {
    SetLurePlace(G.Night,Stop.X,Stop.Y);
    UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: tonight's lure place is where the player stood %.0f min last night (night %d, %.0f, %.0f)"),StopS/60.,G.Night,Stop.X,Stop.Y);
@@ -1468,7 +1477,7 @@ bool S47UfoTropes::Start(US47Main* M,EKind K)
 bool S47UfoTropes::RetracePlace(int32 Night,double& OutRoadX,double& OutRoadZ)
 {using namespace S47UfoTropesLocal;
  const FState& St=S();const FRouteBook& B=Routes();
- if(!RetraceOn()||!St.bRetraceTonight||St.RetracePlanned!=Night||B.PrevNight!=Night-1)return false;
+ if(!RetraceOn()||!St.bRetraceTonight||St.RetracePlanned!=Night||B.PrevNight!=Night-1||FS47NightLog::DarkBefore(Night))return false;
  if(HiveSaid(EKind::Pacer,Night)==1||HiveSaid(EKind::AnswerBearing,Night)==1)return false;
  FVector2D Stop;double StopS=0;
  if(!LongestStop(B.Prev,Stop,StopS))return false;
@@ -1827,6 +1836,13 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   // logged only: N-43 and N-58 take no night
   NoteStudy(18,EStudy::Fix,17*86400.+23*3600.);NoteStudy(10,EStudy::Report,9*86400.+22*3600.);
   Check(!Watched(18)&&!Watched(10)&&Routes().Study.Num()==4,TEXT("study part 3: the OPS bearing (N-43) and the light's report (N-58) are logged and take no night"));
+  // N-76 with N-74: a dark night is skipped by the log (nothing written for it), and it has had the night
+  if(FS47NightLog::DarkOn())
+  {
+   NoteDark(22);NoteWatched(22,TEXT("self-test: dark"));NoteStudy(22,EStudy::Fix,21*86400.+23*3600.);NoteStudy(22,EStudy::Stood,21*86400.+23.5*3600.,nullptr,12,FString(),true);
+   Check(Routes().Study.Num()==4&&!Studied(22,EStudy::Fix)&&!Studied(22,EStudy::Stood)&&StudyTaken(22),TEXT("study part 3b: a dark night (N-76) writes nothing in the log of being studied and its night is had"));
+   Routes().Dark.Remove(22);Routes().Watched.Remove(22);
+  }
   // saved with the route book; an older save has an empty log and no file
   Routes().YouNight=19;Routes().bYouSeen=true;
   FRouteBook Back;Back.Load(Routes().Save());

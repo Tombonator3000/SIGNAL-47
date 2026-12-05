@@ -561,6 +561,18 @@ void FS47DevFreeform::AddMapLog(FS47DevEvents& E)
 			Tell(bOk, bOk ? TEXT("Tonight's sheet with your own light on it, typed now") : TEXT("no night log in this run, or s47.log.SeenFromOutside is 0"));
 		});
 	});
+	// DARK-NIGHT-20261205 (N-76, s47.log.DarkNight)
+	E.AddFreeform(MapGroup, TEXT("Night log: a dark night, typed now"), TEXT("a made-up dark night (lamp 12 s, 41 min out, lost at 01:12, 254) puts the miss line on tonight's sheet under SEEN AND HEARD and Ward's remark asks about it; log 'S47: night log: the player went unseen'"), [this, Pictured]
+	{
+		FStage Stage; Stage.From = 23; Stage.To = 5.5;
+		Go(Stage, [this, Pictured]
+		{
+			FS47FreeformSession* Fs = Session();
+			const bool bOk = Fs && Fs->NightLog && FS47NightLog::DarkOn() && Fs->NightLog->DevTypeMissed();
+			Pictured(TEXT("darknight"));
+			Tell(bOk, bOk ? TEXT("Tonight's sheet with the miss line on it, typed now") : TEXT("no night log in this run, or s47.log.DarkNight is 0"));
+		});
+	});
 	E.AddFreeform(MapGroup, TEXT("Night log: telex the last sheet to Dr. Ward, on to 08:40"), TEXT("sent from OPS, initialed by her office after it opens; the sheet with her line on it"), [this, Pictured]
 	{
 		FS47FreeformSession* Fs = Session();

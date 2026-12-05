@@ -21,6 +21,7 @@
 #include "S47HiveCore.h"
 #include "S47HiveAuthor.h"
 #include "S47HiveLures.h"
+#include "S47NightLog.h"
 #include "S47NightShape.h"
 #include "S47ReceiverAnswer.h"
 #include "S47Main.h"
@@ -1128,6 +1129,10 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		// The first land act is the first that is not tonight's lead (the lead's place is fixed from 08:00, so this stays stable); the others
 		// never take the lead's place (Held).
 		S47Crosstalk::FPencil Pen; bool bPen = false;
+		// N-76 (s47.log.DarkNight): after a dark night the Hive has no pencil mark and no place memory to read: the plain draw, as in the old plan
+		const bool bDarkBefore = FS47NightLog::DarkBefore(Night);
+		static int32 DarkLogged = 0;
+		if (bDarkBefore && DarkLogged != Night) { DarkLogged = Night; UE_LOG(LogTemp, Display, TEXT("S47: dark night before (night %d): the land place for %s is drawn plain, no pencil and no place memory"), Night, *Act.ToString()); }
 		if (S47Crosstalk::ReadsMapOn() && Night >= S47Crosstalk::PencilFromNight)
 		{
 			const FS47Happenings::FLead& Ld = H.Lead();
@@ -1136,15 +1141,15 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 			if (Places && Places->PencilFrozen(Night, A, Frozen) && !Held.Contains(Frozen)) // (once chosen, a later mark never moves it)
 				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; S47CrosstalkLocal::StudyMarkDue(Night, Act, Clock(), Fp->X, Fp->Z); return true; } // (STUDY-20261205: at its act's clock)
 			// STUDY-20261205 (N-74a, s47.study.OneGate): a night something else has already studied the player reads no new mark, nor a
-			// night within two of the last one logged (MarkSpaced)
-			if (Places && !S47UfoTropes::StudyTaken(Night) && S47UfoTropes::MarkSpaced(Night) && Places->LatestPencil(Pen.At, Pen.MarkNight))
+			// night within two of the last one logged (MarkSpaced); N-76: nor the night after a dark one
+			if (Places && !bDarkBefore && !S47UfoTropes::StudyTaken(Night) && S47UfoTropes::MarkSpaced(Night) && Places->LatestPencil(Pen.At, Pen.MarkNight))
 			{
 				const TArray<FS47HiveEmission>& Em = S47Hive::TonightEmissions();
 				const int32 Fi = S47Crosstalk::FirstLandEmission(Em, Night, [&H, Night](FName X) { const FS47Happenings::FLead& L2 = H.Lead(); return LandHappening(X) && !(L2.IsSet() && L2.Night == Night && L2.Kind == X.ToString()); });
 				bPen = Em.IsValidIndex(Fi) && Em[Fi].ActId == Act;
 			}
 		}
-		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot, S47Hive::PlaceMemoryOn() ? &S47Hive::PlaceNightsBefore : nullptr, bPen ? &Pen : nullptr); // (FELT-0212)
+		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot, S47Hive::PlaceMemoryOn() && !bDarkBefore ? &S47Hive::PlaceNightsBefore : nullptr, bPen ? &Pen : nullptr); // (FELT-0212)
 		if (bPen && Pen.HitM >= 0.)
 		{
 			if (Places) Places->FreezePencil(Night, A, Id);
