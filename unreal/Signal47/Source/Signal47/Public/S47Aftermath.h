@@ -140,7 +140,7 @@ public:
  void BodyDevSet(double NearClock,double CoffeeTill,double Slept){if(NearClock>=0)NearShakeAt=NearClock;if(CoffeeTill>=0)CoffeeUntil=CoffeeTill;if(Slept>=0){SleptAt=Slept;bLegacyHands=false;}}
  double TakenClock() const{return LastTaken;}
 private:
- double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0;
+ double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0,GazeLoadAt=0; // N-62: the gaze records looked at so far, and the load (FPlatformTime)
  FString ShakeWhy;
  // a save from before N-62 with a taking in it (lastTaken, no sleptAt): slept since (SleptAt just past it), and saved as it came
  bool bLegacyHands=false;

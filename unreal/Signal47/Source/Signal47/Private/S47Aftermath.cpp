@@ -143,9 +143,8 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  // an older save's taking (no sleptAt written beside it): the hands count as slept since, so no shake comes back from before N-62
  bLegacyHands=LastTaken>0&&!(Saved.IsValid()&&Saved->HasField(TEXT("sleptAt")));
  if(bLegacyHands)SleptAt=LastTaken+1.;
- LastAwake=LastCups=-1;GazeSeenTo=FPlatformTime::Seconds();ShakeWhy.Empty();S47Body::SetShake(0);
- // the gaze check's keyed watchers still open from the game before the load are dropped quietly: their ends are not this game's meetings
- S47Gaze::ClosePrefix(TEXT(""),true);
+ LastAwake=LastCups=-1;GazeSeenTo=GazeLoadAt=FPlatformTime::Seconds();ShakeWhy.Empty();S47Body::SetShake(0);
+ // (a gaze watch opened before this load is not this game's meeting: StepBody asks its BeganAt against GazeLoadAt)
  // Only a lift that goes with a cow still planned: a lift under way without her plan is nothing.
  Lift.Begin(CowFrom>0&&!bCowOut?S47J::Obj(Saved,TEXT("lift")):S47J::FObj());
 }
@@ -302,6 +301,7 @@ void FS47Aftermath::StepBody(double Clock)
  {
   if(!(R.EndedAt>GazeSeenTo))continue;
   Newest=FMath::Max(Newest,R.EndedAt);
+  if(!(R.BeganAt>=GazeLoadAt))continue; // begun before the load (or with no start): not this game's
   if(S47Body::On()&&S47Body::NearMeeting(R.Kind,R.Verdict==S47Gaze::EVerdict::Seen,R.Dist))NoteNearMeeting(Clock,R.Id,R.Dist);
  }
  GazeSeenTo=Newest;
