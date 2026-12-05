@@ -1,6 +1,7 @@
 // MISSION-ALDERETE-20261115: «Signalet ved Alderete» played through from the ordinary Freeform start (S47MissionAldereteTest.h).
 #include "S47MissionAldereteTest.h"
 #include "S47Mission.h"
+#include "S47CaseFieldTest.h"
 #include "S47MissionAlderete.h"
 #include "S47MissionMine.h"
 #include "S47FarmScares.h"
@@ -513,11 +514,52 @@ namespace S47MissionAldTest
   Wait(TEXT("E end"),[](US47Main* M){return Far(M)->State().Active.IsEmpty();},4);
  }
 
+ // Follow the routine card's production pointing, integration, five-point scan and OPS filing.
+ // Instrument settings and placement are controlled inputs. No recorded sample or original is injected.
+ bool BeginNight3Recording(US47Main* M,int32 Index)
+ {
+  auto& F=*M->Freeform;
+  if(!F.SelectJob(Index))return false;
+  const auto* Profile=F.ConsoleProfile();
+  if(!Profile)return false;
+  auto& Rx=M->Story->Rx;
+  Rx.Frequency=Profile->F;
+  Rx.Azimuth=(Profile->Az[0]+Profile->Az[1])*.5;
+  Rx.Gain=(Profile->Gain[0]+Profile->Gain[1])*.5;
+  Rx.Bandwidth=(Profile->Bw[0]+Profile->Bw[1])*.5;
+  if(!F.PointSelected())return false;
+  F.OpenTracking();
+  return true;
+ }
+ bool FileNight3Recording(US47Main* M)
+ {
+  using Stage=FS47FreeformSession::EJobStage;
+  auto& F=*M->Freeform;
+  M->UI->Close(true);
+  const auto* J=F.CurrentJob();
+  if(!J)return false;
+  if(J->Stage==Stage::Pointed)
+  {
+   F.AcquireSky();
+   F.StartAcquisition();
+  }
+  else if(J->Stage==Stage::Integrating)
+  {
+   if(F.CrossWaiting())F.AutoCross();
+   F.HoldGainLikePlayer();
+  }
+  else if(J->Stage==Stage::Chart&&F.PrinterProgress()>=1.)F.CollectChart();
+  else if(J->Stage==Stage::Recorded)return F.RegisterComparison(TEXT("normal"));
+  return false;
+ }
  void Night3Reproduction(US47Main* M,double Now)
  {
   static double Started=-1,At=0;
-  static int32 Step=0;
-  static FString MainLead;
+  static int32 Step=0,ReferenceBudget=0;
+  static FString MainLead,DayId,NightId;
+  static const bool WithReference=FParse::Param(FCommandLine::Get(),TEXT("S47Day3Reference"));
+  static const bool DirectDusk=FParse::Param(FCommandLine::Get(),TEXT("S47Day3Dusk"));
+  const bool DayTest=WithReference||DirectDusk;
   if(Step<0)return;
   const auto FinishNight3=[](bool bPass,const TCHAR* What)
   {
@@ -526,7 +568,7 @@ namespace S47MissionAldTest
    FPlatformMisc::RequestExitWithStatus(false,bPass?0:1);
   };
   if(Started<0)Started=Now;
-  if(Now-Started>230){FinishNight3(false,*FString::Printf(TEXT("Timeout at stage %d"),Step));return;}
+  if(Now-Started>(WithReference?540.:230.)){FinishNight3(false,*FString::Printf(TEXT("Timeout at stage %d: %s"),Step,M->Freeform?*M->Freeform->NextAction():TEXT("no session")));return;}
   if(!M->IsFreeform()||!M->Freeform||!M->Freeform->Active()||M->Mode!=US47Main::EMode::Play)return;
   auto& F=*M->Freeform;
   const auto* Wash=FS47Places::Def(TEXT("windmill"));
@@ -544,7 +586,7 @@ namespace S47MissionAldTest
    auto Director=S47J::Obj(Session,TEXT("director"));
    if(!Session||!Director){FinishNight3(false,TEXT("Missing Freeform save state"));return;}
    S47J::Set(Session,TEXT("tutorial"),0);
-   S47J::Set(Session,TEXT("clock"),ClockAt(3,20.)-6.);
+   S47J::Set(Session,TEXT("clock"),DayTest?ClockAt(3,13.):ClockAt(3,20.)-6.);
    S47J::Set(Session,TEXT("jobSeed"),4701987);
    FS47MissionState Alderete;Alderete.Phase=TEXT("done");Alderete.ReportLevel=1;Alderete.ReportNight=2;
    S47J::Set(Director,TEXT("missions"),Alderete.Save());
@@ -567,6 +609,93 @@ namespace S47MissionAldTest
   {
    M->UI->Close(true);InRoom(M);
    if(M->FieldRadio->Channel()!=2){FinishNight3(false,TEXT("The fixture walkie did not restore channel 2"));return;}
+   if(!DayTest){Step=2;At=Now;return;}
+   if(F.Day()!=3||F.DayThreeReference()||F.CanStartDayThreeReference())
+   {FinishNight3(false,TEXT("Expected day 3 before the first paid result"));return;}
+   if(DirectDusk){Step=15;return;}
+   const int32 Survey=F.Jobs().IndexOfByPredicate([&F](const FS47FreeformSession::FJob& J)
+   {return J.Day==3&&F.DaySurveyCard(J)&&J.Source!=1&&!F.EveningGated(J)&&J.Stage==FS47FreeformSession::EJobStage::New;});
+   if(Survey<0||!BeginNight3Recording(M,Survey))
+   {FinishNight3(false,TEXT("No available routine daytime survey to work"));return;}
+   Step=11;return;
+  }
+  if(Step==11)
+  {
+   if(!FileNight3Recording(M))return;
+   M->UI->Close(true);F.OpenOperationsAt(0);At=Now;Step=19;return;
+  }
+  if(Step==19)
+  {
+   if(Now-At<.5)return;
+   const double Opens=F.DayThreeReferenceOpens();
+   if(Opens>F.Clock())
+   {
+    const FString Label=FString::Printf(TEXT("Optional 3C 286 daylight baseline / wait to %s and review consequences"),*FS47FreeformCases::Clock(Opens));
+    if(!FS47CaseFieldTest::ClickVisibleButton(M,Label)){FinishNight3(false,*Label);return;}
+    UE_LOG(LogTemp,Display,TEXT("S47 Night3 visible choice after first survey: %s (%.1f real s from test start)"),*Label,Now-Started);
+    At=Now;Step=20;return;
+   }
+   Step=21;
+  }
+  if(Step==20)
+  {
+   if(Now-At<.5)return;
+   if(!FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Wait until the stated time"))){FinishNight3(false,TEXT("Missing confirmed survey window"));return;}
+   M->UI->Close(true);F.OpenOperationsAt(0);At=Now;Step=21;return;
+  }
+  if(Step==21)
+  {
+   if(Now-At<.5)return;
+   const FString Label=TEXT("Record a daylight baseline on 3C 286 for tonight / unpaid");
+   ReferenceBudget=F.Budget();
+   if(!F.CanStartDayThreeReference()||!FS47CaseFieldTest::ClickVisibleButton(M,Label)||!F.CurrentJob())
+   {FinishNight3(false,TEXT("No usable OPS choice for the daylight original"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 visible choice: %s"),*Label);
+   M->UI->Close(true);
+   DayId=F.CurrentJob()->Id;
+   if(!BeginNight3Recording(M,F.SelectedJob()))
+   {FinishNight3(false,TEXT("Could not point the array for the optional daytime reference"));return;}
+   Step=12;return;
+  }
+  if(Step==12)
+  {
+   if(!FileNight3Recording(M))return;
+   const auto* Original=F.DayThreeReference();
+   if(!Original||Original->Id!=DayId||Original->PaidAmount>0||F.Budget()!=ReferenceBudget)
+   {FinishNight3(false,*FString::Printf(TEXT("Daylight filing: expected %s, got %s, pay %d, cash $%d -> $%d"),*DayId,Original?*Original->Id:TEXT("no original"),Original?Original->PaidAmount:-1,ReferenceBudget,F.Budget()));return;}
+   FString Error;const auto Slot=M->Flow->WriteSave(TEXT("manual"),1,Error);
+   if(!Slot){FinishNight3(false,*Error);return;}
+   Step=14;M->Flow->OpenSave(*Slot);return;
+  }
+  if(Step==14)
+  {
+   if(!F.DayThreeReference()||F.DayThreeReference()->Id!=DayId||F.CanStartDayThreeReference())
+   {FinishNight3(false,TEXT("Daytime Continue lost or reoffered the original"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS day route: worked a paid survey and retained %s on Continue"),*DayId);
+   M->UI->Close(true);InRoom(M);Step=15;return;
+  }
+  if(Step==15)
+  {
+   M->UI->Close(true);F.OpenOperationsAt(0);Step=17;At=Now;return;
+  }
+  if(Step==17)
+  {
+   if(Now-At<.3)return;
+   if(!FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Wait until dusk / review time and equipment first")))
+   {FinishNight3(false,TEXT("OPS has no usable wait-until-dusk button"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 visible choice: Wait until dusk / review time and equipment first (%.1f s since fixture start)"),Now-Started);
+   Step=18;At=Now;return;
+  }
+  if(Step==18)
+  {
+   if(Now-At<.3)return;
+   const double Dusk=F.DuskWaitAt(F.Clock(),F.Day());
+   if(!FS47CaseFieldTest::ClickVisibleButton(M,TEXT("Wait until the stated time"))||F.Clock()<Dusk-1.)
+   {FinishNight3(false,*FString::Printf(TEXT("OPS dusk wait failed: %s"),*F.FeedbackText()));return;}
+   if(DirectDusk&&(F.DayThreeReference()||F.CanStartDayThreeReference()))
+   {FinishNight3(false,TEXT("Skipping daylight awarded a reference or evening repeat"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS dusk: %s"),WithReference?TEXT("daylight original carried"):TEXT("directly from day work, no original"));
+   AdvanceTo(M,ClockAt(3,20.)-6.);
    Step=2;At=Now;return;
   }
   FS47MapView Map;
@@ -600,6 +729,32 @@ namespace S47MissionAldTest
    }
    if(Lead.Full!=MainLead){FinishNight3(false,TEXT("Continue changed the main lead"));return;}
    UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS Continue: same map bearing and main lead; line shack remains a side lead"));
+   if(WithReference)
+   {
+    ReferenceBudget=F.Budget();
+    M->UI->Close(true);F.OpenOperationsAt(0);At=Now;Step=22;return;
+   }
+   M->World->Enter(TEXT("road"));Step=5;return;
+  }
+  if(Step==22)
+  {
+    if(Now-At<.5)return;
+    const FString Label=TEXT("Repeat the daylight 3C 286 reading for the night log / unpaid");
+    if(!F.CanStartDayThreeReference()||!FS47CaseFieldTest::ClickVisibleButton(M,Label)||!F.CurrentJob())
+    {FinishNight3(false,TEXT("Evening repeat unavailable despite registered daytime reference"));return;}
+    UE_LOG(LogTemp,Display,TEXT("S47 Night3 visible choice: %s"),*Label);
+    M->UI->Close(true);
+    NightId=F.CurrentJob()->Id;
+    if(!BeginNight3Recording(M,F.SelectedJob()))
+    {FinishNight3(false,TEXT("Could not point array for the evening repeat"));return;}
+    Step=16;return;
+  }
+  if(Step==16)
+  {
+   if(!FileNight3Recording(M))return;
+   if(!F.DayThreeReference(true)||F.DayThreeReference(true)->Id!=NightId||NightId==DayId||F.Budget()!=ReferenceBudget)
+   {FinishNight3(false,TEXT("No separate measured evening original"));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS evening repeat: %s alongside %s"),*NightId,*DayId);
    M->World->Enter(TEXT("road"));Step=5;return;
   }
   if(Step==5)
@@ -637,12 +792,28 @@ namespace S47MissionAldTest
   {
    const auto* Sheet=F.NightLog->Sheets().FindByPredicate([](const FS47NightLog::FSheet& Log){return Log.Night==3;});
    if(!Sheet)return;
+   if(DayTest&&(!Sheet->Page.Contains(TEXT("LANDING FIELD RECORD"))||Sheet->Page.Contains(TEXT("3C 286 RECEIVER CHECK"))!=WithReference
+      ||(WithReference&&(!Sheet->Page.Contains(DayId)||!Sheet->Page.Contains(NightId)||!Sheet->Page.Contains(TEXT("Pointing response"))))))
+   {FinishNight3(false,*FString::Printf(TEXT("Night report does not match the chosen daylight route: %s"),*Sheet->Page));return;}
+   if(WithReference)
+   {
+    const bool bCompared=Sheet->Page.Contains(TEXT("reproduced its daylight response"))||Sheet->Page.Contains(TEXT("percentage points"));
+    if(!bCompared){FinishNight3(false,*FString::Printf(TEXT("The paired original readings failed to compare: %s"),*Sheet->Page));return;}
+    UE_LOG(LogTemp,Display,TEXT("S47 Night3 report comparison: %s"),*F.NightLog->DayThreeReceiverCheck());
+   }
    if(!F.HasFinding(Finding)||!Sheet->Facts.ContainsByPredicate([](const FS47NightLog::FLine& Line){return Line.Text.Contains(TEXT("scorched ring"));})||!F.NightLog->Send(3))
    {FinishNight3(false,TEXT("The retuned bearing did not reach the field record and SARO report"));return;}
    AdvanceTo(M,ClockAt(3,8.)+240.);Step=9;return;
   }
-  if(F.NightLog->Sheets().ContainsByPredicate([](const FS47NightLog::FSheet& Log){return Log.Night==3&&Log.Read>=0.;}))
-   FinishNight3(true,TEXT("Radio retry, same lead on Continue, field inspection, and Ward receipt on return"));
+  const auto* Read=F.NightLog->Sheets().FindByPredicate([](const FS47NightLog::FSheet& Log){return Log.Night==3&&Log.Read>=0.;});
+  if(!Read)return;
+  if(DayTest)
+  {
+   if(!Read->Remark.Contains(WithReference?TEXT("both 3C 286 originals"):TEXT("the four ground marks")))
+   {FinishNight3(false,*FString::Printf(TEXT("Ward receipt disagrees with route: %s"),*Read->Remark));return;}
+   UE_LOG(LogTemp,Display,TEXT("S47 Night3 PASS Ward read the %s report: %s"),WithReference?TEXT("two-original"):TEXT("field-only"),*Read->Remark);
+  }
+  FinishNight3(true,WithReference?TEXT("daylight reference, evening comparison, original IDs and Ward receipt"):DirectDusk?TEXT("direct dusk, field-only report and Ward receipt"):TEXT("Radio retry, same lead on Continue, field inspection, and Ward receipt on return"));
  }
 }
 

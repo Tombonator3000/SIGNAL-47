@@ -6024,6 +6024,11 @@ void FS47Happenings::UseSite(const FString& Kind)
   if(GeigerBuilt())PanelRows.Add(S47Kit::Text(TEXT("COUNTER / It climbs from the edge of the ring and pegs in the middle.")));
   const FString Key=FString::Printf(TEXT("lights_trace_landing_d%d"),S->Night);
   if(!F->HasFinding(Key))F->RecordEvidence(Key,FString::Printf(TEXT("A scorched ring with four marks pressed into it out by %s, dead insects and burnt brush inside it and nothing touched outside."),*S->Title));
+  if(F->NightLog && F->Clock() >= FS47NightLog::DuskOf(3) && F->Clock() < FS47NightLog::SixOf(3))
+  {
+   const FString Check = F->NightLog->DayThreeReceiverCheck();
+   if(!Check.IsEmpty()) PanelRows.Add(S47Kit::Text(Check));
+  }
   // Found: its bearing from SARO is exact now, and on the map.
   {double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);S->Az=S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,S->X,S->Z));S->Spread=4;S->bKnown=true;}
   Deed(FString::Printf(TEXT("You found the scorched ring out by %s."),*S->Title));
