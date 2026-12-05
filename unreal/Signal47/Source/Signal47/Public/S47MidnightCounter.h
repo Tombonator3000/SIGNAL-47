@@ -14,7 +14,10 @@ enum class ES47MidnightAction : uint8
 	Refuse,
 	Shoot,
 	InspectPacket,
-	HoldPacket
+	HoldPacket,
+	CheckFace,
+	CheckClothes,
+	CheckTurn
 };
 
 enum class ES47MapPacket : uint8 { None, WithReceipt, WithoutReceipt };
@@ -43,11 +46,15 @@ public:
 	ES47MapPacket MapPacket() const;
 	int32 SalesCents() const { return TillCents; }
 	int32 QuotaCents() const { return TargetCents; }
+	// Identity on the presented fuel card. The person at the till may look different.
 	int32 Appearance() const;
+	int32 ObservedAppearance() const;
+	bool TurnsAwayFromDoor() const;
 	int32 ObservedTagIndex() const;
 	static FString TagShape(int32 TagIndex);
 	static FString TagStamp(int32 TagIndex);
 	FString CustomerName() const;
+	FString FirstCustomerHint(bool bViewedRecord) const;
 	int32 NextProduct() const;
 	FString NextProductName() const;
 	FString Summary() const;
@@ -57,7 +64,9 @@ public:
 	bool IsDeceased(int32 Index) const;
 	const TArray<FString>& ClosedAccounts() const { return Closed; }
 	FString RegistrySummary() const;
-	FString PresentedCard() const;
+	FString PresentedCard(bool bPrinted = false) const;
+	bool SealInterrupted() const;
+	FString SealUnderLamp() const;
 	bool HasReadCard() const { return bReadCard; }
 	const FString& LatestDetail() const { return LastDetail; }
 	bool PullAccount(int32 Index);
@@ -72,6 +81,9 @@ private:
 		int32 AccountIndex = 0;
 		int32 CopyIndex = 0;
 		uint8 Discrepancies = 0;
+		bool bSwappedClothes = false;
+		bool bWrongTurn = false;
+		bool bAskedToTurn = false;
 		TArray<int32> Products;
 		bool bServed = false;
 		bool bShot = false;
@@ -92,6 +104,7 @@ private:
 	int32 SubtotalCents = 0;
 	bool bAtCounter = false;
 	bool bReadCard = false;
+	bool bCheckedDriver = false;
 	bool bUsedFile = false;
 	FString LastDetail;
 };
