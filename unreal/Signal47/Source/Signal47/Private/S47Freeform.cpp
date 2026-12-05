@@ -64,6 +64,7 @@
 #include "S47Openings.h"
 #include "S47Outfit.h"
 #include "S47Places.h"
+#include "S47DreadPrinter.h"
 #include "S47LoopLedger.h"
 #include "S47LoopWeek1.h" // LOOP-SIMPLE-20261124: the mid-week sheet's switch in the self test
 #include "S47Script.h"
@@ -2778,6 +2779,7 @@ void FS47FreeformSession::RecordEvidence(const FString& Id,const FString& Text)
   const FString Kind=S47CloseEncounter::RecordLine(S47CloseEncounter::OfRecord(Id));
   D.Page=D.Stamp+TEXT("\n\nOBSERVATION\n")+Text+(Kind.IsEmpty()?FString():TEXT("\n\nCLASSIFICATION\n")+Kind)+TEXT("\n\nInterpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");D.Transcript=D.Page;
   M->Story->AddDoc(D);
+  if(bField)S47DreadPrinter::NoteRecord(M,Id,D.Title,Text); // N-65 (s47.dread.PrinterNotes): the printer may type it back on a later night
  }
  OpenCaseFor(Id);
  // CASES-WARD-20261124 (s47.loop.SimpleCases): a finding that fits a question is a piece brought to it. THE REPEATED INTERVAL (line 0)
