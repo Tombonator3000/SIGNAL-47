@@ -1,4 +1,5 @@
 #include "S47ShedGlow.h"
+#include "S47Atmos.h"
 #include "S47FarmBuildings.h"
 #include "S47FarmShedDoor.h"
 #include "S47FarmWorld.h"
@@ -115,7 +116,8 @@ void FS47ShedGlow::Acquire()
  bHolding=true;
  // The massive light holds the same values when it is up; it goes first, and nothing here is taken back from under it.
  if(FS47OutsideLight::AnyShown())return;
- Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),S47ShedGlowLocal::CvAirStart.GetValueOnGameThread());
+ if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("shed glow"),S47ShedGlowLocal::CvAirStart.GetValueOnGameThread(),this);
+ else Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),S47ShedGlowLocal::CvAirStart.GetValueOnGameThread());
  if(GS47FloodFogDistance<0&&S47ShedGlowLocal::CvFogDistance.GetValueOnGameThread()>0)
  {
   GS47FloodFogDistance=S47ShedGlowLocal::CvFogDistance.GetValueOnGameThread();GS47FloodFogPhase=.3f;bFogAsked=true;
@@ -128,6 +130,7 @@ void FS47ShedGlow::Release()
 {
  if(!bHolding)return;
  bHolding=false;
+ S47Atmos::ReleaseStart(TEXT("shed glow"),this);
  for(const FHeld& H:HeldCvars)if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(*H.Name))V->Set(H.Was,ECVF_SetByGameOverride);
  HeldCvars.Reset();
  if(bFogAsked){GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;bFogAsked=false;if(M&&M->Web)M->Web->RefreshFog();}
@@ -151,6 +154,11 @@ void FS47ShedGlow::Step(double Dt,const FLevel& Want,bool bDoorGone)
  if(!bWant){if(bLit)Off();return;}
  if(!EnsureParts())return;
  if(!bLit){bLit=true;Acquire();}
+ if(S47Atmos::StartOwnerOn())
+ {
+  if(!FS47OutsideLight::AnyShown())S47Atmos::ClaimStart(TEXT("shed glow"),CvAirStart.GetValueOnGameThread(),this);
+  else S47Atmos::ReleaseStart(TEXT("shed glow"),this);
+ }
  const FString Area=M->Web->Area();
  const auto At=[&](double X,double Y,double Up){return S47Three::ToUE(S47FarmWorld::RoadToArea(Area,RoadOf(X,Y,Up)));};
  // Not steady: it breathes, and now and then it nearly goes.
@@ -221,7 +229,7 @@ void FS47ShedGlow::Stop()
   if(auto* C=Spill.Get())C->DestroyComponent();
   if(auto* F=Air.Get())F->DestroyComponent();
  }
- else{bLit=false;bOmen=false;HeldCvars.Reset();bHolding=false;if(bFogAsked){GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;bFogAsked=false;}}
+ else{bLit=false;bOmen=false;HeldCvars.Reset();bHolding=false;S47Atmos::ReleaseStart(TEXT("shed glow"),this);if(bFogAsked){GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;bFogAsked=false;}}
  Inner.Reset();Low.Reset();Spill.Reset();SpillMid.Reset();Air.Reset();bPartsTried=false;
 }
 

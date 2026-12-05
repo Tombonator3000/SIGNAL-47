@@ -172,7 +172,8 @@ void FS47OutsideLight::Acquire(const FFrame& Frame)
 {
  const FVector& Aim=Frame.Aim;
  ++ShownNow;
- Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),CvAirStart.GetValueOnGameThread());
+ if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("outside light"),CvAirStart.GetValueOnGameThread(),this);
+ else Hold(TEXT("r.LocalFogVolume.GlobalStartDistance"),CvAirStart.GetValueOnGameThread());
  if(M->Web&&M->Web->GetGraphicsSettings().Fog==2)
  {
   if(CvGridPixel.GetValueOnGameThread()>0)Hold(TEXT("r.VolumetricFog.GridPixelSize"),float(CvGridPixel.GetValueOnGameThread()));
@@ -201,6 +202,7 @@ void FS47OutsideLight::Acquire(const FFrame& Frame)
 
 void FS47OutsideLight::Release()
 {
+ S47Atmos::ReleaseStart(TEXT("outside light"),this);
  for(const FHeld& H:HeldCvars)if(IConsoleVariable* V=IConsoleManager::Get().FindConsoleVariable(*H.Name))V->Set(H.Was,ECVF_SetByGameOverride);
  HeldCvars.Reset();
  ShownNow=FMath::Max(0,ShownNow-1);
@@ -358,6 +360,7 @@ void FS47OutsideLight::Show(const FFrame& Frame)
   bShown=true;
   Acquire(Frame);
  }
+ else if(S47Atmos::StartOwnerOn())S47Atmos::ClaimStart(TEXT("outside light"),CvAirStart.GetValueOnGameThread(),this);
  USpotLightComponent* L=Spot.Get();
  const FVector FromUE=S47Three::ToUE(Frame.From),AimUE=S47Three::ToUE(Frame.Aim);
  const float Reach=float(FVector::Dist(FromUE,AimUE)+2500.);
@@ -421,7 +424,12 @@ void FS47OutsideLight::Stop()
   if(auto* C=Halo.Get())C->DestroyComponent();
   if(auto* C=Dust.Get())C->DestroyComponent();
  }
- else{bShown=false;GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;}
+ else
+ {
+  if(bShown)ShownNow=FMath::Max(0,ShownNow-1);
+  bShown=false;GS47FloodFogDistance=-1.f;GS47FloodFogPhase=-1.f;
+  S47Atmos::ReleaseStart(TEXT("outside light"),this);
+ }
  Spot.Reset();Air.Reset();Core.Reset();Halo.Reset();Dust.Reset();CoreMid.Reset();HaloMid.Reset();DustMid.Reset();
  DustSeed.Reset();DustMoved.Reset();DustLit.Reset();HeldCvars.Reset();Doused.Reset();bPartsTried=false;bPowerCut=false;bFogAsked=false;bDoused=false;
 }

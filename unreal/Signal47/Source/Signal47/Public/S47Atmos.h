@@ -5,6 +5,7 @@
 class AS47Web;
 class UExponentialHeightFogComponent;
 class ULightComponent;
+class USceneComponent;
 class UWorld;
 
 // ATMOS-20261119 (Tom 19 Nov: «definer natthaze», «heat haze om dagen ute når det er varmt», «la solnedgang gå litt saktere»).
@@ -64,7 +65,7 @@ namespace S47Atmos
 	 *  and a few more in the lowest hollows within some 150 m. Lit only through the volumetric fog (the moon, the lamps, the flashlight, the
 	 *  headlights), no glow of its own; in after dusk and out before dawn (as the pockets), outside only, Fog Standard/High only; its
 	 *  height falloff keeps it metres deep, so the sky and the stars are left as they are. Each frame from UpdateNativeFog. */
-	SIGNAL47_API void StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed);
+	SIGNAL47_API void StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed, const FString& Area);
 	/** FOG-MORE4 s47.fog.PocketMask (1, default): UE 5.8 multiplies a local fog volume's radial and height coverages
 	 *  (LocalFogVolumeCommon.ush:271-273, VolumetricFog.usf:264-266), so a volume with one mode at 0 (or very thin) draws nothing (or a few
 	 *  percent of what was designed). With the switch on, a height-designed volume gets this radial extinction as its mask (its coverage
@@ -121,6 +122,30 @@ namespace S47Atmos
 	/** The pocket's strength drawn now, 0 to 1 (logs and tests). */
 	SIGNAL47_API float HorrorPocketNow();
 	SIGNAL47_API bool HorrorPocketSelfTest(TArray<FString>& Lines);
+	// ---- WINDSCREEN-FOG-20261205 (Tom, d278: the headlights lit the ground fog into a white wall in front of the windscreen) ----
+	/** A: s47.fog.GroundHeadTame (1). The truck's headlights' volumetric scattering times this (pure): Lerp(1, .2, GroundK) with the
+	 *  switch on, 1 with it off. */
+	SIGNAL47_API float GroundHeadMul(bool bOn, float GroundK);
+	/** A (pure): whether the truck's headlights lose their air pocket and their lamp-lift gain (gain 1): the switch on and GroundK over .05. */
+	SIGNAL47_API bool GroundHeadNoPocket(bool bOn, float GroundK);
+	/** A, now: GroundHeadNoPocket with the switch and the ground fog as they are (S47LampLift asks it). */
+	SIGNAL47_API bool GroundHeadTamed();
+	/** B: s47.fog.StartOwner (1): r.LocalFogVolume.GlobalStartDistance has one writer. Each system that wants the local fog near the eye
+	 *  claims a distance under its own key and releases it when done. The shortest request can lower the existing engine value.
+	 *  An explicit higher-priority engine override still wins. At 0, use the original writers for comparisons. */
+	SIGNAL47_API bool StartOwnerOn();
+	SIGNAL47_API void ClaimStart(const TCHAR* Key, float Cm, const void* Instance = nullptr);
+	SIGNAL47_API void ReleaseStart(const TCHAR* Key, const void* Instance = nullptr);
+	/** B (pure): the distance the claims give, min(claims, 1000); 1000 with none. */
+	SIGNAL47_API float StartFromClaims(const TArray<float>& Claims);
+	/** B: once a frame (after the ground fog's step): writes the claims' distance if it changed. */
+	SIGNAL47_API void StepStart();
+	SIGNAL47_API void ResetStart();
+	/** C: s47.fog.GroundSmooth (1) (pure): the ground fog's floor one step on toward Want (Unreal cm): taken at once only when the eye
+	 *  moved more than 50 m in one step or the area changed (bOutSnapped then), else at most .75 m a second. */
+	SIGNAL47_API double GroundFloorStep(double Floor, double Want, double Dt, double EyeStepCm, bool bAreaChanged, bool& bOutSnapped);
+	/** C: components (with everything attached under them) the ground fog's rays go through: the trucks and their cabs (S47Truck). */
+	SIGNAL47_API void AddGroundIgnore(USceneComponent* Root);
 	/** Self-test lines (S47SelfTest): the pure parts. */
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

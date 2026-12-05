@@ -1,6 +1,7 @@
 // LIGHT-ROOMS-20261203: see S47NightLights.h.
 #include "S47NightLights.h"
 #include "S47Aftermath.h"
+#include "S47Atmos.h"
 #include "S47Audio.h"
 #include "S47Dread30.h"
 #include "S47Flow.h"
@@ -291,6 +292,7 @@ struct FS47NightLightsState
 void AS47Web::EndPlay(const EEndPlayReason::Type Reason)
 {
 	if (NightLightsState) NightLightsState->ReleaseHold(); // LIGHT-ROOMS-20261203
+	S47Atmos::ResetStart();
 	Super::EndPlay(Reason);
 }
 
