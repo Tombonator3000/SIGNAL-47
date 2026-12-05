@@ -1257,6 +1257,7 @@ static TArray<S47AlienAgenda::FFollow> FollowsFromStudy(const TArray<S47Dossier:
  for (const S47Dossier::FStudy& S : Log)
  {
   if (!S.bAt) continue;
+  if (FVector2D::Distance(FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z), FVector2D(S.RoadX, S.RoadZ)) < 400.) continue; // at SARO itself is no place to leave over
   S47AlienAgenda::FFollow F; F.Night = S.Night; F.Clock = S.Clock; F.Place = S.Place;
   F.Deg = FS47Places::AzimuthOf(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z, S.RoadX, S.RoadZ);
   F.DistM = FVector2D::Distance(FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z), FVector2D(S.RoadX, S.RoadZ));
@@ -1270,7 +1271,7 @@ double FS47SkyVisitors::LeaveBearingNow(bool bFreeze)
  if (LeaveDeg >= 0.) return LeaveDeg;
  const TArray<S47AlienAgenda::FFollow> Fs = FollowsFromStudy(S47UfoTropes::Routes().Study);
  const double Deg = S47AlienAgenda::LeaveBearingFor(Fs, S47AlienAgenda::LeaveBearing);
- if (bFreeze && Fs.Num() >= S47AlienAgenda::LeaveMinFollows) LeaveDeg = Deg;
+ if (bFreeze) LeaveDeg = Deg; // frozen even when it is the 305 fallback
  return Deg;
 }
 bool FS47SkyVisitors::StartAgendaShow(int32 InShow, bool bDev, FVector* OutAim)
@@ -1506,7 +1507,7 @@ void FS47SkyVisitors::StepFormation(double Dt)
      M->Web->PointDishes(LeaveDegNow, 30., 6.);
      UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale at %.2f h, player %s; the power %s, the array turns by itself to %03d%s, hang +%.0f s"), Night, H,
       bAtSaroOut ? TEXT("out at SARO") : *FString::Printf(TEXT("in %s"), *M->World->Area), bCut ? TEXT("goes") : TEXT("was out already"), S47AlienAgenda::NoFortySevenDeg(LeaveDegNow),
-      LeaveDeg >= 0. ? *FString::Printf(TEXT(" (the place they followed most, %d follows)"), FollowsFromStudy(S47UfoTropes::Routes().Study).Num()) : TEXT(""), Formation.ShowHold);
+      (S47Tension::LeaveYoursOn() && FollowsFromStudy(S47UfoTropes::Routes().Study).Num() >= S47AlienAgenda::LeaveMinFollows) ? *FString::Printf(TEXT(" (the place they followed most, %d follows)"), FollowsFromStudy(S47UfoTropes::Routes().Study).Num()) : TEXT(""), Formation.ShowHold);
     }
    }
   }

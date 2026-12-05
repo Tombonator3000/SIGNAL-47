@@ -232,6 +232,7 @@ public:
  // array now, from SARO or the road. bDev (F10): whatever the night and the switches, nothing kept; else the night's own, kept once
  // (LeftNight, ReturnedNight, saved). False: not out where it can be seen from (the area), or a show already up. OutAim: the first light.
  bool StartAgendaShow(int32 InShow,bool bDev,FVector* OutAim=nullptr);
+ double LeaveBearingNow(bool bFreeze=true); // bFreeze false (F10): chosen the same way but not kept
  // The lone high track, the night's 22 percent, now and from where you stand. Only time is asked of it. False: not outdoors in Freeform.
  bool DevHighTrack();
  bool HighTrackOn() const { return FreeformState.Active(); }
@@ -278,7 +279,7 @@ private:
  // N-79 (s47.tension.LeaveYours): the leaving's bearing, chosen at the first use and kept (saved "leaveDeg"; -1 none yet), so that Continue and
  // the coming back (night 36) go the same way. LeaveBearingNow reads the cvar and the follow log; StartAgendaShow and the finale use it.
  double LeaveDeg=-1.;
- double LeaveBearingNow(bool bFreeze=true); // bFreeze false (F10): chosen the same way but not kept
+ // (public: F10 reads what the show used)
  int32 PlainLeftNight=0,PlainReturnedNight=0; // s47.alien.AgendaLeaveShow 0: AGENDA2-20261124's plain passes, once a session, not saved
  // AGENDA2-EYES-AWAY-20261124: one of the low lights seen away from SARO (S47AlienAgenda::EyesAwayNight), on the first of the nine points.
  // Saved: the night one was last shown and the night one is owed to ("eyesShown", "eyesOwed"); the sighting itself is not.

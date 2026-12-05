@@ -795,10 +795,11 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    {const double R=FMath::DegreesToRadians(254.);
     for(int32 I=0;I<4;++I){S47Dossier::FStudy F;F.Night=16+I;F.Clock=(16+I)*86400.+80000.;F.Kind=S47Dossier::EStudy::Lamp;F.bAt=true;F.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(R)*3200.;F.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(R)*3200.;F.Place=TEXT("the place");Log.Add(F);}}
    FVector Aim;const bool bOk=M->SkyVisitors&&M->SkyVisitors->StartAgendaShow(1,true,&Aim);
+   const int32 UsedDeg=bOk?S47AlienAgenda::NoFortySevenDeg(M->SkyVisitors->LeaveBearingNow(false)):0; // what the show used (a frozen one wins), read before the log is set back
    Log=Was;
    if(!bOk){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
    AimAt(Aim);
-   Tell(true,S47Tension::LeaveYoursOn()?TEXT("The lights gather and go out over 254, the place they followed most. Look along the line."):TEXT("s47.tension.LeaveYours is 0: they go out over 305, as before."),8);
+   Tell(true,FString::Printf(TEXT("The lights gather and go out over %03d%s. Look along the line."),UsedDeg,S47Tension::LeaveYoursOn()?TEXT(", by the place they followed most"):TEXT(" (s47.tension.LeaveYours is 0, as before)")),8);
   });
  });
  // FX-LIFT-SKY-20261125: the before and after for pictures; run one of the above, then flip this while it is up (nothing kept)
