@@ -2540,3 +2540,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 4. desember 21:06 Claude: d266 installert (0.9.266), full gate PASS, ALL PASS, selvtest 10143. PassFloor .06 og sveipen Farm pass (T). Nattskift til 16:00 5. des startet; plan i ~/scratch-bm/night-20261204/PLAN.md, første levering N-01 til N-05 skrives.
 
 5. desember kl. 12.51 Codex: d284 (0.9.284, `3bc8c25a4`) installert med 10570 selvtestsjekker, natt 3 og finale bestått i Linux-pakken, og begge fotoveier bestått ved full kvote i Unreal. Alle 328 lagringsfiler identiske. Tilbakeføring d281.
+
+5. desember kl. 15.27 Codex. PROOF-1 på installert d284 fullførte alle 30 netter og besto alle åtte automatkontroller. Uke 4 falt fra 8,3 til 7,9 registrerte hendelser per natt. Finalen holdt 47,054 sekunder, og alle 328 filer under Saved var byteidentiske. Lokalt bevis i `~/scratch-bm/proof30-d284-20261205-xSjgh8`.

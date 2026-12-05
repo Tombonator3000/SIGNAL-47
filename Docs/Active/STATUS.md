@@ -15,7 +15,9 @@ Bygggrunnlag `3bc8c25a4` på `codex/ufo-historie-runde11-20261128`. Flettegaten 
 - **Fotoregistrering:** Enkeltregistrering og `PHOTO PAY` ga samme bevis, Ward-kreditt og utbetaling ved full kvote, også etter Continue.
 - **Finale:** Den pakkede kandidaten målte 47,013 sekunder fra samlet formasjon til avreise, med 47 sekunder i OPS. Continue beholdt fasen, peilingen 305° og strømbruddets frist. Én avreise og én OPS-innføring.
 
-[Plan og reproduksjoner](../Design/World/FreeformEtterforskning/PLAN_20261205.md). Prøvene brukte isolerte profiler og kontrollert start og plassering. Den parkerte 30-nettersprøven står fortsatt som PROOF-1.
+- **30-nettersprøven (PROOF-1):** Kjøringen 5. desember kl. 13.07–15.27 fullførte 30 av 30 netter i en isolert profil. Alle åtte automatkontroller besto. Ingen netter uten registrerte hendelser, ingen dødsfall og begge bortføringer gikk gjennom porten (natt 14 og 16). Ukesaldoene økte med 99, 40, 55 og 30 dollar. Ward lot SARO fortsette på dag 30 (`stays`). Formasjonen holdt 47,054 sekunder og OPS registrerte 47. Alle 328 filer under den installerte pakkens Saved-mapper var byteidentiske. Målet om økning hver uke står åpent etter at registrerte hendelser falt fra 8,3 til 7,9 per natt i uke 4.
+
+[Plan og reproduksjoner](../Design/World/FreeformEtterforskning/PLAN_20261205.md). De avgrensede prøvene brukte isolerte profiler og kontrollert start og plassering.
 
 ## Installert 4. desember: 0.9.266 (d266)
 
