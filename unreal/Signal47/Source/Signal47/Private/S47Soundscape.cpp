@@ -481,7 +481,7 @@ void FS47Soundscape::StepDeadAir(double Dt)
 	if (!DeadAirArmed.Contains(In.Night)) { DeadAirDone.Add(In.Night); return; }
 	if (In.Hour > Slot->Hour + DeadAirLate) { DeadAirDone.Add(In.Night); return; } // (it found no quiet moment: lost tonight)
 	if (S47Dread30::FLedger::Barred(In, In.Night, Beat)) { DeadAirDone.Add(In.Night); return; }
-	if (bDanger || bVoices || AfterHush > 0 || A->InDeadAir() || S47Dread30::Live().HeldOn(In.Night, Beat) > 0 || (M->Stress && M->Stress->Level() > 0.35)) return;
+	if (bDanger || bVoices || AfterHush > 0 || A->InDeadAir() || S47Dread30::Live().HeldOn(In.Night, Beat) > 0 || (M->Stress && M->Stress->LevelWithoutScar() > 0.35)) return; // (N-72: the dark after's scar does not cost the night its dead air)
 	DeadAirDone.Add(In.Night);
 	A->DeadAir(Slot->Seconds);
 	DeadAirLeft = FMath::Clamp(Slot->Seconds, US47Audio::DeadAirMin, US47Audio::DeadAirMax);

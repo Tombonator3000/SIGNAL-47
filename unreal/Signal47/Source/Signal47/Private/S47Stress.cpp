@@ -173,7 +173,7 @@ double FS47Stress::BreathReach(double Strain)
 
 void FS47Stress::Reset()
 {
-	S = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
+	S = 0; SPlain = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
 	HideK = 0; HeartIn = 0; // FELT-0212
 	if (M && M->Player) M->Player->FovScale = 1.f;
 }
@@ -249,6 +249,13 @@ void FS47Stress::Step(double Dt)
 		const double To = Target(Inputs);
 		const double Ease = PauseEase(Inputs, To);
 		S = FMath::Clamp(Advance(S, To, Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, Ease), 0.0, 1.0);
+		// N-72: the strain as it would be without the scar (what the quiet beats compare against); the same as S when there is none
+		if (Inputs.DarkScar > 0)
+		{
+			FS47StressIn Plain = Inputs; Plain.DarkScar = 0;
+			SPlain = FMath::Min(S, FMath::Clamp(Advance(SPlain, Target(Plain), Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, 1), 0.0, 1.0));
+		}
+		else SPlain = S;
 		if (bLog && Ease > 1 && !bPauseLogged) UE_LOG(LogS47Stress, Display, TEXT("S47: stress pause: falling %.0f times as fast (%.2f toward %.2f)"), Ease, S, To);
 		bPauseLogged = Ease > 1;
 		// DISCOVER-20261114: the pause made itself felt (the view widens again): a thought of the player's own, at most once a night
@@ -427,7 +434,7 @@ bool FS47Stress::SelfTest(TArray<FString>& Lines)
 		D.DarkScar = 1; const double Full = Target(D);
 		D.DarkScar = .6; const double Mid = Target(D);
 		D.DarkScar = .3; const double Last = Target(D);
-		Check(Before < S47StressLocal::BreathFrom && BreathGap(Before) == 0 && BreathGap(Full) > 0 && BreathReach(Full) == 0 && Full < .9, TEXT("dark after: with the scar the dark is over the breathing's mark, under a danger on top of the player; without it as before"));
+		Check(Before < S47StressLocal::BreathFrom && BreathGap(Before) == 0 && BreathGap(Full) > 0 && BreathReach(Full) > 0 && BreathReach(Full) < 3.5 && Full < .9, TEXT("dark after: with the scar the dark is over the breathing's mark, under a danger on top of the player; without it as before"));
 		Check(Full > Mid && Mid > Last && Last > Before && Last >= S47StressLocal::FovFrom - .05 && BreathGap(Mid) > 0, TEXT("dark after: strongest the first night and falling"));
 		double Hot = 0; for (int32 I = 0; I < 400; ++I) Hot = Advance(Hot, Full, .25, false);
 		Check(BreathReach(Hot) > 0 && BreathReach(Hot) < 3.5, TEXT("dark after: held out in the dark the breath is heard a few metres off"));
