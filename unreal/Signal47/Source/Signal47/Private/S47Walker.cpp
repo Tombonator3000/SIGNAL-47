@@ -16,6 +16,7 @@
 #include "S47SubstationDetail.h"
 #include "S47Startup.h"
 #include "S47Main.h"
+#include "S47World.h"
 #include "S47Freeform.h"
 #include "S47FreeformWorld.h"
 #include "S47Audio.h"
@@ -35,6 +36,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogS47Walker, Log, All);
 
 namespace
 {
+	TAutoConsoleVariable<int32> CvCabMegaLightsFix(TEXT("s47.look.CabMegaLightsFix"), 1,
+		TEXT("N-93: use standard lighting in the truck eye camera to avoid white windscreen and gauge glass. 0: use the selected renderer in the cab."));
 	// the jump: a modest one for a grown man in boots (about 0.45 m up), the eye's dip on landing
 	constexpr double GRAVITY = 9.8, JUMP_UP = 0.45, LAND_SECS = 0.28, LAND_DIP = 0.065;
 	const double JUMP_V = FMath::Sqrt(2 * GRAVITY * JUMP_UP);
@@ -435,11 +438,21 @@ void AS47Walker::Tick(float DeltaSeconds)
 	// the camera held by something else (the truck's cab): its eye, no walking and no picking
 	FS47View View;
 	bCameraHeld = CameraOverride && CameraOverride(Dt, VehicleMove, FVector2D(LookX, LookY), View);
+	// N-93: the moving cab's lit glass washes out with MegaLights, including with the front-layer feature disabled.
+	// Scope the fallback to the eye camera so the graphics preference and other views keep their normal lighting.
+	const US47Main* CabMain = bCameraHeld && CvCabMegaLightsFix.GetValueOnGameThread() != 0 ? US47Main::Get(this) : nullptr;
+	const bool bCabLighting = CabMain && CabMain->World && CabMain->World->bDriving;
+	if (Camera->PostProcessSettings.bOverride_bMegaLights != bCabLighting)
+	{
+		Camera->PostProcessSettings.bOverride_bMegaLights = bCabLighting;
+		Camera->PostProcessSettings.bMegaLights = false;
+		UE_LOG(LogS47Walker, Display, TEXT("S47: N-93 cab camera lighting: %s"), bCabLighting ? TEXT("standard") : TEXT("graphics preference"));
+	}
 	if (bCameraHeld)
 	{
 		if (bAir) Land(true); // (no jump goes on in the truck)
 		bCrouch = false; CrouchK = 0; bHideLock = false; HideK = 0; // (nor keeping low)
-		if (US47Main* CabMain = US47Main::Get(this); CabMain && CabMain->Audio) CabMain->Audio->StepScale = 1.f;
+		if (US47Main* AudioMain = US47Main::Get(this); AudioMain && AudioMain->Audio) AudioMain->Audio->StepScale = 1.f;
 		SetActorLocationAndRotation(ToUE(View.Eye), CameraRotation(View.Yaw, View.Pitch, View.Roll));
 		// D45-20261110 (D45-19): the cab or the screen holds the camera: no chest offset, the lens fades out
 		const float CabBodyFov = StepBodycam(Dt, true, 0, 0, 0, false, false);
