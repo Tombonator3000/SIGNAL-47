@@ -1262,6 +1262,24 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   if(M&&M->FieldRadio)M->FieldRadio->TestOwn();
   Tell(true,TEXT("You have the field radio. It breaks up when something comes near."));
  });
+ // N-61: before and after on the running tape
+ E.AddFreeform(G,TEXT("Tape: save while running on / off (s47.save.TapeLive)"),TEXT("1 a recording running at the save comes back as a tape as long as it was, 0 it is lost as before; start recording, leave the building, Continue"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.save.TapeLive"));
+  Tell(Now>=0,Now>0?FString(TEXT("Tape save ON: a recording running at the save is kept as a tape.")):FString(TEXT("Tape save OFF: only finished tapes are saved.")));
+ });
+ // N-71: before and after on the gear the nights after a taking
+ E.AddFreeform(G,TEXT("Body: the gear reads the player on / off (s47.body.SelfSource)"),TEXT("1 the two nights after a taking the lamp blinks on a sharp turn, the walkie hisses as it is raised, the AM set crackles on getting in, the watch hops, the control-room monitors roll within 2 m, the first tape has the player on it; 0 as before. Use Taken: waking in town, rest to the next evening"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.body.SelfSource"));
+  Tell(Now>=0,Now>0?FString(TEXT("Self source ON: the two nights after a taking the gear reads the player.")):FString(TEXT("Self source OFF: the gear reads only what is out there.")));
+ });
+ // N-72: the dark after, on the yard at night
+ E.AddFreeform(G,TEXT("Body: the dark after on / off (s47.body.DarkAfter)"),TEXT("1 the three nights after a taking the dark outside without a lamp brings heavy breath, the dark edge and a narrower view, and the breath is heard a few metres off; the lamp or SARO calms it; 0 as before. Use Taken: waking in town, rest to the next evening, step out on the yard and switch the lamp off"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.body.DarkAfter"));
+  Tell(Now>=0,Now>0?FString(TEXT("Dark after ON: the nights after a taking the dark outside is hard to bear.")):FString(TEXT("Dark after OFF: the dark outside is a small unease only.")));
+ });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
  const auto Say=[this](const TCHAR* Text){Tell(true,Text,8);};

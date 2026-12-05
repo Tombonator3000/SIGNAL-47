@@ -3,6 +3,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "S47Aftermath.h"
 #include "S47Audio.h"
 #include "S47Breath.h"
 #include "S47FieldCamera.h"
@@ -41,6 +42,11 @@ namespace S47StressLocal
 	// nothing shows below this; the edge and the narrower view come in above it
 	constexpr double EdgeFrom = 0.15, FovFrom = 0.35, BreathFrom = 0.4;
 	// the dark and the hush together stay under the breathing: 1 - (1 - DarkMost) * (1 - HushWorry) < BreathFrom
+	// N-72: with a scar the dark's worry is lifted toward this, over the breathing's mark and the reach of the breath (0.6), still under
+	// a danger right on the player (0.9): an honest exception the player can learn
+	constexpr double ScarWorry = 0.7;
+	TAutoConsoleVariable<int32> CvDarkAfter(TEXT("s47.body.DarkAfter"), 1,
+		TEXT("N-72: 1 (default) the nights after a taking (night + 1, + 2, + 3: full, a little less, least) the dark outside without a lamp lifts the strain over the breathing's mark: heavy breath, the dark edge, the narrower view, and the breath is heard a few metres off by the small ones. A lit lamp or indoors at SARO calms it at once. 0 exactly as before."));
 	constexpr double DarkLeast = 0.12, DarkMost = 0.26, HushWorry = 0.15;
 	// FELT-0212: the hidden player's tells (S47Stress.h)
 	TAutoConsoleVariable<int32> CvFelt(TEXT("s47.sneak.Felt"), 1,
@@ -51,6 +57,12 @@ namespace S47StressLocal
 }
 
 bool FS47Stress::FeltOn() { return S47StressLocal::CvFelt.GetValueOnGameThread() != 0; }
+bool FS47Stress::DarkAfterOn() { return S47StressLocal::CvDarkAfter.GetValueOnGameThread() != 0; }
+double FS47Stress::ScarFor(int32 TakenNight, int32 Night)
+{
+	if (TakenNight <= 0) return 0.0;
+	switch (Night - TakenNight) { case 1: return 1.0; case 2: return 0.6; case 3: return 0.3; default: return 0.0; }
+}
 bool FS47Stress::RealHeartOn() { return S47StressLocal::CvRealHeart.GetValueOnGameThread() != 0; }
 double FS47Stress::HeartNear(bool bReal, double Presence, double Danger, double DangerReal)
 {
@@ -83,7 +95,14 @@ double FS47Stress::Target(const FS47StressIn& In)
 	if (In.Danger > 0) Worry(0.9 * FMath::Clamp(In.Danger, 0.0, 1.0));
 	const double Near = FMath::Clamp(In.Presence, 0.0, 1.0);
 	if (Near > 0) Worry(0.95 * Near * (In.bHunting ? 1.0 : In.bSeen ? 0.85 : 0.6));
-	if (In.bDark && !In.bSafe) Worry(FMath::Lerp(S47StressLocal::DarkLeast, S47StressLocal::DarkMost, FMath::Clamp(In.Darkness, 0.0, 1.0)));
+	if (In.bDark && !In.bSafe)
+	{
+		const double Dk = FMath::Clamp(In.Darkness, 0.0, 1.0);
+		const double Base = FMath::Lerp(S47StressLocal::DarkLeast, S47StressLocal::DarkMost, Dk);
+		// N-72: after a taking the dark is worse, more in full night than at dusk
+		const double Scar = FMath::IsFinite(In.DarkScar) ? FMath::Clamp(In.DarkScar, 0.0, 1.0) * Dk : 0.0;
+		Worry(FMath::Lerp(Base, FMath::Max(Base, S47StressLocal::ScarWorry), Scar));
+	}
 	// the silence (SOUNDSCAPE-20261108): felt a little, even with nothing to see; a gust does it too
 	if (In.bHush) Worry(S47StressLocal::HushWorry);
 	if (In.bTaken) Worry(1.0);
@@ -154,7 +173,7 @@ double FS47Stress::BreathReach(double Strain)
 
 void FS47Stress::Reset()
 {
-	S = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
+	S = 0; SPlain = 0; ReadIn = 0; BreathIn = 2; SinceTaken = 1e9; SinceBreath = 1e9; bWasTaken = false; Inputs = FS47StressIn();
 	HideK = 0; HeartIn = 0; // FELT-0212
 	if (M && M->Player) M->Player->FovScale = 1.f;
 }
@@ -188,6 +207,13 @@ FS47StressIn FS47Stress::Read()
 	// (daylight out in the open shows the player as a lamp does; outside Freeform nothing reads as hidden)
 	R.bLit = !M->IsFreeform() || (M->Night && M->Night->Flashlight.IsValid() && M->Night->Flashlight->Intensity() > 0.0) || (bOutdoors && Daylight >= 0.25);
 	if (bOutdoors && Daylight < 0.25 && !bLamp) { R.bDark = true; R.Darkness = 1.0 - Daylight / 0.25; }
+	// N-72 (s47.body.DarkAfter): the nights after a taking, from the saved lastTaken, as N-71 counts them; read where there is no lamp
+	if (R.bDark && DarkAfterOn() && M->IsFreeform() && M->Freeform && M->Freeform->Aftermath)
+	{
+		const int32 Night = FS47FreeformSession::NightOf(M->Freeform->Clock());
+		R.DarkScar = ScarFor(M->Freeform->Aftermath->TakenOn(), Night);
+		if (R.DarkScar > 0 && ScarLogged != Night) { ScarLogged = Night; UE_LOG(LogS47Stress, Display, TEXT("S47: body: the dark after (night %d, %.1f)"), Night, R.DarkScar); }
+	}
 	const FString Area = M->World ? M->World->Area : FString(TEXT("saro"));
 	R.bSafe = M->Space == TEXT("room") && Area == TEXT("saro");
 	R.bHush = M->IsFreeform() && M->Soundscape.IsValid() && M->Soundscape->Hushed();
@@ -223,6 +249,13 @@ void FS47Stress::Step(double Dt)
 		const double To = Target(Inputs);
 		const double Ease = PauseEase(Inputs, To);
 		S = FMath::Clamp(Advance(S, To, Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, Ease), 0.0, 1.0);
+		// N-72: the strain as it would be without the scar (what the quiet beats compare against); the same as S when there is none
+		if (Inputs.DarkScar > 0)
+		{
+			FS47StressIn Plain = Inputs; Plain.DarkScar = 0;
+			SPlain = FMath::Min(S, FMath::Clamp(Advance(SPlain, Target(Plain), Dt, Inputs.bSafe && Inputs.Danger <= 0.02 && Inputs.Presence <= 0, Inputs.Tired, 1), 0.0, 1.0));
+		}
+		else SPlain = S;
 		if (bLog && Ease > 1 && !bPauseLogged) UE_LOG(LogS47Stress, Display, TEXT("S47: stress pause: falling %.0f times as fast (%.2f toward %.2f)"), Ease, S, To);
 		bPauseLogged = Ease > 1;
 		// DISCOVER-20261114: the pause made itself felt (the view widens again): a thought of the player's own, at most once a night
@@ -394,6 +427,22 @@ bool FS47Stress::SelfTest(TArray<FString>& Lines)
 	Check(bGrows && VignetteAlpha(1) > 0.6 && VignetteAlpha(1) < 0.8 && VignetteReachOf(1) < 0.4 && FovScaleOf(1) >= 0.89 && FovScaleOf(1) < 0.91,
 		TEXT("the edge darkens and reaches further, and the view narrows by a tenth at most, as the strain grows"));
 	Check(BreathGap(1) < BreathGap(0.5) && BreathGap(1) > 1.0 && BreathStrength(1) > BreathStrength(0.5) && BreathStrength(1) < 1.0, TEXT("the breathing comes faster and heavier as the strain grows"));
+	// N-72 (s47.body.DarkAfter)
+	{
+		FS47StressIn D; D.bDark = true; D.Darkness = 1;
+		const double Before = Target(D);
+		D.DarkScar = 1; const double Full = Target(D);
+		D.DarkScar = .6; const double Mid = Target(D);
+		D.DarkScar = .3; const double Last = Target(D);
+		Check(Before < S47StressLocal::BreathFrom && BreathGap(Before) == 0 && BreathGap(Full) > 0 && BreathReach(Full) > 0 && BreathReach(Full) < 3.5 && Full < .9, TEXT("dark after: with the scar the dark is over the breathing's mark, under a danger on top of the player; without it as before"));
+		Check(Full > Mid && Mid > Last && Last > Before && Last >= S47StressLocal::FovFrom - .05 && BreathGap(Mid) > 0, TEXT("dark after: strongest the first night and falling"));
+		double Hot = 0; for (int32 I = 0; I < 400; ++I) Hot = Advance(Hot, Full, .25, false);
+		Check(BreathReach(Hot) > 0 && BreathReach(Hot) < 3.5, TEXT("dark after: held out in the dark the breath is heard a few metres off"));
+		FS47StressIn Safe = D; Safe.DarkScar = 1; Safe.bSafe = true; FS47StressIn Lamp = D; Lamp.DarkScar = 1; Lamp.bDark = false;
+		FS47StressIn ScarDusk = D; ScarDusk.DarkScar = 1; ScarDusk.Darkness = .1;
+		Check(Target(Safe) == 0 && Target(Lamp) == 0 && Target(ScarDusk) < Full && Target(ScarDusk) < S47StressLocal::BreathFrom + .05, TEXT("dark after: indoors at SARO or with the lamp lit it is calm at once; dusk is not full night"));
+		Check(ScarFor(12, 13) == 1.0 && ScarFor(12, 14) == .6 && ScarFor(12, 15) == .3 && ScarFor(12, 12) == 0 && ScarFor(12, 16) == 0 && ScarFor(0, 13) == 0 && ScarFor(-1, 1) == 0, TEXT("dark after: the three nights after the taking, never its own night, never later, never without a taking"));
+	}
 	// the object, with no game behind it: nothing happens and nothing breaks
 	FS47Stress Quiet(nullptr); Quiet.Step(1.0); Quiet.Reset();
 	Check(Quiet.Level() == 0 && Quiet.Vignette() == 0 && Quiet.Breaths() == 0 && Quiet.HeardWithin() == 0, TEXT("without a game it stays calm"));
