@@ -94,6 +94,13 @@ public:
 	static constexpr double SmallAimCm = 9;
 	static bool SmallThing(const FString& Id);
 	static bool LowPick(const FString& Id);
+	// PERF-N37 (s47.perf.SmallAimLazy 1, default): PickSmallNear's ball sweep (up to 6 passes, nearly every frame on foot) only runs when
+	// the eye is within SmallReachCm of the box of a small thing (SmallThing); the sweep reaches 280 cm + the ball, so the answer is the
+	// same. The nodes are listed again when the web's items or marks change (or every 2 s), so a thing put down is found at once.
+	// 0 = the sweep every time, as before.
+	static constexpr double SmallReachCm = 300;
+	static bool SmallDue(bool bLazy, bool bNearSmall) { return !bLazy || bNearSmall; }
+	static bool SmallBoxNear(const FBox& ThreeBox, const FVector& EyeUE, double ReachCm); // ThreeBox in three's metres; invalid: true (unknown, so sweep)
 	// ENTRANCE-USABLE-20261204 (critic d255: "OPEN VISITOR ENTRANCE" stood on the screen while looking down the corridor): the eye
 	// inside a door's own use box (the visitor entrance's stands 30-50 cm into the hall) offered that door whatever way it looked.
 	// s47.inter.DoorInside 1 (default): the visitor entrance's box (exitDoor only) the ray starts inside is looked past; its leaf (and the ball beside the ray)
@@ -110,6 +117,11 @@ private:
 	bool Occluded(const FVector& EyeUE, const FVector& AtUE, double SlackCm, const UPrimitiveComponent* Target) const;
 	FString PickDoorNear(const FVector& EyeUE, const FVector& DirUE) const;
 	FString PickSmallNear(const FVector& EyeUE, const FVector& DirUE) const;
+	bool SmallNearEye(const FVector& EyeUE) const;
+	mutable TArray<int32> SmallNodes;
+	mutable int32 SmallSig = -1;
+	mutable double SmallBuiltAt = 0;
+	mutable int32 SmallSwept = 0, SmallSkipped = 0;
 	FString PickTruckNear(const FVector& EyeUE, const FVector& DirUE) const;
 	FString TruckRearCargo(const FVector& EyeUE, const FVector& DirUE, const double* NearLocalZ = nullptr) const;
 };

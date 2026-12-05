@@ -119,6 +119,32 @@ static TAutoConsoleVariable<int32> CVarSmallAim(TEXT("s47.inter.SmallAim"), 1,
 static TAutoConsoleVariable<int32> CVarDoorInside(TEXT("s47.inter.DoorInside"), 1,
 	TEXT("ENTRANCE-USABLE-20261204: 1 standing inside a door's own use box (the visitor entrance's reaches into the hall) no longer offers that door whatever way you look; its leaf still does. 0 = as before."), ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarSmallLazy(TEXT("s47.perf.SmallAimLazy"), 1,
+	TEXT("PERF-N37: 1 the small things' ball sweep runs only when the eye is within 3 m of one of them (same prompts). 0 = the sweep every frame, as before."), ECVF_Default);
+
+bool US47Inter::SmallBoxNear(const FBox& ThreeBox, const FVector& EyeUE, double ReachCm)
+{
+	if (!ThreeBox.IsValid) return true;
+	const FVector EyeThree(EyeUE.X / 100.0, EyeUE.Z / 100.0, EyeUE.Y / 100.0);
+	const double R = ReachCm / 100.0;
+	return ThreeBox.ComputeSquaredDistanceToPoint(EyeThree) <= R * R;
+}
+
+bool US47Inter::SmallNearEye(const FVector& EyeUE) const
+{
+	const double Now = FPlatformTime::Seconds();
+	const int32 Sig = Web->Items().Num() * 4096 + Web->UsableNodes().Num();
+	if (Sig != SmallSig || Now - SmallBuiltAt > 2.0)
+	{
+		SmallSig = Sig; SmallBuiltAt = Now;
+		SmallNodes.Reset();
+		for (const FS47WebItem& It : Web->Items()) if (It.Node >= 0 && SmallThing(It.Id)) SmallNodes.AddUnique(It.Node);
+		for (const TPair<int32, FString>& U : Web->UsableNodes()) if (SmallThing(U.Value)) SmallNodes.AddUnique(U.Key);
+	}
+	for (const int32 N : SmallNodes) if (SmallBoxNear(FS47Obj(Web, N).WorldBox(), EyeUE, SmallReachCm)) return true;
+	return false;
+}
+
 bool US47Inter::SmallThing(const FString& Id)
 {
 	return Id == TEXT("office:key") || Id == TEXT("saroFieldRadio") || Id == TEXT("ff:tape:desk");
@@ -442,6 +468,14 @@ FString US47Inter::PickSmallNear(const FVector& EyeUE, const FVector& DirUE) con
 	// its reach, with something to offer and in sight. Putting the recorder back is not offered this way (only an exact aim).
 	UWorld* World = Web ? Web->GetWorld() : nullptr;
 	if (!World) return FString();
+	const bool bLazy = CVarSmallLazy.GetValueOnGameThread() != 0;
+	if (!SmallDue(bLazy, !bLazy || SmallNearEye(EyeUE)))
+	{
+		++SmallSkipped;
+		return FString();
+	}
+	if (bLazy && ++SmallSwept % 600 == 0 && FParse::Param(FCommandLine::Get(), TEXT("S47TimeLog")))
+		UE_LOG(LogTemp, Display, TEXT("S47: inter: small aim swept %d of %d frames (lazy)"), SmallSwept, SmallSwept + SmallSkipped);
 	TArray<FHitResult> Hits;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PickSmall), false);
 	for (int32 Pass = 0; Pass < 6; ++Pass)
@@ -523,6 +557,16 @@ bool US47Inter::SelfTest(TArray<FString>& Lines)
 	Check(DoorLike(TEXT("labDoor"), true) && DoorLike(TEXT("eastwing:personnel-door"), false) && DoorLike(TEXT("fieldGate"), false)
 		&& DoorLike(TEXT("truck"), false) && !DoorLike(TEXT("lock:eastwing:personnel-door:out"), false) && !DoorLike(TEXT("ff:doormark"), false) && !DoorLike(TEXT("printer"), false),
 		TEXT("the photo lab door and the east wing door answer a crosshair a hand's breadth off them; a keyhole, a mark and the printer do not"));
+	// PERF-N37: the lazy gate agrees with the old every-frame sweep on fixed inputs (a box 2 m, 3.5 m and 12 m away; off = always)
+	{
+		const FBox Hall(FVector(-0.1, 1.0, 1.9), FVector(0.1, 1.2, 2.1)); // three metres; eye 2 m / 3.5 m / 12 m off in x (UE: x = three x)
+		const bool bNear = SmallBoxNear(Hall, FVector(-100 * 2.1 - 0, 210, 100), SmallReachCm); // eye (-2.1,1.0,2.1): 2.0 m off
+		const bool bMid = !SmallBoxNear(Hall, FVector(-360, 210, 100), SmallReachCm);
+		const bool bFar = !SmallBoxNear(Hall, FVector(-1200, 210, 100), SmallReachCm);
+		Check(bNear && bMid && bFar && SmallBoxNear(FBox(ForceInit), FVector::ZeroVector, SmallReachCm)
+			&& SmallDue(false, false) && SmallDue(true, true) && !SmallDue(true, false) && SmallDue(false, true),
+			TEXT("small aim lazy: the sweep runs near a small thing and when unsure, not far from them; off sweeps every time"));
+	}
 	// ENTRANCE-USABLE-20261204
 	Check(SmallThing(TEXT("office:key")) && SmallThing(TEXT("saroFieldRadio")) && SmallThing(TEXT("ff:tape:desk")) && !SmallThing(TEXT("ff:charger")) && !SmallThing(TEXT("exitDoor"))
 		&& LowPick(TEXT("ff:charger")) && !LowPick(TEXT("office:key")) && SmallAimCm > 5 && SmallAimCm < DoorAimCm,
