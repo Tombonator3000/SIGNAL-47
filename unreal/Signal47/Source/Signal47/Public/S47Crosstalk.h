@@ -218,14 +218,14 @@ namespace S47Crosstalk
 	// the seed's): the hive lies in wait where the player keeps coming. Null: as before, exactly.
 	inline constexpr float PreferRemembered = .5f;
 	// N-67 (s47.hive.ReadsMap): the hive reads the player's pencil on the map. A land act's place is the fitting place nearest the
-	// player's newest pencil mark, within PencilM of it, when the mark was made tonight or last night and not before night PencilFromNight;
-	// in week 3 half the draws (the seed's), in week 4 always. The caller gives it to the first land act of the night only (at most one
+	// player's newest pencil mark, within PencilM (450 m) of it, when the mark was made tonight or last night and not before night PencilFromNight;
+	// in weeks 3 and 4 every night. The caller gives it to the first land act of the night that is not the night's lead only (at most one
 	// "you are read" thing a night). HitM is set to the distance when it chose.
-	inline constexpr double PencilM = 300.;
+	inline constexpr double PencilM = 450.;
 	inline constexpr int32 PencilFromNight = 15;
 	struct FPencil { FVector2D At = FVector2D::ZeroVector; int32 MarkNight = 0; mutable double HitM = -1.; };
-	// The night's first land act among the emissions (by its time, then its slot): Land says which acts are land acts. The act that holds the
-	// night's lead place stays a candidate (its place is the lead's; it only hands nothing to the others). Index, or INDEX_NONE.
+	// The night's first land act among the emissions (by its time, then its slot): Land says which acts are land acts. Land leaves out the night's lead act
+	// (its place is the lead's, fixed from 08:00), so the choice is stable. Index, or INDEX_NONE.
 	SIGNAL47_API int32 FirstLandEmission(const TArray<FS47HiveEmission>& E, int32 Night, TFunctionRef<bool(FName)> Land);
 	SIGNAL47_API bool ReadsMapOn(); // s47.hive.ReadsMap and On()
 	SIGNAL47_API FString PencilPlace(const TArray<const FS47EventPlace*>& Fit, const FVector2D& Mark, int32 MarkNight, int32 Night, int32 Seed, double* OutM = nullptr);
