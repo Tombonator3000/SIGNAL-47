@@ -311,9 +311,10 @@ void FS47PhotoLab::Update(double Dt)
 	{
 		const FVector Now = M->Player->Pos;
 		const double Step = HandAt ? FVector::Dist2D(FVector(Now.X, Now.Z, 0), FVector(HandAt->X, HandAt->Z, 0)) / Dt : 0.;
-		// N-62 (s47.body.Aftershake): the hands that remember a meeting shake in spells; STEADY waits for the calm between (0: as before)
+		// N-62 (s47.body.Aftershake): the hands that remember a meeting shake in spells; STEADY waits for the calm between. The larger of
+		// the step and the tremor (never their sum), so the tremor alone never reaches a walking hand's penalty (0: as before)
 		const double Tremor = S47Body::HandTremor(S47Body::Shake(), M->GetWorld() ? M->GetWorld()->GetTimeSeconds() : 0.);
-		HandSmooth += (FMath::Min(Step, 20.) + Tremor - HandSmooth) * FMath::Min(1., Dt / .33);
+		HandSmooth += (FMath::Max(FMath::Min(Step, 20.), Tremor) - HandSmooth) * FMath::Min(1., Dt / .33);
 		HandAt = Now; S47PhotoLoop::NoteHand(HandSmooth);
 	}
 	else { HandAt.Reset(); HandSmooth = 0; }

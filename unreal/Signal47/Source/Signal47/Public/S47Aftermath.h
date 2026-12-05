@@ -137,11 +137,13 @@ public:
  double BodyFloor() const;
  FString BodyReadout() const;
  // F10: the clocks as a test sets them (negative: left as they are)
- void BodyDevSet(double NearClock,double CoffeeTill,double Slept){if(NearClock>=0)NearShakeAt=NearClock;if(CoffeeTill>=0)CoffeeUntil=CoffeeTill;if(Slept>=0)SleptAt=Slept;}
+ void BodyDevSet(double NearClock,double CoffeeTill,double Slept){if(NearClock>=0)NearShakeAt=NearClock;if(CoffeeTill>=0)CoffeeUntil=CoffeeTill;if(Slept>=0){SleptAt=Slept;bLegacyHands=false;}}
  double TakenClock() const{return LastTaken;}
 private:
  double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0;
  FString ShakeWhy;
+ // a save from before N-62 with a taking in it (lastTaken, no sleptAt): slept since (SleptAt just past it), and saved as it came
+ bool bLegacyHands=false;
  void StepBody(double Clock);
  struct FAhead{int32 Night=0;double Act=0;FString PlaceId,Title;};
  TArray<FGap> GapList;

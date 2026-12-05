@@ -140,7 +140,12 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  if(!FMath::IsFinite(NearShakeAt))NearShakeAt=0;
  if(!FMath::IsFinite(CoffeeUntil))CoffeeUntil=0;
  if(!FMath::IsFinite(SleptAt))SleptAt=0;
+ // an older save's taking (no sleptAt written beside it): the hands count as slept since, so no shake comes back from before N-62
+ bLegacyHands=LastTaken>0&&!(Saved.IsValid()&&Saved->HasField(TEXT("sleptAt")));
+ if(bLegacyHands)SleptAt=LastTaken+1.;
  LastAwake=LastCups=-1;GazeSeenTo=FPlatformTime::Seconds();ShakeWhy.Empty();S47Body::SetShake(0);
+ // the gaze check's keyed watchers still open from the game before the load are dropped quietly: their ends are not this game's meetings
+ S47Gaze::ClosePrefix(TEXT(""),true);
  // Only a lift that goes with a cow still planned: a lift under way without her plan is nothing.
  Lift.Begin(CowFrom>0&&!bCowOut?S47J::Obj(Saved,TEXT("lift")):S47J::FObj());
 }
@@ -184,7 +189,8 @@ S47J::FObj FS47Aftermath::Save() const
  if(Blinks>0)S47J::Set(O,TEXT("blinks"),Blinks); // BLACK-MOMENT-20261204
  if(NearShakeAt>0)S47J::Set(O,TEXT("nearShake"),NearShakeAt); // N-62 HANDS-REMEMBER-20261205
  if(CoffeeUntil>0)S47J::Set(O,TEXT("coffeeUntil"),CoffeeUntil);
- if(SleptAt>0)S47J::Set(O,TEXT("sleptAt"),SleptAt);
+ // (written beside a taking even as 0, so a load tells a new save from one made before N-62; an older save's stays as it came)
+ if(!bLegacyHands&&(SleptAt>0||LastTaken>0))S47J::Set(O,TEXT("sleptAt"),SleptAt);
  if(AheadWeek>0)S47J::Set(O,TEXT("aheadWeek"),AheadWeek);
  if(Ahead.Night>0){const auto A=S47J::New();S47J::Set(A,TEXT("night"),Ahead.Night);S47J::Set(A,TEXT("act"),Ahead.Act);S47J::Set(A,TEXT("place"),Ahead.PlaceId);S47J::Set(A,TEXT("title"),Ahead.Title);S47J::Set(O,TEXT("ahead"),A);}
  {const auto L=Lift.Save();if(L->Values.Num()>0)S47J::Set(O,TEXT("lift"),L);}
@@ -196,7 +202,7 @@ void FS47Aftermath::AfterTaken(int32 Kind,double SafeClock)
  if(!M||!M->Freeform||!FMath::IsFinite(SafeClock))return;
  PcAt=FMath::Max(0.,SafeClock);PcUntil=M->Freeform->Clock()+PcDays*AftermathDay;LogOn=0;
  // LOOP-R4C: the next night at the same minute (EchoClock)
- LastTaken=FMath::Max(0.,SafeClock);EchoSafe=LastTaken;EchoAt=EchoClock(SafeClock);EchoTry=0;
+ LastTaken=FMath::Max(0.,SafeClock);EchoSafe=LastTaken;bLegacyHands=false; // (N-62: a new taking is this build's)EchoAt=EchoClock(SafeClock);EchoTry=0;
  if(!S47AlienAgenda::IsCryptid(ES47Taker(Kind)))S47AlienAgenda::Answer(M->Freeform->Clock(),true); // ALIEN-AGENDA-20261124: the light answers the crew's taking (S47SkyVisitors); AGENDA-CARDS-20261125: always her night
  if(EchoAt>0)UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the take comes back at clock %.0f"),EchoAt);
  Line.Empty();
@@ -282,8 +288,12 @@ void FS47Aftermath::StepBody(double Clock)
  if(const FS47Fatigue* Fa=M->Freeform->Fatigue.Get())
  {
   const double Awake=Fa->AwakeHours(),Cups=Fa->CupsToday();
-  if(LastAwake>=0&&FMath::IsFinite(Awake)&&Awake<LastAwake-.25){SleptAt=Clock;}
-  if(LastCups>=0&&FMath::IsFinite(Cups)&&Cups>LastCups+.2)CoffeeUntil=Clock+S47Body::CoffeeHours*3600.;
+  // (nothing kept with the switch 0; a cup: the count goes up, or the day's count started over at 06:00 and the first is in it)
+  if(S47Body::On())
+  {
+   if(LastAwake>=0&&FMath::IsFinite(Awake)&&Awake<LastAwake-.25){SleptAt=Clock;bLegacyHands=false;}
+   if(LastCups>=0&&FMath::IsFinite(Cups)&&(Cups>LastCups+.2||(Cups<LastCups&&Cups>0)))CoffeeUntil=Clock+S47Body::CoffeeHours*3600.;
+  }
   LastAwake=FMath::IsFinite(Awake)?Awake:-1;LastCups=FMath::IsFinite(Cups)?Cups:-1;
  }
  // a figure or a cryptid body seen within 15 m (the gaze check's records ended since the last look)
