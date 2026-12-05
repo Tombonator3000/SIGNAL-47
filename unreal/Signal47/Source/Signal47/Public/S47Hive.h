@@ -152,9 +152,9 @@ namespace S47Hive
  //                later returns one in two (the seed's), once a night; FS47Places builds it and says it.
  // 0: none of it, nothing written; the plan for a seed is the same either way (the ledger never moves the plan itself).
  SIGNAL47_API bool PlaceMemoryOn(); // s47.hive.PlaceMemory and On()
- struct FPlaceMem{int32 Nights=0,LastNight=0,Photos=0,Casts=0,SignNight=0;uint8 Sign=0;int32 HidNight=0;double HidX=0,HidZ=0;};
+ struct FPlaceMem{int32 Nights=0,LastNight=0,Photos=0,Casts=0,SignNight=0;uint8 Sign=0;int32 HidNight=0;double HidX=0,HidZ=0;int32 WalkNight=0;bool bWalkUsed=false;}; // (WalkNight, bWalkUsed: N-70)
  // (SignLine, SignTruck, SignHid: HORROR-MEMORY-20261202, s47.hive.MemoryGrow only)
- enum EPlaceSign:uint8{SignNone=0,SignTracks=1,SignStones=2,SignCast=3,SignLine=4,SignTruck=5,SignHid=6,SignLast=SignHid};
+ enum EPlaceSign:uint8{SignNone=0,SignTracks=1,SignStones=2,SignCast=3,SignLine=4,SignTruck=5,SignHid=6,SignSurvey=7,SignLast=SignSurvey};
  inline constexpr int32 MaxPlaces=48;
  // The player is at a place of the land now (empty: none): a visit on Night (counted once a night), and where a photograph is counted.
  SIGNAL47_API void NotePlaceHere(const FString& Id,int32 Night);
@@ -176,6 +176,21 @@ namespace S47Hive
  SIGNAL47_API bool MemoryGrowOn(); // s47.hive.MemoryGrow and PlaceMemoryOn()
  SIGNAL47_API uint8 SignStage(const FPlaceMem& L,int32 Night,int32 Week,int32 Seed,const FString& Id);
  SIGNAL47_API int32 WeekOfNight(int32 Night); // the hive's phase as a week, 1 to 4; 0 none
+ // ---- N-70 (s47.hive.SurveyCopy; theme: your measurements are copied and answered) ----
+ // A counter survey the player walked at a place (FS47GeigerSurvey keeps the points; NoteSurveyWalk keeps that it exists, "wn" in the
+ // ledger, optional): from night SurveyFrom, on a later night than the walk, back at the place the first sign is SignSurvey, ahead of
+ // every other sign: one small stone on each point they measured, the whole pattern in the same order (FS47Places lays it, and says it
+ // only when the player sees it, as every grown sign). Once a place (bWalkUsed, "wu", when seen; a new walk at a place not yet answered
+ // replaces the old), and at most one such thing a night (the night's measured/led slot, ThemeFree/Seen). Held over a stone the counter
+ // ticks a little: sound only, never in a survey, a level, a payment or a finding (FS47Happenings::StoneTick).
+ // 0 (or s47.hive.MemoryGrow 0): no walk noted, no SignSurvey, the signs as before.
+ inline constexpr int32 SurveyFrom=8;
+ SIGNAL47_API bool SurveyCopyOn(); // s47.hive.SurveyCopy and MemoryGrowOn()
+ SIGNAL47_API void NoteSurveyWalk(const FString& Id,int32 Night);
+ SIGNAL47_API void DropSurveyWalk(const FString& Id);
+ SIGNAL47_API void NoteSurveySeen(const FString& Id,int32 Night); // the player saw the stones: used, and the night's slot taken
+ SIGNAL47_API bool ThemeFree(int32 Night,const FString& Id); // the night's measured/led slot is free, or this place's
+ SIGNAL47_API uint8 DecideSign(const FPlaceMem& L,int32 Night,const FString& Id); // MemoryGrow/SurveyCopy applied to SignStage/SignFor
  // HORROR-MEMORY-20261202 (critique 12): the player hid at the place they are at now (NotePlaceHere's), at X, Z: the three.js world
  // position (M->Player->Pos.X, .Z; kept road-local, S47Legs::ORIGINS("road")). Kept in the ledger ("hn", "hx", "hz", optional): the
  // next night they come back, the sign there is a ring of stones round that spot. Nothing with no place, no game or

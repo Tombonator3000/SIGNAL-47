@@ -37,6 +37,7 @@
 #include "S47FreeformWorld.h"
 #include "S47Glimpses.h"
 #include "S47Happenings.h"
+#include "S47Hive.h"
 #include "S47WeekCase.h"
 #include "S47HighwayUfo.h"
 #include "S47IndoorDread.h"
@@ -1075,6 +1076,16 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
     auto* F=Session();if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
     Tell(F->Happenings->DevBodyKeeps(20.),S47Geiger::BodyKeeps()?TEXT("Came to 20 h ago: the sleeve reads over background held still, the chair and the cot over the station."):TEXT("s47.geiger.BodyKeeps is 0: the sleeve reads for the first hour only."));
    });
+  });
+  // N-70 (s47.hive.SurveyCopy): your own counter survey, laid out in stones. A 14-reading survey is kept at the first land place (night 9); night 10, 22:30, beside it.
+  E.AddFreeform(GW,TEXT("Counter: your survey copied in stones (night 10)"),TEXT("night 10, 22:30, on the land beside the first place; walk in with the lamp on: one small stone on each of 14 measured points, the counter ticks a little over a stone; log: S47: hive: the player's survey at <id> laid out in stones (14 readings)"),[this]
+  {
+   auto* F=Session();if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
+   if(!S47Hive::SurveyCopyOn()){Tell(false,TEXT("s47.hive.SurveyCopy is 0 (or s47.hive.MemoryGrow / PlaceMemory): no survey is kept and no stones are laid"));return;}
+   FString Id;FVector2D At;
+   if(!F->Happenings->DevSurveyCopy(Id,At)){Tell(false,TEXT("no place on the land"));return;}
+   FStage Stage;Stage.Day=10;Stage.From=22.5;Stage.To=23.;Stage.Area=TEXT("road");Stage.Where=[At]{return At;};Stage.Yaw=UE_DOUBLE_PI;
+   Go(Stage,[this,Id]{Tell(true,FString::Printf(TEXT("A survey of 14 readings was kept at %s on night 9. Walk toward the place with the lamp on and the counter up."),*Id));});
   });
   for(const FWakeLine& L:WakeLines)
   {
