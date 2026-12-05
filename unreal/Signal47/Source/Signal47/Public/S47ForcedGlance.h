@@ -77,6 +77,7 @@ namespace S47ForcedGlance
 		int32 Night = 1, Seed = 0;
 		double HourOfDay = 23;
 		double Tonight = 0;           // tonight's draw, 0..1 (under ChanceTonight: allowed)
+		bool bNoDraw = false;         // GLANCE-PEAK-20261205: an anchor exempt from tonight's draw (the Peak's lights, nights 1-2); the book and the rest hold
 	};
 	// Pure: whether the glance is given now (Why: the refusal, static text).
 	SIGNAL47_API bool Decide(const FIn& In, const FBook& B, const TCHAR*& Why);
@@ -85,7 +86,9 @@ namespace S47ForcedGlance
 
 	// ---- the game ----
 	// AtScene: the source in scene metres (three-space, as FS47CameraSnap::At). StandS: how long the thing stands there from now.
-	SIGNAL47_API bool Offer(US47Main* M, const TCHAR* Anchor, const FVector& AtScene, double StandS, bool bClose);
+	// GLANCE-PEAK-20261205: bNoDraw skips tonight's draw (FIn::bNoDraw); OnGiven, when set, is called the moment the glance really starts
+	// (the camera moment began and the week's book is used), never when it is refused, dropped or cancelled.
+	SIGNAL47_API bool Offer(US47Main* M, const TCHAR* Anchor, const FVector& AtScene, double StandS, bool bClose, bool bNoDraw = false, TFunction<void(US47Main*)> OnGiven = nullptr);
 	SIGNAL47_API void Cancel(const TCHAR* Anchor);
 	SIGNAL47_API void Step(US47Main* M);
 	// The Director's save (nullptr-valid when never used) and its load (Load(nullptr): none used); a pending one dropped on load.

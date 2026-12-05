@@ -8,6 +8,7 @@
 #include "S47LoudSlots.h"
 #include "S47NightBudget.h"
 #include "S47NightShape.h"
+#include "S47PeakComes.h"
 #include "S47Main.h"
 #include "S47OneNear.h"
 #include "S47TextFix.h"
@@ -142,6 +143,7 @@ TArray<FString> S47NightPage::LiveLines()
 	if (S47HiveLures::On() && Out.Num() > 0) Out.Insert(S47HiveLures::TonightLine(In.Night), 1); // LURES-20261203: tonight's lure and its face, under the header
 	if (L.Night == In.Night && L.bPoints && Out.Num() > 0) Out.Insert(S47NightBudget::Line(L), 1); // NIGHT-BUDGET-20261203: tonight's points, under the header
 	if (S47NightShape::On() && Out.Num() > 0) Out.Insert(S47NightShape::Line(), 1); // NIGHT-SHAPE-20261203: tonight's phase, first under the header
+	if (S47PeakComes::GlancePeakOn() && S47PeakComes::On() && In.Night >= 1 && In.Night <= S47PeakComes::GlanceLastNight && Out.Num() > 1) Out.Insert(S47PeakComes::Line(), 2); // GLANCE-PEAK-20261205: the Peak's act and the week's glance to it, under the shape
 	return Out;
 }
 

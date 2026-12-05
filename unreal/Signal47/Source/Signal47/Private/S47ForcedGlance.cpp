@@ -75,14 +75,14 @@ bool S47ForcedGlance::Decide(const FIn& In,const FBook& B,const TCHAR*& Why)
  if(!StillFree(In,Why))return false;
  if(In.bClose&&!CloseOpen(In.Night,In.HourOfDay)){Why=TEXT("close contact before night 5 or before 22:00");return false;}
  if(!FreeIn(B,In.Seed,In.Night)){Why=TEXT("one given this week already");return false;}
- if(!(In.Tonight<ChanceTonight)){Why=TEXT("not tonight (the night's draw)");return false;}
+ if(!In.bNoDraw&&!(In.Tonight<ChanceTonight)){Why=TEXT("not tonight (the night's draw)");return false;}
  Why=TEXT("");
  return true;
 }
 
 namespace S47ForcedGlanceLocal
 {
- struct FPending{bool bOn=false;FString Anchor;FVector At=FVector::ZeroVector;double Due=0,StandUntil=0;bool bClose=false;};
+ struct FPending{bool bOn=false;FString Anchor;FVector At=FVector::ZeroVector;double Due=0,StandUntil=0;bool bClose=false;TFunction<void(US47Main*)> OnGiven;};
  struct FState
  {
   S47ForcedGlance::FBook Book;
@@ -129,7 +129,7 @@ namespace S47ForcedGlanceLocal
  }
 }
 
-bool S47ForcedGlance::Offer(US47Main* M,const TCHAR* Anchor,const FVector& AtScene,double StandS,bool bClose)
+bool S47ForcedGlance::Offer(US47Main* M,const TCHAR* Anchor,const FVector& AtScene,double StandS,bool bClose,bool bNoDraw,TFunction<void(US47Main*)> OnGiven)
 {
  using namespace S47ForcedGlanceLocal;
  if(!On()||!M||AtScene.ContainsNaN())return false;
@@ -138,14 +138,15 @@ bool S47ForcedGlance::Offer(US47Main* M,const TCHAR* Anchor,const FVector& AtSce
  const double Now=FPlatformTime::Seconds();
  if(S.Pend.bOn&&Stale(S.Pend.Due,Now))S.Pend=FPending(); // (a promise never stepped: dropped, never stuck)
  if(S.Pend.bOn)return false; // (one at a time; the first keeps its promise)
- const FIn In=Gather(M,AtScene,StandS,bClose);
+ FIn In=Gather(M,AtScene,StandS,bClose);
+ In.bNoDraw=bNoDraw;
  const TCHAR* Why=TEXT("");
  if(!Decide(In,S.Book,Why))
  {
   UE_LOG(LogS47ForcedGlance,Display,TEXT("S47: forced glance %s: not given: %s"),Name,Why);
   return false;
  }
- S.Pend.bOn=true;S.Pend.Anchor=Name;S.Pend.At=AtScene;S.Pend.Due=Now+DelayS;S.Pend.StandUntil=Now+StandS;S.Pend.bClose=bClose;
+ S.Pend.bOn=true;S.Pend.Anchor=Name;S.Pend.At=AtScene;S.Pend.Due=Now+DelayS;S.Pend.StandUntil=Now+StandS;S.Pend.bClose=bClose;S.Pend.OnGiven=MoveTemp(OnGiven);
  return true;
 }
 
@@ -201,6 +202,7 @@ void S47ForcedGlance::Step(US47Main* M)
  const double Whole=Snap.In+Snap.Hold+Snap.Out;
  UE_LOG(LogS47ForcedGlance,Display,TEXT("S47: forced glance %s %.0f deg %.2f s"),*P.Anchor,In.OffDeg*Snap.Reach,Whole);
  UE_LOG(LogS47ForcedGlance,Display,TEXT("S47: forced glance %s: the source was %.0f deg off, %.0f%% of the way (night %d, week %d)"),*P.Anchor,In.OffDeg,Snap.Reach*100.,In.Night,S.Book.Week);
+ if(P.OnGiven)P.OnGiven(M); // GLANCE-PEAK-20261205: the anchor's own cue, only when the glance really starts
 }
 
 S47J::FObj S47ForcedGlance::Save()
