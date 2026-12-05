@@ -10,6 +10,10 @@
 #include "S47Tension.h"
 #include "S47Main.h"
 #include "S47Places.h"
+#include "S47EventPlaces.h"
+#include "S47Three.h"
+#include "Engine/World.h"
+#include "CollisionQueryParams.h"
 #include "S47WeekCaseChurch.h"
 #include "S47Rumble.h"
 #include "S47Audio.h"
@@ -49,7 +53,7 @@ namespace S47DreadPrinterLocal
 		if (S.NoteClock >= 0) { S47J::Set(O, TEXT("nTitle"), S.NoteTitle); S47J::Set(O, TEXT("nText"), S.NoteText); S47J::Set(O, TEXT("nClock"), S.NoteClock); }
 		if (S.NotePrintedClock >= 0) S47J::Set(O, TEXT("nPrinted"), S.NotePrintedClock);
 		if (S.NotesWeek) S47J::Set(O, TEXT("nWeek"), S.NotesWeek);
-		if (S.bNotesSheet) { S47J::Set(O, TEXT("nSheet"), true); S47J::Set(O, TEXT("nSheetNight"), S.NotesSheetNight); S47J::Set(O, TEXT("nSheetClock"), S.NotesSheetClock); S47J::Set(O, TEXT("nNext"), S.NotesNext); }
+		if (S.bNotesSheet) { S47J::Set(O, TEXT("nSheet"), true); S47J::Set(O, TEXT("nSheetNight"), S.NotesSheetNight); S47J::Set(O, TEXT("nSheetClock"), S.NotesSheetClock); S47J::Set(O, TEXT("nNext"), S.NotesNext); S47J::Set(O, TEXT("nSTitle"), S.NotesSheetTitle); S47J::Set(O, TEXT("nSBody"), S.NotesSheetBody); }
 	}
 	S47DreadPrinter::FState PrinterLoadState(const S47J::FObj& O, double& OutAhead, bool& bOutHadSeen)
 	{
@@ -80,6 +84,8 @@ namespace S47DreadPrinterLocal
 		S.NotesSheetNight = FMath::Clamp(S47J::Int(O, TEXT("nSheetNight")), 0, 36500);
 		S.NotesSheetClock = FMath::IsFinite(S47J::Num(O, TEXT("nSheetClock"))) ? S47J::Num(O, TEXT("nSheetClock")) : 0;
 		S.NotesNext = S47J::Str(O, TEXT("nNext")).Left(80);
+		S.NotesSheetTitle = S47J::Has(O, TEXT("nSTitle")) ? S47J::Str(O, TEXT("nSTitle")).Left(200) : S.NoteTitle;
+		S.NotesSheetBody = S47J::Has(O, TEXT("nSBody")) ? S47J::Str(O, TEXT("nSBody")).Left(600) : S.NoteText;
 		return S;
 	}
 	FS47FreeformSession* PrinterSession(US47Main* M)
@@ -593,6 +599,19 @@ FString S47DreadPrinter::NotesSheet(const TArray<FString>& Rows, int32 Entries)
 		*FString::Join(Rows, TEXT("\n")), Entries == 1 ? TEXT("1 entry.") : *FString::Printf(TEXT("%d entries."), Entries));
 }
 
+FString S47DreadPrinter::NotesPlaceName(const FString& MapWord, const FString& EventTitle, const FString& DefTitle)
+{
+	const auto Bare = [](const FString& T)
+	{
+		FString N = T.TrimStartAndEnd();
+		if (N.StartsWith(TEXT("the "), ESearchCase::IgnoreCase)) N.RightChopInline(4);
+		return N;
+	};
+	for (const FString& Name : { Bare(MapWord), Bare(EventTitle), Bare(DefTitle) })
+		if (!Name.IsEmpty() && S47ChurchCase::WordsClean(Name)) return Name.ToUpper();
+	return FString();
+}
+
 void S47DreadPrinter::NoteRecord(US47Main* M, const FString& Id, const FString& Title, const FString& Text)
 {
 	using namespace S47DreadPrinterLocal;
@@ -614,16 +633,19 @@ namespace S47DreadPrinterLocal
 		const TArray<FVector2D>& Marks = F->Places->MapMarks();
 		if (Marks.IsEmpty()) return FString();
 		const FVector2D Mk = Marks.Last();
-		const TCHAR* Best = nullptr; double BestD = 400.0;
+		const FS47Places::FDef* Best = nullptr; double BestD = 400.0;
 		for (const FS47Places::FDef& D : FS47Places::Defs())
 		{
 			double X = 0, Z = 0;
 			if (FS47Places::AtSaro(D.Id) || !F->Places->Spot(D.Id, X, Z)) continue;
 			const double Dist = FVector2D::Distance(Mk, FVector2D(X, Z));
-			if (Dist < BestD) { BestD = Dist; Best = D.Title; }
+			if (Dist < BestD) { BestD = Dist; Best = &D; }
 		}
 		const FString Num = FString::Printf(TEXT("MARK %d"), Marks.Num());
-		return Best ? FString(Best) + TEXT(" (") + Num + TEXT(")") : Num;
+		if (!Best) return Num;
+		const FS47EventPlace* E = F->EventPlaces ? F->EventPlaces->Find(Best->Id) : nullptr;
+		const FString Name = S47DreadPrinter::NotesPlaceName(Best->Kind, E ? E->Title : FString(), Best->Title);
+		return Name.IsEmpty() ? Num : Name + TEXT(" (") + Num + TEXT(")");
 	}
 
 	void NotesPrint(US47Main* M, FS47FreeformSession* F, double Clock, int32 Night)
@@ -633,6 +655,7 @@ namespace S47DreadPrinterLocal
 		S.NotePrintedClock = S.NoteClock;
 		S.bNotesSheet = true; S.NotesSheetNight = Night; S.NotesSheetClock = Clock;
 		S.NotesNext = S.NotesWeek >= 4 ? NotesNextPlace(M) : FString();
+		S.NotesSheetTitle = S.NoteTitle; S.NotesSheetBody = S.NoteText; // the sheet keeps the record it printed
 		const FVector Printer = PrinterSpot(M);
 		// the head: three passes, a line feed's pause between, heard through the walls; then the paper settles
 		if (M->Audio)
@@ -644,9 +667,25 @@ namespace S47DreadPrinterLocal
 		if (M->Story) M->Story->ConsoleLog(TEXT("PRINTER  OUT 1 PAGE"), FMath::Fmod(Clock, PrinterDay));
 		S47DreadPrinter::Note(M, TEXT("FIELD RECORD")); // the month's sheet on night 29 has it as a row (s47.dread.PrinterMonth)
 		UE_LOG(LogS47DreadPrinter, Display, TEXT("S47: printer: the player's own record printed back (night %d, \"%s\")%s%s"), Night,
-			*S47DreadPrinter::CleanCopy(S.NoteTitle).Left(80), S.NotesNext.IsEmpty() ? TEXT("") : TEXT(", next "), *S47DreadPrinter::CleanCopy(S.NotesNext));
+			*S47DreadPrinter::CleanCopy(S.NotesSheetTitle).Left(80), S.NotesNext.IsEmpty() ? TEXT("") : TEXT(", next "), *S47DreadPrinter::CleanCopy(S.NotesNext));
 		M->RequestAutosave();
 		(void)F;
+	}
+
+	// the printer in sight from the player's eye: a clear line both ways (a ceiling or a wall with one face lets a ray through from one
+	// side, as FS47Taken::LightReaches found); the last half metre at the printer (its table, its own case) does not count
+	bool NotesPrinterInSight(US47Main* M, const FVector& Printer)
+	{
+		UWorld* World = M && IsValid(M->Web.Get()) ? M->Web->GetWorld() : nullptr;
+		if (!World || !M->Player) return true; // unsure: as if seen, nothing prints
+		const FVector Eye(M->Player->Pos.X, M->Player->FloorY + 1.6, M->Player->Pos.Z);
+		const FVector A = S47Three::ToUE(Eye), P = S47Three::ToUE(Printer);
+		const FVector B = P + (A - P).GetSafeNormal() * 50.0; // half a metre off the printer, toward the eye
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(S47PrinterNotesSight), true);
+		FHitResult Hit, Back;
+		const bool bBlockedOut = World->LineTraceSingleByChannel(Hit, A, B, ECC_Visibility, Q);
+		const bool bBlockedBack = World->LineTraceSingleByChannel(Back, B, A, ECC_Visibility, Q);
+		return !(bBlockedOut || bBlockedBack);
 	}
 
 	void NotesStep(US47Main* M, FS47FreeformSession* F)
@@ -662,7 +701,7 @@ namespace S47DreadPrinterLocal
 		const FVector Printer = PrinterSpot(M);
 		if (Printer.IsNearlyZero()) return;
 		const double D = FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(Printer.X, Printer.Z));
-		if (D <= S47DreadPrinter::NearPrinterM || D > S47DreadPrinter::NotesHearM) return;
+		if (D <= S47DreadPrinter::NearPrinterM || D > S47DreadPrinter::NotesHearM || NotesPrinterInSight(M, Printer)) return;
 		NotesPrint(M, F, Clock, Night);
 	}
 
@@ -672,7 +711,7 @@ namespace S47DreadPrinterLocal
 		if (!S47DreadPrinter::NotesOn() || !S.bNotesSheet || !M || !M->UI || !M->Story) return false;
 		FS47FreeformSession* F = PrinterSession(M);
 		const FDateTime Day1 = F ? F->DateOfDay(1) : S47Game::GameDate(true, 1, 0);
-		const TArray<FString> Rows = S47DreadPrinter::NotesRows(S.NoteTitle, S.NoteText, S.NotePrintedClock, S.NotesSheetNight, Day1, S.NotesNext, S.NotesSheetClock);
+		const TArray<FString> Rows = S47DreadPrinter::NotesRows(S.NotesSheetTitle, S.NotesSheetBody, S.NotePrintedClock, S.NotesSheetNight, Day1, S.NotesNext, S.NotesSheetClock);
 		FS47Doc D;
 		D.Id = FString::Printf(TEXT("dread-notes-%d"), S.NotesSheetNight);
 		D.Title = TEXT("Direction solve exceptions");
@@ -749,26 +788,31 @@ bool S47DreadPrinter::NotesSelfTest(TArray<FString>& Lines)
 		const TArray<FString> R = NotesRows(TEXT("Field record: Tracks by the gate"), TEXT("Tracks by the gate. Small ones, three toes."), Kept, 17, Day1, FString(), Kept + PrinterDay);
 		Check(R.Num() == 1 && R[0] == TEXT("16-NOV-86  23:14:08  -14 LY   FIELD RECORD: TRACKS BY THE GATE"),
 			FString::Printf(TEXT("week 3: the title in capitals at the minute it was kept, -14 LY, the sentence not doubled (%s)"), R.Num() ? *R[0] : TEXT("")));
-		const TArray<FString> R2 = NotesRows(TEXT("Field record"), TEXT("The windmill turned against the wind for an hour, and the road was empty both ways."), Kept, 23, Day1, TEXT("Saucer Rock (MARK 4)"), 22 * PrinterDay + 22.5 * 3600.0);
+		const TArray<FString> R2 = NotesRows(TEXT("Field record"), TEXT("The windmill turned against the wind for an hour, and the road was empty both ways."), Kept, 23, Day1, TEXT("Windmill (MARK 4)"), 22 * PrinterDay + 22.5 * 3600.0);
 		bool bClean = true;
 		for (const FString& Row : R2) bClean &= S47ChurchCase::WordsClean(Row) && Row.Len() <= NotesCol + NotesWidth;
-		Check(R2.Num() >= 4 && R2[0].EndsWith(TEXT("-7 LY   FIELD RECORD")) && R2[1].TrimStart() == TEXT("THE WINDMILL TURNED AGAINST THE WIND FOR") && R2.Last().Contains(TEXT("NEXT  ------ ROCK (MARK 4)"))
+		Check(R2.Num() >= 4 && R2[0].EndsWith(TEXT("-7 LY   FIELD RECORD")) && R2[1].TrimStart() == TEXT("THE WINDMILL TURNED AGAINST THE WIND FOR") && R2.Last().Contains(TEXT("NEXT  WINDMILL (MARK 4)"))
 			&& R2.Last().StartsWith(TEXT("24-NOV-86  --:--:--   -3 LY")) && bClean,
 			FString::Printf(TEXT("week 4: -7 LY, the first sentence under the title word for word, one more row NEXT with the place of the last pencil mark, clean, no line past 70 (%s)"), *FString::Join(R2, TEXT(" | "))));
 		const FString Sheet = NotesSheet(R2, 2);
 		Check(Sheet.StartsWith(TEXT("SARO RX/DSP\nDIRECTION SOLVE - EXCEPTIONS")) && Sheet.EndsWith(TEXT("2 entries.")) && NotesSheet(R, 1).EndsWith(TEXT("1 entry.")) && !Sheet.Contains(TEXT("47")),
 			TEXT("the sheet in the exceptions page's format, no 47"));
 		Check(NotesRows(TEXT("x"), TEXT("y"), -1, 17, Day1, FString(), 0).IsEmpty(), TEXT("no record, no rows"));
+		// the place as the player knows it: the map's word; where that holds a banned word the radio's name for it, never struck out
+		const FString Rock = NotesPlaceName(TEXT("saucer rock"), TEXT("the flat-top rock west of town"), TEXT("Saucer Rock"));
+		Check(NotesPlaceName(TEXT("windmill"), TEXT("the windmill on the Baca lease"), TEXT("the windmill on the Baca lease")) == TEXT("WINDMILL")
+			&& Rock == TEXT("FLAT-TOP ROCK WEST OF TOWN") && !Rock.Contains(TEXT("-----")) && NotesPlaceName(TEXT("ufo"), FString(), TEXT("saucer")).IsEmpty(),
+			FString::Printf(TEXT("NEXT names the place as the map does; a banned map word gives the radio's name (%s), nothing struck out"), *Rock));
 	}
 	{
 		FState S; S.NoteTitle = TEXT("Field record: Tracks"); S.NoteText = TEXT("Tracks."); S.NoteClock = 15 * PrinterDay + 3600; S.NotePrintedClock = 8 * PrinterDay;
-		S.NotesWeek = 3; S.bNotesSheet = true; S.NotesSheetNight = 17; S.NotesSheetClock = 16 * PrinterDay + 23 * 3600; S.NotesNext = TEXT("MARK 2");
+		S.NotesWeek = 3; S.bNotesSheet = true; S.NotesSheetNight = 17; S.NotesSheetClock = 16 * PrinterDay + 23 * 3600; S.NotesNext = TEXT("MARK 2"); S.NotesSheetTitle = TEXT("Field record: Older"); S.NotesSheetBody = TEXT("Older.");
 		const S47J::FObj O = S47J::New(); PrinterSaveState(S, -1, O);
 		double Ah = 0; bool bH = false;
 		const FState Back = PrinterLoadState(S47J::Read(S47J::Write(O)), Ah, bH);
 		const FState None = PrinterLoadState(S47J::FObj(), Ah, bH);
 		Check(Back.NoteTitle == S.NoteTitle && Back.NoteText == S.NoteText && Back.NoteClock == S.NoteClock && Back.NotePrintedClock == S.NotePrintedClock && Back.NotesWeek == 3
-			&& Back.bNotesSheet && Back.NotesSheetNight == 17 && Back.NotesSheetClock == S.NotesSheetClock && Back.NotesNext == TEXT("MARK 2") && None.NoteClock < 0 && None.NotePrintedClock < 0 && !None.bNotesSheet,
+			&& Back.bNotesSheet && Back.NotesSheetNight == 17 && Back.NotesSheetClock == S.NotesSheetClock && Back.NotesNext == TEXT("MARK 2") && Back.NotesSheetTitle == TEXT("Field record: Older") && Back.NotesSheetBody == TEXT("Older.") && None.NoteClock < 0 && None.NotePrintedClock < 0 && !None.bNotesSheet,
 			TEXT("the record and the week's sheet saved and loaded; an older save has none"));
 	}
 	return bOk;

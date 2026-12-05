@@ -41,6 +41,7 @@ namespace S47DreadPrinter
 		int32 NotesSheetNight = 0;
 		double NotesSheetClock = 0;
 		FString NotesNext; // week 4: the place of the player's last pencil mark ("" none)
+		FString NotesSheetTitle, NotesSheetBody; // the record as it was when the sheet printed: a newer record never changes a waiting sheet
 		FState() { LastSeen.Clock = -1; }
 		void Reset() { *this = FState(); }
 	};
@@ -87,7 +88,8 @@ namespace S47DreadPrinter
 	// walls), the console log gets PRINTER OUT 1 PAGE, and a sheet waits ("Tear off the printout"). On it, in the exceptions page's dry
 	// format: the player's own record, its title and first sentence word for word in block capitals, dated to the minute they kept it,
 	// the range closing week by week (-14 LY, then -7 LY). In week 4 one more row: NEXT and the place of their last pencil mark on the
-	// notebook map. Nothing explains it: no thought, no toast. The banned words are struck out on the sheet, and no 47 is printed
+	// notebook map, by its name as the player knows it (NotesPlaceName). The printer runs only where the player cannot see it (the
+	// distance, and a sight line from the eye both ways blocked). The record is copied into the sheet when it prints. Nothing explains it: no thought, no toast. The banned words are struck out on the sheet, and no 47 is printed
 	// (the number, the minute and the second all go to 46). The month's sheet on night 29 has a row for it (FIELD RECORD).
 	// 0: no record kept, no sheet, nothing printed (as before).
 	constexpr int32 NotesFirstNight = 15;
@@ -103,6 +105,10 @@ namespace S47DreadPrinter
 	// Next one row more. Clock: the game's clock the record was kept at; SheetClock: when the sheet printed.
 	SIGNAL47_API TArray<FString> NotesRows(const FString& Title, const FString& Text, double Clock, int32 Night, const FDateTime& Day1, const FString& Next, double SheetClock);
 	SIGNAL47_API FString NotesSheet(const TArray<FString>& Rows, int32 Entries);
+	// pure: the place's name as the player knows it: the notebook map's own word for it (FS47Places::FDef::Kind, "windmill"); where that
+	// holds a banned word, the name the radio and the log give it (FS47EventPlace::Title without its article, "flat-top rock west of
+	// town"), else the place's title. Never struck out: a clean name is chosen. Upper case.
+	SIGNAL47_API FString NotesPlaceName(const FString& MapWord, const FString& EventTitle, const FString& DefTitle);
 	// the game's: a field record was kept just now (FS47FreeformSession::RecordEvidence, out on the land)
 	SIGNAL47_API void NoteRecord(US47Main* M, const FString& Id, const FString& Title, const FString& Text);
 	SIGNAL47_API FString DevNotesPrint(US47Main* M); // F10: type back the last record now (one sampled if none); "" or why not
