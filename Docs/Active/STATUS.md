@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.288 (d288)
+
+Installert 5. desember kl. 20.18 fra `90dd467e0` på `codex/ufo-historie-runde11-20261128`. Bonusvalget **CALICHE NIGHT SHIFT** åpner en kontrakt på tretten vakter. Kortleser, åtte modellportretter, direkte kundekontroll, UV-segl og oppslag på fylkes-PC knytter den enkelte kunden til en etterprøvbar avgjørelse. Tavla viser nattas betalte arbeid. Et svar om Elena på vakt 12 bestemmer hvem som kommer til verkstedporten på vakt 13. Ved daggry venter skyssen ved pumpa nærmest veien. [Spillerforløp og referanseopptak](../Design/World/CalicheNightShift/README.md).
+
+6 isolerte ruter i Linux-pakken besto. Vakt 13 ga seks kortlesninger med to brudd i UV-seglet og $2,75 i ekstraarbeid før sjåføren signerte. Begge svar på fylkesmeldingen ble prøvd via retur til hovedmenyen. En avbrutt prøve forkastet det usignerte svaret. Øvrige ruter dekket kundeinngrep, strømbrudd og jakt. Installert røyktest besto 10579 selvtestsjekker. Alle 328 filer under Saved beholdt innholdet. Tilbakeføringsbygg er d287.
+
 ## Caliche Night Shift i 0.9.287 (d287)
 
 Installert 5. desember kl. 19.33 fra `947f612a3` på `codex/ufo-historie-runde11-20261128`. Velg **CALICHE NIGHT SHIFT** i startmenyen. Kassa, den fysiske fylkes-PC-en og skiltet på bilen er egne arbeidssteder. Kundekort, portrett, messingbrikke og kjøreordre kan sammenholdes. En betjent som griper inn med stasjonspistolen kan stoppe en alien eller skyte en lokal. Da viser fylkesregisteret dødsfallet. [Forløp og sammenligning med demoen](../Design/World/CalicheNightShift/README.md).

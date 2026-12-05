@@ -2548,3 +2548,5 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 5. desember kl. 18.39 Codex. Caliche Night Shift installert i d286 (`796903922`). Ren vakt, overlevd jakt og fangst med ny prøve besto i Linux-pakken. 10574 selvtestsjekker, 328 uendrede lagringsfiler. Tilbakeføring d285.
 
 5. desember kl. 19.33 Codex. D287 installert fra `947f612a3`. Caliches fysiske kunderegister, pistol, butikkøkonomi og alienjakter. Åtte pakkeprøver, 10578 selvtestsjekker, 328 uendrede filer under Saved. Tilbakeføring d286.
+
+5. desember kl. 20.18 Codex. D288 installert fra `90dd467e0`. Trettenvakterskontrakt i Caliche med kortkontroll, fylkesmelding og skyss ved stengetid. 6 isolerte pakkeprøver, 10579 selvtestsjekker og 328 uendrede filer under Saved. Tilbakeføring d287.

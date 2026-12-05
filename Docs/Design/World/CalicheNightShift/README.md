@@ -1,6 +1,6 @@
 # Caliche Night Shift
 
-**Status** Gjeldende. Første versjon i d286. Utvidet i d287. Vaktplanen nedenfor gjelder d288-kandidaten. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
+**Status** Gjeldende. Første versjon i d286. Utvidet i d287 og d288. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
 
 Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. På en vakt møter du seks kunder, betjener en bil ved pumpa og leverer skiftoppgjøret til sjåføren ved pumpa. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
 

@@ -6,6 +6,8 @@
 
 Grunnlag d287 på `172a212c3`. Hovedkopien på `codex/caliche-tretten-vakter-1205` deles av koordinator (kortleser og integrasjon), agent for kundesamtale og agent for vaktregi. Leveringsagenten eier Unreal-køen. Fire arbeidskopier. Ny prøve bruker eget tidskort på vakt 13.
 
+D288 installert kl. 20.18 fra `90dd467e0`. 6 pakkeprøver og installert røyktest besto. Motorvinduet er frigitt. Den verifiserte d285-pakken er avviklet. D286, d287, d288 og kontrollbevisene er beholdt. Målt ledig plass etter avvikling var 117,89 GB.
+
 ## Kundekontroll og butikkdrift i Caliche, 5. desember
 
 Oppfølging av d286 på `codex/caliche-pc-og-kundevakt-1205` i hovedkopien. Terminalagenten eier PC og oppslag, møteagenten eier inngrep ved disken og AI-agenten eier jakten. Koordinator samler felles endepunkter, butikkøkonomi, mekanikkoversikt og motorprøver. Fire eksisterende arbeidskopier. Én motorjobb om gangen.
