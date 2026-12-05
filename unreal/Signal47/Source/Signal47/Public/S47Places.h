@@ -373,6 +373,10 @@ public:
  static bool SignSays(bool bGrow,uint8 Sign,double NearestM,bool bSeenLit,bool bSeenUnlit);
  // The line's stones: from the sign's start toward SARO's bearing, Count of them Step apart (road-local). Pure.
  static TArray<FVector2D> LineStones(double FromX,double FromZ,double SaroX,double SaroZ,int32 Count,double Step);
+ // N-70 (s47.hive.SurveyCopy): SignSurvey lays one small stone on each point of the player's own counter survey here (FS47Happenings::SurveyWalk,
+ // road-local, in the order walked). SurveyTick: what the counter ticks at RoadX, RoadZ over such a stone (S47Geiger::StoneDose of the nearest);
+ // 0 when none is laid or the switch is 0. The counter's sound only: FS47Happenings::StoneTick takes it out of every reading kept.
+ float SurveyTick(double RoadX,double RoadZ) const;
  // FillMap with a clock: what is live, faded as it cools, the known places inside a sector marked, and where lines cross.
  void FillMapAt(FS47MapView& View,double Now) const;
  static double AzimuthOf(double FromX,double FromZ,double ToX,double ToZ); // Degrees, north 0, east 90. Road-local: z runs south.

@@ -46,8 +46,10 @@ namespace S47HiveLocal
  // HORROR-MEMORY-20261202 (S47Hive.h; horror critique 12 to 14)
  TAutoConsoleVariable<int32> CvMemoryGrow(TEXT("s47.hive.MemoryGrow"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 13): 1 with s47.hive.PlaceMemory the sign at a place the player keeps coming back to grows with the nights there and the week (their tracks ringed, then a ring where they stood, then a line of stones pointing at SARO, in week four a ring round where the truck is parked now; the night after they hid there, a ring round the hiding spot), and it is found with the eyes: their thought, a tick on the pad and the record only when they see it within about 8 m in the lamp or by day (the hid ring without the lamp); nothing in the arrival panel. 0: as before (by what was done there, said at 30 m and in the panel)."));
  TAutoConsoleVariable<int32> CvEchoQuiet(TEXT("s47.hive.EchoQuiet"),1,TEXT("HORROR-MEMORY-20261202 (horror critique 14): 1 the hive's echo of what it learned is heard, not explained: only while the player sits at the receiver in a quiet stretch (no carrier on the air for 6 s), no toast, the record says only a carrier on no card; sometimes it is the player's own last cassette played back on the monitor, its meter kicking at the same counter. 0: as before (in the station, a toast that explains it)."));
- int32 ForceGrow=-1,ForceEchoQuiet=-1;
- struct FLedgerState{TMap<FString,S47Hive::FPlaceMem> Ledger;FString Here;FString EchoWord;int32 LastEcho=0;};
+ int32 ForceGrow=-1,ForceEchoQuiet=-1,ForceSurvey=-1;
+ // N-70 (S47Hive.h): theirs measured, copied in stones
+ TAutoConsoleVariable<int32> CvSurveyCopy(TEXT("s47.hive.SurveyCopy"),1,TEXT("N-70 (theme: your measurements are copied and answered): 1 with s47.hive.MemoryGrow a counter survey walked at a place is laid out in small stones on a later night (from night 8, once a place, one such thing a night): one stone on each point measured, the whole pattern; held over a stone the counter ticks a little (sound only, never in a survey, level or payment). 0: nothing kept, no such sign, no ticks."));
+ struct FLedgerState{TMap<FString,S47Hive::FPlaceMem> Ledger;FString Here;FString EchoWord;int32 LastEcho=0;int32 ThemeNight=0;FString ThemeBy;};
  FLedgerState Book;
 
  struct FCat
@@ -209,6 +211,7 @@ bool S47Hive::JournalOn(){return On()&&S47HiveLocal::CvJournal.GetValueOnGameThr
 bool S47Hive::PlaceMemoryOn(){using namespace S47HiveLocal;return (ForcePlace>=0?ForcePlace!=0:CvPlaceMemory.GetValueOnGameThread()!=0)&&On();}
 bool S47Hive::LearnEchoOn(){using namespace S47HiveLocal;return (ForceEcho>=0?ForceEcho!=0:CvLearnEcho.GetValueOnGameThread()!=0)&&On();}
 bool S47Hive::MemoryGrowOn(){using namespace S47HiveLocal;return (ForceGrow>=0?ForceGrow!=0:CvMemoryGrow.GetValueOnGameThread()!=0)&&PlaceMemoryOn();}
+bool S47Hive::SurveyCopyOn(){using namespace S47HiveLocal;return (ForceSurvey>=0?ForceSurvey!=0:CvSurveyCopy.GetValueOnGameThread()!=0)&&MemoryGrowOn();}
 bool S47Hive::EchoQuietOn(){using namespace S47HiveLocal;return ForceEchoQuiet>=0?ForceEchoQuiet!=0:CvEchoQuiet.GetValueOnGameThread()!=0;}
 S47Hive::FTestHold::FTestHold(int32 bOn,int32 bLearn)
 {
@@ -327,6 +330,7 @@ void S47Hive::Begin(int32 InGameSeed,const S47J::FObj& Saved)
  if(!Saved.IsValid()||S47J::Int(Saved,TEXT("seed"))!=Seed)return;
  FMind& M=Live;
  LedgerLoad(S47J::Obj(Saved,TEXT("places")),Book.Ledger); // FELT-0212 (optional: an older save has none)
+ Book.ThemeNight=FMath::Clamp(S47J::Int(Saved,TEXT("themeN")),0,1000000);Book.ThemeBy=S47J::Str(Saved,TEXT("themeBy")).Left(64); // N-70 (optional)
  const TArray<double> T=S47J::Nums(Saved,TEXT("temper"));
  if(T.Num()==3&&T[0]>0&&T[1]>0&&T[2]>0){const double S=FMath::Abs(T[0]+T[1]+T[2]-1.)<1e-3?1.:T[0]+T[1]+T[2];M.Cautious=float(T[0]/S);M.Curious=float(T[1]/S);M.Bold=float(T[2]/S);}
  const auto F01=[](const S47J::FObj& O,const TCHAR* K,float D){const double V=S47J::Num(O,K,D);return FMath::IsFinite(V)?float(FMath::Clamp(V,0.,1.)):D;};
@@ -405,6 +409,7 @@ S47J::FObj S47Hive::Save()
  }
  S47J::Set(O,TEXT("acts"),Acts);
  if(Book.Ledger.Num())S47J::Set(O,TEXT("places"),LedgerSave(Book.Ledger)); // FELT-0212 (optional)
+ if(Book.ThemeNight>0){S47J::Set(O,TEXT("themeN"),Book.ThemeNight);S47J::Set(O,TEXT("themeBy"),Book.ThemeBy);} // N-70 (optional)
  if(const S47J::FObj Au=S47HiveAuthor::Save();Au.IsValid())S47J::Set(O,TEXT("author"),Au); // HIVE-AUTHOR-20261203 (optional)
  if(M.Plan.Night>0)
  {
@@ -777,6 +782,8 @@ int32 S47Hive::WeekOfNight(int32 Night)
 uint8 S47Hive::SignStage(const FPlaceMem& L,int32 Night,int32 Week,int32 Seed,const FString& Id)
 {
  if(Night<2||L.Nights<1||L.LastNight<=0||L.LastNight>=Night)return SignNone;
+ // N-70: a survey they walked here on an earlier night, not answered yet: their own pattern in stones, ahead of the rest
+ if(L.WalkNight>0&&!L.bWalkUsed&&L.WalkNight<Night&&Night>=SurveyFrom)return SignSurvey;
  // back after hiding here: always the ring round the hiding spot
  if(L.HidNight>0&&L.HidNight==L.LastNight)return SignHid;
  if(L.Nights>=2&&S47HiveCore::Roll(Seed,Night,FCrc::StrCrc32(*Id)^0x504c4d53u)>=.5f)return SignNone;
@@ -785,6 +792,37 @@ uint8 S47Hive::SignStage(const FPlaceMem& L,int32 Night,int32 Week,int32 Seed,co
  if(Level>=3)return SignLine;
  if(Level==2)return SignStones;
  return L.Casts>0?SignCast:SignTracks;
+}
+// N-70: the sign as the switches decide it (the survey sign only with s47.hive.SurveyCopy, and while the night's slot is free)
+uint8 S47Hive::DecideSign(const FPlaceMem& L,int32 Night,const FString& Id)
+{
+ using namespace S47HiveLocal;
+ if(!MemoryGrowOn())return SignFor(L,Night,LiveGameSeed,Id);
+ FPlaceMem P=L;
+ if(!SurveyCopyOn()||!ThemeFree(Night,Id))P.WalkNight=0;
+ return SignStage(P,Night,WeekOfNight(Night),LiveGameSeed,Id);
+}
+bool S47Hive::ThemeFree(int32 Night,const FString& Id){using namespace S47HiveLocal;return Book.ThemeNight!=Night||Book.ThemeBy==Id;}
+void S47Hive::NoteSurveyWalk(const FString& Id,int32 Night)
+{
+ using namespace S47HiveLocal;
+ if(Id.IsEmpty()||Night<=0||!bLive||!SurveyCopyOn())return;
+ FPlaceMem* L=Book.Ledger.Find(Id.Left(64));
+ if(!L||L->bWalkUsed)return; // not a place of the ledger, or already answered once
+ L->WalkNight=Night;
+ UE_LOG(LogTemp,Display,TEXT("S47: hive: the player's survey at %s on night %d is kept: it can be copied in stones"),*Id,Night);
+}
+void S47Hive::DropSurveyWalk(const FString& Id)
+{
+ using namespace S47HiveLocal;
+ if(FPlaceMem* L=Book.Ledger.Find(Id.Left(64)))if(!L->bWalkUsed){L->WalkNight=0;if(L->Sign==SignSurvey)L->SignNight=0;} // (a sign already decided on it is decided again)
+}
+void S47Hive::NoteSurveySeen(const FString& Id,int32 Night)
+{
+ using namespace S47HiveLocal;
+ if(!bLive)return;
+ if(FPlaceMem* L=Book.Ledger.Find(Id.Left(64)))L->bWalkUsed=true;
+ Book.ThemeNight=Night;Book.ThemeBy=Id.Left(64);
 }
 namespace S47HiveLocal
 {
@@ -822,7 +860,7 @@ void S47Hive::NotePlaceHere(const FString& Id,int32 Night)
   L=&Book.Ledger.Add(Book.Here);
  }
  if(L->LastNight==Night)return;
- if(L->SignNight!=Night){L->Sign=MemoryGrowOn()?SignStage(*L,Night,WeekOfNight(Night),LiveGameSeed,Book.Here):SignFor(*L,Night,LiveGameSeed,Book.Here);L->SignNight=Night;} // (decided from the nights before tonight)
+ if(L->SignNight!=Night){L->Sign=DecideSign(*L,Night,Book.Here);L->SignNight=Night;} // (decided from the nights before tonight)
  ++L->Nights;L->LastNight=Night;
  UE_LOG(LogTemp,Display,TEXT("S47: hive: the player is at %s on night %d (%d nights there%s)"),*Book.Here,Night,L->Nights,L->Sign!=SignNone&&L->SignNight==Night?TEXT(", a sign was left for them"):TEXT(""));
 }
@@ -846,7 +884,7 @@ uint8 S47Hive::PlaceSign(const FString& Id,int32 Night)
  FPlaceMem* L=Book.Ledger.Find(Id);
  if(!L)return SignNone;
  // (review: with s47.hive.MemoryGrow 0 a grown sign kept from a save is decided again the old way)
- if(L->SignNight!=Night||(L->Sign>SignCast&&!MemoryGrowOn())){L->Sign=MemoryGrowOn()?SignStage(*L,Night,WeekOfNight(Night),LiveGameSeed,Id):SignFor(*L,Night,LiveGameSeed,Id);L->SignNight=Night;}
+ if(L->SignNight!=Night||(L->Sign>SignCast&&!MemoryGrowOn())||(L->Sign==SignSurvey&&(!SurveyCopyOn()||(!ThemeFree(Night,Id)&&!L->bWalkUsed)))){L->Sign=DecideSign(*L,Night,Id);L->SignNight=Night;}
  return L->Sign;
 }
 S47J::FObj S47Hive::LedgerSave(const TMap<FString,FPlaceMem>& Ledger)
@@ -861,6 +899,7 @@ S47J::FObj S47Hive::LedgerSave(const TMap<FString,FPlaceMem>& Ledger)
   if(L.Photos>0)S47J::Set(One,TEXT("ph"),L.Photos);
   if(L.Casts>0)S47J::Set(One,TEXT("ca"),L.Casts);
   if(L.SignNight>0){S47J::Set(One,TEXT("sn"),L.SignNight);S47J::Set(One,TEXT("s"),int32(L.Sign));}
+  if(L.WalkNight>0){S47J::Set(One,TEXT("wn"),L.WalkNight);if(L.bWalkUsed)S47J::Set(One,TEXT("wu"),true);} // N-70 (optional)
   if(L.HidNight>0){S47J::Set(One,TEXT("hn"),L.HidNight);S47J::Set(One,TEXT("hx"),FMath::RoundToDouble(L.HidX*100.)/100.);S47J::Set(One,TEXT("hz"),FMath::RoundToDouble(L.HidZ*100.)/100.);} // HORROR-MEMORY (optional)
   S47J::Set(O,*Kv.Key,One);
  }
@@ -879,6 +918,7 @@ void S47Hive::LedgerLoad(const S47J::FObj& Saved,TMap<FString,FPlaceMem>& Out)
   L.Nights=FMath::Clamp(S47J::Int(*One,TEXT("n")),0,10000);L.LastNight=FMath::Clamp(S47J::Int(*One,TEXT("last")),0,1000000);
   L.Photos=FMath::Clamp(S47J::Int(*One,TEXT("ph")),0,99);L.Casts=FMath::Clamp(S47J::Int(*One,TEXT("ca")),0,99);
   L.SignNight=FMath::Clamp(S47J::Int(*One,TEXT("sn")),0,1000000);L.Sign=uint8(FMath::Clamp(S47J::Int(*One,TEXT("s")),0,int32(SignLast)));
+  L.WalkNight=FMath::Clamp(S47J::Int(*One,TEXT("wn")),0,1000000);L.bWalkUsed=L.WalkNight>0&&(*One)->HasField(TEXT("wu"))&&(*One)->GetBoolField(TEXT("wu")); // N-70 (optional)
   L.HidNight=FMath::Clamp(S47J::Int(*One,TEXT("hn")),0,1000000); // HORROR-MEMORY (optional: an older save has none)
   if(L.HidNight>0){L.HidX=S47J::Num(*One,TEXT("hx"));L.HidZ=S47J::Num(*One,TEXT("hz"));if(!FMath::IsFinite(L.HidX)||!FMath::IsFinite(L.HidZ)||FMath::Abs(L.HidX)>1e6||FMath::Abs(L.HidZ)>1e6){L.HidNight=0;L.HidX=L.HidZ=0;}}
   if(L.Nights>0)Out.Add(Id,L);
@@ -1239,6 +1279,52 @@ bool S47Hive::SelfTest(TArray<FString>& Lines)
    NotePlaceHere(TEXT("windmill"),5);bOffSign&=!HidAt(5,1.,1.);
    ForcePlace=WasPlace2;ForceGrow=WasGrow;
    Check(bNoGame&&bHidNow&&bKeptHid&&bOlder&&bOffSign,TEXT("HORROR NoteHid: the hiding spot is kept at the place (saved \"hn\", optional; an older save has none) and the next night's sign is the ring round it; s47.hive.MemoryGrow 0: the sign as before"));
+   // N-70 (s47.hive.SurveyCopy): their own measured pattern is the first sign on a later night, from night 8, once a place; none without it
+   {
+    FPlaceMem Walked;Walked.Nights=1;Walked.LastNight=9;Walked.WalkNight=9;
+    FPlaceMem Used=Walked;Used.bWalkUsed=true;FPlaceMem HidToo=Walked;HidToo.HidNight=9;FPlaceMem Early=Walked;Early.LastNight=6;Early.WalkNight=6;
+    bool bSvFirst=true;for(int32 Nt=10;Nt<31;++Nt)bSvFirst&=SignStage(Walked,Nt,2,77,TEXT("windmill"))==SignSurvey&&SignStage(HidToo,Nt,2,77,TEXT("windmill"))==SignSurvey&&SignStage(Used,Nt,2,77,TEXT("windmill"))!=SignSurvey;
+    const bool bSvTime=SignStage(Early,7,1,77,TEXT("windmill"))!=SignSurvey&&SignStage(Early,8,1,77,TEXT("windmill"))==SignSurvey&&SignStage(Walked,9,2,77,TEXT("windmill"))==SignNone&&SignStage(One,10,2,77,TEXT("windmill"))!=SignSurvey&&SignStage(FPlaceMem(),10,2,77,TEXT("windmill"))==SignNone;
+    // live: the walk is noted at the place of the ledger, the sign decided on the later night, once; saved and read back (a Continue); 0: as before
+    const int32 WasPlace3=ForcePlace,WasGrow3=ForceGrow,WasSurvey=ForceSurvey;
+    ForcePlace=1;ForceGrow=1;ForceSurvey=1;
+    Begin(4242,S47J::FObj());
+    NoteSurveyWalk(TEXT("windmill"),9); // not a place of the ledger yet: nothing
+    const bool bSvNone=!PlaceLedger(TEXT("windmill"));
+    NotePlaceHere(TEXT("windmill"),9);NoteSurveyWalk(TEXT("windmill"),9);
+    const bool bSvNoted=PlaceLedger(TEXT("windmill"))&&PlaceLedger(TEXT("windmill"))->WalkNight==9;
+    NotePlaceHere(TEXT("windmill"),10);
+    const bool bSvTonight=PlaceSign(TEXT("windmill"),10)==SignSurvey&&ThemeFree(10,TEXT("windmill"))&&ThemeFree(10,TEXT("farm"));
+    const S47J::FObj Mid=Save();
+    Begin(4242,Mid); // a Continue the same night
+    const bool bSvContinue=PlaceSign(TEXT("windmill"),10)==SignSurvey&&PlaceLedger(TEXT("windmill"))->WalkNight==9&&!PlaceLedger(TEXT("windmill"))->bWalkUsed;
+    NoteSurveySeen(TEXT("windmill"),10);
+    const bool bSvSlot=!ThemeFree(10,TEXT("farm"))&&ThemeFree(10,TEXT("windmill"))&&ThemeFree(11,TEXT("farm"))&&PlaceSign(TEXT("windmill"),10)==SignSurvey;
+    const S47J::FObj After=Save();
+    Begin(4242,After);
+    const bool bSvKept=PlaceLedger(TEXT("windmill"))->bWalkUsed&&!ThemeFree(10,TEXT("farm"))&&PlaceSign(TEXT("windmill"),10)==SignSurvey;
+    NotePlaceHere(TEXT("windmill"),11);NoteSurveyWalk(TEXT("windmill"),11);
+    const bool bSvOnce=PlaceSign(TEXT("windmill"),11)!=SignSurvey&&PlaceSign(TEXT("windmill"),12)!=SignSurvey; // answered: never again
+    // another place the same night: the slot is taken, the old sign
+    Begin(4242,S47J::FObj());
+    NotePlaceHere(TEXT("windmill"),9);NoteSurveyWalk(TEXT("windmill"),9);NotePlaceHere(TEXT("farm"),9);NoteSurveyWalk(TEXT("farm"),9);
+    NoteSurveySeen(TEXT("farm"),12);
+    NotePlaceHere(TEXT("windmill"),12);
+    const bool bSvOneNight=PlaceSign(TEXT("windmill"),12)!=SignSurvey;
+    // the switch at 0: nothing noted, never the sign, a saved sign is decided again the old way
+    Begin(4242,Mid);ForceSurvey=0;
+    const bool bSvOff=!SurveyCopyOn()&&PlaceSign(TEXT("windmill"),10)!=SignSurvey;
+    Begin(4242,S47J::FObj());NotePlaceHere(TEXT("windmill"),9);NoteSurveyWalk(TEXT("windmill"),9);
+    const bool bSvOffNote=PlaceLedger(TEXT("windmill"))->WalkNight==0;
+    ForcePlace=WasPlace3;ForceGrow=WasGrow3;ForceSurvey=WasSurvey;
+    // an older save has none of it, and the ledger round trip keeps the walk and its answer
+    FPlaceMem Rt=Walked;Rt.bWalkUsed=true;TMap<FString,FPlaceMem> RtBook;RtBook.Add(TEXT("x"),Rt);RtBook.Add(TEXT("y"),Walked);
+    TMap<FString,FPlaceMem> RtBack;LedgerLoad(S47J::Read(S47J::Write(LedgerSave(RtBook))),RtBack);
+    const bool bSvRound=RtBack.Contains(TEXT("x"))&&RtBack[TEXT("x")].WalkNight==9&&RtBack[TEXT("x")].bWalkUsed&&RtBack[TEXT("y")].WalkNight==9&&!RtBack[TEXT("y")].bWalkUsed&&!LedgerSave(TMap<FString,FPlaceMem>{{TEXT("z"),One}})->GetObjectField(TEXT("z"))->HasField(TEXT("wn"));
+    Check(bSvFirst&&bSvTime,TEXT("N-70 a survey walked here is the first sign on a later night, ahead of the hiding ring and the roll, from night 8, once; nothing without a survey"));
+    Check(bSvNone&&bSvNoted&&bSvTonight&&bSvContinue&&bSvSlot&&bSvKept&&bSvOnce&&bSvOneNight,TEXT("N-70 the walk is noted at a ledger place, the sign decided on the later night survives a Continue, answered once a place, and a second place the same night keeps the old sign"));
+    Check(bSvOff&&bSvOffNote&&bSvRound,TEXT("N-70 s47.hive.SurveyCopy 0: nothing noted and never the survey sign; the ledger keeps the walk and its answer across a save (optional keys)"));
+   }
    // the echo: taped about half the nights the player has a cassette, never without one
    int32 Taped=0;bool bNoTape=true;for(int32 Nt=1;Nt<=40;++Nt){Taped+=EchoTaped(true,77,Nt)?1:0;bNoTape&=!EchoTaped(false,77,Nt);}
    Check(bNoTape&&Taped>=10&&Taped<=30,FString::Printf(TEXT("HORROR echo: taped (the player's own cassette on the monitor) on %d of 40 nights with a cassette, never without"),Taped));

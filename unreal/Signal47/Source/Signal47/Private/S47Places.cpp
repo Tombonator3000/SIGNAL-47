@@ -1738,6 +1738,8 @@ FString FS47Places::MemoryLine(uint8 Sign)
  case S47Hive::SignLine:return TEXT("A line of small stones runs off across the ground from where you stood the other nights, each one set a pace from the last. It points the way back to the station.");
  case S47Hive::SignTruck:return TEXT("Small stones in a ring round the truck, where you parked it tonight. They were not there when you pulled up.");
  case S47Hive::SignHid:return TEXT("A ring of small stones round the spot where you lay hidden the other night. Exactly there.");
+ // N-70 (s47.hive.SurveyCopy)
+ case S47Hive::SignSurvey:return TEXT("One small stone lies on every spot where you stopped with the counter the other night, in the same order, as far apart as your own steps. Nobody else was there to see where you went.");
  default:return FString();
  }
 }
@@ -1750,6 +1752,7 @@ FString FS47Places::MemoryThought(uint8 Sign)
  case S47Hive::SignLine:return TEXT("It points home.");
  case S47Hive::SignTruck:return TEXT("Round the truck. Tonight.");
  case S47Hive::SignHid:return TEXT("That's where I was lying.");
+ case S47Hive::SignSurvey:return TEXT("One stone for every reading.");
  default:return TEXT("Something has been here since I was.");
  }
 }
@@ -1768,6 +1771,13 @@ TArray<FVector2D> FS47Places::LineStones(double FromX,double FromZ,double SaroX,
  for(int32 I=0;I<FMath::Clamp(Count,0,64);++I)Out.Add(FVector2D(FromX,FromZ)+Dir*(Step*double(I)));
  return Out;
 }
+float FS47Places::SurveyTick(double RoadX,double RoadZ) const
+{
+ if(StonesSign!=S47Hive::SignSurvey||StonesAt.IsEmpty()||!S47Hive::SurveyCopyOn()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return 0.f;
+ float Best=0.f;
+ for(const FVector2D& P:StonesXZ)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
+ return Best;
+}
 void FS47Places::StepMemory(double Dt)
 {
  if((MemoryIn-=Dt)>0)return;
@@ -1785,7 +1795,9 @@ void FS47Places::StepMemory(double Dt)
   const double Away=FVector2D(M->Player->Pos.X-(Road.X+B.X),M->Player->Pos.Z-(Road.Z+B.Z)).Size();
   if(Away<NearAway){NearAway=Away;Near=&B;}
  }
- const uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
+ uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
+ // N-70: a survey sign with no walk kept to lay (an old save, a walk let go): the hive forgets it and decides the usual sign
+ if(Sign==S47Hive::SignSurvey&&!(F.Happenings&&F.Happenings->SurveyWalk(Near->Id))){S47Hive::DropSurveyWalk(Near->Id);Sign=S47Hive::PlaceSign(Near->Id,Night);}
  FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
  // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, unseen: the player out of it, more than 15 m off
  // and not looking toward it ("they were not there when you pulled up")
@@ -1812,7 +1824,7 @@ void FS47Places::StepMemory(double Dt)
   auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
   const int32 RoadRoot=M->Web->Handle(TEXT("world.legs.road.area.group"));
   if(!StoneMesh||!Base||RoadRoot<0)return;
-  while(Stones.Num()<14)
+  while(Stones.Num()<(Sign==S47Hive::SignSurvey?1+S47Geiger::MaxWalkPts:14)) // N-70: a stone for every point they measured
   {
    // (review: a unique name on a surviving scene, whatever of an earlier set is still about)
    const FName Unique=MakeUniqueObjectName(M->Web.Get(),UStaticMeshComponent::StaticClass(),FName(TEXT("S47PlaceMemory")));
@@ -1833,7 +1845,10 @@ void FS47Places::StepMemory(double Dt)
   else if(Sign==S47Hive::SignTruck){Cx=TruckX;Cz=TruckZ;}
   else if(Sign==S47Hive::SignHid){if(const S47Hive::FPlaceMem* L=S47Hive::PlaceLedger(Want);L&&L->HidNight>0){Cx=L->HidX;Cz=L->HidZ;}}
   else{const double Off=Sign==S47Hive::SignTracks?9.:5.;Cx+=FMath::Cos(Side)*Off;Cz+=FMath::Sin(Side)*Off;}
-  const int32 Ring=Sign==S47Hive::SignTracks||Sign==S47Hive::SignTruck?13:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?9:Sign==S47Hive::SignLine?13:6;
+  // N-70: the points of the player's own survey here, in the order walked (none kept: no stones, and nothing said)
+  TArray<FVector2D> Walked;
+  if(Sign==S47Hive::SignSurvey&&F.Happenings)if(const FS47GeigerSurvey::FWalk* W=F.Happenings->SurveyWalk(Want))Walked=W->Pts;
+  const int32 Ring=Sign==S47Hive::SignSurvey?Walked.Num():Sign==S47Hive::SignTracks||Sign==S47Hive::SignTruck?13:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?9:Sign==S47Hive::SignLine?13:6;
   const double Rx=Sign==S47Hive::SignTruck?3.9:Sign==S47Hive::SignTracks?3.4:Sign==S47Hive::SignStones||Sign==S47Hive::SignHid?1.3:.9,Rz=Sign==S47Hive::SignTracks?1.6:Sign==S47Hive::SignTruck?2.6:Rx;
   // HORROR-MEMORY-20261202: the line runs from where the player stood toward SARO, a pace between stones
   TArray<FVector2D> Line;
@@ -1849,11 +1864,12 @@ void FS47Places::StepMemory(double Dt)
    const double A=Side+6.2831853*double(K)/double(Ring);
    double X=bHole?Cx+1.1:Cx+FMath::Cos(A)*Rx,Z=bHole?Cz:Cz+FMath::Sin(A)*Rz;
    if(!bHole&&Line.IsValidIndex(K)){X=Line[K].X;Z=Line[K].Y;}
+   if(!bHole&&Sign==S47Hive::SignSurvey&&Walked.IsValidIndex(K)){X=Walked[K].X;Z=Walked[K].Y;}
    StonesXZ.Add(FVector2D(X,Z));
    const double Wx=Road.X+X,Wz=Road.Z+Z;
    double Y=Road.Y+S47RoadTerrain::SurfaceY(X,Z);
    if(M->Player->Floor){const double Fl=M->Player->Floor(Wx,Wz);if(FMath::IsFinite(Fl))Y=Fl;}
-   const double Sz=bHole?.9:.22+.1*double(FS47NightRhythm::Roll(F.Seed(),Night,uint32(I)*31u+7u));
+   const double Sz=bHole?.9:(Sign==S47Hive::SignSurvey?.15:.22)+(Sign==S47Hive::SignSurvey?.07:.1)*double(FS47NightRhythm::Roll(F.Seed(),Night,uint32(I)*31u+7u));
    C->SetWorldScale3D(bHole?FVector(Sz,Sz*.8,.22):FVector(Sz,Sz*.8,Sz*.55));
    C->SetWorldLocation(S47Three::ToUE(FVector(Wx,Y+(bHole?.02:Sz*.18),Wz)));
    C->SetVisibility(true);
@@ -1901,7 +1917,14 @@ void FS47Places::StepMemory(double Dt)
  const bool bLit=bSeen&&(bBeam||(Hr>=6.2&&Hr<19.6));
  const bool bUnlit=bSeen&&!bLit;
  if(!SignSays(true,StonesSign,Best,bLit,bUnlit))return;
+ // N-70: at most one measured/led thing a night; the night's slot is taken by another place's, the stones lie there unremarked
+ if(StonesSign==S47Hive::SignSurvey&&!S47Hive::ThemeFree(StonesNight,StonesAt))return;
  MemorySaid=SaidKey;
+ if(StonesSign==S47Hive::SignSurvey)
+ {
+  S47Hive::NoteSurveySeen(StonesAt,StonesNight);
+  UE_LOG(LogTemp,Display,TEXT("S47: hive: the player's survey at %s laid out in stones (%d readings)"),*StonesAt,StonesXZ.Num());
+ }
  M->UI->Thought(MemoryThought(StonesSign),5.f);
  S47Rumble::Pulse(M,.3f,.18f,S47Rumble::Tick);
  if(const FDef* D=Def(StonesAt))
@@ -3039,7 +3062,7 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): the grown signs in plain words; found only by sight within 8 m and lit (the hid ring
   // by any light); the switch off: at 30 m as before; the line points at SARO
   bool bGrowWords=true;
-  for(const uint8 Sg:{uint8(S47Hive::SignLine),uint8(S47Hive::SignTruck),uint8(S47Hive::SignHid)})
+  for(const uint8 Sg:{uint8(S47Hive::SignLine),uint8(S47Hive::SignTruck),uint8(S47Hive::SignHid),uint8(S47Hive::SignSurvey)})
   {
    const FString L=(MemoryLine(Sg)+TEXT(" ")+MemoryThought(Sg)).ToLower();
    bGrowWords&=MemoryLine(Sg).Len()>30&&!MemoryThought(Sg).IsEmpty()&&!L.Contains(TEXT("alien"))&&!L.Contains(TEXT("47"))&&!L.Contains(TEXT("ufo"))&&!L.Contains(TEXT("saucer"))&&!L.Contains(TEXT("jeep"))&&!L.Contains(TEXT("abduct"));
@@ -3052,6 +3075,17 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   const bool bLine=Ln.Num()==13&&FVector2D::Distance(Ln[0],FVector2D(Sx+300.,Sz+400.))<1e-6&&FVector2D::Distance(Ln[12],FVector2D(Sx,Sz))<FVector2D::Distance(Ln[0],FVector2D(Sx,Sz))-11.&&FMath::IsNearlyEqual(FVector2D::Distance(Ln[1],Ln[0]),.95,1e-6)
    &&LineStones(5,5,5,5,3,1.).Num()==3;
   Check(bGrowWords&&bSays&&bLine,TEXT("HORROR memory: the line at SARO, the ring round the truck and round the hiding spot in plain words; said only when seen within 8 m and lit (the hid ring by any light), at 30 m with s47.hive.MemoryGrow 0; the line's stones step toward SARO"));
+ }
+ { // N-70 (s47.hive.SurveyCopy): the counter ticks over a laid stone and nowhere else; the words are plain
+  FS47Places T(nullptr);
+  const bool bOn=S47Hive::SurveyCopyOn(); // (with the switch or PlaceMemory off the tick is 0 everywhere)
+  const bool bNoneLaid=T.SurveyTick(10,10)==0.f;
+  T.StonesSign=S47Hive::SignSurvey;T.StonesAt=TEXT("x");T.StonesXZ={FVector2D(10,10),FVector2D(13.1,10)};
+  const float On=T.SurveyTick(10.1,10),Between=T.SurveyTick(11.6,10),Far=T.SurveyTick(14.,10),Second=T.SurveyTick(13.1,10.2);
+  T.StonesSign=S47Hive::SignStones;const float OtherSign=T.SurveyTick(10,10);
+  const FString W=(MemoryLine(S47Hive::SignSurvey)+TEXT(" ")+MemoryThought(S47Hive::SignSurvey)).ToLower();
+  Check(bNoneLaid&&(bOn?On>.03f&&Second>.02f:On==0.f&&Second==0.f)&&On<S47Geiger::StoneTickMax+1e-6f&&Between==0.f&&Far==0.f&&OtherSign==0.f&&!W.Contains(TEXT("47"))&&!W.Contains(TEXT("alien")),
+   TEXT("N-70 the counter ticks over a stone laid on a measured point (within 0.6 m), nothing between or beyond, nothing with another sign laid"));
  }
  { // FIELD-SOURCES-20261114 trinn 1: a slip's source id is an optional key of its own
   FBearing Src;Src.Day=3;Src.Az=120;Src.Spread=20;Src.Target=TEXT("The dry wash");Src.Clock=3*86400.;Src.Until=Src.Clock+3600;FBearing Plain=Src;Src.SourceId=TEXT("src.n3.1");
