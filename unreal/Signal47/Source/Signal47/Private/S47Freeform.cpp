@@ -5258,7 +5258,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  // are asked up to it only, so nothing of a later night is spent)
  const bool bStory=Planned.WakeAt>=0;
  const double Until=bStory?Planned.WakeAt:Target;
- // N-82 (s47.body.WakeAtMinute): the night after a taking, a rest at the station or on the cot ends 20 s before the minute they were taken;
+ // N-82 (s47.body.WakeAtMinute): the night after a taking, a rest at the station or on the cot ends 150 game-seconds before the minute they were taken;
  // the night's own wakes and a beat that come earlier win (they are asked up to it only)
  const double EchoW=Aftermath.IsValid()&&Tutorial==0&&M&&M->Flow&&(!M->Flow->bDevRun||bTestWake||bTestRules)?S47SaroDisturbed::EchoWakeAt(Aftermath->EchoDue(),WorldClock,Until,RestPlace!=ERest::Motel):-1.;
  const double Lim=EchoW>=0?EchoW:Until;
@@ -5331,7 +5331,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
    Feedback=TEXT("Awake, all at once. Your heart is going.");
    if(M&&M->UI)M->UI->Toast(Feedback,6);
    const int32 EchoSecs=int32(FMath::Fmod(WorldClock,SecondsPerDay));
-   UE_LOG(LogTemp,Display,TEXT("S47: body: woken at the minute (night %d, %02d:%02d)"),NightOf(WorldClock),EchoSecs/3600,(EchoSecs/60)%60);
+   UE_LOG(LogTemp,Display,TEXT("S47: body: woken at the minute (night %d, %02d:%02d)"),NightOf(WorldClock),EchoSecs/3600,((EchoSecs/60)%60)==47?48:(EchoSecs/60)%60);
    Changed(Feedback);return true;
   }
   if(bForStory)

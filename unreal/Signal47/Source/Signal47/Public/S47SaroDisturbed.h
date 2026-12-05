@@ -64,10 +64,10 @@ namespace S47SaroDisturbed
  // Pure and seeded: LampUsedMay and the draw (Slot: the 30-minute slot the rest began in).
  SIGNAL47_API bool LampUsedDue(int32 Seed,int32 Night,int32 VisitNight,int32 Last,int32 Slot);
 
- // N-82 (s47.body.WakeAtMinute): the night after a taking a rest at the station or on the cot ends EchoLead seconds before the minute they were
+ // N-82 (s47.body.WakeAtMinute): the night after a taking a rest at the station or on the cot ends EchoLead (150) game-seconds before the minute they were
  // taken (EchoAt: FS47Aftermath::EchoDue). Pure: that wake clock when EchoAt lies after From and the wake before Until, else -1 (the motel,
  // the switch at 0, no echo owed).
- constexpr double EchoLead=20.;
+ constexpr double EchoLead=150.; // about 8 real seconds at 75 minutes a day: a moment of quiet before the echo (StepEcho takes it from EchoAt to EchoAt+20 min)
  SIGNAL47_API bool EchoWakeOn();
  SIGNAL47_API double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk);
 
