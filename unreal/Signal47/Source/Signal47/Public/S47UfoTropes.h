@@ -118,6 +118,18 @@ namespace S47UfoTropes
  SIGNAL47_API double PullOf(const FS47OmenSource& S, const FVector& Where);
  SIGNAL47_API bool CompassPick(const TArray<FS47OmenSource>& In, const FVector& Where, TFunctionRef<bool(const FString&)> Missed, FVector& OutFrom, double& OutK, FString& OutId);
  SIGNAL47_API double CardReading(double Heading, double ThingAz);
+ // COMPASS-BACK-20261205 (N-89, s47.ufo.CompassBack): when nothing real pulls, the dash compass and the magnetometer's needle lean slowly
+ // toward where the player was taken from (FS47Aftermath::TakenPlace), the three nights after, within 3 km. K .2 against a real pull's
+ // up to 1: the card turns .2 of the way to that bearing (18 deg at 90 deg off, 36 deg at most), over PlaceLeanInS seconds, and only
+ // sways a degree or two; a real pull is strong and restless and always goes first. No text. PlacePull is pure (bOn: the switch).
+ inline constexpr double PlaceK = .2, PlaceReachM = 3000, PlaceLeanInS = 25, PlaceSway = 1.5;
+ inline constexpr int32 PlaceNightsAfter = 3;
+ SIGNAL47_API bool PlaceBackOn();
+ SIGNAL47_API double PlacePull(bool bOn, int32 Night, int32 TakenOn, double DistM);
+ // The bearing for a readout (log, F10): whole degrees 0-359, never a number with 47 in it (47, 147, 247, 347 read one higher).
+ SIGNAL47_API int32 PlaceBearingShown(double Deg);
+ // F10: as if taken 1.5 km south-west of here last night, for ten minutes of game time (False: no road place here to put it at).
+ SIGNAL47_API bool PlaceLeanNow(US47Main* M);
  // The dog wave: the yards it runs through (flat, X east Z south, metres; from behind the player, past them, away along Way), and when
  // each barks (seconds from the first).
  inline constexpr int32 WaveBarks = 8;
