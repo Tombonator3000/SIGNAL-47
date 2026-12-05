@@ -56,7 +56,7 @@ namespace
  // N-83 (S47Aftermath.h)
  TAutoConsoleVariable<int32> CVarS47PlaceGap(TEXT("s47.dread.PlaceGap"),1,TEXT("N-83: the place keeps minutes: the three nights after a taking, from 22:00, back within 120 m of where you were taken the clock jumps three to six minutes with no fade and no word; the OPS clock stands at the minute you came back until logged on, and the gap is written (never paid) only when measured. Twice a taking, once a night, through s47.dread.Ledger. 0 = none."),ECVF_Default);
  // N-87 (S47Aftermath.h)
- TAutoConsoleVariable<int32> CVarS47WatchSlow(TEXT("s47.body.WatchSlow"),1,TEXT("N-87: from 18:00 of the night after a taking, for two nights, the watch on the screen loses a minute an hour (12 at most, never showing :47); the real clock, the OPS clock, the printer and the radio stay right. Six seconds at OPS sets it, with one line. 0 = the watch shows the real clock."),ECVF_Default);
+ TAutoConsoleVariable<int32> CVarS47WatchSlow(TEXT("s47.body.WatchSlow"),1,TEXT("N-87: from 18:00 of the night after a taking, for two nights, the watch on the screen loses 3 minutes an hour (12 at most, never showing :47); the real clock, the OPS clock, the printer and the radio stay right. Six seconds at OPS sets it, with one line. 0 = the watch shows the real clock."),ECVF_Default);
  FString DreadHm(double Clock){const int32 S=int32(FMath::Fmod(FMath::Max(0.,Clock),AftermathDay));return FString::Printf(TEXT("%02d:%02d"),S/3600,(S/60)%60);}
  FString DreadCapital(FString S){S.TrimStartAndEndInline();if(!S.IsEmpty())S[0]=FChar::ToUpper(S[0]);return S;}
 }
@@ -253,7 +253,7 @@ void FS47Aftermath::AfterTaken(int32 Kind,double SafeClock)
 {
  bHasPlace=false;TakenWords.Empty();TakenPlaceNight=PlaceGaps=PlaceGapNight=0; // N-83: a new taking forgets the last one's place (S47Taken notes its own)
  if(!M||!M->Freeform||!FMath::IsFinite(SafeClock))return;
- WatchSetAt=WatchSit=0; // N-87: a new taking starts the watch afresh
+ WatchSetAt=WatchSit=0;WatchPending=0; // N-87: a new taking starts the watch afresh
  PcAt=FMath::Max(0.,SafeClock);PcUntil=M->Freeform->Clock()+PcDays*AftermathDay;LogOn=0;
  // LOOP-R4C: the next night at the same minute (EchoClock)
  LastTaken=FMath::Max(0.,SafeClock);EchoSafe=LastTaken;bLegacyHands=false;EchoAt=EchoClock(SafeClock);EchoTry=0; // (N-62: bLegacyHands, a new taking is this build's)
@@ -289,6 +289,7 @@ void FS47Aftermath::Step(double Dt)
    if(LogOn>=LogOnSeconds&&M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.4f});
    // (a near gap is not a taking: THE LOST HOURS' clue is a taking's)
    if(LogOn>=LogOnSeconds&&!GapList.ContainsByPredicate([this](const FGap& G){return G.bNear&&!G.bMeasured&&FMath::Abs(G.Safe-PcAt)<1.;}))M->Freeform->LostTimeTrace(0);
+   if(LogOn>=LogOnSeconds)bOpsLoggedNow=true; // N-87: the watch toast waits
    if(LogOn>=LogOnSeconds)MeasureOps(PcAt); // DREAD-HOLE-20261202 (s47.dread.QuietGap): the OPS clock beside the watch
    if(LogOn>=LogOnSeconds)MeasurePlaceSince(PcAt); // N-83: the place's minutes that went while the taking's clock stood
    PcAt=-1;PcUntil=LogOn=0;M->RequestAutosave();
@@ -416,7 +417,7 @@ void FS47Aftermath::DevRingBack()
  if(IsValid(M->Audio))M->Audio->DeadAir(8.);
 }
 
-// N-87: a minute an hour from WatchFromHour of the night after the taking (from the last set, if later) to the end of the second night, at most WatchMost
+// N-87: WatchPerHour minutes an hour from WatchFromHour of the night after the taking (from the last set, if later) to the end of the second night, at most WatchMost
 int32 FS47Aftermath::WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn)
 {
  if(!bOn||!(TakenClock>0)||!FMath::IsFinite(TakenClock)||!FMath::IsFinite(Clock))return 0;
@@ -425,7 +426,7 @@ int32 FS47Aftermath::WatchSlowMinutes(double TakenClock,double Clock,double SetA
  const double Start=Taken*AftermathDay+WatchFromHour*3600.;
  const double From=FMath::Max(Start,FMath::IsFinite(SetAt)?SetAt:0.);
  if(Clock<From)return 0;
- return FMath::Clamp(int32(FMath::FloorToDouble((Clock-From)/3600.)),0,WatchMost);
+ return FMath::Clamp(int32(FMath::FloorToDouble((Clock-From)/3600.))*WatchPerHour,0,WatchMost);
 }
 
 FString FS47Aftermath::WatchLine(int32 Slow)
@@ -441,11 +442,19 @@ int32 FS47Aftermath::WatchSlowNow() const
 
 void FS47Aftermath::StepWatch(double Dt,double Clock)
 {
+ const bool bLogged=bOpsLoggedNow;bOpsLoggedNow=false;
+ if(WatchPending>0&&(WatchHold-=Dt)<=0){WatchSayNow(WatchPending,Clock);WatchPending=0;}
  const int32 Slow=WatchSlowMinutes(LastTaken,Clock,WatchSetAt,WatchSlowOn());
  if(Slow<=0||!M->Freeform->OpsOnGlass()||M->bPausedByMenu){WatchSit=0;return;} // its own count: it does not need the OPS clock to stand
  WatchSit+=Dt;
  if(WatchSit<LogOnSeconds)return;
  WatchSit=0;WatchSetAt=Clock;
+ if(bLogged){WatchPending=Slow;WatchHold=WatchToastHold;return;} // N-87: the OPS log-on's own toast and click come first; ours about 3 s later
+ WatchSayNow(Slow,Clock);
+}
+
+void FS47Aftermath::WatchSayNow(int32 Slow,double Clock)
+{
  if(M->Audio)M->Audio->Sfx(TEXT("click"),FS47Sound{.Gain=.4f});
  if(M->UI)M->UI->Toast(WatchLine(Slow),5);
  UE_LOG(LogTemp,Display,TEXT("S47: body: the watch %d min slow, set at OPS (night %d)"),Slow,FS47FreeformSession::NightOf(Clock));
@@ -1192,16 +1201,16 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
  { // N-87 (s47.body.WatchSlow)
   const double Taken=17*AftermathDay+3*3600.+12*60.;const int32 TN=FS47FreeformSession::NightOf(Taken);
   const double Eve=TN*AftermathDay+18*3600.; // 18:00 of night +1
-  Check(WatchSlowMinutes(Taken,Eve-1,0)==0&&WatchSlowMinutes(Taken,Eve+59,0)==0&&WatchSlowMinutes(Taken,Eve+3600,0)==1&&WatchSlowMinutes(Taken,Eve+9*3600,0)==9,TEXT("N-87: nothing before 18:00 of night +1, then a minute an hour"));
+  Check(WatchSlowMinutes(Taken,Eve-1,0)==0&&WatchSlowMinutes(Taken,Eve+59,0)==0&&WatchSlowMinutes(Taken,Eve+3600,0)==3&&WatchSlowMinutes(Taken,Eve+2*3600,0)==6&&WatchSlowMinutes(Taken,Eve+3*3600,0)==9,TEXT("N-87: nothing before 18:00 of night +1, then 3 minutes an hour"));
   Check(WatchSlowMinutes(Taken,Eve+20*3600,0)==WatchMost&&WatchSlowMinutes(Taken,Eve+30*3600,0)==WatchMost,TEXT("N-87: twelve minutes at most"));
-  Check(WatchSlowMinutes(Taken,Eve+9*3600,Eve+9*3600)==0&&WatchSlowMinutes(Taken,Eve+11*3600,Eve+9*3600)==2&&WatchSlowMinutes(Taken,Eve+9*3600,Eve+10*3600)==0,TEXT("N-87: right after it is set it is 0, and it starts losing again the next hour"));
+  Check(WatchSlowMinutes(Taken,Eve+9*3600,Eve+9*3600)==0&&WatchSlowMinutes(Taken,Eve+11*3600,Eve+9*3600)==6&&WatchSlowMinutes(Taken,Eve+9*3600,Eve+10*3600)==0,TEXT("N-87: right after it is set it is 0, and it starts losing again the next hour"));
   Check(WatchSlowMinutes(Taken,(TN+2)*AftermathDay+8*3600.+60,0)==0&&WatchSlowMinutes(Taken,(TN+3)*AftermathDay,0)==0&&WatchSlowMinutes(Taken,Eve+3600,0,false)==0&&WatchSlowMinutes(0,Eve+3600,0)==0&&WatchSlowMinutes(-1,Eve+3600,0)==0,TEXT("N-87: none after night +2, none with the switch at 0, none without a taking"));
   const FString L=WatchLine(9);bool bPlain=L==TEXT("Your watch is 9 minutes slow. You set it by the station clock.")&&WatchLine(1).Contains(TEXT("1 minute slow"));
   for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("taken"),TEXT("dale"),TEXT("47")})bPlain&=!L.ToLower().Contains(W);
   Check(bPlain,TEXT("N-87: the line"));
   const auto T=S47J::New();S47J::Set(T,TEXT("lastTaken"),Taken);S47J::Set(T,TEXT("watchSet"),Eve+9*3600.);
   FS47Aftermath W(nullptr);W.Begin(S47J::Read(S47J::Write(T)));
-  Check(S47J::Num(W.Save(),TEXT("watchSet"))==Eve+9*3600.&&W.WatchSlowNow()==0,TEXT("N-87: the set survives a Continue (an older save has none)"));
+  Check(S47J::Num(W.Save(),TEXT("watchSet"))==Eve+9*3600.,TEXT("N-87: watchSet round trip through Save/Begin only (no live clock here)"));
   FS47Aftermath Fresh(nullptr);Fresh.Begin(S47J::Read(S47J::Write(S47J::New())));
   Check(!Fresh.Save()->HasField(TEXT("watchSet")),TEXT("N-87: an older save saves none"));
  }

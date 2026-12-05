@@ -138,10 +138,10 @@ FString FS47GearFlicker::SlowShown(const FString& Real, int32 Slow)
 	return Out.Len() >= 5 && Out.Mid(3, 2) == TEXT("47") ? ShiftClock(Real, -Slow - 1) : Out; // N-71's skip: one minute more lost, never :47
 }
 
-FString FS47GearFlicker::ClockSays(const FString& Real) const
+FString FS47GearFlicker::ClockSays(const FString& Real, bool bWatch) const
 {
 	// N-87 (s47.body.WatchSlow): only what the watch shows lags; the game's clock is not touched
-	const int32 Slow = M && M->Freeform && M->Freeform->Aftermath ? M->Freeform->Aftermath->WatchSlowNow() : 0;
+	const int32 Slow = bWatch && M && M->Freeform && M->Freeform->Aftermath ? M->Freeform->Aftermath->WatchSlowNow() : 0;
 	const FString Seen = SlowShown(Real, Slow);
 	if (ClockLeft <= 0 || Seen.IsEmpty()) return Seen;
 	if (bScramble) return TEXT("88:88");

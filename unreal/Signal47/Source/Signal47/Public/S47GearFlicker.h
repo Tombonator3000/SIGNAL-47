@@ -31,7 +31,7 @@ public:
 	/** The level the gear follows now, smoothed (0 to 1): the strongest of what its pieces feel. */
 	double Level() const { return K; }
 	/** What a clock shows: the real time, or for a moment a jumped one (the watch on the HUD, the truck's dash). */
-	FString ClockSays(const FString& Real) const;
+	FString ClockSays(const FString& Real, bool bWatch = true) const; // bWatch false: the truck dash, its own clock, not the slow watch (N-87)
 	/** A line from the walkie with words lost to the noise, as much as the walkie hears (none below "nearer"). */
 	FString Broken(const FString& Line, int32 Seed) const;
 	/** For the night's log: what the player could have noticed, each counted once a spell. */
