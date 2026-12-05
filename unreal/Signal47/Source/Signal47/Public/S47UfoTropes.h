@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "S47Json.h"
 
 class US47Main;
 struct FS47OmenSource;
@@ -169,5 +170,46 @@ namespace S47UfoTropes
  // HIVE-MARK-20261203 (W2): the Hive wanted the answer's bearing tonight and pinned a lure place: the receiver's pencil line goes there,
  // so the line and the lure's circle are one place (S47ReceiverAnswer). False: none (the take's own place, as before).
  SIGNAL47_API bool HiveAnswerAt(int32 Night, double& OutRoadX, double& OutRoadZ);
+ // ---- RETRACE-20261205 (N-68, s47.ufo.Retrace) ----
+ // From night 15: the night after the player has driven out at night for 20 game minutes or more, one low light (StrangeLights Low)
+ // drives yesterday's route, the same road in the same direction at the truck's own pace, between 21:30 and 00:30. Where the player
+ // stood longest (3 min or more) it stands a quarter as long. It keeps 300 m or more from the player and sinks below the ground line
+ // when they come nearer. That longest stop is tonight's lure place (SetLurePlace, set at dusk and again when the light begins: a Hive
+ // pin after that wins, one before it is overwritten); RetracePlace gives it for the Hive's land act (N-67's preference). At most once
+ // in week 3, every other night in week 4; never on a pacer's night (and the pacer not on its night); no text. 0: no route kept, no light.
+ // The route: a point every RouteStepS of game clock while the truck is driven from 19:00, road-local, at most RouteMax a night (thinned
+ // by half when full), yesterday's and today's only. Saved under the predecessor's object, key "retrace" (optional: an older save has none).
+ inline constexpr double RouteStepS = 15, StopMoveM = 3, StopRunM = 25, StopMinS = 180, StopScale = .25, KeepOffM = 300, DroveMinMin = 20;
+ inline constexpr int32 RouteMax = 400, RetraceFrom = 15;
+ struct FRoutePt { double X = 0, Z = 0, Clock = 0; };
+ SIGNAL47_API bool RetraceOn();
+ SIGNAL47_API bool RetraceDue(int32 Night, int32 Week, int32 LastNight, double DroveMinutes); // LastNight: the last night it ran (0 none)
+ SIGNAL47_API double RetraceStartHour(int32 Seed, int32 Night);                                // 21:30 to 23:30 (21.5 .. 23.5)
+ SIGNAL47_API double RetraceLength(const TArray<FRoutePt>& Route);                             // replay seconds (game clock), stops by StopScale
+ SIGNAL47_API bool RetraceAt(const TArray<FRoutePt>& Route, double T, FVector2D& OutAt, bool& bOutStopped); // false past the end
+ SIGNAL47_API bool LongestStop(const TArray<FRoutePt>& Route, FVector2D& OutAt, double& OutSeconds); // the longest of StopMinS or more
+ SIGNAL47_API double RouteKm(const TArray<FRoutePt>& Route);
+ SIGNAL47_API double RetraceShow(double DistM);                                                // 0 under KeepOffM, full 80 m beyond
+ // The route book: Note a moment (bOn: the switch; Hour: the night's hour 8..32; Dt: game seconds since the last note).
+ struct FRouteBook
+ {
+  int32 Night = 0, PrevNight = 0, LastRetrace = 0;
+  TArray<FRoutePt> Today, Prev;
+  double TodayDrove = 0, PrevDrove = 0; // game seconds at the wheel from 19:00
+  TSet<int32> Watched;                  // the nights a "you are followed/measured" thing has had (see Watched)
+  void Note(bool bOn, int32 InNight, double Hour, bool bDriving, bool bHavePos, double X, double Z, double Clock, double Dt);
+  S47J::FObj Save() const;
+  void Load(const S47J::FObj& O);
+ };
+ SIGNAL47_API FRouteBook& Routes();
+ SIGNAL47_API S47J::FObj SaveRetrace();       // null when there is nothing (the save stays as before)
+ SIGNAL47_API void LoadRetrace(const S47J::FObj& O);
+ SIGNAL47_API bool RetracePlace(int32 Night, double& OutRoadX, double& OutRoadZ); // tonight's longest-stop lure place, when planned
+ // The theme's density (RANKING-7): at most one "you are followed / measured" thing a night across N-43, N-58, N-65, N-68, N-69. Each
+ // asks Watched(Night) before it begins and calls NoteWatched when it has. Saved with the route book (survives Continue).
+ SIGNAL47_API bool Watched(int32 Night);
+ SIGNAL47_API void NoteWatched(int32 Night, const TCHAR* What);
+ // F10: last night's route now (else tonight's so far), any night or hour; the 300 m rule holds.
+ SIGNAL47_API bool RetraceNow(US47Main* M);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

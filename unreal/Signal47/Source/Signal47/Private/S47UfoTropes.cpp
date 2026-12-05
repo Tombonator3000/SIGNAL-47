@@ -19,6 +19,7 @@
 #include "S47Hive.h"
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
+#include "S47Legs.h"
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Omen.h"
@@ -27,6 +28,7 @@
 #include "S47PaleMotion.h"
 #include "S47Places.h"
 #include "S47Radio.h"
+#include "S47RoadTerrain.h"
 #include "S47Rumble.h"
 #include "S47StrangeLight.h"
 #include "S47StrikeField.h"
@@ -55,6 +57,7 @@ namespace S47UfoTropesLocal
  TAutoConsoleVariable<int32> CvShadow(TEXT("s47.ufo.ShadowPass"),1,TEXT("UFO-TROPES-20261203 (#9): 1 (default) a lure caught and not followed: later that night a wide dark band passes slowly over the ground, the crickets silent under it (ground only, never the sky or the fog). 0: never."));
  TAutoConsoleVariable<int32> CvOdo(TEXT("s47.ufo.OdoMiles"),1,TEXT("UFO-TROPES-20261203 (#11): 1 (default) after a taking the odometer has miles nobody drove and a pencil line goes on the map to where the player came to. 0: as before."));
  TAutoConsoleVariable<int32> CvSleep(TEXT("s47.ufo.SleepVisit"),1,TEXT("UFO-TROPES-20261203 (#12): 1 (default) week 4, once a game, when the Hive has learned the player ignores its lures: lying down at SARO, the view will not turn, a figure in the doorway with light behind it, a hum; then morning. No taking. 0: never."));
+ TAutoConsoleVariable<int32> CvRetrace(TEXT("s47.ufo.Retrace"),1,TEXT("RETRACE-20261205 (N-68): 1 (default) from night 15, the night after 20+ minutes of night driving, one low light drives yesterday's route between 21:30 and 00:30 and stands a quarter as long where the player stood longest (3 min+), always 300 m+ off; that stop is tonight's lure place. Week 3 once, week 4 every other night. 0: no route kept, no light."));
  TAutoConsoleVariable<int32> CvAnswer(TEXT("s47.ufo.AnswerBearing"),1,TEXT("UFO-TROPES-20261203 (#1): 1 (default) the receiver's answer plays the player's own sounds from out on the land tonight, pencils a line toward where, and leaves marks waiting there. 0: as before."));
 
  IConsoleVariable* Cv(EKind K)
@@ -113,12 +116,20 @@ namespace S47UfoTropesLocal
   bool bOn=false;double Age=0,Yaw=0,Pitch=0;FVector Feet=FVector::ZeroVector,LightAt=FVector::ZeroVector,Lay=FVector::ZeroVector;
   TSharedPtr<FS47PaleBody> Body;TWeakObjectPtr<UPointLightComponent> Light;TFunction<void()> Then;bool bShown=false,bThen=false,bHum=false;
  };
+ // RETRACE-20261205 (N-68): the light on yesterday's route
+ struct FRetrace
+ {
+  bool bOn=false,bDrop=false,bStop=false;double StartClock=0,Age=0,DropAge=0,Len=0;int32 Night=0,Seed=0;
+  TArray<FRoutePt> Route;FVector2D At=FVector2D::ZeroVector;
+  TSharedPtr<FS47StrangeLights> Rig;bool bRig=false;
+ };
  struct FState
  {
   const void* Session=nullptr;int32 SessionSeed=0;const US47Main* Main=nullptr;
   int32 Night=0,Spent=0,PrevTakenOn=-1,SleepOwed=0;bool bDone[int32(EKind::Count)]={};bool bOdoPending=false;
   double Look=0,CompassFeltAt=-1e9;double CompassK=0;
   FPacer Pacer;FRadio Radio;FShadow Shadow;FSleep Sleep;
+  FRetrace Retrace;int32 RetracePlanned=0;bool bRetraceTonight=false;double LastLookClock=0; // RETRACE-20261205: the night it was looked at at dusk, and its answer
  };
  FState& S(){static FState St;return St;}
 
@@ -302,6 +313,151 @@ FString S47UfoTropes::RecordOf(EKind K,const FString& Clock,int32 A,double Deg,d
  }
 }
 
+// ---------------------------------------------------------------- RETRACE-20261205 (N-68): yesterday's route (pure, and the book)
+bool S47UfoTropes::RetraceOn(){using namespace S47UfoTropesLocal;return CvRetrace.GetValueOnGameThread()!=0;}
+bool S47UfoTropes::RetraceDue(int32 Night,int32 Week,int32 LastNight,double DroveMinutes)
+{
+ if(Night<RetraceFrom||DroveMinutes<DroveMinMin||LastNight>=Night)return false;
+ if(Week<=2)return false;
+ if(Week==3)return LastNight<RetraceFrom; // once in week 3
+ return Night-LastNight>=2;              // week 4: every other night
+}
+double S47UfoTropes::RetraceStartHour(int32 Seed,int32 Night){return 21.5+2.*Roll(Seed,Night,0x52455452u);}
+namespace S47UfoTropesLocal
+{
+ // one leg of the replay: how long it takes (game seconds) and whether it is a stop
+ double LegLen(const FRoutePt& A,const FRoutePt& B,bool& bStop)
+ {
+  const double D=FVector2D::Distance(FVector2D(A.X,A.Z),FVector2D(B.X,B.Z)),T=FMath::Max(0.,B.Clock-A.Clock);
+  bStop=D<StopMoveM;
+  if(bStop)return T*StopScale;
+  // at the truck's own pace, never slower than 3 m/s nor faster than 45 (a jump in the record: it crosses quickly)
+  return FMath::Clamp(T,D/45.,D/3.);
+ }
+}
+double S47UfoTropes::RetraceLength(const TArray<FRoutePt>& Route)
+{using namespace S47UfoTropesLocal;
+ double L=0;bool bStop=false;
+ for(int32 I=0;I+1<Route.Num();++I)L+=LegLen(Route[I],Route[I+1],bStop);
+ return L;
+}
+bool S47UfoTropes::RetraceAt(const TArray<FRoutePt>& Route,double T,FVector2D& OutAt,bool& bOutStopped)
+{using namespace S47UfoTropesLocal;
+ bOutStopped=false;
+ if(Route.Num()==0){OutAt=FVector2D::ZeroVector;return false;}
+ OutAt=FVector2D(Route[0].X,Route[0].Z);
+ if(T<0)return Route.Num()>1;
+ for(int32 I=0;I+1<Route.Num();++I)
+ {
+  bool bStop=false;const double L=LegLen(Route[I],Route[I+1],bStop);
+  if(T<=L)
+  {
+   const double A=L>1e-6?T/L:1.;
+   OutAt=FMath::Lerp(FVector2D(Route[I].X,Route[I].Z),FVector2D(Route[I+1].X,Route[I+1].Z),A);
+   bOutStopped=bStop;
+   return true;
+  }
+  T-=L;
+ }
+ OutAt=FVector2D(Route.Last().X,Route.Last().Z);
+ return false;
+}
+bool S47UfoTropes::LongestStop(const TArray<FRoutePt>& Route,FVector2D& OutAt,double& OutSeconds)
+{
+ OutSeconds=0;bool bAny=false;
+ for(int32 I=0;I<Route.Num();)
+ {
+  int32 J=I;
+  while(J+1<Route.Num()&&FVector2D::Distance(FVector2D(Route[I].X,Route[I].Z),FVector2D(Route[J+1].X,Route[J+1].Z))<StopRunM)++J;
+  const double Dur=Route[J].Clock-Route[I].Clock;
+  if(Dur>=StopMinS&&Dur>OutSeconds){OutSeconds=Dur;OutAt=FVector2D(Route[I].X,Route[I].Z);bAny=true;}
+  I=J+1;
+ }
+ return bAny;
+}
+double S47UfoTropes::RouteKm(const TArray<FRoutePt>& Route)
+{
+ double M=0;
+ for(int32 I=0;I+1<Route.Num();++I)M+=FVector2D::Distance(FVector2D(Route[I].X,Route[I].Z),FVector2D(Route[I+1].X,Route[I+1].Z));
+ return M/1000.;
+}
+double S47UfoTropes::RetraceShow(double DistM){return FMath::IsFinite(DistM)?FMath::Clamp((DistM-KeepOffM)/80.,0.,1.):0.;}
+void S47UfoTropes::FRouteBook::Note(bool bOn,int32 InNight,double Hour,bool bDriving,bool bHavePos,double X,double Z,double Clock,double Dt)
+{
+ if(!bOn||InNight<=0||!FMath::IsFinite(Clock))return;
+ if(InNight!=Night)
+ {
+  // a new night: today's becomes yesterday's (only when it was the night before; a skipped night leaves none)
+  if(Night==InNight-1){Prev=MoveTemp(Today);PrevNight=Night;PrevDrove=TodayDrove;}
+  else if(PrevNight!=InNight-1){Prev.Reset();PrevNight=0;PrevDrove=0;}
+  Today.Reset();TodayDrove=0;Night=InNight;
+ }
+ if(!bDriving||Hour<19.||Hour>=32.)return;
+ if(FMath::IsFinite(Dt)&&Dt>0&&Dt<600.)TodayDrove+=Dt;
+ if(!bHavePos||!FMath::IsFinite(X)||!FMath::IsFinite(Z))return;
+ if(Today.Num()>0&&Clock-Today.Last().Clock<RouteStepS)return;
+ if(Today.Num()>=RouteMax)
+ {
+  // full: every other point goes (the shape stays, the steps are longer)
+  TArray<FRoutePt> Half;Half.Reserve(RouteMax/2+1);
+  for(int32 I=0;I<Today.Num();I+=2)Half.Add(Today[I]);
+  Today=MoveTemp(Half);
+ }
+ FRoutePt P;P.X=FMath::RoundToDouble(X*10.)/10.;P.Z=FMath::RoundToDouble(Z*10.)/10.;P.Clock=FMath::RoundToDouble(Clock);
+ Today.Add(P);
+}
+namespace S47UfoTropesLocal
+{
+ TArray<double> PackRoute(const TArray<FRoutePt>& R){TArray<double> O;O.Reserve(R.Num()*3);for(const FRoutePt& P:R){O.Add(P.X);O.Add(P.Z);O.Add(P.Clock);}return O;}
+ TArray<FRoutePt> UnpackRoute(const TArray<double>& In)
+ {
+  TArray<FRoutePt> R;
+  for(int32 I=0;I+2<In.Num()&&R.Num()<RouteMax;I+=3)
+  {
+   FRoutePt P;P.X=In[I];P.Z=In[I+1];P.Clock=In[I+2];
+   if(FMath::IsFinite(P.X)&&FMath::IsFinite(P.Z)&&FMath::IsFinite(P.Clock)&&FMath::Abs(P.X)<1e6&&FMath::Abs(P.Z)<1e6&&(R.Num()==0||P.Clock>=R.Last().Clock))R.Add(P);
+  }
+  return R;
+ }
+}
+S47J::FObj S47UfoTropes::FRouteBook::Save() const
+{using namespace S47UfoTropesLocal;
+ S47J::FObj O=S47J::New();
+ S47J::Set(O,TEXT("n"),Night);
+ if(Today.Num())S47J::Set(O,TEXT("today"),PackRoute(Today));
+ if(TodayDrove>0)S47J::Set(O,TEXT("drove"),FMath::RoundToDouble(TodayDrove));
+ if(PrevNight>0){S47J::Set(O,TEXT("pn"),PrevNight);if(Prev.Num())S47J::Set(O,TEXT("prev"),PackRoute(Prev));S47J::Set(O,TEXT("pdrove"),FMath::RoundToDouble(PrevDrove));}
+ if(LastRetrace>0)S47J::Set(O,TEXT("last"),LastRetrace);
+ if(Watched.Num()){TArray<double> W;for(const int32 N:Watched)W.Add(N);W.Sort();S47J::Set(O,TEXT("watched"),W);}
+ return O;
+}
+void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
+{using namespace S47UfoTropesLocal;
+ *this=FRouteBook();
+ if(!O.IsValid())return;
+ Night=FMath::Clamp(S47J::Int(O,TEXT("n")),0,36500);
+ Today=UnpackRoute(S47J::Nums(O,TEXT("today")));TodayDrove=FMath::Clamp(S47J::Num(O,TEXT("drove")),0.,86400.);
+ PrevNight=FMath::Clamp(S47J::Int(O,TEXT("pn")),0,36500);
+ Prev=UnpackRoute(S47J::Nums(O,TEXT("prev")));PrevDrove=FMath::Clamp(S47J::Num(O,TEXT("pdrove")),0.,86400.);
+ LastRetrace=FMath::Clamp(S47J::Int(O,TEXT("last")),0,36500);
+ for(const double W:S47J::Nums(O,TEXT("watched")))if(W>=1&&W<=36500)Watched.Add(int32(W));
+}
+S47UfoTropes::FRouteBook& S47UfoTropes::Routes(){static FRouteBook B;return B;}
+S47J::FObj S47UfoTropes::SaveRetrace()
+{
+ const FRouteBook& B=Routes();
+ if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0)return S47J::FObj();
+ return B.Save();
+}
+void S47UfoTropes::LoadRetrace(const S47J::FObj& O){Routes().Load(O);}
+bool S47UfoTropes::Watched(int32 Night){return Night>0&&Routes().Watched.Contains(Night);}
+void S47UfoTropes::NoteWatched(int32 Night,const TCHAR* What)
+{
+ if(Night<=0||Routes().Watched.Contains(Night))return;
+ Routes().Watched.Add(Night);
+ UE_LOG(LogS47UfoTropes,Display,TEXT("S47: watched: night %d is had (%s): nothing else follows or measures the player tonight"),Night,What?What:TEXT("?"));
+}
+
 // ---------------------------------------------------------------- the live gate
 namespace S47UfoTropesLocal
 {
@@ -397,7 +553,7 @@ namespace S47UfoTropesLocal
   FS47FreeformSession& F=*M->Freeform;
   return !F.Held()&&!M->ModalOpen()&&!(F.Taken&&F.Taken->Busy());
  }
- bool Busy(){const FState& St=S();return St.Pacer.bOn||St.Radio.bOn||St.Shadow.bOn||St.Sleep.bOn;}
+ bool Busy(){const FState& St=S();return St.Pacer.bOn||St.Radio.bOn||St.Shadow.bOn||St.Sleep.bOn||St.Retrace.bOn;} // (RETRACE-20261205: its light too)
 }
 
 // ---------------------------------------------------------------- the act's place for the devices
@@ -925,15 +1081,109 @@ namespace S47UfoTropesLocal
   }
  }
 
+ // RETRACE-20261205 (N-68): the low light on yesterday's route
+ bool RetraceThree(const FString& Area,const FVector2D& At,FVector& Out)
+ {
+  if(Area.IsEmpty()||Area==TEXT("roswell")||Area==TEXT("room6"))return false;
+  const FVector P=S47OpenLand::FromRoad(Area,At.X,At.Y);
+  // on the ground's height along the road, three metres up (a car's lamps, a little high)
+  Out=FVector(P.X,S47Legs::ORIGINS(Area).Y+S47RoadTerrain::SurfaceY(At.X,At.Y)+3.,P.Z);
+  return !Out.ContainsNaN();
+ }
+ bool BeginRetrace(US47Main* M,int32 Night,int32 Seed,const TArray<FRoutePt>& Route,bool bForced)
+ {
+  FState& St=S();FRetrace& R=St.Retrace;
+  if(!M||!M->Web||!M->Freeform||Route.Num()<4)return false;
+  if(!R.Rig.IsValid())R.Rig=MakeShared<FS47StrangeLights>();
+  if(!R.bRig)
+  {
+   static S47StrangeLook::FTune Own=[]{S47StrangeLook::FTune T=S47StrangeLook::Tune(ES47StrangeKind::Low);T.MaxLights=1;T.ShadowBudget=0;T.ReactM=0;return T;}();
+   R.bRig=R.Rig->Build(M->Web.Get(),1,ES47StrangeKind::Low,TEXT("S47Retrace"),&Own);
+   if(!R.bRig)return false;
+  }
+  R.Route=Route;R.bOn=true;R.bDrop=false;R.bStop=false;R.Age=0;R.DropAge=0;R.Night=Night;R.Seed=Seed*37+Night;
+  R.StartClock=M->Freeform->Clock();R.Len=RetraceLength(Route);R.At=FVector2D(Route[0].X,Route[0].Z);
+  FVector2D Stop;double StopS=0;
+  const bool bStop=LongestStop(Route,Stop,StopS);
+  if(bStop)SetLurePlace(Night,Stop.X,Stop.Y); // (again at its start: it wins over a pin made since dusk)
+  FRouteBook& B=Routes();
+  if(!bForced)B.LastRetrace=Night;
+  NoteWatched(Night,TEXT("retrace"));
+  M->RequestAutosave();
+  if(bStop){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: last night's route, %.1f km, stopping %.0f s where the player stood %.0f min (night %d, lure place %.0f, %.0f)%s"),RouteKm(Route),StopS*StopScale,StopS/60.,Night,Stop.X,Stop.Y,bForced?TEXT(" (F10)"):TEXT(""));}
+  else{UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: last night's route, %.1f km, no stop of three minutes on it (night %d)%s"),RouteKm(Route),Night,bForced?TEXT(" (F10)"):TEXT(""));}
+  return true;
+ }
+ void EndRetrace()
+ {
+  FRetrace& R=S().Retrace;
+  if(!R.bOn)return;
+  R.bOn=false;R.Route.Reset();
+  if(R.bRig&&R.Rig.IsValid())R.Rig->Hide();
+ }
+ void StepRetrace(US47Main* M,double Dt,const FString& Area)
+ {
+  FRetrace& R=S().Retrace;
+  if(!R.bOn)return;
+  if(!RetraceOn()||!M->Freeform||!M->Player){EndRetrace();return;}
+  Dt=FMath::Clamp(Dt,0.,.1);R.Age+=Dt;
+  // on the game clock: the truck's own pace (a rest or a sleep runs it past its end)
+  const double T=M->Freeform->Clock()-R.StartClock;
+  FVector2D At;bool bStopped=false;
+  const bool bOnRoute=RetraceAt(R.Route,T,At,bStopped)&&T<R.Len;
+  // past 01:30 it goes, wherever it is
+  if(!R.bDrop&&(!bOnRoute||FS47Happenings::NightHour(M->Freeform->Clock())>=25.5)){R.bDrop=true;R.DropAge=0;}
+  if(!R.bDrop)R.At=At;
+  if(bStopped!=R.bStop){R.bStop=bStopped;UE_LOG(LogS47UfoTropes,Verbose,TEXT("S47: retrace: %s"),bStopped?TEXT("stands"):TEXT("moves on"));}
+  double Px=0,Pz=0,H=0;FString Ar;bool bD=false;
+  const bool bMe=S47FieldMap::Me(M,Px,Pz,H,Ar,bD);
+  const double Dist=bMe?FVector2D::Distance(R.At,FVector2D(Px,Pz)):1e9;
+  // never under 300 m: nearer, it is below the ground line
+  const double Near=RetraceShow(Dist);
+  double Show=Near*FMath::Clamp(R.Age/4.,0.,1.);
+  double Sink=(1.-Near)*8.;
+  if(R.bDrop)
+  {
+   R.DropAge+=Dt;
+   Show*=FMath::Clamp(1.-R.DropAge/3.,0.,1.);Sink+=4.*R.DropAge;
+   if(R.DropAge>3.2){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: the light went down at the end of the route (night %d, %.0f s)"),R.Night,T);EndRetrace();return;}
+  }
+  FVector Three;
+  if(!R.bRig||!R.Rig.IsValid())return;
+  if(!RetraceThree(Area,R.At,Three)){R.Rig->Hide();return;}
+  Three.Y-=Sink;
+  FS47StrangeLights::FSlot Sl;Sl.Seed=R.Seed;Sl.At=Three;Sl.Show=Show;Sl.Size=3.;Sl.Role=0;Sl.Color=FLinearColor(1.f,.86f,.62f);
+  const bool bLowFx=M->Flow&&M->Flow->Graphics.Effects==0,bCalm=M->Flow&&M->Flow->bCalmFlash;
+  R.Rig->Frame({Sl},M->Player->EyeUE(),M->Player->ForwardUE(),R.Age,bLowFx,bCalm);
+ }
+ // at dusk: is tonight the light's night? (from the saved book alone, so a Continue answers the same); then its stop is the lure place
+ void PlanRetrace(const FGate& G)
+ {
+  FState& St=S();
+  if(St.RetracePlanned==G.Night||G.Hour<19.)return;
+  St.RetracePlanned=G.Night;St.bRetraceTonight=false;
+  const FRouteBook& B=Routes();
+  if(!RetraceOn()||B.PrevNight!=G.Night-1||B.Prev.Num()<4||G.TakenOn==G.Night)return;
+  if(!RetraceDue(G.Night,G.Week,B.LastRetrace,B.PrevDrove/60.)&&B.LastRetrace!=G.Night)return;
+  St.bRetraceTonight=true;
+  FVector2D Stop;double StopS=0;
+  if(LongestStop(B.Prev,Stop,StopS))
+  {
+   SetLurePlace(G.Night,Stop.X,Stop.Y);
+   UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: tonight's lure place is where the player stood %.0f min last night (night %d, %.0f, %.0f)"),StopS/60.,G.Night,Stop.X,Stop.Y);
+  }
+ }
+
  void Reset(US47Main* M)
  {
   FState& St=S();
   if(St.Sleep.bOn&&M&&M->UI)M->UI->Fade(false); // (a visit cut off: the screen comes back)
-  EndPacer(M,false);EndShadow(M,false);EndSleep(M);St.Radio.bOn=false;
-  const FPacer Keep=St.Pacer;const TSharedPtr<FS47PaleBody> KeepBody=St.Sleep.Body;
+  EndPacer(M,false);EndShadow(M,false);EndSleep(M);St.Radio.bOn=false;EndRetrace();
+  const FPacer Keep=St.Pacer;const TSharedPtr<FS47PaleBody> KeepBody=St.Sleep.Body;const TSharedPtr<FS47StrangeLights> KeepRetrace=St.Retrace.Rig;const bool bKeepRetrace=St.Retrace.bRig;
   St=FState();
   // (the rig, its sound and the body stay built for the scene they were made in)
   St.Pacer.Rig=Keep.Rig;St.Pacer.bRig=Keep.bRig;St.Pacer.Rig4=Keep.Rig4;St.Pacer.bRig4=Keep.bRig4;St.Pacer.Hum=Keep.Hum;St.Sleep.Body=KeepBody;
+  St.Retrace.Rig=KeepRetrace;St.Retrace.bRig=bKeepRetrace; // RETRACE-20261205
  }
 }
 
@@ -952,11 +1202,11 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
  {
   const bool bNewMain=St.Main!=M;
   Reset(M);
-  if(bNewMain){St.Pacer.Rig.Reset();St.Pacer.bRig=false;St.Pacer.Rig4.Reset();St.Pacer.bRig4=false;St.Pacer.Hum.Reset();St.Sleep.Body.Reset();}
+  if(bNewMain){St.Pacer.Rig.Reset();St.Pacer.bRig=false;St.Pacer.Rig4.Reset();St.Pacer.bRig4=false;St.Pacer.Hum.Reset();St.Sleep.Body.Reset();St.Retrace.Rig.Reset();St.Retrace.bRig=false;}
   St.Main=M;St.Session=&F;St.SessionSeed=F.Seed();
  }
  const FString Area=M->Web?M->Web->Area():FString();
- StepPacer(M,Dt,Area);StepRadio(M,Dt);StepShadow(M,Dt);StepSleep(M,Dt);
+ StepPacer(M,Dt,Area);StepRadio(M,Dt);StepShadow(M,Dt);StepSleep(M,Dt);StepRetrace(M,Dt,Area);
  if((St.Look-=Dt)>0)return;
  St.Look=.5;
  FGate Base;FLive L;
@@ -964,8 +1214,16 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
  if(Base.Night!=St.Night)
  {
   // a new night: what was done is done; a pacer still out goes now
-  if(St.Night>0){EndPacer(M,true);EndShadow(M,true);}
+  if(St.Night>0){EndPacer(M,true);EndShadow(M,true);EndRetrace();}
   St.Night=Base.Night;St.Spent=0;for(bool& B:St.bDone)B=false;
+ }
+ // RETRACE-20261205 (N-68): the route is kept (driving at night), and at dusk the night is asked whether the light comes
+ {
+  FRouteBook& RB=Routes();
+  const double GameDt=St.LastLookClock>0&&L.Clock>St.LastLookClock?L.Clock-St.LastLookClock:0.;
+  St.LastLookClock=L.Clock;
+  RB.Note(RetraceOn(),Base.Night,Base.Hour,Base.bDriving,L.bMe,L.Px,L.Pz,L.Clock,GameDt);
+  PlanRetrace(Base);
  }
  // #11: a taking has just ended (the dread ledger's night of it moved on; never the first look after a load)
  if(St.PrevTakenOn<0)St.PrevTakenOn=Base.TakenOn;
@@ -987,8 +1245,15 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
   }
  // the event tropes: one at a time, each once a night at most, within the night's budget
  if(Busy()||!Quiet(M))return;
+ // RETRACE-20261205 (N-68): tonight's light, in its hours, never on a pacer's night, and only if nothing else has watched the player tonight
+ if(St.bRetraceTonight&&St.RetracePlanned==Base.Night&&RetraceOn()&&Routes().LastRetrace!=Base.Night&&!St.bDone[int32(EKind::Pacer)]
+  &&!Watched(Base.Night)&&Base.Hour>=RetraceStartHour(Base.Seed,Base.Night)&&Base.Hour<24.5)
+ {
+  if(BeginRetrace(M,Base.Night,Base.Seed,Routes().Prev,false))return;
+ }
  for(const EKind K:{EKind::Pacer,EKind::RadioSweep,EKind::DogWave,EKind::ShadowPass})
  {
+  if(K==EKind::Pacer&&RetraceOn()&&St.bRetraceTonight&&St.RetracePlanned==Base.Night)continue; // RETRACE-20261205: the light's night is not the pacer's
   const FGate G=For(K,Base);
   if((G.Hour<StartHour(K,G.Seed,G.Night)&&!Book().Soon.Contains(KeyOf(K,G.Night)))||!Want(K,G))continue;
   if(!Claim(M,K,G.Night))continue;
@@ -1024,6 +1289,27 @@ bool S47UfoTropes::Start(US47Main* M,EKind K)
  }
  if(bBegun)LoudTook(K,G.Night); // (LOUD-SLOTS: begun, it counts)
  return bBegun;
+}
+
+// RETRACE-20261205 (N-68)
+bool S47UfoTropes::RetracePlace(int32 Night,double& OutRoadX,double& OutRoadZ)
+{using namespace S47UfoTropesLocal;
+ const FState& St=S();const FRouteBook& B=Routes();
+ if(!RetraceOn()||!St.bRetraceTonight||St.RetracePlanned!=Night||B.PrevNight!=Night-1)return false;
+ FVector2D Stop;double StopS=0;
+ if(!LongestStop(B.Prev,Stop,StopS))return false;
+ OutRoadX=Stop.X;OutRoadZ=Stop.Y;
+ return true;
+}
+bool S47UfoTropes::RetraceNow(US47Main* M)
+{using namespace S47UfoTropesLocal;
+ if(!RetraceOn()||!M||!M->IsFreeform()||!M->Freeform||!M->Player||Busy())return false;
+ FGate Base;FLive L;
+ if(!Gather(M,Base,L))return false;
+ const FRouteBook& B=Routes();
+ // last night's route, else tonight's so far (drive, stop, drive on, then ask)
+ const TArray<FRoutePt>& Route=B.PrevNight==Base.Night-1&&B.Prev.Num()>=4?B.Prev:B.Today;
+ return BeginRetrace(M,Base.Night,Base.Seed,Route,true);
 }
 
 bool S47UfoTropes::SleepVisit(US47Main* M,const FVector& CotAt,TFunction<void()> Then)
@@ -1279,6 +1565,55 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
   Check(bClean,TEXT("every notebook line is dry and says none of the words the lint forbids ")+Bad);
   Check(!RecordKey(EKind::Pacer,9).Contains(TEXT("ufo"))&&RecordKey(EKind::Pacer,9).StartsWith(TEXT("dread_")),TEXT("the traces are kept quietly, as the dread's are"));
   Check(FString(WayWords(0))==TEXT("north")&&FString(WayWords(225))==TEXT("south-west")&&FString(WayWords(359))==TEXT("north"),TEXT("eight points of the compass"));
+ }
+ // RETRACE-20261205 (N-68): yesterday's route, in named parts
+ {
+  // a drive: 2 km east at 10 m/s (a point a 15 s), five minutes stood at the end, 1 km back north
+  TArray<FRoutePt> R;double C=80000;
+  for(int32 I=0;I<=13;++I){FRoutePt P;P.X=I*150.;P.Z=0;P.Clock=C+I*15.;R.Add(P);}
+  C=R.Last().Clock+300.;{FRoutePt P=R.Last();P.Clock=C;R.Add(P);}
+  for(int32 I=1;I<=6;++I){FRoutePt P;P.X=1950;P.Z=-I*150.;P.Clock=C+I*15.;R.Add(P);}
+  FVector2D At;bool bStopped=false;
+  const bool bA=RetraceAt(R,0,At,bStopped)&&At.Equals(FVector2D(0,0),1e-6)&&!bStopped;
+  const bool bB=RetraceAt(R,15*6.5,At,bStopped)&&At.Equals(FVector2D(975,0),1e-3)&&!bStopped;
+  // the stop: 300 s stood is 75 s on the replay, on the spot
+  const bool bC=RetraceAt(R,13*15.+40.,At,bStopped)&&bStopped&&At.Equals(FVector2D(1950,0),1e-3);
+  const bool bD=RetraceAt(R,13*15.+75.+15.,At,bStopped)&&!bStopped&&At.Equals(FVector2D(1950,-150),1e-3);
+  const bool bE=FMath::IsNearlyEqual(RetraceLength(R),13*15.+75.+6*15.,1e-6)&&!RetraceAt(R,RetraceLength(R)+1.,At,bStopped);
+  Check(bA&&bB&&bC&&bD&&bE,FString::Printf(TEXT("retrace part 1: the light runs the route the same way at its pace, the stop a quarter as long (%d%d%d%d%d)"),bA,bB,bC,bD,bE));
+  FVector2D Stop;double StopS=0;
+  const bool bLong=LongestStop(R,Stop,StopS)&&Stop.Equals(FVector2D(1950,0),1e-6)&&FMath::IsNearlyEqual(StopS,300.);
+  TArray<FRoutePt> Short=R;Short[14].Clock=Short[13].Clock+170.;for(int32 I=15;I<Short.Num();++I)Short[I].Clock=Short[14].Clock+(I-14)*15.;
+  FVector2D S2;double SS2=0;
+  Check(bLong&&!LongestStop(Short,S2,SS2)&&FMath::IsNearlyEqual(RouteKm(R),2.85,1e-6),TEXT("retrace part 2: the longest stop of three minutes or more is found, one under three is none"));
+  // when: from night 15, 20 minutes at the wheel, week 3 once, week 4 every other night
+  const bool bW3=RetraceDue(15,3,0,25)&&!RetraceDue(14,2,0,60)&&!RetraceDue(16,3,0,19)&&!RetraceDue(17,3,15,40)&&RetraceDue(16,3,9,40);
+  const bool bW4=RetraceDue(22,4,15,30)&&RetraceDue(24,4,22,30)&&!RetraceDue(23,4,22,30)&&!RetraceDue(22,4,22,30);
+  bool bHours=true;for(int32 Nt=15;Nt<31;++Nt){const double Hs=RetraceStartHour(4,Nt);bHours&=Hs>=21.5&&Hs<=23.5;}
+  Check(bW3&&bW4&&bHours,FString::Printf(TEXT("retrace part 3: never before night 15 or under 20 minutes driven; once in week 3, every other night in week 4; it starts 21:30-23:30 (%d%d%d)"),bW3,bW4,bHours));
+  bool bFar=true;for(double D=0;D<=KeepOffM;D+=10)bFar&=RetraceShow(D)==0;
+  Check(bFar&&RetraceShow(KeepOffM+80)==1&&RetraceShow(2000)==1&&RetraceShow(KeepOffM+40)>0&&RetraceShow(KeepOffM+40)<1,TEXT("retrace part 4: never under 300 m from the player: nearer, it is below the ground line"));
+  // the book: a point a 15 s at the wheel from 19:00, yesterday's and today's only, saved and loaded whole
+  FRouteBook Bk;
+  for(int32 I=0;I<120;++I)Bk.Note(true,16,22.,true,true,I*20.,5.,80000.+I*7.5,7.5);
+  const bool bStep=Bk.Today.Num()==60&&Bk.Night==16&&FMath::IsNearlyEqual(Bk.TodayDrove,900.);
+  Bk.Note(true,16,18.,true,true,9999,0,90000,7.5);
+  const int32 Was=Bk.Today.Num();
+  Bk.Note(true,17,20.,false,true,0,0,166400,0);
+  const bool bRoll=Was==60&&Bk.PrevNight==16&&Bk.Prev.Num()==60&&Bk.Today.Num()==0&&FMath::IsNearlyEqual(Bk.PrevDrove,900.);
+  Bk.Watched.Add(17);Bk.LastRetrace=15;
+  FRouteBook Back;Back.Load(Bk.Save());
+  const bool bSave=Back.PrevNight==16&&Back.Prev.Num()==60&&Back.Prev[7].X==Bk.Prev[7].X&&Back.Prev[7].Clock==Bk.Prev[7].Clock&&Back.Night==17&&Back.LastRetrace==15&&Back.Watched.Contains(17)&&FMath::IsNearlyEqual(Back.PrevDrove,900.);
+  FRouteBook Full;for(int32 I=0;I<RouteMax+1;++I)Full.Note(true,20,23.,true,true,I,0,90000.+I*15.,15.);
+  FRouteBook Skip=Bk;Skip.Note(true,19,22.,true,true,0,0,333000,1);
+  FRouteBook Old;Old.Load(S47J::FObj());
+  Check(bStep&&bRoll&&bSave&&Full.Today.Num()<=RouteMax&&Full.Today.Num()>RouteMax/2&&Skip.PrevNight==0&&Skip.Prev.Num()==0&&Old.Prev.Num()==0&&Old.Night==0,
+   FString::Printf(TEXT("retrace part 5: the route book keeps a point a 15 s at night, rolls to yesterday, thins when full, forgets a skipped night, survives a Continue; an older save has none (%d%d%d)"),bStep,bRoll,bSave));
+  // the switch: 0 keeps no route (and so no light)
+  FRouteBook Off;for(int32 I=0;I<40;++I)Off.Note(false,16,22.,true,true,I*20.,0,80000.+I*15.,15.);
+  IConsoleVariable* V=CvRetrace.AsVariable();const int32 WasOn=V->GetInt();const EConsoleVariableFlags Pri=EConsoleVariableFlags(V->GetFlags()&ECVF_SetByMask);
+  V->Set(0,Pri);const bool bOff=!RetraceOn();V->Set(1,Pri);const bool bOn=RetraceOn();V->Set(WasOn,Pri);
+  Check(Off.Today.Num()==0&&Off.Night==0&&bOff&&bOn,TEXT("retrace part 6: with s47.ufo.Retrace 0 no route is kept and no light comes"));
  }
  return bOk;
 }
