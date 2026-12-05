@@ -8582,7 +8582,9 @@ void FS47Happenings::StepGeiger(double Dt)
  Needle=FMath::Clamp(Needle,0.f,Dose>.85f?1.f:.97f);
  // GEIGER-USE-20261114: the sleeve lifts the counter and says it climbs by itself once a taking; after that only the ground does.
  const float Sleeve=Survey.SleeveFrom>=0?BodyRead(M->Freeform->Clock()-Survey.SleeveFrom):0.f;
- const float Lifts=bSleeveSaid?Dose-Sleeve:Dose;
+ // N-64: the clicks and the needle read the whole Dose; what is kept, paid or said as a level reads it without the body's excess.
+ const float Clean=FMath::Max(0.f,Dose-(Survey.SleeveFrom>=0?BodyExcess(M->Freeform->Clock()-Survey.SleeveFrom):0.f));
+ const float Lifts=bSleeveSaid?Clean-(Survey.SleeveFrom>=0?S47Geiger::SleeveDose(M->Freeform->Clock()-Survey.SleeveFrom):0.f):Clean;
  if((Lifts>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
  PoseGeiger(GeigerUpFor>0);
  GeigerNoteIn-=Dt;
@@ -8591,8 +8593,8 @@ void FS47Happenings::StepGeiger(double Dt)
  // GEAR-EDGE-20261124 (s47.gear.Edge): the built counter says it climbs a fifth sooner (its climb read against a lower mark), and which
  // way the count is stronger: four readings a few steps off, the strongest's way in words. 0: as before.
  const double Sooner=S47GearEdge::Frac(TEXT("geiger_tube"));
- GeigerLevel=S47TickText::CounterLevel(Sooner>0?Lifts/float(1.-Sooner):Lifts,Dose,GeigerLevel);
- if(GeigerLevel>0&&Sleeve>0&&Dose-Sleeve<=.12f)bSleeveSaid=true;
+ GeigerLevel=S47TickText::CounterLevel(Sooner>0?Lifts/float(1.-Sooner):Lifts,Clean,GeigerLevel);
+ if(GeigerLevel>0&&Sleeve>0&&Clean-S47Geiger::SleeveDose(M->Freeform->Clock()-Survey.SleeveFrom)<=.12f)bSleeveSaid=true;
  if(S47TickText::CounterSays(bGeigerHeld,GeigerLevel,GeigerSaid)&&M->UI)
  {
   FString Way;
@@ -8618,7 +8620,7 @@ void FS47Happenings::StepGeiger(double Dt)
   if(Read!=S47Dossier::EKind::None&&S47Dossier::GeigerReads(bOut,NearM,GeigerReadFor)&&!F->Unknowns.HasTag(ReadKey))F->TagEvidence(ReadKey,Read,S47Dossier::EType::Geiger,ReadNight);
  }
  // What it has read is kept, once each.
- if(Dose<.5f||What.IsEmpty())return;
+ if(Clean<.5f||What.IsEmpty())return;
  FString Key,Page;
  if(What.StartsWith(TEXT("landing:")))
  {
@@ -8627,7 +8629,7 @@ void FS47Happenings::StepGeiger(double Dt)
   Page=FString::Printf(TEXT("The counter at the scorched ring out by %s: it climbs from the edge and pegs in the middle, and a long way out it is still above the odd tick."),Ring?*Ring->Title:TEXT("the land"));
   // Pegged in the ring: a jar of the soil, which Dr. Ward pays for.
   const FString Jar=FString::Printf(TEXT("geiger_sample_%d"),N);
-  if(Dose>.85f&&!F->HasFinding(Jar))
+  if(Clean>.85f&&!F->HasFinding(Jar))
   {
    const int32 Paid=F->EarnSide(10,TEXT("geiger jar"));
    F->RecordEvidence(Jar,S47HapPay::JarFound(Paid,Ring?Ring->Title:FString(TEXT("the land"))));

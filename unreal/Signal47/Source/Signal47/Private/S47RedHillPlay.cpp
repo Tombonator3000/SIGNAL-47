@@ -270,7 +270,7 @@ void FS47Happenings::StepRedHill(double Dt)
  In.bFinder=M->FieldCamera&&M->FieldCamera->bRaised;
  const FS47Flashlight* Lamp=M->Night&&M->Night->Flashlight?M->Night->Flashlight.Get():nullptr;
  In.bLamp=Lamp&&Lamp->bOn&&!Lamp->Dead()&&!bDrive;
- In.bGeiger=GeigerBuilt()&&(GeigerUpFor>0||bGeigerHeld);In.GeigerDose=Dose;
+ In.bGeiger=GeigerBuilt()&&(GeigerUpFor>0||bGeigerHeld);In.GeigerDose=FMath::Max(0.f,Dose-(Survey.SleeveFrom>=0&&M&&M->Freeform?BodyExcess(M->Freeform->Clock()-Survey.SleeveFrom):0.f));
  // SNEAK-STAGED-20261202 (s47.scen.SneakStaged with s47.scen.Sneak): how plainly it makes the player out, on foot (crouched, lamp off: less)
  // (the player's own feet, measured here: faster than a creep and the bonus is gone, as ScenSeen has it)
  static FVector2D FeetWas(1e9,1e9);static double FeetMps=0;

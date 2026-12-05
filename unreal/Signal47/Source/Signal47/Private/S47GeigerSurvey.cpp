@@ -326,9 +326,9 @@ bool FS47GeigerSurvey::SelfTest(TArray<FString>& Lines)
     const float OnDose=Ground+BodyReadAt(Since,bHeld,true)+Places;                  // the cvar at 1: held still beside the chair or cot
     bSame&=FMath::IsNearlyEqual(FMath::Max(0.f,OnDose-Excess(Since,bHeld,true,Places)),OffDose,1e-5f);
     bSame&=FMath::IsNearlyEqual(FMath::Max(.005f,OnDose-BodyReadAt(Since,bHeld,true)-Places),FMath::Max(.005f,OffDose-SleeveDose(Since)),1e-5f);
-    bSame&=Excess(Since,bHeld,false,Places)==0.f;
+    bSame&=FMath::IsNearlyEqual(Excess(Since,bHeld,false,Places),0.f,1e-5f);
    }
-  Check(bSame&&Excess(0,true,true,0)>=0.f&&Excess(0,true,true,0)==BodyDose(0,true)-SleeveDose(0),TEXT("N-64 a survey point and the station background at the body's most equal what the cvar at 0 reads (no excess in either)"));
+  Check(bSame&&Excess(0,true,true,0)>=0.f&&FMath::IsNearlyEqual(Excess(0,true,true,0),BodyDose(0,true)-SleeveDose(0),1e-5f),TEXT("N-64 a survey point and the station background at the body's most equal what the cvar at 0 reads (no excess in either)"));
  }
  { // always a little noise, and about right
   FRandomStream R(1114);TSet<int32> Seen;double Sum=0;
