@@ -1,5 +1,6 @@
 // core/Flashlight.ts
 #include "S47Flashlight.h"
+#include "S47Body.h"
 #include "S47Atmos.h"
 
 #include "CollisionQueryParams.h"
@@ -490,7 +491,8 @@ void FS47Flashlight::Update(double Dt, double T, const FS47Cam& Cam, bool bOff, 
 		}
 		SwayPrevPos = Cam.Pos; bSwayPrev = true;
 		double OffYaw = 0, OffPitch = 0;
-		if (!bHeld) SwayStep(Sway, CamYaw, CamPitch, Speed, FMath::Max(Flick, SagK), Dt, T, CvFlashSwayMax.GetValueOnGameThread(), CvFlashSwayLag.GetValueOnGameThread(), OffYaw, OffPitch);
+		// N-62 (s47.body.Aftershake): the hands that remember a meeting keep a floor under the stress tremor (0 with the switch 0)
+		if (!bHeld) SwayStep(Sway, CamYaw, CamPitch, Speed, FMath::Max3(Flick, SagK, S47Body::BeamStress(S47Body::Shake())), Dt, T, CvFlashSwayMax.GetValueOnGameThread(), CvFlashSwayLag.GetValueOnGameThread(), OffYaw, OffPitch);
 		else { OffYaw = Sway.Yaw; OffPitch = Sway.Pitch; }
 		const FVector Aim = (Target - P).GetSafeNormal();
 		const FVector Turned = (Aim + Cam.Right * FMath::Tan(FMath::DegreesToRadians(OffYaw)) + Cam.Up * FMath::Tan(FMath::DegreesToRadians(OffPitch))).GetSafeNormal();

@@ -1136,6 +1136,13 @@ void FS47DevFreeform::StartFieldTest(int32 Test)
 void FS47DevFreeform::AddAfter(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Afterwards and leads");
+ E.AddFreeform(G,TEXT("The ringing comes back (N-63)"),TEXT("Taken last night, dead air now: within 3 s the high ringing again, 4 s, softer; log \"S47: body: the ringing again\""),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47TakenWake::RingBackOn()){Tell(false,TEXT("s47.body.RingBack is 0"));return;}
+  F->Aftermath->DevRingBack();
+  Tell(true,TEXT("Dead air for 8 s: the ringing comes back in the quiet, softer, about four seconds."),6);
+ });
  for(int32 Who=0;Who<3;++Who)
   E.AddFreeform(G,FString::Printf(TEXT("After being taken by the %s"),TakerNames[Who]),TEXT("OPS clock stuck for a day; a line in your notes you did not write (none for Roswell)"),[this,Who]
   {
@@ -1145,6 +1152,25 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
    F->Aftermath->TestDice(-1.f,-1.f);
    Tell(true,F->Aftermath->LastLine().IsEmpty()?FString(TEXT("OPS stands at the last time you are sure of, until you have been on it a few seconds. No new line.")):TEXT("OPS stands at the last time you are sure of. And in your notes: ")+F->Aftermath->LastLine(),8);
   });
+ // N-62 HANDS-REMEMBER-20261205 (s47.body.Aftershake): the hands that remember a meeting. Raise the camera, light the lamp, open the notebook.
+ E.AddFreeform(G,TEXT("Hands: shaking after a taking"),TEXT("taken an hour ago tonight: the beam wavers, the finder drifts, STEADY is slow, the hand in the notebook is unsteady"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  F->Aftermath->TestDice(1.f,1.f);F->Aftermath->AfterTaken(0,F->Clock()-3600.);F->Aftermath->TestDice(-1.f,-1.f);
+  F->Aftermath->BodyDevSet(-1,0,0);
+  Tell(true,TEXT("Body: ")+F->Aftermath->BodyReadout(),8);
+ });
+ E.AddFreeform(G,TEXT("Hands: shaking after a figure seen near"),TEXT("as if a figure stood 9 m off a minute ago: until the next sleep"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  F->Aftermath->BodyDevSet(-1,0,0);F->Aftermath->NoteNearMeeting(F->Clock()-60.,TEXT("f10:figure"),9.);
+  Tell(true,TEXT("Body: ")+F->Aftermath->BodyReadout(),8);
+ });
+ E.AddFreeform(G,TEXT("Hands: how steady now"),TEXT("the floor, what it comes from, sleep and coffee"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  Tell(true,TEXT("Body: ")+F->Aftermath->BodyReadout(),8);
+ });
  E.AddFreeform(G,TEXT("A cow gone from the pasture"),TEXT("the next morning at 08:30, at the pasture"),[this]
  {
   auto* F=Session();if(!F||!F->Aftermath||!F->FarmSite){Tell(false,TEXT("Freeform only"));return;}

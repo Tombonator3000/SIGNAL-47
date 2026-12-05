@@ -88,5 +88,17 @@ namespace S47TakenWake
  // The come-to sound, once, from the dark (s47.taken.WakeSound). Feet: where they now are.
  void ComeTo(US47Main* M,const FVector& Feet);
 
+ // N-63 (s47.body.RingBack, 1 by default): the ringing of the waking comes back in silence the next two nights, softer and shorter, at most three
+ // times a night (FS47Aftermath::StepRing asks). 0: never.
+ constexpr int32 RingBackMost=3;
+ bool RingBackOn();
+ double RingBackGain(bool bSaroQuiet);
+ double RingBackSeconds();
+ // Pure: TakenNight (0 never), Night, bQuiet (dead air, a hush, or a quiet SARO night), how many already tonight.
+ bool RingBackDue(int32 TakenNight,int32 Night,bool bQuiet,int32 CountTonight);
+ // The two tones, as ComeTo has them (Gain 0.04, Seconds 11), now on the effects bus. The same synthesis for the ring back.
+ // False (nothing played): no audio graph, or the effects bus is muted or ducked (gain under 0.5).
+ bool Ring(US47Main* M,double Gain,double Seconds);
+
  bool SelfTest(TArray<FString>& Lines);
 }
