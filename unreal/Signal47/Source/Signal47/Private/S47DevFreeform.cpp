@@ -956,6 +956,16 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
    {TEXT("Caliche, week 4: room 6 at the Sierra"),TEXT("03:12, in front of the Plaza, night 24; room 6 bound for the line as the Reyes lines bind it (the graves only with s47.motel.Room6 0 or no back road at the court)"),0,int32(S47TakenWake::EPlace::Motel),24},
    {TEXT("Caliche, the crab: the cemetery"),TEXT("03:12, in front of the Plaza, night 12, the crab, the week's own draw"),1,-1,12},
   };
+  // N-64 (s47.geiger.BodyKeeps): the counter reads you. Came to 20 h ago; walk to the OPS chair or the cot (the morning after) and hold it still to the sleeve.
+  E.AddFreeform(GW,TEXT("Counter: came to 20 h ago (sleeve, OPS chair, cot)"),TEXT("SARO yard, counter in hand; hold it still to the sleeve, then to the OPS chair and the cot; log: S47: geiger: the sleeve / the chair at OPS reads over the station"),[this]
+  {
+   FStage Stage;Stage.From=SmallFrom;Stage.To=SmallTo;Stage.Area=TEXT("saro");Stage.Where=[]{return Yard();};Stage.Yaw=UE_DOUBLE_PI;
+   Go(Stage,[this]
+   {
+    auto* F=Session();if(!F||!F->Happenings){Tell(false,TEXT("Freeform only"));return;}
+    Tell(F->Happenings->DevBodyKeeps(20.),S47Geiger::BodyKeeps()?TEXT("Came to 20 h ago: the sleeve reads over background held still, the chair and the cot over the station."):TEXT("s47.geiger.BodyKeeps is 0: the sleeve reads for the first hour only."));
+   });
+  });
   for(const FWakeLine& L:WakeLines)
   {
    const FWakeLine Line=L;

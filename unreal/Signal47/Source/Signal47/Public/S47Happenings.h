@@ -317,6 +317,12 @@ public:
  float GeigerReading() const{return Dose;}
  bool GeigerShown() const{return bGeigerUp;}
  void DevGeiger(bool bGive,bool bHold){bDevGeiger|=bGive;bGeigerHeld=bHold;}
+ // N-64 (F10): came to HoursAgo hours ago, the counter in hand; the sleeve, the chair and the cot read as they would then.
+ bool DevBodyKeeps(double HoursAgo);
+ // N-64: the clothes' reading Since seconds after coming to: the first hour everywhere, the rest only held still to the body.
+ float BodyRead(double Since) const;
+ // N-64: the OPS chair and the cot over the station, the morning after a taking; Which is the place the foot is at (empty: none).
+ float BodyPlaces(const FVector& Foot,FString& Which) const;
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.
  bool DevEmbers(FString& Out) const;
  bool DevAgeRing(double Hours);
@@ -919,7 +925,7 @@ private:
  // counts a second through its time constant, and bGmRoar whether the dense loop of counts is playing where it pegs.
  float Dose=0,Needle=0;double GmMeter=0,GeigerUpFor=0,GeigerNoteIn=0,GeigerReadFor=0; /* GeigerReadFor: EVIDENCE-DOSSIER slice 2, seconds out and near what came */ bool bGeigerUp=false,bGeigerHeld=false,bDevGeiger=false,bGeigerAway=false,bGmRoar=false;int32 GeigerLevel=0,GeigerSaid=0; /* TEXT-CALM-20261115: the level the counter reads (S47TickText::CounterLevel) and the one last said */
  TSet<FString> GeigerNoted;
- FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false; // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
+ FS47GeigerSurvey Survey;int32 TakenSeen=-1;bool bSleeveSaid=false;bool bBodyHeld=false;double BodyStill=0;FVector BodyLast=FVector::ZeroVector;FString BodyLogged;/* N-64: held still to the body; where it stood; the places said this taking */ // GEIGER-USE-20261114 (bSleeveSaid: the sleeve has lifted the counter once this taking; TakenSeen: FS47FreeformSession::TimesTaken last seen; -1 not yet)
  // ---- the night ----
  void PlanTonight(int32 Night);
  // CHAIN-1-20261109: tonight's lead (above), and its draw at the end of PlanTonight.

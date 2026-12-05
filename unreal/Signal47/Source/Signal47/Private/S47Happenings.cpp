@@ -12,6 +12,7 @@
 #include "S47AlienVoice.h"
 #include "S47HeldView.h"
 #include "S47Album.h"
+#include "S47SaroCot.h"
 #include "S47AnimalWarn.h"
 #include "S47Ambience.h"
 #include "S47ArrayShot.h"
@@ -8406,6 +8407,38 @@ FString FS47Happenings::GeigerBench(const US47Main* Main)
 {
  return Main&&Main->Freeform&&Main->Freeform->HasKit(TEXT("geiger_tube"))?FString():FString(TEXT("the Geiger-Muller tube from the stores (OPS)"));
 }
+float FS47Happenings::BodyRead(double Since) const
+{
+ const float Hour=S47Geiger::SleeveDose(Since);
+ if(!S47Geiger::BodyKeeps())return Hour;
+ const float Body=S47Geiger::BodyDose(Since,true);
+ return Hour+(bBodyHeld?FMath::Max(0.f,Body-Hour):0.f);
+}
+float FS47Happenings::BodyPlaces(const FVector& Foot,FString& Which) const
+{
+ Which.Empty();
+ if(!S47Geiger::BodyKeeps()||Survey.SleeveFrom<0||!M||!M->Freeform||!M->Web||M->Web->Area()!=TEXT("saro"))return 0.f;
+ const double Clk=M->Freeform->Clock();
+ if(Clk<FS47SaroCot::MorningAfter(Survey.SleeveFrom))return 0.f; // the morning after the night it happened
+ const float Body=S47Geiger::BodyDose(Clk-Survey.SleeveFrom,true);
+ if(Body<.004f)return 0.f;
+ float Sum=0;
+ const auto Spot=[&](const FVector& At,const TCHAR* Name)
+ {
+  const double D=FVector2D::Distance(FVector2D(At.X,At.Z),FVector2D(Foot.X,Foot.Z));
+  const float A=.9f*Body/float(1.+FMath::Square(D/.9));
+  Sum+=A;if(D<1.2&&Which.IsEmpty())Which=Name;
+ };
+ if(const FS47SaroCot* Cot=M->Freeform->Cot.Get();Cot&&Cot->Built())Spot(Cot->Center(),TEXT("cot"));
+ if(IsValid(M->Web)){const FVector P=S47Three::ToThree(M->Web->PropLocation(TEXT("opsTerminal")));if(!P.IsZero())Spot(FVector(P.X,P.Y,P.Z+1.1),TEXT("chair"));}
+ return Sum;
+}
+bool FS47Happenings::DevBodyKeeps(double HoursAgo)
+{
+ if(!M||!M->Freeform)return false;
+ bDevGeiger=true;Survey.SleeveFrom=M->Freeform->Clock()-FMath::Max(0.,HoursAgo)*3600.;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;bSleeveSaid=false;BodyLogged.Empty();
+ return true;
+}
 float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) const
 {
  float Sum=.015f;Near.Empty();NearM=1e9;
@@ -8425,7 +8458,8 @@ float FS47Happenings::DoseAt(const FVector& Foot,FString& Near,double& NearM) co
   }
   if(G->RulesLive())
   {
-   if(Survey.SleeveFrom>=0)Sum+=S47Geiger::SleeveDose(G->Clock()-Survey.SleeveFrom);
+   if(Survey.SleeveFrom>=0)Sum+=BodyRead(G->Clock()-Survey.SleeveFrom);
+   {FString Chair;Sum+=BodyPlaces(Foot,Chair);} // N-64: the OPS chair and the cot, the morning after
    for(const FS47FieldSources::FSource& S:G->FieldSources.All())
    {
     if(S.Cause!=TEXT("unknown")||S.From<0||G->Clock()<S.From)continue;
@@ -8491,7 +8525,7 @@ void FS47Happenings::StepGeiger(double Dt)
  // the clothes read over background for the hour after (S47Geiger::SleeveDose, in DoseAt). A loaded game only takes the count as it is.
  if(M->Freeform->RulesLive()&&!(M->Freeform->Taken&&M->Freeform->Taken->Busy()))
  {
-  if(TakenSeen>=0&&M->Freeform->TimesTaken()>TakenSeen){Survey.SleeveFrom=M->Freeform->Clock();Survey.SleeveHeld=0;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;bSleeveSaid=false;}
+  if(TakenSeen>=0&&M->Freeform->TimesTaken()>TakenSeen){Survey.SleeveFrom=M->Freeform->Clock();Survey.SleeveHeld=0;Survey.SleeveKey.Empty();Survey.SleeveAt=-1;bSleeveSaid=false;BodyLogged.Empty();}
   TakenSeen=M->Freeform->TimesTaken();
  }
  const bool bCan=GeigerBuilt()&&Dt>0&&!Driving()&&!M->ModalOpen()&&M->Mode==US47Main::EMode::Play&&!M->bPausedByMenu&&!(M->FieldCamera&&M->FieldCamera->bRaised);
@@ -8502,6 +8536,12 @@ void FS47Happenings::StepGeiger(double Dt)
   EndSurvey(); // GEIGER-USE-20261114: in the cab, a menu open: what was walked is noted
   if(bGmRoar&&A)A->Stop(S47Hap::GmRoarKey,.1f);
   bGmRoar=false;return;
+ }
+ // N-64: held up and still for a moment is held to the body (walking a survey is not)
+ {
+  const FVector P=M->Player->Pos;
+  BodyStill=FVector2D::Distance(FVector2D(P.X,P.Z),FVector2D(BodyLast.X,BodyLast.Z))<Dt*.6?BodyStill+Dt:0.;
+  BodyLast=P;bBodyHeld=bGeigerHeld&&BodyStill>=1.;
  }
  FString What;double NearM=0;
  Dose=DoseAt(M->Player->Pos,What,NearM);
@@ -8539,7 +8579,7 @@ void FS47Happenings::StepGeiger(double Dt)
  Needle+=(Want-Needle)*FMath::Min(1.f,float(Dt)*6.f);
  Needle=FMath::Clamp(Needle,0.f,Dose>.85f?1.f:.97f);
  // GEIGER-USE-20261114: the sleeve lifts the counter and says it climbs by itself once a taking; after that only the ground does.
- const float Sleeve=Survey.SleeveFrom>=0?S47Geiger::SleeveDose(M->Freeform->Clock()-Survey.SleeveFrom):0.f;
+ const float Sleeve=Survey.SleeveFrom>=0?BodyRead(M->Freeform->Clock()-Survey.SleeveFrom):0.f;
  const float Lifts=bSleeveSaid?Dose-Sleeve:Dose;
  if((Lifts>.07f&&!bGeigerAway)||bGeigerHeld)GeigerUpFor=4;else GeigerUpFor-=Dt;
  PoseGeiger(GeigerUpFor>0);
@@ -8626,18 +8666,19 @@ void FS47Happenings::StepSurvey(double Dt)
  if(!F->EventPlaces||!F->EventPlaces->PlayerRoad(Road)){EndSurvey();return;}
  FRandomStream Rng=S47HapGeiger::Draw(F->Seed(),Clk,1114);
  // Held to the sleeve in that hour, for a few seconds: one record, and a jar of it can be taken (FS47FreeformSession::TakeSleeveSample).
- if(Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom<S47Geiger::SleeveFor&&Survey.SleeveKey.IsEmpty()&&bGeigerHeld)
+ if(Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom>=0&&Clk-Survey.SleeveFrom<S47Geiger::BodyWindow(S47Geiger::BodyKeeps())&&Survey.SleeveKey.IsEmpty()&&bGeigerHeld&&(bBodyHeld||Clk-Survey.SleeveFrom<S47Geiger::SleeveFor))
  {
   Survey.SleeveHeld+=Dt;
   if(Survey.SleeveHeld>=S47Geiger::SleeveHoldS)
   {
-   const float Ground=FMath::Max(.005f,Dose-S47Geiger::SleeveDose(Clk-Survey.SleeveFrom));
+   const float Ground=FMath::Max(.005f,Dose-BodyRead(Clk-Survey.SleeveFrom));
    const bool bStation=Survey.StationCpm>0;
    const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=bStation?Survey.StationCpm:S47Geiger::Cpm(Ground,Rng,20);
    Survey.SleeveKey=FString::Printf(TEXT("geiger-sleeve-%d-%d"),F->Day(),int32(Clk));Survey.SleeveAt=Clk;
    F->RecordEvidence(Survey.SleeveKey,S47Geiger::SleeveLine(Read,Against,bStation));
    if(M->UI)M->UI->Toast(TEXT("The counter against my sleeve: noted. The sample kit can swab it."),4.f);
    UE_LOG(LogS47Happen,Display,TEXT("S47: counter on the sleeve %.0f s after coming to: %d cpm against %d"),Clk-Survey.SleeveFrom,Read,Against);
+   UE_LOG(LogS47Happen,Display,TEXT("S47: geiger: the sleeve over background (%d cpm, %.0f h after)"),Read,(Clk-Survey.SleeveFrom)/3600.);
    M->RequestAutosave();
   }
  }
@@ -8646,6 +8687,17 @@ void FS47Happenings::StepSurvey(double Dt)
  if(M->Web->Area()==TEXT("saro"))
  {
   EndSurvey();
+  // N-64: held to the OPS chair or the cot the morning after a taking: it reads over the station (said once a taking, per place)
+  if(bGeigerHeld&&Survey.SleeveFrom>=0)
+  {
+   FString Which;const float Over=BodyPlaces(M->Player->Pos,Which);
+   if(!Which.IsEmpty()&&!BodyLogged.Contains(Which))
+   {
+    BodyLogged+=Which+TEXT(";");
+    const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=Survey.StationCpm>0?Survey.StationCpm:S47Geiger::Cpm(.015f,Rng,20);
+    UE_LOG(LogS47Happen,Display,TEXT("S47: geiger: the %s at %s reads over the station (%d cpm against %d, +%.3f, %.0f h after)"),*Which,Which==TEXT("chair")?TEXT("OPS"):TEXT("the station"),Read,Against,Over,(Clk-Survey.SleeveFrom)/3600.);
+   }
+  }
   if(bGeigerHeld&&!S47SaroSave::InStation(M))
   {
    Survey.StationHeld+=Dt;
@@ -8653,7 +8705,7 @@ void FS47Happenings::StepSurvey(double Dt)
    if(Survey.StationHeld>=S47Geiger::StationHoldS&&!F->HasFinding(Key))
    {
     // the yard's own, not the clothes the first hour after coming to
-    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?S47Geiger::SleeveDose(Clk-Survey.SleeveFrom):0.f));
+    const float Yard=FMath::Max(.005f,Dose-(Survey.SleeveFrom>=0?BodyRead(Clk-Survey.SleeveFrom):0.f));
     const int32 Read=FMath::Max(1,S47Geiger::Cpm(Yard,Rng,60));
     Survey.StationCpm=Read;Survey.StationAt=Clk;
     F->RecordEvidence(Key,S47Geiger::StationLine(F->Day(),Clk,Read));
@@ -8762,7 +8814,7 @@ FString FS47Happenings::GeigerJarNote(int32 Jar)
 }
 FString FS47Happenings::SleeveRecord(double Clock) const
 {
- return !Survey.SleeveKey.IsEmpty()&&Clock>=Survey.SleeveAt&&Clock-Survey.SleeveAt<=S47Geiger::SleeveKeep?Survey.SleeveKey:FString();
+ return !Survey.SleeveKey.IsEmpty()&&Clock>=Survey.SleeveAt&&(S47Geiger::BodyKeeps()?Survey.SleeveFrom>=0&&Clock-Survey.SleeveFrom<S47Geiger::BodyFor:Clock-Survey.SleeveAt<=S47Geiger::SleeveKeep)?Survey.SleeveKey:FString();
 }
 // Held up low in the view while it climbs: a case, a cream dial with a red end and a needle. Nothing on the HUD. VISIBLE-GEAR-20261114
 // (Tom: no hands, the things themselves show): where S47HeldView's table says, on the right; on the left while the right hand holds

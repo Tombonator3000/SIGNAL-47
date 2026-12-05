@@ -86,6 +86,15 @@ float SleeveDose(double Since)
  if(!FMath::IsFinite(Since)||Since<0||Since>=SleeveFor)return 0.f;
  return .14f*float(1.-Since/SleeveFor)+.01f;
 }
+static TAutoConsoleVariable<int32> CVarGeigerBodyKeeps(TEXT("s47.geiger.BodyKeeps"),1,
+ TEXT("N-64: after being taken the counter reads you: the sleeve over background for three nights (halving every 48 h), the OPS chair and the cot over the station the morning after. 0: the sleeve for the first hour only, as before."),ECVF_Default);
+bool BodyKeeps(){return CVarGeigerBodyKeeps.GetValueOnGameThread()!=0;}
+float BodyDose(double Since,bool bOn)
+{
+ if(!bOn)return SleeveDose(Since);
+ if(!FMath::IsFinite(Since)||Since<0||Since>=BodyFor)return 0.f;
+ return (.14f*Decay(Since/3600.)+.01f)*float(FMath::Clamp((BodyFor-Since)/BodyTaper,0.,1.));
+}
 FString Ratio(double Cpm,double Against)
 {
  const double R=Cpm/FMath::Max(1.,Against);
@@ -290,6 +299,12 @@ bool FS47GeigerSurvey::SelfTest(TArray<FString>& Lines)
   const float U0=CauseDose(TEXT("unknown"),0),U2=CauseDose(TEXT("unknown"),48),U4=CauseDose(TEXT("unknown"),96);
   Check(U0>.2f&&FMath::IsNearlyEqual(U2,U0*.5f,.001f)&&FMath::IsNearlyEqual(U4,U0*.25f,.001f)&&CauseDose(TEXT("transmitter"),0)==0&&CauseDose(TEXT("equipment"),0)==0&&CauseDose(FString(),0)==0&&CauseDose(TEXT("unknown"),-1)==0,
    TEXT("the unknown cause is over the ground and halves every 48 h; a transmitter and the station's equipment add nothing outside"));
+ }
+ { // N-64: the body keeps: falling over three nights, gone after; the switch at 0 is the sleeve's hour
+  const float B0=BodyDose(60,true),B1=BodyDose(24*3600.,true),B2=BodyDose(48*3600.,true),B3=BodyDose(72*3600.,true),B4=BodyDose(80*3600.,true);
+  Check(B0>B1&&B1>B2&&B2>B3&&B3>0.f&&B4==0.f&&BodyDose(-1,true)==0.f&&B2>.03f,TEXT("N-64 the body reads over background and falls: 60 s > 24 h > 48 h > 72 h > 0, gone by 80 h, still well over the ground at two nights"));
+  bool bOff=true;for(const double T:{0.,60.,1800.,3599.,3600.,7200.,-5.})bOff&=BodyDose(T,false)==SleeveDose(T);
+  Check(bOff&&BodyDose(4*3600.,false)==0.f&&BodyWindow(false)==SleeveFor,TEXT("N-64 s47.geiger.BodyKeeps 0 is exactly the sleeve's hour"));
  }
  { // always a little noise, and about right
   FRandomStream R(1114);TSet<int32> Seen;double Sum=0;
