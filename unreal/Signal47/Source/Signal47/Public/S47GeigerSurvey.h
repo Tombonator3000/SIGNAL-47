@@ -18,13 +18,16 @@
 // 3. Held up in the SARO yard it gives the background at the station, and what is read out there is told against that.
 // 4. At the TEST LAB bench the counter held to a jar or the fragment: falling with the days for what the unknown left, flat for the rest.
 // 5. The first hour after coming to from being taken, the clothes read over background; held to the sleeve, a jar of it can be taken.
+//    N-64 (s47.geiger.BodyKeeps, default 1): the sleeve reads over background for three nights instead of one hour, halving every
+//    HalfLifeH (BodyDose); after the first hour only when the counter is held still to the body (never over the whole land), and
+//    the OPS chair and the cot read over the station the same way, the morning after a taking. 0: SleeveDose, the hour, as before.
 // 6. A carcass: a little over (S47Happenings' own Add).
 //
 // Saved as FS47Happenings' "geiger": { "station"?, "stationAt"?, "hots"?: [ { "key","place","title","night","x","z","cpm" } ],
 //   "sleeveFrom"?, "sleeveKey"?, "sleeveAt"?, "frag"?, "fragFrom"? }. Optional: a save without it has no survey kept.
 namespace S47Geiger
 {
- inline constexpr double StepM=3,HotM=3,PlaceM=150,HalfLifeH=48,SleeveFor=3600,SleeveKeep=8*3600,StationHoldS=8,SleeveHoldS=3;
+ inline constexpr double StepM=3,HotM=3,PlaceM=150,HalfLifeH=48,SleeveFor=3600,SleeveKeep=8*3600,BodyFor=78*3600,BodyTaper=12*3600,StationHoldS=8,SleeveHoldS=3;
  inline constexpr int32 MinReadings=6,MaxReadings=40;
  // Counts a second at a dose (the sound's and the dial's: S47Hap::GeigerCps is this).
  SIGNAL47_API double Cps(float Dose);
@@ -41,6 +44,16 @@ namespace S47Geiger
  SIGNAL47_API float JarDose(S47Samples::EKind Kind,S47Samples::ETrace Trace,double HoursSince,bool bHot);
  // The sleeve, Since seconds after coming to: over background, gone within the hour.
  SIGNAL47_API float SleeveDose(double Since);
+ // N-64: the body, Since seconds after coming to: SleeveDose's start, halving every HalfLifeH, tapering to nothing at BodyFor
+ // (about three nights). bOn false: exactly SleeveDose.
+ SIGNAL47_API float BodyDose(double Since,bool bOn);
+ // N-64: the clothes' reading (the hour everywhere; the rest only bHeld still to the body), and what of a dose is the body's excess
+ // over what s47.geiger.BodyKeeps 0 would read (that excess plus Places: the chair and the cot). No survey point, station background
+ // or hotspot may hold it: they are read as Dose - Excess.
+ SIGNAL47_API float BodyReadAt(double Since,bool bHeld,bool bOn);
+ SIGNAL47_API float Excess(double Since,bool bHeld,bool bOn,float Places);
+ SIGNAL47_API bool BodyKeeps(); // s47.geiger.BodyKeeps
+ inline double BodyWindow(bool bOn){return bOn?BodyFor:SleeveFor;}
  // "about twice", "a little over", ... a reading against another, never a number of its own.
  SIGNAL47_API FString Ratio(double Cpm,double Against);
  SIGNAL47_API FString Clock(double At);
