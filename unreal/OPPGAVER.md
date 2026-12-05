@@ -10,6 +10,8 @@ Første iterasjon gir varepåfylling rad for rad (butikkagenten), spørsmål om 
 
 Kl. 23.20. Første editorprøve av oppslag og saksbundet intervju besto, også med feil person først. Tracker-treff, avbrutt førstehjelp, heling og brukt bandasje besto i egen prøve. Lokal byggkandidat d290 omfatter også merking av riktige varer, natt 2 med fysisk avis og en tospillerprøve med vert i butikken og gjest ved en fylkesterminal. Visuell gjennomgang pågår. Neste prioritet er den vanlige førstehandel med gangkollisjon, deretter nattens særhendelser og delt skift. Før kl. 11.15 settes sluttkandidaten i leveringskø med ledig disk og bekreftet grunnlag.
 
+D290 installert 06.12.2026 kl. 00.24 fra `a14a688b8d62fdceccb1816e3f68f6e8a99f3549`. Seks isolerte ruter besto i Linux-pakken. To spillprosesser delte kvittering, stans i handelen og gjentilkobling. Installert selvtest besto 10582 sjekker. Filkontrollen bekreftet 328 uendrede filer i spillerens Saved. Neste pulje samler fysisk kort og pose, utstyrsbelte, merking av varer, samarbeid i butikkerommet og skadedyr på vakt fire. Koordinator bruker samme arbeidskopi på `codex/caliche-gulv-1206`.
+
 ## Caliche, fysisk kassavakt og serviceklubb, 5. desember
 
 Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.

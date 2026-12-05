@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.290 (d290)
+
+Installert 06.12.2026 kl. 00.24 fra `a14a688b8d62fdceccb1816e3f68f6e8a99f3549` på `codex/ufo-historie-runde11-20261128`. På kundevakta kan betjenten stille spørsmål fra fylkesfila, beholde kundens svar og føre det på oppgjøret. Kundene tømmer tre faktiske hyllerader. Spilleren sorterer varene, kan trykke og flytte en plakat og kan bryte kontakten etter et angrep for å forbinde en skade. En annen spiller kan delta fra fylkes-PC-en.
+
+Seks isolerte ruter besto i Linux-pakken. To spillprosesser delte kvittering, stans i handelen og gjentilkobling. Installert selvtest besto 10582 sjekker. Filkontrollen bekreftet 328 uendrede filer i spillerens Saved.
+
 ## Caliche Night Shift i 0.9.289 (d289)
 
 Installert 5. desember kl. 22.05 fra `dfb8eabe5e8899d23a7a3c1db542656dd9c44765` på `codex/ufo-historie-runde11-20261128`. Kunden står synlig under samtalen. Spilleren kan undersøke fire kjennetegn og holde svarene opp mot fylkes-PC-en. Hele handlekurven ligger på disken. Hver vare går i posen før betaling på kassa. Etter et væpnet inngrep kan spilleren bære ut ødelagte varer og vaske gulvet. Fem messingsjetonger gir ett forsøk på serviceklubbens premiehjul.

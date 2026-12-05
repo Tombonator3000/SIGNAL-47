@@ -2552,3 +2552,7 @@ Plassbehov før pakking: fjernet bare de verifiserte pakkefilene og symbolene fo
 5. desember kl. 20.18 Codex. D288 installert fra `90dd467e0`. Trettenvakterskontrakt i Caliche med kortkontroll, fylkesmelding og skyss ved stengetid. 6 isolerte pakkeprøver, 10579 selvtestsjekker og 328 uendrede filer under Saved. Tilbakeføring d287.
 
 5. desember kl. 22.05 Codex. D289 installert fra `dfb8eabe5`. Fysisk kassabetjening, førersamtale, oppslag, rengjøring og serviceklubb. Sju pakkeprøver og 10579 installerte selvtestsjekker besto. 328 personlige Saved-filer var uendret.
+
+## 06.12.2026 kl. 00.24 · Caliche Night Shift d290
+
+Installert 06.12.2026 kl. 00.24 fra `a14a688b8d62fdceccb1816e3f68f6e8a99f3549` på `codex/ufo-historie-runde11-20261128`. På kundevakta kan betjenten stille spørsmål fra fylkesfila, beholde kundens svar og føre det på oppgjøret. Kundene tømmer tre faktiske hyllerader. Spilleren sorterer varene, kan trykke og flytte en plakat og kan bryte kontakten etter et angrep for å forbinde en skade. En annen spiller kan delta fra fylkes-PC-en. Seks isolerte ruter besto i Linux-pakken. To spillprosesser delte kvittering, stans i handelen og gjentilkobling. Installert selvtest besto 10582 sjekker. Filkontrollen bekreftet 328 uendrede filer i spillerens Saved.
