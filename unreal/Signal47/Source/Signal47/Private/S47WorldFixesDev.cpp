@@ -48,16 +48,20 @@ namespace
 	// (value and who set it) is kept when a line first touches them and given back after its pictures, or when another line starts.
 	struct FNightCloudsWas { IConsoleVariable* C; FString Value; uint32 SetBy; };
 	TArray<FNightCloudsWas> NightCloudsWas;
-	void NightClouds(bool bNow)
+	// N92-NIGHT-CLOUD-LIGHT-20261205: s47.clouds.NightLit is the fourth switch; with bLitOnly the "before" is d277 (the three N-51 switches
+	// 1, only s47.clouds.NightLit 0), for the night-lit-* lines.
+	void NightClouds(bool bNow, bool bLitOnly = false)
 	{
-		for (const TCHAR* Name : { TEXT("s47.sky.NightSunFix"), TEXT("s47.clouds.NightGlowFix"), TEXT("s47.clouds.MoonNight") })
+		for (const TCHAR* Name : { TEXT("s47.sky.NightSunFix"), TEXT("s47.clouds.NightGlowFix"), TEXT("s47.clouds.MoonNight"), TEXT("s47.clouds.NightLit") })
 			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name))
 			{
 				if (!NightCloudsWas.ContainsByPredicate([C](const FNightCloudsWas& W) { return W.C == C; }))
 					NightCloudsWas.Add({ C, C->GetString(), uint32(C->GetFlags()) & uint32(ECVF_SetByMask) });
-				C->Set(bNow ? 1 : 0, ECVF_SetByConsole);
+				const bool bLitSwitch = FCString::Strcmp(Name, TEXT("s47.clouds.NightLit")) == 0;
+				C->Set(bNow || (bLitOnly && !bLitSwitch) ? 1 : 0, ECVF_SetByConsole);
 			}
-		UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches %s (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight)"), bNow ? TEXT("1: now") : TEXT("0: before"));
+		UE_LOG(LogS47WorldFixes, Display, TEXT("S47: NIGHT-CLOUDS switches %s (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight, s47.clouds.NightLit)"),
+			bNow ? TEXT("1: now") : bLitOnly ? TEXT("d277: s47.clouds.NightLit 0 only") : TEXT("0: before"));
 	}
 	void NightCloudsGiveBack()
 	{
@@ -316,15 +320,20 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 	// own material, for a fuller picture). In a sweep: -S47DevSweep=<dir> "-S47DevSweepGroup=Night clouds (T)".
 	{
 		static const TCHAR* const CloudGroup = TEXT("Night clouds (T)");
-		struct FCloudLine { const TCHAR* Name; const TCHAR* Label; double Hour; bool bMoon; double Az, El, Lit; };
+		// (bLitOnly, N92-NIGHT-CLOUD-LIGHT-20261205: <name>-now against <name>-d277, only s47.clouds.NightLit switched)
+		struct FCloudLine { const TCHAR* Name; const TCHAR* Label; double Hour; bool bMoon; double Az, El, Lit; bool bLitOnly; };
 		static const FCloudLine CloudLines[] = {
-			{ TEXT("night-clouds-2230"), TEXT("Night clouds: 22:30, the old false sunset"), 22.5, false, 0, 0, 0 },
-			{ TEXT("night-clouds-0100-full"), TEXT("Night clouds: 01:00, full moon high in the south-southwest"), 1.0, true, 200, 45, 1. },
-			{ TEXT("night-clouds-0100-nomoon"), TEXT("Night clouds: 01:00, no moon (dark masses against the stars)"), 1.0, true, 200, -20, .02 },
+			{ TEXT("night-clouds-2230"), TEXT("Night clouds: 22:30, the old false sunset"), 22.5, false, 0, 0, 0, false },
+			{ TEXT("night-clouds-0100-full"), TEXT("Night clouds: 01:00, full moon high in the south-southwest"), 1.0, true, 200, 45, 1., false },
+			{ TEXT("night-clouds-0100-nomoon"), TEXT("Night clouds: 01:00, no moon (dark masses against the stars)"), 1.0, true, 200, -20, .02, false },
+			{ TEXT("night-lit-0100-full"), TEXT("Night clouds lit: 01:00, full moon high (silver toward the disc), against d277"), 1.0, true, 200, 45, 1., true },
+			{ TEXT("night-lit-0100-nomoon"), TEXT("Night clouds lit: 01:00, no moon (faint blue-grey, not black), against d277"), 1.0, true, 200, -20, .02, true },
+			{ TEXT("night-lit-0100-half-low"), TEXT("Night clouds lit: 01:00, half moon low in the west (rims toward it), against d277"), 1.0, true, 250, 15, .5, true },
 		};
 		for (const FCloudLine& L : CloudLines)
 		{
-			E.AddFreeform(CloudGroup, L.Label, TEXT("SARO's yard, looking up at the clouds: now, then as before (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight 0)"), [this, L, Steps]
+			E.AddFreeform(CloudGroup, L.Label, L.bLitOnly ? TEXT("SARO's yard, looking up at the clouds: now, then as d277 (s47.clouds.NightLit 0)")
+				: TEXT("SARO's yard, looking up at the clouds: now, then as before (s47.sky.NightSunFix, s47.clouds.NightGlowFix, s47.clouds.MoonNight, s47.clouds.NightLit 0)"), [this, L, Steps]
 			{
 				FStage S; S.From = L.Hour; S.To = L.Hour + .5; S.Area = TEXT("saro"); S.Where = [] { return FVector2D(7, 19); };
 				Go(S, [this, L, Steps]
@@ -344,12 +353,13 @@ void FS47DevFreeform::AddWorldFixes(FS47DevEvents& E)
 						if (M->Player->Pitch > FMath::DegreesToRadians(35.0)) M->Player->Pitch -= FMath::DegreesToRadians(12.0); // the moon high in the frame, the clouds round it
 					};
 					const FString Name = L.Name;
-					After(.3, [this, Name, Aim, Steps]
+					const bool bLitOnly = L.bLitOnly;
+					After(.3, [this, Name, Aim, Steps, bLitOnly]
 					{
 						Aim();
 						Steps({
 							{ Name + TEXT("-now"), Aim },
-							{ Name + TEXT("-before"), [Aim] { NightClouds(false); Aim(); } },
+							{ Name + (bLitOnly ? TEXT("-d277") : TEXT("-before")), [Aim, bLitOnly] { NightClouds(false, bLitOnly); Aim(); } },
 							{ FString(), [] { NightCloudsGiveBack(); } },
 						}, [this, Name]
 						{

@@ -775,6 +775,18 @@ bool FS47Sky::MoonWorld(FVector& Out) const
 	return true;
 }
 
+bool FS47Sky::MoonWorldDir(FVector& Out) const
+{
+	FVector At;
+	if (!MoonWorld(At)) return false;
+	// (the group stands at the eye: the disc's place from the group is the way to it, the group's yaw with it)
+	const USceneComponent* Group = MoonComp->GetAttachParent();
+	const FVector To = At - (Group ? Group->GetComponentLocation() : FVector::ZeroVector);
+	if (To.SizeSquared() < 1.0) return false;
+	Out = To.GetSafeNormal();
+	return true;
+}
+
 bool FS47Sky::MoonDrawsTexture() const
 {
 	return MoonComp.IsValid() && MoonComp->IsVisible() && MoonTexMid.IsValid() && MoonComp->GetMaterial(0) == MoonTexMid.Get();
