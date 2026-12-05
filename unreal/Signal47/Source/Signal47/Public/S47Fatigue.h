@@ -47,6 +47,8 @@ public:
 	bool Sip();
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee gone (spilt: S47Handling, run or thrown with it). No caffeine; the mug is empty. */
 	void SpillMug() { Mug = 0; ShowMug(); }
+	/** N-36: the SARO mug full (poured while the player was away; FS47SaroMoved's Mug kind). */
+	void FillMug() { Mug = 1; ShowMug(); }
 	/** VISIBLE-GEAR-20261114: the SARO mug's coffee now: 0 empty, 1 full, 2 half. */
 	int32 MugLevel() const { return Mug; }
 	FString Label(const FString& Id) const;
