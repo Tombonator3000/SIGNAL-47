@@ -2,6 +2,19 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Freeform 5. desember, Codex, til kl. 17.00
+
+[Plan og prøver](../Docs/Design/World/FreeformEtterforskning/PLAN_20261205.md). Lokal integrasjon `codex/ufo-historie-runde11-20261128` på d281 (`2dae71f57`). D282 ble rullet tilbake etter selvtesten av N-78. D283 venter på d282. N-91 er på `claude/batch-rst-20261205` (`9f8fa8087`). Koordinatoren eier integrasjonen og reserverer én Unreal-jobb om gangen. Ved oppstart var motoren ledig.
+
+| Eier | Filansvar |
+|---|---|
+| Agent A | Dale, radiokø, feltmeldinger og linjehytte i S47FieldRadio, S47Happenings, S47Predecessor og S47MissionMine |
+| Agent B | Vindusfigur, nattregnskap og deretter finale i regien og de spesifikke hendelsesfilene |
+| Agent C | Saksflyt, saksbrett og eventuelt fotoregistrering i saks- og registreringsfilene |
+| Koordinator | Felles endepunkter i S47Freeform, OPS, kart, lagring, integrasjonsgren, gjennomgang, bygg og leveranse |
+
+Avviklet ferdige `wt-look2`, `wt-loopc` og `wt-n2` etter kontroll av prosesser, Git, ignorerte filer og lagringer. Grenene er beholdt. Fire registrerte kopier gjenstår: hovedkopien, `wt-ai`, `wt-loopb` og `wt-n1`. 125,09 GB faktisk ledig. Agentene leverer avgrensede patcher uten nye arbeidskopier, og koordinatoren integrerer sekvensielt.
+
 - 30. november 2026 23:05 til 1. desember 10:00 · Claude · Nattskift: skrekkanalyse (flere aliens, foto og sniking), deretter TODO og rydding av gjorte punkter. Hovedkopien på `codex/ufo-historie-runde11-20261128` brukes til flettegaten; skriving i `~/scratch-bm/wt-loopc` og andre flettede worktrees (grensen på sju). Ingen pakking før Tom sier ja.
 - 29. november 2026 · Codex · TOM-1127-22 i hovedkopien på `codex/ufo-historie-runde11-20261128`. Første del av nattryggraden levert lokalt som 0.9.232. Første natt og månedsprøven besto. D231 er tilbakeføringspakken. Bygge- og testvinduet er frigitt.
 - Ved levering av d232 ble de sju verifiserte, genererte pakkefilene i d229 avviklet (8,24 GB summert filstørrelse). Kvitteringene, d230, d231 og d232 ble beholdt. Målt ledig plass etterpå var 116 GB. Hovedkopien ble brukt gjennom hele runden.
