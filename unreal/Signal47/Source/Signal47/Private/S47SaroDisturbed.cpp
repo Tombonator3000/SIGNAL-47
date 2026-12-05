@@ -4,13 +4,27 @@
 #include "S47IndoorDread.h"
 #include "S47Main.h"
 #include "S47SaroMoved.h"
+#include "S47NightTally.h"
+#include "S47Flashlight.h"
 #include "HAL/IConsoleManager.h"
 
 // HORROR-IDEAS-20261106-11 (S47SaroDisturbed.h): SARO found disturbed the night after a visit, and what it costs.
 static TAutoConsoleVariable<int32> CVarHorrorDisturbed(TEXT("s47.horror.Disturbed"),1,TEXT("HORROR-IDEAS-11: after a visit at SARO, the next time you come back or wake there a room is not as you left it (a console chair turned, the hall's drawer open, a short track of bare prints in the dust to the console), never while you look, never before night 4, never two nights running, every few nights rising in weeks 3-4; put back by the next evening. Noticed: a creak, a notebook line every time, a little more of their attention. 1 on, 0 the d181 behaviour (s47.horror.Moved alone)."),ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarDreadLampUsed(TEXT("s47.dread.LampUsed"),1,TEXT("N-33: waking from a rest at the station from week 2, the night of a visit at SARO or a taking or the next, at most once a week and never two nights running, the flashlight is on in your hand at 18 % and no toast says it sat on the charger. 0: as before (the charger, full, off, the toast)."),ECVF_Default);
+
 namespace S47SaroDisturbed
 {
+bool LampUsedOn(){return CVarDreadLampUsed.GetValueOnAnyThread()!=0;}
+bool LampUsedMay(int32 Night,int32 VisitNight,int32 Last)
+{
+ if(FS47SaroMoved::WeekOf(Night)<2||VisitNight<1||Night<VisitNight||Night>VisitNight+1)return false;
+ return Last<=0||(Night>Last+1&&FS47SaroMoved::WeekOf(Last)!=FS47SaroMoved::WeekOf(Night));
+}
+bool LampUsedDue(int32 Seed,int32 Night,int32 VisitNight,int32 Last,int32 Slot)
+{
+ return LampUsedMay(Night,VisitNight,Last)&&S47NightTally::DrawWith(Seed,Night,S47NightTally::SaltOf(SaltLampUsed,Slot))<LampUsedChance;
+}
 bool On(){return CVarHorrorDisturbed.GetValueOnAnyThread()!=0;}
 
 int32 GapFor(int32 Week){return Week<=2?4:Week==3?3:2;}
@@ -82,6 +96,26 @@ bool SelfTest(TArray<FString>& Lines)
  }
  Check(NoteKey(9)==TEXT("saro_disturbed_d9")&&NoteKey(9)!=NoteKey(10),TEXT("one notebook line a night it is noticed"));
  Check(AttentionPoints>0&&AttentionPoints<FS47Attention::WarnAt,TEXT("the attention it adds is small (below the first warning's 18 on its own)"));
+ // N-33 lamp used: seeded, never before week 2, never two nights running, at most once a week, never dead.
+ {
+  bool bLEarly=false,bLRun=false,bLWeek=false,bLSeed=true;int32 LTotal=0;
+  for(int32 G=0;G<400;++G)
+  {
+   const int32 LSeed=G*7919+31;int32 Last=0;int32 LPer[6]={0,0,0,0,0,0};
+   for(int32 N=1;N<=35;++N)
+   {
+    const bool D=LampUsedDue(LSeed,N,N,Last,N%48);
+    bLSeed&=D==LampUsedDue(LSeed,N,N,Last,N%48);
+    if(!D)continue;
+    bLEarly|=N<8;bLRun|=Last>0&&N==Last+1;++LTotal;
+    bLWeek|=++LPer[FMath::Min(FS47SaroMoved::WeekOf(N),5)]>1;Last=N;
+   }
+  }
+  Check(!bLEarly&&!bLRun&&!bLWeek&&bLSeed,TEXT("lamp used: seeded, never before night 8, never two nights running, at most once a week"));
+  Check(LTotal>0&&!LampUsedMay(10,0,0)&&LampUsedMay(10,10,0)&&LampUsedMay(10,9,0)&&!LampUsedMay(10,8,0)&&!LampUsedMay(10,10,9)&&!LampUsedMay(10,10,8)&&LampUsedMay(15,15,10),
+   TEXT("lamp used: only the night of a visit or the next, a week apart"));
+  Check(LampUsedLevel>0&&LampUsedLevel<FS47Flashlight::LowLevel,TEXT("lamp used: low but never dead, just under LowLevel"));
+ }
  return OK;
 }
 }

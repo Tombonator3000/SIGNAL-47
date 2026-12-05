@@ -23,6 +23,8 @@ public:
 	/** Taken off the truck's seat (saved with the case). */
 	bool bHave = false;
 	bool bOn = false;
+	/** N-33: after the lamp was used in the sleep, the SARO charger charges it even lit, until it is first switched off. */
+	bool bChargeLit = false;
 
 	/** F (and on a phone the Light button). False when there is none yet. */
 	bool Toggle();
