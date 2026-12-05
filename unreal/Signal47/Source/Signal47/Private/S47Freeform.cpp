@@ -37,6 +37,7 @@
 #include "S47FreeformAudioDesk.h"
 #include "S47RoomDecor.h"
 #include "S47PropsReuse.h"
+#include "S47RoadAnchors.h"
 #include "S47LoopDesk.h"
 #include "S47FarmSite.h"
 #include "S47Taken.h"
@@ -638,6 +639,7 @@ void FS47FreeformSession::Stop()
  StopSopCard();StopTelex();
  if(Director)Director->Stop();if(AudioDesk)AudioDesk->Stop();if(Decor)Decor->Stop();if(IndoorDread)IndoorDread->Stop();if(Taken)Taken->Stop();if(Aftermath)Aftermath->Stop();if(Deputy)Deputy->Stop();if(Gear)Gear->Stop();if(Places)Places->Stop();if(StrikeField)StrikeField->Stop();if(Balloon)Balloon->Stop();if(Predecessor)Predecessor->Stop();if(TruckLamp)TruckLamp->Stop();if(WorkLights)WorkLights->Stop();if(YardAlarm)YardAlarm->Stop();if(TripCamera)TripCamera->Stop();if(TrailCamera)TrailCamera->Stop();if(RoadCar)RoadCar->Stop();if(FarmSite)FarmSite->Stop();if(FarmNight)FarmNight->Stop();if(HouseDoors)HouseDoors->Stop();if(Field)Field->Stop();
  if(Happenings)Happenings->Stop();
+ if(bCanRestore)S47RoadAnchors::StopStartMirror(TEXT("Freeform stopped")); // N-42: the pale one behind the truck and its glow put away (WeekCase::Step no longer runs)
  if(WeekCase)WeekCase->Stop();
  if(WeekPost)WeekPost->Stop();
  if(WeekChurch)WeekChurch->Stop();

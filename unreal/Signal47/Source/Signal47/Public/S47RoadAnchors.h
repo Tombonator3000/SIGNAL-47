@@ -35,6 +35,22 @@ struct FS47DirectorMark;
 //                     15 degrees of a mirror's glass for 1 s, the line from the tailgate to her clear) or straight at her, then
 //                     MirrorShowS more, then she is gone as she always was. At most WaitS; the truck stopped near her, out of the cab,
 //                     or off the highway: gone at once. One gaze line.
+//   road:start_mirror N-42 (RANKING-5; NETTENE night 10, «the price»: the anchor farm:truck_mirror the plan named, never in the code):
+//                     from night 10, after 22:00, on a night the player has been near (a figure's gaze line seen or glimpsed within
+//                     StartNearGazeM, or S47OneNear's band 3, close), the first time the engine starts after that (the rising edge of
+//                     the cab's bEngine at the wheel: getting in, which starts it, or the key, US47World::CabIgnition) the Pale One stands
+//                     StartBackMinM to StartBackMaxM behind the truck (by the game's seed), turned to it, in the mirrors' cone, lit only
+//                     by the tail lights' red glow (a light on lighting channel 1, which only its body takes). Only in the mirror: gone the
+//                     first frame the view turns within StartTurnDeg of it (turning round), the truck StartGoneM from where it started,
+//                     out of the cab, after MirrorShowS once seen in a mirror and the view off the glass, or after the row's WaitS. No text,
+//                     no sound but the engine. Once a game (by the seed); never looked at in a mirror at all, it is given back (events
+//                     wait for the player). Not with the mirrors off or another vehicle, the truck in trouble, the week's case holding the
+//                     ground, being taken, another anchor's act up (the road's, the station's,
+//                     the town's, the farm's mesa light, S47AnchorActs), a happening (FS47Happenings::EventOn) or an encounter
+//                     (S47AlienInPlay::Live) under way, anything real near (S47OneNear band faint or more: never two Pale Ones), or
+//                     the night's loud book saying no (S47LoudSlots::May, ESys::Glimpse, key road:start_mirror; Took when it stands).
+//                     While it stands its body is on lighting channel 1 alone (channel 0 back when it goes). One gaze line ("figure"); stands for the camera while shown.
+//                     s47.road.MirrorStart (1; and s47.anchor.Road): 0 gives nothing of it (exactly as before).
 // The other four are data here; ANCHOR-ACTS-20261204 gives each its own act on its nights (S47AnchorActs.h).
 // Cap and rest live in memory for the game being played (by its seed), as the farm's: a Continue may give an anchor once more.
 // s47.anchor.Road (1): as above. 0: the road glimpse and the woman by the road exactly as before.
@@ -44,7 +60,7 @@ namespace S47RoadAnchors
 	// Tests written for the acts as they were hold the road's anchors off while they run (S47CattleGuardTest).
 	SIGNAL47_API void TestOff(bool bOff);
 
-	enum class EAnchor : uint8 { CountyBend, WindmillView, Wagon23, MesaNotch, CairnRise, Rearview, Num };
+	enum class EAnchor : uint8 { CountyBend, WindmillView, Wagon23, MesaNotch, CairnRise, Rearview, StartMirror, Num };
 	enum class EType : uint8 { Roadside, Horizon, Mirror };
 	SIGNAL47_API const TCHAR* TypeName(EType T);
 
@@ -134,6 +150,28 @@ namespace S47RoadAnchors
 	// Once a frame in her stage 4 (passed): true while she is held (the caller keeps her clock at MirrorHoldAge, shown). Serial the
 	// happening's; bHere: her place is in this area; HerScene: her feet.
 	SIGNAL47_API bool StepRearview(US47Main* M, double Dt, int32 Serial, bool bForced, bool bHere, const FVector& HerScene);
+
+	// ---- road:start_mirror (N-42) ----
+	inline constexpr double StartBackMinM = 6, StartBackMaxM = 9, StartTooNearM = 4.5; // behind the truck (from the inside mirror)
+	inline constexpr double StartNearGazeM = 40;  // a figure's gaze line this near (seen or glimpsed) makes the night a near one
+	inline constexpr double StartTurnDeg = 60;    // the view this near the body straight on: turned round, it is gone
+	inline constexpr double StartGoneM = 15;      // the truck moved this far from where the engine started: gone
+	SIGNAL47_API bool StartMirrorOn(); // s47.road.MirrorStart and s47.anchor.Road (and not held off by a test)
+	// Pure: due at an engine start on Night at HourOfDay (00-08 is the night's end), bNear tonight, LastNight its use in this game (0 never).
+	SIGNAL47_API bool StartMirrorDue(int32 Night, double HourOfDay, bool bNear, int32 LastNight);
+	// Pure: a gaze line that makes the night near (Kind "figure", seen or glimpsed, within StartNearGazeM, on Night).
+	SIGNAL47_API bool NearRecord(const S47Gaze::FRecord& R, int32 Night);
+	// Pure: how far behind the truck and how far to one side (truck-local metres) it stands, by the game's seed.
+	SIGNAL47_API void StartMirrorSpot(int32 Seed, double& OutBack, double& OutSide);
+	// Once a frame in Freeform (S47AnchorActs::StepFrame): the engine's start watched, the body held and let go.
+	SIGNAL47_API void StepStartMirror(US47Main* M, double Dt);
+	// Freeform stops (FS47FreeformSession::Stop: the game ends or goes back to the menu): the body and its light put away, its line written.
+	SIGNAL47_API void StopStartMirror(const TCHAR* Why = nullptr);
+	// F10: the next engine start brings it whatever the night, the hour, the nearness or the cap say (the mirror, the truck and the rest
+	// still as above). False and why when it cannot be armed.
+	SIGNAL47_API bool DevStartMirror(US47Main* M, FString& OutWhy);
+	// Lines "ok/FAIL start mirror: ..." (the week rule, nearness, once a game, the spot in the mirrors' cone, the switch).
+	SIGNAL47_API bool StartMirrorSelfTest(TArray<FString>& Lines);
 
 	// Session start and Continue (FS47FreeformDirector::Begin): what is held dropped (its line written), the marks read again.
 	SIGNAL47_API void ResetSession();

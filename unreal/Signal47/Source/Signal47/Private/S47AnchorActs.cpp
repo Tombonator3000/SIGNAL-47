@@ -934,6 +934,7 @@ bool S47AnchorActs::ShownAct(EAct& OutAct, FVector& OutAt)
 void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 {
 	using namespace S47AnchorActsLocal;
+	S47RoadAnchors::StepStartMirror(M, Dt); // N-42 (s47.road.MirrorStart): the pale one in the mirror when the engine starts
 	FAct& A = Act();
 	FS47FreeformSession* F = Live(M);
 	if (!F)
@@ -1220,7 +1221,7 @@ bool S47AnchorActs::SelfTest(TArray<FString>& Lines)
 		uint32 SaroN = 0, RoadN = 0;
 		for (const FDef& D : All()) (D.bRoad ? RoadN : SaroN) |= 1u << D.Anchor;
 		Check(SaroN == ((1u << int32(S47SaroAnchors::EAnchor::Num)) - 1) - (1u << int32(S47SaroAnchors::EAnchor::CtrlWindow)) - (1u << int32(S47SaroAnchors::EAnchor::YardLampEdge)) - (1u << int32(S47SaroAnchors::EAnchor::HallServiceDoor))
-			&& RoadN == ((1u << int32(S47RoadAnchors::EAnchor::Num)) - 1) - (1u << int32(S47RoadAnchors::EAnchor::CountyBend)) - (1u << int32(S47RoadAnchors::EAnchor::Rearview)),
+			&& RoadN == ((1u << int32(S47RoadAnchors::EAnchor::Num)) - 1) - (1u << int32(S47RoadAnchors::EAnchor::CountyBend)) - (1u << int32(S47RoadAnchors::EAnchor::Rearview)) - (1u << int32(S47RoadAnchors::EAnchor::StartMirror)),
 			TEXT("with the wired five, every one of SARO's ten and the road's six anchors plays"));
 	}
 	// the nights and the hours
