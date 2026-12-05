@@ -129,6 +129,8 @@ struct FS47AlbumSave
 	/** STOOD-THERE-20261205 (s47.photo.StoodThere): the week the film last kept someone where the player once stood, and how many times that week.
 	 *  Saved as "stoodWeek" and "stoodN", only when set; an older save has none. */
 	int32 StoodWeek = 0, StoodN = 0;
+	/** STOOD-FINALE-20261205 (N-80): the night the last print (the departure's first free frame) kept someone where the player stood; 0 none. Saved as "stoodFinale", only when set. */
+	int32 StoodFinale = 0;
 };
 
 struct FS47AlbumDeps
@@ -173,6 +175,8 @@ struct FS47AlbumDeps
 	/** HIVE-MARK3-20261203 (s47.hive.MarkRest): the lights a free frame taken now may show (three's metres, in the clear), the mark asked
 	 *  for the photograph and its night. False: no fourth point on this frame. */
 	TFunction<bool(TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)> MarkLights;
+	/** STOOD-FINALE-20261205 (N-80): the crew's leaving is under way now (the leaving show active, Show 1). */
+	TFunction<bool()> Departure;
 };
 
 class SIGNAL47_API FS47Album
@@ -198,7 +202,18 @@ public:
 	struct FStood { FVector Eye = FVector::ZeroVector; int32 Night = 0; double Dist = 0; };
 	/** The pure choice: the earlier frame (same scene, an earlier night) whose lens stood 6 to 60 m off inside the lens's horizontal half-angle HalfFovDeg, the latest night first, or none. Night is tonight, Hour
 	 *  the hour of the clock, Week/Used what the save says about this week. */
-	static TOptional<FStood> StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN);
+	static TOptional<FStood> StoodPick(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, const FVector& NowForward, double HalfFovDeg, int32 Night, double Hour, int32 UsedWeek, int32 UsedN, bool bFinale = false);
+	/** STOOD-FINALE-20261205 (s47.photo.StoodFinale, N-80): on, the first free frame taken while the leaving is under way, from 22:00, at SARO,
+	 *  keeps the figure on the nearest old place (the week's quota and the 22:00 night rule do not hold; StoodPick with bFinale, range 60 m). Once a night, saved. 0: as N-66. */
+	static bool StoodFinaleOn();
+	/** The pure rule: the hour (22:00 to 06:00) and the leaving under way (the show runs on night 30). */
+	static bool StoodFinaleNow(double Hour, bool bDeparting);
+	/** The flag is spent only by the real last print (not F10's) whose own stood figure is in the frame (a glimpse's NOBODY does not count). */
+	static bool StoodFinaleSpent(bool bFinal, bool bDev, bool bFigureInFrame);
+	/** The fallback place when none is inside the frustum: the 10 m cell most earlier frames were taken in (its latest eye), 6 to 60 m off; the caller checks it is in frame. */
+	static TOptional<FStood> StoodCommon(const TArray<FS47AlbumShot>& Shots, const FString& Scene, const FVector& NowEye, int32 Night);
+	/** F10: the next free frame is the last print, at once (the forced place is Dev ahead, as DevStoodAhead). */
+	bool bDevFinale = false;
 	/** F10: the next free frame has one on the place Dev ahead of the lens, whatever the night, hour and week (tests, the developer menu). */
 	TOptional<FVector> DevStoodEye;
 	void DevStoodAhead(double Metres) { const FS47Cam C = PhotoCam(); DevStoodEye = C.Pos + FVector(C.Forward.X, 0, C.Forward.Z).GetSafeNormal() * Metres; }

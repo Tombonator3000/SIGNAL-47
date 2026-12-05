@@ -307,6 +307,8 @@ void US47Night::Init(US47Main* InM)
 	};
 	// HIVE-MARK3-20261203 (s47.hive.MarkRest; TOTAL-PAKKE.md 2.4 H, K): the lights a free frame may catch, for the fourth point the film keeps:
 	// week 1 any of the low lights on the week's one night, week 2 the lights on a night the Hive lures; never a row already laid as the mark
+	// STOOD-FINALE-20261205 (s47.photo.StoodFinale): the leaving show is under way
+	A.Departure = [Self] { return Self.IsValid() && Self->M->IsFreeform() && Self->M->SkyVisitors && Self->M->SkyVisitors->FormationData().bActive && Self->M->SkyVisitors->FormationData().Show == 1; };
 	A.MarkLights = [Self](TArray<FVector>& OutLights, S47HiveMark::FMark& OutMk, int32& OutNight)
 	{
 		if (!Self.IsValid() || !S47HiveMark::RestOn() || !Self->M->IsFreeform() || !Self->M->Freeform || !Self->M->SkyVisitors || !Self->M->FieldCamera) return false;
