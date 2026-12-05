@@ -44,6 +44,7 @@ namespace S47Dread30Local
 		{ TEXT("LampsDie"), 12, 2, 1, 0, false },                  // 13 LIGHT-ROOMS-20261203: the yard's lamps die toward the player (S47NightLights; its switch is s47.lamps.ApproachDie); twice a game at most
 		{ TEXT("Blink"), 15, 2, 1, 0, false },                     // 14 BLACK-MOMENT-20261204: the black moment at a near moment (S47DreadBlink); twice a game at most, a candidate only with In.bBlink
 		{ TEXT("MarkMoved"), 1, 2, 1, 0, false, true },            // 15 N-34: at the second taking and after, the player's own pencil mark nearest the place is carried to where they were taken (S47Taken, s47.dread.MarkMoved); a consequence, as the gap tape
+		{ TEXT("SleepTape"), 15, 2, 1, 0, false },                 // 16 SLEEP-TAPE-20261205 (N-35): the hall recorder ran while the player slept (FS47Tape::AfterSleep, asked on the sleep's night and hour); its own gate: once a game, twice with the rhythm
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -89,6 +90,7 @@ bool S47Dread30::InPlay(const FIn& In, FName Beat)
 {
 	// BLACK-MOMENT-20261204: the black moment only when the game says its switch is on (In.bBlink): every month drawn without it is as before
 	if (Beat == FName(TEXT("Blink"))) return In.bBlink;
+	if (Beat == FName(TEXT("SleepTape"))) return In.bSleep; // SLEEP-TAPE-20261205: only when the rest asks (FS47Tape::AfterSleep)
 	// REVIEW-QUIET-20261202 (2): the near gap is this change's own beat: with all three switches at 0 the ledger is exactly as before
 	return Beat != FName(TEXT("NearGap")) || In.bQuiet || In.bRhythm || In.bBig;
 }
@@ -433,13 +435,14 @@ bool S47Dread30::BeatOnSlow(FName Beat)
 }
 bool S47Dread30::LedgerCache() { return S47Dread30Local::CvLedgerCache.GetValueOnAnyThread() != 0; }
 S47Dread30::FLedger& S47Dread30::Live() { return S47Dread30Local::GLive; }
-S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
+S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F, double AtClock)
 {
 	FIn In;
 	In.bOn = On() && F.Active() && !F.InTutorial();
 	In.Seed = F.Seed();
-	In.Night = FS47FreeformSession::NightOf(F.Clock());
-	In.Hour = FS47Happenings::NightHour(F.Clock());
+	const double Clock = AtClock >= 0 ? AtClock : F.Clock(); // SLEEP-TAPE-20261205
+	In.Night = FS47FreeformSession::NightOf(Clock);
+	In.Hour = FS47Happenings::NightHour(Clock);
 	In.TakenOn = F.Aftermath ? F.Aftermath->TakenOn() : 0;
 	In.Available = [](FName B) { return BeatOn(B); };
 	In.bBlink = BeatOn(FName(TEXT("Blink"))); // BLACK-MOMENT-20261204 (s47.dread.Blink)
