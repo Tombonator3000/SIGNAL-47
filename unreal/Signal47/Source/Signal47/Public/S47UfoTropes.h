@@ -201,6 +201,7 @@ namespace S47UfoTropes
   TArray<FRoutePt> Today, Prev;
   double TodayDrove = 0, PrevDrove = 0; // game seconds at the wheel from 19:00
   TSet<int32> Watched;                  // the nights a "you are followed/measured" thing has had (see Watched)
+  TSet<int32> Dark;                     // DARK-NIGHT-20261205 (N-76): the nights that were dark ones (S47NightLog); saved, so Continue keeps it
   void Note(bool bOn, int32 InNight, double Hour, bool bDriving, bool bHavePos, double X, double Z, double Clock, double Dt);
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
@@ -211,6 +212,8 @@ namespace S47UfoTropes
  SIGNAL47_API bool RetracePlace(int32 Night, double& OutRoadX, double& OutRoadZ); // tonight's longest-stop lure place, when planned
  // The theme's density (RANKING-7): at most one "you are followed / measured" thing a night across N-43, N-58, N-65, N-68, N-69. Each
  // asks Watched(Night) before it begins and calls NoteWatched when it has. Saved with the route book (survives Continue).
+ SIGNAL47_API bool DarkNoted(int32 Night);  // N-76: that night was a dark one (see FS47NightLog::DarkBefore for the switch)
+ SIGNAL47_API void NoteDark(int32 Night);
  SIGNAL47_API bool Watched(int32 Night);
  SIGNAL47_API void NoteWatched(int32 Night, const TCHAR* What);
  // F10: last night's route now (else tonight's so far), any night or hour; the 300 m rule holds.

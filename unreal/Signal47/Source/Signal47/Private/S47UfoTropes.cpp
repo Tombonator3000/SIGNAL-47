@@ -20,6 +20,7 @@
 #include "S47HiveMark.h"
 #include "S47HiveMarkWorld.h"
 #include "S47Legs.h"
+#include "S47NightLog.h"
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Omen.h"
@@ -437,6 +438,7 @@ S47J::FObj S47UfoTropes::FRouteBook::Save() const
  if(PrevNight>0){S47J::Set(O,TEXT("pn"),PrevNight);if(Prev.Num())S47J::Set(O,TEXT("prev"),PackRoute(Prev));S47J::Set(O,TEXT("pdrove"),FMath::RoundToDouble(PrevDrove));}
  if(LastRetrace>0)S47J::Set(O,TEXT("last"),LastRetrace);
  if(Watched.Num()){TArray<double> W;for(const int32 N:Watched)W.Add(N);W.Sort();S47J::Set(O,TEXT("watched"),W);}
+ if(Dark.Num()){TArray<double> W;for(const int32 N:Dark)W.Add(N);W.Sort();S47J::Set(O,TEXT("dark"),W);}
  return O;
 }
 void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
@@ -449,15 +451,18 @@ void S47UfoTropes::FRouteBook::Load(const S47J::FObj& O)
  Prev=UnpackRoute(S47J::Nums(O,TEXT("prev")));PrevDrove=FMath::Clamp(S47J::Num(O,TEXT("pdrove")),0.,86400.);
  LastRetrace=FMath::Clamp(S47J::Int(O,TEXT("last")),0,36500);
  for(const double W:S47J::Nums(O,TEXT("watched")))if(W>=1&&W<=36500)Watched.Add(int32(W));
+ for(const double W:S47J::Nums(O,TEXT("dark")))if(W>=1&&W<=36500)Dark.Add(int32(W));
 }
 S47UfoTropes::FRouteBook& S47UfoTropes::Routes(){static FRouteBook B;return B;}
 S47J::FObj S47UfoTropes::SaveRetrace()
 {
  const FRouteBook& B=Routes();
- if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0)return S47J::FObj();
+ if(B.Night<=0&&B.PrevNight<=0&&B.LastRetrace<=0&&B.Watched.Num()==0&&B.Dark.Num()==0)return S47J::FObj();
  return B.Save();
 }
 void S47UfoTropes::LoadRetrace(const S47J::FObj& O){Routes().Load(O);}
+bool S47UfoTropes::DarkNoted(int32 Night){return Night>0&&Routes().Dark.Contains(Night);}
+void S47UfoTropes::NoteDark(int32 Night){if(Night>0)Routes().Dark.Add(Night);}
 bool S47UfoTropes::Watched(int32 Night){return Night>0&&Routes().Watched.Contains(Night);}
 void S47UfoTropes::NoteWatched(int32 Night,const TCHAR* What)
 {
@@ -1114,7 +1119,7 @@ namespace S47UfoTropesLocal
   FVector2D Stop;double StopS=0;
   const bool bStop=LongestStop(Route,Stop,StopS);
   // (again at its start, only when no lure place is pinned tonight: a pin of the Hive's is never overwritten; F10 leaves it alone)
-  if(bStop&&!bForced&&!Book().Lure.Contains(Night))SetLurePlace(Night,Stop.X,Stop.Y);
+  if(bStop&&!bForced&&!Book().Lure.Contains(Night)&&!FS47NightLog::DarkBefore(Night))SetLurePlace(Night,Stop.X,Stop.Y);
   if(!bForced)
   {
    Routes().LastRetrace=Night;
@@ -1180,7 +1185,7 @@ namespace S47UfoTropesLocal
   if(!RetraceDue(G.Night,G.Week,B.LastRetrace,B.PrevDrove/60.)&&B.LastRetrace!=G.Night)return;
   St.bRetraceTonight=true;
   FVector2D Stop;double StopS=0;
-  if(LongestStop(B.Prev,Stop,StopS)&&!Book().Lure.Contains(G.Night)) // (never over a lure place the Hive pinned)
+  if(LongestStop(B.Prev,Stop,StopS)&&!Book().Lure.Contains(G.Night)&&!FS47NightLog::DarkBefore(G.Night)) // (never over a lure place the Hive pinned)
   {
    SetLurePlace(G.Night,Stop.X,Stop.Y);
    UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: tonight's lure place is where the player stood %.0f min last night (night %d, %.0f, %.0f)"),StopS/60.,G.Night,Stop.X,Stop.Y);
@@ -1309,7 +1314,7 @@ bool S47UfoTropes::Start(US47Main* M,EKind K)
 bool S47UfoTropes::RetracePlace(int32 Night,double& OutRoadX,double& OutRoadZ)
 {using namespace S47UfoTropesLocal;
  const FState& St=S();const FRouteBook& B=Routes();
- if(!RetraceOn()||!St.bRetraceTonight||St.RetracePlanned!=Night||B.PrevNight!=Night-1)return false;
+ if(!RetraceOn()||!St.bRetraceTonight||St.RetracePlanned!=Night||B.PrevNight!=Night-1||FS47NightLog::DarkBefore(Night))return false;
  if(HiveSaid(EKind::Pacer,Night)==1||HiveSaid(EKind::AnswerBearing,Night)==1)return false;
  FVector2D Stop;double StopS=0;
  if(!LongestStop(B.Prev,Stop,StopS))return false;
