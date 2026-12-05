@@ -5610,6 +5610,19 @@ void FS47Happenings::LeaveLandingRing(const FSpot& Spot,int32 Night,int32 SiteSe
  Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("landing");});
  Sites.Add(Ring);UsedPlace(Spot.Place,TEXT("landing"));
 }
+void FS47Happenings::LeaveRingAt(const FString& Place,const FString& Title,double RoadX,double RoadZ,int32 Night,double Clock,bool bKnown)
+{
+ // ROCK-LANDING-20261205: LeaveLandingRing's own site, at the spot itself (not 45 m off a place); its bearing from SARO exact
+ auto* F=M?M->Freeform.Get():nullptr;
+ if(!F)return;
+ double SaroX=0,SaroZ=0;S47OpenLand::RoadOf(TEXT("saro"),9,0,SaroX,SaroZ);
+ FSite Ring;Ring.Kind=TEXT("landing");Ring.Place=Place;Ring.Title=Title;Ring.Night=Night;Ring.Serial=++Serial;
+ Ring.X=RoadX;Ring.Z=RoadZ;Ring.Yaw=FS47NightRhythm::Roll(F->Seed(),Night,0x524b5952u)*2*UE_DOUBLE_PI;Ring.Spread=40.;Ring.Until=Clock+S47Hap::RingLastS;
+ Ring.Az=S47Hap::Bearing(FS47Places::AzimuthOf(SaroX,SaroZ,RoadX,RoadZ));Ring.bKnown=bKnown;
+ Sites.RemoveAll([](const FSite& Old){return Old.Kind==TEXT("landing");});
+ Sites.Add(Ring);UsedPlace(Place,TEXT("landing"));
+ UE_LOG(LogS47Happen,Display,TEXT("S47: a landing's ring left at %s (road %.0f, %.0f), night %d%s"),*Title,RoadX,RoadZ,Night,bKnown?TEXT(", its bearing known"):TEXT(""));
+}
 void FS47Happenings::LeaveRoadTracks(int32 Night,int32 SiteSerial,double Z,double Off,bool bLow)
 {
  FSite Track;Track.Kind=TEXT("roadtracks");Track.Variant=bLow?TEXT("low"):TEXT("tall");Track.Title=TEXT("the highway");

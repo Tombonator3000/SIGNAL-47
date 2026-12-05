@@ -172,7 +172,7 @@ namespace S47UfoClose
 	SIGNAL47_API bool LandingStayIs(int32 Serial);
 	// bHere false (the player in another area): the wait still runs out (StayMaxSeconds), nothing shown or posted.
 	SIGNAL47_API bool LandingStayStep(US47Main* M, double Dt, const FVector& Ground, bool bHere, double SinceDown, FVector& Out, bool& bOutShown);
-	SIGNAL47_API bool CraftNow(); // a craft pass or the window flood is under way: it holds the night (happenings, the highway's craft)
+	SIGNAL47_API bool CraftNow(); // a craft pass, the window flood or the craft at the rock (S47RockLanding) is under way: it holds the night (happenings, the highway's craft)
 	// MARK-WORLD-SHOTS-20261203 (the picture test -S47MarkWorldShots=): the night the weekly pass's own lamps last pulsed in the Hive's
 	// mark (S47HiveMark's Lights channel asked by the pass itself; 0: none in this run). Read only; nothing in play changes by it.
 	SIGNAL47_API int32 PassMarkedNight();

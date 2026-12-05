@@ -320,6 +320,10 @@ public:
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.
  bool DevEmbers(FString& Out) const;
  bool DevAgeRing(double Hours);
+ // ROCK-LANDING-20261205 (S47RockLanding, N-45): the ring of a craft that sat at a known spot (road-local), as a landing leaves its own
+ // (the burned ring, its coals, its four pressed feet to cast; the newer landing's ring replaces the older, as ever). bKnown: its bearing
+ // may go on the map (seen). Called only by s47.ufo.RockLanding's end.
+ void LeaveRingAt(const FString& Place,const FString& Title,double RoadX,double RoadZ,int32 Night,double Clock,bool bKnown);
  // IMPACT-SITE-20261117: the big night's mark made this many hours old (as if it came down that long ago), and what is drawn on it now.
  bool DevMarkAge(double Hours);
  FString DevImpact() const{return Impact.Report();}

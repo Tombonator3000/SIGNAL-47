@@ -1,5 +1,6 @@
 #include "S47Main.h"
 #include "S47UfoClose.h"
+#include "S47RockLanding.h"
 #include "S47IndoorAudio.h"
 #include "S47PlayLog.h"
 #include "S47SaroWallWatch.h"
@@ -241,6 +242,7 @@ void US47Main::Step(double Dt)
 	if (!Animals) Animals = MakeShared<FS47Animals>(this);
 	Omen->Step(Dt);
 	S47UfoClose::Step(this, Dt); // UFO-CLOSE-20261203: the craft up close (its sources are on the omen from the next frame)
+	S47RockLanding::Step(this, Dt); // ROCK-LANDING-20261205 (s47.ufo.RockLanding, N-45): night 9, the craft down at the flat-top rock, three in its light
 	Gear->Step(Dt);
 	Soundscape->Step(Dt);
 	S47FeltEvents::Step(this, Dt); // FELT-EVENTS-20261204 (s47.events.Felt): the lamps and rooms the scene events put out or shake, given back on time
