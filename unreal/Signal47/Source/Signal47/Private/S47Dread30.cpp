@@ -15,6 +15,8 @@
 
 namespace S47Dread30Local
 {
+	TAutoConsoleVariable<int32> CvLedgerCache(TEXT("s47.perf.LedgerCache"), 1, TEXT("N-39: the ledger and the dead air stop building strings every frame: the dread cvars are looked up once per beat (the pointer is kept, the value read each time, so a change in F10 counts at once), the dead air asks the ledger only once its hour is near, the close pass checks its cheap gates before the findings. 0: the old way each frame. Same verdicts, same log."));
+	TMap<FName, IConsoleVariable*> BeatVars; // the pointers only (never the values)
 	TAutoConsoleVariable<int32> CvLedger(TEXT("s47.dread.Ledger"), 1, TEXT("DREAD-LEDGER-20261202 (FELT-0212 D, beat 12): the night's signature scares are drawn through one memory: at most one a night before night 22, two after, never two nights running in weeks 1-2; variants without replacement, saved; never before night 5 or 22:00, on the night of or after a taking, or on nights 25 and 27; a learned cue used once as a lie the week after. 0: no ledger: Want is always false (the wrong call and the walkie echo never come) and the beats wired with their own gates (night operator, lights, false relief, empty chair, note ahead, quiet gap, gap tape) come by those alone, as before the ledger. Read each time."));
 	// DREAD-QUIET-20261202 (S47Dread30.h)
 	TAutoConsoleVariable<int32> CvQuiet(TEXT("s47.dread.Quiet"), 1, TEXT("DREAD-QUIET-20261202 (horror critique 2, 1-2): the dread beats do not explain themselves: no toast, no thought, no find sound, no heartbeat on the pad at the moment; the trace lands quietly in the notebook and the night sheet in plain words. None of them pays (the measured gap, the note ahead, the truck pulse). Their signs are not counted as real danger. The dishes: no camera pull, one at a time, at most three times a game. 0: as before (each beat explained, the measured gap and the note ahead paid)."));
@@ -408,9 +410,27 @@ bool S47Dread30::BeatOn(FName Beat)
 {
 	// LIGHT-ROOMS-20261203: the lamps' beat has its switch with the lamps (s47.lamps.ApproachDie, S47NightLights)
 	if (Beat == FName(TEXT("LampsDie"))) return S47NightLights::LampsDieOn();
+	// N-39 (s47.perf.LedgerCache): the pointer is kept per beat, the value is read each call
+	if (LedgerCache())
+	{
+		IConsoleVariable** Hit = S47Dread30Local::BeatVars.Find(Beat);
+		if (!Hit)
+		{
+			IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(*(FString(TEXT("s47.dread.")) + Beat.ToString()));
+			if (!Found) return false; // (not kept: a cvar made later is found later)
+			Hit = &S47Dread30Local::BeatVars.Add(Beat, Found);
+		}
+		return (*Hit)->GetInt() > 0;
+	}
+	return BeatOnSlow(Beat);
+}
+bool S47Dread30::BeatOnSlow(FName Beat)
+{
+	if (Beat == FName(TEXT("LampsDie"))) return S47NightLights::LampsDieOn();
 	const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*(FString(TEXT("s47.dread.")) + Beat.ToString()));
 	return V && V->GetInt() > 0;
 }
+bool S47Dread30::LedgerCache() { return S47Dread30Local::CvLedgerCache.GetValueOnAnyThread() != 0; }
 S47Dread30::FLedger& S47Dread30::Live() { return S47Dread30Local::GLive; }
 S47Dread30::FIn S47Dread30::InFor(const FS47FreeformSession& F)
 {
@@ -873,6 +893,25 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			}
 			Check(bCan && bNever, TEXT("BLACK-MOMENT: alone in the build the ledger gives the black moment on an open night 17 after 22:00, never at 21:30 or on night 14"));
 			Check(bGatesB, FString::Printf(TEXT("BLACK-MOMENT: with its switch the black moment comes from night 15 after 22:00, never on a taking's night or the next, a big night or the finale, once a week and twice a game at most (%d over forty months)"), Drawn));
+		}
+		// N-39: the kept pointer answers as the lookup does, and follows a change made in the console
+		{
+			bool bSame = true;
+			for (const FDef& D : Defs()) bSame &= BeatOn(D.Beat) == BeatOnSlow(D.Beat);
+			bSame &= BeatOn(FName(TEXT("NoSuchBeatN39"))) == BeatOnSlow(FName(TEXT("NoSuchBeatN39")));
+			Check(bSame, TEXT("N-39: BeatOn through the kept cvar pointers gives the lookup's answer for every beat (and for one that does not exist)"));
+			bool bFollows = true;
+			if (IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.dread.Blink")))
+			{
+				const int32 Was = Cv->GetInt();
+				const EConsoleVariableFlags WasBy = EConsoleVariableFlags(Cv->GetFlags() & ECVF_SetByMask); // (SetByConsole wins over any lower priority)
+				BeatOn(FName(TEXT("Blink"))); // (kept now)
+				Cv->Set(0, ECVF_SetByConsole); bFollows &= !BeatOn(FName(TEXT("Blink"))) && !BeatOnSlow(FName(TEXT("Blink")));
+				Cv->Set(1, ECVF_SetByConsole); bFollows &= BeatOn(FName(TEXT("Blink"))) && BeatOnSlow(FName(TEXT("Blink")));
+				Cv->Set(Was, ECVF_SetByConsole);
+				if (WasBy > ECVF_SetByConsole) Cv->Set(Was, WasBy);
+			}
+			Check(bFollows, TEXT("N-39: a change to a dread cvar counts at once through the kept pointer (the pointer is kept, not the value)"));
 		}
 		// s47.dread.Rhythm 0: the old rule (never two nights running in weeks 1-2)
 		{

@@ -165,6 +165,8 @@ namespace S47Dread30
 	SIGNAL47_API bool On(); // s47.dread.Ledger
 	// The beat's own switch, s47.dread.<Beat>: false when it does not exist or is 0.
 	SIGNAL47_API bool BeatOn(FName Beat);
+	SIGNAL47_API bool BeatOnSlow(FName Beat); // N-39: the lookup by string each call (s47.perf.LedgerCache 0)
+	SIGNAL47_API bool LedgerCache(); // N-39 (s47.perf.LedgerCache)
 	// The game's ledger (one per process; Load/Reset at a game's start).
 	SIGNAL47_API FLedger& Live();
 	SIGNAL47_API FIn InFor(const FS47FreeformSession& F);

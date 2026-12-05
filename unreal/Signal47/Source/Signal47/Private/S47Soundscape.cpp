@@ -470,6 +470,15 @@ void FS47Soundscape::StepDeadAir(double Dt)
 		return;
 	}
 	if (!US47Audio::DeadAirOn() || !M->Freeform->Active() || M->Freeform->InTutorial()) return;
+	// N-39 (s47.perf.LedgerCache): the slot is drawn from the seed and the night alone, and the ledger is asked (InFor) only once the slot's hour
+	// is in reach: before it, the old path only armed the night and went back
+	if (S47Dread30::LedgerCache())
+	{
+		const int32 PreNight = FS47FreeformSession::NightOf(M->Freeform->Clock());
+		TOptional<FDeadAirSlot> Pre = DeadAirOn(M->Freeform->Seed(), PreNight);
+		if (!Pre || DeadAirDone.Contains(PreNight)) return;
+		if (FS47Happenings::NightHour(M->Freeform->Clock()) < S47HiveAuthor::DeadAirHour(PreNight, Pre->Hour)) { DeadAirArmed.Add(PreNight); return; }
+	}
 	const S47Dread30::FIn In = S47Dread30::InFor(*M->Freeform);
 	TOptional<FDeadAirSlot> Slot = DeadAirOn(In.Seed, In.Night);
 	// HIVE-MARK-20261203 (W8, s47.hive.Wired): the Hive's silence: its night's dead air comes half a minute to a minute and a half before
