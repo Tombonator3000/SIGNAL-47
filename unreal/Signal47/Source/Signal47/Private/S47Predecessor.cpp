@@ -76,6 +76,7 @@
 #include "HAL/IConsoleManager.h"
 
 // WARD-DAY2-20261124 (Tom: "la brev fra ward komme dag to"): her sheet on how SARO is assessed comes with the second day's round
+static TAutoConsoleVariable<int32> CVarS47WardYouOnFile(TEXT("s47.ward.YouOnFile"),1,TEXT("N-75: Dr. Ward's assessment letter gets one paragraph about the night sheets that have a light on the land, and ROUTING 7's telex a point 7 about the night operator's file, by the file's stage in the records binder (0 = as before)"),ECVF_Default);
 static TAutoConsoleVariable<int32> CVarS47WardRulesDay2(TEXT("s47.ward.RulesDay2"),1,TEXT("Dr. Ward's assessment sheet comes on day two (0 = old: with the first day's round)"),ECVF_Default);
 
 // TOMTEST-20261125 (Tom, 0.9.208: the control room phone rang, and said so, while he was at the Alderete barn, ~500 m off): a ring is
@@ -1154,6 +1155,36 @@ FString FS47Predecessor::LetterText() const
  const FString Line=FString::Printf(TEXT("%s %d, 1986"),LongMonths[Dated.GetMonth()-1],Dated.GetDay());
  return X::Letter(bOlder,Line,DateText(AssessDay));
 }
+// ---------- N-75 (s47.ward.YouOnFile): the operator on file, in Ward's letter and ROUTING 7's telex ----------
+int32 FS47Predecessor::YouStageInt(){return CVarS47WardYouOnFile.GetValueOnGameThread()!=0?static_cast<int32>(S47UfoTropes::YouStageNow()):0;}
+int32 FS47Predecessor::YouNights(const FS47NightLog& Log)
+{
+ int32 N=0;
+ for(const FS47NightLog::FSheet& Sh:Log.Sheets())
+  if(Sh.Sent>=0&&Sh.Facts.ContainsByPredicate([](const FS47NightLog::FLine& L){return L.Part==FS47NightLog::EPart::Seen&&FS47NightLog::SelfLine(L.Text);}))++N;
+ return N;
+}
+FString FS47Predecessor::YouParagraph(int32 Nights,int32 Stage)
+{
+ if(Nights<=0)return FString();
+ const int32 Shown=Nights==47?48:Nights;
+ if(Stage>=3)return FString::Printf(TEXT("Your night sheets have you on them as a sighting on %d nights. Somebody at SARO keeps a file on the night operator, typed the way you type yours. I did not ask for it, and I am not counting it."),Shown);
+ return FString::Printf(TEXT("Your night sheets put a light on the land on %d nights. I take it the light was yours. I have not asked what was watching it."),Shown);
+}
+FString FS47Predecessor::RoutingYou(int32 Stage,EOutcome O)
+{
+ if(Stage<=0)return FString();
+ if(Stage<3)return TEXT("7. THE NIGHT OPERATOR'S FILE IS INCOMPLETE. IT IS KEPT OPEN.\n");
+ return FString(TEXT("7. THE NIGHT OPERATOR IS ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES. "))
+  +(O==EOutcome::Stays?TEXT("THE OPERATOR IS COLLECTED AS BEFORE.\n"):TEXT("WHAT IS NOT BOXED IS COLLECTED ALSO.\n"));
+}
+FString FS47Predecessor::YouNote(US47Main* Main)
+{
+ const int32 Nights=Main&&Main->Freeform&&Main->Freeform->NightLog?YouNights(*Main->Freeform->NightLog):0,Stage=YouStageInt();
+ const FString P=YouParagraph(Nights,Stage),T=RoutingYou(Stage,EOutcome::Stays).TrimEnd();
+ UE_LOG(LogTemp,Display,TEXT("S47: ward: the operator on file (stage %d, %d sheets with a light): letter \"%s\" telex \"%s\""),Stage,Nights,*P,*T);
+ return FString::Printf(TEXT("stage %d, %d sheets: %s / %s"),Stage,Nights,P.IsEmpty()?TEXT("no letter paragraph"):*P,T.IsEmpty()?TEXT("no point 7"):*T);
+}
 FString FS47Predecessor::OutcomeLetter(EOutcome O) const
 {
  // CASES-WARD-20261124 (s47.ward.OriginalsEarly): after the telex of week three she says what went up and what was kept, before her name
@@ -1163,6 +1194,13 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
   const FTally C=Count();const FString Said=OriginalsSaid(C.OddSent,C.Kept,false);
   const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
   if(!Said.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+Said+Letter.Mid(Sign):Letter+TEXT("\n\n")+Said;
+ }
+ // N-75 (s47.ward.YouOnFile): one more paragraph before her name, from the night sheets she has had and the stage of the operator's file
+ if(O!=EOutcome::None&&O!=EOutcome::Gone&&!Letter.IsEmpty())
+ {
+  const FString You=M&&M->Freeform&&M->Freeform->NightLog?YouParagraph(YouNights(*M->Freeform->NightLog),YouStageInt()):FString();
+  const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
+  if(!You.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+You+Letter.Mid(Sign):Letter+TEXT("\n\n")+You;
  }
  return Letter;
 }
@@ -1774,7 +1812,7 @@ void FS47Predecessor::OpenKept()
  M->UI->Open(S47Kit::Shell(M->UI,TEXT("SARO STAYS OPEN"),S47Kit::Col(Rows),940));
 }
 // ---------- after the assessment (LOOP-R12A-20261117) ----------
-FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed)
+FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed,int32 YouStage)
 {
  const bool bStays=O==EOutcome::Stays;
  FString Out=FString::Printf(TEXT("ZCZC MRD 0702\nTO   SARO CALICHE / NIGHT DESK\nFM   MERIDIAN / ROUTING 7\nRE   CANDLEWOOD, SERVICES CONTRACT\n\n1. THE COUNTY ASSESSMENT OF %s IS NOTED HERE. "),*AssessOn.ToUpper());
@@ -1790,6 +1828,7 @@ FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& Asses
  if(Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==1)Out+=TEXT("6. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED. THE SCHEDULE DOES NOT WAIT FOR CONSENT.\n");
+ Out+=RoutingYou(YouStage,O); // N-75: the night operator on file (YouStage 0: nothing)
  return Out+TEXT("\nNNNN");
 }
 FString FS47Predecessor::AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed)
@@ -1809,7 +1848,7 @@ void FS47Predecessor::StepAfterAssess()
  if(RoutingDue(Outcome,bOutcomeRead,ReadDay,RoutingSent(),F.Day(),Hour))
  {
   const int32 Check=F.SaroKnows?F.SaroKnows->State().Check:0;
-  if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed)))
+  if(F.QueueTelex(RoutingDoc(),TEXT("Telex: MERIDIAN / ROUTING 7"),TEXT("MERIDIAN / ROUTING 7"),RoutingText(Outcome,Check,DateText(AssessDay),DateText(CloseDay),bClosed,YouStageInt())))
   {
    Seen.Add(TEXT("routing7"));Seen.Add(TEXT("routing7-late"));
    // TENSION-20261127 review: a split early telex played on with s47.ward.OriginalsEarly 0 gets this whole one late; point 4 is in it,
@@ -2818,6 +2857,33 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
   bool bWhen=RoutingDue(EOutcome::Stays,true,30,false,31,8)&&!RoutingDue(EOutcome::Stays,true,30,false,30,12)&&!RoutingDue(EOutcome::Stays,true,30,false,31,7.5)&&!RoutingDue(EOutcome::Stays,false,30,false,31,9)
    &&!RoutingDue(EOutcome::Stays,true,30,true,31,9)&&!RoutingDue(EOutcome::Gone,true,30,false,31,9)&&!RoutingDue(EOutcome::None,true,30,false,31,9)&&RoutingDue(EOutcome::ClosedNothing,true,30,false,33,15)&&!RoutingDue(EOutcome::Stays,true,0,false,31,9);
   Check(bWhen,TEXT("LOOP-R12A: the telex comes the morning after the letter is read (from 08:00), once, never unread, never after Gone"));
+  // N-75 (s47.ward.YouOnFile): the operator on file. Pure texts, three variants, lint-clean, never 47; the telex with stage 0 is today's, point 7 only from stage 1
+  {
+   const FString L1=YouParagraph(3,2),L2=YouParagraph(5,3),L3=YouParagraph(47,0),L4=YouParagraph(47,3);
+   bool bYou=YouParagraph(0,3).IsEmpty()&&YouParagraph(0,0).IsEmpty()&&L1.Contains(TEXT("put a light on the land on 3 nights"))&&YouParagraph(3,1)==L1&&L3.Contains(TEXT("on 48 nights"))
+    &&L2.Contains(TEXT("as a sighting on 5 nights"))&&L2.Contains(TEXT("I am not counting it"))&&L4.Contains(TEXT("on 48 nights"));
+   for(const FString& T:{L1,L2,L3,L4})
+   {
+    bYou&=S47Script::LintText(T).IsEmpty()&&!T.Contains(TEXT("47"));
+    for(const TCHAR* W:{TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("grey"),TEXT("jeep"),TEXT("dale"),TEXT("colour"),TEXT("silhouette"),TEXT("cable"),TEXT("thermos")})bYou&=!T.ToLower().Contains(W);
+   }
+   Check(bYou,TEXT("N-75: Ward's paragraph on the night sheets with a light: none without sheets, two variants by the file's stage, 47 written 48, lint-clean"));
+   bool bTel=true;
+   for(const EOutcome Oc:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing})for(const bool bShut:{false,true})for(const int32 Ch:{0,1,2,3})
+   {
+    const FString Old=RoutingText(Oc,Ch,On,ShutOn,bShut),Zero=RoutingText(Oc,Ch,On,ShutOn,bShut,0);
+    bTel&=Old==Zero&&!Old.Contains(TEXT("7. "));
+    for(const int32 St:{1,2,3})
+    {
+     const FString T=RoutingText(Oc,Ch,On,ShutOn,bShut,St);
+     const FString Seven=RoutingYou(St,Oc);
+     bTel&=T==Old.Left(Old.Len()-5)+Seven+TEXT("\nNNNN")&&T.Contains(Seven)&&T.EndsWith(TEXT("\nNNNN"))&&S47Script::LintText(T).IsEmpty()&&!T.Contains(TEXT("47"))&&!Seven.Contains(TEXT("47"));
+     bTel&=St<3?Seven.Contains(TEXT("INCOMPLETE. IT IS KEPT OPEN")):Seven.Contains(TEXT("ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES"))&&(Oc==EOutcome::Stays?Seven.Contains(TEXT("COLLECTED AS BEFORE"))&&!Seven.Contains(TEXT("NOT BOXED")):Seven.Contains(TEXT("WHAT IS NOT BOXED IS COLLECTED ALSO")));
+    }
+   }
+   Check(bTel,TEXT("N-75: ROUTING 7's point 7 by stage (INCOMPLETE under HABITS, on file at HABITS, as before or boxed by outcome), stage 0 is today's telex letter for letter"));
+   Check(RoutingYou(0,EOutcome::Stays).IsEmpty(),TEXT("N-75: no file, no point 7"));
+  }
   // The flow, step by step through the rules Step goes by: the letter read on day 30 at 10:00; the telex the next morning; the credits
   // only after it, at the station by day with nothing on; once; then the Continue page; a Continue keeps every bit of it.
   {

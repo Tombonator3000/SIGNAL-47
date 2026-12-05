@@ -4,6 +4,7 @@
 #include "S47EncounterSound.h"
 #include "S47FieldRadio.h"
 #include "S47Freeform.h"
+#include "S47Predecessor.h"
 #include "S47Main.h"
 #include "S47TrailCamera.h"
 #include "S47UfoTropes.h"
@@ -64,6 +65,12 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
    const bool bOk=S47UfoTropes::YouDev(M,bLamp);
    Tell(bOk,bOk?FString(TEXT("the log is filled: leave SARO for 20 game minutes and a mile, then come back")):FString(TEXT("no Freeform game, or s47.dossier.YouFile is 0")));
   });
+ // N-75 (s47.ward.YouOnFile): what Ward's letter and ROUTING 7's telex would say about the operator's file right now
+ E.AddFreeform(Group,TEXT("Ward: the operator on file"),TEXT("shows the stage of UNKNOWN 0 now, the sheets with a light, Ward's paragraph and ROUTING 7's point 7 (a game with HABITS: use the study lines above); log 'S47: ward: the operator on file'"),[this]
+ {
+  const bool bOk=M&&M->Freeform;
+  Tell(bOk,bOk?FS47Predecessor::YouNote(M):FString(TEXT("no Freeform game")));
+ });
  // BLACK-MOMENT-20261204 (s47.dread.Blink): forced for pictures (any night or hour, the count and the ledger aside), once the menu is shut
  E.AddFreeform(Group,TEXT("Dread: the black moment now"),TEXT("shut the menu: 0.3 s of black, the clock on one to three minutes, the OPS clock standing, the lamp turned; log 'S47: dread blink'"),[this]
  {

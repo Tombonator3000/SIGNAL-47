@@ -125,7 +125,14 @@ public:
  // after "Gone". Once ("routing7" in Seen); ReadDay: the day the letter was first read (saved "readDay"; an older save: its AssessDay).
  static bool RoutingDue(EOutcome O,bool bRead,int32 ReadOn,bool bSent,int32 Today,double Hour){return O!=EOutcome::None&&O!=EOutcome::Gone&&bRead&&!bSent&&ReadOn>0&&Today>ReadOn&&Hour>=8;}
  // bClosed: the closing order has already taken effect (StationClosed): past tense. Check 1: cashed, not yet presented; 3: presented.
- static FString RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed=false);
+ static FString RoutingText(EOutcome O,int32 Check,const FString& AssessOn,const FString& CloseOn,bool bClosed=false,int32 YouStage=0);
+ // N-75 (s47.ward.YouOnFile): YouStage 0 none, 1 OUTLINE, 2 MARKS, 3 HABITS (S47Dossier::EStage). Ward's one paragraph (empty with no sheet that has a light on it; 47 is written 48),
+ // ROUTING 7's point 7 (empty with no file), the count from the sheets she has had, the stage now (0 with the cvar off), and F10's one-line report.
+ static FString YouParagraph(int32 Nights,int32 Stage);
+ static FString RoutingYou(int32 Stage,EOutcome O);
+ static int32 YouNights(const class FS47NightLog& Log);
+ static int32 YouStageInt();
+ static FString YouNote(class US47Main* Main);
  // LOOP-R12A-20261117 (Tom: «rulletekst, deretter continue mulighet»): the end credits (SS47Ending's roll, as Story's) once the letter
  // is read, at a calm moment (at SARO, by day, nothing open, nothing on), then a Continue page back into the same game: nothing is
  // reset; a closing outcome keeps its notice and its closing. Never after "Gone" or with the keys on the board. Once ("end-credits").
