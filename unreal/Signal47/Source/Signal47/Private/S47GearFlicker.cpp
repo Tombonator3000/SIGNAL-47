@@ -15,6 +15,7 @@
 #include "S47OneNear.h"
 #include "S47OpenLand.h"
 #include "S47Radio.h"
+#include "S47SelfSource.h"
 #include "S47Trouble.h"
 #include "S47Walker.h"
 #include "S47Web.h"
@@ -184,7 +185,8 @@ void FS47GearFlicker::Apply(double Dt)
 	// PROXIMITY-ONE-20261203 (s47.presence.OneNear): the one nearness value (S47OneNear::Gear, 0 in a cryptid's quiet and with the
 	// switch off) under the lamp and the receivers too, through their own curves and caps: max(x, 0) is x, so 0 changes nothing.
 	const double NearGear = S47OneNear::Gear();
-	const double LampK = FMath::Max(KLamp, NearGear), RadioK = FMath::Max(KRadio, NearGear);
+	// N-71 (s47.body.SelfSource): the player's own pulses after a taking (0 otherwise, and max(x, 0) is x)
+	const double LampK = FMath::Max3(KLamp, NearGear, S47SelfSource::Lamp()), RadioK = FMath::Max3(KRadio, NearGear, S47SelfSource::Radio());
 	// The lamp: the beam sags, then blinks, then goes out for moments; and a loose contact blinks it on rough ground, at a walk.
 	LampOrdinary = bDrive ? 0.0 : ContactFlicker(Om.Ordinary(ES47Ordinary::Contact), FeetSpeed);
 	if (M->Night && M->Night->Flashlight)
@@ -258,8 +260,11 @@ void FS47GearFlicker::Apply(double Dt)
 		}
 	}
 	// The truck's AM set, on: bursts of static, more and longer nearer; and the ordinary fade of a far station in low ground.
+	const bool bSelfCar = S47SelfSource::TakeCarCrackle(); // N-71: taken here whether the set is on or not (one moment, not saved up)
 	if (M->CarRadio && M->CarRadio->Live())
 	{
+		// N-71 (s47.body.SelfSource): getting in, the set crackles at the player; told as ordinary, never a real sign
+		if (bSelfCar && M->CarRadio->Drift(1.4, .8)) { ++DriftCount; Om.Felt(ES47OmenChannel::Radio, TEXT("the radio lost its station"), false, FVector::ZeroVector, false); }
 		const double DriftGap = DriftEvery(KRadio);
 		if (DriftGap > 0) DriftIn = FMath::Min(DriftIn, DriftGap);
 		if (DriftGap > 0 && (DriftIn -= Dt) <= 0)
@@ -282,6 +287,13 @@ void FS47GearFlicker::Apply(double Dt)
 	}
 	// The clocks: close by, the watch and the dash jump a few minutes for a moment; on top of it they show nothing sensible.
 	const double JumpGap = ClockJumpEvery(KClock);
+	// N-71 (s47.body.SelfSource): the watch hops a minute for about a second, one chirp; told as ordinary
+	if (S47SelfSource::TakeWatchHop() && ClockLeft <= 0)
+	{
+		ClockLeft = 1.0; bScramble = false; ClockShift = 1; ++Jumps;
+		if (M->Audio) M->Audio->Beep(4100.f, 0.022f, 0.018f);
+		Om.Felt(ES47OmenChannel::Clock, TEXT("the watch jumped"), false, FVector::ZeroVector, false);
+	}
 	if (ClockLeft > 0) ClockLeft -= Dt;
 	else if (JumpGap > 0)
 	{
@@ -333,7 +345,9 @@ void FS47GearFlicker::Count(double Dt)
 		{
 			DriftCount += Drops - RadioDropsSeen;
 			RadioDropsSeen = Drops;
-			const bool bReal = M->FieldRadio->GearNoiseNow() >= M->FieldRadio->OrdinaryNoiseNow() && (M->FieldRadio->GearNoiseNow() > 0.05 || M->FieldRadio->PresenceLevel() > 0.04);
+			// N-71: a hiss the player's own pulse made (stronger than anything real) is told as ordinary
+			const bool bSelf = S47SelfSource::Radio() > FMath::Max(KRadio, S47OneNear::Gear());
+			const bool bReal = !bSelf && M->FieldRadio->GearNoiseNow() >= M->FieldRadio->OrdinaryNoiseNow() && (M->FieldRadio->GearNoiseNow() > 0.05 || M->FieldRadio->PresenceLevel() > 0.04);
 			if (M->Omen) M->Omen->Felt(ES47OmenChannel::Radio, TEXT("the walkie went to hiss"), bReal, FVector::ZeroVector, false);
 		}
 	}
@@ -343,6 +357,7 @@ void FS47GearFlicker::Step(double Dt)
 {
 	if (!bLogChecked) { bLogChecked = true; bLog = FParse::Param(FCommandLine::Get(), TEXT("S47GearLog")); }
 	S47OneNear::Frame(M, Dt); // PROXIMITY-ONE-20261203: after the omen, before the gear, the receivers and SIDEBAND read it (0 outside Freeform play)
+	S47SelfSource::Frame(M, Dt); // N-71 (s47.body.SelfSource): the player as a weak source the nights after a taking (0 outside them)
 	if (!M || !M->IsFreeform() || M->Mode != US47Main::EMode::Play || !M->Omen.IsValid())
 	{
 		if (bTouched || K > 0) Reset();

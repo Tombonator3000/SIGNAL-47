@@ -35,6 +35,9 @@ public:
   // back, it is that one's own signature (S47AlienKinds::Render) in place of the plain sound. Saved as "oddKind"; older tapes have none.
   FString OddKind;
   bool bPlayed=false,bOddHeard=false;
+ // N-71 (s47.body.SelfSource): the odd is the player's own (S47SelfSource::Id): heard back and logged, never in the records, never paid,
+ // never counted (OddHeardCount). Saved as "oddSelf" (only when true).
+ bool bSelf=false;
   // DREAD-HOLE-20261202 (s47.dread.GapTape, WriteHole): a span of the take with nothing on it, not even the hiss; -1: none. Saved as
   // "blankFrom"/"blankTo" (optional: older tapes have none).
   float BlankFrom=-1,BlankTo=-1;
@@ -81,6 +84,9 @@ public:
  // The tape has what the player did not notice: something within the microphone's reach (Sense, widened) while the player's own
  // reading (Level, what makes the lamp flicker) stayed low.
  static bool Unheard(double Sense,double Level);
+ // N-71 (s47.body.SelfSource): the player's own odd is due on a recording now: a night after the taking (S47SelfSource::SelfDue) and not
+ // yet given for that taking (GivenFor, SelfOddFor). Pure but for the switch.
+ static bool SelfOddDue(int32 TakenNight,int32 Night,int32 GivenFor);
  // What it sounds like on the tape, from the kind of thing it was: a buffer the game has. Never words.
  static FString OddSound(const FString& SourceId);
  // N-61 (s47.save.TapeLive): a running take is saved as a finished one. 0: only finished tapes.
@@ -114,6 +120,9 @@ private:
  // The take being recorded.
  FTake Rec;
  mutable int32 LiveLogged=0; // N-61: the take whose save was logged
+ // N-71 (s47.body.SelfSource): the taking's night whose self odd is on a tape already (once for its two nights). Saved as "selfOddFor".
+ int32 SelfOddFor=0;
+ static constexpr double SelfOddAfter=5; // seconds into the first recording of those nights
  double RecT=0,SenseTry=0,BestSense=0;
  FString BestSource,BestKind; // BestKind: EVIDENCE-DOSSIER slice 2, the dossier's id for the source at its nearest, when known
  // FELT-0212 (s47.field.TapeFeel): the meter's level (what the microphone hears now, falling back) and its kick when the tape takes
