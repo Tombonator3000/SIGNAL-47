@@ -377,6 +377,14 @@ public:
  // road-local, in the order walked). SurveyTick: what the counter ticks at RoadX, RoadZ over such a stone (S47Geiger::StoneDose of the nearest);
  // 0 when none is laid or the switch is 0. The counter's sound only: FS47Happenings::StoneTick takes it out of every reading kept.
  float SurveyTick(double RoadX,double RoadZ) const;
+ // N-81 (s47.hive.SaroSurvey): the player's newest kept survey walk, laid on SARO's gravel with its first stone by the control room's door
+ // (S47Hive::PlaceWalkAt), the points on a wall, in a room or under a rail left out. Back at SARO only (the area); false when none is
+ // kept, fewer than the counter's minimum of points are clear, or the switch is 0. The caller (FS47NightOperator::StepAway) decides when.
+ // It is told by StepSaroSurvey when the lamp finds it, and taken away the next evening out of sight; the counter ticks over it
+ // (SurveyTick, sound only).
+ bool LaySaroSurvey(double Clock,int32 Night);
+ // The points that stand on clear ground (pure over the rectangles: Blocked): Pts moved by PlaceWalkAt, those inside any Block removed.
+ static TArray<FVector2D> ClearPoints(const TArray<FVector2D>& RoadPts,TFunctionRef<bool(double,double)> Blocked);
  // FillMap with a clock: what is live, faded as it cools, the known places inside a sector marked, and where lines cross.
  void FillMapAt(FS47MapView& View,double Now) const;
  static double AzimuthOf(double FromX,double FromZ,double ToX,double ToZ); // Degrees, north 0, east 90. Road-local: z runs south.
@@ -489,6 +497,9 @@ private:
  void Panel(const FDef& D,bool bFirst,const FString& Extra);
  // FELT-0212 (s47.hive.PlaceMemory): the sign's shapes at the place it is for tonight (one place at a time), and the thought said once
  void StepMemory(double Dt);
+ // N-81: the stones on SARO's gravel (components in SARO's own group, drawn only at SARO), told once when found in the lamp
+ void StepSaroSurvey();
+ TArray<TWeakObjectPtr<UStaticMeshComponent>> SaroStones;bool bSaroStonesUp=false;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Stones;FString StonesAt;int32 StonesNight=0;uint8 StonesSign=0;double MemoryIn=0;FString MemorySaid;
  // HORROR-MEMORY-20261202 (s47.hive.MemoryGrow): where the sign's stones lie (road-local), for the sight that finds them
  TArray<FVector2D> StonesXZ;

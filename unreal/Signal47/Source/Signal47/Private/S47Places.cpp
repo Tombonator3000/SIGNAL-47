@@ -4,6 +4,10 @@
 #include "S47TextCritic.h"
 #include "S47Crosstalk.h"
 #include "S47Hive.h"
+#include "S47Attention.h"
+#include "S47SaroDisturbed.h"
+#include "S47Thoughts.h"
+#include "S47UfoTropes.h"
 #include "S47PlasterCast.h"
 #include "S47Rumble.h"
 #include "S47EventPlaces.h"
@@ -1773,16 +1777,140 @@ TArray<FVector2D> FS47Places::LineStones(double FromX,double FromZ,double SaroX,
 }
 float FS47Places::SurveyTick(double RoadX,double RoadZ) const
 {
- if(StonesSign!=S47Hive::SignSurvey||StonesAt.IsEmpty()||!S47Hive::SurveyCopyOn()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return 0.f;
+ if(!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return 0.f;
  float Best=0.f;
- for(const FVector2D& P:StonesXZ)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
+ if(StonesSign==S47Hive::SignSurvey&&!StonesAt.IsEmpty()&&S47Hive::SurveyCopyOn())
+  for(const FVector2D& P:StonesXZ)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
+ // N-81: the stones laid on SARO's gravel (the hive's own record of them, road-local, while they stand)
+ if(S47Hive::SaroSurveyOn()&&S47Hive::SaroSurveyNow().Night>0)
+  for(const FVector2D& P:S47Hive::SaroSurveyNow().Pts)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
  return Best;
+}
+TArray<FVector2D> FS47Places::ClearPoints(const TArray<FVector2D>& RoadPts,TFunctionRef<bool(double,double)> Blocked)
+{
+ TArray<FVector2D> Out;
+ for(const FVector2D& P:RoadPts)if(FMath::IsFinite(P.X)&&FMath::IsFinite(P.Y)&&!Blocked(P.X,P.Y))Out.Add(P);
+ return Out;
+}
+bool FS47Places::LaySaroSurvey(double Clock,int32 Night)
+{
+ if(!S47Hive::SaroSurveyOn()||!M||!M->Freeform||!M->Freeform->Happenings||!IsValid(M->Web.Get())||M->Web->Area()!=TEXT("saro"))return false;
+ const FS47GeigerSurvey::FWalk* W=M->Freeform->Happenings->NewestSurveyWalk();
+ if(!W||W->Pts.Num()<S47Geiger::MinReadings)return false;
+ // the control room's service door, and out from the room by 1.6 m: the first stone
+ const FS47Obj DoorObj=M->Web->Obj(TEXT("room.objs.doorEast"));
+ const FS47Area Room=M->Web->Rect(TEXT("room.bounds"));
+ if(!DoorObj.IsValid()||!Room.bValid)return false;
+ const FVector D=DoorObj.WorldPosition();
+ const double Cx=(Room.MinX+Room.MaxX)*.5,Cz=(Room.MinZ+Room.MaxZ)*.5;
+ const double Dx=D.X-Cx,Dz=D.Z-Cz;
+ const FVector2D Out=FMath::Abs(Dx)*(Room.MaxZ-Room.MinZ)>=FMath::Abs(Dz)*(Room.MaxX-Room.MinX)?FVector2D(Dx<0?-1.:1.,0.):FVector2D(0.,Dz<0?-1.:1.);
+ double Rx=0,Rz=0;
+ if(!S47OpenLand::RoadOf(TEXT("saro"),D.X+Out.X*1.6,D.Z+Out.Y*1.6,Rx,Rz))return false;
+ const TArray<FVector2D> Moved=S47Hive::PlaceWalkAt(W->Pts,FVector2D(Rx,Rz));
+ const TArray<FS47Rect>& Cols=M->Web->Colliders();
+ const FS47Area Zones[]={Room,M->Web->Rect(TEXT("annex.zone.southDoor")),M->Web->Rect(TEXT("annex.zone.corridor")),M->Web->Rect(TEXT("annex.zone.recordsDoor")),M->Web->Rect(TEXT("annex.zone.records"))};
+ const TArray<FVector2D> Clear=ClearPoints(Moved,[&](double X,double Z)
+ {
+  const FVector P=S47OpenLand::FromRoad(TEXT("saro"),X,Z);
+  for(const FS47Area& A:Zones)if(A.Contains(P.X,P.Z,.8))return true;
+  for(const FS47Rect& C:Cols)if(C.bEnabled&&P.X>=C.MinX-.5&&P.X<=C.MaxX+.5&&P.Z>=C.MinZ-.5&&P.Z<=C.MaxZ+.5)return true;
+  return false;
+ });
+ if(Clear.Num()<S47Geiger::MinReadings)return false;
+ S47Hive::LaySaroSurvey(Night,Clock,Clear);bSaroStonesUp=false; // (drawn again where they now lie)
+ if(S47Hive::SaroSurveyNow().Night!=Night)return false; // (no live mind: nothing kept)
+ UE_LOG(LogTemp,Display,TEXT("S47: hive: the player's survey laid out on SARO's gravel (%d readings, night %d)"),Clear.Num(),Night);
+ return true;
+}
+void FS47Places::StepSaroSurvey()
+{
+ const S47Hive::FSaroSurvey& R=S47Hive::SaroSurveyNow();
+ const bool bWant=S47Hive::SaroSurveyOn()&&R.Night>0&&!R.Pts.IsEmpty();
+ const auto Hide=[this]{for(const TWeakObjectPtr<UStaticMeshComponent>& C:SaroStones)if(UStaticMeshComponent* X=C.Get())X->SetVisibility(false);bSaroStonesUp=false;};
+ if(!bWant){if(bSaroStonesUp)Hide();return;}
+ if(!M->Freeform)return;
+ FS47FreeformSession& F=*M->Freeform;
+ const bool bHere=M->Web->Area()==TEXT("saro");
+ const FS47Cam Cam=FS47Cam::Of(M->Player.Get());
+ const auto StoneAt=[&](const FVector2D& P,double& Wx,double& Wz,double& Y)
+ {
+  const FVector L=S47OpenLand::FromRoad(TEXT("saro"),P.X,P.Y);Wx=L.X;Wz=L.Z;Y=0;
+  if(M->Player->Floor){const double Fl=M->Player->Floor(Wx,Wz);if(FMath::IsFinite(Fl))Y=Fl;}
+ };
+ // taken away the next evening (SaroDisturbed's rule), and never while it is looked at
+ if(F.Clock()>=S47SaroDisturbed::RestoreAt(R.At))
+ {
+  bool bLooked=false;
+  if(bHere&&bSaroStonesUp)for(const FVector2D& P:R.Pts){double Wx,Wz,Y;StoneAt(P,Wx,Wz,Y);if(S47Facing(Cam,FVector(Wx,Y+.1,Wz),70.,75.)){bLooked=true;break;}}
+  if(!bLooked){UE_LOG(LogTemp,Display,TEXT("S47: hive: the stones on SARO's gravel are gone (night %d)"),R.Night);S47Hive::ClearSaroSurvey();Hide();M->RequestAutosave();return;}
+ }
+ if(!bHere){if(bSaroStonesUp)Hide();return;}
+ // drawn: one small stone on each point, in SARO's own group
+ if(!bSaroStonesUp)
+ {
+  SaroStones.RemoveAll([](const TWeakObjectPtr<UStaticMeshComponent>& C){return !C.IsValid();});
+  const int32 Root=M->Web->Handle(TEXT("ext.group"));
+  auto* StoneMesh=LoadObject<UStaticMesh>(nullptr,Ball);
+  auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+  if(!StoneMesh||!Base||Root<0)return;
+  while(SaroStones.Num()<R.Pts.Num())
+  {
+   const FName Unique=MakeUniqueObjectName(M->Web.Get(),UStaticMeshComponent::StaticClass(),FName(TEXT("S47SaroSurvey")));
+   auto* C=NewObject<UStaticMeshComponent>(M->Web.Get(),Unique);C->SetMobility(EComponentMobility::Movable);C->SetupAttachment(M->Web->GetRootComponent());C->SetStaticMesh(StoneMesh);C->SetCastShadow(true);
+   auto* Mat=UMaterialInstanceDynamic::Create(Base,M->Web.Get());Mat->SetVectorParameterValue(TEXT("Color"),Tone(0x8a8378));Mat->SetScalarParameterValue(TEXT("Roughness"),.95f);Mat->SetScalarParameterValue(TEXT("NativeLighting"),1);C->SetMaterial(0,Mat);
+   C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->RegisterComponent();C->SetVisibility(false);
+   M->Web->AdoptNode(C,Root,Unique.ToString());
+   SaroStones.Add(C);
+  }
+  for(int32 I=0;I<SaroStones.Num();++I)
+  {
+   UStaticMeshComponent* C=SaroStones[I].Get();if(!C)continue;
+   if(!R.Pts.IsValidIndex(I)){C->SetVisibility(false);continue;}
+   double Wx,Wz,Y;StoneAt(R.Pts[I],Wx,Wz,Y);
+   const double Sz=.15+.07*double(FS47NightRhythm::Roll(F.Seed(),R.Night,uint32(I)*31u+7u));
+   C->SetWorldScale3D(FVector(Sz,Sz*.8,Sz*.55));C->SetWorldLocation(S47Three::ToUE(FVector(Wx,Y+Sz*.18,Wz)));C->SetVisibility(true);
+  }
+  bSaroStonesUp=true;
+ }
+ // found with the eyes, as the grown signs: within 8 m, in view, nothing between, lit by the lamp's beam or by day; told once
+ if(R.bSeen||!M->UI)return;
+ double Best=1e18,Bx=0,Bz=0,By=0;
+ for(const FVector2D& P:R.Pts){double Wx,Wz,Y;StoneAt(P,Wx,Wz,Y);const double Dd=FVector2D::Distance(FVector2D(Wx,Wz),FVector2D(M->Player->Pos.X,M->Player->Pos.Z));if(Dd<Best){Best=Dd;Bx=Wx;Bz=Wz;By=Y;}}
+ if(Best>SignSeeM)return;
+ const FVector At(Bx,By+.27,Bz);
+ bool bSeen=S47Facing(Cam,At,SignSeeM+1.,38.);
+ if(bSeen)if(UWorld* W=M->Web->GetWorld())
+ {
+  FCollisionQueryParams Q(TEXT("S47SaroSurveySight"),true);Q.AddIgnoredActor(M->Player.Get());
+  for(const TWeakObjectPtr<UStaticMeshComponent>& C:SaroStones)if(const UStaticMeshComponent* X=C.Get())Q.AddIgnoredComponent(X);
+  FHitResult Hit;
+  bSeen=!W->LineTraceSingleByChannel(Hit,S47Three::ToUE(Cam.Pos),S47Three::ToUE(At),ECC_Visibility,Q);
+ }
+ if(!bSeen)return;
+ const double Hr=FMath::Fmod(F.Clock(),86400.)/3600.;
+ const FS47Flashlight* Lamp=M->Night?M->Night->Flashlight.Get():nullptr;
+ const FVector To=At-Cam.Pos;
+ float BeamCd=0,BeamM=0,BeamDeg=0;
+ if(Lamp)FS47Flashlight::BeamFor(FS47Flashlight::FlashlightOn(),Lamp->Grade,BeamCd,BeamM,BeamDeg);
+ const bool bBeam=Lamp&&Lamp->bOn&&!Lamp->Dead()&&(BeamM<=0.f||To.Size()<=double(BeamM))
+  &&FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(Cam.Forward.GetSafeNormal(),To.GetSafeNormal()),-1.,1.)))<=double(FMath::Max(BeamDeg,8.f));
+ if(!(bBeam||(Hr>=6.2&&Hr<19.6)))return;
+ S47Hive::NoteSaroSurveySeen();
+ M->UI->Thought(TEXT("Stones on the gravel. The same steps as my survey."),5.f);
+ S47Rumble::Pulse(M,.3f,.18f,S47Rumble::Tick);
+ if(F.Attention)F.Attention->Add(S47SaroDisturbed::AttentionPoints,TEXT("SARO survey laid out"));
+ const FString Key=FString::Printf(TEXT("saro_survey_n%d"),R.Night);
+ if(!F.HasFinding(Key))F.RecordEvidence(Key,FString::Printf(TEXT("%s. On the gravel by the control room door: small stones, one for each reading of my survey, as far apart as my steps. I was out on the road."),*S47Script::PlayerClock(F.Clock())));
+ UE_LOG(LogTemp,Display,TEXT("S47: hive: the stones on SARO's gravel seen at %.1f m (%d readings, night %d)"),Best,R.Pts.Num(),R.Night);
+ M->RequestAutosave();
 }
 void FS47Places::StepMemory(double Dt)
 {
  if((MemoryIn-=Dt)>0)return;
  MemoryIn=.5;
  if(!M||!M->Freeform||!M->Player||!IsValid(M->Web.Get())||!S47Hive::PlaceMemoryOn())return;
+ StepSaroSurvey(); // N-81
  FS47FreeformSession& F=*M->Freeform;
  const int32 Night=FS47FreeformSession::NightOf(F.Clock());
  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
@@ -3086,6 +3214,14 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
   const FString W=(MemoryLine(S47Hive::SignSurvey)+TEXT(" ")+MemoryThought(S47Hive::SignSurvey)).ToLower();
   Check(bNoneLaid&&(bOn?On>.03f&&Second>.02f:On==0.f&&Second==0.f)&&On<S47Geiger::StoneTickMax+1e-6f&&Between==0.f&&Far==0.f&&OtherSign==0.f&&!W.Contains(TEXT("47"))&&!W.Contains(TEXT("alien")),
    TEXT("N-70 the counter ticks over a stone laid on a measured point (within 0.6 m), nothing between or beyond, nothing with another sign laid"));
+ }
+ { // N-81 (s47.hive.SaroSurvey): blocked points left out, the tick over SARO's stones never leaks (sound only: the clean dose is the same)
+  const TArray<FVector2D> Walk={FVector2D(0,0),FVector2D(3,0),FVector2D(6,0),FVector2D(9,0),FVector2D(12,0)};
+  const TArray<FVector2D> Clear=ClearPoints(Walk,[](double X,double){return X>=5.&&X<=7.;});
+  bool bClear=Clear.Num()==4&&Clear[2].X==9.&&ClearPoints(TArray<FVector2D>{FVector2D(NAN,0)},[](double,double){return false;}).IsEmpty();
+  FS47Places T(nullptr);
+  const bool bNone=T.SurveyTick(5,5)==0.f; // nothing laid (no live mind, or the switch at 0): nothing ticks
+  Check(bClear&&bNone,TEXT("N-81 points on a wall or in a room are left out of SARO's stones; nothing ticks where none lies"));
  }
  { // FIELD-SOURCES-20261114 trinn 1: a slip's source id is an optional key of its own
   FBearing Src;Src.Day=3;Src.Az=120;Src.Spread=20;Src.Target=TEXT("The dry wash");Src.Clock=3*86400.;Src.Until=Src.Clock+3600;FBearing Plain=Src;Src.SourceId=TEXT("src.n3.1");
