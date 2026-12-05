@@ -81,6 +81,8 @@ namespace S47UfoCloseLocal
 
 	TAutoConsoleVariable<int32> CvHorizon(TEXT("s47.ufo.CraftHorizon"), 1, TEXT("CRAFT-HORIZON-20261204 (RANKING N-03): 1 on foot the weekly craft first shows low over a known outline (the mesa, the land west of the station; else straight ahead) 0.7 to 2.6 km off in front of the view, stands there gliding until the player has looked at it 3 s (or 90 s pass), then comes in (the lamps dim and the crickets stop as it nears) and passes over as before. Not looked at in 90 s, or at the wheel: it passes as before. 0: exactly as before."));
 
+	TAutoConsoleVariable<int32> CvHorizonGlow(TEXT("s47.ufo.CraftHorizonGlow"), 1, TEXT("CRAFT-HORIZON-20261205 (N-50): 1 the craft holding on the horizon is drawn about 58 px wide at 1080p (was 32), its lamps sized to it, its ground beam and white fill stronger with a slow pulse (about 6 s), so it reads as a craft and not a red smudge; it comes in as before. 0: exactly as before."));
+
 	struct FPass
 	{
 		bool bOn = false, bSeen = false;
@@ -322,11 +324,21 @@ namespace S47UfoCloseLocal
 		Fr.Forward = FVector(FMath::Sin(Turn), 0, FMath::Cos(Turn));
 		Fr.Seconds = Age; Fr.Opacity = Opacity;
 		// far off it keeps 25 to 40 px on the screen (HorizonWidth), back to its own 14 m as it comes in; its lights stay a 14 m craft's
-		Fr.Width = S47UfoClose::HorizonWidth(FVector::Dist(FS47Cam::Of(M->Player).Pos, P.Now)); Fr.LightWidth = 14;
+		Fr.Width = S47UfoClose::HorizonWidth(FVector::Dist(FS47Cam::Of(M->Player).Pos, P.Now));
+		// N-50: the last second of the approach settles on the pass's own 14 m, so the size does not pop when the pass takes over
+		if (S47UfoClose::HorizonGlowOn() && P.H.Phase == S47UfoClose::EHorizon::Approach)
+		{
+			const double Tail = FMath::Clamp((P.H.In - (S47UfoClose::ApproachSeconds - 1.)) / 1., 0., 1.);
+			Fr.Width = FMath::Lerp(Fr.Width, 14., Tail * Tail * (3. - 2. * Tail));
+		}
+		Fr.LightWidth = S47UfoClose::HorizonLightWidth(Fr.Width);
 		bool bPassMarked = false;
 		const double Pulse = MarkPulse(M, P.Night, Age, .55, .5 + .5 * FMath::Sin(Age * 2.4), &bPassMarked);
 		if (bPassMarked) UcPassMarkedNight = P.Night;
-		Fr.Beam = Beam * Pulse; Fr.NearWhite = .25 * Pulse;
+		// N-50: held far off (Beam .2) the ground patch is HorizonGlowBeam, on a slow pulse; coming in it follows Beam as before
+		const double Slow = S47UfoClose::HorizonPulse(Age);
+		const double BeamUse = S47UfoClose::HorizonGlowOn() ? FMath::Max(Beam, S47UfoClose::HorizonGlowBeam * (1. - P.H.In / S47UfoClose::ApproachSeconds)) : Beam;
+		Fr.Beam = BeamUse * Pulse * Slow; Fr.NearWhite = .25 * Pulse * (S47UfoClose::HorizonGlowOn() ? 1.6 * Slow : 1.);
 		Fr.bCalm = M->Flow && M->Flow->bCalmFlash;
 		FourthLamp(M, P.Night, Age, .55, Fr);
 		U->Show(Fr);
@@ -700,7 +712,14 @@ FVector S47UfoClose::ApproachAt(const FVector& From, const FVector& To, double T
 	const double K = FMath::Clamp(T / ApproachSeconds, 0., 1.);
 	return FMath::Lerp(From, To, K * K * (3. - 2. * K));
 }
-double S47UfoClose::HorizonWidth(double DistM) { return FMath::Clamp(DistM * HorizonPx / PxPerRadian, 14., HorizonWidthMax); }
+bool S47UfoClose::HorizonGlowOn() { return S47UfoCloseLocal::CvHorizonGlow.GetValueOnGameThread() > 0; }
+double S47UfoClose::HorizonWidth(double DistM)
+{
+	const bool bGlow = HorizonGlowOn();
+	return FMath::Clamp(DistM * (bGlow ? HorizonGlowPx : HorizonPx) / PxPerRadian, 14., bGlow ? HorizonGlowMax : HorizonWidthMax);
+}
+double S47UfoClose::HorizonLightWidth(double WidthM) { return HorizonGlowOn() ? FMath::Clamp(.5 * WidthM, 14., 60.) : 14.; }
+double S47UfoClose::HorizonPulse(double Age) { return HorizonGlowOn() ? 1. + .3 * FMath::Sin(Age * 1.05) : 1.; }
 double S47UfoClose::HorizonSkyY(double EyeY) { return EyeY + HorizonFallbackM * FMath::Tan(FMath::DegreesToRadians(HorizonSkyDeg)); }
 double S47UfoClose::HorizonPassOpacity(double T) { return FMath::Clamp((PassSeconds - T) / 1.5, 0., 1.); }
 bool S47UfoClose::DevHorizon(US47Main* M)
@@ -1134,8 +1153,12 @@ bool S47UfoClose::SelfTest(TArray<FString>& Lines)
 				&& FVector::Dist(Start, A) < FVector::Dist(A, Feet); // it begins on the horizon's side
 		}
 		const auto Px = [](double D) { return HorizonWidth(D) / D * PxPerRadian; };
-		Check(Px(1500) >= 25 && Px(1500) <= 40 && Px(2600) >= 25 && Px(2600) <= 40 && HorizonWidth(300) == 14 && HorizonWidth(200) == 14 && HorizonWidth(1e5) == HorizonWidthMax
-			&& HorizonSkyY(2) - 2 > 100, TEXT("horizon size: 25 to 40 px at 1080p from 1.5 to 2.6 km, its own 14 m within about 340 m; the skyline fallback well up"));
+		const bool bGlowOn = HorizonGlowOn();
+		const double PxLo = bGlowOn ? 45. : 25., PxHi = bGlowOn ? 70. : 40.;
+		Check(Px(1500) >= PxLo && Px(1500) <= PxHi && Px(2600) >= PxLo && Px(2600) <= PxHi && HorizonWidth(150) == 14 && HorizonWidth(1e5) == (bGlowOn ? HorizonGlowMax : HorizonWidthMax)
+			&& HorizonSkyY(2) - 2 > 100, TEXT("horizon size: 25 to 40 px at 1080p (45 to 70 with the glow) from 1.5 to 2.6 km, its own 14 m close in; the skyline fallback well up"));
+		Check(HorizonLightWidth(14) == 14 && (!bGlowOn || (HorizonLightWidth(100) == 50 && HorizonLightWidth(200) == 60)) && (bGlowOn ? FMath::Abs(HorizonPulse(1.5)) > .7 && HorizonPulse(1.5) < 1.31 : HorizonPulse(1.5) == 1.),
+			TEXT("horizon glow: lamps sized to the drawn width (14 to 60 m), slow pulse within .7 to 1.3; 14 m and 1 with the switch 0"));
 		Check(bOver && HorizonPassOpacity(0) == 1 && HorizonPassOpacity(PassSeconds * .5) == 1 && HorizonPassOpacity(PassSeconds) == 0,
 			TEXT("horizon to overhead: comes in all the way to the pass's start, then straight over the player (nearest under 150 m), no fade-in"));
 	}

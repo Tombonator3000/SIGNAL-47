@@ -1,4 +1,5 @@
 #include "S47UfoPresentation.h"
+#include "S47UfoClose.h"
 
 #include "S47FxLift.h"
 #include "S47SkyVisitors.h"
@@ -209,7 +210,7 @@ void FS47UfoPresentation::Show(const FFrame& Input)
 	if (!FiniteVector(Input.Position) || !FiniteVector(Input.GroundTarget) || !FiniteVector(Input.Forward)) { Hide(); return; }
 	V.Frame = Input;
 	auto& F = V.Frame;
-	F.Seconds = Bounded(F.Seconds, 0, 1e9, 0); F.Width = Bounded(F.Width, 2, 120, 8); // (CRAFT-HORIZON-20261204: 120, the far craft drawn larger; every other caller 26 or less)
+	F.Seconds = Bounded(F.Seconds, 0, 1e9, 0); F.Width = Bounded(F.Width, 2, S47UfoClose::HorizonGlowOn() ? S47UfoClose::HorizonGlowMax : 120., 8); // (CRAFT-HORIZON-20261204: the far craft drawn larger, 120; N-50 with the glow 200; every other caller 26 or less)
 	const double LightW = F.LightWidth > 0 ? FMath::Min(F.LightWidth, F.Width) : F.Width;
 	F.Opacity = Bounded(F.Opacity, 0, 1, 0); F.Beam = Bounded(F.Beam, 0, 1, 0); F.NearWhite = Bounded(F.NearWhite, 0, 1, 0);
 	F.Forward.Y = 0; F.Forward = F.Forward.GetSafeNormal(); if (F.Forward.IsNearlyZero()) F.Forward = FVector(0, 0, -1);
