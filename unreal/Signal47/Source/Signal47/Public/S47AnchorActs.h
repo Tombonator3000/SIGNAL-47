@@ -55,7 +55,8 @@ class US47Main;
 //   road:wagon23          night 25, 23:00-03:00: a small dark craft circles low over wagon 23, a lamp under it searching the ground
 //                         round the wagon; seen, it rises away. Night 29, 23:00-04:00 (Key road:wagon23:lights): two headlights come
 //                         on at the wagon by themselves, and the tall one walks out of the dark into them; seen, the lights go out with
-//                         it the first frame the player looks away.
+//                         it the first frame the player looks away. N-53: on 25 the inspector's car stands by the wagon, its
+//                         door open and its radio on, and the light circles both (see InspectorCarOn below).
 //   road:mesa_notch       night 10, 22:00-02:00: a light rises from behind the land toward the notch in the west mesa, holds low
 //                         (under 30 degrees), and once seen, slides west and sinks.
 //   road:cairn_rise       night 28, 02:00-05:00: the tall pale one stands on the rise by the cairn, turned away, edged by a cold light
@@ -146,6 +147,30 @@ namespace S47AnchorActs
 	SIGNAL47_API S47J::FObj Save();
 	SIGNAL47_API void Load(const S47J::FObj& O);
 
+	// N-53 (s47.anchor.InspectorCar, 1; NETTENE night 25, road:wagon23's row "25 the inspector's car at the wagon"): the county
+	// inspector's car stands by wagon 23, CarSideM toward the highway from the anchor's Stage, nose to the wagon. Night 25: it comes with
+	// the act (the moment the light searching round the wagon shows, out of view as the act shows), the driver's door open, the cab lit
+	// (one point light, no shadow), the set's static from the car placed in 3D (radio_static, in earshot) and now and then a breath of
+	// voice through it (alienRadio, short, low); nobody there; the searching light circles both cars. Nights 26-28 (only if the act
+	// showed on 25 in this game: the act's own saved night, nothing new saved): the car still there, its door shut, dark and silent.
+	// Night 29 on: gone. His notebook lies open on the ground by the driver's door, 25-28: his two lines, and under them four in another
+	// hand about him, the last pointing at the player (InspectorNote). The same district model as the wagon (fairheaven_sw84, body and
+	// door), painted dark; a walk collider "ff:inspector23" while it stands. 0: nothing of it (exactly as before).
+	enum ECarPart : uint32 { CarBody = 1, CarDoorOpen = 2, CarDoorShut = 4, CarCabin = 8, CarRadio = 16, CarNote = 32 };
+	inline constexpr int32 InspectorNight = 25, InspectorLastNight = 28;
+	inline constexpr double CarSideM = 7, CarAlongM = 2.5, CarSlant = .35; // road-local offset from the Stage; turned off square
+	inline constexpr double CarRadioM = 55, CarVoiceM = 35;                // the static heard within, the voice within
+	SIGNAL47_API bool InspectorCarOn();                                     // s47.anchor.InspectorCar
+	SIGNAL47_API bool CarShown(int32 Night, bool bAct25Shown);              // 25 only with the act, 26-28 standing; never 24 nor 29
+	SIGNAL47_API bool CarDoorIsOpen(int32 Night);                           // only night 25
+	SIGNAL47_API uint32 CarParts(bool bOn, int32 Night, bool bAct25Shown);  // ECarPart flags; 0 with the switch off
+	SIGNAL47_API bool Act25Shown(int32 Seed);                               // the wagon's searching light showed on night 25 in this game
+	SIGNAL47_API void InspectorNote(FString& OutHis, FString& OutOther);    // the notebook's two hands (player text)
+	SIGNAL47_API bool InspectorCarRoad(double& OutX, double& OutZ);         // where it stands, road-local
+	SIGNAL47_API void MarkAct25Shown(int32 Seed);                           // (F10) as if the act had shown on 25 in this game
+
 	// Lines "ok/FAIL anchor acts: ..." (the list, the nights and hours, near contact, cap and rest, cost, the walk, the swing, save/load, N-41's check).
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
+	// Lines "ok/FAIL inspector car: ..." (N-53: its nights, its door, its parts, the switch, the note's words, the circle round both, save/load).
+	SIGNAL47_API bool InspectorCarSelfTest(TArray<FString>& Lines);
 }
