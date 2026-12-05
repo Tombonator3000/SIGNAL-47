@@ -11,6 +11,7 @@
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47MidnightShift.h"
+#include "S47MidnightLink.h"
 #include "S47AlienInPlay.h"
 #include "S47CarPaint.h"
 #include "S47TripoCreature.h"
@@ -149,8 +150,15 @@ void US47Main::Step(double Dt)
 	T += Dt;
 	if (Mode == EMode::Play) Playtime += Dt;
 	if (Flow) Flow->Step(Dt);
+	if (CountyLink) CountyLink->Tick();
+#if !UE_BUILD_SHIPPING
+	static const bool bCountyPair=FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairHost")) || FParse::Param(FCommandLine::Get(),TEXT("S47CountyPairGuest"));
+	if (bCountyPair) FS47MidnightLink::TestTick(this);
+#endif
 	static const bool bMidnightTest = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTest"));
-	if (bMidnightTest) S47MidnightTest::Step(this, Dt);
+	static const bool bMidnightWalk=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightWalkTest"));
+	if (bMidnightWalk) S47MidnightTest::Walk(this,Dt);
+	else if (bMidnightTest) S47MidnightTest::Step(this, Dt);
 	if (const TSharedPtr<FS47MidnightShift> Shift = Midnight)
 	{
 		if (bPausedByMenu) return;

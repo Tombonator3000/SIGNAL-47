@@ -18,7 +18,12 @@ enum class ES47MidnightAction : uint8
 	CheckFace,
 	CheckHands,
 	CheckClothes,
-	CheckTurn
+	CheckTurn,
+	AskBirth,
+	AskStatus,
+	AskDinerShift,
+	ShowDinerClipping,
+	RefuseDinerClaim
 };
 
 enum class ES47MapPacket : uint8 { None, WithReceipt, WithoutReceipt };
@@ -56,6 +61,11 @@ public:
 	static FString TagStamp(int32 TagIndex);
 	FString CustomerName() const;
 	FString Greeting() const;
+	bool DinerVisitor() const;
+	void ReadDinerEdition();
+	bool HasDinerEdition() const { return bReadDinerEdition; }
+	bool CanChallengeDiner() const;
+	bool DinerClaimHeard() const;
 	FString InterviewReply(ES47MidnightAction Action) const;
 	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
 	FString FirstCustomerHint(bool bViewedRecord) const;
@@ -68,6 +78,8 @@ public:
 	int32 Subtotal() const { return SubtotalCents; }
 	FString RegisterDisplay() const;
 	int32 NextProduct() const;
+	int32 ShelfRequest() const;
+	FString RemoveUnavailable(int32 MissingRows);
 	FString NextProductName() const;
 	FString Summary() const;
 	static TArray<int32> FindAccounts(const FString& Search);
@@ -82,6 +94,13 @@ public:
 	bool HasReadCard() const { return bReadCard; }
 	const FString& LatestDetail() const { return LastDetail; }
 	bool PullAccount(int32 Index);
+	bool AskFromFile(int32 FileAccount, ES47MidnightAction Field);
+	const FString& FileQuestion() const { return QuestionOnFile; }
+	int32 InterviewPhoto() const { return bAtCounter ? ShownPhoto : INDEX_NONE; }
+	bool IsCurrentStatementKept() const { return HasStatementToKeep() && PendingStatement == RetainedStatement(); }
+	bool KeepStatement();
+	const FString& RetainedStatement() const;
+	bool HasStatementToKeep() const { return bAtCounter && !PendingStatement.IsEmpty(); }
 	TArray<FS47MidnightChoice> Choices() const;
 	bool Choose(ES47MidnightAction Action);
 	FString EndReport() const;
@@ -96,11 +115,13 @@ private:
 		bool bSwappedClothes = false;
 		bool bWrongTurn = false;
 		bool bAskedToTurn = false;
+		bool bDinerVisitor = false, bAskedDiner = false, bShownClipping = false, bFiledDiner = false;
 		TArray<int32> Products;
 		bool bServed = false;
 		bool bShot = false;
 		ES47MapPacket Packet = ES47MapPacket::None;
 		bool bPacketHeld = false;
+		FString InterviewCarbon;
 	};
 	TArray<FTicket> Tickets;
 	TArray<FString> Closed;
@@ -117,7 +138,9 @@ private:
 	int32 SubtotalCents = 0;
 	bool bAtCounter = false;
 	bool bReadCard = false;
+	bool bDinerNight = false, bReadDinerEdition = false;
 	TSet<ES47MidnightAction> DriverChecks;
 	bool bUsedFile = false;
-	FString LastDetail;
+	FString LastDetail, QuestionOnFile, PendingStatement;
+	int32 ShownPhoto = INDEX_NONE;
 };

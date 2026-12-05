@@ -42,6 +42,21 @@ Hver vakt har fem løse messingsjetonger i og rundt stasjonen. Ett forsøk på p
 
 Caliche spilles av én betjent. Flyttbar butikkinnredning og fullspillets egne uteoppdrag ligger utenfor dagens Caliche-vakt.
 
+## Nattskiftet 5. til 6. desember
+
+Installasjonen ved skiftstart er d289. Denne delen beskriver kandidatens spillerforløp. Gjeldende installasjon og resultat står i [spillstatusen](../../../Active/STATUS.md).
+
+| Situasjon | Handling og konsekvens |
+|---|---|
+| En fører oppgir en uventet destinasjon | Åpne en bestemt fylkesfil. Spør føreren om opplysningen og les svaret. Med feil persons fil kan føreren rette misforståelsen. Et utsagn fra riktig sak kan arkiveres. Ved avslag følger både registeropplysning og utsagn med til sluttseddelen. |
+| En kunde stanser ved hylla | Kunden tar varer som betjenten senere ser på disken. Ved varepåfylling åpner betjenten en blandet kartong og legger én vare på riktig, merket rad. Feil rad beholder varen i kartongen. Tom hylle, reserve og endelig kvittering må stemme overens. |
+| Torsdagens avis ligger ved skranken | På vakt to omtaler lokalavisa et tidsavgrenset avbrudd ved gassgrillen på Mesa Diner. En kunde hevder å ha jobbet ved grillen. Spilleren kan legge fram avisklippet under samtalen og begrunne avgjørelsen i oppgjøret. |
+| En jeger når fram til betjenten | Treff reduserer helsa. Betjenten kan bryte kontakten, søke dekning og bruke førstehjelpsskapet. En avbrutt behandling beholder den ene bandasjen. |
+| Butikken får nytt oppslag | Skriv en overskrift i servicepressa, velg trykk og bær plakaten til skinna ved disken eller inne i verkstedet. Kundenes kommentarer viser om de så oppslaget. En signert vakt beholder plassering og trykk. |
+| To personer betjener en sak | Verten åpner en fylkeslinje. En gjest velger **JOIN COUNTY DESK**, kobler til og blir godkjent hos verten. Begge skal se samme sak og oppgjør når en kunde får handle eller salget sperres. En gjest som kobler inn på nytt skal finne den gjeldende saken. |
+
+Den vanlige kasseprøven flytter betjenten til interaksjonspunkter. En egen gåprøve starter ved ordinær innstempling, bruker gangbevegelse med kollisjon, retter blikket mot hver gjenstand og trykker brukstasten. Topersonersprøven krever to samtidige spillprosesser med hver sin testprofil.
+
 ## Beslutninger fra demogjennomgangen
 
 I *Shift at Midnight*-demoen starter neste kunde, bil, hendelse eller jakt etter at den forrige er avklart. Kundene har egne varekurver, og en handel som ser ordinær ut kan føre til et angrep senere. Nattas seks kunder omfatter både ekte og falske identiteter. Undersøkelsestelleren er merket med fem i grensesnittet, mens den aktive setteren i denne demoversjonen fyller den opp til 1000. I Caliche kan en opplysning leses om igjen.

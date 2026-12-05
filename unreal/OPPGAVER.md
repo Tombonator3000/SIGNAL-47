@@ -2,6 +2,14 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Caliche Night Shift fram til 6. desember kl. 12.00
+
+Koordinator bruker hovedkopien på `codex/caliche-nattskift-1206` fra `9e0de5543`. Installert grunnlag er d289. Fire registrerte arbeidskopier, de tre ekstra brukes av andre oppdrag. Ved skiftstart var 126,27 GB ledig. Pakkeavviklingen fra forrige levering er kontrollert. Én Unreal-jobb om gangen gjennom nattskiftkøen.
+
+Første iterasjon gir varepåfylling rad for rad (butikkagenten), spørsmål om den åpne fylkesfila (samtaleagenten), treff, flukt og førstehjelp (trusselagenten), og utforming av butikkens veggplakater (koordinator). Målet er at en hel vakt kan spilles fra startmenyen til signert tidskort med konsekvenser neste natt. Kontroller i motoren med egne tidskort. Videre iterasjoner velges ved å sammenligne kilde og gameplayopptak med det sist prøvde bygget. Samle tung verifisering og lokal installasjon med tid til rettinger før søndag kl. 12.
+
+Kl. 23.20. Første editorprøve av oppslag og saksbundet intervju besto, også med feil person først. Tracker-treff, avbrutt førstehjelp, heling og brukt bandasje besto i egen prøve. Lokal byggkandidat d290 omfatter også merking av riktige varer, natt 2 med fysisk avis og en tospillerprøve med vert i butikken og gjest ved en fylkesterminal. Visuell gjennomgang pågår. Neste prioritet er den vanlige førstehandel med gangkollisjon, deretter nattens særhendelser og delt skift. Før kl. 11.15 settes sluttkandidaten i leveringskø med ledig disk og bekreftet grunnlag.
+
 ## Caliche, fysisk kassavakt og serviceklubb, 5. desember
 
 Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.

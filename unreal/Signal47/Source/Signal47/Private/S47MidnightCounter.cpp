@@ -1,4 +1,5 @@
 #include "S47MidnightCounter.h"
+#include "S47MidnightRetail.h"
 
 #include "Math/RandomStream.h"
 
@@ -83,6 +84,7 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 {
 	*this = FS47MidnightCounter();
 	Closed = PriorClosed;
+	bDinerNight = ShiftNumber == 2;
 	FRandomStream Random(static_cast<int32>(HashCombineFast(GetTypeHash(Seed), GetTypeHash(ShiftNumber))));
 	TArray<int32> People;
 	for (int32 I = 0; I < UE_ARRAY_COUNT(Accounts); ++I)
@@ -133,6 +135,23 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 		Copy.bWrongTurn = I == 1;
 		AvailableSlots.RemoveAtSwap(Pick);
 	}
+	// The night-two clipping concerns a specific supper shift. Reserve one of the existing
+	// copied identities for the diner worker and retain the usual number and kinds of copies.
+	if (bDinerNight)
+	{
+		const int32 Scheduled = Random.RandRange(2,4);
+		FTicket& Diner = Tickets[Scheduled];
+		if (!Diner.Discrepancies)
+		{
+			const int32 Donor = Tickets.IndexOfByPredicate([](const FTicket& T) { return T.Discrepancies != 0; });
+			Swap(Diner.Discrepancies,Tickets[Donor].Discrepancies);
+			Swap(Diner.bSwappedClothes,Tickets[Donor].bSwappedClothes);
+			Swap(Diner.bWrongTurn,Tickets[Donor].bWrongTurn);
+		}
+		constexpr int32 DinerAccount = 7; // Lena Soto, the kitchen worker on the county roll.
+		People.Swap(Scheduled,People.Find(DinerAccount));
+		Diner.bDinerVisitor = true;
+	}
 	// Keep living drivers in the legitimate slots. A closed identity can still be copied by a visitor.
 	for (int32 I = 0; I < Tickets.Num() && !Closed.IsEmpty(); ++I)
 	{
@@ -140,7 +159,7 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 		int32 Donor = INDEX_NONE;
 		for (int32 Slot = 0; Slot < People.Num(); ++Slot)
 		{
-			if (IsDeceased(People[Slot]) || (Tickets.IsValidIndex(Slot) && !Tickets[Slot].Discrepancies)) continue;
+			if (IsDeceased(People[Slot]) || (Tickets.IsValidIndex(Slot) && (!Tickets[Slot].Discrepancies || Tickets[Slot].bDinerVisitor))) continue;
 			Donor = Slot;
 			break;
 		}
@@ -185,6 +204,9 @@ bool FS47MidnightCounter::BeginCustomer()
 	bAtCounter = true;
 	bReadCard = false;
 	DriverChecks.Reset();
+	QuestionOnFile.Reset();
+	ShownPhoto = INDEX_NONE;
+	PendingStatement.Reset();
 	bUsedFile = false;
 	Scanned = 0;
 	BaggedSlots.Init(false, Tickets[TicketsClosed].Products.Num());
@@ -269,6 +291,33 @@ int32 FS47MidnightCounter::NextProduct() const
 	return ProductAtSlot(BaggedSlots.Find(false));
 }
 
+int32 FS47MidnightCounter::ShelfRequest() const
+{
+	int32 Rows=0;
+	for (int32 Slot=0; Slot<BasketSize(); ++Slot)
+	{
+		const int32 Row=FS47MidnightRetail::ProductRow(ProductAtSlot(Slot));
+		if (Row!=INDEX_NONE) Rows |= 1<<Row;
+	}
+	return Rows;
+}
+
+FString FS47MidnightCounter::RemoveUnavailable(int32 MissingRows)
+{
+	if (!bAtCounter || Scanned || !MissingRows) return {};
+	auto& Basket=Tickets[TicketsClosed].Products;
+	TArray<FString> Missing;
+	Basket.RemoveAll([&](int32 Product)
+	{
+		const int32 Row=FS47MidnightRetail::ProductRow(Product);
+		if (Row==INDEX_NONE || !(MissingRows&(1<<Row))) return false;
+		Missing.Add(Products[Product].Name);
+		return true;
+	});
+	BaggedSlots.Init(false,Basket.Num());
+	return FString::Join(Missing,TEXT(", "));
+}
+
 FString FS47MidnightCounter::NextProductName() const
 {
 	const int32 Index = NextProduct();
@@ -287,7 +336,28 @@ FString FS47MidnightCounter::CustomerName() const
 
 FString FS47MidnightCounter::Greeting() const
 {
+	if (DinerVisitor()) return TEXT("Do I smell like onions? I came straight from the grill at Mesa Diner.");
 	return bAtCounter ? Accounts[Appearance()].Arrival : FString();
+}
+
+bool FS47MidnightCounter::DinerVisitor() const
+{
+	return bAtCounter && Tickets[TicketsClosed].bDinerVisitor;
+}
+
+void FS47MidnightCounter::ReadDinerEdition()
+{
+	if (bDinerNight) bReadDinerEdition = true;
+}
+
+bool FS47MidnightCounter::DinerClaimHeard() const
+{
+	return DinerVisitor() && Tickets[TicketsClosed].bAskedDiner;
+}
+
+bool FS47MidnightCounter::CanChallengeDiner() const
+{
+	return DinerClaimHeard() && bReadDinerEdition;
 }
 
 FString FS47MidnightCounter::InterviewReply(ES47MidnightAction Action) const
@@ -297,6 +367,7 @@ FString FS47MidnightCounter::InterviewReply(ES47MidnightAction Action) const
 	{
 	case ES47MidnightAction::CheckFace: return CustomerName() + TEXT("   ") + FaceReplies[Appearance()];
 	case ES47MidnightAction::CheckClothes: return CustomerName() + TEXT("   ") + ClothesReplies[Appearance()];
+	case ES47MidnightAction::AskDinerShift: case ES47MidnightAction::ShowDinerClipping:
 	case ES47MidnightAction::CheckHands: case ES47MidnightAction::CheckTurn:
 	case ES47MidnightAction::AskRoute: case ES47MidnightAction::AskAccount:
 		return CustomerName() + TEXT("   ") + LastDetail;
@@ -373,6 +444,74 @@ bool FS47MidnightCounter::PullAccount(int32 Index)
 	return true;
 }
 
+bool FS47MidnightCounter::AskFromFile(int32 FileAccount, ES47MidnightAction Field)
+{
+	using A = ES47MidnightAction;
+	if (!bAtCounter || FileAccount < 0 || FileAccount >= UE_ARRAY_COUNT(Accounts)) return false;
+	const FTicket& Ticket = Tickets[TicketsClosed];
+	const FAccount& Record = Accounts[FileAccount];
+	const FAccount& Owner = Accounts[Appearance()];
+	const FAccount& Copy = Accounts[Ticket.CopyIndex];
+	FString Filed, FieldName, Reply, Observation;
+	switch (Field)
+	{
+	case A::AskBirth:
+		FieldName = TEXT("Date of birth");
+		Filed = Record.Birth;
+		Reply = FString::Printf(TEXT("My birthday? %s. Same as I gave the county."), (Ticket.Discrepancies & Birth) ? Copy.Birth : Owner.Birth);
+		break;
+	case A::AskStatus:
+		FieldName = TEXT("County status");
+		Filed = IsDeceased(FileAccount) ? TEXT("DECEASED / fuel privileges withdrawn") : TEXT("ACTIVE");
+		Reply = TEXT("That account is open. I used it on my last run.");
+		break;
+	case A::CheckFace:
+		FieldName = TEXT("Identification photo");
+		Filed = Record.Face;
+		Reply = FaceReplies[Appearance()];
+		Observation = FString::Printf(TEXT("At the counter: %s."), Accounts[ObservedAppearance()].Face);
+		break;
+	case A::AskRoute:
+		FieldName = TEXT("Dispatch");
+		Filed = Record.Dispatch;
+		Reply = FString::Printf(TEXT("They sent me to %s tonight."), (Ticket.Discrepancies & Route) ? Copy.Dispatch : Owner.Dispatch);
+		break;
+	case A::AskAccount:
+		FieldName = TEXT("Collection order");
+		Filed = Record.Docket;
+		Reply = FString::Printf(TEXT("I'm meant to pick up %s."), (Ticket.Discrepancies & Docket) ? Copy.Docket : Owner.Docket);
+		break;
+	default:
+		return false;
+	}
+	ShownPhoto = Field == A::CheckFace ? FileAccount : INDEX_NONE;
+	QuestionOnFile = AccountLabel(FileAccount) + TEXT("  /  ") + FieldName + TEXT("  /  ") + Filed;
+	if (FileAccount != Appearance())
+	{
+		PendingStatement.Reset();
+		LastDetail = FString::Printf(TEXT("Wait, whose file is that? I'm %s. Check the number on my fuel card."), Owner.Name);
+		return true;
+	}
+	DriverChecks.Add(Field);
+	LastDetail = MoveTemp(Reply);
+	PendingStatement = QuestionOnFile + TEXT("  /  Driver: ") + LastDetail;
+	if (!Observation.IsEmpty()) PendingStatement += TEXT("  /  ") + Observation;
+	return true;
+}
+
+bool FS47MidnightCounter::KeepStatement()
+{
+	if (!HasStatementToKeep()) return false;
+	Tickets[TicketsClosed].InterviewCarbon = PendingStatement;
+	return true;
+}
+
+const FString& FS47MidnightCounter::RetainedStatement() const
+{
+	static const FString Empty;
+	return bAtCounter ? Tickets[TicketsClosed].InterviewCarbon : Empty;
+}
+
 FString FS47MidnightCounter::FirstCustomerHint(bool bViewedRecord) const
 {
 	if (!bReadCard) return TEXT("First sale: the fuel card is on the black reader, just right of the till.");
@@ -434,6 +573,12 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 		Result.Add({A::InspectPacket, TEXT("Check the map packet for its pump receipt")});
 		Result.Add({A::HoldPacket, TEXT("Hold the map packet as unpaid stock")});
 	}
+	if (Ticket.bDinerVisitor)
+	{
+		Result.Add({A::AskDinerShift, TEXT("Ask about the Mesa Diner shift")});
+		if (CanChallengeDiner()) Result.Add({A::ShowDinerClipping, TEXT("Show the April 10 clipping")});
+		if (Ticket.bShownClipping) Result.Add({A::RefuseDinerClaim, TEXT("File the grill claim and refuse sale")});
+	}
 	Result.Add({A::Refuse, TEXT("Block sale and flag suspected impersonation")});
 	return Result;
 }
@@ -450,6 +595,17 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	const FAccount& Shown = Accounts[Ticket.CopyIndex];
 	switch (Action)
 	{
+	case A::AskDinerShift:
+		if (!DinerVisitor()) return false;
+		Ticket.bAskedDiner = true;
+		DriverChecks.Add(Action);
+		LastDetail = TEXT("Thursday, April tenth. I fried onions on Mesa's gas griddle at nine. The clock above the hatch was slow.");
+		return true;
+	case A::ShowDinerClipping:
+		if (!CanChallengeDiner()) return false;
+		Ticket.bShownClipping = true;
+		LastDetail = TEXT("Six o'clock? No. I lit it myself. Ask the woman who ate at the end of the counter.");
+		return true;
 	case A::Inspect:
 		DriverChecks.Add(Action);
 		LastDetail = FString::Printf(TEXT("The brass tag on the counter is %s, stamped %s."),
@@ -536,9 +692,15 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 			LastDetail = TEXT("Dispatch records the driver's death and closes the county account. A $15 incident charge is recorded.");
 		}
 		break;
+	case A::RefuseDinerClaim:
+		if (!DinerVisitor() || !Ticket.bShownClipping) return false;
+		Ticket.bFiledDiner = true;
+		[[fallthrough]];
 	case A::Refuse:
 		LocalsRefused += (Ticket.Discrepancies == 0);
 		LastDetail = FString::Printf(TEXT("Dispatch log %02d: suspicious card use reported for %s. Sale blocked. The grocery basket stays at the till."), TicketsClosed + 1, Owner.Name);
+		if (Ticket.bFiledDiner) LastDetail += TEXT(" County dispatch attaches the April 10 utility notice and the driver's 9 PM grill claim.");
+		if (!Ticket.InterviewCarbon.IsEmpty()) LastDetail += TEXT(" Your retained statement goes to county dispatch with the refusal.");
 		if (MapPacket() != ES47MapPacket::None) LastDetail += TEXT(" The driver leaves with the separate map packet.");
 		break;
 	default:
@@ -580,6 +742,15 @@ FString FS47MidnightCounter::EndReport() const
 			if (Ticket.Discrepancies & Docket) Details.Add(TEXT("collection order"));
 			Report += TEXT(" (mismatch: ") + FString::Join(Details, TEXT(", ")) + TEXT(")");
 		}
+		if (Ticket.bDinerVisitor)
+		{
+			if (Ticket.bFiledDiner) Report += TEXT("\n   April 10 incident filed: driver claimed a 9 PM gas-grill shift; the utility sealed the line at 6 PM. County dispatch received both statements.");
+			else if (Ticket.bShownClipping) Report += TEXT("\n   Driver challenged about the 9 PM grill. No diner incident was filed with dispatch.");
+			else if (Ticket.bAskedDiner) Report += TEXT("\n   Driver claimed a 9 PM grill shift. The diner claim was left unverified.");
+			else Report += TEXT("\n   The diner shift was not discussed.");
+		}
+		if (!Ticket.InterviewCarbon.IsEmpty())
+			Report += TEXT("\n   Clerk's carbon: ") + Ticket.InterviewCarbon;
 	}
 	return Report;
 }
@@ -589,6 +760,79 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	using A = ES47MidnightAction;
 	FS47MidnightCounter Clerk;
 	Clerk.Start(47);
+	{
+		FS47MidnightCounter Basket;
+		Basket.Start(47);
+		Basket.Tickets[0].Products={6,2,8}; // cola, batteries and postcards
+		bool Ok=Basket.BeginCustomer() && Basket.ShelfRequest()==5;
+		Ok &= Basket.RemoveUnavailable(4).Contains(TEXT("AA batteries")) && Basket.ShelfRequest()==1;
+		Ok &= Basket.BasketSize()==2 && Basket.RemoveUnavailable(4).IsEmpty();
+		Ok &= Basket.ScanSlot(1) && Basket.RemoveUnavailable(1).IsEmpty() && Basket.ShelfRequest()==1;
+		Ok &= Basket.ScanSlot(0) && Basket.Choose(A::Serve) && Basket.SalesCents()==Products[6].Cents+Products[8].Cents;
+		Check(Ok && FS47MidnightRetail::SelfTest(),TEXT("Shopper takes all requested lines; only physical stock reaches the till; sorted cartons and finite reserve"));
+	}
+	{
+		FS47MidnightCounter Interview;
+		Interview.Start(47);
+		bool Valid = !Interview.AskFromFile(0,A::AskBirth) && !Interview.KeepStatement();
+		FString SignedCarbon;
+		bool KeptAlien = false;
+		while (Interview.BeginCustomer())
+		{
+			const int32 Person = Interview.Appearance();
+			const FTicket& Visit = Interview.Tickets[Interview.Completed()];
+			const int32 Other = (Person + 1) % UE_ARRAY_COUNT(Accounts);
+			Valid &= Interview.RetainedStatement().IsEmpty() && !Interview.KeepStatement();
+			Valid &= Interview.AskFromFile(Other,A::CheckFace) && Interview.InterviewPhoto() == Other
+				&& Interview.LatestDetail().Contains(Accounts[Person].Name) && !Interview.KeepStatement();
+			Valid &= Interview.AskFromFile(Person,A::AskBirth) && Interview.InterviewPhoto() == INDEX_NONE
+				&& Interview.FileQuestion().Contains(Accounts[Person].Birth)
+				&& Interview.LatestDetail().Contains(Accounts[(Visit.Discrepancies & Birth) ? Visit.CopyIndex : Person].Birth);
+			if (!Visit.Discrepancies || KeptAlien) { Interview.Choose(A::Refuse); continue; }
+			const A Field = (Visit.Discrepancies & Route) ? A::AskRoute : (Visit.Discrepancies & Docket) ? A::AskAccount : A::AskBirth;
+			Valid &= Interview.AskFromFile(Person,Field) && Interview.KeepStatement() && Interview.IsCurrentStatementKept();
+			SignedCarbon = Interview.RetainedStatement();
+			Valid &= Interview.KeepStatement() && Interview.RetainedStatement() == SignedCarbon;
+			Valid &= Interview.AskFromFile(Other,A::AskStatus) && !Interview.KeepStatement()
+				&& Interview.RetainedStatement() == SignedCarbon;
+			Valid &= Interview.Choose(A::Refuse) && Interview.LatestDetail().Contains(TEXT("retained statement"));
+			KeptAlien = true;
+		}
+		const FString Filed = TEXT("Clerk's carbon: ") + SignedCarbon;
+		Check(Valid && KeptAlien && Interview.EndReport().Contains(Filed)
+			&& Interview.EndReport().Find(Filed) == Interview.EndReport().Find(Filed,ESearchCase::CaseSensitive,ESearchDir::FromEnd),
+			TEXT("Midnight county interview: selected file and actual witness stay separate, one retained carbon follows that visit to the closing sheet"));
+	}
+	bool DinerSequence = true;
+	for (int32 Seed = 1; Seed <= 12; ++Seed)
+	{
+		FS47MidnightCounter Filed, Paid;
+		Filed.Start(Seed,2); Paid.Start(Seed,2);
+		Paid.ReadDinerEdition();
+		int32 Scheduled = 0;
+		while (Filed.BeginCustomer() && Paid.BeginCustomer())
+		{
+			DinerSequence &= Filed.DinerVisitor() == Paid.DinerVisitor() && Filed.Appearance() == Paid.Appearance();
+			if (!Filed.DinerVisitor())
+			{
+				DinerSequence &= !Filed.Choose(A::AskDinerShift) && !Paid.Choose(A::RefuseDinerClaim);
+				Filed.Choose(A::Refuse); Paid.Choose(A::Refuse); continue;
+			}
+			++Scheduled;
+			DinerSequence &= Filed.Completed() >= 2 && Filed.Completed() <= 4 && Filed.Appearance() == 7
+				&& !Filed.Choose(A::RefuseDinerClaim) && !Paid.Choose(A::ShowDinerClipping);
+			DinerSequence &= Filed.Choose(A::AskDinerShift) && Paid.Choose(A::AskDinerShift)
+				&& !Filed.CanChallengeDiner() && Paid.CanChallengeDiner();
+			Filed.ReadDinerEdition();
+			DinerSequence &= Filed.Choose(A::ShowDinerClipping) && Filed.Choose(A::RefuseDinerClaim)
+				&& Paid.Choose(A::ShowDinerClipping);
+			while (Paid.Choose(A::Scan)) {}
+			DinerSequence &= Paid.Choose(A::Serve) && Paid.EscapedAliens() == 1;
+		}
+		DinerSequence &= Scheduled == 1 && Filed.EndReport().Contains(TEXT("April 10 incident filed"))
+			&& Paid.EndReport().Contains(TEXT("No diner incident was filed"));
+	}
+	Check(DinerSequence,TEXT("Midnight diner: one repeatable third-to-fifth visitor, either order of hearing and reading, grounded refusal and an admitted claimant give distinct closing reports"));
 	const auto NameSearch = FindAccounts(TEXT("   aragon "));
 	const auto NumberSearch = FindAccounts(TEXT("c-118"));
 	Check(NameSearch.Num() == 1 && NumberSearch == NameSearch && FindAccounts(TEXT("not filed")).IsEmpty()

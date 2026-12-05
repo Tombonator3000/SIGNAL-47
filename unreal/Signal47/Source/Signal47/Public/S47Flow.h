@@ -99,6 +99,7 @@ public:
 	void StartGame(const FStart& O);
 	void StartMidnight();
 	bool SelectMidnightFromTitleForTest();
+	bool SelectCountyDeskFromTitleForTest();
 	void StopMidnight();
 	void LeavePlay();
 	void ToTitle();
