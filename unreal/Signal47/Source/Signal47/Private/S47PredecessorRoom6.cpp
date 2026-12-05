@@ -25,6 +25,7 @@
 #include "S47Mail.h"
 #include "S47Main.h"
 #include "S47Motel.h"
+#include "S47MotelNight.h"
 #include "S47MotelV2.h"
 #include "S47PredecessorText.h"
 #include "S47Room6.h"
@@ -40,6 +41,9 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Components/PointLightComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "S47Figures.h"
 #include "TextureResource.h"
 
 namespace S47Room6Reyes
@@ -53,6 +57,10 @@ static TAutoConsoleVariable<int32> CVarMotelRoom6(TEXT("s47.motel.Room6"),S47Roo
  TEXT("with a place to hide under the table and the bathroom window out the back. 0: as before (room 6 shut in Freeform, its window lit from the road)."),ECVF_Default);
 
 bool FS47Predecessor::Room6On(){return CVarMotelRoom6.GetValueOnAnyThread()!=0;}
+static TAutoConsoleVariable<int32> CVarMotelRoom6Wall(TEXT("s47.motel.Room6Wall"),1,
+ TEXT("N-55: 1 (default) night 22 after 23:00, once the cards on room 6's wall are read and the paper shut, a shadow passes outside (the neon dims along a sweep, the television's snow jumps), ")
+ TEXT("and a player who stays on over 60 s hears the door handle tried once. 0: nothing, as before."),ECVF_Default);
+bool FS47Predecessor::Room6WallOn(){return CVarMotelRoom6Wall.GetValueOnAnyThread()!=0;}
 
 namespace S47Room6Reyes
 {
@@ -284,10 +292,10 @@ FString FS47Predecessor::Room6WindowRecord(const FString& Clock,bool bOpened)
 }
 
 // ---------- every frame ----------
-void FS47Predecessor::StepRoom6()
+void FS47Predecessor::StepRoom6(double Dt)
 {
  if(!M||!M->Freeform)return;
- if(!Room6On()){if(bRoom6Dressed)UndressRoom6();return;}
+ if(!Room6On()){WallFigEnd();if(bRoom6Dressed)UndressRoom6();return;}
  auto& F=*M->Freeform;
  BindRoom6();
  // The morning after night 21: his postcard, by post (or into the OPS tray where a game has no post), once, and not to a player who
@@ -306,6 +314,84 @@ void FS47Predecessor::StepRoom6()
  // In and out of the room: US47World::GoRoom6, LeaveRoom6 and LeaveRoom6To change the area behind their fades.
  const bool bIn=M->World&&M->World->Area==R6::RoomArea();
  if(bIn!=bInRoom6){bInRoom6=bIn;if(bIn)Room6Entered();else Room6Left();}
+ // N-55: the cards read, the paper shut, and the shadow; then the handle
+ if(!bIn){WallFigEnd();WallBack=-1;bWallRead=bWallModalWas=false;if(bWallShadowed&&!bWallTried)bWallShadowed=false;return;} // (out of the room: the wait starts over; it is once a visit)
+ const bool bModal=M->ModalOpen();
+ const double Hour=FMath::Fmod(F.Clock(),86400.)/3600.;
+ const int32 Night=F.NightOf(F.Clock()-3600);
+ if(WallShadowDue(Room6WallOn(),Night,Hour,bWallRead,bModal,bWallModalWas)&&!bWallShadowed)
+ {
+  bWallRead=false;bWallShadowed=true;bWallTried=false;WallSince=0;WallBack=-1;
+  if(M->Room6)M->Room6->WallSweep(WallSweepS);
+  WallFigStart();
+  UE_LOG(LogTemp,Display,TEXT("S47: room 6: a shadow over the wall by the door after the cards were read (night %d)"),Night);
+ }
+ if(bWallModalWas&&!bModal)bWallRead=false; // (every paper shut spends the reading, due or not)
+ bWallModalWas=bModal;
+ WallFigStep(Dt);
+ if(bWallShadowed&&!bWallTried&&!bModal&&!F.Held())WallSince+=Dt;
+ if(WallHandleDue(Room6WallOn(),bWallShadowed,bWallTried,bIn,WallSince))
+ {
+  bWallTried=true;WallBack=1.4;
+  FVector At=FVector::ZeroVector;if(M->Room6)if(const FS47Obj Door=M->Room6->Proxy(TEXT("door")))At=Door.WorldPosition();
+  FS47MotelNight::PlayHandle(M,At);
+  UE_LOG(LogTemp,Display,TEXT("S47: room 6: the door handle tried, %.0f s after the shadow"),WallSince);
+ }
+ else if(WallBack>0&&(WallBack-=Dt)<=0)
+ {
+  WallBack=-1;
+  FVector At=FVector::ZeroVector;if(M->Room6)if(const FS47Obj Door=M->Room6->Proxy(TEXT("door")))At=Door.WorldPosition();
+  FS47MotelNight::PlayHandle(M,At); // (all the way one way, and all the way back)
+ }
+}
+
+// ---------- N-55: the body outside the window ----------
+void FS47Predecessor::WallFigStart()
+{
+ WallFigEnd();
+ US47Room6* Room=M?M->Room6.Get():nullptr;AS47Web* W=M?M->Web.Get():nullptr;
+ if(!Room||!W||!M->Player)return;
+ const FS47Obj Win=Room->Proxy(TEXT("window")),Door=Room->Proxy(TEXT("door"));
+ if(!Win||!Door)return;
+ const FVector Wp=Win.WorldPosition(),Inside(M->Player->Pos.X,Wp.Y,M->Player->Pos.Z);
+ FVector Out,Lamp;FS47Predecessor::WallFigPath(Wp,Door.WorldPosition(),Inside,WallFrom,WallTo,Out,Lamp);
+ WallFrom.Y=WallTo.Y=M->Player->FloorY+.75; // its lowest box at the ground under the window, not centred on the glass
+ // a tall person in dark boxes (the town window act's build), too tall for the window: 2.3 m
+ WallFig=MakeShared<FS47Group>(W,TEXT("S47Room6WallShadow"));
+ UMaterialInstanceDynamic* Black=WallFig->Basic(FLinearColor(.003f,.003f,.004f));
+ FS47Node* Body=WallFig->Group(&WallFig->Root());
+ const double Sc=2.3/1.26;
+ const auto Bx=[&](double Wd,double Ht,double X,double Y,double Roll){WallFig->Box(Body,Wd*Sc,Ht*Sc,.05,Black,FVector(X*Sc,(Y+.3)*Sc,0),FVector(0,0,Roll));};
+ Bx(.42,.5,0,-.08,0);Bx(.34,.42,.01,-.5,.02);Bx(.27,.09,-.19,.13,.42);Bx(.27,.09,.19,.12,-.40);Bx(.085,.66,-.29,-.22,.07);Bx(.08,.62,.285,-.25,-.05);Bx(.1,.12,0,.26,.03);Bx(.2,.27,.01,.44,.08);
+ WallFig->AddToScene();
+ WallFig->Root().Position=WallFrom;WallFig->Root().Rotation=FVector(0,FMath::Atan2(Out.X,Out.Z),0);WallFig->Root().Apply();
+ // never seen, only its shadow
+ if(USceneComponent* Rc=WallFig->Root().C.Get())
+ {
+  TArray<USceneComponent*> Cs;Rc->GetChildrenComponents(true,Cs);Cs.Add(Rc);
+  for(USceneComponent* C:Cs)if(UPrimitiveComponent* Pc=Cast<UPrimitiveComponent>(C)){Pc->SetCastShadow(true);Pc->bCastHiddenShadow=true;Pc->SetHiddenInGame(true);}
+ }
+ // the neon's flood is a material, not a light: a lamp out there casts the shadow, lit only for the sweep
+ UPointLightComponent* L=NewObject<UPointLightComponent>(W);
+ L->SetupAttachment(W->GetRootComponent());L->SetMobility(EComponentMobility::Movable);
+ L->SetWorldLocation(S47Three::ToUE(Lamp));L->SetIntensityUnits(ELightUnits::Lumens);L->SetIntensity(4000.f);
+ L->SetLightColor(FLinearColor(1.f,.45f,.6f));L->SetAttenuationRadius(900.f);L->SetSourceRadius(6.f);L->SetCastShadows(true);
+ L->RegisterComponent();WallLamp=L;WallFigT=0;
+}
+void FS47Predecessor::WallFigStep(double Dt)
+{
+ if(WallFigT<0)return;
+ if(!Room6WallOn()){WallFigEnd();return;}
+ WallFigT+=Dt;
+ if(WallFigT>=WallSweepS){WallFigEnd();return;}
+ if(WallFig.IsValid()){WallFig->Root().Position=WallFigAt(WallFrom,WallTo,WallFigT/WallSweepS);WallFig->Root().Apply();}
+}
+void FS47Predecessor::WallFigEnd()
+{
+ WallFigT=-1;
+ if(UPointLightComponent* L=WallLamp.Get())L->DestroyComponent();
+ WallLamp.Reset();
+ if(WallFig.IsValid()){WallFig->RemoveFromScene();WallFig.Reset();}
 }
 
 // ---------- the dressing ----------
@@ -485,7 +571,7 @@ void FS47Predecessor::BindRoom6()
  for(const R6::FTrace& T:R6::Traces)
  {
   const FString Doc=T.Doc,Thing=T.Thing;
-  Add(T.Id,Room->Proxy(T.Proxy),2.4,[this,Doc,Thing]{return Thing+(Seen.Contains(Doc)?FString(TEXT(" / Reyes's")):FString(TEXT(" / look closer")));},[this,Doc]{ReadDoc(Doc);},Say(T.Look));
+  Add(T.Id,Room->Proxy(T.Proxy),2.4,[this,Doc,Thing]{return Thing+(Seen.Contains(Doc)?FString(TEXT(" / Reyes's")):FString(TEXT(" / look closer")));},[this,Doc]{if(Doc==TEXT("r6_wall"))bWallRead=true;ReadDoc(Doc);},Say(T.Look));
  }
  Add(TEXT("r6ff:door"),Room->Proxy(TEXT("door")),2.6,[]{return FString(TEXT("Leave room 6 / out to the walk"));},[this]{if(M&&M->World)M->World->LeaveRoom6();},Say(R6::InDoorLook));
  Add(TEXT("r6ff:bath"),Room->Proxy(TEXT("bathroom")),2.4,[]{return R6::BackOpen()?FString(TEXT("The bathroom window / out the back")):FString();},
@@ -599,6 +685,19 @@ bool FS47Predecessor::Room6SelfTest(TArray<FString>& Lines)
  // After week three: night 21 is not enough, the morning after it is; never twice, never with the room off.
  Check(Room6Day==22&&!Room6KeyDue(true,1,false)&&!Room6KeyDue(true,21,false)&&Room6KeyDue(true,22,false)&&Room6KeyDue(true,45,false)&&!Room6KeyDue(true,22,true)&&!Room6KeyDue(false,30,false),
   TEXT("the key is the shop man's to give from the morning after night 21, once, and only with the room on"));
+ // N-55: the shadow comes on the edge from a paper open to shut, night 22 after 23:00, with the switch on; the handle after 60 s, never before.
+ Check(WallShadowDue(true,22,23.5,true,false,true)&&WallShadowDue(true,22,1.,true,false,true)&&!WallShadowDue(false,22,23.5,true,false,true)&&!WallShadowDue(true,21,23.5,true,false,true)
+  &&!WallShadowDue(true,23,23.5,true,false,true)&&!WallShadowDue(true,22,22.5,true,false,true)&&!WallShadowDue(true,22,23.5,false,false,true)&&!WallShadowDue(true,22,23.5,true,true,true)&&!WallShadowDue(true,22,23.5,true,false,false),
+  TEXT("the wall's shadow: night 22 after 23:00, on the shutting of the cards, and not with the switch at 0"));
+ Check(!WallHandleDue(true,true,false,true,59.9)&&!WallHandleDue(true,true,false,true,60.)&&WallHandleDue(true,true,false,true,60.1)&&!WallHandleDue(true,false,false,true,90)
+  &&!WallHandleDue(true,true,true,true,90)&&!WallHandleDue(true,true,false,false,90)&&!WallHandleDue(false,true,false,true,90)&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.motel.Room6Wall"))!=nullptr,
+  TEXT("the wall's handle: after 60 s in the room and never before, once, and s47.motel.Room6Wall is there"));
+ {
+  FVector Fr,To,Out,Lamp;WallFigPath(FVector(0,1,0),FVector(2,1,0),FVector(0,1,-3),Fr,To,Out,Lamp);
+  Check(Out.Equals(FVector(0,0,1),1e-6)&&Fr.X<0&&To.X>0&&Fr.Z>0&&To.Z>0&&Lamp.Z>Fr.Z&&WallFigAt(Fr,To,0).Equals(Fr)&&WallFigAt(Fr,To,1).Equals(To)&&WallFigAt(Fr,To,.5).X>Fr.X&&WallFigAt(Fr,To,.5).X<To.X,
+   TEXT("the wall's body crosses outside the window toward the door, its lamp farther out"));
+ }
+ Check(US47Room6::SweepNeon(0)>.99&&US47Room6::SweepNeon(.5)<.21&&US47Room6::SweepNeon(1)>.99,TEXT("the neon's sweep dims to a fifth at the middle and is whole at both ends"));
  // The papers: each has its words, and the cards point at a real place (the rest of the far side is FS47Predecessor::SelfTest's).
  bool bDocs=true;
  for(const TCHAR* Id:R6::Docs){const S47PredecessorText::FDocDef* D=S47PredecessorText::Doc(Id);bDocs&=D&&FCString::Strlen(D->Page)>40&&FCString::Strlen(D->Summary)>20;}

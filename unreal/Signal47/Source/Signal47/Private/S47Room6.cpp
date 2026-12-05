@@ -143,7 +143,13 @@ void US47Room6::Update(double Dt, double T)
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	if (Flood >= 0) W->SetFlood(Flood, NeonSlot, float(0.9 * (0.96 + 0.04 * FMath::Sin(T * 0.7))));
+	double Swept = 1.0;
+	if (SweepLeft > 0)
+	{
+		SweepLeft = FMath::Max(0.0, SweepLeft - Dt);
+		Swept = SweepNeon(SweepLen > 0 ? 1.0 - SweepLeft / SweepLen : 1.0);
+	}
+	if (Flood >= 0) W->SetFlood(Flood, NeonSlot, float(0.9 * (0.96 + 0.04 * FMath::Sin(T * 0.7)) * Swept));
 	Broadcast(T);
 	if (!bTvOn) return;
 	// a new field of snow 15 times a second, a little rolling band in it, and the room's light
@@ -167,7 +173,7 @@ void US47Room6::Update(double Dt, double T)
 			TvGlow += ((2.6 + FMath::FRand() * 1.8) - TvGlow) * 0.6;
 		}
 	}
-	if (Flood >= 0) W->SetFlood(Flood, TvSlot, float(TvGlow));
+	if (Flood >= 0) W->SetFlood(Flood, TvSlot, float(SweepLeft > 0 ? TvGlow * (0.3 + 1.6 * FMath::FRand()) : TvGlow)); // (N-55: the snow flickers while it passes)
 }
 
 void US47Room6::Broadcast(double T)
