@@ -784,6 +784,14 @@ void FS47Ambience::Gust()
 	W.Level->Next = Up + Hold + Down; W.Colour->Next = Up + Hold + Down;
 }
 
+void FS47Ambience::GustNow()
+{
+	// N-59 DUSK-TRAIL-20261205: only once the wind is made (StartNight)
+	if (!Wind.Gain.IsValid() || !Wind.Bp.IsValid() || !Wind.Level.IsValid() || !Wind.Colour.IsValid()) return;
+	if (bWindReal && !Breeze.IsValid()) return;
+	Gust();
+}
+
 // ---------- made here ----------
 
 void FS47Ambience::Poorwill(const FVector& At)

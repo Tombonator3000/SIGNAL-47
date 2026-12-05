@@ -9,6 +9,7 @@
 #include "S47DevEvents.h"
 #include "S47DevWaves.h"
 #include "S47DoorVisit.h"
+#include "S47CowTracks.h"
 #include "S47EventPlaces.h"
 #include "S47OpenLand.h"
 #include "S47TownAnchors.h"
@@ -2072,6 +2073,28 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
     Tell(bSpot,FString::Printf(TEXT("At Saucer Rock (road %.0f, %.0f), %s. E on it: %s"),Rx,Rz,bNight?TEXT("01:00"):TEXT("11:00"),bNight?TEXT("the light past it, kept as a record."):TEXT("the find, and the map marked.")),7);
    });
   });
+  // N-59 DUSK-TRAIL-20261205: night 13 at 20:30 by the rock, the claw prints round where the player stood there before (noted now 10 m
+ // south-east of it, on foot, as night 9, when this game never was there); they go before the big night's hour, the wind taking them
+ E.AddFreeform(G,TEXT("Saucer Rock at dusk, night 13 (20:30)"),TEXT("on foot, 14 m off: claw prints round where you stood there before; cast one before the wind takes them at the big night's hour"),[this]
+ {
+  auto* F=Session();double Rx=0,Rz=0;
+  if(!F||!F->Places||!F->Places->Spot(S47CowTracks::RockId,Rx,Rz)){Tell(false,TEXT("that place is not in this scene"));return;}
+  if(!S47CowTracks::DuskTrailOn()){Tell(false,TEXT("s47.cast.DuskTrail or s47.cast.CowTracks is 0"));return;}
+  const bool bNoted=F->Casts.WalkedNight>0;
+  if(!bNoted){F->Casts.WalkedAt=FVector2D(Rx+7,Rz+7);F->Casts.WalkedNight=9;F->Casts.bWalkedTruck=false;}
+  const FVector Road=S47Legs::ORIGINS(TEXT("road"));
+  const FVector2D Spot=F->Casts.WalkedAt;
+  FStage Stage;Stage.Day=S47CowTracks::DuskNight;Stage.From=20.5;Stage.To=21;Stage.Area=TEXT("road");
+  Stage.Where=[Road,Rx,Rz]{return FVector2D(Road.X+Rx,Road.Z+Rz+14);};Stage.Yaw=0;
+  Go(Stage,[this,Road,Spot,bNoted]
+  {
+   auto* Fs=Session();
+   const int32 Night=Fs?FS47FreeformSession::NightOf(Fs->Clock()):0;
+   AimAt(FVector(Road.X+Spot.X,M->Player->FloorY,Road.Z+Spot.Y));
+   Tell(Night==S47CowTracks::DuskNight,FString::Printf(TEXT("Night %d, by the rock. The prints go round road %.0f, %.0f (%s). Look down; the plaster goes in the nearest."),Night,Spot.X,Spot.Y,
+    bNoted?TEXT("where you stood before"):TEXT("noted for this run as night 9, on foot")),8);
+  });
+ });
  static const TCHAR* const K=TEXT("What the shops have, and the radio");
  E.AddFreeform(K,TEXT("Give me everything on offer"),TEXT("spotlight, cot, magnetometer, second logger, film, alarm; this test run only"),[this]
  {

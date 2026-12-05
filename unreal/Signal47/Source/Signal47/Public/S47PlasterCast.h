@@ -138,6 +138,9 @@ public:
  static constexpr int32 MaxCasts=64;
  // The last clock rain was seen on the world (-1 never).
  double RainSeen=-1;
+ // N-59 DUSK-TRAIL-20261205 (S47CowTracks::DuskTrailOn): where the player last stood near the flat-top rock before night 13's dusk
+ // (road-local), the night, and whether it was the truck. WalkedNight 0: never. Saved as "walked" (optional; an older save has none).
+ FVector2D WalkedAt=FVector2D::ZeroVector;int32 WalkedNight=0;bool bWalkedTruck=false;
  // Tests: the day's weather is not asked, only RainSeen (a pure session's seed is any); TestPlaster: the casts' plaster in stock
  // for a session with no world (-1: the world's stock). Neither is saved.
  bool bSky=true;
@@ -163,8 +166,8 @@ public:
  const TArray<FCast>& All() const{return List;}
  TArray<FCast>& Mutable(){return List;}
  TArray<const FCast*> OfSource(const FString& SourceId) const;
- bool IsEmpty() const{return List.IsEmpty()&&RainSeen<0;}
- void Reset(){List.Reset();RainSeen=-1;}
+ bool IsEmpty() const{return List.IsEmpty()&&RainSeen<0&&WalkedNight<=0;}
+ void Reset(){List.Reset();RainSeen=-1;WalkedAt=FVector2D::ZeroVector;WalkedNight=0;bWalkedTruck=false;}
  S47J::FObj Save() const; // null when there is nothing
  void Load(const S47J::FObj& Saved);
  static bool SelfTest(TArray<FString>& Lines);
