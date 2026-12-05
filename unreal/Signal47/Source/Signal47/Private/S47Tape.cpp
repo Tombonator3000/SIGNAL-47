@@ -165,14 +165,36 @@ void FS47Tape::Stop()
 	Life.Reset();
 }
 
+namespace S47TapeLocal
+{
+	TAutoConsoleVariable<int32> CvTapeLive(TEXT("s47.save.TapeLive"), 1, TEXT("N-61: a recording that is running when the game is saved (leaving a building, the autosave) is kept in the save as a finished take as long as it was; Continue finds it among the tapes. 0 = as before: only finished tapes are saved, the running one is lost."), ECVF_Default);
+}
+bool FS47Tape::LiveOn() { return S47TapeLocal::CvTapeLive.GetValueOnAnyThread() != 0; }
+
 S47J::FObj FS47Tape::Save() const
 {
 	auto O = S47J::New();
 	if (!bCarried && Kept.IsEmpty()) return O;
+	// N-61 (s47.save.TapeLive): the take that is running goes in as a finished one, as long as it is so far
+	TArray<FTake> Out = Kept;
+	int32 NextOut = Next;
+	if (bRec && LiveOn())
+	{
+		FTake Live = Rec;
+		Live.Seconds = float(FMath::Min(FMath::Max(RecT, double(HoleEnd)), double(SideSeconds)));
+		if (BestSense > 0) { Live.Odd = OddSound(BestSource); Live.OddGain = float(FMath::Clamp(BestSense, .15, .6)); Live.OddKind = BestKind; }
+		else { Live.Odd.Empty(); Live.OddAt = -1; Live.OddKind.Empty(); }
+		if (Live.Seconds >= 2 && Live.N > 0)
+		{
+			Out.Add(Live); NextOut = FMath::Max(Next, Live.N + 1);
+			while (Out.Num() > MostTakes) Out.RemoveAt(0);
+			UE_LOG(LogS47Tape, Display, TEXT("S47: tape %d saved while running: %.0f s, %d sounds"), Live.N, Live.Seconds, Live.Sounds.Num());
+		}
+	}
 	S47J::Set(O, TEXT("carried"), bCarried);
-	S47J::Set(O, TEXT("next"), Next);
+	S47J::Set(O, TEXT("next"), NextOut);
 	TArray<TSharedPtr<FJsonValue>> List;
-	for (const FTake& Tk : Kept)
+	for (const FTake& Tk : Out)
 	{
 		auto E = S47J::New();
 		S47J::Set(E, TEXT("n"), Tk.N); S47J::Set(E, TEXT("day"), Tk.Day); S47J::Set(E, TEXT("clock"), Tk.Clock); S47J::Set(E, TEXT("where"), Tk.Where);
@@ -680,6 +702,16 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 			FS47Tape Back(nullptr); Back.Begin(S47J::Read(S47J::Write(Odd.Save())));
 			Check(Old.Kept.Num() == 1 && Old.Kept[0].OddKind.IsEmpty() && S47TapeLocal::AlienOf(Old.Kept[0]) == -1 && Back.Kept.Num() == 1 && Back.Kept[0].OddKind.IsEmpty(),
 				TEXT("EVIDENCE-DOSSIER slice 2: a tape from before has no kind and plays as it did; no kind is kept without something odd on it"));
+		}
+		{ // N-61 (s47.save.TapeLive): a take running when the game is saved comes back as a tape as long as it was
+			FS47Tape Run(nullptr); Run.bCarried = true; Run.Next = 4; Run.bRec = true; Run.RecT = 37.5; Run.Rec.N = 4; Run.Rec.Where = TEXT("the windmill");
+			{ FSound C; C.At = 20.f; C.Name = TEXT("dog0"); C.Gain = .3f; Run.Rec.Sounds.Add(C); }
+			FS47Tape Back(nullptr); Back.Begin(S47J::Read(S47J::Write(Run.Save())));
+			FS47Tape Short(nullptr); Short.bCarried = true; Short.Next = 5; Short.bRec = true; Short.RecT = 1; Short.Rec.N = 5;
+			FS47Tape Back2(nullptr); Back2.Begin(S47J::Read(S47J::Write(Short.Save())));
+			Check(Run.bRec && Back.Kept.Num() == 1 && Back.Kept[0].N == 4 && FMath::IsNearlyEqual(Back.Kept[0].Seconds, 37.5f) && Back.Kept[0].Sounds.Num() == 1 && Back.Next == 5 && !Back.Recording()
+				&& Back2.Kept.Num() == 0 && Back2.Next == 5,
+				TEXT("N-61: a recording running at the save is a tape as long as it was after Continue; under 2 s is not kept"));
 		}
 		FS47Tape Cn(nullptr);
 		Cn.Begin(nullptr);

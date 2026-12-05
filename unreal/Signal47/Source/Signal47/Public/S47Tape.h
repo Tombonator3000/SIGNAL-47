@@ -83,6 +83,8 @@ public:
  static bool Unheard(double Sense,double Level);
  // What it sounds like on the tape, from the kind of thing it was: a buffer the game has. Never words.
  static FString OddSound(const FString& SourceId);
+ // N-61 (s47.save.TapeLive): a running take is saved as a finished one. 0: only finished tapes.
+ static bool LiveOn();
  static FString OddWords(const FString& Sound);
  // EVIDENCE-DOSSIER slice 2: the words for a known one's signature (the table's TAPE column, as heard); else OddWords(Sound).
  static FString OddWordsOf(const FString& Sound,const FString& KindId);
