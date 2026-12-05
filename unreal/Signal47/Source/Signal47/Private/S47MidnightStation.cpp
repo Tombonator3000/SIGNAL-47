@@ -499,18 +499,7 @@ struct FS47MidnightStation::FState
 	}
 	bool VisibleHit(const FVector& From,const FVector& To,FHitResult& Hit,bool bRequireClearPath=false) const
 	{
-		FCollisionQueryParams Q(SCENE_QUERY_STAT(MidnightVisibleSurface),true,M->Player.Get());
-		for(int32 I=0;I<16;++I)
-		{
-			if(!M->Web->GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)) return false;
-			auto* C=Hit.GetComponent();
-			if(!C) return false;
-			const int32 Node=M->Web->NodeOf(C);
-			if(!Hit.bStartPenetrating && C->IsVisible() && !C->bHiddenInGame &&
-				(Node<0 || FS47Obj(M->Web.Get(),Node).Shown())) return true;
-			Q.AddIgnoredComponent(C);
-		}
-		return bRequireClearPath;
+		return FS47MidnightStation::VisibleSurface(M,From,To,Hit,bRequireClearPath);
 	}
 	FVector Aim(const FMark& P) const
 	{
@@ -1715,6 +1704,21 @@ void FS47MidnightStation::Start()
 		D->SetWorldLocationAndRotation(S47Three::ToUE(S.Aim(Marks[3])),FRotator(-90,22,0));
 		S.Stain=D;
 	}
+}
+bool FS47MidnightStation::VisibleSurface(US47Main* M,const FVector& From,const FVector& To,FHitResult& Hit,bool bRequireClearPath)
+{
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(MidnightVisibleSurface),true,M->Player.Get());
+	for(int32 I=0;I<16;++I)
+	{
+		if(!M->Web->GetWorld()->LineTraceSingleByChannel(Hit,From,To,ECC_Visibility,Q)) return false;
+		auto* C=Hit.GetComponent();
+		if(!C) return false;
+		const int32 Node=M->Web->NodeOf(C);
+		if(!Hit.bStartPenetrating && C->IsVisible() && !C->bHiddenInGame &&
+			(Node<0 || FS47Obj(M->Web.Get(),Node).Shown())) return true;
+		Q.AddIgnoredComponent(C);
+	}
+	return bRequireClearPath;
 }
 void FS47MidnightStation::Stop() { if(State) State->TearDown(); }
 void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47MapPacket Packet,int32 ShelfRequest)

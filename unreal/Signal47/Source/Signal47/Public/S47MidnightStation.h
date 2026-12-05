@@ -3,6 +3,7 @@
 
 class US47Main;
 class UPrimitiveComponent;
+struct FHitResult;
 class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
@@ -26,6 +27,7 @@ public:
 	bool Armed() const;
 	bool HandsFreeForCarrier() const;
 	void OpenAnimalTransferDoor();
+	static bool VisibleSurface(US47Main* M, const FVector& From, const FVector& To, FHitResult& Hit, bool bRequireClearPath=false);
 	bool HasSidearm() const;
 	bool SelectBelt(bool bDraw);
 	int32 Rounds() const;

@@ -3,6 +3,7 @@
 
 #include "S47Audio.h"
 #include "S47Main.h"
+#include "S47MidnightStation.h"
 #include "S47Three.h"
 #include "S47ThreatNavigation.h"
 #include "S47UI.h"
@@ -59,7 +60,12 @@ FVector FS47MidnightPests::CarrierAt() const
 }
 FVector FS47MidnightPests::PenAt() const
 {
-	return {PenSpot.X,M->Player->GroundAt(PenSpot.X,PenSpot.Y,4.7)+.24,PenSpot.Y};
+	return {PenSpot.X,PenSurface+.24,PenSpot.Y};
+}
+FVector FS47MidnightPests::PenLatch() const
+{
+	// The transfer opening faces the shop. Aim at its top rail from the foot of the ramp.
+	return PenAt()+FVector(-.36,.225,0.);
 }
 void FS47MidnightPests::SetUpFixtures()
 {
@@ -101,7 +107,15 @@ void FS47MidnightPests::SetUpFixtures()
 		}
 		return Root;
 	};
+	// The movement floor on the approach and the visible apron beneath the pen can differ.
+	PenSurface=M->Player->GroundAt(PenSpot.X,PenSpot.Y,4.7);
+	FHitResult Surface;
+	if(FS47MidnightStation::VisibleSurface(M,S47Three::ToUE(PenSpot.X,6.6,PenSpot.Y),
+		S47Three::ToUE(PenSpot.X,3.,PenSpot.Y),Surface) && Surface.ImpactNormal.Z>.6)
+		PenSurface=Surface.ImpactPoint.Z/100.;
 	Carrier=MakeCage(CarrierAt(),false); Pen=MakeCage(PenAt(),true);
+	UE_LOG(LogTemp,Display,TEXT("Caliche animal control: transfer pen on %s at %.3f m, latch %s"),
+		*GetNameSafe(Surface.GetComponent()),PenSurface,*PenLatch().ToCompactString());
 	auto* Type=Part<UTextRenderComponent>(Web,Pen.Get()); Parts.Add(Type); PenCount=Type;
 	Type->SetRelativeLocationAndRotation({-36.,0.,17.},FRotator(0,180,0));
 	Type->SetHorizontalAlignment(EHTA_Center); Type->SetWorldSize(5.2f); Type->SetTextRenderColor(FColor(244,225,162));
@@ -123,8 +137,7 @@ bool FS47MidnightPests::Focused(const FVector& At,double Range,double Width) con
 	const double Along=FVector::DotProduct(D,F);
 	if(Along<=0. || D.SizeSquared()>FMath::Square(Range*100.) || (D-Along*F).SizeSquared()>FMath::Square(Width*100.)) return false;
 	FHitResult Hit;
-	FCollisionQueryParams Query(SCENE_QUERY_STAT(CalicheAnimalControl),true,M->Player.Get());
-	return !M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Eye,WorldPoint,ECC_Visibility,Query)
+	return !FS47MidnightStation::VisibleSurface(M,Eye,WorldPoint,Hit,true)
 		|| Hit.Distance+15.>=D.Size();
 }
 
@@ -314,7 +327,7 @@ FString FS47MidnightPests::Prompt(bool HandsFree) const
 	if(Phase==EPhase::Briefed && Focused(CarrierAt(),2.65,.32))
 		return HandsFree ? TEXT("Pick up live carrier and start 60-second sweep") : TEXT("Put down what you are carrying first");
 	if(Phase!=EPhase::Active) return {};
-	if(Focused(PenAt(),2.9,.44))
+	if((Focused(PenLatch(),2.9,.44) || Focused(PenAt(),2.9,.44)))
 		return InHand.IsEmpty() ? TEXT("County transfer pen   /   carrier empty") : FString::Printf(TEXT("Transfer %d packrats to the county pen"),InHand.Num());
 	if(AimedRat()==INDEX_NONE) return {};
 	return InHand.Num()<Capacity ? FString::Printf(TEXT("Catch packrat   /   carrier %d of %d"),InHand.Num(),Capacity)
@@ -334,7 +347,7 @@ bool FS47MidnightPests::Use(bool HandsFree)
 		return true;
 	}
 	if(Phase!=EPhase::Active) return false;
-	if(Focused(PenAt(),2.9,.44)) { Unload(); return true; }
+	if((Focused(PenLatch(),2.9,.44) || Focused(PenAt(),2.9,.44))) { Unload(); return true; }
 	const int32 I=AimedRat();
 	if(I!=INDEX_NONE && InHand.Num()<Capacity)
 	{

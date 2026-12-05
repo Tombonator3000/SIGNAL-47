@@ -9,6 +9,7 @@
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
@@ -22,12 +23,29 @@ bool FS47MidnightPests::WalkProbe(bool bTimeout,double Dt,int32 TillNow)
 	static int32 Trips=0, LastCount=0, TillAtCall=0;
 	static double Began=0, Metres=0, NextUse=0, LastProgress=0;
 	static FVector2D LastPos, RouteGoal; static TArray<FVector2D> Path;
+	static bool PenPhoto=false, BlockPhoto=false;
+	static double MissingSince=0.;
 	static FKey Pressed; static int32 Wanted=INDEX_NONE;
 	if(Verified || Phase==EPhase::Off || Phase==EPhase::Waiting) return false;
 	auto* Walker=M->Player.Get(); auto* PC=Cast<APlayerController>(Walker->GetController());
 	if(!PC) return false;
 	const double Now=FPlatformTime::Seconds();
 	const FVector2D Here(Walker->Pos.X,Walker->Pos.Z);
+	auto Capture=[&](const TCHAR* File)
+	{
+		FString Dir; FParse::Value(FCommandLine::Get(),TEXT("S47MidnightShots="),Dir);
+		if(Dir.StartsWith(TEXT("/tmp/"))) FScreenshotRequest::RequestScreenshot(Dir/File,true,false);
+	};
+	auto DescribePen=[&]()
+	{
+		const FVector Eye=Walker->EyeUE(), Target=S47Three::ToUE(PenLatch()), Fwd=Walker->ForwardUE();
+		FHitResult Hit;
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(CalicheTransferProbe),true,Walker);
+		M->Web->GetWorld()->LineTraceSingleByChannel(Hit,Eye,Target,ECC_Visibility,Query);
+		UE_LOG(LogTemp,Display,TEXT("Caliche transfer probe: eye %s, latch %s, %.1f cm, dot %.3f, direct hit %s at %.1f cm, player prompt '%s'"),
+			*S47Three::ToThree(Eye).ToCompactString(),*PenLatch().ToCompactString(),FVector::Dist(Eye,Target),
+			FVector::DotProduct(Fwd,(Target-Eye).GetSafeNormal()),*GetNameSafe(Hit.GetComponent()),Hit.Distance,*M->Midnight->Prompt());
+	};
 	auto Failure=[&](const FString& Why)
 	{
 		Walker->TestMove.Reset(); Walker->bTestRun=false; Verified=true;
@@ -124,7 +142,20 @@ bool FS47MidnightPests::WalkProbe(bool bTimeout,double Dt,int32 TillNow)
 	if(InHand.Num()>=Capacity || (!InHand.IsEmpty() && (Collected+InHand.Num()>=Target || (bTimeout && Collected==0 && InHand.Num()>=4))))
 	{
 		Wanted=INDEX_NONE;
-		UseAt(PenAt(),{7984.86,2067.30},TEXT("Transfer ")); return true;
+		const FVector2D Stand(7984.86,2067.30);
+		if(FVector2D::Distance(Here,Stand)<=.27)
+		{
+			const bool Visible=M->Midnight->Prompt().StartsWith(TEXT("Transfer "));
+			if(Visible && !PenPhoto) { Capture(TEXT("county-transfer-pen.png")); PenPhoto=true; DescribePen(); }
+			if(!Visible)
+			{
+				if(MissingSince<=0.) MissingSince=Now;
+				if(!BlockPhoto && Now-MissingSince>1.) { Capture(TEXT("county-transfer-blocked.png")); BlockPhoto=true; DescribePen(); }
+			}
+			else MissingSince=0.;
+		}
+		else MissingSince=0.;
+		UseAt(PenLatch(),Stand,TEXT("Transfer ")); return true;
 	}
 	if(!Rats.IsValidIndex(Wanted) || Rats[Wanted].State!=ERat::Loose)
 	{

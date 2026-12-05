@@ -54,6 +54,8 @@ private:
 	FVector RatPosition(int32 I) const;
 	FVector CarrierAt() const;
 	FVector PenAt() const;
+	FVector PenLatch() const;
+	double PenSurface=4.7;
 	bool Focused(const FVector& At,double Range,double Width) const;
 	int32 AimedRat() const;
 	void SetUpFixtures();
