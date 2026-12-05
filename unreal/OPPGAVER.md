@@ -6,6 +6,8 @@
 
 Grunnlag d288 på `4ad22a7c4`. Fire eksisterende arbeidskopier. Kassabetjening og butikkgulv, kundesamtale og skranke-PC har hver sin eier i hovedkopien på `codex/caliche-kassavakt-1205`. Koordinator eier serviceklubb, integrasjon og spilleprøven. Leveringsagenten eier Unreal-køen.
 
+D289 installert kl. 22.05 fra `dfb8eabe5`. Sju pakkeprøver og installert selvtest besto. D286-pakkekopien er avviklet etter filkontroll. D287, d288, d289 og kontrollbevisene er beholdt. Målt ledig plass er 117,71 GB. Motorvinduet er frigitt.
+
 ## Caliche, kundekort og tretten vakter, 5. desember
 
 Grunnlag d287 på `172a212c3`. Hovedkopien på `codex/caliche-tretten-vakter-1205` deles av koordinator (kortleser og integrasjon), agent for kundesamtale og agent for vaktregi. Leveringsagenten eier Unreal-køen. Fire arbeidskopier. Ny prøve bruker eget tidskort på vakt 13.

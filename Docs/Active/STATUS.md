@@ -6,6 +6,12 @@ Dette er den samlede statusinngangen. [TODO](TODO.md) fører åpne oppgaver; [DE
 
 **Nettutgaven fjernet 18. november (Tom):** `web/` er ute av repoet. Lyd og bilder Unreal fortsatt importerer ligger nå i `unreal/AudioSource` og `unreal/ArtSource/ScreenArt`; se [DECISIONS](DECISIONS.md).
 
+## Caliche Night Shift i 0.9.289 (d289)
+
+Installert 5. desember kl. 22.05 fra `dfb8eabe5e8899d23a7a3c1db542656dd9c44765` på `codex/ufo-historie-runde11-20261128`. Kunden står synlig under samtalen. Spilleren kan undersøke fire kjennetegn og holde svarene opp mot fylkes-PC-en. Hele handlekurven ligger på disken. Hver vare går i posen før betaling på kassa. Etter et væpnet inngrep kan spilleren bære ut ødelagte varer og vaske gulvet. Fem messingsjetonger gir ett forsøk på serviceklubbens premiehjul.
+
+Sju isolerte ruter i Linux-pakken besto. Kassaprøven kontrollerte gjentatt spørsmål, tidlig betaling, salg, sjetonger og premie ved neste innstempling. De øvrige prøvde inngrep og rengjøring, jakt, strømbrudd, siste vakt og begge svar på fylkesmeldingen. Installert selvtest besto 10579 sjekker. Filkontrollen fant 328 uendrede filer i spillerens Saved. [Modus og vaktforløp](../Design/World/CalicheNightShift/README.md).
+
 ## Caliche Night Shift i 0.9.288 (d288)
 
 Installert 5. desember kl. 20.18 fra `90dd467e0` på `codex/ufo-historie-runde11-20261128`. Bonusvalget **CALICHE NIGHT SHIFT** åpner en kontrakt på tretten vakter. Kortleser, åtte modellportretter, direkte kundekontroll, UV-segl og oppslag på fylkes-PC knytter den enkelte kunden til en etterprøvbar avgjørelse. Tavla viser nattas betalte arbeid. Et svar om Elena på vakt 12 bestemmer hvem som kommer til verkstedporten på vakt 13. Ved daggry venter skyssen ved pumpa nærmest veien. [Spillerforløp og referanseopptak](../Design/World/CalicheNightShift/README.md).
