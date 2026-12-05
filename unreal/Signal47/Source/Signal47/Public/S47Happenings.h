@@ -325,6 +325,14 @@ public:
  float BodyExcess(double Since) const;
  // N-64: the OPS chair and the cot over the station, the morning after a taking; Which is the place the foot is at (empty: none).
  float BodyPlaces(const FVector& Foot,FString& Which) const;
+ // N-70 (s47.hive.SurveyCopy): the counter's tick over a stone laid on a point of the player's own survey (S47Geiger::StoneDose, FS47Places::SurveyTick)
+ // at the player's feet; sound only. CleanDose: Dose without the body's excess and without this: what a survey point, a level, a payment and a
+ // finding read. SurveyWalk: the walk kept at a place (FS47Places lays the stones on it).
+ float StoneTick() const;
+ float CleanDose() const;
+ const FS47GeigerSurvey::FWalk* SurveyWalk(const FString& Id) const{return Survey.WalkFor(Id);}
+ // F10: a survey of 14 readings kept at the first land place, walked on night 9, so that night 10 shows it in stones.
+ bool DevSurveyCopy(FString& OutPlace,FVector2D& OutWorld);
  // D45-20261110 (F10): the ring's coals as they are now (shown, heat, smoke and how it is drawn, crackle), and the ring made Hours older.
  bool DevEmbers(FString& Out) const;
  bool DevAgeRing(double Hours);

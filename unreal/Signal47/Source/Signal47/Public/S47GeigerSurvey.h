@@ -22,6 +22,10 @@
 //    HalfLifeH (BodyDose); after the first hour only when the counter is held still to the body (never over the whole land), and
 //    the OPS chair and the cot read over the station the same way, the morning after a taking. 0: SleeveDose, the hour, as before.
 // 6. A carcass: a little over (S47Happenings' own Add).
+// 7. N-70 (s47.hive.SurveyCopy, default 1): a survey kept ("walks", at most MaxWalkPlaces places, MaxWalkPts points each, to 0.1 m) is what
+//    S47Hive's SignSurvey lays out in small stones on a later night; held over one the counter ticks a little (StoneDose, within StoneReachM).
+//    Those ticks are the counter's sound and nothing else: a survey point, the station background, a hotspot, a level or a payment reads
+//    the dose without them (FS47Happenings::StoneTick, as without the body's excess). 0: no walk kept, no stone, no tick.
 //
 // Saved as FS47Happenings' "geiger": { "station"?, "stationAt"?, "hots"?: [ { "key","place","title","night","x","z","cpm" } ],
 //   "sleeveFrom"?, "sleeveKey"?, "sleeveAt"?, "frag"?, "fragFrom"? }. Optional: a save without it has no survey kept.
@@ -29,6 +33,10 @@ namespace S47Geiger
 {
  inline constexpr double StepM=3,HotM=3,PlaceM=150,HalfLifeH=48,SleeveFor=3600,SleeveKeep=8*3600,BodyFor=78*3600,BodyTaper=12*3600,StationHoldS=8,SleeveHoldS=3;
  inline constexpr int32 MinReadings=6,MaxReadings=40;
+ inline constexpr int32 MaxWalkPlaces=6,MaxWalkPts=40; // N-70
+ inline constexpr double StoneReachM=.6;inline constexpr float StoneTickMax=.05f;
+ // N-70: what the counter ticks over a stone laid on a measured point, DistM from it: a little over background, nothing at StoneReachM.
+ SIGNAL47_API float StoneDose(double DistM);
  // Counts a second at a dose (the sound's and the dial's: S47Hap::GeigerCps is this).
  SIGNAL47_API double Cps(float Dose);
  // A count over CountS seconds told as counts a minute: a Poisson draw, so never twice the same.
@@ -88,12 +96,19 @@ public:
  bool Ready() const;
  // Over: the notebook's line (empty when not Ready), and the hotspot, when it climbed clearly, kept (OutHot). The survey is cleared.
  // StationCpm: the station's background (<= 0: not known). Marks: what the line may name.
- FString Close(int32 StationCpm,const TArray<FMark>& Marks,FHot* OutHot);
+ // bKeepWalk (N-70): a survey that is Ready is kept as a walk (LastWalkPlace/LastWalkNight/EvictedPlace say what changed; read at once).
+ FString Close(int32 StationCpm,const TArray<FMark>& Marks,FHot* OutHot,bool bKeepWalk=false);
  void Drop(){PlaceId.Empty();Now.Reset();}
  // The line for a set of readings, pure (Close's words). bOutClimbed: a hotspot clear of the rest.
  static FString Line(const FString& Title,double CX,double CZ,const TArray<FReading>& Readings,int32 StationCpm,const TArray<FMark>& Marks,int32& OutBest,bool& bOutClimbed);
 
  // ---- kept ----
+ // N-70: the walk of a survey at a place: where each reading was taken, road-local, to 0.1 m. One per place (the latest), six places.
+ struct FWalk{FString Place,Title;int32 Night=0;TArray<FVector2D> Pts;};
+ const FWalk* WalkFor(const FString& Place) const;
+ const TArray<FWalk>& Walks() const{return Kept2;}
+ FString LastWalkPlace,EvictedPlace;int32 LastWalkNight=0; // set by Close(.., true) (and cleared at its start)
+ void KeepWalk(const FWalk& W);
  const FHot* HotNear(double X,double Z,int32 Night,double Within=S47Geiger::HotM) const; // that night or the one before
  const TArray<FHot>& Hots() const{return Kept;}
  void Keep(const FHot& H);
@@ -111,4 +126,5 @@ private:
  FString PlaceId,Title;double CentreX=0,CentreZ=0;int32 SurveyNight=0;
  TArray<FReading> Now;
  TArray<FHot> Kept;
+ TArray<FWalk> Kept2;
 };
