@@ -21,6 +21,7 @@
 #include "S47GameStyle.h"
 #include "S47Hive.h"
 #include "S47Dread30.h"
+#include "S47Cryptid.h"
 #include "S47DreadBlink.h"
 #include "S47FarmSite.h"
 #include "S47TakenWake.h"
@@ -124,6 +125,7 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  bExact47=S47J::Bool(Saved,TEXT("exact47"));
  NearGaps=FMath::Clamp(S47J::Int(Saved,TEXT("nearGaps")),0,NearGapMost);bNearArmedWas=false; // DREAD-QUIET-20261202 (optional)
  Blinks=FMath::Clamp(S47J::Int(Saved,TEXT("blinks")),0,FS47DreadBlink::Most); // BLACK-MOMENT-20261204 (optional)
+ RingNight=FMath::Max(0,S47J::Int(Saved,TEXT("ringNight")));RingN=FMath::Clamp(S47J::Int(Saved,TEXT("ringN")),0,S47TakenWake::RingBackMost);RingQuiet=RingCool=0; // N-63 (optional)
  if(!Blink.IsValid())Blink=MakeShared<FS47DreadBlink>(M);
  Ahead=FAhead();AheadTry=0;AheadWeek=FMath::Max(0,S47J::Int(Saved,TEXT("aheadWeek")));
  if(const S47J::FObj A=S47J::Obj(Saved,TEXT("ahead")))
@@ -171,6 +173,7 @@ S47J::FObj FS47Aftermath::Save() const
  if(bExact47)S47J::Set(O,TEXT("exact47"),true);
  if(NearGaps>0)S47J::Set(O,TEXT("nearGaps"),NearGaps);
  if(Blinks>0)S47J::Set(O,TEXT("blinks"),Blinks); // BLACK-MOMENT-20261204
+ if(RingNight>0&&RingN>0){S47J::Set(O,TEXT("ringNight"),RingNight);S47J::Set(O,TEXT("ringN"),RingN);} // N-63
  if(AheadWeek>0)S47J::Set(O,TEXT("aheadWeek"),AheadWeek);
  if(Ahead.Night>0){const auto A=S47J::New();S47J::Set(A,TEXT("night"),Ahead.Night);S47J::Set(A,TEXT("act"),Ahead.Act);S47J::Set(A,TEXT("place"),Ahead.PlaceId);S47J::Set(A,TEXT("title"),Ahead.Title);S47J::Set(O,TEXT("ahead"),A);}
  {const auto L=Lift.Save();if(L->Values.Num()>0)S47J::Set(O,TEXT("lift"),L);}
@@ -225,6 +228,7 @@ void FS47Aftermath::Step(double Dt)
  StepTape();       // DREAD-HOLE-20261202 (s47.dread.GapTape)
  StepAhead(Clock); // DREAD-HOLE-20261202 (s47.dread.AheadNote)
  StepNearGap(Clock); // DREAD-QUIET-20261202 (s47.dread.NearGap)
+ StepRing(Dt,Clock); // N-63 (s47.body.RingBack)
  if(Blink.IsValid())Blink->Step(Dt); // BLACK-MOMENT-20261204 (s47.dread.Blink)
  if(FS47TakenGlimpse* G=FS47TakenGlimpse::Of(M))G->StepChair(Dt); // DREAD-HOLE-20261202 (s47.dread.EmptyChair)
 }
@@ -233,6 +237,35 @@ FString FS47Aftermath::EchoLine(double SafeClock)
 {
  const int32 S=int32(FMath::Fmod(FMath::Max(0.,SafeClock),AftermathDay));
  return FString::Printf(TEXT("%02d:%02d again. Last night is gone from there on."),S/3600,(S/60)%60);
+}
+
+// N-63: in the silence of the next two nights the ringing from the waking comes back: 4 s, half the level, at most three a night. Silence is dead
+// air, a cryptid's hush, or (for 20 s) a quiet night at SARO with the radio off and nobody talking. Not in a menu, a take or the first shift.
+void FS47Aftermath::StepRing(double Dt,double Clock)
+{
+ if(!M||!IsValid(M->Audio)||!S47TakenWake::RingBackOn()||!M->Freeform||!FMath::IsFinite(Clock))return;
+ const int32 Night=FS47FreeformSession::NightOf(Clock),Taken=TakenOn();
+ if(RingNight!=Night){RingNight=Night;RingN=0;}
+ if(RingCool>0)RingCool-=Dt;
+ if(Taken<=0||Night<=Taken||Night>Taken+2){RingQuiet=0;return;}
+ const bool bBusy=M->ModalOpen()||M->bPausedByMenu||M->Freeform->InTutorial()||(M->Freeform->Taken&&M->Freeform->Taken->Busy());
+ US47Audio* A=M->Audio;
+ const bool bHush=A->InDeadAir()||S47Cryptid::Hush();
+ const bool bSaro=!bHush&&M->Freeform->AtSaroNow()&&!A->RadioOn()&&!A->SpeechNow();
+ if(bBusy||(!bHush&&!bSaro)){RingQuiet=0;return;}
+ RingQuiet+=Dt;
+ if(RingQuiet<(bHush?3.:20.)||RingCool>0||!S47TakenWake::RingBackDue(Taken,Night,true,RingN))return;
+ S47TakenWake::Ring(M,S47TakenWake::RingBackGain(),S47TakenWake::RingBackSeconds());
+ ++RingN;RingQuiet=0;RingCool=90.;M->RequestAutosave();
+ UE_LOG(LogTemp,Display,TEXT("S47: body: the ringing again (night %d, %d of %d)"),Night,RingN,S47TakenWake::RingBackMost);
+}
+
+void FS47Aftermath::DevRingBack()
+{
+ if(!M||!M->Freeform)return;
+ const double Clock=M->Freeform->Clock();
+ LastTaken=FMath::Max(1.,Clock-AftermathDay);RingNight=FS47FreeformSession::NightOf(Clock);RingN=0;RingCool=0;RingQuiet=100;
+ if(IsValid(M->Audio))M->Audio->DeadAir(8.);
 }
 
 int32 FS47Aftermath::TakenOn() const{return LastTaken>0?FS47FreeformSession::NightOf(LastTaken):0;}
@@ -703,6 +736,13 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
    TEXT("BLACK-MOMENT: the black moment stands the OPS clock, keeps its hole as a near gap with its own words, and both and the count survive a Continue"));
   FS47Aftermath Old(nullptr);Old.Begin(S47J::FObj());
   Check(Old.BlinksHad()==0&&Old.Save()->Values.Num()==0,TEXT("BLACK-MOMENT: an older save has no black moment and saves nothing new"));
+  {
+   // N-63: the count of rings tonight survives a Continue; an older save has none.
+   const auto R=S47J::New();S47J::Set(R,TEXT("lastTaken"),3*3600.);S47J::Set(R,TEXT("ringNight"),11);S47J::Set(R,TEXT("ringN"),2);
+   FS47Aftermath RA(nullptr);RA.Begin(R);FS47Aftermath RB(nullptr);RB.Begin(S47J::Read(S47J::Write(RA.Save())));
+   Check(RA.RingBacksTonight(11)==2&&RA.RingBacksTonight(12)==0&&RB.RingBacksTonight(11)==2&&S47J::Write(RA.Save())==S47J::Write(RB.Save()),TEXT("N-63: the rings heard tonight survive a Continue, and count only for their own night"));
+   FS47Aftermath RZ(nullptr);RZ.Begin(S47J::FObj());Check(RZ.RingBacksTonight(11)==0&&RZ.Save()->Values.Num()==0,TEXT("N-63: an older save has no ring count and saves nothing new"));
+  }
   A.KeepBlink(Safe,Safe);
   Check(A.Gaps().Num()==1,TEXT("BLACK-MOMENT: a hole of no length is never kept"));
   OK&=FS47DreadBlink::SelfTest(Lines);

@@ -120,6 +120,11 @@ public:
  int32 BlinksHad() const{return Blinks;}
  void NoteBlink(){++Blinks;}
  FS47DreadBlink* DreadBlink() const{return Blink.Get();}
+ // ---- N-63 (s47.body.RingBack, S47TakenWake.h) ----
+ // The nights after a taking, the ringing comes back in silence. The count tonight is saved ("ringNight", "ringN"); this is
+ // the count for this night (0 when it is another night's).
+ int32 RingBacksTonight(int32 Night) const{return RingNight==Night?RingN:0;}
+ void DevRingBack();
  // ---- live ----
  void KeepGap(const FGap& Gap);
  // A clock set beside the watch: the OPS clock that showed Shown, a cassette (its N), a frame dated FrameClock. True: a gap was written.
@@ -142,6 +147,8 @@ private:
  int32 NearGaps=0;bool bNearArmedWas=false; // DREAD-QUIET-20261202
  int32 Blinks=0;TSharedPtr<FS47DreadBlink> Blink; // BLACK-MOMENT-20261204
  void StepNearGap(double Clock);
+ void StepRing(double Dt,double Clock);
+ int32 RingNight=0,RingN=0;double RingQuiet=0,RingCool=0; // N-63 (the last two are not saved)
 
  US47Main* M=nullptr;
  double PcAt=-1,PcUntil=0,LogOn=0;

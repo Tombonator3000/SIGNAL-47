@@ -1046,6 +1046,13 @@ void FS47DevFreeform::StartFieldTest(int32 Test)
 void FS47DevFreeform::AddAfter(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Afterwards and leads");
+ E.AddFreeform(G,TEXT("The ringing comes back (N-63)"),TEXT("Taken last night, dead air now: within 3 s the high ringing again, 4 s, softer; log \"S47: body: the ringing again\""),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47TakenWake::RingBackOn()){Tell(false,TEXT("s47.body.RingBack is 0"));return;}
+  F->Aftermath->DevRingBack();
+  Tell(true,TEXT("Dead air for 8 s: the ringing comes back in the quiet, softer, about four seconds."),6);
+ });
  for(int32 Who=0;Who<3;++Who)
   E.AddFreeform(G,FString::Printf(TEXT("After being taken by the %s"),TakerNames[Who]),TEXT("OPS clock stuck for a day; a line in your notes you did not write (none for Roswell)"),[this,Who]
   {
