@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "S47Json.h"
+#include "S47Dossier.h"
 
 class US47Main;
 struct FS47Doc;
@@ -21,7 +22,7 @@ namespace S47DreadPrinter
 	constexpr int32 FirstNight = 29, LastNight = 30;
 	constexpr double FromHour = 22, NearPrinterM = 9;
 
-	struct FEntry { int32 Night = 0; double Clock = -1; FString Tag; }; // Clock: the game's clock (FS47FreeformSession::Clock)
+	struct FEntry { int32 Night = 0; double Clock = -1; FString Tag; bool bSubject = false; }; // bSubject (N-77): a study row, CLASS SUBJECT // Clock: the game's clock (FS47FreeformSession::Clock)
 	struct FState
 	{
 		TArray<FEntry> Log;
@@ -56,7 +57,7 @@ namespace S47DreadPrinter
 	SIGNAL47_API FString ClockText(double SecOfDay);              // "23:14:08"
 	// The rows: the log by the clock, the range closing toward 0 (-38 at the first); with bAhead one more row at AheadClock, -0 LY,
 	// UNCLASSIFIED. Day1: the calendar date of the game's day 1 (FS47FreeformSession::DateOfDay(1)).
-	SIGNAL47_API TArray<FString> Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock);
+	SIGNAL47_API TArray<FString> Rows(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, bool bAheadSubject = false, bool bSkip47 = false);
 	SIGNAL47_API FString SheetText(const TArray<FString>& Rows);
 	// N-10: the log with the last seen thing as a row of its own (its tag and OBSERVED), at the minute the player saw it, when it falls
 	// within the sheet (Clock <= UpTo) and the switch is on. Pure.
@@ -65,7 +66,7 @@ namespace S47DreadPrinter
 	// HIVE-MARK-20261203 (s47.hive.Mark; TOTAL-PAKKE.md 2.4 E, W5): the sheet with the mark in its left margin: a dot by the rows of the
 	// nights the mark was shown (Shown), the CLASS by the row's week (INPUT ERROR weeks 1-2, blank week 3, -------- week 4), and the last
 	// row ahead (-0 LY UNCLASSIFIED) with all four. The player's month reads as the predecessor's row. Pure.
-	SIGNAL47_API FString MarkedSheet(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, TFunctionRef<bool(int32)> Shown);
+	SIGNAL47_API FString MarkedSheet(const TArray<FEntry>& Log, const FDateTime& Day1, bool bAhead, double AheadClock, TFunctionRef<bool(int32)> Shown, bool bAheadSubject = false, bool bSkip47 = false);
 	SIGNAL47_API bool PrintMay(bool bOn, int32 Night, double Hour, int32 Printed, bool bAtPrinter, bool bPower);
 	// Ledger rows not yet logged: append them at Now (bGuess: an older save's, at GuessClock).
 	SIGNAL47_API void Observe(FState& S, TConstArrayView<int32> DoneNights, TConstArrayView<FName> DoneBeats, double Now, bool bGuess, int32 Seed);
@@ -113,4 +114,22 @@ namespace S47DreadPrinter
 	SIGNAL47_API void NoteRecord(US47Main* M, const FString& Id, const FString& Title, const FString& Text);
 	SIGNAL47_API FString DevNotesPrint(US47Main* M); // F10: type back the last record now (one sampled if none); "" or why not
 	SIGNAL47_API bool NotesSelfTest(TArray<FString>& Lines);
+
+	// ---------- N-77: the month's sheet reads the study log (s47.dread.PrinterSubject 1; TEMA: the phenomenon investigating you) ----------
+	// On the sheets of nights 29 and 30 and on OPS SHOW EXCEPTIONS every entry of the study log (S47UfoTropes::Studies, N-74; the newest
+	// SubjectMost up to the sheet's minute) is a row of its own at its own minute, merged with the ledger's by the clock: CLASS says
+	// SUBJECT in place of INPUT ERROR and the tag is the machine's word for the kind (OPERATOR LAMP, ROUTE, MARK, NOTES, READINGS,
+	// POSITION, FIX, REPORT). The range closes row by row as before. Night 30's row ahead (-0 LY) says SUBJECT when the operator's file
+	// is at HABITS, else UNCLASSIFIED as before. A minute or a second of 47 is printed as 48 on the study rows and on the row ahead.
+	// Nothing is stored: the rows are read from the study log each time (so they survive Continue with it). 0: the sheets as before.
+	constexpr int32 SubjectMost = 12;
+	SIGNAL47_API bool SubjectOn(); // s47.dread.PrinterSubject
+	SIGNAL47_API FString SubjectTag(S47Dossier::EStudy Kind);                       // "OPERATOR LAMP"; empty for none
+	SIGNAL47_API FString ClockText48(double SecOfDay);                              // ClockText with a minute or a second of 47 printed as 48
+	// pure: the newest SubjectMost entries (Clock 0 to UpTo) as rows, the oldest first; none with bOn false
+	SIGNAL47_API TArray<FEntry> SubjectEntries(const TArray<S47Dossier::FStudy>& Studies, double UpTo, bool bOn);
+	SIGNAL47_API TArray<FEntry> WithSubject(const TArray<FEntry>& Log, const TArray<S47Dossier::FStudy>& Studies, double UpTo, bool bOn); // pure: Log plus those rows
+	SIGNAL47_API bool SubjectAhead(bool bOn, S47Dossier::EStage Stage);              // pure: the row ahead says SUBJECT (HABITS only)
+	SIGNAL47_API FString DevMonthPrint(US47Main* M);                                // F10: the month's sheet now with the study rows; "" or why not
+	SIGNAL47_API bool SubjectSelfTest(TArray<FString>& Lines);
 }

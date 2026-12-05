@@ -2236,6 +2236,12 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
   const FString Why=S47DreadPrinter::DevNotesPrint(M);
   Tell(Why.IsEmpty(),Why.IsEmpty()?FString(TEXT("The printer ran by itself. Go to the printer by RX bank 3 and tear off the sheet.")):Why,6);
  });
+ // N-77 (s47.dread.PrinterSubject): the month's sheet now, with the study log's rows (run a Study line above first); then tear it off at the printer
+ E.AddFreeform(K,TEXT("printer: the month, with you as the subject"),TEXT("now, any night or hour: the control room printer holds the month's sheet with one row per study-log entry (CLASS SUBJECT, OPERATOR LAMP/ROUTE/MARK ...); tear it off by RX bank 3; log 'S47: dread printer: F10, the month's sheet'"),[this]
+ {
+  const FString Why=S47DreadPrinter::DevMonthPrint(M);
+  Tell(Why.IsEmpty(),Why.IsEmpty()?FString(TEXT("The sheet waits in the printer. Go to RX bank 3 and tear it off.")):Why,6);
+ });
  E.AddFreeform(K,TEXT("Sleep on a cot, where you are"),TEXT("until morning; whatever comes by wakes you"),[SleepUntilMorning]{SleepUntilMorning(FS47FreeformSession::ERest::Field,TEXT("A night on the cot."));});
 }
 
