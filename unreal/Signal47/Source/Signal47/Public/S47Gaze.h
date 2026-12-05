@@ -116,6 +116,7 @@ namespace S47Gaze
 		EVerdict Verdict = EVerdict::Missed;
 		double Secs = 0, Dist = -1;
 		double EndedAt = -1; // PHOTO-GAZE-20261203: FPlatformTime::Seconds() at its end (a photograph just after may still make it seen)
+		double BeganAt = -1; // N-62: FPlatformTime::Seconds() at its Begin (a watch opened before a load is not that game's)
 	};
 	SIGNAL47_API FString LogLine(const FRecord& R); // "S47: gaze <id> <verdict> <secs>s dist <m>m"
 

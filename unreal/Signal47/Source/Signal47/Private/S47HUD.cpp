@@ -26,6 +26,7 @@
 #include "S47FeederLook.h"
 #include "S47AlienVoice.h"
 #include "S47CameraKit.h"
+#include "S47Body.h"
 #include "S47PlayLog.h"
 #include "S47LandWindmill.h"
 #include "S47LandLineShack.h"
@@ -489,6 +490,8 @@ void AS47HUD::Start()
 		bool bOk = S47Docs::SelfTest(Lines);
 		S47SelfTestStep(TEXT("S47AlienAgenda::SelfTest"));
 		bOk &= S47AlienAgenda::SelfTest(Lines); // ALIEN-AGENDA-20261124: the phases, the table, the crew and the cryptids, the trail (pure)
+		S47SelfTestStep(TEXT("S47Body::SelfTest"));
+		bOk &= S47Body::SelfTest(Lines); // N-62 HANDS-REMEMBER-20261205: the hands' floor after a taking or a near figure, coffee, sleep, the switch, the STEADY needle slower but reached, the finder (pure)
 		S47SelfTestStep(TEXT("S47Hive::SelfTest"));
 		bOk &= S47Hive::SelfTest(Lines); // HIVE-20261125: the catalog, thirty-night months for ten seeds and four ways of playing, the switch, the save, the journal, the learning (pure, bounded)
 		S47SelfTestStep(TEXT("S47Crosstalk::SelfTest"));

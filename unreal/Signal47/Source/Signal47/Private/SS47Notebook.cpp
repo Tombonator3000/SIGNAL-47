@@ -2,6 +2,7 @@
 #include "S47KnowledgePic.h"
 #include "S47Keys.h"
 #include "S47NotebookUnease.h"
+#include "S47Body.h"
 #include "S47UiSound.h"
 #include "S47Truck.h"
 #include "S47Gamepad.h"
@@ -1607,6 +1608,7 @@ void SS47Notebook::Build()
 {
 	using namespace S47Game;
 	GNbHandShake = Unease.IsValid() ? Unease->Shake : 0.f; // NOTEBOOK-NOW-20261122 (A16 b): the hand as unsteady as the week has made it
+	if (X.bFreeform) GNbHandShake = FMath::Max(GNbHandShake, S47Body::NotebookShake(S47Body::Shake())); // N-62 (s47.body.Aftershake): and as unsteady as a meeting has left it
 	if (Reading.IsValid() && Reading->bActive) Reading->Stop();
 	Reading.Reset();
 	Entries.Reset();
@@ -2400,6 +2402,7 @@ void SS47Notebook::BuildRight()
 {
 	using namespace S47Game;
 	GNbHandShake = Unease.IsValid() ? Unease->Shake : 0.f; // NOTEBOOK-NOW-20261122 (A16 b)
+	if (X.bFreeform) GNbHandShake = FMath::Max(GNbHandShake, S47Body::NotebookShake(S47Body::Shake())); // N-62 (s47.body.Aftershake): and as unsteady as a meeting has left it
 	const bool bLarge = UI.IsValid() && UI->bLargeText;
 	const int32 I = Chosen();
 	TArray<TTuple<FString, FString, TFunction<void()>>> Acts;

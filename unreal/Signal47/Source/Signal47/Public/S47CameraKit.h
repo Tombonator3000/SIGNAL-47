@@ -42,6 +42,9 @@ namespace S47CameraKit
  // How fast the aim turns at Zoom (1 at the standard lens, slower the longer), and the hand's shake (degrees of yaw and pitch at T).
  SIGNAL47_API double TurnScale(double Zoom);
  SIGNAL47_API FVector2D Shake(double Zoom, double T);
+ // N-62 (s47.body.Aftershake, S47Body.h): with the hands' floor after a meeting (Floor, 0 to S47Body::MostFloor) a tremor on top, at the
+ // standard lens too and more through the long one. Floor 0: exactly Shake(Zoom, T) as before. The two-argument one reads S47Body::Shake().
+ SIGNAL47_API FVector2D Shake(double Zoom, double T, double Floor);
  SIGNAL47_API int32 FocalMm(double Zoom);
  // The light rule of a print (FS47FreeformDirector::Photo): a body or mark must read above this mean; fast film and a flash lower it.
  SIGNAL47_API double DarkThreshold(bool bFastFilm, bool bFlashLit);

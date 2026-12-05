@@ -294,7 +294,7 @@ FString S47Gaze::PhotoLine(const FString& Id) { return FString::Printf(TEXT("S47
 S47Gaze::FRecord S47Gaze::FWatcher::Record() const
 {
 	FRecord R;
-	R.Id = Id; R.Kind = Kind; R.Place = Place; R.Night = Night; R.Verdict = Verdict(); R.Secs = Secs; R.Dist = Dist; R.EndedAt = EndedAt;
+	R.Id = Id; R.Kind = Kind; R.Place = Place; R.Night = Night; R.Verdict = Verdict(); R.Secs = Secs; R.Dist = Dist; R.EndedAt = EndedAt; R.BeganAt = BeganAt;
 	return R;
 }
 

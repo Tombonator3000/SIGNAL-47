@@ -39,6 +39,10 @@ namespace S47TakenWakeLocal
   TEXT("fast and slowing; the night silent, then the wind back with a gust. Existing sounds only (the audio graph's own oscillators, the scenario pack's ")
   TEXT("heartbeat, the gust). 0: as before."),ECVF_Default);
 
+ TAutoConsoleVariable<int32> CVarRingBack(TEXT("s47.body.RingBack"),1,
+  TEXT("N-63: 1 (default) the ringing from coming to after a taking comes back in the silence of the next two nights (dead air, a cryptid's hush, or a quiet night at SARO with the radio off): ")
+  TEXT("the same two tones at half the level for 4 s, at most three times a night, no text. Kept across a Continue. 0: never."),ECVF_Default);
+
  using EPlace=S47TakenWake::EPlace;
  // On the town's ground: within this many road metres of one of Caliche's places (S47EventPlaces, the Town trait).
  constexpr double TownWithinM=60;
@@ -48,6 +52,8 @@ namespace S47TakenWakeLocal
  constexpr double Lengths[4]={.6,.7,1.,1.25};
  // The ringing: its pitch (a little under five kilohertz, the second voice a hair above it for a slow waver), its level and how long.
  constexpr double RingHz=4700,RingWaver=1.0009,RingGain=.04,RingHold=2.8,RingSeconds=11;
+ // N-63: the ring coming back: half the level, 4 s.
+ constexpr double BackGain=.04,BackSaroGain=.03,BackSeconds=4;
  // The heart: beats from this far into the dark, fast to slow, louder to softer.
  constexpr int32 HeartBeats=9;
  constexpr double HeartFrom=.5,HeartFast=.72,HeartSlow=1.3;
@@ -287,28 +293,45 @@ bool S47TakenWake::Put(US47Main* M,const FWake& W)
  return true;
 }
 
+bool S47TakenWake::RingBackOn(){return S47TakenWakeLocal::CVarRingBack.GetValueOnGameThread()!=0;}
+double S47TakenWake::RingBackGain(bool bSaroQuiet){return bSaroQuiet?S47TakenWakeLocal::BackSaroGain:S47TakenWakeLocal::BackGain;}
+double S47TakenWake::RingBackSeconds(){return S47TakenWakeLocal::BackSeconds;}
+
+bool S47TakenWake::RingBackDue(int32 TakenNight,int32 Night,bool bQuiet,int32 CountTonight)
+{
+ return TakenNight>0&&bQuiet&&CountTonight>=0&&CountTonight<RingBackMost&&(Night==TakenNight+1||Night==TakenNight+2);
+}
+
+bool S47TakenWake::Ring(US47Main* M,double Gain,double Seconds)
+{
+ namespace L=S47TakenWakeLocal;
+ if(!M||!IsValid(M->Audio))return false;
+ US47Audio* A=M->Audio;
+ if(!A->Ctx.IsValid()||!A->SfxBus.IsValid()||A->SfxBus->Gain.Value()<.5)return false; // no bus, or muted or ducked: not heard, not counted
+ const TSharedRef<FS47AudioContext> Ctx=A->Ctx.ToSharedRef();
+ FS47AudioContext::FBatch Batch(*Ctx);
+ const double T=Ctx->CurrentTime()+.05;
+ const double Hold=Seconds==L::RingSeconds?L::RingHold:Seconds*L::RingHold/L::RingSeconds;
+ for(int32 I=0;I<2;++I)
+ {
+  const double Hz=I==0?L::RingHz:L::RingHz*L::RingWaver,K=Gain*(I==0?1.:.55);
+  auto O=Ctx->CreateOscillator();O->SetType(TEXT("sine"));
+  O->Frequency.SetValueAtTime(Hz,T);O->Frequency.LinearRampToValueAtTime(Hz*.97,T+Seconds);
+  auto G=Ctx->CreateGain();FS47AudioParam& V=G->Gain;
+  V.SetValueAtTime(0,T);V.LinearRampToValueAtTime(K,T+.6);V.SetValueAtTime(K,T+Hold);V.ExponentialRampToValueAtTime(K*.004,T+Seconds);V.LinearRampToValueAtTime(0,T+Seconds+.1);
+  O->Connect(G);G->Connect(A->SfxBus);
+  O->Start(T);O->Stop(T+Seconds+.2);
+ }
+ return true;
+}
+
 void S47TakenWake::ComeTo(US47Main* M,const FVector& Feet)
 {
  namespace L=S47TakenWakeLocal;
  if(!SoundOn()||!M||!IsValid(M->Audio))return;
  US47Audio* A=M->Audio;
  // The ringing in the ears: two sines a hair apart (a slow waver), up out of the dark, held, then falling away and a little lower.
- if(A->Ctx.IsValid()&&A->SfxBus.IsValid())
- {
-  const TSharedRef<FS47AudioContext> Ctx=A->Ctx.ToSharedRef();
-  FS47AudioContext::FBatch Batch(*Ctx);
-  const double T=Ctx->CurrentTime()+.05;
-  for(int32 I=0;I<2;++I)
-  {
-   const double Hz=I==0?L::RingHz:L::RingHz*L::RingWaver,K=L::RingGain*(I==0?1.:.55);
-   auto O=Ctx->CreateOscillator();O->SetType(TEXT("sine"));
-   O->Frequency.SetValueAtTime(Hz,T);O->Frequency.LinearRampToValueAtTime(Hz*.97,T+L::RingSeconds);
-   auto G=Ctx->CreateGain();FS47AudioParam& V=G->Gain;
-   V.SetValueAtTime(0,T);V.LinearRampToValueAtTime(K,T+.6);V.SetValueAtTime(K,T+L::RingHold);V.ExponentialRampToValueAtTime(K*.004,T+L::RingSeconds);V.LinearRampToValueAtTime(0,T+L::RingSeconds+.1);
-   O->Connect(G);G->Connect(A->SfxBus);
-   O->Start(T);O->Stop(T+L::RingSeconds+.2);
-  }
- }
+ Ring(M,L::RingGain,L::RingSeconds);
  // The heart, close: the scenario pack's double beat (or two low sines where this build has none), fast and slowing, softer as it slows.
  const FString Own=S47ScenSounds::Own(A,TEXT("scenHeartbeatPair"));
  for(int32 I=0;I<L::HeartBeats;++I)
@@ -331,6 +354,14 @@ bool S47TakenWake::SelfTest(TArray<FString>& Lines)
  const auto Check=[&](bool B,const FString& Why){bOk&=B;Lines.Add(FString::Printf(TEXT("%s taken wake: %s"),B?TEXT("PASS"):TEXT("FAIL"),*Why));};
  Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.TownWake"))&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.WeekLength"))&&IConsoleManager::Get().FindConsoleVariable(TEXT("s47.taken.WakeSound")),
   TEXT("s47.taken.TownWake, s47.taken.WeekLength and s47.taken.WakeSound are there"));
+ // N-63: the ring coming back.
+ {
+  bool bWin=true;for(int32 N=1;N<=40;++N)bWin&=RingBackDue(10,N,true,0)==(N==11||N==12);
+  Check(IConsoleManager::Get().FindConsoleVariable(TEXT("s47.body.RingBack"))&&bWin&&!RingBackDue(10,11,false,0)&&RingBackDue(10,11,true,RingBackMost-1)&&!RingBackDue(10,11,true,RingBackMost)&&!RingBackDue(0,1,true,0),
+   TEXT("N-63: the ring comes back only on the two nights after a taking, only in silence, at most three times a night, never without a taking"));
+  Check(RingBackGain(false)==.04&&RingBackGain(true)==.03&&RingBackGain(true)<RingBackGain(false)&&RingBackSeconds()==4.&&RingBackSeconds()<S47TakenWakeLocal::RingSeconds,TEXT("N-63: the ring back is shorter than the waking, softer at a quiet SARO's (0.04 in silence, 0.03 at a quiet SARO; the waking's own values are unchanged: 0.04, 11 s)"));
+  Check(S47TakenWakeLocal::RingGain==.04&&S47TakenWakeLocal::RingSeconds==11.&&S47TakenWakeLocal::RingHold==2.8&&S47TakenWakeLocal::RingHz==4700.,TEXT("N-63: coming to rings as before (the ring is shared, the old values stand)"));
+ }
  // The weeks.
  Check(WeekOf(1)==1&&WeekOf(7)==1&&WeekOf(8)==2&&WeekOf(14)==2&&WeekOf(15)==3&&WeekOf(22)==4&&WeekOf(0)==1&&WeekOf(-3)==1,TEXT("nights 1-7 are week 1, 8-14 week 2, 15-21 week 3, from 22 week 4"));
  // The length: week 2 short, week 3 as written, week 4 long; never shorter from one night to the next; the kinds keep their order.
