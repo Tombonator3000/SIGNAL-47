@@ -1,6 +1,7 @@
 // GATE-LIGHT-20261205: the light that follows the truck home and turns at SARO's gate, and night 15 when it does not (S47GateLight.h).
 #include "S47GateLight.h"
 #include "S47CraftBody.h"
+#include "S47Crosstalk.h"
 #include "S47Drive.h"
 #include "S47Figures.h"
 #include "S47Freeform.h"
@@ -91,6 +92,9 @@ namespace S47GateLightLocal
 		EForm FormTonight = EForm::None;
 	};
 	FRun& Run() { static FRun R; return R; }
+	// N-48 (s47.save.NightCaps): the nights given as the save had them, until the run of that game takes them
+	struct FCapsIn { bool bPending = false; int32 Seed = 0; TSet<int32> Done; };
+	FCapsIn& CapsIn() { static FCapsIn C; return C; }
 
 	uint32 Mix(int32 Seed, int32 Night, uint32 Salt)
 	{
@@ -398,6 +402,32 @@ const TCHAR* S47GateLight::FormName(EForm F)
 	}
 }
 
+S47J::FObj S47GateLight::Save()
+{
+	if (!S47Crosstalk::NightCapsOn()) return S47J::FObj();
+	const FRun& R = Run(); const FCapsIn& Ci = CapsIn();
+	const bool bPend = Ci.bPending;
+	const int32 Seed = bPend ? Ci.Seed : R.Seed;
+	TArray<int32> Nights = (bPend ? Ci.Done : R.Done).Array();
+	if ((!bPend && !R.bSeeded) || Nights.IsEmpty()) return S47J::FObj();
+	Nights.Sort();
+	TArray<double> D; for (const int32 N : Nights) D.Add(N);
+	S47J::FObj O = S47J::New();
+	S47J::Set(O, TEXT("seed"), Seed);
+	TArray<TSharedPtr<FJsonValue>> A; for (const double V : D) A.Add(MakeShared<FJsonValueNumber>(V));
+	O->SetArrayField(TEXT("done"), A);
+	return O;
+}
+void S47GateLight::Load(const S47J::FObj& O)
+{
+	FCapsIn& Ci = CapsIn();
+	Ci = FCapsIn();
+	if (!S47Crosstalk::NightCapsOn() || !O.IsValid() || !S47J::Has(O, TEXT("done"))) return; // (an older save has none: as before)
+	Ci.bPending = true; Ci.Seed = S47J::Int(O, TEXT("seed"));
+	for (const double V : S47J::Nums(O, TEXT("done"))) if (V >= 1 && V <= 99) Ci.Done.Add(int32(V));
+	Run().bSeeded = false; // (the next step takes the run up afresh, from this)
+}
+
 TArray<int32> S47GateLight::LearnNights(int32 Seed)
 {
 	int32 Pool[4] = { 9, 10, 11, 14 };
@@ -496,6 +526,9 @@ void S47GateLight::StepFrame(US47Main* M, double Dt)
 	{
 		if (A.Phase != EPhase::None) End(M, A, TEXT("another game (seed)"));
 		R = FRun(); R.Seed = Seed; R.bSeeded = true;
+		FCapsIn& Ci = CapsIn();
+		if (Ci.bPending && Ci.Seed == Seed && S47Crosstalk::NightCapsOn()) { R.Done = Ci.Done; UE_LOG(LogTemp, Display, TEXT("S47: gate light: %d nights given kept over Continue"), R.Done.Num()); }
+		Ci = FCapsIn();
 	}
 	// (a Continue, or a load: the clock went back; whatever stood is dropped)
 	if (R.LastClock >= 0 && Clock < R.LastClock - 1.) { if (A.Phase != EPhase::None) End(M, A, TEXT("the clock went back (Continue)")); R.bLast = false; R.ApproachFor = 0; }
@@ -759,6 +792,22 @@ bool S47GateLight::SelfTest(TArray<FString>& Lines)
 			FAsk Again = Ok; Again.Form = EForm::Break; Again.bWindowFree = S47SaroAnchors::Free(EAnchor::CtrlWindow, Sd, Nt); Again.bDoneTonight = false;
 			Check(bTaken && bWrongNight && bGiven && WhyNot(Again) == nullptr, TEXT("N-40: night 15's break lost before the light was shown gives saro:ctrl_window and the night back, so it can start once more"));
 			S47SaroAnchors::Load(AnchorsWas);
+		}
+		// N-48 (s47.save.NightCaps): the nights given survive a Continue; a save without the key loads as it was
+		{
+			const FRun RunWas = Run(); const FCapsIn CapsWas = CapsIn();
+			Run() = FRun(); CapsIn() = FCapsIn();
+			const bool bNone = !Save().IsValid();
+			Run().Seed = 4242; Run().bSeeded = true; Run().Done.Add(11); Run().Done.Add(15);
+			const S47J::FObj Kept = Save();
+			Run() = FRun(); CapsIn() = FCapsIn();
+			Load(Kept);
+			const bool bPend = CapsIn().bPending && CapsIn().Seed == 4242 && CapsIn().Done.Contains(11) && CapsIn().Done.Contains(15) && !Run().bSeeded;
+			const S47J::FObj Again = Save(); // (before the run is taken up, the load is saved as it came)
+			Load(S47J::FObj());
+			const bool bOld = !CapsIn().bPending;
+			Check(bNone && Kept.IsValid() && bPend && Again.IsValid() && S47J::Nums(Again, TEXT("done")).Num() == 2 && bOld, TEXT("N-48: night 11 and 15 given in the gate light's run are saved and loaded again; a save without the key changes nothing"));
+			Run() = RunWas; CapsIn() = CapsWas;
 		}
 	}
 	// 3. its place behind the truck, and its stand at the gate

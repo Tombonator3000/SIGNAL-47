@@ -122,6 +122,10 @@ namespace S47DreadArray
 	SIGNAL47_API bool Faced(const FString& Dish); // reads SKEWED now (switch on, aimed)
 	// N-10: the ArrayFaces beats the player noticed so far (0 when none); F10's test setter (replaces the count, lets night 30's dishes be put again)
 	SIGNAL47_API int32 FinaleTopUp(int32 Want, int32 Placed); // pure: the dishes still missing
+	// N-48 (s47.tension.FinaleBlind, 1): night 30's dishes are not put by force (the timer) while the player can see the array; only the finale
+	// show's own FinaleNow still puts them at once. 0: after FinaleForceAfter seconds they snap anyway. Pure.
+	SIGNAL47_API bool FinaleBlindOn();
+	SIGNAL47_API bool FinaleForce(double Waited, double After, bool bLooking, bool bBlind);
 	// N-10: the finale show is starting: any dishes still missing are put at once (instant snap), seen or not
 	SIGNAL47_API void FinaleNow(US47Main* M);
 	SIGNAL47_API int32 NoticedBeats();

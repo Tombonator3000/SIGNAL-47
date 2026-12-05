@@ -43,6 +43,7 @@
 #include "S47HighwayUfo.h"
 #include "S47Freeform.h"
 #include "S47Crosstalk.h"
+#include "S47GateLight.h"
 #include "S47HiveAuthor.h"
 #include "S47Attention.h"
 #include "S47AlienAgenda.h"
@@ -552,6 +553,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47SaroAnchors::Load(S47J::Obj(O,TEXT("saroAnchors"))); // ANCHOR-SARO-20261203 (optional: an older save has none)
  S47TownAnchors::Load(S47J::Obj(O,TEXT("townAnchors"))); // ANCHOR-TOWN-20261204 (optional: an older save has none)
  S47AnchorActs::Load(S47J::Obj(O,TEXT("anchorActs"))); // ANCHOR-ACTS-20261204 (optional: an older save has none)
+ S47Crosstalk::NightCapsLoad(S47J::Obj(O,TEXT("capsOut"))); S47GateLight::Load(S47J::Obj(O,TEXT("capsGate"))); // N-48 (s47.save.NightCaps; optional: an older save has none)
  S47MissedPrints::Load(S47J::Obj(O,TEXT("missedPrints"))); // MISSED-PRINTS-20261205 (optional: an older save has none)
  S47ForcedGlance::Load(S47J::Obj(O,TEXT("forcedGlance"))); // FORCED-GLANCE-20261203: the week it was given (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
@@ -694,6 +696,8 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  if(const S47J::FObj SaroUse=S47SaroAnchors::Save();SaroUse.IsValid())S47J::Set(O,TEXT("saroAnchors"),SaroUse); // ANCHOR-SARO-20261203: the nights each station anchor was used
  if(const S47J::FObj TownUse=S47TownAnchors::Save();TownUse.IsValid())S47J::Set(O,TEXT("townAnchors"),TownUse); // ANCHOR-TOWN-20261204: the nights each town anchor was used
  if(const S47J::FObj ActsUse=S47AnchorActs::Save();ActsUse.IsValid())S47J::Set(O,TEXT("anchorActs"),ActsUse); // ANCHOR-ACTS-20261204: the nights each station or road act was used
+ if(const S47J::FObj CapsOut=S47Crosstalk::NightCapsSave();CapsOut.IsValid())S47J::Set(O,TEXT("capsOut"),CapsOut); // N-48 (s47.save.NightCaps): tonight's out-there bursts heard
+ if(const S47J::FObj CapsGate=S47GateLight::Save();CapsGate.IsValid())S47J::Set(O,TEXT("capsGate"),CapsGate); // N-48: the gate light's nights given
  if(const S47J::FObj Missed=S47MissedPrints::Save();Missed.IsValid())S47J::Set(O,TEXT("missedPrints"),Missed); // MISSED-PRINTS-20261205: the prints standing now
  if(const S47J::FObj Forced=S47ForcedGlance::Save();Forced.IsValid())S47J::Set(O,TEXT("forcedGlance"),Forced); // FORCED-GLANCE-20261203: this week's glance given
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
