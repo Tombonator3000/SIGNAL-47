@@ -14,6 +14,7 @@
 #include "S47Hive.h"
 #include "S47HiveCore.h"
 #include "S47HiveAuthor.h"
+#include "S47Dread30.h"
 #include "S47HiveMark.h"
 #include "S47IndoorDread.h"
 #include "S47LightAct.h"
@@ -537,9 +538,13 @@ namespace S47UfoCloseLocal
 	void TryStartSaro(US47Main* M, int32 Night, double Hour)
 	{
 		FState& S = G();
-		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30 || SaroHad(M, Night)) return;
+		if (S.W.bOn || S.SaroDoneNight == Night || !S47UfoClose::SaroWindowsOn() || Night < S47UfoClose::SaroFromNight || Night > 30) return;
+		// N-39 (s47.perf.LedgerCache): the hour and the seed first (plain numbers), the findings (two strings built) after; the same verdict
+		const bool bCache = S47Dread30::LedgerCache();
+		if (!bCache && SaroHad(M, Night)) return;
 		if (M->Freeform->Attention && M->Freeform->Attention->Visiting()) return; // a visit at the station has the night
 		if (!S47UfoClose::HoursOk(Night, Hour) || !S47UfoClose::SaroTonight(M->Freeform->Seed(), Night)) return;
+		if (bCache && SaroHad(M, Night)) return;
 		// its hour: drawn by the seed between 22:30 and 03:00
 		if (Hour < 22.5 + 4.5 * FS47NightRhythm::Roll(M->Freeform->Seed(), Night, 0x53524f48u)) return;
 		if (M->Web->Area() != TEXT("saro") || !FS47FieldRadio::InSaroBuilding(M) || Held(M) || S.P.bOn || M->Freeform->PowerFault()) return;
