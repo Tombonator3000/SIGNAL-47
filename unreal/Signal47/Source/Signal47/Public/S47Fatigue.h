@@ -100,7 +100,16 @@ public:
 	/** The hours awake left after SleptHours in this bed: sleep pays off a share of them, the first hours most; under half an hour is
 	 *  no sleep, and a doze under a couple of hours counts for less. The motel bed best, the cot least. M7 (C): lying down with more
 	 *  than WiredCaffeine in you (three cups close together) is a thin sleep: it pays off less of them. */
-	static double AfterSleep(double AwakeHours, double SleptHours, EBed Where, double CaffeineAtBed = 0);
+	static double AfterSleep(double AwakeHours, double SleptHours, EBed Where, double CaffeineAtBed = 0, double Scar = 0);
+	/** N-84 (s47.body.ThinSleep): how thin the sleep at SARO (the chair, the field cot) is for what the body carries, 0 to 1. TakenOn: the night of the last taking
+	 *  (0 none); Night: the night of lying down; bNear: a figure seen near and no sleep since. The taking's own night 1, then .6, .3, and 0 from the third night after;
+	 *  a near meeting .6. The larger of them. The motel is never touched (AfterSleep leaves Motel alone). */
+	static double ScarFor(int32 TakenOn, int32 Night, bool bNear);
+	static constexpr double ThinK = 0.8;
+	/** N-84: ScarFor as the game stands at this clock (0 with the switch 0, in a world-less test, and for the motel). */
+	double ScarAt(double AtClock, EBed Where) const;
+	/** N-84 F10: the scar now and what a six-hour sleep in each bed would leave. */
+	FString ThinReadout() const;
 	/** How much of the run is left (AS47Walker: the run is 1 + 0.6 times this as fast as the walk), by how tired and how much wind is
 	 *  left (1 fresh, 0 winded). Never under RunFloor: a tired run is still a run, heard as one, faster than a figure hunting. */
 	static double RunScaleOf(double Tired, double Wind = 1);

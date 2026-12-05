@@ -31,6 +31,7 @@
 #include "S47Flashlight.h"
 #include "S47FloodProbe.h"
 #include "S47Flow.h"
+#include "S47Fatigue.h"
 #include "S47Freeform.h"
 #include "S47Tape.h"
 #include "S47Story.h"
@@ -1261,6 +1262,12 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
  {
   auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
   Tell(true,TEXT("Body: ")+F->Aftermath->BodyReadout(),8);
+ });
+ // N-84 THIN-SLEEP-20261205 (s47.body.ThinSleep)
+ E.AddFreeform(G,TEXT("Sleep: how thin at SARO now (s47.body.ThinSleep)"),TEXT("the scar tonight and what a six-hour sleep leaves in the chair, on the cot and at the motel. Use Taken: waking in town, rest to the evening, open the rest at SARO: the bed says \"thin sleep\"; the motel as before; 0 as before"),[this]
+ {
+  auto* F=Session();if(!F||!F->Fatigue){Tell(false,TEXT("Freeform only"));return;}
+  Tell(true,TEXT("Sleep: ")+F->Fatigue->ThinReadout(),8);
  });
  E.AddFreeform(G,TEXT("A cow gone from the pasture"),TEXT("the next morning at 08:30, at the pasture"),[this]
  {
