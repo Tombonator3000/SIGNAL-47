@@ -10,6 +10,7 @@
 #include "S47TruckVisited.h"
 #include "S47TakenPrint.h"
 #include "S47GateLight.h"
+#include "S47MissedPrints.h"
 #include "S47Legs.h"
 #include "S47RoadAnchors.h"
 #include "S47SaroAnchors.h"
@@ -100,6 +101,21 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   // N-49: the aim is the stand the light itself uses (S47GateLight::StandScene: outside the glass at the desk's eye height)
   const S47SaroAnchors::FAnchor& W=S47SaroAnchors::Get(S47SaroAnchors::EAnchor::CtrlWindow);
   GateGo(S47GateLight::EForm::Break,15,FVector2D(W.SeatX,W.SeatZ),S47GateLight::StandScene(),TEXT("the light came over the gate and the fence; it stands outside the glass until it is looked at"));
+ });
+ // MISSED-PRINTS-20261205 (s47.anchor.MissedPrints; RANKING-5 N-46): for pictures, a trail of bare long prints laid at once from 14 m
+ // ahead of the player toward where they stand (as a missed act's would be), out of doors in the road's scenes; then the list now.
+ static const TCHAR* const MissedGroup=TEXT("Missed prints (N-46)");
+ E.AddFreeform(MissedGroup,TEXT("Missed prints: a trail ahead of you now"),TEXT("out of doors, facing open ground: 6-10 bare long prints from 14 m ahead toward where you stand, castable; log 'S47: missed prints: dev:missed, N prints toward where the player stood'"),[this]
+ {
+  FString Why;
+  const bool bOk=S47MissedPrints::DevLay(M,Why);
+  Tell(bOk,Why,9);
+ });
+ E.AddFreeform(MissedGroup,TEXT("Missed prints: what stands now"),TEXT("the trails kept now (id and night) and the cards laid; the same in the log"),[this]
+ {
+  const FString R=S47MissedPrints::Readout();
+  UE_LOG(LogTemp,Display,TEXT("S47: %s"),*R);
+  Tell(true,R,9);
  });
  // N-42 (s47.road.MirrorStart): for pictures, night 11 at 23:00 on the yard by the truck, armed for the next engine start whatever the
  // night's nearness or the game's one time say (the mirrors, the truck and the rest as in play). Get in (that starts it), or turn the key.
