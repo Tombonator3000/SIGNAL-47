@@ -8,6 +8,8 @@
 #include "S47WebAudio.h"
 #include "S47Ambience.h"
 #include "S47Flow.h"
+#include "S47Aftermath.h"
+#include "S47Freeform.h"
 #include "S47Three.h"
 #include "S47SkyVisitors.h"
 #include "S47Sky.h"
@@ -554,6 +556,7 @@ void FS47StrangeSound::Frame(US47Main* M, bool bOn, const TArray<FVector>& Light
   bReacted = true;
   const FVector Under = ReactAt.IsSet() ? ReactAt.GetValue() : Lights[Best[0]] - FVector(0, FMath::Max(0.0, Ground), 0);
   React(M, Under, Ear);
+  if (M && M->Freeform && M->Freeform->Aftermath) M->Freeform->Aftermath->NoseLight(); // N-73 (s47.body.Nosebleed): the lights are within reach
  }
  StepBarks(M, Ear, Dt);
  if (!bOn) { FarFor += FMath::Max(0.0, Dt); if (FarFor > 60) { bReacted = false; FarFor = 0; } }
