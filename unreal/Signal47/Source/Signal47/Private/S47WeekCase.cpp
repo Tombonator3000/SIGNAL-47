@@ -25,6 +25,7 @@
 #include "S47Places.h"
 #include "S47Rhythm.h"
 #include "S47ForcedGlance.h"
+#include "S47TruckVisited.h"
 #include "S47CaseShot.h"
 #include "S47SaroAnchors.h"
 #include "S47AnchorActs.h"
@@ -631,6 +632,7 @@ void FS47WeekCase::Step(double Dt)
  S47AnchorActs::StepFrame(M,Dt); // ANCHOR-ACTS-20261204: the acts of SARO's and the road's anchors that were data only
  S47GateLight::StepFrame(M,Dt); // GATE-LIGHT-20261205 (s47.night.GateLight): the light that follows the truck home and turns at the gate; night 15 it does not
  S47ForcedGlance::Step(M); // FORCED-GLANCE-20261203: a promised glance given when due (its refusals asked again)
+ S47TruckVisited::Step(M); // TRUCK-VISITED-20261205 (N-20, s47.dread.TruckVisited): the parked truck found lit, on a carrier, turned
  S47CaseShot::Step(M); // CASE-SHOT-20261204 (N-11): the case's camera grab, broken by the player's input
  if(S.Phase!=EPhase::Done)
  {
