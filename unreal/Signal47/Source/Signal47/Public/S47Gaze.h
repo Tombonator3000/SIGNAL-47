@@ -141,6 +141,39 @@ namespace S47Gaze
 		EVerdict End();
 	};
 
+	// GAZE-RATE-20261205 (night 4-5 Dec RANKING-4 N-38): the sight lines (ClearTo: three passes of up to 16 traces a point) of the acts
+	// held over time (the mesa lights, the big night's outline, the array's and the service door's watch, the craft on the horizon) are
+	// drawn at SampleHz, not every frame. FSampled keeps the last sight; between draws the caller gives that sight to FWatcher::Tick with
+	// the frame's own Dt, so the seconds are still counted over real time and a change is late by at most one draw (0.1 s): a 1 s or 5 s
+	// threshold is met within 0.1 s of where it was. Use: if (Smp.Due(Dt)) Smp.Keep(<the sight, traced>); then Smp.Last.
+	// s47.perf.GazeRate (1); 0: Due is always true (every frame drawn, as before) and FParts never kept (the part lists built each frame).
+	inline constexpr double SampleEvery = .1;
+	SIGNAL47_API bool RateOn(); // s47.perf.GazeRate
+	struct SIGNAL47_API FSampled
+	{
+		FSight Last;        // the last sight drawn (FSight() before the first)
+		double Since = 0;   // seconds (the Dt given) since it was drawn
+		bool bHave = false; // drawn at least once since Reset
+		bool Due(double Dt, double Every = SampleEvery); // with s47.perf.GazeRate (and the "S47: gaze: sampled" line)
+		bool DueWith(bool bOn, double Dt, double Every = SampleEvery) const; // pure: draw now?
+		void Step(bool bDue, double Dt, double Every = SampleEvery); // the clock after DueWith (on a draw: what is past the 0.1 s mark kept)
+		const FSight& Keep(const FSight& S) { Last = S; bHave = true; return Last; }
+		void Reset() { Last = FSight(); Since = 0; bHave = false; }
+	};
+	// A list of a thing's own parts (the sight line looks past them), built once and kept while every part still stands and its owner is
+	// the same; Fresh false: build it again (Set). With s47.perf.GazeRate 0 never fresh (built each time, as before).
+	struct SIGNAL47_API FParts
+	{
+		const void* Owner = nullptr;
+		bool bSet = false;
+		TArray<TWeakObjectPtr<UPrimitiveComponent>> Weak;
+		TArray<UPrimitiveComponent*> Raw;
+		bool Fresh(const void* InOwner) const;
+		void Set(const void* InOwner, TArrayView<UPrimitiveComponent* const> Parts);
+		TArrayView<UPrimitiveComponent* const> View() const { return TArrayView<UPrimitiveComponent* const>(Raw); }
+		void Reset() { Owner = nullptr; bSet = false; Weak.Reset(); Raw.Reset(); }
+	};
+
 	// Watchers by key, for callers without a place of their own to keep one (begun once, ended by Close). Watch on an active key of
 	// another night ends that one first (its line) and begins again. ClosePrefix: every active key beginning so (bQuiet: dropped with
 	// no line, for a session torn down at exit).

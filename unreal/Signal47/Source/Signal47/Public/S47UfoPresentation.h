@@ -45,6 +45,8 @@ public:
 	const UPrimitiveComponent* SightTarget() const;
 	// Physical hull and lamps only; excludes additive air and camera-facing halos.
 	TArray<UStaticMeshComponent*> PhotoParts() const;
+	// GAZE-RATE-20261205: the same parts (the same order and filter, asked now) into the caller's kept array (Reset, no new allocation)
+	void PhotoPartsInto(TArray<UPrimitiveComponent*>& Out) const;
 	S47J::FObj Readback() const;
 
 private:
