@@ -1,3 +1,4 @@
+#include "S47EyeAdapt.h"
 #include "S47DevFreeform.h"
 #include "S47NightPage.h"
 #include "HAL/IConsoleManager.h"
@@ -1268,6 +1269,13 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
  {
   auto* F=Session();if(!F||!F->Fatigue){Tell(false,TEXT("Freeform only"));return;}
   Tell(true,TEXT("Sleep: ")+F->Fatigue->ThinReadout(),8);
+ });
+ // N-85 s47.body.LightEyes: the dark after the light. Taken an hour ago tonight, then step from the lit control room into the yard.
+ E.AddFreeform(G,TEXT("Eyes: the dark after"),TEXT("taken an hour ago: the eyes take 18 s instead of 6 to open in the dark. Step out of the lit control room and wait"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  F->Aftermath->TestDice(1.f,1.f);F->Aftermath->AfterTaken(0,F->Clock()-3600.);F->Aftermath->TestDice(-1.f,-1.f);
+  Tell(true,FString::Printf(TEXT("Eyes: scar %.1f (s47.body.LightEyes). Out of the lit room the dark stays black for about 18 s."),S47EyeAdapt::ScarOf(F->Aftermath->TakenOn(),FS47FreeformSession::NightOf(F->Clock()),F->Aftermath->BodyFloor())),8);
  });
  E.AddFreeform(G,TEXT("A cow gone from the pasture"),TEXT("the next morning at 08:30, at the pasture"),[this]
  {
