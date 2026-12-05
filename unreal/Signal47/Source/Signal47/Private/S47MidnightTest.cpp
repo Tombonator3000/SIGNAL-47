@@ -19,6 +19,7 @@ namespace
 		FVector Stand, Aim;
 		if (!FS47MidnightStation::Anchor(Mark, Stand, Aim)) return false;
 		M->Player->Place(Stand.X, Stand.Z, 0.);
+		if (Mark.ToString().StartsWith(TEXT("Token"))) Aim.Y = M->Player->GroundAt(Aim.X,Aim.Z,Aim.Y)+.025;
 		if (Mark == FName(TEXT("Spill"))) Aim.Y = M->Player->GroundAt(Aim.X, Aim.Z, Stand.Y) + .04;
 		const FVector D = Aim - FVector(M->Player->Pos.X, M->Player->FloorY + M->Player->Eye, M->Player->Pos.Z);
 		M->Player->Yaw = FMath::Atan2(-D.X, -D.Z);
@@ -46,6 +47,10 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static double LastUse = -10.;
 	static bool TookShopper = false, ScannedGoods = false, GotCase = false, ShotCustomer = false;
 	static int32 OrderStep = 0, PlateStep = 0, LastPacket = INDEX_NONE, PacketsChecked = 0, PacketsHeld = 0;
+	static const bool Till = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTillTest"));
+	static bool EarlyPaymentBlocked=false, SawConversation=false;
+	static int32 PaidAtRegister=0, WheelStep=0, TokenSpot=0, SavedWallet=0, SavedPins=0, Cleanup=0;
+	static bool TokenCamera=false;
 	static const bool Roster = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightRosterTest"));
 	static const bool Wire = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDispatchStoryTest"));
 	static const bool Watch = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightQuietWatch"));
@@ -100,6 +105,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
 		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
 		if (M->Midnight->Night != (Roster ? 14 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (Till)
+		{
+			if (!EarlyPaymentBlocked || !SawConversation || !PaidAtRegister || WheelStep!=4 ||
+				M->Midnight->Station->TokenBalance()!=SavedWallet || M->Midnight->Station->PrizePins()!=SavedPins)
+			{ Fail(TEXT("Physical checkout, rotating wheel or signed wallet missing on return")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: physical checkout, %d sales from a full belt, live interview, blocked early payment, five collected tokens and signed wheel outcome"),PaidAtRegister);
+		}
 		if (Roster)
 		{
 			if (ReadSeals != 6 || SplitSeals < 1 || SplitSeals >= 6 || !M->Midnight->Station->RosterHeading(14).Contains(TEXT("OVERTIME SHIFT 1"))) { Fail(TEXT("Missing seal variation or overtime timecard")); return; }
@@ -124,7 +136,15 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	}
 	auto Click = [&](const FString& Label) { return FS47CaseFieldTest::ClickVisibleButton(M, Label); };
 	auto ClickChoice = [&](A Action) {
-		for (const auto& Choice : S->Counter->Choices()) if (Choice.Action == Action) return Click(Choice.Label);
+		if(Action==A::CheckFace) return Click(TEXT("Head"));
+		if(Action==A::CheckClothes) return Click(TEXT("Clothes"));
+		if(Action==A::CheckHands) return Click(TEXT("Hands / arms"));
+		if(Action==A::CheckTurn) return Click(TEXT("Movement"));
+		for (const auto& Choice : S->Counter->Choices()) if (Choice.Action == Action)
+		{
+			if(Click(Choice.Label)) return true;
+			return Click(TEXT("Run sheet")) && Click(Choice.Label);
+		}
 		return false;
 	};
 	auto Use = [&](const TCHAR* Mark, const TCHAR* Expected = TEXT("")) {
@@ -285,6 +305,43 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		break;
 	case Stage::Serving:
 		if (!S->Station->AtCounter()) break;
+		if (Till && !EarlyPaymentBlocked)
+		{
+			if (Use(TEXT("CashRegister"),TEXT("Ring up sale")))
+			{
+				if (S->Counter->Completed()!=0 || S->Counter->SalesCents()!=0 || S->Counter->BaggedCount()!=0 || M->UI->Modal())
+				{ Fail(TEXT("Premature register use mutated the unpaid ticket")); return; }
+				EarlyPaymentBlocked=true;
+			}
+			break;
+		}
+		if (ActionStep==27)
+		{
+			static const TCHAR* Slots[]={TEXT("Merchandise"),TEXT("Merchandise2"),TEXT("Merchandise3")};
+			int32 Slot=S->Counter->BasketSize()-1;
+			while(Slot>=0 && S->Counter->ProductAtSlot(Slot)==INDEX_NONE) --Slot;
+			if (Slot>=0)
+			{
+				const int32 Count=S->Counter->BaggedCount(), Subtotal=S->Counter->Subtotal();
+				if (Use(Slots[Slot],TEXT("Scan and bag")))
+				{
+					if (S->Counter->ProductAtSlot(Slot)!=INDEX_NONE || S->Counter->BaggedCount()!=Count+1 || S->Counter->Subtotal()<=Subtotal)
+					{ Fail(TEXT("Wrong physical item scanned or quantity/amount not posted once")); return; }
+					if(Till && !PaidAtRegister && !Count) { Shot(TEXT("belt")); Next=Now+.4; }
+				}
+			}
+			else
+			{
+				const int32 Sales=S->Counter->SalesCents(), Total=S->Counter->Subtotal(), Tickets=S->Counter->Completed();
+				if (Use(TEXT("CashRegister"),TEXT("Ring up sale")))
+				{
+					if(S->Counter->SalesCents()!=Sales+Total || S->Counter->Completed()!=Tickets+1)
+					{ Fail(TEXT("Register did not settle the complete basket exactly once")); return; }
+					++PaidAtRegister; ActionStep=0;
+				}
+			}
+			break;
+		}
 		if (!M->UI->Modal())
 		{
 			if (S->Counter->Completed() == 0 && !TookShopper)
@@ -320,12 +377,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				if (!S->Reload() || S->Station->Rounds() != Rounds - 1) { Fail(TEXT("Reload was instantaneous or unavailable")); return; }
 				ShotCustomer = true; ActionStep = 0;
 			}
-			else Use(TEXT("Counter"));
+			else Use(TEXT("CustomerTarget"),TEXT("Talk to driver"));
 			break;
 		}
 		switch (ActionStep)
 		{
 		case 0:
+
 			if (ClickChoice(A::ReadID)) { Card = Part(S->Counter->Summary(), TEXT("DOB "), TEXT("\n")); M->UI->Close(); ++ActionStep; }
 			break;
 		case 1:
@@ -342,7 +400,13 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		case 2:
 			M->UI->Close();
-			ActionStep = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightRosterTest")) ? 20 : 3;
+			ActionStep = (Till && !SawConversation) ? 25 : (Roster ? 20 : 3);
+			break;
+		case 25:
+			if (!ClickChoice(A::CheckFace) || !ClickChoice(A::CheckFace) || S->Counter->DistinctDriverChecks()!=1 ||
+				!ClickChoice(A::CheckHands) || S->Counter->DistinctDriverChecks()!=2)
+			{ Fail(TEXT("Two distinct face-to-face checks required; repeat must not advance instruction")); return; }
+			Shot(TEXT("speaking-to-driver")); SawConversation=true; ActionStep=3; Next=Now+.5;
 			break;
 		case 20:
 		{
@@ -410,7 +474,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 				M->UI->Close(); ActionStep = 8;
 			}
 			else if (!Hunt && Mismatch) { if (ClickChoice(A::Refuse)) ActionStep = 0; }
-			else if (!ClickChoice(A::Scan) && ClickChoice(A::Serve)) ActionStep = 0;
+			else { M->UI->Close(); ActionStep=27; }
 			break;
 		}
 		break;
@@ -502,6 +566,71 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!SawHunt) { SawHunt = true; Shot(TEXT("night-watch")); }
 		break;
 	case Stage::Close:
+		if(Intervention && Cleanup<3)
+		{
+			const TCHAR* Sites[]={TEXT("IncidentParcel"),TEXT("Bin"),TEXT("IncidentSpill")};
+			const TCHAR* Tasks[]={TEXT("Bag the broken stock"),TEXT("Dispose of incident sack"),TEXT("Wipe checkout spill")};
+			if(Use(Sites[Cleanup],Tasks[Cleanup])) ++Cleanup;
+			if(Cleanup==3)
+			{
+				for(int32 I=0; I<25; ++I) S->Step(.1);
+				if(!S->Station->EventsReport().Contains(TEXT("1/1 cleared to waste; checkout tiles dry.")))
+				{ Fail(TEXT("Physical checkout cleanup did not reach the waste and floor report")); return; }
+			}
+			break;
+		}
+		if(Till && WheelStep<4)
+		{
+			const TCHAR* Sites[]={TEXT("TokenShelf"),TEXT("TokenCarton"),TEXT("TokenShop"),TEXT("TokenBin"),TEXT("TokenBay"),TEXT("TokenPump"),TEXT("TokenApron")};
+			if(WheelStep==0 && Use(TEXT("PrizeWheel"),TEXT("Spin prize wheel")))
+			{
+				if(S->Station->WheelTurning() || S->Station->TokenBalance()!=0) { Fail(TEXT("Empty wallet could start the wheel")); return; }
+				++WheelStep;
+			}
+			else if(WheelStep==1)
+			{
+				if (TokenSpot>=UE_ARRAY_COUNT(Sites))
+				{
+					if(S->Station->TokenBalance()!=5) { Fail(TEXT("Five brass tokens could not be collected in the shop")); return; }
+					++WheelStep; break;
+				}
+				const TCHAR* Mark=Sites[TokenSpot];
+				if(!TokenCamera)
+				{
+					StandAt(M,Mark); LastMark=Mark; TokenCamera=true; Next=Now+.35; return;
+				}
+				if(S->Prompt().Contains(TEXT("Pick up brass service token")))
+				{
+					const int32 Before=S->Station->TokenBalance();
+					if(!Use(Mark,TEXT("Pick up brass service token"))) return;
+					if(S->Station->TokenBalance()!=Before+1 || S->Station->ClubPrompt().Contains(TEXT("Pick up brass service token")))
+					{ Fail(TEXT("Token pickup credited twice or remained on the floor")); return; }
+				}
+				++TokenSpot; TokenCamera=false; return;
+			}
+			else if(WheelStep==2 && Use(TEXT("PrizeWheel"),TEXT("Spin prize wheel")))
+			{
+				if(!S->Station->WheelTurning() || S->Station->TokenBalance()!=0) { Fail(TEXT("Wheel did not debit five tokens")); return; }
+				S->Use();
+				Shot(TEXT("service-club-wheel")); ++WheelStep; Next=Now+.4;
+			}
+			else if(WheelStep==3 && !S->Station->WheelTurning())
+			{
+				const FString Result=S->Station->ClubReport();
+				if(!Result.Contains(TEXT("spins 1,")) || Result.EndsWith(TEXT(". "))) { Fail(TEXT("Prize was not settled exactly once")); return; }
+				SavedWallet=S->Station->TokenBalance(); SavedPins=S->Station->PrizePins();
+				const bool bRightAward =
+					(Result.EndsWith(TEXT("Ten brass tokens.")) && SavedWallet==10) ||
+					(Result.EndsWith(TEXT("Two brass tokens.")) && SavedWallet==2) ||
+					(Result.EndsWith(TEXT("No prize this spin.")) && !SavedWallet && !SavedPins && !S->Station->WheelCashCents()) ||
+					(Result.EndsWith(TEXT("Roadrunner service pin.")) && SavedPins==1) ||
+					(Result.EndsWith(TEXT("Ten dollars credited to the shift till.")) && S->Station->WheelCashCents()==1000);
+				if (!bRightAward) { Fail(TEXT("Wheel award disagrees with the wallet, pins or till")); return; }
+				UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified wheel: %s"),*Result);
+				++WheelStep;
+			}
+			break;
+		}
 		if (Roster && DeliveryStep < 3)
 		{
 			const TCHAR* Places[] = {TEXT("DeliverySlip"),TEXT("DeliverySlip"),TEXT("Shelf")};

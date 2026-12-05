@@ -65,6 +65,8 @@ namespace S47Kit
 	using FW = TSharedRef<SWidget>;
 	struct FResult { bool bOk = false; FString Text; };
 
+	// Focus and back-navigation for a diegetic panel with its own visual frame.
+	SIGNAL47_API FW ModalContent(US47UI* UI, FW Body);
 	// the dark panel with its heading (h3) and Close
 	// bLow: a dialogue line, at the lower middle so it covers less of the world (Tom 28.10.2026).
 	SIGNAL47_API FW Shell(US47UI* UI, const FString& Title, FW Body, float Width = 1040.f, bool bLow = false);

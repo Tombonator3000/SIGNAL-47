@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 
 class US47Main;
+class FS47MidnightCounter;
 enum class ES47MapPacket : uint8;
 enum class ES47CountyReply : uint8 { Unanswered, Pickup, Watch };
 
@@ -43,6 +44,14 @@ public:
 	bool CountyContactMade() const;
 	void CallMorningRide();
 	bool MorningRideInReach() const;
+	void StartServiceClub(int32 Seed,int32 Night,int32 Tokens,int32 Pins);
+	int32 TokenBalance() const;
+	int32 PrizePins() const;
+	int32 WheelCashCents() const;
+	bool WheelTurning() const;
+	FString ClubReport() const;
+	FString ClubPrompt() const;
+	void UseServiceClub();
 	bool NoticeBoardInReach() const;
 	FString NoticeText() const;
 	static FString RosterHeading(int32 Night);
@@ -55,13 +64,15 @@ public:
 	FString ReliefBadge() const;
 	void DecideRelief(bool bAdmit);
 	FString EventsReport() const;
-	void SetProduct(int32 Index);
-	bool ProductInReach() const;
+	void ShowBasket(const FS47MidnightCounter& Counter);
+	int32 ProductSlotInReach() const;
+	bool RegisterInReach() const;
 	bool CardReaderInReach() const;
 	bool PumpVisitDone() const;
-	void Step(double Dt);
+	void Step(double Dt, bool bDriverInterview = false);
 	bool AtCounter() const;
 	bool CounterInReach() const;
+	bool DriverInReach() const;
 	bool TerminalInReach() const;
 	void TripShopCircuit();
 	bool ShopPowerOut() const;

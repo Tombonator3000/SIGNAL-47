@@ -34,6 +34,8 @@ private:
 	double Remaining = 0, AwaySeconds = 0;
 	bool bAbandoned = false, bDispatched = false, bCaught = false, bPassed = false, bCanWrite = true;
 	FString LastObjective, SaveNotice;
+	TSharedPtr<class SWidget> TillOverlay;
+	void InstallTillOverlay();
 	int32 PumpNumber = 1, Gallons = 8, DispatchLoss = 0;
 	bool bFuelPaid = false, bClaimMatches = false;
 	FString FuelTicket(bool Claim = false) const;
@@ -46,10 +48,13 @@ private:
 	void SetStage(EStage Next, int32 Minute);
 	void BeginNight();
 	void NextVisit();
-	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false);
-	void OpenLedger();
+	void ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner = false, int32 ProductSlot = INDEX_NONE);
+	void EndConversation();
+	void OpenLedger(bool bRunSheet = false);
+	bool bTalking = false, bRunSheetOpen = false;
+	FString SpokenLine;
 	void OpenTerminal();
-	FString TerminalQuery, TerminalReply;
+	FString TerminalQuery;
 	int32 TerminalAccount = INDEX_NONE;
 	bool bSearchResults = false, bViewedRecord = false;
 	void OpenRelief();
@@ -67,6 +72,7 @@ private:
 	int32 NetTill() const;
 	TArray<FString> ClosedAtClockIn;
 	int32 OpeningFloat = 300;
+	int32 SignedTokens = 0, SignedPins = 0;
 	int32 HuntsSurvived = 0;
 	bool bOrdered = false;
 	bool bOwnAlarm = false, bBoughtAlarm = false;
