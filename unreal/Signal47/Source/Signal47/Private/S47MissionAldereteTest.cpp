@@ -622,7 +622,6 @@ namespace S47MissionAldTest
   if(Step==11)
   {
    if(!FileNight3Recording(M))return;
-   ReferenceBudget=F.Budget();
    M->UI->Close(true);F.OpenOperationsAt(0);At=Now;Step=19;return;
   }
   if(Step==19)
@@ -648,6 +647,7 @@ namespace S47MissionAldTest
   {
    if(Now-At<.5)return;
    const FString Label=TEXT("Record a daylight baseline on 3C 286 for tonight / unpaid");
+   ReferenceBudget=F.Budget();
    if(!F.CanStartDayThreeReference()||!FS47CaseFieldTest::ClickVisibleButton(M,Label)||!F.CurrentJob())
    {FinishNight3(false,TEXT("No usable OPS choice for the daylight original"));return;}
    UE_LOG(LogTemp,Display,TEXT("S47 Night3 visible choice: %s"),*Label);
