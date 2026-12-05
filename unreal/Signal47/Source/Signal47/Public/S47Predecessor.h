@@ -129,7 +129,8 @@ public:
  // N-75 (s47.ward.YouOnFile): YouStage 0 none, 1 OUTLINE, 2 MARKS, 3 HABITS (S47Dossier::EStage). Ward's one paragraph (empty with no sheet that has a light on it; 47 is written 48),
  // ROUTING 7's point 7 (empty with no file), the count from the sheets she has had, the stage now (0 with the cvar off), and F10's one-line report.
  static FString YouParagraph(int32 Nights,int32 Stage);
- static FString RoutingYou(int32 Stage,EOutcome O);
+ static FString RoutingYou(int32 Stage,EOutcome O,int32 Num=7); // Num 6 when the telex has no point 6 (Check 0)
+ static FString YouLetter(int32 Nights); // the letter's paragraph, empty with the cvar at 0
  static int32 YouNights(const class FS47NightLog& Log);
  static int32 YouStageInt();
  static FString YouNote(class US47Main* Main);

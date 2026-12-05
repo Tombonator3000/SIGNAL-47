@@ -1164,6 +1164,7 @@ int32 FS47Predecessor::YouNights(const FS47NightLog& Log)
   if(Sh.Sent>=0&&Sh.Facts.ContainsByPredicate([](const FS47NightLog::FLine& L){return L.Part==FS47NightLog::EPart::Seen&&FS47NightLog::SelfLine(L.Text);}))++N;
  return N;
 }
+FString FS47Predecessor::YouLetter(int32 Nights){return CVarS47WardYouOnFile.GetValueOnGameThread()!=0?YouParagraph(Nights,YouStageInt()):FString();}
 FString FS47Predecessor::YouParagraph(int32 Nights,int32 Stage)
 {
  if(Nights<=0)return FString();
@@ -1171,17 +1172,17 @@ FString FS47Predecessor::YouParagraph(int32 Nights,int32 Stage)
  if(Stage>=3)return FString::Printf(TEXT("Your night sheets have you on them as a sighting on %d nights. Somebody at SARO keeps a file on the night operator, typed the way you type yours. I did not ask for it, and I am not counting it."),Shown);
  return FString::Printf(TEXT("Your night sheets put a light on the land on %d nights. I take it the light was yours. I have not asked what was watching it."),Shown);
 }
-FString FS47Predecessor::RoutingYou(int32 Stage,EOutcome O)
+FString FS47Predecessor::RoutingYou(int32 Stage,EOutcome O,int32 Num)
 {
  if(Stage<=0)return FString();
- if(Stage<3)return TEXT("7. THE NIGHT OPERATOR'S FILE IS INCOMPLETE. IT IS KEPT OPEN.\n");
- return FString(TEXT("7. THE NIGHT OPERATOR IS ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES. "))
+ if(Stage<3)return FString::FromInt(Num)+TEXT(". THE NIGHT OPERATOR'S FILE IS INCOMPLETE. IT IS KEPT OPEN.\n");
+ return FString::FromInt(Num)+FString(TEXT(". THE NIGHT OPERATOR IS ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES. "))
   +(O==EOutcome::Stays?TEXT("THE OPERATOR IS COLLECTED AS BEFORE.\n"):TEXT("WHAT IS NOT BOXED IS COLLECTED ALSO.\n"));
 }
 FString FS47Predecessor::YouNote(US47Main* Main)
 {
  const int32 Nights=Main&&Main->Freeform&&Main->Freeform->NightLog?YouNights(*Main->Freeform->NightLog):0,Stage=YouStageInt();
- const FString P=YouParagraph(Nights,Stage),T=RoutingYou(Stage,EOutcome::Stays).TrimEnd();
+ const FString P=YouParagraph(Nights,Stage),T=RoutingYou(Stage,EOutcome::Stays,7).TrimEnd();
  UE_LOG(LogTemp,Display,TEXT("S47: ward: the operator on file (stage %d, %d sheets with a light): letter \"%s\" telex \"%s\""),Stage,Nights,*P,*T);
  return FString::Printf(TEXT("stage %d, %d sheets: %s / %s"),Stage,Nights,P.IsEmpty()?TEXT("no letter paragraph"):*P,T.IsEmpty()?TEXT("no point 7"):*T);
 }
@@ -1198,7 +1199,7 @@ FString FS47Predecessor::OutcomeLetter(EOutcome O) const
  // N-75 (s47.ward.YouOnFile): one more paragraph before her name, from the night sheets she has had and the stage of the operator's file
  if(O!=EOutcome::None&&O!=EOutcome::Gone&&!Letter.IsEmpty())
  {
-  const FString You=M&&M->Freeform&&M->Freeform->NightLog?YouParagraph(YouNights(*M->Freeform->NightLog),YouStageInt()):FString();
+  const FString You=M&&M->Freeform&&M->Freeform->NightLog?YouLetter(YouNights(*M->Freeform->NightLog)):FString();
   const int32 Sign=Letter.Find(TEXT("\n\nWard"),ESearchCase::CaseSensitive,ESearchDir::FromEnd);
   if(!You.IsEmpty())Letter=Sign>=0?Letter.Left(Sign)+TEXT("\n\n")+You+Letter.Mid(Sign):Letter+TEXT("\n\n")+You;
  }
@@ -1828,7 +1829,7 @@ FString FS47Predecessor::RoutingText(EOutcome O,int32 Check,const FString& Asses
  if(Check==3)Out+=TEXT("6. PAYMENT NO. 0002 WAS PRESENTED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==1)Out+=TEXT("6. PAYMENT NO. 0002 HAS BEEN CASHED. YOU ARE ON THE SCHEDULE AS A PAID SOURCE.\n");
  else if(Check==2)Out+=TEXT("6. PAYMENT NO. 0002 HAS NOT BEEN PRESENTED. IT IS NOT REQUIRED. THE SCHEDULE DOES NOT WAIT FOR CONSENT.\n");
- Out+=RoutingYou(YouStage,O); // N-75: the night operator on file (YouStage 0: nothing)
+ Out+=RoutingYou(YouStage,O,Check==0?6:7); // N-75: the night operator on file (YouStage 0: nothing)
  return Out+TEXT("\nNNNN");
 }
 FString FS47Predecessor::AfterCreditsText(EOutcome O,const FString& CloseOn,bool bClosed)
@@ -2872,17 +2873,24 @@ bool FS47Predecessor::SelfTest(TArray<FString>& Lines)
    for(const EOutcome Oc:{EOutcome::Stays,EOutcome::KnowsEnough,EOutcome::ClosedOriginals,EOutcome::ClosedNothing})for(const bool bShut:{false,true})for(const int32 Ch:{0,1,2,3})
    {
     const FString Old=RoutingText(Oc,Ch,On,ShutOn,bShut),Zero=RoutingText(Oc,Ch,On,ShutOn,bShut,0);
-    bTel&=Old==Zero&&!Old.Contains(TEXT("7. "));
+    bTel&=Old==Zero&&!Old.Contains(TEXT("\n7. "))&&!Old.Contains(TEXT("\n6. "))==(Ch==0)&&Old.Contains(TEXT("\n6. "))==(Ch!=0);
     for(const int32 St:{1,2,3})
     {
      const FString T=RoutingText(Oc,Ch,On,ShutOn,bShut,St);
-     const FString Seven=RoutingYou(St,Oc);
+     const FString Seven=RoutingYou(St,Oc,Ch==0?6:7);
      bTel&=T==Old.Left(Old.Len()-5)+Seven+TEXT("\nNNNN")&&T.Contains(Seven)&&T.EndsWith(TEXT("\nNNNN"))&&S47Script::LintText(T).IsEmpty()&&!T.Contains(TEXT("47"))&&!Seven.Contains(TEXT("47"));
      bTel&=St<3?Seven.Contains(TEXT("INCOMPLETE. IT IS KEPT OPEN")):Seven.Contains(TEXT("ON FILE HERE AS A SOURCE. COPY 2 OF THE FILE CAME WITH THE NIGHT FILES"))&&(Oc==EOutcome::Stays?Seven.Contains(TEXT("COLLECTED AS BEFORE"))&&!Seven.Contains(TEXT("NOT BOXED")):Seven.Contains(TEXT("WHAT IS NOT BOXED IS COLLECTED ALSO")));
     }
    }
    Check(bTel,TEXT("N-75: ROUTING 7's point 7 by stage (INCOMPLETE under HABITS, on file at HABITS, as before or boxed by outcome), stage 0 is today's telex letter for letter"));
-   Check(RoutingYou(0,EOutcome::Stays).IsEmpty(),TEXT("N-75: no file, no point 7"));
+   {
+    IConsoleVariable* Cv=CVarS47WardYouOnFile.AsVariable();const int32 Was=Cv->GetInt();
+    Cv->Set(0,ECVF_SetByCode);const bool bOff=YouLetter(3).IsEmpty()&&YouStageInt()==0;
+    Cv->Set(1,ECVF_SetByCode);const bool bOn=!YouLetter(3).IsEmpty();
+    Cv->Set(Was,ECVF_SetByCode);
+    Check(bOff&&bOn,TEXT("N-75: with s47.ward.YouOnFile 0 the letter has no paragraph and the stage is 0; with 1 it has"));
+   }
+   Check(RoutingYou(0,EOutcome::Stays,7).IsEmpty(),TEXT("N-75: no file, no point 7"));
   }
   // The flow, step by step through the rules Step goes by: the letter read on day 30 at 10:00; the telex the next morning; the credits
   // only after it, at the station by day with nothing on; once; then the Continue page; a Continue keeps every bit of it.
