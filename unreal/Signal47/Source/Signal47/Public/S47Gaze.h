@@ -104,7 +104,8 @@ namespace S47Gaze
 	SIGNAL47_API bool TraceSelfTest(UWorld* World, TArray<FString>& Lines);
 	// ANCHOR-FIX5-20261203 (tests, logs): ClearTo with what stopped the line: the pass ("complex", "simple", "reverse"), the part (name,
 	// owner, class, hidden) and how far from the eye it was hit.
-	struct FBlock { bool bBlocked = false; FString Pass, What; double FromEyeM = -1; };
+	// bNoText (N-47, set by the caller): only bBlocked, Pass and FromEyeM are filled, the part's text (What) is not built
+	struct FBlock { bool bBlocked = false; FString Pass, What; double FromEyeM = -1; bool bNoText = false; };
 	SIGNAL47_API bool ClearToWhy(const AS47Web* Web, const FVector& EyeUE, const FVector& AtUE, TArrayView<UPrimitiveComponent* const> Ignore, double SlackUE, FBlock* Why);
 
 	// What one watched thing came to.
@@ -149,6 +150,11 @@ namespace S47Gaze
 	// s47.perf.GazeRate (1); 0: Due is always true (every frame drawn, as before) and FParts never kept (the part lists built each frame).
 	inline constexpr double SampleEvery = .1;
 	SIGNAL47_API bool RateOn(); // s47.perf.GazeRate
+	// N-47 (s47.perf.ActStart): 1 what an act did on its first frame is made cheaper with the same result: the big night's outline trace
+	// without the blocker's text, the craft's horizon scan spread over three frames, the pass curve's lamp list kept per area. 0: as before.
+	SIGNAL47_API bool ActStartOn();
+	// The cost of one act's start, in ms, as one line "S47: perf: act start <act> <ms> ms" (only with ActStartOn and -S47TimeLog; the caller says it once per act)
+	SIGNAL47_API void LogActStart(const TCHAR* Act, double Ms);
 	struct SIGNAL47_API FSampled
 	{
 		FSight Last;        // the last sight drawn (FSight() before the first)

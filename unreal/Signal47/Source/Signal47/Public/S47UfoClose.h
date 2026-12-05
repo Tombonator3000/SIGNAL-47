@@ -85,6 +85,11 @@ namespace S47UfoClose
 	// One log line when it comes in or gives up ("S47: ufo close: horizon over <anchor>, gaze seen 3.4s, then over") and a gaze line
 	// ("ufo:horizon"). 0: exactly as before.
 	SIGNAL47_API bool CraftHorizonOn(); // s47.ufo.CraftHorizon
+	// N-47 (s47.perf.ActStart): the outline's rise scan (up to 21 lines, 15 cm steps from Y) as steps that can be spread over frames. RiseStep
+	// asks Clear at most Budget times (the rest the next call) and returns how many it asked; any Budget gives the same Y and bFound as one
+	// call with a large one. Pure.
+	struct FRiseScan { int32 K = 0; double Y = 0; bool bDone = false, bFound = false; };
+	SIGNAL47_API int32 RiseStep(FRiseScan& S, int32 Budget, TFunctionRef<bool(double)> Clear);
 	// s47.ufo.CraftHorizonGlow (1, N-50): the craft on the horizon reads: drawn about HorizonGlowPx wide (to HorizonGlowMax), lamps sized to it,
 	// a slow pulse in the ground beam and the white fill. 0: HorizonPx, a 14 m craft's lamps, no pulse (as before).
 	SIGNAL47_API bool HorizonGlowOn();
