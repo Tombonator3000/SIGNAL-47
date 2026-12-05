@@ -679,7 +679,7 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   const bool bWantCut=HairIsCut(HairOn(),S47UfoTropes::StudyTaken(ReadNight));
   S.ReadJar(Hair,Words);
   HS=S.Samples.Find(Hair);
-  Check(HS&&HS->bCut==bWantCut&&(!bWantCut||S47UfoTropes::StudyTaken(ReadNight))&&S.FindingText(FString::Printf(TEXT("sample-read.jar%d"),Hair)).Contains(bWantCut?TEXT("Cut, not fallen out"):TEXT("Shed at the root")),
+  Check(HS&&HS->bCut==bWantCut&&(!bWantCut||!S47UfoTropes::OneGateOn()||S47UfoTropes::StudyTaken(ReadNight))&&S.FindingText(FString::Printf(TEXT("sample-read.jar%d"),Hair)).Contains(bWantCut?TEXT("Cut, not fallen out"):TEXT("Shed at the root")),
    TEXT("N-88: the bench reads the hair cut on a night free for a study and takes the night, else shed (the one-per-night gate)"));
   // a night already had gives the usual reading, and the gate's own switch decides it: the bench never reads two cuts on one night
   S47UfoTropes::NoteWatched(ReadNight,TEXT("self-test"));
