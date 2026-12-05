@@ -30,6 +30,8 @@ public:
 	FString Prompt(UPrimitiveComponent** Target=nullptr) const;
 	FString UpdateFocus();
 	void ClearFocus();
+	bool ShowTillTotals() const;
+	FText TillTotals() const;
 
 private:
 	friend class FS47MidnightLink;

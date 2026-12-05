@@ -42,6 +42,7 @@
 #include "S47ReadAloud.h"
 #include "S47Kit.h"
 #include "S47Main.h"
+#include "S47MidnightShift.h"
 #include "S47UI.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "S47Rx.h"
@@ -489,7 +490,31 @@ void SS47Hud::Construct(const FArguments& InArgs)
 		.Padding(TAttribute<FMargin>::CreateLambda([this] { const FVector2f In = EdgeInset(GetCachedGeometry()); return FMargin(In.X, In.Y); }))
 		[
 		SNew(SOverlay)
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(34), P(30), 0, 0)[Note]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(P(34), P(30), 0, 0)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)
+			[
+				SNew(SBox).Padding(FMargin(0, 0, 0, P(12))).Visibility_Lambda([] {
+					const US47Main* Game = Main();
+					return Game && Game->Midnight && Game->Midnight->ShowTillTotals()
+						? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+				})
+				[
+					SNew(SBorder).Padding(FMargin(8, 3)).BorderImage(Box(C(0x12150f, .75f)))
+					[
+						SNew(STextBlock).Font(Term(19)).ColorAndOpacity(FLinearColor::White)
+						.ShadowOffset(FVector2D(1.5, 1.5)).ShadowColorAndOpacity(FLinearColor::Black)
+						.Text_Lambda([] {
+							const US47Main* Game = Main();
+							return Game && Game->Midnight && Game->Midnight->ShowTillTotals()
+								? Game->Midnight->TillTotals() : FText::GetEmpty();
+						})
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)[Note]
+		]
 		// (the segment clock top right is painted, SS47Hud::PaintClock)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, P(112), P(40), 0)[Read]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Cross]

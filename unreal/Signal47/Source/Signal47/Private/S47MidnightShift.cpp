@@ -123,20 +123,23 @@ void FS47MidnightShift::Begin()
 	BeginNight();
 }
 
+bool FS47MidnightShift::ShowTillTotals() const
+{
+	return TillOverlay.IsValid() && Stage != EStage::Off && Stage != EStage::Report && !M->UI->Modal();
+}
+
+FText FS47MidnightShift::TillTotals() const
+{
+	return FText::FromString(FString::Printf(TEXT("SHIFT RECEIPTS    %s / %s\nCUSTOMERS         %d / %d"),
+		*Money(NetTill()), *Money(Counter->QuotaCents()), Counter->Completed(), Visits));
+}
+
 void FS47MidnightShift::InstallTillOverlay()
 {
 	if (TillOverlay || !GEngine || !GEngine->GameViewport) return;
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
-	const auto Revenue=SNew(STextBlock).Font(S47Game::Term(19)).ColorAndOpacity(FLinearColor::White)
-		.ShadowOffset(FVector2D(1.5,1.5)).ShadowColorAndOpacity(FLinearColor::Black)
-		.Text_Lambda([Weak] {
-			auto S=Weak.Pin();
-			if(!S) return FText::GetEmpty();
-			return FText::FromString(FString::Printf(TEXT("SHIFT RECEIPTS    %s / %s\nCUSTOMERS         %d / %d"),
-				*Money(S->NetTill()),*Money(S->Counter->QuotaCents()),S->Counter->Completed(),Visits));
-		});
 	auto Slot=[Weak](bool bGun) {
-		return SNew(SBox).WidthOverride(92).HeightOverride(45)
+		return SNew(SBox).MinDesiredWidth(92).MinDesiredHeight(45)
 			[SNew(SBorder).Padding(FMargin(4,2))
 				.BorderImage_Lambda([Weak,bGun] {
 					auto S=Weak.Pin();
@@ -144,7 +147,7 @@ void FS47MidnightShift::InstallTillOverlay()
 					return S47Game::Box(S47Game::C(0x24241f,.87f),Selected?S47Game::C(0xffedbd):S47Game::C(0x737364),Selected?3.f:1.f,5.f);
 				})
 				.HAlign(HAlign_Center).VAlign(VAlign_Center)
-				[SNew(STextBlock).Font(S47Game::Term(14)).Justification(ETextJustify::Center)
+				[SNew(STextBlock).Font(S47Game::Term(16)).Justification(ETextJustify::Center)
 					.ColorAndOpacity(S47Game::C(0xffefd0)).Text_Lambda([Weak,bGun] {
 						if(!bGun) return FText::FromString(TEXT("1   HANDS"));
 						auto S=Weak.Pin();
@@ -154,22 +157,23 @@ void FS47MidnightShift::InstallTillOverlay()
 	};
 	const auto Health=SNew(SOverlay)
 		+SOverlay::Slot()[SNew(SProgressBar).BarFillStyle(EProgressBarFillStyle::Scale)
+			.BackgroundImage(S47Game::Box(S47Game::C(0x39221e)))
+			.FillImage(S47Game::Box(FLinearColor::White))
 			.FillColorAndOpacity(S47Game::C(0x96352b)).Percent_Lambda([Weak]() -> TOptional<float> {
 				auto S=Weak.Pin(); return S ? float(S->Station->Health())/100.f : 0.f;
 			})]
 		+SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[SNew(STextBlock).Font(S47Game::Term(13)).ShadowOffset(FVector2D(1,1))
+			[SNew(STextBlock).Font(S47Game::Term(16)).ShadowOffset(FVector2D(1,1))
 				.ShadowColorAndOpacity(FLinearColor::Black).ColorAndOpacity(FLinearColor::White)
 				.Text_Lambda([Weak] { auto S=Weak.Pin(); return S?FText::FromString(FString::Printf(TEXT("%d / 100"),S->Station->Health())):FText::GetEmpty(); })];
 	TillOverlay=SNew(SOverlay).Visibility_Lambda([Weak] {
 		auto S=Weak.Pin();
-		return S && S->Stage!=EStage::Off && S->Stage!=EStage::Report && !S->M->UI->Modal()
+		return S && S->ShowTillTotals()
 			? EVisibility::HitTestInvisible:EVisibility::Collapsed;
 	})
-	+SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(38,65,0,0)[Revenue]
 	+SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0,0,32,36)
 		[SNew(SVerticalBox)
-			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[SNew(SBox).HeightOverride(18)[Health]]
+			+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,4)[SNew(SBox).MinDesiredHeight(18)[Health]]
 			+SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)
 				+SHorizontalBox::Slot().AutoWidth().Padding(0,0,4,0)[Slot(false)]
 				+SHorizontalBox::Slot().AutoWidth()[Slot(true)]]];
