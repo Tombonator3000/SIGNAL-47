@@ -26,6 +26,7 @@
 #include "S47Omen.h"
 #include "S47OutsideLight.h"
 #include "S47Radio.h"
+#include "S47RockLanding.h"
 #include "S47Rumble.h"
 #include "S47SaroAnchors.h"
 #include "S47ScriptPlayer.h"
@@ -180,6 +181,7 @@ namespace S47UfoCloseLocal
 		if (F.Taken && F.Taken->Busy()) return true;
 		if (M->HighwayUfo && M->HighwayUfo->Busy()) return true;
 		if (FS47ScriptPlayer::Busy(M) || FS47WeekCase::Holds(M)) return true;
+		if (S47RockLanding::Busy()) return true; // ROCK-LANDING-20261205 (N-45): one craft at a time
 		return FS47OutsideLight::AnyShown();
 	}
 	// a pass came that night, seen (its record) or not (its quiet mark): kept through Continue
@@ -197,7 +199,7 @@ namespace S47UfoCloseLocal
 		S47UfoClose::WeekSpan(Night, First, Last);
 		int32 N = 0;
 		for (int32 I = First; I <= Last && I < Night; ++I)
-			if (G().Shown.Contains(I) || PassHad(M, I)) ++N;
+			if (G().Shown.Contains(I) || PassHad(M, I) || S47RockLanding::HadNight(M, I)) ++N; // ROCK-LANDING-20261205: the landing at the rock is week 2's craft once set
 		return N;
 	}
 	void PostReal(US47Main* M, const TCHAR* Id, const FVector& At, double Severity, double Reach, double Seconds, bool bComing)
@@ -870,7 +872,10 @@ void S47UfoClose::Step(US47Main* M, double Dt)
 	const int32 Night = NightNow(M);
 	const double Hour = NightHourNow(M);
 	// 1 the weekly craft: due from its hour, waits for the player out in the open until 05:00
-	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && !PassHad(M, Night) && Planned(M, Night))
+	// (ROCK-LANDING-20261205: never on the night the craft was set down at the rock, nor on nights 8 to 11 while it is still due: week 2's
+	// craft is kept for it; lapsed after 11, the pass is free on 12 to 14)
+	if (CraftWeeklyOn() && S.PassDoneNight != Night && HoursOk(Night, Hour) && !PassHad(M, Night) && !S47RockLanding::HadNight(M, Night)
+		&& !S47RockLanding::Pending(M, Night) && Planned(M, Night))
 	{
 		const double* Asked = S.Plans.Find(Night);
 		const double Due = Asked && *Asked >= 0 ? *Asked : CraftHour(M->Freeform->Seed(), Night);
@@ -965,7 +970,7 @@ void S47UfoClose::CarCraftEnd(US47Main* M)
 	Unpost(M, TEXT("ufo:car"));
 }
 int32 S47UfoClose::PassMarkedNight() { return S47UfoCloseLocal::UcPassMarkedNight; }
-bool S47UfoClose::CraftNow() { const auto& S = S47UfoCloseLocal::G(); return S.P.bOn || S.W.bOn; }
+bool S47UfoClose::CraftNow() { const auto& S = S47UfoCloseLocal::G(); return S.P.bOn || S.W.bOn || S47RockLanding::Busy(); } // (ROCK-LANDING-20261205: the craft at the rock too)
 FString S47UfoClose::PassKey(int32 Night) { return FString::Printf(TEXT("ufo_close_pass_d%d"), Night); }
 FString S47UfoClose::SaroKey(int32 Night) { return FString::Printf(TEXT("ufo_close_saro_d%d"), Night); }
 bool S47UfoClose::CarCraftNow() { return S47UfoCloseLocal::G().C.bOn; }

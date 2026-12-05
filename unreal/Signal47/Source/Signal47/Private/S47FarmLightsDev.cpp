@@ -10,7 +10,9 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Omen.h"
+#include "S47OpenLand.h"
 #include "S47PassCurve.h"
+#include "S47RockLanding.h"
 #include "S47SaroBeacon.h"
 #include "S47UfoClose.h"
 #include "UnrealClient.h"
@@ -198,6 +200,67 @@ void FS47DevFreeform::AddFarmLights(FS47DevEvents& E)
  E.AddFreeform(HorizonGroup, TEXT("Craft: now"), TEXT("the weekly craft's state: on the horizon (held, seen, coming in) or passing"), [this]
  {
   const FString Now = S47UfoClose::DevState() + TEXT("; ") + S47PassCurve::DevState();
+  UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
+  Tell(true, Now, 12);
+ });
+
+ // ROCK-LANDING-20261205 (s47.ufo.RockLanding, RANKING-5 N-45): night 9 at 22:30, on the approach from town 80 m short of the flat-top rock
+ // west of Caliche, looking west: the craft is set down past the rock (F10: now, whatever the night), its white light low across the
+ // sand, the three in it with their shadows coming at the player. The first line holds it 30 s against the gaze for pictures
+ // (rock-set.png 2 s in, rock-set2.png 8 s in), then it goes as in play once looked at (rock-dark, rock-lift, rock-after). The second
+ // stands 500 m off on the same approach and looks: seen 3 s, the light goes out and the three with it, then it lifts. Each moment's state
+ // in the log ("S47: ROCK <when>: rock landing ..."); the log has "S47: rock landing: the craft down in the wash, three in its light (seen
+ // 3.0s, 95 m)" and the gaze line "road:saucer_wash".
+ const auto RockRun = [this](double RockX, bool bRockHold, const FString& RockSay)
+ {
+  FStage S; S.Day = S47RockLanding::FirstNight; S.From = 22.5; S.To = 23.; S.Area = TEXT("road");
+  S.Where = [RockX] { const FVector P = S47OpenLand::FromRoad(TEXT("road"), RockX, 2238); return FVector2D(P.X, P.Z); };
+  S.Yaw = UE_DOUBLE_HALF_PI; // (west)
+  Go(S, [this, bRockHold, RockSay]
+  {
+   if (M->Omen) M->Omen->DevClear();
+   const FString Dir = SweepDir;
+   const auto Moment = [this, Dir](const TCHAR* When)
+   {
+    const FString Now = FString::Printf(TEXT("ROCK %s: %s"), When, *S47RockLanding::DevState());
+    UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
+    Tell(true, Now, 9);
+    if (!Dir.IsEmpty()) FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("rock-%s.png"), When), false, false);
+   };
+   const auto Look = [this] { FVector At; if (S47RockLanding::DevFiguresAt(At)) AimAt(At + FVector(0, 1.5, 0)); };
+   After(.6, [this, Look, RockSay, bRockHold]
+   {
+    if (!S47RockLanding::DevArm(M, bRockHold)) { Tell(false, TEXT("s47.ufo.RockLanding 0, not on the land, or no ground traced at the rock: nothing set")); return; }
+    Look();
+    Tell(true, RockSay, 6);
+   });
+   After(2.6, [Moment] { Moment(TEXT("set")); });
+   if (bRockHold)
+   {
+    After(8.6, [Moment] { Moment(TEXT("set2")); });
+    After(31.6, [Moment] { Moment(TEXT("dark")); });
+    After(33.2, [Moment] { Moment(TEXT("lift")); });
+    After(38, [Moment] { Moment(TEXT("after")); });
+   }
+   else
+   {
+    After(4.2, [Moment] { Moment(TEXT("dark")); });
+    After(5.8, [Moment] { Moment(TEXT("lift")); });
+    After(10, [Moment] { Moment(TEXT("after")); });
+   }
+  });
+ };
+ E.AddFreeform(HorizonGroup, TEXT("Rock landing: night 9, from the approach (held for pictures)"), TEXT("night 9, 22:30, 80 m short of the flat-top rock west of town looking west: the craft down past the rock, its light across the sand, three figures in it with long shadows; held 30 s, then it goes once looked at"), [RockRun]
+ {
+  RockRun(-680, true, TEXT("ROCK-LANDING: the craft down past the rock, three in its light (held 30 s)"));
+ });
+ E.AddFreeform(HorizonGroup, TEXT("Rock landing: from 500 m, looked at, it goes"), TEXT("night 9, 22:30, 500 m out on the approach looking west: seen 3 s, the light and the three go out together, then it lifts; the ring is left where it sat"), [RockRun]
+ {
+  RockRun(-260, false, TEXT("ROCK-LANDING: from 500 m; look at it"));
+ });
+ E.AddFreeform(HorizonGroup, TEXT("Rock landing: now"), TEXT("the rock landing's state: shown, dark, lifting; gaze, wait, nearest"), [this]
+ {
+  const FString Now = S47RockLanding::DevState();
   UE_LOG(LogS47FarmLightsDev, Display, TEXT("S47: %s"), *Now);
   Tell(true, Now, 12);
  });
