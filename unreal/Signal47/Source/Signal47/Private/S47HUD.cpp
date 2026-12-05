@@ -720,6 +720,8 @@ void AS47HUD::Start()
 		bOk &= S47RoadAnchors::StartMirrorSelfTest(Lines); // N-42 (s47.road.MirrorStart): the pale one in the mirror at the start
 		S47SelfTestStep(TEXT("S47TownAnchors::SelfTest"));
 		bOk &= S47TownAnchors::SelfTest(Lines); // ANCHOR-TOWN-20261204: Caliche's six anchors, each with its own act
+		S47SelfTestStep(TEXT("S47TownAnchors::RefugeSelfTest"));
+		bOk &= S47TownAnchors::RefugeSelfTest(Lines); // N-52 (s47.town.Refuge29): the cinema keeps the player on night 29; the lights hold outside its doors and attend to the glass
 		S47SelfTestStep(TEXT("S47AnchorActs::SelfTest"));
 		bOk &= S47AnchorActs::SelfTest(Lines); // ANCHOR-ACTS-20261204: the acts of SARO's seven and the road's four anchors that were data only
 		S47SelfTestStep(TEXT("S47AnchorActs::InspectorCarSelfTest"));

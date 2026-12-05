@@ -960,6 +960,25 @@ void FS47DevFreeform::AddTaken(FS47DevEvents& E)
     });
   });
  });
+ // N-52 (s47.town.Refuge29): night 29, 23:30, in the cinema's lobby facing its doors: the marquee's light is up, nobody is taken
+ // inside, and the three lights hold outside the glass; the player 3.5 m from the doors, they stop before them, low and bright
+ E.AddFreeform(G,TEXT("Refuge: the cinema on night 29"),TEXT("night 29, 23:30, in the Plaza cinema's lobby facing the doors; the lights wait outside the glass"),[this]
+ {
+  FStage Stage;Stage.Day=S47TownAnchors::RefugeNight;Stage.From=23.5;Stage.To=24;Stage.Area=TEXT("road");Stage.Yaw=-UE_DOUBLE_HALF_PI; // (facing east, out through the doors)
+  Stage.Where=[]{const S47TownAnchors::FDef& D=S47TownAnchors::Def(S47TownAnchors::EAnchor::PlazaMarquee);const FVector P=S47OpenLand::FromRoad(TEXT("road"),D.StageX-3.5,D.StageZ);return FVector2D(P.X,P.Z);};
+  Go(Stage,[this]
+  {
+   FString Why;
+   if(!S47TownAnchors::DevRefuge(M,Why)){Tell(false,Why);return;}
+   WaitFor([this]{FVector L;double Lean=0;if(!S47TownAnchors::RefugeView(L,Lean))return false;AimAt(L);return Lean>=.8;},30.,
+    [this]{Tell(true,TEXT("Night 29 in the cinema's lobby: the lights stopped outside the doors, low and bright, looking in. Nobody is taken in here; step out and they close in."),9);},
+    [this]
+    {
+     FVector L;double Lean=0;
+     Tell(false,S47TownAnchors::RefugeView(L,Lean)?FString::Printf(TEXT("the lights hold outside, but never came to the doors (attention %.2f)"),Lean):FString(TEXT("no hold: not inside the cinema, or the marquee's light is not up (see the log's 'refuge29' lines)")),9);
+    });
+  });
+ });
  for(int32 Who=0;Who<3;++Who)
  {
   const FString Name=TakerNames[Who];
