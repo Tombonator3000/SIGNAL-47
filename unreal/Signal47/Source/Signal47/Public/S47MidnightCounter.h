@@ -11,8 +11,13 @@ enum class ES47MidnightAction : uint8
 	AskAccount,
 	Scan,
 	Serve,
-	Refuse
+	Refuse,
+	Shoot,
+	InspectPacket,
+	HoldPacket
 };
+
+enum class ES47MapPacket : uint8 { None, WithReceipt, WithoutReceipt };
 
 struct FS47MidnightChoice
 {
@@ -26,12 +31,16 @@ class FS47MidnightCounter
 public:
 	static constexpr int32 CustomersPerShift = 6;
 
-	void Start(int32 Seed, int32 ShiftNumber = 1);
+	void Start(int32 Seed, int32 ShiftNumber = 1, const TArray<FString>& PriorClosed = {});
 	bool BeginCustomer();
 	bool HasCustomer() const { return bAtCounter; }
 	int32 Completed() const { return TicketsClosed; }
 	int32 EscapedAliens() const { return AliensServed; }
 	int32 WrongRefusals() const { return LocalsRefused; }
+	int32 AliensStopped() const { return AlienIncidents; }
+	int32 IncidentLossCents() const { return LocalIncidents * 1500; }
+	int32 StockLossCents() const { return StockLoss; }
+	ES47MapPacket MapPacket() const;
 	int32 SalesCents() const { return TillCents; }
 	int32 QuotaCents() const { return TargetCents; }
 	int32 Appearance() const;
@@ -39,7 +48,19 @@ public:
 	static FString TagShape(int32 TagIndex);
 	static FString TagStamp(int32 TagIndex);
 	FString CustomerName() const;
+	int32 NextProduct() const;
+	FString NextProductName() const;
 	FString Summary() const;
+	static TArray<int32> FindAccounts(const FString& Search);
+	static FString AccountLabel(int32 Index);
+	FString AccountFile(int32 Index) const;
+	bool IsDeceased(int32 Index) const;
+	const TArray<FString>& ClosedAccounts() const { return Closed; }
+	FString RegistrySummary() const;
+	FString PresentedCard() const;
+	bool HasReadCard() const { return bReadCard; }
+	const FString& LatestDetail() const { return LastDetail; }
+	bool PullAccount(int32 Index);
 	TArray<FS47MidnightChoice> Choices() const;
 	bool Choose(ES47MidnightAction Action);
 	FString EndReport() const;
@@ -53,11 +74,18 @@ private:
 		uint8 Discrepancies = 0;
 		TArray<int32> Products;
 		bool bServed = false;
+		bool bShot = false;
+		ES47MapPacket Packet = ES47MapPacket::None;
+		bool bPacketHeld = false;
 	};
 	TArray<FTicket> Tickets;
+	TArray<FString> Closed;
 	int32 TicketsClosed = 0;
 	int32 AliensServed = 0;
 	int32 LocalsRefused = 0;
+	int32 StockLoss = 0;
+	int32 LocalIncidents = 0;
+	int32 AlienIncidents = 0;
 	int32 TillCents = 0;
 	int32 TargetCents = 0;
 	int32 Scanned = 0;

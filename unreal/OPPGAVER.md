@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Kundekontroll og butikkdrift i Caliche, 5. desember
+
+Oppfølging av d286 på `codex/caliche-pc-og-kundevakt-1205` i hovedkopien. Terminalagenten eier PC og oppslag, møteagenten eier inngrep ved disken og AI-agenten eier jakten. Koordinator samler felles endepunkter, butikkøkonomi, mekanikkoversikt og motorprøver. Fire eksisterende arbeidskopier. Én motorjobb om gangen.
+
 ## Bonusskift ved bensinstasjonen i Caliche, 5. desember
 
 Koordinator bruker hovedkopien på `codex/caliche-night-shift-1205` fra d285. Meny og isolasjon, kasse og kunderegister, og fysisk stasjon har hver sin eier. Koordinator eier skiftforløp, dokumentasjon og Unreal-kø. Fire registrerte arbeidskopier. Spilleprøven bruker eget brukerområde.
