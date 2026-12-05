@@ -99,6 +99,7 @@ public:
  static FString OutsideLine(double Clock,int32 Minutes,double Km,double Deg,bool bWentDark);
  static bool OutsideDue(int32 Night,int32 Seed,double StopMin,double DistM,bool bAtSaro);
  static bool SeenOutsideOn();
+ static bool SelfLine(const FString& Text); // the sheet's own line about the player's light (kept out of the weekly report)
  bool DevTypeSeenOutside(); // F10: a made-up stand (23:14, 11 min, 3.2 km, 254, dark) on tonight's sheet; neither Watched nor the night's gate
  static bool SelfTest(TArray<FString>& Lines);
 private:
@@ -127,7 +128,7 @@ private:
  bool bLampDead=false,bStuck=false,bFlat=false,bHot=false,bPowerOut=false,bArrayOut=false,bWasTaken=false;
  TSet<FString> Known,SaidKnown;
  // SEEN-OUTSIDE-20261205: the stand the player is making now (not saved) and the best one tonight (saved under "seen").
- struct FSeenStop{bool bHave=false,bDark=false;double Clock=0,Seconds=0,DistM=0,Deg=0;};
+ struct FSeenStop{bool bHave=false,bDark=false;double Clock=0,Seconds=0,DistM=0,Deg=0;FString Place;};
  FSeenStop Best;
  bool bStand=false,bStandBest=false,bDevSeen=false;
  double StandX=0,StandZ=0,StandSince=0,StandLast=0;
