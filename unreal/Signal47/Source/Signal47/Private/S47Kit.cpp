@@ -236,6 +236,12 @@ namespace
 	}
 }
 
+S47Kit::FW S47Kit::ModalContent(US47UI* UI, FW Body)
+{
+	const TWeakObjectPtr<US47UI> Owner = UI;
+	return SNew(SS47KitShell).OnBack([Owner] { if (Owner.IsValid()) Owner->Close(); })[Body];
+}
+
 S47Kit::FW S47Kit::ShellFixed(US47UI* UI, const FString& Title, FW Content, FW Footer, float Width, bool bLow)
 {
 	const TWeakObjectPtr<US47UI> U = UI;

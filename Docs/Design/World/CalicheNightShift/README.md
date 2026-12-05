@@ -1,6 +1,6 @@
 # Caliche Night Shift
 
-**Status** Gjeldende. Første versjon i d286. Utvidet i d287 og d288. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
+**Status** Gjeldende. Første versjon i d286. Utvidet i d287 og d288. Kassavakt og serviceklubb prøves i d289. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
 
 Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. På en vakt møter du seks kunder, betjener en bil ved pumpa og leverer skiftoppgjøret til sjåføren ved pumpa. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
 
@@ -32,7 +32,15 @@ På vakt 1, 5, 9 og 13 kommer varebilen til verkstedet. Fra vakt 5 gir signering
 
 Mot slutten av opptaket får spilleren en melding og må avgjøre om en annen person skal varsles. På vakt 12 i Caliche etterlyser fylket sjåføren Elena Mora. Ber spilleren om henting, møter en betjent ved verkstedporten neste natt og henter veibeskrivelsen. Velger spilleren diskret oppsyn, kommer Elena selv med et gjennomslag som spilleren kan registrere på PC-en. Uten svar fortsetter søket ute i fylket. [Valget i opptaket, rundt 3.06.45](https://www.youtube.com/watch?v=vezYdsjB8RE&t=11205s).
 
-Caliche er lagt opp for én betjent. Fullspillet i opptaket har også sjetonger, premiehjul, flyttbar butikkinnredning og egne uteoppdrag. Den lokale vaktplanen bruker Caliches register, ruter og utstyr.
+## Ved disken og ute på gulvet
+
+Spilleren kan vende seg mellom sjåføren, kortleseren, fylkes-PC-en og varene. Under samtalen står sjåføren synlig i butikken. Spilleren kan undersøke hodet, klærne, hendene og måten sjåføren beveger seg på. Ved første kundebesøk ber opplæringen om to forskjellige kontroller. På PC-en kan spilleren hente fram et arkivfoto og sammenligne det med personen ved disken. [Kundekontrollen i opptaket](https://www.youtube.com/watch?v=vezYdsjB8RE&t=397s).
+
+Hver kunde legger to eller tre varer på disken. Spilleren kan ta dem i valgfri rekkefølge og se hver vare gå i posen. Kassadisplayet viser antall og løpende beløp. Mens spilleren arbeider, ser de også netto i kassa mot vaktmålet og hvor mange av de seks kundene som er ferdigbetjent. Før siste vare er i posen forklarer kassa hva som gjenstår. Et skudd ved disken kan etterlate ødelagte varer og søl. Spilleren må bære avfallet til dunken og tørke gulvet. Skiftoppgjøret viser om jobben ble gjort. [Butikkarbeidet i opptaket](https://www.youtube.com/watch?v=vezYdsjB8RE&t=550s).
+
+Hver vakt har fem løse messingsjetonger i og rundt stasjonen. Ett forsøk på premiehjulet ved tavla koster fem og varer fire sekunder. Pila avgjør om spilleren får flere sjetonger, ti dollar, en klubbnål eller en tom sektor. Ubrukte sjetonger og opptjente nåler følger det signerte tidskortet til neste vakt. Caliche har to egne klubbnåler som vises ved hjulet. [Premiehjulet i opptaket](https://www.youtube.com/watch?v=vezYdsjB8RE&t=7185s).
+
+Caliche spilles av én betjent. Flyttbar butikkinnredning og fullspillets egne uteoppdrag ligger utenfor dagens Caliche-vakt.
 
 ## Beslutninger fra demogjennomgangen
 

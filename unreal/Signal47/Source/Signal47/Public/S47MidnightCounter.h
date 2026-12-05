@@ -16,6 +16,7 @@ enum class ES47MidnightAction : uint8
 	InspectPacket,
 	HoldPacket,
 	CheckFace,
+	CheckHands,
 	CheckClothes,
 	CheckTurn
 };
@@ -54,7 +55,18 @@ public:
 	static FString TagShape(int32 TagIndex);
 	static FString TagStamp(int32 TagIndex);
 	FString CustomerName() const;
+	FString Greeting() const;
+	FString InterviewReply(ES47MidnightAction Action) const;
+	int32 DistinctDriverChecks() const { return DriverChecks.Num(); }
 	FString FirstCustomerHint(bool bViewedRecord) const;
+	static constexpr int32 MaxBasketSize = 3;
+	int32 BasketSize() const;
+	int32 ProductAtSlot(int32 Slot) const;
+	FString ProductNameAtSlot(int32 Slot) const;
+	bool ScanSlot(int32 Slot);
+	int32 BaggedCount() const { return Scanned; }
+	int32 Subtotal() const { return SubtotalCents; }
+	FString RegisterDisplay() const;
 	int32 NextProduct() const;
 	FString NextProductName() const;
 	FString Summary() const;
@@ -101,10 +113,11 @@ private:
 	int32 TillCents = 0;
 	int32 TargetCents = 0;
 	int32 Scanned = 0;
+	TBitArray<> BaggedSlots;
 	int32 SubtotalCents = 0;
 	bool bAtCounter = false;
 	bool bReadCard = false;
-	bool bCheckedDriver = false;
+	TSet<ES47MidnightAction> DriverChecks;
 	bool bUsedFile = false;
 	FString LastDetail;
 };

@@ -29,6 +29,31 @@ namespace
 		{TEXT("Lena Soto"), TEXT("30 JUL 1960"), TEXT("C-946"), TEXT("85"), TEXT("the Mesa Diner kitchen"), TEXT("a box of pie tins"), TEXT("Haven't sat down since supper. Mind if I lean on the counter?"), TEXT("blue diner dress with a white apron"), TEXT("auburn fringe with loose wisps at the temples")}
 	};
 
+	// The dated signature card is retained by the county, independently of the fuel card.
+	const bool SignsLeft[] = {false, true, true, false, true, false, false, true};
+	static_assert(UE_ARRAY_COUNT(SignsLeft) == UE_ARRAY_COUNT(Accounts));
+	const TCHAR* const FaceReplies[] = {
+		TEXT("Wind gets in my hair every time I open the tow truck window."),
+		TEXT("Lost my cap at the wash this morning. I'd have worn it for the photo."),
+		TEXT("Hair went grey before I ever started climbing those towers."),
+		TEXT("Pins are all that keep my hair out of the survey sight."),
+		TEXT("Wife says she married the moustache. Guess I'm keeping it."),
+		TEXT("I've worn that middle part since they took my first exchange photo."),
+		TEXT("My mother swore the curls would straighten out. Still waiting."),
+		TEXT("Cut my fringe myself after the supper shift. Is it that crooked?")
+	};
+	const TCHAR* const ClothesReplies[] = {
+		TEXT("Wear these coveralls every shift. Pennies keep disappearing into the lining."),
+		TEXT("It's the county uniform. Laundry pressed the star right into my shirt last week."),
+		TEXT("This old jacket blocks the wind up on the tower."),
+		TEXT("It's a cardigan. I need the pockets for my chalk."),
+		TEXT("Blue shirt for feeders, clean shirt for church. Today's a feeder day."),
+		TEXT("Mama gave me this wrap. That switch room gets cold at night."),
+		TEXT("Only Western shirt I've got with all its snaps."),
+		TEXT("The diner bought the dress. The apron was my own.")
+	};
+	static_assert(UE_ARRAY_COUNT(FaceReplies) == UE_ARRAY_COUNT(Accounts) && UE_ARRAY_COUNT(ClothesReplies) == UE_ARRAY_COUNT(Accounts));
+
 	struct FProduct
 	{
 		const TCHAR* Name;
@@ -76,7 +101,7 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 			if (J % UE_ARRAY_COUNT(Shapes) != People[I] % UE_ARRAY_COUNT(Shapes)) OtherShapes.Add(J);
 		}
 		Ticket.CopyIndex = OtherShapes[Random.RandRange(0, OtherShapes.Num() - 1)];
-		const int32 Count = Random.RandRange(2, 3);
+		const int32 Count = Random.RandRange(2, MaxBasketSize);
 		for (int32 J = 0; J < Count; ++J)
 		{
 			int32 Product = Random.RandRange(0, UE_ARRAY_COUNT(Products) - 1);
@@ -159,9 +184,10 @@ bool FS47MidnightCounter::BeginCustomer()
 	}
 	bAtCounter = true;
 	bReadCard = false;
-	bCheckedDriver = false;
+	DriverChecks.Reset();
 	bUsedFile = false;
 	Scanned = 0;
+	BaggedSlots.Init(false, Tickets[TicketsClosed].Products.Num());
 	SubtotalCents = 0;
 	LastDetail = FString::Printf(TEXT("\"%s\""), Accounts[Appearance()].Arrival);
 	return true;
@@ -203,11 +229,44 @@ FString FS47MidnightCounter::TagStamp(int32 TagIndex)
 	return Accounts[TagIndex].Tag;
 }
 
+int32 FS47MidnightCounter::BasketSize() const
+{
+	return bAtCounter ? Tickets[TicketsClosed].Products.Num() : 0;
+}
+
+int32 FS47MidnightCounter::ProductAtSlot(int32 Slot) const
+{
+	if (!bAtCounter || !BaggedSlots.IsValidIndex(Slot) || BaggedSlots[Slot]) return INDEX_NONE;
+	return Tickets[TicketsClosed].Products[Slot];
+}
+
+FString FS47MidnightCounter::ProductNameAtSlot(int32 Slot) const
+{
+	const int32 Product = ProductAtSlot(Slot);
+	return Product == INDEX_NONE ? FString() : FString(Products[Product].Name);
+}
+
+bool FS47MidnightCounter::ScanSlot(int32 Slot)
+{
+	const int32 Index = ProductAtSlot(Slot);
+	if (Index == INDEX_NONE) return false;
+	BaggedSlots[Slot] = true;
+	++Scanned;
+	const FProduct& Item = Products[Index];
+	SubtotalCents += Item.Cents;
+	LastDetail = FString::Printf(TEXT("%s   %s   /   %d of %d bagged   /   %s"), Item.Name, *TillAmount(Item.Cents),
+		Scanned, BasketSize(), *TillAmount(SubtotalCents));
+	return true;
+}
+
+FString FS47MidnightCounter::RegisterDisplay() const
+{
+	return FString::Printf(TEXT("%s   %d/%d"), *TillAmount(SubtotalCents), Scanned, BasketSize());
+}
+
 int32 FS47MidnightCounter::NextProduct() const
 {
-	if (!bAtCounter) return INDEX_NONE;
-	const auto& Basket = Tickets[TicketsClosed].Products;
-	return Basket.IsValidIndex(Scanned) ? Basket[Scanned] : INDEX_NONE;
+	return ProductAtSlot(BaggedSlots.Find(false));
 }
 
 FString FS47MidnightCounter::NextProductName() const
@@ -224,6 +283,25 @@ ES47MapPacket FS47MidnightCounter::MapPacket() const
 FString FS47MidnightCounter::CustomerName() const
 {
 	return bAtCounter ? Accounts[Appearance()].Name : TEXT("");
+}
+
+FString FS47MidnightCounter::Greeting() const
+{
+	return bAtCounter ? Accounts[Appearance()].Arrival : FString();
+}
+
+FString FS47MidnightCounter::InterviewReply(ES47MidnightAction Action) const
+{
+	if (!bAtCounter) return {};
+	switch (Action)
+	{
+	case ES47MidnightAction::CheckFace: return CustomerName() + TEXT("   ") + FaceReplies[Appearance()];
+	case ES47MidnightAction::CheckClothes: return CustomerName() + TEXT("   ") + ClothesReplies[Appearance()];
+	case ES47MidnightAction::CheckHands: case ES47MidnightAction::CheckTurn:
+	case ES47MidnightAction::AskRoute: case ES47MidnightAction::AskAccount:
+		return CustomerName() + TEXT("   ") + LastDetail;
+	default: return LastDetail;
+	}
 }
 
 TArray<int32> FS47MidnightCounter::FindAccounts(const FString& Search)
@@ -260,8 +338,8 @@ FString FS47MidnightCounter::AccountFile(int32 Index) const
 {
 	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
 	const FAccount& Owner = Accounts[Index];
-	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s\nWork clothes: %s\nPhoto ID: %s"),
-		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, Owner.Clothes, Owner.Face)
+	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s\nWork clothes: %s\nPhoto ID: %s\nSignature hand: %s"),
+		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, Owner.Clothes, Owner.Face, SignsLeft[Index] ? TEXT("left") : TEXT("right"))
 		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"));
 }
 
@@ -299,9 +377,10 @@ FString FS47MidnightCounter::FirstCustomerHint(bool bViewedRecord) const
 {
 	if (!bReadCard) return TEXT("First sale: the fuel card is on the black reader, just right of the till.");
 	if (!bViewedRecord) return TEXT("Turn to the computer on your right. Compare the file with the date printed on the fuel card.");
-	if (!bCheckedDriver) return TEXT("Look back at the driver. Check their work clothes or ask about the run on file.");
+	if (DriverChecks.IsEmpty()) return TEXT("Look back at the driver. Check their face, then ask about the run on file.");
+	if (DriverChecks.Num() == 1) return TEXT("One check recorded. Ask about a different detail or start bagging.");
 	if (NextProduct() != INDEX_NONE) return TEXT("Scan the groceries on the left side of the till, one at a time.");
-	return TEXT("The basket is bagged. Face the driver and ring up the sale or flag the account.");
+	return TEXT("The basket is bagged. Press the register keys to take payment, or tell the driver you cannot serve them.");
 }
 
 FString FS47MidnightCounter::Summary() const
@@ -335,7 +414,7 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 	}
 	TArray<FS47MidnightChoice> Result = {
 		{A::Inspect, TEXT("Inspect the brass key tag")}, {A::ReadID, TEXT("Read the fuel card")},
-		{A::CheckFace, TEXT("Check the driver's face")},
+		{A::CheckFace, TEXT("Check the driver's face")}, {A::CheckHands, TEXT("Ask which hand signs the carbon")},
 		{A::CheckClothes, TEXT("Check the driver's work clothes")}, {A::CheckTurn, TEXT("Ask the driver to face the shop door")},
 		{A::AskRoute, TEXT("Ask where dispatch sent them")},
 		{A::AskAccount, TEXT("Ask what they were sent to collect")}
@@ -343,7 +422,7 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 	const FTicket& Ticket = Tickets[TicketsClosed];
 	if (Scanned < Ticket.Products.Num())
 	{
-		const FProduct& Next = Products[Ticket.Products[Scanned]];
+		const FProduct& Next = Products[NextProduct()];
 		Result.Add({A::Scan, FString::Printf(TEXT("Scan and bag %s   %s"), Next.Name, *TillAmount(Next.Cents))});
 	}
 	else
@@ -372,20 +451,28 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	switch (Action)
 	{
 	case A::Inspect:
-		bCheckedDriver = true;
+		DriverChecks.Add(Action);
 		LastDetail = FString::Printf(TEXT("The brass tag on the counter is %s, stamped %s."),
 			*TagShape(ObservedTagIndex()), *TagStamp(ObservedTagIndex()));
 		return true;
+	case A::CheckHands:
+	{
+		DriverChecks.Add(Action);
+		const bool bSignsLeft = SignsLeft[Appearance()] != ((Ticket.Discrepancies & Route) != 0);
+		LastDetail = bSignsLeft ? TEXT("I sign with my left hand. Slide the pen over this way.")
+			: TEXT("My right hand. Give me a flat spot for the carbon and I'll show you.");
+		return true;
+	}
 	case A::CheckFace:
-		bCheckedDriver = true;
+		DriverChecks.Add(Action);
 		LastDetail = FString::Printf(TEXT("You take a closer look: %s."), Accounts[ObservedAppearance()].Face);
 		return true;
 	case A::CheckClothes:
-		bCheckedDriver = true;
+		DriverChecks.Add(Action);
 		LastDetail = FString::Printf(TEXT("At the counter you see %s."), Accounts[ObservedAppearance()].Clothes);
 		return true;
 	case A::CheckTurn:
-		bCheckedDriver = true;
+		DriverChecks.Add(Action);
 		Ticket.bAskedToTurn = true;
 		LastDetail = TEXT("\"The shop door? Sure.\"");
 		return true;
@@ -398,26 +485,17 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		LastDetail = TEXT("Fuel card read. Compare its date and the driver's answers with the county file.");
 		return PullAccount(Appearance());
 	case A::AskRoute:
-		bCheckedDriver = true;
+		DriverChecks.Add(Action);
 		LastDetail = FString::Printf(TEXT("\"Dispatch sent me to %s tonight.\""),
 			(Ticket.Discrepancies & Route) ? Shown.Dispatch : Owner.Dispatch);
 		return true;
 	case A::AskAccount:
-		bCheckedDriver = true;
+		DriverChecks.Add(Action);
 		LastDetail = FString::Printf(TEXT("\"I'm down to collect %s. Same order they phoned in.\""),
 			(Ticket.Discrepancies & Docket) ? Shown.Docket : Owner.Docket);
 		return true;
 	case A::Scan:
-	{
-		if (!Ticket.Products.IsValidIndex(Scanned))
-		{
-			return false;
-		}
-		const FProduct& Product = Products[Ticket.Products[Scanned++]];
-		SubtotalCents += Product.Cents;
-		LastDetail = FString::Printf(TEXT("Scanner chirps. %s goes into the bag. Subtotal %s."), Product.Name, *TillAmount(SubtotalCents));
-		return true;
-	}
+		return ScanSlot(BaggedSlots.Find(false));
 	case A::InspectPacket:
 		if (MapPacket() == ES47MapPacket::None) return false;
 		LastDetail = Ticket.Packet == ES47MapPacket::WithReceipt
