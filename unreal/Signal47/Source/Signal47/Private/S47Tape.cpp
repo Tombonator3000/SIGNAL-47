@@ -432,7 +432,7 @@ void FS47Tape::Finish()
 		if (S47FieldQuestions::TapeFeel())
 		{
 			// FELT-0212 (s47.field.TapeFeel): the stop differs: something on the tape has its own line and its own sound
-			const bool bCaught = !Rec.Odd.IsEmpty();
+			const bool bCaught = !Rec.Odd.IsEmpty() && !Rec.bSelf; // N-71: the player's own odd stops as a plain tape (no line of its own, no sound, no SayOnce)
 			// HORROR-CRIT3-20261203 (s47.hive.QuietToasts): "Something on the tape. Play it at SARO." at most once in a save, then the quiet stop
 			const bool bTapeQuiet = S47Crosstalk::ArrivalQuietOn() || (bCaught && !S47Crosstalk::SayOnce(M && M->Freeform ? M->Freeform->Attention.Get() : nullptr, TEXT("tape_odd")));
 			if (M && M->UI) M->UI->Toast(StopLine(Rec.N, S47TapeLocal::Counter(Rec.Seconds), Top(), bCaught, bTapeQuiet), bCaught ? 6.f : 4.f);

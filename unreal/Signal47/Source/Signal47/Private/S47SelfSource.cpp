@@ -8,6 +8,7 @@
 #include "S47Main.h"
 #include "S47Night.h"
 #include "S47Omen.h"
+#include "S47Taken.h"
 #include "S47Walker.h"
 #include "S47Web.h"
 #include "S47World.h"
@@ -22,10 +23,10 @@ namespace S47SelfLocal
 
 	struct FState
 	{
-		bool bActive = false, bLampWas = false, bWalkieUp = false, bDriving = false, bScreenArmed = true;
+		bool bActive = false, bWalkieUp = false, bDriving = false, bScreenArmed = true;
 		bool bCar = false, bWatch = false;
 		double Turn = 0, TurnRestLeft = 0, YawWas = 0; bool bYawKnown = false;
-		double LampLeft = 0, RadioLeft = 0, ScreenLeft = 0, WatchIn = -1, ScreensIn = 0;
+		double LampLeft = 0, LampMark = 0, RadioLeft = 0, ScreenLeft = 0, WatchIn = -1, ScreensIn = 0;
 		TArray<FVector> Glass; // the control room's screens, Unreal space (refreshed now and then at SARO)
 		int32 LoggedNight = 0;
 		uint32 Kinds = 0; // which moments were logged tonight (one line each)
@@ -81,6 +82,7 @@ bool S47SelfSource::Active() { return S47SelfLocal::G.bActive; }
 double S47SelfSource::Lamp() { return S47SelfLocal::G.bActive ? PulseAt(LampPulse, LampSeconds, S47SelfLocal::G.LampLeft) : 0; }
 double S47SelfSource::Radio() { return S47SelfLocal::G.bActive ? PulseAt(RadioPulse, RadioSeconds, S47SelfLocal::G.RadioLeft) : 0; }
 double S47SelfSource::Screens() { return S47SelfLocal::G.bActive ? PulseAt(ScreenPulse, ScreenSeconds, S47SelfLocal::G.ScreenLeft) : 0; }
+bool S47SelfSource::LampMarked() { return S47SelfLocal::G.bActive && S47SelfLocal::G.LampMark > 0; }
 bool S47SelfSource::TakeCarCrackle() { const bool b = S47SelfLocal::G.bActive && S47SelfLocal::G.bCar; S47SelfLocal::G.bCar = false; return b; }
 bool S47SelfSource::TakeWatchHop() { const bool b = S47SelfLocal::G.bActive && S47SelfLocal::G.bWatch; S47SelfLocal::G.bWatch = false; return b; }
 
@@ -91,12 +93,16 @@ void S47SelfSource::Frame(US47Main* M, double Dt)
 	const int32 Night = bPlay ? FS47FreeformSession::NightOf(M->Freeform->Clock()) : 0;
 	const int32 Of = bPlay ? NightOfTwo(M->Freeform->Aftermath->TakenOn(), Night) : 0;
 	if (Of <= 0) { if (G.bActive) Reset(); return; }
+	// the walkie: raised by the player (FS47FieldRadio::RaisedByPlayer), its edge kept every frame, a pause or a page too, so that a
+	// raise is never taken late
+	const bool bRaised = M->FieldRadio && M->FieldRadio->RaisedByPlayer();
+	const bool bRaiseEdge = G.bActive && bRaised && !G.bWalkieUp;
+	G.bWalkieUp = bRaised;
 	if (M->bPausedByMenu || M->ModalOpen() || !FMath::IsFinite(Dt) || Dt <= 0) return;
 	if (!G.bActive)
 	{
 		// the first frame of it: the edges start from what is, so nothing already up or already driving counts as a moment
 		G.bActive = true;
-		G.bWalkieUp = M->FieldRadio && M->FieldRadio->UpInView();
 		G.bDriving = M->World && M->World->bDriving;
 		G.bYawKnown = false;
 	}
@@ -106,6 +112,7 @@ void S47SelfSource::Frame(US47Main* M, double Dt)
 		UE_LOG(LogS47Self, Display, TEXT("S47: body: the gear reads the player (night %d, %d of %d)"), Night, Of, Nights);
 	}
 	G.LampLeft = FMath::Max(0.0, G.LampLeft - Dt);
+	G.LampMark = FMath::Max(0.0, G.LampMark - Dt);
 	G.RadioLeft = FMath::Max(0.0, G.RadioLeft - Dt);
 	G.ScreenLeft = FMath::Max(0.0, G.ScreenLeft - Dt);
 	G.TurnRestLeft = FMath::Max(0.0, G.TurnRestLeft - Dt);
@@ -119,14 +126,16 @@ void S47SelfSource::Frame(US47Main* M, double Dt)
 	const bool bLampLit = M->Night && M->Night->Flashlight && M->Night->Flashlight->bOn;
 	if (!bDriving && bLampLit && G.Turn > TurnSharp && G.TurnRestLeft <= 0)
 	{
-		G.LampLeft = LampSeconds; G.TurnRestLeft = TurnRest; G.Turn = 0;
+		G.LampLeft = LampSeconds; G.LampMark = LampSeconds + LampMarkTail; G.TurnRestLeft = TurnRest; G.Turn = 0;
 		Note(0, TEXT("the lamp on a sharp turn"));
 	}
 
-	// the walkie: raised into view
-	const bool bUp = M->FieldRadio && M->FieldRadio->UpInView();
-	if (bUp && !G.bWalkieUp) { G.RadioLeft = RadioSeconds; Note(1, TEXT("the walkie as it is raised")); }
-	G.bWalkieUp = bUp;
+	// the walkie: the player's raise, never over a line of Dale's or the air's (nor WalkieQuiet after one), never while something else
+	// has the night (OneAtATime) or a taking is under way
+	if (bRaiseEdge && M->FieldRadio->QuietOfLines(WalkieQuiet) && !M->OneAtATime() && !(M->Freeform->Taken && M->Freeform->Taken->Busy()))
+	{
+		G.RadioLeft = RadioSeconds; Note(1, TEXT("the walkie as it is raised"));
+	}
 
 	// the truck's AM set: getting in
 	if (bDriving && !G.bDriving) { G.bCar = true; Note(2, TEXT("the car radio as they get in")); }
@@ -191,7 +200,7 @@ bool S47SelfSource::SelfTest(TArray<FString>& Lines)
 	// no game (and, the same gate, the switch off: Frame asks On() first): no source, nothing for the gear, nothing kept to take
 	{
 		Frame(nullptr, .1);
-		Check(!Active() && Lamp() == 0 && Radio() == 0 && Screens() == 0 && !TakeCarCrackle() && !TakeWatchHop(), TEXT("without a game (or with the switch off) no source, nothing for the gear"));
+		Check(!Active() && Lamp() == 0 && !LampMarked() && Radio() == 0 && Screens() == 0 && !TakeCarCrackle() && !TakeWatchHop(), TEXT("without a game (or with the switch off) no source, nothing for the gear"));
 	}
 	return bOk;
 }

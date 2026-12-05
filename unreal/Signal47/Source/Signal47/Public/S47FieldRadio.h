@@ -144,6 +144,11 @@ public:
  // Freeform only, while it is carried and in use: the player talking on it, Dale's voice or a line coming over it, or the set just
  // touched (a call, an answer, a turn of the channel). Not while it only hails: it is reached for when it is answered.
  bool UpInView() const;
+ // N-71 (s47.body.SelfSource): up because the player raised it (a touch, a hold), not a line or the air coming in.
+ bool RaisedByPlayer() const { return bOwned && !bLeftOut && !bUnsupported && (HoldUp>0 || SinceTouch<HeldUpAfterTouch); }
+ // N-71: nothing of Dale's or the air's on the set now or in the last Seconds: his voice, a hail, a send, a caption, a line, a burst,
+ // and his line heard on channel 1 (HearsDaleNow with a line inside the window).
+ bool QuietOfLines(double Seconds) const { return !DaleSpeaking() && HailLeft<=0 && TxLeft<=0 && !bCaption && SinceMessage>=Seconds && SinceLoud>=Seconds && !(HearsDaleNow() && SinceMessage<Seconds); }
  static constexpr double HeldUpAfterTouch=4.,HeldUpAfterLine=5.;
  // F10 (Visible gear): held up for this long, as if just touched.
  void DevHoldUp(double Seconds){HoldUp=FMath::Max(0.,Seconds);}
