@@ -379,7 +379,7 @@ bool FS47GeigerSurvey::SelfTest(TArray<FString>& Lines)
   Check(bSame&&Excess(0,true,true,0)>=0.f&&FMath::IsNearlyEqual(Excess(0,true,true,0),BodyDose(0,true)-SleeveDose(0),1e-5f),TEXT("N-64 a survey point and the station background at the body's most equal what the cvar at 0 reads (no excess in either)"));
  }
  { // N-70: the walk kept at a place: to 0.1 m, saved and read back, six places, the latest of a place; stones tick a little within 0.6 m only
-  FS47GeigerSurvey S;FRandomStream R(3);
+  FS47GeigerSurvey S;
   const auto Walk=[&](const FString& Id,int32 Night,double Off){S.Start(Id,TEXT("t"),0,0,Night);for(int32 I=0;I<9;++I)S.Log(Off+I*3.04+.013,I*.37-.021,50,I);FHot H;return S.Close(40,{},&H,true);};
   Walk(TEXT("a"),3,0);
   const bool bOne=S.Walks().Num()==1&&S.WalkFor(TEXT("a"))&&S.WalkFor(TEXT("a"))->Pts.Num()==9&&S.LastWalkPlace==TEXT("a")&&S.LastWalkNight==3&&FMath::IsNearlyEqual(S.WalkFor(TEXT("a"))->Pts[1].X,3.1,1e-9)&&FMath::IsNearlyEqual(S.WalkFor(TEXT("a"))->Pts[1].Y,.3,1e-9);

@@ -815,7 +815,7 @@ void S47Hive::NoteSurveyWalk(const FString& Id,int32 Night)
 void S47Hive::DropSurveyWalk(const FString& Id)
 {
  using namespace S47HiveLocal;
- if(FPlaceMem* L=Book.Ledger.Find(Id.Left(64)))if(!L->bWalkUsed)L->WalkNight=0;
+ if(FPlaceMem* L=Book.Ledger.Find(Id.Left(64)))if(!L->bWalkUsed){L->WalkNight=0;if(L->Sign==SignSurvey)L->SignNight=0;} // (a sign already decided on it is decided again)
 }
 void S47Hive::NoteSurveySeen(const FString& Id,int32 Night)
 {

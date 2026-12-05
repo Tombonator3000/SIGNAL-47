@@ -8416,13 +8416,16 @@ float FS47Happenings::BodyExcess(double Since) const
  FString Which;
  return S47Geiger::Excess(Since,bBodyHeld,S47Geiger::BodyKeeps(),M&&M->Player?BodyPlaces(M->Player->Pos,Which):0.f);
 }
-float FS47Happenings::StoneTick() const
+float FS47Happenings::StoneTickAt(const FVector& Foot) const
 {
- if(!M||!M->Freeform||!M->Freeform->Places||!M->Player||!M->Web)return 0.f;
+ if(!M||!M->Freeform||!M->Freeform->Places||!M->Web)return 0.f;
+ const FString Area=M->Web->Area();
+ if(Area.IsEmpty()||Area==TEXT("roswell"))return 0.f; // as DoseAt
  double RX=0,RZ=0;
- if(!S47OpenLand::RoadOf(M->Web->Area(),M->Player->Pos.X,M->Player->Pos.Z,RX,RZ))return 0.f;
+ if(!S47OpenLand::RoadOf(Area,Foot.X,Foot.Z,RX,RZ))return 0.f;
  return M->Freeform->Places->SurveyTick(RX,RZ);
 }
+float FS47Happenings::StoneTick() const{return M&&M->Player?StoneTickAt(M->Player->Pos):0.f;}
 float FS47Happenings::CleanDose() const
 {
  return FMath::Max(0.f,Dose-(Survey.SleeveFrom>=0&&M&&M->Freeform?BodyExcess(M->Freeform->Clock()-Survey.SleeveFrom):0.f)-StoneTick());
@@ -8437,6 +8440,7 @@ bool FS47Happenings::DevSurveyCopy(FString& OutPlace,FVector2D& OutWorld)
  FS47GeigerSurvey::FWalk W;W.Place=P->Id;W.Title=P->Title;W.Night=9;
  for(int32 I=0;I<14;++I)W.Pts.Add(FVector2D(FMath::RoundToDouble((P->X-18.+I*3.1)*10.)/10.,FMath::RoundToDouble((P->Z+4.*FMath::Sin(I*.7))*10.)/10.));
  Survey.KeepWalk(W);
+ if(!Survey.EvictedPlace.IsEmpty())S47Hive::DropSurveyWalk(Survey.EvictedPlace);
  if(!S47Hive::PlaceLedger(P->Id))S47Hive::NotePlaceHere(P->Id,9);
  S47Hive::NoteSurveyWalk(P->Id,9);
  OutPlace=P->Id;
@@ -8629,9 +8633,9 @@ void FS47Happenings::StepGeiger(double Dt)
   FString Way;
   if(Sooner>0&&GeigerLevel==1)
   {
-   const FVector Foot=M->Player->Pos;float Top=Dose;FVector Best=Foot;FString Near2;double NearM2=0;
+   const FVector Foot=M->Player->Pos;float Top=Dose-StoneTick();FVector Best=Foot;FString Near2;double NearM2=0;
    for(const FVector& Step:{FVector(6,0,0),FVector(-6,0,0),FVector(0,0,6),FVector(0,0,-6)})
-    if(const float D=DoseAt(Foot+Step,Near2,NearM2);D>Top*1.05f){Top=D;Best=Foot+Step;}
+    if(const float D=DoseAt(Foot+Step,Near2,NearM2)-StoneTickAt(Foot+Step);D>Top*1.05f){Top=D;Best=Foot+Step;}
    if(Best!=Foot)Way=FString::Printf(TEXT(" Stronger to the %s."),*S47GearEdge::WayWord(Foot,Best));
   }
   M->UI->Toast(GeigerLevel>=2?FString(TEXT("COUNTER / Pegged.")):FString(TEXT("COUNTER / It's climbing."))+Way,3);
@@ -8706,7 +8710,7 @@ void FS47Happenings::StepSurvey(double Dt)
   {
    const float Ground=FMath::Max(.005f,Dose-S47Geiger::SleeveDose(Clk-Survey.SleeveFrom)-BodyExcess(Clk-Survey.SleeveFrom)-StoneTick());
    const bool bStation=Survey.StationCpm>0;
-   const int32 Read=S47Geiger::Cpm(Dose,Rng,20),Against=bStation?Survey.StationCpm:S47Geiger::Cpm(Ground,Rng,20);
+   const int32 Read=S47Geiger::Cpm(FMath::Max(0.f,Dose-StoneTick()),Rng,20),Against=bStation?Survey.StationCpm:S47Geiger::Cpm(Ground,Rng,20);
    Survey.SleeveKey=FString::Printf(TEXT("geiger-sleeve-%d-%d"),F->Day(),int32(Clk));Survey.SleeveAt=Clk;
    F->RecordEvidence(Survey.SleeveKey,S47Geiger::SleeveLine(Read,Against,bStation));
    if(M->UI)M->UI->Toast(TEXT("The counter against my sleeve: noted. The sample kit can swab it."),4.f);

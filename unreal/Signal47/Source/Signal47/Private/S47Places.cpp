@@ -1749,7 +1749,7 @@ TArray<FVector2D> FS47Places::LineStones(double FromX,double FromZ,double SaroX,
 }
 float FS47Places::SurveyTick(double RoadX,double RoadZ) const
 {
- if(StonesSign!=S47Hive::SignSurvey||StonesAt.IsEmpty()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return 0.f;
+ if(StonesSign!=S47Hive::SignSurvey||StonesAt.IsEmpty()||!S47Hive::SurveyCopyOn()||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return 0.f;
  float Best=0.f;
  for(const FVector2D& P:StonesXZ)Best=FMath::Max(Best,S47Geiger::StoneDose(FVector2D::Distance(P,FVector2D(RoadX,RoadZ))));
  return Best;
@@ -1771,7 +1771,9 @@ void FS47Places::StepMemory(double Dt)
   const double Away=FVector2D(M->Player->Pos.X-(Road.X+B.X),M->Player->Pos.Z-(Road.Z+B.Z)).Size();
   if(Away<NearAway){NearAway=Away;Near=&B;}
  }
- const uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
+ uint8 Sign=Near&&bRoadLand&&NearAway<220.?S47Hive::PlaceSign(Near->Id,Night):uint8(S47Hive::SignNone);
+ // N-70: a survey sign with no walk kept to lay (an old save, a walk let go): the hive forgets it and decides the usual sign
+ if(Sign==S47Hive::SignSurvey&&!(F.Happenings&&F.Happenings->SurveyWalk(Near->Id))){S47Hive::DropSurveyWalk(Near->Id);Sign=S47Hive::PlaceSign(Near->Id,Night);}
  FString Want=Sign!=S47Hive::SignNone?Near->Id:FString();
  // HORROR-MEMORY-20261202: the ring round the truck is laid where it is parked, unseen: the player out of it, more than 15 m off
  // and not looking toward it ("they were not there when you pulled up")
@@ -3052,12 +3054,13 @@ bool FS47Places::SelfTest(TArray<FString>& Lines)
  }
  { // N-70 (s47.hive.SurveyCopy): the counter ticks over a laid stone and nowhere else; the words are plain
   FS47Places T(nullptr);
+  const bool bOn=S47Hive::SurveyCopyOn(); // (with the switch or PlaceMemory off the tick is 0 everywhere)
   const bool bNoneLaid=T.SurveyTick(10,10)==0.f;
   T.StonesSign=S47Hive::SignSurvey;T.StonesAt=TEXT("x");T.StonesXZ={FVector2D(10,10),FVector2D(13.1,10)};
   const float On=T.SurveyTick(10.1,10),Between=T.SurveyTick(11.6,10),Far=T.SurveyTick(14.,10),Second=T.SurveyTick(13.1,10.2);
   T.StonesSign=S47Hive::SignStones;const float OtherSign=T.SurveyTick(10,10);
   const FString W=(MemoryLine(S47Hive::SignSurvey)+TEXT(" ")+MemoryThought(S47Hive::SignSurvey)).ToLower();
-  Check(bNoneLaid&&On>.03f&&On<S47Geiger::StoneTickMax+1e-6f&&Between==0.f&&Far==0.f&&Second>.02f&&OtherSign==0.f&&!W.Contains(TEXT("47"))&&!W.Contains(TEXT("alien")),
+  Check(bNoneLaid&&(bOn?On>.03f&&Second>.02f:On==0.f&&Second==0.f)&&On<S47Geiger::StoneTickMax+1e-6f&&Between==0.f&&Far==0.f&&OtherSign==0.f&&!W.Contains(TEXT("47"))&&!W.Contains(TEXT("alien")),
    TEXT("N-70 the counter ticks over a stone laid on a measured point (within 0.6 m), nothing between or beyond, nothing with another sign laid"));
  }
  { // FIELD-SOURCES-20261114 trinn 1: a slip's source id is an optional key of its own

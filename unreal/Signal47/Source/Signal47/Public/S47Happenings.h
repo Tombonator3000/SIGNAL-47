@@ -329,6 +329,7 @@ public:
  // at the player's feet; sound only. CleanDose: Dose without the body's excess and without this: what a survey point, a level, a payment and a
  // finding read. SurveyWalk: the walk kept at a place (FS47Places lays the stones on it).
  float StoneTick() const;
+ float StoneTickAt(const FVector& Foot) const;
  float CleanDose() const;
  const FS47GeigerSurvey::FWalk* SurveyWalk(const FString& Id) const{return Survey.WalkFor(Id);}
  // F10: a survey of 14 readings kept at the first land place, walked on night 9, so that night 10 shows it in stones.
