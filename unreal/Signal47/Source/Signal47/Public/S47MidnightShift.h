@@ -6,6 +6,7 @@ class US47Main;
 class FS47MidnightCounter;
 class FS47MidnightStation;
 enum class ES47MidnightAction : uint8;
+enum class ES47CountyReply : uint8;
 
 namespace S47MidnightTest { void Step(US47Main* Main, double Dt); }
 
@@ -50,10 +51,17 @@ private:
 	void OpenTerminal();
 	FString TerminalQuery, TerminalReply;
 	int32 TerminalAccount = INDEX_NONE;
-	bool bSearchResults = false;
+	bool bSearchResults = false, bViewedRecord = false;
 	void OpenRelief();
+	void OpenCountyWire();
+	FString CountyCaseStatus() const;
+	ES47CountyReply CountyReply{};
+	bool bCountyCarbonFiled = false;
 	void OpenDispatch();
 	void OpenTimecard();
+	void OpenNoticeBoard();
+	void OpenCardReader(bool LampOn = false);
+	bool ScanPresentedCard();
 	void OpenStationBook();
 	int32 WholesaleNet() const;
 	int32 NetTill() const;

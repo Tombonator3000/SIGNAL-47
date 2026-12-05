@@ -1,20 +1,38 @@
 # Caliche Night Shift
 
-**Status** Gjeldende. Første versjon i d286. Utvidet i d287. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
+**Status** Gjeldende. Første versjon i d286. Utvidet i d287. Vaktplanen nedenfor gjelder d288-kandidaten. **Gjelder** Bonusmodusen i SIGNAL / 47, Unreal på Linux. **Sist kontrollert** 5. desember 2026.
 
-Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. På en vakt møter du seks kunder, betjener en bil ved pumpa og leverer skiftoppgjøret til avløseren. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
+Du er alene på nattskiftet ved bensinstasjonen i Caliche i 1986. Hovedmenyen har et eget valg, **CALICHE NIGHT SHIFT**. På en vakt møter du seks kunder, betjener en bil ved pumpa og leverer skiftoppgjøret til sjåføren ved pumpa. Når en fremmed bruker en lokals identitet, kan en registrert handel få følger lenge etter at kunden gikk.
 
 ## Fra stemplingskort til avløsning
 
 | Hendelse | Hva spilleren gjør | Hva spillet tar med videre |
 |---|---|---|
-| Stempler inn kl. 22 | Leser kassamålet. Blir kjent med butikkdøra, verkstedporten, hyllene og pumpeøya. | Et eget tidskort bestemmer vaktnummer og kveldens utvalg. |
+| Stempler inn kl. 22 | Leser kassamålet. Blir kjent med butikkdøra, verkstedporten, hyllene og pumpeøya. | Et eget tidskort bestemmer vaktnummer og kveldens utvalg. Oppslagstavla bak kassa viser hvilke tilleggsjobber som faktisk er meldt denne natta. |
 | Kunde i kassa | Leser drivstoffkortet, ser på nøkkelbrikka, slår opp fylkets opplysninger og spør om kjørerute eller henteliste. Skanner hver vare og tar betaling, eller sperrer salget og varsler. | Betaling posterer det faktiske beløpet. Ved mistanke får spilleren en kvittering. Kundens identitet kommer fram på sluttseddelen. |
 | Bil ved pumpa etter andre kunde | Går ut, kobler til slangen og setter tilbake munnstykket etter automatstoppen. | Pumpe, antall gallons og pris står på gjennomslaget. Drivstoffet føres på flåtekonto. |
 | Telefon etter fjerde kunde | Sammenligner sjåførens innmeldte tall med sitt eget gjennomslag. Bekrefter eller sender rettelse. | Riktig svar avstemmer kontoen. Feil svar koster $1,50 ved oppgjøret. |
 | Arbeid mellom besøkene | Bærer en kartong til hylla, tørker opp oljesøl og tar kopper til søppeldunken. | Hver ferdige jobb gir én dollar. Spilleren kan også fullføre arbeidet før utstempling. |
 | Siste kunde går | Etter en feilgodkjenning får spilleren ett minutt til å sikre inngangene og finne dekning. Kjøpt forvarsel gir 15 sekunder ekstra. En fremmed kommer tilbake fra pumpeøya. | Ståldørene på reservedelsskapene langs vestveggen i verkstedet bryter sikten. Begge ender av skaprekken har en vei ut. En vakt kan ende med at betjenten blir tatt eller forlater området. |
 | Skiftoppgjør | Leser utfallet for hver kunde og sammenholder nettoen med kveldens kassamål. | En overlevd vakt med nådd mål åpner neste vakt. Ved feil kan samme vakt prøves på nytt med samme kundeutvalg. |
+
+## Fra gjennomspillingen til vakta i Caliche
+
+Videoreferansen er The Game Archivists gjennomspilling av fullspillet. Tidskodene er omtrentlige. Sammenligningen bygger på bildeutvalg over hele opptaket og tettere utvalg ved kassa, under jakt og ved vaktskifte. Den lokale demoen som er omtalt nedenfor slutter tidligere. [Gjennomspillingen](https://www.youtube.com/watch?v=vezYdsjB8RE).
+
+| Situasjon i videoen | Spillerhandling i Caliche |
+|---|---|
+| Rundt [06.10](https://www.youtube.com/watch?v=vezYdsjB8RE&t=370s) viser en kunde spilleren hvor kortet ligger. Kortleseren og PC-en er to steder å rette oppmerksomheten. | Ved første salg følger hjelpeteksten handlingene fra kort til PC, kundekontroll, varer og betaling. Kortet ligger på leseren til høyre for kassa. Spilleren kan lese kortet, dra det gjennom leseren og deretter snu seg til fylkes-PC-en. |
+| Rundt [12.00](https://www.youtube.com/watch?v=vezYdsjB8RE&t=720s) undersøker spilleren en kunde ansikt til ansikt og får svar som kan holdes opp mot registeret. | Alle åtte fylkesfoto viser de samme modellene som kundene i butikken. Ansiktstrekk og arbeidsantrekk kan sammenholdes med den som har levert kortet. Be kunden vende seg mot døra og se hvilken vei de vender seg. En fremmed kan ha rett antrekk og likevel bruke et kort med feil fødselsdato. |
+| Rundt [1.25.30](https://www.youtube.com/watch?v=vezYdsjB8RE&t=5130s) får spilleren tid til å sikre butikken. | En fremmed som fikk handle kan komme tilbake. Betjenten har tid til å sikre dører, plassere den portable alarmen og velge skjul i verkstedet. |
+| Rundt [2.00.00](https://www.youtube.com/watch?v=vezYdsjB8RE&t=7200s) dukker nye instrukser og et undersøkelsesapparat opp. | Fra vakt 9 finnes en UV-lampe ved kortleseren. Originalt sikkerhetstrykk gir en hel blå stripe langs underkanten av kortet. Nytrykt dato kan bryte stripen. Et ekte, lånt kort har fortsatt helt segl. |
+| Rundt [2.12.00](https://www.youtube.com/watch?v=vezYdsjB8RE&t=7920s) summeres én av tretten vakter. Ved [3.19.30](https://www.youtube.com/watch?v=vezYdsjB8RE&t=11970s) går spilleren til skyssen etter stengetid. | Tidskortet følger en trettenvakterskontrakt. Ved daggry kan spilleren se kassatotalen, fullføre de siste jobbene og levere seddelen til sjåføren ved pumpa nærmest veien. Etter siste underskrift fortsetter tidskortet på overtid. |
+
+På vakt 1, 5, 9 og 13 kommer varebilen til verkstedet. Fra vakt 5 gir signering og fysisk levering av kassa til hylla $1,50. Riktig avløserkontroll gir $1 fra vakt 4. Gjenopprettet strøm under beredskapsvakt gir $1,25 fra vakt 7. Spilleren kan lese nattas vilkår før arbeidet begynner og se de opptjente beløpene i oppgjøret.
+
+Mot slutten av opptaket får spilleren en melding og må avgjøre om en annen person skal varsles. På vakt 12 i Caliche etterlyser fylket sjåføren Elena Mora. Ber spilleren om henting, møter en betjent ved verkstedporten neste natt og henter veibeskrivelsen. Velger spilleren diskret oppsyn, kommer Elena selv med et gjennomslag som spilleren kan registrere på PC-en. Uten svar fortsetter søket ute i fylket. [Valget i opptaket, rundt 3.06.45](https://www.youtube.com/watch?v=vezYdsjB8RE&t=11205s).
+
+Caliche er lagt opp for én betjent. Fullspillet i opptaket har også sjetonger, premiehjul, flyttbar butikkinnredning og egne uteoppdrag. Den lokale vaktplanen bruker Caliches register, ruter og utstyr.
 
 ## Beslutninger fra demogjennomgangen
 

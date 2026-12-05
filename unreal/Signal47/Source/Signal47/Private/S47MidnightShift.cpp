@@ -5,6 +5,9 @@
 #include "S47Image.h"
 #include "S47GameStyle.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/SBoxPanel.h"
 #include "S47Json.h"
 #include "S47Kit.h"
 #include "S47Main.h"
@@ -32,7 +35,17 @@ namespace
 	};
 	FString Money(int32 Cents) { const int32 Amount = FMath::Abs(Cents); return FString::Printf(TEXT("%s$%d.%02d"), Cents < 0 ? TEXT("-") : TEXT(""), Amount / 100, Amount % 100); }
 
-	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts)
+	UTexture2D* CountyPhoto(int32 Account)
+	{
+		static const TCHAR* const Portraits[] = {
+			TEXT("portrait_caliche_shift_attendant"), TEXT("portrait_caliche_shift_deputy"), TEXT("portrait_caliche_shift_earl"),
+			TEXT("portrait_caliche_shift_nora"), TEXT("portrait_caliche_shift_patron"), TEXT("portrait_caliche_shift_radio_woman"),
+			TEXT("portrait_caliche_shift_souvenir_man"), TEXT("portrait_caliche_shift_waitress")
+		};
+		return Account >= 0 && Account < UE_ARRAY_COUNT(Portraits) ? S47Image::Art(Portraits[Account]) : nullptr;
+	}
+
+	bool ReadCard(const FString& Path, int32& Seed, int32& Night, int32& Hunts, int32& FloatCents, bool& Alarm, TArray<FString>& ClosedAccounts, ES47CountyReply& Reply)
 	{
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *Path)) return false;
@@ -42,6 +55,10 @@ namespace
 		if (ReadNight < 1 || ReadNight > 1000000) return false;
 		Seed = S47J::Int(Card, TEXT("seed"));
 		Night = ReadNight;
+		const FString LastWire=S47J::Str(Card,TEXT("countyReply"));
+		Reply=ES47CountyReply::Unanswered;
+		if(ReadNight>=13 && LastWire==TEXT("pickup")) Reply=ES47CountyReply::Pickup;
+		if(ReadNight>=13 && LastWire==TEXT("watch")) Reply=ES47CountyReply::Watch;
 		ClosedAccounts = S47J::Strs(Card, TEXT("closedAccounts"));
 		Hunts = FMath::Clamp(S47J::Int(Card, TEXT("huntsSurvived")), 0, 1000000);
 		Alarm = S47J::Bool(Card, TEXT("forecourtAlarm"));
@@ -67,19 +84,22 @@ bool FS47MidnightShift::WriteProgress(int32 NextNight)
 	S47J::Set(Card, TEXT("closedAccounts"), ClosedAtClockIn);
 	S47J::Set(Card, TEXT("floatCents"), OpeningFloat);
 	S47J::Set(Card, TEXT("forecourtAlarm"), bOwnAlarm);
+	if(NextNight==13 && CountyReply!=ES47CountyReply::Unanswered)
+		S47J::Set(Card,TEXT("countyReply"),FString(CountyReply==ES47CountyReply::Pickup ? TEXT("pickup") : TEXT("watch")));
 	return S47Saves::WriteAtomic(ProfileFile(), S47J::Write(Card));
 }
 
 void FS47MidnightShift::SetStage(EStage Next, int32 Minute)
 {
 	Stage = Next;
+	if (Next == EStage::Close) Station->CallMorningRide();
 	if (M->Story) M->Story->SetClock((Minute % 1440) * 60.);
 }
 
 void FS47MidnightShift::Begin()
 {
 	const FString Path = ProfileFile();
-	if (!ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn))
+	if (!ReadCard(Path, Seed, Night, HuntsSurvived, OpeningFloat, bOwnAlarm, ClosedAtClockIn, CountyReply))
 	{
 		Seed = FMath::Rand();
 		Night = 1;
@@ -98,6 +118,9 @@ void FS47MidnightShift::BeginNight()
 	M->UI->Close(true);
 	if (Stage != EStage::Off) Station->Stop();
 	Counter->Start(Seed, Night, ClosedAtClockIn);
+	// A failed shift discards its unsigned reply. Only shift 13 carries a signed decision.
+	if (Night != 13) CountyReply = ES47CountyReply::Unanswered;
+	bCountyCarbonFiled=false;
 	bAbandoned = bCaught = bPassed = bDispatched = bFuelPaid = false;
 	AwaySeconds = 0.;
 	FRandomStream Slips(HashCombineFast(GetTypeHash(Seed), GetTypeHash(Night)));
@@ -124,27 +147,93 @@ void FS47MidnightShift::OpenTimecard()
 {
 	using namespace S47Kit;
 	TArray<FW> Rows = {
+		Text(Station->RosterHeading(Night)),
 		Text(FString::Printf(TEXT("10 PM to 6 AM   /   Shift %d   /   Till target %s"), Night, *Money(Counter->QuotaCents()))),
-		Text(TEXT("The door chime means someone is coming to the till. Read their card at the till. Use the computer beside it to scan the card or look up a name. Compare the county file with the driver's answers before you ring up their items. Take payment or refuse service.")),
-		Text(TEXT("Dispatch has had reports of people using someone else's face. If anyone comes back after closing, check the front door and service bay. Find the parts cabinets along the west wall of the service bay before closing.")),
-		Small(TEXT("The station pistol is on the steel tray left of the till. It is released after the first customer. A shooting involving a local costs the shift $15.")),
-		Small(TEXT("Clean the oil spill, stock the shelf and take out the trash for $1 each. Stay on the station lot until relief arrives. Your timecard saves between shifts."))
+		Text(TEXT("Read the shift notice on the wall behind the till for tonight's assignments.")),
+		Small(TEXT("Shop jobs pay $1 each. Your timecard saves when the day driver signs the closing sheet."))
 	};
+	if (Night == 1)
+	{
+		Rows.Add(Text(TEXT("Dispatch warns of stolen identities. Slide the driver's fuel card through the reader beside the register. Check the county file on the computer to your right.")));
+		Rows.Add(Small(TEXT("The first receipt releases the pistol on the steel tray. A local casualty costs $15. If someone returns after closing, the parts cabinets in the service bay provide cover.")));
+	}
+	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Text(CountyCaseStatus()));
 	if (!SaveNotice.IsEmpty()) Rows.Add(Text(SaveNotice));
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
 	Rows.Add(Action(TEXT("Clock in"), [Weak] { if (auto S = Weak.Pin()) {
 		S->M->UI->Close();
 		S->SetStage(EStage::BetweenVisits, 22 * 60);
+		if(S->Night==13) S->Station->CallCountyVisitor(S->CountyReply);
 		S->Remaining = 2.;
 	} }));
 	M->UI->Open(Shell(M->UI, TEXT("CALICHE MOTOR SERVICE  /  TIMECARD"), Col(Rows), 860));
 }
 
+void FS47MidnightShift::OpenNoticeBoard()
+{
+	using namespace S47Kit;
+	M->UI->Open(Shell(M->UI, TEXT("CALICHE MOTOR SERVICE  /  SHIFT NOTICES"),
+		Col({Text(Station->RosterHeading(Night)), Text(Station->NoticeText())}), 780));
+}
+
+bool FS47MidnightShift::ScanPresentedCard()
+{
+	if (Station->ShopPowerOut() || !Station->AtCounter() || !Counter->Choose(ES47MidnightAction::Lookup)) return false;
+	TerminalReply.Reset();
+	TerminalAccount = Counter->Appearance();
+	bSearchResults = false;
+	if (M->Audio) M->Audio->Beep(940,.09,.10);
+	return true;
+}
+
+void FS47MidnightShift::OpenCardReader(bool LampOn)
+{
+	if (!Station->AtCounter() || !Counter->Choose(ES47MidnightAction::ReadID)) return;
+	using namespace S47Kit;
+	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
+	const FLinearColor Ink = LampOn ? S47Game::C(0xe6e8ff) : S47Game::Ink();
+	const auto Printed = [&](const FString& Copy, float Size) {
+		return Readable(SNew(STextBlock).Text(FText::FromString(Copy)).Font(S47Game::Type(Size)).ColorAndOpacity(Ink));
+	};
+	auto* Photo = CountyPhoto(Counter->Appearance());
+	const auto Fields = Printed(Counter->PresentedCard(true),18.f);
+	TArray<FW> CardRows{Printed(TEXT("NEW MEXICO   /   MOTOR POOL"),14.f),
+		Photo ? Two(SNew(SBox).HAlign(HAlign_Left)[Image(Photo, 108.f)], Fields,.28f,.72f) : Fields};
+	if (LampOn)
+	{
+		const auto Stripe = [](bool Visible) -> FW {
+			return SNew(SBox).HeightOverride(5.f)[SNew(SBorder).Padding(0.f)
+				.BorderImage(S47Game::Box(Visible ? S47Game::C(0x9aaaff) : FLinearColor::Transparent))];
+		};
+		CardRows.Add(SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(.42f)[Stripe(true)]
+			+ SHorizontalBox::Slot().FillWidth(.10f)[Stripe(!Counter->SealInterrupted())]
+			+ SHorizontalBox::Slot().FillWidth(.48f)[Stripe(true)]);
+	}
+	TArray<FW> Rows{SNew(SBorder).Padding(18.f)
+		.BorderImage(S47Game::Box(LampOn ? S47Game::C(0x342d62) : S47Game::Paper(), S47Game::C(0x69746a), 2.f, 6.f))[Col(CardRows,8.f)]};
+	if (Night >= 9)
+	{
+		Rows.Add(Small(TEXT("County security stock: under ultraviolet light, look for an unbroken blue stripe along the lower edge.")));
+		if (LampOn) Rows.Add(Text(Counter->SealUnderLamp()));
+		else Rows.Add(Button(TEXT("Hold card under UV lamp"), [Weak] { if(auto S = Weak.Pin()) S->OpenCardReader(true); }));
+	}
+	Rows.Add(Action(TEXT("Slide card through reader"), [Weak] {
+		if (auto S = Weak.Pin()) {
+			if (!S->ScanPresentedCard()) { S->M->UI->Toast(TEXT("The reader has no signal.")); return; }
+			S->M->UI->Close();
+			S->M->UI->Toast(TEXT("Card read. The county file is on the terminal to your right."));
+		}
+	}));
+	M->UI->Open(Shell(M->UI, TEXT("CALICHE COUNTY  /  MOTOR POOL CARD"), Col(Rows), 700, true));
+}
+
 void FS47MidnightShift::NextVisit()
 {
 	if (!Counter->BeginCustomer()) return;
+	bViewedRecord = false;
 	TerminalReply.Reset(); TerminalQuery.Reset(); TerminalAccount = INDEX_NONE; bSearchResults = false;
-	Station->Arrive(Counter->Appearance(), Counter->ObservedTagIndex(), Counter->MapPacket());
+	Station->Arrive(Counter->ObservedAppearance(), Counter->ObservedTagIndex(), Counter->MapPacket());
 	SetStage(EStage::Serving, 22 * 60 + 62 * Counter->Completed());
 }
 
@@ -177,13 +266,11 @@ void FS47MidnightShift::OpenTerminal()
 	const bool bCardAtTill = Stage == EStage::Serving && Counter->HasCustomer() && Station->AtCounter();
 	TArray<FW> Rows;
 	Rows.Add(Small(TEXT("CALICHE COUNTY   /   Motor pool dispatch   /   Account index")));
+	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered))
+		Rows.Add(Button(TEXT("County wire / missing driver"),[Weak] { if(auto S=Weak.Pin()) S->OpenCountyWire(); }));
 	Rows.Add(Button(TEXT("Scan presented fuel card"), [Weak] {
 		if (auto S = Weak.Pin()) {
-			if (!S->Station->AtCounter() || !S->Counter->Choose(ES47MidnightAction::Lookup)) return;
-			S->TerminalReply.Reset();
-			S->TerminalAccount = S->Counter->Appearance();
-			S->bSearchResults = false;
-			if (S->M->Audio) S->M->Audio->Beep(940,.09,.10);
+			S->ScanPresentedCard();
 			S->OpenTerminal();
 		}
 	}, bCardAtTill, bCardAtTill, FString(TEXT("The reader is empty until a driver presents a card at the till."))));
@@ -224,10 +311,9 @@ void FS47MidnightShift::OpenTerminal()
 	}
 	if (TerminalAccount != INDEX_NONE)
 	{
-		const TCHAR* const Portraits[] = {TEXT("portrait_attendant"), TEXT("portrait_deputy"), TEXT("portrait_host"), TEXT("portrait_nora"),
-			TEXT("portrait_driver"), TEXT("portrait_radio_woman"), TEXT("portrait_souvenir_man"), TEXT("portrait_waitress")};
+		if (bCardAtTill && TerminalAccount == Counter->Appearance()) bViewedRecord = true;
 		const auto Record = Text(Counter->AccountFile(TerminalAccount));
-		UTexture2D* Photo = TerminalAccount < UE_ARRAY_COUNT(Portraits) ? S47Image::Art(Portraits[TerminalAccount]) : nullptr;
+		UTexture2D* Photo = CountyPhoto(TerminalAccount);
 		Rows.Add(Photo ? Two(SNew(SBox).HAlign(HAlign_Left).VAlign(VAlign_Center)[Image(Photo,94.f)], Record, .17f, .83f) : Record);
 		if (bCardAtTill && TerminalAccount == Counter->Appearance())
 		{
@@ -277,6 +363,13 @@ void FS47MidnightShift::OpenTerminal()
 void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldScanner)
 {
 	if (Stage != EStage::Serving || !Counter->Choose(Action)) return;
+	if (Action == ES47MidnightAction::CheckTurn)
+	{
+		M->UI->Close();
+		Station->ShowDriverTurn(Counter->TurnsAwayFromDoor());
+		M->UI->Toast(Counter->LatestDetail(), 2.f);
+		return;
+	}
 	if (Action == ES47MidnightAction::HoldPacket) Station->RemoveMapPacket();
 	if (M->Audio) M->Audio->Sfx(TEXT("click"), FS47Sound{.Gain=.3f});
 	Station->SetProduct(Counter->NextProduct());
@@ -289,7 +382,7 @@ void FS47MidnightShift::ResolveVisit(ES47MidnightAction Action, bool bAtWorldSca
 	M->UI->Toast(Counter->Summary(), 3.f);
 	Station->Depart(Action == ES47MidnightAction::Shoot);
 	const int32 Done = Counter->Completed();
-	if (Done == 1 && Night == 3) Station->TripShopCircuit();
+	if (Done == 1 && FS47MidnightStation::BreakerDue(Night)) Station->TripShopCircuit();
 	if (Done == 2 || Done == 5)
 		Reviews.Add(FString::Printf(TEXT("Visit %d, counter survey: %s"), Done, *Station->Condition()));
 	if (Done == Visits)
@@ -357,7 +450,7 @@ int32 FS47MidnightShift::WholesaleNet() const
 
 int32 FS47MidnightShift::NetTill() const
 {
-	return Counter->SalesCents() + WorkPay * Station->WorkDone() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents();
+	return Counter->SalesCents() + WorkPay * Station->WorkDone() + Station->ExtraDutyCents() + WholesaleNet() - DispatchLoss - PlateLoss - Counter->IncidentLossCents() - Counter->StockLossCents();
 }
 
 void FS47MidnightShift::OpenStationBook()
@@ -397,10 +490,67 @@ void FS47MidnightShift::OpenStationBook()
 	M->UI->Open(Shell(M->UI, TEXT("COUNTY TERMINAL  /  STATION BOOK"), Col(Rows), 850, true));
 }
 
+FString FS47MidnightShift::CountyCaseStatus() const
+{
+	if(Night==12)
+	{
+		if(CountyReply==ES47CountyReply::Pickup) return TEXT("County wire: pickup requested. A deputy with shield C-613 will meet the opening clerk at the service shutter next shift.");
+		if(CountyReply==ES47CountyReply::Watch) return TEXT("County wire: quiet watch requested. Elena will bring her route carbon to the service shutter next shift.");
+		return TEXT("County wire: driver Elena Mora is overdue. Reply on the shop terminal before clock-out. Without a reply, county keeps the search open off site.");
+	}
+	if(CountyReply==ES47CountyReply::Pickup)
+		return Station->CountyContactMade() ? TEXT("County wire: the deputy collected the pickup directions and left to meet Elena at the stock gate.")
+			: TEXT("County wire: meet deputy C-613 at the service shutter. Give the deputy Elena's pickup directions.");
+	if(bCountyCarbonFiled) return TEXT("County wire: dispatch matched Elena's signed route carbon to the missing truck. Her statement is on file under seal.");
+	if(Station->CountyContactMade()) return TEXT("County wire: you hold Elena's route carbon. File it under seal at the shop terminal.");
+	return TEXT("County wire: Elena asked to meet quietly at the service shutter. Collect her route carbon for dispatch.");
+}
+
+void FS47MidnightShift::OpenCountyWire()
+{
+	using namespace S47Kit;
+	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
+	TArray<FW> Rows;
+	if(Night==12)
+	{
+		Rows.Add(Text(TEXT("CALICHE COUNTY MOTOR POOL  /  CASE 86-19\nElena Mora missed the last call from the truck scales. She rang from the stock gate an hour later, asking for a safe ride or a private place to leave her route carbon. Keep her name off the open radio.")));
+		Rows.Add(Text(CountyCaseStatus()));
+		Rows.Add(Small(TEXT("Dispatch takes the reply on your signed closing sheet. You can revise it until relief arrives.")));
+		const auto Reply=[Weak](ES47CountyReply Choice) {
+			if(auto S=Weak.Pin()) { S->CountyReply=Choice; S->OpenCountyWire(); }
+		};
+		Rows.Add(Button(TEXT("Request county pickup"),[Reply] { Reply(ES47CountyReply::Pickup); }));
+		Rows.Add(Button(TEXT("Keep a quiet watch"),[Reply] { Reply(ES47CountyReply::Watch); }));
+	}
+	else if(Night==13 && CountyReply!=ES47CountyReply::Unanswered)
+	{
+		Rows.Add(Text(CountyCaseStatus()));
+		if(CountyReply==ES47CountyReply::Watch && Station->CountyContactMade() && !bCountyCarbonFiled)
+			Rows.Add(Action(TEXT("File the route carbon under seal"),[Weak] {
+				if(auto S=Weak.Pin()) { S->bCountyCarbonFiled=true; S->OpenCountyWire(); }
+			}));
+	}
+	Rows.Add(Button(TEXT("Return to county terminal"),[Weak] { if(auto S=Weak.Pin()) S->OpenTerminal(); }));
+	M->UI->Open(Shell(M->UI,TEXT("COUNTY WIRE  /  CASE 86-19"),Col(Rows),760));
+}
+
 void FS47MidnightShift::OpenRelief()
 {
 	using namespace S47Kit;
 	const TWeakPtr<FS47MidnightShift> Weak=AsShared();
+	if(Night==13 && CountyReply!=ES47CountyReply::Unanswered)
+	{
+		const bool Pickup=CountyReply==ES47CountyReply::Pickup;
+		M->UI->Open(Shell(M->UI,TEXT("CALICHE COUNTY  /  SERVICE ENTRANCE"),Col({
+			Text(Pickup ? TEXT("The deputy shows a transport order. The brass shield reads C-613. \"Elena asked for a ride home. Which gate is she waiting at?\"")
+				: TEXT("The woman keeps to the shadow of the shutter. \"Elena Mora. That's my name on this copy. I saw my own truck pass the scales while I was still driving it.\" She offers her yellow route carbon.")),
+			Button(Pickup ? TEXT("Hand over the pickup directions") : TEXT("Take Elena's route carbon"),[Weak] {
+				if(auto S=Weak.Pin()) { S->M->UI->Close(); S->Station->DecideRelief(true); }
+			}),
+			Button(TEXT("Step back"),[Weak] { if(auto S=Weak.Pin()) S->M->UI->Close(); })
+		}),760,true));
+		return;
+	}
 	auto Decide=[Weak](bool Admit) {
 		if(auto S=Weak.Pin())
 		{
@@ -471,6 +621,7 @@ void FS47MidnightShift::OpenReport()
 	const TWeakPtr<FS47MidnightShift> Weak = AsShared();
 	const int32 Work = WorkPay * Station->WorkDone();
 	TArray<FW> Rows = {
+		Text(Station->RosterResult(Night,bPassed)),
 		Text(bAbandoned ? TEXT("The clerk left the station before relief. Shift abandoned.") : bCaught ? TEXT("The relief driver found the store empty. Clerk missing.") :
 			bPassed ? TEXT("Clocked out. The relief driver signed for the till.") : TEXT("The till came up short. The manager has put you back on this shift.")),
 		Text(Counter->EndReport()),
@@ -481,6 +632,7 @@ void FS47MidnightShift::OpenReport()
 		Small(Reviews.IsEmpty() ? TEXT("No customer comment slips.") : FString::Join(Reviews,TEXT("\n")))
 	};
 	const FString Notices = Counter->RegistrySummary();
+	if(Night==12 || (Night==13 && CountyReply!=ES47CountyReply::Unanswered)) Rows.Add(Small(CountyCaseStatus()));
 	if (!Notices.IsEmpty()) Rows.Add(Small(Notices));
 	const FString SensorNote=Station->SensorReport();
 	if (!SensorNote.IsEmpty()) Rows.Add(Small(SensorNote));
@@ -551,14 +703,17 @@ FString FS47MidnightShift::Objective() const
 		case EStage::BetweenVisits: return Station->ShopPowerOut()
 			? TEXT("Shop power is out. Reset the grey breaker beside the service-bay shutter.")
 			: Station->WorkHint();
-		case EStage::Serving: return Station->AtCounter() ? TEXT("Customer at the till. Compare their card with the computer beside the register.") : TEXT("Customer arriving. ") + Station->WorkHint();
+		case EStage::Serving:
+			if (!Station->AtCounter()) return TEXT("Customer arriving. ") + Station->WorkHint();
+			if (Night == 1 && Counter->Completed() == 0) return Counter->FirstCustomerHint(bViewedRecord);
+			return TEXT("Customer at the till. Compare their card with the computer beside the register.");
 		case EStage::Pump: return TEXT("Note the plate before the driver leaves. Verify the fleet charge at the terminal by clock-out. Held charges cost $1.50.");
 		case EStage::Dispatch: return TEXT("Answer the county dispatch call at the till.");
 		case EStage::Prepare: return FString::Printf(TEXT("Secure the doors. The portable alarm on the counter fits either entrance pad. %d s until contact."), FMath::Max(0, FMath::CeilToInt(Remaining)));
 		case EStage::Hunt: return HuntsSurvived >= 2
 			? TEXT("The clicks stop when you look at it. The service-bay bell rings at the till.")
 			: TEXT("Someone is back. Take cover behind the parts cabinets or draw it to the shop bell.");
-		case EStage::Close: return TEXT("Daybreak. Finish any shop work or sign out at the till.");
+		case EStage::Close: return TEXT("Finish any shop work, then take your closing sheet to the day driver at the road-side pump.");
 		case EStage::Report: return TEXT("Read the closing sheet.");
 		default: return FString();
 	}
@@ -568,7 +723,15 @@ FString FS47MidnightShift::Prompt() const
 {
 	if (Stage == EStage::Off) return {};
 	if (Stage == EStage::Report) return TEXT("Read closing sheet");
-	if (Stage != EStage::Hunt && Station->ReliefInReach()) return TEXT("Check the relief worker's badge");
+	if (Stage == EStage::Close && Station->MorningRideInReach()) return TEXT("Hand over closing sheet and ride home");
+	if (Stage != EStage::Prepare && Stage != EStage::Hunt && Station->NoticeBoardInReach()) return TEXT("Read shift notices");
+	if (Stage == EStage::Serving && Station->CardReaderInReach()) return TEXT("Inspect driver's fuel card");
+	if (Stage != EStage::Hunt && Station->ReliefInReach())
+	{
+		if(Night==13 && CountyReply!=ES47CountyReply::Unanswered)
+			return CountyReply==ES47CountyReply::Pickup ? TEXT("Check the county pickup order") : TEXT("Speak quietly to Elena");
+		return TEXT("Check the relief worker's badge");
+	}
 	if (Station->Armed() && Station->SidearmInReach()) return TEXT("Return station pistol to tray");
 	if (Station->SidearmInReach()) return Counter->Completed() || Night > 1 ? TEXT("Take station pistol") : TEXT("Station pistol sealed until the first ticket closes");
 	if (Stage != EStage::Prepare && Stage != EStage::Hunt && Station->TerminalInReach())
@@ -581,7 +744,7 @@ FString FS47MidnightShift::Prompt() const
 			case EStage::Timecard: return TEXT("Read timecard");
 			case EStage::Serving: if (Station->AtCounter()) return TEXT("Serve customer"); break;
 			case EStage::Dispatch: return TEXT("Answer dispatch");
-			case EStage::Close: return TEXT("Clock out");
+			case EStage::Close: return TEXT("Check till before relief");
 			default: break;
 		}
 	}
@@ -605,6 +768,9 @@ void FS47MidnightShift::Use()
 {
 	if (Stage == EStage::Off || M->UI->Modal()) return;
 	if (Stage == EStage::Report) { OpenReport(); return; }
+	if (Stage == EStage::Close && Station->MorningRideInReach()) { Finish(false); return; }
+	if (Stage != EStage::Prepare && Stage != EStage::Hunt && Station->NoticeBoardInReach()) { OpenNoticeBoard(); return; }
+	if (Stage == EStage::Serving && Station->CardReaderInReach()) { OpenCardReader(); return; }
 	if (Stage != EStage::Hunt && Station->ReliefInReach()) { OpenRelief(); return; }
 	if (Station->SidearmInReach())
 	{
@@ -622,7 +788,7 @@ void FS47MidnightShift::Use()
 			case EStage::Timecard: OpenTimecard(); return;
 			case EStage::Serving: if (Station->AtCounter()) { OpenLedger(); return; } break;
 			case EStage::Dispatch: OpenDispatch(); return;
-			case EStage::Close: Finish(false); return;
+			case EStage::Close: M->UI->Toast(FString::Printf(TEXT("Till %s / target %s. The day driver is waiting at the road-side pump."), *Money(NetTill()), *Money(Counter->QuotaCents()))); return;
 			default: break;
 		}
 	}

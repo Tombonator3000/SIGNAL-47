@@ -46,6 +46,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 	static double LastUse = -10.;
 	static bool TookShopper = false, ScannedGoods = false, GotCase = false, ShotCustomer = false;
 	static int32 OrderStep = 0, PlateStep = 0, LastPacket = INDEX_NONE, PacketsChecked = 0, PacketsHeld = 0;
+	static const bool Roster = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightRosterTest"));
+	static const bool Wire = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDispatchStoryTest"));
+	static const bool Watch = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightQuietWatch"));
+	static int32 WireStep=0;
+	static bool bWireReplyPictured=false, bVisitorPictured=false;
+	static int32 BoardStep = 0, UVStep = 0, DeliveryStep = 0;
+	static int32 ReadSeals = 0, SplitSeals = 0;
+	static bool bSawMorningRide = false;
 	static const bool Mind = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightMindTest"));
 	static const bool Intervention = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightDefenseTest"));
 	static const bool WrongCustomer = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightWrongCustomerTest"));
@@ -72,6 +80,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		PriorActive = M->Flow->Saves.Active();
 		PriorCases = M->Flow->Saves.List().Num();
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(Wire && M->Midnight->Night!=12) { Fail(TEXT("County wire fixture requires a shift-12 timecard")); return; }
 		Entered = true;
 		FParse::Value(FCommandLine::Get(), TEXT("S47MidnightShots="), ShotDir);
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight test entered from title, route=%s"), Hunt ? TEXT("hunt") : TEXT("clean"));
@@ -81,9 +90,21 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (M->Mode != US47Main::EMode::Title || M->Midnight) return;
 		if (M->Flow->Saves.Active() != PriorActive || M->Flow->Saves.List().Num() != PriorCases) { Fail(TEXT("Case selection or slots changed")); return; }
 		if (!M->Flow->SelectMidnightFromTitleForTest()) return;
+		if(Wire)
+		{
+			const auto Expected=Watch ? ES47CountyReply::Watch : ES47CountyReply::Pickup;
+			if(M->Midnight->Night!=13 || M->Midnight->CountyReply!=Expected) { Fail(TEXT("Signed wire reply missing after title return")); return; }
+			BackAtTitle=false; LastMark=NAME_None;
+			return;
+		}
 		if (BuyAlarm && !M->Midnight->bOwnAlarm) { Fail(TEXT("Purchased approach bell missing after title return")); return; }
 		if (M->Midnight->HuntsSurvived != (Hunt ? 1 : 0)) { Fail(TEXT("Hunt history did not match the timecard")); return; }
-		if (M->Midnight->Night != 2) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (M->Midnight->Night != (Roster ? 14 : 2)) { Fail(TEXT("Next shift did not survive a return to title")); return; }
+		if (Roster)
+		{
+			if (ReadSeals != 6 || SplitSeals < 1 || SplitSeals >= 6 || !M->Midnight->Station->RosterHeading(14).Contains(TEXT("OVERTIME SHIFT 1"))) { Fail(TEXT("Missing seal variation or overtime timecard")); return; }
+			UE_LOG(LogTemp, Display, TEXT("S47 Midnight PASS: roster completed, six physical card reads, %d broken seals, $2.75 extra duties, closing ride and overtime from title"),SplitSeals);
+		}
 		UE_LOG(LogTemp, Display, TEXT("S47 Midnight PASS: %s, six tickets, fleet carbon, paid shop work, closing sheet, case isolation and next shift from title"), Hunt ? TEXT("delayed hunt survived") : TEXT("evidence read, safe close"));
 		Finished = true; FPlatformMisc::RequestExitWithStatus(false, 0); return;
 	}
@@ -124,6 +145,94 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			FScreenshotRequest::RequestScreenshot(ShotDir / (FString(Name) + TEXT(".png")), true, false);
 	};
 	static const bool Power=FParse::Param(FCommandLine::Get(),TEXT("S47MidnightPowerTest"));
+	if(Wire && S->Night==12 && S->Stage!=Stage::Timecard && WireStep<3)
+	{
+		if(WireStep==0 && Use(TEXT("Terminal"),TEXT("county records"))) ++WireStep;
+		else if(WireStep==1 && Click(TEXT("County wire / missing driver"))) ++WireStep;
+		else if(WireStep==2 && Click(Watch ? TEXT("Keep a quiet watch") : TEXT("Request county pickup")))
+		{
+			FString Saved;
+			if(!FFileHelper::LoadFileToString(Saved,*S->ProfileFile()) || Saved.Contains(TEXT("countyReply"))) { Fail(TEXT("Unsigned wire reply written before shift passed")); return; }
+			static bool ProvedUnsignedRetry = false;
+			if (!ProvedUnsignedRetry)
+			{
+				M->UI->Close();
+				M->Player->Place(8040.,2071.,0.);
+				for (int32 I=0; I<125 && S->Stage!=Stage::Report; ++I) S->Step(.1);
+				if (!S->bAbandoned || !Click(TEXT("Retry this shift")) || S->Stage!=Stage::Timecard || S->CountyReply!=ES47CountyReply::Unanswered)
+				{ Fail(TEXT("Unsigned county reply survived an abandoned shift")); return; }
+				ProvedUnsignedRetry = true;
+				WireStep = 0;
+				LastMark = NAME_None;
+				return;
+			}
+			++WireStep; Shot(TEXT("county-wire-reply")); Next=Now+.4;
+		}
+		return;
+	}
+	if(Wire && S->Night==12 && WireStep==3 && !bWireReplyPictured)
+	{
+		M->UI->Close(); bWireReplyPictured=true; return;
+	}
+	if(Wire && S->Night==13 && S->Stage!=Stage::Timecard)
+	{
+		if(WireStep==3 && !bVisitorPictured)
+		{
+			if(LastMark!=FName(TEXT("Relief"))) { StandAt(M,TEXT("Relief")); LastMark=TEXT("Relief"); Next=Now+.5; return; }
+			Shot(TEXT("county-service-visitor")); bVisitorPictured=true; Next=Now+.3; return;
+		}
+		if(WireStep==3 && Use(TEXT("Relief"),Watch ? TEXT("Speak quietly") : TEXT("county pickup"))) ++WireStep;
+		else if(WireStep==4 && Click(Watch ? TEXT("Take Elena's route carbon") : TEXT("Hand over the pickup directions")))
+		{
+			if(!S->Station->CountyContactMade() || S->Station->ExtraDutyCents()!=0) { Fail(TEXT("County handoff missing or charged as relief payroll")); return; }
+			++WireStep;
+		}
+		else if(Watch && WireStep==5 && Use(TEXT("Terminal"),TEXT("county records"))) ++WireStep;
+		else if(Watch && WireStep==6 && Click(TEXT("County wire / missing driver"))) ++WireStep;
+		else if(Watch && WireStep==7 && Click(TEXT("File the route carbon under seal"))) ++WireStep;
+		if((!Watch && WireStep==5) || (Watch && WireStep==8))
+		{
+			if(!S->CountyCaseStatus().Contains(Watch ? TEXT("on file under seal") : TEXT("left to meet Elena"))) { Fail(TEXT("County case outcome disagrees with the physical handoff")); return; }
+			UE_LOG(LogTemp,Display,TEXT("S47 Midnight PASS: county wire persisted after signed shift and title return, physical %s completed"),Watch ? TEXT("quiet carbon handoff and filing") : TEXT("deputy pickup"));
+			Finished=true; FPlatformMisc::RequestExitWithStatus(false,0);
+		}
+		return;
+	}
+	if (Roster && S->Night != 13) { Fail(TEXT("Roster fixture needs night 13")); return; }
+	if (Roster && S->Stage == Stage::BetweenVisits && BoardStep < 2)
+	{
+		if (BoardStep == 0 && Use(TEXT("NoticeBoard"), TEXT("shift notices")))
+		{
+			const FString Notes = S->Station->NoticeText();
+			if (!M->UI->Modal() || !Notes.Contains(TEXT("$1.50")) || !Notes.Contains(TEXT("UV"))) { Fail(TEXT("Shift notices disagree with the roster")); return; }
+			Shot(TEXT("night-13-notices")); ++BoardStep; Next = Now + .35;
+		}
+		else if (BoardStep == 1) { M->UI->Close(); ++BoardStep; }
+		return;
+	}
+	if (Roster && S->Station->ShopPowerOut())
+	{
+		if (Use(TEXT("ShopBreaker"), TEXT("Reset shop power")) && S->Station->ExtraDutyCents() != 125) { Fail(TEXT("Incorrect electrical standby pay")); return; }
+		return;
+	}
+	if (Roster && S->Stage == Stage::Serving && S->Station->AtCounter() && ReadSeals == S->Counter->Completed())
+	{
+		if (UVStep==0 && Use(TEXT("CardReader"),TEXT("fuel card"))) ++UVStep;
+		else if (UVStep==1 && Click(TEXT("Hold card under UV lamp")))
+		{
+			const FString Seal = S->Counter->SealUnderLamp();
+			if (Seal.Contains(TEXT("gap in the blue stripe"))) ++SplitSeals;
+			else if (!Seal.Contains(TEXT("continuous blue"))) { Fail(TEXT("Unreadable security seal")); return; }
+			if (ReadSeals==0) { Shot(TEXT("fuel-card")); Next=Now+.4; }
+			++UVStep;
+		}
+		else if (UVStep==2 && Click(TEXT("Slide card through reader")))
+		{
+			if (S->TerminalAccount != S->Counter->Appearance() || M->UI->Modal()) { Fail(TEXT("Reader did not load this driver's file")); return; }
+			++ReadSeals; UVStep=0;
+		}
+		return;
+	}
 	if(Power && S->Counter->Completed()==1)
 	{
 		static int32 PowerStep=0;
@@ -232,7 +341,44 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			}
 			break;
 		case 2:
-			M->UI->Close(); ++ActionStep; break;
+			M->UI->Close();
+			ActionStep = FParse::Param(FCommandLine::Get(), TEXT("S47MidnightRosterTest")) ? 20 : 3;
+			break;
+		case 20:
+		{
+			if (!ClickChoice(A::CheckFace)) { Fail(TEXT("No face check at the counter")); return; }
+			const FString FiledFace = Part(File, TEXT("Photo ID: "), TEXT("\n"));
+			const bool bDifferent = !S->Counter->LatestDetail().Contains(FiledFace);
+			if (FiledFace.IsEmpty() || bDifferent != (S->Counter->ObservedAppearance() != S->Counter->Appearance()))
+			{ Fail(TEXT("Model features disagree with the photo identification record")); return; }
+			Mismatch |= bDifferent;
+			ActionStep = 22;
+			break;
+		}
+		case 22:
+		{
+			if (!ClickChoice(A::CheckClothes)) { Fail(TEXT("No clothing check on the counter")); return; }
+			const FString FiledClothes = Part(File, TEXT("Work clothes: "), TEXT("\n"));
+			const bool bDifferent = !S->Counter->LatestDetail().Contains(FiledClothes);
+			if (FiledClothes.IsEmpty() || bDifferent != (S->Counter->ObservedAppearance() != S->Counter->Appearance()))
+			{ Fail(TEXT("Driver and county clothing reference disagree with the displayed rig")); return; }
+			Mismatch |= bDifferent;
+			ActionStep = 21;
+			break;
+		}
+		case 21:
+		{
+			if (!ClickChoice(A::CheckTurn) || M->UI->Modal()) { Fail(TEXT("Driver turn did not return the clerk to the shop floor")); return; }
+			for (int32 I = 0; I < 12; ++I) S->Step(.1);
+			const bool bWrongWay = S->Counter->TurnsAwayFromDoor();
+			if (!S->Station->DriverFacingForTest(bWrongWay)) { Fail(TEXT("Displayed driver did not turn in the expected direction")); return; }
+			if (bWrongWay) Shot(TEXT("driver-turn"));
+			Mismatch |= bWrongWay;
+			UE_LOG(LogTemp, Display, TEXT("Caliche driver check: visit %d, changed clothes %d, mirrored turn %d"),
+				S->Counter->Completed() + 1, S->Counter->ObservedAppearance() != S->Counter->Appearance(), bWrongWay);
+			ActionStep = 3;
+			return;
+		}
 		case 3: case 4: case 5:
 		{
 			const A Checks[] = {A::Inspect, A::AskRoute, A::AskAccount};
@@ -246,7 +392,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if (Mind && LastPacket != S->Counter->Completed() && ClickChoice(A::InspectPacket))
+			if ((Mind || Wire) && LastPacket != S->Counter->Completed() && ClickChoice(A::InspectPacket))
 			{
 				LastPacket = S->Counter->Completed(); ++PacketsChecked;
 				if (!S->Counter->LatestDetail().Contains(TEXT("PAID AT PUMP")))
@@ -269,7 +415,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -356,6 +502,14 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		if (!SawHunt) { SawHunt = true; Shot(TEXT("night-watch")); }
 		break;
 	case Stage::Close:
+		if (Roster && DeliveryStep < 3)
+		{
+			const TCHAR* Places[] = {TEXT("DeliverySlip"),TEXT("DeliverySlip"),TEXT("Shelf")};
+			const TCHAR* Expected[] = {TEXT("Sign the prepaid"),TEXT("Lift signed"),TEXT("Shelve signed")};
+			if (Use(Places[DeliveryStep], Expected[DeliveryStep])) ++DeliveryStep;
+			if (DeliveryStep == 3 && S->Station->ExtraDutyCents() != 275) { Fail(TEXT("Incorrect crate handling and electrical fees")); return; }
+			break;
+		}
 		if (Hunt && (!S->Station->SensorStoppedContact() || !S->Station->SensorReport().Contains(TEXT("front pad. One contact"))))
 		{ Fail(TEXT("Portable alarm did not hold a real approaching hunter on the chosen pad")); return; }
 		if (Intervention && !S->Station->EventsReport().Contains(TEXT("clerk signed for")))
@@ -375,7 +529,27 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			const TCHAR* Labels[] = {TEXT("carton"),TEXT("shelf"),TEXT("cups"),TEXT("bin"),TEXT("oil")};
 			if (WorkStep < 5 && Use(Tasks[WorkStep], Labels[WorkStep])) { ++WorkStep; LastProgress = Now; }
 		}
-		else Use(TEXT("Counter"));
+		else if (Roster && !bSawMorningRide)
+		{
+			static double ViewSince = 0.;
+			if (ViewSince == 0.)
+			{
+				StandAt(M, TEXT("MorningRideView"));
+				LastMark = TEXT("MorningRideView");
+				ViewSince = Now;
+				Next = Now + .6;
+				return;
+			}
+			if (S->Station->MorningRideRenderedForTest())
+			{
+				Shot(TEXT("morning-ride"));
+				bSawMorningRide = true;
+				Next = Now + .4;
+			}
+			else if (Now - ViewSince > 5.) Fail(TEXT("Morning driver and sedan did not render together at the road-side pump"));
+			return;
+		}
+		else if (Use(TEXT("MorningRide"),TEXT("Hand over closing sheet")) && Roster) Shot(TEXT("roster-complete"));
 		break;
 	case Stage::Report:
 		if (Duo) { Fail(TEXT("Two-creature probe ended the shift before the clerk escaped the intake")); return; }

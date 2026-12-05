@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Caliche, kundekort og tretten vakter, 5. desember
+
+Grunnlag d287 på `172a212c3`. Hovedkopien på `codex/caliche-tretten-vakter-1205` deles av koordinator (kortleser og integrasjon), agent for kundesamtale og agent for vaktregi. Leveringsagenten eier Unreal-køen. Fire arbeidskopier. Ny prøve bruker eget tidskort på vakt 13.
+
 ## Kundekontroll og butikkdrift i Caliche, 5. desember
 
 Oppfølging av d286 på `codex/caliche-pc-og-kundevakt-1205` i hovedkopien. Terminalagenten eier PC og oppslag, møteagenten eier inngrep ved disken og AI-agenten eier jakten. Koordinator samler felles endepunkter, butikkøkonomi, mekanikkoversikt og motorprøver. Fire eksisterende arbeidskopier. Én motorjobb om gangen.

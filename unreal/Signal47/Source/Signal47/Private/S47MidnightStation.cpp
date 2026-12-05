@@ -46,7 +46,12 @@ namespace S47MidnightYard
 		{TEXT("PumpService2"), {7987.95,4.5,2052.4}, {7987.0,5.49,2052.4}},
 		{TEXT("ForecourtWatch"), {7987.85,4.7,2063.65}, {7987.4,6.15,2063.65}}
 	};
+	const FMark MorningRide{TEXT("MorningRide"),{7990.9,4.5,2054.5},{7992.3,5.8,2054.5}};
+	const FMark ReaderMark{TEXT("CardReader"), {7981.56,ShopFloor,2071.48}, {7981.48,6.46,2070.32}};
 	const FMark GoodsMark{TEXT("Merchandise"), {7980.38,ShopFloor,2071.25}, {7980.58,6.50,2070.16}};
+	// Staff side of the shop, above the back cabinet and clear of the coffee machine.
+	const FMark BoardMark{TEXT("NoticeBoard"), {7980.66,ShopFloor,2076.42}, {7980.66,7.10,2077.73}};
+	constexpr int32 RosterLength=13;
 	const FMark PlateMarks[] = {
 		{TEXT("Plate1"), {7993.45,4.7,2048.70}, {7993.45,5.38,2050.15}},
 		{TEXT("Plate2"), {7986.05,4.7,2048.70}, {7986.05,5.38,2050.15}}
@@ -76,7 +81,7 @@ namespace S47MidnightYard
 	const FMark SensorFront{TEXT("FrontAlarmPad"),{7985.18,4.9,2065.75},{7984.83,5.03,2067.14}};
 	const FMark SensorBay{TEXT("BayAlarmPad"),{7986.05,5.65,2081.76},{7985.20,5.77,2082.98}};
 	enum class ESensorPlace { Off, Rack, Carried, Front, Bay };
-	enum class EHand { Empty, Carton, Trash, FleetCase, Sensor };
+	enum class EHand { Empty, Carton, Trash, FleetCase, Sensor, SupplyCrate };
 	FVector2D XZ(const FVector& V) { return { V.X,V.Z }; }
 	template<class T> T* Asset(const FString& Path)
 	{
@@ -185,6 +190,10 @@ struct FS47MidnightStation::FState
 	US47Main* M;
 	TWeakObjectPtr<UStaticMeshComponent> Terminal, Goods, PlatePanel;
 	TWeakObjectPtr<UTextRenderComponent> PlateType;
+	FFigure MorningDriver;
+	TWeakObjectPtr<UStaticMeshComponent> MorningCar;
+	TWeakObjectPtr<UStaticMeshComponent> ReaderBase;
+	TArray<TWeakObjectPtr<USceneComponent>> ReaderParts;
 	int32 PresentedProduct = INDEX_NONE;
 	FString VehiclePlate, CopiedPlate;
 	const FMark& PlateMark() const { return PlateMarks[Number-1]; }
@@ -237,14 +246,19 @@ struct FS47MidnightStation::FState
 	mutable double LastSpillTrace=-100.;
 	EHand Hand=EHand::Empty;
 	EVisitor Visitor=EVisitor::Away;
+	double DriverLookTime=0., DriverLookYaw=90.;
 	bool CheckedSecondShelf=false;
 	FFigure Patron, Alien, ReliefWorker;
 	TArray<FVector2D> ReliefExit;
 	int32 ExpectedBadge=0, ShownBadge=0;
+	ES47CountyReply CountyVisitor=ES47CountyReply::Unanswered;
 	bool ReliefCalled=false, ReliefDecided=false, ReliefAdmitted=false;
 	TWeakObjectPtr<UStaticMeshComponent> SupplyPickup, SupplyCrate, SupplyPaper, UniformBadge;
 	TWeakObjectPtr<UTextRenderComponent> BadgeNumber;
 	bool DeliveryDue=false, Unloaded=false, SlipSigned=false;
+	int32 RosterNight=1;
+	bool CrateShelved=false, BreakerReset=false;
+	TArray<TWeakObjectPtr<USceneComponent>> BoardParts;
 	double TruckAge=0.;
 	FVector2D LastSeen, Search, HuntGoal;
 	bool HasLast=false;
@@ -272,6 +286,7 @@ struct FS47MidnightStation::FState
 		if (&P==&Marks[3]) A.Y=SpillSurface+.022;
 		if (&P==&Vent) A.Y=M->Player->GroundAt(VentPocket.X,VentPocket.Y,4.7)+.7;
 		if(&P==&SensorFront || &P==&SensorBay) A.Y=M->Player->GroundAt(A.X,A.Z,5.3)+.09;
+		if (&P==&MorningRide) A.Y=M->Player->GroundAt(A.X,A.Z,4.5)+1.35;
 		if (&P==&DeliverySlip || &P==&ReliefMark)
 			A.Y=M->Player->GroundAt(A.X,A.Z,5.3)+(&P==&DeliverySlip?.54:1.4);
 		if (&P==&Marks[9] || &P==&Marks[10]) A.Y=M->Player->GroundAt(A.X,A.Z,4.7)+.99;
@@ -316,6 +331,21 @@ struct FS47MidnightStation::FState
 		if(Material) if(auto* Mat=Asset<UMaterialInterface>(Material)) C->SetMaterial(0,Mat);
 		return C;
 	}
+	void InstallCardReader()
+	{
+		const FVector Base(ReaderMark.Aim.X, ShopFloor + .959, ReaderMark.Aim.Z);
+		ReaderBase = Prop(TEXT("/Engine/BasicShapes/Cube"), Base, {23, 16, 4}, TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark"));
+		if (auto* Rail = Prop(TEXT("/Engine/BasicShapes/Cube"), Base + FVector(0,.04,-.05),
+			{23, 2.2, 2.5}, TEXT("/Game/Free/Town/gas_station/Materials/M_Black"))) ReaderParts.Add(Rail);
+		auto* Label = Component<UTextRenderComponent>(M->Web);
+		Label->SetText(FText::FromString(TEXT("SLIDE  ID  >")));
+		Label->SetWorldSize(2.6f);
+		Label->SetHorizontalAlignment(EHTA_Center);
+		Label->SetTextRenderColor(FColor(228,230,202));
+		Label->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Label->SetWorldLocationAndRotation(S47Three::ToUE(Base + FVector(0,.042,.045)), FRotator(90,90,0));
+		ReaderParts.Add(Label);
+	}
 	void PlaceSidearm()
 	{
 		SidearmTray=Prop(TEXT("/Engine/BasicShapes/Cube"),{SidearmMark.Aim.X,6.405,SidearmMark.Aim.Z},
@@ -334,6 +364,28 @@ struct FS47MidnightStation::FState
 			FVector(Resting.GetCenter().X,Resting.GetCenter().Y,Resting.Min.Z),FVector(K)));
 		UE_LOG(LogS47MidnightStation, Display, TEXT("Caliche shift: pistol tray model %s, native bounds %s"),
 			*Mesh->GetName(),*Box.GetSize().ToString());
+	}
+	void PostNotice()
+	{
+		const FVector At=BoardMark.Aim;
+		auto* Board=Prop(TEXT("/Game/EastWing/Props/Extras/SM_EW_NoticeBoard"),At-FVector(0,.45,0),{120,3,90});
+		if (!Board) return;
+		BoardParts.Add(Board);
+		// The same wood frame and cork backing serve the station. Replace the lab's printed notices.
+		for(int32 Slot=0;Slot<Board->GetNumMaterials();++Slot)
+			if(Board->GetMaterial(Slot) && Board->GetMaterial(Slot)->GetName().Contains(TEXT("Print_NoticeBoard")))
+				if(auto* Cork=Asset<UMaterialInterface>(TEXT("/Game/TownRemodel/Sheriff/Materials/M_TR_Sheriff_Cork")))
+					Board->SetMaterial(Slot,Cork);
+		if(auto* Sheet=Prop(TEXT("/Engine/BasicShapes/Cube"),At-FVector(0,.35,.022),{96,.5,70},TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper")))
+			BoardParts.Add(Sheet);
+		auto* Type=Component<UTextRenderComponent>(M->Web);
+		Type->SetWorldLocationAndRotation(S47Three::ToUE(At+FVector(0,.23,-.028)),FRotator(0,-90,0));
+		Type->SetWorldSize(5.f);
+		Type->SetHorizontalAlignment(EHTA_Center);
+		Type->SetTextRenderColor(FColor(39,30,22));
+		Type->SetText(FText::FromString(FString::Printf(TEXT("CALICHE MOTOR SERVICE\nNIGHT DESK\n\n%s\n\nMANAGER'S ORDERS"),*FS47MidnightStation::RosterHeading(RosterNight))));
+		Type->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		BoardParts.Add(Type);
 	}
 	bool AimHitsFigure(const FFigure& Figure, double* Depth=nullptr) const
 	{
@@ -775,6 +827,11 @@ struct FS47MidnightStation::FState
 	{
 		RemoveTag();
 		if(ObservedTag<0) return;
+		const FVector Card(ReaderMark.Aim.X-.035, ShopFloor+1.001, ReaderMark.Aim.Z-.015);
+		if (auto* Stock = Prop(TEXT("/Engine/BasicShapes/Cube"),Card,{9.2,5.6,.25},
+			TEXT("/Game/ArchiveProps/Materials/M_ArchiveProps_Paper"))) TagParts.Add(Stock);
+		if (auto* Stripe = Prop(TEXT("/Engine/BasicShapes/Cube"),Card+FVector(0,.003,-.015),{8.8,.75,.08},
+			TEXT("/Game/Free/Town/gas_station/Materials/M_Black"))) TagParts.Add(Stripe);
 		// The brass tag is laid on the original counter return, left of the till, facing the clerk.
 		const int32 Shape=ObservedTag%4;
 		const FVector Base(7981.7,ShopFloor+.959,2070.25);
@@ -991,16 +1048,22 @@ struct FS47MidnightStation::FState
 	{
 		if(!On) return;
 		if(InVent) SetVent(false);
-		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake");});
+		if(IsValid(M) && M->Web) M->Web->CollidersMutable(TEXT("road")).RemoveAll([](const FS47Rect& B){return B.Id==TEXT("midnight:shop-air-intake") || B.Id==TEXT("midnight:morning-ride");});
 		for(auto C:Duct) if(C.IsValid()) C->DestroyComponent();
 		Duct.Reset();
 		Leaper.Remove();
 		Patron.Remove(); Alien.Remove(); ReliefWorker.Remove(); RemoveTag(); ClearPacket();
+		for(auto Part:BoardParts) if(Part.IsValid()) Part->DestroyComponent();
+		BoardParts.Reset();
 		for(auto Pad:SensorPads) if(Pad.IsValid()) Pad->DestroyComponent();
 		for(auto Part:{SupplyPickup,SupplyCrate,SupplyPaper,UniformBadge,PortableSensor}) if(Part.IsValid()) Part->DestroyComponent();
 		if(BadgeNumber.IsValid()) BadgeNumber->DestroyComponent();
 		SetCircuit(true);
 		if(BreakerBox.IsValid()) BreakerBox->DestroyComponent();
+		MorningDriver.Remove();
+		if(MorningCar.IsValid()) MorningCar->DestroyComponent();
+		if(ReaderBase.IsValid()) ReaderBase->DestroyComponent();
+		for(auto Part:ReaderParts) if(Part.IsValid()) Part->DestroyComponent();
 		if(Terminal.IsValid()) Terminal->DestroyComponent();
 		if(Goods.IsValid()) Goods->DestroyComponent();
 		RemovePlate();
@@ -1021,8 +1084,14 @@ FS47MidnightStation::FS47MidnightStation(US47Main* M) : State(MakeUnique<FState>
 FS47MidnightStation::~FS47MidnightStation() { Stop(); }
 bool FS47MidnightStation::Anchor(FName Key,FVector& Stand,FVector& Aim)
 {
+	if(Key==FName(BoardMark.Name)) { Stand=BoardMark.Stand; Aim=BoardMark.Aim; return true; }
 	if (Key == FName(WholesaleShelf.Name)) { Stand = WholesaleShelf.Stand; Aim = WholesaleShelf.Aim; return true; }
 	for (const FMark& P : PlateMarks) if(Key == FName(P.Name)) { Stand=P.Stand; Aim=P.Aim; return true; }
+	if (Key == FName(MorningRide.Name)) { Stand=MorningRide.Stand; Aim=MorningRide.Aim; return true; }
+#if !UE_BUILD_SHIPPING
+	if (Key == FName(TEXT("MorningRideView"))) { Stand={7988.35,4.5,2057.3}; Aim=MorningRide.Aim; return true; }
+#endif
+	if (Key == FName(ReaderMark.Name)) { Stand=ReaderMark.Stand; Aim=ReaderMark.Aim; return true; }
 	if (Key == FName(GoodsMark.Name)) { Stand=GoodsMark.Stand; Aim=GoodsMark.Aim; return true; }
 	if (Key == FName(TerminalMark.Name)) { Stand=TerminalMark.Stand; Aim=TerminalMark.Aim; return true; }
 	for(const FMark* P:{&BellSwitch,&WatchPumps,&Breaker,&Vent,&JumpWatch}) if(Key==FName(P->Name)) { Stand=P->Stand; Aim=P->Aim; return true; }
@@ -1041,6 +1110,7 @@ void FS47MidnightStation::Start()
 	S.SetPartsCabinets(true);
 	S.InstallVent();
 	S.PlaceSidearm();
+	S.InstallCardReader();
 	S.BreakerBox=S.Prop(TEXT("/Game/Licensed/Fab20261123/Meshes/SM_Fab1123_ElectricalBox"),
 		{Breaker.Aim.X,Breaker.Aim.Y-.31,Breaker.Aim.Z},{23.,45.,62.});
 	// The 3278 already includes the matching keyboard. Align the model's front with the clerk's side of the counter.
@@ -1088,6 +1158,15 @@ void FS47MidnightStation::Arrive(int32 Appearance,int32 ObservedTagIndex,ES47Map
 	UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: customer %d leaves pavement for aisle, %d legs; rig %s"),Appearance,S.CustomerPath.Num(),S.Patron.Rig?TEXT("present"):TEXT("static fallback"));
 	S.Bell();
 }
+void FS47MidnightStation::ShowDriverTurn(bool bWrongWay)
+{
+	auto& S = *State;
+	if (!AtCounter()) return;
+	const FVector2D ToDoor = DoorInside - S.Patron.At;
+	S.DriverLookYaw = FMath::RadiansToDegrees(FMath::Atan2(ToDoor.Y, ToDoor.X)) + (bWrongWay ? 180. : 0.);
+	S.DriverLookTime = 3.;
+}
+
 void FS47MidnightStation::RemoveMapPacket()
 {
 	State->ClearPacket();
@@ -1113,7 +1192,9 @@ void FS47MidnightStation::StartShiftEvents(int32 Seed,int32 Night)
 {
 	auto& S=*State;
 	if(!S.On) return;
-	if(Night==1)
+	S.RosterNight=Night;
+	S.PostNotice();
+	if(Night%4==1)
 	{
 		S.DeliveryDue=true;
 		const TCHAR* Model=TEXT("/Game/Free/Vehicles/pickup_c10_1966/StaticMeshes/pickup_c10_1966");
@@ -1140,26 +1221,118 @@ FString FS47MidnightStation::ReliefCall() const
 {
 	return State->ExpectedBadge ? FString::Printf(TEXT("Dispatch assigned relief badge C-%d to the service door. Compare the visitor's card before you sign them in."),State->ExpectedBadge) : FString();
 }
+void FS47MidnightStation::CallMorningRide()
+{
+	auto& S = *State;
+	if (!S.On) return;
+	// The day driver parks in the vacated road-side fuel lane, leaving both shop exits free.
+	const double Floor = S.M->Player->GroundAt(7993.45,2054.5,4.5);
+	S.MorningCar = S.Prop(TEXT("/Game/Free/Vehicles/el_alamo_78/StaticMeshes/el_alamo_78"),
+		{7993.45,Floor,2054.5},{512.6,190.9,138.2});
+	if (S.MorningCar.IsValid())
+	{
+		S.MorningCar->SetWorldRotation(FRotator(0,90,0));
+		FS47Rect Body;
+		Body.Id=TEXT("midnight:morning-ride");
+		Body.MinX=7992.5; Body.MaxX=7994.4; Body.MinZ=2052.; Body.MaxZ=2057.;
+		S.M->Web->CollidersMutable(TEXT("road")).Add(Body);
+	}
+	MakeFigure(S.M->Web,S.MorningDriver,4,false);
+	S.MorningDriver.At=XZ(MorningRide.Aim);
+	S.MorningDriver.Yaw=180.;
+	S.MorningDriver.Draw(S.M->Player,false);
+	S.Say(TEXT("Your ride is here. The day driver waits beside the sedan at the road-side pump."));
+}
+bool FS47MidnightStation::MorningRideInReach() const
+{
+	return State->On && State->Faces(MorningRide);
+}
+bool FS47MidnightStation::NoticeBoardInReach() const
+{
+	const auto& S=*State;
+	return S.On && S.BoardParts.Num()>0 && S.Faces(BoardMark);
+}
+FString FS47MidnightStation::RosterHeading(int32 Night)
+{
+	return Night<=RosterLength ? FString::Printf(TEXT("NIGHT %d OF %d"),Night,RosterLength)
+		: FString::Printf(TEXT("OVERTIME SHIFT %d"),Night-RosterLength);
+}
+FString FS47MidnightStation::RosterResult(int32 Night, bool bPassed)
+{
+	if(!bPassed) return RosterHeading(Night)+TEXT("   /   No signature. Repeat this shift.");
+	if(Night==RosterLength) return TEXT("13 OF 13 SIGNED   /   The relief driver takes the finished roster to the county office. Your contract is complete. Further shifts are overtime.");
+	if(Night>RosterLength) return RosterHeading(Night)+TEXT("   /   Signed by relief.");
+	return FString::Printf(TEXT("ROSTER   /   %d of %d shifts signed. Next shift: %d."),Night,RosterLength,Night+1);
+}
+bool FS47MidnightStation::BreakerDue(int32 Night)
+{
+	return Night%4==3 || Night==RosterLength;
+}
+FString FS47MidnightStation::NoticeText() const
+{
+	const auto& S=*State;
+	TArray<FString> Notes;
+	if(S.RosterNight==1)
+		Notes.Add(TEXT("First night. Start with a driver's card and the county file. Ask about the run before you bag their groceries."));
+	if(S.DeliveryDue)
+	{
+		if(S.CrateShelved) Notes.Add(TEXT("Receiving: crate on the shelf. Handling fee posted."));
+		else if(S.RosterNight>=5) Notes.Add(TEXT("Receiving pays $1.50. Sign the slip by the service shutter, then carry the crate to the last grocery shelf."));
+		else Notes.Add(TEXT("The supply pickup is due at the service shutter. Sign the prepaid slip on the crate."));
+	}
+	if(S.ExpectedBadge)
+		Notes.Add(S.RosterNight>=4 ? TEXT("Relief check pays $1. Dispatch will call with a badge number. Check the visitor at the service door before you sign or turn them away.")
+			: TEXT("Expect relief at the service door. Dispatch will phone the badge number. Write it down before you answer the knock."));
+	if(BreakerDue(S.RosterNight))
+		Notes.Add(S.BreakerReset ? TEXT("Electrical: shop circuit restored.") : S.RosterNight>=7
+			? TEXT("Electrical standby pays $1.25. If the shop goes dark, reset the grey breaker beside the service shutter.")
+			: TEXT("The shop relay is overheating. If the lights and terminal go out, use the grey breaker beside the service shutter."));
+	if(S.RosterNight>=9) Notes.Add(TEXT("The county UV card reader is in service. Use it to inspect the security print."));
+	if(S.RosterNight>=2) Notes.Add(TEXT("County maps come in separate packets. Check for a pump receipt before holding a packet."));
+	Notes.Add(TEXT("Fleet car due before midnight. Note the plate, return the nozzle, and match the carbon when dispatch calls."));
+	return FString::Join(Notes,TEXT("\n\n"));
+}
+int32 FS47MidnightStation::ExtraDutyCents() const
+{
+	const auto& S=*State;
+	const bool RightBadge=S.ExpectedBadge==S.ShownBadge;
+	const int32 BadgePay=(S.RosterNight>=4 && S.ExpectedBadge && S.ReliefDecided && S.ReliefAdmitted==RightBadge) ? 100 : 0;
+	const int32 BreakerPay=(S.RosterNight>=7 && S.BreakerReset) ? 125 : 0;
+	return (S.CrateShelved ? 150 : 0)+BadgePay+BreakerPay;
+}
+void FS47MidnightStation::CallCountyVisitor(ES47CountyReply Reply)
+{
+	if(!State->On || State->RosterNight!=13 || Reply==ES47CountyReply::Unanswered || State->ReliefCalled) return;
+	State->CountyVisitor=Reply;
+	CallRelief();
+}
+bool FS47MidnightStation::CountyContactMade() const
+{
+	return State->CountyVisitor!=ES47CountyReply::Unanswered && State->ReliefDecided;
+}
 void FS47MidnightStation::CallRelief()
 {
 	auto& S=*State;
-	if(!S.ExpectedBadge || S.ReliefCalled) return;
+	if((!S.ExpectedBadge && S.CountyVisitor==ES47CountyReply::Unanswered) || S.ReliefCalled) return;
 	S.ReliefCalled=true;
-	MakeFigure(S.M->Web,S.ReliefWorker,0,false);
+	const bool Pickup=S.CountyVisitor==ES47CountyReply::Pickup;
+	const bool Watch=S.CountyVisitor==ES47CountyReply::Watch;
+	MakeFigure(S.M->Web,S.ReliefWorker,Pickup ? 1 : Watch ? 3 : 0,false);
 	S.ReliefWorker.At=XZ(ReliefMark.Aim);
 	S.ReliefWorker.Yaw=-90.;
 	S.ReliefWorker.Draw(S.M->Player,false);
 	const FVector Chest=S.Aim(ReliefMark)+FVector(.11,-.08,-.18);
-	S.UniformBadge=S.Prop(TEXT("/Engine/BasicShapes/Cube"),Chest,{10,.55,6},TEXT("/Game/Free/Town/gas_station/Materials/M_Paper"));
+	S.UniformBadge=S.Prop(TEXT("/Engine/BasicShapes/Cube"),Chest,Watch ? FVector(22,.55,13) : FVector(10,.55,6),TEXT("/Game/Free/Town/gas_station/Materials/M_Paper"));
 	S.BadgeNumber=Component<UTextRenderComponent>(S.M->Web);
-	S.BadgeNumber->SetText(FText::FromString(FString::Printf(TEXT("C-%d"),S.ShownBadge)));
+	S.BadgeNumber->SetText(FText::FromString(Watch ? FString(TEXT("MORA / 86-19")) : FString::Printf(TEXT("C-%d"),Pickup ? 613 : S.ShownBadge)));
 	S.BadgeNumber->SetWorldSize(2.5f);
 	S.BadgeNumber->SetHorizontalAlignment(EHTA_Center);
 	S.BadgeNumber->SetVerticalAlignment(EVRTA_TextCenter);
 	S.BadgeNumber->SetTextRenderColor(FColor(34,28,19));
 	S.BadgeNumber->SetWorldLocationAndRotation(S47Three::ToUE(Chest+FVector(0,.03,-.005)),FRotator(0,-90,0));
 	S.BadgeNumber->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	S.Say(TEXT("Someone in station uniform is waiting outside the service bay."));
+	S.Say(Pickup ? TEXT("Dispatch sent the county deputy. Meet the deputy outside the service shutter.")
+		: Watch ? TEXT("A woman taps twice on the service shutter, then lowers her voice.") : TEXT("Someone in station uniform is waiting outside the service bay."));
 }
 bool FS47MidnightStation::ReliefInReach() const
 {
@@ -1178,22 +1351,40 @@ void FS47MidnightStation::DecideRelief(bool bAdmit)
 	S.ReliefAdmitted=bAdmit;
 	if(S.UniformBadge.IsValid()) S.UniformBadge->DestroyComponent();
 	if(S.BadgeNumber.IsValid()) S.BadgeNumber->DestroyComponent();
+	if(S.CountyVisitor!=ES47CountyReply::Unanswered)
+	{
+		S.ReliefExit=S.Path(S.ReliefWorker.At,Pavement);
+		S.Say(S.CountyVisitor==ES47CountyReply::Pickup ? TEXT("The deputy takes the directions and leaves for Elena's pickup.")
+			: TEXT("You take Elena's carbon. File it under seal on the shop terminal."));
+		return;
+	}
 	S.ReliefExit=S.Path(S.ReliefWorker.At,bAdmit?BayInside:Pavement);
 	S.Say(bAdmit?TEXT("You sign the visitor into the service bay. Dispatch will verify the entry."):TEXT("You turn the visitor away and note their badge in the shift book."));
 }
 FString FS47MidnightStation::EventsReport() const
 {
 	const auto& S=*State;
+	TArray<FString> Entries;
 	if(S.DeliveryDue)
 	{
-		if(S.SlipSigned) return TEXT("Supply manifest: clerk signed for one crate of shop stock, prepaid. Nothing charged to the till.");
-		return S.Unloaded ? TEXT("Supply manifest: one prepaid crate delivered; slip still on its lid.") : TEXT("Supply manifest: pickup has not delivered yet.");
+		if(S.SlipSigned) Entries.Add(TEXT("Supply manifest: clerk signed for one crate of shop stock, prepaid. Nothing charged to the till."));
+		else Entries.Add(S.Unloaded ? TEXT("Supply manifest: one prepaid crate delivered; slip still on its lid.") : TEXT("Supply manifest: pickup has not delivered yet."));
+		if(S.RosterNight>=5) Entries.Add(S.CrateShelved ? TEXT("Handling: crate shelved, $1.50 earned.") : TEXT("Handling: crate not shelved, $0.00."));
 	}
-	if(!S.ExpectedBadge) return {};
-	if(!S.ReliefDecided) return S.ReliefCalled ? TEXT("Relief register: visitor unverified at the service door.") : TEXT("Relief register: dispatch has not called.");
-	const bool Real=S.ExpectedBadge==S.ShownBadge;
-	if(Real) return S.ReliefAdmitted ? TEXT("Relief register: authorized clerk signed in.") : TEXT("Relief register: authorized clerk turned away.");
-	return S.ReliefAdmitted ? TEXT("Relief register: an alien in station uniform gained access.") : TEXT("Relief register: alien copy identified and turned away.");
+	if(S.ExpectedBadge)
+	{
+		if(!S.ReliefDecided) Entries.Add(S.ReliefCalled ? TEXT("Relief register: visitor unverified at the service door.") : TEXT("Relief register: dispatch has not called."));
+		else if(S.ExpectedBadge==S.ShownBadge) Entries.Add(S.ReliefAdmitted ? TEXT("Relief register: authorized clerk signed in.") : TEXT("Relief register: authorized clerk turned away."));
+		else Entries.Add(S.ReliefAdmitted ? TEXT("Relief register: an alien in station uniform gained access.") : TEXT("Relief register: alien copy identified and turned away."));
+	}
+	if(BreakerDue(S.RosterNight) && S.RosterNight>=7)
+		Entries.Add(S.BreakerReset ? TEXT("Electrical: service restored, $1.25 earned.") : TEXT("Electrical: no repair posted."));
+	if(S.RosterNight>=4)
+	{
+		const int32 Duty=ExtraDutyCents();
+		Entries.Add(FString::Printf(TEXT("Total extra duty posted to till: $%d.%02d."),Duty/100,Duty%100));
+	}
+	return FString::Join(Entries,TEXT("\n"));
 }
 bool FS47MidnightStation::SidearmInReach() const
 {
@@ -1324,6 +1515,13 @@ void FS47MidnightStation::SetProduct(int32 Index)
 	if (Index >= 0 && Index < UE_ARRAY_COUNT(Packages))
 		S.Goods = S.Prop(Packages[Index].Mesh, {GoodsMark.Aim.X,ShopFloor+.959,GoodsMark.Aim.Z}, Packages[Index].Cm);
 }
+bool FS47MidnightStation::CardReaderInReach() const
+{
+	const auto& S = *State;
+	if (!AtCounter() || !S.ReaderBase.IsValid() || !S.Faces(ReaderMark)) return false;
+	const FVector Target = S47Three::ToUE(ReaderMark.Aim) - S.M->Player->EyeUE();
+	return FVector::DotProduct(Target.GetSafeNormal(), S.M->Player->ForwardUE()) >= .993;
+}
 bool FS47MidnightStation::ProductInReach() const
 {
 	const auto& S = *State;
@@ -1393,6 +1591,7 @@ bool FS47MidnightStation::FleetCaseDelivered() const { return State->bCaseDelive
 FString FS47MidnightStation::WorkHint() const
 {
 	const auto& S=*State;
+	if(S.Hand==EHand::SupplyCrate) return TEXT("Receiving: carry the signed crate to the last grocery shelf for the $1.50 handling fee.");
 	if (S.Hand == EHand::FleetCase) return TEXT("Take the wholesale case to the driver at the regular pump before returning the nozzle.");
 	if(S.Hand==EHand::Carton) return TEXT("Take the carton to the last grocery shelf in the shop.");
 	if(S.Hand==EHand::Trash) return TEXT("Take the cups to the bin by the back wall.");
@@ -1406,6 +1605,11 @@ FString FS47MidnightStation::Prompt() const
 	const auto& S=*State;
 	if(!S.On || S.Caught) return {};
 	if(!S.SlipSigned && S.SupplyPaper.IsValid() && S.Faces(DeliverySlip)) return TEXT("Sign the prepaid delivery slip");
+	if(S.RosterNight>=5 && S.SlipSigned && !S.CrateShelved && S.SupplyCrate.IsValid())
+	{
+		if(S.Hand==EHand::Empty && S.Faces(DeliverySlip)) return TEXT("Lift signed supply crate");
+		if(S.Hand==EHand::SupplyCrate && S.Faces(Marks[2])) return TEXT("Shelve signed crate / $1.50");
+	}
 	if(S.InVent) return TEXT("Slip through the side hatch and leave the intake");
 	if(S.Threats>0 && S.Faces(Vent)) return TEXT("Lift the grille and hide in the service intake");
 	if(const FMark* Site=S.SensorInteraction())
@@ -1457,9 +1661,33 @@ bool FS47MidnightStation::Use()
 		S.Say(TEXT("Caliche Supply: one crate of shop stock, paid by the owner. You file the signed delivery slip."));
 		return true;
 	}
+	if(S.RosterNight>=5 && S.SlipSigned && !S.CrateShelved && S.SupplyCrate.IsValid())
+	{
+		auto* Crate=S.SupplyCrate.Get();
+		const FVector Offset=Crate->GetStaticMesh()->GetBoundingBox().GetCenter()*Crate->GetComponentScale();
+		if(S.Hand==EHand::Empty && S.Faces(DeliverySlip))
+		{
+			auto* Camera=S.M->Player->FindComponentByClass<UCameraComponent>();
+			if(!Camera) return false;
+			Crate->AttachToComponent(Camera,FAttachmentTransformRules::KeepWorldTransform);
+			Crate->SetRelativeLocationAndRotation(FVector(56,-29,-38)-Offset,FRotator::ZeroRotator);
+			S.Hand=EHand::SupplyCrate; S.Say(WorkHint());
+			return true;
+		}
+		if(S.Hand==EHand::SupplyCrate && S.Faces(Marks[2]))
+		{
+			Crate->AttachToComponent(S.M->Web->GetRootComponent(),FAttachmentTransformRules::KeepWorldTransform);
+			const FVector Shelf{Marks[2].Aim.X+.62,ShopFloor+1.35+.26,Marks[2].Aim.Z};
+			Crate->SetWorldLocationAndRotation(S47Three::ToUE(Shelf)-Offset,FRotator::ZeroRotator);
+			S.CrateShelved=true; S.Hand=EHand::Empty;
+			S.Say(TEXT("Signed supply crate shelved. Handling fee of $1.50 posted to the till."));
+			return true;
+		}
+	}
 	if(S.CircuitOut && S.Faces(Breaker))
 	{
 		S.SetCircuit(true);
+		S.BreakerReset=true;
 		if(S.M->Audio) S.M->Audio->Sfx(TEXT("switch"),FS47Sound{.Gain=.8f,.At=Breaker.Aim});
 		S.Say(TEXT("The relay catches. The shop tubes light up and the county terminal is back."));
 		UE_LOG(LogS47MidnightStation,Display,TEXT("Caliche shift: shop circuit reset in the service bay"));
@@ -1633,6 +1861,8 @@ void FS47MidnightStation::Step(double Dt)
 	if(!S.On || Dt<=0 || !IsValid(S.M) || !S.M->Player || S.Caught) return;
 	S47GasBayDoor::Update(S.M);
 	S.DrivePump(Dt);
+	if (S.MorningDriver.Root.IsValid() || S.MorningDriver.Static.IsValid())
+		S.MorningDriver.Draw(S.M->Player, false);
 	S.AdvanceShiftEvents(Dt);
 	if (S.ReloadTime > 0.)
 	{
@@ -1687,7 +1917,7 @@ void FS47MidnightStation::Step(double Dt)
 			{
 				if(FVector2D::Distance(S.Patron.At,AtTill)<.15)
 				{
-					S.Visitor=EVisitor::Waiting; S.Patron.Yaw=90.;
+					S.Visitor=EVisitor::Waiting; S.Patron.Yaw=90.; S.DriverLookTime=0.;
 					S.ShowTag(); S.PutPacketOnCounter(); S.Bell();
 					S.Say(S.Packet==ES47MapPacket::None ? TEXT("The customer lays a brass key tag beside the till.")
 						: TEXT("The customer puts a key tag down and a separate packet of county maps beside the groceries."));
@@ -1709,7 +1939,13 @@ void FS47MidnightStation::Step(double Dt)
 				S.Visitor=EVisitor::Away; S.Patron.Remove();
 				if(S.PendingAppearance!=INDEX_NONE) { const int32 A=S.PendingAppearance; S.PendingAppearance=INDEX_NONE; Arrive(A,S.PendingTag,S.PendingPacket); }
 			}
-			else if(!Moved && S.Visitor==EVisitor::Waiting) S.Patron.Draw(S.M->Player,false);
+			else if (!Moved && S.Visitor == EVisitor::Waiting)
+			{
+				S.DriverLookTime = FMath::Max(0., S.DriverLookTime - Dt);
+				const double TargetYaw = S.DriverLookTime > 0. ? S.DriverLookYaw : 90.;
+				S.Patron.Yaw = FMath::FixedTurn(S.Patron.Yaw, TargetYaw, 180. * Dt);
+				S.Patron.Draw(S.M->Player, false);
+			}
 		}
 	}
 	if(!S.Threats) return;
@@ -1896,6 +2132,33 @@ bool FS47MidnightStation::CircuitMatchesForTest(bool bPowered) const
 }
 // The driver plays a seeded second shift from the title. Read live movement and the actual camera;
 // the only interventions here are clerk placement, turning and using the physical call switch.
+bool FS47MidnightStation::MorningRideRenderedForTest() const
+{
+	const auto& S = *State;
+	const UPrimitiveComponent* Driver = S.MorningDriver.Static.Get();
+	if (S.MorningDriver.Rig) Driver = S.MorningDriver.Rig->Mesh.Get();
+	const auto OnScreen = [](const UPrimitiveComponent* Part) {
+		if (!IsValid(Part) || !Part->IsRegistered() || !Part->IsVisible()) return false;
+		const UWorld* World = Part->GetWorld();
+		if (!IsValid(World)) return false;
+		const float LastDraw = Part->GetLastRenderTimeOnScreen();
+		return LastDraw > 0.f && World->GetTimeSeconds() - LastDraw < 1.;
+	};
+	return OnScreen(Driver) && OnScreen(S.MorningCar.Get());
+}
+
+bool FS47MidnightStation::DriverFacingForTest(bool bAwayFromDoor) const
+{
+	const auto& S = *State;
+	if (!AtCounter()) return false;
+	const USceneComponent* Body = S.Patron.Root.Get();
+	if (!Body) Body = S.Patron.Static.Get();
+	if (!Body) return false;
+	const FVector2D ToDoor = DoorInside - S.Patron.At;
+	const double Expected = FMath::RadiansToDegrees(FMath::Atan2(ToDoor.Y, ToDoor.X)) + (bAwayFromDoor ? 180. : 0.);
+	return FMath::Abs(FMath::FindDeltaAngleDegrees(Body->GetComponentRotation().Yaw + 90., Expected)) < 8.;
+}
+
 void FS47MidnightStation::ProbeMindForTest()
 {
 	auto& S=*State;

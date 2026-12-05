@@ -13,18 +13,20 @@ namespace
 		const TCHAR* Dispatch;
 		const TCHAR* Docket;
 		const TCHAR* Arrival;
+		const TCHAR* Clothes;
+		const TCHAR* Face;
 	};
 
 	// Order also selects the local customer's existing Caliche character rig.
 	const FAccount Accounts[] = {
-		{TEXT("Ben Aragon"), TEXT("14 FEB 1948"), TEXT("C-118"), TEXT("17"), TEXT("the county tire shed"), TEXT("four retreads"), TEXT("Could I have a second bag? Last one tore on the walk back.")},
-		{TEXT("Leon Perea"), TEXT("09 JUN 1942"), TEXT("C-263"), TEXT("28"), TEXT("the sheriff's motor pool"), TEXT("a radio fuse"), TEXT("Leave the change on the counter. I've got oil on both hands.")},
-		{TEXT("Walt Maddox"), TEXT("28 AUG 1938"), TEXT("C-471"), TEXT("36"), TEXT("the AM transmitter gate"), TEXT("a reel of ground wire"), TEXT("Got the ball game on? Lost the station halfway up the hill.")},
-		{TEXT("Ruth Velez"), TEXT("02 MAY 1955"), TEXT("C-529"), TEXT("41"), TEXT("the east survey line"), TEXT("six survey stakes"), TEXT("Put the receipt on top. Everything in my truck is covered in chalk.")},
-		{TEXT("Jesse Luna"), TEXT("16 SEP 1951"), TEXT("C-654"), TEXT("52"), TEXT("the Baca windmill"), TEXT("two drive belts"), TEXT("Heard gravel under my tires all the way here. Road's been paved ten years.")},
-		{TEXT("Inez Chavez"), TEXT("03 MAR 1956"), TEXT("C-712"), TEXT("63"), TEXT("the telephone exchange"), TEXT("a test handset"), TEXT("Lights were on in the exchange when I left. Nobody else has a key.")},
-		{TEXT("Roy Bell"), TEXT("21 NOV 1939"), TEXT("C-835"), TEXT("74"), TEXT("the rock shop loading bay"), TEXT("a crate of geodes"), TEXT("Coffee smells good from the door. Tastes better out of my old cup.")},
-		{TEXT("Lena Soto"), TEXT("30 JUL 1960"), TEXT("C-946"), TEXT("85"), TEXT("the Mesa Diner kitchen"), TEXT("a box of pie tins"), TEXT("Haven't sat down since supper. Mind if I lean on the counter?")}
+		{TEXT("Ben Aragon"), TEXT("14 FEB 1948"), TEXT("C-118"), TEXT("17"), TEXT("the county tire shed"), TEXT("four retreads"), TEXT("Could I have a second bag? Last one tore on the walk back."), TEXT("green mechanic's coveralls"), TEXT("wavy brown hair folded over the forehead")},
+		{TEXT("Leon Perea"), TEXT("09 JUN 1942"), TEXT("C-263"), TEXT("28"), TEXT("the sheriff's motor pool"), TEXT("a radio fuse"), TEXT("Leave the change on the counter. I've got oil on both hands."), TEXT("brown deputy uniform"), TEXT("short dark hair swept to one side, square jaw")},
+		{TEXT("Walt Maddox"), TEXT("28 AUG 1938"), TEXT("C-471"), TEXT("36"), TEXT("the AM transmitter gate"), TEXT("a reel of ground wire"), TEXT("Got the ball game on? Lost the station halfway up the hill."), TEXT("brown jacket over a striped shirt"), TEXT("swept-back grey hair, long narrow face")},
+		{TEXT("Ruth Velez"), TEXT("02 MAY 1955"), TEXT("C-529"), TEXT("41"), TEXT("the east survey line"), TEXT("six survey stakes"), TEXT("Put the receipt on top. Everything in my truck is covered in chalk."), TEXT("open cardigan over a light blouse"), TEXT("dark hair pinned up with loose side curls")},
+		{TEXT("Jesse Luna"), TEXT("16 SEP 1951"), TEXT("C-654"), TEXT("52"), TEXT("the Baca windmill"), TEXT("two drive belts"), TEXT("Heard gravel under my tires all the way here. Road's been paved ten years."), TEXT("blue button-down shirt and tan trousers"), TEXT("short grey hair, thick moustache")},
+		{TEXT("Inez Chavez"), TEXT("03 MAR 1956"), TEXT("C-712"), TEXT("63"), TEXT("the telephone exchange"), TEXT("a test handset"), TEXT("Lights were on in the exchange when I left. Nobody else has a key."), TEXT("striped wrap over a long dress"), TEXT("silver hair gathered back, centre part")},
+		{TEXT("Roy Bell"), TEXT("21 NOV 1939"), TEXT("C-835"), TEXT("74"), TEXT("the rock shop loading bay"), TEXT("a crate of geodes"), TEXT("Coffee smells good from the door. Tastes better out of my old cup."), TEXT("light Western shirt and blue jeans"), TEXT("short dark curls above the brow")},
+		{TEXT("Lena Soto"), TEXT("30 JUL 1960"), TEXT("C-946"), TEXT("85"), TEXT("the Mesa Diner kitchen"), TEXT("a box of pie tins"), TEXT("Haven't sat down since supper. Mind if I lean on the counter?"), TEXT("blue diner dress with a white apron"), TEXT("auburn fringe with loose wisps at the temples")}
 	};
 
 	struct FProduct
@@ -100,7 +102,10 @@ void FS47MidnightCounter::Start(int32 Seed, int32 ShiftNumber, const TArray<FStr
 		// Include one forged tag and one authentic tag carried by an impostor each night.
 		const bool bCopiedTag = I == 0 || (I > 1 && Random.RandRange(0, 1) != 0);
 		const int32 Detail = Random.RandRange(0, UE_ARRAY_COUNT(WithCopiedTag) - 1);
-		Tickets[AvailableSlots[Pick]].Discrepancies = bCopiedTag ? WithCopiedTag[Detail] : WithMatchingTag[Detail];
+		FTicket& Copy = Tickets[AvailableSlots[Pick]];
+		Copy.Discrepancies = bCopiedTag ? WithCopiedTag[Detail] : WithMatchingTag[Detail];
+		Copy.bSwappedClothes = I == 0;
+		Copy.bWrongTurn = I == 1;
 		AvailableSlots.RemoveAtSwap(Pick);
 	}
 	// Keep living drivers in the legitimate slots. A closed identity can still be copied by a visitor.
@@ -154,6 +159,7 @@ bool FS47MidnightCounter::BeginCustomer()
 	}
 	bAtCounter = true;
 	bReadCard = false;
+	bCheckedDriver = false;
 	bUsedFile = false;
 	Scanned = 0;
 	SubtotalCents = 0;
@@ -164,6 +170,18 @@ bool FS47MidnightCounter::BeginCustomer()
 int32 FS47MidnightCounter::Appearance() const
 {
 	return bAtCounter ? Tickets[TicketsClosed].AccountIndex : INDEX_NONE;
+}
+
+int32 FS47MidnightCounter::ObservedAppearance() const
+{
+	if (!bAtCounter) return INDEX_NONE;
+	const FTicket& Ticket = Tickets[TicketsClosed];
+	return Ticket.bSwappedClothes ? Ticket.CopyIndex : Ticket.AccountIndex;
+}
+
+bool FS47MidnightCounter::TurnsAwayFromDoor() const
+{
+	return bAtCounter && Tickets[TicketsClosed].bWrongTurn;
 }
 
 int32 FS47MidnightCounter::ObservedTagIndex() const
@@ -242,18 +260,32 @@ FString FS47MidnightCounter::AccountFile(int32 Index) const
 {
 	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return {};
 	const FAccount& Owner = Accounts[Index];
-	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s"),
-		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket)
+	return FString::Printf(TEXT("County file: %s   %s   DOB %s   key tag %s, stamped %s\nTonight: %s   /   collection: %s\nWork clothes: %s\nPhoto ID: %s"),
+		Owner.Name, Owner.Account, Owner.Birth, *TagShape(Index), *TagStamp(Index), Owner.Dispatch, Owner.Docket, Owner.Clothes, Owner.Face)
 		+ (IsDeceased(Index) ? TEXT("\nStatus: DECEASED / fuel privileges withdrawn.") : TEXT("\nStatus: ACTIVE"));
 }
 
-FString FS47MidnightCounter::PresentedCard() const
+FString FS47MidnightCounter::PresentedCard(bool bPrinted) const
 {
 	if (!bAtCounter) return {};
 	const FTicket& Ticket = Tickets[TicketsClosed];
 	const FAccount& Owner = Accounts[Ticket.AccountIndex];
 	const FAccount& BirthRecord = Accounts[(Ticket.Discrepancies & Birth) ? Ticket.CopyIndex : Ticket.AccountIndex];
+	if (bPrinted) return FString::Printf(TEXT("%s\nACCOUNT   %s\nBORN      %s"), Owner.Name, Owner.Account, BirthRecord.Birth);
 	return FString::Printf(TEXT("Card: %s   %s   DOB %s"), Owner.Name, Owner.Account, BirthRecord.Birth);
+}
+
+bool FS47MidnightCounter::SealInterrupted() const
+{
+	return bAtCounter && (Tickets[TicketsClosed].Discrepancies & Birth) != 0;
+}
+
+FString FS47MidnightCounter::SealUnderLamp() const
+{
+	if (!bAtCounter) return {};
+	// A reprinted birth line interrupts the fluorescent county seal. A borrowed intact card still passes.
+	return SealInterrupted() ? TEXT("Under the lamp there is a gap in the blue stripe below the printed date.")
+		: TEXT("Under the lamp a continuous blue stripe runs beneath the printed date.");
 }
 
 bool FS47MidnightCounter::PullAccount(int32 Index)
@@ -261,6 +293,15 @@ bool FS47MidnightCounter::PullAccount(int32 Index)
 	if (Index < 0 || Index >= UE_ARRAY_COUNT(Accounts)) return false;
 	if (bAtCounter && Index == Appearance()) bUsedFile = true;
 	return true;
+}
+
+FString FS47MidnightCounter::FirstCustomerHint(bool bViewedRecord) const
+{
+	if (!bReadCard) return TEXT("First sale: the fuel card is on the black reader, just right of the till.");
+	if (!bViewedRecord) return TEXT("Turn to the computer on your right. Compare the file with the date printed on the fuel card.");
+	if (!bCheckedDriver) return TEXT("Look back at the driver. Check their work clothes or ask about the run on file.");
+	if (NextProduct() != INDEX_NONE) return TEXT("Scan the groceries on the left side of the till, one at a time.");
+	return TEXT("The basket is bagged. Face the driver and ring up the sale or flag the account.");
 }
 
 FString FS47MidnightCounter::Summary() const
@@ -294,6 +335,8 @@ TArray<FS47MidnightChoice> FS47MidnightCounter::Choices() const
 	}
 	TArray<FS47MidnightChoice> Result = {
 		{A::Inspect, TEXT("Inspect the brass key tag")}, {A::ReadID, TEXT("Read the fuel card")},
+		{A::CheckFace, TEXT("Check the driver's face")},
+		{A::CheckClothes, TEXT("Check the driver's work clothes")}, {A::CheckTurn, TEXT("Ask the driver to face the shop door")},
 		{A::AskRoute, TEXT("Ask where dispatch sent them")},
 		{A::AskAccount, TEXT("Ask what they were sent to collect")}
 	};
@@ -329,8 +372,22 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 	switch (Action)
 	{
 	case A::Inspect:
+		bCheckedDriver = true;
 		LastDetail = FString::Printf(TEXT("The brass tag on the counter is %s, stamped %s."),
 			*TagShape(ObservedTagIndex()), *TagStamp(ObservedTagIndex()));
+		return true;
+	case A::CheckFace:
+		bCheckedDriver = true;
+		LastDetail = FString::Printf(TEXT("You take a closer look: %s."), Accounts[ObservedAppearance()].Face);
+		return true;
+	case A::CheckClothes:
+		bCheckedDriver = true;
+		LastDetail = FString::Printf(TEXT("At the counter you see %s."), Accounts[ObservedAppearance()].Clothes);
+		return true;
+	case A::CheckTurn:
+		bCheckedDriver = true;
+		Ticket.bAskedToTurn = true;
+		LastDetail = TEXT("\"The shop door? Sure.\"");
 		return true;
 	case A::ReadID:
 		bReadCard = true;
@@ -341,10 +398,12 @@ bool FS47MidnightCounter::Choose(ES47MidnightAction Action)
 		LastDetail = TEXT("Fuel card read. Compare its date and the driver's answers with the county file.");
 		return PullAccount(Appearance());
 	case A::AskRoute:
+		bCheckedDriver = true;
 		LastDetail = FString::Printf(TEXT("\"Dispatch sent me to %s tonight.\""),
 			(Ticket.Discrepancies & Route) ? Shown.Dispatch : Owner.Dispatch);
 		return true;
 	case A::AskAccount:
+		bCheckedDriver = true;
 		LastDetail = FString::Printf(TEXT("\"I'm down to collect %s. Same order they phoned in.\""),
 			(Ticket.Discrepancies & Docket) ? Shown.Docket : Owner.Docket);
 		return true;
@@ -435,6 +494,8 @@ FString FS47MidnightCounter::EndReport() const
 		if (bAlien)
 		{
 			TArray<FString> Details;
+			if (Ticket.bSwappedClothes) Details.Add(TEXT("driver appearance"));
+			if (Ticket.bWrongTurn && Ticket.bAskedToTurn) Details.Add(TEXT("turned away from the shop door"));
 			if (Ticket.Discrepancies & Birth) Details.Add(TEXT("date of birth"));
 			if (Ticket.Discrepancies & Tag) Details.Add(TEXT("key tag"));
 			if (Ticket.Discrepancies & Route) Details.Add(TEXT("destination"));
@@ -457,7 +518,7 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		TEXT("Midnight terminal searches filed names or account numbers and cannot scan an empty till"));
 	bool bEvidenceMatches = true;
 	bool bNoDoublePosting = true;
-	int32 CopiedTags = 0, AliensWithMatchingTag = 0;
+	int32 CopiedTags = 0, AliensWithMatchingTag = 0, SwappedClothes = 0, WrongTurns = 0;
 	TSet<int32> Seen;
 	for (int32 I = 0; I < CustomersPerShift; ++I)
 	{
@@ -488,7 +549,16 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 		Clerk.Choose(A::AskAccount);
 		Mismatches += !Clerk.LastDetail.Contains(File.Docket);
 		bEvidenceMatches &= Mismatches == 0 || Mismatches == 2;
-		AliensWithMatchingTag += Mismatches > 0 && !bTagWrong;
+		const bool bAlien = Mismatches > 0;
+		const bool bDifferentClothes = Clerk.ObservedAppearance() != Clerk.Appearance();
+		bEvidenceMatches &= Clerk.Choose(A::CheckClothes) && Clerk.LastDetail.Contains(Accounts[Clerk.ObservedAppearance()].Clothes)
+			&& Clerk.AccountFile(Clerk.Appearance()).Contains(File.Clothes)
+			&& ((!bDifferentClothes && !Clerk.TurnsAwayFromDoor()) || bAlien);
+		bEvidenceMatches &= Clerk.Choose(A::CheckFace) && Clerk.LatestDetail().Contains(Accounts[Clerk.ObservedAppearance()].Face)
+			&& Clerk.AccountFile(Clerk.Appearance()).Contains(File.Face);
+		SwappedClothes += bDifferentClothes;
+		WrongTurns += Clerk.TurnsAwayFromDoor();
+		AliensWithMatchingTag += bAlien && !bTagWrong;
 		if (Mismatches == 0)
 		{
 			while (Clerk.Choose(A::Scan)) {}
@@ -504,6 +574,8 @@ void FS47MidnightCounter::SelfTest(TFunctionRef<void(bool, const FString&)> Chec
 	}
 	Check(bEvidenceMatches && CopiedTags > 0 && AliensWithMatchingTag > 0 && Seen.Num() == CustomersPerShift && !Clerk.BeginCustomer(),
 		TEXT("Midnight shift: six distinct accounts, two independent contradictions on each copied identity"));
+	Check(SwappedClothes > 0 && WrongTurns > 0 && !Clerk.Choose(A::CheckTurn) && Clerk.ObservedAppearance() == INDEX_NONE,
+		TEXT("Midnight shift: copies can show the wrong working clothes or mirror the door check, and both stop at an empty till"));
 	Check(bNoDoublePosting && Clerk.EscapedAliens() == 0 && Clerk.WrongRefusals() == 0
 		&& Clerk.SalesCents() >= Clerk.QuotaCents(), TEXT("Midnight shift: evidence-based checkout meets quota, voids and repeat inputs cannot post twice"));
 
