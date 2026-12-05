@@ -31,6 +31,7 @@
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include <limits>
 
 namespace S47AnchorActsLocal
 {
@@ -1108,7 +1109,7 @@ namespace S47AnchorActsLocal
 
 	// ---- N-60: the pale one from the south at the cairn, night 28 (s47.anchor.CairnSouth) ----
 	TAutoConsoleVariable<int32> CvCairnSouth(TEXT("s47.anchor.CairnSouth"), 1,
-		TEXT("N-60: 1 on night 28, once the tall one on the rise (road:cairn_rise) has shown and is over, the player on foot right at the cairn (within 4 m of its Stage) gets the pale one standing 10-14 m south on the slope, facing them, only while not looked at (its head turns after them); 1.5 s in the gaze and it is gone, the lamp flickering. Never nearer than 8 m, no touch, no text; once a game (saved). 0: nothing of it, as before."));
+		TEXT("N-60: 1 on night 28, once the tall one on the rise (road:cairn_rise) is over, the player on foot right at the cairn (within 4 m of its Stage) gets the pale one standing 10-14 m south on the slope, facing them, only while not looked at (its head turns after them); 1.5 s in the gaze and it is gone, the lamp flickering. Never nearer than 8 m, no touch, no text; once a game (saved). 0: nothing of it, as before."));
 	const TCHAR* const SouthId = TEXT("road:cairn_south");
 	const TCHAR* const SouthFlick = TEXT("cairn_south");
 	constexpr double SouthScale = 1.12, SouthHeadMax = 1.3, SouthFlickS = 1.4;
@@ -1137,9 +1138,11 @@ namespace S47AnchorActsLocal
 		S.FlickFor -= Dt;
 		if (S.FlickFor <= 0) { S.FlickFor = 0; if (FS47Flashlight* L = HandLamp(M)) L->Flicker(0, SouthFlick); }
 	}
-	// Its body down (the gaze line written by Clear's End), and the phase it goes to.
-	void SouthOver(US47Main* M, FSouth& S, ESouth To, const FString& Line, bool bFlicker)
+	// Its body down (the gaze line written by Clear's End), and the phase it goes to. bGiveBack: never looked at, so not spent (this
+	// game's once given back) and the watcher ended quietly (no "missed" line, so nothing counts the night near).
+	void SouthOver(US47Main* M, FSouth& S, ESouth To, const FString& Line, bool bFlicker, bool bGiveBack = false)
 	{
+		if (bGiveBack) { Uses().South = 0; S.Fig.Gaze.bActive = false; }
 		if (!Line.IsEmpty()) UE_LOG(LogTemp, Display, TEXT("S47: anchor road:cairn_rise: %s"), *Line);
 		if (bFlicker)
 			if (FS47Flashlight* L = HandLamp(M))
@@ -1159,7 +1162,9 @@ namespace S47AnchorActsLocal
 		const FDef& D = Def(EAct::RiseFigure);
 		if (!CairnSouthOn() || !On(D))
 		{
-			if (S.Phase == ESouth::Stands) SouthOver(M, S, ESouth::None, TEXT("the pale one from the south taken down (s47.anchor.CairnSouth or s47.anchor.Road 0)"), false);
+			if (S.Phase == ESouth::Stands)
+				SouthOver(M, S, ESouth::None, S.bGlanced ? TEXT("the pale one from the south taken down (s47.anchor.CairnSouth or s47.anchor.Road 0)")
+					: TEXT("the pale one from the south taken down, never looked at, given back (s47.anchor.CairnSouth or s47.anchor.Road 0)"), false, !S.bGlanced);
 			return;
 		}
 		if (S.Phase == ESouth::Gone) return;
@@ -1239,8 +1244,8 @@ namespace S47AnchorActsLocal
 		if (Next == ESouth::Stands) return;
 		if (Next == ESouth::None)
 		{
-			if (U.Seed == Seed) U.South = 0; // (never glanced at: given back, it may stand again tonight)
-			SouthOver(M, S, ESouth::None, TEXT("the pale one from the south never looked at; the player walked off, given back"), false);
+			// (never glanced at: given back, it may stand again tonight)
+			SouthOver(M, S, ESouth::None, TEXT("the pale one from the south never looked at; the player walked off, given back"), false, U.Seed == Seed);
 			return;
 		}
 		const FString Line = S.Looked >= SouthSeenS ? FString::Printf(TEXT("the pale one from the south (%.1f m, seen %.1fs)"), PlayerM, S.Looked)
@@ -1410,7 +1415,9 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		if (A.Phase != EPhase::None) End(A, TEXT("not in play"));
 		if (Car().Body.IsValid() || Car().bRadio || Car().bRects) DropCar(M);
 		// N-60: the pale one south of the cairn down quietly, and the lamp's flicker it left given back
-		if (South().Phase == ESouth::Stands) SouthOver(M, South(), ESouth::None, TEXT("the pale one from the south taken down (not in play)"), false);
+		if (South().Phase == ESouth::Stands)
+			SouthOver(M, South(), ESouth::None, South().bGlanced ? TEXT("the pale one from the south taken down (not in play)")
+				: TEXT("the pale one from the south taken down (not in play), never looked at, given back"), false, !South().bGlanced);
 		if (South().FlickFor > 0) { South().FlickFor = 0; if (FS47Flashlight* L = HandLamp(M)) L->Flicker(0, SouthFlick); }
 		return;
 	}

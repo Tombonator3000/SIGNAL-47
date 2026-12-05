@@ -171,7 +171,7 @@ namespace S47AnchorActs
 	SIGNAL47_API void MarkAct25Shown(int32 Seed);                           // (F10) as if the act had shown on 25 in this game
 
 	// N-60 (s47.anchor.CairnSouth, 1; NETTENE night 28: "the choice: stand where he stood, or keep away. The price: the pale one from the
-	// south"). Night 28, once road:cairn_rise has shown and is over (whatever its verdict), the player on foot walks right up to the
+	// south"). Night 28, once road:cairn_rise is over (whatever its verdict), the player on foot walks right up to the
 	// cairn (within SouthReachM of the anchor's Stage, where Reyes stood): the pale one stands SouthNearM to SouthFarM south of the cairn
 	// on the slope (road-local +z; its feet traced down to the ground), turned to the player, two glints, a faint cold rim behind it. It
 	// comes only on a frame its spot is out of the view (HiddenDeg), and stands only while it is not looked at: looked away, its head
@@ -180,7 +180,8 @@ namespace S47AnchorActs
 	// nearer the player than SouthMinM (placed so, and gone the moment the player comes nearer); no touch, no taking, no text. Its gaze
 	// line "road:cairn_south" is a figure's (Kind "figure", within 40 m), so N-42's mirror at the engine start counts the night a near
 	// one. Once a game: the night it stood is saved with the acts (Continue keeps it); the player who walks off (SouthLeaveM from the
-	// cairn) before ever glancing at it gets it back for later that night. 0: nothing of it (exactly as before).
+	// cairn), or whose play stops (out of play, the switch 0), before ever glancing at it gets it back for later, and no gaze line is
+	// written for it then (the watcher ends quietly). 0: nothing of it (exactly as before).
 	enum class ESouth : uint8 { None, Stands, Gone };
 	inline constexpr int32 SouthNight = 28;
 	inline constexpr double SouthReachM = 4, SouthNearM = 10, SouthFarM = 14, SouthMinM = 8, SouthSeenS = 1.5, SouthLeaveM = 30;
