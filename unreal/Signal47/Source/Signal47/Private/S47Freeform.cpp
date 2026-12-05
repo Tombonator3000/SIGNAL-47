@@ -5258,11 +5258,16 @@ bool FS47FreeformSession::WaitUntil(double Target)
  // are asked up to it only, so nothing of a later night is spent)
  const bool bStory=Planned.WakeAt>=0;
  const double Until=bStory?Planned.WakeAt:Target;
- double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Until,BeatAt,BeatId);
- double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Until,WokenAt);
+ // N-82 (s47.body.WakeAtMinute): the night after a taking, a rest at the station or on the cot ends 20 s before the minute they were taken;
+ // the night's own wakes and a beat that come earlier win (they are asked up to it only)
+ const double EchoW=Aftermath.IsValid()&&Tutorial==0&&M&&M->Flow&&(!M->Flow->bDevRun||bTestWake||bTestRules)?S47SaroDisturbed::EchoWakeAt(Aftermath->EchoDue(),WorldClock,Until,RestPlace!=ERest::Motel):-1.;
+ const double Lim=EchoW>=0?EchoW:Until;
+ double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Lim,BeatAt,BeatId);
+ double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Lim,WokenAt);
  const bool bForBeat=!bWoken&&bBeat;
- const bool bForStory=!bWoken&&!bBeat&&bStory;
- if(bForBeat||bForStory){bWoken=true;WokenAt=bForBeat?BeatAt:Planned.WakeAt;}
+ const bool bForEcho=!bWoken&&!bBeat&&EchoW>=0;
+ const bool bForStory=!bWoken&&!bBeat&&!bForEcho&&bStory;
+ if(bForBeat||bForEcho||bForStory){bWoken=true;WokenAt=bForBeat?BeatAt:bForEcho?EchoW:Planned.WakeAt;}
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
  if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;LastStandby=Standby;LastStandbyClock=-1e9;} // the clock is set at the wake, below
@@ -5319,6 +5324,14 @@ bool FS47FreeformSession::WaitUntil(double Target)
    Feedback=S47Tension::BeatWakeToast();
    if(M&&M->UI)M->UI->Toast(Feedback,6);
    UE_LOG(LogTemp,Display,TEXT("S47: tension wake for beat %s, night %d, at clock %.0f (%d of %d tonight)"),*BeatId,BeatNight,WorldClock,BeatWakes,S47Tension::BeatWakesPerNight);
+   Changed(Feedback);return true;
+  }
+  if(bForEcho)
+  {
+   Feedback=TEXT("Awake, all at once. Your heart is going.");
+   if(M&&M->UI)M->UI->Toast(Feedback,6);
+   const int32 EchoSecs=int32(FMath::Fmod(WorldClock,SecondsPerDay));
+   UE_LOG(LogTemp,Display,TEXT("S47: body: woken at the minute (night %d, %02d:%02d)"),NightOf(WorldClock),EchoSecs/3600,(EchoSecs/60)%60);
    Changed(Feedback);return true;
   }
   if(bForStory)

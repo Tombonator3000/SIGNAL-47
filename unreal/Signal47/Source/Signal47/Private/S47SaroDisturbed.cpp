@@ -13,8 +13,17 @@ static TAutoConsoleVariable<int32> CVarHorrorDisturbed(TEXT("s47.horror.Disturbe
 
 static TAutoConsoleVariable<int32> CVarDreadLampUsed(TEXT("s47.dread.LampUsed"),1,TEXT("N-33: waking from a rest at the station from week 2, the night of a visit at SARO or a taking or the next, at most once a week and never two nights running, the flashlight is on in your hand at 18 % and no toast says it sat on the charger. 0: as before (the charger, full, off, the toast)."),ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarBodyWakeAtMinute(TEXT("s47.body.WakeAtMinute"),1,TEXT("N-82: the night after a taking, a rest at the station or on the cot ends without warning 20 s before the minute you were taken, so the echo lands instead of being slept through. 0: as before (the echo is lost if you sleep through it)."),ECVF_Default);
+
 namespace S47SaroDisturbed
 {
+bool EchoWakeOn(){return CVarBodyWakeAtMinute.GetValueOnAnyThread()!=0;}
+double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk)
+{
+ if(!EchoWakeOn()||!bRestOk||!FMath::IsFinite(EchoAt)||!FMath::IsFinite(From)||!FMath::IsFinite(Until)||EchoAt<=0)return -1.;
+ const double W=EchoAt-EchoLead;
+ return W>From&&W<Until?W:-1.;
+}
 bool LampUsedOn(){return CVarDreadLampUsed.GetValueOnAnyThread()!=0;}
 bool LampUsedMay(int32 Night,int32 VisitNight,int32 Last)
 {
@@ -115,6 +124,14 @@ bool SelfTest(TArray<FString>& Lines)
   Check(LTotal>0&&!LampUsedMay(10,0,0)&&LampUsedMay(10,10,0)&&LampUsedMay(10,9,0)&&!LampUsedMay(10,8,0)&&!LampUsedMay(10,10,9)&&!LampUsedMay(10,10,8)&&LampUsedMay(15,15,10),
    TEXT("lamp used: only the night of a visit or the next, a week apart"));
   Check(LampUsedLevel>0&&LampUsedLevel<FS47Flashlight::LowLevel,TEXT("lamp used: low but never dead, just under LowLevel"));
+ }
+ // N-82 echo wake (checked with the switch on; off, it gives -1 everywhere by design)
+ if(EchoWakeOn())
+ {
+  const double Min=3*3600.+12*60.;
+  Check(FMath::IsNearlyEqual(EchoWakeAt(Min,Min-3600,Min+3600,true),Min-EchoLead),TEXT("echo wake: inside the rest it is EchoAt-20"));
+  Check(EchoWakeAt(Min,Min-3600,Min-60,true)<0&&EchoWakeAt(Min,Min+60,Min+3600,true)<0&&EchoWakeAt(Min,Min-10,Min+3600,true)<0,TEXT("echo wake: outside the rest it is -1"));
+  Check(EchoWakeAt(Min,Min-3600,Min+3600,false)<0&&EchoWakeAt(-1,Min-3600,Min+3600,true)<0,TEXT("echo wake: the motel and no echo owed give -1"));
  }
  return OK;
 }

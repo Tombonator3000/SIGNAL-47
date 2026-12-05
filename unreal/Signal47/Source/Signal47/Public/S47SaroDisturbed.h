@@ -64,6 +64,13 @@ namespace S47SaroDisturbed
  // Pure and seeded: LampUsedMay and the draw (Slot: the 30-minute slot the rest began in).
  SIGNAL47_API bool LampUsedDue(int32 Seed,int32 Night,int32 VisitNight,int32 Last,int32 Slot);
 
+ // N-82 (s47.body.WakeAtMinute): the night after a taking a rest at the station or on the cot ends EchoLead seconds before the minute they were
+ // taken (EchoAt: FS47Aftermath::EchoDue). Pure: that wake clock when EchoAt lies after From and the wake before Until, else -1 (the motel,
+ // the switch at 0, no echo owed).
+ constexpr double EchoLead=20.;
+ SIGNAL47_API bool EchoWakeOn();
+ SIGNAL47_API double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk);
+
  // F10 "Disturbed SARO now": one owed tonight past the rarity, laid at once in a room the player is out of and not looking at, or as soon
  // as one is. What is said back.
  SIGNAL47_API FString DevNow(US47Main* M);
