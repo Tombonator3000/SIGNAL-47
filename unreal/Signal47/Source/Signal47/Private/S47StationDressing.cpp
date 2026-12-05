@@ -196,7 +196,7 @@ void FS47StationDressing::Step()
 {
 	AS47Web* W = M ? M->Web.Get() : nullptr;
 	if (!W) return;
-	const bool bFree = M->IsFreeform();
+	const bool bFree = M->IsFreeform() || M->Midnight.IsValid();
 	if (bFree)
 		if (UStaticMeshComponent* Station = AS47Props::PlacedMesh(SSD::StationId); Station && BuiltFor.Get() != Station) Build(Station);
 	SetVisible(bFree);

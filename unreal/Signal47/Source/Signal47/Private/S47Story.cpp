@@ -1052,7 +1052,7 @@ void AS47Story::Tick(float DeltaSeconds)
 	if (S47Startup::Blocking()) return;
 	if (Shot.IsValid()) Shot->Tick();
 	// main.ts step(): game.update runs only in play (not behind the title, not on the end card)
-	if (const US47Main* Main = US47Main::Get(this); Main && Main->Mode != US47Main::EMode::Play) return;
+	if (const US47Main* Main = US47Main::Get(this); Main && (Main->Mode != US47Main::EMode::Play || Main->Midnight)) return;
 	const double Dt = DeltaSeconds;
 	const auto* Session = US47Main::Get(this);
 	const bool bFreeform = Session && Session->IsFreeform();

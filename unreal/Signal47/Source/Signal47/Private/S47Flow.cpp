@@ -15,6 +15,7 @@
 #include "S47DirectorCam.h"
 #include "S47DevWaves.h"
 #include "S47InvasionArenas.h"
+#include "S47MidnightShift.h"
 #include "S47NightLog.h"
 #include "S47RoomDecor.h"
 #include "S47EastWing.h"
@@ -723,7 +724,7 @@ bool US47Flow::SelfCheckOnFreeform(const TCHAR* Cmd)
 
 void US47Flow::Boot()
 {
-	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("S47Title"));
+	const bool bTitle = FParse::Param(FCommandLine::Get(), TEXT("S47Title")) || FParse::Param(FCommandLine::Get(), TEXT("S47MidnightTest"));
 	// G2-20261119: -S47SaveCompatTest=<file.json> (a save's file, -UserDir under /tmp): opens that save's state as Continue opens it, in a
 	// developer case that is never saved, and after 8 s (240 frames) of play says PASS (the mode, area and clock it came up in) and quits. A save
 	// written while Story code existed (Story's session, or Freeform with storyDirector, spine or chapter fields) must open and play.
@@ -936,6 +937,7 @@ void US47Flow::Step(double Dt)
 			StaticCastSharedPtr<SS47Title>(TitleEl)->FocusMenu();
 		}
 	}
+	if (M->Midnight) return;
 	if (M->IsFreeform() && M->Freeform && M->Freeform->Dead() && (!bDeathShown || !M->ModalOpen()))
  {
   bDeathShown=true;
@@ -1898,6 +1900,7 @@ void US47Flow::ShowTitle()
 	O.bCalm = bCalmFlash;
 	O.OnFlashPick = [this](bool bCalm) { bCalmFlash = bCalm; ApplyPicture(Picture, false); StoreSet(TEXT("calmFlash"), bCalm); };
  auto Leaving=[this](TFunction<void()> Fn)->TFunction<void()>{return [this,Fn=MoveTemp(Fn)]{RememberTitleErasure();if(Fn)Fn();};};
+ O.OnMidnight=Leaving([this] { StartMidnight(); });
  O.OnContinue=Leaving(MoveTemp(O.OnContinue));
  O.OnFreeform=Leaving(MoveTemp(O.OnFreeform));O.OnLoad=Leaving(MoveTemp(O.OnLoad));
  O.OnSettings=Leaving(MoveTemp(O.OnSettings));O.OnDev=Leaving(MoveTemp(O.OnDev));O.OnDevWaves=Leaving(MoveTemp(O.OnDevWaves));O.OnQuit=Leaving(MoveTemp(O.OnQuit));
@@ -1990,6 +1993,50 @@ void US47Flow::OpenSave(const FS47SaveMeta& Meta)
 
 // ---------- a night ----------
 
+bool US47Flow::SelectMidnightFromTitleForTest()
+{
+	if (M->Mode != EMode::Title || !TitleEl || M->UI->Modal()) return false;
+	const TSharedPtr<SS47Title> Title = StaticCastSharedPtr<SS47Title>(TitleEl);
+	return Title->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && M->Midnight.IsValid();
+}
+
+void US47Flow::StartMidnight()
+{
+	if (bStarting || (M->Mode != EMode::Title && !M->Midnight)) return;
+	if (!M->World || !M->Web || !M->Web->IsLoaded() || !M->Player) return;
+	bStarting = true;
+	RememberTitleErasure();
+	M->UI->RemoveScreen(TitleEl);
+	TitleEl.Reset();
+	M->UI->Close(true);
+	StopMidnight();
+	M->UI->ClearToasts();
+	ClearPendingAutosave();
+	CaseId = 0;
+	bDevRun = false;
+	M->SessionMode = ES47SessionMode::Midnight;
+	M->Mode = EMode::Play;
+	M->Playtime = 0;
+	PlayInput();
+	StopMusic(.5f);
+	if (M->Audio) M->Audio->Silence(false);
+	if (M->Story) M->Story->SetClock(22 * 3600.);
+	M->Midnight = MakeShared<FS47MidnightShift>(M);
+	if (M->World->bDriving) M->World->StopDriving();
+	M->World->Enter(TEXT("diner"));
+	bStarting = false;
+	M->Midnight->Begin();
+	UE_LOG(LogS47Flow, Display, TEXT("S47: Caliche Night Shift opened"));
+}
+
+void US47Flow::StopMidnight()
+{
+	if (!M->Midnight) return;
+	M->Midnight->Stop();
+	M->Midnight.Reset();
+	M->SessionMode = ES47SessionMode::Story;
+}
+
 void US47Flow::StartGame(const FStart& O)
 {
  RememberTitleErasure();
@@ -2001,6 +2048,7 @@ void US47Flow::StartGame(const FStart& O)
  const auto FreeVersion=FreeState?FreeState->TryGetField(TEXT("v")):nullptr;
  if (bFreeform && O.State && (!FreeVersion || FreeVersion->Type!=EJson::Number || FreeVersion->AsNumber()!=1))
  { M->UI->Toast(TEXT("This Freeform save version cannot be opened safely."),5); return; }
+ StopMidnight();
  if (M->Freeform) M->Freeform->Stop();
  if (M->RoomLights) M->RoomLights->Stop();
  S47PassCurve::Release(M); // PASS-CURVE-20261203: a pass under way when a game is started or continued: its lamps and crickets given back
@@ -2237,6 +2285,7 @@ void US47Flow::FadeInSoon(float Secs)
 // Stop the night that is running, without the title screen (before opening another save).
 void US47Flow::LeavePlay()
 {
+	StopMidnight();
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
 	S47PassCurve::Release(M); // PASS-CURVE-20261203: the lamps and the crickets given back
@@ -2270,6 +2319,7 @@ void US47Flow::LeavePlay()
 
 void US47Flow::ToTitle()
 {
+	StopMidnight();
  FS47DevWaves::PlayNow(false); // D76-MENU: a WAVES (DEV) wish not yet met ends with the night
 	if (M->HighwayUfo) M->HighwayUfo->Stop();
 	if (M->Freeform) M->Freeform->Stop();
@@ -2345,6 +2395,20 @@ void US47Flow::OpenPause()
 		UGameplayStatics::SetGamePaused(Self->M->Hud, false);
 		Lap(TEXT("unpause"));
 	};
+	if (M->Midnight)
+	{
+		FS47PauseOpts O = Settings();
+		O.Title = TEXT("Caliche Night Shift");
+		O.Chapter = TEXT("BONUS SHIFT");
+		O.Clock = M->Story ? M->Story->Clock() : -1;
+		O.Place = PlaceName();
+		O.Objective = TEXT("Restart or leave to discard the current shift. Completed nights are kept on the station roster.");
+		O.OnResume = Resume;
+		O.OnTitle = [this, Resume] { Resume(); ToTitle(); };
+		O.OnRestartShift = [this, Resume] { Resume(); StartMidnight(); };
+		M->UI->Pause(O);
+		return;
+	}
 	FS47PauseOpts O = PauseStatus(Settings());
 	UE_LOG(LogS47Flow, Display, TEXT("S47: tonight's note: %s"), *S47TonightNote::Plain(O.Note).Replace(TEXT("\n"), TEXT(" | ")));
 	O.OnResume = Resume;
@@ -2985,6 +3049,7 @@ bool US47Flow::FileDeparture(bool bLastChance)
 
 FString US47Flow::SaveBlock() const
 {
+	if (M->Midnight) return TEXT("The Caliche station roster is separate from case saves.");
 	if (bDevRun) return TEXT("This is a developer run. Nothing is saved.");
 	if (FS47DevWaves::On(M)) return TEXT("The developer wave shooter is running. Stop it from F10 first; nothing is saved while it runs.");
 	if (M->Mode != EMode::Play || !CaseId) return TEXT("There is no night running to save.");
@@ -3540,6 +3605,7 @@ FString US47Flow::PlaceName() const
 
 FString US47Flow::PlaceName(const FVector& P) const
 {
+	if (M->Midnight) return TEXT("Caliche Motor Service");
 	// main.ts placeName: the place on a save's card
 	const FString Area = M->Web ? M->Web->Area() : FString(TEXT("saro"));
 	if (M->IsFreeform() && (Area == TEXT("saro") || Area == TEXT("road") || Area == TEXT("diner")))

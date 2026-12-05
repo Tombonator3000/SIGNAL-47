@@ -1,0 +1,51 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class US47Main;
+class FS47MidnightCounter;
+class FS47MidnightStation;
+enum class ES47MidnightAction : uint8;
+
+namespace S47MidnightTest { void Step(US47Main* Main, double Dt); }
+
+class FS47MidnightShift : public TSharedFromThis<FS47MidnightShift>
+{
+public:
+	explicit FS47MidnightShift(US47Main* Main);
+	~FS47MidnightShift();
+	void Begin();
+	void Step(double Dt);
+	void Stop();
+	void Use();
+	FString Prompt() const;
+
+private:
+	friend void S47MidnightTest::Step(US47Main*, double);
+	enum class EStage : uint8 { Off, Timecard, BetweenVisits, Serving, Pump, Dispatch, Prepare, Hunt, Close, Report };
+	US47Main* M;
+	TUniquePtr<FS47MidnightCounter> Counter;
+	TUniquePtr<FS47MidnightStation> Station;
+	EStage Stage = EStage::Off;
+	int32 Night = 1, Seed = 0;
+	double Remaining = 0, AwaySeconds = 0;
+	bool bAbandoned = false, bDispatched = false, bCaught = false, bPassed = false, bCanWrite = true;
+	FString LastObjective, SaveNotice;
+	int32 PumpNumber = 1, Gallons = 8, DispatchLoss = 0;
+	bool bFuelPaid = false, bClaimMatches = false;
+	FString FuelTicket(bool Claim = false) const;
+	void ConfirmDispatch(bool Accept);
+	void SetStage(EStage Next, int32 Minute);
+	void BeginNight();
+	void NextVisit();
+	void ResolveVisit(ES47MidnightAction Action);
+	void OpenLedger();
+	void OpenDispatch();
+	void OpenTimecard();
+	void OpenReport();
+	void Finish(bool Caught);
+	void BeginHunt();
+	FString Objective() const;
+	FString ProfileFile() const;
+	bool WriteProgress(int32 NextNight);
+};

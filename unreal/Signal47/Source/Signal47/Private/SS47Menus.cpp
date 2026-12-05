@@ -162,6 +162,7 @@ void SS47Title::Construct(const FArguments& InArgs)
 	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
 	Items.Add({ TEXT("LOAD CASE"), O.bCanLoad, [this] { if (O.OnLoad) O.OnLoad(); } });
 	Items.Add({ TEXT("SETTINGS"), true, [this] { if (O.OnSettings) O.OnSettings(); } });
+	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} }); // INVASION-UNLOCK-20261116
 	else if (O.OnDevWaves)
@@ -336,6 +337,7 @@ void SS47Title::BuildV2()
 	NewSel = Items.Num();
 	Items.Add({ TEXT("NEW GAME"), O.OnFreeform != nullptr, [this] { if (O.OnFreeform) O.OnFreeform(); } });
 	if (O.bCanLoad) Items.Add({ TEXT("LOAD CASE"), true, [this] { if (O.OnLoad) O.OnLoad(); } });
+	if (O.OnMidnight) Items.Add({ TEXT("CALICHE NIGHT SHIFT"), true, [this] { O.OnMidnight(); } });
 	InvasionLook = S47Picture::Normalize(O.InvasionLook.IsEmpty() ? FString(TEXT("bodycam")) : O.InvasionLook);
 	if (O.OnDevWaves && O.bInvasionLocked) Items.Add({ S47Unlocks::LockedLabel(), false, [] {} });
 	else if (O.OnDevWaves)
@@ -875,14 +877,27 @@ void SS47Title::FocusStart()
 	S47MenusLocal::Focus(SharedThis(this));
 }
 
+bool SS47Title::ChooseLineForTest(const FString& Label)
+{
+	if (IsHeld() || bInvPage || bAskQuit) return false;
+	const int32 Target = Items.IndexOfByPredicate([&](const FItem& Item){ return Item.bUsable && Item.Label == Label; });
+	if (Target == INDEX_NONE) return false;
+	const auto Press = [this](const FKey& K) { OnKeyDown(GetCachedGeometry(), FKeyEvent(K, FModifierKeysState(), 0, false, 0, 0)); };
+	for (int32 Remaining = Items.Num(); Sel != Target && Remaining > 0; --Remaining) Press(Sel < Target ? EKeys::Down : EKeys::Up);
+	if (Sel != Target) return false;
+	Press(EKeys::Enter);
+	return true;
+}
+
 bool SS47Title::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
 	auto Check = [&](bool bPass, const TCHAR* What) { Lines.Add(FString(bPass ? TEXT("ok   title keys: ") : TEXT("FAIL title keys: ")) + What); bOk &= bPass; };
 	const auto Key = [](const FKey& K, bool bRepeat = false) { return FKeyEvent(K, FModifierKeysState(), 0, bRepeat, 0, 0); };
 	// a first start: no CONTINUE (grey), NEW GAME, LOAD CASE (grey), SETTINGS, QUIT
-	int32 Quit = 0, New = 0;
+	int32 Quit = 0, New = 0, Shifts = 0;
 	FS47TitleOpts O;
+	O.OnMidnight = [&Shifts] { ++Shifts; };
 	O.OnFreeform = [&New] { ++New; };
 	O.OnQuit = [&Quit] { ++Quit; };
 	O.bCanLoad = false;
@@ -917,6 +932,7 @@ bool SS47Title::SelfTest(TArray<FString>& Lines)
 	T->Sel = First;
 	T->OnKeyDown(G, Key(EKeys::Enter));
 	Check(New == 1 && Quit == 1, TEXT("NEW GAME still starts with one Enter"));
+	Check(T->ChooseLineForTest(TEXT("CALICHE NIGHT SHIFT")) && Shifts == 1 && New == 1, TEXT("the bonus shift is reachable with the title keys and starts once"));
 	// MENU-V2-20261127 (Tom 27 Nov): the shorter menu's rows, its start line, INVASION's own screen and DEVELOPER's place
 	if (T->bV2)
 	{
@@ -1043,6 +1059,7 @@ void SS47Pause::Construct(const FArguments& InArgs)
 	const TSharedPtr<FS47PauseOpts> P = O;
 	// RESUME, SAVE CASE and LOAD CASE (when offered), SETTINGS, CONTROLS, QUIT TO TITLE
 	Items.Add({ TEXT("RESUME"), [this] { if (OnClose) OnClose(false); } });
+	if (O->OnRestartShift) Items.Add({ TEXT("RESTART SHIFT"), [this] { if (OnSub) OnSub(O->OnRestartShift); } });
 	if (O->OnSave) Items.Add({ TEXT("SAVE CASE"), [this] { if (OnSub) OnSub(O->OnSave); } });
 	if (O->OnLoad) Items.Add({ TEXT("LOAD CASE"), [this] { if (OnSub) OnSub(O->OnLoad); } });
 	Items.Add({ TEXT("SETTINGS"), [this] { if (OnSettings) OnSettings(O->Tab, Sel); } });

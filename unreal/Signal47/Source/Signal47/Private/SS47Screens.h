@@ -55,6 +55,7 @@ public:
 	bool IsHeld() const { return bHeld; }
 	void FocusMenu();
 	void FocusStart();
+	bool ChooseLineForTest(const FString& Label);
 	struct FErase47Sample { float Opacity=1.f; FVector2f Offset=FVector2f::ZeroVector; FVector2f Scale=FVector2f(1,1); };
 	static FErase47Sample SampleErase47(float Seconds, bool bCalm);
 	float Erase47Elapsed() const { return EraseT; }
