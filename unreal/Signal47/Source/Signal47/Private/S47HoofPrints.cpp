@@ -315,7 +315,7 @@ void FS47HoofPrintCards::Show(AActor* Owner,const FString& Key,const FVector& Ce
  const bool bTrail=Look!=ELook::Herd; // (the d163 claw trail's way: laid on the ground's fall, a little over it)
  UTexture2D* Drawn=bPhoto?nullptr:MapFor();
  UTexture2D* Soft=bPhoto?MaskFor():nullptr;
- Used=0;
+ Used=0;LaidFade.Reset();
  for(const FHoof& H:All)
  {
   UStaticMeshComponent* C=Card(Owner,Used);
@@ -359,10 +359,19 @@ void FS47HoofPrintCards::Show(AActor* Owner,const FString& Key,const FVector& Ce
    Mid->SetScalarParameterValue(TEXT("Opacity"),float(H.Fade));
   }
   C->SetVisibility(true);
+  LaidFade.Add(float(H.Fade));
   ++Used;
  }
  for(int32 I=Used;I<Cards.Num();++I)if(UStaticMeshComponent* C=Cards[I].Get())C->SetVisibility(false);
  LaidKey=Key;bLaidMeasured=bMeasured;bLaidPhoto=bPhoto;bVisible=Used>0;
+}
+
+void FS47HoofPrintCards::SetFade(float K)
+{
+ if(!bVisible)return;
+ const float Kc=FMath::Clamp(K,0.f,1.f);
+ for(int32 I=0;I<Used&&I<LaidFade.Num()&&I<Cards.Num();++I)
+  if(UStaticMeshComponent* C=Cards[I].Get())if(auto* Mid=Cast<UMaterialInstanceDynamic>(C->GetMaterial(0)))Mid->SetScalarParameterValue(TEXT("Opacity"),LaidFade[I]*Kc);
 }
 
 void FS47HoofPrintCards::Hide()

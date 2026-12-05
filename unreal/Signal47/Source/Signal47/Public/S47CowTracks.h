@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "S47FxPass.h"
 
 class US47Main;
 namespace S47Cast{struct FGround;}
@@ -55,7 +56,9 @@ namespace S47CowTracks
  // flat-top rock west of town (the places' "saucer_rock"). Where the player has stood near the rock before (on foot, or the truck:
  // FS47PlasterCasts' Walked*, saved with the casts, noted on any visit before the window opens), the prints go round that spot in a
  // ring, wider round where the truck stood: something walked the player's route. Never been there: one line of them up to the rock.
- // In the last WindHours before the hour the wind takes the ring piece by piece; at the hour none are left. A cast poured in them is
+ // In the last WindHours before the hour the wind takes the ring piece by piece; at the hour none are left. (Review: the spot kept is
+ // the nearest to the rock of any visit, the ring drawn in within RingCapM of it; a piece taken in front of the player fades over
+ // FadeS with a gust heard (FS47Ambience::GustNow), the brush whipped (S47Wind::GustFor) and sand lifted off it (WindDust).) A cast poured in them is
  // filed with the unknown (EShape::Claw, the low one's, as the arroyo's) and holds once set; one still setting when the wind comes is
  // spoilt (its Until). No words: nothing says where they are. Logs "S47: cow tracks: claw trail at Saucer Rock (night 13, until hh:mm)"
  // and "... taken by the wind". s47.cast.DuskTrail (1): 0 none of it, nothing noted, as before; s47.cast.CowTracks 0: none either.
@@ -67,6 +70,8 @@ namespace S47CowTracks
  inline constexpr double RingFootM=4.5,RingTruckM=6.5;           // round where the player stood, round where the truck stood
  inline constexpr double NoteM=70;                               // a visit this near the rock is noted (road metres)
  inline constexpr double LineShortM=9,LineStepM=4.2,LineAz=225;  // the line: up from the southwest, its front this far short of the rock
+ inline constexpr double RingCapM=25;                            // the ring's middle never farther than this from the rock
+ inline constexpr double FadeS=1.5,GustS=5,GustK=.85,DustS=1.1;  // a piece taken: its fade, the brush whipped, the sand lifted (real s)
  inline const TCHAR* const RockId=TEXT("saucer_rock");
  // Pure: the claw trail lies now (Night, Hour: NightHour of now; BigNight, BigHour: the big round's plan; bBigCame: it came tonight).
  SIGNAL47_API bool DuskTrailUp(int32 Night,double Hour,int32 BigNight,double BigHour,bool bBigCame=false);
@@ -75,9 +80,13 @@ namespace S47CowTracks
  SIGNAL47_API int32 PiecesLeft(int32 Pieces,double Hour,double End);
  // Pure: may a visit at this night and hour be noted as the player's route (any time before the window opens on the trail's night).
  SIGNAL47_API bool MayNote(int32 Night,double Hour);
+ // Pure: Me is nearer the rock than the spot noted so far (none noted: WalkedNight 0), so it is the one kept.
+ SIGNAL47_API bool NearerNote(const FVector2D& Rock,const FVector2D& Me,int32 WalkedNight,const FVector2D& WalkedAt);
  // Pure: the pieces' layouts (road-local centre of each ClawTrail and its yaw, S47Three::Euler(0, Yaw, 0)): round At (bWalked) or in
  // a line up to Rock; the first is the one the wind takes last.
  struct FPiece{FVector2D Road=FVector2D::ZeroVector;double Yaw=0;};
  SIGNAL47_API TArray<FPiece> DuskPieces(const FVector2D& Rock,bool bWalked,const FVector2D& At,bool bTruck);
- SIGNAL47_API FString DuskRef(int32 Night);                      // "dusk_claws_d13": its ground once a night
+ SIGNAL47_API FString DuskRef(int32 Night);
+ // Pure: the sand a piece's gust lifts, blown toward Away (road x, z).
+ SIGNAL47_API S47FxPass::FSmoke WindDust(const FVector2D& Away,S47FxPass::ETier T);                      // "dusk_claws_d13": its ground once a night
 }

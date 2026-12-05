@@ -1,7 +1,10 @@
 #include "S47CowTracks.h"
 #include "S47Dossier.h"
+#include "S47Ambience.h"
+#include "S47Audio.h"
 #include "S47EventPlaces.h"
 #include "S47FarmWorld.h"
+#include "S47FxPass.h"
 #include "S47Freeform.h"
 #include "S47Happenings.h"
 #include "S47Herd.h"
@@ -10,12 +13,16 @@
 #include "S47OpenLand.h"
 #include "S47Places.h"
 #include "S47PlasterCast.h"
+#include "S47Three.h"
 #include "S47TownLayer.h"
 #include "S47Truck.h"
 #include "S47Walker.h"
 #include "S47Web.h"
+#include "S47Wind.h"
 #include "S47World.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "NiagaraComponent.h"
 #include "Misc/App.h"
 
 // COW-TRACKS-20261122 (S47CowTracks.h)
@@ -47,6 +54,9 @@ namespace S47CowTracksLocal
   TArray<S47CowTracks::FPiece> DuskAt; // road-local, as laid now
   TArray<FVector> DuskCentre;          // three-space world, as laid now
   int32 DuskLeft=0,DuskNightNow=0,DuskLaidNight=0,DuskUpNight=0,DuskWindNight=0,DuskLeftLogged=-1;double DuskEndClock=-1;
+  // the wind taking a piece: when its fade began (real seconds; -1 whole, -2 gone), the dust puff and when it stops
+  TArray<double> DuskGoneAt;
+  TWeakObjectPtr<UNiagaraComponent> DuskDust;bool bDuskDustTried=false;double DuskDustOff=-1;
  };
  TUniquePtr<FState>& State(){static TUniquePtr<FState> S;return S;}
  FS47FreeformSession* Session(US47Main* M){return M&&M->IsFreeform()&&M->Freeform?M->Freeform.Get():nullptr;}
@@ -120,7 +130,43 @@ void S47CowTracks::Here(US47Main* M,TArray<FTrail>& Out)
 
 namespace S47CowTracksLocal
 {
- void HideDusk(FState& St){for(FS47HoofPrintCards& C:St.Dusk)C.Hide();St.DuskLeft=0;St.DuskLeftLogged=-1;}
+ void HideDusk(FState& St)
+ {
+  for(FS47HoofPrintCards& C:St.Dusk){C.SetFade(1);C.Hide();}
+  for(double& G:St.DuskGoneAt)G=-1;
+  St.DuskLeft=0;St.DuskLeftLogged=-1;
+  if(UNiagaraComponent* D=St.DuskDust.Get())if(D->IsActive())D->DeactivateImmediate();
+  St.DuskDustOff=-1;
+ }
+ // N-59 (review): each frame, the pieces the wind is taking fade over FadeS, and the dust puff stops on time
+ void FadeDusk(FState& St)
+ {
+  const double Now=FPlatformTime::Seconds();
+  for(int32 I=0;I<St.DuskGoneAt.Num()&&I<St.Dusk.Num();++I)
+  {
+   double& G=St.DuskGoneAt[I];
+   if(G<0)continue;
+   const double K=1.-(Now-G)/S47CowTracks::FadeS;
+   if(K<=0){St.Dusk[I].SetFade(1);St.Dusk[I].Hide();G=-2;}
+   else St.Dusk[I].SetFade(float(K));
+  }
+  if(St.DuskDustOff>=0&&Now>=St.DuskDustOff){if(UNiagaraComponent* D=St.DuskDust.Get())D->Deactivate();St.DuskDustOff=-1;}
+ }
+ // N-59 (review): the wind takes a piece where the player can see it: a gust heard, the brush whipped toward Away, sand off the ground
+ void WindTakes(US47Main* M,FState& St,const FVector& Centre,const FVector2D& Away)
+ {
+  if(M->Audio&&M->Audio->Night.IsValid())M->Audio->Night->GustNow();
+  S47Wind::GustFor(S47CowTracks::GustK,Away,S47CowTracks::GustS);
+  if(!St.bDuskDustTried){St.bDuskDustTried=true;St.DuskDust=S47FxPass::Make(M->Web.Get(),M->Web->GetRootComponent(),S47FxPass::Smoke,TEXT("S47DuskTrailDust"));}
+  if(UNiagaraComponent* D=St.DuskDust.Get())
+  {
+   const S47FxPass::FSmoke Sm=S47CowTracks::WindDust(Away,S47FxPass::Tier(M));
+   D->SetWorldLocation(S47Three::ToUE(Centre+FVector(0,.15,0)));
+   S47FxPass::Apply(D,S47FxPass::SmokeFrame(Sm));
+   D->Activate(true);
+   St.DuskDustOff=FPlatformTime::Seconds()+S47CowTracks::DustS;
+  }
+ }
  FString HourWords(double NightHour){const int32 Min=FMath::RoundToInt(FMath::Fmod(NightHour,24.)*60.)%(24*60);return FString::Printf(TEXT("%02d:%02d"),Min/60,Min%60);}
  bool RockAt(FS47FreeformSession* F,FVector2D& Out)
  {
@@ -145,9 +191,10 @@ namespace S47CowTracksLocal
   if(bMe&&MayNote(Night,Hour)&&FVector2D::Distance(Me,Rock)<=NoteM)
   {
    FS47PlasterCasts& C=F->Casts;
-   if(C.WalkedNight!=Night||C.bWalkedTruck!=bTruck||!C.WalkedAt.Equals(Me,1.))
+   // (review) the nearest the player has come to the rock, on any visit
+   if(NearerNote(Rock,Me,C.WalkedNight,C.WalkedAt))
    {
-    if(C.WalkedNight!=Night)UE_LOG(LogS47CowTracks,Display,TEXT("S47: cow tracks: the player's visit at Saucer Rock noted (night %d, %s, road %.1f %.1f)"),Night,bTruck?TEXT("the truck"):TEXT("on foot"),Px,Pz);
+    if(C.WalkedNight<=0||FVector2D::Distance(Me,C.WalkedAt)>3.)UE_LOG(LogS47CowTracks,Display,TEXT("S47: cow tracks: the player's visit at Saucer Rock noted (night %d, %s, road %.1f %.1f, %.0f m from it)"),Night,bTruck?TEXT("the truck"):TEXT("on foot"),Px,Pz,FVector2D::Distance(Me,Rock));
     C.WalkedAt=Me;C.WalkedNight=Night;C.bWalkedTruck=bTruck;
    }
   }
@@ -178,13 +225,28 @@ namespace S47CowTracksLocal
   if(St.DuskLeftLogged>Left&&Left>0)UE_LOG(LogS47CowTracks,Display,TEXT("S47: cow tracks: the wind takes the claw trail at Saucer Rock, %d of %d pieces left (%s)"),Left,Pieces.Num(),*HourWords(Hour));
   St.DuskLeftLogged=Left;
   while(St.Dusk.Num()<Pieces.Num())St.Dusk.Emplace(S47HoofPrints::ELook::Claw);
+  St.DuskGoneAt.SetNum(St.Dusk.Num());
   St.DuskAt=Pieces;St.DuskCentre.SetNum(Pieces.Num());St.DuskLeft=0;
   bool bNear=bMe;
   if(bNear){double Least=1e9;for(const FPiece& P:Pieces)Least=FMath::Min(Least,FVector2D::Distance(P.Road,Me));bNear=Least<=DrawM;}
   int32 Laid=0;
   for(int32 I=0;I<St.Dusk.Num();++I)
   {
-   if(!bNear||I>=Left||!Pieces.IsValidIndex(I)){St.Dusk[I].Hide();continue;}
+   if(!bNear||!Pieces.IsValidIndex(I)){St.Dusk[I].SetFade(1);St.Dusk[I].Hide();St.DuskGoneAt[I]=-1;continue;}
+   if(I>=Left)
+   {
+    // (review) the wind takes it in front of the player: fading, a gust, the brush, the sand (once; FadeDusk hides it after)
+    if(St.DuskGoneAt[I]==-1&&St.Dusk[I].Shown()>0)
+    {
+     St.DuskGoneAt[I]=FPlatformTime::Seconds();
+     const FVector2D Away=(Pieces[I].Road-Rock).GetSafeNormal();
+     WindTakes(M,St,St.DuskCentre.IsValidIndex(I)?St.DuskCentre[I]:S47OpenLand::FromRoad(Area,Pieces[I].Road.X,Pieces[I].Road.Y),Away.IsNearlyZero()?Compass(LineAz+180):Away);
+     UE_LOG(LogS47CowTracks,Display,TEXT("S47: cow tracks: a gust takes piece %d of the claw trail at Saucer Rock (fading %.1f s, dust, the brush whipped)"),I+1,FadeS);
+    }
+    else if(St.DuskGoneAt[I]==-1){St.Dusk[I].Hide();St.DuskGoneAt[I]=-2;}
+    continue;
+   }
+   if(St.DuskGoneAt[I]!=-1){St.Dusk[I].SetFade(1);St.DuskGoneAt[I]=-1;} // (the clock set back: whole again)
    FVector Centre=S47OpenLand::FromRoad(Area,Pieces[I].Road.X,Pieces[I].Road.Y);
    const double Fl=St.Floor(Centre.X,Centre.Z);
    Centre.Y=FMath::IsFinite(Fl)?Fl:M->Player->FloorY;
@@ -194,6 +256,7 @@ namespace S47CowTracksLocal
    Laid+=St.Dusk[I].Shown();
   }
   St.DuskLeft=bNear?Left:0;
+  // (CastGround offers only I < DuskLeft: a fading piece is not offered)
   if(Laid>0&&St.DuskLaidNight!=Night)
   {
    St.DuskLaidNight=Night;
@@ -223,6 +286,7 @@ void S47CowTracks::Update(US47Main* M)
   };
  }
  FState& St=*Ptr;
+ if(St.DuskGoneAt.Num()>0)FadeDusk(St); // N-59 (review): every frame, the wind's fade
  // four times a second: the cards stay laid between (nothing made each frame)
  St.Next-=FApp::GetDeltaTime();
  if(St.Next>0)return;
@@ -323,6 +387,10 @@ int32 S47CowTracks::PiecesLeft(int32 Pieces,double Hour,double End)
  // one piece a step of the wind's time, the last one taken at the hour itself
  return FMath::Clamp(int32(FMath::CeilToDouble(Pieces*(End-Hour)/WindHours)),1,Pieces);
 }
+bool S47CowTracks::NearerNote(const FVector2D& Rock,const FVector2D& Me,int32 WalkedNight,const FVector2D& WalkedAt)
+{
+ return WalkedNight<=0||FVector2D::Distance(Me,Rock)<FVector2D::Distance(WalkedAt,Rock)-.5;
+}
 bool S47CowTracks::MayNote(int32 Night,double Hour){return Night<DuskNight||(Night==DuskNight&&Hour<DuskFrom);}
 TArray<S47CowTracks::FPiece> S47CowTracks::DuskPieces(const FVector2D& Rock,bool bWalked,const FVector2D& At,bool bTruck)
 {
@@ -333,13 +401,15 @@ TArray<S47CowTracks::FPiece> S47CowTracks::DuskPieces(const FVector2D& Rock,bool
  {
   // round the spot, going round it the sun's way; the first piece on the side toward the rock
   const double R=bTruck?RingTruckM:RingFootM;
-  const FVector2D ToRock=(Rock-At).GetSafeNormal();
+  // (review) a spot farther off is drawn in toward the rock, so the ring is there to be seen on arriving
+  const FVector2D Centre=FVector2D::Distance(At,Rock)>RingCapM?Rock+(At-Rock).GetSafeNormal()*RingCapM:At;
+  const FVector2D ToRock=(Rock-Centre).GetSafeNormal();
   const double A0=ToRock.IsNearlyZero()?0.:FMath::Atan2(ToRock.Y,ToRock.X);
   for(int32 I=0;I<RingPieces;++I)
   {
    const double A=A0+2*UE_DOUBLE_PI*I/RingPieces;
    const FVector2D Radial(FMath::Cos(A),FMath::Sin(A)),Ahead(-FMath::Sin(A),FMath::Cos(A));
-   Out.Add({At+Radial*R,YawFrom(-Ahead)});
+   Out.Add({Centre+Radial*R,YawFrom(-Ahead)});
   }
   return Out;
  }
@@ -347,6 +417,16 @@ TArray<S47CowTracks::FPiece> S47CowTracks::DuskPieces(const FVector2D& Rock,bool
  const FVector2D Off=Compass(LineAz);
  for(int32 I=0;I<LinePieces;++I)Out.Add({Rock+Off*(LineShortM+LineStepM*I),YawFrom(Off)});
  return Out;
+}
+S47FxPass::FSmoke S47CowTracks::WindDust(const FVector2D& Away,S47FxPass::ETier T)
+{
+ // low and quick: sand lifted off the ground and blown on the way the gust goes (BigDust's colour, close to the ground)
+ S47FxPass::FSmoke S;
+ const FVector2D A=Away.IsNearlyZero()?FVector2D(1,0):Away.GetSafeNormal();
+ S.Rate=float(T==S47FxPass::ETier::Low?14:T==S47FxPass::ETier::Medium?24:40);
+ S.Velocity=S47Three::DirToUE(FVector(A.X,0,A.Y))*260.+FVector(0,0,25);S.Rise=18;S.Spread=180;S.Size=55;S.Grow=320;S.Life=2.4f;
+ S.Color=FLinearColor(.52f,.45f,.37f,.24f);
+ return S;
 }
 FString S47CowTracks::DuskRef(int32 Night){return FString::Printf(TEXT("dusk_claws_d%d"),Night);}
 
@@ -479,10 +559,34 @@ bool S47CowTracks::SelfTest(TArray<FString>& Lines)
   IConsoleVariable* Cv=S47CowTracksLocal::CvCowTracks.AsVariable();
   const int32 Was=S47CowTracksLocal::CvCowTracks.GetValueOnGameThread();
   Cv->Set(0,ECVF_SetByCode);
+  const bool bTook=S47CowTracksLocal::CvCowTracks.GetValueOnGameThread()==0;
   const bool bOff=!DuskTrailOn();
   Cv->Set(Was,ECVF_SetByCode);
   TArray<S47Cast::FGround> G;CastGround(nullptr,G);
-  Check(bOff&&G.IsEmpty(),TEXT("dusk trail (e): with s47.cast.CowTracks 0 none of it; without a game nothing offered"));
+  if(!bTook)
+  {
+   // (review) a setter of higher priority holds the switch: the off check cannot be made here, so it is skipped, not failed
+   UE_LOG(LogS47CowTracks,Display,TEXT("S47: cow tracks: dusk trail (e) skipped: s47.cast.CowTracks is held at %d by a higher-priority setter"),Was);
+   Check(G.IsEmpty(),TEXT("dusk trail (e): without a game nothing offered (the s47.cast.CowTracks 0 check skipped: held by a higher-priority setter)"));
+  }
+  else Check(bOff&&G.IsEmpty(),TEXT("dusk trail (e): with s47.cast.CowTracks 0 none of it; without a game nothing offered"));
+ }
+ // (f) review: the nearest visit kept, the ring drawn in within RingCapM of the rock; the gust swells and dies; the sand blows away low
+ {
+  const FVector2D Rock(-760,2240);
+  const bool bNearest=NearerNote(Rock,FVector2D(-740,2240),0,FVector2D::ZeroVector)&&NearerNote(Rock,FVector2D(-750,2240),9,FVector2D(-740,2240))
+   &&!NearerNote(Rock,FVector2D(-700,2240),12,FVector2D(-740,2240))&&!NearerNote(Rock,FVector2D(-740.2,2240),12,FVector2D(-740,2240));
+  bool bCap=true;
+  for(const bool bTruck:{false,true})
+  {
+   const FVector2D Far(-760+60,2240),Mid=Rock+FVector2D(RingCapM,0);
+   const TArray<FPiece> P=DuskPieces(Rock,true,Far,bTruck);
+   for(const FPiece& X:P)bCap&=FMath::IsNearlyEqual(FVector2D::Distance(X.Road,Mid),bTruck?RingTruckM:RingFootM,1e-6);
+  }
+  const bool bGust=S47Wind::GustEnvelope(-.1,GustS)==0&&S47Wind::GustEnvelope(GustS,GustS)==0&&S47Wind::GustEnvelope(GustS*.5,GustS)>.99&&S47Wind::GustEnvelope(.5,GustS)>0&&S47Wind::GustEnvelope(1,0)==0;
+  const S47FxPass::FSmoke D=WindDust(FVector2D(0,1),S47FxPass::ETier::Low),E=WindDust(FVector2D(1,0),S47FxPass::ETier::High);
+  const bool bDust=D.Rate>0&&E.Rate>D.Rate&&D.Velocity.Y>200&&FMath::Abs(D.Velocity.X)<1e-6&&E.Velocity.X>200&&D.Velocity.Z<D.Velocity.Y*.2&&D.Life<4;
+  Check(bNearest&&bCap&&bGust&&bDust,TEXT("dusk trail (f): the visit nearest the rock kept, the ring drawn in within 25 m of it; the wind's gust swells and dies in 5 s, its sand blown off low"));
  }
  return OK;
 }
