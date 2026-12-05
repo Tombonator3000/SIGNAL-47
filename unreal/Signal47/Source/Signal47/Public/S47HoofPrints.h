@@ -84,6 +84,8 @@ public:
  // bBack: the Trail look's turn back (HoofTrail).
  void Show(AActor* Owner,const FString& Key,const FVector& Center,double Yaw,int32 Seed,const TFunction<double(double,double)>& Floor,bool bMeasured,bool bBack=false);
  void Hide();
+ // N-59 DUSK-TRAIL-20261205: the laid cards seen at K (0 to 1) of their own opacity (1: as laid); laid again, they are whole.
+ void SetFade(float K);
  int32 Shown() const{return bVisible?Used:0;}
  bool PhotoShown() const{return bVisible&&bLaidPhoto;}
  S47HoofPrints::ELook LookOf() const{return Look;}
@@ -96,6 +98,7 @@ private:
  TWeakObjectPtr<UTexture2D> Map,Mask;
  TWeakObjectPtr<AActor> For;
  FString LaidKey;
+ TArray<float> LaidFade; // N-59: each card's own opacity as laid
  int32 Used=0;
  bool bLaidMeasured=false,bVisible=false,bLaidPhoto=false;
  S47HoofPrints::ELook Look;

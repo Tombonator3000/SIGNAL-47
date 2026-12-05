@@ -161,6 +161,8 @@ public:
 	static TSharedPtr<FS47AudioBuffer> NightClipAt(const FString& Prefix, int32 Index);
 	/** How many of the far-off ones have been heard, by kind, since the night began (tests, F10). */
 	int32 FarHeard(const FString& Kind) const { return FarCounts.FindRef(Kind); }
+	/** N-59 DUSK-TRAIL-20261205: a gust now, as the wind's own (Gust), from outside (the wind taking the claw prints at the rock). */
+	void GustNow();
 
 private:
 	/** A value that wanders: now and then it picks a new target and an AudioParam drifts there. */

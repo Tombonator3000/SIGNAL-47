@@ -438,6 +438,7 @@ void US47WorldLife::Step(double Dt)
 	S47Wind::WindAt(FPlatformTime::Seconds() - Start);
 	// (WEATHER-20261108: a windy afternoon sways it harder, from the day's quarter)
 	if (Weather.bOn) S47Wind::Storm(Weather.Wind, FVector2D(Weather.DirX, Weather.DirZ));
+	S47Wind::Gusting(); // N-59 DUSK-TRAIL-20261205: a short gust asked from outside (the wind taking the claw prints), none: nothing
 	const S47Wind::FWind& Wd = S47Wind::Wind();
 	W->SetEnvScalar(TEXT("WindTime"), float(Wd.Time));
 	W->SetEnvScalar(TEXT("WindAmp"), float(Wd.Strength));

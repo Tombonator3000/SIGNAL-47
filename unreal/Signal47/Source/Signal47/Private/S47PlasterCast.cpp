@@ -278,6 +278,13 @@ S47J::FObj FS47PlasterCasts::Save() const
  if(IsEmpty())return nullptr;
  const S47J::FObj O=S47J::New();
  if(RainSeen>=0)S47J::Set(O,TEXT("rain"),RainSeen);
+ if(WalkedNight>0) // N-59 DUSK-TRAIL-20261205
+ {
+  const S47J::FObj W=S47J::New();
+  S47J::Set(W,TEXT("x"),WalkedAt.X);S47J::Set(W,TEXT("z"),WalkedAt.Y);S47J::Set(W,TEXT("night"),WalkedNight);
+  if(bWalkedTruck)S47J::Set(W,TEXT("truck"),1);
+  S47J::Set(O,TEXT("walked"),W);
+ }
  TArray<TSharedPtr<FJsonValue>> Rows;
  for(const FCast& C:List)
  {
@@ -304,6 +311,11 @@ void FS47PlasterCasts::Load(const S47J::FObj& Saved)
  Reset();
  if(!Saved.IsValid())return;
  RainSeen=S47J::Num(Saved,TEXT("rain"),-1);if(!FMath::IsFinite(RainSeen))RainSeen=-1;
+ if(const S47J::FObj W=S47J::Obj(Saved,TEXT("walked"));W.IsValid()) // N-59 DUSK-TRAIL-20261205 (absent: never near the rock)
+ {
+  const FVector2D At(S47J::Num(W,TEXT("x")),S47J::Num(W,TEXT("z")));const int32 Night=S47J::Int(W,TEXT("night"));
+  if(Night>0&&FMath::IsFinite(At.X)&&FMath::IsFinite(At.Y)){WalkedAt=At;WalkedNight=Night;bWalkedTruck=S47J::Int(W,TEXT("truck"))!=0;}
+ }
  for(const TSharedPtr<FJsonValue>& V:S47J::Arr(Saved,TEXT("list")))
  {
   if(!V.IsValid()||V->Type!=EJson::Object||List.Num()>=MaxCasts)continue;
