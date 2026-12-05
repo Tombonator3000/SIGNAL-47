@@ -58,6 +58,7 @@ namespace S47HiveAuthorLocal
  TAutoConsoleVariable<int32> AuCvLearn(TEXT("s47.hive.LureLearn"),1,TEXT("HIVE-AUTHOR-20261203 (E4.4): 1 the hive learns which bait bites per pattern and per place (land, road, town) and chooses the lure's act by it; from week 3 the lure points at the player's habit spot when one is known (S47DreadHaunt's cells, read only). 0: as before."));
  TAutoConsoleVariable<int32> AuCvHook2(TEXT("s47.signal.LureHook2"),1,TEXT("HIVE-AUTHOR-20261203 (E4.5): 1 in weeks 3-4, arrived where a lure pointed and its act has not come after 3 to 6 minutes of the clock: the night hushes and a craft passes over the place, silent, then the whoosh and the boom (CE1, no danger), and its marks are left; at most once a week. 0: as before."));
  TAutoConsoleVariable<int32> AuCvAnswer(TEXT("s47.hive.AnswerBack"),1,TEXT("HIVE-AUTHOR-20261203 (D3, E4.6): 1 a CE5 answer (the take sent back out, the lamp or the walkie on channel 3 at their lights) brings the next lure, within a week, to the bearing the player answered from; in week 4 to SARO itself (the craft over the yard). 0: as before (the answer only moves the hive's numbers)."));
+ TAutoConsoleVariable<int32> AuCvLight(TEXT("s47.hive.LightReports"),1,TEXT("N-58: 1 when the light at the mesa notch on night 10 is seen or glimpsed (the gaze record), a foreign row in the OPS console log, whenever found, says the light logged the player: the minute it was seen and the bearing from SARO to where the player stood. Missed: no row. 0: nothing is written."));
  TAutoConsoleVariable<int32> AuCvYou(TEXT("s47.hive.OpsYou"),1,TEXT("N-43: 1 in week 4 the foreign OPS line's bearing is from SARO to where the player stood on the row's own hour if that hour has passed, otherwise where the player is now (000 at SARO, never 47), not ---. 0: as before (the bearing only while the player is out, else ---)."));
  TAutoConsoleVariable<int32> AuCvOps(TEXT("s47.hive.LureOps"),1,TEXT("HIVE-AUTHOR-20261203 (Tom 2 Dec: does the signal come to a player who only works the OPS PC?): 1 from week 2 a carrier on the air leaves one dry, unexplained line in the OPS console log, caught or not (RX UNSCHED  CARRIER f MHz  BRG d), at most three a night. 0: nothing in the log."));
  TAutoConsoleVariable<int32> AuCvFake(TEXT("s47.hive.FakeJob"),1,TEXT("HIVE-AUTHOR-20261203: 1 once a game, on a night of week 3 or 4 that is not a big night, a week case's night or a quiet night, the hive's lure is an ordinary-looking job card on OPS / DAILY WORK (one wrong detail: tomorrow's day in its id, an issue time still to come, no sign-off); taking it circles the lure's place on the map, and driving out leads into the lure's hook. Never in weeks 1-2. 0: none."));
@@ -367,6 +368,18 @@ namespace S47HiveAuthorLocal
  int32 AuWhole(double Deg){int32 W=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;if(W%100==47)W=(W+1)%360;return W;} // (as CROSSTALK writes a bearing)
 }
 int32 S47HiveAuthor::OpsYouWhole(double Deg){return S47HiveAuthorLocal::AuWhole(Deg);}
+bool S47HiveAuthor::LightReportOn(){return AuSw(AuCvLight)&&S47Hive::On();}
+bool S47HiveAuthor::LightReportFor(S47Gaze::EVerdict V,int32 Night,double ClockSec,bool bPlace,double X,double Z,FString& OutLine)
+{
+ if(V==S47Gaze::EVerdict::Missed||Night!=10||!FMath::IsFinite(ClockSec))return false;
+ double Deg=0.,M=0.;
+ const bool bBrg=bPlace&&OpsYouBearing(true,X,Z,Deg,M); // (no place known: BRG ---)
+ const double C=FMath::Fmod(FMath::Fmod(ClockSec,86400.)+86400.,86400.);
+ const int32 H=int32(C/3600.)%24;int32 Mi=int32(C/60.)%60;
+ if(Mi==47)Mi=48; // (no clock shows :47)
+ OutLine=FString::Printf(TEXT("SUBJECT LOGGED  %02d:%02d  BRG %s  HELD"),H,Mi,*(bBrg?FString::Printf(TEXT("%03d"),AuWhole(Deg)):FString(TEXT("---"))));
+ return true;
+}
 bool S47HiveAuthor::OpsYouOn(){return AuSw(AuCvYou)&&S47Hive::On();}
 namespace S47HiveAuthorLocal
 {
@@ -1361,6 +1374,20 @@ bool S47HiveAuthor::SelfTest(TArray<FString>& Lines)
   S47HiveAuthorLocal::YouRing[2]=Saved2;
   Check(LEast.StartsWith(TEXT("1420.37  090  "))&&LHome.StartsWith(TEXT("1420.37  000  "))&&L47.StartsWith(TEXT("1420.37  148  "))&&!L47.Contains(TEXT("047"))&&bOff&&LOffYou.StartsWith(TEXT("1420.37  ---  "))&&bRing,
    TEXT("s47.hive.OpsYou: week 4's bearing is where the player stood (900 m east 090, at SARO 000, 147 reads 148); off, ---; the ring keeps one place per hour per night"));
+ }
+ // N-58 (s47.hive.LightReports): the light's row; seen and glimpsed write it, missed none; 900 m east reads 090, never 047, no :47 clock
+ {
+  FString Ln,Ln2,Ln3,Ln4;
+  using V=S47Gaze::EVerdict;
+  const bool bSeen=LightReportFor(V::Seen,10,22*3600.+41*60,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln);
+  const bool bGlimpse=LightReportFor(V::Glimpsed,10,23*3600.+47*60,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln2);
+  const bool bMissed=!LightReportFor(V::Missed,10,22*3600.,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln3)&&Ln3.IsEmpty();
+  const bool bOtherNight=!LightReportFor(V::Seen,11,22*3600.,true,S47StrikeField::SaroX+900.,S47StrikeField::SaroZ,Ln3);
+  const double R=FMath::DegreesToRadians(147.);
+  const bool b47=LightReportFor(V::Seen,10,1*3600.+10*60,true,S47StrikeField::SaroX+1000.*FMath::Sin(R),S47StrikeField::SaroZ-1000.*FMath::Cos(R),Ln4);
+  const bool bNone=LightReportFor(V::Seen,10,22*3600.+5*60,false,0.,0.,Ln3)&&Ln3==TEXT("SUBJECT LOGGED  22:05  BRG ---  HELD"); // (no place known)
+  Check(bNone&&bSeen&&Ln==TEXT("SUBJECT LOGGED  22:41  BRG 090  HELD")&&bGlimpse&&Ln2.Contains(TEXT("23:48"))&&!Ln2.Contains(TEXT(":47"))&&bMissed&&bOtherNight&&b47&&Ln4.Contains(TEXT("BRG 148"))&&!Ln4.Contains(TEXT("47")),
+   TEXT("s47.hive.LightReports: seen and glimpsed give the row (22:41, 090; no place known BRG ---), missed none, only night 10, 23:47 reads 23:48, 147 reads 148"));
  }
  // 9. the words: no forbidden ones in what the player can read
  {

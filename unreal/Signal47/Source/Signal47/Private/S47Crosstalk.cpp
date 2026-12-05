@@ -151,6 +151,7 @@ namespace S47CrosstalkLocal
 		uint32 Promised = 0, PromisePlayed = 0, PromiseSaid = 0;
 		// FELT-0212: the arrival said, the trace left; when the arrival was (the game's clock)
 		uint32 ArrivalSaid = 0, Traced = 0;
+		bool bLightLogged = false; // N-58
 		bool bRebuild = true; // HOOK-WAITS-20261203: a fresh ear (a new night or a Continue) rebuilds tonight's lure from what is saved
 		uint32 Wide = 0; // HOOK-WAITS-20261203 (s47.hive.HookWaits): an uncaught lure circled wide from its OPS line, its hook held as a caught one's
 		uint32 OpsLogged = 0, Hooked2 = 0; int32 OpsCount = 0; // HIVE-AUTHOR-20261203 (s47.hive.LureOps, s47.signal.LureHook2)
@@ -1391,6 +1392,33 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 		}
 	}
 
+	// N-58 (s47.hive.LightReports): night 10's light at the mesa seen or glimpsed (before the emissions check: it is the night's, not a carrier's): the station's log says the light logged the player. The first
+	// such record not yet reported, whenever found, once a night (a row already in the saved console log counts, so a Continue never repeats it).
+	// The place is the OpsYou ring's at the record's minute; none known: BRG ---. FRecord.Night is FS47FreeformSession::NightOf (AnchorActs' Begin).
+	if (Night == 10 && M->Story && S47HiveAuthor::LightReportOn() && !Ear.bLightLogged)
+	{
+		for (const S47FreeformOpsLog::FLine& L : OpsConsoleLines) if (L.Night == Night && L.Text.StartsWith(TEXT("SUBJECT LOGGED"))) Ear.bLightLogged = true;
+		if (!Ear.bLightLogged) for (const S47Gaze::FRecord& R : S47Gaze::Records())
+		{
+			if (R.Night != Night || R.Id != TEXT("road:mesa_notch") || R.EndedAt < 0.) continue;
+			// EndedAt is real seconds (FPlatformTime): the time since, turned into the game's minutes at the clock's own rate
+			// (AdvanceClock; the night's rate at the mesa), never before the evening of the night itself
+			const double Real = FPlatformTime::Seconds();
+			const double Ago = R.EndedAt <= Real ? Real - R.EndedAt : 0.;
+			const double GameAgo = FMath::Max(0., AdvanceClock(Now, Ago) - Now);
+			const double Evening = (Night - 1) * 86400. + 8 * 3600.; // NightOf's own start of the night
+			const double Then = FMath::Fmod(FMath::Max(Evening, Now - GameAgo), 86400.);
+			double Sx = 0., Sz = 0.;
+			const bool bAt = S47HiveAuthor::OpsYouAt(Night, Then, Sx, Sz);
+			FString Row;
+			if (!S47HiveAuthor::LightReportFor(R.Verdict, Night, Then, bAt, Sx, Sz, Row)) continue;
+			Ear.bLightLogged = true;
+			M->Story->ConsoleLog(Row, FMath::Fmod(FMath::Max(0., Now), 86400.), -1.);
+			UE_LOG(LogTemp, Display, TEXT("S47: ops: the light reported the player (%s)"), *Row);
+			break;
+		}
+	}
+
 	const TArray<FS47HiveEmission>& Tonight = bAirForced ? AirForced : S47Hive::TonightEmissions(); // (REVIEW5-20261125: the hive's cache, no array a frame; TUNE-SHOTS-20261203: the test's carrier)
 	if (Tonight.IsEmpty()) return;
 	Rekey(Ear, Tonight);
@@ -1431,7 +1459,6 @@ void FS47FreeformSession::StepCrosstalk(double Dt)
 	FVector2D Player = FVector2D::ZeroVector;
 	const bool bPlayer = EventPlaces && EventPlaces->PlayerRoad(Player);
 	if (bPlayer && S47HiveAuthor::OpsYouOn()) S47HiveAuthor::OpsYouNote(Night, Now, Player.X, Player.Y); // N-43
-
 	int32 Best = -1;
 	const bool bHookWaits = S47Crosstalk::HookWaitsOn(); // HOOK-WAITS-20261203
 	for (int32 I = 0; I < Tonight.Num(); ++I)
