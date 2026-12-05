@@ -107,6 +107,8 @@ namespace S47FarmAnchors
 	SIGNAL47_API bool MesaSeenOut(int32 Incident);
 	// The director's act is over (Finish): the mesa act's gaze line, if it is still open. Its state stays for MesaSeenOut until the next.
 	SIGNAL47_API void EndMesaLight();
+	// N-42: the mesa light's act open now (its gaze line not yet written): its id, else nullptr (S47RoadAnchors' start mirror waits).
+	SIGNAL47_API const TCHAR* HoldingNow();
 	// Session start and Continue (FS47FreeformDirector::Begin): the mesa act dropped (its line written), the anchors' places read again.
 	SIGNAL47_API void ResetSession();
 

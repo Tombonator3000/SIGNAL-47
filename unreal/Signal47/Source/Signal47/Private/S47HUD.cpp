@@ -711,6 +711,8 @@ void AS47HUD::Start()
 		bOk &= S47SaroAnchors::SelfTest(Lines); // ANCHOR-SARO-20261203: the station's ten anchors, two wired
 		S47SelfTestStep(TEXT("S47RoadAnchors::SelfTest"));
 		bOk &= S47RoadAnchors::SelfTest(Lines); // ANCHOR-ROAD-20261203: the road's six anchors, two wired
+		S47SelfTestStep(TEXT("S47RoadAnchors::StartMirrorSelfTest"));
+		bOk &= S47RoadAnchors::StartMirrorSelfTest(Lines); // N-42 (s47.road.MirrorStart): the pale one in the mirror at the start
 		S47SelfTestStep(TEXT("S47TownAnchors::SelfTest"));
 		bOk &= S47TownAnchors::SelfTest(Lines); // ANCHOR-TOWN-20261204: Caliche's six anchors, each with its own act
 		S47SelfTestStep(TEXT("S47AnchorActs::SelfTest"));
