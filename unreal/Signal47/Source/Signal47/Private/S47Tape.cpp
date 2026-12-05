@@ -178,15 +178,38 @@ void FS47Tape::Stop()
 	Life.Reset();
 }
 
+static TAutoConsoleVariable<int32> CVarSaveTapeTake(TEXT("s47.save.TapeTake"), 1, TEXT("N-31: 1 a take still running when the game saves (autosave, leaving SARO) is written as a finished take of what is on the tape so far (same pay and evidence as any take, never more; the recorder keeps running); 0 only finished takes are saved, as before. Read at save."));
+
+TArray<FS47Tape::FTake> FS47Tape::TakesToSave(int32& NextOut) const
+{
+	TArray<FTake> Out = Kept;
+	NextOut = Next;
+	if (bRec && CVarSaveTapeTake.GetValueOnGameThread() != 0)
+	{
+		FTake Part = Rec;
+		Part.Seconds = float(FMath::Min(FMath::Max(RecT, double(HoleEnd)), double(SideSeconds)));
+		if (BestSense > 0) { Part.Odd = OddSound(BestSource); Part.OddGain = float(FMath::Clamp(BestSense, .15, .6)); Part.OddKind = BestKind; }
+		else { Part.Odd.Empty(); Part.OddAt = -1; Part.OddKind.Empty(); }
+		if (Part.Seconds >= 2)
+		{
+			Out.Add(Part); ++NextOut;
+			while (Out.Num() > MostTakes) Out.RemoveAt(0);
+		}
+	}
+	return Out;
+}
+
 S47J::FObj FS47Tape::Save() const
 {
 	auto O = S47J::New();
-	if (!bCarried && Kept.IsEmpty()) return O;
+	int32 NextSave = Next;
+	const TArray<FTake> Takes = TakesToSave(NextSave);
+	if (!bCarried && Takes.IsEmpty()) return O;
 	S47J::Set(O, TEXT("carried"), bCarried);
-	S47J::Set(O, TEXT("next"), Next);
+	S47J::Set(O, TEXT("next"), NextSave);
 	if (Unbidden > 0) S47J::Set(O, TEXT("slept"), Unbidden); // SLEEP-TAPE-20261205
 	TArray<TSharedPtr<FJsonValue>> List;
-	for (const FTake& Tk : Kept)
+	for (const FTake& Tk : Takes)
 	{
 		auto E = S47J::New();
 		S47J::Set(E, TEXT("n"), Tk.N); S47J::Set(E, TEXT("day"), Tk.Day); S47J::Set(E, TEXT("clock"), Tk.Clock); S47J::Set(E, TEXT("where"), Tk.Where);
@@ -821,6 +844,18 @@ bool FS47Tape::SelfTest(TArray<FString>& Lines)
 		Check(bBlank && Blank.Kept.Num() == 1 && FMath::IsNearlyEqual(Blank.Kept[0].Seconds, 56.f) && Blank.Kept[0].Sounds.Num() == 1 && Blank.Kept[0].Sounds[0].At == 70 && Blank.Kept[0].InBlank(45) && !Blank.Kept[0].InBlank(60)
 			&& Back.Kept.Num() == 1 && FMath::IsNearlyEqual(Back.Kept[0].BlankFrom, 30.f) && FMath::IsNearlyEqual(Back.Kept[0].BlankTo, 56.f),
 			TEXT("DREAD-HOLE: a blank hole keeps nothing over its span, holds the take open to its end when stopped at once, and survives a Continue"));
+		{ // N-31 (s47.save.TapeTake): a take still running is saved as a finished one, once, no longer than what was recorded
+			FS47Tape Run(nullptr); Run.Begin(nullptr); Run.bRec = true; Run.RecT = 40; Run.Rec.N = 3; Run.Next = 3;
+			FS47Tape Short(nullptr); Short.Begin(nullptr); Short.bRec = true; Short.RecT = 1; Short.Rec.N = 3; Short.Next = 3;
+			FS47Tape Back2(nullptr); Back2.Begin(Run.Save());
+			const bool bKeep = Back2.Kept.Num() == 1 && Back2.Kept[0].N == 3 && FMath::IsNearlyEqual(Back2.Kept[0].Seconds, 40.f) && Back2.Next == 4 && Run.bRec && Run.Kept.IsEmpty() && Short.Save()->Values.Num() == 0;
+			IConsoleVariable* Cv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.TapeTake"));
+			const int32 Was = Cv ? Cv->GetInt() : 1;
+			if (Cv) Cv->Set(0, ECVF_SetByCode);
+			const bool bOff = Run.Save()->Values.Num() == 0;
+			if (Cv) Cv->Set(Was, ECVF_SetByCode);
+			Check(bKeep && bOff, TEXT("N-31: a recording running at the save is kept as a take of what it holds (40 s, numbered, Next after it); under 2 s nothing; cvar 0 as before"));
+		}
 		FTake Old; Check(!Old.InBlank(0) && !Old.InBlank(50), TEXT("DREAD-HOLE: an older take has no blank span"));
 	}
 	{ // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape)
