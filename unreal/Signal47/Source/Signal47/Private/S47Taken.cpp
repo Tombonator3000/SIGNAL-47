@@ -13,6 +13,8 @@
 #include "S47IndoorDread.h"
 #include "S47Aftermath.h"
 #include "S47Dread30.h"
+#include "S47Places.h"
+#include "S47OpenLand.h"
 #include "S47LeftGear.h"
 #include "S47Ambience.h"
 #include "S47Main.h"
@@ -73,6 +75,7 @@ namespace
  // this many nights, so the warning has time to be read and acted on. 0 = as before: any open night may take again.
  // TOM-1127-23 (Tom 27 Nov, 30-nattershistorien runde 2): two nights, not four (taken on night T: shut T and T+1, open T+2), so more
  // nights of the month carry real stakes; 4 = the PROOF-1 rest (shut T to T+3).
+ TAutoConsoleVariable<int32> CVarS47MarkMoved(TEXT("s47.dread.MarkMoved"),1,TEXT("N-34 (night shift 4-5 Dec): from the second taking, the player's own pencil mark on the notebook map that stands nearest the place is carried to where they were taken, with its number; nothing is added or rubbed out, and it is kept over a Continue. 0 = the marks stay as drawn, as before."),ECVF_Default);
  TAutoConsoleVariable<int32> CVarS47TakenRest(TEXT("s47.loop.TakenRest"),2,TEXT("Nights the gate stays shut after a taking, the taking's own night counted (TOM-1127-23: 2; 4 = the PROOF-1 rest; 0 = old: no rest)"),ECVF_Default);
  bool RestRefuses(int32 Rest,int32 LastNight,int32 Night){return Rest>0&&LastNight>0&&Night>=LastNight&&Night-LastNight<Rest;}
  // PROOF-W4-20261125 (proof30 of 0.9.208, night 22: the gate opened at 01:08, the light stood over the farm yard until "lifted" at 04:15
@@ -530,7 +533,7 @@ void FS47Taken::Apply()
  {
   FS47Tape& Tape=*M->Freeform->Tape;
   GapTapeN=Tape.RecordingTake();
-  TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
+  TSet<int32> TapedNights;for(const FS47Tape::FTake& Tk:Tape.Takes())if(!Tk.bUnbidden)TapedNights.Add(FS47FreeformSession::NightOf(Tk.Clock));
   TapedNights.Add(Night);
   const IConsoleVariable* Learn=IConsoleManager::Get().FindConsoleVariable(TEXT("s47.alien.HiveLearn"));
   bTapeErased=FS47Aftermath::TapeErased(true,S47TakenWake::WeekOf(Night),S47Hive::On()&&(!Learn||Learn->GetInt()!=0),TapedNights.Num());
@@ -551,6 +554,21 @@ void FS47Taken::Apply()
  if(M->Freeform->IndoorDread)M->Freeform->IndoorDread->AfterTaken();
  if(M->Freeform->Aftermath)M->Freeform->Aftermath->AfterTaken(int32(Taker),SafeClock);
  const FVector Before=Feet();
+ // N-34 (s47.dread.MarkMoved): from the second taking the player's own pencil mark nearest the place stands where they were taken, with its number;
+ // none is added or rubbed out and no rule reads the marks, so no pay or case loses anything. Recorded as the taking's consequence.
+ if(CVarS47MarkMoved.GetValueOnGameThread()!=0&&M->Freeform->TimesTaken()>=1&&M->Freeform->Places&&IsValid(M->Web.Get()))
+ {
+  double Rx=0,Rz=0;
+  if(S47OpenLand::RoadOf(M->Web->Area(),Before.X,Before.Z,Rx,Rz)&&S47OpenLand::InRim(Rx,Rz))
+  {
+   FS47Places& Pl=*M->Freeform->Places;const int32 Mk=Pl.NearestMark(Rx,Rz);
+   if(Mk!=INDEX_NONE&&FVector2D::Distance(Pl.MapMarks()[Mk],FVector2D(Rx,Rz))>15.&&Pl.MoveMark(Mk,FVector2D(Rx,Rz)))
+   {
+    S47Dread30::Record(Night,FName(TEXT("MarkMoved")),S47TakenWake::WeekOf(Night)==3?1:0);
+    UE_LOG(LogTemp,Display,TEXT("S47: dread: mark %d moved to where the player was taken (road %.0f %.0f)"),Mk+1,Rx,Rz);
+   }
+  }
+ }
  FString Where=TEXT("where I had been standing");
  // FF-FARM-MISSING-TIME-01 (s47.taken.TownWake): taken in Caliche, they come to somewhere else in town by the week. A scenario's own terms
  // (the pump) or its own waking place (the siege's porch, which it puts them on itself) stand; the tall one takes them home as ever.
@@ -840,6 +858,23 @@ void FS47Taken::GapTapeCues(bool bIndoors,TArray<FTapeCue>& Out)
  for(int32 K=0;K<14;++K)Out.Add({31.f+K*.58f,bIndoors?(K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0")):(K%2?TEXT("stepGravel1"):TEXT("stepGravel2")),.8f,.92f+.02f*(K%3),0.f,true});
 }
 
+// SLEEP-TAPE-20261205 (N-35): the recorder on the hall dresser while the player slept (FS47Tape::AfterSleep). Only the hole's sounds.
+void FS47Taken::SleepTapeCues(int32 Variant,TArray<FTapeCue>& Out)
+{
+ Out.Reset();
+ // somebody breathing slowly, right at the microphone, as in sleep (the hole's breath: slowed, the top gone)
+ const auto Breath=[&Out](float From,float Gain){for(int32 K=0;K<4;++K)Out.Add({From+K*3.4f,K%2?TEXT("shedbreath1"):TEXT("shedbreath0"),Gain+.03f*K,.62f,1300.f,true});};
+ // footsteps on concrete coming nearer: faint and dull far off, full and clear at the microphone, and then they stop there
+ const auto Steps=[&Out](float From){for(int32 K=0;K<12;++K)Out.Add({From+K*.62f,K%2?TEXT("stepConcrete1"):TEXT("stepConcrete0"),.12f+.07f*K,.92f+.02f*(K%3),K<11?700.f+K*280.f:0.f,true});};
+ if(Variant%2==0){Breath(1.f,.32f);Steps(14.5f);}
+ else{Steps(1.f);Breath(10.5f,.34f);}
+}
+
+float FS47Taken::SleepTapeSpan(const TArray<FTapeCue>& Cues)
+{
+ return Cues.IsEmpty()?0.f:Cues.Last().When+2.5f; // a little of the hall after the last of it, then the take ends
+}
+
 FString FS47Taken::QuietToast(const FString& Where,const FString& Bill)
 {
  return FString::Printf(TEXT("You come to %s.%s"),*Where,*Bill);
@@ -910,6 +945,27 @@ bool FS47Taken::SelfTest(TArray<FString>& Lines)
    TEXT("DREAD-HOLE: the hole on tape is wind, a silence, a call, a held tone, slow breathing and footsteps where they stood, inside one side of the cassette"));
   const FString Q=QuietToast(TEXT("where you stood"),FString());
   Check(Q==TEXT("You come to where you stood.")&&!Q.Contains(TEXT(":"))&&!Q.Contains(TEXT("record")),TEXT("DREAD-HOLE: a quiet waking says where, never the clock or the records"));
+ }
+ // SLEEP-TAPE-20261205 (N-35): the sleep's take is the hole's own sounds, in order, inside one side, breath then steps (variant 1 the other way)
+ {
+  bool bOk=true;
+  for(int32 V=0;V<2;++V)
+  {
+   TArray<FTapeCue> Cs;SleepTapeCues(V,Cs);
+   const float Span=SleepTapeSpan(Cs);
+   bool bBreath=false,bSteps=false,bNear=true;float LastStep=-1;int32 FirstBreath=-1,FirstStep=-1;
+   bOk&=Cs.Num()==16&&Span>=FS47Tape::MinHole&&Span<FS47Tape::SideSeconds;
+   for(int32 I=0;I<Cs.Num();++I)
+   {
+    const FString N(Cs[I].Name);
+    bOk&=Cs[I].bAtFeet&&Cs[I].When>=0&&Cs[I].When<Span&&(I==0||Cs[I].When>=Cs[I-1].When);
+    if(N.StartsWith(TEXT("shedbreath"))){bBreath=true;if(FirstBreath<0)FirstBreath=I;}
+    else if(N.StartsWith(TEXT("stepConcrete"))){bSteps=true;if(FirstStep<0)FirstStep=I;bNear&=Cs[I].Gain>LastStep;LastStep=Cs[I].Gain;}
+    else bOk=false; // nothing but the hole's breath and the concrete steps
+   }
+   bOk&=bBreath&&bSteps&&bNear&&(V==0?FirstBreath<FirstStep:FirstStep<FirstBreath);
+  }
+  Check(bOk,TEXT("SLEEP-TAPE: the sleep's take is the hole's breathing at the microphone and steps on concrete coming nearer (the other way round the second time), inside one side"));
  }
  // PROOF-W4-20261125
  Check(AgePace(true,60.)==60.&&AgePace(true,1.)==1.&&AgePace(true,.2)==1.&&AgePace(true,500.)==60.&&AgePace(false,60.)==1.,TEXT("PROOF-W4: a taking ages at the natural run's pace, never under real seconds, never over x60; at the wheel (pace 1) and with s47.taken.AgeAtPace 0 by real seconds"));

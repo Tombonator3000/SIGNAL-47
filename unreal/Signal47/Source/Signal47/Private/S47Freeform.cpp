@@ -62,6 +62,7 @@
 #include "S47Openings.h"
 #include "S47Outfit.h"
 #include "S47Places.h"
+#include "S47DreadPrinter.h"
 #include "S47LoopLedger.h"
 #include "S47LoopWeek1.h" // LOOP-SIMPLE-20261124: the mid-week sheet's switch in the self test
 #include "S47Script.h"
@@ -2773,6 +2774,7 @@ void FS47FreeformSession::RecordEvidence(const FString& Id,const FString& Text)
   const FString Kind=S47CloseEncounter::RecordLine(S47CloseEncounter::OfRecord(Id));
   D.Page=D.Stamp+TEXT("\n\nOBSERVATION\n")+Text+(Kind.IsEmpty()?FString():TEXT("\n\nCLASSIFICATION\n")+Kind)+TEXT("\n\nInterpretation remains separate from the retained observation. Compare independent sources before assigning an origin.");D.Transcript=D.Page;
   M->Story->AddDoc(D);
+  if(bField)S47DreadPrinter::NoteRecord(M,Id,D.Title,Text); // N-65 (s47.dread.PrinterNotes): the printer may type it back on a later night
  }
  OpenCaseFor(Id);
  // CASES-WARD-20261124 (s47.loop.SimpleCases): a finding that fits a question is a piece brought to it. THE REPEATED INTERVAL (line 0)
@@ -5247,6 +5249,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  if(Field)Field->AdvanceUnobservedTo(WorldClock);
  if(CaseField)CaseField->AdvanceUnobservedTo(WorldClock);
  if(M&&M->Story)M->Story->SetClock(FMath::Fmod(WorldClock,SecondsPerDay));
+ if(Tape&&RestPlace==ERest::Station)Tape->AfterSleep(SleptFrom,WorldClock); // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): the hall recorder ran while they slept
  if(M&&M->UI)M->UI->Close();
  S47SaroWallWatch::Mark(M,TEXT("after rest")); // WORLD-04 (N1110)
  // INTEG-FIX-20261201 (s47.spine.Weeks24): a rest away from SARO through night 16's window: the relay is taken now, the slip comes
@@ -5664,7 +5667,7 @@ FS47FreeformSession::FWeekCosts FS47FreeformSession::WeekCosts(int32 Week)const
  X.Film=FMath::Min(FilmCap,X.Prints*FilmPerPrint);
  for(const FJob& J:Work)if(J.CaseTest<0&&J.Stage==EJobStage::Filed&&J.Day>=First&&J.Day<=Last&&J.RecordingSoundVersion>=2&&J.RecordingQuality<PoorRecordQuality)++X.Poor;
  X.Fee=FMath::Min(FeeCap,X.Poor*PoorRecordFee);
- if(Tape)for(const auto& T:Tape->Takes())if(T.Day>=First&&T.Day<=Last)++X.Tapes;
+ if(Tape)for(const auto& T:Tape->Takes())if(T.Day>=First&&T.Day<=Last&&!T.bUnbidden)++X.Tapes; // SLEEP-TAPE-20261205: a take made while asleep is not one bought
  X.Tape=FMath::Min(TapeCap,X.Tapes*TapePerTake);
  X.Repairs=Repairs;
  return X;

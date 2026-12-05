@@ -23,6 +23,7 @@
 #include "S47FloodProbe.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
+#include "S47Tape.h"
 #include "S47Story.h"
 #include "S47FreeformAudioDesk.h"
 #include "S47FreeformCases.h"
@@ -43,6 +44,7 @@
 #include "S47Night.h"
 #include "S47Openings.h"
 #include "S47Places.h"
+#include "S47DreadPrinter.h"
 #include "S47Attention.h"
 #include "S47Predecessor.h"
 #include "S47PredecessorText.h"
@@ -2035,6 +2037,26 @@ void FS47DevFreeform::AddLand(FS47DevEvents& E)
   Tell(true,FString::Printf(TEXT("%s It is now day %d, %s."),Say,F->Day(),*ClockText(F->Clock())),6);
  };
  E.AddFreeform(K,TEXT("Sleep at the motel"),TEXT("until morning; nothing wakes you there"),[SleepUntilMorning]{SleepUntilMorning(FS47FreeformSession::ERest::Motel,TEXT("A night at the motel."));});
+ // SLEEP-TAPE-20261205 (N-35, s47.dread.SleepTape): rest at the station until morning; the hall recorder takes something while you sleep
+ E.AddFreeform(K,TEXT("rest now (sleep tape)"),TEXT("at the station until morning, the recorder left on the dresser; then play the cassette there"),[this]
+ {
+  auto* F=Session();if(!F||!F->Tape){Tell(false,TEXT("Freeform only"));return;}
+  if(F->Tape->Carried()){Tell(false,TEXT("put the field recorder back on the dresser first"));return;}
+  const int32 Had=F->Tape->Takes().Num();
+  const double Next=(FMath::FloorToDouble((F->Clock()-8*3600.)/86400.)+1)*86400.+8*3600.;
+  F->Tape->DevSleepTape(true);
+  const bool bSlept=F->RestAt(Next,FS47FreeformSession::ERest::Station);
+  F->Tape->DevSleepTape(false);
+  if(!bSlept){Tell(false,TEXT("rest was refused: something is close by, or a recording is running"));return;}
+  const bool bTook=F->Tape->Takes().Num()>Had&&F->Tape->Takes().Last().bUnbidden;
+  Tell(bTook,bTook?FString::Printf(TEXT("Slept. Tape %d is on the cassette; nobody pressed RECORD."),F->Tape->Takes().Last().N):FString(TEXT("Slept, but nothing went on the tape (woken too soon, the cassette full, or s47.dread.SleepTape 0)")),6);
+ });
+ // N-65 (s47.dread.PrinterNotes): the control room printer types back your last field record now (a sampled one if none); then go and tear it off
+ E.AddFreeform(K,TEXT("printer types back your notes"),TEXT("now: your last field record on the control room printer, as from night 15 (week 4 adds your last pencil mark)"),[this]
+ {
+  const FString Why=S47DreadPrinter::DevNotesPrint(M);
+  Tell(Why.IsEmpty(),Why.IsEmpty()?FString(TEXT("The printer ran by itself. Go to the printer by RX bank 3 and tear off the sheet.")):Why,6);
+ });
  E.AddFreeform(K,TEXT("Sleep on a cot, where you are"),TEXT("until morning; whatever comes by wakes you"),[SleepUntilMorning]{SleepUntilMorning(FS47FreeformSession::ERest::Field,TEXT("A night on the cot."));});
 }
 
