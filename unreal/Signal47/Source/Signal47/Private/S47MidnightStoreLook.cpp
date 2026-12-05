@@ -63,8 +63,8 @@ void FS47MidnightStoreLook::Start(US47Main* M)
 			Light->SetLightColor(Phosphor);
 		}
 	}
-	// The cashier works under one strip mounted above the register. Its spill reaches the driver's face.
-	CounterLight=Practical(World,Tube,FVector(7981.04,6.49,2069.82),FLinearColor(.91f,1.f,.78f),460.f,360.f,106.f,10.f);
+	// The cashier works under one strip mounted above the register. Aim it at the belt and keep the existing ceiling tubes as the driver's key light.
+	CounterLight=Practical(World,Tube,FVector(7980.60,6.49,2070.41),FLinearColor(.91f,1.f,.84f),26.f,240.f,92.f,10.f);
 	// Battery lamp just above the street entrance, aimed along the way to the service shutter.
 	DoorLight=Practical(World,FVector(7982.56,7.66,2067.38),FVector(7980.55,5.87,2068.62),FLinearColor(1.f,.33f,.08f),95.f,355.f,19.f,8.f);
 	DoorLight->SetVisibility(false);

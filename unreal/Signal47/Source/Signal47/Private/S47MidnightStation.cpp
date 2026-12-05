@@ -278,9 +278,9 @@ struct FS47MidnightStation::FState
 		TillAmountText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		TillAmountText->SetCastShadow(false);
 		TillAmountText->SetTextRenderColor(FColor(184,246,158));
-		// A pole display just behind the register, facing the clerk.
-		const FVector Sign(7981.43,ShopFloor+1.33,2069.85);
-		if (auto* Stem=Prop(TEXT("/Engine/BasicShapes/Cube"),Sign-FVector(0,.45,0),{1.5,2.,45.},TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark")))
+		// The low cashier display sits beside the terminal, with space for the reader to its left.
+		const FVector Sign(7981.85,ShopFloor+1.065,2070.26);
+		if (auto* Stem=Prop(TEXT("/Engine/BasicShapes/Cube"),Sign-FVector(0,.105,0),{4.,3.,10.5},TEXT("/Game/Free/Town/gas_station/Materials/M_SteelDark")))
 			BagParts.Add(Stem);
 		if (auto* Screen=Prop(TEXT("/Engine/BasicShapes/Cube"),Sign,{23.,3.,6.},TEXT("/Game/Free/Town/gas_station/Materials/M_Black")))
 			BagParts.Add(Screen);
@@ -657,7 +657,7 @@ struct FS47MidnightStation::FState
 		ScannerBeam=Part({.325,.015,-.105}, {10.8,.8,.25},TEXT("/Game/Free/Town/gas_station/Materials/M_SodaRedLit"));
 		// The original 34 cm PAY HERE card hangs above the till; its paper reverse faces the clerk.
 		auto* Card=Component<UTextRenderComponent>(M->Web);
-		Card->SetWorldLocationAndRotation(S47Three::ToUE(7981.10,ShopFloor+2.25,2069.754),FRotator(0,90,0));
+		Card->SetWorldLocationAndRotation(S47Three::ToUE(7981.10,ShopFloor+2.25,2069.775),FRotator(0,90,0));
 		Card->SetHorizontalAlignment(EHTA_Center); Card->SetVerticalAlignment(EVRTA_TextCenter);
 		Card->SetTextRenderColor(FColor(30,50,43)); Card->SetWorldSize(6.3f);
 		Card->SetCollisionEnabled(ECollisionEnabled::NoCollision); Card->SetText(FText::FromString(TEXT("CHECK\nFUEL ID")));

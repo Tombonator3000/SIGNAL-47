@@ -926,7 +926,7 @@ void FS47MidnightShift::OpenReport()
 	} }));
 	Rows.Add(Button(TEXT("Return to title"), [Weak] { if (auto S = Weak.Pin()) S->M->Flow->ToTitle(); }));
 	M->UI->Open(Shell(M->UI, TEXT("CALICHE MOTOR SERVICE  /  CLOSING SHEET"), Col(Rows), 880));
-	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed);
+	UE_LOG(LogTemp, Display, TEXT("S47 Midnight closing sheet: night=%d customers=%d returned=%d work=%d missing=%d passed=%d sales=%d net=%d quota=%d fleetLoss=%d stockLoss=%d falseRefusals=%d"), Night, Counter->Completed(), Counter->EscapedAliens(), Station->WorkDone(), bCaught, bPassed, Counter->SalesCents(), NetTill(), Counter->QuotaCents(), PlateLoss, Counter->StockLossCents(), Counter->WrongRefusals());
 }
 
 void FS47MidnightShift::Step(double Dt)

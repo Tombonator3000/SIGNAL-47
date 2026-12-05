@@ -164,6 +164,16 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		return false;
 	};
+	auto CheckMapPacket = [&]() {
+		if (LastPacket == S->Counter->Completed() || !ClickChoice(A::InspectPacket)) return false;
+		LastPacket=S->Counter->Completed(); ++PacketsChecked;
+		if (!S->Counter->LatestDetail().Contains(TEXT("PAID AT PUMP")))
+		{
+			if (!ClickChoice(A::HoldPacket)) Fail(TEXT("The unreceipted packet could not be held"));
+			else ++PacketsHeld;
+		}
+		return true;
+	};
 	auto Use = [&](const TCHAR* Mark, const TCHAR* Expected = TEXT("")) {
 		if (LastMark != FName(Mark))
 		{
@@ -200,6 +210,11 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		case 3:
 			DinerTicket = S->Counter->Completed();
+			if (CheckMapPacket())
+			{
+				if (!Click(TEXT("Back to driver"))) Fail(TEXT("Could not return from the packet receipt to the diner interview"));
+				return;
+			}
 			if (DinerTicket < 2 || DinerTicket > 4 || !Click(TEXT("Ask about the Mesa Diner shift"))
 				|| !S->Counter->LatestDetail().Contains(TEXT("April tenth")) || Click(TEXT("Show the April 10 clipping"))
 				|| Click(TEXT("File the grill claim and refuse sale")) || !Click(TEXT("Step away")))
@@ -608,16 +623,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			break;
 		}
 		default:
-			if ((Mind || Wire) && LastPacket != S->Counter->Completed() && ClickChoice(A::InspectPacket))
-			{
-				LastPacket = S->Counter->Completed(); ++PacketsChecked;
-				if (!S->Counter->LatestDetail().Contains(TEXT("PAID AT PUMP")))
-				{
-					if (!ClickChoice(A::HoldPacket)) { Fail(TEXT("The unreceipted packet could not be held")); return; }
-					++PacketsHeld;
-				}
-			}
-			else if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
+			if ((Mind || Wire || DinerNight) && CheckMapPacket()) break;
+			if (Intervention && !ScannedGoods && S->Counter->Completed() == 0)
 			{
 				M->UI->Close(); ActionStep = 7;
 			}
@@ -638,7 +645,7 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 		}
 		break;
 	case Stage::Pump:
-		if ((Intervention || WrongCustomer || Wire) && PlateStep < 5)
+		if ((Intervention || WrongCustomer || Wire || DinerNight) && PlateStep < 5)
 		{
 			if (PlateStep == 0)
 			{
@@ -862,6 +869,8 @@ void S47MidnightTest::Step(US47Main* M, double Dt)
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight shop stock: %d items picked up. %s"), S->Station->RetailSalesForTest(),*S->Station->EventsReport());
 		if (DinerNight)
 		{
+			if (PacketsChecked!=2 || PacketsHeld!=1 || !S->bFleetPosted || S->PlateLoss || S->Counter->StockLossCents())
+			{ Fail(TEXT("Signed diner shift left an unaudited fleet charge, unpaid map or wrongful service credit")); return; }
 			if (DinerStep != 11 || !S->Counter->EndReport().Contains(TEXT("April 10 incident filed")) || S->Counter->EscapedAliens())
 			{ Fail(TEXT("Diner refusal failed to reach the closing sheet or admitted the visitor")); return; }
 			UE_LOG(LogTemp,Display,TEXT("S47 Midnight verified: shift two clipping read in person, Mesa grill claim challenged, dated refusal filed"));
