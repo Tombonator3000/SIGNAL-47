@@ -5408,14 +5408,19 @@ bool FS47FreeformSession::SleepWalkTo(const FVector& Bed,double Clock)
  FVector2D Spot;bool bSpot=false;
  for(const double X:{-5.45,-5.15,-4.85})if(Free(FVector2D(X,5.70),Body)){Spot=FVector2D(X,5.70);bSpot=true;break;}
  if(!bSpot){UE_LOG(LogTemp,Display,TEXT("S47: body: no sleepwalk, no free spot inside the hall door (a plain broken rest)"));return false;}
- // the prints: back toward the bed if that way is open floor for the length of the track, else straight in from the door
+ // the prints: back toward the bed if that way is open floor for the whole track, else straight in from the door; either way every
+ // print of the track (and a step past the spot toward the door) is on the hall's floor and clear of colliders, the straight track
+ // shortened until it is (no shorter than .8 m, enough for four prints: else no sleepwalk)
+ const auto TrackFree=[&](const FVector2D& Dir,double Len){if(!Free(Spot-Dir*.15,.12))return false;for(double D=.1;D<=Len-.15+.01;D+=.1)if(!Free(Spot+Dir*D,.12))return false;return true;};
  FVector2D In=Spot-DoorMid;if(!In.Normalize())In=FVector2D(1,0);
  FVector2D ToBed(Bed.X-Spot.X,Bed.Z-Spot.Y);
- bool bBedWay=ToBed.Normalize();
- for(double D=.2;bBedWay&&D<=S47SaroDisturbed::SleepWalkPrintsM+.01;D+=.2)bBedWay&=Free(Spot+ToBed*D,.12);
+ const bool bBedWay=ToBed.Normalize()&&TrackFree(ToBed,S47SaroDisturbed::SleepWalkPrintsM);
+ double TrackM=S47SaroDisturbed::SleepWalkPrintsM;
+ if(!bBedWay)while(TrackM>=.8&&!TrackFree(In,TrackM))TrackM-=.2;
+ if(TrackM<.8){UE_LOG(LogTemp,Display,TEXT("S47: body: no sleepwalk, no free floor in the hall for the prints (a plain broken rest)"));return false;}
  const FVector2D Dir=bBedWay?ToBed:In;
  const FVector Seat(Spot.X,FloorY,Spot.Y);
- if(!Moved->LayPrintsAt(Seat,Seat+FVector(Dir.X,0,Dir.Y),S47SaroDisturbed::SleepWalkPrintsM,S47SaroDisturbed::SleepWalkPrints,FS47SaroMoved::ERoom::Corridor))
+ if(!Moved->LayPrintsAt(Seat,Seat+FVector(Dir.X,0,Dir.Y),TrackM,S47SaroDisturbed::SleepWalkPrints,FS47SaroMoved::ERoom::Corridor,true))
  {
   UE_LOG(LogTemp,Display,TEXT("S47: body: no sleepwalk, the room's prints could not be laid tonight (a plain broken rest)"));
   return false;
