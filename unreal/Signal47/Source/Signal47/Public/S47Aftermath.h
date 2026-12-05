@@ -177,7 +177,20 @@ public:
  // F10: the clocks as a test sets them (negative: left as they are)
  void BodyDevSet(double NearClock,double CoffeeTill,double Slept){if(NearClock>=0)NearShakeAt=NearClock;if(CoffeeTill>=0)CoffeeUntil=CoffeeTill;if(Slept>=0){SleptAt=Slept;bLegacyHands=false;}}
  double TakenClock() const{return LastTaken;}
+ // ---- N-87 (s47.body.WatchSlow) ----
+ // From 18:00 of the night after a taking, for two nights, the watch on the screen loses a minute an hour (12 at most); the real clock,
+ // the OPS clock, the printer and the radio stay right. Sitting at OPS for LogOnSeconds sets it (WatchSetAt, saved "watchSet").
+ static bool WatchSlowOn();
+ static constexpr int32 WatchMost=12,WatchNights=2;
+ static constexpr double WatchFromHour=18.;
+ static int32 WatchSlowMinutes(double TakenClock,double Clock,double SetAt,bool bOn=true);
+ static FString WatchLine(int32 Slow);
+ int32 WatchSlowNow() const;
+ bool DevWatchSlow();
+ FString WatchReadout() const;
 private:
+ double WatchSetAt=0,WatchSit=0;
+ void StepWatch(double Dt,double Clock);
  double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0,GazeLoadAt=0; // N-62: the gaze records looked at so far, and the load (FPlatformTime)
  FString ShakeWhy;
  // a save from before N-62 with a taking in it (lastTaken, no sleptAt): slept since (SleptAt just past it), and saved as it came

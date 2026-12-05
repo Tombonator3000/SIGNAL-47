@@ -1353,6 +1353,13 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   const bool bJump=F->Aftermath->DevPlaceGap();
   Tell(bJump,FString::Printf(TEXT("%s (%s)"),bJump?TEXT("Minutes gone here. Log on to OPS to see the clock it stopped at."):TEXT("Nothing"),*F->Aftermath->PlaceReadout()),8);
  });
+ // N-87 (s47.body.WatchSlow): the watch on the screen loses minutes after a taking
+ E.AddFreeform(G,TEXT("Body: the watch slow (s47.body.WatchSlow)"),TEXT("1 the two nights after a taking, from 18:00, the watch on the screen loses a minute an hour (12 at most) and six seconds at OPS sets it; 0 shows the real clock. Pressing this makes it slow now if no taking is live. Real run: Taken: waking in town, rest to 22:00 next evening, read the watch against the OPS clock, sit at OPS"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  const bool bSlow=F->Aftermath->DevWatchSlow();
+  Tell(bSlow,FString::Printf(TEXT("%s (%s)"),bSlow?TEXT("Body: the watch is slow now. Sit at OPS for six seconds to set it."):TEXT("Nothing"),*F->Aftermath->WatchReadout()),8);
+ });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
  const auto Say=[this](const TCHAR* Text){Tell(true,Text,8);};

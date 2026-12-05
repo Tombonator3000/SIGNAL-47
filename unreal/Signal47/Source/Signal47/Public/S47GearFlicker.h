@@ -66,6 +66,8 @@ public:
 	static double WordLoss(double Level);
 	/** "HH:MM" moved by some minutes, the day wrapped; anything else back as it was. */
 	static FString ShiftClock(const FString& Real, int32 Minutes);
+	/** N-87 (s47.body.WatchSlow): the watch Slow minutes behind, one more when that would show :47; Slow 0 is the real clock. */
+	static FString SlowShown(const FString& Real, int32 Slow);
 
 	// ---------- the ordinary causes (tested) ----------
 	/** A loose contact: how much the lamp flickers for a contact this bad, at this pace on foot (m/s). Walking shakes it. */
