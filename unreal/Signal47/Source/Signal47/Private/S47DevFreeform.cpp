@@ -1133,6 +1133,12 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
   const int32 Now=S47FxLift::Flip(TEXT("s47.body.SelfSource"));
   Tell(Now>=0,Now>0?FString(TEXT("Self source ON: the two nights after a taking the gear reads the player.")):FString(TEXT("Self source OFF: the gear reads only what is out there.")));
  });
+ // N-72: the dark after, on the yard at night
+ E.AddFreeform(G,TEXT("Body: the dark after on / off (s47.body.DarkAfter)"),TEXT("1 the three nights after a taking the dark outside without a lamp brings heavy breath, the dark edge and a narrower view, and the breath is heard a few metres off; the lamp or SARO calms it; 0 as before. Use Taken: waking in town, rest to the next evening, step out on the yard and switch the lamp off"),[this]
+ {
+  const int32 Now=S47FxLift::Flip(TEXT("s47.body.DarkAfter"));
+  Tell(Now>=0,Now>0?FString(TEXT("Dark after ON: the nights after a taking the dark outside is hard to bear.")):FString(TEXT("Dark after OFF: the dark outside is a small unease only.")));
+ });
  // What has no line of its own, and why: said here rather than left out.
  static const TCHAR* const Not=TEXT("No line of their own, and why");
  const auto Say=[this](const TCHAR* Text){Tell(true,Text,8);};
