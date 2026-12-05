@@ -7,6 +7,7 @@
 #include "S47Main.h"
 #include "S47TrailCamera.h"
 #include "S47DreadBlink.h"
+#include "S47TruckVisited.h"
 #include "S47TakenPrint.h"
 #include "S47GateLight.h"
 #include "S47Legs.h"
@@ -52,6 +53,13 @@ void FS47DevFreeform::AddDread(FS47DevEvents& E)
   const bool bOk=B&&FS47DreadBlink::On();
   if(bOk)FS47DreadBlink::Near(M,FS47DreadBlink::EWhy::Forced);
   Tell(bOk,bOk?FString(TEXT("the black moment comes a second after the menu is shut")):FString(TEXT("no Freeform game, or s47.dread.Blink is 0")));
+ });
+ // TRUCK-VISITED-20261205 (N-20, s47.dread.TruckVisited): forced for pictures (the night, the hour, the draw, the distance and the unseen time aside)
+ E.AddFreeform(Group,TEXT("Dread: the truck has had a visit"),TEXT("the parked truck now: headlights on, the radio on a carrier, turned toward tonight's Hive place if clear; the first key turn fails; log 'S47: truck visited'"),[this]
+ {
+  FString Out;
+  const bool bOk=S47TruckVisited::Force(M,Out);
+  Tell(bOk,bOk?FString::Printf(TEXT("FORCED: %s"),*Out):Out);
  });
  // PRINT-TAKEN-20261205 (s47.dread.PrintTaken): forced for pictures (any night or hour, away or not); it lies at the rock at once
  E.AddFreeform(Group,TEXT("Dread: a print off the wall now"),TEXT("one pinned print (SEEN first) comes down, a pale square and its pin left; it lies face down in the ring at Saucer Rock at once; log 'S47: print taken'"),[this]
