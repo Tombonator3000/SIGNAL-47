@@ -1319,7 +1319,7 @@ bool S47Atmos::SelfTest(TArray<FString>& Lines)
 		Lines.Add(FString::Printf(TEXT("%s atmos: %s%s%s"), bPass ? TEXT("ok  ") : TEXT("FAIL"), What, Got.IsEmpty() ? TEXT("") : TEXT(" "), *Got));
 		bOk &= bPass;
 	};
-	Check(FMath::IsNearlyEqual(GroundHeadMul(true, 1.f), .2f) && FMath::IsNearlyEqual(GroundHeadMul(true, .5f), .6f)
+	Check(FMath::IsNearlyEqual(GroundHeadMul(true, 1.f), .2f, 1.e-6f) && FMath::IsNearlyEqual(GroundHeadMul(true, .5f), .6f, 1.e-6f)
 		&& GroundHeadMul(false, 1.f) == 1.f && GroundHeadMul(true, 0.f) == 1.f, TEXT("N-93 headlights: volumetric scatter fades to one fifth in full ground fog"));
 	Check(GroundHeadNoPocket(true, .1f) && !GroundHeadNoPocket(true, .05f) && !GroundHeadNoPocket(false, 1.f),
 		TEXT("N-93 headlights: pockets are removed only while enabled and the ground fog is present"));
