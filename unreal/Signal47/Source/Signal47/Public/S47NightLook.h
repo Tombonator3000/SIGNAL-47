@@ -19,6 +19,9 @@ class AS47Web;
 // Each 0: exactly as before (nothing spawned, or the volume disabled with its entries removed). All three default 1.
 namespace S47NightLook
 {
+	/** N-85: the eyes' scar now, 0 to 1 (s47.body.LightEyes). */
+	SIGNAL47_API double ScarNow();
+
 	/** The night's share, 0 by day to 1 in full dark, from the lighting's daylight (as the haze and the pockets: .45 to .05). */
 	SIGNAL47_API double NightOf(double Daylight);
 
