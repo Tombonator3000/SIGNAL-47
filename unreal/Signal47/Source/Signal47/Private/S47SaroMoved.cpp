@@ -751,7 +751,7 @@ bool FS47SaroMoved::TurnChairUnseen(int32 C)
  return true;
 }
 
-bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
+bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM,int32 Most,ERoom InRoom)
 {
  if(!On()||!Live()||Kind!=EKind::None)return false;
  CacheScene();
@@ -760,14 +760,16 @@ bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
  if(!Dir.Normalize())Dir=FVector2D(0,-1);
  const FVector2D Side(-Dir.Y,Dir.X);
  // From under the desk to the seat and a step past it, small and close together: someone stood where the player's feet were.
- const FVector2D From=FVector2D(Seat.X,Seat.Z)+Dir*.75,To=FVector2D(Seat.X,Seat.Z)-Dir*.15;
+ const double Back=FMath::Clamp(LongM,.3,3.)-.15; // (.75 by default: the night operator's)
+ const FVector2D From=FVector2D(Seat.X,Seat.Z)+Dir*Back,To=FVector2D(Seat.X,Seat.Z)-Dir*.15;
  const double Len=FVector2D::Distance(From,To);
  const int32 Seed=M->Freeform->Seed(),N=FS47FreeformSession::NightOf(M->Freeform->Clock());
  FRandomStream Rs(int32(uint32(Seed)*2654435761U^uint32(N)*40503U^0x4C49U)&0x7fffffff);
  Prints.Reset();
  const double Heading=FMath::Atan2(-Dir.X,-Dir.Y);
  bool bLeft=Rs.FRand()<.5f;
- for(double D=.05;D<=Len&&Prints.Num()<7;D+=Rs.FRandRange(.17f,.23f))
+ const int32 Cap=FMath::Clamp(Most,4,int32(MaxPrints));
+ for(double D=.05;D<=Len&&Prints.Num()<Cap;D+=Rs.FRandRange(.17f,.23f))
  {
   const FVector2D Foot=From+(To-From)*(D/Len)+Side*((bLeft?1.:-1.)*Rs.FRandRange(.05f,.075f));
   FPrint P;P.At=FVector(Foot.X,Seat.Y+.004,Foot.Y);
@@ -777,10 +779,10 @@ bool FS47SaroMoved::LayPrintsAt(const FVector& Seat,const FVector& Toward)
  }
  if(Prints.Num()<4){Prints.Reset();return false;}
  const double Clock=M->Freeform->Clock();
- Place(EKind::Prints,int32(ERoom::Control),N);
+ Place(EKind::Prints,int32(InRoom<ERoom::Num?InRoom:ERoom::Control),N);
  if(Kind!=EKind::Prints)return false;
  bAfter=true;Until=S47SaroDisturbed::RestoreAt(Clock);
- UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %d prints under the desk where the player sat, put back from %s"),Prints.Num(),*S47SaroMovedLocal::ClockOf(Until));
+ UE_LOG(LogS47SaroMoved,Display,TEXT("S47: saro moved: %d prints %s, put back from %s"),Prints.Num(),Room==ERoom::Control?TEXT("under the desk where the player sat"):TEXT("in the hall, to the door"),*S47SaroMovedLocal::ClockOf(Until));
  M->RequestAutosave();
  return true;
 }

@@ -71,6 +71,19 @@ namespace S47SaroDisturbed
  SIGNAL47_API bool EchoWakeOn();
  SIGNAL47_API double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk);
 
+ // N-86 (s47.body.SleepWalk): once per taking, on one of the three nights after it, from week 2, a rest at the station is broken
+ // between 02:30 and 04:00: the player stands inside the visitor entrance in the hall, facing out, the lamp off, and their own bare
+ // prints run back from the door toward where they lay (FS47SaroMoved::LayPrintsAt, put back by the next evening). Never in the rest
+ // N-82's echo wake falls in (that one wins), never with N-33's lamp. Saved as the session's "walkNight".
+ constexpr double SleepWalkFromS=2.5*3600.,SleepWalkUntilS=4.*3600.,SleepWalkMinAsleepS=1800.,SleepWalkPrintsM=1.8;
+ constexpr int32 SleepWalkPrints=9;
+ constexpr uint32 SaltSleepWalk=0x534c5741u;
+ SIGNAL47_API bool SleepWalkOn();
+ // Pure and seeded: the wake's seconds after midnight (SleepWalkFromS to SleepWalkUntilS) for a rest in the small hours of Night
+ // (FS47FreeformSession::NightOf), or -1: the switch at 0, no taking (TakenOn 0), Night not TakenOn+1 to +3, Week under 2, or already
+ // walked for this taking (LastWalkNight after TakenOn; a new taking clears it).
+ SIGNAL47_API double SleepWalkDue(int32 Seed,int32 Night,int32 TakenOn,int32 Week,int32 LastWalkNight);
+
  // F10 "Disturbed SARO now": one owed tonight past the rarity, laid at once in a room the player is out of and not looking at, or as soon
  // as one is. What is said back.
  SIGNAL47_API FString DevNow(US47Main* M);

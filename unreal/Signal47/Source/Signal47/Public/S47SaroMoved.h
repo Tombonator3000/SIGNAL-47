@@ -111,12 +111,15 @@ public:
  // The floor under console chair C (three-space metres): false when the chairs were not found.
  bool ConsoleChairFloor(int32 C,FVector& Out);
  // A short track of bare prints in the dust from under the desk (Toward, level) to Seat, where the player sat, in the dark.
- bool LayPrintsAt(const FVector& Seat,const FVector& Toward);
+ // N-86 (s47.body.SleepWalk): LongM, Most and InRoom lay a longer track elsewhere (the player's own, from the bed toward the hall door);
+ // the defaults are the night operator's track exactly.
+ bool LayPrintsAt(const FVector& Seat,const FVector& Toward,double LongM=.9,int32 Most=7,ERoom InRoom=ERoom::Control);
 
  // Read (tests, the log).
  EKind PlacedKind() const{return Kind;}
  int32 PlacedNight() const{return Night;}
  bool PlacedSeen() const{return bSeen;}
+ int32 PrintCount() const{return Kind==EKind::Prints?Prints.Num():0;} // N-86 (the log)
  const TArray<int32>& DoneNights() const{return Done;}
  bool PlacedAfter() const{return bAfter;}
  double PlacedUntil() const{return Until;}

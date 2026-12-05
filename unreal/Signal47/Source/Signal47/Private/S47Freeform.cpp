@@ -90,6 +90,7 @@
 #include "S47NightTally.h"
 #include "S47FarmNight.h"
 #include "S47IndoorDread.h"
+#include "S47SaroMoved.h"
 #include "S47FarmHouse.h"
 #include "SS47TapeScope.h"
 #include "S47FreeformTerminal.h"
@@ -369,7 +370,7 @@ void FS47FreeformSession::Begin(const S47J::FObj& Saved,bool bLethal,bool bOneNi
   // Older saves have no review behind them: nothing is charged for weeks already played.
   ReviewWeek=FMath::Max(0,SafeInt(Saved,TEXT("reviewWeek"),-1));Carried=FMath::Clamp(SafeInt(Saved,TEXT("carried")),0,int32(ArrearsCap));StandbyTotal=FMath::Max(0,SafeInt(Saved,TEXT("standbyPaid")));
   SideWeek=FMath::Max(0,SafeInt(Saved,TEXT("sideWeek")));SidePaid=FMath::Clamp(SafeInt(Saved,TEXT("sidePaid")),0,FMath::Max(int32(SideCap),int32(SideCapLead)));OddDay=FMath::Max(0,SafeInt(Saved,TEXT("oddDay")));OddPaid=FMath::Clamp(SafeInt(Saved,TEXT("oddPaid")),0,int32(OddCap));Repairs=FMath::Clamp(SafeInt(Saved,TEXT("repairs")),0,int32(RepairCap));TakenRep=FMath::Clamp(SafeInt(Saved,TEXT("takenRepairs")),0,Repairs);TakenRepWhat=TakenRep>0?S47J::Str(Saved,TEXT("takenRepairWhat")).Left(40):FString(); // T16-POWER-20261124
-  WokenNight=FMath::Max(0,SafeInt(Saved,TEXT("wokenNight")));RousedNight=FMath::Max(0,SafeInt(Saved,TEXT("rousedNight")));LampUsedLast=FMath::Max(0,SafeInt(Saved,TEXT("lampUsedNight")));FloorWokeNight=FMath::Max(0,SafeInt(Saved,TEXT("floorWokeNight"))); // FLOOR-SLEEP-20261117 (review): a Continue the same night is not woken for the floor twice
+  WokenNight=FMath::Max(0,SafeInt(Saved,TEXT("wokenNight")));RousedNight=FMath::Max(0,SafeInt(Saved,TEXT("rousedNight")));LampUsedLast=FMath::Max(0,SafeInt(Saved,TEXT("lampUsedNight")));SleepWalkNight=FMath::Max(0,SafeInt(Saved,TEXT("walkNight"))); /* N-86: once per taking across a Continue */ FloorWokeNight=FMath::Max(0,SafeInt(Saved,TEXT("floorWokeNight"))); // FLOOR-SLEEP-20261117 (review): a Continue the same night is not woken for the floor twice
   if(!FMath::IsFinite(WorldClock)) {bActive=false;return;}
   DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600)/SecondsPerDay))+1);
   if(!Saved->HasField(TEXT("reviewWeek")))ReviewWeek=(DayNumber-1)/7;
@@ -5261,13 +5262,31 @@ bool FS47FreeformSession::WaitUntil(double Target)
  // N-82 (s47.body.WakeAtMinute): the night after a taking, a rest at the station or on the cot ends 150 game-seconds before the minute they were taken;
  // the night's own wakes and a beat that come earlier win (they are asked up to it only)
  const double EchoW=Aftermath.IsValid()&&Tutorial==0&&M&&M->Flow&&(!M->Flow->bDevRun||bTestWake||bTestRules)?S47SaroDisturbed::EchoWakeAt(Aftermath->EchoDue(),WorldClock,Until,RestPlace!=ERest::Motel):-1.;
- const double Lim=EchoW>=0?EchoW:Until;
+ const double EchoLim=EchoW>=0?EchoW:Until;
+ // N-86 (s47.body.SleepWalk): once per taking, a rest at the station through 02:30 to 04:00 of nights +1 to +3 (from week 2) ends at the
+ // hall door. Never in a rest N-82's echo wake falls in (that one wins), only after half an hour asleep, and only when the room's prints
+ // may be laid tonight (one thing of the room at a time: FS47SaroMoved). The night's own wakes and a beat that come earlier win, as for N-82.
+ double WalkW=-1;
+ if(S47SaroDisturbed::SleepWalkOn()&&EchoW<0&&RestPlace==ERest::Station&&Tutorial==0&&M&&M->Flow&&M->Player&&M->World&&M->World->Area==TEXT("saro")
+  &&(bDevSleepWalk||!M->Flow->bDevRun||bTestWake||bTestRules)&&FS47SaroMoved::On()&&IndoorDread&&IndoorDread->Moved()&&IndoorDread->Moved()->PlacedKind()==FS47SaroMoved::EKind::None)
+ {
+  const int32 TakenN=Aftermath.IsValid()?Aftermath->TakenOn():0;
+  for(double Midnight=FMath::FloorToDouble(WorldClock/SecondsPerDay)*SecondsPerDay;Midnight<EchoLim&&WalkW<0;Midnight+=SecondsPerDay)
+  {
+   const int32 Night=NightOf(Midnight+3*3600.);
+   // (the F10 line: the same seeded minute, as if a taking had been the night before in week 2)
+   const double At=bDevSleepWalk?S47SaroDisturbed::SleepWalkDue(S47NightTally::Seed(JobSeed),Night,Night-1,2,0):S47SaroDisturbed::SleepWalkDue(S47NightTally::Seed(JobSeed),Night,TakenN,FS47SaroMoved::WeekOf(Night),SleepWalkNight);
+   if(At>=0&&Midnight+At>=WorldClock+S47SaroDisturbed::SleepWalkMinAsleepS&&Midnight+At<EchoLim)WalkW=Midnight+At;
+  }
+ }
+ const double Lim=WalkW>=0?WalkW:EchoLim;
  double BeatAt=-1;FString BeatId;const bool bBeat=BeatWakeBefore(Lim,BeatAt,BeatId);
  double WokenAt=0;bool bWoken=WakeBefore(bBeat?BeatAt:Lim,WokenAt);
  const bool bForBeat=!bWoken&&bBeat;
  const bool bForEcho=!bWoken&&!bBeat&&EchoW>=0;
- const bool bForStory=!bWoken&&!bBeat&&!bForEcho&&bStory;
- if(bForBeat||bForEcho||bForStory){bWoken=true;WokenAt=bForBeat?BeatAt:bForEcho?EchoW:Planned.WakeAt;}
+ const bool bForWalk=!bWoken&&!bBeat&&!bForEcho&&WalkW>=0;
+ const bool bForStory=!bWoken&&!bBeat&&!bForEcho&&!bForWalk&&bStory;
+ if(bForBeat||bForEcho||bForWalk||bForStory){bWoken=true;WokenAt=bForBeat?BeatAt:bForEcho?EchoW:bForWalk?WalkW:Planned.WakeAt;}
  // Standby: mains and heating with nobody on shift. What is not there is waived.
  int32 Standby=0;
  if(RulesLive()&&Tutorial==0&&RestPlace==ERest::Station){Standby=FMath::Min(Cash,StandbyFor((bWoken?WokenAt:Target)-WorldClock));Cash-=Standby;StandbyTotal+=Standby;LastStandby=Standby;LastStandbyClock=-1e9;} // the clock is set at the wake, below
@@ -5276,12 +5295,14 @@ bool FS47FreeformSession::WaitUntil(double Target)
  WorldClock=bWoken?WokenAt:Target;if(LastStandby>0&&LastStandbyClock<-1e8)LastStandbyClock=WorldClock;DayNumber=FMath::Max(1,int32(FMath::FloorToDouble((WorldClock-8*3600.)/SecondsPerDay))+1);AddDay(DayNumber);LapseUntakenCards();Settle=0;bAudioPlaying=false;
  // FATIGUE-20261108: the rest was sleep, where it was had (a cot sleeps worst)
  if(Fatigue)Fatigue->Slept(WorldClock-SleptFrom,RestPlace==ERest::Motel?FS47Fatigue::EBed::Motel:RestPlace==ERest::Field?FS47Fatigue::EBed::Cot:FS47Fatigue::EBed::Station);
+ // N-86: up and to the hall door before the room's owed things are laid (the prints are this night's one); nothing moved: a plain broken rest
+ const bool bWalk=bForWalk&&M&&M->Player&&SleepWalkTo(FVector(M->Player->Pos.X,M->Player->FloorY,M->Player->Pos.Z),WorldClock);
  if(IndoorDread)IndoorDread->Slept(WorldClock-SleptFrom); // HORROR-IDEAS-20261106-10: what a taking left may come in the sleep (FS47TakenGlimpse)
  // PT160-DARK-20261121 (playtest d160: the lamp died at 22:43 on night 1 and was still dead in night 2's cut, after hours of rest at the
  // station): a rest of half an hour or more at the station with current leaves the lamp off and full, from the hall dresser's charger
   // N-33 (s47.dread.LampUsed): from week 2, the night of a visit or a taking or the next: someone had it in the night
  bool bLampUsed=false;
- if(S47SaroDisturbed::LampUsedOn()&&RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->bDrains)
+ if(!bWalk&&S47SaroDisturbed::LampUsedOn()&&RestPlace==ERest::Station&&WorldClock-SleptFrom>=1800&&HasPower()&&M&&M->Night&&M->Night->Flashlight&&M->Night->Flashlight->bHave&&M->Night->Flashlight->bDrains)
  {
   const int32 RestNight=NightOf(SleptFrom);
   // the night of the visit or of the taking, either one by itself (a visit or a taking on this night or the one before)
@@ -5298,7 +5319,7 @@ bool FS47FreeformSession::WaitUntil(double Target)
  {
   FS47Flashlight& Lamp=*M->Night->Flashlight;Lamp.bOn=false;Lamp.Charge(1);
   UE_LOG(LogTemp,Display,TEXT("S47: flashlight charged on the station's charger through a rest of %.0f min"),(WorldClock-SleptFrom)/60.);
-  if(M->UI)M->UI->Toast(TEXT("The flashlight sat on the hall dresser's charger while you rested: it is full again."),4);
+  if(M->UI&&!bWalk)M->UI->Toast(TEXT("The flashlight sat on the hall dresser's charger while you rested: it is full again."),4); // (N-86: the door's words, not the charger's)
  }
  // Settle unsampled time before any save request, even while the confirmation
  // screen is still modal. No large Dt is passed through observing work.
@@ -5334,6 +5355,12 @@ bool FS47FreeformSession::WaitUntil(double Target)
    UE_LOG(LogTemp,Display,TEXT("S47: body: woken at the minute (night %d, %02d:%02d)"),NightOf(WorldClock),EchoSecs/3600,((EchoSecs/60)%60)==47?48:(EchoSecs/60)%60);
    Changed(Feedback);return true;
   }
+  if(bWalk)
+  {
+   Feedback=TEXT("You are standing at the hall door. Your feet are cold, and you do not remember getting up.");
+   if(M&&M->UI)M->UI->Toast(Feedback,7);
+   Changed(Feedback);return true;
+  }
   if(bForStory)
   {
    Feedback=TEXT("Dale: Up. Check your next lead.");
@@ -5353,6 +5380,57 @@ bool FS47FreeformSession::WaitUntil(double Target)
   Changed(Feedback);return true;
  }
  Feedback=(Standby>0?FString::Printf(TEXT("Waiting ended. Standby $%d. "),Standby):FString(TEXT("Waiting ended. ")))+TEXT("Unfinished work and originals are retained. ")+NextAction();Changed(Feedback);return true;
+}
+// N-86 (s47.body.SleepWalk): the player is put down inside SARO's visitor entrance, in the hall, facing out, the lamp off, and their own
+// bare prints run from the door back toward where they lay (FS47SaroMoved::LayPrintsAt, the same prints as the room's, put back by the
+// next evening). Only onto a known spot on the hall's side of the door (where the restroom visitor walks in, S47SaroToilet's InsideExit,
+// or a step further in), inside the hall's own zones and clear of every collider: never through a wall, never into the door's leaf.
+// The prints are laid first; if they cannot be (something else of the room stands tonight) nobody moves.
+bool FS47FreeformSession::SleepWalkTo(const FVector& Bed,double Clock)
+{
+ FS47SaroMoved* Moved=IndoorDread?IndoorDread->Moved():nullptr;
+ if(!Moved||!M||!M->Player||!M->Web||!M->World||M->World->Area!=TEXT("saro"))return false;
+ AS47Web& W=*M->Web;
+ const FVector2D DoorMid(-6.05,5.70); // the visitor entrance's leaf (scene metres), the restroom visitor's way in
+ const double FloorY=M->Player->FloorY;
+ const FS47Area Hall=W.Rect(TEXT("annex.zone.corridor")),Doorway=W.Rect(TEXT("annex.zone.exitDoor"));
+ const auto Free=[&](const FVector2D& P,double R)
+ {
+  if(!Hall.Contains(P.X,P.Y)&&!Doorway.Contains(P.X,P.Y))return false; // inside the hall's own floor, never the yard
+  for(const FS47Rect& C:W.Colliders())
+  {
+   if(!C.bEnabled||FloorY<C.MinY||FloorY>C.MaxY)continue;
+   if(P.X+R>C.MinX&&P.X-R<C.MaxX&&P.Y+R>C.MinZ&&P.Y-R<C.MaxZ)return false;
+  }
+  return true;
+ };
+ const double Body=M->Player->Radius+.05;
+ FVector2D Spot;bool bSpot=false;
+ for(const double X:{-5.45,-5.15,-4.85})if(Free(FVector2D(X,5.70),Body)){Spot=FVector2D(X,5.70);bSpot=true;break;}
+ if(!bSpot){UE_LOG(LogTemp,Display,TEXT("S47: body: no sleepwalk, no free spot inside the hall door (a plain broken rest)"));return false;}
+ // the prints: back toward the bed if that way is open floor for the length of the track, else straight in from the door
+ FVector2D In=Spot-DoorMid;if(!In.Normalize())In=FVector2D(1,0);
+ FVector2D ToBed(Bed.X-Spot.X,Bed.Z-Spot.Y);
+ bool bBedWay=ToBed.Normalize();
+ for(double D=.2;bBedWay&&D<=S47SaroDisturbed::SleepWalkPrintsM+.01;D+=.2)bBedWay&=Free(Spot+ToBed*D,.12);
+ const FVector2D Dir=bBedWay?ToBed:In;
+ const FVector Seat(Spot.X,FloorY,Spot.Y);
+ if(!Moved->LayPrintsAt(Seat,Seat+FVector(Dir.X,0,Dir.Y),S47SaroDisturbed::SleepWalkPrintsM,S47SaroDisturbed::SleepWalkPrints,FS47SaroMoved::ERoom::Corridor))
+ {
+  UE_LOG(LogTemp,Display,TEXT("S47: body: no sleepwalk, the room's prints could not be laid tonight (a plain broken rest)"));
+  return false;
+ }
+ const FVector2D Out=DoorMid-Spot;
+ M->Player->Place(Spot.X,Spot.Y,FMath::Atan2(-Out.X,-Out.Y));
+ const double Pushed=FVector2D::Distance(FVector2D(M->Player->Pos.X,M->Player->Pos.Z),Spot);
+ if(M->Night&&M->Night->Flashlight)M->Night->Flashlight->bOn=false;
+ const int32 Night=NightOf(Clock),Secs=int32(FMath::Fmod(Clock,SecondsPerDay));
+ if(!bDevSleepWalk)SleepWalkNight=Night;
+ bDevSleepWalk=false;
+ UE_LOG(LogTemp,Display,TEXT("S47: body: sleepwalked to the hall door (night %d, %02d:%02d, prints %d, from the %s%s)"),Night,Secs/3600,((Secs/60)%60)==47?48:(Secs/60)%60,
+  Moved->PrintCount(),bBedWay?TEXT("bed's way"):TEXT("door straight in"),Pushed>.05?TEXT(", nudged clear"):TEXT(""));
+ M->RequestAutosave();
+ return true;
 }
 void FS47FreeformSession::OpenWaitConfirmation(double Target)
 {
@@ -7612,7 +7690,7 @@ const TSet<FString>& FS47FreeformSession::ListedSaveKeys()
 TSet<FString>& FS47FreeformSession::KnownSaveKeys(){static TSet<FString> Known=ListedSaveKeys();return Known;}
 S47J::FObj FS47FreeformSession::Save()const
 {
- auto O=S47J::New();if(bStationLocked)S47J::Set(O,TEXT("stationLocked"),true);if(bFirstShiftInside)S47J::Set(O,TEXT("firstShiftInside"),true);if(bMailboxStart)S47J::Set(O,TEXT("mailboxStart"),true);if(DriveCheckDay>0&&DriveCheckAt<0){auto Drive=S47J::New();S47J::Set(Drive,TEXT("day"),DriveCheckDay);S47J::Set(Drive,TEXT("tone"),DriveCheckTone);S47J::Set(Drive,TEXT("result"),DriveCheckResult);S47J::Set(O,TEXT("driveCheck"),Drive);}S47J::Set(O,TEXT("fieldFocus"),FieldFocus);S47J::Set(O,TEXT("tutorial"),Tutorial);S47J::Set(O,TEXT("tutorialJobId"),TutorialJobId);S47J::Set(O,TEXT("jobSeed"),JobSeed);if(S47AlienAgenda::On())S47J::Set(O,TEXT("agendaTrail"),FString(S47AlienAgenda::TrailName(S47AlienAgenda::TrailOf(JobSeed))));S47J::Set(O,TEXT("serviceGuide"),ServiceGuide);S47J::Set(O,TEXT("guideServiceBaseline"),GuideServiceBaseline);S47J::Set(O,TEXT("guideSupplyBaseline"),GuideSupplyBaseline);S47J::Set(O,TEXT("guideSupply"),bGuideSupply);S47J::Set(O,TEXT("guideFocus"),bGuideFocus);S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("clock"),WorldClock);if(WokenNight>0)S47J::Set(O,TEXT("wokenNight"),WokenNight);if(RousedNight>0)S47J::Set(O,TEXT("rousedNight"),RousedNight);if(LampUsedLast>0)S47J::Set(O,TEXT("lampUsedNight"),LampUsedLast);if(FloorWokeNight>0)S47J::Set(O,TEXT("floorWokeNight"),FloorWokeNight);if(RulesLive()||ReviewWeek>0)S47J::Set(O,TEXT("reviewWeek"),ReviewWeek);if(Carried>0)S47J::Set(O,TEXT("carried"),Carried);if(StandbyTotal>0)S47J::Set(O,TEXT("standbyPaid"),StandbyTotal);if(SideWeek>0)S47J::Set(O,TEXT("sideWeek"),SideWeek);if(SidePaid>0)S47J::Set(O,TEXT("sidePaid"),SidePaid);if(OddDay>0)S47J::Set(O,TEXT("oddDay"),OddDay);if(OddPaid>0)S47J::Set(O,TEXT("oddPaid"),OddPaid);if(Repairs>0)S47J::Set(O,TEXT("repairs"),Repairs);if(TakenRep>0){S47J::Set(O,TEXT("takenRepairs"),TakenRep);S47J::Set(O,TEXT("takenRepairWhat"),TakenRepWhat);}S47J::Set(O,TEXT("cash"),Cash);S47J::Set(O,TEXT("loan"),Loan);S47J::Set(O,TEXT("lethal"),bDeadly);S47J::Set(O,TEXT("dead"),bDead);S47J::Set(O,TEXT("powerFault"),bPowerFault);if(bPowerFault&&SkyFaultUntil>0)S47J::Set(O,TEXT("skyFaultUntil"),SkyFaultUntil);{TArray<FString> Seen;for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(StationFilesSeen&(1u<<I))Seen.Add(S47StationFiles::Get(I).Key);S47J::Set(O,TEXT("stationFilesSeen"),Seen);}if(!OpsConsoleLines.IsEmpty())S47J::Set(O,TEXT("opsConsole"),S47FreeformOpsLog::Save(OpsConsoleLines));S47J::Set(O,TEXT("anomaly"),bAnomaly);S47J::Set(O,TEXT("phenomenon"),PhenomenonId);
+ auto O=S47J::New();if(bStationLocked)S47J::Set(O,TEXT("stationLocked"),true);if(bFirstShiftInside)S47J::Set(O,TEXT("firstShiftInside"),true);if(bMailboxStart)S47J::Set(O,TEXT("mailboxStart"),true);if(DriveCheckDay>0&&DriveCheckAt<0){auto Drive=S47J::New();S47J::Set(Drive,TEXT("day"),DriveCheckDay);S47J::Set(Drive,TEXT("tone"),DriveCheckTone);S47J::Set(Drive,TEXT("result"),DriveCheckResult);S47J::Set(O,TEXT("driveCheck"),Drive);}S47J::Set(O,TEXT("fieldFocus"),FieldFocus);S47J::Set(O,TEXT("tutorial"),Tutorial);S47J::Set(O,TEXT("tutorialJobId"),TutorialJobId);S47J::Set(O,TEXT("jobSeed"),JobSeed);if(S47AlienAgenda::On())S47J::Set(O,TEXT("agendaTrail"),FString(S47AlienAgenda::TrailName(S47AlienAgenda::TrailOf(JobSeed))));S47J::Set(O,TEXT("serviceGuide"),ServiceGuide);S47J::Set(O,TEXT("guideServiceBaseline"),GuideServiceBaseline);S47J::Set(O,TEXT("guideSupplyBaseline"),GuideSupplyBaseline);S47J::Set(O,TEXT("guideSupply"),bGuideSupply);S47J::Set(O,TEXT("guideFocus"),bGuideFocus);S47J::Set(O,TEXT("v"),1);S47J::Set(O,TEXT("clock"),WorldClock);if(WokenNight>0)S47J::Set(O,TEXT("wokenNight"),WokenNight);if(RousedNight>0)S47J::Set(O,TEXT("rousedNight"),RousedNight);if(LampUsedLast>0)S47J::Set(O,TEXT("lampUsedNight"),LampUsedLast);if(SleepWalkNight>0)S47J::Set(O,TEXT("walkNight"),SleepWalkNight);if(FloorWokeNight>0)S47J::Set(O,TEXT("floorWokeNight"),FloorWokeNight);if(RulesLive()||ReviewWeek>0)S47J::Set(O,TEXT("reviewWeek"),ReviewWeek);if(Carried>0)S47J::Set(O,TEXT("carried"),Carried);if(StandbyTotal>0)S47J::Set(O,TEXT("standbyPaid"),StandbyTotal);if(SideWeek>0)S47J::Set(O,TEXT("sideWeek"),SideWeek);if(SidePaid>0)S47J::Set(O,TEXT("sidePaid"),SidePaid);if(OddDay>0)S47J::Set(O,TEXT("oddDay"),OddDay);if(OddPaid>0)S47J::Set(O,TEXT("oddPaid"),OddPaid);if(Repairs>0)S47J::Set(O,TEXT("repairs"),Repairs);if(TakenRep>0){S47J::Set(O,TEXT("takenRepairs"),TakenRep);S47J::Set(O,TEXT("takenRepairWhat"),TakenRepWhat);}S47J::Set(O,TEXT("cash"),Cash);S47J::Set(O,TEXT("loan"),Loan);S47J::Set(O,TEXT("lethal"),bDeadly);S47J::Set(O,TEXT("dead"),bDead);S47J::Set(O,TEXT("powerFault"),bPowerFault);if(bPowerFault&&SkyFaultUntil>0)S47J::Set(O,TEXT("skyFaultUntil"),SkyFaultUntil);{TArray<FString> Seen;for(int32 I=0;I<S47StationFiles::Count()&&I<32;++I)if(StationFilesSeen&(1u<<I))Seen.Add(S47StationFiles::Get(I).Key);S47J::Set(O,TEXT("stationFilesSeen"),Seen);}if(!OpsConsoleLines.IsEmpty())S47J::Set(O,TEXT("opsConsole"),S47FreeformOpsLog::Save(OpsConsoleLines));S47J::Set(O,TEXT("anomaly"),bAnomaly);S47J::Set(O,TEXT("phenomenon"),PhenomenonId);
  S47J::Set(O,TEXT("journal"),Journal.Save());SaveNotePlan(O);S47J::Set(O,TEXT("economyRevision"),2);
  SaveBinder(O); // RECORDS-BINDER: "binderFiled", only when a packet has gone in
  SaveStanding(O); // STANDING-20261124: "standing", with the switch on or marks kept

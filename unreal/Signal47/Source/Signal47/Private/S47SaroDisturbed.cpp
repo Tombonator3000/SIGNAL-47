@@ -15,8 +15,16 @@ static TAutoConsoleVariable<int32> CVarDreadLampUsed(TEXT("s47.dread.LampUsed"),
 
 static TAutoConsoleVariable<int32> CVarBodyWakeAtMinute(TEXT("s47.body.WakeAtMinute"),1,TEXT("N-82: the night after a taking, a rest at the station or on the cot ends without warning 150 game-seconds (about 8 real) before the minute you were taken, so the echo lands instead of being slept through. 0: as before (the echo is lost if you sleep through it)."),ECVF_Default);
 
+static TAutoConsoleVariable<int32> CVarBodySleepWalk(TEXT("s47.body.SleepWalk"),1,TEXT("N-86: once per taking, one of the three nights after it, from week 2, a rest at the station is broken between 02:30 and 04:00: you stand inside the visitor entrance facing out, the lamp off, and your own bare prints run back from the door; they stand till the next evening. Never in the rest the echo wake (s47.body.WakeAtMinute) or the used lamp (s47.dread.LampUsed) comes. 0: as before."),ECVF_Default);
+
 namespace S47SaroDisturbed
 {
+bool SleepWalkOn(){return CVarBodySleepWalk.GetValueOnAnyThread()!=0;}
+double SleepWalkDue(int32 Seed,int32 Night,int32 TakenOn,int32 Week,int32 LastWalkNight)
+{
+ if(!SleepWalkOn()||TakenOn<1||Night<TakenOn+1||Night>TakenOn+3||Week<2||LastWalkNight>TakenOn)return -1.;
+ return SleepWalkFromS+(SleepWalkUntilS-SleepWalkFromS)*FMath::Clamp(double(S47NightTally::DrawWith(Seed,Night,SaltSleepWalk)),0.,.999);
+}
 bool EchoWakeOn(){return CVarBodyWakeAtMinute.GetValueOnAnyThread()!=0;}
 double EchoWakeAt(double EchoAt,double From,double Until,bool bRestOk)
 {
@@ -133,6 +141,25 @@ bool SelfTest(TArray<FString>& Lines)
   Check(EchoWakeAt(Min,Min-3600,Min-200,true)<0&&EchoWakeAt(Min,Min+60,Min+3600,true)<0&&EchoWakeAt(Min,Min-100,Min+3600,true)<0,TEXT("echo wake: outside the rest it is -1"));
   Check(EchoWakeAt(Min,Min-3600,Min+3600,false)<0&&EchoWakeAt(-1,Min-3600,Min+3600,true)<0,TEXT("echo wake: the motel and no echo owed give -1"));
  }
+ // N-86 sleepwalk (named parts; with the switch at 0 every part is -1 by design, checked as such)
+ if(SleepWalkOn())
+ {
+  bool bWindow=true,bSeeded=true;int32 Differ=0;double First=-1;
+  for(int32 S=1;S<=200;++S)for(int32 D=1;D<=3;++D)
+  {
+   const int32 Seed=S*7919+11,N=12+D;
+   const double W=SleepWalkDue(Seed,N,12,2,0);
+   bWindow&=W>=SleepWalkFromS&&W<SleepWalkUntilS;
+   bSeeded&=W==SleepWalkDue(Seed,N,12,2,0);
+   if(First<0)First=W;else Differ+=W!=First;
+  }
+  Check(bWindow&&bSeeded&&Differ>100,TEXT("sleepwalk: the wake always 02:30 to 04:00, the same for a seed and night, spread over seeds"));
+  Check(SleepWalkDue(5,13,12,2,0)>=0&&SleepWalkDue(5,15,12,3,0)>=0&&SleepWalkDue(5,12,12,2,0)<0&&SleepWalkDue(5,16,12,3,0)<0&&SleepWalkDue(5,10,0,2,0)<0,
+   TEXT("sleepwalk: only nights +1 to +3 after a taking"));
+  Check(SleepWalkDue(5,6,5,1,0)<0&&SleepWalkDue(5,9,8,2,0)>=0,TEXT("sleepwalk: from week 2"));
+  Check(SleepWalkDue(5,14,12,2,13)<0&&SleepWalkDue(5,14,12,2,12)>=0&&SleepWalkDue(5,20,19,3,13)>=0,TEXT("sleepwalk: once per taking, a new taking may again"));
+ }
+ else Check(SleepWalkDue(5,13,12,2,0)<0&&SleepWalkDue(5,9,8,2,0)<0,TEXT("sleepwalk: the switch at 0 never"));
  return OK;
 }
 }
