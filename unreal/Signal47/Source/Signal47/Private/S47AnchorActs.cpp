@@ -137,6 +137,7 @@ namespace S47AnchorActsLocal
 		double Heading = 0, PlaceIn = 0, VoiceIn = 0;
 		bool bPlaced = false, bGround = false, bShown = false, bRadio = false, bOpenPosed = false, bRects = false;
 		int32 SaidNight = 0;
+		uint32 Parts = 0;                   // (review) the parts shown now: shown again whenever the mask changes (25 into 26 on the road)
 	};
 	FCar& Car() { static FCar C; return C; }
 	struct FSession
@@ -868,11 +869,23 @@ namespace S47AnchorActsLocal
 		T->RegisterComponent();
 		return T;
 	}
+	void CarReach(const FCar& C, double& Ex, double& Ez)
+	{
+		const double CH = FMath::Abs(FMath::Cos(C.Heading)), SH = FMath::Abs(FMath::Sin(C.Heading)), HalfW = .95, HalfL = 2.55;
+		Ex = CH * HalfW + SH * HalfL; Ez = SH * HalfW + CH * HalfL;
+	}
+	// (review) the player inside the car's rect (with a margin): its collider waits until they are clear
+	bool InCarRect(const FCar& C, double X, double Z)
+	{
+		double Ex = 0, Ez = 0;
+		CarReach(C, Ex, Ez);
+		return FMath::Abs(X - C.At.X) < Ex + .4 && FMath::Abs(Z - C.At.Z) < Ez + .4;
+	}
 	void CarRects(US47Main* M, const FCar& C, bool bOn)
 	{
 		if (!M || !M->Web) return;
-		const double CH = FMath::Abs(FMath::Cos(C.Heading)), SH = FMath::Abs(FMath::Sin(C.Heading)), HalfW = .95, HalfL = 2.55;
-		const double Ex = CH * HalfW + SH * HalfL, Ez = SH * HalfW + CH * HalfL;
+		double Ex = 0, Ez = 0;
+		CarReach(C, Ex, Ez);
 		for (const TCHAR* Ar : CarAreas)
 		{
 			if (!M->Web->HasWalkArea(Ar)) continue;
@@ -921,6 +934,7 @@ namespace S47AnchorActsLocal
 		if (C.bRects) { CarRects(M, C, false); C.bRects = false; }
 		if (C.bShown) ShowCarParts(C, 0);
 		C.bShown = false;
+		C.Parts = 0;
 	}
 	void PoseCarPart(USceneComponent* C, const FVector& Where, const FQuat& Q)
 	{
@@ -1032,13 +1046,17 @@ namespace S47AnchorActsLocal
 		if (!C.Body.IsValid()) return;
 		const bool bOpen = (Parts & CarDoorOpen) != 0;
 		C.PlaceIn -= Dt;
-		if (!C.bPlaced || C.Area != Area || (!C.bGround && C.PlaceIn <= 0)) { PlaceCar(M, C); PoseCar(C, bOpen); C.PlaceIn = 1.; }
+		if (!C.bPlaced || C.Area != Area || (!C.bGround && C.PlaceIn <= 0))
+		{
+			PlaceCar(M, C); PoseCar(C, bOpen); C.PlaceIn = 1.;
+			if (C.bRects) { CarRects(M, C, false); C.bRects = false; } // (set again below at the new place, the player clear of it)
+		}
 		if (C.bOpenPosed != bOpen) PoseCar(C, bOpen);
-		if (!C.bShown)
+		if (!C.bShown || C.Parts != Parts)
 		{
 			ShowCarParts(C, Parts);
 			C.bShown = true;
-			CarRects(M, C, true); C.bRects = true;
+			C.Parts = Parts;
 			if (C.SaidNight != Night)
 			{
 				C.SaidNight = Night;
@@ -1056,6 +1074,8 @@ namespace S47AnchorActsLocal
 				}
 			}
 		}
+		// the collider: only once the player is clear of where the car stands (never shut inside it); moved with a new place
+		if (!C.bRects && !InCarRect(C, M->Player->Pos.X, M->Player->Pos.Z)) { CarRects(M, C, true); C.bRects = true; }
 		// the radio: the set's static from the car in earshot, and now and then a breath of voice through it (night 25)
 		const double Far = FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(C.At.X, C.At.Z));
 		const bool bHear = (Parts & CarRadio) != 0 && Far < CarRadioM && IsValid(M->Audio);
@@ -1335,6 +1355,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		Lit(A, true);
 		if (A.RealPhone && !A.bRealHidden) { A.RealPhone.SetVisible(false); A.bRealHidden = true; } // (its stand-in takes its place, out of view)
 		if (D.Act == EAct::DoorStand || D.Act == EAct::NookPass) StepSound(M, A.Ground, .55f);
+		if (D.Act == EAct::WagonSearch) StepCar(M, F, 0.); // N-53 (review): the car on the act's own frame, so the circle starts round both
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: shows (%s, %.0f deg off the view%s), %.0f m from the player, waiting up to %.0f s for the gaze"), D.Id, ActName(D.Act),
 			Hid.OffDeg, bOut ? TEXT(", out of it") : TEXT(", coming up slowly"), FVector::Dist(S47Three::ToThree(M->Player->EyeUE()), A.Stage), D.WaitS);
 	}
