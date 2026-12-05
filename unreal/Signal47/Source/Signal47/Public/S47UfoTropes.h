@@ -179,11 +179,15 @@ namespace S47UfoTropes
  // in week 3, every other night in week 4; never on a pacer's night (and the pacer not on its night); no text. 0: no route kept, no light.
  // The route: a point every RouteStepS of game clock while the truck is driven from 19:00, road-local, at most RouteMax a night (thinned
  // by half when full), yesterday's and today's only. Saved under the predecessor's object, key "retrace" (optional: an older save has none).
- inline constexpr double RouteStepS = 15, StopMoveM = 3, StopRunM = 25, StopMinS = 180, StopScale = .25, KeepOffM = 300, DroveMinMin = 20;
+ inline constexpr double HomeGrowM = 50, RouteStepS = 15, StopMoveM = 3, StopRunM = 25, StopMinS = 180, StopScale = .25, KeepOffM = 300, DroveMinMin = 20;
  inline constexpr int32 RouteMax = 400, RetraceFrom = 15;
  struct FRoutePt { double X = 0, Z = 0, Clock = 0; };
  SIGNAL47_API bool RetraceOn();
  SIGNAL47_API bool RetraceDue(int32 Night, int32 Week, int32 LastNight, double DroveMinutes); // LastNight: the last night it ran (0 none)
+ // Review: not on a night the Hive wants the pacer or the answer's bearing, nor when the pacer has run, nor the night of a taking or
+ // the night after. LongestStop never picks a stand within HomeGrowM of SARO's or the station's core (home is not a stop), and a lure
+ // place the Hive pinned tonight is never overwritten. F10 (RetraceNow) neither sets the lure place nor counts as watched.
+ SIGNAL47_API bool RetraceNightOk(int32 Night, int32 TakenOn, bool bHivePacer, bool bHiveAnswer, bool bPacerShown);
  SIGNAL47_API double RetraceStartHour(int32 Seed, int32 Night);                                // 21:30 to 23:30 (21.5 .. 23.5)
  SIGNAL47_API double RetraceLength(const TArray<FRoutePt>& Route);                             // replay seconds (game clock), stops by StopScale
  SIGNAL47_API bool RetraceAt(const TArray<FRoutePt>& Route, double T, FVector2D& OutAt, bool& bOutStopped); // false past the end

@@ -23,6 +23,7 @@
 #include "S47LoudSlots.h"
 #include "S47Main.h"
 #include "S47Omen.h"
+#include "S47Geo.h"
 #include "S47OpenLand.h"
 #include "S47PaleBody.h"
 #include "S47PaleMotion.h"
@@ -322,6 +323,11 @@ bool S47UfoTropes::RetraceDue(int32 Night,int32 Week,int32 LastNight,double Drov
  if(Week==3)return LastNight<RetraceFrom; // once in week 3
  return Night-LastNight>=2;              // week 4: every other night
 }
+bool S47UfoTropes::RetraceNightOk(int32 Night,int32 TakenOn,bool bHivePacer,bool bHiveAnswer,bool bPacerShown)
+{
+ if(bHivePacer||bHiveAnswer||bPacerShown)return false;
+ return !(TakenOn>0&&(Night==TakenOn||Night==TakenOn+1)); // not the night of a taking nor the night after
+}
 double S47UfoTropes::RetraceStartHour(int32 Seed,int32 Night){return 21.5+2.*Roll(Seed,Night,0x52455452u);}
 namespace S47UfoTropesLocal
 {
@@ -370,7 +376,9 @@ bool S47UfoTropes::LongestStop(const TArray<FRoutePt>& Route,FVector2D& OutAt,do
   int32 J=I;
   while(J+1<Route.Num()&&FVector2D::Distance(FVector2D(Route[I].X,Route[I].Z),FVector2D(Route[J+1].X,Route[J+1].Z))<StopRunM)++J;
   const double Dur=Route[J].Clock-Route[I].Clock;
-  if(Dur>=StopMinS&&Dur>OutSeconds){OutSeconds=Dur;OutAt=FVector2D(Route[I].X,Route[I].Z);bAny=true;}
+  // (review: a stand at SARO or the station is home, not a stop out on the land: never the stop, never the lure place)
+  const bool bHome=S47OpenLand::InSaroCore(Route[I].X,Route[I].Z,HomeGrowM)||S47OpenLand::InStationCore(Route[I].X,Route[I].Z,HomeGrowM);
+  if(!bHome&&Dur>=StopMinS&&Dur>OutSeconds){OutSeconds=Dur;OutAt=FVector2D(Route[I].X,Route[I].Z);bAny=true;}
   I=J+1;
  }
  return bAny;
@@ -1105,11 +1113,14 @@ namespace S47UfoTropesLocal
   R.StartClock=M->Freeform->Clock();R.Len=RetraceLength(Route);R.At=FVector2D(Route[0].X,Route[0].Z);
   FVector2D Stop;double StopS=0;
   const bool bStop=LongestStop(Route,Stop,StopS);
-  if(bStop)SetLurePlace(Night,Stop.X,Stop.Y); // (again at its start: it wins over a pin made since dusk)
-  FRouteBook& B=Routes();
-  if(!bForced)B.LastRetrace=Night;
-  NoteWatched(Night,TEXT("retrace"));
-  M->RequestAutosave();
+  // (again at its start, only when no lure place is pinned tonight: a pin of the Hive's is never overwritten; F10 leaves it alone)
+  if(bStop&&!bForced&&!Book().Lure.Contains(Night))SetLurePlace(Night,Stop.X,Stop.Y);
+  if(!bForced)
+  {
+   Routes().LastRetrace=Night;
+   NoteWatched(Night,TEXT("retrace"));
+   M->RequestAutosave();
+  }
   if(bStop){UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: last night's route, %.1f km, stopping %.0f s where the player stood %.0f min (night %d, lure place %.0f, %.0f)%s"),RouteKm(Route),StopS*StopScale,StopS/60.,Night,Stop.X,Stop.Y,bForced?TEXT(" (F10)"):TEXT(""));}
   else{UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: last night's route, %.1f km, no stop of three minutes on it (night %d)%s"),RouteKm(Route),Night,bForced?TEXT(" (F10)"):TEXT(""));}
   return true;
@@ -1150,6 +1161,7 @@ namespace S47UfoTropesLocal
   }
   FVector Three;
   if(!R.bRig||!R.Rig.IsValid())return;
+  if(!bMe){R.Rig->Hide();return;} // (review: without the player's place the 300 m rule cannot be held: not shown)
   if(!RetraceThree(Area,R.At,Three)){R.Rig->Hide();return;}
   Three.Y-=Sink;
   FS47StrangeLights::FSlot Sl;Sl.Seed=R.Seed;Sl.At=Three;Sl.Show=Show;Sl.Size=3.;Sl.Role=0;Sl.Color=FLinearColor(1.f,.86f,.62f);
@@ -1163,11 +1175,12 @@ namespace S47UfoTropesLocal
   if(St.RetracePlanned==G.Night||G.Hour<19.)return;
   St.RetracePlanned=G.Night;St.bRetraceTonight=false;
   const FRouteBook& B=Routes();
-  if(!RetraceOn()||B.PrevNight!=G.Night-1||B.Prev.Num()<4||G.TakenOn==G.Night)return;
+  if(!RetraceOn()||B.PrevNight!=G.Night-1||B.Prev.Num()<4)return;
+  if(!RetraceNightOk(G.Night,G.TakenOn,HiveSaid(EKind::Pacer,G.Night)==1,HiveSaid(EKind::AnswerBearing,G.Night)==1,Shown(EKind::Pacer,G.Night)))return;
   if(!RetraceDue(G.Night,G.Week,B.LastRetrace,B.PrevDrove/60.)&&B.LastRetrace!=G.Night)return;
   St.bRetraceTonight=true;
   FVector2D Stop;double StopS=0;
-  if(LongestStop(B.Prev,Stop,StopS))
+  if(LongestStop(B.Prev,Stop,StopS)&&!Book().Lure.Contains(G.Night)) // (never over a lure place the Hive pinned)
   {
    SetLurePlace(G.Night,Stop.X,Stop.Y);
    UE_LOG(LogS47UfoTropes,Display,TEXT("S47: retrace: tonight's lure place is where the player stood %.0f min last night (night %d, %.0f, %.0f)"),StopS/60.,G.Night,Stop.X,Stop.Y);
@@ -1247,6 +1260,7 @@ void S47UfoTropes::Step(US47Main* M,double Dt)
  if(Busy()||!Quiet(M))return;
  // RETRACE-20261205 (N-68): tonight's light, in its hours, never on a pacer's night, and only if nothing else has watched the player tonight
  if(St.bRetraceTonight&&St.RetracePlanned==Base.Night&&RetraceOn()&&Routes().LastRetrace!=Base.Night&&!St.bDone[int32(EKind::Pacer)]
+  &&RetraceNightOk(Base.Night,Base.TakenOn,HiveSaid(EKind::Pacer,Base.Night)==1,HiveSaid(EKind::AnswerBearing,Base.Night)==1,Shown(EKind::Pacer,Base.Night))
   &&!Watched(Base.Night)&&Base.Hour>=RetraceStartHour(Base.Seed,Base.Night)&&Base.Hour<24.5)
  {
   if(BeginRetrace(M,Base.Night,Base.Seed,Routes().Prev,false))return;
@@ -1296,6 +1310,7 @@ bool S47UfoTropes::RetracePlace(int32 Night,double& OutRoadX,double& OutRoadZ)
 {using namespace S47UfoTropesLocal;
  const FState& St=S();const FRouteBook& B=Routes();
  if(!RetraceOn()||!St.bRetraceTonight||St.RetracePlanned!=Night||B.PrevNight!=Night-1)return false;
+ if(HiveSaid(EKind::Pacer,Night)==1||HiveSaid(EKind::AnswerBearing,Night)==1)return false;
  FVector2D Stop;double StopS=0;
  if(!LongestStop(B.Prev,Stop,StopS))return false;
  OutRoadX=Stop.X;OutRoadZ=Stop.Y;
@@ -1569,27 +1584,45 @@ bool S47UfoTropes::SelfTest(TArray<FString>& Lines)
  // RETRACE-20261205 (N-68): yesterday's route, in named parts
  {
   // a drive: 2 km east at 10 m/s (a point a 15 s), five minutes stood at the end, 1 km back north
+  // (placed where its stop is clear of SARO's and the station's cores: the stand at home is never the stop)
+  FVector2D O(0,0);
+  for(const FVector2D Try:{FVector2D(0,0),FVector2D(6000,6000),FVector2D(-6000,6000),FVector2D(6000,-6000),FVector2D(-9000,-9000)})
+   if(!S47OpenLand::InSaroCore(Try.X+1950,Try.Y,HomeGrowM)&&!S47OpenLand::InStationCore(Try.X+1950,Try.Y,HomeGrowM)){O=Try;break;}
   TArray<FRoutePt> R;double C=80000;
-  for(int32 I=0;I<=13;++I){FRoutePt P;P.X=I*150.;P.Z=0;P.Clock=C+I*15.;R.Add(P);}
+  for(int32 I=0;I<=13;++I){FRoutePt P;P.X=O.X+I*150.;P.Z=O.Y;P.Clock=C+I*15.;R.Add(P);}
   C=R.Last().Clock+300.;{FRoutePt P=R.Last();P.Clock=C;R.Add(P);}
-  for(int32 I=1;I<=6;++I){FRoutePt P;P.X=1950;P.Z=-I*150.;P.Clock=C+I*15.;R.Add(P);}
+  for(int32 I=1;I<=6;++I){FRoutePt P;P.X=O.X+1950;P.Z=O.Y-I*150.;P.Clock=C+I*15.;R.Add(P);}
   FVector2D At;bool bStopped=false;
-  const bool bA=RetraceAt(R,0,At,bStopped)&&At.Equals(FVector2D(0,0),1e-6)&&!bStopped;
-  const bool bB=RetraceAt(R,15*6.5,At,bStopped)&&At.Equals(FVector2D(975,0),1e-3)&&!bStopped;
+  const bool bA=RetraceAt(R,0,At,bStopped)&&At.Equals(O,1e-6)&&!bStopped;
+  const bool bB=RetraceAt(R,15*6.5,At,bStopped)&&At.Equals(O+FVector2D(975,0),1e-3)&&!bStopped;
   // the stop: 300 s stood is 75 s on the replay, on the spot
-  const bool bC=RetraceAt(R,13*15.+40.,At,bStopped)&&bStopped&&At.Equals(FVector2D(1950,0),1e-3);
-  const bool bD=RetraceAt(R,13*15.+75.+15.,At,bStopped)&&!bStopped&&At.Equals(FVector2D(1950,-150),1e-3);
+  const bool bC=RetraceAt(R,13*15.+40.,At,bStopped)&&bStopped&&At.Equals(O+FVector2D(1950,0),1e-3);
+  const bool bD=RetraceAt(R,13*15.+75.+15.,At,bStopped)&&!bStopped&&At.Equals(O+FVector2D(1950,-150),1e-3);
   const bool bE=FMath::IsNearlyEqual(RetraceLength(R),13*15.+75.+6*15.,1e-6)&&!RetraceAt(R,RetraceLength(R)+1.,At,bStopped);
   Check(bA&&bB&&bC&&bD&&bE,FString::Printf(TEXT("retrace part 1: the light runs the route the same way at its pace, the stop a quarter as long (%d%d%d%d%d)"),bA,bB,bC,bD,bE));
   FVector2D Stop;double StopS=0;
-  const bool bLong=LongestStop(R,Stop,StopS)&&Stop.Equals(FVector2D(1950,0),1e-6)&&FMath::IsNearlyEqual(StopS,300.);
+  const bool bLong=LongestStop(R,Stop,StopS)&&Stop.Equals(O+FVector2D(1950,0),1e-6)&&FMath::IsNearlyEqual(StopS,300.);
   TArray<FRoutePt> Short=R;Short[14].Clock=Short[13].Clock+170.;for(int32 I=15;I<Short.Num();++I)Short[I].Clock=Short[14].Clock+(I-14)*15.;
   FVector2D S2;double SS2=0;
   Check(bLong&&!LongestStop(Short,S2,SS2)&&FMath::IsNearlyEqual(RouteKm(R),2.85,1e-6),TEXT("retrace part 2: the longest stop of three minutes or more is found, one under three is none"));
+  // a drive whose only long stand is in SARO's yard (and one at the station): no stop, so no lure place
+  TArray<FRoutePt> Home;
+  {
+   const FVector2D Yard(S47Geo::SARO_IN_ROAD.X,S47Geo::SARO_IN_ROAD.Z);const S47Geo::FXZ St=S47Geo::StationToRoad(0,0);
+   for(int32 I=0;I<6;++I){FRoutePt P;P.X=Yard.X+I*150.;P.Z=Yard.Y;P.Clock=90000.+I*15.;Home.Add(P);}
+   FRoutePt A;A.X=Yard.X+30;A.Z=Yard.Y;A.Clock=Home.Last().Clock+20.;Home.Add(A);
+   FRoutePt B=A;B.Clock+=900.;Home.Add(B); // fifteen minutes stood 30 m from the yard's middle (inside its core)
+   FRoutePt Sa;Sa.X=St.X;Sa.Z=St.Z;Sa.Clock=B.Clock+600.;Home.Add(Sa);FRoutePt Sb=Sa;Sb.Clock+=900.;Home.Add(Sb); // and fifteen at the station
+  }
+  FVector2D S3;double SS3=0;
+  Check(S47OpenLand::InSaroCore(S47Geo::SARO_IN_ROAD.X+30,S47Geo::SARO_IN_ROAD.Z)&&!LongestStop(Home,S3,SS3),TEXT("retrace part 7: a stand at SARO or the station is never the stop (no lure place from home)"));
   // when: from night 15, 20 minutes at the wheel, week 3 once, week 4 every other night
   const bool bW3=RetraceDue(15,3,0,25)&&!RetraceDue(14,2,0,60)&&!RetraceDue(16,3,0,19)&&!RetraceDue(17,3,15,40)&&RetraceDue(16,3,9,40);
   const bool bW4=RetraceDue(22,4,15,30)&&RetraceDue(24,4,22,30)&&!RetraceDue(23,4,22,30)&&!RetraceDue(22,4,22,30);
   bool bHours=true;for(int32 Nt=15;Nt<31;++Nt){const double Hs=RetraceStartHour(4,Nt);bHours&=Hs>=21.5&&Hs<=23.5;}
+  const bool bGate=RetraceNightOk(17,0,false,false,false)&&!RetraceNightOk(17,0,true,false,false)&&!RetraceNightOk(17,0,false,true,false)&&!RetraceNightOk(17,0,false,false,true)
+   &&!RetraceNightOk(17,17,false,false,false)&&!RetraceNightOk(18,17,false,false,false)&&RetraceNightOk(19,17,false,false,false);
+  Check(bGate,TEXT("retrace part 8: not when the Hive wants the pacer or the answer's bearing, not after the pacer, not the night of a taking nor the night after"));
   Check(bW3&&bW4&&bHours,FString::Printf(TEXT("retrace part 3: never before night 15 or under 20 minutes driven; once in week 3, every other night in week 4; it starts 21:30-23:30 (%d%d%d)"),bW3,bW4,bHours));
   bool bFar=true;for(double D=0;D<=KeepOffM;D+=10)bFar&=RetraceShow(D)==0;
   Check(bFar&&RetraceShow(KeepOffM+80)==1&&RetraceShow(2000)==1&&RetraceShow(KeepOffM+40)>0&&RetraceShow(KeepOffM+40)<1,TEXT("retrace part 4: never under 300 m from the player: nearer, it is below the ground line"));
