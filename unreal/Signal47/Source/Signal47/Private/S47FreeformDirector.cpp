@@ -110,6 +110,7 @@
 #include "S47SaroAnchors.h" // ANCHOR-SARO-20261203
 #include "S47RoadAnchors.h" // ANCHOR-ROAD-20261203
 #include "S47AnchorActs.h"
+#include "S47MissedPrints.h" // MISSED-PRINTS-20261205
 #include "S47TownAnchors.h" // ANCHOR-TOWN-20261204
 #include "../../../../Narrative/Freeform/generated/FreeformEvents.inl"
 #include "HAL/IConsoleManager.h"
@@ -545,6 +546,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47RoadAnchors::ResetSession(); // ANCHOR-ROAD-20261203: and the road's (the bend's crossing, the woman in the mirror)
  S47TownAnchors::ResetSession(); // ANCHOR-TOWN-20261204: and the town's (the act up dropped, its gaze line written)
  S47AnchorActs::ResetSession(); // ANCHOR-ACTS-20261204: and the station's and the road's new acts
+ S47MissedPrints::ResetSession(); // MISSED-PRINTS-20261205: the prints of missed acts (loaded again below)
  S47CaseShot::ResetSession(); // CASE-SHOT-20261204: a new game or a load: the case's grabs given are forgotten and a grab under way is let go
  Stop();if(Missions)Missions->Begin(S47J::Obj(O,TEXT("missions"))); // MISSION-ALDERETE-20261115
  S47LightAct::Load(S47J::Obj(O,TEXT("lightAct"))); // LIGHTS-ONE-20261203 (optional: an older save has none)
@@ -552,6 +554,7 @@ void FS47FreeformDirector::Begin(const S47J::FObj& O)
  S47TownAnchors::Load(S47J::Obj(O,TEXT("townAnchors"))); // ANCHOR-TOWN-20261204 (optional: an older save has none)
  S47AnchorActs::Load(S47J::Obj(O,TEXT("anchorActs"))); // ANCHOR-ACTS-20261204 (optional: an older save has none)
  S47Crosstalk::NightCapsLoad(S47J::Obj(O,TEXT("capsOut"))); S47GateLight::Load(S47J::Obj(O,TEXT("capsGate"))); // N-48 (s47.save.NightCaps; optional: an older save has none)
+ S47MissedPrints::Load(S47J::Obj(O,TEXT("missedPrints"))); // MISSED-PRINTS-20261205 (optional: an older save has none)
  S47ForcedGlance::Load(S47J::Obj(O,TEXT("forcedGlance"))); // FORCED-GLANCE-20261203: the week it was given (optional: an older save has none)
  DuskOrb.Begin(S47J::Obj(O,TEXT("duskOrb")));AOrbs.Load(S47J::Obj(O,TEXT("arrayOrbs")));bAOrbsVisit=bAOrbsWasOut=bAOrbsTruck=bAOrbsTold=bAOrbsPass=bSpineOverTruck=bSpinePickSaid=false;SpineIncident.Empty();AOrbsDrop=AOrbsLights=0;AOrbsCallTry=AOrbsPassTry=AOrbsOwedTry=0;AOrbsTriesNight=AOrbsTries=0;AOrbsVisitClock=-1; // (SCEN-ARRAYORBS-20261121: optional, an older save has none)
 bCarLight=bCarTaken=false;CarStage=0;CarLightClock=-1;LightsShownClock=-1;bLightsWithdrew=false;bForcedEvent=bFeltForced=bOwedArray=bOwedFeeder=bLureLights=false;bPeakAct=bPeakLights=bPeakNext=false;PeakGround=FVector::ZeroVector;SkyLeft=0;ReactiveRoom.Empty();ReactiveSerial=0;ReactiveAge=ReactiveOffClock=ReactiveOnClock=0;bReactiveLeft=bReactiveApplied=bReactiveInspected=false;bEnabled=true;bEffectsApplied=false;bEveningTold=false;EveningSeenAt=-1;Event.Empty();PhotoId.Empty();PlaceId.Empty();NextPlace.Empty();bTracePlaced=false;Scene=TEXT("saro");DangerNight=DangerCount=SlotNight=PeekNight=0;PointNight=PointCount=0;Stage=Variant=SeenDay=MinorLeft=MinorBudget=InvestLeft=ThreatRollDay=MajorRollDay=LastThreatDay=0;LastMajorDay=-3;
@@ -695,6 +698,7 @@ if(Missions)S47J::Set(O,TEXT("missions"),Missions->Save());if(M&&M->SkyVisitors)
  if(const S47J::FObj ActsUse=S47AnchorActs::Save();ActsUse.IsValid())S47J::Set(O,TEXT("anchorActs"),ActsUse); // ANCHOR-ACTS-20261204: the nights each station or road act was used
  if(const S47J::FObj CapsOut=S47Crosstalk::NightCapsSave();CapsOut.IsValid())S47J::Set(O,TEXT("capsOut"),CapsOut); // N-48 (s47.save.NightCaps): tonight's out-there bursts heard
  if(const S47J::FObj CapsGate=S47GateLight::Save();CapsGate.IsValid())S47J::Set(O,TEXT("capsGate"),CapsGate); // N-48: the gate light's nights given
+ if(const S47J::FObj Missed=S47MissedPrints::Save();Missed.IsValid())S47J::Set(O,TEXT("missedPrints"),Missed); // MISSED-PRINTS-20261205: the prints standing now
  if(const S47J::FObj Forced=S47ForcedGlance::Save();Forced.IsValid())S47J::Set(O,TEXT("forcedGlance"),Forced); // FORCED-GLANCE-20261203: this week's glance given
  S47J::Set(O,TEXT("seen"),bSeen);S47J::Set(O,TEXT("photographed"),bPhoto);S47J::Set(O,TEXT("controlled"),bControlled);S47J::Set(O,TEXT("compared"),bCompared);S47J::Set(O,TEXT("anchor"),TArray<double>{Anchor.X,Anchor.Y,Anchor.Z});
  if(bPeakAct){S47J::Set(O,TEXT("peak"),true);if(bPeakLights){S47J::Set(O,TEXT("peakLights"),true);S47J::Set(O,TEXT("peakGround"),TArray<double>{PeakGround.X,PeakGround.Y,PeakGround.Z});}} // PEAK-COMES-20261204
