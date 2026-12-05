@@ -34,7 +34,7 @@ public:
  double EchoDue() const{return EchoAt;}
  // The night the player was last taken (FS47FreeformSession::NightOf of SafeClock), 0 never.
  int32 TakenOn() const;
- // N-73 (s47.body.Nosebleed, S47Nosebleed.h): strange lights came within reach; with a figure seen within 25 m it is what makes the nose bleed again
+ // N-73 (s47.body.Nosebleed, S47Nosebleed.h): strange lights came within reach; with a figure seen near (S47Body::NearMeeting) it is what makes the nose bleed again
  // in the three nights after a taking. DevNose: F10, brings it on tonight at once. Nothing here is saved: the record it keeps is.
  void NoseLight();
  bool DevNose();
@@ -125,6 +125,11 @@ public:
  int32 BlinksHad() const{return Blinks;}
  void NoteBlink(){++Blinks;}
  FS47DreadBlink* DreadBlink() const{return Blink.Get();}
+ // ---- N-63 (s47.body.RingBack, S47TakenWake.h) ----
+ // The nights after a taking, the ringing comes back in silence. The count tonight is saved ("ringNight", "ringN"); this is
+ // the count for this night (0 when it is another night's).
+ int32 RingBacksTonight(int32 Night) const{return RingNight==Night?RingN:0;}
+ void DevRingBack();
  // ---- live ----
  void KeepGap(const FGap& Gap);
  // A clock set beside the watch: the OPS clock that showed Shown, a cassette (its N), a frame dated FrameClock. True: a gap was written.
@@ -134,7 +139,22 @@ public:
  void MarkExact47(){bExact47=true;}
  const TArray<FGap>& Gaps() const{return GapList;}
  int32 AheadNight() const{return Ahead.Night;}
+ // ---- N-62 HANDS-REMEMBER-20261205 (s47.body.Aftershake, S47Body.h) ----
+ // The hands' floor: from the last taking (LastTaken), a figure seen near (S47Gaze's records: S47Body::NearMeeting), a cup (the
+ // fatigue's cups going up) and a real sleep (its hours awake going down). Saved (nearShake, coffeeUntil, sleptAt); S47Body::SetShake
+ // each step for the beam, the finder, the photo hand and the notebook.
+ void NoteNearMeeting(double Clock,const FString& Id,double DistM);
+ double BodyFloor() const;
+ FString BodyReadout() const;
+ // F10: the clocks as a test sets them (negative: left as they are)
+ void BodyDevSet(double NearClock,double CoffeeTill,double Slept){if(NearClock>=0)NearShakeAt=NearClock;if(CoffeeTill>=0)CoffeeUntil=CoffeeTill;if(Slept>=0){SleptAt=Slept;bLegacyHands=false;}}
+ double TakenClock() const{return LastTaken;}
 private:
+ double NearShakeAt=0,CoffeeUntil=0,SleptAt=0,LastAwake=-1,LastCups=-1,GazeSeenTo=0,GazeLoadAt=0; // N-62: the gaze records looked at so far, and the load (FPlatformTime)
+ FString ShakeWhy;
+ // a save from before N-62 with a taking in it (lastTaken, no sleptAt): slept since (SleptAt just past it), and saved as it came
+ bool bLegacyHands=false;
+ void StepBody(double Clock);
  struct FAhead{int32 Night=0;double Act=0;FString PlaceId,Title;};
  TArray<FGap> GapList;
  bool bExact47=false;
@@ -147,6 +167,8 @@ private:
  int32 NearGaps=0;bool bNearArmedWas=false; // DREAD-QUIET-20261202
  int32 Blinks=0;TSharedPtr<FS47DreadBlink> Blink; // BLACK-MOMENT-20261204
  void StepNearGap(double Clock);
+ void StepRing(double Dt,double Clock);
+ int32 RingNight=0,RingN=0;double RingQuiet=0,RingCool=0; // N-63 (the last two are not saved)
 
  US47Main* M=nullptr;
  double PcAt=-1,PcUntil=0,LogOn=0;

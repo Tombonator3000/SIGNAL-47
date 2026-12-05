@@ -1876,6 +1876,7 @@ private:
  int32 TakenCount=0; // follows from the findings: an older save has it too, nothing new is stored
  bool LiveFlow() const;
  double WakeClock=0;
+ int32 LampUsedLast=0; // N-33: the last night the lamp was used in the sleep (not saved: a Continue may allow one a week early)
  bool bTestWake=false;
  bool WakeBefore(double Target,double& Out);
  struct FStoryRest

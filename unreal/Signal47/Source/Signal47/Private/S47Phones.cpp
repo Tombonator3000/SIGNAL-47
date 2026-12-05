@@ -1,6 +1,7 @@
 // main.ts: the phones, the archive and the records (archivePhone, archiveDishes, officePhone, roofSteps,
 // fieldBook, sameThread, looks, the closer look), in the order main.ts builds and steps them
 #include "S47Phones.h"
+#include "S47Body.h"
 #include "S47PlayLog.h"
 #include "S47CameraKit.h"
 #include "S47FieldCamera.h"
@@ -394,7 +395,8 @@ void US47Phones::LookStep(double Dt)
 			const double ZoomWas = Fc->Zoom;
 			Fc->Zoom = S47CameraKit::StepZoom(Fc->Zoom, Fc->ZoomSet, bHeld && bMay, Wheel, S47CameraKit::HasLens(M), Dt);
 			// the hand's shake through the long lens: the aim drifts by the difference of the sway since the last step
-			if (M->Player && Fc->Zoom > 1.01)
+			// N-62 (s47.body.Aftershake): the hands that remember a meeting move the finder at the standard lens too (0: the long lens only)
+			if (M->Player && (Fc->Zoom > 1.01 || S47Body::Shake() > 0))
 			{
 				const double T = M->Player->GetWorld() ? M->Player->GetWorld()->GetTimeSeconds() : 0.;
 				const FVector2D A = S47CameraKit::Shake(ZoomWas, T - Dt), B = S47CameraKit::Shake(Fc->Zoom, T);

@@ -52,6 +52,18 @@ namespace S47SaroDisturbed
  SIGNAL47_API FString NoteKey(int32 N);
  SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 
+ // N-33 (s47.dread.LampUsed): someone used the flashlight while you slept. On waking from a rest at the station the lamp is on in the
+ // hand at LampUsedLevel (just under the flashlight's LowLevel 0.2), and no charger toast. From week 2, the night of a visit or the
+ // night after, at most once a week, never two nights running. Never dead: the next charge (a rest of half an hour with mains, or the
+ // charger at SARO) or a spare cell sets it right.
+ constexpr double LampUsedLevel=.18,LampUsedChance=.5;
+ constexpr uint32 SaltLampUsed=0x4c414d50u;
+ SIGNAL47_API bool LampUsedOn();
+ // Pure: the night's rest wake, the night of the visit or taking (0: none), the last night it was done (0: none).
+ SIGNAL47_API bool LampUsedMay(int32 Night,int32 VisitNight,int32 Last);
+ // Pure and seeded: LampUsedMay and the draw (Slot: the 30-minute slot the rest began in).
+ SIGNAL47_API bool LampUsedDue(int32 Seed,int32 Night,int32 VisitNight,int32 Last,int32 Slot);
+
  // F10 "Disturbed SARO now": one owed tonight past the rarity, laid at once in a room the player is out of and not looking at, or as soon
  // as one is. What is said back.
  SIGNAL47_API FString DevNow(US47Main* M);
