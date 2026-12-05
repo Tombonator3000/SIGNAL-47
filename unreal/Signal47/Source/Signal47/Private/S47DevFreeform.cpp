@@ -1177,6 +1177,13 @@ void FS47DevFreeform::AddAfter(FS47DevEvents& E)
    F->Aftermath->TestDice(-1.f,-1.f);
    Tell(true,F->Aftermath->LastLine().IsEmpty()?FString(TEXT("OPS stands at the last time you are sure of, until you have been on it a few seconds. No new line.")):TEXT("OPS stands at the last time you are sure of. And in your notes: ")+F->Aftermath->LastLine(),8);
   });
+ // N-73 (s47.body.Nosebleed): the nose bleeds again, once a night, for three nights after a taking when something comes near
+ E.AddFreeform(G,TEXT("Nosebleed again"),TEXT("as if taken last night and a figure seen 12 m off: the blood line, a sample for an hour, drops in the notebook"),[this]
+ {
+  auto* F=Session();if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  const bool bBled=F->Aftermath->DevNose();
+  Tell(bBled,bBled?FString::Printf(TEXT("Dried blood under your nose again (%s). Take a sample within the hour, open the notebook."),*F->Aftermath->NoseReadout()):FString::Printf(TEXT("Nothing: %s"),*F->Aftermath->NoseReadout()),8);
+ });
  // N-62 HANDS-REMEMBER-20261205 (s47.body.Aftershake): the hands that remember a meeting. Raise the camera, light the lamp, open the notebook.
  E.AddFreeform(G,TEXT("Hands: shaking after a taking"),TEXT("taken an hour ago tonight: the beam wavers, the finder drifts, STEADY is slow, the hand in the notebook is unsteady"),[this]
  {

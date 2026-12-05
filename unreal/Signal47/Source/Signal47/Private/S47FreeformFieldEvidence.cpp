@@ -14,6 +14,7 @@
 #include "S47Happenings.h"
 #include "S47Main.h"
 #include "S47Night.h"
+#include "S47Nosebleed.h"
 #include "S47RadioTips.h"
 #include "S47SaroSave.h"
 #include "S47Taken.h"
@@ -182,6 +183,24 @@ FString FS47FreeformSession::SourcePlaceTitle(const FS47FieldSources::FSource& S
  }
  return Source.Place;
 }
+// N-73: what the blood of a nosebleed is paid under: what the taking's own blood jar is paid under (its source, else the taking's key), so the
+// taking's jar and a bleed's jar are one piece of evidence for Dr. Ward whatever source either was taken at (FS47FieldPay: once a source and a
+// kind). The taking is the newest one at or before the bleed. Any other ref, or s47.body.Nosebleed 0, is its own.
+FString FS47FreeformSession::BloodPayRef(const FString& Ref) const
+{
+ if(!S47Nosebleed::On()||!S47Nosebleed::IsKey(Ref))return Ref;
+ const double At=S47Nosebleed::ClockOf(Ref);FString Best;double BestAt=-1;
+ for(const TPair<FString,FString>& Kept:Findings)
+ {
+  if(!Kept.Key.StartsWith(TEXT("taken-")))continue;
+  FString Day,Clk;if(!Kept.Key.RightChop(6).Split(TEXT("-"),&Day,&Clk))continue;
+  const double T=FCString::Atod(*Clk);
+  if(T<=At&&T>BestAt){Best=Kept.Key;BestAt=T;}
+ }
+ if(Best.IsEmpty())return Ref;
+ for(const FS47FieldSamples::FSample& J:Samples.All())if(J.Ref==Best&&J.Kind==S47Samples::EKind::Blood&&!J.SourceId.IsEmpty())return J.SourceId;
+ return Best;
+}
 int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
 {
  using namespace S47Samples;
@@ -209,6 +228,20 @@ int32 FS47FreeformSession::TakeSampleAt(double X,double Z,FString& Words)
   {
    const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
    Cands.Add({ETrace::Taken,Best,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I came to")),-1});
+  }
+  // N-73 (s47.body.Nosebleed): the nose bleeding again, for an hour (BleedFor). Its own jar, but the same blood in Dr. Ward's file:
+  // WardReplies pays it under the taking's key (BloodPayRef), so a second jar of it never pays twice.
+  FString Bleed;double BleedAt=-1;
+  for(const TPair<FString,FString>& Kept:Findings)
+  {
+   if(!S47Nosebleed::IsKey(Kept.Key)||!Kept.Value.Contains(S47FieldEvidenceLocal::BloodWords))continue;
+   const double At=S47Nosebleed::ClockOf(Kept.Key);
+   if(Now-At>=0&&Now-At<=S47Nosebleed::BleedFor&&At>BleedAt){Bleed=Kept.Key;BleedAt=At;}
+  }
+  if(!Bleed.IsEmpty()&&S47Nosebleed::On())
+  {
+   const FString Src=SourceNear(X,Z,Now);const FS47FieldSources::FSource* S=FieldSources.Find(Src);
+   Cands.Add({ETrace::Taken,Bleed,Src,S?SourcePlaceTitle(*S):FString(TEXT("where I stood")),-1});
   }
  }
  // The ground of a field source of tonight or last night, within reach of its place, once it began and while it is fresh: there
@@ -322,7 +355,8 @@ int32 FS47FreeformSession::WardReplies()
   FS47FieldSamples::FSample* S=Samples.Find(Jar);if(!S)continue;
   // LOOP-R2A-20261116: a full telex does not lose her reply: it waits, unpaid, until the machine has room (the next look)
   if(TelexSheets.Num()>=MostTelex){UE_LOG(LogTemp,Display,TEXT("S47: Dr. Ward's reply on jar %d waits: the telex is full"),Jar);break;}
-  const FString Ref=S->SourceId.IsEmpty()?S->Ref:S->SourceId,Type=PayType(S->Kind);
+  // N-73: a bleed's blood is paid under what the taking's blood is paid under, before any source of its own (BloodPayRef)
+  const FString Ref=(S47Nosebleed::On()&&S47Nosebleed::IsKey(S->Ref))?BloodPayRef(S->Ref):S->SourceId.IsEmpty()?S->Ref:S->SourceId,Type=PayType(S->Kind);
   int32 Code=0;
   if(SourcesLive()&&FieldPaidFor(Ref,Type)){FieldPay.Refused(FS47FieldPay::WeekOf(DayNumber));Code=-1;S->Paid=0;}
   else{const int32 Paid=EarnFieldFor(WardPay,TEXT("sample to Dr. Ward"),Ref,Type,nullptr,S->At);S->Paid=Paid;Code=Paid>0?Paid:-2;}
@@ -528,6 +562,64 @@ bool FS47FreeformSession::FieldEvidenceSelfTest(TArray<FString>& Lines)
   if(J)J->WardAt=S.WorldClock+9*3600.;
   Check(bNone&&bRead&&Row==FString::Printf(TEXT("Ward's reply due 08:00: $%d"),WardPay)&&S.WardDueRow().IsEmpty(),TEXT("LOOP-R1: NOW says when Dr. Ward's reply on a jar is due and what it pays, until it comes"));
   S.Stop();
+ }
+ { // N-73 (s47.body.Nosebleed): the nose bleeding again is a sample for an hour, and the blood is paid once with the taking's
+  const FSwitchScope NoQuestions(TEXT("s47.field.Questions"),0);
+  const double Now=Night3+23*3600.;
+  FString Words;
+  {
+   // the taking at Now, its blood taken within 8 h (BloodFor); the bleed a night later, its blood taken within the hour: two jars
+   const double Tk=Now,Bl=Now+86400.+1800.;
+   const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk)),BleedKey=S47Nosebleed::Key(4,Bl);
+   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=3;
+   S.WorldClock=Tk+3600.;
+   S.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+   const int32 J1=S.TakeSampleAt(0,0,Words);
+   S.WorldClock=Bl+600.;S.DayNumber=4;
+   S.RecordEvidence(BleedKey,S47Nosebleed::Line());
+   const int32 J2=S.TakeSampleAt(0,0,Words);const int32 J3=S.TakeSampleAt(0,0,Words);
+   const FS47FieldSamples::FSample* A=S.Samples.Find(J1);const FS47FieldSamples::FSample* B=S.Samples.Find(J2);
+   Check(J1>0&&J2>0&&J3==0&&A&&B&&A->Kind==EKind::Blood&&B->Kind==EKind::Blood&&A->Ref==TakenKey&&B->Ref==BleedKey,
+    TEXT("N-73: a taking within 8 h gives the first blood jar, a bleed on a later night within the hour the second"));
+   Check(S.BloodPayRef(BleedKey)==TakenKey&&S.BloodPayRef(TEXT("sample.jar1"))==TEXT("sample.jar1")&&S.BloodPayRef(TakenKey)==TakenKey,TEXT("N-73: with no source its pay ref is the taking's key; other refs are their own"));
+   S.WorldClock=4*86400.+2*3600.;S.JarsForBench();S.ReadJar(J1,Words);S.ReadJar(J2,Words);
+   S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;
+   S.WardReplies();
+   const FS47FieldSamples::FSample* PA=S.Samples.Find(J1);const FS47FieldSamples::FSample* PB=S.Samples.Find(J2);
+   Check(PA&&PB&&PA->WardAt>=0&&PB->WardAt>=0&&((PA->Paid>0)!=(PB->Paid>0)),TEXT("N-73: Dr. Ward pays the pair of blood jars once, never twice"));
+   S.Stop();
+  }
+  {
+   // the leak: the bleed jar has a source of its own, other than the taking jar's: still one piece of evidence
+   const double Tk=Now,Bl=Now+86400.+1800.;
+   const FString TakenKey=FString::Printf(TEXT("taken-3-%d"),int32(Tk)),BleedKey=S47Nosebleed::Key(4,Bl);
+   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.TestLiveRules();S.DayNumber=4;S.WorldClock=Bl+600.;
+   S.RecordEvidence(TakenKey,TEXT("Out by the wash. There is dried blood under my nose, and it is not sore."));
+   S.RecordEvidence(BleedKey,S47Nosebleed::Line());
+   const int32 J1=S.Samples.Take(EKind::Blood,ETrace::Taken,TakenKey,TEXT("src.x"),TEXT("the dry wash"),0,0,Tk+3600.,3);
+   const int32 J2=S.Samples.Take(EKind::Blood,ETrace::Taken,BleedKey,TEXT("src.y"),TEXT("the dry wash"),0,0,Bl+600.,4);
+   S.WorldClock=4*86400.+2*3600.;S.JarsForBench();S.ReadJar(J1,Words);S.ReadJar(J2,Words);
+   Check(S.BloodPayRef(BleedKey)==TEXT("src.x"),TEXT("N-73: a bleed jar is paid under what the taking's jar is paid under (its source), before any source of its own"));
+   S.WorldClock=4*86400.+8*3600.+60;S.DayNumber=5;
+   S.WardReplies();
+   const FS47FieldSamples::FSample* PA=S.Samples.Find(J1);const FS47FieldSamples::FSample* PB=S.Samples.Find(J2);
+   Check(J1>0&&J2>0&&PA&&PB&&PA->WardAt>=0&&PB->WardAt>=0&&((PA->Paid>0)!=(PB->Paid>0)),TEXT("N-73: with a source on each jar the pair still pays once"));
+   {
+    const FSwitchScope Off(TEXT("s47.body.Nosebleed"),0);
+    Check(S.BloodPayRef(BleedKey)==BleedKey,TEXT("N-73: with s47.body.Nosebleed 0 no pay ref is changed"));
+   }
+   S.Stop();
+  }
+  FS47FreeformSession L(nullptr);L.Begin(nullptr);L.TestLiveRules();L.DayNumber=3;
+  L.RecordEvidence(S47Nosebleed::Key(3,Now-600),S47Nosebleed::Line());
+  L.WorldClock=Now-600+S47Nosebleed::BleedFor+60;const int32 Late=L.TakeSampleAt(0,0,Words);
+  L.WorldClock=Now-600+S47Nosebleed::BleedFor-60;const int32 InTime=L.TakeSampleAt(0,0,Words);
+  Check(Late==0&&InTime>0,TEXT("N-73: the bleed's blood can be taken for an hour, not after"));
+  L.Stop();
+  FS47FreeformSession O(nullptr);O.Begin(nullptr);O.TestLiveRules();O.DayNumber=3;
+  O.RecordEvidence(S47Nosebleed::Key(3,Now-600),S47Nosebleed::Line());O.WorldClock=Now;
+  {const FSwitchScope Off(TEXT("s47.body.Nosebleed"),0);Check(O.TakeSampleAt(0,0,Words)==0,TEXT("N-73: with s47.body.Nosebleed 0 the bleed is no sample"));}
+  O.Stop();
  }
  { // LOOP-R1-20261116: the first shift holds the night only until 19:00; NOW says so from 16:00 (LOOP-R3A-20261116, was 18:00)
   FS47FreeformSession S(nullptr);S.Begin(nullptr);S.Tutorial=2;S.WorldClock=15*3600.;
