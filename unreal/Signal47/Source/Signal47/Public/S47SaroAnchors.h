@@ -107,6 +107,8 @@ namespace S47SaroAnchors
 	inline bool FreeOn(int32 Night, int32 LastNight, int32 Rest) { return LastNight <= 0 || Night - LastNight > Rest; }
 	SIGNAL47_API bool Free(EAnchor A, int32 Seed, int32 Night);
 	SIGNAL47_API void Use(EAnchor A, int32 Seed, int32 Night);
+	// N-40: the use given back (the act that took it never came to its point); only when the last use is this Night. Returns whether it was.
+	SIGNAL47_API bool Release(EAnchor A, int32 Seed, int32 Night);
 
 	inline constexpr double ShowS = 3;        // held after it was seen, before it plays on
 	inline constexpr double HoldFromS = 3.2;  // the visit's clock is held no earlier than this (its lights have faded in: FS47DuskOrb::Visibility)

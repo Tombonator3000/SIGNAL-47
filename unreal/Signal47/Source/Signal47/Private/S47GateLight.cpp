@@ -286,7 +286,15 @@ namespace S47GateLightLocal
 			if (Seen >= S47Gaze::SeenSecs && M) Note(M, TEXT("a light came in behind the truck on the way back. It stopped over the gate, stood there, and went straight up."));
 		}
 		else
+		{
+			// N-40 (s47.night.GateLight): night 15's break taken at Begin is not spent by a drive lost before the light was ever shown (once shown it counted, and cost its loud-slot points): the window and the night are given back
+			if (A.Form == EForm::Break && !A.bForced && !A.bShown && On() && S47SaroAnchors::Release(S47SaroAnchors::EAnchor::CtrlWindow, Run().Seed, A.Night))
+			{
+				Run().Done.Remove(A.Night);
+				UE_LOG(LogTemp, Display, TEXT("S47: gate light: night %d never showed, lost, the window given back"), A.Night);
+			}
 			UE_LOG(LogTemp, Display, TEXT("S47: gate light: night %d %s after %.1f km (seen %.1fs; %s)"), A.Night, A.bShown ? TEXT("went up, the truck lost") : TEXT("never showed"), A.Followed / 1000., Seen, Why);
+		}
 		Clear(A);
 	}
 
@@ -715,6 +723,19 @@ bool S47GateLight::SelfTest(TArray<FString>& Lines)
 		Check(bBase && bHours, TEXT("from 22:00 to 05:30 only (never before 22:00)"));
 		Check(bGuards, TEXT("waits for the player: only on the drive home (driven, toward the gate from 450 m to 4 km out, not a jump), not with the week's case, the big night or an event on the ground, once a night"));
 		Check(bWindow, TEXT("night 15 needs saro:ctrl_window free tonight; the learning nights do not"));
+		// N-40: a break lost on the way (a 45 s stop) gives the window and the night back: Begin takes it, the lost End releases it, a new Begin is allowed ("did not turn")
+		{
+			using S47SaroAnchors::EAnchor;
+			const int32 Sd = 90412, Nt = 15;
+			const S47J::FObj AnchorsWas = S47SaroAnchors::Save(); // (the global anchor table is put back after)
+			S47SaroAnchors::Use(EAnchor::CtrlWindow, Sd, Nt);
+			const bool bTaken = !S47SaroAnchors::Free(EAnchor::CtrlWindow, Sd, Nt);
+			const bool bWrongNight = !S47SaroAnchors::Release(EAnchor::CtrlWindow, Sd, Nt + 1);
+			const bool bGiven = S47SaroAnchors::Release(EAnchor::CtrlWindow, Sd, Nt) && S47SaroAnchors::Free(EAnchor::CtrlWindow, Sd, Nt);
+			FAsk Again = Ok; Again.Form = EForm::Break; Again.bWindowFree = S47SaroAnchors::Free(EAnchor::CtrlWindow, Sd, Nt); Again.bDoneTonight = false;
+			Check(bTaken && bWrongNight && bGiven && WhyNot(Again) == nullptr, TEXT("N-40: night 15's break lost before the light was shown gives saro:ctrl_window and the night back, so it can start once more"));
+			S47SaroAnchors::Load(AnchorsWas);
+		}
 	}
 	// 3. its place behind the truck, and its stand at the gate
 	{

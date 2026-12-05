@@ -409,6 +409,14 @@ bool S47SaroAnchors::Free(EAnchor A, int32 Seed, int32 Night)
 	return FreeOn(Night, U.Seed == Seed ? U.Night[int32(A)] : 0, Def(A).RestNights);
 }
 
+bool S47SaroAnchors::Release(EAnchor A, int32 Seed, int32 Night)
+{
+	S47SaroAnchorsLocal::FUse& U = S47SaroAnchorsLocal::Uses();
+	if (U.Seed != Seed || U.Night[int32(A)] != Night) return false;
+	U.Night[int32(A)] = 0;
+	return true;
+}
+
 void S47SaroAnchors::Use(EAnchor A, int32 Seed, int32 Night)
 {
 	S47SaroAnchorsLocal::FUse& U = S47SaroAnchorsLocal::Uses();

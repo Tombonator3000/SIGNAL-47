@@ -53,6 +53,7 @@ bool S47CaseShot::Decide(const FIn& In,const TCHAR*& Why)
  if(In.bTaken){Why=TEXT("being taken");return false;}
  if(In.bHeld){Why=TEXT("the camera is held or layered by something else");return false;}
  if(In.bLens){Why=TEXT("looking through the field camera");return false;}
+ if(In.bLight&&In.DistM<MinLightM){Why=TEXT("the aim is at the player's own place");return false;} // N-40: under 3 m the look would swing at random
  if(!FMath::IsFinite(In.DistM)||In.DistM>MaxDistM){Why=TEXT("too far from the place");return false;}
  return true;
 }
@@ -140,7 +141,8 @@ bool S47CaseShot::Offer(US47Main* M,EKind K,const FVector& At,int32 Night,const 
  DropStale(M);
  if(!FreeFor(S.Book,K,Night,Tag)||Live())return false; // (once a case; one at a time, said nowhere: the other is simply not given)
  const TCHAR* Why=TEXT("");
- if(!Decide(Gather(M,At),Why)){UE_LOG(LogS47CaseShot,Display,TEXT("S47: case shot %s: not given: %s"),KindName(K),Why);return false;}
+ FIn GIn=Gather(M,At);GIn.bLight=K==EKind::Light;
+ if(!Decide(GIn,Why)){UE_LOG(LogS47CaseShot,Display,TEXT("S47: case shot %s: not given: %s"),KindName(K),Why);return false;}
  FString StartWhy;
  if(!Start(M,K,At,StartWhy)){UE_LOG(LogS47CaseShot,Display,TEXT("S47: case shot %s: not given: the camera would not start: %s"),KindName(K),*StartWhy);return false;}
  Use(S.Book,K,Night,Tag);
@@ -220,6 +222,7 @@ bool S47CaseShot::SelfTest(TArray<FString>& Lines)
   { FIn X=In;X.bHeld=true;bNo&=!Decide(X,Why); }
   { FIn X=In;X.bLens=true;bNo&=!Decide(X,Why); }
   { FIn X=In;X.DistM=MaxDistM+1;bNo&=!Decide(X,Why); }
+  { FIn X=In;X.bLight=true;X.DistM=1.0;const bool bNear=!Decide(X,Why);X.DistM=MinLightM+.5;const bool bFar=Decide(X,Why);X.bLight=false;X.DistM=1.0;bNo&=bNear&&bFar&&Decide(X,Why);} // N-40: a light grab aimed within 3 m of the eye (the hide the player stands in) is refused; the door grab is not
   Check(bOk&&bNo,TEXT("given with all clear; refused with the switch off, reduced motion, Camera moments off, in the truck, a menu, a cinematic, a taking, a held camera, the lens or far off"));
  }
  // ---- the player's input breaks it ----

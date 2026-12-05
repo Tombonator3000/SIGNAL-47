@@ -25,7 +25,7 @@ namespace S47CaseShot
 	SIGNAL47_API const TCHAR* KindName(EKind K);
 
 	inline constexpr double MostWhole = 1.5, DoorWhole = 1.2, LightWhole = 1.0, DoorFov = .85, LightFov = .92;
-	inline constexpr double MaxDistM = 45, BreakLookRad = .05, BreakMoveM = .5, BreakOut = .3;
+	inline constexpr double MinLightM = 3, MaxDistM = 45, BreakLookRad = .05, BreakMoveM = .5, BreakOut = .3;
 
 	SIGNAL47_API double WholeOf(EKind K);
 	// The share of the player's field of view the grab closes to (door .85: narrowed 15 %).
@@ -49,6 +49,7 @@ namespace S47CaseShot
 	{
 		bool bOn = true, bMoments = true, bHeadMotion = true;
 		bool bDriving = false, bMenu = false, bCinematic = false, bTaken = false, bHeld = false, bLens = false;
+		bool bLight = false; // the light grab: the aim must be a place away from the eye (N-40, MinLightM)
 		double DistM = 10;
 	};
 	// Pure: whether a grab is given now (Why: the refusal, static text).
