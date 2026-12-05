@@ -326,5 +326,11 @@ namespace S47Crosstalk
 	SIGNAL47_API FString ForceOutAir(US47Main* M);
 	SIGNAL47_API void AddOutDevLine(US47Main* M);
 
+	// N-29 (s47.save.FreshEar, default 1): the ear (what was told, caught, arrived at, promised tonight) is on purpose not saved, and was
+	// forgotten only when the session, seed or night changed, so a load in the same session kept it (a lure circle reached before the
+	// load gave nothing after it). FS47FreeformSession::Begin calls ForgetEar when FreshEarOn: the lure is drawn again from the map, as
+	// after a cold Continue. 0: as before.
+	SIGNAL47_API bool FreshEarOn();
+	SIGNAL47_API void ForgetEar();
 	SIGNAL47_API bool SelfTest(TArray<FString>& Lines);
 }

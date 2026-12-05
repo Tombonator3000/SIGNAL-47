@@ -2,6 +2,8 @@
 #include "S47SaroAnchors.h"
 #include "S47ArrayShot.h"
 #include "S47DirectorMarks.h"
+#include "S47DoorLoop.h"
+#include "S47Hide.h"
 #include "S47DuskOrb.h"
 #include "S47FarmAnchors.h"
 #include "S47FieldRadio.h"
@@ -20,6 +22,27 @@
 namespace S47SaroAnchorsLocal
 {
 	using namespace S47SaroAnchors;
+	// N-19: the dusk orb waits for the gaze anywhere out of doors on SARO's ground, not only at the window or the truck's spot.
+	TAutoConsoleVariable<int32> CvDuskYard(TEXT("s47.anchor.DuskYard"), 1, TEXT("N-19 (1): the low lights of a dusk visit also wait for the gaze (up to 20 s, 1 s of it is enough) from anywhere out of doors on SARO's ground within 150 m of them (the gate, the lot, the fence, the ramp), their flight held and drawn toward the player's view by at most 40 degrees; not indoors, not at the wheel, not in scenario A. 0: exactly as before (window and the truck's spot only)."));
+	constexpr double GroundsRangeM = 150, GroundsTurnDeg = 40, GroundsMaxElevDeg = 25, GroundsRampS = 2.5, GroundsFloorM = 3;
+	// The drawn lights moved toward the view: the angle off the view direction cut by at most TurnDeg, the distance kept. Pure (scene metres).
+	FVector GroundsShift(const FVector& Eye, const FVector& Fwd, const FVector& Pos, double TurnDeg)
+	{
+		const FVector V = Pos - Eye;
+		const double Len = V.Size();
+		const FVector Fn = Fwd.GetSafeNormal();
+		if (Len < 1. || Fn.IsNearlyZero()) return FVector::ZeroVector;
+		const FVector Vn = V / Len;
+		const double Dot = FMath::Clamp(FVector::DotProduct(Vn, Fn), -1., 1.);
+		const double Off = FMath::Acos(Dot), T = FMath::Min(Off, FMath::DegreesToRadians(TurnDeg));
+		const FVector P = (Fn - Vn * Dot).GetSafeNormal();
+		if (T < FMath::DegreesToRadians(1.) || P.IsNearlyZero()) return FVector::ZeroVector;
+		FVector New = Eye + (Vn * FMath::Cos(T) + P * FMath::Sin(T)) * Len;
+		// never higher than GroundsMaxElevDeg above the eye's own level (the ground's floor is the caller's: it knows the ground there)
+		const double Horiz = FVector2D(New.X - Eye.X, New.Z - Eye.Z).Size();
+		New.Y = FMath::Min(New.Y, FMath::Max(Pos.Y, Eye.Y + Horiz * FMath::Tan(FMath::DegreesToRadians(GroundsMaxElevDeg))));
+		return New - Pos;
+	}
 	TAutoConsoleVariable<int32> CvAnchorSaro(TEXT("s47.anchor.Saro"), 1, TEXT("ANCHOR-SARO-20261203 (NattForNatt PLAN item 8): 1 the station's anchors: saro:ctrl_window (a visit of the low lights at the station's own first spot with the player in the control room: the drawn lights lifted a few metres, out of view, so the first hangs over the dishes outside the north glass, its flight held there up to 20 s for the gaze or until the player leaves the Seat, then it plays on) and saro:yard_lamp_edge (the light over the truck in the yard, from night 8 and 22:00: the visit holds and nothing startles until the player out on the yard has looked, or 20 s); each once a night at most, then its rest; marks with the anchor's id as their note place them, else the station's own geometry. ANCHOR-SARO-MORE-20261203: also saro:ctrl_window for the array's own moves (night 1's turn at 00:41, night 4's drives at 02:14: with the player in the control room on its Seat and the dishes out of view, the move waits up to 20 s for the view to come to them, then plays as before; watched 12 s) and saro:hall_service_door (from night 15, the service door the small hint opened, watched up to 20 s from the corridor); every wired anchor stands for the camera while it holds. 0: exactly as before."));
 
 	// ANKERPUNKTER 3.1, in its order. Scene metres (x east, y up, z south). See the header for where each number comes from.
@@ -93,6 +116,9 @@ namespace S47SaroAnchorsLocal
 		int32 Incident = -1, Seed = 0, Night = 0;
 		EAnchor Kind = EAnchor::Num;
 		bool bEngaged = false, bDone = false;
+		bool bGrounds = false;     // N-19: held from anywhere out of doors (the Kind is then YardLampEdge's, its id saro:grounds)
+		double RampFrom = 0;       // N-19: the visit's Age it engaged at: the grounds' shift drifts in over GroundsRampS from there (never a jump)
+		bool bFlight = false;      // the flight is held and the shift drawn (saro:ctrl_window; saro:grounds with the light on its flight)
 		double H = 0;              // the flight's age it is held at (saro:ctrl_window)
 		double HeldS = 0;          // seconds the flight was held
 		double ReleaseAge = -1;    // the visit's Age when it played on
@@ -153,10 +179,11 @@ namespace S47SaroAnchorsLocal
 	// How much of the shift and hover is drawn now: all while held, fading out over ReturnS after.
 	double Weight(const FHold& S, double Age)
 	{
-		if (S.Kind != EAnchor::CtrlWindow) return 0;
-		if (S.bEngaged) return 1;
+		if (!S.bFlight) return 0;
+		const auto Ramp = [&S](double At) { return S.bGrounds ? FMath::SmoothStep(0., GroundsRampS, At - S.RampFrom) : 1.; };
+		if (S.bEngaged) return Ramp(Age);
 		if (!S.bDone || S.ReleaseAge < 0) return 0;
-		return 1. - FMath::SmoothStep(0., ReturnS, Age - S.ReleaseAge);
+		return Ramp(S.ReleaseAge) * (1. - FMath::SmoothStep(0., ReturnS, Age - S.ReleaseAge));
 	}
 
 	S47Gaze::FSight SightOf(US47Main* M, const FVector& AtThree, double RangeM, bool bOutdoorOnly)
@@ -225,7 +252,7 @@ namespace S47SaroAnchorsLocal
 		const double OffStage = S47Gaze::OffDeg(Eye, Fwd, Stage);
 		if (FS47DuskOrb::Presence(Age, 0, In.Seed, In.Visit) > .05 && OffStage >= 0 && OffStage < HiddenDeg) return false;
 		Use(K, Seed, Night);
-		S.Kind = K; S.H = H; S.Shift = Shift;
+		S.Kind = K; S.H = H; S.Shift = Shift; S.bFlight = true;
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the low lights hold over the dishes, %.0f m out from the control room's glass, lifted %.1f m (%s), waiting up to %.0f s for the gaze"),
 			D.Id, FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(Stage.X, Stage.Z)), Shift.Size(), Get(K).bFromMarks ? TEXT("from the marks") : TEXT("the station's own geometry"), D.WaitS);
 		return true;
@@ -247,11 +274,43 @@ namespace S47SaroAnchorsLocal
 		return true;
 	}
 
+	const TCHAR* IdOf(const FHold& S) { return S.bGrounds ? TEXT("saro:grounds") : Def(S.Kind).Id; }
+	// N-19: out of doors on SARO's ground (StepDuskOrb has checked the area and that the player is not driving), the lights within range.
+	bool OnGrounds(US47Main* M, const FVector& At)
+	{
+		const AS47Walker* P = M->Player;
+		if (M->Freeform && ((M->Freeform->Hide && M->Freeform->Hide->Hidden()) || (M->Freeform->DoorLoop && M->Freeform->DoorLoop->Active()))) return false; // (hiding, the door loop and its chase)
+		return !FS47FieldRadio::InSaroBuilding(M) && !S47FarmAnchors::PlayerIndoors(M)
+			&& FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(At.X, At.Z)) <= GroundsRangeM;
+	}
+	bool TryGrounds(US47Main* M, const FOrbFrame& In, int32 Night, double Hour, const FVector& Anchor, double Age, FHold& S)
+	{
+		if (CvDuskYard.GetValueOnGameThread() == 0 || Age > In.Visit - LateS) return false;
+		if (In.bTruck && !OpenOn(Def(EAnchor::YardLampEdge), Night, Hour)) return false; // (the light over the truck keeps the yard anchor's own gate)
+		const double H = FMath::Max(Age, HoldFromS);
+		const FVector At = In.bTruck ? In.TruckAt : FS47DuskOrb::Position(Anchor, H, 0, In.Seed);
+		if (!OnGrounds(M, At)) return false;
+		AS47Walker* P = M->Player;
+		S.Kind = EAnchor::YardLampEdge; S.bGrounds = true;
+		if (!In.bTruck)
+		{
+			S.H = H; S.bFlight = true;
+			S.Shift = GroundsShift(EyeThree(P), FwdThree(P), At, GroundsTurnDeg);
+			S.RampFrom = Age;
+			const FVector To = At + S.Shift;
+			const double Floor = US47Night::SaroFloorAt(M->Web, To.X, To.Z) + GroundsFloorM;
+			if (To.Y < Floor) S.Shift.Y += Floor - To.Y;
+		}
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor saro:grounds holds the dusk orb at the %s, %.0f m from the player out of doors night %d, waiting up to %.0f s for the gaze (turned %.1f m toward the view)"),
+			In.bTruck ? TEXT("truck") : TEXT("flight"), FVector2D::Distance(FVector2D(P->Pos.X, P->Pos.Z), FVector2D(At.X, At.Z)), Night, Def(EAnchor::YardLampEdge).WaitS, S.Shift.Size());
+		return true;
+	}
+
 	void Release(FHold& S, double Age, const TCHAR* Why)
 	{
 		S.bEngaged = false; S.bDone = true; S.ReleaseAge = Age;
 		S.Gaze.End();
-		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights play on (%s after %.1f s)"), Def(S.Kind).Id, Why, S.Act.Wait);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: the lights play on (%s after %.1f s)"), IdOf(S), Why, S.Act.Wait);
 	}
 }
 
@@ -394,7 +453,7 @@ bool S47SaroAnchors::StageScene(US47Main* M, EAnchor A, FVector& Out)
 const TCHAR* S47SaroAnchors::HoldingNow()
 {
 	const S47SaroAnchorsLocal::FHold& S = S47SaroAnchorsLocal::Hold();
-	return S.bEngaged ? Def(S.Kind).Id : nullptr;
+	return S.bEngaged ? S47SaroAnchorsLocal::IdOf(S) : nullptr;
 }
 
 bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, const FVector& Anchor, double Age)
@@ -412,32 +471,35 @@ bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, co
 		if (!On() || !bHere) return false; // (off: not even the marks file is read)
 		const double Hour = HourOf(M->Freeform->Clock());
 		S.Incident = In.Incident; S.Seed = Seed; S.Night = Night;
-		if (!TryCtrl(M, In, Seed, Night, Hour, Anchor, Age, S) && !TryYard(M, In, Seed, Night, Hour, Age, S)) { S = FHold(); return false; }
+		if (!TryCtrl(M, In, Seed, Night, Hour, Anchor, Age, S) && !TryYard(M, In, Seed, Night, Hour, Age, S)
+			&& !TryGrounds(M, In, Night, Hour, Anchor, Age, S)) { S = FHold(); return false; }
 		S.bEngaged = true; S.Act.Begin();
-		S.Gaze.Begin(Def(S.Kind).Id, TEXT("lights"), TEXT("saro"), Night);
+		S.Gaze.Begin(IdOf(S), TEXT("lights"), TEXT("saro"), Night);
 	}
 	const bool bCtrl = S.Kind == EAnchor::CtrlWindow;
-	if (bCtrl) S.HeldS = FMath::Max(0., Age - S.H); // (the flight held at H; everything else of the visit runs on)
+	const bool bFlight = S.bFlight;
+	if (bFlight) S.HeldS = FMath::Max(0., Age - S.H); // (the flight held at H; everything else of the visit runs on)
 	// Off the Seat (out of the control room, indoors from the yard), or away from the station: it plays on at once.
-	if (!bHere || !(bCtrl ? OnCtrlSeat(M) : OnYardSeat(M)))
+	const FVector GroundsAt = S.bGrounds ? (In.bTruck ? In.TruckAt : FS47DuskOrb::Position(Anchor, FMath::Max(S.H, HoldFromS), 0, In.Seed)) : FVector::ZeroVector;
+	if (!bHere || !(bCtrl ? OnCtrlSeat(M) : S.bGrounds ? OnGrounds(M, GroundsAt) : OnYardSeat(M)))
 	{
 		Release(S, Age, bHere ? TEXT("the player left the Seat") : TEXT("the player left the station"));
 		return false;
 	}
-	const FVector At = bCtrl ? OrbDrawn(In.Incident, Anchor, Age, 0, In.Seed) : In.TruckAt;
+	const FVector At = bFlight ? OrbDrawn(In.Incident, Anchor, Age, 0, In.Seed) : In.TruckAt;
 	// The gaze, measured whatever s47.gaze.Log says (the act waits on it); only its line, list and journal are the switch's.
 	// The window's line goes through the glass (S47Gaze::ClearTo looks through glass); the yard's only out of doors.
-	const S47Gaze::FSight OrbSight = SightOf(M, At, bCtrl ? 150. : 100., !bCtrl);
+	const S47Gaze::FSight OrbSight = SightOf(M, At, bCtrl || S.bGrounds ? 150. : 100., !bCtrl);
 	S.Gaze.Tick(Dt, OrbSight);
 	{
 		// DISH-SIGHT-20261203: in view but stopped: what stops it, in the log (as the array's moves and the door)
 		const FVector OrbPts[] = { S47Three::ToUE(At), S47Three::ToUE(At + FVector(0, .5, 0)), S47Three::ToUE(At - FVector(0, .5, 0)) };
-		if (OrbSight.bInCone || (OrbSight.OffDeg >= 0 && OrbSight.OffDeg <= S47Gaze::GlanceDeg)) SayBlock(M, Def(S.Kind).Id, OrbSight, OrbPts, TArrayView<UPrimitiveComponent* const>(), 150., S.NextSay);
+		if (OrbSight.bInCone || (OrbSight.OffDeg >= 0 && OrbSight.OffDeg <= S47Gaze::GlanceDeg)) SayBlock(M, IdOf(S), OrbSight, OrbPts, TArrayView<UPrimitiveComponent* const>(), 150., S.NextSay);
 	}
 	// ANCHOR-SARO-MORE-20261203: it stands for the camera while it holds (the window's through the glass: not an outdoor-only thing)
 	{
 		const FVector Pts[] = { S47Three::ToUE(At), S47Three::ToUE(At + FVector(0, .5, 0)), S47Three::ToUE(At - FVector(0, .5, 0)) };
-		S47PhotoGaze::Stands(Def(S.Kind).Id, Night, Pts, (bCtrl ? 150. : 100.) * 100., 150., TArrayView<UPrimitiveComponent* const>(),
+		S47PhotoGaze::Stands(IdOf(S), Night, Pts, (bCtrl || S.bGrounds ? 150. : 100.) * 100., 150., TArrayView<UPrimitiveComponent* const>(),
 			!bCtrl && (FS47FieldRadio::InSaroBuilding(M) || S47FarmAnchors::PlayerIndoors(M)));
 	}
 	if (S.Act.Step(Dt, S.Gaze.Secs, Def(S.Kind).WaitS, ShowS))
@@ -451,7 +513,7 @@ bool S47SaroAnchors::StepDuskOrb(US47Main* M, double Dt, const FOrbFrame& In, co
 double S47SaroAnchors::FlightAge(int32 Incident, double Age)
 {
 	const S47SaroAnchorsLocal::FHold& S = S47SaroAnchorsLocal::Hold();
-	if (S.Incident != Incident || S.Kind != EAnchor::CtrlWindow || !(S.bEngaged || S.bDone)) return Age;
+	if (S.Incident != Incident || !S.bFlight || !(S.bEngaged || S.bDone)) return Age;
 	return S.bEngaged ? FMath::Min(Age, S.H) : Age - S.HeldS;
 }
 
@@ -798,6 +860,26 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 		S47SaroAnchorsLocal::Uses() = Was;
 		Check(bTonight, TEXT("a fixed beat (the array's moves) takes ctrl_window for its own night only: no rest after it, nothing saved"));
 	}
+	// N-19: the grounds' shift
+	{
+		using namespace S47SaroAnchorsLocal;
+		const FVector Eye(0, 1.7, 0), Fwd(0, 0, -1);
+		const FVector Far(100, 20, -80); // ~51 deg off the view
+		const FVector Sh = GroundsShift(Eye, Fwd, Far, GroundsTurnDeg);
+		const FVector V0 = Far - Eye, V1 = Far + Sh - Eye;
+		const double Off0 = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(V0.GetSafeNormal(), Fwd)));
+		const double Off1 = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(V1.GetSafeNormal(), Fwd)));
+		const FVector Near(5, 20, -80); // already 3.6 deg off: turned the whole way
+		const FVector Sn = GroundsShift(Eye, Fwd, Near, GroundsTurnDeg);
+		const FVector Dead(0, 1.7, -80); // straight ahead at the eye's height: 0 degrees off
+		Check(FMath::IsNearlyEqual(Off0 - Off1, GroundsTurnDeg, .5) && FMath::IsNearlyEqual(V0.Size(), V1.Size(), .5) && !Sn.IsNearlyZero()
+			&& GroundsShift(Eye, Fwd, Dead, GroundsTurnDeg).IsNearlyZero() && GroundsShift(Eye, Fwd, Far, GroundsTurnDeg).Y + Far.Y >= 3. && GroundsRangeM == 150,
+			TEXT("saro:grounds turns the lights toward the view by 40 degrees at most, at the same distance; already in view: not moved; range 150 m"));
+		FHold G; G.bFlight = true; G.bEngaged = true; G.Kind = EAnchor::YardLampEdge; G.bGrounds = true;
+		FHold Y; Y.bEngaged = true; Y.Kind = EAnchor::YardLampEdge;
+		Check(Weight(G, 5.) == 1 && Weight(Y, 5.) == 0 && FString(IdOf(G)) == TEXT("saro:grounds") && FString(IdOf(Y)) == TEXT("saro:yard_lamp_edge"),
+			TEXT("the grounds hold draws its shift like the window's; the truck's spot as before; each its own gaze id"));
+	}
 	// the wait
 	{
 		FWait Missed; Missed.Begin();
@@ -833,7 +915,7 @@ bool S47SaroAnchors::SelfTest(TArray<FString>& Lines)
 		{
 			const S47SaroAnchorsLocal::FHold Was = S47SaroAnchorsLocal::Hold();
 			S47SaroAnchorsLocal::FHold& Hd = S47SaroAnchorsLocal::Hold();
-			Hd = S47SaroAnchorsLocal::FHold(); Hd.Incident = 99001; Hd.Kind = EAnchor::CtrlWindow; Hd.bEngaged = true; Hd.H = 4; Hd.Shift = FVector(0, 2.8, 0);
+			Hd = S47SaroAnchorsLocal::FHold(); Hd.Incident = 99001; Hd.Kind = EAnchor::CtrlWindow; Hd.bFlight = true; Hd.bEngaged = true; Hd.H = 4; Hd.Shift = FVector(0, 2.8, 0);
 			const double HeldAt = FlightAge(99001, 9), Other = FlightAge(99002, 9);
 			Hd.HeldS = 9 - 4; Hd.bEngaged = false; Hd.bDone = true; Hd.ReleaseAge = 9;
 			const double After = FlightAge(99001, 9), Later = FlightAge(99001, 12);

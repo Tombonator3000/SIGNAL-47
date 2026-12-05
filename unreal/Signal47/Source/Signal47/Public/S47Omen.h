@@ -129,9 +129,10 @@ public:
 	static constexpr double ComingShare = 0.6;
 	/** About this share of what a real source should show, each reader misses. */
 	static constexpr double MissShare = 0.2;
-	static bool MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel);
+	// N-22 (s47.omen.WeekOneTrue): WeekOne -1 reads the cvar, 0 forces the old odds, 1 forces the honest first week (nights 1-7: no miss, at most one ordinary sign a night).
+	static bool MissesFor(int32 Seed, int32 Night, const FString& SourceId, ES47OmenChannel Channel, int32 WeekOne = -1);
 	/** The ordinary cause running at this world clock, if any: one at most per half hour, at night more than by day. */
-	static bool OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out);
+	static bool OrdinaryAt(int32 Seed, double Clock, FS47OmenOrdinary& Out, int32 WeekOne = -1);
 	static constexpr double SlotSeconds = 1800;
 	/** Which way the wind is from on this day (radians, road-local, 0 north, clockwise): mostly out of the south-west. */
 	static double WindFrom(int32 Seed, int32 OnDay);

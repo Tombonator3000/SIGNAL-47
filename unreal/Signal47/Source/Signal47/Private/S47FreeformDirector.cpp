@@ -1881,7 +1881,7 @@ void FS47FreeformDirector::RollTonight(int32 Day)
  }
  if(bAny)Changed();
 }
-bool FS47FreeformDirector::DrawForNight(int32 Night,double At)
+bool FS47FreeformDirector::DrawForNight(int32 Night,double At,float GateRoll)
 {
  if(!bEnabled||!Event.IsEmpty())return false;
  // M7: the first big night wakes whoever sleeps at the station or out on the land on its night, without the dice below
@@ -1898,7 +1898,7 @@ bool FS47FreeformDirector::DrawForNight(int32 Night,double At)
  const bool bDue=bLights||(PendingThreatNight==Night&&Eligible(TEXT("service_presence"),false,At))||(PendingMajorNight==Night&&Eligible(TEXT("close_pass"),false,At))||(PendingObserverNight==Night&&Eligible(TEXT("observer"),false,At));
  // With the rule of no two nights running this comes to about two nights in five (a model of the night's dice: .85 gives
  // 40 percent). The rest is a night slept through, whatever was drawn: it runs out unseen in the morning.
- if(!bDue||(TestDice<0&&Random.FRand()>=.85f))return false;
+ if(!bDue||(TestDice<0&&(GateRoll>=0.f?GateRoll:Random.FRand())>=.85f))return false;
  // The lights' own hour must not leave the sleeper awake with nothing to hear: they are there by two.
  if(bLights)LightAfter=FMath::Min(LightAfter,26.);
  NextAt=ActiveTime+8;RestUntil=FMath::Min(RestUntil,ActiveTime+8);Changed();

@@ -59,6 +59,9 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvOn(TEXT("s47.signal.Crosstalk"), 1,
 		TEXT("CROSSTALK-20261125 (Tom's name; HIVE.md \"Signaler\"): 1 with s47.alien.Hive 1 the hive's emissions are unscheduled carriers on the receiver: keyed on the monitor by what their act is for, caught by holding the FREQUENCY dial on them on TUNE (a field record on the monitor reel, one standing mark with Dr. Ward, at most 2 a week, no pay), a pencilled circle from week two, followed by driving out to it. Does nothing while s47.alien.Hive is 0. 0: nothing, as before."));
 	int32 ForceOn = -1; // the self-test's hold
+	// N-29 (S47Crosstalk.h ForgetEar)
+	TAutoConsoleVariable<int32> CvFreshEar(TEXT("s47.save.FreshEar"), 1,
+		TEXT("N-29 (RANKING-3): 1 a load in the same game session (Continue, a slot load) forgets the CROSSTALK ear, as a cold Continue does: tonight's lure is drawn again from what is saved, and reaching its circle is an arrival again. 0: as before (the ear kept while session, seed and night are the same)."));
 	// HIVE-PLACES-20261201 (S47Crosstalk.h): the acts' real places, and the night's job signal as a leak
 	TAutoConsoleVariable<int32> CvRealPlaces(TEXT("s47.hive.RealPlaces"), 1,
 		TEXT("HIVE-PLACES-20261201 (Tom, 1 Dec): 1 every act of the hive's plan points at where it really happens: a happening with its own place there, a night happening out on the land at one real place of the land (and started there once caught), anything with no one place gives no bearing and says so. The eight scenarios keep their own. 0: as before (the seed's or the trail's way for all but the scenarios)."));
@@ -277,6 +280,12 @@ void S47Crosstalk::NightCapsLoad(const S47J::FObj& O)
 	Ear = FEar(); // (the ear of the loaded game is built afresh, from this)
 }
 
+// N-29 (s47.save.FreshEar): see S47Crosstalk.h
+bool S47Crosstalk::FreshEarOn() { return S47CrosstalkLocal::CvFreshEar.GetValueOnGameThread() != 0; }
+void S47Crosstalk::ForgetEar()
+{
+	S47CrosstalkLocal::Ear = S47CrosstalkLocal::FEar(); // no session: the next Step takes it afresh (bRebuild: the lure from the save)
+}
 // FELT-0212 (s47.signal.ArrivalFelt): see S47Crosstalk.h
 bool S47Crosstalk::ArrivalFeltOn() { return S47CrosstalkLocal::CvArrivalFelt.GetValueOnGameThread() != 0; }
 S47Crosstalk::EArrival S47Crosstalk::ArrivalDo(bool bOn, bool bIn, bool bWas, bool bCame, bool bPlayed, double SinceArrive, bool bTraced)
@@ -2293,6 +2302,21 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 		Caps = CapsWas; Ear = EarWas;
 		IConsoleVariable* NcCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.NightCaps"));
 		Check(NcCv && NcCv->GetInt() == 1, TEXT("night caps, c: s47.save.NightCaps default 1"));
+	}
+	// N-29 (s47.save.FreshEar): a load in the same session forgets the ear, every mask and per-slot state with it
+	{
+		const FEar Was = Ear;
+		Ear.Seed = 4711; Ear.Night = 12; Ear.bRebuild = false;
+		uint32 FEar::* const Masks[] = { &FEar::Told, &FEar::Seen, &FEar::Reacted, &FEar::Ended, &FEar::Arrived, &FEar::ListenSaid, &FEar::Promised, &FEar::PromisePlayed, &FEar::PromiseSaid, &FEar::ArrivalSaid, &FEar::Traced, &FEar::Wedged, &FEar::OpsLogged, &FEar::Hooked2, &FEar::Wide, &FEar::OutHeard };
+		for (const auto Mk : Masks) Ear.*Mk = 0x5u;
+		for (int32 S = 0; S < Slots; ++S) { Ear.ArriveAt[S] = Ear.Hold[S] = 100. + S; Ear.bKey[S] = true; }
+		ForgetEar();
+		bool bClear = Ear.Session == nullptr && Ear.Seed == 0 && Ear.Night == 0 && Ear.bRebuild;
+		for (const auto Mk : Masks) bClear &= Ear.*Mk == 0;
+		for (int32 S = 0; S < Slots; ++S) bClear &= Ear.ArriveAt[S] == 0 && Ear.Hold[S] == 0 && !Ear.bKey[S];
+		Ear = Was;
+		IConsoleVariable* FeCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.save.FreshEar"));
+		Check(bClear && FeCv && FeCv->GetInt() == 1 && FreshEarOn(), TEXT("N-29: ForgetEar empties every mask (Arrived, PromisePlayed and the rest) and the slots' state, the next Step rebuilds the lure; s47.save.FreshEar default 1"));
 	}
 	return bOk;
 }

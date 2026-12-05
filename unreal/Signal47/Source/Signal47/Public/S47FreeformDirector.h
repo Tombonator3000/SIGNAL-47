@@ -109,7 +109,8 @@ public:
  bool MysteryTrailOpen() const{return MysteryClearAt>0;}
  // A long rest crosses this night, to wake at about the clock At: its dice, as the scheduler would throw them. True only
  // if something that would really start then, and can be noticed, is drawn; the scheduler then looks again soon after waking.
- bool DrawForNight(int32 Night,double At);
+ // GateRoll >= 0: the rest's seeded draw for the .85 gate (s47.rest.WakeSeeded, N-30); -1: Random.FRand as before.
+ bool DrawForNight(int32 Night,double At,float GateRoll=-1.f);
  // Why the player cannot lie down now, in words for the player; empty when they can. Only what is close or after them.
  FString RestBlock() const;
  // Whatever else is going on ends when the player sleeps. A fault stays in the equipment.
