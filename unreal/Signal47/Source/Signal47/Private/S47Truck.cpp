@@ -252,6 +252,7 @@ void FS47Truck::Bind(US47Main* InM, const FString& InPath, int32 InCabSet, UObje
 	Rotation = EulerYXZ(Group.Quaternion());
 	if (const FS47WebNode* N = Group.IsValid() ? Web->Node(Group.I) : nullptr)
 	{
+		S47Atmos::AddGroundIgnore(N->Comp.Get());
 		for (int32 I = 0; I < 2; ++I)
 		{
 			// One soft source for each pair of the original sealed beams, just in front of its glass.

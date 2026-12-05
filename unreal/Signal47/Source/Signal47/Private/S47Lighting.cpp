@@ -870,7 +870,9 @@ void AS47Web::UpdateNativeFog()
 	// NIGHTHAZE3: the local fog pockets at the lamps (the same gate as the haze; the global fog is not touched)
 	S47Atmos::StepPockets(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
 	// FOG-MORE-20261204 (s47.fog.GroundNight): the night's low ground fog round the player and in the hollows near by (local fog volumes; the global fog untouched)
-	S47Atmos::StepGroundNight(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f);
+	S47Atmos::StepGroundNight(GetWorld(), SkyDawn, Eye, Graphics.Fog,
+		CurrentArea != TEXT("roswell") && GS47DevFogDensity < 0.f && GS47FloodFogDistance <= 0.f, CurrentArea);
+	S47Atmos::StepStart();
 	// LAMP-LIFT-20261125: the practical lamps near the eye scatter in the night air and get their halos (the global fog untouched; s47.look.LampLift 0: as before)
 	S47LampLift::Step(GetWorld(), SkyDawn, Eye, Graphics.Fog, CurrentArea != TEXT("roswell"), Graphics.Effects);
 	// FX-LIFT-SKY-20261125 (S47FxLift::AskFogReach): a lifted light near the eye (a craft's cone, a near sky light, the big night's foot)

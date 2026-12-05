@@ -29,10 +29,10 @@ namespace S47Photo86Local
 		TEXT("PHOTO86: by day, Lumen's skylight leaking into rooms (0: as before). Follows the day grade's amount; nothing at night."));
 	TAutoConsoleVariable<float> CvHaze(TEXT("s47.look.Photo86.Haze"), 1.f,
 		TEXT("PHOTO86: by day, the height fog's density times this, 0..1 (1: as before; never more fog). Follows the day grade's amount; nothing at night."));
-	// NOEDGEHALO-20261123 (S47Photo86.h): the picture laid back on its depth by day, so the day grade's sky/land split draws no rim.
 	TAutoConsoleVariable<int32> CvNoEdgeHalo(TEXT("s47.look.NoEdgeHalo"), 1,
-		TEXT("NOEDGEHALO: 1 (default): while the day grade is drawn, M_WebTone reads the picture through its own mapping, so the picture lies on ")
-		TEXT("its depth and no pale rim shows where mountains, dishes and poles meet the graded sky; 0: as in 0.9.185. Nothing changes at night."));
+		TEXT("NOEDGEHALO: 1 (default) aligns the picture with scene depth. 0 uses the legacy scene buffer mapping."));
+	TAutoConsoleVariable<int32> CvEdgeAlignAllDay(TEXT("s47.look.EdgeAlignAllDay"), 1,
+		TEXT("N-93: keep viewport alignment active after dusk. 0 follows the Photo86 day grade amount as in d278. Requires s47.look.NoEdgeHalo."));
 
 	// PLAY-1126-13 (Tom's playtest, 26 Nov 2026: beige "double exposure" ghosts of lamp posts, roof edges and the mountains' edge in Bodycam
 	// by day): M_Photo86 split sky from land by the depth under the pixel, but Bodycam's picture is bent by its barrel lens (M_WebTone)
@@ -52,6 +52,12 @@ namespace S47Photo86Local
 	FString WrittenDev;
 	int32 WrittenEdge = -1;
 	bool bMissingSaid = false, bWritten = false;
+
+	float EdgeAlignFor(bool bEnabled, bool bAllDay, double GradeAmount)
+	{
+		if (!bEnabled) return 0.f;
+		return bAllDay ? 1.f : float(FMath::Clamp(GradeAmount, 0.0, 1.0));
+	}
 
 	UMaterialInterface* Load(const TCHAR* Path)
 	{
@@ -141,8 +147,22 @@ float FS47Photo86::Haze()
 
 float FS47Photo86::EdgeAlign()
 {
-	// (faded with the amount, so the picture drifts its fraction of a percent through the last sunlit half hour instead of jumping)
-	return SP86::CvNoEdgeHalo.GetValueOnGameThread() > 0 ? float(FMath::Clamp(SP86::DrawnAmount, 0.0, 1.0)) : 0.f;
+	return SP86::EdgeAlignFor(SP86::CvNoEdgeHalo.GetValueOnGameThread() > 0,
+		SP86::CvEdgeAlignAllDay.GetValueOnGameThread() > 0, SP86::DrawnAmount);
+}
+
+bool FS47Photo86::EdgeAlignSelfTest(TArray<FString>& Lines)
+{
+	const bool bPass = SP86::EdgeAlignFor(true, true, 0.0) == 1.f
+		&& SP86::EdgeAlignFor(true, true, .5) == 1.f
+		&& SP86::EdgeAlignFor(true, false, 0.0) == 0.f
+		&& SP86::EdgeAlignFor(true, false, .5) == .5f
+		&& SP86::EdgeAlignFor(true, false, 1.0) == 1.f
+		&& SP86::EdgeAlignFor(false, true, 1.0) == 0.f
+		&& SP86::EdgeAlignFor(false, false, 1.0) == 0.f;
+	Lines.Add(FString::Printf(TEXT("%s photo86: N-93 alignment works at night and dusk, preserves d278 in comparison mode, and honours NoEdgeHalo 0"),
+		bPass ? TEXT("ok  ") : TEXT("FAIL")));
+	return bPass;
 }
 
 void FS47Photo86::Step(AS47Web* W, double Daylight)

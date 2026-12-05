@@ -1,4 +1,5 @@
 #include "S47EastWing.h"
+#include "S47Atmos.h"
 #include "S47EastWingProps.h"
 #include "S47EastWingSound.h"
 #include "S47Main.h"
@@ -99,7 +100,11 @@ FS47EastWing::FS47EastWing(US47Main* InM):M(InM)
 {
  Tick=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([this](float Dt){return Step(Dt);}));
 }
-FS47EastWing::~FS47EastWing(){FTSTicker::GetCoreTicker().RemoveTicker(Tick);}
+FS47EastWing::~FS47EastWing()
+{
+ FTSTicker::GetCoreTicker().RemoveTicker(Tick);
+ S47Atmos::ReleaseStart(TEXT("East Wing lab"),this);
+}
 
 int32 FS47EastWing::RoomAt(double X,double Z)
 {
@@ -813,12 +818,17 @@ bool FS47EastWing::Step(float Dt)
     }
    }
    // FOG4: the local fog's start distance while inside the wing (s47.eastwing.LabStart)
+   const float Asked=CvLabStart.GetValueOnGameThread(), Want=Asked>0.f?Asked:Mood>0.f?150.f:0.f;
+   const FS47Taken* Tk=M->Freeform?M->Freeform->Taken.Get():nullptr;
+   const bool bIn=Want>0.f&&Shown&&M->Player&&!FS47OutsideLight::AnyShown()&&M->Player->Pos.X>X0&&M->Player->Pos.X<X1&&M->Player->Pos.Z>Z0&&M->Player->Pos.Z<Z1&&(!Tk||Tk->Indoors());
    static IConsoleVariable* LabStartCv=nullptr; if(!LabStartCv)LabStartCv=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // PLAY-1127-D: looked up once, not every frame
-   if(IConsoleVariable* Sd=LabStartCv)
+   if(S47Atmos::StartOwnerOn())
    {
-    const float Asked=CvLabStart.GetValueOnGameThread();const float Want=Asked>0.f?Asked:Mood>0.f?150.f:0.f; // (FOG6: the mood has 150)
-    const FS47Taken* Tk=M->Freeform?M->Freeform->Taken.Get():nullptr;
-    const bool bIn=Want>0.f&&Shown&&M->Player&&!FS47OutsideLight::AnyShown()&&M->Player->Pos.X>X0&&M->Player->Pos.X<X1&&M->Player->Pos.Z>Z0&&M->Player->Pos.Z<Z1&&(!Tk||Tk->Indoors());
+    if(bIn)S47Atmos::ClaimStart(TEXT("East Wing lab"),FMath::Max(100.f,Want),this);
+    else S47Atmos::ReleaseStart(TEXT("East Wing lab"),this);
+   }
+   else if(IConsoleVariable* Sd=LabStartCv)
+   {
     FStartHold& Hd=LabStartHold;
     if(bIn)
     {

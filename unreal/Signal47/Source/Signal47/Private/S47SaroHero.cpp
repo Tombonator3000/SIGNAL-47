@@ -1087,11 +1087,16 @@ void FS47SaroHero::Step(AS47Web* W, double Daylight, const FVector& WalkerEyeUE)
 	const S47Weather::FLive& L = S47Weather::Live();
 	SSH::WetK = FMath::Max(L.bOn ? float(FMath::Clamp(L.Wet, 0.0, 1.0)) : 0.f, ForcedWet());
 	// the yard's air from close by while the pockets are drawn (the engine's 10 m would keep the pocket one stands in away)
-	static IConsoleVariable* StartCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // (FOG-MORE3: looked up once; it was every frame, 500 lookups in a tour)
-	if (IConsoleVariable* Start = StartCv)
+	const bool bHoldStart = On > 0 && SSH::NightK > .01f && SSH::NearK > 0 && Table().Pocket > 0;
+	static IConsoleVariable* StartCv = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
+	if (S47Atmos::StartOwnerOn())
 	{
-		const bool bHold = On > 0 && SSH::NightK > .01f && SSH::NearK > 0 && Table().Pocket > 0;
-		if (bHold)
+		if (bHoldStart) S47Atmos::ClaimStart(TEXT("SARO yard"), FMath::Max(100.f, Table().StartCm));
+		else S47Atmos::ReleaseStart(TEXT("SARO yard"));
+	}
+	else if (IConsoleVariable* Start = StartCv)
+	{
+		if (bHoldStart)
 		{
 			const float Want = FMath::Max(100.f, Table().StartCm);
 			if (Start->GetFloat() > Want) { Start->Set(Want, ECVF_SetByGameOverride); SSH::HeldStart = Want; }

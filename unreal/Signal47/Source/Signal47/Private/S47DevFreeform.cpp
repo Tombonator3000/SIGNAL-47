@@ -17,6 +17,7 @@
 #include "S47OpenLand.h"
 #include "S47TownAnchors.h"
 #include "S47AnchorActs.h"
+#include "S47Atmos.h"
 #include "S47RoadAnchors.h"
 #include "S47TownDay.h"
 #include "S47Omen.h"
@@ -923,6 +924,59 @@ void FS47DevFreeform::AddHighway(FS47DevEvents& E)
   M->World->StartTrip(TEXT("road"),TEXT("diner"),O);
   Tell(true,TEXT("You have the truck. Drive north: the open stretch is about 50 m ahead."),6);
  });
+ // N-93: the northbound lane outside Caliche, just beyond the diner's turnoff as in the d278 report.
+ // Sweep both views at the same hour with the game's current fog settings.
+ for (const bool bMoving : { true, false })
+ {
+  AddDev(E, TEXT("Highway (windscreen)"),
+   bMoving ? TEXT("Windscreen near Caliche: driving") : TEXT("Windscreen near Caliche: stopped"),
+   bMoving ? TEXT("19:18, northbound near the diner, headlamps on. Steer and brake once under way.")
+           : TEXT("19:18, stopped near the diner, looking north through the windscreen with the headlamps on."),
+   [this, bMoving]
+  {
+   if (!DevRun() || !Session() || !M->World) { Tell(false, TEXT("Use a Freeform test run.")); return; }
+   ClearRunning();
+   if (M->World->bDriving) M->World->StopDriving();
+   ToHour(19.30, 19.35);
+   constexpr double LaneX = 1.8;
+   constexpr double RoadZ = 1900.0;
+   FS47TripOpts Trip;
+   Trip.AtPos = S47Legs::ORIGINS(TEXT("road")) + FVector(LaneX, S47RoadTerrain::SurfaceY(LaneX, RoadZ), RoadZ);
+   Trip.AtHeading = 0.0;
+   Trip.Leg = TEXT("road");
+   Trip.bFree = true;
+   M->World->StartTrip(TEXT("road"), FString(), Trip);
+   if (bMoving)
+   {
+    M->World->TestInput = [this]
+    {
+     FS47DriveIn Input;
+     if (const FS47DriveController* Drive = M->World->CabDrive()) Input.Throttle = Drive->Speed < 13.0 ? 1.0 : 0.0;
+     return Input;
+    };
+   }
+   WaitFor([this, bMoving]
+   {
+    if (!M->World || !M->World->bDriving || M->World->bBusy) return false;
+    const FS47DriveController* Drive = M->World->CabDrive();
+    const FS47Truck* Truck = M->World->CabTruck();
+    return Drive && Truck && Truck->Beam() > .5 && (bMoving ? Drive->Speed > 9.0 : FMath::Abs(Drive->Speed) < .4);
+   }, 14.0, [this, bMoving]
+   {
+    // Keep the truck moving until the sweep has captured this view. In the F10 menu, hand it to the player.
+    if (SweepDir.IsEmpty()) M->World->TestInput = nullptr;
+    const FS47DriveController* Drive = M->World->CabDrive();
+    int32 Volumes = 0;
+    const float GroundFog = S47Atmos::GroundNightNow(&Volumes);
+    Tell(true, FString::Printf(TEXT("Windscreen %s at %s, headlamps on, %.1f m/s, ground mist %.2f (%d volumes), beam scatter %.2f."),
+     bMoving ? TEXT("driving") : TEXT("stopped"), *M->Story->ClockText(), Drive->Speed, GroundFog, Volumes, S47Atmos::HeadlightScatter()), 6.0);
+   }, [this]
+   {
+    if (M->World) M->World->TestInput = nullptr;
+    Tell(false, TEXT("Could not get the truck into position with its headlamps on."));
+   });
+  });
+ }
  // FX-LIFT-R2-20261125: the craft in frame for pictures, before (s47.fx.UfoLift 0) and after (1). Round 1's highway pictures were taken the
  // moment the encounter began, the craft a speck 460 m up the road; a held pass from the truck never came close. So the presentation
  // every craft shares (FS47UfoPresentation) hangs still over SARO's yard at 03:12, 26 m ahead and 15 m up, beam down, for 4 s,

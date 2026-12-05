@@ -179,9 +179,11 @@ namespace S47LampLiftLocal
 	{
 		ULocalFogVolumeComponent* F = A.F.Get();
 		if (!F) return;
-		const float Ext = A.Ext0 * A.K * Still;
+		const ULocalLightComponent* L = A.L.Get();
+		const bool bTamed = A.bHead && L && L->ComponentHasTag(S47Atmos::BeamTag) && S47Atmos::GroundHeadTamed();
+		const float Ext = bTamed ? 0.f : A.Ext0 * A.K * Still;
 		if (!FMath::IsNearlyEqual(F->RadialFogExtinction, Ext, .0005f)) F->SetRadialFogExtinction(Ext);
-		const bool bShow = A.K > .001f && !(A.bHead && Still <= .01f);
+		const bool bShow = !bTamed && A.K > .001f && !(A.bHead && Still <= .01f);
 		if (F->IsVisible() != bShow) F->SetVisibility(bShow);
 	}
 	// whether a lamp has a pocket now (not one fading out)
@@ -540,7 +542,7 @@ float S47LampLift::HaloSize(float Otherwise) { return On() ? Otherwise * FMath::
 float S47LampLift::HeadScatter(float Otherwise)
 {
 	using namespace S47LampLiftLocal;
-	if (!On()) return Otherwise;
+	if (!On() || S47Atmos::GroundHeadTamed()) return Otherwise;
 	const float Gain = FMath::Clamp(CvHeadGain.GetValueOnGameThread(), 0.f, 4.f);
 	return Otherwise * (CarStillOn() ? FMath::Lerp(1.f, Gain, FMath::Clamp(TruckStill, 0.f, 1.f)) : Gain);
 }
@@ -685,7 +687,7 @@ void S47LampLift::Step(UWorld* World, float Daylight, const FVector& EyeUE, int3
 		ULocalLightComponent* L = W.Get();
 		if (!L) continue;
 		// (the flashlight and the truck's headlights set their own scattering each frame; the truck's, tagged a headlight, get the air)
-		if (L->ComponentHasTag(S47Atmos::BeamTag)) { if (L->ComponentHasTag(HeadTag)) { WatchMove(L, Now); WantAir(L, EKind::Head); } continue; }
+		if (L->ComponentHasTag(S47Atmos::BeamTag)) { if (L->ComponentHasTag(HeadTag)) { WatchMove(L, Now); if (!S47Atmos::GroundHeadTamed()) WantAir(L, EKind::Head); } continue; }
 		// (the town patrol car's bar sets its own scattering: S47Props::UpdateBeacon; it gets the air)
 		if (L->GetName().StartsWith(TEXT("PropBeaconBeam"))) { WantAir(L, EKind::Bar); continue; }
 		const bool bGasLight = GasLights.Contains(L);

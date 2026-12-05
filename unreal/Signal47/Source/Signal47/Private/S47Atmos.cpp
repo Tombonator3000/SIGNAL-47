@@ -213,6 +213,14 @@ namespace S47AtmosLocal
 		TEXT("FOG-MORE2: r.LocalFogVolume.GlobalStartDistance in cm while the ground fog is out (the engine's 1000 keeps every local fog 10 m from the eye, so none shows in the flashlight's near cone; a volume's own start distance can only be further). Lowered only, never raised; given back 1000 when it goes if it is still ours. 0: not touched."));
 	TAutoConsoleVariable<float> CvGroundPhase(TEXT("s47.fog.GroundNight.Phase"), .25f,
 		TEXT("Ground fog: phase g (low: the flashlight's beam going away still reads; the headlights' glow forward)."));
+	TAutoConsoleVariable<int32> CvGroundHeadTame(TEXT("s47.fog.GroundHeadTame"), 1,
+		TEXT("N-93: reduce headlight scatter and remove the truck's headlight air pockets in visible ground fog. 0: previous behaviour."));
+	TAutoConsoleVariable<int32> CvGroundSmooth(TEXT("s47.fog.GroundSmooth"), 1,
+		TEXT("N-93: continuous ground fog movement, more frequent floor samples and terrain traces through the truck. 0: previous behaviour."));
+	TArray<TWeakObjectPtr<USceneComponent>> GroundIgnoreRoots;
+	FVector GroundLastEye = FVector::ZeroVector;
+	FString GroundLastArea;
+	bool bGroundLastView = false;
 	struct FGroundFog
 	{
 		FVector Centre = FVector::ZeroVector; // the floor under it (Unreal cm); XY its middle
@@ -232,6 +240,13 @@ namespace S47AtmosLocal
 		static IConsoleVariable* Start = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
 		if (!Start) return;
 		const float Want = CvGroundStart.GetValueOnGameThread();
+		if (S47Atmos::StartOwnerOn())
+		{
+			if (bHold && Want > 0.f) S47Atmos::ClaimStart(TEXT("ground"), FMath::Max(50.f, Want));
+			else S47Atmos::ReleaseStart(TEXT("ground"));
+			GroundHeldStart = -1.f;
+			return;
+		}
 		if (bHold && Want > 0.f)
 		{
 			const float W = FMath::Max(50.f, Want);
@@ -336,7 +351,38 @@ double S47Atmos::HeatAt(int32 HighF, double Clock, double Cloud, double Rain, do
 
 double S47Atmos::DuskStretchMinutes() { return FMath::Clamp(double(S47AtmosLocal::CvStretch.GetValueOnGameThread()), 0.0, 30.0); }
 // (LAMP-LIFT-20261125: times s47.look.LampLiftHeadGain with s47.look.LampLift; as before with it 0)
-float S47Atmos::HeadlightScatter() { return S47LampLift::HeadScatter(S47AtmosLocal::HazeNow > .01f ? FMath::Clamp(S47AtmosLocal::CvHeadScatter.GetValueOnGameThread(), 0.f, 4.f) : .8f); }
+float S47Atmos::HeadlightScatter()
+{
+	using namespace S47AtmosLocal;
+	const float Base = HazeNow > .01f ? FMath::Clamp(CvHeadScatter.GetValueOnGameThread(), 0.f, 4.f) : .8f;
+	return S47LampLift::HeadScatter(Base) * GroundHeadMul(CvGroundHeadTame.GetValueOnGameThread() != 0, GroundK);
+}
+
+float S47Atmos::GroundHeadMul(bool bOn, float K)
+{
+	return bOn ? FMath::Lerp(1.f, .2f, FMath::Clamp(K, 0.f, 1.f)) : 1.f;
+}
+
+bool S47Atmos::GroundHeadNoPocket(bool bOn, float K)
+{
+	return bOn && K > .05f;
+}
+
+bool S47Atmos::GroundHeadTamed()
+{
+	return GroundHeadNoPocket(S47AtmosLocal::CvGroundHeadTame.GetValueOnGameThread() != 0, S47AtmosLocal::GroundK);
+}
+
+double S47Atmos::GroundFloorStep(double Floor, double Want, double Dt, double EyeStepCm, bool bAreaChanged, bool& bOutSnapped)
+{
+	bOutSnapped = bAreaChanged || EyeStepCm > 5000.0;
+	return bOutSnapped ? Want : FMath::FInterpConstantTo(Floor, Want, FMath::Max(0.0, Dt), 75.0);
+}
+
+void S47Atmos::AddGroundIgnore(USceneComponent* Root)
+{
+	if (Root) S47AtmosLocal::GroundIgnoreRoots.AddUnique(Root);
+}
 bool S47Atmos::OwnsLight(const ULightComponent* L)
 {
 	using namespace S47AtmosLocal;
@@ -800,10 +846,28 @@ bool S47Atmos::HorrorPocketSelfTest(TArray<FString>& Lines)
 namespace S47AtmosLocal
 {
 	// The ground at XY: the first hit of a ray down from well over the eye (a roof or a tree counts: the lowest of many is what is used).
-	bool GroundZ(UWorld* World, const FVector2D& XY, double FromZ, double& OutZ)
+	FCollisionQueryParams GroundTraceParams(UWorld* World, FName TraceTag)
 	{
-		static const FName TraceTag(TEXT("S47GroundFog"));
 		FCollisionQueryParams Q(TraceTag, false);
+		if (CvGroundSmooth.GetValueOnGameThread() == 0) return Q;
+		GroundIgnoreRoots.RemoveAll([](const TWeakObjectPtr<USceneComponent>& Root) { return !Root.IsValid(); });
+		for (const TWeakObjectPtr<USceneComponent>& Weak : GroundIgnoreRoots)
+		{
+			USceneComponent* Root = Weak.Get();
+			if (!Root || Root->GetWorld() != World) continue;
+			TArray<USceneComponent*> Children;
+			Root->GetChildrenComponents(true, Children);
+			Children.Add(Root);
+			for (USceneComponent* Child : Children)
+				if (const UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(Child))
+					if (Primitive->GetCollisionResponseToChannel(ECC_Visibility) != ECR_Ignore && Primitive->IsQueryCollisionEnabled())
+						Q.AddIgnoredComponent(Primitive);
+		}
+		return Q;
+	}
+
+	bool GroundZ(UWorld* World, const FVector2D& XY, double FromZ, double& OutZ, const FCollisionQueryParams& Q)
+	{
 		FHitResult Hit;
 		if (!World->LineTraceSingleByChannel(Hit, FVector(XY, FromZ + 4000.0), FVector(XY, FromZ - 8000.0), ECC_Visibility, Q)) return false;
 		OutZ = Hit.ImpactPoint.Z;
@@ -815,10 +879,10 @@ namespace S47AtmosLocal
 	// falls off as exp(-height over the floor / Depth), was then nothing (d257: no fog at 1 per metre). Out: the percentile, the lowest
 	// hit and how many rays hit of how many were cast.
 	struct FFloorSample { double Floor = 0, Low = 0; int32 Hits = 0, Rays = 0; };
-	bool LowestWithin(UWorld* World, const FVector2D& XY, double FromZ, double Radius, int32 Dirs, double& OutZ, FFloorSample* Out = nullptr)
+	bool LowestWithin(UWorld* World, const FVector2D& XY, double FromZ, double Radius, int32 Dirs, double& OutZ, const FCollisionQueryParams& Q, FFloorSample* Out = nullptr)
 	{
 		TArray<double, TInlineAllocator<64>> Zs; int32 Rays = 0;
-		auto Take = [&](const FVector2D& P) { double Z; ++Rays; if (GroundZ(World, P, FromZ, Z)) Zs.Add(Z); };
+		auto Take = [&](const FVector2D& P) { double Z; ++Rays; if (GroundZ(World, P, FromZ, Z, Q)) Zs.Add(Z); };
 		Take(XY);
 		for (int32 Ring = 1; Ring <= 4; ++Ring)
 			for (int32 D = 0; D < Dirs; ++D)
@@ -833,10 +897,8 @@ namespace S47AtmosLocal
 		return true;
 	}
 	// The ground straight under the eye: the first hit going down from the eye (not from over it: a roof or a canopy is not the ground).
-	bool GroundUnderEye(UWorld* World, const FVector& EyeUE, double& OutZ)
+	bool GroundUnderEye(UWorld* World, const FVector& EyeUE, double& OutZ, const FCollisionQueryParams& Q)
 	{
-		static const FName TraceTag(TEXT("S47GroundFogEye"));
-		FCollisionQueryParams Q(TraceTag, false);
 		FHitResult Hit;
 		if (!World->LineTraceSingleByChannel(Hit, EyeUE, EyeUE - FVector(0, 0, 2500.0), ECC_Visibility, Q)) return false;
 		OutZ = Hit.ImpactPoint.Z;
@@ -929,7 +991,7 @@ void S47Atmos::PocketHeightMask(float OldExt, float OldFalloff, float& OutExt, f
 	SayMask(Kind, TEXT("height"), OutExt);
 }
 
-void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed)
+void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& EyeUE, int32 FogTier, bool bAllowed, const FString& Area)
 {
 	using namespace S47AtmosLocal;
 	if (!World) return;
@@ -937,6 +999,7 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	{
 		// (a new world: the old volumes went with it)
 		GroundFogs.Reset(); GroundWorld = World; GroundSampledAt = GroundHollowsAt = -100; GroundLast = -1; bGroundFloor = false; GroundK = 0.f;
+		bGroundLastView = false;
 	}
 	const bool bOn = CvGroundNight.GetValueOnGameThread() != 0;
 	// the same night as the pockets (in as the dusk deepens, whole by full dark, out before the dawn), outside only, Fog Standard/High only
@@ -945,11 +1008,19 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	if (Want <= .001f && GroundK <= .001f)
 	{
 		GroundK = 0.f;
+		bGroundLastView = false;
 		for (FGroundFog& G : GroundFogs) { G.K = 0.f; if (ULocalFogVolumeComponent* F = G.Fog.Get(); F && F->IsVisible()) F->SetVisibility(false); }
 		HoldGroundStart(false);
 		return;
 	}
 	const double Now = World->GetTimeSeconds();
+	const bool bSmooth = CvGroundSmooth.GetValueOnGameThread() != 0;
+	const double EyeStep = bGroundLastView ? FVector::Dist(EyeUE, GroundLastEye) : 0.0;
+	const bool bNewView = !bGroundLastView || GroundLastArea != Area || Now < GroundLast;
+	GroundLastEye = EyeUE;
+	GroundLastArea = Area;
+	bGroundLastView = true;
+	const bool bResampleNow = bSmooth && (bNewView || EyeStep > 5000.0);
 	const double Dt = GroundLast < 0 || Now < GroundLast ? 1.0 : FMath::Min(Now - GroundLast, 1.0);
 	GroundLast = Now;
 	// (the switch to 0, or Fog Off: out at once; the night's own fade is already slow). Going in at a door (Outdoors falling) it goes in
@@ -959,27 +1030,46 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 	if (GroundFogs.IsEmpty()) { FGroundFog P; P.bPlayer = true; GroundFogs.Add(P); }
 	FGroundFog& Blanket = GroundFogs[0];
 	Blanket.R = float(Radius / 100.0);
-	// the blanket's floor, every second (49 rays): the low percentile of the ground within it, held between 4 m under the ground at the
-	// player's feet and 30 cm over it (FOG-MORE3: a floor far under the land is no fog at all; d257's tour moved the player between views
-	// faster than the old .5 m/s climb could follow). A step of more than 3 m (a teleport, a new view, a new area) is taken at once, else
-	// it eases, down in half a second, up in two.
+	// Keep the low terrain percentile within 4 m below to 30 cm above the ground under the eye.
+	// In normal driving the floor eases toward the sample. Area changes and teleports resample immediately.
 	static FFloorSample LastSample; static double LastEyeGround = 0; static bool bLastEyeGround = false;
-	if (Now - GroundSampledAt > 1.0 || Now < GroundSampledAt)
+	const double SampleAge = Now - GroundSampledAt;
+	if (bResampleNow || (bSmooth ? SampleAge >= .25 : SampleAge > 1.0) || SampleAge < 0.0)
 	{
 		GroundSampledAt = Now;
+		static const FName FloorTraceTag(TEXT("S47GroundFog"));
+		const FCollisionQueryParams Q = GroundTraceParams(World, FloorTraceTag);
 		double Low = 0, Feet = 0;
-		const bool bFeet = GroundUnderEye(World, EyeUE, Feet);
+		const bool bFeet = GroundUnderEye(World, EyeUE, Feet, Q);
 		bLastEyeGround = bFeet; LastEyeGround = bFeet ? Feet : 0.0;
-		if (LowestWithin(World, FVector2D(EyeUE), EyeUE.Z, Radius, 12, Low, &LastSample) || bFeet)
+		if (LowestWithin(World, FVector2D(EyeUE), EyeUE.Z, Radius, 12, Low, Q, &LastSample) || bFeet)
 		{
 			double FloorWant = LastSample.Hits > 0 ? Low : Feet;
 			if (bFeet) FloorWant = FMath::Clamp(FloorWant, Feet - 400.0, Feet + 30.0);
 			GroundFloorWant = FloorWant;
-			if (!bGroundFloor || FMath::Abs(FloorWant - GroundFloor) > 300.0) { GroundFloor = FloorWant; bGroundFloor = true; }
+			if (!bGroundFloor || (!bSmooth && FMath::Abs(FloorWant - GroundFloor) > 300.0))
+			{
+				GroundFloor = FloorWant;
+				bGroundFloor = true;
+			}
+		}
+		else if (bResampleNow)
+		{
+			bGroundFloor = false;
+			if (ULocalFogVolumeComponent* F = Blanket.Fog.Get(); F && F->IsVisible()) F->SetVisibility(false);
 		}
 	}
-	if (!bGroundFloor) return;
-	GroundFloor += (GroundFloorWant - GroundFloor) * (1.0 - FMath::Exp(-Dt / (GroundFloorWant < GroundFloor ? .5 : 2.0)));
+	if (!bGroundFloor)
+	{
+		HoldGroundStart(false);
+		return;
+	}
+	if (bSmooth)
+	{
+		bool bSnapped = false;
+		GroundFloor = GroundFloorStep(GroundFloor, GroundFloorWant, Dt, EyeStep, bNewView, bSnapped);
+	}
+	else GroundFloor += (GroundFloorWant - GroundFloor) * (1.0 - FMath::Exp(-Dt / (GroundFloorWant < GroundFloor ? .5 : 2.0)));
 	Blanket.Centre = FVector(EyeUE.X, EyeUE.Y, GroundFloor);
 	// the hollows: every 3 s, two rings (85 and 140 m, 16 rays each); a point lower than its ring neighbours and at least a metre under
 	// the blanket's floor is a hollow; the lowest new ones fill the free pools (a pool kept while it is within 170 m and still low)
@@ -994,6 +1084,8 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		{
 			constexpr int32 Dirs = 16;
 			const double Rings[2] = { 8500.0, 14000.0 };
+			static const FName HollowTraceTag(TEXT("S47GroundFogHollows"));
+			const FCollisionQueryParams Q = GroundTraceParams(World, HollowTraceTag);
 			TArray<TPair<double, FVector>> Found; // depth under the floor, the place
 			for (const double Ring : Rings)
 			{
@@ -1001,7 +1093,7 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 				for (int32 D = 0; D < Dirs; ++D)
 				{
 					const double A = D * UE_TWO_PI / Dirs;
-					bHit[D] = GroundZ(World, FVector2D(EyeUE) + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Ring, EyeUE.Z, Z[D]);
+					bHit[D] = GroundZ(World, FVector2D(EyeUE) + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Ring, EyeUE.Z, Z[D], Q);
 				}
 				for (int32 D = 0; D < Dirs; ++D)
 				{
@@ -1022,7 +1114,7 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 				// its floor: the lowest ground within its 30 m (33 rays), so nothing much under it is missed
 				FVector Spot = C.Value; double Low;
 				if (Spot.Z < (bLastEyeGround ? LastEyeGround : GroundFloor) - 1500.0) continue; // (FOG-MORE3: no "hollow" 15 m under the feet: a ray through the land)
-				if (LowestWithin(World, FVector2D(Spot), Spot.Z, 3000.0, 8, Low)) Spot.Z = FMath::Clamp(Low, Spot.Z - 300.0, Spot.Z);
+				if (LowestWithin(World, FVector2D(Spot), Spot.Z, 3000.0, 8, Low, Q)) Spot.Z = FMath::Clamp(Low, Spot.Z - 300.0, Spot.Z);
 				if (!ClearOfBuildings(World, Spot)) continue;
 				// a pool faded out is used again before a new one is made
 				FGroundFog* Slot = nullptr;
@@ -1069,9 +1161,11 @@ void S47Atmos::StepGroundNight(UWorld* World, float Daylight, const FVector& Eye
 		if (Ht <= .0002f) { if (F && F->IsVisible()) F->SetVisibility(false); continue; }
 		if (!F) F = GroundFogVolume(World, G);
 		if (!F) continue;
-		// (moved only when it has gone 2 m, or its floor 5 cm: the blanket's height field is the same wherever its middle is)
+		// Follow camera motion continuously. Fixed hollows and the legacy path retain their update thresholds.
 		const FVector At = F->GetComponentLocation();
-		if (FVector::Dist2D(At, G.Centre) > 200.0 || FMath::Abs(At.Z - G.Centre.Z) > 5.0) F->SetWorldLocation(G.Centre);
+		const bool bMove = bSmooth && G.bPlayer ? !At.Equals(G.Centre, .01)
+			: FVector::Dist2D(At, G.Centre) > 200.0 || FMath::Abs(At.Z - G.Centre.Z) > 5.0;
+		if (bMove) F->SetWorldLocation(G.Centre);
 		const float Scale = G.R / 5.f;
 		if (!FMath::IsNearlyEqual(float(F->GetComponentScale().X), Scale, .01f)) F->SetWorldScale3D(FVector(Scale));
 		// Unreal's falloff is per unit-sphere radius in hundredths: a third left Depth metres up is 100 * R / Depth
@@ -1225,6 +1319,24 @@ bool S47Atmos::SelfTest(TArray<FString>& Lines)
 		Lines.Add(FString::Printf(TEXT("%s atmos: %s%s%s"), bPass ? TEXT("ok  ") : TEXT("FAIL"), What, Got.IsEmpty() ? TEXT("") : TEXT(" "), *Got));
 		bOk &= bPass;
 	};
+	Check(FMath::IsNearlyEqual(GroundHeadMul(true, 1.f), .2f) && FMath::IsNearlyEqual(GroundHeadMul(true, .5f), .6f)
+		&& GroundHeadMul(false, 1.f) == 1.f && GroundHeadMul(true, 0.f) == 1.f, TEXT("N-93 headlights: volumetric scatter fades to one fifth in full ground fog"));
+	Check(GroundHeadNoPocket(true, .1f) && !GroundHeadNoPocket(true, .05f) && !GroundHeadNoPocket(false, 1.f),
+		TEXT("N-93 headlights: pockets are removed only while enabled and the ground fog is present"));
+	{
+		bool bSnapped = false;
+		Check(GroundFloorStep(0.0, 600.0, .25, 1000.0, false, bSnapped) == 18.75 && !bSnapped,
+			TEXT("N-93 fog floor: a large terrain difference eases while driving"));
+		Check(GroundFloorStep(100.0, 0.0, .25, 5000.0, false, bSnapped) == 81.25 && !bSnapped,
+			TEXT("N-93 fog floor: the same speed limit applies downhill"));
+		Check(GroundFloorStep(0.0, 600.0, .25, 5001.0, false, bSnapped) == 600.0 && bSnapped,
+			TEXT("N-93 fog floor: a teleport moves directly to the new floor"));
+		Check(GroundFloorStep(0.0, 600.0, .25, 0.0, true, bSnapped) == 600.0 && bSnapped,
+			TEXT("N-93 fog floor: area changes move directly to the new floor"));
+	}
+	Check(StartFromClaims({200.f, 150.f, 10.f}) == 10.f && StartFromClaims({200.f, 150.f}) == 150.f
+		&& StartFromClaims({}) == 1000.f && StartFromClaims({1200.f}) == 1000.f,
+		TEXT("N-93 fog start: the nearest active claim wins and the default returns when they release"));
 	// ---- the light's clock (ATMOS2): the game's own outside 18:20-19:20, monotonic, slower through the rose, faster in the blue ----
 	{
 		bool bMono = true, bSame = true;

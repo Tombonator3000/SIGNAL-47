@@ -27,9 +27,8 @@ class AS47Web;
 // from the top-left corner (measured 0.993 across and 0.998 down at 1600 x 900 and 60 %: the render view 961 of a 968 buffer;
 // expected 1537/1544 across and 865/872 down at 2560 x 1440, 6 px at the horizon). Along every silhouette against the day sky a
 // strip of sky took the land branch (left pale and grey against the deep blue) and a strip of the object the sky's.
-// s47.look.NoEdgeHalo (default 1) has M_WebTone read the picture through its own mapping while the day grade is drawn, faded with
-// its amount (MPC_Body BodyGlow.y, written by FS47Bodycam::Write); 0: as in 0.9.185. At night the amount is 0: the picture and the
-// star sky are read exactly as before.
+// s47.look.NoEdgeHalo (default 1) has M_WebTone use the picture's own viewport mapping (MPC_Body BodyGlow.y, written by
+// FS47Bodycam::Write). s47.look.EdgeAlignAllDay (default 1) keeps it active after dusk; 0 restores the day-grade blend from d278.
 struct SIGNAL47_API FS47Photo86
 {
 	struct FTable
@@ -55,9 +54,9 @@ struct SIGNAL47_API FS47Photo86
 	static float Bounce();
 	static float Leak();
 	static float Haze();
-	/** NOEDGEHALO-20261123: how far M_WebTone reads the picture through its own mapping, 0..1 (MPC_Body BodyGlow.y): the drawn amount
-	 *  with s47.look.NoEdgeHalo 1, otherwise 0. Exactly 0 at night. */
+	/** The M_WebTone viewport alignment (MPC_Body BodyGlow.y) selected by s47.look.NoEdgeHalo. */
 	static float EdgeAlign();
+	static bool EdgeAlignSelfTest(TArray<FString>& Lines);
 	/** Every frame from AS47Web::SetSkyLighting. */
 	static void Step(AS47Web* W, double Daylight);
 };

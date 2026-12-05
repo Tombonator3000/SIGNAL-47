@@ -1174,12 +1174,19 @@ namespace S47SaroToiletLocal
  // Once a frame (UpdateImpl's scope exit): held while StepHaze asked for it this frame, given back (only if still ours) when not.
  void HoldHazeStart(bool bWant)
  {
+  const float Asked = CVarToiletV2HazeStart.GetValueOnGameThread();
+  const bool bHold = bWant && Asked > 0.f && !FS47OutsideLight::AnyShown();
+  if (S47Atmos::StartOwnerOn())
+  {
+   if (bHold) S47Atmos::ClaimStart(TEXT("SARO toilet"), FMath::Max(10.f, Asked));
+   else S47Atmos::ReleaseStart(TEXT("SARO toilet"));
+   return;
+  }
   FHazeStart& H = HazeStart();
   if (!bWant && !H.bHeld) return;
   static IConsoleVariable* const Sd = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance"));
   if (!Sd) return;
-  const float Asked = CVarToiletV2HazeStart.GetValueOnGameThread();
-  if (bWant && Asked > 0.f && !FS47OutsideLight::AnyShown())
+  if (bHold)
   {
    if (!H.bHeld) { H.bHeld = true; H.Was = Sd->GetFloat(); }
    H.Set = FMath::Max(10.f, Asked);

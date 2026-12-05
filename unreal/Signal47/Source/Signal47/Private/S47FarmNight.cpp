@@ -1,4 +1,5 @@
 #include "S47FarmNight.h"
+#include "S47Atmos.h"
 #include "S47EastWing.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -499,6 +500,12 @@ void FS47FarmNight::BuildHaze()
 
 void FS47FarmNight::HazeNear(bool bNear)
 {
+ if(S47Atmos::StartOwnerOn())
+ {
+  if(bNear)S47Atmos::ClaimStart(TEXT("farm yard"),CvHazeStart.GetValueOnGameThread(),this);
+  else S47Atmos::ReleaseStart(TEXT("farm yard"),this);
+  return;
+ }
  if(bNear==bHazeNear)return;
  bHazeNear=bNear;
  static IConsoleVariable* HazeStartCv=nullptr; if(!HazeStartCv)HazeStartCv=IConsoleManager::Get().FindConsoleVariable(TEXT("r.LocalFogVolume.GlobalStartDistance")); // PLAY-1127-D
@@ -523,7 +530,8 @@ void FS47FarmNight::StepHaze(double Dt,bool bNight)
  // Each time round, for new volumes and for a switch thrown; the setters do nothing when nothing changes.
  // The engine holds local fog 10 m off the eye: from the yard the room behind the glass would have no air in it. Only for
  // someone outside, where none of it is round them; indoors a room's extinction would be a black fog over its own lamps.
- if(!FS47OutsideLight::AnyShown())HazeNear(bNight&&Tk&&!Tk->Busy()&&!Tk->Indoors());
+ const bool bOutsideLight=FS47OutsideLight::AnyShown();
+ if(!bOutsideLight||S47Atmos::StartOwnerOn())HazeNear(!bOutsideLight&&bNight&&Tk&&!Tk->Busy()&&!Tk->Indoors());
  const FLinearColor Colour=FLinearColor(1.f,.9f,.72f)*float(HazeGlow*CvHazeGlow.GetValueOnGameThread());
  const float Thicker=float(HazeGlow*CvHazeExtra.GetValueOnGameThread());
  // T16-13 (s47.look.SaroHaze): the eye, for each room's reach; SARO's area only (in another the volumes stand at SARO's numbers in its frame).
