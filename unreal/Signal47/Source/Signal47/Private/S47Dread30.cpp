@@ -45,7 +45,7 @@ namespace S47Dread30Local
 		{ TEXT("Blink"), 15, 2, 1, 0, false },                     // 14 BLACK-MOMENT-20261204: the black moment at a near moment (S47DreadBlink); twice a game at most, a candidate only with In.bBlink
 		{ TEXT("MarkMoved"), 1, 2, 1, 0, false, true },            // 15 N-34: at the second taking and after, the player's own pencil mark nearest the place is carried to where they were taken (S47Taken, s47.dread.MarkMoved); a consequence, as the gap tape
 		{ TEXT("SleepTape"), 15, 2, 1, 0, false },                 // 16 SLEEP-TAPE-20261205 (N-35): the hall recorder ran while the player slept (FS47Tape::AfterSleep, asked on the sleep's night and hour); its own gate: once a game, twice with the rhythm
-		{ TEXT("PlaceGap"), 8, 2, 1, 0, false },                   // 17 N-83: the place of a taking keeps minutes (S47Aftermath, s47.dread.PlaceGap); in play only the three nights after a taking
+		{ TEXT("PlaceGap"), 8, 2, 1, 0, false, true },             // 17 N-83: the place of a taking keeps minutes (S47Aftermath, s47.dread.PlaceGap); a consequence: Record on its night, never in a plan
 	};
 	uint32 Mix(uint32 H)
 	{
@@ -92,8 +92,6 @@ bool S47Dread30::InPlay(const FIn& In, FName Beat)
 	// BLACK-MOMENT-20261204: the black moment only when the game says its switch is on (In.bBlink): every month drawn without it is as before
 	if (Beat == FName(TEXT("Blink"))) return In.bBlink;
 	if (Beat == FName(TEXT("SleepTape"))) return In.bSleep; // SLEEP-TAPE-20261205: only when the rest asks (FS47Tape::AfterSleep)
-	// N-83: the place's minutes only the three nights after a taking: every other night's plan is as before
-	if (Beat == FName(TEXT("PlaceGap"))) return In.TakenOn > 0 && In.Night > In.TakenOn && In.Night <= In.TakenOn + 3;
 	// REVIEW-QUIET-20261202 (2): the near gap is this change's own beat: with all three switches at 0 the ledger is exactly as before
 	return Beat != FName(TEXT("NearGap")) || In.bQuiet || In.bRhythm || In.bBig;
 }
@@ -901,16 +899,21 @@ bool S47Dread30::SelfTest(TArray<FString>& Lines)
 			Check(bCan && bNever, TEXT("BLACK-MOMENT: alone in the build the ledger gives the black moment on an open night 17 after 22:00, never at 21:30 or on night 14"));
 			Check(bGatesB, FString::Printf(TEXT("BLACK-MOMENT: with its switch the black moment comes from night 15 after 22:00, never on a taking's night or the next, a big night or the finale, once a week and twice a game at most (%d over forty months)"), Drawn));
 		}
-		// N-83 (s47.dread.PlaceGap): the place's minutes are in play only the three nights after a taking; a month without one never draws them
+		// N-83 (s47.dread.PlaceGap): the place's minutes are a consequence of the taking: never in a night's plan, never asked, recorded
 		{
 			const FName Pg(TEXT("PlaceGap"));
-			FIn In; In.Night = 18; In.TakenOn = 17;
-			FIn NoTaking = In; NoTaking.TakenOn = 0;
-			FIn Late = In; Late.Night = 21;
-			FIn Own = In; Own.Night = 17;
-			bool bNoPlaceGap = true;
-			for (int32 Seed = 1; Seed <= 12; ++Seed) bNoPlaceGap &= Run(Seed * 7919, 0, true, {}).CountOf(Pg) == 0 && RunW(Seed * 7919, 0, true, {}, true).CountOf(Pg) == 0;
-			Check(InPlay(In, Pg) && !InPlay(NoTaking, Pg) && !InPlay(Late, Pg) && !InPlay(Own, Pg) && bNoPlaceGap && DefOf(Pg) != nullptr, TEXT("N-83: the place's minutes only in the three nights after a taking (a month without one is drawn as before)"));
+			const FDef* PgDef = DefOf(Pg);
+			bool bNeverAsked = true;
+			for (int32 Seed = 1; Seed <= 40; ++Seed)
+				for (int32 Night = 8; Night <= 24; ++Night)
+				{
+					FLedger PgL; FIn In; In.Seed = Seed; In.Night = Night; In.Hour = 23; In.TakenOn = Night - 2;
+					int32 V = -1;
+					bNeverAsked &= !PgL.Tonight(In).Contains(Pg) && !PgL.Want(In, Pg, V);
+				}
+			FLedger Rec; Rec.Did(18, Pg, Rec.CountOf(Pg)); Rec.Did(19, Pg, Rec.CountOf(Pg));
+			const bool bOwnVariants = Rec.Used(Pg, 0) && Rec.Used(Pg, 1) && Rec.CountOf(Pg) == 2 && Rec.SignatureOn(18) == 0 && Rec.DoneOn(18) == 1;
+			Check(PgDef && PgDef->bConsequence && bNeverAsked && bOwnVariants, TEXT("N-83: the place's minutes are a consequence: never in a night's plan or asked, recorded each with its own variant, filling its night without making it a signature night"));
 		}
 		// N-39: the kept pointer answers as the lookup does, and follows a change made in the console
 		{

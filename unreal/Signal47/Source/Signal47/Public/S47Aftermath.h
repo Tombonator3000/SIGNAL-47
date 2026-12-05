@@ -121,14 +121,19 @@ public:
  static bool QuietFind(const FString& Id);
  // ---- N-83 (s47.dread.PlaceGap): the place keeps minutes ----
  // In the PlaceNights after a taking, from 22:00, back within PlaceGapM of where they were taken (on foot or in the truck: the player's
- // road position, S47OpenLand::RoadOf) the clock jumps three to six minutes with no fade and no word, and the OPS clock stands at the
- // minute they came into the ring (as after a near gap). Written only when measured (MeasureOps, MeasureFrame), in the near gap's line
- // with the taking's place words; never paid. PlaceGapMost a taking, once a night; drawn through the ledger ("PlaceGap"; the night after
- // the taking, which the ledger keeps clear of every beat, it is recorded past it). 0 = none.
+ // road position, S47OpenLand::RoadOf), on the step into the ring only, the clock jumps three to six minutes with no fade and no word,
+ // and the OPS clock stands at the minute they came into the ring (as after a near gap; if the taking's own clock still stands, it stays
+ // at that, held long enough for this one too, and logging on measures each gap by its own minute). Written only when measured
+ // (MeasureOps, MeasureFrame), in the near gap's line with the taking's place words; never paid. PlaceGapMost a taking, once a night;
+ // never at SARO's core, with another gap holding the OPS clock, in a one-at-a-time moment, an unease or near the take's echo. A
+ // consequence of the taking in the ledger ("PlaceGap": Record, never in a night's plan). 0 = none.
  static bool PlaceGapOn();
  static constexpr int32 PlaceGapMost=2,PlaceNights=3;
  static constexpr double PlaceGapM=120.;
- static bool PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bClockStuck,bool bHadTonight=false);
+ // bOtherHeld: a near, black-moment or place gap holds the OPS clock (a taking's own clock does not count)
+ static bool PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bOtherHeld,bool bHadTonight=false,bool bSaroCore=false);
+ static bool RingEntered(int8 Was,bool bIn){return Was==0&&bIn;} // Was: -1 not yet known (a load, a new place), 0 outside, 1 inside
+ static bool EchoClose(double EchoDueAt,double Clock){return EchoDueAt>0&&Clock>=EchoDueAt-EchoWindow;} // the take's echo due within its window or waiting
  static double PlaceGapMinutes(int32 Seed,int32 Night);
  static FString PlaceLine(const FString& Place,double Wake,double Shown);
  // S47Taken, after AfterTaken: where the taking happened in road terms and its place words. Kept whatever the switch (N-87 and N-89 read
@@ -193,7 +198,10 @@ private:
  // N-83 (s47.dread.PlaceGap)
  bool bHasPlace=false;double TakenRoadX=0,TakenRoadZ=0,PlaceTry=0;FString TakenWords;int32 TakenPlaceNight=0,PlaceGaps=0,PlaceGapNight=0;
  void StepPlaceGap(double Clock);
+ int8 RingWas=-1;
  double PlaceDistance() const;
+ bool OtherGapHolds() const;
+ void MeasurePlaceSince(double Shown);
  void PlaceJump(double Clock,double DistM,const TCHAR* Why);
  void StepRing(double Dt,double Clock);
  int32 RingNight=0,RingN=0;double RingQuiet=0,RingCool=0; // N-63 (the last two are not saved)

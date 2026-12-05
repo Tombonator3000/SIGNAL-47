@@ -65,10 +65,10 @@ bool FS47Aftermath::AheadNoteOn(){return CVarS47AheadNote.GetValueOnAnyThread()!
 bool FS47Aftermath::QuietFind(const FString& Id){return S47Dread30::QuietTrace(Id)||Id.StartsWith(TEXT("ufo_close_"));} // UFO-CLOSE-20261203: the craft's quiet marks (S47UfoClose)
 bool FS47Aftermath::NearGapOn(){return CVarS47NearGap.GetValueOnAnyThread()!=0;}
 bool FS47Aftermath::PlaceGapOn(){return CVarS47PlaceGap.GetValueOnAnyThread()!=0;}
-bool FS47Aftermath::PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bClockStuck,bool bHadTonight)
+bool FS47Aftermath::PlaceGapDue(bool bOn,int32 Night,int32 TakenOn,double NightHour,double DistM,int32 Had,bool bOtherHeld,bool bHadTonight,bool bSaroCore)
 {
  return bOn&&TakenOn>0&&Night>TakenOn&&Night<=TakenOn+PlaceNights&&NightHour>=NearGapFromHour&&NightHour<30.&&DistM>=0&&DistM<=PlaceGapM
-  &&Had<PlaceGapMost&&!bHadTonight&&!bClockStuck;
+  &&Had<PlaceGapMost&&!bHadTonight&&!bOtherHeld&&!bSaroCore;
 }
 double FS47Aftermath::PlaceGapMinutes(int32 Seed,int32 Night)
 {
@@ -156,7 +156,7 @@ void FS47Aftermath::Begin(const S47J::FObj& Saved)
  Blinks=FMath::Clamp(S47J::Int(Saved,TEXT("blinks")),0,FS47DreadBlink::Most); // BLACK-MOMENT-20261204 (optional)
  RingNight=FMath::Max(0,S47J::Int(Saved,TEXT("ringNight")));RingN=FMath::Clamp(S47J::Int(Saved,TEXT("ringN")),0,S47TakenWake::RingBackMost);RingQuiet=RingCool=0; // N-63 (optional)
  // N-83 (s47.dread.PlaceGap): the last taking's place (absent in an older save: no place, nothing comes)
- bHasPlace=false;TakenRoadX=TakenRoadZ=0;TakenWords.Empty();TakenPlaceNight=PlaceGaps=PlaceGapNight=0;PlaceTry=0;
+ bHasPlace=false;TakenRoadX=TakenRoadZ=0;TakenWords.Empty();TakenPlaceNight=PlaceGaps=PlaceGapNight=0;PlaceTry=0;RingWas=-1;
  if(const S47J::FObj P=S47J::Obj(Saved,TEXT("takenAt")))
  {
   TakenRoadX=S47J::Num(P,TEXT("x"));TakenRoadZ=S47J::Num(P,TEXT("z"));TakenPlaceNight=S47J::Int(P,TEXT("night"));
@@ -284,6 +284,7 @@ void FS47Aftermath::Step(double Dt)
    // (a near gap is not a taking: THE LOST HOURS' clue is a taking's)
    if(LogOn>=LogOnSeconds&&!GapList.ContainsByPredicate([this](const FGap& G){return G.bNear&&!G.bMeasured&&FMath::Abs(G.Safe-PcAt)<1.;}))M->Freeform->LostTimeTrace(0);
    if(LogOn>=LogOnSeconds)MeasureOps(PcAt); // DREAD-HOLE-20261202 (s47.dread.QuietGap): the OPS clock beside the watch
+   if(LogOn>=LogOnSeconds)MeasurePlaceSince(PcAt); // N-83: the place's minutes that went while the taking's clock stood
    PcAt=-1;PcUntil=LogOn=0;M->RequestAutosave();
    UE_LOG(LogTemp,Display,TEXT("S47: aftermath: the workstation clock is right again"));
   }
@@ -802,7 +803,7 @@ void FS47Aftermath::NoteTakenPlace(double RoadX,double RoadZ,const FString& Word
 {
  const int32 Night=TakenOn();
  if(Night<=0||!FMath::IsFinite(RoadX)||!FMath::IsFinite(RoadZ))return;
- bHasPlace=true;TakenRoadX=RoadX;TakenRoadZ=RoadZ;TakenWords=Words.Left(80);TakenPlaceNight=Night;PlaceGaps=PlaceGapNight=0;PlaceTry=0;
+ bHasPlace=true;TakenRoadX=RoadX;TakenRoadZ=RoadZ;TakenWords=Words.Left(80);TakenPlaceNight=Night;PlaceGaps=PlaceGapNight=0;PlaceTry=0;RingWas=-1;
  UE_LOG(LogTemp,Display,TEXT("S47: dread: the taking's place kept (road %.0f %.0f, %s, night %d)"),RoadX,RoadZ,*TakenWords,Night);
 }
 
@@ -824,49 +825,63 @@ double FS47Aftermath::PlaceDistance() const
  return FVector2D::Distance(FVector2D(Rx,Rz),FVector2D(TakenRoadX,TakenRoadZ));
 }
 
+bool FS47Aftermath::OtherGapHolds() const
+{
+ // a near gap, a black moment or another place gap holds the OPS clock; a taking's own clock (or one with no gap kept) does not
+ return PcAt>=0&&GapList.ContainsByPredicate([this](const FGap& G){return G.bNear&&!G.bMeasured&&FMath::Abs(G.Safe-PcAt)<1.;});
+}
+
+void FS47Aftermath::MeasurePlaceSince(double Shown)
+{
+ // Logged on while the OPS clock stood at the taking's minute: each place gap since is measured by its own minute (its own record)
+ if(Shown<0||!QuietGapOn())return;
+ for(int32 Guard=0;Guard<MostGaps;++Guard)
+ {
+  const int32 I=GapList.IndexOfByPredicate([Shown](const FGap& G){return G.bPlace&&!G.bMeasured&&G.Safe>Shown+1.;});
+  if(I==INDEX_NONE)return;
+  Measure(I,EMeasure::Ops,GapList[I].Safe);
+ }
+}
+
 void FS47Aftermath::PlaceJump(double Clock,double DistM,const TCHAR* Why)
 {
- // As the near gap (StepNearGap): only the clock moves (SpendTime), the OPS clock stays at the minute they came back into the ring
+ // As the near gap (StepNearGap): only the clock moves (SpendTime). The OPS clock stands at the minute they came back into the ring;
+ // if the taking's own clock still stands, it stays at that, held at least as long as this gap's own would be.
  FS47FreeformSession* F=M->Freeform.Get();
  const int32 Night=FS47FreeformSession::NightOf(Clock);
  const double Minutes=PlaceGapMinutes(F->Seed(),Night);
  F->SpendTime(Minutes*60.);
  const double Wake=F->Clock();
- PcAt=FMath::Max(0.,Clock);PcUntil=Wake+PcDays*AftermathDay;LogOn=0;
- FGap G;G.Safe=PcAt;G.Wake=Wake;G.bNear=true;G.bPlace=true;G.Place=TakenWords;KeepGap(G);
+ const bool bTakingHeld=PcAt>=0;
+ if(!bTakingHeld){PcAt=FMath::Max(0.,Clock);LogOn=0;}
+ PcUntil=FMath::Max(PcUntil,Wake+PcDays*AftermathDay);
+ FGap G;G.Safe=FMath::Max(0.,Clock);G.Wake=Wake;G.bNear=true;G.bPlace=true;G.Place=TakenWords;KeepGap(G);
  ++PlaceGaps;PlaceGapNight=Night;
  M->RequestAutosave();
- UE_LOG(LogTemp,Display,TEXT("S47: dread: the place keeps minutes, %s to %s (%.1f min), night %d (%d of %d), %.0f m from where they were taken%s"),*DreadHm(PcAt),*DreadHm(Wake),Minutes,Night,PlaceGaps,PlaceGapMost,DistM,Why);
+ UE_LOG(LogTemp,Display,TEXT("S47: dread: the place keeps minutes, %s to %s (%.1f min), night %d (%d of %d), %.0f m from where they were taken, OPS clock at %s%s"),*DreadHm(G.Safe),*DreadHm(Wake),Minutes,Night,PlaceGaps,PlaceGapMost,DistM,*DreadHm(PcAt),Why);
 }
 
 void FS47Aftermath::StepPlaceGap(double Clock)
 {
- if(!bHasPlace||!PlaceGapOn()||!M||!M->Freeform||Clock<PlaceTry)return;
+ if(!bHasPlace||!PlaceGapOn()||!M||!M->Freeform){RingWas=-1;return;}
+ if(Clock<PlaceTry)return;
  PlaceTry=Clock+1.;
+ // only the step from outside into the ring (on foot or in the truck); a load or a new place inside it is not one
+ const double Dist=PlaceDistance();
+ const bool bIn=Dist>=0&&Dist<=PlaceGapM;
+ const bool bEntered=RingEntered(RingWas,bIn);
+ RingWas=bIn?1:0;
+ if(!bEntered)return;
  FS47FreeformSession* F=M->Freeform.Get();
- if(!F->RulesLive()||F->InTutorial()||M->ModalOpen()||M->bPausedByMenu||(F->Taken&&F->Taken->Busy()))return;
+ if(!F->RulesLive()||F->InTutorial()||M->ModalOpen()||M->bPausedByMenu||(F->Taken&&F->Taken->Busy())||M->OneAtATime())return;
+ if((F->Happenings&&F->Happenings->UneaseLive())||EchoClose(EchoAt,Clock))return;
  const int32 Night=FS47FreeformSession::NightOf(Clock),Taken=TakenOn();
  if(Taken!=TakenPlaceNight)return;
- const double Hour=FS47Happenings::NightHour(Clock);
- // the cheap gates first (as if there), then where the player is
- if(!PlaceGapDue(true,Night,Taken,Hour,0.,PlaceGaps,PcAt>=0,PlaceGapNight==Night))return;
- const double Dist=PlaceDistance();
- if(!PlaceGapDue(true,Night,Taken,Hour,Dist,PlaceGaps,PcAt>=0,PlaceGapNight==Night))return;
- // its own gates AND the night's ledger; the night after the taking the ledger keeps every beat away (FLedger::NightBarred), so nothing
- // else can come that night: there it is recorded past the ledger, as the taking's consequences are
- int32 DreadV=-1;bool bPast=false;
- if(S47Dread30::On()&&!S47Dread30::Want(*F,FName(TEXT("PlaceGap")),DreadV))
- {
-  if(Night!=Taken+1)return;
-  bPast=true;
- }
- PlaceJump(Clock,Dist,bPast?TEXT(" (recorded past the ledger)"):TEXT(""));
- if(S47Dread30::On())
- {
-  const int32 V=DreadV>=0?DreadV:FMath::Clamp(PlaceGaps-1,0,1);
-  if(bPast)S47Dread30::Record(Night,FName(TEXT("PlaceGap")),V);
-  else S47Dread30::Did(FName(TEXT("PlaceGap")),V);
- }
+ if(!PlaceGapDue(true,Night,Taken,FS47Happenings::NightHour(Clock),Dist,PlaceGaps,OtherGapHolds(),PlaceGapNight==Night,S47OpenLand::InSaroCore(TakenRoadX,TakenRoadZ)))return;
+ PlaceJump(Clock,Dist,TEXT(""));
+ // a consequence of the taking: recorded on its night (it fills the night as the taking's own do), never asked of the plan; each one its own variant
+ const FName Beat(TEXT("PlaceGap"));
+ S47Dread30::Record(Night,Beat,S47Dread30::Live().CountOf(Beat));
 }
 
 bool FS47Aftermath::DevPlaceGap()
@@ -884,7 +899,7 @@ bool FS47Aftermath::DevPlaceGap()
   LastTaken=FMath::Max(1.,Clock-AftermathDay);
   NoteTakenPlace(Rx,Rz,TEXT("where I was taken"));
  }
- if(PcAt>=0||PlaceGaps>=PlaceGapMost)return false;
+ if(OtherGapHolds()||PlaceGaps>=PlaceGapMost)return false;
  PlaceJump(Clock,FMath::Max(0.,PlaceDistance()),TEXT(" (F10)"));
  return true;
 }
@@ -1060,6 +1075,26 @@ bool FS47Aftermath::SelfTest(TArray<FString>& Lines)
    TEXT("N-83 ring: within 120 m of where they were taken (on foot or in the truck), nothing off the land"));
   Check(PlaceGapDue(true,Tk+2,Tk,23,10,1,false)&&!PlaceGapDue(true,Tk+2,Tk,23,10,PlaceGapMost,false)&&!PlaceGapDue(true,Tk+2,Tk,23,10,0,false,true)&&!PlaceGapDue(true,Tk+2,Tk,23,10,0,true),
    TEXT("N-83 caps: twice a taking at most, once a night, never with the OPS clock already standing"));
+  Check(!PlaceGapDue(true,Tk+2,Tk,23,10,0,false,false,true),TEXT("N-83 SARO: never when the taking's place is in SARO's core"));
+  Check(RingEntered(0,true)&&!RingEntered(1,true)&&!RingEntered(-1,true)&&!RingEntered(0,false)&&!RingEntered(1,false),
+   TEXT("N-83 edge: only the step from outside into the ring, never a load or a new place already inside it, never standing in it"));
+  {
+   const double Ec=18*AftermathDay+3*3600.;
+   Check(!EchoClose(-1,Ec)&&!EchoClose(Ec,Ec-EchoWindow-60)&&EchoClose(Ec,Ec-EchoWindow+60)&&EchoClose(Ec,Ec+600),TEXT("N-83 echo: not while the take's echo is due or waiting"));
+  }
+  {
+   // the taking's own standing clock does not hold the place back; a near, black-moment or place gap does
+   const double Ts=17*AftermathDay+3*3600.;
+   const auto H=S47J::New();S47J::Set(H,TEXT("pcAt"),Ts);S47J::Set(H,TEXT("pcUntil"),Ts+AftermathDay+3600.);
+   FS47Aftermath Hd(nullptr);Hd.Begin(S47J::Read(S47J::Write(H)));
+   FGap Tg;Tg.Safe=Ts;Tg.Wake=Ts+40*60.;Tg.Record=TEXT("taken-17-1");Hd.KeepGap(Tg);
+   const bool bTakingFree=Hd.PcStuck()&&!Hd.OtherGapHolds();
+   FGap Pg;Pg.Safe=Ts+AftermathDay-5*3600.;Pg.Wake=Pg.Safe+240.;Pg.bNear=Pg.bPlace=true;Hd.KeepGap(Pg);
+   const bool bPlaceNotAtClock=!Hd.OtherGapHolds();
+   FGap Ng;Ng.Safe=Ts;Ng.Wake=Ts+180.;Ng.bNear=true;Hd.KeepGap(Ng);
+   FS47Aftermath Free(nullptr);Free.Begin(S47J::FObj());
+   Check(bTakingFree&&bPlaceNotAtClock&&Hd.OtherGapHolds()&&!Free.OtherGapHolds(),TEXT("N-83 OPS clock: a taking's standing clock never holds the place back (night +1 works without a log-on); a near gap at the clock does"));
+  }
   bool bOff=true;for(int32 N=Tk;N<=Tk+4;++N)for(double H=20;H<31;H+=.5)bOff&=!PlaceGapDue(false,N,Tk,H,5,0,false);
   Check(bOff,TEXT("N-83 switch: s47.dread.PlaceGap 0 never gives a gap"));
   bool bSpan=true;for(int32 S=1;S<200;++S){const double Mn=PlaceGapMinutes(S*13,16+S%14);bSpan&=Mn>=3.&&Mn<=6.;}
