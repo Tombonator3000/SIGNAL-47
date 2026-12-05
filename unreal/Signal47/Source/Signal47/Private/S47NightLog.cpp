@@ -736,6 +736,35 @@ void FS47NightLog::Step(double Dt)
 	Receive(ClockNow);
 }
 
+FString FS47NightLog::DayThreeReceiverCheck() const
+{
+	if (!M || !M->Freeform) return FString();
+	const auto* Day = M->Freeform->DayThreeReference();
+	if (!Day) return FString();
+	const auto Reading = [](const FS47FreeformSession::FJob& Job)
+	{
+		FString Line = FString::Printf(TEXT("original %s at %s. Pointing response %.0f%%, gain %.1f, bandwidth %.1f"),
+			*Job.Id, *S47NightLogLocal::ClockOf(Job.ReferenceClock), Job.ReceivedLevel * 100., Job.RecordingGain, Job.RecordingBandwidth);
+		if (Job.ReferenceTunedMHz > 0.) Line += FString::Printf(TEXT(", %.3f MHz"), Job.ReferenceTunedMHz);
+		return Line + TEXT(".");
+	};
+	FString Report = TEXT("3C 286 RECEIVER CHECK\nDaylight ") + Reading(*Day);
+	const auto* Evening = M->Freeform->DayThreeReference(true);
+	if (!Evening) return Report + TEXT("\nOnly the daylight baseline is on file.");
+	Report += TEXT("\nEvening ") + Reading(*Evening);
+	if (Day->ReferenceTunedMHz <= 0. || Evening->ReferenceTunedMHz <= 0.)
+		return Report + TEXT("\nTuned frequency missing from the record. Keep the readings separate.");
+	if (Day->RecordingQuality < FS47FreeformSession::PoorRecordQuality || Evening->RecordingQuality < FS47FreeformSession::PoorRecordQuality)
+		return Report + TEXT("\nOne recording was too weak for comparison.");
+	if (!FMath::IsNearlyEqual(Day->RecordingGain, Evening->RecordingGain, 0.01)
+		|| !FMath::IsNearlyEqual(Day->RecordingBandwidth, Evening->RecordingBandwidth, 0.01)
+		|| !FMath::IsNearlyEqual(Day->ReferenceTunedMHz, Evening->ReferenceTunedMHz, 0.0005))
+		return Report + TEXT("\nReceiver settings differed. Keep the readings separate.");
+	const int32 Difference = FMath::RoundToInt(Evening->ReceivedLevel * 100.) - FMath::RoundToInt(Day->ReceivedLevel * 100.);
+	return Report + (Difference == 0 ? FString(TEXT("\nThe array reproduced its daylight response on this target to the nearest percent."))
+		: FString::Printf(TEXT("\nPointing response changed by %+d percentage points. Check the array pointing before attributing the change to a source."), Difference));
+}
+
 FS47NightLog::FNight FS47NightLog::Gather() const
 {
 	FNight Got;
@@ -775,6 +804,22 @@ FS47NightLog::FNight FS47NightLog::Gather() const
 	if (bOpenKnown) for (const FS47KitOffer& O : FS47Openings::Defs())
 		if (!OpenAtDusk.Contains(O.Id) && !Fs.HasKit(O.Id) && Fs.KitWaits(O.Id).IsEmpty()) Got.Opened.Add(FString::Printf(TEXT("%s ($%d)"), O.Title, Fs.KitPrice(O.Id)));
 	Got.Ward = WardLine();
+	if (Night == 3)
+	{
+		const FString Check = DayThreeReceiverCheck();
+		if (!Check.IsEmpty()) Got.Work.Insert(Check, 0);
+		for (const FString& Key : Fs.FindingIdsFrom(Night))
+		{
+			if (!Key.StartsWith(TEXT("lights_trace_landing_d")) || Fs.FindingDay(Key) != Night) continue;
+			Got.Ward += TEXT("\nLANDING FIELD RECORD   ") + Fs.FindingText(Key);
+			Got.ReceiptAttachment = TEXT("I have the four ground marks on file. The cause remains open.");
+			if (Fs.DayThreeReference(true) && !Check.IsEmpty())
+				Got.ReceiptAttachment += TEXT(" Keep both 3C 286 originals. Your station readings are on file.");
+			else if (!Check.IsEmpty())
+				Got.ReceiptAttachment += TEXT(" Keep the daylight original. I have the baseline reading.");
+			break;
+		}
+	}
 	return Got;
 }
 
@@ -788,6 +833,7 @@ void FS47NightLog::Close(double ClockNow)
 	Sh.Title = FString::Printf(TEXT("Night log, night of %s"), *Done.From);
 	Sh.Page = Type(Done);
 	Sh.Remark = RemarkFor(Done);
+	if (!Done.ReceiptAttachment.IsEmpty()) Sh.Remark += TEXT(" ") + Done.ReceiptAttachment;
 	Sh.Typed = ClockNow;
 	Sh.Facts = Done.Lines;
 	for (const FString& Job : Done.Work) Sh.Facts.Add({ SixOf(Night), EPart::Work, FString(), Job });
@@ -868,8 +914,15 @@ void FS47NightLog::Received(int32 Nt)
 
 void FS47NightLog::OpsRows(TArray<TSharedRef<SWidget>>& Into)
 {
-	if (Logs.IsEmpty() || !M || !M->Freeform) return;
+	if (!M || !M->Freeform) return;
 	namespace FT = S47FreeformTerminal;
+	const double Clock = M->Freeform->Clock();
+	if (Clock >= DuskOf(3) && Clock < SixOf(3))
+	{
+		const FString Check = DayThreeReceiverCheck();
+		if (!Check.IsEmpty()) Into.Add(FT::Small(Check));
+	}
+	if (Logs.IsEmpty()) return;
 	TArray<S47Kit::FW> Col;
 	int32 Shown = 0;
 	for (int32 I = Logs.Num() - 1; I >= 0 && Shown < 3; --I)

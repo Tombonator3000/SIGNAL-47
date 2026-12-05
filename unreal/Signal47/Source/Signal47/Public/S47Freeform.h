@@ -61,6 +61,7 @@ public:
   // R8C-REEL-20261117: the last unbroken stretch of the original heard at the deck (from, to; -1 none). Not saved: a repeat
   // review heard across the tick window needs no full replay (TicksHeard), and a Continue mid-review only plays it again.
   double HeardFrom=-1,HeardTo=-1;bool bTicksHeard=false; // (the latch: once a stretch covered the window, it stays heard)
+  double ReferenceEndedAt=0,ReferenceTunedMHz=0; // End time and tuning of a paired day-three station reading.
   double ReceiverClock=0,ReferenceClock=0,ControlReceiverClock=0,ControlReferenceClock=0,DuplicateClock=0,DuplicateInterval=0;
   int32 BeamPoint=0;double BeamSettle=0,BeamSample=0;
   TArray<double> BeamAz,BeamEl,BeamAmplitude;
@@ -935,6 +936,9 @@ public:
  float SiteVisitChance() const;
  void TestEveningGate(){bTestEvening=true;}
  static constexpr double SecondsInDay=86400.;
+ double DayThreeReferenceOpens() const; // Absolute time. Zero when no paired check is on offer.
+ bool CanStartDayThreeReference() const;
+ const FJob* DayThreeReference(bool bNight=false) const;
  bool StartReferenceCheck();
  // The optional reference check's job (StartReferenceCheck): free, so it is not paid observing work (FS47Predecessor::Count).
  static bool ReferenceCheck(const FJob& Job){return Job.Id.Contains(TEXT("-REFERENCE-"));}
@@ -1994,6 +1998,7 @@ private:
  bool bRestoreAngles=false;
  FJob* Job();
  void AddDay(int32 Number);
+ void LapseExpiredReferences();
  int32 LapseUntakenCards(); // CHAIN-5-20261109: at the turn of the day (not TestAdvance) cards nobody began fall away
  void Changed(const FString& Text=FString(),S47Feedback::ETier Tier=S47Feedback::ETier::Info); // FEEL-TIERS-20261117
  void UpdateMysteries();

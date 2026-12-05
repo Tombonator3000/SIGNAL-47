@@ -2,6 +2,10 @@
 
 **Status: Gjeldende** · Denne filen fører eierskap, filansvar og tunge kjørevinduer. Samlet [status](../Docs/Active/STATUS.md), [TODO](../Docs/Active/TODO.md) og [beslutninger](../Docs/Active/DECISIONS.md) oppdateres i Docs/Active.
 
+## Dag 3 fra dagsmåling til rapport, 5. desember
+
+Koordinator bruker hovedkopien på `codex/dag3-referanse-1205` fra `d29a05e21` og eier byggkøen. Dagsarbeid og lagring ligger i Freeform, kveldens sammenligning og innsending i nattloggen, og begge rutene prøves i natt 3-testen. Fire eksisterende arbeidskopier. Felles bygg og spillprøver kjøres sekvensielt.
+
 ## Freeform 5. desember, Codex, til kl. 17.00
 
 [Plan og prøver](../Docs/Design/World/FreeformEtterforskning/PLAN_20261205.md). Lokal integrasjon `codex/ufo-historie-runde11-20261128` på d281 (`2dae71f57`). D282 ble rullet tilbake etter selvtesten av N-78. D283 venter på d282. N-91 er på `claude/batch-rst-20261205` (`9f8fa8087`). Koordinatoren eier integrasjonen og reserverer én Unreal-jobb om gangen. Ved oppstart var motoren ledig.

@@ -39,6 +39,7 @@ public:
   // tonight counts toward Dr. Ward's assessment (empty: nothing from out on the land).
   int32 Side=0,SideLeft=-1;bool bSameNight=false;
   TArray<FString> Opened;FString Ward;
+  FString ReceiptAttachment;
  };
  static FString Type(const FNight& N);
  // What Dr. Ward writes under it when her office has read it: from what is on the sheet, never what it means.
@@ -55,6 +56,7 @@ public:
  // Sheets Dr. Ward's office has initialed: what the assessment counts.
  int32 ReadCount() const;
  bool Tonight() const{return Night>0;}
+ FString DayThreeReceiverCheck() const;
 
  // OPS: the sheets not yet sent, each with its telex button, and what has come back.
  void OpsRows(TArray<TSharedRef<SWidget>>& Rows);
