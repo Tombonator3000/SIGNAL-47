@@ -161,7 +161,7 @@ namespace S47HiveMark
  enum class EVoice : uint8 { Clicks, Double, Inhale };
  SIGNAL47_API void VoiceBeats(EStage S, EVoice V, double Period, double (&OutT)[4], float (&OutCents)[4], float (&OutLen)[4], int32& OutN);
  // Night 30's line, the only time the number stands: "HELD OVER ARRAY 47 SEC  -0 LY  .  .  . ."
- SIGNAL47_API FString HeldLine();
+ SIGNAL47_API FString HeldLine(int32 Seconds=47);
 
  // ---- HIVE-MARK3-20261203: the rest of TOTAL-PAKKE.md section 8 (items 1, 3, 4, 7) ----
  //   s47.hive.MarkRest 1 (with s47.hive.Mark and MarkWorld): the fourth point on the player's own photographs of the lights, the player

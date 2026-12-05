@@ -165,7 +165,7 @@ private:
  TStrongObjectPtr<UTexture2D> Tex;
  TWeakObjectPtr<class AS47Web> BuiltFor;
  bool bBuildFailed=false,bFigureUp=false,bFigureSeen=false;
- int32 FigureChair=-1;
+ int32 FigureChair=-1,FigureAttemptNight=0;
  double FigureSeenFor=0,FigureUpFor=0;
  // the lights
  enum class ELights:uint8{None,Dying,Dark,Back};

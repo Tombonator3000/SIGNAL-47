@@ -30,7 +30,7 @@ namespace S47Saves
 	SIGNAL47_API double NowMs();                                                // Date.now()
 	// SAVE-SAFETY-20261116: the save format's revision. Raise it by one whenever a save gets fields an older build would drop
 	// (a build refuses to open, or write over, a save with a higher rev: "Saved by a newer build (0.9.86). Not opened.").
-	constexpr int32 FORMAT_REV = 1;
+	constexpr int32 FORMAT_REV = 2;
 	SIGNAL47_API FString BuildVersion();                                        // ProjectVersion, "0.9.84"
 	// SAVE-SAFETY-20261116: written to Path.tmp, flushed to disk (fsync), then renamed over Path with the physical platform
 	// file's MoveFile (POSIX rename(2) on Linux: the old file stays until the new one replaces it; FFileManagerGeneric::Move

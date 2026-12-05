@@ -148,6 +148,7 @@ void US47Main::Step(double Dt)
 	T += Dt;
 	if (Mode == EMode::Play) Playtime += Dt;
 	if (Flow) Flow->Step(Dt);
+	if (SkyVisitors && SkyVisitors->StepFinaleTest()) return;
 	if (Audio && Audio->TitleTextureOn())
 	{
 		if (Mode != EMode::Title) Audio->TitleTexture(false);

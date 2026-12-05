@@ -680,6 +680,28 @@ bool S47NightShape::SelfTest(TArray<FString>& Lines)
     const bool bResumed=ShLive.Night==12&&ShLive.Phase==EPhase::Peak&&ShLive.bPeakSpent&&!bShIn;
     Check(bPend&&bRebuilt&&bResumed,TEXT("Continue: an older save is rebuilt from the clock and what the book granted (the Peak, its act came); an act before the first step is kept for it; a saved shape resumes"));
    }
+   // The seated window figure can hold the only slot without using up the player's Peak.
+   {
+    const FString Figure=TEXT("NightOperator");
+    const FString SignId=TEXT("town_lights");
+    FNight B;B.Begin(24,1,nullptr,false);S47LoudSlots::SwapForTest(B);
+    ShLive=FShape();bShIn=false;ShFeed(At(24,23.5,true,TEXT("saro"),0));
+    const double Clock=ShLive.Since+S47PeakComes::WaitS;
+    S47PeakComes::FState State;
+    S47LoudSlots::Took(ESys::Dread,24,false,Figure,true);
+    FNight Continued;Continued.Load(S47LoudSlots::Tonight().Save());
+    const bool bHeld=!ShLive.bPeakSpent&&!S47LoudSlots::Tonight().May(ESys::Light,SignId,24.,false)
+     &&Continued.May(ESys::Light,SignId,24.,false);
+    S47LoudSlots::Untake(ESys::Dread,24,Figure);
+    const bool bMissed=S47LoudSlots::Tonight().May(ESys::Light,SignId,24.,false)
+     &&S47PeakComes::Next(true,State,ShLive.Phase,ShLive.Since,Clock,ShLive.bPeakSpent,false)==S47PeakComes::EStep::Deliver;
+    S47LoudSlots::Took(ESys::Dread,24,false,Figure,true);
+    S47LoudSlots::ConfirmSight(ESys::Dread,24,Figure);
+    Continued.Load(S47LoudSlots::Tonight().Save());
+    const bool bSeen=ShLive.bPeakSpent&&Continued.Had(ESys::Dread,Figure)
+     &&S47PeakComes::Next(true,State,ShLive.Phase,ShLive.Since,Clock,ShLive.bPeakSpent,false)==S47PeakComes::EStep::Wait;
+    Check(bHeld&&bMissed&&bSeen,TEXT("the window holds capacity while up; missed, it frees the Peak for another sign; seen, it keeps the slot and no replacement is scheduled"));
+   }
    // Holds: only when the shape is the reason (the book would grant it)
    {
     FNight B;B.Begin(12,3,nullptr,false);S47LoudSlots::SwapForTest(B);

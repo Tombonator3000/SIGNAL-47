@@ -15,6 +15,7 @@
 #include "S47LoopLedger.h"
 #include "S47Mail.h"
 #include "S47Main.h"
+#include "S47MissionMine.h"
 #include "S47Openings.h"
 #include "S47Places.h"
 #include "S47Story.h"
@@ -235,6 +236,11 @@ FString FS47FreeformSession::TonightRow(FString* OutWhat) const
 {
  if(OutWhat)OutWhat->Reset();
  if(!RulesLive())return FString();
+ if(const FErrand Lead=MainFieldLead();Lead.IsSet())
+ {
+  if(OutWhat)*OutWhat=Lead.Full;
+  return Lead.Full;
+ }
  FVector2D Me;const bool bMe=EventPlaces&&EventPlaces->PlayerRoad(Me);
  const auto Far=[&](double X,double Z)->FString
  {
@@ -243,7 +249,8 @@ FString FS47FreeformSession::TonightRow(FString* OutWhat) const
   return Mi<.1?FString(TEXT("here")):FString::Printf(TEXT("%.1f mi"),Mi);
  };
  FString What,Dist,MissionPay;bool bField=true,bMission=false;
- if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value)
+ const bool bShackWaits=LineShackWaitsForLanding();
+ if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value&&!(bShackWaits&&FS47MissionMine::IsLineShackRow(Row.Key)))
  {
   What=Row.Key;double X=0,Z=0;FString T;if(Director->MissionMark(X,Z,T))Dist=Far(X,Z);
   bMission=true;MissionPay=Director->MissionGives();break;

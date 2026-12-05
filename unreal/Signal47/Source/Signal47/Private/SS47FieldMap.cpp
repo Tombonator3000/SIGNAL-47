@@ -635,7 +635,23 @@ void S47FieldMap::GatherJobs(US47Main* M, FS47MapView& V)
 	if (Fs.Director && Fs.EventPlaces && !Fs.Director->ReportDone())
 		if (const FS47EventPlace* Lit = Fs.EventPlaces->Find(Fs.Director->ReportedPlace())) Put(TEXT("reported"), Lit->X, Lit->Z, TEXT("reported: look here"));
 	// MISSION-ALDERETE-20261115: where the planned mission sends the player now (the windmill, the farm, the barn, SARO for the report).
-	if (Fs.Director) { double Mx = 0, Mz = 0; FString Mt; if (Fs.Director->MissionMark(Mx, Mz, Mt)) Put(TEXT("mission"), Mx, Mz, Mt); }
+	const FS47FreeformSession::FErrand Lead = Fs.MainFieldLead();
+	bool bMissionMarksLead = false;
+	if (Fs.Director)
+	{
+		double Mx = 0, Mz = 0;
+		FString Mt;
+		if (Fs.Director->MissionMark(Mx, Mz, Mt))
+		{
+			bMissionMarksLead = Lead.bPlace && FVector2D::Distance(FVector2D(Mx, Mz), FVector2D(Lead.X, Lead.Z)) < 40.;
+			const auto* Shack = FS47Places::Def(TEXT("shack"));
+			const bool bPendingShack = Shack && Fs.LineShackWaitsForLanding() && FVector2D::Distance(FVector2D(Mx, Mz), FVector2D(Shack->X, Shack->Z)) < 40.;
+			const bool bSide = Lead.IsSet() || bPendingShack;
+			const FString Label = bMissionMarksLead ? TEXT("main lead: ") + Lead.Place : bSide ? TEXT("side lead: ") + Mt : Mt;
+			Put(TEXT("mission"), Mx, Mz, Label);
+		}
+	}
+	if (Lead.bPlace && !bMissionMarksLead) Put(TEXT("main-lead"), Lead.X, Lead.Z, TEXT("main lead: ") + Lead.Place);
 	// The feeder, when the station's power is off.
 	if (Fs.PowerFault() && Fs.EventPlaces)
 		if (const FS47EventPlace* Feeder = Fs.EventPlaces->Find(TEXT("feeder"))) Put(TEXT("feeder"), Feeder->EntryX, Feeder->EntryZ, TEXT("fix the feeder"));

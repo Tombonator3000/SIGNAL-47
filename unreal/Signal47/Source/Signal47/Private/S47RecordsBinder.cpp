@@ -285,7 +285,7 @@ FModel Build(const FSource& In)
   E.StatusLine=E.Status;
   E.TodayGroup=K.OpenDay==In.Today||(K.bConcluded&&K.ConcludeDay==In.Today)?2:-1;
   if(const TArray<FString>* Mine=Kids.Find(K.Line))E.Children=*Mine;
-  FString Body=K.Kind+TEXT("\n")+(K.bConcluded?K.Next:FString(OpenCaseWords));
+  FString Body=K.Kind+TEXT("\n")+(K.Next.IsEmpty()&&!K.bConcluded?FString(OpenCaseWords):K.Next);
   if(!K.Head.IsEmpty())Body+=FString(TEXT("\n\n"))+K.Head;
   Body+=FString(TEXT("\n\n"))+(K.Tests.IsEmpty()?TEXT("NO TEST REGISTERED."):TEXT("TESTS REGISTERED"));
   for(const FString& T:K.Tests)Body+=FString(TEXT("\n"))+T;

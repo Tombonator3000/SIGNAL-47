@@ -64,6 +64,7 @@ namespace S47LoudSlots
   bool bExpect[SysN]={};        // the plan expects it tonight and it has not come (nor been let go)
   double Planned[SysN]={};      // ... at this night hour (its hold counts within HoldWindow of it)
   TArray<FString> Granted;      // "sys:what" granted tonight (a claim again is free)
+  TSet<FString> PendingSight;   // temporary capacity claims, committed to the night shape only when seen
   TArray<FString> Refused;      // "sys:what" refused tonight (the log says so once)
   TArray<FString> Said;         // what came, for the readout
   TArray<FString> ExemptKeys;   // the granted keys that were exempt
@@ -99,6 +100,8 @@ namespace S47LoudSlots
   S47J::FObj Save() const;
   void Load(const S47J::FObj& O);
   void Spend(const FString& Key,int32 Pts,bool bReportOnly=false); // (kept with the book: SpentKeys, SpentPts, Spent, ReportKeys)
+ private:
+  bool RemoveClaim(const FString& Key);
  };
 
  // ---- the game ----
@@ -116,7 +119,8 @@ namespace S47LoudSlots
  SIGNAL47_API void Release(ESys S,int32 Night);
  SIGNAL47_API bool May(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
  SIGNAL47_API bool Claim(ESys S,int32 Night,double NightHour,bool bExempt,const FString& What);
- SIGNAL47_API void Took(ESys S,int32 Night,bool bExempt,const FString& What);
+ SIGNAL47_API void Took(ESys S,int32 Night,bool bExempt,const FString& What,bool bAwaitSight=false);
+ SIGNAL47_API void ConfirmSight(ESys S,int32 Night,const FString& What);
  SIGNAL47_API bool Had(ESys S,int32 Night,const FString& What);
  SIGNAL47_API void Untake(ESys S,int32 Night,const FString& What);
  // NIGHT-TALLY-20261203 (review 2 and 3): FNight::TookOwn and TookShared on the live night (logged). TookOwn gives back a cryptid claim of

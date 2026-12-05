@@ -517,20 +517,19 @@ bool S47Dread30::WantAt(const FS47FreeformSession& F, FName Beat, int32& OutVari
 	In.Hour = NowHour; // (the slot by the hour it is now, not the hour it is judged at)
 	return S47DreadLoud(In, Beat);
 }
-void S47Dread30::Reserve(FName Beat)
+void S47Dread30::Reserve(FName Beat, bool bAwaitSight)
 {
 	if (!On()) return;
 	const int32 Night = Live().AskedNight;
-	S47LoudSlots::Took(S47LoudSlots::ESys::Dread, Night, S47DreadMust(Night, Beat), Beat.ToString()); // (LOUD-SLOTS: it has begun)
+	S47LoudSlots::Took(S47LoudSlots::ESys::Dread, Night, S47DreadMust(Night, Beat), Beat.ToString(), bAwaitSight); // (LOUD-SLOTS: it has begun)
 	Live().Reserve(Night, Beat);
 }
 void S47Dread30::Release(FName Beat)
 {
 	FLedger& L = Live();
-	// LOUD-SLOTS-20261203 (review A): broken off before it was had: its loud slot is given back
-	const int32 Night = L.AskedNight;
-	if (!L.Done.ContainsByPredicate([Night, Beat](const FDone& X) { return X.Night == Night && X.Beat == Beat; }))
-		S47LoudSlots::Untake(S47LoudSlots::ESys::Dread, Night, Beat.ToString());
+	// Another beat may have changed AskedNight while this one was playing.
+	if (const FDone* Held = L.Holds.FindByPredicate([Beat](const FDone& X) { return X.Beat == Beat; }))
+		S47LoudSlots::Untake(S47LoudSlots::ESys::Dread, Held->Night, Beat.ToString());
 	L.Release(Beat);
 }
 void S47Dread30::Did(FName Beat, int32 Variant, bool bLie)
@@ -544,6 +543,7 @@ void S47Dread30::Did(FName Beat, int32 Variant, bool bLie)
 void S47Dread30::Record(int32 Night, FName Beat, int32 Variant, bool bLie)
 {
 	if (!On() || Night <= 0) return;
+	S47LoudSlots::ConfirmSight(S47LoudSlots::ESys::Dread, Night, Beat.ToString());
 	Live().Did(Night, Beat, Variant, bLie);
 	S47HiveAuthor::NoteDreadBeat(Beat, Night); // HIVE-AUTHOR-20261203
 	UE_LOG(LogTemp, Display, TEXT("S47: dread: %s variant %d on night %d recorded%s"), *Beat.ToString(), Variant, Night, bLie ? TEXT(" (the lie)") : TEXT(""));

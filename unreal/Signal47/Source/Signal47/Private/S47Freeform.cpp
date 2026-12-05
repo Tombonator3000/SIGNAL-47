@@ -111,6 +111,7 @@
 #include "S47CaseFieldTests.h"
 #include "S47Cairn.h" // SCEN-CAIRN-20261121
 #include "S47Main.h"
+#include "S47MissionMine.h"
 #include "S47HighwayUfo.h"
 #include "S47Night.h"
 #include "S47Flashlight.h"
@@ -3155,6 +3156,7 @@ void FS47FreeformSession::OpenOperations()
    else if(Album)Photo=FString::Printf(TEXT("CAMERA READY / %d exposures remain. You can take a field photograph now; return to PHOTO LAB to develop it before OPS registration. A photograph does not guarantee a paid finding."),Album->Left());
    // LOOP-R3A-20261116: only the job in the box; the camera and the station goal under it, as notes (the goal is also on NOW)
    Rows.Add(T::Panel(TEXT("CONTINUE TODAY"),S47Kit::Col(Continue)));
+   if(const FErrand Lead=MainFieldLead();Lead.IsSet())Rows.Add(T::Small(Lead.Full));
    if(!Photo.IsEmpty())Rows.Add(T::Small(Photo));
    if(const FString Goal=StationGoalLine();!Goal.IsEmpty())Rows.Add(T::Small(Goal));
    else if(const FString KitGoal=StationKitLine();!KitGoal.IsEmpty())Rows.Add(T::Small(KitGoal)); // LOOP-R4A-20261117
@@ -3402,6 +3404,7 @@ void FS47FreeformSession::FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<F
  Out.Reset();if(Rows)Rows->Reset();
  if(!M||!M->Night||!M->Night->Album)return;
  const TArray<FS47AlbumShot>& Shots=M->Night->Album->Shots();
+ const int32 Allowance=SideLeftThisWeek();
  auto Frame=[&Shots](const FString& Id){const int32 I=Shots.IndexOfByPredicate([&Id](const FS47AlbumShot& S){return S.Id==Id;});return I>=0?FString::Printf(TEXT("F%02d"),I+1):Id;};
  auto Ready=[this](const FS47AlbumShot* S){return S&&!S->bUnavailable&&!S->Url.IsEmpty()&&S->IsDeveloped()&&!PhotoFogged(S->Id);};
  if(Director)for(const FS47FreeformDirector::FPhotoClaim& C:Director->PhotoClaims())
@@ -3412,7 +3415,7 @@ void FS47FreeformSession::FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<F
   if(!Shot->Targets.ContainsByPredicate([&C](const TPair<FString,FVector2D>& Tg){return Tg.Key==TEXT("freeform:")+C.Id;}))continue; // as RegisterPhotoClaim: its subject on the frame
   const int32 Base=FS47FreeformDirector::ClaimReward(C),Owed=S47PhotoLoop::Grade()?S47PhotoLoop::GradedPay(Base,Shot->Grade):Base;
   Out.Add(S47PhotoLoop::FFiled{C.Id,Owed,false});
-  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(C.PhotoId),C.Title,Owed));
+  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(C.PhotoId),C.Title,FMath::Min(Allowance,Owed)));
  }
  for(int32 I=Shots.Num()-1;I>=0;--I)
  {
@@ -3420,7 +3423,7 @@ void FS47FreeformSession::FiledPrints(TArray<S47PhotoLoop::FFiled>& Out,TArray<F
   if(!Ready(&P)||!FieldRecordDue(P))continue;
   const int32 Owed=EvidencePay(FieldRecordPay);
   Out.Add(S47PhotoLoop::FFiled{FString(FiledRecordKey)+P.Id,Owed,false});
-  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(P.Id),TEXT("field record, ")+P.Text,Owed));
+  if(Rows)Rows->Add(S47PhotoLoop::FiledRow(Frame(P.Id),TEXT("field record, ")+P.Text,FMath::Min(Allowance,Owed)));
  }
 }
 int32 FS47FreeformSession::PayFiledPrints()
@@ -3429,21 +3432,23 @@ int32 FS47FreeformSession::PayFiledPrints()
  TArray<S47PhotoLoop::FFiled> Filed;FiledPrints(Filed);
  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,SideLeftThisWeek());
  if(Plan.Keys.IsEmpty())return 0;
- // one slip for the lot (each registration's own slip folds into it, and its own toast with it: RegisterPhotoClaim, RegisterFieldRecord)
+ // Both keys use the same registration, including when the weekly allowance is already used.
  const bool bSlip=OpenSlip();
  const int32 RecordLen=FCString::Strlen(FiledRecordKey);
- int32 Paid=0;
+ int32 Registered=0;
  for(const FString& Key:Plan.Keys)
  {
-  if(Key.StartsWith(FiledRecordKey)){Paid+=Director->RegisterFieldRecord(Key.Mid(RecordLen))?1:0;continue;}
-  const FS47FreeformDirector::FPhotoClaim* C=Director->PhotoClaims().FindByPredicate([&Key](const FS47FreeformDirector::FPhotoClaim& P){return P.Id==Key;});
-  if(C)SlipNote(C->Title);
-  Paid+=Director->RegisterPhotoClaim(Key)?1:0;
+  const bool bRegistered=Key.StartsWith(FiledRecordKey)?Director->RegisterFieldRecord(Key.Mid(RecordLen)):Director->RegisterPhotoClaim(Key);
+  Registered+=bRegistered?1:0;
  }
- if(bSlip){if(Paid>0)CloseSlip(TEXT("PHOTO PAY"));else{SlipDepth=0;SlipLines.Reset();}}
- if(Paid<=0&&M&&M->UI)M->UI->Toast(S47PhotoLoop::NothingPaidLine(),5); // never a silent key
- UE_LOG(LogTemp,Display,TEXT("S47: OPS photo pay: %d of %d filed prints registered (up to $%d owed, $%d of the allowance left)"),Paid,Plan.Keys.Num(),Plan.Owed,SideLeftThisWeek());
- return Paid;
+ if(bSlip)
+ {
+  if(Registered>0)CloseSlip(TEXT("PHOTO PAY"),FString::Printf(TEXT("%d of %d prints registered."),Registered,Plan.Keys.Num()));
+  else{SlipDepth=0;SlipLines.Reset();}
+ }
+ if(Registered<=0&&M&&M->UI)M->UI->Toast(S47PhotoLoop::NothingFiledLine(),5);
+ UE_LOG(LogTemp,Display,TEXT("S47: OPS photo pay: %d of %d filed prints registered ($%d listed, $%d of the allowance left)"),Registered,Plan.Keys.Num(),Plan.Owed,SideLeftThisWeek());
+ return Registered;
 }
 void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
 {
@@ -3464,8 +3469,8 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
    else if(!Shot->IsDeveloped())Claims.Add(T::Small(S47PhotoOwn::PayAtOps()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop it at the wet bench. Then it is paid here."):S47PhotoOwn::PayAtBench()?TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench. It is paid there."):TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect this photograph at the wet bench before submitting it.")));
    else
    {
-    if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(FString::Printf(TEXT("Register photograph / $%d field allowance"),EvidenceStanding()?FS47FreeformDirector::ClaimReward(Claim):Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));}
-    else Claims.Add(T::Small(TEXT("ORIGINAL REGISTERED / Field allowance already received.")));
+    if(!Claim.bPaid){if(!bBeside)Claims.Add(T::Button(SideLeftThisWeek()<=0?FString(TEXT("Register photograph / $0 field allowance")):FString::Printf(TEXT("Register photograph / $%d field allowance"),EvidenceStanding()?FS47FreeformDirector::ClaimReward(Claim):Claim.Reward),[this,Id]{Director->RegisterPhotoClaim(Id);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));}
+    else Claims.Add(T::Small(TEXT("ORIGINAL REGISTERED")));
    }
    // Payment follows the current best incident image; an existing control plan
    // retains its independently frozen original even if that newer image is absent
@@ -3532,7 +3537,7 @@ void FS47FreeformSession::PhotoDeskRows(TArray<TSharedRef<SWidget>>& Rows)
     ++Listed;const FString ShotId=P.Id;
     Records.Add(T::Small(FString::Printf(TEXT("%s / %s / %s"),*P.Id,*FS47Places::SlipClock(P.Clock),*P.Text.Left(60))));
     if(!P.IsDeveloped())Records.Add(T::Small(TEXT("UNDEVELOPED ORIGINAL / PHOTO LAB: Develop, fix and collect it at the wet bench first.")));
-    else Records.Add(T::Button(FString::Printf(TEXT("Register field record / $%d field allowance"),EvidencePay(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},false,CanRegisterPhotoEvidence(),PhotoWhy()));
+    else Records.Add(T::Button(FString::Printf(TEXT("Register field record / $%d field allowance"),SideLeftThisWeek()<=0?0:EvidencePay(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},false,CanRegisterPhotoEvidence(),PhotoWhy()));
    }
   }
   if(!Records.IsEmpty())Rows.Add(T::Panel(TEXT("FIELD RECORDS / A NIGHT OUT ON THE LAND"),S47Kit::Col(Records)));
@@ -3573,16 +3578,15 @@ void FS47FreeformSession::OpenPhotos()
  {
   TArray<S47PhotoLoop::FFiled> Filed;TArray<FString> FiledRows;FiledPrints(Filed,&FiledRows);
   const int32 Left=SideLeftThisWeek();
-  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,Left);
-  if(Plan.Filed>0)
+  const S47PhotoLoop::FFiledPlan Plan=S47PhotoLoop::PlanFiled(Filed,SideLeftThisWeek());
+  if(!Plan.Keys.IsEmpty())
   {
    TArray<S47Kit::FW> Pay;
    for(int32 I=0;I<FiledRows.Num()&&I<3;++I)Pay.Add(T::Small(FiledRows[I]));
    if(FiledRows.Num()>3)Pay.Add(T::Small(FString::Printf(TEXT("and %d more"),FiledRows.Num()-3)));
    Pay.Add(T::Small(S47PhotoLoop::FiledSum(Plan,Left,SideCapNow())));
-   const bool bRoom=!Plan.Keys.IsEmpty();
-   Pay.Add(T::Button(!bRoom?FString(TEXT("PAY FILED PRINTS")):Plan.Keys.Num()>1?FString::Printf(TEXT("PAY %d FILED PRINTS"),Plan.Keys.Num()):FString(TEXT("PAY THE FILED PRINT")),[this]{PayFiledPrints();OpenPhotos();},true,
-    bRoom&&CanRegisterPhotoEvidence(),bRoom?PhotoWhy():S47PhotoLoop::AllowanceUsedWhy()));
+   Pay.Add(T::Button(Left<=0?FString(TEXT("REGISTER FILED PRINTS")):Plan.Keys.Num()>1?FString::Printf(TEXT("PAY %d FILED PRINTS"),Plan.Keys.Num()):FString(TEXT("PAY THE FILED PRINT")),
+    [this]{PayFiledPrints();OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy()));
    PhotoPay=T::Panel(TEXT("PHOTO PAY"),S47Kit::Col(Pay));
   }
  }
@@ -3613,16 +3617,19 @@ void FS47FreeformSession::OpenPhotos()
   if(bRead&&P.bOdd)Shows+=TEXT(" Operator mark: something is in this frame.");
   if(!P.Enlarged.IsEmpty()){const int32 Of=Shots.IndexOfByPredicate([&P](const FS47AlbumShot& S){return S.Id==P.Enlarged;});Shows=(Of>=0?FString::Printf(TEXT("A print of F%02d. "),Of+1):FString(TEXT("A print. ")))+Shows;}
   Shows=Shows.Left(1).ToUpper()+Shows.Mid(1);
+  const FString Receipt=Claim&&Claim->bPaid?FindingText(TEXT("photo-registration.")+Claim->Id):FindingText(TEXT("field-registration.")+P.Id);
+  const bool bZeroAllowance=Receipt.Contains(TEXT("\nField allowance: $0"))||Receipt.Contains(TEXT("\nField record credit: $0"));
   const FString State=Lost(P)?TEXT("ORIGINAL LOST"):P.bInTrail?TEXT("NOT DEVELOPED / STILL IN THE TRAIL CAMERA"):P.LabStage==0?TEXT("NOT DEVELOPED / EXPOSED"):P.LabStage==1?TEXT("NOT DEVELOPED / IN THE TANK"):P.LabStage==2?TEXT("NOT DEVELOPED / NOT COLLECTED")
-   :Paid(P)?TEXT("REGISTERED / ALLOWANCE PAID"):Due(P)?TEXT("DEVELOPED / ALLOWANCE DUE"):TEXT("DEVELOPED / NOTHING TO CLAIM");
+   :Paid(P)?(bZeroAllowance?TEXT("REGISTERED / $0 FIELD ALLOWANCE"):TEXT("REGISTERED / ALLOWANCE PAID"))
+   :Due(P)?(SideLeftThisWeek()<=0?TEXT("DEVELOPED / READY TO REGISTER"):TEXT("DEVELOPED / ALLOWANCE DUE")):TEXT("DEVELOPED / NOTHING TO CLAIM");
   // the one amber key: register what pays; otherwise the next thing to do with the frame is in the darkroom, so the operator stands up
   auto StandUp=[this](const FString& Note){if(M&&M->UI)M->UI->Toast(Note,4.f);if(const auto View=TerminalView.Pin())View->Leave();};
   const S47Kit::FW Act=[&]()->S47Kit::FW
   {
    if(Lost(P))return T::Small(TEXT("The original is gone. The record stays as it is."));
    if(!P.IsDeveloped())return T::Button(TEXT("GO TO THE DARKROOM"),[StandUp]{StandUp(TEXT("PHOTO LAB / Develop, fix and collect the film at the wet bench."));},true);
-   if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),EvidenceStanding()?FS47FreeformDirector::ClaimReward(*Claim):Claim->Reward),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
-   if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),EvidencePay(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
+   if(bClaimDue){const FString ClaimId=Claim->Id;return T::Button(FString::Printf(TEXT("REGISTER / $%d"),SideLeftThisWeek()<=0?0:(EvidenceStanding()?FS47FreeformDirector::ClaimReward(*Claim):Claim->Reward)),[this,ClaimId]{if(Director)Director->RegisterPhotoClaim(ClaimId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
+   if(bRecordDue){const FString ShotId=P.Id;return T::Button(FString::Printf(TEXT("REGISTER RECORD / $%d"),SideLeftThisWeek()<=0?0:EvidencePay(FieldRecordPay)),[this,ShotId]{if(Director)Director->RegisterFieldRecord(ShotId);OpenPhotos();},true,CanRegisterPhotoEvidence(),PhotoWhy());}
    // DEVELOP-FINDS-20261117 (Tom): what the enlarger could find, the developing has found; no print to make for it
    return T::Small(P.Enlarged.IsEmpty()?TEXT("Developed. Nothing on it for OPS to register."):TEXT("A print. Nothing further to do with it here."));
   }();
@@ -4800,7 +4807,7 @@ FS47FreeformSession::FCaseStep FS47FreeformSession::CaseStep(int32 Line)const
  const int32 Left=Cases.Remaining(Line);
  // (a plan an older save made is run out first, and counts as a piece; with one explanation left there is nothing to run, and the
  // simple board has no conclusion to register or assessment to file: the question gathers like any other, review 24 Nov)
- if(SimpleCasesOn()&&(C->Planned<0||Left<=1))return GatherStep(Line);
+ if(Line==FS47FreeformCases::HiveFollowupLine||(SimpleCasesOn()&&(C->Planned<0||Left<=1)))return GatherStep(Line);
  if(C->Planned>=0&&Left>1)
  {
   const FString Test=CaseTestName(Line,C->Planned);
@@ -4887,6 +4894,7 @@ FString FS47FreeformSession::CaseRecordLine(const FString& Key)const
 FString FS47FreeformSession::CaseKind(int32 Line){return FS47FreeformCases::Def(Line).Mystery?TEXT("ASSESSMENT"):TEXT("TRIAL CASE");}
 FString FS47FreeformSession::CaseClosesWhen(int32 Line)
 {
+ if(Line==FS47FreeformCases::HiveFollowupLine)return TEXT("FILE YOUR REPORT FROM THE RETAINED FIELD FINDING. RECEIPT BY TELEX AT 08:00.");
  // Tom, 9 November (DECISIONS): the two closing rules stay, and the sheet says which one holds: a trial case is answered at once, an
  // assessment the next morning.
  return FS47FreeformCases::Def(Line).Mystery?TEXT("CLOSES WHEN YOU FILE AN ASSESSMENT, ON ANY EVIDENCE. ANSWERED NEXT MORNING: REPLY BY TELEX 08:00.")
@@ -4894,6 +4902,8 @@ FString FS47FreeformSession::CaseClosesWhen(int32 Line)
 }
 FString FS47FreeformSession::CaseOnClose(int32 Line)const
 {
+ if(const auto* C=Cases.Get(Line);Line==FS47FreeformCases::HiveFollowupLine||(C&&C->bHive&&S47CaseHonest::On()))
+  return TEXT("ON CLOSE: FILING RECEIPT AT 08:00 / DR. WARD REVIEWS THE REPORT ON MONDAY");
  // What closing it brings, as the code will do it (ConcludeCase, StepCaseReplies, SheriffTrust, FS47Predecessor::Count), and only
  // what does not give away the hidden cause: a reply's spare or call-out follows the cause, so it is said as what may come.
  const auto& D=FS47FreeformCases::Def(Line);TArray<FString> Parts;
@@ -4942,7 +4952,9 @@ FString FS47FreeformSession::CaseNextLine(int32 Line)const
    int32 Cause=-1;for(int32 I=0;I<FS47FreeformCases::CauseCount;++I)if(!Cases.Excluded(Line,I))Cause=I;
    return TEXT("NEXT > CONCLUDE")+(Cause>=0?TEXT(": ")+FString(D.Causes[Cause]).ToUpper():FString());
   }
-  case ECaseStep::File:return FString(TEXT("NEXT > FILE YOUR ASSESSMENT"))+(Cases.TrailCold(Line,DayNumber)?TEXT(" / THE TRAIL IS COLD"):TEXT(""));
+  case ECaseStep::File:
+   if(HonestWaits(Line))return TEXT("NEXT > ")+S.Short;
+   return FString(TEXT("NEXT > FILE YOUR ASSESSMENT"))+(Cases.TrailCold(Line,DayNumber)?TEXT(" / THE TRAIL IS COLD"):TEXT(""));
   case ECaseStep::ChooseTest:
   {
    const FString Late=LateStep(Line,Findings);
@@ -4955,7 +4967,7 @@ FString FS47FreeformSession::CaseNextLine(int32 Line)const
     return FString::Printf(TEXT("NEXT > TEST SPOILED: RECORD JOB %s (%s) AGAIN AT DAILY WORK, NO NEW PLAN"),*C->PlannedJob,*CaseTestName(Line,C->Planned).ToUpper());
    return FString::Printf(TEXT("NEXT > RUN JOB %s (%s) AT DAILY WORK"),*C->PlannedJob,*CaseTestName(Line,C->Planned).ToUpper());
   case ECaseStep::AwaitReply:return C->bReplied?FString(TEXT("NEXT > THE REPLY IS IN: TEAR IT OFF AT THE TELEX")):FString(TEXT("NEXT > THE REPLY COMES BY TELEX AT 08:00"));
-  case ECaseStep::Gather:return FString::Printf(TEXT("NEXT > BRING IN WHAT YOU FIND / %d OF %d"),Cases.PieceCount(Line),FS47FreeformCases::PiecesNeeded(Line)); // CASES-WARD-20261124
+  case ECaseStep::Gather:return TEXT("NEXT > ")+S.Short;
   default:break;
  }
  if(!C->bConcluded||C->Conclusion<0)return FString();
@@ -6326,8 +6338,11 @@ void FS47FreeformSession::SaveNotePlan(const S47J::FObj& Out)const
 FString FS47FreeformSession::DeadlineLine()const
 {
  // (in the list's own words, so that the note marks that row: FS47FreeformSession::Tasks)
+ if(const FErrand Lead=MainFieldLead();Lead.IsSet())return Lead.Full;
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(WorldClock))if(!Slip.Value)return Slip.Key;
- if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Row.Value)return Row.Key; // MISSION-ALDERETE-20261115
+ const bool bShackWaits=LineShackWaitsForLanding();
+ if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())
+  if(!Row.Value&&!(bShackWaits&&FS47MissionMine::IsLineShackRow(Row.Key)))return Row.Key;
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty()&&!Director->ReportDone())return Reported;}
  if(Director)for(const TPair<FString,bool>& Trail:Director->MysteryTrailRows())if(!Trail.Value)return Trail.Key;
  const TArray<FString> Asks=DaleAskRows(); // TASKS-TEN-20261113 (change 7)
@@ -6499,6 +6514,7 @@ void FS47FreeformSession::OpenCaseFor(const FString& FindingId)
  if(Line>=0&&(FS47Happenings::IsNightFinding(FindingId)||Line==FS47FreeformCases::LandLine))
  {
   const auto* Was=Cases.Get(Line);const bool bNew=!(Was&&Was->bOpen);
+  if(Line==FS47FreeformCases::LandLine&&Was&&Was->bConcluded&&Was->bByPieces&&!Was->bHive&&PieceFromHive(Line,FindingId))return;
   Cases.AddLead(Line,FindingId,DayNumber,FMath::Fmod(WorldClock,86400.));
   const auto* CaseNow=Cases.Get(Line);
   if(!bNew||!(CaseNow&&CaseNow->bOpen))return;
@@ -6621,7 +6637,7 @@ void FS47FreeformSession::StepCaseReplies()
   // CASE-TOKENS-20261202 (s47.case.Tokens): the reply says what the filing's access opens, and where
   const FString Token=FS47FreeformCases::Def(Line).Access?FString(FS47FreeformCases::Def(Line).Access):FString();
   // CASE-HONEST-20261203 (s47.case.Honest): a report on what the Hive left is only received; nobody acts on it, Dr. Ward answers Monday
-  const bool bReceivedOnly=S47CaseHonest::On()&&Cases.Get(Line)->bHive;
+  const bool bReceivedOnly=Line==FS47FreeformCases::HiveFollowupLine||(S47CaseHonest::On()&&Cases.Get(Line)->bHive);
   const FString TokenLine=S47CaseTokens::On()&&!bReceivedOnly?S47CaseTokens::TelexLine(Token):FString();
   const FString Page=bReceivedOnly?FString(S47CaseHonest::FiledTelex()):TokenLine.IsEmpty()?FString(Answer->Text):FString(Answer->Text)+TEXT("\n\n")+TokenLine;
   RecordEvidence(FString::Printf(TEXT("case%d-reply"),Line+1),Page);
@@ -6657,7 +6673,7 @@ int32 FS47FreeformSession::SheriffTrust() const
  // Follows from what has been filed, so an older save has it too. Nothing is stored. Any case carried to a conclusion and filed
  // counts, whatever it concluded: the county trusts a station that finishes what it starts, not one that says what it wants to hear.
  int32 Trust=0;
- for(int32 Line=0;Line<FS47FreeformCases::CaseCount;++Line)if(const auto* C=Cases.Get(Line);C&&C->bConcluded)++Trust;
+ for(int32 Line=0;Line<FS47FreeformCases::HiveFollowupLine;++Line)if(const auto* C=Cases.Get(Line);C&&C->bConcluded)++Trust;
  // And a missing man's truck called in (FS47Happenings): the county remembers who rang.
  for(const auto& Kept:Findings)Trust+=Kept.Key.StartsWith(TEXT("missing_reported_"))?1:0;
  return Trust;
@@ -6673,6 +6689,7 @@ int32 FS47FreeformSession::TownTrust() const
 }
 bool FS47FreeformSession::CaseSupported(int32 Line) const
 {
+ if(Line==FS47FreeformCases::HiveFollowupLine)return Cases.Supported(Line,nullptr);
  bool Kept[FS47FreeformCases::ClueCount]={};
  if(Line==FS47FreeformCases::LandLine)
  {
@@ -6777,8 +6794,12 @@ FString FS47FreeformSession::TonightPlan()const
   const auto* C=Cases.Get(Line);if(!C||!C->bOpen||C->bConcluded)continue;const auto& D=FS47FreeformCases::Def(Line);
   // CASES-WARD-20261124: shut in week one; under SimpleCases one line, what is in and what it wants
   if(CasesHeld())continue;
-  if(HonestWaits(Line)){Out.Add(FString::Printf(TEXT("CASE / %s / FILE YOUR REPORT\nOn the OPS case board: what you think it was, from the case's own answers."),D.Title));continue;} // CASE-HONEST-20261203
-  if(SimpleCasesOn()&&C->Planned<0){Out.Add(FString::Printf(TEXT("CASE / %s / %d OF %d IN\nBring in what you find for it: a recording, a photograph, a field record, a sample."),D.Title,Cases.PieceCount(Line),FS47FreeformCases::PiecesNeeded(Line)));continue;}
+  const FCaseStep Next=CaseStep(Line);
+  if(Next.Step==ECaseStep::Gather||HonestWaits(Line))
+  {
+   Out.Add(FString::Printf(TEXT("CASE / %s\n%s"),D.Title,*CaseNextLine(Line)));
+   continue;
+  }
   if(C->Planned<0)
   {
    // CASES-OPS-20261109: what is next, as CaseStep has it: a test to choose, a conclusion to register, an assessment to file.
@@ -6812,7 +6833,7 @@ FString FS47FreeformSession::TonightPlan()const
 void FS47FreeformSession::OpenCaseBoard(int32 Line,bool bNotes)
 {
  if(!RequirePower()||!M||!M->UI)return;
- if(SimpleCasesOn()||CasesHeld()){OpenSimpleCaseBoard(Line);return;} // CASES-WARD-20261124
+ if(SimpleCasesOn()||CasesHeld()||Line==FS47FreeformCases::HiveFollowupLine){OpenSimpleCaseBoard(Line);return;} // CASES-WARD-20261124
  if(Line<0){Line=CaseAwaitingChoice();if(Line<0)Line=UrgentCase();if(Line<0)for(int32 I=0;I<FS47FreeformCases::CaseCount;++I)if(Cases.Get(I)&&Cases.Get(I)->bOpen&&!Cases.Get(I)->bConcluded){Line=I;break;}if(Line<0)Line=0;}
  // D48-20261110 (Tom: a better design and a logical layout): one glass, no page scroll. Left, the cases and what belongs to the case
  // itself: where it came from, its notes, and the filing. Right, the work: the amber NEXT line, the three explanations with their
@@ -7500,6 +7521,7 @@ void FS47FreeformSession::NoteChore(TArray<FS47Task>& Result,const TCHAR* Kind,c
 TArray<FS47Task> FS47FreeformSession::Tasks()const
 {
  TArray<FS47Task> Result;
+ const FErrand Lead=MainFieldLead();
  FString TonightWhat; // LOOP-R3A-20261116: the row TONIGHT names is not said again under it
  {const FString Tonight=TonightRow(&TonightWhat);if(!Tonight.IsEmpty())Result.Add({Tonight,false});} // LOOP-R2A-20261116: tonight's one goal, the cards below
  // TOM-SLIP-20261117 (Tom, d98: the slip twice on NOW, under WORK as «TONIGHT: BEARING SLIP…» and under FOLLOW-UP): a slip is the land's
@@ -7513,7 +7535,19 @@ TArray<FS47Task> FS47FreeformSession::Tasks()const
  {const FString Shift=FirstShiftRow();if(!Shift.IsEmpty())Result.Add({Shift,false});} // LOOP-R1-20261116: from 16:00 the first shift holds the night
  if(Director&&Director->Mission()&&Director->Mission()->FirstOut())for(const TPair<FString,bool>& Row:Director->Mission()->FirstOut()->Rows())Result.Add({Row.Key,Row.Value}); // LOOP-R6B-20261116: BEFORE YOU GO OUT, ticked as done
  const auto Again=[&TonightWhat](const FString& Row){return !TonightWhat.IsEmpty()&&Row==TonightWhat;};
- if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())if(!Again(Row.Key))Result.Add({Row.Key,Row.Value}); // MISSION-ALDERETE-20261115: the planned mission's row (Tom: what sends the player out is on NOW)
+ const bool bShackWaits=LineShackWaitsForLanding();
+ if(Director)for(const TPair<FString,bool>& Row:Director->MissionRows())
+ {
+  if(Again(Row.Key))continue;
+  const bool bShack=FS47MissionMine::IsLineShackRow(Row.Key);
+  if(!Row.Value&&bShack&&Lead.Kind==TEXT("shack"))continue;
+  Result.Add({!Row.Value&&(Lead.IsSet()||(bShack&&bShackWaits))?TEXT("SIDE LEAD / ")+Row.Key:Row.Key,Row.Value});
+ }
+ if(Happenings&&Lead.Kind!=TEXT("landing"))
+ {
+  if(const FString Where=Happenings->LandingRumorLead(Clock());!Where.IsEmpty())
+   Result.Add({FString::Printf(TEXT("SIDE LEAD / Landing report near %s. Its bearing is on the field map."),*Where),false});
+ }
  if(Director){const FString Reported=Director->ReportedLine();if(!Reported.IsEmpty())Result.Add({Reported,Director->ReportDone()});} // PT-FEEDER-20261109
  if(Director){const FString Watch=Director->EveningLightsLine();if(!Watch.IsEmpty())Result.Add({Watch,false});} // D45-20261110: the first evening's appointment
  if(Places)for(const TPair<FString,bool>& Slip:Places->SlipRows(Clock()))Result.Add({Slip.Key,Slip.Value}); // D45-20261110: the slip's circle to look at, ticked once stood in

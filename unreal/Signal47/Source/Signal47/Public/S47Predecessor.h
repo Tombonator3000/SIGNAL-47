@@ -292,7 +292,13 @@ public:
  // is had once: called from there, he says his word for it, and a second call gets his grumble. Not saved (as his answers today).
  // EVENTS-WAIT-20261127 (s47.events.WaitForPlayer, S47EventsWait.h): as a task it is out until DueBy (90 game minutes after it was said, or dawn if sooner, S47EventsWait::TaskDueBy;
  // 0 with the switch off: Until), the player reaching the place (bReached) or his word there (bSaid); bLapsed: past DueBy, told once.
- struct FDaleAsk{FString Kind,Place,Region;double X=0,Z=0,Radius=45,Until=0,DueBy=0;bool bSaid=false,bReached=false,bLapsed=false;bool IsSet() const{return !Kind.IsEmpty();}};
+ struct FDaleAsk
+ {
+  FString Kind,Place,Region,Title;
+  double X=0,Z=0,Radius=45,Until=0,DueBy=0;
+  bool bSaid=false,bReached=false,bLapsed=false,bFieldLead=false;
+  bool IsSet() const{return !Kind.IsEmpty();}
+ };
  // An ask at an event place (FS47EventPlaces), or at a thing near one when bAt (SiteX, SiteZ). Empty Kind: no such place, or a place no
  // word is given for (the flat-top rock is the late mission's: nothing is said about it).
  static FDaleAsk AskAt(const US47Main* InMain,const TCHAR* Kind,const FString& PlaceId,bool bAt=false,double SiteX=0,double SiteZ=0,double Radius=0);
@@ -304,11 +310,12 @@ public:
  static bool AskLoad(const S47J::FObj& O,double Clock,FDaleAsk& Out);
  static bool AskHolds(const FDaleAsk& A,double Clock);
  static bool AtAsk(const FDaleAsk& A,double Clock,const FVector2D& Player);
- // Remember it now: Dale has said it (the latest replaces the one before). Nothing without a Freeform game or with an empty ask.
- static void NoteAsk(US47Main* InMain,const FDaleAsk& A);
+ // A delivered lead can take the task slot once the existing task is reached, resolved or expired.
+ static bool NoteAsk(US47Main* InMain,const FDaleAsk& A);
  // For FS47FieldRadio::Report's OnHeard: remembers the ask once Dale has really passed the report on, then calls Then.
  static TFunction<void()> WillAsk(US47Main* InMain,const FDaleAsk& A,TFunction<void()> Then=nullptr);
  const FDaleAsk& Ask() const{return Asked;}
+ const FDaleAsk* ActiveAsk(double Clock) const{return TaskOpenAt(Asked,Clock)?&Asked:nullptr;}
  // EVENTS-WAIT-20261127: pure, the task is still out at this clock (set, not had, not reached, before DueBy or else Until).
  static bool TaskOpenAt(const FDaleAsk& A,double Clock);
  // The same for his last task now, the player's place read first (inside its radius: reached, and logged once; past due: lapsed).

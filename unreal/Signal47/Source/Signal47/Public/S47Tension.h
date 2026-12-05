@@ -195,8 +195,8 @@ namespace S47Tension
  // The crew's leaving (S47AlienAgenda's leaving show over the array, from 01:30) waits for the player at SARO: it starts only with the
  // player out in SARO's yard or on its roof, or from FinaleLatestH (04:00) wherever it can be seen as before (the yard or the road).
  // As it starts the power goes (the feeder, FS47FreeformSession::SetPowerFault) and the array turns by itself toward the bearing they
- // leave on (the first night's turn again); Dale is not on the walkie from FinaleSilentFromH (23:00) to dawn. With s47.tension.Finale47
- // (0, Tom decides: FORSLAG 6, question 5) the gathered line hangs FinaleHoldS (47) seconds before it goes. 0: as before.
+ // leave on (the first night's turn again); Dale is not on the walkie from FinaleSilentFromH (23:00) to dawn.
+ // With s47.tension.Finale47 (1), the gathered line holds FinaleHoldS (47) seconds before departing.
  SIGNAL47_API bool FinaleOn();
  SIGNAL47_API bool Finale47On();
  inline constexpr double FinaleLatestH=28.,FinaleSilentFromH=23.,FinaleHoldS=47.;

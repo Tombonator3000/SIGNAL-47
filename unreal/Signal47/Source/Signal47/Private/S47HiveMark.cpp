@@ -405,7 +405,7 @@ void S47HiveMark::VoiceBeats(EStage S,EVoice V,double Period,double (&OutT)[4],f
   Beats(EStage::Three,P,OutT,OutCents,OutLen,OutN);return;
  }
 }
-FString S47HiveMark::HeldLine(){return FString(TEXT("HELD OVER ARRAY 47 SEC  -0 LY  "))+Text(EStage::Complete);}
+FString S47HiveMark::HeldLine(int32 Seconds){return FString::Printf(TEXT("HELD OVER ARRAY %d SEC  -0 LY  "),Seconds)+Text(EStage::Complete);}
 
 // ---------------------------------------------------------------- HIVE-MARK3-20261203: the rest of section 8
 bool S47HiveMark::RestOn(){return WorldOn()&&S47HiveMarkLocal::MkCvRest.GetValueOnAnyThread()!=0;}

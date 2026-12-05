@@ -109,6 +109,8 @@ public:
  // A humorous one happened tonight: nothing dangerous may follow it (Tom: never the same night as a danger).
  bool HumorTonight() const;
  void FillMap(FS47MapView& View) const;
+ bool LandingRumorDue(double Clock) const;
+ FString LandingRumorLead(double Clock) const;
  // BURST-FOLLOW-20261115 (Tom: «Fikk melding all array moved av seg selv, ingenting skjer videre»): the burst off the main beam sends
  // the player out. From the burst until the noon after it: its place (a FS47Places id), the place's title, the clock it came and its
  // night. The map has a pencil cross there, NOW a row (BurstRow, THE LAND / until noon / unknown), and the place a fresh mark
@@ -886,7 +888,7 @@ private:
   int32 Night=0,Serial=0;
   double X=0,Z=0,Yaw=0,Az=-1,Spread=0,Until=0;
   // bKnown: a landing's bearing may go on the map (seen, logged or found); its Az is set when it comes down, known or not.
-  bool bFound=false,bDone=false,bHeard=false,bKnown=false;
+  bool bFound=false,bDone=false,bHeard=false,bKnown=false,bRumored=false;
   // MAP-DONE-CIRCLES-20261124: a burst's mark found at (clock; -1 not yet). Saved "markAt"; an older save's found mark takes the load's clock.
   double MarkAt=-1;
   // EVENTS-WAIT-20261127 (S47EventsWait.h): a reported one held past its time for the player, not come by dawn: the clock it was
@@ -1173,6 +1175,9 @@ private:
  uint8 CallNow() const; // S47Hap::ECallBy
  // The call about the site with this serial (a landing, a stuck driver's truck) has really been heard: OnHeard of Cb/Tip/Report.
  void CallHeard(int32 Ser,uint32 Gen);
+ static bool RumorOpen(const FSite& Site,double Clock);
+ void RumorHeard(int32 Ser,uint32 Gen,double Clock);
+ void StepRumors(double Clock);
  // The OnHeard for a call about this serial, of this session (CallGen).
  TFunction<void()> HeardHook(int32 Ser);
  // A site whose call is sent now: on the list first (a call heard at once finds it), then Send is given the OnHeard to pass on.

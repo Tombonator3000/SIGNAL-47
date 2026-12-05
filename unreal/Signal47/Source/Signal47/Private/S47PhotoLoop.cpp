@@ -114,16 +114,16 @@ bool BenchPays(){return BenchPaysFor(S47LoopDesk::On(),PayAtPickup(),S47PhotoOwn
 // PAY-AT-OPS-20261127 (S47PhotoLoop.h): the OPS PC's PHOTO PAY
 FFiledPlan PlanFiled(const TArray<FFiled>& Filed,int32 Left)
 {
- FFiledPlan P;TArray<FString> Seen;
+ FFiledPlan P;
+ TSet<FString> Seen;
  for(const FFiled& F:Filed)
  {
-  if(F.bPaid||F.Key.IsEmpty()||Seen.Contains(F.Key))continue; // paid once: never again, and one key once
-  Seen.Add(F.Key);++P.Filed;
-  const int32 Owed=FMath::Max(0,F.Owed);
-  if(P.Owed<Left){P.Keys.Add(F.Key);P.Owed+=Owed;} // paid now: the allowance still has room when it comes up
-  else{++P.Kept;P.KeptOwed+=Owed;}                 // kept filed for next week
+  if(F.bPaid||F.Key.IsEmpty()||Seen.Contains(F.Key))continue;
+  Seen.Add(F.Key);
+  if(Left>0&&P.Owed>=Left){++P.Deferred;continue;}
+  P.Keys.Add(F.Key);
+  P.Owed+=FMath::Max(0,F.Owed);
  }
- P.FromAllowance=FMath::Min(P.Owed,FMath::Max(0,Left));
  return P;
 }
 FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed)
@@ -132,15 +132,27 @@ FString FiledRow(const FString& Frame,const FString& Shows,int32 Owed)
 }
 FString FiledSum(const FFiledPlan& Plan,int32 Left,int32 Cap)
 {
- if(Plan.Filed<=0)return FString::Printf(TEXT("Nothing filed. Develop prints at the wet bench; they are paid here. Allowance $%d of $%d left this week."),FMath::Max(0,Left),Cap);
- const FString N=Plan.Filed==1?FString(TEXT("1 print filed")):FString::Printf(TEXT("%d prints filed"),Plan.Filed);
- if(Plan.Keys.IsEmpty())return FString::Printf(TEXT("%s, up to $%d. "),*N,Plan.KeptOwed)+AllowanceUsedWhy()+TEXT(" They stay filed.");
- if(Plan.Kept<=0)return FString::Printf(TEXT("%s, up to $%d. Allowance $%d of $%d left this week."),*N,Plan.Owed,FMath::Max(0,Left),Cap);
- return FString::Printf(TEXT("%s. Allowance $%d of $%d left this week: %d paid now, %d kept filed for next week. Resets Monday."),*N,FMath::Max(0,Left),Cap,Plan.Keys.Num(),Plan.Kept);
+ const int32 Num=Plan.Keys.Num();
+ if(Num==0)return FString::Printf(TEXT("Nothing filed. Develop prints at the wet bench; the OPS PC registers them. Allowance $%d of $%d left this week."),FMath::Max(0,Left),Cap);
+ const FString N=Num==1?FString(TEXT("1 print ready to register.")):FString::Printf(TEXT("%d prints ready to register."),Num);
+ return Left<=0?N+TEXT(" $0 remains in this week's field allowance. The prints can still go on record.")
+  :N+FString::Printf(TEXT(" Allowance $%d of $%d left this week."),Left,Cap)
+    +(Plan.Deferred>0?FString::Printf(TEXT(" %d held for next week's allowance."),Plan.Deferred):FString());
 }
 FString CounterOpsTail(){return TEXT(" File them for pay at the OPS PC.");}
-FString AllowanceUsedWhy(){return TEXT("Allowance used. Resets Monday.");}
-FString NothingPaidLine(){return TEXT("OPS: Nothing on the filed prints could be paid. Check each frame below.");}
+FString RegistrationLine(const FString& Name,int32 Allowance,const FString& Detail,const FString& Standing)
+{
+ FString Line=FString::Printf(TEXT("%s registered. Field allowance: $%d."),*Name,Allowance);
+ if(!Detail.IsEmpty())Line+=TEXT(" ")+Detail;
+ if(!Standing.IsEmpty())Line+=TEXT(" ")+Standing;
+ return Line;
+}
+FString ReceiptCreditLine(int32 Cash,int32 DebtPaid)
+{
+ const FString Held=DebtPaid>0?FString::Printf(TEXT(" Of that, $%d went to supply credit."),DebtPaid):FString();
+ return FString::Printf(TEXT("\nTotal credited: $%d."),Cash+DebtPaid)+Held;
+}
+FString NothingFiledLine(){return TEXT("OPS: No prints registered. Check each frame below.");}
 FString CounterLine(int32 Prints,int32 Registered,bool bAtPickup)
 {
  const TCHAR* S=Prints==1?TEXT(""):TEXT("s");
@@ -482,22 +494,17 @@ bool SelfTest(TArray<FString>& Lines)
   for(int32 D=0;D<2;++D)for(int32 P=0;P<2;++P){bOld&=BenchPaysFor(D!=0,P!=0,false)==(D!=0||P!=0)&&CounterPaysFor(P!=0,false)==(P!=0);bNone&=!BenchPaysFor(D!=0,P!=0,true)&&!CounterPaysFor(P!=0,true);}
   Check(bOld&&bNone,TEXT("PAY-AT-OPS: with it at 1 neither the bench nor the film counter pays, whatever s47.loop.Desk and PayAtPickup say; at 0 the old rule exactly"));
   const TArray<FFiled> Filed={{TEXT("strange.tall.n3"),26,false},{TEXT("strange.sky.n3"),20,true},{TEXT("album7"),8,false},{TEXT("strange.tall.n3"),26,false}};
-  const FFiledPlan Once=PlanFiled(Filed,60);
+  const FFiledPlan Once=PlanFiled(Filed,60),Capped=PlanFiled(Filed,10),Spent=PlanFiled(Filed,0);
   TArray<FFiled> After=Filed;for(FFiled& F:After)F.bPaid|=Once.Keys.Contains(F.Key);
   const FFiledPlan Again=PlanFiled(After,60);
-  Check(Once.Keys.Num()==2&&Once.Keys[0]==TEXT("strange.tall.n3")&&Once.Keys[1]==TEXT("album7")&&Once.Filed==2&&Once.Owed==34&&Once.FromAllowance==34&&Once.Kept==0&&Again.Keys.IsEmpty()&&Again.Filed==0&&Again.Owed==0,
-   TEXT("PAY-AT-OPS: one PAY FILED PRINTS pays each unpaid filed print once (a print paid before, under the old rule too, never again), and a second press pays nothing"));
-  const FFiledPlan Capped=PlanFiled(Filed,10),Spent=PlanFiled(Filed,0);
-  // the cap: in order, paid while the allowance has room; the rest stay filed (paid after Monday's reset, nothing burnt)
-  TArray<FFiled> NextWeek=Filed;for(FFiled& F:NextWeek)F.bPaid|=Capped.Keys.Contains(F.Key);
-  const FFiledPlan Monday=PlanFiled(NextWeek,60);
-  Check(Capped.Keys.Num()==1&&Capped.Keys[0]==TEXT("strange.tall.n3")&&Capped.Filed==2&&Capped.Owed==26&&Capped.FromAllowance==10&&Capped.Kept==1&&Capped.KeptOwed==8
-   &&Spent.Keys.IsEmpty()&&Spent.Filed==2&&Spent.FromAllowance==0&&Spent.Kept==2&&Spent.KeptOwed==34&&Monday.Keys.Num()==1&&Monday.Keys[0]==TEXT("album7")&&Monday.Owed==8
-   &&FiledSum(Capped,10,60).Contains(TEXT("1 kept filed for next week"))&&FiledSum(Capped,10,60).EndsWith(TEXT("Resets Monday."))&&FiledSum(Spent,0,60).Contains(AllowanceUsedWhy())
-   &&!FiledSum(Once,60,60).Contains(TEXT("kept filed"))&&FiledSum(PlanFiled({},60),60,60).StartsWith(TEXT("Nothing filed."))&&AllowanceUsedWhy()==TEXT("Allowance used. Resets Monday."),
-   TEXT("PAY-AT-OPS: the week's cap is kept: PAY pays in order only while the allowance has room, the rest stay filed for next week (none burnt), and with none left nothing is paid and the key says so"));
+  const FString Filled=FiledSum(Spent,0,60);
+  const FString Note=RegistrationLine(TEXT("Field photograph"),0,FString(),TEXT("Dr. Ward's file on the station is the better for it."));
+  Check(Once.Keys.Num()==2&&Once.Keys[0]==TEXT("strange.tall.n3")&&Once.Keys[1]==TEXT("album7")&&Once.Owed==34
+   &&Capped.Keys.Num()==1&&Capped.Deferred==1&&Spent.Keys==Once.Keys&&Again.Keys.IsEmpty()&&Again.Owed==0&&Filled.Contains(TEXT("2 prints ready to register"))&&Filled.Contains(TEXT("$0 remains"))
+   &&Note.Contains(TEXT("registered. Field allowance: $0."))&&Note.Contains(TEXT("Dr. Ward's file")),
+   TEXT("PAY-AT-OPS: an exhausted allowance still registers each eligible original once, and its receipt can show $0 alongside Ward credit"));
   bool bWords=true;
-  for(const FString& L:{FiledRow(TEXT("F03"),TEXT("tall figure"),26),FiledSum(Once,60,60),FiledSum(Capped,10,60),FiledSum(Spent,0,60),NothingPaidLine(),FiledSum(PlanFiled({},60),60,60),CounterOpsTail(),S47PhotoOwn::ShutterLine(26,false),S47PhotoOwn::ShutterLine(26,true),S47PhotoOwn::CollectLine(TEXT("tall figure"),26),FString(S47PhotoOwn::FirstArmLine(false)),FString(S47PhotoOwn::FlashBlurb(false))})
+  for(const FString& L:{FiledRow(TEXT("F03"),TEXT("tall figure"),26),FiledSum(Once,60,60),Filled,NothingFiledLine(),FiledSum(Again,60,60),CounterOpsTail(),S47PhotoOwn::ShutterLine(26,false),S47PhotoOwn::ShutterLine(26,true),S47PhotoOwn::CollectLine(TEXT("tall figure"),26),FString(S47PhotoOwn::FirstArmLine(false)),FString(S47PhotoOwn::FlashBlurb(false))})
    bWords&=!L.Contains(TEXT("taken"),ESearchCase::IgnoreCase)&&!L.Contains(TEXT("bench pays"))&&!L.Contains(TEXT("pays there"));
   if(S47PhotoOwn::PayAtOps())Check(bWords&&S47PhotoOwn::CollectLine(TEXT("tall figure"),26).Contains(TEXT("OPS PC"))&&S47PhotoOwn::ShutterLine(26,false).Contains(TEXT("OPS PC"))&&FiledRow(TEXT("F03"),TEXT("tall figure"),26)==TEXT("F03 / tall figure / up to $26"),
    TEXT("PAY-AT-OPS: the lines say the OPS PC pays, never the bench, and none says \"taken\""));

@@ -165,7 +165,7 @@ namespace
  };
  // CASES-OPS-20261109: the senders above and below are made up. Real bodies (the observatory at Socorro, the federal radio regulator,
  // the county's electric cooperative) never sign for anything the story invents; the county sheriff stands as geography only.
- const FS47FreeformCases::FCaseDef Defs[FS47FreeformCases::CaseCount]={
+ const FS47FreeformCases::FCaseDef Defs[FS47FreeformCases::HiveFollowupLine]={
  {
   TEXT("THE REPEATED INTERVAL"),
   TEXT("What produces the extra ticks between 9 and 13 seconds of the pulsar record? Three explanations fit the first original. Each test below predicts a different result for each of them."),
@@ -322,10 +322,33 @@ namespace
  }};
 }
 
-const FS47FreeformCases::FCaseDef& FS47FreeformCases::Def(int32 Line){return Defs[FMath::Clamp(Line,0,CaseCount-1)];}
+const FS47FreeformCases::FCaseDef& FS47FreeformCases::Def(int32 Line)
+{
+ if(Line!=HiveFollowupLine)return Defs[FMath::Clamp(Line,0,LandLine)];
+ // The follow-up uses the same interpretations. Its evidence is a retained new finding, and its receipt
+ // never instructs the county to repeat an action on the archived case.
+ static const FMysteryDef FollowupReplies=[]
+ {
+  FMysteryDef Reply={};
+  Reply.ReplyTitle=TEXT("Reply: out on the land follow-up");
+  for(auto& Row:Reply.Replies)for(FReplyDef& Answer:Row)Answer.Text=S47CaseHonest::FiledTelex();
+  return Reply;
+ }();
+ static const FCaseDef Followup=[]
+ {
+  FCaseDef Result=Defs[LandLine];
+  Result.Title=TEXT("OUT ON THE LAND / FOLLOW-UP");
+  Result.Question=TEXT("What accounts for the new finding? Review what you brought in and file your own report.");
+  Result.TelexTitle=TEXT("Station log: out on the land follow-up");
+  Result.Access=nullptr;
+  Result.Mystery=&FollowupReplies;
+  return Result;
+ }();
+ return Followup;
+}
 int32 FS47FreeformCases::LineForFinding(const FString& Id)
 {
- for(int32 Line=0;Line<CaseCount;++Line)if(const auto* Y=Defs[Line].Mystery)for(const auto& Clue:Y->Clues)if(DatedKey(Id,Clue.Finding))return Line;
+ for(int32 Line=0;Line<HiveFollowupLine;++Line)if(const auto* Y=Defs[Line].Mystery)for(const auto& Clue:Y->Clues)if(DatedKey(Id,Clue.Finding))return Line;
  if(Id==TEXT("pulse-review")||DatedKey(Id,TEXT("extra_pulse")))return 0;
  if(DatedKey(Id,TEXT("time_disagreement"))||DatedKey(Id,TEXT("duplicate_print"))||DatedKey(Id,TEXT("unsigned_telex")))return 1;
  if(DatedKey(Id,TEXT("roof_steps"))||DatedKey(Id,TEXT("observer"))||DatedKey(Id,TEXT("landing_trace")))return 2;
@@ -395,11 +418,11 @@ bool FS47FreeformCases::AddLead(int32 Line,const FString& ObservationId,int32 Da
 int32 FS47FreeformCases::Seeded(int32 Seed,int32 Line){return int32(Mix(uint32(Seed)^Mix(0x43415345u+uint32(Line)))%uint32(CauseCount));}
 bool FS47FreeformCases::PresentFor(int32 Line,int32 Cause,int32 Test)
 {
- if(Line<0||Line>=CaseCount||Cause<0||Cause>=CauseCount||Test<0||Test>=TestCount)return true;return Defs[Line].Present[Cause][Test];
+ if(Line<0||Line>=CaseCount||Cause<0||Cause>=CauseCount||Test<0||Test>=TestCount)return true;return Def(Line).Present[Cause][Test];
 }
 bool FS47FreeformCases::Offered(int32 Line,int32 Test)
 {
- return Test>=0&&Test<TestCount&&Def(Line).Tests[Test].Condition!=ECondition::Repeat&&(Line!=LandLine||Test!=LandLogger);
+ return Line!=HiveFollowupLine&&Test>=0&&Test<TestCount&&Def(Line).Tests[Test].Condition!=ECondition::Repeat&&(Line!=LandLine||Test!=LandLogger);
 }
 FString FS47FreeformCases::UnavailableReason(int32 Line,int32 Test,bool bSecondLogger)
 {
@@ -461,7 +484,8 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
    C.LandPieces=FMath::Clamp(S47J::Int(O,TEXT("landPieces")),0,C.Pieces.Num());C.bByPieces=C.bConcluded&&S47J::Bool(O,TEXT("byPieces"));
    // CASE-HONEST-20261203: none of these in a save made before it, or with s47.case.Honest at 0
    C.GoodPieces=FMath::Clamp(S47J::Int(O,TEXT("goodPieces")),0,C.Pieces.Num());
-   C.bHive=I==LandLine&&C.bOpen&&S47J::Bool(O,TEXT("hive"));C.bWardSaid=C.bHive&&S47J::Bool(O,TEXT("wardSaid"));
+   C.bHive=(I==LandLine||I==HiveFollowupLine)&&C.bOpen&&S47J::Bool(O,TEXT("hive"));C.bWardSaid=C.bHive&&S47J::Bool(O,TEXT("wardSaid"));
+   if(I==HiveFollowupLine&&C.bHive)C.Truth=LandUnaccounted;
   }
   if(C.bConcluded&&C.Conclusion<0)C.bConcluded=false;
   // CASES-OPS-20261109: a save from before the visitors' lock was fixed can hold results that contradict all three explanations
@@ -480,12 +504,12 @@ void FS47FreeformCases::Load(const S47J::FObj& Saved,int32 Seed)
  }
  // LOOP-WHOLE-20261109: a save from before the land had its own line (fewer lines than now) kept the land's leads under the visitors.
  // They move, once, here; a save that has the land's line has nothing to move. The land's hidden cause follows its kept records.
- bBeforeLand=List.Num()<CaseCount;
+ bBeforeLand=List.Num()<=LandLine;
  if(bBeforeLand)MoveLandLeads();
  FollowLand();
  // A saved conclusion must still be supported by its retained tests.
  // An assessment needs only not to contradict them.
- for(int32 I=0;I<Cases.Num();++I)if(Cases[I].bConcluded&&!Cases[I].bByPieces&&(Excluded(I,Cases[I].Conclusion)||(!Defs[I].Mystery&&Remaining(I)!=1))){Cases[I].bConcluded=false;Cases[I].Conclusion=-1;Cases[I].ConcludeDay=0;Cases[I].bReplied=false;}
+ for(int32 I=0;I<Cases.Num();++I)if(Cases[I].bConcluded&&!Cases[I].bByPieces&&(Excluded(I,Cases[I].Conclusion)||(!Def(I).Mystery&&Remaining(I)!=1))){Cases[I].bConcluded=false;Cases[I].Conclusion=-1;Cases[I].ConcludeDay=0;Cases[I].bReplied=false;}
 }
 S47J::FObj FS47FreeformCases::Save() const
 {
@@ -654,13 +678,15 @@ int32 FS47FreeformCases::Remaining(int32 Line) const{int32 N=0;for(int32 I=0;I<C
 bool FS47FreeformCases::Conclude(int32 Line,int32 Cause,FString& Why,int32 Day)
 {
  if(!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cause<0||Cause>=CauseCount){Why=TEXT("No open case.");return false;}
- FCase& C=Cases[Line];const FCaseDef& D=Defs[Line];
+ FCase& C=Cases[Line];const FCaseDef& D=Def(Line);
  if(C.bConcluded){Why=TEXT("This case is already concluded; its record is retained.");return false;}
+ if(Line==HiveFollowupLine&&(!C.bHive||C.Pieces.IsEmpty())){Why=TEXT("Retain a new field finding first.");return false;}
  if(Excluded(Line,Cause)){Why=FString(D.Causes[Cause])+TEXT(" is contradicted by your own retained test. Read the result again.");return false;}
  if(D.Mystery)
  {
   // On any evidence, right or wrong. An unfinished plan no longer tests anything, and no filing can be taken back.
-  C.bConcluded=true;C.Conclusion=Cause;C.ConcludeDay=FMath::Clamp(Day,0,36500);C.Planned=-1;C.PlannedJob.Empty();Access.Add(D.Access);
+  C.bConcluded=true;C.Conclusion=Cause;C.ConcludeDay=FMath::Clamp(Day,0,36500);C.Planned=-1;C.PlannedJob.Empty();
+  if(D.Access)Access.Add(D.Access);
   Why=TEXT("Assessment filed.");return true;
  }
  TArray<FString> Open;for(int32 I=0;I<CauseCount;++I)if(I!=Cause&&!Excluded(Line,I))Open.Add(D.Causes[I]);
@@ -684,8 +710,9 @@ bool FS47FreeformCases::AddPiece(int32 Line,const FString& Id,const FString& Sai
 bool FS47FreeformCases::HiveRules(const FCase& C){return C.bHive&&S47CaseHonest::On();}
 bool FS47FreeformCases::MarkHive(int32 Line)
 {
- if(Line!=LandLine||!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cases[Line].bConcluded)return false;
+ if((Line!=LandLine&&Line!=HiveFollowupLine)||!Cases.IsValidIndex(Line)||!Cases[Line].bOpen||Cases[Line].bConcluded)return false;
  Cases[Line].bHive=true;
+ if(Line==HiveFollowupLine){Cases[Line].Truth=LandUnaccounted;return true;}
  // FollowCause holds while no control is kept; with one, FollowLand moves it there only if every kept record agrees (a kept result is
  // never contradicted after the fact)
  if(!FollowCause(Line,LandUnaccounted))FollowLand();
@@ -693,7 +720,7 @@ bool FS47FreeformCases::MarkHive(int32 Line)
 }
 bool FS47FreeformCases::ConcludeByPieces(int32 Line,int32 Day)
 {
- if(!Cases.IsValidIndex(Line))return false;FCase& C=Cases[Line];
+ if(!Cases.IsValidIndex(Line)||Line==HiveFollowupLine)return false;FCase& C=Cases[Line];
  if(!C.bOpen||C.bConcluded)return false;
  // What the pieces showed is what it was: the hidden cause, or (an older save's results ruled it out) the next still possible.
  int32 Cause=-1;for(int32 K=0;K<CauseCount&&Cause<0;++K){const int32 I=(C.Truth+K)%CauseCount;if(!Excluded(Line,I))Cause=I;}
@@ -705,6 +732,7 @@ bool FS47FreeformCases::ConcludeByPieces(int32 Line,int32 Day)
 bool FS47FreeformCases::Supported(int32 Line,const bool Kept[ClueCount]) const
 {
  const FCase* C=Get(Line);if(!C||!C->bOpen)return false;
+ if(Line==HiveFollowupLine)return C->bConcluded&&C->bHive&&!C->Pieces.IsEmpty();
  if(C->bByPieces)return true; // CASES-WARD-20261124: closed on enough pieces
  if(HiveRules(*C)&&C->bConcluded&&PieceCount(Line)>=PiecesNeeded(Line))return true; // CASE-HONEST-20261203: filed by the player on as much
  const FMysteryDef* Y=Def(Line).Mystery;
@@ -714,7 +742,7 @@ bool FS47FreeformCases::Supported(int32 Line,const bool Kept[ClueCount]) const
 }
 int32 FS47FreeformCases::ClueReading(int32 Line,int32 Clue) const
 {
- const FCase* C=Get(Line);if(!C||!Def(Line).Mystery||Clue<0||Clue>=ClueCount)return -1;
+ const FCase* C=Get(Line);if(Line==HiveFollowupLine||!C||!Def(Line).Mystery||Clue<0||Clue>=ClueCount)return -1;
  const uint32 Draw=Mix(uint32(CaseSeed)^Mix(0x434c5545u+uint32(Line)));
  const int32 Straight=int32(Draw%uint32(ClueCount));
  const int32 Stray=(C->Truth+1+int32((Draw>>8)%uint32(CauseCount-1)))%CauseCount;
@@ -752,7 +780,7 @@ bool FS47FreeformCases::TrailCold(int32 Line,int32 Day) const
 {
  // The land gathers records all month: its trail goes cold from the newest of them, not from the night it opened.
  const FCase* C=Get(Line);if(!C||!C->bOpen||!Def(Line).Mystery)return false;
- return Day>(Line==LandLine?FMath::Max(C->OpenDay,C->LastLeadDay):C->OpenDay)+Def(Line).Mystery->FreshDays;
+ return Line!=HiveFollowupLine&&Day>(Line==LandLine?FMath::Max(C->OpenDay,C->LastLeadDay):C->OpenDay)+Def(Line).Mystery->FreshDays;
 }
 bool FS47FreeformCases::ReplyDue(int32 Line,int32 Day) const
 {
@@ -777,6 +805,12 @@ FString FS47FreeformCases::ConclusionText(int32 Line) const
   for(int32 T=0;T<TestCount;++T)if(C->Results[T].bDone)Text+=FString::Printf(TEXT("- DAY %d / %s: %s\n"),C->Results[T].Day,D.Tests[T].Name,*TestResultText(Line,T,C->Results[T].bPresent));
   Text+=FString::Printf(TEXT("\nTHE RECORDS POINT TO\n%s.\n\nThat is what was found, not why. Keep the originals."),D.Causes[C->Conclusion]);
   return Text;
+ }
+ if(Line==HiveFollowupLine)
+ {
+  FString Text=TEXT("SARO OPERATIONS / FOLLOW-UP REPORT\n\nWHAT WAS BROUGHT IN\n");
+  for(const FString& Said:C->PieceSaid)if(!Said.IsEmpty())Text+=TEXT("- ")+Said+TEXT("\n");
+  return Text+FString::Printf(TEXT("\nYOUR ASSESSMENT\n%s.\n\nFiled for the station's records."),D.Causes[C->Conclusion]);
  }
  FString Text=FString::Printf(TEXT("SARO OPERATIONS / RECORDS REVIEW\nRE: %s\n\nRETAINED VALID TESTS\n"),D.Title);
  for(int32 T=0;T<TestCount;++T)
@@ -889,8 +923,9 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   // save's plan for it goes on Continue, its job with it (the session), and a result it kept is still evidence and still listed.
   {
    bool bGone=true;
-   for(int32 Line=0;Line<CaseCount;++Line)for(int32 T=0;T<TestCount;++T)
+   for(int32 Line=0;Line<HiveFollowupLine;++Line)for(int32 T=0;T<TestCount;++T)
     bGone&=Offered(Line,T)==(Def(Line).Tests[T].Condition!=EC::Repeat&&(Line!=LandLine||T!=LandLogger))&&(Offered(Line,T)||!UnavailableReason(Line,T,true).IsEmpty());
+   for(int32 T=0;T<TestCount;++T)bGone&=!Offered(HiveFollowupLine,T);
    bGone&=!Offered(0,2)&&!Offered(MysteryLine,2)&&!Offered(MinuteLine,2)&&Offered(0,0)&&Offered(0,1)&&Offered(2,2)&&!Offered(LandLine,LandLogger)&&Offered(LandLine,LandCamera)&&Offered(LandLine,LandNeedle);
    FS47FreeformCases G;G.Reset(Seed);G.Open(0,1,0);bGone&=!G.Plan(0,2,TEXT("G"))&&G.Get(0)->Planned<0;
    FS47FreeformCases Old;Old.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true,\"openDay\":1,\"planned\":2,\"plannedJob\":\"FF-D0002-CT3-4\"},{},{},{\"open\":true,\"openDay\":2,\"planned\":2,\"plannedJob\":\"FF-D0003-CT3-5\"}]}")),Seed);
@@ -912,7 +947,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   if(D.Mystery)for(const auto& Row:D.Mystery->Replies)for(const FReplyDef& R:Row)Texts.Add(R.Text);
   for(const TCHAR* T:Texts)if(T){const FString Up=FString(T).ToUpper();Good&=!Up.Contains(TEXT("NRAO"))&&!Up.Contains(TEXT("FCC "))&&!Up.Contains(TEXT("SOCORRO ELECTRIC"));}
  }
- for(int32 Line=0;Line<CaseCount;++Line)
+ for(int32 Line=0;Line<HiveFollowupLine;++Line)
  {
   // Every pair of different tests on offer separates all three causes (the repeat withdrawn, Tom 13 November: two left there).
   for(int32 A=0;A<TestCount;++A)for(int32 B=A+1;B<TestCount;++B)if(Offered(Line,A)&&Offered(Line,B))
@@ -1061,7 +1096,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
   static const TCHAR* const Far[]={TEXT("forty-seven"),TEXT("forty seven"),TEXT("47"),TEXT("tomas"),TEXT("tomás"),TEXT("silhouette"),TEXT("cable"),TEXT("alien"),TEXT("ufo"),TEXT("saucer"),TEXT("abduct"),TEXT("taken"),TEXT("1947"),TEXT("8.15"),TEXT("the event"),TEXT("old road"),TEXT("chevy"),TEXT("winnebago"),TEXT("grey"),TEXT("tyre")};
   TSet<FString> Ids;bool bLate=true,bClean=true;FString Offender;
   const auto Clean=[&](const TCHAR* Text){const FString Low=FString(Text).ToLower();for(const TCHAR* W:Far)if(Low.Contains(W)){bClean=false;Offender=FString(W)+TEXT(": ")+FString(Text).Left(50);}};
-  for(int32 Line=0;Line<CaseCount;++Line)if(const FMysteryDef* Y=Defs[Line].Mystery)for(const FClueDef& Clue:Y->Clues)Ids.Add(Clue.Finding);
+  for(int32 Line=0;Line<HiveFollowupLine;++Line)if(const FMysteryDef* Y=Defs[Line].Mystery)for(const FClueDef& Clue:Y->Clues)Ids.Add(Clue.Finding);
   for(int32 Line=LateFirst;Line<=RakedLine;++Line)
   {
    const FCaseDef& D=Defs[Line];const FMysteryDef* Y=D.Mystery;
@@ -1150,7 +1185,7 @@ bool FS47FreeformCases::SelfTest(TArray<FString>& Lines)
    bLand&=!N.FromBeforeLand()&&N.Get(2)->Leads==O1.Get(2)->Leads&&N.Get(LandLine)->Leads==O1.Get(LandLine)->Leads&&N.Get(LandLine)->OpenDay==2;
   }
   if(!bLand)Lines.Add(TEXT("FAIL Freeform cases: out on the land (routing, cap, cold trail, the camera's own frames, older saves)"));
-  Good&=bLate&&bClean&&bLand&&Ids.Num()==ClueCount*(CaseCount-3);
+  Good&=bLate&&bClean&&bLand&&Ids.Num()==ClueCount*(HiveFollowupLine-3);
   if(!bClean)Lines.Add(TEXT("FAIL Freeform cases: a late case says what it must not: ")+Offender);
   // A save from before them has five lines: the three new ones wait, closed.
   FS47FreeformCases Old;Old.Load(S47J::Read(TEXT("{\"v\":1,\"cases\":[{\"open\":true},{},{},{},{}]}")),3);

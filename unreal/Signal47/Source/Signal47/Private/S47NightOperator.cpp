@@ -301,9 +301,10 @@ void FS47NightOperator::Begin(const S47J::FObj& Saved)
  LogonDone=TakeDone=FigureDone=LightsDone=FalseDone=LightsDoneWas=0;LogonPend=-1;LogonMiles=0;
  TakeFrom=TakeTo=-1;TakeMiles=TakeFreq=TakeGain=TakeBand=0;HeldVisitNight=0;SeenVisits=-1;DevWant=0;
  bAway=false;LeftAt=OdoLeft=LeftFreq=LeftGain=LeftBand=0;ScreenFor=LookT=0;TakeCue=-1;TakeT=0;
- bFigureUp=bFigureSeen=false;FigureChair=-1;FigureSeenFor=FigureUpFor=0;FalseLeft=-1;FalseT=0;
+ bFigureUp=bFigureSeen=false;FigureChair=-1;FigureAttemptNight=0;FigureSeenFor=FigureUpFor=0;FalseLeft=-1;FalseT=0;
  if(!Saved.IsValid())return;
  LogonDone=FMath::Max(0,S47J::Int(Saved,TEXT("logon")));TakeDone=FMath::Max(0,S47J::Int(Saved,TEXT("take")));
+ FigureAttemptNight=FMath::Max(0,S47J::Int(Saved,TEXT("figureAttempt")));
  FigureDone=FMath::Max(0,S47J::Int(Saved,TEXT("figure")));LightsDone=FMath::Max(0,S47J::Int(Saved,TEXT("lights")));
  FalseDone=FMath::Clamp(S47J::Int(Saved,TEXT("falseMask")),0,3);
  HeldVisitNight=FMath::Max(0,S47J::Int(Saved,TEXT("heldVisit")));
@@ -324,6 +325,7 @@ S47J::FObj FS47NightOperator::Save() const
  if(LogonDone>0)S47J::Set(O,TEXT("logon"),LogonDone);
  if(TakeDone>0)S47J::Set(O,TEXT("take"),TakeDone);
  if(FigureDone>0)S47J::Set(O,TEXT("figure"),FigureDone);
+ if(FigureAttemptNight>0)S47J::Set(O,TEXT("figureAttempt"),FigureAttemptNight);
  // while the lights are out a save keeps the beat to come (the room switches are never touched: FS47RoomLights::SetDark)
  if(const int32 L=LightsStage!=ELights::None?LightsDoneWas:LightsDone;L>0)S47J::Set(O,TEXT("lights"),L);
  if(FalseDone>0)S47J::Set(O,TEXT("falseMask"),FalseDone);
@@ -615,6 +617,7 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  if(!Moved)return;
  const double Clock=F->Clock();
  const int32 N=FS47FreeformSession::NightOf(Clock);
+ if(bFigureUp&&FigureAttemptNight>0&&FigureAttemptNight!=N){HideFigure();return;}
  LookT-=Dt;
  if(!bFigureUp&&LookT>0)return;
  if(!bFigureUp)LookT=.25;
@@ -644,7 +647,7 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
  {
   // DREAD-WIRE-20261202: its own gates AND the night's ledger (asked only once the yard and the window allow it); spent when seen
   int32 DreadV=-1;
-  const bool bMay=(DevWant==52&&Dist>=S47NightOperator::FigureMinM&&bNorth&&bLit&&bOutside)||S47Dread30::Allow(S47NightOperator::FigureMay(S47NightOperator::OperatorOn(),F->Seed(),N,FigureDone,S47NightOperator::NightHour(Clock),Dist,bNorth,bLit,bOutside),S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("NightOperator")),DreadV);});
+  const bool bMay=(DevWant==52&&Dist>=S47NightOperator::FigureMinM&&bNorth&&bLit&&bOutside)||(FigureAttemptNight!=N&&S47Dread30::Allow(S47NightOperator::FigureMay(S47NightOperator::OperatorOn(),F->Seed(),N,FigureDone,S47NightOperator::NightHour(Clock),Dist,bNorth,bLit,bOutside),S47Dread30::On(),[&]{return S47Dread30::Want(*F,FName(TEXT("NightOperator")),DreadV);}));
   // already there when the player turns to it: never put up while the window is anywhere on screen (the whole view, not the middle)
   const FVector Np=Cam.Project(Head);
   const bool bOnScreen=Np.Z<1.&&FMath::Abs(Np.X)<=1.15&&FMath::Abs(Np.Y)<=1.15;
@@ -653,20 +656,24 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
   Card->Rotation=FVector(0,FMath::Atan2(Cam.Pos.X-Head.X,Cam.Pos.Z-Head.Z),0);Card->Apply();
   S47Figures::SetOpacity(Mat,.9);G->SetVisible(true);
   bFigureUp=true;bFigureSeen=false;FigureSeenFor=FigureUpFor=0;
-  if(DevWant!=52)S47Dread30::Reserve(FName(TEXT("NightOperator"))); // DREAD-WIRE-20261202: the slot held while it is up (Record or Release)
+  if(DevWant!=52)
+  {
+   FigureAttemptNight=N;
+   S47Dread30::Reserve(FName(TEXT("NightOperator")),true);
+  }
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: someone seated in the control-room window (chair %d), the player %.0f m out in the yard"),FigureChair,Dist);
   return;
  }
  FigureUpFor+=Dt;
  Card->Rotation=FVector(0,FMath::Atan2(Cam.Pos.X-Head.X,Cam.Pos.Z-Head.Z),0);Card->Apply();
- // GAZE-MORE-20261204 (s47.gaze.More): the shared gaze check beside the window's own rule (bFacing, unchanged): the head, the chest and
- // the seat through the glass, from the yard; counted only while the room is lit (a dark window shows nothing)
- if(S47Gaze::MoreOn())
- {
-  const FVector GzPts[]={Head,Head-FVector(0,.45,0),FVector(Floor.X,Floor.Y+.55,Floor.Z-.12)};
-  S47Gaze::Watch(TEXT("saro:operator_window"),TEXT("figure"),TEXT("saro"),N).Tick(Dt,bLit?S47Gaze::SeesScene(M->Web,Cam.Pos,Cam.Forward,GzPts,S47Gaze::GlanceDeg,S47NightOperator::FigureMaxM+20.,60.):S47Gaze::FSight());
- }
- if(bFacing&&bLit)FigureSeenFor+=Dt;
+ const bool bWatchGaze=S47Gaze::MoreOn();
+ const FVector SightPoints[]={Head,Head-FVector(0,.45,0),FVector(Floor.X,Floor.Y+.55,Floor.Z-.12)};
+ S47Gaze::FSight Sight;
+ if(bLit&&(bFacing||bWatchGaze))
+  Sight=S47Gaze::SeesScene(M->Web,Cam.Pos,Cam.Forward,SightPoints,S47Gaze::GlanceDeg,S47NightOperator::FigureMaxM+20.,60.);
+ if(bWatchGaze)S47Gaze::Watch(TEXT("saro:operator_window"),TEXT("figure"),TEXT("saro"),N).Tick(Dt,Sight);
+ const bool bLooking=bFacing&&Sight.bClear;
+ if(bLooking)FigureSeenFor+=Dt;
  if(!bFigureSeen&&FigureSeenFor>=.6)
  {
   const bool bFigureDev=DevWant==52;
@@ -678,9 +685,10 @@ void FS47NightOperator::StepFigure(double Dt,bool bBusy)
   UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the seated one seen from %.0f m"),Dist);
  }
  // gone only while looked away from, or as the player comes close (or the light or the yard is left)
- const bool bGo=Dist<S47NightOperator::FigureGoneM||!bLit||!bOutside||(!bFacing&&(bFigureSeen||Dist<S47NightOperator::FigureMinM-6.||FigureUpFor>300.));
+ const bool bGo=Dist<S47NightOperator::FigureGoneM||!bLit||!bOutside||(!bLooking&&(bFigureSeen||Dist<S47NightOperator::FigureMinM-6.||FigureUpFor>300.));
  if(!bGo)return;
  HideFigure();
+ if(!bFigureSeen&&FigureAttemptNight==N)M->RequestAutosave();
  // inside, that chair is turned to the room
  if(bFigureSeen&&!Moved->TurnChairUnseen(FigureChair))UE_LOG(LogS47NightOp,Display,TEXT("S47: night operator: the chair was not turned (something else of the room stands tonight)"));
 }
