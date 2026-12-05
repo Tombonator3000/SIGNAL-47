@@ -63,7 +63,7 @@ public:
  static bool On();
  static bool EveryNight();
 
- enum class EKind:uint8{None,Chair,Drawer,Prints};
+ enum class EKind:uint8{None,Chair,Drawer,Prints,Mug};
  enum class ERoom:uint8{Control,Corridor,Records,Num};
 
  // ---- the pure rules (tested) ----
@@ -86,6 +86,11 @@ public:
  static FString SeenText(EKind K,int32 C,ERoom R);
  static FString NoteText(EKind K,int32 C,ERoom R,const FString& Clock);
  static const TCHAR* ThoughtOf(EKind K);
+ // N-36 (s47.dread.MugPoured, FS47Handling::MugUnseen): after a visit, out of sight, the player's own mug stands full and hot on the
+ // console desk (the desk it lives on). No text at all (found, not told); only laid after a visit (S47SaroDisturbed's way); never put
+ // back (it is the player's; it stays where it stands). Whether it may be laid now: the cvar on, the mug not in the hand, not already
+ // full on the desk, the player away from it and not looking at where it is or where it goes.
+ static bool MugMayMove(bool bOn,bool bHeld,double MovedM,bool bCoffee,bool bNear,bool bLooked);
  // S47SaroDisturbed: the notebook's line for one owed by a visit.
  static FString AfterNoteText(EKind K,int32 C,ERoom R,const FString& Clock);
  static bool SelfTest(TArray<FString>& Lines);
@@ -145,8 +150,9 @@ private:
  TWeakObjectPtr<AS47Web> Scene;
  FS47Area Rooms[3];
  bool bRooms=false,bChairsOk=false;
- FVector DrawerAt=FVector::ZeroVector;
- bool bDrawerAt=false;
+ FVector DrawerAt=FVector::ZeroVector,MugTarget=FVector::ZeroVector;
+ double MugYaw=0;
+ bool bDrawerAt=false,bOwedPlace=false;
  TArray<TWeakObjectPtr<UStaticMeshComponent>> Cards;
  TWeakObjectPtr<UTexture2D> PrintTex;
  bool bCardsShown=false;

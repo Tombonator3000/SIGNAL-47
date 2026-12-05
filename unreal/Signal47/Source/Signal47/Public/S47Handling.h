@@ -8,6 +8,7 @@ class US47Main;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UPrimitiveComponent;
+class UNiagaraComponent;
 
 // PHYSICS-20261108 (Tom, 8 November): picking up, carrying and throwing loose things in Freeform. The parcel from the shop keeps
 // its own carry (FS47FreeformCarry); this is everything else: a stone off the ground wherever the player stands outdoors, and the
@@ -143,6 +144,18 @@ public:
 	static const TCHAR* NoPackLabel() { return TEXT("Ashtray / out of cigarettes (the gas station sells them)"); }
 	/** F10 (Visible gear): the mug into the hand, wherever it stands, with whatever coffee FS47Fatigue says it has. */
 	bool DevMugInHand();
+	// ---------- N-36 (s47.dread.MugPoured): the mug moved, full and hot, while the player was away ----------
+	static bool MugPouredOn(); // s47.dread.MugPoured
+	/** Where the mug lives (the desk) and where it is now, in three-space metres; false when there is no SARO mug or it is in the hand. */
+	bool MugWhere(FVector& Home, FVector& NowAt) const;
+	/** The mug set down at Bottom (three-space), turned Yaw, full, with the coffee hot and not started cooling until found (MugWarm). */
+	bool MugUnseen(const FVector& Bottom, double Yaw);
+	/** The player found it: the coffee is hot from now (ColdAfter). */
+	void MugWarm();
+	/** The mug was never found before the night turned: its coffee has gone cold (the heat clock set well back). */
+	void MugCool();
+	/** Whether a mug at rest shows steam: the cvar on, coffee in it, not gone cold. */
+	static bool MugSteams(bool bOn, bool bAtRest, bool bCoffee, bool bCold) { return bOn && bAtRest && bCoffee && !bCold; }
 
 	// ---------- the pure rules (tested) ----------
 	/** How much of a full throw, 0 to 1, after the key was held this long (a tap is none). */
@@ -269,6 +282,9 @@ private:
 	void ShowCoffee();
 	void Spill(const TCHAR* Why);
 	void StepSmoke(double Dt);
+	void StepMugSteam();
+	TWeakObjectPtr<UNiagaraComponent> MugSteam;
+	bool bMugSteamTried = false;
 	void StepPause(double Dt);
 	void ShowStubs();
 	bool Drink();
