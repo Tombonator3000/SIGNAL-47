@@ -199,6 +199,7 @@ namespace S47Tension
  // (0, Tom decides: FORSLAG 6, question 5) the gathered line hangs FinaleHoldS (47) seconds before it goes. 0: as before.
  SIGNAL47_API bool FinaleOn();
  SIGNAL47_API bool Finale47On();
+ SIGNAL47_API bool LeaveYoursOn(); // N-79 (s47.tension.LeaveYours, 1): the leaving bearing is the place they followed the player most; 0: 305
  inline constexpr double FinaleLatestH=28.,FinaleSilentFromH=23.,FinaleHoldS=47.;
  // Whether the leaving show may start now (H night hours): the switch off, at SARO out of doors, or from FinaleLatestH.
  SIGNAL47_API bool FinaleMayStart(bool bOn,double H,bool bAtSaroOut);

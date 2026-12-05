@@ -4,6 +4,9 @@
 #include "Misc/App.h"
 #include "S47Aftermath.h"
 #include "S47AlienAgenda.h"
+#include "S47UfoTropes.h"
+#include "S47Dossier.h"
+#include "S47Geo.h"
 #include "S47CalicheAccess.h"
 #include "S47CaseFieldTests.h"
 #include "S47DevEvents.h"
@@ -778,6 +781,27 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    });
   });
  }
+ // N-79 (s47.tension.LeaveYours): the leaving over the place they followed most. Four made-up follows at one place on 254 stand in for the log for this
+ // one show (the real log is set back after, nothing frozen); the log line says "bearing 254". 0 on the cvar: 305.
+ E.AddFreeform(TEXT("Sky"),TEXT("Crew leaves over your place (N-79)"),TEXT("night 30, 01:30, the yard: as the leaving above, but out over the place they followed you most (here a made-up one on 254); s47.tension.LeaveYours"),[this]
+ {
+  FStage Stage;Stage.Day=S47AlienAgenda::LastNight;Stage.From=1.5;Stage.To=5.5;Stage.Area=TEXT("saro");
+  Stage.Where=[]{return Yard();};
+  Go(Stage,[this]
+  {
+   TArray<S47Dossier::FStudy>& Log=S47UfoTropes::Routes().Study;
+   const TArray<S47Dossier::FStudy> Was=Log;
+   Log.Reset();
+   {const double R=FMath::DegreesToRadians(254.);
+    for(int32 I=0;I<4;++I){S47Dossier::FStudy F;F.Night=16+I;F.Clock=(16+I)*86400.+80000.;F.Kind=S47Dossier::EStudy::Lamp;F.bAt=true;F.RoadX=S47Geo::SARO_IN_ROAD.X+FMath::Sin(R)*3200.;F.RoadZ=S47Geo::SARO_IN_ROAD.Z-FMath::Cos(R)*3200.;F.Place=TEXT("the place");Log.Add(F);}}
+   FVector Aim;const bool bOk=M->SkyVisitors&&M->SkyVisitors->StartAgendaShow(1,true,&Aim);
+   const int32 UsedDeg=bOk?S47AlienAgenda::NoFortySevenDeg(M->SkyVisitors->LeaveBearingNow(false)):0; // what the show used (a frozen one wins), read before the log is set back
+   Log=Was;
+   if(!bOk){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
+   AimAt(Aim);
+   Tell(true,FString::Printf(TEXT("The lights gather and go out over %03d%s. Look along the line."),UsedDeg,S47Tension::LeaveYoursOn()?TEXT(", by the place they followed most"):TEXT(" (s47.tension.LeaveYours is 0, as before)")),8);
+  });
+ });
  // FX-LIFT-SKY-20261125: the before and after for pictures; run one of the above, then flip this while it is up (nothing kept)
  E.AddFreeform(TEXT("Sky"),TEXT("FX lift: sky glow on / off (s47.fx.SkyGlow)"),TEXT("anywhere; flips the Niagara glow on every sky and formation light (1 the lift, 0 the sprites alone, as before)"),[this]
  {

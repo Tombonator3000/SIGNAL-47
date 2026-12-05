@@ -328,6 +328,16 @@ namespace S47AlienAgenda
  // The cairn sign's apparent distance for BaseM on Night: nearer each Retrieve night when FarSignsTonight, never under ObserverNearestM; else BaseM.
  SIGNAL47_API double FarObserverM(double BaseM,int32 Night);
  inline constexpr double LeaveBearing=305.; // degrees from north, clockwise: out over the west-north-west
+ // N-79 (s47.tension.LeaveYours, 1): on the leaving night they go out over the place they followed the player most. FFollow is one
+ // time the player was studied at a known place (made by the sky visitors from the shared study log, S47UfoTropes::Routes().Study, entries
+ // with a position: Night, Clock, Deg/DistM from SARO, the place's name for grouping only; never shown). No log of its own. Pure:
+ // LeaveBearingFor gives the bearing of the place with the most entries (a tie: the one with the newest), in whole degrees where 047, 147,
+ // 247 and 347 are written 048 and so on, when there are at least LeaveMinFollows entries; else Fallback (LeaveBearing, as before).
+ struct FFollow{int32 Night=0;double Clock=0,Deg=0,DistM=0;FString Place;};
+ inline constexpr int32 LeaveMinFollows=3;
+ SIGNAL47_API int32 NoFortySevenDeg(double Deg); // whole degrees 0-359, a 47 at the end made 48
+ SIGNAL47_API int32 FollowCountAt(const TArray<FFollow>& In,int32& OutNewest); // the most entries at one place; OutNewest: the index of that place's newest
+ SIGNAL47_API double LeaveBearingFor(const TArray<FFollow>& In,double Fallback=LeaveBearing);
  enum class EShow : uint8 { None, Leave, Back };
  // Which is due at NightHour H of Night (FS47Happenings::NightHour), with the night each was last shown (0: never). Pure. bShow 0: the
  // plain pass's hours (PlainLeaveFromH; the caller keeps its nights for the session only), 1: the show's.
