@@ -224,11 +224,15 @@ namespace S47Crosstalk
 	// "you are read" thing a night). HitM is set to the distance when it chose.
 	inline constexpr double PencilM = 450.;
 	inline constexpr int32 PencilFromNight = 15;
-	struct FPencil { FVector2D At = FVector2D::ZeroVector; int32 MarkNight = 0; mutable double HitM = -1.; };
+	struct FPencil { FVector2D At = FVector2D::ZeroVector; int32 MarkNight = 0; mutable double HitM = -1.; bool bHabit = false; }; // N-78: bHabit, At is the player's most used spot (no mark)
 	// The night's first land act among the emissions (by its time, then its slot): Land says which acts are land acts. Land leaves out the night's lead act
 	// (its place is the lead's, fixed from 08:00), so the choice is stable. Index, or INDEX_NONE.
 	SIGNAL47_API int32 FirstLandEmission(const TArray<FS47HiveEmission>& E, int32 Night, TFunctionRef<bool(FName)> Land);
 	SIGNAL47_API bool ReadsMapOn(); // s47.hive.ReadsMap and On()
+	// N-78 (s47.hive.MapDot): a mark the signal read gets their dot from 06:00 next morning; after two read marks stood unvisited it stops reading the map and reads
+	// the player's habit (DreadHaunt Habit) instead, with a new dot there and no mark under it. Needs ReadsMapOn.
+	SIGNAL47_API bool MapDotOn();
+	SIGNAL47_API bool DecoysSpent(int32 Unvisited); // MapDotOn and at least FS47Places::DecoyLimit unvisited
 	SIGNAL47_API FString PencilPlace(const TArray<const FS47EventPlace*>& Fit, const FVector2D& Mark, int32 MarkNight, int32 Night, int32 Seed, double* OutM = nullptr);
 	SIGNAL47_API FString LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll = 0, uint32 NeedAny = 0, uint32 NeedNot = 0, int32 (*NightsOf)(const FString&, int32) = nullptr, const FPencil* Pencil = nullptr);
 

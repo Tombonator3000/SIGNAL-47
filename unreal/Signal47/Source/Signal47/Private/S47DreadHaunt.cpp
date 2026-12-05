@@ -257,6 +257,17 @@ int32 S47DreadHaunt::Habit(const TArray<FSpot>& Spots, const FString& Area)
 	return Best;
 }
 
+bool S47DreadHaunt::HabitRoadSpot(FVector2D& OutRoad)
+{
+	using namespace S47DreadHauntLocal;
+	int32 Best = INDEX_NONE;
+	for (int32 I = 0; I < GHauntSpots.Num(); ++I) if (GHauntSpots[I].Secs >= SpotLeast && (Best == INDEX_NONE || GHauntSpots[I].Secs > GHauntSpots[Best].Secs)) Best = I;
+	if (Best == INDEX_NONE) return false;
+	const FVector At = Middle(GHauntSpots[Best]); double Rx = 0, Rz = 0;
+	if (!S47OpenLand::RoadOf(GHauntSpots[Best].Area, At.X, At.Z, Rx, Rz)) return false;
+	OutRoad = FVector2D(Rx, Rz); return true;
+}
+
 bool S47DreadHaunt::WeekFour(int32 Night, double Hour) { return Night >= FirstNight && Night <= LastNight && FMath::IsFinite(Hour) && Hour >= FromHour; }
 
 bool S47DreadHaunt::WaitMay(bool bOn, bool bDone, int32 Night, double Hour, bool bOnFoot, bool bOutdoors, bool bHeld)

@@ -8,6 +8,7 @@ class AS47Web;
 class UStaticMeshComponent;
 class UPrimitiveComponent;
 struct FS47MapView;
+struct FS47MapNote;
 
 // Freeform only: somewhere to drive to (Tom, 7 November). Small places out on the land, each with one thing to find, and a place
 // lights can stand over. Simple props from basic shapes where the project has no model; they want real models later. Heard
@@ -402,6 +403,22 @@ public:
  void FreezePencil(int32 Night,const FString& Act,const FString& Place){PencilNight=Night;PencilAct=Act;PencilPlace=Place;}
  // The player's newest pencil mark and the night it was made; false when none carries a night.
  bool LatestPencil(FVector2D& At,int32& Night) const;
+ // N-78 (s47.hive.MapDot): the hive's dot. A read is a pencil mark its land act went to (Night, its place road-local, visited: the player came within
+ // VisitM of it that night). bOwn: the hive's own dot where the player stands most, with no mark under it. Saved ("rdN"/"rdXZ"/"rdF").
+ struct FRead{int32 Night=0;FVector2D At=FVector2D::ZeroVector;bool bVisited=false,bOwn=false;};
+ static constexpr double VisitM=300.;static constexpr int32 DecoyLimit=2,MaxReads=16;static constexpr double DotFromHour=30.; // 30 = 06:00 (FS47Happenings::NightHour)
+ // The dot shows from 06:00 the morning after the night it was read (a night turns at 08:00, so the same night's hour 30 on, or any later night).
+ static bool DotShown(int32 ReadNight,int32 Night,double Hour){return ReadNight>0&&(Night>ReadNight||(Night==ReadNight&&Hour>=DotFromHour));}
+ // Marks read on nights before Night that the player never came near. A visited mark does not take the count back.
+ static int32 Unvisited(const TArray<FRead>& R,int32 Night){int32 N=0;for(const FRead& X:R)if(!X.bOwn&&!X.bVisited&&X.Night<Night)++N;return N;}
+ static void EncodeReads(const TArray<FRead>& R,TArray<double>& OutN,TArray<double>& OutXz,TArray<double>& OutF);
+ static void DecodeReads(const TArray<double>& N,const TArray<double>& Xz,const TArray<double>& F,TArray<FRead>& Out);
+ const TArray<FRead>& PencilReads() const{return Reads;}
+ // A read of the player's mark (once a night), or the hive's own dot on the player's habit. False when the night has one already.
+ bool NoteRead(int32 Night,const FVector2D& At,bool bOwn);
+ int32 UnvisitedReads(int32 Night) const{return Unvisited(Reads,Night);}
+ // The map's notes with the dots: a note whose mark was read gets bRead, the hive's own dots are added as notes with N 0.
+ void MarkDots(TArray<FS47MapNote>& Notes,int32 Night,double Hour) const;
  // N-34 (s47.dread.MarkMoved): the mark nearest a point (INDEX_NONE with none), and one mark carried to another place on the land: it keeps its
  // index (its number on the sheet); nothing is added or rubbed out. False for a bad index or a point off the land. Saved with the rest.
  int32 NearestMark(double X,double Z) const;
@@ -446,6 +463,9 @@ private:
  TArray<FVector2D> Marks;
  TArray<int32> MarkNights;
  int32 PencilNight=0;FString PencilAct,PencilPlace;
+ TArray<FRead> Reads; // N-78
+ double ReadsIn=0;
+ void StepReads(double Dt);
  TSharedPtr<uint8> Life;
  TWeakObjectPtr<AS47Web> Scene;
  bool bBuilt=false;
