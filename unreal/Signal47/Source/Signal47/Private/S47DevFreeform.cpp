@@ -641,6 +641,26 @@ void FS47DevFreeform::AddIndoors(FS47DevEvents& E)
   const FString Said=S47SaroDisturbed::DevNow(M);
   Tell(Said.StartsWith(TEXT("Laid"))||Said.StartsWith(TEXT("Owed")),Said,8);
  });
+ // N-82 (s47.body.WakeAtMinute): when a rest from now through the next 24 hours would be broken for the take's echo
+ E.AddFreeform(G,TEXT("Echo wake: when"),TEXT("reads out the minute a taking will wake you at, if one is owed (rest at the station or on the cot; s47.body.WakeAtMinute)"),[this]
+ {
+  auto* F=Session();
+  if(!F||!F->Aftermath){Tell(false,TEXT("Freeform only"));return;}
+  const double At=F->Aftermath->EchoDue();
+  const double W=S47SaroDisturbed::EchoWakeAt(At,F->Clock(),F->Clock()+86400.,true);
+  if(W<0){Tell(false,At>0?FString(TEXT("An echo is owed but no rest in the next day reaches it, or the switch is off")):FString(TEXT("No taking owes an echo")),6);return;}
+  const int32 Secs=int32(FMath::Fmod(W,86400.));
+  Tell(true,FString::Printf(TEXT("A rest would break at %02d:%02d:%02d, 150 game-seconds before the minute"),Secs/3600,((Secs/60)%60)==47?48:(Secs/60)%60,((Secs%60))),8);
+ });
+ // N-86 (s47.body.SleepWalk): the next rest at the station through 02:30 to 04:00 ends at the hall door, whatever the taking and the week
+ E.AddFreeform(G,TEXT("Body: sleepwalk tonight"),TEXT("the next rest at SARO through 02:30-04:00 (rest from 23:00) wakes you standing at the hall door, your own prints behind you (s47.body.SleepWalk)"),[this]
+ {
+  auto* F=Session();
+  if(!F){Tell(false,TEXT("Freeform only"));return;}
+  if(!S47SaroDisturbed::SleepWalkOn()){Tell(false,TEXT("s47.body.SleepWalk is 0"),6);return;}
+  F->DevSleepWalk();
+  Tell(true,TEXT("Armed: rest at the station from 23:00 to the morning. No echo wake may be owed in that rest, and no other thing of the room may stand tonight."),8);
+ });
  // TOM-1127-10 (S47SaroVisited): the next return to SARO lays two, whatever the night and the dice, after five seconds out of the building
  E.AddFreeform(G,TEXT("Someone was here: next return"),TEXT("leave the building a few seconds and come back: a light or a door not as you left it (s47.saro.SomeoneWasHere)"),[this]
  {
