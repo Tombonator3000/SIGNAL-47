@@ -389,7 +389,15 @@ public:
  // The player's own pencil marks on the notebook's map (MAP-20261108): road-local, numbered in the order they were made. One within
  // Within metres of a mark already there rubs that one out instead. Saved; false when nothing changed.
  const TArray<FVector2D>& MapMarks() const{return Marks;}
- bool ToggleMark(double X,double Z,double Within);
+ // N-67 (s47.hive.ReadsMap): MarkNights runs parallel to Marks, the night each was made by the player (0: older save, or the hive's own hand).
+ // bAuto: a mark the game draws, the hive's (S47HiveMarkWorld) or a needle fix's (S47FieldQuestions): night 0, never read back as a hand-placed one.
+ bool ToggleMark(double X,double Z,double Within,bool bAuto=false);
+ static int32 MarkNightFor(bool bAuto,int32 ClockNight){return bAuto?0:FMath::Max(0,ClockNight);}
+ // N-67: the one place a night's first land act was sent to by the pencil, kept so a later mark never moves it (saved).
+ bool PencilFrozen(int32 Night,const FString& Act,FString& OutPlace) const{if(PencilNight!=Night||PencilAct!=Act||PencilPlace.IsEmpty())return false;OutPlace=PencilPlace;return true;}
+ void FreezePencil(int32 Night,const FString& Act,const FString& Place){PencilNight=Night;PencilAct=Act;PencilPlace=Place;}
+ // The player's newest pencil mark and the night it was made; false when none carries a night.
+ bool LatestPencil(FVector2D& At,int32& Night) const;
  // N-34 (s47.dread.MarkMoved): the mark nearest a point (INDEX_NONE with none), and one mark carried to another place on the land: it keeps its
  // index (its number on the sheet); nothing is added or rubbed out. False for a bad index or a point off the land. Saved with the rest.
  int32 NearestMark(double X,double Z) const;
@@ -432,6 +440,8 @@ private:
  static bool ReadFix(const S47J::FObj& O,FBearing& B);
  static S47J::FObj WriteFix(const FBearing& B);
  TArray<FVector2D> Marks;
+ TArray<int32> MarkNights;
+ int32 PencilNight=0;FString PencilAct,PencilPlace;
  TSharedPtr<uint8> Life;
  TWeakObjectPtr<AS47Web> Scene;
  bool bBuilt=false;

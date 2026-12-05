@@ -68,6 +68,10 @@ namespace S47CrosstalkLocal
 	TAutoConsoleVariable<int32> CvJobLeak(TEXT("s47.hive.JobLeak"), 1,
 		TEXT("HIVE-PLACES-20261201 (Tom, 1 Dec): 1 from week two, about a third of the nights (never on 13, 16, 25 or a week case's night), the night's extra pulse on the pulsar card is one of the hive's acts leaking: its source at the act's place, its bearing marks the place as a caught CROSSTALK does (same record, same weekly cap) and the act waits there for the player. 0: as before."));
 	int32 ForceRealPlaces = -1, ForceJobLeak = -1; // the self-test's holds
+	TAutoConsoleVariable<int32> CvReadsMap(TEXT("s47.hive.ReadsMap"), 1,
+		TEXT("N-67 (Ranking 7): 1 with s47.alien.Hive from night 15 the hive's first land act of a night goes to the fitting place nearest the player's newest pencil mark on the map (made tonight or last night, a place within 450 m of it): weeks 3 and 4 every night; its bearing runs through the mark. No text. 0: the land act's place as before."));
+	int32 ForceReadsMap = -1; // the self-test's hold
+	FString PencilLogged; // the last read line logged (a night's act once), and what the F10 line reports
 	TAutoConsoleVariable<int32> CvArrivalFelt(TEXT("s47.signal.ArrivalFelt"), 1,
 		TEXT("FELT-0212 (Tom 2 Dec; audit 6): 1 reaching the circle a caught CROSSTALK carrier pointed at is always an arrival (the carrier keyed in the ears, a low roll on the pad, the toast \"This is where the carrier pointed.\"), and if its act has not come 20 game minutes later the place's marks are left where it pointed (or a field record of the wait), so the trip is never empty. 0: as before (the toast only when the act came)."));
 
@@ -350,6 +354,42 @@ FString S47Crosstalk::NoteOut(const FString& Title)
 	return T.ToUpper() + TEXT(", TONIGHT // Where the carrier pointed.");
 }
 
+bool S47Crosstalk::ReadsMapOn()
+{
+	using namespace S47CrosstalkLocal;
+	return (ForceReadsMap >= 0 ? ForceReadsMap != 0 : CvReadsMap.GetValueOnGameThread() != 0) && On();
+}
+
+int32 S47Crosstalk::FirstLandEmission(const TArray<FS47HiveEmission>& E, int32 Night, TFunctionRef<bool(FName)> Land)
+{
+	int32 First = INDEX_NONE;
+	for (int32 I = 0; I < E.Num(); ++I)
+	{
+		const FS47HiveEmission& X = E[I];
+		if (X.Night != Night || X.bLure || X.bAtSaro || X.ActId.IsNone() || !Land(X.ActId)) continue;
+		if (First == INDEX_NONE || X.ActClock < E[First].ActClock || (X.ActClock == E[First].ActClock && X.Slot < E[First].Slot)) First = I;
+	}
+	return First;
+}
+
+FString S47Crosstalk::PencilPlace(const TArray<const FS47EventPlace*>& Fit, const FVector2D& Mark, int32 MarkNight, int32 Night, int32 Seed, double* OutM)
+{
+	using namespace S47CrosstalkLocal;
+	if (Night < PencilFromNight || MarkNight < PencilFromNight || MarkNight > Night || Night - MarkNight > 1) return FString();
+	const int32 Week = WeekOf(Night);
+	if (Week < 3) return FString();
+	const FS47EventPlace* Best = nullptr; double BestD = PencilM;
+	for (const FS47EventPlace* P : Fit)
+	{
+		if (!P) continue;
+		const double D = FVector2D::Distance(FVector2D(P->X, P->Z), Mark);
+		if (D <= BestD && (!Best || D < BestD || P->Id < Best->Id)) { Best = P; BestD = D; }
+	}
+	if (!Best) return FString();
+	if (OutM) *OutM = BestD;
+	return Best->Id;
+}
+
 bool S47Crosstalk::RealPlacesOn()
 {
 	using namespace S47CrosstalkLocal;
@@ -431,7 +471,7 @@ S47Crosstalk::EPlaceClass S47Crosstalk::PlaceClass(bool bRealPlaces, uint8 Sourc
 	return EPlaceClass::None;
 }
 
-FString S47Crosstalk::LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll, uint32 NeedAny, uint32 NeedNot, int32 (*NightsOf)(const FString&, int32))
+FString S47Crosstalk::LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Where, int32 Seed, int32 Night, FName Act, const TArray<FString>& Held, uint32 NeedAll, uint32 NeedAny, uint32 NeedNot, int32 (*NightsOf)(const FString&, int32), const FPencil* Pencil)
 {
 	using namespace S47CrosstalkLocal;
 	const bool bLand = (Where & S47HiveCore::WLand) != 0, bRoad = (Where & S47HiveCore::WRoad) != 0;
@@ -452,6 +492,13 @@ FString S47Crosstalk::LandPlaceFor(const TArray<FS47EventPlace>& All, uint8 Wher
 	}
 	if (Fit.IsEmpty()) return FString();
 	const uint32 K = Mix(uint32(Seed) * 0x9E3779B1u ^ Mix(uint32(Night) + 0x48495645u) ^ FCrc::StrCrc32(*Act.ToString()));
+	// N-67 (s47.hive.ReadsMap): the player's own pencil first; the place memory and the plain draw below are as before when it says nothing
+	if (Pencil && ReadsMapOn())
+	{
+		double M = 0.;
+		const FString Pe = PencilPlace(Fit, Pencil->At, Pencil->MarkNight, Night, int32(K ^ 0x50454e43u), &M);
+		if (!Pe.IsEmpty()) { Pencil->HitM = M; return Pe; }
+	}
 	// FELT-0212 (s47.hive.PlaceMemory): where the player has been on earlier nights, the hive lies in wait (half the draws, the seed's)
 	if (NightsOf)
 	{
@@ -992,6 +1039,10 @@ void S47Crosstalk::AddOutDevLine(US47Main* M)
 	const FString Name(Label);
 	if (M->DevEvents->Events().ContainsByPredicate([&Name](const FS47DevEvents::FEvent& X) { return X.Group == Group && X.Label == Name; })) return;
 	const TWeakObjectPtr<US47Main> Weak(M);
+	M->DevEvents->AddFreeform(Group, TEXT("CROSSTALK: what the signal read from the map tonight"), TEXT("s47.hive.ReadsMap: the last line logged for the first land act and the player's pencil mark (none yet: no mark read)"), []
+	{
+		UE_LOG(LogTemp, Display, TEXT("S47: crosstalk pencil: F10: %s"), S47CrosstalkLocal::PencilLogged.IsEmpty() ? TEXT("nothing read from the map yet (night 15 on, a mark made tonight or last night, first land act)") : *S47CrosstalkLocal::PencilLogged);
+	});
 	M->DevEvents->AddFreeform(Group, Label, TEXT("s47.signal.OutAirs: in the truck its radio (stronger with the nose toward it, a line on the map), on foot the walkie; the OPS log's line"), [Weak]
 	{
 		if (US47Main* Live = Weak.Get()) UE_LOG(LogTemp, Display, TEXT("S47: crosstalk out: F10: %s"), *S47Crosstalk::ForceOutAir(Live));
@@ -1060,7 +1111,31 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		H.HiveNeed(A, NeedAll, NeedAny, NeedNot); // (review 1 Dec: only a place its own Begin could use)
 		TArray<FString> Held = EventPlaces->MissionHeld(Night);
 		Held.Append(H.SpineHeldPlaces(Night)); // (s47.spine.HoldPlace: never where a spine beat works tonight)
-		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot, S47Hive::PlaceMemoryOn() ? &S47Hive::PlaceNightsBefore : nullptr); // (FELT-0212)
+		// N-67 (s47.hive.ReadsMap): the first land act of the night (by its time, then its slot) reads the player's newest hand-placed pencil mark.
+		// The first land act is the first that is not tonight's lead (the lead's place is fixed from 08:00, so this stays stable); the others
+		// never take the lead's place (Held).
+		S47Crosstalk::FPencil Pen; bool bPen = false;
+		if (S47Crosstalk::ReadsMapOn() && Night >= S47Crosstalk::PencilFromNight)
+		{
+			const FS47Happenings::FLead& Ld = H.Lead();
+			if (Ld.IsSet() && Ld.Night == Night && Ld.Kind != A) Held.AddUnique(Ld.Place);
+			FString Frozen;
+			if (Places && Places->PencilFrozen(Night, A, Frozen) && !Held.Contains(Frozen)) // (once chosen, a later mark never moves it)
+				if (const FS47EventPlace* Fp = EventPlaces->Find(Frozen)) { OutPlace = Fp->Id; OutX = Fp->X; OutZ = Fp->Z; return true; }
+			if (Places && Places->LatestPencil(Pen.At, Pen.MarkNight))
+			{
+				const TArray<FS47HiveEmission>& Em = S47Hive::TonightEmissions();
+				const int32 Fi = S47Crosstalk::FirstLandEmission(Em, Night, [&H, Night](FName X) { const FS47Happenings::FLead& L2 = H.Lead(); return LandHappening(X) && !(L2.IsSet() && L2.Night == Night && L2.Kind == X.ToString()); });
+				bPen = Em.IsValidIndex(Fi) && Em[Fi].ActId == Act;
+			}
+		}
+		const FString Id = S47Crosstalk::LandPlaceFor(EventPlaces->All(), Cat[I].Where, Seed(), Night, Act, Held, NeedAll, NeedAny, NeedNot, S47Hive::PlaceMemoryOn() ? &S47Hive::PlaceNightsBefore : nullptr, bPen ? &Pen : nullptr); // (FELT-0212)
+		if (bPen && Pen.HitM >= 0.)
+		{
+			if (Places) Places->FreezePencil(Night, A, Id);
+			const FString Line = FString::Printf(TEXT("S47: crosstalk: the land act goes to the player's pencil mark (night %d, %s, %.0f m from it)"), Night, *Id, Pen.HitM);
+			if (Line != S47CrosstalkLocal::PencilLogged) { S47CrosstalkLocal::PencilLogged = Line; UE_LOG(LogTemp, Display, TEXT("%s"), *Line); }
+		}
 		if (const FS47EventPlace* P = Id.IsEmpty() ? nullptr : EventPlaces->Find(Id)) { OutPlace = P->Id; OutX = P->X; OutZ = P->Z; return true; }
 		bOutNoPlace = true; // (nowhere on the land fits: no bearing rather than one that points nowhere)
 		return false;
@@ -2215,6 +2290,53 @@ bool S47Crosstalk::SelfTest(TArray<FString>& Lines)
 			Known += Mem == TEXT("land:playa") ? 1 : 0; Before += Plain == TEXT("land:playa") ? 1 : 0; ++Draws;
 		}
 		Check(bSame && Known > Before && Known >= Draws / 3 && Known < Draws, *FString::Printf(TEXT("FELT place memory: a land act prefers a place the player has come back to on two earlier nights (%d of %d draws, %d before), the same for the seed; one earlier night or no ledger: as before"), Known, Draws, Before));
+	}
+	// N-67 (s47.hive.ReadsMap): the pure choice, in named parts
+	{
+		FS47EventPlace A, B, Far; A.Id = TEXT("t:near"); A.X = 100.; A.Z = 0.; B.Id = TEXT("t:nearer"); B.X = 40.; B.Z = 30.; Far.Id = TEXT("t:far"); Far.X = 900.; Far.Z = 0.;
+		const TArray<const FS47EventPlace*> Fit{ &A, &B, &Far };
+		const FVector2D Mark(0., 0.);
+		int32 N3 = 0, N4 = 0;
+		for (int32 N = PencilFromNight; N <= 40 && (!N3 || !N4); ++N) { if (!N3 && WeekOf(N) == 3) N3 = N; if (!N4 && WeekOf(N) == 4) N4 = N; }
+		double M4 = -1.; int32 Draws3 = 0, Hit3 = 0;
+		for (int32 Sd = 1; Sd <= 40; ++Sd) { ++Draws3; Hit3 += PencilPlace(Fit, Mark, N3, N3, Sd) == TEXT("t:nearer") ? 1 : 0; }
+		bool bAlways4 = N4 > 0;
+		for (int32 Sd = 1; Sd <= 40 && N4 > 0; ++Sd) bAlways4 &= PencilPlace(Fit, Mark, N4, N4, Sd) == TEXT("t:nearer");
+		const FString Near4 = N4 > 0 ? PencilPlace(Fit, Mark, N4 - 1, N4, 7, &M4) : FString();
+		const bool bNearest = Near4 == TEXT("t:nearer") && FMath::Abs(M4 - 50.) < .01 && bAlways4;
+		const bool bWindow = N4 > 0 && PencilPlace(Fit, Mark, N4 - 2, N4, 7).IsEmpty() && PencilPlace(Fit, Mark, 0, N4, 7).IsEmpty() && PencilPlace(Fit, Mark, N4 + 1, N4, 7).IsEmpty();
+		const bool bBefore = PencilPlace(Fit, Mark, PencilFromNight - 1, PencilFromNight, 7).IsEmpty() && PencilPlace(Fit, Mark, 14, 14, 7).IsEmpty();
+		const bool bNone = N4 > 0 && PencilPlace(Fit, FVector2D(5000., 5000.), N4, N4, 7).IsEmpty() && PencilPlace(TArray<const FS47EventPlace*>(), Mark, N4, N4, 7).IsEmpty();
+		const bool bWeek3 = N3 > 0 && Hit3 == Draws3;
+		Check(bNearest, TEXT("N-67 pencil read: a place within 450 m of the newest mark is chosen, the nearest wins, week 4 always"));
+		Check(bWindow && bBefore && bNone, TEXT("N-67 pencil read: a mark older than last night, or before night 15, or with no fitting place within 450 m, gives nothing"));
+		Check(bWeek3, *FString::Printf(TEXT("N-67 pencil read: week 3 reads every draw (%d of %d)"), Hit3, Draws3));
+		// a needle-fix (auto) mark is night 0 and never read; a hand mark keeps the night
+		Check(FS47Places::MarkNightFor(true, 17) == 0 && FS47Places::MarkNightFor(false, 17) == 17, TEXT("N-67 pencil read: a needle-fix mark gets night 0 (ignored), a hand-placed one keeps its night"));
+		// the first land act stays the same whether or not one of them holds the night's lead place (the choice looks at times and slots only)
+		{
+			TArray<FS47HiveEmission> Em; FS47HiveEmission X1, X2, X3;
+			X1.Night = N4; X1.ActId = FName(TEXT("lead_act")); X1.ActClock = 9. * 3600.; X1.Slot = 0;
+			X2.Night = N4; X2.ActId = FName(TEXT("early_act")); X2.ActClock = 4. * 3600.; X2.Slot = 1;
+			X3.Night = N4; X3.ActId = FName(TEXT("late_act")); X3.ActClock = 12. * 3600.; X3.Slot = 2;
+			Em.Add(X1); Em.Add(X2); Em.Add(X3);
+			const int32 F0 = FirstLandEmission(Em, N4, [](FName) { return true; });
+			const int32 FLead = FirstLandEmission(Em, N4, [](FName A2) { return A2 != FName(TEXT("early_act")); }); // (the lead act left out: the next in time)
+			const int32 FOnly = FirstLandEmission(Em, N4, [](FName A2) { return A2 != FName(TEXT("early_act")); });
+			Check(F0 == 1 && FLead == 0 && FOnly == FLead && FirstLandEmission(Em, N4 + 1, [](FName) { return true; }) == INDEX_NONE, TEXT("N-67 pencil read: the night's first land act is by time then slot and leaves out the lead act"));
+		}
+		// the switch off: the land act's place is exactly as before for ten seeds and thirty nights
+		const FS47EventPlaces C(nullptr);
+		const TArray<FString> NoHeld;
+		const int32 WasReads = ForceReadsMap; ForceReadsMap = 0;
+		FPencil Pen; Pen.At = FVector2D(0., 0.); bool bOffSame = true;
+		for (int32 Sd = 1; Sd <= 10; ++Sd) for (int32 N = 1; N <= 30; ++N)
+		{
+			Pen.MarkNight = N;
+			bOffSame &= LandPlaceFor(C.All(), S47HiveCore::WLand, Sd, N, FName(TEXT("figure_near")), NoHeld, 0, 0, 0, nullptr, &Pen) == LandPlaceFor(C.All(), S47HiveCore::WLand, Sd, N, FName(TEXT("figure_near")), NoHeld);
+		}
+		ForceReadsMap = WasReads;
+		Check(bOffSame && Pen.HitM < 0., TEXT("N-67 pencil read: s47.hive.ReadsMap 0 gives the same land place for 10 seeds and 30 nights"));
 	}
 	// HORROR-CRIT3-20261203 (change 3, s47.hive.QuietToasts): no quest voice
 	{
