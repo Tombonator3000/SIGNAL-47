@@ -1105,6 +1105,7 @@ namespace S47UfoTropesLocal
  }
  bool BeginRetrace(US47Main* M,int32 Night,int32 Seed,const TArray<FRoutePt>& Route,bool bForced)
  {
+ if(!bForced&&FS47NightLog::DarkBefore(Night))return false; // N-76: no light on yesterday's route after a dark night
   FState& St=S();FRetrace& R=St.Retrace;
   if(!M||!M->Web||!M->Freeform||Route.Num()<4)return false;
   if(!R.Rig.IsValid())R.Rig=MakeShared<FS47StrangeLights>();

@@ -166,9 +166,10 @@ FString FS47NightLog::RemarkFor(const FNight& Nt)
 	for (const FString& Job : Nt.Work) bPoor |= Job.Contains(TEXT("will not read"));
 	if (bLost) return TEXT("There is time on this sheet nobody can account for. Check the station clock against WWVB at dusk, and again when you come in.");
 	if (bPoor) return TEXT("A recording that will not read is a night's work lost. Retune before you record, not after.");
-	// SEEN-OUTSIDE-20261205 (N-69): the sheet has the player's own light on it, at its minute: one dry written line (no voice); above the gear's
+	// DARK-NIGHT-20261205 (N-76): the miss line asks whether that was the player as well
 	for (const FLine& L : Nt.Lines)
-		if (L.Part == EPart::Seen && L.At.Len() == 5 && MissLineIs(L.Text)) return FString::Printf(TEXT("Something without a light on your sheet at %s. Was that you as well?"), *L.At); // DARK-NIGHT-20261205 (N-76)
+		if (L.Part == EPart::Seen && L.At.Len() == 5 && MissLineIs(L.Text)) return FString::Printf(TEXT("Something without a light on your sheet at %s. Was that you as well?"), *L.At);
+	// SEEN-OUTSIDE-20261205 (N-69): the sheet has the player's own light on it, at its minute: one dry written line (no voice); above the gear's
 	for (const FLine& L : Nt.Lines)
 		if (L.Part == EPart::Seen && L.At.Len() == 5 && SelfLine(L.Text)) return FString::Printf(TEXT("The light at %s was yours, I take it."), *L.At);
 	if (bGear) return TEXT("Whatever failed, put down what it was and the time it quit. Bring it to the CALIBRATION / REPAIR bench in the garage and test it there.");
@@ -270,8 +271,10 @@ void FS47NightLog::Begin(const S47J::FObj& Saved)
 		if (const S47J::FObj Dn = S47J::Obj(Tn, TEXT("dark")); Dn.IsValid() && Night > 0)
 		{
 			Dk.LitSec = S47J::Num(Dn, TEXT("lit")); Dk.OutSec = S47J::Num(Dn, TEXT("out")); Dk.DistM = S47J::Num(Dn, TEXT("dist")); Dk.Deg = S47J::Num(Dn, TEXT("deg"));
-			Dk.StopClock = S47J::Num(Dn, TEXT("clock")); Dk.StopSec = S47J::Num(Dn, TEXT("sec")); Dk.bWork = S47J::Int(Dn, TEXT("work")) != 0; Dk.bStop = S47J::Int(Dn, TEXT("stop")) != 0;
-			const bool bOk = FMath::IsFinite(Dk.LitSec) && FMath::IsFinite(Dk.OutSec) && FMath::IsFinite(Dk.DistM) && FMath::IsFinite(Dk.Deg) && FMath::IsFinite(Dk.StopClock) && FMath::IsFinite(Dk.StopSec) && Dk.LitSec >= 0 && Dk.OutSec >= 0 && Dk.DistM >= 0 && Dk.StopSec >= 0;
+			Dk.StopClock = S47J::Num(Dn, TEXT("clock")); Dk.StopSec = S47J::Num(Dn, TEXT("sec")); Dk.bWork = S47J::Int(Dn, TEXT("work")) != 0; Dk.bStop = S47J::Int(Dn, TEXT("stop")) != 0; Dk.bVoid = S47J::Int(Dn, TEXT("void")) != 0;
+			Dk.RunSec = S47J::Num(Dn, TEXT("rsec")); Dk.RunClock = S47J::Num(Dn, TEXT("rclock")); Dk.RunDeg = S47J::Num(Dn, TEXT("rdeg")); Dk.RunDist = S47J::Num(Dn, TEXT("rdist"));
+			Dk.FarDist = S47J::Num(Dn, TEXT("fdist")); Dk.FarDeg = S47J::Num(Dn, TEXT("fdeg")); Dk.FarClock = S47J::Num(Dn, TEXT("fclock"));
+			const bool bOk = FMath::IsFinite(Dk.LitSec) && FMath::IsFinite(Dk.OutSec) && FMath::IsFinite(Dk.DistM) && FMath::IsFinite(Dk.Deg) && FMath::IsFinite(Dk.StopClock) && FMath::IsFinite(Dk.StopSec) && FMath::IsFinite(Dk.RunSec) && FMath::IsFinite(Dk.RunClock) && FMath::IsFinite(Dk.RunDeg) && FMath::IsFinite(Dk.RunDist) && FMath::IsFinite(Dk.FarDist) && FMath::IsFinite(Dk.FarDeg) && FMath::IsFinite(Dk.FarClock) && Dk.LitSec >= 0 && Dk.OutSec >= 0 && Dk.DistM >= 0 && Dk.StopSec >= 0;
 			if (!bOk) Dk = FDarkNote();
 		}
 		if (Night <= 0) Lines.Reset();
@@ -333,11 +336,13 @@ S47J::FObj FS47NightLog::Save() const
 			S47J::Set(Sn, TEXT("clock"), Best.Clock); S47J::Set(Sn, TEXT("sec"), Best.Seconds); S47J::Set(Sn, TEXT("dist"), Best.DistM); S47J::Set(Sn, TEXT("deg"), Best.Deg); S47J::Set(Sn, TEXT("dark"), Best.bDark ? 1 : 0); S47J::Set(Sn, TEXT("place"), Best.Place);
 			S47J::Set(Tn, TEXT("seen"), Sn);
 		}
-		if ((Dk.OutSec > 0 || Dk.bWork || Dk.bStop) && !bDevDark)
+		if ((Dk.OutSec > 0 || Dk.bWork || Dk.bStop || Dk.bVoid) && !bDevDark)
 		{
 			auto Dn = S47J::New();
 			S47J::Set(Dn, TEXT("lit"), Dk.LitSec); S47J::Set(Dn, TEXT("out"), Dk.OutSec); S47J::Set(Dn, TEXT("dist"), Dk.DistM); S47J::Set(Dn, TEXT("deg"), Dk.Deg);
-			S47J::Set(Dn, TEXT("clock"), Dk.StopClock); S47J::Set(Dn, TEXT("sec"), Dk.StopSec); S47J::Set(Dn, TEXT("work"), Dk.bWork ? 1 : 0); S47J::Set(Dn, TEXT("stop"), Dk.bStop ? 1 : 0);
+			S47J::Set(Dn, TEXT("clock"), Dk.StopClock); S47J::Set(Dn, TEXT("sec"), Dk.StopSec); S47J::Set(Dn, TEXT("work"), Dk.bWork ? 1 : 0); S47J::Set(Dn, TEXT("void"), Dk.bVoid ? 1 : 0);
+			S47J::Set(Dn, TEXT("rsec"), Dk.RunSec); S47J::Set(Dn, TEXT("rclock"), Dk.RunClock); S47J::Set(Dn, TEXT("rdeg"), Dk.RunDeg); S47J::Set(Dn, TEXT("rdist"), Dk.RunDist);
+			S47J::Set(Dn, TEXT("fdist"), Dk.FarDist); S47J::Set(Dn, TEXT("fdeg"), Dk.FarDeg); S47J::Set(Dn, TEXT("fclock"), Dk.FarClock); S47J::Set(Dn, TEXT("stop"), Dk.bStop ? 1 : 0);
 			S47J::Set(Tn, TEXT("dark"), Dn);
 		}
 		S47J::Set(O, TEXT("tonight"), Tn);
@@ -651,34 +656,63 @@ FString FS47NightLog::MissLine(double Deg)
 
 bool FS47NightLog::MissLineIs(const FString& Text) { return Text.StartsWith(TEXT("Something on foot without a light")); }
 
-bool FS47NightLog::DarkBefore(int32 Nt) { return Nt > 1 && DarkOn() && S47UfoTropes::DarkNoted(Nt - 1); }
+bool FS47NightLog::DarkBefore(int32 Nt)
+{
+	if (Nt <= 1 || !DarkOn()) return false;
+	if (S47UfoTropes::DarkNoted(Nt - 1)) return true;
+	// at 06:00 the Hive may plan before CloseSeen has run: then the night's own count says it (the same test CloseSeen makes)
+	const FS47NightLog* L = Live();
+	return L && L->Night == Nt - 1 && L->DarkNow();
+}
 
-// Every step: on foot in the open 800 m or more from SARO after 22:00. Counts the seconds out, the seconds the flashlight burns in them, whether
-// the work lights ever did, and keeps the longest stand without a light (120 s or more, within 10 m).
+// Every step: on foot in the open (the areas N-69 uses, never inside) 800 m or more from SARO after 22:00. Counts the seconds out, the seconds the
+// flashlight burns in them, whether the work lights ever did, and whether the lamp was dead or missing (that voids the night). Keeps the longest stand
+// without a light (120 s or more, within 10 m), else the longest stretch without a light, else the point farthest out.
 void FS47NightLog::WatchDark(double Now)
 {
 	const double Dt = Now - DarkLast; DarkLast = Now;
-	if (Night < 15 || !DarkOn() || !M || !M->Night || !M->Night->Flashlight || !M->Freeform) { bDStand = bDBest = false; return; }
+	auto Out = [this]() { bDStand = bDBest = bRun = false; };
+	if (Night < 15 || !DarkOn() || !M || !M->Night || !M->Night->Flashlight || !M->Freeform) { Out(); return; }
 	const double Hour = (Now - (Night - 1) * 86400.0) / 3600.0;
-	if (Dt <= 0.0 || Dt > 120.0 || Hour < 22.0 || Hour >= 30.0) { bDStand = bDBest = false; return; }
+	if (Dt <= 0.0 || Dt > 120.0 || Hour < 22.0 || Hour >= 30.0) { Out(); return; }
 	double X = 0, Z = 0, H = 0; FString Area; bool bDrive = false;
-	if (!S47FieldMap::Me(M, X, Z, H, Area, bDrive)) { bDStand = bDBest = false; return; }
+	if (!S47FieldMap::Me(M, X, Z, H, Area, bDrive)) { Out(); return; }
 	const double Dist = FVector2D::Distance(FVector2D(X, Z), FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z));
-	if (Dist < 800.0) { bDStand = bDBest = false; return; }
+	if (Dist < 800.0) { Out(); return; }
 	if (M->Freeform->WorkLights && M->Freeform->WorkLights->Lit()) Dk.bWork = true;
-	if (bDrive) { bDStand = bDBest = false; return; }
+	const bool bOutdoors = Area == TEXT("road") || Area == TEXT("saro") || Area == TEXT("diner") || Area == TEXT("station01"); // as N-69: no stand inside a building
+	if (bDrive || !bOutdoors) { Out(); return; }
 	Dk.OutSec += Dt;
+	const double Deg = FS47Places::AzimuthOf(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z, X, Z);
+	if (Dist > Dk.FarDist) { Dk.FarDist = Dist; Dk.FarDeg = Deg; Dk.FarClock = Now; }
 	const FS47Flashlight& Fl = *M->Night->Flashlight;
-	if (Fl.bHave && Fl.bOn && !Fl.Dead()) { Dk.LitSec += Dt; bDStand = bDBest = false; return; }
+	if (!Fl.bHave || Fl.Dead()) Dk.bVoid = true; // no lamp or a dead battery out there: the dark was not kept, it was forced
+	if (Fl.bHave && Fl.bOn && !Fl.Dead()) { Dk.LitSec += Dt; bDStand = bDBest = bRun = false; return; }
+	if (!bRun) { bRun = true; RunX = X; RunZ = Z; RunSince = Now; RunBest = false; }
+	else if (Now - RunSince > Dk.RunSec) { Dk.RunSec = Now - RunSince; Dk.RunClock = RunSince; Dk.RunDist = FVector2D::Distance(FVector2D(RunX, RunZ), FVector2D(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z));
+		Dk.RunDeg = FS47Places::AzimuthOf(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z, RunX, RunZ); }
 	if (bDStand && FVector2D::Distance(FVector2D(X, Z), FVector2D(DsX, DsZ)) > 10.0) bDStand = bDBest = false;
 	if (!bDStand) { bDStand = true; bDBest = false; DsX = X; DsZ = Z; DsSince = Now; return; }
 	const double Secs = Now - DsSince;
 	if (Secs >= 120.0 && (!Dk.bStop || Secs > Dk.StopSec || bDBest))
 	{
-		Dk.bStop = true; Dk.StopClock = DsSince; Dk.StopSec = Secs; Dk.DistM = Dist;
-		Dk.Deg = FS47Places::AzimuthOf(S47Geo::SARO_IN_ROAD.X, S47Geo::SARO_IN_ROAD.Z, X, Z);
+		Dk.bStop = true; Dk.StopClock = DsSince; Dk.StopSec = Secs; Dk.DistM = Dist; Dk.Deg = Deg;
 		bDBest = true;
 	}
+}
+
+bool FS47NightLog::DarkPick(double& Clock, double& Deg, double& Dist) const
+{
+	if (Dk.bStop) { Clock = Dk.StopClock; Deg = Dk.Deg; Dist = Dk.DistM; return true; }
+	if (Dk.RunSec > 0.0) { Clock = Dk.RunClock; Deg = Dk.RunDeg; Dist = Dk.RunDist; return true; }
+	if (Dk.FarDist > 0.0) { Clock = Dk.FarClock; Deg = Dk.FarDeg; Dist = Dk.FarDist; return true; }
+	return false;
+}
+
+bool FS47NightLog::DarkNow() const
+{
+	double C = 0, D = 0, Ds = 0;
+	return Night > 0 && !bDevDark && !Dk.bVoid && DarkPick(C, D, Ds) && DarkDue(Night, Dk.LitSec, Dk.OutSec / 60.0, Ds, Dk.bWork) && !S47UfoTropes::Watched(Night);
 }
 
 bool FS47NightLog::SeenOutsideOn() { return S47NightLogLocal::CvSeen.GetValueOnAnyThread() != 0; }
@@ -728,19 +762,20 @@ void FS47NightLog::CloseSeen()
 	const bool bDev = bDevSeen;
 	// DARK-NIGHT-20261205 (N-76): a dark night has the miss line in place of the light line, and takes the night's Watched
 	bool bMissed = false;
-	if (Dk.bStop && Night > 0 && M && M->Freeform && DarkOn() && (bDevDark || (DarkDue(Night, Dk.LitSec, Dk.OutSec / 60.0, Dk.DistM, Dk.bWork) && !S47UfoTropes::Watched(Night))))
+	double MissClock = 0, MissDeg = 0, MissDist = 0;
+	if (Night > 0 && M && M->Freeform && DarkOn() && DarkPick(MissClock, MissDeg, MissDist) && (bDevDark || DarkNow()))
 	{
-		const FString At = OutsideClock(Dk.StopClock);
-		const FString Text = MissLine(Dk.Deg);
+		const FString At = OutsideClock(MissClock);
+		const FString Text = MissLine(MissDeg);
 		if (S47Script::LintText(Text).IsEmpty())
 		{
 			if (Lines.Num() >= 60) { const int32 Drop = Lines.FindLastByPredicate([](const FLine& L) { return L.Part == EPart::Seen && !SelfLine(L.Text); }); Lines.RemoveAt(Drop != INDEX_NONE ? Drop : Lines.Num() - 1); }
-			Add(Dk.StopClock, EPart::Seen, Text, At);
+			Add(MissClock, EPart::Seen, Text, At);
 			if (Lines.Num() && MissLineIs(Lines.Last().Text)) Lines.Last().Place = TEXT("place not noted");
 			bMissed = true;
 			if (!bDevDark) { S47UfoTropes::NoteWatched(Night, TEXT("night log: unseen")); S47UfoTropes::NoteDark(Night); }
 			UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player went unseen (night %d, lamp %d s, %d min out); lost at %s, %03d%s"), Night, FMath::RoundToInt(Dk.LitSec), FMath::RoundToInt(Dk.OutSec / 60.0), *At,
-				S47NightLogLocal::NoFortySeven(FMath::RoundToInt(Dk.Deg) % 360), bDevDark ? TEXT(" (F10)") : TEXT(""));
+				S47NightLogLocal::NoFortySeven(FMath::RoundToInt(MissDeg) % 360), bDevDark ? TEXT(" (F10)") : TEXT(""));
 		}
 	}
 	if (bMissed) Best = FSeenStop();
@@ -764,7 +799,7 @@ void FS47NightLog::CloseSeen()
 		}
 	}
 	Best = FSeenStop(); bStand = bStandBest = bDevSeen = false;
-	Dk = FDarkNote(); bDStand = bDBest = bDevDark = false;
+	Dk = FDarkNote(); bDStand = bDBest = bRun = bDevDark = false;
 }
 
 bool FS47NightLog::DevTypeMissed()
@@ -1122,6 +1157,17 @@ bool FS47NightLog::SelfTest(TArray<FString>& Lines)
 			A.bDevDark = true; FS47NightLog C(nullptr); C.Begin(S47J::Read(S47J::Write(A.Save())));
 			S47UfoTropes::FRouteBook Bk, Back; Bk.Dark.Add(16); Bk.Dark.Add(21); Back.Load(Bk.Save());
 			Check(bKeptD && !C.Dk.bStop && Back.Dark.Num() == 2 && Back.Dark.Contains(16) && Back.Dark.Contains(21) && !Back.Dark.Contains(17), TEXT("N-76 part 4: the night's count survives a Continue (a F10 stand does not), and the dark nights are kept with the route book"));
+		}
+		{
+			FS47NightLog A(nullptr); A.Night = 16;
+			double C = 0, Dg = 0, Ds = 0;
+			const bool bNone = !A.DarkPick(C, Dg, Ds);
+			A.Dk.FarDist = 1500; A.Dk.FarDeg = 90; A.Dk.FarClock = 5; const bool bFar = A.DarkPick(C, Dg, Ds) && Ds == 1500 && C == 5;
+			A.Dk.RunSec = 600; A.Dk.RunClock = 9; A.Dk.RunDeg = 10; A.Dk.RunDist = 900; const bool bRunPick = A.DarkPick(C, Dg, Ds) && C == 9 && Ds == 900;
+			A.Dk.bStop = true; A.Dk.StopClock = 7; A.Dk.Deg = 20; A.Dk.DistM = 1000; const bool bStandPick = A.DarkPick(C, Dg, Ds) && C == 7 && Ds == 1000;
+			A.Dk.bVoid = true; A.Dk.bStop = true; A.Dk.OutSec = 3000;
+			FS47NightLog B(nullptr); B.Begin(S47J::Read(S47J::Write(A.Save())));
+			Check(bNone && bFar && bRunPick && bStandPick && B.Dk.bVoid && B.Dk.RunSec == 600 && B.Dk.FarDist == 1500 && !A.DarkNow(), TEXT("N-76 part 6: no stand still gives the longest stretch without a light, else the farthest point; a dead lamp voids the night; all of it survives a Continue"));
 		}
 		const int32 WasD = S47NightLogLocal::CvDark.GetValueOnAnyThread();
 		S47NightLogLocal::CvDark.AsVariable()->Set(0, ECVF_SetByCode);

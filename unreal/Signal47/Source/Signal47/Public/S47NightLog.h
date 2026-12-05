@@ -15,7 +15,9 @@ class SWidget;
 class FS47NightLog
 {
 public:
- explicit FS47NightLog(US47Main* Main):M(Main){}
+ explicit FS47NightLog(US47Main* Main):M(Main){if(Main)Live()=this;}
+ ~FS47NightLog(){if(Live()==this)Live()=nullptr;}
+ static FS47NightLog*& Live(){static FS47NightLog* P=nullptr;return P;} // the session's own, for DarkBefore
  void Begin(const S47J::FObj& Saved);
  void Stop(){}
  void Step(double Dt);
@@ -143,10 +145,13 @@ private:
  FSeenStop Best;
  bool bStand=false,bStandBest=false,bDevSeen=false;
  // DARK-NIGHT-20261205: tonight's count out on foot (saved under "dark"), and the stand without a light that is being made (not saved)
- struct FDarkNote{double LitSec=0,OutSec=0,DistM=0,Deg=0,StopClock=0,StopSec=0;bool bWork=false,bStop=false;};
+ struct FDarkNote{double LitSec=0,OutSec=0,DistM=0,Deg=0,StopClock=0,StopSec=0;bool bWork=false,bStop=false,bVoid=false;
+  double RunSec=0,RunClock=0,RunDeg=0,RunDist=0,FarDist=0,FarDeg=0,FarClock=0;}; // Run: the longest stretch without a light; Far: the point farthest out
  FDarkNote Dk;
  bool bDStand=false,bDBest=false,bDevDark=false;
- double DsX=0,DsZ=0,DsSince=0,DarkLast=0;
+ double DsX=0,DsZ=0,DsSince=0,DarkLast=0,RunX=0,RunZ=0,RunSince=0,RunBest=0;bool bRun=false;
+ bool DarkPick(double& Clock,double& Deg,double& Dist) const; // the miss minute: the stand, else the longest stretch without a light, else the farthest point
+ bool DarkNow() const; // tonight, as it stands: a dark night (the same test CloseSeen makes at 06:00; used before it has run)
  void WatchDark(double Now);
  double StandX=0,StandZ=0,StandSince=0,StandLast=0;
  void WatchOutside(double Now);

@@ -1118,7 +1118,8 @@ bool FS47FreeformSession::CrosstalkActPlace(FName Act, int32 Night, FString& Out
 		S47Crosstalk::FPencil Pen; bool bPen = false;
 		// N-76 (s47.log.DarkNight): after a dark night the Hive has no pencil mark and no place memory to read: the plain draw, as in the old plan
 		const bool bDarkBefore = FS47NightLog::DarkBefore(Night);
-		if (bDarkBefore) UE_LOG(LogTemp, Display, TEXT("S47: dark night before (night %d): the land place for %s is drawn plain, no pencil and no place memory"), Night, *Act.ToString());
+		static int32 DarkLogged = 0;
+		if (bDarkBefore && DarkLogged != Night) { DarkLogged = Night; UE_LOG(LogTemp, Display, TEXT("S47: dark night before (night %d): the land place for %s is drawn plain, no pencil and no place memory"), Night, *Act.ToString()); }
 		if (S47Crosstalk::ReadsMapOn() && Night >= S47Crosstalk::PencilFromNight)
 		{
 			const FS47Happenings::FLead& Ld = H.Lead();
