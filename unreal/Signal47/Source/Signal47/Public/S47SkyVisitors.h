@@ -275,6 +275,10 @@ private:
  int32 ReturnedNight=0; // AGENDA2-20261124: the night the lights came back on (StepFormation: 36, 64, ...), once a night
  // AGENDA-LEAVE-20261125: both saved ("agendaLeft", "agendaBack") so each show is once a save; the receiver's burst once a show
  bool bShowBurst=false;
+ // N-79 (s47.tension.LeaveYours): the leaving's bearing, chosen at the first use and kept (saved "leaveDeg"; -1 none yet), so that Continue and
+ // the coming back (night 36) go the same way. LeaveBearingNow reads the cvar and the follow log; StartAgendaShow and the finale use it.
+ double LeaveDeg=-1.;
+ double LeaveBearingNow(bool bFreeze=true); // bFreeze false (F10): chosen the same way but not kept
  int32 PlainLeftNight=0,PlainReturnedNight=0; // s47.alien.AgendaLeaveShow 0: AGENDA2-20261124's plain passes, once a session, not saved
  // AGENDA2-EYES-AWAY-20261124: one of the low lights seen away from SARO (S47AlienAgenda::EyesAwayNight), on the first of the nine points.
  // Saved: the night one was last shown and the night one is owed to ("eyesShown", "eyesOwed"); the sighting itself is not.

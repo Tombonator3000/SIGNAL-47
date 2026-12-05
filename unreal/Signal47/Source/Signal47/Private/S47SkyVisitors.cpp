@@ -697,6 +697,13 @@ void FS47SkyVisitors::BeginFreeform(const S47J::FObj& Saved)
  Away=FAway();Away.ShownNight=S47J::Int(Saved,TEXT("eyesShown"));Away.OwedNight=S47J::Int(Saved,TEXT("eyesOwed")); // (AGENDA2-EYES-AWAY-20261124)
  // AGENDA-LEAVE-20261125: the nights the crew was seen leave and come back, so each is once a save (an old save: neither, 0)
  LeftNight=FMath::Max(0,S47J::Int(Saved,TEXT("agendaLeft")));ReturnedNight=FMath::Max(0,S47J::Int(Saved,TEXT("agendaBack")));bShowBurst=false;
+ // N-79: the follow log and the bearing frozen at the first leaving (an old save has neither: no follows, 305 as before)
+ {
+  TArray<S47AlienAgenda::FFollow> Fs;const TArray<double> Ns=S47J::Nums(Saved,TEXT("follows"));const TArray<FString> Ps=S47J::Strs(Saved,TEXT("followPlaces"));
+  for(int32 I=0;I+3<Ns.Num();I+=4){S47AlienAgenda::FFollow F;F.Night=FMath::Clamp(int32(Ns[I]),1,36500);F.Clock=Ns[I+1];F.Deg=Ns[I+2];F.DistM=Ns[I+3];F.Place=Ps.IsValidIndex(I/4)?Ps[I/4]:FString();Fs.Add(F);}
+  S47AlienAgenda::SetFollows(Fs);
+  const double D=S47J::Num(Saved,TEXT("leaveDeg"),-1.);LeaveDeg=D>=0.&&D<360.?D:-1.;
+ }
 }
 S47J::FObj FS47SkyVisitors::SaveFreeform()const
 {
@@ -705,6 +712,13 @@ S47J::FObj FS47SkyVisitors::SaveFreeform()const
  if(Away.OwedNight>0)S47J::Set(O,TEXT("eyesOwed"),Away.OwedNight);
  if(LeftNight>0)S47J::Set(O,TEXT("agendaLeft"),LeftNight);
  if(ReturnedNight>0)S47J::Set(O,TEXT("agendaBack"),ReturnedNight);
+ if(LeaveDeg>=0.)S47J::Set(O,TEXT("leaveDeg"),LeaveDeg);
+ if(S47AlienAgenda::Follows().Num())
+ {
+  TArray<double> Ns;TArray<FString> Ps;
+  for(const S47AlienAgenda::FFollow& F:S47AlienAgenda::Follows()){Ns.Add(F.Night);Ns.Add(F.Clock);Ns.Add(F.Deg);Ns.Add(F.DistM);Ps.Add(F.Place);}
+  S47J::Set(O,TEXT("follows"),Ns);S47J::Set(O,TEXT("followPlaces"),Ps);
+ }
  return O;
 }
 void FS47SkyVisitors::StopFreeform()
@@ -1239,6 +1253,17 @@ bool FS47SkyVisitors::DevFormation(ES47SkyForm InForm, int32 Pace, double InLate
  UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: sky formation %s, developer, %s%s, %d lights, in %s"), FS47SkyFormationState::Name(InForm), Formation.bFast ? TEXT("fast") : TEXT("slow"), Formation.bVanish ? TEXT(", goes out") : TEXT(""), Formation.Lights, *Area);
  return true;
 }
+// N-79: the leaving's bearing. With s47.tension.LeaveYours 0 or fewer than three follows on record it is the fixed 305 (and nothing is
+// frozen, so a later follow can still count); otherwise the place they followed most, kept from the first use on.
+double FS47SkyVisitors::LeaveBearingNow(bool bFreeze)
+{
+ if (!S47Tension::LeaveYoursOn()) return S47AlienAgenda::LeaveBearing;
+ if (LeaveDeg >= 0.) return LeaveDeg;
+ const TArray<S47AlienAgenda::FFollow>& Fs = S47AlienAgenda::Follows();
+ const double Deg = S47AlienAgenda::LeaveBearingFor(Fs, S47AlienAgenda::LeaveBearing);
+ if (bFreeze && Fs.Num() >= S47AlienAgenda::LeaveMinFollows) LeaveDeg = Deg;
+ return Deg;
+}
 bool FS47SkyVisitors::StartAgendaShow(int32 InShow, bool bDev, FVector* OutAim)
 {
  if (InShow < 1 || InShow > 2 || !M || !M->World || !M->Player || !M->Web || M->Mode != US47Main::EMode::Play) return false;
@@ -1249,10 +1274,11 @@ bool FS47SkyVisitors::StartAgendaShow(int32 InShow, bool bDev, FVector* OutAim)
  ClearPreview();
  double X = 0, Z = 0; S47OpenLand::RoadOf(TEXT("saro"), 9, 0, X, Z);
  const double Y = S47FarmWorld::FloorRoad(X, Z) + FS47SkyFormationState::ShowUp;
- Formation.StartShow(InShow, X, Y, Z, S47AlienAgenda::LeaveBearing);
+ const double Brg = LeaveBearingNow(!bDev); // (F10 never freezes the real leaving's bearing)
+ Formation.StartShow(InShow, X, Y, Z, Brg);
  bShowBurst = false;
  if (OutAim) *OutAim = WorldPosition(Formation.ShowAt(InShow, 0, Formation.Lights, InShow == 1 ? FS47SkyFormationState::LeaveGathered : FS47SkyFormationState::BackWinked + 20., X, Y, Z, Formation.Heading), Area);
- UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda show: the lights %s over the array, bearing %03.0f, %d lights, in %s%s"), InShow == 1 ? TEXT("leave") : TEXT("come back"), S47AlienAgenda::LeaveBearing, Formation.Lights, *Area, bDev ? TEXT(" (developer)") : TEXT(""));
+ UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: agenda show: the lights %s over the array, bearing %03d, %d lights, in %s%s"), InShow == 1 ? TEXT("leave") : TEXT("come back"), S47AlienAgenda::NoFortySevenDeg(Brg), Formation.Lights, *Area, bDev ? TEXT(" (developer)") : TEXT(""));
  return true;
 }
 void FS47SkyVisitors::DevFormationStop()
@@ -1467,9 +1493,11 @@ void FS47SkyVisitors::StepFormation(double Dt)
      Session->SetPowerFault(true);
      // (review 1 Dec: the county gives it back as after the sky cut, at dawn at the latest; a fault that was out already keeps its own)
      if (bCut) Session->SetPowerFaultUntil(S47Tension::FinalePowerBack(Session->Clock()));
-     M->Web->PointDishes(S47AlienAgenda::LeaveBearing, 30., 6.);
-     UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale at %.2f h, player %s; the power %s, the array turns by itself to %03.0f, hang +%.0f s"), Night, H,
-      bAtSaroOut ? TEXT("out at SARO") : *FString::Printf(TEXT("in %s"), *M->World->Area), bCut ? TEXT("goes") : TEXT("was out already"), S47AlienAgenda::LeaveBearing, Formation.ShowHold);
+     const double LeaveDegNow = LeaveBearingNow(); // (N-79: frozen by StartAgendaShow just above)
+     M->Web->PointDishes(LeaveDegNow, 30., 6.);
+     UE_LOG(LogS47SkyVisitors, Display, TEXT("S47: tension night %d: finale at %.2f h, player %s; the power %s, the array turns by itself to %03d%s, hang +%.0f s"), Night, H,
+      bAtSaroOut ? TEXT("out at SARO") : *FString::Printf(TEXT("in %s"), *M->World->Area), bCut ? TEXT("goes") : TEXT("was out already"), S47AlienAgenda::NoFortySevenDeg(LeaveDegNow),
+      LeaveDeg >= 0. ? *FString::Printf(TEXT(" (the place they followed most, %d follows)"), S47AlienAgenda::Follows().Num()) : TEXT(""), Formation.ShowHold);
     }
    }
   }
@@ -2062,6 +2090,35 @@ bool FS47SkyVisitors::SelfTest(TArray<FString>& Lines)
   Check(bOut && bIn && bGathered && bLevels && bLeave && bDone && bBack && bPlain && bHold && UpYard > 20. && UpYard < 35. && UpFar < 6.,
    *FString::Printf(TEXT("the crew's leaving: gathered over the array %.0f degrees up, a fast line out on %03.0f in %.0f s winking out from the front %.1f degrees up; the coming back the other way, a slow V in %.0f s; nothing of either kept in the save"),
     UpYard, S47AlienAgenda::LeaveBearing, AgF::ShowLeaveSeconds, UpFar, AgF::ShowBackSeconds));
+ }
+ // N-79 (s47.tension.LeaveYours): the leaving goes out over the place they followed most
+ {
+  namespace AgA = S47AlienAgenda; using AgF = FS47SkyFormationState;
+  const auto MkF = [](int32 N, double Deg, const TCHAR* Place) { AgA::FFollow E; E.Night = N; E.Clock = N * 86400. + 80000.; E.Deg = Deg; E.DistM = 3200.; E.Place = Place; return E; };
+  TArray<AgA::FFollow> Three; Three.Add(MkF(16, 254., TEXT("windmill"))); Three.Add(MkF(17, 253.6, TEXT("windmill"))); Three.Add(MkF(20, 90., TEXT("tank")));
+  TArray<AgA::FFollow> Two; Two.Add(MkF(16, 254., TEXT("windmill"))); Two.Add(MkF(17, 254., TEXT("windmill")));
+  TArray<AgA::FFollow> Tie; Tie.Add(MkF(16, 90., TEXT("tank"))); Tie.Add(MkF(17, 254., TEXT("windmill"))); Tie.Add(MkF(18, 90., TEXT("tank"))); Tie.Add(MkF(19, 120., TEXT("windmill")));
+  TArray<AgA::FFollow> Bare; Bare.Add(MkF(16, 47.2, TEXT(""))); Bare.Add(MkF(17, 46.9, TEXT(""))); Bare.Add(MkF(18, 47.4, TEXT("")));
+  const bool bPure = AgA::LeaveBearingFor(Three, 305.) == 254. && AgA::LeaveBearingFor(Two, 305.) == 305. && AgA::LeaveBearingFor(TArray<AgA::FFollow>(), 305.) == 305.
+   && AgA::LeaveBearingFor(Tie, 305.) == 120. // two each: the newest place's newest entry
+   && AgA::LeaveBearingFor(Bare, 305.) == 48.; // no place names: grouped by sector; 47 written 48
+  bool bNo47 = true;
+  for (int32 D = 0; D < 360; ++D) { const int32 Q = AgA::NoFortySevenDeg(D); bNo47 &= Q % 100 != 47 && Q >= 0 && Q < 360 && (D % 100 == 47 ? Q == D + 1 : Q == D); }
+  bNo47 &= AgA::NoFortySevenDeg(47.) == 48 && AgA::NoFortySevenDeg(147.4) == 148 && AgA::NoFortySevenDeg(247.) == 248 && AgA::NoFortySevenDeg(347.) == 348 && AgA::NoFortySevenDeg(-13.) == 347 + 1 && AgA::NoFortySevenDeg(359.6) == 0;
+  // the kept log: oldest dropped past FollowMax, and set back whole (Continue)
+  const TArray<AgA::FFollow> WasLog = AgA::Follows();
+  AgA::SetFollows(TArray<AgA::FFollow>());
+  for (int32 N = 1; N <= AgA::FollowMax + 5; ++N) AgA::NoteFollow(N, N, 10., 1000., TEXT("x"));
+  const bool bKept = AgA::Follows().Num() == AgA::FollowMax && AgA::Follows()[0].Night == 6;
+  AgA::SetFollows(Three); const bool bBack = AgA::Follows().Num() == 3 && AgA::LeaveBearingFor(AgA::Follows(), 305.) == 254.;
+  AgA::SetFollows(WasLog);
+  // the show goes out over 254, within 3 degrees, as the fixed one does over 305
+  const double Hd = AgF::HeadingOf(254.);
+  const auto Brg = [&](const FVector& P) { const double X = P.X, Zs = P.Z; return FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(X, -Zs)) + 360., 360.); };
+  bool bShow = true;
+  for (int32 L = 0; L < 6; ++L) bShow &= FMath::Abs(Brg(AgF::ShowAt(1, L, 6, AgF::ShowLeaveSeconds - 1., 33., 1200., -300., Hd) - FVector(33., 1200., -300.)) - 254.) < 3.;
+  Check(bPure && bNo47 && bKept && bBack, TEXT("the leaving's bearing (N-79): three follows at a place on 254 give 254, two give 305, a tie the newest place, none 305; 47 is never shown (047, 147, 247, 347 become 048 and so on); the log keeps 60 and is set back whole"));
+  Check(bShow, TEXT("the leaving show over a followed place goes out within 3 degrees of 254 (the fixed one over 305 is checked above)"));
  }
  Good &= S47SelfTurnSign::SelfTest(Lines); // SELF-TURN-SIGN-20261124
  return Good;

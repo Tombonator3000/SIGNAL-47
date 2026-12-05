@@ -778,6 +778,25 @@ void FS47DevFreeform::AddSites(FS47DevEvents& E)
    });
   });
  }
+ // N-79 (s47.tension.LeaveYours): the leaving over the place they followed most. Four made-up follows at one place on 254 stand in for the log for this
+ // one show (the real log is set back after, nothing frozen); the log line says "bearing 254". 0 on the cvar: 305.
+ E.AddFreeform(TEXT("Sky"),TEXT("Crew leaves over your place (N-79)"),TEXT("night 30, 01:30, the yard: as the leaving above, but out over the place they followed you most (here a made-up one on 254); s47.tension.LeaveYours"),[this]
+ {
+  FStage Stage;Stage.Day=S47AlienAgenda::LastNight;Stage.From=1.5;Stage.To=5.5;Stage.Area=TEXT("saro");
+  Stage.Where=[]{return Yard();};
+  Go(Stage,[this]
+  {
+   const TArray<S47AlienAgenda::FFollow> Was=S47AlienAgenda::Follows();
+   TArray<S47AlienAgenda::FFollow> Fake;
+   for(int32 I=0;I<4;++I){S47AlienAgenda::FFollow F;F.Night=16+I;F.Clock=(16+I)*86400.+80000.;F.Deg=254.;F.DistM=3200.;F.Place=TEXT("the place");Fake.Add(F);}
+   S47AlienAgenda::SetFollows(Fake);
+   FVector Aim;const bool bOk=M->SkyVisitors&&M->SkyVisitors->StartAgendaShow(1,true,&Aim);
+   S47AlienAgenda::SetFollows(Was);
+   if(!bOk){Tell(false,TEXT("Only at SARO or on the road in Freeform."));return;}
+   AimAt(Aim);
+   Tell(true,S47Tension::LeaveYoursOn()?TEXT("The lights gather and go out over 254, the place they followed most. Look along the line."):TEXT("s47.tension.LeaveYours is 0: they go out over 305, as before."),8);
+  });
+ });
  // FX-LIFT-SKY-20261125: the before and after for pictures; run one of the above, then flip this while it is up (nothing kept)
  E.AddFreeform(TEXT("Sky"),TEXT("FX lift: sky glow on / off (s47.fx.SkyGlow)"),TEXT("anywhere; flips the Niagara glow on every sky and formation light (1 the lift, 0 the sprites alone, as before)"),[this]
  {

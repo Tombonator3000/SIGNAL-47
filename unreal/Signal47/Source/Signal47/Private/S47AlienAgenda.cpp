@@ -860,3 +860,41 @@ bool S47AlienAgenda::SelfTest(TArray<FString>& Lines)
  FMemory::Memcpy(AnsweredNights,WasAnswered,sizeof(WasAnswered));AnsweredNext=WasAnsweredNext;
  return OK;
 }
+
+// ---- N-79: they leave over the place they followed you most ----
+namespace S47AlienAgenda
+{
+ static TArray<FFollow> GFollows;
+ static FString FollowKey(const FFollow& F){return F.Place.IsEmpty()?FString::Printf(TEXT("#%d"),FMath::FloorToInt(FMath::Fmod(FMath::Fmod(F.Deg,360.)+360.,360.)/30.)):F.Place;}
+ static bool Newer(const FFollow& A,const FFollow& B){return A.Night!=B.Night?A.Night>B.Night:A.Clock>B.Clock;}
+ int32 NoFortySevenDeg(double Deg)
+ {
+  const int32 N=FMath::RoundToInt(FMath::Fmod(FMath::Fmod(Deg,360.)+360.,360.))%360;
+  return N%100==47?N+1:N;
+ }
+ int32 FollowCountAt(const TArray<FFollow>& In,int32& OutNewest)
+ {
+  int32 Best=0;OutNewest=-1;
+  for(int32 I=0;I<In.Num();++I)
+  {
+   const FString K=FollowKey(In[I]);int32 C=0,Nw=I;
+   for(int32 J=0;J<In.Num();++J)if(FollowKey(In[J])==K){++C;if(Newer(In[J],In[Nw]))Nw=J;}
+   if(C>Best||(C==Best&&OutNewest>=0&&Newer(In[Nw],In[OutNewest]))){Best=C;OutNewest=Nw;}
+  }
+  return Best;
+ }
+ double LeaveBearingFor(const TArray<FFollow>& In,double Fallback)
+ {
+  if(In.Num()<LeaveMinFollows)return Fallback;
+  int32 Nw=-1;if(FollowCountAt(In,Nw)<1||Nw<0)return Fallback;
+  return NoFortySevenDeg(In[Nw].Deg);
+ }
+ void NoteFollow(int32 Night,double Clock,double Deg,double DistM,const FString& Place)
+ {
+  if(Night<=0)return;
+  FFollow F;F.Night=Night;F.Clock=Clock;F.Deg=Deg;F.DistM=DistM;F.Place=Place;GFollows.Add(F);
+  while(GFollows.Num()>FollowMax)GFollows.RemoveAt(0);
+ }
+ const TArray<FFollow>& Follows(){return GFollows;}
+ void SetFollows(const TArray<FFollow>& In){GFollows=In;while(GFollows.Num()>FollowMax)GFollows.RemoveAt(0);}
+}

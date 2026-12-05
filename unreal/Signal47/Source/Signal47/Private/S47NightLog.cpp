@@ -8,6 +8,7 @@
 #include "S47Flashlight.h"
 #include "S47Geo.h"
 #include "S47UfoTropes.h"
+#include "S47AlienAgenda.h"
 #include "SS47FieldMap.h"
 #include "S47Flow.h"
 #include "S47Freeform.h"
@@ -672,7 +673,7 @@ void FS47NightLog::CloseSeen()
 				if (Lines.Num() >= 60) { const int32 Drop = Lines.FindLastByPredicate([](const FLine& L) { return L.Part == EPart::Seen && !SelfLine(L.Text); }); Lines.RemoveAt(Drop != INDEX_NONE ? Drop : Lines.Num() - 1); }
 				Add(Best.Clock, EPart::Seen, Text, At);
 				if (Lines.Num() && SelfLine(Lines.Last().Text)) Lines.Last().Place = Best.Place.IsEmpty() ? FString(TEXT("place not noted")) : Best.Place;
-				if (!bDev) S47UfoTropes::NoteWatched(Night, TEXT("night log: seen from outside"));
+				if (!bDev) { S47UfoTropes::NoteWatched(Night, TEXT("night log: seen from outside")); S47AlienAgenda::NoteFollow(Night, Best.Clock, Best.Deg, Best.DistM, Best.Place); } // N-79: counted for the leaving bearing
 				UE_LOG(LogS47NightLog, Display, TEXT("S47: night log: the player on the sheet as a sighting (night %d, %s, %d min, %.1f km %03d)"), Night, *At, FMath::RoundToInt(Best.Seconds / 60.0), Best.DistM / 1000.0,
 					S47NightLogLocal::NoFortySeven(FMath::RoundToInt(Best.Deg) % 360));
 			}
