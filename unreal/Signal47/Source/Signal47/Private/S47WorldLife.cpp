@@ -842,6 +842,11 @@ void US47WorldLife::PassageStep(double Dt)
 	Sky->SetPassageTime(Visible ? PassageSeconds : -1, PassageDone());
 }
 
+// N51-CLOUD-NIGHT-20261205 (S47Clouds.cpp; declared here, not in S47Web.h, whose generated header counts its lines): the set or rising sun's
+// glow on the clouds, 0..1, held off at night with bNightGate (s47.clouds.NightGlowFix); the clouds' moon light at full night against the old 0.3.
+float S47CloudGlowAt(const FVector& SunDirection, float Daylight, float Evening, float Sun, bool bNightGate);
+float S47CloudMoonPhase(float SkyMoon, float Daylight, float Evening, bool bOn);
+
 bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 {
 	bool bOk = true;
@@ -924,6 +929,72 @@ bool US47WorldLife::SelfTest(TArray<FString>& Lines)
 	EveningSky.SetClock(5 * 3600 + 29 * 60, 2.0);
 	Check(EveningSky.Evening == 0 && EveningSky.Sun == 1 && FMath::IsNearlyEqual(EveningSky.SunDir.Y, FMath::Sin(FMath::DegreesToRadians(2.0)), 1e-12),
 		TEXT("evening sky: finale sun elevation override retained"));
+	{
+		// N51-CLOUD-NIGHT-20261205 (s47.sky.NightSunFix, s47.clouds.NightGlowFix): the night's sun stays well under the horizon, the
+		// clouds get no false sunset at 22:30, and every minute outside 19:07-24:00 (the dawn, the day, the dusk) is exactly as before.
+		IConsoleVariable* SunFix = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.sky.NightSunFix"));
+		// (what it was, value and who set it, given back after)
+		const FString SunFixWas = SunFix ? SunFix->GetString() : FString();
+		const uint32 SunFixSetBy = SunFix ? uint32(SunFix->GetFlags()) & uint32(ECVF_SetByMask) : 0u;
+		const auto GiveBack = [SunFix, SunFixWas, SunFixSetBy]
+		{
+			if (!SunFix) return;
+			SunFix->Set(*SunFixWas, ECVF_SetByConsole);
+			SunFix->SetFlags(EConsoleVariableFlags((uint32(SunFix->GetFlags()) & ~uint32(ECVF_SetByMask)) | SunFixSetBy));
+		};
+		auto Elev = [](const FS47Sky& K) { return FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(K.SunDir.Y, -1.0, 1.0))); };
+		FS47Sky New, Old;
+		bool bSame = true; FString FirstDiff;
+		double Highest = -90; int32 HighestAt = -1;
+		for (int32 Minute = 0; Minute < 24 * 60; ++Minute)
+		{
+			if (SunFix) SunFix->Set(1, ECVF_SetByConsole);
+			New.SetClock(Minute * 60.0);
+			if (SunFix) SunFix->Set(0, ECVF_SetByConsole);
+			Old.SetClock(Minute * 60.0);
+			// the night, 22:00 to 04:30: under -10 degrees
+			if ((Minute >= 22 * 60 || Minute <= 4 * 60 + 30) && Elev(New) > Highest) { Highest = Elev(New); HighestAt = Minute; }
+			if (Minute < 19 * 60 + 7)
+			{
+				const bool bEq = New.SunDir == Old.SunDir && New.Sun == Old.Sun && New.Daylight() == Old.Daylight() && New.SunElevNow == Old.SunElevNow
+					&& New.Twilight == Old.Twilight && New.FogColor == Old.FogColor && New.StarDimming() == Old.StarDimming();
+				if (!bEq && FirstDiff.IsEmpty()) FirstDiff = FString::Printf(TEXT("first at %02d:%02d"), Minute / 60, Minute % 60);
+				bSame &= bEq;
+			}
+		}
+		GiveBack();
+		Check(Highest < -10.0, FString::Printf(TEXT("night sun: under -10 degrees all night, 22:00 to 04:30 (highest %.1f at %02d:%02d)"), Highest, HighestAt / 60, HighestAt % 60));
+		Check(bSame, FString::Printf(TEXT("night sun: the dawn (05:26 on), the day and the dusk (18:27-19:07) are exactly as with s47.sky.NightSunFix 0%s%s"), FirstDiff.IsEmpty() ? TEXT("") : TEXT(": "), *FirstDiff));
+		// the clouds' glow at 22:30: none with both fixes and with either alone; as before (both 0) the false sunset, logged
+		const auto GlowAt2230 = [SunFix](int32 SunFixOn, bool bGate)
+		{
+			if (SunFix) SunFix->Set(SunFixOn, ECVF_SetByConsole);
+			FS47Sky G; G.SetClock(22 * 3600 + 30 * 60);
+			return S47CloudGlowAt(G.SunDir, float(G.Daylight()), float(G.Evening), float(G.Sun), bGate);
+		};
+		const float GlowNew = GlowAt2230(1, true), GlowGateOnly = GlowAt2230(0, true), GlowSunFixOnly = GlowAt2230(1, false), GlowOld = GlowAt2230(0, false);
+		GiveBack();
+		FS47Sky K;
+		bool bEnds = true;
+		for (const double At : { 18 * 3600 + 27 * 60.0, 18 * 3600 + 40 * 60.0, 19 * 3600 + 0.0, 19 * 3600 + 6 * 60.0, 5 * 3600 + 15 * 60.0, 5 * 3600 + 26 * 60.0, 5 * 3600 + 40 * 60.0 })
+		{
+			K.SetClock(At);
+			bEnds &= S47CloudGlowAt(K.SunDir, float(K.Daylight()), float(K.Evening), float(K.Sun), true) == S47CloudGlowAt(K.SunDir, float(K.Daylight()), float(K.Evening), float(K.Sun), false);
+		}
+		UE_LOG(LogS47Life, Display, TEXT("S47: night clouds self test: glow at 22:30 %.3f (both fixes), %.3f (s47.sky.NightSunFix alone), %.3f (as before); night sun highest %.1f"),
+			GlowNew, GlowSunFixOnly, GlowOld, Highest);
+		Check(GlowNew == 0.f && GlowGateOnly == 0.f && GlowSunFixOnly == 0.f, FString::Printf(TEXT("night clouds: no set-sun glow at 22:30, either fix alone holds it off (as before %.2f)"), GlowOld));
+		Check(bEnds, TEXT("night clouds: the glow at the dusk (18:27-19:06) and the dawn (05:15-05:40) is the same with s47.clouds.NightGlowFix 0 and 1"));
+		// the clouds' moon at full night: a half moon as before, none with no moon, a full one brighter; the evening and the day as before
+		const float NoMoon = S47Weather::MoonLight(S47Weather::FMoon{ 0, 0, 0, -30 }), FullHigh = S47Weather::MoonLight(S47Weather::FMoon{ 14.8, 1, 180, 60 });
+		const IConsoleVariable* MaxCv = IConsoleManager::Get().FindConsoleVariable(TEXT("s47.clouds.MoonNightMax"));
+		const float MoonMax = FMath::Max(1.f, MaxCv ? MaxCv->GetFloat() : 1.3f);
+		const float Ramp = S47CloudMoonPhase(NoMoon, .1f, 0.f, true);
+		Check(S47CloudMoonPhase(NoMoon, 0.f, 0.f, true) == 0.f && FMath::IsNearlyEqual(S47CloudMoonPhase(FullHigh, 0.f, 0.f, true), MoonMax, 1e-4f)
+			&& S47CloudMoonPhase(1.f, 0.f, 0.f, true) == 1.f && Ramp > .4f && Ramp < .6f
+			&& S47CloudMoonPhase(NoMoon, .25f, 0.f, true) == 1.f && S47CloudMoonPhase(NoMoon, .3f, .3f, true) == 1.f && S47CloudMoonPhase(NoMoon, 0.f, 0.f, false) == 1.f,
+			FString::Printf(TEXT("night clouds: the moon light follows the moon at night (none %.2f -> 0, full high %.2f -> %.2f, a half moon 1), ramped in from the dusk (%.2f at daylight .1), as before by day"), NoMoon, FullHigh, MoonMax, Ramp));
+	}
 	{
 		// The land's light with the sun down: rising and falling without a jump, whole at dusk, and nothing at all by day or at night.
 		bool bSmooth = true;

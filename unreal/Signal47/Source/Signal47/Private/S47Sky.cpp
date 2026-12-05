@@ -33,6 +33,13 @@ namespace
 	TAutoConsoleVariable<float> CvMoonGain(TEXT("s47.moon.Gain"), .7f, TEXT("The textured moon's brightness at night (the painted disc of 8 November was 4: one white blot)."));
 	TAutoConsoleVariable<float> CvMoonDayGain(TEXT("s47.moon.DayGain"), .55f, TEXT("The textured moon's brightness by day, over the sky."));
 	TAutoConsoleVariable<float> CvMoonEarth(TEXT("s47.moon.Earth"), .035f, TEXT("Earthshine on the moon's dark side at a new crescent, of its lit side."));
+	// N51-CLOUD-NIGHT-20261205 (clouds-ref-20261205/PLAN.md, step A at the root): after 19:07 nothing overrode the sun's direction, so the
+	// morning's line (0.33 + 0.18 a minute from 05:30) ran on through the evening: some 33 degrees up again at 19:07, over the top at 22:08
+	// and just under the horizon from there (asin wraps), a false sunset that lit the clouds orange from 22:05 to 22:55. 1: from 19:07 to
+	// midnight the sun goes on down in the west on the evening's own line (281 degrees, 0.18 a minute: -7.5 at 19:07, -38.7 at 22:00, -60
+	// at midnight), the morning's own -59 after it. Only the direction: Sun, Daylight, the stars (SunElevNow), the dome and the fog stay
+	// as they were (all of them are 0 or ignore it at night). 0: as before.
+	TAutoConsoleVariable<int32> CvNightSunFix(TEXT("s47.sky.NightSunFix"), 1, TEXT("N51-CLOUD-NIGHT-20261205: from 19:07 to midnight the sun's direction goes on down in the west (no false sunset round 22:08). 0: as before (the morning's line, wrapping under the horizon at 22:08)."));
 
 	UStaticMeshComponent* Part(AS47Web* W, USceneComponent* Under, UStaticMesh* Mesh, UMaterialInterface* Mat, int32 SortPriority)
 	{
@@ -669,6 +676,10 @@ void FS47Sky::SetClock(double Clock, TOptional<double> SunElevDeg)
 		const FLinearColor Haze = FMath::Lerp(FLinearColor(.34f, .26f, .24f), FLinearColor(.48f, .25f, .12f), Amber);
 		FogColor = A + (Haze - A) * float(Evening * 0.8);
 	}
+	// N51-CLOUD-NIGHT-20261205 (s47.sky.NightSunFix): the night's sun is under the western horizon until midnight, as it set
+	// (the same line as the evening's above, so 19:07 joins without a step); the morning's line from 00:00 is untouched.
+	if (!SunElevDeg.IsSet() && S > 12 * 3600 && Evening <= 0 && Midday <= 0 && CvNightSunFix.GetValueOnAnyThread() != 0)
+		SunDir = S47SkyDir(281, -0.33 + ((18 * 3600 + 27 * 60) - S) / 60 * 0.18);
 	if (Midday > 0)
 	{
 		// A modest April/New Mexico solar approximation: north maps to -Z in three,
