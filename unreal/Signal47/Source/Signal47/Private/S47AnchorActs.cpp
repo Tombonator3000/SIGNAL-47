@@ -23,6 +23,9 @@
 #include "S47WindowWarn.h"
 #include "S47World.h"
 #include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -120,6 +123,23 @@ namespace S47AnchorActsLocal
 		double CheckAge = 0, CheckInM = 0, StepIn = 0, Low = 0;
 	};
 	FAct& Act() { static FAct A; return A; }
+	// N-53: the inspector's car by wagon 23 (s47.anchor.InspectorCar), its parts and where it stands (the scene's terms)
+	TAutoConsoleVariable<int32> CvInspectorCar(TEXT("s47.anchor.InspectorCar"), 1,
+		TEXT("N-53: 1 the inspector's car stands by wagon 23 from the moment the light searching round it shows on night 25 (door open, cab lit, its radio on, nobody there; the light circles both), and stays there shut, dark and silent on nights 26-28, his notebook open by the door; 0 none of it, as before."));
+	struct FCar
+	{
+		TWeakObjectPtr<AS47Web> Web;
+		TWeakObjectPtr<UStaticMeshComponent> Body, Door, Paper;
+		TWeakObjectPtr<UTextRenderComponent> His, Other;
+		TWeakObjectPtr<UPointLightComponent> Cabin;
+		FString Area;
+		FVector At = FVector::ZeroVector, Note = FVector::ZeroVector;
+		double Heading = 0, PlaceIn = 0, VoiceIn = 0;
+		bool bPlaced = false, bGround = false, bShown = false, bRadio = false, bOpenPosed = false, bRects = false;
+		int32 SaidNight = 0;
+		uint32 Parts = 0;                   // (review) the parts shown now: shown again whenever the mask changes (25 into 26 on the road)
+	};
+	FCar& Car() { static FCar C; return C; }
 	struct FSession
 	{
 		bool bSaid[int32(EAct::Num)] = {};
@@ -624,7 +644,10 @@ namespace S47AnchorActsLocal
 		case EAct::WagonSearch:
 		{
 			const double An = A.Age * .35;
-			FVector At = A.Ground + FVector(FMath::Cos(An) * CircleM, CircleUpM, FMath::Sin(An) * CircleM);
+			// N-53: with the inspector's car standing, the circle's middle halfway between the two cars (it goes round both)
+			const FCar& Cr = Car();
+			const FVector Mid = Cr.bShown ? FVector((A.Ground.X + Cr.At.X) * .5, A.Ground.Y, (A.Ground.Z + Cr.At.Z) * .5) : A.Ground;
+			FVector At = Mid + FVector(FMath::Cos(An) * CircleM, CircleUpM, FMath::Sin(An) * CircleM);
 			if (A.Phase == EPhase::Going) At.Y += 10. * A.GoAge * A.GoAge;
 			A.Drawn = At;
 			if (A.Parts.Num()) { A.Parts[0]->Position = At; A.Parts[0]->Rotation = FVector(0, A.Age * .4, 0); A.Parts[0]->Apply(); }
@@ -632,7 +655,7 @@ namespace S47AnchorActsLocal
 			// the lamp under it searching the ground round the wagon, a little inside the craft's circle
 			if (UPointLightComponent* L = A.Lamp.Get())
 			{
-				L->SetWorldLocation(S47Three::ToUE(A.Ground + FVector(FMath::Cos(An - .3) * CircleM * .6, 3., FMath::Sin(An - .3) * CircleM * .6)));
+				L->SetWorldLocation(S47Three::ToUE(Mid + FVector(FMath::Cos(An - .3) * CircleM * .6, 3., FMath::Sin(An - .3) * CircleM * .6)));
 				L->SetIntensity(float(9000. * In * Out));
 			}
 			break;
@@ -788,6 +811,293 @@ namespace S47AnchorActsLocal
 		FS47Sound O; O.Gain = .3f; O.Rate = Rate; O.At = At;
 		M->Audio->Sfx(TEXT("stepConcrete0"), O);
 	}
+
+	// ---- N-53: the inspector's car by wagon 23 ----
+	const TCHAR* const CarBodyMesh = TEXT("/Game/Free/Vehicles/fairheaven_sw84/StaticMeshes/fairheaven_sw84_body.fairheaven_sw84_body");
+	const TCHAR* const CarDoorMesh = TEXT("/Game/Free/Vehicles/fairheaven_sw84/StaticMeshes/fairheaven_sw84_door_driver.fairheaven_sw84_door_driver");
+	const TCHAR* const CarRadioKey = TEXT("s47-inspector-radio");
+	const TCHAR* const CarRectId = TEXT("ff:inspector23");
+	const TCHAR* const CarAreas[] = { TEXT("road"), TEXT("diner") }; // (the wagon's own, FS47Predecessor::SeatWagon)
+	UMaterialInstanceDynamic* Plain(AS47Web* W, uint32 Rgb, float Rough)
+	{
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Web/Base/M_Web_Lit_Opaque.M_Web_Lit_Opaque"));
+		if (!Base || !W) return nullptr;
+		UMaterialInstanceDynamic* Mi = UMaterialInstanceDynamic::Create(Base, W);
+		Mi->SetVectorParameterValue(TEXT("Color"), S47Three::Hex(Rgb));
+		Mi->SetScalarParameterValue(TEXT("Roughness"), Rough);
+		Mi->SetScalarParameterValue(TEXT("NativeLighting"), 1);
+		return Mi;
+	}
+	UStaticMeshComponent* CarPiece(AS47Web* W, const TCHAR* Asset)
+	{
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Asset);
+		if (!Mesh || !W) return nullptr;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(W);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetupAttachment(W->GetRootComponent());
+		C->SetStaticMesh(Mesh);
+		C->SetCastShadow(true);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->RegisterComponent();
+		return C;
+	}
+	// The district's paint (as the wagon's PaintWhite: only the body's own slots), a dark county blue, not the wagon's white.
+	int32 PaintDark(AS47Web* W, UStaticMeshComponent* C)
+	{
+		int32 N = 0;
+		if (!C) return 0;
+		for (int32 I = 0; I < C->GetNumMaterials(); ++I)
+		{
+			const UMaterialInterface* Was = C->GetMaterial(I);
+			if (!Was || !Was->GetName().Contains(TEXT("Bodymat"))) continue;
+			if (UMaterialInstanceDynamic* Mi = Plain(W, 0x26303b, .5f)) { C->SetMaterial(I, Mi); ++N; }
+		}
+		return N;
+	}
+	UTextRenderComponent* Ink(AS47Web* W, const FString& Text, const FColor& C)
+	{
+		UTextRenderComponent* T = NewObject<UTextRenderComponent>(W);
+		T->SetMobility(EComponentMobility::Movable);
+		T->SetupAttachment(W->GetRootComponent());
+		T->SetText(FText::FromString(Text));
+		T->SetWorldSize(1.25f);
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetTextRenderColor(C);
+		T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		T->SetCastShadow(false);
+		T->RegisterComponent();
+		return T;
+	}
+	void CarReach(const FCar& C, double& Ex, double& Ez)
+	{
+		const double CH = FMath::Abs(FMath::Cos(C.Heading)), SH = FMath::Abs(FMath::Sin(C.Heading)), HalfW = .95, HalfL = 2.55;
+		Ex = CH * HalfW + SH * HalfL; Ez = SH * HalfW + CH * HalfL;
+	}
+	// (review) the player inside the car's rect (with a margin): its collider waits until they are clear
+	bool InCarRect(const FCar& C, double X, double Z)
+	{
+		double Ex = 0, Ez = 0;
+		CarReach(C, Ex, Ez);
+		return FMath::Abs(X - C.At.X) < Ex + .4 && FMath::Abs(Z - C.At.Z) < Ez + .4;
+	}
+	void CarRects(US47Main* M, const FCar& C, bool bOn)
+	{
+		if (!M || !M->Web) return;
+		double Ex = 0, Ez = 0;
+		CarReach(C, Ex, Ez);
+		for (const TCHAR* Ar : CarAreas)
+		{
+			if (!M->Web->HasWalkArea(Ar)) continue;
+			TArray<FS47Rect>& Rects = M->Web->CollidersMutable(Ar);
+			int32 I = Rects.IndexOfByPredicate([](const FS47Rect& R) { return R.Id == CarRectId; });
+			if (I == INDEX_NONE) { if (!bOn) continue; FS47Rect R; R.Id = CarRectId; I = Rects.Add(R); }
+			if (bOn) { Rects[I].MinX = C.At.X - Ex; Rects[I].MaxX = C.At.X + Ex; Rects[I].MinZ = C.At.Z - Ez; Rects[I].MaxZ = C.At.Z + Ez; }
+			Rects[I].bEnabled = bOn;
+		}
+	}
+	void CarRadioOff(US47Main* M, FCar& C)
+	{
+		if (!C.bRadio || !M || !IsValid(M->Audio)) return; // (no sound graph to stop it in now: kept, stopped on the next step that has one)
+		M->Audio->Stop(CarRadioKey, .3f);
+		C.bRadio = false;
+	}
+	void ShowCarParts(FCar& C, uint32 Parts)
+	{
+		if (UStaticMeshComponent* B = C.Body.Get()) B->SetVisibility((Parts & CarBody) != 0);
+		if (UStaticMeshComponent* D = C.Door.Get()) D->SetVisibility((Parts & (CarDoorOpen | CarDoorShut)) != 0);
+		if (UStaticMeshComponent* P = C.Paper.Get()) P->SetVisibility((Parts & CarNote) != 0);
+		if (UTextRenderComponent* T = C.His.Get()) T->SetVisibility((Parts & CarNote) != 0);
+		if (UTextRenderComponent* T = C.Other.Get()) T->SetVisibility((Parts & CarNote) != 0);
+		if (UPointLightComponent* L = C.Cabin.Get()) L->SetVisibility((Parts & CarCabin) != 0);
+	}
+	void DropCar(US47Main* M)
+	{
+		FCar& C = Car();
+		CarRadioOff(M, C);
+		const bool bLeft = C.bRects && !(M && M->Web); // (no world to clear it in now: cleared on the next step that has one)
+		if (C.bRects && !bLeft) CarRects(M, C, false);
+		for (UStaticMeshComponent* P : { C.Body.Get(), C.Door.Get(), C.Paper.Get() }) if (P) P->DestroyComponent();
+		for (UTextRenderComponent* T : { C.His.Get(), C.Other.Get() }) if (T) T->DestroyComponent();
+		if (UPointLightComponent* L = C.Cabin.Get()) L->DestroyComponent();
+		const int32 Said = C.SaidNight;
+		const bool bRadioLeft = C.bRadio;
+		C = FCar();
+		C.SaidNight = Said;
+		C.bRects = bLeft;
+		C.bRadio = bRadioLeft;
+	}
+	void HideCar(US47Main* M)
+	{
+		FCar& C = Car();
+		CarRadioOff(M, C);
+		if (C.bRects) { CarRects(M, C, false); C.bRects = false; }
+		if (C.bShown) ShowCarParts(C, 0);
+		C.bShown = false;
+		C.Parts = 0;
+	}
+	void PoseCarPart(USceneComponent* C, const FVector& Where, const FQuat& Q)
+	{
+		if (!C) return;
+		double E[16];
+		S47Three::Compose(Where, Q, FVector::OneVector, E);
+		C->SetWorldTransform(S47Three::MatToUE(E));
+		C->AddLocalRotation(FRotator(0, -90, 0)); // (the model's own quarter turn, as the wagon's)
+	}
+	// Where it stands: off the anchor's Stage (the wagon) toward the highway, nose to the wagon, turned CarSlant off square; on the land.
+	void PlaceCar(US47Main* M, FCar& C)
+	{
+		const FDef& D = Def(EAct::WagonSearch);
+		const FPlace P = PlaceOf(D);
+		double Rx = 0, Rz = 0;
+		InspectorCarRoad(Rx, Rz);
+		const FVector St = SceneOf(M, D, P.StageX, P.StageZ), Ca = SceneOf(M, D, Rx, Rz);
+		bool bHit = false;
+		const double Y = GroundAt(M, Ca.X, Ca.Z, M->Player->FloorY + 150., M->Player->FloorY, bHit);
+		C.At = FVector(Ca.X, Y, Ca.Z);
+		const FVector To = Flat(St - Ca);
+		C.Heading = FMath::Atan2(-To.X, -To.Z) + CarSlant; // (built facing -z, as the wagon)
+		C.bGround = bHit;
+		C.bPlaced = true;
+		C.bOpenPosed = false;
+		C.Area = M->Web->Area();
+		// the notebook on the land outside the driver's door, a little forward of the hinge
+		const FQuat Q = S47Three::Euler(0, C.Heading, 0);
+		const FVector N = C.At + Q.RotateVector(FVector(-1.45, 0, -.55));
+		bool bNoteHit = false;
+		const double Ny = GroundAt(M, N.X, N.Z, M->Player->FloorY + 150., Y, bNoteHit);
+		C.Note = FVector(N.X, (bNoteHit ? Ny : Y) + .012, N.Z);
+	}
+	void PoseCar(FCar& C, bool bOpen)
+	{
+		const FQuat Q = S47Three::Euler(0, C.Heading, 0);
+		PoseCarPart(C.Body.Get(), C.At, Q);
+		if (bOpen)
+		{
+			// the driver's door open as he left it (the wagon's own hinge, FS47Predecessor::SeatWagon)
+			const FVector Hinge(-.73, .72, -.86);
+			const FQuat Leaf = S47Three::Euler(0, -1.05, 0);
+			PoseCarPart(C.Door.Get(), C.At + Q.RotateVector(Hinge - Leaf.RotateVector(Hinge)), Q * Leaf);
+		}
+		else PoseCarPart(C.Door.Get(), C.At, Q);
+		C.bOpenPosed = bOpen;
+		if (UPointLightComponent* L = C.Cabin.Get()) L->SetWorldLocation(S47Three::ToUE(C.At + FVector(0, 1.15, 0)));
+		// the notebook flat on the land, its lines' tops toward the car (read from the door, looking at the car)
+		const FVector TowardCar = S47Three::DirToUE(Q.RotateVector(FVector(1, 0, 0))).GetSafeNormal2D();
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(-TowardCar.Y, -TowardCar.X));
+		const FVector NoteUE = S47Three::ToUE(C.Note);
+		if (UStaticMeshComponent* P = C.Paper.Get())
+		{
+			P->SetWorldLocation(NoteUE);
+			P->SetWorldRotation(FRotator(0, Yaw + 90., 0));
+			P->SetWorldScale3D(FVector(.30, .21, .008));
+		}
+		const FVector Top = TowardCar * 100.; // (UE cm per metre)
+		if (UTextRenderComponent* T = C.His.Get()) { T->SetWorldLocation(NoteUE + FVector(0, 0, .6) + Top * .045); T->SetWorldRotation(FRotator(90, Yaw, 0)); }
+		if (UTextRenderComponent* T = C.Other.Get()) { T->SetWorldLocation(NoteUE + FVector(0, 0, .6) - Top * .035); T->SetWorldRotation(FRotator(90, Yaw, 0)); }
+	}
+	bool BuildCar(US47Main* M, FCar& C)
+	{
+		AS47Web* W = M->Web.Get();
+		C.Body = CarPiece(W, CarBodyMesh);
+		if (!C.Body.IsValid())
+		{
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor road:wagon23: the inspector's car's model is not in this build; no car"));
+			return false;
+		}
+		C.Door = CarPiece(W, CarDoorMesh);
+		const int32 Painted = PaintDark(W, C.Body.Get()) + PaintDark(W, C.Door.Get());
+		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+		{
+			UStaticMeshComponent* P = NewObject<UStaticMeshComponent>(W);
+			P->SetMobility(EComponentMobility::Movable);
+			P->SetupAttachment(W->GetRootComponent());
+			P->SetStaticMesh(Cube);
+			P->SetCastShadow(false);
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			if (UMaterialInstanceDynamic* Mi = Plain(W, 0xd9d1b9, .9f)) P->SetMaterial(0, Mi);
+			P->RegisterComponent();
+			C.Paper = P;
+		}
+		FString His, Other;
+		InspectorNote(His, Other);
+		C.His = Ink(W, His, FColor(22, 30, 70));     // his ballpoint
+		C.Other = Ink(W, Other, FColor(84, 36, 24)); // another hand, rust-brown
+		if (UPointLightComponent* L = MakeLamp(M, FLinearColor(1.f, .84f, .6f), 260., 3.2, false)) C.Cabin = L; // (one light, no shadow)
+		C.Web = W;
+		ShowCarParts(C, 0);
+		UE_LOG(LogTemp, Display, TEXT("S47: anchor road:wagon23: the inspector's car built (%d body slots painted, door %s, notebook %s)"), Painted,
+			C.Door.IsValid() ? TEXT("found") : TEXT("MISSING"), C.Paper.IsValid() ? TEXT("laid") : TEXT("MISSING"));
+		return true;
+	}
+	void StepCar(US47Main* M, FS47FreeformSession* F, double Dt)
+	{
+		FCar& C = Car();
+		const int32 Night = FS47FreeformSession::NightOf(F->Clock());
+		const FString Area = M->Web->Area();
+		const bool bArea = Area == CarAreas[0] || Area == CarAreas[1];
+		const uint32 Parts = bArea && S47RoadAnchors::On() && !TestOffFlag() ? CarParts(InspectorCarOn(), Night, Act25Shown(F->Seed())) : 0u;
+		if (!Parts) { HideCar(M); return; }
+		if (C.Web.Get() != M->Web.Get())
+		{
+			DropCar(M);
+			if (!BuildCar(M, C)) { C.Web = M->Web.Get(); return; } // (no model: tried once per world)
+		}
+		if (!C.Body.IsValid()) return;
+		const bool bOpen = (Parts & CarDoorOpen) != 0;
+		C.PlaceIn -= Dt;
+		if (!C.bPlaced || C.Area != Area || (!C.bGround && C.PlaceIn <= 0))
+		{
+			PlaceCar(M, C); PoseCar(C, bOpen); C.PlaceIn = 1.;
+			if (C.bRects) { CarRects(M, C, false); C.bRects = false; } // (set again below at the new place, the player clear of it)
+		}
+		if (C.bOpenPosed != bOpen) PoseCar(C, bOpen);
+		if (!C.bShown || C.Parts != Parts)
+		{
+			ShowCarParts(C, Parts);
+			C.bShown = true;
+			C.Parts = Parts;
+			if (C.SaidNight != Night)
+			{
+				C.SaidNight = Night;
+				const FPlace P = PlaceOf(Def(EAct::WagonSearch));
+				const FVector St = SceneOf(M, Def(EAct::WagonSearch), P.StageX, P.StageZ);
+				const double Apart = FVector2D::Distance(FVector2D(C.At.X, C.At.Z), FVector2D(St.X, St.Z));
+				if (bOpen)
+				{
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor road:wagon23: the inspector's car stands at the wagon, its door open, its radio on (night %d, %.1f m from the wagon, ground %s)"),
+						Night, Apart, C.bGround ? TEXT("found") : TEXT("MISSING"));
+				}
+				else
+				{
+					UE_LOG(LogTemp, Display, TEXT("S47: anchor road:wagon23: the inspector's car still stands at the wagon, its door shut, dark and silent (night %d)"), Night);
+				}
+			}
+		}
+		// the collider: only once the player is clear of where the car stands (never shut inside it); moved with a new place
+		if (!C.bRects && !InCarRect(C, M->Player->Pos.X, M->Player->Pos.Z)) { CarRects(M, C, true); C.bRects = true; }
+		// the radio: the set's static from the car in earshot, and now and then a breath of voice through it (night 25)
+		const double Far = FVector2D::Distance(FVector2D(M->Player->Pos.X, M->Player->Pos.Z), FVector2D(C.At.X, C.At.Z));
+		const bool bHear = (Parts & CarRadio) != 0 && Far < CarRadioM && IsValid(M->Audio);
+		if (bHear && !C.bRadio)
+		{
+			FS47Sound O; O.Gain = .16f; O.bLoop = true; O.Lp = 2600.f; O.At = C.At + FVector(0, 1., 0);
+			M->Audio->LoopSfx(CarRadioKey, TEXT("radio_static"), O);
+			C.bRadio = true; C.VoiceIn = 2.5;
+			UE_LOG(LogTemp, Display, TEXT("S47: anchor road:wagon23: the inspector's car radio in earshot, %.0f m"), Far);
+		}
+		else if (!bHear && C.bRadio) CarRadioOff(M, C);
+		if (C.bRadio && Far < CarVoiceM && !F->Held() && !M->ModalOpen())
+		{
+			C.VoiceIn -= Dt;
+			if (C.VoiceIn <= 0)
+			{
+				C.VoiceIn = 6. + 4. * FMath::FRand();
+				FS47Sound O; O.Gain = .09f; O.Rate = .85f + .1f * FMath::FRand(); O.Lp = 1900.f; O.At = C.At + FVector(0, 1., 0); O.Dur = 1.6f;
+				M->Audio->Sfx(TEXT("alienRadio"), O);
+			}
+		}
+	}
 }
 
 const TCHAR* S47AnchorActs::ActName(EAct A)
@@ -940,6 +1250,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	if (!F)
 	{
 		if (A.Phase != EPhase::None) End(A, TEXT("not in play"));
+		if (Car().Body.IsValid() || Car().bRadio || Car().bRects) DropCar(M);
 		return;
 	}
 	if (A.Phase != EPhase::None && !On(Def(A.Kind))) { End(A, Def(A.Kind).bRoad ? TEXT("s47.anchor.Road 0") : TEXT("s47.anchor.Saro 0")); return; }
@@ -948,6 +1259,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 	const int32 Night = FS47FreeformSession::NightOf(F->Clock()), Seed = F->Seed();
 	const double Hour = HourOf(F->Clock());
 	const double LoudHour = FS47Happenings::NightHour(F->Clock());
+	StepCar(M, F, Dt); // N-53 (s47.anchor.InspectorCar): before the acts, so the searching light finds the car standing
 
 	// ---- no act up: the Seats ----
 	if (A.Phase == EPhase::None)
@@ -1044,6 +1356,7 @@ void S47AnchorActs::StepFrame(US47Main* M, double Dt)
 		Lit(A, true);
 		if (A.RealPhone && !A.bRealHidden) { A.RealPhone.SetVisible(false); A.bRealHidden = true; } // (its stand-in takes its place, out of view)
 		if (D.Act == EAct::DoorStand || D.Act == EAct::NookPass) StepSound(M, A.Ground, .55f);
+		if (D.Act == EAct::WagonSearch) StepCar(M, F, 0.); // N-53 (review): the car on the act's own frame, so the circle starts round both
 		UE_LOG(LogTemp, Display, TEXT("S47: anchor %s: shows (%s, %.0f deg off the view%s), %.0f m from the player, waiting up to %.0f s for the gaze"), D.Id, ActName(D.Act),
 			Hid.OffDeg, bOut ? TEXT(", out of it") : TEXT(", coming up slowly"), FVector::Dist(S47Three::ToThree(M->Player->EyeUE()), A.Stage), D.WaitS);
 	}
@@ -1140,6 +1453,8 @@ void S47AnchorActs::ResetSession()
 	using namespace S47AnchorActsLocal;
 	End(Act(), TEXT("session start or Continue"));
 	Act() = FAct();
+	DropCar(nullptr); // N-53: the car is built again from the game's own saved night
+	Car().SaidNight = 0;
 	Session() = FSession();
 	PrimeFlag() = false; // (N-41: a prime is for the game it was given in)
 }
@@ -1187,6 +1502,114 @@ double S47AnchorActs::CheckInOf(const FVector2D& Stage, const FVector2D& Seat, d
 	return FMath::Clamp(FVector2D::Distance(Stage, Seat) - FMath::Max(CheckClearM, FMath::IsFinite(SeeMin) ? SeeMin : CheckClearM), 0., CheckInM);
 }
 int32 S47AnchorActs::HidCount(int32 Slot) { return Slot >= 0 && Slot < HideSlots ? S47AnchorActsLocal::Uses().Hid[Slot] : 0; }
+
+// ---- N-53: the inspector's car by wagon 23 ----
+bool S47AnchorActs::InspectorCarOn() { return S47AnchorActsLocal::CvInspectorCar.GetValueOnGameThread() != 0; }
+bool S47AnchorActs::CarShown(int32 Night, bool bAct25Shown)
+{
+	return bAct25Shown && Night >= InspectorNight && Night <= InspectorLastNight;
+}
+bool S47AnchorActs::CarDoorIsOpen(int32 Night) { return Night == InspectorNight; }
+uint32 S47AnchorActs::CarParts(bool bOn, int32 Night, bool bAct25Shown)
+{
+	if (!bOn || !CarShown(Night, bAct25Shown)) return 0u;
+	return CarDoorIsOpen(Night) ? uint32(CarBody | CarDoorOpen | CarCabin | CarRadio | CarNote) : uint32(CarBody | CarDoorShut | CarNote);
+}
+bool S47AnchorActs::Act25Shown(int32 Seed)
+{
+	const S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	return U.Seed == Seed && U.Night[int32(EAct::WagonSearch)] == InspectorNight;
+}
+void S47AnchorActs::InspectorNote(FString& OutHis, FString& OutOther)
+{
+	// His two lines, then four in another hand, about him; the last one about the player. English; none of the banned words; no digits
+	// that make the station's number.
+	OutHis = TEXT("11:05. Light low over the flat.\nGoing to look. Radio on.");
+	OutOther = TEXT("He came alone.\nHe left the door open.\nHe asked if the array moves.\nNext: the operator.");
+}
+bool S47AnchorActs::InspectorCarRoad(double& OutX, double& OutZ)
+{
+	const S47RoadAnchors::FAnchor& A = S47RoadAnchors::Get(S47RoadAnchors::EAnchor::Wagon23);
+	const double Side = A.StageX < 0 ? 1. : -1.; // (toward the highway, x 0)
+	OutX = A.StageX + Side * CarSideM;
+	OutZ = A.StageZ + CarAlongM;
+	return true;
+}
+void S47AnchorActs::MarkAct25Shown(int32 Seed)
+{
+	S47AnchorActsLocal::FUse& U = S47AnchorActsLocal::Uses();
+	if (U.Seed != Seed) { U = S47AnchorActsLocal::FUse(); U.Seed = Seed; }
+	U.Night[int32(EAct::WagonSearch)] = InspectorNight;
+}
+
+bool S47AnchorActs::InspectorCarSelfTest(TArray<FString>& Lines)
+{
+	bool bOk = true;
+	auto Check = [&](bool bCond, const FString& What) { Lines.Add(FString::Printf(TEXT("%s inspector car: %s"), bCond ? TEXT("ok") : TEXT("FAIL"), *What)); bOk &= bCond; };
+	// its nights: 25 only with the act, 26-28 standing, never 24 nor 29 on
+	{
+		bool bNights = CarShown(25, true) && !CarShown(25, false) && !CarShown(24, true) && !CarShown(29, true) && !CarShown(30, true);
+		for (int32 N = 26; N <= 28; ++N) bNights &= CarShown(N, true) && !CarShown(N, false);
+		for (int32 N = 1; N <= 24; ++N) bNights &= !CarShown(N, true);
+		Check(bNights, TEXT("night 25 only once the light at the wagon has shown, 26-28 still standing, never 24 nor 29 and after, never without the act"));
+	}
+	// the door: open only on 25
+	{
+		bool bDoor = CarDoorIsOpen(25);
+		for (int32 N = 1; N <= 30; ++N) if (N != 25) bDoor &= !CarDoorIsOpen(N);
+		Check(bDoor, TEXT("the driver's door open only on night 25"));
+	}
+	// the parts, and the switch
+	{
+		const uint32 P25 = CarParts(true, 25, true), P27 = CarParts(true, 27, true);
+		const bool b25 = (P25 & CarBody) && (P25 & CarDoorOpen) && !(P25 & CarDoorShut) && (P25 & CarCabin) && (P25 & CarRadio) && (P25 & CarNote);
+		const bool b27 = (P27 & CarBody) && (P27 & CarDoorShut) && !(P27 & CarDoorOpen) && !(P27 & CarCabin) && !(P27 & CarRadio) && (P27 & CarNote);
+		Check(b25 && b27, TEXT("25: body, door open, the cab lit, the radio, the notebook; 26-28: body, door shut, the notebook, no light, no sound"));
+		bool bOff = true;
+		for (int32 N = 1; N <= 30; ++N) bOff &= CarParts(false, N, true) == 0u && CarParts(false, N, false) == 0u;
+		Check(bOff && CarParts(true, 24, true) == 0u && CarParts(true, 29, true) == 0u && CarParts(true, 26, false) == 0u,
+			TEXT("s47.anchor.InspectorCar 0: no parts on any night; on: none on 24 nor 29, none without the act"));
+	}
+	// the notebook's words (player text): English, none of the banned words, never the station's number
+	{
+		FString His, Other;
+		InspectorNote(His, Other);
+		const FString All = (His + TEXT(" ") + Other).ToLower();
+		static const TCHAR* const Banned[] = { TEXT("dale"), TEXT("grey"), TEXT("jeep"), TEXT("ford"), TEXT("colour"), TEXT("silhouette"), TEXT("alien"), TEXT("ufo"),
+			TEXT("saucer"), TEXT("abduct"), TEXT("cable"), TEXT("thermos"), TEXT("47") };
+		bool bClean = !His.IsEmpty() && !Other.IsEmpty();
+		for (const TCHAR* W : Banned) bClean &= !All.Contains(W);
+		bool bAscii = true;
+		for (const TCHAR Ch : All) bAscii &= Ch == TEXT('\n') || (Ch >= 32 && Ch < 127);
+		Check(bClean && bAscii && Other.Contains(TEXT("operator")), TEXT("the notebook: his two lines and four in another hand ending on the operator; plain English, no banned word, no 47"));
+	}
+	// where it stands: off the wagon toward the highway, clear of the wagon's own collider, the searching light going round both
+	{
+		double X = 0, Z = 0;
+		InspectorCarRoad(X, Z);
+		const S47RoadAnchors::FAnchor& A = S47RoadAnchors::Get(S47RoadAnchors::EAnchor::Wagon23);
+		const double Apart = FVector2D::Distance(FVector2D(X, Z), FVector2D(A.StageX, A.StageZ));
+		const double WagonReach = 2.72, CarReach = 2.75; // (the wagon's rect at its heading 1.15, half; the car's longest half, turned)
+		Check(Apart - WagonReach - CarReach >= 1. && FMath::Abs(X) < FMath::Abs(A.StageX) && Apart * .5 < CircleM * .6 && Apart * .5 + CarReach < CircleM,
+			FString::Printf(TEXT("the car %.1f m from the wagon toward the highway, a metre or more clear of it; the circle (%.0f m, its lamp at %.0f m) round both"), Apart, CircleM, CircleM * .6));
+	}
+	// the act's own saved night carries it (Continue): nothing new is saved
+	{
+		const S47AnchorActsLocal::FUse Was = S47AnchorActsLocal::Uses();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		const bool bNone = !Act25Shown(4711);
+		MarkAct25Shown(4711);
+		const S47J::FObj O = Save();
+		S47AnchorActsLocal::Uses() = S47AnchorActsLocal::FUse();
+		Load(O);
+		const bool bBack = Act25Shown(4711) && !Act25Shown(4712);
+		Load(S47J::FObj());
+		const bool bOld = !Act25Shown(4711);
+		S47AnchorActsLocal::Uses() = Was;
+		Check(bNone && bBack && bOld, TEXT("standing on 26-28 from the act's own saved night (road:wagon23 = 25, this game's seed); an older save without it: no car"));
+	}
+	return bOk;
+}
 
 bool S47AnchorActs::SelfTest(TArray<FString>& Lines)
 {

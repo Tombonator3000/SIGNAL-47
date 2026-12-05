@@ -12,6 +12,8 @@
 #include "S47EventPlaces.h"
 #include "S47OpenLand.h"
 #include "S47TownAnchors.h"
+#include "S47AnchorActs.h"
+#include "S47RoadAnchors.h"
 #include "S47TownDay.h"
 #include "S47Omen.h"
 #include "S47Soundscape.h"
@@ -836,6 +838,42 @@ void FS47DevFreeform::StartHighway(bool bNorth,bool bFollow,bool bQuiet)
 void FS47DevFreeform::AddHighway(FS47DevEvents& E)
 {
  static const TCHAR* const G=TEXT("Highway");
+ // N-53 (s47.anchor.InspectorCar): night 25 on the highway abreast of wagon 23 (the anchor's Seat); the light searching round the wagon shows
+ // by the act's own rules (once a night, its loud book), and with it the inspector's car, door open, radio on. Drive or walk the 300 m out
+ // to the flat for the car and his notebook by the door. The second line: night 26, as if the light had shown on 25 in this game.
+ for(const bool bAfter:{false,true})
+ E.AddFreeform(G,bAfter?TEXT("Inspector's car at wagon 23, the night after (26)"):TEXT("Inspector's car at wagon 23 (night 25)"),
+  bAfter?TEXT("night 26, 23:10, on foot 25 m from the car: shut, dark and silent; marks this game's light at the wagon as seen on 25"):TEXT("night 25, 23:10, on the highway abreast of wagon 23; the light at the wagon, then the car by it"),[this,bAfter]
+ {
+  FStage Stage;Stage.Day=bAfter?S47AnchorActs::InspectorNight+1:S47AnchorActs::InspectorNight;Stage.From=23.15;Stage.To=23.4;Stage.Area=TEXT("road");
+  Stage.Where=[bAfter]
+  {
+   const S47RoadAnchors::FAnchor& A=S47RoadAnchors::Get(S47RoadAnchors::EAnchor::Wagon23);
+   double X=A.SeatX,Z=A.SeatZ;
+   if(bAfter){S47AnchorActs::InspectorCarRoad(X,Z);X+=X<0?25.:-25.;}
+   const FVector P=S47OpenLand::FromRoad(TEXT("road"),X,Z);return FVector2D(P.X,P.Z);
+  };
+  Go(Stage,[this,bAfter]
+  {
+   auto* F=Session();if(!F||!M->Player)return;
+   const S47RoadAnchors::FAnchor& A=S47RoadAnchors::Get(S47RoadAnchors::EAnchor::Wagon23);
+   double X=0,Z=0;S47AnchorActs::InspectorCarRoad(X,Z);
+   const FVector Car=S47OpenLand::FromRoad(TEXT("road"),bAfter?X:A.StageX,bAfter?Z:A.StageZ);
+   AimAt(FVector(Car.X,M->Player->FloorY+(bAfter?.6:8.),Car.Z));
+   const int32 Night=FS47FreeformSession::NightOf(F->Clock());
+   if(!S47AnchorActs::InspectorCarOn()||!S47RoadAnchors::On()){Tell(false,TEXT("s47.anchor.InspectorCar or s47.anchor.Road is 0: no car (the light alone, or nothing)"));return;}
+   if(bAfter)
+   {
+    if(Night>S47AnchorActs::InspectorLastNight){Tell(false,TEXT("This game is past night 28: the car is gone"));return;}
+    S47AnchorActs::MarkAct25Shown(F->Seed());
+    Tell(true,TEXT("Night 26 by the flat: the inspector's car still stands by wagon 23, door shut, dark, silent. His notebook lies open by the driver's door."),9);
+    return;
+   }
+   if(Night!=S47AnchorActs::InspectorNight){Tell(false,TEXT("This game is past night 25: the car comes only with the light on night 25"));return;}
+   if(S47AnchorActs::Act25Shown(F->Seed())){Tell(true,TEXT("The light at the wagon has already come tonight: the car stands by it now, door open, radio on. Go out to the flat."),9);return;}
+   Tell(true,TEXT("Night 25 abreast of wagon 23. Wait here: the light comes round the wagon, and the inspector's car stands by it. Then go out to the flat."),9);
+  });
+ });
  for(const bool bNorth:{true,false})for(const bool bFollow:{false,true})
   E.AddFreeform(G,FString::Printf(TEXT("%s: %s"),bNorth?TEXT("North"):TEXT("South"),bFollow?TEXT("the light follows you"):TEXT("sheriff follows the light")),TEXT("03:12, in the truck at speed on the open road"),[this,bNorth,bFollow]{StartHighway(bNorth,bFollow);});
  E.AddFreeform(G,TEXT("On the road, the night's own rule"),TEXT("03:12, north-bound; it comes on the open stretch unless it has had its three nights"),[this]
